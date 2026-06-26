@@ -1,0 +1,105 @@
+{
+  "name": "file",
+  "description": "File system operations including reading, writing, deleting, and directory management.",
+  "functions": [
+    {
+      "name": "readFileAsync",
+      "description": "Read file content as a string.",
+      "parameters": {
+        "type": "object",
+        "properties": { "filePath": { "type": "string" } },
+        "required": ["filePath"]
+      }
+    },
+    {
+      "name": "writeFileAsync",
+      "description": "Write data to a file. Overwrites if it exists.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filePath": { "type": "string" },
+          "data": { "type": "string" }
+        },
+        "required": ["filePath", "data"]
+      }
+    },
+    {
+      "name": "appendFileAsync",
+      "description": "Append data to the end of a file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filePath": { "type": "string" },
+          "data": { "type": "string" }
+        },
+        "required": ["filePath", "data"]
+      }
+    },
+    {
+      "name": "fileExistsAsync",
+      "description": "Check if a file or directory exists.",
+      "parameters": {
+        "type": "object",
+        "properties": { "filePath": { "type": "string" } },
+        "required": ["filePath"]
+      }
+    },
+    {
+      "name": "deleteFileAsync",
+      "description": "Delete a file.",
+      "parameters": {
+        "type": "object",
+        "properties": { "filePath": { "type": "string" } },
+        "required": ["filePath"]
+      }
+    },
+    {
+      "name": "readDirAsync",
+      "description": "List files and directories in a path.",
+      "parameters": {
+        "type": "object",
+        "properties": { "dirPath": { "type": "string" } },
+        "required": ["dirPath"]
+      }
+    },
+    {
+      "name": "createDirAsync",
+      "description": "Create a directory (recursively).",
+      "parameters": {
+        "type": "object",
+        "properties": { "dirPath": { "type": "string" } },
+        "required": ["dirPath"]
+      }
+    },
+    {
+      "name": "deleteDirAsync",
+      "description": "Delete a directory and its contents recursively.",
+      "parameters": {
+        "type": "object",
+        "properties": { "dirPath": { "type": "string" } },
+        "required": ["dirPath"]
+      }
+    },
+    {
+      "name": "statAsync",
+      "description": "Retrieve file or directory status information.",
+      "parameters": {
+        "type": "object",
+        "properties": { "path": { "type": "string" } },
+        "required": ["path"]
+      }
+    },
+    {
+      "name": "copyFileAsync",
+      "description": "Copy a file to a destination path.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "src": { "type": "string" },
+          "dest": { "type": "string" }
+        },
+        "required": ["src", "dest"]
+      }
+    }
+  ]
+}

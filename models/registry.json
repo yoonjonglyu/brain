@@ -1,0 +1,15 @@
+{
+  "default": "gpt-4",
+  "models": {
+    "gpt-4": {
+      "provider": "openai",
+      "modelName": "gpt-4-turbo",
+      "temperature": 0.7
+    },
+    "claude-3": {
+      "provider": "anthropic",
+      "modelName": "claude-3-5-sonnet",
+      "temperature": 0.5
+    }
+  }
+}
