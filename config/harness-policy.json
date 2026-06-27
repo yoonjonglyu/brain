@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
   "system_name": "Brain-Harness-Core",
-  
+
   "global_security": {
     "anti_jailbreak": true,
     "block_system_file_mutation": true,
@@ -29,9 +29,9 @@
   },
 
   "role_guardrail_mapping": {
-    "developer": {
+    "coder": {
       "require_xml_format": true,
-      "enforce_tags": ["execute_skill", "thought", "output"],
+      "enforce_tags": [],
       "strict_mode": true
     },
     "secretary": {

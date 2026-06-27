@@ -20,13 +20,12 @@ class ConfigManager {
         useVertex: process.env.GOOGLE_GENAI_USE_VERTEXAI === 'true',
         project: process.env.GOOGLE_CLOUD_PROJECT,
         location: process.env.GOOGLE_CLOUD_LOCATION,
-        defaultModel: 'gemma-4-31b-it', // 혹은 사용하시는 모델명
       },
       // 기타 설정
       paths: {
         logs: process.env.LOG_PATH || path.join(__dirname, '../logs'),
         data: process.env.DATA_PATH || path.join(__dirname, '../data'),
-      }
+      },
     };
   }
 

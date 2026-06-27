@@ -5,6 +5,11 @@
       "provider": "google",
       "modelName": "gemma-4-31b-it",
       "temperature": 0.7
+    },
+    "gemini3-1-flash-lite": {
+      "provider": "google",
+      "modelName": "gemini-3.1-flash-lite",
+      "temperature": 0.7
     }
   }
 }

@@ -16,14 +16,18 @@ class GoogleProvider {
             apiKey: config.get('keys.google'),
           },
     );
-    this.modelName = _config.modelName || config.get('googleModels.defaultModel');
+    this.modelName = _config.modelName;
+    this.temperature = _config.temperature
   }
 
   async generate(prompt, { system }) {
     // system 메시지를 Google의 systemInstruction에 매핑
     const response = await this.ai.models.generateContent({
       model: this.modelName,
-      config: { systemInstruction: system },
+      config: {
+        systemInstruction: system,
+        temperature: this.temperature,
+      },
       contents: [prompt],
     });
     return response.text;

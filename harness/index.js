@@ -41,24 +41,25 @@ class HarnessCore {
    * @param {string} roleId - 에이전트 역할 ID (e.g., 'developer')
    * @param {string} templateId - 업무 템플릿 파일명 (e.g., 'task-routing')
    * @param {string} userInput - 사용자의 날것의 입력 데이터
+   * @param {array} history - 이전 컨텍스트
    */
-  async execute(roleId, templateId, userInput) {
+  async execute(roleId, templateId, userInput, history = []) {
     const settings = this._getFeedbackSettings();
     let retryCount = 0;
 
+    const activeGuards = ['safety', 'agent']; // 정책 기반 활성화 가드레일 목록
     // 대표님의 명세서 규칙에 기반하여 최초 가드레일 태그 추출 후 프롬프트 조립
-    // config/harness-policy.json에 규정된 enforce_tags 정책과 결합
-    const policy = JSON.parse(fs.readFileSync(this.policyPath, 'utf8'));
-    const activeGuards =
-      policy.role_guardrail_mapping[roleId]?.enforce_tags || [];
-
     // 대표님 구조: compose(role, template, guards, input)
-    let { user, system } = promptBook.compose(
+    let currentPrompt = promptBook.compose(
       roleId,
       templateId,
       activeGuards,
       userInput,
     );
+    // history가 있다면 프롬프트의 user 메시지에 이전 대화 추가
+    if (history.length > 0) {
+      currentPrompt.user += `\n\n[CONVERSATION HISTORY]\n${history.join('\n')}`;
+    }
 
     logger.info(`[Harness Started] Initializing task for role: ${roleId}`, {
       templateId,
@@ -67,7 +68,9 @@ class HarnessCore {
     while (retryCount <= settings.max_retry_count) {
       try {
         // 1. 추상화된 모델 인프라 호출 (대표님 구조: modelManager.generate)
-        const rawOutput = await modelManager.generate(user, { system });
+        const rawOutput = await modelManager.generate(currentPrompt.user, {
+          system: currentPrompt.system,
+        });
         // 2. 하네스 가드레일 작동 (출력 인터셉터 레이어 검증)
         const checkResult = outputInterceptor.intercept(rawOutput, roleId);
 

@@ -47,7 +47,7 @@ class BrainHarnessApplication {
    * @param {string} templateId - 태스크 지시서 템플릿 (e.g., 'code-generation')
    * @param {string} userInput - 유저가 터미널이나 UI에 친 날것의 입력문
    */
-  async run(roleId, templateId, userInput) {
+  async run(roleId, templateId, userInput, history = []) {
     if (!this.isInitialized) {
       await this.initialize();
     }
@@ -64,6 +64,7 @@ class BrainHarnessApplication {
         roleId,
         templateId,
         userInput,
+        history,
       );
 
       // Step 2. 모델 출력물 내에 도구(Skill) 호출 요구가 포함되어 있는지 인터셉트 파싱
@@ -72,15 +73,31 @@ class BrainHarnessApplication {
         securedOutput.includes('<execute_skill>') &&
         securedOutput.includes('</execute_skill>')
       ) {
-        logger.info(
-          '[Tool Call Intercepted] Model requested physical action execution.',
-        );
+        logger.info('[Tool Call Intercepted] Model requested action.');
 
         // 정교한 정규식을 사용해 스킬명과 인자(JSON)를 안전하게 파싱
+
         const actionResult = await this._handleXmlToolExecution(securedOutput);
 
         // 만약 액션 결과가 나왔다면, 시스템 아키텍처 고도화 시
         // 이 결과를 다시 promptBook에 주입하여 다음 턴(생각)을 이어가게 만듭니다.
+        // 3. 실행 결과를 모델에게 다시 전달 (중요!)
+        // 이전 요청(userInput) + 도구 호출(securedOutput) + 실행 결과(actionResults)를 조합
+        const feedback = `[TOOL EXECUTION RESULTS]\n${JSON.stringify(actionResult, null, 2)}\n\nReview these results and next task.`;
+
+        logger.info(
+          '[Tool Execution] Feeding results back to model for next step.',
+        );
+        // 히스토리에 현재 턴 기록 추가 (모델이 내가 뭘 했는지 기억하게 함)
+        const newHistory = [
+          ...history,
+          `User: ${userInput}`,
+          `AI: ${securedOutput}`,
+          `System: Tool Results: ${JSON.stringify(actionResult)}`,
+        ];
+        // 재귀 호출: 모델이 결과를 보고 다음 작업을 결정 (Self-Correction/Continuation)
+        return await this.run(roleId, templateId, feedback, newHistory);
+
         return {
           status: 'tool_executed',
           output: securedOutput,
@@ -107,81 +124,95 @@ class BrainHarnessApplication {
   }
 
   /**
-   * 내부 메서드: 모델의 XML 출력 포맷에서 툴 호출 정보를 안전하게 파싱하여 skillbook에 전달 및 실행
+   * 내부 메서드: 모델의 XML 출력 포맷에서 툴 호출 정보를 안전하게 파싱하여
+   * 여러 개의 스킬 호출을 순차적으로 처리합니다.
    */
   async _handleXmlToolExecution(modelOutput) {
-    try {
-            // 1. 모델이 <file_write path="..."> 형태로 출력하는 경우를 고려한 정규식
-      const fileWriteMatch = modelOutput.match(/<file_write path="([^"]+)">([\s\S]*?)<\/file_write>/);
-      
-      if (fileWriteMatch) {
-        const filePath = fileWriteMatch[1];
-        const content = fileWriteMatch[2];
-        
-        // 'file' 스킬을 호출하여 실행
-        return await skillbookManager.runSkill('file', 'writeFileAsync', { 
-            filePath: filePath, 
-            data: content 
+    const results = [];
+
+    // 정규식에 'g' (global) 플래그를 추가하여 모든 태그를 찾습니다.
+    const toolCallRegex =
+      /<execute_skill>([\s\S]*?)<\/execute_skill>\s*<skillName>([\s\S]*?)<\/skillName>\s*<args>([\s\S]*?)<\/args>/g;
+
+    let match;
+    // 모든 매칭 항목을 순회
+    while ((match = toolCallRegex.exec(modelOutput)) !== null) {
+      const [fullMatch, skillName, skillFunctionName, argsJson] = match;
+
+      try {
+        const args = JSON.parse(argsJson.trim());
+        logger.info(
+          `[Tool Execution] Executing Skill: ${skillName.trim()} -> ${skillFunctionName.trim()}`,
+        );
+
+        const executionResult = await skillbookManager.run(
+          skillName.trim(),
+          skillFunctionName.trim(),
+          args,
+        );
+
+        results.push({
+          skill: skillName.trim(),
+          function: skillFunctionName.trim(),
+          success: true,
+          result: executionResult,
+        });
+      } catch (err) {
+        logger.error(
+          `[Tool Execution Error] Failed to execute ${skillName.trim()}`,
+          { error: err.message },
+        );
+        results.push({
+          skill: skillName.trim(),
+          success: false,
+          error: err.message,
         });
       }
-      // <execute_skill> 스킬폴더명 </execute_skill> 추출
-      const skillNameMatch = modelOutput.match(
-        /<execute_skill>([\s\S]*?)<\/execute_skill>/,
-      );
-      // 내부 파라미터 블록 <args> JSON </args> 또는 스키마 매칭 부분 파싱
-      const argsMatch = modelOutput.match(/<args>([\s\S]*?)<\/args>/);
-
-      if (!skillNameMatch) {
-        throw new Error(
-          'XML 구조 내에 유효한 execute_skill 타겟 폴더명이 존재하지 않습니다.',
-        );
-      }
-
-      const skillName = skillNameMatch[1].trim();
-      let args = {};
-
-      if (argsMatch) {
-        args = JSON.parse(argsMatch[1].trim());
-      }
-
-      // 스킬북 매니저의 물리적 실행 기능 호출
-      const executionResult = await skillbookManager.runSkill(skillName, args);
-      return executionResult;
-    } catch (parseError) {
-      logger.error(
-        '[App Tool Parser Error] Failed to parse and trigger required skill attributes',
-        { error: parseError.message },
-      );
-      return {
-        success: false,
-        error: `Tool execution format exploded: ${parseError.message}`,
-      };
     }
+
+    return results; // 여러 스킬의 실행 결과 배열 반환
   }
 }
 
-// 런타임 구동 테스트 시나리오 예시 실행 (CLI 가동 모듈)
+// 런타임 구동: 사용자 입력을 직접 받는 대화형 인터페이스
 if (require.main === module) {
+  const readline = require('readline');
+
   (async () => {
     const app = new BrainHarnessApplication();
     await app.initialize();
 
-    // 가상의 구동 시나리오 트리거
-    // 유저의 입력문: "src/main.js 파일을 만들고 콘솔 로그 찍어줘"
-    // 하네스 파이프라인을 거치며 안전하게 코드가 작성되고 스킬북이 트리거되는 백엔드 완동 플로우
-    const testResult = await app.run(
-      'coder',
-      'code-generation',
-      './main.js 파일 생성하고 \'console.log("Harness Enabled");\' 코드를 작성해 줘.',
-    );
+    const rl = readline.createInterface({
+      input: process.stdin,
+      output: process.stdout,
+      prompt: 'Agent > '
+    });
 
-    console.log(
-      '\n=================== MVP RUNTIME EXECUTION TRACE ===================',
-    );
-    console.log(JSON.stringify(testResult, null, 2));
-    console.log(
-      '===================================================================\n',
-    );
+    console.log('Brain Harness Ready. Type "exit" to quit.');
+    rl.prompt();
+
+    rl.on('line', async (line) => {
+      const input = line.trim();
+      if (input.toLowerCase() === 'exit') process.exit(0);
+      if (!input) {
+        rl.prompt();
+        return;
+      }
+
+      console.log('🤖 Thinking...');
+      
+      // 사용자 입력을 직접 전달 (role과 template은 기본값으로 고정하거나 상황에 맞게 확장 가능)
+      const result = await app.run(
+        'coder', 
+        'code-generation', 
+        input
+      );
+
+      console.log('\n--- Execution Result ---');
+      console.log(JSON.stringify(result, null, 2));
+      
+      rl.prompt();
+    });
   })();
 }
 
