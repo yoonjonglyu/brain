@@ -5,6 +5,7 @@ const modelManager = require('./models'); // MODELS.md 시스템
 const promptBook = require('./prompts'); // PROMPTS.md 시스템
 const skillbookManager = require('./skillbook'); // SKILLBOOK.md 시스템
 const harnessCore = require('./harness'); // 하네스 코어 피드백 루프
+const stateManager = require('./state'); // STATE.md 시스템
 
 class BrainHarnessApplication {
   constructor() {
@@ -17,7 +18,7 @@ class BrainHarnessApplication {
   async initialize() {
     if (this.isInitialized) return;
     // 1. 로거 초기화 (LOGGING.md 명세 준수: 저장 경로 지정)
-    const logPath = path.join(process.cwd(), './test');
+    const logPath = path.join(process.cwd(), './test.log');
     logger.init(logPath);
     logger.info(
       '[App Initialization] Starting Brain Harness Application Engine...',
@@ -46,6 +47,8 @@ class BrainHarnessApplication {
    * @param {string} roleId - 에이전트 신분 (e.g., 'developer')
    * @param {string} templateId - 태스크 지시서 템플릿 (e.g., 'code-generation')
    * @param {string} userInput - 유저가 터미널이나 UI에 친 날것의 입력문
+   * @param {Array} history - 대화 기록
+   * @returns {Promise<{result: Object, history: Array}>} 최종 결과와 갱신된 히스토리 반환
    */
   async run(roleId, templateId, userInput, history = []) {
     if (!this.isInitialized) {
@@ -58,8 +61,7 @@ class BrainHarnessApplication {
     );
 
     try {
-      // Step 1. 하네스 제어 파이프라인 작동 (가드레일 검사 및 무결성 실패 시 자가 교정 Retry 루프 진행)
-      // 하네스 코어가 완벽히 필터링하고 통제한 최종 '안전한 모델 출력'을 획득함
+      // Step 1. 하네스 제어 파이프라인 작동
       const securedOutput = await harnessCore.execute(
         roleId,
         templateId,
@@ -68,48 +70,44 @@ class BrainHarnessApplication {
       );
 
       // Step 2. 모델 출력물 내에 도구(Skill) 호출 요구가 포함되어 있는지 인터셉트 파싱
-      // 대표님의 아키텍처 규칙상 'developer'는 XML 태그 형식을 취합니다.
       if (
         securedOutput.includes('<execute_skill>') &&
         securedOutput.includes('</execute_skill>')
       ) {
         logger.info('[Tool Call Intercepted] Model requested action.');
 
-        // 정교한 정규식을 사용해 스킬명과 인자(JSON)를 안전하게 파싱
-
         const actionResult = await this._handleXmlToolExecution(securedOutput);
 
-        // 만약 액션 결과가 나왔다면, 시스템 아키텍처 고도화 시
-        // 이 결과를 다시 promptBook에 주입하여 다음 턴(생각)을 이어가게 만듭니다.
-        // 3. 실행 결과를 모델에게 다시 전달 (중요!)
-        // 이전 요청(userInput) + 도구 호출(securedOutput) + 실행 결과(actionResults)를 조합
+        // 3. 실행 결과를 모델에게 다시 전달 (재귀 호출)
         const feedback = `[TOOL EXECUTION RESULTS]\n${JSON.stringify(actionResult, null, 2)}\n\nReview these results and next task.`;
 
         logger.info(
           '[Tool Execution] Feeding results back to model for next step.',
         );
-        // 히스토리에 현재 턴 기록 추가 (모델이 내가 뭘 했는지 기억하게 함)
+
         const newHistory = [
           ...history,
           `User: ${userInput}`,
           `AI: ${securedOutput}`,
           `System: Tool Results: ${JSON.stringify(actionResult)}`,
         ];
-        // 재귀 호출: 모델이 결과를 보고 다음 작업을 결정 (Self-Correction/Continuation)
-        return await this.run(roleId, templateId, feedback, newHistory);
 
-        return {
-          status: 'tool_executed',
-          output: securedOutput,
-          toolResult: actionResult,
-        };
+        // 재귀 호출 결과에서 최종 결과와 히스토리를 받아옴
+        return await this.run(roleId, templateId, feedback, newHistory);
       }
 
-      // 도구 호출 없이 일반 답변으로 끝난 경우 최종 결과 반환
+      // 도구 호출 없이 일반 답변으로 끝난 경우
       return {
-        status: 'completed',
-        output: securedOutput,
-        toolResult: null,
+        result: {
+          status: 'completed',
+          output: securedOutput,
+          toolResult: null,
+        },
+        history: [
+          ...history,
+          `User: ${userInput}`,
+          `AI: ${securedOutput}`,
+        ],
       };
     } catch (error) {
       logger.error(
@@ -117,8 +115,15 @@ class BrainHarnessApplication {
         { error: error.message },
       );
       return {
-        status: 'failed',
-        error: error.message,
+        result: {
+          status: 'failed',
+          error: error.message,
+        },
+        history: [
+          ...history,
+          `User: ${userInput}`,
+          `Error: ${error.message}`,
+        ],
       };
     }
   }
@@ -130,12 +135,10 @@ class BrainHarnessApplication {
   async _handleXmlToolExecution(modelOutput) {
     const results = [];
 
-    // 정규식에 'g' (global) 플래그를 추가하여 모든 태그를 찾습니다.
     const toolCallRegex =
       /<execute_skill>([\s\S]*?)<\/execute_skill>\s*<skillName>([\s\S]*?)<\/skillName>\s*<args>([\s\S]*?)<\/args>/g;
 
     let match;
-    // 모든 매칭 항목을 순회
     while ((match = toolCallRegex.exec(modelOutput)) !== null) {
       const [fullMatch, skillName, skillFunctionName, argsJson] = match;
 
@@ -170,7 +173,7 @@ class BrainHarnessApplication {
       }
     }
 
-    return results; // 여러 스킬의 실행 결과 배열 반환
+    return results;
   }
 }
 
@@ -182,35 +185,89 @@ if (require.main === module) {
     const app = new BrainHarnessApplication();
     await app.initialize();
 
+    // 세션 관리 설정
+    let currentSessionId = 'default-session';
+    let session = stateManager.loadSession(currentSessionId);
+
     const rl = readline.createInterface({
       input: process.stdin,
       output: process.stdout,
-      prompt: 'Agent > '
+      prompt: 'Agent > ',
     });
 
-    console.log('Brain Harness Ready. Type "exit" to quit.');
+    console.log(
+      'Brain Harness Ready. Commands: /clear, /list, /set [role|template] [value], /session [id], exit',
+    );
     rl.prompt();
 
     rl.on('line', async (line) => {
       const input = line.trim();
+
       if (input.toLowerCase() === 'exit') process.exit(0);
-      if (!input) {
-        rl.prompt();
-        return;
+
+      if (input === '/clear') {
+        session.history = [];
+        stateManager.saveSession(session);
+        console.log('✅ Context cleared.');
+      } else if (input === '/list') {
+        const fs = require('fs');
+        console.log(
+          'Roles:',
+          fs.readdirSync('./roles').map((f) => f.replace('.json', '')),
+        );
+        console.log(
+          'Templates:',
+          fs
+            .readdirSync('./prompts/templates')
+            .map((f) => f.replace('.txt', '')),
+        );
+        console.log(
+          `Current Session: ${currentSessionId}`,
+          `Role=${session.currentRole}, Template=${session.currentTemplate}`,
+        );
+      } else if (input.startsWith('/set ')) {
+        const [, key, val] = input.split(' ');
+        if (key === 'role') session.currentRole = val;
+        else if (key === 'template') session.currentTemplate = val;
+        stateManager.saveSession(session);
+        console.log(`✅ Set ${key} to ${val}`);
+      } else if (input.startsWith('/session ')) {
+        const [, id] = input.split(' ');
+        currentSessionId = id;
+        session = stateManager.loadSession(currentSessionId);
+        console.log(`✅ Switched to session: ${currentSessionId}`);
+      } else if (input) {
+        console.log('🤖 Thinking...');
+        
+        // 세션 상태를 기반으로 실행
+        const { result, history: updatedHistory } = await app.run(
+          session.currentRole,
+          session.currentTemplate,
+          input,
+          session.history,
+        );
+
+        // 실행 후 히스토리 업데이트 및 세션 저장
+        session.history = updatedHistory;
+        stateManager.saveSession(session);
+
+        // --- Visual Improvement Start ---
+        console.log('\n\x1b[1m\x1b[34m%s\x1b[0m', '--- Execution Result ---');
+        if (result.status === 'completed') {
+          console.log('\x1b[32m%s\x1b[0m', '✅ Status: Completed');
+          console.log('─'.repeat(50));
+          console.log(result.output);
+          console.log('─'.repeat(50));
+        } else {
+          console.log('\x1b[31m%s\x1b[0m', '❌ Status: Failed');
+          console.log('─'.repeat(50));
+          console.log(`\x1b[31m${result.error}\x1b[0m`);
+          console.log('─'.repeat(50));
+        }
+        console.log('');
+        // --- Visual Improvement End ---
       }
 
-      console.log('🤖 Thinking...');
-      
-      // 사용자 입력을 직접 전달 (role과 template은 기본값으로 고정하거나 상황에 맞게 확장 가능)
-      const result = await app.run(
-        'coder', 
-        'code-generation', 
-        input
-      );
-
-      console.log('\n--- Execution Result ---');
-      console.log(JSON.stringify(result, null, 2));
-      
       rl.prompt();
     });
   })();

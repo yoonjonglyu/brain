@@ -1,0 +1,30 @@
+{
+  "name": "shell",
+  "description": "Provides capabilities to interact with the system terminal and execute shell commands.",
+  "functions": [
+    {
+      "name": "executeCommandAsync",
+      "description": "Executes a shell command and returns the standard output or error.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "The shell command to execute (e.g., 'ls -la', 'mkdir test')"
+          }
+        },
+        "required": [
+          "command"
+        ]
+      }
+    },
+    {
+      "name": "getCwdAsync",
+      "description": "Returns the current working directory of the process.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ]
+}
