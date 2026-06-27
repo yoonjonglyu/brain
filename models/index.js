@@ -8,7 +8,7 @@ class ModelManager {
     this.init();
   }
 
-  init() {
+  async init() {
     Object.entries(this.config.models).forEach(([id, settings]) => {
       // 실제 구현체(provider)를 로드하거나 팩토리 패턴 사용
       const provider = require(`./providers/${settings.provider}`);

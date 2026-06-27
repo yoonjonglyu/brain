@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const roleManager = require('../roles');
-const guardManager = require('../guard');
+const guardManager = require('../guards');
 
 class PromptBook {
   constructor() {

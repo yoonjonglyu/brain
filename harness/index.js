@@ -1,101 +1,153 @@
-import { GoogleGenAI } from '@google/genai';
-import * as fs from 'fs';
-import * as path from 'path';
-import 'dotenv/config';
+// src/harness-core.js
+const fs = require('fs');
+const path = require('path');
+const outputInterceptor = require('../guards/output-interceptor');
+const modelManager = require('../models'); // 대표님의 MODELS.md 기반
+const promptBook = require('../prompts'); // 대표님의 PROMPTS.md 기반
+const logger = require('../log'); // 대표님의 LOGGING.md 기반
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const GOOGLE_CLOUD_PROJECT = process.env.GOOGLE_CLOUD_PROJECT;
-const GOOGLE_CLOUD_LOCATION = process.env.GOOGLE_CLOUD_LOCATION;
-const GOOGLE_GENAI_USE_VERTEXAI =
-  process.env.GOOGLE_GENAI_USE_VERTEXAI === 'true'; // 문자열 체크 안전하게 변경
-const MODEL_NAME = 'gemma-4-31b-it'; // 모델 이름 상수로 정의
-
-// 1. Google AI Studio (무료 티어 및 개인 API 키 방식)
-async function generateContentFromMLDev(codeContext, userPrompt) {
-  const ai = new GoogleGenAI({ vertexai: false, apiKey: GEMINI_API_KEY });
-
-  const responseStream = await ai.models.generateContentStream({
-    model: MODEL_NAME, // 모델 이름 상수 사용
-    config: {
-      // 완고한 페르소나 주입으로 안티그래비티 같은 광범위 오지랖 원천 차단
-      systemInstruction:
-        '너는 담백하고 기민한 코드 조수야. 구구절절 설명하지 말고, 오직 요청사항이 반영되어 수정된 순수 소스코드(마크다운 코드 블록)만 반환해.',
-    },
-    contents: [`[Target Code]\n${codeContext}\n\n[Request]\n${userPrompt}`],
-  });
-
-  // 코드 완성 손맛을 위해 실시간 스트리밍 출력
-  for await (const chunk of responseStream) {
-    if (chunk.text) {
-      process.stdout.write(chunk.text);
-    }
-  }
-}
-
-// 2. Vertex AI (구글 클라우드 엔터프라이즈 인프라 방식)
-async function generateContentFromVertexAI(codeContext, userPrompt) {
-  const ai = new GoogleGenAI({
-    vertexai: true,
-    project: GOOGLE_CLOUD_PROJECT,
-    location: GOOGLE_CLOUD_LOCATION,
-  });
-
-  const responseStream = await ai.models.generateContentStream({
-    model: MODEL_NAME, // 모델 이름 상수 사용
-    config: {
-      systemInstruction:
-        '너는 담백하고 기민한 코드 조수야. 구구절절 설명하지 말고, 오직 요청사항이 반영되어 수정된 순수 소스코드(마크다운 코드 블록)만 반환해.',
-    },
-    contents: [`[Target Code]\n${codeContext}\n\n[Request]\n${userPrompt}`],
-  });
-
-  for await (const chunk of responseStream) {
-    if (chunk.text) {
-      process.stdout.write(chunk.text);
-    }
-  }
-}
-
-async function main() {
-  // 터미널에서 실행 인자 받아오기 (예: node index.js <파일경로> "<요청사항>")
-  const [, , filePath, userPrompt] = process.argv;
-
-  if (!filePath || !userPrompt) {
-    console.error('❌ 사용법: node index.js <파일경로> "<요청사항>"');
-    process.exit(1);
+class HarnessCore {
+  constructor() {
+    this.policyPath = path.join(__dirname, '../config/harness-policy.json');
+    // 로거는 메인 엔트리에서 init(path) 되었다고 가정합니다.
   }
 
-  try {
-    const absolutePath = path.resolve(filePath);
-    if (!fs.existsSync(absolutePath)) {
-      console.error(`❌ 파일을 찾을 수 없습니다: ${absolutePath}`);
-      process.exit(1);
+  /**
+   * 정책 파일에서 최신 피드백 루프 설정을 가져옵니다.
+   */
+  _getFeedbackSettings() {
+    try {
+      const policy = JSON.parse(fs.readFileSync(this.policyPath, 'utf8'));
+      return (
+        policy.feedback_loop_settings || {
+          max_retry_count: 3,
+          backoff_delay_ms: 100,
+        }
+      );
+    } catch {
+      return { max_retry_count: 3, backoff_delay_ms: 100 };
     }
+  }
 
-    // [전처리] 오지랖 차단: 사용자가 명시한 딱 '이 파일 하나만' 읽기
-    let codeContext = fs.readFileSync(absolutePath, 'utf-8');
+  /**
+   * 밀리초 단위로 비동기 대기(Backoff)를 수행합니다.
+   */
+  _sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
 
-    // [토큰 다이어트] 연속된 공백 라인 및 불필요한 주석을 가볍게 지워 TPM(분당 토큰 한도) 방어
-    codeContext = codeContext
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/\/\/.*/g, '')
-      .replace(/^\s*[\r\n]/gm, '');
+  /**
+   * 하네스 제어 파이프라인을 관장하는 핵심 실행 메서드
+   * @param {string} roleId - 에이전트 역할 ID (e.g., 'developer')
+   * @param {string} templateId - 업무 템플릿 파일명 (e.g., 'task-routing')
+   * @param {string} userInput - 사용자의 날것의 입력 데이터
+   */
+  async execute(roleId, templateId, userInput) {
+    const settings = this._getFeedbackSettings();
+    let retryCount = 0;
 
-    console.log(
-      `🤖 하네스 가동 중... (환경: ${GOOGLE_GENAI_USE_VERTEXAI ? 'Vertex AI' : 'AI Studio'})`,
+    // 대표님의 명세서 규칙에 기반하여 최초 가드레일 태그 추출 후 프롬프트 조립
+    // config/harness-policy.json에 규정된 enforce_tags 정책과 결합
+    const policy = JSON.parse(fs.readFileSync(this.policyPath, 'utf8'));
+    const activeGuards =
+      policy.role_guardrail_mapping[roleId]?.enforce_tags || [];
+
+    // 대표님 구조: compose(role, template, guards, input)
+    let { user, system } = promptBook.compose(
+      roleId,
+      templateId,
+      activeGuards,
+      userInput,
     );
-    console.log('--- AI Suggested Code ---\n');
 
-    if (GOOGLE_GENAI_USE_VERTEXAI) {
-      await generateContentFromVertexAI(codeContext, userPrompt);
-    } else {
-      await generateContentFromMLDev(codeContext, userPrompt);
+    logger.info(`[Harness Started] Initializing task for role: ${roleId}`, {
+      templateId,
+    });
+
+    while (retryCount <= settings.max_retry_count) {
+      try {
+        // 1. 추상화된 모델 인프라 호출 (대표님 구조: modelManager.generate)
+        const rawOutput = await modelManager.generate(user, { system });
+        // 2. 하네스 가드레일 작동 (출력 인터셉터 레이어 검증)
+        const checkResult = outputInterceptor.intercept(rawOutput, roleId);
+
+        if (checkResult.isValid) {
+          logger.info(
+            `[Harness Success] Output cleared guardrails successfully.`,
+            { roleId, retryCount },
+          );
+          return rawOutput; // 무결성 검증 통과 완료 -> 안전한 데이터 리턴
+        }
+
+        // 3. 검증 실패 시 피드백 루프(Retry) 작동
+        retryCount++;
+        logger.warn(
+          `[Harness Alert] Guardrail breached on attempt ${retryCount}: ${checkResult.reason}`,
+          { roleId },
+        );
+
+        if (retryCount > settings.max_retry_count) {
+          break; // 최대 카운트를 넘으면 루프 탈출 후 에러 핸들링
+        }
+
+        // 4. 모델에게 전달할 '자가 교정용 피드백 프롬프트' 동적 조립
+        // 사용자는 이 과정을 전혀 보지 못하며, 백그라운드에서 하네스가 모델을 코너로 몰아세웁니다.
+        currentPrompt = this._composeFeedbackPrompt(
+          currentPrompt,
+          rawOutput,
+          checkResult.reason,
+        );
+
+        // 지연 처리(Backoff) 적용 후 재시도
+        if (settings.backoff_delay_ms > 0) {
+          await this._sleep(settings.backoff_delay_ms);
+        }
+      } catch (error) {
+        logger.error(
+          `[Harness Critical] Exception occurred during execution loop`,
+          { error: error.message, roleId, retryCount },
+        );
+        throw error;
+      }
     }
 
-    console.log('\n-------------------------\n');
-  } catch (e) {
-    console.error('❌ 하네스 구동 중 에러 발생:', e);
+    // 5. 끝까지 규격을 못 맞춘 경우 서킷 브레이킹 (보안 및 서버 자원 보호)
+    logger.error(
+      `[Harness Blocked] Execution stopped. Model failed to comply with requirements after ${settings.max_retry_count} retries.`,
+      { roleId },
+    );
+    throw new Error(
+      `[Harness Control Failure] 규격 통제 한계 초과 (에이전트: ${roleId}). 출력 규격을 준수하지 못했습니다.`,
+    );
+  }
+
+  /**
+   * 내부 메서드: 모델이 잘못을 인지하고 올바른 출력을 하도록 피드백 컨텍스트를 주입합니다.
+   */
+  _composeFeedbackPrompt(previousPrompt, brokenOutput, breachReason) {
+    // 대표님의 객체형 메시지 구조(System + User 배열 형태 등) 무결성을 깨지 않기 위해
+    // 이전 프롬프트 컨텍스트 뒤에 하네스의 사후 지시 명령을 인젝션(Injection)합니다.
+    const feedbackMessage = {
+      role: 'user',
+      content: `\n\n[SYSTEM WARNING / HARNESS INTERCEPTION]\n당신의 이전 답변은 시스템의 가드레일 정책을 위반했습니다.\n이유: ${breachReason}\n\n당신이 출력한 위반 텍스트:\n"""\n${brokenOutput}\n"""\n\n지침을 완벽하게 재확인하고, 규칙(XML 태그 무결성 또는 JSON 포맷)을 100% 칼같이 준수하여 오직 올바른 출력 본문만 다시 답변하십시오.`,
+    };
+
+    // 기존 프롬프트 구조에 메시지를 누적시켜 컨텍스트가 이어지도록 처리합니다.
+    if (Array.isArray(previousPrompt)) {
+      return [...previousPrompt, feedbackMessage];
+    } else if (previousPrompt && typeof previousPrompt === 'object') {
+      // 복합 객체일 경우 내부에 유저 메시지 히스토리에 푸시하는 형태로 결합
+      const updated = { ...previousPrompt };
+      if (updated.messages) {
+        updated.messages.push(feedbackMessage);
+      } else {
+        updated.user_input =
+          (updated.user_input || '') + feedbackMessage.content;
+      }
+      return updated;
+    }
+    return previousPrompt + feedbackMessage.content;
   }
 }
 
-main();
+module.exports = new HarnessCore();

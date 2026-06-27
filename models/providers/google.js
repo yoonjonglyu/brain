@@ -1,0 +1,33 @@
+const { GoogleGenAI } = require('@google/genai');
+const config = require('../../config');
+
+class GoogleProvider {
+  constructor(_config) {
+    this.isVertex = config.get('googleModels.useVertex');
+    this.ai = new GoogleGenAI(
+      this.isVertex
+        ? {
+            vertexai: true,
+            project: config.get('googleModels.project'),
+            location: config.get('googleModels.location'),
+          }
+        : {
+            vertexai: false,
+            apiKey: config.get('keys.google'),
+          },
+    );
+    this.modelName = _config.modelName || config.get('googleModels.defaultModel');
+  }
+
+  async generate(prompt, { system }) {
+    // system 메시지를 Google의 systemInstruction에 매핑
+    const response = await this.ai.models.generateContent({
+      model: this.modelName,
+      config: { systemInstruction: system },
+      contents: [prompt],
+    });
+    return response.text;
+  }
+}
+
+module.exports = GoogleProvider;
