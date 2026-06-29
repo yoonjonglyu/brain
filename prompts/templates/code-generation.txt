@@ -9,8 +9,5 @@ Example format:
 <execute_skill>file</execute_skill>
 <skillName>writeFileAsync</skillName>
 <args>{"filePath": "main.js", "data": "console.log('Hello');"}</args>
-...
-<execute_skill>...</execute_skill>
-...
 
 You must comply with these XML formatting rules perfectly at all times.

@@ -8,11 +8,11 @@ class RoleManager {
 
   /**
    * 지정된 이름의 롤 정보를 로드합니다.
-   * @param {string} name - roles 폴더 내의 파일명 (확장자 제외)
-   * @returns {Object} - 롤 설정 객체 (instruction, context 등 포함)
+   * @param {string} name - roles 폴더 내의 롤 디렉토리명
+   * @returns {Object} - 롤 설정 객체 (config.json 내용)
    */
   getRole(name) {
-    const filePath = path.join(this.baseDir, `${name}.json`);
+    const filePath = path.join(this.baseDir, name, 'config.json');
     
     if (!fs.existsSync(filePath)) {
       throw new Error(`Role '${name}' not found at ${filePath}`);

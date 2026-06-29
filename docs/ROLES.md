@@ -6,17 +6,22 @@ The `roles` system manages the personas and personas' instructions for the LLM. 
 ```text
 roles/
 ├── index.js          # RoleManager: Loader for role configurations
-└── [role-name].json  # Individual role definitions
+└── [role-name]       # Individual role definitions
+  └── config.json
 ```
 
 ## Adding a New Role
-1. Create a new `.json` file in `roles/` (e.g., `analyst.json`).
+1. Create a new `[role-name]` folder in `roles/` (e.g., `analyst`).
 2. Define the role structure:
    ```json
    {
      "name": "Data Analyst",
      "instruction": "You are a senior data analyst. Interpret data with critical thinking.",
-     "context": "Focus on identifying trends and anomalies."
+     "context": "Focus on identifying trends and anomalies.",
+     "skills": [
+       "file",
+       "shell"
+     ]
    }
    ```
 
@@ -33,10 +38,11 @@ const instruction = roleManager.getInstruction('coder');
 ```
 
 ## How it works
-- **JSON Serialization:** Uses JSON files to store instructions, allowing for complex metadata (like `context` or `meta`) alongside the core `instruction`.
+- **JSON Serialization:** Uses JSON files to store instructions, allowing for complex metadata (like `context`, `skills`) alongside the core `instruction`.
 - **Modularity:** Each role is isolated, making it easy to swap personas based on the task (e.g., switching from 'Coder' to 'Reviewer').
 - **Separation:** Keeps the persona logic out of your main codebase, allowing non-developers to edit role behaviors easily.
 
 ## Best Practices
 - **Atomic Instructions:** Keep the `instruction` field focused on the specific behavior of the role.
 - **Contextual Meta:** Use the `context` field to store environmental rules or style guides that the role should follow.
+- **Skills:** Use the `skills` field to store the skills that the role has.
