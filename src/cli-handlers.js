@@ -1,39 +1,36 @@
 const fs = require('fs');
+const app = require('../app/index');
+const modelManager = require('../models');
+
 /**
  * CommandHandler manages the CLI commands, their mapping, and execution logic.
- * Refactored to a class-based structure for better maintainability and extensibility.
  */
 class CommandHandler {
     constructor() {
-        // Command list stored as a map for O(1) lookup and easy iteration for /help
         this.commands = {
             '/clear': {
                 description: 'Clear current session history',
                 handler: this.handleClear.bind(this)
             },
-            '/sessions': {
-                description: 'List all available sessions',
-                handler: this.handleSessions.bind(this)
+            '/persona': {
+                description: 'Set persona (role/template) and view list (/persona [list|role|template] [role|template](optional)',
+                handler: this.handlePersona.bind(this)
             },
-            '/init': {
-                description: 'Initialize session to defaults',
-                handler: this.handleInit.bind(this)
-            },
-            '/list': {
-                description: 'List roles and templates',
-                handler: this.handleList.bind(this)
-            },
-            '/set': {
-                description: 'Set session role or template (/set [role|template] [value])',
-                handler: this.handleSet.bind(this)
+            '/model': {
+                description: 'Manage active model (/model [list|modelID])',
+                handler: this.handleModel.bind(this)
             },
             '/state': {
                 description: 'Show current session state',
                 handler: this.handleState.bind(this)
             },
             '/session': {
-                description: 'Switch to a specific session (/session [id])',
-                handler: this.handleSessionSwitch.bind(this)
+                description: 'Manage sessions (/session [list|sessionID])',
+                handler: this.handleSession.bind(this)
+            },
+            '/init': {
+                description: 'Initialize application system, session (Logger, Models, etc.)',
+                handler: this.handleInit.bind(this)
             },
             '/help': {
                 description: 'Show this help menu',
@@ -42,11 +39,6 @@ class CommandHandler {
         };
     }
 
-    /**
-     * Main entry point for command processing
-     * @param {string} input - The raw input string
-     * @param {Object} context - Execution context { session, currentSessionId, stateManager, ui }
-     */
     async handleCommand(input, context) {
         const [cmdName, ...args] = input.split(' ');
         const command = this.commands[cmdName];
@@ -77,55 +69,87 @@ class CommandHandler {
         return {};
     }
 
-    async handleSessions(args, { ui }) {
-        const sessionDir = './data/sessions';
-        const sessions = fs.existsSync(sessionDir)
-            ? fs.readdirSync(sessionDir).map((f) => f.replace('.json', ''))
-            : [];
-
-        if (sessions.length > 0) {
-            ui.printSessions(sessions);
-        } else {
-            ui.printMessage('No sessions found.', 'info');
-        }
-        return {};
-    }
-
-    async handleInit(args, { currentSessionId, stateManager, ui }) {
-        const session = stateManager.initSession(currentSessionId);
-        ui.printMessage(`Session ${currentSessionId} has been initialized to defaults.`, 'success');
-        return { session };
-    }
-
-    async handleList(args, { ui }) {
+    async handlePersona(args, { session, stateManager, ui }) {
+        const [action] = args;
         const roles = fs.readdirSync('./roles').filter((f) => f != 'index.js');
         const templates = fs.readdirSync('./prompts/templates').map((f) => f.replace('.txt', ''));
-        ui.printRolesAndTemplates(roles, templates);
-        return {};
+        if (action === 'list') {
+            ui.printRolesAndTemplates(roles, templates);
+            return {};
+        }
+        if (args.length === 1) {
+            const val = args[0];
+            if (roles.includes(val)) {
+                session.context.currentRole = val;
+                ui.printMessage(`Role set to ${val}`, 'success');
+            } else if (templates.includes(val)) {
+                session.context.currentRole = val;
+                ui.printMessage(`Role set to ${val}`, 'success');
+            } else {
+                ui.printMessage(`Unknown role or template: ${val}`, 'error');
+                return {};
+            }
+        } else if (args.length === 2) {
+            const val1 = args[0];
+            const val2 = args[1];
+            if (roles.includes(val1) && templates.includes(val2)) {
+                session.context.currentRole = val1;
+                session.context.currentTemplate = val2;
+                ui.printMessage(`Persona set: Role=${args[0]}, Template=${args[1]}`, 'success');
+            } else {
+                ui.printMessage(`Unknown role or template: ${val1} or ${val2}`, 'error');
+                return {};
+            }
+        } else {
+            ui.printMessage('Usage: /persona [list|role|template] [role|template](optional)', 'error');
+            return {};
+        }
+        stateManager.saveSession(session);
     }
 
-    async handleSet(args, { session, stateManager, ui }) {
-        const [key, val] = args;
-        if (!key || !val) {
-            ui.printMessage('Usage: /set [role|template] [value]', 'error');
+    async handleInit(args, { ui, session, currentSessionId, stateManager }) {
+        try {
+            await app.initialize();
+            ui.printMessage('Application system initialized successfully.', 'success');
+            session = stateManager.initSession(currentSessionId);
+            return { session };
+        } catch (error) {
+            ui.printMessage(`System initialization failed: ${error.message}`, 'error');
+            return {};
+        }
+    }
+
+    async handleModel(args, { session, stateManager, ui }) {
+        const [action] = args;
+
+        if (!action) {
+            ui.printMessage('Usage: /model [list|modelId]', 'error');
             return {};
         }
 
-        if (key === 'role') session.context.currentRole = val;
-        else if (key === 'template') session.context.currentTemplate = val;
-        else {
-            ui.printMessage(`Invalid key: ${key}. Use 'role' or 'template'.`, 'error');
+        if (action === 'list') {
+            const models = Array.from(modelManager.models.keys());
+            const active = modelManager.activeModelId;
+            ui.printMessage(`Available Models: ${models.join(', ')}\nActive Model: ${active}`, 'info');
             return {};
         }
 
-        stateManager.saveSession(session);
-        ui.printMessage(`Set ${key} to ${val}`, 'success');
+        try {
+            modelManager.setActiveModel(action);
+            session.context = session.context || {};
+            session.context.activeModel = action;
+            stateManager.saveSession(session);
+            ui.printMessage(`Active model changed to ${action}`, 'success');
+        } catch (error) {
+            ui.printMessage(`Model change failed: ${error.message}`, 'error');
+        }
         return {};
     }
 
     async handleState(args, { session, ui }) {
         const role = session.context?.currentRole || session.currentRole || 'Not set';
         const template = session.context?.currentTemplate || session.currentTemplate || 'Not set';
+        const model = session.context?.activeModel || modelManager.activeModelId || 'Not set';
         const sessionId = session.sessionId || 'Unknown';
         const historyLen = session.history ? session.history.length : 0;
 
@@ -133,6 +157,7 @@ class CommandHandler {
             `Session ID: ${sessionId}\n` +
             `Role: ${role}\n` +
             `Template: ${template}\n` +
+            `Active Model: ${model}\n` +
             `History Length: ${historyLen}\n` +
             `---------------------------`;
 
@@ -140,7 +165,28 @@ class CommandHandler {
         return {};
     }
 
-    async handleSessionSwitch(args, { stateManager, ui }) {
+    async handleSession(args, { stateManager, ui }) {
+        const [action] = args;
+
+        if (!action) {
+            ui.printMessage('Usage: /session [list|sessionId]', 'error');
+            return {};
+        }
+
+        if (action === 'list') {
+            const sessionDir = './data/sessions';
+            const sessions = fs.existsSync(sessionDir)
+                ? fs.readdirSync(sessionDir).map((f) => f.replace('.json', ''))
+                : [];
+
+            if (sessions.length > 0) {
+                ui.printSessions(sessions);
+            } else {
+                ui.printMessage('No sessions found.', 'info');
+            }
+            return {};
+        }
+
         const [id] = args;
         if (!id) {
             ui.printMessage('Usage: /session [id]', 'error');
@@ -148,6 +194,7 @@ class CommandHandler {
         }
 
         const session = stateManager.loadSession(id);
+        stateManager.saveSession(session);
         ui.printMessage(`Switched to session: ${id}`, 'success');
         return { session, currentSessionId: id };
     }

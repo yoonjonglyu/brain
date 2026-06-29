@@ -23,9 +23,15 @@ class ConfigManager {
       },
       // 기타 설정
       paths: {
-        logs: process.env.LOG_PATH || path.join(__dirname, '../logs'),
+        logs: process.env.LOG_PATH || path.join(__dirname, '../data/logs'),
         data: process.env.DATA_PATH || path.join(__dirname, '../data'),
       },
+      default: {
+        session: 'default-session',
+        role: 'coder',
+        template: 'code-generation',
+        model: 'gemma4-26b',
+      }
     };
   }
 

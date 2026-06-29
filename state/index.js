@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const config = require('../config');
 
 class StateManager {
   constructor(stateDir = path.join(__dirname, '../data/sessions')) {
@@ -17,11 +18,6 @@ class StateManager {
     const session = this.loadSession(sessionId);
     session.status = 'initialized';
     session.history = [];
-    session.context = {
-      currentRole: 'coder',
-      currentTemplate: 'code-generation',
-      activeTask: null,
-    };
     session.metadata = {
       createdAt: new Date().toISOString(),
       version: '1.0.0',
@@ -49,9 +45,10 @@ class StateManager {
       status: 'initialized',
       history: [],
       context: {
-        currentRole: 'coder',
-        currentTemplate: 'code-generation',
+        currentRole: config.get('default.role'),
+        currentTemplate: config.get('default.template'),
         activeTask: null,
+        activeModel: config.get('default.model'),
       },
       metadata: {
         createdAt: new Date().toISOString(),

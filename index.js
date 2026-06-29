@@ -5,15 +5,13 @@ const ui = require('./src/ui');
 const handlers = require('./src/cli-handlers');
 
 const Main = async () => {
-    await app.initialize();
-
     let currentSessionId = 'default-session';
-    let session = stateManager.loadSession(currentSessionId);
+    let session = await app.initialize();
 
     const rl = readline.createInterface({
         input: process.stdin,
         output: process.stdout,
-        prompt: 'Agent > ',
+        prompt: `[${session.context.activeModel}]: Brain > `,
     });
 
     ui.printWelcome(handlers.commands);

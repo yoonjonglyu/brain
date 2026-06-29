@@ -15,7 +15,6 @@ class BrainHarnessEngine {
    * 메인 실행 루프
    */
   async executeLoop(roleId, templateId, userInput, history = []) {
-    console.log(userInput)
     logger.info(`[Engine] Starting execution loop for Role: ${roleId}`, { userInput });
 
     let currentInput = userInput;
