@@ -13,7 +13,7 @@ class CommandHandler {
                 handler: this.handleClear.bind(this)
             },
             '/persona': {
-                description: 'Set persona (role/template) and view list (/persona [list|role|template] [role|template](optional)',
+                description: 'Set persona (role/template) or toggle plan mode (/persona [list|role|template|plan] [val])',
                 handler: this.handlePersona.bind(this)
             },
             '/model': {
@@ -73,10 +73,19 @@ class CommandHandler {
         const [action] = args;
         const roles = fs.readdirSync('./roles').filter((f) => f != 'index.js');
         const templates = fs.readdirSync('./prompts/templates').map((f) => f.replace('.txt', ''));
+
         if (action === 'list') {
-            ui.printRolesAndTemplates(roles, templates);
+            ui.printRolesAndTemplates(roles, templates, session.context.activeTask);
             return {};
         }
+
+        if (action === 'plan') {
+            session.context.activeTask = !session.context.activeTask;
+            ui.printMessage(`Plan mode (activeTask) is now ${session.context.activeTask ? 'enabled' : 'disabled'}`, 'success');
+            stateManager.saveSession(session);
+            return {};
+        }
+
         if (args.length === 1) {
             const val = args[0];
             if (roles.includes(val)) {
@@ -101,7 +110,7 @@ class CommandHandler {
                 return {};
             }
         } else {
-            ui.printMessage('Usage: /persona [list|role|template] [role|template](optional)', 'error');
+            ui.printMessage('Usage: /persona [list|role|template|plan] [role|template](optional)', 'error');
             return {};
         }
         stateManager.saveSession(session);
@@ -150,6 +159,7 @@ class CommandHandler {
         const role = session.context?.currentRole || session.currentRole || 'Not set';
         const template = session.context?.currentTemplate || session.currentTemplate || 'Not set';
         const model = session.context?.activeModel || modelManager.activeModelId || 'Not set';
+        const activeTask = session.context?.activeTask || false;
         const sessionId = session.sessionId || 'Unknown';
         const historyLen = session.history ? session.history.length : 0;
 
@@ -158,6 +168,7 @@ class CommandHandler {
             `Role: ${role}\n` +
             `Template: ${template}\n` +
             `Active Model: ${model}\n` +
+            `Plan Mode (activeTask): ${activeTask}\n` +
             `History Length: ${historyLen}\n` +
             `---------------------------`;
 
@@ -195,6 +206,7 @@ class CommandHandler {
 
         const session = stateManager.loadSession(id);
         stateManager.saveSession(session);
+        modelManager.setActiveModel(session.context.activeModel);
         ui.printMessage(`Switched to session: ${id}`, 'success');
         return { session, currentSessionId: id };
     }

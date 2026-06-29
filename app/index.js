@@ -48,12 +48,12 @@ class BrainHarnessApplication {
   /**
    * 사용자 쿼리를 입력받아 에이전트 엔진에 실행을 요청합니다.
    */
-  async run(roleId, templateId, userInput, history = []) {
+  async run(session, userInput, history = []) {
     if (!this.isInitialized) await this.initialize();
 
     try {
       // 분리된 엔진의 실행 루프를 호출하여 최종 결과 반환
-      return await engine.executeLoop(roleId, templateId, userInput, history);
+      return await engine.executeLoop(session, userInput, history);
     } catch (error) {
       logger.error(`[App Execution Failure] ${error.message}`, { error });
       return {

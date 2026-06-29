@@ -47,7 +47,7 @@ class StateManager {
       context: {
         currentRole: config.get('default.role'),
         currentTemplate: config.get('default.template'),
-        activeTask: null,
+        activeTask: false,
         activeModel: config.get('default.model'),
       },
       metadata: {

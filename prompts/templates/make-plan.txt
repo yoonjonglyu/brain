@@ -1,0 +1,35 @@
+Please create a detailed, step-by-step plan to fulfill this request. 
+Your plan should follow these guidelines:
+
+1. **Objective**: Clearly state the ultimate goal of the task.
+2. **Step-by-Step Breakdown**: Divide the task into logical, sequential steps. For each step, describe:
+   - What needs to be done.
+   - Which tools or skills should be used (if applicable).
+   - What the expected outcome of that step is.
+3. **Context & Constraints**: Note any important context from the history or specific constraints mentioned in the user request.
+4. **Potential Risks/Edge Cases**: Identify any potential difficulties or edge cases that might arise during execution and suggest how to handle them.
+5. **Format**: Present the plan in a clear, structured Markdown format.
+
+-You must strictly follow the XML format for tool invocation:
+1. Wrap the whole plan in <plan> <task Goal> tags.
+2. Wrap the specific step in <step> tags.
+3. wrap step description, goal and fail in <description>,<goal> tags.
+
+Example format:
+<plan>
+   <taskGoal>task goal</taskGoal>
+   <step>
+      <description>first step description</description>
+      <goal>first step goal</goal>
+   </step>
+   <step>
+      <description>second step description</description>
+      <goal>second step goal</goal>
+   </step>
+   <step>
+      <description>third step description</description>
+      <goal>third step goal</goal>
+   </step>
+</plan>
+
+Begin your response with "[Task Plan: <Task Name>]"

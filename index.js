@@ -37,15 +37,11 @@ const Main = async () => {
 
             if (updates.session) session = updates.session;
             if (updates.currentSessionId) currentSessionId = updates.currentSessionId;
+            rl.setPrompt(`[${session.context.activeModel}]: Brain > `);
         } else {
             ui.printMessage('Thinking...', 'thinking');
 
-            const { result, history: updatedHistory } = await app.run(
-                session.context.currentRole,
-                session.context.currentTemplate,
-                input,
-                session.history,
-            );
+            const { result, history: updatedHistory } = await app.run(session, input);
 
             session.history = updatedHistory;
             stateManager.saveSession(session);

@@ -60,10 +60,11 @@ class UI {
     /**
      * Prints a structured summary of the current roles, templates configuration
      */
-    printRolesAndTemplates(roles, templates) {
+    printRolesAndTemplates(roles, templates, activeTask) {
         console.log('\n' + this.#colorText('Available Roles and Templates:', 'blue'));
         console.log(` Roles:     ${Array.isArray(roles) ? roles.join(', ') : roles || 'None'}`);
         console.log(` Templates: ${Array.isArray(templates) ? templates.join(', ') : templates || 'None'}`);
+        console.log(this.#colorText(`Plan Mode(activeTask): ${activeTask}`, 'green'));
         console.log('');
     }
 
