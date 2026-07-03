@@ -20,9 +20,9 @@ class CommandHandler {
                 description: 'Manage active model (/model [list|modelID])',
                 handler: this.handleModel.bind(this)
             },
-            '/state': {
-                description: 'Show current session state',
-                handler: this.handleState.bind(this)
+            '/status': {
+                description: 'Show current session status',
+                handler: this.handleStatus.bind(this)
             },
             '/session': {
                 description: 'Manage sessions (/session [list|sessionID])',
@@ -155,7 +155,7 @@ class CommandHandler {
         return {};
     }
 
-    async handleState(args, { session, ui }) {
+    async handleStatus(args, { session, ui }) {
         const role = session.context?.currentRole || session.currentRole || 'Not set';
         const template = session.context?.currentTemplate || session.currentTemplate || 'Not set';
         const model = session.context?.activeModel || modelManager.activeModelId || 'Not set';

@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const config = require('../config');
 
 class Logger {
   constructor() {
@@ -24,11 +25,11 @@ class Logger {
    */
   _getCurrentLogPath() {
     const now = new Date();
-    
+
     // 날짜 폴더 생성 (YYYY-MM-DD)
     const dateStr = now.toISOString().split('T')[0];
     const dateDir = path.join(this.baseLogDir, dateStr);
-    
+
     if (!fs.existsSync(dateDir)) {
       fs.mkdirSync(dateDir, { recursive: true });
     }
@@ -73,6 +74,12 @@ class Logger {
 
   debug(message, data) {
     this._write('DEBUG', message, data);
+  }
+
+  devmod(message, data) {
+    if (config.get('system.env') === 'development') {
+      this._write('DEVMOD', message, data);
+    }
   }
 }
 
