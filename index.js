@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 const readline = require('readline');
 const app = require('./app');
 const stateManager = require('./state');
@@ -42,9 +43,12 @@ if (require.main === module) {
                 rl.setPrompt(`[${session.context.activeModel}]: Brain > `);
             } else {
                 ui.printMessage('Thinking...', 'thinking');
+                const prevHistory = [];
+                if (session.history.length > 0) {
+                    prevHistory.push(`User: ${session.history[session.history.length - 1].input}\nAI: ${session.history[session.history.length - 1].result.output}`);
+                };
 
-                const { result } = await app.run(session, input);
-
+                const { result } = await app.run(session, input, prevHistory);
                 session.history.push({
                     input: input,
                     result: result

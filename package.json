@@ -17,12 +17,16 @@
   "directories": {
     "doc": "docs"
   },
+  "bin": {
+    "brain": "index.js"
+  },
   "scripts": {
     "start": "node index.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "dependencies": {
     "@google/genai": "^2.9.0",
-    "dotenv": "^17.4.2"
+    "dotenv": "^17.4.2",
+    "openai": "^6.45.0"
   }
 }

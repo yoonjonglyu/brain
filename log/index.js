@@ -5,7 +5,7 @@ const config = require('../config');
 class Logger {
   constructor() {
     // 기본 로그 저장 루트 디렉토리
-    this.baseLogDir = path.join(process.cwd(), 'data', 'logs');
+    this.baseLogDir = path.join(__dirname, 'data', 'logs');
   }
 
   /**

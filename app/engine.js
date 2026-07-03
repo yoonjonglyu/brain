@@ -2,19 +2,11 @@
 const logger = require('../log');
 const skillbookManager = require('../skillbook');
 const harnessCore = require('../harness');
+const tool = require('./tool');
 
 class BrainHarnessEngine {
   constructor() {
-    this.MAX_ITERATIONS = 10;
-    this.HISTORY_LIMIT = 5;
-  }
-
-  _summarizeHistory(history) {
-    if (history.length <= this.HISTORY_LIMIT) return history;
-    return [
-      `[System: History truncated. Last ${this.HISTORY_LIMIT} entries shown.]`,
-      ...history.slice(-this.HISTORY_LIMIT)
-    ];
+    this.MAX_ITERATIONS = 20;
   }
 
   async executeLoop(session, userInput, history = []) {
@@ -25,7 +17,7 @@ class BrainHarnessEngine {
 
     try {
       let currentInput = userInput;
-
+      // check plan mode
       if (session.context.activeTask === true) {
         const summarized = this._summarizeHistory(currentHistory);
         const planOutput = await harnessCore.execute(session.context.currentRole, 'make-plan', userInput, summarized);
@@ -45,11 +37,11 @@ class BrainHarnessEngine {
           currentHistory = stepResult.history;
         }
 
-        return this._formatResponse(stepResult.result.output, currentHistory, stats);
+        return this._formatResponse(stepResult.result.output, stats);
       }
 
       const finalResult = await this._runStep(session, currentInput, currentHistory, stats);
-      return this._formatResponse(finalResult.result.output, finalResult.history, stats);
+      return this._formatResponse(finalResult.result.output, stats);
     } catch (error) {
       logger.error(`[Engine Execution Failure] ${error.message}`, { error });
       throw error;
@@ -69,32 +61,43 @@ class BrainHarnessEngine {
       return true;
     });
   }
-  _formatResponse(output, history, stats) {
+  _formatResponse(output, stats) {
     const footer = `\n\n---\nAPI Calls: ${stats.apiCalls} | Tokens: ${stats.tokens}`;
-    return { result: { status: 'completed', output: output + footer }, history };
+    return { result: { status: 'completed', output: output + footer } };
   }
 
   async _runStep(session, input, history, stats) {
     let iteration = 0;
     let currentInput = input;
-    let currentHistory = [...history];
+    const currentHistory = [...history];
 
-    while (iteration < this.MAX_ITERATIONS) {
-      const summarized = this._summarizeHistory(currentHistory);
+    while (true) {
+      if (session.context.activeTask === false && iteration >= this.MAX_ITERATIONS) {
+        throw new Error(`Maximum tool execution iterations (${this.MAX_ITERATIONS}) reached.`);
+      }
+      // Step 1. 하네스 코어 실행 (Reasoning)
       const output = await harnessCore.execute(
         session.context.currentRole,
         session.context.currentTemplate,
         currentInput,
-        summarized,
+        currentHistory,
       );
       stats.apiCalls++;
-
+      logger.devmod('하네스 출력', output);
+      // Step 2. 도구 호출 여부 확인 (Action Check)
       if (this._hasToolCall(output)) {
+        logger.info(`[Engine] Tool Call Intercepted - Iteration ${iteration + 1}`);
+
         const toolResults = await this._handleXmlToolExecution(output);
+
+        // 히스토리 업데이트 (Observation)
         currentHistory.push(`User: ${currentInput}`);
         currentHistory.push(`AI: ${output}`);
         currentHistory.push(`System: Tool Results: ${JSON.stringify(toolResults)}`);
-        currentInput = `[TOOL EXECUTION RESULTS]\n${JSON.stringify(toolResults, null, 2)}\n\nReview these results and proceed.`;
+
+        // 다음 루프를 위한 입력 생성 (Feedback Loop)
+        currentInput = `[TOOL EXECUTION RESULTS]\n${JSON.stringify(toolResults, null, 2)}\n\nReview these results and proceed to the next step or provide final answer.`;
+
         iteration++;
         continue;
       }
@@ -104,25 +107,15 @@ class BrainHarnessEngine {
         history: [...currentHistory, `User: ${currentInput}`, `AI: ${output}`],
       };
     }
-    throw new Error(`Maximum tool execution iterations (${this.MAX_ITERATIONS}) reached.`);
   }
 
   _parsePlan(planText) {
-    const getTag = (text, tag) => {
-      const regex = new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`);
-      const res = regex.exec(text);
-      return res ? res[1].trim() : '';
-    };
-
     const steps = [];
     const stepRegex = /<step>([\s\S]*?)<\/step>/g;
     let match;
     while ((match = stepRegex.exec(planText)) !== null) {
       const stepContent = match[1];
-      steps.push({
-        description: getTag(stepContent, 'description'),
-        goal: getTag(stepContent, 'goal')
-      });
+      steps.push(JSON.parse(stepContent));
     }
     return { steps };
   }

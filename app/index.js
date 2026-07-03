@@ -9,15 +9,12 @@ const engine = require('./engine');
 
 class BrainHarnessApplication {
   constructor() {
-    this.isInitialized = false;
   }
 
   /**
    * 하네스를 구성하는 모든 모듈러 시스템의 라이프사이클을 초기화합니다.
    */
   async initialize() {
-    if (this.isInitialized) return;
-
     try {
       // 1. 로거 초기화: 이제 파일 경로가 아닌 '로그 루트 디렉토리'를 설정합니다.
       const logDir = path.join(config.get('paths.logs'));
@@ -35,8 +32,6 @@ class BrainHarnessApplication {
       const registeredSkills = Object.keys(skillbookManager);
       logger.info(`[App Initialization] Loaded Agent Skills: [${registeredSkills.join(', ')}]`);
 
-
-      this.isInitialized = true;
       logger.info('[App Initialization] Brain Harness MVP Core System Ready.');
       return session;
     } catch (error) {
@@ -49,16 +44,13 @@ class BrainHarnessApplication {
    * 사용자 쿼리를 입력받아 에이전트 엔진에 실행을 요청합니다.
    */
   async run(session, userInput, history = []) {
-    if (!this.isInitialized) await this.initialize();
-
     try {
       // 분리된 엔진의 실행 루프를 호출하여 최종 결과 반환
       return await engine.executeLoop(session, userInput, history);
     } catch (error) {
       logger.error(`[App Execution Failure] ${error.message}`, { error });
       return {
-        result: { status: 'failed', error: error.message },
-        history: [...history, `Error: ${error.message}`],
+        result: { status: 'failed', error: error.message }
       };
     }
   }

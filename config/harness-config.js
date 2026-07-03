@@ -1,5 +1,5 @@
 const path = require('path');
-require('dotenv').config(); // 환경 변수 로드 (.env 파일)
+require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
 const config = {
     // 기본 시스템 설정
@@ -17,6 +17,10 @@ const config = {
         useVertex: process.env.GOOGLE_GENAI_USE_VERTEXAI === 'true',
         project: process.env.GOOGLE_CLOUD_PROJECT,
         location: process.env.GOOGLE_CLOUD_LOCATION,
+    },
+    nvidiaModel: {
+        apiKey: process.env.NVIDIA_API_KEY,
+        baseURL: process.env.NVIDIA_BASE_URL,
     },
     // 기타 설정
     paths: {

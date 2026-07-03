@@ -13,22 +13,28 @@ Your plan should follow these guidelines:
 -You must strictly follow the XML format for tool invocation:
 1. Wrap the whole plan in <plan> <task Goal> tags.
 2. Wrap the specific step in <step> tags.
-3. wrap step description, goal and fail in <description>,<goal> tags.
+3. wrap step description, goal in <step> tags as json format.
 
 Example format:
 <plan>
    <taskGoal>task goal</taskGoal>
    <step>
-      <description>first step description</description>
-      <goal>first step goal</goal>
+   {
+      description: "frist step description",
+      goal: "first step goal"
+   }
    </step>
    <step>
-      <description>second step description</description>
-      <goal>second step goal</goal>
+   {
+      description: "second step description",
+      goal: "second step goal"
+   }
    </step>
    <step>
-      <description>third step description</description>
-      <goal>third step goal</goal>
+   {
+      description: "third step description",
+      goal: "third step goal"
+   }
    </step>
 </plan>
 

@@ -22,7 +22,7 @@ class ModelManager {
     this.activeModelId = id;
   }
 
-  async generate(prompt, options = {}) {
+  async generate(prompt, options = { system: '', config: {} }) {
     return await this.models.get(this.activeModelId).generate(prompt, options);
   }
 }
