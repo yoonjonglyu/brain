@@ -32,6 +32,12 @@ const config = {
         role: 'coder',
         template: 'code-generation',
         model: 'gemma4-26b',
+    },
+    gateway: {
+        telegram: {
+            botToken: process.env.TELEGRAM_BOT_TOKEN,
+            chatid: process.env.TELEGRAM_CHAT_id
+        }
     }
 };
 

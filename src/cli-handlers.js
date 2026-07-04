@@ -1,7 +1,6 @@
 const fs = require('fs');
-const app = require('../app/index');
+const app = require('../app');
 const modelManager = require('../models');
-
 /**
  * CommandHandler manages the CLI commands, their mapping, and execution logic.
  */
@@ -31,6 +30,10 @@ class CommandHandler {
             '/init': {
                 description: 'Initialize application system, session (Logger, Models, etc.)',
                 handler: this.handleInit.bind(this)
+            },
+            '/gate': {
+                description: 'Manage Harness deployment gates (/gate [create|approve|reject|status|list|delete] [args])',
+                handler: this.handleGate.bind(this)
             },
             '/help': {
                 description: 'Show this help menu',
@@ -209,6 +212,125 @@ class CommandHandler {
         modelManager.setActiveModel(session.context.activeModel);
         ui.printMessage(`Switched to session: ${id}`, 'success');
         return { session, currentSessionId: id };
+    }
+
+    // --- Gate Command Handler ---
+
+    async handleGate(args, { session, ui, gateway }) {
+        const [action, ...rest] = args;
+
+        if (!action) {
+            ui.printMessage(this._gateUsage(), 'error');
+            return {};
+        }
+        try {
+            switch (action) {
+                case 'create': {
+                    if (rest.length < 4) {
+                        ui.printMessage('Usage: /gate create <gateId> <pipelineName> <stageName> <approver> [description]', 'error');
+                        return {};
+                    }
+                    const [gateId, pipelineName, stageName, approver, ...descParts] = rest;
+                    const description = descParts.join(' ');
+                    const gate = await gateway.createGate({ gateId, pipelineName, stageName, approver, description });
+                    ui.printMessage(`✅ Gate created: ${gate.gateId}\nStatus: ${gate.status}\nPipeline: ${gate.pipelineName} / Stage: ${gate.stageName}`, 'success');
+                    break;
+                }
+                case 'approve': {
+                    if (rest.length < 1) {
+                        ui.printMessage('Usage: /gate approve <gateId> [comment]', 'error');
+                        return {};
+                    }
+                    const [gateId, ...commentParts] = rest;
+                    const comment = commentParts.join(' ');
+                    const gate = await gateway.approveGate(gateId, 'CLI User', comment);
+                    ui.printMessage(`✅ Gate ${gate.gateId} approved.`, 'success');
+                    break;
+                }
+                case 'reject': {
+                    if (rest.length < 1) {
+                        ui.printMessage('Usage: /gate reject <gateId> [reason]', 'error');
+                        return {};
+                    }
+                    const [gateId, ...reasonParts] = rest;
+                    const reason = reasonParts.join(' ');
+                    const gate = await gateway.rejectGate(gateId, 'CLI User', reason);
+                    ui.printMessage(`❌ Gate ${gate.gateId} rejected.`, 'success');
+                    break;
+                }
+                case 'status': {
+                    if (rest.length < 1) {
+                        ui.printMessage('Usage: /gate status <gateId>', 'error');
+                        return {};
+                    }
+                    const gateId = rest[0];
+                    const gate = gateway.getGateStatus(gateId);
+                    if (!gate) {
+                        ui.printMessage(`Gate ${gateId} not found.`, 'error');
+                        return {};
+                    }
+                    const statusText = `\n--- Gate ${gateId} ---\n` +
+                        `Pipeline: ${gate.pipelineName}\n` +
+                        `Stage: ${gate.stageName}\n` +
+                        `Status: ${gate.status}\n` +
+                        `Approver: ${gate.approver}\n` +
+                        `Created: ${gate.createdAt}\n` +
+                        `Updated: ${gate.updatedAt}\n` +
+                        (gate.description ? `Description: ${gate.description}\n` : '') +
+                        (gate.approvedBy ? `Approved By: ${gate.approvedBy}\n` : '') +
+                        (gate.rejectedBy ? `Rejected By: ${gate.rejectedBy}\n` : '') +
+                        (gate.comment ? `Comment: ${gate.comment}\n` : '') +
+                        (gate.reason ? `Reason: ${gate.reason}\n` : '') +
+                        `--------------------`;
+                    ui.printMessage(statusText, 'info');
+                    break;
+                }
+                case 'list': {
+                    const filter = rest[0] || null; // optional status filter
+                    const gates = gateway.listGates(filter);
+                    if (gates.length === 0) {
+                        ui.printMessage(filter ? `No gates found with status: ${filter}` : 'No gates found.', 'info');
+                        return {};
+                    }
+                    const listText = gates
+                        .map((g) => `• ${g.gateId} [${g.status}] - ${g.pipelineName}/${g.stageName}`)
+                        .join('\n');
+                    ui.printMessage(`\nGates:\n${listText}\n`, 'info');
+                    break;
+                }
+                case 'delete': {
+                    if (rest.length < 1) {
+                        ui.printMessage('Usage: /gate delete <gateId>', 'error');
+                        return {};
+                    }
+                    const gateId = rest[0];
+                    const deleted = gateway.deleteGate(gateId);
+                    if (deleted) {
+                        ui.printMessage(`✅ Gate ${gateId} deleted.`, 'success');
+                    } else {
+                        ui.printMessage(`Gate ${gateId} not found.`, 'error');
+                    }
+                    break;
+                }
+                default:
+                    ui.printMessage(this._gateUsage(), 'error');
+            }
+        } catch (error) {
+            ui.printMessage(`Gate operation failed: ${error.message}`, 'error');
+        }
+        return {};
+    }
+
+    _gateUsage() {
+        return `Usage: /gate <action> [args]
+
+Actions:
+  create   <gateId> <pipelineName> <stageName> <approver> [description]
+  approve  <gateId> [comment]
+  reject   <gateId> [reason]
+  status   <gateId>
+  list     [status]
+  delete   <gateId>`;
     }
 }
 

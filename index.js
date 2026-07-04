@@ -4,7 +4,8 @@ const app = require('./app');
 const stateManager = require('./state');
 const ui = require('./src/ui');
 const handlers = require('./src/cli-handlers');
-
+const HarnessGateway = require('./gateway');
+const config = require('./config');
 
 if (require.main === module) {
     (async () => {
@@ -16,7 +17,8 @@ if (require.main === module) {
             output: process.stdout,
             prompt: `[${session.context.activeModel}]: Brain > `,
         });
-
+        const gateway = new HarnessGateway({botToken: config.get('gateway.telegram.botToken'), chatId: config.get('gateway.telegram.chatid')});
+        gateway.watchMessage((input) =>  app.run(session, input, []))
         ui.printWelcome(handlers.commands);
         rl.prompt();
 
@@ -35,11 +37,13 @@ if (require.main === module) {
                     session,
                     currentSessionId,
                     stateManager,
-                    ui
+                    ui,
+                    gateway
                 });
 
                 if (updates.session) session = updates.session;
                 if (updates.currentSessionId) currentSessionId = updates.currentSessionId;
+                if(input.startsWith('/gate create')) gateway.watchMessage((input) =>  app.run(session, input, prevHistory));
                 rl.setPrompt(`[${session.context.activeModel}]: Brain > `);
             } else {
                 ui.printMessage('Thinking...', 'thinking');
