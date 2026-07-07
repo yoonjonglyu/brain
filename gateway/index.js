@@ -26,7 +26,7 @@ class HarnessGateway {
     this.harness = new HarnessClient(options);
     // Lazy-load Telegram only if credentials are provided
     if (options.botToken && options.chatId) {
-      const TelegramBot = require('./telegram');
+      const TelegramBot = require('./providers/telegram');
       this.telegram = new TelegramBot(options);
       this._hasTelegram = true;
     } else {
@@ -34,9 +34,9 @@ class HarnessGateway {
       this._hasTelegram = false;
     }
   }
-  watchMessage(run) {
+  watchMessage(run, command) {
     if(this._hasTelegram){
-      this.telegram.webhook(run);
+      this.telegram.webhook(run, command);
     }else {
       console.log('cli wait support');
     }

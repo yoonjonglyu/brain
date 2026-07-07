@@ -55,7 +55,7 @@ class CommandHandler {
         `Unknown command: ${cmdName}. Type /help for a list of commands.`,
         'error',
       );
-      return {};
+      return `Unknown command: ${cmdName}. Type /help for a list of commands.`;
     }
 
     return await command.handler(args, context);
@@ -69,14 +69,14 @@ class CommandHandler {
       .join('\n');
 
     ui.printMessage(`\nAvailable Commands:\n${helpText}\n`, 'info');
-    return {};
+    return `Available Commands:\n${helpText}\n`;
   }
 
   async handleClear(args, { session, stateManager, ui }) {
     session.history = [];
     stateManager.saveSession(session);
     ui.printMessage('Context cleared.', 'success');
-    return {};
+    return `Context cleared.`;
   }
 
   async handlePersona(args, { session, stateManager, ui }) {
@@ -90,7 +90,7 @@ class CommandHandler {
 
     if (action === 'list') {
       ui.printRolesAndTemplates(roles, templates, session.context.activeTask);
-      return {};
+      return `Available roles: ${roles.join(', ')}\nAvailable templates: ${templates.join(', ')}`;
     }
 
     if (action === 'plan') {
@@ -100,7 +100,7 @@ class CommandHandler {
         'success',
       );
       stateManager.saveSession(session);
-      return {};
+      return `Plan mode (activeTask) is now ${session.context.activeTask ? 'enabled' : 'disabled'}`;
     }
 
     if (args.length === 1) {
@@ -108,12 +108,14 @@ class CommandHandler {
       if (roles.includes(val)) {
         session.context.currentRole = val;
         ui.printMessage(`Role set to ${val}`, 'success');
+        return `Role set to ${val}`;
       } else if (templates.includes(val)) {
-        session.context.currentRole = val;
-        ui.printMessage(`Role set to ${val}`, 'success');
+        session.context.currentTemplate = val;
+        ui.printMessage(`Template set to ${val}`, 'success');
+        return `Template set to ${val}`;
       } else {
         ui.printMessage(`Unknown role or template: ${val}`, 'error');
-        return {};
+        return `Unknown role or template: ${val}`;
       }
     } else if (args.length === 2) {
       const val1 = args[0];
@@ -125,19 +127,20 @@ class CommandHandler {
           `Persona set: Role=${args[0]}, Template=${args[1]}`,
           'success',
         );
+        return `Persona set: Role=${args[0]}, Template=${args[1]}`;
       } else {
         ui.printMessage(
           `Unknown role or template: ${val1} or ${val2}`,
           'error',
         );
-        return {};
+        return `Unknown role or template: ${val1} or ${val2}`;
       }
     } else {
       ui.printMessage(
         'Usage: /persona [list|role|template|plan] [role|template](optional)',
         'error',
       );
-      return {};
+      return `Usage: /persona [list|role|template|plan] [role|template](optional)`;
     }
     stateManager.saveSession(session);
   }
@@ -150,13 +153,13 @@ class CommandHandler {
         'success',
       );
       session = stateManager.initSession(currentSessionId);
-      return { session };
+      return { session, message: 'Application system initialized successfully.' };
     } catch (error) {
       ui.printMessage(
         `System initialization failed: ${error.message}`,
         'error',
       );
-      return {};
+      return `System initialization failed: ${error.message}`;
     }
   }
 
@@ -165,7 +168,7 @@ class CommandHandler {
 
     if (!action) {
       ui.printMessage('Usage: /model [list|modelId]', 'error');
-      return {};
+      return `Usage: /model [list|modelId]`;
     }
 
     if (action === 'list') {
@@ -175,7 +178,7 @@ class CommandHandler {
         `Available Models: ${models.join(', ')}\nActive Model: ${active}`,
         'info',
       );
-      return {};
+      return `Available Models: ${models.join(', ')}\nActive Model: ${active}`;
     }
 
     try {
@@ -184,10 +187,11 @@ class CommandHandler {
       session.context.activeModel = action;
       stateManager.saveSession(session);
       ui.printMessage(`Active model changed to ${action}`, 'success');
+      return `Active model changed to ${action}`;
     } catch (error) {
       ui.printMessage(`Model change failed: ${error.message}`, 'error');
+      return `Model change failed: ${error.message}`;
     }
-    return {};
   }
 
   async handleStatus(args, { session, ui }) {
@@ -212,7 +216,7 @@ class CommandHandler {
       `---------------------------`;
 
     ui.printMessage(stateText, 'info');
-    return {};
+    return stateText;
   }
 
   async handleSession(args, { stateManager, ui }) {
@@ -220,7 +224,7 @@ class CommandHandler {
 
     if (!action) {
       ui.printMessage('Usage: /session [list|sessionId|delete <id>]', 'error');
-      return {};
+      return `Usage: /session [list|sessionId|delete <id>]`;
     }
     if (action === 'list') {
       const sessions = stateManager.viewSessions();
@@ -229,31 +233,33 @@ class CommandHandler {
         ui.printSessions(sessions);
       } else {
         ui.printMessage('No sessions found.', 'info');
+        return 'No sessions found.';
       }
-      return {};
+      return `Available sessions: ${sessions.join(', ')}`;
     }
     if(action === 'delete') {
       if (!id) {
         ui.printMessage('Usage: /session delete <id>', 'error');
-        return {};
+        return 'Usage: /session delete <id>';
       }
       if (stateManager.deleteSession(id)) {
         ui.printMessage(`Session deleted: ${id}`, 'success');
+        return `Session deleted: ${id}`;
       } else {
         ui.printMessage(`Session not found: ${id}`, 'error');
+        return `Session not found: ${id}`;
       }
-      return {};
     }
     if (!id) {
       ui.printMessage('Usage: /session [id]', 'error');
-      return {};
+      return `Usage: /session [id]`;
     }
 
     const session = stateManager.loadSession(id);
     stateManager.saveSession(session);
     modelManager.setActiveModel(session.context.activeModel);
     ui.printMessage(`Switched to session: ${id}`, 'success');
-    return { session, currentSessionId: id };
+    return { session, currentSessionId: id, message: `Switched to session: ${id}` };
   }
 
   // --- Gate Command Handler ---
@@ -263,7 +269,7 @@ class CommandHandler {
 
     if (!action) {
       ui.printMessage(this._gateUsage(), 'error');
-      return {};
+      return this._gateUsage();
     }
     try {
       switch (action) {
@@ -273,7 +279,7 @@ class CommandHandler {
               'Usage: /gate create <gateId> <pipelineName> <stageName> <approver> [description]',
               'error',
             );
-            return {};
+            return `Usage: /gate create <gateId> <pipelineName> <stageName> <approver> [description]`;
           }
           const [gateId, pipelineName, stageName, approver, ...descParts] =
             rest;
@@ -289,40 +295,43 @@ class CommandHandler {
             `✅ Gate created: ${gate.gateId}\nStatus: ${gate.status}\nPipeline: ${gate.pipelineName} / Stage: ${gate.stageName}`,
             'success',
           );
+          return `✅ Gate created: ${gate.gateId}\nStatus: ${gate.status}\nPipeline: ${gate.pipelineName} / Stage: ${gate.stageName}`;
           break;
         }
         case 'approve': {
           if (rest.length < 1) {
             ui.printMessage('Usage: /gate approve <gateId> [comment]', 'error');
-            return {};
+            return `Usage: /gate approve <gateId> [comment]`;
           }
           const [gateId, ...commentParts] = rest;
           const comment = commentParts.join(' ');
           const gate = await gateway.approveGate(gateId, 'CLI User', comment);
           ui.printMessage(`✅ Gate ${gate.gateId} approved.`, 'success');
+          return `✅ Gate ${gate.gateId} approved.`;
           break;
         }
         case 'reject': {
           if (rest.length < 1) {
             ui.printMessage('Usage: /gate reject <gateId> [reason]', 'error');
-            return {};
+            return `Usage: /gate reject <gateId> [reason]`;
           }
           const [gateId, ...reasonParts] = rest;
           const reason = reasonParts.join(' ');
           const gate = await gateway.rejectGate(gateId, 'CLI User', reason);
           ui.printMessage(`❌ Gate ${gate.gateId} rejected.`, 'success');
+          return `❌ Gate ${gate.gateId} rejected.`;
           break;
         }
         case 'status': {
           if (rest.length < 1) {
             ui.printMessage('Usage: /gate status <gateId>', 'error');
-            return {};
+            return `Usage: /gate status <gateId>`;
           }
           const gateId = rest[0];
           const gate = gateway.getGateStatus(gateId);
           if (!gate) {
             ui.printMessage(`Gate ${gateId} not found.`, 'error');
-            return {};
+            return `Gate ${gateId} not found.`;
           }
           const statusText =
             `\n--- Gate ${gateId} ---\n` +
@@ -339,6 +348,7 @@ class CommandHandler {
             (gate.reason ? `Reason: ${gate.reason}\n` : '') +
             `--------------------`;
           ui.printMessage(statusText, 'info');
+          return statusText;
           break;
         }
         case 'list': {
@@ -351,7 +361,7 @@ class CommandHandler {
                 : 'No gates found.',
               'info',
             );
-            return {};
+            return `No gates found.`;
           }
           const listText = gates
             .map(
@@ -360,29 +370,33 @@ class CommandHandler {
             )
             .join('\n');
           ui.printMessage(`\nGates:\n${listText}\n`, 'info');
+          return `Gates:\n${listText}\n`;
           break;
         }
         case 'delete': {
           if (rest.length < 1) {
             ui.printMessage('Usage: /gate delete <gateId>', 'error');
-            return {};
+            return `Usage: /gate delete <gateId>`;
           }
           const gateId = rest[0];
           const deleted = gateway.deleteGate(gateId);
           if (deleted) {
             ui.printMessage(`✅ Gate ${gateId} deleted.`, 'success');
+            return `✅ Gate ${gateId} deleted.`;
           } else {
             ui.printMessage(`Gate ${gateId} not found.`, 'error');
+            return `Gate ${gateId} not found.`;
           }
           break;
         }
         default:
           ui.printMessage(this._gateUsage(), 'error');
+            return this._gateUsage();
       }
     } catch (error) {
       ui.printMessage(`Gate operation failed: ${error.message}`, 'error');
+        return `Gate operation failed: ${error.message}`;
     }
-    return {};
   }
 
   _gateUsage() {

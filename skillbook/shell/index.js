@@ -9,19 +9,19 @@ const execPromise = util.promisify(exec);
 const shell = {
   /**
    * Executes a shell command and returns the output.
-   * @param {Object} args - { command: string }
+   * @param {string} command - The shell command to execute
    * @returns {Promise<string>} - stdout or stderr
    */
-  async executeCommandAsync({ command }) {
+  async executeCommandAsync(command) {
     try {
       // Basic security check: prevent extremely dangerous commands if necessary
       // For this implementation, we allow the LLM to execute as requested
       const { stdout, stderr } = await execPromise(command);
-      
+
       if (stderr && !stdout) {
         return `Error: ${stderr}`;
       }
-      
+
       return stdout || 'Command executed successfully (no output).';
     } catch (error) {
       return `Execution Error: ${error.message}`;
@@ -39,7 +39,7 @@ const shell = {
     } catch (error) {
       return `Error getting CWD: ${error.message}`;
     }
-  }
+  },
 };
 
 module.exports = shell;

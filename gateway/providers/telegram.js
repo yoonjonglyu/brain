@@ -3,7 +3,7 @@ const { TelegramBot } = require('node-telegram-bot-api');
  * TelegramBot - Thin wrapper around the Telegram Bot API.
  */
 
-'use strict';
+('use strict');
 
 /**
  * TelegramBot class for sending messages and handling callbacks.
@@ -27,19 +27,40 @@ class TelegramBotProvider {
     this.baseUrl = `https://api.telegram.org/bot${this.botToken}`;
     this.bot = new TelegramBot(this.botToken, { polling: true });
   }
-  webhook(run) {
+  webhook(run, command) {
     this.bot.on('message', async (msg) => {
+      if (msg.text && msg.text.startsWith('/')) {
+        const result = await command(msg.text);
+        await this.sendMessage(result);
+        return;
+      }
       const { result } = await run(msg.text);
-      this.sendMessage(result.status === 'completed' ? result.output : result.error);
-    })
+      await this.sendMessage(
+        result.status === 'completed' ? result.output : result.error,
+      );
+    });
   }
   /**
    * Send a text message.
    * @param {string} message - Message text.
+   * @param {Object} options - Additional options for the message.
    * @returns {Promise<Object>}
    */
-  async sendMessage(message) {
-    return this.bot.sendMessage(this.chatId, message)
+  async sendMessage(message, options = {}) {
+    try {
+      const res = await fetch(`${this.baseUrl}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: this.chatId,
+          text: message,
+          ...options,
+        }),
+      });
+      return await res.json();
+    } catch (error) {
+      throw new Error(`Telegram sendMessage failed: ${error.message}`);
+    }
   }
 
   /**

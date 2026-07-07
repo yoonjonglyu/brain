@@ -6,6 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const config = require('../config');
 
 /**
  * GateStore class for persisting gate records on disk.
@@ -16,7 +17,8 @@ class GateStore {
    * @param {string} [options.dataDir] - Root data directory.
    */
   constructor(options = {}) {
-    this.dataDir = options.dataDir || path.join(__dirname, '../data','gateway');
+    this.dataDir =
+      options.dataDir || path.join(config.get('paths.data'), 'gateway');
     this.gatesDir = path.join(this.dataDir, 'gates');
     this.approvalsDir = path.join(this.dataDir, 'approvals');
     this._ensureDirectories();
@@ -76,9 +78,11 @@ class GateStore {
    * @returns {Object[]}
    */
   list(status) {
-    const files = fs.readdirSync(this.gatesDir).filter((f) => f.endsWith('.json'));
+    const files = fs
+      .readdirSync(this.gatesDir)
+      .filter((f) => f.endsWith('.json'));
     const gates = files.map((f) =>
-      JSON.parse(fs.readFileSync(path.join(this.gatesDir, f), 'utf-8'))
+      JSON.parse(fs.readFileSync(path.join(this.gatesDir, f), 'utf-8')),
     );
     return status ? gates.filter((g) => g.status === status) : gates;
   }
@@ -91,7 +95,7 @@ class GateStore {
     const fileName = `${record.gateId}_${Date.now()}.json`;
     fs.writeFileSync(
       path.join(this.approvalsDir, fileName),
-      JSON.stringify(record, null, 2)
+      JSON.stringify(record, null, 2),
     );
   }
 }
