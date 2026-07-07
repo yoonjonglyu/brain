@@ -3,7 +3,7 @@ const path = require('path');
 const config = require('../config');
 
 class StateManager {
-  constructor(stateDir = path.join(__dirname, '../data/sessions')) {
+  constructor(stateDir = path.join(config.get('paths.data'), 'sessions')) {
     this.stateDir = stateDir;
     this.ensureDirExists();
   }
@@ -21,11 +21,11 @@ class StateManager {
     session.metadata = {
       createdAt: new Date().toISOString(),
       version: '1.0.0',
-      platform: 'node-js'
+      platform: 'node-js',
     };
     session.settings = {
       autoSave: true,
-      debugMode: false
+      debugMode: false,
     };
     session.lastUpdated = new Date().toISOString();
     this.saveSession(session);
@@ -53,13 +53,13 @@ class StateManager {
       metadata: {
         createdAt: new Date().toISOString(),
         version: '1.0.0',
-        platform: 'node-js'
+        platform: 'node-js',
       },
       settings: {
         autoSave: true,
-        debugMode: false
+        debugMode: false,
       },
-      lastUpdated: new Date().toISOString()
+      lastUpdated: new Date().toISOString(),
     };
   }
 
@@ -71,7 +71,20 @@ class StateManager {
     const filePath = path.join(this.stateDir, `${session.sessionId}.json`);
     fs.writeFileSync(filePath, JSON.stringify(session, null, 2));
   }
-
+  viewSessions() {
+    const files = fs.readdirSync(this.stateDir);
+    return files
+      .filter((file) => file.endsWith('.json'))
+      .map((file) => file.replace('.json', ''));
+  }
+  deleteSession(sessionId) {
+    const filePath = path.join(this.stateDir, `${sessionId}.json`);
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+      return true;
+    }
+    return false;
+  }
   /**
    * 세션 저장 경로를 동적으로 변경합니다.
    */

@@ -24,6 +24,7 @@ const config = {
     },
     // 기타 설정
     paths: {
+        root: path.join(__dirname, '../'),
         logs: process.env.LOG_PATH || path.join(__dirname, '../data/logs'),
         data: process.env.DATA_PATH || path.join(__dirname, '../data'),
     },
