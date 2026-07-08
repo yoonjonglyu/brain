@@ -11,7 +11,7 @@ const config = {
     keys: {
         openai: process.env.OPENAI_API_KEY,
         anthropic: process.env.ANTHROPIC_API_KEY,
-        gemini: process.env.GEMINI_API_KEY, // 추가
+        gemini: process.env.GEMINI_API_KEY,
     },
     googleModels: {
         useVertex: process.env.GOOGLE_GENAI_USE_VERTEXAI === 'true',
@@ -37,7 +37,7 @@ const config = {
     gateway: {
         telegram: {
             botToken: process.env.TELEGRAM_BOT_TOKEN,
-            chatid: process.env.TELEGRAM_CHAT_id
+            chatId: process.env.TELEGRAM_CHAT_ID
         }
     }
 };

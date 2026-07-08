@@ -1,12 +1,12 @@
 const { TelegramBot } = require('node-telegram-bot-api');
 /**
- * TelegramBot - Thin wrapper around the Telegram Bot API.
+ * TelegramBotProvider - Thin wrapper around the Telegram Bot API.
  */
 
-('use strict');
+'use strict';
 
 /**
- * TelegramBot class for sending messages and handling callbacks.
+ * TelegramBotProvider class for sending messages and handling callbacks.
  */
 class TelegramBotProvider {
   /**
@@ -19,7 +19,7 @@ class TelegramBotProvider {
       throw new Error('Telegram bot token is required');
     }
     if (!options.chatId) {
-      throw new Error('Telegram chat ID is required');
+      throw new Error('Telegram chatId is required');
     }
 
     this.botToken = options.botToken;
@@ -27,19 +27,31 @@ class TelegramBotProvider {
     this.baseUrl = `https://api.telegram.org/bot${this.botToken}`;
     this.bot = new TelegramBot(this.botToken, { polling: true });
   }
-  webhook(run, command) {
-    this.bot.on('message', async (msg) => {
-      if (msg.text && msg.text.startsWith('/')) {
-        const result = await command(msg.text);
-        await this.sendMessage(result);
-        return;
-      }
-      const { result } = await run(msg.text);
-      await this.sendMessage(
-        result.status === 'completed' ? result.output : result.error,
-      );
-    });
+
+  /**
+   * Set handler for regular text messages (non-commands).
+   * @param {Function} handler - (text, msg) => Promise<result>
+   */
+  setMessageHandler(handler) {
+    this.onMessage = handler;
   }
+
+  /**
+   * Set handler for commands (messages starting with /).
+   * @param {Function} handler - (command, msg) => Promise<responseText>
+   */
+  setCommandHandler(handler) {
+    this.onCommand = handler;
+  }
+
+  /**
+   * Set handler for callback queries (inline buttons).
+   * @param {Function} handler - (action, gateId, user) => Promise
+   */
+  setCallbackHandler(handler) {
+    this.onCallback = handler;
+  }
+
   /**
    * Send a text message.
    * @param {string} message - Message text.
@@ -48,16 +60,13 @@ class TelegramBotProvider {
    */
   async sendMessage(message, options = {}) {
     try {
-      const res = await fetch(`${this.baseUrl}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: this.chatId,
-          text: message,
-          ...options,
-        }),
-      });
-      return await res.json();
+      const opts = {
+        chat_id: this.chatId,
+        text: message,
+        parse_mode: 'Markdown',
+        ...options,
+      };
+      return await this.bot.sendMessage(this.chatId, message, opts);
     } catch (error) {
       throw new Error(`Telegram sendMessage failed: ${error.message}`);
     }
@@ -71,15 +80,7 @@ class TelegramBotProvider {
    */
   async answerCallbackQuery(callbackQueryId, text = '') {
     try {
-      const res = await fetch(`${this.baseUrl}/answerCallbackQuery`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          callback_query_id: callbackQueryId,
-          text,
-        }),
-      });
-      return await res.json();
+      return await this.bot.answerCallbackQuery(callbackQueryId, { text });
     } catch (error) {
       throw new Error(`Telegram answerCallbackQuery failed: ${error.message}`);
     }
@@ -116,6 +117,43 @@ class TelegramBotProvider {
       ? callback.from.username || `User#${userId}`
       : 'Unknown';
     return { action, gateId, userId, userName };
+  }
+
+  /**
+   * Get bot info for health checks.
+   * @returns {Promise<Object>}
+   */
+  async getMe() {
+    return await this.bot.getMe();
+  }
+
+  /**
+   * Stop the bot polling gracefully.
+   * @returns {Promise<void>}
+   */
+  async stop() {
+    console.log('[Telegram] Stopping bot polling...');
+    await this.bot.stopPolling();
+    console.log('[Telegram] Bot stopped');
+  }
+
+  /**
+   * Webhook handler for incoming messages (legacy compatibility).
+   * @param {Function} run - Handler for regular messages
+   * @param {Function} command - Handler for commands
+   */
+  webhook(run, command) {
+    this.bot.on('message', async (msg) => {
+      if (msg.text && msg.text.startsWith('/')) {
+        const result = await command(msg.text);
+        await this.sendMessage(result);
+        return;
+      }
+      const { result } = await run(msg.text);
+      await this.sendMessage(
+        result.status === 'completed' ? result.output : result.error,
+      );
+    });
   }
 }
 

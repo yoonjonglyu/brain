@@ -1,9 +1,6 @@
 /**
  * Harness Gateway - Deployment Gate Approval Workflow
- *
- * Supports both Telegram Bot and CLI usage modes.
- * When botToken/chatId are provided, Telegram notifications are sent.
- * Otherwise, operates in headless/CLI-only mode.
+ * Windows 및 POSIX 환경을 모두 지원하는 하이브리드 IPC / 데몬 구조
  */
 
 'use strict';
@@ -11,33 +8,199 @@
 const GateStore = require('./gateStore');
 const HarnessClient = require('./harnessClient');
 const { findMissingKey } = require('./utils');
+const path = require('path');
+const net = require('net');
+const fs = require('fs');
 
 class HarnessGateway {
-  /**
-   * @param {Object} options
-   * @param {string} [options.botToken] - Telegram bot token (optional for CLI).
-   * @param {string} [options.chatId] - Telegram chat ID (optional for CLI).
-   * @param {string} [options.apiUrl] - Harness API URL.
-   * @param {string} [options.apiKey] - Harness API key.
-   * @param {string} [options.dataDir] - Directory for storing gate state data.
-   */
   constructor(options = {}) {
     this.store = new GateStore({ dataDir: options.dataDir });
     this.harness = new HarnessClient(options);
-    // Lazy-load Telegram only if credentials are provided
+    this._hasTelegram = false;
+    this.telegram = null;
+    this._shutdownHandlers = [];
+    this._ipcServer = null;
+    this._keepAliveInterval = null;
+
+    // 크로스 플랫폼 IPC 주소 설정 (Windows: Named Pipe, POSIX: Unix Domain Socket)
+    if (process.platform === 'win32') {
+      this._ipcSocketPath = '\\\\.\\pipe\\harness-gateway-sock';
+    } else {
+      this._ipcSocketPath =
+        options.ipcSocket ||
+        path.join(options.dataDir || './data/gateway', 'gateway.sock');
+    }
+
+    // Lazy-load Telegram
     if (options.botToken && options.chatId) {
       const TelegramBot = require('./providers/telegram');
       this.telegram = new TelegramBot(options);
       this._hasTelegram = true;
-    } else {
-      this.telegram = null;
-      this._hasTelegram = false;
     }
   }
+
+  registerTelegramHandlers() {
+    if (!this._hasTelegram) return;
+
+    this.telegram.bot.on('callback_query', async (callback) => {
+      try {
+        await this.handleTelegramCallback(callback);
+      } catch (error) {
+        console.error('Callback query error:', error);
+        if (callback.id) {
+          await this.telegram.answerCallbackQuery(
+            callback.id,
+            'Error processing request',
+          );
+        }
+      }
+    });
+    console.log('Telegram callback query handler registered');
+  }
+
+  registerShutdown() {
+    const shutdown = async (signal) => {
+      console.log(`[Gateway] Received ${signal}, shutting down gracefully...`);
+      if (this.telegram) {
+        await this.telegram.stop();
+      }
+      if (this._ipcServer) {
+        this._ipcServer.close();
+      }
+      if (this._keepAliveInterval) {
+        clearInterval(this._keepAliveInterval);
+      }
+      process.exit(0);
+    };
+
+    ['SIGTERM', 'SIGINT', 'SIGUSR2'].forEach((signal) => {
+      const handler = () => shutdown(signal);
+      process.on(signal, handler);
+      this._shutdownHandlers.push({ signal, handler });
+    });
+  }
+
+  /**
+   * Windows Named Pipe 지원 통합 IPC 서버
+   */
+  startIpcServer() {
+    // POSIX의 경우에만 기존 소켓 파일 청소 (Windows Named Pipe는 파일 청소가 필요 없음)
+    if (process.platform !== 'win32' && fs.existsSync(this._ipcSocketPath)) {
+      try {
+        fs.unlinkSync(this._ipcSocketPath);
+      } catch (e) {}
+    }
+
+    try {
+      this._ipcServer = net.createServer((socket) => {
+        let buffer = '';
+
+        socket.on('data', (data) => {
+          buffer += data.toString();
+          const lines = buffer.split('\n');
+          buffer = lines.pop();
+
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            this._handleIpcCommand(line, socket);
+          }
+        });
+
+        socket.on('error', (err) => {
+          console.error('IPC socket client error:', err.message);
+        });
+      });
+
+      this._ipcServer.listen(this._ipcSocketPath, () => {
+        console.log(`IPC server listening on ${this._ipcSocketPath}`);
+      });
+
+      this._ipcServer.on('error', (err) => {
+        console.error('IPC server crash error:', err.message);
+        // 서버 에러가 나도 프로세스는 계속 유지
+      });
+    } catch (err) {
+      console.error('IPC server creation failed:', err.message);
+      // 서버 생성 실패해도 프로세스는 계속 유지
+    }
+    console.log('[Gateway] IPC Address:', this._ipcSocketPath);
+  }
+
+  async _handleIpcCommand(line, socket) {
+    try {
+      const command = JSON.parse(line);
+      let response;
+
+      switch (command.action) {
+        case 'status':
+          response = await this.getStatus();
+          break;
+        case 'createGate':
+          response = await this.createGate(command.payload);
+          break;
+        case 'approveGate':
+          response = await this.approveGate(
+            command.payload.gateId,
+            command.payload.approvedBy,
+            command.payload.comment,
+          );
+          break;
+        case 'rejectGate':
+          response = await this.rejectGate(
+            command.payload.gateId,
+            command.payload.rejectedBy,
+            command.payload.reason,
+          );
+          break;
+        case 'getGateStatus':
+          response = this.getGateStatus(command.payload.gateId);
+          break;
+        case 'listGates':
+          response = this.listGates(command.payload?.status);
+          break;
+        case 'deleteGate':
+          response = this.deleteGate(command.payload.gateId);
+          break;
+        case 'restart':
+          response = {
+            success: true,
+            message: 'Gateway restart not implemented via IPC',
+          };
+          break;
+        case 'stop':
+          response = { success: true, message: 'Shutting down...' };
+          socket.write(JSON.stringify(response) + '\n');
+          setTimeout(() => process.exit(0), 100);
+          return;
+        default:
+          response = {
+            success: false,
+            error: `Unknown action: ${command.action}`,
+          };
+      }
+
+      socket.write(JSON.stringify(response) + '\n');
+    } catch (error) {
+      try {
+        socket.write(
+          JSON.stringify({ success: false, error: error.message }) + '\n',
+        );
+      } catch (e) {}
+    }
+  }
+
+  /**
+   * Check if Telegram is configured
+   * @returns {boolean}
+   */
+  hasTelegram() {
+    return this._hasTelegram;
+  }
+
   watchMessage(run, command) {
-    if(this._hasTelegram){
+    if (this._hasTelegram) {
       this.telegram.webhook(run, command);
-    }else {
+    } else {
       console.log('cli wait support');
     }
   }
@@ -53,7 +216,12 @@ class HarnessGateway {
    * @returns {Promise<Object>}
    */
   async createGate(gateInfo) {
-    const missing = findMissingKey(gateInfo, ['gateId', 'pipelineName', 'stageName', 'approver']);
+    const missing = findMissingKey(gateInfo, [
+      'gateId',
+      'pipelineName',
+      'stageName',
+      'approver',
+    ]);
     if (missing) throw new Error(`${missing} is required`);
 
     const gate = {
@@ -92,7 +260,8 @@ Awaiting approval...`;
   async approveGate(gateId, approvedBy, comment = '') {
     const gate = this.store.read(gateId);
     if (!gate) throw new Error(`Gate ${gateId} not found`);
-    if (gate.status !== 'pending') throw new Error(`Gate ${gateId} is already ${gate.status}`);
+    if (gate.status !== 'pending')
+      throw new Error(`Gate ${gateId} is already ${gate.status}`);
 
     gate.status = 'approved';
     gate.approvedBy = approvedBy;
@@ -109,7 +278,11 @@ Awaiting approval...`;
     });
 
     if (gate.executionId && gate.stageId) {
-      await this.harness.resumeExecution(gate.executionId, gate.stageId, 'approve');
+      await this.harness.resumeExecution(
+        gate.executionId,
+        gate.stageId,
+        'approve',
+      );
     }
 
     if (this._hasTelegram) {
@@ -135,7 +308,8 @@ Awaiting approval...`;
   async rejectGate(gateId, rejectedBy, reason = '') {
     const gate = this.store.read(gateId);
     if (!gate) throw new Error(`Gate ${gateId} not found`);
-    if (gate.status !== 'pending') throw new Error(`Gate ${gateId} is already ${gate.status}`);
+    if (gate.status !== 'pending')
+      throw new Error(`Gate ${gateId} is already ${gate.status}`);
 
     gate.status = 'rejected';
     gate.rejectedBy = rejectedBy;
@@ -152,7 +326,11 @@ Awaiting approval...`;
     });
 
     if (gate.executionId && gate.stageId) {
-      await this.harness.resumeExecution(gate.executionId, gate.stageId, 'reject');
+      await this.harness.resumeExecution(
+        gate.executionId,
+        gate.stageId,
+        'reject',
+      );
     }
 
     if (this._hasTelegram) {
@@ -202,14 +380,53 @@ Awaiting approval...`;
    */
   async handleTelegramCallback(callback) {
     if (!this._hasTelegram) throw new Error('Telegram is not configured');
+
     const { action, gateId, userName } = this.telegram.parseCallback(callback);
-    console.log(action, gateId, userName);
+    console.log(
+      'Callback action:',
+      action,
+      'gateId:',
+      gateId,
+      'user:',
+      userName,
+    );
+
+    // Answer callback query to remove loading indicator
     if (callback.id) {
       await this.telegram.answerCallbackQuery(callback.id, `Gate ${action}d`);
     }
+
     if (action === 'approve') return this.approveGate(gateId, userName);
     if (action === 'reject') return this.rejectGate(gateId, userName);
     throw new Error(`Unknown callback action: ${action}`);
+  }
+
+  /**
+   * Get gateway status for health checks.
+   * @returns {Object}
+   */
+  async getStatus() {
+    const status = {
+      telegram: this._hasTelegram ? 'connected' : 'not_configured',
+      ipcAddress: this._ipcSocketPath,
+      gates: {
+        total: this.store.list().length,
+        pending: this.store.list('pending').length,
+      },
+    };
+
+    if (this._hasTelegram && this.telegram) {
+      try {
+        const me = await this.telegram.getMe();
+        status.telegram = 'connected';
+        status.botInfo = { username: me.username, id: me.id };
+      } catch (error) {
+        status.telegram = 'error';
+        status.telegramError = error.message;
+      }
+    }
+
+    return status;
   }
 }
 

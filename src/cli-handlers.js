@@ -220,8 +220,8 @@ class CommandHandler {
   }
 
   async handleSession(args, { stateManager, ui }) {
-    const [action, id] = args;
-
+    const [action] = args;
+    
     if (!action) {
       ui.printMessage('Usage: /session [list|sessionId|delete <id>]', 'error');
       return `Usage: /session [list|sessionId|delete <id>]`;
@@ -238,6 +238,7 @@ class CommandHandler {
       return `Available sessions: ${sessions.join(', ')}`;
     }
     if(action === 'delete') {
+      const id = args[1];
       if (!id) {
         ui.printMessage('Usage: /session delete <id>', 'error');
         return 'Usage: /session delete <id>';
@@ -250,6 +251,8 @@ class CommandHandler {
         return `Session not found: ${id}`;
       }
     }
+
+    const id = action;
     if (!id) {
       ui.printMessage('Usage: /session [id]', 'error');
       return `Usage: /session [id]`;
