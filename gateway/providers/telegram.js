@@ -3,7 +3,7 @@ const { TelegramBot } = require('node-telegram-bot-api');
  * TelegramBotProvider - Thin wrapper around the Telegram Bot API.
  */
 
-'use strict';
+('use strict');
 
 /**
  * TelegramBotProvider class for sending messages and handling callbacks.
@@ -25,6 +25,10 @@ class TelegramBotProvider {
     this.botToken = options.botToken;
     this.chatId = options.chatId;
     this.baseUrl = `https://api.telegram.org/bot${this.botToken}`;
+    this.bot = null;
+  }
+  initialize() {
+    console.log('[Telegram] Bot initialized with chatId:', this.chatId);
     this.bot = new TelegramBot(this.botToken, { polling: true });
   }
 
@@ -60,13 +64,16 @@ class TelegramBotProvider {
    */
   async sendMessage(message, options = {}) {
     try {
-      const opts = {
-        chat_id: this.chatId,
-        text: message,
-        parse_mode: 'Markdown',
-        ...options,
-      };
-      return await this.bot.sendMessage(this.chatId, message, opts);
+      const res = await fetch(`${this.baseUrl}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: this.chatId,
+          text: message,
+          ...options,
+        }),
+      });
+      return await res.json();
     } catch (error) {
       throw new Error(`Telegram sendMessage failed: ${error.message}`);
     }
@@ -80,7 +87,15 @@ class TelegramBotProvider {
    */
   async answerCallbackQuery(callbackQueryId, text = '') {
     try {
-      return await this.bot.answerCallbackQuery(callbackQueryId, { text });
+      const res = await fetch(`${this.baseUrl}/answerCallbackQuery`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          callback_query_id: callbackQueryId,
+          text,
+        }),
+      });
+      return await res.json();
     } catch (error) {
       throw new Error(`Telegram answerCallbackQuery failed: ${error.message}`);
     }
@@ -132,6 +147,9 @@ class TelegramBotProvider {
    * @returns {Promise<void>}
    */
   async stop() {
+    if (!this.bot) {
+      throw new Error('Telegram bot is not initialized. Call initialize() first.');
+    }
     console.log('[Telegram] Stopping bot polling...');
     await this.bot.stopPolling();
     console.log('[Telegram] Bot stopped');
@@ -143,6 +161,9 @@ class TelegramBotProvider {
    * @param {Function} command - Handler for commands
    */
   webhook(run, command) {
+    if (!this.bot) {
+      throw new Error('Telegram bot is not initialized. Call initialize() first.');
+    }
     this.bot.on('message', async (msg) => {
       if (msg.text && msg.text.startsWith('/')) {
         const result = await command(msg.text);

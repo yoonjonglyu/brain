@@ -18,7 +18,8 @@
     "doc": "docs"
   },
   "bin": {
-    "brain": "index.js"
+    "brain": "index.js",
+    "brain-gateway": "./scripts/run_gateway.js"
   },
   "scripts": {
     "start": "node index.js",

@@ -5,22 +5,23 @@
 
 'use strict';
 
-const GateStore = require('./gateStore');
-const HarnessClient = require('./harnessClient');
-const { findMissingKey } = require('./utils');
 const path = require('path');
 const net = require('net');
 const fs = require('fs');
+const GateStore = require('./gateStore');
+const HarnessClient = require('./harnessClient');
+const TelegramProvider = require('./providers/telegram');
+const { findMissingKey } = require('./utils');
 
 class HarnessGateway {
   constructor(options = {}) {
     this.store = new GateStore({ dataDir: options.dataDir });
     this.harness = new HarnessClient(options);
-    this._hasTelegram = false;
-    this.telegram = null;
+    this.hasProviders = { telegram: !!(options.botToken && options.chatId) };
+    this.Providers = { telegram: null };
     this._shutdownHandlers = [];
     this._ipcServer = null;
-    this._keepAliveInterval = null;
+    this._options = options;
 
     // 크로스 플랫폼 IPC 주소 설정 (Windows: Named Pipe, POSIX: Unix Domain Socket)
     if (process.platform === 'win32') {
@@ -30,25 +31,25 @@ class HarnessGateway {
         options.ipcSocket ||
         path.join(options.dataDir || './data/gateway', 'gateway.sock');
     }
-
-    // Lazy-load Telegram
-    if (options.botToken && options.chatId) {
-      const TelegramBot = require('./providers/telegram');
-      this.telegram = new TelegramBot(options);
-      this._hasTelegram = true;
+    this.initialize();
+  }
+  initialize() {
+    // Telegram
+    if (this.hasProviders.telegram) {
+      this.Providers.telegram = new TelegramProvider(this._options);
     }
   }
 
   registerTelegramHandlers() {
-    if (!this._hasTelegram) return;
-
-    this.telegram.bot.on('callback_query', async (callback) => {
+    if (!this.hasProviders.telegram) return;
+    this.Providers.telegram.initialize();
+    this.Providers.telegram.bot.on('callback_query', async (callback) => {
       try {
         await this.handleTelegramCallback(callback);
       } catch (error) {
         console.error('Callback query error:', error);
         if (callback.id) {
-          await this.telegram.answerCallbackQuery(
+          await this.Providers.telegram.answerCallbackQuery(
             callback.id,
             'Error processing request',
           );
@@ -61,14 +62,11 @@ class HarnessGateway {
   registerShutdown() {
     const shutdown = async (signal) => {
       console.log(`[Gateway] Received ${signal}, shutting down gracefully...`);
-      if (this.telegram) {
-        await this.telegram.stop();
+      if (this.Providers.telegram) {
+        await this.Providers.telegram.stop();
       }
       if (this._ipcServer) {
         this._ipcServer.close();
-      }
-      if (this._keepAliveInterval) {
-        clearInterval(this._keepAliveInterval);
       }
       process.exit(0);
     };
@@ -125,6 +123,32 @@ class HarnessGateway {
     }
     console.log('[Gateway] IPC Address:', this._ipcSocketPath);
   }
+  // IPC 데몬에게 안전하게 명령을 전달하는 통신 유틸리티
+  sendIpcCommand = (action, payload = {}) => {
+    return new Promise((resolve, reject) => {
+      const client = net.connect(IPC_PATH, () => {
+        client.write(JSON.stringify({ action, payload }) + '\n');
+      });
+
+      client.on('data', (data) => {
+        try {
+          const res = JSON.parse(data.toString().trim());
+          resolve(res);
+        } catch {
+          resolve(data.toString().trim());
+        }
+        client.end();
+      });
+
+      client.on('error', (err) => {
+        reject(
+          new Error(
+            `Gateway 데몬이 응답하지 않습니다. (시작 상태를 확인하세요): ${err.message}`,
+          ),
+        );
+      });
+    });
+  };
 
   async _handleIpcCommand(line, socket) {
     try {
@@ -188,18 +212,9 @@ class HarnessGateway {
       } catch (e) {}
     }
   }
-
-  /**
-   * Check if Telegram is configured
-   * @returns {boolean}
-   */
-  hasTelegram() {
-    return this._hasTelegram;
-  }
-
   watchMessage(run, command) {
-    if (this._hasTelegram) {
-      this.telegram.webhook(run, command);
+    if (this.hasProviders.telegram) {
+      this.Providers.telegram.webhook(run, command);
     } else {
       console.log('cli wait support');
     }
@@ -234,7 +249,7 @@ class HarnessGateway {
 
     this.store.write(gate);
 
-    if (this._hasTelegram) {
+    if (this.hasProviders.telegram) {
       const message = `🚀 *New Deployment Gate Created*
 
 *Pipeline:* ${gate.pipelineName}
@@ -244,7 +259,7 @@ class HarnessGateway {
 ${gate.description ? `*Description:* ${gate.description}` : ''}
 
 Awaiting approval...`;
-      await this.telegram.sendApprovalKeyboard(gate.gateId, message);
+      await this.Providers.telegram.sendApprovalKeyboard(gate.gateId, message);
     }
 
     return gate;
@@ -285,14 +300,14 @@ Awaiting approval...`;
       );
     }
 
-    if (this._hasTelegram) {
+    if (this.hasProviders.telegram) {
       const message = `✅ *Gate Approved*
 
 *Pipeline:* ${gate.pipelineName}
 *Stage:* ${gate.stageName}
 *Gate ID:* ${gateId}
 *Approved By:* ${approvedBy}${comment ? `\n*Comment:* ${comment}` : ''}`;
-      await this.telegram.sendMessage(message);
+      await this.Providers.telegram.sendMessage(message);
     }
 
     return gate;
@@ -333,14 +348,14 @@ Awaiting approval...`;
       );
     }
 
-    if (this._hasTelegram) {
+    if (this.hasProviders.telegram) {
       const message = `❌ *Gate Rejected*
 
 *Pipeline:* ${gate.pipelineName}
 *Stage:* ${gate.stageName}
 *Gate ID:* ${gateId}
 *Rejected By:* ${rejectedBy}${reason ? `\n*Reason:* ${reason}` : ''}`;
-      await this.telegram.sendMessage(message);
+      await this.Providers.telegram.sendMessage(message);
     }
 
     return gate;
@@ -373,15 +388,20 @@ Awaiting approval...`;
     return this.store.delete(gateId);
   }
 
+  hasTelegram() {
+    return this.hasProviders.telegram && this.Providers.telegram;
+  }
   /**
    * Handle a Telegram callback query.
    * @param {Object} callback
    * @returns {Promise<Object>}
    */
   async handleTelegramCallback(callback) {
-    if (!this._hasTelegram) throw new Error('Telegram is not configured');
+    if (!this.hasProviders.telegram)
+      throw new Error('Telegram is not configured');
 
-    const { action, gateId, userName } = this.telegram.parseCallback(callback);
+    const { action, gateId, userName } =
+      this.Providers.telegram.parseCallback(callback);
     console.log(
       'Callback action:',
       action,
@@ -393,7 +413,10 @@ Awaiting approval...`;
 
     // Answer callback query to remove loading indicator
     if (callback.id) {
-      await this.telegram.answerCallbackQuery(callback.id, `Gate ${action}d`);
+      await this.Providers.telegram.answerCallbackQuery(
+        callback.id,
+        `Gate ${action}d`,
+      );
     }
 
     if (action === 'approve') return this.approveGate(gateId, userName);
@@ -407,7 +430,7 @@ Awaiting approval...`;
    */
   async getStatus() {
     const status = {
-      telegram: this._hasTelegram ? 'connected' : 'not_configured',
+      telegram: this.hasProviders.telegram ? 'connected' : 'not_configured',
       ipcAddress: this._ipcSocketPath,
       gates: {
         total: this.store.list().length,
@@ -415,9 +438,9 @@ Awaiting approval...`;
       },
     };
 
-    if (this._hasTelegram && this.telegram) {
+    if (this.hasProviders.telegram && this.Providers.telegram) {
       try {
-        const me = await this.telegram.getMe();
+        const me = await this.Providers.telegram.getMe();
         status.telegram = 'connected';
         status.botInfo = { username: me.username, id: me.id };
       } catch (error) {

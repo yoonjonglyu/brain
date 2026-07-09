@@ -5,7 +5,6 @@
 
 'use strict';
 
-require('dotenv').config({ path: require('path').join(__dirname, '.env') });
 const app = require('../app/index.js');
 const HarnessGateway = require('../gateway/index.js');
 const config = require('../config/index.js');
@@ -32,16 +31,16 @@ async function main() {
     apiKey: getConfig('harness.apiKey'),
   });
   if (gateway.hasTelegram()) {
+    gateway.registerTelegramHandlers();
+    gateway.registerShutdown();
     gateway.watchMessage(
       async (input) => await app.run(session, input, []),
       async (input) =>
         await command(input, {
           session,
-          currentSessionId
-        })
+          currentSessionId,
+        }),
     );
-    gateway.registerTelegramHandlers();
-    gateway.registerShutdown();
   }
   // IPC 서버 실행
   gateway.startIpcServer();

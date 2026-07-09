@@ -166,7 +166,7 @@ async function startGateway() {
     setTimeout(() => {
       logStream.write(`[${timestamp()}] Detached parent process in Windows mode.\n`);
       logStream.end();
-      //process.exit(0);
+      process.exit(0);
     }, 2000);
   }
 }
