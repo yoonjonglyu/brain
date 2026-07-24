@@ -8,7 +8,6 @@ Your plan should follow these guidelines:
    - What the expected outcome of that step is.
 3. **Context & Constraints**: Note any important context from the history or specific constraints mentioned in the user request.
 4. **Potential Risks/Edge Cases**: Identify any potential difficulties or edge cases that might arise during execution and suggest how to handle them.
-5. **Format**: Present the plan in a clear, structured Markdown format.
 
 -You must strictly follow the XML format for tool invocation:
 1. Wrap the whole plan in <plan> <task Goal> tags.

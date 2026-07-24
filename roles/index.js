@@ -1,33 +1,44 @@
 const fs = require('fs');
 const path = require('path');
+const { z } = require('zod');
+
+const RoleSchema = z.object({
+  name: z.string().min(1).regex(/^[a-z0-9-]+$/),
+  instruction: z.string().min(1),
+  context: z.string().default(''),
+  skills: z.array(z.string()).nonempty('Skills list cannot be empty')
+});
 
 class RoleManager {
   constructor() {
     this.baseDir = __dirname;
+    this.cache = new Map();
   }
 
-  /**
-   * 지정된 이름의 롤 정보를 로드합니다.
-   * @param {string} name - roles 폴더 내의 롤 디렉토리명
-   * @returns {Object} - 롤 설정 객체 (config.json 내용)
-   */
-  getRole(name) {
-    const filePath = path.join(this.baseDir, name, 'config.json');
-    
-    if (!fs.existsSync(filePath)) {
-      throw new Error(`Role '${name}' not found at ${filePath}`);
+  validateSchema(config) {
+    return RoleSchema.parse(config);
+  }
+
+  async createRole(data) {
+    const validated = this.validateSchema(data);
+    const roleDir = path.join(this.baseDir, validated.name);
+    if (!fs.existsSync(roleDir)) {
+      fs.mkdirSync(roleDir, { recursive: true });
     }
-
-    const content = fs.readFileSync(filePath, 'utf8');
-    return JSON.parse(content);
+    const filePath = path.join(roleDir, 'config.json');
+    fs.writeFileSync(filePath, JSON.stringify(validated, null, 2));
+    this.cache.set(validated.name, validated);
+    return validated;
   }
 
-  /**
-   * 롤의 주요 지침(instruction)만 문자열로 빠르게 가져옵니다.
-   */
-  getInstruction(name) {
-    const role = this.getRole(name);
-    return role.instruction || '';
+  getRole(name) {
+    if (this.cache.has(name)) return this.cache.get(name);
+    const filePath = path.join(this.baseDir, name, 'config.json');
+    if (!fs.existsSync(filePath)) throw new Error(`Role '${name}' not found`);
+    const config = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    const validated = this.validateSchema(config);
+    this.cache.set(name, validated);
+    return validated;
   }
 }
 

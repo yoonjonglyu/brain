@@ -9,6 +9,7 @@ const app = require('../app/index.js');
 const HarnessGateway = require('../gateway/index.js');
 const config = require('../config/index.js');
 const { command } = require('./main.js'); // Assuming main.js exports a command function
+const stateManager = require('../state');
 
 async function main() {
   console.log('[Gateway Runner] Starting Brain Harness Gateway...');
@@ -34,7 +35,25 @@ async function main() {
     gateway.registerTelegramHandlers();
     gateway.registerShutdown();
     gateway.watchMessage(
-      async (input) => await app.run(session, input, []),
+      async (input) => {
+      // 💡 [발전] 최신 3턴의 대화 내용을 동적으로 결합하는 슬라이딩 윈도우 인젝션
+      const prevHistory = [];
+      const windowSize = 3;
+      const startIdx = Math.max(0, session.history.length - windowSize);
+
+      for (let i = startIdx; i < session.history.length; i++) {
+        const hist = session.history[i];
+        if (hist && hist.result) {
+          prevHistory.push(
+            `User: ${hist.input}\nAI: ${hist.result.output || hist.result.error}`,
+          );
+        }
+      }
+        const result = await app.run(session, input, prevHistory);
+        session.history.push({ input, result });
+        stateManager.saveSession(session);
+        return result;
+      },
       async (input) =>
         await command(input, {
           session,

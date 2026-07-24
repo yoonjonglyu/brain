@@ -19,7 +19,10 @@ importers:
         version: 1.1.2
       openai:
         specifier: ^6.45.0
-        version: 6.45.0(ws@8.21.0)
+        version: 6.45.0(ws@8.21.0)(zod@4.4.3)
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
 
 packages:
 
@@ -211,6 +214,9 @@ packages:
       utf-8-validate:
         optional: true
 
+  zod@4.4.3:
+    resolution: {integrity: sha512-ytENFjIJFl2UwYglde2jchW2Hwm4GJFLDiSXWdTrJQBIN9Fcyp7n4DhxJEiWNAJMV1/BqWfW/kkg71UDcHJyTQ==}
+
 snapshots:
 
   '@google/genai@2.10.0':
@@ -346,9 +352,10 @@ snapshots:
 
   node-telegram-bot-api@1.1.2: {}
 
-  openai@6.45.0(ws@8.21.0):
+  openai@6.45.0(ws@8.21.0)(zod@4.4.3):
     optionalDependencies:
       ws: 8.21.0
+      zod: 4.4.3
 
   p-retry@4.6.2:
     dependencies:
@@ -378,3 +385,5 @@ snapshots:
   web-streams-polyfill@3.3.3: {}
 
   ws@8.21.0: {}
+
+  zod@4.4.3: {}
