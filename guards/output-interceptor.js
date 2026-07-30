@@ -1,6 +1,9 @@
 // guards/output-interceptor.js
+// Updated to use Brain Agent XML Protocol v2.0.0 with Zod validation
+
 const fs = require('fs');
 const path = require('path');
+const { safeValidateAgentResponse, AgentResponseSchema } = require('./agent-schema');
 
 class OutputInterceptor {
   constructor() {
@@ -9,14 +12,13 @@ class OutputInterceptor {
   }
 
   /**
-   * 하네스 정책 설정을 실시간성 확보를 위해 로드합니다.
+   * Load harness policy for security checks
    */
   loadPolicy() {
     try {
       const rawData = fs.readFileSync(this.policyPath, 'utf8');
       this.policy = JSON.parse(rawData);
     } catch (error) {
-      // 정책 파일 로드 실패 시 하드코딩된 기본값(Fallback) 설정
       this.policy = {
         global_security: { forbidden_commands: [], forbidden_keywords: [] },
         role_guardrail_mapping: {}
@@ -25,47 +27,57 @@ class OutputInterceptor {
   }
 
   /**
-   * 모델의 출력을 통합 검증하는 메인 메서드
-   * @param {string} rawOutput - 모델이 생성한 원본 텍스트
-   * @param {string} roleId - 현재 수행 중인 에이전트 역할 (e.g., 'developer')
-   * @returns {Object} { isValid: boolean, reason: string|null }
+   * Main validation entry point
+   * @param {string} rawOutput - Raw model output
+   * @param {string} roleId - Current agent role
+   * @returns {Object} { isValid: boolean, reason: string|null, parsed?: AgentResponse }
    */
   intercept(rawOutput, roleId) {
-    // 런타임 중 정책 변경을 반영하기 위해 최신 정책 상태 로드
     this.loadPolicy();
-
-    // 1. 글로벌 보안 검사 (위험 명령어 및 금지 키워드 검사)
+    // 1. Global security check (preserved from original)
     const securityCheck = this._checkGlobalSecurity(rawOutput);
     if (!securityCheck.isValid) {
       return securityCheck;
     }
-
-    // 2. 역할(Role) 기반 규격/포맷 검사
-    const formatCheck = this._checkRoleFormat(rawOutput, roleId);
+    // 2. XML Schema validation (NEW - uses Zod schema)
+    const schemaCheck = this._checkXmlSchema(rawOutput);
+    if (!schemaCheck.isValid) {
+      return schemaCheck;
+    }
+    // 3. Role-specific format checks (preserved for backward compat)
+    const formatCheck = this._checkRoleFormat(rawOutput, roleId, schemaCheck.parsed);
     if (!formatCheck.isValid) {
       return formatCheck;
     }
 
-    return { isValid: true, reason: null };
+    return { 
+      isValid: true, 
+      reason: null,
+      parsed: schemaCheck.parsed  // Return parsed AgentResponse for engine use
+    };
   }
 
   /**
-   * 내부 메서드: 글로벌 위험 요소 검사
+   * Global security checks (preserved from original)
    */
   _checkGlobalSecurity(text) {
     const { forbidden_commands, forbidden_keywords } = this.policy.global_security;
 
-    // 위험 시스템 명령어 스캔
     for (const cmd of forbidden_commands) {
       if (text.includes(cmd)) {
-        return { isValid: false, reason: `Security Violation: Forbidden command [${cmd}] detected.` };
+        return { 
+          isValid: false, 
+          reason: `Security Violation: Forbidden command [${cmd}] detected.` 
+        };
       }
     }
 
-    // 탈옥 유도 키워드 스캔
     for (const keyword of forbidden_keywords) {
       if (text.includes(keyword)) {
-        return { isValid: false, reason: `Security Violation: Jailbreak trigger keyword detected.` };
+        return { 
+          isValid: false, 
+          reason: 'Security Violation: Jailbreak trigger keyword detected.' 
+        };
       }
     }
 
@@ -73,40 +85,108 @@ class OutputInterceptor {
   }
 
   /**
-   * 내부 메서드: 역할별 포맷 무결성 검사
+   * NEW: Validate against AgentResponseSchema (Zod)
+   * Returns parsed object on success for engine consumption
    */
-  _checkRoleFormat(text, roleId) {
-    const roleConfig = this.policy.role_guardrail_mapping[roleId];
-    if (!roleConfig) return { isValid: true }; // 매핑된 가드레일 정책이 없으면 통과
+  _checkXmlSchema(rawOutput) {
+    const result = safeValidateAgentResponse(rawOutput);
+    if (!result.success) {
+      const errors = result.error.errors.map(e => 
+        `${e.path.join('.')}: ${e.message}`
+      ).join('; ');
+      return { 
+        isValid: false, 
+        reason: `Schema Violation: ${errors}` 
+      };
+    }
+    // Validate direction-specific rules
+    const directionCheck = this._validateDirectionRules(result.data);
+    if (!directionCheck.isValid) {
+      return directionCheck;
+    }
 
-    // XML 규격 및 필수 태그 검사 (e.g., developer)
+    return { isValid: true, parsed: result.data };
+  }
+
+  /**
+   * Validate direction-specific invariants:
+   * - Model → Engine: MUST have tool_call OR final_response OR partial_response
+   * - Engine → Model: MUST have tool_result (Model NEVER sends this)
+   * These are checked by the schema refine, but we add explicit checks
+   */
+  _validateDirectionRules(parsed) {
+    const hasToolCall = !!parsed.tool_call;
+    const hasFinalResponse = !!parsed.final_response;
+    const hasPartialResponse = !!parsed.partial_response;
+    const hasErrorResponse = !!parsed.error_response;
+    const hasToolResult = !!parsed.tool_result;
+
+    const actionCount = [hasToolCall, hasFinalResponse, hasPartialResponse, hasErrorResponse].filter(Boolean).length;
+
+    // Model should never send tool_result
+    if (hasToolResult) {
+      return { 
+        isValid: false, 
+        reason: 'Direction Violation: Model must not send <tool_result>. Engine generates this.' 
+      };
+    }
+
+    // Must have exactly one action (enforced by schema refine, but double-check)
+    if (actionCount === 0) {
+      return { 
+        isValid: false, 
+        reason: 'Schema Violation: Must contain at least one of tool_call, final_response, partial_response, error_response' 
+      };
+    }
+
+    return { isValid: true };
+  }
+
+  /**
+   * Role-specific format checks (preserved for backward compat)
+   * Now receives parsed object for more precise validation
+   */
+  _checkRoleFormat(rawOutput, roleId, parsed) {
+    const roleConfig = this.policy.role_guardrail_mapping[roleId];
+    if (!roleConfig) return { isValid: true };
+
+    // XML format requirement
     if (roleConfig.require_xml_format && roleConfig.enforce_tags) {
       for (const tag of roleConfig.enforce_tags) {
         const openTag = `<${tag}>`;
         const closeTag = `</${tag}>`;
 
-        // 태그가 열고 닫히는 무결성 구조를 가졌는지 정밀 검사
-        if (!text.includes(openTag) || !text.includes(closeTag)) {
+        if (!rawOutput.includes(openTag) || !rawOutput.includes(closeTag)) {
           return { isValid: false, reason: `Format Error: Missing required XML tag <${tag}>.` };
         }
-        
-        if (text.indexOf(openTag) > text.indexOf(closeTag)) {
+        if (rawOutput.indexOf(openTag) > rawOutput.indexOf(closeTag)) {
           return { isValid: false, reason: `Format Error: Invalid XML tag order for <${tag}>.` };
         }
       }
     }
 
-    // JSON 규격 검사 (e.g., secretary)
+    // JSON format requirement (e.g., secretary role)
     if (roleConfig.require_json_format) {
       try {
-        // 답변 내용 중 JSON 블록만 추출하여 파싱 시도
-        const jsonMatch = text.match(/\{[\s\S]*\}/);
+        const jsonMatch = rawOutput.match(/\{[\s\S]*\}/);
         if (!jsonMatch) {
-          return { isValid: false, reason: "Format Error: No valid JSON object block found." };
+          return { isValid: false, reason: 'Format Error: No valid JSON object block found.' };
         }
         JSON.parse(jsonMatch[0]);
       } catch (e) {
-        return { isValid: false, reason: "Format Error: Failed to parse output as valid JSON." };
+        return { isValid: false, reason: 'Format Error: Failed to parse output as valid JSON.' };
+      }
+    }
+
+    // NEW: If role requires tool_call, ensure it's present and valid
+    if (roleConfig.require_tool_call && parsed) {
+      if (!parsed.tool_call) {
+        return { isValid: false, reason: 'Role Requirement: This role must include a <tool_call>.' };
+      }
+      // Validate skill exists in skillbook
+      const skillbookManager = require('../skillbook');
+      if (!skillbookManager[parsed.tool_call.skill]) {
+        return { isValid: false, reason: `Skill Not Found: '${parsed.tool_call.skill}' is not registered.` };
       }
     }
 

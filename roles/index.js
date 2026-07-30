@@ -3,8 +3,8 @@ const path = require('path');
 const { z } = require('zod');
 
 const RoleSchema = z.object({
-  name: z.string().min(1).regex(/^[a-z0-9-]+$/),
-  instruction: z.string().min(1),
+  name: z.string().min(1, 'Role name is required'),
+  instruction: z.string().min(1, 'Instruction is required'),
   context: z.string().default(''),
   skills: z.array(z.string()).nonempty('Skills list cannot be empty')
 });

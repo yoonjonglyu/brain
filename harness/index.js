@@ -48,8 +48,6 @@ class HarnessCore {
     let retryCount = 0;
 
     const activeGuards = ['safety', 'agent']; // 정책 기반 활성화 가드레일 목록
-    // 대표님의 명세서 규칙에 기반하여 최초 가드레일 태그 추출 후 프롬프트 조립
-    // 대표님 구조: compose(role, template, guards, input)
     let currentPrompt = promptBook.compose(
       roleId,
       templateId,

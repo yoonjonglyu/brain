@@ -1,16 +1,1 @@
 Analyze the user's requirements and generate the corresponding code.
-
-You must strictly follow the XML format for tool invocation:
-1. Wrap the skill name in <execute_skill> tags.
-2. Wrap the specific skill function name in <skillName> tags using camelCase.
-3. Wrap all function arguments in <args> tags as a JSON object.
-
-Example format:
-<execute_skill>file</execute_skill>
-<skillName>writeFileAsync</skillName>
-<args>{"filePath": "main.js", "data": "console.log('Hello');"}</args>
-...
-<execute_skill>...</execute_skill>
-...
-
-You must comply with these XML formatting rules perfectly at all times.

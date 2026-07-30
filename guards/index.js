@@ -12,7 +12,7 @@ class GuardrailManager {
    * @returns {string} - 가드레일 규칙 텍스트
    */
   getGuard(name) {
-    const filePath = path.join(this.baseDir, `${name}.txt`);
+    const filePath = path.join(this.baseDir, `${name}.md`);
     if (!fs.existsSync(filePath)) {
       throw new Error(`Guardrail '${name}' not found at ${filePath}`);
     }
