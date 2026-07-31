@@ -12,6 +12,7 @@ const {
   parseToolResult,
   parseErrorResponse,
   parseContextLayer,
+  safeCDATA,
   // Validation
   safeValidateAgentResponse,
 } = require('../guards/agent-schema');
@@ -283,7 +284,7 @@ class BrainHarnessEngine {
         skill: skill.skill,
         skillName: skill.skillName,
         success: true,
-        output: result,
+        output: safeCDATA(result),
         summary: skill.request_id,
         tokens_used: result.length,
       };

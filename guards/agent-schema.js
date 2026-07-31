@@ -424,6 +424,21 @@ function escapeXml(str) {
     .replace(/"/g, '"')
     .replace(/'/g, '&apos;');
 }
+/**
+ * 텍스트를 안전하게 CDATA 블록으로 감싸주는 헬퍼 함수
+ * @param {string} text - 원본 텍스트 (유저 입력, 파일 내용, 도구 실행 결과 등)
+ * @returns {string} CDATA로 안전하게 감싸진 XML 텍스트
+ */
+function safeCDATA(text) {
+  if (typeof text !== 'string') {
+    text = String(text ?? '');
+  }
+
+  // 내부의 ']]>' 문자를 ']]]]><![CDATA[>'로 치환하여 CDATA 파싱 이탈을 방지
+  const escapedText = text.replace(/\]\]>/g, ']] ]]><![CDATA[');
+
+  return `<![CDATA[\n${escapedText}\n]]>`;
+}
 
 module.exports = {
   ToolCallSchema,
@@ -444,4 +459,5 @@ module.exports = {
   parseContextLayer,
   parseToolResult,
   parseErrorResponse,
+  safeCDATA,
 };
