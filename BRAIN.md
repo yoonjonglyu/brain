@@ -1,0 +1,489 @@
+# 🧠 BRAIN Harness Project Architecture & Technical Specification
+
+> **Brain Harness**는 LLM(대형 언어 모델)의 자율 추론과 외부 도구(Tool) 실행을 제어·통제하는 **에이전트 하네스(Agent Harness) 프레임워크**입니다.  
+> 엄격한 XML 기반 통신 규약(Brain Agent XML Protocol v2.0.0), 다계층 가드레일(Guardrails), 피드백 자가 교정 루프, 모듈식 스킬북, 멀티 모델 프로바이더, 그리고 Telegram/IPC 기반의 배포 게이트웨이를 제공합니다.
+
+> **[2026-09 Restructure v2.1]**: 전체 구조 재설계 완료. `protocol/`, `core/` 계층 신설. 단일 책임 원칙 적용.
+
+---
+
+## 📑 목차
+1. [프로젝트 개요 (Overview)](#1-프로젝트-개요-overview)
+2. [전체 시스템 아키텍처 (Architecture Diagram)](#2-전체-시스템-아키텍처-architecture-diagram)
+3. [핵심 모듈 상세 분석 (Component Deep Dive)](#3-핵심-모듈-상세-분석-component-deep-dive)
+   - [3.0 Protocol Layer (`protocol/`)](#30-protocol-layer-protocol) ← NEW
+   - [3.0b Context Manager (`core/context.js`)](#30b-context-manager-corecontextjs) ← NEW
+   - [3.1 Engine + Runner (`core/`)](#31-engine--runner-core)
+   - [3.2 Harness Core (`harness/`)](#32-harness-core-harness)
+   - [3.3 Guards (`guards/`)](#33-guards-guards)
+   - [3.4 PromptBook & Templates (`prompts/`)](#34-promptbook--templates-prompts)
+   - [3.5 Role System (`roles/`)](#35-role-system-roles)
+   - [3.6 Skillbook System (`skillbook/`)](#36-skillbook-system-skillbook)
+   - [3.7 Model Management (`models/`)](#37-model-management-models)
+   - [3.8 State Management (`state/`)](#38-state-management-state)
+   - [3.9 Gateway & Daemon System (`gateway/`, `scripts/`, `deploy/`)](#39-gateway--daemon-system-gateway-scripts-deploy)
+   - [3.10 CLI & UI Interface (`src/`)](#310-cli--ui-interface-src)
+4. [Brain Agent XML Protocol v2.0.0 규격](#4-brain-agent-xml-protocol-v200-규격)
+5. [엔드-투-엔드 실행 흐름 (Execution Lifecycle)](#5-엔드-투-엔드-실행-흐름-execution-lifecycle)
+6. [프로젝트의 강점 및 설계적 가치 (Strengths)](#6-프로젝트의-강점-및-설계적-가치-strengths)
+7. [개선 과제 및 고도화 로드맵 (Improvements & Roadmap)](#7-개선-과제-및-고도화-로드맵-improvements--roadmap)
+
+---
+
+## 1. 프로젝트 개요 (Overview)
+
+| 항목 | 세부 내용 |
+| :--- | :--- |
+| **프로젝트명** | `brain` (Brain Harness System) |
+| **버전** | 1.0.0 → 2.1.0 (Architecture Restructure) |
+| **런타임 / 언어** | Node.js (CommonJS), JavaScript, Fast-XML-Parser, Zod |
+| **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
+| **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
+
+---
+
+## 2. 전체 시스템 아키텍처 (Architecture Diagram)
+
+```mermaid
+flowchart TD
+    User([사용자 / CLI / Telegram]) --> Entry[Main Entry / Gateway]
+    
+    subgraph UI_Layer ["인터페이스 레이어 (Interface Layer)"]
+        Entry --> CLI[src/main.js & cli-handlers.js]
+        Entry --> GW_Service[src/gateway.js & Daemon]
+    end
+
+    subgraph App_Layer ["애플리케이션 레이어 (app/)"]
+        CLI --> AppIndex[app/index.js - LifeCycle Init]
+        GW_Service --> AppIndex
+        AppIndex --> Engine[app/engine.js - BrainHarnessEngine]
+        Engine --> AppTool[app/tool.js - Protocol Bridge]
+    end
+
+    subgraph Harness_Layer ["하네스 통제 레이어 (harness/)"]
+        Engine --> HarnessCore[harness/index.js - HarnessCore]
+        HarnessCore --> PromptBook[prompts/ - PromptBook]
+        HarnessCore --> ModelManager[models/ - ModelManager]
+        HarnessCore --> Interceptor[guards/output-interceptor.js]
+        Interceptor -.->|규격/보안 위반 시 피드백 루프| HarnessCore
+    end
+
+    subgraph Security_Guard_Layer ["가드레일 & 검증 레이어 (guards/)"]
+        Interceptor --> PolicyConfig[config/harness-policy.json]
+        Interceptor --> ZodSchema[guards/agent-schema.js - Zod & XMLParser]
+        Interceptor --> SafetyRules[guards/safety.md]
+    end
+
+    subgraph Execution_Modules ["하부 모듈 (Modules)"]
+        PromptBook --> Roles[roles/ - RoleManager]
+        PromptBook --> SkillRegistry[skillbook/ - SkillbookManager]
+        ModelManager --> Providers[Google GenAI / NVIDIA NIM Providers]
+        AppTool --> SkillExecution[skillbook/ file & shell Execution]
+        Engine --> StateMgr[state/ - StateManager (Session JSON)]
+    end
+
+    subgraph Gateway_Infra ["게이트웨이 & 데몬 (gateway/)"]
+        GW_Service --> TelegramProv[Telegram Bot Provider]
+        GW_Service --> IPCServer[Windows Named Pipe / POSIX Socket]
+        GW_Service --> GateStore[data/gateway/ JSON Store & Audit Log]
+        GW_Service --> HarnessClient[Harness.io REST API Client]
+    end
+```
+
+---
+
+## 3. 핵심 모듈 상세 분석 (Component Deep Dive)
+
+### 3.1 Application Layer (`app/`)
+* **`app/index.js` (`BrainHarnessApplication`)**:
+  - 시스템 라이프사이클의 총괄 관리자.
+  - 로거(`log/`), 세션 상태 관리자(`state/`), 모델 매니저(`models/`), 스킬북(`skillbook/`)을 순차적으로 초기화.
+  - 최상위 진입점 `run(session, userInput, history)`를 통해 엔진 실행 루프를 호출하고 예외를 안전하게 캡슐화.
+* **`app/engine.js` (`BrainHarnessEngine`)**:
+  - **Reasoning $\rightarrow$ Action $\rightarrow$ Observation** 자율 루프 실행기.
+  - **일반 모드 (`_runStep`)**: 입력을 받아 `harnessCore.execute()`로 추론한 뒤, XML 파싱 및 검증(`safeValidateAgentResponse`)을 거쳐 도구 호출(`tool_call`), 진행 알림(`partial_response`), 최종 응답(`final_response`), 에러(`error_response`)를 분기 처리.
+  - **플랜 모드 (`_runPlanMode`)**: `activeTask === true`일 때 작동하며, `make-plan` 템플릿으로 작업 계획(Step별 XML)을 우선 수립한 후 순차적으로 자율 실행.
+  - 최대 반복 횟수(`MAX_ITERATIONS = 20`)를 두어 무한 루프 차단.
+* **`app/tool.js`**:
+  - 에이전트 프로토콜 v2.0.0의 XML 입출력 빌더 및 도구 실행 인터페이스.
+  - `executeToolCall()`: 요청받은 `skill`과 `skillName`을 `skillbookManager.run()`에 인가하고 실행 시간(`execution_ms`), 요약(`summary`), 토큰 정보 등을 포함한 `<tool_result>` XML을 생성.
+
+---
+
+### 3.2 Harness Core & Feedback Loop (`harness/`)
+* **`harness/index.js` (`HarnessCore`)**:
+  - 시스템의 핵심 통제 파이프라인.
+  - **동적 프롬프트 조립**: `promptBook.compose()`를 호출하여 `Role + Guards + Skills + Template + UserInput`을 통합.
+  - **자가 교정 피드백 루프 (Self-Correction Loop)**:
+    1. `modelManager.generate()`를 통해 모델 출력 획득.
+    2. `outputInterceptor.intercept()`로 보안 검사 및 XML 스키마 적합성 검증.
+    3. 규격 위반 시 즉시 에러를 사용자에게 노출하지 않고, 위반 원인(`breachReason`)과 이전 출력본을 담은 피드백 프롬프트(`_composeFeedbackPrompt`)를 동적으로 조립하여 모델에 재전송(최대 `max_retry_count` 회, 기본 3회).
+    4. 재시도 간 백오프(`backoff_delay_ms`)를 적용하고, 한계 초과 시 안전하게 서킷 브레이킹(Circuit Break) 발생.
+
+---
+
+### 3.3 Guards & Protocol Validation (`guards/`)
+* **`guards/agent-schema.js`**:
+  - Zod 기반의 Brain Agent XML Protocol v2.0.0 정식 검증기.
+  - `fast-xml-parser`를 1차로 사용하고, 파싱 실패 시 정규식 기반 폴백(`parseAgentXmlFallback`) 제공.
+  - 단방향 규칙 강제: 모델은 결코 `<tool_result>`를 생성할 수 없으며, 엔진은 `<tool_call>`을 발신하지 않음.
+  - `<tool_result>` 내에 컨텍스트 압축을 위한 `summary` 필수 필드 강제.
+* **`guards/output-interceptor.js` (`OutputInterceptor`)**:
+  - 1단계: **글로벌 보안 검사** (`config/harness-policy.json` 기반 `rm -rf`, `chmod 777`, 탈옥 키워드 등 차단).
+  - 2단계: **XML 스키마 & 방향성 검증** (`_checkXmlSchema`, Zod schema 매핑).
+  - 3단계: **역할별 포맷 검증** (`require_xml_format`, `enforce_tags`, `require_json_format` 등).
+* **`guards/safety.md`**:
+  - 프로젝트 루트 외부 파일 조작(Path Traversal `../`) 금지, OS/네트워크 변조 명령어 차단, 환경변수/API 키 노출 방지 등 보안 수칙 정의.
+
+---
+
+### 3.4 PromptBook & Templates (`prompts/`)
+* **`prompts/index.js` (`PromptBook`)**:
+  - LLM 컨텍스트 최적화를 위해 `<SYSTEM>`과 `<USER>` 영역을 명확히 분리:
+    - `<SYSTEM>`: `<GUARDRAILS>` + `<ROLE>` + `<SKILL LIBRARY>`
+    - `<USER>`: `<TEMPLATE>` + `<USER INPUT>`
+  - 현재 활성화된 역할(`role.skills`)에 포함된 스킬들의 Manifest만 필터링하여 시스템 프롬프트에 자동 주입.
+* **`prompts/templates/`**:
+  - `code-generation.txt`: 코드 생성 기본 지침.
+  - `code-edit.txt`: 코드 수정 및 패치 지침.
+  - `make-plan.txt`: 다단계 태스크 해결을 위한 단계별 플랜 수립 XML 템플릿.
+
+---
+
+### 3.5 Role System (`roles/`)
+* **`roles/index.js` (`RoleManager`)**:
+  - 독립된 디렉토리 기반 페르소나 관리 (`coder`, `designer`, `manager`, `tester`).
+  - 각 역할은 `config.json`을 통해 다음을 선언:
+    - `name`: 역할명
+    - `instruction`: 시스템 페르소나 지시문
+    - `context`: 추가 지침 및 제약사항
+    - `skills`: 해당 역할이 사용할 수 있는 허용 도구 목록 (예: `["file", "shell"]`)
+
+---
+
+### 3.6 Skillbook System (`skillbook/`)
+* **`skillbook/index.js`**:
+  - 동적 스킬 디스커버리 및 실행기.
+  - `skillbook/` 내의 폴더를 스캔하여 구현 파일(`index.js`)과 선언 파일(`skill.json`)을 자동 병합 등록.
+* **내장 스킬**:
+  - **`file`**: `readFileAsync`, `writeFileAsync`, `listDirAsync`, `deleteFileAsync`, `existsAsync` 등 안전한 비동기 파일 입출력.
+  - **`shell`**: `execAsync` (쉘 명령어 실행).
+* **표준 JSON Schema**:
+  - 각 스킬은 `skill.json`을 통해 파라미터 타입, 필수값, 설명을 명시하여 모델의 파라미터 환각을 최소화.
+
+---
+
+### 3.7 Model Management (`models/`)
+* **`models/index.js` (`ModelManager`)**:
+  - 설정 파일 기반(`registry.json`)의 멀티 LLM 공급자 추상화 레이어.
+  - `setActiveModel(modelId)`로 런타임에 모델 전환 가능.
+* **`models/registry.json`**:
+  - `gemma4-31b` (Google GenAI)
+  - `gemini3-1-flash-lite` (Google GenAI)
+  - `gemma4-26b` (Google GenAI - Default)
+  - `nvidia-z-ai/glm-5.2` (NVIDIA NIM)
+  - `nvidia-deepseek-ai/deepseek-v4-pro` (NVIDIA NIM)
+* **어댑터 구조 (`models/providers/`)**:
+  - `google.js`: 최신 `@google/genai` SDK 사용, Vertex AI 및 일반 API Key 모드 지원.
+  - `nvidia.js`: OpenAI 호환 규격의 엔드포인트를 통한 NVIDIA NIM API 연동.
+
+---
+
+### 3.8 State & Cache Management (`state/`, `cache/`)
+* **`state/index.js` (`StateManager`)**:
+  - 세션 기반 파일 스토리지(`data/sessions/{sessionId}.json`).
+  - 세션 객체 구조:
+    - `sessionId`: 세션 식별자
+    - `history`: 사용자 및 AI 상호작용 이력 (최신 3턴 슬라이딩 윈도우 인젝션)
+    - `context`: 현재 역할(`currentRole`), 템플릿(`currentTemplate`), 활성 모델(`activeModel`), 플랜 모드 활성화 여부(`activeTask`), 지식 캐시(`taskContext`), 동적 컨텍스트 레이어(`context_layer`)
+    - `metadata`: 생성일, 버전, 플랫폼 정보
+    - `settings`: `autoSave`, `debugMode`
+* **`cache/index.js` (`CacheManager`)**:
+  - **JSON 직렬화 안전성 보장**: 기존 JavaScript `Set`/`Map` 대신 순수 `Array`와 plain `Object`를 사용하여 `JSON.stringify` / `JSON.parse` 시 데이터 유실 및 직렬화 손상 원천 차단.
+  - **워킹 메모리 자동 동기화 (`updateCacheFromOutput`)**: 모델 출력의 `<task_goal>`, `<discovered_assets>`, `<cache_update asset="...">` 태그를 정규식으로 감지하여 목표, 발견 자산, 처리 완료 자산, 자산별 분석 요약(Findings)을 세션에 실시간 누적.
+  - **XML 컨텍스트 주입 (`buildXmlContext`)**: 축적된 지식 캐시를 `<knowledge_cache>` 태그로 변환하여 프롬프트의 `<user_request>`에 동적으로 주입.
+  - **라이프사이클 정제 및 전파 방지**:
+    - 태스크 완료(`<final_response>`) 시 이전 태스크의 잔여 계획(`active_plan`) 및 워킹 메모리를 초기화하여 다음 턴의 환각 방지.
+    - 툴 실행 루프 중 `currentHistory`에는 원본 결과 전체가 아닌 압축 요약(`<tool_observation>`)만 기록하여 컨텍스트 윈도우 폭발 방지.
+    - `/clear` 및 `/init` 호출 시 히스토리뿐만 아니라 `context_layer`, `activePlan`, `workingMemory`, `taskContext`를 완전 초기화.
+
+---
+
+### 3.9 Gateway & Daemon System (`gateway/`, `scripts/`, `deploy/`)
+* **`gateway/index.js` (`HarnessGateway`)**:
+  - **CI/CD 배포 게이트 승인 워크플로우**: 배포 파이프라인의 중단/승인/거절을 Telegram 메신저에서 인라인 버튼으로 직접 처리.
+  - **크로스 플랫폼 IPC 서버 지원**:
+    - Windows: Named Pipe (`\\.\pipe\harness-gateway-sock`)
+    - Linux/POSIX: Unix Domain Socket (`data/gateway/gateway.sock`)
+  - **GateStore (`gateway/gateStore.js`)**: 배포 게이트 상태 JSON 저장 및 변경 감사 로그(`data/gateway/approvals/`) 영구 보관.
+  - **HarnessClient (`gateway/harnessClient.js`)**: 승인/거절 시 Harness.io REST API를 호출하여 파이프라인 재개.
+* **`scripts/run_gateway.js`**:
+  - 데몬 프로세스 러너: Windows Service(또는 NSSM), Linux systemd(`brain-harness-gateway.service`)와 상호작용하며 백그라운드 구동, PID 관리, 로그 수집 수행.
+
+---
+
+### 3.10 CLI & UI Interface (`src/`)
+* **`src/main.js`**:
+  - 대화형 CLI 메인 루프 (Readline 기반).
+  - **슬라이딩 윈도우 인젝션**: 최신 3턴의 대화 히스토리를 요약/결합하여 프롬프트에 동적 전달.
+  - 슬래시 명령어(`/`) 감지 및 라우팅.
+* **`src/cli-handlers.js`**:
+  - `/clear`: 현재 세션 대화 초기화.
+  - `/persona [list|role|template|plan]`: 페르소나 설정 및 플랜 모드 토글.
+  - `/model [list|modelId]`: 활성 LLM 모델 변경.
+  - `/status`: 현재 세션의 역할, 템플릿, 모델, 플랜 모드 상태 출력.
+  - `/session [list|id|delete <id>]`: 세션 목록 조회 및 세션 전환/삭제.
+  - `/init`: 시스템 모듈 전체 재초기화.
+  - `/gate [create|approve|reject|status|list|delete]`: 배포 게이트웨이 직접 제어.
+  - `/help`: 사용 가능한 커맨드 목록 제공.
+* **`src/ui.js`**:
+  - ANSI 색상 기반의 터미널 가독성 향상 헬퍼 (Thinking 알림, 실행 결과 포맷팅 등).
+
+---
+
+## 4. Brain Agent XML Protocol v2.0.0 규격
+
+Brain Harness는 모든 LLM 응답을 **엄격한 XML 스키마**로 통제합니다.
+
+### 루트 태그 및 구조
+```xml
+<agent_response>
+  <!-- 1. 상태 레이어 (선택) -->
+  <context_layer>
+    <user_answer>사용자 입력</user_answer>
+    <chat_summary>대화 요약</chat_summary>
+    <working_memory>
+      <item>진행 상황 및 블로커</item>
+    </working_memory>
+    <active_plan>
+      <step id="1" done="true">기존 코드 분석</step>
+      <step id="2" done="false">테스트 작성</step>
+    </active_plan>
+  </context_layer>
+
+  <!-- 2. 추론 스크래치패드 (사용자에게 숨김) -->
+  <thinking>
+    내부 추론 과정 (Chain-of-Thought)
+  </thinking>
+
+  <!-- 3. 액션 (다음 중 반드시 1개 선택) -->
+  
+  <!-- Case A: 도구 실행 요청 (Model -> Engine) -->
+  <tool_call>
+    <skill>file</skill>
+    <skillName>readFileAsync</skillName>
+    <args>{"filePath": "src/main.js"}</args>
+    <request_id>req-12345</request_id>
+  </tool_call>
+
+  <!-- Case B: 도구 실행 결과 (Engine -> Model Only) -->
+  <tool_result>
+    <request_id>req-12345</request_id>
+    <skill>file</skill>
+    <skillName>readFileAsync</skillName>
+    <success>true</success>
+    <output>파일 내용...</output>
+    <summary>src/main.js 파일 읽기 완료 (84라인)</summary>
+    <tokens_used>0</tokens_used>
+    <execution_ms>12</execution_ms>
+  </tool_result>
+
+  <!-- Case C: 스트리밍 / 중간 진행 상태 알림 -->
+  <partial_response>
+    진행 중인 작업 내용 요약
+  </partial_response>
+
+  <!-- Case D: 최종 완료 응답 (사용자 노출) -->
+  <final_response>
+    최종 완료된 결과 및 안내
+  </final_response>
+
+  <!-- Case E: 규격 위반 또는 에러 응답 -->
+  <error_response>
+    <code>SCHEMA_VIOLATION</code>
+    <message>필수 태그 누락</message>
+    <retry_with>
+      <skill>file</skill>
+      <skillName>readFileAsync</skillName>
+      <args>{"filePath": "..."}</args>
+    </retry_with>
+  </error_response>
+</agent_response>
+```
+
+## 4. Brain Agent XML Protocol v2.0.0 규격 및 100% XML 송수신 아키텍처
+
+Brain Harness는 모든 상호작용(시스템 프롬프트, 도구 선언, 유저 요청, 피드백, 자가 교정, 계획 수립)을 **100% 순수 XML 규격**으로 통제합니다.
+
+### 4.1 시스템 및 스킬 라이브러리 XML 규격
+`PromptBook`을 통해 모델에게 제공되는 시스템 프롬프트는 도구 스펙까지 완벽하게 XML로 제공됩니다:
+```xml
+<system>
+  <protocol version="2.0.0">Brain Agent XML Protocol</protocol>
+  <guardrails>
+    [SECURITY MANDATE] ...
+  </guardrails>
+  <role>
+    <name>Expert Coder</name>
+    <instruction>You are an expert software engineer...</instruction>
+    <context>Focus on security best practices...</context>
+  </role>
+  <skill_library>
+    <skill name="file">
+      <description>Safe asynchronous file system operations</description>
+      <functions>
+        <function name="readFileAsync">
+          <description>Read contents of a file</description>
+          <parameters>
+            <param name="filePath" type="string" required="true">Path to file</param>
+          </parameters>
+        </function>
+      </functions>
+    </skill>
+  </skill_library>
+</system>
+```
+
+### 4.2 유저 요청 및 대화 히스토리 XML 규격
+```xml
+<user_request>
+  <template>
+    <![CDATA[Analyze the user's requirements and generate the corresponding code.]]>
+  </template>
+  <context_layer>
+    <chat_summary>프로젝트 빌드 분석 중</chat_summary>
+    <working_memory>
+      <item>Goal: TypeScript 마이그레이션</item>
+    </working_memory>
+  </context_layer>
+  <conversation_history>
+    <turn index="1">
+      <user><![CDATA[auth.js 파일 확인해줘]]></user>
+      <assistant><![CDATA[파일 분석 결과입니다...]]></assistant>
+    </turn>
+  </conversation_history>
+  <user_input>
+    <![CDATA[src/auth/service.js 파일 읽어서 단위 테스트 작성해줘]]>
+  </user_input>
+</user_request>
+```
+
+### 4.3 에이전트 응답 및 도구 피드백 규격
+```xml
+<agent_response>
+  <!-- 1. 상태 레이어 (세션 영구 저장소 자동 동기화) -->
+  <context_layer>
+    <user_answer>src/auth/service.js 파일 읽어서 단위 테스트 작성해줘</user_answer>
+    <chat_summary>AuthService 단위 테스트 생성 작업</chat_summary>
+    <working_memory>
+      <item>Goal: 80% 이상 테스트 커버리지 달성</item>
+      <item>Step 1: 소스 파일 분석</item>
+    </working_memory>
+    <active_plan>
+      <step id="1" done="true">기존 서비스 파일 읽기</step>
+      <step id="2" done="false">테스트 스위트 작성</step>
+    </active_plan>
+  </context_layer>
+
+  <!-- 2. 모델 내부 추론 스크래치패드 (UI에는 은닉됨) -->
+  <thinking>
+    AuthService의 메서드 시그니처를 파악하기 위해 readFileAsync를 호출해야 한다.
+  </thinking>
+
+  <!-- 3. 액션 태그 (도구 호출 / 최종 응답 / 진행 알림 / 에러 중 택1) -->
+  <tool_call>
+    <skill>file</skill>
+    <skillName>readFileAsync</skillName>
+    <args>{"filePath": "src/auth/service.js"}</args>
+    <request_id>req-98765</request_id>
+  </tool_call>
+</agent_response>
+```
+
+### 4.4 엔진 $\rightarrow$ 모델 피드백 루프 (Turn 2)
+도구 실행 후 엔진은 별도의 비정형 텍스트 없이 **완전한 XML 규약**으로 피드백을 전달합니다:
+```xml
+<agent_response>
+  <context_layer>
+    <chat_summary>AuthService 단위 테스트 생성 작업</chat_summary>
+    <working_memory>
+      <item>Step 1 완료: AuthService 4개 메서드 파악</item>
+    </working_memory>
+  </context_layer>
+  <tool_result>
+    <request_id>req-98765</request_id>
+    <skill>file</skill>
+    <skillName>readFileAsync</skillName>
+    <success>true</success>
+    <output><![CDATA[class AuthService { login() { ... } }]]></output>
+    <summary><![CDATA[Read service.js — 142 lines, 4 public methods]]></summary>
+    <tokens_used>0</tokens_used>
+    <execution_ms>14</execution_ms>
+  </tool_result>
+  <instruction>Review the tool_result above and continue with the next <tool_call> or <final_response>.</instruction>
+</agent_response>
+```
+
+### 4.5 하네스 인터셉션 & 자가 교정 XML 피드백
+가드레일 위반 또는 XML 스키마 파싱 오류 시, 하네스가 모델을 교정하기 위해 전송하는 XML:
+```xml
+<system_feedback type="harness_interception">
+  <status>rejected</status>
+  <reason>Schema Violation: At least one action tag required</reason>
+  <violated_output><![CDATA[...위반 원본 텍스트...]]></violated_output>
+  <instruction>지침을 완벽하게 재확인하고, Brain Agent XML 규격에 맞는 유효한 XML 문서(<agent_response>...</agent_response>)만 다시 답변하십시오.</instruction>
+</system_feedback>
+```
+
+---
+
+## 5. 엔드-투-엔드 실행 흐름 (Execution Lifecycle)
+
+### [100% XML 에이전트 루프 흐름도]
+1. **User Prompt 입력**: CLI / Telegram을 통해 사용자 요청 유입.
+2. **Context & XML Request 조립**:
+   - 세션 메타데이터(`Role`, `Template`, `context_layer`, 슬라이딩 히스토리 3턴) 결합.
+   - `promptBook.compose()`가 `<system>` (가드레일 + 역할 + `<skill_library>`)과 `<user_request>` XML 생성.
+3. **HarnessCore 실행**:
+   - `modelManager.generate()`로 LLM API 호출.
+4. **Guardrail Interceptor 검증**:
+   - `outputInterceptor.intercept()`: 쉘 명령어/탈옥 방지 검사 $\rightarrow$ Zod XML 파싱 및 스키마 검증 $\rightarrow$ 방향성 검증(모델은 `tool_result` 불가).
+   - **실패 시**: `<system_feedback>` XML을 이전 프롬프트에 인젝션하여 최대 `max_retry_count`회 자가 교정 유도.
+5. **Engine Action 분기 & 상태 동기화**:
+   - 모델 응답 내 `<context_layer>` 추출 $\rightarrow$ `session.context`에 영구 저장.
+   - `<tool_call>` 검출 시: `executeToolCall()` 실행 $\rightarrow$ 안전한 CDATA가 포함된 `<tool_result>` XML 생성 $\rightarrow$ `<agent_response>`로 캡슐화하여 다음 턴 모델에 전달.
+   - `<partial_response>` 검출 시: UI 알림 후 `<system_feedback type="partial_acknowledged">`로 연속 추론 유도.
+   - `<final_response>` 검출 시: 최종 결과 반환 및 세션 파일(`data/sessions/*.json`) 저장.
+
+---
+
+## 6. 프로젝트의 강점 및 설계적 가치 (Strengths)
+
+1. **설계의 직교성 (Decoupling & Modularity)**:
+   - 역할(`roles`), 가드레일(`guards`), 프롬프트 템플릿(`prompts`), 도구(`skillbook`), 모델(`models`), 세션(`state`), 게이트웨이(`gateway`)가 각각 단일 책임을 가지며 완벽히 격리되어 있습니다.
+2. **100% XML-Native 엔드-투-엔드 파이프라인**:
+   - 시스템 프롬프트의 도구 정의부터 유저 입력, 플랜 수립, 도구 실행 결과 피드백, 자가 교정 경고까지 전 과정이 규격화된 XML 태그로 송수신되어 환각과 JSON 이스케이프 파싱 문제를 근본적으로 예방합니다.
+3. **이중 방어 하네스 구조 (Defense-in-depth Harness)**:
+   - 프롬프트 레벨의 선제적 제약뿐 아니라, 출력 인터셉터(`output-interceptor`)와 Zod 스키마를 통한 사후 엄격 검증, 그리고 모델 스스로 잘못을 교정하게 만드는 **피드백 자가 교정(Feedback Loop)**이 탄탄하게 결합되어 있습니다.
+4. **실무 지향적 배포 게이트웨이 (DevOps Gateway)**:
+   - 텔레그램 메신저 봇 및 IPC(Named Pipe / Unix Socket)를 내장하여 원격에서 승인/반려를 수행할 수 있는 실질적인 CI/CD 제어 하네스를 탑재했습니다.
+5. **멀티 벤더 LLM 지원**:
+   - 최신 Google GenAI와 NVIDIA NIM을 단일 인터페이스로 묶어 자유롭게 스위칭할 수 있습니다.
+
+---
+
+## 7. 향후 추가 고도화 로드맵 (Roadmap)
+
+### 7.1 자율 에이전트 루프 고도화 (`test/todo.md` 기반)
+* **동적 재계획 (Dynamic Re-planning)**: `make-plan` 실행 중 외부 환경 변경이나 도구 실패 시 계획을 실시간으로 수정하는 피드백 스텝 구현.
+* **자기 성찰 (Self-Reflection)**: 도구 관찰(`Observation`) 직후 결과가 목표에 부합하는지 자체 평가하는 중간 추론 단계 강화.
+* **수렴 감지 (Loop Convergence / Stagnation Detection)**: 동일 도구의 반복 호출 또는 정체 상태를 감지하여 조기 중단하는 회로 구현.
+
+### 7.2 테스트 스위트 확장
+* Vitest 또는 Jest를 도입하여 `agent-schema`, `output-interceptor`, `engine`, `skillbook`의 단위/통합 테스트 코드 추가.
+
+---
+
+*문서 최종 갱신: 2026-09-28*  
+*규격 버전: Brain Agent XML Protocol v2.0.0 (100% XML-Native Architecture)*
+

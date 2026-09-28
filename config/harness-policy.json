@@ -34,10 +34,25 @@
       "enforce_tags": [],
       "strict_mode": true
     },
+    "designer": {
+      "require_xml_format": true,
+      "enforce_tags": [],
+      "strict_mode": true
+    },
+    "manager": {
+      "require_xml_format": true,
+      "enforce_tags": [],
+      "strict_mode": true
+    },
+    "tester": {
+      "require_xml_format": true,
+      "enforce_tags": [],
+      "strict_mode": true
+    },
     "secretary": {
-      "require_json_format": true,
-      "max_token_length": 2048,
-      "strict_mode": false
+      "require_xml_format": true,
+      "enforce_tags": [],
+      "strict_mode": true
     }
   }
 }

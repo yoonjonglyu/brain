@@ -18,6 +18,12 @@ class StateManager {
     const session = this.loadSession(sessionId);
     session.status = 'initialized';
     session.history = [];
+    session.context = {
+      currentRole: config.get('default.role'),
+      currentTemplate: config.get('default.template'),
+      activeTask: false,
+      activeModel: config.get('default.model'),
+    };
     session.metadata = {
       createdAt: new Date().toISOString(),
       version: '1.0.0',

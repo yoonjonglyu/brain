@@ -18,8 +18,13 @@ class ModelManager {
   }
 
   setActiveModel(id) {
-    if (!this.models.has(id)) throw new Error(`Model ${id} not found.`);
-    this.activeModelId = id;
+    if (this.models.has(id)) {
+      this.activeModelId = id;
+    } else if (this.models.has(this.config.default)) {
+      this.activeModelId = this.config.default;
+    } else {
+      this.activeModelId = this.models.keys().next().value;
+    }
   }
 
   async generate(prompt, options = { system: '', config: {} }) {

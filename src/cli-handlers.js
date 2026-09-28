@@ -1,7 +1,9 @@
 const fs = require('fs');
 const config = require('../config');
-const app = require('../app');
+const runner = require('../core/runner');
 const modelManager = require('../models');
+const cacheManager = require('../cache');
+const contextManager = require('../core/context');
 /**
  * CommandHandler manages the CLI commands, their mapping, and execution logic.
  */
@@ -74,9 +76,11 @@ class CommandHandler {
 
   async handleClear(args, { session, stateManager, ui }) {
     session.history = [];
+    // contextManager.reset()이 context.layer + context.cache 모두 초기화합니다.
+    contextManager.reset(session);
     stateManager.saveSession(session);
-    ui.printMessage('Context cleared.', 'success');
-    return `Context cleared.`;
+    ui.printMessage('Context, history, and cache cleared.', 'success');
+    return `Context, history, and cache cleared.`;
   }
 
   async handlePersona(args, { session, stateManager, ui }) {
@@ -106,12 +110,16 @@ class CommandHandler {
     if (args.length === 1) {
       const val = args[0];
       if (roles.includes(val)) {
-        session.context.currentRole = val;
+        session.context.role = val;
+        session.context.currentRole = val; // 레거시 경로 병행 유지
         ui.printMessage(`Role set to ${val}`, 'success');
+        stateManager.saveSession(session);
         return `Role set to ${val}`;
       } else if (templates.includes(val)) {
-        session.context.currentTemplate = val;
+        session.context.template = val;
+        session.context.currentTemplate = val; // 레거시 경로 병행 유지
         ui.printMessage(`Template set to ${val}`, 'success');
+        stateManager.saveSession(session);
         return `Template set to ${val}`;
       } else {
         ui.printMessage(`Unknown role or template: ${val}`, 'error');
@@ -121,12 +129,15 @@ class CommandHandler {
       const val1 = args[0];
       const val2 = args[1];
       if (roles.includes(val1) && templates.includes(val2)) {
+        session.context.role = val1;
         session.context.currentRole = val1;
+        session.context.template = val2;
         session.context.currentTemplate = val2;
         ui.printMessage(
           `Persona set: Role=${args[0]}, Template=${args[1]}`,
           'success',
         );
+        stateManager.saveSession(session);
         return `Persona set: Role=${args[0]}, Template=${args[1]}`;
       } else {
         ui.printMessage(
@@ -142,17 +153,18 @@ class CommandHandler {
       );
       return `Usage: /persona [list|role|template|plan] [role|template](optional)`;
     }
-    stateManager.saveSession(session);
   }
 
   async handleInit(args, { ui, session, currentSessionId, stateManager }) {
     try {
-      await app.initialize();
+      session = stateManager.initSession(currentSessionId);
+      contextManager.reset(session);
+      await runner.initialize();
+      stateManager.saveSession(session);
       ui.printMessage(
         'Application system initialized successfully.',
         'success',
       );
-      session = stateManager.initSession(currentSessionId);
       return { session, message: 'Application system initialized successfully.' };
     } catch (error) {
       ui.printMessage(
@@ -184,7 +196,8 @@ class CommandHandler {
     try {
       modelManager.setActiveModel(action);
       session.context = session.context || {};
-      session.context.activeModel = action;
+      session.context.model = action;         // 새 경로
+      session.context.activeModel = action;   // 레거시 경로 병행
       stateManager.saveSession(session);
       ui.printMessage(`Active model changed to ${action}`, 'success');
       return `Active model changed to ${action}`;
@@ -196,11 +209,11 @@ class CommandHandler {
 
   async handleStatus(args, { session, ui }) {
     const role =
-      session.context?.currentRole || session.currentRole || 'Not set';
+      session.context?.role || session.context?.currentRole || 'Not set';
     const template =
-      session.context?.currentTemplate || session.currentTemplate || 'Not set';
+      session.context?.template || session.context?.currentTemplate || 'Not set';
     const model =
-      session.context?.activeModel || modelManager.activeModelId || 'Not set';
+      session.context?.model || session.context?.activeModel || modelManager.activeModelId || 'Not set';
     const activeTask = session.context?.activeTask || false;
     const sessionId = session.sessionId || 'Unknown';
     const historyLen = session.history ? session.history.length : 0;

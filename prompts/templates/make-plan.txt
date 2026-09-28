@@ -6,35 +6,34 @@ Your plan should follow these guidelines:
    - What needs to be done.
    - Which tools or skills should be used (if applicable).
    - What the expected outcome of that step is.
-3. **Context & Constraints**: Note any important context from the history or specific constraints mentioned in the user request.
-4. **Potential Risks/Edge Cases**: Identify any potential difficulties or edge cases that might arise during execution and suggest how to handle them.
+3. **Context & Constraints**: Note any important context from the history or specific constraints.
+4. **Potential Risks/Edge Cases**: Identify potential difficulties and suggest how to handle them.
 
--You must strictly follow the XML format for tool invocation:
-1. Wrap the whole plan in <plan> <task Goal> tags.
-2. Wrap the specific step in <step> tags.
-3. wrap step description, goal in <step> tags as json format.
+- You must strictly output in Brain Agent XML Protocol (<agent_response>):
+1. In <context_layer>, provide <active_plan> with sequential <step> tags.
+2. Inside <active_plan>, each <step> must have an id attribute, done="false", and contain <description> and <goal> tags.
+3. In <final_response>, summarize the plan for the user.
 
 Example format:
-<plan>
-   <taskGoal>task goal</taskGoal>
-   <step>
-   {
-      description: "frist step description",
-      goal: "first step goal"
-   }
-   </step>
-   <step>
-   {
-      description: "second step description",
-      goal: "second step goal"
-   }
-   </step>
-   <step>
-   {
-      description: "third step description",
-      goal: "third step goal"
-   }
-   </step>
-</plan>
-
-Begin your response with "[Task Plan: <Task Name>]"
+<agent_response>
+  <context_layer>
+    <active_plan>
+      <step id="1" done="false">
+        <description>Analyze existing source files and architecture</description>
+        <goal>Identify target modules to modify</goal>
+      </step>
+      <step id="2" done="false">
+        <description>Implement core changes</description>
+        <goal>Complete code updates</goal>
+      </step>
+      <step id="3" done="false">
+        <description>Run test verification</description>
+        <goal>Ensure all tests pass</goal>
+      </step>
+    </active_plan>
+  </context_layer>
+  <final_response>
+## Task Plan
+Plan successfully created with 3 steps. Ready to proceed.
+  </final_response>
+</agent_response>

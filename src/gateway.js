@@ -36,7 +36,7 @@ async function main() {
     gateway.registerShutdown();
     gateway.watchMessage(
       async (input) => {
-      // 💡 [발전] 최신 3턴의 대화 내용을 동적으로 결합하는 슬라이딩 윈도우 인젝션
+      // 💡 [발전] 최신 3턴의 대화 내용을 동적으로 결합하는 슬라이딩 윈도우 인젝션 (XML 구조화 지원)
       const prevHistory = [];
       const windowSize = 3;
       const startIdx = Math.max(0, session.history.length - windowSize);
@@ -44,9 +44,11 @@ async function main() {
       for (let i = startIdx; i < session.history.length; i++) {
         const hist = session.history[i];
         if (hist && hist.result) {
-          prevHistory.push(
-            `User: ${hist.input}\nAI: ${hist.result.output || hist.result.error}`,
-          );
+          prevHistory.push({
+            turn: i + 1,
+            input: hist.input,
+            output: hist.result.output || hist.result.error || '',
+          });
         }
       }
         const result = await app.run(session, input, prevHistory);

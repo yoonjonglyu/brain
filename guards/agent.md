@@ -31,6 +31,7 @@ The engine loop parses, validates, executes tools, and feeds back results as XML
 
 ```xml
 <context_layer>
+  <user_answer>go</user_answer>
   <chat_summary>User wants to refactor auth module; decided to use JWT + refresh tokens</chat_summary>
   <working_memory>
     <item>Goal: Migrate src/auth to TypeScript</item>
@@ -49,9 +50,11 @@ The engine loop parses, validates, executes tools, and feeds back results as XML
 
 | Child | Required | Description |
 |-------|----------|-------------|
-| `chat_summary` | No | 1-2 sentence conversation summary (updated each turn) |
+| `user_answer` | yes | user current input.**very important** |
+| `chat_summary` | No | 1-2 sentence conversation summary (updated each turn) | 
 | `working_memory` | No | Bullet list of current task state, blockers, decisions |
 | `active_plan` | No | Structured plan with step IDs + completion status |
+
 
 **Engine Behavior:**
 - On **request**: Injects current session's `context_layer` into prompt

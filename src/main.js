@@ -1,39 +1,50 @@
+// src/main.js
+// Brain Harness CLI — 메인 루프
+// runner.run()은 { output, stats } 를 반환합니다 (result 중첩 제거됨).
+
+'use strict';
 const readline = require('readline');
-const app = require('../app');
+const runner = require('../core/runner');
 const stateManager = require('../state');
 const ui = require('./ui');
 const handlers = require('./cli-handlers');
 const HarnessGateway = require('../gateway');
 const config = require('../config');
+const contextManager = require('../core/context');
 
 const gateway = new HarnessGateway({
   botToken: config.get('gateway.telegram.botToken'),
   chatId: config.get('gateway.telegram.chatId'),
 });
 
-const command = async (input, { session, currentSessionId }) => {
-  // 💡 [교정] 핸들러 내부에 직접 gateway 객체를 주입하던 것을 데몬 연동용 인터페이스 객체로 대체
+const command = async (input, context) => {
   const updates = await handlers.handleCommand(input, {
-    session,
-    currentSessionId,
+    session: context.session,
+    currentSessionId: context.currentSessionId,
     stateManager,
     ui,
     gateway,
   });
 
-  if (updates.session) session = updates.session;
-  if (updates.currentSessionId) currentSessionId = updates.currentSessionId;
-  return updates.message || updates || 'Command executed.';
+  if (updates.session) context.session = updates.session;
+  if (updates.currentSessionId) context.currentSessionId = updates.currentSessionId;
+  return updates.message || 'Command executed.';
 };
 
 const main = async () => {
-  let currentSessionId = 'default-session';
-  let session = await app.initialize();
+  // 상태를 ref 객체로 묶어 command() 핸들러가 변경할 수 있도록 합니다.
+  const ctx = {
+    currentSessionId: 'default-session',
+    session: null,
+  };
 
+  ctx.session = await runner.initialize();
+
+  const activeModel = ctx.session.context.model || ctx.session.context.activeModel || 'unknown';
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout,
-    prompt: `[${session.context.activeModel}]: Brain > `,
+    prompt: `[${activeModel}]: Brain > `,
   });
 
   ui.printWelcome(handlers.commands);
@@ -50,30 +61,32 @@ const main = async () => {
     if (input.toLowerCase() === 'exit') process.exit(0);
 
     if (input.startsWith('/')) {
-      await command(input, { session, currentSessionId });
-      rl.setPrompt(`[${session.context.activeModel}]: Brain > `);
+      await command(input, ctx);
+      const model = ctx.session.context.model || ctx.session.context.activeModel || 'unknown';
+      rl.setPrompt(`[${model}]: Brain > `);
     } else {
       ui.printMessage('Thinking...', 'thinking');
 
-      // 💡 [발전] 최신 3턴의 대화 내용을 동적으로 결합하는 슬라이딩 윈도우 인젝션
-      const prevHistory = [];
-      const windowSize = 3;
-      const startIdx = Math.max(0, session.history.length - windowSize);
+      // 슬라이딩 윈도우 히스토리 (최근 3턴)
+      // session.history 항목 구조: { input: string, output: string }
+      // (result 중첩 제거 후 flat 구조)
+      const WINDOW_SIZE = 3;
+      const prevHistory = ctx.session.history
+        .slice(-WINDOW_SIZE)
+        .map((h, relIdx) => ({
+          turn: Math.max(0, ctx.session.history.length - WINDOW_SIZE) + relIdx + 1,
+          input: h.input || '',
+          output: h.output || '',
+        }));
 
-      for (let i = startIdx; i < session.history.length; i++) {
-        const hist = session.history[i];
-        if (hist && hist.result) {
-          prevHistory.push(
-            `User: ${hist.input}\nAI: ${hist.result.output || hist.result.error}`,
-          );
-        }
-      }
+      // runner.run()은 { output, stats } 반환
+      const { output, stats } = await runner.run(ctx.session, input, prevHistory);
 
-      const { result } = await app.run(session, input, prevHistory);
-      session.history.push({ input, result });
-      stateManager.saveSession(session);
+      // 히스토리에 flat 구조로 저장 (중첩 없음)
+      ctx.session.history.push({ input, output });
+      stateManager.saveSession(ctx.session);
 
-      ui.printExecutionResult(result);
+      ui.printExecutionResult({ status: 'completed', output });
     }
 
     rl.prompt();

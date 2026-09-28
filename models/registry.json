@@ -1,20 +1,25 @@
 {
-  "default": "Gemma 4 31B",
+  "default": "gemma4-26b",
   "models": {
+    "gemma4-26b": {
+      "provider": "google",
+      "modelName": "gemma-4-26b-a4b-it",
+      "temperature": 0.5
+    },
     "gemma4-31b": {
       "provider": "google",
       "modelName": "gemma-4-31b-it",
       "temperature": 0.5
     },
+    "gemini-2.5-flash": {
+      "provider": "google",
+      "modelName": "gemini-2.5-flash",
+      "temperature": 0.7
+    },
     "gemini3-1-flash-lite": {
       "provider": "google",
       "modelName": "gemini-3.1-flash-lite",
       "temperature": 0.7
-    },
-    "gemma4-26b": {
-      "provider": "google",
-      "modelName": "gemma-4-26b-a4b-it",
-      "temperature": 0.5
     },
     "nvidia-z-ai/glm-5.2": {
       "provider": "nvidia",
