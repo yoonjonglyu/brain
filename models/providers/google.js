@@ -1,37 +1,119 @@
 const { GoogleGenAI } = require('@google/genai');
 const config = require('../../config');
+const logger = require('../../log');
 
 class GoogleProvider {
   constructor(_config) {
-    this.isVertex = config.get('googleModels.useVertex');
+    this.isVertex = config.get('googleModels.useVertex', false);
+    const apiKey = config.get('keys.gemini') || config.get('keys.google');
+
     this.ai = new GoogleGenAI(
       this.isVertex
         ? {
-          vertexai: true,
-          project: config.get('googleModels.project'),
-          location: config.get('googleModels.location'),
-        }
+            vertexai: true,
+            project: config.get('googleModels.project'),
+            location: config.get('googleModels.location'),
+          }
         : {
-          vertexai: false,
-          apiKey: config.get('keys.google'),
-        },
+            vertexai: false,
+            apiKey: apiKey,
+          }
     );
+
     this.modelName = _config.modelName;
-    this.temperature = _config.temperature
+    this.temperature = _config.temperature ?? 0.7;
   }
 
-  async generate(prompt, { system, config }) {
-    // system 메시지를 Google의 systemInstruction에 매핑
+  /**
+   * 단일 추론 생성
+   */
+  async generate(prompt, { system = '', config: customConfig = {}, signal = null } = {}) {
+    const startTime = Date.now();
+
     const response = await this.ai.models.generateContent({
       model: this.modelName,
       config: {
-        systemInstruction: system,
+        systemInstruction: system || undefined,
         temperature: this.temperature,
-        ...config
+        ...customConfig,
       },
       contents: [prompt],
     });
-    return response.text;
+
+    const text = response.text || '';
+    const durationMs = Date.now() - startTime;
+
+    // 토큰 통계 추출
+    const usage = response.usageMetadata || {};
+    const tokens = {
+      prompt: usage.promptTokenCount || 0,
+      completion: usage.candidatesTokenCount || 0,
+      cached: usage.cachedContentTokenCount || 0,
+      total: usage.totalTokenCount || 0,
+    };
+
+    logger.recordMetrics('tokens', tokens);
+    logger.recordMetrics('turn_duration', durationMs);
+
+    return {
+      text,
+      modelId: this.modelName,
+      metrics: {
+        durationMs,
+        tokens,
+      },
+      // 하위 호환성 (문자열 취급용 toString)
+      toString() {
+        return text;
+      },
+    };
+  }
+
+  /**
+   * 실시간 스트리밍 생성
+   */
+  async generateStream(prompt, { system = '', config: customConfig = {}, signal = null } = {}, onChunk = null) {
+    const startTime = Date.now();
+    let firstTokenTime = null;
+    let fullText = '';
+
+    const stream = await this.ai.models.generateContentStream({
+      model: this.modelName,
+      config: {
+        systemInstruction: system || undefined,
+        temperature: this.temperature,
+        ...customConfig,
+      },
+      contents: [prompt],
+    });
+
+    for await (const chunk of stream) {
+      if (signal?.aborted) {
+        throw new Error('Model streaming aborted by client or guardrail.');
+      }
+      if (!firstTokenTime) {
+        firstTokenTime = Date.now() - startTime;
+        logger.recordMetrics('ttft', firstTokenTime);
+      }
+      const chunkText = chunk.text || '';
+      fullText += chunkText;
+      if (typeof onChunk === 'function') {
+        onChunk(chunkText);
+      }
+    }
+
+    const durationMs = Date.now() - startTime;
+    return {
+      text: fullText,
+      modelId: this.modelName,
+      metrics: {
+        durationMs,
+        timeToFirstTokenMs: firstTokenTime,
+      },
+      toString() {
+        return fullText;
+      },
+    };
   }
 }
 

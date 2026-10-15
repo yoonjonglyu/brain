@@ -1,39 +1,38 @@
-Please create a detailed, step-by-step plan to fulfill this request. 
-Your plan should follow these guidelines:
+[TASK OBJECTIVE]
+복잡한 다단계 요구사항을 해결하기 위한 체계적인 실행 계획(Execution Plan)을 수립합니다.
 
-1. **Objective**: Clearly state the ultimate goal of the task.
-2. **Step-by-Step Breakdown**: Divide the task into logical, sequential steps. For each step, describe:
-   - What needs to be done.
-   - Which tools or skills should be used (if applicable).
-   - What the expected outcome of that step is.
-3. **Context & Constraints**: Note any important context from the history or specific constraints.
-4. **Potential Risks/Edge Cases**: Identify potential difficulties and suggest how to handle them.
+[OPERATIONAL WORKFLOW]
+1. [Objective Definition]: 태스크의 최종 달성 목표를 명확히 정의합니다.
+2. [Sequential Decomposition]: 논리적 선후 관계에 따라 작업을 3~7개의 순차적 실행 단계(Steps)로 분할합니다.
+   - 각 단계마다 수행할 구체적 행동과 기대 산출물을 정의합니다.
+   - 각 단계에서 활용할 수 있는 도구(file, shell 등)를 명시합니다.
+3. [Risk & Constraints]: 잠재적 병목과 기술적 제약사항을 사전에 고려합니다.
 
-- You must strictly output in Brain Agent XML Protocol (<agent_response>):
-1. In <context_layer>, provide <active_plan> with sequential <step> tags.
-2. Inside <active_plan>, each <step> must have an id attribute, done="false", and contain <description> and <goal> tags.
-3. In <final_response>, summarize the plan for the user.
+[STRICT PROTOCOL RULES]
+- 반드시 Brain Agent XML Protocol v2.0 (<agent_response>) 규격을 준수하십시오.
+- <context_layer> 내에 <active_plan>을 정의하고, 각 <step>에 고유 id와 done="false"를 부여하십시오.
+- <final_response>에 사용자에게 전체 계획 요약과 첫 번째 실행 단계를 안내하십시오.
 
-Example format:
+[OUTPUT FORMAT EXAMPLE]
 <agent_response>
   <context_layer>
     <active_plan>
       <step id="1" done="false">
-        <description>Analyze existing source files and architecture</description>
-        <goal>Identify target modules to modify</goal>
+        <description>기존 소스 파일 및 아키텍처 의존성 분석</description>
+        <goal>수정 대상 모듈 식별 및 변경 영향도 파악</goal>
       </step>
       <step id="2" done="false">
-        <description>Implement core changes</description>
-        <goal>Complete code updates</goal>
+        <description>핵심 비즈니스 로직 패치 구현</description>
+        <goal>요구된 신규 기능 또는 버그 수정 완료</goal>
       </step>
       <step id="3" done="false">
-        <description>Run test verification</description>
-        <goal>Ensure all tests pass</goal>
+        <description>테스트 스크립트 실행 및 회귀 검증</description>
+        <goal>기존 테스트 통과 및 품질 보증</goal>
       </step>
     </active_plan>
   </context_layer>
   <final_response>
-## Task Plan
-Plan successfully created with 3 steps. Ready to proceed.
+## 작업 실행 계획 (Plan)
+수립된 3단계 계획에 따라 작업을 시작할 준비가 완료되었습니다.
   </final_response>
 </agent_response>

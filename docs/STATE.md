@@ -1,90 +1,166 @@
-# State Management System
+# Brain State & Context Subsystem Specification (Production Major Version)
 
-The `state` system is responsible for managing session-based persistence. It allows the LLM and the application to maintain context across different interactions by saving and loading session data as JSON files.
+---
+- **문서 버전**: 2.0.0 (Enterprise State & Session Architecture)
+- **대상 레이어**: `state/` (Session Management) & `core/context.js`
+- **상위 연계**: [`docs/HARNESS.md`](./HARNESS.md) & [`docs/APP.md`](./APP.md)
+- **핵심 목표**: 세션 수명주기 관리, 3단계 메모리 계층(Working / Context Layer / History), 원자적 영속화, 동시성 제어 및 저장소 추상화
+---
 
-## Directory Structure
-```text
-state/
-└── index.js          # StateManager: Handles session loading, saving, and path management
+## 1. 개요 및 설계 철학 (Overview & Foundational Paradigm)
 
-# Default Data Storage
-data/sessions/
-└── [sessionId].json  # Individual session state files
+Brain State Subsystem은 다단계 자율 ReAct 루프 및 대화형 멀티 턴 에이전트가 **과거 맥락과 작업 진행 상태를 유실 없이 보존·동기화**할 수 있도록 보증하는 세션 저장소 프레임워크입니다.
+
+### 1.1 핵심 설계 원칙
+1. **Separation of Volatility (휘발도 분리)**: 단일 턴 내부의 일시적 추론 과정(Transient), 세션 수명주기 동안 유지되는 작업 메모리(Session), 영구 보존되는 메타데이터(Persistent)를 물리적으로 격리합니다.
+2. **Atomic Persistence (원자적 저장)**: 비정상 종료, 충돌, 전원 차단 시에도 세션 JSON 파일이 손상(Corruption)되지 않도록 임시 파일 기록 후 `atomic rename` 기법을 적용합니다.
+3. **Storage Engine Independence**: 로컬 파일시스템(`FileStateAdapter`)을 기본으로 제공하되, 향후 Redis, SQLite, PostgreSQL로 즉시 교체 가능한 드라이버 아키텍처를 채택합니다.
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│                        Brain Application Engine                        │
+└───────────────────────────────────┬────────────────────────────────────┘
+                                    │ session.update() / load()
+                                    ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│                      StateManager (Orchestrator)                       │
+│ ────────────────────────────────────────────────────────────────────── │
+│  • Memory Hierarchy Manager (Working Memory vs History vs Cache)       │
+│  • Concurrency Mutex & Debounced Flush Queue                           │
+│  • Schema Migration Engine (v1.0 -> v2.0 정규화)                       │
+└───────────────────────────────────┬────────────────────────────────────┘
+                                    │ driver operations
+        ┌───────────────────────────┼───────────────────────────┐
+        ▼                           ▼                           ▼
+┌──────────────┐            ┌──────────────┐            ┌──────────────┐
+│ FileAdapter  │            │ SQLiteAdapter│            │ RedisAdapter │
+│ (data/sess/) │            │ (Optional)   │            │ (Optional)   │
+└──────────────┘            └──────────────┘            └──────────────┘
 ```
 
-## Key Features
-- **Session Persistence:** Saves the entire session state (history, context, settings) to the disk, ensuring that the AI can resume tasks without losing progress.
-- **Dynamic Path Configuration:** The storage directory can be specified during instantiation or changed at runtime.
-- **Detailed Session Context:** Provides a rich initial state object to track not just history, but also the current role, active tasks, and system metadata.
+---
 
-## API Reference
+## 2. 3계층 메모리 모델 (3-Tier Memory Architecture)
 
-### `StateManager` Class
+세션 내부의 컨텍스트는 토큰 효율성과 연속성을 극대화하기 위해 3개 계층으로 구조화됩니다.
 
-#### `constructor(stateDir)`
-- **Description:** Initializes the state manager and ensures the storage directory exists.
-- **Arguments:** `stateDir` (Optional) - The path where session files will be stored. Defaults to `../data/sessions` relative to the state directory.
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ [Tier 1: Ephemeral History Window] (가변 슬라이딩 윈도우)              │
+│  • 최근 5~10 턴의 <user> / <assistant> 대화 본문                       │
+│  • 토큰 한계 도달 시 슬라이딩 및 요약 컴팩션 대상                      │
+├────────────────────────────────────────────────────────────────────────┤
+│ [Tier 2: Structured Context Layer] (핵심 상태 레이어 - 턴마다 갱신)    │
+│  • chat_summary: 대화 전체의 누적 요약문 (1-2문장)                    │
+│  • working_memory: 현재 태스크의 주요 결정사항, 블로커, 중간 메모      │
+│  • active_plan: 다단계 태스크 해결을 위한 단계별 상태 (Step ID, done)  │
+├────────────────────────────────────────────────────────────────────────┤
+│ [Tier 3: Dynamic Knowledge Cache] (자산 및 발견 지식 캐시)             │
+│  • taskGoal: 사용자의 근본적인 작업 목표                              │
+│  • discoveredAssets: 탐색된 파일/경로/심볼 목록                        │
+│  • processedAssets: 수정 및 처리 완료된 자산                           │
+│  • findings: 도구 실행을 통해 도출된 핵심 사실 (Key-Value)             │
+└────────────────────────────────────────────────────────────────────────┘
+```
 
-#### `initSession(sessionID)`
-- **Description:** Initializes a new session with default values.
-- **Arguments:** `sessionId` (String) - Unique identifier for the session.
-- **Returns:** `Object` - The new session state object.
+---
 
-#### `loadSession(sessionId)`
-- **Description:** Retrieves the state for a given session ID. If no file exists, it returns a detailed initial session object.
-- **Arguments:** `sessionId` (String) - Unique identifier for the session.
-- **Returns:** `Object` - The session state object.
-
-#### `saveSession(session)`
-- **Description:** Persists the current session object to a JSON file.
-- **Arguments:** `session` (Object) - The session object to save. Must contain a `sessionId`.
-
-#### `setStateDir(newDir)`
-- **Description:** Changes the directory where sessions are stored and ensures the new directory exists.
-- **Arguments:** `newDir` (String) - The new path for session storage.
-
-## Session Object Structure
-
-When a new session is initialized, the following structure is created:
+## 3. 세션 스키마 규격 (`SessionSchema v2.0.0`)
 
 ```json
 {
-  "sessionId": "string",
-  "status": "initialized",
-  "history": [],
+  "schemaVersion": "2.0.0",
+  "sessionId": "sess-20261016-abc1234",
+  "status": "active",
+  
+  "profile": {
+    "profileId": "senior-fullstack-coder",
+    "roleId": "coder",
+    "currentTemplate": "code-edit"
+  },
+
   "context": {
-    "currentRole": "coder",
-    "currentTemplate": "code-generation",
-    "activeTask": null
+    "context_layer": {
+      "user_answer": "인증 모듈의 JWT 토큰 만료 로직 수정",
+      "chat_summary": "사용자가 auth.ts 리팩토링을 요청함. 리프레시 토큰 검증 단계 진행 중.",
+      "working_memory": [
+        "목표: src/auth.ts 내 verifyToken 함수 수정",
+        "블로커: jest 테스트 커버리지 확인 필요"
+      ],
+      "active_plan": [
+        { "id": 1, "description": "현재 토큰 흐름 분석", "done": true },
+        { "id": 2, "description": "리프레시 로직 패치", "done": false }
+      ]
+    },
+    "taskContext": {
+      "taskGoal": "JWT 만료 로직 수정",
+      "discoveredAssets": ["src/auth.ts", "test/auth.test.ts"],
+      "processedAssets": ["src/auth.ts"],
+      "findings": {
+        "tokenExpiry": "기존 만료 시간이 1시간으로 고정되어 있음"
+      }
+    }
   },
+
+  "history": [
+    {
+      "turn": 1,
+      "input": "인증 모듈 확인해줘",
+      "output": "<agent_response>...</agent_response>",
+      "timestamp": "2026-10-16T05:00:00Z"
+    }
+  ],
+
+  "interrupted": {
+    "isInterrupted": false,
+    "interruptId": null,
+    "awaitingApproval": null
+  },
+
   "metadata": {
-    "createdAt": "ISO-8601 timestamp",
-    "version": "1.0.0",
-    "platform": "node-js"
-  },
-  "settings": {
-    "autoSave": true,
-    "debugMode": false
-  },
-  "lastUpdated": "ISO-8601 timestamp"
+    "createdAt": "2026-10-16T04:55:00Z",
+    "lastActiveAt": "2026-10-16T05:15:00Z",
+    "totalApiCalls": 4,
+    "totalTokensUsed": 12450
+  }
 }
 ```
 
-## Usage Example
+---
 
-```javascript
-const stateManager = require('./state');
+## 4. 원자적 I/O 및 동시성 락킹 (Concurrency & Atomic Flush)
 
-// 1. Load or create a session
-const session = stateManager.loadSession('user-123');
+세션 데이터가 턴 도중 또는 동시 요청으로 인해 깨지는 현상을 원천 방지합니다.
 
-// 2. Update session data
-session.context.activeTask = 'Implement User Auth';
-session.history.push({ role: 'user', content: 'Hello!' });
+### 4.1 원자적 파일 교체 (Atomic Rename)
+```
+[Memory State Updated]
+         │
+         ▼
+[Write to Temp File]: data/sessions/sess-123.tmp.json
+         │
+         ▼ (Write Flush & Sync Complete)
+[Atomic Rename]: fs.renameSync(tempFile, targetFile)
+         │
+         ▼
+[Guaranteed Integrity]: 세션 파일은 항상 온전한 JSON으로만 존재
+```
 
-// 3. Save the session
-stateManager.saveSession(session);
+### 4.2 비동기 디바운스 플러시 (Debounced Flush)
+- 도구 실행 중 빈번한 상태 변경 시 매번 디스크 쓰기를 수행하지 않고, **100ms 디바운스 큐**를 통해 메모리 상에서 배칭(Batching) 후 단일 파일 쓰기로 압축.
+- 프로세스 종료 신호(`SIGINT`, `SIGTERM`, `beforeExit`) 감지 시 큐에 남아있는 모든 세션 상태를 동기식(Sync)으로 즉각 플러시 보장.
 
-// 4. Change storage path if needed
-stateManager.setStateDir('./custom/session/path');
+---
+
+## 5. 저장소 드라이버 인터페이스 (`IStateStorageAdapter`)
+
+```typescript
+export interface IStateStorageAdapter {
+  init(): Promise<void>;
+  hasSession(sessionId: string): Promise<boolean>;
+  loadSession(sessionId: string): Promise<SessionData>;
+  saveSession(session: SessionData): Promise<void>;
+  deleteSession(sessionId: string): Promise<void>;
+  listSessions(): Promise<Array<{ sessionId: string; lastActiveAt: string }>>;
+}
 ```

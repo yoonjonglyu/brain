@@ -11,6 +11,8 @@ const skillbookManager = require('../skillbook');
 const stateManager = require('../state');
 const contextManager = require('./context');
 const engine = require('./engine');
+const orchestrator = require('./orchestrator');
+const outputInterceptor = require('../guards/output-interceptor');
 
 class BrainRunner {
   /**
@@ -23,10 +25,14 @@ class BrainRunner {
       const logDir = config.get('paths.logs');
       logger.init(logDir);
 
-      // 2. 세션 로드 + 컨텍스트 정규화 (레거시 마이그레이션)
+      // 2. 세션 로드 + 컨텍스트 정규화 (레거시 마이그레이션 및 프로파일 바인딩)
       stateManager.setStateDir(path.join(config.get('paths.data'), 'sessions'));
       const session = stateManager.loadSession(config.get('default.session'));
       contextManager.normalize(session);
+
+      if (!session.profile || !session.profile.profileId) {
+        orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
+      }
       stateManager.saveSession(session);
 
       // 3. 모델 매니저 초기화
@@ -36,7 +42,7 @@ class BrainRunner {
       logger.info('[Runner] Model manager initialized.', { activeModel });
 
       // 4. 스킬북 확인
-      const skills = Object.keys(skillbookManager).filter((k) => k !== 'run');
+      const skills = Object.keys(skillbookManager).filter((k) => k !== 'run' && k !== 'getFunctionMetadata');
       logger.info(`[Runner] Loaded skills: [${skills.join(', ')}]`);
 
       logger.info('[Runner] Brain Harness ready.');
@@ -49,8 +55,7 @@ class BrainRunner {
 
   /**
    * 사용자 입력을 에이전트 엔진에 전달하고 결과를 반환합니다.
-   * 반환 형태: { output: string, stats: Object }
-   * (이전 { result: { result: { output } } } 중첩 구조 제거)
+   * 반환 형태: { output: string, stats: Object, interrupted?: boolean }
    *
    * @param {Object} session
    * @param {string} userInput
@@ -58,9 +63,33 @@ class BrainRunner {
    * @returns {Promise<{ output: string, stats: Object }>}
    */
   async run(session, userInput, history = []) {
+    // 0. 사용자 입력 가드레일 사전 검사
+    const inputCheck = outputInterceptor.interceptInput(userInput);
+    if (!inputCheck.isValid) {
+      logger.warn(`[Runner] Input Guardrail breached: ${inputCheck.reason}`);
+      return {
+        output: `⚠️ 보안 가드레일 위반: ${inputCheck.reason}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    // 1. 슬래시 커맨드 전역 가로채기 (CLI, Web, API 공통 처리)
+    if (userInput.trim().startsWith('/')) {
+      const slashResult = await this.handleSlashCommand(session, userInput);
+      if (slashResult) {
+        stateManager.saveSession(session);
+        return slashResult;
+      }
+    }
+
+    // 2. 프로파일 보장
+    if (!session.profile || !session.profile.profileId) {
+      orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
+    }
+
     try {
       const result = await engine.run(session, userInput, history);
-      // engine.run은 항상 { output, stats, history? } 를 반환합니다.
+      stateManager.saveSession(session);
       return result;
     } catch (error) {
       logger.error(`[Runner] Execution failed: ${error.message}`, { error });
@@ -69,6 +98,176 @@ class BrainRunner {
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
+  }
+
+  /**
+   * HITL 인터럽트 작업에 대한 승인/거절 처리 후 세션 재개
+   * @param {Object} session
+   * @param {string} interruptId
+   * @param {boolean} approved
+   * @param {string} feedback
+   * @returns {Promise<{ output: string, stats: Object, interrupted?: boolean }>}
+   */
+  async resume(session, interruptId, approved, feedback = '') {
+    try {
+      const result = await engine.resume(session, interruptId, approved, feedback);
+      stateManager.saveSession(session);
+      return result;
+    } catch (error) {
+      logger.error(`[Runner] Resume failed: ${error.message}`, { error });
+      return {
+        output: `❌ 재개 실행 오류: ${error.message}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+  }
+
+  /**
+   * 프로파일 강제 전환
+   */
+  switchProfile(session, profileId) {
+    orchestrator.switchProfile(session, profileId);
+    stateManager.saveSession(session);
+    return session;
+  }
+
+  /**
+   * 등록된 프로파일 목록 반환
+   */
+  listProfiles() {
+    return orchestrator.listProfiles();
+  }
+
+  /**
+   * 전역 슬래시 커맨드 처리 (/model, /profile, /switch, /status, /clear, /help, /approve, /reject)
+   */
+  async handleSlashCommand(session, input) {
+    const trimmed = input.trim();
+    const parts = trimmed.split(/\s+/);
+    const cmd = parts[0].toLowerCase();
+    const args = parts.slice(1);
+
+    // 1. /model [list|<id>]
+    if (cmd === '/model') {
+      const target = args[0];
+      const models = Array.from(modelManager.models.keys());
+      const active = modelManager.activeModelId;
+
+      if (!target || target === 'list') {
+        const listText = models.map(m => m === active ? `• [${m}] (현재 활성 모델)` : `• ${m}`).join('\n');
+        return {
+          output: `=== 등록된 모델 목록 ===\n${listText}\n\n사용법: /model <modelId>`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      if (models.includes(target)) {
+        modelManager.setActiveModel(target);
+        if (!session.context) session.context = {};
+        session.context.model = target;
+        session.context.activeModel = target;
+        return {
+          output: `✅ 활성 모델이 '${target}'(으)로 변경되었습니다.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } else {
+        return {
+          output: `❌ 등록되지 않은 모델입니다: ${target}\n사용 가능한 모델: [${models.join(', ')}]`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+    }
+
+    // 2. /profile [list|<id>] or /switch [profile=]<id>
+    if (cmd === '/profile' || cmd === '/switch') {
+      let target = args[0];
+      if (target && target.startsWith('profile=')) {
+        target = target.replace('profile=', '');
+      }
+
+      if (!target || target === 'list') {
+        const profiles = orchestrator.listProfiles();
+        const active = session.profile?.profileId || 'developer';
+        const summary = profiles.map(p => {
+          const marker = p.profileId === active ? '• [활성] ' : '• ';
+          return `${marker}[${p.profileId}] ${p.name} (Role: ${p.role}, Template: ${p.defaultTemplate || 'none'})`;
+        }).join('\n');
+        return {
+          output: `=== 등록된 에이전트 프로파일 ===\n${summary}\n\n사용법: /profile <profileId>`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      try {
+        orchestrator.switchProfile(session, target);
+        return {
+          output: `🔄 프로파일이 '${target}'(으)로 전환되었습니다.\n- Role: ${session.context.role}\n- Template: ${session.context.template}\n- Skills: [${session.context.skills?.join(', ')}]`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } catch (err) {
+        return {
+          output: `❌ 프로파일 전환 실패: ${err.message}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+    }
+
+    // 3. /status
+    if (cmd === '/status') {
+      const role = session.context?.role || 'Not set';
+      const template = session.context?.template || 'Not set';
+      const model = session.context?.model || modelManager.activeModelId;
+      const profile = session.profile?.profileId || 'developer';
+      const historyLen = session.history ? session.history.length : 0;
+      const memItems = session.context?.layer?.working_memory?.item || [];
+
+      return {
+        output: `=== 현재 세션 및 에이전트 상태 ===\n` +
+          `• Session ID: ${session.sessionId || 'default'}\n` +
+          `• Profile: ${profile}\n` +
+          `• Role: ${role}\n` +
+          `• Template: ${template}\n` +
+          `• Active Model: ${model}\n` +
+          `• History Length: ${historyLen} turns\n` +
+          `• Working Memory Items: ${memItems.length}개`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    // 4. /clear
+    if (cmd === '/clear') {
+      session.history = [];
+      contextManager.reset(session);
+      return {
+        output: `✨ 세션 히스토리와 컨텍스트 메모리가 초기화되었습니다.`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    // 5. /approve & /reject (HITL)
+    if (cmd === '/approve' || cmd === '/reject') {
+      if (!session.interrupted) {
+        return { output: '대기 중인 Tier 4 승인 요청이 없습니다.', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const isApproved = cmd === '/approve';
+      return this.resume(session, session.interrupted.interruptId, isApproved, args.join(' '));
+    }
+
+    // 6. /help
+    if (cmd === '/help') {
+      return {
+        output: `=== Brain Agent 지원 명령어 ===\n` +
+          `• /profile [list|<id>] - 에이전트 프로파일 전환 및 목록 확인\n` +
+          `• /model [list|<id>]   - 모델 변경 및 사용 가능한 모델 목록 확인\n` +
+          `• /status              - 현재 에이전트 상태 및 메모리 확인\n` +
+          `• /clear               - 대화 기록 및 컨텍스트 초기화\n` +
+          `• /approve [사유]      - HITL 고위험 작업 승인\n` +
+          `• /reject [사유]       - HITL 고위험 작업 거절`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    return null;
   }
 }
 

@@ -1,11 +1,15 @@
 const fs = require('fs');
 const path = require('path');
 const config = require('../config');
+const logger = require('../log');
 
 class StateManager {
-  constructor(stateDir = path.join(config.get('paths.data'), 'sessions')) {
-    this.stateDir = stateDir;
+  constructor(stateDir) {
+    this.stateDir = stateDir || config.get('paths.sessions', path.join(config.get('paths.data'), 'sessions'));
+    this.pendingFlushes = new Map(); // Debounce flush queue
+    this.flushTimeout = 100; // 100ms
     this.ensureDirExists();
+    this._setupProcessHooks();
   }
 
   ensureDirExists() {
@@ -14,75 +18,183 @@ class StateManager {
     }
   }
 
-  initSession(sessionId) {
-    const session = this.loadSession(sessionId);
-    session.status = 'initialized';
-    session.history = [];
-    session.context = {
-      currentRole: config.get('default.role'),
-      currentTemplate: config.get('default.template'),
-      activeTask: false,
-      activeModel: config.get('default.model'),
-    };
-    session.metadata = {
-      createdAt: new Date().toISOString(),
-      version: '1.0.0',
-      platform: 'node-js',
-    };
-    session.settings = {
-      autoSave: true,
-      debugMode: false,
-    };
-    session.lastUpdated = new Date().toISOString();
-    this.saveSession(session);
-    return session;
-  }
   /**
-   * 세션 상태를 불러옵니다 (없으면 상세한 초기 객체 생성)
+   * 프로세스 종료 시 잔여 버퍼 안전 플러시
    */
-  loadSession(sessionId) {
-    const filePath = path.join(this.stateDir, `${sessionId}.json`);
-    if (fs.existsSync(filePath)) {
-      return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    }
+  _setupProcessHooks() {
+    const flushAll = () => {
+      for (const [sessionId, session] of this.pendingFlushes.entries()) {
+        try {
+          this.saveSessionSync(session);
+        } catch (_) {}
+      }
+      this.pendingFlushes.clear();
+    };
 
-    return {
+    process.on('beforeExit', flushAll);
+    process.on('SIGINT', () => {
+      flushAll();
+      process.exit(0);
+    });
+  }
+
+  /**
+   * 세션 초기화
+   */
+  initSession(sessionId, profileId = 'coder') {
+    const session = {
+      schemaVersion: '2.0.0',
       sessionId,
-      status: 'initialized',
-      history: [],
+      status: 'active',
+      profile: {
+        profileId,
+        roleId: profileId,
+        currentTemplate: config.get('default.template', 'code-edit'),
+      },
       context: {
-        currentRole: config.get('default.role'),
-        currentTemplate: config.get('default.template'),
+        currentRole: profileId,
+        currentTemplate: config.get('default.template', 'code-edit'),
         activeTask: false,
         activeModel: config.get('default.model'),
+        context_layer: {
+          user_answer: '',
+          chat_summary: '',
+          working_memory: [],
+          active_plan: [],
+        },
+        taskContext: {
+          taskGoal: '',
+          discoveredAssets: [],
+          processedAssets: [],
+          findings: {},
+        },
+      },
+      history: [],
+      interrupted: {
+        isInterrupted: false,
+        interruptId: null,
+        awaitingApproval: null,
       },
       metadata: {
         createdAt: new Date().toISOString(),
-        version: '1.0.0',
-        platform: 'node-js',
-      },
-      settings: {
-        autoSave: true,
-        debugMode: false,
+        lastActiveAt: new Date().toISOString(),
+        totalApiCalls: 0,
+        totalTokensUsed: 0,
       },
       lastUpdated: new Date().toISOString(),
     };
+
+    this.saveSessionSync(session);
+    return session;
   }
 
   /**
-   * 세션 상태를 저장합니다.
+   * 세션 상태 로드 (v1.0 -> v2.0 정규화 포함)
+   */
+  loadSession(sessionId) {
+    // 디바운스 대기 중인 세션이 있다면 디스크보다 우선 반환 (Read-Your-Writes 정합성 보장)
+    if (this.pendingFlushes.has(sessionId)) {
+      return this._normalizeSession(this.pendingFlushes.get(sessionId));
+    }
+
+    const filePath = path.join(this.stateDir, `${sessionId}.json`);
+    if (fs.existsSync(filePath)) {
+      try {
+        const raw = fs.readFileSync(filePath, 'utf8');
+        const session = JSON.parse(raw);
+        return this._normalizeSession(session);
+      } catch (err) {
+        logger.error(`[StateManager] Failed to parse session ${sessionId}, initializing recovery state: ${err.message}`);
+        return this.initSession(sessionId);
+      }
+    }
+
+    return this.initSession(sessionId);
+  }
+
+  /**
+   * 세션 스키마 정규화 (구버전 호환)
+   */
+  _normalizeSession(session) {
+    if (!session.schemaVersion || session.schemaVersion !== '2.0.0') {
+      session.schemaVersion = '2.0.0';
+    }
+    if (!session.context) session.context = {};
+    if (!session.context.context_layer) {
+      session.context.context_layer = {
+        user_answer: '',
+        chat_summary: '',
+        working_memory: [],
+        active_plan: [],
+      };
+    }
+    if (!session.context.taskContext) {
+      session.context.taskContext = {
+        taskGoal: '',
+        discoveredAssets: [],
+        processedAssets: [],
+        findings: {},
+      };
+    }
+    if (!session.metadata) {
+      session.metadata = {
+        createdAt: new Date().toISOString(),
+        lastActiveAt: new Date().toISOString(),
+      };
+    }
+    return session;
+  }
+
+  /**
+   * 원자적(Atomic) 동기 저장
+   */
+  saveSessionSync(session) {
+    this.ensureDirExists();
+    session.lastUpdated = new Date().toISOString();
+    if (session.metadata) {
+      session.metadata.lastActiveAt = session.lastUpdated;
+    }
+
+    const targetPath = path.join(this.stateDir, `${session.sessionId}.json`);
+    const tempPath = path.join(this.stateDir, `${session.sessionId}.tmp.${Date.now()}`);
+
+    try {
+      fs.writeFileSync(tempPath, JSON.stringify(session, null, 2), 'utf8');
+      fs.renameSync(tempPath, targetPath);
+    } catch (err) {
+      // 롤백 정리
+      if (fs.existsSync(tempPath)) {
+        try { fs.unlinkSync(tempPath); } catch (_) {}
+      }
+      logger.error(`[StateManager] Atomic save failed for session ${session.sessionId}: ${err.message}`);
+      throw err;
+    }
+  }
+
+  /**
+   * 디바운스된 비동기 저장 (고빈도 갱신 시 I/O 병목 완화)
    */
   saveSession(session) {
-    session.lastUpdated = new Date().toISOString();
-    const filePath = path.join(this.stateDir, `${session.sessionId}.json`);
-    fs.writeFileSync(filePath, JSON.stringify(session, null, 2));
+    this.pendingFlushes.set(session.sessionId, session);
+    setTimeout(() => {
+      const pending = this.pendingFlushes.get(session.sessionId);
+      if (pending) {
+        this.pendingFlushes.delete(session.sessionId);
+        try {
+          this.saveSessionSync(pending);
+        } catch (_) {}
+      }
+    }, this.flushTimeout);
   }
+
   viewSessions() {
+    this.ensureDirExists();
     const files = fs.readdirSync(this.stateDir);
     return files
-      .filter((file) => file.endsWith('.json'))
+      .filter((file) => file.endsWith('.json') && !file.includes('.tmp.'))
       .map((file) => file.replace('.json', ''));
   }
+
   deleteSession(sessionId) {
     const filePath = path.join(this.stateDir, `${sessionId}.json`);
     if (fs.existsSync(filePath)) {
@@ -91,9 +203,7 @@ class StateManager {
     }
     return false;
   }
-  /**
-   * 세션 저장 경로를 동적으로 변경합니다.
-   */
+
   setStateDir(newDir) {
     this.stateDir = newDir;
     this.ensureDirExists();

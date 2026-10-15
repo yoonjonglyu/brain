@@ -126,7 +126,7 @@ class HarnessGateway {
   // IPC 데몬에게 안전하게 명령을 전달하는 통신 유틸리티
   sendIpcCommand = (action, payload = {}) => {
     return new Promise((resolve, reject) => {
-      const client = net.connect(IPC_PATH, () => {
+      const client = net.connect(this._ipcSocketPath, () => {
         client.write(JSON.stringify({ action, payload }) + '\n');
       });
 
@@ -392,6 +392,14 @@ Awaiting approval...`;
     return this.hasProviders.telegram && this.Providers.telegram;
   }
   /**
+   * Set callback query handler for HITL (Human-In-The-Loop) resume.
+   * @param {Function} handler - (action, interruptId, userName, chatId) => Promise<any>
+   */
+  setHitlHandler(handler) {
+    this._hitlHandler = handler;
+  }
+
+  /**
    * Handle a Telegram callback query.
    * @param {Object} callback
    * @returns {Promise<Object>}
@@ -400,12 +408,12 @@ Awaiting approval...`;
     if (!this.hasProviders.telegram)
       throw new Error('Telegram is not configured');
 
-    const { action, gateId, userName } =
+    const { action, gateId, userName, chatId } =
       this.Providers.telegram.parseCallback(callback);
     console.log(
       'Callback action:',
       action,
-      'gateId:',
+      'gateId/interruptId:',
       gateId,
       'user:',
       userName,
@@ -415,12 +423,22 @@ Awaiting approval...`;
     if (callback.id) {
       await this.Providers.telegram.answerCallbackQuery(
         callback.id,
-        `Gate ${action}d`,
+        `Action ${action} processing...`,
       );
     }
 
     if (action === 'approve') return this.approveGate(gateId, userName);
     if (action === 'reject') return this.rejectGate(gateId, userName);
+
+    // HITL Decision Callback
+    if (action === 'hitl_approve' || action === 'hitl_reject') {
+      const isApproved = action === 'hitl_approve';
+      if (this._hitlHandler) {
+        return await this._hitlHandler(isApproved, gateId, userName, chatId);
+      }
+      return { success: true, interruptId: gateId, approved: isApproved };
+    }
+
     throw new Error(`Unknown callback action: ${action}`);
   }
 

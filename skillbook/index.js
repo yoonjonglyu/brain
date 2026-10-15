@@ -24,10 +24,13 @@ skills.run = async (skillName, functionName, args) => {
   if (!skill) throw new Error(`Skill ${skillName} not found`);
 
   const func = skill.execute[functionName];
-  if (!func)
-    throw new Error(`Function ${functionName} not found in ${skillName}`);
-
   return await func(...Object.values(args));
+};
+
+skills.getFunctionMetadata = (skillName, functionName) => {
+  const skill = skills[skillName];
+  if (!skill || !Array.isArray(skill.functions)) return null;
+  return skill.functions.find((f) => f.name === functionName) || null;
 };
 
 module.exports = skills;

@@ -23,7 +23,14 @@
   },
   "scripts": {
     "start": "node index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "serve": "node src/server.js",
+    "web": "node src/server.js",
+    "test": "node scripts/test_harness_v2.js",
+    "gateway": "node scripts/run_gateway.js",
+    "gateway:start": "node scripts/run_gateway.js start",
+    "gateway:stop": "node scripts/run_gateway.js stop",
+    "gateway:status": "node scripts/run_gateway.js status",
+    "gateway:restart": "node scripts/run_gateway.js restart"
   },
   "dependencies": {
     "@google/genai": "^2.9.0",

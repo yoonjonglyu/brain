@@ -1,0 +1,18 @@
+{
+  "profileId": "chat",
+  "name": "Conversational Advisor Service",
+  "version": "2.0.0",
+  "description": "도구 없이 순수 자연어 추론과 대화에 집중하는 상담/챗 서비스",
+
+  "role": "manager",
+  "skills": [],
+  "templates": ["general-chat"],
+  "defaultTemplate": "general-chat",
+  "guards": ["safety"],
+
+  "runtime": {
+    "maxIterations": 1,
+    "temperature": 0.7,
+    "streamEnabled": true
+  }
+}

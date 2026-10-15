@@ -1,16 +1,19 @@
 {
   "name": "shell",
+  "version": "2.0.0",
   "description": "Provides capabilities to interact with the system terminal and execute shell commands.",
   "functions": [
     {
       "name": "executeCommandAsync",
       "description": "Executes a shell command and returns the standard output or error.",
+      "riskTier": 4,
+      "idempotent": false,
       "parameters": {
         "type": "object",
         "properties": {
           "command": {
             "type": "string",
-            "description": "The shell command to execute (e.g., 'ls -la', 'mkdir test')"
+            "description": "The shell command to execute"
           }
         },
         "required": [
@@ -21,6 +24,8 @@
     {
       "name": "getCwdAsync",
       "description": "Returns the current working directory of the process.",
+      "riskTier": 1,
+      "idempotent": true,
       "parameters": {
         "type": "object",
         "properties": {}

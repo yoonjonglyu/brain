@@ -1,0 +1,47 @@
+# Brain System Architecture Documentation (v2.0.0 Major)
+
+Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에서 자율적이고 안전하게 구동하기 위한 **모듈러 에이전틱 하네스 시스템**입니다.
+
+---
+
+## 🗺️ 문서 인덱스 (Documentation Index)
+
+시스템 계층별 아키텍처와 상세 설계는 다음 문서들을 통해 관리됩니다:
+
+| 문서 | 레이어 | 핵심 내용 |
+| :--- | :--- | :--- |
+| **[`HARNESS.md`](./HARNESS.md)** | **Harness Core** | 단일 턴 실행 통제, 3단계 파이프라인, 토큰 버짓, 에러 규약 (**핵심 기준 문서**) |
+| **[`GUARDS.md`](./GUARDS.md)** | **Guardrails** | 보안 정책, Zero-Trust 필터링, Path Traversal 격리, 탈옥 방지 |
+| **[`APP.md`](./APP.md)** | **Application Framework** | 에이전트 프로파일(전문가/캐릭터/도구), 다중 인터페이스(CLI/Web/API) 서빙 |
+| **[`COMPONENTS.md`](./COMPONENTS.md)** | **Component Architecture** | 페르소나(Persona), 스킬(Skills), 템플릿(Templates), 지식(Knowledge) 표준화 |
+| **[`PROMPTS.md`](./PROMPTS.md)** | **Prompt Engineering** | XML 프로토콜 v2.0.0 조립기, 템플릿, 컨텍스트 주입 |
+| **[`ROLES.md`](./ROLES.md)** | **Persona System** | 역할별 권한, 허용 도구 선언, 특화 지침 |
+| **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **Tool Execution** | 파일, 쉘 등 도구 라이브러리 및 런타임 샌드박스 |
+| **[`INTERFACES.md`](./INTERFACES.md)** | **User Interfaces** | CLI 터미널(TTY/인터랙티브), Web UI(SPA/컴포넌트), REST/WS 스트리밍 UX |
+| **[`MODELS.md`](./MODELS.md)** | **Model Gateway** | 다중 LLM 프로바이더 추상화, 지능형 라우팅, 장애 폴백 메쉬, 토큰/비용 계량 |
+| **[`STATE.md`](./STATE.md)** | **State & Session** | 3계층 메모리, 원자적(Atomic) 영속화, 동시성 락, 세션 수명주기 |
+| **[`CONFIG.md`](./CONFIG.md)** | **Configuration** | 5단계 계층형 오버라이드, Zod 부팅 검증, 시크릿 마스킹, 핫 리로딩 |
+| **[`LOGGING.md`](./LOGGING.md)** | **Observability** | 분산 추적(Distributed Tracing), 보안 감사 로그(Audit), 실시간 메트릭 |
+| **[`GATEWAY.md`](./GATEWAY.md)** | **Ingress Gateway** | 외부 API 게이트웨이, SSE/WebSocket 정규화, 텔레그램/슬랙 승인 연동 |
+
+---
+
+## 🏗️ 메이저 버전 마일스톤 (Major Version Roadmap)
+
+1. **Phase 1: 하네스 핵심 파이프라인 정립 (Completed ✅)**
+   - [`HARNESS.md`](./HARNESS.md) 및 10단계 FSM 설계 완료
+   - 하네스 파이프라인 분리 (Pre-execution, Execution, Post-execution)
+   - 표준화된 DTO 및 에러 계층 도입
+
+2. **Phase 2: 엔진 통합 및 ReAct 루프 고도화 (Completed ✅)**
+   - `core/engine.js`와 `app/engine.js`의 일원화 및 루프 제어자 격상
+   - 선언적 프로파일 오케스트레이터 (`core/orchestrator.js`, `profiles/`)
+   - Tier 4 고위험 작업 감지 및 HITL(Human-In-The-Loop) 세션 동결/재개
+
+3. **Phase 3: 컨텍스트 버짓 매니저 및 4단계 점진적 컴팩션 (Completed ✅)**
+   - 토큰 슬롯 계층 할당 (Slot A: 25%, Slot B: 10%, Slot C: 15%, Slot D: 20%, Slot E: 30%)
+   - 4단계 점진적 컴팩션 엔진 (`core/budget.js` - L1: Delta Offloading, L2: Micro-Summarization, L3: Cache Eviction, L4: Emergency Compaction)
+
+4. **Phase 4: 멀티채널 서빙 및 모던 Web Dashboard (Completed ✅)**
+   - 모던 웹 대시보드 SPA (`src/web/` - 다크모드/글래스모피즘, 실시간 스트리밍, 대화형 HITL 승인 모달)
+   - 멀티채널 HTTP 게이트웨이 서버 (`src/server.js` - REST API, SSE 스트리밍, 프로파일 전환, `pnpm serve`)

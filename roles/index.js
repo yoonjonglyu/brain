@@ -6,7 +6,13 @@ const RoleSchema = z.object({
   name: z.string().min(1, 'Role name is required'),
   instruction: z.string().min(1, 'Instruction is required'),
   context: z.string().default(''),
-  skills: z.array(z.string()).nonempty('Skills list cannot be empty')
+  skills: z.array(z.string()).default([]),
+  constraints: z.array(z.string()).default([]),
+  traits: z.object({
+    tone: z.string().default('professional'),
+    language: z.string().default('ko'),
+    thinkingStyle: z.string().default('chain-of-thought'),
+  }).default({}),
 });
 
 class RoleManager {
@@ -34,11 +40,19 @@ class RoleManager {
   getRole(name) {
     if (this.cache.has(name)) return this.cache.get(name);
     const filePath = path.join(this.baseDir, name, 'config.json');
-    if (!fs.existsSync(filePath)) throw new Error(`Role '${name}' not found`);
-    const config = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (!fs.existsSync(filePath)) throw new Error(`Role '${name}' not found at ${filePath}`);
+    const raw = fs.readFileSync(filePath, 'utf8');
+    const config = JSON.parse(raw);
     const validated = this.validateSchema(config);
     this.cache.set(name, validated);
     return validated;
+  }
+
+  listRoles() {
+    const entries = fs.readdirSync(this.baseDir, { withFileTypes: true });
+    return entries
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name);
   }
 }
 

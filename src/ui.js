@@ -15,6 +15,7 @@ class UI {
         info: 'ℹ️ ',
         success: '✅ ',
         error: '❌ ',
+        warn: '⚠️ ',
         thinking: '🤖 ',
     };
 
@@ -37,7 +38,7 @@ class UI {
     /**
      * Prints a formatted message with a type-specific prefix
      * @param {string} msg - The message to display
-     * @param {string} type - The type of message ('info', 'success', 'error', 'thinking')
+     * @param {string} type - The type of message ('info', 'success', 'error', 'thinking', 'warn')
      */
     printMessage(msg, type = 'info') {
         console.log(`${this.#prefixes[type] || ''}${msg}`);
@@ -80,13 +81,28 @@ class UI {
 
         if (result.status === 'completed') {
             console.log(this.#colorText('✅ Status: Completed', 'green'));
+            if (result.stats && (result.stats.tokens || result.stats.apiCalls)) {
+                const s = result.stats;
+                const tokensFormatted = (s.tokens || 0).toLocaleString();
+                const p = (s.promptTokens || 0).toLocaleString();
+                const c = (s.completionTokens || 0).toLocaleString();
+                console.log(this.#colorText(`⚡ API Calls: ${s.apiCalls || 1} | 🪙 토큰: ${tokensFormatted} (입력: ${p}, 출력: ${c})`, 'blue'));
+            }
+            console.log(separator);
+            console.log(result.output);
+            console.log(separator);
+        } else if (result.status === 'interrupted') {
+            console.log(this.#colorText('⏸️ Status: Frozen (Awaiting HITL Approval)', 'blue'));
+            if (result.stats && (result.stats.tokens || result.stats.apiCalls)) {
+                console.log(this.#colorText(`⚡ API Calls: ${result.stats.apiCalls || 1} | 🪙 토큰: ${(result.stats.tokens || 0).toLocaleString()}`, 'blue'));
+            }
             console.log(separator);
             console.log(result.output);
             console.log(separator);
         } else {
             console.log(this.#colorText('❌ Status: Failed', 'red'));
             console.log(separator);
-            console.log(this.#colorText(result.error || 'Unknown error occurred', 'red'));
+            console.log(this.#colorText(result.error || result.output || 'Unknown error occurred', 'red'));
             console.log(separator);
         }
         console.log('');

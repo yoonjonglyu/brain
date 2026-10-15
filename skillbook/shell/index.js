@@ -1,6 +1,7 @@
 const { exec } = require('child_process');
 const util = require('util');
 const execPromise = util.promisify(exec);
+const outputInterceptor = require('../../guards/output-interceptor');
 
 /**
  * Shell skill implementation
@@ -14,8 +15,12 @@ const shell = {
    */
   async executeCommandAsync(command) {
     try {
-      // Basic security check: prevent extremely dangerous commands if necessary
-      // For this implementation, we allow the LLM to execute as requested
+      // 런타임 가드레일 보안 검사
+      const securityCheck = outputInterceptor._checkGlobalSecurity(command);
+      if (!securityCheck.isValid) {
+        return `Execution Error: Command blocked by safety guardrail - ${securityCheck.reason}`;
+      }
+
       const { stdout, stderr } = await execPromise(command);
 
       if (stderr && !stdout) {

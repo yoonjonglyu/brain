@@ -79,14 +79,21 @@ const main = async () => {
           output: h.output || '',
         }));
 
-      // runner.run()은 { output, stats } 반환
-      const { output, stats } = await runner.run(ctx.session, input, prevHistory);
+      // runner.run()은 { output, stats, interrupted, interruptId } 반환
+      const result = await runner.run(ctx.session, input, prevHistory);
 
       // 히스토리에 flat 구조로 저장 (중첩 없음)
-      ctx.session.history.push({ input, output });
+      ctx.session.history.push({ input, output: result.output });
       stateManager.saveSession(ctx.session);
 
-      ui.printExecutionResult({ status: 'completed', output });
+      ui.printExecutionResult({
+        status: result.interrupted ? 'interrupted' : 'completed',
+        output: result.output,
+        stats: result.stats,
+      });
+      if (result.interrupted) {
+        ui.printMessage(`💡 승인하려면 '/approve [사유]' 또는 거절하려면 '/reject [사유]'를 입력하세요.`, 'warn');
+      }
     }
 
     rl.prompt();

@@ -62,21 +62,50 @@ class TelegramBotProvider {
    * @param {Object} options - Additional options for the message.
    * @returns {Promise<Object>}
    */
+  /**
+   * Send a text message (with 4096 character safe chunking).
+   * @param {string} message - Message text.
+   * @param {Object} options - Additional options for the message.
+   * @returns {Promise<Object>}
+   */
   async sendMessage(message, options = {}) {
     try {
-      const res = await fetch(`${this.baseUrl}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: this.chatId,
-          text: message,
-          ...options,
-        }),
-      });
-      return await res.json();
+      const text = typeof message === 'string' ? message : JSON.stringify(message, null, 2);
+      const targetChatId = options.chat_id || this.chatId;
+
+      // 텔레그램 단일 메시지 제한 (4096자) 대응 분할 전송
+      if (text.length > 4000) {
+        const chunks = [];
+        for (let i = 0; i < text.length; i += 4000) {
+          chunks.push(text.substring(i, i + 4000));
+        }
+        let lastRes = null;
+        for (const chunk of chunks) {
+          lastRes = await this._sendSingleMessage(chunk, targetChatId, options);
+        }
+        return lastRes;
+      }
+
+      return await this._sendSingleMessage(text, targetChatId, options);
     } catch (error) {
       throw new Error(`Telegram sendMessage failed: ${error.message}`);
     }
+  }
+
+  async _sendSingleMessage(text, chatId, options = {}) {
+    const payload = {
+      chat_id: chatId,
+      text,
+      ...options,
+    };
+    delete payload.chatId;
+
+    const res = await fetch(`${this.baseUrl}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return await res.json();
   }
 
   /**
@@ -105,24 +134,44 @@ class TelegramBotProvider {
    * Send a message with inline approve/reject keyboard.
    * @param {string} gateId
    * @param {string} message
+   * @param {string|number} [chatId]
    * @returns {Promise<Object>}
    */
-  async sendApprovalKeyboard(gateId, message) {
+  async sendApprovalKeyboard(gateId, message, chatId = null) {
     const replyMarkup = {
       inline_keyboard: [
         [
-          { text: '✅ Approve', callback_data: `approve:${gateId}` },
-          { text: '❌ Reject', callback_data: `reject:${gateId}` },
+          { text: '✅ 승인 (Approve)', callback_data: `approve:${gateId}` },
+          { text: '❌ 거절 (Reject)', callback_data: `reject:${gateId}` },
         ],
       ],
     };
-    return this.sendMessage(message, { reply_markup: replyMarkup });
+    return this.sendMessage(message, { chat_id: chatId || this.chatId, reply_markup: replyMarkup });
+  }
+
+  /**
+   * HITL 작업 승인/거절 인라인 키보드 전송
+   * @param {string} interruptId
+   * @param {string} message
+   * @param {string|number} [chatId]
+   * @returns {Promise<Object>}
+   */
+  async sendHitlKeyboard(interruptId, message, chatId = null) {
+    const replyMarkup = {
+      inline_keyboard: [
+        [
+          { text: '✅ 작업 승인 (Approve)', callback_data: `hitl_approve:${interruptId}` },
+          { text: '❌ 작업 거절 (Reject)', callback_data: `hitl_reject:${interruptId}` },
+        ],
+      ],
+    };
+    return this.sendMessage(message, { chat_id: chatId || this.chatId, reply_markup: replyMarkup });
   }
 
   /**
    * Parse a callback query into a structured action object.
    * @param {Object} callback - Telegram callback query.
-   * @returns {{action:string, gateId:string, userId:string, userName:string}}
+   * @returns {{action:string, gateId:string, userId:string, userName:string, chatId:string|number}}
    */
   parseCallback(callback) {
     const data = callback.data || '';
@@ -131,7 +180,8 @@ class TelegramBotProvider {
     const userName = callback.from
       ? callback.from.username || `User#${userId}`
       : 'Unknown';
-    return { action, gateId, userId, userName };
+    const chatId = callback.message?.chat?.id || this.chatId;
+    return { action, gateId, userId, userName, chatId };
   }
 
   /**
@@ -156,24 +206,45 @@ class TelegramBotProvider {
   }
 
   /**
-   * Webhook handler for incoming messages (legacy compatibility).
-   * @param {Function} run - Handler for regular messages
-   * @param {Function} command - Handler for commands
+   * Webhook handler for incoming messages (v2.0 architecture).
+   * @param {Function} run - (text, msg) => Promise<{ output: string, stats?: Object, interrupted?: boolean, interruptId?: string }>
+   * @param {Function} command - (cmdText, msg) => Promise<string|Object>
    */
   webhook(run, command) {
     if (!this.bot) {
       throw new Error('Telegram bot is not initialized. Call initialize() first.');
     }
     this.bot.on('message', async (msg) => {
-      if (msg.text && msg.text.startsWith('/')) {
-        const result = await command(msg.text);
-        await this.sendMessage(result);
-        return;
+      if (!msg.text) return;
+      const chatId = msg.chat.id;
+
+      try {
+        if (msg.text.startsWith('/')) {
+          const cmdRes = await command(msg.text, msg);
+          const replyText = typeof cmdRes === 'string' ? cmdRes : (cmdRes.output || cmdRes.message || JSON.stringify(cmdRes));
+          await this.sendMessage(replyText, { chat_id: chatId });
+          return;
+        }
+
+        // 일반 메시지 추론 루프 실행
+        await this.sendMessage('🤔 에이전트가 사고 및 분석 중입니다...', { chat_id: chatId });
+        const res = await run(msg.text, msg);
+
+        if (res.interrupted) {
+          await this.sendHitlKeyboard(
+            res.interruptId,
+            `⏸️ [인간 개입 필요 (HITL)]\n${res.output}\n\n위 작업을 승인하시겠습니까?`,
+            chatId,
+          );
+          return;
+        }
+
+        const outputText = res.output || res.error || '응답이 없습니다.';
+        await this.sendMessage(outputText, { chat_id: chatId });
+      } catch (err) {
+        console.error('[Telegram] Message handling failed:', err);
+        await this.sendMessage(`❌ 처리 오류: ${err.message}`, { chat_id: chatId });
       }
-      const { result } = await run(msg.text);
-      await this.sendMessage(
-        result.status === 'completed' ? result.output : result.error,
-      );
     });
   }
 }

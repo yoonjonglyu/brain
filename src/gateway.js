@@ -1,20 +1,24 @@
-/**
- * Brain Harness Gateway - Entry Point
- * 백그라운드에서 게이트웨이를 영구 실행하는 진입점
- */
+// src/gateway.js
+// Brain Harness Gateway — Enterprise v2.0 Daemon Entrypoint
+// 통합 하네스(core/runner) 및 HITL 승인 브로커 연동 (텔레그램, IPC, 멀티 채널)
 
 'use strict';
 
-const app = require('../app/index.js');
-const HarnessGateway = require('../gateway/index.js');
-const config = require('../config/index.js');
-const { command } = require('./main.js'); // Assuming main.js exports a command function
+const path = require('path');
+const runner = require('../core/runner');
+const HarnessGateway = require('../gateway');
+const config = require('../config');
 const stateManager = require('../state');
+const logger = require('../log');
 
 async function main() {
-  console.log('[Gateway Runner] Starting Brain Harness Gateway...');
+  console.log('🚀 [Gateway Runner] Starting Brain Harness Gateway Daemon (v2.0)...');
 
-  // 선택적 설정값 안전하게 가져오기
+  // 1. 하네스 런타임 초기화
+  await runner.initialize();
+  console.log('[Gateway Runner] Harness Runtime & Models initialized.');
+
+  // 2. 선택적 설정값 안전 추출 유틸
   const getConfig = (key, defaultValue = undefined) => {
     try {
       return config.get(key) ?? defaultValue;
@@ -22,113 +26,151 @@ async function main() {
       return defaultValue;
     }
   };
-  let currentSessionId = 'default-session';
-  const session = await app.initialize();
+
   const gateway = new HarnessGateway({
     botToken: getConfig('gateway.telegram.botToken'),
     chatId: getConfig('gateway.telegram.chatId'),
-    dataDir: './data/gateway',
+    dataDir: path.join(__dirname, '..', 'data', 'gateway'),
     apiUrl: getConfig('harness.apiUrl'),
     apiKey: getConfig('harness.apiKey'),
   });
+
+  // 3. 텔레그램 봇 프로바이더 활성화 시 이벤트 핸들러 바인딩
   if (gateway.hasTelegram()) {
     gateway.registerTelegramHandlers();
     gateway.registerShutdown();
-    gateway.watchMessage(
-      async (input) => {
-      // 💡 [발전] 최신 3턴의 대화 내용을 동적으로 결합하는 슬라이딩 윈도우 인젝션 (XML 구조화 지원)
-      const prevHistory = [];
-      const windowSize = 3;
-      const startIdx = Math.max(0, session.history.length - windowSize);
 
-      for (let i = startIdx; i < session.history.length; i++) {
-        const hist = session.history[i];
-        if (hist && hist.result) {
-          prevHistory.push({
-            turn: i + 1,
-            input: hist.input,
-            output: hist.result.output || hist.result.error || '',
-          });
+    // HITL 인터럽트 의사결정 콜백 핸들러
+    gateway.setHitlHandler(async (approved, interruptId, userName, chatId) => {
+      console.log(`[Gateway Runner] HITL decision received from @${userName}: approved=${approved}, interruptId=${interruptId}`);
+      const sessionId = `telegram-${chatId}`;
+      const session = stateManager.loadSession(sessionId);
+
+      try {
+        const resumeResult = await runner.resume(
+          session,
+          interruptId,
+          approved,
+          `Telegram @${userName} 사용자에 의해 ${approved ? '승인' : '거절'}됨`,
+        );
+
+        let reply = resumeResult.output || (approved ? '작업이 성공적으로 재개되었습니다.' : '작업이 취소되었습니다.');
+        if (resumeResult.stats && resumeResult.stats.tokens) {
+          reply += `\n\n---\n⚡ API Calls: ${resumeResult.stats.apiCalls || 1} | 🪙 토큰: ${resumeResult.stats.tokens.toLocaleString()}`;
         }
+
+        await gateway.Providers.telegram.sendMessage(reply, { chat_id: chatId });
+        return { success: true };
+      } catch (err) {
+        console.error(`[Gateway Runner] HITL resume failed:`, err);
+        await gateway.Providers.telegram.sendMessage(`❌ 재개 실패: ${err.message}`, { chat_id: chatId });
+        return { success: false, error: err.message };
       }
-        const result = await app.run(session, input, prevHistory);
-        session.history.push({ input, result });
+    });
+
+    // 텔레그램 메시지 스트림 감시 및 디스패치
+    gateway.watchMessage(
+      // [일반 추론 요청 핸들러]
+      async (input, msg) => {
+        const chatId = msg?.chat?.id || getConfig('gateway.telegram.chatId');
+        const sessionId = `telegram-${chatId}`;
+        const session = stateManager.loadSession(sessionId);
+
+        // 슬라이딩 윈도우 히스토리 추출 (최근 3턴)
+        const WINDOW_SIZE = 3;
+        const prevHistory = (session.history || [])
+          .slice(-WINDOW_SIZE)
+          .map((h, relIdx) => ({
+            turn: Math.max(0, session.history.length - WINDOW_SIZE) + relIdx + 1,
+            input: h.input || '',
+            output: h.output || '',
+          }));
+
+        const result = await runner.run(session, input, prevHistory);
+
+        // 히스토리 저장 (flat v2.0 구조)
+        if (!session.history) session.history = [];
+        session.history.push({ input, output: result.output });
         stateManager.saveSession(session);
+
         return result;
       },
-      async (input) =>
-        await command(input, {
-          session,
-          currentSessionId,
-        }),
+
+      // [슬래시 커맨드 전용 핸들러]
+      async (cmdInput, msg) => {
+        const chatId = msg?.chat?.id || getConfig('gateway.telegram.chatId');
+        const sessionId = `telegram-${chatId}`;
+        const session = stateManager.loadSession(sessionId);
+
+        // 전역 슬래시 커맨드 핸들러 호출 (/model, /profile, /switch, /status, /help 등)
+        const slashRes = await runner.handleSlashCommand(session, cmdInput);
+        if (slashRes) {
+          stateManager.saveSession(session);
+          return slashRes.output;
+        }
+
+        // 미등록 커맨드 처리 안내
+        return `❓ 알 수 없는 명령어입니다: ${cmdInput}\n사용 가능한 명령어: /profile, /switch, /model, /status, /clear, /help`;
+      },
     );
   }
-  // IPC 서버 실행
+
+  // 4. 로컬 IPC 서버 실행 (Windows Named Pipe / Unix Socket)
   gateway.startIpcServer();
 
   console.log(
-    '[Gateway Runner] Gateway created:',
-    gateway.hasTelegram() ? 'Telegram enabled' : 'CLI only',
+    `[Gateway Runner] Status: ${gateway.hasTelegram() ? 'Telegram connected' : 'Local IPC only'}. Ready for traffic.`,
   );
 
-  // 프로세스 종료 방지 - 무한 대기
+  // 5. 프로세스 유지 및 안전 종료 핸들러
   const keepAlive = () =>
-    new Promise((resolve) => {
-      // SIGTERM, SIGINT 핸들러
+    new Promise(() => {
       const shutdown = async (signal) => {
-        console.log(`[Gateway Runner] Received ${signal}, shutting down...`);
+        console.log(`\n[Gateway Runner] Received ${signal}, shutting down gateway...`);
         try {
-          if (gateway.telegram) {
-            await gateway.telegram.stop();
+          if (gateway.Providers?.telegram) {
+            await gateway.Providers.telegram.stop();
           }
-        } catch (e) {}
+          if (gateway._ipcServer) {
+            gateway._ipcServer.close();
+          }
+        } catch (_) {}
         process.exit(0);
       };
 
       process.on('SIGTERM', () => shutdown('SIGTERM'));
       process.on('SIGINT', () => shutdown('SIGINT'));
-      process.on('SIGUSR2', () => shutdown('SIGUSR2'));
 
-      // 주기적 상태 로그 (5분마다)
-      setInterval(() => {
-        gateway
-          .getStatus()
-          .then((status) => {
-            console.log(
-              '[Gateway Runner] Status:',
-              JSON.stringify({
-                telegram: status.telegram,
-                gates: status.gates,
-                botInfo: status.botInfo,
-              }),
-            );
-          })
-          .catch(() => {});
+      // 5분 주기 헬스체크 로그
+      setInterval(async () => {
+        try {
+          const status = await gateway.getStatus();
+          logger.debug(`[Gateway Daemon] Heartbeat: ${JSON.stringify(status)}`);
+        } catch (_) {}
       }, 300000);
 
-      // 절대 resolve되지 않는 Promise로 프로세스 유지
-      // setInterval + unref() 안 함 = 프로세스 계속 유지
       setInterval(() => {}, 60000).unref();
     });
 
-  // 에러 핸들링
   process.on('uncaughtException', (err) => {
     console.error('[Gateway Runner] Uncaught Exception:', err);
-    // 종료하지 않고 계속 실행 (데몬이므로)
+    logger.error(`[Gateway Runner] Uncaught Exception: ${err.message}`, { error: err });
   });
 
   process.on('unhandledRejection', (reason) => {
     console.error('[Gateway Runner] Unhandled Rejection:', reason);
+    logger.error(`[Gateway Runner] Unhandled Rejection: ${reason}`);
   });
 
-  console.log('[Gateway Runner] Running. Press Ctrl+C to stop.');
-
-  try {
-    await keepAlive();
-  } catch (err) {
-    console.error('[Gateway Runner] Fatal error:', err);
-    process.exit(1);
-  }
+  console.log('[Gateway Runner] Gateway daemon running in background. Press Ctrl+C to terminate.');
+  await keepAlive();
 }
 
-main();
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('[Gateway Runner] Fatal error:', err);
+    process.exit(1);
+  });
+}
+
+module.exports = { main };

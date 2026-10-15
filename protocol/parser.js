@@ -40,10 +40,13 @@ function safeCDATA(text) {
  * @returns {'final_response'|'tool_call'|'error_response'|'partial_response'|null}
  */
 function detectActionType(output) {
+  if (typeof output !== 'string') return null;
   if (output.includes('<final_response>')) return 'final_response';
   if (output.includes('<tool_call>')) return 'tool_call';
   if (output.includes('<error_response>')) return 'error_response';
   if (output.includes('<partial_response>')) return 'partial_response';
+  // 자연어 직접 출력 시 final_response로 포용 (Crash 방지)
+  if (output.trim().length > 0) return 'final_response';
   return null;
 }
 
@@ -173,6 +176,16 @@ function parseAgentXml(xmlString) {
 
     const result = parserInstance.parse(xmlString);
     const parsed = result.agent_response || result;
+
+    if (parsed && typeof parsed === 'object') {
+      if (!parsed.final_response && !parsed.tool_call && !parsed.partial_response && !parsed.error_response) {
+        const stripped = xmlString.replace(/<[^>]+>/g, '').trim();
+        if (stripped.length > 0) {
+          parsed.final_response = stripped;
+        }
+      }
+    }
+
     return parsed;
   } catch {
     return parseAgentXmlFallback(xmlString);
@@ -207,6 +220,14 @@ function parseAgentXmlFallback(xmlString) {
 
   const errorMatch = xmlString.match(/<error_response>([\s\S]*?)<\/error_response>/);
   if (errorMatch) result.error_response = parseErrorResponse(errorMatch[1]);
+
+  // Fallback: 명시적 액션 태그가 없으나 텍스트가 존재하는 경우 final_response로 구제
+  if (!result.final_response && !result.tool_call && !result.partial_response && !result.error_response) {
+    const stripped = xmlString.replace(/<[^>]+>/g, '').trim();
+    if (stripped.length > 0) {
+      result.final_response = stripped;
+    }
+  }
 
   return result;
 }

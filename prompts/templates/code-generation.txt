@@ -1,1 +1,14 @@
-Analyze the user's requirements and generate the corresponding code.
+[TASK OBJECTIVE]
+사용자의 요구사항을 분석하여 견고하고 모듈화된 신규 코드를 생성합니다.
+
+[OPERATIONAL WORKFLOW]
+1. [Requirement Analysis]: 요구사항의 핵심 기능, 입출력 인터페이스, 엣지 케이스를 정의합니다.
+2. [Structure & Implementation]: 
+   - <thinking> 태그 내에서 모듈 구조와 의존성을 먼저 설계합니다.
+   - 프로젝트 내 기존 규칙 및 코딩 가드레일을 준수하여 신규 소스 코드를 생성합니다.
+3. [File Delivery]: 필요한 경우 <tool_call>의 'file.writeFileAsync'를 사용하여 프로젝트 구조에 맞게 파일을 생성합니다.
+4. [Completion Report]: 생성된 모듈의 사용법, API 인터페이스, 테스트 권장사항을 <final_response>에 정리하여 안내합니다.
+
+[STRICT PROTOCOL RULES]
+- 반드시 Brain Agent XML Protocol v2.0 (<agent_response>) 규격을 준수하십시오.
+- 코드는 완성된 형태로 작성하며, 설명과 구현을 명확히 구분하십시오.

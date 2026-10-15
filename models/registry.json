@@ -1,35 +1,126 @@
 {
-  "default": "gemma4-26b",
+  "default": "gemini-2.5-flash",
+
+  "endpoints": {
+    "google": {
+      "type": "google",
+      "description": "Google Gemini Direct SDK",
+      "apiKeyConfig": "keys.gemini"
+    },
+    "openrouter": {
+      "type": "openai",
+      "description": "OpenRouter Multi-Vendor Hub (Anthropic, DeepSeek, Llama, OpenAI)",
+      "baseURL": "https://openrouter.ai/api/v1",
+      "apiKeyConfig": "keys.openrouter"
+    },
+    "openai": {
+      "type": "openai",
+      "description": "OpenAI Official API",
+      "baseURL": "https://api.openai.com/v1",
+      "apiKeyConfig": "keys.openai"
+    },
+    "nvidia": {
+      "type": "openai",
+      "description": "NVIDIA NIM Inference Microservice",
+      "baseURL": "https://integrate.api.nvidia.com/v1",
+      "apiKeyConfig": "nvidiaModel.apiKey"
+    },
+    "ollama": {
+      "type": "openai",
+      "description": "Local Offline Ollama Endpoint",
+      "baseURL": "http://localhost:11434/v1",
+      "apiKeyConfig": null
+    }
+  },
+
   "models": {
-    "gemma4-26b": {
-      "provider": "google",
-      "modelName": "gemma-4-26b-a4b-it",
-      "temperature": 0.5
-    },
-    "gemma4-31b": {
-      "provider": "google",
-      "modelName": "gemma-4-31b-it",
-      "temperature": 0.5
-    },
     "gemini-2.5-flash": {
-      "provider": "google",
+      "endpoint": "google",
       "modelName": "gemini-2.5-flash",
-      "temperature": 0.7
+      "tier": 2,
+      "temperature": 0.7,
+      "contextWindow": 1048576,
+      "fallback": "gemma4-26b",
+      "pricing": {
+        "inputPer1M": 0.075,
+        "outputPer1M": 0.30
+      }
     },
     "gemini3-1-flash-lite": {
-      "provider": "google",
+      "endpoint": "google",
       "modelName": "gemini-3.1-flash-lite",
-      "temperature": 0.7
+      "tier": 2,
+      "temperature": 0.7,
+      "contextWindow": 1048576,
+      "fallback": "gemini-2.5-flash",
+      "pricing": {
+        "inputPer1M": 0.05,
+        "outputPer1M": 0.20
+      }
     },
-    "nvidia-z-ai/glm-5.2": {
-      "provider": "nvidia",
-      "modelName": "z-ai/glm-5.2",
-      "temperature": 1
+    "gemma4-26b": {
+      "endpoint": "google",
+      "modelName": "gemma-4-26b-a4b-it",
+      "tier": 2,
+      "temperature": 0.5,
+      "contextWindow": 128000,
+      "fallback": "gemini-2.5-flash"
+    },
+    "openrouter/claude-3.5-sonnet": {
+      "endpoint": "openrouter",
+      "modelName": "anthropic/claude-3.5-sonnet",
+      "tier": 1,
+      "temperature": 0.3,
+      "contextWindow": 200000,
+      "fallback": "gemini-2.5-flash",
+      "pricing": {
+        "inputPer1M": 3.00,
+        "outputPer1M": 15.00
+      }
+    },
+    "openrouter/deepseek-r1": {
+      "endpoint": "openrouter",
+      "modelName": "deepseek/deepseek-r1",
+      "tier": 1,
+      "temperature": 0.6,
+      "contextWindow": 64000,
+      "fallback": "gemini-2.5-flash",
+      "pricing": {
+        "inputPer1M": 0.55,
+        "outputPer1M": 2.19
+      }
+    },
+    "openrouter/gpt-4o-mini": {
+      "endpoint": "openrouter",
+      "modelName": "openai/gpt-4o-mini",
+      "tier": 2,
+      "temperature": 0.5,
+      "contextWindow": 128000,
+      "fallback": "gemini-2.5-flash",
+      "pricing": {
+        "inputPer1M": 0.15,
+        "outputPer1M": 0.60
+      }
+    },
+    "gpt-4o": {
+      "endpoint": "openai",
+      "modelName": "gpt-4o",
+      "tier": 1,
+      "temperature": 0.3,
+      "contextWindow": 128000,
+      "fallback": "openrouter/claude-3.5-sonnet",
+      "pricing": {
+        "inputPer1M": 2.50,
+        "outputPer1M": 10.00
+      }
     },
     "nvidia-deepseek-ai/deepseek-v4-pro": {
-      "provider": "nvidia",
+      "endpoint": "nvidia",
       "modelName": "deepseek-ai/deepseek-v4-pro",
-      "temperature": 1
+      "tier": 1,
+      "temperature": 0.7,
+      "contextWindow": 64000,
+      "fallback": "gemini-2.5-flash"
     }
   }
 }

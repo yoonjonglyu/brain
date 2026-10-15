@@ -36,6 +36,18 @@ class CommandHandler {
           'Initialize application system, session (Logger, Models, etc.)',
         handler: this.handleInit.bind(this),
       },
+      '/profile': {
+        description: 'Manage or switch agent profile (/profile [list|<profileId>])',
+        handler: this.handleProfile.bind(this),
+      },
+      '/approve': {
+        description: 'Approve pending Tier 4 HITL interrupt (/approve [feedback])',
+        handler: this.handleApprove.bind(this),
+      },
+      '/reject': {
+        description: 'Reject pending Tier 4 HITL interrupt (/reject [feedback])',
+        handler: this.handleReject.bind(this),
+      },
       '/gate': {
         description:
           'Manage Harness deployment gates (/gate [create|approve|reject|status|list|delete] [args])',
@@ -413,6 +425,57 @@ class CommandHandler {
       ui.printMessage(`Gate operation failed: ${error.message}`, 'error');
         return `Gate operation failed: ${error.message}`;
     }
+  }
+
+  async handleProfile(args, { session, stateManager, ui }) {
+    const orchestrator = require('../core/orchestrator');
+    const [target] = args;
+
+    if (!target || target === 'list') {
+      const profiles = orchestrator.listProfiles();
+      const summary = profiles.map(p => `• [${p.profileId}] ${p.name}: Role=${p.role}, Template=${p.defaultTemplate}, Skills=[${p.skills?.join(', ')}]`).join('\n');
+      ui.printMessage(`\n=== Registered Agent Profiles ===\n${summary}\n\nCurrent profile: ${session.profile?.profileId || 'developer'}\n`, 'info');
+      return summary;
+    }
+
+    try {
+      runner.switchProfile(session, target);
+      ui.printMessage(`✅ Profile switched to [${target}] (Role: ${session.context.role}, Template: ${session.context.template})`, 'success');
+      return { session, message: `Profile switched to [${target}]` };
+    } catch (err) {
+      ui.printMessage(`Failed to switch profile: ${err.message}`, 'error');
+      return `Failed to switch profile: ${err.message}`;
+    }
+  }
+
+  async handleApprove(args, { session, stateManager, ui }) {
+    if (!session.interrupted) {
+      ui.printMessage('No pending HITL interrupt in this session.', 'error');
+      return 'No pending HITL interrupt.';
+    }
+
+    const interruptId = session.interrupted.interruptId;
+    const feedback = args.join(' ') || 'Approved via CLI command';
+    ui.printMessage(`Resuming execution for interrupt [${interruptId}] with approval...`, 'thinking');
+
+    const result = await runner.resume(session, interruptId, true, feedback);
+    ui.printExecutionResult({ status: result.interrupted ? 'interrupted' : 'completed', output: result.output });
+    return { session, message: result.output };
+  }
+
+  async handleReject(args, { session, stateManager, ui }) {
+    if (!session.interrupted) {
+      ui.printMessage('No pending HITL interrupt in this session.', 'error');
+      return 'No pending HITL interrupt.';
+    }
+
+    const interruptId = session.interrupted.interruptId;
+    const feedback = args.join(' ') || 'Rejected via CLI command';
+    ui.printMessage(`Resuming execution for interrupt [${interruptId}] with rejection...`, 'thinking');
+
+    const result = await runner.resume(session, interruptId, false, feedback);
+    ui.printExecutionResult({ status: result.interrupted ? 'interrupted' : 'completed', output: result.output });
+    return { session, message: result.output };
   }
 
   _gateUsage() {

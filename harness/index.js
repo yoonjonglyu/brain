@@ -7,6 +7,7 @@ const outputInterceptor = require('../guards/output-interceptor');
 const modelManager = require('../models');
 const promptBook = require('../prompts');
 const logger = require('../log');
+const budgetManager = require('../core/budget');
 const { buildHarnessInterceptionXml } = require('../protocol/builder');
 
 class Harness {
@@ -18,14 +19,25 @@ class Harness {
    * @param {string} roleId
    * @param {string} templateId
    * @param {string} userInput
-   * @param {Object} options - { history, contextLayer, cacheXml }
+   * @param {Object} options - { history, contextLayer, cacheXml, session }
    * @returns {Promise<string>} 모델 원시 출력 (rawOutput)
    */
   async execute(roleId, templateId, userInput, options = {}) {
     const activeGuards = ['safety', 'agent'];
-    const prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
+    try {
+      const policy = require('../config/harness-policy.json');
+      const roleConfig = policy.role_guardrail_mapping?.[roleId];
+      if (roleConfig?.additional_guards && Array.isArray(roleConfig.additional_guards)) {
+        activeGuards.push(...roleConfig.additional_guards);
+      }
+    } catch (_) {}
 
-    logger.info(`[Harness] Calling model for role: ${roleId}, template: ${templateId || '(none)'}`);
+    // 1. Context Budget 검증 및 4단계 컴팩션 가동
+    const session = options.session || { context: { layer: options.contextLayer, cache: null } };
+    const budgetCheck = budgetManager.enforceBudget(session, promptBook, roleId, templateId, userInput, options);
+    const prompt = budgetCheck.prompt;
+
+    logger.info(`[Harness] Calling model for role: ${roleId}, template: ${templateId || '(none)'} (Estimated tokens: ${budgetCheck.totalTokens})`);
 
     const rawOutput = await modelManager.generate(prompt.user, {
       system: prompt.system,
@@ -42,6 +54,10 @@ class Harness {
 
     logger.info(`[Harness] Output passed guardrails.`);
     return rawOutput;
+  }
+
+  getLastUsage() {
+    return modelManager.getLastUsage();
   }
 }
 

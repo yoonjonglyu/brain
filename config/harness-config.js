@@ -12,6 +12,7 @@ const config = {
         openai: process.env.OPENAI_API_KEY,
         anthropic: process.env.ANTHROPIC_API_KEY,
         gemini: process.env.GEMINI_API_KEY,
+        openrouter: process.env.OPENROUTER_API_KEY,
     },
     googleModels: {
         useVertex: process.env.GOOGLE_GENAI_USE_VERTEXAI === 'true',

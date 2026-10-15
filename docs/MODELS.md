@@ -1,45 +1,190 @@
-# Model Management System
+# Brain Model Subsystem Specification (Production Major Version)
 
-The `models` system is a centralized configuration-driven architecture. It allows for managing multiple LLM providers and switching models dynamically using static JSON configurations.
+---
+- **문서 버전**: 2.0.0 (Enterprise Model Gateway)
+- **대상 레이어**: `models/` (Model Management & Provider Mesh)
+- **상위 연계**: [`docs/HARNESS.md`](./HARNESS.md)
+- **핵심 목표**: 다중 LLM 프로바이더 추상화, 지능형 라우팅, 무중단 장애 폴백, 실시간 토큰/비용 계량, 스트리밍 및 취소 신호 전파
+---
 
-## Directory Structure
-```text
-models/
-├── index.js          # ModelManager: Loader and Dispatcher
-├── registry.json     # Static configuration: Defines available models and settings
-└── providers/        # Adapter implementations for different model providers
-    ├── openai.js
-    └── anthropic.js
+## 1. 개요 및 설계 철학 (Overview & Foundational Paradigm)
+
+Brain Model Subsystem은 특정 AI 벤더나 단일 API에 종속되지 않는 **2계층 분리형 모델 게이트웨이(2-Layer Decoupled Model Gateway)**입니다.
+
+현실에서는 **OpenRouter, Together AI, Groq, Nvidia NIM, AWS Bedrock**처럼 한 회사가 수십 개의 다양한 제조사(Anthropic, Meta, DeepSeek, OpenAI) 모델을 중계 서빙하는 복합 환경이 일반적입니다.  
+따라서 Brain은 **서빙 엔드포인트(Serving Endpoints/Transports)**와 **논리적 모델 정의(Logical Models)**를 완전히 분리합니다.
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│                        Brain Harness Core                              │
+└───────────────────────────────────┬────────────────────────────────────┘
+                                    │ dispatch(modelId, prompt, options)
+                                    ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│                      ModelManager (Orchestrator)                       │
+│ ────────────────────────────────────────────────────────────────────── │
+│  • Logical Model Layer (모델별 티어, 컨텍스트 한도, 가격, 폴백 체인)    │
+│  • Endpoint Router (해당 모델을 서빙하는 실제 엔드포인트/게이트웨이 매핑)│
+│  • Fallback Mesh & Circuit Breaker (1차 실패 시 대체 모델/경로 핫스왑) │
+└───────────────────────────────────┬────────────────────────────────────┘
+                                    │ target endpoint & protocol
+        ┌───────────────────────────┼───────────────────────────┐
+        ▼                           ▼                           ▼
+┌──────────────────┐        ┌──────────────────┐        ┌──────────────────┐
+│  google-genai    │        │ openrouter (OAI) │        │ local-vllm (OAI) │
+│ (Google Direct)  │        │ (Multi-Vendor Hub│        │ (Ollama/Offline) │
+│ • gemini-2.5-flash│       │ • claude-3.5     │        │ • llama-3.1      │
+│ • gemma-4-26b    │        │ • deepseek-r1    │        │ • qwen-2.5       │
+└──────────────────┘        └──────────────────┘        └──────────────────┘
 ```
 
-## Adding a New Model
-1. **Define in registry:** Add the model configuration to `models/registry.json`:
-   ```json
-   {
-     "my-new-model": {
-       "provider": "openai",
-       "modelName": "gpt-4o",
-       "temperature": 0.7
-     }
-   }
-   ```
-2. **Implement Provider:** If the provider is new, add a corresponding adapter in `models/providers/`.
-3. **Usage:** The system automatically initializes all registered models on startup.
+---
 
-## How it works
-The `ModelManager` (in `index.js`) acts as a singleton:
-- **Initialization:** Reads `registry.json` and instantiates providers upon load.
-- **Active Model:** Keeps track of the `activeModelId` (default is defined in the JSON).
-- **Abstraction:** Provides a consistent `generate()` interface, hiding the implementation details of different model APIs from the main application.
+## 2. 프로바이더 통합 어댑터 인터페이스 (`IModelProvider`)
 
-## Configuration Schema (`registry.json`)
-- `default`: The ID of the model to use by default.
-- `models`: A map of model IDs to their specific configurations.
-  - `provider`: The filename of the adapter in `providers/`.
-  - `modelName`: The actual API model identifier (e.g., `gpt-4o`).
-  - `temperature`: Default creativity setting for the model.
+모든 프로바이더 구현체는 제조사 SDK의 차이점을 은닉하고 아래 인터페이스를 100% 만족해야 합니다.
 
-## Why Configuration-Driven?
-- **No Code Changes:** Switch models or tweak parameters simply by editing a JSON file.
-- **Separation of Concerns:** Business logic remains decoupled from specific model API implementations.
-- **Maintainability:** Adding or removing models is clean, isolated, and documented in the config.
+```typescript
+export interface ModelCallOptions {
+  system?: string;
+  temperature?: number;
+  maxTokens?: number;
+  stopSequences?: string[];
+  signal?: AbortSignal; // 사용자 취소 및 가드레일 Abort 신호
+  providerSpecific?: Record<string, any>;
+}
+
+export interface ModelUsageMetrics {
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+  durationMs: number;
+  timeToFirstTokenMs?: number;
+}
+
+export interface ModelGenerationResult {
+  text: string;
+  finishReason: 'stop' | 'length' | 'content_filter' | 'abort' | 'error';
+  modelId: string;
+  provider: string;
+  metrics: ModelUsageMetrics;
+}
+
+export interface IModelProvider {
+  readonly providerId: string;
+  initialize(config: Record<string, any>): Promise<void>;
+  
+  // 단일 호출
+  generate(
+    userPrompt: string,
+    options?: ModelCallOptions
+  ): Promise<ModelGenerationResult>;
+
+  // 실시간 스트리밍 호출
+  generateStream(
+    userPrompt: string,
+    options: ModelCallOptions,
+    onChunk: (chunk: string) => void
+  ): Promise<ModelGenerationResult>;
+}
+```
+
+---
+
+## 3. 지능형 라우팅 및 모델 계층화 (Model Routing & Tiering)
+
+작업의 복잡도와 예산에 맞추어 모델을 3개 티어로 계층화하고, 런타임에 동적으로 라우팅합니다.
+
+### 3.1 모델 티어 매트릭스
+
+| 티어 | 대표 모델 | 특성 및 주 사용처 | 평균 지연시간 / 비용 |
+| :---: | :--- | :--- | :--- |
+| **Tier 1 (Flagship Reasoning)** | Claude 3.5 Sonnet, GPT-4o, Gemini 1.5 Pro | 아키텍처 설계, 다단계 플래닝, 복잡한 리팩토링, 보안 감사 | 2~5초 / High |
+| **Tier 2 (High-Speed Workhorse)** | Gemini 1.5 Flash, GPT-4o-mini | 단일 파일 수정, 코드 설명, 린트 오류 교정, 툴 피드백 루프 | 0.5~1.5초 / Low |
+| **Tier 3 (Local / Edge)** | Qwen 2.5 Coder 32B, Llama 3.1 8B (vLLM) | 로컬 오프라인 작업, 민감 사내 코드 분석, 단순 요약 | 로컬 자원 의존 / Zero API Cost |
+
+### 3.2 작업 기반 동적 라우팅 (Task-Based Routing)
+- **Plan Mode (`make-plan`)**: Tier 1 모델 강제 할당 (사고력 극대화).
+- **Tool Observation Loop (Iteration > 0)**: 하네스 피드백 루프는 속도와 비용 절감을 위해 Tier 2 모델로 자동 다운시프트 지원.
+- **Companion / Utility Mode**: 가벼운 Tier 2 또는 로컬 Tier 3 모델 매핑.
+
+---
+
+## 4. 장애 복구망 및 서킷 브레이커 (Fallback Mesh)
+
+단일 프로바이더의 장애나 속도 제한(Rate Limit)이 전체 시스템의 다운타임으로 이어지지 않도록 메쉬형 폴백을 구성합니다.
+
+```
+ [Request to Primary Model: Claude 3.5 Sonnet]
+                     │
+                     ▼
+             (HTTP 429 / 503?)
+                     │
+         ┌───────────┴───────────┐
+      [No: OK]               [Yes: Fail]
+         │                       │
+         ▼                       ▼
+    [Complete]        [Jittered Exponential Backoff (3 retries)]
+                                 │
+                     (Still failing after 3 retries?)
+                                 │
+                     ┌───────────┴───────────┐
+                  [No: OK]               [Yes: Fail]
+                     │                       │
+                     ▼                       ▼
+                [Complete]       [Hot-Swap to Secondary Model: Gemini 1.5 Pro]
+                                             │
+                                             ▼
+                                     (HTTP 429 / 503?)
+                                             │
+                                 ┌───────────┴───────────┐
+                              [No: OK]               [Yes: Fail]
+                                 │                       │
+                                 ▼                       ▼
+                            [Complete]       [Emergency Fallback: GPT-4o]
+```
+
+- **Circuit Breaker 연동**: 특정 프로바이더에서 1분 내 에러율이 50%를 초과하면 해당 프로바이더를 일시 격리(Circuit Open, 60초)하고 즉시 보조 프로바이더로 트래픽 우회.
+
+---
+
+## 5. 실시간 토큰 및 비용 계량 (Cost Accounting)
+
+`models/registry.json`에 정의된 1K 토큰당 단가를 바탕으로 세션 및 턴별 비용을 소수점 6자리까지 정밀 계산합니다.
+
+### 5.1 단가 정의 레지스트리 (`models/registry.json`)
+```json
+{
+  "models": {
+    "gemini-1.5-pro": {
+      "provider": "gemini",
+      "modelName": "gemini-1.5-pro-latest",
+      "contextWindow": 1048576,
+      "pricing": {
+        "inputPer1M": 3.50,
+        "outputPer1M": 10.50,
+        "cachedInputPer1M": 0.875
+      }
+    },
+    "claude-3-5-sonnet": {
+      "provider": "anthropic",
+      "modelName": "claude-3-5-sonnet-20241022",
+      "contextWindow": 200000,
+      "pricing": {
+        "inputPer1M": 3.00,
+        "outputPer1M": 15.00,
+        "cachedInputPer1M": 0.30
+      }
+    }
+  }
+}
+```
+
+---
+
+## 6. 스트리밍 및 AbortSignal 제어 (Streaming Control)
+
+1. **취소 전파 (Cancellation Propagation)**: 사용자가 터미널에서 `Ctrl+C`를 누르거나 웹에서 [중단]을 클릭하면, `AbortController.abort()`가 즉시 하네스 $\rightarrow$ 모델 어댑터 $\rightarrow$ 원격 HTTP 커넥션까지 도달하여 불필요한 토큰 낭비를 원천 차단.
+2. **청크 버퍼링**: 가드레일 실시간 인터셉터([`docs/HARNESS.md`](./HARNESS.md#5))가 청크를 가로채어 검증할 수 있도록 `onChunk` 콜백 파이프라인 제공.

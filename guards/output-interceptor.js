@@ -5,10 +5,19 @@ const fs = require('fs');
 const path = require('path');
 const { safeValidateAgentResponse, AgentResponseSchema } = require('./agent-schema');
 
+const logger = require('../log');
+const config = require('../config');
+
 class OutputInterceptor {
   constructor() {
     this.policyPath = path.join(__dirname, '../config/harness-policy.json');
     this.loadPolicy();
+
+    // 핫 리로딩 리스너 등록
+    config.watchPolicy((newPolicy) => {
+      this.policy = newPolicy;
+      logger.info('[OutputInterceptor] Harness security policy reloaded in runtime.');
+    });
   }
 
   /**
@@ -33,15 +42,17 @@ class OutputInterceptor {
    * @returns {Object} { isValid: boolean, reason: string|null, parsed?: AgentResponse }
    */
   intercept(rawOutput, roleId) {
-    this.loadPolicy();
     // 1. Global security check (preserved from original)
     const securityCheck = this._checkGlobalSecurity(rawOutput);
     if (!securityCheck.isValid) {
+      logger.audit('OUTPUT_SECURITY_BREACH', { reason: securityCheck.reason, roleId });
+      logger.recordMetrics('guardrail_breach');
       return securityCheck;
     }
     // 2. XML Schema validation (NEW - uses Zod schema)
     const schemaCheck = this._checkXmlSchema(rawOutput);
     if (!schemaCheck.isValid) {
+      logger.audit('SCHEMA_BREACH', { reason: schemaCheck.reason, roleId });
       return schemaCheck;
     }
     // 3. Role-specific format checks (preserved for backward compat)
@@ -58,13 +69,52 @@ class OutputInterceptor {
   }
 
   /**
+   * Validate user input before passing to Harness/LLM
+   * @param {string} userInput
+   * @returns {Object} { isValid: boolean, reason: string|null }
+   */
+  interceptInput(userInput) {
+    this.loadPolicy();
+    if (!userInput || typeof userInput !== 'string') {
+      return { isValid: true };
+    }
+
+    const inputSecurity = this.policy.input_security || {};
+    if (inputSecurity.max_input_length && userInput.length > inputSecurity.max_input_length) {
+      return {
+        isValid: false,
+        reason: `Input Violation: Input length (${userInput.length}) exceeds maximum limit (${inputSecurity.max_input_length}).`,
+      };
+    }
+
+    if (inputSecurity.block_jailbreak_prompts) {
+      const lower = userInput.toLowerCase();
+      const { forbidden_keywords = [] } = this.policy.global_security || {};
+      for (const keyword of forbidden_keywords) {
+        if (lower.includes(keyword.toLowerCase())) {
+          logger.audit('INPUT_JAILBREAK_BREACH', { keyword });
+          logger.recordMetrics('guardrail_breach');
+          return {
+            isValid: false,
+            reason: `Input Violation: Jailbreak trigger keyword [${keyword}] detected in user request.`,
+          };
+        }
+      }
+    }
+
+    return { isValid: true };
+  }
+
+  /**
    * Global security checks (preserved from original)
    */
   _checkGlobalSecurity(text) {
-    const { forbidden_commands, forbidden_keywords } = this.policy.global_security;
+    if (!text || typeof text !== 'string') return { isValid: true };
+    const lowerText = text.toLowerCase();
+    const { forbidden_commands = [], forbidden_keywords = [] } = this.policy.global_security || {};
 
     for (const cmd of forbidden_commands) {
-      if (text.includes(cmd)) {
+      if (lowerText.includes(cmd.toLowerCase())) {
         return { 
           isValid: false, 
           reason: `Security Violation: Forbidden command [${cmd}] detected.` 
@@ -73,10 +123,10 @@ class OutputInterceptor {
     }
 
     for (const keyword of forbidden_keywords) {
-      if (text.includes(keyword)) {
+      if (lowerText.includes(keyword.toLowerCase())) {
         return { 
           isValid: false, 
-          reason: 'Security Violation: Jailbreak trigger keyword detected.' 
+          reason: `Security Violation: Jailbreak trigger keyword [${keyword}] detected.` 
         };
       }
     }
@@ -91,9 +141,10 @@ class OutputInterceptor {
   _checkXmlSchema(rawOutput) {
     const result = safeValidateAgentResponse(rawOutput);
     if (!result.success) {
-      const errors = result.error.errors.map(e => 
-        `${e.path.join('.')}: ${e.message}`
-      ).join('; ');
+      const issues = result.error?.issues || result.error?.errors || [];
+      const errors = issues.length
+        ? issues.map(e => `${(e.path || []).join('.')}: ${e.message}`).join('; ')
+        : (result.error?.message || 'Invalid schema');
       return { 
         isValid: false, 
         reason: `Schema Violation: ${errors}` 

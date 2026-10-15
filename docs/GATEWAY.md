@@ -1,188 +1,111 @@
-# Brain Harness Gateway
-
-> Telegram Bot 기반 배포 게이트 승인 워크플로우. Harness 파이프라인 실행 중단/승인/거절을 Telegram에서 바로 처리.
+# Brain Ingress Gateway Specification (Production Major Version)
 
 ---
-
-## Quick Start
-
-### 1. 설치
-```bash
-cd /e/withc/Documents/coding/brain
-pnpm install
-```
-
-### 2. 환경변수 설정 (`.env`)
-```env
-TELEGRAM_BOT_TOKEN=8440502769:***
-TELEGRAM_CHAT_ID=8091068068428
-HARNESS_API_URL=https://app.harness.io/api
-HARNESS_API_KEY=your-harness-api-key
-DATA_DIR=./data/gateway
-```
-
-### 3. 게이트웨이 실행
-```bash
-# 포그라운드 (개발용)
-node src/index.js
-
-# 백그라운드 데몬 (운영용)
-node scripts/run_gateway.js
-```
-
-### 4. 첫 Telegram 요청 테스트
-Telegram에서 봇에게 메시지 전송:
-```
-/gate create --pipeline=my-pipeline --stage=deploy --approver=@username --gateId=gate-001
-```
-→ 봇이 승인/거절 버튼 포함 메시지 전송 → 버튼 클릭 시 Harness 파이프라인 재개
-
+- **문서 버전**: 2.0.0 (Unified API & Protocol Gateway)
+- **대상 레이어**: `gateway/`
+- **상위 연계**: [`docs/APP.md`](./APP.md) & [`docs/HARNESS.md`](./HARNESS.md)
+- **핵심 목표**: 외부 클라이언트(Web, Mobile, 3rd-party)와 에이전트 시스템 간의 단일 진입점, 멀티 프로토콜(REST/SSE/WebSocket/Webhooks) 변환, 인증/인가, 레이트 리미팅, 외부 메신저(Telegram/Slack) 승인 워크플로우 연동
 ---
 
-## Usage
+## 1. 개요 및 설계 철학 (Overview & Foundational Paradigm)
 
-### 게이트 생성 (CLI / 코드)
-```javascript
-const HarnessGateway = require('./gateway');
-const config = require('./config');
+Brain Gateway는 시스템의 **외부 접점(Ingress Perimeter)**을 총괄하는 관문입니다.  
+하네스와 에이전트 코어는 외부 네트워크 환경(HTTP 헤더, 쿠키, 소켓 단선, 텔레그램 API 스펙)을 전혀 알지 못하도록 완전히 격리하며, 게이트웨이가 프로토콜 정규화(Protocol Normalization)와 인증을 전담합니다.
 
-const gateway = new HarnessGateway({
-  botToken: config.get('gateway.telegram.botToken'),
-  chatId: config.get('gateway.telegram.chatId'),
-});
-
-await gateway.createGate({
-  gateId: 'gate-001',
-  pipelineName: 'my-pipeline',
-  stageName: 'deploy',
-  approver: '@devops-team',
-  description: '프로덕션 배포 승인 필요',
-  executionId: 'exec-123',
-  stageId: 'stage-456'
-});
 ```
-
-### Telegram 명령어
-| 명령어 | 설명 |
-|--------|------|
-| `/gate create --pipeline=X --stage=Y --approver=Z --gateId=G` | 새 배포 게이트 생성 |
-| `/gate list` | 전체 게이트 목록 조회 |
-| `/gate status <gateId>` | 특정 게이트 상태 조회 |
-
-### 인라인 버튼 액션
-게이트 생성 시 전송되는 메시지에 포함된 버튼:
-- **✅ Approve** → `approve:{gateId}` callback → Harness 파이프라인 재개 (`action: approve`)
-- **❌ Reject** → `reject:{gateId}` callback → Harness 파이프라인 중단 (`action: reject`)
-
----
-
-## Config
-
-### 환경변수 (`.env`)
-| 변수 | 필수 | 기본값 | 설명 |
-|------|------|--------|------|
-| `TELEGRAM_BOT_TOKEN` | ✅ | - | BotFather에서 발급받은 토큰 |
-| `TELEGRAM_CHAT_ID` | ✅ | - | 알림 수신 채팅 ID (개인/그룹) |
-| `HARNESS_API_URL` | ❌ | `https://app.harness.io/api` | Harness API 엔드포인트 |
-| `HARNESS_API_KEY` | ❌ | - | Harness API 키 (파이프라인 재개용) |
-| `DATA_DIR` | ❌ | `./data/gateway` | 게이트 상태 저장 디렉토리 |
-
-### 게이트 상태 저장 구조
-```
-data/gateway/
-├── gates/
-│   ├── gate-001.json    # 게이트 메타데이터
-│   └── gate-002.json
-└── approvals/
-    ├── gate-001_1700000000000.json  # 승인/거절 감사 로그
-    └── gate-002_1700000000000.json
+┌────────────────────────────────────────────────────────────────────────┐
+│                        External Clients & Bots                         │
+│   ┌──────────────┐   ┌──────────────┐   ┌────────────────────────────┐ │
+│   │ Web App / SPA│   │ REST API Call│   │ Telegram / Slack Approver  │ │
+│   └──────┬───────┘   └──────┬───────┘   └─────────────┬──────────────┘ │
+└──────────┼──────────────────┼─────────────────────────┼────────────────┘
+           │ WebSocket/SSE    │ HTTP POST               │ Webhook
+           ▼                  ▼                         ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│                        BRAIN INGRESS GATEWAY                           │
+│ ────────────────────────────────────────────────────────────────────── │
+│  • Security Perimeter: API Key / JWT Authentication / CORS             │
+│  • Rate Limiter & Concurrency Throttling (IP/Token 기반)               │
+│  • Protocol Router: SSE Streamer, WebSocket Duplex, Webhook Dispatcher │
+│  • HITL Approval Dispatcher (Telegram 봇 & Web Push 승인 중계)         │
+└───────────────────────────────────┬────────────────────────────────────┘
+                                    │ normalized AppRequest
+                                    ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│                   Brain Application Orchestrator                       │
+│                      (Session & Profile Binding)                       │
+└────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Architecture
+## 2. 엔드포인트 명세 (API Specifications)
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                      Brain Harness Gateway                       │
-│  (Single Process, asyncio-style Event Loop in Node.js)          │
-├─────────────────────────────────────────────────────────────────┤
-│                                                                  │
-│  ┌──────────────────┐    ┌──────────────────┐                  │
-│  │ TelegramAdapter  │    │  GateStore       │                  │
-│  │ (node-telegram-  │    │ (File-based JSON │                  │
-│  │  bot-api polling)│    │  + Audit Logs)   │                  │
-│  └────────┬─────────┘    └────────┬─────────┘                  │
-│           │                       │                             │
-│           ▼                       ▼                             │
-│  ┌─────────────────────────────────────────────────────────┐   │
-│  │ HarnessGateway (Core Orchestrator)                       │   │
-│  │ - createGate / approveGate / rejectGate                  │   │
-│  │ - handleTelegramCallback (inline button handler)        │   │
-│  │ - registerTelegramHandlers / _registerShutdown          │   │
-│  │ - startIpcServer (Unix socket for CLI)                 │   │
-│  └────────────────────────┬────────────────────────────────┘   │
-│                           │                                      │
-│                           ▼                                      │
-│  ┌─────────────────────────────────────────────────────────┐   │
-│  │ HarnessClient (REST API Wrapper)                         │   │
-│  │ - resumeExecution(executionId, stageId, action)         │   │
-│  └─────────────────────────────────────────────────────────┘   │
-│                                                                  │
-└─────────────────────────────────────────────────────────────────┘
-```
+### 2.1 1) 대화 및 스트리밍 엔드포인트
+- **`POST /v1/chat/completions`** (OpenAI 호환 표준 스트리밍 규격)
+  - Headers: `Authorization: Bearer <api-key>`, `Accept: text/event-stream`
+  - Body:
+    ```json
+    {
+      "sessionId": "sess-user-01",
+      "profile": "senior-fullstack-coder",
+      "messages": [{ "role": "user", "content": "auth.ts 리팩토링해줘" }],
+      "stream": true
+    }
+    ```
+  - Response (SSE):
+    - `event: thinking` $\rightarrow$ 모델 내부 사고 청크 전달
+    - `event: tool_call` $\rightarrow$ 호출된 도구 정보
+    - `event: content` $\rightarrow$ 사용자 최종 응답 토큰 스트림
+    - `event: interrupted` $\rightarrow$ Tier 4 작업 승인 대기 이벤트
+    - `event: done` $\rightarrow$ 턴 완료 및 메트릭스(토큰, 소요시간)
 
-### 핵심 플로우
+### 2.2 2) 세션 제어 엔드포인트
+- **`POST /v1/sessions`**: 신규 세션 생성 및 프로파일 지정.
+- **`GET /v1/sessions/:id`**: 세션 상태, 워킹 메모리, 활성 플랜 조회.
+- **`DELETE /v1/sessions/:id`**: 세션 아카이브 및 삭제.
 
-1. **게이트 생성** → `createGate()` → 파일 저장 + Telegram 승인 키보드 전송
-2. **사용자 버튼 클릭** → `callback_query` 이벤트 → `handleTelegramCallback()`
-3. **승인/거절 처리** → 상태 변경 + 감사 로그 + `HarnessClient.resumeExecution()`
-4. **결과 알림** → Telegram 채팅에 결과 메시지 전송
-
-### 설계 원칙
-- **Single Source of Truth**: 게이트 상태는 파일 시스템(JSON) 단일 저장소
-- **Graceful Shutdown**: SIGTERM/SIGINT 시 `bot.stopPolling()` 호출 후 종료
-- **Callback Query 분리**: 인라인 버튼은 별도 이벤트 핸들러로 처리 (메시지 핸들러와 분리)
-- **Idempotent Operations**: 동일 게이트 중복 승인/거절 방지 (상태 체크)
-- **IPC Communication**: Unix 소켓으로 CLI ↔ Gateway 통신
+### 2.3 3) 인간 개입(HITL) 승인 엔드포인트
+- **`POST /v1/approvals/:interruptId`**
+  - Body: `{ "approved": true, "reason": "사용자 승인 완료" }`
+  - 게이트웨이가 하네스의 `resume(token, approved)` 메서드로 즉시 신호 전달.
 
 ---
 
-## Scripts
+## 4. 메신저 연동 승인 워크플로우 (Telegram & Slack Gateway)
 
-```bash
-# 게이트웨이 데몬 실행 (백그라운드)
-node scripts/run_gateway.js start
+터미널이나 웹 화면을 보고 있지 않더라도, 모바일 메신저로 고위험 작업 알림을 수신하고 즉각 승인/거절할 수 있는 게이트웨이 파이프라인입니다.
 
-# 게이트웨이 중지
-node scripts/run_gateway.js stop
-
-# 게이트웨이 재시작
-node scripts/run_gateway.js restart
-
-# 게이트웨이 상태 확인
-node scripts/run_gateway.js status
-
-# 게이트웨이 상태 확인 (코드)
-node -e "
-const HarnessGateway = require('./gateway');
-const config = require('./config');
-const gw = new HarnessGateway({ botToken: config.get('gateway.telegram.botToken'), chatId: config.get('gateway.telegram.chatId') });
-console.log(gw.getStatus());
-"
-
-# 게이트 수동 생성 테스트
-node -e "
-const HarnessGateway = require('./gateway');
-const config = require('./config');
-const gw = new HarnessGateway({ botToken: config.get('gateway.telegram.botToken'), chatId: config.get('gateway.telegram.chatId') });
-gw.createGate({ gateId: 'test-001', pipelineName: 'test', stageName: 'deploy', approver: '@me' });
-"
-
-# IPC 클라이언트 사용
-node -e "
-const GatewayClient = require('./gateway/gatewayClient');
-const client = new GatewayClient();
-console.log(await client.getStatus());
-"
 ```
+ [Harness: Tier 4 Tool Call Detected]
+                  │
+                  ▼
+ [Gateway: Broadcast HITL Event]
+                  │
+     ┌────────────┴────────────┐
+     ▼                         ▼
+[Web Push / SSE]         [Telegram Bot Push]
+                         "⚠️ 고위험 작업 승인 요청:
+                          도구: file.deleteFileAsync
+                          대상: src/legacy.ts
+                          [승인 ✅]   [거절 ❌]"
+                               │
+                 (User clicks [승인 ✅])
+                               │
+                               ▼
+                    [Telegram Webhook Callback]
+                               │
+                               ▼
+               [Gateway calls harness.resume()]
+```
+
+---
+
+## 5. 인입 보안 및 레이트 리미팅 (Security & Rate Limiting)
+
+1. **토큰 기반 버킷 알고리즘**:
+   - `Client IP` 및 `API Key`별로 분당 최대 요청 수(예: 60 RPM) 및 동시 활성 세션 수(최대 5개) 제한.
+2. **페이로드 크기 방어**:
+   - `max_body_size = 2MB` 초과 시 게이트웨이 단에서 413 Payload Too Large로 조기 차단.
+3. **CORS & Origin 통제**:
+   - 화이트리스트에 등록된 프론트엔드 도메인만 웹소켓 및 SSE 접속 인가.

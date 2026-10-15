@@ -26,6 +26,7 @@ const {
 } = require('../protocol/builder');
 const { v4: uuidv4 } = require('uuid');
 const skillRegistry = require('../skillbook');
+const stateManager = require('../state');
 
 const MAX_ITERATIONS = 20;
 
@@ -57,6 +58,84 @@ class BrainEngine {
   }
 
   /**
+   * HITL(Human-In-The-Loop) 인터럽트 재개 진입점
+   * @param {Object} session
+   * @param {string} interruptId
+   * @param {boolean} approved
+   * @param {string} feedback
+   * @returns {Promise<{ output: string, stats: Object, history?: Array }>}
+   */
+  async resume(session, interruptId, approved, feedback = '') {
+    if (!session.interrupted || session.interrupted.interruptId !== interruptId) {
+      throw new Error(`[Engine] Valid interrupt with id [${interruptId}] not found in session.`);
+    }
+
+    const savedState = session.interrupted;
+    const { toolCall, state } = savedState;
+    const currentHistory = [...(state.currentHistory || [])];
+    const stats = state.stats || { apiCalls: 0, tokens: 0 };
+    let nextInput = '';
+    const nextIteration = (state.iteration || 0) + 1;
+
+    // 세션에서 동결 상태 해제 및 저장
+    session.interrupted = null;
+    try {
+      stateManager.saveSessionSync(session);
+    } catch (_) {}
+
+    if (!approved) {
+      logger.audit({
+        type: 'HITL_REJECTED',
+        sessionId: session.sessionId,
+        interruptId,
+        skill: toolCall.skill,
+        skillName: toolCall.skillName,
+        feedback: feedback || 'User denied execution',
+      });
+
+      const summary = `사용자가 작업 실행을 거부했습니다: ${feedback || '승인 거부'}`;
+      currentHistory.push({
+        turn: currentHistory.length + 1,
+        input: `<tool_call skill="${escapeXml(toolCall.skill)}" skillName="${escapeXml(toolCall.skillName)}" />`,
+        output: `<tool_observation skill="${escapeXml(toolCall.skill)}" status="error">${escapeXml(summary)}</tool_observation>`,
+      });
+
+      nextInput = buildToolFeedbackXml({
+        request_id: toolCall.request_id || uuidv4(),
+        skill: toolCall.skill,
+        skillName: toolCall.skillName,
+        success: false,
+        output: summary,
+        error: `Action denied by user: ${feedback || 'Rejected'}`,
+      }, contextManager.getLayer(session));
+    } else {
+      logger.audit({
+        type: 'HITL_APPROVED',
+        sessionId: session.sessionId,
+        interruptId,
+        skill: toolCall.skill,
+        skillName: toolCall.skillName,
+        feedback: feedback || 'Approved by user',
+      });
+
+      logger.info(`[Engine] Resuming execution with approved tool call: ${toolCall.skill}.${toolCall.skillName}`);
+      const approvedTc = { ...toolCall, isApproved: true };
+      const { toolResult } = await this._executeTool(approvedTc);
+
+      const summary = toolResult.summary || this._truncateForHistory(toolResult.output || toolResult.error || '');
+      currentHistory.push({
+        turn: currentHistory.length + 1,
+        input: `<tool_call skill="${escapeXml(toolCall.skill)}" skillName="${escapeXml(toolCall.skillName)}" />`,
+        output: `<tool_observation skill="${escapeXml(toolCall.skill)}" status="${toolResult.success ? 'success' : 'error'}">${escapeXml(summary)}</tool_observation>`,
+      });
+
+      nextInput = buildToolFeedbackXml(toolResult, contextManager.getLayer(session));
+    }
+
+    return this._runStep(session, nextInput, currentHistory, stats, nextIteration);
+  }
+
+  /**
    * 계획 모드: 먼저 plan XML을 생성한 후 각 스텝을 순서대로 실행
    */
   async _runPlanMode(session, userInput, history, stats) {
@@ -68,9 +147,14 @@ class BrainEngine {
         history,
         contextLayer: contextManager.getLayer(session),
         cacheXml: cacheManager.buildXmlContext(session),
+        session,
       },
     );
     stats.apiCalls++;
+    const planUsage = harness.getLastUsage ? harness.getLastUsage() : { prompt: 0, completion: 0, total: 0 };
+    stats.tokens += (planUsage.total || 0);
+    stats.promptTokens = (stats.promptTokens || 0) + (planUsage.prompt || 0);
+    stats.completionTokens = (stats.completionTokens || 0) + (planUsage.completion || 0);
 
     const plan = this._parsePlan(planOutput);
     const currentHistory = [
@@ -86,6 +170,9 @@ class BrainEngine {
     for (const step of plan.steps) {
       const stepInput = buildStepExecutionXml(step);
       stepResult = await this._runStep(session, stepInput, currentHistory, stats);
+      if (stepResult.interrupted) {
+        return stepResult;
+      }
       if (stepResult.history) {
         currentHistory.push(...(stepResult.history || []));
       }
@@ -97,14 +184,15 @@ class BrainEngine {
 
   /**
    * 단일 스텝: Reasoning → Action → Observation 루프
-   * MAX_ITERATIONS 내에서 final_response에 도달해야 합니다.
+   * maxIterations 내에서 final_response에 도달해야 합니다.
    */
-  async _runStep(session, input, history, stats) {
-    let iteration = 0;
+  async _runStep(session, input, history, stats, startIteration = 0) {
+    const maxIterations = session.context?.runtime?.maxIterations || MAX_ITERATIONS;
+    let iteration = startIteration;
     let currentInput = input;
     const currentHistory = [...history];
 
-    while (iteration < MAX_ITERATIONS) {
+    while (iteration < maxIterations) {
       // ── Step 1: 하네스 호출 (프롬프트 조립 + 모델 호출) ──────────────────────
       // iteration 0에서만 역할 템플릿 주입; 이후 루프는 피드백만 전달
       const templateId = iteration === 0 ? session.context.template : '';
@@ -118,6 +206,7 @@ class BrainEngine {
             history: currentHistory,
             contextLayer: contextManager.getLayer(session),
             cacheXml: cacheManager.buildXmlContext(session),
+            session,
           },
         );
       } catch (err) {
@@ -130,6 +219,10 @@ class BrainEngine {
         throw err; // 다른 에러는 상위로 전파
       }
       stats.apiCalls++;
+      const usage = harness.getLastUsage ? harness.getLastUsage() : { prompt: 0, completion: 0, total: 0 };
+      stats.tokens += (usage.total || 0);
+      stats.promptTokens = (stats.promptTokens || 0) + (usage.prompt || 0);
+      stats.completionTokens = (stats.completionTokens || 0) + (usage.completion || 0);
 
       // ── Step 2: 캐시 동기화 ────────────────────────────────────────────────
       cacheManager.updateCacheFromOutput(session, rawOutput);
@@ -159,6 +252,59 @@ class BrainEngine {
       // --- tool_call ---
       if (actionType === 'tool_call' && parsed.tool_call) {
         const tc = parsed.tool_call;
+        const meta = skillRegistry.getFunctionMetadata(tc.skill, tc.skillName);
+        const riskTier = meta ? (meta.riskTier ?? 1) : 1;
+
+        // HITL Check: Tier 4 고위험 작업 시 인간 승인 전까지 일시 동결(인터럽트)
+        if (riskTier === 4 && !tc.isApproved) {
+          logger.warn(`[Engine] Tier 4 Critical action detected: ${tc.skill}.${tc.skillName}. Triggering HITL interrupt.`);
+          const interruptId = uuidv4();
+          const interruptPayload = {
+            interruptId,
+            sessionId: session.sessionId,
+            status: 'interrupted',
+            riskTier: 4,
+            toolCall: tc,
+            securityAssessment: {
+              targetPath: tc.args?.filePath || tc.args?.dirPath || null,
+              command: tc.args?.command || null,
+              potentialRisk: `Critical risk action (Tier 4): ${tc.skill}.${tc.skillName} can alter or delete persistent system data.`,
+            },
+            timestamp: new Date().toISOString(),
+            state: {
+              iteration,
+              currentInput,
+              currentHistory,
+              stats,
+              rawOutput,
+            },
+          };
+
+          session.interrupted = interruptPayload;
+          try {
+            stateManager.saveSessionSync(session);
+          } catch (_) {}
+
+          logger.audit({
+            type: 'HITL_INTERRUPT_REQUIRED',
+            sessionId: session.sessionId,
+            interruptId,
+            skill: tc.skill,
+            skillName: tc.skillName,
+            args: tc.args,
+            riskTier: 4,
+          });
+
+          return {
+            interrupted: true,
+            interruptId,
+            output: `⏸️ [HITL 승인 대기] Tier 4 고위험 작업 감지: ${tc.skill}.${tc.skillName}\n사용자 승인이 필요하여 세션 실행이 일시 동결되었습니다. (인터럽트 ID: ${interruptId})`,
+            interruptPayload,
+            stats,
+            history: currentHistory,
+          };
+        }
+
         logger.info(`[Engine] Tool call: ${tc.skill}.${tc.skillName} (iter ${iteration + 1})`);
 
         const { toolResult } = await this._executeTool(tc);
@@ -208,9 +354,9 @@ class BrainEngine {
       iteration++;
     }
 
-    // MAX_ITERATIONS 초과 — 강제 종료
+    // maxIterations 초과 — 강제 종료
     throw new Error(
-      `[Engine] MAX_ITERATIONS (${MAX_ITERATIONS}) exceeded without final_response.`,
+      `[Engine] Max iterations (${maxIterations}) exceeded without final_response.`,
     );
   }
 
@@ -293,9 +439,9 @@ class BrainEngine {
    */
   _formatOutput(rawOutput, stats) {
     const clean = typeof rawOutput === 'string'
-      ? rawOutput.replace(/\n\n---\nAPI Calls: \d+ \| Tokens: \d+$/g, '').trim()
+      ? rawOutput.replace(/\n\n---\nAPI Calls: \d+ \| Tokens: [^\n]+$/g, '').trim()
       : String(rawOutput || '');
-    return `${clean}\n\n---\nAPI Calls: ${stats.apiCalls} | Tokens: ${stats.tokens}`;
+    return `${clean}\n\n---\nAPI Calls: ${stats.apiCalls} | Tokens: ${stats.tokens} (입력: ${stats.promptTokens || 0}, 출력: ${stats.completionTokens || 0})`;
   }
 
   /**

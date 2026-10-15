@@ -1,0 +1,18 @@
+{
+  "profileId": "reviewer",
+  "name": "Code Reviewer Utility",
+  "version": "2.0.0",
+  "description": "읽기 전용 파일 분석과 품질 검증에 특화된 단발성 리뷰 유틸리티",
+
+  "role": "tester",
+  "skills": ["file"],
+  "templates": ["code-edit"],
+  "defaultTemplate": "code-edit",
+  "guards": ["safety", "coding"],
+
+  "runtime": {
+    "maxIterations": 5,
+    "temperature": 0.1,
+    "streamEnabled": true
+  }
+}
