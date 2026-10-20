@@ -23,6 +23,7 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
 | **[`CONFIG.md`](./CONFIG.md)** | **Configuration** | 5단계 계층형 오버라이드, Zod 부팅 검증, 시크릿 마스킹, 핫 리로딩 |
 | **[`LOGGING.md`](./LOGGING.md)** | **Observability** | 분산 추적(Distributed Tracing), 보안 감사 로그(Audit), 실시간 메트릭 |
 | **[`GATEWAY.md`](./GATEWAY.md)** | **Ingress Gateway** | 외부 API 게이트웨이, SSE/WebSocket 정규화, 텔레그램/슬랙 승인 연동 |
+| **[`google-harness2.md`](./google-harness2.md)** | **Research Reference** | Google Research Harness²(재귀적 에이전트 하네싱) 심층 분석 및 Brain 비교 |
 
 ---
 
