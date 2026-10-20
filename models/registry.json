@@ -1,5 +1,5 @@
 {
-  "default": "gemini-2.5-flash",
+  "default": "gemini-3.8-flash",
 
   "endpoints": {
     "google": {
@@ -34,13 +34,25 @@
   },
 
   "models": {
-    "gemini-2.5-flash": {
+    "gemini-3.8-flash": {
       "endpoint": "google",
-      "modelName": "gemini-2.5-flash",
+      "modelName": "gemini-3.8-flash",
       "tier": 2,
       "temperature": 0.7,
       "contextWindow": 1048576,
       "fallback": "gemma4-26b",
+      "pricing": {
+        "inputPer1M": 0.075,
+        "outputPer1M": 0.30
+      }
+    },
+    "gemini-2.5-flash": {
+      "endpoint": "google",
+      "modelName": "gemini-3.8-flash",
+      "tier": 2,
+      "temperature": 0.7,
+      "contextWindow": 1048576,
+      "fallback": "gemini-3.8-flash",
       "pricing": {
         "inputPer1M": 0.075,
         "outputPer1M": 0.30
@@ -52,7 +64,7 @@
       "tier": 2,
       "temperature": 0.7,
       "contextWindow": 1048576,
-      "fallback": "gemini-2.5-flash",
+      "fallback": "gemini-3.8-flash",
       "pricing": {
         "inputPer1M": 0.05,
         "outputPer1M": 0.20
@@ -64,7 +76,7 @@
       "tier": 2,
       "temperature": 0.5,
       "contextWindow": 128000,
-      "fallback": "gemini-2.5-flash"
+      "fallback": "gemini-3.8-flash"
     },
     "openrouter/claude-3.5-sonnet": {
       "endpoint": "openrouter",
@@ -72,7 +84,7 @@
       "tier": 1,
       "temperature": 0.3,
       "contextWindow": 200000,
-      "fallback": "gemini-2.5-flash",
+      "fallback": "gemini-3.8-flash",
       "pricing": {
         "inputPer1M": 3.00,
         "outputPer1M": 15.00
@@ -84,7 +96,7 @@
       "tier": 1,
       "temperature": 0.6,
       "contextWindow": 64000,
-      "fallback": "gemini-2.5-flash",
+      "fallback": "gemini-3.8-flash",
       "pricing": {
         "inputPer1M": 0.55,
         "outputPer1M": 2.19
@@ -96,7 +108,7 @@
       "tier": 2,
       "temperature": 0.5,
       "contextWindow": 128000,
-      "fallback": "gemini-2.5-flash",
+      "fallback": "gemini-3.8-flash",
       "pricing": {
         "inputPer1M": 0.15,
         "outputPer1M": 0.60
@@ -120,7 +132,7 @@
       "tier": 1,
       "temperature": 0.7,
       "contextWindow": 64000,
-      "fallback": "gemini-2.5-flash"
+      "fallback": "gemini-3.8-flash"
     }
   }
 }

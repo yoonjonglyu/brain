@@ -55,7 +55,7 @@ class ContextManager {
 
     // 역할/모델 관련 필드명 정규화 (role ← currentRole, model ← activeModel)
     if (!ctx.role) ctx.role = ctx.currentRole || 'coder';
-    if (!ctx.model) ctx.model = ctx.activeModel || 'gemini-2.5-flash';
+    if (!ctx.model) ctx.model = ctx.activeModel || 'gemini-3.8-flash';
     if (ctx.template === undefined) ctx.template = ctx.currentTemplate !== undefined ? ctx.currentTemplate : 'code-edit';
     if (ctx.activeTask === undefined) ctx.activeTask = false;
 

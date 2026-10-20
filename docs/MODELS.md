@@ -33,7 +33,7 @@ Brain Model Subsystem은 특정 AI 벤더나 단일 API에 종속되지 않는 *
 ┌──────────────────┐        ┌──────────────────┐        ┌──────────────────┐
 │  google-genai    │        │ openrouter (OAI) │        │ local-vllm (OAI) │
 │ (Google Direct)  │        │ (Multi-Vendor Hub│        │ (Ollama/Offline) │
-│ • gemini-2.5-flash│       │ • claude-3.5     │        │ • llama-3.1      │
+│ • gemini-3.8-flash│       │ • claude-3.5     │        │ • llama-3.1      │
 │ • gemma-4-26b    │        │ • deepseek-r1    │        │ • qwen-2.5       │
 └──────────────────┘        └──────────────────┘        └──────────────────┘
 ```

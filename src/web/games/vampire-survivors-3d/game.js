@@ -1265,8 +1265,22 @@
     }
   }
 
-  // Start engine when DOM ready
-  window.addEventListener('DOMContentLoaded', () => {
-    window.vampireGame = new VampireGame();
-  });
+  // Safe start engine when DOM and THREE ready
+  function initGame() {
+    if (typeof THREE === 'undefined') {
+      console.warn('[VampireGame] Three.js is still loading, waiting...');
+      setTimeout(initGame, 150);
+      return;
+    }
+    if (!window.vampireGame) {
+      window.vampireGame = new VampireGame();
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', initGame);
+  } else {
+    initGame();
+  }
 })();
+

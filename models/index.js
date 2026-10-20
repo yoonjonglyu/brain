@@ -16,7 +16,7 @@ class ModelManager {
     try {
       const raw = fs.readFileSync(this.registryPath, 'utf8');
       const registry = JSON.parse(raw);
-      this.defaultModelId = registry.default || 'gemini-2.5-flash';
+      this.defaultModelId = registry.default || 'gemini-3.8-flash';
       const endpoints = registry.endpoints || {};
 
       Object.entries(registry.models).forEach(([id, settings]) => {

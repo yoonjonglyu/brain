@@ -91,11 +91,17 @@ async function runVampireGameTests() {
   }
 
   try {
-    // Check /game
-    const gameRes = await fetchRoute('/game');
-    assert.strictEqual(gameRes.status, 200, '/game must return 200 OK');
-    assert.ok(gameRes.body.includes('BRAIN VAMPIRE SURVIVORS'), '/game must serve game HTML');
-    console.log('    ✅ GET /game -> 200 OK (Served HTML)');
+    // Check /game redirect
+    const gameRedirectRes = await fetchRoute('/game');
+    assert.strictEqual(gameRedirectRes.status, 301, '/game must redirect with 301');
+    assert.strictEqual(gameRedirectRes.headers.location, '/game/', 'Redirect location must be /game/');
+    console.log('    ✅ GET /game -> 301 Redirect to /game/');
+
+    // Check /game/
+    const gameRes = await fetchRoute('/game/');
+    assert.strictEqual(gameRes.status, 200, '/game/ must return 200 OK');
+    assert.ok(gameRes.body.includes('BRAIN VAMPIRE SURVIVORS'), '/game/ must serve game HTML');
+    console.log('    ✅ GET /game/ -> 200 OK (Served HTML)');
 
     // Check /game/game.js
     const jsRes = await fetchRoute('/game/game.js');
