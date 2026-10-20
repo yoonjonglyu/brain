@@ -25,7 +25,11 @@ class CommandHandler {
       },
       '/status': {
         description: 'Show current session status',
-        handler: this.handleStatus.bind(this),
+        handler: async (args, { session, ui }) => {
+          const res = await runner.handleSlashCommand(session, '/status');
+          ui.printMessage(res.output, 'info');
+          return { message: res.output };
+        },
       },
       '/session': {
         description: 'Manage sessions (/session [list|sessionId|delete <id>])',
@@ -48,6 +52,54 @@ class CommandHandler {
         description: 'Reject pending Tier 4 HITL interrupt (/reject [feedback])',
         handler: this.handleReject.bind(this),
       },
+      '/skills': {
+        description: 'Show 7 integrated skills catalog and tools (/skills)',
+        handler: async (args, { session, ui }) => {
+          const res = await runner.handleSlashCommand(session, `/skills ${args.join(' ')}`);
+          ui.printMessage(res.output, 'info');
+          return { message: res.output };
+        },
+      },
+      '/goal': {
+        description: 'Decompose & launch autonomous milestone project (/goal <description>)',
+        handler: async (args, { session, ui }) => {
+          const res = await runner.handleSlashCommand(session, `/goal ${args.join(' ')}`);
+          ui.printMessage(res.output, 'info');
+          return { message: res.output };
+        },
+      },
+      '/tasks': {
+        description: 'List 24/7 assistant background tasks (/tasks)',
+        handler: async (args, { session, ui }) => {
+          const res = await runner.handleSlashCommand(session, `/tasks ${args.join(' ')}`);
+          ui.printMessage(res.output, 'info');
+          return { message: res.output };
+        },
+      },
+      '/task': {
+        description: 'Enqueue background assistant task (/task <title> | <prompt>)',
+        handler: async (args, { session, ui }) => {
+          const res = await runner.handleSlashCommand(session, `/task ${args.join(' ')}`);
+          ui.printMessage(res.output, 'info');
+          return { message: res.output };
+        },
+      },
+      '/briefing': {
+        description: 'Show recent 24/7 assistant briefing log (/briefing)',
+        handler: async (args, { session, ui }) => {
+          const res = await runner.handleSlashCommand(session, `/briefing`);
+          ui.printMessage(res.output, 'info');
+          return { message: res.output };
+        },
+      },
+      '/harness2': {
+        description: 'Google Research Harness² status & domain library (/harness2 [status|domains|guidance|reflect])',
+        handler: async (args, { session, ui }) => {
+          const res = await runner.handleSlashCommand(session, `/harness2 ${args.join(' ')}`);
+          ui.printMessage(res.output, 'info');
+          return { message: res.output };
+        },
+      },
       '/gate': {
         description:
           'Manage Harness deployment gates (/gate [create|approve|reject|status|list|delete] [args])',
@@ -61,18 +113,28 @@ class CommandHandler {
   }
 
   async handleCommand(input, context) {
-    const [cmdName, ...args] = input.split(' ');
+    const trimmed = input.trim();
+    const [cmdName, ...args] = trimmed.split(/\s+/);
     const command = this.commands[cmdName];
 
-    if (!command) {
-      context.ui.printMessage(
-        `Unknown command: ${cmdName}. Type /help for a list of commands.`,
-        'error',
-      );
-      return `Unknown command: ${cmdName}. Type /help for a list of commands.`;
+    if (command) {
+      return await command.handler(args, context);
     }
 
-    return await command.handler(args, context);
+    // Runner 슬래시 커맨드 핸들러로 폴백 연동
+    if (context.session) {
+      const runnerRes = await runner.handleSlashCommand(context.session, trimmed);
+      if (runnerRes) {
+        context.ui.printMessage(runnerRes.output, 'info');
+        return { message: runnerRes.output };
+      }
+    }
+
+    context.ui.printMessage(
+      `Unknown command: ${cmdName}. Type /help for a list of commands.`,
+      'error',
+    );
+    return { message: `Unknown command: ${cmdName}. Type /help for a list of commands.` };
   }
 
   // --- Command Implementations ---

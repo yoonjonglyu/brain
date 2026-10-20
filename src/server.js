@@ -133,6 +133,108 @@ class BrainServer {
       return;
     }
 
+    // GET /v1/skills (7대 통합 스킬북 카탈로그)
+    if (pathname === '/v1/skills' && method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        success: true,
+        skills: runner.listSkills(),
+      }));
+      return;
+    }
+
+    // ── Google Research Harness² API Routes ─────────────────────────────────
+    // GET /v1/harness2/status
+    if (pathname === '/v1/harness2/status' && method === 'GET') {
+      const domainLib = require('../core/domain-library');
+      const spec = require('../core/harness2-spec');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        success: true,
+        components: spec.SUPPORTED_COMPONENTS,
+        domainCount: domainLib.cache.size,
+        domains: Array.from(domainLib.cache.keys()),
+      }));
+      return;
+    }
+
+    // GET /v1/harness2/domains
+    if (pathname === '/v1/harness2/domains' && method === 'GET') {
+      const domainLib = require('../core/domain-library');
+      const domains = Array.from(domainLib.cache.entries()).map(([name, data]) => ({
+        name,
+        lessonsCount: (data.lessons || []).length,
+        description: data.description || '',
+      }));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, domains }));
+      return;
+    }
+
+    // GET /v1/harness2/guidance
+    if (pathname === '/v1/harness2/guidance' && method === 'GET') {
+      const domainLib = require('../core/domain-library');
+      const domain = parsedUrl.query?.domain || 'general';
+      const guidance = domainLib.getDomainGuidance(domain, 20);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, domain, guidance }));
+      return;
+    }
+
+    // POST /v1/harness2/reflect
+    if (pathname === '/v1/harness2/reflect' && method === 'POST') {
+      const domainLib = require('../core/domain-library');
+      const body = await this._parseJsonBody(req);
+      const lesson = domainLib.reflect({
+        taskPrompt: body.taskPrompt || body.lesson || '',
+        resultOutput: body.resultOutput || 'Reflection recorded via API',
+        success: body.success !== false,
+        domain: body.domain || 'general',
+      });
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, lesson }));
+      return;
+    }
+
+    // POST /v1/projects/decompose (자율 장기 프로젝트 마일스톤 분해)
+    if (pathname === '/v1/projects/decompose' && method === 'POST') {
+      const projectOrchestrator = require('../core/project-orchestrator');
+      const body = await this._parseJsonBody(req);
+      if (!body.goal) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Field "goal" is required' }));
+        return;
+      }
+      const plan = projectOrchestrator.decomposeProject(body.goal, {
+        profileId: body.profileId || 'game-developer',
+        autoEnqueue: body.autoEnqueue !== false,
+      });
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, plan }));
+      return;
+    }
+
+    // GET /v1/gateway/status (게이트웨이 및 전체 런타임 상태)
+    if (pathname === '/v1/gateway/status' && method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        success: true,
+        runtime: {
+          uptime: process.uptime(),
+          nodeVersion: process.version,
+          platform: process.platform,
+        },
+        models: {
+          active: modelManager.getActiveModelId(),
+          registered: Array.from(modelManager.models.keys()),
+        },
+        profiles: runner.listProfiles().map(p => p.profileId),
+        skillsCount: runner.listSkills().length,
+        assistant: assistant.getStatus(),
+      }));
+      return;
+    }
+
     // ── Assistant 24/7 Secretary API Routes ─────────────────────────────────
     // GET /v1/assistant/status
     if (pathname === '/v1/assistant/status' && method === 'GET') {
@@ -235,6 +337,25 @@ class BrainServer {
       const message = body.message || body.input || '';
 
       const session = stateManager.loadSession(sessionId);
+      const trimmed = message.trim();
+
+      // 슬래시 명령어 전용 처리 (/skills, /tasks, /goal, /status, /model, /harness2 등)
+      if (trimmed.startsWith('/')) {
+        const cmdRes = await runner.handleSlashCommand(session, trimmed);
+        if (cmdRes) {
+          stateManager.saveSession(session);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            success: true,
+            output: cmdRes.output,
+            isCommand: true,
+            interrupted: false,
+            stats: cmdRes.stats || { apiCalls: 0, tokens: 0 },
+          }));
+          return;
+        }
+      }
+
       const prevHistory = (session.history || []).slice(-3);
 
       const result = await runner.run(session, message, prevHistory);

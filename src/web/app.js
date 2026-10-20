@@ -354,8 +354,10 @@ function updateHeroDescription(profileId) {
     profileDesc.innerHTML = '현재 <strong>Chat 프로파일</strong>이 활성화되어 있습니다. 외부 시스템 변경 없이 순수한 대화 및 전문 조언에 집중합니다.';
   } else if (profileId === 'reviewer') {
     profileDesc.innerHTML = '현재 <strong>Reviewer 프로파일</strong>이 활성화되어 있습니다. 코드 결함 검증, 테스트 생성 및 보안 감사를 전담합니다.';
+  } else if (profileId === 'game-developer') {
+    profileDesc.innerHTML = '현재 <strong>Game Developer 프로파일</strong>이 활성화되어 있습니다. 3D Blender Python 샌드박스와 게임 에셋 파이프라인을 자율 구동합니다.';
   } else {
-    profileDesc.innerHTML = '현재 <strong>Developer 프로파일</strong>이 활성화되어 있습니다. 파일 시스템 및 터미널 샌드박스를 활용한 자율 코딩을 수행할 수 있습니다.';
+    profileDesc.innerHTML = '현재 <strong>Developer 프로파일</strong>이 활성화되어 있습니다. 7대 통합 스킬북(web, git, editor, system, blender, file, shell)을 활용한 자율 코딩을 수행할 수 있습니다.';
   }
 }
 
@@ -363,3 +365,188 @@ function escapeHtml(str) {
   if (!str) return '';
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
+
+// ── Modals & Feature Panels ──────────────────────────────────────────────────
+// 1. Skills Modal
+const skillsModal = document.getElementById('skills-modal');
+const btnOpenSkills = document.getElementById('btn-open-skills');
+const btnCloseSkills = document.getElementById('btn-close-skills');
+const skillsCatalogList = document.getElementById('skills-catalog-list');
+
+if (btnOpenSkills) {
+  btnOpenSkills.addEventListener('click', async () => {
+    skillsModal.style.display = 'flex';
+    try {
+      skillsCatalogList.innerHTML = '<div class="loading-spinner">스킬북 목록 조회 중...</div>';
+      const res = await fetch('/v1/skills');
+      const data = await res.json();
+      if (data.skills && data.skills.length > 0) {
+        skillsCatalogList.innerHTML = data.skills.map(s => `
+          <div class="skill-card">
+            <div class="skill-card-header">
+              <span class="skill-title">${escapeHtml(s.name)}</span>
+              <span class="skill-category">${escapeHtml(s.category)}</span>
+            </div>
+            <div class="skill-desc">${escapeHtml(s.description)}</div>
+            <div class="skill-actions-wrap">
+              ${(s.functions || []).map(f => `<span class="skill-func-chip" title="${escapeHtml(f.description)}">${escapeHtml(f.name)}</span>`).join('')}
+            </div>
+          </div>
+        `).join('');
+      } else {
+        skillsCatalogList.innerHTML = '<div>등록된 스킬북이 없습니다.</div>';
+      }
+    } catch (err) {
+      skillsCatalogList.innerHTML = `<div style="color: #f43f5e;">스킬북 로드 오류: ${err.message}</div>`;
+    }
+  });
+}
+if (btnCloseSkills) {
+  btnCloseSkills.addEventListener('click', () => { skillsModal.style.display = 'none'; });
+}
+
+// 2. Assistant Tasks & Briefings Modal
+const tasksModal = document.getElementById('tasks-modal');
+const btnOpenTasks = document.getElementById('btn-open-tasks');
+const btnCloseTasks = document.getElementById('btn-close-tasks');
+const tasksList = document.getElementById('tasks-list');
+const briefingsList = document.getElementById('briefings-list');
+const assistantStatsBar = document.getElementById('assistant-stats-bar');
+const btnEnqueueTask = document.getElementById('btn-enqueue-task');
+const newTaskTitle = document.getElementById('new-task-title');
+const newTaskPrompt = document.getElementById('new-task-prompt');
+
+async function loadTasksData() {
+  try {
+    const [statusRes, tasksRes, briefingsRes] = await Promise.all([
+      fetch('/v1/assistant/status').then(r => r.json()),
+      fetch('/v1/assistant/tasks').then(r => r.json()),
+      fetch('/v1/assistant/briefings?limit=5').then(r => r.json()),
+    ]);
+
+    if (statusRes.success && assistantStatsBar) {
+      assistantStatsBar.innerHTML = `
+        <span class="meta-tag">워커: ${statusRes.workerRunning ? '🟢 가동 중' : '⚪ 대기'}</span>
+        <span class="meta-tag">대기: ${statusRes.pending}</span>
+        <span class="meta-tag">실행 중: ${statusRes.running}</span>
+        <span class="meta-tag">완료: ${statusRes.completed}</span>
+        <span class="meta-tag">실패: ${statusRes.failed}</span>
+      `;
+    }
+
+    if (tasksRes.tasks && tasksList) {
+      if (tasksRes.tasks.length === 0) {
+        tasksList.innerHTML = '<div style="padding: 12px; color: var(--text-muted);">현재 큐에 등록된 태스크가 없습니다.</div>';
+      } else {
+        tasksList.innerHTML = tasksRes.tasks.map(t => `
+          <div class="task-item-row">
+            <div>
+              <strong>${escapeHtml(t.title)}</strong>
+              <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(t.profileId)} | 우선순위: ${escapeHtml(t.priority)}</div>
+            </div>
+            <span class="task-badge-status task-status-${t.status}">${t.status}</span>
+          </div>
+        `).join('');
+      }
+    }
+
+    if (briefingsRes.briefings && briefingsList) {
+      if (briefingsRes.briefings.length === 0) {
+        briefingsList.innerHTML = '<div style="padding: 12px; color: var(--text-muted);">아직 완료된 브리핑 내역이 없습니다.</div>';
+      } else {
+        briefingsList.innerHTML = briefingsRes.briefings.map(b => `
+          <div class="briefing-card">
+            <div class="briefing-card-head">
+              <span><strong>${escapeHtml(b.title)}</strong></span>
+              <span>${b.timestamp ? b.timestamp.slice(11, 19) : ''}</span>
+            </div>
+            <div class="briefing-card-summary">${escapeHtml(b.summary || '')}</div>
+          </div>
+        `).join('');
+      }
+    }
+  } catch (err) {
+    console.error('Failed to load tasks data:', err);
+  }
+}
+
+if (btnOpenTasks) {
+  btnOpenTasks.addEventListener('click', () => {
+    tasksModal.style.display = 'flex';
+    loadTasksData();
+  });
+}
+if (btnCloseTasks) {
+  btnCloseTasks.addEventListener('click', () => { tasksModal.style.display = 'none'; });
+}
+if (btnEnqueueTask) {
+  btnEnqueueTask.addEventListener('click', async () => {
+    const title = newTaskTitle.value.trim();
+    const prompt = newTaskPrompt.value.trim() || title;
+    if (!title) return alert('태스크 제목을 입력하세요.');
+
+    try {
+      const res = await fetch('/v1/assistant/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, prompt, priority: 'high' }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        newTaskTitle.value = '';
+        newTaskPrompt.value = '';
+        loadTasksData();
+        appendSystemMessage(`📋 태스크 등록 완료: [${title}]`);
+      }
+    } catch (err) {
+      alert('태스크 등록 실패: ' + err.message);
+    }
+  });
+}
+
+// 3. Harness² Modal
+const harness2Modal = document.getElementById('harness2-modal');
+const btnOpenHarness2 = document.getElementById('btn-open-harness2');
+const btnCloseHarness2 = document.getElementById('btn-close-harness2');
+const harness2DomainsList = document.getElementById('harness2-domains-list');
+
+if (btnOpenHarness2) {
+  btnOpenHarness2.addEventListener('click', async () => {
+    harness2Modal.style.display = 'flex';
+    try {
+      harness2DomainsList.innerHTML = '<div class="loading-spinner">도메인 라이브러리 조회 중...</div>';
+      const res = await fetch('/v1/harness2/domains');
+      const data = await res.json();
+
+      if (data.domains && data.domains.length > 0) {
+        let html = '';
+        for (const dom of data.domains) {
+          const guideRes = await fetch(`/v1/harness2/guidance?domain=${encodeURIComponent(dom.name)}`);
+          const guideData = await guideRes.json();
+          const lessons = guideData.guidance || [];
+
+          html += `
+            <div class="domain-card">
+              <div class="domain-card-head">
+                <span class="domain-title">🌐 [${escapeHtml(dom.name)}]</span>
+                <span class="skill-category">${dom.lessonsCount}개 실증 교훈</span>
+              </div>
+              <div class="lessons-wrap">
+                ${lessons.length > 0 ? lessons.map((l, i) => `<div class="lesson-item">${i + 1}. ${escapeHtml(l)}</div>`).join('') : '<div class="lesson-item" style="color: var(--text-muted);">축적된 교훈이 없습니다.</div>'}
+              </div>
+            </div>
+          `;
+        }
+        harness2DomainsList.innerHTML = html;
+      } else {
+        harness2DomainsList.innerHTML = '<div style="padding: 12px; color: var(--text-muted);">현재 축적된 도메인 라이브러리가 없습니다.</div>';
+      }
+    } catch (err) {
+      harness2DomainsList.innerHTML = `<div style="color: #f43f5e;">도메인 라이브러리 로드 실패: ${err.message}</div>`;
+    }
+  });
+}
+if (btnCloseHarness2) {
+  btnCloseHarness2.addEventListener('click', () => { harness2Modal.style.display = 'none'; });
+}
+

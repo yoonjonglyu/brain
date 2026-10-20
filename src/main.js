@@ -40,11 +40,19 @@ const main = async () => {
 
   ctx.session = await runner.initialize();
 
-  const activeModel = ctx.session.context.model || ctx.session.context.activeModel || 'unknown';
+  const assistant = require('../core/assistant');
+  assistant.startWorker(runner);
+
+  const formatPrompt = (session) => {
+    const model = session.context.model || session.context.activeModel || 'unknown';
+    const profile = session.profile?.profileId || 'developer';
+    return `[${model} | ${profile}]: Brain > `;
+  };
+
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout,
-    prompt: `[${activeModel}]: Brain > `,
+    prompt: formatPrompt(ctx.session),
   });
 
   ui.printWelcome(handlers.commands);
@@ -58,12 +66,14 @@ const main = async () => {
       return;
     }
 
-    if (input.toLowerCase() === 'exit') process.exit(0);
+    if (input.toLowerCase() === 'exit') {
+      assistant.stopWorker();
+      process.exit(0);
+    }
 
     if (input.startsWith('/')) {
       await command(input, ctx);
-      const model = ctx.session.context.model || ctx.session.context.activeModel || 'unknown';
-      rl.setPrompt(`[${model}]: Brain > `);
+      rl.setPrompt(formatPrompt(ctx.session));
     } else {
       ui.printMessage('Thinking...', 'thinking');
 

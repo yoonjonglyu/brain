@@ -10,13 +10,15 @@ const HarnessGateway = require('../gateway');
 const config = require('../config');
 const stateManager = require('../state');
 const logger = require('../log');
+const assistant = require('../core/assistant');
 
 async function main() {
   console.log('🚀 [Gateway Runner] Starting Brain Harness Gateway Daemon (v2.0)...');
 
-  // 1. 하네스 런타임 초기화
+  // 1. 하네스 런타임 초기화 및 24/7 비서 백그라운드 워커 기동
   await runner.initialize();
-  console.log('[Gateway Runner] Harness Runtime & Models initialized.');
+  assistant.startWorker(runner);
+  console.log('[Gateway Runner] Harness Runtime & Models initialized. 24/7 Assistant Worker running.');
 
   // 2. 선택적 설정값 안전 추출 유틸
   const getConfig = (key, defaultValue = undefined) => {
@@ -110,7 +112,7 @@ async function main() {
         }
 
         // 미등록 커맨드 처리 안내
-        return `❓ 알 수 없는 명령어입니다: ${cmdInput}\n사용 가능한 명령어: /profile, /switch, /model, /status, /clear, /help`;
+        return `❓ 알 수 없는 명령어입니다: ${cmdInput}\n사용 가능한 명령어: /profile, /switch, /model, /status, /skills, /goal, /tasks, /task, /briefing, /harness2, /clear, /help`;
       },
     );
   }
@@ -128,6 +130,7 @@ async function main() {
       const shutdown = async (signal) => {
         console.log(`\n[Gateway Runner] Received ${signal}, shutting down gateway...`);
         try {
+          assistant.stopWorker();
           if (gateway.Providers?.telegram) {
             await gateway.Providers.telegram.stop();
           }

@@ -428,13 +428,35 @@ class BrainRunner {
       };
     }
 
-    // 10. /help
+    // 10. /skills (7대 통합 스킬북 카탈로그 조회)
+    if (cmd === '/skills') {
+      const skillbook = require('../skillbook');
+      const allSkills = skillbook.listSkills ? skillbook.listSkills() : [];
+      const activeSkills = session.context?.skills || [];
+      const skillList = allSkills.map(s => {
+        const isActive = activeSkills.includes(s.name);
+        const marker = isActive ? '🟢 [활성]' : '⚪ [비활성]';
+        const funcs = s.functions.map(f => f.name).join(', ');
+        return `${marker} ${s.name} (${s.category}): ${s.description}\n   └ 액션: [${funcs}]`;
+      }).join('\n');
+
+      return {
+        output: `=== Brain 7대 통합 스킬북 (Harness² & Hermes 기반) ===\n` +
+          `현재 활성 프로파일 [${session.profile?.profileId || 'developer'}] 바인딩 스킬: [${activeSkills.join(', ')}]\n\n` +
+          `${skillList}\n\n` +
+          `프로파일별 스킬 세분화: /profile list`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    // 11. /help
     if (cmd === '/help') {
       return {
         output: `=== Brain Agent 지원 명령어 ===\n` +
           `• /profile [list|<id>] - 에이전트 프로파일 전환 및 목록 확인\n` +
           `• /model [list|<id>]   - 모델 변경 및 사용 가능한 모델 목록 확인\n` +
           `• /status              - 현재 에이전트 상태 및 메모리 확인\n` +
+          `• /skills              - 7대 통합 스킬북 카탈로그 및 활성 도구 확인\n` +
           `• /goal <목표>         - 장기 프로젝트 5단계 자율 마일스톤 분해 및 착수\n` +
           `• /tasks               - 24/7 비서 태스크 큐 현황 조회\n` +
           `• /task <제목> | <내용> - 비서에게 백그라운드 태스크 지시\n` +
@@ -448,6 +470,14 @@ class BrainRunner {
     }
 
     return null;
+  }
+
+  /**
+   * 전체 스킬북 카탈로그 반환
+   */
+  listSkills() {
+    const skillbook = require('../skillbook');
+    return skillbook.listSkills ? skillbook.listSkills() : [];
   }
 }
 

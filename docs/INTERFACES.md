@@ -66,31 +66,54 @@ Tier 4 고위험 도구 실행 감지 시 콘솔 입력을 일시 정지하고 �
 - `y` / `yes` 입력 시: 하네스에 승인 신호 전달 후 파일 삭제 진행.
 - `n` / `Enter` (기본값) / 30초 무응답: 거절 신호 전달 및 피드백 주입.
 
+### 2.4 CLI 슬래시 커맨드 생태계
+- `[<model> | <profile>]: Brain > ` 프롬프트 실시간 동적 표시.
+- `/skills`: 7대 통합 스킬북(`file`, `shell`, `blender`, `web`, `git`, `editor`, `system`) 카탈로그 및 활성 도구 출력.
+- `/goal <설명>`: 장기 자율 프로젝트를 5단계 마일스톤으로 분해하여 24/7 비서 큐에 자동 등록.
+- `/tasks`: 24시간 비서 워커 가동 상태 및 태스크 큐 현황 조회.
+- `/task <제목> | <내용>`: 백그라운드 태스크 수동 등록.
+- `/briefing`: 최근 비서 업무 완료 브리핑 목록 조회.
+- `/harness2 [status|domains|guidance|reflect]`: Google Research Harness² 8대 컴포넌트 및 도메인 라이브러리 조회.
+- `/profile [list|<id>]`: 에이전트 프로파일 전환.
+- `/model [list|<id>]`: 활성 LLM 모델 변경.
+- `/status`: 현재 세션, 메모리, 토큰 상태 출력.
+- `/approve [사유]` & `/reject [사유]`: Tier 4 HITL 인터럽트 승인/거절.
+
 ---
 
-## 3. Web UI Client 세부 설계 (`interfaces/web/`)
+## 3. Web UI Client 세부 설계 (`interfaces/web/` / `src/web/`)
 
-Web UI는 일반 사용자 및 협업 환경을 위한 모던 SPA(Single Page Application) 인터페이스입니다.
+Web UI는 일반 사용자 및 협업 환경을 위한 모던 SPA(Single Page Application) 대시보드 인터페이스입니다.
 
 ### 3.1 컴포넌트 계층 트리 (Component Hierarchy)
 ```
 <AppLayout>
-├── <Sidebar>
-│   ├── <SessionList> (과거 대화 세션 목록, 삭제/이름변경)
-│   └── <ProfileSelector> (전문가 코더 ↔ 캐릭터 챗 ↔ 유틸리티 전환 드롭다운)
-├── <MainChatContainer>
-│   ├── <ChatHeader> (현재 프로파일 배지, 사용 중인 모델, 토큰/비용 게이지)
-│   ├── <MessageList>
-│   │   ├── <UserBubble> (사용자 질문)
-│   │   └── <AssistantBubble>
-│   │       ├── <ThinkingAccordion> (접이식 모델 내부 추론 뷰어)
-│   │       ├── <ToolExecutionCard> (도구 파라미터, 실행 시간, 성공/실패 배지)
-│   │       │   └── <CodeDiffViewer> (파일 수정 전/후 인라인 Diff 렌더링)
-│   │       └── <MarkdownRenderer> (수식, 코드 블록 복사 버튼 포함)
-│   └── <InputArea>
-│       ├── <PromptTextarea> (자동 줄바꿈 텍스트 입력창)
-│       └── <ActionBar> (파일 첨부, 플랜 모드 토글, 전송/중단 버튼)
-└── <HITLApprovalModal> (Tier 4 작업 감지 시 활성화되는 승인 팝업)
+├── <TopHeader>
+│   ├── <BrandLogo> (Brain Agent v2.0 배지)
+│   ├── <ProfileSelector> (developer, game-developer, chat, reviewer)
+│   ├── <ModelSelector> (gemini-3.8-flash, gemma4-26b)
+│   ├── <HeaderButtons>
+│   │   ├── <BtnSkillsModal> (🛠️ 7대 스킬북 카탈로그 모달)
+│   │   ├── <BtnTasksModal> (📋 24/7 비서 업무 큐 및 브리핑 모달)
+│   │   └── <BtnHarness2Modal> (🧠 Harness² 도메인 라이브러리 모달)
+│   ├── <SessionBadge> & <LiveTokenBadge> (실시간 누적 토큰 계량)
+│   └── <ResetButton>
+├── <MainChatWorkspace>
+│   ├── <WelcomeCard>
+│   │   └── <QuickTags> (/goal 3D 블렌더 착수, /skills, /tasks, /harness2)
+│   └── <MessageStream>
+│       ├── <UserBubble>
+│       └── <AgentBubble>
+│           ├── <ThinkingAccordion> (사고 과정 접기/펼치기)
+│           ├── <ToolInvocationCard> (도구 호출 파라미터 및 실행 상태)
+│           └── <MessageMetaTags> (API Calls, 토큰 사용량)
+├── <FloatingPromptDock>
+│   └── <UserInputTextarea> & <BtnSend> (슬래시 커맨드 자동 인터셉션)
+└── <Modals>
+    ├── <HITLApprovalModal> (Tier 4 고위험 작업 승인/거절 팝업)
+    ├── <SkillsCatalogModal> (7대 스킬 상세 액션 카드 그리드)
+    ├── <AssistantTasksModal> (24/7 비서 태스크 큐 및 브리핑 원장)
+    └── <Harness2Modal> (8대 컴포넌트 및 도메인 지식 라이브러리)
 ```
 
 ### 3.2 Web HITL 승인 모달 UX 규격

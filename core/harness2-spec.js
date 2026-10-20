@@ -119,4 +119,15 @@ class HarnessSpec {
   }
 }
 
+HarnessSpec.SUPPORTED_COMPONENTS = [
+  'c1_prompt',
+  'c2_guards',
+  'c3_memory',
+  'c4_skills',
+  'c5_tool_guidance',
+  'c6_scripts',
+  'c7_subagents',
+  'c8_plugins',
+];
+
 module.exports = HarnessSpec;

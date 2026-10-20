@@ -33,4 +33,25 @@ skills.getFunctionMetadata = (skillName, functionName) => {
   return skill.functions.find((f) => f.name === functionName) || null;
 };
 
+skills.listSkills = () => {
+  const reserved = new Set(['run', 'getFunctionMetadata', 'listSkills']);
+  return Object.keys(skills)
+    .filter((k) => !reserved.has(k))
+    .map((name) => {
+      const item = skills[name];
+      return {
+        name: item.name || name,
+        description: item.description || '',
+        category: item.category || 'general',
+        functions: (item.functions || []).map((f) => ({
+          name: f.name,
+          description: f.description || '',
+          tier: f.tier || 1,
+          parameters: f.parameters || {},
+        })),
+      };
+    });
+};
+
 module.exports = skills;
+

@@ -66,11 +66,31 @@ Brain Gateway는 시스템의 **외부 접점(Ingress Perimeter)**을 총괄하�
 - **`DELETE /v1/sessions/:id`**: 세션 아카이브 및 삭제.
 
 ### 2.3 3) 인간 개입(HITL) 승인 엔드포인트
-- **`POST /v1/approvals/:interruptId`**
-  - Body: `{ "approved": true, "reason": "사용자 승인 완료" }`
-  - 게이트웨이가 하네스의 `resume(token, approved)` 메서드로 즉시 신호 전달.
+- **`POST /v1/sessions/:id/approve`**
+  - Body: `{ "interruptId": "int-1234", "approved": true, "feedback": "사용자 승인 완료" }`
+  - 게이트웨이가 하네스의 `runner.resume(session, interruptId, approved, feedback)` 메서드로 즉시 신호 전달.
+
+### 2.4 4) 도구 생태계 및 7대 스킬북 엔드포인트
+- **`GET /v1/skills`**: 현재 시스템에 로드된 7대 통합 스킬북(`file`, `shell`, `blender`, `web`, `git`, `editor`, `system`)의 메타데이터 및 허용 액션 목록 반환.
+
+### 2.5 5) Google Research Harness² 재귀 하네싱 엔드포인트
+- **`GET /v1/harness2/status`**: 8대 수정 가능 컴포넌트(c1..c8) 및 도메인 라이브러리 상태 반환.
+- **`GET /v1/harness2/domains`**: 실증 경험이 축적된 도메인 라이브러리 목록 반환.
+- **`GET /v1/harness2/guidance?domain=<name>`**: 특정 도메인의 실증 성공 패턴 및 교훈 목록 반환.
+- **`POST /v1/harness2/reflect`**: 새로운 작업 결과 및 도메인 교훈 영속화.
+
+### 2.6 6) 24/7 비서 및 자율 프로젝트 오케스트레이션 엔드포인트
+- **`GET /v1/assistant/status`**: 24시간 백그라운드 워커 가동 상태 및 큐 통계 반환.
+- **`GET /v1/assistant/tasks`**: 큐에 등록된 태스크 목록(pending/running/completed/failed) 반환.
+- **`POST /v1/assistant/tasks`**: 신규 백그라운드 태스크 등록.
+- **`GET /v1/assistant/briefings`**: 비서 완료 브리핑 원장 반환.
+- **`POST /v1/projects/decompose`**: 장기 목표(Goal)를 5단계 자율 마일스톤 태스크로 분해하여 큐에 자동 등록.
+
+### 2.7 7) 게이트웨이 및 런타임 진단
+- **`GET /v1/gateway/status`**: 업타임, 활성 모델, 프로파일, 7대 스킬 수, 비서 워커 상태 통합 반환.
 
 ---
+
 
 ## 4. 메신저 연동 승인 워크플로우 (Telegram & Slack Gateway)
 

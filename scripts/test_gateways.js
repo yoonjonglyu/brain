@@ -1,0 +1,150 @@
+// scripts/test_gateways.js
+// Brain Web & CLI Gateway Integration Verification Test Suite
+
+'use strict';
+const assert = require('assert');
+const http = require('http');
+const BrainServer = require('../src/server');
+const handlers = require('../src/cli-handlers');
+const runner = require('../core/runner');
+const stateManager = require('../state');
+
+function fetchJson(url, options = {}) {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const req = http.request(
+      {
+        hostname: parsed.hostname,
+        port: parsed.port,
+        path: parsed.pathname + parsed.search,
+        method: options.method || 'GET',
+        headers: options.headers || {},
+      },
+      (res) => {
+        let body = '';
+        res.on('data', (c) => (body += c));
+        res.on('end', () => {
+          try {
+            resolve({ status: res.statusCode, data: JSON.parse(body) });
+          } catch (e) {
+            resolve({ status: res.statusCode, body });
+          }
+        });
+      }
+    );
+    req.on('error', reject);
+    if (options.body) {
+      req.write(typeof options.body === 'string' ? options.body : JSON.stringify(options.body));
+    }
+    req.end();
+  });
+}
+
+async function run() {
+  console.log('🧪 [Test Suite] Starting Web & CLI Gateway Verification...');
+
+  // 1. CLI Gateway Tests
+  console.log('\n🖥️ 1. Testing Command Line Gateway (/skills, /tasks, /harness2, /status)...');
+  const session = await runner.initialize();
+  const mockContext = {
+    session,
+    currentSessionId: 'test-cli-session',
+    stateManager,
+    ui: {
+      printMessage: () => {},
+    },
+  };
+
+  const skillsRes = await handlers.handleCommand('/skills', mockContext);
+  assert(skillsRes.message.includes('7대 통합 스킬북'), 'CLI /skills must output 7 integrated skills');
+  console.log('    ✅ CLI /skills command verified');
+
+  const tasksRes = await handlers.handleCommand('/tasks', mockContext);
+  assert(tasksRes.message.includes('24/7 비서 태스크 현황'), 'CLI /tasks must output assistant status');
+  console.log('    ✅ CLI /tasks command verified');
+
+  const harness2Res = await handlers.handleCommand('/harness2', mockContext);
+  assert(harness2Res.message.includes('Harness²'), 'CLI /harness2 must output Harness² status');
+  console.log('    ✅ CLI /harness2 command verified');
+
+  const statusRes = await handlers.handleCommand('/status', mockContext);
+  assert(statusRes.message.includes('현재 세션 및 에이전트 상태'), 'CLI /status must output session status');
+  console.log('    ✅ CLI /status command verified');
+
+  // 2. Web Gateway (BrainServer) Tests
+  console.log('\n🌐 2. Testing Web Gateway Server & API Endpoints...');
+  const TEST_PORT = 49210;
+  const server = new BrainServer(TEST_PORT);
+  await server.start();
+
+  try {
+    // Health check
+    const health = await fetchJson(`http://localhost:${TEST_PORT}/v1/health`);
+    assert.strictEqual(health.status, 200);
+    assert.strictEqual(health.data.status, 'healthy');
+    console.log('    ✅ GET /v1/health verified');
+
+    // Skills API
+    const skillsApi = await fetchJson(`http://localhost:${TEST_PORT}/v1/skills`);
+    assert.strictEqual(skillsApi.status, 200);
+    assert(Array.isArray(skillsApi.data.skills), 'Skills must be an array');
+    const skillNames = skillsApi.data.skills.map((s) => s.name);
+    assert(skillNames.includes('editor'), 'Must include editor skill');
+    assert(skillNames.includes('git'), 'Must include git skill');
+    assert(skillNames.includes('web'), 'Must include web skill');
+    assert(skillNames.includes('system'), 'Must include system skill');
+    console.log(`    ✅ GET /v1/skills verified (${skillNames.length} skills: [${skillNames.join(', ')}])`);
+
+    // Harness2 APIs
+    const h2Status = await fetchJson(`http://localhost:${TEST_PORT}/v1/harness2/status`);
+    assert.strictEqual(h2Status.status, 200);
+    assert(Array.isArray(h2Status.data.components), 'Components must be array');
+    console.log('    ✅ GET /v1/harness2/status verified');
+
+    const h2Domains = await fetchJson(`http://localhost:${TEST_PORT}/v1/harness2/domains`);
+    assert.strictEqual(h2Domains.status, 200);
+    assert(Array.isArray(h2Domains.data.domains), 'Domains must be array');
+    console.log(`    ✅ GET /v1/harness2/domains verified (${h2Domains.data.domains.length} domains)`);
+
+    // Gateway Status API
+    const gwStatus = await fetchJson(`http://localhost:${TEST_PORT}/v1/gateway/status`);
+    assert.strictEqual(gwStatus.status, 200);
+    assert(gwStatus.data.skillsCount >= 7, 'Skills count must be at least 7');
+    console.log('    ✅ GET /v1/gateway/status verified');
+
+    // Slash command interception in chat API
+    const chatCmdRes = await fetchJson(`http://localhost:${TEST_PORT}/v1/sessions/test-web/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: { message: '/skills' },
+    });
+    assert.strictEqual(chatCmdRes.status, 200);
+    assert.strictEqual(chatCmdRes.data.isCommand, true);
+    assert(chatCmdRes.data.output.includes('7대 통합 스킬북'), 'Must return skills output directly without calling LLM');
+    console.log('    ✅ POST /v1/sessions/:id/chat slash command interceptor verified');
+
+    // Static HTML serving
+    const htmlRes = await new Promise((resolve) => {
+      http.get(`http://localhost:${TEST_PORT}/`, (res) => {
+        let text = '';
+        res.on('data', (c) => (text += c));
+        res.on('end', () => resolve({ status: res.statusCode, text }));
+      });
+    });
+    assert.strictEqual(htmlRes.status, 200);
+    assert(htmlRes.text.includes('btn-open-skills'), 'HTML must include skills modal trigger');
+    assert(htmlRes.text.includes('btn-open-tasks'), 'HTML must include tasks modal trigger');
+    assert(htmlRes.text.includes('btn-open-harness2'), 'HTML must include harness2 modal trigger');
+    console.log('    ✅ Static Web Dashboard index.html verified');
+  } finally {
+    server.stop();
+  }
+
+  console.log('\n🎉 [Success] All Web and CLI Gateway tests passed cleanly!');
+  process.exit(0);
+}
+
+run().catch((err) => {
+  console.error('❌ Test failed:', err);
+  process.exit(1);
+});
