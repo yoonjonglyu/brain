@@ -14,6 +14,7 @@ const runner = require('../core/runner');
 const stateManager = require('../state');
 const contextManager = require('../core/context');
 const modelManager = require('../models');
+const assistant = require('../core/assistant');
 
 class BrainServer {
   constructor(port = 3000) {
@@ -27,12 +28,16 @@ class BrainServer {
     await runner.initialize();
     logger.info(`[BrainServer] Runtime initialized.`);
 
+    // 24/7 자율 비서 태스크 워커 기동
+    assistant.startWorker(runner);
+
     this.server = http.createServer((req, res) => this.handleRequest(req, res));
     this.server.listen(this.port, () => {
       logger.info(`🚀 [BrainServer] Web Dashboard & API Server live at: http://localhost:${this.port}`);
       console.log(`\n========================================================`);
       console.log(`🌐 Brain Agent Web Dashboard: http://localhost:${this.port}`);
       console.log(`📡 REST API & HITL Broker:    http://localhost:${this.port}/v1/`);
+      console.log(`🤖 24/7 Secretary Worker:     Running in background`);
       console.log(`========================================================\n`);
     });
 
@@ -40,6 +45,7 @@ class BrainServer {
   }
 
   stop() {
+    assistant.stopWorker();
     if (this.server) {
       this.server.close();
       logger.info(`[BrainServer] Server stopped.`);
@@ -123,6 +129,73 @@ class BrainServer {
       res.end(JSON.stringify({
         profiles: runner.listProfiles(),
         activeProfile: config.get('default.profile', 'developer'),
+      }));
+      return;
+    }
+
+    // ── Assistant 24/7 Secretary API Routes ─────────────────────────────────
+    // GET /v1/assistant/status
+    if (pathname === '/v1/assistant/status' && method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, ...assistant.getStatus() }));
+      return;
+    }
+
+    // GET /v1/assistant/tasks
+    if (pathname === '/v1/assistant/tasks' && method === 'GET') {
+      const statusFilter = parsedUrl.query?.status;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        success: true,
+        tasks: assistant.listTasks(statusFilter ? { status: statusFilter } : {}),
+      }));
+      return;
+    }
+
+    // POST /v1/assistant/tasks
+    if (pathname === '/v1/assistant/tasks' && method === 'POST') {
+      const body = await this._parseJsonBody(req);
+      if (!body.title) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Task title is required' }));
+        return;
+      }
+      const task = assistant.enqueueTask({
+        title: body.title,
+        prompt: body.prompt || body.title,
+        profileId: body.profileId || 'developer',
+        priority: body.priority || 'normal',
+        scheduledAt: body.scheduledAt || null,
+        metadata: body.metadata || {},
+      });
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, task }));
+      return;
+    }
+
+    // POST /v1/assistant/tasks/:id/cancel
+    const taskCancelMatch = pathname.match(/^\/v1\/assistant\/tasks\/([^/]+)\/cancel$/);
+    if (taskCancelMatch && method === 'POST') {
+      const taskId = taskCancelMatch[1];
+      const body = await this._parseJsonBody(req);
+      const task = assistant.cancelTask(taskId, body.reason || 'User cancelled via API');
+      if (task) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, task }));
+      } else {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: `Task [${taskId}] not found` }));
+      }
+      return;
+    }
+
+    // GET /v1/assistant/briefings
+    if (pathname === '/v1/assistant/briefings' && method === 'GET') {
+      const limit = parseInt(parsedUrl.query?.limit || '10', 10);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        success: true,
+        briefings: assistant.getBriefings(limit),
       }));
       return;
     }

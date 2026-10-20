@@ -253,13 +253,76 @@ class BrainRunner {
       return this.resume(session, session.interrupted.interruptId, isApproved, args.join(' '));
     }
 
-    // 6. /help
+    // 6. /task & /tasks (비서 태스크 큐 관리)
+    if (cmd === '/tasks') {
+      const assistant = require('./assistant');
+      const status = assistant.getStatus();
+      const list = assistant.listTasks().slice(0, 10);
+      const rows = list.map(t => `• [${t.status.toUpperCase()}] (${t.priority}) ${t.title} [${t.id}]`).join('\n');
+      return {
+        output: `=== 24/7 비서 태스크 현황 ===\n` +
+          `• 워커 상태: ${status.workerRunning ? '🟢 가동 중' : '⚪ 대기 중'}\n` +
+          `• 대기: ${status.pending} | 실행 중: ${status.running} | 완료: ${status.completed} | 실패: ${status.failed}\n\n` +
+          `[최근 태스크 목록]\n${rows || '등록된 태스크가 없습니다.'}\n\n` +
+          `태스크 등록: /task <제목> | <실행할 프롬프트>`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (cmd === '/task') {
+      const assistant = require('./assistant');
+      const rest = args.join(' ').trim();
+      if (!rest) {
+        return {
+          output: `사용법: /task <태스크 제목> | <실행할 내용 및 프롬프트>`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const parts = rest.split('|');
+      const title = parts[0].trim();
+      const prompt = parts.length > 1 ? parts.slice(1).join('|').trim() : title;
+      const currentProfile = session.profile?.profileId || 'developer';
+
+      const task = assistant.enqueueTask({
+        title,
+        prompt,
+        profileId: currentProfile,
+        priority: 'high',
+      });
+
+      return {
+        output: `📋 [비서 업무 접수 완료] 태스크가 큐에 등록되었습니다.\n• ID: ${task.id}\n• 제목: ${task.title}\n• 프로파일: ${task.profileId}\n• 우선순위: ${task.priority}\n\n백그라운드에서 순차적으로 자율 실행됩니다. 현황 확인: /tasks`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    // 7. /briefing (비서 업무 브리핑)
+    if (cmd === '/briefing') {
+      const assistant = require('./assistant');
+      const briefings = assistant.getBriefings(5);
+      if (briefings.length === 0) {
+        return {
+          output: `📋 등록된 비서 업무 브리핑 내역이 없습니다.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const list = briefings.map(b => `• [${b.timestamp.slice(11, 19)}] ${b.title} (${b.status}): ${b.summary.slice(0, 120)}... (🪙 ${b.tokens} tokens)`).join('\n');
+      return {
+        output: `=== 24/7 비서 업무 완료 브리핑 ===\n${list}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    // 8. /help
     if (cmd === '/help') {
       return {
         output: `=== Brain Agent 지원 명령어 ===\n` +
           `• /profile [list|<id>] - 에이전트 프로파일 전환 및 목록 확인\n` +
           `• /model [list|<id>]   - 모델 변경 및 사용 가능한 모델 목록 확인\n` +
           `• /status              - 현재 에이전트 상태 및 메모리 확인\n` +
+          `• /tasks               - 24/7 비서 태스크 큐 현황 조회\n` +
+          `• /task <제목> | <내용> - 비서에게 백그라운드 태스크 지시\n` +
+          `• /briefing            - 최근 비서 업무 브리핑 내역 확인\n` +
           `• /clear               - 대화 기록 및 컨텍스트 초기화\n` +
           `• /approve [사유]      - HITL 고위험 작업 승인\n` +
           `• /reject [사유]       - HITL 고위험 작업 거절`,

@@ -23,6 +23,7 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
 | **[`CONFIG.md`](./CONFIG.md)** | **Configuration** | 5단계 계층형 오버라이드, Zod 부팅 검증, 시크릿 마스킹, 핫 리로딩 |
 | **[`LOGGING.md`](./LOGGING.md)** | **Observability** | 분산 추적(Distributed Tracing), 보안 감사 로그(Audit), 실시간 메트릭 |
 | **[`GATEWAY.md`](./GATEWAY.md)** | **Ingress Gateway** | 외부 API 게이트웨이, SSE/WebSocket 정규화, 텔레그램/슬랙 승인 연동 |
+| **[`SECRETARY.md`](./SECRETARY.md)** | **Autonomous Secretary** | 24/7 상시 백그라운드 워커, 우선순위 태스크 큐, 자율 브리핑 원장 |
 | **[`google-harness2.md`](./google-harness2.md)** | **Research Reference** | Google Research Harness²(재귀적 에이전트 하네싱) 심층 분석 및 Brain 비교 |
 
 ---
@@ -46,3 +47,9 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
 4. **Phase 4: 멀티채널 서빙 및 모던 Web Dashboard (Completed ✅)**
    - 모던 웹 대시보드 SPA (`src/web/` - 다크모드/글래스모피즘, 실시간 스트리밍, 대화형 HITL 승인 모달)
    - 멀티채널 HTTP 게이트웨이 서버 (`src/server.js` - REST API, SSE 스트리밍, 프로파일 전환, `pnpm serve`)
+
+5. **Phase 5: 24/7 비서 엔진 & 자율 프로젝트 구현 (In Progress 🚀)**
+   - 24시간 백그라운드 태스크 워커 및 브리핑 원장 ([`SECRETARY.md`](./SECRETARY.md))
+   - 슬래시 명령어 통합 (`/tasks`, `/task`, `/briefing`)
+   - Three.js & Blender 프로시저럴 3D 뱀파이어 서바이벌 게임 자율 구현
+
