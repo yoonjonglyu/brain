@@ -5,7 +5,7 @@
   "description": "3D 그래픽스, Blender 파이프라인, 게임 엔진 설계 및 자율 게임 개발 특화 서비스",
 
   "role": "coder",
-  "skills": ["file", "shell", "blender"],
+  "skills": ["file", "shell", "blender", "editor", "git", "web", "system"],
   "templates": ["code-generation", "code-edit", "make-plan"],
   "defaultTemplate": "code-generation",
   "guards": ["safety", "coding"],

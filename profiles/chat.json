@@ -5,7 +5,7 @@
   "description": "도구 없이 순수 자연어 추론과 대화에 집중하는 상담/챗 서비스",
 
   "role": "manager",
-  "skills": [],
+  "skills": ["web", "system"],
   "templates": ["general-chat"],
   "defaultTemplate": "general-chat",
   "guards": ["safety"],

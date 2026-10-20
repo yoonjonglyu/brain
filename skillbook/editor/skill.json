@@ -1,0 +1,54 @@
+{
+  "name": "editor",
+  "version": "1.0.0",
+  "description": "Precision code editing, grep code search, and sandboxed inline REPL execution skill inspired by Hermes Agent and Harness2.",
+  "functions": [
+    {
+      "name": "grepSearchAsync",
+      "description": "Find exact patterns or regex matches across files in the workspace with line numbers and snippets.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "description": "Search term or regex pattern" },
+          "searchPath": { "type": "string", "description": "Subdirectory or file to search (default: workspace root)" },
+          "isRegex": { "type": "boolean", "description": "Treat query as regex (default: false)" },
+          "caseInsensitive": { "type": "boolean", "description": "Case-insensitive matching (default: true)" },
+          "maxMatches": { "type": "number", "description": "Maximum match items to return (default: 30)" }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "replaceInFileAsync",
+      "description": "Targeted search & replace of a specific code block in a file without overwriting the entire file.",
+      "riskTier": 3,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filePath": { "type": "string", "description": "Target file path to modify" },
+          "targetContent": { "type": "string", "description": "Exact text/lines to find and replace" },
+          "replacementContent": { "type": "string", "description": "New replacement content" }
+        },
+        "required": ["filePath", "targetContent", "replacementContent"]
+      }
+    },
+    {
+      "name": "executeSnippetAsync",
+      "description": "Execute inline JavaScript (Node.js) or Python code in a sandboxed process to evaluate algorithms, calculate values, or test logic.",
+      "riskTier": 3,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "language": { "type": "string", "enum": ["javascript", "python"], "description": "Programming language" },
+          "code": { "type": "string", "description": "Code snippet to run" },
+          "timeoutMs": { "type": "number", "description": "Execution timeout in milliseconds (default: 5000)" }
+        },
+        "required": ["language", "code"]
+      }
+    }
+  ]
+}

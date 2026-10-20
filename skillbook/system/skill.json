@@ -1,0 +1,40 @@
+{
+  "name": "system",
+  "version": "1.0.0",
+  "description": "System diagnostics, runtime environment health checks, and port inspection tools.",
+  "functions": [
+    {
+      "name": "getDiagnosticsAsync",
+      "description": "Inspect system environment including Node/Python runtimes, memory, CPU, and OS platform.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "checkPortAsync",
+      "description": "Check if a specific TCP network port (e.g., 3000, 8080) is currently open or in use.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "port": { "type": "number", "description": "Port number to check" }
+        },
+        "required": ["port"]
+      }
+    },
+    {
+      "name": "checkDependenciesAsync",
+      "description": "Inspect package.json dependencies and verify installation integrity in node_modules.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ]
+}

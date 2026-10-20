@@ -5,7 +5,7 @@
   "description": "시니어 코더 역할과 파일/쉘 도구를 결합한 자율 소프트웨어 개발 서비스",
 
   "role": "coder",
-  "skills": ["file", "shell", "blender"],
+  "skills": ["file", "shell", "editor", "git", "web", "system", "blender"],
   "templates": ["code-edit", "code-generation", "make-plan"],
   "defaultTemplate": "code-edit",
   "guards": ["safety", "coding"],

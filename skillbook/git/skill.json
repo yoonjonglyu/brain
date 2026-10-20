@@ -1,0 +1,73 @@
+{
+  "name": "git",
+  "version": "1.0.0",
+  "description": "Autonomous Git version control, checkpointing, and branch management skill.",
+  "functions": [
+    {
+      "name": "getStatusAsync",
+      "description": "Get current git working tree status, staged files, and active branch.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "commitAsync",
+      "description": "Commit changes with a descriptive message. Automatically uses --no-gpg-sign to prevent blocking on UI pin prompts.",
+      "riskTier": 3,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string", "description": "Git commit message" },
+          "files": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Specific files to stage, or omit/pass ['-A'] to stage all modified files"
+          }
+        },
+        "required": ["message"]
+      }
+    },
+    {
+      "name": "getDiffAsync",
+      "description": "Get the current git diff of unstaged or staged changes.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "target": { "type": "string", "description": "Specific file path, or empty for all modified files" },
+          "staged": { "type": "boolean", "description": "If true, view diff of staged changes (--cached)" }
+        }
+      }
+    },
+    {
+      "name": "getLogAsync",
+      "description": "Get the recent git commit history.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "limit": { "type": "number", "description": "Number of recent commits to return (default: 5)" }
+        }
+      }
+    },
+    {
+      "name": "createBranchAsync",
+      "description": "Create a new git branch for experimental features or task isolation.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "branchName": { "type": "string", "description": "Name of the new branch" }
+        },
+        "required": ["branchName"]
+      }
+    }
+  ]
+}

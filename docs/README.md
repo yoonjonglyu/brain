@@ -61,6 +61,14 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
    - CLI 명령어 지원 (`/harness2 status`, `/harness2 domains`, `/harness2 guidance`, `/harness2 reflect`)
    - 상세 구현 명세: [`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md)
 
+7. **Phase 7: Google Harness² & Nous Hermes 기반 7대 도구/스킬 생태계 구축 (Completed ✅)**
+   - Hermes 핵심 역량인 인라인 정밀 에디터/REPL (`skillbook/editor`: grep search, search & replace, sandbox snippet eval)
+   - 실시간 외부 정보 탐색 및 원격 수집 (`skillbook/web`: searchWeb, fetchUrlContent, downloadFile)
+   - 자율 Git 형상 추적 및 무중단 커밋 (`skillbook/git`: getStatus, commit with `--no-gpg-sign`, getDiff, getLog, branch)
+   - 호스트 환경 무결성 진단 및 런타임 검사 (`skillbook/system`: getDiagnostics, checkPort, checkDependencies)
+   - 7대 빌트인 스킬 통합 (`file`, `shell`, `blender`, `web`, `git`, `editor`, `system`) 및 프로파일별 최적 권한 바인딩
+   - 상세 구현 명세: [`SKILLBOOK.md`](./SKILLBOOK.md)
+
 
 
 

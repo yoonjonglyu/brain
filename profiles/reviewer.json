@@ -5,7 +5,7 @@
   "description": "읽기 전용 파일 분석과 품질 검증에 특화된 단발성 리뷰 유틸리티",
 
   "role": "tester",
-  "skills": ["file"],
+  "skills": ["file", "editor", "git", "system"],
   "templates": ["code-edit"],
   "defaultTemplate": "code-edit",
   "guards": ["safety", "coding"],
