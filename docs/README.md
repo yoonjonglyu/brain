@@ -24,6 +24,7 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
 | **[`LOGGING.md`](./LOGGING.md)** | **Observability** | 분산 추적(Distributed Tracing), 보안 감사 로그(Audit), 실시간 메트릭 |
 | **[`GATEWAY.md`](./GATEWAY.md)** | **Ingress Gateway** | 외부 API 게이트웨이, SSE/WebSocket 정규화, 텔레그램/슬랙 승인 연동 |
 | **[`SECRETARY.md`](./SECRETARY.md)** | **Autonomous Secretary** | 24/7 상시 백그라운드 워커, 우선순위 태스크 큐, 자율 브리핑 원장 |
+| **[`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md)** | **Harness² Architecture** | 8대 컴포넌트(c1..c8), PPC(Propose-Probe-Compose), Domain Library 구현 명세 |
 | **[`google-harness2.md`](./google-harness2.md)** | **Research Reference** | Google Research Harness²(재귀적 에이전트 하네싱) 심층 분석 및 Brain 비교 |
 
 ---
@@ -52,6 +53,14 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
    - 24시간 백그라운드 태스크 워커 및 브리핑 원장 ([`SECRETARY.md`](./SECRETARY.md))
    - 슬래시 명령어 통합 (`/tasks`, `/task`, `/briefing`)
    - 3D/블렌더 자율 도구 실행 및 멀티스텝 프로젝트 자체 완결 지원 환경 구비
+
+6. **Phase 6: Google Research Harness² 2단계 재귀 아키텍처 완결 (Completed ✅)**
+   - 8대 수정 가능 하네스 컴포넌트(c1..c8) 및 Omitted-is-Inherited 차분 상속 ([`core/harness2-spec.js`](../core/harness2-spec.js))
+   - Task-Level Recursion: Propose–Probe–Compose (PPC) 대조 기반 하네스 정제 ([`core/harness2-loop.js`](../core/harness2-loop.js))
+   - Harnessing-Level Recursion: 실증 경험 성찰(Experience Reflector) 및 영속적 도메인 라이브러리 ([`core/domain-library.js`](../core/domain-library.js))
+   - CLI 명령어 지원 (`/harness2 status`, `/harness2 domains`, `/harness2 guidance`, `/harness2 reflect`)
+   - 상세 구현 명세: [`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md)
+
 
 
 

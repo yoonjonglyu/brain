@@ -101,6 +101,27 @@ class BrainRunner {
   }
 
   /**
+   * Google Research Harness² Two-Level Recursion (PPC + Experience Reflection) 파이프라인으로 실행합니다.
+   * @param {Object} session
+   * @param {string} userInput
+   * @param {Array} history
+   * @returns {Promise<{ output: string, stats: Object, interrupted?: boolean }>}
+   */
+  async runRecursive(session, userInput, history = []) {
+    const harness2Loop = require('./harness2-loop');
+    return harness2Loop.runWithRefinedHarness(session, userInput, async (sess, refinedHarness, prompt) => {
+      // 정제된 하네스 스펙을 세션 컨텍스트 가이드라인으로 주입
+      if (!sess.context.guidance) sess.context.guidance = '';
+      const harnessSection = refinedHarness.toSystemPromptSection();
+      const enrichedPrompt = `${harnessSection}\n${prompt}`;
+
+      const res = await engine.run(sess, enrichedPrompt, history);
+      stateManager.saveSession(sess);
+      return res;
+    });
+  }
+
+  /**
    * HITL 인터럽트 작업에 대한 승인/거절 처리 후 세션 재개
    * @param {Object} session
    * @param {string} interruptId
@@ -341,16 +362,84 @@ class BrainRunner {
       };
     }
 
-    // 8. /help
+    // 9. /harness2 (Google Research Harness² 2단계 재귀 하네싱 상태 및 도메인 라이브러리)
+    if (cmd === '/harness2') {
+      const sub = (args[0] || 'status').toLowerCase();
+      const domainLib = require('./domain-library');
+
+      if (sub === 'domains' || sub === 'list') {
+        const domains = Array.from(domainLib.cache.keys());
+        return {
+          output: `=== Harness² Domain Library ===\n` +
+            (domains.length > 0 ? domains.map(d => `• [${d}]: ${domainLib.getDomainGuidance(d).length}개 교훈 축적`).join('\n') : '축적된 도메인이 없습니다.\n') +
+            `\n조회: /harness2 guidance <도메인명>`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      if (sub === 'guidance') {
+        const domain = args[1] || 'general';
+        const guidance = domainLib.getDomainGuidance(domain, 10);
+        return {
+          output: `=== Harness² Guidance for [${domain}] ===\n` +
+            (guidance.length > 0 ? guidance.map((g, idx) => `${idx + 1}. ${g}`).join('\n') : '해당 도메인에 등록된 교훈이 없습니다.'),
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      if (sub === 'reflect') {
+        const text = args.slice(1).join(' ');
+        const parts = text.split('|');
+        const domain = parts.length > 1 ? parts[0].trim() : 'general';
+        const lesson = parts.length > 1 ? parts.slice(1).join('|').trim() : text.trim();
+
+        if (!lesson) {
+          return {
+            output: `사용법: /harness2 reflect <도메인> | <기록할 성공 패턴 및 교훈>`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+
+        domainLib.reflect({
+          taskPrompt: lesson,
+          resultOutput: 'Manual user reflection registered.',
+          success: true,
+          domain,
+        });
+
+        return {
+          output: `✅ [Harness² Reflection] 도메인 [${domain}] 라이브러리에 교훈이 영속 저장되었습니다.\n• 내용: ${lesson}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      // Default: status
+      const domainCount = domainLib.cache.size;
+      return {
+        output: `=== Google Research Harness² Architecture Status ===\n` +
+          `• 8대 컴포넌트(c1..c8): 지원 활성화 (Omitted-is-Inherited 차분 상속)\n` +
+          `• Task-Level Recursion: Propose-Probe-Compose (PPC) 대조 기반 정제 엔진 가동\n` +
+          `• Harnessing-Level: Experience Reflector & Domain Library (${domainCount}개 도메인 로드됨)\n\n` +
+          `사용 가능한 하위 명령어:\n` +
+          `• /harness2 domains       - 축적된 도메인 목록\n` +
+          `• /harness2 guidance <명> - 특정 도메인의 실증 교훈 조회\n` +
+          `• /harness2 reflect <명>|<내용> - 도메인 교훈 수동 등록`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    // 10. /help
     if (cmd === '/help') {
       return {
         output: `=== Brain Agent 지원 명령어 ===\n` +
           `• /profile [list|<id>] - 에이전트 프로파일 전환 및 목록 확인\n` +
           `• /model [list|<id>]   - 모델 변경 및 사용 가능한 모델 목록 확인\n` +
           `• /status              - 현재 에이전트 상태 및 메모리 확인\n` +
+          `• /goal <목표>         - 장기 프로젝트 5단계 자율 마일스톤 분해 및 착수\n` +
           `• /tasks               - 24/7 비서 태스크 큐 현황 조회\n` +
           `• /task <제목> | <내용> - 비서에게 백그라운드 태스크 지시\n` +
           `• /briefing            - 최근 비서 업무 브리핑 내역 확인\n` +
+          `• /harness2 [status|domains|guidance|reflect] - Harness² 재귀 하네싱 상태 및 도메인 지식\n` +
           `• /clear               - 대화 기록 및 컨텍스트 초기화\n` +
           `• /approve [사유]      - HITL 고위험 작업 승인\n` +
           `• /reject [사유]       - HITL 고위험 작업 거절`,
