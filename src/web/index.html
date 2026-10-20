@@ -232,7 +232,10 @@
           <input type="text" id="new-task-prompt" placeholder="상세 프롬프트 및 지시사항">
           <button id="btn-enqueue-task" class="btn btn-primary">태스크 접수</button>
         </div>
-        <h4 style="margin: 1.2rem 0 0.6rem 0; color: var(--text-secondary);">📌 활성 태스크 큐</h4>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin: 1.2rem 0 0.6rem 0;">
+          <h4 style="margin: 0; color: var(--text-secondary);">📌 활성 태스크 큐</h4>
+          <button id="btn-clear-tasks" class="btn-pill" style="font-size: 0.75rem; padding: 3px 8px;">🧹 완료 항목 정리</button>
+        </div>
         <div class="tasks-table-wrapper" id="tasks-list">
           <div class="loading-spinner">태스크 목록 조회 중...</div>
         </div>

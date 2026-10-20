@@ -63,6 +63,19 @@ async function run() {
   assert(tasksRes.message.includes('24/7 비서 태스크 현황'), 'CLI /tasks must output assistant status');
   console.log('    ✅ CLI /tasks command verified');
 
+  const addRes = await handlers.handleCommand('/task CLI 임시 태스크 | 취소 삭제 테스트', mockContext);
+  assert(addRes.message.includes('접수 완료'), 'CLI /task enqueue verified');
+  const matchId = addRes.message.match(/ID:\s*(task-[^\s\n]+)/);
+  if (matchId) {
+    const cliTaskId = matchId[1];
+    const cancelRes = await handlers.handleCommand(`/task cancel ${cliTaskId}`, mockContext);
+    assert(cancelRes.message.includes('중지/취소 완료'), 'CLI /task cancel must succeed');
+    console.log('    ✅ CLI /task cancel verified');
+    const delRes = await handlers.handleCommand(`/task delete ${cliTaskId}`, mockContext);
+    assert(delRes.message.includes('영구 삭제 완료'), 'CLI /task delete must succeed');
+    console.log('    ✅ CLI /task delete verified');
+  }
+
   const harness2Res = await handlers.handleCommand('/harness2', mockContext);
   assert(harness2Res.message.includes('Harness²'), 'CLI /harness2 must output Harness² status');
   console.log('    ✅ CLI /harness2 command verified');
@@ -112,6 +125,33 @@ async function run() {
     assert(gwStatus.data.skillsCount >= 7, 'Skills count must be at least 7');
     console.log('    ✅ GET /v1/gateway/status verified');
 
+    // Tasks Management APIs (Cancel, Delete, Clear)
+    const taskEnqueue = await fetchJson(`http://localhost:${TEST_PORT}/v1/assistant/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: { title: '임시 취소 테스트 태스크', prompt: '취소 테스트' },
+    });
+    assert.strictEqual(taskEnqueue.status, 201);
+    const testTaskId = taskEnqueue.data.task.id;
+
+    // Cancel task
+    const cancelRes = await fetchJson(`http://localhost:${TEST_PORT}/v1/assistant/tasks/${testTaskId}/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: { reason: '테스트 취소' },
+    });
+    assert.strictEqual(cancelRes.status, 200);
+    assert.strictEqual(cancelRes.data.task.status, 'cancelled');
+    console.log(`    ✅ POST /v1/assistant/tasks/:id/cancel verified ([${testTaskId}] -> cancelled)`);
+
+    // Delete task
+    const deleteRes = await fetchJson(`http://localhost:${TEST_PORT}/v1/assistant/tasks/${testTaskId}`, {
+      method: 'DELETE',
+    });
+    assert.strictEqual(deleteRes.status, 200);
+    assert.strictEqual(deleteRes.data.deleted.id, testTaskId);
+    console.log(`    ✅ DELETE /v1/assistant/tasks/:id verified ([${testTaskId}] deleted)`);
+
     // Slash command interception in chat API
     const chatCmdRes = await fetchJson(`http://localhost:${TEST_PORT}/v1/sessions/test-web/chat`, {
       method: 'POST',
@@ -122,6 +162,7 @@ async function run() {
     assert.strictEqual(chatCmdRes.data.isCommand, true);
     assert(chatCmdRes.data.output.includes('7대 통합 스킬북'), 'Must return skills output directly without calling LLM');
     console.log('    ✅ POST /v1/sessions/:id/chat slash command interceptor verified');
+
 
     // Static HTML serving
     const htmlRes = await new Promise((resolve) => {

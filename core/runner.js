@@ -278,27 +278,92 @@ class BrainRunner {
     if (cmd === '/tasks') {
       const assistant = require('./assistant');
       const status = assistant.getStatus();
-      const list = assistant.listTasks().slice(0, 10);
-      const rows = list.map(t => `• [${t.status.toUpperCase()}] (${t.priority}) ${t.title} [${t.id}]`).join('\n');
+      const filterStatus = args[0] ? args[0].toLowerCase() : null;
+      const allTasks = assistant.listTasks(filterStatus && filterStatus !== 'all' ? { status: filterStatus } : {});
+      const list = allTasks.slice(0, 15);
+      const rows = list.map(t => `• [${t.status.toUpperCase()}] (${t.priority}) ${t.title}\n   └ ID: ${t.id}`).join('\n');
       return {
-        output: `=== 24/7 비서 태스크 현황 ===\n` +
+        output: `=== 24/7 비서 태스크 현황 ${filterStatus ? `(${filterStatus})` : ''} ===\n` +
           `• 워커 상태: ${status.workerRunning ? '🟢 가동 중' : '⚪ 대기 중'}\n` +
           `• 대기: ${status.pending} | 실행 중: ${status.running} | 완료: ${status.completed} | 실패: ${status.failed}\n\n` +
-          `[최근 태스크 목록]\n${rows || '등록된 태스크가 없습니다.'}\n\n` +
-          `태스크 등록: /task <제목> | <실행할 프롬프트>`,
+          `[태스크 목록 (총 ${allTasks.length}개 중 ${list.length}개 표시)]\n${rows || '해당 상태의 태스크가 없습니다.'}\n\n` +
+          `명령어: /task <제목> | <내용> (등록) | /task cancel <ID> (중지) | /task delete <ID> (삭제) | /task clear (정리)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     if (cmd === '/task') {
       const assistant = require('./assistant');
-      const rest = args.join(' ').trim();
-      if (!rest) {
+      const sub = (args[0] || '').toLowerCase();
+
+      // 태스크 취소/중지: /task cancel <id> 또는 /task stop <id>
+      if (sub === 'cancel' || sub === 'stop') {
+        const targetId = args[1];
+        if (!targetId) {
+          return {
+            output: `사용법: /task cancel <taskId> 또는 /task stop <taskId>\n등록된 태스크 확인: /tasks`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        const task = assistant.cancelTask(targetId, args.slice(2).join(' ') || '사용자 요청으로 취소됨');
+        if (task) {
+          return {
+            output: `🛑 [태스크 중지/취소 완료] 태스크 [${task.id}] ("${task.title}")의 실행이 중지되고 취소(cancelled)되었습니다.`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        } else {
+          return {
+            output: `❌ 태스크 [${targetId}]를 찾을 수 없습니다. (/tasks 로 목록 확인)`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+      }
+
+      // 태스크 영구 삭제: /task delete <id> 또는 /task del <id>
+      if (sub === 'delete' || sub === 'del') {
+        const targetId = args[1];
+        if (!targetId) {
+          return {
+            output: `사용법: /task delete <taskId>\n등록된 태스크 확인: /tasks`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        const deleted = assistant.deleteTask(targetId);
+        if (deleted) {
+          return {
+            output: `🗑️ [태스크 영구 삭제 완료] 태스크 [${deleted.id}] ("${deleted.title}")가 큐에서 완전히 삭제되었습니다.`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        } else {
+          return {
+            output: `❌ 태스크 [${targetId}]를 찾을 수 없습니다. (/tasks 로 목록 확인)`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+      }
+
+      // 태스크 일괄 정리: /task clear
+      if (sub === 'clear') {
+        const count = assistant.clearTasks(['completed', 'cancelled', 'failed']);
         return {
-          output: `사용법: /task <태스크 제목> | <실행할 내용 및 프롬프트>`,
+          output: `🧹 [태스크 정리 완료] 완료/취소/실패된 태스크 ${count}개가 큐에서 정리되었습니다.`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
+
+      const rest = args.join(' ').trim();
+      if (!rest) {
+        return {
+          output: `=== 24/7 비서 태스크 명령어 안내 ===\n` +
+            `• 등록: /task <태스크 제목> | <실행할 프롬프트>\n` +
+            `• 중지/취소: /task cancel <taskId> 또는 /task stop <taskId>\n` +
+            `• 삭제: /task delete <taskId>\n` +
+            `• 일괄 정리: /task clear (완료/취소 항목 일괄 삭제)\n` +
+            `• 현황 조회: /tasks`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
       const parts = rest.split('|');
       const title = parts[0].trim();
       const prompt = parts.length > 1 ? parts.slice(1).join('|').trim() : title;
@@ -312,7 +377,7 @@ class BrainRunner {
       });
 
       return {
-        output: `📋 [비서 업무 접수 완료] 태스크가 큐에 등록되었습니다.\n• ID: ${task.id}\n• 제목: ${task.title}\n• 프로파일: ${task.profileId}\n• 우선순위: ${task.priority}\n\n백그라운드에서 순차적으로 자율 실행됩니다. 현황 확인: /tasks`,
+        output: `📋 [비서 업무 접수 완료] 태스크가 큐에 등록되었습니다.\n• ID: ${task.id}\n• 제목: ${task.title}\n• 프로파일: ${task.profileId}\n• 우선순위: ${task.priority}\n\n백그라운드에서 순차적으로 자율 실행됩니다. 현황: /tasks | 중지: /task cancel ${task.id}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

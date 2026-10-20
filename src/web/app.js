@@ -438,15 +438,61 @@ async function loadTasksData() {
       if (tasksRes.tasks.length === 0) {
         tasksList.innerHTML = '<div style="padding: 12px; color: var(--text-muted);">현재 큐에 등록된 태스크가 없습니다.</div>';
       } else {
-        tasksList.innerHTML = tasksRes.tasks.map(t => `
-          <div class="task-item-row">
-            <div>
-              <strong>${escapeHtml(t.title)}</strong>
-              <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(t.profileId)} | 우선순위: ${escapeHtml(t.priority)}</div>
+        tasksList.innerHTML = tasksRes.tasks.map(t => {
+          const isStoppable = t.status === 'pending' || t.status === 'running';
+          return `
+            <div class="task-item-row">
+              <div style="flex: 1; min-width: 0; padding-right: 10px;">
+                <div style="font-weight: 600; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${escapeHtml(t.title)}</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(t.profileId)} | ID: <code>${t.id}</code></div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span class="task-badge-status task-status-${t.status}">${t.status}</span>
+                ${isStoppable ? `<button class="btn-action-task btn-cancel-task" data-id="${t.id}" title="작업 중지/취소">🛑 중지</button>` : ''}
+                <button class="btn-action-task btn-delete-task" data-id="${t.id}" title="큐에서 영구 삭제">🗑️ 삭제</button>
+              </div>
             </div>
-            <span class="task-badge-status task-status-${t.status}">${t.status}</span>
-          </div>
-        `).join('');
+          `;
+        }).join('');
+
+        // Action button event listeners
+        tasksList.querySelectorAll('.btn-cancel-task').forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            const taskId = e.currentTarget.getAttribute('data-id');
+            if (!confirm(`태스크 [${taskId}] 실행을 중지/취소하시겠습니까?`)) return;
+            try {
+              const res = await fetch(`/v1/assistant/tasks/${taskId}/cancel`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reason: '사용자 요청으로 웹에서 중지됨' }),
+              });
+              const data = await res.json();
+              if (data.success) {
+                appendSystemMessage(`🛑 태스크 중지 완료: [${taskId}]`);
+                loadTasksData();
+              }
+            } catch (err) {
+              alert('중지 실패: ' + err.message);
+            }
+          });
+        });
+
+        tasksList.querySelectorAll('.btn-delete-task').forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            const taskId = e.currentTarget.getAttribute('data-id');
+            if (!confirm(`태스크 [${taskId}]를 완전히 삭제하시겠습니까?`)) return;
+            try {
+              const res = await fetch(`/v1/assistant/tasks/${taskId}`, { method: 'DELETE' });
+              const data = await res.json();
+              if (data.success) {
+                appendSystemMessage(`🗑️ 태스크 삭제 완료: [${taskId}]`);
+                loadTasksData();
+              }
+            } catch (err) {
+              alert('삭제 실패: ' + err.message);
+            }
+          });
+        });
       }
     }
 
@@ -500,6 +546,27 @@ if (btnEnqueueTask) {
       }
     } catch (err) {
       alert('태스크 등록 실패: ' + err.message);
+    }
+  });
+}
+
+const btnClearTasks = document.getElementById('btn-clear-tasks');
+if (btnClearTasks) {
+  btnClearTasks.addEventListener('click', async () => {
+    if (!confirm('완료, 취소, 실패된 태스크들을 목록에서 일괄 정리하시겠습니까?')) return;
+    try {
+      const res = await fetch('/v1/assistant/tasks/clear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ statuses: ['completed', 'cancelled', 'failed'] }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        appendSystemMessage(`🧹 완료된 태스크 ${data.clearedCount}개 정리 완료`);
+        loadTasksData();
+      }
+    } catch (err) {
+      alert('정리 실패: ' + err.message);
     }
   });
 }

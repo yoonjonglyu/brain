@@ -291,6 +291,32 @@ class BrainServer {
       return;
     }
 
+    // DELETE /v1/assistant/tasks/:id (태스크 영구 삭제)
+    const taskDeleteMatch = pathname.match(/^\/v1\/assistant\/tasks\/([^/]+)$/);
+    if (taskDeleteMatch && method === 'DELETE') {
+      const taskId = taskDeleteMatch[1];
+      const deleted = assistant.deleteTask(taskId);
+      if (deleted) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, deleted }));
+      } else {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: `Task [${taskId}] not found` }));
+      }
+      return;
+    }
+
+    // POST /v1/assistant/tasks/clear (완료/취소된 태스크 일괄 정리)
+    if (pathname === '/v1/assistant/tasks/clear' && method === 'POST') {
+      const body = await this._parseJsonBody(req);
+      const statuses = body.statuses || ['completed', 'cancelled', 'failed'];
+      const clearedCount = assistant.clearTasks(statuses);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, clearedCount }));
+      return;
+    }
+
+
     // GET /v1/assistant/briefings
     if (pathname === '/v1/assistant/briefings' && method === 'GET') {
       const limit = parseInt(parsedUrl.query?.limit || '10', 10);

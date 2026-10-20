@@ -136,6 +136,7 @@ class AssistantEngine {
       task.error = reason;
       task.finishedAt = new Date().toISOString();
       task.updatedAt = task.finishedAt;
+      this.activeTaskExecution = null;
       this._saveTasks();
       logger.warn(`[Assistant] Running task [${id}] cancelled.`);
       return task;
@@ -152,9 +153,37 @@ class AssistantEngine {
     return task;
   }
 
+  /**
+   * 태스크 영구 삭제
+   * @param {string} id
+   * @returns {Object|null}
+   */
+  deleteTask(id) {
+    const idx = this.tasks.findIndex((t) => t.id === id);
+    if (idx === -1) return null;
+    const [deleted] = this.tasks.splice(idx, 1);
+    if (this.activeTaskExecution?.id === id) {
+      this.activeTaskExecution = null;
+    }
+    this._saveTasks();
+    logger.info(`[Assistant] Task [${id}] deleted permanently.`);
+    return deleted;
+  }
+
   clearCompletedTasks() {
     const prevLen = this.tasks.length;
     this.tasks = this.tasks.filter((t) => t.status === 'pending' || t.status === 'running');
+    this._saveTasks();
+    return prevLen - this.tasks.length;
+  }
+
+  /**
+   * 지정된 상태의 태스크들 일괄 정리 (기본: completed, cancelled, failed)
+   * @param {Array<string>} statuses
+   */
+  clearTasks(statuses = ['completed', 'cancelled', 'failed']) {
+    const prevLen = this.tasks.length;
+    this.tasks = this.tasks.filter((t) => !statuses.includes(t.status));
     this._saveTasks();
     return prevLen - this.tasks.length;
   }
