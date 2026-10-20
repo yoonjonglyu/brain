@@ -313,6 +313,34 @@ class BrainRunner {
       };
     }
 
+    // 8. /goal 또는 /project (장기 목표 자율 분해 및 프로젝트 큐 등록)
+    if (cmd === '/goal' || cmd === '/project') {
+      const projectOrchestrator = require('./project-orchestrator');
+      const goalText = args.join(' ').trim();
+      if (!goalText) {
+        return {
+          output: `사용법: /goal <장기 목표 설명> 또는 /project <장기 목표 설명>\n예시: /goal 3D 블렌더 뱀파이어 서바이벌 게임 개발 및 자율 완결`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      const plan = projectOrchestrator.decomposeProject(goalText, {
+        profileId: 'game-developer',
+        autoEnqueue: true,
+      });
+
+      const taskRows = plan.tasks.map((t, idx) => `  ${idx + 1}. [${t.priority.toUpperCase()}] ${t.title}`).join('\n');
+      return {
+        output: `🚀 [자율 프로젝트 착수 완료] Brain이 목표를 ${plan.totalPhases}단계 마일스톤으로 자동 분해하여 24/7 비서 큐에 등록했습니다.\n\n` +
+          `🎯 목표: "${goalText}"\n` +
+          `🛠️ 전담 프로파일: game-developer (3D Blender/Graphics)\n\n` +
+          `[분해된 마일스톤 태스크 목록]\n${taskRows}\n\n` +
+          `24시간 백그라운드 워커가 순차적으로 자율 실행하며 테스트와 커밋을 수행합니다.\n` +
+          `현황 확인: /tasks | 브리핑 확인: /briefing`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     // 8. /help
     if (cmd === '/help') {
       return {

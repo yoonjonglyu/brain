@@ -1,0 +1,18 @@
+{
+  "profileId": "game-developer",
+  "name": "3D Game & Graphics Developer Agent",
+  "version": "1.0.0",
+  "description": "3D 그래픽스, Blender 파이프라인, 게임 엔진 설계 및 자율 게임 개발 특화 서비스",
+
+  "role": "coder",
+  "skills": ["file", "shell", "blender"],
+  "templates": ["code-generation", "code-edit", "make-plan"],
+  "defaultTemplate": "code-generation",
+  "guards": ["safety", "coding"],
+
+  "runtime": {
+    "maxIterations": 25,
+    "temperature": 0.3,
+    "streamEnabled": true
+  }
+}
