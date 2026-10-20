@@ -1,0 +1,48 @@
+{
+  "generatedAt": "2026-10-20T13:30:00Z",
+  "engine": "Brain-Procedural-Blender-Bridge",
+  "models": {
+    "hero_hunter": {
+      "name": "Hunter",
+      "vertices": 56,
+      "faces": 84,
+      "json": "hero_hunter.json",
+      "obj": "hero_hunter.obj"
+    },
+    "monster_bat": {
+      "name": "Bat",
+      "vertices": 32,
+      "faces": 48,
+      "json": "monster_bat.json",
+      "obj": "monster_bat.obj"
+    },
+    "monster_skeleton": {
+      "name": "Skeleton",
+      "vertices": 56,
+      "faces": 84,
+      "json": "monster_skeleton.json",
+      "obj": "monster_skeleton.obj"
+    },
+    "boss_dracula": {
+      "name": "Dracula",
+      "vertices": 40,
+      "faces": 60,
+      "json": "boss_dracula.json",
+      "obj": "boss_dracula.obj"
+    },
+    "prop_gravestone": {
+      "name": "Gravestone",
+      "vertices": 32,
+      "faces": 48,
+      "json": "prop_gravestone.json",
+      "obj": "prop_gravestone.obj"
+    },
+    "drop_gem": {
+      "name": "Gem",
+      "vertices": 6,
+      "faces": 8,
+      "json": "drop_gem.json",
+      "obj": "drop_gem.obj"
+    }
+  }
+}

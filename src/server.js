@@ -285,7 +285,15 @@ class BrainServer {
 
   // ── 정적 파일 서빙 ────────────────────────────────────────────────────────
   handleStatic(req, res, pathname) {
-    let filePath = pathname === '/' ? 'index.html' : pathname.replace(/^\//, '');
+    let filePath;
+    if (pathname === '/game' || pathname === '/game/') {
+      filePath = 'games/vampire-survivors-3d/index.html';
+    } else if (pathname.startsWith('/game/')) {
+      filePath = pathname.replace(/^\/game\//, 'games/vampire-survivors-3d/');
+    } else {
+      filePath = pathname === '/' ? 'index.html' : pathname.replace(/^\//, '');
+    }
+
     const safePath = path.normalize(path.join(this.staticDir, filePath));
 
     // Path traversal 보호
@@ -312,6 +320,7 @@ class BrainServer {
       '.css': 'text/css; charset=utf-8',
       '.js': 'application/javascript; charset=utf-8',
       '.json': 'application/json',
+      '.obj': 'text/plain; charset=utf-8',
       '.png': 'image/png',
       '.svg': 'image/svg+xml',
     };
