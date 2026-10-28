@@ -29,44 +29,67 @@ class GoogleProvider {
    */
   async generate(prompt, { system = '', config: customConfig = {}, signal = null } = {}) {
     const startTime = Date.now();
+    let lastError = null;
+    const maxRetries = 2;
 
-    const response = await this.ai.models.generateContent({
-      model: this.modelName,
-      config: {
-        systemInstruction: system || undefined,
-        temperature: this.temperature,
-        ...customConfig,
-      },
-      contents: [prompt],
-    });
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const response = await this.ai.models.generateContent({
+          model: this.modelName,
+          config: {
+            systemInstruction: system || undefined,
+            temperature: this.temperature,
+            ...customConfig,
+          },
+          contents: [prompt],
+        });
 
-    const text = response.text || '';
-    const durationMs = Date.now() - startTime;
+        const text = response.text || '';
+        const durationMs = Date.now() - startTime;
 
-    // 토큰 통계 추출
-    const usage = response.usageMetadata || {};
-    const tokens = {
-      prompt: usage.promptTokenCount || 0,
-      completion: usage.candidatesTokenCount || 0,
-      cached: usage.cachedContentTokenCount || 0,
-      total: usage.totalTokenCount || 0,
-    };
+        // 토큰 통계 추출
+        const usage = response.usageMetadata || {};
+        const tokens = {
+          prompt: usage.promptTokenCount || 0,
+          completion: usage.candidatesTokenCount || 0,
+          cached: usage.cachedContentTokenCount || 0,
+          total: usage.totalTokenCount || 0,
+        };
 
-    logger.recordMetrics('tokens', tokens);
-    logger.recordMetrics('turn_duration', durationMs);
+        logger.recordMetrics('tokens', tokens);
+        logger.recordMetrics('turn_duration', durationMs);
 
-    return {
-      text,
-      modelId: this.modelName,
-      metrics: {
-        durationMs,
-        tokens,
-      },
-      // 하위 호환성 (문자열 취급용 toString)
-      toString() {
-        return text;
-      },
-    };
+        return {
+          text,
+          modelId: this.modelName,
+          metrics: {
+            durationMs,
+            tokens,
+          },
+          // 하위 호환성 (문자열 취급용 toString)
+          toString() {
+            return text;
+          },
+        };
+      } catch (err) {
+        lastError = err;
+        const isRetryable =
+          err.status === 503 ||
+          err.status === 429 ||
+          err.message?.includes('high demand') ||
+          err.message?.includes('fetch failed') ||
+          err.message?.includes('RESOURCE_EXHAUSTED');
+
+        if (isRetryable && attempt < maxRetries) {
+          const delayMs = (attempt + 1) * 2000;
+          logger.warn(`[GoogleProvider] Temporary API issue (${err.message}). Retrying in ${delayMs}ms (attempt ${attempt + 1}/${maxRetries})...`);
+          await new Promise((r) => setTimeout(r, delayMs));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastError;
   }
 
   /**
