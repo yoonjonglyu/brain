@@ -354,7 +354,18 @@ class BrainEngine {
       iteration++;
     }
 
-    // maxIterations 초과 — 강제 종료
+    // maxIterations 초과 — 도구 실행 이력이 있다면 마지막 관찰 결과를 기반으로 안전하게 반환
+    const lastObservation = currentHistory.slice().reverse().find((h) => h.output && h.output.includes('tool_observation'));
+    if (lastObservation) {
+      logger.warn(`[Engine] Max iterations (${maxIterations}) reached. Gracefully returning last observation.`);
+      const cleanObs = lastObservation.output.replace(/<[^>]+>/g, '').trim();
+      return {
+        output: `⚠️ 최대 반복 한도(${maxIterations}회)에 도달하여 최근 작업 결과를 정리하여 전달합니다:\n\n${cleanObs}`,
+        stats,
+        history: currentHistory,
+      };
+    }
+
     throw new Error(
       `[Engine] Max iterations (${maxIterations}) exceeded without final_response.`,
     );

@@ -32,7 +32,7 @@ async function runTests() {
   runner.switchProfile(session, 'chat');
   assert.strictEqual(session.profile.profileId, 'chat', 'Switched to chat profile');
   assert.strictEqual(session.context.role, 'manager', 'Chat profile role is manager');
-  assert.strictEqual(session.context.runtime.maxIterations, 1, 'Chat profile maxIterations is 1');
+  assert.strictEqual(session.context.runtime.maxIterations, 10, 'Chat profile maxIterations is 10');
 
   // Switch via slash command simulation in run()
   const switchRes = await runner.run(session, '/switch reviewer');
