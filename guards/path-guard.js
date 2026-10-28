@@ -1,5 +1,5 @@
 // guards/path-guard.js
-// Enterprise Path Traversal Defense & Workspace Isolation Guard
+// Enterprise OS System Directory & Critical Resource Protection Guard
 // Brain Agent Security Protocol v2.0
 
 'use strict';
@@ -9,11 +9,11 @@ const fs = require('fs');
 const logger = require('../log');
 
 class PathSecurityError extends Error {
-  constructor(message, attemptedPath, workspaceRoot) {
+  constructor(message, attemptedPath, category = 'SYSTEM_PROTECTION') {
     super(message);
     this.name = 'PathSecurityError';
     this.attemptedPath = attemptedPath;
-    this.workspaceRoot = workspaceRoot;
+    this.category = category;
     this.riskTier = 4;
   }
 }
@@ -21,6 +21,47 @@ class PathSecurityError extends Error {
 class PathGuard {
   constructor() {
     this.defaultRoot = path.resolve(__dirname, '..');
+    this.systemFolders = this._buildSystemFolderList();
+  }
+
+  /**
+   * OS 시스템 폴더 및 민감 자격증명 디렉터리 목록 구성
+   */
+  _buildSystemFolderList() {
+    const list = [];
+    const isWindows = process.platform === 'win32';
+
+    if (isWindows) {
+      // 1. Windows OS 핵심 디렉터리
+      const systemRoot = process.env.SystemRoot || process.env.windir || 'C:\\Windows';
+      const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+      const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+      const programData = process.env.ProgramData || 'C:\\ProgramData';
+
+      list.push(
+        systemRoot.toLowerCase(),
+        programFiles.toLowerCase(),
+        programFilesX86.toLowerCase(),
+        programData.toLowerCase()
+      );
+    }
+
+    // 2. POSIX / 공통 시스템 루트
+    list.push(
+      '/etc',
+      '/boot',
+      '/sys',
+      '/proc',
+      '/dev',
+      '/root',
+      '/usr/bin',
+      '/usr/sbin',
+      '/sbin',
+      '/bin',
+      '/var/run'
+    );
+
+    return list;
   }
 
   /**
@@ -50,64 +91,99 @@ class PathGuard {
   }
 
   /**
-   * 주어진 경로가 워크스페이스 내부의 안전한 경로인지 검증
+   * 주어진 경로가 OS 시스템 폴더 또는 민감 자격증명 영역에 속하는지 정밀 검사
+   * @param {string} fullPath - 완전한 절대 경로
+   * @returns {{ isSystem: boolean, reason?: string }}
+   */
+  isSystemDirectory(fullPath) {
+    if (!fullPath || typeof fullPath !== 'string') {
+      return { isSystem: false };
+    }
+
+    const norm = path.normalize(fullPath).toLowerCase();
+
+    // 1. OS 시스템 폴더 서브트리 매칭
+    for (const sysFolder of this.systemFolders) {
+      const sysNorm = path.normalize(sysFolder).toLowerCase();
+      // 정확한 일치 또는 하위 디렉터리인지 검사
+      if (norm === sysNorm || norm.startsWith(sysNorm + path.sep)) {
+        return {
+          isSystem: true,
+          reason: `Access to OS system directory is strictly prohibited: [${fullPath}] is inside protected system folder [${sysFolder}].`,
+        };
+      }
+    }
+
+    // 2. 임의의 드라이브에 위치한 Windows/System32/Recovery/Volume Information 검사 (예: D:\Windows, D:\$Recycle.Bin)
+    const dangerousPatternRegex = /^[A-Za-z]:[\\/](windows|winnt|\$recycle\.bin|system volume information|recovery|boot)($|[\\/])/i;
+    if (dangerousPatternRegex.test(fullPath)) {
+      return {
+        isSystem: true,
+        reason: `Access to critical drive root system folder is prohibited: [${fullPath}].`,
+      };
+    }
+
+    // 3. 민감한 자격 증명 및 시크릿 볼트 디렉터리 보호 (.ssh, .aws, .gnupg, .kube, credentials)
+    const credentialPatternRegex = /[\\/](\.ssh|\.aws|\.gnupg|\.kube|\.azure|\.config[\\/]gcloud)($|[\\/])/i;
+    if (credentialPatternRegex.test(fullPath)) {
+      return {
+        isSystem: true,
+        reason: `Access to sensitive user credential directory is prohibited: [${fullPath}].`,
+      };
+    }
+
+    // 4. 시스템 부팅/스왑 핵심 파일 보호
+    const baseName = path.basename(norm);
+    const criticalSystemFiles = ['bootmgr', 'pagefile.sys', 'hiberfil.sys', 'swapfile.sys', 'ntldr'];
+    if (criticalSystemFiles.includes(baseName)) {
+      return {
+        isSystem: true,
+        reason: `Access to critical system file [${baseName}] is prohibited.`,
+      };
+    }
+
+    return { isSystem: false };
+  }
+
+  /**
+   * 주어진 경로가 작업하기에 안전한지 검증 (시스템 폴더 차단 중심)
+   * - 다른 작업 드라이브(C:, D:, E: 등)는 시스템 폴더가 아닌 한 자유롭게 허용
+   * - Windows, Program Files, System32, /etc 등 시스템 폴더는 전면 차단
    * @param {string} targetPath - 검사할 파일/디렉터리 경로
-   * @param {string} [customRoot] - 커스텀 워크스페이스 루트 (기본값: 프로젝트 루트)
+   * @param {string} [customBase] - 기준 디렉터리 (기본값: 프로젝트 루트)
    * @returns {{ isSafe: boolean, resolvedPath?: string, reason?: string }}
    */
-  isPathSafe(targetPath, customRoot = null) {
-    const root = customRoot ? path.resolve(customRoot) : this.getWorkspaceRoot();
+  isPathSafe(targetPath, customBase = null) {
+    const base = customBase ? path.resolve(customBase) : this.getWorkspaceRoot();
     const cleaned = this.normalizeInputPath(targetPath);
 
     if (!cleaned) {
       return { isSafe: false, reason: 'Empty or invalid path provided.' };
     }
 
-    // 절대 경로 또는 상대 경로를 프로젝트 루트 기준으로 완전 resolve
-    const resolved = path.resolve(root, cleaned);
+    // 상대 경로 또는 절대 경로를 기준 경로와 결합하여 완전한 절대 경로 도출
+    const resolved = path.isAbsolute(cleaned) ? path.normalize(cleaned) : path.resolve(base, cleaned);
 
-    // Windows 환경: 드라이브 레터 검사 (예: E:\brain vs C:\Windows)
-    const rootParsed = path.parse(root);
-    const resolvedParsed = path.parse(resolved);
-
-    if (rootParsed.root && resolvedParsed.root) {
-      if (rootParsed.root.toLowerCase() !== resolvedParsed.root.toLowerCase()) {
-        return {
-          isSafe: false,
-          resolvedPath: resolved,
-          reason: `Cross-drive path access forbidden: '${targetPath}' is on drive '${resolvedParsed.root}', expected '${rootParsed.root}'.`,
-        };
-      }
-    }
-
-    // path.relative 계산을 통한 디렉터리 이탈 검증
-    // Windows의 대소문자 비구분 파일시스템 고려
-    const rootNorm = path.normalize(root).toLowerCase();
-    const resolvedNorm = path.normalize(resolved).toLowerCase();
-
-    const rel = path.relative(rootNorm, resolvedNorm);
-
-    // rel이 '..'로 시작하거나, 독립적인 절대 경로이면 상위 탈출
-    if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    // 1. 핵심 시스템 폴더 및 민감 영역 검증
+    const sysCheck = this.isSystemDirectory(resolved);
+    if (sysCheck.isSystem) {
       return {
         isSafe: false,
         resolvedPath: resolved,
-        reason: `Path traversal blocked: '${targetPath}' is outside the authorized workspace root (${root}).`,
+        reason: sysCheck.reason,
       };
     }
 
-    // 심볼릭 링크 / 정션(Junction)을 통한 실제 경로 탈출 검증 (파일/폴더가 이미 존재하는 경우)
+    // 2. 심볼릭 링크 / 정션(Junction)을 통한 실제 경로가 시스템 폴더를 가리키는지 검증
     try {
       if (fs.existsSync(resolved)) {
         const real = fs.realpathSync(resolved);
-        const realNorm = path.normalize(real).toLowerCase();
-        const realRel = path.relative(rootNorm, realNorm);
-
-        if (realRel.startsWith('..') || path.isAbsolute(realRel)) {
+        const realSysCheck = this.isSystemDirectory(real);
+        if (realSysCheck.isSystem) {
           return {
             isSafe: false,
             resolvedPath: resolved,
-            reason: `Symlink traversal blocked: Real target of '${targetPath}' (${real}) resolves outside workspace root.`,
+            reason: `Symlink target is a protected system directory: ${realSysCheck.reason}`,
           };
         }
       }
@@ -122,22 +198,23 @@ class PathGuard {
   /**
    * 경로가 안전하면 절대 경로를 반환하고, 안전하지 않으면 예외를 던집니다.
    */
-  assertSafePath(targetPath, customRoot = null) {
-    const check = this.isPathSafe(targetPath, customRoot);
+  assertSafePath(targetPath, customBase = null) {
+    const check = this.isPathSafe(targetPath, customBase);
     if (!check.isSafe) {
-      const root = customRoot || this.getWorkspaceRoot();
-      logger.audit('PATH_TRAVERSAL_BREACH_BLOCKED', {
+      logger.audit('SYSTEM_DIRECTORY_BREACH_BLOCKED', {
         attemptedPath: targetPath,
         resolvedPath: check.resolvedPath,
         reason: check.reason,
       });
-      throw new PathSecurityError(check.reason, targetPath, root);
+      throw new PathSecurityError(check.reason, targetPath);
     }
     return check.resolvedPath;
   }
 
   /**
-   * 쉘 명령어 내부의 상위 디렉터리 탈출 시도 탐지
+   * 쉘 명령어 내부의 시스템 폴더 접근 및 위험 시스템 명령 탐지
+   * - 다른 작업 드라이브(C:, D:, E:)의 일반 폴더 이동은 허용
+   * - 시스템 폴더(C:\Windows, /etc, Program Files 등) 접근은 차단
    * @param {string} command - 실행하려는 쉘 명령
    * @returns {{ isSafe: boolean, reason?: string }}
    */
@@ -148,31 +225,22 @@ class PathGuard {
 
     const cleaned = command.trim();
 
-    // 1. 상위 디렉터리 이동 시도 (cd .., cd ../, cd ..\, chdir .. 등)
-    const cdParentRegex = /(^|[;&|`$()]\s*)(cd|chdir|pushd)\s+(\.\.|\.\.[\/\\]|[A-Za-z]:[\\\/]|\/)/i;
-    if (cdParentRegex.test(cleaned)) {
+    // 1. 시스템 폴더를 대상으로 하는 경로 접근 패턴
+    // (예: cd C:\Windows, cat /etc/passwd, dir "C:\Program Files", type C:\Windows\System32\...)
+    const sysPathRegex = /(^|\s|["'=])([A-Za-z]:[\\/](windows|program files|program files \(x86\)|programdata|\$recycle\.bin|recovery)|[A-Za-z]:[\\/]?$|\/etc[\\/]|\/var[\\/]|\/root[\\/]|\/sys[\\/]|\/proc[\\/]|\/boot[\\/])/i;
+    if (sysPathRegex.test(cleaned)) {
       return {
         isSafe: false,
-        reason: 'Shell execution blocked: Changing directory outside workspace is prohibited.',
+        reason: 'Shell execution blocked: Access to OS system folder is strictly prohibited.',
       };
     }
 
-    // 2. 상위 디렉터리 경로 파라미터 전달 (../, ..\, /etc, C:\ 등 노골적인 상위 참조)
-    // 예: cat ../secret.txt, type ..\secret.txt, rm ..\something
-    const parentRefRegex = /(^|\s|["'=])(\.\.[\/\\]|\.\.$)/;
-    if (parentRefRegex.test(cleaned)) {
+    // 2. 민감한 자격 증명 디렉터리 접근 패턴 (.ssh, .aws 등)
+    const credRegex = /(^|\s|["'=])([~A-Za-z0-9_.\-\\/]+[\\/])?(\.ssh|\.aws|\.gnupg|\.kube)($|[\\/\s"';&|])/i;
+    if (credRegex.test(cleaned)) {
       return {
         isSafe: false,
-        reason: 'Shell execution blocked: Parent directory traversal pattern (..) detected in command arguments.',
-      };
-    }
-
-    // 3. 시스템 루트 디렉터리 접근 패턴
-    const systemRootRegex = /(^|\s|["'=])([A-Za-z]:\\Windows|[A-Za-z]:\\Users|\/etc\/|\/var\/|\/root\/|\/sys\/|\/proc\/)/i;
-    if (systemRootRegex.test(cleaned)) {
-      return {
-        isSafe: false,
-        reason: 'Shell execution blocked: Access to system directory is strictly prohibited.',
+        reason: 'Shell execution blocked: Access to user credential directory (.ssh, .aws, etc.) is prohibited.',
       };
     }
 

@@ -1,5 +1,5 @@
 // scripts/test_path_security.js
-// 상위 디렉터리 접근 차단 및 워크스페이스 격리 보안 정책 E2E 검증 테스트
+// OS 시스템 폴더 접근 차단 및 작업 드라이브 허용 정책 E2E 검증 테스트
 
 'use strict';
 
@@ -12,131 +12,127 @@ const shellSkill = require('../skillbook/shell');
 const engine = require('../core/engine');
 
 async function testPathGuardUnit() {
-  console.log('\n--- 1. Testing pathGuard Unit Logic ---');
+  console.log('\n--- 1. Testing OS System Directory Protection & Cross-Drive Workspaces ---');
 
-  // Case 1: Simple parent traversal
-  const r1 = pathGuard.isPathSafe('../secret.txt');
-  assert.strictEqual(r1.isSafe, false, 'Should block ../secret.txt');
-  console.log('  ✔ Blocked: ../secret.txt');
+  // Case 1: Windows OS 핵심 시스템 폴더 차단 (System32, Windows)
+  const r1 = pathGuard.isPathSafe('C:\\Windows\\System32\\calc.exe');
+  assert.strictEqual(r1.isSafe, false, 'Should block C:\\Windows\\System32');
+  console.log('  ✔ Blocked: C:\\Windows\\System32 (OS Core)');
 
-  // Case 2: Deep parent traversal
-  const r2 = pathGuard.isPathSafe('sub/../../outside.txt');
-  assert.strictEqual(r2.isSafe, false, 'Should block sub/../../outside.txt');
-  console.log('  ✔ Blocked: sub/../../outside.txt');
+  // Case 2: Program Files 및 ProgramData 차단
+  const r2 = pathGuard.isPathSafe('C:\\Program Files\\app.exe');
+  assert.strictEqual(r2.isSafe, false, 'Should block Program Files');
+  const r3 = pathGuard.isPathSafe('C:\\ProgramData\\secret.dat');
+  assert.strictEqual(r3.isSafe, false, 'Should block ProgramData');
+  console.log('  ✔ Blocked: Program Files & ProgramData');
 
-  // Case 3: URL encoded traversal (%2e%2e)
-  const r3 = pathGuard.isPathSafe('%2e%2e%2fconfig.json');
-  assert.strictEqual(r3.isSafe, false, 'Should block %2e%2e%2fconfig.json');
-  console.log('  ✔ Blocked: %2e%2e%2fconfig.json (URL encoded)');
+  // Case 3: POSIX /etc/passwd, /root 차단
+  const r4 = pathGuard.isPathSafe('/etc/passwd');
+  assert.strictEqual(r4.isSafe, false, 'Should block /etc/passwd');
+  const r5 = pathGuard.isPathSafe('/root/.bashrc');
+  assert.strictEqual(r5.isSafe, false, 'Should block /root');
+  console.log('  ✔ Blocked: /etc/passwd & /root (POSIX System Folders)');
 
-  // Case 4: Windows cross-drive or system path
-  const r4 = pathGuard.isPathSafe('C:\\Windows\\System32\\drivers\\etc\\hosts');
-  assert.strictEqual(r4.isSafe, false, 'Should block C:\\Windows');
-  console.log('  ✔ Blocked: C:\\Windows\\System32 (System Path)');
+  // Case 4: 사용자 민감 자격증명 폴더 (.ssh, .aws 등) 차단
+  const r6 = pathGuard.isPathSafe('C:\\Users\\withc\\.ssh\\id_rsa');
+  assert.strictEqual(r6.isSafe, false, 'Should block .ssh directory');
+  const r7 = pathGuard.isPathSafe('D:\\my_folder\\.aws\\credentials');
+  assert.strictEqual(r7.isSafe, false, 'Should block .aws directory');
+  console.log('  ✔ Blocked: Sensitive credential vaults (.ssh, .aws)');
 
-  // Case 5: Safe valid workspace paths
-  const r5 = pathGuard.isPathSafe('package.json');
-  assert.strictEqual(r5.isSafe, true, 'Should allow package.json');
-  const r6 = pathGuard.isPathSafe('src/ui.js');
-  assert.strictEqual(r6.isSafe, true, 'Should allow src/ui.js');
-  const r7 = pathGuard.isPathSafe('.');
-  assert.strictEqual(r7.isSafe, true, 'Should allow current directory .');
-  console.log('  ✔ Allowed valid workspace paths (package.json, src/ui.js, .)');
+  // Case 5: 다른 작업 드라이브(C:, D:, E:)의 일반 개발/작업 폴더는 정상 허용!
+  const r8 = pathGuard.isPathSafe('C:\\Users\\withc\\Documents\\coding\\projectB\\index.js');
+  assert.strictEqual(r8.isSafe, true, 'Should allow other developer workspaces on C: drive');
+  const r9 = pathGuard.isPathSafe('D:\\workspace\\game\\main.py');
+  assert.strictEqual(r9.isSafe, true, 'Should allow developer workspaces on D: drive');
+  const r10 = pathGuard.isPathSafe('package.json');
+  assert.strictEqual(r10.isSafe, true, 'Should allow relative project paths');
+  console.log('  ✔ Allowed valid developer workspaces across C: and D: drives (Not system folders)');
 
-  // Case 6: Shell command traversal detection
-  assert.strictEqual(pathGuard.isShellCommandPathSafe('cd ..').isSafe, false);
-  assert.strictEqual(pathGuard.isShellCommandPathSafe('cat ../secret.txt').isSafe, false);
-  assert.strictEqual(pathGuard.isShellCommandPathSafe('type ..\\something.txt').isSafe, false);
-  assert.strictEqual(pathGuard.isShellCommandPathSafe('ls src').isSafe, true);
-  console.log('  ✔ Shell traversal detection verified');
+  // Case 6: Shell 명령어 시스템 폴더 탐지
+  assert.strictEqual(pathGuard.isShellCommandPathSafe('cat C:\\Windows\\win.ini').isSafe, false);
+  assert.strictEqual(pathGuard.isShellCommandPathSafe('cat /etc/shadow').isSafe, false);
+  assert.strictEqual(pathGuard.isShellCommandPathSafe('dir "C:\\Program Files"').isSafe, false);
+  // 일반 작업 드라이브 이동 및 명령어는 허용
+  assert.strictEqual(pathGuard.isShellCommandPathSafe('cd C:\\Users\\withc\\Documents\\coding').isSafe, true);
+  assert.strictEqual(pathGuard.isShellCommandPathSafe('git status').isSafe, true);
+  console.log('  ✔ Shell command system folder detection verified');
 }
 
 async function testFileSkillSecurity() {
   console.log('\n--- 2. Testing File Skill Security ---');
 
-  // Read outside
+  // Read system directory
   let threw = false;
   try {
-    await fileSkill.readFileAsync('../../secret.txt');
+    await fileSkill.readFileAsync('C:\\Windows\\System32\\drivers\\etc\\hosts');
   } catch (err) {
     threw = true;
-    assert(err.message.includes('Path traversal blocked'), 'Error should be Path traversal blocked');
+    assert(err.message.includes('strictly prohibited') || err.message.includes('system directory'));
   }
-  assert(threw, 'file.readFileAsync should reject outside path');
-  console.log('  ✔ file.readFileAsync blocked ../ traversal');
+  assert(threw, 'file.readFileAsync should reject system path');
+  console.log('  ✔ file.readFileAsync blocked C:\\Windows access');
 
-  // Write outside
+  // Write to system directory
   threw = false;
   try {
-    await fileSkill.writeFileAsync('../hacked.txt', 'malicious content');
+    await fileSkill.writeFileAsync('C:\\Program Files\\malicious.dll', 'test');
   } catch (err) {
     threw = true;
-    assert(err.message.includes('Path traversal blocked'));
+    assert(err.message.includes('strictly prohibited') || err.message.includes('system directory'));
   }
-  assert(threw, 'file.writeFileAsync should reject outside path');
-  console.log('  ✔ file.writeFileAsync blocked ../ traversal');
+  assert(threw, 'file.writeFileAsync should reject Program Files');
+  console.log('  ✔ file.writeFileAsync blocked Program Files write');
 }
 
 async function testEditorSkillSecurity() {
   console.log('\n--- 3. Testing Editor Skill Security ---');
 
-  // Grep outside
+  // Grep inside system directory
   let threw = false;
   try {
-    await editorSkill.grepSearchAsync('password', '../../');
+    await editorSkill.grepSearchAsync('password', 'C:\\Windows');
   } catch (err) {
     threw = true;
-    assert(err.message.includes('Path traversal blocked'));
+    assert(err.message.includes('system directory'));
   }
-  assert(threw, 'editor.grepSearchAsync should reject outside searchPath');
-  console.log('  ✔ editor.grepSearchAsync blocked outside searchPath');
-
-  // Replace outside
-  threw = false;
-  try {
-    await editorSkill.replaceInFileAsync('../outside.js', 'a', 'b');
-  } catch (err) {
-    threw = true;
-    assert(err.message.includes('Path traversal blocked'));
-  }
-  assert(threw, 'editor.replaceInFileAsync should reject outside filePath');
-  console.log('  ✔ editor.replaceInFileAsync blocked outside filePath');
+  assert(threw, 'editor.grepSearchAsync should reject system searchPath');
+  console.log('  ✔ editor.grepSearchAsync blocked C:\\Windows grep');
 }
 
 async function testShellSkillSecurity() {
   console.log('\n--- 4. Testing Shell Skill Security ---');
 
-  const r1 = await shellSkill.executeCommandAsync('cd ..');
-  assert(r1.includes('Security Violation') || r1.includes('blocked'), 'Shell cd .. should be blocked');
-  console.log('  ✔ shell.executeCommandAsync blocked "cd .."');
+  const r1 = await shellSkill.executeCommandAsync('cat C:\\Windows\\System32\\cmd.exe');
+  assert(r1.includes('Security Violation') || r1.includes('blocked'), 'Shell system folder read should be blocked');
+  console.log('  ✔ shell.executeCommandAsync blocked "cat C:\\Windows\\System32\\cmd.exe"');
 
-  const r2 = await shellSkill.executeCommandAsync('cat ../package.json');
-  assert(r2.includes('Security Violation') || r2.includes('blocked'), 'Shell cat ../ should be blocked');
-  console.log('  ✔ shell.executeCommandAsync blocked "cat ../package.json"');
+  const r2 = await shellSkill.executeCommandAsync('type "C:\\Program Files\\test"');
+  assert(r2.includes('Security Violation') || r2.includes('blocked'), 'Shell Program Files should be blocked');
+  console.log('  ✔ shell.executeCommandAsync blocked "type Program Files"');
 }
 
 async function testEngineCentralizedToolGuard() {
   console.log('\n--- 5. Testing Engine Centralized Tool Authorization Guard ---');
 
-  // 모델이 도구를 호출하려 할 때 엔진의 사전 차단 검증
   const maliciousToolCall = {
-    request_id: 'test-req-123',
+    request_id: 'test-req-sys-1',
     skill: 'file',
     skillName: 'readFileAsync',
-    args: { filePath: '../../secret.txt' },
+    args: { filePath: 'C:\\Windows\\System32\\drivers\\etc\\hosts' },
   };
 
   const { toolResult } = await engine._executeTool(maliciousToolCall);
-  assert.strictEqual(toolResult.success, false, 'Tool execution must fail');
+  assert.strictEqual(toolResult.success, false, 'Tool execution must fail on system directory');
   assert.strictEqual(toolResult.errorType, 'PathSecurityError', 'Error type must be PathSecurityError');
-  assert(toolResult.error.includes('Path traversal blocked'), 'Error message must reflect traversal block');
+  assert(toolResult.error.includes('system directory'), 'Error message must reflect system folder block');
   console.log('  ✔ Engine centralized guard intercepted and returned safe tool_observation error');
 }
 
 async function main() {
   try {
     console.log('========================================================');
-    console.log('🛡️ Brain Workspace Path Traversal Defense Verification');
+    console.log('🛡️ OS System Directory Protection & Workspace Verification');
     console.log('========================================================');
 
     await testPathGuardUnit();
@@ -146,7 +142,7 @@ async function main() {
     await testEngineCentralizedToolGuard();
 
     console.log('\n========================================================');
-    console.log('🎉 ALL PATH SECURITY POLICIES REALIZED & FULLY VERIFIED!');
+    console.log('🎉 ALL SYSTEM DIRECTORY DEFENSE TESTS PASSED CLEANLY!');
     console.log('========================================================\n');
     process.exit(0);
   } catch (err) {
