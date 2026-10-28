@@ -110,3 +110,26 @@ node scripts/test_hermes_integration.js
 - Test 2: Indent-Fuzzy & Line-Range Patcher (`replaceInFileAsync`, `replaceLinesAsync`)
 - Test 3: Auto Post-Execution Syntax Verification (`syntaxError` 감지)
 - Test 4: Rich Error Diagnostics & Self-Correction Instruction Generation
+
+---
+
+## 🚀 실제 런타임 E2E 전체 라이프사이클 검증
+
+실제 파일 생성/수정, 문법 검증, 인메모리 REPL 실행, 24/7 비서 태스크, 그리고 HTTP REST & Web Dashboard까지 포함하는 엔드투엔드 전체 라이프사이클 테스트:
+```bash
+node scripts/test_hermes_e2e.js
+```
+- **Phase 1: Hermes Precision & Fuzzy Patching + REPL Execution**
+  - 실제 버그 코드 작성 (`calculator.js`, `CRLF`)
+  - 들여쓰기 공백 퍼지 앵커링 치환 및 `node -c` 자동 구문 검증
+  - `editor.executeSnippetAsync`를 통한 런타임 동작 결과(`sum=10`, `product=21`) 검증
+  - 의도적 타겟 불일치 시 `PatchTargetNotFound` 및 자가 수정 피드백 루프 검증
+- **Phase 2: 24/7 Autonomous Assistant Task Execution**
+  - 비서 태스크 큐 등록 (`enqueueTask`) 및 백그라운드 워커 픽업
+  - 단일 턴 자율 실행 및 완료 브리핑 기록, 태스크 삭제 생명주기 검증
+- **Phase 3: Multi-channel Web Dashboard & REST Gateway API**
+  - REST API 기동 및 `/v1/health`, `/v1/skills` (7대 도구) 카탈로그 검증
+  - `/v1/sessions/:id/chat` 슬래시 명령어 가로채기 검증
+  - 실제 모델 추론 요청 및 토큰 사용량 트래킹 검증 (4,991 tokens)
+  - Web Dashboard SPA (`index.html`) 정적 서빙 검증
+

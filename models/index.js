@@ -55,6 +55,11 @@ class ModelManager {
     }
   }
 
+  registerModel(id, provider, settings = {}) {
+    this.models.set(id, provider);
+    this.modelSettings[id] = { contextWindow: 32768, ...settings };
+  }
+
   setActiveModel(id) {
     if (this.models.has(id)) {
       this.activeModelId = id;
