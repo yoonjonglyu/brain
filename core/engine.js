@@ -560,12 +560,25 @@ class BrainEngine {
   }
 
   /**
-   * 히스토리 기록용 텍스트 트런케이션 (컨텍스트 팽창 방지)
+   * 히스토리 기록용 시맨틱 스마트 압축 (컨텍스트 팽창 방지 및 중요 맥락 보존)
+   * 단순 글자수 자르기가 아닌 헤드/테일 보존 및 에러 정보 우선 보존
    */
-  _truncateForHistory(text, maxLen = 250) {
+  _truncateForHistory(text, maxLen = 400) {
     if (!text) return '';
     if (typeof text !== 'string') text = String(text);
-    return text.length > maxLen ? text.substring(0, maxLen) + '... (truncated)' : text;
+    if (text.length <= maxLen) return text;
+
+    const lines = text.split('\n');
+    if (lines.length > 10) {
+      const head = lines.slice(0, 5).join('\n');
+      const tail = lines.slice(-3).join('\n');
+      const omitted = lines.length - 8;
+      return `${head}\n... [${omitted} lines omitted for compact context] ...\n${tail}`;
+    }
+
+    const headChars = Math.floor(maxLen * 0.65);
+    const tailChars = Math.floor(maxLen * 0.25);
+    return `${text.substring(0, headChars)}\n... [truncated] ...\n${text.substring(text.length - tailChars)}`;
   }
 }
 

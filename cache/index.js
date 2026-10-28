@@ -17,7 +17,7 @@ class CacheManager {
       session.context = {};
     }
 
-    let ctx = session.context.taskContext;
+    let ctx = session.context.cache || session.context.taskContext;
 
     // 만약 기존 캐시가 없거나, 이전 버전(Set/Map)으로 인해 손상된 경우 안전하게 복구
     if (!ctx || typeof ctx !== 'object') {
@@ -27,7 +27,6 @@ class CacheManager {
         processedAssets: [],
         findings: {},
       };
-      session.context.taskContext = ctx;
       logger.debug(`[CacheManager] Initialized working memory for session: ${session.sessionId}`);
     } else {
       // Set/Map 복구 방어 코드
@@ -50,6 +49,10 @@ class CacheManager {
         ctx.taskGoal = '';
       }
     }
+
+    // 단일 진실 소스로 양방향 동기화
+    session.context.cache = ctx;
+    session.context.taskContext = ctx;
 
     return ctx;
   }

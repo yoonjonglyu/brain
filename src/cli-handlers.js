@@ -31,6 +31,22 @@ class CommandHandler {
           return { message: res.output };
         },
       },
+      '/memory': {
+        description: 'Show persistent cross-session project memory (/memory)',
+        handler: async (args, { session, ui }) => {
+          const res = await runner.handleSlashCommand(session, '/memory');
+          ui.printMessage(res.output, 'info');
+          return { message: res.output };
+        },
+      },
+      '/remember': {
+        description: 'Save user preference or lesson to long-term memory (/remember <knowledge>)',
+        handler: async (args, { session, ui }) => {
+          const res = await runner.handleSlashCommand(session, `/remember ${args.join(' ')}`);
+          ui.printMessage(res.output, 'info');
+          return { message: res.output };
+        },
+      },
       '/session': {
         description: 'Manage sessions (/session [list|sessionId|delete <id>])',
         handler: this.handleSession.bind(this),

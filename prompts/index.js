@@ -167,11 +167,13 @@ class PromptBook {
       })
       .filter(Boolean);
 
-    // 2. 스킬 정의, 히스토리, 컨텍스트 레이어 순수 XML 직렬화
+    // 2. 스킬 정의, 히스토리, 컨텍스트 레이어, 장기 기억 순수 XML 직렬화
+    const longTermMemory = require('../core/long-term-memory');
     const skillLibraryXml = this._formatSkillsToXml(availableSkills);
     const historyXml = this._formatHistoryToXml(options.history);
     const contextLayerXml = this._formatContextLayerToXml(options.contextLayer, userInput);
     const cacheXml = options.cacheXml || '';
+    const longTermMemoryXml = options.longTermMemoryXml !== undefined ? options.longTermMemoryXml : longTermMemory.buildXmlContext();
 
     // 3. 순수 XML 시스템 및 유저 메시지 빌드
     const systemParts = [
@@ -192,6 +194,7 @@ class PromptBook {
     const userParts = [
       '<user_request>',
       template ? `  <template>\n    ${safeCDATA(template)}\n  </template>` : '',
+      longTermMemoryXml ? `  ${longTermMemoryXml}` : '',
       contextLayerXml ? `  ${contextLayerXml}` : '',
       cacheXml ? `  ${cacheXml}` : '',
       historyXml ? `  ${historyXml}` : '',

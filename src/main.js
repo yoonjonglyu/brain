@@ -77,8 +77,21 @@ const main = async () => {
 
       // 슬라이딩 윈도우 히스토리 (최근 3턴)
       // session.history 항목 구조: { input: string, output: string }
-      // (result 중첩 제거 후 flat 구조)
       const WINDOW_SIZE = 3;
+
+      // [Auto-Compaction] 윈도우 밖으로 밀려난 과거 대화를 chat_summary로 압축 누적
+      if (ctx.session.history.length > WINDOW_SIZE) {
+        const evictedTurns = ctx.session.history.slice(0, -WINDOW_SIZE);
+        const summaryBullets = evictedTurns.map((h, i) => {
+          const cleanIn = (h.input || '').substring(0, 80).replace(/\n/g, ' ');
+          const cleanOut = (h.output || '').replace(/<[^>]+>/g, '').substring(0, 100).replace(/\n/g, ' ');
+          return `• Turn ${i + 1}: "${cleanIn}" → ${cleanOut}`;
+        }).slice(-6); // 최대 최근 6개 요약 유지
+
+        if (!ctx.session.context.layer) ctx.session.context.layer = {};
+        ctx.session.context.layer.chat_summary = summaryBullets.join('\n');
+      }
+
       const prevHistory = ctx.session.history
         .slice(-WINDOW_SIZE)
         .map((h, relIdx) => ({

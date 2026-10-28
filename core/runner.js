@@ -515,13 +515,43 @@ class BrainRunner {
       };
     }
 
-    // 11. /help
+    // 11. /memory 및 /remember (Claude Code / Hermes 스타일 장기 기억 관리)
+    if (cmd === '/memory' || cmd === '/memories') {
+      const longTermMemory = require('./long-term-memory');
+      const memoryContent = longTermMemory.loadMemory();
+      return {
+        output: `=== 🧠 Brain 영구 장기 기억 (.brain/memories.md) ===\n\n` +
+          (memoryContent || '(저장된 장기 기억이 없습니다.)') +
+          `\n\n기억 추가: /remember <기억할 원칙이나 규칙>`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (cmd === '/remember') {
+      const longTermMemory = require('./long-term-memory');
+      const text = args.join(' ').trim();
+      if (!text) {
+        return {
+          output: `사용법: /remember <기억할 규칙이나 지식>\n예시: /remember 배포 스크립트 실행 전 항상 빌드 테스트 필수`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      longTermMemory.appendEntry('User Preferences & Guidelines', text);
+      return {
+        output: `✅ [장기 기억 저장 완료] 다음 세션 및 모든 대화에서 영구 유지됩니다.\n• 기록된 내용: "${text}"`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    // 12. /help
     if (cmd === '/help') {
       return {
         output: `=== Brain Agent 지원 명령어 ===\n` +
           `• /profile [list|<id>] - 에이전트 프로파일 전환 및 목록 확인\n` +
           `• /model [list|<id>]   - 모델 변경 및 사용 가능한 모델 목록 확인\n` +
           `• /status              - 현재 에이전트 상태 및 메모리 확인\n` +
+          `• /memory              - 영구 장기 기억(.brain/memories.md) 조회\n` +
+          `• /remember <내용>     - 영구 장기 기억에 새 지식/선호도 추가\n` +
           `• /skills              - 7대 통합 스킬북 카탈로그 및 활성 도구 확인\n` +
           `• /goal <목표>         - 장기 프로젝트 5단계 자율 마일스톤 분해 및 착수\n` +
           `• /tasks               - 24/7 비서 태스크 큐 현황 조회\n` +
