@@ -17,6 +17,8 @@ class ObservabilityLogger {
       modelFallbacks: 0,
       circuitBreakerState: 'CLOSED', // 'CLOSED' | 'OPEN'
     };
+
+    this.enableConsole = process.env.BRAIN_VERBOSE === 'true' || process.env.DEBUG === 'true';
   }
 
   init(baseDir) {
@@ -96,15 +98,17 @@ class ObservabilityLogger {
 
     const line = JSON.stringify(entry) + '\n';
 
-    // Console output with simple readable format
-    const consoleText = `[${entry.timestamp}] [${level.toUpperCase()}] [${category}] ${message}` +
-      (sanitizedMetadata ? ` | ${JSON.stringify(sanitizedMetadata)}` : '');
-    if (level === 'error') {
-      console.error(consoleText);
-    } else if (level === 'warn') {
-      console.warn(consoleText);
-    } else {
-      console.log(consoleText);
+    // Console output only when verbose/debug mode is explicitly enabled
+    if (this.enableConsole) {
+      const consoleText = `[${entry.timestamp}] [${level.toUpperCase()}] [${category}] ${message}` +
+        (sanitizedMetadata ? ` | ${JSON.stringify(sanitizedMetadata)}` : '');
+      if (level === 'error') {
+        console.error(consoleText);
+      } else if (level === 'warn') {
+        console.warn(consoleText);
+      } else {
+        console.log(consoleText);
+      }
     }
 
     // Append to hourly NDJSON log file

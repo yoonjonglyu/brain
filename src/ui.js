@@ -1,113 +1,236 @@
-/**
- * UI class handles all terminal output and formatting.
- * Encapsulates ANSI colors and prefix configurations for a consistent CLI experience.
- */
-class UI {
-    #colors = {
-        reset: '\x1b[0m',
-        blue: '\x1b[34m',
-        green: '\x1b[32m',
-        red: '\x1b[31m',
-        bold: '\x1b[1m',
+// src/ui.js
+// Claude Code & Nous Hermes Style Modern Terminal UI Engine
+
+'use strict';
+
+class ModernUI {
+  // ANSI 256-Color & Style Tokens (Claude/Hermes Palette)
+  colors = {
+    reset: '\x1b[0m',
+    bold: '\x1b[1m',
+    dim: '\x1b[2m',
+    italic: '\x1b[3m',
+    underline: '\x1b[4m',
+
+    // Brand Colors
+    coral: '\x1b[38;5;209m',      // Anthropic Warm Coral
+    amber: '\x1b[38;5;215m',      // Hermes Gold/Amber
+    purple: '\x1b[38;5;141m',     // Hermes Violet
+    cyan: '\x1b[38;5;75m',        // Cool Cyan
+    emerald: '\x1b[38;5;114m',    // Success Green
+    rose: '\x1b[38;5;203m',       // Error Red
+    slate: '\x1b[38;5;244m',      // Muted Gray
+    darkSlate: '\x1b[38;5;238m',  // Subtle Borders
+    codeBg: '\x1b[48;5;236m',     // Code Block Background
+    white: '\x1b[38;5;255m',
+  };
+
+  color(text, colorName) {
+    const code = this.colors[colorName] || '';
+    return `${code}${text}${this.colors.reset}`;
+  }
+
+  /**
+   * 시작 헤더 배너 (Claude / Hermes 스타일 박스)
+   */
+  printWelcome(sessionInfo = {}, commands = null) {
+    const model = sessionInfo.model || 'gemma4-26b';
+    const profile = sessionInfo.profile || 'chat';
+    const width = 64;
+
+    const top = `╭${'─'.repeat(width - 2)}╮`;
+    const bottom = `╰${'─'.repeat(width - 2)}╯`;
+
+    console.log('');
+    console.log(this.color(top, 'darkSlate'));
+    console.log(
+      this.color('│ ', 'darkSlate') +
+      this.color('🧠 Brain Agent CLI', 'coral') +
+      this.color(' • v2.0 (Hermes & Claude Architecture)', 'slate') +
+      ' '.repeat(Math.max(1, width - 48)) +
+      this.color('│', 'darkSlate')
+    );
+    console.log(
+      this.color('│ ', 'darkSlate') +
+      this.color(`Model: ${model}`, 'amber') +
+      this.color(' │ ', 'darkSlate') +
+      this.color(`Profile: ${profile}`, 'cyan') +
+      ' '.repeat(Math.max(1, width - 16 - model.length - profile.length)) +
+      this.color('│', 'darkSlate')
+    );
+    console.log(
+      this.color('│ ', 'darkSlate') +
+      this.color('Type /help for slash commands, exit to quit', 'slate') +
+      ' '.repeat(Math.max(1, width - 46)) +
+      this.color('│', 'darkSlate')
+    );
+    console.log(this.color(bottom, 'darkSlate'));
+    console.log('');
+  }
+
+  /**
+   * 프롬프트 문자열 생성
+   */
+  formatPrompt(session) {
+    const model = session?.context?.model || session?.context?.activeModel || 'gemma4-26b';
+    const profile = session?.profile?.profileId || 'chat';
+    return (
+      this.color('●', 'coral') +
+      ' ' +
+      this.color('Brain', 'bold') +
+      ' ' +
+      this.color(`(${profile})`, 'slate') +
+      ' ' +
+      this.color('❯', 'cyan') +
+      ' '
+    );
+  }
+
+  /**
+   * Thinking / 상태 표시
+   */
+  printThinking(message = 'Thinking...') {
+    process.stdout.write(
+      this.color('  ⠋ ', 'amber') +
+      this.color(message, 'slate') +
+      '\r'
+    );
+  }
+
+  clearThinking() {
+    process.stdout.write(' '.repeat(60) + '\r');
+  }
+
+  /**
+   * 도구 실행 인디케이터 배너
+   */
+  printToolCall(skill, functionName, args = {}) {
+    this.clearThinking();
+    const argsSummary = Object.keys(args).length > 0 ? ` (${JSON.stringify(args).slice(0, 50)}...)` : '';
+    console.log(
+      this.color('  ⚡ [Tool] ', 'purple') +
+      this.color(`${skill}.${functionName}`, 'bold') +
+      this.color(argsSummary, 'slate')
+    );
+  }
+
+  printToolResult(skill, functionName, success = true, summary = '') {
+    const icon = success ? this.color('✔', 'emerald') : this.color('✖', 'rose');
+    console.log(
+      `  ${icon} ` +
+      this.color(`${skill}.${functionName} finished`, 'slate') +
+      (summary ? this.color(`: ${summary.slice(0, 60)}`, 'dim') : '')
+    );
+  }
+
+  /**
+   * 일반 메시지 출력
+   */
+  printMessage(msg, type = 'info') {
+    const prefixes = {
+      info: this.color('ℹ ', 'cyan'),
+      success: this.color('✔ ', 'emerald'),
+      error: this.color('✖ ', 'rose'),
+      warn: this.color('⚠ ', 'amber'),
+      thinking: this.color('⠋ ', 'amber'),
     };
+    console.log(`${prefixes[type] || ''}${msg}`);
+  }
 
-    #prefixes = {
-        info: 'ℹ️ ',
-        success: '✅ ',
-        error: '❌ ',
-        warn: '⚠️ ',
-        thinking: '🤖 ',
-    };
+  /**
+   * 가벼운 터미널 마크다운 포맷터
+   */
+  formatMarkdown(text) {
+    if (!text || typeof text !== 'string') return '';
 
-    /**
-     * Private helper to wrap text in ANSI colors
-     */
-    #colorText(text, color) {
-        return `${this.#colors[color] || ''}${text}${this.#colors.reset}`;
-    }
+    return text
+      // Headers (### Header -> Bold Cyan, ## Header -> Bold Coral)
+      .replace(/^### (.*$)/gim, (_, p1) => `\n${this.color(p1, 'cyan')}`)
+      .replace(/^## (.*$)/gim, (_, p1) => `\n${this.color(p1, 'coral')}`)
+      .replace(/^# (.*$)/gim, (_, p1) => `\n${this.color(p1, 'amber')}`)
+      // Bold (**text** -> Bold)
+      .replace(/\*\*(.*?)\*\*/g, (_, p1) => this.color(p1, 'bold'))
+      // Inline Code (`code` -> Amber)
+      .replace(/`([^`]+)`/g, (_, p1) => this.color(p1, 'amber'))
+      // Bullet points
+      .replace(/^[*-] (.*$)/gim, (_, p1) => `  ${this.color('•', 'cyan')} ${p1}`)
+      // Numbered lists
+      .replace(/^(\d+)\. (.*$)/gim, (_, num, p1) => `  ${this.color(`${num}.`, 'coral')} ${p1}`);
+  }
 
-    /**
-     * Prints the welcome message with a dynamic list of available commands
-     * @param {Object} commands - Map of available CLI commands
-     */
-    printWelcome(commands) {
-        const cmdList = commands ? Object.keys(commands).join(', ') : 'No commands available';
-        console.log(`Brain Harness Ready. Commands: ${cmdList}, exit`);
-    }
+  /**
+   * 어시스턴트 실행 결과 출력 (Claude / Hermes 스타일)
+   */
+  printExecutionResult(result) {
+    this.clearThinking();
 
-    /**
-     * Prints a formatted message with a type-specific prefix
-     * @param {string} msg - The message to display
-     * @param {string} type - The type of message ('info', 'success', 'error', 'thinking', 'warn')
-     */
-    printMessage(msg, type = 'info') {
-        console.log(`${this.#prefixes[type] || ''}${msg}`);
-    }
+    if (result.status === 'completed') {
+      const formatted = this.formatMarkdown(result.output);
+      console.log(formatted);
 
-    /**
-     * Displays a list of available sessions
-     * @param {string[]|string} sessions - Array of session IDs or a single session ID
-     */
-    printSessions(sessions) {
-        if (!sessions || (Array.isArray(sessions) && sessions.length === 0)) {
-            console.log('No available sessions.');
-            return;
-        }
-        console.log('Available Sessions:');
-        const sessionList = Array.isArray(sessions) ? sessions : [sessions];
-        sessionList.forEach((s, i) => console.log(` ${i + 1}. ${s}`));
-    }
+      // 하단 메타 통계 (은은한 회색)
+      if (result.stats && (result.stats.tokens || result.stats.apiCalls)) {
+        const s = result.stats;
+        const total = (s.tokens || 0).toLocaleString();
+        const inTokens = (s.promptTokens || 0).toLocaleString();
+        const outTokens = (s.completionTokens || 0).toLocaleString();
+        const calls = s.apiCalls || 1;
 
-    /**
-     * Prints a structured summary of the current roles, templates configuration
-     */
-    printRolesAndTemplates(roles, templates, activeTask) {
-        console.log('\n' + this.#colorText('Available Roles and Templates:', 'blue'));
-        console.log(` Roles:     ${Array.isArray(roles) ? roles.join(', ') : roles || 'None'}`);
-        console.log(` Templates: ${Array.isArray(templates) ? templates.join(', ') : templates || 'None'}`);
-        console.log(this.#colorText(`Plan Mode(activeTask): ${activeTask}`, 'green'));
         console.log('');
+        console.log(
+          this.color('  ─── ', 'darkSlate') +
+          this.color(`⚡ ${calls} call${calls > 1 ? 's' : ''}`, 'slate') +
+          this.color(' • ', 'darkSlate') +
+          this.color(`🪙 ${total} tokens`, 'slate') +
+          this.color(` (in: ${inTokens}, out: ${outTokens})`, 'dim') +
+          this.color(' ───', 'darkSlate')
+        );
+      }
+    } else if (result.status === 'interrupted') {
+      // HITL 동결 배너 (Claude Code 스타일 모달)
+      console.log('');
+      console.log(this.color('╭── ⏸️ Human-In-The-Loop Approval Required ─────────────────────╮', 'amber'));
+      console.log(this.color('│ ', 'amber') + this.color('Tier 4 Critical Action was paused for user verification.', 'bold'));
+      console.log(this.color('│ ', 'amber') + this.color(result.output || 'Review the action before proceeding.', 'slate'));
+      console.log(this.color('│ ', 'amber') + this.color('Commands: /approve [feedback]  or  /reject [reason]', 'cyan'));
+      console.log(this.color('╰───────────────────────────────────────────────────────────────╯', 'amber'));
+    } else {
+      console.log('');
+      console.log(
+        this.color('✖ Error: ', 'rose') +
+        this.color(result.error || result.output || 'Unknown execution failure', 'rose')
+      );
     }
+    console.log('');
+  }
 
-    /**
-     * Prints the result of an execution with visual separators and status coloring
-     * @param {Object} result - The execution result containing status and output/error
-     */
-    printExecutionResult(result) {
-        const header = this.#colorText('--- Execution Result ---', 'blue');
-        console.log(`\n${this.#colors.bold}${header}${this.#colors.reset}`);
-
-        const separator = '─'.repeat(50);
-
-        if (result.status === 'completed') {
-            console.log(this.#colorText('✅ Status: Completed', 'green'));
-            if (result.stats && (result.stats.tokens || result.stats.apiCalls)) {
-                const s = result.stats;
-                const tokensFormatted = (s.tokens || 0).toLocaleString();
-                const p = (s.promptTokens || 0).toLocaleString();
-                const c = (s.completionTokens || 0).toLocaleString();
-                console.log(this.#colorText(`⚡ API Calls: ${s.apiCalls || 1} | 🪙 토큰: ${tokensFormatted} (입력: ${p}, 출력: ${c})`, 'blue'));
-            }
-            console.log(separator);
-            console.log(result.output);
-            console.log(separator);
-        } else if (result.status === 'interrupted') {
-            console.log(this.#colorText('⏸️ Status: Frozen (Awaiting HITL Approval)', 'blue'));
-            if (result.stats && (result.stats.tokens || result.stats.apiCalls)) {
-                console.log(this.#colorText(`⚡ API Calls: ${result.stats.apiCalls || 1} | 🪙 토큰: ${(result.stats.tokens || 0).toLocaleString()}`, 'blue'));
-            }
-            console.log(separator);
-            console.log(result.output);
-            console.log(separator);
-        } else {
-            console.log(this.#colorText('❌ Status: Failed', 'red'));
-            console.log(separator);
-            console.log(this.#colorText(result.error || result.output || 'Unknown error occurred', 'red'));
-            console.log(separator);
-        }
-        console.log('');
+  /**
+   * 세션 목록 표시
+   */
+  printSessions(sessions) {
+    if (!sessions || (Array.isArray(sessions) && sessions.length === 0)) {
+      console.log(this.color('No available sessions.', 'slate'));
+      return;
     }
+    console.log(this.color('📂 Available Sessions:', 'coral'));
+    const sessionList = Array.isArray(sessions) ? sessions : [sessions];
+    sessionList.forEach((s, i) => {
+      console.log(`  ${this.color(String(i + 1) + '.', 'cyan')} ${s}`);
+    });
+    console.log('');
+  }
+
+  /**
+   * 역할 및 템플릿 정보 표시
+   */
+  printRolesAndTemplates(roles, templates, activeTask) {
+    console.log('');
+    console.log(this.color('📋 Current Profile Configuration:', 'coral'));
+    console.log(`  ${this.color('Roles:', 'slate')}     ${Array.isArray(roles) ? roles.join(', ') : roles || 'None'}`);
+    console.log(`  ${this.color('Templates:', 'slate')} ${Array.isArray(templates) ? templates.join(', ') : templates || 'None'}`);
+    console.log(`  ${this.color('Plan Mode:', 'slate')} ${activeTask ? this.color('Active', 'emerald') : this.color('Inactive', 'slate')}`);
+    console.log('');
+  }
 }
 
-// Export as a singleton to maintain compatibility with existing imports
-module.exports = new UI();
+module.exports = new ModernUI();

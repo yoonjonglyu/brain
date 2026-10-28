@@ -43,19 +43,17 @@ const main = async () => {
   const assistant = require('../core/assistant');
   assistant.startWorker(runner);
 
-  const formatPrompt = (session) => {
-    const model = session.context.model || session.context.activeModel || 'unknown';
-    const profile = session.profile?.profileId || 'developer';
-    return `[${model} | ${profile}]: Brain > `;
-  };
-
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout,
-    prompt: formatPrompt(ctx.session),
+    prompt: ui.formatPrompt(ctx.session),
   });
 
-  ui.printWelcome(handlers.commands);
+  const sessionInfo = {
+    model: ctx.session.context.model || ctx.session.context.activeModel || 'gemma4-26b',
+    profile: ctx.session.profile?.profileId || 'chat',
+  };
+  ui.printWelcome(sessionInfo, handlers.commands);
   rl.prompt();
 
   rl.on('line', async (line) => {
@@ -73,9 +71,9 @@ const main = async () => {
 
     if (input.startsWith('/')) {
       await command(input, ctx);
-      rl.setPrompt(formatPrompt(ctx.session));
+      rl.setPrompt(ui.formatPrompt(ctx.session));
     } else {
-      ui.printMessage('Thinking...', 'thinking');
+      ui.printThinking('Reasoning & processing...');
 
       // 슬라이딩 윈도우 히스토리 (최근 3턴)
       // session.history 항목 구조: { input: string, output: string }
@@ -101,9 +99,6 @@ const main = async () => {
         output: result.output,
         stats: result.stats,
       });
-      if (result.interrupted) {
-        ui.printMessage(`💡 승인하려면 '/approve [사유]' 또는 거절하려면 '/reject [사유]'를 입력하세요.`, 'warn');
-      }
     }
 
     rl.prompt();
