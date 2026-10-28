@@ -6,6 +6,8 @@
 - Artifact Strategy: Antigravity-style transient file artifacts (.brain/plans, .brain/scratch) with zero memory bloat
 
 ## User Preferences & Guidelines
+- Knowledge-1793176020601: Test knowledge point
+- Rule-1793176020486: Always run regression tests before deployment
 - Commits: Always use `--no-gpg-sign` for git operations
 - Security: Strictly protect OS system folders (Windows/System32, Program Files, /etc) while permitting cross-drive developer workspaces
 - UI: Use Claude Code & Hermes style clean ANSI outputs with live spinner & progress indicators
