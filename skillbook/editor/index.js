@@ -82,9 +82,14 @@ async function grepSearchAsync(query, searchPath = '', isRegex = false, caseInse
 }
 
 /**
- * 2. 정밀 코드 블록 치환 (Search & Replace Patch)
+ * 2. 정밀 및 퍼지 코드 블록 치환 (Hermes Precision & Fuzzy Search & Replace)
+ * - 줄바꿈(\r\n vs \n) 정규화
+ * - 인덴트 퍼지 매칭
+ * - 라인 범위(startLine, endLine) 앵커링
+ * - 실패 시 주변 코드 스니펫 및 자가 수정 힌트 제공
+ * - 코드 수정 후 문법 무결성 사후 검증(Syntax Verification) 자동 수행
  */
-async function replaceInFileAsync(filePath, targetContent, replacementContent) {
+async function replaceInFileAsync(filePath, targetContent, replacementContent, options = {}) {
   const fullPath = path.resolve(WORKSPACE_ROOT, filePath);
   if (!fs.existsSync(fullPath)) {
     throw new Error(`File not found: ${filePath}`);
@@ -92,31 +97,165 @@ async function replaceInFileAsync(filePath, targetContent, replacementContent) {
 
   logger.info(`[EditorSkill] Patching file: ${path.relative(WORKSPACE_ROOT, fullPath)}`);
   const original = fs.readFileSync(fullPath, 'utf8');
+  const isCrlf = original.includes('\r\n');
+  const normOriginal = original.replace(/\r\n/g, '\n');
+  const normTarget = targetContent.replace(/\r\n/g, '\n');
+  const normReplacement = replacementContent.replace(/\r\n/g, '\n');
 
-  // Exact matching check
-  if (!original.includes(targetContent)) {
+  let patchedNorm = null;
+  let matchType = 'exact';
+
+  // 1) 라인 범위 앵커 옵션 (startLine, endLine) 지정 시
+  if (options.startLine !== undefined && options.endLine !== undefined) {
+    const lines = normOriginal.split('\n');
+    const startIdx = Math.max(0, options.startLine - 1);
+    const endIdx = Math.min(lines.length, options.endLine);
+    const sliceStr = lines.slice(startIdx, endIdx).join('\n');
+
+    if (sliceStr.includes(normTarget)) {
+      const patchedSlice = sliceStr.replace(normTarget, normReplacement);
+      lines.splice(startIdx, endIdx - startIdx, patchedSlice);
+      patchedNorm = lines.join('\n');
+      matchType = 'line_range_anchor';
+    }
+  }
+
+  // 2) 일반 Exact 매칭
+  if (!patchedNorm && normOriginal.includes(normTarget)) {
+    patchedNorm = normOriginal.replace(normTarget, normReplacement);
+    matchType = 'exact';
+  }
+
+  // 3) Trim / Indent-Fuzzy 매칭 (인덴트 차이 포용)
+  if (!patchedNorm) {
+    const origLines = normOriginal.split('\n');
+    const targetLines = normTarget.trim().split('\n').map((l) => l.trim());
+
+    if (targetLines.length > 0 && targetLines[0].length > 0) {
+      for (let i = 0; i <= origLines.length - targetLines.length; i++) {
+        let matched = true;
+        for (let j = 0; j < targetLines.length; j++) {
+          if (origLines[i + j].trim() !== targetLines[j]) {
+            matched = false;
+            break;
+          }
+        }
+        if (matched) {
+          // 일치하는 원본 인덱스 구간 치환
+          origLines.splice(i, targetLines.length, normReplacement);
+          patchedNorm = origLines.join('\n');
+          matchType = 'fuzzy_indent_anchor';
+          break;
+        }
+      }
+    }
+  }
+
+  // 4) 매칭 실패 시 Rich Error Diagnostics 생성
+  if (!patchedNorm) {
+    const origLines = normOriginal.split('\n');
+    const firstTargetLine = normTarget.trim().split('\n')[0].trim();
+    const candidateLines = [];
+
+    for (let i = 0; i < origLines.length; i++) {
+      if (firstTargetLine && origLines[i].includes(firstTargetLine)) {
+        candidateLines.push({
+          lineNumber: i + 1,
+          snippet: origLines.slice(Math.max(0, i - 2), Math.min(origLines.length, i + 3)).map((l, idx) => `${Math.max(1, i - 1) + idx}: ${l}`).join('\n'),
+        });
+        if (candidateLines.length >= 2) break;
+      }
+    }
+
     return {
       success: false,
-      error: 'Target content not found in file. Ensure exact matching of indentation and newlines.',
+      errorType: 'PatchTargetNotFound',
+      error: 'Target content not found in file. Ensure exact matching of target lines.',
+      hint: candidateLines.length > 0
+        ? `가장 유사한 구문이 ${candidateLines.map(c => `라인 ${c.lineNumber}`).join(', ')} 부근에서 발견되었습니다:\n${candidateLines[0].snippet}`
+        : `파일의 총 라인 수는 ${origLines.length}줄입니다. 검색 쿼리의 줄바꿈이나 공백을 다시 확인하세요.`,
     };
   }
 
-  // Count occurrences
-  const count = original.split(targetContent).length - 1;
-  if (count > 1) {
-    logger.warn(`[EditorSkill] Target content appears ${count} times. Replacing first occurrence.`);
+  // 원래 줄바꿈 형식으로 복원하여 저장
+  const finalContent = isCrlf ? patchedNorm.replace(/\n/g, '\r\n') : patchedNorm;
+  fs.writeFileSync(fullPath, finalContent, 'utf8');
+
+  // 사후 문법 무결성 검증 (Syntax Check)
+  let syntaxCheck = { valid: true };
+  const ext = path.extname(fullPath).toLowerCase();
+  if (ext === '.js' || ext === '.mjs' || ext === '.cjs') {
+    syntaxCheck = verifyJsSyntax(fullPath);
+  } else if (ext === '.py') {
+    syntaxCheck = verifyPythonSyntax(fullPath);
   }
 
-  const patched = original.replace(targetContent, replacementContent);
+  return {
+    success: true,
+    filePath: path.relative(WORKSPACE_ROOT, fullPath),
+    matchType,
+    fileSizeBytes: fs.statSync(fullPath).size,
+    syntaxVerified: syntaxCheck.valid,
+    syntaxError: syntaxCheck.valid ? undefined : syntaxCheck.error,
+  };
+}
+
+/**
+ * 3. 라인 번호 기반 직접 치환 (Hermes Fast Line Patcher)
+ */
+async function replaceLinesAsync(filePath, startLine, endLine, replacementContent) {
+  const fullPath = path.resolve(WORKSPACE_ROOT, filePath);
+  if (!fs.existsSync(fullPath)) {
+    throw new Error(`File not found: ${filePath}`);
+  }
+
+  const original = fs.readFileSync(fullPath, 'utf8');
+  const isCrlf = original.includes('\r\n');
+  const lines = original.replace(/\r\n/g, '\n').split('\n');
+
+  const s = Math.max(1, parseInt(startLine, 10));
+  const e = Math.min(lines.length, parseInt(endLine, 10));
+
+  if (s > e || s > lines.length) {
+    return {
+      success: false,
+      errorType: 'InvalidLineRange',
+      error: `Invalid line range: ${startLine}-${endLine}. File has ${lines.length} lines.`,
+    };
+  }
+
+  lines.splice(s - 1, e - s + 1, replacementContent.replace(/\r\n/g, '\n'));
+  const patched = lines.join(isCrlf ? '\r\n' : '\n');
   fs.writeFileSync(fullPath, patched, 'utf8');
 
   return {
     success: true,
     filePath: path.relative(WORKSPACE_ROOT, fullPath),
-    replacedOccurrences: 1,
+    replacedLines: `${s}-${e}`,
     fileSizeBytes: fs.statSync(fullPath).size,
   };
 }
+
+function verifyJsSyntax(filePath) {
+  try {
+    const { execSync } = require('child_process');
+    execSync(`node -c "${filePath}"`, { stdio: 'pipe' });
+    return { valid: true };
+  } catch (err) {
+    return { valid: false, error: err.stderr ? err.stderr.toString().trim() : err.message };
+  }
+}
+
+function verifyPythonSyntax(filePath) {
+  try {
+    const { execSync } = require('child_process');
+    execSync(`python -m py_compile "${filePath}"`, { stdio: 'pipe' });
+    return { valid: true };
+  } catch (err) {
+    return { valid: false, error: err.stderr ? err.stderr.toString().trim() : err.message };
+  }
+}
+
 
 /**
  * 3. 인라인 코드 스니펫 즉시 실행 (REPL Sandbox)
@@ -196,5 +335,7 @@ async function executeSnippetAsync(language, code, timeoutMs = 5000) {
 module.exports = {
   grepSearchAsync,
   replaceInFileAsync,
+  replaceLinesAsync,
   executeSnippetAsync,
 };
+

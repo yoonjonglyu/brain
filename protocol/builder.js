@@ -66,23 +66,36 @@ function buildContextLayerXml(contextLayer, currentUserInput = '') {
 
 /**
  * <tool_result> XML 문자열을 빌드합니다.
+ * Hermes Rich Error Diagnostics 지원 (errorType, hint, syntaxError 포함)
  * @param {Object} toolResult
  * @returns {string}
  */
 function buildToolResultXml(toolResult) {
   const parts = ['  <tool_result>'];
-  parts.push(`    <request_id>${escapeXml(toolResult.request_id)}</request_id>`);
+  parts.push(`    <request_id>${escapeXml(toolResult.request_id || 'req-default')}</request_id>`);
   parts.push(`    <skill>${escapeXml(toolResult.skill)}</skill>`);
   parts.push(`    <skillName>${escapeXml(toolResult.skillName)}</skillName>`);
   parts.push(`    <success>${toolResult.success}</success>`);
   if (toolResult.output !== undefined) {
     parts.push(`    <output>${safeCDATA(toolResult.output)}</output>`);
   }
-  parts.push(`    <summary>${safeCDATA(toolResult.summary)}</summary>`);
+  parts.push(`    <summary>${safeCDATA(toolResult.summary || '')}</summary>`);
+
+  // Hermes Rich Error Fields
+  if (toolResult.errorType) {
+    parts.push(`    <error_type>${escapeXml(toolResult.errorType)}</error_type>`);
+  }
   if (toolResult.error) {
     parts.push(`    <error>${safeCDATA(toolResult.error)}</error>`);
   }
-  parts.push(`    <tokens_used>${toolResult.tokens_used}</tokens_used>`);
+  if (toolResult.hint) {
+    parts.push(`    <self_correction_hint>${safeCDATA(toolResult.hint)}</self_correction_hint>`);
+  }
+  if (toolResult.syntaxError) {
+    parts.push(`    <syntax_verification_failed>${safeCDATA(toolResult.syntaxError)}</syntax_verification_failed>`);
+  }
+
+  parts.push(`    <tokens_used>${toolResult.tokens_used || 0}</tokens_used>`);
   if (toolResult.execution_ms !== undefined) {
     parts.push(`    <execution_ms>${toolResult.execution_ms}</execution_ms>`);
   }
@@ -93,6 +106,7 @@ function buildToolResultXml(toolResult) {
 /**
  * 툴 실행 결과를 모델에게 피드백하는 <agent_response> XML을 빌드합니다.
  * (engine이 tool_call 처리 후 다음 루프 입력으로 사용)
+ * Hermes 스타일 Self-Correction 루프 가이드 자동 주입
  * @param {Object} toolResult
  * @param {Object|null} contextLayer - 현재 세션의 context.layer
  * @returns {string}
@@ -106,7 +120,15 @@ function buildToolFeedbackXml(toolResult, contextLayer) {
   }
 
   parts.push(buildToolResultXml(toolResult));
-  parts.push('  <instruction>Review the tool_result above and continue with the next &lt;tool_call&gt; or &lt;final_response&gt;.</instruction>');
+
+  if (!toolResult.success) {
+    parts.push('  <instruction>⚠️ TOOL EXECUTION FAILED: Review the &lt;error&gt; and &lt;self_correction_hint&gt; above. Modify your parameters or approach, and retry with a corrected &lt;tool_call&gt; immediately.</instruction>');
+  } else if (toolResult.syntaxError) {
+    parts.push('  <instruction>⚠️ SYNTAX WARNING: The patched file has a syntax error (&lt;syntax_verification_failed&gt;). Fix the code syntax immediately before proceeding.</instruction>');
+  } else {
+    parts.push('  <instruction>Review the tool_result above and continue with the next &lt;tool_call&gt; or &lt;final_response&gt;.</instruction>');
+  }
+
   parts.push('</agent_response>');
   return parts.join('\n');
 }

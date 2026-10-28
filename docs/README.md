@@ -69,6 +69,9 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
    - 7대 빌트인 스킬 통합 (`file`, `shell`, `blender`, `web`, `git`, `editor`, `system`) 및 프로파일별 최적 권한 바인딩
    - 상세 구현 명세: [`SKILLBOOK.md`](./SKILLBOOK.md)
 
-
-
-
+8. **Phase 8: Nous Hermes 에이전트 아키텍처 전면 흡수 & 자가 수정 피드백 루프 (Completed ✅)**
+   - 하이브리드 도구 호출 및 사고 스트림 정규화 (XML `<tool_call>`, JSON, Markdown ```json 코드 블록, `<thought>`/`<scratchpad>` 투명 처리)
+   - 줄바꿈(CRLF/LF) 자동 정규화, 들여쓰기 공백 퍼지 앵커링 치환 및 라인 단위 고속 패처 (`replaceLinesAsync`)
+   - 코드 수정 직후 자동 구문 무결성 사후 검증 (`node -c`, `python -m py_compile`)
+   - 패치 실패 시 주변 코드 스니펫 및 `self_correction_hint`를 포함한 Rich Error 피드백 자동 주입
+   - 상세 구현 명세: [`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)

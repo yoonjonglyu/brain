@@ -22,17 +22,41 @@
     },
     {
       "name": "replaceInFileAsync",
-      "description": "Targeted search & replace of a specific code block in a file without overwriting the entire file.",
+      "description": "Targeted search & replace of a specific code block in a file with Hermes fuzzy matching, line range anchors, and automatic syntax verification.",
       "riskTier": 3,
       "idempotent": false,
       "parameters": {
         "type": "object",
         "properties": {
           "filePath": { "type": "string", "description": "Target file path to modify" },
-          "targetContent": { "type": "string", "description": "Exact text/lines to find and replace" },
-          "replacementContent": { "type": "string", "description": "New replacement content" }
+          "targetContent": { "type": "string", "description": "Text/lines to find and replace (fuzzy indent & newline normalized)" },
+          "replacementContent": { "type": "string", "description": "New replacement content" },
+          "options": {
+            "type": "object",
+            "description": "Optional anchoring options: { startLine, endLine }",
+            "properties": {
+              "startLine": { "type": "number", "description": "1-indexed start line anchor" },
+              "endLine": { "type": "number", "description": "1-indexed end line anchor" }
+            }
+          }
         },
         "required": ["filePath", "targetContent", "replacementContent"]
+      }
+    },
+    {
+      "name": "replaceLinesAsync",
+      "description": "Direct line-range replacement in a file (1-indexed startLine to endLine) for ultra-fast and precise Hermes patching.",
+      "riskTier": 3,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filePath": { "type": "string", "description": "Target file path to modify" },
+          "startLine": { "type": "number", "description": "1-indexed starting line number" },
+          "endLine": { "type": "number", "description": "1-indexed ending line number" },
+          "replacementContent": { "type": "string", "description": "Content to replace the specified line range with" }
+        },
+        "required": ["filePath", "startLine", "endLine", "replacementContent"]
       }
     },
     {

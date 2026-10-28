@@ -382,14 +382,20 @@ class BrainEngine {
       const outputStr = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
       const summaryStr = this._truncateForHistory(outputStr);
 
+      const isExplicitFail = result && typeof result === 'object' && result.success === false;
+
       return {
         toolResult: {
           request_id: requestId,
           skill: toolCall.skill,
           skillName: toolCall.skillName,
-          success: true,
+          success: !isExplicitFail,
           output: outputStr,
-          summary: summaryStr,
+          summary: isExplicitFail ? (result.error || summaryStr) : summaryStr,
+          errorType: isExplicitFail ? (result.errorType || 'ToolExecutionError') : undefined,
+          error: isExplicitFail ? result.error : undefined,
+          hint: result && typeof result === 'object' ? result.hint : undefined,
+          syntaxError: result && typeof result === 'object' ? result.syntaxError : undefined,
           tokens_used: 0,
           execution_ms: executionMs,
         },
@@ -403,7 +409,9 @@ class BrainEngine {
           success: false,
           output: err.message,
           summary: `Tool failed: ${err.message}`,
+          errorType: 'ExceptionThrown',
           error: err.message,
+          hint: '도구 실행 중 예외가 발생했습니다. 파라미터 타입과 경로를 점검하세요.',
           tokens_used: 0,
           execution_ms: Date.now() - startTime,
         },
