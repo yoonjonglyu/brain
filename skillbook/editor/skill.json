@@ -73,6 +73,32 @@
         },
         "required": ["language", "code"]
       }
+    },
+    {
+      "name": "writeScratchAsync",
+      "description": "Create a temporary scratch script or data file in .brain/scratch/ for experimental execution or analysis without cluttering project files.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filename": { "type": "string", "description": "Filename of scratch artifact (e.g. test_calc.js, temp_data.json)" },
+          "content": { "type": "string", "description": "Content of the scratch file" }
+        },
+        "required": ["filename", "content"]
+      }
+    },
+    {
+      "name": "cleanScratchAsync",
+      "description": "Delete a temporary scratch file or cleanup all scratch files after finishing experimentation.",
+      "riskTier": 2,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filename": { "type": "string", "description": "Specific scratch filename to delete (leave empty to clean all)" }
+        }
+      }
     }
   ]
 }

@@ -28,6 +28,7 @@ const { v4: uuidv4 } = require('uuid');
 const skillRegistry = require('../skillbook');
 const stateManager = require('../state');
 const pathGuard = require('../guards/path-guard');
+const artifactManager = require('./artifact-manager');
 
 const MAX_ITERATIONS = 20;
 
@@ -182,6 +183,10 @@ class BrainEngine {
     stats.completionTokens = (stats.completionTokens || 0) + (planUsage.completion || 0);
 
     const plan = this._parsePlan(planOutput);
+
+    // [Antigravity Pattern] 메모리 컨텍스트 팽창을 막기 위해 정적 플랜 마크다운 파일로 생성
+    const planFilePath = artifactManager.createPlanFile(session.sessionId, userInput, plan.steps);
+
     const currentHistory = [
       ...history,
       {
@@ -202,6 +207,11 @@ class BrainEngine {
       }
       const stepInput = buildStepExecutionXml(step);
       stepResult = await this._runStep(session, stepInput, currentHistory, stats, 0, onProgress);
+
+      // 실시간으로 파일 내 체크리스트 완료 상태([x]) 갱신
+      const stepSummary = stepResult?.output ? stepResult.output.replace(/\n/g, ' ').substring(0, 60) : 'Completed';
+      artifactManager.updatePlanStep(session.sessionId, step.id, true, stepSummary);
+
       if (stepResult.interrupted) {
         return stepResult;
       }
@@ -210,6 +220,9 @@ class BrainEngine {
       }
       stepIdx++;
     }
+
+    // 작업 완료 후 정적 플랜 파일 자동 정리 (또는 아카이브 보존)
+    artifactManager.cleanupPlan(session.sessionId, false);
 
     const finalOutput = stepResult?.output || planOutput;
     return { output: finalOutput, stats, history: currentHistory };

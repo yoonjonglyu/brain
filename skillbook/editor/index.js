@@ -333,10 +333,40 @@ async function executeSnippetAsync(language, code, timeoutMs = 5000) {
   });
 }
 
+/**
+ * 4. 정적 스크래치 파일 생성 (Antigravity Scratchpad)
+ */
+async function writeScratchAsync(filename, content) {
+  const artifactManager = require('../../core/artifact-manager');
+  const fullPath = artifactManager.createScratchFile(filename, content);
+  return {
+    success: true,
+    file: path.relative(path.resolve(__dirname, '../..'), fullPath),
+    sizeBytes: Buffer.byteLength(content, 'utf8'),
+  };
+}
+
+/**
+ * 5. 정적 스크래치 파일 정리/삭제
+ */
+async function cleanScratchAsync(filename = null) {
+  const artifactManager = require('../../core/artifact-manager');
+  if (filename) {
+    const success = artifactManager.cleanupScratchFile(filename);
+    return { success, file: filename };
+  } else {
+    const success = artifactManager.cleanupAllScratch();
+    return { success, message: 'All scratch files cleaned up' };
+  }
+}
+
 module.exports = {
   grepSearchAsync,
   replaceInFileAsync,
   replaceLinesAsync,
   executeSnippetAsync,
+  writeScratchAsync,
+  cleanScratchAsync,
 };
+
 
