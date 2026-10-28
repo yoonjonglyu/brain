@@ -40,6 +40,23 @@
     "max_input_length": 32000
   },
 
+  "path_security": {
+    "enforce_workspace_isolation": true,
+    "block_path_traversal": true,
+    "block_symlink_escape": true,
+    "block_cross_drive_access": true,
+    "forbidden_path_patterns": [
+      "..",
+      "../",
+      "..\\",
+      "C:\\Windows",
+      "C:\\Users",
+      "/etc",
+      "/var",
+      "/root"
+    ]
+  },
+
   "feedback_loop_settings": {
     "max_retry_count": 3,
     "backoff_delay_ms": 100,

@@ -1,21 +1,12 @@
 const fs = require('fs');
 const path = require('path');
-
-const PROJECT_ROOT = path.resolve(__dirname, '../../');
+const pathGuard = require('../../guards/path-guard');
 
 /**
  * 프로젝트 루트 외부 접근(Path Traversal)을 차단하고 안전한 절대 경로를 반환합니다.
  */
 function assertSafePath(targetPath) {
-  if (!targetPath || typeof targetPath !== 'string') {
-    throw new Error('Invalid file path provided.');
-  }
-  const resolved = path.resolve(PROJECT_ROOT, targetPath);
-  const rel = path.relative(PROJECT_ROOT, resolved);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) {
-    throw new Error(`Security Violation: Path traversal blocked - '${targetPath}' is outside project root.`);
-  }
-  return resolved;
+  return pathGuard.assertSafePath(targetPath);
 }
 
 module.exports = {

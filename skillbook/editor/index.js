@@ -7,14 +7,15 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const logger = require('../../log');
+const pathGuard = require('../../guards/path-guard');
 
-const WORKSPACE_ROOT = path.resolve(__dirname, '../..');
+const WORKSPACE_ROOT = pathGuard.getWorkspaceRoot();
 
 /**
  * 1. 워크스페이스 내 정밀 grep 코드 검색
  */
 async function grepSearchAsync(query, searchPath = '', isRegex = false, caseInsensitive = true, maxMatches = 30) {
-  const targetDir = searchPath ? path.resolve(WORKSPACE_ROOT, searchPath) : WORKSPACE_ROOT;
+  const targetDir = pathGuard.assertSafePath(searchPath || '.');
   logger.info(`[EditorSkill] Grepping for "${query}" in ${targetDir}`);
 
   const matches = [];
@@ -90,7 +91,7 @@ async function grepSearchAsync(query, searchPath = '', isRegex = false, caseInse
  * - 코드 수정 후 문법 무결성 사후 검증(Syntax Verification) 자동 수행
  */
 async function replaceInFileAsync(filePath, targetContent, replacementContent, options = {}) {
-  const fullPath = path.resolve(WORKSPACE_ROOT, filePath);
+  const fullPath = pathGuard.assertSafePath(filePath);
   if (!fs.existsSync(fullPath)) {
     throw new Error(`File not found: ${filePath}`);
   }
@@ -204,7 +205,7 @@ async function replaceInFileAsync(filePath, targetContent, replacementContent, o
  * 3. 라인 번호 기반 직접 치환 (Hermes Fast Line Patcher)
  */
 async function replaceLinesAsync(filePath, startLine, endLine, replacementContent) {
-  const fullPath = path.resolve(WORKSPACE_ROOT, filePath);
+  const fullPath = pathGuard.assertSafePath(filePath);
   if (!fs.existsSync(fullPath)) {
     throw new Error(`File not found: ${filePath}`);
   }

@@ -27,6 +27,7 @@ const {
 const { v4: uuidv4 } = require('uuid');
 const skillRegistry = require('../skillbook');
 const stateManager = require('../state');
+const pathGuard = require('../guards/path-guard');
 
 const MAX_ITERATIONS = 20;
 
@@ -459,6 +460,28 @@ class BrainEngine {
         try { args = JSON.parse(args); } catch { args = { input: args }; }
       } else if (!args) {
         args = {};
+      }
+
+      // ── Centralized Path Traversal Guard ─────────────────────────────────
+      // 어떤 스킬이든 파일/경로 파라미터가 작업 공간 상위 디렉터리를 가리키면 사전 차단
+      const pathCheck = pathGuard.validateToolArgs(toolCall.skill, toolCall.skillName, args);
+      if (!pathCheck.isSafe) {
+        logger.warn(`[Engine] Path traversal blocked: ${pathCheck.reason}`);
+        return {
+          toolResult: {
+            request_id: requestId,
+            skill: toolCall.skill,
+            skillName: toolCall.skillName,
+            success: false,
+            output: `Security Violation: ${pathCheck.reason}`,
+            summary: `Security Violation: Path traversal blocked - '${pathCheck.offendingValue}' is outside workspace root.`,
+            errorType: 'PathSecurityError',
+            error: pathCheck.reason,
+            hint: '프로젝트 루트 상위 디렉터리 접근은 보안 정책상 엄격히 금지됩니다. 작업 공간 내부의 상대 경로를 사용하세요.',
+            tokens_used: 0,
+            execution_ms: Date.now() - startTime,
+          },
+        };
       }
 
       const result = await skillRegistry.run(toolCall.skill, toolCall.skillName, args);

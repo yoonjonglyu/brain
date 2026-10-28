@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { safeValidateAgentResponse, AgentResponseSchema } = require('./agent-schema');
+const pathGuard = require('./path-guard');
 
 const logger = require('../log');
 const config = require('../config');
@@ -55,6 +56,18 @@ class OutputInterceptor {
       logger.audit('SCHEMA_BREACH', { reason: schemaCheck.reason, roleId });
       return schemaCheck;
     }
+
+    // 2.5 Path Traversal Guard for tool_call args
+    if (schemaCheck.parsed?.tool_call) {
+      const tc = schemaCheck.parsed.tool_call;
+      const pathCheck = pathGuard.validateToolArgs(tc.skill, tc.skillName, tc.args);
+      if (!pathCheck.isSafe) {
+        logger.audit('PATH_TRAVERSAL_BREACH', { reason: pathCheck.reason, roleId });
+        logger.recordMetrics('guardrail_breach');
+        return { isValid: false, reason: `Security Violation: ${pathCheck.reason}` };
+      }
+    }
+
     // 3. Role-specific format checks (preserved for backward compat)
     const formatCheck = this._checkRoleFormat(rawOutput, roleId, schemaCheck.parsed);
     if (!formatCheck.isValid) {
