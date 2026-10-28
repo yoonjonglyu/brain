@@ -86,26 +86,84 @@ class ModernUI {
     );
   }
 
+  // Spinner state
+  _spinnerTimer = null;
+  _spinnerIndex = 0;
+  _spinnerFrames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+  _spinnerStartTime = 0;
+  _spinnerMessage = '';
+
   /**
-   * Thinking / 상태 표시
+   * 실시간 회전 애니메이션 스피너 시작
+   * @param {string} message - 표시할 상태 문구
+   */
+  startSpinner(message = 'Thinking...') {
+    if (this._spinnerTimer) {
+      clearInterval(this._spinnerTimer);
+    }
+
+    this._spinnerMessage = message;
+    this._spinnerStartTime = Date.now();
+    this._spinnerIndex = 0;
+
+    const render = () => {
+      const frame = this._spinnerFrames[this._spinnerIndex];
+      const elapsed = ((Date.now() - this._spinnerStartTime) / 1000).toFixed(1);
+      const output =
+        `\r  ${this.color(frame, 'amber')} ` +
+        `${this.color(this._spinnerMessage, 'slate')} ` +
+        `${this.color(`(${elapsed}s)`, 'dim')}  `;
+
+      try {
+        process.stdout.write(output);
+      } catch (_) {}
+
+      this._spinnerIndex = (this._spinnerIndex + 1) % this._spinnerFrames.length;
+    };
+
+    render();
+    this._spinnerTimer = setInterval(render, 80);
+  }
+
+  /**
+   * 스피너를 유지하면서 진행 메시지만 동적으로 갱신
+   * @param {string} message
+   */
+  updateSpinner(message) {
+    if (message) {
+      this._spinnerMessage = message;
+    }
+  }
+
+  /**
+   * 스피너 정지 및 현재 라인 지우기
+   */
+  stopSpinner() {
+    if (this._spinnerTimer) {
+      clearInterval(this._spinnerTimer);
+      this._spinnerTimer = null;
+    }
+    try {
+      process.stdout.write('\r' + ' '.repeat(80) + '\r');
+    } catch (_) {}
+  }
+
+  /**
+   * 하위 호환성 래퍼
    */
   printThinking(message = 'Thinking...') {
-    process.stdout.write(
-      this.color('  ⠋ ', 'amber') +
-      this.color(message, 'slate') +
-      '\r'
-    );
+    this.startSpinner(message);
   }
 
   clearThinking() {
-    process.stdout.write(' '.repeat(60) + '\r');
+    this.stopSpinner();
   }
 
   /**
    * 도구 실행 인디케이터 배너
    */
   printToolCall(skill, functionName, args = {}) {
-    this.clearThinking();
+    this.stopSpinner();
     const argsSummary = Object.keys(args).length > 0 ? ` (${JSON.stringify(args).slice(0, 50)}...)` : '';
     console.log(
       this.color('  ⚡ [Tool] ', 'purple') +
@@ -115,6 +173,7 @@ class ModernUI {
   }
 
   printToolResult(skill, functionName, success = true, summary = '') {
+    this.stopSpinner();
     const icon = success ? this.color('✔', 'emerald') : this.color('✖', 'rose');
     console.log(
       `  ${icon} ` +

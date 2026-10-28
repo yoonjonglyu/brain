@@ -60,9 +60,10 @@ class BrainRunner {
    * @param {Object} session
    * @param {string} userInput
    * @param {Array} history - 슬라이딩 윈도우 히스토리
+   * @param {Function} onProgress - 실시간 진행 상태 통지 콜백
    * @returns {Promise<{ output: string, stats: Object }>}
    */
-  async run(session, userInput, history = []) {
+  async run(session, userInput, history = [], onProgress = null) {
     // 0. 사용자 입력 가드레일 사전 검사
     const inputCheck = outputInterceptor.interceptInput(userInput);
     if (!inputCheck.isValid) {
@@ -88,7 +89,7 @@ class BrainRunner {
     }
 
     try {
-      const result = await engine.run(session, userInput, history);
+      const result = await engine.run(session, userInput, history, onProgress);
       stateManager.saveSession(session);
       return result;
     } catch (error) {

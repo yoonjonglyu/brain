@@ -36,9 +36,10 @@ class BrainEngine {
    * @param {Object} session
    * @param {string} userInput
    * @param {Array} history - 슬라이딩 윈도우 히스토리 (최근 N턴)
+   * @param {Function} onProgress - 실시간 진행 상태 통지 콜백 (evt: { type, message, ... })
    * @returns {Promise<{ output: string, stats: Object }>}
    */
-  async run(session, userInput, history = []) {
+  async run(session, userInput, history = [], onProgress = null) {
     // 세션 컨텍스트 정규화 (레거시 경로 마이그레이션 포함)
     contextManager.normalize(session);
 
@@ -51,10 +52,10 @@ class BrainEngine {
 
     // plan 모드
     if (session.context.activeTask === true) {
-      return this._runPlanMode(session, userInput, history, stats);
+      return this._runPlanMode(session, userInput, history, stats, onProgress);
     }
 
-    return this._runStep(session, userInput, history, stats);
+    return this._runStep(session, userInput, history, stats, 0, onProgress);
   }
 
   /**
@@ -63,9 +64,10 @@ class BrainEngine {
    * @param {string} interruptId
    * @param {boolean} approved
    * @param {string} feedback
+   * @param {Function} onProgress - 실시간 진행 상태 통지 콜백
    * @returns {Promise<{ output: string, stats: Object, history?: Array }>}
    */
-  async resume(session, interruptId, approved, feedback = '') {
+  async resume(session, interruptId, approved, feedback = '', onProgress = null) {
     if (!session.interrupted || session.interrupted.interruptId !== interruptId) {
       throw new Error(`[Engine] Valid interrupt with id [${interruptId}] not found in session.`);
     }
@@ -119,10 +121,29 @@ class BrainEngine {
       });
 
       logger.info(`[Engine] Resuming execution with approved tool call: ${toolCall.skill}.${toolCall.skillName}`);
+      if (onProgress) {
+        onProgress({
+          type: 'tool_call',
+          skill: toolCall.skill,
+          skillName: toolCall.skillName,
+          args: toolCall.args,
+          message: `Executing approved tool: ${toolCall.skill}.${toolCall.skillName}...`,
+        });
+      }
       const approvedTc = { ...toolCall, isApproved: true };
       const { toolResult } = await this._executeTool(approvedTc);
 
       const summary = toolResult.summary || this._truncateForHistory(toolResult.output || toolResult.error || '');
+      if (onProgress) {
+        onProgress({
+          type: 'tool_result',
+          skill: toolCall.skill,
+          skillName: toolCall.skillName,
+          success: toolResult.success,
+          summary,
+          message: `Tool ${toolCall.skill}.${toolCall.skillName} completed`,
+        });
+      }
       currentHistory.push({
         turn: currentHistory.length + 1,
         input: `<tool_call skill="${escapeXml(toolCall.skill)}" skillName="${escapeXml(toolCall.skillName)}" />`,
@@ -132,13 +153,16 @@ class BrainEngine {
       nextInput = buildToolFeedbackXml(toolResult, contextManager.getLayer(session));
     }
 
-    return this._runStep(session, nextInput, currentHistory, stats, nextIteration);
+    return this._runStep(session, nextInput, currentHistory, stats, nextIteration, onProgress);
   }
 
   /**
    * 계획 모드: 먼저 plan XML을 생성한 후 각 스텝을 순서대로 실행
    */
-  async _runPlanMode(session, userInput, history, stats) {
+  async _runPlanMode(session, userInput, history, stats, onProgress = null) {
+    if (onProgress) {
+      onProgress({ type: 'thinking', message: 'Generating strategic execution plan...' });
+    }
     const planOutput = await harness.execute(
       session.context.role,
       'make-plan',
@@ -167,15 +191,23 @@ class BrainEngine {
     ];
 
     let stepResult = null;
+    let stepIdx = 1;
     for (const step of plan.steps) {
+      if (onProgress) {
+        onProgress({
+          type: 'step',
+          message: `Executing plan step ${stepIdx}/${plan.steps.length}: ${step.title || 'in progress'}...`,
+        });
+      }
       const stepInput = buildStepExecutionXml(step);
-      stepResult = await this._runStep(session, stepInput, currentHistory, stats);
+      stepResult = await this._runStep(session, stepInput, currentHistory, stats, 0, onProgress);
       if (stepResult.interrupted) {
         return stepResult;
       }
       if (stepResult.history) {
         currentHistory.push(...(stepResult.history || []));
       }
+      stepIdx++;
     }
 
     const finalOutput = stepResult?.output || planOutput;
@@ -186,7 +218,7 @@ class BrainEngine {
    * 단일 스텝: Reasoning → Action → Observation 루프
    * maxIterations 내에서 final_response에 도달해야 합니다.
    */
-  async _runStep(session, input, history, stats, startIteration = 0) {
+  async _runStep(session, input, history, stats, startIteration = 0, onProgress = null) {
     const maxIterations = session.context?.runtime?.maxIterations || MAX_ITERATIONS;
     let iteration = startIteration;
     let currentInput = input;
@@ -196,6 +228,13 @@ class BrainEngine {
       // ── Step 1: 하네스 호출 (프롬프트 조립 + 모델 호출) ──────────────────────
       // iteration 0에서만 역할 템플릿 주입; 이후 루프는 피드백만 전달
       const templateId = iteration === 0 ? session.context.template : '';
+      if (onProgress) {
+        onProgress({
+          type: 'thinking',
+          iteration,
+          message: iteration === 0 ? 'Reasoning & processing...' : `Reasoning step ${iteration + 1}...`,
+        });
+      }
       let rawOutput;
       try {
         rawOutput = await harness.execute(
@@ -295,6 +334,15 @@ class BrainEngine {
             riskTier: 4,
           });
 
+          if (onProgress) {
+            onProgress({
+              type: 'interrupt',
+              skill: tc.skill,
+              skillName: tc.skillName,
+              message: `Paused for approval (${tc.skill}.${tc.skillName})`,
+            });
+          }
+
           return {
             interrupted: true,
             interruptId,
@@ -306,11 +354,30 @@ class BrainEngine {
         }
 
         logger.info(`[Engine] Tool call: ${tc.skill}.${tc.skillName} (iter ${iteration + 1})`);
+        if (onProgress) {
+          onProgress({
+            type: 'tool_call',
+            skill: tc.skill,
+            skillName: tc.skillName,
+            args: tc.args,
+            message: `Executing ${tc.skill}.${tc.skillName}...`,
+          });
+        }
 
         const { toolResult } = await this._executeTool(tc);
 
         // history에 compact 요약만 기록 (컨텍스트 팽창 방지)
         const summary = toolResult.summary || this._truncateForHistory(toolResult.output || toolResult.error || '');
+        if (onProgress) {
+          onProgress({
+            type: 'tool_result',
+            skill: tc.skill,
+            skillName: tc.skillName,
+            success: toolResult.success,
+            summary,
+            message: `Completed ${tc.skill}.${tc.skillName}`,
+          });
+        }
         currentHistory.push({
           turn: currentHistory.length + 1,
           input: `<tool_call skill="${escapeXml(tc.skill)}" skillName="${escapeXml(tc.skillName)}" />`,
@@ -325,6 +392,9 @@ class BrainEngine {
       // --- partial_response ---
       if (actionType === 'partial_response' && parsed.partial_response) {
         logger.info(`[Engine] Partial response (iter ${iteration})`);
+        if (onProgress) {
+          onProgress({ type: 'partial_response', message: 'Processing partial output...' });
+        }
         currentInput = buildPartialAckXml();
         iteration++;
         continue;
@@ -335,6 +405,9 @@ class BrainEngine {
         // 태스크 완료: plan/memory 초기화 (잔여물 오염 방지)
         contextManager.clearTask(session);
 
+        if (onProgress) {
+          onProgress({ type: 'final_response', message: 'Finalizing response...' });
+        }
         const output = this._formatOutput(parsed.final_response, stats);
         logger.info(`[Engine] Final response received after ${iteration + 1} iteration(s).`);
         return { output, stats, history: currentHistory };

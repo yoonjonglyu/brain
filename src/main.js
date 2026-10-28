@@ -73,7 +73,7 @@ const main = async () => {
       await command(input, ctx);
       rl.setPrompt(ui.formatPrompt(ctx.session));
     } else {
-      ui.printThinking('Reasoning & processing...');
+      ui.startSpinner('Reasoning & processing...');
 
       // 슬라이딩 윈도우 히스토리 (최근 3턴)
       // session.history 항목 구조: { input: string, output: string }
@@ -87,8 +87,25 @@ const main = async () => {
           output: h.output || '',
         }));
 
-      // runner.run()은 { output, stats, interrupted, interruptId } 반환
-      const result = await runner.run(ctx.session, input, prevHistory);
+      const onProgress = (event) => {
+        if (!event) return;
+        if (event.type === 'tool_call') {
+          ui.printToolCall(event.skill, event.skillName, event.args);
+          ui.startSpinner(`Running ${event.skill}.${event.skillName}...`);
+        } else if (event.type === 'tool_result') {
+          ui.printToolResult(event.skill, event.skillName, event.success, event.summary);
+          ui.startSpinner('Synthesizing & reasoning...');
+        } else if (event.message) {
+          ui.updateSpinner(event.message);
+        }
+      };
+
+      let result;
+      try {
+        result = await runner.run(ctx.session, input, prevHistory, onProgress);
+      } finally {
+        ui.stopSpinner();
+      }
 
       // 히스토리에 flat 구조로 저장 (중첩 없음)
       ctx.session.history.push({ input, output: result.output });
