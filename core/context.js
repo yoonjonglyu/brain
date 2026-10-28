@@ -59,6 +59,18 @@ class ContextManager {
     if (ctx.template === undefined) ctx.template = ctx.currentTemplate !== undefined ? ctx.currentTemplate : 'code-edit';
     if (ctx.activeTask === undefined) ctx.activeTask = false;
 
+    // 프로파일 최신 런타임 제약조건 동기화 (구 세션 파일의 오래된 maxIterations 잔류 방지)
+    if (session.profile?.profileId) {
+      try {
+        const orchestrator = require('./orchestrator');
+        const p = orchestrator.getProfile(session.profile.profileId);
+        if (p?.runtime) {
+          if (!ctx.runtime) ctx.runtime = {};
+          ctx.runtime.maxIterations = p.runtime.maxIterations || 20;
+        }
+      } catch (_) {}
+    }
+
     return ctx;
   }
 
