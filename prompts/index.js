@@ -219,6 +219,11 @@ class PromptBook {
 
     const skillCatalogXml = (plan.tier > 0) ? skillLoader.buildCatalogXml(plan.activeSkill?.name) : '';
 
+    // 4.6 Google Research Harness² 도메인 실증 교훈 자동 주입
+    const domainLibrary = require('../core/domain-library');
+    const targetDomain = domainLibrary.detectDomain(userInput);
+    const domainLessonsXml = (plan.tier > 0) ? domainLibrary.buildXmlGuidance(targetDomain, 3) : '';
+
     // 5. 순수 XML 시스템 및 유저 메시지 빌드
     const systemParts = [
       '<system>',
@@ -233,6 +238,7 @@ class PromptBook {
       '  </role>',
       `  ${skillLibraryXml}`,
       activeSkillXml,
+      domainLessonsXml,
       skillCatalogXml,
       inactiveIndexXml,
       '</system>',

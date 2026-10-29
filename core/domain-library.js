@@ -179,6 +179,25 @@ class DomainLibrary {
   }
 
   /**
+   * 프롬프트 주입용 경량 XML 도메인 실증 교훈 생성 (Soft-Budget 최적화)
+   * @param {string} domain - 도메인 이름
+   * @param {number} [limit=3] - 최대 교훈 개수
+   * @returns {string} XML 문자열
+   */
+  buildXmlGuidance(domain, limit = 3) {
+    if (!domain) return '';
+    const tips = this.getDomainGuidance(domain, limit);
+    if (!tips || tips.length === 0) return '';
+
+    const lines = [`  <domain_lessons domain="${domain}">`];
+    for (const tip of tips) {
+      lines.push(`    <lesson>${tip.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</lesson>`);
+    }
+    lines.push('  </domain_lessons>');
+    return lines.join('\n');
+  }
+
+  /**
    * Harness Spec 강화를 위한 도메인 지침 문자열 생성
    */
   exportToolGuidanceForHarness(domain) {

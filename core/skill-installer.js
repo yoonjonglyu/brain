@@ -256,3 +256,4 @@ class SkillInstaller {
 }
 
 module.exports = new SkillInstaller();
+

@@ -86,6 +86,7 @@ class BrainRunner {
         }
         const planStats = { apiCalls: 0, tokens: 0 };
         const planResult = await engine._runPlanMode(session, taskPrompt, history, planStats, onProgress);
+        this._autoReflectExperience(taskPrompt, planResult);
         stateManager.saveSession(session);
         return planResult;
       }
@@ -104,6 +105,7 @@ class BrainRunner {
 
     try {
       const result = await engine.run(session, userInput, history, onProgress);
+      this._autoReflectExperience(userInput, result);
       stateManager.saveSession(session);
       return result;
     } catch (error) {
@@ -147,6 +149,7 @@ class BrainRunner {
   async resume(session, interruptId, approved, feedback = '') {
     try {
       const result = await engine.resume(session, interruptId, approved, feedback);
+      this._autoReflectExperience(feedback || 'HITL Resume Task', result);
       stateManager.saveSession(session);
       return result;
     } catch (error) {
@@ -165,6 +168,47 @@ class BrainRunner {
     orchestrator.switchProfile(session, profileId);
     stateManager.saveSession(session);
     return session;
+  }
+
+  /**
+   * 태스크 완료 후 도구 실행 및 성패 궤적을 분석하여 DomainLibrary에 실증 교훈을 자동 반영 (Google Research Harness² 완전 자율 학습)
+   * @param {string} taskPrompt
+   * @param {Object} result
+   */
+  _autoReflectExperience(taskPrompt, result) {
+    if (!taskPrompt || !result) return;
+    try {
+      const domainLibrary = require('./domain-library');
+      const toolCalls = [];
+
+      if (Array.isArray(result.history)) {
+        for (const h of result.history) {
+          if (typeof h === 'object' && typeof h.output === 'string') {
+            if (h.output.includes('<tool_observation')) {
+              const isError = h.output.includes('status="error"') ||
+                              h.output.includes('success="false"') ||
+                              h.output.includes('Error:') ||
+                              h.output.includes('exception');
+              const toolMatch = h.output.match(/skill="([^"]+)"/);
+              toolCalls.push({
+                tool: toolMatch ? toolMatch[1] : 'tool_execution',
+                output: h.output.slice(0, 300),
+                error: isError ? h.output.slice(0, 300) : null,
+              });
+            }
+          }
+        }
+      }
+
+      domainLibrary.reflect({
+        taskPrompt,
+        resultOutput: result.output || '',
+        toolCalls,
+        success: !result.error && !result.interrupted,
+      });
+    } catch (reflectErr) {
+      logger.warn(`[Runner] Auto-reflection failed: ${reflectErr.message}`);
+    }
   }
 
   /**
