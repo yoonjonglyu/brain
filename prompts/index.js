@@ -219,10 +219,10 @@ class PromptBook {
 
     const skillCatalogXml = (plan.tier > 0) ? skillLoader.buildCatalogXml(plan.activeSkill?.name) : '';
 
-    // 4.6 Google Research Harness² 도메인 실증 교훈 자동 주입
+    // 4.6 Google Research Harness² 도메인 실증 교훈 자동 주입 (최근 핵심 2개로 Soft-Budget 최적화)
     const domainLibrary = require('../core/domain-library');
     const targetDomain = domainLibrary.detectDomain(userInput);
-    const domainLessonsXml = (plan.tier > 0) ? domainLibrary.buildXmlGuidance(targetDomain, 3) : '';
+    const domainLessonsXml = (plan.tier > 0) ? domainLibrary.buildXmlGuidance(targetDomain, 2) : '';
 
     // 5. 순수 XML 시스템 및 유저 메시지 빌드
     const systemParts = [

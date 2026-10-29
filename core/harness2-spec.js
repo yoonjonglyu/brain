@@ -130,4 +130,5 @@ HarnessSpec.SUPPORTED_COMPONENTS = [
   'c8_plugins',
 ];
 
+HarnessSpec.HarnessSpec = HarnessSpec;
 module.exports = HarnessSpec;

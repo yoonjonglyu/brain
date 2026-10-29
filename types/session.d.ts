@@ -39,6 +39,7 @@ export interface AgentProfile {
   profileId: string;
   name: string;
   role: string;
+  guards?: string[];
   defaultSkill?: string;
   standardSkills?: string[];
   tools?: string[];
