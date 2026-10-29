@@ -6,6 +6,8 @@ import roleManager from '../roles';
 import skillLoader from './skill-loader';
 import type { Session, ContextPlan, StandardSkill } from '../types';
 
+export type { ContextPlan, StandardSkill };
+
 export interface RouteOptions {
   iteration?: number;
   roleId?: string;
@@ -201,3 +203,4 @@ export class ContextRouter {
 const contextRouter = new ContextRouter();
 export default contextRouter;
 module.exports = contextRouter;
+

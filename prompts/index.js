@@ -265,4 +265,7 @@ class PromptBook {
   }
 }
 
-module.exports = new PromptBook();
+const defaultPromptBook = new PromptBook();
+defaultPromptBook.PromptBook = PromptBook;
+defaultPromptBook.default = defaultPromptBook;
+module.exports = defaultPromptBook;

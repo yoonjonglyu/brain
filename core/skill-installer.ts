@@ -276,3 +276,4 @@ export class SkillInstaller {
 const skillInstaller = new SkillInstaller();
 export default skillInstaller;
 module.exports = skillInstaller;
+

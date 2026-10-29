@@ -138,4 +138,44 @@ const decomp = projectOrchestrator.decomposeProject('3D Blender 게임 개발', 
 assert.ok(decomp.totalPhases >= 5);
 console.log(`   ✅ core/assistant.ts & project-orchestrator.ts verified (${decomp.totalPhases} phases).`);
 
-console.log('\n🎉 ALL WAVE 1, 2, 3 TYPESCRIPT MIGRATION TESTS PASSED 100% CLEANLY!');
+// 12. protocol/parser.ts 검증
+console.log('\n▶ 12. Testing protocol/parser.ts...');
+const { escapeXml, safeCDATA, parseAgentXml } = require('../protocol/parser');
+assert.strictEqual(escapeXml('<foo & bar>'), '&lt;foo &amp; bar&gt;');
+assert.strictEqual(safeCDATA('test data'), '<![CDATA[\ntest data\n]]>');
+const parsed = parseAgentXml('<agent_response><tool_call skill="file" function="readFile"><path>test.txt</path></tool_call></agent_response>');
+assert.ok(parsed.tool_call);
+assert.strictEqual(parsed.tool_call?.skill, 'file');
+console.log('   ✅ protocol/parser.ts verified.');
+
+// 13. core/context.ts 검증
+console.log('\n▶ 13. Testing core/context.ts...');
+const contextManager = require('../core/context');
+const testCtxSession: any = { id: 'test-session', context: {} };
+contextManager.normalize(testCtxSession);
+assert.ok(testCtxSession.context.layer);
+assert.ok(testCtxSession.context.cache);
+testCtxSession.context.layer.working_memory = { item: ['TS memory item 1'] };
+const xml = contextManager.toPromptXml(testCtxSession, 'hello');
+assert.ok(xml.includes('<context_layer>'));
+assert.ok(xml.includes('TS memory item 1'));
+console.log('   ✅ core/context.ts verified.');
+
+// 14. prompts/index.ts 검증
+console.log('\n▶ 14. Testing prompts/index.ts...');
+const promptBook = require('../prompts');
+const composed = promptBook.compose('coder', 'task-planner', ['agent'], '코드 리팩토링 진행해줘');
+assert.ok(composed.system.includes('<system>'));
+assert.ok(composed.user.includes('<user_request>'));
+assert.ok(composed.contextPlan);
+console.log('   ✅ prompts/index.ts verified.');
+
+// 15. core/harness2-loop.ts 검증
+console.log('\n▶ 15. Testing core/harness2-loop.ts...');
+const harness2LoopMod = require('../core/harness2-loop');
+const harness2Loop = harness2LoopMod.default || harness2LoopMod;
+assert.ok(harness2Loop);
+assert.strictEqual(typeof harness2Loop.runWithRefinedHarness, 'function');
+console.log('   ✅ core/harness2-loop.ts verified.');
+
+console.log('\n🎉 ALL WAVE 1, 2, 3, 4 TYPESCRIPT MIGRATION TESTS PASSED 100% CLEANLY!');

@@ -202,4 +202,7 @@ class ContextManager {
   }
 }
 
-module.exports = new ContextManager();
+const defaultContextManager = new ContextManager();
+defaultContextManager.contextManager = defaultContextManager;
+defaultContextManager.ContextManager = ContextManager;
+module.exports = defaultContextManager;

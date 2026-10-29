@@ -204,4 +204,7 @@ class Harness2Loop {
   }
 }
 
-module.exports = new Harness2Loop();
+const defaultHarnessLoop = new Harness2Loop();
+defaultHarnessLoop.harness2Loop = defaultHarnessLoop;
+defaultHarnessLoop.Harness2Loop = Harness2Loop;
+module.exports = defaultHarnessLoop;

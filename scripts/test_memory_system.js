@@ -39,7 +39,7 @@ async function testPromptInjection() {
       layer: { user_answer: 'Hello' },
     },
   };
-  const prompt = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], '안녕', { session });
+  const prompt = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], '코드 수정해줘', { session });
   assert(prompt.user.includes('<long_term_memory>'), 'User prompt must include <long_term_memory>');
   console.log('  ✔ <long_term_memory> correctly injected into composed user prompt');
 }
