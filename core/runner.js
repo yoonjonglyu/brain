@@ -1046,9 +1046,92 @@ class BrainRunner {
       };
     }
 
-    // 10. /skills (표준 Skill 생태계 및 코어 툴 카탈로그 조회)
-    if (cmd === '/skills') {
+    // 10. /skills, /skill-install, /skill-uninstall (표준 Skill 생태계 관리 및 코어 툴 카탈로그)
+    if (cmd === '/skills' || cmd === '/skill-install' || cmd === '/skill-uninstall') {
       const skillLoader = require('./skill-loader');
+      const skillInstaller = require('./skill-installer');
+
+      // 10-A. 스킬 설치: /skill-install <url> [options] 또는 /skills install <url> [options]
+      if (cmd === '/skill-install' || (cmd === '/skills' && args[0]?.toLowerCase() === 'install')) {
+        const rawArgs = cmd === '/skill-install' ? args : args.slice(1);
+        const source = rawArgs[0];
+
+        if (!source) {
+          return {
+            output: `=== 📥 Brain 표준 스킬 다운로드 및 설치 안내 ===\n` +
+              `사용법: /skills install <URL또는경로> [options]\n` +
+              `       /skill-install <URL또는경로> [-g|--global]\n\n` +
+              `옵션:\n` +
+              `  -g, --global   사용자 홈 디렉터리(~/.brain/skills/)에 글로벌 설치\n` +
+              `  -p, --project  프로젝트 내장 디렉터리(skills/)에 설치\n` +
+              `  -l, --local    현재 워크스페이스(.brain/skills/)에 설치 (기본값)\n` +
+              `  --name <이름>  스킬 이름 강제 지정\n\n` +
+              `예시:\n` +
+              `  /skills install https://raw.githubusercontent.com/owner/repo/main/skills/docker/SKILL.md\n` +
+              `  /skill-install https://github.com/owner/repo/blob/main/skills/docker/SKILL.md -g`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+
+        let scope = 'local';
+        let customName = null;
+        for (let i = 1; i < rawArgs.length; i++) {
+          const a = rawArgs[i];
+          if (a === '--global' || a === '-g') scope = 'global';
+          else if (a === '--project' || a === '-p') scope = 'project';
+          else if (a === '--local' || a === '-l') scope = 'local';
+          else if (a === '--name' && rawArgs[i + 1]) {
+            customName = rawArgs[i + 1];
+            i++;
+          }
+        }
+
+        try {
+          const res = await skillInstaller.install(source, { scope, name: customName });
+          const tools = res.metadata.tools?.length > 0 ? `\n• 필요 도구: [${res.metadata.tools.join(', ')}]` : '';
+          return {
+            output: `🎉 [스킬 설치 완료] 표준 스킬 '${res.skillName}'이(가) 성공적으로 설치되었습니다!\n` +
+              `• 버전: ${res.metadata.version || '1.0.0'}\n` +
+              `• 설명: ${res.metadata.description || '(없음)'}${tools}\n` +
+              `• 경로: ${res.filePath}\n` +
+              `• 스코프: ${res.scope}\n\n` +
+              `💡 팁: 재부팅 없이 즉시 가동 준비 완료되었습니다! [skill:${res.skillName}] 태그나 자연어로 바로 요청해보세요.`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        } catch (err) {
+          return {
+            output: `❌ 스킬 설치 실패: ${err.message}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+      }
+
+      // 10-B. 스킬 삭제: /skill-uninstall <name> 또는 /skills uninstall <name>
+      if (cmd === '/skill-uninstall' || (cmd === '/skills' && (args[0]?.toLowerCase() === 'uninstall' || args[0]?.toLowerCase() === 'remove'))) {
+        const rawArgs = cmd === '/skill-uninstall' ? args : args.slice(1);
+        const targetName = rawArgs[0];
+        if (!targetName) {
+          return {
+            output: `사용법: /skills uninstall <스킬이름> (또는 /skill-uninstall <스킬이름>)`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+
+        const res = skillInstaller.uninstall(targetName, { scope: 'all' });
+        if (res.success) {
+          return {
+            output: `🗑️ [스킬 삭제 완료] 스킬 '${targetName}'이(가) 안전하게 제거되었습니다.\n• 삭제 위치: ${res.removed.join(', ')}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        } else {
+          return {
+            output: `❌ ${res.message || '스킬 삭제에 실패했습니다.'}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+      }
+
+      // 10-C. 기본 스킬 목록 조회: /skills
       const standardSkills = skillLoader.listSkills();
       const standardSkillList = standardSkills.map((s) => {
         const tools = s.tools?.length > 0 ? ` [필요 도구: ${s.tools.join(', ')}]` : '';
@@ -1072,7 +1155,10 @@ class BrainRunner {
           `=== 🛠️ Core Atomic Tools (원자적 손발 도구) ===\n` +
           `활성 프로파일 [${session.profile?.profileId || 'developer'}] 바인딩 도구: [${activeSkills.join(', ')}]\n\n` +
           `${toolList}\n\n` +
-          `💡 팁: 자연어로 요청하거나 [skill:이름] 태그로 원하는 스킬을 즉시 Zero-Turn 가동할 수 있습니다.`,
+          `💡 팁:\n` +
+          `  • 스킬 다운로드/설치: /skills install <url> (예: /skill-install <url> [-g])\n` +
+          `  • 스킬 삭제: /skills uninstall <이름>\n` +
+          `  • 자연어로 요청하거나 [skill:이름] 태그로 원하는 스킬을 즉시 Zero-Turn 가동할 수 있습니다.`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -1149,7 +1235,7 @@ class BrainRunner {
           `  • /session [list|<id>|delete <id>] - 세션 목록 조회, 전환 및 삭제\n` +
           `  • /memory             - 영구 장기 기억(.brain/memories.md) 조회\n` +
           `  • /remember <내용>    - 다음 세션까지 영구 보존할 지식/규칙 추가\n` +
-          `  • /skills             - 7대 통합 스킬북 카탈로그 및 활성 도구 확인\n\n` +
+          `  • /skills [install|uninstall] - 표준 스킬 카탈로그 조회 및 원격 스킬 다운로드/설치\n\n` +
           `[4. 24/7 자율 비서 & 고급 제어]\n` +
           `  • /tasks              - 24/7 비서 백그라운드 태스크 큐 현황 조회\n` +
           `  • /task <제목> | <내용> - 비서에게 백그라운드 업무 등록\n` +
