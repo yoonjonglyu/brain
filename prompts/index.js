@@ -25,7 +25,7 @@ class PromptBook {
   }
 
   /**
-   * 스킬 라이브러리를 순수 XML 포맷으로 변환합니다.
+   * 스킬 라이브러리를 순수 XML 포맷으로 변환합니다 (로컬/경량 모델 최적화 컴팩트 포맷).
    * @param {Array} skills
    * @returns {string}
    */
@@ -33,24 +33,14 @@ class PromptBook {
     if (!skills || skills.length === 0) return '<skill_library />\n';
     const lines = ['<skill_library>'];
     for (const skill of skills) {
-      lines.push(`  <skill name="${escapeXml(skill.name)}">`);
-      lines.push(`    <description>${escapeXml(skill.description)}</description>`);
-      lines.push('    <functions>');
+      lines.push(`  <skill name="${escapeXml(skill.name)}" desc="${escapeXml(skill.description)}">`);
       for (const fn of skill.functions || []) {
-        lines.push(`      <function name="${escapeXml(fn.name)}">`);
-        lines.push(`        <description>${escapeXml(fn.description)}</description>`);
-        if (fn.parameters && fn.parameters.properties) {
-          lines.push('        <parameters>');
-          const required = fn.parameters.required || [];
-          for (const [paramName, paramDef] of Object.entries(fn.parameters.properties)) {
-            const isReq = required.includes(paramName);
-            lines.push(`          <param name="${escapeXml(paramName)}" type="${escapeXml(paramDef.type || 'string')}" required="${isReq}">${escapeXml(paramDef.description || '')}</param>`);
-          }
-          lines.push('        </parameters>');
-        }
-        lines.push('      </function>');
+        const required = fn.parameters?.required || [];
+        const paramList = Object.entries(fn.parameters?.properties || {})
+          .map(([k, v]) => `${k}${required.includes(k) ? '*' : ''}:${v.type || 'str'}`)
+          .join(', ');
+        lines.push(`    <fn name="${escapeXml(fn.name)}" params="(${escapeXml(paramList)})" desc="${escapeXml(fn.description)}" />`);
       }
-      lines.push('    </functions>');
       lines.push('  </skill>');
     }
     lines.push('</skill_library>');
@@ -75,7 +65,7 @@ class PromptBook {
       if (typeof aiText !== 'string') aiText = String(aiText || '');
 
       // 통계 푸터 제거
-      aiText = aiText.replace(/\n\n---\nAPI Calls: \d+ \| Tokens: \d+$/g, '').trim();
+      aiText = aiText.replace(/\n\n---\nAPI Calls: \d+ \| Tokens: [^\n]+$/g, '').trim();
 
       // 루프 중 히스토리 과대 팽창 방지를 위한 길이 제한
       if (aiText.length > 500) {
@@ -144,20 +134,30 @@ class PromptBook {
 
   /**
    * 역할, 가드레일, 템플릿, 사용자 입력을 조합하여 순수 XML 기반 프롬프트를 생성합니다.
+   * Elastic Context Engine: Tier 및 의도에 따라 동적 스킬 라우팅 및 델타 프롬프팅 적용
    * @param {string} roleName
    * @param {string} templateName
    * @param {Array<string>} guardNames
    * @param {string} userInput
-   * @param {Object} options - { history, contextLayer, cacheXml }
-   * @returns {{ system: string, user: string }}
+   * @param {Object} options - { history, contextLayer, cacheXml, iteration, contextPlan, session }
+   * @returns {{ system: string, user: string, contextPlan: Object }}
    */
   compose(roleName, templateName, guardNames = [], userInput = '', options = {}) {
     const role = roleManager.getRole(roleName);
     const guards = guardManager.getGuards(guardNames);
-    const template = this.getTemplate(templateName);
+    const rawTemplate = this.getTemplate(templateName);
 
-    // 1. role.skills 리스트를 기반으로 해당 스킬들의 메타데이터 매핑
-    const availableSkills = (role.skills || [])
+    // 0. 적응형 컨텍스트 플랜 산출 (Elastic Context Router)
+    const contextRouter = require('../core/context-router');
+    const plan = options.contextPlan || contextRouter.route(userInput, options.session, {
+      iteration: options.iteration || 0,
+      roleId: roleName,
+      templateId: templateName,
+    });
+
+    // 1. 활성 스킬 선정 (Context Router의 activeSkills 기반)
+    const activeSkillNames = Array.isArray(plan.activeSkills) ? plan.activeSkills : (role.skills || []);
+    const availableSkills = activeSkillNames
       .map((skillName) => {
         if (skillbookManager[skillName]) {
           const { name, description, functions } = skillbookManager[skillName];
@@ -167,15 +167,29 @@ class PromptBook {
       })
       .filter(Boolean);
 
-    // 2. 스킬 정의, 히스토리, 컨텍스트 레이어, 장기 기억 순수 XML 직렬화
-    const longTermMemory = require('../core/long-term-memory');
+    // 2. 스킬 정의 및 비활성 스킬 인덱스 빌드
     const skillLibraryXml = this._formatSkillsToXml(availableSkills);
-    const historyXml = this._formatHistoryToXml(options.history);
-    const contextLayerXml = this._formatContextLayerToXml(options.contextLayer, userInput);
-    const cacheXml = options.cacheXml || '';
-    const longTermMemoryXml = options.longTermMemoryXml !== undefined ? options.longTermMemoryXml : longTermMemory.buildXmlContext();
+    const inactiveIndexXml = Array.isArray(plan.inactiveSkills) && plan.inactiveSkills.length > 0
+      ? `  <available_skill_index>${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
+      : '';
 
-    // 3. 순수 XML 시스템 및 유저 메시지 빌드
+    // 3. 히스토리 슬라이싱 (티어별 제한 적용)
+    const historyLimit = plan.historyLimit || 5;
+    const effectiveHistory = Array.isArray(options.history) ? options.history.slice(-historyLimit) : [];
+    const historyXml = this._formatHistoryToXml(effectiveHistory);
+
+    // 4. 컨텍스트 레이어, 장기 기억, 캐시 직렬화 (티어 플랜 반영)
+    const contextLayerXml = this._formatContextLayerToXml(options.contextLayer, userInput);
+    const cacheXml = plan.includeCache !== false ? (options.cacheXml || '') : '';
+    const longTermMemory = require('../core/long-term-memory');
+    let longTermMemoryXml = '';
+    if (plan.includeLtm !== false) {
+      longTermMemoryXml = options.longTermMemoryXml !== undefined ? options.longTermMemoryXml : longTermMemory.buildXmlContext();
+    }
+
+    const template = plan.includeTemplate !== false ? rawTemplate : '';
+
+    // 5. 순수 XML 시스템 및 유저 메시지 빌드
     const systemParts = [
       '<system>',
       '  <protocol version="2.0.0">Brain Agent XML Protocol</protocol>',
@@ -188,6 +202,7 @@ class PromptBook {
       role.context ? `    <context>${escapeXml(role.context)}</context>` : '',
       '  </role>',
       `  ${skillLibraryXml}`,
+      inactiveIndexXml,
       '</system>',
     ].filter(Boolean);
 
@@ -207,6 +222,7 @@ class PromptBook {
     return {
       system: systemParts.join('\n'),
       user: userParts.join('\n'),
+      contextPlan: plan,
     };
   }
 }

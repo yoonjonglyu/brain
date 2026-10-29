@@ -257,7 +257,10 @@ function parseAgentXml(xmlString) {
       }
 
       if (!parsed.final_response && !parsed.tool_call && !parsed.partial_response && !parsed.error_response) {
-        const stripped = xmlString.replace(/<[^>]+>/g, '').trim();
+        const cleaned = xmlString
+          .replace(/<(?:thinking|thought|scratchpad)>[\s\S]*?<\/(?:thinking|thought|scratchpad)>/gi, '')
+          .replace(/<context_layer>[\s\S]*?<\/context_layer>/gi, '');
+        const stripped = cleaned.replace(/<[^>]+>/g, '').trim();
         if (stripped.length > 0) {
           parsed.final_response = stripped;
         }
@@ -326,7 +329,10 @@ function parseAgentXmlFallback(xmlString) {
 
   // Fallback: 명시적 액션 태그가 없으나 텍스트가 존재하는 경우 final_response로 구제
   if (!result.final_response && !result.tool_call && !result.partial_response && !result.error_response) {
-    const stripped = xmlString.replace(/<[^>]+>/g, '').trim();
+    const cleaned = xmlString
+      .replace(/<(?:thinking|thought|scratchpad)>[\s\S]*?<\/(?:thinking|thought|scratchpad)>/gi, '')
+      .replace(/<context_layer>[\s\S]*?<\/context_layer>/gi, '');
+    const stripped = cleaned.replace(/<[^>]+>/g, '').trim();
     if (stripped.length > 0) {
       result.final_response = stripped;
     }

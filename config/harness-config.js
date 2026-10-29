@@ -33,7 +33,7 @@ const config = {
         session: 'default-session',
         role: 'coder',
         template: 'code-generation',
-        model: 'gemma4-26b',
+        model: 'gemma-4-26b',
     },
     gateway: {
         telegram: {

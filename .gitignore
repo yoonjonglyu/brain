@@ -6,3 +6,5 @@ test
 temp.*
 
 data
+.brain/scratch/
+.brain/plans/

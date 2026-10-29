@@ -26,6 +26,7 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
 | **[`SECRETARY.md`](./SECRETARY.md)** | **Autonomous Secretary** | 24/7 상시 백그라운드 워커, 우선순위 태스크 큐, 자율 브리핑 원장 |
 | **[`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md)** | **Harness² Architecture** | 8대 컴포넌트(c1..c8), PPC(Propose-Probe-Compose), Domain Library 구현 명세 |
 | **[`google-harness2.md`](./google-harness2.md)** | **Research Reference** | Google Research Harness²(재귀적 에이전트 하네싱) 심층 분석 및 Brain 비교 |
+| **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **Elastic Context Engine** | 의도 기반 3단계 티어링, 동적 스킬 라우팅, 델타 프롬프트, 도구 결과 감쇠, Soft-Budget 최적화 |
 
 ---
 
@@ -75,3 +76,11 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
    - 코드 수정 직후 자동 구문 무결성 사후 검증 (`node -c`, `python -m py_compile`)
    - 패치 실패 시 주변 코드 스니펫 및 `self_correction_hint`를 포함한 Rich Error 피드백 자동 주입
    - 상세 구현 명세: [`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)
+
+9. **Phase 9: Elastic Context Engine & 로컬/경량 모델 최적화 (Completed ✅)**
+   - 의도 기반 3단계 컨텍스트 티어링 (Tier 0: Micro, Tier 1: Focused, Tier 2: Agentic)
+   - JIT 동적 스킬 라우팅 및 비활성 스킬 인덱스 카탈로그
+   - 루프 스텝(`iteration > 0`) 델타 프롬프팅 및 이전 도구 결과 시간차 자동 감쇠(`autoDecayObservations`)
+   - 도구 출력 시맨틱 캡(최대 2,000자 상한 & Head-Tail 절삭)으로 인퍼런스 서버 과부하 원천 차단
+   - 로컬/무료 티어 모델 대상 실효 턴 상한선(`softTokenBudget = 3,500`) 거버넌스 수립
+   - 상세 구현 명세: [`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)

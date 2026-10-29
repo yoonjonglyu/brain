@@ -32,15 +32,32 @@ class Harness {
       }
     } catch (_) {}
 
-    // 1. Context Budget 검증 및 4단계 컴팩션 가동
     const session = options.session || { context: { layer: options.contextLayer, cache: null } };
-    const budgetCheck = budgetManager.enforceBudget(session, promptBook, roleId, templateId, userInput, options);
+
+    // 세션별 지정 모델 지원 (단, 런타임에 mock/오버라이드 활성 모델이 설정된 경우 이를 존중)
+    const activeGlobal = modelManager.getActiveModelId ? modelManager.getActiveModelId() : null;
+    const sessionModel = session?.context?.model || session?.context?.activeModel || null;
+    const isCustomActive = activeGlobal && !modelManager.modelSettings?.[activeGlobal]?.endpoint;
+    let modelOverride =
+      !isCustomActive && sessionModel && modelManager.models?.has(sessionModel)
+        ? sessionModel
+        : activeGlobal;
+
+    if (options.modelOverride && modelManager.models?.has(options.modelOverride)) {
+      modelOverride = options.modelOverride;
+    }
+
+    // 1. Context Budget 검증 및 4단계 컴팩션 가동 (선택된 모델의 ContextWindow 반영)
+    const targetModelSettings = modelManager.getModelSettings ? modelManager.getModelSettings(modelOverride) : null;
+    const targetLimit = targetModelSettings?.contextWindow || null;
+    const budgetCheck = budgetManager.enforceBudget(session, promptBook, roleId, templateId, userInput, options, targetLimit);
     const prompt = budgetCheck.prompt;
 
-    logger.info(`[Harness] Calling model for role: ${roleId}, template: ${templateId || '(none)'} (Estimated tokens: ${budgetCheck.totalTokens})`);
+    logger.info(`[Harness] Calling model for role: ${roleId}, template: ${templateId || '(none)'} (Model: ${modelOverride}, Estimated tokens: ${budgetCheck.totalTokens}/${budgetCheck.targetBudget})`);
 
     const rawOutput = await modelManager.generate(prompt.user, {
       system: prompt.system,
+      modelOverride,
     });
 
     // 가드레일 1회 체크

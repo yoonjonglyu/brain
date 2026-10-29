@@ -162,6 +162,15 @@ class Harness2Loop {
 
     try {
       result = await executor(session, refinedHarness, taskPrompt);
+      if (Array.isArray(result?.history)) {
+        toolExecutionLog = result.history
+          .filter((h) => typeof h.input === 'string' && h.input.includes('<tool_call'))
+          .map((h) => ({
+            input: h.input,
+            output: h.output,
+            success: typeof h.output === 'string' && h.output.includes('status="success"'),
+          }));
+      }
     } catch (err) {
       result = {
         output: `❌ 실행 오류: ${err.message}`,

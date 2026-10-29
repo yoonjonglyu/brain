@@ -104,7 +104,61 @@ class BrainServer {
       res.end(JSON.stringify({
         models: Array.from(modelManager.models.keys()),
         activeModel: modelManager.getActiveModelId(),
+        defaultModel: modelManager.defaultModelId,
       }));
+      return;
+    }
+
+    // POST /v1/models (동적 모델 등록)
+    if (pathname === '/v1/models' && method === 'POST') {
+      const body = await this._parseJsonBody(req);
+      try {
+        const added = modelManager.addModel(body.id, body);
+        res.writeHead(201, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, model: added }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+      return;
+    }
+
+    // DELETE /v1/models/:id (모델 삭제)
+    const modelDeleteMatch = pathname.match(/^\/v1\/models\/([^/]+)$/);
+    if (modelDeleteMatch && method === 'DELETE') {
+      const targetId = modelDeleteMatch[1];
+      try {
+        modelManager.removeModel(targetId);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, removed: targetId }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+      return;
+    }
+
+    // GET /v1/config (마스킹된 설정 조회)
+    if (pathname === '/v1/config' && method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        success: true,
+        config: config.getAll(true),
+      }));
+      return;
+    }
+
+    // POST /v1/config/key (API 키 등록)
+    if (pathname === '/v1/config/key' && method === 'POST') {
+      const body = await this._parseJsonBody(req);
+      try {
+        const result = config.setApiKey(body.provider, body.apiKey);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, result }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
       return;
     }
 
@@ -469,10 +523,18 @@ class BrainServer {
     fs.createReadStream(finalPath).pipe(res);
   }
 
-  _parseJsonBody(req) {
+  _parseJsonBody(req, maxBytes = 2 * 1024 * 1024) {
     return new Promise((resolve, reject) => {
       let data = '';
-      req.on('data', (chunk) => { data += chunk; });
+      let bytes = 0;
+      req.on('data', (chunk) => {
+        bytes += chunk.length;
+        if (bytes > maxBytes) {
+          req.destroy();
+          return reject(new Error('Payload Too Large'));
+        }
+        data += chunk;
+      });
       req.on('end', () => {
         try {
           resolve(data ? JSON.parse(data) : {});

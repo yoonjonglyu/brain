@@ -32,16 +32,20 @@ class GoogleProvider {
     let lastError = null;
     const maxRetries = 2;
 
+    const isGemma = (this.modelName || '').toLowerCase().includes('gemma');
+    const contents = isGemma && system ? [`${system}\n\n${prompt}`] : [prompt];
+    const systemInstruction = isGemma ? undefined : (system || undefined);
+
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         const response = await this.ai.models.generateContent({
           model: this.modelName,
           config: {
-            systemInstruction: system || undefined,
+            systemInstruction,
             temperature: this.temperature,
             ...customConfig,
           },
-          contents: [prompt],
+          contents,
         });
 
         const text = response.text || '';
@@ -76,6 +80,9 @@ class GoogleProvider {
         const isRetryable =
           err.status === 503 ||
           err.status === 429 ||
+          err.status === 500 ||
+          err.message?.includes('INTERNAL') ||
+          err.message?.includes('Internal error') ||
           err.message?.includes('high demand') ||
           err.message?.includes('fetch failed') ||
           err.message?.includes('RESOURCE_EXHAUSTED');
@@ -100,14 +107,18 @@ class GoogleProvider {
     let firstTokenTime = null;
     let fullText = '';
 
+    const isGemma = (this.modelName || '').toLowerCase().includes('gemma');
+    const contents = isGemma && system ? [`${system}\n\n${prompt}`] : [prompt];
+    const systemInstruction = isGemma ? undefined : (system || undefined);
+
     const stream = await this.ai.models.generateContentStream({
       model: this.modelName,
       config: {
-        systemInstruction: system || undefined,
+        systemInstruction,
         temperature: this.temperature,
         ...customConfig,
       },
-      contents: [prompt],
+      contents,
     });
 
     for await (const chunk of stream) {

@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const url = require('url');
 const logger = require('../../log');
+const pathGuard = require('../../guards/path-guard');
 
 /**
  * HTML 문자열에서 스크립트, 스타일, 태그를 제거하고 읽기 쉬운 텍스트/마크다운으로 변환합니다.
@@ -209,7 +210,7 @@ async function fetchUrlContentAsync(targetUrl, maxLength = 4000) {
  * 3. 원격 파일 다운로드
  */
 async function downloadFileAsync(fileUrl, targetPath) {
-  const fullPath = path.resolve(targetPath);
+  const fullPath = pathGuard.assertSafePath(targetPath);
   const dir = path.dirname(fullPath);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 

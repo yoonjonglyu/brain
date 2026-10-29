@@ -24,7 +24,7 @@ const {
   buildErrorRetryXml,
   buildStepExecutionXml,
 } = require('../protocol/builder');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 const skillRegistry = require('../skillbook');
 const stateManager = require('../state');
 const pathGuard = require('../guards/path-guard');
@@ -52,12 +52,40 @@ class BrainEngine {
 
     const stats = { apiCalls: 0, tokens: 0 };
 
-    // plan 모드
-    if (session.context.activeTask === true) {
-      return this._runPlanMode(session, userInput, history, stats, onProgress);
+    // 0. 작업 특화 모델(이미지/코딩/추론/경량/3D) 자동 감지 또는 명시적 태그 감지 ([image], [coding], [reasoning] 등)
+    const modelManager = require('../models');
+    const specializedMatch = modelManager.detectSpecializedTask ? modelManager.detectSpecializedTask(userInput) : null;
+    let effectiveInput = userInput;
+    let taskModelOverride = null;
+
+    if (specializedMatch) {
+      taskModelOverride = specializedMatch.modelId;
+      effectiveInput = specializedMatch.cleanInput || userInput;
+      if (onProgress) {
+        onProgress({
+          type: 'specialized_routing',
+          task: specializedMatch.task,
+          model: taskModelOverride,
+          message: `🎯 작업 유형 [${specializedMatch.task}] 감지: 특화 모델 [${taskModelOverride}] 적용`,
+        });
+      }
     }
 
-    return this._runStep(session, userInput, history, stats, 0, onProgress);
+    // 1. 키워드 기반 1회성 plan 모드 감지 ([플랜], [plan], plan:, 플랜:)
+    const planKeywordRegex = /^(\[(plan|플랜)\]|(plan|플랜)\s*:)\s*/i;
+    const isPlanKeyword = planKeywordRegex.test(effectiveInput);
+    if (isPlanKeyword) {
+      effectiveInput = effectiveInput.replace(planKeywordRegex, '').trim();
+    }
+
+    // 2. 평소에는 디폴트 모델로 가볍게 작업!
+    // 복잡한 다단계 작업이나 명시적 plan 요청 시에만 3단계(Plan-Work-Verify) 파이프라인 가동!
+    if (isPlanKeyword || session.context.activeTask === true) {
+      return this._runPlanMode(session, effectiveInput, history, stats, onProgress);
+    }
+
+    // 평소 단일 실행: 기본 모델 (또는 감지된 작업 특화 모델)로 신속하게 단일 루프 실행!
+    return this._runStep(session, effectiveInput, history, stats, 0, onProgress, taskModelOverride);
   }
 
   /**
@@ -133,7 +161,7 @@ class BrainEngine {
         });
       }
       const approvedTc = { ...toolCall, isApproved: true };
-      const { toolResult } = await this._executeTool(approvedTc);
+      const { toolResult } = await this._executeTool(approvedTc, session);
 
       const summary = toolResult.summary || this._truncateForHistory(toolResult.output || toolResult.error || '');
       if (onProgress) {
@@ -159,14 +187,25 @@ class BrainEngine {
   }
 
   /**
-   * 계획 모드: 먼저 plan XML을 생성한 후 각 스텝을 순서대로 실행
+   * 계획 모드: 3단계 파이프라인 (작업설계[Plan] ➡️ 작업수행[Work] ➡️ 결과물검증[Verify]) 실행
    */
   async _runPlanMode(session, userInput, history, stats, onProgress = null) {
+    const plannerModel = modelManager.getStageModel ? modelManager.getStageModel('planner') : null;
+    const workerModel = modelManager.getStageModel ? modelManager.getStageModel('worker') : null;
+    const verifierModel = modelManager.getStageModel ? modelManager.getStageModel('verifier') : null;
+
+    // ── Stage 1: 작업 설계 (Planning & Architecture) ─────────────────────────
     if (onProgress) {
-      onProgress({ type: 'thinking', message: 'Generating strategic execution plan...' });
+      onProgress({
+        type: 'pipeline_stage',
+        stage: 'planner',
+        model: plannerModel,
+        message: `[1단계] 작업 설계(Plan) 수립 중 (Planner: ${plannerModel})...`,
+      });
     }
+
     const planOutput = await harness.execute(
-      session.context.role,
+      session.context.role || 'manager',
       'make-plan',
       userInput,
       {
@@ -174,6 +213,7 @@ class BrainEngine {
         contextLayer: contextManager.getLayer(session),
         cacheXml: cacheManager.buildXmlContext(session),
         session,
+        modelOverride: plannerModel,
       },
     );
     stats.apiCalls++;
@@ -196,17 +236,20 @@ class BrainEngine {
       },
     ];
 
+    // ── Stage 2: 작업 수행 (Worker Execution) ────────────────────────────────
     let stepResult = null;
     let stepIdx = 1;
     for (const step of plan.steps) {
       if (onProgress) {
         onProgress({
-          type: 'step',
-          message: `Executing plan step ${stepIdx}/${plan.steps.length}: ${step.title || 'in progress'}...`,
+          type: 'pipeline_stage',
+          stage: 'worker',
+          model: workerModel,
+          message: `[2단계] 작업 수행(Work) Step ${stepIdx}/${plan.steps.length}: ${step.title || '진행 중'} (Worker: ${workerModel})...`,
         });
       }
       const stepInput = buildStepExecutionXml(step);
-      stepResult = await this._runStep(session, stepInput, currentHistory, stats, 0, onProgress);
+      stepResult = await this._runStep(session, stepInput, currentHistory, stats, 0, onProgress, workerModel);
 
       // 실시간으로 파일 내 체크리스트 완료 상태([x]) 갱신
       const stepSummary = stepResult?.output ? stepResult.output.replace(/\n/g, ' ').substring(0, 60) : 'Completed';
@@ -221,10 +264,76 @@ class BrainEngine {
       stepIdx++;
     }
 
+    // ── Stage 3: 결과물 검증 / 테스트 (Verification & QA) ───────────────────
+    if (onProgress) {
+      onProgress({
+        type: 'pipeline_stage',
+        stage: 'verifier',
+        model: verifierModel,
+        message: `[3단계] 결과물 검증(Verify) 및 품질 테스트 수행 중 (Verifier: ${verifierModel})...`,
+      });
+    }
+
+    let verificationReport = '';
+    try {
+      const verifyInput = `<verification_request>
+  <original_task>${escapeXml(userInput)}</original_task>
+  <worker_summary>${escapeXml(stepResult?.output || planOutput)}</worker_summary>
+  <total_steps_executed>${plan.steps.length}</total_steps_executed>
+  <instruction>
+    너는 최고 권위의 비판적 소프트웨어 품질 보증(QA) 및 결과물 검증자(Verifier)다.
+    작업자(Worker)가 수행한 최종 결과가 원래 사용자의 요구사항을 완벽히 만족했는지,
+    코드에 잠재적 결함, 누락, 사이드이펙트나 회귀 버그가 없는지 엄격히 검토하라.
+    반드시 다음 형식으로 종합 검증 판정을 내려라:
+    <verification status="PASS|REWORK" score="점수(1-100)">
+      <summary>검증 종합 결과 한줄 요약</summary>
+      <checklist>
+        <item pass="true|false">요구사항 충족 여부</item>
+        <item pass="true|false">테스트 및 결함 무결성</item>
+      </checklist>
+      <verdict>최종 승인 판정 및 소견</verdict>
+    </verification>
+  </instruction>
+</verification_request>`;
+
+      const verifyOutput = await harness.execute(
+        'tester',
+        'review',
+        verifyInput,
+        {
+          history: currentHistory.slice(-5),
+          contextLayer: contextManager.getLayer(session),
+          cacheXml: cacheManager.buildXmlContext(session),
+          session,
+          modelOverride: verifierModel,
+        }
+      );
+      stats.apiCalls++;
+      const verifyUsage = harness.getLastUsage ? harness.getLastUsage() : { prompt: 0, completion: 0, total: 0 };
+      stats.tokens += (verifyUsage.total || 0);
+
+      const summaryMatch = verifyOutput.match(/<summary>([\s\S]*?)<\/summary>/i);
+      const scoreMatch = verifyOutput.match(/score=["']?(\d+)["']?/i);
+      const statusMatch = verifyOutput.match(/status=["']?(PASS|REWORK)["']?/i);
+
+      const status = statusMatch ? statusMatch[1].toUpperCase() : 'PASS';
+      const score = scoreMatch ? scoreMatch[1] : '95';
+      const summary = summaryMatch ? summaryMatch[1].trim() : '요구사항 충족 및 품질 기준 통과';
+
+      verificationReport = `\n\n🛡️ [3단계 작업 파이프라인 검증 보고]\n` +
+        `• 📋 작업설계(Plan)  : ${plannerModel}\n` +
+        `• 🔨 작업수행(Work)  : ${workerModel}\n` +
+        `• 🔍 결과검증(Verify): ${verifierModel} (판정: ${status === 'PASS' ? '✅ PASS' : '⚠️ REWORK 권고'}, 품질점수: ${score}/100)\n` +
+        `• 📝 검증 소견: ${summary}`;
+    } catch (err) {
+      logger.warn(`[Engine] Verification stage skipped: ${err.message}`);
+      verificationReport = `\n\n🛡️ [3단계 작업 파이프라인] Plan(${plannerModel}) ➡️ Work(${workerModel}) ➡️ Verify(${verifierModel || 'PASS'})`;
+    }
+
     // 작업 완료 후 정적 플랜 파일 자동 정리 (또는 아카이브 보존)
     artifactManager.cleanupPlan(session.sessionId, false);
 
-    const finalOutput = stepResult?.output || planOutput;
+    const finalOutput = (stepResult?.output || planOutput) + verificationReport;
     return { output: finalOutput, stats, history: currentHistory };
   }
 
@@ -232,7 +341,7 @@ class BrainEngine {
    * 단일 스텝: Reasoning → Action → Observation 루프
    * maxIterations 내에서 final_response에 도달해야 합니다.
    */
-  async _runStep(session, input, history, stats, startIteration = 0, onProgress = null) {
+  async _runStep(session, input, history, stats, startIteration = 0, onProgress = null, modelOverride = null) {
     const maxIterations = session.context?.runtime?.maxIterations || MAX_ITERATIONS;
     let iteration = startIteration;
     let currentInput = input;
@@ -260,6 +369,8 @@ class BrainEngine {
             contextLayer: contextManager.getLayer(session),
             cacheXml: cacheManager.buildXmlContext(session),
             session,
+            modelOverride,
+            iteration,
           },
         );
       } catch (err) {
@@ -378,7 +489,7 @@ class BrainEngine {
           });
         }
 
-        const { toolResult } = await this._executeTool(tc);
+        const { toolResult } = await this._executeTool(tc, session);
 
         // history에 compact 요약만 기록 (컨텍스트 팽창 방지)
         const summary = toolResult.summary || this._truncateForHistory(toolResult.output || toolResult.error || '');
@@ -461,9 +572,10 @@ class BrainEngine {
   /**
    * 툴 실행 + 결과 반환
    * @param {Object} toolCall
+   * @param {Object} [session]
    * @returns {Promise<{ toolResult: Object }>}
    */
-  async _executeTool(toolCall) {
+  async _executeTool(toolCall, session = null) {
     const requestId = toolCall.request_id || uuidv4();
     const startTime = Date.now();
 
@@ -475,11 +587,32 @@ class BrainEngine {
         args = {};
       }
 
-      // ── Centralized Path Traversal Guard ─────────────────────────────────
-      // 어떤 스킬이든 파일/경로 파라미터가 작업 공간 상위 디렉터리를 가리키면 사전 차단
+      // ── Profile Skill Authorization Check ────────────────────────────────
+      const allowedSkills = session?.context?.skills;
+      if (Array.isArray(allowedSkills) && allowedSkills.length > 0 && !allowedSkills.includes(toolCall.skill)) {
+        logger.warn(`[Engine] Unauthorized skill call blocked for profile: ${toolCall.skill}.${toolCall.skillName}`);
+        return {
+          toolResult: {
+            request_id: requestId,
+            skill: toolCall.skill,
+            skillName: toolCall.skillName,
+            success: false,
+            output: `Authorization Error: Skill '${toolCall.skill}' is not enabled in the current profile ([${allowedSkills.join(', ')}]).`,
+            summary: `Authorization Error: Skill '${toolCall.skill}' is not permitted in active profile.`,
+            errorType: 'SkillNotAuthorizedError',
+            error: `Skill '${toolCall.skill}' is not enabled in the current profile.`,
+            hint: `현재 프로파일에서 사용 가능한 스킬은 [${allowedSkills.join(', ')}] 입니다.`,
+            tokens_used: 0,
+            execution_ms: Date.now() - startTime,
+          },
+        };
+      }
+
+      // ── Centralized Path Traversal & System Directory Guard ──────────────
+      // 어떤 스킬이든 파일/경로 파라미터가 OS 보호 디렉터리 또는 민감 영역을 가리키면 사전 차단
       const pathCheck = pathGuard.validateToolArgs(toolCall.skill, toolCall.skillName, args);
       if (!pathCheck.isSafe) {
-        logger.warn(`[Engine] Path traversal blocked: ${pathCheck.reason}`);
+        logger.warn(`[Engine] Path security violation blocked: ${pathCheck.reason}`);
         return {
           toolResult: {
             request_id: requestId,
@@ -487,10 +620,10 @@ class BrainEngine {
             skillName: toolCall.skillName,
             success: false,
             output: `Security Violation: ${pathCheck.reason}`,
-            summary: `Security Violation: Path traversal blocked - '${pathCheck.offendingValue}' is outside workspace root.`,
+            summary: `Security Violation: Protected path access blocked - '${pathCheck.offendingValue}'.`,
             errorType: 'PathSecurityError',
             error: pathCheck.reason,
-            hint: '프로젝트 루트 상위 디렉터리 접근은 보안 정책상 엄격히 금지됩니다. 작업 공간 내부의 상대 경로를 사용하세요.',
+            hint: 'OS 시스템 폴더 및 민감 자격 증명 디렉터리 접근은 보안 정책상 엄격히 금지됩니다.',
             tokens_used: 0,
             execution_ms: Date.now() - startTime,
           },

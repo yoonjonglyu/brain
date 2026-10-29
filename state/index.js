@@ -52,15 +52,30 @@ class StateManager {
         currentTemplate: config.get('default.template', 'code-edit'),
       },
       context: {
+        role: profileId,
         currentRole: profileId,
+        template: config.get('default.template', 'code-edit'),
         currentTemplate: config.get('default.template', 'code-edit'),
         activeTask: false,
-        activeModel: config.get('default.model'),
+        model: config.get('default.model', 'gemma-4-26b'),
+        activeModel: config.get('default.model', 'gemma-4-26b'),
+        layer: {
+          user_answer: '',
+          chat_summary: '',
+          working_memory: [],
+          active_plan: [],
+        },
         context_layer: {
           user_answer: '',
           chat_summary: '',
           working_memory: [],
           active_plan: [],
+        },
+        cache: {
+          taskGoal: '',
+          discoveredAssets: [],
+          processedAssets: [],
+          findings: {},
         },
         taskContext: {
           taskGoal: '',
@@ -70,11 +85,7 @@ class StateManager {
         },
       },
       history: [],
-      interrupted: {
-        isInterrupted: false,
-        interruptId: null,
-        awaitingApproval: null,
-      },
+      interrupted: null,
       metadata: {
         createdAt: new Date().toISOString(),
         lastActiveAt: new Date().toISOString(),
@@ -135,6 +146,9 @@ class StateManager {
         processedAssets: [],
         findings: {},
       };
+    }
+    if (session.interrupted && !session.interrupted.interruptId) {
+      session.interrupted = null;
     }
     if (!session.metadata) {
       session.metadata = {

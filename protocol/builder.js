@@ -76,8 +76,17 @@ function buildToolResultXml(toolResult) {
   parts.push(`    <skill>${escapeXml(toolResult.skill)}</skill>`);
   parts.push(`    <skillName>${escapeXml(toolResult.skillName)}</skillName>`);
   parts.push(`    <success>${toolResult.success}</success>`);
-  if (toolResult.output !== undefined) {
-    parts.push(`    <output>${safeCDATA(toolResult.output)}</output>`);
+  if (toolResult.output !== undefined && toolResult.output !== null) {
+    let outStr = typeof toolResult.output === 'string'
+      ? toolResult.output
+      : JSON.stringify(toolResult.output, null, 2);
+    // 도구 결과가 너무 커서 모델 인퍼런스 서버를 폭파시키지 않도록 시맨틱 캡(최대 2000자) 적용
+    if (outStr.length > 2000) {
+      const head = outStr.substring(0, 1200);
+      const tail = outStr.substring(outStr.length - 500);
+      outStr = `${head}\n\n... [중략: 도구 출력이 너무 커서(총 ${outStr.length}자) 앞뒤 핵심만 보존되었습니다] ...\n\n${tail}`;
+    }
+    parts.push(`    <output>${safeCDATA(outStr)}</output>`);
   }
   parts.push(`    <summary>${safeCDATA(toolResult.summary || '')}</summary>`);
 

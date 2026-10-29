@@ -32,6 +32,36 @@ const command = async (input, context) => {
 };
 
 const main = async () => {
+  // 터미널 원샷(One-shot) 서브커맨드 처리 (예: brain model list, brain config list, brain help 등)
+  const args = process.argv.slice(2);
+  if (args.length > 0) {
+    const subCmd = args[0].toLowerCase();
+
+    // 1. brain serve
+    if (subCmd === 'serve' || subCmd === 'web') {
+      const BrainServer = require('./server');
+      const port = parseInt(args[1], 10) || process.env.PORT || 3000;
+      const srv = new BrainServer(port);
+      await srv.start();
+      return;
+    }
+
+    // 2. brain gateway [start|stop|status|restart]
+    if (subCmd === 'gateway') {
+      require('../scripts/run_gateway');
+      return;
+    }
+
+    // 3. 슬래시 명령어에 매핑되는 원샷 CLI (model, config, status, tasks, profile 등)
+    const session = await runner.initialize();
+    const slashInput = subCmd.startsWith('/') ? args.join(' ') : `/${args.join(' ')}`;
+    const result = await runner.handleSlashCommand(session, slashInput);
+    if (result && result.output) {
+      console.log(result.output);
+      process.exit(0);
+    }
+  }
+
   // 상태를 ref 객체로 묶어 command() 핸들러가 변경할 수 있도록 합니다.
   const ctx = {
     currentSessionId: 'default-session',
@@ -50,7 +80,7 @@ const main = async () => {
   });
 
   const sessionInfo = {
-    model: ctx.session.context.model || ctx.session.context.activeModel || 'gemma4-26b',
+    model: ctx.session.context.model || ctx.session.context.activeModel || 'gemma-4-26b',
     profile: ctx.session.profile?.profileId || 'chat',
   };
   ui.printWelcome(sessionInfo, handlers.commands);

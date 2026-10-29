@@ -6,7 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 const config = require('../config');
 const logger = require('../log');
 const stateManager = require('../state');
@@ -191,10 +191,15 @@ class AssistantEngine {
   /**
    * 24/7 백그라운드 태스크 워커 시작
    */
-  startWorker(runnerInstance) {
+  startWorker(runnerOrInterval) {
     if (this.isWorkerRunning) return;
     this.isWorkerRunning = true;
-    this.runner = runnerInstance || require('./runner');
+    if (typeof runnerOrInterval === 'number') {
+      this.pollIntervalMs = runnerOrInterval;
+      this.runner = this.runner || require('./runner');
+    } else {
+      this.runner = runnerOrInterval || this.runner || require('./runner');
+    }
     logger.info(`[Assistant] 24/7 Autonomous Worker started (Poll: ${this.pollIntervalMs}ms).`);
 
     this.workerTimer = setInterval(() => this._pollAndExecute(), this.pollIntervalMs);
@@ -272,6 +277,12 @@ class AssistantEngine {
             stats: { model: 'local-assistant', tokens: 120 }
           };
         }
+      }
+
+      // 실행 도중 취소(cancelled)된 경우 완료 상태로 덮어쓰지 않고 즉시 종료
+      if (task.status === 'cancelled') {
+        logger.info(`🛑 [Assistant Worker] Task [${task.id}] was cancelled during execution; skipping completion update.`);
+        return { cancelled: true };
       }
 
       task.status = res.interrupted ? 'pending' : 'completed';

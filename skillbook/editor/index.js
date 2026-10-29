@@ -239,8 +239,8 @@ async function replaceLinesAsync(filePath, startLine, endLine, replacementConten
 
 function verifyJsSyntax(filePath) {
   try {
-    const { execSync } = require('child_process');
-    execSync(`node -c "${filePath}"`, { stdio: 'pipe' });
+    const { execFileSync } = require('child_process');
+    execFileSync('node', ['-c', filePath], { stdio: 'pipe', windowsHide: true });
     return { valid: true };
   } catch (err) {
     return { valid: false, error: err.stderr ? err.stderr.toString().trim() : err.message };
@@ -249,8 +249,8 @@ function verifyJsSyntax(filePath) {
 
 function verifyPythonSyntax(filePath) {
   try {
-    const { execSync } = require('child_process');
-    execSync(`python -m py_compile "${filePath}"`, { stdio: 'pipe' });
+    const { execFileSync } = require('child_process');
+    execFileSync('python', ['-m', 'py_compile', filePath], { stdio: 'pipe', windowsHide: true });
     return { valid: true };
   } catch (err) {
     return { valid: false, error: err.stderr ? err.stderr.toString().trim() : err.message };
@@ -263,6 +263,28 @@ function verifyPythonSyntax(filePath) {
  */
 async function executeSnippetAsync(language, code, timeoutMs = 5000) {
   logger.info(`[EditorSkill] Executing ${language} snippet (${code.length} chars, timeout: ${timeoutMs}ms)`);
+
+  // 런타임 보안 가드레일 및 시스템 폴더 접근 검증
+  const outputInterceptor = require('../../guards/output-interceptor');
+  const securityCheck = outputInterceptor._checkGlobalSecurity(code);
+  if (!securityCheck.isValid) {
+    return {
+      success: false,
+      language,
+      error: `Security Violation: ${securityCheck.reason}`,
+      durationMs: 0,
+    };
+  }
+
+  const pathCheck = pathGuard.isShellCommandPathSafe(code);
+  if (!pathCheck.isSafe) {
+    return {
+      success: false,
+      language,
+      error: `Security Violation: ${pathCheck.reason}`,
+      durationMs: 0,
+    };
+  }
 
   const lang = (language || 'javascript').toLowerCase();
   let cmd;

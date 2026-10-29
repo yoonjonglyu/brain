@@ -18,13 +18,37 @@ fs.readdirSync(__dirname).forEach((dir) => {
   }
 });
 
-// 추가된 호출 로직
-skills.run = async (skillName, functionName, args) => {
+// 추가된 호출 로직 (파라미터 이름 기반 정밀 매핑 지원)
+skills.run = async (skillName, functionName, args = {}) => {
   const skill = skills[skillName];
   if (!skill) throw new Error(`Skill ${skillName} not found`);
 
   const func = skill.execute[functionName];
-  return await func(...Object.values(args));
+  if (typeof func !== 'function') {
+    throw new Error(`Function ${functionName} not found in skill ${skillName}`);
+  }
+
+  if (Array.isArray(args)) {
+    return await func(...args);
+  }
+
+  if (args && typeof args === 'object') {
+    const meta = skills.getFunctionMetadata(skillName, functionName);
+    const propKeys = meta?.parameters?.properties ? Object.keys(meta.parameters.properties) : [];
+
+    // 메타데이터에 정의된 파라미터 키가 하나라도 args에 존재하면 스키마 순서대로 매핑
+    if (propKeys.length > 0 && propKeys.some((k) => Object.prototype.hasOwnProperty.call(args, k))) {
+      const orderedArgs = propKeys.map((k) => args[k]);
+      while (orderedArgs.length > 0 && orderedArgs[orderedArgs.length - 1] === undefined) {
+        orderedArgs.pop();
+      }
+      return await func(...orderedArgs);
+    }
+
+    return await func(...Object.values(args));
+  }
+
+  return await func();
 };
 
 skills.getFunctionMetadata = (skillName, functionName) => {
@@ -46,7 +70,8 @@ skills.listSkills = () => {
         functions: (item.functions || []).map((f) => ({
           name: f.name,
           description: f.description || '',
-          tier: f.tier || 1,
+          tier: f.riskTier ?? f.tier ?? 1,
+          riskTier: f.riskTier ?? f.tier ?? 1,
           parameters: f.parameters || {},
         })),
       };
@@ -54,4 +79,3 @@ skills.listSkills = () => {
 };
 
 module.exports = skills;
-

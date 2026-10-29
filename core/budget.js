@@ -67,20 +67,31 @@ class ContextBudgetManager {
 
   /**
    * 토큰 버짓을 검증하고 한도 초과 시 4단계 점진적 컴팩션을 적용합니다.
+   * Elastic Context: Soft-Budget 거버넌스 및 과거 도구 관찰값 자동 감쇠(Auto-Decay) 적용
    * @param {Object} session
    * @param {Object} promptBook
    * @param {string} roleId
    * @param {string} templateId
    * @param {string} userInput
-   * @param {Object} options - { history, contextLayer, cacheXml }
+   * @param {Object} options - { history, contextLayer, cacheXml, iteration, softBudget }
    * @param {number} [targetLimitOverride]
    * @returns {{ compacted: boolean, level: number, prompt: { system: string, user: string } }}
    */
   enforceBudget(session, promptBook, roleId, templateId, userInput, options = {}, targetLimitOverride = null) {
+    // 0. 과거 도구 관찰값 자동 시간차 감쇠 (Observation Auto-Decay)
+    this.autoDecayObservations(options.history);
+
     const activeSettings = modelManager.getModelSettings ? modelManager.getModelSettings() : { contextWindow: 32768 };
     const maxWindow = targetLimitOverride || activeSettings.contextWindow || 32768;
-    // 모델 답변 생성용 버퍼(20%)를 제외한 최대 입력 버짓 (80%)
-    const targetBudget = Math.floor(maxWindow * 0.8);
+
+    // Soft Token Budget: 로컬/경량/무료 티어는 3,500 토큰, 고지능 플래그십은 8,000 토큰
+    const isLocalOrGemma = (activeSettings.endpoint === 'ollama') ||
+      (activeSettings.modelName && activeSettings.modelName.toLowerCase().includes('gemma'));
+    const defaultSoftBudget = isLocalOrGemma ? 3500 : 8000;
+    const targetSoftBudget = options.softBudget || defaultSoftBudget;
+
+    // 하드웨어 한도(80%)와 Soft Budget 중 더 엄격한 기준을 타겟으로 채택
+    const targetBudget = Math.min(Math.floor(maxWindow * 0.8), targetSoftBudget);
 
     let prompt = promptBook.compose(roleId, templateId, ['safety', 'agent'], userInput, options);
     let totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
@@ -226,6 +237,27 @@ class ContextBudgetManager {
     if (!session.context.layer) session.context.layer = {};
     session.context.layer.chat_summary = (session.context.layer.chat_summary || '') +
       ' [주의: 컨텍스트 윈도우 초과로 이전 상세 턴이 긴급 정리되었습니다. 핵심 목표를 계속 진행합니다.]';
+  }
+
+  /**
+   * 과거 도구 관찰값 자동 시간차 감쇠 (Observation Auto-Decay)
+   * 직전 턴(최근 1턴)을 제외한 과거 도구 결과의 긴 본문을 1줄 요약으로 자동 치환
+   */
+  autoDecayObservations(history = []) {
+    if (!Array.isArray(history) || history.length <= 1) return;
+    const olderTurns = history.slice(0, -1);
+    for (const h of olderTurns) {
+      if (typeof h.output === 'string' && h.output.length > 250 && h.output.includes('<tool_observation')) {
+        h.output = h.output.replace(
+          /<tool_observation\b([^>]*)>([\s\S]*?)<\/tool_observation>/gi,
+          (match, attrs, body) => {
+            const summaryMatch = (attrs + ' ' + body).match(/summary=['"]?([^'">]+)['"]?/i);
+            const summary = summaryMatch ? summaryMatch[1] : body.substring(0, 100).replace(/\n/g, ' ');
+            return `<tool_observation ${attrs}>[Decayed Observation: ${summary}...]</tool_observation>`;
+          }
+        );
+      }
+    }
   }
 }
 

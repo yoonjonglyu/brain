@@ -1,0 +1,180 @@
+// core/context-router.js
+// Elastic Context Engine — 의도 기반 컨텍스트 티어링 및 동적 스킬 라우터
+// HARNESS.md v2.0 & Adaptive Context Strategy 준수
+
+'use strict';
+
+const roleManager = require('../roles');
+const skillbookManager = require('../skillbook');
+
+class ContextRouter {
+  constructor() {
+    // 스킬별 키워드 매핑 테이블
+    this.skillKeywords = {
+      file: [
+        '파일', '디렉터리', '폴더', '읽', '쓰', '생성', '삭제', '목록', '경로', '확인',
+        'file', 'dir', 'directory', 'folder', 'read', 'write', 'create', 'delete', 'list', 'path'
+      ],
+      editor: [
+        '수정', '편집', '패치', '코드', '교체', '함수', '클래스', '줄', '라인', '버그',
+        'edit', 'patch', 'replace', 'snippet', 'code', 'refactor', 'fix', 'bug', 'grep', 'search'
+      ],
+      shell: [
+        '실행', '명령', '터미널', '쉘', '스크립트', '테스트', 'npm', 'node', 'python', 'git', '설치',
+        'exec', 'run', 'shell', 'bash', 'cmd', 'command', 'terminal', 'test', 'install'
+      ],
+      git: [
+        '커밋', '브랜치', '깃', '로그', '디프', '체크아웃', '머지', '풀', '푸시', '상태',
+        'git', 'commit', 'branch', 'log', 'diff', 'status', 'checkout', 'merge', 'stash'
+      ],
+      system: [
+        '시스템', '포트', '메모리', 'cpu', '프로세스', '의존성', '진단', 'os', '환경',
+        'system', 'port', 'process', 'dependency', 'diagnostic', 'diagnostics', 'env'
+      ],
+      web: [
+        '검색', '웹', '조회', 'url', 'http', 'api', '문서', '다운로드', '페이지',
+        'search', 'web', 'fetch', 'url', 'download', 'scrape', 'browse'
+      ],
+    };
+
+    // 대화 전용 키워드 (도구 불필요 확률 99%)
+    this.conversationalPatterns = [
+      /^(안녕|반가워|하이|hello|hi|hey|good\s*(morning|afternoon|evening))/i,
+      /^(고마워|감사|수고|thanks|thank\s*you)/i,
+      /^(누구니|자기소개|너\s*뭐야|who\s*are\s*you|what\s*can\s*you\s*do)/i,
+      /^(도움말|도와줘|help)$/i,
+      /^(설명해줘|이란\s*\?|뜻이\s*뭐야|what\s*is|explain)/i,
+    ];
+  }
+
+  /**
+   * 사용자 입력, 세션 상태, 턴 정보를 분석하여 적응형 컨텍스트 플랜 생성
+   * @param {string} userInput
+   * @param {Object} session
+   * @param {Object} options - { iteration, roleId, templateId }
+   * @returns {Object} contextPlan
+   */
+  route(userInput, session, options = {}) {
+    const text = (userInput || '').trim();
+    const iteration = options.iteration || 0;
+    const roleId = options.roleId || session?.context?.role || 'coder';
+    const role = roleManager.getRole(roleId);
+    const baseSkills = Array.isArray(session?.context?.skills) && session.context.skills.length > 0
+      ? session.context.skills
+      : (role?.skills || ['file', 'shell']);
+
+    // 전체 시스템 스킬북을 후보군으로 확장하여 JIT 스킬 마운팅 지원
+    const allKnownSkills = ['file', 'editor', 'shell', 'git', 'system', 'web'];
+    const candidateSkills = Array.from(new Set([...baseSkills, ...allKnownSkills]));
+
+    // ── Tier 2 판별 (Agentic Deep Mode) ───────────────────────────────────
+    // 플랜 키워드, 활성 작업(activeTask), 또는 iteration이 길어지는 복합 작업
+    const isPlanRequest = /^(\[(plan|플랜)\]|(plan|플랜)\s*:)/i.test(text) || session?.context?.activeTask === true;
+    if (isPlanRequest || iteration >= 3) {
+      return {
+        tier: 2,
+        name: 'agentic',
+        activeSkills: candidateSkills,
+        inactiveSkills: [],
+        includeTemplate: iteration === 0,
+        includeLtm: iteration === 0,
+        includeCache: true,
+        historyLimit: 5,
+        reason: isPlanRequest ? 'Explicit plan or active task' : `High iteration count (${iteration})`,
+      };
+    }
+
+    // ── Tier 0 판별 (Micro Conversational Mode) ───────────────────────────
+    // 짧은 인사, 단순 설명 질문, 도구 실행 신호가 전혀 없는 경우 (iteration === 0)
+    const isConversational = this._isConversationalText(text);
+    const hasExplicitToolHint = this._hasToolHint(text);
+
+    if (iteration === 0 && isConversational && !hasExplicitToolHint && text.length < 120) {
+      return {
+        tier: 0,
+        name: 'micro',
+        activeSkills: [],
+        inactiveSkills: candidateSkills,
+        includeTemplate: false,
+        includeLtm: false,
+        includeCache: false,
+        historyLimit: 2,
+        reason: 'Casual conversation or explanation query',
+      };
+    }
+
+    // ── Tier 1 판별 (Focused Mode) ─────────────────────────────────────────
+    // 특정 도구가 필요한 타겟형 작업 (키워드 매칭으로 필요한 스킬만 선별)
+    const matchedSkills = this._selectSkillsByKeywords(text, candidateSkills, session);
+
+    // 최소 1개는 포함하도록 보장 (없으면 기본 후보의 상위 2개)
+    const activeSkills = matchedSkills.length > 0
+      ? matchedSkills
+      : candidateSkills.slice(0, 2);
+
+    const inactiveSkills = candidateSkills.filter((s) => !activeSkills.includes(s));
+
+    return {
+      tier: 1,
+      name: 'focused',
+      activeSkills,
+      inactiveSkills,
+      includeTemplate: iteration === 0,
+      includeLtm: iteration === 0, // iteration > 0 시 LTM 생략하여 델타 최적화
+      includeCache: true,
+      historyLimit: 3,
+      reason: `Targeted skill matching: [${activeSkills.join(', ')}]`,
+    };
+  }
+
+  _isConversationalText(text) {
+    if (!text) return true;
+    for (const pat of this.conversationalPatterns) {
+      if (pat.test(text)) return true;
+    }
+    return false;
+  }
+
+  _hasToolHint(text) {
+    if (!text) return false;
+    const lower = text.toLowerCase();
+    const strongHints = [
+      '파일', '폴더', '코드', '함수', '실행', '테스트', '수정', '생성', '삭제', '검색', '커밋', '브랜치',
+      'file', 'dir', 'code', 'exec', 'run', 'test', 'patch', 'git', 'search', 'grep'
+    ];
+    return strongHints.some((h) => lower.includes(h));
+  }
+
+  _selectSkillsByKeywords(text, candidateSkills, session) {
+    const lower = text.toLowerCase();
+    const workingMemory = session?.context?.layer?.working_memory;
+    const memStr = Array.isArray(workingMemory)
+      ? workingMemory.join(' ')
+      : (workingMemory?.item ? (Array.isArray(workingMemory.item) ? workingMemory.item.join(' ') : String(workingMemory.item)) : '');
+    const searchTarget = (lower + ' ' + memStr.toLowerCase()).trim();
+
+    const selected = new Set();
+
+    for (const skill of candidateSkills) {
+      const keywords = this.skillKeywords[skill] || [];
+      for (const kw of keywords) {
+        if (searchTarget.includes(kw.toLowerCase())) {
+          selected.add(skill);
+          break;
+        }
+      }
+    }
+
+    // editor와 file은 상호 보완적이므로 한쪽이 선택되면 함께 묶어주는 것이 안정적
+    if (selected.has('editor') && candidateSkills.includes('file')) {
+      selected.add('file');
+    }
+    if (selected.has('file') && searchTarget.includes('수정') && candidateSkills.includes('editor')) {
+      selected.add('editor');
+    }
+
+    return Array.from(selected);
+  }
+}
+
+module.exports = new ContextRouter();

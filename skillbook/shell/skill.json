@@ -1,11 +1,11 @@
 {
   "name": "shell",
-  "version": "2.0.0",
-  "description": "Provides capabilities to interact with the system terminal and execute shell commands.",
+  "version": "2.1.0",
+  "description": "Terminal execution with synchronous wait timeouts and Antigravity-grade background task management.",
   "functions": [
     {
       "name": "executeCommandAsync",
-      "description": "Executes a shell command and returns the standard output or error.",
+      "description": "Execute a shell command with waitMsBeforeAsync limit. Automatically transitions to background task if timeout exceeded.",
       "riskTier": 4,
       "idempotent": false,
       "parameters": {
@@ -14,10 +14,87 @@
           "command": {
             "type": "string",
             "description": "The shell command to execute"
+          },
+          "waitMsBeforeAsync": {
+            "type": "number",
+            "description": "Milliseconds to wait synchronously before backgrounding (default: 10000)"
+          },
+          "isDaemon": {
+            "type": "boolean",
+            "description": "Set true for long-running processes (dev servers, tunnels) to immediately background"
           }
         },
         "required": [
           "command"
+        ]
+      }
+    },
+    {
+      "name": "listTasksAsync",
+      "description": "List all active and recent background shell tasks with PID, status, and running time.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "getTaskStatusAsync",
+      "description": "Check the status, exit code, and recent terminal log output of a background task.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "description": "The task ID to inspect"
+          }
+        },
+        "required": [
+          "taskId"
+        ]
+      }
+    },
+    {
+      "name": "sendTaskInputAsync",
+      "description": "Send input string to the standard input (stdin) of a running background task.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "description": "The task ID"
+          },
+          "input": {
+            "type": "string",
+            "description": "The text to deliver to stdin"
+          }
+        },
+        "required": [
+          "taskId",
+          "input"
+        ]
+      }
+    },
+    {
+      "name": "killTaskAsync",
+      "description": "Terminate a background task process and its process tree.",
+      "riskTier": 3,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "description": "The task ID to terminate"
+          }
+        },
+        "required": [
+          "taskId"
         ]
       }
     },

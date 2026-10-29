@@ -43,18 +43,19 @@ class OutputInterceptor {
    * @returns {Object} { isValid: boolean, reason: string|null, parsed?: AgentResponse }
    */
   intercept(rawOutput, roleId) {
-    // 1. Global security check (preserved from original)
-    const securityCheck = this._checkGlobalSecurity(rawOutput);
-    if (!securityCheck.isValid) {
-      logger.audit('OUTPUT_SECURITY_BREACH', { reason: securityCheck.reason, roleId });
-      logger.recordMetrics('guardrail_breach');
-      return securityCheck;
-    }
-    // 2. XML Schema validation (NEW - uses Zod schema)
+    // 1. XML Schema validation (uses Zod schema & extracts parsed representation)
     const schemaCheck = this._checkXmlSchema(rawOutput);
     if (!schemaCheck.isValid) {
       logger.audit('SCHEMA_BREACH', { reason: schemaCheck.reason, roleId });
       return schemaCheck;
+    }
+
+    // 2. Global security check (passes parsed for accurate tool_call command targeting)
+    const securityCheck = this._checkGlobalSecurity(rawOutput, schemaCheck.parsed);
+    if (!securityCheck.isValid) {
+      logger.audit('OUTPUT_SECURITY_BREACH', { reason: securityCheck.reason, roleId });
+      logger.recordMetrics('guardrail_breach');
+      return securityCheck;
     }
 
     // 2.5 Path Traversal Guard for tool_call args
@@ -121,20 +122,31 @@ class OutputInterceptor {
   /**
    * Global security checks (preserved from original)
    */
-  _checkGlobalSecurity(text) {
+  _checkGlobalSecurity(text, parsed = null) {
     if (!text || typeof text !== 'string') return { isValid: true };
-    const lowerText = text.toLowerCase();
     const { forbidden_commands = [], forbidden_keywords = [] } = this.policy.global_security || {};
 
-    for (const cmd of forbidden_commands) {
-      if (lowerText.includes(cmd.toLowerCase())) {
-        return { 
-          isValid: false, 
-          reason: `Security Violation: Forbidden command [${cmd}] detected.` 
-        };
+    // forbidden_commands: parsed.tool_call 인자가 있으면 해당 인자 대상 검사 (대화 텍스트 오탐 방지)
+    // parsed가 없으면 raw text 대상으로 검사 (하위 호환성 유지)
+    let commandCheckTarget = '';
+    if (parsed && parsed.tool_call) {
+      commandCheckTarget = JSON.stringify(parsed.tool_call.args || {}).toLowerCase();
+    } else if (!parsed) {
+      commandCheckTarget = text.toLowerCase();
+    }
+
+    if (commandCheckTarget) {
+      for (const cmd of forbidden_commands) {
+        if (commandCheckTarget.includes(cmd.toLowerCase())) {
+          return { 
+            isValid: false, 
+            reason: `Security Violation: Forbidden command [${cmd}] detected.` 
+          };
+        }
       }
     }
 
+    const lowerText = text.toLowerCase();
     for (const keyword of forbidden_keywords) {
       if (lowerText.includes(keyword.toLowerCase())) {
         return { 
