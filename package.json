@@ -30,7 +30,15 @@
     "gateway:start": "node scripts/run_gateway.js start",
     "gateway:stop": "node scripts/run_gateway.js stop",
     "gateway:status": "node scripts/run_gateway.js status",
-    "gateway:restart": "node scripts/run_gateway.js restart"
+    "gateway:restart": "node scripts/run_gateway.js restart",
+    "typecheck": "tsc --noEmit",
+    "test:ts": "tsx scripts/test_ts_execution.ts",
+    "test:all": "node scripts/test_autonomous_growth.js && node scripts/test_skill_installer.js && node scripts/test_skill_ecosystem.js && node scripts/test_elastic_context.js && node scripts/test_cli_and_config.js && node scripts/test_harness_v2.js && node scripts/test_harness2.js && tsx scripts/test_ts_execution.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.0"
   },
   "dependencies": {
     "@google/genai": "^2.9.0",
