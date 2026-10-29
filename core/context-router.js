@@ -6,6 +6,7 @@
 
 const roleManager = require('../roles');
 const skillbookManager = require('../skillbook');
+const skillLoader = require('./skill-loader');
 
 class ContextRouter {
   constructor() {
@@ -67,6 +68,9 @@ class ContextRouter {
     const allKnownSkills = ['file', 'editor', 'shell', 'git', 'system', 'web'];
     const candidateSkills = Array.from(new Set([...baseSkills, ...allKnownSkills]));
 
+    // 0. 표준 SKILL.md 생태계 지침 자동 매칭 (Antigravity/Claude Code 호환)
+    const matchedSkill = skillLoader.matchSkill(text, session);
+
     // ── Tier 2 판별 (Agentic Deep Mode) ───────────────────────────────────
     // 플랜 키워드, 활성 작업(activeTask), 또는 iteration이 길어지는 복합 작업
     const isPlanRequest = /^(\[(plan|플랜)\]|(plan|플랜)\s*:)/i.test(text) || session?.context?.activeTask === true;
@@ -74,6 +78,7 @@ class ContextRouter {
       return {
         tier: 2,
         name: 'agentic',
+        activeSkill: matchedSkill || skillLoader.getSkill('task-planner') || null,
         activeSkills: candidateSkills,
         inactiveSkills: [],
         includeTemplate: iteration === 0,
@@ -93,6 +98,7 @@ class ContextRouter {
       return {
         tier: 0,
         name: 'micro',
+        activeSkill: null,
         activeSkills: [],
         inactiveSkills: candidateSkills,
         includeTemplate: false,
@@ -105,11 +111,18 @@ class ContextRouter {
 
     // ── Tier 1 판별 (Focused Mode) ─────────────────────────────────────────
     // 특정 도구가 필요한 타겟형 작업 (키워드 매칭으로 필요한 스킬만 선별)
-    const matchedSkills = this._selectSkillsByKeywords(text, candidateSkills, session);
+    const matchedTools = this._selectSkillsByKeywords(text, candidateSkills, session);
+
+    // 매칭된 표준 스킬에서 요구하는 도구가 있으면 후보에 추가
+    if (matchedSkill?.tools && Array.isArray(matchedSkill.tools)) {
+      matchedSkill.tools.forEach((t) => {
+        if (candidateSkills.includes(t)) matchedTools.push(t);
+      });
+    }
 
     // 최소 1개는 포함하도록 보장 (없으면 기본 후보의 상위 2개)
-    const activeSkills = matchedSkills.length > 0
-      ? matchedSkills
+    const activeSkills = matchedTools.length > 0
+      ? Array.from(new Set(matchedTools))
       : candidateSkills.slice(0, 2);
 
     const inactiveSkills = candidateSkills.filter((s) => !activeSkills.includes(s));
@@ -117,13 +130,14 @@ class ContextRouter {
     return {
       tier: 1,
       name: 'focused',
+      activeSkill: matchedSkill || (options.templateId ? skillLoader.getSkill(options.templateId) : null),
       activeSkills,
       inactiveSkills,
       includeTemplate: iteration === 0,
       includeLtm: iteration === 0, // iteration > 0 시 LTM 생략하여 델타 최적화
       includeCache: true,
       historyLimit: 3,
-      reason: `Targeted skill matching: [${activeSkills.join(', ')}]`,
+      reason: `Targeted skill matching: [${activeSkills.join(', ')}]` + (matchedSkill ? ` with SKILL.md: ${matchedSkill.name}` : ''),
     };
   }
 

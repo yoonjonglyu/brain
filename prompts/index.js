@@ -187,7 +187,23 @@ class PromptBook {
       longTermMemoryXml = options.longTermMemoryXml !== undefined ? options.longTermMemoryXml : longTermMemory.buildXmlContext();
     }
 
-    const template = plan.includeTemplate !== false ? rawTemplate : '';
+    const template = (!plan.activeSkill && plan.includeTemplate !== false) ? rawTemplate : '';
+
+    // 4.5 표준 SKILL.md 활성 지침 및 생태계 카탈로그 빌드
+    const skillLoader = require('../core/skill-loader');
+    let activeSkillXml = '';
+    if (plan.activeSkill && plan.includeTemplate !== false) {
+      activeSkillXml = [
+        `  <active_skill name="${escapeXml(plan.activeSkill.name)}" version="${escapeXml(plan.activeSkill.version || '1.0.0')}">`,
+        `    <description>${escapeXml(plan.activeSkill.description || '')}</description>`,
+        '    <workflow_instructions>',
+        `      ${safeCDATA(plan.activeSkill.instructions)}`,
+        '    </workflow_instructions>',
+        '  </active_skill>',
+      ].join('\n');
+    }
+
+    const skillCatalogXml = (plan.tier > 0) ? skillLoader.buildCatalogXml(plan.activeSkill?.name) : '';
 
     // 5. 순수 XML 시스템 및 유저 메시지 빌드
     const systemParts = [
@@ -202,6 +218,8 @@ class PromptBook {
       role.context ? `    <context>${escapeXml(role.context)}</context>` : '',
       '  </role>',
       `  ${skillLibraryXml}`,
+      activeSkillXml,
+      skillCatalogXml,
       inactiveIndexXml,
       '</system>',
     ].filter(Boolean);

@@ -84,3 +84,10 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
    - 도구 출력 시맨틱 캡(최대 2,000자 상한 & Head-Tail 절삭)으로 인퍼런스 서버 과부하 원천 차단
    - 로컬/무료 티어 모델 대상 실효 턴 상한선(`softTokenBudget = 3,500`) 거버넌스 수립
    - 상세 구현 명세: [`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)
+
+10. **Phase 10: Standard Skill Ecosystem & JIT Prompt Assembly (Completed ✅)**
+   - Antigravity / Claude Code 표준 규격 `SKILL.md` (YAML Frontmatter + Markdown) 엔진 구축 (`core/skill-loader.js`)
+   - 자연어 질의 및 `[skill:name]` 태그 기반 Zero-Turn JIT 스킬 감지 및 프롬프트 주입 (`<active_skill>`)
+   - 비활성 스킬 생태계 카탈로그 자동 인덱싱 (`<available_skills_catalog>`)
+   - 5대 표준 빌트인 스킬 구축 (`code-edit`, `task-planner`, `git-workflow`, `system-diagnostics`, `code-review`)
+   - 레거시 템플릿과의 100% 하위 호환 폴백 지원 및 토큰 2,100대 유지 검증 (`scripts/test_skill_ecosystem.js`)
