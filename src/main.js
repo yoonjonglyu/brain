@@ -165,4 +165,8 @@ const main = async () => {
   });
 };
 
-module.exports = { main, command };
+const defaultMain = { main, command };
+defaultMain.main = main;
+defaultMain.command = command;
+defaultMain.default = defaultMain;
+module.exports = defaultMain;

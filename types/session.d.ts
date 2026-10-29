@@ -78,7 +78,9 @@ export interface Session {
   profile?: AgentProfile;
   context: SessionContext;
   history: ConversationHistoryItem[];
+  interrupted?: any;
   createdAt?: string;
   updatedAt?: string;
+  [key: string]: any;
 }
 

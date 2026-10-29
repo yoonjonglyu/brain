@@ -728,4 +728,7 @@ class BrainEngine {
   }
 }
 
-module.exports = new BrainEngine();
+const defaultEngine = new BrainEngine();
+defaultEngine.BrainEngine = BrainEngine;
+defaultEngine.default = defaultEngine;
+module.exports = defaultEngine;

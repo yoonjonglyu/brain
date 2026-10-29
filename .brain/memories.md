@@ -6,6 +6,8 @@
 - Artifact Strategy: Antigravity-style transient file artifacts (.brain/plans, .brain/scratch) with zero memory bloat
 
 ## User Preferences & Guidelines
+- Knowledge-1793291540961: Test knowledge point
+- Rule-1793291540910: Always run regression tests before deployment
 - Knowledge-1793290942642: Test knowledge point
 - Rule-1793290942593: Always run regression tests before deployment
 - Knowledge-1793290924963: Test knowledge point

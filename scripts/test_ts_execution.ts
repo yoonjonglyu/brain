@@ -178,4 +178,39 @@ assert.ok(harness2Loop);
 assert.strictEqual(typeof harness2Loop.runWithRefinedHarness, 'function');
 console.log('   ✅ core/harness2-loop.ts verified.');
 
-console.log('\n🎉 ALL WAVE 1, 2, 3, 4 TYPESCRIPT MIGRATION TESTS PASSED 100% CLEANLY!');
+// 16. core/engine.ts 검증
+console.log('\n▶ 16. Testing core/engine.ts...');
+const engineMod = require('../core/engine');
+const engineInst = engineMod.default || engineMod;
+assert.ok(engineInst);
+assert.strictEqual(typeof engineInst.run, 'function');
+assert.strictEqual(typeof engineInst._truncateForHistory, 'function');
+const truncatedSample = engineInst._truncateForHistory('Hello TS Engine '.repeat(50), 100);
+assert.ok(truncatedSample.includes('[truncated]'));
+const parsedPlan = engineInst._parsePlan('<step id="1"><description>Test TS Plan</description><goal>TS Goal</goal></step>');
+assert.strictEqual(parsedPlan.steps.length, 1);
+assert.strictEqual(parsedPlan.steps[0].id, '1');
+assert.strictEqual(parsedPlan.steps[0].description, 'Test TS Plan');
+console.log('   ✅ core/engine.ts verified.');
+
+// 17. core/runner.ts 검증
+console.log('\n▶ 17. Testing core/runner.ts...');
+const runnerMod = require('../core/runner');
+const runnerInst = runnerMod.default || runnerMod;
+assert.ok(runnerInst);
+assert.strictEqual(typeof runnerInst.initialize, 'function');
+assert.strictEqual(typeof runnerInst.run, 'function');
+assert.strictEqual(typeof runnerInst.handleSlashCommand, 'function');
+const runnerSkills = runnerInst.listSkills();
+assert.ok(Array.isArray(runnerSkills));
+console.log('   ✅ core/runner.ts verified.');
+
+// 18. src/main.ts 검증
+console.log('\n▶ 18. Testing src/main.ts...');
+const mainMod = require('../src/main');
+assert.ok(mainMod);
+assert.strictEqual(typeof mainMod.command, 'function');
+assert.strictEqual(typeof mainMod.main, 'function');
+console.log('   ✅ src/main.ts verified.');
+
+console.log('\n🎉 ALL WAVES (1, 2, 3, 4, 5) TYPESCRIPT MIGRATION TESTS PASSED 100% CLEANLY!');

@@ -1304,4 +1304,7 @@ class BrainRunner {
   }
 }
 
-module.exports = new BrainRunner();
+const defaultRunner = new BrainRunner();
+defaultRunner.BrainRunner = BrainRunner;
+defaultRunner.default = defaultRunner;
+module.exports = defaultRunner;
