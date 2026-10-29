@@ -110,4 +110,7 @@ class ProfileOrchestrator {
   }
 }
 
-module.exports = new ProfileOrchestrator();
+const defaultOrchestrator = new ProfileOrchestrator();
+defaultOrchestrator.orchestrator = defaultOrchestrator;
+defaultOrchestrator.ProfileOrchestrator = ProfileOrchestrator;
+module.exports = defaultOrchestrator;

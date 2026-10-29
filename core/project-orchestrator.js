@@ -159,4 +159,7 @@ class ProjectOrchestrator {
   }
 }
 
-module.exports = new ProjectOrchestrator();
+const defaultProjectOrchestrator = new ProjectOrchestrator();
+defaultProjectOrchestrator.projectOrchestrator = defaultProjectOrchestrator;
+defaultProjectOrchestrator.ProjectOrchestrator = ProjectOrchestrator;
+module.exports = defaultProjectOrchestrator;

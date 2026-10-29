@@ -363,6 +363,7 @@ class AssistantEngine {
 }
 
 const defaultAssistant = new AssistantEngine();
+defaultAssistant.assistant = defaultAssistant;
 defaultAssistant.AssistantEngine = AssistantEngine;
 
 module.exports = defaultAssistant;

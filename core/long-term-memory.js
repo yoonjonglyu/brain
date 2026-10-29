@@ -125,4 +125,7 @@ class LongTermMemory {
   }
 }
 
-module.exports = new LongTermMemory();
+const defaultMemory = new LongTermMemory();
+defaultMemory.longTermMemory = defaultMemory;
+defaultMemory.LongTermMemory = LongTermMemory;
+module.exports = defaultMemory;

@@ -218,4 +218,7 @@ class ArtifactManager {
   }
 }
 
-module.exports = new ArtifactManager();
+const defaultArtifactManager = new ArtifactManager();
+defaultArtifactManager.artifactManager = defaultArtifactManager;
+defaultArtifactManager.ArtifactManager = ArtifactManager;
+module.exports = defaultArtifactManager;
