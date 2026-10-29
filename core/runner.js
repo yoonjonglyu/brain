@@ -660,8 +660,10 @@ class BrainRunner {
 
       try {
         orchestrator.switchProfile(session, target);
+        const standardSkills = session.context.standardSkills?.length > 0 ? `\n- Standard Skills: [${session.context.standardSkills.join(', ')}]` : '';
+        const coreTools = (session.context.tools || session.context.skills)?.length > 0 ? `\n- Core Tools: [${(session.context.tools || session.context.skills).join(', ')}]` : '';
         return {
-          output: `🔄 에이전트 작업 모드가 '${target}'(으)로 전환되었습니다.\n- Role: ${session.context.role}\n- Template: ${session.context.template}\n- Skills: [${session.context.skills?.join(', ')}]`,
+          output: `🔄 에이전트 작업 모드가 '${target}'(으)로 전환되었습니다.\n- Role: ${session.context.role}\n- Default Skill: ${session.context.defaultSkill || session.context.template || 'auto'}${standardSkills}${coreTools}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err) {
@@ -675,7 +677,9 @@ class BrainRunner {
     // 3. /status
     if (cmd === '/status') {
       const role = session.context?.role || 'Not set';
-      const template = session.context?.template || 'Not set';
+      const defaultSkill = session.context?.defaultSkill || session.context?.template || 'auto';
+      const standardSkills = session.context?.standardSkills?.length > 0 ? session.context.standardSkills.join(', ') : '생태계 전체 JIT 매칭';
+      const tools = (session.context?.tools || session.context?.skills)?.length > 0 ? (session.context.tools || session.context.skills).join(', ') : '전체';
       const model = session.context?.model || modelManager.activeModelId;
       const profile = session.profile?.profileId || 'developer';
       const historyLen = session.history ? session.history.length : 0;
@@ -691,7 +695,9 @@ class BrainRunner {
           `• Session ID: ${session.sessionId || 'default'}\n` +
           `• Profile: ${profile}\n` +
           `• Role: ${role}\n` +
-          `• Template: ${template}\n` +
+          `• Default Skill: ${defaultSkill}\n` +
+          `• Standard Skills: [${standardSkills}]\n` +
+          `• Core Tools: [${tools}]\n` +
           `• Active Model: ${model}\n` +
           `• 3-Stage Pipeline: ${pipelineSummary}\n` +
           `• Plan Mode: ${planMode}\n` +

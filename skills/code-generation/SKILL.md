@@ -13,3 +13,4 @@ tags: [생성, 구현, 신규, 코드, 작성, create, generate, implement, scaf
 2. **[Structure Design]**: In `<thinking>`, design the modular architecture, class/function signatures, and folder structure.
 3. **[File Creation]**: Use `file.writeFileAsync` to create the new implementation adhering to coding standards.
 4. **[Usage & Delivery]**: Provide clear usage instructions, test recommendations, and API summary in `<final_response>`.
+

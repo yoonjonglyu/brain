@@ -64,9 +64,12 @@ class ProfileOrchestrator {
     if (!session.context) session.context = {};
     session.context.role = profile.role || 'coder';
     session.context.currentRole = profile.role || 'coder';
-    session.context.template = profile.defaultTemplate || '';
-    session.context.currentTemplate = profile.defaultTemplate || '';
-    session.context.skills = profile.skills || [];
+    session.context.template = profile.defaultSkill || profile.defaultTemplate || '';
+    session.context.currentTemplate = profile.defaultSkill || profile.defaultTemplate || '';
+    session.context.defaultSkill = profile.defaultSkill || profile.defaultTemplate || '';
+    session.context.tools = profile.tools || profile.skills || [];
+    session.context.skills = profile.skills || profile.tools || [];
+    session.context.standardSkills = profile.standardSkills || [];
     session.context.guards = profile.guards || ['safety'];
 
     // 런타임 제약조건 설정

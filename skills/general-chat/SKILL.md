@@ -12,3 +12,4 @@ tags: [대화, 인사, 상담, 질문, chat, conversation, talk, greet]
 1. **[Direct Response]**: For casual queries, greetings, or conceptual questions, formulate a polite and concise response.
 2. **[Immediate Return]**: Provide the answer directly inside `<final_response>` without invoking tools.
 3. **[Guiding]**: Offer relevant technical options or next steps if the user wants to proceed with concrete tasks.
+

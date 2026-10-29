@@ -74,12 +74,12 @@ async function testCliAndConfig() {
   assert.ok(profileList.output.includes('developer'));
   assert.ok(profileList.output.includes('chat'));
 
-  const switchRes = await runner.handleSlashCommand(session, '/profile 1');
+  const switchRes = await runner.handleSlashCommand(session, '/profile 2');
   assert.ok(switchRes.output.includes('chat'));
   assert.strictEqual(session.profile?.profileId, 'chat');
 
-  // Switch to developer
-  await runner.handleSlashCommand(session, '/profile 2');
+  // Switch to developer (3번)
+  await runner.handleSlashCommand(session, '/profile 3');
   assert.strictEqual(session.profile?.profileId, 'developer');
   console.log('  ✅ Choice-based /setup, /key, /preset, and /profile 1..N verified');
 

@@ -1,0 +1,20 @@
+{
+  "profileId": "architect",
+  "name": "System Architect & Planner Agent",
+  "version": "1.0.0",
+  "description": "시스템 전체 설계, 다단계 로드맵 분해 및 인터페이스 규격 수립 특화 아키텍트 서비스",
+
+  "role": "manager",
+  "tools": ["file", "shell", "web", "git"],
+  "skills": ["file", "shell", "web", "git"],
+  "standardSkills": ["task-planner", "code-review", "git-workflow"],
+  "defaultSkill": "task-planner",
+  "defaultTemplate": "task-planner",
+  "guards": ["safety"],
+
+  "runtime": {
+    "maxIterations": 15,
+    "temperature": 0.2,
+    "streamEnabled": true
+  }
+}
