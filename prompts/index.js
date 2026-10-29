@@ -11,17 +11,31 @@ class PromptBook {
   }
 
   /**
-   * 작업 템플릿을 로드합니다.
-   * @param {string} name - templates 폴더 내의 파일명 (확장자 제외)
-   * @returns {string} - 템플릿 텍스트
+   * 작업 템플릿 또는 표준 SKILL.md 지침을 로드합니다 (레거시 호환 브릿지).
+   * @param {string} name - 스킬명 또는 템플릿명 (확장자 제외)
+   * @returns {string} - 지침/템플릿 텍스트
    */
   getTemplate(name) {
     if (!name) return '';
-    const filePath = path.join(this.templateDir, `${name}.txt`);
-    if (!fs.existsSync(filePath)) {
-      return '';
+
+    // 1순위: 표준 SkillLoader에서 해당 스킬의 instructions 우선 로드
+    const skillLoader = require('../core/skill-loader');
+    const aliasMap = {
+      'make-plan': 'task-planner',
+      'review': 'code-review',
+    };
+    const targetSkillName = aliasMap[name] || name;
+    const skill = skillLoader.getSkill(targetSkillName);
+    if (skill && skill.instructions) {
+      return skill.instructions;
     }
-    return fs.readFileSync(filePath, 'utf8');
+
+    // 2순위: 레거시 templates 디렉터리 폴백
+    const filePath = path.join(this.templateDir, `${name}.txt`);
+    if (fs.existsSync(filePath)) {
+      return fs.readFileSync(filePath, 'utf8');
+    }
+    return '';
   }
 
   /**

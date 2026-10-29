@@ -19,3 +19,4 @@ tags: [깃, 커밋, 브랜치, 로그, 디프, git, commit, branch, diff, log, s
 ## Mandates
 - Never execute destructive reset or hard checkout unless explicitly requested by the user.
 - Strictly keep commits atomic and focused on a single logical change.
+

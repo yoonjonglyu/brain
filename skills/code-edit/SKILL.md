@@ -18,3 +18,4 @@ tags: [수정, 편집, 패치, 코드, 리팩토링, 버그, edit, patch, refact
 - Never overwrite entire files with dummy placeholders.
 - Always preserve existing formatting and non-related code.
 - Report changed line numbers and summary of improvements clearly.
+

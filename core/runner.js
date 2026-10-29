@@ -1040,23 +1040,33 @@ class BrainRunner {
       };
     }
 
-    // 10. /skills (7대 통합 스킬북 카탈로그 조회)
+    // 10. /skills (표준 Skill 생태계 및 코어 툴 카탈로그 조회)
     if (cmd === '/skills') {
+      const skillLoader = require('./skill-loader');
+      const standardSkills = skillLoader.listSkills();
+      const standardSkillList = standardSkills.map((s) => {
+        const tools = s.tools?.length > 0 ? ` [필요 도구: ${s.tools.join(', ')}]` : '';
+        return `  • 📦 ${s.name} (v${s.version}): ${s.description}${tools}`;
+      }).join('\n');
+
       const skillbook = require('../skillbook');
-      const allSkills = skillbook.listSkills ? skillbook.listSkills() : [];
+      const coreTools = skillbook.listSkills ? skillbook.listSkills() : [];
       const activeSkills = session.context?.skills || [];
-      const skillList = allSkills.map(s => {
+      const toolList = coreTools.map(s => {
         const isActive = activeSkills.includes(s.name);
-        const marker = isActive ? '🟢 [활성]' : '⚪ [비활성]';
+        const marker = isActive ? '🟢' : '⚪';
         const funcs = s.functions.map(f => f.name).join(', ');
-        return `${marker} ${s.name} (${s.category}): ${s.description}\n   └ 액션: [${funcs}]`;
+        return `  ${marker} ${s.name}: ${s.description}\n     └ 함수: [${funcs}]`;
       }).join('\n');
 
       return {
-        output: `=== Brain 7대 통합 스킬북 (Harness² & Hermes 기반) ===\n` +
-          `현재 활성 프로파일 [${session.profile?.profileId || 'developer'}] 바인딩 스킬: [${activeSkills.join(', ')}]\n\n` +
-          `${skillList}\n\n` +
-          `프로파일별 스킬 세분화: /profile list`,
+        output: `=== 📦 Brain 표준 Skill 생태계 (Antigravity & Claude Code 호환) ===\n` +
+          `표준 스킬 디렉터리: skills/<name>/SKILL.md\n\n` +
+          `${standardSkillList}\n\n` +
+          `=== 🛠️ Core Atomic Tools (원자적 손발 도구) ===\n` +
+          `활성 프로파일 [${session.profile?.profileId || 'developer'}] 바인딩 도구: [${activeSkills.join(', ')}]\n\n` +
+          `${toolList}\n\n` +
+          `💡 팁: 자연어로 요청하거나 [skill:이름] 태그로 원하는 스킬을 즉시 Zero-Turn 가동할 수 있습니다.`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

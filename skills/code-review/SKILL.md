@@ -15,3 +15,4 @@ tags: [리뷰, 검토, 품질, 보안, review, verify, audit, quality]
    - Security: Path traversal, command injection, secret leakage.
    - Maintainability: Modularity, typing, readability, duplication.
 3. **[Report Output]**: Present findings structured by severity (Critical, High, Medium, Low) and provide actionable patch suggestions in `<final_response>`.
+

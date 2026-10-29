@@ -13,3 +13,4 @@ tags: [시스템, 포트, 진단, 의존성, 환경, system, port, diagnostic, e
 2. **[Port & Service Inspection]**: If diagnosing server errors, invoke `system.checkPortAsync` to identify occupied or available ports.
 3. **[Dependency Verification]**: Invoke `system.checkDependenciesAsync` to ensure required binaries (`git`, `node`, `pnpm`, etc.) exist on PATH.
 4. **[Resolution Plan]**: Provide root-cause diagnostics and remediation commands in `<final_response>`.
+
