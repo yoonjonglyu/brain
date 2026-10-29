@@ -213,5 +213,8 @@ class SkillLoader {
   }
 }
 
-module.exports = new SkillLoader();
+const defaultLoader = new SkillLoader();
+defaultLoader.skillLoader = defaultLoader;
+defaultLoader.SkillLoader = SkillLoader;
+module.exports = defaultLoader;
 

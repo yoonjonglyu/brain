@@ -255,5 +255,8 @@ class SkillInstaller {
   }
 }
 
-module.exports = new SkillInstaller();
+const defaultInstaller = new SkillInstaller();
+defaultInstaller.skillInstaller = defaultInstaller;
+defaultInstaller.SkillInstaller = SkillInstaller;
+module.exports = defaultInstaller;
 

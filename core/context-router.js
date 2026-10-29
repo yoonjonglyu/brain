@@ -191,4 +191,7 @@ class ContextRouter {
   }
 }
 
-module.exports = new ContextRouter();
+const defaultRouter = new ContextRouter();
+defaultRouter.contextRouter = defaultRouter;
+defaultRouter.ContextRouter = ContextRouter;
+module.exports = defaultRouter;
