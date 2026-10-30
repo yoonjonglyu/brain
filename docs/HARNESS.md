@@ -1,7 +1,7 @@
 # Brain Harness Core Specification (Production Major Version)
 
 ---
-- **문서 버전**: 2.1.0-PROD (Enterprise Harness Specification)
+- **문서 버전**: 2.0.0-PROD (Enterprise Harness Specification)
 - **대상 계층**: `src/harness/` (Core Execution Harness Engine)
 - **핵심 목표**: 비결정적 LLM의 결정론적 통제, 제로 트러스트 보안, 컨텍스트 윈도우 보존, 인간 개입(HITL), 무중단 회복력
 ---
@@ -288,7 +288,7 @@ Anthropic Prompt Caching 및 OpenAI Prefix Caching의 혜택(비용 90% 절감, 
 
 ```json
 {
-  "version": "2.1.0",
+  "version": "2.0.0",
   "snapshot_id": "rep-20261016-01a",
   "timestamp": "2026-10-16T05:10:00Z",
   "session_state": {

@@ -1,4 +1,4 @@
-# Elastic Context Engine & Local Model Optimization (v2.2.0)
+# Elastic Context Engine & Local Model Optimization (v2.0.0)
 
 This document specifies Brain Harness's **Elastic Context Engine** and **Context Governance Architecture**.
 

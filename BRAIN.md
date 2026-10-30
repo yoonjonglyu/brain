@@ -3,7 +3,7 @@
 > **Brain Harness**는 LLM(대형 언어 모델)의 자율 추론과 외부 도구(Tool) 실행을 제어·통제하는 **에이전트 하네스(Agent Harness) 프레임워크**입니다.  
 > 엄격한 XML 기반 통신 규약(Brain Agent XML Protocol v2.0.0), 다계층 가드레일(Guardrails), 피드백 자가 교정 루프, 모듈식 스킬북, 멀티 모델 프로바이더, 그리고 Telegram/IPC 기반의 배포 게이트웨이를 제공합니다.
 
-> **[2026-09 Restructure v2.1]**: 전체 구조 재설계 완료. `protocol/`, `core/` 계층 신설. 단일 책임 원칙 적용.
+> **[2026-10 Production Major Release v2.0.0]**: 전체 구조 재설계, TypeScript 통합, Elastic Context 엔진 및 에이전트 자서전적 기억 체계 완성.
 
 ---
 
@@ -37,8 +37,8 @@
 | 항목 | 세부 내용 |
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
-| **버전** | 1.0.0 → 2.1.0 (Architecture Restructure) |
-| **런타임 / 언어** | Node.js (CommonJS), JavaScript, Fast-XML-Parser, Zod |
+| **버전** | 2.0.0 (Unified Production Major) |
+| **런타임 / 언어** | Node.js >= 20.0.0, TypeScript, Fast-XML-Parser, Zod |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
 

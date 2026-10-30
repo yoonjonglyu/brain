@@ -1,6 +1,6 @@
 {
   "name": "brain",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "description": "Autonomous AI Agent Harness & Recursive Execution Framework with XML Protocol, Multi-Vendor Routing, and HITL Guardrails",
   "homepage": "https://github.com/yoonjonglyu/brain#readme",
   "bugs": {

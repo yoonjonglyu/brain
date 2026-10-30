@@ -26,7 +26,7 @@ If applicable, attach relevant terminal outputs, XML snippets, or error logs fro
 - OS: [e.g. Windows 11, macOS Sequoia, Ubuntu 24.04]
 - Node.js Version: [e.g. 20.12.0]
 - pnpm Version: [e.g. 9.1.0]
-- Brain Version: [e.g. 0.1.0]
+- Brain Version: [e.g. 2.0.0]
 
 **Additional Context**
 Add any other context about the problem here (e.g., custom tools, custom roles).

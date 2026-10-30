@@ -1,6 +1,6 @@
 # Unified Profile Architecture
 
-In Brain v2.2+, the legacy `Role` concept has been completely consolidated into the **`Profile`** architecture.
+In Brain v2.0+, the legacy `Role` concept has been completely consolidated into the **`Profile`** architecture.
 Agent identities, instructions, toolsets, constraints, and character traits are centrally managed in `config/profiles/`.
 
 The system is managed at runtime by [`ProfileOrchestrator`](file:///e:/withc/Documents/coding/brain/src/core/skills/orchestrator.ts), enabling seamless dynamic persona and profile switching without restarting sessions.
@@ -33,7 +33,7 @@ Each profile is defined as a self-contained JSON file:
 {
   "profileId": "developer",
   "name": "Fullstack Developer Agent",
-  "version": "2.2.0",
+  "version": "2.0.0",
   "description": "풀스택 엔지니어링, 리팩토링, 버그 수정 및 실시간 코드 패칭 전문 에이전트",
   "instruction": "너는 시니어 풀스택 개발자다. 방어적이고 신뢰성 높은 코드를 작성하며...",
   "context": "안정적인 클린 아키텍처 원칙을 준수하고, 단계별 변경 사항을 점진적으로 적용하라.",

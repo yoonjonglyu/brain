@@ -211,3 +211,4 @@ export class AgentChronicleManager {
 }
 
 export const agentChronicle = new AgentChronicleManager();
+

@@ -1352,7 +1352,7 @@ export class BrainRunner {
     // 13. /help
     if (cmd === '/help') {
       return {
-        output: `=== Brain Agent CLI 명령어 안내 (v2.0) ===\n\n` +
+        output: `=== Brain Agent CLI 명령어 안내 (v2.0.0) ===\n\n` +
           `[1. ⚙️ 간편 설정 및 모드 (추천)]\n` +
           `  • /setup              - 간편 설정 마법사 (3단계 파이프라인, 모델, API 키 선택)\n` +
           `  • /model [list|<no>]  - AI 모델 번호 목록 조회 및 즉시 변경 (예: /model 1)\n` +
