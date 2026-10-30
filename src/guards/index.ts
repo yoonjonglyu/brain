@@ -25,7 +25,10 @@ export class GuardrailManager {
     if (!fs.existsSync(filePath)) {
       return '';
     }
-    return fs.readFileSync(filePath, 'utf8');
+    const raw = fs.readFileSync(filePath, 'utf8').trim();
+    // Frontmatter(--- 메타데이터 ---)는 시스템 정의용이므로 본문(Markdown Body)만 프롬프트로 추출
+    const match = raw.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n([\s\S]*)$/);
+    return match ? match[1].trim() : raw;
   }
 
   /**

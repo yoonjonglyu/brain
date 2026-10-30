@@ -34,6 +34,8 @@ export class Harness {
       }
     } catch (_) {}
 
+    options.guards = options.guards || activeGuards;
+
     const session: Session = options.session || { context: { layer: options.contextLayer, cache: null } };
 
     // 세션별 지정 모델 지원 (단, 런타임에 mock/오버라이드 활성 모델이 설정된 경우 이를 존중)

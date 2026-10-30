@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Code-First Guardrail Architecture**: Offloaded programmatic rules (system paths, `.env`/`.git` access, command blocklists, symlink escape) from LLM system prompts into deterministic runtime code (`path-guard.ts`, `output-interceptor.ts`, `builder.ts`), providing structured intercept feedback on violation.
 - **Removed Obsolete `safety.md` Prompt**: Fully eliminated redundant safety meta-prompts from system prompt assembly, cutting Micro turn tokens down to ~667 tokens (~30% total prompt reduction) while preserving 100% runtime security enforcement.
 - **Eliminated Ineffective Keyword Filters**: Replaced brittle natural language keyword blacklists with deterministic tool-call execution checks and sandboxing, eliminating false positive blocks on benign user requests.
+- **Standardized Guard Frontmatter & Clean Body Extraction**: Added standard YAML frontmatter to all guard definitions (`agent.md`, `coding.md`) while `GuardrailManager` automatically strips metadata headers before LLM injection, reducing Micro tokens further down to 635 tokens.
 - Standardized runtime requirement to **Node.js >= 20.0.0** (Active LTS).
 - Fully decoupled configuration into [`config/`](./config) and global types into [`types/`](./types).
 - Centralized path resolution in `src/infra/paths.ts` and atomic file I/O in `src/infra/fs-utils.ts`.

@@ -2,7 +2,6 @@
 // Updated to use Brain Agent XML Protocol v2.0.0 with Zod validation
 
 import fs from 'fs';
-import path from 'path';
 import { safeValidateAgentResponse } from './agent-schema';
 import pathGuard from './path-guard';
 import logger from '../infra/log';

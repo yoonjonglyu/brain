@@ -308,7 +308,8 @@ export class ContextBudgetManager {
     const hardwareLimit = Math.floor(maxWindow * this.config.hardwareBudgetRatio);
     const targetBudget = Math.min(hardwareLimit, targetSoftBudget);
 
-    let prompt = promptBook.compose(roleId, templateId, ['agent'], userInput, options);
+    const activeGuards = options.guards || ['agent'];
+    let prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
     let totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
 
     if (totalTokens <= targetBudget) {
@@ -324,7 +325,7 @@ export class ContextBudgetManager {
     if (excessRatio > this.config.compactionThresholds.level1) {
       compactedLevel = 1;
       this._applyLevel1Offloading(options.history);
-      prompt = promptBook.compose(roleId, templateId, ['agent'], userInput, options);
+      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
       totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
     }
 
@@ -332,7 +333,7 @@ export class ContextBudgetManager {
     if (totalTokens > targetBudget && excessRatio >= this.config.compactionThresholds.level2) {
       compactedLevel = 2;
       this._applyLevel2Summarization(options.history);
-      prompt = promptBook.compose(roleId, templateId, ['agent'], userInput, options);
+      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
       totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
     }
 
@@ -343,7 +344,7 @@ export class ContextBudgetManager {
       // 캐시 XML 재생성
       const cacheManager = require('../../infra/cache');
       options.cacheXml = cacheManager.buildXmlContext(session);
-      prompt = promptBook.compose(roleId, templateId, ['agent'], userInput, options);
+      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
       totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
     }
 
@@ -351,7 +352,7 @@ export class ContextBudgetManager {
     if (totalTokens > targetBudget) {
       compactedLevel = 4;
       this._applyLevel4Emergency(session, options);
-      prompt = promptBook.compose(roleId, templateId, ['agent'], userInput, options);
+      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
       totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
     }
 
