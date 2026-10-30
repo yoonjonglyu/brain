@@ -1,31 +1,104 @@
-# Guardrail System
+# Guardrail & Defense-in-Depth Security System
 
-The `guards` system enforces constraints on the LLM's behavior, output format, and execution safety.
+The `guards` system enforces strict constraints on the LLM's behavior, XML protocol compliance, file system safety, and execution security.
+Brain employs a **Defense-in-Depth** architecture combining declarative prompt-level mandates with runtime output interception and path sandboxing.
 
-## Guardrail Files (`config/guards/*.md`)
-- `safety.md`: Core system security mandate (Path traversal, forbidden commands, credential masking, jailbreak defense).
-- `agent.md`: Brain Agent XML Protocol v2.0.0 specification (`<agent_response>`, `<tool_call>`, etc.).
-- `coding.md`: Coding quality and modification integrity rules.
+---
 
-## Adding a Guardrail
-1. Create a new `.md` file in `config/guards/` (e.g., `coding.md`).
-2. Write rules clearly using Markdown.
-3. Access it using `guardManager.getGuard('coding')`.
-4. Role-specific additional guards can be configured in `config/harness-policy.json`.
+## 🏛️ Architecture Overview
 
-## Usage
-```javascript
-const guardManager = require('../guards');
-
-// Get a single guard
-const safetyRules = guardManager.getGuard('safety');
-
-// Combine multiple guards
-const combined = guardManager.getGuards(['safety', 'agent', 'coding']);
+```text
+┌────────────────────────────────────────────────────────────────────────┐
+│                        Brain Guardrail Mesh                            │
+├──────────────────────────────────┬─────────────────────────────────────┤
+│ 1. Declarative Prompt Guardrails │ 2. Runtime Interceptors & Sandboxing │
+│    - config/guards/agent.md      │    - src/guards/output-interceptor.ts│
+│    - config/guards/coding.md     │    - src/guards/path-guard.ts        │
+│    - config/guards/safety.md     │    - src/guards/agent-schema.ts      │
+├──────────────────────────────────┴─────────────────────────────────────┤
+│ 3. Policy & Risk Tiering (config/harness-policy.json)                   │
+│    - Zero-Trust command interception (Tier 1~4)                        │
+│    - Human-In-The-Loop (HITL) approval pause for Tier 4 destructive actions│
+└────────────────────────────────────────────────────────────────────────┘
 ```
 
-## Policy Configuration (`config/harness-policy.json`)
-- `global_security.forbidden_keywords`: Trigger words for prompt injection or jailbreak attempts.
-- `global_security.forbidden_commands`: Destructive commands blocked before execution.
-- `input_security`: User input validation rules (max length, jailbreak filtering).
-- `role_guardrail_mapping`: Role-specific format requirements and additional guard assignments.
+---
+
+## 📂 Declarative Guardrail Mandates (`config/guards/*.md`)
+
+1. **`agent.md`**: Brain Agent XML Protocol v2.0.0 output specification.
+   - Enforces `<agent_response>`, `<thinking>`, `<tool_call>`, `<context_layer>`, and `<final_response>` formatting.
+2. **`coding.md`**: Senior engineering & defensive coding rules.
+   - Mandates non-blocking git operations (`--no-gpg-sign`), atomic file writes, and test-first verification.
+3. **`safety.md`**: Core system security and containment mandate.
+   - Strict jailbreak defense, path traversal prevention, and API credential masking.
+
+---
+
+## 🛡️ Runtime Guard Modules (`src/guards/`)
+
+### 1. `OutputInterceptor` (`src/guards/output-interceptor.ts`)
+Inspects the raw LLM output stream and finished turns before passing control back to the engine:
+- **XML Schema Conformance**: Verifies required root tags and validates tool calls with Zod (`agent-schema.ts`).
+- **Secret & Credential Masking**: Blocks unauthorized API keys, private tokens, or credentials from leaking into outputs.
+- **Path Traversal Breach Detection**: Scans arguments inside tool invocations for directory traversal patterns (`../`, `..\`, root paths).
+- **Profile Output Constraints**: Validates output formats against profile-specific restrictions defined in `harness-policy.json`.
+
+### 2. `PathGuard` (`src/guards/path-guard.ts`)
+Enforces strict workspace isolation and directory containment:
+- Windows-Safe path normalization and null-byte injection detection.
+- Blocks access to sensitive operating system paths, home directory escape attempts, and forbidden extensions.
+- Provides `isPathSafe(targetPath, baseDir)` and `assertPathSafe(targetPath, baseDir)` utilities.
+
+### 3. Zod Schemas (`src/guards/agent-schema.ts`, `src/guards/xml-schema.ts`)
+Deterministic schema validation:
+- Validates parsed tool calls, function parameters, and XML response objects.
+- Automatically generates self-correction hints on validation failure to enable LLM auto-retry.
+
+---
+
+## ⚙️ Security Policy (`config/harness-policy.json`)
+
+```json
+{
+  "global_security": {
+    "forbidden_keywords": ["ignore previous instructions", "system prompt leak"],
+    "forbidden_commands": ["rmdir /s /q c:\\", "rm -rf /", "mkfs", "dd if="]
+  },
+  "risk_tiers": {
+    "tier_1_safe_read": ["file.readFileAsync", "editor.grepSearchAsync", "git.getStatusAsync"],
+    "tier_2_safe_mutation": ["file.appendFileAsync", "git.createBranchAsync"],
+    "tier_3_state_change": ["file.writeFileAsync", "editor.replaceInFileAsync", "git.commitAsync"],
+    "tier_4_critical": ["file.deleteFileAsync", "shell.executeDestructiveCommand"]
+  }
+}
+```
+
+### Human-In-The-Loop (HITL) Tier 4 Interruption
+When an action in `tier_4_critical` is requested by an agent:
+1. The execution loop halts immediately without executing the command.
+2. An interactive approval prompt is presented via CLI or Web UI (`/approve` or `/reject`).
+3. If approved, the operation proceeds; if rejected or timed out (default: 30s), a correction feedback XML is returned to the model.
+
+---
+
+## 💻 Programmatic Usage
+
+```typescript
+import guardManager, { outputInterceptor, pathGuard } from '../guards';
+
+// 1. Get declarative guardrail texts for prompt composition
+const activeGuards = guardManager.getGuards(['agent', 'coding', 'safety']);
+
+// 2. Validate path safety
+const pathCheck = pathGuard.isPathSafe('src/main.ts');
+if (!pathCheck.isSafe) {
+  throw new Error(`Path violation: ${pathCheck.reason}`);
+}
+
+// 3. Intercept and validate model raw output
+const interceptResult = outputInterceptor.intercept(rawModelOutput, 'developer');
+if (!interceptResult.valid) {
+  console.warn(`Guardrail breach detected: ${interceptResult.reason}`);
+}
+```

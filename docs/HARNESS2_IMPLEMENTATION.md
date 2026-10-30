@@ -14,7 +14,7 @@
               │
               ▼
    ┌─────────────────────────────────────────────────────────────┐
-   │ 1. Task-Level Recursion (PPC Engine: core/harness2-loop.js) │
+   │ 1. Task-Level Recursion (PPC Engine: src/core/harness2-loop.ts) │
    │                                                             │
    │   [Base Harness Spec] (c1..c8 from Profile)                 │
    │          │                                                  │
@@ -35,13 +35,13 @@
                                 │
                                 ▼
    ┌─────────────────────────────────────────────────────────────┐
-   │ 2. Engine Execution Loop (core/engine.js)                   │
+   │ 2. Engine Execution Loop (src/core/execution/engine.ts)     │
    │    ReAct Execution with Refined XML Guidance                │
    └────────────────────────────┬────────────────────────────────┘
                                 │ Trajectory & Results
                                 ▼
    ┌─────────────────────────────────────────────────────────────┐
-   │ 3. Harnessing-Level Recursion (core/domain-library.js)      │
+   │ 3. Harnessing-Level Recursion (src/core/memory/domain-library.ts) │
    │                                                             │
    │   Experience Reflector ➔ Evidence-Supported Lessons         │
    │          │                                                  │
@@ -56,7 +56,7 @@
 
 ## 3. 세부 구현 모듈 (Implementation Details)
 
-### 3.1 8대 수정 가능 하네스 컴포넌트 (`core/harness2-spec.js`)
+### 3.1 8대 수정 가능 하네스 컴포넌트 (`src/core/harness2-spec.ts`)
 Harness²의 8대 핵심 런타임 요소를 표준 클래스(`HarnessSpec`)로 정의:
 - **`c1_prompt`**: 시스템 프롬프트 및 페르소나 정의
 - **`c2_guards`**: 보안 필터, 제약 사항 및 차단 규칙 (`safety`, `coding` 등)
@@ -72,7 +72,7 @@ Harness²의 8대 핵심 런타임 요소를 표준 클래스(`HarnessSpec`)로 
 
 ---
 
-### 3.2 Task-Level Recursion: Propose–Probe–Compose (`core/harness2-loop.js`)
+### 3.2 Task-Level Recursion: Propose–Probe–Compose (`src/core/harness2-loop.ts`)
 단일 태스크 내에서 대조적 탐색을 통해 하네스를 최적화:
 1. **Propose (제안)**:
    - **Invariant Candidate**: 도메인과 무관하게 항상 요구되는 안전성 검증 및 툴 에러 복구 지침 주입.
@@ -84,7 +84,7 @@ Harness²의 8대 핵심 런타임 요소를 표준 클래스(`HarnessSpec`)로 
 
 ---
 
-### 3.3 Harnessing-Level Recursion: Domain Library & Reflector (`core/domain-library.js`)
+### 3.3 Harnessing-Level Recursion: Domain Library & Reflector (`src/core/memory/domain-library.ts`)
 - **Experience Reflector**: 태스크 종료 시 에이전트의 실행 궤적(Trajectory)과 도구 오류를 분석하여 실증 교훈을 도출.
 - **Persistent Domain Library**:
   - `data/domain_library/{domain}.json`에 영속화.
@@ -109,7 +109,8 @@ Brain 콘솔 또는 Web UI에서 다음 명령어로 Harness² 기능을 관리�
 ## 5. 검증 테스트 (Validation)
 Harness² 전 모듈은 단위 및 통합 테스트 스위트로 지속 검증됩니다:
 ```bash
-node scripts/test_harness2.js
+pnpm exec tsx tests/test_harness2.js
+pnpm exec tsx tests/test_autonomous_growth.js
 ```
 - 8대 컴포넌트 스펙 및 Omitted-is-Inherited 차분 상속 검증 (통과 ✅)
 - Domain Library 경험 성찰 및 도메인 자동 판별 검증 (통과 ✅)

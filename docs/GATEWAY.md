@@ -2,7 +2,7 @@
 
 ---
 - **문서 버전**: 2.0.0 (Unified API & Protocol Gateway)
-- **대상 레이어**: `gateway/`
+- **대상 레이어**: `src/server/` (REST/SSE Web Server & Dashboard) & `src/gateway/`
 - **상위 연계**: [`docs/APP.md`](./APP.md) & [`docs/HARNESS.md`](./HARNESS.md)
 - **핵심 목표**: 외부 클라이언트(Web, Mobile, 3rd-party)와 에이전트 시스템 간의 단일 진입점, 멀티 프로토콜(REST/SSE/WebSocket/Webhooks) 변환, 인증/인가, 레이트 리미팅, 외부 메신저(Telegram/Slack) 승인 워크플로우 연동
 ---

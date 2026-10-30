@@ -2,7 +2,7 @@
 
 ---
 - **문서 버전**: 2.0.0 (Enterprise Observability & Audit Architecture)
-- **대상 레이어**: `log/` (Structured Logger & Telemetry)
+- **대상 레이어**: `src/infra/log/` (Structured Logger & Telemetry)
 - **상위 연계**: [`docs/HARNESS.md`](./HARNESS.md) & [`docs/APP.md`](./APP.md)
 - **핵심 목표**: 분산 추적(Distributed Tracing), 정형 NDJSON 로깅, 보안 감사 추적(Audit Trail), 실시간 메트릭 및 결정론적 리플레이 연동
 ---

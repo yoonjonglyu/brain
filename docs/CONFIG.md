@@ -2,7 +2,7 @@
 
 ---
 - **문서 버전**: 2.0.0 (Enterprise Configuration Architecture)
-- **대상 레이어**: `config/`
+- **대상 레이어**: `config/` (Declarative Policies & Profiles) & `src/infra/config/`
 - **상위 연계**: [`docs/HARNESS.md`](./HARNESS.md) & [`docs/APP.md`](./APP.md)
 - **핵심 목표**: 5단계 계층형 설정 오버라이드, Zod 기반 부팅 유효성 검증, 시크릿 보안 마스킹, 런타임 정책 핫 리로딩
 ---
@@ -27,7 +27,7 @@ Brain Configuration Subsystem은 시스템 전체의 설정(데이터 디렉터�
 
 ---
 
-## 2. Zod 기반 부팅 검증 스키마 (`config/schema.js`)
+## 2. Zod 기반 부팅 검증 스키마 (`src/infra/config/`)
 
 애플리케이션 부팅 시 필수 설정의 누락, 잘못된 URL 형식, 부적절한 포트 번호 등을 사전에 엄격히 검증하여 런타임 장애를 방지합니다.
 

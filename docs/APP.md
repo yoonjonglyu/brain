@@ -2,7 +2,7 @@
 
 ---
 - **문서 버전**: 2.0.0 (Enterprise Multi-Interface Architecture)
-- **대상 계층**: `app/` (Application Framework) & `interfaces/` (Channel Adapters)
+- **대상 계층**: `src/core/` (Core Orchestration & Runner), `src/cli/`, `src/server/`
 - **선행 기반**: [`docs/HARNESS.md`](./HARNESS.md) (Core Execution Harness Engine)
 - **핵심 목표**: 하네스 기반의 플러그형 에이전트 프로파일(Persona + Skills + Prompts) 조합 및 다중 채널(CLI, Web, API, Headless SDK) 유연 서빙
 ---

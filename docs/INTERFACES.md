@@ -2,7 +2,7 @@
 
 ---
 - **문서 버전**: 2.0.0 (Multi-Channel Interface Architecture)
-- **대상 레이어**: `interfaces/` (CLI, Web, API Adapters)
+- **대상 레이어**: `src/cli/`, `src/server/` (CLI, Web SPA & REST/SSE API)
 - **상위 연계**: [`docs/APP.md`](./APP.md) & [`docs/GATEWAY.md`](./GATEWAY.md) & [`docs/HARNESS.md`](./HARNESS.md)
 - **핵심 목표**: CLI 터미널, 모던 Web UI, 표준 REST/WS API의 구체적 인터랙션 플로우, 컴포넌트 계층, 실시간 스트리밍 렌더링 및 HITL 승인 UX 규격화
 ---
@@ -32,7 +32,7 @@ Brain 인터페이스 계층은 **"동일한 두뇌, 다양한 얼굴(One Brain,
 
 ---
 
-## 2. CLI Terminal Interface 세부 설계 (`interfaces/cli/`)
+## 2. CLI Terminal Interface 세부 설계 (`src/cli/`)
 
 CLI 인터페이스는 로컬 개발자가 터미널 환경에서 가장 직관적이고 빠르게 에이전트를 구동할 수 있도록 설계된 인터랙티브 콘솔 앱입니다.
 
@@ -81,7 +81,7 @@ Tier 4 고위험 도구 실행 감지 시 콘솔 입력을 일시 정지하고 �
 
 ---
 
-## 3. Web UI Client 세부 설계 (`interfaces/web/` / `src/web/`)
+## 3. Web UI Client 세부 설계 (`src/server/web/`)
 
 Web UI는 일반 사용자 및 협업 환경을 위한 모던 SPA(Single Page Application) 대시보드 인터페이스입니다.
 

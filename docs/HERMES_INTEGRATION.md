@@ -56,7 +56,7 @@ Brain 하네스에 **Nous Research Hermes Agent (Hermes 2 Pro / Hermes 3)**의 �
 
 ---
 
-## 2. 정밀 & 퍼지 코드 에디터 (`skillbook/editor`)
+## 2. 정밀 & 퍼지 코드 에디터 (`src/agent-tools/editor/`)
 
 기존 단순 문자열 치환의 취약점(줄바꿈 문자 불일치, 탭/스페이스 들여쓰기 차이로 인한 실패)을 해결했습니다.
 

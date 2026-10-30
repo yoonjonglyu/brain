@@ -2,7 +2,7 @@
 
 ---
 - **문서 버전**: 2.0.0 (Enterprise State & Session Architecture)
-- **대상 레이어**: `state/` (Session Management) & `core/context.js`
+- **대상 레이어**: `src/infra/state/` (Session Management) & `src/core/context/`
 - **상위 연계**: [`docs/HARNESS.md`](./HARNESS.md) & [`docs/APP.md`](./APP.md)
 - **핵심 목표**: 세션 수명주기 관리, 3단계 메모리 계층(Working / Context Layer / History), 원자적 영속화, 동시성 제어 및 저장소 추상화
 ---

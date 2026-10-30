@@ -2,7 +2,7 @@
 
 ---
 - **문서 버전**: 2.1.0-PROD (Enterprise Harness Specification)
-- **대상 계층**: `harness/` (Core Execution Harness Engine)
+- **대상 계층**: `src/harness/` (Core Execution Harness Engine)
 - **핵심 목표**: 비결정적 LLM의 결정론적 통제, 제로 트러스트 보안, 컨텍스트 윈도우 보존, 인간 개입(HITL), 무중단 회복력
 ---
 

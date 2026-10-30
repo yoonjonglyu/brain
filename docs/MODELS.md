@@ -2,7 +2,7 @@
 
 ---
 - **문서 버전**: 2.0.0 (Enterprise Model Gateway)
-- **대상 레이어**: `models/` (Model Management & Provider Mesh)
+- **대상 레이어**: `src/models/`, `config/models.json` (Model Management & Provider Mesh)
 - **상위 연계**: [`docs/HARNESS.md`](./HARNESS.md)
 - **핵심 목표**: 다중 LLM 프로바이더 추상화, 지능형 라우팅, 무중단 장애 폴백, 실시간 토큰/비용 계량, 스트리밍 및 취소 신호 전파
 ---
