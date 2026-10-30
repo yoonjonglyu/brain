@@ -47,7 +47,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "test:ts": "tsx tests/test_ts_execution.ts",
-    "test:all": "tsx tests/test_autonomous_growth.js && tsx tests/test_skill_installer.js && tsx tests/test_skill_ecosystem.js && tsx tests/test_elastic_context.js && tsx tests/test_cli_and_config.js && tsx tests/test_harness_v2.js && tsx tests/test_harness2.js && tsx tests/test_ts_execution.ts && tsx tests/test_server_and_budget.js"
+    "test:sandbox": "tsx tests/test_sandbox.js",
+    "test:all": "tsx tests/test_autonomous_growth.js && tsx tests/test_skill_installer.js && tsx tests/test_skill_ecosystem.js && tsx tests/test_elastic_context.js && tsx tests/test_cli_and_config.js && tsx tests/test_harness_v2.js && tsx tests/test_harness2.js && tsx tests/test_ts_execution.ts && tsx tests/test_server_and_budget.js && tsx tests/test_sandbox.js"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

@@ -31,7 +31,13 @@ export { default as orchestrator, ProfileOrchestrator } from './skills/orchestra
 export { default as assistant, AssistantEngine } from './tasks/assistant';
 export { default as projectOrchestrator, ProjectOrchestrator } from './tasks/project-orchestrator';
 
-// 6. Utils Subdomain
+// 6. Sandbox Subdomain
+export { default as sandboxManager, SandboxManager } from './sandbox';
+export { EnvSanitizer } from './sandbox/env-sanitizer';
+export { HostJailDriver } from './sandbox/drivers/host-jail-driver';
+export { DockerSandboxDriver } from './sandbox/drivers/docker-driver';
+
+// 7. Utils Subdomain
 export { default as FlagParser, FlagParser as CoreFlagParser } from './utils/flag-parser';
 export type { FlagSchema, ParsedFlags } from './utils/flag-parser';
 

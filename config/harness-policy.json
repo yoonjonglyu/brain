@@ -67,6 +67,45 @@
     "log_failed_attempts": true
   },
 
+  "sandbox": {
+    "enabled": true,
+    "driver": "host-jail",
+    "fallback_to_host": true,
+    "policy": {
+      "allow_network": false,
+      "timeout_ms": 30000,
+      "max_memory_mb": 512,
+      "cpu_shares": 1,
+      "env_passthrough": [
+        "PATH",
+        "Path",
+        "SYSTEMROOT",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+        "USERPROFILE",
+        "HOME",
+        "LANG",
+        "LC_ALL",
+        "NODE_ENV"
+      ],
+      "blocked_env_patterns": [
+        "*KEY*",
+        "*TOKEN*",
+        "*SECRET*",
+        "*PASSWORD*",
+        "*AUTH*",
+        "*CREDENTIAL*",
+        "*PRIVATE*"
+      ]
+    },
+    "docker": {
+      "image": "node:20-alpine",
+      "workdir": "/workspace",
+      "auto_remove": true
+    }
+  },
+
   "role_guardrail_mapping": {
     "coder": {
       "require_xml_format": true,

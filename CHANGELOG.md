@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Elastic Context Engine**: Dynamic intent-based tiering (Micro, Focused, Agentic), soft-budget token governance (3,500 target), and 4-stage progressive compaction.
 - **Multi-Vendor LLM Mesh**: Support for Google GenAI (Gemma 4, Gemini 2.5), OpenRouter, OpenAI, NVIDIA NIM, and local offline Ollama endpoints.
 - **Human-In-The-Loop (HITL) Security Tiering**: 4-tier risk classification with state freezing for high-risk tool calls.
+- **Pluggable Virtual Sandbox Isolation Engine (`src/core/sandbox/`)**:
+  - `SandboxManager`: Multi-driver lifecycle coordinator with hot-reload policy support and automatic host fallback.
+  - `EnvSanitizer`: Dynamic environment variable cleansing to prevent host API keys and credential leakage into child execution contexts.
+  - `HostJailDriver`: Zero-dependency, bounded CWD execution with timeout and cross-platform process tree termination.
+  - `DockerSandboxDriver`: Containerized OS-level filesystem and network isolation (`--network none`, resource quotas).
+  - Native integration with `editor.executeSnippetAsync` and `shell.executeCommandAsync`.
 - **Agent Tools (`src/agent-tools/`)**: Built-in atomic tools (`editor`, `file`, `git`, `shell`, `system`, `web`) with co-located schemas (`skill.json`).
 - **Modern Web Dashboard**: Glassmorphic SPA served at `http://localhost:3199` with SSE real-time streaming.
 - **24/7 Autonomous Secretary**: Background worker with persistent priority queue (`data/tasks/`) and briefing generation.

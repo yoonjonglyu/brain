@@ -5,6 +5,7 @@ import { spawn, execSync, ChildProcess } from 'child_process';
 import outputInterceptor from '../../guards/output-interceptor';
 import pathGuard from '../../guards/path-guard';
 import logger from '../../infra/log';
+import envSanitizer from '../../core/sandbox/env-sanitizer';
 
 export interface TaskLogEntry {
   time: string;
@@ -64,6 +65,7 @@ export const shell = {
           cwd,
           shell: true,
           windowsHide: true,
+          env: envSanitizer.sanitize(),
           stdio: ['pipe', 'pipe', 'pipe'],
         });
 

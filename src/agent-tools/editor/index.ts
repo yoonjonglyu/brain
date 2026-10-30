@@ -7,6 +7,7 @@ import { spawn, execFileSync } from 'child_process';
 import logger from '../../infra/log';
 import pathGuard from '../../guards/path-guard';
 import PATHS from '../../infra/paths';
+import sandboxManager from '../../core/sandbox';
 
 const WORKSPACE_ROOT = pathGuard.getWorkspaceRoot();
 
@@ -266,10 +267,10 @@ function verifyPythonSyntax(filePath: string): { valid: boolean; error?: string 
 }
 
 /**
- * 4. 인라인 코드 스니펫 즉시 실행 (REPL Sandbox)
+ * 4. 인라인 코드 스니펫 즉시 실행 (REPL Sandbox via SandboxManager)
  */
 export async function executeSnippetAsync(language: string, code: string, timeoutMs: number = 5000): Promise<any> {
-  logger.info(`[EditorSkill] Executing ${language} snippet (${code.length} chars, timeout: ${timeoutMs}ms)`);
+  logger.info(`[EditorSkill] Executing ${language} snippet (${code.length} chars, timeout: ${timeoutMs}ms) via SandboxManager`);
 
   const outputInterceptor = require('../../guards/output-interceptor');
   const securityCheck = outputInterceptor._checkGlobalSecurity(code);
@@ -292,73 +293,25 @@ export async function executeSnippetAsync(language: string, code: string, timeou
     };
   }
 
-  const lang = (language || 'javascript').toLowerCase();
-  let cmd: string;
-  let args: string[];
-
-  if (lang === 'javascript' || lang === 'js' || lang === 'node') {
-    cmd = 'node';
-    args = ['-e', code];
-  } else if (lang === 'python' || lang === 'py') {
-    cmd = 'python';
-    args = ['-c', code];
-  } else {
-    throw new Error(`Unsupported snippet language: ${language}. Supported: javascript, python`);
+  try {
+    const res = await sandboxManager.executeSnippet(language, code, { timeoutMs });
+    return {
+      success: res.success,
+      language,
+      exitCode: res.exitCode,
+      stdout: res.stdout,
+      stderr: res.stderr,
+      durationMs: res.durationMs,
+      error: res.error,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      language,
+      error: err.message,
+      durationMs: 0,
+    };
   }
-
-  return new Promise((resolve) => {
-    const startTime = Date.now();
-    const child = spawn(cmd, args, {
-      cwd: WORKSPACE_ROOT,
-      windowsHide: true,
-      shell: false,
-    });
-
-    let stdout = '';
-    let stderr = '';
-    let isTimedOut = false;
-
-    const timer = setTimeout(() => {
-      isTimedOut = true;
-      child.kill();
-    }, timeoutMs);
-
-    child.stdout.on('data', (d) => { stdout += d.toString(); });
-    child.stderr.on('data', (d) => { stderr += d.toString(); });
-
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      const durationMs = Date.now() - startTime;
-
-      if (isTimedOut) {
-        return resolve({
-          success: false,
-          language,
-          durationMs,
-          error: `Execution timed out after ${timeoutMs}ms`,
-        });
-      }
-
-      resolve({
-        success: code === 0,
-        language,
-        exitCode: code,
-        stdout: stdout.trim(),
-        stderr: stderr.trim(),
-        durationMs,
-      });
-    });
-
-    child.on('error', (err: any) => {
-      clearTimeout(timer);
-      resolve({
-        success: false,
-        language,
-        error: `Spawn error: ${err.message}`,
-        durationMs: Date.now() - startTime,
-      });
-    });
-  });
 }
 
 /**
@@ -396,6 +349,9 @@ const editorSkill = {
   writeScratchAsync,
   cleanScratchAsync,
 };
+
+(editorSkill as any).default = editorSkill;
+(editorSkill as any).editor = editorSkill;
 
 export default editorSkill;
 module.exports = editorSkill;

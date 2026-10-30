@@ -334,4 +334,14 @@ assert.ok(taskMatch && taskMatch.task === 'coding', 'Inline coding tag should re
 
 console.log('   ✅ core/flag-parser.ts verified cleanly.');
 
-console.log('\n🎉 ALL MODULES (Phases 1, 2, 3 + Waves 1~5 + FlagParser) TYPESCRIPT MIGRATION PASSED 100% CLEANLY!');
+// 23. core/sandbox 검증
+console.log('\n▶ 23. Testing core/sandbox subdomain & manager...');
+const { sandboxManager, EnvSanitizer, HostJailDriver, DockerSandboxDriver } = require('../src/core');
+assert.ok(sandboxManager, 'sandboxManager must be exported from src/core');
+assert.ok(EnvSanitizer, 'EnvSanitizer must be exported from src/core');
+assert.ok(HostJailDriver, 'HostJailDriver must be exported from src/core');
+assert.ok(DockerSandboxDriver, 'DockerSandboxDriver must be exported from src/core');
+assert.strictEqual(sandboxManager.getActiveDriverName(), 'host-jail');
+console.log('   ✅ core/sandbox subdomain verified cleanly.');
+
+console.log('\n🎉 ALL MODULES (Phases 1, 2, 3 + Waves 1~5 + FlagParser + Sandbox) TYPESCRIPT MIGRATION PASSED 100% CLEANLY!');
