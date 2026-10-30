@@ -4,6 +4,7 @@
 
 import roleManager from '../roles';
 import skillLoader from './skill-loader';
+import { FlagParser } from './flag-parser';
 import type { Session, ContextPlan, StandardSkill } from '../types';
 
 export type { ContextPlan, StandardSkill };
@@ -74,12 +75,21 @@ export class ContextRouter {
     const allKnownSkills = ['file', 'editor', 'shell', 'git', 'system', 'web'];
     const candidateSkills = Array.from(new Set([...baseSkills, ...allKnownSkills]));
 
-    // 0. 표준 SKILL.md 생태계 지침 자동 매칭 (Antigravity/Claude Code 호환)
+    // 0. 표준 SKILL.md 생태계 지침 자동 매칭 및 인라인 태그/플래그 파싱
     const matchedSkill: StandardSkill | null = skillLoader.matchSkill(text, session || {});
+    const parsed = FlagParser.extractTagsAndFlags(text);
+    const flags = { ...(options.flags || {}), ...parsed.flags };
+    const explicitTier = flags.tier !== undefined ? Number(flags.tier) : null;
+    const customBudget = flags.budget || flags['soft-budget'] || flags.softbudget;
+    const resolveBudget = (defaultBudget: number) => {
+      if (typeof customBudget === 'number' && customBudget > 0) return customBudget;
+      if (typeof customBudget === 'string' && !isNaN(Number(customBudget))) return Number(customBudget);
+      return defaultBudget;
+    };
 
     // ── Tier 2 판별 (Agentic Deep Mode) ───────────────────────────────────
-    // 플랜 키워드, 활성 작업(activeTask), 또는 iteration이 길어지는 복합 작업
-    const isPlanRequest = /^(\[(plan|플랜)\]|(plan|플랜)\s*:)/i.test(text) || session?.context?.activeTask === true;
+    // 플랜 키워드/태그([plan], [플랜], plan:), 활성 작업(activeTask), 명시적 Tier 2, 또는 iteration이 길어지는 복합 작업
+    const isPlanRequest = Boolean(flags.plan) || session?.context?.activeTask === true || explicitTier === 2;
     if (isPlanRequest || iteration >= 3) {
       return {
         tier: 2,
@@ -91,7 +101,7 @@ export class ContextRouter {
         includeLtm: iteration === 0,
         includeCache: true,
         historyLimit: 5,
-        softBudget: 3500,
+        softBudget: resolveBudget(3500),
         reason: isPlanRequest ? 'Explicit plan or active task' : `High iteration count (${iteration})`,
       };
     }
@@ -100,8 +110,9 @@ export class ContextRouter {
     // 짧은 인사, 단순 설명 질문, 도구 실행 신호가 전혀 없는 경우 (iteration === 0)
     const isConversational = this._isConversationalText(text);
     const hasExplicitToolHint = this._hasToolHint(text);
+    const isExplicitTier0 = explicitTier === 0;
 
-    if (iteration === 0 && isConversational && !hasExplicitToolHint && text.length < 120) {
+    if (isExplicitTier0 || (iteration === 0 && isConversational && !hasExplicitToolHint && text.length < 120)) {
       return {
         tier: 0,
         name: 'micro',
@@ -112,8 +123,8 @@ export class ContextRouter {
         includeLtm: false,
         includeCache: false,
         historyLimit: 2,
-        softBudget: 1000,
-        reason: 'Casual conversation or explanation query',
+        softBudget: resolveBudget(1000),
+        reason: isExplicitTier0 ? 'Explicit Tier 0 flag' : 'Casual conversation or explanation query',
       };
     }
 
@@ -145,7 +156,7 @@ export class ContextRouter {
       includeLtm: iteration === 0, // iteration > 0 시 LTM 생략하여 델타 최적화
       includeCache: true,
       historyLimit: 3,
-      softBudget: 2500,
+      softBudget: resolveBudget(2500),
       reason: `Targeted skill matching: [${activeSkills.join(', ')}]` + (matchedSkill ? ` with SKILL.md: ${matchedSkill.name}` : ''),
     };
   }

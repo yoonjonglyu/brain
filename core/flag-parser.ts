@@ -213,6 +213,14 @@ export class FlagParser {
     if (/^\d+\.\d+$/.test(val)) return parseFloat(val);
     return val;
   }
+
+  /**
+   * extractTagsAndFlags 편의 별칭
+   */
+  static extractTagsAndFlags(input: string, schema: FlagSchema = {}): ParsedFlags {
+    return this.parse(input, schema);
+  }
 }
 
 export default FlagParser;
+

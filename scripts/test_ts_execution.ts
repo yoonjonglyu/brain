@@ -50,7 +50,14 @@ const tokenCount = budgetManager.estimateTokens('Hello TypeScript World! 안녕�
 assert.ok(tokenCount > 0, 'Token count should be positive');
 const slots = budgetManager.inspectSlots({}, { system: 'system prompt', user: 'user input' });
 assert.ok(slots.totalTokens >= 0);
-console.log(`   ✅ core/budget.ts token estimator verified (${tokenCount} tokens).`);
+
+// Dynamic soft budget and flag resolution verification
+assert.strictEqual(budgetManager.resolveSoftBudget({ tier: 1 }), 8000, 'Tier 1 should resolve to 8000 tokens');
+assert.strictEqual(budgetManager.resolveSoftBudget({ tier: 2 }), 3500, 'Tier 2 should resolve to 3500 tokens');
+assert.strictEqual(budgetManager.resolveSoftBudget({ endpoint: 'ollama' }), 3500, 'Local ollama should resolve to 3500 tokens');
+assert.strictEqual(budgetManager.resolveSoftBudget({}, {}, { budget: 5000 }), 5000, 'Flag override should take precedence');
+assert.strictEqual(budgetManager.resolveSoftBudget({}, { softBudget: 6000 }), 6000, 'Options softBudget should take precedence over defaults');
+console.log(`   ✅ core/budget.ts token estimator & dynamic soft budget resolution verified (${tokenCount} tokens).`);
 
 // 4. core/domain-library.ts 검증
 console.log('\n▶ 4. Testing core/domain-library.ts...');

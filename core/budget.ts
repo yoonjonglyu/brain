@@ -7,7 +7,81 @@
 import crypto from 'crypto';
 import logger from '../log';
 import modelManager from '../models';
+import configManager from '../config';
+import { FlagParser } from './flag-parser';
 import type { Session, ConversationHistoryItem } from '../types';
+
+export interface BudgetConfig {
+  defaultContextWindow: number;
+  hardwareBudgetRatio: number;
+  tierSoftBudgets: {
+    tier1: number;
+    tier2: number;
+    tier3: number;
+    default: number;
+    local: number;
+  };
+  compactionThresholds: {
+    level1: number;
+    level2: number;
+    level3: number;
+    level4: number;
+  };
+  limits: {
+    l1MinObservationLength: number;
+    l2PreserveTurns: number;
+    l3FindingsMin: number;
+    l3ProcessedAssetsMax: number;
+    autoDecayMinLength: number;
+    tokenDivisors: {
+      cjk: number;
+      nonCjk: number;
+    };
+  };
+  slotRatios: {
+    static: number;
+    anchor: number;
+    memory: number;
+    knowledge: number;
+    history: number;
+  };
+}
+
+export const DEFAULT_BUDGET_CONFIG: BudgetConfig = {
+  defaultContextWindow: 32768,
+  hardwareBudgetRatio: 0.8,
+  tierSoftBudgets: {
+    tier1: 8000,
+    tier2: 3500,
+    tier3: 2000,
+    default: 4000,
+    local: 3500,
+  },
+  compactionThresholds: {
+    level1: 100,
+    level2: 115,
+    level3: 130,
+    level4: 150,
+  },
+  limits: {
+    l1MinObservationLength: 200,
+    l2PreserveTurns: 3,
+    l3FindingsMin: 2,
+    l3ProcessedAssetsMax: 10,
+    autoDecayMinLength: 250,
+    tokenDivisors: {
+      cjk: 1.5,
+      nonCjk: 4,
+    },
+  },
+  slotRatios: {
+    static: 0.25,
+    anchor: 0.10,
+    memory: 0.15,
+    knowledge: 0.20,
+    history: 0.30,
+  },
+};
 
 export interface BudgetSlotsResult {
   slotA_static: number;
@@ -24,6 +98,8 @@ export interface EnforceBudgetOptions {
   cacheXml?: string;
   iteration?: number;
   softBudget?: number;
+  noDecay?: boolean;
+  flags?: Record<string, any>;
   [key: string]: any;
 }
 
@@ -39,6 +115,42 @@ export interface BudgetEnforceResult {
 }
 
 export class ContextBudgetManager {
+  public config: BudgetConfig;
+
+  constructor(customConfig?: Partial<BudgetConfig>) {
+    const fromSystemConfig = (configManager as any).get ? (configManager as any).get('budget', {}) : {};
+    this.config = {
+      ...DEFAULT_BUDGET_CONFIG,
+      ...fromSystemConfig,
+      ...customConfig,
+      tierSoftBudgets: {
+        ...DEFAULT_BUDGET_CONFIG.tierSoftBudgets,
+        ...(fromSystemConfig.tierSoftBudgets || {}),
+        ...(customConfig?.tierSoftBudgets || {}),
+      },
+      compactionThresholds: {
+        ...DEFAULT_BUDGET_CONFIG.compactionThresholds,
+        ...(fromSystemConfig.compactionThresholds || {}),
+        ...(customConfig?.compactionThresholds || {}),
+      },
+      limits: {
+        ...DEFAULT_BUDGET_CONFIG.limits,
+        ...(fromSystemConfig.limits || {}),
+        ...(customConfig?.limits || {}),
+        tokenDivisors: {
+          ...DEFAULT_BUDGET_CONFIG.limits.tokenDivisors,
+          ...(fromSystemConfig.limits?.tokenDivisors || {}),
+          ...(customConfig?.limits?.tokenDivisors || {}),
+        },
+      },
+      slotRatios: {
+        ...DEFAULT_BUDGET_CONFIG.slotRatios,
+        ...(fromSystemConfig.slotRatios || {}),
+        ...(customConfig?.slotRatios || {}),
+      },
+    };
+  }
+
   /**
    * 텍스트의 토큰 수를 빠르고 정확하게 추정합니다.
    * (영문/코드 ~4자당 1토큰, CJK/한글 ~1.5자당 1토큰)
@@ -60,21 +172,88 @@ export class ContextBudgetManager {
       }
     }
     const nonCjkCount = str.length - cjkCount;
-    return Math.ceil(cjkCount / 1.5 + nonCjkCount / 4);
+    return Math.ceil(
+      cjkCount / this.config.limits.tokenDivisors.cjk +
+      nonCjkCount / this.config.limits.tokenDivisors.nonCjk
+    );
+  }
+
+  /**
+   * 모델 설정, 티어 메타데이터, 사용자 플래그를 종합하여 적응형 Soft Budget을 결정합니다.
+   * (하드코딩된 모델 이름 검사 대신 메타데이터 및 티어 기반 판별)
+   */
+  resolveSoftBudget(
+    modelSettings?: any,
+    options: EnforceBudgetOptions = {},
+    flags: Record<string, any> = {}
+  ): number {
+    // 1. 사용자 명시적 플래그 오버라이드 ([budget:5000], --soft-budget 5000 등)
+    const flagBudget = flags.budget || flags['soft-budget'] || flags.softbudget;
+    if (typeof flagBudget === 'number' && flagBudget > 0) {
+      return flagBudget;
+    }
+    if (typeof flagBudget === 'string' && !isNaN(Number(flagBudget))) {
+      return Number(flagBudget);
+    }
+
+    // 2. 호출 옵션의 명시적 softBudget
+    if (typeof options.softBudget === 'number' && options.softBudget > 0) {
+      return options.softBudget;
+    }
+
+    // 3. 모델 설정 자체에 정의된 softBudget 속성 존중
+    if (typeof modelSettings?.softBudget === 'number' && modelSettings.softBudget > 0) {
+      return modelSettings.softBudget;
+    }
+
+    // 4. 로컬/경량 오프라인 엔드포인트 판별
+    const isLocalEndpoint =
+      modelSettings?.endpoint === 'ollama' ||
+      modelSettings?.isLocal === true ||
+      modelSettings?.provider === 'ollama';
+
+    if (isLocalEndpoint) {
+      return this.config.tierSoftBudgets.local;
+    }
+
+    // 5. 모델 티어 (tier 1: 플래그십 8,000, tier 2: 표준/경량 3,500, tier 3: 제한적 2,000)
+    const tier = modelSettings?.tier;
+    if (tier === 1) {
+      return this.config.tierSoftBudgets.tier1;
+    }
+    if (tier === 2) {
+      return this.config.tierSoftBudgets.tier2;
+    }
+    if (tier === 3) {
+      return this.config.tierSoftBudgets.tier3;
+    }
+
+    return this.config.tierSoftBudgets.default;
   }
 
   /**
    * 현재 프롬프트 및 슬롯별 토큰 점유율을 분석합니다.
    */
-  inspectSlots(session: Partial<Session>, promptParts: { system?: string; user?: string }, history: ConversationHistoryItem[] = []): BudgetSlotsResult {
+  inspectSlots(
+    session: Partial<Session>,
+    promptParts: { system?: string; user?: string },
+    history: ConversationHistoryItem[] = []
+  ): BudgetSlotsResult {
     const slotA = this.estimateTokens(promptParts?.system || '');
-    const slotB = this.estimateTokens((session.context as any)?.layer?.user_answer || '') + this.estimateTokens((session.context as any)?.cache?.taskGoal || '');
-    const slotC = this.estimateTokens((session.context as any)?.layer?.chat_summary || '') +
+    const slotB =
+      this.estimateTokens((session.context as any)?.layer?.user_answer || '') +
+      this.estimateTokens((session.context as any)?.cache?.taskGoal || '');
+    const slotC =
+      this.estimateTokens((session.context as any)?.layer?.chat_summary || '') +
       this.estimateTokens((session.context as any)?.layer?.working_memory || '') +
       this.estimateTokens((session.context as any)?.layer?.active_plan || '');
-    const slotD = this.estimateTokens((session.context as any)?.cache?.findings || '') +
+    const slotD =
+      this.estimateTokens((session.context as any)?.cache?.findings || '') +
       this.estimateTokens((session.context as any)?.cache?.processedAssets || '');
-    const slotE = history.reduce((acc, h) => acc + this.estimateTokens(h.input || '') + this.estimateTokens(h.output || ''), 0);
+    const slotE = history.reduce(
+      (acc, h) => acc + this.estimateTokens(h.input || '') + this.estimateTokens(h.output || ''),
+      0
+    );
 
     const total = slotA + slotB + slotC + slotD + slotE;
 
@@ -101,20 +280,33 @@ export class ContextBudgetManager {
     options: EnforceBudgetOptions = {},
     targetLimitOverride: number | null = null
   ): BudgetEnforceResult {
-    // 0. 과거 도구 관찰값 자동 시간차 감쇠 (Observation Auto-Decay)
-    this.autoDecayObservations(options.history);
+    // 인라인 태그 및 CLI 플래그 파싱 통합
+    const parsedInput = FlagParser.extractTagsAndFlags(userInput);
+    const flags = { ...(options.flags || {}), ...parsedInput.flags };
 
-    const activeSettings = (modelManager as any).getModelSettings ? (modelManager as any).getModelSettings() : { contextWindow: 32768 };
-    const maxWindow = targetLimitOverride || activeSettings.contextWindow || 32768;
+    // 0. 과거 도구 관찰값 자동 시간차 감쇠 (플래그 --no-decay 또는 options.noDecay 시 비활성화)
+    const skipDecay = flags['no-decay'] === true || flags.decay === false || options.noDecay === true;
+    if (!skipDecay) {
+      this.autoDecayObservations(options.history);
+    }
 
-    // Soft Token Budget: 로컬/경량/무료 티어는 3,500 토큰, 고지능 플래그십은 8,000 토큰
-    const isLocalOrGemma = (activeSettings.endpoint === 'ollama') ||
-      (activeSettings.modelName && activeSettings.modelName.toLowerCase().includes('gemma'));
-    const defaultSoftBudget = isLocalOrGemma ? 3500 : 8000;
-    const targetSoftBudget = options.softBudget || defaultSoftBudget;
+    // 타겟 모델 설정 조회 (하드코딩 제거)
+    const activeModelId =
+      options.modelOverride || session?.context?.model || session?.context?.activeModel ||
+      ((modelManager as any).getActiveModelId ? (modelManager as any).getActiveModelId() : null);
+
+    const activeSettings = (modelManager as any).getModelSettings
+      ? (modelManager as any).getModelSettings(activeModelId) || {}
+      : {};
+
+    const maxWindow = targetLimitOverride || activeSettings.contextWindow || this.config.defaultContextWindow;
+
+    // 동적 Soft Token Budget 결정
+    const targetSoftBudget = this.resolveSoftBudget(activeSettings, options, flags);
 
     // 하드웨어 한도(80%)와 Soft Budget 중 더 엄격한 기준을 타겟으로 채택
-    const targetBudget = Math.min(Math.floor(maxWindow * 0.8), targetSoftBudget);
+    const hardwareLimit = Math.floor(maxWindow * this.config.hardwareBudgetRatio);
+    const targetBudget = Math.min(hardwareLimit, targetSoftBudget);
 
     let prompt = promptBook.compose(roleId, templateId, ['safety', 'agent'], userInput, options);
     let totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
@@ -129,7 +321,7 @@ export class ContextBudgetManager {
     let compactedLevel = 0;
 
     // ── Level 1: Tool Result Delta Offloading (101% ~ 115%) ───────────────
-    if (excessRatio > 100) {
+    if (excessRatio > this.config.compactionThresholds.level1) {
       compactedLevel = 1;
       this._applyLevel1Offloading(options.history);
       prompt = promptBook.compose(roleId, templateId, ['safety', 'agent'], userInput, options);
@@ -137,7 +329,7 @@ export class ContextBudgetManager {
     }
 
     // ── Level 2: Sliding Window Micro-Summarization (116% ~ 130%) ──────────
-    if (totalTokens > targetBudget && excessRatio >= 115) {
+    if (totalTokens > targetBudget && excessRatio >= this.config.compactionThresholds.level2) {
       compactedLevel = 2;
       this._applyLevel2Summarization(options.history);
       prompt = promptBook.compose(roleId, templateId, ['safety', 'agent'], userInput, options);
@@ -145,7 +337,7 @@ export class ContextBudgetManager {
     }
 
     // ── Level 3: Dynamic Knowledge Cache Eviction (131% ~ 150%) ───────────
-    if (totalTokens > targetBudget && excessRatio >= 130) {
+    if (totalTokens > targetBudget && excessRatio >= this.config.compactionThresholds.level3) {
       compactedLevel = 3;
       this._applyLevel3CacheEviction(session);
       // 캐시 XML 재생성
@@ -180,7 +372,7 @@ export class ContextBudgetManager {
   _applyLevel1Offloading(history: ConversationHistoryItem[] = []): void {
     if (!Array.isArray(history)) return;
     for (const h of history) {
-      if (typeof h.output === 'string' && h.output.length > 200) {
+      if (typeof h.output === 'string' && h.output.length > this.config.limits.l1MinObservationLength) {
         if (h.output.includes('<tool_observation')) {
           const hash = crypto.createHash('sha1').update(h.output).digest('hex').substring(0, 8);
           h.output = h.output.replace(
@@ -197,13 +389,14 @@ export class ContextBudgetManager {
   }
 
   /**
-   * L2: 최근 3턴을 제외한 오래된 턴들을 마이크로 요약(1-2문장)으로 병합
+   * L2: 최근 N턴(기본 3턴)을 제외한 오래된 턴들을 마이크로 요약(1-2문장)으로 병합
    */
   _applyLevel2Summarization(history: ConversationHistoryItem[] = []): void {
-    if (!Array.isArray(history) || history.length <= 3) return;
+    const preserveCount = this.config.limits.l2PreserveTurns;
+    if (!Array.isArray(history) || history.length <= preserveCount) return;
 
-    const recentTurns = history.slice(-3);
-    const olderTurns = history.slice(0, -3);
+    const recentTurns = history.slice(-preserveCount);
+    const olderTurns = history.slice(0, -preserveCount);
 
     const oldSummary = olderTurns
       .map((t) => {
@@ -232,7 +425,7 @@ export class ContextBudgetManager {
     // findings 항목이 많은 경우 절반 축출
     if (cache.findings && typeof cache.findings === 'object') {
       const keys = Object.keys(cache.findings);
-      if (keys.length > 2) {
+      if (keys.length > this.config.limits.l3FindingsMin) {
         const toEvict = keys.slice(0, Math.ceil(keys.length / 2));
         for (const k of toEvict) {
           delete cache.findings[k];
@@ -240,9 +433,9 @@ export class ContextBudgetManager {
       }
     }
 
-    // processedAssets 목록 개수 상한선 (최대 10개로 제한)
-    if (Array.isArray(cache.processedAssets) && cache.processedAssets.length > 10) {
-      cache.processedAssets = cache.processedAssets.slice(-10);
+    // processedAssets 목록 개수 상한선 유지
+    if (Array.isArray(cache.processedAssets) && cache.processedAssets.length > this.config.limits.l3ProcessedAssetsMax) {
+      cache.processedAssets = cache.processedAssets.slice(-this.config.limits.l3ProcessedAssetsMax);
     }
   }
 
@@ -270,7 +463,11 @@ export class ContextBudgetManager {
     if (!Array.isArray(history) || history.length <= 1) return;
     const olderTurns = history.slice(0, -1);
     for (const h of olderTurns) {
-      if (typeof h.output === 'string' && h.output.length > 250 && h.output.includes('<tool_observation')) {
+      if (
+        typeof h.output === 'string' &&
+        h.output.length > this.config.limits.autoDecayMinLength &&
+        h.output.includes('<tool_observation')
+      ) {
         h.output = h.output.replace(
           /<tool_observation\b([^>]*)>([\s\S]*?)<\/tool_observation>/gi,
           (_match, attrs, body) => {
@@ -287,4 +484,3 @@ export class ContextBudgetManager {
 const budgetManager = new ContextBudgetManager();
 export default budgetManager;
 module.exports = budgetManager;
-
