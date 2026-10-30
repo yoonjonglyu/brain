@@ -35,8 +35,8 @@ export const PATHS = {
   },
   data: path.join(PROJECT_ROOT, 'data'),
   sessions: path.join(PROJECT_ROOT, 'data', 'sessions'),
-  tasks: path.join(PROJECT_ROOT, '.brain', 'tasks'),
-  domainLibrary: path.join(PROJECT_ROOT, '.brain', 'domain_library'),
+  tasks: path.join(PROJECT_ROOT, 'data', 'tasks'),
+  domainLibrary: path.join(PROJECT_ROOT, 'data', 'domain_library'),
   gateway: path.join(PROJECT_ROOT, 'data', 'gateway'),
   logs: path.join(PROJECT_ROOT, 'data', 'logs'),
   profiles: path.join(PROJECT_ROOT, 'config', 'profiles'),
@@ -46,12 +46,10 @@ export const PATHS = {
     policy: path.join(PROJECT_ROOT, 'config', 'harness-policy.json'),
     models: path.join(PROJECT_ROOT, 'config', 'models.json'),
     profiles: path.join(PROJECT_ROOT, 'config', 'profiles'),
-    roles: path.join(PROJECT_ROOT, 'config', 'profiles'), // Deprecated legacy alias for config.profiles
     guards: path.join(PROJECT_ROOT, 'config', 'guards'),
   },
   policy: path.join(PROJECT_ROOT, 'config', 'harness-policy.json'),
   models: path.join(PROJECT_ROOT, 'config', 'models.json'),
-  roles: path.join(PROJECT_ROOT, 'config', 'profiles'), // Deprecated legacy alias for profiles
   guards: path.join(PROJECT_ROOT, 'config', 'guards'),
   types: path.join(PROJECT_ROOT, 'types'),
 };

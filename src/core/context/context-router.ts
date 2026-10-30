@@ -2,7 +2,7 @@
 // Elastic Context Engine — 의도 기반 컨텍스트 티어링 및 동적 스킬 라우터
 // HARNESS.md v2.0 & Adaptive Context Strategy 준수
 
-import roleManager from '../../roles';
+import orchestrator from '../skills/orchestrator';
 import skillLoader from '../skills/skill-loader';
 import { FlagParser } from '../utils/flag-parser';
 import type { Session, ContextPlan, StandardSkill } from 'types';
@@ -65,22 +65,23 @@ export class ContextRouter {
   route(userInput: string, session?: Partial<Session>, options: RouteOptions = {}): ContextPlan {
     const text = (userInput || '').trim();
     const iteration = options.iteration || 0;
-    const roleId = options.roleId || session?.profile?.profileId || session?.context?.role || 'developer';
-    const role = (roleManager as any).getRole ? (roleManager as any).getRole(roleId) : null;
+    const profileId = options.roleId || session?.profile?.profileId || session?.context?.role || 'developer';
+    const profile = orchestrator.getProfile(profileId);
     const baseSkills: string[] = Array.isArray(session?.context?.skills) && session.context.skills.length > 0
       ? session.context.skills
-      : (role?.skills || ['file', 'shell']);
+      : (profile?.skills || profile?.tools || ['file', 'shell']);
 
     // 대화형/캐릭터 챗 프로파일 판별
-    const profileId = session?.profile?.profileId || roleId;
     const isCharOrChat = Boolean(
       session?.profile?.character ||
+      profile?.character ||
       profileId === 'chat' ||
       (typeof profileId === 'string' && profileId.startsWith('character-'))
     );
     const profileHasTools = (session?.profile?.tools && session.profile.tools.length > 0) ||
                             (session?.context?.tools && session.context.tools.length > 0) ||
-                            (role?.skills && role.skills.length > 0);
+                            (profile?.skills && profile.skills.length > 0) ||
+                            (profile?.tools && profile.tools.length > 0);
 
     // 전체 시스템 스킬북을 후보군으로 확장하여 JIT 스킬 마운팅 지원 (단, 도구가 전혀 없는 캐릭터 프로파일은 제외)
     const allKnownSkills = (isCharOrChat && !profileHasTools) ? [] : ['file', 'editor', 'shell', 'git', 'system', 'web'];

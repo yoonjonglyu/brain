@@ -278,10 +278,10 @@ export class ModernUI {
   /**
    * 역할 및 템플릿 정보 표시
    */
-  printRolesAndTemplates(roles: any, templates: any, activeTask: any): void {
+  printProfilesAndTemplates(profiles: any, templates: any, activeTask: any): void {
     console.log('');
     console.log(this.color('📋 Current Profile Configuration:', 'coral'));
-    console.log(`  ${this.color('Roles:', 'slate')}     ${Array.isArray(roles) ? roles.join(', ') : roles || 'None'}`);
+    console.log(`  ${this.color('Profiles:', 'slate')}  ${Array.isArray(profiles) ? profiles.join(', ') : profiles || 'None'}`);
     console.log(`  ${this.color('Templates:', 'slate')} ${Array.isArray(templates) ? templates.join(', ') : templates || 'None'}`);
     console.log(`  ${this.color('Plan Mode:', 'slate')} ${activeTask ? this.color('Active', 'emerald') : this.color('Inactive', 'slate')}`);
     console.log('');

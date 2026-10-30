@@ -155,6 +155,7 @@ export class ProfileOrchestrator {
 }
 
 const orchestrator = new ProfileOrchestrator();
+(orchestrator as any).default = orchestrator;
 export default orchestrator;
 module.exports = orchestrator;
 

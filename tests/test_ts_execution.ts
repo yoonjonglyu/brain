@@ -248,15 +248,16 @@ const initializedCache = cacheInst.initCache(mockCacheSession);
 assert.ok(Array.isArray(initializedCache.discoveredAssets));
 console.log('   ✅ Phase 1 modules verified cleanly.');
 
-// 20. Phase 2 (Guards, Roles, Harness, Models) 검증
-console.log('\n▶ 20. Testing Phase 2 (Guards, Roles, Harness, Models)...');
+// 20. Phase 2 (Guards, Profiles, Harness, Models) 검증
+console.log('\n▶ 20. Testing Phase 2 (Guards, Profiles, Harness, Models)...');
 const guardsMod = require('../src/guards');
 const pathGuardInst = guardsMod.pathGuard || guardsMod.default?.pathGuard || require('../src/guards/path-guard');
 assert.strictEqual(pathGuardInst.isPathSafe('test.txt').isSafe, true);
 
-const rolesMod = require('../src/roles');
-const rolesInst = rolesMod.default || rolesMod;
-assert.ok(rolesInst.listRoles && Array.isArray(rolesInst.listRoles()));
+const orchestratorMod = require('../src/core/skills/orchestrator');
+const orchestratorInst = orchestratorMod.default || orchestratorMod;
+assert.ok(orchestratorInst.listProfiles && Array.isArray(orchestratorInst.listProfiles()));
+assert.ok(orchestratorInst.getProfile('developer'));
 
 const harnessMod = require('../src/harness');
 const harnessInst = harnessMod.default || harnessMod;

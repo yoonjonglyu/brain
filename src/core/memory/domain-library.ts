@@ -24,19 +24,6 @@ export class DomainLibrary {
 
   constructor(options: { storageDir?: string } = {}) {
     this.storageDir = options.storageDir || config.get('paths.domainLibrary', PATHS.domainLibrary);
-    // Legacy fallback/auto-migration from data/domain_library
-    const legacyDir = path.join(config.get('paths.data', PATHS.data), 'domain_library');
-    if (!fs.existsSync(this.storageDir) && fs.existsSync(legacyDir)) {
-      ensureDir(this.storageDir);
-      try {
-        const files = fs.readdirSync(legacyDir);
-        for (const f of files) {
-          if (f.endsWith('.json') && !fs.existsSync(path.join(this.storageDir, f))) {
-            fs.copyFileSync(path.join(legacyDir, f), path.join(this.storageDir, f));
-          }
-        }
-      } catch (_) {}
-    }
     ensureDir(this.storageDir);
     this.cache = new Map<string, DomainRecord>(); // domainName -> DomainRecord
     this.loadAll();

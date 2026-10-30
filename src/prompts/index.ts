@@ -4,7 +4,8 @@ import { escapeXml, safeCDATA } from '../protocol/parser';
 import type { ContextPlan } from '../core/context/context-router';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const roleManager = require('../roles');
+const orchestratorMod = require('../core/skills/orchestrator');
+const orchestrator = orchestratorMod.default || orchestratorMod;
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const guardManager = require('../guards');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -171,7 +172,22 @@ export class PromptBook {
     userInput: string = '',
     options: PromptComposeOptions = {}
   ): PromptComposeResult {
-    const role = roleManager.getRole(roleName);
+    const profile = orchestrator.getProfile(roleName);
+    const role = profile ? {
+      name: profile.name || profile.profileId,
+      instruction: profile.instruction || profile.description || `너는 ${profile.name || profile.profileId}이다.`,
+      context: profile.context || '',
+      skills: profile.skills || profile.tools || [],
+      constraints: profile.constraints || [],
+      character: profile.character,
+    } : {
+      name: roleName,
+      instruction: `너는 ${roleName}이다.`,
+      context: '',
+      skills: [],
+      constraints: [],
+      character: undefined,
+    };
     const guards = guardManager.getGuards(guardNames);
     const rawTemplate = this.getTemplate(templateName);
 
