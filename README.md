@@ -1,6 +1,9 @@
 # 🧠 Brain — Enterprise Autonomous Agent Harness
 
 <p align="center">
+  <a href="https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml">
+    <img src="https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml/badge.svg" alt="CI Status">
+  </a>
   <img src="https://img.shields.io/badge/Language-TypeScript_5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/Node.js-%3E%3D18.0.0-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Architecture-Harness²_&_Nous_Hermes-FF6B6B" alt="Architecture">
