@@ -229,6 +229,21 @@ export class SkillInstaller {
     fs.mkdirSync(destDir, { recursive: true });
     fs.writeFileSync(destFile, rawMarkdown, 'utf8');
 
+    // 로컬 디렉터리 소스인 경우 보조 자산(scripts, templates, references 등)도 함께 복사
+    if (fs.existsSync(source) && fs.statSync(source).isDirectory()) {
+      try {
+        const entries = fs.readdirSync(source, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.name === 'SKILL.md') continue;
+          const srcEntry = path.join(source, entry.name);
+          const dstEntry = path.join(destDir, entry.name);
+          fs.cpSync(srcEntry, dstEntry, { recursive: true, force: true });
+        }
+      } catch (copyErr: any) {
+        logger.warn(`[SkillInstaller] Warning copying auxiliary assets for ${skillName}: ${copyErr.message}`);
+      }
+    }
+
     // 6. 핫 리로드 실행
     skillLoader.reload();
 

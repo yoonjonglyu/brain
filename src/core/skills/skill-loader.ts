@@ -211,13 +211,15 @@ export class SkillLoader {
   }
 
   /**
-   * 비활성 스킬들을 프롬프트에 주입할 1줄 카탈로그 XML로 직렬화
+   * 비활성 스킬들을 프롬프트에 주입할 1줄 카탈로그 XML로 직렬화 (Soft-Budget 압축)
    */
-  buildCatalogXml(excludeSkillName: string | null = null): string {
+  buildCatalogXml(excludeSkillName: string | null = null, maxDescLength: number = 40): string {
     const lines = ['<available_skills_catalog>'];
     for (const [name, skill] of this.skills.entries()) {
       if (name === excludeSkillName) continue;
-      lines.push(`  <skill name="${name}" desc="${skill.description || ''}" />`);
+      const desc = (skill.description || '').replace(/\s+/g, ' ').trim();
+      const truncated = desc.length > maxDescLength ? desc.slice(0, maxDescLength - 3) + '...' : desc;
+      lines.push(`  <skill name="${name}" desc="${truncated}" />`);
     }
     lines.push('</available_skills_catalog>');
     return lines.length > 2 ? lines.join('\n') : '';

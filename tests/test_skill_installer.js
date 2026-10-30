@@ -201,7 +201,9 @@ Instructions here.
   console.log('\n🎉 ALL SKILL INSTALLER TESTS PASSED SUCCESSFULLY (5/5)!');
 }
 
-runTests().catch((err) => {
+runTests().then(() => {
+  process.exit(0);
+}).catch((err) => {
   console.error('\n❌ Test failed with error:', err);
   process.exit(1);
 });
