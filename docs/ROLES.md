@@ -1,30 +1,52 @@
-# Role System
+# Unified Profile & Role System
 
-The `roles` system manages the personas and personas' instructions for the LLM. By centralizing roles as JSON configurations, you ensure consistent behavior across different tasks.
+In Brain v2.2+, the legacy `Role` concept has been completely consolidated into the **`Profile`** architecture.
+Agent identities, instructions, toolsets, and execution constraints are centrally managed in `config/profiles/`.
+
+The `src/roles/RoleManager` remains available as a lightweight backward-compatibility facade mapping legacy roles (`coder`, `manager`, `tester`, `designer`) to the unified profile registry.
 
 ## Directory Structure
 ```text
-src/roles/
-└── index.ts          # RoleManager: Loader and validator for role configurations
-config/roles/         # External role definitions
-├── coder.json
-├── designer.json
-├── manager.json
-└── tester.json
+config/profiles/      # Single declarative source of truth for agent profiles
+├── architect.json    # System architecture & agile planning (formerly manager)
+├── chat.json         # Conversational technical advisory
+├── developer.json    # Fullstack engineering & patching (formerly coder)
+├── game-developer.json # 3D graphics & engine development
+└── reviewer.json     # QA verification & code auditor (formerly tester)
+
+src/core/skills/orchestrator.ts # ProfileOrchestrator: profile loader & runtime switching
+src/roles/index.ts              # RoleManager: backward-compatibility facade
 ```
 
-## Adding a New Role
-1. Create a new `[role-name].json` file in `config/roles/` (e.g., `analyst.json`).
-2. Define the role structure:
+## Adding or Modifying a Profile
+1. Create or edit a `[profile-id].json` file in `config/profiles/` (e.g., `analyst.json`).
+2. Define the self-contained profile structure:
    ```json
    {
-     "name": "analyst",
-     "instruction": "You are a senior data analyst. Interpret data with critical thinking.",
-     "context": "Focus on identifying trends and anomalies.",
-     "skills": [
-       "file",
-       "shell"
-     ]
+     "profileId": "analyst",
+     "name": "Data Analyst Agent",
+     "version": "1.0.0",
+     "description": "데이터 분석 및 지표 인사이트 도출 전문 서비스",
+     "instruction": "너는 시니어 데이터 분석가다. 통계적 사고와 비판적 검증을 바탕으로 데이터를 해석하라.",
+     "context": "트렌드 분석, 이상치 탐지 및 명확한 시각화 제안에 집중하라.",
+     "tools": ["file", "shell", "web"],
+     "skills": ["file", "shell", "web"],
+     "standardSkills": ["system-diagnostics"],
+     "defaultSkill": "system-diagnostics",
+     "guards": ["agent"],
+     "constraints": [
+       "추측 대신 객관적 데이터 지표에 근거하여 결론을 도출하라."
+     ],
+     "traits": {
+       "tone": "analytical, objective, clear",
+       "language": "ko",
+       "thinkingStyle": "statistical-inference"
+     },
+     "runtime": {
+       "maxIterations": 15,
+       "temperature": 0.2,
+       "streamEnabled": true
+     }
    }
    ```
 

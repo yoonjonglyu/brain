@@ -38,7 +38,16 @@ export interface SessionContext {
 export interface AgentProfile {
   profileId: string;
   name: string;
-  role: string;
+  role?: string; // legacy alias for profileId
+  instruction?: string;
+  context?: string;
+  constraints?: string[];
+  traits?: {
+    tone?: string;
+    language?: string;
+    thinkingStyle?: string;
+    [key: string]: any;
+  };
   guards?: string[];
   defaultSkill?: string;
   standardSkills?: string[];

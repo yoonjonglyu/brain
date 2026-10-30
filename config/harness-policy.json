@@ -65,7 +65,16 @@
   },
 
   "role_guardrail_mapping": {
+    "developer": {
+      "additional_guards": ["coding"]
+    },
     "coder": {
+      "additional_guards": ["coding"]
+    },
+    "reviewer": {
+      "additional_guards": ["coding"]
+    },
+    "game-developer": {
       "additional_guards": ["coding"]
     }
   }

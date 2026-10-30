@@ -7,6 +7,13 @@ import logger from '../../infra/log';
 import PATHS from '../../infra/paths';
 import type { AgentProfile, Session } from 'types';
 
+export const ROLE_ALIASES: Record<string, string> = {
+  coder: 'developer',
+  manager: 'architect',
+  tester: 'reviewer',
+  designer: 'architect',
+};
+
 export class ProfileOrchestrator {
   public profilesDir: string;
   public profilesCache: Map<string, AgentProfile>;
@@ -49,17 +56,21 @@ export class ProfileOrchestrator {
   }
 
   getProfile(profileId: string): AgentProfile | null {
-    if (!this.profilesCache.has(profileId)) {
+    if (!profileId) return null;
+    const resolvedId = ROLE_ALIASES[profileId] || profileId;
+
+    if (!this.profilesCache.has(resolvedId)) {
       this.reloadProfiles();
     }
-    return this.profilesCache.get(profileId) || null;
+    return this.profilesCache.get(resolvedId) || null;
   }
 
   /**
    * 세션에 에이전트 프로파일을 바인딩합니다.
    */
   bindProfile(session: Session, profileId: string): Session {
-    const profile = this.getProfile(profileId) || this.getProfile('developer');
+    const targetId = ROLE_ALIASES[profileId] || profileId;
+    const profile = this.getProfile(targetId) || this.getProfile('developer');
     if (!profile) {
       throw new Error(`Profile [${profileId}] not found in registry.`);
     }
@@ -67,17 +78,29 @@ export class ProfileOrchestrator {
     if (!session.profile) session.profile = {} as AgentProfile;
     session.profile.profileId = profile.profileId;
     session.profile.name = profile.name;
+    session.profile.role = profile.profileId;
+    session.profile.instruction = profile.instruction;
+    session.profile.context = profile.context;
+    session.profile.constraints = profile.constraints;
+    session.profile.traits = profile.traits;
+    session.profile.guards = profile.guards || ['agent'];
+    session.profile.tools = profile.tools || profile.skills || [];
+    session.profile.skills = profile.skills || profile.tools || [];
+    session.profile.standardSkills = profile.standardSkills || [];
+    session.profile.defaultSkill = profile.defaultSkill || profile.defaultTemplate || '';
 
     if (!session.context) session.context = {};
-    session.context.role = profile.role || 'coder';
-    session.context.currentRole = profile.role || 'coder';
+    session.context.role = profile.profileId;
+    session.context.currentRole = profile.profileId;
+    session.context.instruction = profile.instruction || '';
+    session.context.context = profile.context || '';
     session.context.template = profile.defaultSkill || profile.defaultTemplate || '';
     session.context.currentTemplate = profile.defaultSkill || profile.defaultTemplate || '';
     session.context.defaultSkill = profile.defaultSkill || profile.defaultTemplate || '';
     session.context.tools = profile.tools || profile.skills || [];
     session.context.skills = profile.skills || profile.tools || [];
     session.context.standardSkills = profile.standardSkills || [];
-    session.context.guards = profile.guards || ['safety'];
+    session.context.guards = profile.guards || ['agent'];
 
     // 런타임 제약조건 설정
     session.context.runtime = {
@@ -86,7 +109,7 @@ export class ProfileOrchestrator {
       ...(profile.runtime || {}),
     };
 
-    logger.info(`[ProfileOrchestrator] Bound profile [${profile.profileId}] to session [${session.sessionId}]. Role: ${session.context.role}`);
+    logger.info(`[ProfileOrchestrator] Bound profile [${profile.profileId}] to session [${session.sessionId}]. Profile/Role: ${session.context.role}`);
     return session;
   }
 

@@ -65,7 +65,7 @@ export class ContextRouter {
   route(userInput: string, session?: Partial<Session>, options: RouteOptions = {}): ContextPlan {
     const text = (userInput || '').trim();
     const iteration = options.iteration || 0;
-    const roleId = options.roleId || session?.context?.role || 'coder';
+    const roleId = options.roleId || session?.profile?.profileId || session?.context?.role || 'developer';
     const role = (roleManager as any).getRole ? (roleManager as any).getRole(roleId) : null;
     const baseSkills: string[] = Array.isArray(session?.context?.skills) && session.context.skills.length > 0
       ? session.context.skills

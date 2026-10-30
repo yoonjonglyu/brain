@@ -46,7 +46,7 @@ export class StateManager {
   /**
    * 세션 초기화
    */
-  initSession(sessionId: string, profileId: string = 'coder'): Session {
+  initSession(sessionId: string, profileId: string = 'developer'): Session {
     const session: Session = {
       schemaVersion: '2.0.0',
       sessionId,

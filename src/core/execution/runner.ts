@@ -800,7 +800,7 @@ export class BrainRunner {
             `[기본 실행 설정]\n` +
             `• Default Profile: ${masked.default?.profile || 'developer'}\n` +
             `• Default Model:   ${masked.default?.model || modelManager.defaultModelId}\n` +
-            `• Default Role:    ${masked.default?.role || 'coder'}\n` +
+            `• Default Role:    ${masked.default?.role || masked.default?.profile || 'developer'}\n` +
             `• Default Template:${masked.default?.template || 'code-edit'}\n\n` +
             `[API 키 설정 현황 (.env)]\n${keysSummary}\n\n` +
             `사용법:\n• 간편 설정 마법사: /setup\n• API 키 등록: /key <번호|이름> <apiKey>\n• 값 조회: /config get <key>\n• 값 변경: /config set <key> <value>`,

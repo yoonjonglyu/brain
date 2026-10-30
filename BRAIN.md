@@ -17,7 +17,7 @@
    - [3.2 Harness Core (`harness/`)](#32-harness-core-harness)
    - [3.3 Guards (`guards/`)](#33-guards-guards)
    - [3.4 PromptBook & Templates (`prompts/`)](#34-promptbook--templates-prompts)
-   - [3.5 Role System (`src/roles/` & `config/roles/`)](#35-role-system-srcroles--configroles)
+   - [3.5 Profile & Unified Role Architecture (`config/profiles/`)](#35-profile--unified-role-architecture-configprofiles--srccoreskillsorchestratorts)
    - [3.6 Agent-Tools System (`src/agent-tools/`)](#36-agent-tools-system-srcagent-tools)
    - [3.7 Model Management (`src/models/` & `config/models.json`)](#37-model-management-srcmodels--configmodelsjson)
    - [3.8 State Management (`src/infra/state/`)](#38-state--cache-management-state-cache)
@@ -153,15 +153,13 @@ flowchart TD
 
 ---
 
-### 3.5 Role System (`src/roles/` & `config/roles/`)
+### 3.5 Profile & Unified Role Architecture (`config/profiles/` & `src/core/skills/orchestrator.ts`)
+* **단일 원천 프로파일 체계 (`config/profiles/`)**:
+  - 기존의 중복된 `Role` 개념을 `Profile`로 완전 통합하여 `config/profiles/`를 단일 선언적 원천으로 승격.
+  - 제공 프로파일: `developer`, `architect`, `reviewer`, `chat`, `game-developer`.
+  - 각 프로파일 JSON은 페르소나 지시문(`instruction`, `context`, `constraints`, `traits`)과 역량 도구셋(`tools`, `skills`, `standardSkills`, `defaultSkill`, `guards`, `runtime`)을 완전히 캡슐화.
 * **`src/roles/index.ts` (`RoleManager`)**:
-  - `config/roles/` 디렉터리에 위치한 역할 정의 JSON(`coder.json`, `designer.json`, `manager.json`, `tester.json`)을 로드 및 검증.
-  - Zod 스키마(`RoleSchema`)를 통한 역할 데이터 엄격 유효성 검사.
-  - 각 역할은 JSON을 통해 다음을 선언:
-    - `name`: 역할 고유 ID
-    - `instruction`: 시스템 프롬프트의 핵심 페르소나 지시문
-    - `context`: 추가 지침 및 제약사항
-    - `skills`: 해당 역할이 사용할 수 있는 허용 도구 목록 (예: `["file", "shell"]`)
+  - `ProfileOrchestrator`를 wrapping하는 하위 호환성 파사드(Facade) 레이어로 작동 (`coder` ➔ `developer`, `manager` ➔ `architect`, `tester` ➔ `reviewer` 자동 매핑).
 
 ---
 

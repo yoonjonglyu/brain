@@ -23,7 +23,7 @@ async function runTests() {
   runner.switchProfile(session, 'developer');
   assert(session, 'Session must be initialized');
   assert.strictEqual(session.profile?.profileId, 'developer', 'Default profile must be developer');
-  assert.strictEqual(session.context?.role, 'coder', 'Role must be coder');
+  assert.strictEqual(session.context?.role, 'developer', 'Role must match unified profile (developer)');
   assert.strictEqual(session.context?.runtime?.maxIterations, 20, 'Runtime maxIterations must be 20');
   console.log('  ✅ Default profile [developer] bound successfully.\n');
 
@@ -31,14 +31,14 @@ async function runTests() {
   console.log('▶ Test 2: Dynamic profile switching');
   runner.switchProfile(session, 'chat');
   assert.strictEqual(session.profile.profileId, 'chat', 'Switched to chat profile');
-  assert.strictEqual(session.context.role, 'manager', 'Chat profile role is manager');
+  assert.strictEqual(session.context.role, 'chat', 'Chat profile role matches unified profile (chat)');
   assert.strictEqual(session.context.runtime.maxIterations, 10, 'Chat profile maxIterations is 10');
 
   // Switch via slash command simulation in run()
   const switchRes = await runner.run(session, '/switch reviewer');
   assert(switchRes.output.includes("reviewer"), 'Switch output confirms reviewer profile');
   assert.strictEqual(session.profile.profileId, 'reviewer', 'Switched to reviewer profile');
-  assert.strictEqual(session.context.role, 'tester', 'Reviewer profile role is tester');
+  assert.strictEqual(session.context.role, 'reviewer', 'Reviewer profile role matches unified profile (reviewer)');
 
   // Switch back to developer
   runner.switchProfile(session, 'developer');

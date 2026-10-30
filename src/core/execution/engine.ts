@@ -241,7 +241,7 @@ export class BrainEngine {
     }
 
     const planOutput = await harness.execute(
-      session.context.role || 'manager',
+      session.profile?.profileId || session.context?.role || 'architect',
       'make-plan',
       userInput,
       {
@@ -334,7 +334,7 @@ export class BrainEngine {
 </verification_request>`;
 
       const verifyOutput = await harness.execute(
-        'tester',
+        'reviewer',
         'review',
         verifyInput,
         {
@@ -404,7 +404,7 @@ export class BrainEngine {
       let rawOutput: string;
       try {
         rawOutput = await harness.execute(
-          session.context.role || 'coder',
+          session.profile?.profileId || session.context?.role || 'developer',
           templateId || '',
           currentInput,
           {

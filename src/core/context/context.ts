@@ -59,8 +59,8 @@ export class ContextManager {
       this._mergeCacheFromLegacy(ctx.cache, ctx.taskContext);
     }
 
-    // 역할/모델 관련 필드명 정규화 (role ← currentRole, model ← activeModel)
-    if (!ctx.role) ctx.role = ctx.currentRole || 'coder';
+    // 역할/프로파일/모델 관련 필드명 정규화 (role ← currentRole, model ← activeModel)
+    if (!ctx.role) ctx.role = ctx.currentRole || 'developer';
     if (!ctx.model) ctx.model = ctx.activeModel || (require('../../models').defaultModelId || 'gemma-4-26b');
     if (ctx.template === undefined) ctx.template = ctx.currentTemplate !== undefined ? ctx.currentTemplate : 'code-edit';
     if (ctx.activeTask === undefined) ctx.activeTask = false;

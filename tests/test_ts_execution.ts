@@ -105,7 +105,7 @@ const mockSession: Session = {
 };
 orchestrator.bindProfile(mockSession, 'developer');
 assert.strictEqual(mockSession.profile?.profileId, 'developer');
-assert.strictEqual(mockSession.context.role, 'coder');
+assert.strictEqual(mockSession.context.role, 'developer');
 orchestrator.switchProfile(mockSession, 'chat');
 assert.strictEqual(mockSession.profile?.profileId, 'chat');
 console.log('   ✅ core/orchestrator.ts bind and switch verified.');

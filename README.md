@@ -223,7 +223,7 @@ All system configurations are strictly isolated in the [`config/`](./config) dir
 
 - **`config/models.json`**: Configure API endpoints, token pricing per 1K tokens, and specialized routing (e.g. coding $\rightarrow$ Gemma 4 31B, fast $\rightarrow$ Gemma 4 26B).
 - **`config/harness-policy.json`**: Security constraints, path traversal protection, forbidden bash commands, and role-to-guard mappings.
-- **`config/roles/`**: Role instruction prompts and allowed tool sets.
+- **`config/profiles/`**: Self-contained agent profiles (`developer`, `architect`, `reviewer`, `chat`, `game-developer`) defining persona instructions, allowed toolkits, guardrails, and runtime limits.
 - **`config/guards/`**: High-priority Markdown guardrails injected into prompts.
 
 ---

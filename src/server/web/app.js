@@ -87,7 +87,7 @@ profileSelect.addEventListener('change', async (e) => {
     const data = await res.json();
     hideStatus();
     if (data.success) {
-      appendSystemMessage(`🔄 프로파일이 '${newProfile}'(으)로 변경되었습니다. (Role: ${data.session?.context?.role || 'default'})`);
+      appendSystemMessage(`🔄 프로파일이 '${newProfile}'(으)로 변경되었습니다. (Profile: ${data.session?.profile?.name || newProfile})`);
       updateHeroDescription(newProfile);
     }
   } catch (err) {

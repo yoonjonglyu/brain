@@ -65,7 +65,7 @@ export class HarnessSpec {
       c8_plugins: ['output-interceptor'],
       metadata: {
         profileId: profile.profileId || 'developer',
-        role: profile.role || 'coder',
+        role: profile.role || profile.profileId || 'developer',
         scope: 'base',
         inheritedAt: new Date().toISOString(),
       },
