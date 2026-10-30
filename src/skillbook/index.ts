@@ -3,6 +3,8 @@
 
 import fs from 'fs';
 import path from 'path';
+import PATHS from '../infra/paths';
+import { readJson } from '../infra/fs-utils';
 
 export interface SkillManifest {
   name?: string;
@@ -24,12 +26,15 @@ const skills: Record<string, any> = {};
 fs.readdirSync(__dirname).forEach((dir) => {
   const dirPath = path.join(__dirname, dir);
   if (fs.statSync(dirPath).isDirectory()) {
-    const skillJsonPath = path.join(dirPath, 'skill.json');
-    if (fs.existsSync(skillJsonPath)) {
+    let manifestPath = path.join(PATHS.tools, `${dir}.json`);
+    if (!fs.existsSync(manifestPath)) {
+      manifestPath = path.join(dirPath, 'skill.json');
+    }
+    if (fs.existsSync(manifestPath)) {
       // 1. 코드 로드
       const module = require(`./${dir}`);
       // 2. 메타데이터 로드
-      const manifest = JSON.parse(fs.readFileSync(skillJsonPath, 'utf8'));
+      const manifest = readJson<SkillManifest>(manifestPath) || {};
 
       skills[dir] = {
         ...manifest,

@@ -2,6 +2,7 @@
 import fs from 'fs';
 import path from 'path';
 import { z } from 'zod';
+import PATHS from '../infra/paths';
 import { ensureDir, readJson, writeJsonAtomic } from '../infra/fs-utils';
 
 export const RoleSchema = z.object({
@@ -23,8 +24,8 @@ export class RoleManager {
   public baseDir: string;
   public cache: Map<string, RoleConfig>;
 
-  constructor() {
-    this.baseDir = __dirname;
+  constructor(baseDir?: string) {
+    this.baseDir = baseDir || PATHS.roles;
     this.cache = new Map();
   }
 
@@ -34,9 +35,8 @@ export class RoleManager {
 
   async createRole(data: any): Promise<RoleConfig> {
     const validated = this.validateSchema(data);
-    const roleDir = path.join(this.baseDir, validated.name);
-    ensureDir(roleDir);
-    const filePath = path.join(roleDir, 'config.json');
+    ensureDir(this.baseDir);
+    const filePath = path.join(this.baseDir, `${validated.name}.json`);
     writeJsonAtomic(filePath, validated);
     this.cache.set(validated.name, validated);
     return validated;
@@ -44,7 +44,10 @@ export class RoleManager {
 
   getRole(name: string): RoleConfig {
     if (this.cache.has(name)) return this.cache.get(name)!;
-    const filePath = path.join(this.baseDir, name, 'config.json');
+    let filePath = path.join(this.baseDir, `${name}.json`);
+    if (!fs.existsSync(filePath)) {
+      filePath = path.join(this.baseDir, name, 'config.json');
+    }
     const config = readJson(filePath);
     if (!config) throw new Error(`Role '${name}' not found at ${filePath}`);
     const validated = this.validateSchema(config);
@@ -53,10 +56,17 @@ export class RoleManager {
   }
 
   listRoles(): string[] {
+    if (!fs.existsSync(this.baseDir)) return [];
     const entries = fs.readdirSync(this.baseDir, { withFileTypes: true });
-    return entries
-      .filter((e) => e.isDirectory())
-      .map((e) => e.name);
+    const roles = new Set<string>();
+    for (const e of entries) {
+      if (e.isDirectory()) {
+        roles.add(e.name);
+      } else if (e.isFile() && e.name.endsWith('.json')) {
+        roles.add(e.name.replace(/\.json$/, ''));
+      }
+    }
+    return Array.from(roles);
   }
 }
 

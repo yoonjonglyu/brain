@@ -41,7 +41,17 @@ export const PATHS = {
   logs: path.join(PROJECT_ROOT, 'data', 'logs'),
   profiles: path.join(PROJECT_ROOT, 'profiles'),
   env: path.join(PROJECT_ROOT, '.env'),
-  policy: path.join(PROJECT_ROOT, 'src', 'infra', 'config', 'harness-policy.json'),
+  config: {
+    root: path.join(PROJECT_ROOT, 'config'),
+    policy: path.join(PROJECT_ROOT, 'config', 'harness-policy.json'),
+    models: path.join(PROJECT_ROOT, 'config', 'models.json'),
+    roles: path.join(PROJECT_ROOT, 'config', 'roles'),
+    tools: path.join(PROJECT_ROOT, 'config', 'tools'),
+  },
+  policy: path.join(PROJECT_ROOT, 'config', 'harness-policy.json'),
+  models: path.join(PROJECT_ROOT, 'config', 'models.json'),
+  roles: path.join(PROJECT_ROOT, 'config', 'roles'),
+  tools: path.join(PROJECT_ROOT, 'config', 'tools'),
 };
 
 export default PATHS;

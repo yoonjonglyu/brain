@@ -6,6 +6,8 @@ import promptBook from '../prompts';
 import logger from '../infra/log';
 import budgetManager from '../core/context/budget';
 import { buildHarnessInterceptionXml } from '../protocol/builder';
+import PATHS from '../infra/paths';
+import { readJson } from '../infra/fs-utils';
 import type { Session } from '../types';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -25,9 +27,8 @@ export class Harness {
   async execute(roleId: string, templateId: string, userInput: string, options: Record<string, any> = {}): Promise<string> {
     const activeGuards = ['safety', 'agent'];
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const policy = require('../infra/config/harness-policy.json');
-      const roleConfig = policy.role_guardrail_mapping?.[roleId];
+      const policy = readJson<any>(PATHS.policy);
+      const roleConfig = policy?.role_guardrail_mapping?.[roleId];
       if (roleConfig?.additional_guards && Array.isArray(roleConfig.additional_guards)) {
         activeGuards.push(...roleConfig.additional_guards);
       }

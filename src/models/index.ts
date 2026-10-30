@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import logger from '../infra/log';
 import config from '../infra/config';
+import PATHS from '../infra/paths';
 import { readJson, writeJsonAtomic } from '../infra/fs-utils';
 import FlagParser from '../core/utils/flag-parser';
 
@@ -20,7 +21,7 @@ export class ModelManager {
   constructor() {
     this.models = new Map();
     this.modelSettings = {};
-    this.registryPath = path.join(__dirname, 'registry.json');
+    this.registryPath = PATHS.models;
     this.failureCounts = new Map(); // For circuit breaker
     this.defaultModelId = 'gemma-4-26b';
     this.activeModelId = 'gemma-4-26b';
