@@ -52,7 +52,7 @@ export class ProjectOrchestrator {
    * 장기 프로젝트 목표를 자율 서브태스크 목록으로 지능형 분해합니다.
    */
   decomposeProject(projectGoal: string, options: ProjectDecomposeOptions = {}): DecomposeResult {
-    const profileId = options.profileId || 'game-developer';
+    const profileId = options.profileId || 'developer';
     const is3DGame = /3d|블렌더|blender|게임|game|서바이벌|survivor/i.test(projectGoal);
 
     let planSteps: ProjectPhaseStep[] = [];

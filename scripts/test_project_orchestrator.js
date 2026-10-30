@@ -70,11 +70,20 @@ async function runProjectOrchestratorTests() {
 
   const slashRes = await runner.handleSlashCommand(dummySession, '/goal 홀로 뱀파이어 서바이벌 장르 3d 블렌더 게임 완성');
   assert.ok(slashRes.output.includes('[자율 프로젝트 착수 완료]'), 'Slash command must return project kick-off acknowledgement');
-  assert.ok(slashRes.output.includes('game-developer'), 'Must reference game-developer profile');
+  assert.ok(slashRes.output.includes('developer'), 'Must reference profile');
   console.log('    ✅ /goal slash command properly orchestrated');
 
-  // Cleanup test directory
+  // Cleanup test directory & test tasks from assistant queue
   if (fs.existsSync(testAssetDir)) fs.rmSync(testAssetDir, { recursive: true, force: true });
+  const assistant = require('../core/assistant');
+  const isGameOrTestTask = (t) => {
+    const combined = (t.title || '') + ' ' + (t.prompt || '') + ' ' + (t.metadata?.projectGoal || '');
+    return /3d|blender|블렌더|게임|game|서바이벌|survivor/i.test(combined);
+  };
+  assistant.tasks = assistant.tasks.filter(t => !isGameOrTestTask(t));
+  assistant._saveTasks();
+  assistant.briefings = assistant.briefings.filter(b => !/3d|blender|블렌더|게임|game|서바이벌|survivor/i.test((b.title || '') + ' ' + (b.summary || '')));
+  assistant._saveBriefings();
 
   console.log('\n🎉 [Success] All Blender & Project Orchestrator tests passed cleanly!\n');
   process.exit(0);
