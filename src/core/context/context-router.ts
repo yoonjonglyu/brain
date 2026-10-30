@@ -71,8 +71,19 @@ export class ContextRouter {
       ? session.context.skills
       : (role?.skills || ['file', 'shell']);
 
-    // 전체 시스템 스킬북을 후보군으로 확장하여 JIT 스킬 마운팅 지원
-    const allKnownSkills = ['file', 'editor', 'shell', 'git', 'system', 'web'];
+    // 대화형/캐릭터 챗 프로파일 판별
+    const profileId = session?.profile?.profileId || roleId;
+    const isCharOrChat = Boolean(
+      session?.profile?.character ||
+      profileId === 'chat' ||
+      (typeof profileId === 'string' && profileId.startsWith('character-'))
+    );
+    const profileHasTools = (session?.profile?.tools && session.profile.tools.length > 0) ||
+                            (session?.context?.tools && session.context.tools.length > 0) ||
+                            (role?.skills && role.skills.length > 0);
+
+    // 전체 시스템 스킬북을 후보군으로 확장하여 JIT 스킬 마운팅 지원 (단, 도구가 전혀 없는 캐릭터 프로파일은 제외)
+    const allKnownSkills = (isCharOrChat && !profileHasTools) ? [] : ['file', 'editor', 'shell', 'git', 'system', 'web'];
     const candidateSkills = Array.from(new Set([...baseSkills, ...allKnownSkills]));
 
     // 0. 표준 SKILL.md 생태계 지침 자동 매칭 및 인라인 태그/플래그 파싱
@@ -108,11 +119,13 @@ export class ContextRouter {
 
     // ── Tier 0 판별 (Micro Conversational Mode) ───────────────────────────
     // 짧은 인사, 단순 설명 질문, 도구 실행 신호가 전혀 없는 경우 (iteration === 0)
+    // 캐릭터 챗 및 대화 전용 프로파일은 도구 힌트가 없는 한 항상 Tier 0 대화 모드 유지
     const isConversational = this._isConversationalText(text);
     const hasExplicitToolHint = this._hasToolHint(text);
     const isExplicitTier0 = explicitTier === 0;
+    const isCharacterQuery = isCharOrChat && !profileHasTools && !hasExplicitToolHint;
 
-    if (isExplicitTier0 || (iteration === 0 && isConversational && !hasExplicitToolHint && text.length < 120)) {
+    if (isExplicitTier0 || isCharacterQuery || (iteration === 0 && isConversational && !hasExplicitToolHint && text.length < 120)) {
       return {
         tier: 0,
         name: 'micro',
@@ -120,11 +133,11 @@ export class ContextRouter {
         activeSkills: [],
         inactiveSkills: candidateSkills,
         includeTemplate: false,
-        includeLtm: false,
+        includeLtm: isCharOrChat,
         includeCache: false,
-        historyLimit: 2,
-        softBudget: resolveBudget(1000),
-        reason: isExplicitTier0 ? 'Explicit Tier 0 flag' : 'Casual conversation or explanation query',
+        historyLimit: isCharOrChat ? 8 : 4,
+        softBudget: resolveBudget(isCharOrChat ? 2000 : 1000),
+        reason: isExplicitTier0 ? 'Explicit Tier 0 flag' : isCharacterQuery ? `Character persona conversation (${profileId})` : 'Casual conversation or explanation query',
       };
     }
 

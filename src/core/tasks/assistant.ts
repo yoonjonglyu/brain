@@ -77,7 +77,20 @@ export class AssistantEngine {
   public runner: any;
 
   constructor(options: { dataDir?: string; pollIntervalMs?: number } = {}) {
-    this.dataDir = options.dataDir || path.join(config.get('paths.data', PATHS.data), 'tasks');
+    this.dataDir = options.dataDir || config.get('paths.tasks', PATHS.tasks);
+    // Legacy fallback/auto-migration from data/tasks
+    const legacyDir = path.join(config.get('paths.data', PATHS.data), 'tasks');
+    if (!fs.existsSync(this.dataDir) && fs.existsSync(legacyDir)) {
+      ensureDir(this.dataDir);
+      try {
+        const files = fs.readdirSync(legacyDir);
+        for (const f of files) {
+          if (f.endsWith('.json') && !fs.existsSync(path.join(this.dataDir, f))) {
+            fs.copyFileSync(path.join(legacyDir, f), path.join(this.dataDir, f));
+          }
+        }
+      } catch (_) {}
+    }
     this.tasksFile = path.join(this.dataDir, 'tasks.json');
     this.briefingFile = path.join(this.dataDir, 'briefings.json');
     this.pollIntervalMs = options.pollIntervalMs || 5000;

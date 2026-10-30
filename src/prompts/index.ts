@@ -100,12 +100,12 @@ export class PromptBook {
       // 통계 푸터 제거
       aiText = aiText.replace(/\n\n---\nAPI Calls: \d+ \| Tokens: [^\n]+$/g, '').trim();
 
-      // 루프 중 히스토리 과대 팽창 방지를 위한 길이 제한
-      if (aiText.length > 500) {
-        aiText = aiText.substring(0, 500) + '... (truncated)';
+      // 루프 중 히스토리 과대 팽창 방지를 위한 길이 제한 (충분한 롤플레잉/코드 맥락 유지를 위해 1500자 확보)
+      if (aiText.length > 1500) {
+        aiText = aiText.substring(0, 1500) + '... (truncated)';
       }
-      if (userText.length > 500) {
-        userText = userText.substring(0, 500) + '... (truncated)';
+      if (userText.length > 1500) {
+        userText = userText.substring(0, 1500) + '... (truncated)';
       }
 
       lines.push(`  <turn index="${turnNum}">`);

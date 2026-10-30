@@ -23,7 +23,20 @@ export class DomainLibrary {
   public cache: Map<string, DomainRecord>;
 
   constructor(options: { storageDir?: string } = {}) {
-    this.storageDir = options.storageDir || path.join(config.get('paths.data', PATHS.data), 'domain_library');
+    this.storageDir = options.storageDir || config.get('paths.domainLibrary', PATHS.domainLibrary);
+    // Legacy fallback/auto-migration from data/domain_library
+    const legacyDir = path.join(config.get('paths.data', PATHS.data), 'domain_library');
+    if (!fs.existsSync(this.storageDir) && fs.existsSync(legacyDir)) {
+      ensureDir(this.storageDir);
+      try {
+        const files = fs.readdirSync(legacyDir);
+        for (const f of files) {
+          if (f.endsWith('.json') && !fs.existsSync(path.join(this.storageDir, f))) {
+            fs.copyFileSync(path.join(legacyDir, f), path.join(this.storageDir, f));
+          }
+        }
+      } catch (_) {}
+    }
     ensureDir(this.storageDir);
     this.cache = new Map<string, DomainRecord>(); // domainName -> DomainRecord
     this.loadAll();
@@ -46,6 +59,15 @@ export class DomainLibrary {
         const domainName = file.replace('.json', '');
         const record = readJson<DomainRecord>(path.join(this.storageDir, file));
         if (record) {
+          if (Array.isArray(record.lessons)) {
+            const seen = new Set<string>();
+            record.lessons = record.lessons.filter((l) => {
+              const sig = JSON.stringify({ kl: l.keyLearnings || [], tg: l.toolGuidance || [] });
+              if (seen.has(sig)) return false;
+              seen.add(sig);
+              return true;
+            });
+          }
           this.cache.set(domainName, record);
         }
       }
@@ -141,6 +163,20 @@ export class DomainLibrary {
       newLesson.keyLearnings.push(
         `성공적인 작업 패턴: 입력 태스크 요구사항에 맞춰 단일 책임 원칙으로 완결성 있는 산출물 도출.`
       );
+    }
+
+    // 중복 레슨 검사 (동일한 keyLearnings와 toolGuidance 조합이 이미 존재하는지 확인)
+    const newLearningsSig = JSON.stringify({ kl: newLesson.keyLearnings, tg: newLesson.toolGuidance });
+    const existingIndex = domainRecord.lessons.findIndex((l) =>
+      JSON.stringify({ kl: l.keyLearnings || [], tg: l.toolGuidance || [] }) === newLearningsSig
+    );
+
+    if (existingIndex !== -1) {
+      domainRecord.lessons[existingIndex].timestamp = new Date().toISOString();
+      domainRecord.lessons[existingIndex].taskSummary = taskPrompt.slice(0, 150);
+      domainRecord.updatedAt = new Date().toISOString();
+      this.saveDomain(targetDomain);
+      return domainRecord.lessons[existingIndex];
     }
 
     domainRecord.lessons.unshift(newLesson);

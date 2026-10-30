@@ -150,6 +150,28 @@ export class StateManager {
     if (session.interrupted && !session.interrupted.interruptId) {
       session.interrupted = null;
     }
+
+    // 프로파일과 롤 통합 동기화 및 레거시 roleId 정리
+    if (!session.profile) {
+      session.profile = { profileId: 'developer', name: 'Fullstack Developer Agent' };
+    }
+    const targetProfileId = session.profile.profileId || session.context?.role || 'developer';
+    session.profile.profileId = targetProfileId;
+    delete session.profile.roleId;
+
+    session.context.role = targetProfileId;
+    session.context.currentRole = targetProfileId;
+
+    // 레거시 가드 'safety'를 최신 'agent'로 대체
+    if (Array.isArray(session.context.guards)) {
+      session.context.guards = session.context.guards
+        .map((g: string) => (g === 'safety' ? 'agent' : g))
+        .filter((v: string, i: number, a: string[]) => a.indexOf(v) === i);
+      if (!session.context.guards.includes('agent')) {
+        session.context.guards.unshift('agent');
+      }
+    }
+
     if (!session.metadata) {
       session.metadata = {
         createdAt: new Date().toISOString(),
@@ -167,6 +189,11 @@ export class StateManager {
     session.lastUpdated = new Date().toISOString();
     if (session.metadata) {
       session.metadata.lastActiveAt = session.lastUpdated;
+    }
+
+    // 히스토리 무한 누적 방지: 세션 파일 내 턴 수가 100을 초과하면 가장 최근 60개 턴만 슬라이딩 윈도우로 유지
+    if (Array.isArray(session.history) && session.history.length > 100) {
+      session.history = session.history.slice(-60);
     }
 
     const targetPath = path.join(this.stateDir, `${session.sessionId}.json`);

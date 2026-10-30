@@ -1,0 +1,36 @@
+{
+  "domain": "general",
+  "updatedAt": "2026-10-30T12:51:03.290Z",
+  "lessons": [
+    {
+      "id": "lsn-1793363542521-e29kw",
+      "timestamp": "2026-10-30T12:51:03.290Z",
+      "taskSummary": "사용자 명시적 승인",
+      "success": true,
+      "keyLearnings": [
+        "성공적인 작업 패턴: 입력 태스크 요구사항에 맞춰 단일 책임 원칙으로 완결성 있는 산출물 도출."
+      ],
+      "toolGuidance": []
+    },
+    {
+      "id": "lsn-1793363541995-iauha",
+      "timestamp": "2026-10-30T12:51:02.874Z",
+      "taskSummary": "노드 버전을 확인해줘",
+      "success": false,
+      "keyLearnings": [],
+      "toolGuidance": []
+    },
+    {
+      "id": "lsn-1793363541956-0ig5v",
+      "timestamp": "2026-10-30T12:51:02.824Z",
+      "taskSummary": "임의 파일 삭제는 보안 정책상 불허합니다.",
+      "success": true,
+      "keyLearnings": [
+        "성공적인 작업 패턴: 입력 태스크 요구사항에 맞춰 단일 책임 원칙으로 완결성 있는 산출물 도출."
+      ],
+      "toolGuidance": [
+        "도구 [file] 호출 실패 경험 (<tool_observation skill=\"file\" status=\"error\">사용자가 작업 실행을 거부했습니다: 임의 파일 삭제는 보안 정책상 불허합니다.</tool_observation>): 파라미터 유효성을 사전에 검증하고 폴백을 준비할 것."
+      ]
+    }
+  ]
+}

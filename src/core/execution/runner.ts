@@ -92,7 +92,7 @@ export class BrainRunner {
           }
           const planStats = { apiCalls: 0, tokens: 0 };
           const planResult = await engine._runPlanMode(session, taskPrompt, history, planStats, onProgress);
-          this._autoReflectExperience(taskPrompt, planResult);
+          this._autoReflectExperience(taskPrompt, planResult, session);
           stateManager.saveSession(session);
           return planResult;
         }
@@ -112,7 +112,7 @@ export class BrainRunner {
 
     try {
       const result = await engine.run(session, userInput, history, onProgress);
-      this._autoReflectExperience(userInput, result);
+      this._autoReflectExperience(userInput, result, session);
       stateManager.saveSession(session);
       return result;
     } catch (error: any) {
@@ -148,7 +148,7 @@ export class BrainRunner {
   async resume(session: Session, interruptId: string, approved: boolean, feedback: string = ''): Promise<EngineResult> {
     try {
       const result = await engine.resume(session, interruptId, approved, feedback);
-      this._autoReflectExperience(feedback || 'HITL Resume Task', result);
+      this._autoReflectExperience(feedback || 'HITL Resume Task', result, session);
       stateManager.saveSession(session);
       return result;
     } catch (error: any) {
@@ -172,7 +172,7 @@ export class BrainRunner {
   /**
    * 태스크 완료 후 도구 실행 및 성패 궤적을 분석하여 DomainLibrary에 실증 교훈을 자동 반영 (Google Research Harness² 완전 자율 학습)
    */
-  _autoReflectExperience(taskPrompt: string, result: any): void {
+  _autoReflectExperience(taskPrompt: string, result: any, session?: any): void {
     if (!taskPrompt || !result) return;
     try {
       const domainLibrary = require('../memory/domain-library');
@@ -195,6 +195,14 @@ export class BrainRunner {
             }
           }
         }
+      }
+
+      // 대화/캐릭터 챗 프로파일이거나 단순 인사인 경우 기술 도메인 지식 오염 방지를 위해 스킵
+      const profileId = session?.profile?.profileId;
+      const isConversational = profileId === 'chat' || (typeof profileId === 'string' && profileId.startsWith('character-'));
+      const isGreeting = /^(안녕|반가워|하이|hello|hi|hey|good\s*(morning|afternoon|evening))/i.test(taskPrompt.trim());
+      if ((isConversational || isGreeting) && toolCalls.length === 0) {
+        return;
       }
 
       domainLibrary.reflect({

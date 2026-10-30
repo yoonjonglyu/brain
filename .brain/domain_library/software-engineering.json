@@ -1,0 +1,16 @@
+{
+  "domain": "software-engineering",
+  "updatedAt": "2026-10-30T12:51:08.664Z",
+  "lessons": [
+    {
+      "id": "lsn-1793363547904-jxw83",
+      "timestamp": "2026-10-30T12:51:08.664Z",
+      "taskSummary": "테스트 코드를 먼저 실행하여 안전성을 확보한다",
+      "success": true,
+      "keyLearnings": [
+        "코드 수정 후에는 반드시 자동화 단위 테스트를 실행하여 회귀 버그(Regression)가 없음을 검증할 것."
+      ],
+      "toolGuidance": []
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "domain": "qa-testing",
+  "updatedAt": "2026-10-30T12:51:02.709Z",
+  "lessons": [
+    {
+      "id": "lsn-1793363541846-ycmfi",
+      "timestamp": "2026-10-30T12:51:02.709Z",
+      "taskSummary": "test-temp.txt 파일을 삭제해줘",
+      "success": false,
+      "keyLearnings": [],
+      "toolGuidance": []
+    },
+    {
+      "id": "lsn-1793363515348-tweiu",
+      "timestamp": "2026-10-30T12:50:37.982Z",
+      "taskSummary": "QA 테스트 작성 및 assert 검증 수행",
+      "success": true,
+      "keyLearnings": [
+        "성공적인 작업 패턴: 입력 태스크 요구사항에 맞춰 단일 책임 원칙으로 완결성 있는 산출물 도출."
+      ],
+      "toolGuidance": []
+    }
+  ]
+}

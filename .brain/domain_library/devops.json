@@ -1,0 +1,18 @@
+{
+  "domain": "devops",
+  "updatedAt": "2026-10-30T12:45:00.000Z",
+  "lessons": [
+    {
+      "id": "lsn-devops-001",
+      "timestamp": "2026-10-30T12:45:00.000Z",
+      "taskSummary": "서버 및 게이트웨이 데몬 배포/실행 관리",
+      "success": true,
+      "keyLearnings": [
+        "데몬 백그라운드 프로세스 기동 전 포트 충돌 여부를 확인하고 환경 변수를 사전에 검증할 것."
+      ],
+      "toolGuidance": [
+        "도구 [system] 호출 시 백그라운드 데몬 상태 및 포트 점유 상태를 우선 진단할 것."
+      ]
+    }
+  ]
+}
