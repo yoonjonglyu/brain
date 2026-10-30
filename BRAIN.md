@@ -46,47 +46,46 @@
 
 ```mermaid
 flowchart TD
-    User([사용자 / CLI / Telegram]) --> Entry[Main Entry / Gateway]
+    User([사용자 / CLI / Web / Telegram]) --> Entry[Main Entry / Gateway]
     
-    subgraph UI_Layer ["인터페이스 레이어 (Interface Layer)"]
-        Entry --> CLI[src/main.js & cli-handlers.js]
-        Entry --> GW_Service[src/gateway.js & Daemon]
+    subgraph UI_Layer ["인터페이스 레이어 (src/cli, src/server, src/gateway)"]
+        Entry --> CLI["src/cli/ (main.ts & cli-handlers.ts)"]
+        Entry --> WebServer["src/server/ (server.ts & web/ SPA)"]
+        Entry --> GW_Service["src/gateway/ (daemon.ts & providers/)"]
     end
 
-    subgraph App_Layer ["애플리케이션 레이어 (app/)"]
-        CLI --> AppIndex[app/index.js - LifeCycle Init]
-        GW_Service --> AppIndex
-        AppIndex --> Engine[app/engine.js - BrainHarnessEngine]
-        Engine --> AppTool[app/tool.js - Protocol Bridge]
+    subgraph Core_Layer ["코어 도메인 레이어 (src/core/)"]
+        CLI --> CoreRunner["src/core/execution/runner.ts"]
+        WebServer --> CoreRunner
+        GW_Service --> CoreRunner
+        CoreRunner --> CoreEngine["src/core/execution/engine.ts"]
+        CoreEngine --> ContextSub["src/core/context/ (context, router, budget)"]
+        CoreEngine --> MemorySub["src/core/memory/ (LTM, domain-library, artifact)"]
+        CoreEngine --> SkillsSub["src/core/skills/ (loader, installer, orchestrator)"]
+        CoreEngine --> TasksSub["src/core/tasks/ (assistant, project-orchestrator)"]
+        CoreRunner --> FlagUtils["src/core/utils/flag-parser.ts"]
     end
 
-    subgraph Harness_Layer ["하네스 통제 레이어 (harness/)"]
-        Engine --> HarnessCore[harness/index.js - HarnessCore]
-        HarnessCore --> PromptBook[prompts/ - PromptBook]
-        HarnessCore --> ModelManager[models/ - ModelManager]
-        HarnessCore --> Interceptor[guards/output-interceptor.js]
+    subgraph Harness_Layer ["하네스 통제 레이어 (src/harness/)"]
+        CoreEngine --> HarnessCore["src/harness/index.ts (HarnessCore)"]
+        HarnessCore --> PromptBook["src/prompts/ (PromptBook)"]
+        HarnessCore --> ModelManager["src/models/ (ModelManager & Providers)"]
+        HarnessCore --> Interceptor["src/guards/output-interceptor.ts"]
         Interceptor -.->|규격/보안 위반 시 피드백 루프| HarnessCore
     end
 
-    subgraph Security_Guard_Layer ["가드레일 & 검증 레이어 (guards/)"]
-        Interceptor --> PolicyConfig[config/harness-policy.json]
-        Interceptor --> ZodSchema[guards/agent-schema.js - Zod & XMLParser]
-        Interceptor --> SafetyRules[guards/safety.md]
+    subgraph Security_Guard_Layer ["가드레일 & 검증 레이어 (src/guards/ & src/protocol/)"]
+        Interceptor --> PolicyConfig["src/infra/config/harness-policy.json"]
+        Interceptor --> ZodSchema["src/guards/agent-schema.ts & src/protocol/"]
+        Interceptor --> SafetyRules["src/guards/safety.md"]
     end
 
-    subgraph Execution_Modules ["하부 모듈 (Modules)"]
-        PromptBook --> Roles[roles/ - RoleManager]
-        PromptBook --> SkillRegistry[skillbook/ - SkillbookManager]
-        ModelManager --> Providers[Google GenAI / NVIDIA NIM Providers]
-        AppTool --> SkillExecution[skillbook/ file & shell Execution]
-        Engine --> StateMgr[state/ - StateManager (Session JSON)]
-    end
-
-    subgraph Gateway_Infra ["게이트웨이 & 데몬 (gateway/)"]
-        GW_Service --> TelegramProv[Telegram Bot Provider]
-        GW_Service --> IPCServer[Windows Named Pipe / POSIX Socket]
-        GW_Service --> GateStore[data/gateway/ JSON Store & Audit Log]
-        GW_Service --> HarnessClient[Harness.io REST API Client]
+    subgraph Execution_Modules ["도구 실행 & 인프라 (src/skillbook/ & src/infra/)"]
+        PromptBook --> StandardSkills["skills/ (Standard SKILL.md packages)"]
+        PromptBook --> SkillRegistry["src/skillbook/ (Core Tools: file, shell, etc.)"]
+        CoreEngine --> StateMgr["src/infra/state/ (Session Store)"]
+        CoreEngine --> CacheMgr["src/infra/cache/ (Context Cache)"]
+        CoreRunner --> LoggerService["src/infra/log/ (Observability Logger)"]
     end
 ```
 

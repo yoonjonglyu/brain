@@ -1,0 +1,294 @@
+// src/ui.ts
+// Claude Code & Nous Hermes Style Modern Terminal UI Engine
+
+export class ModernUI {
+  // ANSI 256-Color & Style Tokens (Claude/Hermes Palette)
+  public colors: Record<string, string> = {
+    reset: '\x1b[0m',
+    bold: '\x1b[1m',
+    dim: '\x1b[2m',
+    italic: '\x1b[3m',
+    underline: '\x1b[4m',
+
+    // Brand Colors
+    coral: '\x1b[38;5;209m',      // Anthropic Warm Coral
+    amber: '\x1b[38;5;215m',      // Hermes Gold/Amber
+    purple: '\x1b[38;5;141m',     // Hermes Violet
+    cyan: '\x1b[38;5;75m',        // Cool Cyan
+    emerald: '\x1b[38;5;114m',    // Success Green
+    rose: '\x1b[38;5;203m',       // Error Red
+    slate: '\x1b[38;5;244m',      // Muted Gray
+    darkSlate: '\x1b[38;5;238m',  // Subtle Borders
+    codeBg: '\x1b[48;5;236m',     // Code Block Background
+    white: '\x1b[38;5;255m',
+  };
+
+  color(text: string, colorName: string): string {
+    const code = this.colors[colorName] || '';
+    return `${code}${text}${this.colors.reset}`;
+  }
+
+  /**
+   * 시작 헤더 배너 (Claude / Hermes 스타일 박스)
+   */
+  printWelcome(sessionInfo: Record<string, any> = {}, commands: any = null): void {
+    const model = sessionInfo.model || 'gemma4-26b';
+    const profile = sessionInfo.profile || 'chat';
+    const width = 64;
+
+    const top = `╭${'─'.repeat(width - 2)}╮`;
+    const bottom = `╰${'─'.repeat(width - 2)}╯`;
+
+    console.log('');
+    console.log(this.color(top, 'darkSlate'));
+    console.log(
+      this.color('│ ', 'darkSlate') +
+      this.color('🧠 Brain Agent CLI', 'coral') +
+      this.color(' • v2.0 (Hermes & Claude Architecture)', 'slate') +
+      ' '.repeat(Math.max(1, width - 48)) +
+      this.color('│', 'darkSlate')
+    );
+    console.log(
+      this.color('│ ', 'darkSlate') +
+      this.color(`Model: ${model}`, 'amber') +
+      this.color(' │ ', 'darkSlate') +
+      this.color(`Profile: ${profile}`, 'cyan') +
+      ' '.repeat(Math.max(1, width - 16 - model.length - profile.length)) +
+      this.color('│', 'darkSlate')
+    );
+    console.log(
+      this.color('│ ', 'darkSlate') +
+      this.color('Type /help for slash commands, exit to quit', 'slate') +
+      ' '.repeat(Math.max(1, width - 46)) +
+      this.color('│', 'darkSlate')
+    );
+    console.log(this.color(bottom, 'darkSlate'));
+    console.log('');
+  }
+
+  /**
+   * 프롬프트 문자열 생성
+   */
+  formatPrompt(session: any): string {
+    const model = session?.context?.model || session?.context?.activeModel || 'gemma4-26b';
+    const profile = session?.profile?.profileId || 'chat';
+    return (
+      this.color('●', 'coral') +
+      ' ' +
+      this.color('Brain', 'bold') +
+      ' ' +
+      this.color(`(${profile})`, 'slate') +
+      ' ' +
+      this.color('❯', 'cyan') +
+      ' '
+    );
+  }
+
+  // Spinner state
+  private _spinnerTimer: NodeJS.Timeout | null = null;
+  private _spinnerIndex: number = 0;
+  private _spinnerFrames: string[] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+  private _spinnerStartTime: number = 0;
+  private _spinnerMessage: string = '';
+
+  /**
+   * 실시간 회전 애니메이션 스피너 시작
+   */
+  startSpinner(message: string = 'Thinking...'): void {
+    if (this._spinnerTimer) {
+      clearInterval(this._spinnerTimer);
+    }
+
+    this._spinnerMessage = message;
+    this._spinnerStartTime = Date.now();
+    this._spinnerIndex = 0;
+
+    const render = () => {
+      const frame = this._spinnerFrames[this._spinnerIndex];
+      const elapsed = ((Date.now() - this._spinnerStartTime) / 1000).toFixed(1);
+      const output =
+        `\r  ${this.color(frame, 'amber')} ` +
+        `${this.color(this._spinnerMessage, 'slate')} ` +
+        `${this.color(`(${elapsed}s)`, 'dim')}  `;
+
+      try {
+        process.stdout.write(output);
+      } catch (_) {}
+
+      this._spinnerIndex = (this._spinnerIndex + 1) % this._spinnerFrames.length;
+    };
+
+    render();
+    this._spinnerTimer = setInterval(render, 80);
+  }
+
+  /**
+   * 스피너를 유지하면서 진행 메시지만 동적으로 갱신
+   */
+  updateSpinner(message: string): void {
+    if (message) {
+      this._spinnerMessage = message;
+    }
+  }
+
+  /**
+   * 스피너 정지 및 현재 라인 지우기
+   */
+  stopSpinner(): void {
+    if (this._spinnerTimer) {
+      clearInterval(this._spinnerTimer);
+      this._spinnerTimer = null;
+    }
+    try {
+      process.stdout.write('\r' + ' '.repeat(80) + '\r');
+    } catch (_) {}
+  }
+
+  printThinking(message: string = 'Thinking...'): void {
+    this.startSpinner(message);
+  }
+
+  clearThinking(): void {
+    this.stopSpinner();
+  }
+
+  /**
+   * 도구 실행 인디케이터 배너
+   */
+  printToolCall(skill: string, functionName: string, args: Record<string, any> = {}): void {
+    this.stopSpinner();
+    const argsSummary = Object.keys(args).length > 0 ? ` (${JSON.stringify(args).slice(0, 50)}...)` : '';
+    console.log(
+      this.color('  ⚡ [Tool] ', 'purple') +
+      this.color(`${skill}.${functionName}`, 'bold') +
+      this.color(argsSummary, 'slate')
+    );
+  }
+
+  printToolResult(skill: string, functionName: string, success: boolean = true, summary: string = ''): void {
+    this.stopSpinner();
+    const icon = success ? this.color('✔', 'emerald') : this.color('✖', 'rose');
+    console.log(
+      `  ${icon} ` +
+      this.color(`${skill}.${functionName} finished`, 'slate') +
+      (summary ? this.color(`: ${summary.slice(0, 60)}`, 'dim') : '')
+    );
+  }
+
+  /**
+   * 일반 메시지 출력
+   */
+  printMessage(msg: string, type: 'info' | 'success' | 'error' | 'warn' | 'thinking' = 'info'): void {
+    const prefixes: Record<string, string> = {
+      info: this.color('ℹ ', 'cyan'),
+      success: this.color('✔ ', 'emerald'),
+      error: this.color('✖ ', 'rose'),
+      warn: this.color('⚠ ', 'amber'),
+      thinking: this.color('⠋ ', 'amber'),
+    };
+    console.log(`${prefixes[type] || ''}${msg}`);
+  }
+
+  /**
+   * 가벼운 터미널 마크다운 포맷터
+   */
+  formatMarkdown(text: string): string {
+    if (!text || typeof text !== 'string') return '';
+
+    return text
+      // Headers (### Header -> Bold Cyan, ## Header -> Bold Coral)
+      .replace(/^### (.*$)/gim, (_, p1) => `\n${this.color(p1, 'cyan')}`)
+      .replace(/^## (.*$)/gim, (_, p1) => `\n${this.color(p1, 'coral')}`)
+      .replace(/^# (.*$)/gim, (_, p1) => `\n${this.color(p1, 'amber')}`)
+      // Bold (**text** -> Bold)
+      .replace(/\*\*(.*?)\*\*/g, (_, p1) => this.color(p1, 'bold'))
+      // Inline Code (`code` -> Amber)
+      .replace(/`([^`]+)`/g, (_, p1) => this.color(p1, 'amber'))
+      // Bullet points
+      .replace(/^[*-] (.*$)/gim, (_, p1) => `  ${this.color('•', 'cyan')} ${p1}`)
+      // Numbered lists
+      .replace(/^(\d+)\. (.*$)/gim, (_, num, p1) => `  ${this.color(`${num}.`, 'coral')} ${p1}`);
+  }
+
+  /**
+   * 어시스턴트 실행 결과 출력 (Claude / Hermes 스타일)
+   */
+  printExecutionResult(result: any): void {
+    this.clearThinking();
+
+    if (result.status === 'completed') {
+      const cleanOutput = typeof result.output === 'string'
+        ? result.output.replace(/\n\n---\n(?:⚡\s*)?API Calls: \d+ \| [^\n]+$/g, '').trim()
+        : String(result.output || '');
+      const formatted = this.formatMarkdown(cleanOutput);
+      console.log(formatted);
+
+      // 하단 메타 통계 (은은한 회색)
+      if (result.stats && (result.stats.tokens || result.stats.apiCalls)) {
+        const s = result.stats;
+        const total = (s.tokens || 0).toLocaleString();
+        const inTokens = (s.promptTokens || 0).toLocaleString();
+        const outTokens = (s.completionTokens || 0).toLocaleString();
+        const calls = s.apiCalls || 1;
+
+        console.log('');
+        console.log(
+          this.color('  ─── ', 'darkSlate') +
+          this.color(`⚡ ${calls} call${calls > 1 ? 's' : ''}`, 'slate') +
+          this.color(' • ', 'darkSlate') +
+          this.color(`🪙 ${total} tokens`, 'slate') +
+          this.color(` (in: ${inTokens}, out: ${outTokens})`, 'dim') +
+          this.color(' ───', 'darkSlate')
+        );
+      }
+    } else if (result.status === 'interrupted') {
+      // HITL 동결 배너 (Claude Code 스타일 모달)
+      console.log('');
+      console.log(this.color('╭── ⏸️ Human-In-The-Loop Approval Required ─────────────────────╮', 'amber'));
+      console.log(this.color('│ ', 'amber') + this.color('Tier 4 Critical Action was paused for user verification.', 'bold'));
+      console.log(this.color('│ ', 'amber') + this.color(result.output || 'Review the action before proceeding.', 'slate'));
+      console.log(this.color('│ ', 'amber') + this.color('Commands: /approve [feedback]  or  /reject [reason]', 'cyan'));
+      console.log(this.color('╰───────────────────────────────────────────────────────────────╯', 'amber'));
+    } else {
+      console.log('');
+      console.log(
+        this.color('✖ Error: ', 'rose') +
+        this.color(result.error || result.output || 'Unknown execution failure', 'rose')
+      );
+    }
+    console.log('');
+  }
+
+  /**
+   * 세션 목록 표시
+   */
+  printSessions(sessions: any): void {
+    if (!sessions || (Array.isArray(sessions) && sessions.length === 0)) {
+      console.log(this.color('No available sessions.', 'slate'));
+      return;
+    }
+    console.log(this.color('📂 Available Sessions:', 'coral'));
+    const sessionList = Array.isArray(sessions) ? sessions : [sessions];
+    sessionList.forEach((s, i) => {
+      console.log(`  ${this.color(String(i + 1) + '.', 'cyan')} ${s}`);
+    });
+    console.log('');
+  }
+
+  /**
+   * 역할 및 템플릿 정보 표시
+   */
+  printRolesAndTemplates(roles: any, templates: any, activeTask: any): void {
+    console.log('');
+    console.log(this.color('📋 Current Profile Configuration:', 'coral'));
+    console.log(`  ${this.color('Roles:', 'slate')}     ${Array.isArray(roles) ? roles.join(', ') : roles || 'None'}`);
+    console.log(`  ${this.color('Templates:', 'slate')} ${Array.isArray(templates) ? templates.join(', ') : templates || 'None'}`);
+    console.log(`  ${this.color('Plan Mode:', 'slate')} ${activeTask ? this.color('Active', 'emerald') : this.color('Inactive', 'slate')}`);
+    console.log('');
+  }
+}
+
+const defaultUI = new ModernUI();
+export default defaultUI;
+module.exports = defaultUI;
+

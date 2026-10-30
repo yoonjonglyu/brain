@@ -1,0 +1,49 @@
+{
+  "name": "web",
+  "version": "1.0.0",
+  "description": "Web research, live search, and webpage content extraction tools inspired by Google Harness2 and Hermes Agent.",
+  "functions": [
+    {
+      "name": "searchWebAsync",
+      "description": "Search the live web for technical documentation, errors, libraries, or articles using DuckDuckGo search.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "description": "Search query keywords" },
+          "limit": { "type": "number", "description": "Maximum number of results to return (default: 5)" }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "fetchUrlContentAsync",
+      "description": "Fetch content from a URL via HTTP(S) and convert HTML to clean readable text/markdown.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "Complete HTTP or HTTPS URL" },
+          "maxLength": { "type": "number", "description": "Maximum characters to return (default: 4000)" }
+        },
+        "required": ["url"]
+      }
+    },
+    {
+      "name": "downloadFileAsync",
+      "description": "Download a remote file or asset directly to a workspace path.",
+      "riskTier": 3,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "Source download URL" },
+          "targetPath": { "type": "string", "description": "Destination file path within workspace" }
+        },
+        "required": ["url", "targetPath"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,179 @@
+{
+  "name": "system",
+  "version": "2.0.0",
+  "description": "System diagnostics, runtime environment health checks, and Antigravity-grade OS Computer Use automation.",
+  "functions": [
+    {
+      "name": "getDiagnosticsAsync",
+      "description": "Inspect system environment including Node/Python runtimes, memory, CPU, and OS platform.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "checkPortAsync",
+      "description": "Check if a specific TCP network port (e.g., 3000, 8080) is currently open or in use.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "port": { "type": "number", "description": "Port number to check" }
+        },
+        "required": ["port"]
+      }
+    },
+    {
+      "name": "checkDependenciesAsync",
+      "description": "Inspect package.json dependencies and verify installation integrity in node_modules.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "captureScreenAsync",
+      "description": "Capture the primary desktop screen or active display and save it as a PNG image.",
+      "riskTier": 1,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "targetPath": { "type": "string", "description": "Optional destination file path for screenshot PNG" }
+        }
+      }
+    },
+    {
+      "name": "mouseMoveAsync",
+      "description": "Move the OS mouse cursor to specific coordinates (x, y).",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "x": { "type": "number", "description": "X screen coordinate" },
+          "y": { "type": "number", "description": "Y screen coordinate" }
+        },
+        "required": ["x", "y"]
+      }
+    },
+    {
+      "name": "mouseClickAsync",
+      "description": "Click the mouse at specific screen coordinates (left or right, single or double click).",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "x": { "type": "number", "description": "X screen coordinate" },
+          "y": { "type": "number", "description": "Y screen coordinate" },
+          "button": { "type": "string", "enum": ["left", "right"], "description": "Mouse button to click" },
+          "doubleClick": { "type": "boolean", "description": "Whether to perform a double-click" }
+        },
+        "required": ["x", "y"]
+      }
+    },
+    {
+      "name": "typeKeysAsync",
+      "description": "Type text or key sequences into the active application window.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "text": { "type": "string", "description": "The string or keystrokes to type" }
+        },
+        "required": ["text"]
+      }
+    },
+    {
+      "name": "sendHotkeyAsync",
+      "description": "Send keyboard shortcut key combinations (e.g., ^c, ^v, %{TAB}, {ENTER}).",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "hotkey": { "type": "string", "description": "Hotkey string representation" }
+        },
+        "required": ["hotkey"]
+      }
+    },
+    {
+      "name": "getActiveWindowAsync",
+      "description": "Inspect the currently active / foreground window title and process ID.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "listProcessesAsync",
+      "description": "List running OS processes with PID, name, and memory usage.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filter": { "type": "string", "description": "Optional substring filter for process name" }
+        }
+      }
+    },
+    {
+      "name": "killProcessAsync",
+      "description": "Terminate a running process by its PID or process name.",
+      "riskTier": 4,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pidOrName": { "type": "string", "description": "Process ID or executable name to kill" }
+        },
+        "required": ["pidOrName"]
+      }
+    },
+    {
+      "name": "getClipboardAsync",
+      "description": "Read text currently stored on the OS clipboard.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "setClipboardAsync",
+      "description": "Write text content to the OS clipboard.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "text": { "type": "string", "description": "Text to set in clipboard" }
+        },
+        "required": ["text"]
+      }
+    },
+    {
+      "name": "openAppAsync",
+      "description": "Open an application, file, or URL using the OS default handler.",
+      "riskTier": 3,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "target": { "type": "string", "description": "Executable name, document path, or URL to launch" }
+        },
+        "required": ["target"]
+      }
+    }
+  ]
+}

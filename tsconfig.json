@@ -11,16 +11,22 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": {
+      "@brain/*": ["src/*"],
+      "@core/*": ["src/core/*"],
+      "@infra/*": ["src/infra/*"]
+    },
     "types": ["node"]
   },
   "include": [
-    "types/**/*",
+    "src/**/*",
     "core/**/*",
+    "types/**/*",
     "protocol/**/*",
     "skillbook/**/*",
     "prompts/**/*",
     "models/**/*",
-    "src/**/*",
     "scripts/**/*"
   ],
   "exclude": [
@@ -29,4 +35,3 @@
     ".brain"
   ]
 }
-

@@ -1,0 +1,157 @@
+{
+  "name": "file",
+  "version": "2.1.0",
+  "description": "File system operations with path isolation, line-range reading, glob searching, and risk tiering.",
+  "functions": [
+    {
+      "name": "readFileAsync",
+      "description": "Read file content as a string within project root, optionally sliced by 1-based startLine and endLine.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filePath": { "type": "string", "description": "Relative or absolute path within project root" },
+          "startLine": { "type": "number", "description": "1-based starting line number (optional)" },
+          "endLine": { "type": "number", "description": "1-based ending line number (optional)" }
+        },
+        "required": ["filePath"]
+      }
+    },
+    {
+      "name": "writeFileAsync",
+      "description": "Write data to a file. Overwrites if it exists.",
+      "riskTier": 3,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filePath": { "type": "string" },
+          "data": { "type": "string" }
+        },
+        "required": ["filePath", "data"]
+      }
+    },
+    {
+      "name": "appendFileAsync",
+      "description": "Append data to the end of a file.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filePath": { "type": "string" },
+          "data": { "type": "string" }
+        },
+        "required": ["filePath", "data"]
+      }
+    },
+    {
+      "name": "fileExistsAsync",
+      "description": "Check if a file or directory exists.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": { "filePath": { "type": "string" } },
+        "required": ["filePath"]
+      }
+    },
+    {
+      "name": "deleteFileAsync",
+      "description": "Delete a file. Permanent action requiring approval.",
+      "riskTier": 4,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": { "filePath": { "type": "string" } },
+        "required": ["filePath"]
+      }
+    },
+    {
+      "name": "readDirAsync",
+      "description": "List files and directories in a path.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": { "dirPath": { "type": "string" } },
+        "required": ["dirPath"]
+      }
+    },
+    {
+      "name": "createDirAsync",
+      "description": "Create a directory (recursively).",
+      "riskTier": 2,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": { "dirPath": { "type": "string" } },
+        "required": ["dirPath"]
+      }
+    },
+    {
+      "name": "deleteDirAsync",
+      "description": "Delete a directory and its contents recursively.",
+      "riskTier": 4,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": { "dirPath": { "type": "string" } },
+        "required": ["dirPath"]
+      }
+    },
+    {
+      "name": "statAsync",
+      "description": "Retrieve file or directory status information.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": { "targetPath": { "type": "string" } },
+        "required": ["targetPath"]
+      }
+    },
+    {
+      "name": "copyFileAsync",
+      "description": "Copy a file to a destination path.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "src": { "type": "string" },
+          "dest": { "type": "string" }
+        },
+        "required": ["src", "dest"]
+      }
+    },
+    {
+      "name": "moveFileAsync",
+      "description": "Move or rename a file safely within workspace root.",
+      "riskTier": 3,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "src": { "type": "string", "description": "Source file path" },
+          "dest": { "type": "string", "description": "Destination file path" }
+        },
+        "required": ["src", "dest"]
+      }
+    },
+    {
+      "name": "findFilesAsync",
+      "description": "Recursively find files matching a name or wildcard pattern within project root.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pattern": { "type": "string", "description": "Wildcard pattern or filename substring" },
+          "dirPath": { "type": "string", "description": "Starting directory (default: workspace root)" }
+        }
+      }
+    }
+  ]
+}
