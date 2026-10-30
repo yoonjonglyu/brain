@@ -108,6 +108,10 @@ export class CommandHandler {
         description: 'Remove rule or knowledge from long-term memory (/forget <keyword>)',
         handler: this._delegateToRunner.bind(this, '/forget'),
       },
+      '/chronicle': {
+        description: 'Inspect or reflect on agent autobiographical journal (/chronicle [reflect])',
+        handler: this._delegateToRunner.bind(this, '/chronicle'),
+      },
       '/skills': {
         description: 'Show 7 integrated skills catalog and tools (/skills)',
         handler: this._delegateToRunner.bind(this, '/skills'),

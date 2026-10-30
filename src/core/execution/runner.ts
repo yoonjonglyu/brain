@@ -1280,6 +1280,57 @@ export class BrainRunner {
       }
     }
 
+    // 11-B. /chronicle (에이전트 자서전적 내면 일기 및 개성/철학 회고)
+    if (cmd === '/chronicle') {
+      const { agentChronicle } = require('../memory/agent-chronicle');
+      const profileId = session.profile?.profileId || 'developer';
+      const sub = (args[0] || 'list').toLowerCase();
+
+      if (sub === 'reflect' || sub === 'add') {
+        const text = args.slice(1).join(' ').trim();
+        const parts = text.split('|');
+        const outer = parts.length > 1 ? parts[0].trim() : '수동 자아 성찰';
+        const inner = parts.length > 1 ? parts.slice(1).join('|').trim() : text.trim();
+        if (!inner) {
+          return {
+            output: `사용법: /chronicle reflect [사건요약] | <내면 독백/느낀 점/형성된 태도>`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        agentChronicle.recordEntry(profileId, {
+          outerEvent: outer,
+          innerVoice: inner,
+          narrativeSignificance: 'reflective',
+        });
+        return {
+          output: `📖 [에이전트 자아 연대기 기록 완료] 프로파일 '${profileId}'의 내면 일기에 저장되었습니다.\n• 사건: ${outer}\n• 내면 독백: "${inner}"`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      const chronicle = agentChronicle.getChronicle(profileId);
+      const philList = chronicle.corePhilosophies.length > 0
+        ? chronicle.corePhilosophies.map((p: string) => `  • ${p}`).join('\n')
+        : '  (아직 정립된 철학이 없습니다.)';
+      const traitList = chronicle.strengthenedTraits.length > 0
+        ? chronicle.strengthenedTraits.join(', ')
+        : '지속적 탐구';
+      const recent = chronicle.episodes.slice(-5).reverse();
+      const epRows = recent.length > 0
+        ? recent.map((ep: any, idx: number) => `[${idx + 1}] (${ep.narrativeSignificance}) [${ep.timestamp.slice(0, 10)}] ${ep.outerEvent}\n   💭 "${ep.innerVoice}"`).join('\n\n')
+        : '  (아직 기록된 내면 일기가 없습니다.)';
+
+      return {
+        output: `=== 📖 에이전트 자아 연대기 (Agent Autobiographical Chronicle) ===\n` +
+          `• 에이전트 정체성: ${chronicle.identitySummary} (${profileId})\n` +
+          `• 형성된 핵심 특성: [${traitList}]\n\n` +
+          `[체득된 철학 및 가치관]\n${philList}\n\n` +
+          `[최근 내면 회고 및 마일스톤 (총 ${chronicle.episodes.length}편)]\n${epRows}\n\n` +
+          `👉 내면 성찰 추가: /chronicle reflect [사건] | <내면 독백>`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     // 12. /persona (하위 호환 브릿지)
     if (cmd === '/persona') {
       const sub = (args[0] || '').toLowerCase();
@@ -1325,6 +1376,7 @@ export class BrainRunner {
           `  • /memory             - 영구 장기 기억(.brain/memories.md) 조회\n` +
           `  • /remember <내용>    - 다음 세션까지 영구 보존할 지식/규칙 추가\n` +
           `  • /forget <키워드>    - 특정 키워드와 일치하는 장기 기억 삭제\n` +
+          `  • /chronicle [reflect]- 에이전트 자서전적 내면 일기 및 개성/철학 회고\n` +
           `  • /skills [install|uninstall] - 표준 스킬 카탈로그 조회 및 원격 스킬 다운로드/설치\n\n` +
           `[4. 24/7 자율 비서 & 고급 제어]\n` +
           `  • /tasks              - 24/7 비서 백그라운드 태스크 큐 현황 조회\n` +

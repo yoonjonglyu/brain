@@ -65,9 +65,9 @@ Brain State Subsystem은 다단계 자율 ReAct 루프 및 대화형 멀티 턴 
 
 ---
 
-## 2.1 세션 외부 영속 기억 계층 (Cross-Session & Profile Memory Architecture)
+## 2.1 세션 외부 영속 기억 계층 (Cross-Session, Profile & Autobiographical Architecture)
 
-세션 범위를 넘어 지속되는 지식 및 프로필별 연속성을 위해 2개의 외부 영속화 시스템을 운영합니다:
+세션 범위를 넘어 지속되는 지식, 프로필별 연속성, 그리고 **에이전트 자체의 고유한 개성과 자아 성장**을 위해 3개의 외부 영속화 시스템을 운영합니다:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
@@ -83,6 +83,14 @@ Brain State Subsystem은 다단계 자율 ReAct 루프 및 대화형 멀티 턴 
 │  • Micro-Header Capping: 초기 턴(iteration 0)에만 ~100 토큰(최대 300자) 마이크로 요약 │
 │  • On-Demand Pull: 상세 내역은 에이전트 도구 `memory.recallAsync`를 통해 필요 시 호출 │
 │  • 자동 압축: 에피소드가 20개 초과 시 오래된 내역을 1줄 요약으로 롤업하여 15개로 압축  │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│ [Agent Autobiographical Memory & Chronicle] (data/chronicles/{profileId}.json)         │
+│  • 대상: 에이전트 자신의 1인칭 내면 독백(Inner Voice), 자아 성장, 체득된 가치관/철학   │
+│  • 핵심 축: 내면 감상, 가치관의 진화(철학/태도), 사용자와의 서사적 마일스톤, 취향/기벽 │
+│  • Zero-Prompt Ingestion: 프롬프트에 에피소드를 상시 주입하지 않고, ~20 토큰의 초경량 │
+│    자각 메타데이터(<agent_self_awareness>)만 앵커로 유지                                │
+│  • On-Demand Reflection: 자아 성찰이나 깊은 대화 시 `memory.recallChronicleAsync` 호출 │
+│  • 슬래시 커맨드: `/chronicle` (내면 일기 및 철학 조회), `/chronicle reflect` (성찰)   │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

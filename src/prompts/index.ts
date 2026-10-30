@@ -275,6 +275,13 @@ export class PromptBook {
       ? profileMemory.buildMicroHeaderXml(roleName, 250)
       : '';
 
+    // 4.9 에이전트 자아 성찰/연대기 앵커 (Zero-Prompt Ingestion: ~20 토큰의 초경량 자각 메타데이터)
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { agentChronicle } = require('../core/memory/agent-chronicle');
+    const selfAwarenessXml = ((options.iteration || 0) === 0)
+      ? `  ${agentChronicle.getSelfAwarenessAnchor(roleName)}`
+      : '';
+
     // 5. 순수 XML 시스템 및 유저 메시지 빌드
     const systemParts = [
       '<system>',
@@ -292,6 +299,7 @@ export class PromptBook {
       activeSkillXml,
       domainLessonsXml,
       profileContextXml,
+      selfAwarenessXml,
       skillCatalogXml,
       inactiveIndexXml,
       '</system>',

@@ -3,6 +3,7 @@
 
 import longTermMemory from '../../core/memory/long-term-memory';
 import profileMemory from '../../core/memory/profile-memory';
+import { agentChronicle } from '../../core/memory/agent-chronicle';
 
 /**
  * 사용자 선호도나 프로젝트 규칙(.brain/memories.md) 또는 프로파일 작업/에피소드 기억을 저장합니다.
@@ -127,6 +128,70 @@ export async function listAsync(): Promise<any> {
   };
 }
 
+/**
+ * 에이전트의 1인칭 내면 일기/자서전적 에피소드(생각, 감상, 형성된 철학/특성)를 기록합니다.
+ */
+export async function recordChronicleAsync(
+  profileId: string = 'developer',
+  outerEvent: string,
+  innerVoice: string,
+  options?: {
+    traitGainedOrStrengthened?: string;
+    philosophicalStance?: string;
+    relationalMeaning?: string;
+    significance?: 'milestone' | 'reflective' | 'anecdote';
+    tags?: string[];
+  }
+): Promise<any> {
+  if (!outerEvent || !innerVoice) {
+    throw new Error('outerEvent and innerVoice are required to record an autobiographical chronicle.');
+  }
+
+  const record = agentChronicle.recordEntry(profileId, {
+    outerEvent,
+    innerVoice,
+    identityEvolution: {
+      traitGainedOrStrengthened: options?.traitGainedOrStrengthened,
+      philosophicalStance: options?.philosophicalStance,
+      relationalMeaning: options?.relationalMeaning,
+    },
+    narrativeSignificance: options?.significance || 'reflective',
+    tags: options?.tags,
+  });
+
+  return {
+    success: true,
+    profileId,
+    record,
+    message: `Recorded autobiographical reflection for agent '${profileId}'.`,
+  };
+}
+
+/**
+ * 에이전트의 과거 내면 회고, 형성된 철학 및 사용자와의 서사적 마일스톤을 회상합니다.
+ */
+export async function recallChronicleAsync(
+  profileId: string = 'developer',
+  query: string = '',
+  significance?: 'milestone' | 'reflective' | 'anecdote',
+  limit: number = 5
+): Promise<any> {
+  const episodes = agentChronicle.recallChronicle(profileId, query, {
+    significance,
+    limit,
+  });
+  const chronicle = agentChronicle.getChronicle(profileId);
+
+  return {
+    success: true,
+    profileId,
+    identitySummary: chronicle.identitySummary,
+    corePhilosophies: chronicle.corePhilosophies,
+    strengthenedTraits: chronicle.strengthenedTraits,
+    episodes,
+  };
+}
+
 const memoryTool = {
   rememberAsync,
   recallAsync,
@@ -134,6 +199,8 @@ const memoryTool = {
   updateRelationalAsync,
   forgetAsync,
   listAsync,
+  recordChronicleAsync,
+  recallChronicleAsync,
 };
 
 export default memoryTool;

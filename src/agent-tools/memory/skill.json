@@ -83,6 +83,38 @@
         "type": "object",
         "properties": {}
       }
+    },
+    {
+      "name": "recordChronicleAsync",
+      "description": "Log autobiographical inner reflection, philosophy, or personal growth.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "profileId": { "type": "string" },
+          "outerEvent": { "type": "string" },
+          "innerVoice": { "type": "string" },
+          "options": { "type": "object" }
+        },
+        "required": ["profileId", "outerEvent", "innerVoice"]
+      }
+    },
+    {
+      "name": "recallChronicleAsync",
+      "description": "Recall autobiographical reflections, philosophies, or shared milestones.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "profileId": { "type": "string" },
+          "query": { "type": "string" },
+          "significance": { "type": "string", "enum": ["milestone", "reflective", "anecdote"] },
+          "limit": { "type": "number" }
+        },
+        "required": ["profileId"]
+      }
     }
   ]
 }
