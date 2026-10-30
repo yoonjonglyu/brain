@@ -11,7 +11,7 @@
     "url": "git+https://github.com/yoonjonglyu/brain.git"
   },
   "license": "GPL-3.0-or-later",
-  "author": "Yoonjong Ryu",
+  "author": "Yoonjong Ryu (@yoonjonglyu) <https://github.com/yoonjonglyu>",
   "keywords": [
     "ai-agent",
     "agent-harness",
