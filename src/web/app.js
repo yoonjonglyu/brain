@@ -244,17 +244,6 @@ function appendUserMessage(text) {
   scrollToBottom();
 }
 
-function stripTelemetry(text) {
-  if (!text || typeof text !== 'string') return '';
-  let res = text.trim();
-  res = res.replace(/(?:(?:\r?\n)+\s*[-*_]{3,})?(?:\r?\n)+\s*(?:⚡\s*)?(?:\*{0,2}API\s*Calls?(?::\*{0,2}|\*{0,2}:?))\s*\d+[\s\S]*?(?:🪙\s*)?(?:\*{0,2}(?:Tokens?|토큰)(?::\*{0,2}|\*{0,2}:?))\s*[\d,]+(?:\s*\([^)]*\))?\s*$/i, '').trim();
-  res = res.replace(/(?:(?:\r?\n)+\s*[-*_]{3,})?(?:\r?\n)+\s*(?:🪙\s*)?(?:\*{0,2}(?:Tokens?|토큰)(?::\*{0,2}|\*{0,2}:?))\s*[\d,]+[\s\S]*?(?:⚡\s*)?(?:\*{0,2}API\s*Calls?(?::\*{0,2}|\*{0,2}:?))\s*\d+[^\r\n]*\s*$/i, '').trim();
-  res = res.replace(/(?:(?:\r?\n)+\s*[-*_]{3,})?(?:\r?\n)+\s*(?:⚡\s*)?(?:\*{0,2}API\s*Calls?(?::\*{0,2}|\*{0,2}:?))\s*\d+[^\r\n]*\s*$/i, '').trim();
-  res = res.replace(/(?:(?:\r?\n)+\s*[-*_]{3,})?(?:\r?\n)+\s*(?:🪙\s*)?(?:\*{0,2}(?:Tokens?|토큰)(?::\*{0,2}|\*{0,2}:?))\s*[\d,]+[^\r\n]*\s*$/i, '').trim();
-  res = res.replace(/(?:\r?\n)+\s*[-*_]{3,}\s*$/i, '').trim();
-  return res;
-}
-
 function appendAgentResponse(rawText, options = {}) {
   const row = document.createElement('div');
   row.className = 'message-row';
@@ -265,16 +254,18 @@ function appendAgentResponse(rawText, options = {}) {
   let stats = options.stats || {};
   let bodyText = rawText || '';
 
-  const footerMatch = bodyText.match(/(?:⚡\s*)?(?:\*{0,2}API\s*Calls?(?::\*{0,2}|\*{0,2}:?))\s*(\d+)\s*(?:\||,|\/)\s*(?:🪙\s*)?(?:\*{0,2}(?:Tokens?|토큰)(?::\*{0,2}|\*{0,2}:?))\s*([\d,]+)(?:\s*\((?:입력|prompt):\s*(\d+),\s*(?:출력|completion):\s*(\d+)\))?/i);
-  if (footerMatch && !stats.tokens && footerMatch[2]) {
-    stats = {
-      apiCalls: parseInt(footerMatch[1], 10),
-      tokens: parseInt(footerMatch[2].replace(/,/g, ''), 10),
-      promptTokens: footerMatch[3] ? parseInt(footerMatch[3], 10) : 0,
-      completionTokens: footerMatch[4] ? parseInt(footerMatch[4], 10) : 0,
-    };
+  const footerMatch = bodyText.match(/\n\n---\nAPI Calls: (\d+) \| Tokens: (\d+)(?: \(입력: (\d+), 출력: (\d+)\))?/);
+  if (footerMatch) {
+    bodyText = bodyText.replace(/\n\n---\nAPI Calls: \d+ \| Tokens: [^\n]+$/, '').trim();
+    if (!stats.tokens && footerMatch[2]) {
+      stats = {
+        apiCalls: parseInt(footerMatch[1], 10),
+        tokens: parseInt(footerMatch[2], 10),
+        promptTokens: footerMatch[3] ? parseInt(footerMatch[3], 10) : 0,
+        completionTokens: footerMatch[4] ? parseInt(footerMatch[4], 10) : 0,
+      };
+    }
   }
-  bodyText = stripTelemetry(bodyText);
 
   const content = renderFormattedAgentXml(bodyText);
 

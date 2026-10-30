@@ -54,31 +54,6 @@ export function escapeXml(str: string): string {
 }
 
 /**
- * final_response 본문 또는 출력에서 telemetry 통계 푸터 (API Calls, Tokens 등)를 철저히 제거합니다.
- */
-export function stripTelemetry(text: string): string {
-  if (!text || typeof text !== 'string') return '';
-  let res = text.trim();
-
-  // 1. API Calls ... Tokens (또는 토큰) 블록 제거
-  res = res.replace(/(?:(?:\r?\n)+\s*[-*_]{3,})?(?:\r?\n)+\s*(?:⚡\s*)?(?:\*{0,2}API\s*Calls?(?::\*{0,2}|\*{0,2}:?))\s*\d+[\s\S]*?(?:🪙\s*)?(?:\*{0,2}(?:Tokens?|토큰)(?::\*{0,2}|\*{0,2}:?))\s*[\d,]+(?:\s*\([^)]*\))?\s*$/i, '').trim();
-
-  // 2. Tokens ... API Calls 블록 제거
-  res = res.replace(/(?:(?:\r?\n)+\s*[-*_]{3,})?(?:\r?\n)+\s*(?:🪙\s*)?(?:\*{0,2}(?:Tokens?|토큰)(?::\*{0,2}|\*{0,2}:?))\s*[\d,]+[\s\S]*?(?:⚡\s*)?(?:\*{0,2}API\s*Calls?(?::\*{0,2}|\*{0,2}:?))\s*\d+[^\r\n]*\s*$/i, '').trim();
-
-  // 3. 단독 trailing API Calls 제거
-  res = res.replace(/(?:(?:\r?\n)+\s*[-*_]{3,})?(?:\r?\n)+\s*(?:⚡\s*)?(?:\*{0,2}API\s*Calls?(?::\*{0,2}|\*{0,2}:?))\s*\d+[^\r\n]*\s*$/i, '').trim();
-
-  // 4. 단독 trailing Tokens / 토큰 제거
-  res = res.replace(/(?:(?:\r?\n)+\s*[-*_]{3,})?(?:\r?\n)+\s*(?:🪙\s*)?(?:\*{0,2}(?:Tokens?|토큰)(?::\*{0,2}|\*{0,2}:?))\s*[\d,]+[^\r\n]*\s*$/i, '').trim();
-
-  // 5. 끝에 남은 구분선 (---) 정리
-  res = res.replace(/(?:\r?\n)+\s*[-*_]{3,}\s*$/i, '').trim();
-
-  return res;
-}
-
-/**
  * 텍스트를 CDATA 블록으로 안전하게 감쌉니다.
  * 내부의 ']]>' 문자를 분리하여 파싱 이탈을 방지합니다.
  */
@@ -300,10 +275,6 @@ export function parseAgentXml(xmlString: string): ParsedAgentResponse {
           parsed.final_response = stripped;
         }
       }
-
-      if (parsed.final_response) {
-        parsed.final_response = stripTelemetry(parsed.final_response);
-      }
     }
 
     return parsed;
@@ -356,7 +327,7 @@ export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
   if (toolResultMatch) result.tool_result = parseToolResult(toolResultMatch[1]);
 
   const finalMatch = xmlString.match(/<final_response>([\s\S]*?)<\/final_response>/);
-  if (finalMatch) result.final_response = stripTelemetry(finalMatch[1]);
+  if (finalMatch) result.final_response = finalMatch[1].trim();
 
   const partialMatch = xmlString.match(/<partial_response>([\s\S]*?)<\/partial_response>/);
   if (partialMatch) result.partial_response = partialMatch[1].trim();
@@ -370,7 +341,7 @@ export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
       .replace(/<context_layer>[\s\S]*?<\/context_layer>/gi, '');
     const stripped = cleaned.replace(/<[^>]+>/g, '').trim();
     if (stripped.length > 0) {
-      result.final_response = stripTelemetry(stripped);
+      result.final_response = stripped;
     }
   }
 
@@ -380,7 +351,6 @@ export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
 const defaultParser = {
   escapeXml,
   safeCDATA,
-  stripTelemetry,
   detectActionType,
   parseAgentXml,
   parseAgentXmlFallback,

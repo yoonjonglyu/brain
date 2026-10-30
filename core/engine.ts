@@ -11,7 +11,7 @@ import harness, { HarnessGuardrailError } from '../harness';
 import cacheManager from '../cache';
 import contextManager from './context';
 import { validate } from '../protocol/validator';
-import { detectActionType, escapeXml, stripTelemetry } from '../protocol/parser';
+import { detectActionType, escapeXml } from '../protocol/parser';
 import {
   buildToolFeedbackXml,
   buildCorrectionPromptXml,
@@ -720,10 +720,12 @@ export class BrainEngine {
   }
 
   /**
-   * 출력 포맷 정규화 (원문 텍스트 정리 및 telemetry 푸터 완전 제거)
+   * 출력 포맷 정규화 (원문 텍스트 정리)
    */
   _formatOutput(rawOutput: string, _stats?: ExecutionStats): string {
-    return stripTelemetry(rawOutput);
+    return typeof rawOutput === 'string'
+      ? rawOutput.replace(/\n\n---\n(?:⚡\s*)?API Calls: \d+ \| [^\n]+$/g, '').trim()
+      : String(rawOutput || '');
   }
 
   /**

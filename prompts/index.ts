@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { escapeXml, safeCDATA, stripTelemetry } from '../protocol/parser';
+import { escapeXml, safeCDATA } from '../protocol/parser';
 import type { ContextPlan } from '../core/context-router';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -97,8 +97,8 @@ export class PromptBook {
       if (typeof userText !== 'string') userText = String(userText || '');
       if (typeof aiText !== 'string') aiText = String(aiText || '');
 
-      // 통계 푸터 (API Calls, Tokens 등) 완전 제거
-      aiText = stripTelemetry(aiText);
+      // 통계 푸터 제거
+      aiText = aiText.replace(/\n\n---\nAPI Calls: \d+ \| Tokens: [^\n]+$/g, '').trim();
 
       // 루프 중 히스토리 과대 팽창 방지를 위한 길이 제한
       if (aiText.length > 500) {
