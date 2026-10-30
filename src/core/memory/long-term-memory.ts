@@ -225,7 +225,7 @@ export class LongTermMemory {
    * 질문/태스크 관련도(Relevance) 기반 동적 XML 컨텍스트 빌드
    * 사용자 질문과 연관된 규칙을 우선 배치하고 토큰 버짓을 능동 제어
    */
-  buildXmlContext(queryOrMaxChars: string | number = '', maxChars: number = 3500): string {
+  buildXmlContext(queryOrMaxChars: string | number = '', maxChars: number = 2200): string {
     const query = typeof queryOrMaxChars === 'string' ? queryOrMaxChars : '';
     const effectiveMaxChars = typeof queryOrMaxChars === 'number' ? queryOrMaxChars : maxChars;
     const sections = this.getSections();

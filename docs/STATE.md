@@ -65,6 +65,29 @@ Brain State Subsystem은 다단계 자율 ReAct 루프 및 대화형 멀티 턴 
 
 ---
 
+## 2.1 세션 외부 영속 기억 계층 (Cross-Session & Profile Memory Architecture)
+
+세션 범위를 넘어 지속되는 지식 및 프로필별 연속성을 위해 2개의 외부 영속화 시스템을 운영합니다:
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│ [Workspace Long-Term Memory] (.brain/memories.md)                                      │
+│  • 범위: 워크스페이스 전역 규칙, 아키텍처 원칙, 검증된 기술 지식, 사용자 글로벌 선호   │
+│  • 검색: 쿼리 연관도 점수 기반 동적 랭킹 주입 (buildXmlContext(query))                │
+│  • 거버넌스: 중복 자동 제거, /forget 슬래시 명령 및 프로그래밍 방식 삭제 API           │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│ [Profile Episodic & Work Context Memory] (data/profiles/{profileId}.json)              │
+│  • 대상: 엔지니어링 프로필(developer, architect 등) 및 캐릭터 페르소나(bori, elena 등)│
+│  • 관리 항목: currentFocus, blockers, episodes (최근 작업/대화), relational (호감도,   │
+│               기억한 사용자 특성, 공유된 약속)                                         │
+│  • Micro-Header Capping: 초기 턴(iteration 0)에만 ~100 토큰(최대 300자) 마이크로 요약 │
+│  • On-Demand Pull: 상세 내역은 에이전트 도구 `memory.recallAsync`를 통해 필요 시 호출 │
+│  • 자동 압축: 에피소드가 20개 초과 시 오래된 내역을 1줄 요약으로 롤업하여 15개로 압축  │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
 ## 3. 세션 스키마 규격 (`SessionSchema v2.0.0`)
 
 ```json

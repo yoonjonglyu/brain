@@ -40,6 +40,7 @@ export const PATHS = {
   gateway: path.join(PROJECT_ROOT, 'data', 'gateway'),
   logs: path.join(PROJECT_ROOT, 'data', 'logs'),
   profiles: path.join(PROJECT_ROOT, 'config', 'profiles'),
+  profileMemory: path.join(PROJECT_ROOT, 'data', 'profiles'),
   env: path.join(PROJECT_ROOT, '.env'),
   config: {
     root: path.join(PROJECT_ROOT, 'config'),

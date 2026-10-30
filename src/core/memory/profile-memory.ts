@@ -1,0 +1,290 @@
+// core/profile-memory.ts
+// Cross-Session Profile Episodic & Work Context Memory Engine
+// Prevents context window explosion via Micro-Header Capping (~200 tokens) & On-Demand Pull
+
+import fs from 'fs';
+import path from 'path';
+import logger from '../../infra/log';
+import PATHS from '../../infra/paths';
+import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils';
+import { escapeXml } from '../../protocol/parser';
+
+export interface ProfileEpisode {
+  timestamp: string;
+  summary: string;
+  outcome?: 'success' | 'failure' | 'neutral';
+  meta?: Record<string, any>;
+}
+
+export interface ProfileRelationalState {
+  affinity?: number;
+  mood?: string;
+  sharedMemories?: string[];
+  [key: string]: any;
+}
+
+export interface ProfileMemoryRecord {
+  profileId: string;
+  currentFocus?: string;
+  recentBlocker?: string;
+  lastCompletedTask?: string;
+  episodes: ProfileEpisode[];
+  relational?: ProfileRelationalState;
+  userFacts?: Record<string, any>;
+  archivedRollups?: string[];
+  updatedAt: string;
+}
+
+export class ProfileMemoryManager {
+  public storageDir: string;
+  public cache: Map<string, ProfileMemoryRecord>;
+
+  constructor(storageDir?: string) {
+    this.storageDir = storageDir || PATHS.profileMemory;
+    this.cache = new Map<string, ProfileMemoryRecord>();
+    ensureDir(this.storageDir);
+  }
+
+  ensureDirExists(): void {
+    ensureDir(this.storageDir);
+  }
+
+  private _getFilePath(profileId: string): string {
+    const safeId = path.basename(profileId).replace(/[^a-zA-Z0-9_\-]/g, '_');
+    return path.join(this.storageDir, `${safeId}.json`);
+  }
+
+  /**
+   * 프로파일의 영구 에피소딕 기억 로드 (없을 시 빈 템플릿 반환)
+   */
+  load(profileId: string): ProfileMemoryRecord {
+    if (!profileId) profileId = 'developer';
+    if (this.cache.has(profileId)) {
+      return this.cache.get(profileId)!;
+    }
+
+    const filePath = this._getFilePath(profileId);
+    let record = readJson<ProfileMemoryRecord>(filePath);
+
+    if (!record) {
+      record = {
+        profileId,
+        currentFocus: '',
+        recentBlocker: '',
+        lastCompletedTask: '',
+        episodes: [],
+        relational: profileId.startsWith('character-') ? { affinity: 0, mood: 'neutral', sharedMemories: [] } : undefined,
+        userFacts: {},
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    if (!Array.isArray(record.episodes)) record.episodes = [];
+    if (!record.userFacts) record.userFacts = {};
+
+    this.cache.set(profileId, record);
+    return record;
+  }
+
+  /**
+   * 프로파일 기억 영속화
+   */
+  save(profileId: string, record: ProfileMemoryRecord): boolean {
+    this.ensureDirExists();
+    record.updatedAt = new Date().toISOString();
+    this.cache.set(profileId, record);
+    const filePath = this._getFilePath(profileId);
+    return writeJsonAtomic(filePath, record);
+  }
+
+  /**
+   * 작업/에피소드 기록 (자동 롤업/컴팩션 포함)
+   */
+  recordEpisode(
+    profileId: string,
+    summary: string,
+    meta: { outcome?: 'success' | 'failure' | 'neutral'; details?: any } = {}
+  ): ProfileEpisode {
+    const record = this.load(profileId);
+    const cleanSummary = (summary || '').trim().slice(0, 300);
+
+    const episode: ProfileEpisode = {
+      timestamp: new Date().toISOString(),
+      summary: cleanSummary,
+      outcome: meta.outcome || 'success',
+      meta: meta.details,
+    };
+
+    record.lastCompletedTask = cleanSummary;
+    record.episodes.unshift(episode);
+
+    // 자동 컴팩션: 20개 초과 시 오래된 10개를 1줄 요약 롤업으로 압축
+    if (record.episodes.length > 20) {
+      this.autoCompact(profileId, 15);
+    } else {
+      this.save(profileId, record);
+    }
+
+    return episode;
+  }
+
+  /**
+   * 현재 진행 포커스 및 블로커 갱신
+   */
+  updateFocus(profileId: string, focus: string, blocker?: string): void {
+    const record = this.load(profileId);
+    if (focus !== undefined) record.currentFocus = (focus || '').trim().slice(0, 150);
+    if (blocker !== undefined) record.recentBlocker = (blocker || '').trim().slice(0, 150);
+    this.save(profileId, record);
+  }
+
+  /**
+   * 캐릭터 교감 / 관계성 상태 갱신 (호감도, 추억, 기분)
+   */
+  updateRelational(
+    profileId: string,
+    delta: { affinityDelta?: number; mood?: string; memory?: string; fact?: { key: string; value: any } }
+  ): void {
+    const record = this.load(profileId);
+    if (!record.relational) {
+      record.relational = { affinity: 0, mood: 'neutral', sharedMemories: [] };
+    }
+
+    if (typeof delta.affinityDelta === 'number') {
+      record.relational.affinity = Math.max(0, (record.relational.affinity || 0) + delta.affinityDelta);
+    }
+    if (delta.mood) {
+      record.relational.mood = delta.mood.slice(0, 50);
+    }
+    if (delta.memory) {
+      if (!Array.isArray(record.relational.sharedMemories)) record.relational.sharedMemories = [];
+      const cleanMem = delta.memory.trim().slice(0, 150);
+      if (!record.relational.sharedMemories.includes(cleanMem)) {
+        record.relational.sharedMemories.unshift(cleanMem);
+        if (record.relational.sharedMemories.length > 10) {
+          record.relational.sharedMemories.pop();
+        }
+      }
+    }
+    if (delta.fact && delta.fact.key) {
+      if (!record.userFacts) record.userFacts = {};
+      record.userFacts[delta.fact.key] = delta.fact.value;
+    }
+
+    this.save(profileId, record);
+  }
+
+  /**
+   * 시스템 프롬프트 주입용 마이크로 헤더 XML 생성 (Micro-Header Capping: 최대 ~200 토큰 엄격 제어)
+   */
+  buildMicroHeaderXml(profileId: string, maxChars: number = 300): string {
+    const record = this.load(profileId);
+    const lines: string[] = [`  <profile_context id="${escapeXml(profileId)}">`];
+    let hasContent = false;
+
+    // 1. 작업형 프로파일 포커스 (최대 1~2줄)
+    if (record.currentFocus) {
+      lines.push(`    <current_focus>${escapeXml(record.currentFocus)}</current_focus>`);
+      hasContent = true;
+    }
+    if (record.recentBlocker) {
+      lines.push(`    <recent_blocker>${escapeXml(record.recentBlocker)}</recent_blocker>`);
+      hasContent = true;
+    }
+    if (record.lastCompletedTask && !record.currentFocus) {
+      lines.push(`    <last_task>${escapeXml(record.lastCompletedTask)}</last_task>`);
+      hasContent = true;
+    }
+
+    // 2. 캐릭터형 프로파일 교감 상태 (호감도, 기분, 최근 추억 1개)
+    if (record.relational) {
+      if (record.relational.affinity !== undefined) {
+        lines.push(`    <affinity>${record.relational.affinity}</affinity>`);
+        hasContent = true;
+      }
+      if (record.relational.mood) {
+        lines.push(`    <mood>${escapeXml(record.relational.mood)}</mood>`);
+        hasContent = true;
+      }
+      if (Array.isArray(record.relational.sharedMemories) && record.relational.sharedMemories.length > 0) {
+        lines.push(`    <shared_memory>${escapeXml(record.relational.sharedMemories[0])}</shared_memory>`);
+        hasContent = true;
+      }
+    }
+
+    // 3. 사용자 관련 팩트가 있다면 최근 1개만 요약 노출
+    const factKeys = Object.keys(record.userFacts || {});
+    if (factKeys.length > 0) {
+      const topKey = factKeys[factKeys.length - 1];
+      lines.push(`    <user_fact key="${escapeXml(topKey)}">${escapeXml(String(record.userFacts![topKey]))}</user_fact>`);
+      hasContent = true;
+    }
+
+    lines.push('  </profile_context>');
+
+    if (!hasContent) return '';
+
+    let xml = lines.join('\n');
+    if (xml.length > maxChars) {
+      xml = xml.slice(0, maxChars) + '\n  </profile_context>';
+    }
+    return xml;
+  }
+
+  /**
+   * 에피소드 자동 컴팩션: 오래된 에피소드들을 롤업 요약문으로 치환
+   */
+  autoCompact(profileId: string, maxEpisodes: number = 15): void {
+    const record = this.load(profileId);
+    if (record.episodes.length <= maxEpisodes) return;
+
+    const keptEpisodes = record.episodes.slice(0, maxEpisodes);
+    const olderEpisodes = record.episodes.slice(maxEpisodes);
+
+    const rollupSummary = `[Rollup ${olderEpisodes.length} past tasks]: ` +
+      olderEpisodes.map((e) => e.summary.slice(0, 40)).join('; ').slice(0, 200);
+
+    if (!Array.isArray(record.archivedRollups)) record.archivedRollups = [];
+    record.archivedRollups.unshift(rollupSummary);
+    if (record.archivedRollups.length > 5) record.archivedRollups.pop();
+
+    record.episodes = keptEpisodes;
+    this.save(profileId, record);
+    logger.info(`[ProfileMemory] Auto-compacted ${olderEpisodes.length} older episodes for profile '${profileId}'.`);
+  }
+
+  /**
+   * 온디맨드(Pull) 기억 검색: 필요할 때 에이전트가 호출하여 상세 내역 조회
+   */
+  search(profileId: string, query: string): any {
+    const record = this.load(profileId);
+    const q = (query || '').toLowerCase().trim();
+
+    const matchedEpisodes = record.episodes.filter((e) => e.summary.toLowerCase().includes(q));
+    const matchedMemories = (record.relational?.sharedMemories || []).filter((m) => m.toLowerCase().includes(q));
+    const matchedFacts: Record<string, any> = {};
+
+    for (const [k, v] of Object.entries(record.userFacts || {})) {
+      if (k.toLowerCase().includes(q) || String(v).toLowerCase().includes(q)) {
+        matchedFacts[k] = v;
+      }
+    }
+
+    return {
+      profileId,
+      query,
+      currentFocus: record.currentFocus,
+      recentBlocker: record.recentBlocker,
+      matchedEpisodes,
+      matchedMemories,
+      matchedFacts,
+      totalEpisodes: record.episodes.length,
+    };
+  }
+}
+
+const profileMemory = new ProfileMemoryManager();
+(profileMemory as any).ProfileMemoryManager = ProfileMemoryManager;
+(profileMemory as any).default = profileMemory;
+export default profileMemory;
+module.exports = profileMemory;

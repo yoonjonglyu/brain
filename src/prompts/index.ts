@@ -230,7 +230,7 @@ export class PromptBook {
     const longTermMemory = require('../core/memory/long-term-memory');
     let longTermMemoryXml = '';
     if (plan.includeLtm !== false) {
-      longTermMemoryXml = options.longTermMemoryXml !== undefined ? options.longTermMemoryXml : longTermMemory.buildXmlContext(userInput);
+      longTermMemoryXml = options.longTermMemoryXml !== undefined ? options.longTermMemoryXml : longTermMemory.buildXmlContext(userInput, 2000);
     }
 
     const template = (!plan.activeSkill && plan.includeTemplate !== false) ? rawTemplate : '';
@@ -267,6 +267,14 @@ export class PromptBook {
       ? `    <constraints>\n${role.constraints.map((c: string) => `      <constraint>${escapeXml(c)}</constraint>`).join('\n')}\n    </constraints>`
       : '';
 
+    // 4.8 프로파일 지속 에피소딕/작업 기억 마이크로 헤더 (Micro-Header Capping: 최대 ~200 토큰 엄격 제어)
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const profileMemory = require('../core/memory/profile-memory').default || require('../core/memory/profile-memory');
+    const isChar = Boolean(role.character || roleName.startsWith('character-'));
+    const profileContextXml = ((plan.tier > 0 || isChar) && (options.iteration || 0) === 0)
+      ? profileMemory.buildMicroHeaderXml(roleName, 250)
+      : '';
+
     // 5. 순수 XML 시스템 및 유저 메시지 빌드
     const systemParts = [
       '<system>',
@@ -283,6 +291,7 @@ export class PromptBook {
       `  ${skillLibraryXml}`,
       activeSkillXml,
       domainLessonsXml,
+      profileContextXml,
       skillCatalogXml,
       inactiveIndexXml,
       '</system>',

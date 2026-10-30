@@ -1,63 +1,82 @@
 {
   "name": "memory",
-  "version": "1.0.0",
-  "description": "Cross-session persistent project memory management for user preferences, project guidelines, and key patterns (.brain/memories.md).",
+  "version": "2.0.0",
+  "description": "Cross-session persistent project memory and profile-scoped episodic memory management.",
   "functions": [
     {
       "name": "rememberAsync",
-      "description": "Store a user preference, operational rule, or persistent constraint into long-term memory.",
+      "description": "Store user preference or profile-specific episode into persistent memory.",
       "riskTier": 2,
       "idempotent": false,
       "parameters": {
         "type": "object",
         "properties": {
-          "entry": {
-            "type": "string",
-            "description": "The rule, preference, or fact to remember across sessions"
-          },
-          "section": {
-            "type": "string",
-            "description": "Target section title (e.g. 'User Preferences & Guidelines', 'Operational Guidelines & Constraints')",
-            "default": "User Preferences & Guidelines"
-          }
+          "entry": { "type": "string", "description": "Text to remember" },
+          "sectionOrScope": { "type": "string", "description": "Section title or 'profile'", "default": "User Preferences & Guidelines" },
+          "profileId": { "type": "string", "description": "Target profile ID (e.g. 'developer')" }
         },
         "required": ["entry"]
       }
     },
     {
       "name": "recallAsync",
-      "description": "Search and retrieve stored project rules, preferences, and guidelines by keyword.",
+      "description": "Search stored project guidelines or profile episodic memories.",
       "riskTier": 1,
       "idempotent": true,
       "parameters": {
         "type": "object",
         "properties": {
-          "query": {
-            "type": "string",
-            "description": "Keyword or phrase to search within long-term memory"
-          }
+          "query": { "type": "string", "description": "Keyword to search" },
+          "scope": { "type": "string", "enum": ["all", "project", "profile"], "default": "all" },
+          "profileId": { "type": "string", "description": "Profile ID" }
         }
       }
     },
     {
+      "name": "updateFocusAsync",
+      "description": "Update ongoing task focus and blocker for a profile.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "profileId": { "type": "string", "description": "Profile ID" },
+          "currentFocus": { "type": "string", "description": "Ongoing task summary" },
+          "recentBlocker": { "type": "string", "description": "Active blocker if any" }
+        },
+        "required": ["currentFocus"]
+      }
+    },
+    {
+      "name": "updateRelationalAsync",
+      "description": "Update character companion relational state (affinity, mood, memory).",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "profileId": { "type": "string", "description": "Character profile ID" },
+          "delta": { "type": "object" }
+        },
+        "required": ["profileId", "delta"]
+      }
+    },
+    {
       "name": "forgetAsync",
-      "description": "Remove memories or guidelines matching a specific keyword or phrase.",
+      "description": "Remove memories matching a keyword.",
       "riskTier": 3,
       "idempotent": false,
       "parameters": {
         "type": "object",
         "properties": {
-          "keyword": {
-            "type": "string",
-            "description": "Keyword or phrase identifying the entries to remove"
-          }
+          "keyword": { "type": "string", "description": "Keyword to remove" }
         },
         "required": ["keyword"]
       }
     },
     {
       "name": "listAsync",
-      "description": "List all structured sections and bullet items from persistent project memory.",
+      "description": "List all structured sections and items from memory.",
       "riskTier": 1,
       "idempotent": true,
       "parameters": {
@@ -67,4 +86,3 @@
     }
   ]
 }
-

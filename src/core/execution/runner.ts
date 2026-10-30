@@ -211,6 +211,15 @@ export class BrainRunner {
         toolCalls,
         success: !result.error && !result.interrupted,
       });
+
+      // 프로파일별 지속적 작업/에피소딕 기억 기록 (Micro-Header 연동)
+      if (profileId) {
+        const profileMemory = require('../memory/profile-memory').default || require('../memory/profile-memory');
+        const summary = taskPrompt.slice(0, 150);
+        profileMemory.recordEpisode(profileId, summary, {
+          outcome: (!result.error && !result.interrupted) ? 'success' : 'failure',
+        });
+      }
     } catch (reflectErr: any) {
       logger.warn(`[Runner] Auto-reflection failed: ${reflectErr.message}`);
     }
