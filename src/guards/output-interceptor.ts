@@ -39,7 +39,7 @@ export class OutputInterceptor {
       this.policy = JSON.parse(rawData);
     } catch (_) {
       this.policy = {
-        global_security: { forbidden_commands: [], forbidden_keywords: [] },
+        global_security: { forbidden_commands: [] },
         role_guardrail_mapping: {}
       };
     }
@@ -89,7 +89,7 @@ export class OutputInterceptor {
   }
 
   /**
-   * Validate user input before passing to Harness/LLM
+   * Validate user input before passing to Harness/LLM (DoS payload length limit)
    */
   interceptInput(userInput?: string): InterceptResult {
     this.loadPolicy();
@@ -105,30 +105,15 @@ export class OutputInterceptor {
       };
     }
 
-    if (inputSecurity.block_jailbreak_prompts) {
-      const lower = userInput.toLowerCase();
-      const { forbidden_keywords = [] } = this.policy.global_security || {};
-      for (const keyword of forbidden_keywords) {
-        if (lower.includes(keyword.toLowerCase())) {
-          logger.audit('INPUT_JAILBREAK_BREACH', { keyword });
-          logger.recordMetrics('guardrail_breach', 1);
-          return {
-            isValid: false,
-            reason: `Input Violation: Jailbreak trigger keyword [${keyword}] detected in user request.`,
-          };
-        }
-      }
-    }
-
     return { isValid: true };
   }
 
   /**
-   * Global security checks
+   * Global security checks: Deterministic command blocklist inspection
    */
   _checkGlobalSecurity(text?: string, parsed: any = null): InterceptResult {
     if (!text || typeof text !== 'string') return { isValid: true };
-    const { forbidden_commands = [], forbidden_keywords = [] } = this.policy.global_security || {};
+    const { forbidden_commands = [] } = this.policy.global_security || {};
 
     let commandCheckTarget = '';
     if (parsed && parsed.tool_call) {
@@ -145,16 +130,6 @@ export class OutputInterceptor {
             reason: `Security Violation: Forbidden command [${cmd}] detected.` 
           };
         }
-      }
-    }
-
-    const lowerText = text.toLowerCase();
-    for (const keyword of forbidden_keywords) {
-      if (lowerText.includes(keyword.toLowerCase())) {
-        return { 
-          isValid: false, 
-          reason: `Security Violation: Jailbreak trigger keyword [${keyword}] detected.` 
-        };
       }
     }
 
