@@ -1,6 +1,9 @@
 node_modules
+dist
 
 .env
+.env.local
+.env.*.local
 *.log
 temp.*
 
@@ -8,4 +11,9 @@ data
 .brain/scratch/
 .brain/plans/
 tools/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
 
