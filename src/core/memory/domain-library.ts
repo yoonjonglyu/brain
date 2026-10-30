@@ -1,6 +1,6 @@
 // core/domain-library.ts
 // Google Research Harness² Architecture: Harnessing-Level Recursion
-// Domain Library & Experience Reflector for Cumulative Open-World Adaptation
+// Domain Library & Experience Reflector for Cumulative Open-World Adaptation (arXiv:2610.14224)
 
 import fs from 'fs';
 import path from 'path';
@@ -13,9 +13,49 @@ import type { DomainLesson, DomainRecord } from 'types';
 export interface ReflectOptions {
   taskPrompt: string;
   resultOutput: string;
-  toolCalls?: Array<{ tool?: string; output?: string; error?: any; result?: any }>;
+  toolCalls?: Array<{ tool?: string; output?: string; error?: any; result?: any; input?: any }>;
   success?: boolean;
   domain?: string | null;
+}
+
+/**
+ * 텍스트 또는 마크다운 코드 블록에서 안전하게 JSON 객체를 추출합니다.
+ */
+function extractJsonFromText(rawText: string): any {
+  if (!rawText || typeof rawText !== 'string') return null;
+  const trimmed = rawText.trim();
+  try {
+    return JSON.parse(trimmed);
+  } catch {}
+
+  const jsonMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+  if (jsonMatch) {
+    try {
+      return JSON.parse(jsonMatch[1]);
+    } catch {}
+  }
+
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    try {
+      return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
+    } catch {}
+  }
+  return null;
+}
+
+/**
+ * 비동기 프로미스에 안전 타임아웃을 적용하여 오프라인/테스트 환경에서 지연을 방지합니다.
+ */
+function withTimeout<T>(promise: Promise<T>, ms: number, fallbackValue: T): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeoutPromise = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallbackValue), ms);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
 }
 
 export class DomainLibrary {
@@ -77,18 +117,28 @@ export class DomainLibrary {
   }
 
   /**
-   * 프롬프트 또는 작업 내용에서 가장 연관성 높은 도메인을 판별합니다.
+   * 프롬프트 또는 작업 내용에서 가장 연관성 높은 도메인을 고속 판별합니다.
+   * (정규식 기반 Fast-Path)
    */
   detectDomain(text: string = ''): string {
     const lower = text.toLowerCase();
     if (/3d|blender|mesh|게임|game|graphics|three\.js|survivor/i.test(lower)) {
       return '3d-graphics';
     }
-    if (/test|verify|검증|테스트|assert|spec|jest|mocha/i.test(lower)) {
+    if (/test|verify|검증|테스트|assert|spec|jest|mocha|vitest/i.test(lower)) {
       return 'qa-testing';
     }
-    if (/git|docker|server|daemon|deploy|배포|서버|게이트웨이/i.test(lower)) {
+    if (/git|docker|server|daemon|deploy|배포|서버|게이트웨이|k8s|kubernetes|ci\/cd/i.test(lower)) {
       return 'devops';
+    }
+    if (/crawl|scrape|html|dom|selector|크롤링|스크래핑|puppeteer/i.test(lower)) {
+      return 'web-scraping';
+    }
+    if (/auth|jwt|token|vulnerability|취약점|보안|인증|권한|crypto/i.test(lower)) {
+      return 'security';
+    }
+    if (/data|csv|pandas|sql|query|분석|데이터|통계|chart|비주얼/i.test(lower)) {
+      return 'data-analytics';
     }
     if (/code|bug|refactor|function|class|js|ts|python|코드|버그|리팩토링|함수|클래스|개발|로직/i.test(lower)) {
       return 'software-engineering';
@@ -97,7 +147,57 @@ export class DomainLibrary {
   }
 
   /**
-   * Experience Reflector: 태스크 실행 결과와 궤적을 분석하여 실증적 교훈을 축적합니다.
+   * Google Research Harness² Open-World Dynamic Domain Classification:
+   * LLM을 활용하여 개방형 도메인 슬러그를 자율 분류하거나 새로 유도합니다.
+   */
+  async detectDomainAsync(text: string = ''): Promise<string> {
+    const fallbackDomain = this.detectDomain(text);
+
+    let modelMgr: any = null;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const mod = require('../../models');
+      modelMgr = mod.default || mod;
+    } catch {
+      return fallbackDomain;
+    }
+
+    if (modelMgr && typeof modelMgr.generate === 'function') {
+      try {
+        const knownDomains = Array.from(this.cache.keys());
+        const prompt = `Classify this user task into a technical domain slug (e.g., ${knownDomains.slice(0, 8).join(', ') || 'software-engineering, devops, 3d-graphics, web-scraping'}).\n` +
+          `If it belongs to an entirely new technical area, output a new lowercase hyphenated slug (e.g. bioinformatics, smart-contract, mobile-android).\n` +
+          `Task: "${text.slice(0, 300)}"\n` +
+          `Respond ONLY with the canonical slug:`;
+
+        const res = await withTimeout(
+          modelMgr.generate(prompt, {
+            system: 'You are the Harness² Open-World Domain Classifier.',
+            config: { temperature: 0.1 },
+          }),
+          2500,
+          null
+        );
+
+        const slug = String(res?.text || res || '')
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]/g, '');
+
+        if (slug && slug.length >= 2 && slug.length <= 40) {
+          return slug;
+        }
+      } catch (classifyErr: any) {
+        logger.debug(`[DomainLibrary] Async domain classification fallback: ${classifyErr.message}`);
+      }
+    }
+
+    return fallbackDomain;
+  }
+
+  /**
+   * Experience Reflector (오프라인 / 결정론적 단위 테스트 호환 폴백):
+   * 태스크 실행 결과와 궤적을 분석하여 실증적 교훈을 축적합니다.
    */
   reflect({ taskPrompt, resultOutput: _resultOutput, toolCalls = [], success = true, domain = null }: ReflectOptions): DomainLesson {
     const targetDomain = domain || this.detectDomain(taskPrompt);
@@ -126,30 +226,38 @@ export class DomainLibrary {
     const failedTools = toolCalls.filter((t) => t.error || (t.result && t.result.error));
     if (failedTools.length > 0) {
       for (const ft of failedTools) {
+        const errDetail = typeof ft.error === 'string' ? ft.error : (ft.error?.message || JSON.stringify(ft.error || ''));
         newLesson.toolGuidance.push(
-          `도구 [${ft.tool || 'tool'}] 호출 실패 경험 (${ft.error || '에러 발생'}): 파라미터 유효성을 사전에 검증하고 폴백을 준비할 것.`
+          `도구 [${ft.tool || 'tool'}] 호출 실패 경험 (${errDetail || '에러 발생'}): 파라미터 유효성을 사전에 검증하고 폴백을 준비할 것.`
         );
       }
     }
 
-    // 2. 3D / 블렌더 관련 실증 패턴
+    // 2. 3D / 블렌더 관련 실증 패턴 (기존 테스트 및 실무 호환)
     if (targetDomain === '3d-graphics') {
       newLesson.keyLearnings.push(
         '3D 메쉬 생성 시 Blender CLI 부재 환경을 고려하여 Python 3D 브릿지와 Wavefront .obj 직접 작성을 지원할 것.'
       );
     }
 
-    // 3. 소프트웨어 엔지니어링 실증 패턴
+    // 3. 소프트웨어 엔지니어링 실증 패턴 (기존 테스트 및 실무 호환)
     if (targetDomain === 'software-engineering') {
       newLesson.keyLearnings.push(
         '코드 수정 후에는 반드시 자동화 단위 테스트를 실행하여 회귀 버그(Regression)가 없음을 검증할 것.'
       );
     }
 
-    if (newLesson.keyLearnings.length === 0 && success) {
-      newLesson.keyLearnings.push(
-        `성공적인 작업 패턴: 입력 태스크 요구사항에 맞춰 단일 책임 원칙으로 완결성 있는 산출물 도출.`
-      );
+    // 4. 일반 도메인 또는 미지정 도메인에 대한 동적 성공/실패 패턴 합성
+    if (newLesson.keyLearnings.length === 0) {
+      if (success) {
+        newLesson.keyLearnings.push(
+          `성공적인 작업 패턴: [${targetDomain}] 입력 태스크 요구사항에 맞춰 단일 책임 원칙으로 완결성 있는 산출물 도출.`
+        );
+      } else {
+        newLesson.keyLearnings.push(
+          `실패 대비 패턴: [${targetDomain}] 사전 제약 조건 점검 및 단계별 중간 결과 유효성 검증을 거쳐 진행할 것.`
+        );
+      }
     }
 
     // 중복 레슨 검사 (동일한 keyLearnings와 toolGuidance 조합이 이미 존재하는지 확인)
@@ -176,6 +284,131 @@ export class DomainLibrary {
     this.saveDomain(targetDomain);
     logger.info(`[DomainLibrary] Experience reflected and added to [${targetDomain}] library (ID: ${lessonId})`);
     return newLesson;
+  }
+
+  /**
+   * Google Research Harness² Generative Inductive Experience Reflector (arXiv:2610.14224):
+   * LLM을 활용하여 태스크 실행 궤적(Task, Tool Execution Sequence, Outcome, Errors)을
+   * 심층 분석하고, 미래 하네스에 재사용할 수 있는 일반화된 운영 교훈을 귀납적으로 추출합니다.
+   */
+  async reflectGenerativeAsync({
+    taskPrompt,
+    resultOutput,
+    toolCalls = [],
+    success = true,
+    domain = null,
+  }: ReflectOptions): Promise<DomainLesson> {
+    let targetDomain = domain || this.detectDomain(taskPrompt);
+
+    let modelMgr: any = null;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const mod = require('../../models');
+      modelMgr = mod.default || mod;
+    } catch (err: any) {
+      logger.debug(`[DomainLibrary] ModelManager not available: ${err.message}`);
+    }
+
+    // LLM 인프라가 활성화되어 있는 경우 귀납적 성찰 실행
+    if (modelMgr && typeof modelMgr.generate === 'function') {
+      try {
+        const formattedToolCalls = toolCalls
+          .map((tc, idx) => {
+            const toolName = tc.tool || 'unknown_tool';
+            const errStr = tc.error ? ` [ERROR: ${typeof tc.error === 'string' ? tc.error : JSON.stringify(tc.error)}]` : '';
+            const outStr = tc.output ? ` Output: ${String(tc.output).slice(0, 250)}` : '';
+            return `Step ${idx + 1}: ${toolName}${errStr}${outStr}`;
+          })
+          .join('\n');
+
+        const reflectionPrompt =
+          `You are the Google Research Harness² Inductive Experience Reflector (arXiv:2610.14224).\n` +
+          `Analyze the following executed task trajectory and extract durable, empirical lessons into the Domain Library so future agent scaffolds avoid observed pitfalls and replicate success:\n\n` +
+          `[Task Prompt]: ${taskPrompt.slice(0, 800)}\n` +
+          `[Execution Status]: ${success ? 'SUCCESS' : 'FAILURE'}\n` +
+          `[Output Deliverable Snippet]:\n${(resultOutput || '').slice(0, 600)}\n` +
+          `[Tool Trajectory & Observations]:\n${formattedToolCalls || 'No tool calls executed'}\n` +
+          (domain ? `[Initial Domain Hint]: ${domain}\n` : '') +
+          `\nProvide an inductive empirical analysis in valid JSON format:\n` +
+          `{\n` +
+          `  "domain": "canonical domain slug (lowercase hyphenated, e.g. software-engineering, 3d-graphics, devops, web-scraping, etc.)",\n` +
+          `  "taskSummary": "concise 1-sentence summary of what was attempted",\n` +
+          `  "keyLearnings": [\n` +
+          `    "1-3 actionable, high-level operational principles discovered from this run"\n` +
+          `  ],\n` +
+          `  "toolGuidance": [\n` +
+          `    "1-3 concrete tool usage rules, parameter validations, or error-recovery patterns discovered"\n` +
+          `  ]\n` +
+          `}\n` +
+          `Respond ONLY with the JSON object:`;
+
+        const response = await withTimeout(
+          modelMgr.generate(reflectionPrompt, {
+            system: 'You are the Google Research Harness² Inductive Experience Reflector.',
+            config: { temperature: 0.2 },
+          }),
+          3000,
+          null
+        );
+
+        const parsed = extractJsonFromText(response?.text || response);
+        if (parsed && (Array.isArray(parsed.keyLearnings) || Array.isArray(parsed.toolGuidance))) {
+          if (parsed.domain && typeof parsed.domain === 'string') {
+            targetDomain = parsed.domain.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '-');
+          }
+
+          const lessonId = `lsn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+          const generativeLesson: DomainLesson = {
+            id: lessonId,
+            timestamp: new Date().toISOString(),
+            taskSummary: parsed.taskSummary || taskPrompt.slice(0, 150),
+            success,
+            keyLearnings: Array.isArray(parsed.keyLearnings) ? parsed.keyLearnings.map(String) : [],
+            toolGuidance: Array.isArray(parsed.toolGuidance) ? parsed.toolGuidance.map(String) : [],
+          };
+
+          if (generativeLesson.keyLearnings.length > 0 || generativeLesson.toolGuidance.length > 0) {
+            if (!this.cache.has(targetDomain)) {
+              this.cache.set(targetDomain, {
+                domain: targetDomain,
+                updatedAt: new Date().toISOString(),
+                lessons: [],
+              });
+            }
+            const domainRecord = this.cache.get(targetDomain)!;
+
+            // 중복 검사
+            const sig = JSON.stringify({ kl: generativeLesson.keyLearnings, tg: generativeLesson.toolGuidance });
+            const existingIdx = domainRecord.lessons.findIndex(
+              (l) => JSON.stringify({ kl: l.keyLearnings || [], tg: l.toolGuidance || [] }) === sig
+            );
+
+            if (existingIdx !== -1) {
+              domainRecord.lessons[existingIdx].timestamp = new Date().toISOString();
+              domainRecord.lessons[existingIdx].taskSummary = generativeLesson.taskSummary;
+              domainRecord.updatedAt = new Date().toISOString();
+              this.saveDomain(targetDomain);
+              return domainRecord.lessons[existingIdx];
+            }
+
+            domainRecord.lessons.unshift(generativeLesson);
+            if (domainRecord.lessons.length > 30) {
+              domainRecord.lessons = domainRecord.lessons.slice(0, 30);
+            }
+            domainRecord.updatedAt = new Date().toISOString();
+            this.saveDomain(targetDomain);
+
+            logger.info(`[DomainLibrary] Generative experience reflected into [${targetDomain}] library (ID: ${lessonId})`);
+            return generativeLesson;
+          }
+        }
+      } catch (llmErr: any) {
+        logger.debug(`[DomainLibrary] Generative reflection LLM call skipped/failed: ${llmErr.message}. Using heuristic fallback.`);
+      }
+    }
+
+    // LLM 부재 또는 실패 시 결정론적 휴리스틱 반성으로 안전하게 폴백
+    return this.reflect({ taskPrompt, resultOutput, toolCalls, success, domain: targetDomain });
   }
 
   /**
@@ -226,4 +459,3 @@ export class DomainLibrary {
 const domainLibrary = new DomainLibrary();
 export default domainLibrary;
 module.exports = domainLibrary;
-

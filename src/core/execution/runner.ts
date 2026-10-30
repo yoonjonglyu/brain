@@ -210,6 +210,18 @@ export class BrainRunner {
           toolCalls,
           success: isSuccess,
         });
+
+        // 비동기 생성적 귀납 성찰 (Google Research Harness² Inductive Trajectory Reflection)
+        if (typeof domainLibrary.reflectGenerativeAsync === 'function') {
+          void domainLibrary.reflectGenerativeAsync({
+            taskPrompt,
+            resultOutput: result.output || '',
+            toolCalls,
+            success: isSuccess,
+          }).catch((err: any) => {
+            logger.debug(`[DomainLibrary] Async generative reflection skipped: ${err.message}`);
+          });
+        }
       }
 
       // 2. 프로파일별 지속적 작업/에피소딕 기억 기록 (Profile Memory)

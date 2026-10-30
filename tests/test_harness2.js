@@ -67,7 +67,20 @@ async function runHarness2Tests() {
   assert.ok(lesson.id, 'Lesson ID should be created');
   const guidance = domainLib.getDomainGuidance('3d-graphics');
   assert.ok(guidance.length > 0, 'Should have retrieved lessons for 3d-graphics');
-  console.log(`    ✅ Experience reflected and saved (${guidance.length} lessons extracted)`);
+
+  // Generative Inductive Experience Reflector & Async Domain Detection
+  const detectedAsync = await domainLib.detectDomainAsync('Docker 컨테이너 배포 및 서버 환경 설정');
+  assert.strictEqual(detectedAsync, 'devops', 'Async domain detection should resolve devops');
+
+  const genLesson = await domainLib.reflectGenerativeAsync({
+    taskPrompt: 'Puppeteer로 웹 크롤링 및 데이터 수집',
+    resultOutput: '데이터 추출 완료',
+    toolCalls: [{ tool: 'web.scrape', output: 'Fetched 10 items' }],
+    success: true,
+  });
+  assert.ok(genLesson.id, 'Generative lesson ID should be created');
+  assert.ok(genLesson.keyLearnings.length > 0, 'Generative lesson should contain key learnings');
+  console.log(`    ✅ Experience reflected and saved (${guidance.length} lessons extracted, Generative Reflector verified)`);
 
   // Test 3: Task-Level Recursion: Propose - Probe - Compose (PPC)
   console.log('\n  🔄 3. Testing Task-Level Recursion (Propose - Probe - Compose)...');

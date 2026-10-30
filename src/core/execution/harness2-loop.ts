@@ -191,6 +191,19 @@ export class Harness2Loop {
         success: !result.error,
         domain,
       });
+
+      // Google Research Harness²: LLM 기반 생성적 귀납 성찰 백그라운드 수행
+      if (typeof this.domainLibrary.reflectGenerativeAsync === 'function') {
+        void this.domainLibrary.reflectGenerativeAsync({
+          taskPrompt,
+          resultOutput: result.output || '',
+          toolCalls: toolExecutionLog,
+          success: !result.error,
+          domain,
+        }).catch((err: any) => {
+          logger.debug(`[Harness² Loop] Async generative reflection notice: ${err.message}`);
+        });
+      }
     } catch (reflectErr: any) {
       logger.warn(`[Harness² Loop] Reflection warning: ${reflectErr.message}`);
     }
