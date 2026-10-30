@@ -16,7 +16,7 @@ This project and everyone participating in it are governed by the [Brain Code of
 ## 🛠️ Development Environment Setup
 
 ### 1. Prerequisites
-- **Node.js**: v18.0.0 or higher
+- **Node.js**: v20.0.0 or higher (Active LTS)
 - **pnpm**: v9.0.0 or higher (strongly recommended)
 - **Git**
 

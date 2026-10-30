@@ -46,7 +46,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        node-version: [18.x, 20.x, 22.x]
+        node-version: [20.x, 22.x]
 
     steps:
       - name: Checkout repository
@@ -74,3 +74,4 @@ jobs:
 
       - name: Run Comprehensive Test Suite (All 9 Suites)
         run: pnpm run test:all
+
