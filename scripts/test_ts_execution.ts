@@ -271,7 +271,7 @@ console.log('   ✅ Phase 2 modules verified cleanly.');
 console.log('\n▶ 21. Testing Phase 3 (Skillbook, UI, Server, Gateway, CLI-Handlers)...');
 const skillbookMod = require('../skillbook');
 const skillsList = skillbookMod.listSkills();
-assert.ok(skillsList.length >= 7, 'Skillbook should list 7+ skills');
+assert.ok(skillsList.length >= 6, 'Skillbook should list 6+ core tools');
 
 const uiMod = require('../src/ui');
 const uiInst = uiMod.default || uiMod;

@@ -8,16 +8,13 @@ import config from '../infra/config';
 import FlagParser from '../core/utils/flag-parser';
 import type { Session, EngineResult } from '../types';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const stateManager = require('../infra/state');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const ui = require('./ui');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const handlers = require('./cli-handlers');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const HarnessGateway = require('../gateway');
+import stateManager from '../infra/state';
+import ui from './ui';
+import handlers from './cli-handlers';
+import HarnessGateway from '../gateway/index';
 
-const gateway = new HarnessGateway({
+const GatewayConstructor: any = (HarnessGateway as any).default || HarnessGateway;
+const gateway = new GatewayConstructor({
   botToken: config.get('gateway.telegram.botToken'),
   chatId: config.get('gateway.telegram.chatId'),
 });
