@@ -53,3 +53,4 @@ const defaultValidator = {
 (defaultValidator as any).default = defaultValidator;
 export default defaultValidator;
 module.exports = defaultValidator;
+

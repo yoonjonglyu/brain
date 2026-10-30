@@ -720,13 +720,12 @@ export class BrainEngine {
   }
 
   /**
-   * 출력 포맷 정규화 + API 통계 푸터 부착
+   * 출력 포맷 정규화 (원문 텍스트 정리)
    */
-  _formatOutput(rawOutput: string, stats: ExecutionStats): string {
-    const clean = typeof rawOutput === 'string'
-      ? rawOutput.replace(/\n\n---\nAPI Calls: \d+ \| Tokens: [^\n]+$/g, '').trim()
+  _formatOutput(rawOutput: string, _stats?: ExecutionStats): string {
+    return typeof rawOutput === 'string'
+      ? rawOutput.replace(/\n\n---\n(?:⚡\s*)?API Calls: \d+ \| [^\n]+$/g, '').trim()
       : String(rawOutput || '');
-    return `${clean}\n\n---\nAPI Calls: ${stats.apiCalls} | Tokens: ${stats.tokens} (입력: ${stats.promptTokens || 0}, 출력: ${stats.completionTokens || 0})`;
   }
 
   /**

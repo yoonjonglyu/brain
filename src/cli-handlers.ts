@@ -332,3 +332,4 @@ export class CommandHandler {
 const defaultCommandHandler = new CommandHandler();
 export default defaultCommandHandler;
 module.exports = defaultCommandHandler;
+

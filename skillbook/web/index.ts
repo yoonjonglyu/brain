@@ -258,3 +258,4 @@ const webSkill = {
 
 export default webSkill;
 module.exports = webSkill;
+

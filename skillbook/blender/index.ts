@@ -231,3 +231,4 @@ const blenderSkill = {
 
 export default blenderSkill;
 module.exports = blenderSkill;
+

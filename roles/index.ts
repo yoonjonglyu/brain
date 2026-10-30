@@ -67,3 +67,4 @@ const defaultRoleManager = new RoleManager();
 (defaultRoleManager as any).RoleManager = RoleManager;
 export default defaultRoleManager;
 module.exports = defaultRoleManager;
+

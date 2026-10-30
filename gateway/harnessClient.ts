@@ -56,3 +56,4 @@ export class HarnessClient {
 
 export default HarnessClient;
 module.exports = HarnessClient;
+

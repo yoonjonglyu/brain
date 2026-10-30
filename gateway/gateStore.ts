@@ -85,3 +85,4 @@ export class GateStore {
 
 export default GateStore;
 module.exports = GateStore;
+

@@ -234,3 +234,4 @@ const defaultConfigManager = new ConfigManager();
 (defaultConfigManager as any).ConfigManager = ConfigManager;
 export default defaultConfigManager;
 module.exports = defaultConfigManager;
+

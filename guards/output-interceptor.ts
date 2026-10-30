@@ -271,3 +271,4 @@ const defaultOutputInterceptor = new OutputInterceptor();
 (defaultOutputInterceptor as any).OutputInterceptor = OutputInterceptor;
 export default defaultOutputInterceptor;
 module.exports = defaultOutputInterceptor;
+

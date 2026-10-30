@@ -236,3 +236,4 @@ const defaultStateManager = new StateManager();
 (defaultStateManager as any).StateManager = StateManager;
 export default defaultStateManager;
 module.exports = defaultStateManager;
+

@@ -64,3 +64,4 @@ export class NvidiaProvider {
 (NvidiaProvider as any).default = NvidiaProvider;
 export default NvidiaProvider;
 module.exports = NvidiaProvider;
+

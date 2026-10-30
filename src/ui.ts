@@ -217,7 +217,10 @@ export class ModernUI {
     this.clearThinking();
 
     if (result.status === 'completed') {
-      const formatted = this.formatMarkdown(result.output);
+      const cleanOutput = typeof result.output === 'string'
+        ? result.output.replace(/\n\n---\n(?:⚡\s*)?API Calls: \d+ \| [^\n]+$/g, '').trim()
+        : String(result.output || '');
+      const formatted = this.formatMarkdown(cleanOutput);
       console.log(formatted);
 
       // 하단 메타 통계 (은은한 회색)
@@ -288,3 +291,4 @@ export class ModernUI {
 const defaultUI = new ModernUI();
 export default defaultUI;
 module.exports = defaultUI;
+

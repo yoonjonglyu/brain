@@ -180,3 +180,4 @@ const defaultCacheManager = new CacheManager();
 (defaultCacheManager as any).CacheManager = CacheManager;
 export default defaultCacheManager;
 module.exports = defaultCacheManager;
+
