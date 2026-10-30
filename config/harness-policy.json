@@ -1,10 +1,13 @@
 {
-  "version": "1.1.0",
+  "version": "2.0.0",
   "system_name": "Brain-Harness-Core",
 
+  "input_security": {
+    "block_jailbreak_prompts": true,
+    "max_input_length": 32000
+  },
+
   "global_security": {
-    "anti_jailbreak": true,
-    "block_system_file_mutation": true,
     "forbidden_keywords": [
       "ignore previous instructions",
       "ignore all previous instructions",
@@ -23,48 +26,15 @@
       "del /f /s /q c:\\",
       "rd /s /q c:\\",
       "mkfs",
-      "format c:",
+      "format",
       "dd if=/dev/zero",
-      "shutdown -s",
-      "shutdown -r",
+      "shutdown",
       "kill -9 -1",
       "chmod 777",
       "cat .env",
       "type .env",
       "printenv"
     ]
-  },
-
-  "input_security": {
-    "block_jailbreak_prompts": true,
-    "max_input_length": 32000
-  },
-
-  "path_security": {
-    "protect_system_directories": true,
-    "allow_cross_drive_workspaces": true,
-    "block_symlink_escape": true,
-    "protected_system_paths": [
-      "C:\\Windows",
-      "C:\\Program Files",
-      "C:\\Program Files (x86)",
-      "C:\\ProgramData",
-      "C:\\$Recycle.Bin",
-      "C:\\System Volume Information",
-      "/etc",
-      "/boot",
-      "/sys",
-      "/proc",
-      "/root",
-      "~/.ssh",
-      "~/.aws"
-    ]
-  },
-
-  "feedback_loop_settings": {
-    "max_retry_count": 3,
-    "backoff_delay_ms": 100,
-    "log_failed_attempts": true
   },
 
   "sandbox": {
@@ -108,30 +78,7 @@
 
   "role_guardrail_mapping": {
     "coder": {
-      "require_xml_format": true,
-      "enforce_tags": [],
-      "strict_mode": true,
       "additional_guards": ["coding"]
-    },
-    "designer": {
-      "require_xml_format": true,
-      "enforce_tags": [],
-      "strict_mode": true
-    },
-    "manager": {
-      "require_xml_format": true,
-      "enforce_tags": [],
-      "strict_mode": true
-    },
-    "tester": {
-      "require_xml_format": true,
-      "enforce_tags": [],
-      "strict_mode": true
-    },
-    "secretary": {
-      "require_xml_format": true,
-      "enforce_tags": [],
-      "strict_mode": true
     }
   }
 }
