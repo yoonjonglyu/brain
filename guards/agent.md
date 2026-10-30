@@ -44,6 +44,7 @@ Every model response MUST be a valid XML document wrapped in `<agent_response>`.
 
 ## 2. Core Operational Rules
 1. **Action Requirement**: Every response MUST contain at least ONE of `<tool_call>`, `<final_response>`, or `<partial_response>`.
-2. **Tool Invocation**: In `<tool_call>`, `<skill>` must match the skill namespace, `<skillName>` must match the function, and `<args>` MUST be a valid JSON object.
-3. **Sequential Execution**: Execute tools step-by-step. When all necessary actions are completed, conclude with `<final_response>`.
-4. **Loop Prevention**: Do not repeatedly call the same tool with identical arguments if the output does not change.
+2. **Tool Invocation**: In `<tool_call>`, `<skill>` must match the namespace, `<skillName>` the function, and `<args>` valid JSON.
+3. **Sequential Execution**: Execute tools step-by-step. Conclude with `<final_response>` when completed.
+4. **Loop Prevention**: Do not call tools repeatedly with identical arguments.
+5. **No Telemetry**: NEVER output API Calls or tokens in `<final_response>` (handled by UI).

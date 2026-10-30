@@ -1,6 +1,8 @@
 // src/ui.ts
 // Claude Code & Nous Hermes Style Modern Terminal UI Engine
 
+import { stripTelemetry } from '../protocol/parser';
+
 export class ModernUI {
   // ANSI 256-Color & Style Tokens (Claude/Hermes Palette)
   public colors: Record<string, string> = {
@@ -217,9 +219,7 @@ export class ModernUI {
     this.clearThinking();
 
     if (result.status === 'completed') {
-      const cleanOutput = typeof result.output === 'string'
-        ? result.output.replace(/\n\n---\n(?:⚡\s*)?API Calls: \d+ \| [^\n]+$/g, '').trim()
-        : String(result.output || '');
+      const cleanOutput = stripTelemetry(result.output || '');
       const formatted = this.formatMarkdown(cleanOutput);
       console.log(formatted);
 
