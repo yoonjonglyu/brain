@@ -1304,58 +1304,52 @@ export class BrainRunner {
       }
     }
 
-    // 11-B. /chronicle (에이전트 자서전적 내면 일기 및 개성/철학 회고 - 프로파일과 완전 분리된 단일 자아)
+    // 11-B. /chronicle (에이전트 자서전 연대기 - 프로파일과 완전 분리된 단일 여정 기록)
     if (cmd === '/chronicle') {
       const { agentChronicle } = require('../memory/agent-chronicle');
       const profileId = session.profile?.profileId || 'developer';
       const sub = (args[0] || 'list').toLowerCase();
 
-      if (sub === 'reflect' || sub === 'add') {
+      if (sub === 'add' || sub === 'reflect') {
         const text = args.slice(1).join(' ').trim();
         const parts = text.split('|');
-        const outer = parts.length > 1 ? parts[0].trim() : '수동 자아 성찰';
-        const inner = parts.length > 1 ? parts.slice(1).join('|').trim() : text.trim();
-        if (!inner) {
+        const ev = parts[0].trim();
+        const out = parts.length > 1 ? parts.slice(1).join('|').trim() : undefined;
+        if (!ev) {
           return {
-            output: `사용법: /chronicle reflect [사건요약] | <내면 독백/느낀 점/형성된 태도>`,
+            output: `사용법: /chronicle add <사건/작업> [| <결과/산출물>]`,
             stats: { apiCalls: 0, tokens: 0 },
           };
         }
         agentChronicle.recordEntry({
-          outerEvent: outer,
-          innerVoice: inner,
+          event: ev,
+          outcome: out,
           roleUsed: profileId,
-          narrativeSignificance: 'reflective',
+          significance: 'milestone',
         });
         return {
-          output: `📖 [에이전트 자아 연대기 기록 완료] 에이전트 내면 일기에 저장되었습니다.\n• 사건: ${outer}\n• 내면 독백: "${inner}" (모드: ${profileId})`,
+          output: `📖 [에이전트 연대기 기록 완료] 에이전트 여정 로그에 저장되었습니다.\n• 사건: ${ev}\n• 결과: ${out || '완료'} (모드: ${profileId})`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
 
       const chronicle = agentChronicle.getChronicle();
-      const philList = chronicle.corePhilosophies.length > 0
-        ? chronicle.corePhilosophies.map((p: string) => `  • ${p}`).join('\n')
-        : '  (아직 정립된 철학이 없습니다.)';
-      const traitList = chronicle.strengthenedTraits.length > 0
-        ? chronicle.strengthenedTraits.join(', ')
-        : '지속적 탐구';
       const recent = chronicle.episodes.slice(-5).reverse();
       const epRows = recent.length > 0
         ? recent.map((ep: any, idx: number) => {
-            const roleTag = ep.roleUsed ? ` [모드: ${ep.roleUsed}]` : '';
-            return `[${idx + 1}] (${ep.narrativeSignificance})${roleTag} [${ep.timestamp.slice(0, 10)}] ${ep.outerEvent}\n   💭 "${ep.innerVoice}"`;
+            const roleTag = ep.roleUsed ? ` [${ep.roleUsed}]` : '';
+            const sigTag = ep.significance === 'milestone' ? ' ⭐ [Milestone]' : '';
+            return `[${idx + 1}]${sigTag}${roleTag} [${ep.timestamp.slice(0, 10)}] ${ep.event}\n   └ 결과: ${ep.outcome || '완료'}`;
           }).join('\n\n')
-        : '  (아직 기록된 내면 일기가 없습니다.)';
+        : '  (아직 기록된 연대기 항목이 없습니다.)';
 
       return {
-        output: `=== 📖 에이전트 자아 연대기 (Agent Autobiographical Chronicle) ===\n` +
-          `• 에이전트 정체성: ${chronicle.identitySummary} (Agent: ${chronicle.agentId})\n` +
+        output: `=== 📖 에이전트 연대기 (Agent Chronicle) ===\n` +
+          `• 에이전트: ${chronicle.agentId}\n` +
           `• 현재 활성 작업 모드: ${profileId}\n` +
-          `• 형성된 핵심 특성: [${traitList}]\n\n` +
-          `[체득된 철학 및 가치관]\n${philList}\n\n` +
-          `[최근 내면 회고 및 마일스톤 (총 ${chronicle.episodes.length}편)]\n${epRows}\n\n` +
-          `👉 내면 성찰 추가: /chronicle reflect [사건] | <내면 독백>`,
+          `• 누적된 에피소드: 총 ${chronicle.episodes.length}건\n\n` +
+          `[최근 주요 기록]\n${epRows}\n\n` +
+          `👉 사건 수동 기록: /chronicle add [사건] | [결과]`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

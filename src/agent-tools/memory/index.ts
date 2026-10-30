@@ -129,64 +129,55 @@ export async function listAsync(): Promise<any> {
 }
 
 /**
- * 에이전트 본체의 1인칭 내면 일기/자서전적 에피소드(생각, 감상, 형성된 철학/특성)를 기록합니다.
- * 프로파일(역할)과 물리적/논리적으로 분리된 에이전트의 단일 연속적 자아 연대기입니다.
+ * 에이전트 자서전 연대기에 사건과 결과를 사실적으로 기록합니다.
+ * 프로파일(역할)과 물리적/논리적으로 분리된 에이전트 본체의 단일 연속적 여정 기록입니다.
  */
 export async function recordChronicleAsync(
-  outerEvent: string,
-  innerVoice: string,
+  eventOrOuter: string,
+  outcomeOrInner?: string,
   options?: {
     roleUsed?: string;
-    traitGainedOrStrengthened?: string;
-    philosophicalStance?: string;
-    relationalMeaning?: string;
-    significance?: 'milestone' | 'reflective' | 'anecdote';
+    significance?: 'milestone' | 'general';
     tags?: string[];
   }
 ): Promise<any> {
-  // 하위 호환성: 첫 번째 인자로 profileId가 전달된 경우 자동 보정
-  let actualEvent = outerEvent;
-  let actualVoice = innerVoice;
+  // 하위 호환성: (profileId, outerEvent, innerVoice) 형태로 전달된 경우 보정
+  let actualEvent = eventOrOuter;
+  let actualOutcome = outcomeOrInner;
   let roleUsed = options?.roleUsed;
 
-  if (typeof options === 'undefined' && typeof innerVoice === 'string' && typeof (arguments[2]) === 'string') {
-    // legacy signature: (profileId, outerEvent, innerVoice, options)
+  if (typeof options === 'undefined' && typeof outcomeOrInner === 'string' && typeof (arguments[2]) === 'string') {
     roleUsed = arguments[0];
     actualEvent = arguments[1];
-    actualVoice = arguments[2];
+    actualOutcome = arguments[2];
   }
 
-  if (!actualEvent || !actualVoice) {
-    throw new Error('outerEvent and innerVoice are required to record an autobiographical chronicle.');
+  if (!actualEvent) {
+    throw new Error('event is required to record into Agent Chronicle.');
   }
 
   const record = agentChronicle.recordEntry({
-    outerEvent: actualEvent,
-    innerVoice: actualVoice,
+    event: actualEvent,
+    outcome: actualOutcome,
     roleUsed,
-    identityEvolution: {
-      traitGainedOrStrengthened: options?.traitGainedOrStrengthened,
-      philosophicalStance: options?.philosophicalStance,
-      relationalMeaning: options?.relationalMeaning,
-    },
-    narrativeSignificance: options?.significance || 'reflective',
+    significance: options?.significance || 'general',
     tags: options?.tags,
   });
 
   return {
     success: true,
     record,
-    message: `Recorded autobiographical reflection into Agent Chronicle.`,
+    message: `Recorded milestone into Agent Chronicle.`,
   };
 }
 
 /**
- * 에이전트 자서전 연대기에서 과거 내면 회고, 형성된 철학 및 사용자와의 서사적 마일스톤을 회상합니다.
+ * 에이전트 자서전 연대기에서 과거 사건 및 결과 기록을 회상합니다.
  */
 export async function recallChronicleAsync(
   queryOrProfile?: string,
-  queryOrOptions?: string | { significance?: 'milestone' | 'reflective' | 'anecdote'; roleUsed?: string; limit?: number },
-  significance?: 'milestone' | 'reflective' | 'anecdote',
+  queryOrOptions?: string | { significance?: 'milestone' | 'general'; roleUsed?: string; limit?: number },
+  significance?: 'milestone' | 'general',
   limit: number = 5
 ): Promise<any> {
   let query = '';
@@ -201,7 +192,6 @@ export async function recallChronicleAsync(
     sig = queryOrOptions.significance;
     lim = queryOrOptions.limit || 5;
   } else if (typeof queryOrOptions === 'string') {
-    // legacy: (profileId, query, significance, limit)
     roleUsed = queryOrProfile;
     query = queryOrOptions;
   } else {
@@ -218,9 +208,6 @@ export async function recallChronicleAsync(
   return {
     success: true,
     agentId: chronicle.agentId,
-    identitySummary: chronicle.identitySummary,
-    corePhilosophies: chronicle.corePhilosophies,
-    strengthenedTraits: chronicle.strengthenedTraits,
     episodes,
   };
 }
