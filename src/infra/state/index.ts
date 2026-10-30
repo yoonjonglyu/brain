@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import config from '../config';
 import logger from '../log';
+import { ensureDir, readJson, writeJsonAtomic } from '../fs-utils';
 import type { Session } from '../../types';
 
 export class StateManager {
@@ -19,9 +20,7 @@ export class StateManager {
   }
 
   ensureDirExists(): void {
-    if (!fs.existsSync(this.stateDir)) {
-      fs.mkdirSync(this.stateDir, { recursive: true });
-    }
+    ensureDir(this.stateDir);
   }
 
   /**
@@ -116,15 +115,9 @@ export class StateManager {
     }
 
     const filePath = path.join(this.stateDir, `${sessionId}.json`);
-    if (fs.existsSync(filePath)) {
-      try {
-        const raw = fs.readFileSync(filePath, 'utf8');
-        const session = JSON.parse(raw);
-        return this._normalizeSession(session);
-      } catch (err: any) {
-        logger.error(`[StateManager] Failed to parse session ${sessionId}, initializing recovery state: ${err.message}`);
-        return this.initSession(sessionId);
-      }
+    const session = readJson<Session>(filePath);
+    if (session) {
+      return this._normalizeSession(session);
     }
 
     return this.initSession(sessionId);
@@ -177,18 +170,9 @@ export class StateManager {
     }
 
     const targetPath = path.join(this.stateDir, `${session.sessionId}.json`);
-    const tempPath = path.join(this.stateDir, `${session.sessionId}.tmp.${Date.now()}`);
-
-    try {
-      fs.writeFileSync(tempPath, JSON.stringify(session, null, 2), 'utf8');
-      fs.renameSync(tempPath, targetPath);
-    } catch (err: any) {
-      // 롤백 정리
-      if (fs.existsSync(tempPath)) {
-        try { fs.unlinkSync(tempPath); } catch (_) {}
-      }
-      logger.error(`[StateManager] Atomic save failed for session ${session.sessionId}: ${err.message}`);
-      throw err;
+    const success = writeJsonAtomic(targetPath, session);
+    if (!success) {
+      logger.error(`[StateManager] Atomic save failed for session ${session.sessionId}`);
     }
   }
 

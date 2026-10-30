@@ -7,6 +7,7 @@ import path from 'path';
 import logger from '../../infra/log';
 import config from '../../infra/config';
 import PATHS from '../../infra/paths';
+import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils';
 import type { DomainLesson, DomainRecord } from '../../types';
 
 export interface ReflectOptions {
@@ -23,15 +24,13 @@ export class DomainLibrary {
 
   constructor(options: { storageDir?: string } = {}) {
     this.storageDir = options.storageDir || path.join(config.get('paths.data', PATHS.data), 'domain_library');
-    this.ensureDirExists();
+    ensureDir(this.storageDir);
     this.cache = new Map<string, DomainRecord>(); // domainName -> DomainRecord
     this.loadAll();
   }
 
   ensureDirExists(): void {
-    if (!fs.existsSync(this.storageDir)) {
-      fs.mkdirSync(this.storageDir, { recursive: true });
-    }
+    ensureDir(this.storageDir);
   }
 
   /**
@@ -45,11 +44,9 @@ export class DomainLibrary {
     for (const file of files) {
       if (file.endsWith('.json')) {
         const domainName = file.replace('.json', '');
-        try {
-          const raw = fs.readFileSync(path.join(this.storageDir, file), 'utf8');
-          this.cache.set(domainName, JSON.parse(raw));
-        } catch (err: any) {
-          logger.warn(`[DomainLibrary] Failed to load ${file}: ${err.message}`);
+        const record = readJson<DomainRecord>(path.join(this.storageDir, file));
+        if (record) {
+          this.cache.set(domainName, record);
         }
       }
     }
@@ -60,17 +57,13 @@ export class DomainLibrary {
    * 도메인 라이브러리를 파일에 영속화합니다.
    */
   saveDomain(domainName: string): void {
-    this.ensureDirExists();
     const data = this.cache.get(domainName);
     if (!data) return;
 
     const filePath = path.join(this.storageDir, `${domainName}.json`);
-    try {
-      const tempPath = `${filePath}.tmp.${Date.now()}`;
-      fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), 'utf8');
-      fs.renameSync(tempPath, filePath);
-    } catch (err: any) {
-      logger.error(`[DomainLibrary] Failed to persist domain [${domainName}]: ${err.message}`);
+    const success = writeJsonAtomic(filePath, data);
+    if (!success) {
+      logger.error(`[DomainLibrary] Failed to persist domain [${domainName}]`);
     }
   }
 

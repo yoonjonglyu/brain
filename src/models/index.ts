@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import logger from '../infra/log';
 import config from '../infra/config';
+import { readJson, writeJsonAtomic } from '../infra/fs-utils';
 import FlagParser from '../core/utils/flag-parser';
 
 export class ModelManager {
@@ -31,8 +32,7 @@ export class ModelManager {
 
   init() {
     try {
-      const raw = fs.readFileSync(this.registryPath, 'utf8');
-      const registry = JSON.parse(raw);
+      const registry = readJson<any>(this.registryPath) || {};
       this.defaultModelId = registry.default || 'gemma-4-26b';
       this.stages = registry.stages || {
         planner: 'gemma-4-31b',
@@ -112,9 +112,7 @@ export class ModelManager {
         models: persistentModels,
       };
 
-      const tmpPath = `${this.registryPath}.tmp.${Date.now()}`;
-      fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), 'utf8');
-      fs.renameSync(tmpPath, this.registryPath);
+      writeJsonAtomic(this.registryPath, payload);
       return true;
     } catch (err: any) {
       logger.error(`[ModelManager] Failed to persist registry: ${err.message}`);

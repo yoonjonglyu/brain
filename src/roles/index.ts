@@ -2,6 +2,7 @@
 import fs from 'fs';
 import path from 'path';
 import { z } from 'zod';
+import { ensureDir, readJson, writeJsonAtomic } from '../infra/fs-utils';
 
 export const RoleSchema = z.object({
   name: z.string().min(1, 'Role name is required'),
@@ -34,11 +35,9 @@ export class RoleManager {
   async createRole(data: any): Promise<RoleConfig> {
     const validated = this.validateSchema(data);
     const roleDir = path.join(this.baseDir, validated.name);
-    if (!fs.existsSync(roleDir)) {
-      fs.mkdirSync(roleDir, { recursive: true });
-    }
+    ensureDir(roleDir);
     const filePath = path.join(roleDir, 'config.json');
-    fs.writeFileSync(filePath, JSON.stringify(validated, null, 2));
+    writeJsonAtomic(filePath, validated);
     this.cache.set(validated.name, validated);
     return validated;
   }
@@ -46,9 +45,8 @@ export class RoleManager {
   getRole(name: string): RoleConfig {
     if (this.cache.has(name)) return this.cache.get(name)!;
     const filePath = path.join(this.baseDir, name, 'config.json');
-    if (!fs.existsSync(filePath)) throw new Error(`Role '${name}' not found at ${filePath}`);
-    const raw = fs.readFileSync(filePath, 'utf8');
-    const config = JSON.parse(raw);
+    const config = readJson(filePath);
+    if (!config) throw new Error(`Role '${name}' not found at ${filePath}`);
     const validated = this.validateSchema(config);
     this.cache.set(name, validated);
     return validated;

@@ -47,6 +47,11 @@ export class BrainServer {
     return this.server;
   }
 
+  sendJson(res: http.ServerResponse, statusCode: number, data: any): void {
+    res.writeHead(statusCode, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(data));
+  }
+
   stop(): void {
     assistant.stopWorker();
     if (this.server) {
@@ -82,8 +87,7 @@ export class BrainServer {
       this.handleStatic(req, res, pathname);
     } catch (err: any) {
       logger.error(`[BrainServer] Request error: ${err.message}`, { error: err });
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: err.message }));
+      this.sendJson(res, 500, { error: err.message });
     }
   }
 
@@ -97,24 +101,22 @@ export class BrainServer {
   ): Promise<void> {
     // GET /v1/health
     if (pathname === '/v1/health' && method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
+      this.sendJson(res, 200, {
         status: 'healthy',
         activeModel: modelManager.getActiveModelId(),
         models: Array.from(modelManager.models.keys()),
         profiles: runner.listProfiles().map((p: any) => p.profileId),
-      }));
+      });
       return;
     }
 
     // GET /v1/models
     if (pathname === '/v1/models' && method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
+      this.sendJson(res, 200, {
         models: Array.from(modelManager.models.keys()),
         activeModel: modelManager.getActiveModelId(),
         defaultModel: modelManager.defaultModelId,
-      }));
+      });
       return;
     }
 
@@ -123,11 +125,9 @@ export class BrainServer {
       const body = await this._parseJsonBody(req);
       try {
         const added = modelManager.addModel(body.id, body);
-        res.writeHead(201, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: true, model: added }));
+        this.sendJson(res, 201, { success: true, model: added });
       } catch (err: any) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: err.message }));
+        this.sendJson(res, 400, { error: err.message });
       }
       return;
     }
@@ -138,22 +138,19 @@ export class BrainServer {
       const targetId = modelDeleteMatch[1];
       try {
         modelManager.removeModel(targetId);
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: true, removed: targetId }));
+        this.sendJson(res, 200, { success: true, removed: targetId });
       } catch (err: any) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: err.message }));
+        this.sendJson(res, 400, { error: err.message });
       }
       return;
     }
 
     // GET /v1/config (마스킹된 설정 조회)
     if (pathname === '/v1/config' && method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
+      this.sendJson(res, 200, {
         success: true,
         config: config.getAll(true),
-      }));
+      });
       return;
     }
 
@@ -162,11 +159,9 @@ export class BrainServer {
       const body = await this._parseJsonBody(req);
       try {
         const result = config.setApiKey(body.provider, body.apiKey);
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: true, result }));
+        this.sendJson(res, 200, { success: true, result });
       } catch (err: any) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: err.message }));
+        this.sendJson(res, 400, { error: err.message });
       }
       return;
     }
@@ -177,32 +172,28 @@ export class BrainServer {
       const targetModel = body.modelId;
       if (modelManager.models.has(targetModel)) {
         modelManager.setActiveModel(targetModel);
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: true, activeModel: targetModel }));
+        this.sendJson(res, 200, { success: true, activeModel: targetModel });
       } else {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: `Model [${targetModel}] not registered` }));
+        this.sendJson(res, 400, { error: `Model [${targetModel}] not registered` });
       }
       return;
     }
 
     // GET /v1/profiles
     if (pathname === '/v1/profiles' && method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
+      this.sendJson(res, 200, {
         profiles: runner.listProfiles(),
         activeProfile: config.get('default.profile', 'developer'),
-      }));
+      });
       return;
     }
 
     // GET /v1/skills (7대 통합 스킬북 카탈로그)
     if (pathname === '/v1/skills' && method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
+      this.sendJson(res, 200, {
         success: true,
         skills: runner.listSkills(),
-      }));
+      });
       return;
     }
 
@@ -211,13 +202,12 @@ export class BrainServer {
     if (pathname === '/v1/harness2/status' && method === 'GET') {
       const domainLib = require('../core/memory/domain-library');
       const spec = require('../core/execution/harness2-spec');
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
+      this.sendJson(res, 200, {
         success: true,
         components: spec.SUPPORTED_COMPONENTS,
         domainCount: domainLib.cache?.size || 0,
         domains: Array.from(domainLib.cache?.keys() || []),
-      }));
+      });
       return;
     }
 
@@ -229,8 +219,7 @@ export class BrainServer {
         lessonsCount: (data.lessons || []).length,
         description: data.description || '',
       }));
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: true, domains }));
+      this.sendJson(res, 200, { success: true, domains });
       return;
     }
 
@@ -239,8 +228,7 @@ export class BrainServer {
       const domainLib = require('../core/memory/domain-library');
       const domain = (parsedUrl.query?.domain as string) || 'general';
       const guidance = domainLib.getDomainGuidance(domain, 20);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: true, domain, guidance }));
+      this.sendJson(res, 200, { success: true, domain, guidance });
       return;
     }
 
@@ -254,8 +242,7 @@ export class BrainServer {
         success: body.success !== false,
         domain: body.domain || 'general',
       });
-      res.writeHead(201, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: true, lesson }));
+      this.sendJson(res, 201, { success: true, lesson });
       return;
     }
 
@@ -264,23 +251,20 @@ export class BrainServer {
       const projectOrchestrator = require('../core/tasks/project-orchestrator');
       const body = await this._parseJsonBody(req);
       if (!body.goal) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Field "goal" is required' }));
+        this.sendJson(res, 400, { error: 'Field "goal" is required' });
         return;
       }
       const plan = projectOrchestrator.decomposeProject(body.goal, {
         profileId: body.profileId || 'game-developer',
         autoEnqueue: body.autoEnqueue !== false,
       });
-      res.writeHead(201, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: true, plan }));
+      this.sendJson(res, 201, { success: true, plan });
       return;
     }
 
     // GET /v1/gateway/status (게이트웨이 및 전체 런타임 상태)
     if (pathname === '/v1/gateway/status' && method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
+      this.sendJson(res, 200, {
         success: true,
         runtime: {
           uptime: process.uptime(),
@@ -294,26 +278,24 @@ export class BrainServer {
         profiles: runner.listProfiles().map((p: any) => p.profileId),
         skillsCount: runner.listSkills().length,
         assistant: assistant.getStatus(),
-      }));
+      });
       return;
     }
 
     // ── Assistant 24/7 Secretary API Routes ─────────────────────────────────
     // GET /v1/assistant/status
     if (pathname === '/v1/assistant/status' && method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: true, ...assistant.getStatus() }));
+      this.sendJson(res, 200, { success: true, ...assistant.getStatus() });
       return;
     }
 
     // GET /v1/assistant/tasks
     if (pathname === '/v1/assistant/tasks' && method === 'GET') {
       const statusFilter = parsedUrl.query?.status as any;
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
+      this.sendJson(res, 200, {
         success: true,
         tasks: assistant.listTasks(statusFilter ? { status: statusFilter } : {}),
-      }));
+      });
       return;
     }
 
@@ -321,8 +303,7 @@ export class BrainServer {
     if (pathname === '/v1/assistant/tasks' && method === 'POST') {
       const body = await this._parseJsonBody(req);
       if (!body.title) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Task title is required' }));
+        this.sendJson(res, 400, { error: 'Task title is required' });
         return;
       }
       const task = assistant.enqueueTask({
@@ -333,8 +314,7 @@ export class BrainServer {
         scheduledAt: body.scheduledAt || null,
         metadata: body.metadata || {},
       });
-      res.writeHead(201, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: true, task }));
+      this.sendJson(res, 201, { success: true, task });
       return;
     }
 
@@ -345,11 +325,9 @@ export class BrainServer {
       const body = await this._parseJsonBody(req);
       const task = assistant.cancelTask(taskId, body.reason || 'User cancelled via API');
       if (task) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: true, task }));
+        this.sendJson(res, 200, { success: true, task });
       } else {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: `Task [${taskId}] not found` }));
+        this.sendJson(res, 404, { error: `Task [${taskId}] not found` });
       }
       return;
     }
@@ -360,11 +338,9 @@ export class BrainServer {
       const taskId = taskDeleteMatch[1];
       const deleted = assistant.deleteTask(taskId);
       if (deleted) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ success: true, deleted }));
+        this.sendJson(res, 200, { success: true, deleted });
       } else {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: `Task [${taskId}] not found` }));
+        this.sendJson(res, 404, { error: `Task [${taskId}] not found` });
       }
       return;
     }
@@ -374,19 +350,17 @@ export class BrainServer {
       const body = await this._parseJsonBody(req);
       const statuses = body.statuses || ['completed', 'cancelled', 'failed'];
       const clearedCount = assistant.clearTasks(statuses);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: true, clearedCount }));
+      this.sendJson(res, 200, { success: true, clearedCount });
       return;
     }
 
     // GET /v1/assistant/briefings
     if (pathname === '/v1/assistant/briefings' && method === 'GET') {
       const limit = parseInt((parsedUrl.query?.limit as string) || '10', 10);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
+      this.sendJson(res, 200, {
         success: true,
         briefings: assistant.getBriefings(limit),
-      }));
+      });
       return;
     }
 
@@ -398,8 +372,7 @@ export class BrainServer {
       const session = stateManager.loadSession(sessionId);
 
       runner.switchProfile(session, body.profileId);
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: true, session }));
+      this.sendJson(res, 200, { success: true, session });
       return;
     }
 
@@ -412,8 +385,7 @@ export class BrainServer {
       contextManager.reset(session);
       stateManager.saveSession(session);
 
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: true, message: 'Session reset successfully' }));
+      this.sendJson(res, 200, { success: true, message: 'Session reset successfully' });
       return;
     }
 
@@ -432,14 +404,13 @@ export class BrainServer {
         const cmdRes = await runner.handleSlashCommand(session, trimmed);
         if (cmdRes) {
           stateManager.saveSession(session);
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({
+          this.sendJson(res, 200, {
             success: true,
             output: cmdRes.output,
             isCommand: true,
             interrupted: false,
             stats: cmdRes.stats || { apiCalls: 0, tokens: 0 },
-          }));
+          });
           return;
         }
       }
@@ -453,15 +424,14 @@ export class BrainServer {
       session.history.push({ input: message, output: result.output });
       stateManager.saveSession(session);
 
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
+      this.sendJson(res, 200, {
         success: true,
         output: result.output,
         interrupted: !!result.interrupted,
         interruptId: result.interruptId || null,
         interruptPayload: result.interruptPayload || null,
         stats: result.stats || {},
-      }));
+      });
       return;
     }
 
@@ -475,21 +445,19 @@ export class BrainServer {
       const session = stateManager.loadSession(sessionId);
       const result = await runner.resume(session, interruptId, approved, feedback);
 
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
+      this.sendJson(res, 200, {
         success: true,
         output: result.output,
         interrupted: !!result.interrupted,
         interruptId: result.interruptId || null,
         interruptPayload: result.interruptPayload || null,
         stats: result.stats || {},
-      }));
+      });
       return;
     }
 
     // Fallback 404
-    res.writeHead(404, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: `Route not found: ${method} ${pathname}` }));
+    this.sendJson(res, 404, { error: `Route not found: ${method} ${pathname}` });
   }
 
   // ── 정적 파일 서빙 ────────────────────────────────────────────────────────

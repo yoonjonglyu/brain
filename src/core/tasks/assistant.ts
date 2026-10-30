@@ -9,6 +9,7 @@ import config from '../../infra/config';
 import logger from '../../infra/log';
 import stateManager from '../../infra/state';
 import PATHS from '../../infra/paths';
+import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils';
 
 export type TaskPriority = 'low' | 'normal' | 'high' | 'critical';
 export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
@@ -90,53 +91,23 @@ export class AssistantEngine {
   }
 
   ensureDirExists(): void {
-    if (!fs.existsSync(this.dataDir)) {
-      fs.mkdirSync(this.dataDir, { recursive: true });
-    }
+    ensureDir(this.dataDir);
   }
 
   _loadTasks(): AssistantTask[] {
-    if (fs.existsSync(this.tasksFile)) {
-      try {
-        const raw = fs.readFileSync(this.tasksFile, 'utf8');
-        return JSON.parse(raw);
-      } catch (err: any) {
-        logger.error(`[Assistant] Failed to parse tasks file: ${err.message}`);
-        return [];
-      }
-    }
-    return [];
+    return readJson<AssistantTask[]>(this.tasksFile, []) || [];
   }
 
   _saveTasks(): void {
-    this.ensureDirExists();
-    try {
-      const tempPath = `${this.tasksFile}.tmp.${Date.now()}`;
-      fs.writeFileSync(tempPath, JSON.stringify(this.tasks, null, 2), 'utf8');
-      fs.renameSync(tempPath, this.tasksFile);
-    } catch (err: any) {
-      logger.error(`[Assistant] Failed to persist tasks: ${err.message}`);
-    }
+    writeJsonAtomic(this.tasksFile, this.tasks);
   }
 
   _loadBriefings(): BriefingItem[] {
-    if (fs.existsSync(this.briefingFile)) {
-      try {
-        return JSON.parse(fs.readFileSync(this.briefingFile, 'utf8'));
-      } catch (_) {
-        return [];
-      }
-    }
-    return [];
+    return readJson<BriefingItem[]>(this.briefingFile, []) || [];
   }
 
   _saveBriefings(): void {
-    this.ensureDirExists();
-    try {
-      const tempPath = `${this.briefingFile}.tmp.${Date.now()}`;
-      fs.writeFileSync(tempPath, JSON.stringify(this.briefings, null, 2), 'utf8');
-      fs.renameSync(tempPath, this.briefingFile);
-    } catch (_) {}
+    writeJsonAtomic(this.briefingFile, this.briefings);
   }
 
   /**
