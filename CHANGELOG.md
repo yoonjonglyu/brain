@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes to **Brain** will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [1.0.0] - 2026-10-30
+
+### Added
+- **Brain Agent XML Protocol v2.0.0**: 100% XML-native streaming protocol (`<thinking>`, `<tool_call>`, `<tool_result>`, `<context_layer>`, `<final_response>`).
+- **Google Research Harness² Dual Recursion**:
+  - Task-level **PPC** (Propose–Probe–Compose) loop for iterative prompt/plan refinement.
+  - Harnessing-level **Domain Library** memory accumulation (`data/domain_library/`).
+- **Nous Hermes Code Engine**: Inline fuzzy indentation anchoring, pre/post syntax verification (`node -c`, `python -m py_compile`), and rich error self-correction loops.
+- **Elastic Context Engine**: Dynamic intent-based tiering (Micro, Focused, Agentic), soft-budget token governance (3,500 target), and 4-stage progressive compaction.
+- **Multi-Vendor LLM Mesh**: Support for Google GenAI (Gemma 4, Gemini 2.5), OpenRouter, OpenAI, NVIDIA NIM, and local offline Ollama endpoints.
+- **Human-In-The-Loop (HITL) Security Tiering**: 4-tier risk classification with state freezing for high-risk tool calls.
+- **Agent Tools (`src/agent-tools/`)**: Built-in atomic tools (`editor`, `file`, `git`, `shell`, `system`, `web`) with co-located schemas (`skill.json`).
+- **Modern Web Dashboard**: Glassmorphic SPA served at `http://localhost:3199` with SSE real-time streaming.
+- **24/7 Autonomous Secretary**: Background worker with persistent priority queue (`data/tasks/`) and briefing generation.
+- **GitHub Actions CI/CD**: Matrix testing across Windows and Ubuntu on Node.js 20.x & 22.x LTS, plus automated release publishing.
+
+### Changed
+- Standardized runtime requirement to **Node.js >= 20.0.0** (Active LTS).
+- Fully decoupled configuration into [`config/`](./config) and global types into [`types/`](./types).
+- Centralized path resolution in `src/infra/paths.ts` and atomic file I/O in `src/infra/fs-utils.ts`.
+- Consolidated all test suites into the dedicated `tests/` directory.
+
+### License
+- Licensed under **GPL-3.0-or-later** with Section 7 Attribution and Trademark protections by **Yoonjong Ryu (@yoonjonglyu)**.
