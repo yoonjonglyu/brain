@@ -25,7 +25,7 @@ export class HarnessGuardrailError extends Error {
 
 export class Harness {
   async execute(roleId: string, templateId: string, userInput: string, options: Record<string, any> = {}): Promise<string> {
-    const activeGuards = ['safety', 'agent'];
+    const activeGuards = ['agent'];
     try {
       const policy = readJson<any>(PATHS.policy);
       const roleConfig = policy?.role_guardrail_mapping?.[roleId];

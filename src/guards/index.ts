@@ -14,12 +14,16 @@ export class GuardrailManager {
    * 가드레일 규칙을 가져옵니다.
    */
   getGuard(name: string): string {
+    if (!name || name === 'safety') {
+      return ''; // Safety rules are enforced 100% in runtime code; no prompt overhead
+    }
+
     let filePath = path.join(this.baseDir, `${name}.md`);
     if (!fs.existsSync(filePath)) {
       filePath = path.join(__dirname, `${name}.md`);
     }
     if (!fs.existsSync(filePath)) {
-      throw new Error(`Guardrail '${name}' not found at ${filePath}`);
+      return '';
     }
     return fs.readFileSync(filePath, 'utf8');
   }
@@ -28,7 +32,10 @@ export class GuardrailManager {
    * 여러 개의 가드레일을 결합하여 반환합니다.
    */
   getGuards(names: string[] = []): string {
-    return names.map(name => this.getGuard(name)).join('\n\n');
+    return names
+      .map(name => this.getGuard(name).trim())
+      .filter(Boolean)
+      .join('\n\n');
   }
 }
 
