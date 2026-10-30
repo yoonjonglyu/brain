@@ -179,7 +179,7 @@ export class DomainLibrary {
           null
         );
 
-        const slug = String(res?.text || res || '')
+        const slug = String((res as any)?.text || res || '')
           .trim()
           .toLowerCase()
           .replace(/[^a-z0-9_-]/g, '');
@@ -351,7 +351,7 @@ export class DomainLibrary {
           null
         );
 
-        const parsed = extractJsonFromText(response?.text || response);
+        const parsed = extractJsonFromText((response as any)?.text || response);
         if (parsed && (Array.isArray(parsed.keyLearnings) || Array.isArray(parsed.toolGuidance))) {
           if (parsed.domain && typeof parsed.domain === 'string') {
             targetDomain = parsed.domain.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '-');
