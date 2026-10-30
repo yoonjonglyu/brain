@@ -6,8 +6,9 @@ import fs from 'fs';
 import path from 'path';
 import logger from '../../infra/log';
 import { escapeXml } from '../../protocol/parser';
+import PATHS from '../../infra/paths';
 
-const DEFAULT_MEMORY_PATH = path.resolve(__dirname, '../../../.brain/memories.md');
+const DEFAULT_MEMORY_PATH = PATHS.memories;
 
 const INITIAL_TEMPLATE = `# Brain Long-Term Project Memory
 

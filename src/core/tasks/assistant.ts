@@ -8,6 +8,7 @@ import { randomUUID as uuidv4 } from 'crypto';
 import config from '../../infra/config';
 import logger from '../../infra/log';
 import stateManager from '../../infra/state';
+import PATHS from '../../infra/paths';
 
 export type TaskPriority = 'low' | 'normal' | 'high' | 'critical';
 export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
@@ -75,7 +76,7 @@ export class AssistantEngine {
   public runner: any;
 
   constructor(options: { dataDir?: string; pollIntervalMs?: number } = {}) {
-    this.dataDir = options.dataDir || path.join(config.get('paths.data', path.join(__dirname, '../../..', 'data')), 'tasks');
+    this.dataDir = options.dataDir || path.join(config.get('paths.data', PATHS.data), 'tasks');
     this.tasksFile = path.join(this.dataDir, 'tasks.json');
     this.briefingFile = path.join(this.dataDir, 'briefings.json');
     this.pollIntervalMs = options.pollIntervalMs || 5000;

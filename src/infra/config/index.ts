@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { AppConfigSchema, AppConfigData } from './schema';
 import baseConfig from './harness-config';
+import PATHS from '../paths';
 
 export class ConfigManager {
   public config: Record<string, any>;
@@ -14,7 +15,7 @@ export class ConfigManager {
     this.config = {};
     this.runtimeOverrides = {};
     this.policyWatchers = [];
-    this.policyPath = path.join(__dirname, 'harness-policy.json');
+    this.policyPath = PATHS.policy;
     this.init();
   }
 
@@ -25,7 +26,7 @@ export class ConfigManager {
     // Ensure sessions path exists in paths
     if (!this.config.paths) this.config.paths = {};
     if (!this.config.paths.sessions) {
-      this.config.paths.sessions = path.join(this.config.paths.data || path.join(__dirname, '../../../data'), 'sessions');
+      this.config.paths.sessions = PATHS.sessions;
     }
 
     // 2. Validate configuration via Zod
@@ -85,7 +86,7 @@ export class ConfigManager {
    * .env 파일에 환경 변수를 안전하게 기록/갱신
    */
   updateEnvFile(envKey: string, envValue: string): boolean {
-    const envPath = path.join(__dirname, '../../../.env');
+    const envPath = PATHS.env;
     let content = '';
     if (fs.existsSync(envPath)) {
       content = fs.readFileSync(envPath, 'utf8');

@@ -5,6 +5,7 @@
 import path from 'path';
 import fs from 'fs';
 import logger from '../infra/log';
+import PATHS from '../infra/paths';
 
 export class PathSecurityError extends Error {
   public attemptedPath: string;
@@ -34,7 +35,7 @@ export class PathGuard {
   public systemFolders: string[];
 
   constructor() {
-    this.defaultRoot = path.resolve(__dirname, '../..');
+    this.defaultRoot = PATHS.root;
     this.systemFolders = this._buildSystemFolderList();
   }
 

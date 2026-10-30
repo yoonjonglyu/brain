@@ -7,8 +7,9 @@ import path from 'path';
 import net from 'net';
 import { execSync, spawn } from 'child_process';
 import logger from '../../infra/log';
+import PATHS from '../../infra/paths';
 
-const WORKSPACE_ROOT = path.resolve(__dirname, '../..');
+const WORKSPACE_ROOT = PATHS.root;
 
 /**
  * Execute PowerShell script with clean output and error handling

@@ -5,6 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import logger from '../../infra/log';
+import PATHS from '../../infra/paths';
 
 export interface PlanStepItem {
   id: string;
@@ -18,7 +19,7 @@ export class ArtifactManager {
   public scratchDir: string;
 
   constructor(baseDir: string | null = null) {
-    this.baseDir = baseDir || path.resolve(__dirname, '../../../.brain');
+    this.baseDir = baseDir || PATHS.brain;
     this.plansDir = path.join(this.baseDir, 'plans');
     this.scratchDir = path.join(this.baseDir, 'scratch');
     this.ensureDirs();
@@ -66,7 +67,7 @@ export class ArtifactManager {
     lines.push('*(This file is dynamically tracked by Brain Agent and will be cleaned up upon completion)*');
 
     fs.writeFileSync(fullPath, lines.join('\n'), 'utf8');
-    logger.info(`[ArtifactManager] Plan file created: ${path.relative(path.resolve(__dirname, '../../..'), fullPath)}`);
+    logger.info(`[ArtifactManager] Plan file created: ${path.relative(PATHS.root, fullPath)}`);
     return fullPath;
   }
 

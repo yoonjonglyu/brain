@@ -1,8 +1,8 @@
 // config/harness-config.ts
-import path from 'path';
 import dotenv from 'dotenv';
+import PATHS from '../paths';
 
-dotenv.config({ path: path.join(__dirname, '../../../.env') });
+dotenv.config({ path: PATHS.env });
 
 const config = {
   // 기본 시스템 설정
@@ -28,10 +28,10 @@ const config = {
   },
   // 기타 설정
   paths: {
-    root: path.join(__dirname, '../../../'),
-    logs: process.env.LOG_PATH || path.join(__dirname, '../../../data/logs'),
-    data: process.env.DATA_PATH || path.join(__dirname, '../../../data'),
-    sessions: path.join(process.env.DATA_PATH || path.join(__dirname, '../../../data'), 'sessions'),
+    root: PATHS.root,
+    logs: process.env.LOG_PATH || PATHS.logs,
+    data: process.env.DATA_PATH || PATHS.data,
+    sessions: process.env.DATA_PATH ? `${process.env.DATA_PATH}/sessions` : PATHS.sessions,
   },
   default: {
     session: 'default-session',

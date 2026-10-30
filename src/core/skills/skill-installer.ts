@@ -11,6 +11,7 @@ import https from 'https';
 import { URL } from 'url';
 import skillLoader from './skill-loader';
 import logger from '../../infra/log';
+import PATHS from '../../infra/paths';
 import type { StandardSkillMetadata } from '../../types';
 
 export type SkillScope = 'local' | 'global' | 'project';
@@ -52,9 +53,9 @@ export class SkillInstaller {
 
   constructor() {
     this.targetScopes = {
-      local: path.resolve(__dirname, '../../../.brain/skills'),
-      project: path.resolve(__dirname, '../../../skills'),
-      global: path.resolve(os.homedir(), '.brain/skills'),
+      local: PATHS.skills.local,
+      project: PATHS.skills.project,
+      global: PATHS.skills.global,
     };
   }
 

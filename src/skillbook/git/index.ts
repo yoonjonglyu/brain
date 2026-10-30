@@ -4,8 +4,9 @@
 import { execFile } from 'child_process';
 import path from 'path';
 import logger from '../../infra/log';
+import PATHS from '../../infra/paths';
 
-const WORKSPACE_ROOT = path.resolve(__dirname, '../..');
+const WORKSPACE_ROOT = PATHS.root;
 
 function runGit(args: string[] = []): Promise<{ success: boolean; stdout: string; stderr: string; exitCode: number }> {
   return new Promise((resolve) => {

@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import logger from '../../infra/log';
+import PATHS from '../../infra/paths';
 import FlagParser from '../utils/flag-parser';
 import type { StandardSkill, StandardSkillMetadata, Session } from '../../types';
 
@@ -21,9 +22,9 @@ export class SkillLoader {
   constructor() {
     this.skills = new Map<string, StandardSkill>();
     this.discoveryPaths = [
-      path.resolve(__dirname, '../../../.brain/skills'),          // 1순위: 워크스페이스 로컬 커스텀 스킬
-      path.resolve(__dirname, '../../../skills'),                 // 2순위: 프로젝트 기본 내장 스킬
-      path.resolve(os.homedir(), '.brain/skills'),          // 3순위: 사용자 글로벌 스킬
+      PATHS.skills.local,    // 1순위: 워크스페이스 로컬 커스텀 스킬
+      PATHS.skills.project,  // 2순위: 프로젝트 기본 내장 스킬
+      PATHS.skills.global,   // 3순위: 사용자 글로벌 스킬
     ];
     this.reload();
   }

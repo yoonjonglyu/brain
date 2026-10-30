@@ -9,6 +9,7 @@ import config from './infra/config';
 import stateManager from './infra/state';
 import logger from './infra/log';
 import assistant from './core/tasks/assistant';
+import PATHS from './infra/paths';
 
 export async function main(): Promise<void> {
   console.log('🚀 [Gateway Runner] Starting Brain Harness Gateway Daemon (v2.0)...');
@@ -30,7 +31,7 @@ export async function main(): Promise<void> {
   const gateway = new HarnessGateway({
     botToken: getConfig('gateway.telegram.botToken'),
     chatId: getConfig('gateway.telegram.chatId'),
-    dataDir: path.join(__dirname, '..', 'data', 'gateway'),
+    dataDir: PATHS.gateway,
     apiUrl: getConfig('harness.apiUrl'),
     apiKey: getConfig('harness.apiKey'),
   });

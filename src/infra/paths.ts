@@ -1,0 +1,47 @@
+// src/infra/paths.ts
+import path from 'path';
+import os from 'os';
+import fs from 'fs';
+
+/**
+ * 프로젝트 루트 디렉터리를 상위 탐색으로 안전하게 감지합니다.
+ * package.json 또는 BRAIN.md가 위치한 최상위 디렉터리를 루트로 간주합니다.
+ */
+export function findProjectRoot(startDir: string = __dirname): string {
+  let curr = path.resolve(startDir);
+  while (true) {
+    if (fs.existsSync(path.join(curr, 'package.json')) || fs.existsSync(path.join(curr, 'BRAIN.md'))) {
+      return curr;
+    }
+    const parent = path.dirname(curr);
+    if (parent === curr) break;
+    curr = parent;
+  }
+  return process.cwd();
+}
+
+export const PROJECT_ROOT = findProjectRoot();
+
+export const PATHS = {
+  root: PROJECT_ROOT,
+  brain: path.join(PROJECT_ROOT, '.brain'),
+  scratch: path.join(PROJECT_ROOT, '.brain', 'scratch'),
+  plans: path.join(PROJECT_ROOT, '.brain', 'plans'),
+  memories: path.join(PROJECT_ROOT, '.brain', 'memories.md'),
+  skills: {
+    local: path.join(PROJECT_ROOT, '.brain', 'skills'),
+    project: path.join(PROJECT_ROOT, 'skills'),
+    global: path.join(os.homedir(), '.brain', 'skills'),
+  },
+  data: path.join(PROJECT_ROOT, 'data'),
+  sessions: path.join(PROJECT_ROOT, 'data', 'sessions'),
+  tasks: path.join(PROJECT_ROOT, 'data', 'tasks'),
+  domainLibrary: path.join(PROJECT_ROOT, 'data', 'domain_library'),
+  gateway: path.join(PROJECT_ROOT, 'data', 'gateway'),
+  logs: path.join(PROJECT_ROOT, 'data', 'logs'),
+  profiles: path.join(PROJECT_ROOT, 'profiles'),
+  env: path.join(PROJECT_ROOT, '.env'),
+  policy: path.join(PROJECT_ROOT, 'src', 'infra', 'config', 'harness-policy.json'),
+};
+
+export default PATHS;

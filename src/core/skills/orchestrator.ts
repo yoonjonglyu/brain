@@ -4,6 +4,7 @@
 import fs from 'fs';
 import path from 'path';
 import logger from '../../infra/log';
+import PATHS from '../../infra/paths';
 import type { AgentProfile, Session } from '../../types';
 
 export class ProfileOrchestrator {
@@ -11,7 +12,7 @@ export class ProfileOrchestrator {
   public profilesCache: Map<string, AgentProfile>;
 
   constructor() {
-    this.profilesDir = path.join(__dirname, '../../../profiles');
+    this.profilesDir = PATHS.profiles;
     this.profilesCache = new Map<string, AgentProfile>();
     this.init();
   }

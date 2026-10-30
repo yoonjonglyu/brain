@@ -7,6 +7,7 @@ import { safeValidateAgentResponse } from './agent-schema';
 import pathGuard from './path-guard';
 import logger from '../infra/log';
 import config from '../infra/config';
+import PATHS from '../infra/paths';
 
 export interface InterceptResult {
   isValid: boolean;
@@ -19,7 +20,7 @@ export class OutputInterceptor {
   public policy: any;
 
   constructor() {
-    this.policyPath = path.join(__dirname, '../infra/config/harness-policy.json');
+    this.policyPath = PATHS.policy;
     this.loadPolicy();
 
     // 핫 리로딩 리스너 등록

@@ -6,6 +6,7 @@ import path from 'path';
 import { spawn, execFileSync } from 'child_process';
 import logger from '../../infra/log';
 import pathGuard from '../../guards/path-guard';
+import PATHS from '../../infra/paths';
 
 const WORKSPACE_ROOT = pathGuard.getWorkspaceRoot();
 
@@ -368,7 +369,7 @@ export async function writeScratchAsync(filename: string, content: string): Prom
   const fullPath = artifactManager.createScratchFile(filename, content);
   return {
     success: true,
-    file: path.relative(path.resolve(__dirname, '../..'), fullPath),
+    file: path.relative(PATHS.root, fullPath),
     sizeBytes: Buffer.byteLength(content, 'utf8'),
   };
 }

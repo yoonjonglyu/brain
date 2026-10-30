@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import logger from '../../infra/log';
 import config from '../../infra/config';
+import PATHS from '../../infra/paths';
 import type { DomainLesson, DomainRecord } from '../../types';
 
 export interface ReflectOptions {
@@ -21,7 +22,7 @@ export class DomainLibrary {
   public cache: Map<string, DomainRecord>;
 
   constructor(options: { storageDir?: string } = {}) {
-    this.storageDir = options.storageDir || path.join(config.get('paths.data', path.join(__dirname, '../../..', 'data')), 'domain_library');
+    this.storageDir = options.storageDir || path.join(config.get('paths.data', PATHS.data), 'domain_library');
     this.ensureDirExists();
     this.cache = new Map<string, DomainRecord>(); // domainName -> DomainRecord
     this.loadAll();
