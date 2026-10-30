@@ -6,8 +6,8 @@ We actively maintain and provide security updates for the following versions of 
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.0.x   | :white_check_mark: |
-| < 1.0.0 | :x:                |
+| 0.1.x   | :white_check_mark: |
+| < 0.1.0 | :x:                |
 
 ---
 
@@ -48,3 +48,4 @@ Brain is built with a defense-in-depth model:
 - **Initial Response**: Within 48 hours of receipt.
 - **Triage & Assessment**: Within 5 business days.
 - **Fix & Public Advisory**: Coordinated release following validation of the patch.
+

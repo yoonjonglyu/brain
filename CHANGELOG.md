@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.0.0] - 2026-10-30
+## [0.1.0] - 2026-10-30 (Initial Development Preview)
 
 ### Added
 - **Brain Agent XML Protocol v2.0.0**: 100% XML-native streaming protocol (`<thinking>`, `<tool_call>`, `<tool_result>`, `<context_layer>`, `<final_response>`).
@@ -31,3 +31,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### License
 - Licensed under **GPL-3.0-or-later** with Section 7 Attribution and Trademark protections by **Yoonjong Ryu (@yoonjonglyu)**.
+
