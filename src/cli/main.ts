@@ -9,7 +9,7 @@ import FlagParser from '../core/utils/flag-parser';
 import type { Session, EngineResult } from '../types';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const stateManager = require('../state');
+const stateManager = require('../infra/state');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const ui = require('./ui');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
