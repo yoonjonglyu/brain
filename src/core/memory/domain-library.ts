@@ -8,7 +8,7 @@ import logger from '../../infra/log';
 import config from '../../infra/config';
 import PATHS from '../../infra/paths';
 import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils';
-import type { DomainLesson, DomainRecord } from '../../types';
+import type { DomainLesson, DomainRecord } from 'types';
 
 export interface ReflectOptions {
   taskPrompt: string;

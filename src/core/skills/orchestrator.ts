@@ -5,7 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import logger from '../../infra/log';
 import PATHS from '../../infra/paths';
-import type { AgentProfile, Session } from '../../types';
+import type { AgentProfile, Session } from 'types';
 
 export class ProfileOrchestrator {
   public profilesDir: string;

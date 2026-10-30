@@ -1,19 +1,23 @@
 // guards/index.ts
 import fs from 'fs';
 import path from 'path';
+import PATHS from '../infra/paths';
 
 export class GuardrailManager {
   public baseDir: string;
 
-  constructor() {
-    this.baseDir = __dirname;
+  constructor(baseDir?: string) {
+    this.baseDir = baseDir || PATHS.guards;
   }
 
   /**
    * 가드레일 규칙을 가져옵니다.
    */
   getGuard(name: string): string {
-    const filePath = path.join(this.baseDir, `${name}.md`);
+    let filePath = path.join(this.baseDir, `${name}.md`);
+    if (!fs.existsSync(filePath)) {
+      filePath = path.join(__dirname, `${name}.md`);
+    }
     if (!fs.existsSync(filePath)) {
       throw new Error(`Guardrail '${name}' not found at ${filePath}`);
     }

@@ -22,7 +22,7 @@ export { default as artifactManager, ArtifactManager } from './memory/artifact-m
 
 // 4. Skills Subdomain
 export { default as skillLoader, SkillLoader } from './skills/skill-loader';
-export type { StandardSkill, StandardSkillMetadata } from '../types';
+export type { StandardSkill, StandardSkillMetadata } from 'types';
 export { default as skillInstaller, SkillInstaller } from './skills/skill-installer';
 export type { InstallResult, InstallOptions } from './skills/skill-installer';
 export { default as orchestrator, ProfileOrchestrator } from './skills/orchestrator';

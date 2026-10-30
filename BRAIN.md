@@ -17,12 +17,14 @@
    - [3.2 Harness Core (`harness/`)](#32-harness-core-harness)
    - [3.3 Guards (`guards/`)](#33-guards-guards)
    - [3.4 PromptBook & Templates (`prompts/`)](#34-promptbook--templates-prompts)
-   - [3.5 Role System (`roles/`)](#35-role-system-roles)
-   - [3.6 Skillbook System (`skillbook/`)](#36-skillbook-system-skillbook)
-   - [3.7 Model Management (`models/`)](#37-model-management-models)
-   - [3.8 State Management (`state/`)](#38-state-management-state)
-   - [3.9 Gateway & Daemon System (`gateway/`, `scripts/`, `deploy/`)](#39-gateway--daemon-system-gateway-scripts-deploy)
-   - [3.10 CLI & UI Interface (`src/`)](#310-cli--ui-interface-src)
+   - [3.5 Role System (`src/roles/` & `config/roles/`)](#35-role-system-srcroles--configroles)
+   - [3.6 Agent-Tools System (`src/agent-tools/`)](#36-agent-tools-system-srcagent-tools)
+   - [3.7 Model Management (`src/models/` & `config/models.json`)](#37-model-management-srcmodels--configmodelsjson)
+   - [3.8 State Management (`src/infra/state/`)](#38-state--cache-management-state-cache)
+   - [3.9 Gateway & Daemon System (`src/gateway/`)](#39-gateway--daemon-system-gateway-scripts-deploy)
+   - [3.10 CLI & UI Interface (`src/cli/`, `src/server/`)](#310-cli--ui-interface-src)
+   - [3.11 Type System (`types/`)](#311-type-system-types)
+   - [3.12 Centralized Paths & File I/O (`src/infra/paths.ts`, `src/infra/fs-utils.ts`)](#312-centralized-paths--atomic-file-io)
 4. [Brain Agent XML Protocol v2.0.0 규격](#4-brain-agent-xml-protocol-v200-규격)
 5. [엔드-투-엔드 실행 흐름 (Execution Lifecycle)](#5-엔드-투-엔드-실행-흐름-execution-lifecycle)
 6. [프로젝트의 강점 및 설계적 가치 (Strengths)](#6-프로젝트의-강점-및-설계적-가치-strengths)
@@ -74,18 +76,20 @@ flowchart TD
         Interceptor -.->|규격/보안 위반 시 피드백 루프| HarnessCore
     end
 
-    subgraph Security_Guard_Layer ["가드레일 & 검증 레이어 (src/guards/ & src/protocol/)"]
-        Interceptor --> PolicyConfig["src/infra/config/harness-policy.json"]
+    subgraph Security_Guard_Layer ["가드레일 & 검증 레이어 (src/guards/ & config/guards/)"]
+        Interceptor --> PolicyConfig["config/harness-policy.json"]
         Interceptor --> ZodSchema["src/guards/agent-schema.ts & src/protocol/"]
-        Interceptor --> SafetyRules["src/guards/safety.md"]
+        Interceptor --> SafetyRules["config/guards/ (safety.md, agent.md, coding.md)"]
     end
 
-    subgraph Execution_Modules ["도구 실행 & 인프라 (src/skillbook/ & src/infra/)"]
+    subgraph Execution_Modules ["도구 실행 & 인프라 (src/agent-tools/ & src/infra/)"]
         PromptBook --> StandardSkills["skills/ (Standard SKILL.md packages)"]
-        PromptBook --> SkillRegistry["src/skillbook/ (Core Tools: file, shell, etc.)"]
+        PromptBook --> SkillRegistry["src/agent-tools/ (Core Tools: file, shell, etc.)"]
         CoreEngine --> StateMgr["src/infra/state/ (Session Store)"]
         CoreEngine --> CacheMgr["src/infra/cache/ (Context Cache)"]
         CoreRunner --> LoggerService["src/infra/log/ (Observability Logger)"]
+        CoreEngine --> CentralPaths["src/infra/paths.ts (Unified Paths)"]
+        CoreEngine --> FsUtils["src/infra/fs-utils.ts (Atomic File I/O)"]
     end
 ```
 
@@ -149,42 +153,49 @@ flowchart TD
 
 ---
 
-### 3.5 Role System (`roles/`)
-* **`roles/index.js` (`RoleManager`)**:
-  - 독립된 디렉토리 기반 페르소나 관리 (`coder`, `designer`, `manager`, `tester`).
-  - 각 역할은 `config.json`을 통해 다음을 선언:
-    - `name`: 역할명
-    - `instruction`: 시스템 페르소나 지시문
+### 3.5 Role System (`src/roles/` & `config/roles/`)
+* **`src/roles/index.ts` (`RoleManager`)**:
+  - `config/roles/` 디렉터리에 위치한 역할 정의 JSON(`coder.json`, `designer.json`, `manager.json`, `tester.json`)을 로드 및 검증.
+  - Zod 스키마(`RoleSchema`)를 통한 역할 데이터 엄격 유효성 검사.
+  - 각 역할은 JSON을 통해 다음을 선언:
+    - `name`: 역할 고유 ID
+    - `instruction`: 시스템 프롬프트의 핵심 페르소나 지시문
     - `context`: 추가 지침 및 제약사항
     - `skills`: 해당 역할이 사용할 수 있는 허용 도구 목록 (예: `["file", "shell"]`)
 
 ---
 
-### 3.6 Skillbook System (`skillbook/`)
-* **`skillbook/index.js`**:
-  - 동적 스킬 디스커버리 및 실행기.
-  - `skillbook/` 내의 폴더를 스캔하여 구현 파일(`index.js`)과 선언 파일(`skill.json`)을 자동 병합 등록.
-* **내장 스킬**:
-  - **`file`**: `readFileAsync`, `writeFileAsync`, `listDirAsync`, `deleteFileAsync`, `existsAsync` 등 안전한 비동기 파일 입출력.
-  - **`shell`**: `execAsync` (쉘 명령어 실행).
+### 3.6 Agent-Tools System (`src/agent-tools/`)
+* **`src/agent-tools/index.ts`**:
+  - 동적 도구 디스커버리 및 실행기.
+  - `src/agent-tools/` 내의 도구 폴더를 스캔하여 구현 파일(`index.ts`)과 도구 명세 선언 파일(`skill.json`)을 병합 등록.
+* **내장 원자적 도구**:
+  - **`file`**: `readFileAsync`, `writeFileAsync`, `appendFileAsync`, `deleteFileAsync`, `fileExistsAsync` 등 경로 격리 비동기 파일 I/O.
+  - **`shell`**: `executeCommandAsync`, `executeCommand` (백그라운드 프로세스, 타임아웃, 비동기 세션 제어).
+  - **`editor`**: `grepSearchAsync`, `replaceInFileAsync`, `executeSnippetAsync` (정밀 검색 및 퍼지 코드 패처, 인라인 REPL).
+  - **`git`**: `getStatusAsync`, `commitAsync` (`--no-gpg-sign`), `getDiffAsync`, `getLogAsync`, `createBranchAsync`.
+  - **`web`**: `searchWebAsync`, `fetchUrlContentAsync`, `downloadFileAsync` (실시간 검색 및 스크래핑).
+  - **`system`**: `getDiagnosticsAsync`, `checkPortAsync`, `checkDependenciesAsync` (환경 진단).
 * **표준 JSON Schema**:
-  - 각 스킬은 `skill.json`을 통해 파라미터 타입, 필수값, 설명을 명시하여 모델의 파라미터 환각을 최소화.
+  - 각 도구는 `skill.json`을 도구 구현체와 함께 위치(Co-location)시켜 파라미터 타입, 필수값, 리스크 티어(`riskTier`)를 선언.
+* **하위 호환성 브릿지**:
+  - `src/skillbook.ts`를 제공하여 레거시 `require('../skillbook')` 호출과 100% 호환.
 
 ---
 
-### 3.7 Model Management (`models/`)
-* **`models/index.js` (`ModelManager`)**:
-  - 설정 파일 기반(`registry.json`)의 멀티 LLM 공급자 추상화 레이어.
+### 3.7 Model Management (`src/models/` & `config/models.json`)
+* **`src/models/index.ts` (`ModelManager`)**:
+  - 설정 파일 기반(`config/models.json`)의 멀티 LLM 공급자 추상화 레이어.
   - `setActiveModel(modelId)`로 런타임에 모델 전환 가능.
-* **`models/registry.json`**:
-  - `gemma4-31b` (Google GenAI)
-  - `gemini3-1-flash-lite` (Google GenAI)
-  - `gemma4-26b` (Google GenAI - Default)
-  - `nvidia-z-ai/glm-5.2` (NVIDIA NIM)
-  - `nvidia-deepseek-ai/deepseek-v4-pro` (NVIDIA NIM)
-* **어댑터 구조 (`models/providers/`)**:
-  - `google.js`: 최신 `@google/genai` SDK 사용, Vertex AI 및 일반 API Key 모드 지원.
-  - `nvidia.js`: OpenAI 호환 규격의 엔드포인트를 통한 NVIDIA NIM API 연동.
+  - 런타임 모델 CRUD 시 `writeJsonAtomic`으로 원자적 영속화 수행.
+* **`config/models.json`**:
+  - `default`: 기본 모델 ID (`gemma-4-26b`)
+  - `stages`: 단계별 모델 매핑 (`planner`, `worker`, `verifier`)
+  - `specialized`: 작업 특화 라우팅 (`image`, `coding`, `reasoning`, `fast`, `blender`)
+  - `endpoints`: Google GenAI, OpenRouter, OpenAI, NVIDIA NIM, Ollama API 설정
+* **어댑터 구조 (`src/models/providers/`)**:
+  - `google.ts`: 최신 `@google/genai` SDK 사용, Vertex AI 및 일반 API Key 모드 지원.
+  - `openai.ts`: OpenAI 및 호환 규격(OpenRouter, NVIDIA NIM, Ollama) 엔드포인트 연동.
 
 ---
 
@@ -221,7 +232,7 @@ flowchart TD
 
 ---
 
-### 3.10 CLI & UI Interface (`src/cli/`)
+### 3.10 CLI & UI Interface (`src/cli/`, `src/server/`)
 * **`src/cli/main.ts`**:
   - 대화형 CLI 메인 루프 (Readline 기반).
   - 슬래시 명령어(`/`) 감지 및 Runner 핸들러 위임.
@@ -229,6 +240,29 @@ flowchart TD
   - 선택형 `/setup`, `/key`, `/preset`, `/pipeline`, `/specialize` 등 현대적 CLI 커맨드 및 `/help` 카테고리 매뉴.
 * **`src/cli/ui.ts`**:
   - ANSI 색상 기반의 터미널 가독성 향상 헬퍼 (스피너, Thinking 알림, 실행 결과 포맷팅 등).
+* **`src/server/server.ts` & `src/server/web/`**:
+  - Web UI SPA 대시보드 및 REST API / SSE 스트리밍 게이트웨이 (`http://localhost:3199`).
+
+---
+
+### 3.11 Type System (`types/`)
+* **루트 전용 타입 정의 레이어 (`types/`)**:
+  - `src/` 외부 루트 디렉터리에 위치하여 소스 빌드 산출물과 완전 격리.
+  - `types/session.d.ts`: 세션, 컨텍스트 레이어, 워킹 메모리, 히스토리 DTO 정의.
+  - `types/harness.d.ts`: Harness² 8대 컴포넌트(c1..c8) 및 프로파일 인터페이스.
+  - `types/protocol.d.ts`: XML 프로토콜 v2.0.0 요청/응답 스키마.
+  - `types/skill.d.ts`: 표준 스킬 및 메타데이터 타입 규격.
+  - `types/index.d.ts`: 통합 re-export 진입점. `tsconfig.json` path mapping(`"types": ["types/index.d.ts"]`)을 통해 전체 모듈에서 `from 'types'`로 단일 참조.
+
+---
+
+### 3.12 Centralized Paths & Atomic File I/O
+* **`src/infra/paths.ts` (`PATHS`)**:
+  - 상위 탐색(`findProjectRoot`)으로 패키지 루트를 동적 감지하여 `../../` 상대경로 하드코딩 완전 제거.
+  - `.brain`, `data`, `config`, `profiles`, `types`, `skills` 등 시스템 전반의 단일 진실 공급원(Single Source of Truth) 역할.
+* **`src/infra/fs-utils.ts`**:
+  - Windows 파일 락(`EPERM`) 방어 로직이 내장된 원자적 JSON 쓰기(`writeJsonAtomic`).
+  - 안전한 디렉터리 보장(`ensureDir`), 안전한 읽기(`readJson`), JSON 복제/파싱 유틸리티 통합.
 
 ---
 

@@ -8,7 +8,7 @@ import os from 'os';
 import logger from '../../infra/log';
 import PATHS from '../../infra/paths';
 import FlagParser from '../utils/flag-parser';
-import type { StandardSkill, StandardSkillMetadata, Session } from '../../types';
+import type { StandardSkill, StandardSkillMetadata, Session } from 'types';
 
 export interface ParseSkillResult {
   metadata: StandardSkillMetadata;

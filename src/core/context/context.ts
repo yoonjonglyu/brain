@@ -4,7 +4,7 @@
 // 중복 경로 제거: context.layer + context.cache 로 통합
 
 import { buildContextLayerXml } from '../../protocol/builder';
-import type { Session, SessionContext, ContextLayer } from '../../types';
+import type { Session, SessionContext, ContextLayer } from 'types';
 
 export interface ContextCache {
   taskGoal: string;

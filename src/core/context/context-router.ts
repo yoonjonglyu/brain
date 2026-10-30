@@ -5,7 +5,7 @@
 import roleManager from '../../roles';
 import skillLoader from '../skills/skill-loader';
 import { FlagParser } from '../utils/flag-parser';
-import type { Session, ContextPlan, StandardSkill } from '../../types';
+import type { Session, ContextPlan, StandardSkill } from 'types';
 
 export type { ContextPlan, StandardSkill };
 

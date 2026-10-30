@@ -2,7 +2,7 @@
 // TypeScript 네이티브 실행 및 Wave 1, 2, 3 마이그레이션 모듈 종합 검증
 
 import assert from 'assert';
-import type { Session, AgentProfile, StandardSkill, ContextPlan } from '../src/types';
+import type { Session, AgentProfile, StandardSkill, ContextPlan } from '../types';
 import skillLoader from '../src/core/skills/skill-loader';
 import skillInstaller from '../src/core/skills/skill-installer';
 import contextRouter from '../src/core/context/context-router';

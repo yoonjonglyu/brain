@@ -9,7 +9,7 @@ import logger from '../../infra/log';
 import modelManager from '../../models';
 import configManager from '../../infra/config';
 import { FlagParser } from '../utils/flag-parser';
-import type { Session, ConversationHistoryItem } from '../../types';
+import type { Session, ConversationHistoryItem } from 'types';
 
 export interface BudgetConfig {
   defaultContextWindow: number;

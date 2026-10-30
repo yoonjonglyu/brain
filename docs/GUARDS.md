@@ -2,13 +2,13 @@
 
 The `guards` system enforces constraints on the LLM's behavior, output format, and execution safety.
 
-## Guardrail Files (`guards/*.md`)
+## Guardrail Files (`config/guards/*.md`)
 - `safety.md`: Core system security mandate (Path traversal, forbidden commands, credential masking, jailbreak defense).
 - `agent.md`: Brain Agent XML Protocol v2.0.0 specification (`<agent_response>`, `<tool_call>`, etc.).
 - `coding.md`: Coding quality and modification integrity rules.
 
 ## Adding a Guardrail
-1. Create a new `.md` file in `guards/` (e.g., `coding.md`).
+1. Create a new `.md` file in `config/guards/` (e.g., `coding.md`).
 2. Write rules clearly using Markdown.
 3. Access it using `guardManager.getGuard('coding')`.
 4. Role-specific additional guards can be configured in `config/harness-policy.json`.

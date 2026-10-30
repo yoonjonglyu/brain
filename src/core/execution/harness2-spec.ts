@@ -2,7 +2,7 @@
 // Google Research Harness² Architecture: 8 Editable Harness Components (c1..c8)
 // & "Omitted-is-Inherited" Differential Inheritance Engine
 
-import type { AgentProfile, SessionContext } from '../../types';
+import type { AgentProfile, SessionContext } from 'types';
 
 export interface HarnessSpecData {
   c1_prompt?: string;

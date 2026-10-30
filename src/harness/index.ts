@@ -8,7 +8,7 @@ import budgetManager from '../core/context/budget';
 import { buildHarnessInterceptionXml } from '../protocol/builder';
 import PATHS from '../infra/paths';
 import { readJson } from '../infra/fs-utils';
-import type { Session } from '../types';
+import type { Session } from 'types';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const modelManager = require('../models');

@@ -23,7 +23,7 @@ import {
 import artifactManager from '../memory/artifact-manager';
 import orchestrator from '../skills/orchestrator';
 import FlagParser from '../utils/flag-parser';
-import type { Session, EngineResult, ExecutionStats } from '../../types';
+import type { Session, EngineResult, ExecutionStats } from 'types';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const skillRegistry = require('../../agent-tools');

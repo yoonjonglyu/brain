@@ -1,7 +1,7 @@
 // cache/index.ts
 import logger from '../log';
 import { escapeXml, safeCDATA } from '../../protocol/parser';
-import type { Session } from '../../types';
+import type { Session } from 'types';
 
 export interface TaskContextCache {
   taskGoal: string;

@@ -90,4 +90,15 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
    - 자연어 질의 및 `[skill:name]` 태그 기반 Zero-Turn JIT 스킬 감지 및 프롬프트 주입 (`<active_skill>`)
    - 비활성 스킬 생태계 카탈로그 자동 인덱싱 (`<available_skills_catalog>`)
    - 5대 표준 빌트인 스킬 구축 (`code-edit`, `task-planner`, `git-workflow`, `system-diagnostics`, `code-review`)
-   - 레거시 템플릿과의 100% 하위 호환 폴백 지원 및 토큰 2,100대 유지 검증 (`scripts/test_skill_ecosystem.js`)
+   - 레거시 템플릿과의 100% 하위 호환 폴백 지원 및 토큰 2,100대 유지 검증 (`tests/test_skill_ecosystem.js`)
+
+11. **Phase 11: Full TypeScript 100% Migration (Completed ✅)**
+   - 하네스, 코어 엔진, 세션, 프롬프트, 도구, CLI 전 계층의 순수 TypeScript 마이그레이션 (`src/**/*.ts`).
+   - 정적 타입 검사(`tsc --noEmit`) 0 오류 달성 및 `types/` 전용 d.ts 규격 정립.
+
+12. **Phase 12: Clean Architecture & Subsystem Isolation (Completed ✅)**
+   - **외부 설정 분리 (`config/`)**: 보안 정책(`harness-policy.json`), 모델 레지스트리(`models.json`), 역할 정의(`roles/*.json`), 가드레일 마크다운(`guards/*.md`)을 `src/` 외부로 분리.
+   - **에이전트 도구 일원화 (`src/agent-tools/`)**: 스킬북(`skillbook`)을 `agent-tools`로 개명하고 도구 로직(`index.ts`)과 파라미터 스키마(`skill.json`)를 동봉(Co-location).
+   - **루트 타입 분리 (`types/`)**: `src/types/`를 루트 `types/`로 추출하여 소스 트리와 완전 격리.
+   - **중앙 집중식 인프라**: `src/infra/paths.ts` 동적 루트 감지 및 `src/infra/fs-utils.ts` Windows-Safe 원자적 파일 쓰기.
+   - **테스트 격리 (`tests/`)**: 모든 검증 테스트(22개 스위트)를 `tests/`로 이동.

@@ -2,6 +2,7 @@
 import fs from 'fs';
 import path from 'path';
 import config from '../config';
+import PATHS from '../paths';
 
 export interface LogEntry {
   timestamp: string;
@@ -32,7 +33,7 @@ export class ObservabilityLogger {
   public enableConsole: boolean;
 
   constructor() {
-    this.baseLogDir = path.join(__dirname, 'data', 'logs');
+    this.baseLogDir = PATHS.logs;
     this.auditLogPath = null;
     this.activeContext = {};
 

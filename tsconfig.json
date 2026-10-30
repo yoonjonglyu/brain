@@ -15,7 +15,9 @@
     "paths": {
       "@brain/*": ["src/*"],
       "@core/*": ["src/core/*"],
-      "@infra/*": ["src/infra/*"]
+      "@infra/*": ["src/infra/*"],
+      "types": ["types/index.d.ts"],
+      "types/*": ["types/*"]
     },
     "types": ["node"]
   },
@@ -23,6 +25,7 @@
     "src/**/*",
     "tests/**/*",
     "scripts/**/*",
+    "types/**/*",
     "index.ts"
   ],
   "exclude": [

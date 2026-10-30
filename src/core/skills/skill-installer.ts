@@ -12,7 +12,7 @@ import { URL } from 'url';
 import skillLoader from './skill-loader';
 import logger from '../../infra/log';
 import PATHS from '../../infra/paths';
-import type { StandardSkillMetadata } from '../../types';
+import type { StandardSkillMetadata } from 'types';
 
 export type SkillScope = 'local' | 'global' | 'project';
 

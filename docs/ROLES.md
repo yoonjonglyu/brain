@@ -4,18 +4,21 @@ The `roles` system manages the personas and personas' instructions for the LLM. 
 
 ## Directory Structure
 ```text
-roles/
-├── index.js          # RoleManager: Loader for role configurations
-└── [role-name]       # Individual role definitions
-  └── config.json
+src/roles/
+└── index.ts          # RoleManager: Loader and validator for role configurations
+config/roles/         # External role definitions
+├── coder.json
+├── designer.json
+├── manager.json
+└── tester.json
 ```
 
 ## Adding a New Role
-1. Create a new `[role-name]` folder in `roles/` (e.g., `analyst`).
+1. Create a new `[role-name].json` file in `config/roles/` (e.g., `analyst.json`).
 2. Define the role structure:
    ```json
    {
-     "name": "Data Analyst",
+     "name": "analyst",
      "instruction": "You are a senior data analyst. Interpret data with critical thinking.",
      "context": "Focus on identifying trends and anomalies.",
      "skills": [

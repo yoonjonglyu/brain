@@ -23,16 +23,16 @@ Google Research의 **Harness²** 8대 컴포넌트(`c4` Skills, `c5` Tool Guidan
 ## 📂 디렉토리 구조 및 확장 규약
 
 ```text
-skillbook/
-├── index.js          # 자동 디렉토리 스캐너 및 동적 바인딩 진입점
-├── [skill-name]/     # 개별 독립 스킬 모듈
-│   ├── index.js      # 실행 함수 구현체 (Async 함수 모음)
+src/agent-tools/
+├── index.ts          # 자동 디렉토리 스캐너 및 동적 바인딩 진입점
+├── [tool-name]/      # 개별 독립 도구 모듈
+│   ├── index.ts      # 실행 함수 구현체 (Async 함수 모음)
 │   └── skill.json    # JSON Schema 기반 LLM 파라미터 명세 및 Risk Tier
 ```
 
-### 새로운 스킬 추가 3단계:
-1. `skillbook/<스킬명>/` 디렉토리 생성
-2. `index.js`에 비즈니스 로직 작성 후 `module.exports`
+### 새로운 도구 추가 3단계:
+1. `src/agent-tools/<도구명>/` 디렉토리 생성
+2. `index.ts`에 비즈니스 로직 작성 후 `export default`
 3. `skill.json`에 함수 설명, 위험도(`riskTier`), 인자 스키마 정의 ➔ 시스템 기동 시 자동 등록
 
 ---
@@ -50,7 +50,7 @@ skillbook/
 ## 🧪 검증 테스트
 모든 스킬의 동작 무결성은 전용 테스트 스위트로 지속 검증됩니다:
 ```bash
-node scripts/test_skills_suite.js
+node tests/test_skills_suite.js
 ```
 - Editor (Grep 검색, 인플레이스 패치, JS/Python REPL) 검증
 - Git (Status, Log, Diff, Branch, 자동 커밋) 검증

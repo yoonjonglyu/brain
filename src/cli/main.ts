@@ -6,7 +6,7 @@ import readline from 'readline';
 import runner from '../core/execution/runner';
 import config from '../infra/config';
 import FlagParser from '../core/utils/flag-parser';
-import type { Session, EngineResult } from '../types';
+import type { Session, EngineResult } from 'types';
 
 import stateManager from '../infra/state';
 import ui from './ui';

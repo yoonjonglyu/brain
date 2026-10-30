@@ -12,7 +12,7 @@ import engine from './engine';
 import orchestrator from '../skills/orchestrator';
 import outputInterceptor from '../../guards/output-interceptor';
 import FlagParser from '../utils/flag-parser';
-import type { Session, EngineResult } from '../../types';
+import type { Session, EngineResult } from 'types';
 import type { ProgressCallback } from './engine';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires

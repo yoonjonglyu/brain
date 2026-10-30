@@ -5,7 +5,7 @@
 import logger from '../../infra/log';
 import HarnessSpec, { HarnessSpecData } from './harness2-spec';
 import domainLibrary, { DomainLibrary } from '../memory/domain-library';
-import type { Session, EngineResult } from '../../types';
+import type { Session, EngineResult } from 'types';
 
 export interface ProposeResult {
   domain: string;

@@ -4,7 +4,7 @@ import path from 'path';
 import config from '../config';
 import logger from '../log';
 import { ensureDir, readJson, writeJsonAtomic } from '../fs-utils';
-import type { Session } from '../../types';
+import type { Session } from 'types';
 
 export class StateManager {
   public stateDir: string;
