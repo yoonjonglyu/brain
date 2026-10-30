@@ -356,6 +356,8 @@ function updateHeroDescription(profileId) {
     profileDesc.innerHTML = '현재 <strong>Reviewer 프로파일</strong>이 활성화되어 있습니다. 코드 결함 검증, 테스트 생성 및 보안 감사를 전담합니다.';
   } else if (profileId === 'game-developer') {
     profileDesc.innerHTML = '현재 <strong>Game Developer 프로파일</strong>이 활성화되어 있습니다. 3D Blender Python 샌드박스와 게임 에셋 파이프라인을 자율 구동합니다.';
+  } else if (profileId.startsWith('character-')) {
+    profileDesc.innerHTML = `현재 <strong>캐릭터 페르소나 (${escapeHtml(profileId)})</strong>가 활성화되어 있습니다. 몰입형 캐릭터 롤플레잉 및 대화가 진행됩니다.`;
   } else {
     profileDesc.innerHTML = '현재 <strong>Developer 프로파일</strong>이 활성화되어 있습니다. 7대 통합 스킬북(web, git, editor, system, blender, file, shell)을 활용한 자율 코딩을 수행할 수 있습니다.';
   }

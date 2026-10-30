@@ -52,7 +52,16 @@ export class ProfileOrchestrator {
   }
 
   listProfiles(): AgentProfile[] {
-    return Array.from(this.profilesCache.values());
+    const list = Array.from(this.profilesCache.values());
+    const canonicalOrder = ['architect', 'chat', 'developer', 'game-developer', 'reviewer'];
+    return list.sort((a, b) => {
+      const idxA = canonicalOrder.indexOf(a.profileId);
+      const idxB = canonicalOrder.indexOf(b.profileId);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return a.profileId.localeCompare(b.profileId);
+    });
   }
 
   getProfile(profileId: string): AgentProfile | null {
@@ -88,12 +97,14 @@ export class ProfileOrchestrator {
     session.profile.skills = profile.skills || profile.tools || [];
     session.profile.standardSkills = profile.standardSkills || [];
     session.profile.defaultSkill = profile.defaultSkill || profile.defaultTemplate || '';
+    session.profile.character = profile.character;
 
     if (!session.context) session.context = {};
     session.context.role = profile.profileId;
     session.context.currentRole = profile.profileId;
     session.context.instruction = profile.instruction || '';
     session.context.context = profile.context || '';
+    session.context.character = profile.character;
     session.context.template = profile.defaultSkill || profile.defaultTemplate || '';
     session.context.currentTemplate = profile.defaultSkill || profile.defaultTemplate || '';
     session.context.defaultSkill = profile.defaultSkill || profile.defaultTemplate || '';
@@ -125,10 +136,16 @@ export class ProfileOrchestrator {
 
     // 2. 턴 히스토리에 프로파일 전환 안내 마커 기록
     if (Array.isArray(session.history)) {
+      const boundProfile = this.getProfile(newProfileId);
+      const greeting = boundProfile?.character?.greeting;
+      const switchMsg = greeting
+        ? `${greeting}\n\n*(프로파일이 '${newProfileId}'(으)로 전환되었습니다.)*`
+        : `프로파일이 '${newProfileId}'(으)로 전환되었습니다. 이전 작업 맥락을 유지한 채 계속 진행합니다.`;
+
       session.history.push({
         turn: session.history.length + 1,
         input: `[SYSTEM: Profile switched to '${newProfileId}']`,
-        output: `<agent_response><final_response>프로파일이 '${newProfileId}'(으)로 전환되었습니다. 이전 작업 맥락을 유지한 채 계속 진행합니다.</final_response></agent_response>`,
+        output: `<agent_response><final_response>${switchMsg}</final_response></agent_response>`,
         timestamp: new Date().toISOString(),
       });
     }

@@ -58,6 +58,14 @@ export interface AgentProfile {
   runtime?: RuntimeOptions;
   maxIterations?: number;
   streamEnabled?: boolean;
+  character?: {
+    greeting?: string;
+    scenario?: string;
+    examples?: string[];
+    mood?: string;
+    affinity?: number;
+    [key: string]: any;
+  };
 }
 
 export interface ContextPlan {

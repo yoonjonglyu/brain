@@ -18,6 +18,7 @@ export const RoleSchema = z.object({
     language: z.string().default('ko'),
     thinkingStyle: z.string().default('chain-of-thought'),
   }).default({} as any),
+  character: z.any().optional(),
 });
 
 export type RoleConfig = z.infer<typeof RoleSchema>;
@@ -63,6 +64,7 @@ export class RoleManager {
           language: profile.traits?.language || 'ko',
           thinkingStyle: profile.traits?.thinkingStyle || 'chain-of-thought',
         },
+        character: profile.character,
       };
       this.cache.set(name, roleConfig);
       return roleConfig;

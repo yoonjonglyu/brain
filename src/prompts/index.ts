@@ -242,6 +242,15 @@ export class PromptBook {
     const targetDomain = domainLibrary.detectDomain(userInput);
     const domainLessonsXml = (plan.tier > 0) ? domainLibrary.buildXmlGuidance(targetDomain, 2) : '';
 
+    // 4.7 캐릭터 및 프로파일 제약사항/시나리오 빌드
+    const characterScenario = role.character?.scenario ? `    <scenario>${escapeXml(role.character.scenario)}</scenario>` : '';
+    const characterExamples = Array.isArray(role.character?.examples) && role.character.examples.length > 0
+      ? `    <dialogue_examples>\n      ${role.character.examples.map((ex: string) => `<example>${escapeXml(ex)}</example>`).join('\n      ')}\n    </dialogue_examples>`
+      : '';
+    const roleConstraints = Array.isArray(role.constraints) && role.constraints.length > 0
+      ? `    <constraints>\n${role.constraints.map((c: string) => `      <constraint>${escapeXml(c)}</constraint>`).join('\n')}\n    </constraints>`
+      : '';
+
     // 5. 순수 XML 시스템 및 유저 메시지 빌드
     const systemParts = [
       '<system>',
@@ -251,6 +260,9 @@ export class PromptBook {
       `    <name>${escapeXml(role.name || roleName)}</name>`,
       `    <instruction>${escapeXml(role.instruction)}</instruction>`,
       role.context ? `    <context>${escapeXml(role.context)}</context>` : '',
+      roleConstraints,
+      characterScenario,
+      characterExamples,
       '  </role>',
       `  ${skillLibraryXml}`,
       activeSkillXml,
