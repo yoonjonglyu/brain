@@ -6,11 +6,11 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const longTermMemory = require('../core/long-term-memory');
-const promptBook = require('../prompts');
-const runner = require('../core/runner');
-const engine = require('../core/engine');
-const cacheManager = require('../cache');
+const longTermMemory = require('../src/core/memory/long-term-memory');
+const promptBook = require('../src/prompts');
+const runner = require('../src/core/execution/runner');
+const engine = require('../src/core/execution/engine');
+const cacheManager = require('../src/infra/cache');
 
 async function testLongTermMemory() {
   console.log('\n--- 1. Testing Persistent Long-Term Memory (core/long-term-memory.js) ---');

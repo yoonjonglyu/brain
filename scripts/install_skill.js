@@ -4,8 +4,8 @@
 
 'use strict';
 
-const installer = require('../core/skill-installer');
-const skillLoader = require('../core/skill-loader');
+const installer = require('../src/core/skills/skill-installer');
+const skillLoader = require('../src/core/skills/skill-loader');
 
 async function main() {
   const args = process.argv.slice(2);

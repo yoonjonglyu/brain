@@ -4,10 +4,10 @@
 'use strict';
 
 const assert = require('assert');
-const skillLoader = require('../core/skill-loader');
-const contextRouter = require('../core/context-router');
-const promptBook = require('../prompts');
-const budget = require('../core/budget');
+const skillLoader = require('../src/core/skills/skill-loader');
+const contextRouter = require('../src/core/context/context-router');
+const promptBook = require('../src/prompts');
+const budget = require('../src/core/context/budget');
 
 async function runTests() {
   console.log('🧪 [Test Suite] Starting Skill Ecosystem & JIT Prompt Assembly Verification...\n');

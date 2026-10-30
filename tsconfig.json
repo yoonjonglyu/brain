@@ -21,13 +21,8 @@
   },
   "include": [
     "src/**/*",
-    "core/**/*",
-    "types/**/*",
-    "protocol/**/*",
-    "skillbook/**/*",
-    "prompts/**/*",
-    "models/**/*",
-    "scripts/**/*"
+    "scripts/**/*",
+    "index.ts"
   ],
   "exclude": [
     "node_modules",

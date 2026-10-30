@@ -364,7 +364,7 @@ export async function executeSnippetAsync(language: string, code: string, timeou
  * 5. 정적 스크래치 파일 생성 (Antigravity Scratchpad)
  */
 export async function writeScratchAsync(filename: string, content: string): Promise<any> {
-  const artifactManager = require('../../core/artifact-manager');
+  const artifactManager = require('../../core/memory/artifact-manager');
   const fullPath = artifactManager.createScratchFile(filename, content);
   return {
     success: true,
@@ -377,7 +377,7 @@ export async function writeScratchAsync(filename: string, content: string): Prom
  * 6. 정적 스크래치 파일 정리/삭제
  */
 export async function cleanScratchAsync(filename: string | null = null): Promise<any> {
-  const artifactManager = require('../../core/artifact-manager');
+  const artifactManager = require('../../core/memory/artifact-manager');
   if (filename) {
     const success = artifactManager.cleanupScratchFile(filename);
     return { success, file: filename };

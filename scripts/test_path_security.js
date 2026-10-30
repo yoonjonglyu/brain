@@ -5,11 +5,11 @@
 
 const assert = require('assert');
 const path = require('path');
-const pathGuard = require('../guards/path-guard');
-const fileSkill = require('../skillbook/file');
-const editorSkill = require('../skillbook/editor');
-const shellSkill = require('../skillbook/shell');
-const engine = require('../core/engine');
+const pathGuard = require('../src/guards/path-guard');
+const fileSkill = require('../src/skillbook/file');
+const editorSkill = require('../src/skillbook/editor');
+const shellSkill = require('../src/skillbook/shell');
+const engine = require('../src/core/execution/engine');
 
 async function testPathGuardUnit() {
   console.log('\n--- 1. Testing OS System Directory Protection & Cross-Drive Workspaces ---');

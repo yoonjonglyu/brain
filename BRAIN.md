@@ -221,22 +221,14 @@ flowchart TD
 
 ---
 
-### 3.10 CLI & UI Interface (`src/`)
-* **`src/main.js`**:
+### 3.10 CLI & UI Interface (`src/cli/`)
+* **`src/cli/main.ts`**:
   - 대화형 CLI 메인 루프 (Readline 기반).
-  - **슬라이딩 윈도우 인젝션**: 최신 3턴의 대화 히스토리를 요약/결합하여 프롬프트에 동적 전달.
-  - 슬래시 명령어(`/`) 감지 및 라우팅.
-* **`src/cli-handlers.js`**:
-  - `/clear`: 현재 세션 대화 초기화.
-  - `/persona [list|role|template|plan]`: 페르소나 설정 및 플랜 모드 토글.
-  - `/model [list|modelId]`: 활성 LLM 모델 변경.
-  - `/status`: 현재 세션의 역할, 템플릿, 모델, 플랜 모드 상태 출력.
-  - `/session [list|id|delete <id>]`: 세션 목록 조회 및 세션 전환/삭제.
-  - `/init`: 시스템 모듈 전체 재초기화.
-  - `/gate [create|approve|reject|status|list|delete]`: 배포 게이트웨이 직접 제어.
-  - `/help`: 사용 가능한 커맨드 목록 제공.
-* **`src/ui.js`**:
-  - ANSI 색상 기반의 터미널 가독성 향상 헬퍼 (Thinking 알림, 실행 결과 포맷팅 등).
+  - 슬래시 명령어(`/`) 감지 및 Runner 핸들러 위임.
+* **`src/cli/cli-handlers.ts`**:
+  - 선택형 `/setup`, `/key`, `/preset`, `/pipeline`, `/specialize` 등 현대적 CLI 커맨드 및 `/help` 카테고리 매뉴.
+* **`src/cli/ui.ts`**:
+  - ANSI 색상 기반의 터미널 가독성 향상 헬퍼 (스피너, Thinking 알림, 실행 결과 포맷팅 등).
 
 ---
 

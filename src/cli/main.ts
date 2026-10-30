@@ -47,7 +47,8 @@ export const main = async (): Promise<void> => {
     // 1. brain serve
     if (subCmd === 'serve' || subCmd === 'web') {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const BrainServer = require('./server');
+      const serverMod = require('../server/server');
+      const BrainServer = serverMod.BrainServer || serverMod.default || serverMod;
       const port = parseInt(args[1], 10) || Number(process.env.PORT) || 3000;
       const srv = new BrainServer(port);
       await srv.start();
@@ -56,7 +57,7 @@ export const main = async (): Promise<void> => {
 
     // 2. brain gateway [start|stop|status|restart]
     if (subCmd === 'gateway') {
-      require('../scripts/run_gateway');
+      require('../../scripts/run_gateway');
       return;
     }
 
@@ -79,7 +80,7 @@ export const main = async (): Promise<void> => {
   ctx.session = await runner.initialize();
 
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const assistant = require('../core/assistant');
+  const assistant = require('../core/tasks/assistant');
   assistant.startWorker(runner);
 
   const rl = readline.createInterface({

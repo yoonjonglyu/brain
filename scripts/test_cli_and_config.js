@@ -3,9 +3,9 @@
 
 'use strict';
 const assert = require('assert');
-const runner = require('../core/runner');
-const modelManager = require('../models');
-const config = require('../config');
+const runner = require('../src/core/execution/runner');
+const modelManager = require('../src/models');
+const config = require('../src/infra/config');
 
 async function testCliAndConfig() {
   console.log('🧪 [Test Suite] Starting Modernized CLI, Choice-based Setup, Model CRUD & Config Tests...\n');

@@ -3,12 +3,12 @@
 // 통합 하네스(core/runner) 및 HITL 승인 브로커 연동 (텔레그램, IPC, 멀티 채널)
 
 import path from 'path';
-import runner from '../core/runner';
-import HarnessGateway from '../gateway';
-import config from '../config';
-import stateManager from '../state';
-import logger from '../log';
-import assistant from '../core/assistant';
+import runner from './core/execution/runner';
+import HarnessGateway from './gateway/index';
+import config from './infra/config';
+import stateManager from './infra/state';
+import logger from './infra/log';
+import assistant from './core/tasks/assistant';
 
 export async function main(): Promise<void> {
   console.log('🚀 [Gateway Runner] Starting Brain Harness Gateway Daemon (v2.0)...');

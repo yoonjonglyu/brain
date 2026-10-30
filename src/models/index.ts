@@ -704,7 +704,7 @@ export class ModelManager {
     }
 
     // 토큰 메트릭 정규화 (모델 제공 토큰 또는 정확한 토큰 추정치 산출)
-    const budgetManager = require('../core/budget');
+    const budgetManager = require('../core/context/budget');
     const promptTokens = (tokens && tokens.prompt) ? tokens.prompt : budgetManager.estimateTokens(prompt + (options.system || ''));
     const completionTokens = (tokens && tokens.completion) ? tokens.completion : budgetManager.estimateTokens(text);
     const totalTokens = (tokens && tokens.total) ? tokens.total : (promptTokens + completionTokens);

@@ -1,8 +1,8 @@
 // scripts/test_gateway_v2.js
 'use strict';
 const assert = require('assert');
-const runner = require('../core/runner');
-const stateManager = require('../state');
+const runner = require('../src/core/execution/runner');
+const stateManager = require('../src/infra/state');
 
 async function testGatewayV2Integration() {
   console.log('🧪 [Test Suite] Starting Gateway v2.0 Architecture Tests...\n');

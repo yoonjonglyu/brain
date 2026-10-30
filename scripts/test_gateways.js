@@ -4,10 +4,10 @@
 'use strict';
 const assert = require('assert');
 const http = require('http');
-const BrainServer = require('../src/server');
-const handlers = require('../src/cli-handlers');
-const runner = require('../core/runner');
-const stateManager = require('../state');
+const BrainServer = require('../src/server/server');
+const handlers = require('../src/cli/cli-handlers');
+const runner = require('../src/core/execution/runner');
+const stateManager = require('../src/infra/state');
 
 function fetchJson(url, options = {}) {
   return new Promise((resolve, reject) => {

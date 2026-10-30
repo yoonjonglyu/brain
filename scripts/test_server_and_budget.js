@@ -6,9 +6,9 @@
 'use strict';
 const assert = require('assert');
 const http = require('http');
-const budgetManager = require('../core/budget');
-const promptBook = require('../prompts');
-const BrainServer = require('../src/server');
+const budgetManager = require('../src/core/context/budget');
+const promptBook = require('../src/prompts');
+const BrainServer = require('../src/server/server');
 
 async function makeRequest(port, path, method = 'GET', body = null) {
   return new Promise((resolve, reject) => {

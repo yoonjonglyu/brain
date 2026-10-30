@@ -8,7 +8,7 @@ const fs = require('fs');
 async function runSkillsTestSuite() {
   console.log('🧪 [Test Suite] Starting Comprehensive Skills Verification (Harness2 & Hermes)\n');
 
-  const skills = require('../skillbook');
+  const skills = require('../src/skillbook');
 
   // Test 1: Editor Skill (grepSearch, replaceInFile, executeSnippet)
   console.log('  📝 1. Testing skillbook/editor...');

@@ -4,9 +4,9 @@
 'use strict';
 
 const assert = require('assert');
-const runner = require('../core/runner');
-const domainLibrary = require('../core/domain-library');
-const promptBook = require('../prompts');
+const runner = require('../src/core/execution/runner');
+const domainLibrary = require('../src/core/memory/domain-library');
+const promptBook = require('../src/prompts');
 
 async function testAutonomousGrowth() {
   console.log('🧪 [Test Suite] Starting Autonomous Agent Growth Loop Verification...\n');

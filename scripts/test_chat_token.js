@@ -1,6 +1,6 @@
 // scripts/test_chat_token.js
 'use strict';
-const BrainServer = require('../src/server');
+const BrainServer = require('../src/server/server');
 const http = require('http');
 
 async function testChatTokens() {

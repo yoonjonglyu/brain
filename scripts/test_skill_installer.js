@@ -8,9 +8,9 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const installer = require('../core/skill-installer');
-const skillLoader = require('../core/skill-loader');
-const runner = require('../core/runner');
+const installer = require('../src/core/skills/skill-installer');
+const skillLoader = require('../src/core/skills/skill-loader');
+const runner = require('../src/core/execution/runner');
 
 async function runTests() {
   console.log('🧪 [Test Suite] Skill Package Installer & Downloader Verification\n');

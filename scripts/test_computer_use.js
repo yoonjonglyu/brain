@@ -10,7 +10,7 @@ const fs = require('fs');
 async function runComputerUseSuite() {
   console.log('🖥️ [Computer Use Suite] Starting Antigravity OS & Task Skills Verification\n');
 
-  const skills = require('../skillbook');
+  const skills = require('../src/skillbook');
 
   // ==========================================
   // 1. File Skill: Line ranges & Find Files

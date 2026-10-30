@@ -209,8 +209,8 @@ export class BrainServer {
     // ── Google Research Harness² API Routes ─────────────────────────────────
     // GET /v1/harness2/status
     if (pathname === '/v1/harness2/status' && method === 'GET') {
-      const domainLib = require('../core/domain-library');
-      const spec = require('../core/harness2-spec');
+      const domainLib = require('../core/memory/domain-library');
+      const spec = require('../core/execution/harness2-spec');
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         success: true,
@@ -223,7 +223,7 @@ export class BrainServer {
 
     // GET /v1/harness2/domains
     if (pathname === '/v1/harness2/domains' && method === 'GET') {
-      const domainLib = require('../core/domain-library');
+      const domainLib = require('../core/memory/domain-library');
       const domains = Array.from((domainLib.cache?.entries() || []) as [string, any][]).map(([name, data]) => ({
         name,
         lessonsCount: (data.lessons || []).length,
@@ -236,7 +236,7 @@ export class BrainServer {
 
     // GET /v1/harness2/guidance
     if (pathname === '/v1/harness2/guidance' && method === 'GET') {
-      const domainLib = require('../core/domain-library');
+      const domainLib = require('../core/memory/domain-library');
       const domain = (parsedUrl.query?.domain as string) || 'general';
       const guidance = domainLib.getDomainGuidance(domain, 20);
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -246,7 +246,7 @@ export class BrainServer {
 
     // POST /v1/harness2/reflect
     if (pathname === '/v1/harness2/reflect' && method === 'POST') {
-      const domainLib = require('../core/domain-library');
+      const domainLib = require('../core/memory/domain-library');
       const body = await this._parseJsonBody(req);
       const lesson = domainLib.reflect({
         taskPrompt: body.taskPrompt || body.lesson || '',
@@ -261,7 +261,7 @@ export class BrainServer {
 
     // POST /v1/projects/decompose (자율 장기 프로젝트 마일스톤 분해)
     if (pathname === '/v1/projects/decompose' && method === 'POST') {
-      const projectOrchestrator = require('../core/project-orchestrator');
+      const projectOrchestrator = require('../core/tasks/project-orchestrator');
       const body = await this._parseJsonBody(req);
       if (!body.goal) {
         res.writeHead(400, { 'Content-Type': 'application/json' });

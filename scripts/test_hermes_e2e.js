@@ -6,13 +6,13 @@ const assert = require('assert');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
-const runner = require('../core/runner');
-const assistant = require('../core/assistant');
-const BrainServer = require('../src/server');
-const editorSkill = require('../skillbook/editor');
-const { parseAgentXml, detectActionType } = require('../protocol/parser');
-const { buildToolFeedbackXml } = require('../protocol/builder');
-const stateManager = require('../state');
+const runner = require('../src/core/execution/runner');
+const assistant = require('../src/core/tasks/assistant');
+const BrainServer = require('../src/server/server');
+const editorSkill = require('../src/skillbook/editor');
+const { parseAgentXml, detectActionType } = require('../src/protocol/parser');
+const { buildToolFeedbackXml } = require('../src/protocol/builder');
+const stateManager = require('../src/infra/state');
 
 function fetchJson(url, options = {}) {
   return new Promise((resolve, reject) => {
@@ -45,7 +45,7 @@ function fetchJson(url, options = {}) {
   });
 }
 
-const modelManager = require('../models');
+const modelManager = require('../src/models');
 
 // E2E Fast Provider: 외부 무료 티어 429 쿼터에 영향받지 않는 초고속 결정론적 에이전트 프로바이더
 class FastE2EProvider {

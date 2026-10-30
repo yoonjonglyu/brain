@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { AssistantEngine } = require('../core/assistant.js');
+const { AssistantEngine } = require('../src/core/tasks/assistant');
 const fs = require('fs');
 const path = require('path');
 

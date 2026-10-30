@@ -5,10 +5,10 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { parseAgentXml, detectActionType, parseToolCall } = require('../protocol/parser');
-const { validate } = require('../protocol/validator');
-const { buildToolFeedbackXml } = require('../protocol/builder');
-const editorSkill = require('../skillbook/editor');
+const { parseAgentXml, detectActionType, parseToolCall } = require('../src/protocol/parser');
+const { validate } = require('../src/protocol/validator');
+const { buildToolFeedbackXml } = require('../src/protocol/builder');
+const editorSkill = require('../src/skillbook/editor');
 
 async function run() {
   console.log('🧪 [Test Suite] Starting Comprehensive Hermes Agent Architecture Verification...\n');

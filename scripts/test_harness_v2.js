@@ -8,11 +8,11 @@
 
 'use strict';
 const assert = require('assert');
-const runner = require('../core/runner');
-const orchestrator = require('../core/orchestrator');
-const stateManager = require('../state');
-const engine = require('../core/engine');
-const harness = require('../harness');
+const runner = require('../src/core/execution/runner');
+const orchestrator = require('../src/core/skills/orchestrator');
+const stateManager = require('../src/infra/state');
+const engine = require('../src/core/execution/engine');
+const harness = require('../src/harness');
 
 async function runTests() {
   console.log('🧪 [Test Suite] Starting Enterprise Harness v2.0 Integration Tests...\n');

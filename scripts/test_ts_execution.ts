@@ -2,19 +2,19 @@
 // TypeScript 네이티브 실행 및 Wave 1, 2, 3 마이그레이션 모듈 종합 검증
 
 import assert from 'assert';
-import type { Session, AgentProfile, StandardSkill, ContextPlan } from '../types';
-import skillLoader from '../core/skill-loader';
-import skillInstaller from '../core/skill-installer';
-import contextRouter from '../core/context-router';
-import domainLibrary from '../core/domain-library';
-import HarnessSpec from '../core/harness2-spec';
-import budgetManager from '../core/budget';
-import orchestrator from '../core/orchestrator';
-import longTermMemory from '../core/long-term-memory';
-import artifactManager from '../core/artifact-manager';
-import assistant from '../core/assistant';
-import projectOrchestrator from '../core/project-orchestrator';
-import modelManager from '../models';
+import type { Session, AgentProfile, StandardSkill, ContextPlan } from '../src/types';
+import skillLoader from '../src/core/skills/skill-loader';
+import skillInstaller from '../src/core/skills/skill-installer';
+import contextRouter from '../src/core/context/context-router';
+import domainLibrary from '../src/core/memory/domain-library';
+import HarnessSpec from '../src/core/execution/harness2-spec';
+import budgetManager from '../src/core/context/budget';
+import orchestrator from '../src/core/skills/orchestrator';
+import longTermMemory from '../src/core/memory/long-term-memory';
+import artifactManager from '../src/core/memory/artifact-manager';
+import assistant from '../src/core/tasks/assistant';
+import projectOrchestrator from '../src/core/tasks/project-orchestrator';
+import modelManager from '../src/models';
 
 console.log('🧪 [TypeScript Test Suite] Verifying Wave 1, 2, 3 Migrated TypeScript Modules...\n');
 
@@ -148,7 +148,7 @@ console.log(`   ✅ core/assistant.ts & project-orchestrator.ts verified (${deco
 
 // 12. protocol/parser.ts 검증
 console.log('\n▶ 12. Testing protocol/parser.ts...');
-const { escapeXml, safeCDATA, parseAgentXml } = require('../protocol/parser');
+const { escapeXml, safeCDATA, parseAgentXml } = require('../src/protocol/parser');
 assert.strictEqual(escapeXml('<foo & bar>'), '&lt;foo &amp; bar&gt;');
 assert.strictEqual(safeCDATA('test data'), '<![CDATA[\ntest data\n]]>');
 const parsed = parseAgentXml('<agent_response><tool_call skill="file" function="readFile"><path>test.txt</path></tool_call></agent_response>');
@@ -158,7 +158,7 @@ console.log('   ✅ protocol/parser.ts verified.');
 
 // 13. core/context.ts 검증
 console.log('\n▶ 13. Testing core/context.ts...');
-const contextManager = require('../core/context');
+const contextManager = require('../src/core/context/context');
 const testCtxSession: any = { id: 'test-session', context: {} };
 contextManager.normalize(testCtxSession);
 assert.ok(testCtxSession.context.layer);
@@ -171,7 +171,7 @@ console.log('   ✅ core/context.ts verified.');
 
 // 14. prompts/index.ts 검증
 console.log('\n▶ 14. Testing prompts/index.ts...');
-const promptBook = require('../prompts');
+const promptBook = require('../src/prompts');
 const composed = promptBook.compose('coder', 'task-planner', ['agent'], '코드 리팩토링 진행해줘');
 assert.ok(composed.system.includes('<system>'));
 assert.ok(composed.user.includes('<user_request>'));
@@ -180,7 +180,7 @@ console.log('   ✅ prompts/index.ts verified.');
 
 // 15. core/harness2-loop.ts 검증
 console.log('\n▶ 15. Testing core/harness2-loop.ts...');
-const harness2LoopMod = require('../core/harness2-loop');
+const harness2LoopMod = require('../src/core/execution/harness2-loop');
 const harness2Loop = harness2LoopMod.default || harness2LoopMod;
 assert.ok(harness2Loop);
 assert.strictEqual(typeof harness2Loop.runWithRefinedHarness, 'function');
@@ -188,7 +188,7 @@ console.log('   ✅ core/harness2-loop.ts verified.');
 
 // 16. core/engine.ts 검증
 console.log('\n▶ 16. Testing core/engine.ts...');
-const engineMod = require('../core/engine');
+const engineMod = require('../src/core/execution/engine');
 const engineInst = engineMod.default || engineMod;
 assert.ok(engineInst);
 assert.strictEqual(typeof engineInst.run, 'function');
@@ -203,7 +203,7 @@ console.log('   ✅ core/engine.ts verified.');
 
 // 17. core/runner.ts 검증
 console.log('\n▶ 17. Testing core/runner.ts...');
-const runnerMod = require('../core/runner');
+const runnerMod = require('../src/core/execution/runner');
 const runnerInst = runnerMod.default || runnerMod;
 assert.ok(runnerInst);
 assert.strictEqual(typeof runnerInst.initialize, 'function');
@@ -215,7 +215,7 @@ console.log('   ✅ core/runner.ts verified.');
 
 // 18. src/main.ts 검증
 console.log('\n▶ 18. Testing src/main.ts...');
-const mainMod = require('../src/main');
+const mainMod = require('../src/cli/main');
 assert.ok(mainMod);
 assert.strictEqual(typeof mainMod.command, 'function');
 assert.strictEqual(typeof mainMod.main, 'function');
@@ -223,24 +223,24 @@ console.log('   ✅ src/main.ts verified.');
 
 // 19. Phase 1 (Protocol, Config, Log, State, Cache) 검증
 console.log('\n▶ 19. Testing Phase 1 (Protocol, Config, Log, State, Cache)...');
-const protocolMod = require('../protocol');
+const protocolMod = require('../src/protocol');
 assert.ok(protocolMod.validate && protocolMod.buildContextLayerXml && protocolMod.parseAgentXml);
 const parsedAgent = protocolMod.parseAgentXml('<agent_response><thought>testing</thought></agent_response>');
 assert.strictEqual(parsedAgent.thought, 'testing');
 
-const configMod = require('../config');
+const configMod = require('../src/infra/config');
 const configInst = configMod.default || configMod;
 assert.ok(configInst.get('default.model'));
 
-const loggerMod = require('../log');
+const loggerMod = require('../src/infra/log');
 const loggerInst = loggerMod.default || loggerMod;
 assert.ok(loggerInst.info && loggerInst.recordMetrics);
 
-const stateMod = require('../state');
+const stateMod = require('../src/infra/state');
 const stateInst = stateMod.default || stateMod;
 assert.ok(stateInst.initSession && stateInst.loadSession);
 
-const cacheMod = require('../cache');
+const cacheMod = require('../src/infra/cache');
 const cacheInst = cacheMod.default || cacheMod;
 assert.ok(cacheInst.initCache && cacheInst.verifyCompleteness);
 const mockCacheSession: any = { sessionId: 'test', context: {} };
@@ -250,43 +250,43 @@ console.log('   ✅ Phase 1 modules verified cleanly.');
 
 // 20. Phase 2 (Guards, Roles, Harness, Models) 검증
 console.log('\n▶ 20. Testing Phase 2 (Guards, Roles, Harness, Models)...');
-const guardsMod = require('../guards');
-const pathGuardInst = guardsMod.pathGuard || guardsMod.default?.pathGuard || require('../guards/path-guard');
+const guardsMod = require('../src/guards');
+const pathGuardInst = guardsMod.pathGuard || guardsMod.default?.pathGuard || require('../src/guards/path-guard');
 assert.strictEqual(pathGuardInst.isPathSafe('test.txt').isSafe, true);
 
-const rolesMod = require('../roles');
+const rolesMod = require('../src/roles');
 const rolesInst = rolesMod.default || rolesMod;
 assert.ok(rolesInst.listRoles && Array.isArray(rolesInst.listRoles()));
 
-const harnessMod = require('../harness');
+const harnessMod = require('../src/harness');
 const harnessInst = harnessMod.default || harnessMod;
 assert.strictEqual(typeof harnessInst.execute, 'function');
 
-const modelsMod = require('../models');
+const modelsMod = require('../src/models');
 const modelsInst = modelsMod.default || modelsMod;
 assert.ok(modelsInst.models && modelsInst.getActiveModelId());
 console.log('   ✅ Phase 2 modules verified cleanly.');
 
 // 21. Phase 3 (Skillbook, UI, Server, Gateway, CLI-Handlers) 검증
 console.log('\n▶ 21. Testing Phase 3 (Skillbook, UI, Server, Gateway, CLI-Handlers)...');
-const skillbookMod = require('../skillbook');
+const skillbookMod = require('../src/skillbook');
 const skillsList = skillbookMod.listSkills();
 assert.ok(skillsList.length >= 6, 'Skillbook should list 6+ core tools');
 
-const uiMod = require('../src/ui');
+const uiMod = require('../src/cli/ui');
 const uiInst = uiMod.default || uiMod;
 assert.strictEqual(typeof uiInst.formatPrompt, 'function');
 
-const cliHandlersMod = require('../src/cli-handlers');
+const cliHandlersMod = require('../src/cli/cli-handlers');
 const cliHandlersInst = cliHandlersMod.default || cliHandlersMod;
 assert.ok(cliHandlersInst.commands['/help']);
 
-const gatewayMod = require('../gateway');
+const gatewayMod = require('../src/gateway/index');
 const GatewayClass = gatewayMod.HarnessGateway || gatewayMod.default || gatewayMod;
 const gw = new GatewayClass();
 assert.ok(gw.store);
 
-const serverMod = require('../src/server');
+const serverMod = require('../src/server/server');
 const ServerClass = serverMod.BrainServer || serverMod.default || serverMod;
 const srv = new ServerClass(9999);
 assert.strictEqual(srv.port, 9999);
@@ -297,7 +297,7 @@ console.log('   ✅ Phase 3 modules verified cleanly.');
 
 // 22. core/flag-parser.ts 검증
 console.log('\n▶ 22. Testing core/flag-parser.ts...');
-const FlagParserMod = require('../core/flag-parser');
+const FlagParserMod = require('../src/core/utils/flag-parser');
 const FlagParser = FlagParserMod.default || FlagParserMod;
 const parse1 = FlagParser.parse('/plan [image] 리팩토링 진행 --model gemma-4 -v');
 assert.strictEqual(parse1.command, '/plan');

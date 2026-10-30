@@ -3,7 +3,7 @@
 
 'use strict';
 const assert = require('assert');
-const ui = require('../src/ui');
+const ui = require('../src/cli/ui');
 
 async function testUiSpinner() {
   console.log('--- 1. Testing UI Spinner ---');
@@ -28,7 +28,7 @@ async function testUiSpinner() {
 
 async function testProgressEvents() {
   console.log('--- 2. Testing Runner onProgress callback integration ---');
-  const runner = require('../core/runner');
+  const runner = require('../src/core/execution/runner');
   const session = await runner.initialize();
 
   const events = [];

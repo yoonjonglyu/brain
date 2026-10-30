@@ -10,7 +10,7 @@ async function runHarness2Tests() {
 
   // Test 1: 8 Editable Components & Omitted-is-Inherited Differential Inheritance
   console.log('  🧩 1. Testing 8 Editable Components (c1..c8) & Omitted-is-Inherited...');
-  const HarnessSpec = require('../core/harness2-spec');
+  const HarnessSpec = require('../src/core/execution/harness2-spec');
 
   const baseSpec = new HarnessSpec({
     c1_prompt: 'Base Developer Agent',
@@ -48,7 +48,7 @@ async function runHarness2Tests() {
   const testDataDir = path.resolve(__dirname, '../data/test_domain_library');
   if (fs.existsSync(testDataDir)) fs.rmSync(testDataDir, { recursive: true, force: true });
 
-  const DomainLibraryClass = require('../core/domain-library').constructor;
+  const DomainLibraryClass = require('../src/core/memory/domain-library').constructor;
   const domainLib = new DomainLibraryClass({ storageDir: testDataDir });
 
   // Domain detection
@@ -71,7 +71,7 @@ async function runHarness2Tests() {
 
   // Test 3: Task-Level Recursion: Propose - Probe - Compose (PPC)
   console.log('\n  🔄 3. Testing Task-Level Recursion (Propose - Probe - Compose)...');
-  const harness2Loop = require('../core/harness2-loop');
+  const harness2Loop = require('../src/core/execution/harness2-loop');
 
   const task = '새로운 3D 게임 에셋 생성 파이프라인 구축';
   const { domain, invariantCandidate, domainCandidate } = harness2Loop.propose(baseSpec, task);
@@ -99,7 +99,7 @@ async function runHarness2Tests() {
 
   // Test 4: Slash Commands (/harness2)
   console.log('\n  ⚡ 4. Testing Runner /harness2 slash commands...');
-  const runner = require('../core/runner');
+  const runner = require('../src/core/execution/runner');
   const session = { sessionId: 'h2-session', profile: { profileId: 'developer' }, context: {} };
 
   const statusRes = await runner.handleSlashCommand(session, '/harness2 status');

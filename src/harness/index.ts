@@ -26,7 +26,7 @@ export class Harness {
     const activeGuards = ['safety', 'agent'];
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const policy = require('../config/harness-policy.json');
+      const policy = require('../infra/config/harness-policy.json');
       const roleConfig = policy.role_guardrail_mapping?.[roleId];
       if (roleConfig?.additional_guards && Array.isArray(roleConfig.additional_guards)) {
         activeGuards.push(...roleConfig.additional_guards);
