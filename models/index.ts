@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import logger from '../log';
 import config from '../config';
+import FlagParser from '../core/flag-parser';
 
 export class ModelManager {
   public models: Map<string, any>;
@@ -499,7 +500,18 @@ export class ModelManager {
     if (!input || typeof input !== 'string') return null;
     const text = input.trim();
 
-    // 1. 명시적 지시 태그 감지: [image], [coding], [reasoning], [fast], [blender], @image 등
+    // 1. 범용 FlagParser를 통한 명시적 지시 태그 및 플래그 감지: [image], [coding], [reasoning], [fast], [blender], --task xxx 등
+    const parsed = FlagParser.parse(text);
+    if (parsed.flags.task) {
+      const task = String(parsed.flags.task).toLowerCase();
+      return {
+        task,
+        modelId: this.getSpecializedModel(task),
+        cleanInput: parsed.cleanInput,
+        explicit: true,
+      };
+    }
+
     const tagMatch = text.match(/^\[(image|vision|coding|code|reasoning|math|fast|blender|3d)\]\s*/i);
     if (tagMatch) {
       const task = tagMatch[1].toLowerCase();

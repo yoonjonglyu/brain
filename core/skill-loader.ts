@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import logger from '../log';
+import FlagParser from './flag-parser';
 import type { StandardSkill, StandardSkillMetadata, Session } from '../types';
 
 export interface ParseSkillResult {
@@ -150,11 +151,21 @@ export class SkillLoader {
    * 사용자 질의 및 맥락에 맞춰 최적의 스킬을 자동 매칭 (JIT Intent Matching)
    */
   matchSkill(userInput: string, _session: Partial<Session> = {}): StandardSkill | null {
-    const text = (userInput || '').trim().toLowerCase();
+    if (!userInput || typeof userInput !== 'string') return null;
+    const text = userInput.trim().toLowerCase();
     if (!text) return null;
 
-    // 1. 명시적 스킬 태그 감지: [skill:name] 또는 [name]
-    const explicitMatch = text.match(/^\[(?:skill:)?([a-z0-9_-]+)\]/i);
+    // 1. 범용 FlagParser를 통한 명시적 스킬 태그/플래그 감지 ([skill:name], --skill name 등)
+    const parsed = FlagParser.parse(userInput);
+    if (parsed.flags.skill && typeof parsed.flags.skill === 'string') {
+      const explicitName = parsed.flags.skill.toLowerCase();
+      if (this.skills.has(explicitName)) {
+        return this.skills.get(explicitName)!;
+      }
+    }
+
+    // 1-B. 인라인 브래킷 매칭 지원: [skill:name] 또는 [name]
+    const explicitMatch = text.match(/\[(?:skill:)?([a-z0-9_-]+)\]/i);
     if (explicitMatch) {
       const explicitName = explicitMatch[1].toLowerCase();
       if (this.skills.has(explicitName)) {

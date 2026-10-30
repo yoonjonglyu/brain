@@ -219,10 +219,12 @@ export class BrainRunner {
    * 전역 슬래시 커맨드 처리 (/model, /profile, /switch, /status, /clear, /help, /approve, /reject)
    */
   async handleSlashCommand(session: Session, input: string): Promise<EngineResult | null> {
-    const trimmed = input.trim();
-    const parts = trimmed.split(/\s+/);
-    const cmd = parts[0].toLowerCase();
-    const args = parts.slice(1);
+    const parsedCmd = FlagParser.parse(input);
+    const cmd = (parsedCmd.command || (parsedCmd.args[0] && parsedCmd.args[0].startsWith('/') ? parsedCmd.args[0] : '')).toLowerCase();
+    const args = parsedCmd.args.length > 0 && parsedCmd.args[0].toLowerCase() === cmd
+      ? parsedCmd.args.slice(1)
+      : parsedCmd.args;
+    const flags = parsedCmd.flags;
 
     // 0. /setup [1..5] [sub-options...] (간편 설정 마법사)
     if (cmd === '/setup') {

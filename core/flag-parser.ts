@@ -61,9 +61,11 @@ export class FlagParser {
 
     // 1. 브래킷 및 키워드 플래그 추출
     // [plan], [플랜], plan:, 플랜:
-    if (/^(\[(plan|플랜)\]|(plan|플랜)\s*:)\s*/i.test(workingText)) {
+    if (/\[(plan|플랜)\]/i.test(workingText) || /^(\[(plan|플랜)\]|(plan|플랜)\s*:)\s*/i.test(workingText)) {
       flags.plan = true;
-      workingText = workingText.replace(/^(\[(plan|플랜)\]|(plan|플랜)\s*:)\s*/i, '');
+      workingText = workingText
+        .replace(/\[(plan|플랜)\]/gi, '')
+        .replace(/^(\[(plan|플랜)\]|(plan|플랜)\s*:)\s*/i, '');
     }
 
     // [model:<id>] or [m:<id>]
@@ -75,6 +77,36 @@ export class FlagParser {
     // [profile:<id>] or [p:<id>]
     workingText = workingText.replace(/\[(?:profile|p):([a-zA-Z0-9._-]+)\]/gi, (_, p) => {
       flags.profile = p;
+      return '';
+    });
+
+    // [skill:<id>] or [s:<id>]
+    workingText = workingText.replace(/\[(?:skill|s):([a-zA-Z0-9._-]+)\]/gi, (_, s) => {
+      flags.skill = s;
+      return '';
+    });
+
+    // [tier:<0|1|2>] or [t:<0|1|2>]
+    workingText = workingText.replace(/\[(?:tier|t):([0-9]+)\]/gi, (_, t) => {
+      flags.tier = parseInt(t, 10);
+      return '';
+    });
+
+    // [budget:<num>] or [softbudget:<num>] or [b:<num>]
+    workingText = workingText.replace(/\[(?:budget|softbudget|b):([0-9]+)\]/gi, (_, b) => {
+      flags.budget = parseInt(b, 10);
+      return '';
+    });
+
+    // [role:<id>] or [r:<id>]
+    workingText = workingText.replace(/\[(?:role|r):([a-zA-Z0-9._-]+)\]/gi, (_, r) => {
+      flags.role = r;
+      return '';
+    });
+
+    // [template:<id>]
+    workingText = workingText.replace(/\[(?:template):([a-zA-Z0-9._-]+)\]/gi, (_, tmpl) => {
+      flags.template = tmpl;
       return '';
     });
 
@@ -106,17 +138,22 @@ export class FlagParser {
       'force',
       'f',
       'overwrite',
+      'no-decay',
+      'noDecay',
       ...(schema.booleanFlags || []),
     ]);
 
     const aliasMap: Record<string, string> = {
       g: 'global',
-      p: 'project',
+      p: schema.pIsPort ? 'port' : 'project',
       l: 'local',
       m: 'model',
       v: 'verbose',
       h: 'help',
       r: 'recursive',
+      s: 'skill',
+      b: 'budget',
+      t: 'tier',
       ...(schema.aliasMap || {}),
     };
 

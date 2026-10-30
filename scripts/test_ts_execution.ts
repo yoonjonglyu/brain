@@ -14,6 +14,7 @@ import longTermMemory from '../core/long-term-memory';
 import artifactManager from '../core/artifact-manager';
 import assistant from '../core/assistant';
 import projectOrchestrator from '../core/project-orchestrator';
+import modelManager from '../models';
 
 console.log('🧪 [TypeScript Test Suite] Verifying Wave 1, 2, 3 Migrated TypeScript Modules...\n');
 
@@ -312,6 +313,22 @@ assert.strictEqual(parse2.args[2], 'https://example.com/SKILL.md');
 
 const parse3 = FlagParser.parse('serve --port=4000');
 assert.strictEqual(parse3.flags.port, 4000);
+
+const parse4 = FlagParser.parse('코드 분석해줘 [skill:code-review] [tier:1] [budget:5000] [profile:reviewer]');
+assert.strictEqual(parse4.flags.skill, 'code-review');
+assert.strictEqual(parse4.flags.tier, 1);
+assert.strictEqual(parse4.flags.budget, 5000);
+assert.strictEqual(parse4.flags.profile, 'reviewer');
+assert.strictEqual(parse4.cleanInput, '코드 분석해줘');
+
+// Test JIT SkillLoader inline suffix tag matching
+const skillMatch = skillLoader.matchSkill('이 함수 좀 검토해줘 [skill:code-review]');
+assert.ok(skillMatch && skillMatch.name === 'code-review', 'Inline suffix skill tag should resolve to code-review');
+
+// Test Specialized task detection anywhere in string
+const taskMatch = modelManager.detectSpecializedTask('새로운 알고리즘 구현 [coding]');
+assert.ok(taskMatch && taskMatch.task === 'coding', 'Inline coding tag should resolve to coding task');
+
 console.log('   ✅ core/flag-parser.ts verified cleanly.');
 
 console.log('\n🎉 ALL MODULES (Phases 1, 2, 3 + Waves 1~5 + FlagParser) TYPESCRIPT MIGRATION PASSED 100% CLEANLY!');

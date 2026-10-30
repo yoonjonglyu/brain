@@ -21,6 +21,7 @@ import {
   buildStepExecutionXml,
 } from '../protocol/builder';
 import artifactManager from './artifact-manager';
+import orchestrator from './orchestrator';
 import FlagParser from './flag-parser';
 import type { Session, EngineResult, ExecutionStats } from '../types';
 
@@ -72,6 +73,21 @@ export class BrainEngine {
     const parsedInput = FlagParser.parse(userInput);
     let effectiveInput = parsedInput.cleanInput || userInput;
     let taskModelOverride: string | null = parsedInput.flags.model || null;
+
+    // 인라인 프로파일/역할/템플릿 동적 전환 지원 ([profile:xxx], [role:xxx], [template:xxx])
+    if (parsedInput.flags.profile) {
+      try {
+        orchestrator.switchProfile(session, parsedInput.flags.profile);
+      } catch (err: any) {
+        logger.warn(`[Engine] Profile switch from flag failed: ${err.message}`);
+      }
+    }
+    if (parsedInput.flags.role) {
+      session.context.role = parsedInput.flags.role;
+    }
+    if (parsedInput.flags.template) {
+      session.context.template = parsedInput.flags.template;
+    }
 
     // 작업 특화 모델 라우팅 ([image], [coding], [reasoning] 등 태그 또는 자동 감지)
     if (parsedInput.flags.task) {
