@@ -21,7 +21,7 @@ export class DomainLibrary {
   public cache: Map<string, DomainRecord>;
 
   constructor(options: { storageDir?: string } = {}) {
-    this.storageDir = options.storageDir || path.join(config.get('paths.data', path.join(__dirname, '..', 'data')), 'domain_library');
+    this.storageDir = options.storageDir || path.join(config.get('paths.data', path.join(__dirname, '../../..', 'data')), 'domain_library');
     this.ensureDirExists();
     this.cache = new Map<string, DomainRecord>(); // domainName -> DomainRecord
     this.loadAll();

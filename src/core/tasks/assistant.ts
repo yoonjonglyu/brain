@@ -75,7 +75,7 @@ export class AssistantEngine {
   public runner: any;
 
   constructor(options: { dataDir?: string; pollIntervalMs?: number } = {}) {
-    this.dataDir = options.dataDir || path.join(config.get('paths.data', path.join(__dirname, '..', 'data')), 'tasks');
+    this.dataDir = options.dataDir || path.join(config.get('paths.data', path.join(__dirname, '../../..', 'data')), 'tasks');
     this.tasksFile = path.join(this.dataDir, 'tasks.json');
     this.briefingFile = path.join(this.dataDir, 'briefings.json');
     this.pollIntervalMs = options.pollIntervalMs || 5000;

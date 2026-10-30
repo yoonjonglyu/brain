@@ -34,7 +34,7 @@ export class PathGuard {
   public systemFolders: string[];
 
   constructor() {
-    this.defaultRoot = path.resolve(__dirname, '..');
+    this.defaultRoot = path.resolve(__dirname, '../..');
     this.systemFolders = this._buildSystemFolderList();
   }
 

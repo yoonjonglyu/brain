@@ -19,7 +19,7 @@ export class OutputInterceptor {
   public policy: any;
 
   constructor() {
-    this.policyPath = path.join(__dirname, '../config/harness-policy.json');
+    this.policyPath = path.join(__dirname, '../infra/config/harness-policy.json');
     this.loadPolicy();
 
     // 핫 리로딩 리스너 등록
