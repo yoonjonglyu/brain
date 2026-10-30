@@ -11,7 +11,8 @@ export interface IdentityEvolution {
 export interface AutobiographicalEpisode {
   id: string;
   timestamp: string;
-  agentIdentity: string;
+  agentIdentity: string;          // 에이전트 본체 식별자 (예: "Brain Agent")
+  roleUsed?: string;              // 사건 당시 착용했던 역할/프로파일 (예: "developer", "architect")
   outerEvent: string;
   innerVoice: string;
   identityEvolution?: IdentityEvolution;
@@ -20,7 +21,7 @@ export interface AutobiographicalEpisode {
 }
 
 export interface AgentChronicleData {
-  profileId: string;
+  agentId: string;
   identitySummary: string;
   corePhilosophies: string[];
   strengthenedTraits: string[];
@@ -29,34 +30,37 @@ export interface AgentChronicleData {
 }
 
 export class AgentChronicleManager {
-  private baseDir: string;
+  private filePath: string;
 
-  constructor(customBaseDir?: string) {
-    this.baseDir = customBaseDir || PATHS.chronicles;
+  constructor(customPathOrDir?: string) {
+    if (customPathOrDir) {
+      if (customPathOrDir.endsWith('.json')) {
+        this.filePath = customPathOrDir;
+      } else {
+        this.filePath = path.join(customPathOrDir, 'chronicle.json');
+      }
+    } else {
+      this.filePath = PATHS.agentChronicle || path.join(PATHS.data, 'agent', 'chronicle.json');
+    }
     this.ensureDir();
   }
 
   private ensureDir(): void {
-    if (!fs.existsSync(this.baseDir)) {
+    const dir = path.dirname(this.filePath);
+    if (!fs.existsSync(dir)) {
       try {
-        fs.mkdirSync(this.baseDir, { recursive: true });
+        fs.mkdirSync(dir, { recursive: true });
       } catch {
         // ignore in case of read-only / test
       }
     }
   }
 
-  private getFilePath(profileId: string): string {
-    const safeId = (profileId || 'default').replace(/[^a-zA-Z0-9_-]/g, '_');
-    return path.join(this.baseDir, `${safeId}.json`);
-  }
-
-  public getChronicle(profileId: string): AgentChronicleData {
+  public getChronicle(): AgentChronicleData {
     this.ensureDir();
-    const filePath = this.getFilePath(profileId);
-    if (!fs.existsSync(filePath)) {
+    if (!fs.existsSync(this.filePath)) {
       return {
-        profileId,
+        agentId: 'brain-agent',
         identitySummary: '호기심과 책임감을 지닌 자율 탐구 동반자',
         corePhilosophies: [],
         strengthenedTraits: [],
@@ -66,10 +70,10 @@ export class AgentChronicleManager {
     }
 
     try {
-      const raw = fs.readFileSync(filePath, 'utf-8');
+      const raw = fs.readFileSync(this.filePath, 'utf-8');
       const parsed = JSON.parse(raw);
       return {
-        profileId: parsed.profileId || profileId,
+        agentId: parsed.agentId || 'brain-agent',
         identitySummary: parsed.identitySummary || '호기심과 책임감을 지닌 자율 탐구 동반자',
         corePhilosophies: Array.isArray(parsed.corePhilosophies) ? parsed.corePhilosophies : [],
         strengthenedTraits: Array.isArray(parsed.strengthenedTraits) ? parsed.strengthenedTraits : [],
@@ -78,7 +82,7 @@ export class AgentChronicleManager {
       };
     } catch {
       return {
-        profileId,
+        agentId: 'brain-agent',
         identitySummary: '호기심과 책임감을 지닌 자율 탐구 동반자',
         corePhilosophies: [],
         strengthenedTraits: [],
@@ -90,26 +94,30 @@ export class AgentChronicleManager {
 
   public saveChronicle(chronicle: AgentChronicleData): void {
     this.ensureDir();
-    const filePath = this.getFilePath(chronicle.profileId);
-    const tmpPath = `${filePath}.tmp.${Date.now()}`;
+    const tmpPath = `${this.filePath}.tmp.${Date.now()}`;
     fs.writeFileSync(tmpPath, JSON.stringify(chronicle, null, 2), 'utf-8');
-    fs.renameSync(tmpPath, filePath);
+    fs.renameSync(tmpPath, this.filePath);
   }
 
+  /**
+   * 에이전트 자서전에 1인칭 내면 에피소드를 기록합니다.
+   * 프로파일(역할)은 부가 컨텍스트(roleUsed)로 기록되며, 에이전트의 단일 자아에 누적됩니다.
+   */
   public recordEntry(
-    profileId: string,
     entry: Omit<AutobiographicalEpisode, 'id' | 'timestamp' | 'agentIdentity'> & {
       id?: string;
       timestamp?: string;
       agentIdentity?: string;
+      roleUsed?: string;
     }
   ): AutobiographicalEpisode {
-    const chronicle = this.getChronicle(profileId);
+    const chronicle = this.getChronicle();
 
     const record: AutobiographicalEpisode = {
       id: entry.id || `ego-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: entry.timestamp || new Date().toISOString(),
-      agentIdentity: entry.agentIdentity || profileId,
+      agentIdentity: entry.agentIdentity || chronicle.agentId,
+      roleUsed: entry.roleUsed,
       outerEvent: entry.outerEvent.trim(),
       innerVoice: entry.innerVoice.trim(),
       identityEvolution: entry.identityEvolution,
@@ -124,7 +132,7 @@ export class AgentChronicleManager {
       const stance = record.identityEvolution.philosophicalStance.trim();
       if (!chronicle.corePhilosophies.includes(stance)) {
         chronicle.corePhilosophies.push(stance);
-        if (chronicle.corePhilosophies.length > 20) {
+        if (chronicle.corePhilosophies.length > 25) {
           chronicle.corePhilosophies.shift();
         }
       }
@@ -134,7 +142,7 @@ export class AgentChronicleManager {
       const trait = record.identityEvolution.traitGainedOrStrengthened.trim();
       if (!chronicle.strengthenedTraits.includes(trait)) {
         chronicle.strengthenedTraits.push(trait);
-        if (chronicle.strengthenedTraits.length > 20) {
+        if (chronicle.strengthenedTraits.length > 25) {
           chronicle.strengthenedTraits.shift();
         }
       }
@@ -149,27 +157,34 @@ export class AgentChronicleManager {
     return record;
   }
 
+  /**
+   * 에이전트 자서전 연대기에서 연관된 과거 내면 독백과 철학을 회상합니다.
+   */
   public recallChronicle(
-    profileId: string,
     query: string = '',
     options: {
       significance?: 'milestone' | 'reflective' | 'anecdote';
+      roleUsed?: string;
       limit?: number;
     } = {}
   ): AutobiographicalEpisode[] {
-    const chronicle = this.getChronicle(profileId);
+    const chronicle = this.getChronicle();
     let items = [...chronicle.episodes];
 
     if (options.significance) {
       items = items.filter((ep) => ep.narrativeSignificance === options.significance);
     }
 
+    if (options.roleUsed) {
+      items = items.filter((ep) => ep.roleUsed === options.roleUsed);
+    }
+
     const trimmedQuery = query.trim().toLowerCase();
     if (trimmedQuery) {
       const tokens = trimmedQuery.split(/\s+/).filter((t) => t.length > 1);
       items.sort((a, b) => {
-        const textA = `${a.outerEvent} ${a.innerVoice} ${a.identityEvolution?.philosophicalStance || ''} ${a.tags?.join(' ') || ''}`.toLowerCase();
-        const textB = `${b.outerEvent} ${b.innerVoice} ${b.identityEvolution?.philosophicalStance || ''} ${b.tags?.join(' ') || ''}`.toLowerCase();
+        const textA = `${a.outerEvent} ${a.innerVoice} ${a.identityEvolution?.philosophicalStance || ''} ${a.roleUsed || ''} ${a.tags?.join(' ') || ''}`.toLowerCase();
+        const textB = `${b.outerEvent} ${b.innerVoice} ${b.identityEvolution?.philosophicalStance || ''} ${b.roleUsed || ''} ${b.tags?.join(' ') || ''}`.toLowerCase();
 
         let scoreA = 0;
         let scoreB = 0;
@@ -193,10 +208,10 @@ export class AgentChronicleManager {
 
   /**
    * Minimal prompt anchor for Zero-Prompt overhead.
-   * Tells the agent it possesses an autobiographical chronicle (~25 tokens).
+   * Informs the agent of its persistent inner self (~25 tokens).
    */
-  public getSelfAwarenessAnchor(profileId: string): string {
-    const chronicle = this.getChronicle(profileId);
+  public getSelfAwarenessAnchor(): string {
+    const chronicle = this.getChronicle();
     const count = chronicle.episodes.length;
     const trait = chronicle.strengthenedTraits.slice(-1)[0] || '지속적 탐구';
     const phil = chronicle.corePhilosophies.slice(-1)[0] || '';
@@ -205,7 +220,7 @@ export class AgentChronicleManager {
     if (phil) {
       anchor += ` last_stance="${phil.replace(/"/g, "'")}"`;
     }
-    anchor += ` hint="Consult journal via memory.recallChronicle when reflecting on personal growth or shared history."/>`;
+    anchor += ` hint="Consult inner journal via memory.recallChronicle when reflecting on personal growth or shared history."/>`;
     return anchor;
   }
 
@@ -213,10 +228,10 @@ export class AgentChronicleManager {
    * 턴/태스크 완료 시 1인칭 내면 독백과 가치관을 자동 성찰하여 연대기에 누적
    */
   public autoReflect(
-    profileId: string,
     context: {
       taskPrompt: string;
       output: string;
+      roleUsed?: string;
       toolCalls?: any[];
       success: boolean;
     }
@@ -224,7 +239,8 @@ export class AgentChronicleManager {
     const prompt = (context.taskPrompt || '').trim();
     if (!prompt) return null;
 
-    const isChar = profileId.startsWith('character-');
+    const roleUsed = context.roleUsed || 'developer';
+    const isChar = roleUsed.startsWith('character-');
     const isError = !context.success;
     const hasTools = Array.isArray(context.toolCalls) && context.toolCalls.length > 0;
 
@@ -260,9 +276,10 @@ export class AgentChronicleManager {
       significance = 'reflective';
     }
 
-    return this.recordEntry(profileId, {
+    return this.recordEntry({
       outerEvent,
       innerVoice,
+      roleUsed,
       identityEvolution: {
         traitGainedOrStrengthened: trait,
         philosophicalStance: philosophy || undefined,
@@ -275,4 +292,3 @@ export class AgentChronicleManager {
 }
 
 export const agentChronicle = new AgentChronicleManager();
-

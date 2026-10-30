@@ -129,13 +129,14 @@ export async function listAsync(): Promise<any> {
 }
 
 /**
- * 에이전트의 1인칭 내면 일기/자서전적 에피소드(생각, 감상, 형성된 철학/특성)를 기록합니다.
+ * 에이전트 본체의 1인칭 내면 일기/자서전적 에피소드(생각, 감상, 형성된 철학/특성)를 기록합니다.
+ * 프로파일(역할)과 물리적/논리적으로 분리된 에이전트의 단일 연속적 자아 연대기입니다.
  */
 export async function recordChronicleAsync(
-  profileId: string = 'developer',
   outerEvent: string,
   innerVoice: string,
   options?: {
+    roleUsed?: string;
     traitGainedOrStrengthened?: string;
     philosophicalStance?: string;
     relationalMeaning?: string;
@@ -143,13 +144,26 @@ export async function recordChronicleAsync(
     tags?: string[];
   }
 ): Promise<any> {
-  if (!outerEvent || !innerVoice) {
+  // 하위 호환성: 첫 번째 인자로 profileId가 전달된 경우 자동 보정
+  let actualEvent = outerEvent;
+  let actualVoice = innerVoice;
+  let roleUsed = options?.roleUsed;
+
+  if (typeof options === 'undefined' && typeof innerVoice === 'string' && typeof (arguments[2]) === 'string') {
+    // legacy signature: (profileId, outerEvent, innerVoice, options)
+    roleUsed = arguments[0];
+    actualEvent = arguments[1];
+    actualVoice = arguments[2];
+  }
+
+  if (!actualEvent || !actualVoice) {
     throw new Error('outerEvent and innerVoice are required to record an autobiographical chronicle.');
   }
 
-  const record = agentChronicle.recordEntry(profileId, {
-    outerEvent,
-    innerVoice,
+  const record = agentChronicle.recordEntry({
+    outerEvent: actualEvent,
+    innerVoice: actualVoice,
+    roleUsed,
     identityEvolution: {
       traitGainedOrStrengthened: options?.traitGainedOrStrengthened,
       philosophicalStance: options?.philosophicalStance,
@@ -161,30 +175,49 @@ export async function recordChronicleAsync(
 
   return {
     success: true,
-    profileId,
     record,
-    message: `Recorded autobiographical reflection for agent '${profileId}'.`,
+    message: `Recorded autobiographical reflection into Agent Chronicle.`,
   };
 }
 
 /**
- * 에이전트의 과거 내면 회고, 형성된 철학 및 사용자와의 서사적 마일스톤을 회상합니다.
+ * 에이전트 자서전 연대기에서 과거 내면 회고, 형성된 철학 및 사용자와의 서사적 마일스톤을 회상합니다.
  */
 export async function recallChronicleAsync(
-  profileId: string = 'developer',
-  query: string = '',
+  queryOrProfile?: string,
+  queryOrOptions?: string | { significance?: 'milestone' | 'reflective' | 'anecdote'; roleUsed?: string; limit?: number },
   significance?: 'milestone' | 'reflective' | 'anecdote',
   limit: number = 5
 ): Promise<any> {
-  const episodes = agentChronicle.recallChronicle(profileId, query, {
-    significance,
-    limit,
+  let query = '';
+  let roleUsed: string | undefined;
+  let sig = significance;
+  let lim = limit;
+
+  // 인자 다형성 지원 (신규: query, options / 레거시: profileId, query, significance, limit)
+  if (typeof queryOrOptions === 'object' && queryOrOptions !== null) {
+    query = queryOrProfile || '';
+    roleUsed = queryOrOptions.roleUsed;
+    sig = queryOrOptions.significance;
+    lim = queryOrOptions.limit || 5;
+  } else if (typeof queryOrOptions === 'string') {
+    // legacy: (profileId, query, significance, limit)
+    roleUsed = queryOrProfile;
+    query = queryOrOptions;
+  } else {
+    query = queryOrProfile || '';
+  }
+
+  const episodes = agentChronicle.recallChronicle(query, {
+    significance: sig,
+    roleUsed,
+    limit: lim,
   });
-  const chronicle = agentChronicle.getChronicle(profileId);
+  const chronicle = agentChronicle.getChronicle();
 
   return {
     success: true,
-    profileId,
+    agentId: chronicle.agentId,
     identitySummary: chronicle.identitySummary,
     corePhilosophies: chronicle.corePhilosophies,
     strengthenedTraits: chronicle.strengthenedTraits,

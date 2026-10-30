@@ -276,10 +276,11 @@ export class PromptBook {
       : '';
 
     // 4.9 에이전트 자아 성찰/연대기 앵커 (Zero-Prompt Ingestion: ~20 토큰의 초경량 자각 메타데이터)
+    // 프로파일과 독립된 에이전트 본체의 단일 자아 연대기 앵커
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { agentChronicle } = require('../core/memory/agent-chronicle');
     const selfAwarenessXml = ((options.iteration || 0) === 0)
-      ? `  ${agentChronicle.getSelfAwarenessAnchor(roleName)}`
+      ? `  ${agentChronicle.getSelfAwarenessAnchor()}`
       : '';
 
     // 5. 순수 XML 시스템 및 유저 메시지 빌드

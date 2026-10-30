@@ -41,7 +41,8 @@ export const PATHS = {
   logs: path.join(PROJECT_ROOT, 'data', 'logs'),
   profiles: path.join(PROJECT_ROOT, 'config', 'profiles'),
   profileMemory: path.join(PROJECT_ROOT, 'data', 'profiles'),
-  chronicles: path.join(PROJECT_ROOT, 'data', 'chronicles'),
+  agentChronicle: path.join(PROJECT_ROOT, 'data', 'agent', 'chronicle.json'),
+  chronicles: path.join(PROJECT_ROOT, 'data', 'agent'),
   env: path.join(PROJECT_ROOT, '.env'),
   config: {
     root: path.join(PROJECT_ROOT, 'config'),

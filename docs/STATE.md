@@ -84,9 +84,11 @@ Brain State Subsystem은 다단계 자율 ReAct 루프 및 대화형 멀티 턴 
 │  • On-Demand Pull: 상세 내역은 에이전트 도구 `memory.recallAsync`를 통해 필요 시 호출 │
 │  • 자동 압축: 에피소드가 20개 초과 시 오래된 내역을 1줄 요약으로 롤업하여 15개로 압축  │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ [Agent Autobiographical Memory & Chronicle] (data/chronicles/{profileId}.json)         │
+│ [Agent Autobiographical Memory & Chronicle] (data/agent/chronicle.json)                │
+│  • 본질: 프로파일(역할/가면)과 완전히 분리된 에이전트 본체(Agent Identity)의 단일 자서전│
 │  • 대상: 에이전트 자신의 1인칭 내면 독백(Inner Voice), 자아 성장, 체득된 가치관/철학   │
 │  • 핵심 축: 내면 감상, 가치관의 진화(철학/태도), 사용자와의 서사적 마일스톤, 취향/기벽 │
+│  • 역할 기록: 작업 당시 착용한 프로파일은 부가 메타데이터(roleUsed)로 보존              │
 │  • Zero-Prompt Ingestion: 프롬프트에 에피소드를 상시 주입하지 않고, ~20 토큰의 초경량 │
 │    자각 메타데이터(<agent_self_awareness>)만 앵커로 유지                                │
 │  • On-Demand Reflection: 자아 성찰이나 깊은 대화 시 `memory.recallChronicleAsync` 호출 │
