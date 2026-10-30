@@ -287,4 +287,24 @@ const indexMod = require('../index');
 assert.strictEqual(typeof indexMod.main, 'function');
 console.log('   ✅ Phase 3 modules verified cleanly.');
 
-console.log('\n🎉 ALL MODULES (Phases 1, 2, 3 + Waves 1~5) TYPESCRIPT MIGRATION PASSED 100% CLEANLY!');
+// 22. core/flag-parser.ts 검증
+console.log('\n▶ 22. Testing core/flag-parser.ts...');
+const FlagParserMod = require('../core/flag-parser');
+const FlagParser = FlagParserMod.default || FlagParserMod;
+const parse1 = FlagParser.parse('/plan [image] 리팩토링 진행 --model gemma-4 -v');
+assert.strictEqual(parse1.command, '/plan');
+assert.strictEqual(parse1.flags.task, 'image');
+assert.strictEqual(parse1.flags.model, 'gemma-4');
+assert.strictEqual(parse1.flags.verbose, true);
+assert.strictEqual(parse1.cleanInput, '/plan 리팩토링 진행');
+
+const parse2 = FlagParser.parse('/skills install https://example.com/SKILL.md -g --name custom-tool');
+assert.strictEqual(parse2.flags.global, true);
+assert.strictEqual(parse2.flags.name, 'custom-tool');
+assert.strictEqual(parse2.args[2], 'https://example.com/SKILL.md');
+
+const parse3 = FlagParser.parse('serve --port=4000');
+assert.strictEqual(parse3.flags.port, 4000);
+console.log('   ✅ core/flag-parser.ts verified cleanly.');
+
+console.log('\n🎉 ALL MODULES (Phases 1, 2, 3 + Waves 1~5 + FlagParser) TYPESCRIPT MIGRATION PASSED 100% CLEANLY!');

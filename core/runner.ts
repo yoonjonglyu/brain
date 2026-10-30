@@ -11,6 +11,7 @@ import contextManager from './context';
 import engine from './engine';
 import orchestrator from './orchestrator';
 import outputInterceptor from '../guards/output-interceptor';
+import FlagParser from './flag-parser';
 import type { Session, EngineResult } from '../types';
 import type { ProgressCallback } from './engine';
 
@@ -76,21 +77,25 @@ export class BrainRunner {
       };
     }
 
-    // 1. 슬래시 커맨드 전역 가로채기 (CLI, Web, API 공통 처리)
-    if (userInput.trim().startsWith('/')) {
-      const trimmedInput = userInput.trim();
+    // 1. 슬래시 커맨드 및 인라인 플래그 전역 파싱 (CLI, Web, API 공통 처리)
+    const parsedInput = FlagParser.parse(userInput);
 
+    if (parsedInput.command) {
       // /plan <작업 내용> 키워드 직접 실행인 경우 플랜 파이프라인으로 직행
-      if (trimmedInput.startsWith('/plan ') && !['on', 'off', 'enable', 'disable'].includes(trimmedInput.split(/\s+/)[1]?.toLowerCase())) {
-        const taskPrompt = trimmedInput.replace(/^\/plan\s+/i, '').trim();
-        if (!session.profile || !session.profile.profileId) {
-          orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
+      if (parsedInput.command === '/plan' && parsedInput.args.length > 1) {
+        const firstArg = parsedInput.args[1].toLowerCase();
+        const isToggle = ['on', 'off', 'enable', 'disable', 'status'].includes(firstArg);
+        if (!isToggle) {
+          const taskPrompt = parsedInput.args.slice(1).join(' ').trim();
+          if (!session.profile || !session.profile.profileId) {
+            orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
+          }
+          const planStats = { apiCalls: 0, tokens: 0 };
+          const planResult = await engine._runPlanMode(session, taskPrompt, history, planStats, onProgress);
+          this._autoReflectExperience(taskPrompt, planResult);
+          stateManager.saveSession(session);
+          return planResult;
         }
-        const planStats = { apiCalls: 0, tokens: 0 };
-        const planResult = await engine._runPlanMode(session, taskPrompt, history, planStats, onProgress);
-        this._autoReflectExperience(taskPrompt, planResult);
-        stateManager.saveSession(session);
-        return planResult;
       }
 
       const slashResult = await this.handleSlashCommand(session, userInput);
@@ -1095,7 +1100,12 @@ export class BrainRunner {
       // 10-A. 스킬 설치: /skill-install <url> [options] 또는 /skills install <url> [options]
       if (cmd === '/skill-install' || (cmd === '/skills' && args[0]?.toLowerCase() === 'install')) {
         const rawArgs = cmd === '/skill-install' ? args : args.slice(1);
-        const source = rawArgs[0];
+        const parsed = FlagParser.parse(rawArgs.join(' '), {
+          aliasMap: { g: 'global', p: 'project', l: 'local' },
+          booleanFlags: ['global', 'project', 'local'],
+        });
+
+        const source = parsed.args[0];
 
         if (!source) {
           return {
@@ -1115,20 +1125,15 @@ export class BrainRunner {
         }
 
         let scope = 'local';
-        let customName = null;
-        for (let i = 1; i < rawArgs.length; i++) {
-          const a = rawArgs[i];
-          if (a === '--global' || a === '-g') scope = 'global';
-          else if (a === '--project' || a === '-p') scope = 'project';
-          else if (a === '--local' || a === '-l') scope = 'local';
-          else if (a === '--name' && rawArgs[i + 1]) {
-            customName = rawArgs[i + 1];
-            i++;
-          }
-        }
+        if (parsed.flags.global) scope = 'global';
+        else if (parsed.flags.project) scope = 'project';
+        else if (parsed.flags.local) scope = 'local';
+        else if (typeof parsed.flags.scope === 'string') scope = parsed.flags.scope;
+
+        const customName = parsed.flags.name || null;
 
         try {
-          const res = await skillInstaller.install(source, { scope, name: customName });
+          const res = await skillInstaller.install(source, { scope: scope as any, name: customName });
           const tools = res.metadata.tools?.length > 0 ? `\n• 필요 도구: [${res.metadata.tools.join(', ')}]` : '';
           return {
             output: `🎉 [스킬 설치 완료] 표준 스킬 '${res.skillName}'이(가) 성공적으로 설치되었습니다!\n` +

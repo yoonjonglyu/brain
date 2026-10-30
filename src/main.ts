@@ -5,6 +5,7 @@
 import readline from 'readline';
 import runner from '../core/runner';
 import config from '../config';
+import FlagParser from '../core/flag-parser';
 import type { Session, EngineResult } from '../types';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires

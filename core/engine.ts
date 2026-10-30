@@ -21,6 +21,7 @@ import {
   buildStepExecutionXml,
 } from '../protocol/builder';
 import artifactManager from './artifact-manager';
+import FlagParser from './flag-parser';
 import type { Session, EngineResult, ExecutionStats } from '../types';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -67,38 +68,37 @@ export class BrainEngine {
 
     const stats: ExecutionStats = { apiCalls: 0, tokens: 0 };
 
-    // 0. 작업 특화 모델(이미지/코딩/추론/경량/3D) 자동 감지 또는 명시적 태그 감지 ([image], [coding], [reasoning] 등)
-    const specializedMatch = modelManager.detectSpecializedTask ? modelManager.detectSpecializedTask(userInput) : null;
-    let effectiveInput = userInput;
-    let taskModelOverride: string | null = null;
+    // 0. 범용 FlagParser를 통한 인라인 플래그(--plan, --model, [plan], [model:xxx] 등) 체계적 파싱
+    const parsedInput = FlagParser.parse(userInput);
+    let effectiveInput = parsedInput.cleanInput || userInput;
+    let taskModelOverride: string | null = parsedInput.flags.model || null;
 
-    if (specializedMatch) {
-      taskModelOverride = specializedMatch.modelId;
-      effectiveInput = specializedMatch.cleanInput || userInput;
-      if (onProgress) {
-        onProgress({
-          type: 'specialized_routing',
-          task: specializedMatch.task,
-          model: taskModelOverride,
-          message: `🎯 작업 유형 [${specializedMatch.task}] 감지: 특화 모델 [${taskModelOverride}] 적용`,
-        });
+    // 작업 특화 모델 라우팅 ([image], [coding], [reasoning] 등 태그 또는 자동 감지)
+    if (parsedInput.flags.task) {
+      taskModelOverride = modelManager.getSpecializedModel(parsedInput.flags.task);
+    } else {
+      const specializedMatch = modelManager.detectSpecializedTask ? modelManager.detectSpecializedTask(effectiveInput) : null;
+      if (specializedMatch) {
+        taskModelOverride = taskModelOverride || specializedMatch.modelId;
+        effectiveInput = specializedMatch.cleanInput || effectiveInput;
+        if (onProgress) {
+          onProgress({
+            type: 'specialized_routing',
+            task: specializedMatch.task,
+            model: taskModelOverride,
+            message: `🎯 작업 유형 [${specializedMatch.task}] 감지: 특화 모델 [${taskModelOverride}] 적용`,
+          });
+        }
       }
     }
 
-    // 1. 키워드 기반 1회성 plan 모드 감지 ([플랜], [plan], plan:, 플랜:)
-    const planKeywordRegex = /^(\[(plan|플랜)\]|(plan|플랜)\s*:)\s*/i;
-    const isPlanKeyword = planKeywordRegex.test(effectiveInput);
-    if (isPlanKeyword) {
-      effectiveInput = effectiveInput.replace(planKeywordRegex, '').trim();
-    }
-
-    // 2. 평소에는 디폴트 모델로 가볍게 작업!
-    // 복잡한 다단계 작업이나 명시적 plan 요청 시에만 3단계(Plan-Work-Verify) 파이프라인 가동!
-    if (isPlanKeyword || session.context.activeTask === true) {
+    // 1. 체계적 플랜 모드 플래그 감지 (--plan 플래그, [plan] 태그, plan: 접두사 또는 세션 활성 플래그)
+    const isPlanMode = parsedInput.flags.plan === true || session.context.activeTask === true;
+    if (isPlanMode) {
       return this._runPlanMode(session, effectiveInput, history, stats, onProgress);
     }
 
-    // 평소 단일 실행: 기본 모델 (또는 감지된 작업 특화 모델)로 신속하게 단일 루프 실행!
+    // 2. 평소 단일 루프 실행
     return this._runStep(session, effectiveInput, history, stats, 0, onProgress, taskModelOverride);
   }
 
