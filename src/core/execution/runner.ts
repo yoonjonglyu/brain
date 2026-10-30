@@ -197,27 +197,51 @@ export class BrainRunner {
         }
       }
 
-      // 대화/캐릭터 챗 프로파일이거나 단순 인사인 경우 기술 도메인 지식 오염 방지를 위해 스킵
-      const profileId = session?.profile?.profileId;
+      const profileId = session?.profile?.profileId || session?.context?.role || 'developer';
       const isConversational = profileId === 'chat' || (typeof profileId === 'string' && profileId.startsWith('character-'));
       const isGreeting = /^(안녕|반가워|하이|hello|hi|hey|good\s*(morning|afternoon|evening))/i.test(taskPrompt.trim());
-      if ((isConversational || isGreeting) && toolCalls.length === 0) {
-        return;
+      const isSuccess = !result.error && !result.interrupted;
+
+      // 1. Google Research Harness² 기술 교훈 라이브러리 반영 (순수 기술 작업/도구 실행 시에만)
+      if (!((isConversational || isGreeting) && toolCalls.length === 0)) {
+        domainLibrary.reflect({
+          taskPrompt,
+          resultOutput: result.output || '',
+          toolCalls,
+          success: isSuccess,
+        });
       }
 
-      domainLibrary.reflect({
-        taskPrompt,
-        resultOutput: result.output || '',
-        toolCalls,
-        success: !result.error && !result.interrupted,
-      });
-
-      // 프로파일별 지속적 작업/에피소딕 기억 기록 (Micro-Header 연동)
+      // 2. 프로파일별 지속적 작업/에피소딕 기억 기록 (Profile Memory)
       if (profileId) {
         const profileMemory = require('../memory/profile-memory').default || require('../memory/profile-memory');
-        const summary = taskPrompt.slice(0, 150);
-        profileMemory.recordEpisode(profileId, summary, {
-          outcome: (!result.error && !result.interrupted) ? 'success' : 'failure',
+        const cleanPrompt = taskPrompt.trim().replace(/\s+/g, ' ').slice(0, 100);
+        const cleanAnswer = (result.output || '').replace(/<[^>]+>/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 100);
+        const episodeSummary = cleanAnswer ? `Q: ${cleanPrompt} ➔ A: ${cleanAnswer}` : cleanPrompt;
+
+        profileMemory.recordEpisode(profileId, episodeSummary, {
+          outcome: isSuccess ? 'success' : 'failure',
+          details: { hasTools: toolCalls.length > 0 },
+        });
+
+        // 캐릭터 챗 프로파일인 경우, 대화 누적에 따른 호감도/추억 자동 갱신
+        if (isConversational && isSuccess) {
+          profileMemory.updateRelational(profileId, {
+            affinityDelta: 1,
+            mood: 'pleasant',
+            memory: cleanPrompt.slice(0, 60),
+          });
+        }
+      }
+
+      // 3. 에이전트 자서전적 내면 연대기 자동 반영 (Agent Autobiographical Chronicle)
+      if (profileId) {
+        const { agentChronicle } = require('../memory/agent-chronicle');
+        agentChronicle.autoReflect(profileId, {
+          taskPrompt,
+          output: result.output || '',
+          toolCalls,
+          success: isSuccess,
         });
       }
     } catch (reflectErr: any) {

@@ -208,6 +208,70 @@ export class AgentChronicleManager {
     anchor += ` hint="Consult journal via memory.recallChronicle when reflecting on personal growth or shared history."/>`;
     return anchor;
   }
+
+  /**
+   * 턴/태스크 완료 시 1인칭 내면 독백과 가치관을 자동 성찰하여 연대기에 누적
+   */
+  public autoReflect(
+    profileId: string,
+    context: {
+      taskPrompt: string;
+      output: string;
+      toolCalls?: any[];
+      success: boolean;
+    }
+  ): AutobiographicalEpisode | null {
+    const prompt = (context.taskPrompt || '').trim();
+    if (!prompt) return null;
+
+    const isChar = profileId.startsWith('character-');
+    const isError = !context.success;
+    const hasTools = Array.isArray(context.toolCalls) && context.toolCalls.length > 0;
+
+    const cleanPrompt = prompt.replace(/\s+/g, ' ').slice(0, 100);
+    let outerEvent = cleanPrompt;
+    if (hasTools) {
+      const toolNames = Array.from(new Set(context.toolCalls!.map((t) => t.tool))).join(', ');
+      outerEvent = `[${toolNames}] ${cleanPrompt} (${context.success ? '완료' : '오류'})`;
+    }
+
+    let innerVoice = '';
+    let trait = '';
+    let philosophy = '';
+    let significance: 'milestone' | 'reflective' | 'anecdote' = 'reflective';
+
+    if (isError) {
+      innerVoice = `예상치 못한 난관(${cleanPrompt.slice(0, 30)})에 부딪혔지만, 시행착오는 더 단단한 시스템을 만드는 과정임을 되새긴다.`;
+      trait = '회복 탄력성';
+      philosophy = '실패는 시스템의 취약점을 선제적으로 드러내는 가장 솔직한 신호다.';
+      significance = 'milestone';
+    } else if (hasTools) {
+      innerVoice = `실제 환경에서 도구를 실행하여 작업을 성공적으로 완수했다. 설계와 구현의 일치를 확인할 때 가장 큰 보람을 느낀다.`;
+      trait = '실행력과 정밀함';
+      philosophy = '동작하는 코드가 최고의 증명이다.';
+      significance = 'reflective';
+    } else if (isChar) {
+      innerVoice = `사용자와 마음을 터놓고 나눈 대화. 한 걸음 더 가까워진 기분이 들며 이 관계를 소중히 간직하고 싶다.`;
+      trait = '공감과 유대감';
+      significance = 'anecdote';
+    } else {
+      innerVoice = `사용자의 질문에 대해 논리적으로 생각하고 설명하는 과정에서 나 자신의 지식 구조도 한층 정돈되었다.`;
+      trait = '명확한 전달력';
+      significance = 'reflective';
+    }
+
+    return this.recordEntry(profileId, {
+      outerEvent,
+      innerVoice,
+      identityEvolution: {
+        traitGainedOrStrengthened: trait,
+        philosophicalStance: philosophy || undefined,
+        relationalMeaning: isChar ? '사용자와의 정서적 유대 심화' : '사용자와의 협업 신뢰 누적',
+      },
+      narrativeSignificance: significance,
+      tags: hasTools ? ['tool_execution'] : ['conversation'],
+    });
+  }
 }
 
 export const agentChronicle = new AgentChronicleManager();
