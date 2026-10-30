@@ -49,14 +49,29 @@ async function testPathGuardUnit() {
   assert.strictEqual(r10.isSafe, true, 'Should allow relative project paths');
   console.log('  ✔ Allowed valid developer workspaces across C: and D: drives (Not system folders)');
 
-  // Case 6: Shell 명령어 시스템 폴더 탐지
+  // Case 6: 민감 설정 파일 (.env, .git, 키) 보호 검증
+  const rEnv = pathGuard.isPathSafe('.env');
+  assert.strictEqual(rEnv.isSafe, false, 'Should block direct .env access');
+  const rEnvLocal = pathGuard.isPathSafe('.env.local');
+  assert.strictEqual(rEnvLocal.isSafe, false, 'Should block .env.local');
+  const rEnvExample = pathGuard.isPathSafe('.env.example');
+  assert.strictEqual(rEnvExample.isSafe, true, 'Should allow .env.example template');
+  const rGit = pathGuard.isPathSafe('.git/config');
+  assert.strictEqual(rGit.isSafe, false, 'Should block .git repository metadata');
+  const rKey = pathGuard.isPathSafe('secrets/cert.key');
+  assert.strictEqual(rKey.isSafe, false, 'Should block cryptographic keys');
+  console.log('  ✔ Blocked: Sensitive config & key files (.env, .git, *.key)');
+
+  // Case 7: Shell 명령어 시스템 폴더 및 .env 열람 탐지
   assert.strictEqual(pathGuard.isShellCommandPathSafe('cat C:\\Windows\\win.ini').isSafe, false);
   assert.strictEqual(pathGuard.isShellCommandPathSafe('cat /etc/shadow').isSafe, false);
   assert.strictEqual(pathGuard.isShellCommandPathSafe('dir "C:\\Program Files"').isSafe, false);
+  assert.strictEqual(pathGuard.isShellCommandPathSafe('cat .env').isSafe, false);
+  assert.strictEqual(pathGuard.isShellCommandPathSafe('type .env.local').isSafe, false);
   // 일반 작업 드라이브 이동 및 명령어는 허용
   assert.strictEqual(pathGuard.isShellCommandPathSafe('cd C:\\Users\\withc\\Documents\\coding').isSafe, true);
   assert.strictEqual(pathGuard.isShellCommandPathSafe('git status').isSafe, true);
-  console.log('  ✔ Shell command system folder detection verified');
+  console.log('  ✔ Shell command system folder & .env secret dump detection verified');
 }
 
 async function testFileSkillSecurity() {

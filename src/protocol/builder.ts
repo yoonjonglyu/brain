@@ -214,14 +214,18 @@ export function buildErrorRetryXml(errorResponse: any): string {
  * 하네스 가드레일 인터셉션 피드백 XML을 빌드합니다.
  */
 export function buildHarnessInterceptionXml(breachReason: string, brokenOutput: string): string {
+  const truncatedOutput = brokenOutput && brokenOutput.length > 500
+    ? brokenOutput.substring(0, 500) + '... [truncated]'
+    : brokenOutput;
+
   return [
     '<system_feedback type="harness_interception">',
     '  <status>rejected</status>',
     `  <reason>${escapeXml(breachReason)}</reason>`,
     '  <violated_output>',
-    `    ${safeCDATA(brokenOutput)}`,
+    `    ${safeCDATA(truncatedOutput)}`,
     '  </violated_output>',
-    '  <instruction>지침을 완벽하게 재확인하고, Brain Agent XML 규격에 맞는 유효한 XML 문서(&lt;agent_response&gt;...&lt;/agent_response&gt;)만 다시 답변하십시오.</instruction>',
+    '  <instruction>시스템 보안 또는 프로토콜 지침에 위배되어 차단되었습니다. 사유(&lt;reason&gt;)를 확인하고, 허용된 안전한 방식으로 다시 수행하십시오.</instruction>',
     '</system_feedback>',
   ].join('\n');
 }

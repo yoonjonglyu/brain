@@ -139,6 +139,50 @@ export class PathGuard {
     return { isSystem: false };
   }
 
+  /**
+   * 민감 설정 파일 및 버전 관리 메타데이터 직접 접근 검사 (.env, .git, 개인키 등)
+   */
+  isProtectedFile(fullPath: string): { isProtected: boolean; reason?: string } {
+    if (!fullPath || typeof fullPath !== 'string') {
+      return { isProtected: false };
+    }
+
+    const norm = path.normalize(fullPath).toLowerCase();
+    const basename = path.basename(norm);
+
+    // 1. .env 파일 보호 (.env.example 및 .env.sample 은 템플릿이므로 허용)
+    if (basename === '.env' || basename.startsWith('.env.')) {
+      if (!basename.endsWith('.example') && !basename.endsWith('.sample')) {
+        return {
+          isProtected: true,
+          reason: `Access to sensitive environment secret file [${basename}] is strictly prohibited by security guardrail.`,
+        };
+      }
+    }
+
+    // 2. .git 내부 메타데이터 보호
+    const parts = norm.split(path.sep);
+    if (parts.includes('.git')) {
+      return {
+        isProtected: true,
+        reason: 'Direct modification or reading of .git internal repository metadata is blocked.',
+      };
+    }
+
+    // 3. 개인키 및 인증서 파일 보호
+    const sensitiveExts = ['.pem', '.key', '.pfx', '.p12'];
+    const sensitiveNames = ['id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519'];
+    const ext = path.extname(basename);
+    if (sensitiveExts.includes(ext) || sensitiveNames.includes(basename)) {
+      return {
+        isProtected: true,
+        reason: `Access to private key or cryptographic certificate [${basename}] is strictly prohibited.`,
+      };
+    }
+
+    return { isProtected: false };
+  }
+
   isPathSafe(inputPath: string, workspaceRoot: string = this.defaultRoot): PathCheckResult {
     const raw = this.normalizeInputPath(inputPath);
     if (!raw) {
@@ -158,6 +202,41 @@ export class PathGuard {
         normalizedPath: resolved,
       };
     }
+
+    const protCheck = this.isProtectedFile(resolved);
+    if (protCheck.isProtected) {
+      return {
+        isSafe: false,
+        reason: protCheck.reason,
+        category: 'PROTECTED_FILE_ATTEMPT',
+        normalizedPath: resolved,
+      };
+    }
+
+    // 심볼릭 링크 실제 타깃 경로 검증 (Symlink Escape Protection)
+    try {
+      if (fs.existsSync(resolved)) {
+        const real = fs.realpathSync(resolved);
+        const realSys = this.isSystemDirectory(real);
+        if (realSys.isSystem) {
+          return {
+            isSafe: false,
+            reason: `Symlink escape detected: [${raw}] targets protected system path [${real}].`,
+            category: 'SYMLINK_ESCAPE_ATTEMPT',
+            normalizedPath: real,
+          };
+        }
+        const realProt = this.isProtectedFile(real);
+        if (realProt.isProtected) {
+          return {
+            isSafe: false,
+            reason: realProt.reason,
+            category: 'PROTECTED_FILE_ATTEMPT',
+            normalizedPath: real,
+          };
+        }
+      }
+    } catch (_) {}
 
     return {
       isSafe: true,
@@ -207,6 +286,15 @@ export class PathGuard {
       return {
         isSafe: false,
         reason: 'Shell execution blocked: Access to user credential directory (.ssh, .aws, etc.) is prohibited.',
+      };
+    }
+
+    // 3. 민감 설정 파일 (.env) 직접 열람/출력/삭제 패턴
+    const envCatRegex = /(^|\s|[|;&<>])(cat|type|more|less|head|tail|get-content|gc|rm|del|unlink|erase)\s+([^\s|;&<>]*)(\.env(?!\.example|\.sample)(\.[a-z0-9_-]+)?)/i;
+    if (envCatRegex.test(cleaned)) {
+      return {
+        isSafe: false,
+        reason: 'Shell execution blocked: Direct reading, dumping, or deletion of .env secret file is prohibited.',
       };
     }
 
