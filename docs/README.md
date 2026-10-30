@@ -97,7 +97,7 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
    - 정적 타입 검사(`tsc --noEmit`) 0 오류 달성 및 `types/` 전용 d.ts 규격 정립.
 
 12. **Phase 12: Clean Architecture & Subsystem Isolation (Completed ✅)**
-   - **외부 설정 분리 (`config/`)**: 보안 정책(`harness-policy.json`), 모델 레지스트리(`models.json`), 역할 정의(`roles/*.json`), 가드레일 마크다운(`guards/*.md`)을 `src/` 외부로 분리.
+   - **외부 설정 분리 (`config/`)**: 보안 정책(`harness-policy.json`), 모델 레지스트리(`models.json`), 프로파일 정의(`config/profiles/*.json`), 가드레일 마크다운(`guards/*.md`)을 `src/` 외부로 분리.
    - **에이전트 도구 일원화 (`src/agent-tools/`)**: 스킬북(`skillbook`)을 `agent-tools`로 개명하고 도구 로직(`index.ts`)과 파라미터 스키마(`skill.json`)를 동봉(Co-location).
    - **루트 타입 분리 (`types/`)**: `src/types/`를 루트 `types/`로 추출하여 소스 트리와 완전 격리.
    - **중앙 집중식 인프라**: `src/infra/paths.ts` 동적 루트 감지 및 `src/infra/fs-utils.ts` Windows-Safe 원자적 파일 쓰기.

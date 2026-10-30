@@ -53,7 +53,7 @@ To maintain code health and deterministic execution, all contributions must adhe
    - Do **NOT** place configuration JSONs, Markdown rules, or type definition folders directly in `src/`.
 
 2. **Subsystem Isolation**:
-   - **`config/`**: Place all declarative configuration files here (`harness-policy.json`, `models.json`, `roles/*.json`, `guards/*.md`).
+   - **`config/`**: Place all declarative configuration files here (`harness-policy.json`, `models.json`, `profiles/*.json`, `guards/*.md`).
    - **`types/`**: All global `.d.ts` definitions reside in the root `types/` directory and are imported via `'types'`.
    - **`src/agent-tools/`**: Built-in atomic tools must keep their implementation (`index.ts`) co-located with their JSON schema (`skill.json`).
 

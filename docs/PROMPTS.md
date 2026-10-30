@@ -1,54 +1,39 @@
 # PromptBook System
 
-The `prompts` system is the integration layer that orchestrates the **Role**, **Guardrails**, and **Task Templates** to construct a final prompt for the LLM. It facilitates autonomous multi-step reasoning through a standardized tool invocation protocol.
+The `prompts` system is the integration layer that orchestrates the **Profile**, **Guardrails**, **Domain Lessons**, and **Task Instructions / Skills** to construct a final 100% XML-native prompt for the LLM. It facilitates autonomous multi-step reasoning through a standardized protocol.
 
 ## Directory Structure
 ```text
-prompts/
-├── index.js          # PromptBook: Orchestrator class
-└── templates/        # Task-specific prompts (.txt)
+src/prompts/
+├── index.ts          # PromptBook: Orchestrator class
+└── templates/        # Legacy / fallback task-specific prompt templates (.txt)
     └── [task-name].txt
 ```
 
 ## How it works
-The `PromptBook` acts as a facade, consuming dependencies from `roles/` and `guards/` to build a clean prompt structure.
+The `PromptBook` acts as a facade, consuming dependencies from `config/profiles/` (via `ProfileOrchestrator`), `config/guards/` (`guardManager`), and `core/memory/domain-library` (`DomainLibrary`) to build a clean prompt structure.
 
-- **`compose(role, template, guards, input)`**: Merges components into an object optimized for LLM API structures (`system` + `user` messages).
-- **Skill Library Integration**: Automatically maps the `skills` defined in the `role` configuration to provide the LLM with available tools.
-
-## Tool Invocation Protocol (XML)
-To perform actions, the model must output the following XML structure strictly:
-```xml
-<execute_skill>skill_name</execute_skill>
-<skillName>methodName</skillName>
-<args>{"arg1": "value"}</args>
-```
-
-## Advanced Agent Reasoning
-The system supports autonomous multi-step execution:
-1. **Interception**: `HarnessCore` detects the XML tool invocation.
-2. **Context Loop**: Execution results are injected back into the prompt as `[TOOL EXECUTION RESULTS]`.
-3. **Sequential Reasoning**: The agent re-evaluates the task based on the results to decide on the next step or final output.
+- **`compose(profileId, templateName, guards, userInput, options)`**: Merges components into an object optimized for LLM API structures (`system` + `user` messages) adhering to the Brain Agent XML Protocol.
+- **Skill Library Integration**: Dynamically mounts and serializes `<skill_library>` functions along with an inactive skills index based on the Elastic Context Router plan.
+- **Domain Guidance Injection**: Injects Google Research Harness² domain-specific experiential lessons into `<system>` for continuous self-improvement.
 
 ## Usage
-```javascript
-const promptBook = require('./prompts');
+```typescript
+import promptBook from './prompts';
 
-// Compose a final prompt for a multi-step task
-const finalPrompt = promptBook.compose(
-  'coder',                // Role key
-  'code-generation',      // Template filename
-  ['safety', 'agent'],    // Guardrail filenames
-  'Analyze ./src/main.js and create a summary report.'
+// Compose a final prompt for an engineering task
+const promptResult = promptBook.compose(
+  'developer',            // Profile ID (e.g. developer, architect, chat)
+  'code-edit',            // Template / Skill name
+  ['agent', 'coding', 'safety'], // Active guardrail names
+  'Analyze src/main.ts and apply clean architecture refactoring.'
 );
+
+console.log(promptResult.system);
+console.log(promptResult.user);
 ```
 
-## Adding a New Template
-1. Create a new `.txt` file in `prompts/templates/`.
-2. Define the workflow, ensuring the model is instructed to follow the **Tool Invocation Protocol**.
-3. Call it by filename via `compose()`.
-
 ## Why this structure?
-- **Context Separation:** Separating `system` (Roles + Guards + Skills) from `user` (Templates + Input + Results) significantly improves instruction following.
-- **Dependency Injection:** Relies on centralized `roleManager` and `guardManager` for consistency.
-- **Flexibility:** Swapping roles, adding guardrails, or changing task workflows requires zero core logic modifications.
+- **Context Separation:** Separating `<system>` (Profile + Protocol + Guardrails + Skills + Domain Guidance) from `<user>` (Context Layer + Dynamic Plan + Turn Input) significantly improves instruction following.
+- **Single Source of Truth:** Relies on centralized `orchestrator` and `guardManager` for consistency.
+- **Zero-Turn JIT Assembly:** Swapping profiles, mounting active skills, or injecting dynamic domain lessons requires zero hardcoded prompt strings.

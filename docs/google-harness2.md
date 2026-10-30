@@ -130,6 +130,6 @@ Harness²는 에이전트의 런타임을 구성하는 8가지 핵심 컴포넌�
 1. **자가 개선 루프 (Self-Harnessing Capability) 도입 검토**:
    * 현재 Brain은 정적으로 정의된 프로파일(`developer`, `chat`, `reviewer`)을 실행하지만, 복잡한 프로젝트를 만났을 때 하네스 자체를 복제하여 가드레일·스크립트·도구 가이드를 임시 정제하고 검증하는 `make-plan` 확장형 Probe–Compose 패턴 도입 가능.
 2. **8대 컴포넌트(c1..c8) 표준 규격 동기화**:
-   * Brain의 `guards/`, `roles/`, `prompts/`, `skillbook/` 자산 체계를 Harness²의 8대 분류 체계와 매핑하여, 향후 외부 에이전트(Codex, OpenCode) 규격과의 양방향 상호운용성(Interoperability) 확보.
+   * Brain의 `guards/`, `config/profiles/`, `prompts/`, `agent-tools/` 자산 체계를 Harness²의 8대 분류 체계와 매핑하여, 향후 외부 에이전트(Codex, OpenCode) 규격과의 양방향 상호운용성(Interoperability) 확보.
 3. **도메인 경험 라이브러리(Domain Library) 강화**:
    * 작업 완료 후 `reflection` 단계를 거쳐 해당 레포지토리나 도메인에서 획득한 성공 패턴을 `knowledge/` 또는 프로파일 라이브러리에 누적 반영하는 파이프라인 구체화.

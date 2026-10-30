@@ -153,13 +153,14 @@ flowchart TD
 
 ---
 
-### 3.5 Profile & Unified Role Architecture (`config/profiles/` & `src/core/skills/orchestrator.ts`)
-* **단일 원천 프로파일 체계 (`config/profiles/`)**:
-  - 기존의 중복된 `Role` 개념을 `Profile`로 완전 통합하여 `config/profiles/`를 단일 선언적 원천으로 승격.
-  - 제공 프로파일: `developer`, `architect`, `reviewer`, `chat`, `game-developer`.
-  - 각 프로파일 JSON은 페르소나 지시문(`instruction`, `context`, `constraints`, `traits`)과 역량 도구셋(`tools`, `skills`, `standardSkills`, `defaultSkill`, `guards`, `runtime`)을 완전히 캡슐화.
-* **`src/roles/index.ts` (`RoleManager`)**:
-  - `ProfileOrchestrator`를 wrapping하는 하위 호환성 파사드(Facade) 레이어로 작동 (`coder` ➔ `developer`, `manager` ➔ `architect`, `tester` ➔ `reviewer` 자동 매핑).
+### 3.5 Unified Profile Architecture (`config/profiles/` & `src/core/skills/orchestrator.ts`)
+* **단일 선언적 원천 프로파일 체계 (`config/profiles/`)**:
+  - 기존의 분산된 `Role` 개념을 `Profile`로 완전 통합하여 `config/profiles/`를 단일 선언적 원천으로 승격.
+  - 제공 프로파일: `developer`, `architect`, `reviewer`, `chat`, `game-developer` 및 캐릭터 프로파일(`character-elena`, `character-nova`, `character-bori`).
+  - 각 프로파일 JSON은 페르소나 지시문(`instruction`, `context`, `constraints`, `traits`, `character`)과 역량 도구셋(`tools`, `skills`, `standardSkills`, `defaultSkill`, `guards`, `runtime`)을 완전히 캡슐화.
+* **`ProfileOrchestrator` (`src/core/skills/orchestrator.ts`)**:
+  - 프로파일 디스커버리, 런타임 캐싱, 세션 바인딩 및 동적 전환(Dynamic Switching)을 총괄.
+  - 레거시 롤 별칭(`coder` ➔ `developer`, `manager` ➔ `architect`, `tester` ➔ `reviewer`)을 런타임에서 안전하게 해석.
 
 ---
 
@@ -483,7 +484,7 @@ Brain Harness는 모든 상호작용(시스템 프롬프트, 도구 선언, 유�
 ## 6. 프로젝트의 강점 및 설계적 가치 (Strengths)
 
 1. **설계의 직교성 (Decoupling & Modularity)**:
-   - 역할(`roles`), 가드레일(`guards`), 프롬프트 템플릿(`prompts`), 도구(`skillbook`), 모델(`models`), 세션(`state`), 게이트웨이(`gateway`)가 각각 단일 책임을 가지며 완벽히 격리되어 있습니다.
+   - 프로파일(`profiles`), 가드레일(`guards`), 프롬프트 템플릿(`prompts`), 도구(`agent-tools`), 모델(`models`), 세션(`state`), 게이트웨이(`gateway`)가 각각 단일 책임을 가지며 완벽히 격리되어 있습니다.
 2. **100% XML-Native 엔드-투-엔드 파이프라인**:
    - 시스템 프롬프트의 도구 정의부터 유저 입력, 플랜 수립, 도구 실행 결과 피드백, 자가 교정 경고까지 전 과정이 규격화된 XML 태그로 송수신되어 환각과 JSON 이스케이프 파싱 문제를 근본적으로 예방합니다.
 3. **이중 방어 하네스 구조 (Defense-in-depth Harness)**:

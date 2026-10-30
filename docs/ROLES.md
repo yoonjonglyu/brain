@@ -1,73 +1,118 @@
-# Unified Profile & Role System
+# Unified Profile Architecture
 
 In Brain v2.2+, the legacy `Role` concept has been completely consolidated into the **`Profile`** architecture.
-Agent identities, instructions, toolsets, and execution constraints are centrally managed in `config/profiles/`.
+Agent identities, instructions, toolsets, constraints, and character traits are centrally managed in `config/profiles/`.
 
-The `src/roles/RoleManager` remains available as a lightweight backward-compatibility facade mapping legacy roles (`coder`, `manager`, `tester`, `designer`) to the unified profile registry.
+The system is managed at runtime by [`ProfileOrchestrator`](file:///e:/withc/Documents/coding/brain/src/core/skills/orchestrator.ts), enabling seamless dynamic persona and profile switching without restarting sessions.
+
+---
 
 ## Directory Structure
+
 ```text
-config/profiles/      # Single declarative source of truth for agent profiles
-├── architect.json    # System architecture & agile planning (formerly manager)
-├── chat.json         # Conversational technical advisory
-├── developer.json    # Fullstack engineering & patching (formerly coder)
-├── game-developer.json # 3D graphics & engine development
-└── reviewer.json     # QA verification & code auditor (formerly tester)
+config/profiles/          # Single declarative source of truth for agent profiles
+├── architect.json        # System architecture & agile planning
+├── chat.json             # Conversational technical advisory & general discussion
+├── developer.json        # Fullstack engineering, refactoring & patching
+├── game-developer.json   # 3D graphics, shader & engine development
+├── reviewer.json         # QA verification, test generation & security auditor
+├── character-elena.json  # Cyberpunk AI researcher character
+├── character-nova.json   # Space exploration tactical navigator character
+└── character-bori.json   # Cheerful Shiba Inu assistant companion character
 
 src/core/skills/orchestrator.ts # ProfileOrchestrator: profile loader & runtime switching
-src/roles/index.ts              # RoleManager: backward-compatibility facade
 ```
 
-## Adding or Modifying a Profile
-1. Create or edit a `[profile-id].json` file in `config/profiles/` (e.g., `analyst.json`).
-2. Define the self-contained profile structure:
-   ```json
-   {
-     "profileId": "analyst",
-     "name": "Data Analyst Agent",
-     "version": "1.0.0",
-     "description": "데이터 분석 및 지표 인사이트 도출 전문 서비스",
-     "instruction": "너는 시니어 데이터 분석가다. 통계적 사고와 비판적 검증을 바탕으로 데이터를 해석하라.",
-     "context": "트렌드 분석, 이상치 탐지 및 명확한 시각화 제안에 집중하라.",
-     "tools": ["file", "shell", "web"],
-     "skills": ["file", "shell", "web"],
-     "standardSkills": ["system-diagnostics"],
-     "defaultSkill": "system-diagnostics",
-     "guards": ["agent"],
-     "constraints": [
-       "추측 대신 객관적 데이터 지표에 근거하여 결론을 도출하라."
-     ],
-     "traits": {
-       "tone": "analytical, objective, clear",
-       "language": "ko",
-       "thinkingStyle": "statistical-inference"
-     },
-     "runtime": {
-       "maxIterations": 15,
-       "temperature": 0.2,
-       "streamEnabled": true
-     }
-   }
-   ```
+---
 
-## Usage
-```javascript
-const roleManager = require('./roles');
+## Profile Manifest Schema
 
-// Get the full role object
-const coderRole = roleManager.getRole('coder');
-console.log(coderRole.instruction);
+Each profile is defined as a self-contained JSON file:
 
-// Get just the instruction string
-const instruction = roleManager.getInstruction('coder');
+```json
+{
+  "profileId": "developer",
+  "name": "Fullstack Developer Agent",
+  "version": "2.2.0",
+  "description": "풀스택 엔지니어링, 리팩토링, 버그 수정 및 실시간 코드 패칭 전문 에이전트",
+  "instruction": "너는 시니어 풀스택 개발자다. 방어적이고 신뢰성 높은 코드를 작성하며...",
+  "context": "안정적인 클린 아키텍처 원칙을 준수하고, 단계별 변경 사항을 점진적으로 적용하라.",
+  "tools": ["file", "shell", "editor", "git", "system", "web"],
+  "skills": ["file", "shell", "editor", "git", "system", "web"],
+  "standardSkills": ["code-edit", "code-generation"],
+  "defaultSkill": "code-edit",
+  "guards": ["agent", "coding", "safety"],
+  "constraints": [
+    "모든 파일 쓰기는 Windows-Safe 원자적 파일 처리를 사용할 것",
+    "git 커밋 시 --no-gpg-sign 플래그를 반드시 사용할 것"
+  ],
+  "traits": {
+    "tone": "professional, pragmatic, concise",
+    "language": "ko",
+    "thinkingStyle": "chain-of-thought"
+  },
+  "runtime": {
+    "maxIterations": 25,
+    "temperature": 0.2,
+    "streamEnabled": true
+  }
+}
 ```
 
-## How it works
-- **JSON Serialization:** Uses JSON files to store instructions, allowing for complex metadata (like `context`, `skills`) alongside the core `instruction`.
-- **Modularity:** Each role is isolated, making it easy to swap personas based on the task (e.g., switching from 'Coder' to 'Reviewer').
-- **Separation:** Keeps the persona logic out of your main codebase, allowing non-developers to edit role behaviors easily.
+### Character Profiles
 
-## Best Practices
-- **Atomic Instructions:** Keep the `instruction` field focused on the specific behavior of the role.
-- **Contextual Meta:** Use the `context` field to store environmental rules or style guides that the role should follow.
-- **Skills:** Use the `skills` field to store the skills that the role has.
+For companion or roleplaying interactions, a `character` block can be included:
+
+```json
+{
+  "profileId": "character-bori",
+  "name": "보리 (Bori)",
+  "instruction": "너는 밝고 활발한 성격의 반려견 시바견 '보리'다. 긍정적이고 귀여운 말투를 사용한다.",
+  "character": {
+    "greeting": "멍멍! 안녕! 오늘도 신나는 하루 보낼 준비 됐어? 🐾",
+    "scenario": "사용자의 일상이나 소소한 고민을 들어주고 격려하는 일상 대화",
+    "examples": [
+      "사용자: 오늘 너무 힘들었어. -> 보리: 멍! 오늘 하루도 정말 고생 많았어! 내가 꼬리 흔들어줄게, 힘내!"
+    ],
+    "mood": "playful",
+    "affinity": 5
+  },
+  "traits": {
+    "tone": "cheerful, warm, cute",
+    "language": "ko"
+  }
+}
+```
+
+---
+
+## Programmatic Usage
+
+Profiles are retrieved and managed through `orchestrator`:
+
+```typescript
+import orchestrator from './core/skills/orchestrator';
+
+// Retrieve profile by ID
+const profile = orchestrator.getProfile('developer');
+console.log(profile?.instruction);
+
+// List all active profiles (canonical ordering)
+const profiles = orchestrator.listProfiles();
+profiles.forEach((p, idx) => {
+  console.log(`[${idx + 1}] ${p.profileId} - ${p.name}`);
+});
+
+// Dynamic profile switching for an active session
+orchestrator.switchProfile(session, 'architect');
+```
+
+---
+
+## Interactive CLI Commands
+
+Users can inspect and switch profiles directly in the interactive TTY REPL:
+
+- `/profiles` or `/profile` : Display available profiles with numbered selection.
+- `/profile 2` : Switch to profile #2 (e.g., `chat`).
+- `/profile architect` : Switch to the architect profile by ID.

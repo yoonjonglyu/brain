@@ -2,7 +2,7 @@
 
 ---
 - **문서 버전**: 2.0.0 (Component Architecture)
-- **대상 레이어**: `roles/`, `skillbook/`, `prompts/`, `knowledge/`
+- **대상 레이어**: `config/profiles/`, `src/agent-tools/`, `src/prompts/`, `data/domain_library/`
 - **상위 연계**: [`docs/APP.md`](./APP.md) (Application Orchestrator) & [`docs/HARNESS.md`](./HARNESS.md) (Execution Core)
 - **핵심 목표**: 에이전트 앱(전문가, 캐릭터 챗, 단순 도구)이 소비하는 4대 핵심 컴포넌트(Persona, Skills, Templates, Knowledge)의 표준화 및 플러그형 합성 규격
 ---
@@ -56,10 +56,10 @@ Brain 시스템은 에이전트의 역량을 결정짓는 자산을 **4대 기�
   • 도구 권한 최대화       • 도구 권한 차단         • 감정/기억 도구 한정
 ```
 
-### 2.2 표준 페르소나 매니페스트 (`roles/[role-name]/role.json`)
+### 2.2 표준 프로파일 매니페스트 (`config/profiles/[profile-id].json`)
 ```json
 {
-  "roleId": "senior-security-auditor",
+  "profileId": "senior-security-auditor",
   "name": "시니어 보안 감사관",
   "version": "2.0.0",
   "archetype": "specialist",
@@ -218,15 +218,15 @@ skillbook/
                                       │ auto-discover & validate
             ┌─────────────────────────┼─────────────────────────┐
             ▼                         ▼                         ▼
-     [Role Registry]          [Skill Registry]          [Template Registry]
-      • roles/*/role.json      • skillbook/*/skill.json  • prompts/templates/*.md
-      • Schema Validation      • Risk Tier Verification  • Slot Check
+    [Profile Registry]        [Tool/Skill Registry]      [Template/Skill Registry]
+     • profiles/*.json         • agent-tools/*/skill.json • skills/*/SKILL.md
+     • Schema Validation       • Risk Tier Verification   • Slot / Instructions Check
             │                         │                         │
             └─────────────────────────┼─────────────────────────┘
                                       ▼
                         [Cross-Dependency Verification]
-                         Role.skills ⊆ Registered Skills
-                         Role.guards ⊆ Registered Guards
+                         Profile.skills ⊆ Registered Skills
+                         Profile.guards ⊆ Registered Guards
                                       ▼
                         Ready for Agent Profile Binding
 ```

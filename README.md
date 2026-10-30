@@ -151,14 +151,13 @@ brain/
 │   │   ├── agent.md        # Protocol v2.0.0 XML output specification
 │   │   ├── coding.md       # Senior engineering & defensive coding rules
 │   │   └── safety.md       # Path traversal, credential protection & jailbreak defense
-│   └── roles/              # Persona specifications (coder, reviewer, etc.)
+│   └── profiles/           # Agent profile specifications (developer, architect, chat, etc.)
 ├── data/                   # Persistent Runtime State (Ignored by VCS)
 │   ├── domain_library/     # Harness² accumulated experiences & lessons
 │   ├── logs/               # Audit traces & distributed execution logs
 │   ├── sessions/           # State sessions & sliding window history
 │   └── tasks/              # Secretary priority queue & briefings
 ├── docs/                   # Detailed Technical Subsystem Specifications
-├── profiles/               # Agent Profiles (developer, architect, reviewer, etc.)
 ├── skills/                 # Antigravity/Claude standard SKILL.md packages
 ├── src/                    # Pure TypeScript Source Tree (Zero non-code artifacts)
 │   ├── agent-tools/        # Built-in Atomic Tools with Co-located Schemas
@@ -176,7 +175,6 @@ brain/
 │   ├── models/             # Multi-vendor LLM provider adapters
 │   ├── prompts/            # JIT PromptBook & XML context assembly
 │   ├── protocol/           # XML builder, parser & response validators
-│   ├── roles/              # RoleManager loader & validator
 │   └── server/             # HTTP REST API, SSE streaming & Web Dashboard SPA
 ├── tests/                  # Dedicated Verification Test Suites (22 test suites)
 └── types/                  # Root Global TypeScript Type Definitions (.d.ts)
