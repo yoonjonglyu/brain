@@ -26,7 +26,7 @@ import FlagParser from '../utils/flag-parser';
 import type { Session, EngineResult, ExecutionStats } from '../../types';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const skillRegistry = require('../../skillbook');
+const skillRegistry = require('../../agent-tools');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const stateManager = require('../../infra/state');
 // eslint-disable-next-line @typescript-eslint/no-var-requires

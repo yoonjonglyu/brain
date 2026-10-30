@@ -1,5 +1,5 @@
-// skillbook/index.ts
-// Skill registry and invocation runner
+// agent-tools/index.ts
+// Agent Tools registry and invocation runner
 
 import fs from 'fs';
 import path from 'path';

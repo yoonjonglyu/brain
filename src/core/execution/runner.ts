@@ -16,7 +16,7 @@ import type { Session, EngineResult } from '../../types';
 import type { ProgressCallback } from './engine';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const skillbookManager = require('../../skillbook');
+const skillbookManager = require('../../agent-tools');
 
 export class BrainRunner {
   /**
@@ -1186,7 +1186,7 @@ export class BrainRunner {
         return `  • 📦 ${s.name} (v${s.version}): ${s.description}${tools}`;
       }).join('\n');
 
-      const skillbook = require('../../skillbook');
+      const skillbook = require('../../agent-tools');
       const coreTools = skillbook.listSkills ? skillbook.listSkills() : [];
       const activeSkills = session.context?.skills || [];
       const toolList = coreTools.map((s: any) => {
@@ -1303,7 +1303,7 @@ export class BrainRunner {
    * 전체 스킬북 카탈로그 반환
    */
   listSkills() {
-    const skillbook = require('../../skillbook');
+    const skillbook = require('../../agent-tools');
     return skillbook.listSkills ? skillbook.listSkills() : [];
   }
 }

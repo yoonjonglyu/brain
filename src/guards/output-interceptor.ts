@@ -257,7 +257,7 @@ export class OutputInterceptor {
         return { isValid: false, reason: 'Role Requirement: This role must include a <tool_call>.' };
       }
       // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const skillbookManager = require('../skillbook');
+      const skillbookManager = require('../agent-tools');
       if (!skillbookManager[parsed.tool_call.skill]) {
         return { isValid: false, reason: `Skill Not Found: '${parsed.tool_call.skill}' is not registered.` };
       }

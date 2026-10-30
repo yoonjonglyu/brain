@@ -8,7 +8,7 @@ const path = require('path');
 const { parseAgentXml, detectActionType, parseToolCall } = require('../src/protocol/parser');
 const { validate } = require('../src/protocol/validator');
 const { buildToolFeedbackXml } = require('../src/protocol/builder');
-const editorSkill = require('../src/skillbook/editor');
+const editorSkill = require('../src/agent-tools/editor');
 
 async function run() {
   console.log('🧪 [Test Suite] Starting Comprehensive Hermes Agent Architecture Verification...\n');

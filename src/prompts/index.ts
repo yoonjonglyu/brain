@@ -8,7 +8,7 @@ const roleManager = require('../roles');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const guardManager = require('../guards');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const skillbookManager = require('../skillbook');
+const skillbookManager = require('../agent-tools');
 
 export interface PromptComposeOptions {
   history?: any[];

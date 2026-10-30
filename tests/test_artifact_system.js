@@ -7,7 +7,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const artifactManager = require('../src/core/memory/artifact-manager');
-const editorSkill = require('../src/skillbook/editor');
+const editorSkill = require('../src/agent-tools/editor');
 
 async function testPlanLifecycle() {
   console.log('\n--- 1. Testing Transient Plan Markdown File Lifecycle ---');

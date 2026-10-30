@@ -6,9 +6,9 @@
 const assert = require('assert');
 const path = require('path');
 const pathGuard = require('../src/guards/path-guard');
-const fileSkill = require('../src/skillbook/file');
-const editorSkill = require('../src/skillbook/editor');
-const shellSkill = require('../src/skillbook/shell');
+const fileSkill = require('../src/agent-tools/file');
+const editorSkill = require('../src/agent-tools/editor');
+const shellSkill = require('../src/agent-tools/shell');
 const engine = require('../src/core/execution/engine');
 
 async function testPathGuardUnit() {

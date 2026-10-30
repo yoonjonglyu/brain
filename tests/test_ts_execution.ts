@@ -267,11 +267,14 @@ const modelsInst = modelsMod.default || modelsMod;
 assert.ok(modelsInst.models && modelsInst.getActiveModelId());
 console.log('   ✅ Phase 2 modules verified cleanly.');
 
-// 21. Phase 3 (Skillbook, UI, Server, Gateway, CLI-Handlers) 검증
-console.log('\n▶ 21. Testing Phase 3 (Skillbook, UI, Server, Gateway, CLI-Handlers)...');
-const skillbookMod = require('../src/skillbook');
-const skillsList = skillbookMod.listSkills();
-assert.ok(skillsList.length >= 6, 'Skillbook should list 6+ core tools');
+// 21. Phase 3 (Agent-Tools, UI, Server, Gateway, CLI-Handlers) 검증
+console.log('\n▶ 21. Testing Phase 3 (Agent-Tools, UI, Server, Gateway, CLI-Handlers)...');
+const agentToolsMod = require('../src/agent-tools');
+const skillsList = agentToolsMod.listSkills();
+assert.ok(skillsList.length >= 6, 'Agent-tools should list 6+ core tools');
+// Verify backward-compatibility bridge
+const skillbookBridge = require('../src/skillbook');
+assert.strictEqual(typeof skillbookBridge.listSkills, 'function');
 
 const uiMod = require('../src/cli/ui');
 const uiInst = uiMod.default || uiMod;
