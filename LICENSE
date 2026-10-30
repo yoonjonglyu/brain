@@ -1,3 +1,42 @@
+================================================================================
+Brain — Enterprise Autonomous Agent Harness & Execution Framework
+Copyright (C) 2026 Yoonjong Lyu. All rights reserved.
+Repository: https://github.com/yoonjonglyu/brain
+================================================================================
+
+This program is licensed under the GNU General Public License version 3 (GPL-3.0)
+with additional terms pursuant to Section 7 of the GPLv3, as detailed below:
+
+ADDITIONAL TERMS PURSUANT TO SECTION 7 OF GNU GPLv3:
+
+1. Attribution Preservation (Section 7b):
+   Any distribution of the original or modified versions of this Program, in
+   source or binary form, must prominently retain the copyright notice, original
+   author attribution ("Yoonjong Lyu"), and a link to the official repository
+   (https://github.com/yoonjonglyu/brain) in all documentation, user-facing
+   interfaces (such as CLI banners, /help displays, and Web UI footers), and
+   source code headers.
+
+2. Prohibition of Misrepresentation (Section 7c):
+   You may not misrepresent the origin of this Program or remove or alter any
+   author notices or provenance metadata. Modified versions must be marked in
+   reasonable ways as different from the original version and must not be
+   falsely represented as the original work of Yoonjong Lyu.
+
+3. Trademark and Publicity Restrictions (Section 7e):
+   This license does not grant any rights under trademark law or rights to use the
+   names "Brain", "Brain Harness", "Yoonjong Lyu", or any associated logos or
+   trademarks for promotional, marketing, advertising, or endorsement purposes
+   without prior express written permission from the copyright holder.
+
+4. Indemnification (Section 7f):
+   Anyone who conveys or distributes this Program or modified versions thereof
+   with contractual assumptions of liability to any recipient agrees to indemnify
+   and hold harmless Yoonjong Lyu from any liability, claims, or damages that
+   those contractual assumptions directly or indirectly impose.
+
+================================================================================
+
                     GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
 
@@ -631,8 +670,8 @@ to attach them to the start of each source file to most effectively
 state the exclusion of warranty; and each file should have at least
 the "copyright" line and a pointer to where the full notice is found.
 
-    <one line to give the program's name and a brief idea of what it does.>
-    Copyright (C) <year>  <name of author>
+    Brain — Enterprise Autonomous Agent Harness & Execution Framework
+    Copyright (C) 2026 Yoonjong Lyu <https://github.com/yoonjonglyu/brain>
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -652,7 +691,7 @@ Also add information on how to contact you by electronic and paper mail.
   If the program does terminal interaction, make it output a short
 notice like this when it starts in an interactive mode:
 
-    <program>  Copyright (C) <year>  <name of author>
+    Brain  Copyright (C) 2026 Yoonjong Lyu
     This program comes with ABSOLUTELY NO WARRANTY; for details type `show w'.
     This is free software, and you are welcome to redistribute it
     under certain conditions; type `show c' for details.
