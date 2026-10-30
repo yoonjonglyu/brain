@@ -288,3 +288,4 @@ const defaultPromptBook = new PromptBook();
 (defaultPromptBook as any).default = defaultPromptBook;
 export default defaultPromptBook;
 module.exports = defaultPromptBook;
+

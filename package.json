@@ -22,18 +22,18 @@
     "brain-gateway": "./scripts/run_gateway.js"
   },
   "scripts": {
-    "start": "node index.js",
-    "serve": "node src/server.js",
-    "web": "node src/server.js",
-    "test": "node scripts/test_harness_v2.js",
-    "gateway": "node scripts/run_gateway.js",
-    "gateway:start": "node scripts/run_gateway.js start",
-    "gateway:stop": "node scripts/run_gateway.js stop",
-    "gateway:status": "node scripts/run_gateway.js status",
-    "gateway:restart": "node scripts/run_gateway.js restart",
+    "start": "tsx index.ts",
+    "serve": "tsx src/server.ts",
+    "web": "tsx src/server.ts",
+    "test": "tsx scripts/test_harness_v2.js",
+    "gateway": "tsx src/gateway.ts",
+    "gateway:start": "tsx scripts/run_gateway.js start",
+    "gateway:stop": "tsx scripts/run_gateway.js stop",
+    "gateway:status": "tsx scripts/run_gateway.js status",
+    "gateway:restart": "tsx scripts/run_gateway.js restart",
     "typecheck": "tsc --noEmit",
     "test:ts": "tsx scripts/test_ts_execution.ts",
-    "test:all": "node scripts/test_autonomous_growth.js && node scripts/test_skill_installer.js && node scripts/test_skill_ecosystem.js && node scripts/test_elastic_context.js && node scripts/test_cli_and_config.js && node scripts/test_harness_v2.js && node scripts/test_harness2.js && tsx scripts/test_ts_execution.ts"
+    "test:all": "tsx scripts/test_autonomous_growth.js && tsx scripts/test_skill_installer.js && tsx scripts/test_skill_ecosystem.js && tsx scripts/test_elastic_context.js && tsx scripts/test_cli_and_config.js && tsx scripts/test_harness_v2.js && tsx scripts/test_harness2.js && tsx scripts/test_ts_execution.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

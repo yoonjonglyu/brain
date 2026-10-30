@@ -2,7 +2,7 @@
 // Brain Agent XML Protocol v2.0.0 — XML 파싱 전담 모듈
 // 모든 <agent_response> XML 파싱 로직의 단일 소스
 
-import xmlParser from 'fast-xml-parser';
+import { XMLParser } from 'fast-xml-parser';
 
 export interface ToolCallParsed {
   skill: string;
@@ -232,13 +232,12 @@ export function parseErrorResponse(xml: string): ErrorResponseParsed {
  */
 export function parseAgentXml(xmlString: string): ParsedAgentResponse {
   try {
-    const parserInstance = new (xmlParser as any).XMLParser({
+    const parserInstance = new XMLParser({
       ignoreAttributes: false,
       attributeNamePrefix: '',
       textNodeName: 'description',
       parseAttributeValue: true,
       parseTagValue: true,
-      trimValues: true,
       stopNodes: ['output', 'args', 'violated_output', 'tool_call'],
       isArray: (name: string) => ['item', 'step'].includes(name),
     });
@@ -294,7 +293,10 @@ export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
   if (contextMatch) result.context_layer = parseContextLayer(contextMatch[1]);
 
   const thinkingMatch = xmlString.match(/<(?:thinking|thought|scratchpad)>([\s\S]*?)<\/(?:thinking|thought|scratchpad)>/);
-  if (thinkingMatch) result.thinking = thinkingMatch[1].trim();
+  if (thinkingMatch) {
+    result.thinking = thinkingMatch[1].trim();
+    result.thought = result.thinking;
+  }
 
   const toolCallMatch = xmlString.match(/<tool_call([^>]*)>([\s\S]*?)<\/tool_call>/);
   if (toolCallMatch) {

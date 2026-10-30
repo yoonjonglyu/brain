@@ -183,3 +183,4 @@ const defaultMain = { main, command };
 (defaultMain as any).command = command;
 export default defaultMain;
 module.exports = defaultMain;
+

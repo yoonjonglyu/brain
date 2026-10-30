@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-const { main } = require('./src/main.js');
+// brain CLI entrypoint (Dual CJS/TS runtime loader)
+require('tsx/cjs');
+const { main } = require('./src/main');
 
 if (require.main === module) {
   main().catch((err) => {
@@ -7,3 +9,5 @@ if (require.main === module) {
     process.exit(1);
   });
 }
+
+module.exports = { main };

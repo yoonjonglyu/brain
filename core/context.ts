@@ -197,3 +197,4 @@ export class ContextManager {
 const contextManager = new ContextManager();
 export default contextManager;
 module.exports = contextManager;
+

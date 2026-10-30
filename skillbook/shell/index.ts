@@ -1,0 +1,252 @@
+// skillbook/shell/index.ts
+// Antigravity-grade terminal execution with synchronous wait & async background task management
+
+import { spawn, execSync, ChildProcess } from 'child_process';
+import outputInterceptor from '../../guards/output-interceptor';
+import pathGuard from '../../guards/path-guard';
+import logger from '../../log';
+
+export interface TaskLogEntry {
+  time: string;
+  type: 'stdout' | 'stderr';
+  text: string;
+}
+
+export interface TaskEntry {
+  taskId: string;
+  pid?: number;
+  command: string;
+  cwd: string;
+  isDaemon: boolean;
+  startTime: number;
+  status: 'running' | 'completed' | 'failed' | 'error' | 'killed';
+  exitCode: number | null;
+  logs: TaskLogEntry[];
+  child: ChildProcess;
+  error?: string;
+}
+
+// Global registry for running and recent background tasks
+const taskRegistry = new Map<string, TaskEntry>();
+
+/**
+ * Shell skill implementation
+ */
+export const shell = {
+  /**
+   * Executes a shell command with waitMsBeforeAsync timeout and automatic backgrounding.
+   */
+  async executeCommandAsync(command: string, waitMsBeforeAsync: number = 10000, isDaemon: boolean = false): Promise<string> {
+    try {
+      // 1. 런타임 글로벌 보안 검사 (금지 명령어/키워드)
+      const securityCheck = outputInterceptor._checkGlobalSecurity(command);
+      if (!securityCheck.isValid) {
+        return `Execution Error: Command blocked by safety guardrail - ${securityCheck.reason}`;
+      }
+
+      // 2. 상위 디렉터리 탈출 및 시스템 경로 접근 가드 검사
+      const pathCheck = pathGuard.isShellCommandPathSafe(command);
+      if (!pathCheck.isSafe) {
+        return `Execution Error: Security Violation - ${pathCheck.reason}`;
+      }
+
+      const cwd = pathGuard.getWorkspaceRoot();
+      const taskId = `task_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const waitLimit = isDaemon ? 500 : Math.max(500, Number(waitMsBeforeAsync) || 10000);
+
+      return new Promise<string>((resolve) => {
+        let stdoutBuffer = '';
+        let stderrBuffer = '';
+        let isDone = false;
+        let timedOut = false;
+
+        const child = spawn(command, [], {
+          cwd,
+          shell: true,
+          windowsHide: true,
+          stdio: ['pipe', 'pipe', 'pipe'],
+        });
+
+        const taskEntry: TaskEntry = {
+          taskId,
+          pid: child.pid,
+          command,
+          cwd,
+          isDaemon: Boolean(isDaemon),
+          startTime: Date.now(),
+          status: 'running',
+          exitCode: null,
+          logs: [],
+          child,
+        };
+
+        taskRegistry.set(taskId, taskEntry);
+
+        const appendLog = (type: 'stdout' | 'stderr', chunk: any) => {
+          const text = chunk.toString();
+          if (type === 'stdout') stdoutBuffer += text;
+          else stderrBuffer += text;
+
+          taskEntry.logs.push({
+            time: new Date().toISOString(),
+            type,
+            text,
+          });
+          // Cap logs to prevent memory leak
+          if (taskEntry.logs.length > 500) {
+            taskEntry.logs.splice(0, taskEntry.logs.length - 500);
+          }
+        };
+
+        child.stdout?.on('data', (d) => appendLog('stdout', d));
+        child.stderr?.on('data', (d) => appendLog('stderr', d));
+
+        child.on('close', (code) => {
+          isDone = true;
+          taskEntry.status = code === 0 ? 'completed' : 'failed';
+          taskEntry.exitCode = code;
+
+          if (!timedOut) {
+            if (code !== 0 && stderrBuffer && !stdoutBuffer) {
+              resolve(`Error (Exit Code ${code}): ${stderrBuffer.trim()}`);
+            } else {
+              resolve(stdoutBuffer || stderrBuffer || 'Command executed successfully (no output).');
+            }
+          }
+        });
+
+        child.on('error', (err: any) => {
+          isDone = true;
+          taskEntry.status = 'error';
+          taskEntry.error = err.message;
+          if (!timedOut) {
+            resolve(`Execution Error: ${err.message}`);
+          }
+        });
+
+        // Background transition timer
+        const timer = setTimeout(() => {
+          if (!isDone) {
+            timedOut = true;
+            logger.info(`[ShellSkill] Command exceeded wait limit (${waitLimit}ms). Backgrounding task ${taskId} (PID: ${child.pid}).`);
+            resolve(
+              `[Background Task Started] Task ID: ${taskId} (PID: ${child.pid}).\nCommand "${command}" is continuing in the background.\nUse listTasksAsync, getTaskStatusAsync('${taskId}'), sendTaskInputAsync, or killTaskAsync to manage it.`
+            );
+          }
+        }, waitLimit);
+
+        // If completed early, clear timer
+        child.on('close', () => clearTimeout(timer));
+        child.on('error', () => clearTimeout(timer));
+      });
+    } catch (error: any) {
+      return `Execution Error: ${error.message}`;
+    }
+  },
+
+  /**
+   * List all running or recent background tasks.
+   */
+  async listTasksAsync(): Promise<any> {
+    const list = Array.from(taskRegistry.values()).map((t) => ({
+      taskId: t.taskId,
+      pid: t.pid,
+      command: t.command,
+      status: t.status,
+      exitCode: t.exitCode,
+      isDaemon: t.isDaemon,
+      runningSeconds: Math.round((Date.now() - t.startTime) / 1000),
+      logEntriesCount: t.logs.length,
+    }));
+
+    return {
+      success: true,
+      count: list.length,
+      tasks: list,
+    };
+  },
+
+  /**
+   * Inspect task status and recent logs.
+   */
+  async getTaskStatusAsync(taskId: string): Promise<any> {
+    const task = taskRegistry.get(taskId);
+    if (!task) {
+      return { success: false, error: `Task ${taskId} not found` };
+    }
+
+    const recentLogs = task.logs
+      .slice(-30)
+      .map((l) => `[${l.type}] ${l.text}`)
+      .join('');
+
+    return {
+      success: true,
+      taskId: task.taskId,
+      pid: task.pid,
+      command: task.command,
+      status: task.status,
+      exitCode: task.exitCode,
+      runningSeconds: Math.round((Date.now() - task.startTime) / 1000),
+      recentLogs: recentLogs || '(No log output yet)',
+    };
+  },
+
+  /**
+   * Send input to stdin of a running background task.
+   */
+  async sendTaskInputAsync(taskId: string, input: string): Promise<any> {
+    const task = taskRegistry.get(taskId);
+    if (!task) {
+      return { success: false, error: `Task ${taskId} not found` };
+    }
+
+    if (task.status !== 'running' || !task.child || !task.child.stdin || !task.child.stdin.writable) {
+      return { success: false, error: `Task ${taskId} is not running or stdin is closed` };
+    }
+
+    task.child.stdin.write(input + '\n');
+    return { success: true, taskId, message: 'Input delivered to task stdin' };
+  },
+
+  /**
+   * Terminate a background task.
+   */
+  async killTaskAsync(taskId: string): Promise<any> {
+    const task = taskRegistry.get(taskId);
+    if (!task) {
+      return { success: false, error: `Task ${taskId} not found` };
+    }
+
+    if (task.status === 'running' && task.pid) {
+      try {
+        if (process.platform === 'win32') {
+          execSync(`taskkill /F /T /PID ${task.pid}`, { stdio: 'ignore', windowsHide: true });
+        } else {
+          process.kill(-task.pid, 'SIGKILL');
+        }
+      } catch (_) {
+        try {
+          task.child.kill('SIGKILL');
+        } catch (_) {}
+      }
+      task.status = 'killed';
+    }
+
+    return { success: true, taskId, pid: task.pid, message: `Task ${taskId} terminated` };
+  },
+
+  /**
+   * Gets the current working directory.
+   */
+  async getCwdAsync(): Promise<string> {
+    try {
+      return pathGuard.getWorkspaceRoot();
+    } catch (error: any) {
+      return `Error getting CWD: ${error.message}`;
+    }
+  },
+};
+
+export default shell;
+module.exports = shell;

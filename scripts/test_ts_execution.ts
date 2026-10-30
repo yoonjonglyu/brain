@@ -213,4 +213,78 @@ assert.strictEqual(typeof mainMod.command, 'function');
 assert.strictEqual(typeof mainMod.main, 'function');
 console.log('   ✅ src/main.ts verified.');
 
-console.log('\n🎉 ALL WAVES (1, 2, 3, 4, 5) TYPESCRIPT MIGRATION TESTS PASSED 100% CLEANLY!');
+// 19. Phase 1 (Protocol, Config, Log, State, Cache) 검증
+console.log('\n▶ 19. Testing Phase 1 (Protocol, Config, Log, State, Cache)...');
+const protocolMod = require('../protocol');
+assert.ok(protocolMod.validate && protocolMod.buildContextLayerXml && protocolMod.parseAgentXml);
+const parsedAgent = protocolMod.parseAgentXml('<agent_response><thought>testing</thought></agent_response>');
+assert.strictEqual(parsedAgent.thought, 'testing');
+
+const configMod = require('../config');
+const configInst = configMod.default || configMod;
+assert.ok(configInst.get('default.model'));
+
+const loggerMod = require('../log');
+const loggerInst = loggerMod.default || loggerMod;
+assert.ok(loggerInst.info && loggerInst.recordMetrics);
+
+const stateMod = require('../state');
+const stateInst = stateMod.default || stateMod;
+assert.ok(stateInst.initSession && stateInst.loadSession);
+
+const cacheMod = require('../cache');
+const cacheInst = cacheMod.default || cacheMod;
+assert.ok(cacheInst.initCache && cacheInst.verifyCompleteness);
+const mockCacheSession: any = { sessionId: 'test', context: {} };
+const initializedCache = cacheInst.initCache(mockCacheSession);
+assert.ok(Array.isArray(initializedCache.discoveredAssets));
+console.log('   ✅ Phase 1 modules verified cleanly.');
+
+// 20. Phase 2 (Guards, Roles, Harness, Models) 검증
+console.log('\n▶ 20. Testing Phase 2 (Guards, Roles, Harness, Models)...');
+const guardsMod = require('../guards');
+const pathGuardInst = guardsMod.pathGuard || guardsMod.default?.pathGuard || require('../guards/path-guard');
+assert.strictEqual(pathGuardInst.isPathSafe('test.txt').isSafe, true);
+
+const rolesMod = require('../roles');
+const rolesInst = rolesMod.default || rolesMod;
+assert.ok(rolesInst.listRoles && Array.isArray(rolesInst.listRoles()));
+
+const harnessMod = require('../harness');
+const harnessInst = harnessMod.default || harnessMod;
+assert.strictEqual(typeof harnessInst.execute, 'function');
+
+const modelsMod = require('../models');
+const modelsInst = modelsMod.default || modelsMod;
+assert.ok(modelsInst.models && modelsInst.getActiveModelId());
+console.log('   ✅ Phase 2 modules verified cleanly.');
+
+// 21. Phase 3 (Skillbook, UI, Server, Gateway, CLI-Handlers) 검증
+console.log('\n▶ 21. Testing Phase 3 (Skillbook, UI, Server, Gateway, CLI-Handlers)...');
+const skillbookMod = require('../skillbook');
+const skillsList = skillbookMod.listSkills();
+assert.ok(skillsList.length >= 7, 'Skillbook should list 7+ skills');
+
+const uiMod = require('../src/ui');
+const uiInst = uiMod.default || uiMod;
+assert.strictEqual(typeof uiInst.formatPrompt, 'function');
+
+const cliHandlersMod = require('../src/cli-handlers');
+const cliHandlersInst = cliHandlersMod.default || cliHandlersMod;
+assert.ok(cliHandlersInst.commands['/help']);
+
+const gatewayMod = require('../gateway');
+const GatewayClass = gatewayMod.HarnessGateway || gatewayMod.default || gatewayMod;
+const gw = new GatewayClass();
+assert.ok(gw.store);
+
+const serverMod = require('../src/server');
+const ServerClass = serverMod.BrainServer || serverMod.default || serverMod;
+const srv = new ServerClass(9999);
+assert.strictEqual(srv.port, 9999);
+
+const indexMod = require('../index');
+assert.strictEqual(typeof indexMod.main, 'function');
+console.log('   ✅ Phase 3 modules verified cleanly.');
+
+console.log('\n🎉 ALL MODULES (Phases 1, 2, 3 + Waves 1~5) TYPESCRIPT MIGRATION PASSED 100% CLEANLY!');
