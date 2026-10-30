@@ -260,12 +260,12 @@ pnpm run test:all
 
 ## 📄 License & Ownership
 
-Copyright (C) 2026 **Yoonjong Lyu**. All rights reserved.
+Copyright (C) 2026 **Yoonjong Ryu**. All rights reserved.
 
 This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)** with **Section 7 Additional Terms**:
-- **Attribution Preservation (Section 7b)**: Original copyright notices and author attribution ("Yoonjong Lyu") must be prominently retained in all copies, distributions, and user-facing interfaces.
+- **Attribution Preservation (Section 7b)**: Original copyright notices and author attribution ("Yoonjong Ryu") must be prominently retained in all copies, distributions, and user-facing interfaces.
 - **No Misrepresentation (Section 7c)**: Prohibits misrepresenting the origin of the software or claiming authorship of original works.
-- **Trademark & Name Protection (Section 7e)**: Prohibits the use of the author's name ("Yoonjong Lyu") or project name ("Brain") for publicity, commercial endorsement, or advertising without express written permission.
+- **Trademark & Name Protection (Section 7e)**: Prohibits the use of the author's name ("Yoonjong Ryu") or project name ("Brain") for publicity, commercial endorsement, or advertising without express written permission.
 
 See the [LICENSE](./LICENSE) file for complete legal text and terms.
 
