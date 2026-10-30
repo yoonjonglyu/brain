@@ -6,14 +6,15 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const longTermMemory = require('../src/core/memory/long-term-memory');
+const { LongTermMemory } = require('../src/core/memory/long-term-memory');
+const longTermMemory = require('../src/core/memory/long-term-memory').default || require('../src/core/memory/long-term-memory');
 const promptBook = require('../src/prompts');
 const runner = require('../src/core/execution/runner');
 const engine = require('../src/core/execution/engine');
 const cacheManager = require('../src/infra/cache');
 
 async function testLongTermMemory() {
-  console.log('\n--- 1. Testing Persistent Long-Term Memory (core/long-term-memory.js) ---');
+  console.log('\n--- 1. Testing Persistent Long-Term Memory (core/long-term-memory.ts) ---');
   
   // 1-1. Load & XML build
   const mem = longTermMemory.loadMemory();
@@ -22,12 +23,37 @@ async function testLongTermMemory() {
   assert(xml.includes('<long_term_memory>'), 'XML should contain <long_term_memory> tag');
   console.log('  ✔ Persistent memory file loaded & XML built successfully');
 
-  // 1-2. Append entry
-  const testRule = `Rule-${Date.now()}: Always run regression tests before deployment`;
+  // 1-2. Append entry & Deduplication
+  const testRule = `TestRule: Always run regression tests before deployment`;
   longTermMemory.appendEntry('User Preferences & Guidelines', testRule);
   const updatedMem = longTermMemory.loadMemory();
   assert(updatedMem.includes(testRule), 'New rule should be present in memory file');
-  console.log('  ✔ Appended new memory entry into .brain/memories.md');
+
+  // 중복 추가 시도 -> 갯수 증가 없이 갱신 확인
+  longTermMemory.appendEntry('User Preferences & Guidelines', testRule);
+  const sections = longTermMemory.getSections();
+  const ruleCount = (sections['User Preferences & Guidelines'] || []).filter(item => item === testRule).length;
+  assert.strictEqual(ruleCount, 1, 'Duplicate entry should be prevented');
+  console.log('  ✔ Appended new memory entry and verified deduplication');
+
+  // 1-3. Relevance-based XML Context Building
+  const gitXml = longTermMemory.buildXmlContext('git 커밋 시 서명 규칙');
+  assert(gitXml.includes('--no-gpg-sign'), 'Git query should prioritize git commit guidelines');
+  console.log('  ✔ Relevance-based context prioritization verified');
+
+  // 1-4. Forget / Remove
+  const forgetRes = longTermMemory.forget('TestRule');
+  assert(forgetRes.removed >= 1, 'Should remove test rule');
+  assert(!longTermMemory.loadMemory().includes(testRule), 'Memory file should no longer contain test rule');
+  console.log('  ✔ Entry removal via forget() verified cleanly');
+
+  // 1-5. Isolated Custom Instance Test
+  const tempTestPath = path.join(__dirname, '..', '.brain', 'scratch', 'temp_memory_test.md');
+  const isolated = new LongTermMemory(tempTestPath);
+  isolated.appendEntry('Test Section', 'Isolated Item 1');
+  assert(isolated.loadMemory().includes('Isolated Item 1'));
+  if (fs.existsSync(tempTestPath)) fs.unlinkSync(tempTestPath);
+  console.log('  ✔ Isolated LongTermMemory instance verified with zero production impact');
 }
 
 async function testPromptInjection() {
@@ -45,18 +71,24 @@ async function testPromptInjection() {
 }
 
 async function testSlashCommands() {
-  console.log('\n--- 3. Testing /memory & /remember Slash Commands ---');
+  console.log('\n--- 3. Testing /memory, /remember & /forget Slash Commands ---');
   const session = await runner.initialize();
 
   // /remember
-  const customKnowledge = `Knowledge-${Date.now()}: Test knowledge point`;
+  const customKnowledge = `KnowledgePoint: Test unique knowledge content`;
   const rememberRes = await runner.handleSlashCommand(session, `/remember ${customKnowledge}`);
   assert(rememberRes.output.includes('장기 기억 저장 완료'), 'Should confirm memory save');
 
   // /memory
   const memoryRes = await runner.handleSlashCommand(session, '/memory');
   assert(memoryRes.output.includes(customKnowledge), '/memory output must include saved knowledge');
-  console.log('  ✔ /remember & /memory slash commands verified successfully');
+
+  // /forget
+  const forgetRes = await runner.handleSlashCommand(session, `/forget KnowledgePoint`);
+  assert(forgetRes.output.includes('장기 기억 삭제 완료'), 'Should confirm memory forget');
+  assert(!longTermMemory.loadMemory().includes(customKnowledge), 'Knowledge should be erased from file');
+
+  console.log('  ✔ /remember, /memory, & /forget slash commands verified successfully');
 }
 
 async function testSemanticTruncation() {
@@ -81,6 +113,7 @@ async function testCacheUnification() {
 }
 
 async function main() {
+  const originalMemory = longTermMemory.loadMemory();
   try {
     console.log('========================================================');
     console.log('🧠 Brain Memory System Verification (Long-term, Semantic, Auto-Compaction)');
@@ -99,6 +132,11 @@ async function main() {
   } catch (err) {
     console.error('\n❌ Memory System Verification Failed:', err);
     process.exit(1);
+  } finally {
+    // 테스트 후 프로덕션 기억 파일 원복 (오염 방지)
+    if (originalMemory) {
+      longTermMemory.saveMemory(originalMemory);
+    }
   }
 }
 

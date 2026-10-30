@@ -1,0 +1,70 @@
+{
+  "name": "memory",
+  "version": "1.0.0",
+  "description": "Cross-session persistent project memory management for user preferences, project guidelines, and key patterns (.brain/memories.md).",
+  "functions": [
+    {
+      "name": "rememberAsync",
+      "description": "Store a user preference, operational rule, or persistent constraint into long-term memory.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "entry": {
+            "type": "string",
+            "description": "The rule, preference, or fact to remember across sessions"
+          },
+          "section": {
+            "type": "string",
+            "description": "Target section title (e.g. 'User Preferences & Guidelines', 'Operational Guidelines & Constraints')",
+            "default": "User Preferences & Guidelines"
+          }
+        },
+        "required": ["entry"]
+      }
+    },
+    {
+      "name": "recallAsync",
+      "description": "Search and retrieve stored project rules, preferences, and guidelines by keyword.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Keyword or phrase to search within long-term memory"
+          }
+        }
+      }
+    },
+    {
+      "name": "forgetAsync",
+      "description": "Remove memories or guidelines matching a specific keyword or phrase.",
+      "riskTier": 3,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "description": "Keyword or phrase identifying the entries to remove"
+          }
+        },
+        "required": ["keyword"]
+      }
+    },
+    {
+      "name": "listAsync",
+      "description": "List all structured sections and bullet items from persistent project memory.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ]
+}
+

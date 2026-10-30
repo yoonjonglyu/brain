@@ -1247,6 +1247,30 @@ export class BrainRunner {
       };
     }
 
+    if (cmd === '/forget') {
+      const longTermMemory = require('../memory/long-term-memory');
+      const keyword = args.join(' ').trim();
+      if (!keyword) {
+        return {
+          output: `사용법: /forget <삭제할 키워드 또는 문구>\n예시: /forget 배포 스크립트`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const res = longTermMemory.forget(keyword);
+      if (res.removed > 0) {
+        return {
+          output: `🗑️ [장기 기억 삭제 완료] ${res.removed}개의 항목이 영구 삭제되었습니다.\n` +
+            res.removedEntries.map((e: string) => `  • ${e}`).join('\n'),
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } else {
+        return {
+          output: `⚠️ '${keyword}' 키워드와 일치하는 장기 기억 항목을 찾을 수 없습니다.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+    }
+
     // 12. /persona (하위 호환 브릿지)
     if (cmd === '/persona') {
       const sub = (args[0] || '').toLowerCase();
@@ -1291,6 +1315,7 @@ export class BrainRunner {
           `  • /session [list|<id>|delete <id>] - 세션 목록 조회, 전환 및 삭제\n` +
           `  • /memory             - 영구 장기 기억(.brain/memories.md) 조회\n` +
           `  • /remember <내용>    - 다음 세션까지 영구 보존할 지식/규칙 추가\n` +
+          `  • /forget <키워드>    - 특정 키워드와 일치하는 장기 기억 삭제\n` +
           `  • /skills [install|uninstall] - 표준 스킬 카탈로그 조회 및 원격 스킬 다운로드/설치\n\n` +
           `[4. 24/7 자율 비서 & 고급 제어]\n` +
           `  • /tasks              - 24/7 비서 백그라운드 태스크 큐 현황 조회\n` +

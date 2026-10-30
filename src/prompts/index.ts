@@ -230,7 +230,7 @@ export class PromptBook {
     const longTermMemory = require('../core/memory/long-term-memory');
     let longTermMemoryXml = '';
     if (plan.includeLtm !== false) {
-      longTermMemoryXml = options.longTermMemoryXml !== undefined ? options.longTermMemoryXml : longTermMemory.buildXmlContext();
+      longTermMemoryXml = options.longTermMemoryXml !== undefined ? options.longTermMemoryXml : longTermMemory.buildXmlContext(userInput);
     }
 
     const template = (!plan.activeSkill && plan.includeTemplate !== false) ? rawTemplate : '';

@@ -17,6 +17,7 @@ Brain features a two-tiered capability system designed after Google Research's *
 | **`git`** | Version Control | `getStatusAsync`, `commitAsync`, `getDiffAsync`, `getLogAsync`, `createBranchAsync` | **Harness² Checkpoint**: `--no-gpg-sign` non-blocking atomic commits, branching, diff auditing |
 | **`web`** | Network / Search | `searchWebAsync`, `fetchUrlContentAsync`, `downloadFileAsync` | **Live Web Intel**: DuckDuckGo live search, markdown web scraping, asset download |
 | **`system`** | Runtime / Diagnostics | `getDiagnosticsAsync`, `checkPortAsync`, `checkDependenciesAsync` | **Substrate Diagnostics**: CPU, memory, OS, active ports, package.json integrity |
+| **`memory`** | Long-Term Storage | `rememberAsync`, `recallAsync`, `forgetAsync`, `listAsync` | **Persistent Knowledge**: 사용자 선호도 및 프로젝트 제약조건(.brain/memories.md) 영구 저장/검색/삭제 |
 
 ### Co-Located Directory Structure
 ```text

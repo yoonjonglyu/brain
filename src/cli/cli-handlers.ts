@@ -104,6 +104,10 @@ export class CommandHandler {
         description: 'Save user preference or rule to long-term memory (/remember <text>)',
         handler: this._delegateToRunner.bind(this, '/remember'),
       },
+      '/forget': {
+        description: 'Remove rule or knowledge from long-term memory (/forget <keyword>)',
+        handler: this._delegateToRunner.bind(this, '/forget'),
+      },
       '/skills': {
         description: 'Show 7 integrated skills catalog and tools (/skills)',
         handler: this._delegateToRunner.bind(this, '/skills'),
