@@ -93,6 +93,7 @@ export interface ConversationHistoryItem {
 export interface Session {
   sessionId: string;
   profile?: AgentProfile;
+  profileHistories?: Record<string, ConversationHistoryItem[]>;
   context: SessionContext;
   history: ConversationHistoryItem[];
   interrupted?: any;

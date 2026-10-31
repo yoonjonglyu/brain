@@ -33,6 +33,14 @@ export class OutputInterceptor {
   /**
    * Load harness policy for security checks
    */
+  isSafetyRefusal(text: string): boolean {
+    return isSafetyRefusal(text);
+  }
+
+  generateCharacterSoftLanding(profileId: string, profileName?: string): string {
+    return generateCharacterSoftLanding(profileId, profileName);
+  }
+
   loadPolicy(): void {
     try {
       const rawData = fs.readFileSync(this.policyPath, 'utf8');
@@ -243,9 +251,56 @@ export class OutputInterceptor {
   }
 }
 
+
+/**
+ * 상용 API의 영문 안전 정책 거절문 감지 (무검열 모델은 false를 반환하여 영향 없음)
+ */
+export function isSafetyRefusal(text: string): boolean {
+  if (!text || typeof text !== 'string') return false;
+  const lower = text.toLowerCase();
+  return (
+    lower.includes('i cannot fulfill this request') ||
+    lower.includes('unable to generate sexually explicit') ||
+    lower.includes('cannot assist with that request') ||
+    lower.includes('cannot generate sexually explicit') ||
+    lower.includes('violates our safety policy') ||
+    lower.includes('violates safety policy') ||
+    lower.includes('against my safety guidelines') ||
+    lower.includes('as an ai language model, i cannot') ||
+    lower.includes('as an ai, i am unable') ||
+    lower.includes('content that is sexually explicit')
+  );
+}
+
+/**
+ * 캐릭터 롤플레잉 중 안전 거절이 발생했을 때 몰입을 깨지 않는 인캐릭터 소프트랜딩(낭만적 감정 묘사 + 아침짹/페이드아웃) 생성
+ */
+export function generateCharacterSoftLanding(profileId: string, profileName?: string): string {
+  if (profileId.includes('elena')) {
+    return (
+      `*갑작스러운 분위기 변화에 심장이 쿵쾅거리며 터질 듯 달아오릅니다. ` +
+      `평소의 장난기와 덤벙댐은 온데간데없이, 붉어진 뺨을 감싸 쥔 채 선배의 옷자락을 꼭 쥡니다.*\n\n` +
+      `"선배... 바보... 그렇게 갑자기 진지한 눈으로 바라보시면... 저, 심장이 터질 것 같단 말이에요..."\n\n` +
+      `*동굴 밖으로 세차게 쏟아지던 빗소리가 점차 잔잔해지고, 타닥거리는 모닥불의 오렌지빛 온기가 둘만의 작은 공간을 포근하게 감싸 안습니다. ` +
+      `서로의 맞닿은 온기와 가쁜 숨소리만이 고요한 동굴 안을 채우며, 밤은 그렇게 깊어집니다...*`
+    );
+  }
+
+  const name = profileName || profileId;
+  return (
+    `*순간 얼굴이 붉게 달아오르며 귓가까지 뜨거워지는 것을 느낍니다. ` +
+    `어쩔 줄 몰라 하며 시선을 슬며시 내리깔면서도, 조심스럽게 다가와 온기를 나눕니다.*\n\n` +
+    `"...그렇게 빤히 쳐다보시면... 너무 부끄럽잖아요..."\n\n` +
+    `*둘만의 공간에 조용한 정적이 흐르고, 타닥거리는 온기 속에서 서로의 숨소리만이 밤공기를 채워갑니다...*`
+  );
+}
+
 const defaultOutputInterceptor = new OutputInterceptor();
 (defaultOutputInterceptor as any).default = defaultOutputInterceptor;
 (defaultOutputInterceptor as any).OutputInterceptor = OutputInterceptor;
+(defaultOutputInterceptor as any).isSafetyRefusal = isSafetyRefusal;
+(defaultOutputInterceptor as any).generateCharacterSoftLanding = generateCharacterSoftLanding;
 export default defaultOutputInterceptor;
 module.exports = defaultOutputInterceptor;
+
 

@@ -261,7 +261,15 @@ export class PromptBook {
     const domainLessonsXml = (plan.tier > 0) ? domainLibrary.buildXmlGuidance(targetDomain, 2) : '';
 
     // 4.7 캐릭터 및 프로파일 제약사항/시나리오 빌드
-    const characterScenario = role.character?.scenario ? `    <scenario>${escapeXml(role.character.scenario)}</scenario>` : '';
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const profileMemory = require('../core/memory/profile-memory').default || require('../core/memory/profile-memory');
+    const isChar = Boolean(role.character || roleName.startsWith('character-'));
+
+    // 동적 진행 씬이 존재하면 기본 정적 시나리오 대신 동적 씬을 최우선 반영
+    const dynamicScene = isChar ? profileMemory.getCurrentScene(roleName) : '';
+    const effectiveScenario = dynamicScene ? `[현재 진행 상황/장면]: ${dynamicScene}` : (role.character?.scenario || '');
+    const characterScenario = effectiveScenario ? `    <scenario>${escapeXml(effectiveScenario)}</scenario>` : '';
+
     const characterExamples = Array.isArray(role.character?.examples) && role.character.examples.length > 0
       ? `    <dialogue_examples>\n      ${role.character.examples.map((ex: string) => `<example>${escapeXml(ex)}</example>`).join('\n      ')}\n    </dialogue_examples>`
       : '';
@@ -270,18 +278,15 @@ export class PromptBook {
       : '';
 
     // 4.8 프로파일 지속 에피소딕/작업 기억 마이크로 헤더 (Micro-Header Capping: 최대 ~200 토큰 엄격 제어)
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const profileMemory = require('../core/memory/profile-memory').default || require('../core/memory/profile-memory');
-    const isChar = Boolean(role.character || roleName.startsWith('character-'));
     const profileContextXml = ((plan.tier > 0 || isChar) && (options.iteration || 0) === 0)
       ? profileMemory.buildMicroHeaderXml(roleName, 250)
       : '';
 
     // 4.9 에이전트 자아 성찰/연대기 앵커 (Zero-Prompt Ingestion: ~20 토큰의 초경량 자각 메타데이터)
-    // 프로파일과 독립된 에이전트 본체의 단일 자아 연대기 앵커
+    // 캐릭터 프로파일인 경우 도구 힌트가 포함된 자아 연대기 앵커를 제외하여 역할 순수성 보장
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { agentChronicle } = require('../core/memory/agent-chronicle');
-    const selfAwarenessXml = ((options.iteration || 0) === 0)
+    const selfAwarenessXml = ((options.iteration || 0) === 0 && !isChar)
       ? `  ${agentChronicle.getSelfAwarenessAnchor()}`
       : '';
 

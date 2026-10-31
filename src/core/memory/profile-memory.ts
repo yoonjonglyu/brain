@@ -28,6 +28,7 @@ export interface ProfileMemoryRecord {
   currentFocus?: string;
   recentBlocker?: string;
   lastCompletedTask?: string;
+  currentScene?: string;
   episodes: ProfileEpisode[];
   relational?: ProfileRelationalState;
   userFacts?: Record<string, any>;
@@ -123,7 +124,10 @@ export class ProfileMemoryManager {
       meta: meta.details,
     };
 
-    record.lastCompletedTask = cleanSummary;
+    const isRefusal = cleanSummary.includes('I cannot fulfill this request') || cleanSummary.includes('sexually explicit');
+    if (meta.outcome !== 'failure' && !isRefusal) {
+      record.lastCompletedTask = cleanSummary;
+    }
     record.episodes.unshift(episode);
 
     // 자동 컴팩션: 20개 초과 시 오래된 10개를 1줄 요약 롤업으로 압축
@@ -139,6 +143,23 @@ export class ProfileMemoryManager {
   /**
    * 현재 진행 포커스 및 블로커 갱신
    */
+  /**
+   * 동적 진행 씬(장소, 상황) 조회
+   */
+  getCurrentScene(profileId: string): string {
+    const record = this.load(profileId);
+    return record.currentScene || '';
+  }
+
+  /**
+   * 동적 진행 씬(장소, 상황) 갱신
+   */
+  updateCurrentScene(profileId: string, scene: string): void {
+    const record = this.load(profileId);
+    record.currentScene = (scene || '').trim().slice(0, 300);
+    this.save(profileId, record);
+  }
+
   updateFocus(profileId: string, focus: string, blocker?: string): void {
     const record = this.load(profileId);
     if (focus !== undefined) record.currentFocus = (focus || '').trim().slice(0, 150);

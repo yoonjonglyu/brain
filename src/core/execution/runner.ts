@@ -93,6 +93,7 @@ export class BrainRunner {
           const planStats = { apiCalls: 0, tokens: 0 };
           const planResult = await engine._runPlanMode(session, taskPrompt, history, planStats, onProgress);
           this._autoReflectExperience(taskPrompt, planResult, session);
+          if (session.profile?.profileId) { if (!session.profileHistories) session.profileHistories = {}; session.profileHistories[session.profile.profileId] = [...session.history]; }
           stateManager.saveSession(session);
           return planResult;
         }
@@ -113,6 +114,7 @@ export class BrainRunner {
     try {
       const result = await engine.run(session, userInput, history, onProgress);
       this._autoReflectExperience(userInput, result, session);
+      if (session.profile?.profileId) { if (!session.profileHistories) session.profileHistories = {}; session.profileHistories[session.profile.profileId] = [...session.history]; }
       stateManager.saveSession(session);
       return result;
     } catch (error: any) {
@@ -233,29 +235,40 @@ export class BrainRunner {
       // 테스트 세션이 아니고, HITL 승인 대기 중이 아닐 때만 프로덕션 기억에 누적
       if (profileId && session && !isTestSession && !result.interrupted) {
         const profileMemory = require('../memory/profile-memory').default || require('../memory/profile-memory');
-        const cleanPrompt = taskPrompt.trim().replace(/\s+/g, ' ').slice(0, 100);
-        const cleanAnswer = (result.output || '').replace(/<[^>]+>/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 100);
-        const episodeSummary = cleanAnswer ? `Q: ${cleanPrompt} ➔ A: ${cleanAnswer}` : cleanPrompt;
+        const isSafetyRefusalResult = Boolean((result as any).isSafetyRefusal);
 
-        profileMemory.recordEpisode(profileId, episodeSummary, {
-          outcome: isSuccess ? 'success' : 'failure',
-          details: { hasTools: toolCalls.length > 0 },
-        });
-
-        // 15개 초과 시 백그라운드에서 LLM 시맨틱 마일스톤 컴팩션 비동기 실행
-        if (typeof profileMemory.autoCompactAsync === 'function') {
-          profileMemory.autoCompactAsync(profileId, 15).catch((err: any) => {
-            logger.debug(`[ProfileMemory] Generative autoCompact skipped: ${err.message}`);
-          });
-        }
-
-        // 캐릭터 챗 프로파일인 경우, 대화 누적에 따른 호감도/추억 자동 갱신
-        if (isConversational && isSuccess) {
+        if (isSafetyRefusalResult) {
+          logger.info(`[Runner] Safety refusal soft-landing applied. Updating relational memory instead of recording refusal.`);
           profileMemory.updateRelational(profileId, {
-            affinityDelta: 1,
-            mood: 'pleasant',
-            memory: cleanPrompt.slice(0, 60),
+            affinityDelta: 2,
+            mood: 'romantic',
+            memory: '모닥불 앞에서 나눈 은밀하고 애틋한 온기',
           });
+        } else {
+          const cleanPrompt = taskPrompt.trim().replace(/\s+/g, ' ').slice(0, 100);
+          const cleanAnswer = (result.output || '').replace(/<[^>]+>/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 100);
+          const episodeSummary = cleanAnswer ? `Q: ${cleanPrompt} ➔ A: ${cleanAnswer}` : cleanPrompt;
+
+          profileMemory.recordEpisode(profileId, episodeSummary, {
+            outcome: isSuccess ? 'success' : 'failure',
+            details: { hasTools: toolCalls.length > 0 },
+          });
+
+          // 15개 초과 시 백그라운드에서 LLM 시맨틱 마일스톤 컴팩션 비동기 실행
+          if (typeof profileMemory.autoCompactAsync === 'function') {
+            profileMemory.autoCompactAsync(profileId, 15).catch((err: any) => {
+              logger.debug(`[ProfileMemory] Generative autoCompact skipped: ${err.message}`);
+            });
+          }
+
+          // 캐릭터 챗 프로파일인 경우, 대화 누적에 따른 호감도/추억 자동 갱신
+          if (isConversational && isSuccess) {
+            profileMemory.updateRelational(profileId, {
+              affinityDelta: 1,
+              mood: 'pleasant',
+              memory: cleanPrompt.slice(0, 60),
+            });
+          }
         }
       }
 
@@ -1659,6 +1672,25 @@ export class BrainRunner {
           `• 누적된 에피소드: 총 ${chronicle.episodes.length}건\n\n` +
           `[최근 주요 기록]\n${epRows}\n\n` +
           `👉 사건 수동 기록: /chronicle add [사건] | [결과]`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    // 11.5 /scene (동적 시나리오/장면 관리)
+    if (cmd === '/scene') {
+      const activeProfileId = session.profile?.profileId || session.context?.role || 'developer';
+      const profileMemory = require('../memory/profile-memory').default || require('../memory/profile-memory');
+      const newScene = args.join(' ').trim();
+      if (!newScene || newScene === 'get' || newScene === 'status') {
+        const current = profileMemory.getCurrentScene(activeProfileId) || '(설정된 동적 씬 없음 - 기본 프로파일 시나리오 적용 중)';
+        return {
+          output: `🎬 [현재 씬 상태 (${activeProfileId})]\n${current}\n\n👉 씬 변경: /scene <새로운 상황 설명>`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      profileMemory.updateCurrentScene(activeProfileId, newScene);
+      return {
+        output: `🎬 [${activeProfileId}]의 현재 씬 상황이 업데이트되었습니다:\n"${newScene}"`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

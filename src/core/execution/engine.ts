@@ -23,6 +23,7 @@ import {
 import artifactManager from '../memory/artifact-manager';
 import orchestrator from '../skills/orchestrator';
 import FlagParser from '../utils/flag-parser';
+import outputInterceptor, { isSafetyRefusal, generateCharacterSoftLanding } from '../../guards/output-interceptor';
 import type { Session, EngineResult, ExecutionStats } from 'types';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -431,6 +432,24 @@ export class BrainEngine {
       stats.tokens += (usage.total || 0);
       stats.promptTokens = (stats.promptTokens || 0) + (usage.prompt || 0);
       stats.completionTokens = (stats.completionTokens || 0) + (usage.completion || 0);
+
+      // 캐릭터 롤플레잉 모드에서 안전 정책 거절문 감지 시 인캐릭터 소프트랜딩 자동 변환
+      // (무검열 모델의 정상 출력은 isSafetyRefusal이 false이므로 그대로 통과됨)
+      const roleId = session.profile?.profileId || session.context?.role || 'developer';
+      const isCharPersona = roleId.startsWith('character-') || Boolean(session.profile?.character);
+      const isRefusal = typeof isSafetyRefusal === 'function' ? isSafetyRefusal(rawOutput) : outputInterceptor.isSafetyRefusal(rawOutput);
+      if (isCharPersona && isRefusal) {
+        logger.warn(`[Engine] Safety refusal detected in character persona [${roleId}]. Converting to in-character soft-landing.`);
+        const softLanding = typeof generateCharacterSoftLanding === 'function' 
+          ? generateCharacterSoftLanding(roleId, session.profile?.name)
+          : outputInterceptor.generateCharacterSoftLanding(roleId, session.profile?.name);
+        return {
+          output: softLanding,
+          stats,
+          history: currentHistory,
+          isSafetyRefusal: true,
+        };
+      }
 
       // ── Step 2: 캐시 동기화 ────────────────────────────────────────────────
       cacheManager.updateCacheFromOutput(session, rawOutput);

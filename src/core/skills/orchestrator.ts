@@ -129,25 +129,53 @@ export class ProfileOrchestrator {
    */
   switchProfile(session: Session, newProfileId: string): Session {
     const oldProfileId = session.profile?.profileId;
-    logger.info(`[ProfileOrchestrator] Switching session [${session.sessionId}] profile from [${oldProfileId}] to [${newProfileId}]. Preserving context layer & knowledge cache.`);
+    if (oldProfileId === newProfileId) {
+      return session;
+    }
 
-    // 1. 프로파일 바인딩 갱신
+    logger.info(`[ProfileOrchestrator] Switching session [${session.sessionId}] profile from [${oldProfileId}] to [${newProfileId}]. Preserving per-profile conversation scope.`);
+
+    if (!session.profileHistories) {
+      session.profileHistories = {};
+    }
+
+    // 1. 이전 활성 프로파일의 히스토리를 독립 저장소에 보존
+    if (oldProfileId && Array.isArray(session.history) && session.history.length > 0) {
+      session.profileHistories[oldProfileId] = [...session.history];
+    }
+
+    // 2. 신규 프로파일 바인딩
     this.bindProfile(session, newProfileId);
 
-    // 2. 턴 히스토리에 프로파일 전환 안내 마커 기록
-    if (Array.isArray(session.history)) {
-      const boundProfile = this.getProfile(newProfileId);
+    // 3. 새 프로파일의 이전 히스토리 복원 여부 판별
+    const boundProfile = this.getProfile(newProfileId);
+    const existingHistory = session.profileHistories[newProfileId];
+
+    if (Array.isArray(existingHistory) && existingHistory.length > 0) {
+      // 이미 해당 프로파일과 대화/스토리를 진행했던 경우: 이전 히스토리 복원 & 리줌 마커 삽입
+      session.history = [...existingHistory];
+      const resumeMsg = `*(프로파일이 '${newProfileId}'(으)로 전환되었습니다. 이전 진행 상황에서 이어서 대화합니다.)*`;
+      session.history.push({
+        turn: session.history.length + 1,
+        input: `[SYSTEM: Profile switched back to '${newProfileId}']`,
+        output: `<agent_response><final_response>${resumeMsg}</final_response></agent_response>`,
+        timestamp: new Date().toISOString(),
+      });
+    } else {
+      // 해당 프로파일과의 첫 대화인 경우: 초기 소개/인사말 삽입
+      session.history = [];
       const greeting = boundProfile?.character?.greeting;
       const switchMsg = greeting
         ? `${greeting}\n\n*(프로파일이 '${newProfileId}'(으)로 전환되었습니다.)*`
-        : `프로파일이 '${newProfileId}'(으)로 전환되었습니다. 이전 작업 맥락을 유지한 채 계속 진행합니다.`;
+        : `프로파일이 '${newProfileId}'(으)로 전환되었습니다.`;
 
       session.history.push({
-        turn: session.history.length + 1,
+        turn: 1,
         input: `[SYSTEM: Profile switched to '${newProfileId}']`,
         output: `<agent_response><final_response>${switchMsg}</final_response></agent_response>`,
         timestamp: new Date().toISOString(),
       });
+      session.profileHistories[newProfileId] = [...session.history];
     }
 
     return session;
@@ -158,4 +186,3 @@ const orchestrator = new ProfileOrchestrator();
 (orchestrator as any).default = orchestrator;
 export default orchestrator;
 module.exports = orchestrator;
-

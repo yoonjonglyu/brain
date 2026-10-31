@@ -152,6 +152,7 @@ export class StateManager {
     }
 
     // 프로파일과 롤 통합 동기화 및 레거시 roleId 정리
+    if (!session.profileHistories) session.profileHistories = {};
     if (!session.profile) {
       session.profile = { profileId: 'developer', name: 'Fullstack Developer Agent' };
     }

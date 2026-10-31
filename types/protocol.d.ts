@@ -23,6 +23,8 @@ export interface EngineResult {
   interruptId?: string;
   interruptPayload?: any;
   error?: Error;
+  isSafetyRefusal?: boolean;
+  [key: string]: any;
 }
 
 export interface XmlActionResponse {
