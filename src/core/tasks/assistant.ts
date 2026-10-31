@@ -94,6 +94,7 @@ export class AssistantEngine {
   public tasks: AssistantTask[];
   public briefings: BriefingItem[];
   public runner: any;
+  public lastSensorCheckTime: number;
 
   constructor(options: { dataDir?: string; pollIntervalMs?: number } = {}) {
     this.dataDir = options.dataDir || config.get('paths.tasks', PATHS.tasks);
@@ -103,6 +104,7 @@ export class AssistantEngine {
     this.isWorkerRunning = false;
     this.workerTimer = null;
     this.activeTaskExecution = null;
+    this.lastSensorCheckTime = 0;
 
     this.ensureDirExists();
     this.tasks = this._loadTasks();
@@ -350,6 +352,19 @@ export class AssistantEngine {
 
   async _pollAndExecute(): Promise<void> {
     if (this.activeTaskExecution) return; // 이미 작업 실행 중
+
+    // 5분마다 저비용 선제적 상황 센서 체크 실행
+    if (Date.now() - this.lastSensorCheckTime > 5 * 60 * 1000) {
+      this.lastSensorCheckTime = Date.now();
+      try {
+        const proactiveSensor = require('./proactive-sensor').default || require('./proactive-sensor');
+        proactiveSensor.probeAnomalies().then((anomalies: any[]) => {
+          if (anomalies && anomalies.length > 0) {
+            proactiveSensor.notifyAnomalies(anomalies);
+          }
+        }).catch(() => {});
+      } catch (_) {}
+    }
 
     const now = new Date();
     const pendingTasks = this.listTasks({ status: 'pending' }).filter(

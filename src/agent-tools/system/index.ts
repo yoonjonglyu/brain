@@ -514,6 +514,52 @@ export async function openAppAsync(target: string): Promise<any> {
   return { success: true, target: item, message: `Dispatched open request for ${item}` };
 }
 
+/**
+ * 15. 데이터 디렉토리 및 로그 용량 통계 조회
+ */
+export async function getStorageUsageAsync(): Promise<any> {
+  const dataManager = require('../../infra/data-manager').default || require('../../infra/data-manager');
+  const stats = dataManager.getStorageStats();
+  return {
+    success: true,
+    totalBytes: stats.totalBytes,
+    totalFormatted: stats.totalFormatted,
+    categories: stats.categories,
+  };
+}
+
+/**
+ * 16. 시스템 및 에러 로그 검색
+ */
+export async function queryLogsAsync(level: string = 'error', limit: number = 20, sinceMinutes: number = 60): Promise<any> {
+  const dataManager = require('../../infra/data-manager').default || require('../../infra/data-manager');
+  const logs = dataManager.queryLogs({
+    level: level as any,
+    limit,
+    sinceMinutes,
+  });
+  return {
+    success: true,
+    count: logs.length,
+    logs,
+  };
+}
+
+/**
+ * 17. 보존 기한이 지난 오래된 로그 및 세션 파일 정리
+ */
+export async function cleanupLogsAsync(maxDays: number = 7): Promise<any> {
+  const dataManager = require('../../infra/data-manager').default || require('../../infra/data-manager');
+  const logClean = dataManager.cleanOldLogs(maxDays);
+  const sessionClean = dataManager.cleanOldSessions(maxDays * 2);
+  return {
+    success: true,
+    logClean,
+    sessionClean,
+    message: `Cleaned logs older than ${maxDays} days (${logClean.freedFormatted} freed).`,
+  };
+}
+
 const systemSkill = {
   runPowershell,
   getDiagnosticsAsync,
@@ -530,6 +576,9 @@ const systemSkill = {
   getClipboardAsync,
   setClipboardAsync,
   openAppAsync,
+  getStorageUsageAsync,
+  queryLogsAsync,
+  cleanupLogsAsync,
 };
 
 export default systemSkill;

@@ -75,7 +75,8 @@ export class PromptBook {
         const paramList = Object.entries(fn.parameters?.properties || {})
           .map(([k, v]: [string, any]) => `${k}${required.includes(k) ? '*' : ''}:${v.type || 'str'}`)
           .join(', ');
-        lines.push(`    <fn name="${escapeXml(fn.name)}" params="(${escapeXml(paramList)})" desc="${escapeXml(fn.description)}" />`);
+        const fnDesc = (fn.description || '').length > 50 ? (fn.description || '').slice(0, 47) + '...' : (fn.description || '');
+        lines.push(`    <fn name="${escapeXml(fn.name)}" params="(${escapeXml(paramList)})" desc="${escapeXml(fnDesc)}" />`);
       }
       lines.push('  </skill>');
     }

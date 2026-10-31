@@ -1204,6 +1204,94 @@ export class BrainRunner {
       };
     }
 
+    // 7-C. /logs & /data (로그 및 데이터 관리자)
+    if (cmd === '/logs' || cmd === '/data') {
+      const dataManager = require('../../infra/data-manager').default || require('../../infra/data-manager');
+      const sub = (args[0] || 'stats').toLowerCase();
+
+      // 로그 테일 조회: /logs tail [count]
+      if (sub === 'tail') {
+        const count = parseInt(args[1], 10) || 15;
+        const logs = dataManager.queryLogs({ limit: count });
+        if (logs.length === 0) {
+          return {
+            output: `📋 기록된 로그가 없습니다.`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        const rows = logs.map((l: any) => `[${l.timestamp.slice(11, 19)}] [${l.level.toUpperCase()}] [${l.category}] ${l.message}`).join('\n');
+        return {
+          output: `=== 📜 최신 시스템 로그 (최근 ${logs.length}건) ===\n\n${rows}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      // 에러 로그 조회: /logs errors [sinceMinutes]
+      if (sub === 'errors' || sub === 'error') {
+        const sinceMin = parseInt(args[1], 10) || 60;
+        const result = dataManager.getRecentErrorRate(sinceMin);
+        if (result.errorCount === 0) {
+          return {
+            output: `✅ 최근 ${sinceMin}분 동안 발생한 에러가 없습니다. (시스템 정상)`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        const rows = result.errors.map((e: any, idx: number) => `[${idx + 1}] [${e.timestamp.slice(11, 19)}] [${e.category}] ${e.message}`).join('\n');
+        return {
+          output: `=== 🚨 최근 ${sinceMin}분간 에러 로그 (${result.errorCount}건) ===\n\n${rows}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      // 로그 및 세션 정리: /logs clean [days]
+      if (sub === 'clean' || sub === 'purge') {
+        const days = parseInt(args[1], 10) || 7;
+        const logClean = dataManager.cleanOldLogs(days);
+        const sessionClean = dataManager.cleanOldSessions(days * 2);
+        return {
+          output: `🧹 [데이터 및 로그 정리 완료]\n` +
+            `• ${days}일 이상 경과한 로그 삭제: ${logClean.deletedFiles}개 파일 (${logClean.freedFormatted})\n` +
+            `• ${days * 2}일 이상 경과한 세션 삭제: ${sessionClean.deletedFiles}개 파일 (${sessionClean.freedFormatted})\n` +
+            `• 확보된 로그 디스크 공간: ${logClean.freedFormatted}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      // 선제적 상황 센서 즉시 진단: /logs sensor
+      if (sub === 'sensor' || sub === 'probe') {
+        const proactiveSensor = require('../tasks/proactive-sensor').default || require('../tasks/proactive-sensor');
+        const anomalies = await proactiveSensor.probeAnomalies();
+        if (anomalies.length === 0) {
+          return {
+            output: `✅ [선제적 상황 센서 진단] 이상 징후 없음. 모든 시스템이 정상 가동 중입니다.`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        const rows = anomalies.map((a: any) => `• [${a.severity.toUpperCase()}] ${a.title}\n   └ ${a.summary}\n   👉 조치: ${a.suggestedActions.join(', ')}`).join('\n\n');
+        return {
+          output: `=== ⚠️ 선제적 상황 센서 감지 결과 (총 ${anomalies.length}건) ===\n\n${rows}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      // 기본: /logs 또는 /logs stats (용량 통계)
+      const stats = dataManager.getStorageStats();
+      return {
+        output: `=== 📊 Brain 데이터 디렉토리 및 로그 현황 ===\n\n` +
+          `• 📁 data 디렉토리 전체 용량: ${stats.totalFormatted}\n` +
+          `  ├ 📜 로그 (data/logs):         ${stats.categories.logs.formatted} (${stats.categories.logs.fileCount}개 파일)\n` +
+          `  ├ 💾 세션 (data/sessions):     ${stats.categories.sessions.formatted} (${stats.categories.sessions.fileCount}개 파일)\n` +
+          `  ├ ⚡ 태스크 (data/tasks):       ${stats.categories.tasks.formatted} (${stats.categories.tasks.fileCount}개 파일)\n` +
+          `  ├ 🧠 프로파일 (data/profiles):   ${stats.categories.profiles.formatted} (${stats.categories.profiles.fileCount}개 파일)\n` +
+          `  └ 📚 지식 (domain_library):     ${stats.categories.domainLibrary.formatted} (${stats.categories.domainLibrary.fileCount}개 파일)\n\n` +
+          `👉 최신 로그 확인: /logs tail [개수]\n` +
+          `👉 최근 에러 확인: /logs errors [분]\n` +
+          `👉 오래된 데이터 정리: /logs clean [일수 (기본 7일)]\n` +
+          `👉 선제적 상황 진단: /logs sensor`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     // 8. /goal 또는 /project (장기 목표 자율 분해 및 프로젝트 큐 등록)
     if (cmd === '/goal' || cmd === '/project') {
       const projectOrchestrator = require('../tasks/project-orchestrator');
@@ -1569,6 +1657,7 @@ export class BrainRunner {
           `  • /tasks              - 24/7 비서 백그라운드 태스크 큐 현황 조회\n` +
           `  • /task <제목> | <내용> - 비서에게 백그라운드 업무 등록 (/task cancel <id>)\n` +
           `  • /cron [list|add|remove|run] - 정기 크론잡 스케줄링 (예: /cron add "0 8 * * *" "모닝브리핑" --deliver telegram)\n` +
+          `  • /logs [stats|tail|errors|clean|sensor] - 데이터 디렉토리 용량, 로그 검색 및 선제적 상황 진단\n` +
           `  • /briefing           - 최근 비서 업무 완료 브리핑 확인\n` +
           `  • /goal <목표>        - 장기 프로젝트 5단계 자율 마일스톤 분해 착수\n` +
           `  • /harness2 [status|domains|guidance|reflect] - Harness² 재귀 정제 지식\n` +

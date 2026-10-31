@@ -154,18 +154,40 @@ flowchart TD
 /task clear                        # 완료/취소/실패 항목 일괄 정리
 /briefing                          # 최근 완료된 업무 브리핑 요약
 
-# 2. 정기 크론잡 스케줄러 (Hermes 패턴)
+# 3. 정기 크론잡 스케줄러 (Hermes 패턴)
 /cron                              # 등록된 크론잡 및 차기 실행 시각 목록
 /cron list                         # 상세 목록 조회
 /cron add "0 8 * * *" "모닝 브리핑" | "오늘 작업 목표 정리" --deliver telegram:8091068428
 /cron add "*/30 * * * *" "헬스체크" --no-agent --script "python scripts/health.py" --deliver telegram
 /cron run <cronId 또는 이름>       # 즉시 1회 수동 트리거
 /cron remove <cronId 또는 이름>    # 크론잡 등록 해제
+
+# 4. 데이터 및 로그 관리자
+/logs stats                        # data 디렉토리 및 로그 카테고리별 용량 통계
+/logs tail [개수]                   # 최신 NDJSON 로그 실시간 조회 (기본 15줄)
+/logs errors [분]                  # 최근 N분간 발생한 에러 로그 집중 조회
+/logs clean [일수]                 # N일 초과 오래된 로그 및 세션 자동 정리 (기본 7일)
+/logs sensor                       # 선제적 상황 센서 즉시 수동 진단
 ```
 
 ---
 
-## 6. 헤르메스(Hermes) 크론잡과의 호환성 패턴
+## 6. 데이터/로그 관리 및 선제적 인지 센서 아키텍처
+
+### A. 데이터 및 로그 매니저 (`src/infra/data-manager.ts`)
+- **디스크 용량 및 파일 수 인스펙터 (`getStorageStats`)**: `data/logs`, `data/sessions`, `data/tasks`, `data/profiles`, `data/domain_library`의 바이트 크기와 포맷된 용량을 실시간 산출.
+- **로그 로테이션 & 보존 정책 (`cleanOldLogs`, `cleanOldSessions`)**: 지정 보존 일수(기본 7일/14일) 초과 데이터를 안전하게 자동 제거하여 디스크 고갈 방지.
+- **로그 쿼리 및 에러 급증 감지기 (`queryLogs`, `getRecentErrorRate`)**: 최신 NDJSON 로그 역순 스캔 및 15분 단위 에러 급증률 실시간 분석.
+
+### B. 안전한 선제적 상황 센서 허브 (`src/core/tasks/proactive-sensor.ts`)
+- **Lock-Free Fail-Safe**: Git 관련 작업 시 `.git/index.lock` 존재 여부를 선제 검사하여 경합 시 즉시 회피(Bail-out).
+- **인프로세스 저비용 검사**: 외부 쉘 프로세스 스폰 없이 Node.js 인메모리 상태와 가벼운 파일 메타데이터로 1ms 내 센싱 완료.
+- **지문 기반 쿨다운 억제 (Fingerprint & Cooldown)**: 감지된 문제의 해시를 영속 저장하여 4시간~24시간 동안 동일한 알림의 반복 스팸(Alert Fatigue) 원천 차단.
+- **실행 가능한 액션 합성 (Actionable Synthesis)**: 단순 에러 통보가 아니라, 사용자가 즉시 선택할 수 있는 2가지 명령(`suggestedActions`)을 패키징하여 텔레그램으로 전송.
+
+---
+
+## 7. 헤르메스(Hermes) 크론잡과의 호환성 패턴
 
 | Hermes 설정 | Brain 대응 구현 | 동작 설명 |
 | :--- | :--- | :--- |
@@ -176,13 +198,19 @@ flowchart TD
 
 ---
 
-## 7. 검증 및 테스트 현황
+## 8. 검증 및 테스트 현황
 
-모든 구현 사항은 전용 통합 테스트 스위트(`tests/test_cron_and_assistant_tools.ts`)를 통해 100% 검증되었습니다:
-- Cron 수식 파싱 및 차기 실행 시각 계산 검증 (`0 8 * * *`, `*/15 * * * *`, `@daily`)
-- 태스크 실행 후 `pending` 상태로 자동 순환 및 `scheduledAt` 갱신 검증
-- `no_agent: true` 경로의 0 토큰 소비 및 stdout 캡처 검증
-- 에이전트 도구 `task` (enqueue, list, get, cancel) 4개 API 검증
-- 에이전트 도구 `cron` (schedule, list, trigger, remove) 4개 API 검증
-- Runner CLI `/cron`, `/task` 슬래시 커맨드 파싱 검증
+모든 구현 사항은 2개의 전용 통합 테스트 스위트를 통해 100% 검증되었습니다:
+1. `tests/test_cron_and_assistant_tools.ts`:
+   - Cron 수식 파싱 및 차기 실행 시각 계산 검증 (`0 8 * * *`, `*/15 * * * *`, `@daily`)
+   - 태스크 실행 후 `pending` 상태로 자동 순환 및 `scheduledAt` 갱신 검증
+   - `no_agent: true` 경로의 0 토큰 소비 및 stdout 캡처 검증
+   - 에이전트 도구 `task` (4개 API) 및 `cron` (4개 API) 검증
+   - Runner CLI `/cron`, `/task` 슬래시 커맨드 파싱 검증
+2. `tests/test_data_and_proactive_sensor.ts`:
+   - `DataManager` 스토리지 용량 통계 산출 및 NDJSON 로그 필터링 검증
+   - 오래된 로그 및 세션 파일 자동 회수(Purge) 검증
+   - 선제적 센서 지문 쿨다운(Cooldown) 및 Lock-Free fail-safe 검증
+   - Runner CLI `/logs` (stats, tail, errors, clean, sensor) 슬래시 커맨드 검증
+   - 에이전트 도구 `system` 내 로그 관리 함수 3종 검증
 
