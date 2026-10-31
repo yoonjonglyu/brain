@@ -106,10 +106,50 @@ export async function triggerCronJobAsync(idOrName: string) {
   }
 }
 
+export async function pauseCronJobAsync(idOrName: string, reason?: string) {
+  const paused = assistant.pauseCronJob(idOrName, reason);
+  if (!paused) {
+    return {
+      success: false,
+      error: `Cronjob '${idOrName}' not found or not active.`,
+    };
+  }
+
+  return {
+    success: true,
+    id: paused.id,
+    name: paused.metadata?.cronName || paused.title,
+    status: paused.status,
+    pausedReason: paused.pausedReason,
+    message: `Cronjob '${idOrName}' paused successfully.`,
+  };
+}
+
+export async function resumeCronJobAsync(idOrName: string) {
+  const resumed = assistant.resumeCronJob(idOrName);
+  if (!resumed) {
+    return {
+      success: false,
+      error: `Cronjob '${idOrName}' not found or not active.`,
+    };
+  }
+
+  return {
+    success: true,
+    id: resumed.id,
+    name: resumed.metadata?.cronName || resumed.title,
+    status: resumed.status,
+    nextRun: resumed.scheduledAt,
+    message: `Cronjob '${idOrName}' resumed successfully. Next scheduled execution: ${resumed.scheduledAt}`,
+  };
+}
+
 export default {
   scheduleCronAsync,
   listCronJobsAsync,
   removeCronJobAsync,
   triggerCronJobAsync,
+  pauseCronJobAsync,
+  resumeCronJobAsync,
 };
 

@@ -11,9 +11,11 @@ import stateManager from '../../infra/state';
 import PATHS from '../../infra/paths';
 import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils';
 import { isValidCron, getNextCronOccurrence } from '../../infra/cron-utils';
+import { validateLifecycleSafety } from './lifecycle-guard';
+import incidentManager from './incident-manager';
 
 export type TaskPriority = 'low' | 'normal' | 'high' | 'critical';
-export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'paused';
 
 export interface AssistantTask {
   id: string;
@@ -27,6 +29,10 @@ export interface AssistantTask {
   deliver?: string | null;
   noAgent?: boolean;
   script?: string | null;
+  failureStreak?: number;
+  pausedAt?: string | null;
+  pausedReason?: string | null;
+  catchUpPolicy?: 'skip' | 'run_once';
   createdAt: string;
   updatedAt: string;
   startedAt: string | null;
@@ -55,6 +61,7 @@ export interface AssistantStatus {
   running: number;
   completed: number;
   failed: number;
+  paused: number;
   recentBriefings: BriefingItem[];
 }
 
@@ -68,6 +75,7 @@ export interface EnqueueTaskOptions {
   deliver?: string | null;
   noAgent?: boolean;
   script?: string | null;
+  catchUpPolicy?: 'skip' | 'run_once';
   metadata?: Record<string, any>;
 }
 
@@ -80,6 +88,7 @@ export interface ScheduleCronOptions {
   deliver?: string | null;
   profileId?: string;
   priority?: TaskPriority;
+  catchUpPolicy?: 'skip' | 'run_once';
   metadata?: Record<string, any>;
 }
 
@@ -87,6 +96,7 @@ export class AssistantEngine {
   public dataDir: string;
   public tasksFile: string;
   public briefingFile: string;
+  public executionsFile: string;
   public pollIntervalMs: number;
   public isWorkerRunning: boolean;
   public workerTimer: NodeJS.Timeout | null;
@@ -100,6 +110,7 @@ export class AssistantEngine {
     this.dataDir = options.dataDir || config.get('paths.tasks', PATHS.tasks);
     this.tasksFile = path.join(this.dataDir, 'tasks.json');
     this.briefingFile = path.join(this.dataDir, 'briefings.json');
+    this.executionsFile = path.join(this.dataDir, 'executions.jsonl');
     this.pollIntervalMs = options.pollIntervalMs || 5000;
     this.isWorkerRunning = false;
     this.workerTimer = null;
@@ -110,6 +121,8 @@ export class AssistantEngine {
     this.tasks = this._loadTasks();
     this.briefings = this._loadBriefings();
     this._recoverOrphanedTasks();
+    this._rescheduleMissedCrons();
+    this._archiveOldTasks(30);
     this._startupMaintenance();
   }
 
@@ -149,6 +162,61 @@ export class AssistantEngine {
     } catch (_) {}
   }
 
+  /**
+   * 절전 모드 복귀 또는 서버 재시작 시 놓친 크론잡 스케줄 복구 (Hermes catch_up_occurrences 패턴)
+   */
+  _rescheduleMissedCrons(): void {
+    const now = new Date();
+    let updated = false;
+    for (const task of this.tasks) {
+      if (task.cron && task.status === 'pending') {
+        const scheduledTime = new Date(task.scheduledAt);
+        // 예정 시각이 과거 10분 이상 지난 경우 (절전 또는 다운타임으로 놓친 경우)
+        if (scheduledTime.getTime() < now.getTime() - 10 * 60 * 1000) {
+          const policy = task.catchUpPolicy || task.metadata?.catchUpPolicy || 'skip';
+          if (policy === 'skip') {
+            const nextRun = getNextCronOccurrence(task.cron);
+            task.scheduledAt = nextRun.toISOString();
+            task.updatedAt = now.toISOString();
+            updated = true;
+            logger.info(`[AssistantEngine] Missed cron [${task.id}] advanced to next cycle per catchUpPolicy=skip: ${task.scheduledAt}`);
+          } else if (policy === 'run_once') {
+            task.scheduledAt = now.toISOString();
+            task.updatedAt = now.toISOString();
+            updated = true;
+            logger.info(`[AssistantEngine] Missed cron [${task.id}] queued for catch-up run per catchUpPolicy=run_once.`);
+          }
+        }
+      }
+    }
+    if (updated) {
+      this._saveTasks();
+    }
+  }
+
+  /**
+   * 완료/실패된 대용량 과거 태스크를 executions.jsonl로 자동 아카이빙하여 tasks.json 경량화
+   */
+  _archiveOldTasks(keepCount: number = 30): void {
+    const nonCronFinished = this.tasks.filter((t) => !t.cron && (t.status === 'completed' || t.status === 'failed' || t.status === 'cancelled'));
+    if (nonCronFinished.length <= keepCount) return;
+
+    // 완료/종료 시점 기준 오름차순(오래된 순) 정렬
+    nonCronFinished.sort((a, b) => new Date(a.finishedAt || a.updatedAt).getTime() - new Date(b.finishedAt || b.updatedAt).getTime());
+    const toArchive = nonCronFinished.slice(0, nonCronFinished.length - keepCount);
+    const archiveIds = new Set(toArchive.map((t) => t.id));
+
+    try {
+      const lines = toArchive.map((t) => JSON.stringify(t)).join('\n') + '\n';
+      fs.appendFileSync(this.executionsFile, lines, 'utf8');
+      this.tasks = this.tasks.filter((t) => !archiveIds.has(t.id));
+      this._saveTasks();
+      logger.info(`[AssistantEngine] Archived ${toArchive.length} old task(s) to executions.jsonl. Active tasks remaining: ${this.tasks.length}`);
+    } catch (archiveErr: any) {
+      logger.warn(`[AssistantEngine] Failed to archive old tasks: ${archiveErr.message}`);
+    }
+  }
+
   _loadTasks(): AssistantTask[] {
     return readJson<AssistantTask[]>(this.tasksFile, []) || [];
   }
@@ -178,8 +246,13 @@ export class AssistantEngine {
     deliver = null,
     noAgent = false,
     script = null,
+    catchUpPolicy = 'skip',
     metadata = {}
   }: EnqueueTaskOptions): AssistantTask {
+    // Lifecycle Guard 검증 (Hermes 방어 패턴: 자가 종료/재부팅 명령어 차단)
+    validateLifecycleSafety(prompt, `task prompt "${title || 'task'}"`);
+    if (script) validateLifecycleSafety(script, `task script "${title || 'task'}"`);
+
     const id = `task-${Date.now()}-${uuidv4().slice(0, 8)}`;
     const task: AssistantTask = {
       id,
@@ -193,6 +266,10 @@ export class AssistantEngine {
       deliver: deliver || metadata?.deliver || null,
       noAgent: noAgent || metadata?.no_agent || false,
       script: script || metadata?.script || null,
+      failureStreak: 0,
+      pausedAt: null,
+      pausedReason: null,
+      catchUpPolicy: catchUpPolicy || metadata?.catchUpPolicy || 'skip',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       startedAt: null,
@@ -221,8 +298,13 @@ export class AssistantEngine {
     deliver = null,
     profileId = 'developer',
     priority = 'normal',
+    catchUpPolicy = 'skip',
     metadata = {},
   }: ScheduleCronOptions): AssistantTask {
+    // Lifecycle Guard 검증
+    validateLifecycleSafety(prompt, `cron prompt "${name}"`);
+    if (script) validateLifecycleSafety(script, `cron script "${name}"`);
+
     if (!isValidCron(schedule)) {
       throw new Error(`Invalid cron expression '${schedule}'. Expected 5 fields (e.g. '0 8 * * *' or '*/15 * * * *')`);
     }
@@ -239,12 +321,14 @@ export class AssistantEngine {
       deliver,
       noAgent,
       script,
+      catchUpPolicy,
       metadata: {
         ...metadata,
         cronName: name,
         no_agent: noAgent,
         script,
         deliver,
+        catchUpPolicy,
       },
     });
   }
@@ -265,6 +349,44 @@ export class AssistantEngine {
     );
     if (!task) return null;
     return this.cancelTask(task.id, 'Cronjob cancelled by user or agent');
+  }
+
+  /**
+   * 크론잡 일시중지 (Circuit Breaker 또는 수동)
+   */
+  pauseCronJob(idOrName: string, reason?: string): AssistantTask | null {
+    const task = this.tasks.find(
+      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName) && t.cron !== null
+    );
+    if (!task) return null;
+    task.status = 'paused';
+    task.pausedAt = new Date().toISOString();
+    task.pausedReason = reason || 'Paused by user or system';
+    task.updatedAt = new Date().toISOString();
+    this._saveTasks();
+    logger.info(`[Assistant] Cronjob [${task.id}] paused: ${task.pausedReason}`);
+    return task;
+  }
+
+  /**
+   * 크론잡 재개 (Unpause)
+   */
+  resumeCronJob(idOrName: string): AssistantTask | null {
+    const task = this.tasks.find(
+      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName) && t.cron !== null
+    );
+    if (!task) return null;
+    task.status = 'pending';
+    task.failureStreak = 0;
+    task.pausedAt = null;
+    task.pausedReason = null;
+    task.updatedAt = new Date().toISOString();
+    if (task.cron) {
+      task.scheduledAt = getNextCronOccurrence(task.cron).toISOString();
+    }
+    this._saveTasks();
+    logger.info(`[Assistant] Cronjob [${task.id}] resumed. Next scheduled run: ${task.scheduledAt}`);
+    return task;
   }
 
   /**
@@ -500,17 +622,40 @@ export class AssistantEngine {
         outputText.includes('"RESOURCE_EXHAUSTED"') ||
         outputText.includes('Quota exceeded');
 
+      let shouldAlert = true;
+
       if (isExecutionFailure) {
         task.status = 'failed';
         task.error = res.error || outputText.slice(0, 300);
+        task.failureStreak = (task.failureStreak || 0) + 1;
+
+        // 장애 인시던트 중복 검사 (Hermes incident dedup 패턴)
+        const incResult = incidentManager.recordFailure(task.id, task.error || 'Unknown execution failure');
+        shouldAlert = incResult.shouldAlert;
+        if (!shouldAlert) {
+          logger.info(`[IncidentManager] Suppressing duplicate alert for task [${task.id}] (Incident: ${incResult.incident.id}, Occurrences: ${incResult.incident.occurrenceCount})`);
+        }
+
+        // 연속 3회 실패 시 크론 서킷 브레이커 (자동 일시중지)
+        if (task.cron && task.failureStreak >= 3) {
+          task.status = 'paused';
+          task.pausedAt = task.finishedAt;
+          task.pausedReason = `연속 ${task.failureStreak}회 실패로 인한 자동 일시중지 (Circuit Breaker): ${task.error}`;
+          shouldAlert = true; // 자동 일시중지 전환 시에는 반드시 운영자에게 알림
+          logger.warn(`⚠️ [Assistant Worker] Cron task [${task.id}] AUTO-PAUSED due to ${task.failureStreak} consecutive failures.`);
+        }
       } else if (res.interrupted) {
         task.status = 'pending';
-      } else if (!task.cron) {
-        task.status = 'completed';
+      } else {
+        task.failureStreak = 0;
+        incidentManager.resolveIncident(task.id);
+        if (!task.cron) {
+          task.status = 'completed';
+        }
       }
 
-      // 크론잡인 경우 다음 실행 주기(nextScheduledAt) 계산 및 pending 복귀
-      if (task.cron) {
+      // 크론잡인 경우 다음 실행 주기(nextScheduledAt) 계산 및 pending 복귀 (단, paused 상태가 아닐 때만)
+      if (task.cron && task.status !== 'paused') {
         try {
           const nextRun = getNextCronOccurrence(task.cron);
           task.status = 'pending';
@@ -524,10 +669,17 @@ export class AssistantEngine {
 
       if (task.status === 'completed') {
         logger.info(`✅ [Assistant Worker] Task [${task.id}] finished successfully.`);
+      } else if (task.status === 'paused') {
+        logger.warn(`⏸️ [Assistant Worker] Task [${task.id}] paused: ${task.pausedReason}`);
       } else if (task.status === 'failed') {
         logger.warn(`⚠️ [Assistant Worker] Task [${task.id}] marked as failed: ${task.error}`);
       }
       this._saveTasks();
+
+      // 완료/실패된 태스크 롤링 아카이브 점검 (tasks.json 슬림화)
+      if (!task.cron) {
+        this._archiveOldTasks(30);
+      }
 
       // 완료 브리핑 기록 생성
       this.recordBriefing({
@@ -540,8 +692,11 @@ export class AssistantEngine {
 
       // 멀티채널 전송 디스패치 (deliver: telegram:..., webhook:..., etc.)
       const deliverTarget = task.deliver || task.metadata?.deliver;
-      if (deliverTarget) {
-        await this.dispatchDelivery(deliverTarget, task, res.output);
+      if (deliverTarget && shouldAlert) {
+        const deliverMsg = task.status === 'paused'
+          ? `⚠️ [크론잡 자동 일시중지] "${task.title}"이(가) 연속 3회 실패하여 자동 중지되었습니다.\n사유: ${task.pausedReason}\n재개 명령: /cron resume ${task.id}`
+          : res.output;
+        await this.dispatchDelivery(deliverTarget, task, deliverMsg);
       }
 
       return res;
@@ -549,9 +704,18 @@ export class AssistantEngine {
       task.error = err.message;
       task.finishedAt = new Date().toISOString();
       task.updatedAt = task.finishedAt;
+      task.failureStreak = (task.failureStreak || 0) + 1;
 
-      // 크론잡인 경우 일시적 오류여도 다음 주기에 다시 시도할 수 있도록 재스케줄링
-      if (task.cron) {
+      // 장애 인시던트 중복 검사
+      const incResult = incidentManager.recordFailure(task.id, task.error || 'Unknown execution exception');
+
+      // 크론잡인 경우 서킷 브레이커 또는 다음 주기에 다시 시도할 수 있도록 재스케줄링
+      if (task.cron && task.failureStreak >= 3) {
+        task.status = 'paused';
+        task.pausedAt = task.finishedAt;
+        task.pausedReason = `연속 ${task.failureStreak}회 예외 발생으로 인한 자동 일시중지: ${task.error}`;
+        logger.warn(`⚠️ [Assistant Worker] Cron task [${task.id}] AUTO-PAUSED due to ${task.failureStreak} consecutive exceptions.`);
+      } else if (task.cron) {
         try {
           const nextRun = getNextCronOccurrence(task.cron);
           task.status = 'pending';
@@ -562,6 +726,7 @@ export class AssistantEngine {
         }
       } else {
         task.status = 'failed';
+        this._archiveOldTasks(30);
       }
 
       this._saveTasks();
@@ -658,6 +823,7 @@ export class AssistantEngine {
       running: tasks.filter((t) => t.status === 'running').length,
       completed: tasks.filter((t) => t.status === 'completed').length,
       failed: tasks.filter((t) => t.status === 'failed').length,
+      paused: tasks.filter((t) => t.status === 'paused').length,
       recentBriefings: this.getBriefings(5),
     };
   }

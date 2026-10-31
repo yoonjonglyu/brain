@@ -390,6 +390,7 @@ export class BrainEngine {
     let iteration = startIteration;
     let currentInput = input;
     const currentHistory = [...history];
+    const toolGuardrailTracker = { lastSignature: '', failureStreak: 0 };
 
     while (iteration < maxIterations) {
       // ── Step 1: 하네스 호출 (프롬프트 조립 + 모델 호출) ──────────────────────
@@ -534,8 +535,35 @@ export class BrainEngine {
 
         const { toolResult } = await this._executeTool(tc, session);
 
+        // Tool Loop Guardrail (Hermes pattern): 동일 인자 연속 실패 감지 및 하드 스톱
+        const currentSig = `${tc.skill}.${tc.skillName}:${JSON.stringify(tc.args || {})}`;
+        if (!toolResult.success) {
+          if (toolGuardrailTracker.lastSignature === currentSig) {
+            toolGuardrailTracker.failureStreak++;
+          } else {
+            toolGuardrailTracker.lastSignature = currentSig;
+            toolGuardrailTracker.failureStreak = 1;
+          }
+        } else {
+          toolGuardrailTracker.failureStreak = 0;
+          toolGuardrailTracker.lastSignature = '';
+        }
+
         // history에 compact 요약만 기록 (컨텍스트 팽창 방지)
-        const summary = toolResult.summary || this._truncateForHistory(toolResult.output || toolResult.error || '');
+        let summary = toolResult.summary || this._truncateForHistory(toolResult.output || toolResult.error || '');
+
+        if (toolGuardrailTracker.failureStreak === 2) {
+          summary += `\n⚠️ [Tool Guardrail Warning] The tool "${tc.skill}.${tc.skillName}" failed consecutively with identical arguments. Do not repeat the same call. Change arguments or alter strategy.`;
+          logger.warn(`[Engine] Tool guardrail warning triggered for ${currentSig}`);
+        } else if (toolGuardrailTracker.failureStreak >= 4) {
+          logger.error(`[Engine] Tool guardrail hard stop: ${currentSig} failed 4 times consecutively.`);
+          return {
+            error: new Error(`Tool loop hard-stopped: "${tc.skill}.${tc.skillName}" failed 4 times consecutively with identical arguments.`),
+            output: `❌ 실행 중단: 도구 [${tc.skill}.${tc.skillName}]의 동일 실패가 4회 연속 발생하여 루프 가드레일이 작동했습니다.\n마지막 오류: ${summary}`,
+            stats,
+            history: currentHistory,
+          };
+        }
         if (onProgress) {
           onProgress({
             type: 'tool_result',

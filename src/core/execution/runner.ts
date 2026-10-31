@@ -1096,6 +1096,52 @@ export class BrainRunner {
         }
       }
 
+      // 크론잡 일시중지: /cron pause <idOrName>
+      if (sub === 'pause') {
+        const targetId = args.slice(1).join(' ').trim();
+        if (!targetId) {
+          return {
+            output: `사용법: /cron pause <cronId 또는 이름>`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        const paused = assistant.pauseCronJob(targetId);
+        if (paused) {
+          return {
+            output: `⏸️ [크론잡 일시중지 완료] 크론잡 [${paused.id}] ("${paused.title}")이 일시중지되었습니다.\n재개하려면: /cron resume ${paused.id}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        } else {
+          return {
+            output: `❌ 크론잡 '${targetId}'를 찾을 수 없습니다.`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+      }
+
+      // 크론잡 재개: /cron resume <idOrName>
+      if (sub === 'resume' || sub === 'unpause') {
+        const targetId = args.slice(1).join(' ').trim();
+        if (!targetId) {
+          return {
+            output: `사용법: /cron resume <cronId 또는 이름>`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        const resumed = assistant.resumeCronJob(targetId);
+        if (resumed) {
+          return {
+            output: `▶️ [크론잡 재개 완료] 크론잡 [${resumed.id}] ("${resumed.title}")이 재개되었습니다.\n다음 예정 실행: ${resumed.scheduledAt}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        } else {
+          return {
+            output: `❌ 크론잡 '${targetId}'를 찾을 수 없습니다.`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+      }
+
       // 수동 즉시 실행: /cron run <idOrName>
       if (sub === 'run' || sub === 'trigger') {
         const targetId = args.slice(1).join(' ').trim();
@@ -1201,12 +1247,15 @@ export class BrainRunner {
         } catch {}
         const deliverTag = j.deliver ? ` [📬 ${j.deliver}]` : '';
         const noAgentTag = j.noAgent ? ' [⚡ no-agent]' : '';
-        return `• [${j.id}] "${j.metadata?.cronName || j.title}"\n   └ 스케줄: ${j.cron} | 다음 실행: ${nextFormatted}${deliverTag}${noAgentTag}`;
+        const statusTag = j.status === 'paused' ? ' [⏸️ PAUSED]' : '';
+        const reasonTag = j.pausedReason ? ` (사유: ${j.pausedReason})` : '';
+        return `• [${j.id}] "${j.metadata?.cronName || j.title}"${statusTag}\n   └ 스케줄: ${j.cron} | 다음 실행: ${nextFormatted}${deliverTag}${noAgentTag}${reasonTag}`;
       }).join('\n\n');
 
       return {
         output: `=== ⏰ 24/7 정기 크론잡(Cronjob) 목록 (총 ${jobs.length}건) ===\n\n${rows}\n\n` +
           `👉 등록: /cron add "<스케줄>" <이름> [| <프롬프트>] [--deliver <채널>]\n` +
+          `👉 일시중지: /cron pause <id> | 재개: /cron resume <id>\n` +
           `👉 해제: /cron remove <id> | 수동 실행: /cron run <id>`,
         stats: { apiCalls: 0, tokens: 0 },
       };
