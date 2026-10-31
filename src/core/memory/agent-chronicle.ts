@@ -194,6 +194,11 @@ export class AgentChronicleManager {
     const prompt = (context.taskPrompt || '').trim();
     if (!prompt) return null;
 
+    // HITL(보안 승인 대기) 인터럽트 상태는 미완료 상태이므로 자서전에 오류로 기록하지 않음
+    if (context.output && context.output.includes('[HITL 승인 대기]')) {
+      return null;
+    }
+
     const roleUsed = context.roleUsed || 'developer';
     const isError = !context.success;
     const hasTools = Array.isArray(context.toolCalls) && context.toolCalls.length > 0;

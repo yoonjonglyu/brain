@@ -201,6 +201,11 @@ export class BrainRunner {
       const isConversational = profileId === 'chat' || (typeof profileId === 'string' && profileId.startsWith('character-'));
       const isGreeting = /^(안녕|반가워|하이|hello|hi|hey|good\s*(morning|afternoon|evening))/i.test(taskPrompt.trim());
       const isSuccess = !result.error && !result.interrupted;
+      const isTestSession =
+        process.env.NODE_ENV === 'test' ||
+        process.env.BRAIN_TEST_RUN === 'true' ||
+        session?.metadata?.isTest === true ||
+        (session?.id && (session.id.startsWith('test-') || session.id.includes('test_')));
 
       // 1. Google Research Harness² 기술 교훈 라이브러리 반영 (순수 기술 작업/도구 실행 시에만)
       if (!((isConversational || isGreeting) && toolCalls.length === 0)) {
@@ -225,7 +230,8 @@ export class BrainRunner {
       }
 
       // 2. 프로파일별 지속적 작업/에피소딕 기억 기록 (Profile Memory)
-      if (profileId) {
+      // 테스트 세션이 아니고, HITL 승인 대기 중이 아닐 때만 프로덕션 기억에 누적
+      if (profileId && session && !isTestSession && !result.interrupted) {
         const profileMemory = require('../memory/profile-memory').default || require('../memory/profile-memory');
         const cleanPrompt = taskPrompt.trim().replace(/\s+/g, ' ').slice(0, 100);
         const cleanAnswer = (result.output || '').replace(/<[^>]+>/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 100);
@@ -254,15 +260,17 @@ export class BrainRunner {
       }
 
       // 3. 에이전트 자서전적 내면 연대기 자동 반영 (Agent Autobiographical Chronicle)
-      // 프로파일과 분리된 에이전트 본체의 단일 자서전에 누적
-      const { agentChronicle } = require('../memory/agent-chronicle');
-      agentChronicle.autoReflect({
-        taskPrompt,
-        output: result.output || '',
-        roleUsed: profileId,
-        toolCalls,
-        success: isSuccess,
-      });
+      // 테스트 세션이 아니고, HITL 승인 대기 중이 아닐 때만 프로덕션 연대기에 누적
+      if (session && !isTestSession && !result.interrupted) {
+        const { agentChronicle } = require('../memory/agent-chronicle');
+        agentChronicle.autoReflect({
+          taskPrompt,
+          output: result.output || '',
+          roleUsed: profileId,
+          toolCalls,
+          success: isSuccess,
+        });
+      }
     } catch (reflectErr: any) {
       logger.warn(`[Runner] Auto-reflection failed: ${reflectErr.message}`);
     }

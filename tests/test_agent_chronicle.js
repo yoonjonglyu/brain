@@ -12,10 +12,13 @@ async function runTests() {
   console.log('📖 Agent Chronicle (Milestone & Journey History) Verification');
   console.log('========================================================\n');
 
-  const { AgentChronicleManager } = require('../src/core/memory/agent-chronicle');
+  const { agentChronicle, AgentChronicleManager } = require('../src/core/memory/agent-chronicle');
   const tempFile = path.join(os.tmpdir(), `test-chronicle-${Date.now()}.json`);
   const chronicleManager = new AgentChronicleManager(tempFile);
+  const origPath = agentChronicle.filePath;
+  agentChronicle.filePath = tempFile;
 
+  try {
   // --- 1. Testing Recording Events & Milestones ---
   console.log('--- 1. Testing Event & Milestone Recording ---');
   const ep1 = chronicleManager.recordEntry({
@@ -110,9 +113,12 @@ async function runTests() {
   console.log('  ✔ Runner /chronicle add and list commands verified');
 
   // Cleanup test artifacts
-  try {
-    if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
-  } catch (_) {}
+  } finally {
+    agentChronicle.filePath = origPath;
+    try {
+      if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+    } catch (_) {}
+  }
 
   console.log('\n========================================================');
   console.log('🎉 ALL AGENT CHRONICLE TESTS PASSED CLEANLY (5/5)!');

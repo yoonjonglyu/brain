@@ -90,32 +90,43 @@ async function testAutoCompaction() {
 
 async function testMemoryToolIntegration() {
   console.log('\n--- 4. Testing Memory Agent Tool (rememberAsync, recallAsync, updateFocusAsync) ---');
+  const tempDir = path.join(__dirname, '..', '.brain', 'scratch', 'test_tool_integration');
+  if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
+  const origStorageDir = profileMemory.storageDir;
+  profileMemory.storageDir = tempDir;
+  profileMemory.cache.clear();
 
-  // 4-1. Profile remember & recall
-  const remRes = await memoryTool.rememberAsync('Completed database indexing optimization', 'profile', 'developer');
-  assert.strictEqual(remRes.success, true);
-  assert.strictEqual(remRes.scope, 'profile');
+  try {
+    // 4-1. Profile remember & recall
+    const remRes = await memoryTool.rememberAsync('Completed database indexing optimization', 'profile', 'developer');
+    assert.strictEqual(remRes.success, true);
+    assert.strictEqual(remRes.scope, 'profile');
 
-  // 4-2. On-demand recall
-  const recallRes = await memoryTool.recallAsync('indexing', 'profile', 'developer');
-  assert.strictEqual(recallRes.success, true);
-  assert.ok(recallRes.profileMemories.matchedEpisodes.length >= 1);
-  console.log('  ✔ Agent memory tool rememberAsync and on-demand recallAsync verified');
+    // 4-2. On-demand recall
+    const recallRes = await memoryTool.recallAsync('indexing', 'profile', 'developer');
+    assert.strictEqual(recallRes.success, true);
+    assert.ok(recallRes.profileMemories.matchedEpisodes.length >= 1);
+    console.log('  ✔ Agent memory tool rememberAsync and on-demand recallAsync verified');
 
-  // 4-3. Update focus
-  const focusRes = await memoryTool.updateFocusAsync('developer', 'Migrating to unified profile episodic memory');
-  assert.strictEqual(focusRes.success, true);
-  console.log('  ✔ Agent memory tool updateFocusAsync verified');
+    // 4-3. Update focus
+    const focusRes = await memoryTool.updateFocusAsync('developer', 'Migrating to unified profile episodic memory');
+    assert.strictEqual(focusRes.success, true);
+    console.log('  ✔ Agent memory tool updateFocusAsync verified');
 
-  // 4-4. Character updateRelational
-  const relRes = await memoryTool.updateRelationalAsync('character-bori', {
-    affinityDelta: 2,
-    mood: 'excited',
-    memory: '함께 테스트 완벽 통과 축하함',
-  });
-  assert.strictEqual(relRes.success, true);
-  assert.strictEqual(relRes.relational.mood, 'excited');
-  console.log('  ✔ Agent memory tool updateRelationalAsync verified');
+    // 4-4. Character updateRelational
+    const relRes = await memoryTool.updateRelationalAsync('character-bori', {
+      affinityDelta: 2,
+      mood: 'excited',
+      memory: '함께 테스트 완벽 통과 축하함',
+    });
+    assert.strictEqual(relRes.success, true);
+    assert.strictEqual(relRes.relational.mood, 'excited');
+    console.log('  ✔ Agent memory tool updateRelationalAsync verified');
+  } finally {
+    profileMemory.storageDir = origStorageDir;
+    profileMemory.cache.clear();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
 }
 
 async function testPromptDeltaIntegration() {

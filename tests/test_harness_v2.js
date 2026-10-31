@@ -20,6 +20,9 @@ async function runTests() {
   // Test 1: Initialize Runner & verify Profile Binding
   console.log('▶ Test 1: Runner initialization and profile binding');
   const session = await runner.initialize();
+  session.id = 'test-harness-v2';
+  if (!session.metadata) session.metadata = {};
+  session.metadata.isTest = true;
   runner.switchProfile(session, 'developer');
   assert(session, 'Session must be initialized');
   assert.strictEqual(session.profile?.profileId, 'developer', 'Default profile must be developer');

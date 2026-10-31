@@ -109,10 +109,44 @@ export class AssistantEngine {
     this.ensureDirExists();
     this.tasks = this._loadTasks();
     this.briefings = this._loadBriefings();
+    this._recoverOrphanedTasks();
+    this._startupMaintenance();
   }
 
   ensureDirExists(): void {
     ensureDir(this.dataDir);
+  }
+
+  /**
+   * 프로세스 비정상 종료(Crash/재시작)로 인해 'running' 상태로 영구 방치된 고아 태스크 복구
+   */
+  _recoverOrphanedTasks(): void {
+    let recoveredCount = 0;
+    const now = new Date().toISOString();
+    for (const task of this.tasks) {
+      if (task.status === 'running') {
+        task.status = 'failed';
+        task.error = '서버/프로세스 비정상 종료로 중단됨 (Crash Recovery)';
+        task.finishedAt = now;
+        task.updatedAt = now;
+        recoveredCount++;
+      }
+    }
+    if (recoveredCount > 0) {
+      this._saveTasks();
+      logger.warn(`[AssistantEngine] Crash Recovery: Recovered ${recoveredCount} orphaned running task(s) to failed state.`);
+    }
+  }
+
+  /**
+   * 시스템 기동 시 오래된 로그(14일) 및 세션(30일) 자동 정리
+   */
+  _startupMaintenance(): void {
+    try {
+      const dataManager = require('../../infra/data-manager').default || require('../../infra/data-manager');
+      dataManager.cleanOldLogs(14);
+      dataManager.cleanOldSessions(30);
+    } catch (_) {}
   }
 
   _loadTasks(): AssistantTask[] {
@@ -457,6 +491,24 @@ export class AssistantEngine {
       session.history.push({ input: task.prompt, output: res.output });
       stateManager.saveSession(session);
 
+      // 출력 결과 기반 정밀 실패 판정 (API 429 Quota Exceeded, 에러 접두사 등)
+      const outputText = typeof res.output === 'string' ? res.output : '';
+      const isExecutionFailure =
+        !!res.error ||
+        outputText.startsWith('❌ 실행 오류') ||
+        outputText.startsWith('[Script Error]:') ||
+        outputText.includes('"RESOURCE_EXHAUSTED"') ||
+        outputText.includes('Quota exceeded');
+
+      if (isExecutionFailure) {
+        task.status = 'failed';
+        task.error = res.error || outputText.slice(0, 300);
+      } else if (res.interrupted) {
+        task.status = 'pending';
+      } else if (!task.cron) {
+        task.status = 'completed';
+      }
+
       // 크론잡인 경우 다음 실행 주기(nextScheduledAt) 계산 및 pending 복귀
       if (task.cron) {
         try {
@@ -466,13 +518,15 @@ export class AssistantEngine {
           logger.info(`⏰ [Assistant Worker] Recurring cron task [${task.id}] rescheduled for next run: ${nextRun.toISOString()} (${task.cron})`);
         } catch (cronErr: any) {
           logger.warn(`[Assistant Worker] Failed to reschedule cron task [${task.id}]: ${cronErr.message}`);
-          task.status = 'completed';
+          task.status = isExecutionFailure ? 'failed' : 'completed';
         }
-      } else {
-        task.status = res.interrupted ? 'pending' : 'completed';
       }
 
-      logger.info(`✅ [Assistant Worker] Task [${task.id}] finished successfully.`);
+      if (task.status === 'completed') {
+        logger.info(`✅ [Assistant Worker] Task [${task.id}] finished successfully.`);
+      } else if (task.status === 'failed') {
+        logger.warn(`⚠️ [Assistant Worker] Task [${task.id}] marked as failed: ${task.error}`);
+      }
       this._saveTasks();
 
       // 완료 브리핑 기록 생성
