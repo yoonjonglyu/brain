@@ -10,6 +10,7 @@ import logger from '../../infra/log';
 import stateManager from '../../infra/state';
 import PATHS from '../../infra/paths';
 import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils';
+import { isValidCron, getNextCronOccurrence } from '../../infra/cron-utils';
 
 export type TaskPriority = 'low' | 'normal' | 'high' | 'critical';
 export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
@@ -23,6 +24,9 @@ export interface AssistantTask {
   status: TaskStatus;
   scheduledAt: string;
   cron: string | null;
+  deliver?: string | null;
+  noAgent?: boolean;
+  script?: string | null;
   createdAt: string;
   updatedAt: string;
   startedAt: string | null;
@@ -61,6 +65,21 @@ export interface EnqueueTaskOptions {
   priority?: TaskPriority;
   scheduledAt?: string | Date | null;
   cron?: string | null;
+  deliver?: string | null;
+  noAgent?: boolean;
+  script?: string | null;
+  metadata?: Record<string, any>;
+}
+
+export interface ScheduleCronOptions {
+  name: string;
+  schedule: string;
+  prompt?: string;
+  script?: string | null;
+  noAgent?: boolean;
+  deliver?: string | null;
+  profileId?: string;
+  priority?: TaskPriority;
   metadata?: Record<string, any>;
 }
 
@@ -120,6 +139,9 @@ export class AssistantEngine {
     priority = 'normal',
     scheduledAt = null,
     cron = null,
+    deliver = null,
+    noAgent = false,
+    script = null,
     metadata = {}
   }: EnqueueTaskOptions): AssistantTask {
     const id = `task-${Date.now()}-${uuidv4().slice(0, 8)}`;
@@ -132,6 +154,9 @@ export class AssistantEngine {
       status: 'pending',
       scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : new Date().toISOString(),
       cron: cron || null,
+      deliver: deliver || metadata?.deliver || null,
+      noAgent: noAgent || metadata?.no_agent || false,
+      script: script || metadata?.script || null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       startedAt: null,
@@ -144,8 +169,82 @@ export class AssistantEngine {
 
     this.tasks.push(task);
     this._saveTasks();
-    logger.info(`[Assistant] Task [${id}] enqueued: "${task.title}" (Priority: ${priority})`);
+    logger.info(`[Assistant] Task [${id}] enqueued: "${task.title}" (Priority: ${priority}, Cron: ${cron || 'none'}, Deliver: ${task.deliver || 'local'})`);
     return task;
+  }
+
+  /**
+   * 정기 크론잡(Cronjob) 등록 (Hermes 호환 스케줄러)
+   */
+  scheduleCron({
+    name,
+    schedule,
+    prompt = '',
+    script = null,
+    noAgent = false,
+    deliver = null,
+    profileId = 'developer',
+    priority = 'normal',
+    metadata = {},
+  }: ScheduleCronOptions): AssistantTask {
+    if (!isValidCron(schedule)) {
+      throw new Error(`Invalid cron expression '${schedule}'. Expected 5 fields (e.g. '0 8 * * *' or '*/15 * * * *')`);
+    }
+
+    const nextRun = getNextCronOccurrence(schedule);
+
+    return this.enqueueTask({
+      title: name || `[Cron] ${schedule}`,
+      prompt: prompt || (script ? `Execute script: ${script}` : `Scheduled cron execution (${schedule})`),
+      profileId,
+      priority,
+      scheduledAt: nextRun,
+      cron: schedule,
+      deliver,
+      noAgent,
+      script,
+      metadata: {
+        ...metadata,
+        cronName: name,
+        no_agent: noAgent,
+        script,
+        deliver,
+      },
+    });
+  }
+
+  /**
+   * 등록된 모든 활성 크론잡 목록 조회
+   */
+  listCronJobs(): AssistantTask[] {
+    return this.tasks.filter((t) => t.cron !== null && t.status !== 'cancelled');
+  }
+
+  /**
+   * 크론잡 제거/해제
+   */
+  removeCronJob(idOrName: string): AssistantTask | null {
+    const task = this.tasks.find(
+      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName) && t.cron !== null
+    );
+    if (!task) return null;
+    return this.cancelTask(task.id, 'Cronjob cancelled by user or agent');
+  }
+
+  /**
+   * 크론잡 즉시 수동 1회 트리거
+   */
+  async triggerCronJob(idOrName: string): Promise<any> {
+    const task = this.tasks.find(
+      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName) && t.cron !== null
+    );
+    if (!task) throw new Error(`Cronjob '${idOrName}' not found`);
+
+    // 즉시 실행되도록 스케줄 당김
+    task.scheduledAt = new Date().toISOString();
+    task.status = 'pending';
+    this._saveTasks();
+    return await this.executeTask(task);
   }
 
   listTasks(filter: { status?: TaskStatus; profileId?: string } = {}): AssistantTask[] {
@@ -293,7 +392,25 @@ export class AssistantEngine {
 
     try {
       let res: any;
-      if (this.runner && typeof this.runner.run === 'function') {
+      if (task.noAgent || task.metadata?.no_agent) {
+        // 결정론적 스크립트 실행 경로 (LLM 호출 생략, 비용 0, 환각 0%)
+        const scriptCmd = task.script || task.metadata?.script || task.prompt;
+        logger.info(`⚡ [Assistant Worker] Running no_agent script: "${scriptCmd}"`);
+        const { exec } = require('child_process');
+        const scriptOutput = await new Promise<string>((resolve) => {
+          exec(scriptCmd, { cwd: process.cwd(), timeout: 60000, env: process.env }, (err: any, stdout: any, stderr: any) => {
+            if (err) {
+              resolve(`[Script Error]: ${stderr || err.message}\n${stdout || ''}`);
+            } else {
+              resolve(stdout || stderr || '(No output)');
+            }
+          });
+        });
+        res = {
+          output: scriptOutput.trim(),
+          stats: { model: 'no-agent-script', tokens: 0 },
+        };
+      } else if (this.runner && typeof this.runner.run === 'function') {
         const prevHistory = (session.history || []).slice(-3);
         res = await this.runner.run(session, task.prompt, prevHistory);
       } else {
@@ -315,7 +432,6 @@ export class AssistantEngine {
         return { cancelled: true };
       }
 
-      task.status = res.interrupted ? 'pending' : 'completed';
       task.result = res.output;
       task.finishedAt = new Date().toISOString();
       task.updatedAt = task.finishedAt;
@@ -325,6 +441,21 @@ export class AssistantEngine {
       if (!session.history) session.history = [];
       session.history.push({ input: task.prompt, output: res.output });
       stateManager.saveSession(session);
+
+      // 크론잡인 경우 다음 실행 주기(nextScheduledAt) 계산 및 pending 복귀
+      if (task.cron) {
+        try {
+          const nextRun = getNextCronOccurrence(task.cron);
+          task.status = 'pending';
+          task.scheduledAt = nextRun.toISOString();
+          logger.info(`⏰ [Assistant Worker] Recurring cron task [${task.id}] rescheduled for next run: ${nextRun.toISOString()} (${task.cron})`);
+        } catch (cronErr: any) {
+          logger.warn(`[Assistant Worker] Failed to reschedule cron task [${task.id}]: ${cronErr.message}`);
+          task.status = 'completed';
+        }
+      } else {
+        task.status = res.interrupted ? 'pending' : 'completed';
+      }
 
       logger.info(`✅ [Assistant Worker] Task [${task.id}] finished successfully.`);
       this._saveTasks();
@@ -338,12 +469,32 @@ export class AssistantEngine {
         tokens: res.stats?.tokens || 0,
       });
 
+      // 멀티채널 전송 디스패치 (deliver: telegram:..., webhook:..., etc.)
+      const deliverTarget = task.deliver || task.metadata?.deliver;
+      if (deliverTarget) {
+        await this.dispatchDelivery(deliverTarget, task, res.output);
+      }
+
       return res;
     } catch (err: any) {
-      task.status = 'failed';
       task.error = err.message;
       task.finishedAt = new Date().toISOString();
       task.updatedAt = task.finishedAt;
+
+      // 크론잡인 경우 일시적 오류여도 다음 주기에 다시 시도할 수 있도록 재스케줄링
+      if (task.cron) {
+        try {
+          const nextRun = getNextCronOccurrence(task.cron);
+          task.status = 'pending';
+          task.scheduledAt = nextRun.toISOString();
+          logger.info(`⏰ [Assistant Worker] Rescheduled failed cron task [${task.id}] for next run: ${nextRun.toISOString()}`);
+        } catch {
+          task.status = 'failed';
+        }
+      } else {
+        task.status = 'failed';
+      }
+
       this._saveTasks();
 
       logger.error(`❌ [Assistant Worker] Task [${task.id}] failed: ${err.message}`, { error: err } as any);
@@ -351,6 +502,58 @@ export class AssistantEngine {
     } finally {
       this.activeTaskExecution = null;
     }
+  }
+
+  /**
+   * 멀티채널 브리핑 및 결과 디스패치 (Telegram, Webhook, Local)
+   */
+  async dispatchDelivery(target: string, task: AssistantTask, resultText: string): Promise<boolean> {
+    logger.info(`[Assistant Worker] Dispatching delivery to '${target}' for task [${task.id}]`);
+    try {
+      const summary = typeof resultText === 'string' ? resultText : JSON.stringify(resultText, null, 2);
+      const deliveryMessage = `📋 [비서 업무 보고: ${task.title}]\n\n${summary}`;
+
+      if (target.startsWith('telegram')) {
+        let chatId: string | undefined;
+        if (target.includes(':')) {
+          chatId = target.split(':')[1].trim();
+        } else {
+          chatId = config.get('gateway.telegram.chatId');
+        }
+
+        const botToken = config.get('gateway.telegram.botToken');
+        if (botToken && chatId) {
+          const TelegramProvider = require('../../gateway/providers/telegram').default || require('../../gateway/providers/telegram');
+          const provider = new TelegramProvider({ botToken, chatId });
+          await provider.sendMessage(deliveryMessage, { chat_id: chatId });
+          logger.info(`[Assistant Worker] Delivered report to Telegram chat ${chatId}`);
+          return true;
+        } else {
+          logger.info(`[Assistant Worker] Telegram delivery configured (${chatId || 'no chatId'}) but bot token missing; logged locally.`);
+          return false;
+        }
+      }
+
+      if (target.startsWith('webhook:')) {
+        const url = target.substring('webhook:'.length).trim();
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            taskId: task.id,
+            title: task.title,
+            status: task.status,
+            result: resultText,
+            timestamp: new Date().toISOString(),
+          }),
+        });
+        logger.info(`[Assistant Worker] Delivered report to Webhook ${url}`);
+        return true;
+      }
+    } catch (err: any) {
+      logger.warn(`[Assistant Worker] Delivery failed for target '${target}': ${err.message}`);
+    }
+    return false;
   }
 
   /**
@@ -392,6 +595,8 @@ export class AssistantEngine {
 }
 
 const defaultAssistant = new AssistantEngine();
+(defaultAssistant as any).AssistantEngine = AssistantEngine;
+(defaultAssistant as any).default = defaultAssistant;
 export default defaultAssistant;
 module.exports = defaultAssistant;
 

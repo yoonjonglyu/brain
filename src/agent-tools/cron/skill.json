@@ -1,0 +1,64 @@
+{
+  "name": "cron",
+  "version": "2.0.0",
+  "description": "Hermes-compatible Autonomous Cronjob & Delivery Scheduler. Schedules recurring tasks, morning briefings, evening summaries, health checks, and dispatches outputs directly to Telegram, Webhooks, or local logs.",
+  "functions": [
+    {
+      "name": "scheduleCronAsync",
+      "description": "Register a new recurring cronjob with standard 5-part expression and optional multi-channel delivery.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Unique descriptive name for the cronjob" },
+          "schedule": { "type": "string", "description": "Standard 5-part cron schedule (e.g. '0 8 * * *', '*/30 * * * *', '@daily')" },
+          "prompt": { "type": "string", "description": "Instruction/prompt for LLM synthesis (used when noAgent is false)" },
+          "script": { "type": "string", "description": "Script command or file path (e.g. 'python scripts/send_briefing.py', 'node sync.js')" },
+          "noAgent": { "type": "boolean", "description": "If true, executes script stdout directly without calling LLM (0 token cost, 0 hallucinations, fast)", "default": false },
+          "deliver": { "type": "string", "description": "Destination channel (e.g. 'telegram:8091068428', 'telegram', 'webhook:https://...')" },
+          "profileId": { "type": "string", "description": "Agent profile to execute under", "default": "developer" },
+          "priority": { "type": "string", "enum": ["low", "normal", "high", "critical"], "default": "normal" }
+        },
+        "required": ["name", "schedule"]
+      }
+    },
+    {
+      "name": "listCronJobsAsync",
+      "description": "List all active recurring cronjobs, schedules, and upcoming next execution times.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "removeCronJobAsync",
+      "description": "Cancel and remove a recurring cronjob by ID or name.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "idOrName": { "type": "string", "description": "Cronjob ID or name" }
+        },
+        "required": ["idOrName"]
+      }
+    },
+    {
+      "name": "triggerCronJobAsync",
+      "description": "Manually trigger an immediate execution of a scheduled cronjob for testing.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "idOrName": { "type": "string", "description": "Cronjob ID or name" }
+        },
+        "required": ["idOrName"]
+      }
+    }
+  ]
+}
+

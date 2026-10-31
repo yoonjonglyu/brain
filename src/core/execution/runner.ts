@@ -1059,6 +1059,151 @@ export class BrainRunner {
       };
     }
 
+    // 7-B. /cron (정기 크론잡 스케줄러 - Hermes 호환)
+    if (cmd === '/cron') {
+      const assistant = require('../tasks/assistant');
+      const { isValidCron, getNextCronOccurrence, formatNextRun } = require('../../infra/cron-utils');
+      const sub = (args[0] || '').toLowerCase();
+
+      // 크론잡 제거: /cron remove <idOrName> 또는 /cron del <idOrName>
+      if (sub === 'remove' || sub === 'del' || sub === 'cancel') {
+        const targetId = args.slice(1).join(' ').trim();
+        if (!targetId) {
+          return {
+            output: `사용법: /cron remove <cronId 또는 이름>\n등록된 크론잡 확인: /cron list`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        const removed = assistant.removeCronJob(targetId);
+        if (removed) {
+          return {
+            output: `🛑 [크론잡 해제 완료] 크론잡 [${removed.id}] ("${removed.title}")이 해제되었습니다.`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        } else {
+          return {
+            output: `❌ 크론잡 '${targetId}'를 찾을 수 없습니다. (/cron list 로 확인)`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+      }
+
+      // 수동 즉시 실행: /cron run <idOrName>
+      if (sub === 'run' || sub === 'trigger') {
+        const targetId = args.slice(1).join(' ').trim();
+        if (!targetId) {
+          return {
+            output: `사용법: /cron run <cronId 또는 이름>`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        try {
+          const res = await assistant.triggerCronJob(targetId);
+          return {
+            output: `⚡ [크론잡 수동 실행 완료] '${targetId}' 결과:\n${typeof res?.output === 'string' ? res.output : JSON.stringify(res, null, 2)}`,
+            stats: { apiCalls: 1, tokens: res?.stats?.tokens || 0 },
+          };
+        } catch (err: any) {
+          return {
+            output: `❌ 크론잡 수동 실행 실패: ${err.message}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+      }
+
+      // 신규 크론잡 등록: /cron add "<schedule>" <name> [| <prompt>]
+      if (sub === 'add') {
+        const rawRest = args.slice(1).join(' ').trim();
+        let schedule = '';
+        let restAfterSchedule = '';
+        const quoteMatch = rawRest.match(/^["']([^"']+)["']\s*(.*)$/);
+        if (quoteMatch) {
+          schedule = quoteMatch[1].trim();
+          restAfterSchedule = quoteMatch[2].trim();
+        } else {
+          const parts = rawRest.split(/\s+/);
+          if (parts.length >= 6) {
+            schedule = parts.slice(0, 5).join(' ');
+            restAfterSchedule = parts.slice(5).join(' ');
+          } else {
+            return {
+              output: `사용법: /cron add "<5필드스케줄>" <이름> [| <프롬프트>] [--deliver telegram:id] [--no-agent] [--script cmd]\n예시: /cron add "0 8 * * *" "모닝 브리핑" | "오늘 작업 계획 요약" --deliver telegram`,
+              stats: { apiCalls: 0, tokens: 0 },
+            };
+          }
+        }
+
+        if (!isValidCron(schedule)) {
+          return {
+            output: `❌ 유효하지 않은 크론 스케줄입니다: '${schedule}'\n표준 5필드 형식이어야 합니다 (예: "0 8 * * *", "*/15 * * * *", "@daily")`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+
+        const pipeParts = restAfterSchedule.split('|');
+        const name = pipeParts[0].trim() || `Cron-${schedule}`;
+        const prompt = pipeParts.length > 1 ? pipeParts.slice(1).join('|').trim() : name;
+        const deliver = (flags.deliver as string) || (flags.telegram ? 'telegram' : null);
+        const noAgent = flags['no-agent'] === true || flags.noAgent === true;
+        const script = (flags.script as string) || null;
+        const profileId = (flags.profile as string) || session.profile?.profileId || 'developer';
+
+        const task = assistant.scheduleCron({
+          name,
+          schedule,
+          prompt,
+          script,
+          noAgent,
+          deliver,
+          profileId,
+        });
+
+        const nextRun = getNextCronOccurrence(schedule);
+
+        return {
+          output: `⏰ [크론잡 등록 완료] 새로운 정기 비서 업무가 등록되었습니다.\n` +
+            `• ID: ${task.id}\n` +
+            `• 이름: ${name}\n` +
+            `• 스케줄: ${schedule}\n` +
+            `• 다음 실행 예정: ${formatNextRun(nextRun)}\n` +
+            `• 전달 채널: ${task.deliver || 'local (대시보드/로그)'}\n` +
+            `• 모드: ${noAgent ? '⚡ no_agent (결정론적 고속 스크립트)' : '🤖 LLM 자율 에이전트'}\n\n` +
+            `👉 즉시 1회 테스트: /cron run ${task.id}\n` +
+            `👉 해제: /cron remove ${task.id}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      // 기본: /cron 또는 /cron list
+      const jobs = assistant.listCronJobs();
+      if (jobs.length === 0) {
+        return {
+          output: `=== ⏰ 24/7 정기 크론잡(Cronjob) 현황 ===\n` +
+            `등록된 정기 크론잡이 없습니다.\n\n` +
+            `👉 등록 예시: /cron add "0 8 * * *" "아침 모닝 브리핑" --deliver telegram\n` +
+            `👉 명령어 안내: /cron add | /cron remove <id> | /cron run <id>`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      const rows = jobs.map((j: any) => {
+        let nextFormatted = 'N/A';
+        try {
+          if (j.cron) nextFormatted = formatNextRun(new Date(j.scheduledAt));
+        } catch {}
+        const deliverTag = j.deliver ? ` [📬 ${j.deliver}]` : '';
+        const noAgentTag = j.noAgent ? ' [⚡ no-agent]' : '';
+        return `• [${j.id}] "${j.metadata?.cronName || j.title}"\n   └ 스케줄: ${j.cron} | 다음 실행: ${nextFormatted}${deliverTag}${noAgentTag}`;
+      }).join('\n\n');
+
+      return {
+        output: `=== ⏰ 24/7 정기 크론잡(Cronjob) 목록 (총 ${jobs.length}건) ===\n\n${rows}\n\n` +
+          `👉 등록: /cron add "<스케줄>" <이름> [| <프롬프트>] [--deliver <채널>]\n` +
+          `👉 해제: /cron remove <id> | 수동 실행: /cron run <id>`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     // 8. /goal 또는 /project (장기 목표 자율 분해 및 프로젝트 큐 등록)
     if (cmd === '/goal' || cmd === '/project') {
       const projectOrchestrator = require('../tasks/project-orchestrator');
@@ -1422,7 +1567,8 @@ export class BrainRunner {
           `  • /skills [install|uninstall] - 표준 스킬 카탈로그 조회 및 원격 스킬 다운로드/설치\n\n` +
           `[4. 24/7 자율 비서 & 고급 제어]\n` +
           `  • /tasks              - 24/7 비서 백그라운드 태스크 큐 현황 조회\n` +
-          `  • /task <제목> | <내용> - 비서에게 백그라운드 업무 등록\n` +
+          `  • /task <제목> | <내용> - 비서에게 백그라운드 업무 등록 (/task cancel <id>)\n` +
+          `  • /cron [list|add|remove|run] - 정기 크론잡 스케줄링 (예: /cron add "0 8 * * *" "모닝브리핑" --deliver telegram)\n` +
           `  • /briefing           - 최근 비서 업무 완료 브리핑 확인\n` +
           `  • /goal <목표>        - 장기 프로젝트 5단계 자율 마일스톤 분해 착수\n` +
           `  • /harness2 [status|domains|guidance|reflect] - Harness² 재귀 정제 지식\n` +

@@ -1,0 +1,67 @@
+{
+  "name": "task",
+  "version": "2.0.0",
+  "description": "Autonomous Assistant Background Task Manager. Offloads heavy computation, delayed jobs, and multi-turn workflows to the 24/7 background worker queue.",
+  "functions": [
+    {
+      "name": "enqueueTaskAsync",
+      "description": "Enqueue a background autonomous task for asynchronous execution.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "description": "Concise title of the task" },
+          "prompt": { "type": "string", "description": "Instruction or prompt for the autonomous worker" },
+          "priority": { "type": "string", "enum": ["low", "normal", "high", "critical"], "default": "normal" },
+          "scheduledAt": { "type": "string", "description": "ISO timestamp for delayed execution (optional)" },
+          "deliver": { "type": "string", "description": "Delivery destination (e.g. 'telegram:8091068428', 'telegram', 'local')" },
+          "profileId": { "type": "string", "description": "Profile to run the task under", "default": "developer" },
+          "metadata": { "type": "object", "description": "Additional custom metadata" }
+        },
+        "required": ["title", "prompt"]
+      }
+    },
+    {
+      "name": "listTasksAsync",
+      "description": "List queued, running, completed, or failed background assistant tasks.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "enum": ["pending", "running", "completed", "failed", "cancelled"] },
+          "profileId": { "type": "string", "description": "Filter by profile ID" }
+        }
+      }
+    },
+    {
+      "name": "getTaskAsync",
+      "description": "Retrieve full status, outputs, and execution logs of a specific background task.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "taskId": { "type": "string", "description": "Task ID (e.g. 'task-1730000000-abcd')" }
+        },
+        "required": ["taskId"]
+      }
+    },
+    {
+      "name": "cancelTaskAsync",
+      "description": "Cancel an active or pending background task.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "taskId": { "type": "string", "description": "Task ID to cancel" },
+          "reason": { "type": "string", "description": "Reason for cancellation", "default": "Cancelled by agent" }
+        },
+        "required": ["taskId"]
+      }
+    }
+  ]
+}
+
