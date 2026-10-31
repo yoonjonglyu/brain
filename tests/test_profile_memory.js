@@ -131,22 +131,36 @@ async function testMemoryToolIntegration() {
 
 async function testPromptDeltaIntegration() {
   console.log('\n--- 5. Testing PromptBook Micro-Header Delta Integration ---');
+  const tempDir = path.join(__dirname, '..', '.brain', 'scratch', 'test_delta_integration');
+  if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
+  const origStorageDir = profileMemory.storageDir;
+  profileMemory.storageDir = tempDir;
+  profileMemory.cache.clear();
 
-  // 5-1. iteration 0 (초기 턴: Micro-Header 주입)
-  const promptIter0 = promptBook.compose('developer', 'code-edit', ['agent'], '코드 수정해줘', {
-    iteration: 0,
-    session: { profile: { profileId: 'developer' }, context: { skills: ['file'] } },
-  });
-  assert(promptIter0.system.includes('<profile_context id="developer">'), 'Iteration 0 must include micro-header in system prompt');
-  console.log('  ✔ Iteration 0 includes micro-header in system prompt');
+  try {
+    // CI 및 클린 체크아웃 환경에서도 독립적으로 동작하도록 테스트용 포커스 설정
+    profileMemory.updateFocus('developer', 'Active engineering sprint');
 
-  // 5-2. iteration 1 (후속 턴: Delta 생략으로 토큰 누수 0)
-  const promptIter1 = promptBook.compose('developer', 'code-edit', ['agent'], '코드 수정해줘', {
-    iteration: 1,
-    session: { profile: { profileId: 'developer' }, context: { skills: ['file'] } },
-  });
-  assert(!promptIter1.system.includes('<profile_context id="developer">'), 'Iteration > 0 must omit micro-header to conserve tokens');
-  console.log('  ✔ Iteration > 0 cleanly omits micro-header (Delta-Only Token Optimization)');
+    // 5-1. iteration 0 (초기 턴: Micro-Header 주입)
+    const promptIter0 = promptBook.compose('developer', 'code-edit', ['agent'], '코드 수정해줘', {
+      iteration: 0,
+      session: { profile: { profileId: 'developer' }, context: { skills: ['file'] } },
+    });
+    assert(promptIter0.system.includes('<profile_context id="developer">'), 'Iteration 0 must include micro-header in system prompt');
+    console.log('  ✔ Iteration 0 includes micro-header in system prompt');
+
+    // 5-2. iteration 1 (후속 턴: Delta 생략으로 토큰 누수 0)
+    const promptIter1 = promptBook.compose('developer', 'code-edit', ['agent'], '코드 수정해줘', {
+      iteration: 1,
+      session: { profile: { profileId: 'developer' }, context: { skills: ['file'] } },
+    });
+    assert(!promptIter1.system.includes('<profile_context id="developer">'), 'Iteration > 0 must omit micro-header to conserve tokens');
+    console.log('  ✔ Iteration > 0 cleanly omits micro-header (Delta-Only Token Optimization)');
+  } finally {
+    profileMemory.storageDir = origStorageDir;
+    profileMemory.cache.clear();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
 }
 
 async function main() {
