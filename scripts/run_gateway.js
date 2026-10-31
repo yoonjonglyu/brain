@@ -14,8 +14,7 @@ const os = require('os');
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const PID_FILE = path.join(PROJECT_ROOT, 'data', 'gateway', 'gateway.pid');
 const LOG_FILE = path.join(PROJECT_ROOT, 'data', 'gateway', 'gateway.log');
-const GATEWAY_TS = path.join(PROJECT_ROOT, 'src', 'gateway.ts');
-const GATEWAY_ENTRY = fs.existsSync(GATEWAY_TS) ? GATEWAY_TS : path.join(PROJECT_ROOT, 'src', 'gateway.js');
+const GATEWAY_ENTRY = path.join(PROJECT_ROOT, 'src', 'gateway.ts');
 const SERVICE_NAME = 'brain-harness-gateway';
 
 const isWindows = process.platform === 'win32';
@@ -75,7 +74,12 @@ async function startGateway() {
     if (platform === 'linux') {
       execSync(`systemctl start ${SERVICE_NAME}`, { stdio: 'inherit' });
     } else if (platform === 'win32') {
-      execSync(`net start ${SERVICE_NAME}`, { stdio: 'inherit' });
+      const nssmPath = path.resolve(PROJECT_ROOT, 'tools', 'nssm.exe');
+      if (fs.existsSync(nssmPath)) {
+        execSync(`"${nssmPath}" restart ${SERVICE_NAME}`, { stdio: 'inherit' });
+      } else {
+        execSync(`net start ${SERVICE_NAME}`, { stdio: 'inherit' });
+      }
     }
     console.log('🟢 서비스가 성공적으로 시작되었습니다.');
     return; // 일반 spawn 로직으로 넘어가지 않고 종료
@@ -323,6 +327,10 @@ function statusGateway() {
         console.log(`Gateway Status: 🟢 RUNNING (Managed by Windows Service)`);
         showRecentLogs();
         return;
+      } else if (query.includes('PAUSED')) {
+        console.log(`Gateway Status: ⏸️ PAUSED (Windows Service is paused - run 'pnpm run gateway:restart' to resume)`);
+        showRecentLogs();
+        return;
       }
     } catch (e) {}
   }
@@ -508,10 +516,22 @@ async function installNSSMService() {
     const isTs = targetScript.endsWith('.ts');
     const appParams = isTs ? `--import tsx "${targetScript}"` : `"${targetScript}"`;
 
-    execSync(
-      `"${nssmPath}" install ${SERVICE_NAME} "${nodePath}" ${appParams}`,
-      { stdio: 'inherit' },
-    );
+    let serviceAlreadyInstalled = false;
+    try {
+      execSync(`sc query ${SERVICE_NAME}`, { stdio: 'ignore' });
+      serviceAlreadyInstalled = true;
+    } catch {}
+
+    if (serviceAlreadyInstalled) {
+      console.log(`[OS Service] 기존 등록된 서비스(${SERVICE_NAME}) 설정을 최신 ${targetScript}로 갱신합니다...`);
+      execSync(`"${nssmPath}" set ${SERVICE_NAME} Application "${nodePath}"`, { stdio: 'inherit' });
+      execSync(`"${nssmPath}" set ${SERVICE_NAME} AppParameters ${appParams}`, { stdio: 'inherit' });
+    } else {
+      execSync(
+        `"${nssmPath}" install ${SERVICE_NAME} "${nodePath}" ${appParams}`,
+        { stdio: 'inherit' },
+      );
+    }
     execSync(
       `"${nssmPath}" set ${SERVICE_NAME} AppDirectory "${PROJECT_ROOT}"`,
       { stdio: 'inherit' },
@@ -533,9 +553,9 @@ async function installNSSMService() {
     execSync(`"${nssmPath}" set ${SERVICE_NAME} Start SERVICE_AUTO_START`, {
       stdio: 'inherit',
     });
-    execSync(`"${nssmPath}" start ${SERVICE_NAME}`, { stdio: 'inherit' });
+    execSync(`"${nssmPath}" restart ${SERVICE_NAME}`, { stdio: 'inherit' });
 
-    console.log(`✅ NSSM service installed: ${SERVICE_NAME}`);
+    console.log(`✅ NSSM service configured & started: ${SERVICE_NAME}`);
   } catch (e) {
     console.error('❌ Failed:', e.message);
     process.exit(1);
