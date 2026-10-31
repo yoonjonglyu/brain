@@ -69,6 +69,46 @@ export function safeCDATA(text: any): string {
  * 모델이 응답한 텍스트에서 행동 타입을 감지합니다.
  * XML 태그뿐만 아니라 Hermes/OpenAI 스타일 JSON 블록도 포용
  */
+
+/**
+ * 결정론적 XML 구문 자동 정규화 (Deterministic Auto-Fixer)
+ * LLM이 가끔 범하는 마크다운 코드블록 펜스, 미닫힘 태그 등을
+ * 토큰 재소모(LLM 재시도 턴) 없이 0.1ms 내에 결정론적으로 복구합니다.
+ */
+export function sanitizeAgentXml(rawOutput: string): string {
+  if (typeof rawOutput !== 'string' || !rawOutput.trim()) return rawOutput;
+
+  let cleaned = rawOutput.trim();
+
+  // 1. 마크다운 코드블록 펜스 제거 (```xml ... ``` 또는 ``` ... ```)
+  const codeBlockMatch = cleaned.match(/^```(?:xml)?\s*\n([\s\S]*?)\n```\s*$/i);
+  if (codeBlockMatch) {
+    cleaned = codeBlockMatch[1].trim();
+  } else if (cleaned.startsWith('```xml') || cleaned.startsWith('```')) {
+    cleaned = cleaned.replace(/^```(?:xml)?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
+  }
+
+  // 2. 미닫힌 태그 자동 완성 (Auto-Closing)
+  if (cleaned.includes('<agent_response>') && !cleaned.includes('</agent_response>')) {
+    if (cleaned.includes('<final_response>') && !cleaned.includes('</final_response>')) {
+      cleaned += '\n  </final_response>';
+    }
+    if (cleaned.includes('<thinking>') && !cleaned.includes('</thinking>')) {
+      cleaned += '\n  </thinking>';
+    }
+    cleaned += '\n</agent_response>';
+  } else {
+    if (cleaned.includes('<final_response>') && !cleaned.includes('</final_response>')) {
+      cleaned += '\n</final_response>';
+    }
+    if (cleaned.includes('<thinking>') && !cleaned.includes('</thinking>')) {
+      cleaned += '\n</thinking>';
+    }
+  }
+
+  return cleaned;
+}
+
 export function detectActionType(output: string): 'final_response' | 'tool_call' | 'error_response' | 'partial_response' | null {
   if (typeof output !== 'string') return null;
   if (output.includes('<final_response>')) return 'final_response';
@@ -231,7 +271,9 @@ export function parseErrorResponse(xml: string): ErrorResponseParsed {
  * fast-xml-parser를 사용해 <agent_response> 전체를 파싱합니다.
  */
 export function parseAgentXml(xmlString: string): ParsedAgentResponse {
+  const sanitized = sanitizeAgentXml(xmlString);
   try {
+    xmlString = sanitized;
     const parserInstance = new XMLParser({
       ignoreAttributes: false,
       attributeNamePrefix: '',

@@ -3,6 +3,7 @@
 
 import fs from 'fs';
 import { safeValidateAgentResponse } from './agent-schema';
+import { sanitizeAgentXml } from '../protocol/parser';
 import pathGuard from './path-guard';
 import logger from '../infra/log';
 import config from '../infra/config';
@@ -139,6 +140,7 @@ export class OutputInterceptor {
    * Validate against AgentResponseSchema (Zod)
    */
   _checkXmlSchema(rawOutput: string): InterceptResult {
+    rawOutput = sanitizeAgentXml(rawOutput);
     const result = safeValidateAgentResponse(rawOutput);
     if (!result.success) {
       const issues = (result.error as any)?.issues || (result.error as any)?.errors || [];

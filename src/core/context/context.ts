@@ -100,6 +100,11 @@ export class ContextManager {
    * 모델 응답의 context_layer 객체를 세션에 반영합니다.
    * 모델이 보낸 값은 항상 최신 상태이므로 덮어씁니다.
    */
+  /**
+   * 모델 응답의 context_layer 객체를 세션에 반영합니다.
+   * [결정론적 상태 머신 보호]: 모델이 active_plan을 환각으로 누락하거나 임의로 스텝을 삭제하지 못하도록
+   * 기존 플랜의 완료 상태(done: true)와 미완료 스텝을 안전하게 병합합니다.
+   */
   update(session: Session, parsedContextLayer: any): void {
     if (!parsedContextLayer) return;
     this.normalize(session);
@@ -107,7 +112,43 @@ export class ContextManager {
     if (parsedContextLayer.chat_summary) layer.chat_summary = parsedContextLayer.chat_summary;
     if (parsedContextLayer.user_answer) layer.user_answer = parsedContextLayer.user_answer;
     if (parsedContextLayer.working_memory) layer.working_memory = parsedContextLayer.working_memory;
-    if (parsedContextLayer.active_plan) layer.active_plan = parsedContextLayer.active_plan;
+
+    // 플랜 병합: 모델이 보낸 새 플랜이 유효할 때만 기존 완료 상태를 보존하며 병합
+    if (parsedContextLayer.active_plan && parsedContextLayer.active_plan.step) {
+      const incomingSteps = Array.isArray(parsedContextLayer.active_plan.step)
+        ? parsedContextLayer.active_plan.step
+        : [parsedContextLayer.active_plan.step];
+
+      if (!layer.active_plan || !Array.isArray(layer.active_plan.step)) {
+        layer.active_plan = { step: incomingSteps };
+      } else {
+        const existingSteps = layer.active_plan.step;
+        const merged = incomingSteps.map((newStep: any) => {
+          const match = existingSteps.find((e: any) => String(e.id) === String(newStep.id));
+          if (match && match.done === true) {
+            return { ...newStep, done: true }; // 이미 결정론적으로 완료된 스텝은 번복 불가
+          }
+          return newStep;
+        });
+        layer.active_plan = { step: merged };
+      }
+    }
+  }
+
+  /**
+   * 결정론적 엔진 레벨에서 플랜 스텝 완료 처리 (State Machine 전이)
+   */
+  markStepDone(session: Session, stepId: string | number, _resultSummary?: string): boolean {
+    this.normalize(session);
+    const layer = session.context.layer as any;
+    if (!layer.active_plan || !Array.isArray(layer.active_plan.step)) return false;
+
+    const step = layer.active_plan.step.find((s: any) => String(s.id) === String(stepId));
+    if (step) {
+      step.done = true;
+      return true;
+    }
+    return false;
   }
 
   /**

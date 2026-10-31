@@ -51,6 +51,101 @@ export class ProjectOrchestrator {
   /**
    * 장기 프로젝트 목표를 자율 서브태스크 목록으로 지능형 분해합니다.
    */
+  
+  /**
+   * [LLM-driven Cognitive Decomposition]
+   * 프로젝트 목표를 LLM(Planner/Architect)을 통해 동적으로 분석하고
+   * 의존성과 도메인에 부합하는 실행 단계 목록으로 자율 분해합니다.
+   */
+  async decomposeProjectAsync(projectGoal: string, options: ProjectDecomposeOptions = {}): Promise<DecomposeResult> {
+    const profileId = options.profileId || 'developer';
+    let modelMgr: any = null;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const mod = require('../../models');
+      modelMgr = mod.default || mod;
+    } catch (_) {}
+
+    if (modelMgr && typeof modelMgr.generate === 'function') {
+      try {
+        const plannerModel = modelMgr.getStageModel ? modelMgr.getStageModel('planner') : null;
+        const prompt =
+          `You are the Brain Agent Project Architect and Decomposer.\n` +
+          `Decompose the following complex project goal into 3 to 6 logical, sequential execution phases.\n\n` +
+          `[Project Goal]: "${projectGoal}"\n\n` +
+          `Respond ONLY with a valid JSON array of phases in the following schema:\n` +
+          `[\n` +
+          `  {\n` +
+          `    "step": 1,\n` +
+          `    "title": "Phase title with milestone label",\n` +
+          `    "prompt": "Specific operational prompt for this phase",\n` +
+          `    "priority": "critical" | "high" | "normal"\n` +
+          `  }\n` +
+          `]`;
+
+        // 3초 타임아웃
+        const timeoutPromise = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('Project decomposition timeout (offline fallback)')), 3000)
+        );
+
+        const res = await Promise.race([
+          modelMgr.generate(prompt, {
+            system: 'You are an Expert Project Architect and Systems Decomposer.',
+            config: { temperature: 0.2 },
+            modelOverride: plannerModel,
+          }),
+          timeoutPromise,
+        ]);
+
+        const rawText = String(res?.text || res || '').trim();
+        let phases: any[] | null = null;
+        try {
+          phases = JSON.parse(rawText);
+        } catch (_) {
+          const match = rawText.match(/\[[\s\S]*?\]/);
+          if (match) {
+            try { phases = JSON.parse(match[0]); } catch (_) {}
+          }
+        }
+
+        if (Array.isArray(phases) && phases.length >= 2) {
+          const planSteps: ProjectPhaseStep[] = phases.map((p: any, idx: number) => ({
+            step: p.step || idx + 1,
+            title: p.title || `[Phase ${idx + 1}] Step`,
+            prompt: p.prompt || `Execute step ${idx + 1} for ${projectGoal}`,
+            priority: (['critical', 'high', 'normal', 'low'].includes(p.priority) ? p.priority : 'high') as TaskPriority,
+            profileId,
+          }));
+
+          let tasks: AssistantTask[] = [];
+          if (options.autoEnqueue) {
+            tasks = planSteps.map((step) =>
+              this.assistant.enqueueTask({
+                title: step.title,
+                prompt: step.prompt,
+                priority: step.priority,
+                profileId: step.profileId,
+                metadata: { projectGoal, phaseStep: step.step },
+              })
+            );
+          }
+
+          logger.info(`[ProjectOrchestrator] LLM dynamically decomposed project goal into ${planSteps.length} phases.`);
+          return {
+            projectGoal,
+            totalPhases: planSteps.length,
+            tasks: options.autoEnqueue ? tasks : planSteps,
+          };
+        }
+      } catch (err: any) {
+        logger.debug(`[ProjectOrchestrator] LLM decomposition notice: ${err.message}. Falling back to deterministic plan.`);
+      }
+    }
+
+    // 오프라인 / 테스트 환경 시 결정론적 폴백 수행
+    return this.decomposeProject(projectGoal, options);
+  }
+
   decomposeProject(projectGoal: string, options: ProjectDecomposeOptions = {}): DecomposeResult {
     const profileId = options.profileId || 'developer';
     const is3DGame = /3d|블렌더|blender|게임|game|서바이벌|survivor/i.test(projectGoal);

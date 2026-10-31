@@ -368,6 +368,97 @@ export class ContextBudgetManager {
   }
 
   /**
+   * 토큰 버짓을 검증하고 한도 초과 시 4단계 점진적 컴팩션을 적용합니다 (비동기 LLM 시맨틱 요약 지원).
+   */
+  async enforceBudgetAsync(
+    session: any,
+    promptBook: any,
+    roleId: string,
+    templateId: string,
+    userInput: string,
+    options: EnforceBudgetOptions = {},
+    targetLimitOverride: number | null = null
+  ): Promise<BudgetEnforceResult> {
+    const parsedInput = FlagParser.extractTagsAndFlags(userInput);
+    const flags = { ...(options.flags || {}), ...parsedInput.flags };
+
+    const skipDecay = flags['no-decay'] === true || flags.decay === false || options.noDecay === true;
+    if (!skipDecay) {
+      this.autoDecayObservations(options.history);
+    }
+
+    const activeModelId =
+      options.modelOverride || session?.context?.model || session?.context?.activeModel ||
+      ((modelManager as any).getActiveModelId ? (modelManager as any).getActiveModelId() : null);
+
+    const activeSettings = (modelManager as any).getModelSettings
+      ? (modelManager as any).getModelSettings(activeModelId) || {}
+      : {};
+
+    const maxWindow = targetLimitOverride || activeSettings.contextWindow || this.config.defaultContextWindow;
+    const targetSoftBudget = this.resolveSoftBudget(activeSettings, options, flags);
+    const hardwareLimit = Math.floor(maxWindow * this.config.hardwareBudgetRatio);
+    const targetBudget = Math.min(hardwareLimit, targetSoftBudget);
+
+    const activeGuards = options.guards || ['agent'];
+    let prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
+    let totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+
+    if (totalTokens <= targetBudget) {
+      return { compacted: false, level: 0, prompt, totalTokens, targetBudget };
+    }
+
+    const excessRatio = (totalTokens / targetBudget) * 100;
+    logger.warn(`[ContextBudget] Budget exceeded! Current: ${totalTokens} tokens, Target: ${targetBudget} (Ratio: ${excessRatio.toFixed(1)}%)`);
+
+    let compactedLevel = 0;
+
+    // ── Level 1: Tool Result Delta Offloading (101% ~ 115%) ───────────────
+    if (excessRatio > this.config.compactionThresholds.level1) {
+      compactedLevel = 1;
+      this._applyLevel1Offloading(options.history);
+      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
+      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+    }
+
+    // ── Level 2: Sliding Window Micro-Summarization (116% ~ 130%) (LLM 인지 요약) ──
+    if (totalTokens > targetBudget && excessRatio >= this.config.compactionThresholds.level2) {
+      compactedLevel = 2;
+      await this._applyLevel2SummarizationAsync(options.history, activeModelId);
+      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
+      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+    }
+
+    // ── Level 3: Dynamic Knowledge Cache Eviction (131% ~ 150%) ───────────
+    if (totalTokens > targetBudget && excessRatio >= this.config.compactionThresholds.level3) {
+      compactedLevel = 3;
+      this._applyLevel3CacheEviction(session);
+      const cacheManager = require('../../infra/cache');
+      options.cacheXml = cacheManager.buildXmlContext(session);
+      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
+      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+    }
+
+    // ── Level 4: Emergency Semantic Compaction (> 150%) ───────────────────
+    if (totalTokens > targetBudget) {
+      compactedLevel = 4;
+      this._applyLevel4Emergency(session, options);
+      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
+      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+    }
+
+    logger.info(`[ContextBudget] Compaction completed (Level ${compactedLevel}). Compacted Tokens: ${totalTokens} / ${targetBudget}`);
+
+    return {
+      compacted: true,
+      level: compactedLevel,
+      prompt,
+      totalTokens,
+      targetBudget,
+    };
+  }
+
+  /**
    * L1: 히스토리 내의 대용량 툴 출력(raw observation)을 요약 및 참조 해시로 오프로드
    */
   _applyLevel1Offloading(history: ConversationHistoryItem[] = []): void {
@@ -414,6 +505,56 @@ export class ContextBudgetManager {
       output: `<turn_summary count="${olderTurns.length}">${oldSummary}</turn_summary>`,
     });
     history.push(...recentTurns);
+  }
+
+  /**
+   * L2 비동기: 최근 N턴을 제외한 오래된 턴들을 LLM을 통해 밀도 높은 시맨틱 요약본으로 압축
+   */
+  async _applyLevel2SummarizationAsync(
+    history: ConversationHistoryItem[] = [],
+    modelId?: string
+  ): Promise<void> {
+    const preserveCount = this.config.limits.l2PreserveTurns;
+    if (!Array.isArray(history) || history.length <= preserveCount) return;
+
+    const recentTurns = history.slice(-preserveCount);
+    const olderTurns = history.slice(0, -preserveCount);
+
+    const oldTurnTexts = olderTurns
+      .map((t) => `Turn ${t.turn || 'past'}: User: ${t.input || ''}\nAssistant: ${t.output || ''}`)
+      .join('\n---\n');
+
+    try {
+      if (modelManager && typeof (modelManager as any).generate === 'function') {
+        const prompt = `Summarize the following past conversation turns into a dense, factual summary (1-2 paragraphs) preserving key technical decisions, user preferences, and intermediate results:\n\n${oldTurnTexts.slice(0, 3000)}`;
+
+        const res = await Promise.race([
+          modelManager.generate(prompt, {
+            system: 'You are an expert context summarizer. Be extremely factual and concise.',
+            modelOverride: modelId,
+          }),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Summarization timeout')), 3000)),
+        ]);
+
+        const semanticSummary = (res as any)?.text || (typeof res === 'string' ? res : '');
+        if (semanticSummary && semanticSummary.trim().length > 10) {
+          history.length = 0;
+          history.push({
+            turn: 'summary-past' as any,
+            input: '[이전 대화 시맨틱 요약본]',
+            output: `<turn_summary count="${olderTurns.length}">${semanticSummary.trim()}</turn_summary>`,
+          });
+          history.push(...recentTurns);
+          logger.info(`[ContextBudget] Successfully condensed ${olderTurns.length} older turns into semantic micro-summary.`);
+          return;
+        }
+      }
+    } catch (err: any) {
+      logger.debug(`[ContextBudget] Async LLM summarization notice: ${err.message}. Using deterministic fallback.`);
+    }
+
+    // 폴백: 결정론적 마이크로 요약
+    this._applyLevel2Summarization(history);
   }
 
   /**

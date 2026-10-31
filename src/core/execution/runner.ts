@@ -184,8 +184,8 @@ export class BrainRunner {
             if (h.output.includes('<tool_observation')) {
               const isError = h.output.includes('status="error"') ||
                               h.output.includes('success="false"') ||
-                              h.output.includes('Error:') ||
-                              h.output.includes('exception');
+                              h.output.includes('ErrorType:') ||
+                              h.output.includes('ExceptionThrown');
               const toolMatch = h.output.match(/skill="([^"]+)"/);
               toolCalls.push({
                 tool: toolMatch ? toolMatch[1] : 'tool_execution',
@@ -235,6 +235,13 @@ export class BrainRunner {
           outcome: isSuccess ? 'success' : 'failure',
           details: { hasTools: toolCalls.length > 0 },
         });
+
+        // 15개 초과 시 백그라운드에서 LLM 시맨틱 마일스톤 컴팩션 비동기 실행
+        if (typeof profileMemory.autoCompactAsync === 'function') {
+          profileMemory.autoCompactAsync(profileId, 15).catch((err: any) => {
+            logger.debug(`[ProfileMemory] Generative autoCompact skipped: ${err.message}`);
+          });
+        }
 
         // 캐릭터 챗 프로파일인 경우, 대화 누적에 따른 호감도/추억 자동 갱신
         if (isConversational && isSuccess) {
@@ -1064,7 +1071,7 @@ export class BrainRunner {
       }
 
       const currentProfile = session.profile?.profileId || 'developer';
-      const plan = projectOrchestrator.decomposeProject(goalText, {
+      const plan = await projectOrchestrator.decomposeProjectAsync(goalText, {
         profileId: currentProfile,
         autoEnqueue: true,
       });

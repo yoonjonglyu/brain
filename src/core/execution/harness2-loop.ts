@@ -77,6 +77,87 @@ export class Harness2Loop {
   /**
    * 2. Probe: 후보 하네스에 대한 사전 탐침(Pre-evaluation/Probe Rollout) 수행
    */
+  
+  /**
+   * [LLM-driven Contrastive Probe]
+   * Google Research Harness² Task-Level Recursion:
+   * 후보 하네스가 사용자의 실제 태스크 요구사항에 적합한지 평가하고 점수 및 대조 증거(Evidence)를 수집합니다.
+   */
+  async probeAsync(candidate: HarnessSpec, taskPrompt: string): Promise<ProbeResult> {
+    let modelMgr: any = null;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const mod = require('../../models');
+      modelMgr = mod.default || mod;
+    } catch (_) {}
+
+    if (modelMgr && typeof modelMgr.generate === 'function') {
+      try {
+        const verifierModel = modelMgr.getStageModel ? modelMgr.getStageModel('verifier') : null;
+        const prompt =
+          `You are the Google Research Harness² Candidate Probe Evaluator (arXiv:2610.14224).\n` +
+          `Evaluate the fitness of the candidate agent harness specification for the given user task:\n\n` +
+          `[User Task]: "${taskPrompt.slice(0, 400)}"\n\n` +
+          `[Candidate Harness Specification]:\n` +
+          `• Candidate Type: ${candidate.metadata?.candidateType || 'custom'}\n` +
+          `• Guards (c2): ${(candidate.c2_guards || []).join(', ')}\n` +
+          `• Skills (c4): ${(candidate.c4_skills || []).join(', ')}\n` +
+          `• Tool Guidance (c5): ${(candidate.c5_tool_guidance || '').slice(0, 300)}\n\n` +
+          `Respond ONLY with a JSON object:\n` +
+          `{\n` +
+          `  "safetyScore": 0.0 to 1.0,\n` +
+          `  "specificityScore": 0.0 to 1.0,\n` +
+          `  "evidence": "1 concise sentence explaining fitness or contrastive advantage"\n` +
+          `}`;
+
+        const timeoutPromise = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('Probe timeout (offline fallback)')), 2500)
+        );
+
+        const res = await Promise.race([
+          modelMgr.generate(prompt, {
+            system: 'You are the Harness² Candidate Probe Evaluator.',
+            config: { temperature: 0.1 },
+            modelOverride: verifierModel,
+          }),
+          timeoutPromise,
+        ]);
+
+        const rawText = String(res?.text || res || '').trim();
+        let parsed: any = null;
+        try {
+          parsed = JSON.parse(rawText);
+        } catch (_) {
+          const match = rawText.match(/\{[\s\S]*?\}/);
+          if (match) {
+            try { parsed = JSON.parse(match[0]); } catch (_) {}
+          }
+        }
+
+        if (parsed && typeof parsed.safetyScore === 'number' && typeof parsed.specificityScore === 'number') {
+          const safetyScore = Math.max(0, Math.min(1, parsed.safetyScore));
+          const specificityScore = Math.max(0, Math.min(1, parsed.specificityScore));
+          const totalScore = (safetyScore * 0.4) + (specificityScore * 0.6);
+          const evidence = parsed.evidence || `LLM probe evaluated: safety=${safetyScore}, specificity=${specificityScore}`;
+
+          logger.debug(`[Harness² Probe] LLM evaluated [${candidate.metadata?.candidateType}]: score=${totalScore.toFixed(2)}`);
+          return {
+            candidateType: candidate.metadata?.candidateType || 'custom',
+            safetyScore,
+            specificityScore,
+            totalScore,
+            evidence,
+          };
+        }
+      } catch (err: any) {
+        logger.debug(`[Harness² Probe] LLM probe skipped: ${err.message}. Using heuristic fallback.`);
+      }
+    }
+
+    // 오프라인 / 테스트 환경 시 결정론적 폴백 수행
+    return this.probe(candidate, taskPrompt);
+  }
+
   probe(candidate: HarnessSpec, _taskPrompt: string): ProbeResult {
     let safetyScore = 0.5;
     let specificityScore = 0.5;
@@ -149,8 +230,10 @@ export class Harness2Loop {
     const { domain, invariantCandidate, domainCandidate } = this.propose(baseHarness, taskPrompt);
 
     // 3. Probe (탐침 평가)
-    const probeInv = this.probe(invariantCandidate, taskPrompt);
-    const probeDom = this.probe(domainCandidate, taskPrompt);
+    const [probeInv, probeDom] = await Promise.all([
+      this.probeAsync(invariantCandidate, taskPrompt),
+      this.probeAsync(domainCandidate, taskPrompt),
+    ]);
 
     // 4. Compose (대조 기반 합성)
     const refinedHarness = this.compose(baseHarness, invariantCandidate, domainCandidate, {

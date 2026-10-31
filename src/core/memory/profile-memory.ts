@@ -35,6 +35,14 @@ export interface ProfileMemoryRecord {
   updatedAt: string;
 }
 
+const getModelManager = () => {
+  try {
+    return require('../../models').default || require('../../models');
+  } catch {
+    return null;
+  }
+};
+
 export class ProfileMemoryManager {
   public storageDir: string;
   public cache: Map<string, ProfileMemoryRecord>;
@@ -251,6 +259,52 @@ export class ProfileMemoryManager {
     record.episodes = keptEpisodes;
     this.save(profileId, record);
     logger.info(`[ProfileMemory] Auto-compacted ${olderEpisodes.length} older episodes for profile '${profileId}'.`);
+  }
+
+  /**
+   * 에피소드 비동기 시맨틱 컴팩션: LLM을 통해 오래된 에피소드들을 압축된 마일스톤 서머리로 치환
+   */
+  async autoCompactAsync(profileId: string, maxEpisodes: number = 15): Promise<void> {
+    const record = this.load(profileId);
+    if (record.episodes.length <= maxEpisodes) return;
+
+    const keptEpisodes = record.episodes.slice(0, maxEpisodes);
+    const olderEpisodes = record.episodes.slice(maxEpisodes);
+
+    try {
+      const modelMgr = getModelManager();
+      if (modelMgr && typeof modelMgr.generate === 'function') {
+        const episodesList = olderEpisodes
+          .map((e, idx) => `${idx + 1}. [${e.timestamp}] ${e.summary}`)
+          .join('\n');
+        const prompt = `Summarize these completed past episodes into a single concise milestone sentence (under 120 characters) describing the cumulative accomplishments:\n${episodesList}`;
+
+        const res = await Promise.race([
+          modelMgr.generate(prompt, {
+            system: 'You are an autobiographical memory synthesizer. Distill past work into a concise milestone statement.',
+          }),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Rollup timeout')), 2500)),
+        ]);
+
+        const summaryText = (res as any)?.text || (typeof res === 'string' ? res : '');
+        if (summaryText && summaryText.trim().length > 5) {
+          const rollupSummary = `[Milestone Rollup ${olderEpisodes.length} tasks]: ${summaryText.trim().slice(0, 150)}`;
+          if (!Array.isArray(record.archivedRollups)) record.archivedRollups = [];
+          record.archivedRollups.unshift(rollupSummary);
+          if (record.archivedRollups.length > 5) record.archivedRollups.pop();
+
+          record.episodes = keptEpisodes;
+          this.save(profileId, record);
+          logger.info(`[ProfileMemory] Generatively auto-compacted ${olderEpisodes.length} older episodes for '${profileId}'.`);
+          return;
+        }
+      }
+    } catch (err: any) {
+      logger.debug(`[ProfileMemory] Generative autoCompact notice: ${err.message}. Using deterministic fallback.`);
+    }
+
+    // 폴백: 결정론적 슬라이싱 롤업
+    this.autoCompact(profileId, maxEpisodes);
   }
 
   /**

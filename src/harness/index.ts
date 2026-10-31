@@ -54,7 +54,7 @@ export class Harness {
     // 1. Context Budget 검증 및 4단계 컴팩션 가동 (선택된 모델의 ContextWindow 반영)
     const targetModelSettings = modelManager.getModelSettings ? modelManager.getModelSettings(modelOverride) : null;
     const targetLimit = targetModelSettings?.contextWindow || null;
-    const budgetCheck = budgetManager.enforceBudget(session, promptBook, roleId, templateId, userInput, options, targetLimit);
+    const budgetCheck = await budgetManager.enforceBudgetAsync(session, promptBook, roleId, templateId, userInput, options, targetLimit);
     const prompt = budgetCheck.prompt;
 
     logger.info(`[Harness] Calling model for role: ${roleId}, template: ${templateId || '(none)'} (Model: ${modelOverride}, Estimated tokens: ${budgetCheck.totalTokens}/${budgetCheck.targetBudget})`);
