@@ -393,6 +393,7 @@ export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
 const defaultParser = {
   escapeXml,
   safeCDATA,
+  sanitizeAgentXml,
   detectActionType,
   parseAgentXml,
   parseAgentXmlFallback,
