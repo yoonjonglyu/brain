@@ -10,6 +10,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
 jobs:
   typecheck:
     name: Typecheck & Static Analysis
@@ -23,10 +26,10 @@ jobs:
         with:
           version: 9
 
-      - name: Setup Node.js 20.x
+      - name: Setup Node.js 22.x
         uses: actions/setup-node@v4
         with:
-          node-version: 20.x
+          node-version: 22.x
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -46,7 +49,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        node-version: [20.x, 22.x]
+        node-version: [20.x, 22.x, 24.x]
 
     steps:
       - name: Checkout repository
@@ -72,6 +75,6 @@ jobs:
       - name: Run TypeScript Module Test
         run: pnpm run test:ts
 
-      - name: Run Comprehensive Test Suite (All 9 Suites)
+      - name: Run Comprehensive Test Suite (All 15 Suites)
         run: pnpm run test:all
 
