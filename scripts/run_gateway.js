@@ -14,7 +14,8 @@ const os = require('os');
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const PID_FILE = path.join(PROJECT_ROOT, 'data', 'gateway', 'gateway.pid');
 const LOG_FILE = path.join(PROJECT_ROOT, 'data', 'gateway', 'gateway.log');
-const GATEWAY_ENTRY = path.join(PROJECT_ROOT, 'src', 'gateway.js');
+const GATEWAY_TS = path.join(PROJECT_ROOT, 'src', 'gateway.ts');
+const GATEWAY_ENTRY = fs.existsSync(GATEWAY_TS) ? GATEWAY_TS : path.join(PROJECT_ROOT, 'src', 'gateway.js');
 const SERVICE_NAME = 'brain-harness-gateway';
 
 const isWindows = process.platform === 'win32';
@@ -132,7 +133,9 @@ async function startGateway() {
     };
   }
 
-  const child = spawn(process.execPath, [GATEWAY_ENTRY], spawnOptions);
+  const isTs = GATEWAY_ENTRY.endsWith('.ts');
+  const spawnArgs = isTs ? ['--import', 'tsx', GATEWAY_ENTRY] : [GATEWAY_ENTRY];
+  const child = spawn(process.execPath, spawnArgs, spawnOptions);
 
   if (!child.pid) {
     console.error('Failed to spawn child process.');
@@ -448,6 +451,9 @@ async function installSystemdService() {
 
   fs.mkdirSync(logDir, { recursive: true });
 
+  const isTs = targetScript.endsWith('.ts');
+  const execStart = isTs ? `${nodePath} --import tsx ${targetScript}` : `${nodePath} ${targetScript}`;
+
   const serviceContent = `[Unit]
 Description=Brain Harness Gateway
 After=network.target
@@ -456,7 +462,7 @@ After=network.target
 Type=simple
 User=${user}
 WorkingDirectory=${PROJECT_ROOT}
-ExecStart=${nodePath} ${targetScript}
+ExecStart=${execStart}
 Restart=always
 RestartSec=5
 StandardOutput=append:${path.join(logDir, 'gateway.log')}
@@ -499,8 +505,11 @@ async function installNSSMService() {
   }
 
   try {
+    const isTs = targetScript.endsWith('.ts');
+    const appParams = isTs ? `--import tsx "${targetScript}"` : `"${targetScript}"`;
+
     execSync(
-      `"${nssmPath}" install ${SERVICE_NAME} "${nodePath}" "${targetScript}"`,
+      `"${nssmPath}" install ${SERVICE_NAME} "${nodePath}" ${appParams}`,
       { stdio: 'inherit' },
     );
     execSync(
