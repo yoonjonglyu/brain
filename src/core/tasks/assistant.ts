@@ -319,6 +319,36 @@ export class AssistantEngine {
 
     const nextRun = getNextCronOccurrence(schedule);
 
+    // 이미 동일한 이름의 크론잡이 존재하는 경우 업데이트 (중복 등록 방지)
+    const existing = this.tasks.find(
+      (t) => (t.title === name || t.metadata?.cronName === name) && t.cron !== null && t.status !== 'cancelled'
+    );
+    if (existing) {
+      existing.title = name || existing.title;
+      existing.prompt = prompt || (script ? `Execute script: ${script}` : `Scheduled cron execution (${schedule})`);
+      existing.profileId = profileId;
+      existing.priority = priority;
+      existing.cron = schedule;
+      existing.scheduledAt = nextRun.toISOString();
+      existing.deliver = deliver;
+      existing.noAgent = noAgent;
+      existing.script = script;
+      existing.catchUpPolicy = catchUpPolicy;
+      existing.metadata = {
+        ...existing.metadata,
+        ...metadata,
+        cronName: name,
+        no_agent: noAgent,
+        script,
+        deliver,
+        catchUpPolicy,
+      };
+      existing.updatedAt = new Date().toISOString();
+      this._saveTasks();
+      logger.info(`[Assistant] Existing cronjob [${existing.id}] updated with new schedule '${schedule}'.`);
+      return existing;
+    }
+
     return this.enqueueTask({
       title: name || `[Cron] ${schedule}`,
       prompt: prompt || (script ? `Execute script: ${script}` : `Scheduled cron execution (${schedule})`),
@@ -530,6 +560,9 @@ export class AssistantEngine {
       } catch (_) {}
     }
 
+    // 디스크 상의 최신 태스크 목록 동기화
+    this.tasks = this._loadTasks();
+
     const now = new Date();
     const pendingTasks = this.listTasks({ status: 'pending' }).filter(
       (t) => new Date(t.scheduledAt) <= now,
@@ -616,6 +649,9 @@ export class AssistantEngine {
       task.updatedAt = task.finishedAt;
       task.metadata.stats = res.stats || {};
       task.metadata.interrupted = !!res.interrupted;
+      if (res.interrupted && res.interruptId) {
+        task.metadata.interruptId = res.interruptId;
+      }
 
       if (!session.history) session.history = [];
       session.history.push({ input: task.prompt, output: res.output });
@@ -752,8 +788,25 @@ export class AssistantEngine {
   async dispatchDelivery(target: string, task: AssistantTask, resultText: string): Promise<boolean> {
     logger.info(`[Assistant Worker] Dispatching delivery to '${target}' for task [${task.id}]`);
     try {
-      const summary = typeof resultText === 'string' ? resultText : JSON.stringify(resultText, null, 2);
-      const deliveryMessage = `📋 [비서 업무 보고: ${task.title}]\n\n${summary}`;
+      let cleanSummary = typeof resultText === 'string' ? resultText : JSON.stringify(resultText, null, 2);
+      // XML 태그 정제 (<agent_response><final_response> 등)
+      cleanSummary = cleanSummary
+        .replace(/<agent_response>[\s\S]*?<final_response>([\s\S]*?)<\/final_response>[\s\S]*?<\/agent_response>/g, '$1')
+        .replace(/<[^>]+>/g, '')
+        .trim();
+
+      // 이미 알림 접두사가 붙어있는 경우 중복 헤더 방지
+      let deliveryMessage = cleanSummary;
+      const hasPrefix =
+        cleanSummary.startsWith('📋') ||
+        cleanSummary.startsWith('🚨') ||
+        cleanSummary.startsWith('⚠️') ||
+        cleanSummary.startsWith('ℹ️') ||
+        cleanSummary.startsWith('⏸️');
+
+      if (!hasPrefix) {
+        deliveryMessage = `📋 [비서 업무 보고: ${task.title}]\n\n${cleanSummary}`;
+      }
 
       if (target.startsWith('telegram')) {
         let chatId: string | undefined;
@@ -767,7 +820,12 @@ export class AssistantEngine {
         if (botToken && chatId) {
           const TelegramProvider = require('../../gateway/providers/telegram').default || require('../../gateway/providers/telegram');
           const provider = new TelegramProvider({ botToken, chatId });
-          await provider.sendMessage(deliveryMessage, { chat_id: chatId });
+
+          if (task.metadata?.interrupted && task.metadata?.interruptId) {
+            await provider.sendHitlKeyboard(task.metadata.interruptId, deliveryMessage, chatId);
+          } else {
+            await provider.sendMessage(deliveryMessage, { chat_id: chatId });
+          }
           logger.info(`[Assistant Worker] Delivered report to Telegram chat ${chatId}`);
           return true;
         } else {

@@ -207,7 +207,7 @@ export class ProactiveSensorHub {
         `• 감지 시각: ${new Date(anom.detectedAt).toLocaleTimeString('ko-KR')}\n\n` +
         `[추천 조치]\n${actionsText}`;
 
-      const target = deliverTarget || config.get('gateway.telegram.chatId') ? 'telegram' : 'local';
+      const target = deliverTarget || (config.get('gateway.telegram.chatId') ? 'telegram' : 'local');
       try {
         await assistant.dispatchDelivery(target, { id: anom.id, title: anom.title } as any, message);
         deliveredCount++;
