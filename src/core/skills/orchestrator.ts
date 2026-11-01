@@ -130,6 +130,9 @@ export class ProfileOrchestrator {
   switchProfile(session: Session, newProfileId: string): Session {
     const oldProfileId = session.profile?.profileId;
     if (oldProfileId === newProfileId) {
+      if (!session.context?.runtime) {
+        this.bindProfile(session, newProfileId);
+      }
       return session;
     }
 

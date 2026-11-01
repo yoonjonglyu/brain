@@ -45,11 +45,13 @@ const getModelManager = () => {
 };
 
 export class ProfileMemoryManager {
-  public storageDir: string;
+  private _storageDir?: string;
+  get storageDir(): string { return this._storageDir || PATHS.profileMemory; }
+  set storageDir(dir: string) { this._storageDir = dir; }
   public cache: Map<string, ProfileMemoryRecord>;
 
   constructor(storageDir?: string) {
-    this.storageDir = storageDir || PATHS.profileMemory;
+    if (storageDir) this._storageDir = storageDir;
     this.cache = new Map<string, ProfileMemoryRecord>();
     ensureDir(this.storageDir);
   }

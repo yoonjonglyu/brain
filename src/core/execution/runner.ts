@@ -3,6 +3,7 @@
 // app/index.js를 대체합니다. result 중첩 구조를 완전히 제거합니다.
 
 import path from 'path';
+import PATHS from '../../infra/paths';
 import config from '../../infra/config';
 import logger from '../../infra/log';
 import modelManager from '../../models';
@@ -30,12 +31,12 @@ export class BrainRunner {
       logger.init(logDir);
 
       // 2. 세션 로드 + 컨텍스트 정규화 (레거시 마이그레이션 및 프로파일 바인딩)
-      stateManager.setStateDir(path.join(config.get('paths.data'), 'sessions'));
+      stateManager.setStateDir(PATHS.sessions);
       const session = stateManager.loadSession(config.get('default.session'));
       contextManager.normalize(session);
 
-      if (!session.profile || !session.profile.profileId) {
-        orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
+      if (!session.profile || !session.profile.profileId || !session.context?.runtime) {
+        orchestrator.bindProfile(session, session.profile?.profileId || config.get('default.profile', 'developer'));
       }
       stateManager.saveSession(session);
 

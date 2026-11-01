@@ -22,6 +22,21 @@ export function findProjectRoot(startDir: string = __dirname): string {
 
 export const PROJECT_ROOT = findProjectRoot();
 
+/**
+ * 데이터 루트 디렉터리를 동적으로 해결합니다.
+ * 테스트 환경(NODE_ENV='test' 또는 BRAIN_DATA_DIR 설정)에서는 격리된 샌드박스를 반환하여
+ * 실서비스/운영 데이터 디렉터리(data/)의 오염을 원천 차단합니다.
+ */
+export function getDataRoot(): string {
+  if (process.env.BRAIN_DATA_DIR) {
+    return path.resolve(process.env.BRAIN_DATA_DIR);
+  }
+  if (process.env.NODE_ENV === 'test') {
+    return path.join(PROJECT_ROOT, '.brain', 'scratch', 'test_sandbox_data');
+  }
+  return path.join(PROJECT_ROOT, 'data');
+}
+
 export const PATHS = {
   root: PROJECT_ROOT,
   brain: path.join(PROJECT_ROOT, '.brain'),
@@ -33,16 +48,16 @@ export const PATHS = {
     project: path.join(PROJECT_ROOT, 'skills'),
     global: path.join(os.homedir(), '.brain', 'skills'),
   },
-  data: path.join(PROJECT_ROOT, 'data'),
-  sessions: path.join(PROJECT_ROOT, 'data', 'sessions'),
-  tasks: path.join(PROJECT_ROOT, 'data', 'tasks'),
-  domainLibrary: path.join(PROJECT_ROOT, 'data', 'domain_library'),
-  gateway: path.join(PROJECT_ROOT, 'data', 'gateway'),
-  logs: path.join(PROJECT_ROOT, 'data', 'logs'),
+  get data(): string { return getDataRoot(); },
+  get sessions(): string { return path.join(getDataRoot(), 'sessions'); },
+  get tasks(): string { return path.join(getDataRoot(), 'tasks'); },
+  get domainLibrary(): string { return path.join(getDataRoot(), 'domain_library'); },
+  get gateway(): string { return path.join(getDataRoot(), 'gateway'); },
+  get logs(): string { return path.join(getDataRoot(), 'logs'); },
   profiles: path.join(PROJECT_ROOT, 'config', 'profiles'),
-  profileMemory: path.join(PROJECT_ROOT, 'data', 'profiles'),
-  agentChronicle: path.join(PROJECT_ROOT, 'data', 'agent', 'chronicle.json'),
-  chronicles: path.join(PROJECT_ROOT, 'data', 'agent'),
+  get profileMemory(): string { return path.join(getDataRoot(), 'profiles'); },
+  get agentChronicle(): string { return path.join(getDataRoot(), 'agent', 'chronicle.json'); },
+  get chronicles(): string { return path.join(getDataRoot(), 'agent'); },
   env: path.join(PROJECT_ROOT, '.env'),
   config: {
     root: path.join(PROJECT_ROOT, 'config'),
@@ -58,4 +73,3 @@ export const PATHS = {
 };
 
 export default PATHS;
-

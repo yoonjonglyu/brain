@@ -59,11 +59,13 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallbackValue: T): Prom
 }
 
 export class DomainLibrary {
-  public storageDir: string;
+  private _customStorageDir?: string;
+  get storageDir(): string { return this._customStorageDir || PATHS.domainLibrary; }
+  set storageDir(dir: string) { this._customStorageDir = dir; }
   public cache: Map<string, DomainRecord>;
 
   constructor(options: { storageDir?: string } = {}) {
-    this.storageDir = options.storageDir || config.get('paths.domainLibrary', PATHS.domainLibrary);
+    if (options.storageDir) this._customStorageDir = options.storageDir;
     ensureDir(this.storageDir);
     this.cache = new Map<string, DomainRecord>(); // domainName -> DomainRecord
     this.loadAll();

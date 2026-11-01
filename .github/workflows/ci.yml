@@ -75,6 +75,6 @@ jobs:
       - name: Run TypeScript Module Test
         run: pnpm run test:ts
 
-      - name: Run Comprehensive Test Suite (All 15 Suites)
+      - name: Run Comprehensive Test Suite (All 16 Suites)
         run: pnpm run test:all
 

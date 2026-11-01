@@ -86,22 +86,19 @@ function getDirStats(dirPath: string): StorageDirectoryStats {
 }
 
 export class DataManager {
-  public dataDir: string;
-  public logsDir: string;
-  public sessionsDir: string;
-  public tasksDir: string;
-  public profilesDir: string;
-  public domainDir: string;
-  public gatewayDir: string;
+  private _customDataDir?: string;
+  get dataDir(): string { return this._customDataDir || PATHS.data; }
+  get logsDir(): string { return path.join(this.dataDir, 'logs'); }
+  get sessionsDir(): string { return path.join(this.dataDir, 'sessions'); }
+  get tasksDir(): string { return path.join(this.dataDir, 'tasks'); }
+  get profilesDir(): string { return path.join(this.dataDir, 'profiles'); }
+  get domainDir(): string { return path.join(this.dataDir, 'domain_library'); }
+  get gatewayDir(): string { return path.join(this.dataDir, 'gateway'); }
 
   constructor(customDataDir?: string) {
-    this.dataDir = customDataDir || PATHS.data;
-    this.logsDir = path.join(this.dataDir, 'logs');
-    this.sessionsDir = path.join(this.dataDir, 'sessions');
-    this.tasksDir = path.join(this.dataDir, 'tasks');
-    this.profilesDir = path.join(this.dataDir, 'profiles');
-    this.domainDir = path.join(this.dataDir, 'domain_library');
-    this.gatewayDir = path.join(this.dataDir, 'gateway');
+    if (customDataDir) {
+      this._customDataDir = customDataDir;
+    }
   }
 
   /**

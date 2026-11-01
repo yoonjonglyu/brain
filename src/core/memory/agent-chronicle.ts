@@ -19,17 +19,18 @@ export interface AgentChronicleData {
 }
 
 export class AgentChronicleManager {
-  private filePath: string;
+  private _customPath?: string;
+  get filePath(): string { return this._customPath || PATHS.agentChronicle || path.join(PATHS.data, 'agent', 'chronicle.json'); }
 
   constructor(customPathOrDir?: string) {
     if (customPathOrDir) {
       if (customPathOrDir.endsWith('.json')) {
-        this.filePath = customPathOrDir;
+        this._customPath = customPathOrDir;
       } else {
-        this.filePath = path.join(customPathOrDir, 'chronicle.json');
+        this._customPath = path.join(customPathOrDir, 'chronicle.json');
       }
     } else {
-      this.filePath = PATHS.agentChronicle || path.join(PATHS.data, 'agent', 'chronicle.json');
+      
     }
     this.ensureDir();
   }

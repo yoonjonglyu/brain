@@ -2,17 +2,26 @@
 import fs from 'fs';
 import path from 'path';
 import config from '../config';
+import PATHS from '../paths';
 import logger from '../log';
 import { ensureDir, readJson, writeJsonAtomic } from '../fs-utils';
 import type { Session } from 'types';
 
 export class StateManager {
-  public stateDir: string;
+  private _stateDir?: string;
+  get stateDir(): string {
+    return this._stateDir || PATHS.sessions;
+  }
+  set stateDir(dir: string) {
+    this._stateDir = dir;
+  }
   public pendingFlushes: Map<string, Session>;
   public flushTimeout: number;
 
   constructor(stateDir?: string) {
-    this.stateDir = stateDir || config.get('paths.sessions', path.join(config.get('paths.data'), 'sessions'));
+    if (stateDir) {
+      this._stateDir = stateDir;
+    }
     this.pendingFlushes = new Map(); // Debounce flush queue
     this.flushTimeout = 100; // 100ms
     this.ensureDirExists();

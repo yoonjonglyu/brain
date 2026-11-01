@@ -93,7 +93,14 @@ export interface ScheduleCronOptions {
 }
 
 export class AssistantEngine {
-  public dataDir: string;
+  private _customDataDir?: string;
+  get dataDir(): string { return this._customDataDir || PATHS.tasks; }
+  set dataDir(dir: string) {
+    this._customDataDir = dir;
+    this.tasksFile = path.join(dir, 'tasks.json');
+    this.briefingFile = path.join(dir, 'briefings.json');
+    this.executionsFile = path.join(dir, 'executions.jsonl');
+  }
   public tasksFile: string;
   public briefingFile: string;
   public executionsFile: string;
@@ -107,10 +114,11 @@ export class AssistantEngine {
   public lastSensorCheckTime: number;
 
   constructor(options: { dataDir?: string; pollIntervalMs?: number } = {}) {
-    this.dataDir = options.dataDir || config.get('paths.tasks', PATHS.tasks);
-    this.tasksFile = path.join(this.dataDir, 'tasks.json');
-    this.briefingFile = path.join(this.dataDir, 'briefings.json');
-    this.executionsFile = path.join(this.dataDir, 'executions.jsonl');
+    if (options.dataDir) this._customDataDir = options.dataDir;
+    const resolvedDir = this.dataDir;
+    this.tasksFile = path.join(resolvedDir, 'tasks.json');
+    this.briefingFile = path.join(resolvedDir, 'briefings.json');
+    this.executionsFile = path.join(resolvedDir, 'executions.jsonl');
     this.pollIntervalMs = options.pollIntervalMs || 5000;
     this.isWorkerRunning = false;
     this.workerTimer = null;

@@ -51,6 +51,15 @@ export class ConfigManager {
   get(key?: string, defaultValue: any = undefined): any {
     if (!key) return this.getAll(false);
 
+    // 0. Dynamic paths delegation to respect PATHS & BRAIN_DATA_DIR in real time
+    if (key === 'paths.data') return PATHS.data;
+    if (key === 'paths.sessions') return PATHS.sessions;
+    if (key === 'paths.logs') return PATHS.logs;
+    if (key === 'paths.tasks') return PATHS.tasks;
+    if (key === 'paths.domainLibrary') return PATHS.domainLibrary;
+    if (key === 'paths.gateway') return PATHS.gateway;
+    if (key === 'paths.profileMemory') return PATHS.profileMemory;
+
     // 1. Check runtime overrides
     const overrideVal = this._getNestedValue(this.runtimeOverrides, key);
     if (overrideVal !== undefined) {
