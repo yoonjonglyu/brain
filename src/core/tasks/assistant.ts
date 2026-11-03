@@ -13,6 +13,7 @@ import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils';
 import { isValidCron, getNextCronOccurrence } from '../../infra/cron-utils';
 import { validateLifecycleSafety } from './lifecycle-guard';
 import incidentManager from './incident-manager';
+import { TaskStore } from './task-store';
 
 export type TaskPriority = 'low' | 'normal' | 'high' | 'critical';
 export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'paused';
@@ -131,13 +132,29 @@ export function formatHitlRequestMessage(
 
 export class AssistantEngine {
   private _customDataDir?: string;
+  private _store: TaskStore | null = null;
+  private _taskCache = new Map<string, AssistantTask>();
+
   get dataDir(): string { return this._customDataDir || PATHS.tasks; }
   set dataDir(dir: string) {
+    if (this._store) {
+      try { this._store.close(); } catch (_) {}
+      this._store = null;
+    }
     this._customDataDir = dir;
     this.tasksFile = path.join(dir, 'tasks.json');
     this.briefingFile = path.join(dir, 'briefings.json');
     this.executionsFile = path.join(dir, 'executions.jsonl');
+    this._store = new TaskStore(dir);
   }
+
+  get store(): TaskStore {
+    if (!this._store) {
+      this._store = new TaskStore(this.dataDir);
+    }
+    return this._store;
+  }
+
   public tasksFile: string;
   public briefingFile: string;
   public executionsFile: string;
@@ -145,10 +162,70 @@ export class AssistantEngine {
   public isWorkerRunning: boolean;
   public workerTimer: NodeJS.Timeout | null;
   public activeTaskExecution: string | null;
-  public tasks: AssistantTask[];
-  public briefings: BriefingItem[];
   public runner: any;
   public lastSensorCheckTime: number;
+
+  private _wrapTask(task: AssistantTask): AssistantTask {
+    const cached = this._taskCache.get(task.id);
+    if (cached) {
+      Object.assign(cached, task);
+      return cached;
+    }
+    const self = this;
+    const proxy = new Proxy(task, {
+      set(target, prop, value, receiver) {
+        const res = Reflect.set(target, prop, value, receiver);
+        try {
+          self.store.saveTask(target);
+        } catch (_) {}
+        return res;
+      },
+    });
+    this._taskCache.set(task.id, proxy);
+    return proxy;
+  }
+
+  get tasks(): AssistantTask[] {
+    const list = this.store.listTasks();
+    const resolvedList = list.map((t) => this._wrapTask(t));
+    const self = this;
+    return new Proxy(resolvedList, {
+      get(target, prop, receiver) {
+        if (prop === 'push') {
+          return (...items: AssistantTask[]) => {
+            for (const item of items) {
+              const wrapped = self._wrapTask(item);
+              self.store.saveTask(wrapped);
+              target.push(wrapped);
+            }
+            return target.length;
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+  }
+  set tasks(taskList: AssistantTask[]) {
+    const current = this.store.listTasks();
+    const newIds = new Set(taskList.map((t) => t.id));
+    for (const c of current) {
+      if (!newIds.has(c.id)) {
+        this.store.deleteTask(c.id);
+      }
+    }
+    for (const t of taskList) {
+      this.store.saveTask(t);
+    }
+  }
+
+  get briefings(): BriefingItem[] {
+    return this.store.getBriefings(50);
+  }
+  set briefings(items: BriefingItem[]) {
+    for (const item of items) {
+      this.store.saveBriefing(item);
+    }
+  }
 
   constructor(options: { dataDir?: string; pollIntervalMs?: number } = {}) {
     if (options.dataDir) this._customDataDir = options.dataDir;
@@ -163,8 +240,9 @@ export class AssistantEngine {
     this.lastSensorCheckTime = 0;
 
     this.ensureDirExists();
-    this.tasks = this._loadTasks();
-    this.briefings = this._loadBriefings();
+    // Initialize SQLite storage engine
+    this._store = new TaskStore(this.dataDir);
+
     this._recoverOrphanedTasks();
     this._rescheduleMissedCrons();
     this._archiveOldTasks(30);
@@ -176,22 +254,34 @@ export class AssistantEngine {
   }
 
   /**
+   * SQLite 커넥션 및 워커 타이머 안전 종료
+   */
+  close(): void {
+    this.stopWorker();
+    if (this._store) {
+      try { this._store.close(); } catch (_) {}
+      this._store = null;
+    }
+  }
+
+  /**
    * 프로세스 비정상 종료(Crash/재시작)로 인해 'running' 상태로 영구 방치된 고아 태스크 복구
    */
   _recoverOrphanedTasks(): void {
     let recoveredCount = 0;
     const now = new Date().toISOString();
-    for (const task of this.tasks) {
+    const allTasks = this.store.listTasks();
+    for (const task of allTasks) {
       if (task.status === 'running') {
         task.status = 'failed';
         task.error = '서버/프로세스 비정상 종료로 중단됨 (Crash Recovery)';
         task.finishedAt = now;
         task.updatedAt = now;
+        this.store.saveTask(task);
         recoveredCount++;
       }
     }
     if (recoveredCount > 0) {
-      this._saveTasks();
       logger.warn(`[AssistantEngine] Crash Recovery: Recovered ${recoveredCount} orphaned running task(s) to failed state.`);
     }
   }
@@ -212,90 +302,64 @@ export class AssistantEngine {
    */
   _rescheduleMissedCrons(): void {
     const now = new Date();
-    let updated = false;
-    for (const task of this.tasks) {
-      if (task.cron && task.status === 'pending') {
+    const cronTasks = this.tasks.filter((t) => t.cron !== null);
+    for (const task of cronTasks) {
+      if (task.status === 'pending') {
         const scheduledTime = new Date(task.scheduledAt);
         // 예정 시각이 과거 10분 이상 지난 경우 (절전 또는 다운타임으로 놓친 경우)
         if (scheduledTime.getTime() < now.getTime() - 10 * 60 * 1000) {
           const policy = task.catchUpPolicy || task.metadata?.catchUpPolicy || 'skip';
           if (policy === 'skip') {
-            const nextRun = getNextCronOccurrence(task.cron);
+            const nextRun = getNextCronOccurrence(task.cron!);
             task.scheduledAt = nextRun.toISOString();
             task.updatedAt = now.toISOString();
-            updated = true;
             logger.info(`[AssistantEngine] Missed cron [${task.id}] advanced to next cycle per catchUpPolicy=skip: ${task.scheduledAt}`);
           } else if (policy === 'run_once') {
             task.scheduledAt = now.toISOString();
             task.updatedAt = now.toISOString();
-            updated = true;
             logger.info(`[AssistantEngine] Missed cron [${task.id}] queued for catch-up run per catchUpPolicy=run_once.`);
           }
         }
       }
     }
-    if (updated) {
-      this._saveTasks();
-    }
   }
 
   /**
-   * 완료/실패된 대용량 과거 태스크를 executions.jsonl로 자동 아카이빙하여 tasks.json 경량화
+   * 완료/실패된 대용량 과거 태스크를 executions.jsonl 및 SQLite 아카이빙
    */
   _archiveOldTasks(keepCount: number = 30): void {
     const nonCronFinished = this.tasks.filter((t) => !t.cron && (t.status === 'completed' || t.status === 'failed' || t.status === 'cancelled'));
     if (nonCronFinished.length <= keepCount) return;
 
-    // 완료/종료 시점 기준 오름차순(오래된 순) 정렬
     nonCronFinished.sort((a, b) => new Date(a.finishedAt || a.updatedAt).getTime() - new Date(b.finishedAt || b.updatedAt).getTime());
     const toArchive = nonCronFinished.slice(0, nonCronFinished.length - keepCount);
-    const archiveIds = new Set(toArchive.map((t) => t.id));
 
     try {
       const lines = toArchive.map((t) => JSON.stringify(t)).join('\n') + '\n';
       fs.appendFileSync(this.executionsFile, lines, 'utf8');
-      this.tasks = this.tasks.filter((t) => !archiveIds.has(t.id));
-      this._saveTasks();
-      logger.info(`[AssistantEngine] Archived ${toArchive.length} old task(s) to executions.jsonl. Active tasks remaining: ${this.tasks.length}`);
+      for (const t of toArchive) {
+        this.deleteTask(t.id);
+      }
+      logger.info(`[AssistantEngine] Archived ${toArchive.length} old task(s) to executions.jsonl.`);
     } catch (archiveErr: any) {
       logger.warn(`[AssistantEngine] Failed to archive old tasks: ${archiveErr.message}`);
     }
   }
 
   _loadTasks(): AssistantTask[] {
-    const raw = readJson<AssistantTask[]>(this.tasksFile, []) || [];
-    // 1. 테스트 잔여 더미 크론잡 (Guardrail Test Cron 등) 자동 정리
-    const filtered = raw.filter((t) => t.title !== 'Guardrail Test Cron' && t.metadata?.cronName !== 'Guardrail Test Cron');
-
-    // 2. 크론잡 중복 제거 (title 또는 cronName 기준 최신 항목 1개만 유지)
-    const seenCron = new Set<string>();
-    const deduplicated: AssistantTask[] = [];
-
-    // 역순 순회하여 가장 최신(마지막에 등록/수정된) 항목을 우선 보존
-    for (let i = filtered.length - 1; i >= 0; i--) {
-      const t = filtered[i];
-      if (t.cron !== null) {
-        const cronKey = t.metadata?.cronName || t.title;
-        if (cronKey && seenCron.has(cronKey)) {
-          continue; // 이미 더 최신 항목이 등록되었으므로 중복 건너뜀
-        }
-        if (cronKey) seenCron.add(cronKey);
-      }
-      deduplicated.unshift(t);
-    }
-    return deduplicated;
+    return this.store.listTasks();
   }
 
   _saveTasks(): void {
-    writeJsonAtomic(this.tasksFile, this.tasks);
+    // SQLite persists synchronously via WAL; no file overwrite needed.
   }
 
   _loadBriefings(): BriefingItem[] {
-    return readJson<BriefingItem[]>(this.briefingFile, []) || [];
+    return this.store.getBriefings(50);
   }
 
   _saveBriefings(): void {
-    writeJsonAtomic(this.briefingFile, this.briefings);
+    // SQLite persists synchronously.
   }
 
   /**
@@ -320,9 +384,7 @@ export class AssistantEngine {
 
     // 일반 단발성 태스크 중복 등록 방지 (동일 title, 동일 prompt로 현재 pending 또는 running 중인 태스크가 이미 있는 경우 중복 등록 방지)
     if (!cron) {
-      const existingPending = this.tasks.find(
-        (t) => t.cron === null && t.title === (title || '자율 업무 태스크') && t.prompt === (prompt || '') && (t.status === 'pending' || t.status === 'running')
-      );
+      const existingPending = this.store.findPendingOneOffTask(title || '자율 업무 태스크', prompt || '');
       if (existingPending) {
         logger.info(`[Assistant] Duplicate task suppressed: "${title}" is already in queue [${existingPending.id}].`);
         return existingPending;
@@ -330,7 +392,7 @@ export class AssistantEngine {
     }
 
     const id = `task-${Date.now()}-${uuidv4().slice(0, 8)}`;
-    const task: AssistantTask = {
+    const rawTask: AssistantTask = {
       id,
       title: title || '자율 업무 태스크',
       prompt: prompt || '',
@@ -356,8 +418,8 @@ export class AssistantEngine {
       metadata,
     };
 
-    this.tasks.push(task);
-    this._saveTasks();
+    const task = this._wrapTask(rawTask);
+    this.store.saveTask(task);
     logger.info(`[Assistant] Task [${id}] enqueued: "${task.title}" (Priority: ${priority}, Cron: ${cron || 'none'}, Deliver: ${task.deliver || 'local'})`);
     return task;
   }
@@ -388,9 +450,7 @@ export class AssistantEngine {
     const nextRun = getNextCronOccurrence(schedule);
 
     // 이미 동일한 이름의 크론잡이 존재하는 경우 업데이트 (중복 등록 방지)
-    const existing = this.tasks.find(
-      (t) => (t.title === name || t.metadata?.cronName === name) && t.cron !== null && t.status !== 'cancelled'
-    );
+    const existing = this.store.findActiveCronByName(name);
     if (existing) {
       existing.title = name || existing.title;
       existing.prompt = prompt || (script ? `Execute script: ${script}` : `Scheduled cron execution (${schedule})`);
@@ -416,7 +476,7 @@ export class AssistantEngine {
         catchUpPolicy,
       };
       existing.updatedAt = new Date().toISOString();
-      this._saveTasks();
+      this.store.saveTask(existing);
       logger.info(`[Assistant] Existing cronjob [${existing.id}] updated with new schedule '${schedule}'.`);
       return existing;
     }
@@ -447,15 +507,15 @@ export class AssistantEngine {
    * 등록된 모든 활성 크론잡 목록 조회
    */
   listCronJobs(): AssistantTask[] {
-    return this.tasks.filter((t) => t.cron !== null && t.status !== 'cancelled');
+    return this.store.listCronJobs();
   }
 
   /**
    * 크론잡 제거/해제
    */
   removeCronJob(idOrName: string): AssistantTask | null {
-    const task = this.tasks.find(
-      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName) && t.cron !== null
+    const task = this.listCronJobs().find(
+      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName)
     );
     if (!task) return null;
     return this.cancelTask(task.id, 'Cronjob cancelled by user or agent');
@@ -465,15 +525,15 @@ export class AssistantEngine {
    * 크론잡 일시중지 (Circuit Breaker 또는 수동)
    */
   pauseCronJob(idOrName: string, reason?: string): AssistantTask | null {
-    const task = this.tasks.find(
-      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName) && t.cron !== null
+    const task = this.listCronJobs().find(
+      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName)
     );
     if (!task) return null;
     task.status = 'paused';
     task.pausedAt = new Date().toISOString();
     task.pausedReason = reason || 'Paused by user or system';
     task.updatedAt = new Date().toISOString();
-    this._saveTasks();
+    this.store.saveTask(task);
     logger.info(`[Assistant] Cronjob [${task.id}] paused: ${task.pausedReason}`);
     return task;
   }
@@ -482,8 +542,8 @@ export class AssistantEngine {
    * 크론잡 재개 (Unpause)
    */
   resumeCronJob(idOrName: string): AssistantTask | null {
-    const task = this.tasks.find(
-      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName) && t.cron !== null
+    const task = this.listCronJobs().find(
+      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName)
     );
     if (!task) return null;
     task.status = 'pending';
@@ -494,7 +554,7 @@ export class AssistantEngine {
     if (task.cron) {
       task.scheduledAt = getNextCronOccurrence(task.cron).toISOString();
     }
-    this._saveTasks();
+    this.store.saveTask(task);
     logger.info(`[Assistant] Cronjob [${task.id}] resumed. Next scheduled run: ${task.scheduledAt}`);
     return task;
   }
@@ -503,38 +563,29 @@ export class AssistantEngine {
    * 크론잡 즉시 수동 1회 트리거
    */
   async triggerCronJob(idOrName: string): Promise<any> {
-    const task = this.tasks.find(
-      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName) && t.cron !== null
+    const task = this.listCronJobs().find(
+      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName)
     );
     if (!task) throw new Error(`Cronjob '${idOrName}' not found`);
 
     // 즉시 실행되도록 스케줄 당김
     task.scheduledAt = new Date().toISOString();
     task.status = 'pending';
-    this._saveTasks();
+    this.store.saveTask(task);
     return await this.executeTask(task);
   }
 
   listTasks(filter: { status?: TaskStatus; profileId?: string } = {}): AssistantTask[] {
-    let result = [...this.tasks];
-    if (filter.status) {
-      result = result.filter((t) => t.status === filter.status);
-    }
-    if (filter.profileId) {
-      result = result.filter((t) => t.profileId === filter.profileId);
-    }
-    // 우선순위 및 스케줄 순서 정렬
-    const priorityWeight: Record<TaskPriority, number> = { critical: 4, high: 3, normal: 2, low: 1 };
-    result.sort((a, b) => {
-      const pDiff = (priorityWeight[b.priority] || 2) - (priorityWeight[a.priority] || 2);
-      if (pDiff !== 0) return pDiff;
-      return new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime();
-    });
-    return result;
+    return this.store.listTasks(filter);
   }
 
   getTask(id: string): AssistantTask | null {
-    return this.tasks.find((t) => t.id === id) || null;
+    const row = this.store.getTask(id);
+    if (!row) {
+      this._taskCache.delete(id);
+      return null;
+    }
+    return this._wrapTask(row);
   }
 
   cancelTask(id: string, reason: string = 'User cancelled'): AssistantTask | null {
@@ -548,7 +599,7 @@ export class AssistantEngine {
       if (this.activeTaskExecution === id) {
         this.activeTaskExecution = null;
       }
-      this._saveTasks();
+      this.store.saveTask(task);
       logger.info(`[Assistant] Task [${id}] cancelled.`);
       return task;
     }
@@ -559,32 +610,26 @@ export class AssistantEngine {
    * 태스크 영구 삭제
    */
   deleteTask(id: string): AssistantTask | null {
-    const idx = this.tasks.findIndex((t) => t.id === id);
-    if (idx === -1) return null;
-    const [deleted] = this.tasks.splice(idx, 1);
+    this._taskCache.delete(id);
     if (this.activeTaskExecution === id) {
       this.activeTaskExecution = null;
     }
-    this._saveTasks();
-    logger.info(`[Assistant] Task [${id}] deleted permanently.`);
+    const deleted = this.store.deleteTask(id);
+    if (deleted) {
+      logger.info(`[Assistant] Task [${id}] deleted permanently.`);
+    }
     return deleted;
   }
 
   clearCompletedTasks(): number {
-    const prevLen = this.tasks.length;
-    this.tasks = this.tasks.filter((t) => t.status === 'pending' || t.status === 'running');
-    this._saveTasks();
-    return prevLen - this.tasks.length;
+    return this.store.clearTasks(['completed', 'failed', 'cancelled']);
   }
 
   /**
    * 지정된 상태의 태스크들 일괄 정리 (기본: completed, cancelled, failed)
    */
   clearTasks(statuses: TaskStatus[] = ['completed', 'cancelled', 'failed']): number {
-    const prevLen = this.tasks.length;
-    this.tasks = this.tasks.filter((t) => !statuses.includes(t.status));
-    this._saveTasks();
-    return prevLen - this.tasks.length;
+    return this.store.clearTasks(statuses);
   }
 
   /**
@@ -632,11 +677,8 @@ export class AssistantEngine {
       } catch (_) {}
     }
 
-    // 디스크 상의 최신 태스크 목록 동기화
-    this.tasks = this._loadTasks();
-
     const now = new Date();
-    const pendingTasks = this.listTasks({ status: 'pending' }).filter(
+    const pendingTasks = this.store.listTasks({ status: 'pending' }).filter(
       (t) => new Date(t.scheduledAt) <= now,
     );
 
@@ -656,7 +698,7 @@ export class AssistantEngine {
     task.status = 'running';
     task.startedAt = new Date().toISOString();
     task.updatedAt = task.startedAt;
-    this._saveTasks();
+    this.store.saveTask(task);
 
     logger.info(`⚡ [Assistant Worker] Executing task [${task.id}]: "${task.title}"`);
 
@@ -791,7 +833,7 @@ export class AssistantEngine {
       } else if (task.status === 'failed') {
         logger.warn(`⚠️ [Assistant Worker] Task [${task.id}] marked as failed: ${task.error}`);
       }
-      this._saveTasks();
+      this.store.saveTask(task);
 
       // 완료/실패된 태스크 롤링 아카이브 점검 (tasks.json 슬림화)
       if (!task.cron) {
@@ -849,7 +891,7 @@ export class AssistantEngine {
         this._archiveOldTasks(30);
       }
 
-      this._saveTasks();
+      this.store.saveTask(task);
 
       logger.error(`❌ [Assistant Worker] Task [${task.id}] failed: ${err.message}`, { error: err } as any);
       return { error: err.message };
@@ -937,7 +979,7 @@ export class AssistantEngine {
    */
   recordBriefing({ taskId, title, status, summary, tokens = 0 }: { taskId: string; title: string; status: TaskStatus; summary: string; tokens?: number }): BriefingItem {
     const briefing: BriefingItem = {
-      id: `brf-${Date.now()}`,
+      id: `brf-${Date.now()}-${uuidv4().slice(0, 6)}`,
       taskId,
       title,
       status,
@@ -945,14 +987,12 @@ export class AssistantEngine {
       tokens,
       timestamp: new Date().toISOString(),
     };
-    this.briefings.unshift(briefing);
-    if (this.briefings.length > 50) this.briefings = this.briefings.slice(0, 50);
-    this._saveBriefings();
+    this.store.saveBriefing(briefing);
     return briefing;
   }
 
   getBriefings(limit: number = 10): BriefingItem[] {
-    return this.briefings.slice(0, limit);
+    return this.store.getBriefings(limit);
   }
 
   getStatus(): AssistantStatus {

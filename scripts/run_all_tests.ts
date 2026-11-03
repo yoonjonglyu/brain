@@ -66,6 +66,7 @@ const TEST_SUITES = [
   { name: 'Data Management & Proactive Sensor', file: 'tests/test_data_and_proactive_sensor.ts' },
   { name: 'Hermes Architecture Guardrails', file: 'tests/test_hermes_advanced_guardrails.ts' },
   { name: 'Character Roleplay & Profile Scope Isolation', file: 'tests/test_character_and_profile_isolation.ts' },
+  { name: 'SQLite Concurrency & Security', file: 'tests/test_sqlite_concurrency_and_hitl.ts' },
 ];
 
 let failedCount = 0;

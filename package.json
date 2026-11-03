@@ -44,6 +44,7 @@
     "gateway:stop": "tsx scripts/run_gateway.js stop",
     "gateway:status": "tsx scripts/run_gateway.js status",
     "gateway:restart": "tsx scripts/run_gateway.js restart",
+    "gateway:reload": "tsx scripts/run_gateway.js restart",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "test:ts": "tsx tests/test_ts_execution.ts",
@@ -52,12 +53,14 @@
     "test:all": "tsx scripts/run_all_tests.ts"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.10.0",
     "tsx": "^4.23.15",
     "typescript": "^5.7.0"
   },
   "dependencies": {
     "@google/genai": "^2.9.0",
+    "better-sqlite3": "^13.0.3",
     "dotenv": "^17.4.2",
     "fast-xml-parser": "^5.10.1",
     "node-telegram-bot-api": "^1.1.2",

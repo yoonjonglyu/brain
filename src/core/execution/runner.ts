@@ -1216,6 +1216,13 @@ export class BrainRunner {
         const script = (flags.script as string) || null;
         const profileId = (flags.profile as string) || session.profile?.profileId || 'developer';
 
+        if (session.sessionId.startsWith('telegram-') && script) {
+          return {
+            output: `⛔ 보안 정책: 텔레그램 원격 채널을 통한 임의 쉘 스크립트(--script) 등록이 제한됩니다.\n로컬 CLI 콘솔에서 직접 등록하거나 LLM 에이전트 모드를 사용해 주세요.`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+
         const task = assistant.scheduleCron({
           name,
           schedule,

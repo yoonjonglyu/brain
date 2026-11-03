@@ -382,6 +382,15 @@ Awaiting approval...`;
 
     const { action, gateId, userName, chatId } =
       this.Providers.telegram.parseCallback(callback);
+
+    // 콜백 발신자 인가 검증
+    if (!this.Providers.telegram.isChatAllowed(chatId)) {
+      console.warn(`[Telegram Security] Unauthorized callback blocked from chatId: ${chatId} (@${userName})`);
+      if (callback.id) {
+        await this.Providers.telegram.answerCallbackQuery(callback.id, '⛔ 승인 권한이 없습니다.');
+      }
+      return { success: false, error: 'Unauthorized chatId' };
+    }
     console.log(
       'Callback action:',
       action,
@@ -403,6 +412,14 @@ Awaiting approval...`;
 
     if (action === 'hitl_approve' || action === 'hitl_reject') {
       const isApproved = action === 'hitl_approve';
+
+      // 멱등성 및 잔여 버튼 제거: 콜백 즉시 인라인 키보드 제거
+      if (callback.message?.message_id && chatId) {
+        try {
+          await this.Providers.telegram.editMessageReplyMarkup(chatId, callback.message.message_id, { inline_keyboard: [] });
+        } catch (_) {}
+      }
+
       if (this._hitlHandler) {
         return await this._hitlHandler(isApproved, gateId, userName, chatId);
       }

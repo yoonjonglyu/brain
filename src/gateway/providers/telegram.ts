@@ -5,12 +5,14 @@
 export interface TelegramOptions {
   botToken?: string;
   chatId?: string | number;
+  allowedChatIds?: (string | number)[] | string;
   [key: string]: any;
 }
 
 export class TelegramBotProvider {
   public botToken: string;
   public chatId: string | number;
+  public allowedChatIds: Set<string>;
   public baseUrl: string;
   public bot: any = null;
   public onMessage?: (text: string, msg: any) => Promise<any>;
@@ -27,8 +29,23 @@ export class TelegramBotProvider {
 
     this.botToken = options.botToken;
     this.chatId = options.chatId;
+    const rawAllowed = options.allowedChatIds;
+    let allowed: (string | number)[] = [];
+    if (Array.isArray(rawAllowed)) {
+      allowed = rawAllowed;
+    } else if (typeof rawAllowed === 'string') {
+      allowed = rawAllowed.split(',').map((s: string) => s.trim()).filter(Boolean);
+    } else {
+      allowed = [options.chatId];
+    }
+    this.allowedChatIds = new Set(allowed.filter(Boolean).map(String));
     this.baseUrl = `https://api.telegram.org/bot${this.botToken}`;
     this.bot = null;
+  }
+
+  isChatAllowed(chatId: string | number): boolean {
+    if (this.allowedChatIds.size === 0) return true;
+    return this.allowedChatIds.has(String(chatId));
   }
 
   initialize(): void {
@@ -105,6 +122,41 @@ export class TelegramBotProvider {
     }
   }
 
+  async editMessageReplyMarkup(chatId: string | number, messageId: number, replyMarkup: any = { inline_keyboard: [] }): Promise<any> {
+    try {
+      const res = await fetch(`${this.baseUrl}/editMessageReplyMarkup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: chatId,
+          message_id: messageId,
+          reply_markup: replyMarkup,
+        }),
+      });
+      return await res.json();
+    } catch (error: any) {
+      console.warn(`[TelegramProvider] editMessageReplyMarkup failed: ${error.message}`);
+    }
+  }
+
+  async editMessageText(chatId: string | number, messageId: number, text: string, options: Record<string, any> = {}): Promise<any> {
+    try {
+      const res = await fetch(`${this.baseUrl}/editMessageText`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: chatId,
+          message_id: messageId,
+          text,
+          ...options,
+        }),
+      });
+      return await res.json();
+    } catch (error: any) {
+      console.warn(`[TelegramProvider] editMessageText failed: ${error.message}`);
+    }
+  }
+
   async sendApprovalKeyboard(gateId: string, message: string, chatId: string | number | null = null): Promise<any> {
     const replyMarkup = {
       inline_keyboard: [
@@ -163,6 +215,13 @@ export class TelegramBotProvider {
     this.bot.on('message', async (msg: any) => {
       if (!msg.text) return;
       const chatId = msg.chat.id;
+
+      // 발신자 인가 검증 (chatId 화이트리스트)
+      if (!this.isChatAllowed(chatId)) {
+        console.warn(`[Telegram Security] Unauthorized access attempt blocked from chatId: ${chatId} (@${msg.from?.username || 'unknown'})`);
+        await this.sendMessage('⛔ 접근 권한이 없습니다. 관리자에게 승인된 chatId 등록을 요청하세요.', { chat_id: chatId });
+        return;
+      }
 
       try {
         if (msg.text.startsWith('/')) {

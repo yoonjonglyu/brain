@@ -157,6 +157,7 @@ async function runTests() {
   assert(addCmdRes.output.includes('데일리 아키텍트 브리핑'));
 
   // Clean temp
+  engine.close();
   fs.rmSync(tempDir, { recursive: true, force: true });
 
   console.log('\n🎉 [Success] All 24/7 Secretary, Cronjob Engine & Agent Tools tests passed 100% cleanly!');

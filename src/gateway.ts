@@ -41,9 +41,19 @@ export async function main(): Promise<void> {
     gateway.registerTelegramHandlers();
     gateway.registerShutdown();
 
-    // HITL 인터럽트 의사결정 콜백 핸들러
+    // HITL 인터럽트 의사결정 콜백 핸들러 (멱등성 보장)
+    const processedInterrupts = new Map<string, { approved: boolean; userName: string; at: number }>();
+
     gateway.setHitlHandler(async (approved: boolean, interruptId: string, userName: string, chatId: string | number) => {
       console.log(`[Gateway Runner] HITL decision received from @${userName}: approved=${approved}, interruptId=${interruptId}`);
+
+      // 멱등성 가드: 이미 처리된 인터럽트인지 확인 (중복 클릭 및 레이스 컨디션 차단)
+      const existing = processedInterrupts.get(interruptId);
+      if (existing) {
+        console.log(`[Gateway Runner] Interrupt ${interruptId} was already processed (@${existing.userName}, approved=${existing.approved}). Suppressing duplicate.`);
+        await gateway.Providers.telegram.sendMessage(`ℹ️ 이미 처리된 승인 요청입니다. (@${existing.userName}에 의해 ${existing.approved ? '승인' : '거절'}됨)`, { chat_id: chatId });
+        return { success: true, duplicate: true };
+      }
 
       // 1. 해당 인터럽트 ID를 보유한 세션 탐색 (현재 텔레그램 세션 우선, 없으면 전체 세션 탐색)
       let targetSession = stateManager.loadSession(`telegram-${chatId}`);
@@ -53,6 +63,18 @@ export async function main(): Promise<void> {
           targetSession = found;
           console.log(`[Gateway Runner] HITL interrupt resolved to session: ${targetSession.sessionId}`);
         }
+      }
+
+      if (!targetSession.interrupted || targetSession.interrupted.interruptId !== interruptId) {
+        console.log(`[Gateway Runner] No active interrupt found for ${interruptId}. Ignoring duplicate.`);
+        await gateway.Providers.telegram.sendMessage(`ℹ️ 이미 완료되었거나 만료된 승인 요청입니다.`, { chat_id: chatId });
+        return { success: true, duplicate: true };
+      }
+
+      processedInterrupts.set(interruptId, { approved, userName, at: Date.now() });
+      if (processedInterrupts.size > 200) {
+        const oldestKey = processedInterrupts.keys().next().value;
+        if (oldestKey) processedInterrupts.delete(oldestKey);
       }
 
       try {
@@ -77,7 +99,7 @@ export async function main(): Promise<void> {
               task.error = `Telegram @${userName} 사용자에 의해 작업이 거절됨`;
             }
             task.updatedAt = new Date().toISOString();
-            assistant._saveTasks();
+            assistant.store.saveTask(task);
             console.log(`[Gateway Runner] Background task [${taskId}] updated with HITL decision (Status: ${task.status})`);
           }
         }

@@ -89,18 +89,19 @@ async function runTests() {
   const tempDir = path.join(os.tmpdir(), `test-assistant-engine-${Date.now()}`);
   fs.mkdirSync(tempDir, { recursive: true });
 
+  let engine: AssistantEngine | null = null;
   try {
-    const engine = new AssistantEngine({ dataDir: tempDir });
+    engine = new AssistantEngine({ dataDir: tempDir });
 
     // 3-A. Test Lifecycle Guard integration in enqueueTask & scheduleCron
     assert.throws(
-      () => engine.enqueueTask({ prompt: 'taskkill /f /im node.exe' }),
+      () => engine!.enqueueTask({ prompt: 'taskkill /f /im node.exe' }),
       (err: any) => err.message.includes('[LifecycleGuard]'),
       'enqueueTask must enforce LifecycleGuard'
     );
 
     assert.throws(
-      () => engine.scheduleCron({ name: 'kill-job', schedule: '0 8 * * *', prompt: 'pkill node' }),
+      () => engine!.scheduleCron({ name: 'kill-job', schedule: '0 8 * * *', prompt: 'pkill node' }),
       (err: any) => err.message.includes('[LifecycleGuard]'),
       'scheduleCron must enforce LifecycleGuard'
     );
@@ -196,6 +197,7 @@ async function runTests() {
     assert.strictEqual(archivedLines.length, 15, '15 older tasks must be written to executions.jsonl');
     console.log(`  ✅ Task archiving reduced in-memory/JSON tasks and wrote ${archivedLines.length} lines to executions.jsonl.`);
   } finally {
+    if (engine) engine.close();
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 
