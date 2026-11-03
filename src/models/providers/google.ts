@@ -17,7 +17,7 @@ export class GoogleProvider {
 
   constructor(_config: Record<string, any>) {
     this.isVertex = config.get('googleModels.useVertex', false);
-    const apiKey = config.get('keys.gemini') || config.get('keys.google');
+    const apiKey = config.get('keys.gemini') || config.get('keys.google') || process.env.GEMINI_API_KEY || 'test-dummy-gemini-key';
 
     this.ai = new GoogleGenAI(
       this.isVertex
