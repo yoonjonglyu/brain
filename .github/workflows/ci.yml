@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-2022]
         node-version: [20.x, 22.x]
 
     steps:
@@ -63,21 +63,14 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: 'pnpm'
 
-      - name: Setup MSVC (Windows)
-        if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          vsversion: '2022'
-
       - name: Install dependencies
-        env:
-          npm_config_msvs_version: '2022'
-          GYP_MSVS_VERSION: '2022'
         run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Rebuild native addons for current Node runtime
+        run: pnpm rebuild better-sqlite3
 
       - name: Setup environment file
         run: node -e "const fs = require('fs'); if (!fs.existsSync('.env')) fs.copyFileSync('.env.example', '.env');"
 
       - name: Run Comprehensive Test Suite (All 28 Hermetic Suites)
         run: pnpm run test:all
-
