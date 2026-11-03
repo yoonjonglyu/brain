@@ -44,22 +44,23 @@ export class PathGuard {
    */
   _buildSystemFolderList(): string[] {
     const list: string[] = [];
-    const isWindows = process.platform === 'win32';
 
-    if (isWindows) {
-      // 1. Windows OS 핵심 디렉터리
-      const systemRoot = process.env.SystemRoot || process.env.windir || 'C:\\Windows';
-      const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
-      const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
-      const programData = process.env.ProgramData || 'C:\\ProgramData';
+    // 1. Windows OS 핵심 디렉터리 (크로스 플랫폼 일관성을 위해 상시 포함)
+    const systemRoot = process.env.SystemRoot || process.env.windir || 'C:\\Windows';
+    const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+    const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+    const programData = process.env.ProgramData || 'C:\\ProgramData';
 
-      list.push(
-        systemRoot.toLowerCase(),
-        programFiles.toLowerCase(),
-        programFilesX86.toLowerCase(),
-        programData.toLowerCase()
-      );
-    }
+    list.push(
+      systemRoot.toLowerCase(),
+      programFiles.toLowerCase(),
+      programFilesX86.toLowerCase(),
+      programData.toLowerCase(),
+      'c:\\windows',
+      'c:\\program files',
+      'c:\\program files (x86)',
+      'c:\\programdata'
+    );
 
     // 2. POSIX / 공통 시스템 루트
     list.push(
@@ -115,8 +116,8 @@ export class PathGuard {
       }
     }
 
-    // 2. 임의의 드라이브에 위치한 Windows/System32/Recovery/Volume Information 검사
-    const dangerousPatternRegex = /^[A-Za-z]:[\\/](windows|winnt|\$recycle\.bin|system volume information|recovery|boot)($|[\\/])/i;
+    // 2. 임의의 드라이브에 위치한 Windows/System32/Recovery/Volume Information/Program Files 검사
+    const dangerousPatternRegex = /^[A-Za-z]:[\\/](windows|winnt|program files|program files \(x86\)|programdata|\$recycle\.bin|system volume information|recovery|boot)($|[\\/])/i;
     if (dangerousPatternRegex.test(fullPath)) {
       return {
         isSystem: true,
@@ -126,7 +127,7 @@ export class PathGuard {
 
     // 3. 민감 자격증명 폴더 차단 (.ssh, .aws 등)
     const sensitiveBasenames = ['.ssh', '.aws', '.gnupg', '.azure', '.kube'];
-    const parts = norm.split(path.sep);
+    const parts = norm.split(/[\\/]/);
     for (const part of parts) {
       if (sensitiveBasenames.includes(part)) {
         return {
@@ -161,7 +162,7 @@ export class PathGuard {
     }
 
     // 2. .git 내부 메타데이터 보호
-    const parts = norm.split(path.sep);
+    const parts = norm.split(/[\\/]/);
     if (parts.includes('.git')) {
       return {
         isProtected: true,
@@ -189,7 +190,8 @@ export class PathGuard {
       return { isSafe: true };
     }
 
-    const resolved = path.isAbsolute(raw)
+    const isWinAbsolute = /^[A-Za-z]:[\\/]/.test(raw);
+    const resolved = (path.isAbsolute(raw) || isWinAbsolute)
       ? path.normalize(raw)
       : path.resolve(workspaceRoot, raw);
 

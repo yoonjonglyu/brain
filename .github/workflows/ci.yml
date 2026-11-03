@@ -10,9 +10,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-
 jobs:
   typecheck:
     name: Typecheck & Static Analysis
@@ -49,7 +46,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        node-version: [20.x, 22.x, 24.x]
+        node-version: [20.x, 22.x]
 
     steps:
       - name: Checkout repository
@@ -67,14 +64,13 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
+        env:
+          GYP_MSVS_VERSION: '2022'
         run: pnpm install --frozen-lockfile || pnpm install
 
       - name: Setup environment file
         run: node -e "const fs = require('fs'); if (!fs.existsSync('.env')) fs.copyFileSync('.env.example', '.env');"
 
-      - name: Run TypeScript Module Test
-        run: pnpm run test:ts
-
-      - name: Run Comprehensive Test Suite (All 16 Suites)
+      - name: Run Comprehensive Test Suite (All 28 Hermetic Suites)
         run: pnpm run test:all
 

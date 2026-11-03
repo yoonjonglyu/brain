@@ -49,6 +49,12 @@ const modelManager = require('../src/models');
 
 // E2E Fast Provider: 외부 무료 티어 429 쿼터에 영향받지 않는 초고속 결정론적 에이전트 프로바이더
 class FastE2EProvider {
+  async generateStream(prompt, options = {}, onChunk = null) {
+    const text = await this.generate(prompt, options);
+    if (typeof onChunk === 'function') onChunk(text);
+    return { text, modelId: 'mock-fast-e2e', metrics: { durationMs: 10, tokens: { prompt: 10, completion: 20, total: 30 } } };
+  }
+
   async generate(prompt, options = {}) {
     return [
       '<agent_response>',
