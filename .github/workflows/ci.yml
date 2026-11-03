@@ -63,8 +63,13 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: 'pnpm'
 
+      - name: Configure node-gyp for Windows
+        if: runner.os == 'Windows'
+        run: npm config set msvs_version 2022 --global
+
       - name: Install dependencies
         env:
+          npm_config_msvs_version: '2022'
           GYP_MSVS_VERSION: '2022'
         run: pnpm install --frozen-lockfile || pnpm install
 

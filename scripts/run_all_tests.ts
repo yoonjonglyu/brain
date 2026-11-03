@@ -131,7 +131,8 @@ for (let i = 0; i < TEST_SUITES.length; i++) {
   } else {
     console.log(`❌ FAIL (${(durationMs / 1000).toFixed(2)}s)`);
     console.error('\n--- Failure Output ---');
-    console.error(result.stdout || result.stderr || 'No output captured');
+    if (result.stdout) console.error(result.stdout);
+    if (result.stderr) console.error(result.stderr);
     console.error('----------------------\n');
     results.push({
       name: suite.name,

@@ -243,7 +243,7 @@ async function runE2ETests() {
       const modelChatRes = await fetchJson(`http://localhost:${E2E_PORT}/v1/sessions/e2e-session/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: { message: '계산기 모듈 E2E 테스트 성공 메시지를 한 줄로 출력해줘' },
+        body: { message: '[model:mock-fast-e2e] 계산기 모듈 E2E 테스트 성공 메시지를 한 줄로 출력해줘' },
       });
       assert.strictEqual(modelChatRes.status, 200);
       assert(modelChatRes.data.output && modelChatRes.data.output.length > 0, 'Model must return non-empty output');

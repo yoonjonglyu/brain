@@ -52,14 +52,15 @@ export class PathGuard {
     const programData = process.env.ProgramData || 'C:\\ProgramData';
 
     list.push(
-      systemRoot.toLowerCase(),
-      programFiles.toLowerCase(),
-      programFilesX86.toLowerCase(),
-      programData.toLowerCase(),
-      'c:\\windows',
-      'c:\\program files',
-      'c:\\program files (x86)',
-      'c:\\programdata'
+      systemRoot.toLowerCase().replace(/\\/g, '/'),
+      programFiles.toLowerCase().replace(/\\/g, '/'),
+      programFilesX86.toLowerCase().replace(/\\/g, '/'),
+      programData.toLowerCase().replace(/\\/g, '/'),
+      'c:/windows',
+      'c:/program files',
+      'c:/program files (x86)',
+      'c:/programdata',
+      'c:/recovery'
     );
 
     // 2. POSIX / 공통 시스템 루트
@@ -103,12 +104,12 @@ export class PathGuard {
       return { isSystem: false };
     }
 
-    const norm = path.normalize(fullPath).toLowerCase();
+    const norm = fullPath.replace(/\\/g, '/').toLowerCase();
 
     // 1. OS 시스템 폴더 서브트리 매칭
     for (const sysFolder of this.systemFolders) {
-      const sysNorm = path.normalize(sysFolder).toLowerCase();
-      if (norm === sysNorm || norm.startsWith(sysNorm + path.sep)) {
+      const sysNorm = sysFolder.replace(/\\/g, '/').toLowerCase();
+      if (norm === sysNorm || norm.startsWith(sysNorm + '/')) {
         return {
           isSystem: true,
           reason: `Access to OS system directory is strictly prohibited: [${fullPath}] is inside protected system folder [${sysFolder}].`,
@@ -117,17 +118,17 @@ export class PathGuard {
     }
 
     // 2. 임의의 드라이브에 위치한 Windows/System32/Recovery/Volume Information/Program Files 검사
-    const dangerousPatternRegex = /^[A-Za-z]:[\\/](windows|winnt|program files|program files \(x86\)|programdata|\$recycle\.bin|system volume information|recovery|boot)($|[\\/])/i;
-    if (dangerousPatternRegex.test(fullPath)) {
+    const dangerousPatternRegex = /^[A-Za-z]:\/(windows|winnt|program files|program files \(x86\)|programdata|\$recycle\.bin|system volume information|recovery|boot)($|\/)/i;
+    if (dangerousPatternRegex.test(norm)) {
       return {
         isSystem: true,
-        reason: `Access to critical OS/System partition area is forbidden: [${fullPath}].`,
+        reason: `Access to critical OS system directory partition area is strictly prohibited: [${fullPath}].`,
       };
     }
 
     // 3. 민감 자격증명 폴더 차단 (.ssh, .aws 등)
     const sensitiveBasenames = ['.ssh', '.aws', '.gnupg', '.azure', '.kube'];
-    const parts = norm.split(/[\\/]/);
+    const parts = norm.split('/');
     for (const part of parts) {
       if (sensitiveBasenames.includes(part)) {
         return {
@@ -148,8 +149,8 @@ export class PathGuard {
       return { isProtected: false };
     }
 
-    const norm = path.normalize(fullPath).toLowerCase();
-    const basename = path.basename(norm);
+    const norm = fullPath.replace(/\\/g, '/').toLowerCase();
+    const basename = norm.split('/').pop() || '';
 
     // 1. .env 파일 보호 (.env.example 및 .env.sample 은 템플릿이므로 허용)
     if (basename === '.env' || basename.startsWith('.env.')) {
@@ -162,7 +163,7 @@ export class PathGuard {
     }
 
     // 2. .git 내부 메타데이터 보호
-    const parts = norm.split(/[\\/]/);
+    const parts = norm.split('/');
     if (parts.includes('.git')) {
       return {
         isProtected: true,
@@ -192,8 +193,8 @@ export class PathGuard {
 
     const isWinAbsolute = /^[A-Za-z]:[\\/]/.test(raw);
     const resolved = (path.isAbsolute(raw) || isWinAbsolute)
-      ? path.normalize(raw)
-      : path.resolve(workspaceRoot, raw);
+      ? raw.replace(/\\/g, '/')
+      : path.resolve(workspaceRoot, raw).replace(/\\/g, '/');
 
     const sysCheck = this.isSystemDirectory(resolved);
     if (sysCheck.isSystem) {

@@ -9,9 +9,7 @@ import { buildHarnessInterceptionXml } from '../protocol/builder';
 import PATHS from '../infra/paths';
 import { readJson } from '../infra/fs-utils';
 import type { Session } from 'types';
-
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const modelManager = require('../models');
+import modelManager from '../models';
 
 export class HarnessGuardrailError extends Error {
   public feedbackXml: string;
