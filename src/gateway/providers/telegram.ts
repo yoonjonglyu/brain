@@ -176,11 +176,12 @@ export class TelegramBotProvider {
         const res = await run(msg.text, msg);
 
         if (res.interrupted) {
-          await this.sendHitlKeyboard(
-            res.interruptId,
-            `⏸️ [인간 개입 필요 (HITL)]\n${res.output}\n\n위 작업을 승인하시겠습니까?`,
-            chatId,
-          );
+          let hitlMsg = `⏸️ [인간 개입 필요 (HITL)]\n${res.output}\n\n위 작업을 승인하시겠습니까?`;
+          try {
+            const { formatHitlRequestMessage } = require('../../core/tasks/assistant');
+            hitlMsg = formatHitlRequestMessage('대화형 세션', res.interruptId, res.interruptPayload);
+          } catch (_) {}
+          await this.sendHitlKeyboard(res.interruptId, hitlMsg, chatId);
           return;
         }
 

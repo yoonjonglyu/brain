@@ -237,6 +237,24 @@ export class StateManager {
       .map((file) => file.replace('.json', ''));
   }
 
+  /**
+   * 활성 인터럽트 ID를 보유한 세션을 전체 세션 저장소에서 탐색합니다.
+   * 백그라운드 비서 태스크(assistant-task-*) 등에서 발생한 HITL 인터럽트 연결에 활용됩니다.
+   */
+  findSessionByInterruptId(interruptId: string): Session | null {
+    if (!interruptId) return null;
+    const sessionIds = this.viewSessions();
+    for (const sid of sessionIds) {
+      try {
+        const s = this.loadSession(sid);
+        if (s.interrupted?.interruptId === interruptId) {
+          return s;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
   deleteSession(sessionId: string): boolean {
     const filePath = path.join(this.stateDir, `${sessionId}.json`);
     if (fs.existsSync(filePath)) {

@@ -44,18 +44,47 @@ export async function main(): Promise<void> {
     // HITL 인터럽트 의사결정 콜백 핸들러
     gateway.setHitlHandler(async (approved: boolean, interruptId: string, userName: string, chatId: string | number) => {
       console.log(`[Gateway Runner] HITL decision received from @${userName}: approved=${approved}, interruptId=${interruptId}`);
-      const sessionId = `telegram-${chatId}`;
-      const session = stateManager.loadSession(sessionId);
+
+      // 1. 해당 인터럽트 ID를 보유한 세션 탐색 (현재 텔레그램 세션 우선, 없으면 전체 세션 탐색)
+      let targetSession = stateManager.loadSession(`telegram-${chatId}`);
+      if (targetSession.interrupted?.interruptId !== interruptId) {
+        const found = stateManager.findSessionByInterruptId(interruptId);
+        if (found) {
+          targetSession = found;
+          console.log(`[Gateway Runner] HITL interrupt resolved to session: ${targetSession.sessionId}`);
+        }
+      }
 
       try {
         const resumeResult = await runner.resume(
-          session,
+          targetSession,
           interruptId,
           approved,
           `Telegram @${userName} 사용자에 의해 ${approved ? '승인' : '거절'}됨`,
         );
 
-        let reply = resumeResult.output || (approved ? '작업이 성공적으로 재개되었습니다.' : '작업이 취소되었습니다.');
+        // 2. 백그라운드 비서 태스크(assistant-task-*) 세션인 경우 태스크 큐 상태 동기화
+        if (targetSession.sessionId.startsWith('assistant-task-')) {
+          const taskId = targetSession.sessionId.replace('assistant-', '');
+          const task = assistant.getTask(taskId);
+          if (task) {
+            if (approved) {
+              task.status = resumeResult.interrupted ? 'pending' : (task.cron ? 'pending' : 'completed');
+              task.result = resumeResult.output;
+              task.failureStreak = 0;
+            } else {
+              task.status = task.cron ? 'pending' : 'cancelled';
+              task.error = `Telegram @${userName} 사용자에 의해 작업이 거절됨`;
+            }
+            task.updatedAt = new Date().toISOString();
+            assistant._saveTasks();
+            console.log(`[Gateway Runner] Background task [${taskId}] updated with HITL decision (Status: ${task.status})`);
+          }
+        }
+
+        let reply = approved
+          ? `✅ [작업 승인 완료] 작업이 정상 재개되었습니다.\n\n${resumeResult.output || ''}`
+          : `🛑 [작업 거절 완료] 작업이 안전하게 취소되었습니다.`;
         if (resumeResult.stats && resumeResult.stats.tokens) {
           reply += `\n\n---\n⚡ API Calls: ${resumeResult.stats.apiCalls || 1} | 🪙 토큰: ${resumeResult.stats.tokens.toLocaleString()}`;
         }

@@ -92,6 +92,43 @@ export interface ScheduleCronOptions {
   metadata?: Record<string, any>;
 }
 
+/**
+ * 텔레그램 및 알림 채널 표준 규격 HITL 승인 요청 메시지 포맷팅
+ */
+export function formatHitlRequestMessage(
+  taskTitle: string,
+  interruptId: string,
+  interruptPayload?: any
+): string {
+  const toolCall = interruptPayload?.toolCall || {};
+  const skill = toolCall.skill || 'system';
+  const skillName = toolCall.skillName || 'execute';
+  const args = toolCall.args || {};
+  const assessment = interruptPayload?.securityAssessment || {};
+
+  let targetDetails = '';
+  if (args.command) {
+    targetDetails = `💻 실행 명령어:\n   ▶ \`${args.command}\``;
+  } else if (args.filePath || args.dirPath) {
+    targetDetails = `📁 대상 경로:\n   ▶ \`${args.filePath || args.dirPath}\``;
+  } else if (Object.keys(args).length > 0) {
+    targetDetails = `⚙️ 세부 인자:\n   \`${JSON.stringify(args)}\``;
+  }
+
+  const shortId = interruptId ? interruptId.slice(0, 8) : 'N/A';
+  const riskNote = assessment.potentialRisk || '시스템 데이터 변경 및 위험 명령어 실행 가능성이 있습니다.';
+
+  return (
+    `🚨 [인간 개입 필요 (HITL 보안 승인 요청)]\n\n` +
+    `• 업무 / 태스크: "${taskTitle}"\n` +
+    `• 요청 도구: ${skill}.${skillName} (위험 등급: Tier 4)\n` +
+    (targetDetails ? `${targetDetails}\n` : '') +
+    `• 보안 영향도: ${riskNote}\n` +
+    `• 인터럽트 ID: \`${shortId}\`\n\n` +
+    `위 작업의 실행을 승인하시겠습니까? 아래 버튼을 눌러 승인하거나 거절해 주세요.`
+  );
+}
+
 export class AssistantEngine {
   private _customDataDir?: string;
   get dataDir(): string { return this._customDataDir || PATHS.tasks; }
@@ -226,7 +263,27 @@ export class AssistantEngine {
   }
 
   _loadTasks(): AssistantTask[] {
-    return readJson<AssistantTask[]>(this.tasksFile, []) || [];
+    const raw = readJson<AssistantTask[]>(this.tasksFile, []) || [];
+    // 1. 테스트 잔여 더미 크론잡 (Guardrail Test Cron 등) 자동 정리
+    const filtered = raw.filter((t) => t.title !== 'Guardrail Test Cron' && t.metadata?.cronName !== 'Guardrail Test Cron');
+
+    // 2. 크론잡 중복 제거 (title 또는 cronName 기준 최신 항목 1개만 유지)
+    const seenCron = new Set<string>();
+    const deduplicated: AssistantTask[] = [];
+
+    // 역순 순회하여 가장 최신(마지막에 등록/수정된) 항목을 우선 보존
+    for (let i = filtered.length - 1; i >= 0; i--) {
+      const t = filtered[i];
+      if (t.cron !== null) {
+        const cronKey = t.metadata?.cronName || t.title;
+        if (cronKey && seenCron.has(cronKey)) {
+          continue; // 이미 더 최신 항목이 등록되었으므로 중복 건너뜀
+        }
+        if (cronKey) seenCron.add(cronKey);
+      }
+      deduplicated.unshift(t);
+    }
+    return deduplicated;
   }
 
   _saveTasks(): void {
@@ -260,6 +317,17 @@ export class AssistantEngine {
     // Lifecycle Guard 검증 (Hermes 방어 패턴: 자가 종료/재부팅 명령어 차단)
     validateLifecycleSafety(prompt, `task prompt "${title || 'task'}"`);
     if (script) validateLifecycleSafety(script, `task script "${title || 'task'}"`);
+
+    // 일반 단발성 태스크 중복 등록 방지 (동일 title, 동일 prompt로 현재 pending 또는 running 중인 태스크가 이미 있는 경우 중복 등록 방지)
+    if (!cron) {
+      const existingPending = this.tasks.find(
+        (t) => t.cron === null && t.title === (title || '자율 업무 태스크') && t.prompt === (prompt || '') && (t.status === 'pending' || t.status === 'running')
+      );
+      if (existingPending) {
+        logger.info(`[Assistant] Duplicate task suppressed: "${title}" is already in queue [${existingPending.id}].`);
+        return existingPending;
+      }
+    }
 
     const id = `task-${Date.now()}-${uuidv4().slice(0, 8)}`;
     const task: AssistantTask = {
@@ -334,6 +402,10 @@ export class AssistantEngine {
       existing.noAgent = noAgent;
       existing.script = script;
       existing.catchUpPolicy = catchUpPolicy;
+      existing.status = 'pending';
+      existing.failureStreak = 0;
+      existing.pausedAt = null;
+      existing.pausedReason = null;
       existing.metadata = {
         ...existing.metadata,
         ...metadata,
@@ -651,6 +723,7 @@ export class AssistantEngine {
       task.metadata.interrupted = !!res.interrupted;
       if (res.interrupted && res.interruptId) {
         task.metadata.interruptId = res.interruptId;
+        task.metadata.interruptPayload = res.interruptPayload;
       }
 
       if (!session.history) session.history = [];
@@ -737,9 +810,12 @@ export class AssistantEngine {
       // 멀티채널 전송 디스패치 (deliver: telegram:..., webhook:..., etc.)
       const deliverTarget = task.deliver || task.metadata?.deliver;
       if (deliverTarget && shouldAlert) {
-        const deliverMsg = task.status === 'paused'
-          ? `⚠️ [크론잡 자동 일시중지] "${task.title}"이(가) 연속 3회 실패하여 자동 중지되었습니다.\n사유: ${task.pausedReason}\n재개 명령: /cron resume ${task.id}`
-          : res.output;
+        let deliverMsg = res.output;
+        if (task.status === 'paused') {
+          deliverMsg = `⚠️ [크론잡 자동 일시중지] "${task.title}"이(가) 연속 3회 실패하여 자동 중지되었습니다.\n사유: ${task.pausedReason}\n재개 명령: /cron resume ${task.id}`;
+        } else if (res.interrupted) {
+          deliverMsg = formatHitlRequestMessage(task.title, res.interruptId, res.interruptPayload);
+        }
         await this.dispatchDelivery(deliverTarget, task, deliverMsg);
       }
 
