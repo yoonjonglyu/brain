@@ -63,11 +63,16 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: 'pnpm'
 
+      - name: Setup MSVC (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          vsversion: '2022'
+
       - name: Install dependencies
         env:
           npm_config_msvs_version: '2022'
           GYP_MSVS_VERSION: '2022'
-          VCINSTALLDIR: 'C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\'
         run: pnpm install --frozen-lockfile || pnpm install
 
       - name: Setup environment file

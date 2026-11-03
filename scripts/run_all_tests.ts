@@ -131,6 +131,8 @@ for (let i = 0; i < TEST_SUITES.length; i++) {
   } else {
     console.log(`❌ FAIL (${(durationMs / 1000).toFixed(2)}s)`);
     console.error('\n--- Failure Output ---');
+    console.error(`Status code: ${result.status}, Signal: ${result.signal}`);
+    if (result.error) console.error('Spawn error:', result.error);
     if (result.stdout) console.error(result.stdout);
     if (result.stderr) console.error(result.stderr);
     console.error('----------------------\n');
