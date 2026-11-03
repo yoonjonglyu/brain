@@ -125,6 +125,9 @@ async function runHarness2Tests() {
   assert.ok(guidanceRes.output.includes('Harness² Guidance for [software-engineering]'), 'Must return guidance');
   console.log('    ✅ Runner /harness2 commands (status, reflect, guidance) verified');
 
+  // Close open SQLite database handle before removing directory
+  if (domainLib && typeof domainLib.close === 'function') domainLib.close();
+
   // Cleanup test directory
   if (fs.existsSync(testDataDir)) fs.rmSync(testDataDir, { recursive: true, force: true });
 

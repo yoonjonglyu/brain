@@ -4,6 +4,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import Database from 'better-sqlite3';
 import logger from '../../infra/log';
 import config from '../../infra/config';
 import PATHS from '../../infra/paths';
@@ -60,8 +61,16 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallbackValue: T): Prom
 
 export class DomainLibrary {
   private _customStorageDir?: string;
+  private _db: Database.Database | null = null;
+
   get storageDir(): string { return this._customStorageDir || PATHS.domainLibrary; }
-  set storageDir(dir: string) { this._customStorageDir = dir; }
+  set storageDir(dir: string) {
+    if (this._db) {
+      try { this._db.close(); } catch (_) {}
+      this._db = null;
+    }
+    this._customStorageDir = dir;
+  }
   public cache: Map<string, DomainRecord>;
 
   constructor(options: { storageDir?: string } = {}) {
@@ -69,6 +78,37 @@ export class DomainLibrary {
     ensureDir(this.storageDir);
     this.cache = new Map<string, DomainRecord>(); // domainName -> DomainRecord
     this.loadAll();
+  }
+
+  private get db(): Database.Database {
+    if (!this._db) {
+      this._initDb();
+    }
+    return this._db!;
+  }
+
+  private _initDb(): void {
+    ensureDir(this.storageDir);
+    const dbPath = path.join(this.storageDir, 'domain_library.db');
+    this._db = new Database(dbPath);
+    this._db.pragma('journal_mode = WAL');
+    this._db.pragma('busy_timeout = 5000');
+    this._db.pragma('synchronous = NORMAL');
+
+    this._db.exec(`
+      CREATE TABLE IF NOT EXISTS domains (
+        domain TEXT PRIMARY KEY,
+        data TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `);
+  }
+
+  close(): void {
+    if (this._db) {
+      try { this._db.close(); } catch (_) {}
+      this._db = null;
+    }
   }
 
   ensureDirExists(): void {
@@ -80,24 +120,40 @@ export class DomainLibrary {
    */
   loadAll(): void {
     this.cache.clear();
-    if (!fs.existsSync(this.storageDir)) return;
 
-    const files = fs.readdirSync(this.storageDir);
-    for (const file of files) {
-      if (file.endsWith('.json')) {
-        const domainName = file.replace('.json', '');
-        const record = readJson<DomainRecord>(path.join(this.storageDir, file));
-        if (record) {
-          if (Array.isArray(record.lessons)) {
-            const seen = new Set<string>();
-            record.lessons = record.lessons.filter((l) => {
-              const sig = JSON.stringify({ kl: l.keyLearnings || [], tg: l.toolGuidance || [] });
-              if (seen.has(sig)) return false;
-              seen.add(sig);
-              return true;
-            });
+    // 1. SQLite 우선 로드
+    try {
+      const rows = this.db.prepare('SELECT domain, data FROM domains').all() as { domain: string; data: string }[];
+      for (const row of rows) {
+        try {
+          const record = JSON.parse(row.data);
+          this.cache.set(row.domain, record);
+        } catch (_) {}
+      }
+    } catch (_) {}
+
+    // 2. 파일 시스템 폴백 및 신규 JSON 마이그레이션
+    if (fs.existsSync(this.storageDir)) {
+      const files = fs.readdirSync(this.storageDir);
+      for (const file of files) {
+        if (file.endsWith('.json')) {
+          const domainName = file.replace('.json', '');
+          if (!this.cache.has(domainName)) {
+            const record = readJson<DomainRecord>(path.join(this.storageDir, file));
+            if (record) {
+              if (Array.isArray(record.lessons)) {
+                const seen = new Set<string>();
+                record.lessons = record.lessons.filter((l) => {
+                  const sig = JSON.stringify({ kl: l.keyLearnings || [], tg: l.toolGuidance || [] });
+                  if (seen.has(sig)) return false;
+                  seen.add(sig);
+                  return true;
+                });
+              }
+              this.cache.set(domainName, record);
+              this.saveDomain(domainName);
+            }
           }
-          this.cache.set(domainName, record);
         }
       }
     }
@@ -105,12 +161,26 @@ export class DomainLibrary {
   }
 
   /**
-   * 도메인 라이브러리를 파일에 영속화합니다.
+   * 도메인 라이브러리를 SQLite와 파일에 영속화합니다.
    */
   saveDomain(domainName: string): void {
     const data = this.cache.get(domainName);
     if (!data) return;
 
+    const now = new Date().toISOString();
+    try {
+      this.db.prepare(`
+        INSERT INTO domains (domain, data, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(domain) DO UPDATE SET
+          data = excluded.data,
+          updated_at = excluded.updated_at
+      `).run(domainName, JSON.stringify(data), now);
+    } catch (err: any) {
+      logger.warn(`[DomainLibrary] SQLite save failed for [${domainName}]: ${err.message}`);
+    }
+
+    // Mirror to JSON for test/tool compatibility
     const filePath = path.join(this.storageDir, `${domainName}.json`);
     const success = writeJsonAtomic(filePath, data);
     if (!success) {

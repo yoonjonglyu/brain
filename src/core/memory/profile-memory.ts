@@ -4,6 +4,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import Database from 'better-sqlite3';
 import logger from '../../infra/log';
 import PATHS from '../../infra/paths';
 import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils';
@@ -46,8 +47,15 @@ const getModelManager = () => {
 
 export class ProfileMemoryManager {
   private _storageDir?: string;
+  private _db?: Database.Database;
   get storageDir(): string { return this._storageDir || PATHS.profileMemory; }
-  set storageDir(dir: string) { this._storageDir = dir; }
+  set storageDir(dir: string) {
+    if (this._db) {
+      this.close();
+    }
+    this._storageDir = dir;
+    this.cache.clear();
+  }
   public cache: Map<string, ProfileMemoryRecord>;
 
   constructor(storageDir?: string) {
@@ -58,6 +66,38 @@ export class ProfileMemoryManager {
 
   ensureDirExists(): void {
     ensureDir(this.storageDir);
+  }
+
+  private _getDb(): Database.Database {
+    if (this._db && this._db.open) {
+      return this._db;
+    }
+    this.ensureDirExists();
+    const dbPath = path.join(this.storageDir, 'profiles.db');
+    this._db = new Database(dbPath);
+    this._db.pragma('journal_mode = WAL');
+    this._db.exec(`
+      CREATE TABLE IF NOT EXISTS profiles (
+        profile_id TEXT PRIMARY KEY,
+        data TEXT NOT NULL,
+        current_focus TEXT,
+        current_scene TEXT,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_profiles_updated ON profiles(updated_at);
+    `);
+    return this._db;
+  }
+
+  close(): void {
+    if (this._db && this._db.open) {
+      try {
+        this._db.close();
+      } catch (err: any) {
+        logger.debug(`[ProfileMemory] SQLite close notice: ${err.message}`);
+      }
+      this._db = undefined;
+    }
   }
 
   private _getFilePath(profileId: string): string {
@@ -74,8 +114,44 @@ export class ProfileMemoryManager {
       return this.cache.get(profileId)!;
     }
 
-    const filePath = this._getFilePath(profileId);
-    let record = readJson<ProfileMemoryRecord>(filePath);
+    let record: ProfileMemoryRecord | null = null;
+
+    // 1. SQLite 조회
+    try {
+      const db = this._getDb();
+      const row = db.prepare('SELECT data FROM profiles WHERE profile_id = ?').get(profileId) as { data: string } | undefined;
+      if (row && row.data) {
+        record = JSON.parse(row.data);
+      }
+    } catch (err: any) {
+      logger.debug(`[ProfileMemory] SQLite read error for '${profileId}': ${err.message}`);
+    }
+
+    // 2. 레거시 JSON 파일 조회 및 마이그레이션
+    if (!record) {
+      const filePath = this._getFilePath(profileId);
+      record = readJson<ProfileMemoryRecord>(filePath);
+      if (record) {
+        try {
+          const db = this._getDb();
+          db.prepare(`
+            INSERT INTO profiles (profile_id, data, current_focus, current_scene, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(profile_id) DO UPDATE SET
+              data = excluded.data,
+              current_focus = excluded.current_focus,
+              current_scene = excluded.current_scene,
+              updated_at = excluded.updated_at
+          `).run(
+            profileId,
+            JSON.stringify(record),
+            record.currentFocus || '',
+            record.currentScene || '',
+            record.updatedAt || new Date().toISOString()
+          );
+        } catch (_) {}
+      }
+    }
 
     if (!record) {
       record = {
@@ -104,6 +180,30 @@ export class ProfileMemoryManager {
     this.ensureDirExists();
     record.updatedAt = new Date().toISOString();
     this.cache.set(profileId, record);
+
+    // 1. SQLite 저장
+    try {
+      const db = this._getDb();
+      db.prepare(`
+        INSERT INTO profiles (profile_id, data, current_focus, current_scene, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(profile_id) DO UPDATE SET
+          data = excluded.data,
+          current_focus = excluded.current_focus,
+          current_scene = excluded.current_scene,
+          updated_at = excluded.updated_at
+      `).run(
+        profileId,
+        JSON.stringify(record),
+        record.currentFocus || '',
+        record.currentScene || '',
+        record.updatedAt
+      );
+    } catch (err: any) {
+      logger.error(`[ProfileMemory] SQLite save error for '${profileId}': ${err.message}`);
+    }
+
+    // 2. 레거시 JSON 파일 미러링 (파일 무결성 및 외부 도구 호환 유지)
     const filePath = this._getFilePath(profileId);
     return writeJsonAtomic(filePath, record);
   }

@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import Database from 'better-sqlite3';
 import { PATHS } from '../../infra/paths';
 
 export interface ChronicleEpisode {
@@ -20,7 +21,16 @@ export interface AgentChronicleData {
 
 export class AgentChronicleManager {
   private _customPath?: string;
+  private _db: Database.Database | null = null;
+
   get filePath(): string { return this._customPath || PATHS.agentChronicle || path.join(PATHS.data, 'agent', 'chronicle.json'); }
+  set filePath(newPath: string) {
+    if (this._db) {
+      try { this._db.close(); } catch (_) {}
+      this._db = null;
+    }
+    this._customPath = newPath;
+  }
 
   constructor(customPathOrDir?: string) {
     if (customPathOrDir) {
@@ -29,10 +39,90 @@ export class AgentChronicleManager {
       } else {
         this._customPath = path.join(customPathOrDir, 'chronicle.json');
       }
-    } else {
-      
     }
     this.ensureDir();
+  }
+
+  private get db(): Database.Database {
+    if (!this._db) {
+      this._initDb();
+    }
+    return this._db!;
+  }
+
+  private _initDb(): void {
+    this.ensureDir();
+    const dbPath = this.filePath.endsWith('.json')
+      ? this.filePath.replace(/\.json$/, '.db')
+      : path.join(path.dirname(this.filePath), 'chronicle.db');
+
+    this._db = new Database(dbPath);
+    this._db.pragma('journal_mode = WAL');
+    this._db.pragma('busy_timeout = 5000');
+    this._db.pragma('synchronous = NORMAL');
+
+    this._db.exec(`
+      CREATE TABLE IF NOT EXISTS chronicle_episodes (
+        id TEXT PRIMARY KEY,
+        agent_id TEXT NOT NULL,
+        timestamp TEXT NOT NULL,
+        event TEXT NOT NULL,
+        outcome TEXT,
+        role_used TEXT,
+        significance TEXT NOT NULL,
+        tags TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_chronicle_ts ON chronicle_episodes(timestamp ASC);
+      CREATE INDEX IF NOT EXISTS idx_chronicle_sig ON chronicle_episodes(significance);
+
+      CREATE TABLE IF NOT EXISTS chronicle_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT
+      );
+    `);
+
+    this._migrateFromJsonIfEmpty();
+  }
+
+  private _migrateFromJsonIfEmpty(): void {
+    if (!this._db) return;
+    try {
+      const count = (this._db.prepare('SELECT COUNT(*) as count FROM chronicle_episodes').get() as { count: number }).count;
+      if (count > 0) return;
+
+      if (fs.existsSync(this.filePath)) {
+        const raw = fs.readFileSync(this.filePath, 'utf-8');
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.episodes)) {
+          const insertStmt = this._db.prepare(`
+            INSERT OR REPLACE INTO chronicle_episodes (id, agent_id, timestamp, event, outcome, role_used, significance, tags)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `);
+          for (const ep of parsed.episodes) {
+            insertStmt.run(
+              ep.id,
+              parsed.agentId || 'brain-agent',
+              ep.timestamp,
+              ep.event,
+              ep.outcome || null,
+              ep.roleUsed || null,
+              ep.significance || 'general',
+              JSON.stringify(ep.tags || [])
+            );
+          }
+          if (parsed.lastReflectedAt) {
+            this._db.prepare('INSERT OR REPLACE INTO chronicle_meta (key, value) VALUES (?, ?)').run('lastReflectedAt', parsed.lastReflectedAt);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  public close(): void {
+    if (this._db) {
+      try { this._db.close(); } catch (_) {}
+      this._db = null;
+    }
   }
 
   private ensureDir(): void {
@@ -48,21 +138,24 @@ export class AgentChronicleManager {
 
   public getChronicle(): AgentChronicleData {
     this.ensureDir();
-    if (!fs.existsSync(this.filePath)) {
+    try {
+      const rows = this.db.prepare('SELECT * FROM chronicle_episodes ORDER BY timestamp ASC').all() as any[];
+      const metaRow = this.db.prepare('SELECT value FROM chronicle_meta WHERE key = ?').get('lastReflectedAt') as { value: string } | undefined;
+
+      const episodes: ChronicleEpisode[] = rows.map((r) => ({
+        id: r.id,
+        timestamp: r.timestamp,
+        event: r.event,
+        outcome: r.outcome || undefined,
+        roleUsed: r.role_used || undefined,
+        significance: r.significance as 'milestone' | 'general',
+        tags: r.tags ? JSON.parse(r.tags) : [],
+      }));
+
       return {
         agentId: 'brain-agent',
-        episodes: [],
-        lastReflectedAt: new Date().toISOString(),
-      };
-    }
-
-    try {
-      const raw = fs.readFileSync(this.filePath, 'utf-8');
-      const parsed = JSON.parse(raw);
-      return {
-        agentId: parsed.agentId || 'brain-agent',
-        episodes: Array.isArray(parsed.episodes) ? parsed.episodes : [],
-        lastReflectedAt: parsed.lastReflectedAt || new Date().toISOString(),
+        episodes,
+        lastReflectedAt: metaRow ? metaRow.value : (episodes[episodes.length - 1]?.timestamp || new Date().toISOString()),
       };
     } catch {
       return {
@@ -75,9 +168,42 @@ export class AgentChronicleManager {
 
   public saveChronicle(chronicle: AgentChronicleData): void {
     this.ensureDir();
-    const tmpPath = `${this.filePath}.tmp.${Date.now()}`;
-    fs.writeFileSync(tmpPath, JSON.stringify(chronicle, null, 2), 'utf-8');
-    fs.renameSync(tmpPath, this.filePath);
+    try {
+      const insert = this.db.prepare(`
+        INSERT OR REPLACE INTO chronicle_episodes (id, agent_id, timestamp, event, outcome, role_used, significance, tags)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const deleteNotIn = this.db.transaction((episodes: ChronicleEpisode[]) => {
+        const ids = episodes.map((e) => e.id);
+        const placeholders = ids.map(() => '?').join(',');
+        if (ids.length > 0) {
+          this.db.prepare(`DELETE FROM chronicle_episodes WHERE id NOT IN (${placeholders})`).run(...ids);
+        } else {
+          this.db.prepare('DELETE FROM chronicle_episodes').run();
+        }
+        for (const ep of episodes) {
+          insert.run(
+            ep.id,
+            chronicle.agentId || 'brain-agent',
+            ep.timestamp,
+            ep.event,
+            ep.outcome || null,
+            ep.roleUsed || null,
+            ep.significance || 'general',
+            JSON.stringify(ep.tags || [])
+          );
+        }
+        this.db.prepare('INSERT OR REPLACE INTO chronicle_meta (key, value) VALUES (?, ?)').run('lastReflectedAt', chronicle.lastReflectedAt || new Date().toISOString());
+      });
+      deleteNotIn(chronicle.episodes);
+    } catch (_) {}
+
+    // Mirror to JSON for test/tool compatibility
+    try {
+      const tmpPath = `${this.filePath}.tmp.${Date.now()}`;
+      fs.writeFileSync(tmpPath, JSON.stringify(chronicle, null, 2), 'utf-8');
+      fs.renameSync(tmpPath, this.filePath);
+    } catch (_) {}
   }
 
   /**

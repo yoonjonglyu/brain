@@ -49,6 +49,7 @@ async function testProfileMemoryManager() {
   console.log('  ✔ Character relational affinity and memories tracked cleanly');
 
   // Clean temp dir
+  manager.close();
   fs.rmSync(tempDir, { recursive: true, force: true });
 }
 
@@ -66,6 +67,7 @@ async function testMicroHeaderCapping() {
   assert(xml.length <= 450, `Micro header XML length must be <= 450 chars (got ${xml.length})`);
   console.log(`  ✔ Micro-header XML strictly capped to ${xml.length} characters (~100 tokens)`);
 
+  manager.close();
   fs.rmSync(tempDir, { recursive: true, force: true });
 }
 
@@ -85,6 +87,7 @@ async function testAutoCompaction() {
   assert(compacted.archivedRollups[0].includes('Rollup'), 'Rollup summary should exist');
   console.log(`  ✔ Auto-compacted 25 episodes down to ${compacted.episodes.length} with archived rollup summary`);
 
+  manager.close();
   fs.rmSync(tempDir, { recursive: true, force: true });
 }
 
@@ -123,6 +126,7 @@ async function testMemoryToolIntegration() {
     assert.strictEqual(relRes.relational.mood, 'excited');
     console.log('  ✔ Agent memory tool updateRelationalAsync verified');
   } finally {
+    profileMemory.close();
     profileMemory.storageDir = origStorageDir;
     profileMemory.cache.clear();
     fs.rmSync(tempDir, { recursive: true, force: true });
@@ -157,6 +161,7 @@ async function testPromptDeltaIntegration() {
     assert(!promptIter1.system.includes('<profile_context id="developer">'), 'Iteration > 0 must omit micro-header to conserve tokens');
     console.log('  ✔ Iteration > 0 cleanly omits micro-header (Delta-Only Token Optimization)');
   } finally {
+    profileMemory.close();
     profileMemory.storageDir = origStorageDir;
     profileMemory.cache.clear();
     fs.rmSync(tempDir, { recursive: true, force: true });

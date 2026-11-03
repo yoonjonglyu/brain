@@ -114,9 +114,17 @@ async function runTests() {
 
   // Cleanup test artifacts
   } finally {
+    chronicleManager.close();
+    agentChronicle.close();
     agentChronicle.filePath = origPath;
     try {
       if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+      const dbFile = tempFile.replace(/\.json$/, '.db');
+      if (fs.existsSync(dbFile)) fs.unlinkSync(dbFile);
+      const walFile = `${dbFile}-wal`;
+      if (fs.existsSync(walFile)) fs.unlinkSync(walFile);
+      const shmFile = `${dbFile}-shm`;
+      if (fs.existsSync(shmFile)) fs.unlinkSync(shmFile);
     } catch (_) {}
   }
 
