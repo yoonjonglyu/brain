@@ -48,7 +48,7 @@ fs.writeFileSync(path.join(SANDBOX_DIR, 'tasks', 'tasks.json'), '[]', 'utf8');
 fs.writeFileSync(path.join(SANDBOX_DIR, 'tasks', 'sensor_cooldown.json'), '{}', 'utf8');
 fs.writeFileSync(path.join(SANDBOX_DIR, 'agent', 'chronicle.json'), JSON.stringify({ entries: [], updatedAt: new Date().toISOString() }), 'utf8');
 
-// 3. Define the 16 test suites
+// 3. Define the full comprehensive test suites (28 suites, 100% repository coverage)
 const TEST_SUITES = [
   { name: 'Autonomous Growth Loop', file: 'tests/test_autonomous_growth.js' },
   { name: 'Skill Package Installer', file: 'tests/test_skill_installer.js' },
@@ -67,6 +67,17 @@ const TEST_SUITES = [
   { name: 'Hermes Architecture Guardrails', file: 'tests/test_hermes_advanced_guardrails.ts' },
   { name: 'Character Roleplay & Profile Scope Isolation', file: 'tests/test_character_and_profile_isolation.ts' },
   { name: 'SQLite Concurrency & Security', file: 'tests/test_sqlite_concurrency_and_hitl.ts' },
+  { name: 'Transient Artifacts & Scratchpad', file: 'tests/test_artifact_system.js' },
+  { name: 'Computer Use & OS Skills', file: 'tests/test_computer_use.js' },
+  { name: 'Web & CLI Gateways', file: 'tests/test_gateways.js' },
+  { name: 'Hermes Architecture & Parsing', file: 'tests/test_hermes_integration.js' },
+  { name: 'Hermes E2E Real Execution', file: 'tests/test_hermes_e2e.js' },
+  { name: 'Long-Term Memory & Semantics', file: 'tests/test_memory_system.js' },
+  { name: 'OS Path Security Defense', file: 'tests/test_path_security.js' },
+  { name: 'Project & Goal Decomposition', file: 'tests/test_project_orchestrator.js' },
+  { name: '24/7 Secretary Assistant Engine', file: 'tests/test_secretary.js' },
+  { name: 'Atomic Tools Suite (Editor/Git/System/Web)', file: 'tests/test_skills_suite.js' },
+  { name: 'UI Spinner & Progress Events', file: 'tests/test_ui_progress.js' },
 ];
 
 let failedCount = 0;

@@ -15,9 +15,9 @@ async function runSkillsTestSuite() {
   const editor = skills.editor.execute;
 
   // 1.1 Grep Search
-  const grepRes = await editor.grepSearchAsync('HarnessSpec', 'core', false, true, 5);
+  const grepRes = await editor.grepSearchAsync('HarnessSpec', 'src', false, true, 5);
   assert.strictEqual(typeof grepRes.count, 'number', 'Grep count should be a number');
-  assert.ok(grepRes.count > 0, 'Should find HarnessSpec in core directory');
+  assert.ok(grepRes.count > 0, 'Should find HarnessSpec in src directory');
   console.log(`    ✅ grepSearchAsync found ${grepRes.count} occurrences of "HarnessSpec"`);
 
   // 1.2 Replace In File (Patch)

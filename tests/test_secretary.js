@@ -93,6 +93,7 @@ async function runSecretaryTests() {
   console.log('  ✅ Status metrics verified');
 
   // Cleanup test directory
+  secretary.close();
   if (fs.existsSync(testDir)) {
     fs.rmSync(testDir, { recursive: true, force: true });
   }

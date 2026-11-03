@@ -640,9 +640,9 @@ export class AssistantEngine {
     this.isWorkerRunning = true;
     if (typeof runnerOrInterval === 'number') {
       this.pollIntervalMs = runnerOrInterval;
-      this.runner = this.runner || require('./runner');
+      this.runner = this.runner || require('../execution/runner');
     } else {
-      this.runner = runnerOrInterval || this.runner || require('./runner');
+      this.runner = runnerOrInterval || this.runner || require('../execution/runner');
     }
     logger.info(`[Assistant] 24/7 Autonomous Worker started (Poll: ${this.pollIntervalMs}ms).`);
 
@@ -709,7 +709,7 @@ export class AssistantEngine {
     // 프로파일 바인딩
     if (task.profileId) {
       try {
-        const orchestrator = require('./orchestrator');
+        const orchestrator = require('../skills/orchestrator');
         orchestrator.bindProfile(session, task.profileId);
       } catch (err: any) {
         logger.warn(`[Assistant] Profile bind warning: ${err.message}`);
@@ -741,7 +741,7 @@ export class AssistantEngine {
         res = await this.runner.run(session, task.prompt, prevHistory);
       } else {
         try {
-          const runnerModule = require('./runner');
+          const runnerModule = require('../execution/runner');
           const prevHistory = (session.history || []).slice(-3);
           res = await runnerModule.run(session, task.prompt, prevHistory);
         } catch (runnerErr: any) {
