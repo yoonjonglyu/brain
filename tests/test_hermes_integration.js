@@ -63,22 +63,42 @@ Step 1: Replace line 10 in config.
   assert.strictEqual(parsed2.tool_call.skillName, 'replaceLinesAsync');
   console.log('    ✅ Hermes <scratchpad> & Markdown codeblock tool call successfully parsed');
 
-  // Test 1-C: Tag Attributes <tool_call skill="..." skillName="...">
+  // Test 1-C: Tag Attributes <tool_call skill="..." skillName="..."> with non-empty <args> & CDATA
   const attrXml = `
 <agent_response>
-  <tool_call skill="git" function="getStatusAsync">
-    <args>{}</args>
+  <tool_call skill="file" skillName="readFileAsync">
+    <args><![CDATA[{"filePath":"README.md","encoding":"utf8"}]]></args>
   </tool_call>
 </agent_response>
   `;
   const parsed3 = parseAgentXml(attrXml);
-  assert.strictEqual(parsed3.tool_call.skill, 'git');
-  assert.strictEqual(parsed3.tool_call.skillName, 'getStatusAsync');
-  console.log('    ✅ Attribute-based <tool_call skill="..." function="..."> successfully parsed');
+  assert.strictEqual(parsed3.tool_call.skill, 'file');
+  assert.strictEqual(parsed3.tool_call.skillName, 'readFileAsync');
+  assert.strictEqual(parsed3.tool_call.args.filePath, 'README.md', 'Attribute-based tool_call must preserve inner <args> JSON');
+  assert.strictEqual(parsed3.tool_call.args.encoding, 'utf8');
+  const valid3 = validate(attrXml);
+  assert(valid3.success, 'Attribute-based tool_call with CDATA args must pass Zod validation');
+  console.log('    ✅ Attribute-based <tool_call skill="..." skillName="..."> with CDATA <args> verified');
+
+  // Test 1-D: Infra CacheManager clearCache & ConfigManager deepMerge
+  const cacheManager = require('../src/infra/cache');
+  const configManager = require('../src/infra/config');
+  const dummySession = { sessionId: 'test-cache-clear', context: {} };
+  cacheManager.updateCacheFromOutput(dummySession, '<task_goal>Fix bug</task_goal><discovered_assets>a.ts</discovered_assets>');
+  assert.strictEqual(cacheManager.initCache(dummySession).taskGoal, 'Fix bug');
+  cacheManager.clearCache(dummySession);
+  assert.strictEqual(cacheManager.initCache(dummySession).taskGoal, '', 'clearCache must reset both session.context.cache and taskContext');
+  assert.strictEqual(cacheManager.initCache(dummySession).discoveredAssets.length, 0);
+
+  configManager.set('default.model', 'gemma-4-31b');
+  const allCfg = configManager.getAll(false);
+  assert.strictEqual(allCfg.default.model, 'gemma-4-31b');
+  assert(allCfg.default.role, 'ConfigManager.getAll() must deep-merge runtimeOverrides without wiping default.role');
+  console.log('    ✅ Infra CacheManager.clearCache & ConfigManager.getAll deep-merge verified');
 
   // ── 2. Hermes Fuzzy & Precision Code Editing ───────────────────────────────
   console.log('\n📝 2. Testing Hermes Precision & Fuzzy Search & Replace...');
-  const testDir = path.join(__dirname, '..', 'data', 'test_hermes');
+  const testDir = path.join(__dirname, '..', '.brain', 'scratch', 'test_hermes');
   if (!fs.existsSync(testDir)) fs.mkdirSync(testDir, { recursive: true });
   const sampleFile = path.join(testDir, 'sample_code.js');
 

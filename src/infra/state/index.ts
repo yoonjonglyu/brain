@@ -27,6 +27,7 @@ export class StateManager {
   }
 
   public pendingFlushes: Map<string, Session>;
+  private _flushTimers: Map<string, NodeJS.Timeout>;
   public flushTimeout: number;
 
   constructor(stateDir?: string) {
@@ -34,6 +35,7 @@ export class StateManager {
       this._stateDir = stateDir;
     }
     this.pendingFlushes = new Map(); // Debounce flush queue
+    this._flushTimers = new Map();
     this.flushTimeout = 100; // 100ms
     this.ensureDirExists();
     this._setupProcessHooks();
@@ -113,6 +115,10 @@ export class StateManager {
   }
 
   close(): void {
+    for (const timer of this._flushTimers.values()) {
+      clearTimeout(timer);
+    }
+    this._flushTimers.clear();
     if (this._db) {
       try { this._db.close(); } catch (_) {}
       this._db = null;
@@ -124,6 +130,10 @@ export class StateManager {
    */
   _setupProcessHooks(): void {
     const flushAll = () => {
+      for (const timer of this._flushTimers.values()) {
+        clearTimeout(timer);
+      }
+      this._flushTimers.clear();
       for (const [, session] of this.pendingFlushes.entries()) {
         try {
           this.saveSessionSync(session);
@@ -133,8 +143,8 @@ export class StateManager {
       this.close();
     };
 
-    process.on('beforeExit', flushAll);
-    process.on('SIGINT', () => {
+    process.once('beforeExit', flushAll);
+    process.once('SIGINT', () => {
       flushAll();
       process.exit(0);
     });
@@ -295,6 +305,13 @@ export class StateManager {
    * 원자적(Atomic) 동기 저장 (SQLite WAL)
    */
   saveSessionSync(session: Session): void {
+    const existingTimer = this._flushTimers.get(session.sessionId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      this._flushTimers.delete(session.sessionId);
+    }
+    this.pendingFlushes.delete(session.sessionId);
+
     this.ensureDirExists();
     session.lastUpdated = new Date().toISOString();
     if (session.metadata) {
@@ -333,11 +350,16 @@ export class StateManager {
   }
 
   /**
-   * 디바운스된 비동기 저장 (고빈도 갱신 시 I/O 병목 완화)
+   * 디바운스된 비동기 저장 (고빈도 갱신 시 I/O 병목 완화 및 타이머 중복 방지)
    */
   saveSession(session: Session): void {
     this.pendingFlushes.set(session.sessionId, session);
-    setTimeout(() => {
+    const existingTimer = this._flushTimers.get(session.sessionId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+    }
+    const timer = setTimeout(() => {
+      this._flushTimers.delete(session.sessionId);
       const pending = this.pendingFlushes.get(session.sessionId);
       if (pending) {
         this.pendingFlushes.delete(session.sessionId);
@@ -346,6 +368,10 @@ export class StateManager {
         } catch (_) {}
       }
     }, this.flushTimeout);
+    if (timer && typeof timer.unref === 'function') {
+      timer.unref();
+    }
+    this._flushTimers.set(session.sessionId, timer);
   }
 
   viewSessions(): string[] {
@@ -391,6 +417,11 @@ export class StateManager {
   }
 
   deleteSession(sessionId: string): boolean {
+    const existingTimer = this._flushTimers.get(sessionId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      this._flushTimers.delete(sessionId);
+    }
     this.pendingFlushes.delete(sessionId);
     let deleted = false;
     try {

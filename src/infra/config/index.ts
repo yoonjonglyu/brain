@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { AppConfigSchema, AppConfigData } from './schema';
 import baseConfig from './harness-config';
-import PATHS from '../paths';
+import PATHS, { isTestEnvironment } from '../paths';
 
 export class ConfigManager {
   public config: Record<string, any>;
@@ -95,10 +95,9 @@ export class ConfigManager {
    * .env 파일에 환경 변수를 안전하게 기록/갱신 (테스트 환경에서는 격리된 샌드박스 .env 사용)
    */
   updateEnvFile(envKey: string, envValue: string): boolean {
-    const envPath =
-      process.env.BRAIN_DATA_DIR || process.env.NODE_ENV === 'test'
-        ? path.join(PATHS.data, '.env')
-        : PATHS.env;
+    const envPath = isTestEnvironment()
+      ? path.join(PATHS.data, '.env')
+      : PATHS.env;
     let content = '';
     if (fs.existsSync(envPath)) {
       content = fs.readFileSync(envPath, 'utf8');
@@ -192,12 +191,33 @@ export class ConfigManager {
   }
 
   /**
-   * 전체 설정 조회 (시크릿 마스킹 지원)
+   * 전체 설정 조회 (시크릿 마스킹 및 깊은 병합 지원)
    */
   getAll(maskSecrets: boolean = true): Record<string, any> {
-    const merged = { ...this.config, ...this.runtimeOverrides };
+    const baseCopy = JSON.parse(JSON.stringify(this.config));
+    const merged = this._deepMerge(baseCopy, this.runtimeOverrides);
+    if (!merged.paths) merged.paths = {};
+    merged.paths.root = PATHS.root;
+    merged.paths.data = PATHS.data;
+    merged.paths.logs = PATHS.logs;
+    merged.paths.sessions = PATHS.sessions;
     if (!maskSecrets) return merged;
     return this._maskSecretValues(JSON.parse(JSON.stringify(merged)));
+  }
+
+  _deepMerge(target: Record<string, any>, source: Record<string, any>): Record<string, any> {
+    if (!source || typeof source !== 'object') return target;
+    for (const [key, val] of Object.entries(source)) {
+      if (val && typeof val === 'object' && !Array.isArray(val)) {
+        if (!target[key] || typeof target[key] !== 'object' || Array.isArray(target[key])) {
+          target[key] = {};
+        }
+        this._deepMerge(target[key], val);
+      } else if (val !== undefined) {
+        target[key] = val;
+      }
+    }
+    return target;
   }
 
   /**

@@ -202,6 +202,7 @@ export class GateStore {
           INSERT INTO gate_audits (gate_id, data, timestamp)
           VALUES (?, ?, ?)
         `).run(record.gateId || 'unknown', JSON.stringify(record), now);
+        return;
       } catch (_) {}
     }
 

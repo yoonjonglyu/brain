@@ -66,9 +66,17 @@ export function safeCDATA(text: any): string {
 }
 
 /**
- * 모델이 응답한 텍스트에서 행동 타입을 감지합니다.
- * XML 태그뿐만 아니라 Hermes/OpenAI 스타일 JSON 블록도 포용
+ * CDATA 래퍼(<![CDATA[ ... ]]>)가 포함된 문자열에서 순수 텍스트를 추출합니다.
  */
+export function unwrapCDATA(text: any): string {
+  if (typeof text !== 'string') return '';
+  let s = text.trim();
+  if (s.startsWith('<![CDATA[') && s.endsWith(']]>')) {
+    s = s.slice(9, -3);
+  }
+  s = s.replace(/\]\] \]\]><!\[CDATA\[/g, ']]>');
+  return s.trim();
+}
 
 /**
  * 결정론적 XML 구문 자동 정규화 (Deterministic Auto-Fixer)
@@ -80,35 +88,53 @@ export function sanitizeAgentXml(rawOutput: string): string {
 
   let cleaned = rawOutput.trim();
 
-  // 1. 마크다운 코드블록 펜스 제거 (```xml ... ``` 또는 ``` ... ```)
+  // 1. 마크다운 코드블록 펜스 제거 (```xml ... ``` 또는 서두 텍스트 뒤의 ```xml <agent_response>...```)
   const codeBlockMatch = cleaned.match(/^```(?:xml)?\s*\n([\s\S]*?)\n```\s*$/i);
   if (codeBlockMatch) {
     cleaned = codeBlockMatch[1].trim();
   } else if (cleaned.startsWith('```xml') || cleaned.startsWith('```')) {
     cleaned = cleaned.replace(/^```(?:xml)?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
+  } else {
+    const embeddedXmlFence = cleaned.match(/```(?:xml)?\s*\n(\s*<agent_response>[\s\S]*?<\/agent_response>\s*)\n```/i);
+    if (embeddedXmlFence) {
+      cleaned = embeddedXmlFence[1].trim();
+    }
   }
 
   // 2. 미닫힌 태그 자동 완성 (Auto-Closing)
+  const autoCloseInner = (str: string): string => {
+    let out = str;
+    if (out.includes('<thinking>') && !out.includes('</thinking>')) {
+      out += '\n  </thinking>';
+    }
+    if (out.includes('<final_response>') && !out.includes('</final_response>')) {
+      out += '\n  </final_response>';
+    }
+    if (out.includes('<partial_response>') && !out.includes('</partial_response>')) {
+      out += '\n  </partial_response>';
+    }
+    if (out.includes('<tool_call') && !out.includes('</tool_call>') && !/<tool_call[^>]*\/>/.test(out)) {
+      out += '\n  </tool_call>';
+    }
+    if (out.includes('<error_response>') && !out.includes('</error_response>')) {
+      out += '\n  </error_response>';
+    }
+    return out;
+  };
+
   if (cleaned.includes('<agent_response>') && !cleaned.includes('</agent_response>')) {
-    if (cleaned.includes('<final_response>') && !cleaned.includes('</final_response>')) {
-      cleaned += '\n  </final_response>';
-    }
-    if (cleaned.includes('<thinking>') && !cleaned.includes('</thinking>')) {
-      cleaned += '\n  </thinking>';
-    }
-    cleaned += '\n</agent_response>';
+    cleaned = autoCloseInner(cleaned) + '\n</agent_response>';
   } else {
-    if (cleaned.includes('<final_response>') && !cleaned.includes('</final_response>')) {
-      cleaned += '\n</final_response>';
-    }
-    if (cleaned.includes('<thinking>') && !cleaned.includes('</thinking>')) {
-      cleaned += '\n</thinking>';
-    }
+    cleaned = autoCloseInner(cleaned);
   }
 
   return cleaned;
 }
 
+/**
+ * 모델이 응답한 텍스트에서 행동 타입을 감지합니다.
+ * XML 태그뿐만 아니라 Hermes/OpenAI 스타일 JSON 블록도 포용
+ */
 export function detectActionType(output: string): 'final_response' | 'tool_call' | 'error_response' | 'partial_response' | null {
   if (typeof output !== 'string') return null;
   if (output.includes('<final_response>')) return 'final_response';
@@ -139,13 +165,13 @@ export function parseContextLayer(xml: string): Record<string, any> {
   const layer: Record<string, any> = {};
 
   const userAnswerMatch = xml.match(/<user_answer>([\s\S]*?)<\/user_answer>/);
-  if (userAnswerMatch) layer.user_answer = userAnswerMatch[1].trim();
+  if (userAnswerMatch) layer.user_answer = unwrapCDATA(userAnswerMatch[1]);
 
   const summaryMatch = xml.match(/<chat_summary>([\s\S]*?)<\/chat_summary>/);
-  if (summaryMatch) layer.chat_summary = summaryMatch[1].trim();
+  if (summaryMatch) layer.chat_summary = unwrapCDATA(summaryMatch[1]);
 
   const memoryMatches = xml.matchAll(/<item>([\s\S]*?)<\/item>/g);
-  const workingMemory = Array.from(memoryMatches).map((m) => m[1].trim());
+  const workingMemory = Array.from(memoryMatches).map((m) => unwrapCDATA(m[1]));
   if (workingMemory.length > 0) layer.working_memory = { item: workingMemory };
 
   const planMatches = xml.matchAll(
@@ -154,7 +180,7 @@ export function parseContextLayer(xml: string): Record<string, any> {
   const activePlan = Array.from(planMatches).map((m) => ({
     id: m[1],
     done: m[2] === 'true',
-    description: m[3].trim(),
+    description: unwrapCDATA(m[3]),
   }));
   if (activePlan.length > 0) layer.active_plan = { step: activePlan };
 
@@ -165,7 +191,7 @@ export function parseContextLayer(xml: string): Record<string, any> {
  * <tool_call> XML 또는 JSON을 파싱합니다.
  */
 export function parseToolCall(content: string, tagAttributes: Record<string, string> = {}): ToolCallParsed {
-  const trimmed = typeof content === 'string' ? content.trim() : '';
+  const trimmed = typeof content === 'string' ? unwrapCDATA(content) : '';
 
   // 1. Hermes 스타일: 순수 JSON 또는 JSON 문자열인 경우
   if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
@@ -210,18 +236,19 @@ export function parseToolCall(content: string, tagAttributes: Record<string, str
 
   let args: any = {};
   if (argsMatch) {
+    const rawArgs = unwrapCDATA(argsMatch[1]);
     try {
-      args = JSON.parse(argsMatch[1].trim());
+      args = JSON.parse(rawArgs);
     } catch {
-      args = { input: argsMatch[1].trim() };
+      args = { input: rawArgs };
     }
   }
 
   return {
-    skill: skillMatch?.[1]?.trim() || tagAttributes.skill || '',
-    skillName: skillNameMatch?.[1]?.trim() || tagAttributes.skillName || tagAttributes.function || '',
+    skill: (skillMatch ? unwrapCDATA(skillMatch[1]) : '') || tagAttributes.skill || '',
+    skillName: (skillNameMatch ? unwrapCDATA(skillNameMatch[1]) : '') || tagAttributes.skillName || tagAttributes.function || '',
     args,
-    request_id: requestIdMatch?.[1]?.trim() || tagAttributes.request_id,
+    request_id: (requestIdMatch ? unwrapCDATA(requestIdMatch[1]) : undefined) || tagAttributes.request_id,
   };
 }
 
@@ -240,13 +267,13 @@ export function parseToolResult(xml: string): ToolResultParsed {
   const execMatch = xml.match(/<execution_ms>([\s\S]*?)<\/execution_ms>/);
 
   return {
-    request_id: requestIdMatch?.[1]?.trim() || '',
-    skill: skillMatch?.[1]?.trim() || '',
-    skillName: skillNameMatch?.[1]?.trim() || '',
+    request_id: requestIdMatch ? unwrapCDATA(requestIdMatch[1]) : '',
+    skill: skillMatch ? unwrapCDATA(skillMatch[1]) : '',
+    skillName: skillNameMatch ? unwrapCDATA(skillNameMatch[1]) : '',
     success: successMatch?.[1]?.trim() === 'true',
-    output: outputMatch?.[1]?.trim(),
-    summary: summaryMatch?.[1]?.trim() || '',
-    error: errorMatch?.[1]?.trim(),
+    output: outputMatch ? unwrapCDATA(outputMatch[1]) : undefined,
+    summary: summaryMatch ? unwrapCDATA(summaryMatch[1]) : '',
+    error: errorMatch ? unwrapCDATA(errorMatch[1]) : undefined,
     tokens_used: tokensMatch ? parseInt(tokensMatch[1].trim(), 10) : 0,
     execution_ms: execMatch ? parseInt(execMatch[1].trim(), 10) : undefined,
   };
@@ -261,8 +288,8 @@ export function parseErrorResponse(xml: string): ErrorResponseParsed {
   const retryMatch = xml.match(/<retry_with>([\s\S]*?)<\/retry_with>/);
 
   return {
-    code: codeMatch?.[1]?.trim(),
-    message: messageMatch?.[1]?.trim() || '',
+    code: codeMatch ? unwrapCDATA(codeMatch[1]) : undefined,
+    message: messageMatch ? unwrapCDATA(messageMatch[1]) : '',
     retry_with: retryMatch ? parseToolCall(retryMatch[1]) : undefined,
   };
 }
@@ -295,8 +322,21 @@ export function parseAgentXml(xmlString: string): ParsedAgentResponse {
       if (parsed.tool_call) {
         if (typeof parsed.tool_call === 'string') {
           parsed.tool_call = parseToolCall(parsed.tool_call);
-        } else if (parsed.tool_call && (!parsed.tool_call.skill || !parsed.tool_call.skillName)) {
-          parsed.tool_call = parseToolCall(JSON.stringify(parsed.tool_call));
+        } else if (typeof parsed.tool_call === 'object') {
+          // stopNodes: ['tool_call']에 의해 속성이 있는 <tool_call skill="..." ...>본문</tool_call>은
+          // { skill: '...', function/skillName: '...', description: '본문' } 객체로 파싱됨
+          const rawBody = typeof parsed.tool_call.description === 'string'
+            ? parsed.tool_call.description
+            : '';
+          if (rawBody || !parsed.tool_call.skill || !parsed.tool_call.skillName || parsed.tool_call.args === undefined) {
+            parsed.tool_call = parseToolCall(rawBody || JSON.stringify(parsed.tool_call), parsed.tool_call);
+          } else if (typeof parsed.tool_call.args === 'string') {
+            try {
+              parsed.tool_call.args = JSON.parse(unwrapCDATA(parsed.tool_call.args));
+            } catch {
+              parsed.tool_call.args = { input: unwrapCDATA(parsed.tool_call.args) };
+            }
+          }
         }
       } else {
         const fallback = parseAgentXmlFallback(xmlString);
@@ -336,7 +376,7 @@ export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
 
   const thinkingMatch = xmlString.match(/<(?:thinking|thought|scratchpad)>([\s\S]*?)<\/(?:thinking|thought|scratchpad)>/);
   if (thinkingMatch) {
-    result.thinking = thinkingMatch[1].trim();
+    result.thinking = unwrapCDATA(thinkingMatch[1]);
     result.thought = result.thinking;
   }
 
@@ -347,8 +387,10 @@ export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
     const tagAttrs: Record<string, string> = {};
     const skillAttr = rawAttrs.match(/skill="([^"]+)"/);
     const skillNameAttr = rawAttrs.match(/(?:skillName|function)="([^"]+)"/);
+    const reqIdAttr = rawAttrs.match(/request_id="([^"]+)"/);
     if (skillAttr) tagAttrs.skill = skillAttr[1];
     if (skillNameAttr) tagAttrs.skillName = skillNameAttr[1];
+    if (reqIdAttr) tagAttrs.request_id = reqIdAttr[1];
 
     result.tool_call = parseToolCall(body, tagAttrs);
   } else {
@@ -369,10 +411,10 @@ export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
   if (toolResultMatch) result.tool_result = parseToolResult(toolResultMatch[1]);
 
   const finalMatch = xmlString.match(/<final_response>([\s\S]*?)<\/final_response>/);
-  if (finalMatch) result.final_response = finalMatch[1].trim();
+  if (finalMatch) result.final_response = unwrapCDATA(finalMatch[1]);
 
   const partialMatch = xmlString.match(/<partial_response>([\s\S]*?)<\/partial_response>/);
-  if (partialMatch) result.partial_response = partialMatch[1].trim();
+  if (partialMatch) result.partial_response = unwrapCDATA(partialMatch[1]);
 
   const errorMatch = xmlString.match(/<error_response>([\s\S]*?)<\/error_response>/);
   if (errorMatch) result.error_response = parseErrorResponse(errorMatch[1]);
@@ -393,6 +435,7 @@ export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
 const defaultParser = {
   escapeXml,
   safeCDATA,
+  unwrapCDATA,
   sanitizeAgentXml,
   detectActionType,
   parseAgentXml,

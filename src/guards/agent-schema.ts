@@ -60,6 +60,8 @@ const defaultExport = {
   ...schema,
   escapeXml: parser.escapeXml,
   safeCDATA: parser.safeCDATA,
+  unwrapCDATA: parser.unwrapCDATA,
+  sanitizeAgentXml: parser.sanitizeAgentXml,
   detectActionType: parser.detectActionType,
   parseAgentXml: parser.parseAgentXml,
   parseAgentXmlFallback: parser.parseAgentXmlFallback,

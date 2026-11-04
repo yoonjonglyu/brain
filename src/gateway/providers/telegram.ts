@@ -78,8 +78,11 @@ export class TelegramBotProvider {
           chunks.push(text.substring(i, i + 4000));
         }
         let lastRes: any = null;
-        for (const chunk of chunks) {
-          lastRes = await this._sendSingleMessage(chunk, targetChatId, options);
+        for (let idx = 0; idx < chunks.length; idx++) {
+          const isLast = idx === chunks.length - 1;
+          const chunkOpts = isLast ? options : { ...options, reply_markup: undefined };
+          if (!isLast) delete chunkOpts.reply_markup;
+          lastRes = await this._sendSingleMessage(chunks[idx], targetChatId, chunkOpts);
         }
         return lastRes;
       }
@@ -103,7 +106,21 @@ export class TelegramBotProvider {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    return await res.json();
+    const data: any = await res.json();
+
+    // Markdown/HTML 엔티티 파싱 오류(400) 발생 시 평문(Plain Text)으로 자동 폴백 재전송
+    if (data && data.ok === false && data.error_code === 400 && payload.parse_mode) {
+      const fallbackPayload = { ...payload };
+      delete fallbackPayload.parse_mode;
+      const retryRes = await fetch(`${this.baseUrl}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(fallbackPayload),
+      });
+      return await retryRes.json();
+    }
+
+    return data;
   }
 
   async answerCallbackQuery(callbackQueryId: string, text: string = ''): Promise<any> {
@@ -182,8 +199,10 @@ export class TelegramBotProvider {
   }
 
   parseCallback(callback: any): { action: string; gateId: string; userId: string; userName: string; chatId: string | number } {
-    const data = callback.data || '';
-    const [action, gateId] = data.split(':');
+    const data = String(callback.data || '');
+    const colonIdx = data.indexOf(':');
+    const action = colonIdx >= 0 ? data.slice(0, colonIdx) : data;
+    const gateId = colonIdx >= 0 ? data.slice(colonIdx + 1) : '';
     const userId = callback.from ? callback.from.id.toString() : 'unknown';
     const userName = callback.from
       ? callback.from.username || `User#${userId}`

@@ -100,7 +100,9 @@ export class OutputInterceptor {
    * Validate user input before passing to Harness/LLM (DoS payload length limit)
    */
   interceptInput(userInput?: string): InterceptResult {
-    this.loadPolicy();
+    if (!this.policy) {
+      this.loadPolicy();
+    }
     if (!userInput || typeof userInput !== 'string') {
       return { isValid: true };
     }

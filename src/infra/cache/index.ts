@@ -1,6 +1,6 @@
 // cache/index.ts
 import logger from '../log';
-import { escapeXml, safeCDATA } from '../../protocol/parser';
+import { escapeXml, safeCDATA, unwrapCDATA } from '../../protocol/parser';
 import type { Session } from 'types';
 
 export interface TaskContextCache {
@@ -66,12 +66,14 @@ export class CacheManager {
    */
   clearCache(session: Session): void {
     if (session.context) {
-      session.context.taskContext = {
+      const emptyCache: TaskContextCache = {
         taskGoal: '',
         discoveredAssets: [],
         processedAssets: [],
         findings: {},
       };
+      session.context.cache = emptyCache;
+      session.context.taskContext = emptyCache;
     }
   }
 
@@ -128,14 +130,14 @@ export class CacheManager {
     try {
       // 1. 목표 과제
       const goalMatch = modelOutput.match(/<task_goal>([\s\S]*?)<\/task_goal>/i);
-      if (goalMatch && goalMatch[1].trim()) {
-        ctx.taskGoal = goalMatch[1].trim();
+      if (goalMatch && unwrapCDATA(goalMatch[1])) {
+        ctx.taskGoal = unwrapCDATA(goalMatch[1]);
       }
 
       // 2. 발견된 자산
       const discoveredMatch = modelOutput.match(/<discovered_assets>([\s\S]*?)<\/discovered_assets>/i);
       if (discoveredMatch) {
-        const assets = discoveredMatch[1].split(',').map((a: string) => a.trim()).filter(Boolean);
+        const assets = unwrapCDATA(discoveredMatch[1]).split(',').map((a: string) => a.trim()).filter(Boolean);
         assets.forEach((asset: string) => {
           if (!ctx.discoveredAssets.includes(asset)) {
             ctx.discoveredAssets.push(asset);
@@ -149,7 +151,7 @@ export class CacheManager {
       let match: RegExpExecArray | null;
       while ((match = summaryRegex.exec(modelOutput)) !== null) {
         const assetName = match[1].trim();
-        const assetFinding = match[2].trim();
+        const assetFinding = unwrapCDATA(match[2]);
 
         ctx.findings[assetName] = assetFinding;
         if (!ctx.processedAssets.includes(assetName)) {

@@ -94,6 +94,17 @@ export async function main(): Promise<void> {
           }
         }
 
+        // 재개된 실행 중 또 다른 Tier 4 HITL 인터럽트가 발생한 경우 새 인라인 승인 키보드 발송
+        if (approved && resumeResult.interrupted && resumeResult.interruptId) {
+          let nextHitlMsg = `⏸️ [추가 인간 승인 필요 (HITL)]\n${resumeResult.output}\n\n위 후속 작업을 승인하시겠습니까?`;
+          try {
+            const { formatHitlRequestMessage } = require('./core/tasks/assistant');
+            nextHitlMsg = formatHitlRequestMessage('연속 승인 요청', resumeResult.interruptId, (resumeResult as any).interruptPayload);
+          } catch (_) {}
+          await gateway.Providers.telegram.sendHitlKeyboard(resumeResult.interruptId, nextHitlMsg, chatId);
+          return { success: true, interrupted: true, interruptId: resumeResult.interruptId };
+        }
+
         let reply = approved
           ? `✅ [작업 승인 완료] 작업이 정상 재개되었습니다.\n\n${resumeResult.output || ''}`
           : `🛑 [작업 거절 완료] 작업이 안전하게 취소되었습니다.`;

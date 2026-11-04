@@ -19,8 +19,20 @@ export interface LogEntry {
 }
 
 export class ObservabilityLogger {
-  public baseLogDir: string;
-  public auditLogPath: string | null;
+  private _customLogDir?: string;
+  private _customAuditPath?: string | null;
+  get baseLogDir(): string {
+    return this._customLogDir || PATHS.logs;
+  }
+  set baseLogDir(dir: string) {
+    this._customLogDir = dir;
+  }
+  get auditLogPath(): string {
+    return this._customAuditPath || path.join(this.baseLogDir, 'audit.ndjson');
+  }
+  set auditLogPath(p: string | null) {
+    this._customAuditPath = p;
+  }
   public activeContext: Record<string, any>;
   public metrics: {
     turnDurationMs: number[];
@@ -33,8 +45,6 @@ export class ObservabilityLogger {
   public enableConsole: boolean;
 
   constructor() {
-    this.baseLogDir = PATHS.logs;
-    this.auditLogPath = null;
     this.activeContext = {};
 
     // In-memory metrics store
@@ -52,12 +62,12 @@ export class ObservabilityLogger {
 
   init(baseDir?: string): void {
     if (baseDir) {
-      this.baseLogDir = baseDir;
+      this._customLogDir = baseDir;
     }
     if (!fs.existsSync(this.baseLogDir)) {
       fs.mkdirSync(this.baseLogDir, { recursive: true });
     }
-    this.auditLogPath = path.join(this.baseLogDir, 'audit.ndjson');
+    this._customAuditPath = path.join(this.baseLogDir, 'audit.ndjson');
   }
 
   /**
@@ -174,9 +184,14 @@ export class ObservabilityLogger {
   audit(action: string | Record<string, any>, metadata: Record<string, any> = {}): void {
     const actionStr = typeof action === 'string' ? action : JSON.stringify(action);
     const entry = this._writeEntry('audit', `[SECURITY AUDIT] ${actionStr}`, metadata, 'AUDIT');
-    if (this.auditLogPath) {
+    const targetAuditPath = this.auditLogPath;
+    if (targetAuditPath) {
       try {
-        fs.appendFileSync(this.auditLogPath, JSON.stringify(entry) + '\n');
+        const dir = path.dirname(targetAuditPath);
+        if (!fs.existsSync(dir)) {
+          fs.mkdirSync(dir, { recursive: true });
+        }
+        fs.appendFileSync(targetAuditPath, JSON.stringify(entry) + '\n');
       } catch (_) {}
     }
   }

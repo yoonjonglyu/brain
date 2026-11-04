@@ -18,8 +18,11 @@ const defaultProtocol = {
   // --- 파서 유틸리티 ---
   escapeXml: parser.escapeXml,
   safeCDATA: parser.safeCDATA,
+  unwrapCDATA: parser.unwrapCDATA,
+  sanitizeAgentXml: parser.sanitizeAgentXml,
   detectActionType: parser.detectActionType,
   parseAgentXml: parser.parseAgentXml,
+  parseAgentXmlFallback: parser.parseAgentXmlFallback,
   parseContextLayer: parser.parseContextLayer,
   parseToolCall: parser.parseToolCall,
   parseToolResult: parser.parseToolResult,
