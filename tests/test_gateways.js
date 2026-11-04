@@ -84,6 +84,12 @@ async function run() {
   assert(statusRes.message.includes('현재 세션 및 에이전트 상태'), 'CLI /status must output session status');
   console.log('    ✅ CLI /status command verified');
 
+  const gateListRes = await handlers.handleCommand('/gate list', mockContext);
+  assert(typeof gateListRes.message === 'string', 'CLI /gate list must return string message');
+  const gateStatusMissingRes = await handlers.handleCommand('/gate status nonexistent-gate-999', mockContext);
+  assert(gateStatusMissingRes.message.includes('not found'), 'CLI /gate status must gracefully handle missing gate');
+  console.log('    ✅ CLI /gate list & /gate status verified');
+
   // 2. Web Gateway (BrainServer) Tests
   console.log('\n🌐 2. Testing Web Gateway Server & API Endpoints...');
   const TEST_PORT = 49210;
@@ -119,11 +125,15 @@ async function run() {
     assert(Array.isArray(h2Domains.data.domains), 'Domains must be array');
     console.log(`    ✅ GET /v1/harness2/domains verified (${h2Domains.data.domains.length} domains)`);
 
-    // Gateway Status API
+    // Gateway Status & Gates API
     const gwStatus = await fetchJson(`http://localhost:${TEST_PORT}/v1/gateway/status`);
     assert.strictEqual(gwStatus.status, 200);
     assert(gwStatus.data.skillsCount >= 7, 'Skills count must be at least 7');
-    console.log('    ✅ GET /v1/gateway/status verified');
+    assert(gwStatus.data.gates && typeof gwStatus.data.gates.total === 'number', 'Gateway status must include gates count');
+    const gwGates = await fetchJson(`http://localhost:${TEST_PORT}/v1/gateway/gates`);
+    assert.strictEqual(gwGates.status, 200);
+    assert(Array.isArray(gwGates.data.gates), 'GET /v1/gateway/gates must return gates array');
+    console.log('    ✅ GET /v1/gateway/status & /v1/gateway/gates verified');
 
     // Tasks Management APIs (Cancel, Delete, Clear)
     const taskEnqueue = await fetchJson(`http://localhost:${TEST_PORT}/v1/assistant/tasks`, {

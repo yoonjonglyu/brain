@@ -9,15 +9,23 @@ import FlagParser from '../core/utils/flag-parser';
 import type { Session, EngineResult } from 'types';
 
 import stateManager from '../infra/state';
+import PATHS from '../infra/paths';
 import ui from './ui';
 import handlers from './cli-handlers';
 import HarnessGateway from '../gateway/index';
 
 const GatewayConstructor: any = (HarnessGateway as any).default || HarnessGateway;
-const gateway = new GatewayConstructor({
-  botToken: config.get('gateway.telegram.botToken'),
-  chatId: config.get('gateway.telegram.chatId'),
-});
+let _gatewayInstance: any = null;
+function getGateway(): any {
+  if (!_gatewayInstance) {
+    _gatewayInstance = new GatewayConstructor({
+      dataDir: PATHS.gateway,
+      botToken: config.get('gateway.telegram.botToken'),
+      chatId: config.get('gateway.telegram.chatId'),
+    });
+  }
+  return _gatewayInstance;
+}
 
 export interface CliContext {
   currentSessionId: string;
@@ -25,12 +33,13 @@ export interface CliContext {
 }
 
 export const command = async (input: string, context: CliContext): Promise<string> => {
+  const isGateCmd = input.trim().toLowerCase().startsWith('/gate');
   const updates = await handlers.handleCommand(input, {
     session: context.session,
     currentSessionId: context.currentSessionId,
     stateManager,
     ui,
-    gateway,
+    gateway: isGateCmd ? getGateway() : undefined,
   });
 
   if (updates.session) context.session = updates.session;

@@ -3,6 +3,7 @@
 // 통합 하네스(core/runner) 및 HITL 승인 브로커 연동 (텔레그램, IPC, 멀티 채널)
 
 import path from 'path';
+import fs from 'fs';
 import runner from './core/execution/runner';
 import HarnessGateway from './gateway/index';
 import config from './infra/config';
@@ -175,16 +176,26 @@ export async function main(): Promise<void> {
   );
 
   // 5. 프로세스 유지 및 안전 종료 핸들러
+  const cleanupResources = async () => {
+    try {
+      assistant.stopWorker();
+      assistant.close();
+      await gateway.close();
+      stateManager.close();
+      const pidFile = path.join(PATHS.gateway, 'gateway.pid');
+      if (fs.existsSync(pidFile)) {
+        try { fs.unlinkSync(pidFile); } catch (_) {}
+      }
+    } catch (_) {}
+  };
+
+  gateway.setStopHandler(cleanupResources);
+
   const keepAlive = () =>
     new Promise<void>(() => {
       const shutdown = async (signal: string) => {
         console.log(`\n[Gateway Runner] Received ${signal}, shutting down gateway...`);
-        try {
-          assistant.stopWorker();
-          assistant.close();
-          await gateway.close();
-          stateManager.close();
-        } catch (_) {}
+        await cleanupResources();
         process.exit(0);
       };
 

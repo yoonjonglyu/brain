@@ -308,10 +308,19 @@ export class CommandHandler {
     return { session, message: result.output };
   }
 
-  async handleGate(args: string[], { ui, gateway }: CommandContext): Promise<any> {
+  async handleGate(args: string[], { session, ui, gateway }: CommandContext): Promise<any> {
     const [action, ...rest] = args;
+    if (!gateway && session) {
+      const fullCmd = args && args.length > 0 ? `/gate ${args.join(' ')}` : '/gate';
+      const res = await runner.handleSlashCommand(session, fullCmd);
+      if (res && res.output) {
+        ui?.printMessage(res.output, 'info');
+        return { message: res.output };
+      }
+    }
+
     if (!action || action === 'list') {
-      const gates = gateway ? gateway.listGates() : [];
+      const gates = gateway ? gateway.listGates(rest[0]) : [];
       if (gates.length === 0) {
         ui?.printMessage('No gates found.', 'info');
         return { message: 'No gates found.' };
@@ -321,8 +330,12 @@ export class CommandHandler {
       return { message: listText };
     }
 
-    if (action === 'status') {
+    if (action === 'status' || action === 'info') {
       const gateId = rest[0];
+      if (!gateId) {
+        ui?.printMessage('Usage: /gate status <gateId>', 'error');
+        return { message: 'Usage: /gate status <gateId>' };
+      }
       const gate = gateway ? gateway.getGateStatus(gateId) : null;
       if (!gate) {
         ui?.printMessage(`Gate ${gateId} not found.`, 'error');
@@ -332,8 +345,45 @@ export class CommandHandler {
       return { message: `Gate [${gateId}] Status: ${gate.status}` };
     }
 
-    ui?.printMessage('Usage: /gate [status <id>|list]', 'error');
-    return { message: 'Usage: /gate [status <id>|list]' };
+    if (action === 'approve' && gateway) {
+      const gateId = rest[0];
+      if (!gateId) return { message: 'Usage: /gate approve <gateId> [comment]' };
+      try {
+        const gate = await gateway.approveGate(gateId, 'CLI User', rest.slice(1).join(' '));
+        const msg = `✅ Gate [${gate.gateId}] approved.`;
+        ui?.printMessage(msg, 'success');
+        return { message: msg };
+      } catch (err: any) {
+        ui?.printMessage(`❌ ${err.message}`, 'error');
+        return { message: `❌ ${err.message}` };
+      }
+    }
+
+    if (action === 'reject' && gateway) {
+      const gateId = rest[0];
+      if (!gateId) return { message: 'Usage: /gate reject <gateId> [reason]' };
+      try {
+        const gate = await gateway.rejectGate(gateId, 'CLI User', rest.slice(1).join(' '));
+        const msg = `🛑 Gate [${gate.gateId}] rejected.`;
+        ui?.printMessage(msg, 'info');
+        return { message: msg };
+      } catch (err: any) {
+        ui?.printMessage(`❌ ${err.message}`, 'error');
+        return { message: `❌ ${err.message}` };
+      }
+    }
+
+    if ((action === 'delete' || action === 'del') && gateway) {
+      const gateId = rest[0];
+      if (!gateId) return { message: 'Usage: /gate delete <gateId>' };
+      const deleted = gateway.deleteGate(gateId);
+      const msg = deleted ? `🗑️ Gate [${gateId}] deleted.` : `Gate ${gateId} not found.`;
+      ui?.printMessage(msg, deleted ? 'info' : 'error');
+      return { message: msg };
+    }
+
+    ui?.printMessage('Usage: /gate [list|status <id>|approve <id>|reject <id>|delete <id>]', 'error');
+    return { message: 'Usage: /gate [list|status <id>|approve <id>|reject <id>|delete <id>]' };
   }
 }
 

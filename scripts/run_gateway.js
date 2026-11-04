@@ -1,23 +1,32 @@
 #!/usr/bin/env node
 /**
- * Brain Harness Gateway - Daemon Runner
- * 백그라운드에서 게이트웨이를 독립 프로세스로 실행 (Windows / POSIX 완벽 호환)
+ * Brain Harness Gateway - Daemon & Service Runner
+ * 백그라운드에서 게이트웨이를 독립 프로세스 또는 OS 서비스(NSSM / systemd)로 실행 및 제어
  */
 
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
+const net = require('net');
 const { spawn, execSync } = require('child_process');
 const os = require('os');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
-const PID_FILE = path.join(PROJECT_ROOT, 'data', 'gateway', 'gateway.pid');
-const LOG_FILE = path.join(PROJECT_ROOT, 'data', 'gateway', 'gateway.log');
-const GATEWAY_ENTRY = path.join(PROJECT_ROOT, 'src', 'gateway.ts');
+const GATEWAY_DATA_DIR = path.join(PROJECT_ROOT, 'data', 'gateway');
+const PID_FILE = path.join(GATEWAY_DATA_DIR, 'gateway.pid');
+const LOG_FILE = path.join(GATEWAY_DATA_DIR, 'gateway.log');
+const ERROR_LOG_FILE = path.join(GATEWAY_DATA_DIR, 'gateway-error.log');
+const LEGACY_SERVICE_LOG = path.join(os.homedir(), '.brain-harness-gateway', 'logs', 'gateway.log');
+// Universal CommonJS bridge (require('tsx/cjs') -> gateway.ts) for NSSM, systemd, and detached spawn
+const GATEWAY_ENTRY = path.join(PROJECT_ROOT, 'src', 'gateway.js');
 const SERVICE_NAME = 'brain-harness-gateway';
 
 const isWindows = process.platform === 'win32';
+const IPC_SOCKET_PATH = isWindows
+  ? '\\\\.\\pipe\\harness-gateway-sock'
+  : path.join(GATEWAY_DATA_DIR, 'gateway.sock');
+
 const timestamp = () => new Date().toISOString();
 
 function cleanupAndExit(code, logStream) {
@@ -32,14 +41,52 @@ function cleanupAndExit(code, logStream) {
   process.exit(code);
 }
 
+/**
+ * IPC 소켓을 통해 실행 중인 게이트웨이 데몬에 명령 전달 (상태 조회 및 우아한 종료용)
+ */
+function sendIpcRequest(action, payload = {}, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (val) => {
+      if (!settled) {
+        settled = true;
+        resolve(val);
+      }
+    };
+
+    const timer = setTimeout(() => {
+      try { client.destroy(); } catch {}
+      done(null);
+    }, timeoutMs);
+
+    const client = net.connect(IPC_SOCKET_PATH, () => {
+      client.write(JSON.stringify({ action, payload }) + '\n');
+    });
+
+    client.on('data', (data) => {
+      clearTimeout(timer);
+      try {
+        done(JSON.parse(data.toString().trim()));
+      } catch {
+        done({ raw: data.toString().trim() });
+      }
+      client.end();
+    });
+
+    client.on('error', () => {
+      clearTimeout(timer);
+      done(null);
+    });
+  });
+}
+
 async function startGateway() {
   const platform = os.platform();
-  
+
   // 1. OS 서비스가 이미 등록되어 있는지 체크
   let hasService = false;
   if (platform === 'linux') {
     try {
-      // systemctl list-unit-files로 서비스가 등록되어 있는지 확인
       const list = execSync(
         `systemctl list-unit-files ${SERVICE_NAME}.service`,
         { stdio: 'pipe' },
@@ -48,7 +95,6 @@ async function startGateway() {
     } catch {}
   } else if (platform === 'win32') {
     try {
-      // sc query로 서비스 존재 여부 확인
       execSync(`sc query ${SERVICE_NAME}`, { stdio: 'ignore' });
       hasService = true;
     } catch {}
@@ -82,11 +128,11 @@ async function startGateway() {
       }
     }
     console.log('🟢 서비스가 성공적으로 시작되었습니다.');
-    return; // 일반 spawn 로직으로 넘어가지 않고 종료
+    return;
   }
-  const pidDir = path.dirname(PID_FILE);
-  if (!fs.existsSync(pidDir)) {
-    fs.mkdirSync(pidDir, { recursive: true });
+
+  if (!fs.existsSync(GATEWAY_DATA_DIR)) {
+    fs.mkdirSync(GATEWAY_DATA_DIR, { recursive: true });
   }
 
   if (fs.existsSync(PID_FILE)) {
@@ -100,7 +146,7 @@ async function startGateway() {
         console.error(`Gateway already running with PID ${existingPid}`);
         process.exit(1);
       }
-    } catch (e) {
+    } catch {
       try {
         fs.unlinkSync(PID_FILE);
       } catch {}
@@ -112,12 +158,10 @@ async function startGateway() {
 
   try {
     require('dotenv').config({ path: path.join(PROJECT_ROOT, '.env') });
-  } catch (err) {}
+  } catch {}
 
   console.log('Spawning gateway process...');
 
-  // POSIX에서는 기동 확인을 위해 우선 'pipe'로 연결하고, 확인 후 파일로 전환하거나 unref 합니다.
-  // Windows는 파이프 유지가 까다로우므로 바로 파일 디스크립터나 ignore를 추천합니다.
   let spawnOptions;
   if (isWindows) {
     const outFd = fs.openSync(LOG_FILE, 'a');
@@ -132,13 +176,12 @@ async function startGateway() {
     spawnOptions = {
       cwd: PROJECT_ROOT,
       detached: true,
-      stdio: ['ignore', 'pipe', 'pipe'], // 출력 스트림을 부모가 가로챔
+      stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, NODE_ENV: process.env.NODE_ENV || 'production' },
     };
   }
 
-  const isTs = GATEWAY_ENTRY.endsWith('.ts');
-  const spawnArgs = isTs ? ['--import', 'tsx', GATEWAY_ENTRY] : [GATEWAY_ENTRY];
+  const spawnArgs = [GATEWAY_ENTRY];
   const child = spawn(process.execPath, spawnArgs, spawnOptions);
 
   if (!child.pid) {
@@ -151,7 +194,6 @@ async function startGateway() {
   logStream.write(`[${timestamp()}] Gateway spawned with PID ${child.pid}\n`);
 
   if (!isWindows) {
-    // 로그 파일에 자식 프로세스 스트림을 직접 연결해 주는 프록시 역할
     child.stdout.pipe(logStream);
     child.stderr.pipe(logStream);
 
@@ -177,13 +219,12 @@ async function startGateway() {
       if (
         msg.includes('Telegram callback query handler registered') ||
         msg.includes('IPC server listening') ||
-        msg.includes('Gateway created')
+        msg.includes('Ready for traffic')
       ) {
         startupConfirmed = true;
         clearTimeout(startupTimeout);
         console.log('Gateway startup confirmed!');
 
-        // 중요: 부모가 종료되어도 자식이 살아남도록 레퍼런스 해제
         child.unref();
         logStream.end();
         process.exit(0);
@@ -198,12 +239,12 @@ async function startGateway() {
     setTimeout(() => {
       logStream.end();
       process.exit(0);
-    }, 2000);
+    }, 1500);
   }
 }
 
 /**
- * 게이트웨이 정지 (권한 자동 상승 반영)(일반 PID 프로세스 및 OS 서비스 통합 제어)
+ * 게이트웨이 정지 (IPC 우아한 종료 우선 시도 후 PID 시그널 및 OS 서비스 통합 제어)
  */
 async function stopGateway() {
   const platform = os.platform();
@@ -224,7 +265,7 @@ async function stopGateway() {
       const query = execSync(`sc query ${SERVICE_NAME}`, {
         stdio: 'pipe',
       }).toString();
-      if (query.includes('RUNNING')) hasService = true;
+      if (query.includes('RUNNING') || query.includes('PAUSED')) hasService = true;
     } catch {}
   }
 
@@ -245,23 +286,37 @@ async function stopGateway() {
     }
   }
 
-  // 3. 권한 검증 완료 후 실제 정지 로직 수행
-  console.log('Stopping active gateway services...');
-
-  if (platform === 'linux' && hasService) {
-    // 이미 위에서 isAdmin()을 통과했으므로 sudo 없이 실행 가능
-    execSync(`systemctl stop ${SERVICE_NAME}`, { stdio: 'inherit' });
-    console.log('✅ [systemd] Service stopped successfully.');
-    return;
-  } else if (platform === 'win32' && hasService) {
-    execSync(`net stop ${SERVICE_NAME}`, { stdio: 'inherit' });
-    console.log('✅ [Windows Service] Service stopped successfully.');
-    return;
+  // 3. 권한 검증 완료 후 OS 서비스 정지
+  if (hasService) {
+    console.log('Stopping active gateway OS service...');
+    if (platform === 'linux') {
+      execSync(`systemctl stop ${SERVICE_NAME}`, { stdio: 'inherit' });
+      console.log('✅ [systemd] Service stopped successfully.');
+      return;
+    } else if (platform === 'win32') {
+      const nssmPath = path.resolve(PROJECT_ROOT, 'tools', 'nssm.exe');
+      if (fs.existsSync(nssmPath)) {
+        execSync(`"${nssmPath}" stop ${SERVICE_NAME}`, { stdio: 'inherit' });
+      } else {
+        execSync(`net stop ${SERVICE_NAME}`, { stdio: 'inherit' });
+      }
+      console.log('✅ [Windows Service] Service stopped successfully.');
+      return;
+    }
   }
 
-  // 4. OS 서비스가 없다면 일반 PID 파일 기반 독립 데몬 정지 (일반 권한으로도 가능)
+  // 4. 독립 데몬 정지: 우선 IPC 'stop' 명령으로 SQLite/Telegram 안전 종료 유도
+  const ipcStopRes = await sendIpcRequest('stop', {}, 1200);
+  if (ipcStopRes && ipcStopRes.success) {
+    console.log('Sent graceful stop signal via IPC.');
+  }
+
   if (!fs.existsSync(PID_FILE)) {
-    console.log('Gateway not running (No active OS service or PID file found)');
+    if (ipcStopRes && ipcStopRes.success) {
+      console.log('✅ Independent gateway process stopped via IPC.');
+    } else {
+      console.log('Gateway not running (No active OS service or PID file found)');
+    }
     return;
   }
 
@@ -272,11 +327,22 @@ async function stopGateway() {
   }
 
   try {
-    process.kill(pid, 'SIGTERM');
-    console.log(
-      `Sent terminate signal to independent gateway process (PID ${pid})`,
-    );
+    process.kill(pid, 0);
+  } catch {
+    if (fs.existsSync(PID_FILE)) fs.unlinkSync(PID_FILE);
+    console.log('✅ Independent gateway process stopped successfully.');
+    return;
+  }
 
+  try {
+    process.kill(pid, 'SIGTERM');
+    console.log(`Sent terminate signal to independent gateway process (PID ${pid})`);
+  } catch (e) {
+    if (fs.existsSync(PID_FILE)) fs.unlinkSync(PID_FILE);
+    return;
+  }
+
+  await new Promise((resolve) => {
     let attempts = 0;
     const checkInterval = setInterval(() => {
       try {
@@ -284,27 +350,31 @@ async function stopGateway() {
         attempts++;
         if (attempts > 10) {
           clearInterval(checkInterval);
-          process.kill(pid, 'SIGKILL');
+          try { process.kill(pid, 'SIGKILL'); } catch {}
           console.log('Gateway force killed');
-          if (fs.existsSync(PID_FILE)) fs.unlinkSync(PID_FILE);
+          if (fs.existsSync(PID_FILE)) {
+            try { fs.unlinkSync(PID_FILE); } catch {}
+          }
+          resolve();
         }
       } catch {
         clearInterval(checkInterval);
-        if (fs.existsSync(PID_FILE)) fs.unlinkSync(PID_FILE);
+        if (fs.existsSync(PID_FILE)) {
+          try { fs.unlinkSync(PID_FILE); } catch {}
+        }
         console.log('✅ Independent gateway process stopped successfully.');
+        resolve();
       }
-    }, 500);
-  } catch (e) {
-    console.error('Failed to stop gateway:', e.message);
-    if (fs.existsSync(PID_FILE)) fs.unlinkSync(PID_FILE);
-  }
+    }, 300);
+  });
 }
 
 /**
- * 게이트웨이 상태 확인 (일반 및 OS 서비스 통합)
+ * 게이트웨이 상태 확인 (일반 프로세스, OS 서비스, IPC 실시간 상태 통합)
  */
-function statusGateway() {
+async function statusGateway() {
   const platform = os.platform();
+  let runningMode = null;
 
   // 1. OS 서비스 상태 조회
   if (platform === 'linux') {
@@ -313,65 +383,75 @@ function statusGateway() {
         stdio: 'pipe',
       }).toString();
       if (status.includes('Active: active')) {
-        console.log(`Gateway Status: 🟢 RUNNING (Managed by systemd)`);
-        showRecentLogs();
-        return;
+        runningMode = 'Managed by systemd';
       }
-    } catch (e) {}
+    } catch {}
   } else if (platform === 'win32') {
     try {
       const query = execSync(`sc query ${SERVICE_NAME}`, {
         stdio: 'pipe',
       }).toString();
       if (query.includes('RUNNING')) {
-        console.log(`Gateway Status: 🟢 RUNNING (Managed by Windows Service)`);
-        showRecentLogs();
-        return;
+        runningMode = 'Managed by Windows Service';
       } else if (query.includes('PAUSED')) {
         console.log(`Gateway Status: ⏸️ PAUSED (Windows Service is paused - run 'pnpm run gateway:restart' to resume)`);
         showRecentLogs();
         return;
       }
-    } catch (e) {}
-  }
-
-  // 2. 일반 백그라운드 프로세스 상태 조회
-  if (!fs.existsSync(PID_FILE)) {
-    console.log('Gateway Status: 🔴 STOPPED');
-    return;
-  }
-
-  try {
-    const pid = parseInt(fs.readFileSync(PID_FILE, 'utf-8').trim(), 10);
-    process.kill(pid, 0);
-    console.log(`Gateway Status: 🟢 RUNNING (Independent Daemon, PID ${pid})`);
-    showRecentLogs();
-  } catch {
-    console.log('Gateway Status: 🔴 STOPPED (stale PID file cleared)');
-    try {
-      fs.unlinkSync(PID_FILE);
     } catch {}
+  }
+
+  // 2. 일반 백그라운드 PID 상태 조회
+  if (!runningMode && fs.existsSync(PID_FILE)) {
+    try {
+      const pid = parseInt(fs.readFileSync(PID_FILE, 'utf-8').trim(), 10);
+      process.kill(pid, 0);
+      runningMode = `Independent Daemon, PID ${pid}`;
+    } catch {
+      console.log('Gateway Status: 🔴 STOPPED (stale PID file cleared)');
+      try {
+        fs.unlinkSync(PID_FILE);
+      } catch {}
+      return;
+    }
+  }
+
+  // 3. IPC 실시간 응답 확인
+  const ipcStatus = await sendIpcRequest('status', {}, 1000);
+  if (runningMode || ipcStatus) {
+    console.log(`Gateway Status: 🟢 RUNNING (${runningMode || 'Active via IPC'})`);
+    if (ipcStatus && typeof ipcStatus === 'object') {
+      const tgInfo = ipcStatus.botInfo ? ` (@${ipcStatus.botInfo.username})` : '';
+      console.log(`• Telegram: ${ipcStatus.telegram || 'unknown'}${tgInfo}`);
+      console.log(`• IPC Endpoint: ${ipcStatus.ipcAddress || IPC_SOCKET_PATH}`);
+      if (ipcStatus.gates) {
+        console.log(`• Deployment Gates: total ${ipcStatus.gates.total || 0}, pending ${ipcStatus.gates.pending || 0}`);
+      }
+    }
+    showRecentLogs();
+  } else {
+    console.log('Gateway Status: 🔴 STOPPED');
   }
 }
 
-// 공통 로그 출력 함수
+// 공통 로그 출력 함수 (운영 data/gateway/gateway.log 및 레거시 서비스 로그 경로 모두 지원)
 function showRecentLogs() {
-  if (fs.existsSync(LOG_FILE)) {
-    const logs = fs
-      .readFileSync(LOG_FILE, 'utf-8')
-      .trim()
-      .split('\n')
-      .slice(-15)
-      .join('\n');
-    console.log('\n--- Recent Logs ---');
-    console.log(logs);
+  const candidates = [LOG_FILE, ERROR_LOG_FILE, LEGACY_SERVICE_LOG];
+  for (const logPath of candidates) {
+    if (fs.existsSync(logPath)) {
+      const content = fs.readFileSync(logPath, 'utf-8').trim();
+      if (!content) continue;
+      const logs = content.split('\n').slice(-15).join('\n');
+      console.log(`\n--- Recent Logs (${path.relative(PROJECT_ROOT, logPath) || logPath}) ---`);
+      console.log(logs);
+      return;
+    }
   }
 }
 
 async function cmdStartup(args) {
   const platform = os.platform();
 
-  // 권한 체크 및 자동 상승 로직
   if (!isAdmin()) {
     if (platform === 'win32') {
       console.log('🔄 관리자 권한이 필요합니다. 권한 상승을 시도합니다...');
@@ -385,7 +465,6 @@ async function cmdStartup(args) {
     }
   }
 
-  // --- 기존 서비스 설치 로직 시작 ---
   if (platform === 'linux') {
     await installSystemdService();
   } else if (platform === 'win32') {
@@ -395,13 +474,13 @@ async function cmdStartup(args) {
     process.exit(1);
   }
 }
+
 /**
- * 서비스 제거 커맨드 (추가 기능)
- * 사용법: node run_gateway.js shutdown
+ * 서비스 제거 커맨드
+ * 사용법: node scripts/run_gateway.js shutdown
  */
 async function cmdShutdown() {
   const platform = os.platform();
-  // 권한 체크 및 자동 상승 로직
   if (!isAdmin()) {
     if (platform === 'win32') {
       console.log('🔄 관리자 권한이 필요합니다. 권한 상승을 시도합니다...');
@@ -446,21 +525,15 @@ async function cmdShutdown() {
   }
 }
 
-/** startup installation */
-
 async function installSystemdService() {
   const servicePath = `/etc/systemd/system/${SERVICE_NAME}.service`;
   const user = process.env.SUDO_USER || process.env.USER;
   const nodePath = process.execPath;
-
-  // 💡 포인트: 무한루프 방지를 위해 서비스 실행 타겟을 run_gateway.js가 아닌 GATEWAY_ENTRY(src/gateway.js)로 직접 타겟팅합니다.
   const targetScript = GATEWAY_ENTRY;
-  const logDir = path.join(os.homedir(), '.brain-harness-gateway', 'logs');
 
-  fs.mkdirSync(logDir, { recursive: true });
+  fs.mkdirSync(GATEWAY_DATA_DIR, { recursive: true });
 
-  const isTs = targetScript.endsWith('.ts');
-  const execStart = isTs ? `${nodePath} --import tsx ${targetScript}` : `${nodePath} ${targetScript}`;
+  const execStart = `${nodePath} ${targetScript}`;
 
   const serviceContent = `[Unit]
 Description=Brain Harness Gateway
@@ -473,8 +546,8 @@ WorkingDirectory=${PROJECT_ROOT}
 ExecStart=${execStart}
 Restart=always
 RestartSec=5
-StandardOutput=append:${path.join(logDir, 'gateway.log')}
-StandardError=append:${path.join(logDir, 'gateway-error.log')}
+StandardOutput=append:${LOG_FILE}
+StandardError=append:${ERROR_LOG_FILE}
 Environment=NODE_ENV=production
 
 [Install]
@@ -501,11 +574,9 @@ WantedBy=multi-user.target
 async function installNSSMService() {
   const nssmPath = path.resolve(PROJECT_ROOT, 'tools', 'nssm.exe');
   const nodePath = process.execPath;
-
-  // 💡 여기도 마찬가지로 서비스가 직접 코어 스크립트를 바라보게 설정합니다.
   const targetScript = GATEWAY_ENTRY;
-  const logDir = path.join(os.homedir(), '.brain-harness-gateway', 'logs');
-  fs.mkdirSync(logDir, { recursive: true });
+
+  fs.mkdirSync(GATEWAY_DATA_DIR, { recursive: true });
 
   if (!fs.existsSync(nssmPath)) {
     console.error('❌ NSSM not found. Place at: tools/nssm.exe');
@@ -513,8 +584,7 @@ async function installNSSMService() {
   }
 
   try {
-    const isTs = targetScript.endsWith('.ts');
-    const appParams = isTs ? `--import tsx "${targetScript}"` : `"${targetScript}"`;
+    const appParams = `"${targetScript}"`;
 
     let serviceAlreadyInstalled = false;
     try {
@@ -537,11 +607,11 @@ async function installNSSMService() {
       { stdio: 'inherit' },
     );
     execSync(
-      `"${nssmPath}" set ${SERVICE_NAME} AppStdout "${path.join(logDir, 'gateway.log')}"`,
+      `"${nssmPath}" set ${SERVICE_NAME} AppStdout "${LOG_FILE}"`,
       { stdio: 'inherit' },
     );
     execSync(
-      `"${nssmPath}" set ${SERVICE_NAME} AppStderr "${path.join(logDir, 'gateway-error.log')}"`,
+      `"${nssmPath}" set ${SERVICE_NAME} AppStderr "${ERROR_LOG_FILE}"`,
       { stdio: 'inherit' },
     );
     execSync(`"${nssmPath}" set ${SERVICE_NAME} AppRotateFiles 1`, {
@@ -561,17 +631,16 @@ async function installNSSMService() {
     process.exit(1);
   }
 }
+
 /**
  * 현재 프로세스가 관리자 권한을 가지고 있는지 확인
  */
 function isAdmin() {
   const platform = os.platform();
   if (platform === 'linux' || platform === 'darwin') {
-    // UID가 0이면 root(관리자) 권한입니다.
     return process.getuid && process.getuid() === 0;
   } else if (platform === 'win32') {
     try {
-      // Windows에서는 관리자 권한이 없으면 net session 명령이 실패합니다.
       execSync('net session', { stdio: 'ignore' });
       return true;
     } catch {
@@ -586,19 +655,9 @@ function isAdmin() {
  */
 function elevateWindows(args) {
   const nodePath = process.execPath;
-
-  // 💡 핵심 수정: process.argv[1] 대신 __filename을 사용하여
-  // 글로벌 CLI 환경에서도 실제 run_gateway.js의 절대 경로를 참조하도록 합니다.
   const scriptPath = __filename;
-
-  // 모든 인자를 배열화
   const allArgs = [scriptPath, ...args];
-
-  // PowerShell 배열 문법 @('인자1', '인자2') 형태로 안전하게 매핑
   const psArgsArray = `@(${allArgs.map((arg) => `'${arg.replace(/'/g, "''")}'`).join(', ')})`;
-
-  // 💡 문제 추적을 위해 새 창이 뜨고 에러가 나더라도 바로 닫히지 않도록
-  // PowerShell의 -NoExit 옵션을 임시로 주거나, 안전하게 명령어 구조를 전달합니다.
   const psCommand = `Start-Process -FilePath '${nodePath}' -ArgumentList ${psArgsArray} -Verb RunAs`;
 
   try {
@@ -606,40 +665,55 @@ function elevateWindows(args) {
       stdio: 'inherit',
     });
     process.exit(0);
-  } catch (e) {
+  } catch {
     console.error('❌ 관리자 권한 승인이 거부되었거나 실패했습니다.');
     process.exit(1);
   }
 }
 
-const command = process.argv[2] || 'start';
+// 'brain gateway <cmd>' 원샷 CLI 호출과 'node scripts/run_gateway.js <cmd>' 직접 호출 모두 지원
+const rawArg2 = (process.argv[2] || '').toLowerCase();
+const isCliSubcommand = rawArg2 === 'gateway';
+const command = ((isCliSubcommand ? process.argv[3] : process.argv[2]) || 'start').toLowerCase();
+const extraArgs = isCliSubcommand ? process.argv.slice(4) : process.argv.slice(3);
 
 switch (command) {
   case 'start':
-    startGateway().catch(() => process.exit(1));
-    break;
-  case 'stop':
-    stopGateway().catch(() => process.exit(1)); // async 대응
-    break;
-  case 'restart':
-    stopGateway().then(() => {
-      setTimeout(() => {
-        startGateway().catch(() => process.exit(1));
-      }, 2500);
+    startGateway().catch((err) => {
+      console.error('Failed to start gateway:', err.message);
+      process.exit(1);
     });
     break;
+  case 'stop':
+    stopGateway().catch((err) => {
+      console.error('Failed to stop gateway:', err.message);
+      process.exit(1);
+    });
+    break;
+  case 'restart':
+  case 'reload':
+    stopGateway()
+      .then(() => startGateway())
+      .catch((err) => {
+        console.error('Failed to restart gateway:', err.message);
+        process.exit(1);
+      });
+    break;
   case 'status':
-    statusGateway();
+    statusGateway().catch((err) => {
+      console.error('Failed to check gateway status:', err.message);
+      process.exit(1);
+    });
     break;
   case 'startup':
-    cmdStartup(process.argv.slice(3)).catch(() => process.exit(1));
+    cmdStartup(extraArgs).catch(() => process.exit(1));
     break;
-  case 'shutdown': // 서비스 완전 제거 메뉴 추가
+  case 'shutdown':
     cmdShutdown().catch(() => process.exit(1));
     break;
   default:
     console.log(
-      'Usage: node run_gateway.js [start|stop|restart|status|startup|shutdown]',
+      'Usage: brain gateway [start|stop|restart|status|startup|shutdown]',
     );
     process.exit(1);
 }

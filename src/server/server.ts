@@ -264,6 +264,22 @@ export class BrainServer {
 
     // GET /v1/gateway/status (게이트웨이 및 전체 런타임 상태)
     if (pathname === '/v1/gateway/status' && method === 'GET') {
+      const GateStoreMod = require('../gateway/gateStore');
+      const GateStore = GateStoreMod.GateStore || GateStoreMod.default || GateStoreMod;
+      const PATHS = require('../infra/paths').default || require('../infra/paths');
+      let gatesSummary = { total: 0, pending: 0 };
+      try {
+        const store = new GateStore({ dataDir: PATHS.gateway });
+        try {
+          gatesSummary = {
+            total: store.list().length,
+            pending: store.list('pending').length,
+          };
+        } finally {
+          store.close();
+        }
+      } catch (_) {}
+
       this.sendJson(res, 200, {
         success: true,
         runtime: {
@@ -278,7 +294,26 @@ export class BrainServer {
         profiles: runner.listProfiles().map((p: any) => p.profileId),
         skillsCount: runner.listSkills().length,
         assistant: assistant.getStatus(),
+        gates: gatesSummary,
       });
+      return;
+    }
+
+    // GET /v1/gateway/gates (배포 게이트 목록 조회)
+    if (pathname === '/v1/gateway/gates' && method === 'GET') {
+      const GateStoreMod = require('../gateway/gateStore');
+      const GateStore = GateStoreMod.GateStore || GateStoreMod.default || GateStoreMod;
+      const PATHS = require('../infra/paths').default || require('../infra/paths');
+      const store = new GateStore({ dataDir: PATHS.gateway });
+      try {
+        const statusFilter = parsedUrl.query?.status as string | undefined;
+        this.sendJson(res, 200, {
+          success: true,
+          gates: store.list(statusFilter),
+        });
+      } finally {
+        store.close();
+      }
       return;
     }
 
@@ -524,8 +559,7 @@ export class BrainServer {
 }
 
 if (require.main === module) {
-  const port = Number(process.env.PORT) || 3000;
-  const server = new BrainServer(port);
+  const server = new BrainServer();
   server.start().catch((err) => {
     console.error('Failed to start server:', err);
     process.exit(1);

@@ -2,6 +2,7 @@
 // Modular Slash Command Dispatcher for Brain CLI, Web Gateway, and Telegram Channels
 
 import config from '../../infra/config';
+import PATHS from '../../infra/paths';
 import modelManager from '../../models';
 import contextManager from '../context/context';
 import orchestrator from '../skills/orchestrator';
@@ -1490,6 +1491,65 @@ export async function executeSlashCommand(
       output: `ℹ️ '/persona'는 최신 v2 아키텍처에서 '/profile' 및 '/plan'으로 통합되었습니다.\n• 프로파일 목록: /profile list\n• 프로파일 전환: /profile <id>\n• 계획 모드 토글: /plan`,
       stats: { apiCalls: 0, tokens: 0 },
     };
+  }
+
+  // 12-B. /gate (배포 게이트 및 게이트웨이 제어)
+  if (cmd === '/gate') {
+    const GateStoreMod = require('../../gateway/gateStore');
+    const GateStore = GateStoreMod.GateStore || GateStoreMod.default || GateStoreMod;
+    const store = new GateStore({ dataDir: PATHS.gateway });
+    try {
+      const sub = (args[0] || 'list').toLowerCase();
+      if (sub === 'list' || sub === 'ls') {
+        const statusFilter = args[1] ? args[1].toLowerCase() : undefined;
+        const gates = store.list(statusFilter);
+        if (gates.length === 0) {
+          return { output: 'No gates found.', stats: { apiCalls: 0, tokens: 0 } };
+        }
+        const rows = gates
+          .map((g: any) => `• ${g.gateId} [${g.status}] - ${g.pipelineName || '-'}/${g.stageName || '-'}`)
+          .join('\n');
+        return {
+          output: `=== 🚦 Harness Deployment Gates (${gates.length}) ===\n${rows}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      if (sub === 'status' || sub === 'info') {
+        const gateId = args[1];
+        if (!gateId) {
+          return { output: 'Usage: /gate status <gateId>', stats: { apiCalls: 0, tokens: 0 } };
+        }
+        try {
+          const gate = store.read(gateId);
+          return {
+            output: `Gate [${gateId}] Status: ${gate.status}\n• Pipeline: ${gate.pipelineName || '-'} / Stage: ${gate.stageName || '-'}\n• Updated: ${gate.updatedAt || '-'}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        } catch {
+          return { output: `Gate ${gateId} not found.`, stats: { apiCalls: 0, tokens: 0 } };
+        }
+      }
+
+      if (sub === 'delete' || sub === 'del') {
+        const gateId = args[1];
+        if (!gateId) {
+          return { output: 'Usage: /gate delete <gateId>', stats: { apiCalls: 0, tokens: 0 } };
+        }
+        const deleted = store.delete(gateId);
+        return {
+          output: deleted ? `🗑️ Gate [${gateId}] deleted.` : `Gate ${gateId} not found.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      return {
+        output: 'Usage: /gate [list|status <id>|delete <id>]',
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    } finally {
+      store.close();
+    }
   }
 
   // 13. /help

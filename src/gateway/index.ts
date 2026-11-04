@@ -31,6 +31,7 @@ export class HarnessGateway {
   private _options: HarnessGatewayOptions;
   public _ipcSocketPath: string;
   private _hitlHandler?: (approved: boolean, interruptId: string, userName: string, chatId: string | number) => Promise<any>;
+  private _stopHandler?: () => Promise<void> | void;
 
   constructor(options: HarnessGatewayOptions = {}) {
     this.store = new GateStore({ dataDir: options.dataDir });
@@ -43,7 +44,7 @@ export class HarnessGateway {
 
     // 크로스 플랫폼 IPC 주소 설정 (Windows: Named Pipe, POSIX: Unix Domain Socket)
     if (process.platform === 'win32') {
-      this._ipcSocketPath = '\\\\.\\pipe\\harness-gateway-sock';
+      this._ipcSocketPath = options.ipcSocket || '\\\\.\\pipe\\harness-gateway-sock';
     } else {
       this._ipcSocketPath =
         options.ipcSocket ||
@@ -221,7 +222,16 @@ export class HarnessGateway {
         case 'stop':
           response = { success: true, message: 'Shutting down...' };
           socket.write(JSON.stringify(response) + '\n');
-          setTimeout(() => process.exit(0), 100);
+          setTimeout(async () => {
+            try {
+              if (this._stopHandler) {
+                await this._stopHandler();
+              } else {
+                await this.close();
+              }
+            } catch (_) {}
+            process.exit(0);
+          }, 100);
           return;
         default:
           response = {
@@ -369,7 +379,11 @@ Awaiting approval...`;
   }
 
   getGateStatus(gateId: string): GateRecord | null {
-    return this.store.read(gateId);
+    try {
+      return this.store.read(gateId);
+    } catch {
+      return null;
+    }
   }
 
   listGates(status?: string): GateRecord[] {
@@ -386,6 +400,10 @@ Awaiting approval...`;
 
   setHitlHandler(handler: (approved: boolean, interruptId: string, userName: string, chatId: string | number) => Promise<any>): void {
     this._hitlHandler = handler;
+  }
+
+  setStopHandler(handler: () => Promise<void> | void): void {
+    this._stopHandler = handler;
   }
 
   async handleTelegramCallback(callback: any): Promise<any> {
