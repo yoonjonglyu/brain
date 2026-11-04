@@ -184,36 +184,64 @@ export function moveFileAsync(src: string, dest: string): Promise<{ success: boo
 }
 
 /**
- * Recursively search for files matching a pattern or substring within directory.
+ * Recursively search for files and directories matching a pattern or substring within directory.
+ * EPERM/EACCES 내성, 디렉터리 검색 지원, 최대 탐색 깊이/파일 수 안전 상한 적용
  */
 export function findFilesAsync(pattern?: string, dirPath: string = '.'): Promise<any> {
   return new Promise((resolve, reject) => {
     try {
       const root = assertSafePath(dirPath);
-      const results: Array<{ path: string; name: string; sizeBytes: number }> = [];
+      const results: Array<{ path: string; name: string; type: 'file' | 'dir'; sizeBytes?: number }> = [];
       const regex = pattern ? new RegExp(pattern.replace(/\*/g, '.*'), 'i') : null;
+      const MAX_SEARCH_DEPTH = 6;
+      const MAX_TOTAL_ENTRIES = 2000;
+      let searchedCount = 0;
 
-      function walk(currentDir: string) {
-        const entries = fs.readdirSync(currentDir, { withFileTypes: true });
+      function walk(currentDir: string, currentDepth: number) {
+        if (currentDepth > MAX_SEARCH_DEPTH || searchedCount > MAX_TOTAL_ENTRIES) return;
+        let entries: fs.Dirent[] = [];
+        try {
+          entries = fs.readdirSync(currentDir, { withFileTypes: true });
+        } catch (_) {
+          // EPERM, EACCES 등 권한 없는 시스템 폴더($RECYCLE.BIN 등)는 안전하게 통과
+          return;
+        }
+
         for (const entry of entries) {
-          if (entry.name === 'node_modules' || entry.name === '.git') continue;
+          searchedCount++;
+          if (
+            entry.name === 'node_modules' ||
+            entry.name === '.git' ||
+            entry.name.startsWith('$') ||
+            entry.name === 'System Volume Information'
+          ) {
+            continue;
+          }
+
           const full = path.join(currentDir, entry.name);
           const rel = path.relative(pathGuard.getWorkspaceRoot(), full).replace(/\\/g, '/');
-          if (entry.isDirectory()) {
-            walk(full);
-          } else {
-            if (!regex || regex.test(entry.name) || regex.test(rel)) {
-              results.push({
-                path: rel,
-                name: entry.name,
-                sizeBytes: fs.statSync(full).size,
-              });
+          const isDir = entry.isDirectory();
+
+          if (!regex || regex.test(entry.name) || regex.test(rel)) {
+            let size = 0;
+            if (!isDir) {
+              try { size = fs.statSync(full).size; } catch (_) {}
             }
+            results.push({
+              path: rel,
+              name: entry.name,
+              type: isDir ? 'dir' : 'file',
+              sizeBytes: isDir ? undefined : size,
+            });
+          }
+
+          if (isDir) {
+            walk(full, currentDepth + 1);
           }
         }
       }
 
-      walk(root);
+      walk(root, 1);
       const MAX_FILES = 25;
       const totalCount = results.length;
       const cappedFiles = results.slice(0, MAX_FILES);

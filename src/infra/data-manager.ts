@@ -314,13 +314,25 @@ export class DataManager {
   }
 
   /**
-   * 최근 N분 동안 발생한 에러 건수 및 주요 에러 목록 조회 (선제적 상황 인지 센서용)
+   * 최근 N분 동안 발생한 시스템 내부 에러 건수 및 주요 에러 목록 조회 (선제적 상황 인지 센서용)
+   * 일시적인 외부 LLM API 쿼터(429) 및 일시적 서버 오류(500)는 센서 경보 스팸 방지를 위해 필터링
    */
   getRecentErrorRate(sinceMinutes: number = 15): { errorCount: number; errors: LogEntry[] } {
-    const errors = this.queryLogs({ level: 'error', limit: 30, sinceMinutes });
+    const rawErrors = this.queryLogs({ level: 'error', limit: 50, sinceMinutes });
+    const systemErrors = rawErrors.filter((e) => {
+      const msg = String(e.message || '');
+      const isExternalApiQuotaOrTemp =
+        msg.includes('429') ||
+        msg.includes('RESOURCE_EXHAUSTED') ||
+        msg.includes('rate-limits') ||
+        msg.includes('Internal error encountered') ||
+        msg.includes('quota');
+      return !isExternalApiQuotaOrTemp;
+    });
+
     return {
-      errorCount: errors.length,
-      errors,
+      errorCount: systemErrors.length,
+      errors: systemErrors.slice(0, 30),
     };
   }
 }

@@ -118,9 +118,10 @@ export class ContextRouter {
     };
 
     // ── Tier 2 판별 (Agentic Deep Mode) ───────────────────────────────────
-    // 플랜 키워드/태그([plan], [플랜], plan:), 활성 작업(activeTask), 명시적 Tier 2, 또는 iteration이 길어지는 복합 작업
+    // 플랜 키워드/태그([plan], [플랜], plan:), 활성 작업(activeTask), 명시적 Tier 2
+    // 주의: iteration >= 3 이라는 이유만으로 단순 도구 질의를 Tier 2로 강제 승격하지 않음 (토큰 폭증 방지)
     const isPlanRequest = Boolean(flags.plan) || session?.context?.activeTask === true || explicitTier === 2;
-    if (isPlanRequest || iteration >= 3) {
+    if (isPlanRequest) {
       const coreAgenticSkills = candidateSkills.filter((s) => !['task', 'cron', 'skill'].includes(s));
       const matchedExtra = this._selectSkillsByKeywords(text, candidateSkills, session);
       const tier2Active = Array.from(new Set([...coreAgenticSkills, ...matchedExtra]));

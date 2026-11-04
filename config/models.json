@@ -50,7 +50,7 @@
       "tier": 2,
       "temperature": 0.7,
       "contextWindow": 262144,
-      "fallback": "gemma-4-31b",
+      "fallback": "gemini-2.5-flash",
       "pricing": {
         "inputPer1M": 0.03,
         "outputPer1M": 0.08
@@ -62,7 +62,7 @@
       "tier": 1,
       "temperature": 0.5,
       "contextWindow": 262144,
-      "fallback": "gemma-4-26b",
+      "fallback": "gemini-2.5-flash",
       "pricing": {
         "inputPer1M": 0.04,
         "outputPer1M": 0.1

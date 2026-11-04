@@ -169,12 +169,22 @@ export const shell = {
   },
 
   /**
-   * Inspect task status and recent logs.
+   * Inspect task status and recent logs with adaptive smart wait (Long-Polling).
    */
-  async getTaskStatusAsync(taskId: string): Promise<any> {
+  async getTaskStatusAsync(taskId: string, waitMs: number = 0): Promise<any> {
     const task = taskRegistry.get(taskId);
     if (!task) {
       return { success: false, error: `Task ${taskId} not found` };
+    }
+
+    // waitMs가 명시된 경우에만 완료 여부를 기다림
+    if (task.status === 'running' && waitMs > 0) {
+      const checkInterval = 100;
+      const maxWait = Math.min(Math.max(waitMs, 100), 5000);
+      const start = Date.now();
+      while (task.status === 'running' && Date.now() - start < maxWait) {
+        await new Promise((r) => setTimeout(r, checkInterval));
+      }
     }
 
     const recentLogs = task.logs

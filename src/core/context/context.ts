@@ -62,6 +62,12 @@ export class ContextManager {
     // 역할/프로파일/모델 관련 필드명 정규화 (role ← currentRole, model ← activeModel)
     if (!ctx.role) ctx.role = ctx.currentRole || 'developer';
     if (!ctx.model) ctx.model = ctx.activeModel || (require('../../models').defaultModelId || 'gemma-4-26b');
+    // 레거시 모델 ID 정규화 (gemma4-26b -> gemma-4-26b)
+    if (ctx.model === 'gemma4-26b') ctx.model = 'gemma-4-26b';
+    if (ctx.model === 'gemma4-31b') ctx.model = 'gemma-4-31b';
+    if (ctx.activeModel === 'gemma4-26b') ctx.activeModel = 'gemma-4-26b';
+    if (ctx.activeModel === 'gemma4-31b') ctx.activeModel = 'gemma-4-31b';
+
     if (ctx.template === undefined) ctx.template = ctx.currentTemplate !== undefined ? ctx.currentTemplate : 'code-edit';
     if (ctx.activeTask === undefined) ctx.activeTask = false;
 

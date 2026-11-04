@@ -11,6 +11,7 @@ export class ModelManager {
   public modelSettings: Record<string, any>;
   public registryPath: string;
   public failureCounts: Map<string, number>;
+  public circuitCooldowns: Map<string, number>;
   public defaultModelId: string;
   public activeModelId: string;
   public stages: Record<string, string>;
@@ -23,6 +24,7 @@ export class ModelManager {
     this.modelSettings = {};
     this.registryPath = PATHS.models;
     this.failureCounts = new Map(); // For circuit breaker
+    this.circuitCooldowns = new Map(); // Cooldown timestamp for circuit breaker
     this.defaultModelId = 'gemma-4-26b';
     this.activeModelId = 'gemma-4-26b';
     this.stages = {};
@@ -599,83 +601,147 @@ export class ModelManager {
     return this.modelSettings[id] || { contextWindow: 32768 };
   }
 
-  /**
-   * 모델 실행 및 장애 복구망(Fallback Mesh) 가동
-   */
-  async generate(prompt: string, options: any = { system: '', config: {}, modelOverride: null }) {
-    const primaryId = options.modelOverride || this.activeModelId;
-    const fallbackId = this.modelSettings[primaryId]?.fallback || this.defaultModelId;
+  normalizeModelId(modelId?: string | null): string {
+    if (!modelId || typeof modelId !== 'string') return this.activeModelId || this.defaultModelId;
+    const clean = modelId.trim();
+    const aliasMap: Record<string, string> = {
+      'gemma4-26b': 'gemma-4-26b',
+      'gemma4-31b': 'gemma-4-31b',
+      'gemini-flash': 'gemini-3.8-flash',
+      'gemini-pro': 'gemini-3.1-pro',
+      'claude-sonnet': 'openrouter/claude-sonnet-5.5',
+    };
+    const mapped = aliasMap[clean.toLowerCase()] || clean;
+    if (this.models.has(mapped)) return mapped;
+    return clean;
+  }
 
-    const startTime = Date.now();
-    let currentModelId = primaryId;
-
-    // 1차 호출 (Primary)
-    try {
-      const result = await this._invokeModel(currentModelId, prompt, options);
-      this._recordSuccess(currentModelId, Date.now() - startTime);
-      return result;
-    } catch (primaryErr: any) {
-      logger.warn(`[ModelManager] Primary model [${currentModelId}] failed: ${primaryErr.message}. Checking fallback.`);
-      this._recordFailure(currentModelId);
-
-      // 폴백 모델 존재 시 2차 호출 (Secondary)
-      if (fallbackId && fallbackId !== currentModelId && this.models.has(fallbackId)) {
-        logger.info(`[ModelManager] Falling back to secondary model: [${fallbackId}]`);
-        logger.recordMetrics('model_fallback');
-        try {
-          const result = await this._invokeModel(fallbackId, prompt, options);
-          this._recordSuccess(fallbackId, Date.now() - startTime);
-          return result;
-        } catch (fallbackErr: any) {
-          logger.error(`[ModelManager] Fallback model [${fallbackId}] also failed: ${fallbackErr.message}`);
-          throw fallbackErr;
-        }
-      }
-
-      throw primaryErr;
+  isCircuitOpen(modelId: string): boolean {
+    const cooldownUntil = this.circuitCooldowns.get(modelId);
+    if (!cooldownUntil) return false;
+    if (Date.now() < cooldownUntil) {
+      return true;
     }
+    this.circuitCooldowns.delete(modelId);
+    this.failureCounts.set(modelId, 0);
+    return false;
   }
 
   /**
-   * 실시간 스트리밍 생성 (Fallback 지원)
+   * 모델 실행 및 다단 장애 복구망(Multi-Hop Fallback Mesh) 가동
+   */
+  async generate(prompt: string, options: any = { system: '', config: {}, modelOverride: null }) {
+    const requestedId = this.normalizeModelId(options.modelOverride || this.activeModelId);
+    const candidateChain: string[] = [];
+
+    // 1차 후보
+    if (!this.isCircuitOpen(requestedId)) {
+      candidateChain.push(requestedId);
+    } else {
+      logger.warn(`[ModelManager] Primary model [${requestedId}] is currently in circuit-breaker cooldown. Skipping to fallbacks.`);
+    }
+
+    // 2차/3차 폴백 체인 구성
+    const configuredFallback = this.modelSettings[requestedId]?.fallback;
+    if (configuredFallback) {
+      const normFb = this.normalizeModelId(configuredFallback);
+      if (!candidateChain.includes(normFb) && !this.isCircuitOpen(normFb) && this.models.has(normFb)) {
+        candidateChain.push(normFb);
+      }
+    }
+
+    // 안전망 후보 (gemini-2.5-flash, gemma-4-31b, default)
+    const safetyHops = ['gemini-2.5-flash', 'gemma-4-31b', this.defaultModelId];
+    for (const hop of safetyHops) {
+      const normHop = this.normalizeModelId(hop);
+      if (!candidateChain.includes(normHop) && !this.isCircuitOpen(normHop) && this.models.has(normHop)) {
+        candidateChain.push(normHop);
+      }
+    }
+
+    if (candidateChain.length === 0) {
+      // 모든 서킷이 차단된 경우 최후 수단으로 기본 모델 강제 시도
+      candidateChain.push(this.defaultModelId);
+    }
+
+    let lastError: any = null;
+    for (let i = 0; i < candidateChain.length; i++) {
+      const currentModelId = candidateChain[i];
+      const startTime = Date.now();
+      try {
+        if (i > 0) {
+          logger.info(`[ModelManager] Fallback hop ${i}/${candidateChain.length - 1} calling model: [${currentModelId}]`);
+          logger.recordMetrics('model_fallback');
+        }
+        const result = await this._invokeModel(currentModelId, prompt, options);
+        this._recordSuccess(currentModelId, Date.now() - startTime);
+        return result;
+      } catch (err: any) {
+        lastError = err;
+        this._recordFailure(currentModelId);
+        logger.warn(`[ModelManager] Model [${currentModelId}] failed (hop ${i + 1}/${candidateChain.length}): ${err.message}`);
+      }
+    }
+
+    throw lastError;
+  }
+
+  /**
+   * 실시간 스트리밍 생성 (Multi-Hop Fallback 지원)
    */
   async generateStream(prompt: string, options: any = { system: '', config: {}, modelOverride: null, signal: null }, onChunk: any = null) {
-    const primaryId = options.modelOverride || this.activeModelId;
-    const fallbackId = this.modelSettings[primaryId]?.fallback || this.defaultModelId;
-    const startTime = Date.now();
+    const requestedId = this.normalizeModelId(options.modelOverride || this.activeModelId);
+    const candidateChain: string[] = [];
 
-    try {
-      const provider = this.models.get(primaryId);
-      if (!provider) throw new Error(`Model [${primaryId}] missing.`);
-      
-      if (typeof provider.generateStream === 'function') {
-        const result = await provider.generateStream(prompt, options, onChunk);
-        this._recordSuccess(primaryId, Date.now() - startTime);
-        return result;
-      }
-      // 스트리밍 미지원 프로바이더의 경우 일반 생성 후 단일 청크 발송
-      const text = await this._invokeModel(primaryId, prompt, options);
-      if (typeof onChunk === 'function') (onChunk as any)(text);
-      this._recordSuccess(primaryId, Date.now() - startTime);
-      return { text, modelId: primaryId, metrics: { durationMs: Date.now() - startTime } };
-    } catch (primaryErr: any) {
-      logger.warn(`[ModelManager] Stream failed on [${primaryId}]: ${primaryErr.message}`);
-      this._recordFailure(primaryId);
-
-      if (fallbackId && fallbackId !== primaryId && this.models.has(fallbackId)) {
-        logger.info(`[ModelManager] Falling back stream to: [${fallbackId}]`);
-        logger.recordMetrics('model_fallback');
-        const fallbackProvider = this.models.get(fallbackId);
-        if (typeof fallbackProvider.generateStream === 'function') {
-          return await fallbackProvider.generateStream(prompt, options, onChunk);
-        }
-        const text = await this._invokeModel(fallbackId, prompt, options);
-        if (typeof onChunk === 'function') (onChunk as any)(text);
-        return { text, modelId: fallbackId, metrics: { durationMs: Date.now() - startTime } };
-      }
-
-      throw primaryErr;
+    if (!this.isCircuitOpen(requestedId)) {
+      candidateChain.push(requestedId);
     }
+    const configuredFallback = this.modelSettings[requestedId]?.fallback;
+    if (configuredFallback) {
+      const normFb = this.normalizeModelId(configuredFallback);
+      if (!candidateChain.includes(normFb) && !this.isCircuitOpen(normFb) && this.models.has(normFb)) {
+        candidateChain.push(normFb);
+      }
+    }
+    const safetyHops = ['gemini-2.5-flash', 'gemma-4-31b', this.defaultModelId];
+    for (const hop of safetyHops) {
+      const normHop = this.normalizeModelId(hop);
+      if (!candidateChain.includes(normHop) && !this.isCircuitOpen(normHop) && this.models.has(normHop)) {
+        candidateChain.push(normHop);
+      }
+    }
+    if (candidateChain.length === 0) {
+      candidateChain.push(this.defaultModelId);
+    }
+
+    let lastError: any = null;
+    for (let i = 0; i < candidateChain.length; i++) {
+      const currentModelId = candidateChain[i];
+      const startTime = Date.now();
+      try {
+        const provider = this.models.get(currentModelId);
+        if (!provider) throw new Error(`Model [${currentModelId}] missing.`);
+        if (i > 0) {
+          logger.info(`[ModelManager] Fallback stream hop ${i}/${candidateChain.length - 1}: [${currentModelId}]`);
+          logger.recordMetrics('model_fallback');
+        }
+        if (typeof provider.generateStream === 'function') {
+          const result = await provider.generateStream(prompt, options, onChunk);
+          this._recordSuccess(currentModelId, Date.now() - startTime);
+          return result;
+        }
+        const text = await this._invokeModel(currentModelId, prompt, options);
+        if (typeof onChunk === 'function') (onChunk as any)(text);
+        this._recordSuccess(currentModelId, Date.now() - startTime);
+        return { text, modelId: currentModelId, metrics: { durationMs: Date.now() - startTime } };
+      } catch (err: any) {
+        lastError = err;
+        this._recordFailure(currentModelId);
+        logger.warn(`[ModelManager] Stream failed on [${currentModelId}]: ${err.message}`);
+      }
+    }
+
+    throw lastError;
   }
 
   listModels() {
@@ -728,14 +794,17 @@ export class ModelManager {
 
   _recordSuccess(modelId: string, durationMs: number) {
     this.failureCounts.set(modelId, 0);
+    this.circuitCooldowns.delete(modelId);
     logger.recordMetrics('turn_duration', durationMs);
   }
 
   _recordFailure(modelId: string) {
     const count = (this.failureCounts.get(modelId) || 0) + 1;
     this.failureCounts.set(modelId, count);
-    if (count >= 3) {
-      logger.warn(`[ModelManager] Circuit Breaker Warning: Model [${modelId}] failed ${count} consecutive times.`);
+    if (count >= 2) {
+      const cooldownMs = 60000; // 60초 쿨다운
+      this.circuitCooldowns.set(modelId, Date.now() + cooldownMs);
+      logger.warn(`[ModelManager] Circuit Breaker OPEN: Model [${modelId}] failed ${count} consecutive times. Cooldown for ${cooldownMs / 1000}s.`);
       logger.recordMetrics('circuit_breaker', 'OPEN');
     }
   }

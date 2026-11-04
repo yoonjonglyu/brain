@@ -237,11 +237,11 @@ export class PromptBook {
 
     const template = (!plan.activeSkill && plan.includeTemplate !== false) ? rawTemplate : '';
 
-    // 4.5 표준 SKILL.md 활성 지침 및 생태계 카탈로그 빌드
+    // 4.5 표준 SKILL.md 활성 지침 및 생태계 카탈로그 빌드 (iteration > 0 델타 모드 시 카탈로그 생략)
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const skillLoader = require('../core/skills/skill-loader');
     let activeSkillXml = '';
-    if (plan.activeSkill && plan.includeTemplate !== false) {
+    if (plan.activeSkill && plan.includeTemplate !== false && (options.iteration || 0) === 0) {
       activeSkillXml = [
         `  <active_skill name="${escapeXml(plan.activeSkill.name)}" version="${escapeXml(plan.activeSkill.version || '1.0.0')}">`,
         `    <description>${escapeXml(plan.activeSkill.description || '')}</description>`,
@@ -252,13 +252,13 @@ export class PromptBook {
       ].join('\n');
     }
 
-    const skillCatalogXml = (plan.tier > 0) ? skillLoader.buildCatalogXml(plan.activeSkill?.name) : '';
+    const skillCatalogXml = (plan.tier > 0 && (options.iteration || 0) === 0) ? skillLoader.buildCatalogXml(plan.activeSkill?.name) : '';
 
-    // 4.6 Google Research Harness² 도메인 실증 교훈 자동 주입 (최근 핵심 2개로 Soft-Budget 최적화)
+    // 4.6 Google Research Harness² 도메인 실증 교훈 자동 주입 (iteration === 0 일 때만 주입)
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const domainLibrary = require('../core/memory/domain-library');
     const targetDomain = domainLibrary.detectDomain(userInput);
-    const domainLessonsXml = (plan.tier > 0) ? domainLibrary.buildXmlGuidance(targetDomain, 2) : '';
+    const domainLessonsXml = (plan.tier > 0 && (options.iteration || 0) === 0) ? domainLibrary.buildXmlGuidance(targetDomain, 2) : '';
 
     // 4.7 캐릭터 및 프로파일 제약사항/시나리오 빌드
     // eslint-disable-next-line @typescript-eslint/no-var-requires
