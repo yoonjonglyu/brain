@@ -982,6 +982,15 @@ export class AssistantEngine {
         deliveryMessage = `📋 [비서 업무 보고: ${task.title}]\n\n${cleanSummary}`;
       }
 
+      if (
+        (process.env.NODE_ENV === 'test' && process.env.BRAIN_ALLOW_TEST_DELIVERY !== '1') ||
+        target === 'telegram:test_chat' ||
+        target === 'telegram:mock'
+      ) {
+        logger.info(`[Assistant Worker] [Test Mode] Simulated delivery to '${target}' for task [${task.id}]`);
+        return true;
+      }
+
       if (target.startsWith('telegram')) {
         let chatId: string | undefined;
         if (target.includes(':')) {

@@ -14,6 +14,7 @@ import stateManager from '../src/infra/state';
 async function runTests() {
   console.log('🧪 [Test Suite] Starting 24/7 Secretary, Cronjob Engine & Agent Tools Verification...\n');
 
+  process.env.NODE_ENV = 'test';
   const tempDir = path.join(__dirname, '..', '.brain', 'scratch', 'test_assistant_cron');
   if (fs.existsSync(tempDir)) fs.rmSync(tempDir, { recursive: true, force: true });
   fs.mkdirSync(tempDir, { recursive: true });
@@ -27,6 +28,7 @@ async function runTests() {
   };
   engine.runner = mockRunner;
   const assistant = require('../src/core/tasks/assistant');
+  assistant.dataDir = tempDir;
   assistant.runner = mockRunner;
 
   // ── 1. Cron Utils Verification ───────────────────────────────────────────
@@ -50,13 +52,13 @@ async function runTests() {
     name: 'daily-system-audit',
     schedule: '0 8 * * *',
     prompt: 'Audit all files and logs',
-    deliver: 'telegram:8091068428',
+    deliver: 'telegram:test_chat',
     profileId: 'developer',
   });
 
   assert.strictEqual(cronTask.status, 'pending');
   assert.strictEqual(cronTask.cron, '0 8 * * *');
-  assert.strictEqual(cronTask.deliver, 'telegram:8091068428');
+  assert.strictEqual(cronTask.deliver, 'telegram:test_chat');
   assert(new Date(cronTask.scheduledAt) > new Date(), 'Initial scheduledAt must be in the future');
 
   // 강제로 스케줄을 현재로 당겨서 1회 실행
@@ -124,7 +126,7 @@ async function runTests() {
     'Summarize commits from yesterday',
     undefined,
     false,
-    'telegram:8091068428'
+    'telegram:test_chat'
   );
   assert.strictEqual(cronRes.success, true);
   assert(cronRes.cronId && cronRes.cronId.startsWith('task-'));
@@ -163,7 +165,7 @@ async function runTests() {
   // /cron add
   const addCmdRes = await runner.handleSlashCommand(
     testSession,
-    '/cron add "0 8 * * *" "데일리 아키텍트 브리핑" | "전날 코드 커밋 요약" --deliver telegram:8091068428'
+    '/cron add "0 8 * * *" "데일리 아키텍트 브리핑" | "전날 코드 커밋 요약" --deliver telegram:test_chat'
   );
   assert(addCmdRes !== null);
   assert(addCmdRes.output.includes('크론잡 등록 완료'));
@@ -229,6 +231,7 @@ async function runTests() {
 
   // Clean temp
   engine.close();
+  assistant.close();
   fs.rmSync(tempDir, { recursive: true, force: true });
 
   console.log('\n🎉 [Success] All 24/7 Secretary, Cronjob Engine & Agent Tools tests passed 100% cleanly!');
