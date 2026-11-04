@@ -180,12 +180,9 @@ export async function main(): Promise<void> {
         console.log(`\n[Gateway Runner] Received ${signal}, shutting down gateway...`);
         try {
           assistant.stopWorker();
-          if (gateway.Providers?.telegram) {
-            await gateway.Providers.telegram.stop();
-          }
-          if (gateway._ipcServer) {
-            gateway._ipcServer.close();
-          }
+          assistant.close();
+          await gateway.close();
+          stateManager.close();
         } catch (_) {}
         process.exit(0);
       };

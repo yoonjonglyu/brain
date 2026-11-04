@@ -140,10 +140,11 @@ export class GateStore {
           JSON.stringify(gate),
           now
         );
+        return;
       } catch (_) {}
     }
 
-    // Mirror to legacy file for backward compatibility
+    // Fallback to file only if SQLite is unavailable
     try {
       const filePath = path.join(this.gatesDir, `${gate.gateId}.json`);
       fs.writeFileSync(filePath, JSON.stringify(gate, null, 2));

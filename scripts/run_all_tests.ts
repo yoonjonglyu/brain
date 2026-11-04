@@ -43,10 +43,7 @@ if (fs.existsSync(configProfilesDir)) {
   }
 }
 
-// Seed empty tasks and chronicle
-fs.writeFileSync(path.join(SANDBOX_DIR, 'tasks', 'tasks.json'), '[]', 'utf8');
-fs.writeFileSync(path.join(SANDBOX_DIR, 'tasks', 'sensor_cooldown.json'), '{}', 'utf8');
-fs.writeFileSync(path.join(SANDBOX_DIR, 'agent', 'chronicle.json'), JSON.stringify({ entries: [], updatedAt: new Date().toISOString() }), 'utf8');
+// Legacy JSON seeding removed: SQLite WAL engines (tasks.db, profiles.db, chronicle.db, sessions.db, domain_library.db, gates.db) initialize schemas automatically.
 
 // 3. Define the full comprehensive test suites (28 suites, 100% repository coverage)
 const TEST_SUITES = [

@@ -90,6 +90,11 @@ export class TaskStore {
 
       CREATE INDEX IF NOT EXISTS idx_briefings_timestamp
         ON briefings (timestamp DESC);
+
+      CREATE TABLE IF NOT EXISTS sensor_cooldowns (
+        hash_key TEXT PRIMARY KEY,
+        expires_at TEXT NOT NULL
+      );
     `);
   }
 
@@ -126,6 +131,19 @@ export class TaskStore {
           if (Array.isArray(briefings) && briefings.length > 0) {
             for (const b of briefings) {
               this.saveBriefing(b);
+            }
+          }
+        }
+      }
+
+      const cooldownJsonPath = path.join(path.dirname(this.dbPath), 'sensor_cooldown.json');
+      if (fs.existsSync(cooldownJsonPath)) {
+        const rawCd = fs.readFileSync(cooldownJsonPath, 'utf-8').trim();
+        if (rawCd) {
+          const cooldowns = JSON.parse(rawCd) as Record<string, string>;
+          for (const [k, exp] of Object.entries(cooldowns)) {
+            if (typeof exp === 'string') {
+              this.db.prepare('INSERT OR REPLACE INTO sensor_cooldowns (hash_key, expires_at) VALUES (?, ?)').run(k, exp);
             }
           }
         }
@@ -374,6 +392,23 @@ export class TaskStore {
       tokens: r.tokens || 0,
       timestamp: r.timestamp,
     }));
+  }
+
+  public isCoolingDown(hashKey: string): boolean {
+    if (!this.db) return false;
+    const row = this.db.prepare('SELECT expires_at FROM sensor_cooldowns WHERE hash_key = ?').get(hashKey) as { expires_at: string } | undefined;
+    if (!row) return false;
+    if (new Date(row.expires_at).getTime() > Date.now()) {
+      return true;
+    }
+    this.db.prepare('DELETE FROM sensor_cooldowns WHERE hash_key = ?').run(hashKey);
+    return false;
+  }
+
+  public markCooldown(hashKey: string, durationMs: number): void {
+    if (!this.db) return;
+    const expiresAt = new Date(Date.now() + durationMs).toISOString();
+    this.db.prepare('INSERT OR REPLACE INTO sensor_cooldowns (hash_key, expires_at) VALUES (?, ?)').run(hashKey, expiresAt);
   }
 
   public close(): void {

@@ -161,7 +161,7 @@ export class DomainLibrary {
   }
 
   /**
-   * 도메인 라이브러리를 SQLite와 파일에 영속화합니다.
+   * 도메인 라이브러리를 SQLite WAL 엔진에 영속화합니다.
    */
   saveDomain(domainName: string): void {
     const data = this.cache.get(domainName);
@@ -178,13 +178,6 @@ export class DomainLibrary {
       `).run(domainName, JSON.stringify(data), now);
     } catch (err: any) {
       logger.warn(`[DomainLibrary] SQLite save failed for [${domainName}]: ${err.message}`);
-    }
-
-    // Mirror to JSON for test/tool compatibility
-    const filePath = path.join(this.storageDir, `${domainName}.json`);
-    const success = writeJsonAtomic(filePath, data);
-    if (!success) {
-      logger.error(`[DomainLibrary] Failed to persist domain [${domainName}]`);
     }
   }
 

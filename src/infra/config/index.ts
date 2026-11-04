@@ -92,10 +92,13 @@ export class ConfigManager {
   }
 
   /**
-   * .env 파일에 환경 변수를 안전하게 기록/갱신
+   * .env 파일에 환경 변수를 안전하게 기록/갱신 (테스트 환경에서는 격리된 샌드박스 .env 사용)
    */
   updateEnvFile(envKey: string, envValue: string): boolean {
-    const envPath = PATHS.env;
+    const envPath =
+      process.env.BRAIN_DATA_DIR || process.env.NODE_ENV === 'test'
+        ? path.join(PATHS.data, '.env')
+        : PATHS.env;
     let content = '';
     if (fs.existsSync(envPath)) {
       content = fs.readFileSync(envPath, 'utf8');
@@ -119,6 +122,10 @@ export class ConfigManager {
       newLines.push(`${envKey}="${envValue}"`);
     }
 
+    const dir = path.dirname(envPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
     fs.writeFileSync(envPath, newLines.join('\n'), 'utf8');
     process.env[envKey] = envValue;
     return true;
@@ -160,8 +167,11 @@ export class ConfigManager {
     // 모델 매니저 재초기화
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const modelManager = require('../models');
-      modelManager.init();
+      const mod = require('../../models');
+      const modelManager = mod.default || mod;
+      if (modelManager && typeof modelManager.init === 'function') {
+        modelManager.init();
+      }
     } catch (_) {}
 
     return { provider: p, envKey: target.env };

@@ -32,10 +32,19 @@ const INITIAL_TEMPLATE = `# Brain Long-Term Project Memory
 `;
 
 export class LongTermMemory {
-  public memoryPath: string;
+  private _customPath: string | null = null;
+
+  get memoryPath(): string {
+    return this._customPath || PATHS.memories;
+  }
+  set memoryPath(val: string) {
+    this._customPath = val;
+  }
 
   constructor(customPath: string | null = null) {
-    this.memoryPath = customPath || DEFAULT_MEMORY_PATH;
+    if (customPath) {
+      this._customPath = customPath;
+    }
     this.ensureInitialized();
   }
 

@@ -20,8 +20,8 @@ export class BrainServer {
   public staticDir: string;
   public server: http.Server | null;
 
-  constructor(port: number = 3000) {
-    this.port = port;
+  constructor(port?: number) {
+    this.port = port || Number(process.env.PORT) || config.get('server.port', 3199) || 3000;
     this.staticDir = path.join(__dirname, 'web');
     this.server = null;
   }

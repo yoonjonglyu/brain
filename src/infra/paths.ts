@@ -42,7 +42,12 @@ export const PATHS = {
   brain: path.join(PROJECT_ROOT, '.brain'),
   scratch: path.join(PROJECT_ROOT, '.brain', 'scratch'),
   plans: path.join(PROJECT_ROOT, '.brain', 'plans'),
-  memories: path.join(PROJECT_ROOT, '.brain', 'memories.md'),
+  get memories(): string {
+    if (process.env.BRAIN_DATA_DIR || process.env.NODE_ENV === 'test') {
+      return path.join(getDataRoot(), 'memories.md');
+    }
+    return path.join(PROJECT_ROOT, '.brain', 'memories.md');
+  },
   skills: {
     local: path.join(PROJECT_ROOT, '.brain', 'skills'),
     project: path.join(PROJECT_ROOT, 'skills'),

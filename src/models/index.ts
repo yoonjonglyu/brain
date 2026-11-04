@@ -113,7 +113,12 @@ export class ModelManager {
         models: persistentModels,
       };
 
-      writeJsonAtomic(this.registryPath, payload);
+      const targetPath =
+        process.env.BRAIN_DATA_DIR || process.env.NODE_ENV === 'test'
+          ? path.join(PATHS.data, 'models.json')
+          : this.registryPath;
+
+      writeJsonAtomic(targetPath, payload);
       return true;
     } catch (err: any) {
       logger.error(`[ModelManager] Failed to persist registry: ${err.message}`);

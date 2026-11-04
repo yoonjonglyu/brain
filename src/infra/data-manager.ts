@@ -25,6 +25,7 @@ export interface StorageStats {
     profiles: StorageDirectoryStats;
     domainLibrary: StorageDirectoryStats;
     gateway: StorageDirectoryStats;
+    agent: StorageDirectoryStats;
   };
   timestamp: string;
 }
@@ -94,6 +95,7 @@ export class DataManager {
   get profilesDir(): string { return path.join(this.dataDir, 'profiles'); }
   get domainDir(): string { return path.join(this.dataDir, 'domain_library'); }
   get gatewayDir(): string { return path.join(this.dataDir, 'gateway'); }
+  get agentDir(): string { return path.join(this.dataDir, 'agent'); }
 
   constructor(customDataDir?: string) {
     if (customDataDir) {
@@ -111,8 +113,9 @@ export class DataManager {
     const profiles = getDirStats(this.profilesDir);
     const domainLibrary = getDirStats(this.domainDir);
     const gateway = getDirStats(this.gatewayDir);
+    const agent = getDirStats(this.agentDir);
 
-    const totalBytes = logs.bytes + sessions.bytes + tasks.bytes + profiles.bytes + domainLibrary.bytes + gateway.bytes;
+    const totalBytes = logs.bytes + sessions.bytes + tasks.bytes + profiles.bytes + domainLibrary.bytes + gateway.bytes + agent.bytes;
 
     return {
       root: this.dataDir,
@@ -125,6 +128,7 @@ export class DataManager {
         profiles,
         domainLibrary,
         gateway,
+        agent,
       },
       timestamp: new Date().toISOString(),
     };
@@ -180,7 +184,7 @@ export class DataManager {
   }
 
   /**
-   * 지정된 보존 기간(기본 14일)을 초과한 오래된 세션 파일 정리
+   * 지정된 보존 기간(기본 14일)을 초과한 오래된 세션(SQLite + 레거시 파일) 정리
    */
   cleanOldSessions(maxDays: number = 14): CleanupResult {
     let deletedFiles = 0;
@@ -191,7 +195,28 @@ export class DataManager {
     }
 
     const cutoff = new Date(Date.now() - maxDays * 24 * 60 * 60 * 1000);
+    const cutoffIso = cutoff.toISOString();
 
+    // 1. SQLite sessions.db 정리 (파일이 존재하는 경우에만 열어 즉시 닫음)
+    const dbPath = path.join(this.sessionsDir, 'sessions.db');
+    if (fs.existsSync(dbPath)) {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const Database = require('better-sqlite3');
+        const db = new Database(dbPath);
+        try {
+          const info = db.prepare('DELETE FROM sessions WHERE updated_at < ?').run(cutoffIso);
+          if (info.changes > 0) {
+            deletedFiles += info.changes;
+            freedBytes += info.changes * 2048;
+          }
+        } finally {
+          db.close();
+        }
+      } catch (_) {}
+    }
+
+    // 2. 레거시 JSON 세션 파일 정리
     try {
       const files = fs.readdirSync(this.sessionsDir);
       for (const f of files) {

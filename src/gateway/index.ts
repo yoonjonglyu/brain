@@ -77,15 +77,27 @@ export class HarnessGateway {
     console.log('Telegram callback query handler registered');
   }
 
+  async close(): Promise<void> {
+    if (this.Providers.telegram) {
+      try { await this.Providers.telegram.stop(); } catch (_) {}
+    }
+    if (this._ipcServer) {
+      try { this._ipcServer.close(); } catch (_) {}
+      this._ipcServer = null;
+    }
+    if (this.store && typeof this.store.close === 'function') {
+      this.store.close();
+    }
+    for (const { signal, handler } of this._shutdownHandlers) {
+      process.removeListener(signal, handler);
+    }
+    this._shutdownHandlers = [];
+  }
+
   registerShutdown(): void {
     const shutdown = async (signal: string) => {
       console.log(`[Gateway] Received ${signal}, shutting down gracefully...`);
-      if (this.Providers.telegram) {
-        await this.Providers.telegram.stop();
-      }
-      if (this._ipcServer) {
-        this._ipcServer.close();
-      }
+      await this.close();
       process.exit(0);
     };
 

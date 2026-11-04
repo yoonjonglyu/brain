@@ -30,34 +30,52 @@ export interface SensorOptions {
 }
 
 export class ProactiveSensorHub {
-  public cooldownFile: string;
+  private _customCooldownFile?: string;
   public cooldowns: Record<string, string>; // anomalyHash -> expiresAt ISO string
   public defaultCooldownMs: number;
 
-  constructor() {
-    this.cooldownFile = path.join(PATHS.tasks, 'sensor_cooldown.json');
-    this.defaultCooldownMs = 4 * 60 * 60 * 1000; // 기본 4시간 쿨다운
+  get cooldownFile(): string {
+    return this._customCooldownFile || path.join(PATHS.tasks, 'sensor_cooldown.json');
+  }
+  set cooldownFile(val: string) {
+    this._customCooldownFile = val;
     this.cooldowns = this._loadCooldowns();
   }
 
+  constructor() {
+    this.defaultCooldownMs = 4 * 60 * 60 * 1000; // 기본 4시간 쿨다운
+    this.cooldowns = {};
+  }
+
   _loadCooldowns(): Record<string, string> {
+    if (!this._customCooldownFile) return {};
     try {
-      return readJson<Record<string, string>>(this.cooldownFile, {}) || {};
+      return readJson<Record<string, string>>(this._customCooldownFile, {}) || {};
     } catch {
       return {};
     }
   }
 
   _saveCooldowns(): void {
+    if (!this._customCooldownFile) return;
     try {
-      writeJsonAtomic(this.cooldownFile, this.cooldowns);
+      writeJsonAtomic(this._customCooldownFile, this.cooldowns);
     } catch (_) {}
   }
 
   /**
-   * 중복 알림 억제 (Cooldown Check)
+   * 중복 알림 억제 (Cooldown Check - SQLite WAL 기본, 커스텀 파일 오버라이드 호환)
    */
   isCoolingDown(hashKey: string): boolean {
+    if (!this._customCooldownFile) {
+      try {
+        const assistant = require('./assistant').default || require('./assistant');
+        if (assistant?.store && typeof assistant.store.isCoolingDown === 'function') {
+          return assistant.store.isCoolingDown(hashKey);
+        }
+      } catch (_) {}
+    }
+
     const expiresAt = this.cooldowns[hashKey];
     if (!expiresAt) return false;
     if (new Date(expiresAt).getTime() > Date.now()) {
@@ -68,6 +86,16 @@ export class ProactiveSensorHub {
   }
 
   markCooldown(hashKey: string, durationMs: number = this.defaultCooldownMs): void {
+    if (!this._customCooldownFile) {
+      try {
+        const assistant = require('./assistant').default || require('./assistant');
+        if (assistant?.store && typeof assistant.store.markCooldown === 'function') {
+          assistant.store.markCooldown(hashKey, durationMs);
+          return;
+        }
+      } catch (_) {}
+    }
+
     this.cooldowns[hashKey] = new Date(Date.now() + durationMs).toISOString();
     this._saveCooldowns();
   }

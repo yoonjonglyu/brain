@@ -181,7 +181,7 @@ export class ProfileMemoryManager {
     record.updatedAt = new Date().toISOString();
     this.cache.set(profileId, record);
 
-    // 1. SQLite 저장
+    // SQLite WAL 단일 진실 공급원(SSOT) 저장
     try {
       const db = this._getDb();
       db.prepare(`
@@ -199,13 +199,11 @@ export class ProfileMemoryManager {
         record.currentScene || '',
         record.updatedAt
       );
+      return true;
     } catch (err: any) {
       logger.error(`[ProfileMemory] SQLite save error for '${profileId}': ${err.message}`);
+      return false;
     }
-
-    // 2. 레거시 JSON 파일 미러링 (파일 무결성 및 외부 도구 호환 유지)
-    const filePath = this._getFilePath(profileId);
-    return writeJsonAtomic(filePath, record);
   }
 
   /**
