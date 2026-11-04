@@ -23,15 +23,29 @@ export function findProjectRoot(startDir: string = __dirname): string {
 export const PROJECT_ROOT = findProjectRoot();
 
 /**
+ * 현재 프로세스가 테스트 실행 환경인지 판별합니다.
+ * NODE_ENV='test', BRAIN_DATA_DIR 설정, 또는 tests/test_* 스크립트 직접 실행 시 true를 반환합니다.
+ */
+export function isTestEnvironment(): boolean {
+  if (process.env.BRAIN_DATA_DIR || process.env.NODE_ENV === 'test' || process.env.BRAIN_TEST_RUN === 'true') {
+    return true;
+  }
+  const entryScript = process.argv[1] || '';
+  if (/[\\/]tests[\\/]test_/.test(entryScript)) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * 데이터 루트 디렉터리를 동적으로 해결합니다.
- * 테스트 환경(NODE_ENV='test' 또는 BRAIN_DATA_DIR 설정)에서는 격리된 샌드박스를 반환하여
- * 실서비스/운영 데이터 디렉터리(data/)의 오염을 원천 차단합니다.
+ * 테스트 환경에서는 격리된 샌드박스를 반환하여 실서비스/운영 데이터 디렉터리(data/)의 오염을 원천 차단합니다.
  */
 export function getDataRoot(): string {
   if (process.env.BRAIN_DATA_DIR) {
     return path.resolve(process.env.BRAIN_DATA_DIR);
   }
-  if (process.env.NODE_ENV === 'test') {
+  if (isTestEnvironment()) {
     return path.join(PROJECT_ROOT, '.brain', 'scratch', 'test_sandbox_data');
   }
   return path.join(PROJECT_ROOT, 'data');
@@ -43,7 +57,7 @@ export const PATHS = {
   scratch: path.join(PROJECT_ROOT, '.brain', 'scratch'),
   plans: path.join(PROJECT_ROOT, '.brain', 'plans'),
   get memories(): string {
-    if (process.env.BRAIN_DATA_DIR || process.env.NODE_ENV === 'test') {
+    if (isTestEnvironment()) {
       return path.join(getDataRoot(), 'memories.md');
     }
     return path.join(PROJECT_ROOT, '.brain', 'memories.md');

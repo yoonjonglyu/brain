@@ -688,6 +688,80 @@ export async function executeSlashCommand(
     const assistant = require('../tasks/assistant');
     const sub = (args[0] || '').toLowerCase();
 
+    if (sub === 'list' || sub === 'ls') {
+      const filterArg = args[1] ? ` ${args[1]}` : '';
+      return executeSlashCommand(runner, session, `/tasks${filterArg}`);
+    }
+
+    if (sub === 'status' || sub === 'info' || sub === 'get') {
+      const targetId = args[1];
+      if (!targetId) {
+        return {
+          output: `사용법: /task status <taskId>\n전체 태스크 현황 조회: /tasks`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const task = assistant.getTask(targetId);
+      if (!task) {
+        return {
+          output: `❌ 태스크 [${targetId}]를 찾을 수 없습니다. (/tasks 로 목록 확인)`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const lines = [
+        `=== 📋 태스크 상세 정보 [${task.id}] ===`,
+        `• 제목: ${task.title}`,
+        `• 상태: ${task.status.toUpperCase()}${task.metadata?.interrupted ? ' (⚠️ HITL 승인 대기 중)' : ''}`,
+        `• 우선순위: ${task.priority} | 프로파일: ${task.profileId}`,
+        `• 크론 표현식: ${task.cron || '(단발성 태스크)'}`,
+        `• 예정 시각: ${task.scheduledAt || '-'}`,
+        `• 시작 시각: ${task.startedAt || '-'} | 종료 시각: ${task.finishedAt || '-'}`,
+        `• 프롬프트: ${task.prompt}`,
+      ];
+      if (task.error) lines.push(`• 오류: ${task.error}`);
+      if (task.result) lines.push(`\n[최근 실행 결과]\n${String(task.result).slice(0, 600)}`);
+      return {
+        output: lines.join('\n'),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'run' || sub === 'trigger' || sub === 'retry') {
+      const targetId = args[1];
+      if (!targetId) {
+        return {
+          output: `사용법: /task run <taskId>\n등록된 태스크 확인: /tasks`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const task = assistant.getTask(targetId);
+      if (!task) {
+        return {
+          output: `❌ 태스크 [${targetId}]를 찾을 수 없습니다. (/tasks 로 목록 확인)`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      if (task.status === 'running') {
+        return {
+          output: `⚠️ 태스크 [${task.id}] ("${task.title}")는 이미 실행 중입니다.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      task.status = 'pending';
+      task.error = null;
+      task.scheduledAt = new Date().toISOString();
+      if (task.metadata?.interrupted) {
+        delete task.metadata.interrupted;
+        delete task.metadata.interruptId;
+      }
+      assistant.store.saveTask(task);
+      const execRes = await assistant.executeTask(task);
+      return {
+        output: `🚀 [태스크 즉시 실행 완료] [${task.id}] "${task.title}" (상태: ${task.status.toUpperCase()})\n\n${execRes?.output || task.error || '(출력 없음)'}`,
+        stats: execRes?.stats || { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     if (sub === 'cancel' || sub === 'stop') {
       const targetId = args[1];
       if (!targetId) {
@@ -710,7 +784,7 @@ export async function executeSlashCommand(
       }
     }
 
-    if (sub === 'delete' || sub === 'del') {
+    if (sub === 'delete' || sub === 'del' || sub === 'remove' || sub === 'rm') {
       const targetId = args[1];
       if (!targetId) {
         return {
@@ -732,7 +806,7 @@ export async function executeSlashCommand(
       }
     }
 
-    if (sub === 'clear') {
+    if (sub === 'clear' || sub === 'clean' || sub === 'purge') {
       const count = assistant.clearTasks(['completed', 'cancelled', 'failed']);
       return {
         output: `🧹 [태스크 정리 완료] 완료/취소/실패된 태스크 ${count}개가 큐에서 정리되었습니다.`,
@@ -740,11 +814,14 @@ export async function executeSlashCommand(
       };
     }
 
-    const rest = args.join(' ').trim();
+    const rawArgs = sub === 'add' ? args.slice(1) : args;
+    const rest = rawArgs.join(' ').trim();
     if (!rest) {
       return {
         output: `=== 24/7 비서 태스크 명령어 안내 ===\n` +
-          `• 등록: /task <태스크 제목> | <실행할 프롬프트>\n` +
+          `• 등록: /task <태스크 제목> | <실행할 프롬프트> (또는 /task add ...)\n` +
+          `• 상세 조회: /task status <taskId>\n` +
+          `• 즉시 실행: /task run <taskId>\n` +
           `• 중지/취소: /task cancel <taskId> 또는 /task stop <taskId>\n` +
           `• 삭제: /task delete <taskId>\n` +
           `• 일괄 정리: /task clear (완료/취소 항목 일괄 삭제)\n` +
@@ -766,7 +843,7 @@ export async function executeSlashCommand(
     });
 
     return {
-      output: `📋 [비서 업무 접수 완료] 태스크가 큐에 등록되었습니다.\n• ID: ${task.id}\n• 제목: ${task.title}\n• 프로파일: ${task.profileId}\n• 우선순위: ${task.priority}\n\n백그라운드에서 순차적으로 자율 실행됩니다. 현황: /tasks | 중지: /task cancel ${task.id}`,
+      output: `📋 [비서 업무 접수 완료] 태스크가 큐에 등록되었습니다.\n• ID: ${task.id}\n• 제목: ${task.title}\n• 프로파일: ${task.profileId}\n• 우선순위: ${task.priority}\n\n백그라운드에서 순차적으로 자율 실행됩니다. 현황: /tasks | 상세: /task status ${task.id} | 중지: /task cancel ${task.id}`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   }

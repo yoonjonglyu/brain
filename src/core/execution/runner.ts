@@ -150,8 +150,25 @@ export class BrainRunner {
   async resume(session: Session, interruptId: string, approved: boolean, feedback: string = ''): Promise<EngineResult> {
     try {
       const result = await engine.resume(session, interruptId, approved, feedback);
-      this._autoReflectExperience(feedback || 'HITL Resume Task', result, session);
+      if (approved) {
+        this._autoReflectExperience(feedback || 'HITL Resume Task', result, session);
+      }
       stateManager.saveSession(session);
+
+      // 백그라운드 비서 태스크(assistant-task-*) 세션인 경우 태스크 큐 및 크론 스케줄 동기화
+      const sessId = session?.sessionId || (session as any)?.id || '';
+      if (typeof sessId === 'string' && sessId.startsWith('assistant-')) {
+        try {
+          const assistant = require('../tasks/assistant');
+          const taskId = sessId.replace(/^assistant-/, '');
+          if (typeof assistant.syncHitlDecision === 'function') {
+            assistant.syncHitlDecision(taskId, approved, result, feedback);
+          }
+        } catch (syncErr: any) {
+          logger.warn(`[Runner] Failed to sync HITL decision to Assistant: ${syncErr.message}`);
+        }
+      }
+
       return result;
     } catch (error: any) {
       logger.error(`[Runner] Resume failed: ${error.message}`, { error } as any);

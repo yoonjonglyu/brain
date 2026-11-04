@@ -58,6 +58,32 @@
         },
         "required": ["idOrName"]
       }
+    },
+    {
+      "name": "pauseCronJobAsync",
+      "description": "Pause an active recurring cronjob without deleting its schedule.",
+      "riskTier": 2,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "idOrName": { "type": "string", "description": "Cronjob ID or name" }
+        },
+        "required": ["idOrName"]
+      }
+    },
+    {
+      "name": "resumeCronJobAsync",
+      "description": "Resume a paused recurring cronjob and recalculate its next scheduled execution time.",
+      "riskTier": 2,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "idOrName": { "type": "string", "description": "Cronjob ID or name" }
+        },
+        "required": ["idOrName"]
+      }
     }
   ]
 }

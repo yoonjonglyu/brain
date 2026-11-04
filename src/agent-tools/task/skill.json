@@ -24,13 +24,13 @@
     },
     {
       "name": "listTasksAsync",
-      "description": "List queued, running, completed, or failed background assistant tasks.",
+      "description": "List queued, running, completed, paused, or failed background assistant tasks.",
       "riskTier": 1,
       "idempotent": true,
       "parameters": {
         "type": "object",
         "properties": {
-          "status": { "type": "string", "enum": ["pending", "running", "completed", "failed", "cancelled"] },
+          "status": { "type": "string", "enum": ["pending", "running", "completed", "failed", "cancelled", "paused"] },
           "profileId": { "type": "string", "description": "Filter by profile ID" }
         }
       }
@@ -50,7 +50,7 @@
     },
     {
       "name": "cancelTaskAsync",
-      "description": "Cancel an active or pending background task.",
+      "description": "Cancel an active, paused, or pending background task.",
       "riskTier": 2,
       "idempotent": false,
       "parameters": {
@@ -60,6 +60,29 @@
           "reason": { "type": "string", "description": "Reason for cancellation", "default": "Cancelled by agent" }
         },
         "required": ["taskId"]
+      }
+    },
+    {
+      "name": "deleteTaskAsync",
+      "description": "Permanently delete a background task from the database.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "taskId": { "type": "string", "description": "Task ID to delete" }
+        },
+        "required": ["taskId"]
+      }
+    },
+    {
+      "name": "clearTasksAsync",
+      "description": "Bulk delete completed, cancelled, or failed background tasks from the queue.",
+      "riskTier": 2,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
       }
     }
   ]

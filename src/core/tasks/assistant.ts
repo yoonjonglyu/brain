@@ -133,7 +133,7 @@ export function formatHitlRequestMessage(
 export class AssistantEngine {
   private _customDataDir?: string;
   private _store: TaskStore | null = null;
-  private _taskCache = new Map<string, AssistantTask>();
+  private _taskCache = new Map<string, { target: AssistantTask; proxy: AssistantTask }>();
 
   get dataDir(): string { return this._customDataDir || PATHS.tasks; }
   set dataDir(dir: string) {
@@ -141,6 +141,7 @@ export class AssistantEngine {
       try { this._store.close(); } catch (_) {}
       this._store = null;
     }
+    this._taskCache.clear();
     this._customDataDir = dir;
     this.tasksFile = path.join(dir, 'tasks.json');
     this.briefingFile = path.join(dir, 'briefings.json');
@@ -168,20 +169,24 @@ export class AssistantEngine {
   private _wrapTask(task: AssistantTask): AssistantTask {
     const cached = this._taskCache.get(task.id);
     if (cached) {
-      Object.assign(cached, task);
-      return cached;
+      // 원본 target에 직접 복사하여 읽기(get/list) 시 불필요한 SQLite 23회 중복 UPDATE 발생을 원천 차단
+      Object.assign(cached.target, task);
+      return cached.proxy;
     }
     const self = this;
     const proxy = new Proxy(task, {
       set(target, prop, value, receiver) {
+        const prev = Reflect.get(target, prop, receiver);
         const res = Reflect.set(target, prop, value, receiver);
-        try {
-          self.store.saveTask(target);
-        } catch (_) {}
+        if (prev !== value) {
+          try {
+            self.store.saveTask(target);
+          } catch (_) {}
+        }
         return res;
       },
     });
-    this._taskCache.set(task.id, proxy);
+    this._taskCache.set(task.id, { target: task, proxy });
     return proxy;
   }
 
@@ -382,19 +387,44 @@ export class AssistantEngine {
     validateLifecycleSafety(prompt, `task prompt "${title || 'task'}"`);
     if (script) validateLifecycleSafety(script, `task script "${title || 'task'}"`);
 
-    // 일반 단발성 태스크 중복 등록 방지 (동일 title, 동일 prompt로 현재 pending 또는 running 중인 태스크가 이미 있는 경우 중복 등록 방지)
-    if (!cron) {
-      const existingPending = this.store.findPendingOneOffTask(title || '자율 업무 태스크', prompt || '');
+    const resolvedTitle = (title || '').trim() || (cron ? `[Cron] ${cron}` : '자율 업무 태스크');
+
+    // 크론 태스크인 경우 동일 이름 활성 크론잡 중복 등록 방지 (idx_tasks_unique_cron 충돌 방지)
+    if (cron) {
+      const existingCron = this.store.findActiveCronByName(resolvedTitle);
+      if (existingCron) {
+        existingCron.title = resolvedTitle;
+        existingCron.prompt = prompt || existingCron.prompt;
+        existingCron.profileId = profileId;
+        existingCron.priority = priority;
+        existingCron.cron = cron;
+        existingCron.scheduledAt = scheduledAt ? new Date(scheduledAt).toISOString() : existingCron.scheduledAt;
+        existingCron.deliver = deliver || metadata?.deliver || existingCron.deliver || null;
+        existingCron.noAgent = noAgent || metadata?.no_agent || false;
+        existingCron.script = script || metadata?.script || null;
+        existingCron.catchUpPolicy = catchUpPolicy || metadata?.catchUpPolicy || 'skip';
+        existingCron.status = 'pending';
+        existingCron.failureStreak = 0;
+        existingCron.pausedAt = null;
+        existingCron.pausedReason = null;
+        existingCron.metadata = { ...existingCron.metadata, ...metadata };
+        existingCron.updatedAt = new Date().toISOString();
+        this.store.saveTask(existingCron);
+        return this._wrapTask(existingCron);
+      }
+    } else {
+      // 일반 단발성 태스크 중복 등록 방지 (동일 title, 동일 prompt로 현재 pending 또는 running 중인 태스크가 이미 있는 경우 중복 등록 방지)
+      const existingPending = this.store.findPendingOneOffTask(resolvedTitle, prompt || '');
       if (existingPending) {
-        logger.info(`[Assistant] Duplicate task suppressed: "${title}" is already in queue [${existingPending.id}].`);
-        return existingPending;
+        logger.info(`[Assistant] Duplicate task suppressed: "${resolvedTitle}" is already in queue [${existingPending.id}].`);
+        return this._wrapTask(existingPending);
       }
     }
 
     const id = `task-${Date.now()}-${uuidv4().slice(0, 8)}`;
     const rawTask: AssistantTask = {
       id,
-      title: title || '자율 업무 태스크',
+      title: resolvedTitle,
       prompt: prompt || '',
       profileId,
       priority,
@@ -448,11 +478,12 @@ export class AssistantEngine {
     }
 
     const nextRun = getNextCronOccurrence(schedule);
+    const effectiveName = (name || '').trim() || `[Cron] ${schedule}`;
 
     // 이미 동일한 이름의 크론잡이 존재하는 경우 업데이트 (중복 등록 방지)
-    const existing = this.store.findActiveCronByName(name);
+    const existing = this.store.findActiveCronByName(effectiveName);
     if (existing) {
-      existing.title = name || existing.title;
+      existing.title = effectiveName;
       existing.prompt = prompt || (script ? `Execute script: ${script}` : `Scheduled cron execution (${schedule})`);
       existing.profileId = profileId;
       existing.priority = priority;
@@ -469,7 +500,7 @@ export class AssistantEngine {
       existing.metadata = {
         ...existing.metadata,
         ...metadata,
-        cronName: name,
+        cronName: effectiveName,
         no_agent: noAgent,
         script,
         deliver,
@@ -478,11 +509,11 @@ export class AssistantEngine {
       existing.updatedAt = new Date().toISOString();
       this.store.saveTask(existing);
       logger.info(`[Assistant] Existing cronjob [${existing.id}] updated with new schedule '${schedule}'.`);
-      return existing;
+      return this._wrapTask(existing);
     }
 
     return this.enqueueTask({
-      title: name || `[Cron] ${schedule}`,
+      title: effectiveName,
       prompt: prompt || (script ? `Execute script: ${script}` : `Scheduled cron execution (${schedule})`),
       profileId,
       priority,
@@ -494,7 +525,7 @@ export class AssistantEngine {
       catchUpPolicy,
       metadata: {
         ...metadata,
-        cronName: name,
+        cronName: effectiveName,
         no_agent: noAgent,
         script,
         deliver,
@@ -591,15 +622,29 @@ export class AssistantEngine {
   cancelTask(id: string, reason: string = 'User cancelled'): AssistantTask | null {
     const task = this.getTask(id);
     if (!task) return null;
-    if (task.status === 'running' || task.status === 'pending') {
+    if (task.status === 'running' || task.status === 'pending' || task.status === 'paused') {
       task.status = 'cancelled';
       task.error = reason;
       task.finishedAt = new Date().toISOString();
       task.updatedAt = task.finishedAt;
+      if (task.metadata) {
+        task.metadata.interrupted = false;
+        delete task.metadata.interruptId;
+      }
       if (this.activeTaskExecution === id) {
         this.activeTaskExecution = null;
       }
       this.store.saveTask(task);
+
+      // 태스크 세션에 남아있을 수 있는 HITL 인터럽트 상태도 정리
+      try {
+        const session = stateManager.loadSession(`assistant-${id}`);
+        if (session && session.interrupted) {
+          session.interrupted = null;
+          stateManager.saveSession(session);
+        }
+      } catch (_) {}
+
       logger.info(`[Assistant] Task [${id}] cancelled.`);
       return task;
     }
@@ -622,13 +667,18 @@ export class AssistantEngine {
   }
 
   clearCompletedTasks(): number {
-    return this.store.clearTasks(['completed', 'failed', 'cancelled']);
+    return this.clearTasks(['completed', 'failed', 'cancelled']);
   }
 
   /**
    * 지정된 상태의 태스크들 일괄 정리 (기본: completed, cancelled, failed)
    */
   clearTasks(statuses: TaskStatus[] = ['completed', 'cancelled', 'failed']): number {
+    for (const [id, entry] of this._taskCache.entries()) {
+      if (statuses.includes(entry.target.status)) {
+        this._taskCache.delete(id);
+      }
+    }
     return this.store.clearTasks(statuses);
   }
 
@@ -678,8 +728,9 @@ export class AssistantEngine {
     }
 
     const now = new Date();
+    // HITL 승인 대기 중(metadata.interrupted === true)인 태스크는 워커가 무한 재실행하지 않도록 제외
     const pendingTasks = this.store.listTasks({ status: 'pending' }).filter(
-      (t) => new Date(t.scheduledAt) <= now,
+      (t) => new Date(t.scheduledAt) <= now && !t.metadata?.interrupted,
     );
 
     if (pendingTasks.length === 0) return;
@@ -753,8 +804,10 @@ export class AssistantEngine {
         }
       }
 
-      if ((task.status as TaskStatus) === 'cancelled') {
-        logger.info(`🛑 [Assistant Worker] Task [${task.id}] was cancelled during execution; skipping completion update.`);
+      // 실행 도중 외부(CLI/웹/텔레그램)에서 취소 또는 삭제되었는지 SQLite 최신 상태 재확인
+      const latestInDb = this.store.getTask(task.id);
+      if (!latestInDb || latestInDb.status === 'cancelled' || (task.status as TaskStatus) === 'cancelled') {
+        logger.info(`🛑 [Assistant Worker] Task [${task.id}] was cancelled or deleted during execution; skipping completion update.`);
         return { cancelled: true };
       }
 
@@ -813,8 +866,8 @@ export class AssistantEngine {
         }
       }
 
-      // 크론잡인 경우 다음 실행 주기(nextScheduledAt) 계산 및 pending 복귀 (단, paused 상태가 아닐 때만)
-      if (task.cron && task.status !== 'paused') {
+      // 크론잡인 경우 다음 실행 주기(nextScheduledAt) 계산 및 pending 복귀 (단, paused 상태나 HITL 대기 중이 아닐 때만)
+      if (task.cron && task.status !== 'paused' && !res.interrupted) {
         try {
           const nextRun = getNextCronOccurrence(task.cron);
           task.status = 'pending';
@@ -834,20 +887,23 @@ export class AssistantEngine {
         logger.warn(`⚠️ [Assistant Worker] Task [${task.id}] marked as failed: ${task.error}`);
       }
       this.store.saveTask(task);
+      this._wrapTask(task);
 
       // 완료/실패된 태스크 롤링 아카이브 점검 (tasks.json 슬림화)
       if (!task.cron) {
         this._archiveOldTasks(30);
       }
 
-      // 완료 브리핑 기록 생성
-      this.recordBriefing({
-        taskId: task.id,
-        title: task.title,
-        status: task.status,
-        summary: typeof res.output === 'string' ? res.output.substring(0, 300) : '',
-        tokens: res.stats?.tokens || 0,
-      });
+      // HITL 인터럽트 대기 중이 아닐 때만 완료 브리핑 기록 생성
+      if (!res.interrupted) {
+        this.recordBriefing({
+          taskId: task.id,
+          title: task.title,
+          status: task.status,
+          summary: typeof res.output === 'string' ? res.output.substring(0, 300) : '',
+          tokens: res.stats?.tokens || 0,
+        });
+      }
 
       // 멀티채널 전송 디스패치 (deliver: telegram:..., webhook:..., etc.)
       const deliverTarget = task.deliver || task.metadata?.deliver;
@@ -995,8 +1051,72 @@ export class AssistantEngine {
     return this.store.getBriefings(limit);
   }
 
+  /**
+   * 백그라운드 태스크(assistant-task-*)의 HITL 승인/거절 결과를 태스크 스토어에 동기화합니다.
+   * (Telegram 콜백, Web REST API, CLI /approve 전 채널 공통 호출)
+   */
+  syncHitlDecision(taskId: string, approved: boolean, resumeResult: any, feedback: string = ''): AssistantTask | null {
+    const task = this.store.getTask(taskId);
+    if (!task) return null;
+
+    const now = new Date().toISOString();
+    if (!task.metadata) task.metadata = {};
+    if (resumeResult?.interrupted) {
+      task.metadata.interrupted = true;
+      if (resumeResult?.interruptId) {
+        task.metadata.interruptId = resumeResult.interruptId;
+        task.metadata.interruptPayload = resumeResult.interruptPayload;
+      }
+    } else {
+      delete task.metadata.interrupted;
+      delete task.metadata.interruptId;
+      delete task.metadata.interruptPayload;
+    }
+
+    if (approved) {
+      task.result = resumeResult?.output || task.result;
+      task.failureStreak = 0;
+      task.finishedAt = now;
+      if (resumeResult?.interrupted) {
+        task.status = 'pending';
+      } else if (task.cron) {
+        task.status = 'pending';
+        try {
+          task.scheduledAt = getNextCronOccurrence(task.cron).toISOString();
+        } catch (_) {}
+      } else {
+        task.status = 'completed';
+      }
+
+      if (!resumeResult?.interrupted) {
+        this.recordBriefing({
+          taskId: task.id,
+          title: task.title,
+          status: task.status,
+          summary: typeof task.result === 'string' ? task.result.substring(0, 300) : '',
+          tokens: resumeResult?.stats?.tokens || 0,
+        });
+      }
+    } else {
+      task.error = feedback || 'HITL 승인 거절로 인해 작업이 취소되었습니다.';
+      task.finishedAt = now;
+      if (task.cron) {
+        task.status = 'pending';
+        try {
+          task.scheduledAt = getNextCronOccurrence(task.cron).toISOString();
+        } catch (_) {}
+      } else {
+        task.status = 'cancelled';
+      }
+    }
+
+    task.updatedAt = now;
+    this.store.saveTask(task);
+    return this._wrapTask(task);
+  }
+
   getStatus(): AssistantStatus {
-    const tasks = this.tasks;
+    const tasks = this.store.listTasks();
     return {
       workerRunning: this.isWorkerRunning,
       activeTaskId: this.activeTaskExecution,

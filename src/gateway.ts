@@ -85,22 +85,12 @@ export async function main(): Promise<void> {
           `Telegram @${userName} 사용자에 의해 ${approved ? '승인' : '거절'}됨`,
         );
 
-        // 2. 백그라운드 비서 태스크(assistant-task-*) 세션인 경우 태스크 큐 상태 동기화
-        if (targetSession.sessionId.startsWith('assistant-task-')) {
-          const taskId = targetSession.sessionId.replace('assistant-', '');
-          const task = assistant.getTask(taskId);
-          if (task) {
-            if (approved) {
-              task.status = resumeResult.interrupted ? 'pending' : (task.cron ? 'pending' : 'completed');
-              task.result = resumeResult.output;
-              task.failureStreak = 0;
-            } else {
-              task.status = task.cron ? 'pending' : 'cancelled';
-              task.error = `Telegram @${userName} 사용자에 의해 작업이 거절됨`;
-            }
-            task.updatedAt = new Date().toISOString();
-            assistant.store.saveTask(task);
-            console.log(`[Gateway Runner] Background task [${taskId}] updated with HITL decision (Status: ${task.status})`);
+        // 2. 백그라운드 비서 태스크(assistant-task-*) 세션인 경우 runner.resume() 내부에서 syncHitlDecision()으로 동기화됨
+        if (targetSession.sessionId.startsWith('assistant-')) {
+          const taskId = targetSession.sessionId.replace(/^assistant-/, '');
+          const syncedTask = assistant.getTask(taskId);
+          if (syncedTask) {
+            console.log(`[Gateway Runner] Background task [${taskId}] synced with HITL decision (Status: ${syncedTask.status})`);
           }
         }
 

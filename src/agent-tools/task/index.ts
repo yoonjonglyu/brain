@@ -92,10 +92,35 @@ export async function cancelTaskAsync(taskId: string, reason: string = 'Cancelle
   };
 }
 
+export async function deleteTaskAsync(taskId: string) {
+  const deleted = assistant.deleteTask(taskId);
+  if (!deleted) {
+    return { success: false, error: `Task [${taskId}] not found` };
+  }
+
+  return {
+    success: true,
+    taskId: deleted.id,
+    title: deleted.title,
+    message: `Task [${taskId}] permanently deleted from queue.`,
+  };
+}
+
+export async function clearTasksAsync(statuses: TaskStatus[] = ['completed', 'cancelled', 'failed']) {
+  const clearedCount = assistant.clearTasks(statuses);
+  return {
+    success: true,
+    clearedCount,
+    message: `Cleared ${clearedCount} tasks matching statuses: ${statuses.join(', ')}.`,
+  };
+}
+
 export default {
   enqueueTaskAsync,
   listTasksAsync,
   getTaskAsync,
   cancelTaskAsync,
+  deleteTaskAsync,
+  clearTasksAsync,
 };
 

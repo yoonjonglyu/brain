@@ -109,9 +109,14 @@ async function runTests() {
   const cancelRes = await taskTool.cancelTaskAsync(enqRes.taskId, 'Test done');
   assert.strictEqual(cancelRes.success, true);
   assert.strictEqual(cancelRes.status, 'cancelled');
-  console.log('  ✅ Agent Tool "task" (enqueue, list, get, cancel) verified.');
 
-  // ── 5. Agent Tool: cron (schedule, list, trigger, remove) ────────────────
+  const delRes = await taskTool.deleteTaskAsync(enqRes.taskId);
+  assert.strictEqual(delRes.success, true);
+  const afterDel = await taskTool.getTaskAsync(enqRes.taskId);
+  assert.strictEqual(afterDel.success, false, 'Deleted task must not be found');
+  console.log('  ✅ Agent Tool "task" (enqueue, list, get, cancel, delete) verified.');
+
+  // ── 5. Agent Tool: cron (schedule, list, trigger, pause, resume, remove) ──
   console.log('\n▶ 5. Testing Agent Tool "cron"...');
   const cronRes = await cronTool.scheduleCronAsync(
     'morning-git-summary',
@@ -131,15 +136,23 @@ async function runTests() {
   assert(registeredCron !== undefined);
   assert.strictEqual(registeredCron.name, 'morning-git-summary');
 
+  const pauseRes = await cronTool.pauseCronJobAsync(cronRes.cronId!);
+  assert.strictEqual(pauseRes.success, true);
+  assert.strictEqual(pauseRes.status, 'paused');
+
+  const resumeRes = await cronTool.resumeCronJobAsync(cronRes.cronId!);
+  assert.strictEqual(resumeRes.success, true);
+  assert.strictEqual(resumeRes.status, 'pending');
+
   const trigRes = await cronTool.triggerCronJobAsync(cronRes.cronId!);
   assert.strictEqual(trigRes.success, true);
 
   const remRes = await cronTool.removeCronJobAsync(cronRes.cronId!);
   assert.strictEqual(remRes.success, true);
-  console.log('  ✅ Agent Tool "cron" (schedule, list, trigger, remove) verified.');
+  console.log('  ✅ Agent Tool "cron" (schedule, list, pause, resume, trigger, remove) verified.');
 
-  // ── 6. Runner CLI Slash Command Integration (/cron) ──────────────────────
-  console.log('\n▶ 6. Testing Runner CLI /cron Slash Commands...');
+  // ── 6. Runner CLI Slash Command Integration (/cron & /task) ──────────────
+  console.log('\n▶ 6. Testing Runner CLI /cron & /task Slash Commands...');
   const testSession = stateManager.loadSession('test-cron-runner-session');
 
   // /cron list
@@ -155,6 +168,64 @@ async function runTests() {
   assert(addCmdRes !== null);
   assert(addCmdRes.output.includes('크론잡 등록 완료'));
   assert(addCmdRes.output.includes('데일리 아키텍트 브리핑'));
+
+  // /task add, /task status, /task list, /task delete
+  const taskAddCmd = await runner.handleSlashCommand(testSession, '/task add 테스트 태스크 | echo hello');
+  assert(taskAddCmd !== null && taskAddCmd.output.includes('비서 업무 접수 완료'));
+  const taskIdMatch = taskAddCmd.output.match(/ID:\s*(task-[a-z0-9-]+)/i);
+  assert(taskIdMatch, 'Task ID must be present in /task add output');
+  const createdTaskId = taskIdMatch![1];
+
+  const taskStatusCmd = await runner.handleSlashCommand(testSession, `/task status ${createdTaskId}`);
+  assert(taskStatusCmd !== null && taskStatusCmd.output.includes('태스크 상세 정보'));
+  assert(taskStatusCmd.output.includes('테스트 태스크'));
+
+  const taskListCmd = await runner.handleSlashCommand(testSession, '/task list');
+  assert(taskListCmd !== null && taskListCmd.output.includes('24/7 비서 태스크 현황'));
+
+  await runner.handleSlashCommand(testSession, `/task delete ${createdTaskId}`);
+  await runner.handleSlashCommand(testSession, '/cron remove 데일리 아키텍트 브리핑');
+  console.log('  ✅ /cron and /task slash commands (add, status, list, delete, remove) verified.');
+
+  // ── 7. HITL Interrupt Infinite-Loop Prevention & Sync Verification ────────
+  console.log('\n▶ 7. Testing HITL Interrupt Polling Guard & syncHitlDecision...');
+  let runCallCount = 0;
+  engine.runner = {
+    run: async () => {
+      runCallCount++;
+      return {
+        output: '⏸️ Tier 4 approval required',
+        interrupted: true,
+        interruptId: 'int-test-999',
+        stats: { tokens: 10, apiCalls: 1 },
+      };
+    },
+  };
+  const hitlTask = engine.enqueueTask({
+    title: 'Sensitive DB Migration',
+    prompt: 'Drop legacy tables',
+    priority: 'critical',
+  });
+  await engine.executeTask(hitlTask);
+  assert.strictEqual(hitlTask.status, 'pending');
+  assert.strictEqual(hitlTask.metadata.interrupted, true);
+  assert.strictEqual(runCallCount, 1);
+
+  // _pollAndExecute should NOT re-execute an interrupted task awaiting HITL approval
+  await engine._pollAndExecute();
+  assert.strictEqual(runCallCount, 1, 'Interrupted task must NOT be re-executed by _pollAndExecute while awaiting HITL');
+
+  // Now simulate HITL approval via syncHitlDecision
+  const synced = engine.syncHitlDecision(hitlTask.id, true, {
+    output: 'Migration completed safely.',
+    interrupted: false,
+    stats: { tokens: 25, apiCalls: 1 },
+  });
+  assert(synced !== null);
+  assert.strictEqual(synced!.status, 'completed');
+  assert.strictEqual(synced!.metadata.interrupted, undefined);
+  assert.strictEqual(synced!.result, 'Migration completed safely.');
+  console.log('  ✅ HITL interrupt infinite-loop prevention and syncHitlDecision verified.');
 
   // Clean temp
   engine.close();
