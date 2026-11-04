@@ -113,6 +113,29 @@ async function runTests() {
   assert(mockSession.context.layer.chat_summary.includes('긴급 정리'), 'L4 attaches compaction notice');
   console.log('  ✅ Level 4 (Emergency Semantic Compaction) verified.\n');
 
+  // L5 Test: Rolling compactSessionHistory & /compact command test
+  console.log('▶ Test 2.1: Rolling Session Compaction & /compact');
+  const rollingSession = {
+    history: [
+      { turn: 1, input: '1번 질문', output: '1번 답변' },
+      { turn: 2, input: '2번 질문', output: '2번 답변' },
+      { turn: 3, input: '3번 질문', output: '3번 답변' },
+      { turn: 4, input: '4번 질문', output: '4번 답변' },
+      { turn: 5, input: '5번 질문', output: '5번 답변' },
+    ],
+    context: {
+      layer: {},
+      cache: { findings: { k1: 'val1', k2: 'val2', k3: 'val3' } },
+    },
+  };
+  budgetManager.compactSessionHistory(rollingSession, 3);
+  assert.ok(rollingSession.context.layer.chat_summary.includes('1번 질문'), 'Evicted turns rolled into chat_summary');
+
+  const compactRes = await budgetManager.compactSessionAsync(rollingSession, { keepTurns: 2 });
+  assert.strictEqual(compactRes.remainingTurns, 2, 'compactSessionAsync should keep requested turns');
+  assert.ok(compactRes.compacted, 'compactSessionAsync should report compacted=true');
+  console.log('  ✅ Rolling history compaction & compactSessionAsync verified.\n');
+
   // ── 3. Multi-Channel Web & API Server Tests ───────────────────────────────
   console.log('▶ Test 3: Web Dashboard & REST API Endpoints');
   const testPort = 3199;

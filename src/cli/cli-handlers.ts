@@ -66,6 +66,10 @@ export class CommandHandler {
         description: 'Clear current session history and memory',
         handler: this.handleClear.bind(this),
       },
+      '/compact': {
+        description: 'Compact previous session turns into high-density summary (/compact [keepTurns])',
+        handler: this._delegateToRunner.bind(this, '/compact'),
+      },
       '/help': {
         description: 'Show categorized commands menu',
         handler: this._delegateToRunner.bind(this, '/help'),

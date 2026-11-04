@@ -8,6 +8,7 @@ import runner from './core/execution/runner';
 import HarnessGateway from './gateway/index';
 import config from './infra/config';
 import stateManager from './infra/state';
+import budgetManager from './core/context/budget';
 import logger from './infra/log';
 import assistant from './core/tasks/assistant';
 import PATHS from './infra/paths';
@@ -130,8 +131,10 @@ export async function main(): Promise<void> {
         const sessionId = `telegram-${chatId}`;
         const session = stateManager.loadSession(sessionId);
 
-        // 슬라이딩 윈도우 히스토리 추출 (최근 3턴)
-        const WINDOW_SIZE = 3;
+        // 슬라이딩 윈도우 히스토리 추출 및 롤링 압축 (프로파일/티어에 따라 최대 6~8턴)
+        const WINDOW_SIZE =
+          session.profile?.profileId === 'character' || session.profile?.role === 'character' ? 8 : 4;
+        budgetManager.compactSessionHistory(session, WINDOW_SIZE);
         const prevHistory = (session.history || [])
           .slice(-WINDOW_SIZE)
           .map((h: any, relIdx: number) => ({

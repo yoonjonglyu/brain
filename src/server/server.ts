@@ -12,6 +12,7 @@ import logger from '../infra/log';
 import runner from '../core/execution/runner';
 import stateManager from '../infra/state';
 import contextManager from '../core/context/context';
+import budgetManager from '../core/context/budget';
 import modelManager from '../models';
 import assistant from '../core/tasks/assistant';
 
@@ -450,7 +451,10 @@ export class BrainServer {
         }
       }
 
-      const prevHistory = (session.history || []).slice(-3);
+      const WINDOW_SIZE =
+        session.profile?.profileId === 'character' || session.profile?.role === 'character' ? 8 : 4;
+      budgetManager.compactSessionHistory(session, WINDOW_SIZE);
+      const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
 
       const result = await runner.run(session, message, prevHistory);
 

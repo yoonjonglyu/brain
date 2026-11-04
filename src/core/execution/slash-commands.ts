@@ -5,6 +5,7 @@ import config from '../../infra/config';
 import PATHS from '../../infra/paths';
 import modelManager from '../../models';
 import contextManager from '../context/context';
+import budgetManager from '../context/budget';
 import orchestrator from '../skills/orchestrator';
 import FlagParser from '../utils/flag-parser';
 import type { Session, EngineResult } from 'types';
@@ -1552,6 +1553,32 @@ export async function executeSlashCommand(
     }
   }
 
+  // 12-C. /compact (컨텍스트 명시적 압축 및 슬라이딩 윈도우 정리)
+  if (cmd === '/compact') {
+    const keepArg = parseInt(args[0], 10);
+    const keepTurns = !isNaN(keepArg) ? Math.max(0, keepArg) : 2;
+    const focusInstruction = isNaN(keepArg) ? args.join(' ').trim() : args.slice(1).join(' ').trim();
+
+    const compactRes = await budgetManager.compactSessionAsync(session, {
+      keepTurns,
+      focusInstruction: focusInstruction || undefined,
+    });
+
+    const percentSaved = compactRes.beforeTokens > 0
+      ? Math.round((compactRes.savedTokens / compactRes.beforeTokens) * 100)
+      : 0;
+
+    return {
+      output: `🧹 [컨텍스트 압축 완료]\n` +
+        `• 압축된 과거 대화 : ${compactRes.compressedTurns}턴 정리\n` +
+        `• 유지된 최근 대화 : ${compactRes.remainingTurns}턴 보존\n` +
+        `• 토큰 사용량 변화 : ${compactRes.beforeTokens} ➡️ ${compactRes.afterTokens} 토큰 (절감: ${compactRes.savedTokens} 토큰, -${percentSaved}%)\n` +
+        (compactRes.summary ? `\n[압축 요약본]\n${compactRes.summary}\n` : '') +
+        `\n💡 이후 대화는 압축된 핵심 요약본과 최근 ${compactRes.remainingTurns}턴을 기반으로 이어집니다.`,
+      stats: { apiCalls: 0, tokens: compactRes.afterTokens },
+    };
+  }
+
   // 13. /help
   if (cmd === '/help') {
     return {
@@ -1563,6 +1590,7 @@ export async function executeSlashCommand(
         `  • /profile [list|<no>]- 에이전트 작업 모드 번호 변경 (개발/대화/게임/리뷰)\n` +
         `  • /key [provider] [k] - API 키 간편 등록 (/key 1 <내키>)\n` +
         `  • /plan <작업내용>    - 3단계 자율 파이프라인(설계 ➡️ 작업 ➡️ 검증) 실행 ([플랜] <작업>)\n` +
+        `  • /compact [n|지침]   - 이전 대화 턴 고밀도 압축 및 토큰 절감 (/compact 2)\n` +
         `  • /status             - 현재 세션 상태, 3단계 파이프라인, 활성 모델, 메모리 확인\n` +
         `  • /clear              - 대화 기록 및 컨텍스트 초기화\n` +
         `  • /help               - 전체 명령어 안내\n\n` +

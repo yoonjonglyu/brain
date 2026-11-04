@@ -9,6 +9,7 @@ import FlagParser from '../core/utils/flag-parser';
 import type { Session, EngineResult } from 'types';
 
 import stateManager from '../infra/state';
+import budgetManager from '../core/context/budget';
 import PATHS from '../infra/paths';
 import ui from './ui';
 import handlers from './cli-handlers';
@@ -124,21 +125,11 @@ export const main = async (): Promise<void> => {
     } else {
       ui.startSpinner('Reasoning & processing...');
 
-      // 슬라이딩 윈도우 히스토리 (최근 3턴)
-      const WINDOW_SIZE = 3;
+      // 슬라이딩 윈도우 히스토리 (프로파일/티어에 따라 최대 6턴 추출, 롤링 요약은 budgetManager가 수행)
+      const WINDOW_SIZE =
+        ctx.session?.profile?.profileId === 'character' || ctx.session?.profile?.role === 'character' ? 8 : 4;
 
-      // [Auto-Compaction] 윈도우 밖으로 밀려난 과거 대화를 chat_summary로 압축 누적
-      if (ctx.session && ctx.session.history.length > WINDOW_SIZE) {
-        const evictedTurns = ctx.session.history.slice(0, -WINDOW_SIZE);
-        const summaryBullets = evictedTurns.map((h: any, i: number) => {
-          const cleanIn = (h.input || '').substring(0, 80).replace(/\n/g, ' ');
-          const cleanOut = (h.output || '').replace(/<[^>]+>/g, '').substring(0, 100).replace(/\n/g, ' ');
-          return `• Turn ${i + 1}: "${cleanIn}" → ${cleanOut}`;
-        }).slice(-6);
-
-        if (!ctx.session.context.layer) ctx.session.context.layer = {};
-        ctx.session.context.layer.chat_summary = summaryBullets.join('\n');
-      }
+      budgetManager.compactSessionHistory(ctx.session, WINDOW_SIZE);
 
       const prevHistory = (ctx.session?.history || [])
         .slice(-WINDOW_SIZE)

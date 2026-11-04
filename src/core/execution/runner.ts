@@ -8,6 +8,7 @@ import logger from '../../infra/log';
 import modelManager from '../../models';
 import stateManager from '../../infra/state';
 import contextManager from '../context/context';
+import budgetManager from '../context/budget';
 import engine from './engine';
 import orchestrator from '../skills/orchestrator';
 import outputInterceptor from '../../guards/output-interceptor';
@@ -112,9 +113,18 @@ export class BrainRunner {
       orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
     }
 
+    // 3. 슬라이딩 윈도우 히스토리 롤링 요약 및 과거 도구 관찰값 감쇠 (CLI, Telegram, Web, Worker 공통)
+    const activeWindow =
+      session.profile?.profileId === 'character' || session.profile?.role === 'character' ? 8 : 4;
+    budgetManager.compactSessionHistory(session, activeWindow);
+    if (Array.isArray(history) && history.length > 1) {
+      budgetManager.autoDecayObservations(history);
+    }
+
     try {
       const result = await engine.run(session, userInput, history, onProgress);
       this._autoReflectExperience(userInput, result, session);
+      budgetManager.compactSessionHistory(session, activeWindow);
       if (session.profile?.profileId) { if (!session.profileHistories) session.profileHistories = {}; session.profileHistories[session.profile.profileId] = [...session.history]; }
       stateManager.saveSession(session);
       return result;
