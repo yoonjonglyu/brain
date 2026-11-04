@@ -282,6 +282,23 @@ export class StateManager {
     session.context.role = targetProfileId;
     session.context.currentRole = targetProfileId;
 
+    // 레거시 세션의 도구 목록에서 폐기된 'blender'를 제거하고 Hermes 핵심 도구(memory, task, cron, skill) 자동 승격
+    const isCharOrChat =
+      targetProfileId === 'chat' ||
+      (typeof targetProfileId === 'string' && targetProfileId.startsWith('character-')) ||
+      Boolean(session.profile?.character);
+    if (!isCharOrChat && Array.isArray(session.context.skills) && session.context.skills.length >= 4) {
+      const hermesCoreTools = ['memory', 'task', 'cron', 'skill'];
+      const cleaned = session.context.skills.filter((s: string) => s !== 'blender');
+      const merged = Array.from(new Set([...cleaned, ...hermesCoreTools]));
+      session.context.skills = merged;
+      session.context.tools = merged;
+      if (session.profile) {
+        session.profile.skills = merged;
+        session.profile.tools = merged;
+      }
+    }
+
     // 레거시 가드 'safety'를 최신 'agent'로 대체
     if (Array.isArray(session.context.guards)) {
       session.context.guards = session.context.guards
@@ -391,6 +408,88 @@ export class StateManager {
     } catch {
       return [];
     }
+  }
+
+  /**
+   * 전체 세션 대화 히스토리에서 키워드/질의어 기반 크로스-세션 검색 (Hermes session_search 호환)
+   */
+  searchSessions(
+    query: string,
+    limit: number = 10
+  ): Array<{
+    sessionId: string;
+    profileId: string;
+    updatedAt: string;
+    turn: number;
+    input: string;
+    output: string;
+  }> {
+    const q = (query || '').trim().toLowerCase();
+    if (!q) return [];
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const matches: Array<{
+      sessionId: string;
+      profileId: string;
+      updatedAt: string;
+      turn: number;
+      input: string;
+      output: string;
+    }> = [];
+
+    const seenSessions = new Set<string>();
+    const inspectSession = (sess: any, updatedAtFallback?: string) => {
+      if (!sess || !sess.sessionId) return;
+      const sid = String(sess.sessionId);
+      if (seenSessions.has(sid)) return;
+      if (!q.includes('test') && (sid.startsWith('test-') || sid.includes('test_'))) return;
+      seenSessions.add(sid);
+
+      const history = Array.isArray(sess.history) ? sess.history : [];
+      for (let i = history.length - 1; i >= 0; i--) {
+        const h = history[i];
+        const inp = typeof h?.input === 'string' ? h.input : '';
+        const out = typeof h?.output === 'string' ? h.output : '';
+        if (inp.startsWith('[SYSTEM:') || inp.startsWith('<tool_call')) continue;
+        const combined = `${inp}\n${out}`.toLowerCase();
+        const isHit = combined.includes(q) || (tokens.length > 1 && tokens.every((tk) => combined.includes(tk)));
+        if (isHit) {
+          const cleanOut = out
+            .replace(/<agent_response>[\s\S]*?<final_response>([\s\S]*?)<\/final_response>[\s\S]*?<\/agent_response>/gi, '$1')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+          matches.push({
+            sessionId: sid,
+            profileId: sess.profile?.profileId || sess.context?.role || 'developer',
+            updatedAt: sess.lastUpdated || updatedAtFallback || '',
+            turn: h.turn || i + 1,
+            input: inp.slice(0, 300),
+            output: cleanOut.slice(0, 400),
+          });
+          if (matches.length >= limit) return;
+        }
+      }
+    };
+
+    for (const [, pending] of this.pendingFlushes.entries()) {
+      inspectSession(pending);
+      if (matches.length >= limit) return matches;
+    }
+
+    try {
+      const rows = this.db
+        .prepare('SELECT session_id, data, updated_at FROM sessions ORDER BY updated_at DESC LIMIT 100')
+        .all() as Array<{ session_id: string; data: string; updated_at: string }>;
+      for (const row of rows) {
+        try {
+          const parsed = JSON.parse(row.data);
+          inspectSession(parsed, row.updated_at);
+          if (matches.length >= limit) break;
+        } catch (_) {}
+      }
+    } catch (_) {}
+
+    return matches;
   }
 
   /**

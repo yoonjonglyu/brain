@@ -48,8 +48,20 @@ export class ContextRouter {
         'search', 'web', 'fetch', 'url', 'download', 'scrape', 'browse'
       ],
       memory: [
-        '기억', '기억해', '기록해', '선호', '규칙', '원칙', '잊어', '삭제해줘',
-        'remember', 'recall', 'forget', 'memory', 'preference'
+        '기억', '기억해', '기록해', '선호', '규칙', '원칙', '잊어', '삭제해줘', '지난번', '예전에', '히스토리', '대화',
+        'remember', 'recall', 'forget', 'memory', 'preference', 'history', 'chronicle'
+      ],
+      task: [
+        '태스크', '비서', '업무', '백그라운드', '큐', '대기열', '작업등록', '브리핑', '알림',
+        'task', 'tasks', 'queue', 'enqueue', 'assistant', 'secretary', 'briefing', 'background'
+      ],
+      cron: [
+        '크론', '크론잡', '스케줄', '예약', '정기', '마다', '매일', '매주', '매시간', '아침', '저녁', '타이머',
+        'cron', 'cronjob', 'schedule', 'recurring', 'daily', 'weekly', 'hourly', 'remind', 'reminder', 'timer'
+      ],
+      skill: [
+        '스킬', '워크플로우', '절차', '스킬생성', '스킬저장', '스킬설치', '학습', '가이드',
+        'skill', 'skills', 'workflow', 'skill.md', 'install-skill', 'create-skill'
       ],
     };
 
@@ -88,7 +100,9 @@ export class ContextRouter {
                             (profile?.tools && profile.tools.length > 0);
 
     // 전체 시스템 스킬북을 후보군으로 확장하여 JIT 스킬 마운팅 지원 (단, 도구가 전혀 없는 캐릭터 프로파일은 제외)
-    const allKnownSkills = (isCharOrChat && !profileHasTools) ? [] : ['file', 'editor', 'shell', 'git', 'system', 'web', 'memory'];
+    const allKnownSkills = (isCharOrChat && !profileHasTools)
+      ? []
+      : ['file', 'editor', 'shell', 'git', 'system', 'web', 'memory', 'task', 'cron', 'skill'];
     const candidateSkills = Array.from(new Set([...baseSkills, ...allKnownSkills]));
 
     // 0. 표준 SKILL.md 생태계 지침 자동 매칭 및 인라인 태그/플래그 파싱
@@ -107,12 +121,16 @@ export class ContextRouter {
     // 플랜 키워드/태그([plan], [플랜], plan:), 활성 작업(activeTask), 명시적 Tier 2, 또는 iteration이 길어지는 복합 작업
     const isPlanRequest = Boolean(flags.plan) || session?.context?.activeTask === true || explicitTier === 2;
     if (isPlanRequest || iteration >= 3) {
+      const coreAgenticSkills = candidateSkills.filter((s) => !['task', 'cron', 'skill'].includes(s));
+      const matchedExtra = this._selectSkillsByKeywords(text, candidateSkills, session);
+      const tier2Active = Array.from(new Set([...coreAgenticSkills, ...matchedExtra]));
+      const tier2Inactive = candidateSkills.filter((s) => !tier2Active.includes(s));
       return {
         tier: 2,
         name: 'agentic',
         activeSkill: matchedSkill || skillLoader.getSkill('task-planner') || null,
-        activeSkills: candidateSkills,
-        inactiveSkills: [],
+        activeSkills: tier2Active,
+        inactiveSkills: tier2Inactive,
         includeTemplate: iteration === 0,
         includeLtm: iteration === 0,
         includeCache: true,
@@ -192,7 +210,9 @@ export class ContextRouter {
     const lower = text.toLowerCase();
     const strongHints = [
       '파일', '폴더', '코드', '함수', '실행', '테스트', '수정', '생성', '삭제', '검색', '커밋', '브랜치',
-      'file', 'dir', 'code', 'exec', 'run', 'test', 'patch', 'git', 'search', 'grep'
+      '태스크', '크론', '예약', '스케줄', '알림', '비서', '기억', '스킬', '마다', '매일',
+      'file', 'dir', 'code', 'exec', 'run', 'test', 'patch', 'git', 'search', 'grep',
+      'task', 'cron', 'schedule', 'remind', 'memory', 'remember', 'recall', 'skill'
     ];
     return strongHints.some((h) => lower.includes(h));
   }
@@ -223,6 +243,12 @@ export class ContextRouter {
     }
     if (selected.has('file') && searchTarget.includes('수정') && candidateSkills.includes('editor')) {
       selected.add('editor');
+    }
+    if (selected.has('cron') && candidateSkills.includes('task')) {
+      selected.add('task');
+    }
+    if (selected.has('task') && candidateSkills.includes('cron')) {
+      selected.add('cron');
     }
 
     return Array.from(selected);

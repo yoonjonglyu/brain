@@ -244,6 +244,45 @@ async function startGateway() {
 }
 
 /**
+ * 게이트웨이 재시작 (OS 서비스 실행 중 비관리자 환경에서는 IPC stop을 통해 NSSM/systemd 자동 재기동 유도)
+ */
+async function restartGateway() {
+  const platform = os.platform();
+  let hasService = false;
+  if (platform === 'win32') {
+    try {
+      const query = execSync(`sc query ${SERVICE_NAME}`, { stdio: 'pipe' }).toString();
+      if (query.includes('RUNNING')) hasService = true;
+    } catch {}
+  } else if (platform === 'linux') {
+    try {
+      const isActive = execSync(`systemctl is-active ${SERVICE_NAME}`, { stdio: 'pipe' }).toString().trim();
+      if (isActive === 'active') hasService = true;
+    } catch {}
+  }
+
+  if (hasService && !isAdmin()) {
+    console.log('🔄 Sending reload signal to active gateway service (NSSM/systemd auto-restart)...');
+    try {
+      const controlFile = path.join(GATEWAY_DIR, 'control.json');
+      fs.writeFileSync(
+        controlFile,
+        JSON.stringify({ action: 'reload', requestedAt: Date.now() }),
+        'utf8'
+      );
+    } catch {}
+    await sendIpcRequest('stop', {}, 1500);
+    console.log('⏳ Waiting for service supervisor to respawn gateway daemon...');
+    await new Promise((r) => setTimeout(r, 3500));
+    await statusGateway();
+    return;
+  }
+
+  await stopGateway();
+  await startGateway();
+}
+
+/**
  * 게이트웨이 정지 (IPC 우아한 종료 우선 시도 후 PID 시그널 및 OS 서비스 통합 제어)
  */
 async function stopGateway() {
@@ -692,12 +731,10 @@ switch (command) {
     break;
   case 'restart':
   case 'reload':
-    stopGateway()
-      .then(() => startGateway())
-      .catch((err) => {
-        console.error('Failed to restart gateway:', err.message);
-        process.exit(1);
-      });
+    restartGateway().catch((err) => {
+      console.error('Failed to restart gateway:', err.message);
+      process.exit(1);
+    });
     break;
   case 'status':
     statusGateway().catch((err) => {

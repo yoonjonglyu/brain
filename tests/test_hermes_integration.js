@@ -182,6 +182,69 @@ Step 1: Replace line 10 in config.
   assert(feedbackXml.includes('self_correction_hint'), 'Must reference self-correction hint');
   console.log('    ✅ Rich Self-Correction Feedback XML generation verified');
 
+  // ── 5. Hermes Autonomous Procedural Skill Creation & Evolution ─────────────
+  console.log('\n🧠 5. Testing Hermes Autonomous Skill Creation & Self-Improvement (skill tool)...');
+  const skillTool = require('../src/agent-tools/skill');
+  const createdSkill = await skillTool.createSkillAsync(
+    'hermes-auto-test-skill',
+    'Test procedural workflow created autonomously by agent',
+    '# Workflow Steps\n1. Inspect logs\n2. Run typecheck',
+    ['file', 'shell'],
+    ['hermes-test', 'workflow'],
+    'local'
+  );
+  assert.strictEqual(createdSkill.success, true, 'createSkillAsync must succeed');
+  assert.strictEqual(createdSkill.skillName, 'hermes-auto-test-skill');
+
+  const fetchedSkill = await skillTool.getSkillAsync('hermes-auto-test-skill');
+  assert.strictEqual(fetchedSkill.success, true);
+  assert.strictEqual(fetchedSkill.skill.version, '1.0.0');
+  assert(fetchedSkill.skill.instructions.includes('Inspect logs'));
+
+  const updatedSkill = await skillTool.updateSkillAsync(
+    'hermes-auto-test-skill',
+    '# Workflow Steps (Refined)\n1. Inspect logs\n2. Run typecheck\n3. Verify tests'
+  );
+  assert.strictEqual(updatedSkill.success, true);
+  assert.strictEqual(updatedSkill.version, '1.0.1', 'updateSkillAsync must auto-bump patch version');
+
+  const removedSkill = await skillTool.removeSkillAsync('hermes-auto-test-skill', 'local');
+  assert.strictEqual(removedSkill.success, true);
+  console.log('    ✅ Autonomous SKILL.md creation, version-bumped evolution, and removal verified');
+
+  // ── 6. Hermes Cross-Session Conversation Recall & Context Routing ──────────
+  console.log('\n🔎 6. Testing Hermes Cross-Session History Search & Dynamic Tool Routing...');
+  const stateManager = require('../src/infra/state');
+  const memoryTool = require('../src/agent-tools/memory');
+  const contextRouter = require('../src/core/context/context-router');
+  const promptBook = require('../src/prompts');
+
+  const histSession = stateManager.loadSession('telegram-hermes-recall');
+  histSession.history = [
+    { turn: 1, input: '우리의 배포 서버 포트는 4567번이야', output: '네, 배포 서버 포트 4567번을 확인했습니다.' },
+  ];
+  stateManager.saveSessionSync(histSession);
+
+  const histSearch = await memoryTool.searchHistoryAsync('4567', 5);
+  assert.strictEqual(histSearch.success, true);
+  assert(histSearch.total >= 1, 'searchHistoryAsync must find matching turn across sessions');
+  assert.strictEqual(histSearch.matches[0].sessionId, 'telegram-hermes-recall');
+  stateManager.deleteSession('telegram-hermes-recall');
+
+  const cronRoute = contextRouter.route('매일 아침 9시에 서버 상태 크론잡 예약해줘', histSession);
+  assert(cronRoute.activeSkills.includes('cron'), 'Cron query must dynamically mount cron skill');
+  assert(cronRoute.activeSkills.includes('task'), 'Cron query must dynamically mount complementary task skill');
+
+  const skillRoute = contextRouter.route('방금 수행한 배포 절차를 새로운 스킬로 저장해줘', histSession);
+  assert(skillRoute.activeSkills.includes('skill'), 'Skill creation query must dynamically mount skill tool');
+
+  const tgPrompt = promptBook.compose('developer', 'code-edit', ['agent'], '매일 아침 9시 브리핑 예약해줘', {
+    session: { sessionId: 'telegram-8091068428' },
+  });
+  assert(tgPrompt.system.includes('channel="telegram"'), 'Telegram session must inject channel="telegram"');
+  assert(tgPrompt.system.includes('default_deliver="telegram:8091068428"'), 'Telegram session must inject default_deliver');
+  console.log('    ✅ Cross-session recall, cron/task/skill JIT routing, and Telegram runtime awareness verified');
+
   // Clean up
   try {
     fs.rmSync(testDir, { recursive: true, force: true });

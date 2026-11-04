@@ -296,6 +296,18 @@ export class BrainRunner {
           success: isSuccess,
         });
       }
+
+      // 4. Hermes 자가 기억 넛지 (Autonomous Preference & Rule Persistence):
+      // 사용자가 명시적인 규칙/선호("기억해", "앞으로 ~해줘", "항상 ~지켜줘")를 지시했으나 memory 도구 호출 없이 응답한 경우 자동 영구 기록
+      if (session && !isTestSession && !isConversational && isSuccess) {
+        const usedMemoryTool = toolCalls.some((tc: any) => tc.tool === 'memory');
+        const prefRulePattern = /(?:기억해\s*줘|기억해\s*두|꼭\s*기억해|앞으로는?\s+항상|항상\s+.*(?:해\s*줘|지켜\s*줘|사용해\s*줘)|remember\s+(?:that|to)\b|always\s+use\b)/i;
+        if (!usedMemoryTool && prefRulePattern.test(taskPrompt) && taskPrompt.length <= 300) {
+          const longTermMemory = require('../memory/long-term-memory').default || require('../memory/long-term-memory');
+          longTermMemory.appendEntry('User Preferences & Guidelines', taskPrompt.trim());
+          logger.info(`[Runner] Hermes Auto-Memory Nudge persisted user rule: "${taskPrompt.trim().slice(0, 80)}"`);
+        }
+      }
     } catch (reflectErr: any) {
       logger.warn(`[Runner] Auto-reflection failed: ${reflectErr.message}`);
     }

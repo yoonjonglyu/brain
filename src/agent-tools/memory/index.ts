@@ -4,6 +4,7 @@
 import longTermMemory from '../../core/memory/long-term-memory';
 import profileMemory from '../../core/memory/profile-memory';
 import { agentChronicle } from '../../core/memory/agent-chronicle';
+import stateManager from '../../infra/state';
 
 /**
  * 사용자 선호도나 프로젝트 규칙(.brain/memories.md) 또는 프로파일 작업/에피소드 기억을 저장합니다.
@@ -60,7 +61,30 @@ export async function recallAsync(
     result.profileMemories = profileMemory.search(profileId, query);
   }
 
+  if (scope === 'all' && query && query.trim()) {
+    result.sessionHistoryMatches = stateManager.searchSessions(query, 5);
+  }
+
   return result;
+}
+
+/**
+ * 과거 모든 대화 세션(CLI, 텔레그램, 백그라운드 태스크)의 히스토리에서 키워드로 대화 맥락을 검색합니다 (Hermes session_search).
+ */
+export async function searchHistoryAsync(
+  query: string,
+  limit: number = 10
+): Promise<any> {
+  if (!query || !query.trim()) {
+    return { success: false, error: 'Search query is required.' };
+  }
+  const matches = stateManager.searchSessions(query.trim(), limit);
+  return {
+    success: true,
+    query: query.trim(),
+    total: matches.length,
+    matches,
+  };
 }
 
 /**
@@ -215,6 +239,7 @@ export async function recallChronicleAsync(
 const memoryTool = {
   rememberAsync,
   recallAsync,
+  searchHistoryAsync,
   updateFocusAsync,
   updateRelationalAsync,
   forgetAsync,

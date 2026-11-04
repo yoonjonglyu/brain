@@ -290,10 +290,22 @@ export class PromptBook {
       ? `  ${agentChronicle.getSelfAwarenessAnchor()}`
       : '';
 
+    // 4.10 Hermes 런타임 채널 및 환경 자각 메타데이터 (텔레그램/CLI 채널 및 기본 알림 타겟 자동 인식)
+    let runtimeEnvXml = '';
+    if ((options.iteration || 0) === 0 && !isChar) {
+      const sessId = String(options.session?.sessionId || options.session?.id || 'default');
+      const isTelegramSession = sessId.startsWith('telegram-');
+      const tgChatId = isTelegramSession ? sessId.replace(/^telegram-/, '') : '';
+      const channel = isTelegramSession ? 'telegram' : (sessId.startsWith('assistant-') ? 'background_worker' : 'cli');
+      const defaultDeliver = tgChatId ? `telegram:${tgChatId}` : 'telegram';
+      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${channel}" default_deliver="${escapeXml(defaultDeliver)}" />`;
+    }
+
     // 5. 순수 XML 시스템 및 유저 메시지 빌드
     const systemParts = [
       '<system>',
       '  <protocol version="2.0.0">Brain Agent XML Protocol</protocol>',
+      runtimeEnvXml,
       guards ? `  <guardrails>\n    ${guards}\n  </guardrails>` : '',
       '  <role>',
       `    <name>${escapeXml(role.name || roleName)}</name>`,

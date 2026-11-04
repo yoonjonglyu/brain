@@ -175,6 +175,27 @@ export async function main(): Promise<void> {
     `[Gateway Runner] Status: ${gateway.hasTelegram() ? 'Telegram connected' : 'Local IPC only'}. Ready for traffic.`,
   );
 
+  const daemonStartedAt = Date.now();
+  const controlFile = path.join(PATHS.gateway, 'control.json');
+  const heartbeatFile = path.join(PATHS.gateway, 'heartbeat.json');
+
+  const writeHeartbeat = () => {
+    try {
+      fs.mkdirSync(PATHS.gateway, { recursive: true });
+      fs.writeFileSync(
+        heartbeatFile,
+        JSON.stringify({
+          pid: process.pid,
+          startedAt: new Date(daemonStartedAt).toISOString(),
+          updatedAt: new Date().toISOString(),
+          telegram: gateway.hasTelegram(),
+        }),
+        'utf8'
+      );
+    } catch (_) {}
+  };
+  writeHeartbeat();
+
   // 5. 프로세스 유지 및 안전 종료 핸들러
   const cleanupResources = async () => {
     try {
@@ -202,9 +223,23 @@ export async function main(): Promise<void> {
       process.on('SIGTERM', () => shutdown('SIGTERM'));
       process.on('SIGINT', () => shutdown('SIGINT'));
 
-      // 5분 주기 헬스체크 로그
+      // 2초 주기 파일 기반 제어 신호(control.json) 감시 (Windows Service LocalSystem 비관리자 리로드 호환)
       setInterval(async () => {
         try {
+          if (fs.existsSync(controlFile)) {
+            const raw = JSON.parse(fs.readFileSync(controlFile, 'utf8'));
+            if (raw && (raw.action === 'reload' || raw.action === 'stop') && Number(raw.requestedAt || 0) > daemonStartedAt) {
+              try { fs.unlinkSync(controlFile); } catch (_) {}
+              await shutdown(`control:${raw.action}`);
+            }
+          }
+        } catch (_) {}
+      }, 2000).unref();
+
+      // 5분 주기 헬스체크 로그 및 하트비트 갱신
+      setInterval(async () => {
+        try {
+          writeHeartbeat();
           const status = await gateway.getStatus();
           logger.debug(`[Gateway Daemon] Heartbeat: ${JSON.stringify(status)}`);
         } catch (_) {}

@@ -1,0 +1,95 @@
+{
+  "name": "skill",
+  "version": "2.0.0",
+  "description": "Hermes-compatible autonomous procedural skill (SKILL.md) creation, self-improvement, inspection, and installation tool.",
+  "category": "learning",
+  "functions": [
+    {
+      "name": "createSkillAsync",
+      "description": "Create a new reusable SKILL.md procedural workflow from experience or user instructions.",
+      "riskTier": 2,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Unique kebab-case skill name (e.g. 'deploy-docker')" },
+          "description": { "type": "string", "description": "Short summary of when and why to use this skill" },
+          "instructions": { "type": "string", "description": "Detailed step-by-step Markdown instructions for the workflow" },
+          "tools": { "type": "array", "items": { "type": "string" }, "description": "Required agent tools (e.g. ['file', 'shell'])" },
+          "tags": { "type": "array", "items": { "type": "string" }, "description": "Trigger keywords/tags for auto-matching" },
+          "scope": { "type": "string", "enum": ["local", "global", "project"], "default": "local" }
+        },
+        "required": ["name", "description", "instructions"]
+      }
+    },
+    {
+      "name": "updateSkillAsync",
+      "description": "Update and improve an existing SKILL.md skill with refined instructions or lessons learned.",
+      "riskTier": 2,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Target skill name to update" },
+          "instructions": { "type": "string", "description": "Updated step-by-step Markdown instructions" },
+          "description": { "type": "string", "description": "Optional updated description" },
+          "tools": { "type": "array", "items": { "type": "string" } },
+          "tags": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["name", "instructions"]
+      }
+    },
+    {
+      "name": "getSkillAsync",
+      "description": "Read the full instructions and metadata of a registered SKILL.md skill.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Skill name to inspect" }
+        },
+        "required": ["name"]
+      }
+    },
+    {
+      "name": "listSkillsAsync",
+      "description": "List all available procedural SKILL.md skills.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "installSkillAsync",
+      "description": "Download and install a SKILL.md package from a GitHub URL, raw URL, or local path.",
+      "riskTier": 3,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "source": { "type": "string", "description": "GitHub URL, github:owner/repo/path, or local path" },
+          "scope": { "type": "string", "enum": ["local", "global", "project"], "default": "local" }
+        },
+        "required": ["source"]
+      }
+    },
+    {
+      "name": "removeSkillAsync",
+      "description": "Remove an installed custom SKILL.md skill.",
+      "riskTier": 3,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Skill name to remove" },
+          "scope": { "type": "string", "enum": ["local", "global", "project", "all"], "default": "local" }
+        },
+        "required": ["name"]
+      }
+    }
+  ]
+}
+
