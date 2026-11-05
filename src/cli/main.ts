@@ -154,7 +154,10 @@ export const main = async (): Promise<void> => {
 
       const onProgress = (event: any) => {
         if (!event) return;
-        if (event.type === 'tool_call') {
+        if (event.type === 'thinking' && event.message) {
+          ui.printThinking(event.message);
+          ui.startSpinner('Executing planned actions...');
+        } else if (event.type === 'tool_call') {
           ui.printToolCall(event.skill, event.skillName, event.args);
           ui.startSpinner(`Running ${event.skill}.${event.skillName}...`);
         } else if (event.type === 'tool_result') {

@@ -51,11 +51,11 @@ export const DEFAULT_BUDGET_CONFIG: BudgetConfig = {
   defaultContextWindow: 32768,
   hardwareBudgetRatio: 0.8,
   tierSoftBudgets: {
-    tier1: 8000,
-    tier2: 3500,
-    tier3: 2000,
-    default: 4000,
-    local: 3500,
+    tier1: 12000,
+    tier2: 8000,
+    tier3: 4000,
+    default: 8000,
+    local: 4000,
   },
   compactionThresholds: {
     level1: 100,

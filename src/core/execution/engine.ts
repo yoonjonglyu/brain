@@ -530,9 +530,15 @@ export class BrainEngine {
 
       // ── Step 5: 액션 디스패치 ─────────────────────────────────────────────
 
-      // [Thinking] 로그 (유저에게 비공개)
+      // [Thinking] 실시간 진행 상황 및 추론 브로드캐스팅
       if (parsed.thinking) {
-        logger.debug(`[Engine][Thinking] ${parsed.thinking.substring(0, 300)}`);
+        logger.info(`[Engine][Thinking] ${parsed.thinking.substring(0, 300)}`);
+        if (onProgress) {
+          onProgress({
+            type: 'thinking',
+            message: parsed.thinking.trim(),
+          });
+        }
       }
 
       // --- tool_call (단일 및 다중/병렬 도구 호출 완전 지원) ---
