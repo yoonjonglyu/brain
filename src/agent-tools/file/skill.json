@@ -152,6 +152,20 @@
           "dirPath": { "type": "string", "description": "Starting directory (default: workspace root)" }
         }
       }
+    },
+    {
+      "name": "inspectDirectoryOverview",
+      "description": "Get an instant single-shot overview of a directory: entries list plus head previews of key files (README, package.json, configs, entry points). Use this instead of running multiple readDir and readFile calls in loop.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "dirPath": { "type": "string", "description": "Directory path to inspect (defaults to workspace root)" },
+          "maxFiles": { "type": "number", "description": "Maximum number of key files to preview (default: 8)" },
+          "previewLines": { "type": "number", "description": "Number of preview lines per file (default: 25)" }
+        }
+      }
     }
   ]
 }

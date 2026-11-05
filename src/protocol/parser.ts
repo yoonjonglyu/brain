@@ -33,7 +33,9 @@ export interface ParsedAgentResponse {
   context_layer?: any;
   thinking?: string;
   tool_call?: ToolCallParsed;
+  tool_calls?: ToolCallParsed[];
   tool_result?: ToolResultParsed;
+  tool_results?: ToolResultParsed[];
   final_response?: string;
   partial_response?: string;
   error_response?: ErrorResponseParsed;
@@ -372,7 +374,7 @@ export function parseAgentXml(xmlString: string): ParsedAgentResponse {
       parseAttributeValue: true,
       parseTagValue: true,
       stopNodes: ['output', 'args', 'violated_output', 'tool_call'],
-      isArray: (name: string) => ['item', 'step'].includes(name),
+      isArray: (name: string) => ['item', 'step', 'tool_call'].includes(name),
     });
 
     const result = parserInstance.parse(xmlString);
@@ -383,29 +385,45 @@ export function parseAgentXml(xmlString: string): ParsedAgentResponse {
         parsed.thinking = parsed.thought || parsed.scratchpad;
       }
 
-      if (parsed.tool_call) {
-        if (typeof parsed.tool_call === 'string') {
-          parsed.tool_call = parseToolCall(parsed.tool_call);
-        } else if (typeof parsed.tool_call === 'object') {
-          // stopNodes: ['tool_call']에 의해 속성이 있는 <tool_call skill="..." ...>본문</tool_call>은
-          // { skill: '...', function/skillName: '...', description: '본문' } 객체로 파싱됨
-          const rawBody = typeof parsed.tool_call.description === 'string'
-            ? parsed.tool_call.description
-            : '';
-          if (rawBody || !parsed.tool_call.skill || !parsed.tool_call.skillName || parsed.tool_call.args === undefined) {
-            parsed.tool_call = parseToolCall(rawBody || JSON.stringify(parsed.tool_call), parsed.tool_call);
-          } else if (typeof parsed.tool_call.args === 'string') {
-            try {
-              parsed.tool_call.args = JSON.parse(unwrapCDATA(parsed.tool_call.args));
-            } catch {
-              parsed.tool_call.args = { input: unwrapCDATA(parsed.tool_call.args) };
+      // 복수 및 단일 tool_call 모두 표준 배열 및 단일 필드로 정규화
+      const rawToolCalls = parsed.tool_calls || parsed.tool_call;
+      if (rawToolCalls) {
+        const callItems = Array.isArray(rawToolCalls) ? rawToolCalls : [rawToolCalls];
+        const parsedCalls: ToolCallParsed[] = [];
+
+        for (const item of callItems) {
+          if (!item) continue;
+          if (typeof item === 'string') {
+            parsedCalls.push(parseToolCall(item));
+          } else if (typeof item === 'object') {
+            const rawBody = typeof item.description === 'string' ? item.description : '';
+            if (rawBody || !item.skill || !item.skillName || item.args === undefined) {
+              parsedCalls.push(parseToolCall(rawBody || JSON.stringify(item), item));
+            } else if (typeof item.args === 'string') {
+              try {
+                item.args = JSON.parse(unwrapCDATA(item.args));
+              } catch {
+                item.args = { input: unwrapCDATA(item.args) };
+              }
+              parsedCalls.push(item);
+            } else {
+              parsedCalls.push(item);
             }
           }
         }
+
+        if (parsedCalls.length > 0) {
+          parsed.tool_calls = parsedCalls;
+          parsed.tool_call = parsedCalls[0];
+        }
       } else {
         const fallback = parseAgentXmlFallback(xmlString);
-        if (fallback.tool_call) {
+        if (fallback.tool_calls && fallback.tool_calls.length > 0) {
+          parsed.tool_calls = fallback.tool_calls;
+          parsed.tool_call = fallback.tool_calls[0];
+        } else if (fallback.tool_call) {
           parsed.tool_call = fallback.tool_call;
+          parsed.tool_calls = [fallback.tool_call];
         }
         if (!parsed.thinking && fallback.thinking) {
           parsed.thinking = fallback.thinking;
@@ -444,28 +462,37 @@ export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
     result.thought = result.thinking;
   }
 
-  const toolCallMatch = xmlString.match(/<tool_call([^>]*)>([\s\S]*?)<\/tool_call>/);
-  if (toolCallMatch) {
-    const rawAttrs = toolCallMatch[1] || '';
-    const body = toolCallMatch[2] || '';
-    const tagAttrs: Record<string, string> = {};
-    const skillAttr = rawAttrs.match(/skill="([^"]+)"/);
-    const skillNameAttr = rawAttrs.match(/(?:skillName|function)="([^"]+)"/);
-    const reqIdAttr = rawAttrs.match(/request_id="([^"]+)"/);
-    if (skillAttr) tagAttrs.skill = skillAttr[1];
-    if (skillNameAttr) tagAttrs.skillName = skillNameAttr[1];
-    if (reqIdAttr) tagAttrs.request_id = reqIdAttr[1];
-
-    result.tool_call = parseToolCall(body, tagAttrs);
+  const toolCallMatches = Array.from(xmlString.matchAll(/<tool_call([^>]*)>([\s\S]*?)<\/tool_call>/g));
+  if (toolCallMatches.length > 0) {
+    const parsedCalls = toolCallMatches.map((m) => {
+      const rawAttrs = m[1] || '';
+      const body = m[2] || '';
+      const tagAttrs: Record<string, string> = {};
+      const skillAttr = rawAttrs.match(/skill="([^"]+)"/);
+      const skillNameAttr = rawAttrs.match(/(?:skillName|function)="([^"]+)"/);
+      const reqIdAttr = rawAttrs.match(/request_id="([^"]+)"/);
+      if (skillAttr) tagAttrs.skill = skillAttr[1];
+      if (skillNameAttr) tagAttrs.skillName = skillNameAttr[1];
+      if (reqIdAttr) tagAttrs.request_id = reqIdAttr[1];
+      return parseToolCall(body, tagAttrs);
+    });
+    result.tool_calls = parsedCalls;
+    result.tool_call = parsedCalls[0];
   } else {
     const jsonBlockMatch = xmlString.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
     if (jsonBlockMatch) {
       try {
         const parsedJson = JSON.parse(jsonBlockMatch[1]);
-        if (parsedJson.tool_call) {
+        if (Array.isArray(parsedJson.tool_calls)) {
+          const mappedCalls = parsedJson.tool_calls.map((tc: any) => parseToolCall(JSON.stringify(tc)));
+          result.tool_calls = mappedCalls;
+          result.tool_call = mappedCalls[0];
+        } else if (parsedJson.tool_call) {
           result.tool_call = parseToolCall(JSON.stringify(parsedJson.tool_call));
+          result.tool_calls = [result.tool_call];
         } else if (parsedJson.name || parsedJson.skill || parsedJson.tool) {
           result.tool_call = parseToolCall(JSON.stringify(parsedJson));
+          result.tool_calls = [result.tool_call];
         }
       } catch (_) {}
     }

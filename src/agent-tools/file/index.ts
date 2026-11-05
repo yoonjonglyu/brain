@@ -265,6 +265,102 @@ export function findFilesAsync(pattern?: string, dirPath?: string): Promise<any>
   });
 }
 
+/**
+ * 디렉토리의 전체 구조와 핵심 파일(README, package.json, 주요 설정 및 소스 등)의 상단 내용을
+ * 단 1회 호출로 브리핑합니다. 불필요한 다회 턴 반복 루프(readDir -> 10회 readFile)를 방지합니다.
+ */
+export function inspectDirectoryOverview(
+  dirPath?: string,
+  maxFiles: number = 8,
+  previewLines: number = 25
+): Promise<{
+  directory: string;
+  entries: { name: string; type: 'dir' | 'file'; sizeBytes?: number }[];
+  previews: { filePath: string; preview: string }[];
+}> {
+  return new Promise((resolve, reject) => {
+    try {
+      const targetDir = assertSafePath(dirPath || pathGuard.getWorkspaceRoot());
+      const rawEntries = fs.readdirSync(targetDir, { withFileTypes: true });
+
+      const entries: { name: string; type: 'dir' | 'file'; sizeBytes?: number }[] = [];
+      const fileCandidates: string[] = [];
+
+      for (const entry of rawEntries) {
+        if (
+          entry.name === 'node_modules' ||
+          entry.name === '.git' ||
+          entry.name.startsWith('$') ||
+          entry.name === 'System Volume Information'
+        ) {
+          continue;
+        }
+
+        const fullPath = path.join(targetDir, entry.name);
+        const isDir = entry.isDirectory();
+        let size: number | undefined;
+
+        if (!isDir) {
+          try {
+            size = fs.statSync(fullPath).size;
+          } catch (_) {}
+          fileCandidates.push(entry.name);
+        }
+
+        entries.push({
+          name: entry.name,
+          type: isDir ? 'dir' : 'file',
+          sizeBytes: size,
+        });
+      }
+
+      // 주요 파일 우선순위 가중치 부여
+      const keyPriorities = [
+        /^readme(\.md|\.txt)?$/i,
+        /^package\.json$/i,
+        /^pyproject\.toml$/i,
+        /^requirements\.txt$/i,
+        /^cargo\.toml$/i,
+        /^tsconfig\.json$/i,
+        /^models\.json$/i,
+        /^(index|main|app)\.(ts|js|py)$/i,
+      ];
+
+      fileCandidates.sort((a, b) => {
+        const aIndex = keyPriorities.findIndex((regex) => regex.test(a));
+        const bIndex = keyPriorities.findIndex((regex) => regex.test(b));
+        const aScore = aIndex !== -1 ? aIndex : 99;
+        const bScore = bIndex !== -1 ? bIndex : 99;
+        return aScore - bScore;
+      });
+
+      const selectedFiles = fileCandidates.slice(0, Math.max(1, maxFiles));
+      const previews: { filePath: string; preview: string }[] = [];
+
+      for (const fileName of selectedFiles) {
+        const fullPath = path.join(targetDir, fileName);
+        try {
+          const content = fs.readFileSync(fullPath, 'utf8');
+          const lines = content.split(/\r?\n/);
+          const previewContent = lines.slice(0, Math.max(5, previewLines)).join('\n');
+          previews.push({
+            filePath: fileName,
+            preview: lines.length > previewLines ? `${previewContent}\n... [이하 생략, 총 ${lines.length}줄]` : previewContent,
+          });
+        } catch (_) {}
+      }
+
+      resolve({
+        directory: targetDir,
+        entries,
+        previews,
+      });
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
 const fileSkill = {
   assertSafePath,
   readFileAsync,
@@ -279,6 +375,7 @@ const fileSkill = {
   copyFileAsync,
   moveFileAsync,
   findFilesAsync,
+  inspectDirectoryOverview,
 };
 
 export default fileSkill;

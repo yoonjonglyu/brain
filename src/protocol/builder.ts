@@ -111,9 +111,9 @@ export function buildToolResultXml(toolResult: any): string {
 }
 
 /**
- * 툴 실행 결과를 모델에게 피드백하는 <agent_response> XML을 빌드합니다.
+ * 툴 실행 결과(단일 또는 배치 배열)를 모델에게 피드백하는 <agent_response> XML을 빌드합니다.
  */
-export function buildToolFeedbackXml(toolResult: any, contextLayer?: any): string {
+export function buildToolFeedbackXml(toolResults: any | any[], contextLayer?: any): string {
   const parts = ['<agent_response>'];
 
   if (contextLayer) {
@@ -121,14 +121,22 @@ export function buildToolFeedbackXml(toolResult: any, contextLayer?: any): strin
     if (ctxXml) parts.push(`  ${ctxXml}`);
   }
 
-  parts.push(buildToolResultXml(toolResult));
+  const results = Array.isArray(toolResults) ? toolResults : [toolResults];
+  for (const res of results) {
+    if (res) {
+      parts.push(buildToolResultXml(res));
+    }
+  }
 
-  if (!toolResult.success) {
-    parts.push('  <instruction>⚠️ TOOL EXECUTION FAILED: Review the &lt;error&gt; and &lt;self_correction_hint&gt; above. Modify your parameters or approach, and retry with a corrected &lt;tool_call&gt; immediately.</instruction>');
-  } else if (toolResult.syntaxError) {
-    parts.push('  <instruction>⚠️ SYNTAX WARNING: The patched file has a syntax error (&lt;syntax_verification_failed&gt;). Fix the code syntax immediately before proceeding.</instruction>');
+  const anyFailed = results.some((r) => r && !r.success);
+  const anySyntaxError = results.some((r) => r && r.syntaxError);
+
+  if (anyFailed) {
+    parts.push('  <instruction>⚠️ TOOL EXECUTION FAILED: Review the &lt;error&gt; and &lt;self_correction_hint&gt; above. Modify your parameters or approach, and retry with corrected &lt;tool_call&gt;s immediately.</instruction>');
+  } else if (anySyntaxError) {
+    parts.push('  <instruction>⚠️ SYNTAX WARNING: A patched file has a syntax error (&lt;syntax_verification_failed&gt;). Fix the code syntax immediately before proceeding.</instruction>');
   } else {
-    parts.push('  <instruction>Review the tool_result above and continue with the next &lt;tool_call&gt; or &lt;final_response&gt;.</instruction>');
+    parts.push('  <instruction>Review the tool_result(s) above and continue with the next &lt;tool_call&gt; (or multiple &lt;tool_call&gt;s) or &lt;final_response&gt;.</instruction>');
   }
 
   parts.push('</agent_response>');
