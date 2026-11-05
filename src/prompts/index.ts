@@ -193,9 +193,14 @@ export class PromptBook {
     const rawTemplate = this.getTemplate(templateName);
 
     // 0. 적응형 컨텍스트 플랜 산출 (Elastic Context Router)
+    // iteration > 0 시 userInput이 <tool_feedback>이어도 최초 질문(user_answer)의 의도/스킬이 유지되도록 결합
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const contextRouter = require('../core/context/context-router');
-    const plan: ContextPlan = options.contextPlan || contextRouter.route(userInput, options.session, {
+    const originQuestion = options.contextLayer?.user_answer || options.session?.context?.layer?.user_answer || '';
+    const routingInput = (options.iteration && options.iteration > 0 && originQuestion)
+      ? `${originQuestion}\n${userInput}`
+      : userInput;
+    const plan: ContextPlan = options.contextPlan || contextRouter.route(routingInput, options.session, {
       iteration: options.iteration || 0,
       roleId: roleName,
       templateId: templateName,

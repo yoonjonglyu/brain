@@ -148,6 +148,15 @@ export class BrainEngine {
       }
     }
 
+    // 0.5 결정론적 user_answer 및 taskGoal 바인딩 (SLM이 <context_layer>를 생략해도 원본 목표 100% 보존)
+    if (!session.context.layer) session.context.layer = {};
+    if (effectiveInput && !effectiveInput.trim().startsWith('<')) {
+      session.context.layer.user_answer = effectiveInput;
+      if (session.context.cache && !session.context.cache.taskGoal) {
+        session.context.cache.taskGoal = effectiveInput.slice(0, 200);
+      }
+    }
+
     // 1. 체계적 플랜 모드 플래그 감지 (--plan 플래그, [plan] 태그, plan: 접두사 또는 세션 활성 플래그)
     const isPlanMode = parsedInput.flags.plan === true || session.context.activeTask === true;
     if (isPlanMode) {
@@ -651,6 +660,29 @@ export class BrainEngine {
             message: `Completed ${tc.skill}.${tc.skillName}`,
           });
         }
+        // 결정론적 working_memory 및 processedAssets 자동 기록 (모델이 <context_layer>를 생략해도 작업 진행 상태 유지)
+        if (!session.context.layer) session.context.layer = {};
+        const wmList = Array.isArray(session.context.layer.working_memory?.item)
+          ? [...session.context.layer.working_memory.item]
+          : Array.isArray(session.context.layer.working_memory)
+            ? [...session.context.layer.working_memory]
+            : [];
+        const stepBrief = `[Step ${iteration + 1}] ${tc.skill}.${tc.skillName} -> ${toolResult.success ? 'OK' : 'FAIL'}`;
+        if (!wmList.includes(stepBrief)) {
+          wmList.push(stepBrief);
+        }
+        session.context.layer.working_memory = { item: wmList.slice(-5) };
+
+        const targetAsset = tc.args?.filePath || tc.args?.dirPath || tc.args?.path;
+        if (targetAsset && typeof targetAsset === 'string' && session.context.cache) {
+          if (!Array.isArray(session.context.cache.processedAssets)) {
+            session.context.cache.processedAssets = [];
+          }
+          if (!session.context.cache.processedAssets.includes(targetAsset)) {
+            session.context.cache.processedAssets.push(targetAsset);
+          }
+        }
+
         currentHistory.push({
           turn: currentHistory.length + 1,
           input: `<tool_call skill="${escapeXml(tc.skill)}" skillName="${escapeXml(tc.skillName)}" />`,
