@@ -1,9 +1,15 @@
 # 🧠 BRAIN Harness Project Architecture & Technical Specification
 
 > **Brain Harness**는 LLM(대형 언어 모델)의 자율 추론과 외부 도구(Tool) 실행을 제어·통제하는 **에이전트 하네스(Agent Harness) 프레임워크**입니다.  
-> 엄격한 XML 기반 통신 규약(Brain Agent XML Protocol v2.0.0), 다계층 가드레일(Guardrails), 피드백 자가 교정 루프, 모듈식 스킬북, 멀티 모델 프로바이더, 그리고 Telegram/IPC 기반의 배포 게이트웨이를 제공합니다.
+> 엄격한 XML 기반 통신 규약(Brain Agent XML Protocol v2.3.0), 다중/병렬 도구 호출(Parallel Tool Calling), 실시간 추론 스트리밍(`<thinking>`), 다계층 가드레일(Guardrails), 피드백 자가 교정 루프, 모듈식 스킬북, 멀티 모델 프로바이더, 그리고 Telegram/IPC 기반의 배포 게이트웨이를 제공합니다.
 
-> **[2026-10 Production Major Release v2.0.0]**: 전체 구조 재설계, TypeScript 통합, Elastic Context 엔진 및 에이전트 자서전적 기억 체계 완성.
+> **[2026-11 Production Release v2.3.0]**: 
+> - **Parallel Tool Calling**: 단일 턴 내 다중 `<tool_call>` 배치 실행 지원 (`Promise.all` 동시성 확보 및 턴 고갈 방지).
+> - **Transparent Thinking**: 중간 진행 상황과 계획을 `<thinking>` 태그로 분리하여 CLI/UI 스피너에 실시간 브로드캐스팅.
+> - **Single-Shot Directory Overview**: `file.inspectDirectoryOverview`를 통한 프로젝트 트리 및 핵심 파일 프리뷰 원샷 분석.
+> - **Dynamic Workspace Binding**: Hermes 표준 CWD 격리 해제, `-C` / `--workspace` CLI 플래그 및 `/cd`, `/pwd`, `/workspace` 슬래시 커맨드 탑재.
+> - **Coding & Archiving Guardrails**: 프로젝트 분석 시 루트 `BRAIN.md` 지속 아카이빙 의무화, Git 커밋 규율, TDD 워크플로우 명시.
+> - **Resilient Model Routing**: Quota Exhaustion(429) 회피 및 안정적 Fallback 체인 구축, Shell Polling 서킷 브레이커 탑재.
 
 ---
 
@@ -392,59 +398,53 @@ Brain Harness는 모든 상호작용(시스템 프롬프트, 도구 선언, 유�
 </user_request>
 ```
 
-### 4.3 에이전트 응답 및 도구 피드백 규격
+### 4.3 에이전트 응답 및 도구 피드백 규격 (v2.3.0)
+v2.3.0부터는 **단일/다중 도구 병렬 호출(Parallel Tool Calling)**과 **실시간 추론 브로드캐스팅(`<thinking>`)**이 기본 탑재되었습니다:
+
 ```xml
 <agent_response>
-  <!-- 1. 상태 레이어 (세션 영구 저장소 자동 동기화) -->
-  <context_layer>
-    <user_answer>src/auth/service.js 파일 읽어서 단위 테스트 작성해줘</user_answer>
-    <chat_summary>AuthService 단위 테스트 생성 작업</chat_summary>
-    <working_memory>
-      <item>Goal: 80% 이상 테스트 커버리지 달성</item>
-      <item>Step 1: 소스 파일 분석</item>
-    </working_memory>
-    <active_plan>
-      <step id="1" done="true">기존 서비스 파일 읽기</step>
-      <step id="2" done="false">테스트 스위트 작성</step>
-    </active_plan>
-  </context_layer>
-
-  <!-- 2. 모델 내부 추론 스크래치패드 (UI에는 은닉됨) -->
+  <!-- 1. 실시간 사용자 브로드캐스팅 추론 (CLI/UI 스피너에 실시간 출력됨) -->
   <thinking>
-    AuthService의 메서드 시그니처를 파악하기 위해 readFileAsync를 호출해야 한다.
+    1번 파일을 파악했습니다. 다음으로 package.json과 tsconfig.json을 병렬로 읽어 의존성과 빌드 타겟을 동시에 분석하겠습니다.
   </thinking>
 
-  <!-- 3. 액션 태그 (도구 호출 / 최종 응답 / 진행 알림 / 에러 중 택1) -->
+  <!-- 2. 액션 태그 (단일 또는 다중 tool_call 배치 병렬 실행) -->
   <tool_call>
     <skill>file</skill>
     <skillName>readFileAsync</skillName>
-    <args>{"filePath": "src/auth/service.js"}</args>
-    <request_id>req-98765</request_id>
+    <args>{"filePath": "package.json"}</args>
+    <request_id>req-001</request_id>
+  </tool_call>
+  <tool_call>
+    <skill>file</skill>
+    <skillName>readFileAsync</skillName>
+    <args>{"filePath": "tsconfig.json"}</args>
+    <request_id>req-002</request_id>
   </tool_call>
 </agent_response>
 ```
 
-### 4.4 엔진 $\rightarrow$ 모델 피드백 루프 (Turn 2)
-도구 실행 후 엔진은 별도의 비정형 텍스트 없이 **완전한 XML 규약**으로 피드백을 전달합니다:
+### 4.4 엔진 $\rightarrow$ 모델 피드백 루프 (Turn 2, 배치 결과 집약)
+엔진은 병렬 실행된 모든 도구의 결과를 `Promise.all`로 취합하여 **단 1회의 턴 소비**로 피드백을 전달합니다:
 ```xml
 <agent_response>
-  <context_layer>
-    <chat_summary>AuthService 단위 테스트 생성 작업</chat_summary>
-    <working_memory>
-      <item>Step 1 완료: AuthService 4개 메서드 파악</item>
-    </working_memory>
-  </context_layer>
   <tool_result>
-    <request_id>req-98765</request_id>
+    <request_id>req-001</request_id>
     <skill>file</skill>
     <skillName>readFileAsync</skillName>
     <success>true</success>
-    <output><![CDATA[class AuthService { login() { ... } }]]></output>
-    <summary><![CDATA[Read service.js — 142 lines, 4 public methods]]></summary>
-    <tokens_used>0</tokens_used>
-    <execution_ms>14</execution_ms>
+    <output><![CDATA[{"name": "brain", "version": "2.3.0"}]]></output>
+    <summary><![CDATA[Read package.json]]></summary>
   </tool_result>
-  <instruction>Review the tool_result above and continue with the next <tool_call> or <final_response>.</instruction>
+  <tool_result>
+    <request_id>req-002</request_id>
+    <skill>file</skill>
+    <skillName>readFileAsync</skillName>
+    <success>true</success>
+    <output><![CDATA[{"compilerOptions": {"target": "ES2022"}}]]></output>
+    <summary><![CDATA[Read tsconfig.json]]></summary>
+  </tool_result>
+  <instruction>Review the tool_result(s) above and continue with the next &lt;tool_call&gt; (or multiple &lt;tool_call&gt;s) or &lt;final_response&gt;.</instruction>
 </agent_response>
 ```
 

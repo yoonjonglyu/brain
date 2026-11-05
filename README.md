@@ -7,13 +7,13 @@
   <img src="https://img.shields.io/badge/Language-TypeScript_5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/Node.js-%3E%3D20.0.0-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Architecture-Harness²_&_Nous_Hermes-FF6B6B" alt="Architecture">
-  <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.0.0-4A90E2" alt="Protocol">
+  <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-4A90E2" alt="Protocol">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
 
 > **Brain** is an enterprise-grade autonomous AI agent harness and recursive execution framework designed for reliable, deterministic, and safe long-running agentic operations.
 >
-> It bridges non-deterministic Large Language Models (LLMs) with local execution environments through strict **XML-native protocol streaming**, **Google Research Harness² PPC recursion**, **Nous Hermes code patching**, **elastic context compaction**, and **Human-In-The-Loop (HITL) safety guardrails**.
+> It bridges non-deterministic Large Language Models (LLMs) with local execution environments through strict **XML-native protocol streaming (v2.3.0)**, **parallel tool batch execution**, **real-time thinking broadcasts**, **Google Research Harness² PPC recursion**, **Nous Hermes code patching**, **elastic context compaction**, and **Human-In-The-Loop (HITL) safety guardrails**.
 
 ---
 
@@ -36,11 +36,14 @@
 
 | Capability | Description |
 | :--- | :--- |
-| **XML Protocol v2.0.0** | Eliminates JSON escaping hallucination by streaming structured `<thinking>`, `<tool_call>`, `<tool_result>`, `<context_layer>`, and `<final_response>` tags. |
+| **XML Protocol v2.3.0 & Parallel Tools** | Eliminates JSON escaping hallucination by streaming structured XML tags. Supports multi-tool batch execution (`Promise.all`) in a single turn and real-time `<thinking>` broadcasts to CLI/UI spinners. |
+| **High-Level Directory Overview** | Features `file.inspectDirectoryOverview` to inspect directory hierarchies and head previews of key files in a single shot, eliminating tedious multi-turn inspection loops. |
+| **Hermes Dynamic CWD & Slash Commands** | Adopts Hermes-standard CWD binding with `-C` / `--workspace` CLI flags and interactive `/cd`, `/pwd`, `/workspace` slash commands for seamless multi-repo navigation. |
+| **Coding & Archiving Guardrails** | Enforces persistent `BRAIN.md` knowledge base maintenance at project roots, Git commit hygiene (Conventional Commits), and Test-Driven Development (TDD) discipline. |
 | **Google Research Harness²** | Dual-level recursive harness: Task-level **PPC** (Propose–Probe–Compose) and Harnessing-level **Domain Library** memory accumulation. |
 | **Nous Hermes Code Engine** | Inline fuzzy indentation anchoring, unified diff patchers, automatic pre/post syntax validation (`node -c`, `python -m py_compile`), and rich error feedback loops. |
 | **Elastic Context Engine** | Dynamic intent-based tiering (Micro, Focused, Agentic), soft-budget token governance (3,500 target), observation auto-decay, and 4-stage progressive compaction. |
-| **Multi-Vendor LLM Mesh** | First-class unified routing across Google GenAI (Gemini 2.5 Flash, Gemma 4), OpenRouter, OpenAI, NVIDIA NIM, and local offline Ollama endpoints. |
+| **Multi-Vendor LLM Mesh & Resilient Routing** | First-class unified routing across Google GenAI (Gemma 4, Gemini 4 Argon), OpenRouter, OpenAI, NVIDIA NIM, and local offline Ollama endpoints with quota-aware automatic fallbacks and polling circuit breakers. |
 | **HITL Security Tiering** | 4-tier risk classification (Tier 1 Safe Read $\rightarrow$ Tier 4 Destructive Mutation) with human-in-the-loop session freezing and cryptographic approval broker. |
 | **24/7 Autonomous Secretary** | Background worker with persistent priority queue (`data/tasks/`), automatic scheduled cron jobs, and Markdown briefing generation. |
 | **Modern Web Dashboard** | Dark-glassmorphic Single Page Application (`http://localhost:3199`) with real-time SSE streaming, model switching, and HITL interactive modals. |
