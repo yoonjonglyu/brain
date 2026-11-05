@@ -10,6 +10,8 @@ const orchestrator = orchestratorMod.default || orchestratorMod;
 const guardManager = require('../guards');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const skillbookManager = require('../agent-tools');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const pathGuard = require('../guards/path-guard').default || require('../guards/path-guard');
 
 export interface PromptComposeOptions {
   history?: any[];
@@ -303,7 +305,8 @@ export class PromptBook {
       const tgChatId = isTelegramSession ? sessId.replace(/^telegram-/, '') : '';
       const channel = isTelegramSession ? 'telegram' : (sessId.startsWith('assistant-') ? 'background_worker' : 'cli');
       const defaultDeliver = tgChatId ? `telegram:${tgChatId}` : 'telegram';
-      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${channel}" default_deliver="${escapeXml(defaultDeliver)}" />`;
+      const wsRoot = pathGuard.getWorkspaceRoot();
+      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${channel}" default_deliver="${escapeXml(defaultDeliver)}" workspace_root="${escapeXml(wsRoot)}" />`;
     }
 
     // 5. 순수 XML 시스템 및 유저 메시지 빌드

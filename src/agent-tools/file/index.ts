@@ -187,10 +187,11 @@ export function moveFileAsync(src: string, dest: string): Promise<{ success: boo
  * Recursively search for files and directories matching a pattern or substring within directory.
  * EPERM/EACCES 내성, 디렉터리 검색 지원, 최대 탐색 깊이/파일 수 안전 상한 적용
  */
-export function findFilesAsync(pattern?: string, dirPath: string = '.'): Promise<any> {
+export function findFilesAsync(pattern?: string, dirPath?: string): Promise<any> {
   return new Promise((resolve, reject) => {
     try {
-      const root = assertSafePath(dirPath);
+      const effectiveDir = dirPath && dirPath.trim() ? dirPath : pathGuard.getWorkspaceRoot();
+      const root = assertSafePath(effectiveDir);
       const results: Array<{ path: string; name: string; type: 'file' | 'dir'; sizeBytes?: number }> = [];
       const regex = pattern ? new RegExp(pattern.replace(/\*/g, '.*'), 'i') : null;
       const MAX_SEARCH_DEPTH = 6;

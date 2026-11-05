@@ -33,6 +33,7 @@ export interface PathCheckResult {
 export class PathGuard {
   public defaultRoot: string;
   public systemFolders: string[];
+  private _workspaceRoot: string | null = null;
 
   constructor() {
     this.defaultRoot = PATHS.root;
@@ -82,7 +83,29 @@ export class PathGuard {
   }
 
   getWorkspaceRoot(): string {
+    if (this._workspaceRoot) return this._workspaceRoot;
+
+    // 환경 변수 BRAIN_WORKSPACE 또는 process.env.WORKSPACE_ROOT 지원
+    if (process.env.BRAIN_WORKSPACE && fs.existsSync(process.env.BRAIN_WORKSPACE)) {
+      return path.resolve(process.env.BRAIN_WORKSPACE);
+    }
+
+    // Hermes 스타일: 사용자의 상위 워크스페이스(Documents / User Workspace) 자동 감지
+    // 현재 프로젝트가 Documents/coding/brain에 위치한 경우 기본 작업 기준을 상위 Documents 디렉터리로 확장 지원
+    const curr = path.resolve(this.defaultRoot);
+    const parentCoding = path.dirname(curr);
+    const parentDocs = path.dirname(parentCoding);
+    if (path.basename(parentCoding).toLowerCase() === 'coding' && fs.existsSync(parentDocs)) {
+      return parentDocs;
+    }
+
     return this.defaultRoot;
+  }
+
+  setWorkspaceRoot(newRoot: string): void {
+    if (newRoot && fs.existsSync(newRoot)) {
+      this._workspaceRoot = path.resolve(newRoot);
+    }
   }
 
   normalizeInputPath(inputPath: string): string {
@@ -185,7 +208,7 @@ export class PathGuard {
     return { isProtected: false };
   }
 
-  isPathSafe(inputPath: string, workspaceRoot: string = this.defaultRoot): PathCheckResult {
+  isPathSafe(inputPath: string, workspaceRoot: string = this.getWorkspaceRoot()): PathCheckResult {
     const raw = this.normalizeInputPath(inputPath);
     if (!raw) {
       return { isSafe: true };
@@ -248,10 +271,10 @@ export class PathGuard {
   }
 
   assertSafePath(targetPath: string, customBase: string | null = null): string {
-    return this.assertPathSafe(targetPath, customBase || this.defaultRoot);
+    return this.assertPathSafe(targetPath, customBase || this.getWorkspaceRoot());
   }
 
-  assertPathSafe(inputPath: string, workspaceRoot: string = this.defaultRoot): string {
+  assertPathSafe(inputPath: string, workspaceRoot: string = this.getWorkspaceRoot()): string {
     const check = this.isPathSafe(inputPath, workspaceRoot);
     if (!check.isSafe) {
       logger.audit({
