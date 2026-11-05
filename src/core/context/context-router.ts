@@ -136,7 +136,7 @@ export class ContextRouter {
         includeLtm: iteration === 0,
         includeCache: true,
         historyLimit: 5,
-        softBudget: resolveBudget(8000),
+        softBudget: resolveBudget(3500),
         reason: isPlanRequest ? 'Explicit plan or active task' : `High iteration count (${iteration})`,
       };
     }
