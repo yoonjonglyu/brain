@@ -245,6 +245,10 @@ export class ContextRouter {
     if (selected.has('file') && searchTarget.includes('수정') && candidateSkills.includes('editor')) {
       selected.add('editor');
     }
+    // 파일/폴더 탐색성 질의 시 전체 디스크 쉘 순회(dir /s) 방지를 위해 file 스킬 보장
+    if ((searchTarget.includes('찾아') || searchTarget.includes('폴더') || searchTarget.includes('어디')) && candidateSkills.includes('file')) {
+      selected.add('file');
+    }
     if (selected.has('cron') && candidateSkills.includes('task')) {
       selected.add('task');
     }

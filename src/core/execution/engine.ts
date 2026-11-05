@@ -448,7 +448,7 @@ export class BrainEngine {
       // [Stuck-Loop Escalator] 도구 실패가 1회 발생했거나 루프 정체 시 해당 턴만 상위 추론 모델로 핀셋 에스컬레이션
       let activeStepModel = modelOverride;
       if (toolGuardrailTracker.failureStreak >= 1 && !activeStepModel) {
-        const escalatorModel = modelManager.getStageModel ? modelManager.getStageModel('verifier') : 'gemini-2.5-flash';
+        const escalatorModel = modelManager.getStageModel ? modelManager.getStageModel('verifier') : 'gemini-3.8-flash';
         if (escalatorModel && escalatorModel !== activeStepModel) {
           logger.info(`[Engine] Stuck-Loop Escalation: Tool failure detected (streak=${toolGuardrailTracker.failureStreak}). Escalating turn ${iteration + 1} to [${escalatorModel}]`);
           activeStepModel = escalatorModel;
@@ -777,6 +777,15 @@ export class BrainEngine {
       // ── SLM Argument Alias Normalizer (소형 모델의 파라미터 오타/유사어 자동 정규화) ──
       args = this._normalizeToolArgs(toolCall.skill, toolCall.skillName, args);
 
+      // ── SLM Cross-Skill Function Redirect (소형 모델의 스킬/함수 조합 혼동 자동 교정) ──
+      const redirect = this._redirectToolCall(toolCall.skill, toolCall.skillName, args);
+      if (redirect) {
+        logger.info(`[Engine] Tool redirect: [${toolCall.skill}.${toolCall.skillName}] -> [${redirect.skill}.${redirect.skillName}]`);
+        toolCall.skill = redirect.skill;
+        toolCall.skillName = redirect.skillName;
+        args = redirect.args;
+      }
+
       // ── Profile Skill Authorization Check ────────────────────────────────
       const allowedSkills = session?.context?.skills;
       if (Array.isArray(allowedSkills) && allowedSkills.length > 0 && !allowedSkills.includes(toolCall.skill)) {
@@ -872,6 +881,46 @@ export class BrainEngine {
         },
       };
     }
+  }
+
+  /**
+   * 소형 모델이 자주 혼동하는 스킬/함수 명칭을 올바른 대상으로 자동 교정합니다.
+   */
+  _redirectToolCall(skill: string, skillName: string, args: Record<string, any>): { skill: string; skillName: string; args: Record<string, any> } | null {
+    // 1. task 스킬에서 shell 백그라운드 태스크 함수를 호출한 경우
+    if (skill === 'task') {
+      if (skillName === 'getTaskStatusAsync' || skillName === 'getTaskOutputAsync' || skillName === 'killTaskAsync') {
+        return { skill: 'shell', skillName, args };
+      }
+      if (skillName === 'getStatusAsync' || skillName === 'queryTaskAsync') {
+        return { skill: 'task', skillName: 'getTaskAsync', args };
+      }
+    }
+
+    // 2. shell 스킬에서 assistant 백그라운드 태스크 함수를 호출한 경우
+    if (skill === 'shell') {
+      if (skillName === 'enqueueTaskAsync') {
+        return { skill: 'task', skillName: 'enqueueTaskAsync', args };
+      }
+      if (skillName === 'getTaskAsync') {
+        const id = args.taskId || args.id || '';
+        if (typeof id === 'string' && id.startsWith('task_')) {
+          return { skill: 'shell', skillName: 'getTaskStatusAsync', args: { taskId: id } };
+        }
+      }
+    }
+
+    // 3. file 스킬 오타 교정
+    if (skill === 'file') {
+      if (skillName === 'searchFilesAsync' || skillName === 'findAsync' || skillName === 'searchAsync') {
+        return { skill: 'file', skillName: 'findFilesAsync', args };
+      }
+      if (skillName === 'listDirAsync' || skillName === 'lsAsync') {
+        return { skill: 'file', skillName: 'readDirAsync', args };
+      }
+    }
+
+    return null;
   }
 
   /**

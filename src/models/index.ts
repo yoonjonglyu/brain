@@ -685,8 +685,8 @@ export class ModelManager {
       }
     }
 
-    // 안전망 후보 (gemini-2.5-flash, gemma-4-31b, default)
-    const safetyHops = ['gemini-2.5-flash', 'gemma-4-31b', this.defaultModelId];
+    // 안전망 후보 (gemini-3.8-flash, gemma-4-31b, default)
+    const safetyHops = ['gemini-3.8-flash', 'gemma-4-31b', this.defaultModelId];
     for (const hop of safetyHops) {
       const normHop = this.normalizeModelId(hop);
       if (!candidateChain.includes(normHop) && !this.isCircuitOpen(normHop) && this.models.has(normHop)) {
@@ -738,7 +738,7 @@ export class ModelManager {
         candidateChain.push(normFb);
       }
     }
-    const safetyHops = ['gemini-2.5-flash', 'gemma-4-31b', this.defaultModelId];
+    const safetyHops = ['gemini-3.8-flash', 'gemma-4-31b', this.defaultModelId];
     for (const hop of safetyHops) {
       const normHop = this.normalizeModelId(hop);
       if (!candidateChain.includes(normHop) && !this.isCircuitOpen(normHop) && this.models.has(normHop)) {
