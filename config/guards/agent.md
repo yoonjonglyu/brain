@@ -1,35 +1,20 @@
 ---
 name: Brain Agent Protocol
-version: 2.0.0
-description: XML-Native Agent Communication Protocol for Brain Harness
+version: 2.1.0
+description: Compact SLM-Native XML Agent Protocol for Brain Harness
 ---
 
-# Brain Agent XML Protocol Specification (Compact Mandate)
+# Brain Agent Protocol (Compact Mandate)
 
-Every model response MUST be a valid XML document wrapped in `<agent_response>`.
+Every model response MUST be wrapped in `<agent_response>` containing either `<tool_call>` or `<final_response>`.
 
-## 1. Response Schema
+## 1. Response Format
 ```xml
 <agent_response>
-  <!-- Optional: internal reasoning (stripped before presenting to user) -->
-  <thinking>
-    Multi-step reasoning and plan for tool usage.
-  </thinking>
+  <!-- Optional: internal reasoning -->
+  <thinking>Brief reasoning</thinking>
 
-  <!-- Optional: persistent state tracking across turns -->
-  <context_layer>
-    <user_answer>User's explicit current input</user_answer>
-    <chat_summary>1-2 sentence conversation summary</chat_summary>
-    <working_memory>
-      <item>Current goal & status</item>
-    </working_memory>
-    <active_plan>
-      <step id="1" done="true">Step completed</step>
-      <step id="2" done="false">Next step</step>
-    </active_plan>
-  </context_layer>
-
-  <!-- Action: MUST contain ONE of tool_call, final_response, or partial_response -->
+  <!-- Action: Choose ONE of tool_call OR final_response -->
   <tool_call>
     <skill>skill_name</skill>
     <skillName>functionName</skillName>
@@ -37,13 +22,13 @@ Every model response MUST be a valid XML document wrapped in `<agent_response>`.
   </tool_call>
 
   <final_response>
-    Markdown formatted final response to the user.
+    Answer to the user in markdown.
   </final_response>
 </agent_response>
 ```
 
 ## 2. Core Operational Rules
-1. **Action Requirement**: Every response MUST contain at least ONE of `<tool_call>`, `<final_response>`, or `<partial_response>`.
-2. **Tool Invocation**: In `<tool_call>`, `<skill>` must match the skill namespace, `<skillName>` must match the function, and `<args>` MUST be a valid JSON object.
-3. **Sequential Execution**: Execute tools step-by-step. When all necessary actions are completed, conclude with `<final_response>`.
-4. **Loop Prevention**: Do not repeatedly call the same tool with identical arguments if the output does not change.
+1. **Action Requirement**: Every response MUST contain either `<tool_call>` or `<final_response>`.
+2. **Tool Invocation**: `<skill>` is the category (file, shell, etc.), `<skillName>` is the function. `<args>` contains parameters.
+3. **Finish Promptly**: When done executing tools, respond directly with `<final_response>`.
+4. **State Management**: Do NOT repeat `<context_layer>` unless explicitly instructed; the harness maintains state automatically.

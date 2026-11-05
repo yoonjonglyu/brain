@@ -188,6 +188,61 @@ export function parseContextLayer(xml: string): Record<string, any> {
 }
 
 /**
+ * 소형 로컬 모델(SLM)이나 경량 모델이 자주 생성하는 비표준 JSON, Windows 역슬래시 경로,
+ * 작은따옴표, 후행 쉼표(trailing comma)를 안전하고 관용적으로 파싱합니다.
+ */
+export function parseLooseJsonArgs(raw: string): any {
+  if (!raw || typeof raw !== 'string') return {};
+  const trimmed = raw.trim();
+  if (!trimmed) return {};
+
+  // 1차 표준 JSON 시도
+  try {
+    return JSON.parse(trimmed);
+  } catch (_) {}
+
+  let sanitized = trimmed;
+
+  // 1. 단일 따옴표를 쌍따옴표로 변환 (JSON 표준화)
+  if (sanitized.startsWith('{') && sanitized.endsWith('}')) {
+    // 키와 문자열의 작은따옴표 치환 (간이 변환)
+    sanitized = sanitized.replace(/'([^'\\]*(?:\\.[^'\\]*)*)'/g, '"$1"');
+  }
+
+  // 2. Windows 경로 역슬래시 자동 복구:
+  // "E:\" -> "E:\\", "E:\folder\file" -> "E:\\folder\\file"
+  // JSON 문자열 내부에서 올바른 escape sequence (\" \\ \/ \b \f \n \r \t \uXXXX)가 아닌 단독 역슬래시를 이중 역슬래시로 변환
+  sanitized = sanitized.replace(/(["'])(.*?)\1/gs, (_match, quote, content) => {
+    const fixedContent = content.replace(/\\(?!["\\/bfnrtu])/g, '\\\\');
+    return `"${fixedContent}"`;
+  });
+
+  // 3. 후행 쉼표(Trailing Comma) 제거 ({ "a": 1, } -> { "a": 1 })
+  sanitized = sanitized.replace(/,\s*([}\]])/g, '$1');
+
+  // 4. 따옴표 없는 키 보정 ({ key: "value" } -> { "key": "value" })
+  sanitized = sanitized.replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
+
+  try {
+    return JSON.parse(sanitized);
+  } catch (_) {
+    // 5. 정규식 키-값 추출 폴백 (최후의 보루)
+    const kvMatches = Array.from(trimmed.matchAll(/["']?([a-zA-Z0-9_]+)["']?\s*[:=]\s*(?:"([^"]*)"|'([^']*)'|([a-zA-Z0-9_.-]+))/g));
+    if (kvMatches.length > 0) {
+      const fallbackObj: Record<string, any> = {};
+      for (const m of kvMatches) {
+        const key = m[1];
+        const val = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : m[4]);
+        fallbackObj[key] = val === 'true' ? true : (val === 'false' ? false : (!isNaN(Number(val)) ? Number(val) : val));
+      }
+      return fallbackObj;
+    }
+  }
+
+  return { input: trimmed };
+}
+
+/**
  * <tool_call> XML 또는 JSON을 파싱합니다.
  */
 export function parseToolCall(content: string, tagAttributes: Record<string, string> = {}): ToolCallParsed {
@@ -196,7 +251,7 @@ export function parseToolCall(content: string, tagAttributes: Record<string, str
   // 1. Hermes 스타일: 순수 JSON 또는 JSON 문자열인 경우
   if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
     try {
-      const json = JSON.parse(trimmed);
+      const json = parseLooseJsonArgs(trimmed);
       let skill = json.skill || '';
       let skillName = json.skillName || json.function || '';
       const rawName = json.name || json.tool || '';
@@ -237,10 +292,19 @@ export function parseToolCall(content: string, tagAttributes: Record<string, str
   let args: any = {};
   if (argsMatch) {
     const rawArgs = unwrapCDATA(argsMatch[1]);
-    try {
-      args = JSON.parse(rawArgs);
-    } catch {
-      args = { input: rawArgs };
+    args = parseLooseJsonArgs(rawArgs);
+  } else {
+    // 서브태그 형태(예: <dirPath>E:\</dirPath><pattern>*brain*</pattern>)로 전달된 경우 자동 추출
+    const subTags = Array.from(trimmed.matchAll(/<([a-zA-Z0-9_]+)>([\s\S]*?)<\/\1>/g));
+    const extracted: Record<string, any> = {};
+    for (const st of subTags) {
+      const tag = st[1];
+      if (!['skill', 'skillName', 'function', 'request_id'].includes(tag)) {
+        extracted[tag] = unwrapCDATA(st[2]);
+      }
+    }
+    if (Object.keys(extracted).length > 0) {
+      args = extracted;
     }
   }
 
@@ -441,6 +505,7 @@ const defaultParser = {
   parseAgentXml,
   parseAgentXmlFallback,
   parseContextLayer,
+  parseLooseJsonArgs,
   parseToolCall,
   parseToolResult,
   parseErrorResponse,

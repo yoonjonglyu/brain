@@ -435,6 +435,17 @@ export class BrainEngine {
     while (iteration < maxIterations) {
       // ── Step 1: 하네스 호출 (프롬프트 조립 + 모델 호출) ──────────────────────
       const templateId = iteration === 0 ? session.context.template : '';
+
+      // [Stuck-Loop Escalator] 도구 실패가 1회 발생했거나 루프 정체 시 해당 턴만 상위 추론 모델로 핀셋 에스컬레이션
+      let activeStepModel = modelOverride;
+      if (toolGuardrailTracker.failureStreak >= 1 && !activeStepModel) {
+        const escalatorModel = modelManager.getStageModel ? modelManager.getStageModel('verifier') : 'gemini-2.5-flash';
+        if (escalatorModel && escalatorModel !== activeStepModel) {
+          logger.info(`[Engine] Stuck-Loop Escalation: Tool failure detected (streak=${toolGuardrailTracker.failureStreak}). Escalating turn ${iteration + 1} to [${escalatorModel}]`);
+          activeStepModel = escalatorModel;
+        }
+      }
+
       if (onProgress) {
         onProgress({
           type: 'thinking',
@@ -453,7 +464,7 @@ export class BrainEngine {
             contextLayer: contextManager.getLayer(session),
             cacheXml: cacheManager.buildXmlContext(session),
             session,
-            modelOverride,
+            modelOverride: activeStepModel,
             iteration,
           },
         );
@@ -716,10 +727,14 @@ export class BrainEngine {
     try {
       let args = toolCall.args;
       if (typeof args === 'string') {
-        try { args = JSON.parse(args); } catch { args = { input: args }; }
+        const { parseLooseJsonArgs } = require('../../protocol/parser');
+        args = parseLooseJsonArgs(args);
       } else if (!args) {
         args = {};
       }
+
+      // ── SLM Argument Alias Normalizer (소형 모델의 파라미터 오타/유사어 자동 정규화) ──
+      args = this._normalizeToolArgs(toolCall.skill, toolCall.skillName, args);
 
       // ── Profile Skill Authorization Check ────────────────────────────────
       const allowedSkills = session?.context?.skills;
@@ -764,7 +779,19 @@ export class BrainEngine {
         };
       }
 
-      const result = await skillRegistry.run(toolCall.skill, toolCall.skillName, args);
+      let result: any;
+      try {
+        result = await skillRegistry.run(toolCall.skill, toolCall.skillName, args);
+      } catch (runErr: any) {
+        // [EISDIR 자동 교정] 디렉터리에 readFileAsync를 호출했을 경우 readDirAsync로 자동 전환 실행
+        if (toolCall.skill === 'file' && toolCall.skillName === 'readFileAsync' && runErr.code === 'EISDIR') {
+          const targetDir = args.filePath || args.path;
+          logger.info(`[Engine] EISDIR auto-correction: redirecting readFileAsync to readDirAsync for [${targetDir}]`);
+          result = await skillRegistry.run('file', 'readDirAsync', { dirPath: targetDir });
+        } else {
+          throw runErr;
+        }
+      }
       const executionMs = Date.now() - startTime;
       const outputStr = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
       const summaryStr = this._truncateForHistory(outputStr);
@@ -804,6 +831,44 @@ export class BrainEngine {
         },
       };
     }
+  }
+
+  /**
+   * 소형 모델(SLM)의 파라미터 오타 및 유사어를 정규화합니다.
+   */
+  _normalizeToolArgs(skill: string, skillName: string, rawArgs: Record<string, any>): Record<string, any> {
+    if (!rawArgs || typeof rawArgs !== 'object') return {};
+    const args = { ...rawArgs };
+
+    if (skill === 'file') {
+      if (skillName === 'readDirAsync' || skillName === 'findFilesAsync') {
+        const dirVal = args.dirPath || args.path || args.dir || args.directory || args.folder || args.targetPath || args.filePath;
+        if (dirVal !== undefined) args.dirPath = dirVal;
+        const patVal = args.pattern || args.query || args.search || args.keyword || args.name || args.glob;
+        if (patVal !== undefined) args.pattern = patVal;
+      } else if (skillName === 'readFileAsync' || skillName === 'writeFileAsync' || skillName === 'appendFileAsync') {
+        const fileVal = args.filePath || args.path || args.file || args.target || args.filename || args.targetPath;
+        if (fileVal !== undefined) args.filePath = fileVal;
+        const dataVal = args.data || args.content || args.text || args.body;
+        if (dataVal !== undefined) args.data = dataVal;
+      }
+    } else if (skill === 'shell') {
+      if (skillName === 'executeCommandAsync') {
+        const cmdVal = args.command || args.cmd || args.script || args.shell || args.input;
+        if (cmdVal !== undefined) args.command = cmdVal;
+      }
+    } else if (skill === 'editor') {
+      if (skillName === 'replaceInFileAsync') {
+        const fileVal = args.filePath || args.path || args.file;
+        if (fileVal !== undefined) args.filePath = fileVal;
+        const targetVal = args.target || args.find || args.oldText || args.search;
+        if (targetVal !== undefined) args.target = targetVal;
+        const replaceVal = args.replacement || args.replace || args.newText;
+        if (replaceVal !== undefined) args.replacement = replaceVal;
+      }
+    }
+
+    return args;
   }
 
   /**

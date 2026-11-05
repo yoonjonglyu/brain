@@ -18,6 +18,7 @@ export class ModelManager {
   public specialized: Record<string, string>;
   public endpoints: Record<string, any>;
   public lastUsage: any;
+  public tpmWindow: Map<string, Array<{ time: number; tokens: number }>>;
 
   constructor() {
     this.models = new Map();
@@ -25,6 +26,7 @@ export class ModelManager {
     this.registryPath = PATHS.models;
     this.failureCounts = new Map(); // For circuit breaker
     this.circuitCooldowns = new Map(); // Cooldown timestamp for circuit breaker
+    this.tpmWindow = new Map(); // 60s sliding window TPM tracker
     this.defaultModelId = 'gemma-4-26b';
     this.activeModelId = 'gemma-4-26b';
     this.stages = {};
@@ -628,17 +630,50 @@ export class ModelManager {
   }
 
   /**
+   * 60초 슬라이딩 윈도우 기반 TPM(Tokens Per Minute) 소모량 추적 및 선제적 한도 초과 판정
+   */
+  isTpmQuotaExceeded(modelId: string, estimatedNewTokens: number = 2000): boolean {
+    // 무료 티어 모델이 아니면 패스 (기본적으로 gemma-4 계열이 16,000 TPM 제약)
+    const settings = this.modelSettings[modelId] || {};
+    const tpmLimit = settings.tpmLimit || (modelId.includes('gemma-4') ? 14000 : 0);
+    if (!tpmLimit) return false;
+
+    const now = Date.now();
+    const windowStart = now - 60000;
+    let list = this.tpmWindow.get(modelId) || [];
+    // 60초 지난 기록 정리
+    list = list.filter((item) => item.time >= windowStart);
+    this.tpmWindow.set(modelId, list);
+
+    const currentTotal = list.reduce((sum, item) => sum + item.tokens, 0);
+    if (currentTotal + estimatedNewTokens > tpmLimit) {
+      logger.warn(`[ModelManager] TPM Pacer: Model [${modelId}] reached ~${currentTotal + estimatedNewTokens}/${tpmLimit} TPM in 60s window. Preemptively routing to fallback.`);
+      return true;
+    }
+    return false;
+  }
+
+  recordTpmUsage(modelId: string, tokens: number) {
+    if (!tokens || tokens <= 0) return;
+    const now = Date.now();
+    const list = this.tpmWindow.get(modelId) || [];
+    list.push({ time: now, tokens });
+    this.tpmWindow.set(modelId, list);
+  }
+
+  /**
    * 모델 실행 및 다단 장애 복구망(Multi-Hop Fallback Mesh) 가동
    */
   async generate(prompt: string, options: any = { system: '', config: {}, modelOverride: null }) {
     const requestedId = this.normalizeModelId(options.modelOverride || this.activeModelId);
     const candidateChain: string[] = [];
+    const estimatedTokens = Math.ceil((prompt.length + (options.system || '').length) / 3.5);
 
-    // 1차 후보
-    if (!this.isCircuitOpen(requestedId)) {
+    // 1차 후보 (서킷 브레이커 & TPM 선제적 한도 검사)
+    if (!this.isCircuitOpen(requestedId) && !this.isTpmQuotaExceeded(requestedId, estimatedTokens)) {
       candidateChain.push(requestedId);
     } else {
-      logger.warn(`[ModelManager] Primary model [${requestedId}] is currently in circuit-breaker cooldown. Skipping to fallbacks.`);
+      logger.warn(`[ModelManager] Primary model [${requestedId}] is currently cooled down or at TPM limit. Skipping to fallbacks.`);
     }
 
     // 2차/3차 폴백 체인 구성
@@ -784,6 +819,9 @@ export class ModelManager {
       completion: completionTokens,
       total: totalTokens,
     };
+
+    // TPM 트래커에 실제 소모 토큰 반영
+    this.recordTpmUsage(modelId, promptTokens);
 
     return text;
   }
