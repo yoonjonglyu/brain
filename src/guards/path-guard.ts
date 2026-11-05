@@ -85,18 +85,19 @@ export class PathGuard {
   getWorkspaceRoot(): string {
     if (this._workspaceRoot) return this._workspaceRoot;
 
-    // 환경 변수 BRAIN_WORKSPACE 또는 process.env.WORKSPACE_ROOT 지원
+    // 1. 환경 변수 BRAIN_WORKSPACE 또는 WORKSPACE_ROOT
     if (process.env.BRAIN_WORKSPACE && fs.existsSync(process.env.BRAIN_WORKSPACE)) {
       return path.resolve(process.env.BRAIN_WORKSPACE);
     }
+    if (process.env.WORKSPACE_ROOT && fs.existsSync(process.env.WORKSPACE_ROOT)) {
+      return path.resolve(process.env.WORKSPACE_ROOT);
+    }
 
-    // Hermes 스타일: 사용자의 상위 워크스페이스(Documents / User Workspace) 자동 감지
-    // 현재 프로젝트가 Documents/coding/brain에 위치한 경우 기본 작업 기준을 상위 Documents 디렉터리로 확장 지원
-    const curr = path.resolve(this.defaultRoot);
-    const parentCoding = path.dirname(curr);
-    const parentDocs = path.dirname(parentCoding);
-    if (path.basename(parentCoding).toLowerCase() === 'coding' && fs.existsSync(parentDocs)) {
-      return parentDocs;
+    // 2. Hermes / Claude Code 표준: 터미널 실행 위치 (process.cwd()) 기준 동적 바인딩
+    // 사용자가 명령을 실행한 현재 작업 디렉터리를 단일 진실 소스로 채택
+    const currentCwd = process.cwd();
+    if (currentCwd && fs.existsSync(currentCwd)) {
+      return path.resolve(currentCwd);
     }
 
     return this.defaultRoot;

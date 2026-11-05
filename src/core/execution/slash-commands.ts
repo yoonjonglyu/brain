@@ -1579,6 +1579,48 @@ export async function executeSlashCommand(
     };
   }
 
+  // 12-D. /cd or /pwd or /workspace (Hermes-style Workspace Navigation)
+  if (cmd === '/cd' || cmd === '/workspace' || cmd === '/pwd') {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const pathGuard = require('../../guards/path-guard').default || require('../../guards/path-guard');
+    const targetDir = args[0];
+
+    if (!targetDir || cmd === '/pwd') {
+      return {
+        output: `📂 [Workspace Root]: ${pathGuard.getWorkspaceRoot()}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const fs = require('fs');
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const path = require('path');
+      const resolved = path.isAbsolute(targetDir)
+        ? path.resolve(targetDir)
+        : path.resolve(pathGuard.getWorkspaceRoot(), targetDir);
+
+      if (!fs.existsSync(resolved)) {
+        return {
+          output: `❌ 오류: 디렉터리가 존재하지 않습니다: ${resolved}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      pathGuard.setWorkspaceRoot(resolved);
+      return {
+        output: `✅ 작업 공간이 변경되었습니다:\n📂 [New Workspace Root]: ${resolved}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    } catch (err: any) {
+      return {
+        output: `❌ 작업 공간 변경 실패: ${err.message}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+  }
+
   // 13. /help
   if (cmd === '/help') {
     return {

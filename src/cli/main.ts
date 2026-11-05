@@ -51,6 +51,19 @@ export const command = async (input: string, context: CliContext): Promise<strin
 export const main = async (): Promise<void> => {
   // 터미널 원샷(One-shot) 서브커맨드 처리 (예: brain model list, brain config list, brain help 등)
   const args = process.argv.slice(2);
+
+  // Hermes/Claude Code 스타일: -C / --workspace 플래그 지원 (작업 디렉터리 동적 바인딩)
+  for (let i = 0; i < args.length; i++) {
+    if ((args[i] === '-C' || args[i] === '--workspace' || args[i] === '-w') && args[i + 1]) {
+      const targetWorkspace = args[i + 1];
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const pathGuard = require('../guards/path-guard').default || require('../guards/path-guard');
+      pathGuard.setWorkspaceRoot(targetWorkspace);
+      args.splice(i, 2);
+      break;
+    }
+  }
+
   if (args.length > 0) {
     const subCmd = args[0].toLowerCase();
 
