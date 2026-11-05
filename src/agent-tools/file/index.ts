@@ -219,7 +219,9 @@ export function findFilesAsync(pattern?: string, dirPath: string = '.'): Promise
           }
 
           const full = path.join(currentDir, entry.name);
-          const rel = path.relative(pathGuard.getWorkspaceRoot(), full).replace(/\\/g, '/');
+          const wsRoot = pathGuard.getWorkspaceRoot();
+          // root 외부 디렉터리(예: E:\withc\Documents) 검색 시 relative가 ..가 되지 않도록 기본 시작점 기준 상대경로 계산
+          const rel = (root === wsRoot ? path.relative(wsRoot, full) : path.relative(root, full)).replace(/\\/g, '/');
           const isDir = entry.isDirectory();
 
           if (!regex || regex.test(entry.name) || regex.test(rel)) {

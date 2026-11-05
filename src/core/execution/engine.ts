@@ -635,6 +635,30 @@ export class BrainEngine {
           toolGuardrailTracker.lastSignature = '';
         }
 
+        // [Shell Polling Circuit Breaker] getTaskStatusAsync가 running 상태로 반복 호출될 때 무한 루프 차단
+        if (
+          (tc.skill === 'shell' && tc.skillName === 'getTaskStatusAsync') ||
+          (tc.skill === 'task' && tc.skillName === 'getTaskAsync')
+        ) {
+          const isStillRunning =
+            toolResult.output &&
+            (toolResult.output.includes('"status": "running"') || toolResult.output.includes('"status":"running"'));
+          if (isStillRunning) {
+            (toolGuardrailTracker as any).pollingCount = ((toolGuardrailTracker as any).pollingCount || 0) + 1;
+            if ((toolGuardrailTracker as any).pollingCount >= 3) {
+              const bgTaskId = tc.args?.taskId || 'unknown';
+              logger.warn(`[Engine] Polling circuit breaker triggered for task ${bgTaskId}. Forcing final response.`);
+              return {
+                output: `⏳ 작업이 백그라운드에서 계속 실행 중입니다 (태스크 ID: ${bgTaskId}).\n시간이 오래 걸리는 작업이므로 매 턴 대기하지 않고 비동기로 진행합니다. 완료 후 상태를 확인하세요.`,
+                stats,
+                history: currentHistory,
+              };
+            }
+          } else {
+            (toolGuardrailTracker as any).pollingCount = 0;
+          }
+        }
+
         // history에 compact 요약만 기록 (컨텍스트 팽창 방지)
         let summary = toolResult.summary || this._truncateForHistory(toolResult.output || toolResult.error || '');
 
