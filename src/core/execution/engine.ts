@@ -681,6 +681,14 @@ export class BrainEngine {
           if (!session.context.cache.processedAssets.includes(targetAsset)) {
             session.context.cache.processedAssets.push(targetAsset);
           }
+          if (toolResult.success && summary) {
+            if (!session.context.cache.findings || typeof session.context.cache.findings !== 'object') {
+              session.context.cache.findings = {};
+            }
+            if (!session.context.cache.findings[targetAsset]) {
+              session.context.cache.findings[targetAsset] = `${tc.skill}.${tc.skillName}: ${summary.substring(0, 120)}`;
+            }
+          }
         }
 
         currentHistory.push({
@@ -689,7 +697,8 @@ export class BrainEngine {
           output: `<tool_observation skill="${escapeXml(tc.skill)}" status="${toolResult.success ? 'success' : 'error'}">${escapeXml(summary)}</tool_observation>`,
         });
 
-        currentInput = buildToolFeedbackXml(toolResult, contextManager.getLayer(session));
+        // <context_layer>는 PromptBook.compose에서 <user_request> 최상단에 단일 주입되므로 중복 삽입 방지
+        currentInput = buildToolFeedbackXml(toolResult);
         iteration++;
         continue;
       }

@@ -82,7 +82,12 @@ export class CacheManager {
    */
   buildXmlContext(session: Session): string {
     const ctx = this.initCache(session);
-    if (!ctx.taskGoal && ctx.discoveredAssets.length === 0 && Object.keys(ctx.findings).length === 0) {
+    if (
+      !ctx.taskGoal &&
+      ctx.discoveredAssets.length === 0 &&
+      ctx.processedAssets.length === 0 &&
+      Object.keys(ctx.findings).length === 0
+    ) {
       return '';
     }
 
