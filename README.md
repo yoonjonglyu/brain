@@ -36,6 +36,9 @@
 
 | Capability | Description |
 | :--- | :--- |
+| **Hermes Multi-Environment Deployment** | Standalone binaries (`brain`, `brain-gateway`), one-line cross-platform installers (`install.sh`, `install.ps1`), directory portability (`PACKAGE_ROOT` vs `~/.brain/`), `brain doctor` system diagnostics, and Docker/systemd daemon support. |
+| **Kernel & Extension Plugin Core** | Decoupled architecture with IoC `ServiceContainer` (tokens), `EventBus` (lifecycle/tool events), generic `Registry<T>`, and dynamic in-memory/local/npm plugin loader with manifest validation. |
+| **Command Registry & Domain Handlers** | Fully modularized 8 domain command handlers (`system`, `model`, `session`, `task`, `memory`, `skill`, `gateway`, `doctor`) with sub-command routing. |
 | **XML Protocol v2.3.0 & Parallel Tools** | Eliminates JSON escaping hallucination by streaming structured XML tags. Supports multi-tool batch execution (`Promise.all`) in a single turn and real-time `<thinking>` broadcasts to CLI/UI spinners. |
 | **High-Level Directory Overview** | Features `file.inspectDirectoryOverview` to inspect directory hierarchies and head previews of key files in a single shot, eliminating tedious multi-turn inspection loops. |
 | **Hermes Dynamic CWD & Slash Commands** | Adopts Hermes-standard CWD binding with `-C` / `--workspace` CLI flags and interactive `/cd`, `/pwd`, `/workspace` slash commands for seamless multi-repo navigation. |
@@ -177,6 +180,7 @@ docker-compose up -d
 
 ```text
 brain/
+├── bin/                    # Standalone Executable CLI Binaries (brain, brain-gateway)
 ├── config/                 # External Declarative Configuration & Policies
 │   ├── harness-policy.json # Guardrail rules, forbidden commands, risk mapping
 │   ├── models.json         # Multi-vendor endpoints, pricing, routing stages
@@ -191,6 +195,7 @@ brain/
 │   ├── sessions/           # State sessions & sliding window history
 │   └── tasks/              # Secretary priority queue & briefings
 ├── docs/                   # Detailed Technical Subsystem Specifications
+├── scripts/                # Verification, test runners & deployment daemons
 ├── skills/                 # Antigravity/Claude standard SKILL.md packages
 ├── src/                    # Pure TypeScript Source Tree (Zero non-code artifacts)
 │   ├── agent-tools/        # Built-in Atomic Tools with Co-located Schemas
@@ -200,16 +205,19 @@ brain/
 │   │   ├── shell/          # Background tasks, process execution & timeouts
 │   │   ├── system/         # Host diagnostics, memory, port & dependency checks
 │   │   └── web/            # Real-time search & scraping
-│   ├── cli/                # Interactive TTY REPL & Slash command handlers
+│   ├── cli/                # Interactive TTY REPL & Terminal CLI
+│   ├── commands/           # Modular Domain Command Handlers (system, model, session, task, etc.)
 │   ├── core/               # Engine, Runner, Context Router, Budget & Orchestrator
 │   ├── guards/             # Interceptors, Path Guard & Zod Schemas
 │   ├── harness/            # 1-turn control loop & self-correction retry mesh
 │   ├── infra/              # Centralized PATHS, safe atomic file utils & logger
-│   ├── models/             # Multi-vendor LLM provider adapters
+│   ├── kernel/             # ServiceContainer, EventBus, Registry core primitives
+│   ├── models/             # Multi-vendor LLM provider adapters, CircuitBreaker, TpmPacer
+│   ├── plugins/            # Dynamic PluginLoader & Manifest Schema Validators
 │   ├── prompts/            # JIT PromptBook & XML context assembly
 │   ├── protocol/           # XML builder, parser & response validators
 │   └── server/             # HTTP REST API, SSE streaming & Web Dashboard SPA
-├── tests/                  # Dedicated Verification Test Suites (22 test suites)
+├── tests/                  # Dedicated Verification Test Suites (32 hermetic test suites)
 └── types/                  # Root Global TypeScript Type Definitions (.d.ts)
 ```
 
@@ -267,10 +275,16 @@ Brain maintains 100% test pass rates across all subsystems:
 # Run TypeScript static type check
 pnpm run typecheck
 
-# Run TypeScript execution suite
-pnpm run test:ts
+# Run static TypeScript check
+pnpm run typecheck
 
-# Run all 9 comprehensive integration suites
+# Run pre-compiled distribution build
+pnpm run build
+
+# Run environment & key diagnostics
+pnpm run doctor
+
+# Run all 32 hermetic integration suites
 pnpm run test:all
 ```
 

@@ -71,16 +71,19 @@ To maintain code health and deterministic execution, all contributions must adhe
 
 ## 🧪 Testing & Verification
 
-Every pull request must pass both static type checking and the entire integration test suite:
+Every pull request must pass static type checking, pre-compiled distribution build, and the entire hermetic integration test suite:
 
 ```bash
 # 1. Static TypeScript Check (Must pass with 0 errors)
 pnpm run typecheck
 
-# 2. TypeScript Module Execution Tests
-pnpm run test:ts
+# 2. Pre-Compiled Distribution Build
+pnpm run build
 
-# 3. All 9 Integration Test Suites
+# 3. Environment & Runtime Diagnostics
+pnpm run doctor
+
+# 4. All 32 Hermetic Integration Test Suites
 pnpm run test:all
 ```
 

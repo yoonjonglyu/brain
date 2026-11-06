@@ -101,4 +101,24 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
    - **에이전트 도구 일원화 (`src/agent-tools/`)**: 스킬북(`skillbook`)을 `agent-tools`로 개명하고 도구 로직(`index.ts`)과 파라미터 스키마(`skill.json`)를 동봉(Co-location).
    - **루트 타입 분리 (`types/`)**: `src/types/`를 루트 `types/`로 추출하여 소스 트리와 완전 격리.
    - **중앙 집중식 인프라**: `src/infra/paths.ts` 동적 루트 감지 및 `src/infra/fs-utils.ts` Windows-Safe 원자적 파일 쓰기.
-   - **테스트 격리 (`tests/`)**: 모든 검증 테스트(22개 스위트)를 `tests/`로 이동.
+   - **테스트 격리 (`tests/`)**: 모든 검증 테스트를 `tests/`로 이동.
+
+13. **Phase 13: Kernel Layer & Plugin Subsystem (Completed ✅)**
+   - `src/kernel/`: 의존성 주입 IoC 컨테이너 (`ServiceContainer` / `TOKENS`), 모듈 간 결합도를 낮추는 이벤트 버스 (`EventBus`), O(1) 레지스트리 (`Registry<T>`).
+   - `src/plugins/`: 인메모리, 로컬 디렉터리, 외부 npm 패키지(`brain-plugin-*`) 플러그인 동적 로더 (`PluginLoader`) 및 매니페스트(`brain-plugin.json`) 검증.
+
+14. **Phase 14: Command Registry & Domain Handlers (Completed ✅)**
+   - 1,683라인의 모놀리식 슬래시 커맨드 분기(`slash-commands.ts`)를 선언적 도메인 라우팅 레지스트리(`src/commands/`)로 완전 분할 (`system`, `model`, `session`, `task`, `memory`, `skill`, `gateway`, `doctor`).
+
+15. **Phase 15: Decomposed Engine Pipeline & Resilient Routing (Completed ✅)**
+   - KISS 및 SOLID 원칙에 입각한 코어 파이프라인 분리: `AgentLoop`, `PlanCoordinator`, `ResponseDispatcher`.
+   - 모델 서브시스템 분리: `CircuitBreaker`, `TpmPacer`, `FallbackRouter`.
+   - 구조적 싱글톤 컨테이너 적용 및 하드코딩 패턴 제거.
+
+16. **Phase 16: Hermes-Style Multi-Environment Deployment & Packaging (Completed ✅)**
+   - `PACKAGE_ROOT`와 `USER_HOME`(`~/.brain`) 격리로 읽기 전용 npm 및 컨테이너 배포 완벽 지원.
+   - 최초 실행 시 자동 온보딩 부트스트랩 (`src/infra/bootstrap.ts`).
+   - 전역 실행 바이너리 (`bin/brain.js`, `bin/brain-gateway.js`) 및 원샷 실행 (`brain "<prompt>"`).
+   - 시스템 환경 진단 닥터 (`brain doctor`).
+   - 크로스 플랫폼 원라인 인스톨러 (`install.sh`, `install.ps1`), `Dockerfile`, `docker-compose.yml`, `scripts/brain-gateway.service`.
+   - 32개 전체 통합 테스트 스위트 100% 샌드박스 격리 통과 (`pnpm run test:all`).

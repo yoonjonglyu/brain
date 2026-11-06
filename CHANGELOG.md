@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.0] - 2026-11-06 (Hermes Deployment, Protocol v2.3.0 & Modular Architecture)
+
+### Added
+- **Hermes-Style Multi-Environment Deployment & Packaging**:
+  - **Portability Separation**: Decoupled `PACKAGE_ROOT` from `USER_HOME` (`~/.brain/` or `%USERPROFILE%\.brain`), allowing Brain to be installed globally or run in containers without writing state to read-only directories.
+  - **Automated Bootstrap**: `ensureBrainHomeInitialized()` initializes directory trees, default configurations (`harness-policy.json`), profiles, and `.env` template on first launch.
+  - **Diagnostic Health Checker (`brain doctor`)**: Comprehensive environment diagnostics reporting Node.js version, OS/Arch, SQLite native addon, directory write permissions, AI API keys (Gemini, OpenAI, OpenRouter, NVIDIA), active models, and Telegram gateway status.
+  - **One-Shot Execution**: Direct execution via `brain "<prompt>"` or `brain -p "<prompt>"` with progress events and clean exit code 0.
+  - **Executable Binaries**: `bin/brain.js` and `bin/brain-gateway.js` with shebangs, auto-detecting compiled `dist/` or falling back to `tsx`.
+  - **Cross-Platform Installers**: One-line install scripts `install.sh` (Linux/macOS/WSL) and `install.ps1` (Windows PowerShell).
+  - **Containerization**: Multi-stage `Dockerfile`, `docker-compose.yml`, and systemd service unit `scripts/brain-gateway.service`.
+- **Brain Agent XML Protocol v2.3.0**:
+  - **Parallel Tool Calling**: Supports executing multiple `<tool_call>` actions concurrently via `Promise.all` in a single turn, returning batched `<tool_result>` elements and preventing turn starvation.
+  - **Transparent Thinking Streaming**: Streams `<thinking>` reasoning blocks in real-time to CLI spinners and Web UI.
+  - **Single-Shot Directory Inspection**: Added `file.inspectDirectoryOverview` to inspect file hierarchies and previews of key files in a single turn.
+  - **Dynamic CWD & Workspace Binding**: Added `-C` / `--workspace` CLI flags and `/cd`, `/pwd`, `/workspace` slash commands for effortless multi-repo navigation.
+  - **Coding & Archiving Guardrails**: Enforced persistent `BRAIN.md` updates at project roots, Conventional Commits Git discipline, and TDD workflow.
+- **Kernel Layer & Plugin Subsystem (`src/kernel/`, `src/plugins/`)**:
+  - `ServiceContainer`: Dependency injection container with token-based resolution (`TOKENS`) and lifecycle management.
+  - `EventBus`: Decoupled publish/subscribe event bus for system lifecycle and tool events.
+  - `Registry<T>`: Generic O(1) registry with override protection.
+  - `PluginLoader`: Dynamic loader for in-memory, local directory, and external npm package plugins (`brain-plugin-*`) with manifest validation.
+- **Command Registry & Domain Routing (`src/commands/`)**:
+  - Decomposed monolithic 1,683-line slash command handler into 8 modular domain modules (`system`, `model`, `session`, `task`, `memory`, `skill`, `gateway`, `doctor`).
+- **Decomposed Engine Pipeline & Resilient Routing (KISS/SOLID)**:
+  - Extracted `AgentLoop`, `PlanCoordinator`, and `ResponseDispatcher` from monolithic `engine.ts`.
+  - Extracted `CircuitBreaker`, `TpmPacer`, and `FallbackRouter` from `ModelManager`.
+- **Hermetic Test Suite Expansion**: Expanded to 32 test suites with 100% isolation passing on Linux and Windows CI.
+
+### Fixed
+- **CI Dependency Installation**: Fixed `ERR_PNPM_OUTDATED_LOCKFILE` in CI by synchronizing `pnpm-lock.yaml` with `"tsx"` as a production dependency and adding `--no-frozen-lockfile` fallback to CI workflows.
+
+---
+
 ## [2.0.0] - 2026-10-30 (Unified Production Major Release)
 
 ### Added

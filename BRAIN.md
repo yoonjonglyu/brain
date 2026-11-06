@@ -35,7 +35,7 @@
    - [3.12 Type System (`types/`)](#312-centralized-paths--atomic-file-io)
    - [3.13 Centralized Paths & File I/O (`src/infra/paths.ts`, `src/infra/fs-utils.ts`)](#312-centralized-paths--atomic-file-io)
    - [3.14 Structural Singletons & Service Container](#314-structural-singletons--service-container-srckernelcontainerts) ← NEW
-4. [Brain Agent XML Protocol v2.0.0 규격](#4-brain-agent-xml-protocol-v200-규격)
+4. [Brain Agent XML Protocol v2.3.0 규격](#4-brain-agent-xml-protocol-v230-규격)
 5. [엔드-투-엔드 실행 흐름 (Execution Lifecycle)](#5-엔드-투-엔드-실행-흐름-execution-lifecycle)
 6. [프로젝트의 강점 및 설계적 가치 (Strengths)](#6-프로젝트의-강점-및-설계적-가치-strengths)
 7. [개선 과제 및 고도화 로드맵 (Improvements & Roadmap)](#7-개선-과제-및-고도화-로드맵-improvements--roadmap)
@@ -48,7 +48,7 @@
 | 항목 | 세부 내용 |
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
-| **버전** | 2.0.0 (Unified Production Major) |
+| **버전** | 2.0.0 (Protocol v2.3.0 & Hermes Deployment) |
 | **런타임 / 언어** | Node.js >= 20.0.0, TypeScript, Fast-XML-Parser, Zod |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
@@ -694,5 +694,5 @@ journalctl -u brain-gateway -f
 ---
 
 *문서 최종 갱신: 2026-11-06*  
-*규격 버전: Brain Agent v2.0.0 (Unified Production Major & Multi-Environment Deployment)*
+*규격 버전: Brain Agent v2.3.0 (Unified Production Major & Multi-Environment Deployment)*
 
