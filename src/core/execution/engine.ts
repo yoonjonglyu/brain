@@ -828,16 +828,22 @@ export class BrainEngine {
         args = {};
       }
 
-      // ── SLM Argument Alias Normalizer (소형 모델의 파라미터 오타/유사어 자동 정규화) ──
-      args = this._normalizeToolArgs(toolCall.skill, toolCall.skillName, args);
+      // ── ToolPipeline Middleware Execution (정규화, 리다이렉트 등 모듈식 미들웨어) ──
+      const { defaultToolPipeline } = require('../middleware');
+      const pipelineRes = await defaultToolPipeline.runBefore({
+        session,
+        iteration: 0,
+        toolCall: { ...toolCall, args },
+      });
 
-      // ── SLM Cross-Skill Function Redirect (소형 모델의 스킬/함수 조합 혼동 자동 교정) ──
-      const redirect = this._redirectToolCall(toolCall.skill, toolCall.skillName, args);
-      if (redirect) {
-        logger.info(`[Engine] Tool redirect: [${toolCall.skill}.${toolCall.skillName}] -> [${redirect.skill}.${redirect.skillName}]`);
-        toolCall.skill = redirect.skill;
-        toolCall.skillName = redirect.skillName;
-        args = redirect.args;
+      if (pipelineRes.action?.status === 'redirect' && pipelineRes.action.target) {
+        toolCall.skill = pipelineRes.action.target.skill;
+        toolCall.skillName = pipelineRes.action.target.skillName;
+        args = pipelineRes.action.target.args;
+      } else {
+        toolCall.skill = pipelineRes.currentCall.skill;
+        toolCall.skillName = pipelineRes.currentCall.skillName;
+        args = pipelineRes.currentCall.args;
       }
 
       // ── Profile Skill Authorization Check ────────────────────────────────
