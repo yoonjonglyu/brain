@@ -118,3 +118,4 @@ export class JobQueue extends EventEmitter {
 }
 
 export default JobQueue;
+
