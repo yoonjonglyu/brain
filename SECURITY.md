@@ -6,6 +6,7 @@ We actively maintain and provide security updates for the following versions of 
 
 | Version | Supported          |
 | ------- | ------------------ |
+| 2.4.x   | :white_check_mark: |
 | 2.3.x   | :white_check_mark: |
 | 2.0.x   | :white_check_mark: |
 | < 2.0.0 | :x:                |
@@ -65,6 +66,14 @@ Brain is engineered with a strict multi-layered defense-in-depth security model:
 ### 6. Transparent Credential Redaction & Sanitization (`src/infra/config/`)
 - All API keys (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `NVIDIA_API_KEY`), tokens, and passwords in telemetry logs, doctor reports (`brain doctor`), and configuration dumps are automatically masked (`***`).
 - Child process environments spawned by the virtual sandbox sanitize sensitive host environment variables unless explicitly whitelisted.
+
+### 7. Multi-Tenant Cryptographic Authentication & Scopes (`src/server/agent-backend/tenant/`)
+- **High-Entropy Keys**: API keys (`bk_live_...`) are generated using Node.js cryptographically secure pseudo-random generators (`crypto.randomBytes(24)`).
+- **One-Way SHA-256 Storage**: Raw keys are shown only once upon generation. Database records (`tenants.db`) store only the SHA-256 hash, ensuring that full database compromise does not reveal user API tokens.
+- **Sliding-Window Rate Limiting**: Per-tenant sliding window request tracking prevents brute-force authentication attempts and resource exhaustion (DoS).
+
+### 8. Cloud & Ephemeral MicroVM Sandbox Isolation (`src/core/sandbox/drivers/cloud-driver.ts`)
+- Multi-tenant tool executions (`shell`, `editor`, `file`) can be routed to isolated cloud sandboxes (E2B, Modal, Firecracker MicroVMs) via `BRAIN_CLOUD_SANDBOX_URL`, completely preventing cross-tenant data leakage or host kernel vulnerabilities.
 
 ---
 

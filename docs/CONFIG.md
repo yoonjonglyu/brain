@@ -78,3 +78,17 @@ export const AppConfigSchema = z.object({
 
 보안 가드레일 정책 파일([`config/harness-policy.json`](file:///e:/withc/Documents/coding/brain/config/harness-policy.json))은 파일시스템 감시자(`fs.watch`)를 통해 변경 사항이 실시간으로 감지됩니다.
 - 서버 재시작 없이 새로운 금지 명령어(`forbidden_commands`)나 탈옥 키워드가 즉시 인터셉터에 반영됩니다.
+
+---
+
+## 5. 프로덕션 AI 에이전트 백엔드 서브시스템 환경 변수 (`src/server/agent-backend/`)
+
+멀티테넌트 SaaS 및 클라우드 배포 시 사용하는 서브시스템 전용 환경 변수입니다:
+
+| 환경 변수 | 기본값 | 설명 |
+| :--- | :--- | :--- |
+| `BRAIN_REQUIRE_AUTH` | `false` | `true` 설정 시 모든 API 요청에 Bearer API 키(`bk_live_...`) 인증을 필수로 강제. `false`일 경우 로컬 개발 편의를 위해 `tenant_default` 시스템 테넌트로 자동 우회. |
+| `BRAIN_CLOUD_SANDBOX_URL` | — | E2B, Modal, Firecracker 등 원격 마이크로VM 격리 샌드박스 실행기 URL (예: `https://sandbox.internal.corp/exec`). |
+| `BRAIN_CLOUD_SANDBOX_KEY` | — | 원격 샌드박스 호출 시 전달할 Bearer 인증 토큰. |
+| `PORT` | `3199` | Web Dashboard, REST API 및 WebSocket 게이트웨이 통합 HTTP 서버 포트. |
+| `BRAIN_DATA_DIR` | `data/` (또는 `~/.brain/data`) | SQLite WAL 엔진(`agent_jobs.db`, `tenants.db`, `traces.db`) 영속 데이터베이스 저장 루트 경로. |

@@ -27,6 +27,7 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
 | **[`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md)** | **Harness² Architecture** | 8대 컴포넌트(c1..c8), PPC(Propose-Probe-Compose), Domain Library 구현 명세 |
 | **[`google-harness2.md`](./google-harness2.md)** | **Research Reference** | Google Research Harness²(재귀적 에이전트 하네싱) 심층 분석 및 Brain 비교 |
 | **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **Elastic Context Engine** | 의도 기반 3단계 티어링, 동적 스킬 라우팅, 델타 프롬프트, 도구 결과 감쇠, Soft-Budget 최적화 |
+| **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **Agent Backend** | 멀티테넌트 SaaS 인증(`bk_live_...`), 내구성 비동기 큐(`agent_jobs.db`), 분산 트레이싱(Langfuse/OTel), RFC 6455 웹소켓 |
 
 ---
 
@@ -121,4 +122,12 @@ Brain은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에�
    - 전역 실행 바이너리 (`bin/brain.js`, `bin/brain-gateway.js`) 및 원샷 실행 (`brain "<prompt>"`).
    - 시스템 환경 진단 닥터 (`brain doctor`).
    - 크로스 플랫폼 원라인 인스톨러 (`install.sh`, `install.ps1`), `Dockerfile`, `docker-compose.yml`, `scripts/brain-gateway.service`.
-   - 32개 전체 통합 테스트 스위트 100% 샌드박스 격리 통과 (`pnpm run test:all`).
+   - 33개 전체 통합 테스트 스위트 100% 샌드박스 격리 통과 (`pnpm run test:all`).
+
+17. **Phase 17: Production AI Agent Backend Subsystem (Completed ✅)**
+   - 멀티테넌트 인증 및 암호화 거버넌스 (`src/server/agent-backend/tenant/`): SHA-256 기반 API Key(`bk_live_...`) 안전 보관, 슬라이딩 윈도우 Rate Limiter, 월간 토큰 쿼터 제어, 무설정 개발 모드 우회.
+   - 내구성 비동기 작업 큐 & 워커 풀 (`src/server/agent-backend/queue/`): `agent_jobs.db` (SQLite WAL) 기반 작업 영속화, 5개 동시성 제어, 실시간 스트리밍, Tier 4 비동기 HITL 동결 및 웹훅/API 승인 재개.
+   - 분산 관측성 텔레메트리 (`src/server/agent-backend/telemetry/`): `traces.db` (SQLite WAL) 기반 Trace/Span 계층 트레이싱, Langfuse Ingestion 및 OpenTelemetry 표준 스키마 지원.
+   - 무의존성 양방향 WebSocket 게이트웨이 (`src/server/agent-backend/websocket/`): 외부 의존성 제로의 순수 Node.js RFC 6455 웹소켓 게이트웨이 (`/v1/agent/ws`), 실시간 양방향 프롬프트 및 사고 스트림 통신.
+   - 클라우드 격리 샌드박스 (`src/core/sandbox/drivers/cloud-driver.ts`): E2B, Modal, Firecracker 등 원격 컨테이너 격리 연동.
+   - 33개 통합 테스트 스위트 100% 통과 및 상세 아키텍처 명세서 작성 ([`docs/AGENT_BACKEND.md`](./AGENT_BACKEND.md)).

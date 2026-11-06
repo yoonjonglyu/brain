@@ -428,6 +428,8 @@ Brain Harness를 멀티테넌트 B2B/B2C SaaS형 프로덕션 에이전트 백�
   - E2B, Modal, Firecracker 등 원격 마이크로VM 또는 웹훅 기반 컨테이너 샌드박스를 연동할 수 있는 표준 플러그형 드라이버.
 * **엔드포인트 연동 (`/v1/agent/*`)**:
   - `POST /v1/agent/jobs`, `GET /v1/agent/jobs/:id/events` (SSE 스트림), `POST /v1/agent/jobs/:id/approve`, `GET /v1/agent/traces`, `GET /v1/agent/tenants` 등 완전한 비동기 REST API 제공.
+* **상세 아키텍처 및 클라이언트 통합 가이드**:
+  - [`docs/AGENT_BACKEND.md`](./docs/AGENT_BACKEND.md)에 상세 명세, 데이터 모델 및 cURL/TypeScript/Python 클라이언트 예제 완비.
 
 ---
 

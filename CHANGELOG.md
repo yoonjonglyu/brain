@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.0] - 2026-11-06 (Modular Production AI Agent Backend Subsystem)
+
+### Added
+- **Modular Production AI Agent Backend Subsystem (`src/server/agent-backend/`)**:
+  - **Multi-Tenant Authentication & Quota Governance (`tenant/`)**:
+    - Dedicated SQLite WAL engine `tenants.db` in `data/backend/`.
+    - Cryptographically secure API keys (`bk_live_...`) with one-way SHA-256 hash storage.
+    - Sliding-window rate limiter per tenant (`requestsPerMinute`) with automatic HTTP 429 & `Retry-After` headers.
+    - Tenant-level monthly token consumption quotas.
+    - Zero-friction development mode bypass (`BRAIN_REQUIRE_AUTH=false`), ensuring 100% backward compatibility for local CLI and Web UI.
+  - **Durable Asynchronous Job Queue & Worker Pool (`queue/`)**:
+    - Dedicated SQLite WAL engine `agent_jobs.db` in `data/backend/`.
+    - Job lifecycle state machine (`queued` $\rightarrow$ `running` $\rightarrow$ `awaiting_approval` $\rightarrow$ `completed` / `failed` / `cancelled`).
+    - Event-driven Pub/Sub message broker broadcasting fine-grained events (`job:thought`, `job:tool_call`, `job:tool_result`, `job:approval_required`).
+    - Configurable concurrency worker pool (default: 5 parallel jobs).
+    - Asynchronous Human-in-the-Loop (HITL) session freezing and external webhook/API approval resumption (`/v1/agent/jobs/:id/approve` & `/reject`).
+  - **Distributed Observability & Telemetry Tracing (`telemetry/`)**:
+    - Dedicated SQLite WAL engine `traces.db` in `data/backend/`.
+    - Hierarchical Trace and Span tracking for LLM completions, tool executions, sandbox commands, and context compaction.
+    - Export format support for Langfuse Ingestion (`?format=langfuse`) and OpenTelemetry schemas.
+  - **Zero-Dependency RFC 6455 Native WebSocket Gateway (`websocket/`)**:
+    - Pure Node.js standard library implementation (`crypto`, `net.Socket`) with zero npm package overhead.
+    - Real-time bi-directional streaming for conversational turns, thought stream delivery, and instant HITL approval.
+  - **Cloud & Ephemeral Sandbox Isolation Driver (`src/core/sandbox/drivers/cloud-driver.ts`)**:
+    - Pluggable driver for remote MicroVMs (E2B, Modal, Firecracker) and containerized webhook sandboxes.
+  - **REST API Suite (`/v1/agent/*`)**:
+    - Full suite of asynchronous job endpoints (`/v1/agent/jobs`, `/v1/agent/jobs/:id/events`, `/v1/agent/tenants`, `/v1/agent/traces`).
+  - **Comprehensive Hermetic Verification Suite**:
+    - Added `tests/test_agent_backend.ts`, expanding the repository test suite to 33 hermetic suites with 100% pass rate.
+  - **Architectural Specification**:
+    - Created dedicated specification manual [`docs/AGENT_BACKEND.md`](./docs/AGENT_BACKEND.md).
+
+---
+
 ## [2.3.0] - 2026-11-06 (Hermes Deployment, Protocol v2.3.0 & Modular Architecture)
 
 ### Added

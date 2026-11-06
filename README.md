@@ -367,6 +367,7 @@ Brain includes a built-in dark-glassmorphic Web Dashboard served at `http://loca
     - `POST /v1/agent/tenants/:id/keys`: Generate cryptographically secure API keys (`bk_live_...`).
     - `GET /v1/agent/traces` & `GET /v1/agent/traces/:id`: Query distributed telemetry traces (supports `?format=langfuse`).
     - `WS /v1/agent/ws`: Native RFC 6455 bi-directional WebSocket gateway for interactive streaming and instant HITL.
+    - *Detailed Architecture & SDK Integration Guide*: See [`docs/AGENT_BACKEND.md`](./docs/AGENT_BACKEND.md).
 
 ---
 
