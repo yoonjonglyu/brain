@@ -8,6 +8,7 @@ import contextManager from '../context/context';
 import budgetManager from '../context/budget';
 import orchestrator from '../skills/orchestrator';
 import FlagParser from '../utils/flag-parser';
+import commandRegistry from '../../commands';
 import type { Session, EngineResult } from 'types';
 import type { BrainRunner } from './runner';
 
@@ -22,6 +23,18 @@ export async function executeSlashCommand(
     ? parsedCmd.args.slice(1)
     : parsedCmd.args;
   const flags = parsedCmd.flags;
+
+  // 0-A. CommandRegistry 우선 디스패치 (플러그인 및 모듈화된 커맨드 핸들러)
+  const cleanCmdName = cmd.startsWith('/') ? cmd.slice(1) : cmd;
+  const registered = commandRegistry.get(cleanCmdName);
+  if (registered) {
+    const res = await registered.execute(args, {
+      runner,
+      session,
+      rawInput: input,
+    });
+    if (res) return res as EngineResult;
+  }
 
   // 0. /setup [1..6] [sub-options...] (간편 설정 마법사)
   if (cmd === '/setup') {
