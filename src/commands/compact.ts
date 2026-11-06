@@ -35,3 +35,4 @@ export const compactCommand: SlashCommandHandler = {
 };
 
 export default compactCommand;
+

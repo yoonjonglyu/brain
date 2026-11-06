@@ -21,6 +21,14 @@ import type { ProgressCallback } from './engine';
 const skillbookManager = require('../../agent-tools');
 
 export class BrainRunner {
+  private static instance: BrainRunner | null = null;
+
+  public static getInstance(): BrainRunner {
+    if (!BrainRunner.instance) {
+      BrainRunner.instance = new BrainRunner();
+    }
+    return BrainRunner.instance;
+  }
   /**
    * 하네스를 구성하는 모든 모듈러 시스템의 라이프사이클을 초기화합니다.
    * @returns {Promise<Object>} 초기화된 세션 객체
@@ -346,7 +354,7 @@ export class BrainRunner {
   }
 }
 
-const defaultRunner = new BrainRunner();
+const defaultRunner = BrainRunner.getInstance();
 (defaultRunner as any).default = defaultRunner;
 (defaultRunner as any).BrainRunner = BrainRunner;
 export default defaultRunner;

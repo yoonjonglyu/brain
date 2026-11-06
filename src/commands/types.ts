@@ -6,6 +6,7 @@ export interface CommandContext {
   runner: any;
   session: Session;
   rawInput: string;
+  flags?: Record<string, any>;
 }
 
 export type CommandExecutionResult = EngineResult | null | void;
@@ -18,3 +19,4 @@ export interface SlashCommandHandler {
   category: 'system' | 'model' | 'task' | 'memory' | 'session' | 'tools' | 'plugin';
   execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult>;
 }
+

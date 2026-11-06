@@ -7,6 +7,15 @@ import { readJson, writeJsonAtomic } from '../infra/fs-utils';
 import FlagParser from '../core/utils/flag-parser';
 
 export class ModelManager {
+  private static instance: ModelManager | null = null;
+
+  public static getInstance(): ModelManager {
+    if (!ModelManager.instance) {
+      ModelManager.instance = new ModelManager();
+    }
+    return ModelManager.instance;
+  }
+
   public models: Map<string, any>;
   public modelSettings: Record<string, any>;
   public registryPath: string;
@@ -848,7 +857,7 @@ export class ModelManager {
   }
 }
 
-const defaultModelManager = new ModelManager();
+const defaultModelManager = ModelManager.getInstance();
 (defaultModelManager as any).default = defaultModelManager;
 (defaultModelManager as any).ModelManager = ModelManager;
 export default defaultModelManager;

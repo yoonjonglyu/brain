@@ -1,0 +1,299 @@
+// src/commands/system.ts
+// System & Configuration Slash Commands: /setup, /config, /clear, /help
+
+import config from '../infra/config';
+import modelManager from '../models';
+import contextManager from '../core/context/context';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+
+export const setupHandler: SlashCommandHandler = {
+  name: 'setup',
+  description: '간편 설정 마법사 (모델, 파이프라인, API 키, 프로파일 원클릭 설정)',
+  category: 'system',
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    const step = args[0];
+    const session = ctx.session;
+    const runner = ctx.runner;
+
+    if (!step) {
+      return {
+        output: `=== ⚙️ Brain 간편 설정 마법사 ===\n` +
+          `복잡한 명령어 없이 원하는 번호를 입력하여 손쉽게 설정하세요:\n\n` +
+          `[1] 🤖 AI 모델 선택 및 3단계 파이프라인 등록\n` +
+          `[2] 🔑 API 키 현황 및 간편 등록\n` +
+          `[3] 👤 에이전트 작업 모드/프로파일 변경\n` +
+          `[4] 📋 자율 기획(Plan) 모드 설정\n` +
+          `[5] 🎯 작업 특화 모델 설정 (이미지/코딩/추론/경량)\n` +
+          `[6] 🛠️ 고급 개발자 설정 (커스텀 등록/조회)\n\n` +
+          `👉 사용법: /setup <번호> (예: /setup 1)`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (step === '1') {
+      const choice = args[1];
+      const pipePresets = modelManager.getPipelinePresets ? modelManager.getPipelinePresets() : [];
+      const singlePresets = modelManager.getPresets ? modelManager.getPresets() : [];
+
+      if (!choice) {
+        const pipeRows = pipePresets.map((p, idx) => `  [${idx + 1}] ${p.name.padEnd(16)}: ${p.desc}`).join('\n');
+        const singleRows = singlePresets.map((p, idx) => `  [${pipePresets.length + idx + 1}] ${p.name.padEnd(26)}: ${p.desc}`).join('\n');
+
+        return {
+          output: `=== 🚀 AI 작업 모델 및 3단계 파이프라인 설정 ===\n` +
+            `[A] 🏗️ 3단계 협업 파이프라인 프리셋 (설계 ➡️ 실행 ➡️ 검증) [강력 추천]\n${pipeRows}\n\n` +
+            `[B] 🤖 단일 AI 모델 프리셋\n${singleRows}\n\n` +
+            `[C] 🛠️ [${pipePresets.length + singlePresets.length + 1}] 커스텀 모델 수동 등록 (/model add)\n\n` +
+            `👉 적용 방법: /setup 1 <번호> (예: /setup 1 1 으로 3단계 균형형 파이프라인 즉시 적용)`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      const num = parseInt(choice, 10);
+      // 1..pipePresets.length : Pipeline Presets
+      if (num >= 1 && num <= pipePresets.length) {
+        const applied = modelManager.applyPipelinePreset(num);
+        const newStages = modelManager.getStageModels();
+        if (!session.context) session.context = {};
+        session.context.model = newStages.worker;
+        session.context.activeModel = newStages.worker;
+
+        return {
+          output: `✅ [3단계 작업 파이프라인 설정 완료] '${applied.name}' 프리셋이 활성화되었습니다!\n` +
+            `• 📋 [1단계] 작업설계 (Planner):  ${newStages.planner}\n` +
+            `• 🔨 [2단계] 작업수행 (Worker):   ${newStages.worker}\n` +
+            `• 🔍 [3단계] 결과검증 (Verifier): ${newStages.verifier}\n\n` +
+            `💡 플랜 모드(/plan <작업> 또는 [플랜] <내용>) 실행 시 3개 모델이 역할별로 협업하여 완벽한 결과물을 생성합니다.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      // Single Presets
+      const singleIdx = num - pipePresets.length;
+      if (singleIdx >= 1 && singleIdx <= singlePresets.length) {
+        const res = modelManager.applyPreset(singleIdx);
+        if (!session.context) session.context = {};
+        session.context.model = res.preset.id;
+        session.context.activeModel = res.preset.id;
+
+        let keyNotice = '';
+        if (!res.hasKey) {
+          keyNotice = `\n\n⚠️ 주의: ${res.preset.apiKeyEnv} 키가 아직 등록되지 않았습니다.\n👉 키 등록: /key ${res.preset.apiKeyProvider} <내API키> (또는 /setup 2)`;
+        }
+
+        return {
+          output: `✅ [단일 모델 설정 완료] '${res.preset.name}'이(가) 활성 AI 모델로 설정되었습니다!${keyNotice}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      if (choice === String(pipePresets.length + singlePresets.length + 1) || choice === 'custom') {
+        return {
+          output: `=== 🛠️ 커스텀 모델 수동 등록 안내 ===\n` +
+            `사용법: /model add <id> <endpoint> <modelName> [contextWindow]\n` +
+            `예시: /model add my-model openrouter meta-llama/llama-3.3-70b-instruct 128000`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      try {
+        const res = modelManager.applyPreset(choice);
+        if (!session.context) session.context = {};
+        session.context.model = res.preset.id;
+        session.context.activeModel = res.preset.id;
+        return {
+          output: `✅ [설정 완료] '${res.preset.name}' 모델이 활성화되었습니다!`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } catch (err: any) {
+        return { output: `❌ 프리셋 적용 실패: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+    }
+
+    if (step === '2') {
+      return runner.handleSlashCommand(session, args[1] ? `/key ${args.slice(1).join(' ')}` : '/key');
+    }
+
+    if (step === '3') {
+      return runner.handleSlashCommand(session, args[1] ? `/profile ${args[1]}` : '/profile');
+    }
+
+    if (step === '4') {
+      const sub = (args[1] || '').toLowerCase();
+      if (sub === '1' || sub === 'on') {
+        return runner.handleSlashCommand(session, '/plan on');
+      }
+      if (sub === '2' || sub === 'off') {
+        return runner.handleSlashCommand(session, '/plan off');
+      }
+      const isPlan = Boolean(session.context?.activeTask);
+      return {
+        output: `=== 📋 자율 기획(Plan) 모드 설정 ===\n` +
+          `현재 상태: ${isPlan ? '🟢 활성 (ON)' : '⚪ 비활성 (OFF)'}\n\n` +
+          `[1] Plan 모드 켜기 (/setup 4 1 또는 /plan on)\n` +
+          `    - 복잡한 작업을 단계별 계획으로 먼저 세우고 승인 후 실행\n` +
+          `[2] Plan 모드 끄기 (/setup 4 2 또는 /plan off)\n` +
+          `    - 지시 즉시 신속하게 직접 실행\n\n` +
+          `💡 팁: 플래그를 켜지 않아도, 언제든 '/plan <작업>' 또는 '[플랜] <작업>' 키워드를 앞에 붙이면 1회성으로 즉시 플랜 모드가 가동됩니다.`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (step === '5') {
+      return runner.handleSlashCommand(session, args[1] ? `/model specialize ${args.slice(1).join(' ')}` : '/model specialize');
+    }
+
+    if (step === '6') {
+      return {
+        output: `=== 🛠️ 고급 개발자 설정 (커스텀 옵션) ===\n` +
+          `기본 선택지 외에 개발자가 직접 자유롭게 커스텀할 수 있는 명령어입니다:\n\n` +
+          `• 모델 수동 등록: /model add <id> <endpoint> <modelName> [contextWindow]\n` +
+          `• 모델 삭제:     /model remove <id>\n` +
+          `• 모델 상세 정보: /model info <id>\n` +
+          `• 환경설정 조회: /config get <key>\n` +
+          `• 환경설정 변경: /config set <key> <value>\n` +
+          `• 전체 설정 확인: /config list`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    return { output: `알 수 없는 설정 번호입니다: ${step}\n/setup 을 입력하여 메뉴를 확인하세요.`, stats: { apiCalls: 0, tokens: 0 } };
+  },
+};
+
+export const configHandler: SlashCommandHandler = {
+  name: 'config',
+  description: '런타임 및 시스템 환경설정 조회 및 변경 (/config list|get|set|key)',
+  category: 'system',
+  async execute(args: string[]): Promise<CommandExecutionResult> {
+    const sub = (args[0] || 'list').toLowerCase();
+
+    if (sub === 'list') {
+      const masked = config.getAll(true);
+      const keysSummary = Object.entries(masked.keys || {})
+        .map(([p, k]) => `  • ${p.padEnd(12)}: ${k ? k : '(미설정)'}`)
+        .join('\n');
+      return {
+        output: `=== Brain 시스템 및 사용자 환경 설정 ===\n` +
+          `💡 간편한 번호 선택 설정을 원하시면 '/setup' 을 입력하세요.\n\n` +
+          `[기본 실행 설정]\n` +
+          `• Default Profile: ${masked.default?.profile || 'developer'}\n` +
+          `• Default Model:   ${masked.default?.model || modelManager.defaultModelId}\n` +
+          `• Default Role:    ${masked.default?.role || masked.default?.profile || 'developer'}\n` +
+          `• Default Template:${masked.default?.template || 'code-edit'}\n\n` +
+          `[API 키 설정 현황 (.env)]\n${keysSummary}\n\n` +
+          `사용법:\n• 간편 설정 마법사: /setup\n• API 키 등록: /key <번호|이름> <apiKey>\n• 값 조회: /config get <key>\n• 값 변경: /config set <key> <value>`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'get') {
+      const key = args[1];
+      if (!key) return { output: '사용법: /config get <key>', stats: { apiCalls: 0, tokens: 0 } };
+      const val = config.get(key);
+      return {
+        output: `• [Config] ${key} = ${val !== undefined ? (typeof val === 'object' ? JSON.stringify(val) : String(val)) : '(undefined)'}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'set') {
+      const key = args[1];
+      const val = args.slice(2).join(' ');
+      if (!key || val === undefined) return { output: '사용법: /config set <key> <value>', stats: { apiCalls: 0, tokens: 0 } };
+      let parsed = val;
+      try { parsed = JSON.parse(val); } catch (_) {}
+      config.set(key, parsed);
+      if (key === 'default.model') {
+        try { modelManager.setDefaultModel(String(parsed)); } catch (_) {}
+      }
+      return {
+        output: `✅ 설정 [${key}]가 '${val}'(으)로 런타임 적용되었습니다.`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'key') {
+      const provider = args[1];
+      const keyVal = args[2];
+      if (!provider || !keyVal) {
+        return {
+          output: `사용법: /config key <provider> <apiKey>\n지원 프로바이더: [gemini, openai, openrouter, anthropic, nvidia, telegram]`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      try {
+        const res = config.setApiKey(provider, keyVal);
+        return {
+          output: `✅ [API Key 저장 완료] 프로바이더 '${res.provider}' 키가 .env(${res.envKey})에 영구 저장되고 모델이 재초기화되었습니다.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } catch (err: any) {
+        return { output: `❌ API 키 설정 실패: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+    }
+  },
+};
+
+export const clearHandler: SlashCommandHandler = {
+  name: 'clear',
+  description: '현재 세션 히스토리와 컨텍스트 메모리 초기화',
+  category: 'system',
+  async execute(_args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    ctx.session.history = [];
+    contextManager.reset(ctx.session);
+    return {
+      output: `✨ 세션 히스토리와 컨텍스트 메모리가 초기화되었습니다.`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  },
+};
+
+export const helpHandler: SlashCommandHandler = {
+  name: 'help',
+  aliases: ['?'],
+  description: 'Brain Agent CLI 전체 명령어 안내 출력',
+  category: 'system',
+  async execute(): Promise<CommandExecutionResult> {
+    return {
+      output: `=== Brain Agent CLI 명령어 안내 (v2.0.0) ===\n\n` +
+        `[1. ⚙️ 간편 설정 및 모드 (추천)]\n` +
+        `  • /setup              - 간편 설정 마법사 (3단계 파이프라인, 모델, API 키 선택)\n` +
+        `  • /model [list|<no>]  - AI 모델 번호 목록 조회 및 즉시 변경 (예: /model 1)\n` +
+        `  • /model pipeline [<n>] - 3단계 작업 파이프라인(설계 ➡️ 실행 ➡️ 검증) 조회 및 프리셋 변경\n` +
+        `  • /profile [list|<no>]- 에이전트 작업 모드 번호 변경 (개발/대화/게임/리뷰)\n` +
+        `  • /key [provider] [k] - API 키 간편 등록 (/key 1 <내키>)\n` +
+        `  • /plan <작업내용>    - 3단계 자율 파이프라인(설계 ➡️ 작업 ➡️ 검증) 실행 ([플랜] <작업>)\n` +
+        `  • /compact [n|지침]   - 이전 대화 턴 고밀도 압축 및 토큰 절감 (/compact 2)\n` +
+        `  • /status             - 현재 세션 상태, 3단계 파이프라인, 활성 모델, 메모리 확인\n` +
+        `  • /clear              - 대화 기록 및 컨텍스트 초기화\n` +
+        `  • /help               - 전체 명령어 안내\n\n` +
+        `[2. 🛠️ 고급 개발자 설정 (커스텀)]\n` +
+        `  • /model role <p|w|v> <id> - 3단계 개별 역할 모델 수동 지정 (plan|work|verify)\n` +
+        `  • /model preset [<no>]- 추천 AI 모델 프리셋 원클릭 등록\n` +
+        `  • /model add <id> ... - 커스텀 엔드포인트/모델 동적 등록\n` +
+        `  • /model remove <id>  - 등록된 모델 삭제\n` +
+        `  • /model default <id> - 영구 기본 모델 설정\n` +
+        `  • /model info <id>    - 모델 상세 스펙 및 가격 확인\n` +
+        `  • /config [list|get|set]- 런타임 환경설정 직접 조회 및 변경\n\n` +
+        `[3. 세션 & 기억 시스템]\n` +
+        `  • /session [list|<id>|delete <id>] - 세션 목록 조회, 전환 및 삭제\n` +
+        `  • /memory             - 영구 장기 기억(.brain/memories.md) 조회\n` +
+        `  • /remember <내용>    - 다음 세션까지 영구 보존할 지식/규칙 추가\n` +
+        `  • /forget <키워드>    - 특정 키워드와 일치하는 장기 기억 삭제\n` +
+        `  • /chronicle [reflect]- 에이전트 자서전적 내면 일기 및 개성/철학 회고\n` +
+        `  • /skills [install|uninstall] - 표준 스킬 카탈로그 조회 및 원격 스킬 다운로드/설치\n\n` +
+        `[4. 24/7 자율 비서 & 고급 제어]\n` +
+        `  • /tasks              - 24/7 비서 백그라운드 태스크 큐 현황 조회\n` +
+        `  • /task <제목> | <내용> - 비서에게 백그라운드 업무 등록 (/task cancel <id>)\n` +
+        `  • /cron [list|add|remove|run] - 정기 크론잡 스케줄링 (예: /cron add "0 8 * * *" "모닝브리핑" --deliver telegram)\n` +
+        `  • /logs [stats|tail|errors|clean|sensor] - 데이터 디렉토리 용량, 로그 검색 및 선제적 상황 진단\n` +
+        `  • /briefing           - 최근 비서 업무 완료 브리핑 확인\n` +
+        `  • /goal <목표>        - 장기 프로젝트 5단계 자율 마일스톤 분해 착수\n` +
+        `  • /harness2 [status|domains|guidance|reflect] - Harness² 재귀 정제 지식\n` +
+        `  • /approve [사유]     - HITL 고위험(Tier 4) 작업 승인\n` +
+        `  • /reject [사유]      - HITL 고위험(Tier 4) 작업 거절`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  },
+};

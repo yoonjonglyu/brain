@@ -27,3 +27,4 @@ export interface ToolContract {
   aliases?: Record<string, string>;
   argAliases?: Record<string, Record<string, string[]>>;
 }
+

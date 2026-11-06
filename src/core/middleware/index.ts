@@ -9,3 +9,4 @@ defaultToolPipeline.use(normalizeMiddleware);
 
 export { ToolPipeline, defaultToolPipeline, redirectMiddleware, normalizeMiddleware };
 export default defaultToolPipeline;
+

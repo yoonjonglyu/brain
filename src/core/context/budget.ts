@@ -115,6 +115,15 @@ export interface BudgetEnforceResult {
 }
 
 export class ContextBudgetManager {
+  private static instance: ContextBudgetManager | null = null;
+
+  public static getInstance(config?: Partial<BudgetConfig>): ContextBudgetManager {
+    if (!ContextBudgetManager.instance) {
+      ContextBudgetManager.instance = new ContextBudgetManager(config);
+    }
+    return ContextBudgetManager.instance;
+  }
+
   public config: BudgetConfig;
 
   constructor(customConfig?: Partial<BudgetConfig>) {
@@ -918,6 +927,8 @@ export class ContextBudgetManager {
   }
 }
 
-const budgetManager = new ContextBudgetManager();
+const budgetManager = ContextBudgetManager.getInstance();
+(budgetManager as any).default = budgetManager;
+(budgetManager as any).ContextBudgetManager = ContextBudgetManager;
 export default budgetManager;
 module.exports = budgetManager;

@@ -27,3 +27,4 @@ export interface SlashCommand {
   category?: 'system' | 'model' | 'task' | 'memory' | 'session' | 'tools' | 'plugin';
   execute(args: string[], ctx: CommandContext): Promise<CommandResult>;
 }
+

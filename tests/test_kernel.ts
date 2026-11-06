@@ -58,6 +58,23 @@ async function runKernelTests() {
   const r1 = container.get<any>('random');
   const r2 = container.get<any>('random');
   assert.notStrictEqual(r1.id, r2.id, 'Transient creates fresh instances');
+
+  // Verify built-in tokens and structural singletons
+  const { TOKENS, defaultContainer } = await import('../src/kernel/container');
+  const pathGuard = defaultContainer.get<any>(TOKENS.PathGuard);
+  assert.ok(pathGuard, 'PathGuard should resolve from container');
+  const pgModule = await import('../src/guards/path-guard');
+  const PathGuard = pgModule.PathGuard || (pgModule.default as any)?.PathGuard;
+  assert.ok(PathGuard, 'PathGuard class should exist');
+  assert.strictEqual(pathGuard, PathGuard.getInstance(), 'Container resolves singleton instance');
+
+  const modelManager = defaultContainer.get<any>(TOKENS.ModelManager);
+  assert.ok(modelManager, 'ModelManager should resolve from container');
+  const mmModule = await import('../src/models');
+  const ModelManager = mmModule.ModelManager || (mmModule.default as any)?.ModelManager;
+  assert.ok(ModelManager, 'ModelManager class should exist');
+  assert.strictEqual(modelManager, ModelManager.getInstance(), 'ModelManager is singleton');
+
   console.log('   ✅ ServiceContainer passed all checks.');
 
   console.log('\n🎉 ALL KERNEL TESTS PASSED CLEANLY!\n');
@@ -67,3 +84,4 @@ runKernelTests().catch((err) => {
   console.error('❌ Test failed:', err);
   process.exit(1);
 });
+

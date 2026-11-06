@@ -3,12 +3,58 @@
 import { commandRegistry } from './registry';
 import { workspaceCommand } from './workspace';
 import { compactCommand } from './compact';
+import { setupHandler, configHandler, clearHandler, helpHandler } from './system';
+import { keyHandler, modelHandler } from './model';
+import { profileHandler, statusHandler, planHandler, sceneHandler, personaHandler } from './session';
+import { approveHandler, tasksHandler, taskHandler, briefingHandler, cronHandler, goalHandler } from './task';
+import { memoryHandler, rememberHandler, forgetHandler, chronicleHandler } from './memory';
+import { skillsHandler } from './skill';
+import { logsHandler, harness2Handler, gateHandler } from './gateway';
 
-// Register built-in commands
-commandRegistry.register(workspaceCommand, true);
-commandRegistry.register(compactCommand, true);
+// Register built-in commands into CommandRegistry
+const builtInCommands = [
+  workspaceCommand,
+  compactCommand,
+  setupHandler,
+  configHandler,
+  clearHandler,
+  helpHandler,
+  keyHandler,
+  modelHandler,
+  profileHandler,
+  statusHandler,
+  planHandler,
+  sceneHandler,
+  personaHandler,
+  approveHandler,
+  tasksHandler,
+  taskHandler,
+  briefingHandler,
+  cronHandler,
+  goalHandler,
+  memoryHandler,
+  rememberHandler,
+  forgetHandler,
+  chronicleHandler,
+  skillsHandler,
+  logsHandler,
+  harness2Handler,
+  gateHandler,
+];
+
+for (const cmd of builtInCommands) {
+  commandRegistry.register(cmd, true);
+}
 
 export * from './types';
 export * from './registry';
-export { workspaceCommand, compactCommand };
+export * from './workspace';
+export * from './compact';
+export * from './system';
+export * from './model';
+export * from './session';
+export * from './task';
+export * from './memory';
+export * from './skill';
+export * from './gateway';
 export default commandRegistry;

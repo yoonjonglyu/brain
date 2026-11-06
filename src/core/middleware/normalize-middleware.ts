@@ -47,3 +47,4 @@ export const normalizeMiddleware: ToolMiddleware = {
 };
 
 export default normalizeMiddleware;
+

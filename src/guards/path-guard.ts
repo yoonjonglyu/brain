@@ -31,6 +31,15 @@ export interface PathCheckResult {
 }
 
 export class PathGuard {
+  private static instance: PathGuard | null = null;
+
+  public static getInstance(): PathGuard {
+    if (!PathGuard.instance) {
+      PathGuard.instance = new PathGuard();
+    }
+    return PathGuard.instance;
+  }
+
   public defaultRoot: string;
   public systemFolders: string[];
   private _workspaceRoot: string | null = null;
@@ -376,7 +385,7 @@ export class PathGuard {
   }
 }
 
-const defaultPathGuard = new PathGuard();
+const defaultPathGuard = PathGuard.getInstance();
 (defaultPathGuard as any).PathSecurityError = PathSecurityError;
 (defaultPathGuard as any).PathGuard = PathGuard;
 (defaultPathGuard as any).default = defaultPathGuard;

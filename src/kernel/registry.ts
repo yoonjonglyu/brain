@@ -77,3 +77,4 @@ export class Registry<T extends RegistryItem> {
 }
 
 export default Registry;
+

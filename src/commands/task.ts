@@ -1,0 +1,472 @@
+// src/commands/task.ts
+// Task & Automation Slash Commands: /approve, /reject, /tasks, /task, /briefing, /cron, /goal, /project
+
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+
+export const approveHandler: SlashCommandHandler = {
+  name: 'approve',
+  aliases: ['reject'],
+  description: 'HITL 고위험(Tier 4) 작업 승인 또는 거절 (/approve [사유] | /reject [사유])',
+  category: 'task',
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    const rawCmd = (ctx.rawInput.trim().split(/\s+/)[0] || '').toLowerCase();
+    const session = ctx.session;
+    const runner = ctx.runner;
+
+    if (!session.interrupted || !session.interrupted.interruptId) {
+      return { output: '대기 중인 Tier 4 승인 요청이 없습니다.', stats: { apiCalls: 0, tokens: 0 } };
+    }
+    const isApproved = rawCmd === '/approve';
+    return runner.resume(session, session.interrupted.interruptId, isApproved, args.join(' '));
+  },
+};
+
+export const tasksHandler: SlashCommandHandler = {
+  name: 'tasks',
+  description: '24/7 비서 백그라운드 태스크 큐 현황 조회 (/tasks [all|pending|running|completed|failed])',
+  category: 'task',
+  async execute(args: string[]): Promise<CommandExecutionResult> {
+    const assistant = require('../core/tasks/assistant');
+    const status = assistant.getStatus();
+    const filterStatus = args[0] ? args[0].toLowerCase() : null;
+    const allTasks = assistant.listTasks(filterStatus && filterStatus !== 'all' ? { status: filterStatus } : {});
+    const list = allTasks.slice(0, 15);
+    const rows = list.map((t: any) => `• [${t.status.toUpperCase()}] (${t.priority}) ${t.title}\n   └ ID: ${t.id}`).join('\n');
+    return {
+      output: `=== 24/7 비서 태스크 현황 ${filterStatus ? `(${filterStatus})` : ''} ===\n` +
+        `• 워커 상태: ${status.workerRunning ? '🟢 가동 중' : '⚪ 대기 중'}\n` +
+        `• 대기: ${status.pending} | 실행 중: ${status.running} | 완료: ${status.completed} | 실패: ${status.failed}\n\n` +
+        `[태스크 목록 (총 ${allTasks.length}개 중 ${list.length}개 표시)]\n${rows || '해당 상태의 태스크가 없습니다.'}\n\n` +
+        `명령어: /task <제목> | <내용> (등록) | /task cancel <ID> (중지) | /task delete <ID> (삭제) | /task clear (정리)`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  },
+};
+
+export const taskHandler: SlashCommandHandler = {
+  name: 'task',
+  description: '24/7 비서 백그라운드 업무 등록, 상태 확인, 중지 및 관리 (/task [add|status|run|cancel|delete|clear])',
+  category: 'task',
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    const assistant = require('../core/tasks/assistant');
+    const session = ctx.session;
+    const runner = ctx.runner;
+    const sub = (args[0] || '').toLowerCase();
+
+    if (sub === 'list' || sub === 'ls') {
+      const filterArg = args[1] ? ` ${args[1]}` : '';
+      return runner.handleSlashCommand(session, `/tasks${filterArg}`);
+    }
+
+    if (sub === 'status' || sub === 'info' || sub === 'get') {
+      const targetId = args[1];
+      if (!targetId) {
+        return {
+          output: `사용법: /task status <taskId>\n전체 태스크 현황 조회: /tasks`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const task = assistant.getTask(targetId);
+      if (!task) {
+        return {
+          output: `❌ 태스크 [${targetId}]를 찾을 수 없습니다. (/tasks 로 목록 확인)`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const lines = [
+        `=== 📋 태스크 상세 정보 [${task.id}] ===`,
+        `• 제목: ${task.title}`,
+        `• 상태: ${task.status.toUpperCase()}${task.metadata?.interrupted ? ' (⚠️ HITL 승인 대기 중)' : ''}`,
+        `• 우선순위: ${task.priority} | 프로파일: ${task.profileId}`,
+        `• 크론 표현식: ${task.cron || '(단발성 태스크)'}`,
+        `• 예정 시각: ${task.scheduledAt || '-'}`,
+        `• 시작 시각: ${task.startedAt || '-'} | 종료 시각: ${task.finishedAt || '-'}`,
+        `• 프롬프트: ${task.prompt}`,
+      ];
+      if (task.error) lines.push(`• 오류: ${task.error}`);
+      if (task.result) lines.push(`\n[최근 실행 결과]\n${String(task.result).slice(0, 600)}`);
+      return {
+        output: lines.join('\n'),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'run' || sub === 'trigger' || sub === 'retry') {
+      const targetId = args[1];
+      if (!targetId) {
+        return {
+          output: `사용법: /task run <taskId>\n등록된 태스크 확인: /tasks`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const task = assistant.getTask(targetId);
+      if (!task) {
+        return {
+          output: `❌ 태스크 [${targetId}]를 찾을 수 없습니다. (/tasks 로 목록 확인)`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      if (task.status === 'running') {
+        return {
+          output: `⚠️ 태스크 [${task.id}] ("${task.title}")는 이미 실행 중입니다.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      task.status = 'pending';
+      task.error = null;
+      task.scheduledAt = new Date().toISOString();
+      if (task.metadata?.interrupted) {
+        delete task.metadata.interrupted;
+        delete task.metadata.interruptId;
+      }
+      assistant.store.saveTask(task);
+      const execRes = await assistant.executeTask(task);
+      return {
+        output: `🚀 [태스크 즉시 실행 완료] [${task.id}] "${task.title}" (상태: ${task.status.toUpperCase()})\n\n${execRes?.output || task.error || '(출력 없음)'}`,
+        stats: execRes?.stats || { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'cancel' || sub === 'stop') {
+      const targetId = args[1];
+      if (!targetId) {
+        return {
+          output: `사용법: /task cancel <taskId> 또는 /task stop <taskId>\n등록된 태스크 확인: /tasks`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const task = assistant.cancelTask(targetId, args.slice(2).join(' ') || '사용자 요청으로 취소됨');
+      if (task) {
+        return {
+          output: `🛑 [태스크 중지/취소 완료] 태스크 [${task.id}] ("${task.title}")의 실행이 중지되고 취소(cancelled)되었습니다.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } else {
+        return {
+          output: `❌ 태스크 [${targetId}]를 찾을 수 없습니다. (/tasks 로 목록 확인)`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+    }
+
+    if (sub === 'delete' || sub === 'del' || sub === 'remove' || sub === 'rm') {
+      const targetId = args[1];
+      if (!targetId) {
+        return {
+          output: `사용법: /task delete <taskId>\n등록된 태스크 확인: /tasks`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const deleted = assistant.deleteTask(targetId);
+      if (deleted) {
+        return {
+          output: `🗑️ [태스크 영구 삭제 완료] 태스크 [${deleted.id}] ("${deleted.title}")가 큐에서 완전히 삭제되었습니다.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } else {
+        return {
+          output: `❌ 태스크 [${targetId}]를 찾을 수 없습니다. (/tasks 로 목록 확인)`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+    }
+
+    if (sub === 'clear' || sub === 'clean' || sub === 'purge') {
+      const count = assistant.clearTasks(['completed', 'cancelled', 'failed']);
+      return {
+        output: `🧹 [태스크 정리 완료] 완료/취소/실패된 태스크 ${count}개가 큐에서 정리되었습니다.`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    const rawArgs = sub === 'add' ? args.slice(1) : args;
+    const rest = rawArgs.join(' ').trim();
+    if (!rest) {
+      return {
+        output: `=== 24/7 비서 태스크 명령어 안내 ===\n` +
+          `• 등록: /task <태스크 제목> | <실행할 프롬프트> (또는 /task add ...)\n` +
+          `• 상세 조회: /task status <taskId>\n` +
+          `• 즉시 실행: /task run <taskId>\n` +
+          `• 중지/취소: /task cancel <taskId> 또는 /task stop <taskId>\n` +
+          `• 삭제: /task delete <taskId>\n` +
+          `• 일괄 정리: /task clear (완료/취소 항목 일괄 삭제)\n` +
+          `• 현황 조회: /tasks`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    const parts = rest.split('|');
+    const title = parts[0].trim();
+    const prompt = parts.length > 1 ? parts.slice(1).join('|').trim() : title;
+    const currentProfile = session.profile?.profileId || 'developer';
+
+    const task = assistant.enqueueTask({
+      title,
+      prompt,
+      profileId: currentProfile,
+      priority: 'high',
+    });
+
+    return {
+      output: `📋 [비서 업무 접수 완료] 태스크가 큐에 등록되었습니다.\n• ID: ${task.id}\n• 제목: ${task.title}\n• 프로파일: ${task.profileId}\n• 우선순위: ${task.priority}\n\n백그라운드에서 순차적으로 자율 실행됩니다. 현황: /tasks | 상세: /task status ${task.id} | 중지: /task cancel ${task.id}`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  },
+};
+
+export const briefingHandler: SlashCommandHandler = {
+  name: 'briefing',
+  description: '최근 24/7 비서 업무 완료 브리핑 요약 조회',
+  category: 'task',
+  async execute(): Promise<CommandExecutionResult> {
+    const assistant = require('../core/tasks/assistant');
+    const briefings = assistant.getBriefings(5);
+    if (briefings.length === 0) {
+      return {
+        output: `📋 등록된 비서 업무 브리핑 내역이 없습니다.`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+    const list = briefings.map((b: any) => `• [${b.timestamp.slice(11, 19)}] ${b.title} (${b.status}): ${b.summary.slice(0, 120)}... (🪙 ${b.tokens} tokens)`).join('\n');
+    return {
+      output: `=== 24/7 비서 업무 완료 브리핑 ===\n${list}`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  },
+};
+
+export const cronHandler: SlashCommandHandler = {
+  name: 'cron',
+  description: '24/7 정기 크론잡 스케줄링 관리 (/cron [list|add|remove|pause|resume|run])',
+  category: 'task',
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    const assistant = require('../core/tasks/assistant');
+    const { isValidCron, getNextCronOccurrence, formatNextRun } = require('../infra/cron-utils');
+    const sub = (args[0] || '').toLowerCase();
+    const session = ctx.session;
+    const flags = ctx.flags || {};
+
+    if (sub === 'remove' || sub === 'del' || sub === 'cancel') {
+      const targetId = args.slice(1).join(' ').trim();
+      if (!targetId) {
+        return {
+          output: `사용법: /cron remove <cronId 또는 이름>\n등록된 크론잡 확인: /cron list`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const removed = assistant.removeCronJob(targetId);
+      if (removed) {
+        return {
+          output: `🛑 [크론잡 해제 완료] 크론잡 [${removed.id}] ("${removed.title}")이 해제되었습니다.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } else {
+        return {
+          output: `❌ 크론잡 '${targetId}'를 찾을 수 없습니다. (/cron list 로 확인)`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+    }
+
+    if (sub === 'pause') {
+      const targetId = args.slice(1).join(' ').trim();
+      if (!targetId) {
+        return {
+          output: `사용법: /cron pause <cronId 또는 이름>`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const paused = assistant.pauseCronJob(targetId);
+      if (paused) {
+        return {
+          output: `⏸️ [크론잡 일시중지 완료] 크론잡 [${paused.id}] ("${paused.title}")이 일시중지되었습니다.\n재개하려면: /cron resume ${paused.id}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } else {
+        return {
+          output: `❌ 크론잡 '${targetId}'를 찾을 수 없습니다.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+    }
+
+    if (sub === 'resume' || sub === 'unpause') {
+      const targetId = args.slice(1).join(' ').trim();
+      if (!targetId) {
+        return {
+          output: `사용법: /cron resume <cronId 또는 이름>`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const resumed = assistant.resumeCronJob(targetId);
+      if (resumed) {
+        return {
+          output: `▶️ [크론잡 재개 완료] 크론잡 [${resumed.id}] ("${resumed.title}")이 재개되었습니다.\n다음 예정 실행: ${resumed.scheduledAt}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } else {
+        return {
+          output: `❌ 크론잡 '${targetId}'를 찾을 수 없습니다.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+    }
+
+    if (sub === 'run' || sub === 'trigger') {
+      const targetId = args.slice(1).join(' ').trim();
+      if (!targetId) {
+        return {
+          output: `사용법: /cron run <cronId 또는 이름>`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      try {
+        const res = await assistant.triggerCronJob(targetId);
+        return {
+          output: `⚡ [크론잡 수동 실행 완료] '${targetId}' 결과:\n${typeof res?.output === 'string' ? res.output : JSON.stringify(res, null, 2)}`,
+          stats: { apiCalls: 1, tokens: res?.stats?.tokens || 0 },
+        };
+      } catch (err: any) {
+        return {
+          output: `❌ 크론잡 수동 실행 실패: ${err.message}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+    }
+
+    if (sub === 'add') {
+      const rawRest = args.slice(1).join(' ').trim();
+      let schedule = '';
+      let restAfterSchedule = '';
+      const quoteMatch = rawRest.match(/^["']([^"']+)["']\s*(.*)$/);
+      if (quoteMatch) {
+        schedule = quoteMatch[1].trim();
+        restAfterSchedule = quoteMatch[2].trim();
+      } else {
+        const parts = rawRest.split(/\s+/);
+        if (parts.length >= 6) {
+          schedule = parts.slice(0, 5).join(' ');
+          restAfterSchedule = parts.slice(5).join(' ');
+        } else {
+          return {
+            output: `사용법: /cron add "<5필드스케줄>" <이름> [| <프롬프트>] [--deliver telegram:id] [--no-agent] [--script cmd]\n예시: /cron add "0 8 * * *" "모닝 브리핑" | "오늘 작업 계획 요약" --deliver telegram`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+      }
+
+      if (!isValidCron(schedule)) {
+        return {
+          output: `❌ 유효하지 않은 크론 스케줄입니다: '${schedule}'\n표준 5필드 형식이어야 합니다 (예: "0 8 * * *", "*/15 * * * *", "@daily")`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      const pipeParts = restAfterSchedule.split('|');
+      const name = pipeParts[0].trim() || `Cron-${schedule}`;
+      const prompt = pipeParts.length > 1 ? pipeParts.slice(1).join('|').trim() : name;
+      const deliver = (flags.deliver as string) || (flags.telegram ? 'telegram' : null);
+      const noAgent = flags['no-agent'] === true || flags.noAgent === true;
+      const script = (flags.script as string) || null;
+      const profileId = (flags.profile as string) || session.profile?.profileId || 'developer';
+
+      if (session.sessionId.startsWith('telegram-') && script) {
+        return {
+          output: `⛔ 보안 정책: 텔레그램 원격 채널을 통한 임의 쉘 스크립트(--script) 등록이 제한됩니다.\n로컬 CLI 콘솔에서 직접 등록하거나 LLM 에이전트 모드를 사용해 주세요.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      const task = assistant.scheduleCron({
+        name,
+        schedule,
+        prompt,
+        script,
+        noAgent,
+        deliver,
+        profileId,
+      });
+
+      const nextRun = getNextCronOccurrence(schedule);
+
+      return {
+        output: `⏰ [크론잡 등록 완료] 새로운 정기 비서 업무가 등록되었습니다.\n` +
+          `• ID: ${task.id}\n` +
+          `• 이름: ${name}\n` +
+          `• 스케줄: ${schedule}\n` +
+          `• 다음 실행 예정: ${formatNextRun(nextRun)}\n` +
+          `• 전달 채널: ${task.deliver || 'local (대시보드/로그)'}\n` +
+          `• 모드: ${noAgent ? '⚡ no_agent (결정론적 고속 스크립트)' : '🤖 LLM 자율 에이전트'}\n\n` +
+          `👉 즉시 1회 테스트: /cron run ${task.id}\n` +
+          `👉 해제: /cron remove ${task.id}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    const jobs = assistant.listCronJobs();
+    if (jobs.length === 0) {
+      return {
+        output: `=== ⏰ 24/7 정기 크론잡(Cronjob) 현황 ===\n` +
+          `등록된 정기 크론잡이 없습니다.\n\n` +
+          `👉 등록 예시: /cron add "0 8 * * *" "아침 모닝 브리핑" --deliver telegram\n` +
+          `👉 명령어 안내: /cron add | /cron remove <id> | /cron run <id>`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    const rows = jobs.map((j: any) => {
+      let nextFormatted = 'N/A';
+      try {
+        if (j.cron) nextFormatted = formatNextRun(new Date(j.scheduledAt));
+      } catch {}
+      const deliverTag = j.deliver ? ` [📬 ${j.deliver}]` : '';
+      const noAgentTag = j.noAgent ? ' [⚡ no-agent]' : '';
+      const statusTag = j.status === 'paused' ? ' [⏸️ PAUSED]' : '';
+      const reasonTag = j.pausedReason ? ` (사유: ${j.pausedReason})` : '';
+      return `• [${j.id}] "${j.metadata?.cronName || j.title}"${statusTag}\n   └ 스케줄: ${j.cron} | 다음 실행: ${nextFormatted}${deliverTag}${noAgentTag}${reasonTag}`;
+    }).join('\n\n');
+
+    return {
+      output: `=== ⏰ 24/7 정기 크론잡(Cronjob) 목록 (총 ${jobs.length}건) ===\n\n${rows}\n\n` +
+        `👉 등록: /cron add "<스케줄>" <이름> [| <프롬프트>] [--deliver <채널>]\n` +
+        `👉 일시중지: /cron pause <id> | 재개: /cron resume <id>\n` +
+        `👉 해제: /cron remove <id> | 수동 실행: /cron run <id>`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  },
+};
+
+export const goalHandler: SlashCommandHandler = {
+  name: 'goal',
+  aliases: ['project'],
+  description: '장기 프로젝트 목표를 5단계 자율 마일스톤으로 자동 분해 착수 (/goal <목표설명>)',
+  category: 'task',
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    const projectOrchestrator = require('../core/tasks/project-orchestrator');
+    const session = ctx.session;
+    const goalText = args.join(' ').trim();
+    if (!goalText) {
+      return {
+        output: `사용법: /goal <장기 목표 설명> 또는 /project <장기 목표 설명>\n예시: /goal 고성능 캐싱 레이어 구축 및 단위 테스트 작성`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    const currentProfile = session.profile?.profileId || 'developer';
+    const plan = await projectOrchestrator.decomposeProjectAsync(goalText, {
+      profileId: currentProfile,
+      autoEnqueue: true,
+    });
+
+    const taskRows = plan.tasks.map((t: any, idx: number) => `  ${idx + 1}. [${t.priority.toUpperCase()}] ${t.title}`).join('\n');
+    return {
+      output: `🚀 [자율 프로젝트 착수 완료] Brain이 목표를 ${plan.totalPhases}단계 마일스톤으로 자동 분해하여 24/7 비서 큐에 등록했습니다.\n\n` +
+        `🎯 목표: "${goalText}"\n` +
+        `🛠️ 전담 프로파일: ${currentProfile}\n\n` +
+        `[분해된 마일스톤 태스크 목록]\n${taskRows}\n\n` +
+        `24시간 백그라운드 워커가 순차적으로 자율 실행하며 테스트와 커밋을 수행합니다.\n` +
+        `현황 확인: /tasks | 브리핑 확인: /briefing`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  },
+};

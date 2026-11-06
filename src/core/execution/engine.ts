@@ -90,6 +90,14 @@ export function isReadOnlyShellCommand(command: string): boolean {
 }
 
 export class BrainEngine {
+  private static instance: BrainEngine | null = null;
+
+  public static getInstance(): BrainEngine {
+    if (!BrainEngine.instance) {
+      BrainEngine.instance = new BrainEngine();
+    }
+    return BrainEngine.instance;
+  }
   /**
    * 메인 실행 루프 진입점
    */
@@ -1075,7 +1083,7 @@ export class BrainEngine {
   }
 }
 
-const defaultEngine = new BrainEngine();
+const defaultEngine = BrainEngine.getInstance();
 (defaultEngine as any).default = defaultEngine;
 (defaultEngine as any).BrainEngine = BrainEngine;
 (defaultEngine as any).isReadOnlyShellCommand = isReadOnlyShellCommand;

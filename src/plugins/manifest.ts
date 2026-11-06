@@ -15,3 +15,4 @@ export interface PluginManifest {
   onLoad?(context: any): void | Promise<void>;
   onUnload?(context: any): void | Promise<void>;
 }
+

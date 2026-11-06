@@ -12,6 +12,17 @@ import { ensureDir, readJson } from '../fs-utils';
 import type { Session } from 'types';
 
 export class StateManager {
+  private static instance: StateManager | null = null;
+
+  public static getInstance(stateDir?: string): StateManager {
+    if (!StateManager.instance) {
+      StateManager.instance = new StateManager(stateDir);
+    } else if (stateDir && StateManager.instance._stateDir !== stateDir) {
+      StateManager.instance.setStateDir(stateDir);
+    }
+    return StateManager.instance;
+  }
+
   private _stateDir?: string;
   private _db: Database.Database | null = null;
 
@@ -582,7 +593,7 @@ export class StateManager {
   }
 }
 
-const defaultStateManager = new StateManager();
+const defaultStateManager = StateManager.getInstance();
 (defaultStateManager as any).default = defaultStateManager;
 (defaultStateManager as any).StateManager = StateManager;
 export default defaultStateManager;

@@ -56,3 +56,4 @@ export class CommandRegistry extends Registry<SlashCommandHandler> {
 
 export const commandRegistry = new CommandRegistry();
 export default commandRegistry;
+

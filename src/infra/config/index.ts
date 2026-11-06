@@ -6,6 +6,15 @@ import baseConfig from './harness-config';
 import PATHS, { isTestEnvironment } from '../paths';
 
 export class ConfigManager {
+  private static instance: ConfigManager | null = null;
+
+  public static getInstance(): ConfigManager {
+    if (!ConfigManager.instance) {
+      ConfigManager.instance = new ConfigManager();
+    }
+    return ConfigManager.instance;
+  }
+
   public config: Record<string, any>;
   public runtimeOverrides: Record<string, any>;
   public policyWatchers: Array<(policy: any) => void>;
@@ -269,7 +278,7 @@ export class ConfigManager {
   }
 }
 
-const defaultConfigManager = new ConfigManager();
+const defaultConfigManager = ConfigManager.getInstance();
 (defaultConfigManager as any).default = defaultConfigManager;
 (defaultConfigManager as any).ConfigManager = ConfigManager;
 export default defaultConfigManager;

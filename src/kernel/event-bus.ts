@@ -42,3 +42,4 @@ export class EventBus {
 
 export const globalEventBus = new EventBus();
 export default globalEventBus;
+

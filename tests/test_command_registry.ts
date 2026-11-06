@@ -43,6 +43,22 @@ async function runCommandRegistryTests() {
 
   console.log('   ✅ Custom plugin command executed seamlessly through CommandRegistry.');
 
+  // 4. Testing extracted domain commands
+  console.log('▶ 4. Testing domain command handlers (/status, /help, /model, /setup)');
+  const resHelp = await runner.handleSlashCommand(session, '/help');
+  assert.ok(resHelp && resHelp.output?.includes('Brain Agent CLI 명령어 안내'));
+
+  const resStatus = await runner.handleSlashCommand(session, '/status');
+  assert.ok(resStatus && resStatus.output?.includes('현재 세션 및 에이전트 상태'));
+
+  const resSetup = await runner.handleSlashCommand(session, '/setup');
+  assert.ok(resSetup && resSetup.output?.includes('Brain 간편 설정 마법사'));
+
+  const resModel = await runner.handleSlashCommand(session, '/model');
+  assert.ok(resModel && resModel.output?.includes('AI 모델 목록'));
+
+  console.log('   ✅ All domain command handlers routed cleanly through CommandRegistry.');
+
   console.log('\n🎉 ALL COMMAND REGISTRY TESTS PASSED CLEANLY!\n');
 }
 
@@ -50,3 +66,4 @@ runCommandRegistryTests().catch((err) => {
   console.error('❌ Test failed:', err);
   process.exit(1);
 });
+

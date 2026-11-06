@@ -64,3 +64,4 @@ export const redirectMiddleware: ToolMiddleware = {
 };
 
 export default redirectMiddleware;
+

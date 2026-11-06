@@ -23,3 +23,4 @@ export interface ToolMiddleware {
   beforeExecute?(ctx: ToolCallContext): Promise<MiddlewareAction | null | void>;
   afterExecute?(ctx: ToolCallContext, result: any): Promise<any>;
 }
+
