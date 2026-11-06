@@ -10,7 +10,7 @@ The system is managed at runtime by [`ProfileOrchestrator`](file:///e:/withc/Doc
 ## Directory Structure
 
 ```text
-config/profiles/          # Single declarative source of truth for agent profiles
+config/profiles/          # Built-in system profiles (Package root)
 ├── architect.json        # System architecture & agile planning
 ├── chat.json             # Conversational technical advisory & general discussion
 ├── developer.json        # Fullstack engineering, refactoring & patching
@@ -19,6 +19,9 @@ config/profiles/          # Single declarative source of truth for agent profile
 ├── character-elena.json  # Cyberpunk AI researcher character
 ├── character-nova.json   # Space exploration tactical navigator character
 └── character-bori.json   # Cheerful Shiba Inu assistant companion character
+
+~/.brain/profiles/        # User custom profiles (Global user home, auto-discovered)
+└── custom-*.json         # User-defined domain specialist profiles
 
 src/core/skills/orchestrator.ts # ProfileOrchestrator: profile loader & runtime switching
 ```

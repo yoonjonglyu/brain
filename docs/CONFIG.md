@@ -14,13 +14,15 @@ Brain Configuration Subsystem은 시스템 전체의 설정(데이터 디렉터�
 설정 값은 아래의 우선순위 사다리(Ladder)에 따라 높은 레벨이 낮은 레벨을 덮어씁니다(Override):
 
 ```
- [Level 4: Per-Request Options] (최고 우선순위 - API 인입 옵션)
+ [Level 5: Per-Request Options] (최고 우선순위 - API 인입 옵션 / CLI 플래그)
                ▲
- [Level 3: Agent Profile Runtime] (profile.json 내 runtime 설정)
+ [Level 4: Agent Profile Runtime] (profile.json 내 runtime 설정)
                ▲
- [Level 2: Environment Variables] (.env 파일 및 process.env)
+ [Level 3: Project Local .env] (<workspace>/.env 파일)
                ▲
- [Level 1: Configuration Files] (config/default.json, harness-policy.json)
+ [Level 2: Global User .env] (~/.brain/.env 글로벌 환경 설정)
+               ▲
+ [Level 1: Configuration Policies] (config/harness-policy.json, config/models.json)
                ▲
  [Level 0: Factory Defaults] (최하위 우선순위 - 코드 내 기본값)
 ```

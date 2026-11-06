@@ -11,13 +11,16 @@ Brain features a two-tiered capability system designed after Google Research's *
 
 | Tool Name | Domain | Core Functions | Architectural Role & Reference |
 |:---|:---:|:---|:---|
-| **`file`** | File I/O | `readFileAsync`, `writeFileAsync`, `appendFileAsync`, `fileExistsAsync`, `deleteFileAsync` | Path-isolated safe file system operations |
-| **`shell`** | OS / Process | `executeCommandAsync`, `executeCommand` | Background task execution, builds, unit testing & timeouts |
-| **`editor`** | Code Patching | `grepSearchAsync`, `replaceInFileAsync`, `executeSnippetAsync` | **Hermes Agent Core**: Precision regex search, inplace string patching, and Node.js/Python REPL execution |
+| **`file`** | File I/O | `inspectDirectoryOverview`, `readFileAsync`, `writeFileAsync`, `appendFileAsync`, `fileExistsAsync`, `deleteFileAsync`, `listFilesAsync` | Path-isolated safe file system operations & single-shot project overview |
+| **`shell`** | OS / Process | `executeCommandAsync`, `executeCommand`, `getCwdAsync`, `setCwdAsync` | Background task execution, dynamic CWD binding, builds, unit testing & process-tree timeouts |
+| **`editor`** | Code Patching | `grepSearchAsync`, `replaceInFileAsync`, `replaceLinesAsync`, `executeSnippetAsync` | **Hermes Agent Core**: Precision regex search, fuzzy indentation patching, line-based replacements, and syntax self-validation |
 | **`git`** | Version Control | `getStatusAsync`, `commitAsync`, `getDiffAsync`, `getLogAsync`, `createBranchAsync` | **Harness² Checkpoint**: `--no-gpg-sign` non-blocking atomic commits, branching, diff auditing |
-| **`web`** | Network / Search | `searchWebAsync`, `fetchUrlContentAsync`, `downloadFileAsync` | **Live Web Intel**: DuckDuckGo live search, markdown web scraping, asset download |
+| **`web`** | Network / Search | `searchWebAsync`, `fetchUrlContentAsync`, `downloadFileAsync` | **Live Web Intel**: Live search, markdown web scraping, asset download |
 | **`system`** | Runtime / Diagnostics | `getDiagnosticsAsync`, `checkPortAsync`, `checkDependenciesAsync` | **Substrate Diagnostics**: CPU, memory, OS, active ports, package.json integrity |
-| **`memory`** | Long-Term Storage | `rememberAsync`, `recallAsync`, `forgetAsync`, `listAsync` | **Persistent Knowledge**: 사용자 선호도 및 프로젝트 제약조건(.brain/memories.md) 영구 저장/검색/삭제 |
+| **`memory`** | Long-Term Storage | `rememberAsync`, `recallAsync`, `forgetAsync`, `listAsync` | **Persistent Knowledge**: 사용자 선호도 및 프로젝트 제약조건 영구 저장/검색/삭제 |
+| **`cron`** | Scheduler | `createJobAsync`, `listJobsAsync`, `pauseJobAsync`, `resumeJobAsync`, `deleteJobAsync` | **Cron Task Engine**: 주기적 자동 실행 및 시스템 유휴 시간 태스크 제어 |
+| **`task`** | Queue / HITL | `submitTaskAsync`, `getTaskStatusAsync`, `cancelTaskAsync`, `getBriefingAsync` | **Secretary Queue**: 24/7 우선순위 비서 큐 및 브리핑 관리 |
+| **`skill`** | Ecosystem | `listSkillsAsync`, `installSkillAsync`, `uninstallSkillAsync` | **Skill Package Registry**: Antigravity/Claude SKILL.md 패키지 동적 관리 |
 
 ### Co-Located Directory Structure
 ```text

@@ -26,10 +26,11 @@ Brain employs a **Defense-in-Depth** architecture combining declarative prompt-l
 
 ## 📂 Declarative Guardrail Mandates (`config/guards/*.md`)
 
-1. **`agent.md`**: Brain Agent XML Protocol v2.0.0 output specification.
-   - Enforces `<agent_response>`, `<thinking>`, `<tool_call>`, `<context_layer>`, and `<final_response>` formatting.
-2. **`coding.md`**: Senior engineering & defensive coding rules.
-   - Mandates non-blocking git operations (`--no-gpg-sign`), atomic file writes, and test-first verification.
+1. **`agent.md`**: Brain Agent XML Protocol v2.3.0 output specification.
+   - Enforces `<agent_response>`, `<thinking>` real-time streaming, parallel `<tool_call>` batch execution, `<context_layer>`, and `<final_response>` formatting.
+2. **`coding.md`**: Senior engineering, defensive coding & project governance rules.
+   - Mandates non-blocking git operations (`--no-gpg-sign`), atomic file writes, and test-first verification (TDD).
+   - **Persistent Knowledge Base**: Enforces initializing and continuously maintaining `BRAIN.md` at project root with architecture, decision logs, and completed tasks.
 3. **`safety.md`**: Core system security and containment mandate.
    - Strict jailbreak defense, path traversal prevention, and API credential masking.
 
@@ -40,6 +41,7 @@ Brain employs a **Defense-in-Depth** architecture combining declarative prompt-l
 ### 1. `OutputInterceptor` (`src/guards/output-interceptor.ts`)
 Inspects the raw LLM output stream and finished turns before passing control back to the engine:
 - **XML Schema Conformance**: Verifies required root tags and validates tool calls with Zod (`agent-schema.ts`).
+- **Parallel Tool Validation**: Validates concurrent `<tool_call>` elements and prevents illegal tag combinations.
 - **Secret & Credential Masking**: Blocks unauthorized API keys, private tokens, or credentials from leaking into outputs.
 - **Path Traversal Breach Detection**: Scans arguments inside tool invocations for directory traversal patterns (`../`, `..\`, root paths).
 - **Profile Output Constraints**: Validates output formats against profile-specific restrictions defined in `harness-policy.json`.
@@ -47,10 +49,16 @@ Inspects the raw LLM output stream and finished turns before passing control bac
 ### 2. `PathGuard` (`src/guards/path-guard.ts`)
 Enforces strict workspace isolation and directory containment:
 - Windows-Safe path normalization and null-byte injection detection.
+- Dynamic CWD binding (`session.context.cwd` / `-C` workspace) with boundary containment.
 - Blocks access to sensitive operating system paths, home directory escape attempts, and forbidden extensions.
 - Provides `isPathSafe(targetPath, baseDir)` and `assertPathSafe(targetPath, baseDir)` utilities.
 
-### 3. Zod Schemas (`src/guards/agent-schema.ts`, `src/guards/xml-schema.ts`)
+### 3. `HitlBroker` (`src/guards/hitl.ts`)
+Human-In-The-Loop approval coordinator for Tier 4 critical operations:
+- Freezes execution session when high-risk commands (e.g., file deletion, process kill, git push) are detected.
+- Generates cryptographically verifiable approval tokens and coordinates confirmation via CLI, Web SPA, or Telegram.
+
+### 4. Zod Schemas (`src/guards/agent-schema.ts`, `src/guards/xml-schema.ts`)
 Deterministic schema validation:
 - Validates parsed tool calls, function parameters, and XML response objects.
 - Automatically generates self-correction hints on validation failure to enable LLM auto-retry.

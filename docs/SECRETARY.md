@@ -10,8 +10,8 @@ Google Research의 **Harness² Multi-Agent Architecture** 개념을 흡수하여
 
 ## 2. 핵심 기능 (Key Capabilities)
 
-### 2.1 자율 태스크 큐 관리 (Persistent Task Queue)
-- **영속적 저장소**: `data/tasks/tasks.json`에 비동기 저장 및 갱신 (서버 재시작 후에도 상태 유지).
+### 2.1 자율 태스크 큐 관리 (Persistent Task Queue & TaskStore)
+- **영속적 저장소**: SQLite WAL(Write-Ahead Logging) 모드 기반의 `tasks.db` (`src/core/tasks/task-store.ts`)를 사용하여 멀티 프로세스 동시성 및 트랜잭션 무결성을 완벽하게 보장 (서버 재시작 후에도 상태 영구 보존).
 - **우선순위 기반 큐 정렬**:
   - `critical` (가중치 4): 긴급 패치 및 실시간 모니터링 경보
   - `high` (가중치 3): 주요 기능 개발 및 코드 리뷰
@@ -20,12 +20,17 @@ Google Research의 **Harness² Multi-Agent Architecture** 개념을 흡수하여
 - **태스크 상태 전이**:
   `pending` ➔ `running` ➔ `completed` / `failed` / `cancelled`
 
-### 2.2 24시간 백그라운드 워커 (24/7 Autonomous Worker)
+### 2.2 Hermes 호환 크론잡 스케줄러 (`src/core/tasks/cron-scheduler.ts`)
+- 표준 Cron 표현식 기반 주기적 태스크 실행 및 태스크 큐 자동 연동.
+- 시스템 절전 모드 복귀 시 누락된 작업을 자동 복구하는 Catch-up 메커니즘(`rescheduleMissedCrons`) 탑재.
+- 작업 반복 실패 시 스케줄 폭주를 차단하는 서킷 브레이커 및 수동 Pause/Resume 제어 지원.
+
+### 2.3 24시간 백그라운드 워커 (24/7 Autonomous Worker)
 - `AssistantEngine.startWorker(intervalMs)`를 통해 주기적 폴링 루프 실행.
 - 큐에서 우선순위가 가장 높고 예약 시간(`scheduledAt`)이 도달한 태스크를 자동 감지하여 실행.
 - 동시 실행 제한 및 독립 세션 격리 (`assistant-{taskId}`)를 적용하여 메인 대화 세션의 오염 방지.
 
-### 2.3 자율 프로젝트 분해 및 오케스트레이션 (`src/core/tasks/project-orchestrator.ts`)
+### 2.4 자율 프로젝트 분해 및 오케스트레이션 (`src/core/tasks/project-orchestrator.ts`)
 - 사용자가 하달한 고차원 프로젝트 목표(예: "3D 게임 엔진 자율 개발 및 완성")를 지능형 마일스톤 단계(아키텍처 기획 ➔ 에셋 파이프라인 ➔ 코어 엔진 구현 ➔ 테스트 검증 ➔ Git 커밋)로 자동 분해.
 - 전담 프로파일(`game-developer`, `developer` 등)과 연계하여 비서 큐에 단계별 태스크로 자동 인큐하고, 24시간 백그라운드 워커가 순차적으로 프로젝트를 완성하도록 제어.
 

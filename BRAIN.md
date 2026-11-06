@@ -17,29 +17,32 @@
 1. [프로젝트 개요 (Overview)](#1-프로젝트-개요-overview)
 2. [전체 시스템 아키텍처 (Architecture Diagram)](#2-전체-시스템-아키텍처-architecture-diagram)
 3. [핵심 모듈 상세 분석 (Component Deep Dive)](#3-핵심-모듈-상세-분석-component-deep-dive)
-   - [3.0 Kernel & Extension Core (`src/kernel/`, `src/plugins/`)](#30-kernel--extension-core-srckernel-srcplugins) ← NEW
-   - [3.0b Command Registry & Domain Handlers (`src/commands/`)](#30b-command-registry--domain-handlers-srccommands) ← NEW
-   - [3.0c Protocol Layer (`protocol/`)](#30c-protocol-layer-protocol)
-   - [3.0d Context Manager (`core/context.js`)](#30d-context-manager-corecontextjs)
-   - [3.1 Decomposed Engine Pipeline & Runner (`src/core/engine/`, `src/core/execution/`)](#31-decomposed-engine-pipeline--runner-srccoreengine-srccoreexecution) ← REFACTORED
-   - [3.2 Harness Core (`harness/`)](#32-harness-core-harness)
-   - [3.3 Guards (`guards/`)](#33-guards-guards)
-   - [3.4 PromptBook & Templates (`prompts/`)](#34-promptbook--templates-prompts)
-   - [3.5 Profile & Unified Role Architecture (`config/profiles/`)](#35-profile--unified-role-architecture-configprofiles--srccoreskillsorchestratorts)
-   - [3.6 Agent-Tools System & Middleware Pipeline (`src/agent-tools/`, `src/core/middleware/`)](#36-agent-tools-system-srcagent-tools)
-   - [3.7 Resilient Model Management Subsystems (`src/models/`: CircuitBreaker, TpmPacer, FallbackRouter)](#37-model-management-srcmodels--configmodelsjson) ← REFACTORED
-   - [3.8 State Management (`src/infra/state/`)](#38-state--cache-management-state-cache)
-   - [3.9 24/7 Autonomous Secretary, TaskStore & CronScheduler (`src/core/tasks/`)](#39-gateway--daemon-system-gateway-scripts-deploy) ← REFACTORED
-   - [3.10 Gateway & Daemon System (`src/gateway/`)](#310-cli--ui-interface-src)
-   - [3.11 CLI & UI Interface (`src/cli/`, `src/server/`)](#311-type-system-types)
-   - [3.12 Type System (`types/`)](#312-centralized-paths--atomic-file-io)
-   - [3.13 Centralized Paths & File I/O (`src/infra/paths.ts`, `src/infra/fs-utils.ts`)](#312-centralized-paths--atomic-file-io)
-   - [3.14 Structural Singletons & Service Container](#314-structural-singletons--service-container-srckernelcontainerts) ← NEW
-4. [Brain Agent XML Protocol v2.3.0 규격](#4-brain-agent-xml-protocol-v230-규격)
+   - [3.0 Kernel & Extension Core (`src/kernel/`, `src/plugins/`)](#30-kernel--extension-core-srckernel-srcplugins)
+   - [3.0b Command Registry & Domain Handlers (`src/commands/`)](#30b-command-registry--domain-handlers-srccommands)
+   - [3.1 Decomposed Engine Pipeline & Runner (`src/core/engine/`, `src/core/execution/`)](#31-decomposed-engine-pipeline--runner-srccoreengine-srccoreexecution)
+   - [3.2 Harness Core & Feedback Loop (`src/harness/`)](#32-harness-core--feedback-loop-srcharness)
+   - [3.3 Guards & Protocol Validation (`src/guards/`)](#33-guards--protocol-validation-srcguards)
+   - [3.4 PromptBook & Templates (`src/prompts/`)](#34-promptbook--templates-srcprompts)
+   - [3.5 Unified Profile Architecture (`config/profiles/`, `src/core/skills/orchestrator.ts`)](#35-unified-profile-architecture-configprofiles--srccoreskillsorchestratorts)
+   - [3.6 Agent-Tools System & Middleware Pipeline (`src/agent-tools/`, `src/core/middleware/`)](#36-agent-tools-system--middleware-pipeline-srcagent-tools-srccoremiddleware)
+   - [3.7 Resilient Model Management Subsystems (`src/models/`, `config/models.json`)](#37-resilient-model-management-subsystems-srcmodels--configmodelsjson)
+   - [3.8 State Management & SQLite WAL Multi-Process Concurrency Engines (`src/infra/state/`, `src/core/memory/`)](#38-state-management--sqlite-wal-multi-process-concurrency-engines-srcinfrastate-srccorememory)
+   - [3.9 24/7 Autonomous Secretary, TaskStore & CronScheduler (`src/core/tasks/`)](#39-247-autonomous-secretary-taskstore--cronscheduler-srccoretasks)
+   - [3.10 Ingress Gateway & Daemon System (`src/gateway/`, `bin/brain-gateway.js`)](#310-ingress-gateway--daemon-system-srcgateway-binbrain-gatewayjs)
+   - [3.11 CLI & UI Interface (`src/cli/`, `src/server/`)](#311-cli--ui-interface-srccli-srcserver)
+   - [3.12 Type System (`types/`)](#312-type-system-types)
+   - [3.13 Centralized Paths & Atomic File I/O (`src/infra/paths.ts`, `src/infra/fs-utils.ts`)](#313-centralized-paths--atomic-file-io-srcinfrapathsts-srcinfrafs-utilsts)
+   - [3.14 Structural Singletons & Service Container (`src/kernel/container.ts`)](#314-structural-singletons--service-container-srckernelcontainerts)
+   - [3.15 Pluggable Virtual Sandbox Isolation Engine (`src/core/sandbox/`)](#315-pluggable-virtual-sandbox-isolation-engine-srccoresandbox) ← NEW
+   - [3.16 Google Research Harness² Dual Recursion Subsystem (`src/core/memory/domain-library.ts`, `src/harness/harness2/`)](#316-google-research-harness²-dual-recursion-subsystem) ← NEW
+   - [3.17 Elastic Context Engine & 4-Stage Progressive Compaction (`src/core/context/`)](#317-elastic-context-engine--4-stage-progressive-compaction-srccorecontext) ← NEW
+   - [3.18 Automated Bootstrap & Environment Diagnostics (`src/infra/bootstrap.ts`, `src/commands/doctor.ts`)](#318-automated-bootstrap--environment-diagnostics-srcinfrabootstrapts-srccommandsdoctorts) ← NEW
+   - [3.19 Standalone CLI Binaries & Deployment Entrypoints (`bin/brain.js`, `bin/brain-gateway.js`, `index.js`)](#319-standalone-cli-binaries--deployment-entrypoints-binbrainjs-binbrain-gatewayjs-indexjs) ← NEW
+4. [Brain Agent XML Protocol v2.3.0 규격 및 100% XML 송수신 아키텍처](#4-brain-agent-xml-protocol-v230-규격-및-100-xml-송수신-아키텍처)
 5. [엔드-투-엔드 실행 흐름 (Execution Lifecycle)](#5-엔드-투-엔드-실행-흐름-execution-lifecycle)
 6. [프로젝트의 강점 및 설계적 가치 (Strengths)](#6-프로젝트의-강점-및-설계적-가치-strengths)
 7. [개선 과제 및 고도화 로드맵 (Improvements & Roadmap)](#7-개선-과제-및-고도화-로드맵-improvements--roadmap)
-8. [배포 및 다중 환경 설치 가이드 (Hermes-Style Deployment)](#8-배포-및-다중-환경-설치-가이드-hermes-style-deployment) ← NEW
+8. [배포 및 다중 환경 설치 가이드 (Hermes-Style Deployment)](#8-배포-및-다중-환경-설치-가이드-hermes-style-deployment)
 
 ---
 
@@ -162,40 +165,45 @@ flowchart TD
 
 ---
 
-### 3.2 Harness Core & Feedback Loop (`harness/`)
-* **`harness/index.js` (`HarnessCore`)**:
-  - 시스템의 핵심 통제 파이프라인.
-  - **동적 프롬프트 조립**: `promptBook.compose()`를 호출하여 `Role + Guards + Skills + Template + UserInput`을 통합.
+### 3.2 Harness Core & Feedback Loop (`src/harness/`)
+* **`src/harness/index.ts` (`HarnessCore`)**:
+  - 시스템의 핵심 통제 파이프라인이자 10단계 상태 머신(10-Stage FSM)의 관리자.
+  - **동적 프롬프트 조립**: `promptBook.compose()`를 호출하여 `Role + Guards + Skills + Template + UserInput`을 통합 조립.
   - **자가 교정 피드백 루프 (Self-Correction Loop)**:
     1. `modelManager.generate()`를 통해 모델 출력 획득.
-    2. `outputInterceptor.intercept()`로 보안 검사 및 XML 스키마 적합성 검증.
+    2. `outputInterceptor.intercept()`로 보안 검사, XML 스키마 적합성 및 방향성 검증.
     3. 규격 위반 시 즉시 에러를 사용자에게 노출하지 않고, 위반 원인(`breachReason`)과 이전 출력본을 담은 피드백 프롬프트(`_composeFeedbackPrompt`)를 동적으로 조립하여 모델에 재전송(최대 `max_retry_count` 회, 기본 3회).
     4. 재시도 간 백오프(`backoff_delay_ms`)를 적용하고, 한계 초과 시 안전하게 서킷 브레이킹(Circuit Break) 발생.
 
 ---
 
-### 3.3 Guards & Protocol Validation (`guards/`)
-* **`guards/agent-schema.js`**:
-  - Zod 기반의 Brain Agent XML Protocol v2.0.0 정식 검증기.
+### 3.3 Guards & Protocol Validation (`src/guards/`)
+* **`src/guards/agent-schema.ts`**:
+  - Zod 기반의 Brain Agent XML Protocol v2.3.0 정식 검증기.
   - `fast-xml-parser`를 1차로 사용하고, 파싱 실패 시 정규식 기반 폴백(`parseAgentXmlFallback`) 제공.
   - 단방향 규칙 강제: 모델은 결코 `<tool_result>`를 생성할 수 없으며, 엔진은 `<tool_call>`을 발신하지 않음.
   - `<tool_result>` 내에 컨텍스트 압축을 위한 `summary` 필수 필드 강제.
-* **`guards/output-interceptor.js` (`OutputInterceptor`)**:
+* **`src/guards/output-interceptor.ts` (`OutputInterceptor`)**:
   - 1단계: **글로벌 보안 검사** (`config/harness-policy.json` 기반 `rm -rf`, `chmod 777`, 탈옥 키워드 등 차단).
-  - 2단계: **XML 스키마 & 방향성 검증** (`_checkXmlSchema`, Zod schema 매핑).
+  - 2단계: **XML 스키마 & 방향성 검증** (`_checkXmlSchema`, Zod schema 매핑, 병렬 호출 검증).
   - 3단계: **역할별 포맷 검증** (`require_xml_format`, `enforce_tags`, `require_json_format` 등).
-* **`guards/safety.md`**:
-  - 프로젝트 루트 외부 파일 조작(Path Traversal `../`) 금지, OS/네트워크 변조 명령어 차단, 환경변수/API 키 노출 방지 등 보안 수칙 정의.
+* **`src/guards/path-guard.ts` (`PathGuard`)**:
+  - Hermes 동적 CWD 바인딩 샌드박스: 작업 영역(`session.context.cwd` / `-C` 워크스페이스) 내부 경로 접근만 허용.
+  - OS 민감 디렉터리(`/etc`, `/var`, `C:\Windows`, `.ssh`, `.gnupg`, `.git/credentials` 등) 접근 원천 차단.
+  - 널바이트 인젝션 방어, Windows/POSIX 경로 정규화 및 심볼릭 링크 탈출(`fs.realpathSync`) 검사.
+* **`src/guards/hitl.ts` (`HitlBroker`)**:
+  - 4단계 리스크 티어링(Tier 1 Safe Read ~ Tier 4 Destructive Action) 관리.
+  - 파일 삭제, 파괴적 쉘 명령, 권한 변경 등 고위험 작업 감지 시 세션을 일시 정지(Freeze)하고 암호학적 승인 토큰을 발급하여 인간 승인(HITL)을 대기.
 
 ---
 
-### 3.4 PromptBook & Templates (`prompts/`)
-* **`prompts/index.js` (`PromptBook`)**:
+### 3.4 PromptBook & Templates (`src/prompts/`)
+* **`src/prompts/index.ts` (`PromptBook`)**:
   - LLM 컨텍스트 최적화를 위해 `<SYSTEM>`과 `<USER>` 영역을 명확히 분리:
     - `<SYSTEM>`: `<GUARDRAILS>` + `<ROLE>` + `<SKILL LIBRARY>`
     - `<USER>`: `<TEMPLATE>` + `<USER INPUT>`
   - 현재 활성화된 역할(`role.skills`)에 포함된 스킬들의 Manifest만 필터링하여 시스템 프롬프트에 자동 주입.
-* **`prompts/templates/`**:
+* **`src/prompts/templates/`**:
   - `code-generation.txt`: 코드 생성 기본 지침.
   - `code-edit.txt`: 코드 수정 및 패치 지침.
   - `make-plan.txt`: 다단계 태스크 해결을 위한 단계별 플랜 수립 XML 템플릿.
@@ -205,25 +213,33 @@ flowchart TD
 ### 3.5 Unified Profile Architecture (`config/profiles/` & `src/core/skills/orchestrator.ts`)
 * **단일 선언적 원천 프로파일 체계 (`config/profiles/`)**:
   - 기존의 분산된 `Role` 개념을 `Profile`로 완전 통합하여 `config/profiles/`를 단일 선언적 원천으로 승격.
-  - 제공 프로파일: `developer`, `architect`, `reviewer`, `chat`, `game-developer` 및 캐릭터 프로파일(`character-elena`, `character-nova`, `character-bori`).
+  - 내장 프로파일: `developer`, `architect`, `reviewer`, `chat`, `game-developer` 및 캐릭터 프로파일(`character-elena`, `character-nova`, `character-bori`).
   - 각 프로파일 JSON은 페르소나 지시문(`instruction`, `context`, `constraints`, `traits`, `character`)과 역량 도구셋(`tools`, `skills`, `standardSkills`, `defaultSkill`, `guards`, `runtime`)을 완전히 캡슐화.
+* **사용자 커스텀 프로파일 디스커버리 (`~/.brain/profiles/`)**:
+  - 시스템 내장 프로파일 외에도 사용자가 글로벌 홈 디렉터리에 추가한 커스텀 프로파일(`~/.brain/profiles/*.json`)을 자동으로 감지하여 런타임에 로드.
 * **`ProfileOrchestrator` (`src/core/skills/orchestrator.ts`)**:
   - 프로파일 디스커버리, 런타임 캐싱, 세션 바인딩 및 동적 전환(Dynamic Switching)을 총괄.
   - 레거시 롤 별칭(`coder` ➔ `developer`, `manager` ➔ `architect`, `tester` ➔ `reviewer`)을 런타임에서 안전하게 해석.
 
 ---
 
-### 3.6 Agent-Tools System (`src/agent-tools/`)
+### 3.6 Agent-Tools System & Middleware Pipeline (`src/agent-tools/`, `src/core/middleware/`)
 * **`src/agent-tools/index.ts`**:
   - 동적 도구 디스커버리 및 실행기.
   - `src/agent-tools/` 내의 도구 폴더를 스캔하여 구현 파일(`index.ts`)과 도구 명세 선언 파일(`skill.json`)을 병합 등록.
-* **내장 원자적 도구**:
-  - **`file`**: `readFileAsync`, `writeFileAsync`, `appendFileAsync`, `deleteFileAsync`, `fileExistsAsync` 등 경로 격리 비동기 파일 I/O.
-  - **`shell`**: `executeCommandAsync`, `executeCommand` (백그라운드 프로세스, 타임아웃, 비동기 세션 제어).
-  - **`editor`**: `grepSearchAsync`, `replaceInFileAsync`, `executeSnippetAsync` (정밀 검색 및 퍼지 코드 패처, 인라인 REPL).
-  - **`git`**: `getStatusAsync`, `commitAsync` (`--no-gpg-sign`), `getDiffAsync`, `getLogAsync`, `createBranchAsync`.
-  - **`web`**: `searchWebAsync`, `fetchUrlContentAsync`, `downloadFileAsync` (실시간 검색 및 스크래핑).
-  - **`system`**: `getDiagnosticsAsync`, `checkPortAsync`, `checkDependenciesAsync` (환경 진단).
+* **10대 내장 원자적 도구**:
+  - **`file`**: `inspectDirectoryOverview` (단일 턴 디렉터리 트리 및 파일 프리뷰 원샷 조회), `readFileAsync`, `writeFileAsync`, `appendFileAsync`, `deleteFileAsync`, `fileExistsAsync`, `listFilesAsync`.
+  - **`shell`**: `executeCommandAsync`, `executeCommand`, `getCwdAsync`, `setCwdAsync` (동적 CWD 제어, 백그라운드 프로세스, 타임아웃, 프로세스 트리 종료).
+  - **`editor`**: `grepSearchAsync`, `replaceInFileAsync`, `replaceLinesAsync`, `executeSnippetAsync` (정밀 정규식 검색, 퍼지 들여쓰기 앵커링 치환, 라인 교체, 구문 사후 검증 `node -c`, `python -m py_compile`).
+  - **`git`**: `getStatusAsync`, `commitAsync` (`--no-gpg-sign` 비대화형 원자적 커밋), `getDiffAsync`, `getLogAsync`, `createBranchAsync`.
+  - **`web`**: `searchWebAsync`, `fetchUrlContentAsync`, `downloadFileAsync` (실시간 검색 및 웹 스크래핑).
+  - **`system`**: `getDiagnosticsAsync`, `checkPortAsync`, `checkDependenciesAsync` (호스트 런타임 및 포트 무결성 진단).
+  - **`memory`**: `rememberAsync`, `recallAsync`, `forgetAsync`, `listAsync` (장기 기억 영구 저장 및 검색).
+  - **`cron`**: `createJobAsync`, `listJobsAsync`, `pauseJobAsync`, `resumeJobAsync`, `deleteJobAsync` (스케줄러 작업 제어).
+  - **`task`**: `submitTaskAsync`, `getTaskStatusAsync`, `cancelTaskAsync`, `getBriefingAsync` (24/7 비서 작업 큐).
+  - **`skill`**: `listSkillsAsync`, `installSkillAsync`, `uninstallSkillAsync` (SKILL.md 패키지 카탈로그 관리).
+* **미들웨어 파이프라인 (`src/core/middleware/`)**:
+  - `ToolPipeline`: 도구 실행 전후 인터셉터, 인자 정규화, 실행 시간 측정 및 보안 감사 로그 자동 기록.
 * **표준 JSON Schema**:
   - 각 도구는 `skill.json`을 도구 구현체와 함께 위치(Co-location)시켜 파라미터 타입, 필수값, 리스크 티어(`riskTier`)를 선언.
 * **하위 호환성 브릿지**:
@@ -231,7 +247,7 @@ flowchart TD
 
 ---
 
-### 3.7 Resilient Model Management Subsystems (`src/models/` & `config/models.json`)
+### 3.7 Resilient Model Management Subsystems (`src/models/`, `config/models.json`)
 * **`src/models/index.ts` (`ModelManager` Facade)**:
   - 설정 파일 기반(`config/models.json`)의 멀티 LLM 공급자 추상화 및 `getInstance()` 구조적 싱글톤 지원.
   - 서킷 브레이킹, TPM 속도 제어, 폴백 체인 처리를 전담 하위 클래스에 위임하여 높은 유지보수성과 단일 책임 원칙(SRP) 준수.
@@ -252,61 +268,59 @@ flowchart TD
 
 ---
 
-### 3.8 State & Cache Management (`state/`, `cache/`)
-* **`state/index.js` (`StateManager`)**:
-  - 세션 기반 파일 스토리지(`data/sessions/{sessionId}.json`) 및 `getInstance()` 싱글톤 지원.
-  - 세션 객체 구조:
-    - `sessionId`: 세션 식별자
-    - `history`: 사용자 및 AI 상호작용 이력 (최신 3턴 슬라이딩 윈도우 인젝션)
-    - `context`: 현재 역할(`currentRole`), 템플릿(`currentTemplate`), 활성 모델(`activeModel`), 플랜 모드 활성화 여부(`activeTask`), 지식 캐시(`taskContext`), 동적 컨텍스트 레이어(`context_layer`)
-    - `metadata`: 생성일, 버전, 플랫폼 정보
-    - `settings`: `autoSave`, `debugMode`
-* **`cache/index.js` (`CacheManager`)**:
-  - **JSON 직렬화 안전성 보장**: 순수 `Array`와 plain `Object`를 사용하여 `JSON.stringify` / `JSON.parse` 시 데이터 유실 및 직렬화 손상 원천 차단.
-  - **워킹 메모리 자동 동기화 (`updateCacheFromOutput`)**: 모델 출력의 `<task_goal>`, `<discovered_assets>`, `<cache_update asset="...">` 태그를 정규식으로 감지하여 목표, 발견 자산, 처리 완료 자산, 자산별 분석 요약(Findings)을 세션에 실시간 누적.
-  - **XML 컨텍스트 주입 (`buildXmlContext`)**: 축적된 지식 캐시를 `<knowledge_cache>` 태그로 변환하여 프롬프트의 `<user_request>`에 동적으로 주입.
-  - **라이프사이클 정제 및 전파 방지**:
-    - 태스크 완료(`<final_response>`) 시 이전 태스크의 잔여 계획(`active_plan`) 및 워킹 메모리를 초기화하여 다음 턴의 환각 방지.
-    - 툴 실행 루프 중 `currentHistory`에는 원본 결과 전체가 아닌 압축 요약(`<tool_observation>`)만 기록하여 컨텍스트 윈도우 폭발 방지.
-    - `/clear` 및 `/init` 호출 시 히스토리뿐만 아니라 `context_layer`, `activePlan`, `workingMemory`, `taskContext`를 완전 초기화.
+### 3.8 State Management & SQLite WAL Multi-Process Concurrency Engines (`src/infra/state/`, `src/core/memory/`)
+* **세션 스토어 (`src/infra/state/`)**:
+  - 세션 기반 파일 스토리지(`data/sessions/{sessionId}.json`) 및 `writeJsonAtomic` 기반의 원자적 저장 보증.
+  - 사용자 및 AI 상호작용 이력(최신 슬라이딩 윈도우)과 동적 컨텍스트 레이어(`context_layer`) 실시간 동기화.
+* **5대 전용 SQLite WAL 동시성 엔진 (`better-sqlite3`)**:
+  - **`tasks.db` (`TaskStore`)**: 24/7 비서 백그라운드 태스크 큐 및 브리핑 트랜잭션 관리.
+  - **`profiles.db` (`ProfileMemoryEngine`)**: 프로파일별 에피소드 기억, 현재 집중 분야(Current Focus), 관계 친밀도(Relational Affinity) 영속화.
+  - **`chronicle.db` (`AgentChronicle`)**: 에이전트의 사고 과정, 도구 호출, 관찰 결과 및 의사결정을 타임스탬프 순으로 기록하는 불변 감사 저널.
+  - **`domain_library.db` (`DomainLibrary`)**: Google Harness² 기반의 과거 실패 및 성공 경험에서 추출된 도메인 규칙 및 교훈 저장.
+  - **`gates.db` (`GateStore`)**: CI/CD 배포 게이트 승인 대기 상태, 승인 토큰, 변경 감사 로그 영구 보관.
+  - **동시성 보장**: WAL(Write-Ahead Logging) 모드를 통해 다중 프로세스(CLI, Web 서버, 게이트웨이 데몬)가 쓰기 락 충돌 없이 동시에 읽기/쓰기 수행.
 
 ---
 
 ### 3.9 24/7 Autonomous Secretary, TaskStore & CronScheduler (`src/core/tasks/`)
 * **`src/core/tasks/assistant.ts` (`AssistantEngine` Facade)**:
   - 24시간 자율 비서 엔진: 백그라운드 워커 타이머, HITL 승인 중재, 다중 채널(텔레그램, 웹훅) 결과 발송.
+  - 독립 실행 컨텍스트 격리(`assistant-{taskId}`)를 통해 메인 대화 세션 오염 원천 방지.
   - `getInstance()` 구조적 싱글톤 지원.
 * **`src/core/tasks/task-store.ts` (`TaskStore`)**:
-  - SQLite WAL(Write-Ahead Logging) 모드 기반의 고성능 멀티 프로세스 동시성 영속화 엔진.
-  - 태스크 큐 및 브리핑 트랜잭션 안전성 보장.
+  - SQLite WAL 기반 고성능 멀티 프로세스 동시성 태스크 큐 엔진.
 * **`src/core/tasks/cron-scheduler.ts` (`CronScheduler`)**:
   - Hermes 호환 크론잡 스케줄링, 서킷 브레이커, 일시중지/재개 및 절전 모드 복귀 시 `rescheduleMissedCrons` catch-up 복구 전담.
+* **`src/core/tasks/project-orchestrator.ts` (`ProjectOrchestrator`)**:
+  - 고차원 프로젝트 목표를 아키텍처 기획 ➔ 에셋 파이프라인 ➔ 코어 구현 ➔ 테스트 검증 ➔ Git 커밋 등 단계별 마일스톤으로 자동 분해하여 비서 큐에 일괄 인큐.
 
 ---
 
-### 3.10 Gateway & Daemon System (`gateway/`, `scripts/`, `deploy/`)
-* **`gateway/index.js` (`HarnessGateway`)**:
-  - **CI/CD 배포 게이트 승인 워크플로우**: 배포 파이프라인의 중단/승인/거절을 Telegram 메신저에서 인라인 버튼으로 직접 처리.
-  - **크로스 플랫폼 IPC 서버 지원**:
-    - Windows: Named Pipe (`\\.\pipe\harness-gateway-sock`)
-    - Linux/POSIX: Unix Domain Socket (`data/gateway/gateway.sock`)
-  - **GateStore (`gateway/gateStore.js`)**: 배포 게이트 상태 JSON 저장 및 변경 감사 로그(`data/gateway/approvals/`) 영구 보관.
-  - **HarnessClient (`gateway/harnessClient.js`)**: 승인/거절 시 Harness.io REST API를 호출하여 파이프라인 재개.
-* **`scripts/run_gateway.js`**:
-  - 데몬 프로세스 러너: Windows Service(또는 NSSM), Linux systemd(`brain-harness-gateway.service`)와 상호작용하며 백그라운드 구동, PID 관리, 로그 수집 수행.
+### 3.10 Ingress Gateway & Daemon System (`src/gateway/`, `bin/brain-gateway.js`)
+* **`src/gateway/daemon.ts` (`GatewayDaemon`)**:
+  - 24/7 원격 제어 백그라운드 데몬 및 외부 메신저/배포 게이트 중계기.
+* **`src/gateway/providers/telegram.ts` (`TelegramProvider`)**:
+  - 인라인 버튼 승인/반려, 실시간 알림, 원격 슬래시 커맨드 실행.
+* **크로스 플랫폼 IPC 서버 지원**:
+  - Windows: Named Pipe (`\\.\pipe\harness-gateway-sock`)
+  - Linux/POSIX: Unix Domain Socket (`data/gateway/gateway.sock`)
+* **`src/gateway/gateStore.ts` (`GateStore`)**:
+  - 배포 게이트 상태 SQLite(`gates.db`) 저장 및 변경 감사 로그 영구 보관.
+* **데몬 실행 및 관리**:
+  - `bin/brain-gateway.js` 바이너리 및 `scripts/brain-gateway.service` systemd 유닛 연동.
 
 ---
 
 ### 3.11 CLI & UI Interface (`src/cli/`, `src/server/`)
 * **`src/cli/main.ts`**:
-  - 대화형 CLI 메인 루프 (Readline 기반).
-  - 슬래시 명령어(`/`) 감지 및 Runner 핸들러 위임.
-* **`src/cli/cli-handlers.ts`**:
-  - 선택형 `/setup`, `/key`, `/preset`, `/pipeline`, `/specialize` 등 현대적 CLI 커맨드 및 `/help` 카테고리 매뉴.
+  - 대화형 REPL 및 일회성 원샷 실행(`brain "<prompt>"` / `brain -p "<prompt>"`).
+  - CWD 지정 플래그(`-C` / `--workspace`), 버전(`-v`), 도움말(`-h`) 파싱.
 * **`src/cli/ui.ts`**:
-  - ANSI 색상 기반의 터미널 가독성 향상 헬퍼 (스피너, Thinking 알림, 실행 결과 포맷팅 등).
+  - ANSI 색상 기반 실시간 스피너, `<thinking>` 스트리밍 브로드캐스팅, 도구 실행 결과 포맷터.
+* **`src/commands/`**:
+  - 8대 도메인 명령어 핸들러 (`system`, `model`, `session`, `task`, `memory`, `skill`, `gateway`, `doctor`).
 * **`src/server/server.ts` & `src/server/web/`**:
-  - Web UI SPA 대시보드 및 REST API / SSE 스트리밍 게이트웨이 (`http://localhost:3199`).
+  - 다크 글래스모피즘 Web SPA 대시보드 및 REST API / SSE 스트리밍 게이트웨이 (`http://localhost:3000`).
 
 ---
 
@@ -315,16 +329,16 @@ flowchart TD
   - `src/` 외부 루트 디렉터리에 위치하여 소스 빌드 산출물과 완전 격리.
   - `types/session.d.ts`: 세션, 컨텍스트 레이어, 워킹 메모리, 히스토리 DTO 정의.
   - `types/harness.d.ts`: Harness² 8대 컴포넌트(c1..c8) 및 프로파일 인터페이스.
-  - `types/protocol.d.ts`: XML 프로토콜 v2.0.0 요청/응답 스키마.
+  - `types/protocol.d.ts`: XML 프로토콜 v2.3.0 요청/응답 스키마.
   - `types/skill.d.ts`: 표준 스킬 및 메타데이터 타입 규격.
   - `types/index.d.ts`: 통합 re-export 진입점. `tsconfig.json` path mapping(`"types": ["types/index.d.ts"]`)을 통해 전체 모듈에서 `from 'types'`로 단일 참조.
 
 ---
 
-### 3.13 Centralized Paths & Atomic File I/O
+### 3.13 Centralized Paths & Atomic File I/O (`src/infra/paths.ts`, `src/infra/fs-utils.ts`)
 * **`src/infra/paths.ts` (`PATHS`)**:
-  - 상위 탐색(`findProjectRoot`)으로 패키지 루트를 동적 감지하여 `../../` 상대경로 하드코딩 완전 제거.
-  - `.brain`, `data`, `config`, `profiles`, `types`, `skills` 등 시스템 전반의 단일 진실 공급원(Single Source of Truth) 역할.
+  - `PACKAGE_ROOT`와 `USER_HOME`(`~/.brain` 또는 `%USERPROFILE%\.brain`)을 분리하여 읽기 전용 npm 글로벌 설치 및 컨테이너 배포 환경 완벽 지원.
+  - 동적 `getDataRoot()`: 프로덕션에서는 `~/.brain/data`, 개발 저장소에서는 `./data`, 테스트 시 격리 샌드박스 경로 반환.
 * **`src/infra/fs-utils.ts`**:
   - Windows 파일 락(`EPERM`) 방어 로직이 내장된 원자적 JSON 쓰기(`writeJsonAtomic`).
   - 안전한 디렉터리 보장(`ensureDir`), 안전한 읽기(`readJson`), JSON 복제/파싱 유틸리티 통합.
@@ -340,11 +354,68 @@ flowchart TD
 
 ---
 
-## 4. Brain Agent XML Protocol v2.0.0 규격
+### 3.15 Pluggable Virtual Sandbox Isolation Engine (`src/core/sandbox/`)
+* **`SandboxManager` (`src/core/sandbox/sandbox-manager.ts`)**:
+  - 멀티 드라이버 수명주기 조정자. 환경 설정 및 정책에 따라 최적의 샌드박스 드라이버를 선택하고, 컨테이너 부재 시 호스트 격리 드라이버로 자동 폴백.
+* **`EnvSanitizer` (`src/core/sandbox/env-sanitizer.ts`)**:
+  - 격리된 실행 환경으로 호스트의 민감 API 키(`GEMINI_API_KEY`, `OPENAI_API_KEY` 등)나 자격증명이 누출되지 않도록 환경 변수를 동적으로 정제(Sanitization).
+* **`HostJailDriver` (`src/core/sandbox/drivers/host-jail.ts`)**:
+  - 외부 의존성 없는 순수 Node.js 기반 CWD 경계 격리 드라이버. 실행 타임아웃 강제 및 크로스 플랫폼 PID 그룹 프로세스 트리 완전 종료(`tree-kill`) 보증.
+* **`DockerSandboxDriver` (`src/core/sandbox/drivers/docker-sandbox.ts`)**:
+  - Docker 컨테이너를 활용한 OS 수준의 파일시스템 및 네트워크 완전 차단(`--network none`, 메모리/CPU 쿼터 제한) 샌드박스.
 
-Brain Harness는 모든 LLM 응답을 **엄격한 XML 스키마**로 통제합니다.
+---
 
-### 루트 태그 및 구조
+### 3.16 Google Research Harness² Dual Recursion Subsystem
+* **Task-Level Recursion (PPC 루프 - `src/harness/harness2/`)**:
+  - Propose(제안) ➔ Probe(탐침) ➔ Compose(합성) 파이프라인을 통해 단일 태스크의 실행 하네스 컴포넌트(c1..c8)를 대조·정제.
+  - Omitted-is-Inherited 규칙을 통한 선조 하네스 차분 상속.
+* **Harnessing-Level Recursion (도메인 지식 축적 - `src/core/memory/domain-library.ts`)**:
+  - 실증 경험 성찰자(Experience Reflector)를 통해 성공 및 실패 사례에서 일반화된 도메인 규칙을 도출.
+  - SQLite WAL 기반 `domain_library.db`에 영구 보존하여 후속 세션 및 태스크에서 유사 오류 방지.
+
+---
+
+### 3.17 Elastic Context Engine & 4-Stage Progressive Compaction (`src/core/context/`)
+* **의도 기반 3단계 컨텍스트 티어링**:
+  - **Tier 0 (Micro, ~600 토큰)**: 인사, 단순 질의 시 시스템 프롬프트를 극도로 절삭하여 초고속 저비용 응답 생성.
+  - **Tier 1 (Focused, ~2,000 토큰)**: 특정 단일 파일 읽기/수정 시 필요한 도구만 선택 주입.
+  - **Tier 2 (Agentic, 3,500+ 토큰)**: 다단계 기획, 복합 프로젝트 자율 개발 시 전체 역량 활성화.
+* **Soft-Budget 토큰 거버넌스 (`softTokenBudget = 3,500`)**:
+  - 로컬/경량 모델의 추론 성능 붕괴를 방지하기 위해 실효 턴 토큰 소비량을 3,500 토큰 이내로 관리.
+* **4단계 점진적 컴팩션 엔진 (`src/core/context/budget/compaction.ts`)**:
+  - **L1 (Delta Offloading)**: 반복 루프에서 이전 턴의 중복 불변 정보 제거.
+  - **L2 (Micro-Summarization)**: 오래된 대화 턴을 1-2문장의 핵심 상태로 슬라이딩 축약.
+  - **L3 (Observation Decay)**: 과거 도구 실행 결과를 헤드-테일 절삭 및 요약본으로 점진적 감쇠.
+  - **L4 (Emergency Compaction)**: 토큰 임계 초과 시 비상 컨텍스트 정리 및 필수 앵커만 보존.
+
+---
+
+### 3.18 Automated Bootstrap & Environment Diagnostics (`src/infra/bootstrap.ts`, `src/commands/doctor.ts`)
+* **`ensureBrainHomeInitialized()` (`src/infra/bootstrap.ts`)**:
+  - 최초 실행 시 `~/.brain/` 디렉터리 트리(`config/`, `profiles/`, `skills/`, `data/`, `sessions/`, `tasks/`, `logs/`)를 자동 생성하고 기본 정책(`harness-policy.json`), 프로파일, `.env` 템플릿 복사.
+* **`brain doctor` (`src/commands/doctor.ts`)**:
+  - Node.js 런타임 버전, OS/Arch, SQLite `better-sqlite3` 네이티브 애드온 무결성, 디렉터리 쓰기 권한, 각 벤더별 API 키 상태, 모델 파이프라인, 텔레그램 게이트웨이 연동 상태를 한눈에 검증하는 진단 리포트 생성.
+
+---
+
+### 3.19 Standalone CLI Binaries & Deployment Entrypoints (`bin/brain.js`, `bin/brain-gateway.js`, `index.js`)
+* **`bin/brain.js`**:
+  - Shebang(`#!/usr/bin/env node`) 탑재.
+  - 빌드된 네이티브 산출물(`dist/src/main.js`) 존재 시 순수 Node.js로 즉시 기동하며, 소스 개발 환경에서는 내장된 `tsx`로 자동 폴백.
+  - 대화형 REPL, CWD 지정(`-C`), 원샷 프롬프트 실행(`brain "<prompt>"`), 웹 서버 구동(`brain serve`), 진단(`brain doctor`) 일괄 지원.
+* **`bin/brain-gateway.js`**:
+  - 텔레그램 백그라운드 게이트웨이 데몬 전용 전역 실행 진입점.
+* **`index.js`**:
+  - 외부 npm 라이브러리로써 Brain을 임베딩하거나 서브모듈로 활용할 수 있는 표준 진입점.
+
+---
+
+## 4. Brain Agent XML Protocol v2.3.0 규격 및 100% XML 송수신 아키텍처
+
+Brain Harness는 모든 상호작용(시스템 프롬프트, 도구 선언, 유저 요청, 피드백, 자가 교정, 계획 수립)을 **100% 순수 XML 규격**으로 통제합니다.
+
+### 4.1 루트 태그 및 통합 구조 (Protocol v2.3.0)
 ```xml
 <agent_response>
   <!-- 1. 상태 레이어 (선택) -->
@@ -360,29 +431,35 @@ Brain Harness는 모든 LLM 응답을 **엄격한 XML 스키마**로 통제합�
     </active_plan>
   </context_layer>
 
-  <!-- 2. 추론 스크래치패드 (사용자에게 숨김) -->
+  <!-- 2. 실시간 사용자 브로드캐스팅 추론 (CLI/UI 스피너에 실시간 스트리밍됨) -->
   <thinking>
-    내부 추론 과정 (Chain-of-Thought)
+    1번 파일을 파악했습니다. 다음으로 package.json과 tsconfig.json을 병렬로 읽어 의존성과 빌드 타겟을 동시에 분석하겠습니다.
   </thinking>
 
-  <!-- 3. 액션 (다음 중 반드시 1개 선택) -->
+  <!-- 3. 액션 (다음 중 1가지 유형 선택) -->
   
-  <!-- Case A: 도구 실행 요청 (Model -> Engine) -->
+  <!-- Case A: 단일 또는 다중 병렬 도구 실행 요청 (Model -> Engine, Parallel Tool Calling) -->
   <tool_call>
     <skill>file</skill>
     <skillName>readFileAsync</skillName>
-    <args>{"filePath": "src/main.js"}</args>
-    <request_id>req-12345</request_id>
+    <args>{"filePath": "package.json"}</args>
+    <request_id>req-001</request_id>
+  </tool_call>
+  <tool_call>
+    <skill>file</skill>
+    <skillName>readFileAsync</skillName>
+    <args>{"filePath": "tsconfig.json"}</args>
+    <request_id>req-002</request_id>
   </tool_call>
 
-  <!-- Case B: 도구 실행 결과 (Engine -> Model Only) -->
+  <!-- Case B: 도구 실행 결과 (Engine -> Model Only, 배치 피드백) -->
   <tool_result>
-    <request_id>req-12345</request_id>
+    <request_id>req-001</request_id>
     <skill>file</skill>
     <skillName>readFileAsync</skillName>
     <success>true</success>
-    <output>파일 내용...</output>
-    <summary>src/main.js 파일 읽기 완료 (84라인)</summary>
+    <output><![CDATA[{"name": "brain", "version": "2.0.0"}]]></output>
+    <summary>package.json 읽기 완료</summary>
     <tokens_used>0</tokens_used>
     <execution_ms>12</execution_ms>
   </tool_result>
@@ -410,15 +487,13 @@ Brain Harness는 모든 LLM 응답을 **엄격한 XML 스키마**로 통제합�
 </agent_response>
 ```
 
-## 4. Brain Agent XML Protocol v2.0.0 규격 및 100% XML 송수신 아키텍처
+---
 
-Brain Harness는 모든 상호작용(시스템 프롬프트, 도구 선언, 유저 요청, 피드백, 자가 교정, 계획 수립)을 **100% 순수 XML 규격**으로 통제합니다.
-
-### 4.1 시스템 및 스킬 라이브러리 XML 규격
+### 4.2 시스템 및 스킬 라이브러리 XML 규격
 `PromptBook`을 통해 모델에게 제공되는 시스템 프롬프트는 도구 스펙까지 완벽하게 XML로 제공됩니다:
 ```xml
 <system>
-  <protocol version="2.0.0">Brain Agent XML Protocol</protocol>
+  <protocol version="2.3.0">Brain Agent XML Protocol</protocol>
   <guardrails>
     [SECURITY MANDATE] ...
   </guardrails>
@@ -467,7 +542,7 @@ Brain Harness는 모든 상호작용(시스템 프롬프트, 도구 선언, 유�
 </user_request>
 ```
 
-### 4.3 에이전트 응답 및 도구 피드백 규격 (v2.3.0)
+### 4.4 에이전트 다중 병렬 도구 호출 규격 (Parallel Tool Calling & Thinking)
 v2.3.0부터는 **단일/다중 도구 병렬 호출(Parallel Tool Calling)**과 **실시간 추론 브로드캐스팅(`<thinking>`)**이 기본 탑재되었습니다:
 
 ```xml
@@ -493,7 +568,7 @@ v2.3.0부터는 **단일/다중 도구 병렬 호출(Parallel Tool Calling)**과
 </agent_response>
 ```
 
-### 4.4 엔진 $\rightarrow$ 모델 피드백 루프 (Turn 2, 배치 결과 집약)
+### 4.5 엔진 $\rightarrow$ 모델 피드백 루프 (Turn 2, 배치 결과 집약)
 엔진은 병렬 실행된 모든 도구의 결과를 `Promise.all`로 취합하여 **단 1회의 턴 소비**로 피드백을 전달합니다:
 ```xml
 <agent_response>
@@ -502,7 +577,7 @@ v2.3.0부터는 **단일/다중 도구 병렬 호출(Parallel Tool Calling)**과
     <skill>file</skill>
     <skillName>readFileAsync</skillName>
     <success>true</success>
-    <output><![CDATA[{"name": "brain", "version": "2.3.0"}]]></output>
+    <output><![CDATA[{"name": "brain", "version": "2.0.0"}]]></output>
     <summary><![CDATA[Read package.json]]></summary>
   </tool_result>
   <tool_result>
@@ -517,7 +592,7 @@ v2.3.0부터는 **단일/다중 도구 병렬 호출(Parallel Tool Calling)**과
 </agent_response>
 ```
 
-### 4.5 하네스 인터셉션 & 자가 교정 XML 피드백
+### 4.6 하네스 인터셉션 & 자가 교정 XML 피드백
 가드레일 위반 또는 XML 스키마 파싱 오류 시, 하네스가 모델을 교정하기 위해 전송하는 XML:
 ```xml
 <system_feedback type="harness_interception">
