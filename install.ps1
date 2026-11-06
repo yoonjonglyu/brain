@@ -81,3 +81,4 @@ Write-Host "  • brain doctor              - System environment & API diagnosti
 Write-Host "  • brain serve 3000          - Start Web UI dashboard on port 3000" -ForegroundColor Yellow
 Write-Host "  • brain gateway start       - Run 24/7 autonomous Telegram gateway" -ForegroundColor Yellow
 Write-Host "================================================================`n" -ForegroundColor Green
+

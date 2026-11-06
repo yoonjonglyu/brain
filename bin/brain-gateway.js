@@ -7,3 +7,4 @@
 const path = require('path');
 const gatewayScript = path.join(__dirname, '..', 'scripts', 'run_gateway.js');
 require(gatewayScript);
+

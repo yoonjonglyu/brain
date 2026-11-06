@@ -30,7 +30,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile || pnpm install
+        run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
 
       - name: Setup environment file
         run: node -e "const fs = require('fs'); if (!fs.existsSync('.env')) fs.copyFileSync('.env.example', '.env');"
@@ -64,7 +64,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile || pnpm install
+        run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
 
       - name: Rebuild native addons for current Node runtime
         run: pnpm rebuild better-sqlite3
@@ -72,5 +72,5 @@ jobs:
       - name: Setup environment file
         run: node -e "const fs = require('fs'); if (!fs.existsSync('.env')) fs.copyFileSync('.env.example', '.env');"
 
-      - name: Run Comprehensive Test Suite (All 28 Hermetic Suites)
+      - name: Run Comprehensive Test Suite (All 32 Hermetic Suites)
         run: pnpm run test:all

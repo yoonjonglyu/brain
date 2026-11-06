@@ -32,3 +32,4 @@ if (fs.existsSync(distMain)) {
     process.exit(1);
   });
 }
+

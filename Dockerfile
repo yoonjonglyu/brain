@@ -57,3 +57,4 @@ EXPOSE 3000
 
 ENTRYPOINT ["brain"]
 CMD ["serve", "3000"]
+
