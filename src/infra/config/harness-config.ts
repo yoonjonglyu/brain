@@ -1,8 +1,19 @@
 // config/harness-config.ts
+import fs from 'fs';
+import path from 'path';
 import dotenv from 'dotenv';
 import PATHS from '../paths';
 
-dotenv.config({ path: PATHS.env });
+// 1. 전역 사용자 환경변수 (~/.brain/.env) 우선 로드
+const globalEnvPath = path.join(PATHS.userHome, '.env');
+if (fs.existsSync(globalEnvPath)) {
+  dotenv.config({ path: globalEnvPath });
+}
+
+// 2. 프로젝트 및 작업 디렉터리 .env 로드 (프로젝트 설정이 전역을 오버라이드)
+if (fs.existsSync(PATHS.env)) {
+  dotenv.config({ path: PATHS.env, override: true });
+}
 
 const config = {
   // 기본 시스템 설정

@@ -31,10 +31,24 @@
     "doc": "docs"
   },
   "bin": {
-    "brain": "index.js",
-    "brain-gateway": "./scripts/run_gateway.js"
+    "brain": "./bin/brain.js",
+    "brain-gateway": "./bin/brain-gateway.js"
   },
+  "files": [
+    "dist",
+    "bin",
+    "config",
+    "skills",
+    "scripts",
+    "index.js",
+    "README.md",
+    "LICENSE",
+    "BRAIN.md"
+  ],
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "tsc -p tsconfig.build.json",
+    "doctor": "tsx bin/brain.js doctor",
     "start": "tsx index.ts",
     "serve": "tsx src/server.ts",
     "web": "tsx src/server.ts",
@@ -55,7 +69,6 @@
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.10.0",
-    "tsx": "^4.23.15",
     "typescript": "^5.7.0"
   },
   "dependencies": {
@@ -65,6 +78,7 @@
     "fast-xml-parser": "^5.10.1",
     "node-telegram-bot-api": "^1.1.2",
     "openai": "^6.45.0",
+    "tsx": "^4.23.15",
     "zod": "^4.4.3"
   }
 }

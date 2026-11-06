@@ -20,7 +20,15 @@ export function findProjectRoot(startDir: string = __dirname): string {
   return process.cwd();
 }
 
-export const PROJECT_ROOT = findProjectRoot();
+export const PACKAGE_ROOT = findProjectRoot();
+export const PROJECT_ROOT = PACKAGE_ROOT;
+
+/**
+ * 사용자 전역 홈 디렉터리 (~/.brain 또는 BRAIN_HOME 환경변수)
+ */
+export const USER_HOME = process.env.BRAIN_HOME
+  ? path.resolve(process.env.BRAIN_HOME)
+  : path.join(os.homedir(), '.brain');
 
 /**
  * 현재 프로세스가 테스트 실행 환경인지 판별합니다.
@@ -38,8 +46,24 @@ export function isTestEnvironment(): boolean {
 }
 
 /**
+ * 소스 리포지토리 개발 모드인지 판별합니다.
+ */
+export function isDevRepository(): boolean {
+  try {
+    return (
+      fs.existsSync(path.join(PACKAGE_ROOT, '.git')) &&
+      (process.cwd() === PACKAGE_ROOT || process.env.BRAIN_DEV_MODE === '1')
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * 데이터 루트 디렉터리를 동적으로 해결합니다.
- * 테스트 환경에서는 격리된 샌드박스를 반환하여 실서비스/운영 데이터 디렉터리(data/)의 오염을 원천 차단합니다.
+ * 1. 테스트 환경: 격리된 샌드박스
+ * 2. 개발 저장소: ./data
+ * 3. 설치 배포 환경: ~/.brain/data
  */
 export function getDataRoot(): string {
   if (process.env.BRAIN_DATA_DIR) {
@@ -48,11 +72,16 @@ export function getDataRoot(): string {
   if (isTestEnvironment()) {
     return path.join(PROJECT_ROOT, '.brain', 'scratch', 'test_sandbox_data');
   }
-  return path.join(PROJECT_ROOT, 'data');
+  if (isDevRepository()) {
+    return path.join(PROJECT_ROOT, 'data');
+  }
+  return path.join(USER_HOME, 'data');
 }
 
 export const PATHS = {
   root: PROJECT_ROOT,
+  packageRoot: PACKAGE_ROOT,
+  userHome: USER_HOME,
   brain: path.join(PROJECT_ROOT, '.brain'),
   scratch: path.join(PROJECT_ROOT, '.brain', 'scratch'),
   plans: path.join(PROJECT_ROOT, '.brain', 'plans'),
@@ -65,7 +94,7 @@ export const PATHS = {
   skills: {
     local: path.join(PROJECT_ROOT, '.brain', 'skills'),
     project: path.join(PROJECT_ROOT, 'skills'),
-    global: path.join(os.homedir(), '.brain', 'skills'),
+    global: path.join(USER_HOME, 'skills'),
   },
   get data(): string { return getDataRoot(); },
   get sessions(): string { return path.join(getDataRoot(), 'sessions'); },
@@ -77,16 +106,46 @@ export const PATHS = {
   get profileMemory(): string { return path.join(getDataRoot(), 'profiles'); },
   get agentChronicle(): string { return path.join(getDataRoot(), 'agent', 'chronicle.json'); },
   get chronicles(): string { return path.join(getDataRoot(), 'agent'); },
-  env: path.join(PROJECT_ROOT, '.env'),
+  get env(): string {
+    const cwdEnv = path.join(process.cwd(), '.env');
+    if (fs.existsSync(cwdEnv)) return cwdEnv;
+    const homeEnv = path.join(USER_HOME, '.env');
+    if (fs.existsSync(homeEnv)) return homeEnv;
+    return path.join(PROJECT_ROOT, '.env');
+  },
   config: {
     root: path.join(PROJECT_ROOT, 'config'),
-    policy: path.join(PROJECT_ROOT, 'config', 'harness-policy.json'),
-    models: path.join(PROJECT_ROOT, 'config', 'models.json'),
+    get policy(): string {
+      const userPolicy = path.join(USER_HOME, 'config', 'harness-policy.json');
+      if (!isTestEnvironment() && !isDevRepository() && fs.existsSync(userPolicy)) {
+        return userPolicy;
+      }
+      return path.join(PROJECT_ROOT, 'config', 'harness-policy.json');
+    },
+    get models(): string {
+      const userModels = path.join(USER_HOME, 'config', 'models.json');
+      if (!isTestEnvironment() && !isDevRepository() && fs.existsSync(userModels)) {
+        return userModels;
+      }
+      return path.join(PROJECT_ROOT, 'config', 'models.json');
+    },
     profiles: path.join(PROJECT_ROOT, 'config', 'profiles'),
     guards: path.join(PROJECT_ROOT, 'config', 'guards'),
   },
-  policy: path.join(PROJECT_ROOT, 'config', 'harness-policy.json'),
-  models: path.join(PROJECT_ROOT, 'config', 'models.json'),
+  get policy(): string {
+    const userPolicy = path.join(USER_HOME, 'config', 'harness-policy.json');
+    if (!isTestEnvironment() && !isDevRepository() && fs.existsSync(userPolicy)) {
+      return userPolicy;
+    }
+    return path.join(PROJECT_ROOT, 'config', 'harness-policy.json');
+  },
+  get models(): string {
+    const userModels = path.join(USER_HOME, 'config', 'models.json');
+    if (!isTestEnvironment() && !isDevRepository() && fs.existsSync(userModels)) {
+      return userModels;
+    }
+    return path.join(PROJECT_ROOT, 'config', 'models.json');
+  },
   guards: path.join(PROJECT_ROOT, 'config', 'guards'),
   types: path.join(PROJECT_ROOT, 'types'),
 };

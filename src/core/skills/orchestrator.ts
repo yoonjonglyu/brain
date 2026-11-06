@@ -33,18 +33,25 @@ export class ProfileOrchestrator {
 
   reloadProfiles(): void {
     this.profilesCache.clear();
-    if (!fs.existsSync(this.profilesDir)) return;
+    const dirsToScan = [this.profilesDir];
+    const userProfilesDir = path.join(PATHS.userHome, 'profiles');
+    if (userProfilesDir !== this.profilesDir && fs.existsSync(userProfilesDir)) {
+      dirsToScan.push(userProfilesDir);
+    }
 
-    const files = fs.readdirSync(this.profilesDir);
-    for (const file of files) {
-      if (file.endsWith('.json')) {
-        try {
-          const raw = fs.readFileSync(path.join(this.profilesDir, file), 'utf8');
-          const profile: AgentProfile = JSON.parse(raw);
-          const id = profile.profileId || file.replace('.json', '');
-          this.profilesCache.set(id, profile);
-        } catch (err: any) {
-          logger.warn(`[ProfileOrchestrator] Failed to load profile [${file}]: ${err.message}`);
+    for (const dir of dirsToScan) {
+      if (!fs.existsSync(dir)) continue;
+      const files = fs.readdirSync(dir);
+      for (const file of files) {
+        if (file.endsWith('.json')) {
+          try {
+            const raw = fs.readFileSync(path.join(dir, file), 'utf8');
+            const profile: AgentProfile = JSON.parse(raw);
+            const id = profile.profileId || file.replace('.json', '');
+            this.profilesCache.set(id, profile);
+          } catch (err: any) {
+            logger.warn(`[ProfileOrchestrator] Failed to load profile [${file}]: ${err.message}`);
+          }
         }
       }
     }

@@ -1,0 +1,15 @@
+tests/
+.brain/
+data/
+*.log
+*.tsbuildinfo
+.git/
+.github/
+.vscode/
+.idea/
+coverage/
+Dockerfile
+docker-compose.yml
+install.sh
+install.ps1
+tsconfig.build.json

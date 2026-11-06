@@ -134,3 +134,4 @@ export class SlotInspector {
 
 export const defaultSlotInspector = new SlotInspector();
 export default defaultSlotInspector;
+

@@ -39,6 +39,7 @@
 5. [엔드-투-엔드 실행 흐름 (Execution Lifecycle)](#5-엔드-투-엔드-실행-흐름-execution-lifecycle)
 6. [프로젝트의 강점 및 설계적 가치 (Strengths)](#6-프로젝트의-강점-및-설계적-가치-strengths)
 7. [개선 과제 및 고도화 로드맵 (Improvements & Roadmap)](#7-개선-과제-및-고도화-로드맵-improvements--roadmap)
+8. [배포 및 다중 환경 설치 가이드 (Hermes-Style Deployment)](#8-배포-및-다중-환경-설치-가이드-hermes-style-deployment) ← NEW
 
 ---
 
@@ -576,6 +577,122 @@ v2.3.0부터는 **단일/다중 도구 병렬 호출(Parallel Tool Calling)**과
 
 ---
 
-*문서 최종 갱신: 2026-09-28*  
-*규격 버전: Brain Agent XML Protocol v2.0.0 (100% XML-Native Architecture)*
+## 8. 배포 및 다중 환경 설치 가이드 (Hermes-Style Deployment)
+
+Brain Agent는 Hermes 에이전트와 같이 어떤 OS(Linux/macOS/Windows), 컨테이너(Docker), 또는 클라우드 서버에서도 단 한 줄의 명령어로 손쉽게 설치하고 전역 바이너리(`brain`, `brain-gateway`)로 즉시 활용할 수 있는 강력한 배포 체계를 지원합니다.
+
+### 8.1 핵심 배포 아키텍처 원칙 (Portability Principles)
+1. **패키지 루트와 사용자 홈 격리 (`PACKAGE_ROOT` vs `USER_HOME`)**:
+   - 패키지 바이너리가 전역 npm 디렉터리(`/usr/local/lib/node_modules/brain`)나 읽기 전용 컨테이너 레이어에 설치되어도, 모든 가변 데이터(세션, 장기기억 SQLite DB, 태스크 큐, 환경설정, 로그)는 사용자 홈 디렉터리(`~/.brain` 또는 `%USERPROFILE%\.brain`)에 안전하게 저장됩니다.
+   - 단, 개발 저장소 자체에서 소스 코드를 실행할 때는 기존과 동일하게 `./data`를 우선 사용하여 기존 개발 환경 및 32개 격리 테스트 스위트와의 100% 호환성을 보장합니다.
+2. **최초 실행 시 자동 온보딩 부트스트랩 (`ensureBrainHomeInitialized`)**:
+   - `brain` 명령어가 처음 실행될 때 `~/.brain/` 트리가 없으면 필요한 디렉터리(`config/`, `profiles/`, `skills/`, `data/`, `sessions/`, `tasks/`, `logs/`)를 자동 생성하고 기본 정책(`harness-policy.json`), 모델 프로필, `.env` 템플릿을 복사합니다.
+3. **듀얼 런타임 엔트리포인트 (`bin/brain.js` & `dist/`)**:
+   - `pnpm run build`를 통해 빌드된 `dist/` 산출물이 존재하면 초고속 네이티브 Node.js로 실행되며, 소스 개발 환경에서는 내장된 `tsx`를 통해 즉시 TypeScript를 컴파일하여 실행합니다.
+
+---
+
+### 8.2 원클릭 자동 설치 (One-Line Installers)
+
+#### Linux / macOS / WSL (curl or bash)
+```bash
+# 로컬 소스 또는 원격 저장소에서 설치
+curl -fsSL https://raw.githubusercontent.com/withc/brain/main/install.sh | bash
+
+# 또는 소스 디렉터리에서 직접 실행
+./install.sh
+```
+
+#### Windows (PowerShell)
+```powershell
+# PowerShell 관리자/일반 터미널에서 실행
+irm https://raw.githubusercontent.com/withc/brain/main/install.ps1 | iex
+
+# 또는 로컬 저장소에서 실행
+.\install.ps1
+```
+
+---
+
+### 8.3 CLI 명령어 및 사용법 (Command Line Interface)
+
+글로벌로 설치된 후 어디서든 터미널에서 `brain` 및 `brain-gateway`를 실행할 수 있습니다:
+
+```bash
+# 1. 시스템 환경 및 API 키 진단 (Hermes Doctor)
+brain doctor
+
+# 2. 대화형 인터랙티브 CLI 실행
+brain
+
+# 3. 특정 작업 디렉터리를 지정하여 대화형 세션 시작
+brain -C /path/to/project
+
+# 4. 일회성 프롬프트 직접 실행 (One-shot Execution)
+brain "현재 디렉터리의 git 상태를 분석하고 요약해줘"
+brain -p "이 프로젝트의 버그를 찾아줘"
+
+# 5. 웹 대시보드 UI 서버 실행
+brain serve 3000
+
+# 6. 백그라운드 텔레그램 게이트웨이 데몬 시작/종료
+brain gateway start
+brain gateway status
+brain gateway stop
+
+# 7. 버전 및 도움말 확인
+brain --version
+brain --help
+```
+
+---
+
+### 8.4 Docker & Docker Compose 컨테이너 배포
+
+서버 환경이나 격리된 프로덕션 컨테이너 환경에서 실행할 수 있도록 경량화된 다단계 빌드 `Dockerfile`과 `docker-compose.yml`이 제공됩니다.
+
+#### Docker 빌드 및 단독 실행
+```bash
+# 이미지 빌드
+docker build -t brain-agent:latest .
+
+# 인터랙티브 세션 실행
+docker run -it --rm -v ~/.brain:/home/brain/.brain brain-agent:latest
+
+# 웹 서버 모드로 실행 (포트 3000 바인딩)
+docker run -d --name brain-web -p 3000:3000 -v ~/.brain:/home/brain/.brain brain-agent:latest brain serve 3000
+```
+
+#### Docker Compose 다중 서비스 실행
+```bash
+# 웹 UI와 텔레그램 백그라운드 게이트웨이 동시 실행
+docker-compose up -d
+
+# 로그 확인
+docker-compose logs -f
+```
+
+---
+
+### 8.5 Linux systemd 서비스 등록 (24/7 백그라운드 게이트웨이)
+
+Linux 서버 환경에서 Brain 게이트웨이를 OS 부팅 시 자동 시작되는 백그라운드 데몬으로 구동하려면 제공된 systemd 유닛 파일을 사용합니다:
+
+```bash
+# 서비스 유닛 파일 복사
+sudo cp scripts/brain-gateway.service /etc/systemd/system/
+
+# 데몬 리로드 및 활성화
+sudo systemctl daemon-reload
+sudo systemctl enable --now brain-gateway
+
+# 상태 및 로그 확인
+sudo systemctl status brain-gateway
+journalctl -u brain-gateway -f
+```
+
+---
+
+*문서 최종 갱신: 2026-11-06*  
+*규격 버전: Brain Agent v2.0.0 (Unified Production Major & Multi-Environment Deployment)*
 

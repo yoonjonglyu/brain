@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  brain-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: brain-web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - brain-data:/home/brain/.brain
+      - ./:/workspace
+    environment:
+      - NODE_ENV=production
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+    command: ["serve", "3000"]
+
+  brain-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: brain-gateway
+    restart: unless-stopped
+    volumes:
+      - brain-data:/home/brain/.brain
+      - ./:/workspace
+    environment:
+      - NODE_ENV=production
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+    command: ["gateway", "start"]
+
+volumes:
+  brain-data:
+    name: brain-data

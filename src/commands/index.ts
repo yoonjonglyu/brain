@@ -4,6 +4,7 @@ import { commandRegistry } from './registry';
 import { workspaceCommand } from './workspace';
 import { compactCommand } from './compact';
 import { setupHandler, configHandler, clearHandler, helpHandler } from './system';
+import { doctorHandler } from './doctor';
 import { keyHandler, modelHandler } from './model';
 import { profileHandler, statusHandler, planHandler, sceneHandler, personaHandler } from './session';
 import { approveHandler, tasksHandler, taskHandler, briefingHandler, cronHandler, goalHandler } from './task';
@@ -16,6 +17,7 @@ const builtInCommands = [
   workspaceCommand,
   compactCommand,
   setupHandler,
+  doctorHandler,
   configHandler,
   clearHandler,
   helpHandler,

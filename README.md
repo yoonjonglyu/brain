@@ -98,18 +98,39 @@ flowchart TD
 
 ## 🚀 Quick Start
 
-### 1. Prerequisites
-- **Node.js**: v20.0.0 or higher (Active LTS)
-- **pnpm**: v9.0.0 or higher (recommended) or npm/yarn
+### 1. One-Line Hermes-Style Global Installation
 
-### 2. Installation
+Install `brain` globally with a single command on any environment:
+
+#### Linux / macOS / WSL
+```bash
+curl -fsSL https://raw.githubusercontent.com/withc/brain/main/install.sh | bash
+```
+
+#### Windows (PowerShell)
+```powershell
+irm https://raw.githubusercontent.com/withc/brain/main/install.ps1 | iex
+```
+
+After installation, verify with the built-in diagnostic doctor:
+```bash
+brain doctor
+```
+
+---
+
+### 2. Manual / Developer Installation
 ```bash
 # Clone repository
 git clone https://github.com/yoonjonglyu/brain.git
 cd brain
 
-# Install dependencies
+# Install dependencies & build
 pnpm install
+pnpm run build
+
+# Link globally for development
+npm link
 ```
 
 ### 3. Environment Setup
@@ -117,28 +138,37 @@ pnpm install
 # Copy environment template
 cp .env.example .env
 
-# Configure your API key (e.g. Google Gemini or OpenRouter)
-# Open .env in your editor and add:
+# Configure your API key (e.g. Google Gemini, OpenRouter, or NVIDIA)
 # GEMINI_API_KEY=your_gemini_api_key_here
 ```
 
 ### 4. Running Brain
 
-#### Interactive Terminal CLI
+#### Global CLI Commands
 ```bash
-# Launch interactive REPL with live ANSI UI
-pnpm start
+# 1. Interactive terminal REPL
+brain
+
+# 2. Launch in specific project workspace
+brain -C /path/to/project
+
+# 3. One-shot direct prompt execution
+brain "Explain the architecture of this repo"
+
+# 4. Diagnostic system & API key check
+brain doctor
+
+# 5. Start Web Server on http://localhost:3000
+brain serve 3000
+
+# 6. Telegram Ingress Gateway daemon
+brain gateway start
 ```
 
-#### Web Dashboard & REST Server
+#### Docker & Docker Compose
 ```bash
-# Start Web Server on http://localhost:3199
-pnpm run serve
-```
-
-#### Ingress Gateway (Telegram / CI/CD)
-```bash
-pnpm run gateway
+# Run via docker-compose
+docker-compose up -d
 ```
 
 ---

@@ -1,0 +1,21 @@
+[Unit]
+Description=Brain Agent 24/7 Autonomous Secretary & Telegram Gateway
+After=network.target
+
+[Service]
+Type=simple
+User=brain
+WorkingDirectory=/home/brain
+ExecStart=/usr/local/bin/brain gateway start
+Restart=always
+RestartSec=10
+Environment=NODE_ENV=production
+Environment=BRAIN_HOME=/home/brain/.brain
+
+# Security Sandbox
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/brain/.brain
+
+[Install]
+WantedBy=multi-user.target

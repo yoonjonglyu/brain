@@ -14,6 +14,7 @@ import PATHS from '../infra/paths';
 import ui from './ui';
 import handlers from './cli-handlers';
 import HarnessGateway from '../gateway/index';
+import { ensureBrainHomeInitialized } from '../infra/bootstrap';
 
 const GatewayConstructor: any = (HarnessGateway as any).default || HarnessGateway;
 let _gatewayInstance: any = null;
@@ -49,6 +50,9 @@ export const command = async (input: string, context: CliContext): Promise<strin
 };
 
 export const main = async (): Promise<void> => {
+  // 1. 최초 구동 시 ~/.brain 환경 및 설정 파일 자동 초기화 (Hermes Onboarding Pattern)
+  ensureBrainHomeInitialized();
+
   // 터미널 원샷(One-shot) 서브커맨드 처리 (예: brain model list, brain config list, brain help 등)
   const args = process.argv.slice(2);
 
@@ -67,6 +71,40 @@ export const main = async (): Promise<void> => {
   if (args.length > 0) {
     const subCmd = args[0].toLowerCase();
 
+    // Version flag
+    if (subCmd === '-v' || subCmd === '--version' || subCmd === 'version') {
+      console.log('🧠 Brain Agent v2.0.0 (Unified Production Major)');
+      process.exit(0);
+    }
+
+    // Help flag
+    if (subCmd === '-h' || subCmd === '--help' || subCmd === 'help') {
+      console.log(`
+🧠 Brain Agent CLI v2.0.0 — Autonomous AI Agent Harness
+
+Usage:
+  brain                        대화형 REPL 대화 세션 시작
+  brain "<prompt>"             단일 명령 자율 실행 (One-shot Execution)
+  brain -p "<prompt>"          단일 프롬프트 명시적 실행
+  brain -C <dir>               특정 작업 디렉터리(Workspace) 바인딩
+
+Management & Services:
+  brain setup                  대화형 설정 마법사 (모델/API키/파이프라인)
+  brain doctor                 시스템 및 API 키 환경 진단
+  brain serve [port]           웹 대시보드 서버 실행 (기본: 3000)
+  brain gateway <cmd>          텔레그램 24/7 비서 데몬 제어 (start|stop|status|restart)
+
+Subcommands:
+  brain model [list|add|use]   모델 관리 및 전환
+  brain profile [list|<name>]  에이전트 모드/프로파일 전환 (developer, architect, elena 등)
+  brain status                 현재 세션 및 파이프라인 상태 확인
+  brain tasks                  24/7 백그라운드 태스크 목록
+  brain cron [list|add|pause]  정기 크론 작업 관리
+  brain memory                 장기 기억 목록 및 관리
+`);
+      process.exit(0);
+    }
+
     // 1. brain serve
     if (subCmd === 'serve' || subCmd === 'web') {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -84,7 +122,67 @@ export const main = async (): Promise<void> => {
       return;
     }
 
-    // 3. 슬래시 명령어에 매핑되는 원샷 CLI (model, config, status, tasks, profile 등)
+    // 3. One-shot prompt execution: brain "prompt" or brain -p "prompt"
+    let promptText: string | null = null;
+    if (args[0] === '-p' || args[0] === '--prompt') {
+      promptText = args.slice(1).join(' ').trim();
+    } else {
+      const knownSubcommands = new Set([
+        'serve', 'web', 'gateway', 'setup', 'doctor', 'diagnostics',
+        'help', '--help', '-h', 'version', '--version', '-v',
+        'config', 'model', 'preset', 'pipeline', 'key',
+        'profile', 'switch', 'status', 'plan', 'tasks', 'task',
+        'cron', 'briefing', 'memory', 'remember', 'forget', 'chronicle',
+        'skills', 'skill-install', 'skill-uninstall', 'logs', 'data', 'harness2', 'gate',
+        'clear', 'workspace', 'compact'
+      ]);
+      const firstArg = args[0].toLowerCase();
+      if (!knownSubcommands.has(firstArg) && !firstArg.startsWith('/') && !firstArg.startsWith('-')) {
+        promptText = args.join(' ').trim();
+      }
+    }
+
+    if (promptText) {
+      const session = await runner.initialize();
+      ui.startSpinner('Reasoning & processing...');
+      const onProgress = (event: any) => {
+        if (!event) return;
+        if (event.type === 'thinking' && event.message) {
+          ui.printThinking(event.message);
+          ui.startSpinner('Executing planned actions...');
+        } else if (event.type === 'tool_call') {
+          ui.printToolCall(event.skill, event.skillName, event.args);
+          ui.startSpinner(`Running ${event.skill}.${event.skillName}...`);
+        } else if (event.type === 'tool_result') {
+          ui.printToolResult(event.skill, event.skillName, event.success, event.summary);
+          ui.startSpinner('Synthesizing & reasoning...');
+        } else if (event.message) {
+          ui.updateSpinner(event.message);
+        }
+      };
+
+      try {
+        const result = await runner.run(session, promptText, [], onProgress);
+        ui.stopSpinner();
+        ui.printExecutionResult({
+          status: result.interrupted ? 'interrupted' : 'completed',
+          output: result.output,
+          stats: result.stats,
+        });
+        if (session) {
+          if (!session.history) session.history = [];
+          session.history.push({ input: promptText, output: result.output });
+          stateManager.saveSession(session);
+        }
+        process.exit(0);
+      } catch (err: any) {
+        ui.stopSpinner();
+        console.error(`❌ Execution error: ${err.message}`);
+        process.exit(1);
+      }
+    }
+
+    // 4. 슬래시 명령어에 매핑되는 원샷 CLI (model, config, status, tasks, profile 등)
     const session = await runner.initialize();
     const slashInput = subCmd.startsWith('/') ? args.join(' ') : `/${args.join(' ')}`;
     const result = await runner.handleSlashCommand(session, slashInput);
@@ -117,6 +215,20 @@ export const main = async (): Promise<void> => {
     profile: ctx.session?.profile?.profileId || 'chat',
   };
   ui.printWelcome(sessionInfo, handlers.commands);
+
+  // Check if API key is present; if not, show friendly setup tip
+  const hasApiKey = !!(
+    process.env.GEMINI_API_KEY ||
+    process.env.OPENAI_API_KEY ||
+    process.env.OPENROUTER_API_KEY ||
+    process.env.NVIDIA_API_KEY ||
+    config.get('keys.gemini') ||
+    config.get('keys.openai')
+  );
+  if (!hasApiKey) {
+    console.log('\x1b[33m💡 Tip: 등록된 API 키가 없습니다. "/setup" 또는 "brain setup"을 입력하여 간편하게 설정할 수 있습니다.\x1b[0m\n');
+  }
+
   rl.prompt();
 
   rl.on('line', async (line: string) => {
