@@ -9,6 +9,8 @@ import logger from '../../infra/log';
 import modelManager from '../../models';
 import configManager from '../../infra/config';
 import { FlagParser } from '../utils/flag-parser';
+import tokenEstimator, { TokenEstimator } from './budget/token-estimator';
+import slotInspector, { SlotInspector } from './budget/slot-inspector';
 import type { Session, ConversationHistoryItem } from 'types';
 
 export interface BudgetConfig {
@@ -161,83 +163,26 @@ export class ContextBudgetManager {
   }
 
   /**
-   * 텍스트의 토큰 수를 빠르고 정확하게 추정합니다.
-   * (영문/코드 ~4자당 1토큰, CJK/한글 ~1.5자당 1토큰)
+   * 텍스트의 토큰 수를 빠르고 정확하게 추정합니다 (TokenEstimator 위임).
    */
   estimateTokens(text: string | any): number {
-    if (!text) return 0;
-    const str = typeof text === 'string' ? text : JSON.stringify(text);
-    if (!str.length) return 0;
-
-    let cjkCount = 0;
-    for (let i = 0; i < str.length; i++) {
-      const code = str.charCodeAt(i);
-      if (
-        (code >= 0x2e80 && code <= 0x9fff) ||
-        (code >= 0xac00 && code <= 0xd7af) ||
-        (code >= 0x1100 && code <= 0x11ff)
-      ) {
-        cjkCount++;
-      }
-    }
-    const nonCjkCount = str.length - cjkCount;
-    return Math.ceil(
-      cjkCount / this.config.limits.tokenDivisors.cjk +
-      nonCjkCount / this.config.limits.tokenDivisors.nonCjk
-    );
+    return tokenEstimator.estimateTokens(text);
   }
 
   /**
-   * 모델 설정, 티어 메타데이터, 사용자 플래그를 종합하여 적응형 Soft Budget을 결정합니다.
-   * (하드코딩된 모델 이름 검사 대신 메타데이터 및 티어 기반 판별)
+   * 모델 설정, 티어 메타데이터, 사용자 플래그를 종합하여 적응형 Soft Budget을 결정합니다 (SlotInspector 위임).
    */
   resolveSoftBudget(
     modelSettings?: any,
     options: EnforceBudgetOptions = {},
     flags: Record<string, any> = {}
   ): number {
-    // 1. 사용자 명시적 플래그 오버라이드 ([budget:5000], --soft-budget 5000 등)
-    const flagBudget = flags.budget || flags['soft-budget'] || flags.softbudget;
-    if (typeof flagBudget === 'number' && flagBudget > 0) {
-      return flagBudget;
-    }
-    if (typeof flagBudget === 'string' && !isNaN(Number(flagBudget))) {
-      return Number(flagBudget);
-    }
-
-    // 2. 호출 옵션의 명시적 softBudget
-    if (typeof options.softBudget === 'number' && options.softBudget > 0) {
-      return options.softBudget;
-    }
-
-    // 3. 모델 설정 자체에 정의된 softBudget 속성 존중
-    if (typeof modelSettings?.softBudget === 'number' && modelSettings.softBudget > 0) {
-      return modelSettings.softBudget;
-    }
-
-    // 4. 로컬/경량 오프라인 엔드포인트 판별
-    const isLocalEndpoint =
-      modelSettings?.endpoint === 'ollama' ||
-      modelSettings?.isLocal === true ||
-      modelSettings?.provider === 'ollama';
-
-    if (isLocalEndpoint) {
-      return this.config.tierSoftBudgets.local;
-    }
-
-    // 5. 모델 티어 (tier 1: 플래그십 8,000, tier 2: 표준/경량 3,500, tier 3: 제한적 2,000)
-    const tier = modelSettings?.tier;
-    if (tier === 1) {
-      return this.config.tierSoftBudgets.tier1;
-    }
-    if (tier === 2) {
-      return this.config.tierSoftBudgets.tier2;
-    }
-    if (tier === 3) {
-      return this.config.tierSoftBudgets.tier3;
-    }
-
-    return this.config.tierSoftBudgets.default;
+    return slotInspector.resolveSoftBudget({
+      modelSettings,
+      options,
+      flags,
+      tierSoftBudgets: this.config.tierSoftBudgets,
+    });
   }
 
   /**

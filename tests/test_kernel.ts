@@ -78,6 +78,7 @@ async function runKernelTests() {
   console.log('   ✅ ServiceContainer passed all checks.');
 
   console.log('\n🎉 ALL KERNEL TESTS PASSED CLEANLY!\n');
+  process.exit(0);
 }
 
 runKernelTests().catch((err) => {

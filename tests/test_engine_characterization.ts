@@ -42,6 +42,7 @@ async function runCharacterizationTests() {
   console.log('   ✅ _normalizeToolArgs behaves as expected.');
 
   console.log('🎉 ALL CHARACTERIZATION TESTS PASSED CLEANLY!\n');
+  process.exit(0);
 }
 
 runCharacterizationTests().catch((err) => {

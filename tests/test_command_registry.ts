@@ -60,6 +60,7 @@ async function runCommandRegistryTests() {
   console.log('   ✅ All domain command handlers routed cleanly through CommandRegistry.');
 
   console.log('\n🎉 ALL COMMAND REGISTRY TESTS PASSED CLEANLY!\n');
+  process.exit(0);
 }
 
 runCommandRegistryTests().catch((err) => {

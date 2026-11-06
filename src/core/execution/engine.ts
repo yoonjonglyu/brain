@@ -24,6 +24,8 @@ import artifactManager from '../memory/artifact-manager';
 import orchestrator from '../skills/orchestrator';
 import FlagParser from '../utils/flag-parser';
 import outputInterceptor, { isSafetyRefusal, generateCharacterSoftLanding } from '../../guards/output-interceptor';
+import agentLoop from '../engine/agent-loop';
+import planCoordinator from '../engine/plan-coordinator';
 import type { Session, EngineResult, ExecutionStats } from 'types';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -283,156 +285,18 @@ export class BrainEngine {
     stats: ExecutionStats,
     onProgress: ProgressCallback | null = null
   ): Promise<EngineResult> {
-    const plannerModel = modelManager.getStageModel ? modelManager.getStageModel('planner') : null;
-    const workerModel = modelManager.getStageModel ? modelManager.getStageModel('worker') : null;
-    const verifierModel = modelManager.getStageModel ? modelManager.getStageModel('verifier') : null;
-
-    // ── Stage 1: 작업 설계 (Planning & Architecture) ─────────────────────────
-    if (onProgress) {
-      onProgress({
-        type: 'pipeline_stage',
-        stage: 'planner',
-        model: plannerModel,
-        message: `[1단계] 작업 설계(Plan) 수립 중 (Planner: ${plannerModel})...`,
-      });
-    }
-
-    const planOutput = await harness.execute(
-      session.profile?.profileId || session.context?.role || 'architect',
-      'make-plan',
+    return planCoordinator.runPlanMode(
+      session,
       userInput,
-      {
-        history,
-        contextLayer: contextManager.getLayer(session),
-        cacheXml: cacheManager.buildXmlContext(session),
-        session,
-        modelOverride: plannerModel,
-      },
+      history,
+      stats,
+      onProgress,
+      (sess, input, hist, st, iter, prog, mod) => this._runStep(sess, input, hist, st, iter, prog, mod)
     );
-    stats.apiCalls++;
-    const planUsage = harness.getLastUsage ? harness.getLastUsage() : { prompt: 0, completion: 0, total: 0 };
-    stats.tokens += (planUsage.total || 0);
-    stats.promptTokens = (stats.promptTokens || 0) + (planUsage.prompt || 0);
-    stats.completionTokens = (stats.completionTokens || 0) + (planUsage.completion || 0);
-
-    const plan = this._parsePlan(planOutput);
-
-    // [Antigravity Pattern] 메모리 컨텍스트 팽창을 막기 위해 정적 플랜 마크다운 파일로 생성
-    artifactManager.createPlanFile(session.sessionId, userInput, plan.steps);
-
-    const currentHistory = [
-      ...history,
-      {
-        turn: history.length + 1,
-        input: userInput,
-        output: planOutput,
-      },
-    ];
-
-    // ── Stage 2: 작업 수행 (Worker Execution) ────────────────────────────────
-    let stepResult: EngineResult | null = null;
-    let stepIdx = 1;
-    for (const step of plan.steps) {
-      if (onProgress) {
-        onProgress({
-          type: 'pipeline_stage',
-          stage: 'worker',
-          model: workerModel,
-          message: `[2단계] 작업 수행(Work) Step ${stepIdx}/${plan.steps.length}: ${step.title || '진행 중'} (Worker: ${workerModel})...`,
-        });
-      }
-
-      const stepInput = buildStepExecutionXml(step);
-      stepResult = await this._runStep(session, stepInput, currentHistory, stats, 0, onProgress, workerModel);
-
-      // 실시간으로 파일 내 체크리스트 완료 상태([x]) 갱신
-      const stepSummary = stepResult?.output ? stepResult.output.replace(/\n/g, ' ').substring(0, 60) : 'Completed';
-      artifactManager.updatePlanStep(session.sessionId, step.id, true, stepSummary);
-
-      if (stepResult.interrupted) {
-        return stepResult;
-      }
-      if (stepResult.history) {
-        currentHistory.push(...(stepResult.history || []));
-      }
-      stepIdx++;
-    }
-
-    // ── Stage 3: 결과물 검증 / 테스트 (Verification & QA) ───────────────────
-    if (onProgress) {
-      onProgress({
-        type: 'pipeline_stage',
-        stage: 'verifier',
-        model: verifierModel,
-        message: `[3단계] 결과물 검증(Verify) 및 품질 테스트 수행 중 (Verifier: ${verifierModel})...`,
-      });
-    }
-
-    let verificationReport = '';
-    try {
-      const verifyInput = `<verification_request>
-  <original_task>${escapeXml(userInput)}</original_task>
-  <worker_summary>${escapeXml(stepResult?.output || planOutput)}</worker_summary>
-  <total_steps_executed>${plan.steps.length}</total_steps_executed>
-  <instruction>
-    너는 최고 권위의 비판적 소프트웨어 품질 보증(QA) 및 결과물 검증자(Verifier)다.
-    작업자(Worker)가 수행한 최종 결과가 원래 사용자의 요구사항을 완벽히 만족했는지,
-    코드에 잠재적 결함, 누락, 사이드이펙트나 회귀 버그가 없는지 엄격히 검토하라.
-    반드시 다음 형식으로 종합 검증 판정을 내려라:
-    <verification status="PASS|REWORK" score="점수(1-100)">
-      <summary>검증 종합 결과 한줄 요약</summary>
-      <checklist>
-        <item pass="true|false">요구사항 충족 여부</item>
-        <item pass="true|false">테스트 및 결함 무결성</item>
-      </checklist>
-      <verdict>최종 승인 판정 및 소견</verdict>
-    </verification>
-  </instruction>
-</verification_request>`;
-
-      const verifyOutput = await harness.execute(
-        'reviewer',
-        'review',
-        verifyInput,
-        {
-          history: currentHistory.slice(-5),
-          contextLayer: contextManager.getLayer(session),
-          cacheXml: cacheManager.buildXmlContext(session),
-          session,
-          modelOverride: verifierModel,
-        }
-      );
-      stats.apiCalls++;
-      const verifyUsage = harness.getLastUsage ? harness.getLastUsage() : { prompt: 0, completion: 0, total: 0 };
-      stats.tokens += (verifyUsage.total || 0);
-
-      const summaryMatch = verifyOutput.match(/<summary>([\s\S]*?)<\/summary>/i);
-      const scoreMatch = verifyOutput.match(/score=["']?(\d+)["']?/i);
-      const statusMatch = verifyOutput.match(/status=["']?(PASS|REWORK)["']?/i);
-
-      const status = statusMatch ? statusMatch[1].toUpperCase() : 'PASS';
-      const score = scoreMatch ? scoreMatch[1] : '95';
-      const summary = summaryMatch ? summaryMatch[1].trim() : '요구사항 충족 및 품질 기준 통과';
-
-      verificationReport = `\n\n🛡️ [3단계 작업 파이프라인 검증 보고]\n` +
-        `• 📋 작업설계(Plan)  : ${plannerModel}\n` +
-        `• 🔨 작업수행(Work)  : ${workerModel}\n` +
-        `• 🔍 결과검증(Verify): ${verifierModel} (판정: ${status === 'PASS' ? '✅ PASS' : '⚠️ REWORK 권고'}, 품질점수: ${score}/100)\n` +
-        `• 📝 검증 소견: ${summary}`;
-    } catch (err: any) {
-      logger.warn(`[Engine] Verification stage skipped: ${err.message}`);
-      verificationReport = `\n\n🛡️ [3단계 작업 파이프라인] Plan(${plannerModel}) ➡️ Work(${workerModel}) ➡️ Verify(${verifierModel || 'PASS'})`;
-    }
-
-    // 작업 완료 후 정적 플랜 파일 자동 정리 (또는 아카이브 보존)
-    artifactManager.cleanupPlan(session.sessionId, false);
-
-    const finalOutput = (stepResult?.output || planOutput) + verificationReport;
-    return { output: finalOutput, stats, history: currentHistory };
   }
 
   /**
-   * 단일 스텝: Reasoning → Action → Observation 루프
+   * 단일 스텝: Reasoning → Action → Observation 루프 (AgentLoop 위임)
    */
   async _runStep(
     session: Session,
@@ -443,380 +307,20 @@ export class BrainEngine {
     onProgress: ProgressCallback | null = null,
     modelOverride: string | null = null
   ): Promise<EngineResult> {
-    const maxIterations = (session.context?.runtime as any)?.maxIterations || MAX_ITERATIONS;
-    let iteration = startIteration;
-    let currentInput = input;
-    const currentHistory = [...history];
-    const toolGuardrailTracker = { lastSignature: '', failureStreak: 0 };
-
-    while (iteration < maxIterations) {
-      // ── Step 1: 하네스 호출 (프롬프트 조립 + 모델 호출) ──────────────────────
-      const templateId = iteration === 0 ? session.context.template : '';
-
-      // [Stuck-Loop Escalator] 도구 실패가 1회 발생했거나 루프 정체 시 해당 턴만 상위 추론 모델로 핀셋 에스컬레이션
-      let activeStepModel = modelOverride;
-      if (toolGuardrailTracker.failureStreak >= 1 && !activeStepModel) {
-        const escalatorModel = modelManager.getStageModel ? modelManager.getStageModel('verifier') : 'gemini-3.8-flash';
-        if (escalatorModel && escalatorModel !== activeStepModel) {
-          logger.info(`[Engine] Stuck-Loop Escalation: Tool failure detected (streak=${toolGuardrailTracker.failureStreak}). Escalating turn ${iteration + 1} to [${escalatorModel}]`);
-          activeStepModel = escalatorModel;
-        }
+    return agentLoop.runStep(
+      session,
+      input,
+      history,
+      stats,
+      startIteration,
+      onProgress,
+      modelOverride,
+      {
+        executeTool: (tc, sess) => this._executeTool(tc, sess),
+        isReadOnlyShellCommand: (cmd) => isReadOnlyShellCommand(cmd),
+        formatOutput: (raw) => this._formatOutput(raw),
+        truncateForHistory: (text: string, maxLen?: number) => this._truncateForHistory(text, maxLen),
       }
-
-      if (onProgress) {
-        onProgress({
-          type: 'thinking',
-          iteration,
-          message: iteration === 0 ? 'Reasoning & processing...' : `Reasoning step ${iteration + 1}...`,
-        });
-      }
-      let rawOutput: string;
-      try {
-        rawOutput = await harness.execute(
-          session.profile?.profileId || session.context?.role || 'developer',
-          templateId || '',
-          currentInput,
-          {
-            history: currentHistory,
-            contextLayer: contextManager.getLayer(session),
-            cacheXml: cacheManager.buildXmlContext(session),
-            session,
-            modelOverride: activeStepModel,
-            iteration,
-          },
-        );
-      } catch (err: any) {
-        if (err instanceof HarnessGuardrailError) {
-          logger.warn(`[Engine] Guardrail violation caught (iter ${iteration}): ${err.message}`);
-          currentInput = err.feedbackXml;
-          iteration++;
-          continue;
-        }
-        throw err;
-      }
-      stats.apiCalls++;
-      const usage = harness.getLastUsage ? harness.getLastUsage() : { prompt: 0, completion: 0, total: 0 };
-      stats.tokens += (usage.total || 0);
-      stats.promptTokens = (stats.promptTokens || 0) + (usage.prompt || 0);
-      stats.completionTokens = (stats.completionTokens || 0) + (usage.completion || 0);
-
-      // 캐릭터 롤플레잉 모드에서 안전 정책 거절문 감지 시 인캐릭터 소프트랜딩 자동 변환
-      // (무검열 모델의 정상 출력은 isSafetyRefusal이 false이므로 그대로 통과됨)
-      const roleId = session.profile?.profileId || session.context?.role || 'developer';
-      const isCharPersona = roleId.startsWith('character-') || Boolean(session.profile?.character);
-      const isRefusal = typeof isSafetyRefusal === 'function' ? isSafetyRefusal(rawOutput) : outputInterceptor.isSafetyRefusal(rawOutput);
-      if (isCharPersona && isRefusal) {
-        logger.warn(`[Engine] Safety refusal detected in character persona [${roleId}]. Converting to in-character soft-landing.`);
-        const softLanding = typeof generateCharacterSoftLanding === 'function' 
-          ? generateCharacterSoftLanding(roleId, session.profile?.name)
-          : outputInterceptor.generateCharacterSoftLanding(roleId, session.profile?.name);
-        return {
-          output: softLanding,
-          stats,
-          history: currentHistory,
-          isSafetyRefusal: true,
-        };
-      }
-
-      // ── Step 2: 캐시 동기화 ────────────────────────────────────────────────
-      cacheManager.updateCacheFromOutput(session, rawOutput);
-
-      // ── Step 3: XML 검증 ───────────────────────────────────────────────────
-      const validation = validate(rawOutput);
-      if (!validation.success) {
-        logger.warn(`[Engine] Validation failed (iter ${iteration}): ${validation.error?.message}`);
-        currentInput = buildCorrectionPromptXml(validation.error || 'XML Validation failed');
-        iteration++;
-        continue;
-      }
-
-      const parsed: any = validation.data || {};
-      const actionType = detectActionType(rawOutput);
-
-      // ── Step 4: 컨텍스트 레이어 동기화 ────────────────────────────────────
-      contextManager.update(session, parsed.context_layer);
-
-      // ── Step 5: 액션 디스패치 ─────────────────────────────────────────────
-
-      // [Thinking] 실시간 진행 상황 및 추론 브로드캐스팅
-      if (parsed.thinking) {
-        logger.info(`[Engine][Thinking] ${parsed.thinking.substring(0, 300)}`);
-        if (onProgress) {
-          onProgress({
-            type: 'thinking',
-            message: parsed.thinking.trim(),
-          });
-        }
-      }
-
-      // --- tool_call (단일 및 다중/병렬 도구 호출 완전 지원) ---
-      if (actionType === 'tool_call' && (parsed.tool_call || (parsed.tool_calls && parsed.tool_calls.length > 0))) {
-        const rawToolCalls: ToolCallParsed[] = (parsed.tool_calls && parsed.tool_calls.length > 0)
-          ? parsed.tool_calls
-          : [parsed.tool_call];
-
-        // 최대 동시 병렬 실행 수 8개로 캡 (과도한 부하 방지)
-        const toolCalls = rawToolCalls.slice(0, 8);
-
-        // 1. HITL Check & Read-only Shell Downgrade 검사
-        for (const tc of toolCalls) {
-          const meta = skillRegistry.getFunctionMetadata(tc.skill, tc.skillName);
-          let riskTier = meta ? (meta.riskTier ?? 1) : 1;
-
-          if (tc.skill === 'shell' && tc.skillName === 'executeCommandAsync' && tc.args?.command) {
-            if (isReadOnlyShellCommand(tc.args.command)) {
-              riskTier = 2;
-              logger.info(`[Engine] Read-only shell command "${tc.args.command}" downgraded to Tier 2 (auto-approved).`);
-            }
-          }
-
-          if (riskTier === 4 && !(tc as any).isApproved) {
-            logger.warn(`[Engine] Tier 4 Critical action detected: ${tc.skill}.${tc.skillName}. Triggering HITL interrupt.`);
-            const interruptId = uuidv4();
-            const interruptPayload = {
-              interruptId,
-              sessionId: session.sessionId,
-              status: 'interrupted',
-              riskTier: 4,
-              toolCall: tc,
-              securityAssessment: {
-                targetPath: tc.args?.filePath || tc.args?.dirPath || null,
-                command: tc.args?.command || null,
-                potentialRisk: `Critical risk action (Tier 4): ${tc.skill}.${tc.skillName} can alter or delete persistent system data.`,
-              },
-              timestamp: new Date().toISOString(),
-              state: {
-                iteration,
-                currentInput,
-                currentHistory,
-                stats,
-                rawOutput,
-              },
-            };
-
-            session.interrupted = interruptPayload;
-            try {
-              stateManager.saveSessionSync(session);
-            } catch (_) {}
-
-            logger.audit({
-              type: 'HITL_INTERRUPT_REQUIRED',
-              sessionId: session.sessionId,
-              interruptId,
-              skill: tc.skill,
-              skillName: tc.skillName,
-              args: tc.args,
-              riskTier: 4,
-            });
-
-            if (onProgress) {
-              onProgress({
-                type: 'interrupt',
-                skill: tc.skill,
-                skillName: tc.skillName,
-                message: `Paused for approval (${tc.skill}.${tc.skillName})`,
-              });
-            }
-
-            return {
-              interrupted: true,
-              interruptId,
-              output: `⏸️ [HITL 승인 대기] Tier 4 고위험 작업 감지: ${tc.skill}.${tc.skillName}\n사용자 승인이 필요하여 세션 실행이 일시 동결되었습니다. (인터럽트 ID: ${interruptId})`,
-              interruptPayload,
-              stats,
-              history: currentHistory,
-            };
-          }
-        }
-
-        logger.info(`[Engine] Executing ${toolCalls.length} tool call(s) in parallel (iter ${iteration + 1})`);
-        for (const tc of toolCalls) {
-          if (onProgress) {
-            onProgress({
-              type: 'tool_call',
-              skill: tc.skill,
-              skillName: tc.skillName,
-              args: tc.args,
-              message: `Executing ${tc.skill}.${tc.skillName}...`,
-            });
-          }
-        }
-
-        // 2. 병렬 실행 (Promise.all)
-        const executed = await Promise.all(
-          toolCalls.map(async (tc) => {
-            const execRes = await this._executeTool(tc, session);
-            return { tc, toolResult: execRes.toolResult };
-          })
-        );
-
-        // 3. 결과 종합 및 가드레일 / 서킷브레이커 검사
-        const allToolResults: any[] = [];
-        let pollingCircuitTriggered = false;
-        let pollingTaskId = 'unknown';
-
-        if (!session.context.layer) session.context.layer = {};
-        const wmList = Array.isArray(session.context.layer.working_memory?.item)
-          ? [...session.context.layer.working_memory.item]
-          : Array.isArray(session.context.layer.working_memory)
-            ? [...session.context.layer.working_memory]
-            : [];
-
-        for (const { tc, toolResult } of executed) {
-          allToolResults.push(toolResult);
-
-          const currentSig = `${tc.skill}.${tc.skillName}:${JSON.stringify(tc.args || {})}`;
-          if (!toolResult.success) {
-            if (toolGuardrailTracker.lastSignature === currentSig) {
-              toolGuardrailTracker.failureStreak++;
-            } else {
-              toolGuardrailTracker.lastSignature = currentSig;
-              toolGuardrailTracker.failureStreak = 1;
-            }
-          } else {
-            toolGuardrailTracker.failureStreak = 0;
-            toolGuardrailTracker.lastSignature = '';
-          }
-
-          // [Shell Polling Circuit Breaker]
-          if (
-            (tc.skill === 'shell' && tc.skillName === 'getTaskStatusAsync') ||
-            (tc.skill === 'task' && tc.skillName === 'getTaskAsync')
-          ) {
-            const isStillRunning =
-              toolResult.output &&
-              (toolResult.output.includes('"status": "running"') || toolResult.output.includes('"status":"running"'));
-            if (isStillRunning) {
-              (toolGuardrailTracker as any).pollingCount = ((toolGuardrailTracker as any).pollingCount || 0) + 1;
-              if ((toolGuardrailTracker as any).pollingCount >= 3) {
-                pollingCircuitTriggered = true;
-                pollingTaskId = tc.args?.taskId || 'unknown';
-              }
-            } else {
-              (toolGuardrailTracker as any).pollingCount = 0;
-            }
-          }
-
-          let summary = toolResult.summary || this._truncateForHistory(toolResult.output || toolResult.error || '');
-          if (onProgress) {
-            onProgress({
-              type: 'tool_result',
-              skill: tc.skill,
-              skillName: tc.skillName,
-              success: toolResult.success,
-              summary,
-              message: `Completed ${tc.skill}.${tc.skillName}`,
-            });
-          }
-
-          const stepBrief = `[Step ${iteration + 1}] ${tc.skill}.${tc.skillName} -> ${toolResult.success ? 'OK' : 'FAIL'}`;
-          if (!wmList.includes(stepBrief)) {
-            wmList.push(stepBrief);
-          }
-
-          const targetAsset = tc.args?.filePath || tc.args?.dirPath || tc.args?.path;
-          if (targetAsset && typeof targetAsset === 'string' && session.context.cache) {
-            if (!Array.isArray(session.context.cache.processedAssets)) {
-              session.context.cache.processedAssets = [];
-            }
-            if (!session.context.cache.processedAssets.includes(targetAsset)) {
-              session.context.cache.processedAssets.push(targetAsset);
-            }
-            if (toolResult.success && summary) {
-              if (!session.context.cache.findings || typeof session.context.cache.findings !== 'object') {
-                session.context.cache.findings = {};
-              }
-              if (!session.context.cache.findings[targetAsset]) {
-                session.context.cache.findings[targetAsset] = `${tc.skill}.${tc.skillName}: ${summary.substring(0, 120)}`;
-              }
-            }
-          }
-
-          currentHistory.push({
-            turn: currentHistory.length + 1,
-            input: `<tool_call skill="${escapeXml(tc.skill)}" skillName="${escapeXml(tc.skillName)}" />`,
-            output: `<tool_observation skill="${escapeXml(tc.skill)}" status="${toolResult.success ? 'success' : 'error'}">${escapeXml(summary)}</tool_observation>`,
-          });
-        }
-
-        session.context.layer.working_memory = { item: wmList.slice(-5) };
-
-        if (pollingCircuitTriggered) {
-          logger.warn(`[Engine] Polling circuit breaker triggered for task ${pollingTaskId}. Forcing final response.`);
-          return {
-            output: `⏳ 작업이 백그라운드에서 계속 실행 중입니다 (태스크 ID: ${pollingTaskId}).\n시간이 오래 걸리는 작업이므로 매 턴 대기하지 않고 비동기로 진행합니다. 완료 후 상태를 확인하세요.`,
-            stats,
-            history: currentHistory,
-          };
-        }
-
-        if (toolGuardrailTracker.failureStreak >= 4) {
-          logger.error(`[Engine] Tool guardrail hard stop: ${toolGuardrailTracker.lastSignature} failed 4 times consecutively.`);
-          return {
-            error: new Error(`Tool loop hard-stopped: "${toolGuardrailTracker.lastSignature}" failed 4 times consecutively with identical arguments.`),
-            output: `❌ 실행 중단: 동일 도구 호출 실패가 4회 연속 발생하여 루프 가드레일이 작동했습니다.`,
-            stats,
-            history: currentHistory,
-          };
-        }
-
-        currentInput = buildToolFeedbackXml(allToolResults);
-        iteration++;
-        continue;
-      }
-
-      // --- partial_response ---
-      if (actionType === 'partial_response' && parsed.partial_response) {
-        logger.info(`[Engine] Partial response (iter ${iteration})`);
-        if (onProgress) {
-          onProgress({ type: 'partial_response', message: 'Processing partial output...' });
-        }
-        currentInput = buildPartialAckXml();
-        iteration++;
-        continue;
-      }
-
-      // --- final_response ---
-      if (actionType === 'final_response' && parsed.final_response) {
-        // 태스크 완료: plan/memory 초기화 (잔여물 오염 방지)
-        contextManager.clearTask(session);
-
-        if (onProgress) {
-          onProgress({ type: 'final_response', message: 'Finalizing response...' });
-        }
-        const output = this._formatOutput(parsed.final_response, stats);
-        logger.info(`[Engine] Final response received after ${iteration + 1} iteration(s).`);
-        return { output, stats, history: currentHistory };
-      }
-
-      // --- error_response ---
-      if (actionType === 'error_response' && parsed.error_response) {
-        logger.warn(`[Engine] Model error_response: ${parsed.error_response.message}`);
-        currentInput = buildErrorRetryXml(parsed.error_response);
-        iteration++;
-        continue;
-      }
-
-      // --- 인식 불가 (no action) ---
-      logger.warn(`[Engine] No valid action tag in output (iter ${iteration}).`);
-      currentInput = buildNoActionPromptXml();
-      iteration++;
-    }
-
-    // maxIterations 초과 — 도구 실행 이력이 있다면 마지막 관찰 결과를 기반으로 안전하게 반환
-    const lastObservation = currentHistory.slice().reverse().find((h) => h.output && h.output.includes('tool_observation'));
-    if (lastObservation) {
-      logger.warn(`[Engine] Max iterations (${maxIterations}) reached. Gracefully returning last observation.`);
-      const cleanObs = lastObservation.output.replace(/<[^>]+>/g, '').trim();
-      return {
-        output: `⚠️ 최대 반복 한도(${maxIterations}회)에 도달하여 최근 작업 결과를 정리하여 전달합니다:\n\n${cleanObs}`,
-        stats,
-        history: currentHistory,
-      };
-    }
-
-    throw new Error(
-      `[Engine] Max iterations (${maxIterations}) exceeded without final_response.`,
     );
   }
 
@@ -1030,26 +534,10 @@ export class BrainEngine {
   }
 
   /**
-   * make-plan 응답에서 스텝 목록을 파싱합니다.
+   * make-plan 응답에서 스텝 목록을 파싱합니다 (PlanCoordinator 위임).
    */
   _parsePlan(planText: string): { steps: PlanStepParsed[] } {
-    const steps: PlanStepParsed[] = [];
-    const stepRegex = /<step\b([^>]*)>([\s\S]*?)<\/step>/gi;
-    let match: RegExpExecArray | null;
-    while ((match = stepRegex.exec(planText)) !== null) {
-      const attrs = match[1];
-      const body = match[2].trim();
-      const idMatch = attrs.match(/id=['"]?([^'">\s]+)['"]?/i);
-      const id = idMatch ? idMatch[1] : String(steps.length + 1);
-      const descMatch = body.match(/<description>([\s\S]*?)<\/description>/i);
-      const goalMatch = body.match(/<goal>([\s\S]*?)<\/goal>/i);
-      steps.push({
-        id,
-        description: descMatch ? descMatch[1].trim() : body,
-        goal: goalMatch ? goalMatch[1].trim() : '',
-      });
-    }
-    return { steps };
+    return planCoordinator.parsePlan(planText);
   }
 
   /**

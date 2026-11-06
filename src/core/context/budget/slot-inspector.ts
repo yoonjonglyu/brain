@@ -1,0 +1,136 @@
+// src/core/context/budget/slot-inspector.ts
+// Single Responsibility: Dynamic Soft Budget Resolution & 5-Slot Allocation Analysis
+
+import type { Session, ConversationHistoryItem } from 'types';
+import tokenEstimator, { TokenEstimator } from './token-estimator';
+
+export interface BudgetSlotsResult {
+  slots: {
+    static: { name: string; allocated: number; used: number; percentage: number };
+    anchor: { name: string; allocated: number; used: number; percentage: number };
+    memory: { name: string; allocated: number; used: number; percentage: number };
+    knowledge: { name: string; allocated: number; used: number; percentage: number };
+    history: { name: string; allocated: number; used: number; percentage: number };
+  };
+  totalBudget: number;
+  totalUsed: number;
+  remainingTokens: number;
+  utilizationRate: number;
+}
+
+export class SlotInspector {
+  private _estimator: TokenEstimator;
+
+  constructor(estimator: TokenEstimator = tokenEstimator) {
+    this._estimator = estimator;
+  }
+
+  resolveSoftBudget(params: {
+    modelSettings?: any;
+    options?: { softBudget?: number };
+    flags?: Record<string, any>;
+    tierSoftBudgets: {
+      tier1: number;
+      tier2: number;
+      tier3: number;
+      default: number;
+      local: number;
+    };
+  }): number {
+    const { modelSettings, options = {}, flags = {}, tierSoftBudgets } = params;
+
+    // 1. 사용자 명시적 플래그 오버라이드 ([budget:5000], --soft-budget 5000 등)
+    const flagBudget = flags.budget || flags['soft-budget'] || flags.softbudget;
+    if (typeof flagBudget === 'number' && flagBudget > 0) {
+      return flagBudget;
+    }
+    if (typeof flagBudget === 'string' && !isNaN(Number(flagBudget))) {
+      return Number(flagBudget);
+    }
+
+    // 2. 호출 옵션의 명시적 softBudget
+    if (typeof options.softBudget === 'number' && options.softBudget > 0) {
+      return options.softBudget;
+    }
+
+    // 3. 모델 설정 자체에 정의된 softBudget 속성 존중
+    if (typeof modelSettings?.softBudget === 'number' && modelSettings.softBudget > 0) {
+      return modelSettings.softBudget;
+    }
+
+    // 4. 로컬/경량 오프라인 엔드포인트 판별
+    const isLocalEndpoint =
+      modelSettings?.endpoint === 'ollama' ||
+      modelSettings?.isLocal === true ||
+      modelSettings?.provider === 'ollama';
+
+    if (isLocalEndpoint) {
+      return tierSoftBudgets.local;
+    }
+
+    // 5. 모델 티어 (tier 1: 8,000, tier 2: 3,500, tier 3: 2,000)
+    const tier = modelSettings?.tier;
+    if (tier === 1) return tierSoftBudgets.tier1;
+    if (tier === 2) return tierSoftBudgets.tier2;
+    if (tier === 3) return tierSoftBudgets.tier3;
+
+    return tierSoftBudgets.default;
+  }
+
+  inspectSlots(
+    session: Partial<Session>,
+    promptParts: { system?: string; user?: string },
+    history: ConversationHistoryItem[] = [],
+    config: {
+      defaultContextWindow: number;
+      hardwareBudgetRatio: number;
+      slotRatios: {
+        static: number;
+        anchor: number;
+        memory: number;
+        knowledge: number;
+        history: number;
+      };
+    }
+  ): BudgetSlotsResult {
+    const totalBudget = Math.floor(config.defaultContextWindow * config.hardwareBudgetRatio);
+
+    // 슬롯별 사용량 실측
+    const staticUsed = this._estimator.estimateTokens(promptParts.system || '');
+    const anchorUsed = this._estimator.estimateTokens(session.context?.layer?.task_anchor || '');
+    const memoryUsed = this._estimator.estimateTokens(session.context?.layer?.working_memory || '');
+    const knowledgeUsed = this._estimator.estimateTokens(session.context?.cache || '');
+    const historyUsed = history.reduce((sum, h) => {
+      return sum + this._estimator.estimateTokens(h.input || '') + this._estimator.estimateTokens(h.output || '');
+    }, 0) + this._estimator.estimateTokens(promptParts.user || '');
+
+    const totalUsed = staticUsed + anchorUsed + memoryUsed + knowledgeUsed + historyUsed;
+
+    const buildSlot = (name: string, ratio: number, used: number) => {
+      const allocated = Math.floor(totalBudget * ratio);
+      return {
+        name,
+        allocated,
+        used,
+        percentage: allocated > 0 ? Math.round((used / allocated) * 100) : 0,
+      };
+    };
+
+    return {
+      slots: {
+        static: buildSlot('Slot A: Static System Prompt', config.slotRatios.static, staticUsed),
+        anchor: buildSlot('Slot B: Task Anchor & Identity', config.slotRatios.anchor, anchorUsed),
+        memory: buildSlot('Slot C: Working Memory & Context Layer', config.slotRatios.memory, memoryUsed),
+        knowledge: buildSlot('Slot D: Dynamic Knowledge & Cache', config.slotRatios.knowledge, knowledgeUsed),
+        history: buildSlot('Slot E: Conversation & Execution History', config.slotRatios.history, historyUsed),
+      },
+      totalBudget,
+      totalUsed,
+      remainingTokens: Math.max(0, totalBudget - totalUsed),
+      utilizationRate: Math.round((totalUsed / totalBudget) * 100),
+    };
+  }
+}
+
+export const defaultSlotInspector = new SlotInspector();
+export default defaultSlotInspector;

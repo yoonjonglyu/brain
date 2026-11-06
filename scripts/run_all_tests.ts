@@ -75,6 +75,10 @@ const TEST_SUITES = [
   { name: '24/7 Secretary Assistant Engine', file: 'tests/test_secretary.js' },
   { name: 'Atomic Tools Suite (Editor/Git/System/Web)', file: 'tests/test_skills_suite.js' },
   { name: 'UI Spinner & Progress Events', file: 'tests/test_ui_progress.js' },
+  { name: 'Kernel Primitives (Registry/EventBus/Container)', file: 'tests/test_kernel.ts' },
+  { name: 'Command Registry & Domain Routing', file: 'tests/test_command_registry.ts' },
+  { name: 'Engine Loop Characterization & Normalization', file: 'tests/test_engine_characterization.ts' },
+  { name: 'Plugin Loader & Package Integration', file: 'tests/test_plugin_loader.ts' },
 ];
 
 let failedCount = 0;

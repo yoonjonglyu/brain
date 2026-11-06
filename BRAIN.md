@@ -17,20 +17,24 @@
 1. [프로젝트 개요 (Overview)](#1-프로젝트-개요-overview)
 2. [전체 시스템 아키텍처 (Architecture Diagram)](#2-전체-시스템-아키텍처-architecture-diagram)
 3. [핵심 모듈 상세 분석 (Component Deep Dive)](#3-핵심-모듈-상세-분석-component-deep-dive)
-   - [3.0 Protocol Layer (`protocol/`)](#30-protocol-layer-protocol) ← NEW
-   - [3.0b Context Manager (`core/context.js`)](#30b-context-manager-corecontextjs) ← NEW
-   - [3.1 Engine + Runner (`core/`)](#31-engine--runner-core)
+   - [3.0 Kernel & Extension Core (`src/kernel/`, `src/plugins/`)](#30-kernel--extension-core-srckernel-srcplugins) ← NEW
+   - [3.0b Command Registry & Domain Handlers (`src/commands/`)](#30b-command-registry--domain-handlers-srccommands) ← NEW
+   - [3.0c Protocol Layer (`protocol/`)](#30c-protocol-layer-protocol)
+   - [3.0d Context Manager (`core/context.js`)](#30d-context-manager-corecontextjs)
+   - [3.1 Decomposed Engine Pipeline & Runner (`src/core/engine/`, `src/core/execution/`)](#31-decomposed-engine-pipeline--runner-srccoreengine-srccoreexecution) ← REFACTORED
    - [3.2 Harness Core (`harness/`)](#32-harness-core-harness)
    - [3.3 Guards (`guards/`)](#33-guards-guards)
    - [3.4 PromptBook & Templates (`prompts/`)](#34-promptbook--templates-prompts)
    - [3.5 Profile & Unified Role Architecture (`config/profiles/`)](#35-profile--unified-role-architecture-configprofiles--srccoreskillsorchestratorts)
-   - [3.6 Agent-Tools System (`src/agent-tools/`)](#36-agent-tools-system-srcagent-tools)
-   - [3.7 Model Management (`src/models/` & `config/models.json`)](#37-model-management-srcmodels--configmodelsjson)
+   - [3.6 Agent-Tools System & Middleware Pipeline (`src/agent-tools/`, `src/core/middleware/`)](#36-agent-tools-system-srcagent-tools)
+   - [3.7 Resilient Model Management Subsystems (`src/models/`: CircuitBreaker, TpmPacer, FallbackRouter)](#37-model-management-srcmodels--configmodelsjson) ← REFACTORED
    - [3.8 State Management (`src/infra/state/`)](#38-state--cache-management-state-cache)
-   - [3.9 Gateway & Daemon System (`src/gateway/`)](#39-gateway--daemon-system-gateway-scripts-deploy)
-   - [3.10 CLI & UI Interface (`src/cli/`, `src/server/`)](#310-cli--ui-interface-src)
-   - [3.11 Type System (`types/`)](#311-type-system-types)
-   - [3.12 Centralized Paths & File I/O (`src/infra/paths.ts`, `src/infra/fs-utils.ts`)](#312-centralized-paths--atomic-file-io)
+   - [3.9 24/7 Autonomous Secretary, TaskStore & CronScheduler (`src/core/tasks/`)](#39-gateway--daemon-system-gateway-scripts-deploy) ← REFACTORED
+   - [3.10 Gateway & Daemon System (`src/gateway/`)](#310-cli--ui-interface-src)
+   - [3.11 CLI & UI Interface (`src/cli/`, `src/server/`)](#311-type-system-types)
+   - [3.12 Type System (`types/`)](#312-centralized-paths--atomic-file-io)
+   - [3.13 Centralized Paths & File I/O (`src/infra/paths.ts`, `src/infra/fs-utils.ts`)](#312-centralized-paths--atomic-file-io)
+   - [3.14 Structural Singletons & Service Container](#314-structural-singletons--service-container-srckernelcontainerts) ← NEW
 4. [Brain Agent XML Protocol v2.0.0 규격](#4-brain-agent-xml-protocol-v200-규격)
 5. [엔드-투-엔드 실행 흐름 (Execution Lifecycle)](#5-엔드-투-엔드-실행-흐름-execution-lifecycle)
 6. [프로젝트의 강점 및 설계적 가치 (Strengths)](#6-프로젝트의-강점-및-설계적-가치-strengths)
@@ -54,46 +58,59 @@
 
 ```mermaid
 flowchart TD
-    User([사용자 / CLI / Web / Telegram]) --> Entry[Main Entry / Gateway]
+    User([사용자 / CLI / Web / Telegram / External NPM]) --> Entry[Main Entry / Gateway]
+
+    subgraph Kernel_Layer ["커널 & 확장성 레이어 (src/kernel/, src/plugins/)"]
+        Container["src/kernel/container.ts (ServiceContainer)"]
+        EventBus["src/kernel/event-bus.ts (EventBus)"]
+        PluginLoader["src/plugins/loader.ts (PluginLoader)"]
+        Contracts["src/kernel/contracts/ (Lifecycle & Interfaces)"]
+    end
     
-    subgraph UI_Layer ["인터페이스 레이어 (src/cli, src/server, src/gateway)"]
+    subgraph UI_Layer ["인터페이스 & 커맨드 레이어 (src/cli, src/commands, src/server, src/gateway)"]
         Entry --> CLI["src/cli/ (main.ts & cli-handlers.ts)"]
         Entry --> WebServer["src/server/ (server.ts & web/ SPA)"]
         Entry --> GW_Service["src/gateway/ (daemon.ts & providers/)"]
+        CLI --> CmdRegistry["src/commands/ (CommandRegistry & Domains)"]
+        WebServer --> CmdRegistry
+        GW_Service --> CmdRegistry
     end
 
-    subgraph Core_Layer ["코어 도메인 레이어 (src/core/)"]
-        CLI --> CoreRunner["src/core/execution/runner.ts"]
-        WebServer --> CoreRunner
-        GW_Service --> CoreRunner
-        CoreRunner --> CoreEngine["src/core/execution/engine.ts"]
-        CoreEngine --> ContextSub["src/core/context/ (context, router, budget)"]
+    subgraph Core_Execution ["코어 실행 & 파이프라인 레이어 (src/core/)"]
+        CmdRegistry --> CoreRunner["src/core/execution/runner.ts"]
+        CoreRunner --> AgentLoop["src/core/engine/agent-loop.ts"]
+        AgentLoop --> PlanCoordinator["src/core/engine/plan-coordinator.ts"]
+        AgentLoop --> ResponseDispatcher["src/core/engine/response-dispatcher.ts"]
+        CoreRunner --> CoreEngine["src/core/execution/engine.ts (Facade)"]
+        
+        CoreEngine --> ContextBudget["src/core/context/budget/ (TokenEstimator, SlotInspector)"]
         CoreEngine --> MemorySub["src/core/memory/ (LTM, domain-library, artifact)"]
         CoreEngine --> SkillsSub["src/core/skills/ (loader, installer, orchestrator)"]
-        CoreEngine --> TasksSub["src/core/tasks/ (assistant, project-orchestrator)"]
-        CoreRunner --> FlagUtils["src/core/utils/flag-parser.ts"]
+        CoreEngine --> TasksSub["src/core/tasks/ (assistant, cron-scheduler, task-store)"]
     end
 
-    subgraph Harness_Layer ["하네스 통제 레이어 (src/harness/)"]
-        CoreEngine --> HarnessCore["src/harness/index.ts (HarnessCore)"]
+    subgraph Harness_Layer ["하네스 통제 & 회복 레이어 (src/harness/, src/models/)"]
+        AgentLoop --> HarnessCore["src/harness/index.ts (HarnessCore)"]
         HarnessCore --> PromptBook["src/prompts/ (PromptBook)"]
-        HarnessCore --> ModelManager["src/models/ (ModelManager & Providers)"]
+        HarnessCore --> ModelManager["src/models/index.ts (ModelManager Facade)"]
+        ModelManager --> CircuitBreaker["src/models/circuit-breaker.ts"]
+        ModelManager --> TpmPacer["src/models/tpm-pacer.ts"]
+        ModelManager --> FallbackRouter["src/models/fallback-router.ts"]
         HarnessCore --> Interceptor["src/guards/output-interceptor.ts"]
-        Interceptor -.->|규격/보안 위반 시 피드백 루프| HarnessCore
+        Interceptor -.->|피드백 재귀 교정 루프| HarnessCore
     end
 
-    subgraph Security_Guard_Layer ["가드레일 & 검증 레이어 (src/guards/ & config/guards/)"]
+    subgraph Security_Guard_Layer ["가드레일 & 보안 레이어 (src/guards/ & config/guards/)"]
         Interceptor --> PolicyConfig["config/harness-policy.json"]
         Interceptor --> ZodSchema["src/guards/agent-schema.ts & src/protocol/"]
         Interceptor --> SafetyRules["config/guards/ (safety.md, agent.md, coding.md)"]
     end
 
-    subgraph Execution_Modules ["도구 실행 & 인프라 (src/agent-tools/ & src/infra/)"]
+    subgraph Execution_Modules ["도구 실행 & 인프라 (src/agent-tools/, src/core/middleware/, src/infra/)"]
         PromptBook --> StandardSkills["skills/ (Standard SKILL.md packages)"]
-        PromptBook --> SkillRegistry["src/agent-tools/ (Core Tools: file, shell, etc.)"]
+        PromptBook --> ToolPipeline["src/core/middleware/ (ToolPipeline & Interceptors)"]
+        ToolPipeline --> SkillRegistry["src/agent-tools/ (Core Tools: file, shell, etc.)"]
         CoreEngine --> StateMgr["src/infra/state/ (Session Store)"]
-        CoreEngine --> CacheMgr["src/infra/cache/ (Context Cache)"]
-        CoreRunner --> LoggerService["src/infra/log/ (Observability Logger)"]
         CoreEngine --> CentralPaths["src/infra/paths.ts (Unified Paths)"]
         CoreEngine --> FsUtils["src/infra/fs-utils.ts (Atomic File I/O)"]
     end
@@ -103,19 +120,44 @@ flowchart TD
 
 ## 3. 핵심 모듈 상세 분석 (Component Deep Dive)
 
-### 3.1 Application Layer (`app/`)
-* **`app/index.js` (`BrainHarnessApplication`)**:
-  - 시스템 라이프사이클의 총괄 관리자.
-  - 로거(`log/`), 세션 상태 관리자(`state/`), 모델 매니저(`models/`), 스킬북(`skillbook/`)을 순차적으로 초기화.
-  - 최상위 진입점 `run(session, userInput, history)`를 통해 엔진 실행 루프를 호출하고 예외를 안전하게 캡슐화.
-* **`app/engine.js` (`BrainHarnessEngine`)**:
-  - **Reasoning $\rightarrow$ Action $\rightarrow$ Observation** 자율 루프 실행기.
-  - **일반 모드 (`_runStep`)**: 입력을 받아 `harnessCore.execute()`로 추론한 뒤, XML 파싱 및 검증(`safeValidateAgentResponse`)을 거쳐 도구 호출(`tool_call`), 진행 알림(`partial_response`), 최종 응답(`final_response`), 에러(`error_response`)를 분기 처리.
-  - **플랜 모드 (`_runPlanMode`)**: `activeTask === true`일 때 작동하며, `make-plan` 템플릿으로 작업 계획(Step별 XML)을 우선 수립한 후 순차적으로 자율 실행.
-  - 최대 반복 횟수(`MAX_ITERATIONS = 20`)를 두어 무한 루프 차단.
-* **`app/tool.js`**:
-  - 에이전트 프로토콜 v2.0.0의 XML 입출력 빌더 및 도구 실행 인터페이스.
-  - `executeToolCall()`: 요청받은 `skill`과 `skillName`을 `skillbookManager.run()`에 인가하고 실행 시간(`execution_ms`), 요약(`summary`), 토큰 정보 등을 포함한 `<tool_result>` XML을 생성.
+### 3.0 Kernel & Extension Core (`src/kernel/`, `src/plugins/`)
+* **`src/kernel/registry.ts` (`Registry<T>`)**:
+  - 제네릭 기반의 O(1) 키-값 등록기. 명시적 중복 감지 및 덮어쓰기(`override`) 옵션을 제공하여 플러그인과 도메인 확장의 안전한 등록 지원.
+* **`src/kernel/event-bus.ts` (`EventBus`)**:
+  - 모듈 간 결합도를 낮추는 이벤트 기반 발행/구독(Pub/Sub) 버스.
+  - 시스템 라이프사이클 이벤트(`session:started`, `tool:before_execute`, `tool:after_execute`, `model:switch`, `error`) 디스패치 지원.
+* **`src/kernel/container.ts` (`ServiceContainer`)**:
+  - 의존성 주입(IoC) 및 인스턴스 라이프사이클 제어 컨테이너.
+  - `registerSingleton`, `registerTransient`, `registerInstance` 지원 및 `TOKENS`를 통한 표준 컴포넌트 접근 제공.
+* **`src/plugins/loader.ts` (`PluginLoader`)**:
+  - 인메모리 플러그인, 로컬 디렉터리 기반 플러그인, 외부 npm 패키지 플러그인(`brain-plugin-*`) 동적 로딩 및 언로드 지원.
+
+---
+
+### 3.0b Command Registry & Domain Handlers (`src/commands/`)
+* **`src/commands/registry.ts` (`CommandRegistry`)**:
+  - 기존 1,683라인의 모놀리식 if-else 슬래시 커맨드 분기(`slash-commands.ts`)를 선언적 라우팅 레지스트리로 완전 리팩토링.
+* **도메인별 분할 핸들러**:
+  - `src/commands/system.ts`: 시스템 제어 커맨드 (`/setup`, `/config`, `/clear`, `/help`).
+  - `src/commands/model.ts`: AI 모델 및 API 키 커맨드 (`/key`, `/model`, `/preset`).
+  - `src/commands/session.ts`: 세션, 프로파일 및 플랜 커맨드 (`/profile`, `/switch`, `/status`, `/plan`, `/scene`, `/persona`).
+  - `src/commands/task.ts`: 24/7 태스크 및 크론 커맨드 (`/approve`, `/reject`, `/tasks`, `/task`, `/briefing`, `/cron`, `/goal`, `/project`).
+  - `src/commands/memory.ts`: 장기 기억 및 연대기 커맨드 (`/memory`, `/memories`, `/remember`, `/forget`, `/chronicle`).
+  - `src/commands/skill.ts`: 스킬 에코시스템 커맨드 (`/skills`, `/skill-install`, `/skill-uninstall`).
+  - `src/commands/gateway.ts`: 게이트웨이 및 원격 통신 커맨드 (`/logs`, `/data`, `/harness2`, `/gate`).
+
+---
+
+### 3.1 Decomposed Engine Pipeline & Runner (`src/core/engine/`, `src/core/execution/`)
+* **`src/core/execution/engine.ts` (`BrainEngine` Facade)**:
+  - 1,093라인 모놀리스에서 500여 라인의 순수 퍼사드(Facade)로 슬림화되어 하위 호환성을 100% 유지.
+  - `getInstance()` 구조적 싱글톤 지원.
+* **`src/core/engine/agent-loop.ts` (`AgentLoop`)**:
+  - Reasoning $\rightarrow$ Action $\rightarrow$ Observation 반복 루프 및 모델 escalation, 안전 거절 소프트 랜딩 조율.
+* **`src/core/engine/plan-coordinator.ts` (`PlanCoordinator`)**:
+  - 3단계 자율 기획(Make-Plan) 생성 및 순차 단계별 자율 실행 전담.
+* **`src/core/engine/response-dispatcher.ts` (`ResponseDispatcher`)**:
+  - 단일 책임 원칙(SRP)에 입각하여 `tool_call`, `partial_response`, `final_response`, `error_response` 결과 디스패치 전담.
 
 ---
 
@@ -188,11 +230,16 @@ flowchart TD
 
 ---
 
-### 3.7 Model Management (`src/models/` & `config/models.json`)
-* **`src/models/index.ts` (`ModelManager`)**:
-  - 설정 파일 기반(`config/models.json`)의 멀티 LLM 공급자 추상화 레이어.
-  - `setActiveModel(modelId)`로 런타임에 모델 전환 가능.
-  - 런타임 모델 CRUD 시 `writeJsonAtomic`으로 원자적 영속화 수행.
+### 3.7 Resilient Model Management Subsystems (`src/models/` & `config/models.json`)
+* **`src/models/index.ts` (`ModelManager` Facade)**:
+  - 설정 파일 기반(`config/models.json`)의 멀티 LLM 공급자 추상화 및 `getInstance()` 구조적 싱글톤 지원.
+  - 서킷 브레이킹, TPM 속도 제어, 폴백 체인 처리를 전담 하위 클래스에 위임하여 높은 유지보수성과 단일 책임 원칙(SRP) 준수.
+* **`src/models/circuit-breaker.ts` (`CircuitBreaker`)**:
+  - 모델별 오류 발생 횟수 추적, 쿨다운 타이머, Half-Open 복구 상태 머신 캡슐화.
+* **`src/models/tpm-pacer.ts` (`TpmPacer`)**:
+  - 60초 슬라이딩 윈도우 기반 실시간 분당 토큰 소비율(TPM) 추적 및 초과 시 조기 대기/서킷 제어로 429 Quota Exhaustion 원천 차단.
+* **`src/models/fallback-router.ts` (`FallbackRouter`)**:
+  - Gemini ➔ Gemma ➔ NVIDIA NIM ➔ OpenRouter 간 다단계 폴백 체인 조정 및 회복 가능 오류(429, 503, 모델 과부하) 자동 우회.
 * **`config/models.json`**:
   - `default`: 기본 모델 ID (`gemma-4-26b`)
   - `stages`: 단계별 모델 매핑 (`planner`, `worker`, `verifier`)
@@ -206,7 +253,7 @@ flowchart TD
 
 ### 3.8 State & Cache Management (`state/`, `cache/`)
 * **`state/index.js` (`StateManager`)**:
-  - 세션 기반 파일 스토리지(`data/sessions/{sessionId}.json`).
+  - 세션 기반 파일 스토리지(`data/sessions/{sessionId}.json`) 및 `getInstance()` 싱글톤 지원.
   - 세션 객체 구조:
     - `sessionId`: 세션 식별자
     - `history`: 사용자 및 AI 상호작용 이력 (최신 3턴 슬라이딩 윈도우 인젝션)
@@ -214,7 +261,7 @@ flowchart TD
     - `metadata`: 생성일, 버전, 플랫폼 정보
     - `settings`: `autoSave`, `debugMode`
 * **`cache/index.js` (`CacheManager`)**:
-  - **JSON 직렬화 안전성 보장**: 기존 JavaScript `Set`/`Map` 대신 순수 `Array`와 plain `Object`를 사용하여 `JSON.stringify` / `JSON.parse` 시 데이터 유실 및 직렬화 손상 원천 차단.
+  - **JSON 직렬화 안전성 보장**: 순수 `Array`와 plain `Object`를 사용하여 `JSON.stringify` / `JSON.parse` 시 데이터 유실 및 직렬화 손상 원천 차단.
   - **워킹 메모리 자동 동기화 (`updateCacheFromOutput`)**: 모델 출력의 `<task_goal>`, `<discovered_assets>`, `<cache_update asset="...">` 태그를 정규식으로 감지하여 목표, 발견 자산, 처리 완료 자산, 자산별 분석 요약(Findings)을 세션에 실시간 누적.
   - **XML 컨텍스트 주입 (`buildXmlContext`)**: 축적된 지식 캐시를 `<knowledge_cache>` 태그로 변환하여 프롬프트의 `<user_request>`에 동적으로 주입.
   - **라이프사이클 정제 및 전파 방지**:
@@ -224,7 +271,19 @@ flowchart TD
 
 ---
 
-### 3.9 Gateway & Daemon System (`gateway/`, `scripts/`, `deploy/`)
+### 3.9 24/7 Autonomous Secretary, TaskStore & CronScheduler (`src/core/tasks/`)
+* **`src/core/tasks/assistant.ts` (`AssistantEngine` Facade)**:
+  - 24시간 자율 비서 엔진: 백그라운드 워커 타이머, HITL 승인 중재, 다중 채널(텔레그램, 웹훅) 결과 발송.
+  - `getInstance()` 구조적 싱글톤 지원.
+* **`src/core/tasks/task-store.ts` (`TaskStore`)**:
+  - SQLite WAL(Write-Ahead Logging) 모드 기반의 고성능 멀티 프로세스 동시성 영속화 엔진.
+  - 태스크 큐 및 브리핑 트랜잭션 안전성 보장.
+* **`src/core/tasks/cron-scheduler.ts` (`CronScheduler`)**:
+  - Hermes 호환 크론잡 스케줄링, 서킷 브레이커, 일시중지/재개 및 절전 모드 복귀 시 `rescheduleMissedCrons` catch-up 복구 전담.
+
+---
+
+### 3.10 Gateway & Daemon System (`gateway/`, `scripts/`, `deploy/`)
 * **`gateway/index.js` (`HarnessGateway`)**:
   - **CI/CD 배포 게이트 승인 워크플로우**: 배포 파이프라인의 중단/승인/거절을 Telegram 메신저에서 인라인 버튼으로 직접 처리.
   - **크로스 플랫폼 IPC 서버 지원**:
@@ -237,7 +296,7 @@ flowchart TD
 
 ---
 
-### 3.10 CLI & UI Interface (`src/cli/`, `src/server/`)
+### 3.11 CLI & UI Interface (`src/cli/`, `src/server/`)
 * **`src/cli/main.ts`**:
   - 대화형 CLI 메인 루프 (Readline 기반).
   - 슬래시 명령어(`/`) 감지 및 Runner 핸들러 위임.
@@ -250,7 +309,7 @@ flowchart TD
 
 ---
 
-### 3.11 Type System (`types/`)
+### 3.12 Type System (`types/`)
 * **루트 전용 타입 정의 레이어 (`types/`)**:
   - `src/` 외부 루트 디렉터리에 위치하여 소스 빌드 산출물과 완전 격리.
   - `types/session.d.ts`: 세션, 컨텍스트 레이어, 워킹 메모리, 히스토리 DTO 정의.
@@ -261,13 +320,22 @@ flowchart TD
 
 ---
 
-### 3.12 Centralized Paths & Atomic File I/O
+### 3.13 Centralized Paths & Atomic File I/O
 * **`src/infra/paths.ts` (`PATHS`)**:
   - 상위 탐색(`findProjectRoot`)으로 패키지 루트를 동적 감지하여 `../../` 상대경로 하드코딩 완전 제거.
   - `.brain`, `data`, `config`, `profiles`, `types`, `skills` 등 시스템 전반의 단일 진실 공급원(Single Source of Truth) 역할.
 * **`src/infra/fs-utils.ts`**:
   - Windows 파일 락(`EPERM`) 방어 로직이 내장된 원자적 JSON 쓰기(`writeJsonAtomic`).
   - 안전한 디렉터리 보장(`ensureDir`), 안전한 읽기(`readJson`), JSON 복제/파싱 유틸리티 통합.
+
+---
+
+### 3.14 Structural Singletons & Service Container (`src/kernel/container.ts`)
+* **구조적 싱글톤 (`getInstance()`)**:
+  - `PathGuard`, `StateManager`, `ModelManager`, `ConfigManager`, `ContextBudgetManager`, `BrainEngine`, `BrainRunner`, `AssistantEngine`, `ServiceContainer`에 일관된 `static getInstance()` 구현.
+* **`ServiceContainer` & `TOKENS`**:
+  - 중앙 IoC 컨테이너를 통해 테스트 및 런타임 환경에서 인스턴스 모킹 및 생명주기 관리 용이성 극대화.
+  - `TOKENS.ModelManager`, `TOKENS.BrainEngine` 등 타입 안전한 토큰 바인딩.
 
 ---
 

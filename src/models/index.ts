@@ -5,6 +5,9 @@ import config from '../infra/config';
 import PATHS from '../infra/paths';
 import { readJson, writeJsonAtomic } from '../infra/fs-utils';
 import FlagParser from '../core/utils/flag-parser';
+import circuitBreaker, { CircuitBreaker } from './circuit-breaker';
+import tpmPacer, { TpmPacer } from './tpm-pacer';
+import fallbackRouter, { FallbackRouter } from './fallback-router';
 
 export class ModelManager {
   private static instance: ModelManager | null = null;
@@ -19,23 +22,33 @@ export class ModelManager {
   public models: Map<string, any>;
   public modelSettings: Record<string, any>;
   public registryPath: string;
-  public failureCounts: Map<string, number>;
-  public circuitCooldowns: Map<string, number>;
   public defaultModelId: string;
   public activeModelId: string;
   public stages: Record<string, string>;
   public specialized: Record<string, string>;
   public endpoints: Record<string, any>;
   public lastUsage: any;
-  public tpmWindow: Map<string, Array<{ time: number; tokens: number }>>;
+  public circuitBreaker: CircuitBreaker;
+  public tpmPacer: TpmPacer;
+  public fallbackRouter: FallbackRouter;
+
+  get failureCounts(): Map<string, number> {
+    return this.circuitBreaker.failureCounts;
+  }
+  get circuitCooldowns(): Map<string, number> {
+    return this.circuitBreaker.circuitCooldowns;
+  }
+  get tpmWindow(): Map<string, Array<{ time: number; tokens: number }>> {
+    return this.tpmPacer.tpmWindow;
+  }
 
   constructor() {
     this.models = new Map();
     this.modelSettings = {};
     this.registryPath = PATHS.models;
-    this.failureCounts = new Map(); // For circuit breaker
-    this.circuitCooldowns = new Map(); // Cooldown timestamp for circuit breaker
-    this.tpmWindow = new Map(); // 60s sliding window TPM tracker
+    this.circuitBreaker = circuitBreaker;
+    this.tpmPacer = tpmPacer;
+    this.fallbackRouter = fallbackRouter;
     this.defaultModelId = 'gemma-4-26b';
     this.activeModelId = 'gemma-4-26b';
     this.stages = {};
@@ -628,46 +641,21 @@ export class ModelManager {
   }
 
   isCircuitOpen(modelId: string): boolean {
-    const cooldownUntil = this.circuitCooldowns.get(modelId);
-    if (!cooldownUntil) return false;
-    if (Date.now() < cooldownUntil) {
-      return true;
-    }
-    this.circuitCooldowns.delete(modelId);
-    this.failureCounts.set(modelId, 0);
-    return false;
+    return this.circuitBreaker.isOpen(modelId);
   }
 
   /**
    * 60초 슬라이딩 윈도우 기반 TPM(Tokens Per Minute) 소모량 추적 및 선제적 한도 초과 판정
    */
   isTpmQuotaExceeded(modelId: string, estimatedNewTokens: number = 2000): boolean {
-    // 무료 티어 모델이 아니면 패스 (기본적으로 gemma-4 계열이 16,000 TPM 제약)
     const settings = this.modelSettings[modelId] || {};
     const tpmLimit = settings.tpmLimit || (modelId.includes('gemma-4') ? 14000 : 0);
     if (!tpmLimit) return false;
-
-    const now = Date.now();
-    const windowStart = now - 60000;
-    let list = this.tpmWindow.get(modelId) || [];
-    // 60초 지난 기록 정리
-    list = list.filter((item) => item.time >= windowStart);
-    this.tpmWindow.set(modelId, list);
-
-    const currentTotal = list.reduce((sum, item) => sum + item.tokens, 0);
-    if (currentTotal + estimatedNewTokens > tpmLimit) {
-      logger.warn(`[ModelManager] TPM Pacer: Model [${modelId}] reached ~${currentTotal + estimatedNewTokens}/${tpmLimit} TPM in 60s window. Preemptively routing to fallback.`);
-      return true;
-    }
-    return false;
+    return this.tpmPacer.isQuotaExceeded(modelId, estimatedNewTokens, tpmLimit);
   }
 
   recordTpmUsage(modelId: string, tokens: number) {
-    if (!tokens || tokens <= 0) return;
-    const now = Date.now();
-    const list = this.tpmWindow.get(modelId) || [];
-    list.push({ time: now, tokens });
-    this.tpmWindow.set(modelId, list);
+    this.tpmPacer.recordUsage(modelId, tokens);
   }
 
   /**
@@ -675,38 +663,16 @@ export class ModelManager {
    */
   async generate(prompt: string, options: any = { system: '', config: {}, modelOverride: null }) {
     const requestedId = this.normalizeModelId(options.modelOverride || this.activeModelId);
-    const candidateChain: string[] = [];
     const estimatedTokens = Math.ceil((prompt.length + (options.system || '').length) / 3.5);
 
-    // 1차 후보 (서킷 브레이커 & TPM 선제적 한도 검사)
-    if (!this.isCircuitOpen(requestedId) && !this.isTpmQuotaExceeded(requestedId, estimatedTokens)) {
-      candidateChain.push(requestedId);
-    } else {
-      logger.warn(`[ModelManager] Primary model [${requestedId}] is currently cooled down or at TPM limit. Skipping to fallbacks.`);
-    }
-
-    // 2차/3차 폴백 체인 구성
-    const configuredFallback = this.modelSettings[requestedId]?.fallback;
-    if (configuredFallback) {
-      const normFb = this.normalizeModelId(configuredFallback);
-      if (!candidateChain.includes(normFb) && !this.isCircuitOpen(normFb) && this.models.has(normFb)) {
-        candidateChain.push(normFb);
-      }
-    }
-
-    // 안전망 후보 (gemini-3.8-flash, gemma-4-31b, default)
-    const safetyHops = ['gemini-3.8-flash', 'gemma-4-31b', this.defaultModelId];
-    for (const hop of safetyHops) {
-      const normHop = this.normalizeModelId(hop);
-      if (!candidateChain.includes(normHop) && !this.isCircuitOpen(normHop) && this.models.has(normHop)) {
-        candidateChain.push(normHop);
-      }
-    }
-
-    if (candidateChain.length === 0) {
-      // 모든 서킷이 차단된 경우 최후 수단으로 기본 모델 강제 시도
-      candidateChain.push(this.defaultModelId);
-    }
+    const candidateChain = this.fallbackRouter.buildCandidateChain({
+      requestedId,
+      configuredFallback: this.modelSettings[requestedId]?.fallback,
+      defaultModelId: this.defaultModelId,
+      registeredModelIds: Array.from(this.models.keys()),
+      estimatedTokens,
+      normalizeModelId: (id) => this.normalizeModelId(id),
+    });
 
     let lastError: any = null;
     for (let i = 0; i < candidateChain.length; i++) {
@@ -735,28 +701,15 @@ export class ModelManager {
    */
   async generateStream(prompt: string, options: any = { system: '', config: {}, modelOverride: null, signal: null }, onChunk: any = null) {
     const requestedId = this.normalizeModelId(options.modelOverride || this.activeModelId);
-    const candidateChain: string[] = [];
-
-    if (!this.isCircuitOpen(requestedId)) {
-      candidateChain.push(requestedId);
-    }
-    const configuredFallback = this.modelSettings[requestedId]?.fallback;
-    if (configuredFallback) {
-      const normFb = this.normalizeModelId(configuredFallback);
-      if (!candidateChain.includes(normFb) && !this.isCircuitOpen(normFb) && this.models.has(normFb)) {
-        candidateChain.push(normFb);
-      }
-    }
-    const safetyHops = ['gemini-3.8-flash', 'gemma-4-31b', this.defaultModelId];
-    for (const hop of safetyHops) {
-      const normHop = this.normalizeModelId(hop);
-      if (!candidateChain.includes(normHop) && !this.isCircuitOpen(normHop) && this.models.has(normHop)) {
-        candidateChain.push(normHop);
-      }
-    }
-    if (candidateChain.length === 0) {
-      candidateChain.push(this.defaultModelId);
-    }
+    const estimatedTokens = Math.ceil((prompt.length + (options.system || '').length) / 3.5);
+    const candidateChain = this.fallbackRouter.buildCandidateChain({
+      requestedId,
+      configuredFallback: this.modelSettings[requestedId]?.fallback,
+      defaultModelId: this.defaultModelId,
+      registeredModelIds: Array.from(this.models.keys()),
+      estimatedTokens,
+      normalizeModelId: (id) => this.normalizeModelId(id),
+    });
 
     let lastError: any = null;
     for (let i = 0; i < candidateChain.length; i++) {
@@ -840,20 +793,11 @@ export class ModelManager {
   }
 
   _recordSuccess(modelId: string, durationMs: number) {
-    this.failureCounts.set(modelId, 0);
-    this.circuitCooldowns.delete(modelId);
-    logger.recordMetrics('turn_duration', durationMs);
+    this.circuitBreaker.recordSuccess(modelId, durationMs);
   }
 
   _recordFailure(modelId: string) {
-    const count = (this.failureCounts.get(modelId) || 0) + 1;
-    this.failureCounts.set(modelId, count);
-    if (count >= 2) {
-      const cooldownMs = 60000; // 60초 쿨다운
-      this.circuitCooldowns.set(modelId, Date.now() + cooldownMs);
-      logger.warn(`[ModelManager] Circuit Breaker OPEN: Model [${modelId}] failed ${count} consecutive times. Cooldown for ${cooldownMs / 1000}s.`);
-      logger.recordMetrics('circuit_breaker', 'OPEN');
-    }
+    this.circuitBreaker.recordFailure(modelId);
   }
 }
 

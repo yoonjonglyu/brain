@@ -10,6 +10,7 @@ export const TOKENS = {
   ContextBudgetManager: 'ContextBudgetManager',
   BrainEngine: 'BrainEngine',
   BrainRunner: 'BrainRunner',
+  AssistantEngine: 'AssistantEngine',
   CommandRegistry: 'CommandRegistry',
   EventBus: 'EventBus',
 } as const;
@@ -57,6 +58,11 @@ export class ServiceContainer {
     this.registerSingleton(TOKENS.BrainRunner, () => {
       const { BrainRunner } = require('../core/execution/runner');
       return BrainRunner.getInstance();
+    });
+    this.registerSingleton(TOKENS.AssistantEngine, () => {
+      const defaultAssistant = require('../core/tasks/assistant').default || require('../core/tasks/assistant');
+      const { AssistantEngine } = require('../core/tasks/assistant');
+      return AssistantEngine ? AssistantEngine.getInstance() : defaultAssistant;
     });
   }
 

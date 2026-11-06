@@ -46,6 +46,7 @@ async function runPluginTests() {
   console.log('   ✅ Plugin unloaded cleanly and removed from registry.');
 
   console.log('\n🎉 ALL PLUGIN SYSTEM TESTS PASSED CLEANLY!\n');
+  process.exit(0);
 }
 
 runPluginTests().catch((err) => {

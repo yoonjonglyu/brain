@@ -1,0 +1,327 @@
+// src/core/engine/response-dispatcher.ts
+// Single Responsibility: Action Type Dispatcher for Brain Engine
+// Handles: tool_call, final_response, partial_response, error_response, and no_action fallback
+
+import { randomUUID as uuidv4 } from 'crypto';
+import logger from '../../infra/log';
+import stateManager from '../../infra/state';
+import contextManager from '../context/context';
+import { escapeXml, ToolCallParsed } from '../../protocol/parser';
+import {
+  buildToolFeedbackXml,
+  buildPartialAckXml,
+  buildErrorRetryXml,
+  buildNoActionPromptXml,
+} from '../../protocol/builder';
+import type { StepContext, ActionDispatchResult } from './types';
+
+export class ResponseDispatcher {
+  private static instance: ResponseDispatcher | null = null;
+
+  public static getInstance(): ResponseDispatcher {
+    if (!ResponseDispatcher.instance) {
+      ResponseDispatcher.instance = new ResponseDispatcher();
+    }
+    return ResponseDispatcher.instance;
+  }
+
+  /**
+   * Tool Call Action Dispatcher (단일 및 다중/병렬 도구 호출 완전 지원)
+   */
+  async handleToolCall(
+    parsed: any,
+    rawOutput: string,
+    ctx: StepContext,
+    executeToolFn: (tc: any, session: any) => Promise<{ toolResult: any }>,
+    isReadOnlyShellCommandFn: (cmd: string) => boolean,
+    truncateHistoryFn: (text: string) => string
+  ): Promise<ActionDispatchResult> {
+    const rawToolCalls: ToolCallParsed[] = (parsed.tool_calls && parsed.tool_calls.length > 0)
+      ? parsed.tool_calls
+      : [parsed.tool_call];
+
+    const toolCalls = rawToolCalls.slice(0, 8); // 최대 동시 병렬 8개
+    const skillRegistry = require('../../agent-tools');
+
+    // 1. HITL Check & Read-only Shell Downgrade 검사
+    for (const tc of toolCalls) {
+      const meta = skillRegistry.getFunctionMetadata(tc.skill, tc.skillName);
+      let riskTier = meta ? (meta.riskTier ?? 1) : 1;
+
+      if (tc.skill === 'shell' && tc.skillName === 'executeCommandAsync' && tc.args?.command) {
+        if (isReadOnlyShellCommandFn(tc.args.command)) {
+          riskTier = 2;
+          logger.info(`[Engine] Read-only shell command "${tc.args.command}" downgraded to Tier 2 (auto-approved).`);
+        }
+      }
+
+      if (riskTier === 4 && !(tc as any).isApproved) {
+        logger.warn(`[Engine] Tier 4 Critical action detected: ${tc.skill}.${tc.skillName}. Triggering HITL interrupt.`);
+        const interruptId = uuidv4();
+        const interruptPayload = {
+          interruptId,
+          sessionId: ctx.session.sessionId,
+          status: 'interrupted',
+          riskTier: 4,
+          toolCall: tc,
+          securityAssessment: {
+            targetPath: tc.args?.filePath || tc.args?.dirPath || null,
+            command: tc.args?.command || null,
+            potentialRisk: `Critical risk action (Tier 4): ${tc.skill}.${tc.skillName} can alter or delete persistent system data.`,
+          },
+          timestamp: new Date().toISOString(),
+          state: {
+            iteration: ctx.iteration,
+            currentInput: ctx.currentInput,
+            currentHistory: ctx.currentHistory,
+            stats: ctx.stats,
+            rawOutput,
+          },
+        };
+
+        ctx.session.interrupted = interruptPayload;
+        try {
+          stateManager.saveSessionSync(ctx.session);
+        } catch (_) {}
+
+        logger.audit({
+          type: 'HITL_INTERRUPT_REQUIRED',
+          sessionId: ctx.session.sessionId,
+          interruptId,
+          skill: tc.skill,
+          skillName: tc.skillName,
+          args: tc.args,
+          riskTier: 4,
+        });
+
+        if (ctx.onProgress) {
+          ctx.onProgress({
+            type: 'interrupt',
+            skill: tc.skill,
+            skillName: tc.skillName,
+            message: `Paused for approval (${tc.skill}.${tc.skillName})`,
+          });
+        }
+
+        return {
+          action: 'return',
+          result: {
+            interrupted: true,
+            interruptId,
+            output: `⏸️ [HITL 승인 대기] Tier 4 고위험 작업 감지: ${tc.skill}.${tc.skillName}\n사용자 승인이 필요하여 세션 실행이 일시 동결되었습니다. (인터럽트 ID: ${interruptId})`,
+            interruptPayload,
+            stats: ctx.stats,
+            history: ctx.currentHistory,
+          },
+        };
+      }
+    }
+
+    logger.info(`[Engine] Executing ${toolCalls.length} tool call(s) in parallel (iter ${ctx.iteration + 1})`);
+    for (const tc of toolCalls) {
+      if (ctx.onProgress) {
+        ctx.onProgress({
+          type: 'tool_call',
+          skill: tc.skill,
+          skillName: tc.skillName,
+          args: tc.args,
+          message: `Executing ${tc.skill}.${tc.skillName}...`,
+        });
+      }
+    }
+
+    // 2. 병렬 실행 (Promise.all)
+    const executed = await Promise.all(
+      toolCalls.map(async (tc) => {
+        const execRes = await executeToolFn(tc, ctx.session);
+        return { tc, toolResult: execRes.toolResult };
+      })
+    );
+
+    // 3. 결과 종합 및 가드레일 / 서킷브레이커 검사
+    const allToolResults: any[] = [];
+    let pollingCircuitTriggered = false;
+    let pollingTaskId = 'unknown';
+
+    if (!ctx.session.context.layer) ctx.session.context.layer = {};
+    const wmList = Array.isArray(ctx.session.context.layer.working_memory?.item)
+      ? [...ctx.session.context.layer.working_memory.item]
+      : Array.isArray(ctx.session.context.layer.working_memory)
+        ? [...ctx.session.context.layer.working_memory]
+        : [];
+
+    for (const { tc, toolResult } of executed) {
+      allToolResults.push(toolResult);
+
+      const currentSig = `${tc.skill}.${tc.skillName}:${JSON.stringify(tc.args || {})}`;
+      if (!toolResult.success) {
+        if (ctx.toolGuardrailTracker.lastSignature === currentSig) {
+          ctx.toolGuardrailTracker.failureStreak++;
+        } else {
+          ctx.toolGuardrailTracker.lastSignature = currentSig;
+          ctx.toolGuardrailTracker.failureStreak = 1;
+        }
+      } else {
+        ctx.toolGuardrailTracker.failureStreak = 0;
+        ctx.toolGuardrailTracker.lastSignature = '';
+      }
+
+      // [Shell Polling Circuit Breaker]
+      if (
+        (tc.skill === 'shell' && tc.skillName === 'getTaskStatusAsync') ||
+        (tc.skill === 'task' && tc.skillName === 'getTaskAsync')
+      ) {
+        const isStillRunning =
+          toolResult.output &&
+          (toolResult.output.includes('"status": "running"') || toolResult.output.includes('"status":"running"'));
+        if (isStillRunning) {
+          ctx.toolGuardrailTracker.pollingCount = (ctx.toolGuardrailTracker.pollingCount || 0) + 1;
+          if (ctx.toolGuardrailTracker.pollingCount >= 3) {
+            pollingCircuitTriggered = true;
+            pollingTaskId = tc.args?.taskId || 'unknown';
+          }
+        } else {
+          ctx.toolGuardrailTracker.pollingCount = 0;
+        }
+      }
+
+      const summary = toolResult.summary || truncateHistoryFn(toolResult.output || toolResult.error || '');
+      if (ctx.onProgress) {
+        ctx.onProgress({
+          type: 'tool_result',
+          skill: tc.skill,
+          skillName: tc.skillName,
+          success: toolResult.success,
+          summary,
+          message: `Completed ${tc.skill}.${tc.skillName}`,
+        });
+      }
+
+      const stepBrief = `[Step ${ctx.iteration + 1}] ${tc.skill}.${tc.skillName} -> ${toolResult.success ? 'OK' : 'FAIL'}`;
+      if (!wmList.includes(stepBrief)) {
+        wmList.push(stepBrief);
+      }
+
+      const targetAsset = tc.args?.filePath || tc.args?.dirPath || tc.args?.path;
+      if (targetAsset && typeof targetAsset === 'string' && ctx.session.context.cache) {
+        if (!Array.isArray(ctx.session.context.cache.processedAssets)) {
+          ctx.session.context.cache.processedAssets = [];
+        }
+        if (!ctx.session.context.cache.processedAssets.includes(targetAsset)) {
+          ctx.session.context.cache.processedAssets.push(targetAsset);
+        }
+        if (toolResult.success && summary) {
+          if (!ctx.session.context.cache.findings || typeof ctx.session.context.cache.findings !== 'object') {
+            ctx.session.context.cache.findings = {};
+          }
+          if (!ctx.session.context.cache.findings[targetAsset]) {
+            ctx.session.context.cache.findings[targetAsset] = `${tc.skill}.${tc.skillName}: ${summary.substring(0, 120)}`;
+          }
+        }
+      }
+
+      ctx.currentHistory.push({
+        turn: ctx.currentHistory.length + 1,
+        input: `<tool_call skill="${escapeXml(tc.skill)}" skillName="${escapeXml(tc.skillName)}" />`,
+        output: `<tool_observation skill="${escapeXml(tc.skill)}" status="${toolResult.success ? 'success' : 'error'}">${escapeXml(summary)}</tool_observation>`,
+      });
+    }
+
+    ctx.session.context.layer.working_memory = { item: wmList.slice(-5) };
+
+    if (pollingCircuitTriggered) {
+      logger.warn(`[Engine] Polling circuit breaker triggered for task ${pollingTaskId}. Forcing final response.`);
+      return {
+        action: 'return',
+        result: {
+          output: `⏳ 작업이 백그라운드에서 계속 실행 중입니다 (태스크 ID: ${pollingTaskId}).\n시간이 오래 걸리는 작업이므로 매 턴 대기하지 않고 비동기로 진행합니다. 완료 후 상태를 확인하세요.`,
+          stats: ctx.stats,
+          history: ctx.currentHistory,
+        },
+      };
+    }
+
+    if (ctx.toolGuardrailTracker.failureStreak >= 4) {
+      logger.error(`[Engine] Tool guardrail hard stop: ${ctx.toolGuardrailTracker.lastSignature} failed 4 times consecutively.`);
+      return {
+        action: 'return',
+        result: {
+          error: new Error(`Tool loop hard-stopped: "${ctx.toolGuardrailTracker.lastSignature}" failed 4 times consecutively with identical arguments.`),
+          output: `❌ 실행 중단: 동일 도구 호출 실패가 4회 연속 발생하여 루프 가드레일이 작동했습니다.`,
+          stats: ctx.stats,
+          history: ctx.currentHistory,
+        },
+      };
+    }
+
+    const nextInput = buildToolFeedbackXml(allToolResults);
+    return {
+      action: 'continue',
+      nextInput,
+    };
+  }
+
+  /**
+   * Partial Response Action Dispatcher
+   */
+  handlePartialResponse(ctx: StepContext): ActionDispatchResult {
+    logger.info(`[Engine] Partial response (iter ${ctx.iteration})`);
+    if (ctx.onProgress) {
+      ctx.onProgress({ type: 'partial_response', message: 'Processing partial output...' });
+    }
+    return {
+      action: 'continue',
+      nextInput: buildPartialAckXml(),
+    };
+  }
+
+  /**
+   * Final Response Action Dispatcher
+   */
+  handleFinalResponse(
+    parsed: any,
+    ctx: StepContext,
+    formatOutputFn: (text: string) => string
+  ): ActionDispatchResult {
+    contextManager.clearTask(ctx.session);
+
+    if (ctx.onProgress) {
+      ctx.onProgress({ type: 'final_response', message: 'Finalizing response...' });
+    }
+    const output = formatOutputFn(parsed.final_response);
+    logger.info(`[Engine] Final response received after ${ctx.iteration + 1} iteration(s).`);
+    return {
+      action: 'return',
+      result: {
+        output,
+        stats: ctx.stats,
+        history: ctx.currentHistory,
+      },
+    };
+  }
+
+  /**
+   * Model Error Response Dispatcher
+   */
+  handleErrorResponse(parsed: any, ctx: StepContext): ActionDispatchResult {
+    logger.warn(`[Engine] Model error_response: ${parsed.error_response?.message}`);
+    return {
+      action: 'continue',
+      nextInput: buildErrorRetryXml(parsed.error_response),
+    };
+  }
+
+  /**
+   * No Action Tag Fallback Dispatcher
+   */
+  handleNoAction(ctx: StepContext): ActionDispatchResult {
+    logger.warn(`[Engine] No valid action tag in output (iter ${ctx.iteration}).`);
+    return {
+      action: 'continue',
+      nextInput: buildNoActionPromptXml(),
+    };
+  }
+}
+
+export const defaultDispatcher = ResponseDispatcher.getInstance();
+export default defaultDispatcher;

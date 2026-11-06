@@ -124,3 +124,4 @@ export const skillsHandler: SlashCommandHandler = {
     };
   },
 };
+
