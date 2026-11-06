@@ -15,6 +15,7 @@ import contextManager from '../core/context/context';
 import budgetManager from '../core/context/budget';
 import modelManager from '../models';
 import assistant from '../core/tasks/assistant';
+import agentBackend from './agent-backend';
 
 export class BrainServer {
   public port: number;
@@ -35,12 +36,18 @@ export class BrainServer {
     // 24/7 자율 비서 태스크 워커 기동
     assistant.startWorker(runner);
 
+    // AI 에이전트 백엔드 서브시스템 기동 (비동기 큐 워커 풀)
+    await agentBackend.start();
+
     this.server = http.createServer((req, res) => this.handleRequest(req, res));
+    agentBackend.attachWebSocket(this.server);
+
     this.server.listen(this.port, () => {
       logger.info(`🚀 [BrainServer] Web Dashboard & API Server live at: http://localhost:${this.port}`);
       console.log(`\n========================================================`);
       console.log(`🌐 Brain Agent Web Dashboard: http://localhost:${this.port}`);
       console.log(`📡 REST API & HITL Broker:    http://localhost:${this.port}/v1/`);
+      console.log(`⚡ Agent Async Queue & WS:     http://localhost:${this.port}/v1/agent/`);
       console.log(`🤖 24/7 Secretary Worker:     Running in background`);
       console.log(`========================================================\n`);
     });
@@ -55,6 +62,7 @@ export class BrainServer {
 
   stop(): void {
     assistant.stopWorker();
+    agentBackend.stop();
     if (this.server) {
       this.server.close();
       logger.info(`[BrainServer] Server stopped.`);
@@ -100,6 +108,12 @@ export class BrainServer {
     method: string,
     parsedUrl: url.UrlWithParsedQuery
   ): Promise<void> {
+    // ── AI Agent Backend Modular Subsystem (/v1/agent/*) ───────────────────
+    if (pathname.startsWith('/v1/agent/')) {
+      const handled = await agentBackend.handleHttp(req, res, pathname, method, parsedUrl);
+      if (handled) return;
+    }
+
     // GET /v1/health
     if (pathname === '/v1/health' && method === 'GET') {
       this.sendJson(res, 200, {
@@ -107,6 +121,7 @@ export class BrainServer {
         activeModel: modelManager.getActiveModelId(),
         models: Array.from(modelManager.models.keys()),
         profiles: runner.listProfiles().map((p: any) => p.profileId),
+        agentBackend: 'ready',
       });
       return;
     }
@@ -572,3 +587,5 @@ if (require.main === module) {
 
 export default BrainServer;
 module.exports = BrainServer;
+module.exports.BrainServer = BrainServer;
+module.exports.default = BrainServer;

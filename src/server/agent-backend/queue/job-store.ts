@@ -1,0 +1,165 @@
+// src/server/agent-backend/queue/job-store.ts
+// SQLite WAL Persistent Store for Agent Asynchronous Jobs
+
+import fs from 'fs';
+import path from 'path';
+import Database from 'better-sqlite3';
+import { PATHS } from '../../../infra/paths';
+import type { AgentJob, JobStatus, JobProgress, JobResult, JobInterrupt } from '../types';
+
+export class JobStore {
+  private static instance: JobStore | null = null;
+
+  public static getInstance(dbDir?: string): JobStore {
+    if (!JobStore.instance) {
+      JobStore.instance = new JobStore(dbDir);
+    }
+    return JobStore.instance;
+  }
+
+  private _dbDir: string;
+  private _db: Database.Database | null = null;
+
+  constructor(dbDir?: string) {
+    this._dbDir = dbDir || path.join(PATHS.data, 'backend');
+  }
+
+  public get db(): Database.Database {
+    if (!this._db) {
+      this._initDb();
+    }
+    return this._db!;
+  }
+
+  private _initDb(): void {
+    if (!fs.existsSync(this._dbDir)) {
+      fs.mkdirSync(this._dbDir, { recursive: true });
+    }
+    const dbPath = path.join(this._dbDir, 'agent_jobs.db');
+    this._db = new Database(dbPath);
+    this._db.pragma('journal_mode = WAL');
+    this._db.pragma('busy_timeout = 5000');
+    this._db.pragma('synchronous = NORMAL');
+
+    this._db.exec(`
+      CREATE TABLE IF NOT EXISTS agent_jobs (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        profile_id TEXT NOT NULL,
+        prompt TEXT NOT NULL,
+        status TEXT NOT NULL,
+        progress TEXT NOT NULL,
+        result TEXT,
+        interrupt TEXT,
+        created_at TEXT NOT NULL,
+        started_at TEXT,
+        finished_at TEXT,
+        metadata TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_jobs_status ON agent_jobs(status);
+      CREATE INDEX IF NOT EXISTS idx_jobs_tenant ON agent_jobs(tenant_id);
+      CREATE INDEX IF NOT EXISTS idx_jobs_session ON agent_jobs(session_id);
+      CREATE INDEX IF NOT EXISTS idx_jobs_created ON agent_jobs(created_at DESC);
+    `);
+  }
+
+  public saveJob(job: AgentJob): AgentJob {
+    const stmt = this.db.prepare(`
+      INSERT OR REPLACE INTO agent_jobs (
+        id, tenant_id, session_id, profile_id, prompt, status, progress, result, interrupt, created_at, started_at, finished_at, metadata
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    stmt.run(
+      job.id,
+      job.tenantId,
+      job.sessionId,
+      job.profileId,
+      job.prompt,
+      job.status,
+      JSON.stringify(job.progress),
+      job.result ? JSON.stringify(job.result) : null,
+      job.interrupt ? JSON.stringify(job.interrupt) : null,
+      job.createdAt,
+      job.startedAt,
+      job.finishedAt,
+      job.metadata ? JSON.stringify(job.metadata) : null
+    );
+
+    return job;
+  }
+
+  public getJob(id: string): AgentJob | null {
+    const row = this.db.prepare('SELECT * FROM agent_jobs WHERE id = ?').get(id) as any;
+    if (!row) return null;
+    return this._mapRowToJob(row);
+  }
+
+  public listJobs(filter?: {
+    tenantId?: string;
+    sessionId?: string;
+    status?: JobStatus;
+    limit?: number;
+  }): AgentJob[] {
+    let sql = 'SELECT * FROM agent_jobs WHERE 1=1';
+    const params: any[] = [];
+
+    if (filter?.tenantId) {
+      sql += ' AND tenant_id = ?';
+      params.push(filter.tenantId);
+    }
+    if (filter?.sessionId) {
+      sql += ' AND session_id = ?';
+      params.push(filter.sessionId);
+    }
+    if (filter?.status) {
+      sql += ' AND status = ?';
+      params.push(filter.status);
+    }
+
+    sql += ' ORDER BY created_at DESC';
+    if (filter?.limit) {
+      sql += ' LIMIT ?';
+      params.push(filter.limit);
+    }
+
+    const rows = this.db.prepare(sql).all(...params) as any[];
+    return rows.map((r) => this._mapRowToJob(r));
+  }
+
+  public deleteJob(id: string): boolean {
+    const res = this.db.prepare('DELETE FROM agent_jobs WHERE id = ?').run(id);
+    return res.changes > 0;
+  }
+
+  private _mapRowToJob(row: any): AgentJob {
+    return {
+      id: row.id,
+      tenantId: row.tenant_id,
+      sessionId: row.session_id,
+      profileId: row.profile_id,
+      prompt: row.prompt,
+      status: row.status as JobStatus,
+      progress: JSON.parse(row.progress),
+      result: row.result ? JSON.parse(row.result) : null,
+      interrupt: row.interrupt ? JSON.parse(row.interrupt) : null,
+      createdAt: row.created_at,
+      startedAt: row.started_at,
+      finishedAt: row.finished_at,
+      metadata: row.metadata ? JSON.parse(row.metadata) : {},
+    };
+  }
+
+  public close(): void {
+    if (this._db) {
+      try {
+        this._db.close();
+      } catch (_) {}
+      this._db = null;
+    }
+  }
+}
+
+export default JobStore;

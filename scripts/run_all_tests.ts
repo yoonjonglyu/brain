@@ -45,7 +45,7 @@ if (fs.existsSync(configProfilesDir)) {
 
 // Legacy JSON seeding removed: SQLite WAL engines (tasks.db, profiles.db, chronicle.db, sessions.db, domain_library.db, gates.db) initialize schemas automatically.
 
-// 3. Define the full comprehensive test suites (28 suites, 100% repository coverage)
+// 3. Define the full comprehensive test suites (33 suites, 100% repository coverage)
 const TEST_SUITES = [
   { name: 'Autonomous Growth Loop', file: 'tests/test_autonomous_growth.js' },
   { name: 'Skill Package Installer', file: 'tests/test_skill_installer.js' },
@@ -79,6 +79,7 @@ const TEST_SUITES = [
   { name: 'Command Registry & Domain Routing', file: 'tests/test_command_registry.ts' },
   { name: 'Engine Loop Characterization & Normalization', file: 'tests/test_engine_characterization.ts' },
   { name: 'Plugin Loader & Package Integration', file: 'tests/test_plugin_loader.ts' },
+  { name: 'Production AI Agent Backend Subsystem', file: 'tests/test_agent_backend.ts' },
 ];
 
 let failedCount = 0;

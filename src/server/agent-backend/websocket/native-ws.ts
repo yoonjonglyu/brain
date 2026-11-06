@@ -1,0 +1,325 @@
+// src/server/agent-backend/websocket/native-ws.ts
+// Zero-Dependency RFC 6455 Bi-directional WebSocket Gateway
+
+import http from 'http';
+import net from 'net';
+import crypto from 'crypto';
+import { EventEmitter } from 'events';
+import { JobQueue } from '../queue/job-queue';
+import { JobWorkerPool } from '../queue/job-worker';
+import { TenantStore } from '../tenant/tenant-store';
+import type { WsClientMessage, WsServerMessage, JobEvent } from '../types';
+
+export class WsConnection extends EventEmitter {
+  public socket: net.Socket;
+  public id: string;
+  private buffer: Buffer = Buffer.alloc(0);
+
+  constructor(socket: net.Socket) {
+    super();
+    this.socket = socket;
+    this.id = `ws_${crypto.randomBytes(6).toString('hex')}`;
+
+    this.socket.on('data', (chunk) => this._handleData(chunk));
+    this.socket.on('close', () => this.emit('close'));
+    this.socket.on('error', (err) => this.emit('error', err));
+  }
+
+  public send(msg: WsServerMessage): void {
+    const jsonStr = JSON.stringify(msg);
+    const payload = Buffer.from(jsonStr, 'utf8');
+    const frame = this._encodeFrame(payload, 0x01); // 0x01 = text frame
+    if (!this.socket.destroyed) {
+      this.socket.write(frame);
+    }
+  }
+
+  public ping(): void {
+    const frame = this._encodeFrame(Buffer.alloc(0), 0x09); // 0x09 = ping
+    if (!this.socket.destroyed) {
+      this.socket.write(frame);
+    }
+  }
+
+  public close(): void {
+    const frame = this._encodeFrame(Buffer.alloc(0), 0x08); // 0x08 = close
+    if (!this.socket.destroyed) {
+      this.socket.write(frame);
+      this.socket.end();
+    }
+  }
+
+  private _encodeFrame(payload: Buffer, opcode: number): Buffer {
+    const len = payload.length;
+    let header: Buffer;
+
+    if (len < 126) {
+      header = Buffer.alloc(2);
+      header[0] = 0x80 | (opcode & 0x0f); // FIN + opcode
+      header[1] = len; // Mask = 0
+    } else if (len < 65536) {
+      header = Buffer.alloc(4);
+      header[0] = 0x80 | (opcode & 0x0f);
+      header[1] = 126;
+      header.writeUInt16BE(len, 2);
+    } else {
+      header = Buffer.alloc(10);
+      header[0] = 0x80 | (opcode & 0x0f);
+      header[1] = 127;
+      header.writeBigUInt64BE(BigInt(len), 2);
+    }
+
+    return Buffer.concat([header, payload]);
+  }
+
+  private _handleData(chunk: Buffer): void {
+    this.buffer = Buffer.concat([this.buffer, chunk]);
+
+    while (this.buffer.length >= 2) {
+      const firstByte = this.buffer[0];
+      const secondByte = this.buffer[1];
+
+      const opcode = firstByte & 0x0f;
+      const isMasked = (secondByte & 0x80) !== 0;
+      let payloadLen = secondByte & 0x7f;
+      let offset = 2;
+
+      if (payloadLen === 126) {
+        if (this.buffer.length < 4) break;
+        payloadLen = this.buffer.readUInt16BE(2);
+        offset = 4;
+      } else if (payloadLen === 127) {
+        if (this.buffer.length < 10) break;
+        payloadLen = Number(this.buffer.readBigUInt64BE(2));
+        offset = 10;
+      }
+
+      let maskKey: Buffer | null = null;
+      if (isMasked) {
+        if (this.buffer.length < offset + 4) break;
+        maskKey = this.buffer.subarray(offset, offset + 4);
+        offset += 4;
+      }
+
+      if (this.buffer.length < offset + payloadLen) break;
+
+      const rawPayload = this.buffer.subarray(offset, offset + payloadLen);
+      this.buffer = this.buffer.subarray(offset + payloadLen);
+
+      const unmasked = Buffer.alloc(payloadLen);
+      if (isMasked && maskKey) {
+        for (let i = 0; i < payloadLen; i++) {
+          unmasked[i] = rawPayload[i] ^ maskKey[i % 4];
+        }
+      } else {
+        rawPayload.copy(unmasked);
+      }
+
+      // Handle Opcode
+      if (opcode === 0x08) {
+        // Close frame
+        this.close();
+        break;
+      } else if (opcode === 0x09) {
+        // Ping frame -> respond Pong (0x0A)
+        const pongFrame = this._encodeFrame(unmasked, 0x0a);
+        this.socket.write(pongFrame);
+      } else if (opcode === 0x01) {
+        // Text frame
+        const text = unmasked.toString('utf8');
+        try {
+          const parsed = JSON.parse(text);
+          this.emit('message', parsed);
+        } catch (_) {
+          this.emit('error', new Error('Invalid JSON frame received'));
+        }
+      }
+    }
+  }
+}
+
+export class AgentWebSocketGateway {
+  private static instance: AgentWebSocketGateway | null = null;
+
+  public static getInstance(
+    queue?: JobQueue,
+    workerPool?: JobWorkerPool,
+    tenantStore?: TenantStore
+  ): AgentWebSocketGateway {
+    if (!AgentWebSocketGateway.instance) {
+      AgentWebSocketGateway.instance = new AgentWebSocketGateway(queue, workerPool, tenantStore);
+    }
+    return AgentWebSocketGateway.instance;
+  }
+
+  private queue: JobQueue;
+  private workerPool: JobWorkerPool;
+  private tenantStore: TenantStore;
+  private connections: Map<string, WsConnection> = new Map();
+  private clientSubscriptions: Map<string, Set<() => void>> = new Map();
+
+  constructor(
+    queue?: JobQueue,
+    workerPool?: JobWorkerPool,
+    tenantStore?: TenantStore
+  ) {
+    this.queue = queue || JobQueue.getInstance();
+    this.workerPool = workerPool || JobWorkerPool.getInstance();
+    this.tenantStore = tenantStore || TenantStore.getInstance();
+  }
+
+  public attach(server: http.Server): void {
+    server.on('upgrade', (req, socket, head) => {
+      this.handleUpgrade(req, socket as net.Socket, head);
+    });
+  }
+
+  public handleUpgrade(req: http.IncomingMessage, socket: net.Socket, head: Buffer): void {
+    const url = req.url || '';
+    if (!url.startsWith('/v1/agent/ws') && !url.startsWith('/ws')) {
+      socket.destroy();
+      return;
+    }
+
+    const key = req.headers['sec-websocket-key'];
+    if (!key) {
+      socket.destroy();
+      return;
+    }
+
+    // RFC 6455 Handshake
+    const acceptKey = crypto
+      .createHash('sha1')
+      .update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
+      .digest('base64');
+
+    const responseHeaders = [
+      'HTTP/1.1 101 Switching Protocols',
+      'Upgrade: websocket',
+      'Connection: Upgrade',
+      `Sec-WebSocket-Accept: ${acceptKey}`,
+      '\r\n',
+    ];
+
+    socket.write(responseHeaders.join('\r\n'));
+
+    const conn = new WsConnection(socket);
+    this.connections.set(conn.id, conn);
+    this.clientSubscriptions.set(conn.id, new Set());
+
+    conn.on('message', (msg: WsClientMessage) => this.handleClientMessage(conn, msg));
+    conn.on('close', () => {
+      // Unsubscribe all listeners
+      const unsubs = this.clientSubscriptions.get(conn.id);
+      if (unsubs) {
+        for (const unsub of unsubs) unsub();
+      }
+      this.clientSubscriptions.delete(conn.id);
+      this.connections.delete(conn.id);
+    });
+  }
+
+  private async handleClientMessage(conn: WsConnection, msg: WsClientMessage): Promise<void> {
+    if (msg.action === 'ping') {
+      conn.send({ event: 'pong', timestamp: new Date().toISOString() });
+      return;
+    }
+
+    // Resolve tenant
+    let tenantId = 'tenant_default';
+    if (msg.token) {
+      const verified = this.tenantStore.verifyApiKey(msg.token);
+      if (verified) {
+        tenantId = verified.tenant.tenantId;
+      }
+    }
+
+    if (msg.action === 'chat') {
+      if (!msg.prompt) {
+        conn.send({ event: 'error', data: 'Prompt is required for chat action', timestamp: new Date().toISOString() });
+        return;
+      }
+
+      const job = this.queue.enqueueJob({
+        tenantId,
+        sessionId: msg.sessionId,
+        profileId: msg.profileId || 'developer',
+        prompt: msg.prompt,
+      });
+
+      conn.send({
+        event: 'job:queued',
+        jobId: job.id,
+        data: { job },
+        timestamp: new Date().toISOString(),
+      });
+
+      this.subscribeClientToJob(conn, job.id);
+      return;
+    }
+
+    if (msg.action === 'subscribe' && msg.jobId) {
+      this.subscribeClientToJob(conn, msg.jobId);
+      return;
+    }
+
+    if (msg.action === 'approve' && msg.jobId && msg.interruptId) {
+      const success = await this.workerPool.approveJob(msg.jobId, msg.interruptId);
+      conn.send({
+        event: 'job:resumed',
+        jobId: msg.jobId,
+        data: { approved: success },
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+
+    if (msg.action === 'reject' && msg.jobId && msg.interruptId) {
+      const success = await this.workerPool.rejectJob(msg.jobId, msg.interruptId, msg.reason);
+      conn.send({
+        event: 'job:cancelled',
+        jobId: msg.jobId,
+        data: { rejected: success },
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+
+    if (msg.action === 'cancel' && msg.jobId) {
+      const cancelled = this.queue.cancelJob(msg.jobId);
+      conn.send({
+        event: 'job:cancelled',
+        jobId: msg.jobId,
+        data: { job: cancelled },
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+  }
+
+  private subscribeClientToJob(conn: WsConnection, jobId: string): void {
+    const unsub = this.queue.subscribe(jobId, (event: JobEvent) => {
+      conn.send({
+        event: event.type as any,
+        jobId: event.jobId,
+        data: event.payload,
+        timestamp: event.timestamp,
+      });
+    });
+
+    const set = this.clientSubscriptions.get(conn.id);
+    if (set) {
+      set.add(unsub);
+    }
+  }
+
+  public closeAll(): void {
+    for (const conn of this.connections.values()) {
+      conn.close();
+    }
+    this.connections.clear();
+    this.clientSubscriptions.clear();
+  }
+}
+
+export default AgentWebSocketGateway;

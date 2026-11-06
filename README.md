@@ -50,6 +50,7 @@
 | **Multi-Vendor LLM Mesh & Resilient Routing** | First-class unified routing across Google GenAI (Gemma 4, Gemini 2.5), OpenRouter, OpenAI, NVIDIA NIM, and local offline Ollama endpoints with automatic fallbacks, TPM pacing, and circuit breakers. |
 | **SQLite WAL Multi-Process Concurrency** | Dedicated high-concurrency storage engines (`tasks.db`, `profiles.db`, `chronicle.db`, `domain_library.db`, `gates.db`) for lock-free simultaneous multi-process operations. |
 | **HITL Security Tiering** | 4-tier risk classification (Tier 1 Safe Read $\rightarrow$ Tier 4 Destructive Mutation) with human-in-the-loop session freezing and cryptographic approval broker. |
+| **Modular AI Agent Backend Subsystem** | Multi-tenant auth (`bk_live_...`), token quotas, sliding-window rate limiting, SQLite WAL async job queue (`agent_jobs.db`), real-time SSE event streams, native RFC 6455 WebSocket gateway (`/v1/agent/ws`), and Langfuse/OTel telemetry. |
 | **24/7 Autonomous Secretary & CronScheduler** | Background worker with persistent SQLite priority queue (`tasks.db`), automatic scheduled cron jobs, and Markdown briefing generation. |
 | **Modern Web Dashboard** | Dark-glassmorphic Single Page Application (`http://localhost:3199`) with real-time SSE streaming, model switching, and HITL interactive modals. |
 
@@ -274,7 +275,9 @@ brain/
 │   ├── prompts/            # JIT PromptBook & XML context assembly
 │   ├── protocol/           # XML builder, parser & response validators
 │   └── server/             # HTTP REST API, SSE streaming & Web Dashboard SPA
-├── tests/                  # Dedicated Hermetic Verification Suites (32 test suites)
+│       ├── agent-backend/  # Multi-tenant Auth, Async Job Queue, Telemetry & WebSocket Gateway
+│       └── web/            # Dark-glassmorphic Single Page Application
+├── tests/                  # Dedicated Hermetic Verification Suites (33 test suites)
 ├── types/                  # Root Global TypeScript Type Definitions (.d.ts)
 ├── Dockerfile              # Multi-stage lightweight container build
 ├── docker-compose.yml      # Multi-service composition (Web + Gateway)
@@ -353,6 +356,17 @@ Brain includes a built-in dark-glassmorphic Web Dashboard served at `http://loca
   - `GET /v1/harness2/status` / `GET /v1/harness2/domains` / `POST /v1/harness2/reflect`: Harness² domain library.
   - `POST /v1/projects/decompose`: Decompose complex goals into sequenced milestones.
   - `GET /v1/gateway/status` & `GET /v1/gateway/gates`: Ingress gateway and deployment gates.
+  - **Modular AI Agent Backend Subsystem Endpoints (`/v1/agent/*`)**:
+    - `POST /v1/agent/jobs`: Enqueue an asynchronous agent turn. Returns `{ jobId, status: "queued", eventStreamUrl }`.
+    - `GET /v1/agent/jobs`: Query background jobs with status & tenant filter.
+    - `GET /v1/agent/jobs/:id`: Inspect real-time job progress, thoughts, and outputs.
+    - `GET /v1/agent/jobs/:id/events`: Real-time Server-Sent Events (SSE) live stream for background jobs.
+    - `POST /v1/agent/jobs/:id/cancel`: Cancel an active or queued job.
+    - `POST /v1/agent/jobs/:id/approve` / `POST /v1/agent/jobs/:id/reject`: HITL approval broker for asynchronous jobs.
+    - `GET /v1/agent/tenants` & `POST /v1/agent/tenants`: Multi-tenant organization and quota management.
+    - `POST /v1/agent/tenants/:id/keys`: Generate cryptographically secure API keys (`bk_live_...`).
+    - `GET /v1/agent/traces` & `GET /v1/agent/traces/:id`: Query distributed telemetry traces (supports `?format=langfuse`).
+    - `WS /v1/agent/ws`: Native RFC 6455 bi-directional WebSocket gateway for interactive streaming and instant HITL.
 
 ---
 
@@ -374,7 +388,7 @@ All system configurations are strictly isolated and follow a multi-stage overrid
 
 ## 🧪 Testing & Quality Assurance
 
-Brain maintains a 100% test pass rate across all 32 hermetic test suites with strict sandbox isolation:
+Brain maintains a 100% test pass rate across all 33 hermetic test suites with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)

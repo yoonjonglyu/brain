@@ -411,6 +411,26 @@ flowchart TD
 
 ---
 
+### 3.20 Production AI Agent Backend Subsystem (`src/server/agent-backend/`)
+Brain Harness를 멀티테넌트 B2B/B2C SaaS형 프로덕션 에이전트 백엔드 서버로 즉시 구동할 수 있도록 설계된 모듈형 엔터프라이즈 하위 시스템입니다:
+* **멀티 테넌시 및 인증/보안 거버넌스 (`src/server/agent-backend/tenant/`)**:
+  - **`TenantStore`**: `data/backend/tenants.db` (SQLite WAL) 기반 테넌트 등록, API 키(`bk_live_...`) 안전 발급(SHA-256 단방향 암호화 해싱 저장), 분당 요청 수(RPM) 슬라이딩 윈도우 레이트 리미팅, 테넌트별 월간 토큰 쿼터 추적.
+  - **`AuthMiddleware`**: `Authorization: Bearer <token>`, `X-API-Key`, `X-Tenant-ID` 다중 인증 지원. 로컬 개발 환경(`BRAIN_REQUIRE_AUTH=false`)에서는 기본 시스템 테넌트로 자동 우회되어 기존 CLI/웹 대시보드와 100% 호환.
+* **내구성 비동기 작업 큐 및 워커 풀 (`src/server/agent-backend/queue/`)**:
+  - **`JobStore`**: `data/backend/agent_jobs.db` (SQLite WAL) 기반 비동기 에이전트 작업(`AgentJob`) 상태 영속화 (`queued` $\rightarrow$ `running` $\rightarrow$ `awaiting_approval` $\rightarrow$ `completed` / `failed` / `cancelled`).
+  - **`JobQueue`**: 이벤트 기반 인메모리 Pub/Sub 및 영속 스토어 통합 큐.
+  - **`JobWorkerPool`**: 설정 가능한 최대 동시성(기본 5개 동시 실행) 워커 풀. `BrainRunner`를 통해 에이전트 루프를 백그라운드 구동하며, 실시간 사고 과정(`thinking`), 도구 호출(`tool_call`), 결과(`tool_result`)를 실시간 이벤트로 스트리밍. Tier 4 고위험 작업 발생 시 상태를 `awaiting_approval`로 전이하고 세션을 안전하게 동결.
+* **분산 관측성 및 텔레메트리 트레이싱 (`src/server/agent-backend/telemetry/`)**:
+  - **`AgentTracer`**: `data/backend/traces.db` (SQLite WAL) 기반 분산 트레이스 및 스팬(`Span`) 계층 기록 (LLM 생성, 도구 실행, 샌드박스, 컨텍스트 축약). 소요 시간(ms), 입출력 토큰, 추정 비용(USD)을 정밀 산출하며 **Langfuse Ingestion** 및 **OpenTelemetry** 표준 규격 내보내기 지원.
+* **무의존성 양방향 WebSocket 게이트웨이 (`src/server/agent-backend/websocket/`)**:
+  - **`AgentWebSocketGateway`**: 외부 무거운 npm 라이브러리(`ws` 등) 없이 순수 Node.js 내장 모듈(`crypto`, `net`)만으로 구현된 RFC 6455 웹소켓 서버 (`/v1/agent/ws` / `/ws`). 실시간 양방향 프롬프트 제출, 사고 스트림 수신, HITL 원클릭 승인/거절 지원.
+* **클라우드/원격 샌드박스 드라이버 (`src/core/sandbox/drivers/cloud-driver.ts`)**:
+  - E2B, Modal, Firecracker 등 원격 마이크로VM 또는 웹훅 기반 컨테이너 샌드박스를 연동할 수 있는 표준 플러그형 드라이버.
+* **엔드포인트 연동 (`/v1/agent/*`)**:
+  - `POST /v1/agent/jobs`, `GET /v1/agent/jobs/:id/events` (SSE 스트림), `POST /v1/agent/jobs/:id/approve`, `GET /v1/agent/traces`, `GET /v1/agent/tenants` 등 완전한 비동기 REST API 제공.
+
+---
+
 ## 4. Brain Agent XML Protocol v2.3.0 규격 및 100% XML 송수신 아키텍처
 
 Brain Harness는 모든 상호작용(시스템 프롬프트, 도구 선언, 유저 요청, 피드백, 자가 교정, 계획 수립)을 **100% 순수 XML 규격**으로 통제합니다.

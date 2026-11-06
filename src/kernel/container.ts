@@ -13,6 +13,7 @@ export const TOKENS = {
   AssistantEngine: 'AssistantEngine',
   CommandRegistry: 'CommandRegistry',
   EventBus: 'EventBus',
+  AgentBackend: 'AgentBackend',
 } as const;
 
 export class ServiceContainer {
@@ -63,6 +64,10 @@ export class ServiceContainer {
       const defaultAssistant = require('../core/tasks/assistant').default || require('../core/tasks/assistant');
       const { AssistantEngine } = require('../core/tasks/assistant');
       return AssistantEngine ? AssistantEngine.getInstance() : defaultAssistant;
+    });
+    this.registerSingleton(TOKENS.AgentBackend, () => {
+      const { AgentBackend } = require('../server/agent-backend');
+      return AgentBackend.getInstance();
     });
   }
 
