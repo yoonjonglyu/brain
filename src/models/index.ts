@@ -27,6 +27,9 @@ export class ModelManager {
   public stages: Record<string, string>;
   public specialized: Record<string, string>;
   public endpoints: Record<string, any>;
+  public presets: any[];
+  public pipelinePresets: any[];
+  public safetyFallbackChain: string[];
   public lastUsage: any;
   public circuitBreaker: CircuitBreaker;
   public tpmPacer: TpmPacer;
@@ -54,6 +57,9 @@ export class ModelManager {
     this.stages = {};
     this.specialized = {};
     this.endpoints = {};
+    this.presets = [];
+    this.pipelinePresets = [];
+    this.safetyFallbackChain = [];
     this.init();
   }
 
@@ -74,6 +80,9 @@ export class ModelManager {
         blender: 'gemma-4-26b',
       };
       this.endpoints = registry.endpoints || {};
+      this.presets = Array.isArray(registry.presets) && registry.presets.length > 0 ? registry.presets : [];
+      this.pipelinePresets = Array.isArray(registry.pipelinePresets) && registry.pipelinePresets.length > 0 ? registry.pipelinePresets : [];
+      this.safetyFallbackChain = Array.isArray(registry.safetyFallbackChain) && registry.safetyFallbackChain.length > 0 ? registry.safetyFallbackChain : ['gemini-3.8-flash', 'gemma-4-31b'];
 
       (Object.entries(registry.models || {}) as [string, any][]).forEach(([id, settings]: [string, any]) => {
         try {
@@ -136,6 +145,9 @@ export class ModelManager {
           blender: 'gemma-4-26b',
         },
         endpoints: this.endpoints || {},
+        safetyFallbackChain: this.safetyFallbackChain,
+        presets: this.presets,
+        pipelinePresets: this.pipelinePresets,
         models: persistentModels,
       };
 
@@ -219,6 +231,9 @@ export class ModelManager {
   }
 
   getPresets() {
+    if (Array.isArray(this.presets) && this.presets.length > 0) {
+      return this.presets;
+    }
     return [
       {
         id: 'gemma-4-26b',
@@ -379,6 +394,9 @@ export class ModelManager {
   }
 
   getPipelinePresets() {
+    if (Array.isArray(this.pipelinePresets) && this.pipelinePresets.length > 0) {
+      return this.pipelinePresets;
+    }
     return [
       {
         id: 'balanced',
@@ -672,6 +690,7 @@ export class ModelManager {
       registeredModelIds: Array.from(this.models.keys()),
       estimatedTokens,
       normalizeModelId: (id) => this.normalizeModelId(id),
+      safetyHops: this.safetyFallbackChain,
     });
 
     let lastError: any = null;
@@ -709,6 +728,7 @@ export class ModelManager {
       registeredModelIds: Array.from(this.models.keys()),
       estimatedTokens,
       normalizeModelId: (id) => this.normalizeModelId(id),
+      safetyHops: this.safetyFallbackChain,
     });
 
     let lastError: any = null;

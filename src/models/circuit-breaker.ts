@@ -2,6 +2,7 @@
 // Single Responsibility: Circuit Breaker for Model Availability & Fault Isolation
 
 import logger from '../infra/log';
+import configManager from '../infra/config';
 
 export interface CircuitBreakerConfig {
   maxFailures?: number;
@@ -14,9 +15,16 @@ export class CircuitBreaker {
   private _maxFailures: number;
   private _cooldownMs: number;
 
-  constructor(config?: CircuitBreakerConfig) {
-    this._maxFailures = config?.maxFailures ?? 2;
-    this._cooldownMs = config?.cooldownMs ?? 60000; // 60초 기본 쿨다운
+  constructor(cfg?: CircuitBreakerConfig) {
+    const configuredThreshold = (configManager as any)?.get
+      ? (configManager as any).get('harness.circuitBreakerThreshold', 3)
+      : 3;
+    const configuredCooldown = (configManager as any)?.get
+      ? (configManager as any).get('harness.circuitBreakerCooldownMs', 60000)
+      : 60000;
+
+    this._maxFailures = cfg?.maxFailures ?? configuredThreshold ?? 3;
+    this._cooldownMs = cfg?.cooldownMs ?? configuredCooldown ?? 60000;
   }
 
   get failureCounts(): Map<string, number> {

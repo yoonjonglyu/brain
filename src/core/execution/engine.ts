@@ -1,5 +1,5 @@
 // core/engine.ts
-// Brain Agent XML Protocol v2.0.0 — 루프 제어자 (Loop Controller)
+// Brain Agent XML Protocol v2.3.0 — 루프 제어자 (Loop Controller)
 // 책임: Reasoning → Action → Observation 루프 제어만
 // XML 빌드: protocol/builder.js 위임
 // 컨텍스트 관리: core/context.js 위임
@@ -7,26 +7,17 @@
 
 import { randomUUID as uuidv4 } from 'crypto';
 import logger from '../../infra/log';
-import harness, { HarnessGuardrailError } from '../../harness';
-import cacheManager from '../../infra/cache';
 import contextManager from '../context/context';
-import { validate } from '../../protocol/validator';
-import { detectActionType, escapeXml, ToolCallParsed } from '../../protocol/parser';
-import {
-  buildToolFeedbackXml,
-  buildCorrectionPromptXml,
-  buildNoActionPromptXml,
-  buildPartialAckXml,
-  buildErrorRetryXml,
-  buildStepExecutionXml,
-} from '../../protocol/builder';
-import artifactManager from '../memory/artifact-manager';
+import { escapeXml } from '../../protocol/parser';
+import { buildToolFeedbackXml } from '../../protocol/builder';
 import orchestrator from '../skills/orchestrator';
 import FlagParser from '../utils/flag-parser';
-import outputInterceptor, { isSafetyRefusal, generateCharacterSoftLanding } from '../../guards/output-interceptor';
 import agentLoop from '../engine/agent-loop';
 import planCoordinator from '../engine/plan-coordinator';
+import { isReadOnlyShellCommand } from '../../guards/shell-guard';
+import config from '../../infra/config';
 import type { Session, EngineResult, ExecutionStats } from 'types';
+import type { PlanStepParsed } from '../engine/types';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const skillRegistry = require('../../agent-tools');
@@ -37,7 +28,7 @@ const pathGuard = require('../../guards/path-guard');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const modelManager = require('../../models');
 
-const MAX_ITERATIONS = 20;
+export { isReadOnlyShellCommand };
 
 export type ProgressCallback = (evt: {
   type: string;
@@ -45,51 +36,7 @@ export type ProgressCallback = (evt: {
   [key: string]: any;
 }) => void;
 
-export interface PlanStepParsed {
-  id: string;
-  description: string;
-  goal?: string;
-  title?: string;
-}
-
-/**
- * 무인 크론 및 읽기 전용 쉘 명령어 판별 (Tier 2 다운그레이드로 자동 수행)
- * git log, git status, git diff, ls, dir, cat, grep 등
- */
-export function isReadOnlyShellCommand(command: string): boolean {
-  if (!command || typeof command !== 'string') return false;
-  const trimmed = command.trim();
-  if (!trimmed) return false;
-
-  // 파일 리다이렉션 쓰기 차단 (>, >>)
-  if (/[>|&]{3,}|>|>>/.test(trimmed)) return false;
-
-  // 서브쉘 임의 실행 방지
-  if (/`|\$\(/.test(trimmed)) return false;
-
-  // 파이프라인 분할
-  const stages = trimmed.split('|').map((s) => s.trim()).filter(Boolean);
-
-  const readOnlyPrefixes = [
-    // git 읽기 전용 서브커맨드
-    /^git\s+(log|status|diff|show|branch(\s+--list|\s+-a|\s+-r)?|tag(\s+-l|\s+--list)?|rev-parse|describe)/i,
-    // 안전한 디렉터리/파일 조회 및 텍스트 필터 도구
-    /^(ls|dir|cat|type|head|tail|wc|grep|findstr|find\s+-name|pwd|whoami)\b/i,
-  ];
-
-  // 변경을 가하는 위험 git 플래그/명령어 차단
-  const disallowedGitArgs = /\b(-d|-D|-m|-M|--delete|checkout|reset|clean|push|pull|fetch|commit|merge|rebase|stash|rm|mv|apply)\b/i;
-
-  for (const stage of stages) {
-    const isStageReadOnly = readOnlyPrefixes.some((regex) => regex.test(stage));
-    if (!isStageReadOnly) return false;
-    if (stage.startsWith('git') && disallowedGitArgs.test(stage)) {
-      return false;
-    }
-  }
-
-  return true;
-}
+export { PlanStepParsed };
 
 export class BrainEngine {
   private static instance: BrainEngine | null = null;
@@ -459,7 +406,7 @@ export class BrainEngine {
    * 소형 모델이 자주 혼동하는 스킬/함수 명칭을 올바른 대상으로 자동 교정합니다.
    */
   _redirectToolCall(skill: string, skillName: string, args: Record<string, any>): { skill: string; skillName: string; args: Record<string, any> } | null {
-    // 1. task 스킬에서 shell 백그라운드 태스크 함수를 호출한 경우
+    // 1. task -> shell
     if (skill === 'task') {
       if (skillName === 'getTaskStatusAsync' || skillName === 'getTaskOutputAsync' || skillName === 'killTaskAsync') {
         return { skill: 'shell', skillName, args };
@@ -469,7 +416,7 @@ export class BrainEngine {
       }
     }
 
-    // 2. shell 스킬에서 assistant 백그라운드 태스크 함수를 호출한 경우
+    // 2. shell -> task
     if (skill === 'shell') {
       if (skillName === 'enqueueTaskAsync') {
         return { skill: 'task', skillName: 'enqueueTaskAsync', args };
@@ -482,7 +429,7 @@ export class BrainEngine {
       }
     }
 
-    // 3. file 스킬 오타 교정
+    // 3. file typos
     if (skill === 'file') {
       if (skillName === 'searchFilesAsync' || skillName === 'findAsync' || skillName === 'searchAsync') {
         return { skill: 'file', skillName: 'findFilesAsync', args };
@@ -499,38 +446,38 @@ export class BrainEngine {
    * 소형 모델(SLM)의 파라미터 오타 및 유사어를 정규화합니다.
    */
   _normalizeToolArgs(skill: string, skillName: string, rawArgs: Record<string, any>): Record<string, any> {
-    if (!rawArgs || typeof rawArgs !== 'object') return {};
-    const args = { ...rawArgs };
+    if (!rawArgs || typeof rawArgs !== 'object') return rawArgs;
+    const normalized = { ...rawArgs };
 
     if (skill === 'file') {
       if (skillName === 'readDirAsync' || skillName === 'findFilesAsync') {
-        const dirVal = args.dirPath || args.path || args.dir || args.directory || args.folder || args.targetPath || args.filePath;
-        if (dirVal !== undefined) args.dirPath = dirVal;
-        const patVal = args.pattern || args.query || args.search || args.keyword || args.name || args.glob;
-        if (patVal !== undefined) args.pattern = patVal;
+        const dirVal = normalized.dirPath || normalized.path || normalized.dir || normalized.directory || normalized.folder || normalized.targetPath || normalized.filePath;
+        if (dirVal !== undefined) normalized.dirPath = dirVal;
+        const patVal = normalized.pattern || normalized.query || normalized.search || normalized.keyword || normalized.name || normalized.glob;
+        if (patVal !== undefined) normalized.pattern = patVal;
       } else if (skillName === 'readFileAsync' || skillName === 'writeFileAsync' || skillName === 'appendFileAsync') {
-        const fileVal = args.filePath || args.path || args.file || args.target || args.filename || args.targetPath;
-        if (fileVal !== undefined) args.filePath = fileVal;
-        const dataVal = args.data || args.content || args.text || args.body;
-        if (dataVal !== undefined) args.data = dataVal;
+        const fileVal = normalized.filePath || normalized.path || normalized.file || normalized.target || normalized.filename || normalized.targetPath;
+        if (fileVal !== undefined) normalized.filePath = fileVal;
+        const dataVal = normalized.data || normalized.content || normalized.text || normalized.body;
+        if (dataVal !== undefined) normalized.data = dataVal;
       }
     } else if (skill === 'shell') {
       if (skillName === 'executeCommandAsync') {
-        const cmdVal = args.command || args.cmd || args.script || args.shell || args.input;
-        if (cmdVal !== undefined) args.command = cmdVal;
+        const cmdVal = normalized.command || normalized.cmd || normalized.script || normalized.shell || normalized.input;
+        if (cmdVal !== undefined) normalized.command = cmdVal;
       }
     } else if (skill === 'editor') {
       if (skillName === 'replaceInFileAsync') {
-        const fileVal = args.filePath || args.path || args.file;
-        if (fileVal !== undefined) args.filePath = fileVal;
-        const targetVal = args.target || args.find || args.oldText || args.search;
-        if (targetVal !== undefined) args.target = targetVal;
-        const replaceVal = args.replacement || args.replace || args.newText;
-        if (replaceVal !== undefined) args.replacement = replaceVal;
+        const fileVal = normalized.filePath || normalized.path || normalized.file;
+        if (fileVal !== undefined) normalized.filePath = fileVal;
+        const targetVal = normalized.target || normalized.find || normalized.oldText || normalized.search;
+        if (targetVal !== undefined) normalized.target = targetVal;
+        const replaceVal = normalized.replacement || normalized.replace || normalized.newText;
+        if (replaceVal !== undefined) normalized.replacement = replaceVal;
       }
     }
 
-    return args;
+    return normalized;
   }
 
   /**

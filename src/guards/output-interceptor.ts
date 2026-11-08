@@ -278,7 +278,17 @@ export function isSafetyRefusal(text: string): boolean {
  * 캐릭터 롤플레잉 중 안전 거절이 발생했을 때 몰입을 깨지 않는 인캐릭터 소프트랜딩(낭만적 감정 묘사 + 아침짹/페이드아웃) 생성
  */
 export function generateCharacterSoftLanding(profileId: string, profileName?: string): string {
-  if (profileId.includes('elena')) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const orchestratorMod = require('../core/skills/orchestrator');
+    const orchestrator = orchestratorMod.default?.default || orchestratorMod.default || orchestratorMod;
+    const profile = orchestrator.getProfile ? orchestrator.getProfile(profileId) : null;
+    if (profile?.character?.softLanding) {
+      return profile.character.softLanding;
+    }
+  } catch (_) {}
+
+  if (profileId && profileId.includes('elena')) {
     return (
       `*갑작스러운 분위기 변화에 심장이 쿵쾅거리며 터질 듯 달아오릅니다. ` +
       `평소의 장난기와 덤벙댐은 온데간데없이, 붉어진 뺨을 감싸 쥔 채 선배의 옷자락을 꼭 쥡니다.*\n\n` +

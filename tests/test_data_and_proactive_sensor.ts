@@ -32,8 +32,9 @@ async function runTests() {
   assert.strictEqual(formatBytes(1024), '1 KB');
   assert.strictEqual(formatBytes(1024 * 1024), '1 MB');
 
-  // 가상 로그 및 세션 파일 생성
-  const todayDir = path.join(logsDir, '2026-10-31');
+  // 가상 로그 및 세션 파일 생성 (동적 오늘 날짜 기준)
+  const todayStr = new Date().toISOString().split('T')[0];
+  const todayDir = path.join(logsDir, todayStr);
   fs.mkdirSync(todayDir, { recursive: true });
   const sampleLogPath = path.join(todayDir, 'app_12.ndjson');
   fs.writeFileSync(
@@ -68,8 +69,9 @@ async function runTests() {
 
   // ── 3. Testing Log Rotation & Session Purging ────────────────────────────
   console.log('\n▶ 3. Testing Log Rotation & Session Cleanup...');
-  // 10일 전 오래된 로그 디렉토리 생성
-  const oldDateDir = path.join(logsDir, '2026-10-15');
+  // 15일 전 오래된 로그 디렉토리 생성 (동적 기준)
+  const oldDateStr = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const oldDateDir = path.join(logsDir, oldDateStr);
   fs.mkdirSync(oldDateDir, { recursive: true });
   fs.writeFileSync(path.join(oldDateDir, 'app_00.ndjson'), 'old log content\n');
 

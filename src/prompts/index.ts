@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { escapeXml, safeCDATA } from '../protocol/parser';
 import type { ContextPlan } from '../core/context/context-router';
+import { PROTOCOL_VERSION } from '../infra/version';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const orchestratorMod = require('../core/skills/orchestrator');
@@ -312,7 +313,7 @@ export class PromptBook {
     // 5. 순수 XML 시스템 및 유저 메시지 빌드
     const systemParts = [
       '<system>',
-      '  <protocol version="2.0.0">Brain Agent XML Protocol</protocol>',
+      `  <protocol version="${PROTOCOL_VERSION}">Brain Agent XML Protocol</protocol>`,
       runtimeEnvXml,
       guards ? `  <guardrails>\n    ${guards}\n  </guardrails>` : '',
       '  <role>',

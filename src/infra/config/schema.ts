@@ -31,12 +31,17 @@ export const AppConfigSchema = z.object({
     sessions: z.string(),
   }),
 
+  server: z.object({
+    port: z.number().int().min(1024).max(65535).default(3199),
+    host: z.string().default('127.0.0.1'),
+  }).default({} as any),
+
   default: z.object({
     session: z.string().default('default-session'),
     profile: z.string().default('developer'),
-    role: z.string().default('coder'),
+    role: z.string().default('developer'),
     template: z.string().default('code-edit'),
-    model: z.string().default('gemini-1.5-pro'),
+    model: z.string().default('gemma-4-26b'),
   }).default({} as any),
 
   harness: z.object({

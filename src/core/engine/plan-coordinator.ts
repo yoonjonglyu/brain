@@ -8,7 +8,7 @@ import contextManager from '../context/context';
 import modelManager from '../../models';
 import artifactManager from '../memory/artifact-manager';
 import { escapeXml } from '../../protocol/parser';
-import { buildStepExecutionXml } from '../../protocol/builder';
+import { buildStepExecutionXml, buildVerificationRequestXml } from '../../protocol/builder';
 import type { Session, ExecutionStats, EngineResult } from 'types';
 import type { ProgressCallback, PlanStepParsed } from './types';
 
@@ -142,25 +142,11 @@ export class PlanCoordinator {
 
     let verificationReport = '';
     try {
-      const verifyInput = `<verification_request>
-  <original_task>${escapeXml(userInput)}</original_task>
-  <worker_summary>${escapeXml(stepResult?.output || planOutput)}</worker_summary>
-  <total_steps_executed>${plan.steps.length}</total_steps_executed>
-  <instruction>
-    너는 최고 권위의 비판적 소프트웨어 품질 보증(QA) 및 결과물 검증자(Verifier)다.
-    작업자(Worker)가 수행한 최종 결과가 원래 사용자의 요구사항을 완벽히 만족했는지,
-    코드에 잠재적 결함, 누락, 사이드이펙트나 회귀 버그가 없는지 엄격히 검토하라.
-    반드시 다음 형식으로 종합 검증 판정을 내려라:
-    <verification status="PASS|REWORK" score="점수(1-100)">
-      <summary>검증 종합 결과 한줄 요약</summary>
-      <checklist>
-        <item pass="true|false">요구사항 충족 여부</item>
-        <item pass="true|false">테스트 및 결함 무결성</item>
-      </checklist>
-      <verdict>최종 승인 판정 및 소견</verdict>
-    </verification>
-  </instruction>
-</verification_request>`;
+      const verifyInput = buildVerificationRequestXml({
+        originalTask: userInput,
+        workerSummary: stepResult?.output || planOutput,
+        totalStepsExecuted: plan.steps.length,
+      });
 
       const verifyOutput = await harness.execute(
         'reviewer',

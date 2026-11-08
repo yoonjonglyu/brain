@@ -11,10 +11,11 @@ import { detectActionType } from '../../protocol/parser';
 import { buildCorrectionPromptXml } from '../../protocol/builder';
 import outputInterceptor, { isSafetyRefusal, generateCharacterSoftLanding } from '../../guards/output-interceptor';
 import responseDispatcher from './response-dispatcher';
+import configManager from '../../infra/config';
 import type { Session, ExecutionStats, EngineResult } from 'types';
 import type { ProgressCallback, StepContext } from './types';
 
-const MAX_ITERATIONS = 20;
+const DEFAULT_MAX_ITERATIONS = 20;
 
 export class AgentLoop {
   private static instance: AgentLoop | null = null;
@@ -41,7 +42,8 @@ export class AgentLoop {
       truncateForHistory: (text: string, maxLen?: number) => string;
     }
   ): Promise<EngineResult> {
-    const maxIterations = (session.context?.runtime as any)?.maxIterations || MAX_ITERATIONS;
+    const configuredMax = (configManager as any)?.get ? (configManager as any).get('harness.maxIterations', DEFAULT_MAX_ITERATIONS) : DEFAULT_MAX_ITERATIONS;
+    const maxIterations = (session.context?.runtime as any)?.maxIterations || configuredMax || DEFAULT_MAX_ITERATIONS;
     let iteration = startIteration;
     let currentInput = input;
     const currentHistory = [...history];
@@ -53,7 +55,8 @@ export class AgentLoop {
       // [Stuck-Loop Escalator] 도구 실패 발생 시 해당 턴 상위 모델로 에스컬레이션
       let activeStepModel = modelOverride;
       if (toolGuardrailTracker.failureStreak >= 1 && !activeStepModel) {
-        const escalatorModel = modelManager.getStageModel ? modelManager.getStageModel('verifier') : 'gemini-3.8-flash';
+        const fallbackEscalator = modelManager.defaultModelId || 'gemma-4-26b';
+        const escalatorModel = modelManager.getStageModel ? modelManager.getStageModel('verifier') : fallbackEscalator;
         if (escalatorModel && escalatorModel !== activeStepModel) {
           logger.info(`[Engine] Stuck-Loop Escalation: Tool failure detected (streak=${toolGuardrailTracker.failureStreak}). Escalating turn ${iteration + 1} to [${escalatorModel}]`);
           activeStepModel = escalatorModel;

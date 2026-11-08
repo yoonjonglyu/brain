@@ -66,10 +66,14 @@ export async function runInteractiveEnvWizard(existingRl?: readline.Interface): 
 
     // ── Step 2: 기본 AI 모델 / 파이프라인 프리셋 선택 ───────────────────────
     console.log('▶ [Step 2/4] 🤖 기본 AI 모델 및 3단계 파이프라인 선택');
+    const availablePresets = modelManager.getPresets();
+    const p1 = availablePresets[0] || { id: 'gemma-4-26b', name: 'Google Gemma 4 26B (기본 추천)' };
+    const p2 = availablePresets[1] || { id: 'gemma-4-31b', name: 'Google Gemma 4 31B Dense' };
+
     console.log('  [1] 🏗️ 3단계 협업 파이프라인 (설계 ➡️ 실행 ➡️ 검증) [강력 추천]');
-    console.log('  [2] ⚡ Google Gemini 2.5 Flash (초고속/범용)');
-    console.log('  [3] 🧠 Google Gemma 4 31B (정밀 코딩/추론)');
-    console.log('  [s] 현재 기본값 유지 (Enter)');
+    console.log(`  [2] ⚡ ${p1.name}`);
+    console.log(`  [3] 🧠 ${p2.name}`);
+    console.log(`  [s] 현재 기본값 유지 (${modelManager.defaultModelId}) (Enter)`);
 
     const modelChoice = await askQuestion(rl, '\n👉 모델 구성 선택 (1~3, 건너뛰려면 Enter): ');
     if (modelChoice === '1') {
@@ -79,15 +83,15 @@ export async function runInteractiveEnvWizard(existingRl?: readline.Interface): 
       } catch (_) {}
     } else if (modelChoice === '2') {
       try {
-        modelManager.setDefaultModel('gemini-2.5-flash');
-        modelManager.setActiveModel('gemini-2.5-flash');
-        console.log('✅ 기본 모델이 gemini-2.5-flash 로 설정되었습니다!\n');
+        modelManager.setDefaultModel(p1.id);
+        modelManager.setActiveModel(p1.id);
+        console.log(`✅ 기본 모델이 ${p1.id} 로 설정되었습니다!\n`);
       } catch (_) {}
     } else if (modelChoice === '3') {
       try {
-        modelManager.setDefaultModel('gemma-4-31b');
-        modelManager.setActiveModel('gemma-4-31b');
-        console.log('✅ 기본 모델이 gemma-4-31b 로 설정되었습니다!\n');
+        modelManager.setDefaultModel(p2.id);
+        modelManager.setActiveModel(p2.id);
+        console.log(`✅ 기본 모델이 ${p2.id} 로 설정되었습니다!\n`);
       } catch (_) {}
     } else {
       console.log('⚪ 기본 모델 구성을 유지합니다.\n');

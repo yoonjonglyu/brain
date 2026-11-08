@@ -6,6 +6,7 @@ import { randomUUID as uuidv4 } from 'crypto';
 import logger from '../../infra/log';
 import stateManager from '../../infra/state';
 import contextManager from '../context/context';
+import configManager from '../../infra/config';
 import { escapeXml, ToolCallParsed } from '../../protocol/parser';
 import {
   buildToolFeedbackXml,
@@ -40,7 +41,8 @@ export class ResponseDispatcher {
       ? parsed.tool_calls
       : [parsed.tool_call];
 
-    const toolCalls = rawToolCalls.slice(0, 8); // 최대 동시 병렬 8개
+    const maxParallel = (configManager as any)?.get ? (configManager as any).get('harness.maxParallelTools', 8) : 8;
+    const toolCalls = rawToolCalls.slice(0, maxParallel); // 최대 동시 병렬 N개
     const skillRegistry = require('../../agent-tools');
 
     // 1. HITL Check & Read-only Shell Downgrade 검사
@@ -167,6 +169,7 @@ export class ResponseDispatcher {
       }
 
       // [Shell Polling Circuit Breaker]
+      const maxPollingStreak = (configManager as any)?.get ? (configManager as any).get('harness.maxPollingStreak', 3) : 3;
       if (
         (tc.skill === 'shell' && tc.skillName === 'getTaskStatusAsync') ||
         (tc.skill === 'task' && tc.skillName === 'getTaskAsync')
@@ -176,7 +179,7 @@ export class ResponseDispatcher {
           (toolResult.output.includes('"status": "running"') || toolResult.output.includes('"status":"running"'));
         if (isStillRunning) {
           ctx.toolGuardrailTracker.pollingCount = (ctx.toolGuardrailTracker.pollingCount || 0) + 1;
-          if (ctx.toolGuardrailTracker.pollingCount >= 3) {
+          if (ctx.toolGuardrailTracker.pollingCount >= maxPollingStreak) {
             pollingCircuitTriggered = true;
             pollingTaskId = tc.args?.taskId || 'unknown';
           }
@@ -227,7 +230,8 @@ export class ResponseDispatcher {
       });
     }
 
-    ctx.session.context.layer.working_memory = { item: wmList.slice(-5) };
+    const workingMemoryKeep = (configManager as any)?.get ? (configManager as any).get('harness.workingMemoryKeepCount', 5) : 5;
+    ctx.session.context.layer.working_memory = { item: wmList.slice(-workingMemoryKeep) };
 
     if (pollingCircuitTriggered) {
       logger.warn(`[Engine] Polling circuit breaker triggered for task ${pollingTaskId}. Forcing final response.`);
@@ -241,13 +245,14 @@ export class ResponseDispatcher {
       };
     }
 
-    if (ctx.toolGuardrailTracker.failureStreak >= 4) {
-      logger.error(`[Engine] Tool guardrail hard stop: ${ctx.toolGuardrailTracker.lastSignature} failed 4 times consecutively.`);
+    const maxFailureStreak = (configManager as any)?.get ? (configManager as any).get('harness.maxToolFailureStreak', 4) : 4;
+    if (ctx.toolGuardrailTracker.failureStreak >= maxFailureStreak) {
+      logger.error(`[Engine] Tool guardrail hard stop: ${ctx.toolGuardrailTracker.lastSignature} failed ${maxFailureStreak} times consecutively.`);
       return {
         action: 'return',
         result: {
-          error: new Error(`Tool loop hard-stopped: "${ctx.toolGuardrailTracker.lastSignature}" failed 4 times consecutively with identical arguments.`),
-          output: `❌ 실행 중단: 동일 도구 호출 실패가 4회 연속 발생하여 루프 가드레일이 작동했습니다.`,
+          error: new Error(`Tool loop hard-stopped: "${ctx.toolGuardrailTracker.lastSignature}" failed ${maxFailureStreak} times consecutively with identical arguments.`),
+          output: `❌ 실행 중단: 동일 도구 호출 실패가 ${maxFailureStreak}회 연속 발생하여 루프 가드레일이 작동했습니다.`,
           stats: ctx.stats,
           history: ctx.currentHistory,
         },

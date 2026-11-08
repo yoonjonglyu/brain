@@ -15,6 +15,7 @@ import ui from './ui';
 import handlers from './cli-handlers';
 import HarnessGateway from '../gateway/index';
 import { ensureBrainHomeInitialized } from '../infra/bootstrap';
+import { PACKAGE_VERSION } from '../infra/version';
 
 const GatewayConstructor: any = (HarnessGateway as any).default || HarnessGateway;
 let _gatewayInstance: any = null;
@@ -73,14 +74,14 @@ export const main = async (): Promise<void> => {
 
     // Version flag
     if (subCmd === '-v' || subCmd === '--version' || subCmd === 'version') {
-      console.log('🧠 Brain Agent v2.0.0 (Unified Production Major)');
+      console.log(`🧠 Brain Agent v${PACKAGE_VERSION} (Unified Production Major)`);
       process.exit(0);
     }
 
     // Help flag
     if (subCmd === '-h' || subCmd === '--help' || subCmd === 'help') {
       console.log(`
-🧠 Brain Agent CLI v2.0.0 — Autonomous AI Agent Harness
+🧠 Brain Agent CLI v${PACKAGE_VERSION} — Autonomous AI Agent Harness
 
 Usage:
   brain                        대화형 REPL 대화 세션 시작
@@ -93,7 +94,7 @@ Management & Services:
   brain env [list|set|unset]   .env 환경변수 조회 및 즉시 설정/삭제
   brain setup                  대화형 설정 메뉴 (모델/API키/파이프라인)
   brain doctor                 시스템 및 API 키 환경 진단
-  brain serve [port]           웹 대시보드 서버 실행 (기본: 3000)
+  brain serve [port]           웹 대시보드 서버 실행 (기본: 3199)
   brain gateway <cmd>          텔레그램 24/7 비서 데몬 제어 (start|stop|status|restart)
 
 Subcommands:
@@ -123,7 +124,7 @@ Subcommands:
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const serverMod = require('../server/server');
       const BrainServer = serverMod.BrainServer || serverMod.default || serverMod;
-      const port = parseInt(args[1], 10) || Number(process.env.PORT) || 3000;
+      const port = parseInt(args[1], 10) || Number(process.env.PORT) || config.get('server.port', 3199);
       const srv = new BrainServer(port);
       await srv.start();
       return;
@@ -231,14 +232,7 @@ Subcommands:
   ui.printWelcome(sessionInfo, handlers.commands);
 
   // Check if API key is present; if not, show friendly setup tip
-  const hasApiKey = !!(
-    process.env.GEMINI_API_KEY ||
-    process.env.OPENAI_API_KEY ||
-    process.env.OPENROUTER_API_KEY ||
-    process.env.NVIDIA_API_KEY ||
-    config.get('keys.gemini') ||
-    config.get('keys.openai')
-  );
+  const hasApiKey = config.getEnvStatus(true).hasAnyApiKey;
   if (!hasApiKey) {
     console.log('\x1b[33m💡 Tip: 등록된 API 키가 없습니다. "/env", "/env wizard", 또는 "brain init"을 입력하여 .env 환경을 간편하게 설정하세요.\x1b[0m\n');
   }

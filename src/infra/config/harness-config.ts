@@ -38,6 +38,9 @@ const config = {
     baseURL: process.env.NVIDIA_BASE_URL,
   },
   // 기타 설정
+  server: {
+    port: Number(process.env.PORT) || 3199,
+  },
   paths: {
     root: PATHS.root,
     logs: process.env.LOG_PATH || PATHS.logs,
@@ -46,8 +49,9 @@ const config = {
   },
   default: {
     session: 'default-session',
-    role: 'coder',
-    template: 'code-generation',
+    profile: 'developer',
+    role: 'developer',
+    template: 'code-edit',
     model: 'gemma-4-26b',
   },
   gateway: {

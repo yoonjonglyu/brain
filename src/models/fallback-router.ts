@@ -26,6 +26,7 @@ export class FallbackRouter {
     registeredModelIds: string[];
     estimatedTokens: number;
     normalizeModelId: (id: string) => string;
+    safetyHops?: string[];
   }): string[] {
     const {
       requestedId,
@@ -34,6 +35,7 @@ export class FallbackRouter {
       registeredModelIds,
       estimatedTokens,
       normalizeModelId,
+      safetyHops: customSafetyHops,
     } = params;
 
     const candidateChain: string[] = [];
@@ -57,8 +59,11 @@ export class FallbackRouter {
       }
     }
 
-    // 안전망 후보 (gemini-3.8-flash, gemma-4-31b, default)
-    const safetyHops = ['gemini-3.8-flash', 'gemma-4-31b', defaultModelId];
+    // 안전망 후보 (선언적 safetyHops 또는 기본값)
+    const safetyHops = (customSafetyHops && customSafetyHops.length > 0)
+      ? [...customSafetyHops, defaultModelId]
+      : ['gemini-3.8-flash', 'gemma-4-31b', defaultModelId];
+
     for (const hop of safetyHops) {
       const normHop = normalizeModelId(hop);
       if (
