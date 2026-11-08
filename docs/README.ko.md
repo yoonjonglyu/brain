@@ -1,0 +1,66 @@
+# Brain 시스템 아키텍처 문서 인덱스 (v2.0.0 메이저)
+
+> **언어**: [ [English](./README.md) | 한국어 ]
+
+**Brain**은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에서 결정론적이고 안전하게 구동하기 위한 **모듈러 에이전틱 하네스 및 실행 OS 시스템**입니다.
+
+---
+
+## 🗺️ 문서 인덱스 (Documentation Index)
+
+시스템 계층별 아키텍처와 상세 설계는 다음 문서들을 통해 관리됩니다:
+
+| 문서 | 레이어 / 도메인 | 핵심 내용 |
+| :--- | :--- | :--- |
+| **[`system_architecture.ko.md`](./system_architecture.ko.md)** | **시스템 아키텍처** | 7대 계층 아키텍처 다이어그램, 서브시스템 분석, 엔드-투-엔드 시퀀스 및 디렉터리 맵 |
+| **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **상용 에이전트 백엔드** | 멀티테넌트 SaaS 인증(`bk_live_...`), 내구성 비동기 큐(`agent_jobs.db`), 분산 텔레메트리, 네이티브 RFC 6455 웹소켓 |
+| **[`HARNESS.md`](./HARNESS.md)** | **하네스 코어** | 단일 턴 실행 통제, 3단계 파이프라인, 토큰 버짓, 에러 규약 (**핵심 기준 문서**) |
+| **[`GUARDS.md`](./GUARDS.md)** | **가드레일** | 보안 정책, Zero-Trust 필터링, Path Traversal 격리, 프롬프트 인젝션 방어 |
+| **[`APP.md`](./APP.md)** | **애플리케이션 프레임워크** | 에이전트 프로파일(전문가/캐릭터/도구), 다중 인터페이스(CLI/Web/API) 서빙 |
+| **[`COMPONENTS.md`](./COMPONENTS.md)** | **컴포넌트 아키텍처** | 페르소나(Persona), 스킬(Skills), 템플릿(Templates), 지식(Knowledge) 표준화 |
+| **[`PROMPTS.md`](./PROMPTS.md)** | **프롬프트 엔지니어링** | XML 프로토콜 v2.3.0 조립기, 템플릿, 컨텍스트 주입 |
+| **[`ROLES.md`](./ROLES.md)** | **페르소나 시스템** | 역할별 권한, 허용 도구 선언, 특화 지침 |
+| **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **도구 실행 생태계** | 10대 아토믹 도구 라이브러리 및 런타임 가상 샌드박스 |
+| **[`INTERFACES.md`](./INTERFACES.md)** | **사용자 인터페이스** | CLI 터미널(TTY/인터랙티브), Web UI(SPA/컴포넌트), REST/WS 스트리밍 UX |
+| **[`MODELS.md`](./MODELS.md)** | **모델 게이트웨이** | 다중 LLM 프로바이더 추상화, 지능형 라우팅, 장애 폴백 메쉬, 토큰/비용 계량 |
+| **[`STATE.md`](./STATE.md)** | **상태 및 세션** | 3계층 메모리, 원자적(Atomic) 영속화, 동시성 락, 세션 수명주기 |
+| **[`CONFIG.md`](./CONFIG.md)** | **환경 설정** | 5단계 계층형 오버라이드 사다리, Zod 부팅 검증, 시크릿 마스킹, 핫 리로딩 |
+| **[`LOGGING.md`](./LOGGING.md)** | **관측성 및 로깅** | 분산 추적(Distributed Tracing), 보안 감사 로그(Audit), 실시간 메트릭 |
+| **[`GATEWAY.md`](./GATEWAY.md)** | **인그레스 게이트웨이** | 외부 API 게이트웨이, SSE/WebSocket 정규화, 텔레그램 승인 연동 |
+| **[`SECRETARY.md`](./SECRETARY.md)** | **24/7 자율 비서** | 24/7 상시 백그라운드 워커, 우선순위 태스크 큐(`tasks.db`), 자율 브리핑 원장 |
+| **[`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md)** | **Harness² 아키텍처** | 8대 컴포넌트(c1..c8), PPC(Propose-Probe-Compose), Domain Library 구현 명세 |
+| **[`google-harness2.md`](./google-harness2.md)** | **연구 레퍼런스** | Google Research Harness²(재귀적 에이전트 하네싱) 심층 분석 및 Brain 비교 |
+| **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **엘라스틱 컨텍스트 엔진** | 의도 기반 3단계 티어링, 동적 스킬 라우팅, 델타 프롬프트, 도구 결과 감쇠, Soft-Budget 최적화 |
+| **[`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)** | **Hermes 코드 엔진 통합** | 퍼지 들여쓰기 앵커링 치환, 라인 단위 고속 패처(`replaceLinesAsync`), 구문 사후 검증 |
+
+---
+
+## 🏗️ 메이저 버전 마일스톤 (Major Version Roadmap)
+
+1. **Phase 1: 하네스 핵심 파이프라인 정립 (Completed ✅)**
+   - 10단계 FSM 설계, 3단계 실행 파이프라인, 표준화된 DTO 및 에러 계층 도입.
+2. **Phase 2: 엔진 통합 및 ReAct 루프 고도화 (Completed ✅)**
+   - `BrainEngine` 단일화, 선언적 프로파일 오케스트레이터(`config/profiles/`), Tier 4 HITL 승인 브로커.
+3. **Phase 3: 컨텍스트 버짓 매니저 및 4단계 점진적 컴팩션 (Completed ✅)**
+   - 토큰 슬롯 계층 할당 및 4단계 점진적 컴팩션 엔진 (`src/core/context/budget.ts`).
+4. **Phase 4: 멀티채널 서빙 및 모던 Web Dashboard (Completed ✅)**
+   - 다크-글래스모피즘 웹 SPA (`src/server/web/`) 및 HTTP/SSE 게이트웨이 서버 (`port: 3199`).
+5. **Phase 5: 24/7 비서 엔진 & 자율 프로젝트 오케스트레이션 (Completed ✅)**
+   - 24시간 백그라운드 태스크 워커, 크론 스케줄러, 브리핑 원장.
+6. **Phase 6: Google Research Harness² 2단계 재귀 아키텍처 완결 (Completed ✅)**
+   - 8대 수정 가능 컴포넌트(c1..c8), Task-Level PPC 재귀, 영속적 도메인 라이브러리(`domain_library.db`).
+7. **Phase 7: Google Harness² & Nous Hermes 기반 10대 도구 생태계 구축 (Completed ✅)**
+   - 아토믹 도구군 (`file`, `shell`, `editor`, `git`, `web`, `system`, `memory`, `task`, `cron`, `skill`).
+8. **Phase 8: Nous Hermes 에이전트 아키텍처 전면 흡수 & 자가 수정 피드백 루프 (Completed ✅)**
+   - 인라인 정밀 에디터, 라인 단위 패처, 자동 구문 사후 검증, Rich Error 피드백 루프.
+9. **Phase 9: Elastic Context Engine & 로컬/경량 모델 최적화 (Completed ✅)**
+   - 의도 기반 3단계 컨텍스트 티어링, JIT 스킬 라우팅, 관측 결과 자동 감쇠, 3,500 토큰 소프트 버짓 거버넌스.
+10. **Phase 10: 표준 스킬 생태계 & JIT 프롬프트 어셈블리 (Completed ✅)**
+    - 표준 `SKILL.md` 파서, 자연어 기반 Zero-Turn JIT 스킬 감지 및 프롬프트 주입.
+11. **Phase 11: 순수 100% TypeScript 전면 마이그레이션 (Completed ✅)**
+    - 정적 타입 검사(`tsc --noEmit`) 0 오류 달성 및 `types/` 전용 d.ts 규격 정립.
+12. **Phase 12: 프로덕션 AI 에이전트 백엔드 서브시스템 (Completed ✅)**
+    - 멀티테넌트 인증(`bk_live_...`), 내구성 비동기 작업 큐, 네이티브 RFC 6455 웹소켓 게이트웨이, 분산 텔레메트리.
+13. **Phase 13: SSOT 하드코딩 정리 및 다국어 지원 체계 구축 (Completed ✅)**
+    - `config/models.json` 선언적 프리셋, 동적 Safety Fallback 체인, 단일 진실 공급원(`version.ts`), 다국어 i18n 엔진.
+

@@ -8,6 +8,7 @@ export const AppConfigSchema = z.object({
   system: z.object({
     env: z.enum(['development', 'test', 'production']).default('development'),
     logLevel: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+    locale: z.enum(['en', 'ko']).default('en'),
   }).default({} as any),
 
   keys: z.object({

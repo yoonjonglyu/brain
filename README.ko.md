@@ -1,0 +1,409 @@
+# 🧠 Brain — 엔터프라이즈 자율 에이전트 하네스
+
+<p align="center">
+  <a href="https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml">
+    <img src="https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml/badge.svg" alt="CI Status">
+  </a>
+  <img src="https://img.shields.io/badge/Language-TypeScript_5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Node.js-%3E%3D20.0.0-339933?logo=node.js&logoColor=white" alt="Node.js">
+  <img src="https://img.shields.io/badge/Architecture-Harness²_&_Nous_Hermes-FF6B6B" alt="Architecture">
+  <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-4A90E2" alt="Protocol">
+  <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
+  <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
+</p>
+
+<p align="center">
+  <b>언어:</b> <a href="README.md">English</a> | 한국어
+</p>
+
+> **Brain**은 장기 실행 자율 에이전트의 안정적이고 결정론적이며 안전한 동작을 위해 설계된 **엔터프라이즈급 자율 AI 에이전트 하네스 및 재귀 실행 프레임워크**입니다.
+>
+> 엄격한 **XML 네이티브 스트리밍 프로토콜(v2.3.0)**, **병렬 도구 배치 실행**, **실시간 사고(Thinking) 브로드캐스트**, **Google Research Harness² PPC 재귀**, **Nous Hermes 코드 인라인 패칭**, **엘라스틱 컨텍스트 점진적 컴팩션**, 그리고 **Human-In-The-Loop(HITL) 안전 가드레일**을 통해 비결정적 대형 언어 모델(LLM)과 로컬 실행 환경을 빈틈없이 연결합니다.
+
+---
+
+## 📑 목차 (Table of Contents)
+
+- [주요 기능](#-주요-기능)
+- [시스템 아키텍처](#-시스템-아키텍처)
+- [빠른 시작](#-빠른-시작)
+- [프로젝트 디렉터리 구조](#-프로젝트-디렉터리-구조)
+- [대화형 CLI 및 슬래시 명령어](#-대화형-cli-및-슬래시-명령어)
+- [웹 대시보드 및 REST API](#-웹-대시보드-및-rest-api)
+- [환경 설정 및 모델 제공자](#-환경-설정-및-모델-제공자)
+- [다국어 지원 (i18n)](#-다국어-지원-i18n)
+- [테스트 및 품질 보증](#-테스트-및-품질-보증)
+- [기여하기](#-기여하기)
+- [라이선스](#-라이선스)
+
+---
+
+## ✨ 주요 기능
+
+| 핵심 역량 | 상세 설명 |
+| :--- | :--- |
+| **Hermes 다중 환경 배포 체계** | 독립 실행형 바이너리(`bin/brain.js`, `bin/brain-gateway.js`), 크로스 플랫폼 원라인 설치기(`install.sh`, `install.ps1`), 디렉터리 이식성(`PACKAGE_ROOT` vs `~/.brain/`), `brain doctor` 환경 진단, Docker/systemd 데몬 완벽 지원. |
+| **마이크로커널 및 확장 플러그인 코어** | IoC `ServiceContainer`(토큰 기반 DI), `EventBus`(라이프사이클/도구 이벤트), 제네릭 `Registry<T>`, 매니페스트 검증 기반 동적 플러그인 로더 지원. |
+| **커맨드 레지스트리 및 도메인 핸들러** | 세분화된 8대 도메인 명령어 핸들러(`system`, `model`, `session`, `task`, `memory`, `skill`, `gateway`, `doctor`) 및 서브 커맨드 라우팅. |
+| **XML 프로토콜 v2.3.0 및 병렬 도구 호출** | 구조화된 XML 태그 스트리밍으로 JSON 이스케이프 환각 원천 차단. 단일 턴 내 다중 도구 동시 배치 실행(`Promise.all`) 및 실시간 `<thinking>` 스피너 방송. |
+| **고수준 디렉터리 통합 개요** | `file.inspectDirectoryOverview`를 통해 폴더 계층과 핵심 파일 헤드 프리뷰를 단 1회 호출로 파악하여 지루한 다중 턴 파일 탐색 루프 제거. |
+| **동적 CWD 바인딩 및 작업 디렉터리 이동** | Hermes 표준 CWD 바인딩(-C / --workspace 플래그) 및 대화형 `/cd`, `/pwd`, `/workspace` 슬래시 명령어로 자유로운 멀티 레포 네비게이션 지원. |
+| **코딩 및 지식 아카이빙 가드레일** | 프로젝트 루트 내 영구 지식 베이스(`BRAIN.md`) 관리, Conventional Commits 기반의 Git 커밋 위생 및 테스트 주도 개발(TDD) 규약 강제. |
+| **Google Research Harness² 2단계 재귀** | 태스크 레벨 **PPC**(Propose–Probe–Compose) 재귀 및 하네싱 레벨의 **Domain Library** 영구 교훈 축적(`domain_library.db`). |
+| **Nous Hermes 코드 엔진** | 인라인 퍼지 들여쓰기 앵커링, 라인 단위 고속 패처(`replaceLinesAsync`), 자동 구문 사후 검증(`node -c`, `python -m py_compile`) 및 Rich Error 자가 교정 피드백 루프. |
+| **가상 샌드박스 격리 체계** | 플러그형 다중 드라이버 샌드박스(`HostJailDriver`, `DockerSandboxDriver`) 및 호스트 자격증명 유출을 방어하는 환경변수 정화기(`EnvSanitizer`). |
+| **엘라스틱 컨텍스트 엔진** | 의도 기반 3단계 컨텍스트 티어링(Micro, Focused, Agentic), 3,500 토큰 소프트 버짓 거버넌스, 관측 결과 시간차 자동 감쇠 및 4단계 점진적 컴팩션. |
+| **선언적 멀티 벤더 LLM 메시 & 폴백 라우터** | `config/models.json`을 통한 Google GenAI(Gemma 4, Gemini 2.5), OpenRouter, OpenAI, NVIDIA NIM, 로컬 Ollama 통합 라우팅, 실시간 서킷 브레이커, TPM 페이서 및 Safety Fallback 체인 지원. |
+| **SQLite WAL 멀티 프로세스 동시성** | 락 경합 없는 다중 고성능 스토리지 엔진(`tasks.db`, `profiles.db`, `chronicle.db`, `domain_library.db`, `gates.db`) 기반 안정적 동시성 보장. |
+| **HITL 4단계 보안 등급화** | 4단계 위험도 분류(Tier 1 안전 읽기 $\rightarrow$ Tier 4 파괴적 변경) 및 세션 일시 동결, 암호화 승인 브로커 연동. |
+| **엔터프라이즈 AI 에이전트 백엔드 서브시스템** | 멀티테넌트 인증(`bk_live_...`), 토큰 쿼터, 비동기 작업 큐(`agent_jobs.db`), 실시간 SSE 스트림, 네이티브 RFC 6455 웹소켓 게이트웨이(`/v1/agent/ws`), Langfuse/OTel 텔레메트리. |
+| **24/7 상시 자율 비서 및 크론 스케줄러** | SQLite 우선순위 큐 기반 24시간 백그라운드 태스크 워커, 예약 크론 작업 및 마크다운 일일 브리핑 자동 생성. |
+| **모던 웹 대시보드** | 다크-글래스모피즘 단일 페이지 애플리케이션(`http://localhost:3199`), 실시간 SSE 스트리밍, 모델 핫스왑, 대화형 HITL 모달. |
+| **다국어(i18n) 현지화 엔진** | 영어/한국어 내장 지원, `process.env.LANG` / `BRAIN_LOCALE` 기반 자동 로케일 감지, 현지화된 CLI/대시보드 및 프롬프트 언어 지침 자동 주입. |
+
+---
+
+## 🏛️ 시스템 아키텍처
+
+```mermaid
+flowchart TD
+    User([사용자 / CLI / 웹 / 텔레그램 / npm]) --> Entry[엔트리포인트 / 인그레스 게이트웨이]
+
+    subgraph UI_Layer ["인터페이스 및 커맨드 계층 (src/cli, src/commands, src/server, src/gateway)"]
+        Entry --> CLI["CLI 대화형 터미널 & 단발 실행 (src/cli/)"]
+        Entry --> WebServer["웹 SPA 및 REST API 서버 (src/server/)"]
+        Entry --> GW_Service["인그레스 게이트웨이 데몬 (src/gateway/)"]
+        CLI --> CmdRegistry["커맨드 레지스트리 & 도메인 핸들러 (src/commands/)"]
+        WebServer --> CmdRegistry
+        GW_Service --> CmdRegistry
+    end
+
+    subgraph Backend_Layer ["상용 에이전트 백엔드 서브시스템 (src/server/agent-backend/)"]
+        WebServer --> Auth["테넌트 & 인증 스토어 (bk_live_...)"]
+        WebServer --> JobQueue["비동기 잡 큐 & 워커 풀 (agent_jobs.db)"]
+        WebServer --> WsGateway["네이티브 RFC 6455 웹소켓 게이트웨이 (/v1/agent/ws)"]
+        WebServer --> Telemetry["OpenTelemetry / Langfuse 트레이서"]
+    end
+
+    subgraph Kernel_Layer ["커널 및 플러그인 확장 코어 (src/kernel/, src/plugins/)"]
+        Container["ServiceContainer & TOKENS (src/kernel/container.ts)"]
+        EventBus["EventBus Pub/Sub (src/kernel/event-bus.ts)"]
+        Registry["Generic Registry (src/kernel/registry.ts)"]
+        PluginLoader["Dynamic PluginLoader (src/plugins/)"]
+    end
+
+    subgraph Core_Execution ["코어 도메인 및 실행 파이프라인 (src/core/)"]
+        CmdRegistry --> CoreRunner["Runner (src/core/execution/runner.ts)"]
+        CoreRunner --> AgentLoop["에이전트 루프 (src/core/engine/agent-loop.ts)"]
+        AgentLoop --> PlanCoord["플랜 코디네이터 (src/core/engine/plan-coordinator.ts)"]
+        AgentLoop --> RespDisp["응답 디스패처 (src/core/engine/response-dispatcher.ts)"]
+        CoreRunner --> CoreEngine["엔진 파사드 (src/core/execution/engine.ts)"]
+
+        CoreEngine --> Sandbox["가상 샌드박스 (src/core/sandbox/: HostJail / Docker)"]
+        CoreEngine --> ContextSub["엘라스틱 컨텍스트 & 버짓 (src/core/context/)"]
+        CoreEngine --> MemorySub["메모리 서브시스템 (src/core/memory/: LTM, Chronicle, Domain)"]
+        CoreEngine --> SkillsSub["스킬 로더 & 프로파일 (src/core/skills/)"]
+        CoreEngine --> TasksSub["24/7 비서 & 크론 (src/core/tasks/)"]
+    end
+
+    subgraph Harness_Layer ["하네스 제어 및 가드레일 (src/harness/, src/guards/, src/models/)"]
+        AgentLoop --> HarnessCore["HarnessCore FSM (src/harness/index.ts)"]
+        HarnessCore --> PromptBook["PromptBook XML 조립기 (src/prompts/)"]
+        HarnessCore --> ModelManager["ModelManager 파사드 (src/models/index.ts)"]
+        ModelManager --> CircuitBreaker["서킷 브레이커 (src/models/circuit-breaker.ts)"]
+        ModelManager --> TpmPacer["TPM 페이서 (src/models/tpm-pacer.ts)"]
+        ModelManager --> FallbackRouter["폴백 라우터 (src/models/fallback-router.ts)"]
+        HarnessCore --> Interceptor["출력 인터셉터 (src/guards/output-interceptor.ts)"]
+        HarnessCore --> PathGuard["경로 가드 (src/guards/path-guard.ts)"]
+        HarnessCore --> ShellGuard["쉘 읽기전용 필터 (src/guards/shell-guard.ts)"]
+    end
+
+    subgraph Execution_Modules ["에이전트 도구 (10대 아토믹 도구) 및 인프라"]
+        PromptBook --> StandardSkills["표준 스킬셋 (skills/*/SKILL.md)"]
+        PromptBook --> AgentTools["10대 아토믹 도구 (src/agent-tools/)"]
+        CoreEngine --> CentralPaths["경로 시스템 (src/infra/paths.ts)"]
+        CoreEngine --> VersionSSOT["버전 SSOT (src/infra/version.ts)"]
+        CoreEngine --> I18nSub["i18n 다국어 엔진 (src/infra/i18n/)"]
+    end
+```
+
+---
+
+## 🚀 빠른 시작
+
+### 1. 원라인 글로벌 자동 설치
+
+다음 명령어로 어느 환경에서나 간편하게 `brain`을 설치할 수 있습니다:
+
+#### Linux / macOS / WSL
+```bash
+curl -fsSL https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.sh | bash
+```
+
+#### Windows (PowerShell)
+```powershell
+irm https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.ps1 | iex
+```
+
+설치 완료 후 내장 진단 도구로 시스템 상태를 점검합니다:
+```bash
+brain doctor
+```
+
+---
+
+### 2. 소스코드 빌드 및 개발자 환경 구축
+
+```bash
+# 저장소 복제
+git clone https://github.com/yoonjonglyu/brain.git
+cd brain
+
+# 의존성 설치 및 프로덕션 빌드
+pnpm install
+pnpm run build
+
+# 전역 심볼릭 링크 연결
+npm link
+```
+
+### 3. 환경 설정 (.env 온보딩 절차)
+
+Brain은 **CLI 대화형 마법사**와 **웹 대시보드 GUI**를 통해 서버 재시작 없는 실시간 핫 리로딩 `.env` 환경 설정을 제공합니다:
+
+```bash
+# 방법 A: 대화형 4단계 CLI 온보딩 마법사 실행 (권장)
+brain init
+
+# 방법 B: CLI .env 직접 관리 명령어
+brain env list
+brain env set GEMINI_API_KEY AIzaSyYourKeyHere
+brain env set PORT 3199
+
+# 방법 C: 웹 대시보드 GUI 설정
+# `brain serve 3199` 실행 후 브라우저에서 http://localhost:3199 접속 ➔ 상단 [⚙️ 환경설정 (.env)] 클릭
+```
+
+### 4. Brain 실행하기
+
+#### 전역 CLI 명령어
+
+```bash
+# 1. 대화형 터미널 REPL 시작
+brain
+
+# 2. 특정 프로젝트 작업 디렉터리에서 시작
+brain -C /path/to/project
+
+# 3. 단발성 프롬프트 직접 실행
+brain "이 프로젝트의 아키텍처와 핵심 컴포넌트를 요약해줘"
+
+# 4. 시스템 및 API 키 상태 자가 진단
+brain doctor
+
+# 5. 웹 대시보드 서버 실행 (기본 포트: 3199)
+brain serve 3199
+
+# 6. 텔레그램 인그레스 게이트웨이 데몬 시작
+brain gateway start
+```
+
+#### Docker & Docker Compose
+
+```bash
+docker-compose up -d
+```
+
+---
+
+## 📂 프로젝트 디렉터리 구조
+
+```text
+brain/
+├── bin/                    # 독립 실행형 CLI 바이너리
+│   ├── brain.js            # 메인 CLI 엔트리포인트 (dist 감지 및 tsx 폴백)
+│   └── brain-gateway.js    # 텔레그램 인그레스 게이트웨이 바이너리
+├── config/                 # 외부 선언적 설정 및 정책 (SSOT)
+│   ├── harness-policy.json # 보안 제약조건, 위험 등급 및 도구 권한 매핑
+│   ├── models.json         # 선언적 모델 프리셋 및 안전 폴백 체인
+│   ├── guards/             # 마크다운 보안 및 행동 지침
+│   │   ├── agent.md        # Protocol v2.3.0 XML 출력 규격
+│   │   └── coding.md       # 방어적 코딩, BRAIN.md 영구 기록 및 TDD 규약
+│   └── profiles/           # 에이전트 페르소나 정의 (developer, architect 등)
+├── data/                   # 런타임 영구 상태 디렉터리 (Git 제외)
+│   ├── chronicle.db        # SQLite WAL: 에이전트 일일 저널
+│   ├── domain_library.db   # SQLite WAL: Harness² 도메인 교훈
+│   ├── gates.db            # SQLite WAL: 배포 승인 및 토큰
+│   ├── profiles.db         # SQLite WAL: 프로파일 에피소드 및 친밀도
+│   ├── tasks.db            # SQLite WAL: 24/7 비서 작업 큐
+│   ├── logs/               # 감사 추적 및 분산 텔레메트리 로그
+│   └── sessions/           # 세션 상태 및 턴 히스토리
+├── docs/                   # 상세 기술 서브시스템 명세서 (21종 문서)
+├── scripts/                # 검증 스크립트, 설치기 및 systemd 유닛
+│   ├── run_all_tests.ts    # 34개 헤르메틱 격리 테스트 통합 실행기
+│   └── brain-gateway.service # Linux systemd 백그라운드 서비스 유닛
+├── skills/                 # Antigravity/Claude 표준 SKILL.md 패키지
+│   ├── code-edit/          # 정밀 코드 수정
+│   ├── code-generation/    # 모듈 스캐폴딩
+│   ├── code-review/        # 보안 및 로직 감사
+│   ├── general-chat/       # 대화형 안내
+│   ├── git-workflow/       # 브랜치 및 Conventional Commits 규약
+│   ├── system-diagnostics/ # 환경 및 포트 진단
+│   └── task-planner/       # 복합 목표 단계별 분해
+├── src/                    # 순수 TypeScript 소스 트리 (비코드 자산 배제)
+│   ├── agent-tools/        # 스키마 동봉 10대 아토믹 도구군
+│   ├── cli/                # 대화형 TTY REPL 및 터미널 UI
+│   ├── commands/           # 모듈러 도메인 커맨드 핸들러 (8대 도메인)
+│   ├── core/               # 코어 서브시스템 (context, engine, memory, sandbox 등)
+│   ├── gateway/            # 인그레스 게이트웨이 데몬 (Telegram 등)
+│   ├── guards/             # Zod 스키마, 경로 가드, 쉘 읽기전용 필터
+│   ├── harness/            # 단일 턴 제어 FSM 및 자가 수정 재시도 루프
+│   ├── infra/              # 경로(PATHS), 부트스트랩, i18n, 버전 SSOT 및 로거
+│   ├── kernel/             # ServiceContainer (DI), EventBus, 제네릭 레지스트리
+│   ├── models/             # 멀티 벤더 모델 어댑터, 서킷 브레이커, 폴백 라우터
+│   ├── plugins/            # 동적 플러그인 로더 및 매니페스트 검증기
+│   ├── prompts/            # JIT PromptBook 및 XML 컨텍스트 조립기
+│   ├── protocol/           # XML 파서, 빌더 및 응답 검증기
+│   └── server/             # HTTP REST API, SSE 스트리밍 & 웹 대시보드 SPA
+│       ├── agent-backend/  # 멀티테넌트 인증, 비동기 잡 큐, 웹소켓 게이트웨이
+│       └── web/            # 다크-글래스모피즘 싱글 페이지 애플리케이션
+├── tests/                  # 전용 헤르메틱 격리 검증 슈트 (34개 테스트 슈트)
+├── types/                  # 루트 글로벌 TypeScript 타입 정의 (.d.ts)
+├── Dockerfile              # 경량 멀티 스테이지 컨테이너 빌드
+├── docker-compose.yml      # 멀티 서비스 합성 (Web + Gateway)
+├── install.sh              # Linux/macOS/WSL 원라인 설치 스크립트
+├── install.ps1             # Windows PowerShell 원라인 설치 스크립트
+└── tsconfig.build.json     # 배포용 컴파일러 설정
+```
+
+---
+
+## ⌨️ 대화형 CLI 및 슬래시 명령어
+
+대화형 터미널 모드(`brain` 또는 `pnpm start`) 실행 시 지원되는 슬래시 명령어 목록입니다:
+
+| 도메인 | 명령어 | 인자 | 설명 |
+| :--- | :--- | :--- | :--- |
+| **시스템** | `/help` | — | 범주별 명령어 메뉴 및 현재 환경 상태 출력 |
+| | `/setup` | — | API 키, 모델, 프로파일 대화형 설정 마법사 |
+| | `/doctor` | — | 시스템, SQLite 및 API 제공자 무결성 자가 진단 |
+| | `/clear` | — | 현재 세션 기록 초기화 및 작업 기억 정리 |
+| | `/exit` | — | 세션 정상 종료 및 상태 영구 저장 |
+| **작업공간 & 세션** | `/cd` | `<경로>` | 현재 작업 디렉터리 동적 변경 (Hermes CWD 바인딩) |
+| | `/pwd` | — | 현재 작업 공간 절대 경로 출력 |
+| | `/workspace` | `[경로]` | 작업 공간 루트 확인 또는 전환 |
+| | `/status` | — | 세션 컨텍스트, 활성 프로파일 및 토큰 예산 점검 |
+| | `/profile` | `[아이디]` | 에이전트 프로파일 전환 (`developer`, `architect` 등) |
+| | `/plan` | `[on \| off \| info]` | 자율 다단계 플래닝 모드 토글 |
+| **모델 & 설정** | `/model` | `[list \| use \| add \| remove \| default \| info]` | LLM 모델 확인, 전환 및 동적 신규 등록 |
+| | `/preset` | `[아이디 \| 번호]` | 사전 구성된 라우팅 프리셋 적용 (`planner`, `fast`, `pro`) |
+| | `/key` | `<제공자> <키>` | Google, OpenAI, OpenRouter, NVIDIA API 키 등록 |
+| | `/env` | `[list \| set \| unset \| init \| path \| wizard]` | `.env` 환경 변수 관리 및 대화형 온보딩 마법사 |
+| | `/config` | `[list \| get \| set \| key \| endpoint]` | 런타임 및 `.env` 설정 확인/수정 |
+| **비서 & 태스크** | `/tasks` | `[list \| clear]` | 24/7 상시 자율 비서 작업 큐 확인 및 정리 |
+| | `/task` | `<제목> \| <지시문>` | 새로운 백그라운드 자율 작업 등록 |
+| | `/briefing` | `[개수]` | 최신 경영/업무 브리핑 원장 확인 |
+| | `/cron` | `[list \| pause \| resume \| delete]` | 주기적 예약 크론 작업 관리 |
+| | `/goal` | `<목표>` | 고수준 목표를 마일스톤 단위로 분해 |
+| | `/approve` | `[아이디]` | Tier 4 고위험 작업 실행 승인 |
+| | `/reject` | `[아이디]` | 고위험 작업 거절 및 루프 재개 |
+| **메모리 & 지식** | `/memory` | `[list]` | 영구 장기 기억 목록 확인 |
+| | `/remember` | `<내용>` | 프로젝트 영구 제약조건 또는 사용자 선호도 저장 |
+| | `/forget` | `<아이디>` | 저장된 기억 항목 삭제 |
+| | `/chronicle` | `[개수]` | 에이전트 사고 및 의사결정 일일 저널 열람 |
+| **스킬 & 확장** | `/skills` | — | 로드된 아토믹 도구 및 워크플로우 스킬셋 점검 |
+| | `/skill-install` | `<경로 \| 패키지>` | `SKILL.md` 패키지 동적 설치 및 검증 |
+| | `/skill-uninstall`| `<아이디>` | 설치된 스킬 패키지 안전 제거 |
+| | `/harness2` | `[status \| domains \| guidance \| reflect]` | Harness² PPC 재귀 및 도메인 교훈 라이브러리 질의 |
+
+---
+
+## 🌐 웹 대시보드 및 REST API
+
+Brain은 `http://localhost:3199`에서 작동하는 웹 콘솔을 내장하고 있습니다:
+
+- **실시간 SSE 스트리밍**: Server-Sent Events 기반의 실시간 토큰 및 사고 스트림 렌더링.
+- **대화형 HITL 승인 모달**: Tier 4 고위험 도구 호출 발생 시 세션이 즉시 동결되고 사용자가 승인/거절할 수 있는 대화창 팝업.
+- **주요 REST API 엔드포인트**:
+  - `GET /v1/health`: 시스템 헬스체크, 활성 모델 및 등록된 프로파일.
+  - `GET /v1/models` & `POST /v1/models`: 모델 목록 확인 및 신규 모델 등록.
+  - `POST /v1/models/active`: 런타임 활성 모델 즉시 전환.
+  - `GET /v1/config` & `POST /v1/config/key`: 마스킹된 설정 조회 및 API 키 등록.
+  - `GET /v1/env` & `POST /v1/env`: `.env` 파일 조회 및 실시간 핫 리로딩 저장.
+  - `POST /v1/sessions/:id/chat/stream`: SSE 실시간 대화 실행.
+  - `POST /v1/sessions/:id/approve` / `POST /v1/sessions/:id/reject`: HITL 승인 브로커.
+  - **상용 AI 에이전트 백엔드 엔드포인트 (`/v1/agent/*`)**:
+    - `POST /v1/agent/jobs`: 비동기 에이전트 작업 등록. `{ jobId, status: "queued", eventStreamUrl }` 반환.
+    - `GET /v1/agent/jobs/:id/events`: 비동기 작업 전용 실시간 SSE 이벤트 스트림.
+    - `GET /v1/agent/tenants` & `POST /v1/agent/tenants/:id/keys`: 멀티테넌트 발급 및 API 키 관리 (`bk_live_...`).
+    - `WS /v1/agent/ws`: 네이티브 RFC 6455 양방향 웹소켓 게이트웨이.
+    - _상세 명세서_: [`docs/AGENT_BACKEND.md`](./docs/AGENT_BACKEND.md) 참고.
+
+---
+
+## 🌐 다국어 지원 (i18n)
+
+Brain은 영어와 한국어를 완벽하게 지원하는 다국어 현지화 엔진(`src/infra/i18n/`)을 내장하고 있습니다:
+
+```bash
+# 1. 환경 변수로 언어 강제 지정
+export BRAIN_LOCALE=ko  # 한국어 UI 및 응답 지침 강제
+export BRAIN_LOCALE=en  # 영어 UI 및 응답 지침 강제
+
+# 2. 또는 CLI 명령어로 설정
+brain config set system.locale ko
+```
+
+설정된 언어에 따라 시스템 메시지, CLI 프롬프트뿐만 아니라 LLM 시스템 프롬프트에 알맞은 언어 지침이 자동으로 주입되어 자연스러운 현지어 응답을 유도합니다.
+
+---
+
+## 🧪 테스트 및 품질 보증
+
+Brain은 호스트 환경을 일절 오염시키지 않는 **34개 헤르메틱 격리 테스트 슈트**를 유지하며 100% 통과를 보장합니다:
+
+```bash
+# 1. 정적 타입스크립트 무결성 검사 (0 에러)
+pnpm run typecheck
+
+# 2. 사전 컴파일 배포 빌드 (tsc -> dist/)
+pnpm run build
+
+# 3. 환경 및 모델 제공자 자가 진단
+pnpm run doctor
+
+# 4. 전체 34개 헤르메틱 격리 테스트 슈트 실행
+pnpm run test:all
+```
+
+---
+
+## 🤝 기여하기 (Contributing)
+
+Brain은 오픈소스 커뮤니티의 기여를 열렬히 환영합니다!
+풀 리퀘스트를 제출하기 전 [기여 가이드](./CONTRIBUTING.ko.md)와 [행동 강령](./CODE_OF_CONDUCT.md)을 먼저 확인해 주세요.
+
+```bash
+# 브랜치 생성 규칙
+git checkout -b feat/기능-명칭
+
+# 커밋 전 무결성 검증
+pnpm run typecheck
+pnpm run build
+pnpm run test:all
+```
+
+---
+
+## 📄 라이선스 및 소유권 (License & Ownership)
+
+Copyright (C) 2026 **Yoonjong Ryu** ([@yoonjonglyu](https://github.com/yoonjonglyu)). All rights reserved.
+
+본 프로젝트는 **GNU General Public License v3.0 (GPL-3.0)**과 **섹션 7 추가 조항**에 따라 배포됩니다:
+
+- **저작자 표시 보존 (Section 7b)**: 모든 복제물, 배포물 및 사용자 화면에서 원저작권 표시 및 저작자 표기("Yoonjong Ryu (@yoonjonglyu)")를 반드시 보존해야 합니다.
+- **출처 허위 표기 금지 (Section 7c)**: 원저작물의 출처를 왜곡하거나 원작자임을 사칭하는 행위를 금지합니다.
+- **상표 및 명칭 보호 (Section 7e)**: 서면 허가 없이 원저작자 이름이나 프로젝트 명칭("Brain")을 홍보, 상업적 추천 또는 광고 목적으로 사용할 수 없습니다.
+
+상세 법률 전문은 [LICENSE](./LICENSE) 파일을 참고하세요.
+

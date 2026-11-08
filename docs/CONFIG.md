@@ -46,7 +46,7 @@ export const AppConfigSchema = z.object({
   }),
 
   server: z.object({
-    port: z.number().int().min(1024).max(65535).default(3000),
+    port: z.number().int().min(1024).max(65535).default(3199),
     host: z.string().default('127.0.0.1'),
     corsOrigins: z.array(z.string()).default(['*'])
   }),

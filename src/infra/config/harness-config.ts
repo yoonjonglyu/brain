@@ -20,6 +20,7 @@ const config = {
   system: {
     env: process.env.NODE_ENV || 'development',
     logLevel: process.env.LOG_LEVEL || 'info',
+    locale: (process.env.BRAIN_LOCALE || (process.env.LANG?.startsWith('ko') ? 'ko' : 'en')) as 'en' | 'ko',
   },
   // API Key 등 보안 정보
   keys: {

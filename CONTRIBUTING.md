@@ -1,7 +1,9 @@
 # Contributing to Brain
 
+> **Language**: [ English | [한국어](./CONTRIBUTING.ko.md) ]
+
 Thank you for your interest in contributing to **Brain**!  
-Brain is an enterprise-grade autonomous agent harness framework. We welcome contributions ranging from bug fixes and documentation improvements to new agent tools and model adapters.
+Brain is an enterprise-grade autonomous agent harness framework. We welcome contributions ranging from bug fixes, multi-language (i18n) translations, and documentation improvements to new agent tools and model adapters.
 
 Please read this document before getting started.
 
@@ -83,7 +85,7 @@ pnpm run build
 # 3. Environment & Runtime Diagnostics
 pnpm run doctor
 
-# 4. All 32 Hermetic Integration Test Suites
+# 4. All 34 Hermetic Integration Test Suites
 pnpm run test:all
 ```
 
