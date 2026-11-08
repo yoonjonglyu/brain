@@ -89,7 +89,9 @@ Usage:
   brain -C <dir>               특정 작업 디렉터리(Workspace) 바인딩
 
 Management & Services:
-  brain setup                  대화형 설정 마법사 (모델/API키/파이프라인)
+  brain init                   대화형 .env 환경변수 및 API 키 온보딩 마법사
+  brain env [list|set|unset]   .env 환경변수 조회 및 즉시 설정/삭제
+  brain setup                  대화형 설정 메뉴 (모델/API키/파이프라인)
   brain doctor                 시스템 및 API 키 환경 진단
   brain serve [port]           웹 대시보드 서버 실행 (기본: 3000)
   brain gateway <cmd>          텔레그램 24/7 비서 데몬 제어 (start|stop|status|restart)
@@ -102,6 +104,17 @@ Subcommands:
   brain cron [list|add|pause]  정기 크론 작업 관리
   brain memory                 장기 기억 목록 및 관리
 `);
+      process.exit(0);
+    }
+
+    // 0. brain init / brain env wizard / brain setup wizard (대화형 .env 온보딩 마법사)
+    if (
+      subCmd === 'init' ||
+      (subCmd === 'env' && args[1]?.toLowerCase() === 'wizard') ||
+      (subCmd === 'setup' && args[1]?.toLowerCase() === 'wizard')
+    ) {
+      const { runInteractiveEnvWizard } = require('./env-wizard');
+      await runInteractiveEnvWizard();
       process.exit(0);
     }
 
@@ -128,6 +141,7 @@ Subcommands:
       promptText = args.slice(1).join(' ').trim();
     } else {
       const knownSubcommands = new Set([
+        'init', 'env', 'dotenv',
         'serve', 'web', 'gateway', 'setup', 'doctor', 'diagnostics',
         'help', '--help', '-h', 'version', '--version', '-v',
         'config', 'model', 'preset', 'pipeline', 'key',
@@ -226,7 +240,7 @@ Subcommands:
     config.get('keys.openai')
   );
   if (!hasApiKey) {
-    console.log('\x1b[33m💡 Tip: 등록된 API 키가 없습니다. "/setup" 또는 "brain setup"을 입력하여 간편하게 설정할 수 있습니다.\x1b[0m\n');
+    console.log('\x1b[33m💡 Tip: 등록된 API 키가 없습니다. "/env", "/env wizard", 또는 "brain init"을 입력하여 .env 환경을 간편하게 설정하세요.\x1b[0m\n');
   }
 
   rl.prompt();
@@ -242,6 +256,18 @@ Subcommands:
     if (input.toLowerCase() === 'exit') {
       assistant.stopWorker();
       process.exit(0);
+    }
+
+    if (
+      input.toLowerCase() === '/init' ||
+      input.toLowerCase() === '/env wizard' ||
+      input.toLowerCase() === '/setup wizard'
+    ) {
+      const { runInteractiveEnvWizard } = require('./env-wizard');
+      await runInteractiveEnvWizard(rl);
+      rl.setPrompt(ui.formatPrompt(ctx.session));
+      rl.prompt();
+      return;
     }
 
     if (input.startsWith('/')) {

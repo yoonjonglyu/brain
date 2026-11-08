@@ -38,8 +38,7 @@ export function isTestEnvironment(): boolean {
   if (process.env.BRAIN_DATA_DIR || process.env.NODE_ENV === 'test' || process.env.BRAIN_TEST_RUN === 'true') {
     return true;
   }
-  const entryScript = process.argv[1] || '';
-  if (/[\\/]tests[\\/]test_/.test(entryScript)) {
+  if (process.argv.some((arg) => /[\\/]tests[\\/]test_/.test(arg))) {
     return true;
   }
   return false;

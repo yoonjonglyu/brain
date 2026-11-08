@@ -716,6 +716,11 @@ irm https://raw.githubusercontent.com/withc/brain/main/install.ps1 | iex
 글로벌로 설치된 후 어디서든 터미널에서 `brain` 및 `brain-gateway`를 실행할 수 있습니다:
 
 ```bash
+# 0. 대화형 4단계 .env 환경변수 및 API 키 온보딩 마법사 (권장)
+brain init
+brain env list
+brain env set GEMINI_API_KEY AIzaSyYourKeyHere
+
 # 1. 시스템 환경 및 API 키 진단 (Hermes Doctor)
 brain doctor
 

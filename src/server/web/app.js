@@ -40,6 +40,8 @@ async function initDashboard() {
         `<option value="${p}" ${p === activeProf ? 'selected' : ''}>${p}</option>`
       ).join('');
     }
+
+    updateOnboardingBannerState(!!data.needsOnboarding);
   } catch (err) {
     console.warn('Dashboard init error:', err);
   }
@@ -618,4 +620,229 @@ if (btnOpenHarness2) {
 if (btnCloseHarness2) {
   btnCloseHarness2.addEventListener('click', () => { harness2Modal.style.display = 'none'; });
 }
+
+// 4. .env Configuration & Onboarding Modal
+const envModal = document.getElementById('env-modal');
+const btnOpenEnv = document.getElementById('btn-open-env');
+const btnCloseEnv = document.getElementById('btn-close-env');
+const btnOnboardingStart = document.getElementById('btn-onboarding-start');
+const onboardingBanner = document.getElementById('onboarding-banner');
+const envFilePathEl = document.getElementById('env-file-path');
+const envStatusBadgeEl = document.getElementById('env-status-badge');
+const envVarsContainer = document.getElementById('env-vars-container');
+const btnSaveEnv = document.getElementById('btn-save-env');
+const btnInitEnvTemplate = document.getElementById('btn-init-env-template');
+const envSaveFeedback = document.getElementById('env-save-feedback');
+const customEnvKeyInput = document.getElementById('custom-env-key');
+const customEnvValInput = document.getElementById('custom-env-val');
+const btnAddCustomEnv = document.getElementById('btn-add-custom-env');
+
+function updateOnboardingBannerState(needsOnboarding) {
+  if (onboardingBanner) {
+    onboardingBanner.style.display = needsOnboarding ? 'flex' : 'none';
+  }
+  if (btnOpenEnv) {
+    if (needsOnboarding) {
+      btnOpenEnv.classList.add('btn-pill-warn');
+      btnOpenEnv.textContent = '⚠️ 환경설정 (.env 미설정)';
+    } else {
+      btnOpenEnv.classList.remove('btn-pill-warn');
+      btnOpenEnv.textContent = '⚙️ 환경설정 (.env)';
+    }
+  }
+}
+
+async function openEnvModal() {
+  if (!envModal) return;
+  envModal.style.display = 'flex';
+  if (envSaveFeedback) envSaveFeedback.textContent = '';
+  await loadEnvData();
+}
+
+async function loadEnvData() {
+  if (!envVarsContainer) return;
+  try {
+    envVarsContainer.innerHTML = '<div class="loading-spinner">.env 환경변수 상태를 불러오는 중...</div>';
+    const res = await fetch('/v1/env');
+    const data = await res.json();
+
+    if (envFilePathEl && data.envPath) {
+      envFilePathEl.textContent = data.envPath;
+    }
+    if (envStatusBadgeEl) {
+      if (data.hasAnyApiKey) {
+        envStatusBadgeEl.textContent = '🟢 API 키 정상 등록됨';
+        envStatusBadgeEl.style.background = 'rgba(16, 185, 129, 0.2)';
+        envStatusBadgeEl.style.color = '#34d399';
+      } else {
+        envStatusBadgeEl.textContent = '🟠 API 키 미설정 (온보딩 필요)';
+        envStatusBadgeEl.style.background = 'rgba(245, 158, 11, 0.2)';
+        envStatusBadgeEl.style.color = '#fbbf24';
+      }
+    }
+
+    updateOnboardingBannerState(!!data.needsOnboarding);
+
+    if (Array.isArray(data.models) && modelSelect) {
+      modelSelect.innerHTML = data.models.map(m =>
+        `<option value="${m}" ${m === data.activeModel ? 'selected' : ''}>${m}</option>`
+      ).join('');
+    }
+
+    const vars = Array.isArray(data.variables) ? data.variables : [];
+    const categories = [
+      { id: 'providers', title: '🔑 1. AI 모델 프로바이더 API 키 (필수 1개 이상)' },
+      { id: 'gateway', title: '🤖 2. 24/7 텔레그램 자율 비서 & 게이트웨이' },
+      { id: 'server', title: '🌐 3. 웹 서버 & 프로덕션 에이전트 백엔드 설정' },
+      { id: 'custom', title: '🧩 4. 사용자 정의 커스텀 환경변수' },
+    ];
+
+    let html = '';
+    for (const cat of categories) {
+      const items = vars.filter(v => v.category === cat.id);
+      if (items.length === 0) continue;
+
+      html += `
+        <div class="env-group">
+          <div class="env-group-title">${cat.title}</div>
+          <div class="env-group-list">
+            ${items.map(v => `
+              <div class="env-row" data-env-key="${escapeHtml(v.key)}">
+                <div class="env-row-meta">
+                  <div class="env-key-line">
+                    <code class="env-key-name">${escapeHtml(v.key)}</code>
+                    <span class="env-key-label">${escapeHtml(v.label || '')}</span>
+                    <span class="env-status-chip ${v.isSet ? 'chip-set' : 'chip-unset'}">
+                      ${v.isSet ? `설정됨 (${escapeHtml(v.value)})` : '미설정'}
+                    </span>
+                  </div>
+                  <div class="env-key-desc">${escapeHtml(v.description || '')}</div>
+                </div>
+                <div class="env-row-controls">
+                  <input
+                    type="${v.secret ? 'password' : 'text'}"
+                    class="env-input-field"
+                    data-key="${escapeHtml(v.key)}"
+                    placeholder="${v.isSet ? '변경할 새 값 입력 (유지하려면 비워두세요)' : escapeHtml(v.placeholder || '값 입력...')}"
+                    autocomplete="off"
+                  />
+                  ${v.isSet ? `<button type="button" class="btn-action-task btn-delete-task btn-unset-env" data-unset-key="${escapeHtml(v.key)}" title=".env에서 제거">삭제</button>` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    envVarsContainer.innerHTML = html || '<div style="padding:12px;">표시할 환경변수가 없습니다.</div>';
+
+    envVarsContainer.querySelectorAll('.btn-unset-env').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const targetKey = btn.getAttribute('data-unset-key');
+        if (!targetKey) return;
+        if (!confirm(`환경변수 '${targetKey}'를 .env에서 제거하시겠습니까?`)) return;
+        try {
+          const delRes = await fetch(`/v1/env/${encodeURIComponent(targetKey)}`, { method: 'DELETE' });
+          const delData = await delRes.json();
+          if (delData.success) {
+            if (envSaveFeedback) envSaveFeedback.textContent = `🗑️ '${targetKey}' 제거 완료`;
+            await loadEnvData();
+          }
+        } catch (err) {
+          alert('삭제 실패: ' + err.message);
+        }
+      });
+    });
+  } catch (err) {
+    envVarsContainer.innerHTML = `<div style="color: #f43f5e;">.env 설정 로드 실패: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function saveEnvChanges() {
+  if (!envVarsContainer) return;
+  const inputs = envVarsContainer.querySelectorAll('.env-input-field');
+  const updates = {};
+
+  inputs.forEach(input => {
+    const k = input.getAttribute('data-key');
+    const val = input.value.trim();
+    if (k && val !== '') {
+      updates[k] = val;
+    }
+  });
+
+  if (customEnvKeyInput && customEnvValInput) {
+    const customK = customEnvKeyInput.value.trim();
+    const customV = customEnvValInput.value.trim();
+    if (customK && customV) {
+      updates[customK] = customV;
+      customEnvKeyInput.value = '';
+      customEnvValInput.value = '';
+    }
+  }
+
+  if (Object.keys(updates).length === 0) {
+    if (envSaveFeedback) envSaveFeedback.textContent = 'ℹ️ 변경하거나 새로 입력한 항목이 없습니다.';
+    return;
+  }
+
+  try {
+    if (envSaveFeedback) envSaveFeedback.textContent = '⏳ .env 저장 및 모델 핫리로드 중...';
+    const res = await fetch('/v1/env', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ variables: updates }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      if (envSaveFeedback) {
+        envSaveFeedback.textContent = `✅ ${Object.keys(updates).length}개 항목이 .env에 저장되고 즉시 반영되었습니다!`;
+      }
+      appendSystemMessage(`⚙️ .env 환경변수 업데이트 완료 (${Object.keys(updates).join(', ')})`);
+      await loadEnvData();
+    } else {
+      if (envSaveFeedback) envSaveFeedback.textContent = `❌ 저장 실패: ${data.error || '알 수 없는 오류'}`;
+    }
+  } catch (err) {
+    if (envSaveFeedback) envSaveFeedback.textContent = `❌ 통신 오류: ${err.message}`;
+  }
+}
+
+if (btnOpenEnv) btnOpenEnv.addEventListener('click', openEnvModal);
+if (btnOnboardingStart) btnOnboardingStart.addEventListener('click', openEnvModal);
+if (btnCloseEnv) btnCloseEnv.addEventListener('click', () => { envModal.style.display = 'none'; });
+if (btnSaveEnv) btnSaveEnv.addEventListener('click', saveEnvChanges);
+
+if (btnAddCustomEnv) {
+  btnAddCustomEnv.addEventListener('click', async () => {
+    const k = customEnvKeyInput ? customEnvKeyInput.value.trim() : '';
+    const v = customEnvValInput ? customEnvValInput.value.trim() : '';
+    if (!k || !v) {
+      alert('추가할 변수명(KEY)과 값(VALUE)을 모두 입력하세요.');
+      return;
+    }
+    await saveEnvChanges();
+  });
+}
+
+if (btnInitEnvTemplate) {
+  btnInitEnvTemplate.addEventListener('click', async () => {
+    try {
+      const res = await fetch('/v1/env', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ init: true }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (envSaveFeedback) envSaveFeedback.textContent = `📄 기본 .env 템플릿 확인 완료 (${data.envPath})`;
+        await loadEnvData();
+      }
+    } catch (err) {
+      alert('템플릿 초기화 오류: ' + err.message);
+    }
+  });
+}
+
 

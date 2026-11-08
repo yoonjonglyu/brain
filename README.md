@@ -34,34 +34,34 @@
 
 ## ✨ Key Features
 
-| Capability | Description |
-| :--- | :--- |
-| **Hermes Multi-Environment Deployment** | Standalone executable binaries (`bin/brain.js`, `bin/brain-gateway.js`), cross-platform one-line installers (`install.sh`, `install.ps1`), directory portability (`PACKAGE_ROOT` vs `~/.brain/`), `brain doctor` system diagnostics, and Docker/systemd daemon support. |
-| **Kernel & Extension Plugin Core** | Decoupled architecture with IoC `ServiceContainer` (tokens), `EventBus` (lifecycle/tool events), generic `Registry<T>`, and dynamic in-memory/local/npm plugin loader with manifest validation. |
-| **Command Registry & Domain Handlers** | Fully modularized 8 domain command handlers (`system`, `model`, `session`, `task`, `memory`, `skill`, `gateway`, `doctor`) with sub-command routing. |
-| **XML Protocol v2.3.0 & Parallel Tools** | Eliminates JSON escaping hallucination by streaming structured XML tags. Supports multi-tool batch execution (`Promise.all`) in a single turn and real-time `<thinking>` broadcasts to CLI/UI spinners. |
-| **High-Level Directory Overview** | Features `file.inspectDirectoryOverview` to inspect directory hierarchies and head previews of key files in a single shot, eliminating tedious multi-turn inspection loops. |
-| **Hermes Dynamic CWD & Slash Commands** | Adopts Hermes-standard CWD binding with `-C` / `--workspace` CLI flags and interactive `/cd`, `/pwd`, `/workspace` slash commands for seamless multi-repo navigation. |
-| **Coding & Archiving Guardrails** | Enforces persistent `BRAIN.md` knowledge base maintenance at project roots, Git commit hygiene (Conventional Commits), and Test-Driven Development (TDD) discipline. |
-| **Google Research Harness²** | Dual-level recursive harness: Task-level **PPC** (Propose–Probe–Compose) and Harnessing-level **Domain Library** memory accumulation (`domain_library.db`). |
-| **Nous Hermes Code Engine** | Inline fuzzy indentation anchoring, line-level patcher (`replaceLinesAsync`), automatic pre/post syntax validation (`node -c`, `python -m py_compile`), and rich error feedback loops. |
-| **Pluggable Virtual Sandbox Isolation** | Multi-driver execution sandbox (`HostJailDriver`, `DockerSandboxDriver`) with environment sanitization (`EnvSanitizer`) to prevent host credential leaks. |
-| **Elastic Context Engine** | Dynamic intent-based tiering (Micro, Focused, Agentic), soft-budget token governance (3,500 target), observation auto-decay, and 4-stage progressive compaction. |
-| **Multi-Vendor LLM Mesh & Resilient Routing** | First-class unified routing across Google GenAI (Gemma 4, Gemini 2.5), OpenRouter, OpenAI, NVIDIA NIM, and local offline Ollama endpoints with automatic fallbacks, TPM pacing, and circuit breakers. |
-| **SQLite WAL Multi-Process Concurrency** | Dedicated high-concurrency storage engines (`tasks.db`, `profiles.db`, `chronicle.db`, `domain_library.db`, `gates.db`) for lock-free simultaneous multi-process operations. |
-| **HITL Security Tiering** | 4-tier risk classification (Tier 1 Safe Read $\rightarrow$ Tier 4 Destructive Mutation) with human-in-the-loop session freezing and cryptographic approval broker. |
-| **Modular AI Agent Backend Subsystem** | Multi-tenant auth (`bk_live_...`), token quotas, sliding-window rate limiting, SQLite WAL async job queue (`agent_jobs.db`), real-time SSE event streams, native RFC 6455 WebSocket gateway (`/v1/agent/ws`), and Langfuse/OTel telemetry. |
-| **24/7 Autonomous Secretary & CronScheduler** | Background worker with persistent SQLite priority queue (`tasks.db`), automatic scheduled cron jobs, and Markdown briefing generation. |
-| **Modern Web Dashboard** | Dark-glassmorphic Single Page Application (`http://localhost:3199`) with real-time SSE streaming, model switching, and HITL interactive modals. |
+| Capability                                    | Description                                                                                                                                                                                                                                                             |
+| :-------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hermes Multi-Environment Deployment**       | Standalone executable binaries (`bin/brain.js`, `bin/brain-gateway.js`), cross-platform one-line installers (`install.sh`, `install.ps1`), directory portability (`PACKAGE_ROOT` vs `~/.brain/`), `brain doctor` system diagnostics, and Docker/systemd daemon support. |
+| **Kernel & Extension Plugin Core**            | Decoupled architecture with IoC `ServiceContainer` (tokens), `EventBus` (lifecycle/tool events), generic `Registry<T>`, and dynamic in-memory/local/npm plugin loader with manifest validation.                                                                         |
+| **Command Registry & Domain Handlers**        | Fully modularized 8 domain command handlers (`system`, `model`, `session`, `task`, `memory`, `skill`, `gateway`, `doctor`) with sub-command routing.                                                                                                                    |
+| **XML Protocol v2.3.0 & Parallel Tools**      | Eliminates JSON escaping hallucination by streaming structured XML tags. Supports multi-tool batch execution (`Promise.all`) in a single turn and real-time `<thinking>` broadcasts to CLI/UI spinners.                                                                 |
+| **High-Level Directory Overview**             | Features `file.inspectDirectoryOverview` to inspect directory hierarchies and head previews of key files in a single shot, eliminating tedious multi-turn inspection loops.                                                                                             |
+| **Hermes Dynamic CWD & Slash Commands**       | Adopts Hermes-standard CWD binding with `-C` / `--workspace` CLI flags and interactive `/cd`, `/pwd`, `/workspace` slash commands for seamless multi-repo navigation.                                                                                                   |
+| **Coding & Archiving Guardrails**             | Enforces persistent `BRAIN.md` knowledge base maintenance at project roots, Git commit hygiene (Conventional Commits), and Test-Driven Development (TDD) discipline.                                                                                                    |
+| **Google Research Harness²**                  | Dual-level recursive harness: Task-level **PPC** (Propose–Probe–Compose) and Harnessing-level **Domain Library** memory accumulation (`domain_library.db`).                                                                                                             |
+| **Nous Hermes Code Engine**                   | Inline fuzzy indentation anchoring, line-level patcher (`replaceLinesAsync`), automatic pre/post syntax validation (`node -c`, `python -m py_compile`), and rich error feedback loops.                                                                                  |
+| **Pluggable Virtual Sandbox Isolation**       | Multi-driver execution sandbox (`HostJailDriver`, `DockerSandboxDriver`) with environment sanitization (`EnvSanitizer`) to prevent host credential leaks.                                                                                                               |
+| **Elastic Context Engine**                    | Dynamic intent-based tiering (Micro, Focused, Agentic), soft-budget token governance (3,500 target), observation auto-decay, and 4-stage progressive compaction.                                                                                                        |
+| **Multi-Vendor LLM Mesh & Resilient Routing** | First-class unified routing across Google GenAI (Gemma 4, Gemini 2.5), OpenRouter, OpenAI, NVIDIA NIM, and local offline Ollama endpoints with automatic fallbacks, TPM pacing, and circuit breakers.                                                                   |
+| **SQLite WAL Multi-Process Concurrency**      | Dedicated high-concurrency storage engines (`tasks.db`, `profiles.db`, `chronicle.db`, `domain_library.db`, `gates.db`) for lock-free simultaneous multi-process operations.                                                                                            |
+| **HITL Security Tiering**                     | 4-tier risk classification (Tier 1 Safe Read $\rightarrow$ Tier 4 Destructive Mutation) with human-in-the-loop session freezing and cryptographic approval broker.                                                                                                      |
+| **Modular AI Agent Backend Subsystem**        | Multi-tenant auth (`bk_live_...`), token quotas, sliding-window rate limiting, SQLite WAL async job queue (`agent_jobs.db`), real-time SSE event streams, native RFC 6455 WebSocket gateway (`/v1/agent/ws`), and Langfuse/OTel telemetry.                              |
+| **24/7 Autonomous Secretary & CronScheduler** | Background worker with persistent SQLite priority queue (`tasks.db`), automatic scheduled cron jobs, and Markdown briefing generation.                                                                                                                                  |
+| **Modern Web Dashboard**                      | Dark-glassmorphic Single Page Application (`http://localhost:3199`) with real-time SSE streaming, model switching, and HITL interactive modals.                                                                                                                         |
 
 ---
 
 ## 🏛️ System Architecture
 
-```mermaid
+````mermaid
 flowchart TD
     User([User / CLI / Web / Telegram / npm]) --> Entry[Main Entrypoint / Ingress Gateway]
-    
+
     subgraph UI_Layer ["Interface & Command Layer (src/cli, src/commands, src/server, src/gateway)"]
         Entry --> CLI["CLI Interactive Terminal & One-Shot (src/cli/)"]
         Entry --> WebServer["Web SPA & REST API Server (src/server/)"]
@@ -84,7 +84,7 @@ flowchart TD
         AgentLoop --> PlanCoord["Plan Coordinator (src/core/engine/plan-coordinator.ts)"]
         AgentLoop --> RespDisp["Response Dispatcher (src/core/engine/response-dispatcher.ts)"]
         CoreRunner --> CoreEngine["Engine Facade (src/core/execution/engine.ts)"]
-        
+
         CoreEngine --> Sandbox["Virtual Sandbox (src/core/sandbox/: HostJail / Docker)"]
         CoreEngine --> ContextSub["Elastic Context & Budget (src/core/context/)"]
         CoreEngine --> MemorySub["Memory Subsystem (src/core/memory/: LTM, Chronicle, Domain)"]
@@ -132,14 +132,16 @@ Install `brain` globally with a single command on any environment:
 #### Linux / macOS / WSL
 ```bash
 curl -fsSL https://raw.githubusercontent.com/withc/brain/main/install.sh | bash
-```
+````
 
 #### Windows (PowerShell)
+
 ```powershell
 irm https://raw.githubusercontent.com/withc/brain/main/install.ps1 | iex
 ```
 
 After installation, verify with the built-in diagnostic doctor:
+
 ```bash
 brain doctor
 ```
@@ -147,6 +149,7 @@ brain doctor
 ---
 
 ### 2. Manual / Developer Installation
+
 ```bash
 # Clone repository
 git clone https://github.com/yoonjonglyu/brain.git
@@ -160,18 +163,27 @@ pnpm run build
 npm link
 ```
 
-### 3. Environment Setup
-```bash
-# Copy environment template
-cp .env.example .env
+### 3. Environment Setup (`.env` Onboarding Procedure)
 
-# Configure your API key (e.g. Google Gemini, OpenRouter, or NVIDIA)
-# GEMINI_API_KEY=your_gemini_api_key_here
+Brain provides built-in interactive `.env` setup workflows for both **CLI** and **Web Dashboard** users (with automatic hot-reloading and zero server restarts):
+
+```bash
+# Option A: Interactive 4-Step CLI Onboarding Wizard (Recommended)
+brain init
+
+# Option B: Direct CLI .env commands (or inside interactive REPL via /env)
+brain env list
+brain env set GEMINI_API_KEY AIzaSyYourKeyHere
+brain env set PORT 3199
+
+# Option C: Web Dashboard GUI Setup
+# Launch `brain serve 3199`, open http://localhost:3199, and click [⚙️ 환경설정 (.env)] in the top header
 ```
 
 ### 4. Running Brain
 
 #### Global CLI Commands
+
 ```bash
 # 1. Interactive terminal REPL
 brain
@@ -193,6 +205,7 @@ brain gateway start
 ```
 
 #### Docker & Docker Compose
+
 ```bash
 # Run via docker-compose
 docker-compose up -d
@@ -213,7 +226,6 @@ brain/
 │   ├── guards/             # Behavioral & security Markdown mandates
 │   │   ├── agent.md        # Protocol v2.3.0 XML output specification
 │   │   ├── coding.md       # Defensive coding, BRAIN.md persistence & TDD rules
-│   │   └── safety.md       # Path traversal & credential protection
 │   └── profiles/           # Agent profile specifications (developer, architect, chat, etc.)
 ├── data/                   # Persistent Runtime State (Ignored by VCS)
 │   ├── chronicle.db        # SQLite WAL: Agent thought & action audit journal
@@ -292,38 +304,39 @@ brain/
 
 When running in interactive mode (`brain` or `pnpm start`), Brain provides an intuitive set of domain-driven slash commands:
 
-| Domain | Command | Arguments | Description |
-| :--- | :--- | :--- | :--- |
-| **System** | `/help` | — | Display categorized command menu and active environment status |
-| | `/setup` | — | Interactive guided wizard for keys, models, and profiles |
-| | `/doctor` | — | Run system, SQLite, and API provider diagnostics |
-| | `/clear` | — | Clear active session history and reset working memory |
-| | `/exit` | — | Gracefully terminate session and persist state |
-| **Workspace & Session** | `/cd` | `<path>` | Change active working directory (Hermes CWD binding) |
-| | `/pwd` | — | Print current workspace directory |
-| | `/workspace` | `[path]` | Inspect or switch workspace root |
-| | `/status` | — | Inspect session context, active profile, and token budget |
-| | `/profile` | `[id]` (alias `/switch`) | Switch agent profile (`developer`, `architect`, `reviewer`, etc.) |
-| | `/plan` | `[on \| off \| info]` | Toggle autonomous multi-step planning mode |
-| **Models & Config** | `/model` | `[list \| use \| add \| remove \| default \| info]` | Inspect, switch, or dynamically register LLM models |
-| | `/preset` | `[id \| index]` | Apply pre-configured model routing presets |
-| | `/key` | `<provider> <key>` | Configure API key for Google, OpenAI, OpenRouter, NVIDIA |
-| | `/config` | `[list \| get \| set \| key \| endpoint]` | Inspect or update runtime and `.env` settings |
-| **Tasks & 24/7 Secretary** | `/tasks` | `[list \| clear]` | Inspect or clear 24/7 autonomous secretary queue |
-| | `/task` | `<title> \| <prompt>` | Enqueue a new background autonomous task |
-| | `/briefing` | `[limit]` | Review the latest executive task briefing ledger |
-| | `/cron` | `[list \| pause \| resume \| delete]` | Manage recurring scheduled background jobs |
-| | `/goal` | `<objective>` (alias `/project`) | Decompose a high-level goal into actionable milestones |
-| | `/approve` | `[id]` | Authorize a Tier 4 high-risk operation |
-| | `/reject` | `[id]` | Reject a high-risk operation and resume loop |
-| **Memory & Knowledge** | `/memory` | `[list]` (alias `/memories`) | Inspect persistent long-term memories |
-| | `/remember` | `<text>` | Store permanent project constraint or user preference |
-| | `/forget` | `<id>` | Delete a stored memory record |
-| | `/chronicle` | `[limit]` | Audit agent thought and decision journal |
-| **Skills & Extensions** | `/skills` | — | Inspect loaded atomic tools and workflow skills |
-| | `/skill-install` | `<path \| package>` | Dynamically install and verify a SKILL.md package |
-| | `/skill-uninstall` | `<id>` | Safely remove an installed skill package |
-| | `/harness2` | `[status \| domains \| guidance \| reflect]` | Query Harness² PPC recursion & domain library lessons |
+| Domain                     | Command            | Arguments                                           | Description                                                       |
+| :------------------------- | :----------------- | :-------------------------------------------------- | :---------------------------------------------------------------- |
+| **System**                 | `/help`            | —                                                   | Display categorized command menu and active environment status    |
+|                            | `/setup`           | —                                                   | Interactive guided wizard for keys, models, and profiles          |
+|                            | `/doctor`          | —                                                   | Run system, SQLite, and API provider diagnostics                  |
+|                            | `/clear`           | —                                                   | Clear active session history and reset working memory             |
+|                            | `/exit`            | —                                                   | Gracefully terminate session and persist state                    |
+| **Workspace & Session**    | `/cd`              | `<path>`                                            | Change active working directory (Hermes CWD binding)              |
+|                            | `/pwd`             | —                                                   | Print current workspace directory                                 |
+|                            | `/workspace`       | `[path]`                                            | Inspect or switch workspace root                                  |
+|                            | `/status`          | —                                                   | Inspect session context, active profile, and token budget         |
+|                            | `/profile`         | `[id]` (alias `/switch`)                            | Switch agent profile (`developer`, `architect`, `reviewer`, etc.) |
+|                            | `/plan`            | `[on \| off \| info]`                               | Toggle autonomous multi-step planning mode                        |
+| **Models & Config**        | `/model`           | `[list \| use \| add \| remove \| default \| info]` | Inspect, switch, or dynamically register LLM models               |
+|                            | `/preset`          | `[id \| index]`                                     | Apply pre-configured model routing presets                        |
+|                            | `/key`             | `<provider> <key>`                                  | Configure API key for Google, OpenAI, OpenRouter, NVIDIA          |
+|                            | `/env`             | `[list \| set \| unset \| init \| path \| wizard]`  | Manage `.env` environment variables and run onboarding wizard     |
+|                            | `/config`          | `[list \| get \| set \| key \| endpoint]`           | Inspect or update runtime and `.env` settings                     |
+| **Tasks & 24/7 Secretary** | `/tasks`           | `[list \| clear]`                                   | Inspect or clear 24/7 autonomous secretary queue                  |
+|                            | `/task`            | `<title> \| <prompt>`                               | Enqueue a new background autonomous task                          |
+|                            | `/briefing`        | `[limit]`                                           | Review the latest executive task briefing ledger                  |
+|                            | `/cron`            | `[list \| pause \| resume \| delete]`               | Manage recurring scheduled background jobs                        |
+|                            | `/goal`            | `<objective>` (alias `/project`)                    | Decompose a high-level goal into actionable milestones            |
+|                            | `/approve`         | `[id]`                                              | Authorize a Tier 4 high-risk operation                            |
+|                            | `/reject`          | `[id]`                                              | Reject a high-risk operation and resume loop                      |
+| **Memory & Knowledge**     | `/memory`          | `[list]` (alias `/memories`)                        | Inspect persistent long-term memories                             |
+|                            | `/remember`        | `<text>`                                            | Store permanent project constraint or user preference             |
+|                            | `/forget`          | `<id>`                                              | Delete a stored memory record                                     |
+|                            | `/chronicle`       | `[limit]`                                           | Audit agent thought and decision journal                          |
+| **Skills & Extensions**    | `/skills`          | —                                                   | Inspect loaded atomic tools and workflow skills                   |
+|                            | `/skill-install`   | `<path \| package>`                                 | Dynamically install and verify a SKILL.md package                 |
+|                            | `/skill-uninstall` | `<id>`                                              | Safely remove an installed skill package                          |
+|                            | `/harness2`        | `[status \| domains \| guidance \| reflect]`        | Query Harness² PPC recursion & domain library lessons             |
 
 ---
 
@@ -341,6 +354,9 @@ Brain includes a built-in dark-glassmorphic Web Dashboard served at `http://loca
   - `POST /v1/models/active`: Change the active runtime model.
   - `GET /v1/config`: Retrieve masked configuration.
   - `POST /v1/config/key`: Register a new provider API key.
+  - `GET /v1/env`: Retrieve `.env` file path, masked variables by category, and `needsOnboarding` status.
+  - `POST /v1/env`: Save single or batch `.env` variables with instant runtime & model hot-reload.
+  - `DELETE /v1/env/:key`: Remove an environment variable from `.env` and runtime.
   - `GET /v1/profiles`: List available agent profiles and active default.
   - `GET /v1/skills`: Inspect the 10-tool skillbook catalog and parameter schemas.
   - `POST /v1/sessions/:id/chat`: Execute turn or slash command programmatically.
@@ -367,7 +383,7 @@ Brain includes a built-in dark-glassmorphic Web Dashboard served at `http://loca
     - `POST /v1/agent/tenants/:id/keys`: Generate cryptographically secure API keys (`bk_live_...`).
     - `GET /v1/agent/traces` & `GET /v1/agent/traces/:id`: Query distributed telemetry traces (supports `?format=langfuse`).
     - `WS /v1/agent/ws`: Native RFC 6455 bi-directional WebSocket gateway for interactive streaming and instant HITL.
-    - *Detailed Architecture & SDK Integration Guide*: See [`docs/AGENT_BACKEND.md`](./docs/AGENT_BACKEND.md).
+    - _Detailed Architecture & SDK Integration Guide_: See [`docs/AGENT_BACKEND.md`](./docs/AGENT_BACKEND.md).
 
 ---
 
@@ -429,9 +445,9 @@ pnpm run test:all
 Copyright (C) 2026 **Yoonjong Ryu** ([@yoonjonglyu](https://github.com/yoonjonglyu)). All rights reserved.
 
 This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)** with **Section 7 Additional Terms**:
+
 - **Attribution Preservation (Section 7b)**: Original copyright notices and author attribution ("Yoonjong Ryu (@yoonjonglyu)") must be prominently retained in all copies, distributions, and user-facing interfaces.
 - **No Misrepresentation (Section 7c)**: Prohibits misrepresenting the origin of the software or claiming authorship of original works.
 - **Trademark & Name Protection (Section 7e)**: Prohibits the use of the author's name ("Yoonjong Ryu (@yoonjonglyu)") or project name ("Brain") for publicity, commercial endorsement, or advertising without express written permission.
 
 See the [LICENSE](./LICENSE) file for complete legal text and terms.
-

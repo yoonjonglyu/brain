@@ -116,12 +116,15 @@ export class BrainServer {
 
     // GET /v1/health
     if (pathname === '/v1/health' && method === 'GET') {
+      const envStatus = config.getEnvStatus(true);
       this.sendJson(res, 200, {
         status: 'healthy',
         activeModel: modelManager.getActiveModelId(),
         models: Array.from(modelManager.models.keys()),
         profiles: runner.listProfiles().map((p: any) => p.profileId),
         agentBackend: 'ready',
+        needsOnboarding: envStatus.needsOnboarding,
+        hasAnyApiKey: envStatus.hasAnyApiKey,
       });
       return;
     }
@@ -176,6 +179,74 @@ export class BrainServer {
       try {
         const result = config.setApiKey(body.provider, body.apiKey);
         this.sendJson(res, 200, { success: true, result });
+      } catch (err: any) {
+        this.sendJson(res, 400, { error: err.message });
+      }
+      return;
+    }
+
+    // ── .env 환경변수 설정 및 온보딩 API Routes (/v1/env) ─────────────────────
+    // GET /v1/env (현재 .env 경로, 마스킹된 변수 목록, 온보딩 상태 조회)
+    if (pathname === '/v1/env' && method === 'GET') {
+      const envStatus = config.getEnvStatus(true);
+      this.sendJson(res, 200, {
+        success: true,
+        ...envStatus,
+        activeModel: modelManager.getActiveModelId(),
+        models: Array.from(modelManager.models.keys()),
+      });
+      return;
+    }
+
+    // POST /v1/env (단일 또는 다중 .env 변수 저장 및 모델 핫리로드)
+    if (pathname === '/v1/env' && method === 'POST') {
+      const body = await this._parseJsonBody(req);
+      try {
+        if (body.init === true && !body.variables && !body.key) {
+          config.ensureEnvTemplate();
+        } else if (body.variables && typeof body.variables === 'object') {
+          config.setEnvVariablesBatch(body.variables);
+        } else if (body.key) {
+          config.setEnvVariable(String(body.key), String(body.value ?? ''));
+        } else {
+          this.sendJson(res, 400, { error: 'Provide "variables" object or "key"/"value" pair' });
+          return;
+        }
+
+        if (body.defaultModel && modelManager.models.has(body.defaultModel)) {
+          try {
+            modelManager.setDefaultModel(body.defaultModel);
+            modelManager.setActiveModel(body.defaultModel);
+          } catch (_) {}
+        }
+
+        const envStatus = config.getEnvStatus(true);
+        this.sendJson(res, 200, {
+          success: true,
+          ...envStatus,
+          activeModel: modelManager.getActiveModelId(),
+          models: Array.from(modelManager.models.keys()),
+        });
+      } catch (err: any) {
+        this.sendJson(res, 400, { error: err.message });
+      }
+      return;
+    }
+
+    // DELETE /v1/env/:key (.env 특정 환경변수 제거)
+    const envDeleteMatch = pathname.match(/^\/v1\/env\/([^/]+)$/);
+    if (envDeleteMatch && method === 'DELETE') {
+      const targetKey = decodeURIComponent(envDeleteMatch[1]);
+      try {
+        config.unsetEnvVariable(targetKey);
+        const envStatus = config.getEnvStatus(true);
+        this.sendJson(res, 200, {
+          success: true,
+          removed: targetKey.trim().toUpperCase(),
+          ...envStatus,
+          activeModel: modelManager.getActiveModelId(),
+          models: Array.from(modelManager.models.keys()),
+        });
       } catch (err: any) {
         this.sendJson(res, 400, { error: err.message });
       }

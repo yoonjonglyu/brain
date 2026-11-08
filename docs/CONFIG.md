@@ -92,3 +92,33 @@ export const AppConfigSchema = z.object({
 | `BRAIN_CLOUD_SANDBOX_KEY` | — | 원격 샌드박스 호출 시 전달할 Bearer 인증 토큰. |
 | `PORT` | `3199` | Web Dashboard, REST API 및 WebSocket 게이트웨이 통합 HTTP 서버 포트. |
 | `BRAIN_DATA_DIR` | `data/` (또는 `~/.brain/data`) | SQLite WAL 엔진(`agent_jobs.db`, `tenants.db`, `traces.db`) 영속 데이터베이스 저장 루트 경로. |
+
+---
+
+## 6. 사용자 `.env` 온보딩 및 환경설정 절차 (CLI & Web Dashboard)
+
+사용자가 수동으로 텍스트 편집기를 열어 `.env` 파일을 찾거나 수정할 필요 없이, **CLI**와 **Web Dashboard** 양쪽에서 표준화된 절차로 `.env` 환경변수를 설정·관리할 수 있습니다.
+
+### 6.1 CLI 버전 `.env` 설정 절차 (`brain init` & `/env`)
+1. **대화형 4단계 온보딩 마법사 (`src/cli/env-wizard.ts`)**:
+   - 터미널에서 `brain init` (또는 `brain env wizard`, REPL 내 `/env wizard`, `/init`) 실행.
+   - **[Step 1/4] AI 프로바이더 API 키 설정**: Gemini, OpenRouter, OpenAI, NVIDIA NIM, Anthropic 중 선택 입력.
+   - **[Step 2/4] 기본 AI 모델 및 3단계 파이프라인 선택**: 3단계 협업 파이프라인(설계 ➡️ 실행 ➡️ 검증) 또는 단일 기본 모델 선택.
+   - **[Step 3/4] 24/7 텔레그램 자율 비서 설정 (선택)**: `TELEGRAM_BOT_TOKEN` 및 `TELEGRAM_CHAT_ID` 입력.
+   - **[Step 4/4] 웹 대시보드 포트 설정 (선택)**: `PORT` 설정 (기본 `3199`).
+2. **원샷 및 대화형 `/env` 명령어 (`src/commands/system.ts`)**:
+   - `/env` 또는 `/env list` (`brain env list`): 카테고리별 `.env` 설정 현황(시크릿 마스킹 적용) 및 파일 경로 조회.
+   - `/env set <KEY> <VALUE>` (`brain env set GEMINI_API_KEY AIza...`): `.env` 파일에 즉시 기록하고 `ModelManager`를 무중단 핫 리로드.
+   - `/env unset <KEY>` (`brain env unset CUSTOM_VAR`): `.env` 및 현재 프로세스 환경에서 변수 삭제.
+   - `/env init` (`brain env init`): 기본 `.env` 템플릿 생성.
+   - `/env path` (`brain env path`): 현재 활성 `.env` 파일 절대 경로 확인.
+
+### 6.2 Web Dashboard 버전 `.env` 설정 절차 (`⚙️ 환경설정 (.env)` & `/v1/env`)
+1. **자동 온보딩 감지 배너 (`#onboarding-banner`)**:
+   - 웹 대시보드(`http://localhost:3199`) 접속 시 `GET /v1/health` 및 `GET /v1/env`의 `needsOnboarding` 상태를 확인합니다.
+   - 등록된 AI 프로바이더 API 키가 하나도 없으면 상단 버튼이 `⚠️ 환경설정 (.env 미설정)`으로 강조되고, 메인 화면에 **`🔑 지금 .env 설정하기`** 온보딩 배너가 자동 노출됩니다.
+2. **통합 `.env` 설정 모달 (`#env-modal`)**:
+   - 상단 헤더의 **`⚙️ 환경설정 (.env)`** 버튼을 클릭하면 활성 `.env` 경로와 함께 4개 카테고리(**1. AI 모델 프로바이더 API 키**, **2. 24/7 텔레그램 자율 비서**, **3. 웹 서버 & 백엔드 설정**, **4. 사용자 정의 커스텀 환경변수**) 입력 폼이 열립니다.
+   - 값을 입력하고 **`💾 변경사항 .env 저장 및 즉시 반영`**을 누르면 `POST /v1/env`를 통해 `.env` 파일에 영구 저장되며 서버 재시작 없이 즉시 모델과 런타임에 반영됩니다.
+   - 개별 항목 우측의 **`삭제`** 버튼을 통해 `DELETE /v1/env/:key`로 특정 변수를 제거할 수 있습니다.
+

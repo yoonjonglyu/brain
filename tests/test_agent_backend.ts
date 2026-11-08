@@ -14,6 +14,8 @@ import { BrainServer } from '../src/server/server';
 
 const SANDBOX_DIR = path.resolve(__dirname, '..', '.brain', 'scratch', `test_backend_${Date.now()}`);
 fs.mkdirSync(SANDBOX_DIR, { recursive: true });
+process.env.BRAIN_DATA_DIR = SANDBOX_DIR;
+process.env.NODE_ENV = 'test';
 
 async function makeRequest(options: http.RequestOptions, body?: any): Promise<{ status: number; data: any; headers: http.IncomingHttpHeaders }> {
   return new Promise((resolve, reject) => {
@@ -267,6 +269,73 @@ async function run() {
     assert(keyGenRes.data.apiKey.startsWith('bk_live_'));
 
     console.log('   ✅ BrainServer /v1/agent/* REST Endpoints passed');
+
+    // ── 5. .env Setup & Onboarding Procedure (Web /v1/env & CLI /env) ───────
+    console.log('▶️ 5. Testing .env Setup & Onboarding Procedure (Web /v1/env & CLI /env)...');
+
+    // 5.1 GET /v1/env
+    const envGetRes = await makeRequest({
+      hostname: '127.0.0.1',
+      port: testPort,
+      path: '/v1/env',
+      method: 'GET',
+    });
+    assert.strictEqual(envGetRes.status, 200);
+    assert.strictEqual(envGetRes.data.success, true);
+    assert(Array.isArray(envGetRes.data.variables));
+    assert(envGetRes.data.envPath.includes(SANDBOX_DIR), 'Test .env must be isolated inside SANDBOX_DIR');
+
+    // 5.2 POST /v1/env (batch update)
+    const envPostRes = await makeRequest(
+      {
+        hostname: '127.0.0.1',
+        port: testPort,
+        path: '/v1/env',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      },
+      {
+        variables: {
+          GEMINI_API_KEY: 'AIzaSyTestEnvOnboardingKey123456',
+          PORT: '3199',
+          CUSTOM_TEST_ENV_VAR: 'hello-world',
+        },
+      }
+    );
+    assert.strictEqual(envPostRes.status, 200);
+    assert.strictEqual(envPostRes.data.success, true);
+    assert.strictEqual(envPostRes.data.hasAnyApiKey, true);
+    assert.strictEqual(envPostRes.data.needsOnboarding, false);
+    const geminiVar = envPostRes.data.variables.find((v: any) => v.key === 'GEMINI_API_KEY');
+    assert(geminiVar && geminiVar.isSet === true);
+    assert(geminiVar.value.includes('...'), 'Secret API key must be masked');
+    const customVar = envPostRes.data.variables.find((v: any) => v.key === 'CUSTOM_TEST_ENV_VAR');
+    assert(customVar && customVar.isSet === true && customVar.value === 'hello-world');
+
+    // 5.3 DELETE /v1/env/:key
+    const envDelRes = await makeRequest({
+      hostname: '127.0.0.1',
+      port: testPort,
+      path: '/v1/env/CUSTOM_TEST_ENV_VAR',
+      method: 'DELETE',
+    });
+    assert.strictEqual(envDelRes.status, 200);
+    assert.strictEqual(envDelRes.data.removed, 'CUSTOM_TEST_ENV_VAR');
+    const deletedCheck = envDelRes.data.variables.find((v: any) => v.key === 'CUSTOM_TEST_ENV_VAR');
+    assert(!deletedCheck, 'Custom env variable should be removed after DELETE');
+
+    // 5.4 CLI /env slash commands
+    const cliHandlers = require('../src/cli/cli-handlers').default || require('../src/cli/cli-handlers');
+    const envListOut = await cliHandlers.handleCommand('/env list', {});
+    assert(envListOut.message.includes('Brain .env 환경변수 통합 현황'));
+    const envSetOut = await cliHandlers.handleCommand('/env set CLI_TEST_VAR cli_val_99', {});
+    assert(envSetOut.message.includes('CLI_TEST_VAR'));
+    assert.strictEqual(process.env.CLI_TEST_VAR, 'cli_val_99');
+    const envUnsetOut = await cliHandlers.handleCommand('/env unset CLI_TEST_VAR', {});
+    assert(envUnsetOut.message.includes('제거되었습니다'));
+    assert.strictEqual(process.env.CLI_TEST_VAR, undefined);
+
+    console.log('   ✅ .env Setup & Onboarding Procedure (Web & CLI) passed');
   } finally {
     brainServer.stop();
     tenantStore.close();
@@ -277,7 +346,7 @@ async function run() {
     } catch (_) {}
   }
 
-  console.log('\n🎉 ALL 4 Agent Backend Subsystem test suites PASSED!\n');
+  console.log('\n🎉 ALL 5 Agent Backend & .env Onboarding test suites PASSED!\n');
   process.exit(0);
 }
 

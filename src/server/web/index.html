@@ -58,6 +58,7 @@
         </div>
 
         <!-- Feature Modals Triggers -->
+        <button id="btn-open-env" class="btn-pill" title=".env 환경변수 및 API 키 설정">⚙️ 환경설정 (.env)</button>
         <button id="btn-open-skills" class="btn-pill" title="7대 통합 스킬북">🛠️ 스킬북</button>
         <button id="btn-open-tasks" class="btn-pill" title="24/7 비서 업무 큐">📋 비서 업무</button>
         <button id="btn-open-harness2" class="btn-pill" title="Google Research Harness²">🧠 Harness²</button>
@@ -94,6 +95,14 @@
           <p id="profile-description">
             현재 <strong>Developer 프로파일</strong>이 활성화되어 있습니다. 7대 통합 스킬북(web, git, editor, system, blender, file, shell)과 Harness² 재귀 하네싱을 활용한 자율 작업이 가능합니다.
           </p>
+          <!-- Onboarding Callout Banner (Shown when needsOnboarding === true) -->
+          <div id="onboarding-banner" class="onboarding-banner" style="display: none;">
+            <div class="onboarding-banner-text">
+              <strong>⚠️ 등록된 AI 프로바이더 API 키가 없습니다!</strong>
+              <span>원활한 에이전트 추론을 위해 <code>.env</code> 환경설정에서 Gemini, OpenAI, 또는 OpenRouter API 키를 등록해 주세요.</span>
+            </div>
+            <button id="btn-onboarding-start" class="btn btn-primary">🔑 지금 .env 설정하기</button>
+          </div>
           <div class="quick-tags">
             <button class="tag-pill" data-prompt="/goal 고성능 캐싱 레이어 및 단위 테스트 구축">🚀 자율 프로젝트 착수</button>
             <button class="tag-pill" data-prompt="/skills">🛠️ 7대 스킬북 카탈로그</button>
@@ -274,6 +283,49 @@
         <h4 style="margin: 1.2rem 0 0.6rem 0; color: var(--text-secondary);">📚 축적된 실증 도메인 지식 라이브러리</h4>
         <div class="domains-list" id="harness2-domains-list">
           <div class="loading-spinner">도메인 라이브러리 조회 중...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- .env Environment Configuration & Onboarding Modal -->
+  <div class="modal-backdrop" id="env-modal" style="display: none;">
+    <div class="modal-card modal-large">
+      <div class="modal-header">
+        <div class="brand-icon">⚙️</div>
+        <div>
+          <h3>.env 환경변수 및 API 키 통합 설정</h3>
+          <p class="modal-sub">저장 즉시 <code>.env</code> 파일에 영구 기록되며 서버 재시작 없이 모델과 런타임에 반영됩니다.</p>
+        </div>
+        <button class="btn-close-modal" id="btn-close-env">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="env-meta-bar">
+          <div>
+            <span class="env-meta-label">📂 활성 .env 경로:</span>
+            <code id="env-file-path">~/.brain/.env</code>
+          </div>
+          <span id="env-status-badge" class="badge-v2">확인 중...</span>
+        </div>
+
+        <div id="env-vars-container" class="env-vars-container">
+          <div class="loading-spinner">.env 환경변수 상태를 불러오는 중...</div>
+        </div>
+
+        <div class="env-custom-adder">
+          <h4 style="margin: 0 0 0.5rem 0; font-size: 0.85rem; color: var(--text-secondary);">➕ 커스텀 환경변수 직접 추가</h4>
+          <div class="env-custom-row">
+            <input type="text" id="custom-env-key" placeholder="변수명 (예: CUSTOM_WEBHOOK_URL)">
+            <input type="text" id="custom-env-val" placeholder="변수 값 입력">
+            <button id="btn-add-custom-env" class="btn-pill">변수 추가</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between; align-items: center;">
+        <span id="env-save-feedback" style="font-size: 0.82rem; color: #38bdf8;"></span>
+        <div style="display: flex; gap: 10px;">
+          <button id="btn-init-env-template" class="btn-pill" title=".env 기본 템플릿 생성">📄 템플릿 초기화</button>
+          <button id="btn-save-env" class="btn btn-primary">💾 변경사항 .env 저장 및 즉시 반영</button>
         </div>
       </div>
     </div>

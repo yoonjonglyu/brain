@@ -5,6 +5,127 @@ import { AppConfigSchema, AppConfigData } from './schema';
 import baseConfig from './harness-config';
 import PATHS, { isTestEnvironment } from '../paths';
 
+export interface EnvVarDefinition {
+  key: string;
+  label: string;
+  category: 'providers' | 'gateway' | 'server' | 'custom';
+  description: string;
+  secret: boolean;
+  configPath?: string;
+  defaultValue?: string;
+}
+
+export interface EnvVarStatus extends EnvVarDefinition {
+  isSet: boolean;
+  value: string;
+}
+
+export const ENV_DEFINITIONS: EnvVarDefinition[] = [
+  {
+    key: 'GEMINI_API_KEY',
+    label: 'Google Gemini / Gemma 4 API Key',
+    category: 'providers',
+    description: 'Google AI Studio (aistudio.google.com)에서 발급받은 Gemini/Gemma API 키',
+    secret: true,
+    configPath: 'keys.gemini',
+  },
+  {
+    key: 'OPENROUTER_API_KEY',
+    label: 'OpenRouter API Key',
+    category: 'providers',
+    description: 'Claude, DeepSeek, Llama 등 멀티 모델 통합 라우팅 API 키 (openrouter.ai)',
+    secret: true,
+    configPath: 'keys.openrouter',
+  },
+  {
+    key: 'OPENAI_API_KEY',
+    label: 'OpenAI API Key',
+    category: 'providers',
+    description: 'OpenAI GPT-4o / o3 공식 API 키 (platform.openai.com)',
+    secret: true,
+    configPath: 'keys.openai',
+  },
+  {
+    key: 'NVIDIA_API_KEY',
+    label: 'NVIDIA NIM API Key',
+    category: 'providers',
+    description: 'NVIDIA NIM 고속 추론 API 키 (build.nvidia.com)',
+    secret: true,
+    configPath: 'nvidiaModel.apiKey',
+  },
+  {
+    key: 'ANTHROPIC_API_KEY',
+    label: 'Anthropic Claude API Key',
+    category: 'providers',
+    description: 'Anthropic Claude 공식 API 키 (console.anthropic.com)',
+    secret: true,
+    configPath: 'keys.anthropic',
+  },
+  {
+    key: 'NVIDIA_BASE_URL',
+    label: 'NVIDIA NIM Base URL',
+    category: 'providers',
+    description: 'NVIDIA NIM 인퍼런스 엔드포인트 URL',
+    secret: false,
+    defaultValue: 'https://integrate.api.nvidia.com/v1',
+  },
+  {
+    key: 'TELEGRAM_BOT_TOKEN',
+    label: 'Telegram Bot Token',
+    category: 'gateway',
+    description: '텔레그램 @BotFather를 통해 발급받은 24/7 자율 비서 봇 토큰',
+    secret: true,
+    configPath: 'gateway.telegram.botToken',
+  },
+  {
+    key: 'TELEGRAM_CHAT_ID',
+    label: 'Telegram Chat ID',
+    category: 'gateway',
+    description: '브리핑 및 Tier 4 HITL 승인 요청을 수신할 텔레그램 채팅방 ID',
+    secret: false,
+    configPath: 'gateway.telegram.chatId',
+  },
+  {
+    key: 'PORT',
+    label: 'Web Server Port',
+    category: 'server',
+    description: '웹 대시보드 및 REST/WebSocket API 서버 포트',
+    secret: false,
+    defaultValue: '3199',
+    configPath: 'server.port',
+  },
+  {
+    key: 'LOG_LEVEL',
+    label: 'System Log Level',
+    category: 'server',
+    description: '시스템 로그 출력 상세도 (debug | info | warn | error)',
+    secret: false,
+    defaultValue: 'info',
+  },
+  {
+    key: 'BRAIN_REQUIRE_AUTH',
+    label: 'Require Backend API Auth',
+    category: 'server',
+    description: '프로덕션 백엔드(/v1/agent/*) Bearer 토큰 인증 강제 여부 (true | false)',
+    secret: false,
+    defaultValue: 'false',
+  },
+  {
+    key: 'BRAIN_CLOUD_SANDBOX_URL',
+    label: 'Cloud Sandbox URL',
+    category: 'server',
+    description: '원격 격리 샌드박스(E2B, Modal, Firecracker) 실행 엔드포인트 URL',
+    secret: false,
+  },
+  {
+    key: 'BRAIN_CLOUD_SANDBOX_KEY',
+    label: 'Cloud Sandbox API Key',
+    category: 'server',
+    description: '원격 격리 샌드박스 인증 토큰',
+    secret: true,
+  },
+];
+
 export class ConfigManager {
   private static instance: ConfigManager | null = null;
 
@@ -101,18 +222,82 @@ export class ConfigManager {
   }
 
   /**
-   * .env 파일에 환경 변수를 안전하게 기록/갱신 (테스트 환경에서는 격리된 샌드박스 .env 사용)
+   * 활성 .env 파일 경로 반환 (테스트 환경에서는 격리된 샌드박스 .env 사용)
+   */
+  getEnvFilePath(): string {
+    return isTestEnvironment() ? path.join(PATHS.data, '.env') : PATHS.env;
+  }
+
+  /**
+   * .env 파일이 없을 경우 기본 템플릿 생성
+   */
+  ensureEnvTemplate(): string {
+    const envPath = this.getEnvFilePath();
+    if (!fs.existsSync(envPath)) {
+      const dir = path.dirname(envPath);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      const template = `# Brain Agent Environment Configuration (${envPath})
+# ── 1. AI Model Provider API Keys ─────────────────────────────────────────────
+GEMINI_API_KEY=""
+OPENROUTER_API_KEY=""
+OPENAI_API_KEY=""
+NVIDIA_API_KEY=""
+ANTHROPIC_API_KEY=""
+NVIDIA_BASE_URL="https://integrate.api.nvidia.com/v1"
+
+# ── 2. 24/7 Autonomous Secretary (Telegram Gateway) ───────────────────────────
+TELEGRAM_BOT_TOKEN=""
+TELEGRAM_CHAT_ID=""
+
+# ── 3. Web Server & Agent Backend Settings ────────────────────────────────────
+PORT="3199"
+LOG_LEVEL="info"
+BRAIN_REQUIRE_AUTH="false"
+`;
+      fs.writeFileSync(envPath, template, 'utf8');
+    }
+    return envPath;
+  }
+
+  /**
+   * .env 파일 내용을 파싱하여 KEY -> VALUE 객체로 반환
+   */
+  parseEnvFile(): Record<string, string> {
+    const envPath = this.getEnvFilePath();
+    const result: Record<string, string> = {};
+    if (!fs.existsSync(envPath)) return result;
+
+    try {
+      const content = fs.readFileSync(envPath, 'utf8');
+      for (const rawLine of content.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) continue;
+        const eqIdx = line.indexOf('=');
+        if (eqIdx <= 0) continue;
+        const key = line.slice(0, eqIdx).trim();
+        let val = line.slice(eqIdx + 1).trim();
+        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+          val = val.slice(1, -1);
+        }
+        result[key] = val;
+      }
+    } catch (_) {}
+    return result;
+  }
+
+  /**
+   * .env에 환경 변수를 안전하게 기록/갱신 (테스트 환경에서는 격리된 샌드박스 .env 사용)
    */
   updateEnvFile(envKey: string, envValue: string): boolean {
-    const envPath = isTestEnvironment()
-      ? path.join(PATHS.data, '.env')
-      : PATHS.env;
+    const envPath = this.getEnvFilePath();
     let content = '';
     if (fs.existsSync(envPath)) {
       content = fs.readFileSync(envPath, 'utf8');
     }
 
-    const lines = content.split('\n');
+    const lines = content.split(/\r?\n/);
     let found = false;
     const newLines = lines.map((line) => {
       const trimmed = line.trim();
@@ -137,6 +322,171 @@ export class ConfigManager {
     fs.writeFileSync(envPath, newLines.join('\n'), 'utf8');
     process.env[envKey] = envValue;
     return true;
+  }
+
+  /**
+   * 단일 .env 환경변수 설정 및 런타임/모델 핫 리로드 반영
+   */
+  setEnvVariable(envKey: string, envValue: string): { key: string; envPath: string; maskedValue: string } {
+    const cleanKey = String(envKey || '').trim().toUpperCase();
+    if (!/^[A-Z_][A-Z0-9_]*$/.test(cleanKey)) {
+      throw new Error(`유효하지 않은 환경변수 키 형식입니다: '${envKey}' (영문 대문자, 숫자, 언더스코어만 허용)`);
+    }
+
+    const cleanVal = String(envValue ?? '').trim();
+    this.updateEnvFile(cleanKey, cleanVal);
+
+    const def = ENV_DEFINITIONS.find((d) => d.key === cleanKey);
+    if (def && def.configPath) {
+      this.set(def.configPath, cleanKey === 'PORT' ? Number(cleanVal) || 3199 : cleanVal);
+    }
+
+    if (cleanKey.endsWith('_API_KEY') || cleanKey === 'NVIDIA_BASE_URL') {
+      this._reloadModelManager();
+    }
+
+    const isSecret = def ? def.secret : /KEY|TOKEN|SECRET|PASSWORD/i.test(cleanKey);
+    const maskedValue = isSecret && cleanVal
+      ? cleanVal.length > 7
+        ? `${cleanVal.slice(0, 4)}***${cleanVal.slice(-2)}`
+        : '***'
+      : cleanVal;
+
+    return {
+      key: cleanKey,
+      envPath: this.getEnvFilePath(),
+      maskedValue,
+    };
+  }
+
+  /**
+   * 다중 .env 환경변수 일괄 업데이트 (Web UI 및 온보딩 마법사용)
+   */
+  setEnvVariablesBatch(variables: Record<string, string>): { updatedKeys: string[]; envPath: string } {
+    const updatedKeys: string[] = [];
+    let needsModelReload = false;
+
+    for (const [rawKey, rawVal] of Object.entries(variables || {})) {
+      const cleanKey = String(rawKey || '').trim().toUpperCase();
+      if (!cleanKey || !/^[A-Z_][A-Z0-9_]*$/.test(cleanKey)) continue;
+      if (rawVal === undefined || rawVal === null) continue;
+
+      const cleanVal = String(rawVal).trim();
+      this.updateEnvFile(cleanKey, cleanVal);
+      updatedKeys.push(cleanKey);
+
+      const def = ENV_DEFINITIONS.find((d) => d.key === cleanKey);
+      if (def && def.configPath) {
+        this.set(def.configPath, cleanKey === 'PORT' ? Number(cleanVal) || 3199 : cleanVal);
+      }
+      if (cleanKey.endsWith('_API_KEY') || cleanKey === 'NVIDIA_BASE_URL') {
+        needsModelReload = true;
+      }
+    }
+
+    if (needsModelReload) {
+      this._reloadModelManager();
+    }
+
+    return {
+      updatedKeys,
+      envPath: this.getEnvFilePath(),
+    };
+  }
+
+  /**
+   * .env 파일 및 런타임에서 특정 환경변수 제거/초기화
+   */
+  unsetEnvVariable(envKey: string): boolean {
+    const cleanKey = String(envKey || '').trim().toUpperCase();
+    const envPath = this.getEnvFilePath();
+    if (fs.existsSync(envPath)) {
+      const content = fs.readFileSync(envPath, 'utf8');
+      const lines = content.split(/\r?\n/).filter((line) => !line.trim().startsWith(`${cleanKey}=`));
+      fs.writeFileSync(envPath, lines.join('\n'), 'utf8');
+    }
+    delete process.env[cleanKey];
+
+    const def = ENV_DEFINITIONS.find((d) => d.key === cleanKey);
+    if (def && def.configPath) {
+      this.set(def.configPath, '');
+    }
+    if (cleanKey.endsWith('_API_KEY')) {
+      this._reloadModelManager();
+    }
+    return true;
+  }
+
+  /**
+   * 현재 .env 파일 및 런타임 환경변수 전체 상태 조회 (CLI /env 및 Web /v1/env 공용)
+   */
+  getEnvStatus(maskSecrets: boolean = true): {
+    envPath: string;
+    exists: boolean;
+    hasAnyApiKey: boolean;
+    needsOnboarding: boolean;
+    variables: EnvVarStatus[];
+  } {
+    const envPath = this.getEnvFilePath();
+    const exists = fs.existsSync(envPath);
+    const fileVars = this.parseEnvFile();
+    const seenKeys = new Set<string>();
+    const variables: EnvVarStatus[] = [];
+
+    const formatVal = (val: string, secret: boolean): string => {
+      if (!val) return '';
+      if (!secret || !maskSecrets) return val;
+      return val.length > 7 ? `${val.slice(0, 4)}...${val.slice(-3)}` : '***';
+    };
+
+    for (const def of ENV_DEFINITIONS) {
+      seenKeys.add(def.key);
+      const rawVal = (fileVars[def.key] !== undefined ? fileVars[def.key] : process.env[def.key]) || '';
+      const isSet = rawVal.trim().length > 0;
+      variables.push({
+        ...def,
+        isSet,
+        value: isSet ? formatVal(rawVal.trim(), def.secret) : '',
+      });
+    }
+
+    // .env 파일에 정의된 사용자 커스텀 환경변수도 포함
+    for (const [k, v] of Object.entries(fileVars)) {
+      if (seenKeys.has(k)) continue;
+      const isSecret = /KEY|TOKEN|SECRET|PASSWORD/i.test(k);
+      const isSet = v.trim().length > 0;
+      variables.push({
+        key: k,
+        label: k,
+        category: 'custom',
+        description: '사용자 정의 .env 환경변수',
+        secret: isSecret,
+        isSet,
+        value: isSet ? formatVal(v.trim(), isSecret) : '',
+      });
+    }
+
+    const providerKeys = ['GEMINI_API_KEY', 'OPENROUTER_API_KEY', 'OPENAI_API_KEY', 'NVIDIA_API_KEY', 'ANTHROPIC_API_KEY'];
+    const hasAnyApiKey = variables.some((v) => providerKeys.includes(v.key) && v.isSet);
+
+    return {
+      envPath,
+      exists,
+      hasAnyApiKey,
+      needsOnboarding: !hasAnyApiKey,
+      variables,
+    };
+  }
+
+  private _reloadModelManager(): void {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const mod = require('../../models');
+      const modelManager = mod.default || mod;
+      if (modelManager && typeof modelManager.init === 'function') {
+        modelManager.init();
+      }
+    } catch (_) {}
   }
 
   /**

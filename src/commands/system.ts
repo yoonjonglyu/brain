@@ -24,8 +24,9 @@ export const setupHandler: SlashCommandHandler = {
           `[3] 👤 에이전트 작업 모드/프로파일 변경\n` +
           `[4] 📋 자율 기획(Plan) 모드 설정\n` +
           `[5] 🎯 작업 특화 모델 설정 (이미지/코딩/추론/경량)\n` +
-          `[6] 🛠️ 고급 개발자 설정 (커스텀 등록/조회)\n\n` +
-          `👉 사용법: /setup <번호> (예: /setup 1)`,
+          `[6] 🛠️ 고급 개발자 설정 (커스텀 등록/조회)\n` +
+          `[7] 📄 .env 환경변수 통합 관리 및 온보딩 (/env)\n\n` +
+          `👉 사용법: /setup <번호> (예: /setup 1) | 대화형 .env 마법사: brain init`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -152,12 +153,126 @@ export const setupHandler: SlashCommandHandler = {
           `• 모델 상세 정보: /model info <id>\n` +
           `• 환경설정 조회: /config get <key>\n` +
           `• 환경설정 변경: /config set <key> <value>\n` +
-          `• 전체 설정 확인: /config list`,
+          `• 전체 설정 확인: /config list\n` +
+          `• .env 변수 설정: /env set <KEY> <VALUE>`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
+    if (step === '7' || step === 'env') {
+      return runner.handleSlashCommand(session, args[1] ? `/env ${args.slice(1).join(' ')}` : '/env');
+    }
+
     return { output: `알 수 없는 설정 번호입니다: ${step}\n/setup 을 입력하여 메뉴를 확인하세요.`, stats: { apiCalls: 0, tokens: 0 } };
+  },
+};
+
+export const envHandler: SlashCommandHandler = {
+  name: 'env',
+  aliases: ['dotenv'],
+  description: '.env 환경변수 통합 현황 조회, 직접 설정 및 온보딩 (/env [list|set|unset|init|path])',
+  category: 'system',
+  async execute(args: string[]): Promise<CommandExecutionResult> {
+    const sub = (args[0] || 'list').toLowerCase();
+
+    if (sub === 'init' || sub === 'template') {
+      const envPath = config.ensureEnvTemplate();
+      return {
+        output: `✅ [.env 템플릿 준비 완료]\n` +
+          `• 파일 경로: ${envPath}\n\n` +
+          `👉 빠른 설정 절차:\n` +
+          `  1. 터미널 대화형 마법사 실행: brain init (또는 brain env wizard)\n` +
+          `  2. CLI에서 즉시 키 등록:     /env set GEMINI_API_KEY <내_API_키>\n` +
+          `  3. 웹 대시보드에서 설정:     brain serve 실행 후 상단 [⚙️ 환경설정 (.env)] 클릭`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'path') {
+      const status = config.getEnvStatus(true);
+      return {
+        output: `=== 📂 .env 환경설정 파일 경로 및 우선순위 ===\n` +
+          `• 현재 활성 .env 경로: ${status.envPath} (${status.exists ? '존재함' : '미생성 - /env init 으로 생성 가능'})\n\n` +
+          `[로딩 우선순위 (Hierarchical Override)]\n` +
+          `  1순위: 현재 작업 디렉터리 (<workspace>/.env)\n` +
+          `  2순위: 사용자 글로벌 홈 (~/.brain/.env)\n` +
+          `  3순위: 패키지 루트 기본 (.env)`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'set') {
+      const envKey = args[1];
+      const envVal = args.slice(2).join(' ');
+      if (!envKey || envVal === undefined || envVal === '') {
+        return {
+          output: `사용법: /env set <KEY> <VALUE>\n` +
+            `예시:\n` +
+            `  • /env set GEMINI_API_KEY AIzaSy...\n` +
+            `  • /env set OPENROUTER_API_KEY sk-or-...\n` +
+            `  • /env set PORT 3199\n` +
+            `  • /env set TELEGRAM_BOT_TOKEN 123456:ABC...`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      try {
+        const res = config.setEnvVariable(envKey, envVal);
+        return {
+          output: `✅ [.env 저장 및 즉시 반영 완료]\n` +
+            `• 변수명: ${res.key}\n` +
+            `• 설정값: ${res.maskedValue}\n` +
+            `• 저장소: ${res.envPath}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } catch (err: any) {
+        return { output: `❌ .env 설정 실패: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+    }
+
+    if (sub === 'unset' || sub === 'delete' || sub === 'remove' || sub === 'clear') {
+      const envKey = args[1];
+      if (!envKey) {
+        return { output: `사용법: /env unset <KEY> (예: /env unset OPENAI_API_KEY)`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      config.unsetEnvVariable(envKey);
+      return {
+        output: `🗑️ 환경변수 '${envKey.toUpperCase()}'가 .env 및 런타임에서 제거되었습니다.`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    // Default: /env or /env list or /env status
+    const status = config.getEnvStatus(true);
+    const renderGroup = (cat: string, title: string) => {
+      const items = status.variables.filter((v) => v.category === cat);
+      if (items.length === 0) return '';
+      const rows = items.map((item) => {
+        const badge = item.isSet ? `✅ ${item.value}` : (item.defaultValue ? `⚪ 미설정 (기본: ${item.defaultValue})` : '❌ 미설정');
+        return `  • ${item.key.padEnd(24)} : ${badge.padEnd(26)} | ${item.label}`;
+      }).join('\n');
+      return `[${title}]\n${rows}\n\n`;
+    };
+
+    const onboardingBanner = status.needsOnboarding
+      ? `⚠️ [온보딩 필요] 현재 등록된 AI 프로바이더 API 키가 없습니다!\n` +
+        `   👉 가장 빠른 설정: '/env set GEMINI_API_KEY <키>' 또는 터미널에서 'brain init' 실행\n\n`
+      : `🟢 [정상] 최소 1개 이상의 AI 프로바이더 API 키가 활성화되어 있습니다.\n\n`;
+
+    return {
+      output: `=== 📄 Brain .env 환경변수 통합 현황 ===\n` +
+        `📂 활성 .env 경로: ${status.envPath}\n` +
+        onboardingBanner +
+        renderGroup('providers', '1. 🔑 AI 모델 프로바이더 API 키') +
+        renderGroup('gateway', '2. 🤖 24/7 자율 비서 & 게이트웨이') +
+        renderGroup('server', '3. 🌐 웹 서버 & 에이전트 백엔드') +
+        renderGroup('custom', '4. 🧩 사용자 정의 환경변수') +
+        `👉 명령어 안내:\n` +
+        `  • 변수 설정/변경: /env set <KEY> <VALUE> (예: /env set GEMINI_API_KEY AIza...)\n` +
+        `  • 변수 삭제:     /env unset <KEY>\n` +
+        `  • 템플릿 초기화: /env init\n` +
+        `  • 대화형 마법사: 터미널에서 'brain init' 또는 'brain env wizard' 실행`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
   },
 };
 
@@ -263,6 +378,7 @@ export const helpHandler: SlashCommandHandler = {
         `  • /model pipeline [<n>] - 3단계 작업 파이프라인(설계 ➡️ 실행 ➡️ 검증) 조회 및 프리셋 변경\n` +
         `  • /profile [list|<no>]- 에이전트 작업 모드 번호 변경 (개발/대화/게임/리뷰)\n` +
         `  • /key [provider] [k] - API 키 간편 등록 (/key 1 <내키>)\n` +
+        `  • /env [list|set|init]- .env 환경변수 통합 현황 조회 및 직접 설정 (/env set <KEY> <VAL>)\n` +
         `  • /plan <작업내용>    - 3단계 자율 파이프라인(설계 ➡️ 작업 ➡️ 검증) 실행 ([플랜] <작업>)\n` +
         `  • /compact [n|지침]   - 이전 대화 턴 고밀도 압축 및 토큰 절감 (/compact 2)\n` +
         `  • /status             - 현재 세션 상태, 3단계 파이프라인, 활성 모델, 메모리 확인\n` +

@@ -94,6 +94,10 @@ export class CommandHandler {
         description: 'Manage system settings and API keys (/config [list|get|set|key])',
         handler: this._delegateToRunner.bind(this, '/config'),
       },
+      '/env': {
+        description: 'Inspect or configure .env environment variables (/env [list|set|unset|init|path])',
+        handler: this._delegateToRunner.bind(this, '/env'),
+      },
 
       // 4. Memory & Skills
       '/memory': {
