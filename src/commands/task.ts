@@ -33,7 +33,7 @@ export const tasksHandler: SlashCommandHandler = {
     const list = allTasks.slice(0, 15);
     const rows = list.map((t: any) => `• [${t.status.toUpperCase()}] (${t.priority}) ${t.title}\n   └ ID: ${t.id}`).join('\n');
     return {
-      output: `=== 24/7 비서 태스크 현황 (Assistant Task Queue) ${filterStatus ? `(${filterStatus})` : ''} ===\n` +
+      output: `=== 24/7 비서 태스크 현황 (Assistant Task Queue)${filterStatus ? ` (${filterStatus})` : ''} ===\n` +
         `• Worker Status: ${status.workerRunning ? '🟢 Running' : '⚪ Idle'}\n` +
         `• Pending: ${status.pending} | Running: ${status.running} | Completed: ${status.completed} | Failed: ${status.failed}\n\n` +
         `[Task List (${list.length} of ${allTasks.length} shown)]\n${rows || 'No tasks in this status.'}\n\n` +
