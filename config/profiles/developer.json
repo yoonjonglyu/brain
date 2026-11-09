@@ -7,7 +7,7 @@
   "context": "Focus on security best practices, TypeScript/Node.js standards, testability, and robust error handling.",
   "tools": ["file", "shell", "editor", "git", "web", "system", "memory", "task", "cron", "skill"],
   "skills": ["file", "shell", "editor", "git", "web", "system", "memory", "task", "cron", "skill"],
-  "standardSkills": ["code-edit", "code-generation", "task-planner", "git-workflow", "system-diagnostics", "code-review"],
+  "standardSkills": ["code-edit", "code-generation", "web-research", "task-planner", "git-workflow", "system-diagnostics", "code-review"],
   "defaultSkill": "code-edit",
   "defaultTemplate": "code-edit",
   "guards": ["agent", "coding"],
