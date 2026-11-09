@@ -124,7 +124,7 @@ export async function searchWebAsync(query: string, limit: number = 5): Promise<
 /**
  * 2. URL 콘텐츠 추출 및 텍스트/마크다운 정제
  */
-export async function fetchUrlContentAsync(targetUrl: any, maxLength: number = 4000): Promise<any> {
+export async function fetchUrlContentAsync(targetUrl: any, maxLength: number = 4000, redirectCount: number = 0): Promise<any> {
   const actualUrl = typeof targetUrl === 'object' && targetUrl !== null
     ? (targetUrl.url || targetUrl.targetUrl || targetUrl.link)
     : targetUrl;
@@ -141,10 +141,27 @@ export async function fetchUrlContentAsync(targetUrl: any, maxLength: number = 4
     };
   }
 
+  if (redirectCount >= 5) {
+    return {
+      url: actualUrl,
+      status: 508,
+      content: '',
+      error: 'Too many redirects (exceeded maximum limit of 5 hops)',
+    };
+  }
+
   logger.info(`[WebSkill] Fetching content from: ${actualUrl}`);
   return new Promise((resolve) => {
     try {
       const parsed = url.parse(actualUrl);
+      if (!parsed.protocol || !/^https?:$/i.test(parsed.protocol)) {
+        return resolve({
+          url: actualUrl,
+          status: 400,
+          content: '',
+          error: `Security Violation: Unsupported URL protocol '${parsed.protocol}'. Only http: and https: are allowed.`,
+        });
+      }
       const client = parsed.protocol === 'https:' ? https : http;
 
       const req = client.get(actualUrl, {
@@ -156,7 +173,7 @@ export async function fetchUrlContentAsync(targetUrl: any, maxLength: number = 4
       }, (res) => {
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           const redirectUrl = url.resolve(actualUrl, res.headers.location);
-          return resolve(fetchUrlContentAsync(redirectUrl, actualMax));
+          return resolve(fetchUrlContentAsync(redirectUrl, actualMax, redirectCount + 1));
         }
 
         let body = '';
@@ -232,6 +249,9 @@ export async function downloadFileAsync(fileUrl: string, targetPath: string): Pr
   return new Promise((resolve) => {
     try {
       const parsed = url.parse(fileUrl);
+      if (!parsed.protocol || !/^https?:$/i.test(parsed.protocol)) {
+        return resolve({ success: false, error: `Security Violation: Unsupported URL protocol '${parsed.protocol}'. Only http: and https: are allowed.` });
+      }
       const client = parsed.protocol === 'https:' ? https : http;
 
       const req = client.get(fileUrl, (res) => {

@@ -1,9 +1,5 @@
-// agent-tools/index.ts
-// Agent Tools registry and invocation runner
-
-import fs from 'fs';
-import path from 'path';
-import { readJson } from '../infra/fs-utils';
+// src/agent-tools/index.ts
+// Enterprise Agent Tools Registry and Invocation Engine
 
 export interface SkillManifest {
   name?: string;
@@ -20,67 +16,82 @@ export interface SkillManifest {
   [key: string]: any;
 }
 
+// Static JSON manifests (statically typed & bundled by tsc via resolveJsonModule)
+import cronManifest from './cron/skill.json';
+import editorManifest from './editor/skill.json';
+import fileManifest from './file/skill.json';
+import gitManifest from './git/skill.json';
+import memoryManifest from './memory/skill.json';
+import shellManifest from './shell/skill.json';
+import skillManifest from './skill/skill.json';
+import systemManifest from './system/skill.json';
+import taskManifest from './task/skill.json';
+import webManifest from './web/skill.json';
+
+// Static executable modules
+import * as cronExecute from './cron';
+import * as editorExecute from './editor';
+import * as fileExecute from './file';
+import * as gitExecute from './git';
+import * as memoryExecute from './memory';
+import * as shellExecute from './shell';
+import * as skillExecute from './skill';
+import * as systemExecute from './system';
+import * as taskExecute from './task';
+import * as webExecute from './web';
+
+export interface RegisteredTool extends SkillManifest {
+  execute: any;
+}
+
 const skills: Record<string, any> = {};
 
-fs.readdirSync(__dirname).forEach((dir) => {
-  const dirPath = path.join(__dirname, dir);
-  if (fs.statSync(dirPath).isDirectory()) {
-    // 1. 코드 로드 시도
-    let module: any;
-    try {
-      module = require(`./${dir}`);
-    } catch {
-      return;
+function registerTool(name: string, manifest: SkillManifest, moduleExports: any): void {
+  skills[name] = {
+    ...manifest,
+    execute: (moduleExports && moduleExports.default) ? moduleExports.default : moduleExports,
+  };
+}
+
+// ── Built-in Tools Registration ──────────────────────────────────────────────
+registerTool('cron', cronManifest as SkillManifest, cronExecute);
+registerTool('editor', editorManifest as SkillManifest, editorExecute);
+registerTool('file', fileManifest as SkillManifest, fileExecute);
+registerTool('git', gitManifest as SkillManifest, gitExecute);
+registerTool('memory', memoryManifest as SkillManifest, memoryExecute);
+registerTool('shell', shellManifest as SkillManifest, shellExecute);
+registerTool('skill', skillManifest as SkillManifest, skillExecute);
+registerTool('system', systemManifest as SkillManifest, systemExecute);
+registerTool('task', taskManifest as SkillManifest, taskExecute);
+registerTool('web', webManifest as SkillManifest, webExecute);
+
+// ── Parameter Normalization & Alias Resolution ────────────────────────────────
+const PARAM_ALIASES: Record<string, string[]> = {
+  url: ['targetUrl', 'link', 'href'],
+  targetUrl: ['url', 'link', 'href'],
+  filePath: ['path', 'file', 'targetPath'],
+  dirPath: ['path', 'dir', 'targetDir'],
+  query: ['q', 'keyword', 'searchQuery'],
+  command: ['cmd'],
+  message: ['msg', 'text'],
+};
+
+function getArgValue(rawArgs: Record<string, any>, key: string): any {
+  if (Object.prototype.hasOwnProperty.call(rawArgs, key)) {
+    return rawArgs[key];
+  }
+  const aliases = PARAM_ALIASES[key] || [];
+  for (const alias of aliases) {
+    if (Object.prototype.hasOwnProperty.call(rawArgs, alias)) {
+      return rawArgs[alias];
     }
-
-    // 2. 메타데이터 로드 (로컬 skill.json -> src/agent-tools fallback -> 기본 매니페스트)
-    let skillJsonPath = path.join(dirPath, 'skill.json');
-    if (!fs.existsSync(skillJsonPath)) {
-      const srcFallback = path.resolve(__dirname, '../../src/agent-tools', dir, 'skill.json');
-      if (fs.existsSync(srcFallback)) {
-        skillJsonPath = srcFallback;
-      }
-    }
-    const manifest = fs.existsSync(skillJsonPath) ? (readJson<SkillManifest>(skillJsonPath) || {}) : {};
-
-    skills[dir] = {
-      ...manifest,
-      execute: module.default || module, // 실제 로직
-    };
   }
-});
+  return undefined;
+}
 
-// 추가된 호출 로직 (파라미터 이름 기반 정밀 매핑 지원)
-skills.run = async (skillName: string, functionName: string, args: any = {}) => {
-  const skill = skills[skillName];
-  if (!skill) throw new Error(`Skill ${skillName} not found`);
-
-  const func = skill.execute[functionName];
-  if (typeof func !== 'function') {
-    throw new Error(`Function ${functionName} not found in skill ${skillName}`);
-  }
-
-  if (Array.isArray(args)) {
-    return await func(...args);
-  }
-
-  if (args && typeof args === 'object') {
-    const meta = skills.getFunctionMetadata(skillName, functionName);
-    const propKeys = meta?.parameters?.properties ? Object.keys(meta.parameters.properties) : [];
-
-    // 메타데이터에 정의된 파라미터 키가 하나라도 args에 존재하면 스키마 순서대로 매핑
-    if (propKeys.length > 0 && propKeys.some((k: string) => Object.prototype.hasOwnProperty.call(args, k))) {
-      const orderedArgs = propKeys.map((k: string) => args[k]);
-      while (orderedArgs.length > 0 && orderedArgs[orderedArgs.length - 1] === undefined) {
-        orderedArgs.pop();
-      }
-      return await func(...orderedArgs);
-    }
-
-    return await func(...Object.values(args));
-  }
-
-  return await func();
+// ── Public Invocation API ────────────────────────────────────────────────────
+skills.register = (name: string, manifest: SkillManifest, execute: any): void => {
+  registerTool(name, manifest, execute);
 };
 
 skills.getFunctionMetadata = (skillName: string, functionName: string) => {
@@ -90,7 +101,7 @@ skills.getFunctionMetadata = (skillName: string, functionName: string) => {
 };
 
 skills.listSkills = () => {
-  const reserved = new Set(['run', 'getFunctionMetadata', 'listSkills']);
+  const reserved = new Set(['run', 'register', 'getFunctionMetadata', 'listSkills']);
   return Object.keys(skills)
     .filter((k) => !reserved.has(k))
     .map((name) => {
@@ -110,6 +121,39 @@ skills.listSkills = () => {
     });
 };
 
+skills.run = async (skillName: string, functionName: string, args: any = {}) => {
+  const skill = skills[skillName];
+  if (!skill) throw new Error(`Skill ${skillName} not found`);
+
+  const func = skill.execute[functionName];
+  if (typeof func !== 'function') {
+    throw new Error(`Function ${functionName} not found in skill ${skillName}`);
+  }
+
+  if (Array.isArray(args)) {
+    return await func(...args);
+  }
+
+  if (args && typeof args === 'object') {
+    const meta = skills.getFunctionMetadata(skillName, functionName);
+    const propKeys = meta?.parameters?.properties ? Object.keys(meta.parameters.properties) : [];
+
+    if (propKeys.length > 0) {
+      const orderedArgs = propKeys.map((k) => getArgValue(args, k));
+      while (orderedArgs.length > 0 && orderedArgs[orderedArgs.length - 1] === undefined) {
+        orderedArgs.pop();
+      }
+      return await func(...orderedArgs);
+    }
+
+    if (func.length <= 1) {
+      return await func(args);
+    }
+    return await func(...Object.values(args));
+  }
+
+  return await func();
+};
+
 export default skills;
 module.exports = skills;
-

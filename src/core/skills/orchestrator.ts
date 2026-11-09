@@ -133,6 +133,33 @@ export class ProfileOrchestrator {
   }
 
   /**
+   * 세션 프로파일 정의(tools, skills, standardSkills 등)를 최신 구성과 동기화
+   */
+  syncSessionProfile(session: Session): Session {
+    if (!session || !session.profile?.profileId) return session;
+    const profile = this.getProfile(session.profile.profileId);
+    if (!profile) return session;
+
+    session.profile.tools = profile.tools || profile.skills || [];
+    session.profile.skills = profile.skills || profile.tools || [];
+    session.profile.standardSkills = profile.standardSkills || [];
+    if (profile.instruction) session.profile.instruction = profile.instruction;
+    if (profile.context) session.profile.context = profile.context;
+    if (profile.constraints) session.profile.constraints = profile.constraints;
+
+    if (!session.context) session.context = {};
+    session.context.tools = session.profile.tools;
+    session.context.skills = session.profile.skills;
+    session.context.standardSkills = session.profile.standardSkills;
+
+    if (profile.runtime) {
+      if (!session.context.runtime) session.context.runtime = {};
+      session.context.runtime.maxIterations = profile.runtime.maxIterations || 20;
+    }
+    return session;
+  }
+
+  /**
    * 런타임 프로파일 동적 전환 (맥락 보존)
    */
   switchProfile(session: Session, newProfileId: string): Session {

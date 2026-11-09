@@ -75,21 +75,7 @@ export class ContextManager {
     if (session.profile?.profileId) {
       try {
         const orchestrator = require('../skills/orchestrator');
-        const p = orchestrator.getProfile(session.profile.profileId);
-        if (p) {
-          ctx.tools = p.tools || p.skills || ctx.tools || [];
-          ctx.skills = p.skills || p.tools || ctx.skills || [];
-          ctx.standardSkills = p.standardSkills || ctx.standardSkills || [];
-          if (session.profile) {
-            session.profile.tools = p.tools || p.skills || session.profile.tools;
-            session.profile.skills = p.skills || p.tools || session.profile.skills;
-            session.profile.standardSkills = p.standardSkills || session.profile.standardSkills;
-          }
-          if (p.runtime) {
-            if (!ctx.runtime) ctx.runtime = {};
-            ctx.runtime.maxIterations = p.runtime.maxIterations || 20;
-          }
-        }
+        orchestrator.syncSessionProfile(session);
       } catch (_) {}
     }
 
