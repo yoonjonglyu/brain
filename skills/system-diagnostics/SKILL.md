@@ -3,7 +3,7 @@ name: system-diagnostics
 version: 2.0.0
 description: Inspect OS host environment, port availability, process status, and runtime dependencies.
 tools: [system, shell]
-tags: [시스템, 포트, 진단, 의존성, 환경, system, port, diagnostic, env, process]
+tags: [system, port, diagnostic, env, process, dependencies, 시스템, 포트, 진단, 의존성, 환경]
 ---
 
 # Host System Diagnostics Skill

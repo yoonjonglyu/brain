@@ -179,8 +179,8 @@ export async function replaceInFileAsync(
       errorType: 'PatchTargetNotFound',
       error: 'Target content not found in file. Ensure exact matching of target lines.',
       hint: candidateLines.length > 0
-        ? `가장 유사한 구문이 ${candidateLines.map(c => `라인 ${c.lineNumber}`).join(', ')} 부근에서 발견되었습니다:\n${candidateLines[0].snippet}`
-        : `파일의 총 라인 수는 ${origLines.length}줄입니다. 검색 쿼리의 줄바꿈이나 공백을 다시 확인하세요.`,
+        ? `Closest matching syntax was found near ${candidateLines.map(c => `line ${c.lineNumber}`).join(', ')}:\n${candidateLines[0].snippet}`
+        : `Total line count is ${origLines.length}. Verify whitespace, indentation, and newlines in your target query.`,
     };
   }
 

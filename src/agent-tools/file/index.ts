@@ -256,7 +256,7 @@ export function findFilesAsync(pattern?: string, dirPath?: string): Promise<any>
         count: totalCount,
         showing: cappedFiles.length,
         truncated,
-        note: truncated ? `총 ${totalCount}개 중 상위 ${MAX_FILES}개만 표시합니다. 더 구체적인 검색어를 사용하세요.` : undefined,
+        note: truncated ? `Showing top ${MAX_FILES} of ${totalCount} items. Use a more specific search pattern.` : undefined,
         files: cappedFiles,
       });
     } catch (err) {

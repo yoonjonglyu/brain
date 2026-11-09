@@ -110,7 +110,7 @@ export class ResponseDispatcher {
           result: {
             interrupted: true,
             interruptId,
-            output: `⏸️ [HITL 승인 대기] Tier 4 고위험 작업 감지: ${tc.skill}.${tc.skillName}\n사용자 승인이 필요하여 세션 실행이 일시 동결되었습니다. (인터럽트 ID: ${interruptId})`,
+            output: `⏸️ [HITL Approval Required] Tier 4 high-risk operation detected: ${tc.skill}.${tc.skillName}\nSession frozen awaiting user authorization. (Interrupt ID: ${interruptId})`,
             interruptPayload,
             stats: ctx.stats,
             history: ctx.currentHistory,
@@ -238,7 +238,7 @@ export class ResponseDispatcher {
       return {
         action: 'return',
         result: {
-          output: `⏳ 작업이 백그라운드에서 계속 실행 중입니다 (태스크 ID: ${pollingTaskId}).\n시간이 오래 걸리는 작업이므로 매 턴 대기하지 않고 비동기로 진행합니다. 완료 후 상태를 확인하세요.`,
+          output: `⏳ Task continuing in background (Task ID: ${pollingTaskId}).\nAsynchronous execution active. Use task tools or slash commands to inspect status.`,
           stats: ctx.stats,
           history: ctx.currentHistory,
         },
@@ -252,7 +252,7 @@ export class ResponseDispatcher {
         action: 'return',
         result: {
           error: new Error(`Tool loop hard-stopped: "${ctx.toolGuardrailTracker.lastSignature}" failed ${maxFailureStreak} times consecutively with identical arguments.`),
-          output: `❌ 실행 중단: 동일 도구 호출 실패가 ${maxFailureStreak}회 연속 발생하여 루프 가드레일이 작동했습니다.`,
+          output: `❌ Execution Aborted: Consecutive tool failures exceeded threshold (${maxFailureStreak} failures). Loop guardrail triggered.`,
           stats: ctx.stats,
           history: ctx.currentHistory,
         },

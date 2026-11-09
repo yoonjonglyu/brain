@@ -139,7 +139,7 @@ export class BrainRunner {
     } catch (error: any) {
       logger.error(`[Runner] Execution failed: ${error.message}`, { error } as any);
       return {
-        output: `❌ 실행 오류: ${error.message}`,
+        output: `❌ Execution Error: ${error.message}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -191,7 +191,7 @@ export class BrainRunner {
     } catch (error: any) {
       logger.error(`[Runner] Resume failed: ${error.message}`, { error } as any);
       return {
-        output: `❌ 재개 실행 오류: ${error.message}`,
+        output: `❌ Resume Error: ${error.message}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

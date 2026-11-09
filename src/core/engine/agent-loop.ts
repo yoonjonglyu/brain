@@ -206,7 +206,7 @@ export class AgentLoop {
       logger.warn(`[Engine] Max iterations (${maxIterations}) reached. Gracefully returning last observation.`);
       const cleanObs = lastObservation.output.replace(/<[^>]+>/g, '').trim();
       return {
-        output: `⚠️ 최대 반복 한도(${maxIterations}회)에 도달하여 최근 작업 결과를 정리하여 전달합니다:\n\n${cleanObs}`,
+        output: `⚠️ Reached maximum iteration limit (${maxIterations} turns). Summarizing recent task progress:\n\n${cleanObs}`,
         stats,
         history: currentHistory,
       };

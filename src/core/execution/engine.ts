@@ -99,7 +99,7 @@ export class BrainEngine {
             type: 'specialized_routing',
             task: specializedMatch.task,
             model: taskModelOverride,
-            message: `🎯 작업 유형 [${specializedMatch.task}] 감지: 특화 모델 [${taskModelOverride}] 적용`,
+            message: `🎯 Specialized task [${specializedMatch.task}] detected: applying model [${taskModelOverride}]`,
           });
         }
       }
@@ -161,7 +161,7 @@ export class BrainEngine {
         feedback: feedback || 'User denied execution',
       });
 
-      const summary = `사용자가 작업 실행을 거부했습니다: ${feedback || '승인 거부'}`;
+      const summary = `User rejected operation execution: ${feedback || 'Authorization denied'}`;
       currentHistory.push({
         turn: currentHistory.length + 1,
         input: `<tool_call skill="${escapeXml(toolCall.skill)}" skillName="${escapeXml(toolCall.skillName)}" />`,
@@ -319,7 +319,7 @@ export class BrainEngine {
             summary: `Authorization Error: Skill '${toolCall.skill}' is not permitted in active profile.`,
             errorType: 'SkillNotAuthorizedError',
             error: `Skill '${toolCall.skill}' is not enabled in the current profile.`,
-            hint: `현재 프로파일에서 사용 가능한 스킬은 [${allowedSkills.join(', ')}] 입니다.`,
+            hint: `Available skills in the current profile are [${allowedSkills.join(', ')}].`,
             tokens_used: 0,
             execution_ms: Date.now() - startTime,
           },
@@ -394,7 +394,7 @@ export class BrainEngine {
           summary: `Tool failed: ${err.message}`,
           errorType: 'ExceptionThrown',
           error: err.message,
-          hint: '도구 실행 중 예외가 발생했습니다. 파라미터 타입과 경로를 점검하세요.',
+          hint: 'An exception occurred during tool execution. Verify parameter types and file paths.',
           tokens_used: 0,
           execution_ms: Date.now() - startTime,
         },

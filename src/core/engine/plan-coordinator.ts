@@ -62,13 +62,13 @@ export class PlanCoordinator {
     const workerModel = modelManager.getStageModel ? modelManager.getStageModel('worker') : null;
     const verifierModel = modelManager.getStageModel ? modelManager.getStageModel('verifier') : null;
 
-    // ── Stage 1: 작업 설계 (Planning & Architecture) ─────────────────────────
+    // ── Stage 1: Planning & Architecture ─────────────────────────
     if (onProgress) {
       onProgress({
         type: 'pipeline_stage',
         stage: 'planner',
         model: plannerModel,
-        message: `[1단계] 작업 설계(Plan) 수립 중 (Planner: ${plannerModel})...`,
+        message: `[Stage 1] Formulating architectural plan (Planner: ${plannerModel})...`,
       });
     }
 
@@ -102,7 +102,7 @@ export class PlanCoordinator {
       },
     ];
 
-    // ── Stage 2: 작업 수행 (Worker Execution) ────────────────────────────────
+    // ── Stage 2: Worker Execution ────────────────────────────────
     let stepResult: EngineResult | null = null;
     let stepIdx = 1;
     for (const step of plan.steps) {
@@ -111,7 +111,7 @@ export class PlanCoordinator {
           type: 'pipeline_stage',
           stage: 'worker',
           model: workerModel,
-          message: `[2단계] 작업 수행(Work) Step ${stepIdx}/${plan.steps.length}: ${step.title || '진행 중'} (Worker: ${workerModel})...`,
+          message: `[Stage 2] Executing Step ${stepIdx}/${plan.steps.length}: ${step.title || 'In progress'} (Worker: ${workerModel})...`,
         });
       }
 
@@ -130,13 +130,13 @@ export class PlanCoordinator {
       stepIdx++;
     }
 
-    // ── Stage 3: 결과물 검증 / 테스트 (Verification & QA) ───────────────────
+    // ── Stage 3: Verification & QA ───────────────────
     if (onProgress) {
       onProgress({
         type: 'pipeline_stage',
         stage: 'verifier',
         model: verifierModel,
-        message: `[3단계] 결과물 검증(Verify) 및 품질 테스트 수행 중 (Verifier: ${verifierModel})...`,
+        message: `[Stage 3] Verifying deliverables and testing quality (Verifier: ${verifierModel})...`,
       });
     }
 
@@ -170,16 +170,16 @@ export class PlanCoordinator {
 
       const status = statusMatch ? statusMatch[1].toUpperCase() : 'PASS';
       const score = scoreMatch ? scoreMatch[1] : '95';
-      const summary = summaryMatch ? summaryMatch[1].trim() : '요구사항 충족 및 품질 기준 통과';
+      const summary = summaryMatch ? summaryMatch[1].trim() : 'Requirements satisfied and quality standards passed';
 
-      verificationReport = `\n\n🛡️ [3단계 작업 파이프라인 검증 보고]\n` +
-        `• 📋 작업설계(Plan)  : ${plannerModel}\n` +
-        `• 🔨 작업수행(Work)  : ${workerModel}\n` +
-        `• 🔍 결과검증(Verify): ${verifierModel} (판정: ${status === 'PASS' ? '✅ PASS' : '⚠️ REWORK 권고'}, 품질점수: ${score}/100)\n` +
-        `• 📝 검증 소견: ${summary}`;
+      verificationReport = `\n\n🛡️ [3-Stage Pipeline Verification Report]\n` +
+        `• 📋 Plan   : ${plannerModel}\n` +
+        `• 🔨 Work   : ${workerModel}\n` +
+        `• 🔍 Verify : ${verifierModel} (Status: ${status === 'PASS' ? '✅ PASS' : '⚠️ REWORK Recommended'}, Score: ${score}/100)\n` +
+        `• 📝 Findings: ${summary}`;
     } catch (err: any) {
       logger.warn(`[Engine] Verification stage skipped: ${err.message}`);
-      verificationReport = `\n\n🛡️ [3단계 작업 파이프라인] Plan(${plannerModel}) ➡️ Work(${workerModel}) ➡️ Verify(${verifierModel || 'PASS'})`;
+      verificationReport = `\n\n🛡️ [3-Stage Pipeline] Plan(${plannerModel}) ➡️ Work(${workerModel}) ➡️ Verify(${verifierModel || 'PASS'})`;
     }
 
     // 작업 완료 후 정적 플랜 파일 자동 정리 (또는 아카이브 보존)

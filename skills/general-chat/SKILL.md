@@ -3,7 +3,7 @@ name: general-chat
 version: 2.0.0
 description: Friendly, empathetic, and clear conversational interaction without unnecessary tool execution.
 tools: []
-tags: [대화, 인사, 상담, 질문, chat, conversation, talk, greet]
+tags: [chat, conversation, talk, greet, question, 대화, 인사, 상담, 질문]
 ---
 
 # General Conversation & Assistance Skill

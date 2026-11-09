@@ -179,14 +179,14 @@ export class PromptBook {
     const profile = orchestrator.getProfile(roleName);
     const role = profile ? {
       name: profile.name || profile.profileId,
-      instruction: profile.instruction || profile.description || `너는 ${profile.name || profile.profileId}이다.`,
+      instruction: profile.instruction || profile.description || `You are ${profile.name || profile.profileId}.`,
       context: profile.context || '',
       skills: profile.skills || profile.tools || [],
       constraints: profile.constraints || [],
       character: profile.character,
     } : {
       name: roleName,
-      instruction: `너는 ${roleName}이다.`,
+      instruction: `You are ${roleName}.`,
       context: '',
       skills: [],
       constraints: [],
@@ -275,7 +275,7 @@ export class PromptBook {
 
     // 동적 진행 씬이 존재하면 기본 정적 시나리오 대신 동적 씬을 최우선 반영
     const dynamicScene = isChar ? profileMemory.getCurrentScene(roleName) : '';
-    const effectiveScenario = dynamicScene ? `[현재 진행 상황/장면]: ${dynamicScene}` : (role.character?.scenario || '');
+    const effectiveScenario = dynamicScene ? `[Current Context / Scene]: ${dynamicScene}` : (role.character?.scenario || '');
     const characterScenario = effectiveScenario ? `    <scenario>${escapeXml(effectiveScenario)}</scenario>` : '';
 
     const characterExamples = Array.isArray(role.character?.examples) && role.character.examples.length > 0

@@ -722,6 +722,7 @@ export class AssistantEngine {
       const outputText = typeof res.output === 'string' ? res.output : '';
       const isExecutionFailure =
         !!res.error ||
+        outputText.startsWith('❌ Execution Error') ||
         outputText.startsWith('❌ 실행 오류') ||
         outputText.startsWith('[Script Error]:') ||
         outputText.includes('"RESOURCE_EXHAUSTED"') ||
