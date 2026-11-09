@@ -33,11 +33,11 @@ export const tasksHandler: SlashCommandHandler = {
     const list = allTasks.slice(0, 15);
     const rows = list.map((t: any) => `• [${t.status.toUpperCase()}] (${t.priority}) ${t.title}\n   └ ID: ${t.id}`).join('\n');
     return {
-      output: `=== 24/7 비서 태스크 현황 ${filterStatus ? `(${filterStatus})` : ''} ===\n` +
-        `• 워커 상태: ${status.workerRunning ? '🟢 가동 중' : '⚪ 대기 중'}\n` +
-        `• 대기: ${status.pending} | 실행 중: ${status.running} | 완료: ${status.completed} | 실패: ${status.failed}\n\n` +
-        `[태스크 목록 (총 ${allTasks.length}개 중 ${list.length}개 표시)]\n${rows || '해당 상태의 태스크가 없습니다.'}\n\n` +
-        `명령어: /task <제목> | <내용> (등록) | /task cancel <ID> (중지) | /task delete <ID> (삭제) | /task clear (정리)`,
+      output: `=== 24/7 비서 태스크 현황 (Assistant Task Queue) ${filterStatus ? `(${filterStatus})` : ''} ===\n` +
+        `• Worker Status: ${status.workerRunning ? '🟢 Running' : '⚪ Idle'}\n` +
+        `• Pending: ${status.pending} | Running: ${status.running} | Completed: ${status.completed} | Failed: ${status.failed}\n\n` +
+        `[Task List (${list.length} of ${allTasks.length} shown)]\n${rows || 'No tasks in this status.'}\n\n` +
+        `Commands: /task <title> | <prompt> (enqueue) | /task cancel <id> | /task delete <id> | /task clear`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -390,15 +390,15 @@ export const cronHandler: SlashCommandHandler = {
       const nextRun = getNextCronOccurrence(schedule);
 
       return {
-        output: `⏰ [크론잡 등록 완료] 새로운 정기 비서 업무가 등록되었습니다.\n` +
+        output: `⏰ [크론잡 등록 완료 / Cronjob Scheduled] New recurring task registered.\n` +
           `• ID: ${task.id}\n` +
-          `• 이름: ${name}\n` +
-          `• 스케줄: ${schedule}\n` +
-          `• 다음 실행 예정: ${formatNextRun(nextRun)}\n` +
-          `• 전달 채널: ${task.deliver || 'local (대시보드/로그)'}\n` +
-          `• 모드: ${noAgent ? '⚡ no_agent (결정론적 고속 스크립트)' : '🤖 LLM 자율 에이전트'}\n\n` +
-          `👉 즉시 1회 테스트: /cron run ${task.id}\n` +
-          `👉 해제: /cron remove ${task.id}`,
+          `• Name: ${name}\n` +
+          `• Schedule: ${schedule}\n` +
+          `• Next Occurrence: ${formatNextRun(nextRun)}\n` +
+          `• Delivery: ${task.deliver || 'local (dashboard/log)'}\n` +
+          `• Execution Mode: ${noAgent ? '⚡ deterministic script' : '🤖 LLM autonomous agent'}\n\n` +
+          `👉 Test Run: /cron run ${task.id}\n` +
+          `👉 Remove: /cron remove ${task.id}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -406,10 +406,10 @@ export const cronHandler: SlashCommandHandler = {
     const jobs = assistant.listCronJobs();
     if (jobs.length === 0) {
       return {
-        output: `=== ⏰ 24/7 정기 크론잡(Cronjob) 현황 ===\n` +
-          `등록된 정기 크론잡이 없습니다.\n\n` +
-          `👉 등록 예시: /cron add "0 8 * * *" "아침 모닝 브리핑" --deliver telegram\n` +
-          `👉 명령어 안내: /cron add | /cron remove <id> | /cron run <id>`,
+        output: `=== ⏰ 24/7 정기 크론잡 (Scheduled Cronjobs) ===\n` +
+          `No recurring cronjobs scheduled.\n\n` +
+          `👉 Example: /cron add "0 8 * * *" "Daily Morning Briefing" --deliver telegram\n` +
+          `👉 Commands: /cron add | /cron remove <id> | /cron run <id>`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -423,14 +423,14 @@ export const cronHandler: SlashCommandHandler = {
       const noAgentTag = j.noAgent ? ' [⚡ no-agent]' : '';
       const statusTag = j.status === 'paused' ? ' [⏸️ PAUSED]' : '';
       const reasonTag = j.pausedReason ? ` (사유: ${j.pausedReason})` : '';
-      return `• [${j.id}] "${j.metadata?.cronName || j.title}"${statusTag}\n   └ 스케줄: ${j.cron} | 다음 실행: ${nextFormatted}${deliverTag}${noAgentTag}${reasonTag}`;
+      return `• [${j.id}] "${j.metadata?.cronName || j.title}"${statusTag}\n   └ Schedule: ${j.cron} | Next Run: ${nextFormatted}${deliverTag}${noAgentTag}${reasonTag}`;
     }).join('\n\n');
 
     return {
-      output: `=== ⏰ 24/7 정기 크론잡(Cronjob) 목록 (총 ${jobs.length}건) ===\n\n${rows}\n\n` +
-        `👉 등록: /cron add "<스케줄>" <이름> [| <프롬프트>] [--deliver <채널>]\n` +
-        `👉 일시중지: /cron pause <id> | 재개: /cron resume <id>\n` +
-        `👉 해제: /cron remove <id> | 수동 실행: /cron run <id>`,
+      output: `=== ⏰ 24/7 정기 크론잡 (Scheduled Cronjobs: ${jobs.length} registered) ===\n\n${rows}\n\n` +
+        `👉 Schedule: /cron add "<schedule>" <name> [| <prompt>] [--deliver <channel>]\n` +
+        `👉 Pause / Resume: /cron pause <id> | /cron resume <id>\n` +
+        `👉 Remove / Run: /cron remove <id> | /cron run <id>`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -460,12 +460,12 @@ export const goalHandler: SlashCommandHandler = {
 
     const taskRows = plan.tasks.map((t: any, idx: number) => `  ${idx + 1}. [${t.priority.toUpperCase()}] ${t.title}`).join('\n');
     return {
-      output: `🚀 [자율 프로젝트 착수 완료] Brain이 목표를 ${plan.totalPhases}단계 마일스톤으로 자동 분해하여 24/7 비서 큐에 등록했습니다.\n\n` +
-        `🎯 목표: "${goalText}"\n` +
-        `🛠️ 전담 프로파일: ${currentProfile}\n\n` +
-        `[분해된 마일스톤 태스크 목록]\n${taskRows}\n\n` +
-        `24시간 백그라운드 워커가 순차적으로 자율 실행하며 테스트와 커밋을 수행합니다.\n` +
-        `현황 확인: /tasks | 브리핑 확인: /briefing`,
+      output: `🚀 [자율 프로젝트 착수 완료] [Autonomous Project Kickoff] Brain decomposed objective into ${plan.totalPhases} milestones and enrolled into 24/7 assistant queue.\n\n` +
+        `🎯 Goal: "${goalText}"\n` +
+        `🛠️ Assigned Profile: ${currentProfile}\n\n` +
+        `[Decomposed Milestone Tasks]\n${taskRows}\n\n` +
+        `The 24/7 background worker will autonomously execute each milestone, verifying tests and commits.\n` +
+        `Status: /tasks | Briefings: /briefing`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

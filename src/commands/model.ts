@@ -30,17 +30,17 @@ export const keyHandler: SlashCommandHandler = {
       }).join('\n');
 
       return {
-        output: `=== 🔑 API 키 현황 및 간편 등록 ===\n${rows}\n\n` +
-          `👉 간편 등록 방법: /key <번호 또는 이름> <내API키>\n` +
-          `예시: /key 1 AIzaSy... (Gemini 키 등록)\n` +
-          `예시: /key 3 sk-or-... (OpenRouter 키 등록)`,
+        output: `=== 🔑 API 키 현황 및 간편 등록 (API Key Status & Setup) ===\n${rows}\n\n` +
+          `👉 Registration: /key <number|provider> <API_KEY>\n` +
+          `Example: /key 1 AIzaSy... (Register Gemini)\n` +
+          `Example: /key 3 sk-or-... (Register OpenRouter)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     if (!keyVal) {
       return {
-        output: `사용법: /key <번호 또는 제공업체> <API키>\n예시: /key 1 AIzaSy...\n현황 확인: /key`,
+        output: `Usage: /key <number|provider> <API_KEY>\nExample: /key 1 AIzaSy...\nStatus: /key`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -48,7 +48,7 @@ export const keyHandler: SlashCommandHandler = {
     try {
       const res = config.setApiKey(provider, keyVal);
       return {
-        output: `✅ [API Key 저장 완료] 프로바이더 '${res.provider}' 키가 .env(${res.envKey})에 안전하게 저장되었습니다!`,
+        output: `✅ [API Key 저장 완료 / API Key Saved] Key for provider '${res.provider}' saved to .env (${res.envKey})!`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     } catch (err: any) {
@@ -121,13 +121,13 @@ export const modelHandler: SlashCommandHandler = {
         const presetRows = presets.map((p, idx) => `  [${idx + 1}] ${p.name.padEnd(16)}: ${p.desc}`).join('\n');
 
         return {
-          output: `=== 🏗️ 3단계 작업 모델 파이프라인 (Plan ➡️ Work ➡️ Verify) ===\n` +
-            `현재 구성:\n` +
-            `• 📋 [1단계] 작업설계 (Planner):  ${stages.planner} (요구분석, 스텝기획, 검증기준)\n` +
-            `• 🔨 [2단계] 작업수행 (Worker):   ${stages.worker}  (도구호출, 파일수정, 코드구현)\n` +
-            `• 🔍 [3단계] 결과검증 (Verifier): ${stages.verifier}(품질테스트, 결함/회귀검증)\n\n` +
-            `👉 파이프라인 프리셋 간편 선택: /model pipeline <1..${presets.length}>\n${presetRows}\n\n` +
-            `👉 개별 역할 모델 변경:\n` +
+          output: `=== 🏗️ 3단계 작업 모델 파이프라인 (3-Stage Model Pipeline: Plan ➡️ Work ➡️ Verify) ===\n` +
+            `Current Stage Configuration:\n` +
+            `• 📋 [Stage 1] Plan (Planner / 작업설계):   ${stages.planner} (Requirements analysis, milestone planning)\n` +
+            `• 🔨 [Stage 2] Work (Worker / 작업수행):    ${stages.worker}  (Tool calls, file edits, code implementation)\n` +
+            `• 🔍 [Stage 3] Verify (Verifier / 결과검증): ${stages.verifier} (Quality assurance & regression tests)\n\n` +
+            `👉 Apply Pipeline Preset: /model pipeline <1..${presets.length}>\n${presetRows}\n\n` +
+            `👉 Configure Individual Roles:\n` +
             `• /model role plan <modelId>\n` +
             `• /model role work <modelId>\n` +
             `• /model role verify <modelId>`,
@@ -143,14 +143,14 @@ export const modelHandler: SlashCommandHandler = {
         session.context.activeModel = newStages.worker;
 
         return {
-          output: `✅ [3단계 파이프라인 적용 완료] '${applied.name}' 프리셋이 활성화되었습니다!\n` +
-            `• 📋 설계 (Planner) : ${newStages.planner}\n` +
-            `• 🔨 수행 (Worker)  : ${newStages.worker}\n` +
-            `• 🔍 검증 (Verifier): ${newStages.verifier}`,
+          output: `✅ [3단계 파이프라인 적용 완료 / 3-Stage Pipeline Active] '${applied.name}' preset active!\n` +
+            `• 📋 Planner  : ${newStages.planner}\n` +
+            `• 🔨 Worker   : ${newStages.worker}\n` +
+            `• 🔍 Verifier : ${newStages.verifier}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
-        return { output: `❌ 파이프라인 적용 실패: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `❌ Pipeline configuration failed: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -159,7 +159,7 @@ export const modelHandler: SlashCommandHandler = {
       const targetModel = args[2];
       if (!roleTarget || !targetModel) {
         return {
-          output: `사용법: /model role <plan|work|verify> <modelId>\n예시: /model role plan gemini-2.5-pro\n현재 파이프라인 확인: /model pipeline`,
+          output: `Usage: /model role <plan|work|verify> <modelId>\nExample: /model role plan gemini-2.5-pro\nCurrent Pipeline: /model pipeline`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -167,11 +167,11 @@ export const modelHandler: SlashCommandHandler = {
       try {
         const res = modelManager.setStageModel(roleTarget, targetModel);
         return {
-          output: `✅ [역할 모델 변경 완료] '${res.stage}' 역할에 모델 '${res.modelId}'가 할당되었습니다.`,
+          output: `✅ [역할 모델 변경 완료 / Role Model Updated] Role '${res.stage}' assigned model '${res.modelId}'.`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
-        return { output: `❌ 역할 모델 변경 실패: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `❌ Role model assignment failed: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 

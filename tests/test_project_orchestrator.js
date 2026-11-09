@@ -8,6 +8,17 @@ const fs = require('fs');
 async function runProjectOrchestratorTests() {
   console.log('🧪 [Test Suite] Starting Blender Skill & Project Orchestrator Tests...\n');
 
+  // Pre-cleanup leftover test tasks from assistant queue
+  const assistant = require('../src/core/tasks/assistant');
+  const isGameOrTestTask = (t) => {
+    const combined = (t.title || '') + ' ' + (t.prompt || '') + ' ' + (t.metadata?.projectGoal || '');
+    return /3d|blender|블렌더|게임|game|서바이벌|survivor/i.test(combined);
+  };
+  const toClean = assistant.listTasks().filter(isGameOrTestTask);
+  for (const t of toClean) {
+    assistant.deleteTask(t.id);
+  }
+
   // Test 1: (Blender legacy skill purged)
   console.log('  🎨 1. Checking 3D/Game specialized modules...');
   console.log('    ✅ Core project orchestrator active without game dependencies');
@@ -50,15 +61,12 @@ async function runProjectOrchestratorTests() {
   console.log('    ✅ /goal slash command properly orchestrated');
 
   // Cleanup test tasks from assistant queue
-  const assistant = require('../src/core/tasks/assistant');
-  const isGameOrTestTask = (t) => {
-    const combined = (t.title || '') + ' ' + (t.prompt || '') + ' ' + (t.metadata?.projectGoal || '');
-    return /3d|blender|블렌더|게임|game|서바이벌|survivor/i.test(combined);
-  };
-  assistant.tasks = assistant.tasks.filter(t => !isGameOrTestTask(t));
-  assistant._saveTasks();
-  assistant.briefings = assistant.briefings.filter(b => !/3d|blender|블렌더|게임|game|서바이벌|survivor/i.test((b.title || '') + ' ' + (b.summary || '')));
-  assistant._saveBriefings();
+  const leftover = assistant.listTasks().filter(isGameOrTestTask);
+  for (const t of leftover) {
+    assistant.deleteTask(t.id);
+  }
+  assistant.briefings = (assistant.briefings || []).filter((b) => !/3d|blender|블렌더|게임|game|서바이벌|survivor/i.test((b.title || '') + ' ' + (b.summary || '')));
+  if (typeof assistant._saveBriefings === 'function') assistant._saveBriefings();
 
   console.log('\n🎉 [Success] All Blender & Project Orchestrator tests passed cleanly!\n');
   process.exit(0);

@@ -17,16 +17,16 @@ export const setupHandler: SlashCommandHandler = {
 
     if (!step) {
       return {
-        output: `=== ⚙️ Brain 간편 설정 마법사 ===\n` +
-          `복잡한 명령어 없이 원하는 번호를 입력하여 손쉽게 설정하세요:\n\n` +
-          `[1] 🤖 AI 모델 선택 및 3단계 파이프라인 등록\n` +
-          `[2] 🔑 API 키 현황 및 간편 등록\n` +
-          `[3] 👤 에이전트 작업 모드/프로파일 변경\n` +
-          `[4] 📋 자율 기획(Plan) 모드 설정\n` +
-          `[5] 🎯 작업 특화 모델 설정 (이미지/코딩/추론/경량)\n` +
-          `[6] 🛠️ 고급 개발자 설정 (커스텀 등록/조회)\n` +
-          `[7] 📄 .env 환경변수 통합 관리 및 온보딩 (/env)\n\n` +
-          `👉 사용법: /setup <번호> (예: /setup 1) | 대화형 .env 마법사: brain init`,
+        output: `=== ⚙️ Brain 간편 설정 마법사 • Setup Wizard ===\n` +
+          `Select an option number to configure your agent harness:\n\n` +
+          `[1] 🤖 AI 모델 선택 및 3단계 파이프라인 등록 • AI Model Selection & 3-Stage Pipeline\n` +
+          `[2] 🔑 API 키 현황 및 간편 등록 • API Key Status & Setup\n` +
+          `[3] 👤 에이전트 작업 모드/프로파일 변경 • Agent Profile Switching\n` +
+          `[4] 📋 자율 기획(Plan) 모드 설정 • Autonomous Planning Mode\n` +
+          `[5] 🎯 작업 특화 모델 설정 • Task-Specialized Models (Coding/Vision/Reasoning)\n` +
+          `[6] 🛠️ 고급 개발자 설정 • Advanced Developer Settings\n` +
+          `[7] 📄 .env 환경변수 통합 관리 및 온보딩 (/env) • Environment Variables & Onboarding\n\n` +
+          `👉 Usage: /setup <number> (e.g. /setup 1) | Interactive onboarding: brain init`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -41,11 +41,11 @@ export const setupHandler: SlashCommandHandler = {
         const singleRows = singlePresets.map((p, idx) => `  [${pipePresets.length + idx + 1}] ${p.name.padEnd(26)}: ${p.desc}`).join('\n');
 
         return {
-          output: `=== 🚀 AI 작업 모델 및 3단계 파이프라인 설정 ===\n` +
-            `[A] 🏗️ 3단계 협업 파이프라인 프리셋 (설계 ➡️ 실행 ➡️ 검증) [강력 추천]\n${pipeRows}\n\n` +
-            `[B] 🤖 단일 AI 모델 프리셋\n${singleRows}\n\n` +
-            `[C] 🛠️ [${pipePresets.length + singlePresets.length + 1}] 커스텀 모델 수동 등록 (/model add)\n\n` +
-            `👉 적용 방법: /setup 1 <번호> (예: /setup 1 1 으로 3단계 균형형 파이프라인 즉시 적용)`,
+          output: `=== 🚀 AI Models & 3-Stage Pipeline Setup (작업 모델 및 3단계 파이프라인 설정) ===\n` +
+            `[A] 🏗️ 3단계 협업 파이프라인 프리셋 (설계 ➡️ 실행 ➡️ 검증) • 3-Stage Collaborative Pipeline [Recommended]\n${pipeRows}\n\n` +
+            `[B] 🤖 단일 AI 모델 프리셋 • Single AI Model Presets\n${singleRows}\n\n` +
+            `[C] 🛠️ [${pipePresets.length + singlePresets.length + 1}] Manual Custom Model Registration (/model add)\n\n` +
+            `👉 Apply: /setup 1 <number> (e.g. /setup 1 1 to immediately apply 3-stage balanced pipeline)`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -60,11 +60,11 @@ export const setupHandler: SlashCommandHandler = {
         session.context.activeModel = newStages.worker;
 
         return {
-          output: `✅ [3단계 작업 파이프라인 설정 완료] '${applied.name}' 프리셋이 활성화되었습니다!\n` +
-            `• 📋 [1단계] 작업설계 (Planner):  ${newStages.planner}\n` +
-            `• 🔨 [2단계] 작업수행 (Worker):   ${newStages.worker}\n` +
-            `• 🔍 [3단계] 결과검증 (Verifier): ${newStages.verifier}\n\n` +
-            `💡 플랜 모드(/plan <작업> 또는 [플랜] <내용>) 실행 시 3개 모델이 역할별로 협업하여 완벽한 결과물을 생성합니다.`,
+          output: `✅ [3단계 작업 파이프라인 설정 완료 / 3-Stage Pipeline Configured] '${applied.name}' preset active!\n` +
+            `• 📋 [Stage 1] Plan (Planner / 작업설계):   ${newStages.planner}\n` +
+            `• 🔨 [Stage 2] Work (Worker / 작업수행):    ${newStages.worker}\n` +
+            `• 🔍 [Stage 3] Verify (Verifier / 결과검증): ${newStages.verifier}\n\n` +
+            `💡 When executing plan mode (/plan <task> or [Plan] <task>), the 3 models collaborate to generate validated results.`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -367,48 +367,48 @@ export const clearHandler: SlashCommandHandler = {
 export const helpHandler: SlashCommandHandler = {
   name: 'help',
   aliases: ['?'],
-  description: 'Brain Agent CLI 전체 명령어 안내 출력',
+  description: 'Display all available slash commands & guide (전체 명령어 안내)',
   category: 'system',
   async execute(): Promise<CommandExecutionResult> {
     return {
-      output: `=== Brain Agent CLI 명령어 안내 (v2.0.0) ===\n\n` +
-        `[1. ⚙️ 간편 설정 및 모드 (추천)]\n` +
-        `  • /setup              - 간편 설정 마법사 (3단계 파이프라인, 모델, API 키 선택)\n` +
-        `  • /model [list|<no>]  - AI 모델 번호 목록 조회 및 즉시 변경 (예: /model 1)\n` +
-        `  • /model pipeline [<n>] - 3단계 작업 파이프라인(설계 ➡️ 실행 ➡️ 검증) 조회 및 프리셋 변경\n` +
-        `  • /profile [list|<no>]- 에이전트 작업 모드 번호 변경 (개발/대화/게임/리뷰)\n` +
-        `  • /key [provider] [k] - API 키 간편 등록 (/key 1 <내키>)\n` +
-        `  • /env [list|set|init]- .env 환경변수 통합 현황 조회 및 직접 설정 (/env set <KEY> <VAL>)\n` +
-        `  • /plan <작업내용>    - 3단계 자율 파이프라인(설계 ➡️ 작업 ➡️ 검증) 실행 ([플랜] <작업>)\n` +
-        `  • /compact [n|지침]   - 이전 대화 턴 고밀도 압축 및 토큰 절감 (/compact 2)\n` +
-        `  • /status             - 현재 세션 상태, 3단계 파이프라인, 활성 모델, 메모리 확인\n` +
-        `  • /clear              - 대화 기록 및 컨텍스트 초기화\n` +
-        `  • /help               - 전체 명령어 안내\n\n` +
-        `[2. 🛠️ 고급 개발자 설정 (커스텀)]\n` +
-        `  • /model role <p|w|v> <id> - 3단계 개별 역할 모델 수동 지정 (plan|work|verify)\n` +
-        `  • /model preset [<no>]- 추천 AI 모델 프리셋 원클릭 등록\n` +
-        `  • /model add <id> ... - 커스텀 엔드포인트/모델 동적 등록\n` +
-        `  • /model remove <id>  - 등록된 모델 삭제\n` +
-        `  • /model default <id> - 영구 기본 모델 설정\n` +
-        `  • /model info <id>    - 모델 상세 스펙 및 가격 확인\n` +
-        `  • /config [list|get|set]- 런타임 환경설정 직접 조회 및 변경\n\n` +
-        `[3. 세션 & 기억 시스템]\n` +
-        `  • /session [list|<id>|delete <id>] - 세션 목록 조회, 전환 및 삭제\n` +
-        `  • /memory             - 영구 장기 기억(.brain/memories.md) 조회\n` +
-        `  • /remember <내용>    - 다음 세션까지 영구 보존할 지식/규칙 추가\n` +
-        `  • /forget <키워드>    - 특정 키워드와 일치하는 장기 기억 삭제\n` +
-        `  • /chronicle [reflect]- 에이전트 자서전적 내면 일기 및 개성/철학 회고\n` +
-        `  • /skills [install|uninstall] - 표준 스킬 카탈로그 조회 및 원격 스킬 다운로드/설치\n\n` +
-        `[4. 24/7 자율 비서 & 고급 제어]\n` +
-        `  • /tasks              - 24/7 비서 백그라운드 태스크 큐 현황 조회\n` +
-        `  • /task <제목> | <내용> - 비서에게 백그라운드 업무 등록 (/task cancel <id>)\n` +
-        `  • /cron [list|add|remove|run] - 정기 크론잡 스케줄링 (예: /cron add "0 8 * * *" "모닝브리핑" --deliver telegram)\n` +
-        `  • /logs [stats|tail|errors|clean|sensor] - 데이터 디렉토리 용량, 로그 검색 및 선제적 상황 진단\n` +
-        `  • /briefing           - 최근 비서 업무 완료 브리핑 확인\n` +
-        `  • /goal <목표>        - 장기 프로젝트 5단계 자율 마일스톤 분해 착수\n` +
-        `  • /harness2 [status|domains|guidance|reflect] - Harness² 재귀 정제 지식\n` +
-        `  • /approve [사유]     - HITL 고위험(Tier 4) 작업 승인\n` +
-        `  • /reject [사유]      - HITL 고위험(Tier 4) 작업 거절`,
+      output: `=== 🧠 Brain Agent CLI 명령어 안내 • Commands & Guide (v2.0.0) ===\n\n` +
+        `[1. ⚙️ 간편 설정 및 모드 (추천)] • Quick Setup & Modes (Recommended)\n` +
+        `  • /setup              - Quick setup wizard: 3-stage pipeline, models, keys (간편 설정 마법사)\n` +
+        `  • /model [list|<no>]  - List registered AI models & switch active model (/model 1)\n` +
+        `  • /model pipeline [<n>] - Inspect 3-stage pipeline (Plan ➡️ Work ➡️ Verify) & apply presets\n` +
+        `  • /profile [list|<no>]- Switch agent role mode (developer, chat, game-developer, reviewer)\n` +
+        `  • /key [provider] [k] - Configure API key credentials (/key 1 <my-key>)\n` +
+        `  • /env [list|set|init]- Inspect and configure .env variables (/env set <KEY> <VAL>)\n` +
+        `  • /plan <objective>   - Execute 3-stage autonomous pipeline ([Plan] <task>)\n` +
+        `  • /compact [n|prompt] - Compact prior dialogue history to conserve token budget (/compact 2)\n` +
+        `  • /status             - Inspect active session, 3-stage pipeline, active model, and memory\n` +
+        `  • /clear              - Clear conversation history and active context\n` +
+        `  • /help               - Display full command guide\n\n` +
+        `[2. 🛠️ 고급 개발자 설정 (커스텀)] • Advanced Developer Settings (Custom)\n` +
+        `  • /model role <p|w|v> <id> - Configure individual stage model manually (plan|work|verify)\n` +
+        `  • /model preset [<no>]- Apply recommended AI model preset\n` +
+        `  • /model add <id> ... - Register custom endpoint or model dynamically\n` +
+        `  • /model remove <id>  - Remove registered model\n` +
+        `  • /model default <id> - Set persistent default model\n` +
+        `  • /model info <id>    - Inspect model specifications and pricing\n` +
+        `  • /config [list|get|set]- View and mutate runtime configuration directly\n\n` +
+        `[3. 세션 & 기억 시스템] • Session & Memory Management\n` +
+        `  • /session [list|<id>|delete <id>] - View, switch, and delete sessions\n` +
+        `  • /memory             - Inspect persistent long-term memories (.brain/memories.md)\n` +
+        `  • /remember <content> - Add persistent knowledge and rules across sessions\n` +
+        `  • /forget <keyword>   - Delete matching long-term memories\n` +
+        `  • /chronicle [reflect]- View agent episodic chronicle and internal reflection\n` +
+        `  • /skills [install|uninstall] - Explore skill catalog & download remote skills\n\n` +
+        `[4. 24/7 자율 비서 & 고급 제어] • 24/7 Autonomous Assistant & Advanced Controls\n` +
+        `  • /tasks              - Inspect 24/7 background task queue\n` +
+        `  • /task <title> | <prompt> - Submit background assistant task (/task cancel <id>)\n` +
+        `  • /cron [list|add|remove|run] - Schedule recurring cronjobs (e.g. /cron add "0 8 * * *" "Briefing" --deliver telegram)\n` +
+        `  • /logs [stats|tail|errors|clean|sensor] - Inspect data usage, logs & proactive diagnostics\n` +
+        `  • /briefing           - View recently completed assistant briefings\n` +
+        `  • /goal <objective>   - Autonomous 5-stage project decomposition & kickoff\n` +
+        `  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² recursive knowledge\n` +
+        `  • /approve [feedback] - Approve Tier 4 high-risk operation (HITL)\n` +
+        `  • /reject [reason]    - Reject Tier 4 high-risk operation (HITL)`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

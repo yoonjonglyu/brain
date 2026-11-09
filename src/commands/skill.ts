@@ -53,17 +53,17 @@ export const skillsHandler: SlashCommandHandler = {
         const res = await skillInstaller.install(source, { scope: scope as any, name: customName });
         const tools = res.metadata.tools?.length > 0 ? `\n• 필요 도구: [${res.metadata.tools.join(', ')}]` : '';
         return {
-          output: `🎉 [스킬 설치 완료] 표준 스킬 '${res.skillName}'이(가) 성공적으로 설치되었습니다!\n` +
-            `• 버전: ${res.metadata.version || '1.0.0'}\n` +
-            `• 설명: ${res.metadata.description || '(없음)'}${tools}\n` +
-            `• 경로: ${res.filePath}\n` +
-            `• 스코프: ${res.scope}\n\n` +
-            `💡 팁: 재부팅 없이 즉시 가동 준비 완료되었습니다! [skill:${res.skillName}] 태그나 자연어로 바로 요청해보세요.`,
+          output: `🎉 [스킬 설치 완료 / Skill Installed] Skill '${res.skillName}' installed successfully!\n` +
+            `• Version: ${res.metadata.version || '1.0.0'}\n` +
+            `• Description: ${res.metadata.description || 'None'}${tools}\n` +
+            `• File Path: ${res.filePath}\n` +
+            `• Scope: ${res.scope}\n\n` +
+            `💡 Tip: Ready to use immediately without restarting! Invoke with [skill:${res.skillName}] or natural language.`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
         return {
-          output: `❌ 스킬 설치 실패: ${err.message}`,
+          output: `❌ Skill installation failed: ${err.message}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -74,7 +74,7 @@ export const skillsHandler: SlashCommandHandler = {
       const targetName = rawArgs[0];
       if (!targetName) {
         return {
-          output: `사용법: /skills uninstall <스킬이름> (또는 /skill-uninstall <스킬이름>)`,
+          output: `Usage: /skills uninstall <skill-name> (or /skill-uninstall <skill-name>)`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -82,12 +82,12 @@ export const skillsHandler: SlashCommandHandler = {
       const res = skillInstaller.uninstall(targetName, { scope: 'all' });
       if (res.success) {
         return {
-          output: `🗑️ [스킬 삭제 완료] 스킬 '${targetName}'이(가) 안전하게 제거되었습니다.\n• 삭제 위치: ${res.removed.join(', ')}`,
+          output: `🗑️ [스킬 삭제 완료 / Skill Removed] Skill '${targetName}' safely uninstalled.\n• Removed from: ${res.removed.join(', ')}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } else {
         return {
-          output: `❌ ${res.message || '스킬 삭제에 실패했습니다.'}`,
+          output: `❌ ${res.message || 'Failed to uninstall skill.'}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }

@@ -26,8 +26,8 @@ export const profileHandler: SlashCommandHandler = {
         return `[${idx + 1}] ${p.profileId.padEnd(16)} - ${p.name}${marker}`;
       }).join('\n');
       return {
-        output: `=== 👤 에이전트 작업 모드 선택 (번호 입력으로 즉시 변경) ===\n${summary}\n\n` +
-          `👉 번호로 간편 변경: /profile <번호> (예: /profile 2 또는 /switch 2)`,
+        output: `=== 👤 에이전트 작업 모드 선택 (Agent Profile Selection) ===\n${summary}\n\n` +
+          `👉 Switch by number or name: /profile <number|name> (e.g. /profile 2 or /switch chat)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -83,7 +83,7 @@ export const statusHandler: SlashCommandHandler = {
       : '단일 모델';
 
     return {
-      output: `=== 현재 세션 및 에이전트 상태 ===\n` +
+      output: `=== 📊 Session & Agent Runtime Status (현재 세션 및 에이전트 상태) ===\n` +
         `• Session ID: ${session.sessionId || 'default'}\n` +
         `• Profile: ${profile}\n` +
         `• Role: ${role}\n` +
@@ -94,7 +94,7 @@ export const statusHandler: SlashCommandHandler = {
         `• 3-Stage Pipeline: ${pipelineSummary}\n` +
         `• Plan Mode: ${planMode}\n` +
         `• History Length: ${historyLen} turns\n` +
-        `• Working Memory Items: ${memItems.length}개`,
+        `• Working Memory Items: ${memItems.length} items recorded`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -102,7 +102,8 @@ export const statusHandler: SlashCommandHandler = {
 
 export const planHandler: SlashCommandHandler = {
   name: 'plan',
-  description: '자율 기획(Plan) 모드 안내 및 영구 토글 (/plan [on|off|<작업내용>])',
+  aliases: ['planner'],
+  description: 'Autonomous planning mode guide & persistent toggle (/plan [on|off|<objective>])',
   category: 'session',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
@@ -111,26 +112,26 @@ export const planHandler: SlashCommandHandler = {
     if (sub === 'on' || sub === 'enable') {
       session.context.activeTask = true;
       return {
-        output: `📋 [Plan 모드] 전략적 단계별 계획 실행 플래그가 활성화(ON)되었습니다.\n(💡 플래그 없이도 '/plan <작업내용>' 또는 '[플랜] <작업내용>' 키워드로 즉시 1회성 계획 실행이 가능합니다.)`,
+        output: `📋 [Plan Mode / 활성화(ON)] Multi-stage autonomous planning flag is now ON.\n(💡 Single-turn planning can also be invoked on demand with '/plan <task>' or '[Plan] <task>' without setting flags.)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
     if (sub === 'off' || sub === 'disable') {
       session.context.activeTask = false;
       return {
-        output: `📋 [Plan 모드] 전략적 단계별 계획 실행 플래그가 비활성화(OFF)되었습니다.`,
+        output: `📋 [Plan Mode / 비활성화(OFF)] Multi-stage autonomous planning flag is now OFF.`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
     return {
-      output: `=== 📋 Plan 모드 키워드 실행 안내 ===\n` +
-        `더 이상 매번 플래그를 켜고 끌 필요 없이, 키워드로 즉시 다단계 계획을 수립하고 자율 실행할 수 있습니다.\n\n` +
-        `[사용 방법]\n` +
-        `• 명령어 방식: /plan <작업 내용>\n` +
-        `  예시: /plan 3D 게임 에셋 생성 파이프라인 및 테스트 코드 구현\n\n` +
-        `• 자연어 키워드 방식: [플랜] <내용> 또는 plan: <내용>\n` +
-        `  예시: [플랜] 사용자 인증 API 구현 및 유닛 테스트 작성\n\n` +
-        `• 영구 플래그 토글(레거시): /plan on | /plan off`,
+      output: `=== 📋 Plan 모드 키워드 실행 안내 (Autonomous Planning Guide) ===\n` +
+        `Initiate multi-stage autonomous planning and execution using keywords or slash commands.\n\n` +
+        `[Usage Options]\n` +
+        `• Slash Command: /plan <task description>\n` +
+        `  Example: /plan Build high-performance caching layer and unit tests\n\n` +
+        `• Natural Keyword: [Plan] <task> or plan: <task>\n` +
+        `  Example: [플랜] Implement user auth API and write unit tests\n\n` +
+        `• Persistent Flag Toggle: /plan on | /plan off`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

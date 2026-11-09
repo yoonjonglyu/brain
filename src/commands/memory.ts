@@ -29,13 +29,13 @@ export const rememberHandler: SlashCommandHandler = {
     const text = args.join(' ').trim();
     if (!text) {
       return {
-        output: `사용법: /remember <기억할 규칙이나 지식>\n예시: /remember 배포 스크립트 실행 전 항상 빌드 테스트 필수`,
+        output: `Usage: /remember <guideline or knowledge to remember>\nExample: /remember Always execute unit tests before deployment`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
     longTermMemory.appendEntry('User Preferences & Guidelines', text);
     return {
-      output: `✅ [장기 기억 저장 완료] 다음 세션 및 모든 대화에서 영구 유지됩니다.\n• 기록된 내용: "${text}"`,
+      output: `✅ [장기 기억 저장 완료 / Memory Saved] Persistent across future sessions.\n• Saved: "${text}"`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -43,27 +43,27 @@ export const rememberHandler: SlashCommandHandler = {
 
 export const forgetHandler: SlashCommandHandler = {
   name: 'forget',
-  description: '키워드와 일치하는 영구 장기 기억 항목 삭제 (/forget <키워드>)',
+  description: 'Delete matching persistent memories (/forget <keyword>)',
   category: 'memory',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const longTermMemory = require('../core/memory/long-term-memory');
     const keyword = args.join(' ').trim();
     if (!keyword) {
       return {
-        output: `사용법: /forget <삭제할 키워드 또는 문구>\n예시: /forget 배포 스크립트`,
+        output: `Usage: /forget <keyword to remove>\nExample: /forget deployment script`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
     const res = longTermMemory.forget(keyword);
     if (res.removed > 0) {
       return {
-        output: `🗑️ [장기 기억 삭제 완료] ${res.removed}개의 항목이 영구 삭제되었습니다.\n` +
+        output: `🗑️ [장기 기억 삭제 완료 / Memory Deleted] ${res.removed} items removed permanently.\n` +
           res.removedEntries.map((e: string) => `  • ${e}`).join('\n'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     } else {
       return {
-        output: `⚠️ '${keyword}' 키워드와 일치하는 장기 기억 항목을 찾을 수 없습니다.`,
+        output: `⚠️ No long-term memory entries found matching '${keyword}'.`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

@@ -5,7 +5,7 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 
 export const compactCommand: SlashCommandHandler = {
   name: 'compact',
-  description: '컨텍스트 명시적 압축 및 슬라이딩 윈도우 정리 (/compact [keepTurns] [focusInstruction])',
+  description: 'Explicit context compaction and sliding window budget optimization (컨텍스트 압축 및 슬라이딩 윈도우 정리) (/compact [keepTurns] [focusInstruction])',
   usage: '[keepTurns] [focusInstruction]',
   category: 'session',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
@@ -23,12 +23,12 @@ export const compactCommand: SlashCommandHandler = {
       : 0;
 
     return {
-      output: `🧹 [컨텍스트 압축 완료]\n` +
-        `• 압축된 과거 대화 : ${compactRes.compressedTurns}턴 정리\n` +
-        `• 유지된 최근 대화 : ${compactRes.remainingTurns}턴 보존\n` +
-        `• 토큰 사용량 변화 : ${compactRes.beforeTokens} ➡️ ${compactRes.afterTokens} 토큰 (절감: ${compactRes.savedTokens} 토큰, -${percentSaved}%)\n` +
-        (compactRes.summary ? `\n[압축 요약본]\n${compactRes.summary}\n` : '') +
-        `\n💡 이후 대화는 압축된 핵심 요약본과 최근 ${compactRes.remainingTurns}턴을 기반으로 이어집니다.`,
+      output: `🧹 [컨텍스트 압축 완료] • Context Compaction Completed\n` +
+        `• Compressed turns (압축된 과거 대화) : ${compactRes.compressedTurns} turns\n` +
+        `• Retained turns (유지된 최근 대화) : ${compactRes.remainingTurns} turns\n` +
+        `• Token budget delta (토큰 사용량 변화) : ${compactRes.beforeTokens} ➡️ ${compactRes.afterTokens} tokens (Saved: ${compactRes.savedTokens} tokens, -${percentSaved}%)\n` +
+        (compactRes.summary ? `\n[압축 요약본 / Compaction Summary]\n${compactRes.summary}\n` : '') +
+        `\n💡 Dialogue continues grounded in the summarized context and the latest ${compactRes.remainingTurns} turns.`,
       stats: { apiCalls: 0, tokens: compactRes.afterTokens },
     };
   },
