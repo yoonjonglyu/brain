@@ -80,7 +80,9 @@ export const main = async (): Promise<void> => {
 
     // Help flag
     if (subCmd === '-h' || subCmd === '--help' || subCmd === 'help') {
-      console.log(`
+      const isKo = (process.env.BRAIN_LOCALE || process.env.LANG || '').toLowerCase().startsWith('ko');
+      if (isKo) {
+        console.log(`
 🧠 Brain Agent CLI v${PACKAGE_VERSION} — Autonomous AI Agent Harness
 
 Usage:
@@ -105,6 +107,33 @@ Subcommands:
   brain cron [list|add|pause]  정기 크론 작업 관리
   brain memory                 장기 기억 목록 및 관리
 `);
+      } else {
+        console.log(`
+🧠 Brain Agent CLI v${PACKAGE_VERSION} — Autonomous AI Agent Harness
+
+Usage:
+  brain                        Start interactive REPL session
+  brain "<prompt>"             One-shot autonomous execution
+  brain -p "<prompt>"          Explicit prompt execution
+  brain -C <dir>               Bind specific workspace directory
+
+Management & Services:
+  brain init                   Interactive .env onboarding wizard
+  brain env [list|set|unset]   View, set, or unset .env environment variables
+  brain setup                  Interactive setup wizard (model/pipeline/keys)
+  brain doctor                 System health and API key diagnostics
+  brain serve [port]           Start web dashboard server (default: 3199)
+  brain gateway <cmd>          Control 24/7 Telegram assistant daemon (start|stop|status|restart)
+
+Subcommands:
+  brain model [list|add|use]   Model management and switching
+  brain profile [list|<name>]  Switch agent profile (developer, architect, chat, etc.)
+  brain status                 Display session, token, and pipeline status
+  brain tasks                  24/7 background task queue
+  brain cron [list|add|pause]  Scheduled cronjob management
+  brain memory                 Long-term memory management
+`);
+      }
       process.exit(0);
     }
 
@@ -234,7 +263,12 @@ Subcommands:
   // Check if API key is present; if not, show friendly setup tip
   const hasApiKey = config.getEnvStatus(true).hasAnyApiKey;
   if (!hasApiKey) {
-    console.log('\x1b[33m💡 Tip: 등록된 API 키가 없습니다. "/env", "/env wizard", 또는 "brain init"을 입력하여 .env 환경을 간편하게 설정하세요.\x1b[0m\n');
+    const isKo = (process.env.BRAIN_LOCALE || process.env.LANG || '').toLowerCase().startsWith('ko');
+    if (isKo) {
+      console.log('\x1b[33m💡 Tip: 등록된 API 키가 없습니다. "/env", "/env wizard", 또는 "brain init"을 입력하여 .env 환경을 간편하게 설정하세요.\x1b[0m\n');
+    } else {
+      console.log('\x1b[33m💡 Tip: No AI API keys configured. Type "/env", "/env wizard", or "brain init" to configure your .env environment.\x1b[0m\n');
+    }
   }
 
   rl.prompt();
