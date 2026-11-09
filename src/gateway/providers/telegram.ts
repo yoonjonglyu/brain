@@ -178,8 +178,8 @@ export class TelegramBotProvider {
     const replyMarkup = {
       inline_keyboard: [
         [
-          { text: '✅ 승인 (Approve)', callback_data: `approve:${gateId}` },
-          { text: '❌ 거절 (Reject)', callback_data: `reject:${gateId}` },
+          { text: '✅ Approve', callback_data: `approve:${gateId}` },
+          { text: '❌ Reject', callback_data: `reject:${gateId}` },
         ],
       ],
     };
@@ -190,8 +190,8 @@ export class TelegramBotProvider {
     const replyMarkup = {
       inline_keyboard: [
         [
-          { text: '✅ 작업 승인 (Approve)', callback_data: `hitl_approve:${interruptId}` },
-          { text: '❌ 작업 거절 (Reject)', callback_data: `hitl_reject:${interruptId}` },
+          { text: '✅ Approve Action', callback_data: `hitl_approve:${interruptId}` },
+          { text: '❌ Reject Action', callback_data: `hitl_reject:${interruptId}` },
         ],
       ],
     };
@@ -238,7 +238,7 @@ export class TelegramBotProvider {
       // 발신자 인가 검증 (chatId 화이트리스트)
       if (!this.isChatAllowed(chatId)) {
         console.warn(`[Telegram Security] Unauthorized access attempt blocked from chatId: ${chatId} (@${msg.from?.username || 'unknown'})`);
-        await this.sendMessage('⛔ 접근 권한이 없습니다. 관리자에게 승인된 chatId 등록을 요청하세요.', { chat_id: chatId });
+        await this.sendMessage('⛔ Access Denied: Unauthorized chatId. Please request an administrator to whitelist your chatId.', { chat_id: chatId });
         return;
       }
 
@@ -250,24 +250,24 @@ export class TelegramBotProvider {
           return;
         }
 
-        await this.sendMessage('🤔 에이전트가 사고 및 분석 중입니다...', { chat_id: chatId });
+        await this.sendMessage('🤔 Agent is reasoning and processing...', { chat_id: chatId });
         const res = await run(msg.text, msg);
 
         if (res.interrupted) {
-          let hitlMsg = `⏸️ [인간 개입 필요 (HITL)]\n${res.output}\n\n위 작업을 승인하시겠습니까?`;
+          let hitlMsg = `⏸️ [Human-In-The-Loop Approval Required (HITL)]\n${res.output}\n\nDo you approve executing this action?`;
           try {
             const { formatHitlRequestMessage } = require('../../core/tasks/assistant');
-            hitlMsg = formatHitlRequestMessage('대화형 세션', res.interruptId, res.interruptPayload);
+            hitlMsg = formatHitlRequestMessage('Interactive Session', res.interruptId, res.interruptPayload);
           } catch (_) {}
           await this.sendHitlKeyboard(res.interruptId, hitlMsg, chatId);
           return;
         }
 
-        const outputText = res.output || res.error || '응답이 없습니다.';
+        const outputText = res.output || res.error || 'No response generated.';
         await this.sendMessage(outputText, { chat_id: chatId });
       } catch (err: any) {
         console.error('[Telegram] Message handling failed:', err);
-        await this.sendMessage(`❌ 처리 오류: ${err.message}`, { chat_id: chatId });
+        await this.sendMessage(`❌ Execution error: ${err.message}`, { chat_id: chatId });
       }
     });
   }

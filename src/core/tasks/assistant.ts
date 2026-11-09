@@ -110,24 +110,24 @@ export function formatHitlRequestMessage(
 
   let targetDetails = '';
   if (args.command) {
-    targetDetails = `💻 실행 명령어:\n   ▶ \`${args.command}\``;
+    targetDetails = `💻 Command:\n   ▶ \`${args.command}\``;
   } else if (args.filePath || args.dirPath) {
-    targetDetails = `📁 대상 경로:\n   ▶ \`${args.filePath || args.dirPath}\``;
+    targetDetails = `📁 Target Path:\n   ▶ \`${args.filePath || args.dirPath}\``;
   } else if (Object.keys(args).length > 0) {
-    targetDetails = `⚙️ 세부 인자:\n   \`${JSON.stringify(args)}\``;
+    targetDetails = `⚙️ Arguments:\n   \`${JSON.stringify(args)}\``;
   }
 
   const shortId = interruptId ? interruptId.slice(0, 8) : 'N/A';
-  const riskNote = assessment.potentialRisk || '시스템 데이터 변경 및 위험 명령어 실행 가능성이 있습니다.';
+  const riskNote = assessment.potentialRisk || 'Potential data modification or risky command execution.';
 
   return (
-    `🚨 [인간 개입 필요 (HITL 보안 승인 요청)]\n\n` +
-    `• 업무 / 태스크: "${taskTitle}"\n` +
-    `• 요청 도구: ${skill}.${skillName} (위험 등급: Tier 4)\n` +
+    `🚨 [Human-In-The-Loop Approval Required (HITL)]\n\n` +
+    `• Task / Objective: "${taskTitle}"\n` +
+    `• Requested Tool: ${skill}.${skillName} (Risk Tier: Tier 4)\n` +
     (targetDetails ? `${targetDetails}\n` : '') +
-    `• 보안 영향도: ${riskNote}\n` +
-    `• 인터럽트 ID: \`${shortId}\`\n\n` +
-    `위 작업의 실행을 승인하시겠습니까? 아래 버튼을 눌러 승인하거나 거절해 주세요.`
+    `• Security Assessment: ${riskNote}\n` +
+    `• Interrupt ID: \`${shortId}\`\n\n` +
+    `Do you approve executing this action? Please tap Approve or Reject below.`
   );
 }
 
@@ -804,7 +804,7 @@ export class AssistantEngine {
       if (deliverTarget && shouldAlert) {
         let deliverMsg = res.output;
         if (task.status === 'paused') {
-          deliverMsg = `⚠️ [크론잡 자동 일시중지] "${task.title}"이(가) 연속 3회 실패하여 자동 중지되었습니다.\n사유: ${task.pausedReason}\n재개 명령: /cron resume ${task.id}`;
+          deliverMsg = `⚠️ [Cronjob Paused Automatically] "${task.title}" paused after 3 consecutive failures.\nReason: ${task.pausedReason}\nResume command: /cron resume ${task.id}`;
         } else if (res.interrupted) {
           deliverMsg = formatHitlRequestMessage(task.title, res.interruptId, res.interruptPayload);
         }

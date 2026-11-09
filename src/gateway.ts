@@ -53,7 +53,7 @@ export async function main(): Promise<void> {
       const existing = processedInterrupts.get(interruptId);
       if (existing) {
         console.log(`[Gateway Runner] Interrupt ${interruptId} was already processed (@${existing.userName}, approved=${existing.approved}). Suppressing duplicate.`);
-        await gateway.Providers.telegram.sendMessage(`ℹ️ 이미 처리된 승인 요청입니다. (@${existing.userName}에 의해 ${existing.approved ? '승인' : '거절'}됨)`, { chat_id: chatId });
+        await gateway.Providers.telegram.sendMessage(`ℹ️ This request has already been processed (Marked ${existing.approved ? 'Approved' : 'Rejected'} by @${existing.userName}).`, { chat_id: chatId });
         return { success: true, duplicate: true };
       }
 
@@ -69,7 +69,7 @@ export async function main(): Promise<void> {
 
       if (!targetSession.interrupted || targetSession.interrupted.interruptId !== interruptId) {
         console.log(`[Gateway Runner] No active interrupt found for ${interruptId}. Ignoring duplicate.`);
-        await gateway.Providers.telegram.sendMessage(`ℹ️ 이미 완료되었거나 만료된 승인 요청입니다.`, { chat_id: chatId });
+        await gateway.Providers.telegram.sendMessage(`ℹ️ This approval request is already completed or expired.`, { chat_id: chatId });
         return { success: true, duplicate: true };
       }
 
@@ -84,7 +84,7 @@ export async function main(): Promise<void> {
           targetSession,
           interruptId,
           approved,
-          `Telegram @${userName} 사용자에 의해 ${approved ? '승인' : '거절'}됨`,
+          `Telegram user @${userName} marked action as ${approved ? 'Approved' : 'Rejected'}`,
         );
 
         // 2. 백그라운드 비서 태스크(assistant-task-*) 세션인 경우 runner.resume() 내부에서 syncHitlDecision()으로 동기화됨
@@ -98,27 +98,27 @@ export async function main(): Promise<void> {
 
         // 재개된 실행 중 또 다른 Tier 4 HITL 인터럽트가 발생한 경우 새 인라인 승인 키보드 발송
         if (approved && resumeResult.interrupted && resumeResult.interruptId) {
-          let nextHitlMsg = `⏸️ [추가 인간 승인 필요 (HITL)]\n${resumeResult.output}\n\n위 후속 작업을 승인하시겠습니까?`;
+          let nextHitlMsg = `⏸️ [Additional Human Approval Required (HITL)]\n${resumeResult.output}\n\nDo you approve this subsequent action?`;
           try {
             const { formatHitlRequestMessage } = require('./core/tasks/assistant');
-            nextHitlMsg = formatHitlRequestMessage('연속 승인 요청', resumeResult.interruptId, (resumeResult as any).interruptPayload);
+            nextHitlMsg = formatHitlRequestMessage('Consecutive Action', resumeResult.interruptId, (resumeResult as any).interruptPayload);
           } catch (_) {}
           await gateway.Providers.telegram.sendHitlKeyboard(resumeResult.interruptId, nextHitlMsg, chatId);
           return { success: true, interrupted: true, interruptId: resumeResult.interruptId };
         }
 
         let reply = approved
-          ? `✅ [작업 승인 완료] 작업이 정상 재개되었습니다.\n\n${resumeResult.output || ''}`
-          : `🛑 [작업 거절 완료] 작업이 안전하게 취소되었습니다.`;
+          ? `✅ [Action Approved] Execution resumed successfully.\n\n${resumeResult.output || ''}`
+          : `🛑 [Action Rejected] Execution was safely cancelled.`;
         if (resumeResult.stats && resumeResult.stats.tokens) {
-          reply += `\n\n---\n⚡ API Calls: ${resumeResult.stats.apiCalls || 1} | 🪙 토큰: ${resumeResult.stats.tokens.toLocaleString()}`;
+          reply += `\n\n---\n⚡ API Calls: ${resumeResult.stats.apiCalls || 1} | 🪙 Tokens: ${resumeResult.stats.tokens.toLocaleString()}`;
         }
 
         await gateway.Providers.telegram.sendMessage(reply, { chat_id: chatId });
         return { success: true };
       } catch (err: any) {
         console.error(`[Gateway Runner] HITL resume failed:`, err);
-        await gateway.Providers.telegram.sendMessage(`❌ 재개 실패: ${err.message}`, { chat_id: chatId });
+        await gateway.Providers.telegram.sendMessage(`❌ Resume error: ${err.message}`, { chat_id: chatId });
         return { success: false, error: err.message };
       }
     });
@@ -166,7 +166,7 @@ export async function main(): Promise<void> {
         }
 
         // 미등록 커맨드 처리 안내
-        return `❓ 알 수 없는 명령어입니다: ${cmdInput}\n사용 가능한 명령어: /profile, /switch, /model, /status, /skills, /goal, /tasks, /task, /briefing, /harness2, /clear, /help`;
+        return `❓ Unknown command: ${cmdInput}\nAvailable commands: /profile, /switch, /model, /status, /skills, /goal, /tasks, /task, /briefing, /harness2, /clear, /help`;
       },
     );
   }

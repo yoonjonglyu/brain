@@ -171,7 +171,7 @@ export class HarnessGateway {
       client.on('error', (err) => {
         reject(
           new Error(
-            `Gateway 데몬이 응답하지 않습니다. (시작 상태를 확인하세요): ${err.message}`,
+            `Gateway daemon is not responding (Verify daemon status): ${err.message}`,
           ),
         );
       });
@@ -417,7 +417,7 @@ Awaiting approval...`;
     if (!this.Providers.telegram.isChatAllowed(chatId)) {
       console.warn(`[Telegram Security] Unauthorized callback blocked from chatId: ${chatId} (@${userName})`);
       if (callback.id) {
-        await this.Providers.telegram.answerCallbackQuery(callback.id, '⛔ 승인 권한이 없습니다.');
+        await this.Providers.telegram.answerCallbackQuery(callback.id, '⛔ Unauthorized: Approval permission denied.');
       }
       return { success: false, error: 'Unauthorized chatId' };
     }
