@@ -59,6 +59,37 @@ export const redirectMiddleware: ToolMiddleware = {
       }
     }
 
+    // 4. web-research & search aliases
+    if (skill === 'web-research' || skill === 'web_research' || skill === 'search') {
+      let targetFn = skillName;
+      if (skillName === 'search' || skillName === 'searchWeb' || skillName === 'webSearch' || skillName === 'searchAsync' || skillName === 'execute' || skillName === 'research') {
+        targetFn = 'searchWebAsync';
+      } else if (skillName === 'fetch' || skillName === 'fetchUrl' || skillName === 'scrape' || skillName === 'readUrl') {
+        targetFn = 'fetchUrlContentAsync';
+      } else if (skillName === 'download') {
+        targetFn = 'downloadFileAsync';
+      }
+      return {
+        status: 'continue',
+        modifiedCall: { ...ctx.toolCall, skill: 'web', skillName: targetFn, args },
+      };
+    }
+
+    if (skill === 'web') {
+      if (skillName === 'search' || skillName === 'searchWeb' || skillName === 'webSearch' || skillName === 'searchAsync') {
+        return {
+          status: 'continue',
+          modifiedCall: { ...ctx.toolCall, skill: 'web', skillName: 'searchWebAsync', args },
+        };
+      }
+      if (skillName === 'fetch' || skillName === 'fetchUrl' || skillName === 'scrape' || skillName === 'readUrl') {
+        return {
+          status: 'continue',
+          modifiedCall: { ...ctx.toolCall, skill: 'web', skillName: 'fetchUrlContentAsync', args },
+        };
+      }
+    }
+
     return null;
   },
 };
