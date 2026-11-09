@@ -42,15 +42,15 @@ export class GoogleProvider {
   async generate(prompt: string, { system = '', config: customConfig = {}, signal = null }: ProviderOptions = {}): Promise<any> {
     const startTime = Date.now();
     let lastError: any = null;
-    const maxRetries = 2;
-
     const isGemma = (this.modelName || '').toLowerCase().includes('gemma');
     const contents = isGemma && system ? [`${system}\n\n${prompt}`] : [prompt];
     const systemInstruction = isGemma ? undefined : (system || undefined);
+    const maxRetries = isGemma ? 0 : 2;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const abortCtrl = new AbortController();
-      const timeoutMs = Number(customConfig?.timeoutMs || 20000);
+      const defaultTimeoutMs = isGemma ? 10000 : 20000;
+      const timeoutMs = Number(customConfig?.timeoutMs || defaultTimeoutMs);
       const timer = setTimeout(() => {
         abortCtrl.abort(new Error(`Inference timed out after ${timeoutMs}ms`));
       }, timeoutMs);

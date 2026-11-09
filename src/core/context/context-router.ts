@@ -44,8 +44,10 @@ export class ContextRouter {
         'system', 'port', 'process', 'dependency', 'diagnostic', 'diagnostics', 'env'
       ],
       web: [
-        '검색', '웹', '조회', 'url', 'http', 'api', '문서', '다운로드', '페이지',
-        'search', 'web', 'fetch', 'url', 'download', 'scrape', 'browse'
+        '검색', '웹', '조회', 'url', 'http', 'https', 'api', '문서', '다운로드', '페이지',
+        '사이트', '홈페이지', '웹사이트', '인터넷', '리서치', '블로그', '깃허브', '도메인',
+        'search', 'web', 'fetch', 'url', 'download', 'scrape', 'browse', 'site', 'website',
+        '.com', '.org', '.net', '.io', '.dev', '.kr', '.ai', '.app'
       ],
       memory: [
         '기억', '기억해', '기록해', '선호', '규칙', '원칙', '잊어', '삭제해줘', '지난번', '예전에', '히스토리', '대화',
@@ -248,6 +250,16 @@ export class ContextRouter {
     // 파일/폴더 탐색성 질의 시 전체 디스크 쉘 순회(dir /s) 방지를 위해 file 스킬 보장
     if ((searchTarget.includes('찾아') || searchTarget.includes('폴더') || searchTarget.includes('어디')) && candidateSkills.includes('file')) {
       selected.add('file');
+    }
+    // URL, 도메인, 웹사이트 질의 감지 시 web 스킬 즉시 보장
+    if (
+      (searchTarget.includes('사이트') ||
+        searchTarget.includes('홈페이지') ||
+        searchTarget.includes('웹') ||
+        /https?:\/\/|www\.|\.[a-z]{2,6}(\/|\s|$)/i.test(searchTarget)) &&
+      candidateSkills.includes('web')
+    ) {
+      selected.add('web');
     }
     if (selected.has('cron') && candidateSkills.includes('task')) {
       selected.add('task');
