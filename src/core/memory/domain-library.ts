@@ -287,11 +287,14 @@ export class DomainLibrary {
       toolGuidance: [],
     };
 
-    // 1. 도구 오류 극복 경험 분석
+    // 1. 도구 오류 극복 경험 분석 (독성 거절/권한/보안 오류는 영구 거절 루프 방지를 위해 교훈에서 제외)
     const failedTools = toolCalls.filter((t) => t.error || (t.result && t.result.error));
     if (failedTools.length > 0) {
       for (const ft of failedTools) {
         const errDetail = typeof ft.error === 'string' ? ft.error : (ft.error?.message || JSON.stringify(ft.error || ''));
+        if (/authorization error|not permitted|not enabled|not found|security violation|user rejected|거부했습니다|permission denied/i.test(errDetail)) {
+          continue;
+        }
         newLesson.toolGuidance.push(
           `도구 [${ft.tool || 'tool'}] 호출 실패 경험 (${errDetail || '에러 발생'}): 파라미터 유효성을 사전에 검증하고 폴백을 준비할 것.`
         );

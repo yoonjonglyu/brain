@@ -71,14 +71,22 @@ export class ContextManager {
     if (ctx.template === undefined) ctx.template = ctx.currentTemplate !== undefined ? ctx.currentTemplate : 'code-edit';
     if (ctx.activeTask === undefined) ctx.activeTask = false;
 
-    // 프로파일 최신 런타임 제약조건 동기화 (구 세션 파일의 오래된 maxIterations 잔류 방지)
+    // 프로파일 최신 정의 및 런타임 제약조건 동기화 (구 세션 파일의 오래된 tools/skills/standardSkills 잔류 방지)
     if (session.profile?.profileId) {
       try {
         const orchestrator = require('../skills/orchestrator');
         const p = orchestrator.getProfile(session.profile.profileId);
-        if (p?.runtime) {
-          if (!ctx.runtime) ctx.runtime = {};
-          ctx.runtime.maxIterations = p.runtime.maxIterations || 20;
+        if (p) {
+          ctx.tools = p.tools || p.skills || ctx.tools || [];
+          ctx.skills = p.skills || p.tools || ctx.skills || [];
+          ctx.standardSkills = p.standardSkills || ctx.standardSkills || [];
+          if (!session.profile.tools) session.profile.tools = ctx.tools;
+          if (!session.profile.skills) session.profile.skills = ctx.skills;
+          if (!session.profile.standardSkills) session.profile.standardSkills = ctx.standardSkills;
+          if (p.runtime) {
+            if (!ctx.runtime) ctx.runtime = {};
+            ctx.runtime.maxIterations = p.runtime.maxIterations || 20;
+          }
         }
       } catch (_) {}
     }

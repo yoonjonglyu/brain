@@ -75,6 +75,39 @@ export const redirectMiddleware: ToolMiddleware = {
       };
     }
 
+    // 5. procedural skills -> atomic tools aliases
+    if (skill === 'code-edit' || skill === 'code_edit' || skill === 'code-generation' || skill === 'code_generation') {
+      const isRead = /read|view|inspect|get/i.test(skillName);
+      const isWrite = /write|create|save/i.test(skillName);
+      const targetSkill = (isRead || isWrite) ? 'file' : 'editor';
+      const targetFn = isRead ? 'readFileAsync' : (isWrite ? 'writeFileAsync' : (skillName || 'editFileAsync'));
+      return {
+        status: 'continue',
+        modifiedCall: { ...ctx.toolCall, skill: targetSkill, skillName: targetFn, args },
+      };
+    }
+
+    if (skill === 'git-workflow' || skill === 'git_workflow') {
+      return {
+        status: 'continue',
+        modifiedCall: { ...ctx.toolCall, skill: 'git', skillName: skillName || 'getStatusAsync', args },
+      };
+    }
+
+    if (skill === 'system-diagnostics' || skill === 'system_diagnostics') {
+      return {
+        status: 'continue',
+        modifiedCall: { ...ctx.toolCall, skill: 'system', skillName: skillName || 'getSystemInfoAsync', args },
+      };
+    }
+
+    if (skill === 'task-planner' || skill === 'task_planner') {
+      return {
+        status: 'continue',
+        modifiedCall: { ...ctx.toolCall, skill: 'task', skillName: skillName || 'listTasksAsync', args },
+      };
+    }
+
     if (skill === 'web') {
       if (skillName === 'search' || skillName === 'searchWeb' || skillName === 'webSearch' || skillName === 'searchAsync') {
         return {
