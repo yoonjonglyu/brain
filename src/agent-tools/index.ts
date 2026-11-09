@@ -25,18 +25,28 @@ const skills: Record<string, any> = {};
 fs.readdirSync(__dirname).forEach((dir) => {
   const dirPath = path.join(__dirname, dir);
   if (fs.statSync(dirPath).isDirectory()) {
-    const skillJsonPath = path.join(dirPath, 'skill.json');
-    if (fs.existsSync(skillJsonPath)) {
-      // 1. 코드 로드
-      const module = require(`./${dir}`);
-      // 2. 메타데이터 로드
-      const manifest = readJson<SkillManifest>(skillJsonPath) || {};
-
-      skills[dir] = {
-        ...manifest,
-        execute: module.default || module, // 실제 로직
-      };
+    // 1. 코드 로드 시도
+    let module: any;
+    try {
+      module = require(`./${dir}`);
+    } catch {
+      return;
     }
+
+    // 2. 메타데이터 로드 (로컬 skill.json -> src/agent-tools fallback -> 기본 매니페스트)
+    let skillJsonPath = path.join(dirPath, 'skill.json');
+    if (!fs.existsSync(skillJsonPath)) {
+      const srcFallback = path.resolve(__dirname, '../../src/agent-tools', dir, 'skill.json');
+      if (fs.existsSync(srcFallback)) {
+        skillJsonPath = srcFallback;
+      }
+    }
+    const manifest = fs.existsSync(skillJsonPath) ? (readJson<SkillManifest>(skillJsonPath) || {}) : {};
+
+    skills[dir] = {
+      ...manifest,
+      execute: module.default || module, // 실제 로직
+    };
   }
 });
 

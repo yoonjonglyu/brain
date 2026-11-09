@@ -46,8 +46,8 @@
     "BRAIN.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "prepack": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/post_build.js",
+    "prepack": "tsc -p tsconfig.build.json && node scripts/post_build.js",
     "doctor": "tsx bin/brain.js doctor",
     "start": "tsx index.ts",
     "serve": "tsx src/server.ts",

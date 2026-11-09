@@ -124,14 +124,30 @@ export async function searchWebAsync(query: string, limit: number = 5): Promise<
 /**
  * 2. URL 콘텐츠 추출 및 텍스트/마크다운 정제
  */
-export async function fetchUrlContentAsync(targetUrl: string, maxLength: number = 4000): Promise<any> {
-  logger.info(`[WebSkill] Fetching content from: ${targetUrl}`);
+export async function fetchUrlContentAsync(targetUrl: any, maxLength: number = 4000): Promise<any> {
+  const actualUrl = typeof targetUrl === 'object' && targetUrl !== null
+    ? (targetUrl.url || targetUrl.targetUrl || targetUrl.link)
+    : targetUrl;
+  const actualMax = typeof targetUrl === 'object' && targetUrl !== null
+    ? (targetUrl.maxLength || maxLength || 4000)
+    : (maxLength || 4000);
+
+  if (!actualUrl || typeof actualUrl !== 'string') {
+    return {
+      url: actualUrl || '',
+      status: 400,
+      content: '',
+      error: 'Missing or invalid URL parameter. Provide a complete http:// or https:// URL.',
+    };
+  }
+
+  logger.info(`[WebSkill] Fetching content from: ${actualUrl}`);
   return new Promise((resolve) => {
     try {
-      const parsed = url.parse(targetUrl);
+      const parsed = url.parse(actualUrl);
       const client = parsed.protocol === 'https:' ? https : http;
 
-      const req = client.get(targetUrl, {
+      const req = client.get(actualUrl, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)',
           'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.7',
@@ -139,8 +155,8 @@ export async function fetchUrlContentAsync(targetUrl: string, maxLength: number 
         timeout: 10000,
       }, (res) => {
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          const redirectUrl = url.resolve(targetUrl, res.headers.location);
-          return resolve(fetchUrlContentAsync(redirectUrl, maxLength));
+          const redirectUrl = url.resolve(actualUrl, res.headers.location);
+          return resolve(fetchUrlContentAsync(redirectUrl, actualMax));
         }
 
         let body = '';
@@ -150,21 +166,21 @@ export async function fetchUrlContentAsync(targetUrl: string, maxLength: number 
           if (isDone) return;
           isDone = true;
           const isJson = (res.headers['content-type'] || '').includes('application/json');
-          let text = isJson ? body.slice(0, maxLength) : cleanHtml(body).slice(0, maxLength);
+          let text = isJson ? body.slice(0, actualMax) : cleanHtml(body).slice(0, actualMax);
 
           resolve({
-            url: targetUrl,
+            url: actualUrl,
             status: res.statusCode || 200,
             contentType: res.headers['content-type'] || 'text/html',
             contentLength: text.length,
             content: text,
-            truncated: body.length >= maxLength * 4 || text.length >= maxLength,
+            truncated: body.length >= actualMax * 4 || text.length >= actualMax,
           });
         };
 
         res.on('data', (c) => {
           body += c;
-          if (body.length > maxLength * 4) {
+          if (body.length > actualMax * 4) {
             req.destroy();
             complete();
           }
@@ -177,7 +193,7 @@ export async function fetchUrlContentAsync(targetUrl: string, maxLength: number 
 
       req.on('error', (err) => {
         resolve({
-          url: targetUrl,
+          url: actualUrl,
           status: 500,
           content: '',
           error: `Network error: ${err.message}`,
@@ -187,7 +203,7 @@ export async function fetchUrlContentAsync(targetUrl: string, maxLength: number 
       req.on('timeout', () => {
         req.destroy();
         resolve({
-          url: targetUrl,
+          url: actualUrl,
           status: 408,
           content: '',
           error: 'Connection timed out after 10s',
@@ -195,7 +211,7 @@ export async function fetchUrlContentAsync(targetUrl: string, maxLength: number 
       });
     } catch (err: any) {
       resolve({
-        url: targetUrl,
+        url: actualUrl,
         status: 400,
         content: '',
         error: `Invalid URL: ${err.message}`,
