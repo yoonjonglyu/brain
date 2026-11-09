@@ -33,11 +33,12 @@ export class ProfileOrchestrator {
 
   reloadProfiles(): void {
     this.profilesCache.clear();
-    const dirsToScan = [this.profilesDir];
+    const dirsToScan: string[] = [];
     const userProfilesDir = path.join(PATHS.userHome, 'profiles');
     if (userProfilesDir !== this.profilesDir && fs.existsSync(userProfilesDir)) {
       dirsToScan.push(userProfilesDir);
     }
+    dirsToScan.push(this.profilesDir);
 
     for (const dir of dirsToScan) {
       if (!fs.existsSync(dir)) continue;

@@ -144,30 +144,34 @@ export async function fetchUrlContentAsync(targetUrl: string, maxLength: number 
         }
 
         let body = '';
+        let isDone = false;
+
+        const complete = () => {
+          if (isDone) return;
+          isDone = true;
+          const isJson = (res.headers['content-type'] || '').includes('application/json');
+          let text = isJson ? body.slice(0, maxLength) : cleanHtml(body).slice(0, maxLength);
+
+          resolve({
+            url: targetUrl,
+            status: res.statusCode || 200,
+            contentType: res.headers['content-type'] || 'text/html',
+            contentLength: text.length,
+            content: text,
+            truncated: body.length >= maxLength * 4 || text.length >= maxLength,
+          });
+        };
+
         res.on('data', (c) => {
           body += c;
           if (body.length > maxLength * 4) {
             req.destroy();
+            complete();
           }
         });
 
         res.on('end', () => {
-          const isJson = (res.headers['content-type'] || '').includes('application/json');
-          let text = '';
-          if (isJson) {
-            text = body.slice(0, maxLength);
-          } else {
-            text = cleanHtml(body).slice(0, maxLength);
-          }
-
-          resolve({
-            url: targetUrl,
-            status: res.statusCode,
-            contentType: res.headers['content-type'] || 'text/html',
-            contentLength: text.length,
-            content: text,
-            truncated: text.length >= maxLength,
-          });
+          complete();
         });
       });
 

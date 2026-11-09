@@ -80,9 +80,11 @@ export class ContextManager {
           ctx.tools = p.tools || p.skills || ctx.tools || [];
           ctx.skills = p.skills || p.tools || ctx.skills || [];
           ctx.standardSkills = p.standardSkills || ctx.standardSkills || [];
-          if (!session.profile.tools) session.profile.tools = ctx.tools;
-          if (!session.profile.skills) session.profile.skills = ctx.skills;
-          if (!session.profile.standardSkills) session.profile.standardSkills = ctx.standardSkills;
+          if (session.profile) {
+            session.profile.tools = p.tools || p.skills || session.profile.tools;
+            session.profile.skills = p.skills || p.tools || session.profile.skills;
+            session.profile.standardSkills = p.standardSkills || session.profile.standardSkills;
+          }
           if (p.runtime) {
             if (!ctx.runtime) ctx.runtime = {};
             ctx.runtime.maxIterations = p.runtime.maxIterations || 20;

@@ -157,6 +157,7 @@ export class ResponseDispatcher {
 
       const currentSig = `${tc.skill}.${tc.skillName}:${JSON.stringify(tc.args || {})}`;
       if (!toolResult.success) {
+        logger.warn(`[Engine] Tool execution failed: ${tc.skill}.${tc.skillName} -> ${toolResult.error || toolResult.output || 'Unknown error'}`);
         if (ctx.toolGuardrailTracker.lastSignature === currentSig) {
           ctx.toolGuardrailTracker.failureStreak++;
         } else {
@@ -164,6 +165,7 @@ export class ResponseDispatcher {
           ctx.toolGuardrailTracker.failureStreak = 1;
         }
       } else {
+        logger.info(`[Engine] Tool execution succeeded: ${tc.skill}.${tc.skillName}`);
         ctx.toolGuardrailTracker.failureStreak = 0;
         ctx.toolGuardrailTracker.lastSignature = '';
       }

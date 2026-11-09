@@ -224,7 +224,7 @@ export class PromptBook {
     // 2. 스킬 정의 및 비활성 스킬 인덱스 빌드
     const skillLibraryXml = this._formatSkillsToXml(availableSkills);
     const inactiveIndexXml = Array.isArray(plan.inactiveSkills) && plan.inactiveSkills.length > 0
-      ? `  <available_skill_index>${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
+      ? `  <available_skill_index desc="Dormant background tools not active in current focused context. Active executable tools are in <skill_library>.">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
       : '';
 
     // 3. 히스토리 슬라이싱 (티어별 제한 적용)
