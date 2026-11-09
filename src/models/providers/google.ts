@@ -49,6 +49,16 @@ export class GoogleProvider {
     const systemInstruction = isGemma ? undefined : (system || undefined);
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const abortCtrl = new AbortController();
+      const timeoutMs = Number(customConfig?.timeoutMs || 20000);
+      const timer = setTimeout(() => {
+        abortCtrl.abort(new Error(`Inference timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+
+      if (signal && typeof signal.addEventListener === 'function') {
+        signal.addEventListener('abort', () => abortCtrl.abort(signal.reason), { once: true });
+      }
+
       try {
         const response = await this.ai.models.generateContent({
           model: this.modelName,
@@ -56,9 +66,11 @@ export class GoogleProvider {
             systemInstruction,
             temperature: this.temperature,
             ...customConfig,
+            abortSignal: abortCtrl.signal,
           },
           contents,
         });
+        clearTimeout(timer);
 
         const text = response.text || '';
         const durationMs = Date.now() - startTime;
@@ -82,18 +94,24 @@ export class GoogleProvider {
           },
         };
       } catch (err: any) {
+        clearTimeout(timer);
         lastError = err;
         const msg = String(err?.message || err);
         const isTemporaryError =
           msg.includes('500') ||
           msg.includes('503') ||
+          msg.includes('404') ||
+          msg.includes('abort') ||
+          msg.includes('timed out') ||
+          msg.includes('timeout') ||
+          msg.includes('fetch failed') ||
           msg.includes('Unavailable') ||
           msg.includes('ResourceExhausted') ||
           msg.includes('InternalServerError') ||
           msg.includes('overloaded');
 
         if (isTemporaryError && attempt < maxRetries) {
-          const backoffMs = (attempt + 1) * 1000;
+          const backoffMs = (attempt + 1) * 500;
           logger.warn(`[GoogleProvider] Temporary error [${msg.substring(0, 80)}] on attempt ${attempt + 1}/${maxRetries}. Backing off ${backoffMs}ms...`);
           await new Promise((r) => setTimeout(r, backoffMs));
           continue;

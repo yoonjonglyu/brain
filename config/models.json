@@ -62,10 +62,22 @@
       "tier": 1,
       "temperature": 0.5,
       "contextWindow": 262144,
-      "fallback": "gemini-4-argon",
+      "fallback": "gemini-flash-lite",
       "pricing": {
         "inputPer1M": 0.04,
         "outputPer1M": 0.1
+      }
+    },
+    "gemini-flash-lite": {
+      "endpoint": "google",
+      "modelName": "gemini-flash-lite-latest",
+      "tier": 2,
+      "temperature": 0.7,
+      "contextWindow": 1048576,
+      "fallback": "gemini-3.8-flash",
+      "pricing": {
+        "inputPer1M": 0.05,
+        "outputPer1M": 0.2
       }
     },
     "gemini-4-argon": {
@@ -406,6 +418,7 @@
     }
   },
   "safetyFallbackChain": [
+    "gemini-flash-lite",
     "gemini-3.8-flash",
     "gemma-4-31b"
   ],
