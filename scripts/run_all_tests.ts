@@ -81,6 +81,7 @@ const TEST_SUITES = [
   { name: 'Plugin Loader & Package Integration', file: 'tests/test_plugin_loader.ts' },
   { name: 'Production AI Agent Backend Subsystem', file: 'tests/test_agent_backend.ts' },
   { name: 'i18n Localization Engine', file: 'tests/test_i18n.ts' },
+  { name: 'Hermes v0.22/v0.23 Upgrades (Checkpoints/Clarify/Worktrees)', file: 'tests/test_hermes_v23_upgrades.ts' },
 ];
 
 let failedCount = 0;

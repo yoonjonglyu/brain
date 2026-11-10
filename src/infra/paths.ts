@@ -99,6 +99,7 @@ export const PATHS = {
   get sessions(): string { return path.join(getDataRoot(), 'sessions'); },
   get tasks(): string { return path.join(getDataRoot(), 'tasks'); },
   get domainLibrary(): string { return path.join(getDataRoot(), 'domain_library'); },
+  get checkpoints(): string { return path.join(getDataRoot(), 'checkpoints'); },
   get gateway(): string { return path.join(getDataRoot(), 'gateway'); },
   get logs(): string { return path.join(getDataRoot(), 'logs'); },
   profiles: path.join(PROJECT_ROOT, 'config', 'profiles'),

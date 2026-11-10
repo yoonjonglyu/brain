@@ -6,7 +6,7 @@ import { compactCommand } from './compact';
 import { setupHandler, envHandler, configHandler, clearHandler, helpHandler } from './system';
 import { doctorHandler } from './doctor';
 import { keyHandler, modelHandler } from './model';
-import { profileHandler, statusHandler, planHandler, sceneHandler, personaHandler } from './session';
+import { profileHandler, statusHandler, planHandler, sceneHandler, personaHandler, rewindHandler } from './session';
 import { approveHandler, tasksHandler, taskHandler, briefingHandler, cronHandler, goalHandler } from './task';
 import { memoryHandler, rememberHandler, forgetHandler, chronicleHandler } from './memory';
 import { skillsHandler } from './skill';
@@ -29,6 +29,7 @@ const builtInCommands = [
   planHandler,
   sceneHandler,
   personaHandler,
+  rewindHandler,
   approveHandler,
   tasksHandler,
   taskHandler,

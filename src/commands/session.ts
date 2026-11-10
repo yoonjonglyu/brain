@@ -186,3 +186,68 @@ export const personaHandler: SlashCommandHandler = {
   },
 };
 
+export const rewindHandler: SlashCommandHandler = {
+  name: 'rewind',
+  aliases: ['undo', 'rollback'],
+  description: '과거 대화 턴 시점으로 파일시스템 및 세션 롤백 (/rewind [list|<turn>|<id>])',
+  category: 'session',
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    const session = ctx.session;
+    let target = args[0];
+    const isUndo = ctx.name === 'undo' || ctx.name === 'rollback' || ctx.rawInput?.trim().startsWith('/undo') || ctx.rawInput?.trim().startsWith('/rollback');
+    if (!target && isUndo) {
+      target = 'latest';
+    }
+    const cwd = process.cwd();
+
+    const checkpointManager = (await import('../core/checkpoints/checkpoint-manager')).default;
+    const checkpoints = checkpointManager.listCheckpoints(cwd);
+
+    if (!target || target === 'list') {
+      if (checkpoints.length === 0) {
+        return {
+          output: `ℹ️ 현재 작업 공간에 저장된 체크포인트 스냅샷이 없습니다.\n(파일 수정 또는 코드 패치 실행 시 자동으로 체크포인트가 생성됩니다.)`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      const listStr = checkpoints.slice(0, 10).map((c, i) => {
+        const timeStr = new Date(c.timestamp).toLocaleTimeString();
+        return `[${i + 1}] Turn #${c.turnIndex} (${timeStr}) - ${c.description} [${c.commitHash.substring(0, 7)}]`;
+      }).join('\n');
+
+      return {
+        output: `=== ⏪ 섀도우 깃 체크포인트 스냅샷 목록 (Checkpoints) ===\n${listStr}\n\n` +
+          `👉 특정 시점으로 롤백: /rewind <turn_number|id> (예: /rewind 1 또는 /rollback)`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    const res = await checkpointManager.rollback(cwd, target);
+    if (!res.success || !res.checkpoint) {
+      return {
+        output: `❌ 롤백 실패: ${res.error || '지정한 체크포인트를 찾을 수 없습니다.'}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    const cp = res.checkpoint;
+    // 세션 히스토리 롤백 (해당 턴 이후의 대화 기록 정리)
+    if (Array.isArray(session.history)) {
+      session.history = session.history.filter((h: any) => (h.turn ?? 0) <= cp.turnIndex);
+      session.history.push({
+        turn: cp.turnIndex + 1,
+        input: `[SYSTEM: User executed /rewind to turn #${cp.turnIndex}]`,
+        output: `<agent_response><final_response>파일시스템과 대화 히스토리가 Turn #${cp.turnIndex} 시점으로 안전하게 롤백되었습니다. (${cp.description})</final_response></agent_response>`,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    return {
+      output: `✅ [Rewind Complete] 파일시스템 및 대화 세션이 Turn #${cp.turnIndex} 시점으로 복원되었습니다.\n• Commit: ${cp.commitHash.substring(0, 7)}\n• Description: ${cp.description}\n• Timestamp: ${cp.timestamp}`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  },
+};
+
+

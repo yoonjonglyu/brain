@@ -14,6 +14,7 @@ import skillManifest from './skill/skill.json';
 import systemManifest from './system/skill.json';
 import taskManifest from './task/skill.json';
 import webManifest from './web/skill.json';
+import clarifyManifest from './clarify/skill.json';
 
 // ── Static Executable Modules ────────────────────────────────────────────────
 import * as cronExecute from './cron';
@@ -26,8 +27,21 @@ import * as skillExecute from './skill';
 import * as systemExecute from './system';
 import * as taskExecute from './task';
 import * as webExecute from './web';
+import * as clarifyExecute from './clarify';
 
 export const builtInToolModules: ToolModule[] = [
+  {
+    name: 'clarify',
+    manifest: clarifyManifest,
+    execute: clarifyExecute,
+    argAliases: {
+      questions: ['questionList', 'items'],
+      question: ['q', 'prompt'],
+      options: ['choices', 'items'],
+      is_multi_select: ['multi', 'isMultiSelect', 'allowMultiple'],
+      timeoutMs: ['timeout'],
+    },
+  },
   {
     name: 'cron',
     manifest: cronManifest,

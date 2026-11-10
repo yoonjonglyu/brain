@@ -5,6 +5,8 @@ import type { Session } from '../../../types';
 export interface CommandContext {
   session: Session | null;
   currentSessionId: string;
+  name?: string;
+  commandName?: string;
   stateManager?: any;
   ui?: any;
   gateway?: any;

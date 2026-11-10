@@ -660,6 +660,21 @@ export class AssistantEngine {
       }
     }
 
+    // Git Worktree 격리 환경 (opt-in: task.metadata.worktree 또는 isolateWorktree)
+    let worktreeInfo: any = null;
+    if (task.metadata?.worktree || task.metadata?.isolateWorktree) {
+      try {
+        const { default: worktreeManager } = await import('../sandbox/worktree');
+        worktreeInfo = await worktreeManager.createSubagentWorktree(process.cwd(), task.id);
+        if (worktreeInfo) {
+          session.context = { ...(session.context || {}), workspaceRoot: worktreeInfo.path };
+          task.prompt += worktreeManager.buildWorktreeContextNote(worktreeInfo);
+        }
+      } catch (wtErr: any) {
+        logger.warn(`[Assistant] Worktree creation skipped: ${wtErr.message}`);
+      }
+    }
+
     try {
       let res: any;
       if (task.noAgent || task.metadata?.no_agent) {
@@ -846,6 +861,16 @@ export class AssistantEngine {
       logger.error(`❌ [Assistant Worker] Task [${task.id}] failed: ${err.message}`, { error: err } as any);
       return { error: err.message };
     } finally {
+      if (worktreeInfo) {
+        try {
+          const { default: worktreeManager } = await import('../sandbox/worktree');
+          const fin = await worktreeManager.finalizeSubagentWorktree(worktreeInfo, { prune: true });
+          task.metadata.worktree = fin;
+          this.store.saveTask(task);
+        } catch (wtFinErr: any) {
+          logger.warn(`[Assistant] Worktree finalize warning: ${wtFinErr.message}`);
+        }
+      }
       this.activeTaskExecution = null;
     }
   }

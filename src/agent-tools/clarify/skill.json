@@ -1,0 +1,57 @@
+{
+  "name": "clarify",
+  "version": "1.0.0",
+  "description": "Interactive user clarification tool to resolve ambiguous requirements, design decisions, and multiple-choice selections.",
+  "functions": [
+    {
+      "name": "askClarificationAsync",
+      "description": "Ask the user one or more multiple-choice clarification questions to resolve ambiguous requirements or design choices. The first option in options should be the recommended choice.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "description": "List of clarification questions to present to the user.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "question": { "type": "string", "description": "The clarification question to ask." },
+                "options": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "description": "List of options for the user to choose from. Place recommended choice first."
+                },
+                "is_multi_select": { "type": "boolean", "description": "Whether multiple options can be chosen." }
+              },
+              "required": ["question", "options"]
+            }
+          },
+          "timeoutMs": { "type": "number", "description": "Optional timeout in milliseconds before defaulting to recommended choice." }
+        },
+        "required": ["questions"]
+      }
+    },
+    {
+      "name": "askQuestionAsync",
+      "description": "Ask the user a single clarification question with options.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": { "type": "string", "description": "The question to ask." },
+          "options": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Choices to choose from."
+          },
+          "isMultiSelect": { "type": "boolean", "description": "Whether multiple choices can be selected." },
+          "timeoutMs": { "type": "number", "description": "Optional timeout in milliseconds." }
+        },
+        "required": ["question", "options"]
+      }
+    }
+  ]
+}

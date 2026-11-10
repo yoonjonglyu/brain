@@ -6,6 +6,8 @@ export interface CommandContext {
   runner: any;
   session: Session;
   rawInput: string;
+  name?: string;
+  commandName?: string;
   flags?: Record<string, any>;
 }
 

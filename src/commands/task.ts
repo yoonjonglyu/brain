@@ -179,6 +179,38 @@ export const taskHandler: SlashCommandHandler = {
       };
     }
 
+    if (sub === 'worktrees' || sub === 'worktree' || sub === 'wt') {
+      const { default: worktreeManager } = await import('../core/sandbox/worktree');
+      const wts = await worktreeManager.listSubagentWorktrees(process.cwd());
+      if (wts.length === 0) {
+        return {
+          output: `ℹ️ 현재 활성화된 서브에이전트 격리 워크트리가 없습니다.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const listStr = wts.map((w, idx) => `[${idx + 1}] ${w.branch}\n   └ Path: ${w.path}\n   └ HEAD: ${w.head.substring(0, 7)}`).join('\n');
+      return {
+        output: `=== 🌿 격리 서브에이전트 워크트리 목록 ===\n${listStr}\n\n👉 워크트리 브랜치 병합: /task merge <branch>`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'merge') {
+      const targetBranch = args[1];
+      if (!targetBranch) {
+        return {
+          output: `사용법: /task merge <branch> (예: /task merge brain-subagent/subagent-123)`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const { default: worktreeManager } = await import('../core/sandbox/worktree');
+      const res = await worktreeManager.mergeSubagentWorktree(process.cwd(), targetBranch);
+      return {
+        output: res.success ? `✅ ${res.message}` : `❌ 병합 실패: ${res.message}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     const rawArgs = sub === 'add' ? args.slice(1) : args;
     const rest = rawArgs.join(' ').trim();
     if (!rest) {
@@ -190,6 +222,7 @@ export const taskHandler: SlashCommandHandler = {
           `• 중지/취소: /task cancel <taskId> 또는 /task stop <taskId>\n` +
           `• 삭제: /task delete <taskId>\n` +
           `• 일괄 정리: /task clear (완료/취소 항목 일괄 삭제)\n` +
+          `• 서브에이전트 워크트리: /task worktrees | /task merge <branch>\n` +
           `• 현황 조회: /tasks`,
         stats: { apiCalls: 0, tokens: 0 },
       };

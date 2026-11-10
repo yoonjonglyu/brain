@@ -7,7 +7,10 @@ export * from './drivers/host-jail-driver';
 export * from './drivers/docker-driver';
 export * from './drivers/cloud-driver';
 export * from './sandbox-manager';
+export * from './worktree';
 
 import sandboxManager from './sandbox-manager';
+import worktreeManager from './worktree';
+export { sandboxManager, worktreeManager };
 export default sandboxManager;
 
