@@ -58,6 +58,10 @@ export interface AgentProfile {
   skills?: string[];
   defaultTemplate?: string;
   description?: string;
+  category?: 'persona' | 'engineering' | 'system' | 'general' | string;
+  isConversational?: boolean;
+  historyLimit?: number;
+  softLanding?: string;
   runtime?: RuntimeOptions;
   maxIterations?: number;
   streamEnabled?: boolean;

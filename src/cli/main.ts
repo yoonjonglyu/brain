@@ -304,9 +304,9 @@ Subcommands:
     } else {
       ui.startSpinner('Reasoning & processing...');
 
-      // 슬라이딩 윈도우 히스토리 (프로파일/티어에 따라 최대 6턴 추출, 롤링 요약은 budgetManager가 수행)
-      const WINDOW_SIZE =
-        ctx.session?.profile?.profileId === 'character' || ctx.session?.profile?.role === 'character' ? 8 : 4;
+      // 슬라이딩 윈도우 히스토리 (프로파일 설정에 따라 최대 윈도우 추출, 롤링 요약은 budgetManager가 수행)
+      const WINDOW_SIZE = ctx.session?.profile?.historyLimit ??
+        (ctx.session?.profile?.profileId === 'character' || ctx.session?.profile?.role === 'character' ? 8 : 4);
 
       budgetManager.compactSessionHistory(ctx.session, WINDOW_SIZE);
 

@@ -312,4 +312,5 @@ export class WorktreeManager {
 }
 
 const defaultWorktreeManager = WorktreeManager.getInstance();
+export { defaultWorktreeManager };
 export default defaultWorktreeManager;

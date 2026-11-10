@@ -122,8 +122,8 @@ export class BrainRunner {
     }
 
     // 3. 슬라이딩 윈도우 히스토리 롤링 요약 및 과거 도구 관찰값 감쇠 (CLI, Telegram, Web, Worker 공통)
-    const activeWindow =
-      session.profile?.profileId === 'character' || session.profile?.role === 'character' ? 8 : 4;
+    const activeWindow = session.profile?.historyLimit ??
+      (session.profile?.profileId === 'character' || session.profile?.role === 'character' ? 8 : 4);
     budgetManager.compactSessionHistory(session, activeWindow);
     if (Array.isArray(history) && history.length > 1) {
       budgetManager.autoDecayObservations(history);
@@ -235,7 +235,11 @@ export class BrainRunner {
       }
 
       const profileId = session?.profile?.profileId || session?.context?.role || 'developer';
-      const isConversational = profileId === 'chat' || (typeof profileId === 'string' && profileId.startsWith('character-'));
+      const isConversational =
+        profileId === 'chat' ||
+        Boolean(session?.profile?.isConversational) ||
+        session?.profile?.category === 'persona' ||
+        (typeof profileId === 'string' && profileId.startsWith('character-'));
       const isGreeting = /^(안녕|반가워|하이|hello|hi|hey|good\s*(morning|afternoon|evening))/i.test(taskPrompt.trim());
       const isSuccess = !result.error && !result.interrupted;
       const isTestSession =

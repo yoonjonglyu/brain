@@ -131,9 +131,9 @@ export async function main(): Promise<void> {
         const sessionId = `telegram-${chatId}`;
         const session = stateManager.loadSession(sessionId);
 
-        // 슬라이딩 윈도우 히스토리 추출 및 롤링 압축 (프로파일/티어에 따라 최대 6~8턴)
-        const WINDOW_SIZE =
-          session.profile?.profileId === 'character' || session.profile?.role === 'character' ? 8 : 4;
+        // 슬라이딩 윈도우 히스토리 추출 및 롤링 압축 (프로파일 설정에 따라 최대 윈도우 추출)
+        const WINDOW_SIZE = session.profile?.historyLimit ??
+          (session.profile?.profileId === 'character' || session.profile?.role === 'character' ? 8 : 4);
         budgetManager.compactSessionHistory(session, WINDOW_SIZE);
         const prevHistory = (session.history || [])
           .slice(-WINDOW_SIZE)

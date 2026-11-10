@@ -102,12 +102,17 @@ export class AgentLoop {
       stats.promptTokens = (stats.promptTokens || 0) + (usage.prompt || 0);
       stats.completionTokens = (stats.completionTokens || 0) + (usage.completion || 0);
 
-      // 캐릭터 롤플레잉 소프트랜딩 감지
+      // 페르소나 및 캐릭터 프로파일의 안전 거절 완충(Soft-Landing) 감지
       const roleId = session.profile?.profileId || session.context?.role || 'developer';
-      const isCharPersona = roleId.startsWith('character-') || Boolean(session.profile?.character);
+      const hasSoftLanding = Boolean(
+        session.profile?.character?.softLanding ||
+        session.profile?.softLanding ||
+        session.profile?.category === 'persona' ||
+        roleId.startsWith('character-')
+      );
       const isRefusal = typeof isSafetyRefusal === 'function' ? isSafetyRefusal(rawOutput) : outputInterceptor.isSafetyRefusal(rawOutput);
-      if (isCharPersona && isRefusal) {
-        logger.warn(`[Engine] Safety refusal detected in character persona [${roleId}]. Converting to in-character soft-landing.`);
+      if (hasSoftLanding && isRefusal) {
+        logger.warn(`[Engine] Safety refusal intercepted for persona [${roleId}]. Converting to in-character soft-landing.`);
         const softLanding = typeof generateCharacterSoftLanding === 'function'
           ? generateCharacterSoftLanding(roleId, session.profile?.name)
           : outputInterceptor.generateCharacterSoftLanding(roleId, session.profile?.name);

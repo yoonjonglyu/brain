@@ -296,6 +296,8 @@ export class StateManager {
     // 레거시 세션의 도구 목록에서 폐기된 'blender'를 제거하고 Hermes 핵심 도구(memory, task, cron, skill) 자동 승격
     const isCharOrChat =
       targetProfileId === 'chat' ||
+      session.profile?.isConversational ||
+      session.profile?.category === 'persona' ||
       (typeof targetProfileId === 'string' && targetProfileId.startsWith('character-')) ||
       Boolean(session.profile?.character);
     if (!isCharOrChat && Array.isArray(session.context.skills) && session.context.skills.length >= 4) {

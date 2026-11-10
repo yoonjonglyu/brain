@@ -537,8 +537,8 @@ export class BrainServer {
         }
       }
 
-      const WINDOW_SIZE =
-        session.profile?.profileId === 'character' || session.profile?.role === 'character' ? 8 : 4;
+      const WINDOW_SIZE = session.profile?.historyLimit ??
+        (session.profile?.profileId === 'character' || session.profile?.role === 'character' ? 8 : 4);
       budgetManager.compactSessionHistory(session, WINDOW_SIZE);
       const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
 

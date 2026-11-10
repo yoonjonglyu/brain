@@ -89,8 +89,10 @@ export class ContextRouter {
       ? session.context.skills
       : (profile?.skills || profile?.tools || ['file', 'shell']);
 
-    // 대화형/캐릭터 챗 프로파일 판별
+    // 대화형/페르소나 챗 프로파일 판별
     const isCharOrChat = Boolean(
+      profile?.isConversational ||
+      profile?.category === 'persona' ||
       session?.profile?.character ||
       profile?.character ||
       profileId === 'chat' ||
