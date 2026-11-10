@@ -1,0 +1,48 @@
+// src/models/provider-registry.ts
+// Enterprise Model Provider Service Provider Interface (SPI) & Static Registry
+
+import { Registry } from '../kernel/registry';
+import { GoogleProvider } from './providers/google';
+import { NvidiaProvider } from './providers/nvidia';
+import { OpenAIProvider } from './providers/openai';
+
+export type ModelProviderFactory = (config: Record<string, any>) => any;
+
+export interface ModelProviderRegistration {
+  name: string;
+  aliases?: string[];
+  factory: ModelProviderFactory;
+}
+
+export const modelProviderRegistry = new Registry<ModelProviderRegistration>('model-providers');
+
+// ── Built-in Static Model Providers ──────────────────────────────────────────
+modelProviderRegistry.register({
+  name: 'google',
+  aliases: ['gemini'],
+  factory: (cfg: Record<string, any>) => new GoogleProvider(cfg),
+});
+
+modelProviderRegistry.register({
+  name: 'nvidia',
+  aliases: ['nim'],
+  factory: (cfg: Record<string, any>) => new NvidiaProvider(cfg),
+});
+
+modelProviderRegistry.register({
+  name: 'openai',
+  aliases: ['gpt'],
+  factory: (cfg: Record<string, any>) => new OpenAIProvider(cfg),
+});
+
+/**
+ * 프로바이더 팩토리를 통해 제공자 인스턴스를 안전하게 생성합니다.
+ */
+export function createModelProvider(providerType: string, providerConfig: Record<string, any>): any {
+  if (!providerType) return null;
+  const reg = modelProviderRegistry.get(providerType);
+  if (reg) {
+    return reg.factory(providerConfig);
+  }
+  return null;
+}

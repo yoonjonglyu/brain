@@ -8,6 +8,16 @@ import FlagParser from '../core/utils/flag-parser';
 import circuitBreaker, { CircuitBreaker } from './circuit-breaker';
 import tpmPacer, { TpmPacer } from './tpm-pacer';
 import fallbackRouter, { FallbackRouter } from './fallback-router';
+import {
+  DEFAULT_MODEL_ID,
+  DEFAULT_MODEL_STAGES,
+  DEFAULT_SPECIALIZED_MODELS,
+  DEFAULT_SAFETY_FALLBACK_CHAIN,
+} from './defaults';
+import { createModelProvider, modelProviderRegistry } from './provider-registry';
+
+export * from './defaults';
+export * from './provider-registry';
 
 export class ModelManager {
   private static instance: ModelManager | null = null;
@@ -52,8 +62,8 @@ export class ModelManager {
     this.circuitBreaker = circuitBreaker;
     this.tpmPacer = tpmPacer;
     this.fallbackRouter = fallbackRouter;
-    this.defaultModelId = 'gemma-4-26b';
-    this.activeModelId = 'gemma-4-26b';
+    this.defaultModelId = DEFAULT_MODEL_ID;
+    this.activeModelId = DEFAULT_MODEL_ID;
     this.stages = {};
     this.specialized = {};
     this.endpoints = {};
@@ -66,23 +76,13 @@ export class ModelManager {
   init() {
     try {
       const registry = readJson<any>(this.registryPath) || {};
-      this.defaultModelId = registry.default || 'gemma-4-26b';
-      this.stages = registry.stages || {
-        planner: 'gemma-4-31b',
-        worker: 'gemma-4-26b',
-        verifier: 'gemma-4-31b',
-      };
-      this.specialized = registry.specialized || {
-        image: 'gemma-4-31b',
-        coding: 'gemma-4-31b',
-        reasoning: 'gemma-4-31b',
-        fast: 'gemma-4-26b',
-        blender: 'gemma-4-26b',
-      };
+      this.defaultModelId = registry.default || DEFAULT_MODEL_ID;
+      this.stages = registry.stages || { ...DEFAULT_MODEL_STAGES };
+      this.specialized = registry.specialized || { ...DEFAULT_SPECIALIZED_MODELS };
       this.endpoints = registry.endpoints || {};
       this.presets = Array.isArray(registry.presets) && registry.presets.length > 0 ? registry.presets : [];
       this.pipelinePresets = Array.isArray(registry.pipelinePresets) && registry.pipelinePresets.length > 0 ? registry.pipelinePresets : [];
-      this.safetyFallbackChain = Array.isArray(registry.safetyFallbackChain) && registry.safetyFallbackChain.length > 0 ? registry.safetyFallbackChain : ['gemini-3.8-flash', 'gemma-4-31b'];
+      this.safetyFallbackChain = Array.isArray(registry.safetyFallbackChain) && registry.safetyFallbackChain.length > 0 ? registry.safetyFallbackChain : [...DEFAULT_SAFETY_FALLBACK_CHAIN];
 
       (Object.entries(registry.models || {}) as [string, any][]).forEach(([id, settings]: [string, any]) => {
         try {
@@ -101,11 +101,21 @@ export class ModelManager {
             };
           }
 
-          const providerPathTs = path.join(__dirname, 'providers', `${providerType}.ts`);
-          const providerPathJs = path.join(__dirname, 'providers', `${providerType}.js`);
-          if (fs.existsSync(providerPathTs) || fs.existsSync(providerPathJs)) {
-            const ProviderClass = require(path.join(__dirname, 'providers', providerType));
-            this.models.set(id, new (ProviderClass.default || ProviderClass)(providerConfig));
+          // 1. SPI Provider Registry를 통한 인스턴스 생성
+          let providerInstance = createModelProvider(providerType, providerConfig);
+
+          // 2. 동적 프로바이더 폴백 로드 (외부 커스텀 프로바이더 호환성 지원)
+          if (!providerInstance) {
+            const providerPathTs = path.join(__dirname, 'providers', `${providerType}.ts`);
+            const providerPathJs = path.join(__dirname, 'providers', `${providerType}.js`);
+            if (fs.existsSync(providerPathTs) || fs.existsSync(providerPathJs)) {
+              const ProviderClass = require(path.join(__dirname, 'providers', providerType));
+              providerInstance = new (ProviderClass.default || ProviderClass)(providerConfig);
+            }
+          }
+
+          if (providerInstance) {
+            this.models.set(id, providerInstance);
             this.modelSettings[id] = settings;
           } else {
             logger.warn(`[ModelManager] Provider implementation not found for type [${providerType}] (model: ${id})`);
@@ -132,18 +142,8 @@ export class ModelManager {
 
       const payload = {
         default: this.defaultModelId,
-        stages: this.stages || {
-          planner: 'gemma-4-31b',
-          worker: 'gemma-4-26b',
-          verifier: 'gemma-4-31b',
-        },
-        specialized: this.specialized || {
-          image: 'gemma-4-31b',
-          coding: 'gemma-4-31b',
-          reasoning: 'gemma-4-31b',
-          fast: 'gemma-4-26b',
-          blender: 'gemma-4-26b',
-        },
+        stages: this.stages || { ...DEFAULT_MODEL_STAGES },
+        specialized: this.specialized || { ...DEFAULT_SPECIALIZED_MODELS },
         endpoints: this.endpoints || {},
         safetyFallbackChain: this.safetyFallbackChain,
         presets: this.presets,
