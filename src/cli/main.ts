@@ -245,7 +245,7 @@ Subcommands:
   ctx.session = await runner.initialize();
 
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const assistant = require('../core/tasks/assistant');
+  const assistant = require('../modules/tasks').default || require('../modules/tasks');
   assistant.startWorker(runner);
 
   const rl = readline.createInterface({

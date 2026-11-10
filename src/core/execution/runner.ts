@@ -312,7 +312,8 @@ export class BrainRunner {
 
       // 3. 에이전트 자서전적 내면 연대기 자동 반영 (Agent Autobiographical Chronicle)
       if (session && !isTestSession && !result.interrupted) {
-        const { agentChronicle } = require('../memory/agent-chronicle');
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const { agentChronicle } = require('../../modules/chronicle');
         agentChronicle.autoReflect({
           taskPrompt,
           output: result.output || '',

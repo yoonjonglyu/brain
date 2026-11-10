@@ -75,7 +75,7 @@ export const chronicleHandler: SlashCommandHandler = {
   description: '에이전트 자서전적 연대기 및 사건 저널 조회/기록 (/chronicle [list|add <사건> | <결과>])',
   category: 'memory',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
-    const { agentChronicle } = require('../core/memory/agent-chronicle');
+    const { agentChronicle } = require('../modules/chronicle');
     const session = ctx.session;
     const profileId = session.profile?.profileId || 'developer';
     const sub = (args[0] || 'list').toLowerCase();

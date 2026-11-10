@@ -10,7 +10,7 @@ import config from './infra/config';
 import stateManager from './infra/state';
 import budgetManager from './core/context/budget';
 import logger from './infra/log';
-import assistant from './core/tasks/assistant';
+import assistant from './modules/tasks';
 import PATHS from './infra/paths';
 
 export async function main(): Promise<void> {
@@ -100,7 +100,7 @@ export async function main(): Promise<void> {
         if (approved && resumeResult.interrupted && resumeResult.interruptId) {
           let nextHitlMsg = `⏸️ [Additional Human Approval Required (HITL)]\n${resumeResult.output}\n\nDo you approve this subsequent action?`;
           try {
-            const { formatHitlRequestMessage } = require('./core/tasks/assistant');
+            const { formatHitlRequestMessage } = require('./modules/tasks');
             nextHitlMsg = formatHitlRequestMessage('Consecutive Action', resumeResult.interruptId, (resumeResult as any).interruptPayload);
           } catch (_) {}
           await gateway.Providers.telegram.sendHitlKeyboard(resumeResult.interruptId, nextHitlMsg, chatId);

@@ -14,7 +14,7 @@ import stateManager from '../infra/state';
 import contextManager from '../core/context/context';
 import budgetManager from '../core/context/budget';
 import modelManager from '../models';
-import assistant from '../core/tasks/assistant';
+import assistant from '../modules/tasks';
 import agentBackend from './agent-backend';
 
 export class BrainServer {
@@ -335,7 +335,7 @@ export class BrainServer {
 
     // POST /v1/projects/decompose (자율 장기 프로젝트 마일스톤 분해)
     if (pathname === '/v1/projects/decompose' && method === 'POST') {
-      const projectOrchestrator = require('../core/tasks/project-orchestrator');
+      const { projectOrchestrator } = require('../modules/tasks');
       const body = await this._parseJsonBody(req);
       if (!body.goal) {
         this.sendJson(res, 400, { error: 'Field "goal" is required' });

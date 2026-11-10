@@ -3,7 +3,7 @@
 
 import longTermMemory from '../../core/memory/long-term-memory';
 import profileMemory from '../../core/memory/profile-memory';
-import { agentChronicle } from '../../core/memory/agent-chronicle';
+import { agentChronicle } from '../../modules/chronicle';
 import stateManager from '../../infra/state';
 
 /**

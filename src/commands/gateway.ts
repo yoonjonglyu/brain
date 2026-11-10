@@ -59,7 +59,7 @@ export const logsHandler: SlashCommandHandler = {
     }
 
     if (sub === 'sensor' || sub === 'probe') {
-      const proactiveSensor = require('../core/tasks/proactive-sensor').default || require('../core/tasks/proactive-sensor');
+      const proactiveSensor = require('../modules/tasks').proactiveSensor || require('../modules/tasks');
       const anomalies = await proactiveSensor.probeAnomalies();
       if (anomalies.length === 0) {
         return {

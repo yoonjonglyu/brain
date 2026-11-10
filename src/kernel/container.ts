@@ -61,8 +61,8 @@ export class ServiceContainer {
       return BrainRunner.getInstance();
     });
     this.registerSingleton(TOKENS.AssistantEngine, () => {
-      const defaultAssistant = require('../core/tasks/assistant').default || require('../core/tasks/assistant');
-      const { AssistantEngine } = require('../core/tasks/assistant');
+      const defaultAssistant = require('../modules/tasks').default || require('../modules/tasks');
+      const { AssistantEngine } = require('../modules/tasks');
       return AssistantEngine ? AssistantEngine.getInstance() : defaultAssistant;
     });
     this.registerSingleton(TOKENS.AgentBackend, () => {

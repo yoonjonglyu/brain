@@ -232,6 +232,7 @@ async function testPriority3SubagentWorktreeIsolation() {
 }
 
 async function run() {
+  const root = path.resolve(__dirname, '..');
   try {
     await testPriority1CheckpointsAndRewind();
     await testPriority2ClarificationTool();
@@ -242,11 +243,11 @@ async function run() {
     process.exit(1);
   } finally {
     try {
-      const scratchSandbox = path.join(repoRoot, '.brain', 'scratch', 'test_sandbox_data');
+      const scratchSandbox = path.join(root, '.brain', 'scratch', 'test_sandbox_data');
       if (fs.existsSync(scratchSandbox)) {
         fs.rmSync(scratchSandbox, { recursive: true, force: true });
       }
-      const wtDir = path.join(repoRoot, '.worktrees');
+      const wtDir = path.join(root, '.worktrees');
       if (fs.existsSync(wtDir)) {
         fs.rmSync(wtDir, { recursive: true, force: true });
       }

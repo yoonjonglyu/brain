@@ -1,7 +1,7 @@
 // src/agent-tools/cron/index.ts
 // Hermes-compatible Recurring Cronjob & Delivery Scheduler Tool for Agents
 
-import assistant, { TaskPriority } from '../../core/tasks/assistant';
+import assistant, { TaskPriority } from '../../modules/tasks';
 import { isValidCron, getNextCronOccurrence, formatNextRun } from '../../infra/cron-utils';
 
 export async function scheduleCronAsync(

@@ -293,7 +293,7 @@ export class PromptBook {
     // 4.9 에이전트 자아 성찰/연대기 앵커 (Zero-Prompt Ingestion: ~20 토큰의 초경량 자각 메타데이터)
     // 캐릭터 프로파일인 경우 도구 힌트가 포함된 자아 연대기 앵커를 제외하여 역할 순수성 보장
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { agentChronicle } = require('../core/memory/agent-chronicle');
+    const { agentChronicle } = require('../modules/chronicle');
     const selfAwarenessXml = ((options.iteration || 0) === 0 && !isChar)
       ? `  ${agentChronicle.getSelfAwarenessAnchor()}`
       : '';
