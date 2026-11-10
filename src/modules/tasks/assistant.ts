@@ -15,84 +15,29 @@ import { validateLifecycleSafety } from './lifecycle-guard';
 import incidentManager from './incident-manager';
 import { TaskStore } from './task-store';
 import { CronScheduler } from './cron-scheduler';
+import outputInterceptor from '../../guards/output-interceptor';
+import pathGuard from '../../guards/path-guard';
+import envSanitizer from '../../core/sandbox/env-sanitizer';
 
-export type TaskPriority = 'low' | 'normal' | 'high' | 'critical';
-export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'paused';
+import type {
+  TaskPriority,
+  TaskStatus,
+  AssistantTask,
+  BriefingItem,
+  AssistantStatus,
+  EnqueueTaskOptions,
+  ScheduleCronOptions,
+} from './types';
 
-export interface AssistantTask {
-  id: string;
-  title: string;
-  prompt: string;
-  profileId: string;
-  priority: TaskPriority;
-  status: TaskStatus;
-  scheduledAt: string;
-  cron: string | null;
-  deliver?: string | null;
-  noAgent?: boolean;
-  script?: string | null;
-  failureStreak?: number;
-  pausedAt?: string | null;
-  pausedReason?: string | null;
-  catchUpPolicy?: 'skip' | 'run_once';
-  createdAt: string;
-  updatedAt: string;
-  startedAt: string | null;
-  finishedAt: string | null;
-  result: any;
-  error: string | null;
-  logs: string[];
-  metadata: Record<string, any>;
-}
-
-export interface BriefingItem {
-  id: string;
-  taskId: string;
-  title: string;
-  status: TaskStatus;
-  summary: string;
-  tokens: number;
-  timestamp: string;
-}
-
-export interface AssistantStatus {
-  workerRunning: boolean;
-  activeTaskId: string | null;
-  totalTasks: number;
-  pending: number;
-  running: number;
-  completed: number;
-  failed: number;
-  paused: number;
-  recentBriefings: BriefingItem[];
-}
-
-export interface EnqueueTaskOptions {
-  title?: string;
-  prompt: string;
-  profileId?: string;
-  priority?: TaskPriority;
-  scheduledAt?: string | Date | null;
-  cron?: string | null;
-  deliver?: string | null;
-  noAgent?: boolean;
-  script?: string | null;
-  catchUpPolicy?: 'skip' | 'run_once';
-  metadata?: Record<string, any>;
-}
-
-export interface ScheduleCronOptions {
-  name: string;
-  schedule: string;
-  prompt?: string;
-  script?: string | null;
-  noAgent?: boolean;
-  deliver?: string | null;
-  profileId?: string;
-  priority?: TaskPriority;
-  catchUpPolicy?: 'skip' | 'run_once';
-  metadata?: Record<string, any>;
-}
+export type {
+  TaskPriority,
+  TaskStatus,
+  AssistantTask,
+  BriefingItem,
+  AssistantStatus,
+  EnqueueTaskOptions,
+  ScheduleCronOptions,
+};
 
 /**
  * 텔레그램 및 알림 채널 표준 규격 HITL 승인 요청 메시지 포맷팅
@@ -680,21 +625,41 @@ export class AssistantEngine {
       if (task.noAgent || task.metadata?.no_agent) {
         // 결정론적 스크립트 실행 경로 (LLM 호출 생략, 비용 0, 환각 0%)
         const scriptCmd = task.script || task.metadata?.script || task.prompt;
-        logger.info(`⚡ [Assistant Worker] Running no_agent script: "${scriptCmd}"`);
-        const { exec } = require('child_process');
-        const scriptOutput = await new Promise<string>((resolve) => {
-          exec(scriptCmd, { cwd: process.cwd(), timeout: 60000, env: process.env }, (err: any, stdout: any, stderr: any) => {
-            if (err) {
-              resolve(`[Script Error]: ${stderr || err.message}\n${stdout || ''}`);
-            } else {
-              resolve(stdout || stderr || '(No output)');
-            }
-          });
-        });
-        res = {
-          output: scriptOutput.trim(),
-          stats: { model: 'no-agent-script', tokens: 0 },
-        };
+
+        // 1. 보안 가드레일 및 위험 명령어 차단 검사
+        const securityCheck = outputInterceptor._checkGlobalSecurity(scriptCmd);
+        if (!securityCheck.isValid) {
+          logger.warn(`[Assistant Worker] Script command blocked by security interceptor: ${securityCheck.reason}`);
+          res = {
+            output: `[Security Error]: Command blocked by safety guardrail - ${securityCheck.reason}`,
+            stats: { model: 'no-agent-script', tokens: 0 },
+          };
+        } else {
+          const pathCheck = pathGuard.isShellCommandPathSafe(scriptCmd);
+          if (!pathCheck.isSafe) {
+            logger.warn(`[Assistant Worker] Script command blocked by path guard: ${pathCheck.reason}`);
+            res = {
+              output: `[Security Violation]: ${pathCheck.reason}`,
+              stats: { model: 'no-agent-script', tokens: 0 },
+            };
+          } else {
+            logger.info(`⚡ [Assistant Worker] Running no_agent script: "${scriptCmd}"`);
+            const { exec } = require('child_process');
+            const scriptOutput = await new Promise<string>((resolve) => {
+              exec(scriptCmd, { cwd: process.cwd(), timeout: 60000, env: envSanitizer.sanitize() }, (err: any, stdout: any, stderr: any) => {
+                if (err) {
+                  resolve(`[Script Error]: ${stderr || err.message}\n${stdout || ''}`);
+                } else {
+                  resolve(stdout || stderr || '(No output)');
+                }
+              });
+            });
+            res = {
+              output: scriptOutput.trim(),
+              stats: { model: 'no-agent-script', tokens: 0 },
+            };
+          }
+        }
       } else if (this.runner && typeof this.runner.run === 'function') {
         const prevHistory = (session.history || []).slice(-3);
         res = await this.runner.run(session, task.prompt, prevHistory);

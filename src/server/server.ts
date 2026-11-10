@@ -6,26 +6,95 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import url from 'url';
+import crypto from 'crypto';
 
 import config from '../infra/config';
 import logger from '../infra/log';
+import PATHS from '../infra/paths';
+import { ensureDir } from '../infra/fs-utils';
 import runner from '../core/execution/runner';
 import stateManager from '../infra/state';
 import contextManager from '../core/context/context';
 import budgetManager from '../core/context/budget';
 import modelManager from '../models';
 import assistant from '../modules/tasks';
+import { resolveHistoryLimit } from '../modules/character';
 import agentBackend from './agent-backend';
 
 export class BrainServer {
   public port: number;
+  public host: string;
   public staticDir: string;
   public server: http.Server | null;
+  public serverToken: string;
+  public authRequired: boolean;
 
-  constructor(port?: number) {
+  constructor(port?: number, host?: string) {
     this.port = port || Number(process.env.PORT) || config.get('server.port', 3199) || 3000;
+    this.host = host || process.env.BRAIN_HOST || config.get('server.host', '0.0.0.0');
     this.staticDir = path.join(__dirname, 'web');
     this.server = null;
+    this.authRequired = this._resolveAuthRequired();
+    this.serverToken = this._resolveServerToken();
+  }
+
+  private _resolveAuthRequired(): boolean {
+    if (config.get('server.authRequired') === false) return false;
+    // 테스트 환경에서는 기본적으로 인증 요구를 바이패스하여 회귀 방지 (BRAIN_FORCE_AUTH 설정 시 강제 활성화)
+    if (
+      (process.env.NODE_ENV === 'test' || process.env.BRAIN_TEST_RUN === 'true') &&
+      process.env.BRAIN_FORCE_AUTH !== 'true'
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  private _resolveServerToken(): string {
+    if (process.env.BRAIN_SERVER_TOKEN) {
+      return process.env.BRAIN_SERVER_TOKEN.trim();
+    }
+    const tokenFile = path.join(PATHS.brain, 'server.token');
+    try {
+      if (fs.existsSync(tokenFile)) {
+        const existing = fs.readFileSync(tokenFile, 'utf8').trim();
+        if (existing) return existing;
+      }
+    } catch (_) {}
+
+    // 24바이트 암호학적 난수 토큰 생성 (48자리 16진수)
+    const generated = crypto.randomBytes(24).toString('hex');
+    try {
+      ensureDir(PATHS.brain);
+      fs.writeFileSync(tokenFile, generated, { encoding: 'utf8', mode: 0o600 });
+    } catch (err: any) {
+      logger.warn(`[BrainServer] Could not persist server token to disk: ${err.message}`);
+    }
+    return generated;
+  }
+
+  public verifyAuth(req: http.IncomingMessage, parsedUrl: url.UrlWithParsedQuery): boolean {
+    if (!this.authRequired) return true;
+
+    const authHeader = req.headers['authorization'];
+    let bearerToken = '';
+    if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
+      bearerToken = authHeader.slice(7).trim();
+    }
+    const headerToken = (req.headers['x-brain-token'] as string || '').trim();
+    const queryToken = (parsedUrl.query?.token as string || '').trim();
+
+    const candidate = bearerToken || headerToken || queryToken;
+    if (!candidate) return false;
+
+    try {
+      const candidateBuf = Buffer.from(candidate);
+      const expectedBuf = Buffer.from(this.serverToken);
+      if (candidateBuf.length !== expectedBuf.length) return false;
+      return crypto.timingSafeEqual(candidateBuf, expectedBuf);
+    } catch {
+      return false;
+    }
   }
 
   async start(): Promise<http.Server> {
@@ -42,12 +111,20 @@ export class BrainServer {
     this.server = http.createServer((req, res) => this.handleRequest(req, res));
     agentBackend.attachWebSocket(this.server);
 
-    this.server.listen(this.port, () => {
-      logger.info(`🚀 [BrainServer] Web Dashboard & API Server live at: http://localhost:${this.port}`);
+    this.server.listen(this.port, this.host, () => {
+      const displayHost = this.host === '0.0.0.0' ? 'localhost' : this.host;
+      logger.info(`🚀 [BrainServer] Web Dashboard & API Server live at: http://${displayHost}:${this.port}`);
       console.log(`\n========================================================`);
-      console.log(`🌐 Brain Agent Web Dashboard: http://localhost:${this.port}`);
-      console.log(`📡 REST API & HITL Broker:    http://localhost:${this.port}/v1/`);
-      console.log(`⚡ Agent Async Queue & WS:     http://localhost:${this.port}/v1/agent/`);
+      console.log(`🌐 Brain Agent Web Dashboard: http://${displayHost}:${this.port}`);
+      if (this.host === '0.0.0.0') {
+        console.log(`📡 Remote Access Binding:    0.0.0.0:${this.port} (All network interfaces)`);
+      }
+      if (this.authRequired) {
+        console.log(`🔑 Server Auth Token:        ${this.serverToken}`);
+        console.log(`🔗 Remote Auth URL:          http://${displayHost}:${this.port}/?token=${this.serverToken}`);
+      }
+      console.log(`📡 REST API & HITL Broker:    http://${displayHost}:${this.port}/v1/`);
+      console.log(`⚡ Agent Async Queue & WS:     http://${displayHost}:${this.port}/v1/agent/`);
       console.log(`🤖 24/7 Secretary Worker:     Running in background`);
       console.log(`========================================================\n`);
     });
@@ -77,7 +154,7 @@ export class BrainServer {
     // CORS Headers
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, PUT, DELETE');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-brain-token');
 
     if (method === 'OPTIONS') {
       res.writeHead(204);
@@ -88,6 +165,15 @@ export class BrainServer {
     try {
       // ── 1. API 라우트 ──────────────────────────────────────────────────────
       if (pathname.startsWith('/v1/')) {
+        // GET /v1/health 는 public 모니터링 허용, 그 외 /v1/* 은 원격 토큰 인증 적용
+        if (pathname !== '/v1/health' && !this.verifyAuth(req, parsedUrl)) {
+          this.sendJson(res, 401, {
+            error: 'Unauthorized: Valid server token required for remote API access',
+            code: 'UNAUTHORIZED',
+          });
+          return;
+        }
+
         await this.handleApi(req, res, pathname, method, parsedUrl);
         return;
       }
@@ -428,6 +514,14 @@ export class BrainServer {
         this.sendJson(res, 400, { error: 'Task title is required' });
         return;
       }
+      // 보안: REST API를 통한 임의 셸 스크립트 실행(noAgent, script) 차단
+      delete body.noAgent;
+      delete body.script;
+      if (body.metadata && typeof body.metadata === 'object') {
+        delete body.metadata.no_agent;
+        delete body.metadata.script;
+      }
+
       const task = assistant.enqueueTask({
         title: body.title,
         prompt: body.prompt || body.title,
@@ -537,8 +631,7 @@ export class BrainServer {
         }
       }
 
-      const WINDOW_SIZE = session.profile?.historyLimit ??
-        (session.profile?.profileId === 'character' || session.profile?.role === 'character' ? 8 : 4);
+      const WINDOW_SIZE = resolveHistoryLimit(session.profile);
       budgetManager.compactSessionHistory(session, WINDOW_SIZE);
       const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
 
@@ -626,6 +719,14 @@ export class BrainServer {
 
   _parseJsonBody(req: http.IncomingMessage, maxBytes: number = 2 * 1024 * 1024): Promise<any> {
     return new Promise((resolve, reject) => {
+      const contentType = req.headers['content-type'] || '';
+      const method = (req.method || 'GET').toUpperCase();
+      if (['POST', 'PUT', 'PATCH'].includes(method)) {
+        if (!contentType.toLowerCase().includes('application/json')) {
+          return reject(new Error('Invalid Content-Type: application/json required'));
+        }
+      }
+
       let data = '';
       let bytes = 0;
       req.on('data', (chunk: Buffer) => {

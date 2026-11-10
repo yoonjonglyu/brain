@@ -12,6 +12,7 @@ import budgetManager from './core/context/budget';
 import logger from './infra/log';
 import assistant from './modules/tasks';
 import PATHS from './infra/paths';
+import { resolveHistoryLimit } from './modules/character';
 
 export async function main(): Promise<void> {
   console.log('🚀 [Gateway Runner] Starting Brain Harness Gateway Daemon (v2.0)...');
@@ -132,8 +133,7 @@ export async function main(): Promise<void> {
         const session = stateManager.loadSession(sessionId);
 
         // 슬라이딩 윈도우 히스토리 추출 및 롤링 압축 (프로파일 설정에 따라 최대 윈도우 추출)
-        const WINDOW_SIZE = session.profile?.historyLimit ??
-          (session.profile?.profileId === 'character' || session.profile?.role === 'character' ? 8 : 4);
+        const WINDOW_SIZE = resolveHistoryLimit(session.profile);
         budgetManager.compactSessionHistory(session, WINDOW_SIZE);
         const prevHistory = (session.history || [])
           .slice(-WINDOW_SIZE)

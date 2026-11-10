@@ -14,6 +14,7 @@ import orchestrator from '../skills/orchestrator';
 import outputInterceptor from '../../guards/output-interceptor';
 import FlagParser from '../utils/flag-parser';
 import { executeSlashCommand } from './slash-commands';
+import { resolveHistoryLimit, isPersonaProfile } from '../../modules/character';
 import type { Session, EngineResult } from 'types';
 import type { ProgressCallback } from './engine';
 
@@ -122,8 +123,7 @@ export class BrainRunner {
     }
 
     // 3. 슬라이딩 윈도우 히스토리 롤링 요약 및 과거 도구 관찰값 감쇠 (CLI, Telegram, Web, Worker 공통)
-    const activeWindow = session.profile?.historyLimit ??
-      (session.profile?.profileId === 'character' || session.profile?.role === 'character' ? 8 : 4);
+    const activeWindow = resolveHistoryLimit(session.profile);
     budgetManager.compactSessionHistory(session, activeWindow);
     if (Array.isArray(history) && history.length > 1) {
       budgetManager.autoDecayObservations(history);
@@ -239,7 +239,7 @@ export class BrainRunner {
         profileId === 'chat' ||
         Boolean(session?.profile?.isConversational) ||
         session?.profile?.category === 'persona' ||
-        (typeof profileId === 'string' && profileId.startsWith('character-'));
+        isPersonaProfile(session?.profile, profileId);
       const isGreeting = /^(안녕|반가워|하이|hello|hi|hey|good\s*(morning|afternoon|evening))/i.test(taskPrompt.trim());
       const isSuccess = !result.error && !result.interrupted;
       const isTestSession =

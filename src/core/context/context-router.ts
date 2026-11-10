@@ -5,6 +5,7 @@
 import orchestrator from '../skills/orchestrator';
 import skillLoader from '../skills/skill-loader';
 import { FlagParser } from '../utils/flag-parser';
+import { isPersonaProfile } from '../../modules/character';
 import type { Session, ContextPlan, StandardSkill } from 'types';
 
 export type { ContextPlan, StandardSkill };
@@ -93,10 +94,8 @@ export class ContextRouter {
     const isCharOrChat = Boolean(
       profile?.isConversational ||
       profile?.category === 'persona' ||
-      session?.profile?.character ||
-      profile?.character ||
       profileId === 'chat' ||
-      (typeof profileId === 'string' && profileId.startsWith('character-'))
+      isPersonaProfile(profile || session?.profile, profileId)
     );
     const profileHasTools = (session?.profile?.tools && session.profile.tools.length > 0) ||
                             (session?.context?.tools && session.context.tools.length > 0) ||

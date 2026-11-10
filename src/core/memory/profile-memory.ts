@@ -280,17 +280,23 @@ export class ProfileMemoryManager {
     }
 
     if (typeof delta.affinityDelta === 'number') {
-      record.relational.affinity = Math.max(0, (record.relational.affinity || 0) + delta.affinityDelta);
+      const currentAffinity = typeof record.relational.affinity === 'number' ? record.relational.affinity : 0;
+      record.relational.affinity = Math.max(0, Math.min(100, currentAffinity + delta.affinityDelta));
+      try {
+        const { characterMemoryService } = require('../../modules/character');
+        record.relational.tier = characterMemoryService.calculateTier(record.relational.affinity);
+      } catch (_) {}
     }
     if (delta.mood) {
       record.relational.mood = delta.mood.slice(0, 50);
     }
-    if (delta.memory) {
+    const memToAdd = delta.memory;
+    if (memToAdd) {
       if (!Array.isArray(record.relational.sharedMemories)) record.relational.sharedMemories = [];
-      const cleanMem = delta.memory.trim().slice(0, 150);
+      const cleanMem = memToAdd.trim().slice(0, 150);
       if (!record.relational.sharedMemories.includes(cleanMem)) {
         record.relational.sharedMemories.unshift(cleanMem);
-        if (record.relational.sharedMemories.length > 10) {
+        if (record.relational.sharedMemories.length > 20) {
           record.relational.sharedMemories.pop();
         }
       }

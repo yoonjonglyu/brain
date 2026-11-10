@@ -1,6 +1,42 @@
 // src/web/app.js — Brain Harness Web Client
 'use strict';
 
+// ── Server Remote Access & Auth Token Manager ────────────────────────────────
+let serverToken = localStorage.getItem('brain_server_token') || '';
+try {
+  const urlParams = new URLSearchParams(window.location.search);
+  if (urlParams.has('token')) {
+    serverToken = urlParams.get('token');
+    localStorage.setItem('brain_server_token', serverToken);
+  }
+} catch (_) {}
+
+const originalFetch = window.fetch;
+window.fetch = async function (input, init = {}) {
+  const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+  const headers = new Headers(init.headers || (typeof input !== 'string' && input && input.headers ? input.headers : {}));
+
+  // Attach Bearer token for /v1/ API calls if available
+  if (url.includes('/v1/') && serverToken && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${serverToken}`);
+  }
+
+  const response = await originalFetch(input, { ...init, headers });
+
+  // Handle 401 Unauthorized by prompting user for server token
+  if (response.status === 401 && url.includes('/v1/')) {
+    const inputToken = prompt('🔑 [Brain Server Authentication]\nEnter the server auth token displayed in your Brain server console for remote access:');
+    if (inputToken && inputToken.trim()) {
+      serverToken = inputToken.trim();
+      localStorage.setItem('brain_server_token', serverToken);
+      headers.set('Authorization', `Bearer ${serverToken}`);
+      return originalFetch(input, { ...init, headers });
+    }
+  }
+
+  return response;
+};
+
 const currentSessionId = 'default-session';
 let currentInterrupt = null;
 let currentProfileId = 'developer';

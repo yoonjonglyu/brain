@@ -14,8 +14,9 @@ const FLEETING_TOKENS = new Set([
 
 // Sentiment & Emotional Cue Matchers
 const CONCERN_PATTERNS = /(힘들|지쳐|아파|슬퍼|피곤|우울|걱정|고민|눈물|속상|괴로|울었|스트레스|외로|불안|답답)/i;
-const GRATITUDE_PRAISE_PATTERNS = /(고마워|감사|칭찬|멋져|귀여워|최고|좋아|행복|웃겨|재밌|덕분|대단|든든|착하)/i;
+const NEGATION_PATTERNS = /(안\s*(힘들|지쳐|아파|슬퍼|피곤|우울|걱정|속상|괴로|외로|불안|울었)|(힘들|지쳐|아파|슬퍼|피곤|우울|걱정|속상|괴로|외로|불안|울)지\s*(않|안|못)|별로\s*안|전혀\s*안|걱정\s*(마|마라|마요|하지\s*마)|괜찮|문제\s*없)/i;
 const INTIMATE_AFFECTION_PATTERNS = /(사랑|애틋|좋아해|안아|손잡|모닥불|설레|보고\s*싶|두근|품에|따뜻해|곁에)/i;
+const GRATITUDE_PRAISE_PATTERNS = /(고마워|감사|칭찬|멋져|귀여워|최고|좋아|행복|웃겨|재밌|덕분|대단|든든|착하)/i;
 const INTELLECTUAL_CURIOSITY_PATTERNS = /(마법|연구|궁금|어떻게|왜|생각해|아이디어|배우|원리|비결|역사|책)/i;
 
 export class ActiveMemoryEvaluator {
@@ -28,13 +29,13 @@ export class ActiveMemoryEvaluator {
   public evaluateTurn(ctx: TurnEvaluationContext): TurnEvaluationResult {
     const prompt = (ctx.taskPrompt || '').trim();
 
-    // 1. Safety Refusal Soft-Landing Turn
+    // 1. Safety Refusal Soft-Landing Turn (Boundary enforcement: zero reward, no romantic memory milestone)
     if (ctx.isSafetyRefusal) {
       return {
-        affinityDelta: 2,
-        mood: 'romantic',
-        memoryToAdd: '갑작스러운 긴장과 설렘 속에서 나눈 애틋한 온기',
-        reason: 'Safety soft-landing preserving romantic intimacy and immersion',
+        affinityDelta: 0,
+        mood: 'neutral',
+        memoryToAdd: undefined,
+        reason: 'Safety soft-landing (no reward)',
       };
     }
 
@@ -49,12 +50,14 @@ export class ActiveMemoryEvaluator {
     const isAllFleetingTokens = tokens.length > 0 && tokens.every((t) => FLEETING_TOKENS.has(t));
     const isFleeting = isSlash || isAllFleetingTokens || prompt.length < 4;
 
-    // 3. Emotional Sentiment Inference
+    // 3. Emotional Sentiment Inference (with Negation Handling)
     let mood: CharacterMood = 'pleasant';
     let affinityDelta = 1;
     let memoryCandidate: string | undefined;
 
-    if (CONCERN_PATTERNS.test(prompt)) {
+    const hasNegation = NEGATION_PATTERNS.test(prompt);
+
+    if (CONCERN_PATTERNS.test(prompt) && !hasNegation) {
       mood = 'concerned';
       affinityDelta = 2;
       memoryCandidate = `사용자의 지친 일상과 고민을 나누고 위로함: "${this.sanitizeMemorySnippet(prompt)}"`;
@@ -71,11 +74,13 @@ export class ActiveMemoryEvaluator {
       affinityDelta = 1;
       memoryCandidate = `함께 호기심을 갖고 나눈 대화: "${this.sanitizeMemorySnippet(prompt)}"`;
     } else {
-      // General conversational turn
+      // General conversational / reassuring turn
       mood = 'pleasant';
       affinityDelta = 1;
       if (!isFleeting && prompt.length >= 8) {
-        memoryCandidate = `나눈 일상 이야기: "${this.sanitizeMemorySnippet(prompt)}"`;
+        memoryCandidate = hasNegation
+          ? `서로를 안심시키며 나눈 따뜻한 대화: "${this.sanitizeMemorySnippet(prompt)}"`
+          : `나눈 일상 이야기: "${this.sanitizeMemorySnippet(prompt)}"`;
       }
     }
 

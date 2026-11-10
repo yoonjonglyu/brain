@@ -13,8 +13,9 @@ const promptBook = require('../src/prompts');
 
 async function testProfileMemoryManager() {
   console.log('\n--- 1. Testing ProfileMemoryManager CRUD & Persistence ---');
-  const tempDir = path.join(__dirname, '..', '.brain', 'scratch', 'test_profile_mem');
-  if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
+  const tempDir = path.join(__dirname, '..', '.brain', 'scratch', `test_profile_mem_${Date.now()}`);
+  if (fs.existsSync(tempDir)) fs.rmSync(tempDir, { recursive: true, force: true });
+  fs.mkdirSync(tempDir, { recursive: true });
 
   const manager = new ProfileMemoryManager(tempDir);
 

@@ -2,22 +2,9 @@ import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
 import { PATHS } from '../../infra/paths';
+import type { ChronicleEpisode, AgentChronicleData, ReflectionInput } from './types';
 
-export interface ChronicleEpisode {
-  id: string;
-  timestamp: string;
-  event: string;              // 사건/작업/대화 내용
-  outcome?: string;           // 수행 결과 / 산출물 요약
-  roleUsed?: string;          // 당시 착용했던 역할 (developer, architect 등)
-  significance?: 'milestone' | 'general';
-  tags?: string[];
-}
-
-export interface AgentChronicleData {
-  agentId: string;
-  episodes: ChronicleEpisode[];
-  lastReflectedAt: string;
-}
+export type { ChronicleEpisode, AgentChronicleData, ReflectionInput };
 
 export class AgentChronicleManager {
   private _customPath?: string;

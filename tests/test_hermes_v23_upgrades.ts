@@ -249,7 +249,17 @@ async function run() {
       }
       const wtDir = path.join(root, '.worktrees');
       if (fs.existsSync(wtDir)) {
-        fs.rmSync(wtDir, { recursive: true, force: true });
+        try {
+          const entries = fs.readdirSync(wtDir);
+          for (const entry of entries) {
+            if (entry.startsWith('subagent-test-') || entry.startsWith('test-')) {
+              try { fs.rmSync(path.join(wtDir, entry), { recursive: true, force: true }); } catch (_) {}
+            }
+          }
+          if (fs.readdirSync(wtDir).length === 0) {
+            try { fs.rmdirSync(wtDir); } catch (_) {}
+          }
+        } catch (_) {}
       }
     } catch (_) {}
   }

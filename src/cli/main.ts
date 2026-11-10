@@ -16,6 +16,7 @@ import handlers from './cli-handlers';
 import HarnessGateway from '../gateway/index';
 import { ensureBrainHomeInitialized } from '../infra/bootstrap';
 import { PACKAGE_VERSION } from '../infra/version';
+import { resolveHistoryLimit } from '../modules/character';
 
 const GatewayConstructor: any = (HarnessGateway as any).default || HarnessGateway;
 let _gatewayInstance: any = null;
@@ -305,8 +306,7 @@ Subcommands:
       ui.startSpinner('Reasoning & processing...');
 
       // 슬라이딩 윈도우 히스토리 (프로파일 설정에 따라 최대 윈도우 추출, 롤링 요약은 budgetManager가 수행)
-      const WINDOW_SIZE = ctx.session?.profile?.historyLimit ??
-        (ctx.session?.profile?.profileId === 'character' || ctx.session?.profile?.role === 'character' ? 8 : 4);
+      const WINDOW_SIZE = resolveHistoryLimit(ctx.session?.profile);
 
       budgetManager.compactSessionHistory(ctx.session, WINDOW_SIZE);
 

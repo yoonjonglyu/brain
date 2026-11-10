@@ -83,6 +83,7 @@ const TEST_SUITES = [
   { name: 'Production AI Agent Backend Subsystem', file: 'tests/test_agent_backend.ts' },
   { name: 'i18n Localization Engine', file: 'tests/test_i18n.ts' },
   { name: 'Hermes v0.22/v0.23 Upgrades (Checkpoints/Clarify/Worktrees)', file: 'tests/test_hermes_v23_upgrades.ts' },
+  { name: 'Server Remote Security & Auth Token', file: 'tests/test_server_remote_security.ts' },
 ];
 
 let failedCount = 0;
@@ -126,11 +127,21 @@ function cleanupSandbox() {
     } catch (_) {}
   }
 
-  // 4. Clean orphaned .worktrees directory
+  // 4. Clean only test-created worktrees in .worktrees directory
   const worktreesDir = path.join(PROJECT_ROOT, '.worktrees');
   if (fs.existsSync(worktreesDir)) {
     try {
-      fs.rmSync(worktreesDir, { recursive: true, force: true });
+      const entries = fs.readdirSync(worktreesDir);
+      for (const entry of entries) {
+        if (entry.startsWith('subagent-test-') || entry.startsWith('test-')) {
+          try {
+            fs.rmSync(path.join(worktreesDir, entry), { recursive: true, force: true });
+          } catch (_) {}
+        }
+      }
+      if (fs.readdirSync(worktreesDir).length === 0) {
+        try { fs.rmdirSync(worktreesDir); } catch (_) {}
+      }
     } catch (_) {}
   }
 }

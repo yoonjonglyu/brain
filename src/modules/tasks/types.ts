@@ -43,42 +43,38 @@ export interface BriefingItem {
 export interface AssistantStatus {
   workerRunning: boolean;
   activeTaskId: string | null;
-  pendingCount: number;
-  completedCount: number;
-  failedCount: number;
-  pausedCount: number;
-  recurringCount: number;
-  lastPollAt: string | null;
-  health: {
-    status: 'healthy' | 'degraded' | 'error';
-    incidentCount: number;
-    consecutiveFailures: number;
-  };
+  totalTasks: number;
+  pending: number;
+  running: number;
+  completed: number;
+  failed: number;
+  paused: number;
+  recentBriefings: BriefingItem[];
 }
 
 export interface EnqueueTaskOptions {
-  title: string;
+  title?: string;
   prompt: string;
   profileId?: string;
   priority?: TaskPriority;
-  scheduledAt?: string;
-  cron?: string;
-  deliver?: string;
+  scheduledAt?: string | Date | null;
+  cron?: string | null;
+  deliver?: string | null;
   noAgent?: boolean;
-  script?: string;
+  script?: string | null;
   catchUpPolicy?: 'skip' | 'run_once';
   metadata?: Record<string, any>;
 }
 
 export interface ScheduleCronOptions {
-  cron: string;
-  title: string;
-  prompt: string;
+  name: string;
+  schedule: string;
+  prompt?: string;
+  script?: string | null;
+  noAgent?: boolean;
+  deliver?: string | null;
   profileId?: string;
   priority?: TaskPriority;
-  deliver?: string;
-  noAgent?: boolean;
-  script?: string;
   catchUpPolicy?: 'skip' | 'run_once';
   metadata?: Record<string, any>;
 }

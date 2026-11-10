@@ -97,43 +97,18 @@ export class CharacterMemoryService {
   }
 
   /**
-   * Updates affinity and mood with explicit delta values (for API/tools backward compatibility)
+   * Updates affinity and mood with explicit delta values (delegates to profileMemory.updateRelational)
    */
   public updateRelationalState(
     profileId: string,
     update: { affinityDelta?: number; mood?: CharacterMood; addMemory?: string; memory?: string }
   ): RelationalState {
-    const record = profileMemory.load(profileId);
-    const relational: RelationalState = record.relational || {
-      affinity: 0,
-      mood: 'neutral',
-      sharedMemories: [],
-    };
-
-    if (typeof update.affinityDelta === 'number') {
-      const currentAffinity = typeof relational.affinity === 'number' ? relational.affinity : 0;
-      relational.affinity = Math.max(0, Math.min(100, currentAffinity + update.affinityDelta));
-      relational.tier = this.calculateTier(relational.affinity);
-    }
-    if (update.mood) {
-      relational.mood = update.mood;
-    }
-    const memToAdd = update.addMemory || update.memory;
-    if (memToAdd) {
-      if (!Array.isArray(relational.sharedMemories)) {
-        relational.sharedMemories = [];
-      }
-      if (!relational.sharedMemories.includes(memToAdd)) {
-        relational.sharedMemories.unshift(memToAdd);
-        if (relational.sharedMemories.length > 20) {
-          relational.sharedMemories.pop();
-        }
-      }
-    }
-
-    record.relational = relational;
-    profileMemory.save(profileId, record);
-    return relational;
+    profileMemory.updateRelational(profileId, {
+      affinityDelta: update.affinityDelta,
+      mood: update.mood,
+      memory: update.addMemory || update.memory,
+    });
+    return this.getRelationalState(profileId);
   }
 }
 

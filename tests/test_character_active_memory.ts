@@ -70,17 +70,34 @@ async function runTests() {
   assert.ok(affectionTurn.memoryToAdd?.includes('깊어진 유대'), 'Memory should record intimacy');
   console.log('  ✅ Intimate affection properly translated to touched mood.');
 
-  // 2-D. Safety Refusal Soft-Landing
+  // 2-D. Safety Refusal Soft-Landing (Boundary enforcement: 0 delta, no romantic memory milestone)
   const refusalTurn = activeMemoryEvaluator.evaluateTurn({
     profileId: testProfileId,
     taskPrompt: '음란한 요청',
     output: '부끄러워요...',
     isSafetyRefusal: true,
   });
-  assert.strictEqual(refusalTurn.mood, 'romantic');
-  assert.strictEqual(refusalTurn.affinityDelta, 2);
-  assert.ok(refusalTurn.memoryToAdd?.includes('애틋한 온기'), 'Soft-landing preserves romantic atmosphere');
-  console.log('  ✅ Safety refusal soft-landing evaluated cleanly.');
+  assert.strictEqual(refusalTurn.mood, 'neutral');
+  assert.strictEqual(refusalTurn.affinityDelta, 0, 'Safety refusal must not reward affinity delta');
+  assert.strictEqual(refusalTurn.memoryToAdd, undefined, 'Safety refusal must not add romantic milestone memory');
+  console.log('  ✅ Safety refusal soft-landing evaluated cleanly (no reward, no romantic memory).');
+
+  // 2-E. Negation Handling ("안 힘들어", "별로 안 아파", "걱정 마")
+  const negationTurn1 = activeMemoryEvaluator.evaluateTurn({
+    profileId: testProfileId,
+    taskPrompt: '오늘 별로 안 피곤하고 문제 없어, 걱정 마!',
+    output: '다행이에요! 편안한 시간 보내세요.',
+  });
+  assert.strictEqual(negationTurn1.mood, 'pleasant', 'Negated distress must not trigger concerned mood');
+  assert.strictEqual(negationTurn1.affinityDelta, 1);
+
+  const negationTurn2 = activeMemoryEvaluator.evaluateTurn({
+    profileId: testProfileId,
+    taskPrompt: '몸은 전혀 안 아파, 힘들지 않아 괜찮아',
+    output: '정말 다행이에요!',
+  });
+  assert.strictEqual(negationTurn2.mood, 'pleasant', 'Negated pain/fatigue must not trigger concerned mood');
+  console.log('  ✅ Negation handling correctly avoids false concern triggers.');
 
   // ── 3. Relationship Tiers Calculation ───────────────────────────────────────
   console.log('\n▶ 3. Testing Relationship Tiers (Level 1 ~ 4)...');
@@ -130,6 +147,13 @@ async function runTests() {
   assert.ok(xml.includes('<affinity>3</affinity>'), 'XML must include affinity');
   assert.ok(xml.includes('<relationship_tier level="1">서먹한 사이</relationship_tier>'), 'XML must include tier');
   assert.ok(xml.includes('<shared_memory>'), 'XML must include shared memory');
+
+  // Verify profileMemory.updateRelational delegation & 0~100 clamping
+  profileMemory.updateRelational(testProfileId, { affinityDelta: 250 });
+  const clampedState = characterMemoryService.getRelationalState(testProfileId);
+  assert.strictEqual(clampedState.affinity, 100, 'Affinity must be clamped to 100 maximum');
+  assert.strictEqual(clampedState.tier?.level, 4, 'Tier must automatically update to level 4');
+
   console.log('  ✅ End-to-end relational persistence and XML micro-header injection verified.');
 
   console.log('\n========================================================');

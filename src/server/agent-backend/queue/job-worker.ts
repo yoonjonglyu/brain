@@ -7,6 +7,7 @@ import runner from '../../../core/execution/runner';
 import stateManager from '../../../infra/state';
 import budgetManager from '../../../core/context/budget';
 import logger from '../../../infra/log';
+import { resolveHistoryLimit } from '../../../modules/character';
 import type { AgentJob } from '../types';
 
 export class JobWorkerPool {
@@ -93,8 +94,7 @@ export class JobWorkerPool {
       }
 
       // Compact context budget before turn
-      const WINDOW_SIZE = session.profile?.historyLimit ??
-        (session.profile?.profileId === 'character' || session.profile?.role === 'character' ? 8 : 4);
+      const WINDOW_SIZE = resolveHistoryLimit(session.profile);
       budgetManager.compactSessionHistory(session, WINDOW_SIZE);
       const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
 
