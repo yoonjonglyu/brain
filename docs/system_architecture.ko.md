@@ -69,7 +69,7 @@ flowchart TD
 
     subgraph L4 ["4. 컨텍스트 & 메모리 서브시스템"]
         BUDGET["엘라스틱 컨텍스트 버짓 매니저 (src/core/context/)"]
-        CHRONICLE["에이전트 연대기 (일일 저널) (src/core/memory/agent-chronicle.ts)"]
+        CHRONICLE["에이전트 연대기 (일일 저널) (src/modules/chronicle/agent-chronicle.ts)"]
         MEM["프로파일 & 에피소딕 메모리 (src/core/memory/profile-memory.ts)"]
         LTM["장기 기억 저장소 (SQLite FTS5) (src/core/memory/long-term-memory.ts)"]
     end
@@ -221,7 +221,7 @@ sequenceDiagram
 | [`src/core/middleware/`](../src/core/middleware) | 도구 별칭 리다이렉션 및 인자 정규화 파이프라인 | `pipeline.ts`, `redirect-middleware.ts`, `normalize-middleware.ts` |
 | [`src/core/sandbox/`](../src/core/sandbox) | 샌드박스 드라이버 (Host Jail, Docker, Cloud) 및 환경변수 정화 | `sandbox-manager.ts`, `drivers/host-jail-driver.ts` |
 | [`src/core/skills/`](../src/core/skills) | 페르소나 프로파일 오케스트레이터 및 SKILL.md 패키지 로더 | `orchestrator.ts`, `skill-loader.ts`, `skill-installer.ts` |
-| [`src/core/tasks/`](../src/core/tasks) | 24/7 자율 비서 엔진, 크론 스케줄러 및 능동 감지 센서 | `assistant.ts`, `cron-scheduler.ts`, `proactive-sensor.ts` |
+| [`src/modules/tasks/`](../src/modules/tasks) | 24/7 자율 비서 엔진, 크론 스케줄러 및 능동 감지 센서 | `assistant.ts`, `cron-scheduler.ts`, `proactive-sensor.ts` |
 | [`src/gateway/`](../src/gateway) | 인그레스 다채널 데몬 (텔레그램 봇 게이트웨이) | `gateway.ts`, `providers/telegram.ts` |
 | [`src/guards/`](../src/guards) | XML Zod 스키마, 경로 트래버설 및 파괴적 쉘 가드 | `agent-schema.ts`, `output-interceptor.ts`, `path-guard.ts`, `shell-guard.ts` |
 | [`src/infra/`](../src/infra) | 버전, 경로, 원자적 I/O, i18n, 로깅 및 SQLite 세션 상태 | `version.ts`, `paths.ts`, `i18n/`, `config/`, `state/` |

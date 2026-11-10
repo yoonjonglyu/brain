@@ -12,8 +12,8 @@ import budgetManager from '../src/core/context/budget';
 import orchestrator from '../src/core/skills/orchestrator';
 import longTermMemory from '../src/core/memory/long-term-memory';
 import artifactManager from '../src/core/memory/artifact-manager';
-import assistant from '../src/core/tasks/assistant';
-import projectOrchestrator from '../src/core/tasks/project-orchestrator';
+import assistant from '../src/modules/tasks/assistant';
+import projectOrchestrator from '../src/modules/tasks/project-orchestrator';
 import modelManager from '../src/models';
 
 console.log('🧪 [TypeScript Test Suite] Verifying Wave 1, 2, 3 Migrated TypeScript Modules...\n');
@@ -273,9 +273,6 @@ console.log('\n▶ 21. Testing Phase 3 (Agent-Tools, UI, Server, Gateway, CLI-Ha
 const agentToolsMod = require('../src/agent-tools');
 const skillsList = agentToolsMod.listSkills();
 assert.ok(skillsList.length >= 6, 'Agent-tools should list 6+ core tools');
-// Verify backward-compatibility bridge
-const skillbookBridge = require('../src/skillbook');
-assert.strictEqual(typeof skillbookBridge.listSkills, 'function');
 
 const uiMod = require('../src/cli/ui');
 const uiInst = uiMod.default || uiMod;

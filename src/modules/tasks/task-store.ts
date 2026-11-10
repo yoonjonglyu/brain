@@ -1,4 +1,4 @@
-// src/core/tasks/task-store.ts
+// src/modules/tasks/task-store.ts
 // Enterprise-Grade SQLite Storage Engine for 24/7 Autonomous Tasks & Briefings
 // Multi-process concurrency via WAL mode, ACID transactions, and zero-data-loss persistence.
 

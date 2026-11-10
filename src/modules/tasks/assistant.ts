@@ -1,4 +1,4 @@
-// core/assistant.ts
+// src/modules/tasks/assistant.ts
 // Brain Agent 24/7 Autonomous Secretary & Task Worker Engine
 // 24시간 비서 업무: 태스크 큐 관리, 백그라운드 자율 실행, 주기적 상태 브리핑 및 시스템 헬스 모니터링
 

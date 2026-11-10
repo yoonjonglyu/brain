@@ -27,9 +27,8 @@ export { default as skillInstaller, SkillInstaller } from './skills/skill-instal
 export type { InstallResult, InstallOptions } from './skills/skill-installer';
 export { default as orchestrator, ProfileOrchestrator } from './skills/orchestrator';
 
-// 5. Tasks Subdomain
-export { default as assistant, AssistantEngine } from './tasks/assistant';
-export { default as projectOrchestrator, ProjectOrchestrator } from './tasks/project-orchestrator';
+// 5. Tasks Subdomain (Domain Module: src/modules/tasks)
+export { default as assistant, AssistantEngine, projectOrchestrator, ProjectOrchestrator } from '../modules/tasks';
 
 // 6. Sandbox Subdomain
 export { default as sandboxManager, SandboxManager } from './sandbox';

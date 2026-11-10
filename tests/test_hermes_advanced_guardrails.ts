@@ -13,9 +13,9 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 
-import { AssistantEngine } from '../src/core/tasks/assistant';
-import { validateLifecycleSafety, LifecycleGuardError } from '../src/core/tasks/lifecycle-guard';
-import { IncidentManager } from '../src/core/tasks/incident-manager';
+import { AssistantEngine } from '../src/modules/tasks/assistant';
+import { validateLifecycleSafety, LifecycleGuardError } from '../src/modules/tasks/lifecycle-guard';
+import { IncidentManager } from '../src/modules/tasks/incident-manager';
 import runner from '../src/core/execution/runner';
 
 async function runTests() {

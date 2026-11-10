@@ -1,4 +1,4 @@
-// core/tasks/lifecycle-guard.ts
+// src/modules/tasks/lifecycle-guard.ts
 // Lifecycle Guard for Task & Cron Job Creation
 // Inspired by Hermes Agent Architecture: Prevents self-termination, infinite restart loops, and host kill commands.
 

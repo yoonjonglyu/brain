@@ -256,7 +256,7 @@ export class TelegramBotProvider {
         if (res.interrupted) {
           let hitlMsg = `⏸️ [Human-In-The-Loop Approval Required (HITL)]\n${res.output}\n\nDo you approve executing this action?`;
           try {
-            const { formatHitlRequestMessage } = require('../../core/tasks/assistant');
+            const { formatHitlRequestMessage } = require('../../modules/tasks/assistant');
             hitlMsg = formatHitlRequestMessage('Interactive Session', res.interruptId, res.interruptPayload);
           } catch (_) {}
           await this.sendHitlKeyboard(res.interruptId, hitlMsg, chatId);

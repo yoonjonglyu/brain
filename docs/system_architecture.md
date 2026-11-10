@@ -69,7 +69,7 @@ flowchart TD
 
     subgraph L4 ["4. Context & Memory Subsystem"]
         BUDGET["Elastic Context Budget Manager (src/core/context/)"]
-        CHRONICLE["Agent Chronicle (src/core/memory/agent-chronicle.ts)"]
+        CHRONICLE["Agent Chronicle (src/modules/chronicle/agent-chronicle.ts)"]
         MEM["Profile & Episodic Memory (src/core/memory/profile-memory.ts)"]
         LTM["Long-Term Memory (src/core/memory/long-term-memory.ts)"]
     end
@@ -221,7 +221,7 @@ sequenceDiagram
 | [`src/core/middleware/`](../src/core/middleware) | Tool alias redirection and argument normalization pipeline | `pipeline.ts`, `redirect-middleware.ts`, `normalize-middleware.ts` |
 | [`src/core/sandbox/`](../src/core/sandbox) | Sandbox drivers (Host Jail, Docker, Cloud) & env sanitization | `sandbox-manager.ts`, `drivers/host-jail-driver.ts` |
 | [`src/core/skills/`](../src/core/skills) | Persona profile orchestrator & SKILL.md package loader | `orchestrator.ts`, `skill-loader.ts`, `skill-installer.ts` |
-| [`src/core/tasks/`](../src/core/tasks) | 24/7 autonomous secretary, cron scheduler & proactive sensors | `assistant.ts`, `cron-scheduler.ts`, `proactive-sensor.ts` |
+| [`src/modules/tasks/`](../src/modules/tasks) | 24/7 autonomous secretary, cron scheduler & proactive sensors | `assistant.ts`, `cron-scheduler.ts`, `proactive-sensor.ts` |
 | [`src/gateway/`](../src/gateway) | Ingress multi-channel daemon (Telegram bot gateway) | `gateway.ts`, `providers/telegram.ts` |
 | [`src/guards/`](../src/guards) | XML protocol Zod validator, path traversal & shell mutation guards | `agent-schema.ts`, `output-interceptor.ts`, `path-guard.ts`, `shell-guard.ts` |
 | [`src/infra/`](../src/infra) | Version, paths, atomic I/O, i18n, logging, and SQLite state | `version.ts`, `paths.ts`, `i18n/`, `config/`, `state/` |

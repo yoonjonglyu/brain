@@ -1,4 +1,4 @@
-// core/project-orchestrator.ts
+// src/modules/tasks/project-orchestrator.ts
 // Autonomous Project Decomposer & Lifecycle Orchestrator for Brain Agent
 // 복합 장기 프로젝트(예: 3D Blender 게임 개발)를 자율 분석, 분해, 큐잉 및 단계별 실행 감독
 

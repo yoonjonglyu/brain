@@ -4,8 +4,8 @@
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';
-import { TaskStore } from '../src/core/tasks/task-store';
-import { AssistantEngine, TaskStatus } from '../src/core/tasks/assistant';
+import { TaskStore } from '../src/modules/tasks/task-store';
+import { AssistantEngine, TaskStatus } from '../src/modules/tasks/assistant';
 import { isReadOnlyShellCommand } from '../src/core/execution/engine';
 import TelegramProvider from '../src/gateway/providers/telegram';
 import HarnessGateway from '../src/gateway/index';

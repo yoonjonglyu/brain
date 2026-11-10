@@ -1,4 +1,4 @@
-// src/core/tasks/proactive-sensor.ts
+// src/modules/tasks/proactive-sensor.ts
 // Brain Safe In-Process Proactive Situational Awareness Sensor Engine
 // Lock-free, debounced, cooldown-guarded proactive anomaly detector & actionable notifier.
 

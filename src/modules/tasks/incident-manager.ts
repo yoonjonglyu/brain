@@ -1,4 +1,4 @@
-// core/tasks/incident-manager.ts
+// src/modules/tasks/incident-manager.ts
 // Durable Failure Incident Deduplication Engine
 // Inspired by Hermes Agent Architecture: Prevents notification spamming by grouping recurring failures into incidents.
 

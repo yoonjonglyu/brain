@@ -1,4 +1,4 @@
-// src/core/tasks/cron-scheduler.ts
+// src/modules/tasks/cron-scheduler.ts
 // Encapsulates cron job scheduling, recurrence evaluation, and catch-up recovery.
 
 import { isValidCron, getNextCronOccurrence } from '../../infra/cron-utils';

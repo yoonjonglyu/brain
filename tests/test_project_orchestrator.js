@@ -9,7 +9,7 @@ async function runProjectOrchestratorTests() {
   console.log('🧪 [Test Suite] Starting Blender Skill & Project Orchestrator Tests...\n');
 
   // Pre-cleanup leftover test tasks from assistant queue
-  const assistant = require('../src/core/tasks/assistant');
+  const assistant = require('../src/modules/tasks/assistant');
   const isGameOrTestTask = (t) => {
     const combined = (t.title || '') + ' ' + (t.prompt || '') + ' ' + (t.metadata?.projectGoal || '');
     return /3d|blender|블렌더|게임|game|서바이벌|survivor/i.test(combined);
@@ -25,7 +25,7 @@ async function runProjectOrchestratorTests() {
 
   // Test 2: Project Orchestrator goal decomposition
   console.log('\n  🚀 2. Testing Project Orchestrator autonomous decomposition...');
-  const projectOrchestrator = require('../src/core/tasks/project-orchestrator');
+  const projectOrchestrator = require('../src/modules/tasks/project-orchestrator');
 
   const goal = `3D 블렌더 뱀파이어 서바이벌 게임 자율 개발 및 완성 (Run ${Date.now()})`;
   const plan = projectOrchestrator.decomposeProject(goal, {

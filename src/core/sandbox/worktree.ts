@@ -221,13 +221,25 @@ export class WorktreeManager {
 
     if (shouldPrune && inspection.commits === 0 && !inspection.dirty) {
       try {
-        const removeRes = await runGit(['worktree', 'remove', '--force', info.path], info.repoRoot);
+        let removeRes = await runGit(['worktree', 'remove', '--force', info.path], info.repoRoot);
+        if (removeRes.code !== 0) {
+          // On Windows, transient file handles can briefly lock worktree files; retry after a short delay
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          removeRes = await runGit(['worktree', 'remove', '--force', info.path], info.repoRoot);
+        }
         if (removeRes.code === 0) {
           await runGit(['branch', '-D', info.branch], info.repoRoot);
           inspection.pruned = true;
           logger.info(`[WorktreeManager] Clean subagent worktree [${info.path}] successfully pruned.`);
         } else {
-          logger.warn(`[WorktreeManager] worktree remove returned code ${removeRes.code}: ${removeRes.stderr}`);
+          // Fallback: prune worktree metadata and forcefully unlink if possible
+          await runGit(['worktree', 'prune'], info.repoRoot);
+          if (!fs.existsSync(info.path)) {
+            await runGit(['branch', '-D', info.branch], info.repoRoot);
+            inspection.pruned = true;
+          } else {
+            logger.warn(`[WorktreeManager] worktree remove returned code ${removeRes.code}: ${removeRes.stderr}`);
+          }
         }
       } catch (err: any) {
         logger.warn(`[WorktreeManager] Failed to prune worktree: ${err.message}`);

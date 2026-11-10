@@ -5,7 +5,7 @@ import assert from 'assert';
 import path from 'path';
 import fs from 'fs';
 import { isValidCron, getNextCronOccurrence, parseCronExpression } from '../src/infra/cron-utils';
-import { AssistantEngine } from '../src/core/tasks/assistant';
+import { AssistantEngine } from '../src/modules/tasks/assistant';
 import taskTool from '../src/agent-tools/task';
 import cronTool from '../src/agent-tools/cron';
 import runner from '../src/core/execution/runner';
@@ -27,7 +27,7 @@ async function runTests() {
     }),
   };
   engine.runner = mockRunner;
-  const assistant = require('../src/core/tasks/assistant');
+  const assistant = require('../src/modules/tasks/assistant');
   assistant.dataDir = tempDir;
   assistant.runner = mockRunner;
 

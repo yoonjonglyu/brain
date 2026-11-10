@@ -12,7 +12,7 @@ async function runTests() {
   console.log('📖 Agent Chronicle (Milestone & Journey History) Verification');
   console.log('========================================================\n');
 
-  const { agentChronicle, AgentChronicleManager } = require('../src/core/memory/agent-chronicle');
+  const { agentChronicle, AgentChronicleManager } = require('../src/modules/chronicle/agent-chronicle');
   const tempFile = path.join(os.tmpdir(), `test-chronicle-${Date.now()}.json`);
   const chronicleManager = new AgentChronicleManager(tempFile);
   const origPath = agentChronicle.filePath;
