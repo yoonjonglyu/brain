@@ -46,3 +46,4 @@ export function generateCharacterSoftLanding(profileId: string, profileName?: st
 
   return DEFAULT_SOFT_LANDING_TEMPLATES.generic;
 }
+

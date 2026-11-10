@@ -335,6 +335,10 @@ export class ProfileMemoryManager {
         lines.push(`    <mood>${escapeXml(record.relational.mood)}</mood>`);
         hasContent = true;
       }
+      if (record.relational.tier && record.relational.tier.title) {
+        lines.push(`    <relationship_tier level="${record.relational.tier.level || 1}">${escapeXml(record.relational.tier.title)}</relationship_tier>`);
+        hasContent = true;
+      }
       if (Array.isArray(record.relational.sharedMemories) && record.relational.sharedMemories.length > 0) {
         lines.push(`    <shared_memory>${escapeXml(record.relational.sharedMemories[0])}</shared_memory>`);
         hasContent = true;

@@ -63,6 +63,7 @@ const TEST_SUITES = [
   { name: 'Data Management & Proactive Sensor', file: 'tests/test_data_and_proactive_sensor.ts' },
   { name: 'Hermes Architecture Guardrails', file: 'tests/test_hermes_advanced_guardrails.ts' },
   { name: 'Character Roleplay & Profile Scope Isolation', file: 'tests/test_character_and_profile_isolation.ts' },
+  { name: 'Character Active Memory & Relational Dynamics', file: 'tests/test_character_active_memory.ts' },
   { name: 'SQLite Concurrency & Security', file: 'tests/test_sqlite_concurrency_and_hitl.ts' },
   { name: 'Transient Artifacts & Scratchpad', file: 'tests/test_artifact_system.js' },
   { name: 'Computer Use & OS Skills', file: 'tests/test_computer_use.js' },

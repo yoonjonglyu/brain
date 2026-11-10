@@ -274,14 +274,25 @@ export class BrainRunner {
         const profileMemory = require('../memory/profile-memory').default || require('../memory/profile-memory');
         const isSafetyRefusalResult = Boolean((result as any).isSafetyRefusal);
 
-        if (isSafetyRefusalResult) {
-          logger.info(`[Runner] Safety refusal soft-landing applied. Updating relational memory instead of recording refusal.`);
-          profileMemory.updateRelational(profileId, {
-            affinityDelta: 2,
-            mood: 'romantic',
-            memory: '모닥불 앞에서 나눈 은밀하고 애틋한 온기',
-          });
-        } else {
+        const isPersona = isConversational || session?.profile?.category === 'persona';
+
+        if (isPersona) {
+          try {
+            // eslint-disable-next-line @typescript-eslint/no-var-requires
+            const { characterMemoryService } = require('../../modules/character');
+            characterMemoryService.processTurn({
+              profileId,
+              taskPrompt,
+              output: result.output || '',
+              isSafetyRefusal: isSafetyRefusalResult,
+              isSuccess,
+            });
+          } catch (err: any) {
+            logger.debug(`[Runner] Character relational turn processing skipped: ${err.message}`);
+          }
+        }
+
+        if (!isSafetyRefusalResult) {
           const cleanPrompt = taskPrompt.trim().replace(/\s+/g, ' ').slice(0, 100);
           const cleanAnswer = (result.output || '').replace(/<[^>]+>/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 100);
           const episodeSummary = cleanAnswer ? `Q: ${cleanPrompt} ➔ A: ${cleanAnswer}` : cleanPrompt;
@@ -294,14 +305,6 @@ export class BrainRunner {
           if (typeof profileMemory.autoCompactAsync === 'function') {
             profileMemory.autoCompactAsync(profileId, 15).catch((err: any) => {
               logger.debug(`[ProfileMemory] Generative autoCompact skipped: ${err.message}`);
-            });
-          }
-
-          if (isConversational && isSuccess) {
-            profileMemory.updateRelational(profileId, {
-              affinityDelta: 1,
-              mood: 'pleasant',
-              memory: cleanPrompt.slice(0, 60),
             });
           }
         }
