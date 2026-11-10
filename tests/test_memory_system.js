@@ -9,8 +9,8 @@ const path = require('path');
 const { LongTermMemory } = require('../src/core/memory/long-term-memory');
 const longTermMemory = require('../src/core/memory/long-term-memory').default || require('../src/core/memory/long-term-memory');
 const promptBook = require('../src/prompts');
-const runner = require('../src/core/execution/runner');
-const engine = require('../src/core/execution/engine');
+const runner = require('../src/core/engine/runner');
+const engine = require('../src/core/engine/engine');
 const cacheManager = require('../src/infra/cache');
 
 async function testLongTermMemory() {

@@ -1,12 +1,12 @@
 // src/core/index.ts
 // Brain Core Architecture — Subdomain Barrel Re-export
 
-// 1. Execution Subdomain
-export { default as engine, BrainEngine } from './execution/engine';
-export { default as runner, BrainRunner } from './execution/runner';
-export { default as harness2Loop } from './execution/harness2-loop';
-export { default as HarnessSpec } from './execution/harness2-spec';
-export type { HarnessSpecData } from './execution/harness2-spec';
+// 1. Engine & Execution Subdomain
+export { default as engine, BrainEngine } from './engine/engine';
+export { default as runner, BrainRunner } from './engine/runner';
+export { default as harness2Loop } from './engine/harness2-loop';
+export { default as HarnessSpec } from './engine/harness2-spec';
+export type { HarnessSpecData } from './engine/harness2-spec';
 
 // 2. Context Subdomain
 export { default as contextManager, ContextManager } from './context/context';
@@ -40,5 +40,5 @@ export { DockerSandboxDriver } from './sandbox/drivers/docker-driver';
 export { default as FlagParser, FlagParser as CoreFlagParser } from './utils/flag-parser';
 export type { FlagSchema, ParsedFlags } from './utils/flag-parser';
 
-import engine from './execution/engine';
+import engine from './engine/engine';
 export default engine;

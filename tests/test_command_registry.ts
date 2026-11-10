@@ -1,5 +1,5 @@
 import assert from 'assert';
-import runner from '../src/core/execution/runner';
+import runner from '../src/core/engine/runner';
 import commandRegistry from '../src/commands';
 
 async function runCommandRegistryTests() {

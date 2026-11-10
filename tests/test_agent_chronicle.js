@@ -94,7 +94,7 @@ async function runTests() {
 
   // --- 5. Testing Runner /chronicle Slash Command ---
   console.log('\n--- 5. Testing Runner /chronicle Slash Command ---');
-  const runner = require('../src/core/execution/runner').default || require('../src/core/execution/runner');
+  const runner = require('../src/core/engine/runner').default || require('../src/core/engine/runner');
   const mockSession = {
     profile: { profileId: 'developer' },
     history: [],

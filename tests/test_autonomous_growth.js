@@ -4,7 +4,7 @@
 'use strict';
 
 const assert = require('assert');
-const runner = require('../src/core/execution/runner');
+const runner = require('../src/core/engine/runner');
 const domainLibrary = require('../src/core/memory/domain-library');
 const promptBook = require('../src/prompts');
 

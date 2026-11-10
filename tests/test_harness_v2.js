@@ -8,10 +8,10 @@
 
 'use strict';
 const assert = require('assert');
-const runner = require('../src/core/execution/runner');
+const runner = require('../src/core/engine/runner');
 const orchestrator = require('../src/core/skills/orchestrator');
 const stateManager = require('../src/infra/state');
-const engine = require('../src/core/execution/engine');
+const engine = require('../src/core/engine/engine');
 const harness = require('../src/harness');
 
 async function runTests() {

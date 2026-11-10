@@ -61,7 +61,7 @@ flowchart TD
     end
 
     subgraph L3 ["3. Core Agent Loop & Reasoning Engine"]
-        RUNNER["Runner & Slash Dispatcher (src/core/execution/runner.ts)"]
+        RUNNER["Runner & Slash Dispatcher (src/core/engine/runner.ts)"]
         LOOP["Agent Loop (Harness 2.0) (src/core/engine/agent-loop.ts)"]
         PLAN["Plan Coordinator (src/core/engine/plan-coordinator.ts)"]
         DISPATCH["Response Dispatcher (src/core/engine/response-dispatcher.ts)"]
@@ -215,8 +215,7 @@ sequenceDiagram
 | [`src/cli/`](../src/cli) | Interactive terminal shell, progress spinners, onboarding wizard | `main.ts`, `env-wizard.ts`, `ui.ts` |
 | [`src/commands/`](../src/commands) | Domain-driven CLI command registry | `registry.ts`, `session.ts`, `memory.ts`, `model.ts` |
 | [`src/core/context/`](../src/core/context) | Elastic context tiering, budget management & token estimators | `budget.ts`, `context-router.ts` |
-| [`src/core/engine/`](../src/core/engine) | Decomposed autonomous agent loop, plan coordinator & dispatcher | `agent-loop.ts`, `plan-coordinator.ts`, `response-dispatcher.ts` |
-| [`src/core/execution/`](../src/core/execution) | Engine facade, slash commands, Google Harness² spec | `engine.ts`, `runner.ts`, `harness2-loop.ts` |
+| [`src/core/engine/`](../src/core/engine) | Decomposed autonomous agent loop, engine facade, plan coordinator & runner | `engine.ts`, `runner.ts`, `agent-loop.ts`, `plan-coordinator.ts` |
 | [`src/core/memory/`](../src/core/memory) | Daily chronicles, artifact system, profile episodic & LTM | `agent-chronicle.ts`, `profile-memory.ts`, `long-term-memory.ts` |
 | [`src/core/middleware/`](../src/core/middleware) | Tool alias redirection and argument normalization pipeline | `pipeline.ts`, `redirect-middleware.ts`, `normalize-middleware.ts` |
 | [`src/core/sandbox/`](../src/core/sandbox) | Sandbox drivers (Host Jail, Docker, Cloud) & env sanitization | `sandbox-manager.ts`, `drivers/host-jail-driver.ts` |

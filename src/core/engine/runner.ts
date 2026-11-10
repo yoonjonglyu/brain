@@ -1,4 +1,4 @@
-// core/runner.ts
+// src/core/engine/runner.ts
 // Brain Harness — 애플리케이션 초기화 + run() 진입점
 // 슬래시 커맨드 처리기는 slash-commands.ts로 모듈화되었습니다.
 

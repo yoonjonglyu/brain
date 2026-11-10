@@ -3,7 +3,7 @@
 
 import { JobQueue } from './job-queue';
 import { TenantStore } from '../tenant/tenant-store';
-import runner from '../../../core/execution/runner';
+import runner from '../../../core/engine/runner';
 import stateManager from '../../../infra/state';
 import budgetManager from '../../../core/context/budget';
 import logger from '../../../infra/log';

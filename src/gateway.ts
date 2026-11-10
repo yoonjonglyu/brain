@@ -4,7 +4,7 @@
 
 import path from 'path';
 import fs from 'fs';
-import runner from './core/execution/runner';
+import runner from './core/engine/runner';
 import HarnessGateway from './gateway/index';
 import config from './infra/config';
 import stateManager from './infra/state';

@@ -53,11 +53,11 @@ export class ServiceContainer {
       return ContextBudgetManager.getInstance();
     });
     this.registerSingleton(TOKENS.BrainEngine, () => {
-      const { BrainEngine } = require('../core/execution/engine');
+      const { BrainEngine } = require('../core/engine/engine');
       return BrainEngine.getInstance();
     });
     this.registerSingleton(TOKENS.BrainRunner, () => {
-      const { BrainRunner } = require('../core/execution/runner');
+      const { BrainRunner } = require('../core/engine/runner');
       return BrainRunner.getInstance();
     });
     this.registerSingleton(TOKENS.AssistantEngine, () => {

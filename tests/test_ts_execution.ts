@@ -7,7 +7,7 @@ import skillLoader from '../src/core/skills/skill-loader';
 import skillInstaller from '../src/core/skills/skill-installer';
 import contextRouter from '../src/core/context/context-router';
 import domainLibrary from '../src/core/memory/domain-library';
-import HarnessSpec from '../src/core/execution/harness2-spec';
+import HarnessSpec from '../src/core/engine/harness2-spec';
 import budgetManager from '../src/core/context/budget';
 import orchestrator from '../src/core/skills/orchestrator';
 import longTermMemory from '../src/core/memory/long-term-memory';
@@ -180,7 +180,7 @@ console.log('   ✅ prompts/index.ts verified.');
 
 // 15. core/harness2-loop.ts 검증
 console.log('\n▶ 15. Testing core/harness2-loop.ts...');
-const harness2LoopMod = require('../src/core/execution/harness2-loop');
+const harness2LoopMod = require('../src/core/engine/harness2-loop');
 const harness2Loop = harness2LoopMod.default || harness2LoopMod;
 assert.ok(harness2Loop);
 assert.strictEqual(typeof harness2Loop.runWithRefinedHarness, 'function');
@@ -188,7 +188,7 @@ console.log('   ✅ core/harness2-loop.ts verified.');
 
 // 16. core/engine.ts 검증
 console.log('\n▶ 16. Testing core/engine.ts...');
-const engineMod = require('../src/core/execution/engine');
+const engineMod = require('../src/core/engine/engine');
 const engineInst = engineMod.default || engineMod;
 assert.ok(engineInst);
 assert.strictEqual(typeof engineInst.run, 'function');
@@ -203,7 +203,7 @@ console.log('   ✅ core/engine.ts verified.');
 
 // 17. core/runner.ts 검증
 console.log('\n▶ 17. Testing core/runner.ts...');
-const runnerMod = require('../src/core/execution/runner');
+const runnerMod = require('../src/core/engine/runner');
 const runnerInst = runnerMod.default || runnerMod;
 assert.ok(runnerInst);
 assert.strictEqual(typeof runnerInst.initialize, 'function');

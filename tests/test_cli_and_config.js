@@ -3,7 +3,7 @@
 
 'use strict';
 const assert = require('assert');
-const runner = require('../src/core/execution/runner');
+const runner = require('../src/core/engine/runner');
 const modelManager = require('../src/models');
 const config = require('../src/infra/config');
 

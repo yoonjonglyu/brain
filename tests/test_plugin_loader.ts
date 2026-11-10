@@ -1,7 +1,7 @@
 import assert from 'assert';
 import pluginLoader from '../src/plugins';
 import commandRegistry from '../src/commands';
-import runner from '../src/core/execution/runner';
+import runner from '../src/core/engine/runner';
 
 async function runPluginTests() {
   console.log('🧪 Starting Plugin System Integration Tests (Local & External)...\n');

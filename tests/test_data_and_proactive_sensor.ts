@@ -6,7 +6,7 @@ import path from 'path';
 import fs from 'fs';
 import { DataManager, formatBytes } from '../src/infra/data-manager';
 import { ProactiveSensorHub } from '../src/modules/tasks/proactive-sensor';
-import runner from '../src/core/execution/runner';
+import runner from '../src/core/engine/runner';
 import systemSkill from '../src/agent-tools/system';
 import stateManager from '../src/infra/state';
 

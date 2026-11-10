@@ -16,7 +16,7 @@ import os from 'os';
 import { AssistantEngine } from '../src/modules/tasks/assistant';
 import { validateLifecycleSafety, LifecycleGuardError } from '../src/modules/tasks/lifecycle-guard';
 import { IncidentManager } from '../src/modules/tasks/incident-manager';
-import runner from '../src/core/execution/runner';
+import runner from '../src/core/engine/runner';
 
 async function runTests() {
   console.log('🧪 [Test Suite] Starting Hermes-Inspired Advanced Architecture Verification...\n');

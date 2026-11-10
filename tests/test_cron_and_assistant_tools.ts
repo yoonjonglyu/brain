@@ -8,7 +8,7 @@ import { isValidCron, getNextCronOccurrence, parseCronExpression } from '../src/
 import { AssistantEngine } from '../src/modules/tasks/assistant';
 import taskTool from '../src/agent-tools/task';
 import cronTool from '../src/agent-tools/cron';
-import runner from '../src/core/execution/runner';
+import runner from '../src/core/engine/runner';
 import stateManager from '../src/infra/state';
 
 async function runTests() {

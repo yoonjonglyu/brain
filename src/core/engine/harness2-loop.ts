@@ -1,4 +1,4 @@
-// core/harness2-loop.ts
+// src/core/engine/harness2-loop.ts
 // Google Research Harness² Architecture: Task-Level Recursion
 // Propose - Probe - Compose (PPC) Contrastive Refinement Engine
 

@@ -16,8 +16,8 @@
       "@brain/*": ["src/*"],
       "@core/*": ["src/core/*"],
       "@infra/*": ["src/infra/*"],
-      "types": ["types/index.d.ts"],
-      "types/*": ["types/*"]
+      "types": ["src/types/index.ts"],
+      "types/*": ["src/types/*", "types/*"]
     },
     "types": ["node"]
   },

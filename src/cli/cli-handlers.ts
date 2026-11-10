@@ -2,7 +2,7 @@
 // CommandHandler manages CLI command dispatching, session switching, and UI feedback.
 // Dynamically synchronized with CommandRegistry (Single Source of Truth).
 
-import runner from '../core/execution/runner';
+import runner from '../core/engine/runner';
 import commandRegistry from '../commands';
 
 export interface CommandContext {

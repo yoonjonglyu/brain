@@ -1,4 +1,4 @@
-// core/harness2-spec.ts
+// src/core/engine/harness2-spec.ts
 // Google Research Harness² Architecture: 8 Editable Harness Components (c1..c8)
 // & "Omitted-is-Inherited" Differential Inheritance Engine
 

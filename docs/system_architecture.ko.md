@@ -61,7 +61,7 @@ flowchart TD
     end
 
     subgraph L3 ["3. 코어 에이전트 루프 & 추론 엔진"]
-        RUNNER["Runner & 슬래시 디스패처 (src/core/execution/runner.ts)"]
+        RUNNER["Runner & 슬래시 디스패처 (src/core/engine/runner.ts)"]
         LOOP["에이전트 루프 (Harness 2.0) (src/core/engine/agent-loop.ts)"]
         PLAN["플랜 코디네이터 (src/core/engine/plan-coordinator.ts)"]
         DISPATCH["응답 디스패처 (src/core/engine/response-dispatcher.ts)"]
@@ -215,8 +215,7 @@ sequenceDiagram
 | [`src/cli/`](../src/cli) | 대화형 터미널 셸, 진행 스피너, 설정 마법사 | `main.ts`, `env-wizard.ts`, `ui.ts` |
 | [`src/commands/`](../src/commands) | 도메인 주도 CLI 명령어 레지스트리 | `registry.ts`, `session.ts`, `memory.ts`, `model.ts` |
 | [`src/core/context/`](../src/core/context) | 엘라스틱 컨텍스트 티어링, 버짓 관리 및 토큰 견적기 | `budget.ts`, `context-router.ts` |
-| [`src/core/engine/`](../src/core/engine) | 자율 에이전트 루프, 플랜 코디네이터 및 디스패처 | `agent-loop.ts`, `plan-coordinator.ts`, `response-dispatcher.ts` |
-| [`src/core/execution/`](../src/core/execution) | 엔진 파사드, 슬래시 커맨드, Google Harness² 명세 | `engine.ts`, `runner.ts`, `harness2-loop.ts` |
+| [`src/core/engine/`](../src/core/engine) | 자율 에이전트 루프, 엔진 파사드, 플랜 코디네이터 및 Runner | `engine.ts`, `runner.ts`, `agent-loop.ts`, `plan-coordinator.ts` |
 | [`src/core/memory/`](../src/core/memory) | 일일 연대기, 아티팩트 시스템, 프로파일 에피소딕 및 LTM | `agent-chronicle.ts`, `profile-memory.ts`, `long-term-memory.ts` |
 | [`src/core/middleware/`](../src/core/middleware) | 도구 별칭 리다이렉션 및 인자 정규화 파이프라인 | `pipeline.ts`, `redirect-middleware.ts`, `normalize-middleware.ts` |
 | [`src/core/sandbox/`](../src/core/sandbox) | 샌드박스 드라이버 (Host Jail, Docker, Cloud) 및 환경변수 정화 | `sandbox-manager.ts`, `drivers/host-jail-driver.ts` |

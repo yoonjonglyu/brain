@@ -12,7 +12,7 @@ import config from '../infra/config';
 import logger from '../infra/log';
 import PATHS from '../infra/paths';
 import { ensureDir } from '../infra/fs-utils';
-import runner from '../core/execution/runner';
+import runner from '../core/engine/runner';
 import stateManager from '../infra/state';
 import contextManager from '../core/context/context';
 import budgetManager from '../core/context/budget';
@@ -374,7 +374,7 @@ export class BrainServer {
     // GET /v1/harness2/status
     if (pathname === '/v1/harness2/status' && method === 'GET') {
       const domainLib = require('../core/memory/domain-library');
-      const spec = require('../core/execution/harness2-spec');
+      const spec = require('../core/engine/harness2-spec');
       this.sendJson(res, 200, {
         success: true,
         components: spec.SUPPORTED_COMPONENTS,

@@ -9,7 +9,7 @@ const pathGuard = require('../src/guards/path-guard');
 const fileSkill = require('../src/agent-tools/file');
 const editorSkill = require('../src/agent-tools/editor');
 const shellSkill = require('../src/agent-tools/shell');
-const engine = require('../src/core/execution/engine');
+const engine = require('../src/core/engine/engine');
 
 async function testPathGuardUnit() {
   console.log('\n--- 1. Testing OS System Directory Protection & Cross-Drive Workspaces ---');

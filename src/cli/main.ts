@@ -3,7 +3,7 @@
 // runner.run()은 { output, stats } 를 반환합니다 (result 중첩 제거됨).
 
 import readline from 'readline';
-import runner from '../core/execution/runner';
+import runner from '../core/engine/runner';
 import config from '../infra/config';
 import FlagParser from '../core/utils/flag-parser';
 import type { Session, EngineResult } from 'types';

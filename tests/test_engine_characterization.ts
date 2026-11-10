@@ -1,5 +1,5 @@
 import assert from 'assert';
-import engine from '../src/core/execution/engine';
+import engine from '../src/core/engine/engine';
 
 async function runCharacterizationTests() {
   console.log('🧪 Starting Engine Characterization Tests (Safety Net)...');

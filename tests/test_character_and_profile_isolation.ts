@@ -4,7 +4,7 @@ import fs from 'fs';
 import orchestrator from '../src/core/skills/orchestrator';
 import profileMemory from '../src/core/memory/profile-memory';
 import { isSafetyRefusal, generateCharacterSoftLanding } from '../src/guards/output-interceptor';
-import runner from '../src/core/execution/runner';
+import runner from '../src/core/engine/runner';
 import stateManager from '../src/infra/state';
 import type { Session } from 'types';
 

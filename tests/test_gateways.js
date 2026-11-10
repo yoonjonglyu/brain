@@ -6,7 +6,7 @@ const assert = require('assert');
 const http = require('http');
 const BrainServer = require('../src/server/server');
 const handlers = require('../src/cli/cli-handlers');
-const runner = require('../src/core/execution/runner');
+const runner = require('../src/core/engine/runner');
 const stateManager = require('../src/infra/state');
 
 let serverInstance = null;

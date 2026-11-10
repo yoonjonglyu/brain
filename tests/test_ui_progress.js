@@ -28,7 +28,7 @@ async function testUiSpinner() {
 
 async function testProgressEvents() {
   console.log('--- 2. Testing Runner onProgress callback integration ---');
-  const runner = require('../src/core/execution/runner');
+  const runner = require('../src/core/engine/runner');
   const session = await runner.initialize();
 
   const modelManager = require('../src/models');

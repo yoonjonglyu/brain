@@ -1,4 +1,4 @@
-// src/core/execution/slash-commands.ts
+// src/core/engine/slash-commands.ts
 // Modular Slash Command Dispatcher for Brain CLI, Web Gateway, and Telegram Channels
 
 import FlagParser from '../utils/flag-parser';

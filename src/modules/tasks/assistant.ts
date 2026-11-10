@@ -528,9 +528,9 @@ export class AssistantEngine {
     this.isWorkerRunning = true;
     if (typeof runnerOrInterval === 'number') {
       this.pollIntervalMs = runnerOrInterval;
-      this.runner = this.runner || require('../../core/execution/runner');
+      this.runner = this.runner || require('../../core/engine/runner');
     } else {
-      this.runner = runnerOrInterval || this.runner || require('../../core/execution/runner');
+      this.runner = runnerOrInterval || this.runner || require('../../core/engine/runner');
     }
     logger.info(`[Assistant] 24/7 Autonomous Worker started (Poll: ${this.pollIntervalMs}ms).`);
 
@@ -665,7 +665,7 @@ export class AssistantEngine {
         res = await this.runner.run(session, task.prompt, prevHistory);
       } else {
         try {
-          const runnerModule = require('../../core/execution/runner');
+          const runnerModule = require('../../core/engine/runner');
           const prevHistory = (session.history || []).slice(-3);
           res = await runnerModule.run(session, task.prompt, prevHistory);
         } catch (runnerErr: any) {

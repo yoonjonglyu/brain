@@ -49,7 +49,7 @@ async function runProjectOrchestratorTests() {
 
   // Test 4: Runner /goal slash command handling
   console.log('\n  ⚡ 4. Testing Runner /goal & /project slash command...');
-  const runner = require('../src/core/execution/runner');
+  const runner = require('../src/core/engine/runner');
   const dummySession = {
     sessionId: 'test-session',
     profile: { profileId: 'developer' }

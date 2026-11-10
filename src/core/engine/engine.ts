@@ -1,4 +1,4 @@
-// core/engine.ts
+// src/core/engine/engine.ts
 // Brain Agent XML Protocol v2.3.0 — 루프 제어자 (Loop Controller)
 // 책임: Reasoning → Action → Observation 루프 제어만
 // XML 빌드: protocol/builder.js 위임
@@ -12,12 +12,12 @@ import { escapeXml } from '../../protocol/parser';
 import { buildToolFeedbackXml } from '../../protocol/builder';
 import orchestrator from '../skills/orchestrator';
 import FlagParser from '../utils/flag-parser';
-import agentLoop from '../engine/agent-loop';
-import planCoordinator from '../engine/plan-coordinator';
+import agentLoop from './agent-loop';
+import planCoordinator from './plan-coordinator';
 import { isReadOnlyShellCommand } from '../../guards/shell-guard';
 import config from '../../infra/config';
 import type { Session, EngineResult, ExecutionStats } from 'types';
-import type { PlanStepParsed } from '../engine/types';
+import type { PlanStepParsed, ProgressCallback } from './types';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const skillRegistry = require('../../agent-tools');
@@ -29,14 +29,7 @@ const pathGuard = require('../../guards/path-guard');
 const modelManager = require('../../models');
 
 export { isReadOnlyShellCommand };
-
-export type ProgressCallback = (evt: {
-  type: string;
-  message?: string;
-  [key: string]: any;
-}) => void;
-
-export { PlanStepParsed };
+export type { ProgressCallback, PlanStepParsed };
 
 export class BrainEngine {
   private static instance: BrainEngine | null = null;
