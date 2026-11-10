@@ -24,7 +24,7 @@ export interface ToolContract {
   category?: string;
   functions: ToolFunctionMetadata[];
   execute: Record<string, (...args: any[]) => Promise<any> | any>;
-  aliases?: Record<string, string>;
+  aliases?: string[];
   argAliases?: Record<string, Record<string, string[]>>;
 }
 

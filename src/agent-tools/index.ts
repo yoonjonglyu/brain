@@ -1,72 +1,22 @@
 // src/agent-tools/index.ts
-// Enterprise Agent Tools Registry and Invocation Engine
+// Enterprise Agent Tools Registry and Invocation Engine (Modularized Architecture)
 
-export interface SkillManifest {
-  name?: string;
-  description?: string;
-  category?: string;
-  functions?: Array<{
-    name: string;
-    description?: string;
-    tier?: number;
-    riskTier?: number;
-    parameters?: Record<string, any>;
-  }>;
-  execute?: any;
-  [key: string]: any;
-}
+import { Registry } from '../kernel/registry';
+import type { ToolContract, ToolFunctionMetadata } from '../kernel/contracts/tool';
+import type { ToolModule, SkillManifest, RegisteredTool, ArgAliasMap } from './tool-module';
+import { builtInToolModules } from './builtins';
 
-// Static JSON manifests (statically typed & bundled by tsc via resolveJsonModule)
-import cronManifest from './cron/skill.json';
-import editorManifest from './editor/skill.json';
-import fileManifest from './file/skill.json';
-import gitManifest from './git/skill.json';
-import memoryManifest from './memory/skill.json';
-import shellManifest from './shell/skill.json';
-import skillManifest from './skill/skill.json';
-import systemManifest from './system/skill.json';
-import taskManifest from './task/skill.json';
-import webManifest from './web/skill.json';
+export * from './tool-module';
+export * from './builtins';
 
-// Static executable modules
-import * as cronExecute from './cron';
-import * as editorExecute from './editor';
-import * as fileExecute from './file';
-import * as gitExecute from './git';
-import * as memoryExecute from './memory';
-import * as shellExecute from './shell';
-import * as skillExecute from './skill';
-import * as systemExecute from './system';
-import * as taskExecute from './task';
-import * as webExecute from './web';
+// ── Kernel Tool Registry Instance ────────────────────────────────────────────
+export const kernelToolRegistry = new Registry<ToolContract>('agent-tools');
 
-export interface RegisteredTool extends SkillManifest {
-  execute: any;
-}
-
+// ── Backward-compatible Skills Facade ────────────────────────────────────────
 const skills: Record<string, any> = {};
 
-function registerTool(name: string, manifest: SkillManifest, moduleExports: any): void {
-  skills[name] = {
-    ...manifest,
-    execute: (moduleExports && moduleExports.default) ? moduleExports.default : moduleExports,
-  };
-}
-
-// ── Built-in Tools Registration ──────────────────────────────────────────────
-registerTool('cron', cronManifest as SkillManifest, cronExecute);
-registerTool('editor', editorManifest as SkillManifest, editorExecute);
-registerTool('file', fileManifest as SkillManifest, fileExecute);
-registerTool('git', gitManifest as SkillManifest, gitExecute);
-registerTool('memory', memoryManifest as SkillManifest, memoryExecute);
-registerTool('shell', shellManifest as SkillManifest, shellExecute);
-registerTool('skill', skillManifest as SkillManifest, skillExecute);
-registerTool('system', systemManifest as SkillManifest, systemExecute);
-registerTool('task', taskManifest as SkillManifest, taskExecute);
-registerTool('web', webManifest as SkillManifest, webExecute);
-
-// ── Parameter Normalization & Alias Resolution ────────────────────────────────
-const PARAM_ALIASES: Record<string, string[]> = {
+// Fallback parameter aliases for universal LLM parameter quirks
+const GLOBAL_FALLBACK_ALIASES: Record<string, string[]> = {
   url: ['targetUrl', 'link', 'href'],
   targetUrl: ['url', 'link', 'href'],
   filePath: ['path', 'file', 'targetPath'],
@@ -76,22 +26,107 @@ const PARAM_ALIASES: Record<string, string[]> = {
   message: ['msg', 'text'],
 };
 
-function getArgValue(rawArgs: Record<string, any>, key: string): any {
-  if (Object.prototype.hasOwnProperty.call(rawArgs, key)) {
-    return rawArgs[key];
+/**
+ * 도구 모듈의 메타데이터와 계약을 기반으로 인자 값을 해석 및 정규화합니다.
+ */
+function resolveArgValue(
+  rawArgs: Record<string, any>,
+  expectedKey: string,
+  toolModule?: RegisteredTool,
+  functionName?: string
+): any {
+  if (Object.prototype.hasOwnProperty.call(rawArgs, expectedKey)) {
+    return rawArgs[expectedKey];
   }
-  const aliases = PARAM_ALIASES[key] || [];
-  for (const alias of aliases) {
-    if (Object.prototype.hasOwnProperty.call(rawArgs, alias)) {
-      return rawArgs[alias];
+
+  // 1. 함수 수준 별칭 검사
+  if (toolModule?.argAliases && functionName) {
+    const fnAliases = toolModule.argAliases[functionName];
+    if (fnAliases && typeof fnAliases === 'object' && !Array.isArray(fnAliases)) {
+      const candidates = (fnAliases as ArgAliasMap)[expectedKey] || [];
+      for (const candidate of candidates) {
+        if (Object.prototype.hasOwnProperty.call(rawArgs, candidate)) {
+          return rawArgs[candidate];
+        }
+      }
     }
   }
+
+  // 2. 도구 수준 별칭 검사
+  if (toolModule?.argAliases) {
+    const toolLevelAliases = toolModule.argAliases[expectedKey];
+    if (Array.isArray(toolLevelAliases)) {
+      for (const candidate of toolLevelAliases) {
+        if (Object.prototype.hasOwnProperty.call(rawArgs, candidate)) {
+          return rawArgs[candidate];
+        }
+      }
+    }
+  }
+
+  // 3. 전역 기본 별칭 폴백 검사
+  const fallbackCandidates = GLOBAL_FALLBACK_ALIASES[expectedKey] || [];
+  for (const candidate of fallbackCandidates) {
+    if (Object.prototype.hasOwnProperty.call(rawArgs, candidate)) {
+      return rawArgs[candidate];
+    }
+  }
+
   return undefined;
 }
 
+/**
+ * 단일 도구 모듈을 레지스트리와 파사드에 등록합니다.
+ */
+export function registerToolModule(module: ToolModule): void {
+  const { name, manifest, execute, argAliases, aliases } = module;
+  const execObject = (execute && execute.default) ? execute.default : execute;
+
+  const registered: RegisteredTool = {
+    ...manifest,
+    execute: execObject,
+    argAliases,
+  };
+
+  // 1. Facade 등록
+  skills[name] = registered;
+
+  // 2. Kernel Registry 계약 변환 및 등록
+  const contractFunctions: ToolFunctionMetadata[] = (manifest.functions || []).map((f: any) => ({
+    name: f.name,
+    description: f.description || '',
+    tier: f.riskTier ?? f.tier ?? 1,
+    riskTier: f.riskTier ?? f.tier ?? 1,
+    parameters: f.parameters || {},
+  }));
+
+  const contract: ToolContract = {
+    name,
+    version: manifest.version || '1.0.0',
+    description: manifest.description || '',
+    category: manifest.category || 'general',
+    functions: contractFunctions,
+    execute: execObject,
+    aliases: aliases ? aliases : undefined,
+  };
+
+  registered.contract = contract;
+  kernelToolRegistry.register(contract, true);
+}
+
+// ── Built-in Tools Modular Registration ──────────────────────────────────────
+for (const mod of builtInToolModules) {
+  registerToolModule(mod);
+}
+
 // ── Public Invocation API ────────────────────────────────────────────────────
-skills.register = (name: string, manifest: SkillManifest, execute: any): void => {
-  registerTool(name, manifest, execute);
+skills.register = (name: string, manifest: SkillManifest, execute: any, argAliases?: any): void => {
+  registerToolModule({
+    name,
+    manifest,
+    execute,
+    argAliases,
+  });
 };
 
 skills.getFunctionMetadata = (skillName: string, functionName: string) => {
@@ -139,7 +174,7 @@ skills.run = async (skillName: string, functionName: string, args: any = {}) => 
     const propKeys = meta?.parameters?.properties ? Object.keys(meta.parameters.properties) : [];
 
     if (propKeys.length > 0) {
-      const orderedArgs = propKeys.map((k) => getArgValue(args, k));
+      const orderedArgs = propKeys.map((k) => resolveArgValue(args, k, skill, functionName));
       while (orderedArgs.length > 0 && orderedArgs[orderedArgs.length - 1] === undefined) {
         orderedArgs.pop();
       }
