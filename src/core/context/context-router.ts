@@ -5,7 +5,7 @@
 import orchestrator from '../skills/orchestrator';
 import skillLoader from '../skills/skill-loader';
 import { FlagParser } from '../utils/flag-parser';
-import { isPersonaProfile } from '../../modules/character';
+import { isPersonaProfile } from '../profile/profile-utils';
 import type { Session, ContextPlan, StandardSkill } from 'types';
 
 export type { ContextPlan, StandardSkill };

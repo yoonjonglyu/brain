@@ -5,29 +5,42 @@ export * from './types';
 export * from './soft-landing';
 export * from './character-memory';
 export * from './active-evaluator';
+export {
+  isPersonaProfile,
+  resolveHistoryLimit,
+  calculateRelationshipTier,
+  RelationshipTier,
+} from '../../core/profile/profile-utils';
 
-/**
- * Checks whether the given profile or profileId corresponds to a character persona.
- */
-export function isPersonaProfile(profile?: any, profileId?: string): boolean {
-  if (!profile && !profileId) return false;
-  const id = profile?.profileId || profile?.id || profileId;
-  const role = profile?.role;
-  return Boolean(
-    id === 'character' ||
-    role === 'character' ||
-    (typeof id === 'string' && id.startsWith('character-')) ||
-    profile?.character
-  );
+import { globalEventBus, TurnCompletedPayload } from '../../kernel';
+import { characterMemoryService } from './character-memory';
+import logger from '../../infra/log';
+
+let isSubscribed = false;
+
+export function registerCharacterListeners(): void {
+  if (isSubscribed) return;
+  isSubscribed = true;
+
+  globalEventBus.on<TurnCompletedPayload>('turn:completed', (payload) => {
+    if (!payload || payload.interrupted) return;
+    const { profileId, taskPrompt, output, isSafetyRefusal, isSuccess, isConversational } = payload;
+    if (!profileId || !isConversational) return;
+
+    try {
+      characterMemoryService.processTurn({
+        profileId,
+        taskPrompt,
+        output: output || '',
+        isSafetyRefusal: Boolean(isSafetyRefusal),
+        isSuccess,
+      });
+    } catch (err: any) {
+      logger.debug(`[CharacterModule] Relational turn processing error: ${err.message}`);
+    }
+  });
 }
 
-/**
- * Resolves context history window limit for a session/profile (character default: 8, standard: 4).
- */
-export function resolveHistoryLimit(profile?: any, fallbackLimit: number = 4): number {
-  if (typeof profile?.historyLimit === 'number') {
-    return profile.historyLimit;
-  }
-  return isPersonaProfile(profile) ? 8 : fallbackLimit;
-}
+// Auto-register on load
+registerCharacterListeners();
 

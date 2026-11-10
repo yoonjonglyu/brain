@@ -17,7 +17,7 @@ import commandRegistry from '../commands';
 import HarnessGateway from '../gateway/index';
 import { ensureBrainHomeInitialized } from '../infra/bootstrap';
 import { PACKAGE_VERSION } from '../infra/version';
-import { resolveHistoryLimit } from '../modules/character';
+import { resolveHistoryLimit } from '../core/profile/profile-utils';
 
 const GatewayConstructor: any = (HarnessGateway as any).default || HarnessGateway;
 let _gatewayInstance: any = null;

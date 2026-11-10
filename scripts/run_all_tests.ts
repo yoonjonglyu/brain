@@ -91,18 +91,12 @@ const results: Array<{ name: string; status: 'PASS' | 'FAIL'; durationMs: number
 
 // Cleanup handler for hermetic sandboxes and temporary test artifacts
 function cleanupSandbox() {
-  // 1. Clean current suite sandbox with retry
-  for (let attempt = 0; attempt < 5; attempt++) {
-    try {
-      if (fs.existsSync(SANDBOX_DIR)) {
-        fs.rmSync(SANDBOX_DIR, { recursive: true, force: true });
-      }
-      break;
-    } catch (_) {
-      const start = Date.now();
-      while (Date.now() - start < 50) {}
+  // 1. Clean current suite sandbox with native retry
+  try {
+    if (fs.existsSync(SANDBOX_DIR)) {
+      fs.rmSync(SANDBOX_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
-  }
+  } catch (_) {}
 
   // 2. Clean orphaned test folders in scratch
   const scratchDir = path.join(PROJECT_ROOT, '.brain', 'scratch');

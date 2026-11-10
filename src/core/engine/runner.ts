@@ -14,7 +14,8 @@ import orchestrator from '../skills/orchestrator';
 import outputInterceptor from '../../guards/output-interceptor';
 import FlagParser from '../utils/flag-parser';
 import { executeSlashCommand } from './slash-commands';
-import { resolveHistoryLimit, isPersonaProfile } from '../../modules/character';
+import { resolveHistoryLimit, isPersonaProfile } from '../profile/profile-utils';
+import { globalEventBus, TurnCompletedPayload } from '../../kernel';
 import type { Session, EngineResult } from 'types';
 import type { ProgressCallback } from './engine';
 
@@ -269,30 +270,25 @@ export class BrainRunner {
         }
       }
 
-      // 2. 프로파일별 지속적 작업/에피소딕 기억 기록 (Profile Memory)
-      if (profileId && session && !isTestSession && !result.interrupted) {
-        const profileMemory = require('../memory/profile-memory').default || require('../memory/profile-memory');
+      // 2. Publish turn:completed event via Kernel EventBus (decoupled modules subscribe to this)
+      if (session && !isTestSession && !result.interrupted) {
         const isSafetyRefusalResult = Boolean((result as any).isSafetyRefusal);
+        globalEventBus.emit<TurnCompletedPayload>('turn:completed', {
+          session,
+          sessionId: session?.id,
+          profileId,
+          taskPrompt,
+          output: result.output || '',
+          toolCalls,
+          isSuccess,
+          isConversational,
+          isSafetyRefusal: isSafetyRefusalResult,
+          interrupted: result.interrupted,
+        });
 
-        const isPersona = isConversational || session?.profile?.category === 'persona';
-
-        if (isPersona) {
-          try {
-            // eslint-disable-next-line @typescript-eslint/no-var-requires
-            const { characterMemoryService } = require('../../modules/character');
-            characterMemoryService.processTurn({
-              profileId,
-              taskPrompt,
-              output: result.output || '',
-              isSafetyRefusal: isSafetyRefusalResult,
-              isSuccess,
-            });
-          } catch (err: any) {
-            logger.debug(`[Runner] Character relational turn processing skipped: ${err.message}`);
-          }
-        }
-
-        if (!isSafetyRefusalResult) {
+        // Profile Episodic Memory (Core Memory System)
+        if (profileId && !isSafetyRefusalResult) {
+          const profileMemory = require('../memory/profile-memory').default || require('../memory/profile-memory');
           const cleanPrompt = taskPrompt.trim().replace(/\s+/g, ' ').slice(0, 100);
           const cleanAnswer = (result.output || '').replace(/<[^>]+>/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 100);
           const episodeSummary = cleanAnswer ? `Q: ${cleanPrompt} ➔ A: ${cleanAnswer}` : cleanPrompt;
@@ -308,19 +304,6 @@ export class BrainRunner {
             });
           }
         }
-      }
-
-      // 3. 에이전트 자서전적 내면 연대기 자동 반영 (Agent Autobiographical Chronicle)
-      if (session && !isTestSession && !result.interrupted) {
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const { agentChronicle } = require('../../modules/chronicle');
-        agentChronicle.autoReflect({
-          taskPrompt,
-          output: result.output || '',
-          roleUsed: profileId,
-          toolCalls,
-          success: isSuccess,
-        });
       }
 
       // 4. Hermes 자가 기억 넛지 (Autonomous Preference & Rule Persistence):

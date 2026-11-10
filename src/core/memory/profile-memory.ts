@@ -10,6 +10,7 @@ import logger from '../../infra/log';
 import PATHS from '../../infra/paths';
 import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils';
 import { escapeXml } from '../../protocol/parser';
+import { calculateRelationshipTier } from '../profile/profile-utils';
 
 export interface ProfileEpisode {
   timestamp: string;
@@ -275,10 +276,7 @@ export class ProfileMemoryManager {
     if (typeof delta.affinityDelta === 'number') {
       const currentAffinity = typeof record.relational.affinity === 'number' ? record.relational.affinity : 0;
       record.relational.affinity = Math.max(0, Math.min(100, currentAffinity + delta.affinityDelta));
-      try {
-        const { characterMemoryService } = require('../../modules/character');
-        record.relational.tier = characterMemoryService.calculateTier(record.relational.affinity);
-      } catch (_) {}
+      record.relational.tier = calculateRelationshipTier(record.relational.affinity);
     }
     if (delta.mood) {
       record.relational.mood = delta.mood.slice(0, 50);

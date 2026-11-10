@@ -11,6 +11,8 @@ export const TOKENS = {
   BrainEngine: 'BrainEngine',
   BrainRunner: 'BrainRunner',
   AssistantEngine: 'AssistantEngine',
+  CharacterModule: 'CharacterModule',
+  ChronicleModule: 'ChronicleModule',
   CommandRegistry: 'CommandRegistry',
   EventBus: 'EventBus',
   AgentBackend: 'AgentBackend',
@@ -64,6 +66,12 @@ export class ServiceContainer {
       const defaultAssistant = require('../modules/tasks').default || require('../modules/tasks');
       const { AssistantEngine } = require('../modules/tasks');
       return AssistantEngine ? AssistantEngine.getInstance() : defaultAssistant;
+    });
+    this.registerSingleton(TOKENS.CharacterModule, () => {
+      return require('../modules/character');
+    });
+    this.registerSingleton(TOKENS.ChronicleModule, () => {
+      return require('../modules/chronicle');
     });
     this.registerSingleton(TOKENS.AgentBackend, () => {
       const { AgentBackend } = require('../server/agent-backend');

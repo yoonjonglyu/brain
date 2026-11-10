@@ -4,6 +4,7 @@
 import type { RelationalState, RelationshipTier, TurnEvaluationContext, CharacterMood } from './types';
 import activeMemoryEvaluator from './active-evaluator';
 import profileMemory from '../../core/memory/profile-memory';
+import { calculateRelationshipTier } from '../../core/profile/profile-utils';
 
 export class CharacterMemoryService {
   private static instance: CharacterMemoryService | null = null;
@@ -19,16 +20,7 @@ export class CharacterMemoryService {
    * Calculates relationship tier based on affinity score (0 ~ 100)
    */
   public calculateTier(affinity: number): RelationshipTier {
-    if (affinity >= 80) {
-      return { level: 4, title: '둘도 없는 유대' };
-    }
-    if (affinity >= 50) {
-      return { level: 3, title: '신뢰하는 동반자' };
-    }
-    if (affinity >= 25) {
-      return { level: 2, title: '친근한 사이' };
-    }
-    return { level: 1, title: '서먹한 사이' };
+    return calculateRelationshipTier(affinity);
   }
 
   /**

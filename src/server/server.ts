@@ -18,7 +18,7 @@ import contextManager from '../core/context/context';
 import budgetManager from '../core/context/budget';
 import modelManager from '../models';
 import assistant from '../modules/tasks';
-import { resolveHistoryLimit } from '../modules/character';
+import { resolveHistoryLimit } from '../core/profile/profile-utils';
 import agentBackend from './agent-backend';
 
 export class BrainServer {

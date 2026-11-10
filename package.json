@@ -52,7 +52,7 @@
     "start": "tsx index.ts",
     "serve": "tsx src/server.ts",
     "web": "tsx src/server.ts",
-    "test": "tsx tests/test_harness_v2.js",
+    "test": "tsx scripts/run_all_tests.ts",
     "gateway": "tsx src/gateway.ts",
     "gateway:start": "tsx scripts/run_gateway.js start",
     "gateway:stop": "tsx scripts/run_gateway.js stop",

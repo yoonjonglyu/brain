@@ -208,17 +208,11 @@ async function testPriority3SubagentWorktreeIsolation() {
     try {
       execFileSync('git', ['branch', '-D', wtInfo2.branch], { cwd: repoRoot, stdio: 'ignore' });
     } catch {}
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        if (fs.existsSync(wtInfo2.path)) {
-          fs.rmSync(wtInfo2.path, { recursive: true, force: true });
-        }
-        break;
-      } catch {
-        const start = Date.now();
-        while (Date.now() - start < 100) {}
+    try {
+      if (fs.existsSync(wtInfo2.path)) {
+        fs.rmSync(wtInfo2.path, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       }
-    }
+    } catch {}
     try {
       const wtParent = path.dirname(wtInfo2.path);
       if (fs.existsSync(wtParent)) {
