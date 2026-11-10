@@ -38,6 +38,9 @@ export interface SessionContext {
 export interface AgentProfile {
   profileId: string;
   name: string;
+  aliases?: string[];
+  priority?: number;
+  isDefault?: boolean;
   role?: string; // legacy alias for profileId
   instruction?: string;
   context?: string;

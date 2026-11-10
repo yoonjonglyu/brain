@@ -7,20 +7,17 @@ import logger from '../../infra/log';
 import PATHS from '../../infra/paths';
 import type { AgentProfile, Session } from 'types';
 
-export const ROLE_ALIASES: Record<string, string> = {
-  coder: 'developer',
-  manager: 'architect',
-  tester: 'reviewer',
-  designer: 'architect',
-};
+export const ROLE_ALIASES: Record<string, string> = {};
 
 export class ProfileOrchestrator {
   public profilesDir: string;
   public profilesCache: Map<string, AgentProfile>;
+  public roleAliases: Map<string, string>;
 
   constructor() {
     this.profilesDir = PATHS.profiles;
     this.profilesCache = new Map<string, AgentProfile>();
+    this.roleAliases = new Map<string, string>();
     this.init();
   }
 
@@ -33,6 +30,11 @@ export class ProfileOrchestrator {
 
   reloadProfiles(): void {
     this.profilesCache.clear();
+    this.roleAliases.clear();
+    for (const key of Object.keys(ROLE_ALIASES)) {
+      delete ROLE_ALIASES[key];
+    }
+
     const dirsToScan: string[] = [];
     const userProfilesDir = path.join(PATHS.userHome, 'profiles');
     if (userProfilesDir !== this.profilesDir && fs.existsSync(userProfilesDir)) {
@@ -50,31 +52,47 @@ export class ProfileOrchestrator {
             const profile: AgentProfile = JSON.parse(raw);
             const id = profile.profileId || file.replace('.json', '');
             this.profilesCache.set(id, profile);
+
+            // Manifest-driven role aliases registration
+            if (Array.isArray(profile.aliases)) {
+              for (const alias of profile.aliases) {
+                const lower = alias.toLowerCase();
+                this.roleAliases.set(lower, id);
+                ROLE_ALIASES[lower] = id;
+              }
+            }
           } catch (err: any) {
             logger.warn(`[ProfileOrchestrator] Failed to load profile [${file}]: ${err.message}`);
           }
         }
       }
     }
-    logger.info(`[ProfileOrchestrator] Loaded ${this.profilesCache.size} agent profiles: [${Array.from(this.profilesCache.keys()).join(', ')}]`);
+    logger.info(`[ProfileOrchestrator] Loaded ${this.profilesCache.size} agent profiles: [${Array.from(this.profilesCache.keys()).join(', ')}] with ${this.roleAliases.size} aliases`);
+  }
+
+  getDefaultProfileId(): string {
+    for (const profile of this.profilesCache.values()) {
+      if (profile.isDefault) {
+        return profile.profileId;
+      }
+    }
+    return this.listProfiles()[0]?.profileId || 'developer';
   }
 
   listProfiles(): AgentProfile[] {
     const list = Array.from(this.profilesCache.values());
-    const canonicalOrder = ['architect', 'chat', 'developer', 'game-developer', 'reviewer'];
     return list.sort((a, b) => {
-      const idxA = canonicalOrder.indexOf(a.profileId);
-      const idxB = canonicalOrder.indexOf(b.profileId);
-      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-      if (idxA !== -1) return -1;
-      if (idxB !== -1) return 1;
+      const pA = a.priority ?? 999;
+      const pB = b.priority ?? 999;
+      if (pA !== pB) return pA - pB;
       return a.profileId.localeCompare(b.profileId);
     });
   }
 
   getProfile(profileId: string): AgentProfile | null {
     if (!profileId) return null;
-    const resolvedId = ROLE_ALIASES[profileId] || profileId;
+    const lower = profileId.toLowerCase();
+    const resolvedId = this.roleAliases.get(lower) || ROLE_ALIASES[profileId] || profileId;
 
     if (!this.profilesCache.has(resolvedId)) {
       this.reloadProfiles();
@@ -86,8 +104,10 @@ export class ProfileOrchestrator {
    * 세션에 에이전트 프로파일을 바인딩합니다.
    */
   bindProfile(session: Session, profileId: string): Session {
-    const targetId = ROLE_ALIASES[profileId] || profileId;
-    const profile = this.getProfile(targetId) || this.getProfile('developer');
+    const lower = profileId ? profileId.toLowerCase() : '';
+    const targetId = this.roleAliases.get(lower) || ROLE_ALIASES[profileId] || profileId;
+    const defaultId = this.getDefaultProfileId();
+    const profile = this.getProfile(targetId) || this.getProfile(defaultId);
     if (!profile) {
       throw new Error(`Profile [${profileId}] not found in registry.`);
     }

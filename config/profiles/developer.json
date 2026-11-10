@@ -1,6 +1,9 @@
 {
   "profileId": "developer",
   "name": "Fullstack Developer Agent",
+  "aliases": ["coder", "dev"],
+  "priority": 1,
+  "isDefault": true,
   "version": "2.0.0",
   "description": "Senior full-stack engineering service combining precise code editing, planning, git workflows, and virtual sandbox execution.",
   "instruction": "You are a senior enterprise software engineer. Write clean, modular, maintainable code following defensive programming practices and preserving existing working code.",
