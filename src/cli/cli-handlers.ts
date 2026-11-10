@@ -1,8 +1,9 @@
-// src/cli-handlers.ts
-import fs from 'fs';
+// src/cli/cli-handlers.ts
+// CommandHandler manages CLI command dispatching, session switching, and UI feedback.
+// Dynamically synchronized with CommandRegistry (Single Source of Truth).
+
 import runner from '../core/execution/runner';
-import modelManager from '../models';
-import contextManager from '../core/context/context';
+import commandRegistry from '../commands';
 
 export interface CommandContext {
   session?: any;
@@ -19,185 +20,84 @@ export interface CommandDefinition {
 }
 
 /**
- * CommandHandler manages the CLI commands, session switching, and UI message display.
- * All core slash command logic delegates to runner.handleSlashCommand (Single Source of Truth).
+ * CommandHandler manages CLI command dispatching, session switching, and UI feedback.
+ * Dynamically synchronized with CommandRegistry (Single Source of Truth).
  */
 export class CommandHandler {
-  public commands: Record<string, CommandDefinition>;
+  public commands: Record<string, CommandDefinition> = {};
 
   constructor() {
-    this.commands = {
-      // 0. Easy Setup & Key
-      '/setup': {
-        description: 'Interactive setup wizard with choice-based options (/setup [1..5])',
-        handler: this._delegateToRunner.bind(this, '/setup'),
-      },
-      '/key': {
-        description: 'Check or set API key with simple option numbers (/key [no|provider] [key])',
-        handler: this._delegateToRunner.bind(this, '/key'),
-      },
-      '/preset': {
-        description: 'Choose and activate recommended AI model presets (/preset [1..6])',
-        handler: this._delegateToRunner.bind(this, '/preset'),
-      },
-      '/pipeline': {
-        description: 'Manage 3-stage (Plan ➡️ Work ➡️ Verify) pipeline (/pipeline [1..4])',
-        handler: (args: string[], ctx: CommandContext) => this._delegateToRunner('/model pipeline ' + (args ? args.join(' ') : ''), args, ctx),
-      },
-      '/specialize': {
-        description: 'Manage task-specialized models for image/coding/math (/specialize [task] [modelId])',
-        handler: (args: string[], ctx: CommandContext) => this._delegateToRunner('/model specialize ' + (args ? args.join(' ') : ''), args, ctx),
-      },
-
-      // 1. Session & Core
-      '/status': {
-        description: 'Show current session status, active model, and memory',
-        handler: this._delegateToRunner.bind(this, '/status'),
-      },
-      '/session': {
-        description: 'Manage sessions (/session [list|sessionId|delete <id>])',
-        handler: this.handleSession.bind(this),
-      },
-      '/plan': {
-        description: 'Toggle strategic multi-step plan mode (/plan [on|off])',
-        handler: this._delegateToRunner.bind(this, '/plan'),
-      },
-      '/clear': {
-        description: 'Clear current session history and memory',
-        handler: this.handleClear.bind(this),
-      },
-      '/compact': {
-        description: 'Compact previous session turns into high-density summary (/compact [keepTurns])',
-        handler: this._delegateToRunner.bind(this, '/compact'),
-      },
-      '/help': {
-        description: 'Show categorized commands menu',
-        handler: this._delegateToRunner.bind(this, '/help'),
-      },
-
-      // 2. Model & Profile
-      '/model': {
-        description: 'Manage models (/model [list|use|add|remove|default|info])',
-        handler: this._delegateToRunner.bind(this, '/model'),
-      },
-      '/profile': {
-        description: 'Manage or switch agent profile (/profile [list|<profileId>])',
-        handler: this._delegateToRunner.bind(this, '/profile'),
-      },
-      '/switch': {
-        description: 'Alias for /profile switch (/switch <profileId>)',
-        handler: this._delegateToRunner.bind(this, '/switch'),
-      },
-
-      // 3. Configuration & API Keys
-      '/config': {
-        description: 'Manage system settings and API keys (/config [list|get|set|key])',
-        handler: this._delegateToRunner.bind(this, '/config'),
-      },
-      '/env': {
-        description: 'Inspect or configure .env environment variables (/env [list|set|unset|init|path])',
-        handler: this._delegateToRunner.bind(this, '/env'),
-      },
-
-      // 4. Memory & Skills
-      '/memory': {
-        description: 'Show persistent project memory (/memory)',
-        handler: this._delegateToRunner.bind(this, '/memory'),
-      },
-      '/memories': {
-        description: 'Alias for /memory',
-        handler: this._delegateToRunner.bind(this, '/memory'),
-      },
-      '/remember': {
-        description: 'Save user preference or rule to long-term memory (/remember <text>)',
-        handler: this._delegateToRunner.bind(this, '/remember'),
-      },
-      '/forget': {
-        description: 'Remove rule or knowledge from long-term memory (/forget <keyword>)',
-        handler: this._delegateToRunner.bind(this, '/forget'),
-      },
-      '/chronicle': {
-        description: 'Inspect or reflect on agent autobiographical journal (/chronicle [reflect])',
-        handler: this._delegateToRunner.bind(this, '/chronicle'),
-      },
-      '/skills': {
-        description: 'Show 7 integrated skills catalog and tools (/skills)',
-        handler: this._delegateToRunner.bind(this, '/skills'),
-      },
-
-      // 5. Autonomous Assistant & Advanced
-      '/tasks': {
-        description: 'List 24/7 assistant background tasks (/tasks [status])',
-        handler: this._delegateToRunner.bind(this, '/tasks'),
-      },
-      '/task': {
-        description: 'Enqueue or manage assistant task (/task <title> | <prompt>)',
-        handler: this._delegateToRunner.bind(this, '/task'),
-      },
-      '/briefing': {
-        description: 'Show recent 24/7 assistant briefing log (/briefing)',
-        handler: this._delegateToRunner.bind(this, '/briefing'),
-      },
-      '/goal': {
-        description: 'Decompose & launch autonomous milestone project (/goal <description>)',
-        handler: this._delegateToRunner.bind(this, '/goal'),
-      },
-      '/project': {
-        description: 'Alias for /goal',
-        handler: this._delegateToRunner.bind(this, '/goal'),
-      },
-      '/harness2': {
-        description: 'Google Research Harness² status & domain library (/harness2)',
-        handler: this._delegateToRunner.bind(this, '/harness2'),
-      },
-      '/approve': {
-        description: 'Approve pending Tier 4 HITL interrupt (/approve [feedback])',
-        handler: this.handleApprove.bind(this),
-      },
-      '/reject': {
-        description: 'Reject pending Tier 4 HITL interrupt (/reject [feedback])',
-        handler: this.handleReject.bind(this),
-      },
-      '/gate': {
-        description: 'Manage Harness deployment gates (/gate [status|list])',
-        handler: this.handleGate.bind(this),
-      },
-
-      // Backward-compat aliases
-      '/persona': {
-        description: 'Legacy alias for /profile and /plan',
-        handler: this._delegateToRunner.bind(this, '/persona'),
-      },
-      '/init': {
-        description: 'Re-initialize session state',
-        handler: this.handleInit.bind(this),
-      },
-    };
+    this._initCommands();
   }
 
-  async handleCommand(input: string, context: CommandContext): Promise<any> {
-    const trimmed = input.trim();
-    const [cmdName, ...args] = trimmed.split(/\s+/);
-    const command = this.commands[cmdName.toLowerCase()];
+  /**
+   * Dynamically build the command map from CommandRegistry
+   */
+  private _initCommands(): void {
+    const registryCommands = commandRegistry.list();
+    for (const cmd of registryCommands) {
+      const def: CommandDefinition = {
+        description: cmd.description,
+        handler: (args: string[], ctx: CommandContext) => this._delegateToRunner(`/${cmd.name}`, args, ctx),
+      };
 
-    if (command) {
-      return await command.handler(args, context);
-    }
-
-    // Runner 슬래시 커맨드 핸들러로 폴백 연동
-    if (context.session) {
-      const runnerRes = await runner.handleSlashCommand(context.session, trimmed);
-      if (runnerRes) {
-        context.ui?.printMessage(runnerRes.output, 'info');
-        return { message: runnerRes.output };
+      this.commands[`/${cmd.name.toLowerCase()}`] = def;
+      if (cmd.aliases) {
+        for (const alias of cmd.aliases) {
+          this.commands[`/${alias.toLowerCase()}`] = {
+            description: `Alias for /${cmd.name} - ${cmd.description}`,
+            handler: (args: string[], ctx: CommandContext) => this._delegateToRunner(`/${alias}`, args, ctx),
+          };
+        }
       }
     }
 
-    context.ui?.printMessage(
-      `Unknown command: ${cmdName}. Type /help for a list of commands.`,
-      'error',
-    );
-    return { message: `Unknown command: ${cmdName}. Type /help for a list of commands.` };
+    // CLI-specific /gate handler overrides (when a live gateway daemon instance is provided)
+    this.commands['/gate'] = {
+      description: 'Manage Harness deployment gates (/gate [list|status <id>|approve <id>|reject <id>|delete <id>])',
+      handler: this.handleGate.bind(this),
+    };
+  }
+
+  async handleCommand(input: string, context: CommandContext = {}): Promise<any> {
+    const trimmed = input.trim();
+    if (!trimmed) return { message: '' };
+
+    const [cmdName, ...args] = trimmed.split(/\s+/);
+    const cleanCmd = cmdName.toLowerCase();
+
+    // 1. Check for specific gateway daemon operation
+    if (cleanCmd === '/gate' && context.gateway) {
+      return this.handleGate(args, context);
+    }
+
+    // 2. Delegate to Runner / CommandRegistry as single source of truth
+    const slashInput = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+    const runnerRes = await runner.handleSlashCommand(context.session, slashInput);
+
+    if (runnerRes) {
+      // If the command switched session (/session <id>), update context.currentSessionId
+      if (cleanCmd === '/session' && args[0] && args[0] !== 'list' && args[0] !== 'delete') {
+        context.currentSessionId = args[0];
+      }
+
+      context.ui?.printMessage(runnerRes.output, 'info');
+      return {
+        session: context.session,
+        currentSessionId: context.currentSessionId,
+        message: runnerRes.output,
+      };
+    }
+
+    // 3. Fallback for custom commands in this.commands map
+    const customDef = this.commands[cleanCmd];
+    if (customDef) {
+      return await customDef.handler(args, context);
+    }
+
+    const notFoundMsg = `Unknown command: ${cmdName}. Type /help for a list of commands.`;
+    context.ui?.printMessage(notFoundMsg, 'error');
+    return { message: notFoundMsg };
   }
 
   // --- Runner 위임 헬퍼 ---
@@ -206,129 +106,26 @@ export class CommandHandler {
     const res = await runner.handleSlashCommand(context.session, fullCmd);
     if (res && res.output) {
       context.ui?.printMessage(res.output, 'info');
-      return { message: res.output };
+      return { message: res.output, session: context.session, currentSessionId: context.currentSessionId };
     }
     return { message: '' };
   }
 
-  // --- CLI 전용 세션 및 HITL 특수 핸들러 ---
-
-  async handleClear(args: string[], { session, stateManager, ui }: CommandContext): Promise<any> {
-    session.history = [];
-    contextManager.reset(session);
-    stateManager.saveSession(session);
-    ui?.printMessage('✨ Context, history, and cache cleared.', 'success');
-    return { message: 'Context, history, and cache cleared.' };
-  }
-
-  async handleInit(args: string[], { ui, session, currentSessionId, stateManager }: CommandContext): Promise<any> {
-    try {
-      session = stateManager.initSession(currentSessionId);
-      contextManager.reset(session);
-      await runner.initialize();
-      stateManager.saveSession(session);
-      ui?.printMessage('✨ Application system initialized successfully.', 'success');
-      return { session, message: 'Application system initialized successfully.' };
-    } catch (error: any) {
-      ui?.printMessage(`System initialization failed: ${error.message}`, 'error');
-      return { message: `System initialization failed: ${error.message}` };
-    }
-  }
-
-  async handleSession(args: string[], { stateManager, ui }: CommandContext): Promise<any> {
-    const [action] = args;
-
-    if (!action) {
-      ui?.printMessage('Usage: /session [list|sessionId|delete <id>]', 'error');
-      return { message: 'Usage: /session [list|sessionId|delete <id>]' };
-    }
-
-    if (action === 'list') {
-      const sessions = stateManager.viewSessions();
-      if (sessions.length > 0) {
-        ui?.printSessions(sessions);
-      } else {
-        ui?.printMessage('No sessions found.', 'info');
-      }
-      return { message: `Available sessions: ${sessions.join(', ')}` };
-    }
-
-    if (action === 'delete') {
-      const id = args[1];
-      if (!id) {
-        ui?.printMessage('Usage: /session delete <id>', 'error');
-        return { message: 'Usage: /session delete <id>' };
-      }
-      if (stateManager.deleteSession(id)) {
-        ui?.printMessage(`Session deleted: ${id}`, 'success');
-        return { message: `Session deleted: ${id}` };
-      } else {
-        ui?.printMessage(`Session not found: ${id}`, 'error');
-        return { message: `Session not found: ${id}` };
-      }
-    }
-
-    const id = action;
-    const session = stateManager.loadSession(id);
-    stateManager.saveSession(session);
-    if (session.context?.activeModel) {
-      modelManager.setActiveModel(session.context.activeModel);
-    }
-    ui?.printMessage(`Switched to session: ${id}`, 'success');
-    return { session, currentSessionId: id, message: `Switched to session: ${id}` };
-  }
-
-  async handleApprove(args: string[], { session, stateManager, ui }: CommandContext): Promise<any> {
-    if (!session.interrupted || !session.interrupted.interruptId) {
-      ui?.printMessage('대기 중인 Tier 4 승인 요청이 없습니다.', 'error');
-      return { message: '대기 중인 Tier 4 승인 요청이 없습니다.' };
-    }
-
-    const interruptId = session.interrupted.interruptId;
-    const feedback = args.join(' ') || 'Approved via CLI';
-    ui?.printMessage(`Resuming execution for interrupt [${interruptId}] with approval...`, 'thinking');
-
-    const result = await runner.resume(session, interruptId, true, feedback);
-    ui?.printExecutionResult({
-      status: result.interrupted ? 'interrupted' : 'completed',
-      output: result.output,
-      stats: result.stats,
-    });
-    return { session, message: result.output };
-  }
-
-  async handleReject(args: string[], { session, stateManager, ui }: CommandContext): Promise<any> {
-    if (!session.interrupted || !session.interrupted.interruptId) {
-      ui?.printMessage('대기 중인 Tier 4 승인 요청이 없습니다.', 'error');
-      return { message: '대기 중인 Tier 4 승인 요청이 없습니다.' };
-    }
-
-    const interruptId = session.interrupted.interruptId;
-    const feedback = args.join(' ') || 'Rejected via CLI';
-    ui?.printMessage(`Resuming execution for interrupt [${interruptId}] with rejection...`, 'thinking');
-
-    const result = await runner.resume(session, interruptId, false, feedback);
-    ui?.printExecutionResult({
-      status: result.interrupted ? 'interrupted' : 'completed',
-      output: result.output,
-      stats: result.stats,
-    });
-    return { session, message: result.output };
-  }
-
+  // --- CLI 전용 Live Gateway 데몬 특수 핸들러 ---
   async handleGate(args: string[], { session, ui, gateway }: CommandContext): Promise<any> {
     const [action, ...rest] = args;
-    if (!gateway && session) {
+    if (!gateway) {
       const fullCmd = args && args.length > 0 ? `/gate ${args.join(' ')}` : '/gate';
       const res = await runner.handleSlashCommand(session, fullCmd);
       if (res && res.output) {
         ui?.printMessage(res.output, 'info');
         return { message: res.output };
       }
+      return { message: '' };
     }
 
     if (!action || action === 'list') {
-      const gates = gateway ? gateway.listGates(rest[0]) : [];
+      const gates = gateway.listGates(rest[0]);
       if (gates.length === 0) {
         ui?.printMessage('No gates found.', 'info');
         return { message: 'No gates found.' };
@@ -344,7 +141,7 @@ export class CommandHandler {
         ui?.printMessage('Usage: /gate status <gateId>', 'error');
         return { message: 'Usage: /gate status <gateId>' };
       }
-      const gate = gateway ? gateway.getGateStatus(gateId) : null;
+      const gate = gateway.getGateStatus(gateId);
       if (!gate) {
         ui?.printMessage(`Gate ${gateId} not found.`, 'error');
         return { message: `Gate ${gateId} not found.` };
@@ -353,7 +150,7 @@ export class CommandHandler {
       return { message: `Gate [${gateId}] Status: ${gate.status}` };
     }
 
-    if (action === 'approve' && gateway) {
+    if (action === 'approve') {
       const gateId = rest[0];
       if (!gateId) return { message: 'Usage: /gate approve <gateId> [comment]' };
       try {
@@ -367,7 +164,7 @@ export class CommandHandler {
       }
     }
 
-    if (action === 'reject' && gateway) {
+    if (action === 'reject') {
       const gateId = rest[0];
       if (!gateId) return { message: 'Usage: /gate reject <gateId> [reason]' };
       try {
@@ -381,7 +178,7 @@ export class CommandHandler {
       }
     }
 
-    if ((action === 'delete' || action === 'del') && gateway) {
+    if (action === 'delete' || action === 'del') {
       const gateId = rest[0];
       if (!gateId) return { message: 'Usage: /gate delete <gateId>' };
       const deleted = gateway.deleteGate(gateId);
@@ -398,4 +195,3 @@ export class CommandHandler {
 const defaultCommandHandler = new CommandHandler();
 export default defaultCommandHandler;
 module.exports = defaultCommandHandler;
-

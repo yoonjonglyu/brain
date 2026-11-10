@@ -414,3 +414,25 @@ export const helpHandler: SlashCommandHandler = {
   },
 };
 
+export const initHandler: SlashCommandHandler = {
+  name: 'init',
+  description: '세션 상태 및 컨텍스트 캐시 재초기화 (/init)',
+  category: 'system',
+  async execute(_args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const stateManager = require('../infra/state').default || require('../infra/state');
+    const sid = ctx.session?.sessionId || 'default';
+    const newSession = stateManager.initSession(sid);
+    contextManager.reset(newSession);
+    if (ctx.session) {
+      Object.assign(ctx.session, newSession);
+    }
+    stateManager.saveSession(newSession);
+    return {
+      output: '✨ Application session state initialized successfully.',
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  },
+};
+
+

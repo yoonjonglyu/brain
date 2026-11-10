@@ -9,16 +9,22 @@ const handlers = require('../src/cli/cli-handlers');
 const runner = require('../src/core/execution/runner');
 const stateManager = require('../src/infra/state');
 
+let serverInstance = null;
+
 function fetchJson(url, options = {}) {
   return new Promise((resolve, reject) => {
     const parsed = new URL(url);
+    const headers = { ...(options.headers || {}) };
+    if (serverInstance && serverInstance.serverToken && !headers['x-brain-token'] && !headers['authorization']) {
+      headers['x-brain-token'] = serverInstance.serverToken;
+    }
     const req = http.request(
       {
         hostname: parsed.hostname,
         port: parsed.port,
         path: parsed.pathname + parsed.search,
         method: options.method || 'GET',
-        headers: options.headers || {},
+        headers,
       },
       (res) => {
         let body = '';
@@ -94,6 +100,7 @@ async function run() {
   console.log('\n🌐 2. Testing Web Gateway Server & API Endpoints...');
   const TEST_PORT = 49210;
   const server = new BrainServer(TEST_PORT);
+  serverInstance = server;
   await server.start();
 
   try {

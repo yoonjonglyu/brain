@@ -3,10 +3,10 @@
 import { commandRegistry } from './registry';
 import { workspaceCommand } from './workspace';
 import { compactCommand } from './compact';
-import { setupHandler, envHandler, configHandler, clearHandler, helpHandler } from './system';
+import { setupHandler, envHandler, configHandler, clearHandler, helpHandler, initHandler } from './system';
 import { doctorHandler } from './doctor';
-import { keyHandler, modelHandler } from './model';
-import { profileHandler, statusHandler, planHandler, sceneHandler, personaHandler, rewindHandler } from './session';
+import { keyHandler, modelHandler, pipelineHandler, specializeHandler } from './model';
+import { profileHandler, statusHandler, planHandler, sceneHandler, personaHandler, rewindHandler, sessionHandler } from './session';
 import { approveHandler, tasksHandler, taskHandler, briefingHandler, cronHandler, goalHandler } from './task';
 import { memoryHandler, rememberHandler, forgetHandler, chronicleHandler } from './memory';
 import { skillsHandler } from './skill';
@@ -17,6 +17,7 @@ const builtInCommands = [
   workspaceCommand,
   compactCommand,
   setupHandler,
+  initHandler,
   envHandler,
   doctorHandler,
   configHandler,
@@ -24,7 +25,10 @@ const builtInCommands = [
   helpHandler,
   keyHandler,
   modelHandler,
+  pipelineHandler,
+  specializeHandler,
   profileHandler,
+  sessionHandler,
   statusHandler,
   planHandler,
   sceneHandler,

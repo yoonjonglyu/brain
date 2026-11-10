@@ -310,3 +310,22 @@ export const modelHandler: SlashCommandHandler = {
   },
 };
 
+export const pipelineHandler: SlashCommandHandler = {
+  name: 'pipeline',
+  description: '3단계 협업 파이프라인(Plan ➡️ Work ➡️ Verify) 관리 (/pipeline [1..4])',
+  category: 'model',
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    return modelHandler.execute(['pipeline', ...args], ctx);
+  },
+};
+
+export const specializeHandler: SlashCommandHandler = {
+  name: 'specialize',
+  description: '작업 특화 모델(Vision/Coding/Math) 설정 (/specialize [task] [modelId])',
+  category: 'model',
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    return modelHandler.execute(['specialize', ...args], ctx);
+  },
+};
+
+

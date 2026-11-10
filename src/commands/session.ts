@@ -250,4 +250,61 @@ export const rewindHandler: SlashCommandHandler = {
   },
 };
 
+export const sessionHandler: SlashCommandHandler = {
+  name: 'session',
+  description: '세션 관리 및 전환 (/session [list|<sessionId>|delete <id>])',
+  category: 'session',
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    const action = args[0];
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const stateManager = require('../infra/state').default || require('../infra/state');
+
+    if (!action || action === 'list') {
+      const sessions = stateManager.viewSessions();
+      if (sessions.length > 0) {
+        return {
+          output: `=== 📁 세션 목록 (Available Sessions: ${sessions.length}) ===\n` +
+            sessions.map((s: string) => `• ${s}`).join('\n') +
+            `\n\n👉 세션 전환: /session <id>\n👉 세션 삭제: /session delete <id>`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      return { output: '등록된 세션이 없습니다 (No sessions found).', stats: { apiCalls: 0, tokens: 0 } };
+    }
+
+    if (action === 'delete') {
+      const id = args[1];
+      if (!id) {
+        return { output: '사용법: /session delete <id>', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      if (stateManager.deleteSession(id)) {
+        return { output: `✨ 세션이 삭제되었습니다: ${id}`, stats: { apiCalls: 0, tokens: 0 } };
+      } else {
+        return { output: `❌ 세션을 찾을 수 없습니다: ${id}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+    }
+
+    const id = action;
+    try {
+      const loaded = stateManager.loadSession(id);
+      stateManager.saveSession(loaded);
+      if (loaded.context?.activeModel) {
+        modelManager.setActiveModel(loaded.context.activeModel);
+      }
+      if (ctx.session) {
+        Object.assign(ctx.session, loaded);
+      }
+      return {
+        output: `🔄 세션이 '${id}'(으)로 전환되었습니다.`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    } catch (err: any) {
+      return {
+        output: `❌ 세션 전환 실패: ${err.message}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+  },
+};
+
 

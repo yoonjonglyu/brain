@@ -13,6 +13,7 @@ import budgetManager from '../core/context/budget';
 import PATHS from '../infra/paths';
 import ui from './ui';
 import handlers from './cli-handlers';
+import commandRegistry from '../commands';
 import HarnessGateway from '../gateway/index';
 import { ensureBrainHomeInitialized } from '../infra/bootstrap';
 import { PACKAGE_VERSION } from '../infra/version';
@@ -175,12 +176,15 @@ Subcommands:
         'init', 'env', 'dotenv',
         'serve', 'web', 'gateway', 'setup', 'doctor', 'diagnostics',
         'help', '--help', '-h', 'version', '--version', '-v',
-        'config', 'model', 'preset', 'pipeline', 'key',
-        'profile', 'switch', 'status', 'plan', 'tasks', 'task',
-        'cron', 'briefing', 'memory', 'remember', 'forget', 'chronicle',
-        'skills', 'skill-install', 'skill-uninstall', 'logs', 'data', 'harness2', 'gate',
-        'clear', 'workspace', 'compact'
       ]);
+      for (const cmd of commandRegistry.list()) {
+        knownSubcommands.add(cmd.name.toLowerCase());
+        if (cmd.aliases) {
+          for (const alias of cmd.aliases) {
+            knownSubcommands.add(alias.toLowerCase());
+          }
+        }
+      }
       const firstArg = args[0].toLowerCase();
       if (!knownSubcommands.has(firstArg) && !firstArg.startsWith('/') && !firstArg.startsWith('-')) {
         promptText = args.join(' ').trim();
