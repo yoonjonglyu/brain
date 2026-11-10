@@ -3,6 +3,10 @@ import fs from 'fs';
 import path from 'path';
 import PATHS from '../infra/paths';
 
+export * from './policies';
+export * from './path-guard';
+export * from './shell-guard';
+
 export class GuardrailManager {
   public baseDir: string;
 

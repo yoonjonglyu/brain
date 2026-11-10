@@ -6,6 +6,9 @@ import path from 'path';
 import fs from 'fs';
 import logger from '../infra/log';
 import PATHS from '../infra/paths';
+import { PathSecurityPolicy, createDefaultPathSecurityPolicy } from './policies/path-policy';
+
+export * from './policies/path-policy';
 
 export class PathSecurityError extends Error {
   public attemptedPath: string;
@@ -42,53 +45,27 @@ export class PathGuard {
 
   public defaultRoot: string;
   public systemFolders: string[];
+  public policy: PathSecurityPolicy;
   private _workspaceRoot: string | null = null;
 
-  constructor() {
+  constructor(policy: PathSecurityPolicy = createDefaultPathSecurityPolicy()) {
     this.defaultRoot = PATHS.root;
-    this.systemFolders = this._buildSystemFolderList();
+    this.policy = policy;
+    this.systemFolders = [...policy.systemFolders];
+  }
+
+  setPolicy(newPolicy: Partial<PathSecurityPolicy>): void {
+    this.policy = { ...this.policy, ...newPolicy };
+    if (newPolicy.systemFolders) {
+      this.systemFolders = [...newPolicy.systemFolders];
+    }
   }
 
   /**
-   * OS 시스템 폴더 및 민감 자격증명 디렉터리 목록 구성
+   * OS 시스템 폴더 및 민감 자격증명 디렉터리 목록 구성 (하위 호환성)
    */
   _buildSystemFolderList(): string[] {
-    const list: string[] = [];
-
-    // 1. Windows OS 핵심 디렉터리 (크로스 플랫폼 일관성을 위해 상시 포함)
-    const systemRoot = process.env.SystemRoot || process.env.windir || 'C:\\Windows';
-    const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
-    const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
-    const programData = process.env.ProgramData || 'C:\\ProgramData';
-
-    list.push(
-      systemRoot.toLowerCase().replace(/\\/g, '/'),
-      programFiles.toLowerCase().replace(/\\/g, '/'),
-      programFilesX86.toLowerCase().replace(/\\/g, '/'),
-      programData.toLowerCase().replace(/\\/g, '/'),
-      'c:/windows',
-      'c:/program files',
-      'c:/program files (x86)',
-      'c:/programdata',
-      'c:/recovery'
-    );
-
-    // 2. POSIX / 공통 시스템 루트
-    list.push(
-      '/etc',
-      '/boot',
-      '/sys',
-      '/proc',
-      '/dev',
-      '/root',
-      '/usr/bin',
-      '/usr/sbin',
-      '/sbin',
-      '/bin',
-      '/var/run'
-    );
-
-    return list;
+    return this.policy ? this.policy.systemFolders : createDefaultPathSecurityPolicy().systemFolders;
   }
 
   getWorkspaceRoot(): string {
@@ -151,8 +128,7 @@ export class PathGuard {
     }
 
     // 2. 임의의 드라이브에 위치한 Windows/System32/Recovery/Volume Information/Program Files 검사
-    const dangerousPatternRegex = /^[A-Za-z]:\/(windows|winnt|program files|program files \(x86\)|programdata|\$recycle\.bin|system volume information|recovery|boot)($|\/)/i;
-    if (dangerousPatternRegex.test(norm)) {
+    if (this.policy.dangerousPartitionPattern.test(norm)) {
       return {
         isSystem: true,
         reason: `Access to critical OS system directory partition area is strictly prohibited: [${fullPath}].`,
@@ -160,10 +136,9 @@ export class PathGuard {
     }
 
     // 3. 민감 자격증명 폴더 차단 (.ssh, .aws 등)
-    const sensitiveBasenames = ['.ssh', '.aws', '.gnupg', '.azure', '.kube'];
     const parts = norm.split('/');
     for (const part of parts) {
-      if (sensitiveBasenames.includes(part)) {
+      if (this.policy.sensitiveVaultFolders.includes(part)) {
         return {
           isSystem: true,
           reason: `Access to credential vault [${part}] is strictly prohibited for security compliance.`,
@@ -205,10 +180,8 @@ export class PathGuard {
     }
 
     // 3. 개인키 및 인증서 파일 보호
-    const sensitiveExts = ['.pem', '.key', '.pfx', '.p12'];
-    const sensitiveNames = ['id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519'];
     const ext = path.extname(basename);
-    if (sensitiveExts.includes(ext) || sensitiveNames.includes(basename)) {
+    if (this.policy.sensitiveFileExtensions.includes(ext) || this.policy.sensitiveKeyNames.includes(basename)) {
       return {
         isProtected: true,
         reason: `Access to private key or cryptographic certificate [${basename}] is strictly prohibited.`,
