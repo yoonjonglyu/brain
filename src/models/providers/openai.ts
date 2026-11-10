@@ -65,6 +65,7 @@ export class OpenAIProvider {
 }
 
 (OpenAIProvider as any).default = OpenAIProvider;
+(OpenAIProvider as any).OpenAIProvider = OpenAIProvider;
 export default OpenAIProvider;
 module.exports = OpenAIProvider;
 

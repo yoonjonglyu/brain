@@ -127,6 +127,7 @@ export class GoogleProvider {
 }
 
 (GoogleProvider as any).default = GoogleProvider;
+(GoogleProvider as any).GoogleProvider = GoogleProvider;
 export default GoogleProvider;
 module.exports = GoogleProvider;
 

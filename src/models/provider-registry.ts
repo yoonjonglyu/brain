@@ -2,9 +2,13 @@
 // Enterprise Model Provider Service Provider Interface (SPI) & Static Registry
 
 import { Registry } from '../kernel/registry';
-import { GoogleProvider } from './providers/google';
-import { NvidiaProvider } from './providers/nvidia';
-import { OpenAIProvider } from './providers/openai';
+import GoogleProviderMod from './providers/google';
+import NvidiaProviderMod from './providers/nvidia';
+import OpenAIProviderMod from './providers/openai';
+
+const GoogleProvider = (GoogleProviderMod as any).default || (GoogleProviderMod as any).GoogleProvider || GoogleProviderMod;
+const NvidiaProvider = (NvidiaProviderMod as any).default || (NvidiaProviderMod as any).NvidiaProvider || NvidiaProviderMod;
+const OpenAIProvider = (OpenAIProviderMod as any).default || (OpenAIProviderMod as any).OpenAIProvider || OpenAIProviderMod;
 
 export type ModelProviderFactory = (config: Record<string, any>) => any;
 

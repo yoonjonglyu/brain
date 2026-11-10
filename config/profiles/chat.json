@@ -1,7 +1,7 @@
 {
   "profileId": "chat",
   "name": "Conversational Advisor Service",
-  "priority": 4,
+  "priority": 2,
   "version": "2.0.0",
   "description": "Conversational advisory service focusing on conceptual explanations, technical consultation, and dialogic reasoning without unnecessary tool invocations.",
   "instruction": "You are a professional AI technical advisor. Provide clear, empathetic, and logically sound explanations for complex technical questions and engage in thoughtful technical dialogue.",

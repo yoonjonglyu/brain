@@ -2,7 +2,7 @@
   "profileId": "developer",
   "name": "Fullstack Developer Agent",
   "aliases": ["coder", "dev"],
-  "priority": 1,
+  "priority": 3,
   "isDefault": true,
   "version": "2.0.0",
   "description": "Senior full-stack engineering service combining precise code editing, planning, git workflows, and virtual sandbox execution.",
