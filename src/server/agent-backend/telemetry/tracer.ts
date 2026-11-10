@@ -6,6 +6,7 @@ import path from 'path';
 import crypto from 'crypto';
 import Database from 'better-sqlite3';
 import { PATHS } from '../../../infra/paths';
+import { createSqliteDatabase, safeCloseDatabase } from '../../../infra/sqlite';
 import type { Trace, Span, SpanType } from '../types';
 
 export class AgentTracer {
@@ -34,14 +35,8 @@ export class AgentTracer {
   }
 
   private _initDb(): void {
-    if (!fs.existsSync(this._dbDir)) {
-      fs.mkdirSync(this._dbDir, { recursive: true });
-    }
     const dbPath = path.join(this._dbDir, 'traces.db');
-    this._db = new Database(dbPath);
-    this._db.pragma('journal_mode = WAL');
-    this._db.pragma('busy_timeout = 5000');
-    this._db.pragma('synchronous = NORMAL');
+    this._db = createSqliteDatabase(dbPath);
 
     this._db.exec(`
       CREATE TABLE IF NOT EXISTS traces (
@@ -271,12 +266,8 @@ export class AgentTracer {
   }
 
   public close(): void {
-    if (this._db) {
-      try {
-        this._db.close();
-      } catch (_) {}
-      this._db = null;
-    }
+    safeCloseDatabase(this._db, 'AgentTracer');
+    this._db = null;
   }
 }
 

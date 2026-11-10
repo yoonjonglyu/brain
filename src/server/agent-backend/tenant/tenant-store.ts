@@ -6,6 +6,7 @@ import path from 'path';
 import crypto from 'crypto';
 import Database from 'better-sqlite3';
 import { PATHS } from '../../../infra/paths';
+import { createSqliteDatabase, safeCloseDatabase } from '../../../infra/sqlite';
 import type { Tenant, ApiKeyRecord, TenantTier } from '../types';
 
 export class TenantStore {
@@ -36,14 +37,8 @@ export class TenantStore {
   }
 
   private _initDb(): void {
-    if (!fs.existsSync(this._dbDir)) {
-      fs.mkdirSync(this._dbDir, { recursive: true });
-    }
     const dbPath = path.join(this._dbDir, 'tenants.db');
-    this._db = new Database(dbPath);
-    this._db.pragma('journal_mode = WAL');
-    this._db.pragma('busy_timeout = 5000');
-    this._db.pragma('synchronous = NORMAL');
+    this._db = createSqliteDatabase(dbPath);
 
     this._db.exec(`
       CREATE TABLE IF NOT EXISTS tenants (
@@ -278,12 +273,8 @@ export class TenantStore {
   }
 
   public close(): void {
-    if (this._db) {
-      try {
-        this._db.close();
-      } catch (_) {}
-      this._db = null;
-    }
+    safeCloseDatabase(this._db, 'TenantStore');
+    this._db = null;
   }
 }
 

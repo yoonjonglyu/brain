@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
 import { PATHS } from '../../infra/paths';
+import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite';
 import type { ChronicleEpisode, AgentChronicleData, ReflectionInput } from './types';
 
 export type { ChronicleEpisode, AgentChronicleData, ReflectionInput };
@@ -13,7 +14,7 @@ export class AgentChronicleManager {
   get filePath(): string { return this._customPath || PATHS.agentChronicle || path.join(PATHS.data, 'agent', 'chronicle.json'); }
   set filePath(newPath: string) {
     if (this._db) {
-      try { this._db.close(); } catch (_) {}
+      safeCloseDatabase(this._db, 'AgentChronicle');
       this._db = null;
     }
     this._customPath = newPath;
@@ -38,15 +39,11 @@ export class AgentChronicleManager {
   }
 
   private _initDb(): void {
-    this.ensureDir();
     const dbPath = this.filePath.endsWith('.json')
       ? this.filePath.replace(/\.json$/, '.db')
       : path.join(path.dirname(this.filePath), 'chronicle.db');
 
-    this._db = new Database(dbPath);
-    this._db.pragma('journal_mode = WAL');
-    this._db.pragma('busy_timeout = 5000');
-    this._db.pragma('synchronous = NORMAL');
+    this._db = createSqliteDatabase(dbPath);
 
     this._db.exec(`
       CREATE TABLE IF NOT EXISTS chronicle_episodes (

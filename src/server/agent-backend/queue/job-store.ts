@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
 import { PATHS } from '../../../infra/paths';
+import { createSqliteDatabase, safeCloseDatabase } from '../../../infra/sqlite';
 import type { AgentJob, JobStatus, JobProgress, JobResult, JobInterrupt } from '../types';
 
 export class JobStore {
@@ -32,14 +33,8 @@ export class JobStore {
   }
 
   private _initDb(): void {
-    if (!fs.existsSync(this._dbDir)) {
-      fs.mkdirSync(this._dbDir, { recursive: true });
-    }
     const dbPath = path.join(this._dbDir, 'agent_jobs.db');
-    this._db = new Database(dbPath);
-    this._db.pragma('journal_mode = WAL');
-    this._db.pragma('busy_timeout = 5000');
-    this._db.pragma('synchronous = NORMAL');
+    this._db = createSqliteDatabase(dbPath);
 
     this._db.exec(`
       CREATE TABLE IF NOT EXISTS agent_jobs (
@@ -153,12 +148,8 @@ export class JobStore {
   }
 
   public close(): void {
-    if (this._db) {
-      try {
-        this._db.close();
-      } catch (_) {}
-      this._db = null;
-    }
+    safeCloseDatabase(this._db, 'JobStore');
+    this._db = null;
   }
 }
 

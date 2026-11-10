@@ -5,6 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
+import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite';
 import logger from '../../infra/log';
 import config from '../../infra/config';
 import PATHS from '../../infra/paths';
@@ -66,7 +67,7 @@ export class DomainLibrary {
   get storageDir(): string { return this._customStorageDir || PATHS.domainLibrary; }
   set storageDir(dir: string) {
     if (this._db) {
-      try { this._db.close(); } catch (_) {}
+      safeCloseDatabase(this._db, 'DomainLibrary');
       this._db = null;
     }
     this._customStorageDir = dir;
@@ -88,12 +89,8 @@ export class DomainLibrary {
   }
 
   private _initDb(): void {
-    ensureDir(this.storageDir);
     const dbPath = path.join(this.storageDir, 'domain_library.db');
-    this._db = new Database(dbPath);
-    this._db.pragma('journal_mode = WAL');
-    this._db.pragma('busy_timeout = 5000');
-    this._db.pragma('synchronous = NORMAL');
+    this._db = createSqliteDatabase(dbPath);
 
     this._db.exec(`
       CREATE TABLE IF NOT EXISTS domains (
@@ -105,10 +102,8 @@ export class DomainLibrary {
   }
 
   close(): void {
-    if (this._db) {
-      try { this._db.close(); } catch (_) {}
-      this._db = null;
-    }
+    safeCloseDatabase(this._db, 'DomainLibrary');
+    this._db = null;
   }
 
   ensureDirExists(): void {

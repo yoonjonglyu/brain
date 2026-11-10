@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import PATHS from './paths';
 import logger, { LogEntry } from './log';
+import { createSqliteDatabase, safeCloseDatabase } from './sqlite';
 
 export interface StorageDirectoryStats {
   path: string;
@@ -200,20 +201,18 @@ export class DataManager {
     // 1. SQLite sessions.db 정리 (파일이 존재하는 경우에만 열어 즉시 닫음)
     const dbPath = path.join(this.sessionsDir, 'sessions.db');
     if (fs.existsSync(dbPath)) {
+      let db: any = null;
       try {
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const Database = require('better-sqlite3');
-        const db = new Database(dbPath);
-        try {
-          const info = db.prepare('DELETE FROM sessions WHERE updated_at < ?').run(cutoffIso);
-          if (info.changes > 0) {
-            deletedFiles += info.changes;
-            freedBytes += info.changes * 2048;
-          }
-        } finally {
-          db.close();
+        db = createSqliteDatabase(dbPath);
+        const info = db.prepare('DELETE FROM sessions WHERE updated_at < ?').run(cutoffIso);
+        if (info.changes > 0) {
+          deletedFiles += info.changes;
+          freedBytes += info.changes * 2048;
         }
-      } catch (_) {}
+      } catch (_) {
+      } finally {
+        safeCloseDatabase(db, 'DataManager');
+      }
     }
 
     // 2. 레거시 JSON 세션 파일 정리

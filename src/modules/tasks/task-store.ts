@@ -5,6 +5,7 @@
 import path from 'path';
 import fs from 'fs';
 import Database from 'better-sqlite3';
+import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite';
 import PATHS from '../../infra/paths';
 import logger from '../../infra/log';
 import { ensureDir } from '../../infra/fs-utils';
@@ -28,15 +29,7 @@ export class TaskStore {
   }
 
   private _init(): void {
-    const dir = path.dirname(this.dbPath);
-    ensureDir(dir);
-
-    this.db = new Database(this.dbPath);
-    // 멀티 프로세스(CLI, 게이트웨이 데몬, 웹서버) 동시 읽기/쓰기 안전성 보장
-    this.db.pragma('journal_mode = WAL');
-    this.db.pragma('busy_timeout = 5000');
-    this.db.pragma('synchronous = NORMAL');
-
+    this.db = createSqliteDatabase(this.dbPath);
     this._createTables();
     this._migrateFromJsonIfEmpty();
   }
@@ -412,12 +405,8 @@ export class TaskStore {
   }
 
   public close(): void {
-    if (this.db) {
-      try {
-        this.db.close();
-      } catch (_) {}
-      this.db = null;
-    }
+    safeCloseDatabase(this.db, 'TaskStore');
+    this.db = null;
   }
 }
 

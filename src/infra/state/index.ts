@@ -5,6 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
+import { createSqliteDatabase, safeCloseDatabase } from '../sqlite';
 import config from '../config';
 import PATHS from '../paths';
 import logger from '../log';
@@ -30,10 +31,8 @@ export class StateManager {
     return this._stateDir || PATHS.sessions;
   }
   set stateDir(dir: string) {
-    if (this._db) {
-      try { this._db.close(); } catch (_) {}
-      this._db = null;
-    }
+    safeCloseDatabase(this._db, 'StateManager');
+    this._db = null;
     this._stateDir = dir;
   }
 
@@ -60,12 +59,8 @@ export class StateManager {
   }
 
   private _initDb(): void {
-    this.ensureDirExists();
     const dbPath = path.join(this.stateDir, 'sessions.db');
-    this._db = new Database(dbPath);
-    this._db.pragma('journal_mode = WAL');
-    this._db.pragma('busy_timeout = 5000');
-    this._db.pragma('synchronous = NORMAL');
+    this._db = createSqliteDatabase(dbPath);
 
     this._db.exec(`
       CREATE TABLE IF NOT EXISTS sessions (
@@ -130,10 +125,8 @@ export class StateManager {
       clearTimeout(timer);
     }
     this._flushTimers.clear();
-    if (this._db) {
-      try { this._db.close(); } catch (_) {}
-      this._db = null;
-    }
+    safeCloseDatabase(this._db, 'StateManager');
+    this._db = null;
   }
 
   /**

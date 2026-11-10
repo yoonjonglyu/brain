@@ -5,6 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
+import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite';
 import logger from '../../infra/log';
 import PATHS from '../../infra/paths';
 import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils';
@@ -72,10 +73,8 @@ export class ProfileMemoryManager {
     if (this._db && this._db.open) {
       return this._db;
     }
-    this.ensureDirExists();
     const dbPath = path.join(this.storageDir, 'profiles.db');
-    this._db = new Database(dbPath);
-    this._db.pragma('journal_mode = WAL');
+    this._db = createSqliteDatabase(dbPath);
     this._db.exec(`
       CREATE TABLE IF NOT EXISTS profiles (
         profile_id TEXT PRIMARY KEY,
@@ -90,14 +89,8 @@ export class ProfileMemoryManager {
   }
 
   close(): void {
-    if (this._db && this._db.open) {
-      try {
-        this._db.close();
-      } catch (err: any) {
-        logger.debug(`[ProfileMemory] SQLite close notice: ${err.message}`);
-      }
-      this._db = undefined;
-    }
+    safeCloseDatabase(this._db, 'ProfileMemory');
+    this._db = undefined;
   }
 
   private _getFilePath(profileId: string): string {

@@ -5,6 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
+import { createSqliteDatabase, safeCloseDatabase } from '../infra/sqlite';
 import config from '../infra/config';
 
 export interface GateStoreOptions {
@@ -47,10 +48,7 @@ export class GateStore {
 
   private _initDb(): void {
     const dbPath = path.join(this.dataDir, 'gateway.db');
-    this._db = new Database(dbPath);
-    this._db.pragma('journal_mode = WAL');
-    this._db.pragma('busy_timeout = 5000');
-    this._db.pragma('synchronous = NORMAL');
+    this._db = createSqliteDatabase(dbPath);
 
     this._db.exec(`
       CREATE TABLE IF NOT EXISTS gates (
@@ -92,10 +90,8 @@ export class GateStore {
   }
 
   close(): void {
-    if (this._db) {
-      try { this._db.close(); } catch (_) {}
-      this._db = null;
-    }
+    safeCloseDatabase(this._db, 'GateStore');
+    this._db = null;
   }
 
   read(gateId: string): GateRecord {

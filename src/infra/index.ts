@@ -15,3 +15,5 @@ export {
   writeJsonAtomic,
   cloneDeep,
 } from './fs-utils';
+export { createSqliteDatabase, safeCloseDatabase, SqliteDatabase, SqliteOptions } from './sqlite';
+
