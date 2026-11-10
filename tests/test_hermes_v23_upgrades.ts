@@ -204,7 +204,29 @@ async function testPriority3SubagentWorktreeIsolation() {
     // Cleanup the second worktree and branch
     try {
       execFileSync('git', ['worktree', 'remove', '--force', wtInfo2.path], { cwd: repoRoot, stdio: 'ignore' });
+    } catch {}
+    try {
       execFileSync('git', ['branch', '-D', wtInfo2.branch], { cwd: repoRoot, stdio: 'ignore' });
+    } catch {}
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        if (fs.existsSync(wtInfo2.path)) {
+          fs.rmSync(wtInfo2.path, { recursive: true, force: true });
+        }
+        break;
+      } catch {
+        const start = Date.now();
+        while (Date.now() - start < 100) {}
+      }
+    }
+    try {
+      const wtParent = path.dirname(wtInfo2.path);
+      if (fs.existsSync(wtParent)) {
+        const remaining = fs.readdirSync(wtParent);
+        if (remaining.length === 0) {
+          fs.rmdirSync(wtParent);
+        }
+      }
     } catch {}
   }
 }
@@ -215,10 +237,20 @@ async function run() {
     await testPriority2ClarificationTool();
     await testPriority3SubagentWorktreeIsolation();
     console.log('\n🎉 [Success] All 3 Hermes v0.22/v0.23 Architectural Features passed 100% cleanly!\n');
-    process.exit(0);
   } catch (err: any) {
     console.error('\n❌ [Test Failure]:', err.stack || err.message);
     process.exit(1);
+  } finally {
+    try {
+      const scratchSandbox = path.join(repoRoot, '.brain', 'scratch', 'test_sandbox_data');
+      if (fs.existsSync(scratchSandbox)) {
+        fs.rmSync(scratchSandbox, { recursive: true, force: true });
+      }
+      const wtDir = path.join(repoRoot, '.worktrees');
+      if (fs.existsSync(wtDir)) {
+        fs.rmSync(wtDir, { recursive: true, force: true });
+      }
+    } catch (_) {}
   }
 }
 

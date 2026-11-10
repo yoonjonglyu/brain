@@ -88,14 +88,55 @@ const TEST_SUITES = [
 let failedCount = 0;
 const results: Array<{ name: string; status: 'PASS' | 'FAIL'; durationMs: number; error?: string }> = [];
 
-// Cleanup handler
+// Cleanup handler for hermetic sandboxes and temporary test artifacts
 function cleanupSandbox() {
-  try {
-    if (fs.existsSync(SANDBOX_DIR)) {
-      fs.rmSync(SANDBOX_DIR, { recursive: true, force: true });
+  // 1. Clean current suite sandbox with retry
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      if (fs.existsSync(SANDBOX_DIR)) {
+        fs.rmSync(SANDBOX_DIR, { recursive: true, force: true });
+      }
+      break;
+    } catch (_) {
+      const start = Date.now();
+      while (Date.now() - start < 50) {}
     }
-  } catch (_) {}
+  }
+
+  // 2. Clean orphaned test folders in scratch
+  const scratchDir = path.join(PROJECT_ROOT, '.brain', 'scratch');
+  if (fs.existsSync(scratchDir)) {
+    try {
+      const entries = fs.readdirSync(scratchDir);
+      for (const entry of entries) {
+        if (entry.startsWith('test_')) {
+          try {
+            fs.rmSync(path.join(scratchDir, entry), { recursive: true, force: true });
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
+  // 3. Clean test_e2e and orphaned test worktrees if left over
+  const testE2eDir = path.join(PROJECT_ROOT, 'data', 'test_e2e');
+  if (fs.existsSync(testE2eDir)) {
+    try {
+      fs.rmSync(testE2eDir, { recursive: true, force: true });
+    } catch (_) {}
+  }
+
+  // 4. Clean orphaned .worktrees directory
+  const worktreesDir = path.join(PROJECT_ROOT, '.worktrees');
+  if (fs.existsSync(worktreesDir)) {
+    try {
+      fs.rmSync(worktreesDir, { recursive: true, force: true });
+    } catch (_) {}
+  }
 }
+
+// Initial hygiene sweep before running tests
+cleanupSandbox();
 
 process.on('SIGINT', () => {
   cleanupSandbox();

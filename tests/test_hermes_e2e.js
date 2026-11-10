@@ -268,7 +268,6 @@ async function runE2ETests() {
     }
 
     console.log('\n🎉 [Success] All Real Execution E2E Tests passed 100% cleanly!\n');
-    process.exit(0);
   } finally {
     if (fs.existsSync(testDir)) {
       try {

@@ -341,9 +341,17 @@ async function run() {
     tenantStore.close();
     jobStore.close();
     tracer.close();
-    try {
-      fs.rmSync(SANDBOX_DIR, { recursive: true, force: true });
-    } catch (_) {}
+    for (let i = 0; i < 5; i++) {
+      try {
+        if (fs.existsSync(SANDBOX_DIR)) {
+          fs.rmSync(SANDBOX_DIR, { recursive: true, force: true });
+        }
+        break;
+      } catch (_) {
+        const start = Date.now();
+        while (Date.now() - start < 50) {}
+      }
+    }
   }
 
   console.log('\n🎉 ALL 5 Agent Backend & .env Onboarding test suites PASSED!\n');
