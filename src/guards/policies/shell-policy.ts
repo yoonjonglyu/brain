@@ -31,3 +31,4 @@ export const defaultShellSecurityPolicy: ShellSecurityPolicy = {
   ],
   disallowedGitArgs: /\b(-d|-D|-m|-M|--delete|checkout|reset|clean|push|pull|fetch|commit|merge|rebase|stash|rm|mv|apply)\b/i,
 };
+

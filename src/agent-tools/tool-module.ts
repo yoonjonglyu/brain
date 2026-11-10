@@ -40,3 +40,4 @@ export interface RegisteredTool extends SkillManifest {
   argAliases?: Record<string, ArgAliasMap | string[]>;
   contract?: ToolContract;
 }
+
