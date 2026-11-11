@@ -232,11 +232,18 @@ export class WorktreeManager {
           inspection.pruned = true;
           logger.info(`[WorktreeManager] Clean subagent worktree [${info.path}] successfully pruned.`);
         } else {
-          // Fallback: prune worktree metadata and forcefully unlink if possible
+          // Fallback on Windows when git process lock occurs: forcefully unlink directory and prune
+          try {
+            if (fs.existsSync(info.path)) {
+              fs.rmSync(info.path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+            }
+          } catch (_) {}
+
           await runGit(['worktree', 'prune'], info.repoRoot);
+          await runGit(['branch', '-D', info.branch], info.repoRoot);
           if (!fs.existsSync(info.path)) {
-            await runGit(['branch', '-D', info.branch], info.repoRoot);
             inspection.pruned = true;
+            logger.info(`[WorktreeManager] Fallback pruned subagent worktree [${info.path}].`);
           } else {
             logger.warn(`[WorktreeManager] worktree remove returned code ${removeRes.code}: ${removeRes.stderr}`);
           }
