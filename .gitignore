@@ -7,8 +7,7 @@ dist
 *.log
 temp.*
 
-data/*
-!data/system_knowledge/
+data
 .brain/scratch/
 .brain/plans/
 .brain/server.token

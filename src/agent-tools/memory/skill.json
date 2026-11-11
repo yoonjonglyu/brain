@@ -27,7 +27,7 @@
         "type": "object",
         "properties": {
           "query": { "type": "string", "description": "Keyword to search" },
-          "scope": { "type": "string", "enum": ["all", "project", "profile", "domain", "system"], "default": "all" },
+          "scope": { "type": "string", "enum": ["all", "project", "profile", "domain"], "default": "all" },
           "profileId": { "type": "string", "description": "Profile ID" }
         }
       }

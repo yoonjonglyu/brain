@@ -10,13 +10,34 @@ tags: [cron, telegram, scheduler, delivery, notification, script]
 
 This skill documents proven patterns to ensure Hermes cronjobs (`cron` / `task` tools) **reliably deliver messages** to Telegram channels and private chats. It addresses encoding, thread isolation, length limits, and execution routing in headless environments.
 
-## Core Architectural Principles: `no_agent: true` + Explicit `chat_id`
+## Core Architectural Principles: `no_agent: true` + Automatic Secret Injection
+
+> [!IMPORTANT]
+> **Never attempt to read `.env` or secret files to find the Telegram Bot Token.**
+> The Brain delivery engine (`src/modules/tasks/delivery.ts`) already loads `gateway.telegram.botToken` securely from the system config.
+> Simply specify `deliver: 'telegram'` or `deliver: 'telegram:<chat_id>'` in `cron.scheduleCronAsync`. Security guardrails (`path-guard`) strictly forbid reading `.env`.
 
 | Setting | Value | Rationale |
 | :--- | :--- | :--- |
+| `deliver` | `'telegram'` or `'telegram:${CHAT_ID}'` | Automatically binds system bot tokens and dispatches via Telegram without exposing credentials. |
 | `no_agent` | `true` | The script's stdout becomes the **exact message body** without LLM post-processing. Avoids encoding issues (e.g. cp949/utf-8) and prompt hallucinations. |
-| `deliver` | `telegram:${TELEGRAM_CHAT_ID}` | Eliminates dependencies on transient topics or deleted threads. Explicit target prevents broken delivery in background workers. |
 | `script` | `.py` or `.js` file | Uses **deterministic scripts** instead of conversational prompts. Fully reproducible, testable, and debuggable. |
+
+## Tool Call Pattern: Scheduling with `cron.scheduleCronAsync`
+
+When registering a recurring cron job for Telegram notifications, invoke the tool directly:
+
+```xml
+<tool_call>
+  <tool_name>cron.scheduleCronAsync</tool_name>
+  <parameters>
+    <name>daily-briefing</name>
+    <schedule>0 8 * * *</schedule>
+    <prompt>오늘의 주요 일정과 핵심 개발 현황을 명확하게 요약해줘.</prompt>
+    <deliver>telegram</deliver>
+  </parameters>
+</tool_call>
+```
 
 ## Script Authoring Patterns
 

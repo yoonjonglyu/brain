@@ -233,7 +233,7 @@ export function buildHarnessInterceptionXml(breachReason: string, brokenOutput: 
     '  <violated_output>',
     `    ${safeCDATA(truncatedOutput)}`,
     '  </violated_output>',
-    '  <instruction>시스템 보안 또는 프로토콜 지침에 위배되어 차단되었습니다. 사유(&lt;reason&gt;)를 확인하고, 허용된 안전한 방식으로 다시 수행하십시오. 시스템 아키텍처 및 내부 설정 접근 원리는 system.readSystemGuideAsync() 또는 memory.recallAsync(query, \'system\')을 통해 확인할 수 있습니다.</instruction>',
+    '  <instruction>시스템 보안 또는 프로토콜 지침에 위배되어 차단되었습니다. 사유(&lt;reason&gt;)를 확인하고, 허용된 안전한 방식으로 다시 수행하십시오. 관련 도메인 지침은 memory.recallDomainGuidanceAsync(&apos;cron&apos; 또는 &apos;security&apos;)를 통해 확인할 수 있습니다.</instruction>',
     '</system_feedback>',
   ].join('\n');
 }

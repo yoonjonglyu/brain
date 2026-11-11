@@ -313,7 +313,6 @@ export class PromptBook {
 
     // 4.10 Hermes 런타임 채널 및 환경 자각 메타데이터 (텔레그램/CLI 채널 및 기본 알림 타겟 자동 인식)
     let runtimeEnvXml = '';
-    let systemKnowledgeIndexXml = '';
     if ((options.iteration || 0) === 0 && !isChar) {
       const sessId = String(options.session?.sessionId || options.session?.id || 'default');
       const isTelegramSession = sessId.startsWith('telegram-');
@@ -322,16 +321,6 @@ export class PromptBook {
       const defaultDeliver = tgChatId ? `telegram:${tgChatId}` : 'telegram';
       const wsRoot = pathGuard.getWorkspaceRoot();
       runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${channel}" default_deliver="${escapeXml(defaultDeliver)}" workspace_root="${escapeXml(wsRoot)}" />`;
-
-      // 4.11 시스템 지식 인덱스 (On-Demand Architecture Pull: ~15 토큰 초경량 메타데이터)
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const sysKnow = require('../core/knowledge/system-knowledge').default || require('../core/knowledge/system-knowledge');
-        const topics = sysKnow.listTopics().map((t: any) => t.id).join(', ') || 'cron_and_delivery, security_and_secrets, sandbox_and_execution, models_and_routing';
-        systemKnowledgeIndexXml = `  <system_knowledge_index desc="Architecture guides via system.readSystemGuideAsync(topic)">${topics}</system_knowledge_index>`;
-      } catch (_) {
-        systemKnowledgeIndexXml = `  <system_knowledge_index desc="Architecture guides via system.readSystemGuideAsync(topic)">cron_and_delivery, security_and_secrets, sandbox_and_execution, models_and_routing</system_knowledge_index>`;
-      }
     }
 
     // 5. 순수 XML 시스템 및 유저 메시지 빌드
@@ -353,7 +342,6 @@ export class PromptBook {
       domainLessonsXml,
       profileContextXml,
       selfAwarenessXml,
-      systemKnowledgeIndexXml,
       skillCatalogXml,
       inactiveIndexXml,
       '</system>',

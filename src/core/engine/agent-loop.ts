@@ -106,7 +106,7 @@ export class AgentLoop {
               });
             }
             return {
-              output: `⚠️ [보안 가드레일 루프 중단]\n동일하거나 유사한 보안 정책 위반이 연속(${consecutiveGuardrailBreaches}회) 발생하여 무한 피드백 루프 방지를 위해 실행이 중단되었습니다.\n\n• 차단 사유: ${err.message}\n• 권장 조치: 시스템 지식 가이드(system.readSystemGuideAsync 또는 memory.recallAsync(query, 'system'))를 확인하여 시스템 내장 기능이나 안전한 대체 방식을 이용해 주십시오.`,
+              output: `⚠️ [보안 가드레일 루프 중단]\n동일하거나 유사한 보안 정책 위반이 연속(${consecutiveGuardrailBreaches}회) 발생하여 무한 피드백 루프 방지를 위해 실행이 중단되었습니다.\n\n• 차단 사유: ${err.message}\n• 권장 조치: 시크릿 파일(.env 등) 직접 조회를 중단하고, 허용된 안전한 방식(예: memory.recallDomainGuidanceAsync('cron')의 자동 주입 원칙 또는 도구 파라미터)을 이용해 주십시오.`,
               stats,
               history: currentHistory,
               isLoopBreaker: true,
