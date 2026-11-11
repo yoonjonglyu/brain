@@ -1,0 +1,116 @@
+// src/server/routes/session-routes.ts
+// Interactive Session, Chat Execution & HITL Decision REST API Routes
+
+import http from 'http';
+import url from 'url';
+import runner from '../../core/engine/runner';
+import stateManager from '../../infra/state';
+import contextManager from '../../core/context/context';
+import budgetManager from '../../core/context/budget';
+import { resolveHistoryLimit } from '../../core/profile/profile-utils';
+import { sendJson, parseJsonBody } from '../middleware/http-utils';
+
+export async function handleSessionRoutes(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  pathname: string,
+  method: string,
+  _parsedUrl: url.UrlWithParsedQuery
+): Promise<boolean> {
+  // POST /v1/sessions/:id/switch
+  const switchMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/switch$/);
+  if (switchMatch && method === 'POST') {
+    const sessionId = switchMatch[1];
+    const body = await parseJsonBody(req);
+    const session = stateManager.loadSession(sessionId);
+
+    runner.switchProfile(session, body.profileId);
+    sendJson(res, 200, { success: true, session });
+    return true;
+  }
+
+  // POST /v1/sessions/:id/reset
+  const resetMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/reset$/);
+  if (resetMatch && method === 'POST') {
+    const sessionId = resetMatch[1];
+    const session = stateManager.loadSession(sessionId);
+    session.history = [];
+    contextManager.reset(session);
+    stateManager.saveSession(session);
+
+    sendJson(res, 200, { success: true, message: 'Session reset successfully' });
+    return true;
+  }
+
+  // POST /v1/sessions/:id/chat
+  const chatMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/chat$/);
+  if (chatMatch && method === 'POST') {
+    const sessionId = chatMatch[1];
+    const body = await parseJsonBody(req);
+    const message = body.message || body.input || '';
+
+    const session = stateManager.loadSession(sessionId);
+    const trimmed = message.trim();
+
+    // 슬래시 명령어 전용 처리 (/skills, /tasks, /goal, /status, /model, /harness2 등)
+    if (trimmed.startsWith('/')) {
+      const cmdRes = await runner.handleSlashCommand(session, trimmed);
+      if (cmdRes) {
+        stateManager.saveSession(session);
+        sendJson(res, 200, {
+          success: true,
+          output: cmdRes.output,
+          isCommand: true,
+          interrupted: false,
+          stats: cmdRes.stats || { apiCalls: 0, tokens: 0 },
+        });
+        return true;
+      }
+    }
+
+    const WINDOW_SIZE = resolveHistoryLimit(session.profile);
+    budgetManager.compactSessionHistory(session, WINDOW_SIZE);
+    const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
+
+    const result = await runner.run(session, message, prevHistory);
+
+    // 세션 히스토리 저장
+    if (!session.history) session.history = [];
+    session.history.push({ input: message, output: result.output });
+    stateManager.saveSession(session);
+
+    sendJson(res, 200, {
+      success: true,
+      output: result.output,
+      interrupted: !!result.interrupted,
+      interruptId: result.interruptId || null,
+      interruptPayload: result.interruptPayload || null,
+      stats: result.stats || {},
+    });
+    return true;
+  }
+
+  // POST /v1/sessions/:id/approve (HITL Decision Callback)
+  const approveMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/approve$/);
+  if (approveMatch && method === 'POST') {
+    const sessionId = approveMatch[1];
+    const body = await parseJsonBody(req);
+    const { interruptId, approved, feedback } = body;
+
+    const session = stateManager.loadSession(sessionId);
+    const result = await runner.resume(session, interruptId, approved, feedback);
+
+    sendJson(res, 200, {
+      success: true,
+      output: result.output,
+      interrupted: !!result.interrupted,
+      interruptId: result.interruptId || null,
+      interruptPayload: result.interruptPayload || null,
+      stats: result.stats || {},
+    });
+    return true;
+  }
+
+  return false;
+}
+

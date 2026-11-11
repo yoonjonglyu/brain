@@ -5,19 +5,19 @@
 import fs from 'fs';
 import path from 'path';
 import { randomUUID as uuidv4 } from 'crypto';
-import config from '../../infra/config';
 import logger from '../../infra/log';
 import stateManager from '../../infra/state';
 import PATHS from '../../infra/paths';
-import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils';
-import { isValidCron, getNextCronOccurrence } from '../../infra/cron-utils';
+import { ensureDir } from '../../infra/fs-utils';
+import { getNextCronOccurrence } from '../../infra/cron-utils';
 import { validateLifecycleSafety } from './lifecycle-guard';
 import incidentManager from './incident-manager';
 import { TaskStore } from './task-store';
 import { CronScheduler } from './cron-scheduler';
-import outputInterceptor from '../../guards/output-interceptor';
-import pathGuard from '../../guards/path-guard';
-import envSanitizer from '../../core/sandbox/env-sanitizer';
+import { TaskWorker } from './worker';
+import { BriefingManager } from './briefing';
+import { executeScriptTask } from './script-runner';
+import { formatHitlRequestMessage, dispatchDelivery } from './delivery';
 
 import type {
   TaskPriority,
@@ -39,42 +39,7 @@ export type {
   ScheduleCronOptions,
 };
 
-/**
- * 텔레그램 및 알림 채널 표준 규격 HITL 승인 요청 메시지 포맷팅
- */
-export function formatHitlRequestMessage(
-  taskTitle: string,
-  interruptId: string,
-  interruptPayload?: any
-): string {
-  const toolCall = interruptPayload?.toolCall || {};
-  const skill = toolCall.skill || 'system';
-  const skillName = toolCall.skillName || 'execute';
-  const args = toolCall.args || {};
-  const assessment = interruptPayload?.securityAssessment || {};
-
-  let targetDetails = '';
-  if (args.command) {
-    targetDetails = `💻 Command:\n   ▶ \`${args.command}\``;
-  } else if (args.filePath || args.dirPath) {
-    targetDetails = `📁 Target Path:\n   ▶ \`${args.filePath || args.dirPath}\``;
-  } else if (Object.keys(args).length > 0) {
-    targetDetails = `⚙️ Arguments:\n   \`${JSON.stringify(args)}\``;
-  }
-
-  const shortId = interruptId ? interruptId.slice(0, 8) : 'N/A';
-  const riskNote = assessment.potentialRisk || 'Potential data modification or risky command execution.';
-
-  return (
-    `🚨 [Human-In-The-Loop Approval Required (HITL)]\n\n` +
-    `• Task / Objective: "${taskTitle}"\n` +
-    `• Requested Tool: ${skill}.${skillName} (Risk Tier: Tier 4)\n` +
-    (targetDetails ? `${targetDetails}\n` : '') +
-    `• Security Assessment: ${riskNote}\n` +
-    `• Interrupt ID: \`${shortId}\`\n\n` +
-    `Do you approve executing this action? Please tap Approve or Reject below.`
-  );
-}
+export { formatHitlRequestMessage, dispatchDelivery };
 
 export class AssistantEngine {
   private static _instance: AssistantEngine | null = null;
@@ -88,6 +53,7 @@ export class AssistantEngine {
   private _customDataDir?: string;
   private _store: TaskStore | null = null;
   private _cronScheduler: CronScheduler;
+  private _worker: TaskWorker;
   private _taskCache = new Map<string, { target: AssistantTask; proxy: AssistantTask }>();
 
   get dataDir(): string { return this._customDataDir || PATHS.tasks; }
@@ -115,17 +81,24 @@ export class AssistantEngine {
   public tasksFile: string;
   public briefingFile: string;
   public executionsFile: string;
-  public pollIntervalMs: number;
-  public isWorkerRunning: boolean;
-  public workerTimer: NodeJS.Timeout | null;
-  public activeTaskExecution: string | null;
-  public runner: any;
-  public lastSensorCheckTime: number;
+  public activeTaskExecution: string | null = null;
+  public lastSensorCheckTime: number = 0;
+
+  get pollIntervalMs(): number { return this._worker.pollIntervalMs; }
+  set pollIntervalMs(ms: number) { this._worker.pollIntervalMs = ms; }
+
+  get isWorkerRunning(): boolean { return this._worker.isRunning; }
+  set isWorkerRunning(val: boolean) { this._worker.isRunning = val; }
+
+  get workerTimer(): NodeJS.Timeout | null { return this._worker.timer; }
+  set workerTimer(timer: NodeJS.Timeout | null) { this._worker.timer = timer; }
+
+  get runner(): any { return this._worker.runner; }
+  set runner(r: any) { this._worker.runner = r; }
 
   private _wrapTask(task: AssistantTask): AssistantTask {
     const cached = this._taskCache.get(task.id);
     if (cached) {
-      // 원본 target에 직접 복사하여 읽기(get/list) 시 불필요한 SQLite 23회 중복 UPDATE 발생을 원천 차단
       Object.assign(cached.target, task);
       return cached.proxy;
     }
@@ -194,16 +167,15 @@ export class AssistantEngine {
     this.tasksFile = path.join(resolvedDir, 'tasks.json');
     this.briefingFile = path.join(resolvedDir, 'briefings.json');
     this.executionsFile = path.join(resolvedDir, 'executions.jsonl');
-    this.pollIntervalMs = options.pollIntervalMs || 5000;
-    this.isWorkerRunning = false;
-    this.workerTimer = null;
-    this.activeTaskExecution = null;
-    this.lastSensorCheckTime = 0;
 
     this.ensureDirExists();
-    // Initialize SQLite storage engine
     this._store = new TaskStore(this.dataDir);
     this._cronScheduler = this._initCronScheduler();
+
+    this._worker = new TaskWorker({
+      pollIntervalMs: options.pollIntervalMs || 5000,
+      onPoll: () => this._pollAndExecute(),
+    });
 
     this._recoverOrphanedTasks();
     this._rescheduleMissedCrons();
@@ -226,9 +198,6 @@ export class AssistantEngine {
     ensureDir(this.dataDir);
   }
 
-  /**
-   * SQLite 커넥션 및 워커 타이머 안전 종료
-   */
   close(): void {
     this.stopWorker();
     if (this._store) {
@@ -237,83 +206,33 @@ export class AssistantEngine {
     }
   }
 
-  /**
-   * 프로세스 비정상 종료(Crash/재시작)로 인해 'running' 상태로 영구 방치된 고아 태스크 복구
-   */
   _recoverOrphanedTasks(): void {
-    let recoveredCount = 0;
-    const now = new Date().toISOString();
-    const allTasks = this.store.listTasks();
-    for (const task of allTasks) {
-      if (task.status === 'running') {
-        task.status = 'failed';
-        task.error = '서버/프로세스 비정상 종료로 중단됨 (Crash Recovery)';
-        task.finishedAt = now;
-        task.updatedAt = now;
-        this.store.saveTask(task);
-        recoveredCount++;
-      }
-    }
-    if (recoveredCount > 0) {
-      logger.warn(`[AssistantEngine] Crash Recovery: Recovered ${recoveredCount} orphaned running task(s) to failed state.`);
-    }
+    TaskWorker.recoverOrphanedTasks(this.store);
   }
 
-  /**
-   * 시스템 기동 시 오래된 로그(14일) 및 세션(30일) 자동 정리
-   */
   _startupMaintenance(): void {
-    try {
-      const dataManager = require('../../infra/data-manager').default || require('../../infra/data-manager');
-      dataManager.cleanOldLogs(14);
-      dataManager.cleanOldSessions(30);
-    } catch (_) {}
+    TaskWorker.startupMaintenance();
   }
 
-  /**
-   * 절전 모드 복귀 또는 서버 재시작 시 놓친 크론잡 스케줄 복구 (Hermes catch_up_occurrences 패턴)
-   */
   _rescheduleMissedCrons(): void {
     this._cronScheduler.rescheduleMissedCrons();
   }
 
-  /**
-   * 완료/실패된 대용량 과거 태스크를 executions.jsonl 및 SQLite 아카이빙
-   */
   _archiveOldTasks(keepCount: number = 30): void {
-    const nonCronFinished = this.tasks.filter((t) => !t.cron && (t.status === 'completed' || t.status === 'failed' || t.status === 'cancelled'));
-    if (nonCronFinished.length <= keepCount) return;
-
-    nonCronFinished.sort((a, b) => new Date(a.finishedAt || a.updatedAt).getTime() - new Date(b.finishedAt || b.updatedAt).getTime());
-    const toArchive = nonCronFinished.slice(0, nonCronFinished.length - keepCount);
-
-    try {
-      const lines = toArchive.map((t) => JSON.stringify(t)).join('\n') + '\n';
-      fs.appendFileSync(this.executionsFile, lines, 'utf8');
-      for (const t of toArchive) {
-        this.deleteTask(t.id);
-      }
-      logger.info(`[AssistantEngine] Archived ${toArchive.length} old task(s) to executions.jsonl.`);
-    } catch (archiveErr: any) {
-      logger.warn(`[AssistantEngine] Failed to archive old tasks: ${archiveErr.message}`);
-    }
+    TaskWorker.archiveOldTasks(this.store, this.executionsFile, this.tasks, keepCount);
   }
 
   _loadTasks(): AssistantTask[] {
     return this.store.listTasks();
   }
 
-  _saveTasks(): void {
-    // SQLite persists synchronously via WAL; no file overwrite needed.
-  }
+  _saveTasks(): void {}
 
   _loadBriefings(): BriefingItem[] {
     return this.store.getBriefings(50);
   }
 
-  _saveBriefings(): void {
-    // SQLite persists synchronously.
-  }
+  _saveBriefings(): void {}
 
   /**
    * 신규 태스크 큐 등록
@@ -331,13 +250,11 @@ export class AssistantEngine {
     catchUpPolicy = 'skip',
     metadata = {}
   }: EnqueueTaskOptions): AssistantTask {
-    // Lifecycle Guard 검증 (Hermes 방어 패턴: 자가 종료/재부팅 명령어 차단)
     validateLifecycleSafety(prompt, `task prompt "${title || 'task'}"`);
     if (script) validateLifecycleSafety(script, `task script "${title || 'task'}"`);
 
     const resolvedTitle = (title || '').trim() || (cron ? `[Cron] ${cron}` : '자율 업무 태스크');
 
-    // 크론 태스크인 경우 동일 이름 활성 크론잡 중복 등록 방지 (idx_tasks_unique_cron 충돌 방지)
     if (cron) {
       const existingCron = this.store.findActiveCronByName(resolvedTitle);
       if (existingCron) {
@@ -361,7 +278,6 @@ export class AssistantEngine {
         return this._wrapTask(existingCron);
       }
     } else {
-      // 일반 단발성 태스크 중복 등록 방지 (동일 title, 동일 prompt로 현재 pending 또는 running 중인 태스크가 이미 있는 경우 중복 등록 방지)
       const existingPending = this.store.findPendingOneOffTask(resolvedTitle, prompt || '');
       if (existingPending) {
         logger.info(`[Assistant] Duplicate task suppressed: "${resolvedTitle}" is already in queue [${existingPending.id}].`);
@@ -402,44 +318,26 @@ export class AssistantEngine {
     return task;
   }
 
-  /**
-   * 정기 크론잡(Cronjob) 등록 (Hermes 호환 스케줄러)
-   */
   scheduleCron(options: ScheduleCronOptions): AssistantTask {
     return this._cronScheduler.scheduleCron(options);
   }
 
-  /**
-   * 등록된 모든 활성 크론잡 목록 조회
-   */
   listCronJobs(): AssistantTask[] {
     return this._cronScheduler.listCronJobs();
   }
 
-  /**
-   * 크론잡 제거/해제
-   */
   removeCronJob(idOrName: string): AssistantTask | null {
     return this._cronScheduler.removeCronJob(idOrName);
   }
 
-  /**
-   * 크론잡 일시중지 (Circuit Breaker 또는 수동)
-   */
   pauseCronJob(idOrName: string, reason?: string): AssistantTask | null {
     return this._cronScheduler.pauseCronJob(idOrName, reason);
   }
 
-  /**
-   * 크론잡 재개 (Unpause)
-   */
   resumeCronJob(idOrName: string): AssistantTask | null {
     return this._cronScheduler.resumeCronJob(idOrName);
   }
 
-  /**
-   * 크론잡 즉시 수동 1회 트리거
-   */
   async triggerCronJob(idOrName: string): Promise<any> {
     return this._cronScheduler.triggerCronJob(idOrName);
   }
@@ -474,7 +372,6 @@ export class AssistantEngine {
       }
       this.store.saveTask(task);
 
-      // 태스크 세션에 남아있을 수 있는 HITL 인터럽트 상태도 정리
       try {
         const session = stateManager.loadSession(`assistant-${id}`);
         if (session && session.interrupted) {
@@ -489,9 +386,6 @@ export class AssistantEngine {
     return task;
   }
 
-  /**
-   * 태스크 영구 삭제
-   */
   deleteTask(id: string): AssistantTask | null {
     this._taskCache.delete(id);
     if (this.activeTaskExecution === id) {
@@ -508,9 +402,6 @@ export class AssistantEngine {
     return this.clearTasks(['completed', 'failed', 'cancelled']);
   }
 
-  /**
-   * 지정된 상태의 태스크들 일괄 정리 (기본: completed, cancelled, failed)
-   */
   clearTasks(statuses: TaskStatus[] = ['completed', 'cancelled', 'failed']): number {
     for (const [id, entry] of this._taskCache.entries()) {
       if (statuses.includes(entry.target.status)) {
@@ -520,39 +411,17 @@ export class AssistantEngine {
     return this.store.clearTasks(statuses);
   }
 
-  /**
-   * 24/7 백그라운드 태스크 워커 시작
-   */
   startWorker(runnerOrInterval?: any): void {
-    if (this.isWorkerRunning) return;
-    this.isWorkerRunning = true;
-    if (typeof runnerOrInterval === 'number') {
-      this.pollIntervalMs = runnerOrInterval;
-      this.runner = this.runner || require('../../core/engine/runner');
-    } else {
-      this.runner = runnerOrInterval || this.runner || require('../../core/engine/runner');
-    }
-    logger.info(`[Assistant] 24/7 Autonomous Worker started (Poll: ${this.pollIntervalMs}ms).`);
-
-    this.workerTimer = setInterval(() => this._pollAndExecute(), this.pollIntervalMs);
-    // 즉시 첫 실행
-    this._pollAndExecute();
+    this._worker.start(runnerOrInterval);
   }
 
   stopWorker(): void {
-    if (!this.isWorkerRunning) return;
-    this.isWorkerRunning = false;
-    if (this.workerTimer) {
-      clearInterval(this.workerTimer);
-      this.workerTimer = null;
-    }
-    logger.info(`[Assistant] 24/7 Autonomous Worker stopped.`);
+    this._worker.stop();
   }
 
   async _pollAndExecute(): Promise<void> {
-    if (this.activeTaskExecution) return; // 이미 작업 실행 중
+    if (this.activeTaskExecution) return;
 
-    // 5분마다 저비용 선제적 상황 센서 체크 실행
     if (Date.now() - this.lastSensorCheckTime > 5 * 60 * 1000) {
       this.lastSensorCheckTime = Date.now();
       try {
@@ -566,7 +435,6 @@ export class AssistantEngine {
     }
 
     const now = new Date();
-    // HITL 승인 대기 중(metadata.interrupted === true)인 태스크는 워커가 무한 재실행하지 않도록 제외
     const pendingTasks = this.store.listTasks({ status: 'pending' }).filter(
       (t) => new Date(t.scheduledAt) <= now && !t.metadata?.interrupted,
     );
@@ -591,11 +459,9 @@ export class AssistantEngine {
 
     logger.info(`⚡ [Assistant Worker] Executing task [${task.id}]: "${task.title}"`);
 
-    // 태스크 전용 독립 세션 생성
     const sessionId = `assistant-${task.id}`;
     const session = stateManager.loadSession(sessionId);
 
-    // 프로파일 바인딩
     if (task.profileId) {
       try {
         const orchestrator = require('../../core/skills/orchestrator');
@@ -605,7 +471,6 @@ export class AssistantEngine {
       }
     }
 
-    // Git Worktree 격리 환경 (opt-in: task.metadata.worktree 또는 isolateWorktree)
     let worktreeInfo: any = null;
     if (task.metadata?.worktree || task.metadata?.isolateWorktree) {
       try {
@@ -623,43 +488,7 @@ export class AssistantEngine {
     try {
       let res: any;
       if (task.noAgent || task.metadata?.no_agent) {
-        // 결정론적 스크립트 실행 경로 (LLM 호출 생략, 비용 0, 환각 0%)
-        const scriptCmd = task.script || task.metadata?.script || task.prompt;
-
-        // 1. 보안 가드레일 및 위험 명령어 차단 검사
-        const securityCheck = outputInterceptor._checkGlobalSecurity(scriptCmd);
-        if (!securityCheck.isValid) {
-          logger.warn(`[Assistant Worker] Script command blocked by security interceptor: ${securityCheck.reason}`);
-          res = {
-            output: `[Security Error]: Command blocked by safety guardrail - ${securityCheck.reason}`,
-            stats: { model: 'no-agent-script', tokens: 0 },
-          };
-        } else {
-          const pathCheck = pathGuard.isShellCommandPathSafe(scriptCmd);
-          if (!pathCheck.isSafe) {
-            logger.warn(`[Assistant Worker] Script command blocked by path guard: ${pathCheck.reason}`);
-            res = {
-              output: `[Security Violation]: ${pathCheck.reason}`,
-              stats: { model: 'no-agent-script', tokens: 0 },
-            };
-          } else {
-            logger.info(`⚡ [Assistant Worker] Running no_agent script: "${scriptCmd}"`);
-            const { exec } = require('child_process');
-            const scriptOutput = await new Promise<string>((resolve) => {
-              exec(scriptCmd, { cwd: process.cwd(), timeout: 60000, env: envSanitizer.sanitize() }, (err: any, stdout: any, stderr: any) => {
-                if (err) {
-                  resolve(`[Script Error]: ${stderr || err.message}\n${stdout || ''}`);
-                } else {
-                  resolve(stdout || stderr || '(No output)');
-                }
-              });
-            });
-            res = {
-              output: scriptOutput.trim(),
-              stats: { model: 'no-agent-script', tokens: 0 },
-            };
-          }
-        }
+        res = await executeScriptTask(task);
       } else if (this.runner && typeof this.runner.run === 'function') {
         const prevHistory = (session.history || []).slice(-3);
         res = await this.runner.run(session, task.prompt, prevHistory);
@@ -677,7 +506,6 @@ export class AssistantEngine {
         }
       }
 
-      // 실행 도중 외부(CLI/웹/텔레그램)에서 취소 또는 삭제되었는지 SQLite 최신 상태 재확인
       const latestInDb = this.store.getTask(task.id);
       if (!latestInDb || latestInDb.status === 'cancelled' || (task.status as TaskStatus) === 'cancelled') {
         logger.info(`🛑 [Assistant Worker] Task [${task.id}] was cancelled or deleted during execution; skipping completion update.`);
@@ -698,7 +526,6 @@ export class AssistantEngine {
       session.history.push({ input: task.prompt, output: res.output });
       stateManager.saveSession(session);
 
-      // 출력 결과 기반 정밀 실패 판정 (API 429 Quota Exceeded, 에러 접두사 등)
       const outputText = typeof res.output === 'string' ? res.output : '';
       const isExecutionFailure =
         !!res.error ||
@@ -715,19 +542,17 @@ export class AssistantEngine {
         task.error = res.error || outputText.slice(0, 300);
         task.failureStreak = (task.failureStreak || 0) + 1;
 
-        // 장애 인시던트 중복 검사 (Hermes incident dedup 패턴)
         const incResult = incidentManager.recordFailure(task.id, task.error || 'Unknown execution failure');
         shouldAlert = incResult.shouldAlert;
         if (!shouldAlert) {
           logger.info(`[IncidentManager] Suppressing duplicate alert for task [${task.id}] (Incident: ${incResult.incident.id}, Occurrences: ${incResult.incident.occurrenceCount})`);
         }
 
-        // 연속 3회 실패 시 크론 서킷 브레이커 (자동 일시중지)
         if (task.cron && task.failureStreak >= 3) {
           task.status = 'paused';
           task.pausedAt = task.finishedAt;
           task.pausedReason = `연속 ${task.failureStreak}회 실패로 인한 자동 일시중지 (Circuit Breaker): ${task.error}`;
-          shouldAlert = true; // 자동 일시중지 전환 시에는 반드시 운영자에게 알림
+          shouldAlert = true;
           logger.warn(`⚠️ [Assistant Worker] Cron task [${task.id}] AUTO-PAUSED due to ${task.failureStreak} consecutive failures.`);
         }
       } else if (res.interrupted) {
@@ -740,7 +565,6 @@ export class AssistantEngine {
         }
       }
 
-      // 크론잡인 경우 다음 실행 주기(nextScheduledAt) 계산 및 pending 복귀 (단, paused 상태나 HITL 대기 중이 아닐 때만)
       if (task.cron && task.status !== 'paused' && !res.interrupted) {
         try {
           const nextRun = getNextCronOccurrence(task.cron);
@@ -763,12 +587,10 @@ export class AssistantEngine {
       this.store.saveTask(task);
       this._wrapTask(task);
 
-      // 완료/실패된 태스크 롤링 아카이브 점검 (tasks.json 슬림화)
       if (!task.cron) {
         this._archiveOldTasks(30);
       }
 
-      // HITL 인터럽트 대기 중이 아닐 때만 완료 브리핑 기록 생성
       if (!res.interrupted) {
         this.recordBriefing({
           taskId: task.id,
@@ -779,7 +601,6 @@ export class AssistantEngine {
         });
       }
 
-      // 멀티채널 전송 디스패치 (deliver: telegram:..., webhook:..., etc.)
       const deliverTarget = task.deliver || task.metadata?.deliver;
       if (deliverTarget && shouldAlert) {
         let deliverMsg = res.output;
@@ -798,10 +619,8 @@ export class AssistantEngine {
       task.updatedAt = task.finishedAt;
       task.failureStreak = (task.failureStreak || 0) + 1;
 
-      // 장애 인시던트 중복 검사
       const incResult = incidentManager.recordFailure(task.id, task.error || 'Unknown execution exception');
 
-      // 크론잡인 경우 서킷 브레이커 또는 다음 주기에 다시 시도할 수 있도록 재스케줄링
       if (task.cron && task.failureStreak >= 3) {
         task.status = 'paused';
         task.pausedAt = task.finishedAt;
@@ -822,7 +641,6 @@ export class AssistantEngine {
       }
 
       this.store.saveTask(task);
-
       logger.error(`❌ [Assistant Worker] Task [${task.id}] failed: ${err.message}`, { error: err } as any);
       return { error: err.message };
     } finally {
@@ -840,114 +658,18 @@ export class AssistantEngine {
     }
   }
 
-  /**
-   * 멀티채널 브리핑 및 결과 디스패치 (Telegram, Webhook, Local)
-   */
   async dispatchDelivery(target: string, task: AssistantTask, resultText: string): Promise<boolean> {
-    logger.info(`[Assistant Worker] Dispatching delivery to '${target}' for task [${task.id}]`);
-    try {
-      let cleanSummary = typeof resultText === 'string' ? resultText : JSON.stringify(resultText, null, 2);
-      // XML 태그 정제 (<agent_response><final_response> 등)
-      cleanSummary = cleanSummary
-        .replace(/<agent_response>[\s\S]*?<final_response>([\s\S]*?)<\/final_response>[\s\S]*?<\/agent_response>/g, '$1')
-        .replace(/<[^>]+>/g, '')
-        .trim();
-
-      // 이미 알림 접두사가 붙어있는 경우 중복 헤더 방지
-      let deliveryMessage = cleanSummary;
-      const hasPrefix =
-        cleanSummary.startsWith('📋') ||
-        cleanSummary.startsWith('🚨') ||
-        cleanSummary.startsWith('⚠️') ||
-        cleanSummary.startsWith('ℹ️') ||
-        cleanSummary.startsWith('⏸️');
-
-      if (!hasPrefix) {
-        deliveryMessage = `📋 [비서 업무 보고: ${task.title}]\n\n${cleanSummary}`;
-      }
-
-      if (
-        (process.env.NODE_ENV === 'test' && process.env.BRAIN_ALLOW_TEST_DELIVERY !== '1') ||
-        target === 'telegram:test_chat' ||
-        target === 'telegram:mock'
-      ) {
-        logger.info(`[Assistant Worker] [Test Mode] Simulated delivery to '${target}' for task [${task.id}]`);
-        return true;
-      }
-
-      if (target.startsWith('telegram')) {
-        let chatId: string | undefined;
-        if (target.includes(':')) {
-          chatId = target.split(':')[1].trim();
-        } else {
-          chatId = config.get('gateway.telegram.chatId');
-        }
-
-        const botToken = config.get('gateway.telegram.botToken');
-        if (botToken && chatId) {
-          const TelegramProvider = require('../../gateway/providers/telegram').default || require('../../gateway/providers/telegram');
-          const provider = new TelegramProvider({ botToken, chatId });
-
-          if (task.metadata?.interrupted && task.metadata?.interruptId) {
-            await provider.sendHitlKeyboard(task.metadata.interruptId, deliveryMessage, chatId);
-          } else {
-            await provider.sendMessage(deliveryMessage, { chat_id: chatId });
-          }
-          logger.info(`[Assistant Worker] Delivered report to Telegram chat ${chatId}`);
-          return true;
-        } else {
-          logger.info(`[Assistant Worker] Telegram delivery configured (${chatId || 'no chatId'}) but bot token missing; logged locally.`);
-          return false;
-        }
-      }
-
-      if (target.startsWith('webhook:')) {
-        const url = target.substring('webhook:'.length).trim();
-        await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            taskId: task.id,
-            title: task.title,
-            status: task.status,
-            result: resultText,
-            timestamp: new Date().toISOString(),
-          }),
-        });
-        logger.info(`[Assistant Worker] Delivered report to Webhook ${url}`);
-        return true;
-      }
-    } catch (err: any) {
-      logger.warn(`[Assistant Worker] Delivery failed for target '${target}': ${err.message}`);
-    }
-    return false;
+    return dispatchDelivery(target, task, resultText);
   }
 
-  /**
-   * 비서 정기 업무 브리핑 기록
-   */
   recordBriefing({ taskId, title, status, summary, tokens = 0 }: { taskId: string; title: string; status: TaskStatus; summary: string; tokens?: number }): BriefingItem {
-    const briefing: BriefingItem = {
-      id: `brf-${Date.now()}-${uuidv4().slice(0, 6)}`,
-      taskId,
-      title,
-      status,
-      summary,
-      tokens,
-      timestamp: new Date().toISOString(),
-    };
-    this.store.saveBriefing(briefing);
-    return briefing;
+    return BriefingManager.recordBriefing(this.store, { taskId, title, status, summary, tokens });
   }
 
   getBriefings(limit: number = 10): BriefingItem[] {
-    return this.store.getBriefings(limit);
+    return BriefingManager.getBriefings(this.store, limit);
   }
 
-  /**
-   * 백그라운드 태스크(assistant-task-*)의 HITL 승인/거절 결과를 태스크 스토어에 동기화합니다.
-   * (Telegram 콜백, Web REST API, CLI /approve 전 채널 공통 호출)
-   */
   syncHitlDecision(taskId: string, approved: boolean, resumeResult: any, feedback: string = ''): AssistantTask | null {
     const task = this.store.getTask(taskId);
     if (!task) return null;
@@ -1029,4 +751,3 @@ const defaultAssistant = new AssistantEngine();
 (defaultAssistant as any).default = defaultAssistant;
 export default defaultAssistant;
 module.exports = defaultAssistant;
-

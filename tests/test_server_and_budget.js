@@ -4,6 +4,7 @@
 // 2. Multichannel Web & REST API Server 엔드포인트 테스트
 
 'use strict';
+process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 const assert = require('assert');
 const http = require('http');
 const budgetManager = require('../src/core/context/budget');
