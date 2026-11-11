@@ -1,0 +1,75 @@
+// scripts/test_ui_progress.js
+// 검증: UI 실시간 스피너 동작 및 engine/runner onProgress 이벤트 전달 테스트
+
+'use strict';
+const assert = require('assert');
+const ui = require('../../src/cli/ui');
+
+async function testUiSpinner() {
+  console.log('--- 1. Testing UI Spinner ---');
+  ui.startSpinner('Testing live spinner...');
+  assert(ui._spinnerTimer !== null, 'Spinner timer should be active');
+  
+  await new Promise((r) => setTimeout(r, 250));
+  
+  ui.updateSpinner('Updating spinner message dynamically...');
+  assert.strictEqual(ui._spinnerMessage, 'Updating spinner message dynamically...');
+  
+  await new Promise((r) => setTimeout(r, 200));
+
+  ui.printToolCall('file', 'readFile', { path: 'test.txt' });
+  assert(ui._spinnerTimer === null, 'Spinner should be stopped on printToolCall');
+
+  ui.printToolResult('file', 'readFile', true, 'File read successfully (120 bytes)');
+  
+  ui.stopSpinner();
+  console.log('✔ UI Spinner test passed!\n');
+}
+
+async function testProgressEvents() {
+  console.log('--- 2. Testing Runner onProgress callback integration ---');
+  const runner = require('../../src/core/engine/runner');
+  const session = await runner.initialize();
+
+  const modelManager = require('../../src/models');
+  class MockProgressProvider {
+    async generateStream(prompt, options, onChunk) {
+      const text = '<agent_response><thought>UI Progress thinking...</thought><final_response>OK</final_response></agent_response>';
+      if (onChunk) onChunk(text);
+      return { text, modelId: 'mock-ui', metrics: { durationMs: 10 } };
+    }
+    async generate() {
+      return '<agent_response><thought>UI Progress thinking...</thought><final_response>OK</final_response></agent_response>';
+    }
+  }
+  modelManager.registerModel('mock-ui', new MockProgressProvider());
+  modelManager.setActiveModel('mock-ui');
+  modelManager.stages = { planner: 'mock-ui', worker: 'mock-ui', verifier: 'mock-ui' };
+  modelManager.specialized = { image: 'mock-ui', coding: 'mock-ui', reasoning: 'mock-ui', fast: 'mock-ui', blender: 'mock-ui' };
+
+  const events = [];
+  const onProgress = (evt) => {
+    events.push(evt);
+  };
+
+  const result = await runner.run(session, '안녕! 오늘 날짜가 언제야?', [], onProgress);
+  console.log('Execution completed. Output length:', result.output.length);
+  console.log('Collected progress events:', events.map(e => e.type));
+
+  assert(events.length > 0, 'Should have received progress events');
+  console.log('✔ Progress events test passed!\n');
+}
+
+async function main() {
+  try {
+    await testUiSpinner();
+    await testProgressEvents();
+    console.log('🎉 ALL TESTS PASSED SUCCESSFULLY!');
+    process.exit(0);
+  } catch (err) {
+    console.error('❌ Test failed:', err);
+    process.exit(1);
+  }
+}
+
+main();

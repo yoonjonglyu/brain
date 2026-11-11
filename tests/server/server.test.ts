@@ -1,0 +1,83 @@
+// tests/server/server-and-budget.test.ts
+// Multichannel Web Dashboard & REST API Server Endpoint Tests
+
+import assert from 'assert';
+import http from 'http';
+import BrainServer from '../../src/server/server';
+
+process.env.NODE_ENV = process.env.NODE_ENV || 'test';
+
+async function makeRequest(port: number, path: string, method = 'GET', body: any = null): Promise<{ statusCode?: number; data: string; json: any; headers: http.IncomingHttpHeaders }> {
+  return new Promise((resolve, reject) => {
+    const options: http.RequestOptions = {
+      hostname: '127.0.0.1',
+      port,
+      path,
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    };
+
+    const req = http.request(options, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        let json = null;
+        try { json = JSON.parse(data); } catch (_) {}
+        resolve({ statusCode: res.statusCode, data, json, headers: res.headers });
+      });
+    });
+
+    req.on('error', reject);
+    if (body) {
+      req.write(typeof body === 'string' ? body : JSON.stringify(body));
+    }
+    req.end();
+  });
+}
+
+async function runTests() {
+  console.log('🧪 [Test Suite] Starting Web Server Integration Tests...\n');
+
+  console.log('▶ Test: Web Dashboard & REST API Endpoints');
+  const testPort = 3199;
+  const server = new BrainServer(testPort);
+  await server.start();
+
+  try {
+    // 1. Health Check
+    const healthRes = await makeRequest(testPort, '/v1/health');
+    assert.strictEqual(healthRes.statusCode, 200, 'Health endpoint should return 200');
+    assert.strictEqual(healthRes.json?.status, 'healthy');
+    console.log('  ✅ GET /v1/health verified: status=healthy');
+
+    // 2. Profiles list
+    const profilesRes = await makeRequest(testPort, '/v1/profiles');
+    assert.strictEqual(profilesRes.statusCode, 200);
+    assert(Array.isArray(profilesRes.json?.profiles), 'Profiles should be an array');
+    console.log(`  ✅ GET /v1/profiles verified: [${profilesRes.json.profiles.map((p: any) => p.profileId).join(', ')}]`);
+
+    // 3. Static Web Dashboard UI
+    const staticRes = await makeRequest(testPort, '/');
+    assert.strictEqual(staticRes.statusCode, 200);
+    assert(staticRes.data.includes('Brain Agent'), 'Web UI HTML should contain Brain Agent');
+    console.log('  ✅ GET / (Web Dashboard SPA) served successfully.');
+
+    // 4. Profile Switch via API
+    const switchRes = await makeRequest(testPort, '/v1/sessions/test-session/switch', 'POST', { profileId: 'chat' });
+    assert.strictEqual(switchRes.statusCode, 200);
+    assert.strictEqual(switchRes.json?.session?.profile?.profileId, 'chat');
+    console.log('  ✅ POST /v1/sessions/:id/switch verified.');
+
+  } finally {
+    server.stop();
+  }
+
+  console.log('\n🎉 ALL WEB SERVER INTEGRATION TESTS PASSED SUCCESSFULLY!');
+}
+
+runTests().catch((err) => {
+  console.error('❌ Integration test failed:', err);
+  process.exit(1);
+});

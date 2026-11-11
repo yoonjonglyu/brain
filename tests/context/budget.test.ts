@@ -1,0 +1,109 @@
+// tests/context/budget.test.ts
+// Context Budget Manager & Multi-Level Compaction Verification
+
+import assert from 'assert';
+import budgetManager from '../../src/core/context/budget';
+
+async function runTests() {
+  console.log('🧪 [Test Suite] Starting Context Budget Manager & Compaction Tests...\n');
+
+  // ── 1. Context Budget Manager Tests ───────────────────────────────────────
+  console.log('▶ Test 1: Token estimation & Slot inspection');
+  const enTokens = budgetManager.estimateTokens('Hello world! This is a test.');
+  const koTokens = budgetManager.estimateTokens('안녕하세요! 이것은 테스트입니다.');
+  assert(enTokens > 0, 'English tokens should be > 0');
+  assert(koTokens > 0, 'Korean tokens should be > 0');
+  console.log(`  ✅ Token estimation verified: EN=${enTokens}, KO=${koTokens}`);
+
+  const mockSession: any = {
+    context: {
+      role: 'coder',
+      template: 'code-edit',
+      layer: { user_answer: '테스트 요청', working_memory: { item: ['결정사항 1'] } },
+      cache: { taskGoal: '목표', findings: { file1: '대용량 분석 결과' } },
+    },
+  };
+
+  const slots = budgetManager.inspectSlots(mockSession, { system: 'System prompt', user: 'User prompt' }, [
+    { turn: 1, input: 'Hi', output: 'Hello' },
+  ]);
+  assert(slots.totalTokens > 0, 'Slots total should be calculated');
+  console.log(`  ✅ Slots inspected: Total=${slots.totalTokens} tokens (A=${slots.slotA_static}, B=${slots.slotB_anchor}, C=${slots.slotC_memory})\n`);
+
+  // ── 2. Compaction Level Tests ─────────────────────────────────────────────
+  console.log('▶ Test 2: 4-Stage Compaction Execution');
+
+  // L1 Test: Tool Result Delta Offloading
+  const longOutput = '<tool_observation skill="file" status="success">' + 'A'.repeat(500) + '</tool_observation>';
+  const historyWithBigTool: any[] = [
+    { turn: 1, input: 'read file', output: longOutput },
+    { turn: 2, input: 'next', output: 'ok' },
+  ];
+  budgetManager._applyLevel1Offloading(historyWithBigTool);
+  assert(historyWithBigTool[0].output.includes('artifact_ref="hash-'), 'L1 must offload tool result body and attach artifact ref');
+  console.log('  ✅ Level 1 (Tool Result Delta Offloading) verified.');
+
+  // L2 Test: History Summarization
+  const historyManyTurns: any[] = [
+    { turn: 1, input: '1', output: 'one' },
+    { turn: 2, input: '2', output: 'two' },
+    { turn: 3, input: '3', output: 'three' },
+    { turn: 4, input: '4', output: 'four' },
+    { turn: 5, input: '5', output: 'five' },
+  ];
+  budgetManager._applyLevel2Summarization(historyManyTurns);
+  assert.strictEqual(historyManyTurns.length, 4, 'History condensed: 1 summary turn + 3 recent turns');
+  assert(historyManyTurns[0].output.includes('<turn_summary'), 'Summary turn attached');
+  console.log('  ✅ Level 2 (Sliding Window Micro-Summarization) verified.');
+
+  // L3 Test: Cache Eviction
+  const bigCacheSession: any = {
+    context: {
+      cache: {
+        findings: { a: 1, b: 2, c: 3, d: 4 },
+        processedAssets: Array.from({ length: 20 }, (_, i) => `file_${i}.js`),
+      },
+    },
+  };
+  budgetManager._applyLevel3CacheEviction(bigCacheSession);
+  assert(Object.keys(bigCacheSession.context.cache.findings).length <= 2, 'L3 must evict half of findings');
+  assert(bigCacheSession.context.cache.processedAssets.length <= 10, 'L3 must prune processedAssets');
+  console.log('  ✅ Level 3 (Knowledge Cache Eviction) verified.');
+
+  // L4 Test: Emergency Compaction
+  const emergencyOptions: any = { history: [{ turn: 1, input: 'a', output: 'b' }] };
+  budgetManager._applyLevel4Emergency(mockSession, emergencyOptions);
+  assert.strictEqual(emergencyOptions.history.length, 0, 'L4 must clear history');
+  assert(mockSession.context.layer.chat_summary.includes('긴급 정리'), 'L4 attaches compaction notice');
+  console.log('  ✅ Level 4 (Emergency Semantic Compaction) verified.\n');
+
+  // L5 Test: Rolling compactSessionHistory & /compact command test
+  console.log('▶ Test 2.1: Rolling Session Compaction & /compact');
+  const rollingSession: any = {
+    history: [
+      { turn: 1, input: '1번 질문', output: '1번 답변' },
+      { turn: 2, input: '2번 질문', output: '2번 답변' },
+      { turn: 3, input: '3번 질문', output: '3번 답변' },
+      { turn: 4, input: '4번 질문', output: '4번 답변' },
+      { turn: 5, input: '5번 질문', output: '5번 답변' },
+    ],
+    context: {
+      layer: {},
+      cache: { findings: { k1: 'val1', k2: 'val2', k3: 'val3' } },
+    },
+  };
+  budgetManager.compactSessionHistory(rollingSession, 3);
+  assert.ok(rollingSession.context.layer.chat_summary.includes('1번 질문'), 'Evicted turns rolled into chat_summary');
+
+  const compactRes = await budgetManager.compactSessionAsync(rollingSession, { keepTurns: 2 });
+  assert.strictEqual(compactRes.remainingTurns, 2, 'compactSessionAsync should keep requested turns');
+  assert.ok(compactRes.compacted, 'compactSessionAsync should report compacted=true');
+  console.log('  ✅ Rolling history compaction & compactSessionAsync verified.\n');
+
+  console.log('🎉 ALL BUDGET COMPACTION TESTS PASSED CLEANLY!');
+}
+
+runTests().catch((err) => {
+  console.error('❌ Test failed:', err);
+  process.exit(1);
+});
