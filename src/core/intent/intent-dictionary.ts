@@ -14,78 +14,9 @@ import type {
   MultiMatchResult,
   SemanticLearnResult,
 } from './types';
+import { INITIAL_INTENT_SEEDS } from '../seeds';
 
-// Baseline seed data generated on first run / installation
-const INITIAL_SEEDS: Record<string, Record<string, string[]>> = {
-  skill: {
-    file: [
-      '파일', '디렉터리', '폴더', '읽기', '쓰기', '생성', '삭제', '목록', '경로', '확인',
-      'file', 'dir', 'directory', 'folder', 'read', 'write', 'create', 'delete', 'list', 'path'
-    ],
-    editor: [
-      '수정', '편집', '패치', '코드', '교체', '함수', '클래스', '줄', '라인', '버그',
-      'edit', 'patch', 'replace', 'snippet', 'code', 'refactor', 'fix', 'bug', 'grep', 'search'
-    ],
-    shell: [
-      '실행', '명령', '터미널', '쉘', '스크립트', '테스트', 'npm', 'node', 'python', 'git', '설치',
-      'exec', 'run', 'shell', 'bash', 'cmd', 'command', 'terminal', 'test', 'install'
-    ],
-    git: [
-      '커밋', '브랜치', '깃', '로그', '디프', '체크아웃', '머지', '풀', '푸시', '상태',
-      'git', 'commit', 'branch', 'log', 'diff', 'status', 'checkout', 'merge', 'stash'
-    ],
-    system: [
-      '시스템', '포트', '메모리', 'cpu', '프로세스', '의존성', '진단', 'os', '환경',
-      'system', 'port', 'process', 'dependency', 'diagnostic', 'diagnostics', 'env'
-    ],
-    web: [
-      '검색', '웹', '조회', 'url', 'http', 'https', 'api', '문서', '다운로드', '페이지',
-      '사이트', '홈페이지', '웹사이트', '인터넷', '리서치', '블로그',
-      'search', 'web', 'fetch', 'url', 'download', 'scrape', 'browse', 'site', 'website'
-    ],
-    memory: [
-      '기억', '기억해', '기록해', '선호', '규칙', '원칙', '잊어', '삭제해줘', '지난번', '예전에', '히스토리', '대화',
-      'remember', 'recall', 'forget', 'memory', 'preference', 'history', 'chronicle'
-    ],
-    task: [
-      '태스크', '비서', '업무', '백그라운드', '큐', '대기열', '작업등록', '브리핑', '알림',
-      'task', 'tasks', 'queue', 'enqueue', 'assistant', 'secretary', 'briefing', 'background'
-    ],
-    cron: [
-      '크론', '크론잡', '스케줄', '예약', '정기', '마다', '매일', '매주', '매시간', '아침', '저녁', '타이머',
-      'cron', 'cronjob', 'schedule', 'recurring', 'daily', 'weekly', 'hourly', 'remind', 'reminder', 'timer'
-    ],
-    skill: [
-      '스킬', '워크플로우', '절차', '스킬생성', '스킬저장', '스킬설치', '학습', '가이드',
-      'skill', 'skills', 'workflow', 'skill.md', 'install-skill', 'create-skill'
-    ],
-  },
-  domain: {
-    '3d-graphics': ['3d', 'blender', 'mesh', '게임', 'game', 'graphics', 'three.js', 'survivor', '블렌더'],
-    'qa-testing': ['test', 'verify', '검증', '테스트', 'assert', 'spec', 'jest', 'mocha', 'vitest'],
-    'devops': ['git', 'docker', 'server', 'daemon', 'deploy', '배포', '서버', '게이트웨이', 'k8s', 'kubernetes', 'ci/cd'],
-    'web-scraping': ['crawl', 'scrape', 'html', 'dom', 'selector', '크롤링', '스크래핑', 'puppeteer'],
-    'security': ['auth', 'jwt', 'token', 'vulnerability', '취약점', '보안', '인증', '권한', 'crypto'],
-    'data-analytics': ['data', 'csv', 'pandas', 'sql', 'query', '분석', '데이터', '통계', 'chart', '비주얼'],
-    'software-engineering': [
-      'code', 'bug', 'refactor', 'function', 'class', 'js', 'ts', 'python',
-      '코드', '버그', '리팩토링', '함수', '클래스', '개발', '로직',
-      'software-engineering', 'software', 'engineer', 'engineering'
-    ],
-  },
-  specialized_model: {
-    image: ['이미지', '스크린샷', '화면 캡처', '사진', '그림', 'image', 'screenshot', 'visual', 'vision', 'diagram'],
-    blender: ['blender', '3d 에셋', 'mesh', 'obj', 'fbx', '블렌더', '3d 메시', '3d 모델링'],
-    reasoning: ['심층 추론', '수학 문제', '알고리즘 증명', 'proof', 'deep reasoning', 'theorem'],
-  },
-  conversational: {
-    greeting: ['안녕', '안녕하세요', '반가워', '반가워요', '하이', 'hello', 'hi', 'hey', 'good morning'],
-    gratitude: ['고마워', '감사', '감사합니다', '수고했어', 'thanks', 'thank you'],
-    identity: ['누구니', '자기소개', '너 뭐야', '너는 누구야', 'who are you', 'what can you do'],
-    help: ['도움말', '도와줘', 'help'],
-    inquiry: ['설명해줘', '이란 뭐야', '뜻이 뭐야', 'what is', 'explain'],
-  },
-};
+const INITIAL_SEEDS = INITIAL_INTENT_SEEDS;
 
 export class IntentDictionary {
   private _db: Database.Database | null = null;

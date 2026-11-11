@@ -6,6 +6,7 @@ import orchestrator from '../skills/orchestrator';
 import skillLoader from '../skills/skill-loader';
 import { FlagParser } from '../utils/flag-parser';
 import { isPersonaProfile } from '../profile/profile-utils';
+import { INITIAL_SKILL_SEEDS, INITIAL_CONVERSATIONAL_PATTERNS } from '../seeds';
 import type { Session, ContextPlan, StandardSkill } from 'types';
 
 export type { ContextPlan, StandardSkill };
@@ -22,60 +23,9 @@ export class ContextRouter {
   public conversationalPatterns: RegExp[];
 
   constructor() {
-    // 스킬별 키워드 매핑 테이블
-    this.skillKeywords = {
-      file: [
-        '파일', '디렉터리', '폴더', '읽', '쓰', '생성', '삭제', '목록', '경로', '확인',
-        'file', 'dir', 'directory', 'folder', 'read', 'write', 'create', 'delete', 'list', 'path'
-      ],
-      editor: [
-        '수정', '편집', '패치', '코드', '교체', '함수', '클래스', '줄', '라인', '버그',
-        'edit', 'patch', 'replace', 'snippet', 'code', 'refactor', 'fix', 'bug', 'grep', 'search'
-      ],
-      shell: [
-        '실행', '명령', '터미널', '쉘', '스크립트', '테스트', 'npm', 'node', 'python', 'git', '설치',
-        'exec', 'run', 'shell', 'bash', 'cmd', 'command', 'terminal', 'test', 'install'
-      ],
-      git: [
-        '커밋', '브랜치', '깃', '로그', '디프', '체크아웃', '머지', '풀', '푸시', '상태',
-        'git', 'commit', 'branch', 'log', 'diff', 'status', 'checkout', 'merge', 'stash'
-      ],
-      system: [
-        '시스템', '포트', '메모리', 'cpu', '프로세스', '의존성', '진단', 'os', '환경',
-        'system', 'port', 'process', 'dependency', 'diagnostic', 'diagnostics', 'env'
-      ],
-      web: [
-        '검색', '웹', '조회', 'url', 'http', 'https', 'api', '문서', '다운로드', '페이지',
-        '사이트', '홈페이지', '웹사이트', '인터넷', '리서치', '블로그', '깃허브', '도메인',
-        'search', 'web', 'fetch', 'url', 'download', 'scrape', 'browse', 'site', 'website',
-        '.com', '.org', '.net', '.io', '.dev', '.kr', '.ai', '.app'
-      ],
-      memory: [
-        '기억', '기억해', '기록해', '선호', '규칙', '원칙', '잊어', '삭제해줘', '지난번', '예전에', '히스토리', '대화',
-        'remember', 'recall', 'forget', 'memory', 'preference', 'history', 'chronicle'
-      ],
-      task: [
-        '태스크', '비서', '업무', '백그라운드', '큐', '대기열', '작업등록', '브리핑', '알림',
-        'task', 'tasks', 'queue', 'enqueue', 'assistant', 'secretary', 'briefing', 'background'
-      ],
-      cron: [
-        '크론', '크론잡', '스케줄', '예약', '정기', '마다', '매일', '매주', '매시간', '아침', '저녁', '타이머',
-        'cron', 'cronjob', 'schedule', 'recurring', 'daily', 'weekly', 'hourly', 'remind', 'reminder', 'timer'
-      ],
-      skill: [
-        '스킬', '워크플로우', '절차', '스킬생성', '스킬저장', '스킬설치', '학습', '가이드',
-        'skill', 'skills', 'workflow', 'skill.md', 'install-skill', 'create-skill'
-      ],
-    };
-
-    // 대화 전용 키워드 (도구 불필요 확률 99%)
-    this.conversationalPatterns = [
-      /^(안녕|반가워|하이|hello|hi|hey|good\s*(morning|afternoon|evening))/i,
-      /^(고마워|감사|수고|thanks|thank\s*you)/i,
-      /^(누구니|자기소개|너\s*뭐야|who\s*are\s*you|what\s*can\s*you\s*do)/i,
-      /^(도움말|도와줘|help)$/i,
-      /^(설명해줘|이란\s*\?|뜻이\s*뭐야|what\s*is|explain)/i,
-    ];
+    // 스킬별 키워드 매핑 테이블 및 대화 전용 패턴 (seeds에서 로드)
+    this.skillKeywords = INITIAL_SKILL_SEEDS;
+    this.conversationalPatterns = INITIAL_CONVERSATIONAL_PATTERNS;
   }
 
   /**
