@@ -139,6 +139,20 @@ function cleanupSandbox() {
       }
     } catch (_) {}
   }
+
+  // 5. Prune git worktrees and remove any stale test branches in PROJECT_ROOT
+  try {
+    spawnSync('git', ['worktree', 'prune'], { cwd: PROJECT_ROOT, stdio: 'ignore' });
+    const branchRes = spawnSync('git', ['branch'], { cwd: PROJECT_ROOT, encoding: 'utf8' });
+    if (branchRes.stdout) {
+      const branches = branchRes.stdout.split('\n').map((b) => b.trim().replace(/^\*\s*/, ''));
+      for (const b of branches) {
+        if (b.startsWith('brain-subagent/subagent-test-') || b.startsWith('brain-subagent/test-')) {
+          spawnSync('git', ['branch', '-D', b], { cwd: PROJECT_ROOT, stdio: 'ignore' });
+        }
+      }
+    }
+  } catch (_) {}
 }
 
 // Initial hygiene sweep before running tests

@@ -148,40 +148,52 @@ async function testPriority2ClarificationTool() {
 async function testPriority3SubagentWorktreeIsolation() {
   console.log('\n▶ [Priority 3] Testing Git Worktree Subagent Isolation Engine...');
 
+  // Initialize a hermetic dummy git repository inside scratch so tests NEVER touch the host repository
+  const scratchRoot = path.join(process.cwd(), '.brain', 'scratch', `test_wt_repo_${Date.now()}`);
+  fs.mkdirSync(scratchRoot, { recursive: true });
+
+  execFileSync('git', ['init', '-b', 'main'], { cwd: scratchRoot, stdio: 'ignore' });
+  execFileSync('git', ['config', 'user.name', 'BrainTest'], { cwd: scratchRoot, stdio: 'ignore' });
+  execFileSync('git', ['config', 'user.email', 'test@brain.local'], { cwd: scratchRoot, stdio: 'ignore' });
+  execFileSync('git', ['config', 'commit.gpgsign', 'false'], { cwd: scratchRoot, stdio: 'ignore' });
+  fs.writeFileSync(path.join(scratchRoot, 'README.md'), '# Hermetic Worktree Test\n', 'utf8');
+  execFileSync('git', ['add', 'README.md'], { cwd: scratchRoot, stdio: 'ignore' });
+  execFileSync('git', ['commit', '--no-gpg-sign', '-m', 'Initial commit'], { cwd: scratchRoot, stdio: 'ignore' });
+
   const wtManager = WorktreeManager.getInstance();
-  const repoRoot = await wtManager.resolveRepoRoot(process.cwd());
-  assert.ok(repoRoot, 'Current repository root must be resolved');
+  const repoRoot = await wtManager.resolveRepoRoot(scratchRoot);
+  assert.ok(repoRoot, 'Isolated test repository root must be resolved');
 
   const testSubagentId = `test-agent-${Date.now()}`;
 
-  // 1. Create an isolated subagent worktree
-  const wtInfo = await wtManager.createSubagentWorktree(repoRoot, testSubagentId);
-  assert.ok(wtInfo, 'Subagent worktree must be created successfully');
-  assert.ok(fs.existsSync(wtInfo.path), 'Worktree directory must exist on disk');
-  assert.ok(wtInfo.branch.includes(testSubagentId), 'Branch name must include subagent ID');
-  assert.ok(wtInfo.baseCommit, 'Base commit must be recorded');
-
-  // 2. Test buildWorktreeContextNote
-  const note = wtManager.buildWorktreeContextNote(wtInfo);
-  assert.ok(note.includes('[WORKTREE ISOLATION]'), 'Context note must include isolation marker');
-  assert.ok(note.includes(wtInfo.path), 'Context note must include worktree path');
-
-  // 3. Inspect clean worktree (0 commits, not dirty)
-  const inspection1 = await wtManager.inspectSubagentWorktree(wtInfo);
-  assert.strictEqual(inspection1.commits, 0, 'Clean worktree should have 0 commits ahead');
-  assert.strictEqual(inspection1.dirty, false, 'Clean worktree should not be dirty');
-
-  // 4. Finalize clean worktree with prune=true -> auto-prune!
-  const finalizeRes1 = await wtManager.finalizeSubagentWorktree(wtInfo, { prune: true });
-  assert.strictEqual(finalizeRes1.pruned, true, 'Clean worktree with 0 commits must be auto-pruned');
-  assert.strictEqual(fs.existsSync(wtInfo.path), false, 'Pruned worktree directory must be removed from disk');
-
-  // 5. Test worktree with commits preserved
-  const testSubagentId2 = `test-agent-work-${Date.now()}`;
-  const wtInfo2 = await wtManager.createSubagentWorktree(repoRoot, testSubagentId2);
-  assert.ok(wtInfo2, 'Second worktree created');
-
   try {
+    // 1. Create an isolated subagent worktree
+    const wtInfo = await wtManager.createSubagentWorktree(repoRoot, testSubagentId);
+    assert.ok(wtInfo, 'Subagent worktree must be created successfully');
+    assert.ok(fs.existsSync(wtInfo.path), 'Worktree directory must exist on disk');
+    assert.ok(wtInfo.branch.includes(testSubagentId), 'Branch name must include subagent ID');
+    assert.ok(wtInfo.baseCommit, 'Base commit must be recorded');
+
+    // 2. Test buildWorktreeContextNote
+    const note = wtManager.buildWorktreeContextNote(wtInfo);
+    assert.ok(note.includes('[WORKTREE ISOLATION]'), 'Context note must include isolation marker');
+    assert.ok(note.includes(wtInfo.path), 'Context note must include worktree path');
+
+    // 3. Inspect clean worktree (0 commits, not dirty)
+    const inspection1 = await wtManager.inspectSubagentWorktree(wtInfo);
+    assert.strictEqual(inspection1.commits, 0, 'Clean worktree should have 0 commits ahead');
+    assert.strictEqual(inspection1.dirty, false, 'Clean worktree should not be dirty');
+
+    // 4. Finalize clean worktree with prune=true -> auto-prune!
+    const finalizeRes1 = await wtManager.finalizeSubagentWorktree(wtInfo, { prune: true });
+    assert.strictEqual(finalizeRes1.pruned, true, 'Clean worktree with 0 commits must be auto-pruned');
+    assert.strictEqual(fs.existsSync(wtInfo.path), false, 'Pruned worktree directory must be removed from disk');
+
+    // 5. Test worktree with commits preserved
+    const testSubagentId2 = `test-agent-work-${Date.now()}`;
+    const wtInfo2 = await wtManager.createSubagentWorktree(repoRoot, testSubagentId2);
+    assert.ok(wtInfo2, 'Second worktree created');
+
     // Write and commit a file inside the subagent worktree
     const testFileInWt = path.join(wtInfo2.path, 'subagent_output.txt');
     fs.writeFileSync(testFileInWt, 'Autonomous subagent commit\n', 'utf8');
@@ -201,26 +213,12 @@ async function testPriority3SubagentWorktreeIsolation() {
 
     console.log('   ✅ Priority 3 Subagent Worktree Isolation verified successfully.');
   } finally {
-    // Cleanup the second worktree and branch
+    // Hermetically cleanup isolated scratch repository
     try {
-      execFileSync('git', ['worktree', 'remove', '--force', wtInfo2.path], { cwd: repoRoot, stdio: 'ignore' });
+      execFileSync('git', ['worktree', 'prune'], { cwd: scratchRoot, stdio: 'ignore' });
     } catch {}
     try {
-      execFileSync('git', ['branch', '-D', wtInfo2.branch], { cwd: repoRoot, stdio: 'ignore' });
-    } catch {}
-    try {
-      if (fs.existsSync(wtInfo2.path)) {
-        fs.rmSync(wtInfo2.path, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-      }
-    } catch {}
-    try {
-      const wtParent = path.dirname(wtInfo2.path);
-      if (fs.existsSync(wtParent)) {
-        const remaining = fs.readdirSync(wtParent);
-        if (remaining.length === 0) {
-          fs.rmdirSync(wtParent);
-        }
-      }
+      fs.rmSync(scratchRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     } catch {}
   }
 }
