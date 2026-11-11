@@ -41,30 +41,3 @@ export interface CoreToolFunction {
   handler?: (...args: any[]) => Promise<any> | any;
 }
 
-export interface CoreTool {
-  name: string;
-  description: string;
-  functions: CoreToolFunction[];
-}
-
-export interface ToolResult {
-  request_id?: string;
-  skill: string;
-  skillName: string;
-  success: boolean;
-  output: string;
-  summary?: string;
-  errorType?: string;
-  error?: string;
-  hint?: string;
-  tokens_used?: number;
-  execution_ms?: number;
-}
-
-export interface ToolCall {
-  skill: string;
-  skillName: string;
-  parameters: Record<string, any>;
-  requestId?: string;
-}
-

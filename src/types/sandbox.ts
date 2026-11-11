@@ -41,6 +41,11 @@ export interface SandboxConfig {
     workdir?: string;
     auto_remove?: boolean;
   };
+  cloud?: {
+    endpoint?: string;
+    apiKey?: string;
+    provider?: 'e2b' | 'modal' | 'custom';
+  };
 }
 
 export interface ISandboxDriver {

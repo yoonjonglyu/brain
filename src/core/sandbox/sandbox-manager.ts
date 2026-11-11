@@ -8,6 +8,7 @@ import config from '../../infra/config';
 import logger from '../../infra/log';
 import { HostJailDriver } from './drivers/host-jail-driver';
 import { DockerSandboxDriver } from './drivers/docker-driver';
+import { CloudSandboxDriver } from './drivers/cloud-driver';
 import type {
   ISandboxDriver,
   SandboxConfig,
@@ -29,8 +30,10 @@ export class SandboxManager {
     // Register built-in drivers
     const hostJail = new HostJailDriver(this.config.policy);
     const docker = new DockerSandboxDriver(this.config.policy, this.config.docker);
+    const cloud = new CloudSandboxDriver(this.config.policy, this.config.cloud);
     this.drivers.set('host-jail', hostJail);
     this.drivers.set('docker', docker);
+    this.drivers.set('cloud', cloud);
 
     // Watch policy file for hot-reloading
     config.watchPolicy((newPolicy: any) => {
@@ -54,6 +57,7 @@ export class SandboxManager {
           fallback_to_host: policyData.sandbox.fallback_to_host ?? true,
           policy: policyData.sandbox.policy || {},
           docker: policyData.sandbox.docker || {},
+          cloud: policyData.sandbox.cloud || {},
         };
       }
     } catch (_) {}
@@ -80,6 +84,7 @@ export class SandboxManager {
       ...newConfig,
       policy: { ...this.config.policy, ...newConfig.policy },
       docker: { ...this.config.docker, ...newConfig.docker },
+      cloud: { ...this.config.cloud, ...newConfig.cloud },
     };
 
     if (newConfig.driver) {
@@ -97,6 +102,14 @@ export class SandboxManager {
       docker.setPolicy(this.config.policy);
       if (this.config.docker) {
         docker.setDockerConfig(this.config.docker);
+      }
+    }
+
+    const cloud = this.drivers.get('cloud') as CloudSandboxDriver;
+    if (cloud) {
+      cloud.setPolicy(this.config.policy);
+      if (this.config.cloud) {
+        cloud.setCloudConfig(this.config.cloud);
       }
     }
   }

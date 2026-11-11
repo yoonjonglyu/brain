@@ -107,6 +107,7 @@ async function runTests() {
   assert.strictEqual(status.enabled, true, 'Sandbox should be enabled by default');
   assert.ok(status.drivers['host-jail'], 'host-jail driver must be registered');
   assert.ok(status.drivers['docker'], 'docker driver must be registered');
+  assert.ok(status.drivers['cloud'], 'cloud driver must be registered');
 
   // Test execution via SandboxManager
   const mgrRes = await sandboxManager.execute('node -e "console.log(\'manager_dispatch_ok\')"');

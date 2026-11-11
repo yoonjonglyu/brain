@@ -27,20 +27,3 @@ export interface EngineResult {
   [key: string]: any;
 }
 
-export interface XmlActionResponse {
-  type: 'tool_call' | 'final_response' | 'error_response' | 'unknown';
-  tool_call?: {
-    skill: string;
-    skillName: string;
-    parameters: Record<string, any>;
-    requestId?: string;
-  };
-  final_response?: string;
-  error_response?: {
-    code: string;
-    message: string;
-  };
-  thought?: string;
-  plan?: string;
-}
-
