@@ -586,6 +586,26 @@ export async function cleanupLogsAsync(maxDays: number = 7): Promise<any> {
   };
 }
 
+/**
+ * 18. Brain 서브시스템 아키텍처 및 시스템 지식 가이드 열람 (온디맨드 Pull)
+ * 에이전트가 크론 전송 원리, 보안 정책, 샌드박스, 모델 라우팅 등의 시스템 동작 방식을 안전하게 학습합니다.
+ */
+export async function readSystemGuideAsync(topic?: string): Promise<any> {
+  const systemKnowledge =
+    require('../../core/knowledge/system-knowledge').default ||
+    require('../../core/knowledge/system-knowledge');
+
+  if (!topic || !String(topic).trim()) {
+    return {
+      success: true,
+      message: 'Available system architecture guides. Call with topic name to read full guide.',
+      topics: systemKnowledge.listTopics(),
+    };
+  }
+
+  return systemKnowledge.readTopic(topic);
+}
+
 const systemSkill = {
   runPowershell,
   getDiagnosticsAsync,
@@ -605,6 +625,7 @@ const systemSkill = {
   getStorageUsageAsync,
   queryLogsAsync,
   cleanupLogsAsync,
+  readSystemGuideAsync,
 };
 
 export default systemSkill;

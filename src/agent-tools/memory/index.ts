@@ -48,7 +48,7 @@ export async function rememberAsync(
  */
 export async function recallAsync(
   query: string = '',
-  scope: 'all' | 'project' | 'profile' | 'domain' = 'all',
+  scope: 'all' | 'project' | 'profile' | 'domain' | 'system' = 'all',
   profileId: string = 'developer'
 ): Promise<any> {
   const result: any = { success: true, query, scope };
@@ -77,6 +77,18 @@ export async function recallAsync(
             lessons: guidance,
           };
         }
+      }
+    } catch (_) {}
+  }
+
+  if ((scope === 'all' || scope === 'system') && query && query.trim()) {
+    try {
+      const systemKnowledge =
+        require('../../core/knowledge/system-knowledge').default ||
+        require('../../core/knowledge/system-knowledge');
+      const matches = systemKnowledge.search(query, 3);
+      if (matches.length > 0) {
+        result.systemKnowledgeMatches = matches;
       }
     } catch (_) {}
   }

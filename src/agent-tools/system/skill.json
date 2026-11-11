@@ -210,6 +210,18 @@
           "maxDays": { "type": "number", "description": "Retention threshold in days (e.g. 7)", "default": 7 }
         }
       }
+    },
+    {
+      "name": "readSystemGuideAsync",
+      "description": "Read on-demand system architecture guides (e.g. 'cron_and_delivery', 'security_and_secrets', 'sandbox_and_execution', 'models_and_routing') or omit topic to list all guides.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "topic": { "type": "string", "description": "Topic ID of the system architecture guide (e.g. 'cron_and_delivery', 'security_and_secrets')" }
+        }
+      }
     }
   ]
 }

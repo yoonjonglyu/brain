@@ -48,6 +48,8 @@ export class AgentLoop {
     let currentInput = input;
     const currentHistory = [...history];
     const toolGuardrailTracker = { lastSignature: '', failureStreak: 0, pollingCount: 0 };
+    let lastGuardrailReason: string | null = null;
+    let consecutiveGuardrailBreaches = 0;
 
     while (iteration < maxIterations) {
       const templateId = iteration === 0 ? session.context.template : '';
@@ -86,9 +88,32 @@ export class AgentLoop {
             iteration,
           },
         );
+        // Reset guardrail breach tracker on successful harness execution
+        consecutiveGuardrailBreaches = 0;
+        lastGuardrailReason = null;
       } catch (err: any) {
         if (err instanceof HarnessGuardrailError) {
           logger.warn(`[Engine] Guardrail violation caught (iter ${iteration}): ${err.message}`);
+          consecutiveGuardrailBreaches++;
+
+          // 동일/유사 가드레일 위반이 연속 2회 이상 발생하면 무한 피드백 루프 방지를 위해 조기 중단
+          if (consecutiveGuardrailBreaches >= 2) {
+            logger.warn(`[Engine] LoopBreaker triggered: Repeated guardrail violation (${consecutiveGuardrailBreaches}x): ${err.message}`);
+            if (onProgress) {
+              onProgress({
+                type: 'error',
+                message: `Loop breaker triggered: Repeated guardrail breach (${consecutiveGuardrailBreaches}x): ${err.message}`,
+              });
+            }
+            return {
+              output: `⚠️ [보안 가드레일 루프 중단]\n동일하거나 유사한 보안 정책 위반이 연속(${consecutiveGuardrailBreaches}회) 발생하여 무한 피드백 루프 방지를 위해 실행이 중단되었습니다.\n\n• 차단 사유: ${err.message}\n• 권장 조치: 시스템 지식 가이드(system.readSystemGuideAsync 또는 memory.recallAsync(query, 'system'))를 확인하여 시스템 내장 기능이나 안전한 대체 방식을 이용해 주십시오.`,
+              stats,
+              history: currentHistory,
+              isLoopBreaker: true,
+            };
+          }
+
+          lastGuardrailReason = err.message;
           currentInput = err.feedbackXml;
           iteration++;
           continue;

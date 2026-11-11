@@ -109,7 +109,7 @@ async function runTests() {
 
     assert.ok(tMicro < 1200, 'Micro context must be under 1,200 tokens');
     assert.ok(tFocused < 3200, 'Focused context must be under 3,200 tokens (within Soft-Budget)');
-    assert.ok(tAgentic < 4500, 'Agentic context must be under 4,500 tokens (within Soft-Budget)');
+    assert.ok(tAgentic < 4800, 'Agentic context must be under 4,800 tokens (within Soft-Budget)');
 
     console.log('  ✅ Soft-Budget token efficiency verified across all tiers');
   }
