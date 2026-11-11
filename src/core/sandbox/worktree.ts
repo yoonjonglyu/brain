@@ -223,9 +223,12 @@ export class WorktreeManager {
       try {
         let removeRes = await runGit(['worktree', 'remove', '--force', info.path], info.repoRoot);
         if (removeRes.code !== 0) {
-          // On Windows, transient file handles can briefly lock worktree files; retry after a short delay
-          await new Promise((resolve) => setTimeout(resolve, 250));
-          removeRes = await runGit(['worktree', 'remove', '--force', info.path], info.repoRoot);
+          // On Windows, transient file handles can briefly lock worktree files; retry with progressive backoff
+          for (let r = 0; r < 3; r++) {
+            await new Promise((resolve) => setTimeout(resolve, 300 * (r + 1)));
+            removeRes = await runGit(['worktree', 'remove', '--force', info.path], info.repoRoot);
+            if (removeRes.code === 0) break;
+          }
         }
         if (removeRes.code === 0) {
           await runGit(['branch', '-D', info.branch], info.repoRoot);
@@ -233,11 +236,16 @@ export class WorktreeManager {
           logger.info(`[WorktreeManager] Clean subagent worktree [${info.path}] successfully pruned.`);
         } else {
           // Fallback on Windows when git process lock occurs: forcefully unlink directory and prune
-          try {
-            if (fs.existsSync(info.path)) {
-              fs.rmSync(info.path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+          for (let attempt = 0; attempt < 5; attempt++) {
+            try {
+              if (fs.existsSync(info.path)) {
+                fs.rmSync(info.path, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+              }
+            } catch (_) {
+              await new Promise((resolve) => setTimeout(resolve, 200));
             }
-          } catch (_) {}
+            if (!fs.existsSync(info.path)) break;
+          }
 
           await runGit(['worktree', 'prune'], info.repoRoot);
           await runGit(['branch', '-D', info.branch], info.repoRoot);

@@ -16,7 +16,7 @@ import FlagParser from '../utils/flag-parser';
 import { executeSlashCommand } from './slash-commands';
 import { resolveHistoryLimit, isPersonaProfile } from '../profile/profile-utils';
 import { globalEventBus, TurnCompletedPayload } from '../../kernel';
-import type { Session, EngineResult } from 'types';
+import type { Session, EngineResult, ConversationHistoryItem } from 'types';
 import type { ProgressCallback } from './engine';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -76,7 +76,7 @@ export class BrainRunner {
   async run(
     session: Session,
     userInput: string,
-    history: any[] = [],
+    history: ConversationHistoryItem[] = [],
     onProgress: ProgressCallback | null = null
   ): Promise<EngineResult> {
     // 0. 사용자 입력 가드레일 사전 검사
@@ -149,7 +149,7 @@ export class BrainRunner {
   /**
    * Google Research Harness² Two-Level Recursion (PPC + Experience Reflection) 파이프라인으로 실행합니다.
    */
-  async runRecursive(session: Session, userInput: string, history: any[] = []): Promise<EngineResult> {
+  async runRecursive(session: Session, userInput: string, history: ConversationHistoryItem[] = []): Promise<EngineResult> {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const harness2Loop = require('./harness2-loop');
     return harness2Loop.runWithRefinedHarness(session, userInput, async (sess: Session, refinedHarness: any, prompt: string) => {
@@ -210,7 +210,7 @@ export class BrainRunner {
   /**
    * 태스크 완료 후 도구 실행 및 성패 궤적을 분석하여 DomainLibrary에 실증 교훈을 자동 반영 (Google Research Harness² 완전 자율 학습)
    */
-  _autoReflectExperience(taskPrompt: string, result: any, session?: any): void {
+  _autoReflectExperience(taskPrompt: string, result: EngineResult | any, session?: Session): void {
     if (!taskPrompt || !result) return;
     try {
       const domainLibrary = require('../memory/domain-library');

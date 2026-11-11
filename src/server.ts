@@ -8,5 +8,9 @@ if (require.main === module) {
   srv.start();
 }
 
+(BrainServer as any).BrainServer = BrainServer;
+(BrainServer as any).default = BrainServer;
+
 export default BrainServer;
 module.exports = BrainServer;
+

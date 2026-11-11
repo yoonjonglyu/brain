@@ -123,9 +123,13 @@ export class DomainLibrary {
         try {
           const record = JSON.parse(row.data);
           this.cache.set(row.domain, record);
-        } catch (_) {}
+        } catch (parseErr: any) {
+          logger.debug(`[DomainLibrary] Failed to parse domain data for ${row.domain}:`, parseErr);
+        }
       }
-    } catch (_) {}
+    } catch (dbErr: any) {
+      logger.debug(`[DomainLibrary] SQLite loadAll fallback to files:`, dbErr);
+    }
 
     // 2. 파일 시스템 폴백 및 신규 JSON 마이그레이션
     if (fs.existsSync(this.storageDir)) {
@@ -181,23 +185,29 @@ export class DomainLibrary {
    * (정규식 기반 Fast-Path)
    */
   detectDomain(text: string = ''): string {
-    const lower = text.toLowerCase();
-    if (/3d|blender|mesh|게임|game|graphics|three\.js|survivor/i.test(lower)) {
+    const lower = text.toLowerCase().trim();
+    if (this.cache && this.cache.has(lower)) {
+      return lower;
+    }
+    if (/software-engineering|software|engineer/i.test(lower)) {
+      return 'software-engineering';
+    }
+    if (/3d-graphics|3d|blender|mesh|게임|game|graphics|three\.js|survivor/i.test(lower)) {
       return '3d-graphics';
     }
-    if (/test|verify|검증|테스트|assert|spec|jest|mocha|vitest/i.test(lower)) {
+    if (/qa-testing|test|verify|검증|테스트|assert|spec|jest|mocha|vitest/i.test(lower)) {
       return 'qa-testing';
     }
-    if (/git|docker|server|daemon|deploy|배포|서버|게이트웨이|k8s|kubernetes|ci\/cd/i.test(lower)) {
+    if (/devops|git|docker|server|daemon|deploy|배포|서버|게이트웨이|k8s|kubernetes|ci\/cd/i.test(lower)) {
       return 'devops';
     }
-    if (/crawl|scrape|html|dom|selector|크롤링|스크래핑|puppeteer/i.test(lower)) {
+    if (/web-scraping|crawl|scrape|html|dom|selector|크롤링|스크래핑|puppeteer/i.test(lower)) {
       return 'web-scraping';
     }
-    if (/auth|jwt|token|vulnerability|취약점|보안|인증|권한|crypto/i.test(lower)) {
+    if (/security|auth|jwt|token|vulnerability|취약점|보안|인증|권한|crypto/i.test(lower)) {
       return 'security';
     }
-    if (/data|csv|pandas|sql|query|분석|데이터|통계|chart|비주얼/i.test(lower)) {
+    if (/data-analytics|data|csv|pandas|sql|query|분석|데이터|통계|chart|비주얼/i.test(lower)) {
       return 'data-analytics';
     }
     if (/code|bug|refactor|function|class|js|ts|python|코드|버그|리팩토링|함수|클래스|개발|로직/i.test(lower)) {
@@ -520,5 +530,7 @@ export class DomainLibrary {
 }
 
 const domainLibrary = new DomainLibrary();
+(domainLibrary as any).DomainLibrary = DomainLibrary;
+(domainLibrary as any).default = domainLibrary;
 export default domainLibrary;
 module.exports = domainLibrary;

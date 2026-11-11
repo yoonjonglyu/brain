@@ -22,6 +22,9 @@ export interface PromptComposeOptions {
   iteration?: number;
   contextPlan?: ContextPlan;
   session?: any;
+  domain?: string;
+  includeDomainLessons?: boolean;
+  pullDomainLessons?: boolean;
   [key: string]: any;
 }
 
@@ -262,16 +265,26 @@ export class PromptBook {
 
     const skillCatalogXml = (plan.tier > 0 && (options.iteration || 0) === 0) ? skillLoader.buildCatalogXml(plan.activeSkill?.name) : '';
 
-    // 4.6 Google Research Harness² 도메인 실증 교훈 자동 주입 (iteration === 0 일 때만 주입)
+    // 4.6 캐릭터/대화형 식별 및 Google Research Harness² 도메인 실증 교훈 온디맨드/선별 참조
+    const isChar = Boolean(role.character || roleName.startsWith('character-') || (role as any).isConversational || roleName === 'chat');
+
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const domainLibrary = require('../core/memory/domain-library');
-    const targetDomain = domainLibrary.detectDomain(userInput);
-    const domainLessonsXml = (plan.tier > 0 && (options.iteration || 0) === 0) ? domainLibrary.buildXmlGuidance(targetDomain, 2) : '';
+    const domainLibrary = require('../core/memory/domain-library').default || require('../core/memory/domain-library');
+    const targetDomain = options.domain || domainLibrary.detectDomain(userInput);
+
+    // 조건: 캐릭터/대화형이 아니며, 명시적 제외(includeDomainLessons: false)가 아니고,
+    // 일반 잡담('general')이 아닌 명확한 기술 도메인이 감지되었거나 온디맨드 요청 시에만 선별 주입 (토큰 낭비 방지)
+    const shouldInjectDomainLessons =
+      !isChar &&
+      options.includeDomainLessons !== false &&
+      (options.includeDomainLessons === true || options.pullDomainLessons === true || (plan.tier > 0 && targetDomain && targetDomain !== 'general')) &&
+      (options.iteration || 0) === 0;
+
+    const domainLessonsXml = shouldInjectDomainLessons ? domainLibrary.buildXmlGuidance(targetDomain, 2) : '';
 
     // 4.7 캐릭터 및 프로파일 제약사항/시나리오 빌드
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const profileMemory = require('../core/memory/profile-memory').default || require('../core/memory/profile-memory');
-    const isChar = Boolean(role.character || roleName.startsWith('character-'));
 
     // 동적 진행 씬이 존재하면 기본 정적 시나리오 대신 동적 씬을 최우선 반영
     const dynamicScene = isChar ? profileMemory.getCurrentScene(roleName) : '';

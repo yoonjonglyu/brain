@@ -110,7 +110,9 @@ export class AssistantEngine {
         if (prev !== value) {
           try {
             self.store.saveTask(target);
-          } catch (_) {}
+          } catch (err: any) {
+            logger.debug(`[Assistant] Auto-save task failed for ${target.id}:`, err);
+          }
         }
         return res;
       },
@@ -378,7 +380,9 @@ export class AssistantEngine {
           session.interrupted = null;
           stateManager.saveSession(session);
         }
-      } catch (_) {}
+      } catch (err: any) {
+        logger.debug(`[Assistant] Clean interrupted session failed for assistant-${id}:`, err);
+      }
 
       logger.info(`[Assistant] Task [${id}] cancelled.`);
       return task;
@@ -698,7 +702,9 @@ export class AssistantEngine {
         task.status = 'pending';
         try {
           task.scheduledAt = getNextCronOccurrence(task.cron).toISOString();
-        } catch (_) {}
+        } catch (cronErr: any) {
+          logger.debug(`[Assistant] getNextCronOccurrence failed for cron '${task.cron}':`, cronErr);
+        }
       } else {
         task.status = 'completed';
       }
@@ -719,7 +725,9 @@ export class AssistantEngine {
         task.status = 'pending';
         try {
           task.scheduledAt = getNextCronOccurrence(task.cron).toISOString();
-        } catch (_) {}
+        } catch (cronErr: any) {
+          logger.debug(`[Assistant] getNextCronOccurrence rejection fallback failed:`, cronErr);
+        }
       } else {
         task.status = 'cancelled';
       }

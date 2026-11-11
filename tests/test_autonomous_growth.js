@@ -92,6 +92,31 @@ async function testAutonomousGrowth() {
     console.log('   ✅ Closed-loop verified: Failure experience reflected and immediately injected into subsequent prompt.');
   }
 
+  // 5. 필요 시 온디맨드(On-Demand Pull) 참조 및 일상 대화 주입 차단 검증
+  console.log('\n▶ 5. Testing On-Demand Domain Lessons Pull & Conversational Exclusion...');
+  {
+    const memoryTool = require('../src/agent-tools/memory').default || require('../src/agent-tools/memory');
+
+    // 5-1. 일상 대화 또는 캐릭터 모드에서는 시스템 프롬프트에 도메인 교훈 자동 주입 차단 (토큰 절약)
+    const chatPrompt = promptBook.compose('chat', 'general', [], '오늘 기분이 어때?');
+    assert.ok(!chatPrompt.system.includes('<domain_lessons'), 'Conversational/general chat must NOT inject domain lessons');
+    console.log('   ✅ Conversational chat successfully skipped unnecessary domain lessons injection.');
+
+    // 5-2. memory 도구를 통한 온디맨드 Pull 조회 검증
+    const onDemandRes = await memoryTool.recallDomainGuidanceAsync('software-engineering', 3);
+    assert.strictEqual(onDemandRes.success, true, 'On-demand recall must succeed');
+    assert.strictEqual(onDemandRes.domain, 'software-engineering', 'Domain must be software-engineering');
+    assert.ok(Array.isArray(onDemandRes.guidance), 'Guidance must be an array');
+    assert.ok(onDemandRes.guidance.length > 0, 'Guidance array must not be empty');
+
+    // 5-3. recallAsync scope='domain' 통합 검색 검증
+    const recallRes = await memoryTool.recallAsync('software-engineering', 'domain');
+    assert.strictEqual(recallRes.success, true);
+    assert.ok(recallRes.domainGuidance, 'recallAsync must return domainGuidance when scope=domain');
+    assert.strictEqual(recallRes.domainGuidance.domain, 'software-engineering');
+    console.log('   ✅ On-demand domain lessons pull via memory tool verified.');
+  }
+
   console.log('\n🎉 [Success] All Autonomous Agent Growth Loop tests passed 100% cleanly!');
 }
 

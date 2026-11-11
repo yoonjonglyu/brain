@@ -44,11 +44,11 @@ export async function rememberAsync(
 }
 
 /**
- * 프로젝트 장기 기억 및 프로파일 에피소딕 기억을 통합/선별 검색(Pull)합니다.
+ * 프로젝트 장기 기억, 프로파일 에피소딕 기억, 및 도메인 실증 교훈을 통합/선별 검색(Pull)합니다.
  */
 export async function recallAsync(
   query: string = '',
-  scope: 'all' | 'project' | 'profile' = 'all',
+  scope: 'all' | 'project' | 'profile' | 'domain' = 'all',
   profileId: string = 'developer'
 ): Promise<any> {
   const result: any = { success: true, query, scope };
@@ -61,11 +61,60 @@ export async function recallAsync(
     result.profileMemories = profileMemory.search(profileId, query);
   }
 
+  if ((scope === 'all' || scope === 'domain') && query && query.trim()) {
+    try {
+      const domainLib = require('../../core/memory/domain-library').default || require('../../core/memory/domain-library');
+      const cleanQ = query.trim();
+      let detected = (domainLib.cache && domainLib.cache.has(cleanQ)) ? cleanQ : domainLib.detectDomain(cleanQ);
+      if (detected === 'general' && cleanQ !== 'general') {
+        detected = cleanQ;
+      }
+      if (detected && (scope === 'domain' || detected !== 'general')) {
+        const guidance = domainLib.getDomainGuidance(detected, 5);
+        if (guidance.length > 0) {
+          result.domainGuidance = {
+            domain: detected,
+            lessons: guidance,
+          };
+        }
+      }
+    } catch (_) {}
+  }
+
   if (scope === 'all' && query && query.trim()) {
     result.sessionHistoryMatches = stateManager.searchSessions(query, 5);
   }
 
   return result;
+}
+
+/**
+ * 도메인 실증 교훈 및 도구 가이드라인을 온디맨드로 조회(Pull)합니다.
+ */
+export async function recallDomainGuidanceAsync(
+  query: string,
+  limit: number = 5
+): Promise<any> {
+  if (!query || !query.trim()) {
+    return { success: false, error: 'Query or domain name is required.' };
+  }
+  const cleanQuery = query.trim();
+  const domainLib = require('../../core/memory/domain-library').default || require('../../core/memory/domain-library');
+  let detected = (domainLib.cache && domainLib.cache.has(cleanQuery)) ? cleanQuery : domainLib.detectDomain(cleanQuery);
+  if (detected === 'general' && cleanQuery && cleanQuery !== 'general') {
+    detected = cleanQuery;
+  }
+  const guidance = domainLib.getDomainGuidance(detected, limit);
+  return {
+    success: true,
+    domain: detected,
+    query: cleanQuery,
+    guidance,
+    total: guidance.length,
+    message: guidance.length > 0
+      ? `Retrieved ${guidance.length} lessons for domain [${detected}].`
+      : `No accumulated lessons yet for domain [${detected}].`,
+  };
 }
 
 /**
@@ -239,6 +288,7 @@ export async function recallChronicleAsync(
 const memoryTool = {
   rememberAsync,
   recallAsync,
+  recallDomainGuidanceAsync,
   searchHistoryAsync,
   updateFocusAsync,
   updateRelationalAsync,
@@ -247,6 +297,9 @@ const memoryTool = {
   recordChronicleAsync,
   recallChronicleAsync,
 };
+
+(memoryTool as any).default = memoryTool;
+(memoryTool as any).memoryTool = memoryTool;
 
 export default memoryTool;
 module.exports = memoryTool;

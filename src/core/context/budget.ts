@@ -12,6 +12,7 @@ import { FlagParser } from '../utils/flag-parser';
 import tokenEstimator, { TokenEstimator } from './budget/token-estimator';
 import slotInspector, { SlotInspector } from './budget/slot-inspector';
 import type { Session, ConversationHistoryItem } from 'types';
+import type { PromptBook } from '../../prompts';
 
 export interface BudgetConfig {
   defaultContextWindow: number;
@@ -226,8 +227,8 @@ export class ContextBudgetManager {
    * Elastic Context: Soft-Budget 거버넌스 및 과거 도구 관찰값 자동 감쇠(Auto-Decay) 적용
    */
   enforceBudget(
-    session: any,
-    promptBook: any,
+    session: Session,
+    promptBook: PromptBook | any,
     roleId: string,
     templateId: string,
     userInput: string,
@@ -328,8 +329,8 @@ export class ContextBudgetManager {
    * 토큰 버짓을 검증하고 한도 초과 시 4단계 점진적 컴팩션을 적용합니다 (비동기 LLM 시맨틱 요약 지원).
    */
   async enforceBudgetAsync(
-    session: any,
-    promptBook: any,
+    session: Session,
+    promptBook: PromptBook | any,
     roleId: string,
     templateId: string,
     userInput: string,
@@ -457,7 +458,7 @@ export class ContextBudgetManager {
   /**
    * L2: 최근 N턴(기본 3턴, 히스토리가 짧을 경우 동적 축소)을 제외한 오래된 턴들을 마이크로 요약으로 병합
    */
-  _applyLevel2Summarization(history: ConversationHistoryItem[] = [], session?: any): void {
+  _applyLevel2Summarization(history: ConversationHistoryItem[] = [], session?: Session): void {
     if (!Array.isArray(history) || history.length === 0) return;
 
     // 단일 거대 턴만 존재하는데 예산 초과가 발생한 경우 본문 중간 생략 압축
@@ -507,7 +508,7 @@ export class ContextBudgetManager {
   async _applyLevel2SummarizationAsync(
     history: ConversationHistoryItem[] = [],
     modelId?: string,
-    session?: any
+    session?: Session
   ): Promise<void> {
     if (!Array.isArray(history) || history.length === 0) return;
 

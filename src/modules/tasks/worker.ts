@@ -100,7 +100,9 @@ export class TaskWorker {
         require('../../infra/data-manager');
       dataManager.cleanOldLogs(14);
       dataManager.cleanOldSessions(30);
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug('[TaskWorker] startupMaintenance error:', err);
+    }
   }
 
   /**

@@ -190,5 +190,9 @@ skills.run = async (skillName: string, functionName: string, args: any = {}) => 
   return await func();
 };
 
+(skills as any).kernelToolRegistry = kernelToolRegistry;
+(skills as any).default = skills;
+
 export default skills;
 module.exports = skills;
+

@@ -11,6 +11,7 @@ import { approveHandler, tasksHandler, taskHandler, briefingHandler, cronHandler
 import { memoryHandler, rememberHandler, forgetHandler, chronicleHandler } from './memory';
 import { skillsHandler } from './skill';
 import { logsHandler, harness2Handler, gateHandler } from './gateway';
+import { sandboxHandler } from './sandbox';
 
 // Register built-in commands into CommandRegistry
 const builtInCommands = [
@@ -21,6 +22,7 @@ const builtInCommands = [
   envHandler,
   doctorHandler,
   configHandler,
+  sandboxHandler,
   clearHandler,
   helpHandler,
   keyHandler,
@@ -65,4 +67,5 @@ export * from './task';
 export * from './memory';
 export * from './skill';
 export * from './gateway';
+export * from './sandbox';
 export default commandRegistry;
