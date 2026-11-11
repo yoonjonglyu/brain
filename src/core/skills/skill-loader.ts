@@ -211,6 +211,25 @@ export class SkillLoader {
   }
 
   /**
+   * 사용자 질의에 맞춰 최적의 스킬을 비동기 시맨틱 매칭 (SemanticMatcher 연동)
+   */
+  async matchSkillAsync(userInput: string, session: Partial<Session> = {}): Promise<StandardSkill | null> {
+    const fast = this.matchSkill(userInput, session);
+    if (fast) return fast;
+
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const semanticMatcher = require('../intent/semantic-matcher').default || require('../intent/semantic-matcher');
+      const res = await semanticMatcher.match('skill', userInput, () => null);
+      if (res && res.targetKey && this.skills.has(res.targetKey)) {
+        return this.skills.get(res.targetKey)!;
+      }
+    } catch (_) {}
+
+    return null;
+  }
+
+  /**
    * 비활성 스킬들을 프롬프트에 주입할 1줄 카탈로그 XML로 직렬화 (Soft-Budget 압축)
    */
   buildCatalogXml(excludeSkillName: string | null = null, maxDescLength: number = 40): string {

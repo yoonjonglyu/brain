@@ -102,6 +102,7 @@ export const PATHS = {
   get checkpoints(): string { return path.join(getDataRoot(), 'checkpoints'); },
   get gateway(): string { return path.join(getDataRoot(), 'gateway'); },
   get logs(): string { return path.join(getDataRoot(), 'logs'); },
+  get semanticDictionary(): string { return path.join(getDataRoot(), 'semantic_dictionary.db'); },
   profiles: path.join(PROJECT_ROOT, 'config', 'profiles'),
   get profileMemory(): string { return path.join(getDataRoot(), 'profiles'); },
   get agentChronicle(): string { return path.join(getDataRoot(), 'agent', 'chronicle.json'); },

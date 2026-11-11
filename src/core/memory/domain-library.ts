@@ -182,13 +182,25 @@ export class DomainLibrary {
 
   /**
    * 프롬프트 또는 작업 내용에서 가장 연관성 높은 도메인을 고속 판별합니다.
-   * (정규식 기반 Fast-Path)
+   * (IntentDictionary 0ms 고속 사전 조회 ➔ 정규식 휴리스틱 폴백)
    */
   detectDomain(text: string = ''): string {
     const lower = text.toLowerCase().trim();
     if (this.cache && this.cache.has(lower)) {
       return lower;
     }
+
+    // 1. Tier 1: Semantic IntentDictionary 0ms 고속 사전 조회 (시드 & 학습된 변형 키워드)
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const intentDict = require('../intent/intent-dictionary').default || require('../intent/intent-dictionary');
+      const dictMatch = intentDict.lookup('domain', lower);
+      if (dictMatch && dictMatch.matched && dictMatch.targetKey) {
+        return dictMatch.targetKey;
+      }
+    } catch (_) {}
+
+    // 2. 결정론적 정규식 폴백
     if (/software-engineering|software|engineer/i.test(lower)) {
       return 'software-engineering';
     }
@@ -218,51 +230,17 @@ export class DomainLibrary {
 
   /**
    * Google Research Harness² Open-World Dynamic Domain Classification:
-   * LLM을 활용하여 개방형 도메인 슬러그를 자율 분류하거나 새로 유도합니다.
+   * 1. IntentDictionary 0ms 고속 사전 매칭
+   * 2. 미매칭 시 LLM을 활용한 의미론적 분류 및 새 도메인/변형 키워드 영구 자가 학습
    */
   async detectDomainAsync(text: string = ''): Promise<string> {
-    const fallbackDomain = this.detectDomain(text);
-
-    let modelMgr: any = null;
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const mod = require('../../models');
-      modelMgr = mod.default || mod;
-    } catch {
-      return fallbackDomain;
+      const semanticMatcher = require('../intent/semantic-matcher').default || require('../intent/semantic-matcher');
+      return await semanticMatcher.matchDomainAsync(text, () => this.detectDomain(text));
+    } catch (_) {
+      return this.detectDomain(text);
     }
-
-    if (modelMgr && typeof modelMgr.generate === 'function') {
-      try {
-        const knownDomains = Array.from(this.cache.keys());
-        const prompt = `Classify this user task into a technical domain slug (e.g., ${knownDomains.slice(0, 8).join(', ') || 'software-engineering, devops, 3d-graphics, web-scraping'}).\n` +
-          `If it belongs to an entirely new technical area, output a new lowercase hyphenated slug (e.g. bioinformatics, smart-contract, mobile-android).\n` +
-          `Task: "${text.slice(0, 300)}"\n` +
-          `Respond ONLY with the canonical slug:`;
-
-        const res = await withTimeout(
-          modelMgr.generate(prompt, {
-            system: 'You are the Harness² Open-World Domain Classifier.',
-            config: { temperature: 0.1 },
-          }),
-          2500,
-          null
-        );
-
-        const slug = String((res as any)?.text || res || '')
-          .trim()
-          .toLowerCase()
-          .replace(/[^a-z0-9_-]/g, '');
-
-        if (slug && slug.length >= 2 && slug.length <= 40) {
-          return slug;
-        }
-      } catch (classifyErr: any) {
-        logger.debug(`[DomainLibrary] Async domain classification fallback: ${classifyErr.message}`);
-      }
-    }
-
-    return fallbackDomain;
   }
 
   /**

@@ -572,7 +572,22 @@ export class ModelManager {
       };
     }
 
-    // 2. 맥락 키워드 기반 자동 라우팅
+    // 2. IntentDictionary 0ms 고속 사전 조회 (시드 및 학습된 변형 키워드)
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const intentDict = require('../core/intent/intent-dictionary').default || require('../core/intent/intent-dictionary');
+      const dictMatch = intentDict.lookup('specialized_model', text);
+      if (dictMatch && dictMatch.matched && dictMatch.targetKey) {
+        return {
+          task: dictMatch.targetKey,
+          modelId: this.getSpecializedModel(dictMatch.targetKey),
+          cleanInput: text,
+          explicit: false,
+        };
+      }
+    } catch (_) {}
+
+    // 3. 맥락 키워드 정규식 기반 폴백 라우팅
     // 이미지/비전 작업
     if (/(이미지|스크린샷|화면\s*캡처|사진|그림|\bimage\b|\bscreenshot\b|\bvisual\b|\bvision\b|\bdiagram\b)/i.test(text)) {
       return {
@@ -602,6 +617,27 @@ export class ModelManager {
         explicit: false,
       };
     }
+
+    return null;
+  }
+
+  async detectSpecializedTaskAsync(userInput: string) {
+    const fast = this.detectSpecializedTask(userInput);
+    if (fast) return fast;
+
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const semanticMatcher = require('../core/intent/semantic-matcher').default || require('../core/intent/semantic-matcher');
+      const task = await semanticMatcher.matchSpecializedModelAsync(userInput);
+      if (task) {
+        return {
+          task,
+          modelId: this.getSpecializedModel(task),
+          cleanInput: (userInput || '').trim(),
+          explicit: false,
+        };
+      }
+    } catch (_) {}
 
     return null;
   }

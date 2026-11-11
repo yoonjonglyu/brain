@@ -84,6 +84,7 @@ const TEST_SUITES = [
   { name: 'i18n Localization Engine', file: 'tests/test_i18n.ts' },
   { name: 'Hermes v0.22/v0.23 Upgrades (Checkpoints/Clarify/Worktrees)', file: 'tests/test_hermes_v23_upgrades.ts' },
   { name: 'Server Remote Security & Auth Token', file: 'tests/test_server_remote_security.ts' },
+  { name: 'Semantic Intent Dictionary & Matcher', file: 'tests/test_semantic_matcher.ts' },
 ];
 
 let failedCount = 0;

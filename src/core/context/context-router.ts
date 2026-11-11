@@ -203,6 +203,13 @@ export class ContextRouter {
 
   _isConversationalText(text: string): boolean {
     if (!text) return true;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const intentDict = require('../intent/intent-dictionary').default || require('../intent/intent-dictionary');
+      const convMatch = intentDict.lookup('conversational', text);
+      if (convMatch && convMatch.matched) return true;
+    } catch (_) {}
+
     for (const pat of this.conversationalPatterns) {
       if (pat.test(text)) return true;
     }
@@ -231,7 +238,21 @@ export class ContextRouter {
 
     const selected = new Set<string>();
 
+    // 1. Tier 1: IntentDictionary 0ms 고속 다중 사전 조회 (시드 및 학습된 변형 키워드)
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const intentDict = require('../intent/intent-dictionary').default || require('../intent/intent-dictionary');
+      const dictMatch = intentDict.lookupMultiple('skill', searchTarget);
+      for (const k of dictMatch.targetKeys) {
+        if (candidateSkills.includes(k)) {
+          selected.add(k);
+        }
+      }
+    } catch (_) {}
+
+    // 2. 레거시 스킬 키워드 테이블 매칭
     for (const skill of candidateSkills) {
+      if (selected.has(skill)) continue;
       const keywords = this.skillKeywords[skill] || [];
       for (const kw of keywords) {
         if (searchTarget.includes(kw.toLowerCase())) {
@@ -270,6 +291,28 @@ export class ContextRouter {
     }
 
     return Array.from(selected);
+  }
+
+  /**
+   * 의도 기반 비동기 컨텍스트 플랜 생성 (SemanticMatcher 연동)
+   */
+  async routeAsync(userInput: string, session?: Partial<Session>, options: RouteOptions = {}): Promise<ContextPlan> {
+    const basePlan = this.route(userInput, session, options);
+    if (basePlan.tier === 1 && basePlan.activeSkills.length <= 1) {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const semanticMatcher = require('../intent/semantic-matcher').default || require('../intent/semantic-matcher');
+        const candidateSkills = [...basePlan.activeSkills, ...basePlan.inactiveSkills];
+        const matched = await semanticMatcher.matchMultiple('skill', userInput, candidateSkills);
+        if (matched.length > 0) {
+          const newActive = Array.from(new Set([...basePlan.activeSkills, ...matched]));
+          basePlan.activeSkills = newActive;
+          basePlan.inactiveSkills = candidateSkills.filter((s: string) => !newActive.includes(s));
+          basePlan.reason = `Semantic intent routing: [${newActive.join(', ')}]`;
+        }
+      } catch (_) {}
+    }
+    return basePlan;
   }
 }
 
