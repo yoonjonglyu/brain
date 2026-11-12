@@ -9,6 +9,7 @@ const pathGuard = require('../../src/guards/path-guard');
 const fileSkill = require('../../src/agent-tools/file');
 const editorSkill = require('../../src/agent-tools/editor');
 const shellSkill = require('../../src/agent-tools/shell');
+const systemSkill = require('../../src/agent-tools/system');
 const engine = require('../../src/core/engine/engine');
 
 async function testPathGuardUnit() {
@@ -68,10 +69,31 @@ async function testPathGuardUnit() {
   assert.strictEqual(pathGuard.isShellCommandPathSafe('dir "C:\\Program Files"').isSafe, false);
   assert.strictEqual(pathGuard.isShellCommandPathSafe('cat .env').isSafe, false);
   assert.strictEqual(pathGuard.isShellCommandPathSafe('type .env.local').isSafe, false);
+  assert.strictEqual(pathGuard.isShellCommandPathSafe('findstr . .env').isSafe, false);
+  assert.strictEqual(pathGuard.isShellCommandPathSafe('copy .env leaked.txt').isSafe, false);
+  assert.strictEqual(pathGuard.isShellCommandPathSafe('grep -i key .env').isSafe, false);
   // 일반 작업 드라이브 이동 및 명령어는 허용
   assert.strictEqual(pathGuard.isShellCommandPathSafe('cd C:\\Users\\withc\\Documents\\coding').isSafe, true);
   assert.strictEqual(pathGuard.isShellCommandPathSafe('git status').isSafe, true);
   console.log('  ✔ Shell command system folder & .env secret dump detection verified');
+
+  // Case 8: Windows Extended Device Path (\\?\) & NTFS Alternate Data Streams (ADS) 차단 검증
+  const rDev = pathGuard.isPathSafe('\\\\?\\C:\\Windows\\System32\\cmd.exe');
+  assert.strictEqual(rDev.isSafe, false, 'Should block Windows device namespace paths targeting system directories');
+  const rAds1 = pathGuard.isPathSafe('.env::$DATA');
+  assert.strictEqual(rAds1.isSafe, false, 'Should block .env::$DATA ADS bypass');
+  const rAds2 = pathGuard.isPathSafe('.env:stream');
+  assert.strictEqual(rAds2.isSafe, false, 'Should block .env:stream ADS bypass');
+  const rTrailingSpace = pathGuard.isPathSafe('.env ');
+  assert.strictEqual(rTrailingSpace.isSafe, false, 'Should block .env with trailing space');
+  console.log('  ✔ Blocked: Windows Extended Device Paths & NTFS Alternate Data Streams (.env::$DATA, .env:stream)');
+
+  // Case 9: Windows 8.3 짧은 이름(Short-Name) 차단 검증
+  const rShort1 = pathGuard.isPathSafe('C:\\progra~1\\test.exe');
+  assert.strictEqual(rShort1.isSafe, false, 'Should block C:\\progra~1');
+  const rShort2 = pathGuard.isPathSafe('C:\\window~1\\test.exe');
+  assert.strictEqual(rShort2.isSafe, false, 'Should block C:\\window~1');
+  console.log('  ✔ Blocked: Windows 8.3 Short-Name Aliases (progra~1, window~1)');
 }
 
 async function testFileSkillSecurity() {
@@ -144,6 +166,52 @@ async function testEngineCentralizedToolGuard() {
   console.log('  ✔ Engine centralized guard intercepted and returned safe tool_observation error');
 }
 
+async function testSystemSkillSecurity() {
+  console.log('\n--- 6. Testing System Skill Command Injection & Path Guarding ---');
+
+  // killProcessAsync: 메타문자 인젝션 차단 검증
+  let threw = false;
+  try {
+    await systemSkill.killProcessAsync('calc & whoami');
+  } catch (err) {
+    threw = true;
+    assert(err.message.includes('Security Violation') || err.message.includes('Metacharacters are prohibited'));
+  }
+  assert(threw, 'killProcessAsync should reject commands with metacharacters (&)');
+  console.log('  ✔ systemSkill.killProcessAsync blocked metacharacter injection ("calc & whoami")');
+
+  threw = false;
+  try {
+    await systemSkill.killProcessAsync('1234; rm -rf /');
+  } catch (err) {
+    threw = true;
+    assert(err.message.includes('Security Violation') || err.message.includes('Metacharacters are prohibited'));
+  }
+  assert(threw, 'killProcessAsync should reject commands with semicolons (;)');
+  console.log('  ✔ systemSkill.killProcessAsync blocked semicolon injection ("1234; rm -rf /")');
+
+  // openAppAsync: 셸 메타문자 및 민감 파일 경로 차단 검증
+  threw = false;
+  try {
+    await systemSkill.openAppAsync('notepad.exe & calc.exe');
+  } catch (err) {
+    threw = true;
+    assert(err.message.includes('Security Violation') || err.message.includes('shell metacharacters'));
+  }
+  assert(threw, 'openAppAsync should reject shell metacharacters (&)');
+  console.log('  ✔ systemSkill.openAppAsync blocked metacharacter chaining ("notepad.exe & calc.exe")');
+
+  threw = false;
+  try {
+    await systemSkill.openAppAsync('.env');
+  } catch (err) {
+    threw = true;
+    assert(err.message.includes('strictly prohibited') || err.message.includes('Path access violation'));
+  }
+  assert(threw, 'openAppAsync should reject sensitive file .env');
+  console.log('  ✔ systemSkill.openAppAsync blocked opening sensitive secret file (.env)');
+}
+
 async function main() {
   try {
     console.log('========================================================');
@@ -155,6 +223,7 @@ async function main() {
     await testEditorSkillSecurity();
     await testShellSkillSecurity();
     await testEngineCentralizedToolGuard();
+    await testSystemSkillSecurity();
 
     console.log('\n========================================================');
     console.log('🎉 ALL SYSTEM DIRECTORY DEFENSE TESTS PASSED CLEANLY!');

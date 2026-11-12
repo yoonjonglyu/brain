@@ -106,6 +106,9 @@ export class PathGuard {
       cleaned = decodeURIComponent(cleaned);
     } catch (_) {}
 
+    // Windows Extended Path Prefix Strip (\\?\, \\.\, //?/, //./)
+    cleaned = cleaned.trim().replace(/^([\\\/]{2,}[?.][\\\/]+)/, '');
+
     return cleaned.trim();
   }
 
@@ -158,7 +161,9 @@ export class PathGuard {
     }
 
     const norm = fullPath.replace(/\\/g, '/').toLowerCase();
-    const basename = norm.split('/').pop() || '';
+    const rawBasename = norm.split('/').pop() || '';
+    // Windows NTFS Alternate Data Streams (ADS) and trailing dots/spaces normalization
+    const basename = rawBasename.split(':')[0].trim().replace(/[. ]+$/, '');
 
     // 1. .env 파일 보호 (.env.example 및 .env.sample 은 템플릿이므로 허용)
     if (basename === '.env' || basename.startsWith('.env.')) {
@@ -298,9 +303,10 @@ export class PathGuard {
       };
     }
 
-    // 3. 민감 설정 파일 (.env) 직접 열람/출력/삭제 패턴
-    const envCatRegex = /(^|\s|[|;&<>])(cat|type|more|less|head|tail|get-content|gc|rm|del|unlink|erase)\s+([^\s|;&<>]*)(\.env(?!\.example|\.sample)(\.[a-z0-9_-]+)?)/i;
-    if (envCatRegex.test(cleaned)) {
+    // 3. 민감 설정 파일 (.env) 직접 열람/출력/복사/이동/압축/삭제 패턴
+    const envCatRegex = /(^|\s|[|;&<>]|\b)(cat|type|more|less|head|tail|get-content|gc|findstr|select-string|sls|grep|rg|ag|cp|copy|mv|move|certutil|xxd|hexdump|base64|tar|zip|7z|rm|del|unlink|erase)\b[^|;&\n\r]*(\s|["'=/\\])\.env(?!\.example|\.sample)(\.[a-z0-9_-]+)?/i;
+    const envRedirRegex = /<\s*([^\s|;&<>]*)(\.env(?!\.example|\.sample)(\.[a-z0-9_-]+)?)/i;
+    if (envCatRegex.test(cleaned) || envRedirRegex.test(cleaned)) {
       return {
         isSafe: false,
         reason: 'Shell execution blocked: Direct reading, dumping, or deletion of .env secret file is prohibited.',

@@ -5,7 +5,7 @@ import os from 'os';
 import fs from 'fs';
 import path from 'path';
 import net from 'net';
-import { execSync, spawn } from 'child_process';
+import { execSync, execFileSync, spawn } from 'child_process';
 import logger from '../../infra/log';
 import PATHS from '../../infra/paths';
 
@@ -470,18 +470,23 @@ export async function killProcessAsync(pidOrName: string | number): Promise<any>
   const target = String(pidOrName).trim();
   if (!target) throw new Error('pidOrName is required');
 
+  // 보안: 셸 메타문자 및 명령어 인젝션 차단 (알파벳, 숫자, _, -, . 만 허용)
+  if (!/^[a-zA-Z0-9_.\-]+$/.test(target)) {
+    throw new Error(`Security Violation: Invalid process name or PID [${target}]. Metacharacters are prohibited.`);
+  }
+
   if (process.platform === 'win32') {
     if (/^\d+$/.test(target)) {
-      execSync(`taskkill /F /PID ${target}`, { stdio: 'ignore', windowsHide: true });
+      execFileSync('taskkill', ['/F', '/PID', target], { stdio: 'ignore', windowsHide: true });
     } else {
       const imName = target.endsWith('.exe') ? target : `${target}.exe`;
-      execSync(`taskkill /F /IM ${imName}`, { stdio: 'ignore', windowsHide: true });
+      execFileSync('taskkill', ['/F', '/IM', imName], { stdio: 'ignore', windowsHide: true });
     }
   } else {
     if (/^\d+$/.test(target)) {
-      execSync(`kill -9 ${target}`, { stdio: 'ignore' });
+      execFileSync('kill', ['-9', target], { stdio: 'ignore' });
     } else {
-      execSync(`pkill -9 -f "${target}"`, { stdio: 'ignore' });
+      execFileSync('pkill', ['-9', '-f', target], { stdio: 'ignore' });
     }
   }
 
@@ -528,6 +533,20 @@ export async function setClipboardAsync(text: string): Promise<any> {
 export async function openAppAsync(target: string): Promise<any> {
   const item = String(target || '').trim();
   if (!item) throw new Error('Target is required');
+
+  // 보안: 셸 메타문자(파이프, 앰퍼샌드, 세미콜론, 백틱, 따옴표 등) 차단
+  if (/[\r\n&|;`$<>^"]/.test(item)) {
+    throw new Error(`Security Violation: Unsafe target string in openAppAsync: [${item}] contains shell metacharacters.`);
+  }
+
+  // URL 여부 확인
+  const isHttpUrl = /^https?:\/\//i.test(item);
+  if (!isHttpUrl) {
+    // 로컬 경로인 경우 PathGuard를 통한 시스템 디렉토리 및 민감 파일 접근 검증
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const pathGuard = require('../../guards/path-guard').default || require('../../guards/path-guard');
+    pathGuard.assertPathSafe(item);
+  }
 
   if (process.platform === 'win32') {
     spawn('cmd.exe', ['/c', 'start', '""', item], { detached: true, stdio: 'ignore', windowsHide: true }).unref();

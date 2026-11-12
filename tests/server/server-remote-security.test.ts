@@ -154,8 +154,69 @@ async function run() {
     assert.strictEqual(createdTask.metadata.script, undefined, 'metadata.script must be stripped via REST');
     console.log('  ✅ Arbitrary script injection parameters stripped cleanly from REST API.');
 
+    // 9. Static Web Dashboard Path Traversal Protection
+    console.log('\n▶ 9. Testing Static Dashboard Path Traversal Protection...');
+    const traversalRes = await request({
+      hostname: '127.0.0.1',
+      port: testPort,
+      path: '/../../package.json',
+      method: 'GET',
+    });
+    assert.strictEqual(traversalRes.statusCode, 403, 'Traversal attempt must return 403 Access Denied');
+    console.log('  ✅ Sibling/parent path traversal blocked with 403.');
+
+    // 10. WebSocket Upgrade Remote Authentication
+    console.log('\n▶ 10. Testing WebSocket Upgrade Remote Authentication...');
+    const wsNoAuthRes = await new Promise<{ statusCode: number; raw: string }>((resolve) => {
+      const client = http.request({
+        hostname: '127.0.0.1',
+        port: testPort,
+        path: '/v1/agent/ws',
+        headers: {
+          Connection: 'Upgrade',
+          Upgrade: 'websocket',
+          'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+          'Sec-WebSocket-Version': '13',
+        },
+      });
+      client.on('response', (res) => {
+        let raw = '';
+        res.on('data', (c) => (raw += c));
+        res.on('end', () => resolve({ statusCode: res.statusCode || 0, raw }));
+      });
+      client.on('error', () => resolve({ statusCode: 0, raw: '' }));
+      client.end();
+    });
+    assert.strictEqual(wsNoAuthRes.statusCode, 401, 'Unauthenticated WebSocket upgrade must return 401');
+    console.log('  ✅ Unauthenticated WebSocket upgrade correctly rejected with 401.');
+
+    const wsAuthedRes = await new Promise<{ statusCode: number; headers: any }>((resolve) => {
+      const client = http.request({
+        hostname: '127.0.0.1',
+        port: testPort,
+        path: `/v1/agent/ws?token=${testToken}`,
+        headers: {
+          Connection: 'Upgrade',
+          Upgrade: 'websocket',
+          'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+          'Sec-WebSocket-Version': '13',
+        },
+      });
+      client.on('upgrade', (res, socket) => {
+        socket.destroy();
+        resolve({ statusCode: res.statusCode || 101, headers: res.headers });
+      });
+      client.on('response', (res) => {
+        resolve({ statusCode: res.statusCode || 0, headers: res.headers });
+      });
+      client.on('error', () => resolve({ statusCode: 0, headers: {} }));
+      client.end();
+    });
+    assert.strictEqual(wsAuthedRes.statusCode, 101, 'Authenticated WebSocket upgrade must succeed with 101 Switching Protocols');
+    console.log('  ✅ Authenticated WebSocket upgrade verified with 101 Switching Protocols.');
+
     console.log('\n========================================================');
-    console.log('🎉 ALL SERVER REMOTE SECURITY TESTS PASSED (8/8)!');
+    console.log('🎉 ALL SERVER REMOTE SECURITY TESTS PASSED (10/10)!');
     console.log('========================================================\n');
   } finally {
     server.stop();

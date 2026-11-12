@@ -43,8 +43,11 @@ export function createDefaultPathSecurityPolicy(): PathSecurityPolicy {
     programFilesX86.toLowerCase().replace(/\\/g, '/'),
     programData.toLowerCase().replace(/\\/g, '/'),
     'c:/windows',
+    'c:/window~1',
     'c:/program files',
     'c:/program files (x86)',
+    'c:/progra~1',
+    'c:/progra~2',
     'c:/programdata',
     'c:/recovery'
   );
@@ -66,7 +69,7 @@ export function createDefaultPathSecurityPolicy(): PathSecurityPolicy {
 
   return {
     systemFolders,
-    dangerousPartitionPattern: /^[A-Za-z]:\/(windows|winnt|program files|program files \(x86\)|programdata|\$recycle\.bin|system volume information|recovery|boot)($|\/)/i,
+    dangerousPartitionPattern: /^[A-Za-z]:\/(windows|winnt|window~1|program files|program files \(x86\)|progra~1|progra~2|programdata|\$recycle\.bin|system volume information|recovery|boot)($|\/)/i,
     sensitiveVaultFolders: ['.ssh', '.aws', '.gnupg', '.azure', '.kube'],
     sensitiveFileExtensions: ['.pem', '.key', '.pfx', '.p12'],
     sensitiveKeyNames: ['id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519'],

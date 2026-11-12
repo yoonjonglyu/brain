@@ -49,21 +49,27 @@ export function serveStaticFile(
   staticDir: string,
   pathname: string
 ): void {
-  let filePath = pathname === '/' ? 'index.html' : pathname.replace(/^\//, '');
-  const safePath = path.normalize(path.join(staticDir, filePath));
+  let cleaned = pathname === '/' ? 'index.html' : pathname.replace(/^\//, '');
+  try {
+    cleaned = decodeURIComponent(cleaned);
+  } catch (_) {}
+  cleaned = cleaned.replace(/\0/g, '');
 
-  // Path traversal 보호
-  if (!safePath.startsWith(staticDir)) {
+  const resolved = path.resolve(staticDir, cleaned);
+  const rel = path.relative(staticDir, resolved);
+
+  // Path traversal & directory jail 보호 (상위 디렉토리 및 인접 디렉토리 탈출 차단)
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
     res.writeHead(403);
     res.end('Access Denied');
     return;
   }
 
-  if (!fs.existsSync(safePath) || fs.statSync(safePath).isDirectory()) {
-    filePath = 'index.html';
+  let finalPath = resolved;
+  if (!fs.existsSync(finalPath) || fs.statSync(finalPath).isDirectory()) {
+    finalPath = path.join(staticDir, 'index.html');
   }
 
-  const finalPath = path.join(staticDir, filePath);
   if (!fs.existsSync(finalPath)) {
     res.writeHead(404);
     res.end('Not Found');

@@ -4,10 +4,12 @@
 import http from 'http';
 import net from 'net';
 import crypto from 'crypto';
+import url from 'url';
 import { EventEmitter } from 'events';
 import { JobQueue } from '../queue/job-queue';
 import { JobWorkerPool } from '../queue/job-worker';
 import { TenantStore } from '../tenant/tenant-store';
+import { resolveAuthRequired, resolveServerToken, verifyAuth } from '../../middleware/auth';
 import type { WsClientMessage, WsServerMessage, JobEvent } from '../types';
 
 export class WsConnection extends EventEmitter {
@@ -175,10 +177,42 @@ export class AgentWebSocketGateway {
   }
 
   public handleUpgrade(req: http.IncomingMessage, socket: net.Socket, head: Buffer): void {
-    const url = req.url || '';
-    if (!url.startsWith('/v1/agent/ws') && !url.startsWith('/ws')) {
+    const reqUrl = req.url || '';
+    if (!reqUrl.startsWith('/v1/agent/ws') && !reqUrl.startsWith('/ws')) {
       socket.destroy();
       return;
+    }
+
+    // 보안: 원격 접근 인증 검증
+    const authRequired = resolveAuthRequired() || process.env.BRAIN_REQUIRE_AUTH === 'true';
+    if (authRequired) {
+      const parsedUrl = url.parse(reqUrl, true);
+      const serverToken = resolveServerToken();
+      let isAuthed = verifyAuth(req, parsedUrl, serverToken, true);
+
+      if (!isAuthed) {
+        let candToken = ((parsedUrl.query?.token as string) || '').trim();
+        const authHeader = req.headers['authorization'];
+        if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
+          candToken = authHeader.slice(7).trim();
+        } else if (req.headers['x-api-key']) {
+          candToken = String(req.headers['x-api-key']).trim();
+        }
+        if (candToken && this.tenantStore.verifyApiKey(candToken)) {
+          isAuthed = true;
+        }
+      }
+
+      if (!isAuthed) {
+        socket.write(
+          'HTTP/1.1 401 Unauthorized\r\n' +
+          'Content-Type: application/json\r\n' +
+          'Connection: close\r\n\r\n' +
+          '{"error":"Unauthorized: Valid authentication token required for WebSocket access","code":"UNAUTHORIZED"}\r\n'
+        );
+        socket.destroy();
+        return;
+      }
     }
 
     const key = req.headers['sec-websocket-key'];
@@ -208,6 +242,9 @@ export class AgentWebSocketGateway {
     this.clientSubscriptions.set(conn.id, new Set());
 
     conn.on('message', (msg: WsClientMessage) => this.handleClientMessage(conn, msg));
+    conn.on('error', () => {
+      // Abrupt socket reset/close is handled via 'close' event
+    });
     conn.on('close', () => {
       // Unsubscribe all listeners
       const unsubs = this.clientSubscriptions.get(conn.id);
@@ -226,11 +263,15 @@ export class AgentWebSocketGateway {
     }
 
     // Resolve tenant
+    const authRequired = resolveAuthRequired() || process.env.BRAIN_REQUIRE_AUTH === 'true';
     let tenantId = 'tenant_default';
     if (msg.token) {
       const verified = this.tenantStore.verifyApiKey(msg.token);
       if (verified) {
         tenantId = verified.tenant.tenantId;
+      } else if (authRequired) {
+        conn.send({ event: 'error', data: 'Unauthorized: Invalid or expired API Key', timestamp: new Date().toISOString() });
+        return;
       }
     }
 
