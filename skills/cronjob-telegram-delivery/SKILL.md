@@ -1,107 +1,52 @@
 ---
 name: cronjob-telegram-delivery
 version: 2.0.0
-description: Configuration patterns, script authoring guidelines, and troubleshooting procedures for reliable Hermes cronjob delivery to Telegram.
-tools: [cron, shell, task]
-tags: [cron, telegram, scheduler, delivery, notification, script]
+description: Schedule recurring cron jobs and background tasks with automatic Telegram delivery without reading secret config files
+tools: [cron, task]
+tags: [cron, schedule, automation, telegram, delivery, notification, 크론, 스케줄, 예약, 자동화, 알림]
 ---
 
-# Reliable Cronjob Telegram Delivery Guide
+# Reliable Cronjob & Telegram Delivery Guide
 
-This skill documents proven patterns to ensure Hermes cronjobs (`cron` / `task` tools) **reliably deliver messages** to Telegram channels and private chats. It addresses encoding, thread isolation, length limits, and execution routing in headless environments.
+This skill documents the canonical Brain Agent v2.0 patterns for scheduling recurring cron jobs (`cron`) and background/delayed tasks (`task`) with automatic Telegram delivery.
 
-## Core Architectural Principles: `no_agent: true` + Automatic Secret Injection
+## Core Architectural Principles: Automatic Secret Injection
 
 > [!IMPORTANT]
-> **Never attempt to read `.env` or secret files to find the Telegram Bot Token.**
-> The Brain delivery engine (`src/modules/tasks/delivery.ts`) already loads `gateway.telegram.botToken` securely from the system config.
-> Simply specify `deliver: 'telegram'` or `deliver: 'telegram:<chat_id>'` in `cron.scheduleCronAsync`. Security guardrails (`path-guard`) strictly forbid reading `.env`.
+> **Never attempt to read `.env`, `config.yaml`, or system environment variables to find Telegram bot tokens or chat IDs.**
+> The Brain delivery engine (`src/modules/tasks/delivery.ts`) automatically loads `gateway.telegram.botToken` and resolves active chat IDs securely from system configuration.
+> Simply pass `deliver: "telegram"` (or `"telegram:<chat_id>"` if explicitly provided in `<runtime_environment default_deliver="..."/>`) in your `<args>`. Security guardrails (`path-guard`) strictly forbid reading `.env`.
 
-| Setting | Value | Rationale |
+| Parameter | Value | Rationale |
 | :--- | :--- | :--- |
-| `deliver` | `'telegram'` or `'telegram:${CHAT_ID}'` | Automatically binds system bot tokens and dispatches via Telegram without exposing credentials. |
-| `no_agent` | `true` | The script's stdout becomes the **exact message body** without LLM post-processing. Avoids encoding issues (e.g. cp949/utf-8) and prompt hallucinations. |
-| `script` | `.py` or `.js` file | Uses **deterministic scripts** instead of conversational prompts. Fully reproducible, testable, and debuggable. |
+| `deliver` | `"telegram"` or `<default_deliver>` | Automatically binds system bot token and delivers output to Telegram without exposing credentials. |
+| `cronExpression` | Standard 5-field cron (e.g. `"0 8 * * *"`) | Defines recurring execution schedule. |
+| `prompt` | Clear autonomous instruction | Instruction executed by the background worker on schedule. |
+| `script` | Optional script path | Deterministic execution option for fixed scripts. |
 
-## Tool Call Pattern: Scheduling with `cron.scheduleCronAsync`
+## Valid Brain Agent v2.0 Tool Call Patterns
 
-When registering a recurring cron job for Telegram notifications, invoke the tool directly:
-
+### 1. Recurring Cron Job (`cron.scheduleCronAsync`)
 ```xml
 <tool_call>
-  <tool_name>cron.scheduleCronAsync</tool_name>
-  <parameters>
-    <name>daily-briefing</name>
-    <schedule>0 8 * * *</schedule>
-    <prompt>오늘의 주요 일정과 핵심 개발 현황을 명확하게 요약해줘.</prompt>
-    <deliver>telegram</deliver>
-  </parameters>
+  <skill>cron</skill>
+  <skillName>scheduleCronAsync</skillName>
+  <args>{"name": "morning-briefing", "cronExpression": "0 8 * * *", "prompt": "오늘의 주요 일정과 할 일을 요약해줘.", "deliver": "telegram"}</args>
 </tool_call>
 ```
 
-## Script Authoring Patterns
-
-### 1. Basic Structure
-```python
-#!/usr/bin/env python3
-import sys
-import os
-from pathlib import Path
-from datetime import datetime, timezone, timedelta
-
-UTC = timezone.utc
-
-def truncate_for_telegram(text: str, max_len: int = 4000) -> str:
-    """Safe truncation adhering to Telegram's 4096-character limit."""
-    if len(text) <= max_len:
-        return text
-    return text[:max_len] + f"\n\n... (Truncated {len(text)} characters, see full file)"
-
-def main():
-    # 1. Collect or generate content
-    content = "Scheduled automated report generated successfully."
-    # 2. Enforce length limits
-    content = truncate_for_telegram(content)
-    # 3. stdout output = Telegram message payload
-    print(content)
-
-if __name__ == "__main__":
-    main()
+### 2. One-Time Delayed or Background Task (`task.enqueueTaskAsync`)
+```xml
+<tool_call>
+  <skill>task</skill>
+  <skillName>enqueueTaskAsync</skillName>
+  <args>{"title": "Daily Summary Report", "prompt": "오늘의 작업 내역을 정리해서 보고해줘.", "deliver": "telegram"}</args>
+</tool_call>
 ```
 
-### 2. File-Reading Pattern (Daily Briefing)
-```python
-#!/usr/bin/env python3
-import os
-from pathlib import Path
-from datetime import datetime
+### 3. Inspect or Cancel Existing Cron Jobs
+- List jobs: `<tool_call><skill>cron</skill><skillName>listCronJobsAsync</skillName><args>{}</args></tool_call>`
+- Remove job: `<tool_call><skill>cron</skill><skillName>deleteCronJobAsync</skillName><args>{"jobId": "<id>"}</args></tool_call>`
 
-DIARY_DIR = Path(os.getenv("DIARY_DIR", "./reports"))
-TODAY_STR = datetime.now().strftime("%Y-%m-%d")
-BRIEFING_FILE = DIARY_DIR / f"{TODAY_STR}.md"
-
-def main():
-    if not BRIEFING_FILE.exists():
-        print(f"Report file not found for today: {BRIEFING_FILE}")
-        return
-    with open(BRIEFING_FILE, "r", encoding="utf-8") as f:
-        print(f.read().strip())
-
-if __name__ == "__main__":
-    main()
-```
-
-## Cronjob Creation & Management
-
-```bash
-# 1. Test script execution locally
-python scripts/daily_briefing.py
-
-# 2. Register scheduled cronjob
-brain cron add \
-  --name "daily-briefing" \
-  --schedule "0 9 * * *" \
-  --script "daily_briefing.py" \
-  --no-agent true \
-  --deliver "telegram:${TELEGRAM_CHAT_ID}"
-```
+## Telegram Formatting Constraints
+- Maximum single Telegram message length is **4096 characters** (aim for <= 4000 characters or split cleanly). See `references/telegram-limits.md` for details.

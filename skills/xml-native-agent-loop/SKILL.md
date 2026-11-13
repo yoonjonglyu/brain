@@ -1,200 +1,83 @@
 ---
 name: xml-native-agent-loop
-version: 1.0.0
-description: Implementation patterns for XML-Native agent communication loops (Brain Harness v2.0 protocol). Covers schema definition, validation, parsing, engine loop, harness integration, and model manager initialization.
-tags:
-  - xml-protocol
-  - agent-loop
-  - harness
-  - zod-schema
-  - brain-project
+version: 2.0.0
+description: Validate, inspect, and maintain the Brain Agent v2.0 XML-Native protocol, schema, output interceptor, and harness loop
+tools: [file, editor, shell]
+tags: [xml-protocol, agent-loop, harness, schema, interceptor, 프로토콜, 하네스, 에이전트루프]
 ---
 
 # XML-Native Agent Loop Implementation Skill
 
 ## Overview
-This skill covers the complete implementation of an XML-Native agent communication loop following the Brain Agent Protocol v2.0.0. It provides patterns for:
-- Single-source Zod schema definitions (`agent-schema.js`)
-- XML parsing with fast-xml-parser + regex fallback
-- Validation interceptors with direction invariants
-- Engine loop: Reasoning → Action → Observation
-- Harness core integration with retry/feedback
-- Model manager async initialization
+This skill documents the Brain Agent v2.0 XML-Native TypeScript architecture:
+- Single-source Zod schema definitions (`src/protocol/schema.ts`)
+- XML parsing & serialization with `fast-xml-parser` (`src/protocol/parser.ts`)
+- Streaming/post-generation validation & guardrails (`src/guards/output-interceptor.ts`)
+- ReAct Engine loop & Loop Breaker (`src/core/engine/agent-loop.ts`)
+- Harness execution & retry feedback (`src/harness/index.ts`)
+- Elastic Context Router & Prompt Composer (`src/core/context/context-router.ts`, `src/prompts/index.ts`)
 
 ## Trigger Conditions
-- Building or refactoring an agent system to use structured XML I/O
-- Implementing ReAct-style loops with schema validation
-- Migrating from free-text + regex parsing to schema-driven XML
+- Debugging or extending XML tag schemas (`<agent_response>`, `<tool_call>`, `<final_response>`, `<context_layer>`)
+- Inspecting harness guardrail rejections (`HarnessGuardrailError`) or Loop Breaker behavior
+- Auditing tool parameter resolution (`src/agent-tools/index.ts`, `src/agent-tools/builtins.ts`)
 
-## Core Architecture
+## Core Architecture (v2.0 TypeScript)
 
-### 1. Single Source of Truth: `guards/agent-schema.js`
+### 1. Protocol Schema & Parser (`src/protocol/`)
 ```
-guards/agent-schema.js (MASTER)
-├── Zod Schemas (ToolCall, ToolResult, ContextLayer, AgentResponse)
-├── Parsing (parseAgentXml, parseToolCall, parseToolResult, etc.)
-├── Validation (safeValidateAgentResponse, validateAgentResponse)
-├── Building (serializeAgentResponse, buildToolResultXml, etc.)
-└── Utilities (escapeXml, safeCDATA, detectActionType)
+src/protocol/
+├── schema.ts   # MASTER: Zod Schemas (ToolCall, ToolResult, ContextLayer, AgentResponse)
+└── parser.ts   # parseAgentXml, safeValidateAgentResponse, escapeXml, safeCDATA
 ```
 
-**All other components import from this file only.**
-
-### 2. Protocol Tags (v2.0)
+### 2. Protocol Tags & Direction Invariants
 | Tag | Direction | Purpose |
 |-----|-----------|---------|
-| `<context_layer>` | Both | Persistent state (chat_summary, working_memory, active_plan) |
-| `<thinking>` | Model→Engine | Hidden reasoning (never shown to user) |
-| `<tool_call>` | Model→Engine | Tool invocation (skill, skillName, args, request_id) |
-| `<tool_result>` | Engine→Model | **Engine only** - MANDATORY `summary` for compression |
-| `<final_response>` | Model→Engine | Task complete, terminates loop |
-| `<partial_response>` | Model→Engine | Streaming progress |
-| `<error_response>` | Engine→Model | Validation/execution failure with `retry_with` hint |
+| `<context_layer>` | Both | Persistent state (`chat_summary`, `working_memory`, `active_plan`) |
+| `<thinking>` | Model → Engine | Hidden reasoning (never shown directly to user) |
+| `<tool_call>` | Model → Engine | Tool invocation (`<skill>`, `<skillName>`, `<args>`, optional `<request_id>`) |
+| `<tool_result>` | Engine → Model | **Engine only** — Model must NEVER emit `<tool_result>` |
+| `<final_response>` | Model → Engine | Task complete, terminates the agent loop |
+| `<partial_response>` | Model → Engine | Streaming progress |
+| `<error_response>` | Model → Engine | Validation/execution failure notice |
 
-### 3. Direction Invariants (Enforced by Schema + Interceptor)
-- **Model → Engine**: MUST have exactly ONE of `tool_call`, `final_response`, `partial_response`, `error_response`
-- **Engine → Model**: Generates `tool_result` — Model NEVER sends this
-- `AgentResponseSchema.refine()` enforces the invariant
-
-## Implementation Patterns
-
-### Harness Core (`harness/index.js`)
-```javascript
-async execute(roleId, templateId, userInput, history = [], contextLayer = null) {
-  // 1. Compose prompt with protocol spec + contextLayer
-  const currentPrompt = promptBook.compose(roleId, templateId, guards, userInput, contextLayer);
-  
-  // 2. Ensure model manager initialized
-  await modelManager.ensureInit();
-  
-  // 3. Generate + Validate loop
-  while (retryCount <= maxRetries) {
-    const rawOutput = await modelManager.generate(currentPrompt.user, { system: currentPrompt.system });
-    const validation = safeValidateAgentResponse(rawOutput);
-    
-    if (validation.success) return validation.data; // Parsed AgentResponse
-    
-    // Feedback loop with structured error
-    currentPrompt = this._composeFeedbackPrompt(currentPrompt, rawOutput, validation.error?.message);
-    retryCount++;
-  }
-}
+- **Canonical `<tool_call>` format**:
+```xml
+<tool_call>
+  <skill>file</skill>
+  <skillName>readFileAsync</skillName>
+  <args>{"filePath": "src/protocol/schema.ts"}</args>
+</tool_call>
 ```
+- **Invariant**: `<args>` MUST be a valid JSON object string matching the parameters declared in `src/agent-tools/<skill>/skill.json`.
 
-### Engine Loop (`app/engine.js`)
-```javascript
-async _runStep(session, input, history, stats) {
-  while (true) {
-    const output = await harnessCore.execute(role, template, input, history, contextLayer);
-    const validation = safeValidateAgentResponse(output);
-    
-    if (!validation.success) {
-      input = this._buildCorrectionPrompt(validation.error);
-      continue;
-    }
-    
-    const parsed = validation.data;
-    
-    if (parsed.tool_call) {
-      const toolResultXml = await executeToolCall(parsed.tool_call); // Uses agent-schema.js
-      const toolResult = parseToolResult(toolResultXml);
-      input = this._buildToolFeedback(toolResult); // Next turn input
-      continue;
-    }
-    
-    if (parsed.final_response) return this._formatResponse(parsed.final_response, stats);
-    if (parsed.partial_response) { input = '[CONTINUE]'; continue; }
-    if (parsed.error_response) { input = this._buildErrorRetryPrompt(parsed.error_response); continue; }
-    
-    input = '[SYSTEM] No valid action detected...';
-  }
-}
+### 3. Repository File Structure (`src/`)
 ```
-
-### Model Manager (`models/index.js`) - Critical: Async Init
-```javascript
-constructor() {
-  this.models = new Map();
-  this.config = JSON.parse(fs.readFileSync(path.join(__dirname, 'registry.json'), 'utf8'));
-  this._initPromise = this._init(); // Start immediately
-}
-
-async _init() {
-  await Promise.all(
-    Object.entries(this.config.models).map(async ([id, settings]) => {
-      const provider = require(`./providers/${settings.provider}`);
-      this.models.set(id, new provider(settings));
-    })
-  );
-  this.activeModelId = this.config.default; // MUST match registry key exactly
-}
-
-async ensureInit() { return this._initPromise; }
-
-async generate(prompt, options) {
-  await this._initPromise; // ALWAYS await before use
-  const model = this.models.get(this.activeModelId);
-  if (!model) throw new Error(`Model ${this.activeModelId} not initialized`);
-  return await model.generate(prompt, options);
-}
-```
-
-### Registry Key Matching (`models/registry.json`)
-```json
-{
-  "default": "gemma4-31b",  // <-- Key name, NOT display name
-  "models": {
-    "gemma4-31b": { "provider": "google", "modelName": "gemma-4-31b-it", "temperature": 0.5 }
-  }
-}
-```
-**Pitfall**: `default` must be the **key** (`gemma4-31b`), not the display name (`Gemma 4 31B`).
-
-## Common Pitfalls & Fixes
-
-| Issue | Root Cause | Fix |
-|-------|------------|-----|
-| `Model X not initialized` | `activeModelId` is display name, not key | Ensure `registry.json` default = key name |
-| `Cannot read generate of undefined` | Harness calls before `ensureInit()` | Add `await modelManager.ensureInit()` in harness |
-| Schema validation fails on `<args>` | Args must be JSON string, not object | `args: z.string()` in schema; stringify in builder |
-| `tool_result` from model | Model incorrectly sends tool_result | Interceptor rejects; engine generates it |
-| Path confusion `/e/` vs `C:\\e\\` | WSL mount points | Use `/e/withc/...` consistently; they're the same file |
-| UUID missing | `app/tool.js` uses `uuid` | `pnpm add uuid` |
-| Skill args wrong order | `Object.values(args)` ignores param order | Use manifest `parameters.properties` key order in `skillbook/index.js` |
-| Harness retry loop timeout | Model keeps producing invalid XML | Add backoff + structured error feedback in `_composeFeedbackPrompt` |
-
-## File Structure (Brain Project)
-```
-brain/
-├── agent.md                    # Protocol specification v2.0
+src/
+├── protocol/
+│   ├── schema.ts                # Zod schemas + direction invariants
+│   └── parser.ts                # XML parsing & building utilities
 ├── guards/
-│   ├── agent-schema.js         # MASTER: Zod + parse + build
-│   └── output-interceptor.js   # Validation + direction rules
-├── app/
-│   ├── engine.js               # XML-Native loop (imports from agent-schema)
-│   └── tool.js                 # Convenience re-exports from agent-schema
+│   ├── output-interceptor.ts    # Validates XML + <tool_call> against guardrails
+│   └── path-guard.ts            # Path traversal, symlink, ADS, secret file isolation
 ├── harness/
-│   └── index.js                # execute() returns Parsed AgentResponse
+│   └── index.ts                 # Harness retry/feedback loop around model generation
+├── core/
+│   ├── engine/agent-loop.ts     # ReAct iteration loop + consecutive breach Loop Breaker
+│   ├── context/context-router.ts# Tier 0/1/2 adaptive routing & skill selection
+│   └── skills/skill-loader.ts   # Standard SKILL.md loader & catalog builder
 ├── prompts/
-│   └── index.js                # compose(role, template, guards, input, contextLayer)
-├── models/
-│   ├── index.js                # ModelManager with _initPromise + ensureInit()
-│   ├── registry.json           # default = key name
-│   └── providers/
-│       ├── google.js           # GoogleGenAI (config passed directly)
-│       └── nvidia.js           # OpenAI-compatible (config passed directly)
-└── roles/
-    └── index.js                # Directory-name-based role loading
+│   └── index.ts                 # PromptBook XML composer
+└── agent-tools/
+    ├── index.ts                 # Built-in & dynamic tool registry
+    ├── builtins.ts              # Tool parameter schemas & alias normalization
+    └── <tool>/skill.json        # Manifests for file, editor, shell, git, system, web, memory, task, cron, skill, clarify
 ```
 
-## Verification Checklist
-- [ ] `node -c` passes on all modified files
-- [ ] `harness.execute()` returns parsed `AgentResponse` object
-- [ ] `safeValidateAgentResponse()` validates schema + direction rules
-- [ ] Engine loop: tool_call → executeToolCall → tool_result → feedback → continue
-- [ ] Model manager initializes all providers before first `generate()`
-- [ ] Registry default matches a model key exactly
-
-## Related Skills
-- `autonomous-ai-agents/hermes-agent` — For Hermes configuration
-- `software-development/test-driven-development` — For validation-first approach
+## Verification Workflow
+Run the TypeScript build and full hermetic test suite using `shell.executeCommandAsync`:
+```bash
+pnpm build
+pnpm test
+```

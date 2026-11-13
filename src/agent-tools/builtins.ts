@@ -47,8 +47,10 @@ export const builtInToolModules: ToolModule[] = [
     manifest: cronManifest,
     execute: cronExecute,
     argAliases: {
-      schedule: ['cron', 'cronExpression'],
-      task: ['command', 'action'],
+      prompt: ['task', 'instruction', 'message', 'command', 'action'],
+      cronExpression: ['schedule', 'cron', 'expression', 'time'],
+      name: ['jobName', 'title'],
+      jobId: ['id', 'cronId'],
     },
   },
   {
@@ -56,11 +58,12 @@ export const builtInToolModules: ToolModule[] = [
     manifest: editorManifest,
     execute: editorExecute,
     argAliases: {
-      path: ['filePath', 'file', 'targetPath'],
-      filePath: ['path', 'file', 'targetPath'],
-      oldStr: ['oldText', 'targetText', 'match'],
-      newStr: ['newText', 'replacement'],
-      snippet: ['code', 'script'],
+      filePath: ['path', 'file', 'targetFile', 'targetPath'],
+      targetContent: ['oldContent', 'oldText', 'oldStr', 'old_string', 'search', 'target', 'find'],
+      replacementContent: ['newContent', 'newText', 'newStr', 'new_string', 'replace', 'replacement'],
+      query: ['pattern', 'search', 'keyword'],
+      searchPath: ['path', 'dir', 'dirPath'],
+      code: ['snippet', 'script'],
     },
   },
   {
@@ -106,8 +109,9 @@ export const builtInToolModules: ToolModule[] = [
     manifest: skillManifest,
     execute: skillExecute,
     argAliases: {
-      name: ['skillName'],
-      url: ['repoUrl', 'sourceUrl'],
+      source: ['url', 'repoUrl', 'sourceUrl', 'filePath', 'path'],
+      skillName: ['name', 'id', 'skill'],
+      query: ['keyword', 'search'],
     },
   },
   {
@@ -123,8 +127,9 @@ export const builtInToolModules: ToolModule[] = [
     manifest: taskManifest,
     execute: taskExecute,
     argAliases: {
-      message: ['msg', 'text', 'description'],
-      taskId: ['id'],
+      prompt: ['instruction', 'description', 'task', 'command', 'message'],
+      title: ['name', 'subject'],
+      taskId: ['id', 'jobId'],
     },
   },
   {

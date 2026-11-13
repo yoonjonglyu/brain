@@ -12,6 +12,7 @@ import { URL } from 'url';
 import skillLoader from './skill-loader';
 import logger from '../../infra/log';
 import PATHS from '../../infra/paths';
+import pathGuard from '../../guards/path-guard';
 import type { StandardSkillMetadata } from 'types';
 
 export type SkillScope = 'local' | 'global' | 'project';
@@ -170,6 +171,31 @@ export class SkillInstaller {
   }
 
   /**
+   * 스킬 이름 경로 순회(Path Traversal) 및 불법 문자 검증/정규화
+   */
+  sanitizeSkillName(rawName: string): string {
+    const normalized = String(rawName || '').toLowerCase().trim();
+    if (
+      !normalized ||
+      normalized.includes('..') ||
+      normalized.includes('/') ||
+      normalized.includes('\\') ||
+      normalized.includes('\0') ||
+      !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(normalized)
+    ) {
+      throw new Error(`Invalid skill name "${rawName}": path traversal or illegal characters are not allowed.`);
+    }
+    return normalized;
+  }
+
+  private assertContainedInBase(baseDir: string, targetDir: string, skillName: string): void {
+    const rel = path.relative(path.resolve(baseDir), path.resolve(targetDir));
+    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+      throw new Error(`Security violation: resolved path for skill "${skillName}" escapes scope directory.`);
+    }
+  }
+
+  /**
    * 스킬 다운로드 및 설치
    */
   async install(source: string, options: InstallOptions = {}): Promise<InstallResult> {
@@ -178,19 +204,23 @@ export class SkillInstaller {
     const overwrite = options.overwrite !== false;
 
     let rawMarkdown = '';
+    let localSourcePath: string | null = null;
 
     // 1. 소스가 로컬 파일 시스템 경로인지 확인
     if (fs.existsSync(source)) {
-      const stat = fs.statSync(source);
+      const safeSource = pathGuard.assertPathSafe(source);
+      localSourcePath = safeSource;
+      const stat = fs.statSync(safeSource);
       if (stat.isDirectory()) {
-        const candidate = path.join(source, 'SKILL.md');
+        const candidate = path.join(safeSource, 'SKILL.md');
+        pathGuard.assertPathSafe(candidate);
         if (fs.existsSync(candidate)) {
           rawMarkdown = fs.readFileSync(candidate, 'utf8');
         } else {
           throw new Error(`로컬 디렉터리에 SKILL.md가 존재하지 않습니다: ${source}`);
         }
       } else {
-        rawMarkdown = fs.readFileSync(source, 'utf8');
+        rawMarkdown = fs.readFileSync(safeSource, 'utf8');
       }
     } else {
       // 2. 원격 URL 처리
@@ -209,17 +239,18 @@ export class SkillInstaller {
       throw new Error(`스킬 표준 검증 실패: ${validation.error}`);
     }
 
-    // 4. 스킬 이름 결정
-    let skillName = options.name || validation.metadata.name;
-    if (!skillName) {
+    // 4. 스킬 이름 결정 및 경로 순회 검증
+    let rawSkillName = options.name || validation.metadata.name;
+    if (!rawSkillName) {
       // URL 또는 경로에서 fallback 추출
       const base = path.basename(source).replace(/\.md$/i, '').replace(/[^a-z0-9_-]/gi, '-');
-      skillName = (base && base !== 'SKILL') ? base : 'custom-skill';
+      rawSkillName = (base && base !== 'SKILL') ? base : 'custom-skill';
     }
-    skillName = skillName.toLowerCase().trim();
+    const skillName = this.sanitizeSkillName(rawSkillName);
 
-    // 5. 디렉터리 생성 및 파일 저장
+    // 5. 디렉터리 생성 및 파일 저장 (스코프 탈출 방지)
     const destDir = path.join(baseTargetDir, skillName);
+    this.assertContainedInBase(baseTargetDir, destDir, skillName);
     const destFile = path.join(destDir, 'SKILL.md');
 
     if (fs.existsSync(destFile) && !overwrite) {
@@ -230,13 +261,14 @@ export class SkillInstaller {
     fs.writeFileSync(destFile, rawMarkdown, 'utf8');
 
     // 로컬 디렉터리 소스인 경우 보조 자산(scripts, templates, references 등)도 함께 복사
-    if (fs.existsSync(source) && fs.statSync(source).isDirectory()) {
+    if (localSourcePath && fs.statSync(localSourcePath).isDirectory()) {
       try {
-        const entries = fs.readdirSync(source, { withFileTypes: true });
+        const entries = fs.readdirSync(localSourcePath, { withFileTypes: true });
         for (const entry of entries) {
           if (entry.name === 'SKILL.md') continue;
-          const srcEntry = path.join(source, entry.name);
+          const srcEntry = path.join(localSourcePath, entry.name);
           const dstEntry = path.join(destDir, entry.name);
+          this.assertContainedInBase(destDir, dstEntry, skillName);
           fs.cpSync(srcEntry, dstEntry, { recursive: true, force: true });
         }
       } catch (copyErr: any) {
@@ -264,7 +296,7 @@ export class SkillInstaller {
    */
   uninstall(skillName: string, options: UninstallOptions = {}): UninstallResult {
     if (!skillName) throw new Error('삭제할 스킬 이름을 지정해주세요.');
-    const targetName = skillName.toLowerCase().trim();
+    const targetName = this.sanitizeSkillName(skillName);
     const scopesToCheck: SkillScope[] = options.scope === 'all'
       ? ['local', 'global', 'project']
       : [options.scope && this.targetScopes[options.scope as SkillScope] ? (options.scope as SkillScope) : 'local'];
@@ -274,6 +306,7 @@ export class SkillInstaller {
     for (const sc of scopesToCheck) {
       const baseDir = this.targetScopes[sc];
       const skillDir = path.join(baseDir, targetName);
+      this.assertContainedInBase(baseDir, skillDir, targetName);
       if (fs.existsSync(skillDir)) {
         fs.rmSync(skillDir, { recursive: true, force: true });
         removed.push(`${sc}:${skillDir}`);

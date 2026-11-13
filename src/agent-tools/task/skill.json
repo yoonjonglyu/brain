@@ -15,7 +15,7 @@
           "prompt": { "type": "string", "description": "Instruction or prompt for the autonomous worker" },
           "priority": { "type": "string", "enum": ["low", "normal", "high", "critical"], "default": "normal" },
           "scheduledAt": { "type": "string", "description": "ISO timestamp for delayed execution (optional)" },
-          "deliver": { "type": "string", "description": "Delivery destination (e.g. 'telegram:8091068428', 'telegram', 'local')" },
+          "deliver": { "type": "string", "description": "Delivery destination (e.g. 'telegram:<chat_id>', 'telegram', 'local')" },
           "profileId": { "type": "string", "description": "Profile to run the task under", "default": "developer" },
           "metadata": { "type": "object", "description": "Additional custom metadata" }
         },

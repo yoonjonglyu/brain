@@ -43,6 +43,10 @@ export const INITIAL_SKILL_SEEDS: Record<string, string[]> = {
     '스킬', '워크플로우', '절차', '스킬생성', '스킬저장', '스킬설치', '학습', '가이드',
     'skill', 'skills', 'workflow', 'skill.md', 'install-skill', 'create-skill',
   ],
+  clarify: [
+    '확인해', '선택해', '질문해', '골라', '명확히', '모호',
+    'clarify', 'question', 'confirm', 'choice', 'choose',
+  ],
 };
 
 export const INITIAL_DOMAIN_SEEDS: Record<string, string[]> = {

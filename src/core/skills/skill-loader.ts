@@ -30,7 +30,7 @@ export class SkillLoader {
   }
 
   /**
-   * YAML Frontmatter 경량 파서 (name, description, version, tools, tags 등)
+   * YAML Frontmatter 경량 파서 (name, description, version, tools, tags, 멀티라인/중첩 리스트 지원)
    */
   parseSkillMarkdown(rawContent: string): ParseSkillResult {
     if (!rawContent || typeof rawContent !== 'string') {
@@ -51,25 +51,124 @@ export class SkillLoader {
     const body = match[2].trim();
     const metadata: Record<string, any> = {};
 
-    yamlBlock.split(/\r?\n/).forEach((line) => {
+    const parseInlineValue = (rawVal: string): any => {
+      let val: any = rawVal.trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.substring(1, val.length - 1);
+      } else if (val.startsWith('[') && val.endsWith(']')) {
+        val = val.substring(1, val.length - 1)
+          .split(',')
+          .map((item: string) => item.trim().replace(/^['"]|['"]$/g, ''))
+          .filter(Boolean);
+      }
+      return val;
+    };
+
+    const lines = yamlBlock.split(/\r?\n/);
+    let blockKey: string | null = null;
+    let blockMode: 'scalar-fold' | 'scalar-lit' | 'list' | 'nested' | null = null;
+    let blockIndent = 0;
+    let blockLines: string[] = [];
+    let nestedArrayKey: string | null = null;
+
+    const flushBlock = () => {
+      if (!blockKey) return;
+      if (blockMode === 'scalar-fold') {
+        metadata[blockKey] = blockLines.map((l) => l.trim()).filter(Boolean).join(' ');
+      } else if (blockMode === 'scalar-lit') {
+        metadata[blockKey] = blockLines.join('\n').trim();
+      } else if (blockMode === 'list') {
+        metadata[blockKey] = blockLines;
+      }
+      blockKey = null;
+      blockMode = null;
+      blockLines = [];
+      nestedArrayKey = null;
+    };
+
+    for (const line of lines) {
+      if (!line.trim() || line.trim().startsWith('#')) {
+        if (blockMode === 'scalar-lit' && blockLines.length > 0) blockLines.push('');
+        continue;
+      }
+
+      const indentMatch = line.match(/^(\s*)/);
+      const indent = indentMatch ? indentMatch[1].length : 0;
+
+      // 활성화된 블록 스칼라 또는 리스트 수집 중
+      if (blockKey && (blockMode === 'scalar-fold' || blockMode === 'scalar-lit')) {
+        if (indent > blockIndent) {
+          blockLines.push(line.slice(Math.min(indent, blockIndent + 2)).trimEnd());
+          continue;
+        }
+        flushBlock();
+      } else if (blockKey && blockMode === 'list') {
+        const listMatch = line.match(/^\s*-\s+(.*)$/);
+        if (listMatch) {
+          blockLines.push(parseInlineValue(listMatch[1]));
+          continue;
+        }
+        flushBlock();
+      } else if (blockKey && blockMode === 'nested') {
+        if (indent > blockIndent) {
+          const listMatch = line.match(/^\s*-\s+(.*)$/);
+          if (listMatch && nestedArrayKey) {
+            if (!Array.isArray(metadata[nestedArrayKey])) metadata[nestedArrayKey] = [];
+            metadata[nestedArrayKey].push(parseInlineValue(listMatch[1]));
+            continue;
+          }
+          const subIdx = line.indexOf(':');
+          if (subIdx > 0) {
+            const subKey = line.substring(0, subIdx).trim();
+            const subRawVal = line.substring(subIdx + 1).trim();
+            if (!subRawVal && (subKey === 'tags' || subKey === 'tools')) {
+              nestedArrayKey = subKey;
+              if (metadata[subKey] === undefined) metadata[subKey] = [];
+            } else if ((subKey === 'tags' || subKey === 'tools') && metadata[subKey] === undefined) {
+              metadata[subKey] = parseInlineValue(subRawVal);
+              nestedArrayKey = null;
+            }
+          }
+          continue;
+        }
+        flushBlock();
+      }
+
       const idx = line.indexOf(':');
       if (idx > 0) {
         const key = line.substring(0, idx).trim();
-        let val: any = line.substring(idx + 1).trim();
-        // 따옴표 제거
-        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-          val = val.substring(1, val.length - 1);
+        const rawVal = line.substring(idx + 1).trim();
+
+        if (rawVal === '>-' || rawVal === '>') {
+          blockKey = key;
+          blockMode = 'scalar-fold';
+          blockIndent = indent;
+          blockLines = [];
+        } else if (rawVal === '|-' || rawVal === '|') {
+          blockKey = key;
+          blockMode = 'scalar-lit';
+          blockIndent = indent;
+          blockLines = [];
+        } else if (rawVal === '') {
+          // 다음 줄에 `- item` 리스트가 오거나 중첩 객체가 오는 경우
+          blockKey = key;
+          blockMode = (key === 'tags' || key === 'tools') ? 'list' : 'nested';
+          blockIndent = indent;
+          blockLines = [];
+        } else {
+          metadata[key] = parseInlineValue(rawVal);
         }
-        // 배열 파싱 (예: [file, shell] or ["a", "b"])
-        if (val.startsWith('[') && val.endsWith(']')) {
-          val = val.substring(1, val.length - 1)
-            .split(',')
-            .map((item: string) => item.trim().replace(/^['"]|['"]$/g, ''))
-            .filter(Boolean);
-        }
-        metadata[key] = val;
       }
-    });
+    }
+    flushBlock();
+
+    // tools와 tags 타입 일관성 보장
+    if (metadata.tags !== undefined && !Array.isArray(metadata.tags)) {
+      metadata.tags = metadata.tags ? [String(metadata.tags)] : [];
+    }
+    if (metadata.tools !== undefined && !Array.isArray(metadata.tools)) {
+      metadata.tools = metadata.tools ? [String(metadata.tools)] : [];
+    }
 
     return { metadata: metadata as StandardSkillMetadata, body };
   }
@@ -175,6 +274,11 @@ export class SkillLoader {
     }
 
     // 2. 키워드 및 태그 가중치 기반 매칭
+    const STOP_WORDS = new Set([
+      'and', 'the', 'for', 'with', 'from', 'that', 'this', 'use', 'when', 'into',
+      'your', 'are', 'not', 'can', 'all', 'any', 'via', 'using', 'based', 'before',
+      'after', 'without', 'only', 'also', 'more', 'most', 'such', 'than', 'then',
+    ]);
     let bestMatch: StandardSkill | null = null;
     let highestScore = 0;
 
@@ -188,15 +292,22 @@ export class SkillLoader {
 
       // 태그 매칭
       for (const tag of skill.tags || []) {
-        if (text.includes(tag.toLowerCase())) {
+        const tagLower = tag.toLowerCase();
+        if (text.includes(tagLower)) {
           score += 5;
         }
       }
 
-      // 설명 매칭 (핵심 키워드)
-      const descWords = (skill.description || '').toLowerCase().split(/[\s,.-]+/);
+      // 설명 매칭 (영문 4자 이상 비-불용어 단어 경계 매칭, 한글 2자 이상 포함 매칭)
+      const descWords = (skill.description || '').toLowerCase().split(/[\s,.;:()[\]/_-]+/);
       for (const word of descWords) {
-        if (word.length > 2 && text.includes(word)) {
+        if (!word || STOP_WORDS.has(word)) continue;
+        const isAscii = /^[a-z0-9]+$/.test(word);
+        if (isAscii) {
+          if (word.length >= 4 && new RegExp(`\\b${word}\\b`).test(text)) {
+            score += 1;
+          }
+        } else if (word.length >= 2 && text.includes(word)) {
           score += 1;
         }
       }

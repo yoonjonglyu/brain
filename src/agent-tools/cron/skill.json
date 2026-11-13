@@ -16,7 +16,7 @@
           "prompt": { "type": "string", "description": "Instruction/prompt for LLM synthesis (used when noAgent is false)" },
           "script": { "type": "string", "description": "Script command or file path (e.g. 'python scripts/send_briefing.py', 'node sync.js')" },
           "noAgent": { "type": "boolean", "description": "If true, executes script stdout directly without calling LLM (0 token cost, 0 hallucinations, fast)", "default": false },
-          "deliver": { "type": "string", "description": "Destination channel (e.g. 'telegram:8091068428', 'telegram', 'webhook:https://...')" },
+          "deliver": { "type": "string", "description": "Destination channel (e.g. 'telegram:<chat_id>', 'telegram', 'webhook:https://...')" },
           "profileId": { "type": "string", "description": "Agent profile to execute under", "default": "developer" },
           "priority": { "type": "string", "enum": ["low", "normal", "high", "critical"], "default": "normal" }
         },

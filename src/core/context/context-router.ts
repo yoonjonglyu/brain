@@ -55,7 +55,7 @@ export class ContextRouter {
     // 전체 시스템 스킬북을 후보군으로 확장하여 JIT 스킬 마운팅 지원 (단, 도구가 전혀 없는 캐릭터 프로파일은 제외)
     const allKnownSkills = (isCharOrChat && !profileHasTools)
       ? []
-      : ['file', 'editor', 'shell', 'git', 'system', 'web', 'memory', 'task', 'cron', 'skill'];
+      : ['file', 'editor', 'shell', 'git', 'system', 'web', 'memory', 'task', 'cron', 'skill', 'clarify'];
     const candidateSkills = Array.from(new Set([...baseSkills, ...allKnownSkills]));
 
     // 0. 표준 SKILL.md 생태계 지침 자동 매칭 및 인라인 태그/플래그 파싱

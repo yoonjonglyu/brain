@@ -110,7 +110,7 @@ flowchart TD
 - **태스크 상태 머신**: `pending` ➔ `running` ➔ (`completed` | `failed` | `cancelled`)
   - **크론잡 순환 메커니즘**: 태스크 실행이 완료되거나 일시적 오류로 실패하더라도 `task.cron`이 정의되어 있으면 `getNextCronOccurrence`를 통해 다음 시각을 재계산한 뒤 **즉시 `status: 'pending'`으로 복귀**하여 영구 순환합니다.
 - **멀티채널 디스패치 (`dispatchDelivery`)**:
-  - `deliver: "telegram:8091068428"` 또는 `deliver: "telegram"`
+  - `deliver: "telegram:<chat_id>"` 또는 `deliver: "telegram"`
   - `deliver: "webhook:https://api.domain.com/hook"`
   - `deliver: "local"` (기본값)
 - **`no_agent: true` 고속 실행 경로**:
@@ -157,7 +157,7 @@ flowchart TD
 # 3. 정기 크론잡 스케줄러 (Hermes 패턴)
 /cron                              # 등록된 크론잡 및 차기 실행 시각 목록
 /cron list                         # 상세 목록 조회
-/cron add "0 8 * * *" "모닝 브리핑" | "오늘 작업 목표 정리" --deliver telegram:8091068428
+/cron add "0 8 * * *" "모닝 브리핑" | "오늘 작업 목표 정리" --deliver telegram:<chat_id>
 /cron add "*/30 * * * *" "헬스체크" --no-agent --script "python scripts/health.py" --deliver telegram
 /cron run <cronId 또는 이름>       # 즉시 1회 수동 트리거
 /cron remove <cronId 또는 이름>    # 크론잡 등록 해제
@@ -193,7 +193,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | `--schedule "0 23 * * *"` | `schedule: "0 23 * * *"` | 5필드 Cron 표현식 완벽 호환 |
 | `--no-agent true` | `noAgent: true` | LLM 프롬프트 호출 없이 스크립트 stdout 그대로 전송 |
-| `--deliver telegram:8091068428` | `deliver: "telegram:8091068428"` | Telegram Gateway 봇을 통해 해당 대화방으로 즉시 푸시 |
+| `--deliver telegram:<chat_id>` | `deliver: "telegram:<chat_id>"` | Telegram Gateway 봇을 통해 해당 대화방으로 즉시 푸시 |
 | `--script send_briefing.py` | `script: "send_briefing.py"` | 스크립트 기반 결정론적 실행 |
 
 ---

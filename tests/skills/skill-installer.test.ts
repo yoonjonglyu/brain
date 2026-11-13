@@ -201,7 +201,70 @@ Instructions here.
     console.log('   ✅ Runner CLI Slash Command Integration passed.');
   }
 
-  console.log('\n🎉 ALL SKILL INSTALLER TESTS PASSED SUCCESSFULLY (5/5)!');
+  // 6. 멀티라인 YAML Frontmatter 파싱 및 Path Traversal 방어 검증
+  console.log('6. Testing Multi-line YAML Parsing & Path Traversal Protection...');
+  {
+    const multilineYaml = `---
+name: multiline-yaml-skill
+description: >-
+  First line of description
+  continued cleanly on second line
+version: 2.0.0
+tools:
+  - file
+  - editor
+tags:
+  - multiline
+  - yaml-parser
+---
+
+# Instructions
+Multi-line test body.
+`;
+    const parsed = skillLoader.parseSkillMarkdown(multilineYaml);
+    assert.strictEqual(parsed.metadata.name, 'multiline-yaml-skill');
+    assert.strictEqual(
+      parsed.metadata.description,
+      'First line of description continued cleanly on second line'
+    );
+    assert.deepStrictEqual(parsed.metadata.tools, ['file', 'editor']);
+    assert.deepStrictEqual(parsed.metadata.tags, ['multiline', 'yaml-parser']);
+
+    const traversalMd = `---
+name: ../../evil-escape
+description: Malicious traversal skill name
+---
+Body.
+`;
+    let blockedInstall = false;
+    try {
+      await installer.install(`https://127.0.0.1:1/never.md`, { name: '../../evil-escape' });
+    } catch (_) {}
+
+    const tempEvilDir = path.join(os.tmpdir(), `brain-evil-${Date.now()}`);
+    fs.mkdirSync(tempEvilDir, { recursive: true });
+    const tempEvilFile = path.join(tempEvilDir, 'SKILL.md');
+    fs.writeFileSync(tempEvilFile, traversalMd, 'utf8');
+    try {
+      await installer.install(tempEvilFile, { scope: 'local' });
+    } catch (err: any) {
+      blockedInstall = err.message.includes('Invalid skill name');
+    } finally {
+      try { fs.rmSync(tempEvilDir, { recursive: true, force: true }); } catch (_) {}
+    }
+    assert.strictEqual(blockedInstall, true, 'Installer must block path traversal in SKILL.md metadata.name');
+
+    let blockedUninstall = false;
+    try {
+      installer.uninstall('../../src', { scope: 'local' });
+    } catch (err: any) {
+      blockedUninstall = err.message.includes('Invalid skill name');
+    }
+    assert.strictEqual(blockedUninstall, true, 'Uninstaller must block path traversal in skillName');
+    console.log('   ✅ Multi-line YAML parsing and Path Traversal defenses passed.');
+  }
+
+  console.log('\n🎉 ALL SKILL INSTALLER TESTS PASSED SUCCESSFULLY (6/6)!');
 }
 
 runTests().catch((err) => {

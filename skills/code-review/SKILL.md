@@ -2,7 +2,7 @@
 name: code-review
 version: 2.0.0
 description: Conduct rigorous code reviews assessing correctness, security vulnerabilities, edge cases, and architectural alignment.
-tools: [file, editor]
+tools: [file, editor, git]
 tags: [review, verify, audit, quality, security, 리뷰, 검토, 품질, 보안]
 ---
 

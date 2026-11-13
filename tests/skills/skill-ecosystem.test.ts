@@ -101,6 +101,41 @@ async function runTests() {
     console.log('  ✅ Legacy template fallback compatibility verified');
   }
 
+  // ── 6. 전체 SKILL.md 스키마 및 도구 정합성 전수 검사 ──────────────────────
+  console.log('\n▶ 6. Validating All Registered SKILL.md Manifests & Brain Tool Alignment...');
+  {
+    const VALID_TOOLS = new Set([
+      'file', 'editor', 'shell', 'git', 'system',
+      'web', 'memory', 'task', 'cron', 'skill', 'clarify',
+    ]);
+    const FORBIDDEN_PATTERNS = [
+      'sidecar://',
+      'write_to_file',
+      '<tool_name>',
+      'kanban_',
+      '8091068428',
+    ];
+    const allSkills = skillLoader.listSkills();
+    assert.ok(allSkills.length >= 13, `Expected at least 13 clean skills, got ${allSkills.length}`);
+
+    for (const s of allSkills) {
+      assert.ok(s.name && s.name.trim().length > 0, 'Skill must have non-empty name');
+      assert.ok(s.description && s.description.trim().length > 5, `Skill ${s.name} must have description`);
+      assert.ok(!s.description.startsWith('>') && !s.description.startsWith('|'), `Skill ${s.name} description failed multi-line YAML parse`);
+      assert.ok(Array.isArray(s.tags) && s.tags.length > 0, `Skill ${s.name} must have non-empty tags array`);
+      assert.ok(s.instructions && s.instructions.trim().length > 20, `Skill ${s.name} must have instructions`);
+
+      for (const t of s.tools || []) {
+        assert.ok(VALID_TOOLS.has(t), `Skill ${s.name} declares unknown/foreign tool "${t}"`);
+      }
+
+      for (const pat of FORBIDDEN_PATTERNS) {
+        assert.ok(!s.instructions.includes(pat), `Skill ${s.name} contains forbidden foreign/hardcoded pattern "${pat}"`);
+      }
+    }
+    console.log(`  ✅ Verified ${allSkills.length} clean Brain Agent v2.0 skills with zero foreign tool pollution.`);
+  }
+
   console.log('\n🎉 [Success] All Skill Ecosystem & JIT Prompt Assembly tests passed 100% cleanly!\n');
 }
 
