@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 
+// 1. Sync agent-tools skill.json manifests
 const srcTools = path.join(__dirname, '..', 'src', 'agent-tools');
 const distTools = path.join(__dirname, '..', 'dist', 'src', 'agent-tools');
 
@@ -16,3 +17,18 @@ if (fs.existsSync(distTools) && fs.existsSync(srcTools)) {
   console.log('✅ [Build] Successfully synced all skill.json manifests to dist.');
 }
 
+// 2. Sync Web Dashboard static assets (index.html, style.css, etc.)
+const srcWeb = path.join(__dirname, '..', 'src', 'server', 'web');
+const distWeb = path.join(__dirname, '..', 'dist', 'src', 'server', 'web');
+
+if (fs.existsSync(srcWeb)) {
+  fs.mkdirSync(distWeb, { recursive: true });
+  let copiedWeb = 0;
+  fs.readdirSync(srcWeb, { withFileTypes: true }).forEach((entry) => {
+    if (!entry.isFile()) return;
+    if (/\.(ts|js|map)$/i.test(entry.name)) return;
+    fs.copyFileSync(path.join(srcWeb, entry.name), path.join(distWeb, entry.name));
+    copiedWeb++;
+  });
+  console.log(`✅ [Build] Successfully synced ${copiedWeb} web UI asset(s) to dist/src/server/web.`);
+}

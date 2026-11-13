@@ -13,13 +13,51 @@ const { spawn, execSync } = require('child_process');
 const os = require('os');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..');
-const GATEWAY_DATA_DIR = path.join(PROJECT_ROOT, 'data', 'gateway');
+const USER_HOME = process.env.BRAIN_HOME
+  ? path.resolve(process.env.BRAIN_HOME)
+  : path.join(os.homedir(), '.brain');
+
+function resolveGatewayDataDir() {
+  if (process.env.BRAIN_DATA_DIR) {
+    return path.join(path.resolve(process.env.BRAIN_DATA_DIR), 'gateway');
+  }
+  const isDevRepo =
+    fs.existsSync(path.join(PROJECT_ROOT, '.git')) &&
+    (path.resolve(process.cwd()) === path.resolve(PROJECT_ROOT) || process.env.BRAIN_DEV_MODE === '1');
+  if (isDevRepo) {
+    return path.join(PROJECT_ROOT, 'data', 'gateway');
+  }
+  return path.join(USER_HOME, 'data', 'gateway');
+}
+
+function resolveGatewayEntry() {
+  const distGateway = path.join(PROJECT_ROOT, 'dist', 'src', 'gateway.js');
+  const tsGateway = path.join(PROJECT_ROOT, 'src', 'gateway.ts');
+  const jsBridge = path.join(PROJECT_ROOT, 'src', 'gateway.js');
+
+  let useTs = false;
+  if (fs.existsSync(tsGateway)) {
+    if (!fs.existsSync(distGateway)) {
+      useTs = true;
+    } else {
+      try {
+        if (fs.statSync(tsGateway).mtimeMs > fs.statSync(distGateway).mtimeMs || process.env.BRAIN_DEV === '1') {
+          useTs = true;
+        }
+      } catch {}
+    }
+  }
+  if (!useTs && fs.existsSync(distGateway)) return distGateway;
+  if (fs.existsSync(jsBridge)) return jsBridge;
+  return distGateway;
+}
+
+const GATEWAY_DATA_DIR = resolveGatewayDataDir();
 const PID_FILE = path.join(GATEWAY_DATA_DIR, 'gateway.pid');
 const LOG_FILE = path.join(GATEWAY_DATA_DIR, 'gateway.log');
 const ERROR_LOG_FILE = path.join(GATEWAY_DATA_DIR, 'gateway-error.log');
 const LEGACY_SERVICE_LOG = path.join(os.homedir(), '.brain-harness-gateway', 'logs', 'gateway.log');
-// Universal CommonJS bridge (require('tsx/cjs') -> gateway.ts) for NSSM, systemd, and detached spawn
-const GATEWAY_ENTRY = path.join(PROJECT_ROOT, 'src', 'gateway.js');
+const GATEWAY_ENTRY = resolveGatewayEntry();
 const SERVICE_NAME = 'brain-harness-gateway';
 
 const isWindows = process.platform === 'win32';
@@ -157,7 +195,18 @@ async function startGateway() {
   logStream.write(`\n[${timestamp()}] Starting Brain Harness Gateway...\n`);
 
   try {
-    require('dotenv').config({ path: path.join(PROJECT_ROOT, '.env') });
+    const dotenv = require('dotenv');
+    const envCandidates = [
+      path.join(process.cwd(), '.env'),
+      path.join(USER_HOME, '.env'),
+      path.join(PROJECT_ROOT, '.env'),
+    ];
+    for (const envPath of envCandidates) {
+      if (fs.existsSync(envPath)) {
+        dotenv.config({ path: envPath });
+        break;
+      }
+    }
   } catch {}
 
   console.log('Spawning gateway process...');
@@ -264,7 +313,8 @@ async function restartGateway() {
   if (hasService && !isAdmin()) {
     console.log('🔄 Sending reload signal to active gateway service (NSSM/systemd auto-restart)...');
     try {
-      const controlFile = path.join(GATEWAY_DIR, 'control.json');
+      const controlFile = path.join(GATEWAY_DATA_DIR, 'control.json');
+      fs.mkdirSync(GATEWAY_DATA_DIR, { recursive: true });
       fs.writeFileSync(
         controlFile,
         JSON.stringify({ action: 'reload', requestedAt: Date.now() }),
@@ -717,7 +767,30 @@ const command = ((isCliSubcommand ? process.argv[3] : process.argv[2]) || 'start
 const extraArgs = isCliSubcommand ? process.argv.slice(4) : process.argv.slice(3);
 
 switch (command) {
+  case 'foreground':
+  case 'run': {
+    const mod = require(GATEWAY_ENTRY);
+    const fn = mod.main || (mod.default && mod.default.main);
+    if (typeof fn === 'function') {
+      fn().catch((err) => {
+        console.error('Gateway foreground error:', err);
+        process.exit(1);
+      });
+    }
+    break;
+  }
   case 'start':
+    if (extraArgs.includes('--foreground') || extraArgs.includes('-f')) {
+      const mod = require(GATEWAY_ENTRY);
+      const fn = mod.main || (mod.default && mod.default.main);
+      if (typeof fn === 'function') {
+        fn().catch((err) => {
+          console.error('Gateway foreground error:', err);
+          process.exit(1);
+        });
+      }
+      break;
+    }
     startGateway().catch((err) => {
       console.error('Failed to start gateway:', err.message);
       process.exit(1);

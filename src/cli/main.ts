@@ -2,6 +2,7 @@
 // Brain Harness CLI — 메인 루프
 // runner.run()은 { output, stats } 를 반환합니다 (result 중첩 제거됨).
 
+import path from 'path';
 import readline from 'readline';
 import runner from '../core/engine/runner';
 import config from '../infra/config';
@@ -161,9 +162,17 @@ Subcommands:
       return;
     }
 
-    // 2. brain gateway [start|stop|status|restart]
+    // 2. brain gateway [start|stop|status|restart|foreground|run]
     if (subCmd === 'gateway') {
-      require('../../scripts/run_gateway');
+      const gwAction = (args[1] || '').toLowerCase();
+      if (gwAction === 'foreground' || gwAction === 'run' || args.includes('--foreground') || args.includes('-f')) {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const gatewayMod = require('../gateway');
+        const gwMain = gatewayMod.main || gatewayMod.default?.main;
+        await gwMain();
+        return;
+      }
+      require(path.join(PATHS.packageRoot, 'scripts', 'run_gateway'));
       return;
     }
 

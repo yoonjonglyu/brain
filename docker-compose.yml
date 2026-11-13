@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   brain-web:
     build:
@@ -14,12 +12,20 @@ services:
       - ./:/workspace
     environment:
       - NODE_ENV=production
+      - BRAIN_HOME=/home/brain/.brain
+      - PORT=3000
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
       - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/v1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     command: ["serve", "3000"]
 
   brain-gateway:
@@ -33,15 +39,15 @@ services:
       - ./:/workspace
     environment:
       - NODE_ENV=production
+      - BRAIN_HOME=/home/brain/.brain
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
       - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
-    command: ["gateway", "start"]
+    command: ["gateway", "foreground"]
 
 volumes:
   brain-data:
     name: brain-data
-

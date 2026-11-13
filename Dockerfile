@@ -31,8 +31,10 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     curl \
+    python3 \
     ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -sf /usr/bin/python3 /usr/local/bin/python
 
 # Create non-root user
 RUN groupadd -r brain && useradd -r -g brain -m -d /home/brain brain
@@ -45,16 +47,16 @@ RUN chmod +x /app/bin/brain.js /app/bin/brain-gateway.js && \
     ln -s /app/bin/brain.js /usr/local/bin/brain && \
     ln -s /app/bin/brain-gateway.js /usr/local/bin/brain-gateway
 
-# Setup working directory and volumes
-RUN mkdir -p /workspace /home/brain/.brain && chown -R brain:brain /workspace /home/brain
+# Setup working directory, persistent home, and runtime data directory
+RUN mkdir -p /workspace /home/brain/.brain /app/data && chown -R brain:brain /workspace /home/brain /app/data
 
 USER brain
 ENV NODE_ENV=production
 ENV BRAIN_HOME=/home/brain/.brain
+ENV PORT=3000
 WORKDIR /workspace
 
 EXPOSE 3000
 
 ENTRYPOINT ["brain"]
 CMD ["serve", "3000"]
-

@@ -77,21 +77,41 @@ export function getDataRoot(): string {
   return path.join(USER_HOME, 'data');
 }
 
+/**
+ * 런타임 상태 디렉터리(.brain 또는 ~/.brain)를 동적으로 해결합니다.
+ * 테스트/개발 저장소 환경에서는 PROJECT_ROOT/.brain을 유지하고,
+ * 전역 npm 설치 및 Docker 배포 환경에서는 쓰기 가능한 USER_HOME을 사용합니다.
+ */
+export function getRuntimeBrainRoot(): string {
+  if (isTestEnvironment() || isDevRepository()) {
+    return path.join(PROJECT_ROOT, '.brain');
+  }
+  return USER_HOME;
+}
+
 export const PATHS = {
   root: PROJECT_ROOT,
   packageRoot: PACKAGE_ROOT,
   userHome: USER_HOME,
-  brain: path.join(PROJECT_ROOT, '.brain'),
-  scratch: path.join(PROJECT_ROOT, '.brain', 'scratch'),
-  plans: path.join(PROJECT_ROOT, '.brain', 'plans'),
+  get brain(): string { return getRuntimeBrainRoot(); },
+  get scratch(): string { return path.join(getRuntimeBrainRoot(), 'scratch'); },
+  get plans(): string { return path.join(getRuntimeBrainRoot(), 'plans'); },
   get memories(): string {
     if (isTestEnvironment()) {
       return path.join(getDataRoot(), 'memories.md');
     }
-    return path.join(PROJECT_ROOT, '.brain', 'memories.md');
+    return path.join(getRuntimeBrainRoot(), 'memories.md');
   },
   skills: {
-    local: path.join(PROJECT_ROOT, '.brain', 'skills'),
+    get local(): string {
+      if (isTestEnvironment() || isDevRepository()) {
+        return path.join(PROJECT_ROOT, '.brain', 'skills');
+      }
+      if (path.resolve(process.cwd()) !== path.resolve(PACKAGE_ROOT)) {
+        return path.join(process.cwd(), '.brain', 'skills');
+      }
+      return path.join(USER_HOME, 'skills');
+    },
     project: path.join(PROJECT_ROOT, 'skills'),
     global: path.join(USER_HOME, 'skills'),
   },

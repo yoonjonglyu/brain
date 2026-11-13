@@ -47,6 +47,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/post_build.js",
+    "prepare": "node -e \"const fs=require('fs'); if (!fs.existsSync('dist/src/main.js') && fs.existsSync('src/main.ts')) { require('child_process').execSync('npm run build', {stdio:'inherit'}); }\"",
     "prepack": "tsc -p tsconfig.build.json && node scripts/post_build.js",
     "doctor": "tsx bin/brain.js doctor",
     "start": "tsx index.ts",
