@@ -61,10 +61,10 @@ To maintain code health and deterministic execution, all contributions must adhe
 
 3. **No Hardcoded Relative Paths**:
    - Never use brittle deep relative paths like `path.resolve(__dirname, '../../../...')`.
-   - Always import and use `PATHS` from [`src/infra/paths.ts`](file:///e:/withc/Documents/coding/brain/src/infra/paths.ts).
+   - Always import and use `PATHS` from [`src/infra/paths.ts`](src/infra/paths.ts).
 
 4. **Atomic & Windows-Safe File Operations**:
-   - When persisting state, sessions, or configs, always use `writeJsonAtomic` and `readJson` from [`src/infra/fs-utils.ts`](file:///e:/withc/Documents/coding/brain/src/infra/fs-utils.ts) to prevent `EPERM` locks and race conditions.
+   - When persisting state, sessions, or configs, always use `writeJsonAtomic` and `readJson` from [`src/infra/fs-utils.ts`](src/infra/fs-utils.ts) to prevent `EPERM` locks and race conditions.
 
 5. **Security & Guardrail Integrity**:
    - Never bypass or disable Path Guard, Zero-Trust filters, or HITL Tier 4 approval requirements.

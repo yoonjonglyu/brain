@@ -76,7 +76,7 @@ export const AppConfigSchema = z.object({
 
 ## 4. 런타임 정책 핫 리로딩 (Policy Hot Reloading)
 
-보안 가드레일 정책 파일([`config/harness-policy.json`](file:///e:/withc/Documents/coding/brain/config/harness-policy.json))은 파일시스템 감시자(`fs.watch`)를 통해 변경 사항이 실시간으로 감지됩니다.
+보안 가드레일 정책 파일([`config/harness-policy.json`](../config/harness-policy.json))은 파일시스템 감시자(`fs.watch`)를 통해 변경 사항이 실시간으로 감지됩니다.
 - 서버 재시작 없이 새로운 금지 명령어(`forbidden_commands`)나 탈옥 키워드가 즉시 인터셉터에 반영됩니다.
 
 ---

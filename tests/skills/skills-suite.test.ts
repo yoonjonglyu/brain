@@ -87,7 +87,7 @@ async function runSkillsTestSuite() {
   console.log(`    ✅ checkPortAsync: Port 49152 status = ${portRes.status}`);
 
   const depRes = await system.checkDependenciesAsync();
-  assert.strictEqual(depRes.packageName, 'brain', 'Package name should be brain');
+  assert.strictEqual(depRes.packageName, '@ryuis/brain', 'Package name should be @ryuis/brain');
   assert.ok(depRes.installedCount > 0, 'Installed dependencies should be > 0');
   console.log(`    ✅ checkDependenciesAsync: ${depRes.installedCount} dependencies verified`);
 

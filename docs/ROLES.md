@@ -3,7 +3,7 @@
 In Brain v2.0+, the legacy `Role` concept has been completely consolidated into the **`Profile`** architecture.
 Agent identities, instructions, toolsets, constraints, and character traits are centrally managed in `config/profiles/`.
 
-The system is managed at runtime by [`ProfileOrchestrator`](file:///e:/withc/Documents/coding/brain/src/core/skills/orchestrator.ts), enabling seamless dynamic persona and profile switching without restarting sessions.
+The system is managed at runtime by [`ProfileOrchestrator`](../src/core/skills/orchestrator.ts), enabling seamless dynamic persona and profile switching without restarting sessions.
 
 ---
 

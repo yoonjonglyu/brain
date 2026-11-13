@@ -1,5 +1,6 @@
 services:
   brain-web:
+    image: ryuis/brain:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -29,6 +30,7 @@ services:
     command: ["serve", "3000"]
 
   brain-gateway:
+    image: ryuis/brain:latest
     build:
       context: .
       dockerfile: Dockerfile

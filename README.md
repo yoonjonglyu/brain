@@ -131,11 +131,23 @@ flowchart TD
 
 ## 🚀 Quick Start
 
-### 1. One-Line Global Installation
+### 1. Global Installation (npm / Docker / One-Line Script)
 
 Install `brain` globally with a single command:
 
-#### Linux / macOS / WSL
+#### npm Global Install (Recommended)
+```bash
+npm install -g @ryuis/brain
+```
+
+#### Docker Container
+```bash
+docker run -d --name brain-web -p 3000:3000 -v brain-data:/home/brain/.brain -e GEMINI_API_KEY=your_key ryuis/brain:latest
+# Or run Web UI + 24/7 Telegram Gateway together:
+docker compose up -d
+```
+
+#### Linux / macOS / WSL (Script)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.sh | bash
 ```

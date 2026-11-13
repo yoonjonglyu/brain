@@ -36,7 +36,7 @@ flowchart TD
 ```
 
 ### 1. Intent-Based 3-Tier Context Strategy
-[`src/core/context/context-router.ts`](file:///e:/withc/Documents/coding/brain/src/core/context/context-router.ts) analyzes the query, turn count, and session context:
+[`src/core/context/context-router.ts`](../src/core/context/context-router.ts) analyzes the query, turn count, and session context:
 
 | Tier | Trigger Condition | Injected Components | History Turns | Token Size |
 | :--- | :--- | :--- | :---: | :---: |
@@ -55,10 +55,10 @@ flowchart TD
 - **`iteration > 0` (Subsequent Tool Execution Loop)**: Since the objective is already committed to `<context_layer>`, static templates, long-term memory, and profile micro-headers are omitted. The prompt focuses strictly on **current state + latest `<tool_result>`**, reducing token consumption by up to 40% per step.
 
 ### 4. Tool Observation Auto-Decay
-- Implemented in [`src/core/context/budget.ts`](file:///e:/withc/Documents/coding/brain/src/core/context/budget.ts):
+- Implemented in [`src/core/context/budget.ts`](../src/core/context/budget.ts):
 - Retains raw output only for the single most recent tool invocation. Observations older than 2 turns are automatically compressed into a single-line summary (`[Decayed Observation: ...]`).
 - Prevents history runaway even during deep iterative file scans.
 
 ### 5. Semantic Output Cap
-- Implemented in [`src/protocol/builder.ts`](file:///e:/withc/Documents/coding/brain/src/protocol/builder.ts):
+- Implemented in [`src/protocol/builder.ts`](../src/protocol/builder.ts):
 - Caps tool results at 2,000 characters using head-and-tail preservation to ensure critical error messages and file summaries remain visible without blowing the token budget.

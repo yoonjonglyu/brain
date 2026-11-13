@@ -131,11 +131,23 @@ flowchart TD
 
 ## 🚀 빠른 시작
 
-### 1. 원라인 글로벌 자동 설치
+### 1. 원라인 글로벌 자동 설치 & npm / Docker 설치
 
 다음 명령어로 어느 환경에서나 간편하게 `brain`을 설치할 수 있습니다:
 
-#### Linux / macOS / WSL
+#### npm 전역 설치 (권장)
+```bash
+npm install -g @ryuis/brain
+```
+
+#### Docker 컨테이너 실행
+```bash
+docker run -d --name brain-web -p 3000:3000 -v brain-data:/home/brain/.brain -e GEMINI_API_KEY=your_key ryuis/brain:latest
+# 또는 Web UI + 24/7 Telegram Gateway 동시 실행:
+docker compose up -d
+```
+
+#### Linux / macOS / WSL (스크립트)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.sh | bash
 ```

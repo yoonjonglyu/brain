@@ -35,7 +35,7 @@ src/agent-tools/
 
 ## 📦 Layer 2: Standard Workflow Skills (`skills/`)
 
-Workflow skills follow the standard `SKILL.md` packaging format. The [`SkillLoader`](file:///e:/withc/Documents/coding/brain/src/core/skills/skill-loader.ts) scans project and global skill roots:
+Workflow skills follow the standard `SKILL.md` packaging format. The [`SkillLoader`](../src/core/skills/skill-loader.ts) scans project and global skill roots:
 
 ```text
 skills/

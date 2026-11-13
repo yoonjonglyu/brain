@@ -13,4 +13,11 @@ docker-compose.yml
 install.sh
 install.ps1
 tsconfig.build.json
+.env
+.env.*
+!.env.example
+.env.local
+tools/
+scratch/
+deploy/
 

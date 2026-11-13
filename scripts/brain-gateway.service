@@ -6,7 +6,7 @@ After=network.target
 Type=simple
 User=brain
 WorkingDirectory=/home/brain
-ExecStart=/usr/local/bin/brain gateway start
+ExecStart=/usr/local/bin/brain gateway foreground
 Restart=always
 RestartSec=10
 Environment=NODE_ENV=production

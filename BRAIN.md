@@ -694,7 +694,7 @@ Brain Agent는 Hermes 에이전트와 같이 어떤 OS(Linux/macOS/Windows), 컨
 #### Linux / macOS / WSL (curl or bash)
 ```bash
 # 로컬 소스 또는 원격 저장소에서 설치
-curl -fsSL https://raw.githubusercontent.com/withc/brain/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.sh | bash
 
 # 또는 소스 디렉터리에서 직접 실행
 ./install.sh
@@ -703,7 +703,7 @@ curl -fsSL https://raw.githubusercontent.com/withc/brain/main/install.sh | bash
 #### Windows (PowerShell)
 ```powershell
 # PowerShell 관리자/일반 터미널에서 실행
-irm https://raw.githubusercontent.com/withc/brain/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.ps1 | iex
 
 # 또는 로컬 저장소에서 실행
 .\install.ps1
