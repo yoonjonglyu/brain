@@ -178,7 +178,7 @@ export class BrainRunner {
       const sessId = session?.sessionId || (session as any)?.id || '';
       if (typeof sessId === 'string' && sessId.startsWith('assistant-')) {
         try {
-          const assistant = require('../tasks/assistant');
+          const assistant = require('../../modules/tasks/assistant');
           const taskId = sessId.replace(/^assistant-/, '');
           if (typeof assistant.syncHitlDecision === 'function') {
             assistant.syncHitlDecision(taskId, approved, result, feedback);
