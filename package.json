@@ -31,8 +31,8 @@
     "doc": "docs"
   },
   "bin": {
-    "brain": "./bin/brain.js",
-    "brain-gateway": "./bin/brain-gateway.js"
+    "brain": "bin/brain.js",
+    "brain-gateway": "bin/brain-gateway.js"
   },
   "files": [
     "dist",
@@ -72,7 +72,6 @@
     "lint": "tsc --noEmit",
     "test:ts": "tsx tests/test_ts_execution.ts",
     "test:sandbox": "tsx tests/test_sandbox.js",
-    "test:memory": "tsx tests/test_memory_system.js && tsx tests/test_profile_memory.js && tsx tests/test_agent_chronicle.js",
     "test:all": "tsx scripts/run_all_tests.ts"
   },
   "devDependencies": {
