@@ -132,6 +132,7 @@ for (let i = 0; i < allSuites.length; i++) {
   const env = {
     ...process.env,
     NODE_ENV: 'test',
+    BRAIN_TEST_RUN: 'true',
     BRAIN_DATA_DIR: sandbox.sandboxDir,
     FORCE_COLOR: '0',
   };

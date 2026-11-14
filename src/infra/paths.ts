@@ -32,13 +32,13 @@ export const USER_HOME = process.env.BRAIN_HOME
 
 /**
  * 현재 프로세스가 테스트 실행 환경인지 판별합니다.
- * NODE_ENV='test', BRAIN_DATA_DIR 설정, 또는 tests/test_* 스크립트 직접 실행 시 true를 반환합니다.
+ * NODE_ENV='test', BRAIN_DATA_DIR, BRAIN_TEST_RUN 설정, 또는 tests/ 내 테스트 스크립트 직접 실행 시 true를 반환합니다.
  */
 export function isTestEnvironment(): boolean {
   if (process.env.BRAIN_DATA_DIR || process.env.NODE_ENV === 'test' || process.env.BRAIN_TEST_RUN === 'true') {
     return true;
   }
-  if (process.argv.some((arg) => /[\\/]tests[\\/]test_/.test(arg))) {
+  if (process.argv.some((arg) => /(?:^|[\\/])tests[\\/](?:.*[\\/])?(?:test_[^\\/]+|[^\\/]+\.test)\.[tj]s$/i.test(arg))) {
     return true;
   }
   return false;

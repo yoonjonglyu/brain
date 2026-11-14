@@ -2,17 +2,19 @@
 import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
-import PATHS from '../paths';
+import PATHS, { isTestEnvironment } from '../paths';
 
-// 1. 전역 사용자 환경변수 (~/.brain/.env) 우선 로드
-const globalEnvPath = path.join(PATHS.userHome, '.env');
-if (fs.existsSync(globalEnvPath)) {
-  dotenv.config({ path: globalEnvPath });
-}
+// 테스트 샌드박스 실행 시에는 로컬/CI .env(.env.example 복사본 포함)가 NODE_ENV=test 등을 덮어쓰지 않도록 로드 생략.
+// 비테스트 실행 시 우선순위: 명시적 process.env > 프로젝트/작업 디렉터리 .env > 전역 ~/.brain/.env
+if (!isTestEnvironment()) {
+  if (fs.existsSync(PATHS.env)) {
+    dotenv.config({ path: PATHS.env });
+  }
 
-// 2. 프로젝트 및 작업 디렉터리 .env 로드 (프로젝트 설정이 전역을 오버라이드)
-if (fs.existsSync(PATHS.env)) {
-  dotenv.config({ path: PATHS.env, override: true });
+  const globalEnvPath = path.join(PATHS.userHome, '.env');
+  if (fs.existsSync(globalEnvPath)) {
+    dotenv.config({ path: globalEnvPath });
+  }
 }
 
 const config = {
