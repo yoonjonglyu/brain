@@ -137,14 +137,13 @@ flowchart TD
 
 #### npm 전역 설치 (권장)
 ```bash
-npm install -g @ryuis/brain
+npm install -g ryuis-brain
 ```
 
-#### Docker 컨테이너 실행
+#### Docker 컨테이너 실행 (로컬 빌드)
 ```bash
-docker run -d --name brain-web -p 3000:3000 -v brain-data:/home/brain/.brain -e GEMINI_API_KEY=your_key ryuis/brain:latest
-# 또는 Web UI + 24/7 Telegram Gateway 동시 실행:
-docker compose up -d
+# 로컬 Dockerfile로 빌드하여 Web UI + 24/7 Telegram Gateway 동시 실행:
+docker compose up -d --build
 ```
 
 #### Linux / macOS / WSL (스크립트)

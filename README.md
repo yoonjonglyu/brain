@@ -137,14 +137,13 @@ Install `brain` globally with a single command:
 
 #### npm Global Install (Recommended)
 ```bash
-npm install -g @ryuis/brain
+npm install -g ryuis-brain
 ```
 
-#### Docker Container
+#### Docker Container (Local Build)
 ```bash
-docker run -d --name brain-web -p 3000:3000 -v brain-data:/home/brain/.brain -e GEMINI_API_KEY=your_key ryuis/brain:latest
-# Or run Web UI + 24/7 Telegram Gateway together:
-docker compose up -d
+# Build locally and run Web UI + 24/7 Telegram Gateway:
+docker compose up -d --build
 ```
 
 #### Linux / macOS / WSL (Script)
