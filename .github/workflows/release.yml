@@ -84,7 +84,7 @@ jobs:
       - name: Build & dry-run pack
         run: |
           pnpm run build
-          pnpm pack --dry-run
+          npm pack --dry-run
 
       - name: Publish ryuis-brain to npm
         env:
