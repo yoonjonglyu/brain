@@ -106,3 +106,5 @@ runSecretaryTests().catch(err => {
   console.error('❌ [Failure] Secretary test suite failed:', err);
   process.exit(1);
 });
+
+export {};

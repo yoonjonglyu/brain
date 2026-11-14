@@ -33,10 +33,15 @@ export async function getDiagnosticsAsync(): Promise<any> {
   logger.info('[SystemSkill] Gathering system diagnostics...');
 
   let pythonVersion = 'Not installed / not in PATH';
-  try {
-    const py = execSync('python --version', { windowsHide: true, encoding: 'utf8' });
-    pythonVersion = py.trim();
-  } catch (_) {}
+  for (const pyBin of ['python', 'python3']) {
+    try {
+      const py = execSync(`${pyBin} --version`, { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      if (py && py.trim()) {
+        pythonVersion = py.trim();
+        break;
+      }
+    } catch (_) {}
+  }
 
   let gitVersion = 'Not installed';
   try {

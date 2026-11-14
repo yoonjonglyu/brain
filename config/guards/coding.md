@@ -44,3 +44,7 @@ Never assume code works without empirical proof:
 - **Targeted Incremental Edits**: Modify only the specific lines or functions requiring changes. Never re-write an entire file when a localized patch suffices.
 - **Preserve Existing Documentation**: Keep existing docstrings, inline comments, type definitions, and license headers intact.
 - **Defensive Error Handling**: Always validate external inputs, handle null/undefined safely, and provide informative error messages when operations fail.
+
+## 5. Scratch Scripts & Automation (One-Off vs Reusable Skills)
+- **One-Off Computation & Batch Work (`editor.runScratchScriptAsync`)**: Do not loop through dozens of manual file reads or shell calls when a small Python/Node/TS script can solve the task cleanly in one run. Write transient helper scripts to `.brain/scratch/` using `editor.runScratchScriptAsync`, inspect the concise result, and remove temporary artifacts with `editor.cleanScratchAsync` when finished. Never clutter the project root with ad-hoc scripts.
+- **Reusable Procedural Workflows (`workflow-skill-creator` + `skill.writeSkillScriptAsync`)**: When a workflow proves repeatable across tasks, package it into a standard `SKILL.md` with bundled scripts inside `scripts/` using `skill.createSkillAsync`, `skill.writeSkillScriptAsync`, and `skill.runSkillScriptAsync`.

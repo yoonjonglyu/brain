@@ -1,7 +1,7 @@
 // core/sandbox/drivers/host-jail-driver.ts
 // Host-level sandbox driver with strict environment sanitization and process tree containment
 
-import { spawn } from 'child_process';
+import { spawn, execFileSync } from 'child_process';
 import path from 'path';
 import { BaseSandboxDriver } from './base-driver';
 import pathGuard from '../../../guards/path-guard';
@@ -12,6 +12,77 @@ import type {
   SandboxExecResult,
   SandboxPolicyConfig,
 } from 'types';
+
+const SCRIPT_RUNTIME_MAP: Record<string, { language: string; getBin: () => string; preArgs?: () => string[] }> = {
+  '.py': { language: 'python', getBin: () => resolvePythonCommand() },
+  '.js': { language: 'javascript', getBin: () => 'node' },
+  '.cjs': { language: 'javascript', getBin: () => 'node' },
+  '.mjs': { language: 'javascript', getBin: () => 'node' },
+  '.ts': { language: 'typescript', getBin: () => 'node', preArgs: () => [require.resolve('tsx/cli')] },
+  '.mts': { language: 'typescript', getBin: () => 'node', preArgs: () => [require.resolve('tsx/cli')] },
+  '.cts': { language: 'typescript', getBin: () => 'node', preArgs: () => [require.resolve('tsx/cli')] },
+  '.sh': { language: 'bash', getBin: () => 'bash' },
+  '.ps1': { language: 'powershell', getBin: () => 'powershell.exe', preArgs: () => ['-NoProfile', '-NonInteractive', '-File'] },
+};
+
+export function resolvePythonCommand(): string {
+  try {
+    execFileSync('python', ['--version'], { stdio: 'ignore', windowsHide: true });
+    return 'python';
+  } catch (_) {
+    return 'python3';
+  }
+}
+
+export function validateScriptContent(code: string): { valid: boolean; reason?: string } {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const outputInterceptor = require('../../../guards/output-interceptor');
+  const sec = outputInterceptor._checkGlobalSecurity(code);
+  if (!sec.isValid) {
+    return { valid: false, reason: `Security Violation: ${sec.reason}` };
+  }
+  const pathCheck = pathGuard.isShellCommandPathSafe(code);
+  if (!pathCheck.isSafe) {
+    return { valid: false, reason: `Security Violation: ${pathCheck.reason}` };
+  }
+  return { valid: true };
+}
+
+function quoteShellToken(token: string): string {
+  return `"${token.replace(/"/g, '\\"')}"`;
+}
+
+export function buildScriptCommand(scriptPath: string, args: string[] = []): { command: string; language: string } {
+  const ext = path.extname(scriptPath).toLowerCase();
+  const runtime = SCRIPT_RUNTIME_MAP[ext];
+  if (!runtime) {
+    throw new Error(`Unsupported script extension '${ext}'. Supported: ${Object.keys(SCRIPT_RUNTIME_MAP).join(', ')}`);
+  }
+
+  const safeArgs: string[] = [];
+  for (const rawArg of Array.isArray(args) ? args : []) {
+    const arg = String(rawArg ?? '');
+    if (/[\0\r\n`|]|&&|\|\||\$\(/.test(arg)) {
+      throw new Error(`Security Violation: Unsafe metacharacters detected in script argument.`);
+    }
+    const argPathCheck = pathGuard.isShellCommandPathSafe(arg);
+    if (!argPathCheck.isSafe) {
+      throw new Error(`Security Violation: ${argPathCheck.reason}`);
+    }
+    safeArgs.push(quoteShellToken(arg));
+  }
+
+  const pre = (runtime.preArgs ? runtime.preArgs() : []).map(quoteShellToken);
+  const parts = [runtime.getBin(), ...pre, quoteShellToken(scriptPath), ...safeArgs];
+  const command = parts.join(' ');
+
+  const cmdPathCheck = pathGuard.isShellCommandPathSafe(command);
+  if (!cmdPathCheck.isSafe) {
+    throw new Error(`Security Violation: ${cmdPathCheck.reason}`);
+  }
+
+  return { command, language: runtime.language };
+}
 
 export class HostJailDriver extends BaseSandboxDriver {
   readonly name: SandboxDriverType = 'host-jail';
@@ -119,7 +190,7 @@ export class HostJailDriver extends BaseSandboxDriver {
   }
 
   /**
-   * Executes an inline code snippet (JavaScript / Python) within host jail
+   * Executes an inline code snippet (JavaScript / TypeScript / Python) within host jail
    */
   async executeSnippet(language: string, code: string, options: SandboxExecOptions = {}): Promise<SandboxExecResult> {
     const lang = (language || 'javascript').toLowerCase();
@@ -131,13 +202,16 @@ export class HostJailDriver extends BaseSandboxDriver {
     let args: string[];
 
     if (lang === 'javascript' || lang === 'js' || lang === 'node') {
-      cmd = 'node';
+      cmd = process.execPath;
       args = ['-e', code];
+    } else if (lang === 'typescript' || lang === 'ts') {
+      cmd = process.execPath;
+      args = [require.resolve('tsx/cli'), '-e', code];
     } else if (lang === 'python' || lang === 'py') {
-      cmd = 'python';
+      cmd = resolvePythonCommand();
       args = ['-c', code];
     } else {
-      throw new Error(`Unsupported snippet language: ${language}. Supported: javascript, python`);
+      throw new Error(`Unsupported snippet language: ${language}. Supported: javascript, typescript, python`);
     }
 
     const startTime = Date.now();

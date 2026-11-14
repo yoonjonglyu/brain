@@ -89,6 +89,38 @@
         },
         "required": ["name"]
       }
+    },
+    {
+      "name": "writeSkillScriptAsync",
+      "description": "Save a reusable CLI or helper script (.py, .js, .ts, .sh, .ps1) inside a skill's scripts/ directory.",
+      "riskTier": 2,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "skillName": { "type": "string", "description": "Target skill name" },
+          "scriptName": { "type": "string", "description": "Script filename (e.g. cli.py, helper.js)" },
+          "code": { "type": "string", "description": "Source code of the script" },
+          "scope": { "type": "string", "enum": ["local", "global", "project"], "default": "local" }
+        },
+        "required": ["skillName", "scriptName", "code"]
+      }
+    },
+    {
+      "name": "runSkillScriptAsync",
+      "description": "Execute a script bundled inside a registered skill's scripts/ directory within the sandbox.",
+      "riskTier": 3,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "skillName": { "type": "string", "description": "Registered skill name" },
+          "scriptName": { "type": "string", "description": "Script filename inside scripts/ (e.g. cli.py)" },
+          "args": { "type": "array", "items": { "type": "string" }, "description": "CLI arguments passed to the script" },
+          "timeoutMs": { "type": "number", "description": "Execution timeout in milliseconds (default: 15000)" }
+        },
+        "required": ["skillName", "scriptName"]
+      }
     }
   ]
 }

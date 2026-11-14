@@ -253,9 +253,21 @@ export class PromptBook {
     const skillLoader = require('../core/skills/skill-loader');
     let activeSkillXml = '';
     if (plan.activeSkill && plan.includeTemplate !== false && (options.iteration || 0) === 0) {
+      const resourceLines: string[] = [];
+      if (Array.isArray(plan.activeSkill.scripts) && plan.activeSkill.scripts.length > 0) {
+        resourceLines.push(
+          `    <bundled_scripts dir="${escapeXml(plan.activeSkill.skillDir + '/scripts')}" files="${escapeXml(plan.activeSkill.scripts.join(', '))}" />`
+        );
+      }
+      if (Array.isArray(plan.activeSkill.references) && plan.activeSkill.references.length > 0) {
+        resourceLines.push(
+          `    <bundled_references dir="${escapeXml(plan.activeSkill.skillDir + '/references')}" files="${escapeXml(plan.activeSkill.references.join(', '))}" />`
+        );
+      }
       activeSkillXml = [
         `  <active_skill name="${escapeXml(plan.activeSkill.name)}" version="${escapeXml(plan.activeSkill.version || '1.0.0')}">`,
         `    <description>${escapeXml(plan.activeSkill.description || '')}</description>`,
+        ...resourceLines,
         '    <workflow_instructions>',
         `      ${safeCDATA(plan.activeSkill.instructions)}`,
         '    </workflow_instructions>',

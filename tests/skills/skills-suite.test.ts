@@ -100,8 +100,47 @@ async function runSkillsTestSuite() {
   assert.ok(Array.isArray(searchRes.results), 'Results should be an array');
   console.log(`    ✅ searchWebAsync returned ${searchRes.results.length} results`);
 
+  // Test 5: Antigravity-Style Scratch Script & Bundled Skill Script Execution
+  console.log('\n  🚀 5. Testing Scratch Scripts (editor.runScratchScriptAsync) & Skill Bundled Scripts...');
+  const skillTool = skills.skill.execute;
+
+  const scratchRunRes = await editor.runScratchScriptAsync(
+    'test_scratch_sum.js',
+    'const nums = process.argv.slice(2).map(Number); console.log("SCRATCH_SUM:" + nums.reduce((a, b) => a + b, 0));',
+    ['10', '32']
+  );
+  assert.strictEqual(scratchRunRes.success, true, `Scratch script should succeed: ${scratchRunRes.error || scratchRunRes.stderr}`);
+  assert.ok(scratchRunRes.stdout.includes('SCRATCH_SUM:42'), 'Scratch script stdout should include SCRATCH_SUM:42');
+  await editor.cleanScratchAsync('test_scratch_sum.js');
+  console.log('    ✅ editor.runScratchScriptAsync & cleanScratchAsync verified');
+
+  const tmpSkillName = 'tmp-script-distill-test';
+  await skillTool.createSkillAsync(
+    tmpSkillName,
+    'Temporary test skill for bundled script verification',
+    'Run cli.js via skill.runSkillScriptAsync.',
+    ['skill'],
+    ['tmp-test'],
+    'local'
+  );
+  const writeScriptRes = await skillTool.writeSkillScriptAsync(
+    tmpSkillName,
+    'cli.js',
+    'console.log("SKILL_CLI:" + process.argv.slice(2).join(","));',
+    'local'
+  );
+  assert.strictEqual(writeScriptRes.success, true, `writeSkillScriptAsync failed: ${writeScriptRes.error}`);
+
+  const runScriptRes = await skillTool.runSkillScriptAsync(tmpSkillName, 'cli.js', ['--mode', 'test']);
+  assert.strictEqual(runScriptRes.success, true, `runSkillScriptAsync failed: ${runScriptRes.error || runScriptRes.stderr}`);
+  assert.ok(runScriptRes.stdout.includes('SKILL_CLI:--mode,test'), 'Bundled skill script stdout must match');
+
+  const removeRes = await skillTool.removeSkillAsync(tmpSkillName, 'local');
+  assert.strictEqual(removeRes.success, true, 'Temporary test skill should be removed cleanly');
+  console.log('    ✅ skill.writeSkillScriptAsync & skill.runSkillScriptAsync verified');
+
   // Cleanup & Summary
-  console.log('\n🎉 [Success] All newly implemented skills (editor, git, system, web) passed 100% cleanly!\n');
+  console.log('\n🎉 [Success] All newly implemented skills (editor, git, system, web, scratch/skill scripts) passed 100% cleanly!\n');
 }
 
 runSkillsTestSuite().catch((err) => {

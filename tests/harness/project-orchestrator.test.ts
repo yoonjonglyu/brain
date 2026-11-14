@@ -10,7 +10,7 @@ async function runProjectOrchestratorTests() {
 
   // Pre-cleanup leftover test tasks from assistant queue
   const assistant = require('../../src/modules/tasks/assistant');
-  const isGameOrTestTask = (t) => {
+  const isGameOrTestTask = (t: any) => {
     const combined = (t.title || '') + ' ' + (t.prompt || '') + ' ' + (t.metadata?.projectGoal || '');
     return /3d|blender|블렌더|게임|game|서바이벌|survivor/i.test(combined);
   };
@@ -65,7 +65,7 @@ async function runProjectOrchestratorTests() {
   for (const t of leftover) {
     assistant.deleteTask(t.id);
   }
-  assistant.briefings = (assistant.briefings || []).filter((b) => !/3d|blender|블렌더|게임|game|서바이벌|survivor/i.test((b.title || '') + ' ' + (b.summary || '')));
+  assistant.briefings = (assistant.briefings || []).filter((b: any) => !/3d|blender|블렌더|게임|game|서바이벌|survivor/i.test((b.title || '') + ' ' + (b.summary || '')));
   if (typeof assistant._saveBriefings === 'function') assistant._saveBriefings();
 
   console.log('\n🎉 [Success] All Blender & Project Orchestrator tests passed cleanly!\n');
@@ -76,3 +76,5 @@ runProjectOrchestratorTests().catch((err) => {
   console.error('❌ [Failure] Test suite failed:', err);
   process.exit(1);
 });
+
+export {};

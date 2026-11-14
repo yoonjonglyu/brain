@@ -77,15 +77,15 @@ async function testSlashCommands() {
   // /remember
   const customKnowledge = `KnowledgePoint: Test unique knowledge content`;
   const rememberRes = await runner.handleSlashCommand(session, `/remember ${customKnowledge}`);
-  assert(rememberRes.output.includes('장기 기억 저장 완료'), 'Should confirm memory save');
+  assert(rememberRes!.output.includes('장기 기억 저장 완료'), 'Should confirm memory save');
 
   // /memory
   const memoryRes = await runner.handleSlashCommand(session, '/memory');
-  assert(memoryRes.output.includes(customKnowledge), '/memory output must include saved knowledge');
+  assert(memoryRes!.output.includes(customKnowledge), '/memory output must include saved knowledge');
 
   // /forget
   const forgetRes = await runner.handleSlashCommand(session, `/forget KnowledgePoint`);
-  assert(forgetRes.output.includes('장기 기억 삭제 완료'), 'Should confirm memory forget');
+  assert(forgetRes!.output.includes('장기 기억 삭제 완료'), 'Should confirm memory forget');
   assert(!longTermMemory.loadMemory().includes(customKnowledge), 'Knowledge should be erased from file');
 
   console.log('  ✔ /remember, /memory, & /forget slash commands verified successfully');

@@ -93,7 +93,7 @@ async function runTests() {
         activeSkill: null, // 스킬 없음
         includeTemplate: true,
         activeSkills: ['file'],
-      },
+      } as any,
     });
 
     assert.ok(!renderedFallback.system.includes('<active_skill'), 'Should not contain active_skill when none matched');

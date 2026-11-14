@@ -103,7 +103,7 @@ async function testFileSkillSecurity() {
   let threw = false;
   try {
     await fileSkill.readFileAsync('C:\\Windows\\System32\\drivers\\etc\\hosts');
-  } catch (err) {
+  } catch (err: any) {
     threw = true;
     assert(err.message.includes('strictly prohibited') || err.message.includes('system directory'));
   }
@@ -114,7 +114,7 @@ async function testFileSkillSecurity() {
   threw = false;
   try {
     await fileSkill.writeFileAsync('C:\\Program Files\\malicious.dll', 'test');
-  } catch (err) {
+  } catch (err: any) {
     threw = true;
     assert(err.message.includes('strictly prohibited') || err.message.includes('system directory'));
   }
@@ -129,7 +129,7 @@ async function testEditorSkillSecurity() {
   let threw = false;
   try {
     await editorSkill.grepSearchAsync('password', 'C:\\Windows');
-  } catch (err) {
+  } catch (err: any) {
     threw = true;
     assert(err.message.includes('system directory'));
   }
@@ -173,7 +173,7 @@ async function testSystemSkillSecurity() {
   let threw = false;
   try {
     await systemSkill.killProcessAsync('calc & whoami');
-  } catch (err) {
+  } catch (err: any) {
     threw = true;
     assert(err.message.includes('Security Violation') || err.message.includes('Metacharacters are prohibited'));
   }
@@ -183,7 +183,7 @@ async function testSystemSkillSecurity() {
   threw = false;
   try {
     await systemSkill.killProcessAsync('1234; rm -rf /');
-  } catch (err) {
+  } catch (err: any) {
     threw = true;
     assert(err.message.includes('Security Violation') || err.message.includes('Metacharacters are prohibited'));
   }
@@ -194,7 +194,7 @@ async function testSystemSkillSecurity() {
   threw = false;
   try {
     await systemSkill.openAppAsync('notepad.exe & calc.exe');
-  } catch (err) {
+  } catch (err: any) {
     threw = true;
     assert(err.message.includes('Security Violation') || err.message.includes('shell metacharacters'));
   }
@@ -204,7 +204,7 @@ async function testSystemSkillSecurity() {
   threw = false;
   try {
     await systemSkill.openAppAsync('.env');
-  } catch (err) {
+  } catch (err: any) {
     threw = true;
     assert(err.message.includes('strictly prohibited') || err.message.includes('Path access violation'));
   }
@@ -229,10 +229,12 @@ async function main() {
     console.log('🎉 ALL SYSTEM DIRECTORY DEFENSE TESTS PASSED CLEANLY!');
     console.log('========================================================\n');
     process.exit(0);
-  } catch (err) {
+  } catch (err: any) {
     console.error('\n❌ Path Security Verification Failed:', err);
     process.exit(1);
   }
 }
 
 main();
+
+export {};

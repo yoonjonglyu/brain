@@ -14,7 +14,7 @@ const { parseAgentXml, detectActionType } = require('../../src/protocol/parser')
 const { buildToolFeedbackXml } = require('../../src/protocol/builder');
 const stateManager = require('../../src/infra/state');
 
-function fetchJson(url, options = {}) {
+function fetchJson(url: string, options: any = {}): Promise<any> {
   return new Promise((resolve, reject) => {
     const parsed = new URL(url);
     const req = http.request(
@@ -25,9 +25,9 @@ function fetchJson(url, options = {}) {
         method: options.method || 'GET',
         headers: options.headers || {},
       },
-      (res) => {
+      (res: any) => {
         let body = '';
-        res.on('data', (c) => (body += c));
+        res.on('data', (c: any) => (body += c));
         res.on('end', () => {
           try {
             resolve({ status: res.statusCode, data: JSON.parse(body) });
@@ -49,13 +49,13 @@ const modelManager = require('../../src/models');
 
 // E2E Fast Provider: 외부 무료 티어 429 쿼터에 영향받지 않는 초고속 결정론적 에이전트 프로바이더
 class FastE2EProvider {
-  async generateStream(prompt, options = {}, onChunk = null) {
+  async generateStream(prompt: any, options: any = {}, onChunk: any = null) {
     const text = await this.generate(prompt, options);
     if (typeof onChunk === 'function') onChunk(text);
     return { text, modelId: 'mock-fast-e2e', metrics: { durationMs: 10, tokens: { prompt: 10, completion: 20, total: 30 } } };
   }
 
-  async generate(prompt, options = {}) {
+  async generate(prompt: any, options: any = {}) {
     return [
       '<agent_response>',
       '  <thinking>E2E Execution verified.</thinking>',
@@ -252,10 +252,10 @@ async function runE2ETests() {
       console.log(`       "${modelChatRes.data.output.trim()}"`);
 
       // 3-D: Web Dashboard Static HTML & Assets
-      const webRes = await new Promise((resolve) => {
-        http.get(`http://localhost:${E2E_PORT}/`, (res) => {
+      const webRes: any = await new Promise((resolve) => {
+        http.get(`http://localhost:${E2E_PORT}/`, (res: any) => {
           let text = '';
-          res.on('data', (c) => (text += c));
+          res.on('data', (c: any) => (text += c));
           res.on('end', () => resolve({ status: res.statusCode, text }));
         });
       });
@@ -281,3 +281,5 @@ runE2ETests().catch((err) => {
   console.error('\n❌ [E2E Test Failure]:', err);
   process.exit(1);
 });
+
+export {};

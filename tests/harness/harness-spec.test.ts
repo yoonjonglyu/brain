@@ -119,13 +119,13 @@ async function runHarness2Tests() {
   const session: any = { sessionId: 'h2-session', profile: { profileId: 'developer' }, context: {} };
 
   const statusRes = await runner.handleSlashCommand(session, '/harness2 status');
-  assert.ok(statusRes.output.includes('Google Research Harness²'), 'Must return Harness2 status banner');
+  assert.ok(statusRes!.output.includes('Google Research Harness²'), 'Must return Harness2 status banner');
 
   const reflectRes = await runner.handleSlashCommand(session, '/harness2 reflect software-engineering | 테스트 코드를 먼저 실행하여 안전성을 확보한다');
-  assert.ok(reflectRes.output.includes('[Harness² Reflection]'), 'Must acknowledge reflection registration');
+  assert.ok(reflectRes!.output.includes('[Harness² Reflection]'), 'Must acknowledge reflection registration');
 
   const guidanceRes = await runner.handleSlashCommand(session, '/harness2 guidance software-engineering');
-  assert.ok(guidanceRes.output.includes('Harness² Guidance for [software-engineering]'), 'Must return guidance');
+  assert.ok(guidanceRes!.output.includes('Harness² Guidance for [software-engineering]'), 'Must return guidance');
   console.log('    ✅ Runner /harness2 commands (status, reflect, guidance) verified');
 
   // Close open SQLite database handle before removing directory

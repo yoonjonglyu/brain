@@ -198,6 +198,15 @@ export class SkillLoader {
 
               // 이미 등록된 스킬이 우선순위(로컬 > 프로젝트 > 글로벌)가 높으므로 덮어쓰지 않음
               if (!this.skills.has(skillName)) {
+                const scriptsDir = path.join(skillDir, 'scripts');
+                const refsDir = path.join(skillDir, 'references');
+                const scripts = fs.existsSync(scriptsDir)
+                  ? fs.readdirSync(scriptsDir, { withFileTypes: true }).filter((d) => d.isFile()).map((d) => d.name)
+                  : [];
+                const references = fs.existsSync(refsDir)
+                  ? fs.readdirSync(refsDir, { withFileTypes: true }).filter((d) => d.isFile()).map((d) => d.name)
+                  : [];
+
                 this.skills.set(skillName, {
                   name: skillName,
                   description: metadata.description || '',
@@ -207,6 +216,8 @@ export class SkillLoader {
                   instructions: body,
                   skillDir,
                   filePath: skillFile,
+                  scripts,
+                  references,
                 });
               }
             } catch (err: any) {
@@ -244,6 +255,8 @@ export class SkillLoader {
       instructions: s.instructions,
       skillDir: s.skillDir,
       filePath: s.filePath,
+      scripts: s.scripts || [],
+      references: s.references || [],
     }));
   }
 

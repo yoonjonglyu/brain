@@ -4,7 +4,7 @@ import domainLibrary from '../../src/core/memory/domain-library';
 import { recallDomainGuidanceAsync, recallAsync } from '../../src/agent-tools/memory';
 import { AgentLoop } from '../../src/core/engine/agent-loop';
 import harness, { HarnessGuardrailError } from '../../src/harness';
-import type { Session, ExecutionStats } from '../../src/types/session';
+import type { Session, ExecutionStats } from '../../src/types';
 
 async function runLoopBreakerAndDomainGuidanceTests() {
   console.log('🧪 Starting Loop Breaker & Domain Guidance Integrated Test Suite...\n');

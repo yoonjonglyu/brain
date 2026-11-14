@@ -69,7 +69,7 @@ async function runTests() {
 
     const queryResults = chronicleManager.recallChronicle('컨벤션 린터');
     assert.ok(queryResults.length >= 1);
-    assert.ok(queryResults[0].outcome.includes('린터 룰 확정'));
+    assert.ok(queryResults[0]!.outcome!.includes('린터 룰 확정'));
     console.log('  ✔ Semantic query search and significance filtering verified');
 
     // --- 4. Testing Memory Agent Tool Integration ---
@@ -104,11 +104,11 @@ async function runTests() {
       mockSession,
       '/chronicle add 리팩토링 완료 | 작지만 단단한 구조로 최적화 성공'
     );
-    assert.ok(addCmdRes.output.includes('에이전트 연대기 기록 완료'));
+    assert.ok(addCmdRes!.output.includes('에이전트 연대기 기록 완료'));
 
     const listCmdRes = await runner.handleSlashCommand(mockSession, '/chronicle');
-    assert.ok(listCmdRes.output.includes('에이전트 연대기'));
-    assert.ok(listCmdRes.output.includes('누적된 에피소드'));
+    assert.ok(listCmdRes!.output.includes('에이전트 연대기'));
+    assert.ok(listCmdRes!.output.includes('누적된 에피소드'));
     console.log('  ✔ Runner /chronicle add and list commands verified');
 
   } finally {

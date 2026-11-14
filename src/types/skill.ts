@@ -19,6 +19,8 @@ export interface StandardSkill {
   instructions: string;
   skillDir: string;
   filePath: string;
+  scripts?: string[];
+  references?: string[];
 }
 
 export interface CoreToolParameterProperty {

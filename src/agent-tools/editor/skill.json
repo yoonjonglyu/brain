@@ -89,6 +89,22 @@
       }
     },
     {
+      "name": "runScratchScriptAsync",
+      "description": "Write (optional) and run a scratch script (.py, .js, .ts, .sh, .ps1) inside .brain/scratch/ in the sandbox with CLI arguments.",
+      "riskTier": 3,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filename": { "type": "string", "description": "Script filename in .brain/scratch/ (e.g. analyze_data.py, migrate.js)" },
+          "content": { "type": "string", "description": "Optional script content to write before running; omit to run an existing scratch script" },
+          "args": { "type": "array", "items": { "type": "string" }, "description": "Optional CLI arguments passed to the script" },
+          "timeoutMs": { "type": "number", "description": "Execution timeout in milliseconds (default: 15000)" }
+        },
+        "required": ["filename"]
+      }
+    },
+    {
       "name": "cleanScratchAsync",
       "description": "Delete a temporary scratch file or cleanup all scratch files after finishing experimentation.",
       "riskTier": 2,

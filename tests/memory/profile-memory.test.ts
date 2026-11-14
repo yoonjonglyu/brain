@@ -45,8 +45,8 @@ async function testProfileMemoryManager() {
   const boriMem = manager.load('test-bori');
   assert.strictEqual(boriMem.relational?.affinity, 5);
   assert.strictEqual(boriMem.relational?.mood, 'playful');
-  assert.strictEqual(boriMem.relational?.sharedMemories[0], '사용자가 칭찬해줘서 신남');
-  assert.strictEqual(boriMem.userFacts.favoriteDrink, 'ice-americano');
+  assert.strictEqual(boriMem.relational?.sharedMemories?.[0], '사용자가 칭찬해줘서 신남');
+  assert.strictEqual(boriMem.userFacts?.favoriteDrink, 'ice-americano');
   console.log('  ✔ Character relational affinity and memories tracked cleanly');
 
   // Clean temp dir

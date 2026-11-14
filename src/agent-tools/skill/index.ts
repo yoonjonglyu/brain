@@ -6,6 +6,10 @@ import path from 'path';
 import skillLoader from '../../core/skills/skill-loader';
 import skillInstaller, { SkillScope } from '../../core/skills/skill-installer';
 import PATHS from '../../infra/paths';
+import sandboxManager from '../../core/sandbox';
+import { validateScriptContent, buildScriptCommand } from '../../core/sandbox/drivers/host-jail-driver';
+
+const ALLOWED_SKILL_SCRIPT_EXTS = new Set(['.py', '.js', '.ts', '.sh', '.ps1']);
 
 function sanitizeSkillName(name: string): string {
   return (name || '')
@@ -228,6 +232,124 @@ export async function removeSkillAsync(name: string, scope: SkillScope | 'all' =
   }
 }
 
+/**
+ * 스킬 패키지 내부 scripts/ 디렉터리에 재사용 가능한 CLI/헬퍼 스크립트를 저장합니다.
+ */
+export async function writeSkillScriptAsync(
+  skillName: string,
+  scriptName: string,
+  code: string,
+  scope: SkillScope = 'local'
+): Promise<any> {
+  const cleanSkillName = sanitizeSkillName(skillName);
+  if (!cleanSkillName) {
+    return { success: false, error: 'Valid skillName is required.' };
+  }
+
+  const rawScript = String(scriptName || '').trim();
+  const safeScript = path.basename(rawScript);
+  if (!safeScript || safeScript !== rawScript || safeScript === '.' || safeScript === '..') {
+    return { success: false, error: 'Valid scriptName without path traversal is required.' };
+  }
+
+  const ext = path.extname(safeScript).toLowerCase();
+  if (!ALLOWED_SKILL_SCRIPT_EXTS.has(ext)) {
+    return {
+      success: false,
+      error: `Unsupported script extension '${ext}'. Allowed: ${Array.from(ALLOWED_SKILL_SCRIPT_EXTS).join(', ')}`,
+    };
+  }
+
+  if (!code || typeof code !== 'string' || !code.trim()) {
+    return { success: false, error: 'Script code is required.' };
+  }
+
+  const securityCheck = validateScriptContent(code);
+  if (!securityCheck.valid) {
+    return { success: false, error: securityCheck.reason };
+  }
+
+  const existing = skillLoader.getSkill(cleanSkillName) || skillLoader.getSkill(skillName);
+  const targetBase = scope === 'global'
+    ? PATHS.skills.global
+    : scope === 'project'
+      ? PATHS.skills.project
+      : PATHS.skills.local;
+  const skillDir = existing?.skillDir || path.join(targetBase, cleanSkillName);
+  const scriptsDir = path.join(skillDir, 'scripts');
+  const scriptPath = path.join(scriptsDir, safeScript);
+
+  fs.mkdirSync(scriptsDir, { recursive: true });
+  fs.writeFileSync(scriptPath, code, 'utf8');
+  skillLoader.reload();
+
+  return {
+    success: true,
+    skillName: existing?.name || cleanSkillName,
+    scriptName: safeScript,
+    scriptPath,
+    message: `Bundled script '${safeScript}' saved into skill '${existing?.name || cleanSkillName}' and hot-reloaded.`,
+  };
+}
+
+/**
+ * 스킬 패키지 내부 scripts/ 디렉터리에 번들된 CLI/헬퍼 스크립트를 샌드박스에서 실행합니다.
+ */
+export async function runSkillScriptAsync(
+  skillName: string,
+  scriptName: string,
+  args: string[] = [],
+  timeoutMs: number = 15000
+): Promise<any> {
+  const rawScript = String(scriptName || '').trim();
+  const safeScript = path.basename(rawScript);
+  if (!safeScript || safeScript !== rawScript || safeScript === '.' || safeScript === '..') {
+    return { success: false, error: 'Valid scriptName without path traversal is required.', durationMs: 0 };
+  }
+
+  skillLoader.reload();
+  const skill = skillLoader.getSkill(skillName) || skillLoader.getSkill(sanitizeSkillName(skillName));
+  if (!skill) {
+    return { success: false, error: `Skill '${skillName}' not found.`, durationMs: 0 };
+  }
+
+  const scriptPath = path.join(skill.skillDir, 'scripts', safeScript);
+  if (!fs.existsSync(scriptPath)) {
+    return {
+      success: false,
+      skillName: skill.name,
+      scriptName: safeScript,
+      error: `Script '${safeScript}' not found in skill '${skill.name}'.`,
+      availableScripts: skill.scripts || [],
+      durationMs: 0,
+    };
+  }
+
+  try {
+    const { command, language } = buildScriptCommand(scriptPath, args);
+    const res = await sandboxManager.execute(command, { timeoutMs });
+    return {
+      success: res.success,
+      skillName: skill.name,
+      scriptName: safeScript,
+      language,
+      exitCode: res.exitCode,
+      stdout: res.stdout,
+      stderr: res.stderr,
+      durationMs: res.durationMs,
+      error: res.error,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      skillName: skill.name,
+      scriptName: safeScript,
+      error: err.message,
+      durationMs: 0,
+    };
+  }
+}
+
 export default {
   createSkillAsync,
   updateSkillAsync,
@@ -235,6 +357,8 @@ export default {
   listSkillsAsync,
   installSkillAsync,
   removeSkillAsync,
+  writeSkillScriptAsync,
+  runSkillScriptAsync,
 };
 module.exports = {
   createSkillAsync,
@@ -243,5 +367,7 @@ module.exports = {
   listSkillsAsync,
   installSkillAsync,
   removeSkillAsync,
+  writeSkillScriptAsync,
+  runSkillScriptAsync,
 };
 

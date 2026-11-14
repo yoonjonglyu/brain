@@ -8,6 +8,7 @@ import logger from '../../infra/log';
 import pathGuard from '../../guards/path-guard';
 import PATHS from '../../infra/paths';
 import sandboxManager from '../../core/sandbox';
+import { resolvePythonCommand, validateScriptContent, buildScriptCommand } from '../../core/sandbox/drivers/host-jail-driver';
 
 const WORKSPACE_ROOT = pathGuard.getWorkspaceRoot();
 
@@ -259,7 +260,7 @@ function verifyJsSyntax(filePath: string): { valid: boolean; error?: string } {
 
 function verifyPythonSyntax(filePath: string): { valid: boolean; error?: string } {
   try {
-    execFileSync('python', ['-m', 'py_compile', filePath], { stdio: 'pipe', windowsHide: true });
+    execFileSync(resolvePythonCommand(), ['-m', 'py_compile', filePath], { stdio: 'pipe', windowsHide: true });
     return { valid: true };
   } catch (err: any) {
     return { valid: false, error: err.stderr ? err.stderr.toString().trim() : err.message };
@@ -272,23 +273,12 @@ function verifyPythonSyntax(filePath: string): { valid: boolean; error?: string 
 export async function executeSnippetAsync(language: string, code: string, timeoutMs: number = 5000): Promise<any> {
   logger.info(`[EditorSkill] Executing ${language} snippet (${code.length} chars, timeout: ${timeoutMs}ms) via SandboxManager`);
 
-  const outputInterceptor = require('../../guards/output-interceptor');
-  const securityCheck = outputInterceptor._checkGlobalSecurity(code);
-  if (!securityCheck.isValid) {
+  const securityCheck = validateScriptContent(code);
+  if (!securityCheck.valid) {
     return {
       success: false,
       language,
-      error: `Security Violation: ${securityCheck.reason}`,
-      durationMs: 0,
-    };
-  }
-
-  const pathCheck = pathGuard.isShellCommandPathSafe(code);
-  if (!pathCheck.isSafe) {
-    return {
-      success: false,
-      language,
-      error: `Security Violation: ${pathCheck.reason}`,
+      error: securityCheck.reason,
       durationMs: 0,
     };
   }
@@ -328,6 +318,60 @@ export async function writeScratchAsync(filename: string, content: string): Prom
 }
 
 /**
+ * 5-B. 일회성 스크래치 스크립트 생성 및 샌드박스 실행 (Antigravity Scratch Script Workflow)
+ */
+export async function runScratchScriptAsync(
+  filename: string,
+  content?: string,
+  args: string[] = [],
+  timeoutMs: number = 15000
+): Promise<any> {
+  const rawName = String(filename || '').trim();
+  const safeFilename = path.basename(rawName);
+  if (!safeFilename || safeFilename !== rawName || safeFilename === '.' || safeFilename === '..') {
+    return { success: false, error: 'Valid scratch filename without path traversal is required.', durationMs: 0 };
+  }
+
+  const artifactManager = require('../../core/memory/artifact-manager');
+  let fullPath = path.join(artifactManager.scratchDir, safeFilename);
+
+  if (typeof content === 'string' && content.length > 0) {
+    const securityCheck = validateScriptContent(content);
+    if (!securityCheck.valid) {
+      return { success: false, file: safeFilename, error: securityCheck.reason, durationMs: 0 };
+    }
+    fullPath = artifactManager.createScratchFile(safeFilename, content);
+  }
+
+  if (!fs.existsSync(fullPath)) {
+    return { success: false, file: safeFilename, error: `Scratch script not found: ${safeFilename}`, durationMs: 0 };
+  }
+
+  try {
+    const { command, language } = buildScriptCommand(fullPath, args);
+    logger.info(`[EditorSkill] Running scratch script (${language}): ${safeFilename}`);
+    const res = await sandboxManager.execute(command, { timeoutMs });
+    return {
+      success: res.success,
+      file: path.relative(PATHS.root, fullPath).replace(/\\/g, '/'),
+      language,
+      exitCode: res.exitCode,
+      stdout: res.stdout,
+      stderr: res.stderr,
+      durationMs: res.durationMs,
+      error: res.error,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      file: safeFilename,
+      error: err.message,
+      durationMs: 0,
+    };
+  }
+}
+
+/**
  * 6. 정적 스크래치 파일 정리/삭제
  */
 export async function cleanScratchAsync(filename: string | null = null): Promise<any> {
@@ -347,6 +391,7 @@ const editorSkill = {
   replaceLinesAsync,
   executeSnippetAsync,
   writeScratchAsync,
+  runScratchScriptAsync,
   cleanScratchAsync,
 };
 

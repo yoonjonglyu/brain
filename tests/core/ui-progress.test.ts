@@ -33,7 +33,7 @@ async function testProgressEvents() {
 
   const modelManager = require('../../src/models');
   class MockProgressProvider {
-    async generateStream(prompt, options, onChunk) {
+    async generateStream(prompt: any, options: any, onChunk: any) {
       const text = '<agent_response><thought>UI Progress thinking...</thought><final_response>OK</final_response></agent_response>';
       if (onChunk) onChunk(text);
       return { text, modelId: 'mock-ui', metrics: { durationMs: 10 } };
@@ -47,8 +47,8 @@ async function testProgressEvents() {
   modelManager.stages = { planner: 'mock-ui', worker: 'mock-ui', verifier: 'mock-ui' };
   modelManager.specialized = { image: 'mock-ui', coding: 'mock-ui', reasoning: 'mock-ui', fast: 'mock-ui', blender: 'mock-ui' };
 
-  const events = [];
-  const onProgress = (evt) => {
+  const events: any[] = [];
+  const onProgress = (evt: any) => {
     events.push(evt);
   };
 
@@ -73,3 +73,5 @@ async function main() {
 }
 
 main();
+
+export {};

@@ -183,16 +183,16 @@ Instructions here.
 
     // /skills install <path>
     const installOut = await runner.handleSlashCommand(session, `/skills install ${dummySrc}`);
-    assert.ok(installOut.output.includes('스킬 설치 완료'), 'Output should indicate success');
-    assert.ok(installOut.output.includes('runner-test-skill'), 'Output should contain skill name');
+    assert.ok(installOut!.output.includes('스킬 설치 완료'), 'Output should indicate success');
+    assert.ok(installOut!.output.includes('runner-test-skill'), 'Output should contain skill name');
 
     // /skills 로 확인
     const listOut = await runner.handleSlashCommand(session, '/skills');
-    assert.ok(listOut.output.includes('runner-test-skill'), '/skills output should list the new skill');
+    assert.ok(listOut!.output.includes('runner-test-skill'), '/skills output should list the new skill');
 
     // /skills uninstall <name>
     const uninstallOut = await runner.handleSlashCommand(session, '/skills uninstall runner-test-skill');
-    assert.ok(uninstallOut.output.includes('스킬 삭제 완료'), 'Output should indicate deletion');
+    assert.ok(uninstallOut!.output.includes('스킬 삭제 완료'), 'Output should indicate deletion');
 
     // 임시 파일 삭제
     try {
