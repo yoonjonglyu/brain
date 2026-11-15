@@ -26,7 +26,9 @@ export class BrainServer {
   public authRequired: boolean;
 
   constructor(port?: number, host?: string) {
-    this.port = port || Number(process.env.PORT) || config.get('server.port', 3199) || 3000;
+    this.port = typeof port === 'number'
+      ? port
+      : Number(process.env.PORT) || config.get('server.port', 3199) || 3000;
     this.host = host || process.env.BRAIN_HOST || config.get('server.host', '0.0.0.0');
     this.staticDir = path.join(__dirname, 'web');
     this.server = null;
@@ -56,22 +58,32 @@ export class BrainServer {
     this.server = http.createServer((req, res) => this.handleRequest(req, res));
     agentBackend.attachWebSocket(this.server);
 
-    this.server.listen(this.port, this.host, () => {
-      const displayHost = this.host === '0.0.0.0' ? 'localhost' : this.host;
-      logger.info(`🚀 [BrainServer] Web Dashboard & API Server live at: http://${displayHost}:${this.port}`);
-      console.log(`\n========================================================`);
-      console.log(`🌐 Brain Agent Web Dashboard: http://${displayHost}:${this.port}`);
-      if (this.host === '0.0.0.0') {
-        console.log(`📡 Remote Access Binding:    0.0.0.0:${this.port} (All network interfaces)`);
-      }
-      if (this.authRequired) {
-        console.log(`🔑 Server Auth Token:        ${this.serverToken}`);
-        console.log(`🔗 Remote Auth URL:          http://${displayHost}:${this.port}/?token=${this.serverToken}`);
-      }
-      console.log(`📡 REST API & HITL Broker:    http://${displayHost}:${this.port}/v1/`);
-      console.log(`⚡ Agent Async Queue & WS:     http://${displayHost}:${this.port}/v1/agent/`);
-      console.log(`🤖 24/7 Secretary Worker:     Running in background`);
-      console.log(`========================================================\n`);
+    await new Promise<void>((resolve, reject) => {
+      const srv = this.server!;
+      srv.once('error', reject);
+      srv.listen(this.port, this.host, () => {
+        srv.removeListener('error', reject);
+        const addr = srv.address();
+        if (addr && typeof addr === 'object') {
+          this.port = addr.port;
+        }
+        const displayHost = this.host === '0.0.0.0' ? 'localhost' : this.host;
+        logger.info(`🚀 [BrainServer] Web Dashboard & API Server live at: http://${displayHost}:${this.port}`);
+        console.log(`\n========================================================`);
+        console.log(`🌐 Brain Agent Web Dashboard: http://${displayHost}:${this.port}`);
+        if (this.host === '0.0.0.0') {
+          console.log(`📡 Remote Access Binding:    0.0.0.0:${this.port} (All network interfaces)`);
+        }
+        if (this.authRequired) {
+          console.log(`🔑 Server Auth Token:        ${this.serverToken}`);
+          console.log(`🔗 Remote Auth URL:          http://${displayHost}:${this.port}/?token=${this.serverToken}`);
+        }
+        console.log(`📡 REST API & HITL Broker:    http://${displayHost}:${this.port}/v1/`);
+        console.log(`⚡ Agent Async Queue & WS:     http://${displayHost}:${this.port}/v1/agent/`);
+        console.log(`🤖 24/7 Secretary Worker:     Running in background`);
+        console.log(`========================================================\n`);
+        resolve();
+      });
     });
 
     return this.server;

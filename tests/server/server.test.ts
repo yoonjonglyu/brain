@@ -41,9 +41,10 @@ async function runTests() {
   console.log('🧪 [Test Suite] Starting Web Server Integration Tests...\n');
 
   console.log('▶ Test: Web Dashboard & REST API Endpoints');
-  const testPort = 3199;
-  const server = new BrainServer(testPort);
+  const server = new BrainServer(0);
   await server.start();
+  const testPort = server.port;
+  assert.ok(testPort > 0, 'Ephemeral port must be assigned');
 
   try {
     // 1. Health Check
@@ -76,6 +77,11 @@ async function runTests() {
     assert.strictEqual(sessionGetRes.json?.profileId, 'chat');
     assert.ok(Array.isArray(sessionGetRes.json?.history), 'Session history must be an array');
     console.log('  ✅ GET /v1/sessions/:id verified.');
+
+    // 6. Missing Static Asset returns 404 (not SPA index.html)
+    const missingAssetRes = await makeRequest(testPort, '/nonexistent-bundle.js');
+    assert.strictEqual(missingAssetRes.statusCode, 404, 'Missing static .js asset must return 404');
+    console.log('  ✅ Missing static asset 404 handling verified.');
 
   } finally {
     server.stop();

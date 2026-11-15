@@ -30,16 +30,17 @@ function request(options: http.RequestOptions, body?: any): Promise<{ statusCode
 }
 
 async function run() {
-  const testPort = 3198;
   const testToken = 'secure-test-token-abcdef1234567890';
   process.env.BRAIN_SERVER_TOKEN = testToken;
   process.env.BRAIN_FORCE_AUTH = 'true';
 
-  const server = new BrainServer(testPort, '127.0.0.1');
+  const server = new BrainServer(0, '127.0.0.1');
   assert.strictEqual(server.authRequired, true, 'Server auth should be required when BRAIN_FORCE_AUTH=true');
   assert.strictEqual(server.serverToken, testToken, 'Server token must match BRAIN_SERVER_TOKEN');
 
   await server.start();
+  const testPort = server.port;
+  assert.ok(testPort > 0, 'Ephemeral port must be assigned');
   console.log('▶ Server started on port', testPort);
 
   try {

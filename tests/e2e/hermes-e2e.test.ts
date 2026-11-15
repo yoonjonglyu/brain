@@ -212,9 +212,10 @@ async function runE2ETests() {
     // ══════════════════════════════════════════════════════════════════════════
     console.log('\n🌐 [E2E Phase 3] Multi-channel Web Dashboard & REST Gateway API...');
 
-    const E2E_PORT = 49320;
-    const server = new BrainServer(E2E_PORT);
+    const server = new BrainServer(0);
     await server.start();
+    const E2E_PORT = server.port;
+    assert.ok(E2E_PORT > 0, 'E2E ephemeral port must be assigned');
 
     try {
       // 3-A: Health & Skill Catalog API

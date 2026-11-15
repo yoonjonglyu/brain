@@ -36,10 +36,14 @@
   },
   "files": [
     "dist",
+    "!dist/**/*.js.map",
+    "!dist/**/*.d.ts.map",
     "bin",
     "config",
     "skills",
-    "scripts",
+    "scripts/run_gateway.js",
+    "scripts/install_skill.js",
+    "scripts/brain-gateway.service",
     "index.js",
     "README.md",
     "LICENSE",
@@ -70,8 +74,8 @@
     "gateway:reload": "tsx scripts/run_gateway.js restart",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "test:ts": "tsx tests/test_ts_execution.ts",
-    "test:sandbox": "tsx tests/test_sandbox.js",
+    "test:ts": "tsx tests/core/ts-execution.test.ts",
+    "test:sandbox": "tsx tests/core/sandbox.test.ts",
     "test:all": "tsx scripts/run_all_tests.ts"
   },
   "devDependencies": {

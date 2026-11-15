@@ -256,15 +256,12 @@ export async function handleSystemRoutes(
     const PATHS = require('../../infra/paths').default || require('../../infra/paths');
     let gatesSummary = { total: 0, pending: 0 };
     try {
-      const store = new GateStore({ dataDir: PATHS.gateway });
-      try {
-        gatesSummary = {
-          total: store.list().length,
-          pending: store.list('pending').length,
-        };
-      } finally {
-        store.close();
-      }
+      const store = typeof GateStore.getSharedInstance === 'function'
+        ? GateStore.getSharedInstance(PATHS.gateway)
+        : new GateStore({ dataDir: PATHS.gateway });
+      gatesSummary = typeof store.countByStatus === 'function'
+        ? store.countByStatus()
+        : { total: store.list().length, pending: store.list('pending').length };
     } catch (_) {}
 
     sendJson(res, 200, {
@@ -291,16 +288,14 @@ export async function handleSystemRoutes(
     const GateStoreMod = require('../../gateway/gateStore');
     const GateStore = GateStoreMod.GateStore || GateStoreMod.default || GateStoreMod;
     const PATHS = require('../../infra/paths').default || require('../../infra/paths');
-    const store = new GateStore({ dataDir: PATHS.gateway });
-    try {
-      const statusFilter = parsedUrl.query?.status as string | undefined;
-      sendJson(res, 200, {
-        success: true,
-        gates: store.list(statusFilter),
-      });
-    } finally {
-      store.close();
-    }
+    const store = typeof GateStore.getSharedInstance === 'function'
+      ? GateStore.getSharedInstance(PATHS.gateway)
+      : new GateStore({ dataDir: PATHS.gateway });
+    const statusFilter = parsedUrl.query?.status as string | undefined;
+    sendJson(res, 200, {
+      success: true,
+      gates: store.list(statusFilter),
+    });
     return true;
   }
 

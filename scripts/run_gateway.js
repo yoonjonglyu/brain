@@ -211,27 +211,19 @@ async function startGateway() {
 
   console.log('Spawning gateway process...');
 
-  let spawnOptions;
-  if (isWindows) {
-    const outFd = fs.openSync(LOG_FILE, 'a');
-    spawnOptions = {
-      cwd: PROJECT_ROOT,
-      detached: true,
-      stdio: ['ignore', outFd, outFd],
-      windowsHide: true,
-      env: { ...process.env, NODE_ENV: process.env.NODE_ENV || 'production' },
-    };
-  } else {
-    spawnOptions = {
-      cwd: PROJECT_ROOT,
-      detached: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, NODE_ENV: process.env.NODE_ENV || 'production' },
-    };
-  }
+  const initialLogSize = fs.existsSync(LOG_FILE) ? fs.statSync(LOG_FILE).size : 0;
+  const outFd = fs.openSync(LOG_FILE, 'a');
+  const spawnOptions = {
+    cwd: PROJECT_ROOT,
+    detached: true,
+    stdio: ['ignore', outFd, outFd],
+    env: { ...process.env, NODE_ENV: process.env.NODE_ENV || 'production' },
+    ...(isWindows ? { windowsHide: true } : {}),
+  };
 
   const spawnArgs = [GATEWAY_ENTRY];
   const child = spawn(process.execPath, spawnArgs, spawnOptions);
+  try { fs.closeSync(outFd); } catch {}
 
   if (!child.pid) {
     console.error('Failed to spawn child process.');
@@ -243,45 +235,67 @@ async function startGateway() {
   logStream.write(`[${timestamp()}] Gateway spawned with PID ${child.pid}\n`);
 
   if (!isWindows) {
-    child.stdout.pipe(logStream);
-    child.stderr.pipe(logStream);
-
-    child.on('error', (err) => {
-      console.error('Child process error:', err);
-      cleanupAndExit(1, logStream);
-    });
-
     console.log('Waiting for gateway to be ready...');
 
     let startupConfirmed = false;
-    const startupTimeout = setTimeout(() => {
-      if (!startupConfirmed) {
-        console.error(
-          'Gateway startup timeout - child may have failed silently',
-        );
-        cleanupAndExit(1, logStream);
-      }
-    }, 15000);
+    let pollTimer = null;
+    let startupTimeout = null;
 
-    const checkStartup = (data) => {
-      const msg = data.toString();
-      if (
-        msg.includes('Telegram callback query handler registered') ||
-        msg.includes('IPC server listening') ||
-        msg.includes('Ready for traffic')
-      ) {
-        startupConfirmed = true;
-        clearTimeout(startupTimeout);
-        console.log('Gateway startup confirmed!');
-
-        child.unref();
-        logStream.end();
-        process.exit(0);
-      }
+    const finishSuccess = () => {
+      if (startupConfirmed) return;
+      startupConfirmed = true;
+      if (pollTimer) clearInterval(pollTimer);
+      if (startupTimeout) clearTimeout(startupTimeout);
+      console.log('Gateway startup confirmed!');
+      child.unref();
+      logStream.end();
+      process.exit(0);
     };
 
-    child.stdout.on('data', checkStartup);
-    child.stderr.on('data', checkStartup);
+    const failStartup = (reason) => {
+      if (startupConfirmed) return;
+      if (pollTimer) clearInterval(pollTimer);
+      if (startupTimeout) clearTimeout(startupTimeout);
+      console.error(reason);
+      cleanupAndExit(1, logStream);
+    };
+
+    child.on('error', (err) => {
+      failStartup(`Child process error: ${err.message}`);
+    });
+
+    child.on('exit', (code) => {
+      if (!startupConfirmed) {
+        failStartup(`Gateway process exited unexpectedly during startup (code: ${code})`);
+      }
+    });
+
+    startupTimeout = setTimeout(() => {
+      failStartup('Gateway startup timeout - child may have failed silently');
+    }, 15000);
+
+    pollTimer = setInterval(() => {
+      try {
+        if (fs.existsSync(LOG_FILE)) {
+          const stat = fs.statSync(LOG_FILE);
+          if (stat.size > initialLogSize) {
+            const fd = fs.openSync(LOG_FILE, 'r');
+            const len = stat.size - initialLogSize;
+            const buf = Buffer.alloc(len);
+            fs.readSync(fd, buf, 0, len, initialLogSize);
+            fs.closeSync(fd);
+            const msg = buf.toString('utf8');
+            if (
+              msg.includes('Telegram callback query handler registered') ||
+              msg.includes('IPC server listening') ||
+              msg.includes('Ready for traffic')
+            ) {
+              finishSuccess();
+            }
+          }
+        }
+      } catch {}
+    }, 150);
   } else {
     child.unref();
     console.log('Windows Background Mode initialized.');

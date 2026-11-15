@@ -98,6 +98,12 @@ export function serveStaticFile(
 
   let finalPath = resolved;
   if (!fs.existsSync(finalPath) || fs.statSync(finalPath).isDirectory()) {
+    // 확장자가 있는 정적 리소스(js/css/png 등)는 SPA index.html로 폴백하지 않고 명확히 404 반환
+    if (path.extname(cleaned)) {
+      res.writeHead(404);
+      res.end('Not Found');
+      return;
+    }
     finalPath = path.join(staticDir, 'index.html');
   }
 
@@ -120,6 +126,15 @@ export function serveStaticFile(
 
   const contentType = mimeTypes[ext] || 'text/plain';
   res.writeHead(200, { 'Content-Type': contentType });
-  fs.createReadStream(finalPath).pipe(res);
+  const stream = fs.createReadStream(finalPath);
+  stream.on('error', () => {
+    if (!res.headersSent) {
+      res.writeHead(500);
+    }
+    if (!res.writableEnded) {
+      res.end('Internal Server Error');
+    }
+  });
+  stream.pipe(res);
 }
 

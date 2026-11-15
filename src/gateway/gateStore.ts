@@ -24,6 +24,19 @@ export interface GateRecord {
  * GateStore class for persisting gate records in SQLite with WAL concurrency.
  */
 export class GateStore {
+  private static _sharedInstances: Map<string, GateStore> = new Map();
+
+  public static getSharedInstance(dataDir?: string): GateStore {
+    const resolvedDir =
+      path.resolve(dataDir || path.join(config.get('paths.data', './data'), 'gateway'));
+    let inst = GateStore._sharedInstances.get(resolvedDir);
+    if (!inst || !inst._db) {
+      inst = new GateStore({ dataDir: resolvedDir });
+      GateStore._sharedInstances.set(resolvedDir, inst);
+    }
+    return inst;
+  }
+
   public dataDir: string;
   public gatesDir: string;
   public approvalsDir: string;
@@ -164,6 +177,28 @@ export class GateStore {
       } catch (_) {}
     }
     return deleted;
+  }
+
+  countByStatus(): { total: number; pending: number } {
+    if (this._db) {
+      try {
+        const rows = this._db
+          .prepare('SELECT status, COUNT(*) as cnt FROM gates GROUP BY status')
+          .all() as Array<{ status: string; cnt: number }>;
+        let total = 0;
+        let pending = 0;
+        for (const row of rows) {
+          total += row.cnt;
+          if (row.status === 'pending') pending += row.cnt;
+        }
+        return { total, pending };
+      } catch (_) {}
+    }
+    const all = this.list();
+    return {
+      total: all.length,
+      pending: all.filter((g) => g.status === 'pending').length,
+    };
   }
 
   list(status?: string): GateRecord[] {
