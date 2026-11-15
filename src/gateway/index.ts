@@ -8,13 +8,25 @@ import net from 'net';
 import fs from 'fs';
 import GateStore, { GateRecord } from './gateStore';
 import HarnessClient from './harnessClient';
-import TelegramProvider from './providers/telegram';
+import TelegramProvider, { TelegramOptions } from './providers/telegram';
+import SlackProvider, { SlackOptions } from './providers/slack';
+import DiscordProvider, { DiscordOptions } from './providers/discord';
+import type { GatewayCallbackEvent, GatewayPlatform } from './providers/types';
 import { findMissingKey } from './utils';
 
 export interface HarnessGatewayOptions {
   dataDir?: string;
   botToken?: string;
   chatId?: string | number;
+  allowedChatIds?: (string | number)[] | string;
+  telegram?: TelegramOptions;
+  slack?: SlackOptions;
+  discord?: DiscordOptions;
+  slackBotToken?: string;
+  slackAppToken?: string;
+  slackChannelId?: string;
+  discordBotToken?: string;
+  discordChannelId?: string;
   apiUrl?: string;
   apiKey?: string;
   ipcSocket?: string;
@@ -24,20 +36,55 @@ export interface HarnessGatewayOptions {
 export class HarnessGateway {
   public store: GateStore;
   public harness: HarnessClient;
-  public hasProviders: { telegram: boolean };
-  public Providers: { telegram: any };
+  public hasProviders: { telegram: boolean; slack: boolean; discord: boolean };
+  public Providers: {
+    telegram: TelegramProvider | null;
+    slack: SlackProvider | null;
+    discord: DiscordProvider | null;
+  };
   private _shutdownHandlers: Array<{ signal: string; handler: () => void }>;
   public _ipcServer: net.Server | null;
   private _options: HarnessGatewayOptions;
+  private _telegramOptions: TelegramOptions;
+  private _slackOptions: SlackOptions;
+  private _discordOptions: DiscordOptions;
   public _ipcSocketPath: string;
-  private _hitlHandler?: (approved: boolean, interruptId: string, userName: string, chatId: string | number) => Promise<any>;
+  private _hitlHandler?: (
+    approved: boolean,
+    interruptId: string,
+    userName: string,
+    chatId: string | number,
+    platform?: GatewayPlatform
+  ) => Promise<any>;
   private _stopHandler?: () => Promise<void> | void;
 
   constructor(options: HarnessGatewayOptions = {}) {
     this.store = new GateStore({ dataDir: options.dataDir });
     this.harness = new HarnessClient(options);
-    this.hasProviders = { telegram: !!(options.botToken && options.chatId) };
-    this.Providers = { telegram: null };
+
+    this._telegramOptions = {
+      botToken: options.telegram?.botToken ?? options.botToken,
+      chatId: options.telegram?.chatId ?? options.chatId,
+      allowedChatIds: options.telegram?.allowedChatIds ?? options.allowedChatIds,
+    };
+    this._slackOptions = {
+      ...(options.slack || {}),
+      botToken: options.slack?.botToken ?? options.slackBotToken,
+      appToken: options.slack?.appToken ?? options.slackAppToken,
+      channelId: options.slack?.channelId ?? options.slackChannelId,
+    };
+    this._discordOptions = {
+      ...(options.discord || {}),
+      botToken: options.discord?.botToken ?? options.discordBotToken,
+      channelId: options.discord?.channelId ?? options.discordChannelId,
+    };
+
+    this.hasProviders = {
+      telegram: !!(this._telegramOptions.botToken && this._telegramOptions.chatId),
+      slack: !!this._slackOptions.botToken,
+      discord: !!this._discordOptions.botToken,
+    };
+    this.Providers = { telegram: null, slack: null, discord: null };
     this._shutdownHandlers = [];
     this._ipcServer = null;
     this._options = options;
@@ -55,7 +102,13 @@ export class HarnessGateway {
 
   initialize(): void {
     if (this.hasProviders.telegram) {
-      this.Providers.telegram = new TelegramProvider(this._options);
+      this.Providers.telegram = new TelegramProvider(this._telegramOptions);
+    }
+    if (this.hasProviders.slack) {
+      this.Providers.slack = new SlackProvider(this._slackOptions);
+    }
+    if (this.hasProviders.discord) {
+      this.Providers.discord = new DiscordProvider(this._discordOptions);
     }
   }
 
@@ -68,7 +121,7 @@ export class HarnessGateway {
       } catch (error) {
         console.error('Callback query error:', error);
         if (callback.id) {
-          await this.Providers.telegram.answerCallbackQuery(
+          await this.Providers.telegram!.answerCallbackQuery(
             callback.id,
             'Error processing request',
           );
@@ -78,9 +131,35 @@ export class HarnessGateway {
     console.log('Telegram callback query handler registered');
   }
 
+  async registerSlackHandlers(): Promise<void> {
+    if (!this.hasProviders.slack || !this.Providers.slack) return;
+    this.Providers.slack.setCallbackHandler((event) => this.handleCallbackEvent(event));
+    await this.Providers.slack.initialize();
+    console.log('Slack Socket Mode / interactive handler registered');
+  }
+
+  async registerDiscordHandlers(): Promise<void> {
+    if (!this.hasProviders.discord || !this.Providers.discord) return;
+    this.Providers.discord.setCallbackHandler((event) => this.handleCallbackEvent(event));
+    await this.Providers.discord.initialize();
+    console.log('Discord Gateway / interaction handler registered');
+  }
+
+  async registerAllHandlers(): Promise<void> {
+    if (this.hasTelegram()) this.registerTelegramHandlers();
+    if (this.hasSlack()) await this.registerSlackHandlers();
+    if (this.hasDiscord()) await this.registerDiscordHandlers();
+  }
+
   async close(): Promise<void> {
     if (this.Providers.telegram) {
       try { await this.Providers.telegram.stop(); } catch (_) {}
+    }
+    if (this.Providers.slack) {
+      try { await this.Providers.slack.stop(); } catch (_) {}
+    }
+    if (this.Providers.discord) {
+      try { await this.Providers.discord.stop(); } catch (_) {}
     }
     if (this._ipcServer) {
       try { this._ipcServer.close(); } catch (_) {}
@@ -254,10 +333,52 @@ export class HarnessGateway {
     run: (input: string, msg: any) => Promise<any>,
     command: (cmdInput: string, msg: any) => Promise<any>
   ): void {
+    let attached = 0;
     if (this.hasProviders.telegram && this.Providers.telegram) {
       this.Providers.telegram.webhook(run, command);
-    } else {
+      attached++;
+    }
+    if (this.hasProviders.slack && this.Providers.slack) {
+      this.Providers.slack.webhook(run, command);
+      attached++;
+    }
+    if (this.hasProviders.discord && this.Providers.discord) {
+      this.Providers.discord.webhook(run, command);
+      attached++;
+    }
+    if (attached === 0) {
       console.log('cli wait support');
+    }
+  }
+
+  private async _broadcastGateMessage(
+    message: string,
+    gateIdForApproval?: string
+  ): Promise<void> {
+    const tasks: Promise<any>[] = [];
+    if (this.hasProviders.telegram && this.Providers.telegram) {
+      tasks.push(
+        gateIdForApproval
+          ? this.Providers.telegram.sendApprovalKeyboard(gateIdForApproval, message)
+          : this.Providers.telegram.sendMessage(message)
+      );
+    }
+    if (this.hasProviders.slack && this.Providers.slack && this.Providers.slack.channelId) {
+      tasks.push(
+        gateIdForApproval
+          ? this.Providers.slack.sendApprovalKeyboard(gateIdForApproval, message)
+          : this.Providers.slack.sendMessage(message)
+      );
+    }
+    if (this.hasProviders.discord && this.Providers.discord && this.Providers.discord.channelId) {
+      tasks.push(
+        gateIdForApproval
+          ? this.Providers.discord.sendApprovalKeyboard(gateIdForApproval, message)
+          : this.Providers.discord.sendMessage(message)
+      );
+    }
+    if (tasks.length > 0) {
+      await Promise.allSettled(tasks);
     }
   }
 
@@ -280,8 +401,7 @@ export class HarnessGateway {
 
     this.store.write(gate);
 
-    if (this.hasProviders.telegram && this.Providers.telegram) {
-      const message = `🚀 *New Deployment Gate Created*
+    const message = `🚀 *New Deployment Gate Created*
 
 *Pipeline:* ${gate.pipelineName}
 *Stage:* ${gate.stageName}
@@ -290,8 +410,7 @@ export class HarnessGateway {
 ${gate.description ? `*Description:* ${gate.description}` : ''}
 
 Awaiting approval...`;
-      await this.Providers.telegram.sendApprovalKeyboard(gate.gateId, message);
-    }
+    await this._broadcastGateMessage(message, gate.gateId);
 
     return gate;
   }
@@ -324,15 +443,13 @@ Awaiting approval...`;
       );
     }
 
-    if (this.hasProviders.telegram && this.Providers.telegram) {
-      const message = `✅ *Gate Approved*
+    const message = `✅ *Gate Approved*
 
 *Pipeline:* ${gate.pipelineName}
 *Stage:* ${gate.stageName}
 *Gate ID:* ${gateId}
 *Approved By:* ${approvedBy}${comment ? `\n*Comment:* ${comment}` : ''}`;
-      await this.Providers.telegram.sendMessage(message);
-    }
+    await this._broadcastGateMessage(message);
 
     return gate;
   }
@@ -365,15 +482,13 @@ Awaiting approval...`;
       );
     }
 
-    if (this.hasProviders.telegram && this.Providers.telegram) {
-      const message = `❌ *Gate Rejected*
+    const message = `❌ *Gate Rejected*
 
 *Pipeline:* ${gate.pipelineName}
 *Stage:* ${gate.stageName}
 *Gate ID:* ${gateId}
 *Rejected By:* ${rejectedBy}${reason ? `\n*Reason:* ${reason}` : ''}`;
-      await this.Providers.telegram.sendMessage(message);
-    }
+    await this._broadcastGateMessage(message);
 
     return gate;
   }
@@ -398,12 +513,92 @@ Awaiting approval...`;
     return Boolean(this.hasProviders.telegram && this.Providers.telegram);
   }
 
-  setHitlHandler(handler: (approved: boolean, interruptId: string, userName: string, chatId: string | number) => Promise<any>): void {
+  hasSlack(): boolean {
+    return Boolean(this.hasProviders.slack && this.Providers.slack);
+  }
+
+  hasDiscord(): boolean {
+    return Boolean(this.hasProviders.discord && this.Providers.discord);
+  }
+
+  hasAnyMessagingProvider(): boolean {
+    return this.hasTelegram() || this.hasSlack() || this.hasDiscord();
+  }
+
+  getEnabledPlatforms(): GatewayPlatform[] {
+    const list: GatewayPlatform[] = [];
+    if (this.hasTelegram()) list.push('telegram');
+    if (this.hasSlack()) list.push('slack');
+    if (this.hasDiscord()) list.push('discord');
+    return list;
+  }
+
+  getProvider(platform: GatewayPlatform): any {
+    return this.Providers[platform] || null;
+  }
+
+  async sendToPlatform(
+    platform: GatewayPlatform,
+    targetId: string | number,
+    message: string,
+    options: Record<string, any> = {}
+  ): Promise<any> {
+    const provider = this.getProvider(platform);
+    if (!provider) {
+      throw new Error(`Gateway provider '${platform}' is not configured`);
+    }
+    if (platform === 'telegram') {
+      return provider.sendMessage(message, { ...options, chat_id: targetId });
+    }
+    if (platform === 'slack') {
+      return provider.sendMessage(message, { ...options, channel: String(targetId) });
+    }
+    return provider.sendMessage(message, { ...options, channel_id: String(targetId) });
+  }
+
+  async sendHitlToPlatform(
+    platform: GatewayPlatform,
+    targetId: string | number,
+    interruptId: string,
+    message: string
+  ): Promise<any> {
+    const provider = this.getProvider(platform);
+    if (!provider) {
+      throw new Error(`Gateway provider '${platform}' is not configured`);
+    }
+    return provider.sendHitlKeyboard(interruptId, message, targetId);
+  }
+
+  setHitlHandler(
+    handler: (
+      approved: boolean,
+      interruptId: string,
+      userName: string,
+      chatId: string | number,
+      platform?: GatewayPlatform
+    ) => Promise<any>
+  ): void {
     this._hitlHandler = handler;
   }
 
   setStopHandler(handler: () => Promise<void> | void): void {
     this._stopHandler = handler;
+  }
+
+  async handleCallbackEvent(event: GatewayCallbackEvent): Promise<any> {
+    const { action, gateId, userName, targetId, platform } = event;
+    if (action === 'approve') return this.approveGate(gateId, userName);
+    if (action === 'reject') return this.rejectGate(gateId, userName);
+
+    if (action === 'hitl_approve' || action === 'hitl_reject') {
+      const isApproved = action === 'hitl_approve';
+      if (this._hitlHandler) {
+        return await this._hitlHandler(isApproved, gateId, userName, targetId, platform);
+      }
+      return { success: true, interruptId: gateId, approved: isApproved, platform };
+    }
+
+    throw new Error(`Unknown callback action: ${action}`);
   }
 
   async handleTelegramCallback(callback: any): Promise<any> {
@@ -437,31 +632,31 @@ Awaiting approval...`;
       );
     }
 
-    if (action === 'approve') return this.approveGate(gateId, userName);
-    if (action === 'reject') return this.rejectGate(gateId, userName);
-
     if (action === 'hitl_approve' || action === 'hitl_reject') {
-      const isApproved = action === 'hitl_approve';
-
       // 멱등성 및 잔여 버튼 제거: 콜백 즉시 인라인 키보드 제거
       if (callback.message?.message_id && chatId) {
         try {
           await this.Providers.telegram.editMessageReplyMarkup(chatId, callback.message.message_id, { inline_keyboard: [] });
         } catch (_) {}
       }
-
-      if (this._hitlHandler) {
-        return await this._hitlHandler(isApproved, gateId, userName, chatId);
-      }
-      return { success: true, interruptId: gateId, approved: isApproved };
     }
 
-    throw new Error(`Unknown callback action: ${action}`);
+    return this.handleCallbackEvent({
+      platform: 'telegram',
+      action,
+      gateId,
+      userId: String(callback.from?.id || 'unknown'),
+      userName,
+      targetId: String(chatId),
+    });
   }
 
   async getStatus(): Promise<any> {
     const status: any = {
       telegram: this.hasProviders.telegram ? 'connected' : 'not_configured',
+      slack: this.hasProviders.slack ? 'connected' : 'not_configured',
+      discord: this.hasProviders.discord ? 'connected' : 'not_configured',
+      enabledPlatforms: this.getEnabledPlatforms(),
       ipcAddress: this._ipcSocketPath,
       gates: {
         total: this.store.list().length,
@@ -477,6 +672,28 @@ Awaiting approval...`;
       } catch (error: any) {
         status.telegram = 'error';
         status.telegramError = error.message;
+      }
+    }
+
+    if (this.hasProviders.slack && this.Providers.slack) {
+      try {
+        const me = await this.Providers.slack.getMe();
+        status.slack = 'connected';
+        status.slackBotInfo = { username: me.username, id: me.id, team: me.team };
+      } catch (error: any) {
+        status.slack = 'error';
+        status.slackError = error.message;
+      }
+    }
+
+    if (this.hasProviders.discord && this.Providers.discord) {
+      try {
+        const me = await this.Providers.discord.getMe();
+        status.discord = 'connected';
+        status.discordBotInfo = { username: me.username, id: me.id };
+      } catch (error: any) {
+        status.discord = 'error';
+        status.discordError = error.message;
       }
     }
 

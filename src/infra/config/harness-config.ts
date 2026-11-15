@@ -61,6 +61,18 @@ const config = {
     telegram: {
       botToken: process.env.TELEGRAM_BOT_TOKEN,
       chatId: process.env.TELEGRAM_CHAT_ID,
+      allowedChatIds: process.env.TELEGRAM_ALLOWED_CHATS,
+    },
+    slack: {
+      botToken: process.env.SLACK_BOT_TOKEN,
+      appToken: process.env.SLACK_APP_TOKEN,
+      channelId: process.env.SLACK_CHANNEL_ID,
+      allowedChannelIds: process.env.SLACK_ALLOWED_CHANNELS,
+    },
+    discord: {
+      botToken: process.env.DISCORD_BOT_TOKEN,
+      channelId: process.env.DISCORD_CHANNEL_ID,
+      allowedChannelIds: process.env.DISCORD_ALLOWED_CHANNELS,
     },
   },
 };

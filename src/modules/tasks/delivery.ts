@@ -75,7 +75,9 @@ export async function dispatchDelivery(
     if (
       (process.env.NODE_ENV === 'test' && process.env.BRAIN_ALLOW_TEST_DELIVERY !== '1') ||
       target === 'telegram:test_chat' ||
-      target === 'telegram:mock'
+      target === 'telegram:mock' ||
+      target === 'slack:mock' ||
+      target === 'discord:mock'
     ) {
       logger.info(`[Delivery] [Test Mode] Simulated delivery to '${target}' for task [${task.id}]`);
       return true;
@@ -105,6 +107,56 @@ export async function dispatchDelivery(
         return true;
       } else {
         logger.info(`[Delivery] Telegram delivery configured (${chatId || 'no chatId'}) but bot token missing; logged locally.`);
+        return false;
+      }
+    }
+
+    if (target.startsWith('slack')) {
+      const channelId = target.includes(':')
+        ? target.split(':').slice(1).join(':').trim()
+        : config.get('gateway.slack.channelId');
+      const botToken = config.get('gateway.slack.botToken');
+
+      if (botToken && channelId) {
+        const SlackProvider =
+          require('../../gateway/providers/slack').default ||
+          require('../../gateway/providers/slack');
+        const provider = new SlackProvider({ botToken, channelId });
+
+        if (task.metadata?.interrupted && task.metadata?.interruptId) {
+          await provider.sendHitlKeyboard(task.metadata.interruptId, deliveryMessage, channelId);
+        } else {
+          await provider.sendMessage(deliveryMessage, { channel: channelId });
+        }
+        logger.info(`[Delivery] Delivered report to Slack channel ${channelId}`);
+        return true;
+      } else {
+        logger.info(`[Delivery] Slack delivery configured (${channelId || 'no channelId'}) but bot token missing; logged locally.`);
+        return false;
+      }
+    }
+
+    if (target.startsWith('discord')) {
+      const channelId = target.includes(':')
+        ? target.split(':').slice(1).join(':').trim()
+        : config.get('gateway.discord.channelId');
+      const botToken = config.get('gateway.discord.botToken');
+
+      if (botToken && channelId) {
+        const DiscordProvider =
+          require('../../gateway/providers/discord').default ||
+          require('../../gateway/providers/discord');
+        const provider = new DiscordProvider({ botToken, channelId });
+
+        if (task.metadata?.interrupted && task.metadata?.interruptId) {
+          await provider.sendHitlKeyboard(task.metadata.interruptId, deliveryMessage, channelId);
+        } else {
+          await provider.sendMessage(deliveryMessage, { channel_id: channelId });
+        }
+        logger.info(`[Delivery] Delivered report to Discord channel ${channelId}`);
+        return true;
+      } else {
+        logger.info(`[Delivery] Discord delivery configured (${channelId || 'no channelId'}) but bot token missing; logged locally.`);
         return false;
       }
     }

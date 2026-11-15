@@ -1,0 +1,450 @@
+// src/gateway/providers/slack.ts
+// SlackBotProvider - Slack Web API + Socket Mode WebSocket provider (Zero external SDK dependency)
+
+import {
+  buildHitlPromptMessage,
+  createRuntimeWebSocket,
+  normalizeAllowedIds,
+  splitMessageChunks,
+  type GatewayCallbackEvent,
+  type GatewayProvider,
+} from './types';
+
+export interface SlackOptions {
+  botToken?: string;
+  appToken?: string;
+  channelId?: string;
+  allowedChannelIds?: (string | number)[] | string;
+  apiBaseUrl?: string;
+  createWebSocket?: (url: string) => any;
+  reconnectDelayMs?: number;
+  [key: string]: any;
+}
+
+export class SlackBotProvider implements GatewayProvider {
+  public readonly platform = 'slack' as const;
+  public botToken: string;
+  public appToken?: string;
+  public channelId?: string;
+  public allowedChannelIds: Set<string>;
+  public apiBaseUrl: string;
+  public botUserId?: string;
+  public botUsername?: string;
+  public ws: any = null;
+  public onMessage?: (text: string, msg: any) => Promise<any>;
+  public onCommand?: (command: string, msg: any) => Promise<any>;
+  public onCallbackEvent?: (event: GatewayCallbackEvent) => Promise<any>;
+
+  private _createWebSocket?: (url: string) => any;
+  private _reconnectDelayMs: number;
+  private _reconnectTimer: NodeJS.Timeout | null = null;
+  private _stopping: boolean = false;
+  private _runHandler?: (text: string, msg: any) => Promise<any>;
+  private _commandHandler?: (cmdText: string, msg: any) => Promise<any>;
+
+  constructor(options: SlackOptions = {}) {
+    if (!options.botToken) {
+      throw new Error('Slack bot token (SLACK_BOT_TOKEN) is required');
+    }
+
+    this.botToken = options.botToken;
+    this.appToken = options.appToken;
+    this.channelId = options.channelId ? String(options.channelId) : undefined;
+    this.allowedChannelIds = normalizeAllowedIds(options.allowedChannelIds, this.channelId);
+    this.apiBaseUrl = (options.apiBaseUrl || 'https://slack.com/api').replace(/\/+$/, '');
+    this._createWebSocket = options.createWebSocket;
+    this._reconnectDelayMs = options.reconnectDelayMs ?? 3000;
+  }
+
+  isChannelAllowed(channelId: string | number): boolean {
+    if (this.allowedChannelIds.size === 0) return true;
+    return this.allowedChannelIds.has(String(channelId));
+  }
+
+  hasSocketMode(): boolean {
+    return Boolean(this.appToken);
+  }
+
+  private async _callApi(method: string, body: Record<string, any> = {}, tokenOverride?: string): Promise<any> {
+    const token = tokenOverride || this.botToken;
+    const res = await fetch(`${this.apiBaseUrl}/${method}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json; charset=utf-8',
+      },
+      body: JSON.stringify(body),
+    });
+    const data: any = await res.json();
+    if (!data || data.ok === false) {
+      throw new Error(`Slack API ${method} failed: ${data?.error || `HTTP ${res.status}`}`);
+    }
+    return data;
+  }
+
+  async initialize(): Promise<void> {
+    this._stopping = false;
+    try {
+      const auth = await this.getMe();
+      this.botUserId = auth.user_id || auth.id;
+      this.botUsername = auth.user || auth.bot_id || 'brain-bot';
+    } catch (err: any) {
+      console.warn(`[Slack] auth.test warning: ${err.message}`);
+    }
+
+    if (!this.appToken) {
+      console.log('[Slack] SLACK_APP_TOKEN not configured; Socket Mode listener skipped (outbound API enabled).');
+      return;
+    }
+
+    await this._connectSocketMode();
+  }
+
+  private async _connectSocketMode(): Promise<void> {
+    if (!this.appToken || this._stopping) return;
+    const conn = await this._callApi('apps.connections.open', {}, this.appToken);
+    if (!conn.url) {
+      throw new Error('Slack apps.connections.open did not return a WebSocket URL');
+    }
+
+    const ws = createRuntimeWebSocket(conn.url, this._createWebSocket);
+    this.ws = ws;
+
+    const attach = (evName: string, fn: (...args: any[]) => void) => {
+      if (typeof ws.addEventListener === 'function') {
+        ws.addEventListener(evName, fn);
+      } else if (typeof ws.on === 'function') {
+        ws.on(evName, fn);
+      }
+    };
+
+    attach('open', () => {
+      console.log(`[Slack] Socket Mode connected (bot=${this.botUsername || 'unknown'})`);
+    });
+
+    attach('message', async (evt: any) => {
+      try {
+        const rawData = evt?.data !== undefined ? evt.data : evt;
+        const text = typeof rawData === 'string' ? rawData : rawData.toString('utf8');
+        const frame = JSON.parse(text);
+        await this.handleSocketFrame(frame);
+      } catch (err: any) {
+        console.error('[Slack] Failed to process Socket Mode frame:', err.message);
+      }
+    });
+
+    attach('close', () => {
+      if (this._stopping) return;
+      this._scheduleReconnect();
+    });
+
+    attach('error', (err: any) => {
+      console.warn('[Slack] Socket Mode WebSocket error:', err?.message || err);
+    });
+  }
+
+  private _scheduleReconnect(): void {
+    if (this._stopping || this._reconnectTimer) return;
+    this._reconnectTimer = setTimeout(() => {
+      this._reconnectTimer = null;
+      this._connectSocketMode().catch((err) => {
+        console.warn('[Slack] Socket Mode reconnect failed:', err.message);
+        this._scheduleReconnect();
+      });
+    }, this._reconnectDelayMs);
+    if (typeof this._reconnectTimer.unref === 'function') {
+      this._reconnectTimer.unref();
+    }
+  }
+
+  setMessageHandler(handler: (text: string, msg: any) => Promise<any>): void {
+    this.onMessage = handler;
+  }
+
+  setCommandHandler(handler: (command: string, msg: any) => Promise<any>): void {
+    this.onCommand = handler;
+  }
+
+  setCallbackHandler(handler: (event: GatewayCallbackEvent) => Promise<any>): void {
+    this.onCallbackEvent = handler;
+  }
+
+  webhook(
+    run: (text: string, msg: any) => Promise<any>,
+    command: (cmdText: string, msg: any) => Promise<any>
+  ): void {
+    this._runHandler = run;
+    this._commandHandler = command;
+  }
+
+  /**
+   * Socket Mode 프레임을 파싱해 ACK 응답 후 이벤트/인터랙션을 처리합니다.
+   */
+  async handleSocketFrame(frame: any): Promise<void> {
+    if (!frame || typeof frame !== 'object') return;
+
+    if (frame.envelope_id && this.ws && typeof this.ws.send === 'function') {
+      try {
+        this.ws.send(JSON.stringify({ envelope_id: frame.envelope_id }));
+      } catch (_) {}
+    }
+
+    if (frame.type === 'disconnect') {
+      if (!this._stopping) {
+        try { this.ws?.close?.(); } catch (_) {}
+        this._scheduleReconnect();
+      }
+      return;
+    }
+
+    const payload = frame.payload || {};
+
+    if (frame.type === 'events_api' && payload.event) {
+      await this._handleEvent(payload.event);
+      return;
+    }
+
+    if (frame.type === 'interactive' && payload.type === 'block_actions') {
+      await this._handleInteractive(payload);
+    }
+  }
+
+  private async _handleEvent(event: any): Promise<void> {
+    if (!event) return;
+    if (event.type !== 'message' && event.type !== 'app_mention') return;
+    if (event.bot_id || event.subtype === 'bot_message') return;
+    if (this.botUserId && event.user === this.botUserId) return;
+
+    const channelId = String(event.channel || '');
+    if (!channelId) return;
+
+    let text = String(event.text || '').trim();
+    if (this.botUserId) {
+      text = text.replace(new RegExp(`^<@${this.botUserId}>\\s*`, 'i'), '').trim();
+    }
+    text = text.replace(/^<@[A-Z0-9]+>\s*/i, '').trim();
+    if (!text) return;
+
+    if (!this.isChannelAllowed(channelId)) {
+      console.warn(`[Slack Security] Unauthorized channel blocked: ${channelId} (user=${event.user || 'unknown'})`);
+      await this.sendMessage('⛔ Access Denied: Unauthorized Slack channel. Request an admin to whitelist this channel.', {
+        channel: channelId,
+        thread_ts: event.thread_ts,
+      });
+      return;
+    }
+
+    const msgCtx = {
+      ...event,
+      platform: 'slack' as const,
+      targetId: channelId,
+      userId: String(event.user || 'unknown'),
+      userName: String(event.user || 'unknown'),
+      threadId: event.thread_ts || event.ts,
+    };
+
+    try {
+      const cmdFn = this._commandHandler || this.onCommand;
+      const runFn = this._runHandler || this.onMessage;
+
+      if (text.startsWith('/') && cmdFn) {
+        const cmdRes = await cmdFn(text, msgCtx);
+        const replyText = typeof cmdRes === 'string' ? cmdRes : (cmdRes?.output || cmdRes?.message || JSON.stringify(cmdRes));
+        await this.sendMessage(replyText, { channel: channelId, thread_ts: event.thread_ts });
+        return;
+      }
+
+      if (!runFn) return;
+      await this.sendMessage('🤔 Agent is reasoning and processing...', {
+        channel: channelId,
+        thread_ts: event.thread_ts,
+      });
+      const res = await runFn(text, msgCtx);
+
+      if (res?.interrupted) {
+        const hitlMsg = buildHitlPromptMessage(
+          res.output,
+          res.interruptId,
+          res.interruptPayload,
+          'Interactive Session'
+        );
+        await this.sendHitlKeyboard(res.interruptId, hitlMsg, channelId);
+        return;
+      }
+
+      const outputText = res?.output || res?.error || 'No response generated.';
+      await this.sendMessage(outputText, { channel: channelId, thread_ts: event.thread_ts });
+    } catch (err: any) {
+      console.error('[Slack] Message handling failed:', err);
+      await this.sendMessage(`❌ Execution error: ${err.message}`, {
+        channel: channelId,
+        thread_ts: event.thread_ts,
+      });
+    }
+  }
+
+  private async _handleInteractive(payload: any): Promise<void> {
+    const actionItem = Array.isArray(payload.actions) ? payload.actions[0] : null;
+    if (!actionItem) return;
+
+    const rawValue = String(actionItem.value || actionItem.action_id || '');
+    const colonIdx = rawValue.indexOf(':');
+    const action = colonIdx >= 0 ? rawValue.slice(0, colonIdx) : rawValue;
+    const gateId = colonIdx >= 0 ? rawValue.slice(colonIdx + 1) : '';
+    const channelId = String(payload.channel?.id || payload.container?.channel_id || this.channelId || '');
+    const userId = String(payload.user?.id || 'unknown');
+    const userName = String(payload.user?.username || payload.user?.name || `User#${userId}`);
+    const messageTs = payload.message?.ts || payload.container?.message_ts;
+
+    if (!this.isChannelAllowed(channelId)) {
+      console.warn(`[Slack Security] Unauthorized interactive action blocked in channel: ${channelId} (@${userName})`);
+      return;
+    }
+
+    if (channelId && messageTs) {
+      try {
+        const originalText = payload.message?.text || 'Action processed';
+        await this.updateMessage(channelId, messageTs, `${originalText}\n\n⏳ *${action}* triggered by @${userName}`, []);
+      } catch (_) {}
+    }
+
+    if (this.onCallbackEvent) {
+      await this.onCallbackEvent({
+        platform: 'slack',
+        action,
+        gateId,
+        userId,
+        userName,
+        targetId: channelId,
+        messageId: messageTs,
+      });
+    }
+  }
+
+  async sendMessage(message: any, options: Record<string, any> = {}): Promise<any> {
+    const targetChannel = String(options.channel || options.chat_id || options.channelId || this.channelId || '');
+    if (!targetChannel) {
+      throw new Error('Slack target channelId is required');
+    }
+
+    const text = typeof message === 'string' ? message : JSON.stringify(message, null, 2);
+    const chunks = splitMessageChunks(text, 3900);
+    let lastRes: any = null;
+
+    for (let i = 0; i < chunks.length; i++) {
+      const isLast = i === chunks.length - 1;
+      const payload: Record<string, any> = {
+        channel: targetChannel,
+        text: chunks[i],
+      };
+      if (options.thread_ts) payload.thread_ts = options.thread_ts;
+      if (isLast && Array.isArray(options.blocks)) {
+        payload.blocks = options.blocks;
+      }
+      lastRes = await this._callApi('chat.postMessage', payload);
+    }
+    return lastRes;
+  }
+
+  async updateMessage(channel: string, ts: string, text: string, blocks: any[] = []): Promise<any> {
+    return this._callApi('chat.update', {
+      channel,
+      ts,
+      text,
+      blocks,
+    });
+  }
+
+  async sendApprovalKeyboard(gateId: string, message: string, channelId: string | number | null = null): Promise<any> {
+    const sectionText = String(message || '').slice(0, 2900);
+    const blocks = [
+      {
+        type: 'section',
+        text: { type: 'mrkdwn', text: sectionText },
+      },
+      {
+        type: 'actions',
+        elements: [
+          {
+            type: 'button',
+            style: 'primary',
+            text: { type: 'plain_text', text: '✅ Approve' },
+            action_id: `approve:${gateId}`,
+            value: `approve:${gateId}`,
+          },
+          {
+            type: 'button',
+            style: 'danger',
+            text: { type: 'plain_text', text: '❌ Reject' },
+            action_id: `reject:${gateId}`,
+            value: `reject:${gateId}`,
+          },
+        ],
+      },
+    ];
+    return this.sendMessage(message, {
+      channel: channelId ? String(channelId) : this.channelId,
+      blocks,
+    });
+  }
+
+  async sendHitlKeyboard(interruptId: string, message: string, channelId: string | number | null = null): Promise<any> {
+    const sectionText = String(message || '').slice(0, 2900);
+    const blocks = [
+      {
+        type: 'section',
+        text: { type: 'mrkdwn', text: sectionText },
+      },
+      {
+        type: 'actions',
+        elements: [
+          {
+            type: 'button',
+            style: 'primary',
+            text: { type: 'plain_text', text: '✅ Approve Action' },
+            action_id: `hitl_approve:${interruptId}`,
+            value: `hitl_approve:${interruptId}`,
+          },
+          {
+            type: 'button',
+            style: 'danger',
+            text: { type: 'plain_text', text: '❌ Reject Action' },
+            action_id: `hitl_reject:${interruptId}`,
+            value: `hitl_reject:${interruptId}`,
+          },
+        ],
+      },
+    ];
+    return this.sendMessage(message, {
+      channel: channelId ? String(channelId) : this.channelId,
+      blocks,
+    });
+  }
+
+  async getMe(): Promise<any> {
+    const data = await this._callApi('auth.test', {});
+    return {
+      id: data.user_id,
+      user_id: data.user_id,
+      username: data.user,
+      team: data.team,
+      team_id: data.team_id,
+    };
+  }
+
+  async stop(): Promise<void> {
+    this._stopping = true;
+    if (this._reconnectTimer) {
+      clearTimeout(this._reconnectTimer);
+      this._reconnectTimer = null;
+    }
+    if (this.ws) {
+      try { this.ws.close?.(); } catch (_) {}
+      this.ws = null;
+    }
+    console.log('[Slack] Socket Mode stopped');
+  }
+}
+
+export default SlackBotProvider;
+module.exports = SlackBotProvider;

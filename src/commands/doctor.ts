@@ -86,12 +86,25 @@ export const doctorHandler: SlashCommandHandler = {
     lines.push(`  👤 Available Profiles: ${profiles.length} ([${profiles.map(p => p.profileId).slice(0, 5).join(', ')}...])`);
     lines.push(`  🛠️ Loaded Tools: ${skills.length} ([${skills.join(', ')}])`);
 
-    // 6. Telegram Gateway
+    // 6. Messaging Gateways (Telegram, Slack, Discord)
     const botToken = process.env.TELEGRAM_BOT_TOKEN || config.get('gateway.telegram.botToken');
     const chatId = process.env.TELEGRAM_CHAT_ID || config.get('gateway.telegram.chatId');
-    if (botToken && chatId) {
-      lines.push(`\n• Telegram 24/7 Gateway (텔레그램 게이트웨이):`);
-      lines.push(`  ✅ Telegram integration active (Chat ID: ${chatId})`);
+    const slackBotToken = process.env.SLACK_BOT_TOKEN || config.get('gateway.slack.botToken');
+    const slackChannelId = process.env.SLACK_CHANNEL_ID || config.get('gateway.slack.channelId');
+    const discordBotToken = process.env.DISCORD_BOT_TOKEN || config.get('gateway.discord.botToken');
+    const discordChannelId = process.env.DISCORD_CHANNEL_ID || config.get('gateway.discord.channelId');
+
+    if ((botToken && chatId) || slackBotToken || discordBotToken) {
+      lines.push(`\n• 24/7 Messaging Gateways (메시징 게이트웨이):`);
+      if (botToken && chatId) {
+        lines.push(`  ✅ Telegram active (Chat ID: ${chatId}, Session: telegram-${chatId})`);
+      }
+      if (slackBotToken) {
+        lines.push(`  ✅ Slack active (Channel: ${slackChannelId || 'any'}, Session: slack-${slackChannelId || '<channelId>'})`);
+      }
+      if (discordBotToken) {
+        lines.push(`  ✅ Discord active (Channel: ${discordChannelId || 'any'}, Session: discord-${discordChannelId || '<channelId>'})`);
+      }
     }
 
     // Recommendations

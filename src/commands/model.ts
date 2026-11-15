@@ -20,6 +20,8 @@ export const keyHandler: SlashCommandHandler = {
       { no: 4, id: 'anthropic', name: 'Anthropic', env: 'ANTHROPIC_API_KEY' },
       { no: 5, id: 'nvidia', name: 'NVIDIA NIM', env: 'NVIDIA_API_KEY' },
       { no: 6, id: 'telegram', name: 'Telegram Bot', env: 'TELEGRAM_BOT_TOKEN' },
+      { no: 7, id: 'slack', name: 'Slack Bot', env: 'SLACK_BOT_TOKEN' },
+      { no: 8, id: 'discord', name: 'Discord Bot', env: 'DISCORD_BOT_TOKEN' },
     ];
 
     if (!provider) {

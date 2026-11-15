@@ -2,6 +2,13 @@
  * TelegramBotProvider - Thin wrapper around the Telegram Bot API.
  */
 
+import {
+  buildHitlPromptMessage,
+  normalizeAllowedIds,
+  splitMessageChunks,
+  type GatewayProvider,
+} from './types';
+
 export interface TelegramOptions {
   botToken?: string;
   chatId?: string | number;
@@ -9,7 +16,8 @@ export interface TelegramOptions {
   [key: string]: any;
 }
 
-export class TelegramBotProvider {
+export class TelegramBotProvider implements GatewayProvider {
+  public readonly platform = 'telegram' as const;
   public botToken: string;
   public chatId: string | number;
   public allowedChatIds: Set<string>;
@@ -29,16 +37,7 @@ export class TelegramBotProvider {
 
     this.botToken = options.botToken;
     this.chatId = options.chatId;
-    const rawAllowed = options.allowedChatIds;
-    let allowed: (string | number)[] = [];
-    if (Array.isArray(rawAllowed)) {
-      allowed = rawAllowed;
-    } else if (typeof rawAllowed === 'string') {
-      allowed = rawAllowed.split(',').map((s: string) => s.trim()).filter(Boolean);
-    } else {
-      allowed = [options.chatId];
-    }
-    this.allowedChatIds = new Set(allowed.filter(Boolean).map(String));
+    this.allowedChatIds = normalizeAllowedIds(options.allowedChatIds, options.chatId);
     this.baseUrl = `https://api.telegram.org/bot${this.botToken}`;
     this.bot = null;
   }
@@ -73,10 +72,7 @@ export class TelegramBotProvider {
       const targetChatId = options.chat_id || this.chatId;
 
       if (text.length > 4000) {
-        const chunks: string[] = [];
-        for (let i = 0; i < text.length; i += 4000) {
-          chunks.push(text.substring(i, i + 4000));
-        }
+        const chunks = splitMessageChunks(text, 4000);
         let lastRes: any = null;
         for (let idx = 0; idx < chunks.length; idx++) {
           const isLast = idx === chunks.length - 1;
@@ -242,23 +238,25 @@ export class TelegramBotProvider {
         return;
       }
 
+      const msgCtx = { ...msg, platform: 'telegram' as const, targetId: String(chatId) };
       try {
         if (msg.text.startsWith('/')) {
-          const cmdRes = await command(msg.text, msg);
+          const cmdRes = await command(msg.text, msgCtx);
           const replyText = typeof cmdRes === 'string' ? cmdRes : (cmdRes.output || cmdRes.message || JSON.stringify(cmdRes));
           await this.sendMessage(replyText, { chat_id: chatId });
           return;
         }
 
         await this.sendMessage('🤔 Agent is reasoning and processing...', { chat_id: chatId });
-        const res = await run(msg.text, msg);
+        const res = await run(msg.text, msgCtx);
 
         if (res.interrupted) {
-          let hitlMsg = `⏸️ [Human-In-The-Loop Approval Required (HITL)]\n${res.output}\n\nDo you approve executing this action?`;
-          try {
-            const { formatHitlRequestMessage } = require('../../modules/tasks/assistant');
-            hitlMsg = formatHitlRequestMessage('Interactive Session', res.interruptId, res.interruptPayload);
-          } catch (_) {}
+          const hitlMsg = buildHitlPromptMessage(
+            res.output,
+            res.interruptId,
+            res.interruptPayload,
+            'Interactive Session'
+          );
           await this.sendHitlKeyboard(res.interruptId, hitlMsg, chatId);
           return;
         }

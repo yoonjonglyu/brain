@@ -85,6 +85,15 @@ NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
 
+# Slack Gateway (Optional - Web API + Socket Mode)
+SLACK_BOT_TOKEN=
+SLACK_APP_TOKEN=
+SLACK_CHANNEL_ID=
+
+# Discord Gateway (Optional - REST + Gateway v10)
+DISCORD_BOT_TOKEN=
+DISCORD_CHANNEL_ID=
+
 # System Settings
 NODE_ENV=production
 LOG_LEVEL=info

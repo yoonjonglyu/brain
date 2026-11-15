@@ -25,8 +25,22 @@ function getGateway(): any {
   if (!_gatewayInstance) {
     _gatewayInstance = new GatewayConstructor({
       dataDir: PATHS.gateway,
-      botToken: config.get('gateway.telegram.botToken'),
-      chatId: config.get('gateway.telegram.chatId'),
+      telegram: {
+        botToken: config.get('gateway.telegram.botToken'),
+        chatId: config.get('gateway.telegram.chatId'),
+        allowedChatIds: config.get('gateway.telegram.allowedChatIds'),
+      },
+      slack: {
+        botToken: config.get('gateway.slack.botToken'),
+        appToken: config.get('gateway.slack.appToken'),
+        channelId: config.get('gateway.slack.channelId'),
+        allowedChannelIds: config.get('gateway.slack.allowedChannelIds'),
+      },
+      discord: {
+        botToken: config.get('gateway.discord.botToken'),
+        channelId: config.get('gateway.discord.channelId'),
+        allowedChannelIds: config.get('gateway.discord.allowedChannelIds'),
+      },
     });
   }
   return _gatewayInstance;
@@ -99,7 +113,7 @@ Management & Services:
   brain setup                  대화형 설정 메뉴 (모델/API키/파이프라인)
   brain doctor                 시스템 및 API 키 환경 진단
   brain serve [port]           웹 대시보드 서버 실행 (기본: 3199)
-  brain gateway <cmd>          텔레그램 24/7 비서 데몬 제어 (start|stop|status|restart)
+  brain gateway <cmd>          메시징 게이트웨이 제어 (setup|start|stop|status|restart)
 
 Subcommands:
   brain model [list|add|use]   모델 관리 및 전환
@@ -125,7 +139,7 @@ Management & Services:
   brain setup                  Interactive setup wizard (model/pipeline/keys)
   brain doctor                 System health and API key diagnostics
   brain serve [port]           Start web dashboard server (default: 3199)
-  brain gateway <cmd>          Control 24/7 Telegram assistant daemon (start|stop|status|restart)
+  brain gateway <cmd>          Control 24/7 gateway daemon (setup|start|stop|status|restart)
 
 Subcommands:
   brain model [list|add|use]   Model management and switching
@@ -150,6 +164,13 @@ Subcommands:
       process.exit(0);
     }
 
+    // 0-b. brain setup gateway (Hermes 스타일 게이트웨이 설정 마법사)
+    if (subCmd === 'setup' && (args[1]?.toLowerCase() === 'gateway' || args[1]?.toLowerCase() === 'gw')) {
+      const { runInteractiveGatewayWizard } = require('./gateway-wizard');
+      await runInteractiveGatewayWizard();
+      process.exit(0);
+    }
+
     // 1. brain serve
     if (subCmd === 'serve' || subCmd === 'web') {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -161,9 +182,21 @@ Subcommands:
       return;
     }
 
-    // 2. brain gateway [start|stop|status|restart|foreground|run]
+    // 2. brain gateway [setup|start|stop|status|restart|foreground|run]
     if (subCmd === 'gateway') {
       const gwAction = (args[1] || '').toLowerCase();
+      if (gwAction === 'setup' || gwAction === 'wizard') {
+        const platformIdx = args.findIndex((a) => a === '--platform' || a === '-p');
+        const rawPlatform = platformIdx !== -1 ? args[platformIdx + 1] : args[2];
+        const normalizedPlatform = rawPlatform?.toLowerCase();
+        const initialPlatform =
+          normalizedPlatform === 'telegram' || normalizedPlatform === 'slack' || normalizedPlatform === 'discord'
+            ? normalizedPlatform
+            : undefined;
+        const { runInteractiveGatewayWizard } = require('./gateway-wizard');
+        await runInteractiveGatewayWizard({ initialPlatform });
+        process.exit(0);
+      }
       if (gwAction === 'foreground' || gwAction === 'run' || args.includes('--foreground') || args.includes('-f')) {
         // eslint-disable-next-line @typescript-eslint/no-var-requires
         const gatewayMod = require('../gateway');

@@ -235,7 +235,14 @@ export class ProactiveSensorHub {
         `• 감지 시각: ${new Date(anom.detectedAt).toLocaleTimeString('ko-KR')}\n\n` +
         `[추천 조치]\n${actionsText}`;
 
-      const target = deliverTarget || (config.get('gateway.telegram.chatId') ? 'telegram' : 'local');
+      const defaultGatewayTarget = config.get('gateway.telegram.chatId')
+        ? 'telegram'
+        : config.get('gateway.slack.channelId')
+          ? 'slack'
+          : config.get('gateway.discord.channelId')
+            ? 'discord'
+            : 'local';
+      const target = deliverTarget || defaultGatewayTarget;
       try {
         await assistant.dispatchDelivery(target, { id: anom.id, title: anom.title } as any, message);
         deliveredCount++;

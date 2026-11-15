@@ -155,11 +155,13 @@ export async function runInteractiveEnvWizard(existingRl?: readline.Interface): 
       console.log(isKo ? '⚪ 기본 모델 구성을 유지합니다.\n' : '⚪ Kept default model configuration.\n');
     }
 
-    // ── Step 3: 24/7 텔레그램 자율 비서 설정 (선택) ─────────────────────────
+    // ── Step 3: 24/7 메시징 게이트웨이 연동 (Telegram / Slack / Discord, 선택) ──
     if (isKo) {
-      console.log('▶ [Step 3/4] 🤖 24/7 텔레그램 자율 비서 연동 (선택사항)');
+      console.log('▶ [Step 3/4] 🤖 24/7 메시징 게이트웨이 연동 (Telegram / Slack / Discord, 선택사항)');
+      console.log("   (💡 나중에 'brain gateway setup'으로 언제든 설정·연결 테스트할 수 있습니다)");
     } else {
-      console.log('▶ [Step 3/4] 🤖 24/7 Telegram Autonomous Assistant Integration (Optional)');
+      console.log('▶ [Step 3/4] 🤖 24/7 Messaging Gateway Integration (Telegram / Slack / Discord, Optional)');
+      console.log("   (💡 Tip: Run 'brain gateway setup' anytime to configure or verify Telegram/Slack/Discord)");
     }
 
     const tgPrompt = isKo
@@ -190,6 +192,55 @@ export async function runInteractiveEnvWizard(existingRl?: readline.Interface): 
       }
     } else {
       console.log(isKo ? '⚪ 텔레그램 설정을 건너뛰었습니다.\n' : '⚪ Skipped Telegram setup.\n');
+    }
+
+    const slackPrompt = isKo
+      ? '👉 슬랙(Slack) 게이트웨이를 설정하시겠습니까? (y/N): '
+      : '👉 Configure Slack Gateway (SLACK_BOT_TOKEN / SLACK_APP_TOKEN)? (y/N): ';
+    const slackSetup = await askQuestion(rl, slackPrompt);
+    if (slackSetup.toLowerCase() === 'y' || slackSetup.toLowerCase() === 'yes') {
+      const slackBotToken = await askQuestion(
+        rl,
+        isKo ? '🔑 SLACK_BOT_TOKEN (xoxb-...) 입력: ' : '🔑 Enter SLACK_BOT_TOKEN (xoxb-...): '
+      );
+      const slackAppToken = await askQuestion(
+        rl,
+        isKo ? '🔌 SLACK_APP_TOKEN (Socket Mode xapp-..., 선택): ' : '🔌 Enter SLACK_APP_TOKEN (xapp-..., optional): '
+      );
+      const slackChannelId = await askQuestion(
+        rl,
+        isKo ? '💬 기본 SLACK_CHANNEL_ID (예: C0123456, 선택): ' : '💬 Enter default SLACK_CHANNEL_ID (Optional): '
+      );
+      const updates: Record<string, string> = {};
+      if (slackBotToken) updates.SLACK_BOT_TOKEN = slackBotToken;
+      if (slackAppToken) updates.SLACK_APP_TOKEN = slackAppToken;
+      if (slackChannelId) updates.SLACK_CHANNEL_ID = slackChannelId;
+      if (Object.keys(updates).length > 0) {
+        config.setEnvVariablesBatch(updates);
+        console.log(isKo ? '✅ Slack 게이트웨이 설정이 저장되었습니다!\n' : '✅ Slack gateway settings saved!\n');
+      }
+    }
+
+    const discordPrompt = isKo
+      ? '👉 디스코드(Discord) 게이트웨이를 설정하시겠습니까? (y/N): '
+      : '👉 Configure Discord Gateway (DISCORD_BOT_TOKEN)? (y/N): ';
+    const discordSetup = await askQuestion(rl, discordPrompt);
+    if (discordSetup.toLowerCase() === 'y' || discordSetup.toLowerCase() === 'yes') {
+      const discordBotToken = await askQuestion(
+        rl,
+        isKo ? '🔑 DISCORD_BOT_TOKEN 입력: ' : '🔑 Enter DISCORD_BOT_TOKEN: '
+      );
+      const discordChannelId = await askQuestion(
+        rl,
+        isKo ? '💬 기본 DISCORD_CHANNEL_ID (선택): ' : '💬 Enter default DISCORD_CHANNEL_ID (Optional): '
+      );
+      const updates: Record<string, string> = {};
+      if (discordBotToken) updates.DISCORD_BOT_TOKEN = discordBotToken;
+      if (discordChannelId) updates.DISCORD_CHANNEL_ID = discordChannelId;
+      if (Object.keys(updates).length > 0) {
+        config.setEnvVariablesBatch(updates);
+        console.log(isKo ? '✅ Discord 게이트웨이 설정이 저장되었습니다!\n' : '✅ Discord gateway settings saved!\n');
+      }
     }
 
     // ── Step 4: 웹 대시보드 포트 설정 (선택) ───────────────────────────────

@@ -52,6 +52,46 @@ function resolveGatewayEntry() {
   return distGateway;
 }
 
+function resolveGatewayWizardEntry() {
+  const distWizard = path.join(PROJECT_ROOT, 'dist', 'src', 'cli', 'gateway-wizard.js');
+  const tsWizard = path.join(PROJECT_ROOT, 'src', 'cli', 'gateway-wizard.ts');
+  let useTs = false;
+  if (fs.existsSync(tsWizard)) {
+    if (!fs.existsSync(distWizard)) {
+      useTs = true;
+    } else {
+      try {
+        if (fs.statSync(tsWizard).mtimeMs > fs.statSync(distWizard).mtimeMs || process.env.BRAIN_DEV === '1') {
+          useTs = true;
+        }
+      } catch {}
+    }
+  }
+  if (!useTs && fs.existsSync(distWizard)) return distWizard;
+  if (fs.existsSync(tsWizard)) return tsWizard;
+  return distWizard;
+}
+
+async function cmdSetup() {
+  const wizardPath = resolveGatewayWizardEntry();
+  if (wizardPath.endsWith('.ts')) {
+    require('tsx/cjs');
+  }
+  const mod = require(wizardPath);
+  const runWizard = mod.runInteractiveGatewayWizard || mod.default?.runInteractiveGatewayWizard;
+  if (typeof runWizard !== 'function') {
+    throw new Error(`Gateway wizard entrypoint not found: ${wizardPath}`);
+  }
+  const platformIdx = extraArgs.findIndex((a) => a === '--platform' || a === '-p');
+  const rawPlatform = platformIdx !== -1 ? extraArgs[platformIdx + 1] : extraArgs[0];
+  const normalized = String(rawPlatform || '').toLowerCase();
+  const initialPlatform =
+    normalized === 'telegram' || normalized === 'slack' || normalized === 'discord'
+      ? normalized
+      : undefined;
+  await runWizard({ initialPlatform });
+}
+
 const GATEWAY_DATA_DIR = resolveGatewayDataDir();
 const PID_FILE = path.join(GATEWAY_DATA_DIR, 'gateway.pid');
 const LOG_FILE = path.join(GATEWAY_DATA_DIR, 'gateway.log');
@@ -832,12 +872,19 @@ switch (command) {
   case 'startup':
     cmdStartup(extraArgs).catch(() => process.exit(1));
     break;
+  case 'setup':
+  case 'wizard':
+    cmdSetup().catch((err) => {
+      console.error('[Gateway Setup Error]', err?.message || err);
+      process.exit(1);
+    });
+    break;
   case 'shutdown':
     cmdShutdown().catch(() => process.exit(1));
     break;
   default:
     console.log(
-      'Usage: brain gateway [start|stop|restart|status|startup|shutdown]',
+      'Usage: brain gateway [setup|start|stop|restart|status|startup|shutdown]',
     );
     process.exit(1);
 }

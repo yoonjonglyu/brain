@@ -25,8 +25,9 @@ export const setupHandler: SlashCommandHandler = {
           `[4] 📋 자율 기획(Plan) 모드 설정 • Autonomous Planning Mode\n` +
           `[5] 🎯 작업 특화 모델 설정 • Task-Specialized Models (Coding/Vision/Reasoning)\n` +
           `[6] 🛠️ 고급 개발자 설정 • Advanced Developer Settings\n` +
-          `[7] 📄 .env 환경변수 통합 관리 및 온보딩 (/env) • Environment Variables & Onboarding\n\n` +
-          `👉 Usage: /setup <number> (e.g. /setup 1) | Interactive onboarding: brain init`,
+          `[7] 📄 .env 환경변수 통합 관리 및 온보딩 (/env) • Environment Variables & Onboarding\n` +
+          `[8] 🤖 24/7 메시징 게이트웨이 연동 (Telegram / Slack / Discord) • Messaging Gateway Wizard\n\n` +
+          `👉 Usage: /setup <number> (e.g. /setup 1) | Interactive onboarding: brain init | Gateway wizard: brain gateway setup`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -161,6 +162,47 @@ export const setupHandler: SlashCommandHandler = {
 
     if (step === '7' || step === 'env') {
       return runner.handleSlashCommand(session, args[1] ? `/env ${args.slice(1).join(' ')}` : '/env');
+    }
+
+    if (step === '8' || step === 'gateway' || step === 'gw') {
+      const gwCfg: any = config.get('gateway') || {};
+      const tgReady = Boolean(gwCfg.telegram?.botToken);
+      const slackReady = Boolean(gwCfg.slack?.botToken);
+      const discordReady = Boolean(gwCfg.discord?.botToken);
+      const lines = [
+        '=== 🤖 24/7 메시징 게이트웨이 설정 • Gateway Setup ===',
+        `• Telegram : ${tgReady ? `✅ 설정됨 (세션: telegram-${gwCfg.telegram?.chatId || '<chatId>'})` : '⚪ 미설정'}`,
+        `• Slack    : ${slackReady ? `✅ 설정됨 (${gwCfg.slack?.appToken ? 'Socket Mode' : 'REST'}, 세션: slack-${gwCfg.slack?.defaultChannelId || '<channelId>'})` : '⚪ 미설정'}`,
+        `• Discord  : ${discordReady ? `✅ 설정됨 (세션: discord-${gwCfg.discord?.defaultChannelId || '<channelId>'})` : '⚪ 미설정'}`,
+      ];
+
+      const subArg = (args[1] || '').toLowerCase();
+      if (subArg === 'test' || subArg === 'verify') {
+        const { verifyGatewayConnection } = require('../cli/gateway-wizard');
+        lines.push('', '🔎 live 연결 검증 결과:');
+        for (const p of ['telegram', 'slack', 'discord'] as const) {
+          const res = await verifyGatewayConnection(p);
+          lines.push(`  • ${p}: ${res.ok ? '✅' : '⚪'} ${res.detail}`);
+        }
+      }
+
+      lines.push(
+        '',
+        '🧙 대화형 게이트웨이 마법사 (터미널):',
+        '  • brain gateway setup                 (Telegram / Slack / Discord 통합 마법사)',
+        '  • brain gateway setup --platform slack (특정 플랫폼 바로 설정)',
+        '  • brain gateway start                  (백그라운드 데몬 시작)',
+        '',
+        '⚡ 현재 세션에서 빠른 .env 키 설정:',
+        '  • /env set TELEGRAM_BOT_TOKEN=<token> TELEGRAM_CHAT_ID=<id>',
+        '  • /env set SLACK_BOT_TOKEN=xoxb-... SLACK_APP_TOKEN=xapp-... SLACK_CHANNEL_ID=C...',
+        '  • /env set DISCORD_BOT_TOKEN=<token> DISCORD_CHANNEL_ID=<id>',
+        '  • /setup 8 verify                      (현재 설정된 봇 토큰 즉시 검증)'
+      );
+      return {
+        output: lines.join('\n'),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
     }
 
     return { output: `알 수 없는 설정 번호입니다: ${step}\n/setup 을 입력하여 메뉴를 확인하세요.`, stats: { apiCalls: 0, tokens: 0 } };

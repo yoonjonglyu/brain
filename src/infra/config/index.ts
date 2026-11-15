@@ -86,6 +86,62 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     configPath: 'gateway.telegram.chatId',
   },
   {
+    key: 'SLACK_BOT_TOKEN',
+    label: 'Slack Bot Token',
+    category: 'gateway',
+    description: 'Slack 앱 Bot User OAuth 토큰 (xoxb-..., 메시지/인터랙션 전송)',
+    secret: true,
+    configPath: 'gateway.slack.botToken',
+  },
+  {
+    key: 'SLACK_APP_TOKEN',
+    label: 'Slack App Token (Socket Mode)',
+    category: 'gateway',
+    description: 'Slack Socket Mode 수신용 App-Level 토큰 (xapp-...)',
+    secret: true,
+    configPath: 'gateway.slack.appToken',
+  },
+  {
+    key: 'SLACK_CHANNEL_ID',
+    label: 'Slack Default Channel ID',
+    category: 'gateway',
+    description: '브리핑 및 Tier 4 HITL 승인 요청을 수신할 Slack 채널 ID (예: C0123456)',
+    secret: false,
+    configPath: 'gateway.slack.channelId',
+  },
+  {
+    key: 'SLACK_ALLOWED_CHANNELS',
+    label: 'Slack Allowed Channel IDs',
+    category: 'gateway',
+    description: '허용할 Slack 채널 ID 화이트리스트 (쉼표 구분, 비우면 기본 채널 또는 전체)',
+    secret: false,
+    configPath: 'gateway.slack.allowedChannelIds',
+  },
+  {
+    key: 'DISCORD_BOT_TOKEN',
+    label: 'Discord Bot Token',
+    category: 'gateway',
+    description: 'Discord Developer Portal에서 발급받은 봇 토큰 (Gateway + REST v10)',
+    secret: true,
+    configPath: 'gateway.discord.botToken',
+  },
+  {
+    key: 'DISCORD_CHANNEL_ID',
+    label: 'Discord Default Channel ID',
+    category: 'gateway',
+    description: '브리핑 및 Tier 4 HITL 승인 요청을 수신할 Discord 채널 ID',
+    secret: false,
+    configPath: 'gateway.discord.channelId',
+  },
+  {
+    key: 'DISCORD_ALLOWED_CHANNELS',
+    label: 'Discord Allowed Channel IDs',
+    category: 'gateway',
+    description: '허용할 Discord 채널 ID 화이트리스트 (쉼표 구분)',
+    secret: false,
+    configPath: 'gateway.discord.allowedChannelIds',
+  },
+  {
     key: 'PORT',
     label: 'Web Server Port',
     category: 'server',
@@ -501,6 +557,8 @@ BRAIN_REQUIRE_AUTH="false"
       '4': 'anthropic',
       '5': 'nvidia',
       '6': 'telegram',
+      '7': 'slack',
+      '8': 'discord',
     };
     const p = indexMap[raw] || raw;
 
@@ -512,11 +570,13 @@ BRAIN_REQUIRE_AUTH="false"
       anthropic: { env: 'ANTHROPIC_API_KEY', config: 'keys.anthropic' },
       nvidia: { env: 'NVIDIA_API_KEY', config: 'nvidiaModel.apiKey' },
       telegram: { env: 'TELEGRAM_BOT_TOKEN', config: 'gateway.telegram.botToken' },
+      slack: { env: 'SLACK_BOT_TOKEN', config: 'gateway.slack.botToken' },
+      discord: { env: 'DISCORD_BOT_TOKEN', config: 'gateway.discord.botToken' },
     };
 
     const target = map[p];
     if (!target) {
-      throw new Error(`Unsupported provider: '${provider}'. Supported: [1: gemini, 2: openai, 3: openrouter, 4: anthropic, 5: nvidia, 6: telegram]`);
+      throw new Error(`Unsupported provider: '${provider}'. Supported: [1: gemini, 2: openai, 3: openrouter, 4: anthropic, 5: nvidia, 6: telegram, 7: slack, 8: discord]`);
     }
 
     this.updateEnvFile(target.env, apiKey);

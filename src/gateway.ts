@@ -1,17 +1,35 @@
 // src/gateway.ts
 // Brain Harness Gateway — Enterprise v2.0 Daemon Entrypoint
-// 통합 하네스(core/runner) 및 HITL 승인 브로커 연동 (텔레그램, IPC, 멀티 채널)
+// 통합 하네스(core/runner) 및 HITL 승인 브로커 연동 (Telegram, Slack, Discord, IPC)
 
 import path from 'path';
 import fs from 'fs';
 import runner from './core/engine/runner';
 import HarnessGateway from './gateway/index';
+import {
+  buildHitlPromptMessage,
+  extractPlatformAndTarget,
+  resolveGatewaySessionId,
+  type GatewayPlatform,
+} from './gateway/providers/types';
 import config from './infra/config';
 import stateManager from './infra/state';
 import logger from './infra/log';
 import assistant from './modules/tasks';
 import PATHS from './infra/paths';
 import { resolveHistoryLimit } from './modules/character';
+
+export function loadGatewaySession(
+  msg: any,
+  defaultTargets: Partial<Record<GatewayPlatform, string | number>> = {}
+) {
+  const { platform, targetId } = extractPlatformAndTarget(msg, defaultTargets);
+  const sessionId = resolveGatewaySessionId(platform, targetId);
+  const session = stateManager.loadSession(sessionId);
+  if (!session.context) session.context = {};
+  (session.context as any).gateway = { platform, targetId };
+  return { session, sessionId, platform, targetId };
+}
 
 export async function main(): Promise<void> {
   console.log('🚀 [Gateway Runner] Starting Brain Harness Gateway Daemon (v2.0)...');
@@ -30,106 +48,147 @@ export async function main(): Promise<void> {
     }
   };
 
+  const defaultTargets: Partial<Record<GatewayPlatform, string | number>> = {
+    telegram: getConfig('gateway.telegram.chatId'),
+    slack: getConfig('gateway.slack.channelId'),
+    discord: getConfig('gateway.discord.channelId'),
+  };
+
   const gateway = new HarnessGateway({
-    botToken: getConfig('gateway.telegram.botToken'),
-    chatId: getConfig('gateway.telegram.chatId'),
+    telegram: {
+      botToken: getConfig('gateway.telegram.botToken'),
+      chatId: defaultTargets.telegram,
+      allowedChatIds: getConfig('gateway.telegram.allowedChatIds'),
+    },
+    slack: {
+      botToken: getConfig('gateway.slack.botToken'),
+      appToken: getConfig('gateway.slack.appToken'),
+      channelId: defaultTargets.slack ? String(defaultTargets.slack) : undefined,
+      allowedChannelIds: getConfig('gateway.slack.allowedChannelIds'),
+    },
+    discord: {
+      botToken: getConfig('gateway.discord.botToken'),
+      channelId: defaultTargets.discord ? String(defaultTargets.discord) : undefined,
+      allowedChannelIds: getConfig('gateway.discord.allowedChannelIds'),
+    },
     dataDir: PATHS.gateway,
     apiUrl: getConfig('harness.apiUrl'),
     apiKey: getConfig('harness.apiKey'),
   });
 
-  // 3. 텔레그램 봇 프로바이더 활성화 시 이벤트 핸들러 바인딩
-  if (gateway.hasTelegram()) {
-    gateway.registerTelegramHandlers();
+  // 3. 활성화된 메시징 프로바이더(Telegram / Slack / Discord) 이벤트 핸들러 바인딩
+  if (gateway.hasAnyMessagingProvider()) {
+    await gateway.registerAllHandlers();
     gateway.registerShutdown();
 
     // HITL 인터럽트 의사결정 콜백 핸들러 (멱등성 보장)
     const processedInterrupts = new Map<string, { approved: boolean; userName: string; at: number }>();
 
-    gateway.setHitlHandler(async (approved: boolean, interruptId: string, userName: string, chatId: string | number) => {
-      console.log(`[Gateway Runner] HITL decision received from @${userName}: approved=${approved}, interruptId=${interruptId}`);
-
-      // 멱등성 가드: 이미 처리된 인터럽트인지 확인 (중복 클릭 및 레이스 컨디션 차단)
-      const existing = processedInterrupts.get(interruptId);
-      if (existing) {
-        console.log(`[Gateway Runner] Interrupt ${interruptId} was already processed (@${existing.userName}, approved=${existing.approved}). Suppressing duplicate.`);
-        await gateway.Providers.telegram.sendMessage(`ℹ️ This request has already been processed (Marked ${existing.approved ? 'Approved' : 'Rejected'} by @${existing.userName}).`, { chat_id: chatId });
-        return { success: true, duplicate: true };
-      }
-
-      // 1. 해당 인터럽트 ID를 보유한 세션 탐색 (현재 텔레그램 세션 우선, 없으면 전체 세션 탐색)
-      let targetSession = stateManager.loadSession(`telegram-${chatId}`);
-      if (targetSession.interrupted?.interruptId !== interruptId) {
-        const found = stateManager.findSessionByInterruptId(interruptId);
-        if (found) {
-          targetSession = found;
-          console.log(`[Gateway Runner] HITL interrupt resolved to session: ${targetSession.sessionId}`);
-        }
-      }
-
-      if (!targetSession.interrupted || targetSession.interrupted.interruptId !== interruptId) {
-        console.log(`[Gateway Runner] No active interrupt found for ${interruptId}. Ignoring duplicate.`);
-        await gateway.Providers.telegram.sendMessage(`ℹ️ This approval request is already completed or expired.`, { chat_id: chatId });
-        return { success: true, duplicate: true };
-      }
-
-      processedInterrupts.set(interruptId, { approved, userName, at: Date.now() });
-      if (processedInterrupts.size > 200) {
-        const oldestKey = processedInterrupts.keys().next().value;
-        if (oldestKey) processedInterrupts.delete(oldestKey);
-      }
-
-      try {
-        const resumeResult = await runner.resume(
-          targetSession,
-          interruptId,
-          approved,
-          `Telegram user @${userName} marked action as ${approved ? 'Approved' : 'Rejected'}`,
+    gateway.setHitlHandler(
+      async (
+        approved: boolean,
+        interruptId: string,
+        userName: string,
+        targetId: string | number,
+        platform: GatewayPlatform = 'telegram'
+      ) => {
+        console.log(
+          `[Gateway Runner] HITL decision received (${platform}) from @${userName}: approved=${approved}, interruptId=${interruptId}`
         );
 
-        // 2. 백그라운드 비서 태스크(assistant-task-*) 세션인 경우 runner.resume() 내부에서 syncHitlDecision()으로 동기화됨
-        if (targetSession.sessionId.startsWith('assistant-')) {
-          const taskId = targetSession.sessionId.replace(/^assistant-/, '');
-          const syncedTask = assistant.getTask(taskId);
-          if (syncedTask) {
-            console.log(`[Gateway Runner] Background task [${taskId}] synced with HITL decision (Status: ${syncedTask.status})`);
+        // 멱등성 가드: 이미 처리된 인터럽트인지 확인 (중복 클릭 및 레이스 컨디션 차단)
+        const existing = processedInterrupts.get(interruptId);
+        if (existing) {
+          console.log(
+            `[Gateway Runner] Interrupt ${interruptId} was already processed (@${existing.userName}, approved=${existing.approved}). Suppressing duplicate.`
+          );
+          await gateway.sendToPlatform(
+            platform,
+            targetId,
+            `ℹ️ This request has already been processed (Marked ${existing.approved ? 'Approved' : 'Rejected'} by @${existing.userName}).`
+          );
+          return { success: true, duplicate: true };
+        }
+
+        // 1. 해당 인터럽트 ID를 보유한 게이트웨이 세션 우선 탐색, 없으면 전체 세션 탐색
+        let targetSession = stateManager.loadSession(resolveGatewaySessionId(platform, targetId));
+        if (targetSession.interrupted?.interruptId !== interruptId) {
+          const found = stateManager.findSessionByInterruptId(interruptId);
+          if (found) {
+            targetSession = found;
+            console.log(`[Gateway Runner] HITL interrupt resolved to session: ${targetSession.sessionId}`);
           }
         }
 
-        // 재개된 실행 중 또 다른 Tier 4 HITL 인터럽트가 발생한 경우 새 인라인 승인 키보드 발송
-        if (approved && resumeResult.interrupted && resumeResult.interruptId) {
-          let nextHitlMsg = `⏸️ [Additional Human Approval Required (HITL)]\n${resumeResult.output}\n\nDo you approve this subsequent action?`;
-          try {
-            const { formatHitlRequestMessage } = require('./modules/tasks');
-            nextHitlMsg = formatHitlRequestMessage('Consecutive Action', resumeResult.interruptId, (resumeResult as any).interruptPayload);
-          } catch (_) {}
-          await gateway.Providers.telegram.sendHitlKeyboard(resumeResult.interruptId, nextHitlMsg, chatId);
-          return { success: true, interrupted: true, interruptId: resumeResult.interruptId };
+        if (!targetSession.interrupted || targetSession.interrupted.interruptId !== interruptId) {
+          console.log(`[Gateway Runner] No active interrupt found for ${interruptId}. Ignoring duplicate.`);
+          await gateway.sendToPlatform(
+            platform,
+            targetId,
+            `ℹ️ This approval request is already completed or expired.`
+          );
+          return { success: true, duplicate: true };
         }
 
-        let reply = approved
-          ? `✅ [Action Approved] Execution resumed successfully.\n\n${resumeResult.output || ''}`
-          : `🛑 [Action Rejected] Execution was safely cancelled.`;
-        if (resumeResult.stats && resumeResult.stats.tokens) {
-          reply += `\n\n---\n⚡ API Calls: ${resumeResult.stats.apiCalls || 1} | 🪙 Tokens: ${resumeResult.stats.tokens.toLocaleString()}`;
+        processedInterrupts.set(interruptId, { approved, userName, at: Date.now() });
+        if (processedInterrupts.size > 200) {
+          const oldestKey = processedInterrupts.keys().next().value;
+          if (oldestKey) processedInterrupts.delete(oldestKey);
         }
 
-        await gateway.Providers.telegram.sendMessage(reply, { chat_id: chatId });
-        return { success: true };
-      } catch (err: any) {
-        console.error(`[Gateway Runner] HITL resume failed:`, err);
-        await gateway.Providers.telegram.sendMessage(`❌ Resume error: ${err.message}`, { chat_id: chatId });
-        return { success: false, error: err.message };
+        try {
+          const resumeResult = await runner.resume(
+            targetSession,
+            interruptId,
+            approved,
+            `${platform} user @${userName} marked action as ${approved ? 'Approved' : 'Rejected'}`,
+          );
+
+          // 2. 백그라운드 비서 태스크(assistant-task-*) 세션인 경우 runner.resume() 내부에서 syncHitlDecision()으로 동기화됨
+          if (targetSession.sessionId.startsWith('assistant-')) {
+            const taskId = targetSession.sessionId.replace(/^assistant-/, '');
+            const syncedTask = assistant.getTask(taskId);
+            if (syncedTask) {
+              console.log(
+                `[Gateway Runner] Background task [${taskId}] synced with HITL decision (Status: ${syncedTask.status})`
+              );
+            }
+          }
+
+          // 재개된 실행 중 또 다른 Tier 4 HITL 인터럽트가 발생한 경우 새 승인 버튼 발송
+          if (approved && resumeResult.interrupted && resumeResult.interruptId) {
+            const nextHitlMsg = buildHitlPromptMessage(
+              resumeResult.output || '',
+              resumeResult.interruptId,
+              (resumeResult as any).interruptPayload,
+              'Consecutive Action'
+            );
+            await gateway.sendHitlToPlatform(platform, targetId, resumeResult.interruptId, nextHitlMsg);
+            return { success: true, interrupted: true, interruptId: resumeResult.interruptId };
+          }
+
+          let reply = approved
+            ? `✅ [Action Approved] Execution resumed successfully.\n\n${resumeResult.output || ''}`
+            : `🛑 [Action Rejected] Execution was safely cancelled.`;
+          if (resumeResult.stats && resumeResult.stats.tokens) {
+            reply += `\n\n---\n⚡ API Calls: ${resumeResult.stats.apiCalls || 1} | 🪙 Tokens: ${resumeResult.stats.tokens.toLocaleString()}`;
+          }
+
+          await gateway.sendToPlatform(platform, targetId, reply);
+          return { success: true };
+        } catch (err: any) {
+          console.error(`[Gateway Runner] HITL resume failed:`, err);
+          await gateway.sendToPlatform(platform, targetId, `❌ Resume error: ${err.message}`);
+          return { success: false, error: err.message };
+        }
       }
-    });
+    );
 
-    // 텔레그램 메시지 스트림 감시 및 디스패치
+    // 멀티 게이트웨이 메시지 스트림 감시 및 세션 격리 디스패치
     gateway.watchMessage(
-      // [일반 추론 요청 핸들러]
+      // [일반 추론 요청 핸들러 — 게이트웨이 플랫폼+채널별 독립 세션]
       async (input: string, msg: any) => {
-        const chatId = msg?.chat?.id || getConfig('gateway.telegram.chatId');
-        const sessionId = `telegram-${chatId}`;
-        const session = stateManager.loadSession(sessionId);
+        const { session } = loadGatewaySession(msg, defaultTargets);
 
         // 슬라이딩 윈도우 히스토리 추출 (프로파일 설정에 따라 최대 윈도우 추출)
         const WINDOW_SIZE = resolveHistoryLimit(session.profile);
@@ -141,15 +200,11 @@ export async function main(): Promise<void> {
             output: h.output || '',
           }));
 
-        const result = await runner.run(session, input, prevHistory);
-
-        return result;
+        return runner.run(session, input, prevHistory);
       },
-      // [슬래시 커맨드 전용 핸들러]
+      // [슬래시 커맨드 전용 핸들러 — 게이트웨이 플랫폼+채널별 독립 세션]
       async (cmdInput: string, msg: any) => {
-        const chatId = msg?.chat?.id || getConfig('gateway.telegram.chatId');
-        const sessionId = `telegram-${chatId}`;
-        const session = stateManager.loadSession(sessionId);
+        const { session } = loadGatewaySession(msg, defaultTargets);
 
         // 전역 슬래시 커맨드 핸들러 호출 (/model, /profile, /switch, /status, /help 등)
         const slashRes = await runner.handleSlashCommand(session, cmdInput);
@@ -167,8 +222,9 @@ export async function main(): Promise<void> {
   // 4. 로컬 IPC 서버 실행 (Windows Named Pipe / Unix Socket)
   gateway.startIpcServer();
 
+  const enabledPlatforms = gateway.getEnabledPlatforms();
   console.log(
-    `[Gateway Runner] Status: ${gateway.hasTelegram() ? 'Telegram connected' : 'Local IPC only'}. Ready for traffic.`,
+    `[Gateway Runner] Status: ${enabledPlatforms.length > 0 ? `${enabledPlatforms.join(', ')} connected` : 'Local IPC only'}. Ready for traffic.`,
   );
 
   const daemonStartedAt = Date.now();
@@ -185,6 +241,9 @@ export async function main(): Promise<void> {
           startedAt: new Date(daemonStartedAt).toISOString(),
           updatedAt: new Date().toISOString(),
           telegram: gateway.hasTelegram(),
+          slack: gateway.hasSlack(),
+          discord: gateway.hasDiscord(),
+          platforms: gateway.getEnabledPlatforms(),
         }),
         'utf8'
       );
@@ -265,7 +324,7 @@ if (require.main === module) {
   });
 }
 
-const gatewayModule = { main };
+const gatewayModule = { main, loadGatewaySession };
 export default gatewayModule;
 module.exports = gatewayModule;
 
