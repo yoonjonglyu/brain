@@ -92,6 +92,46 @@ async function runSecretaryTests() {
   assert.strictEqual(finalStatus.workerRunning, false, 'Worker should remain stopped');
   console.log('  ✅ Status metrics verified');
 
+  // Test 7: Atomic claimNextDueTask & PID-aware Crash Recovery
+  const { TaskWorker } = require('../../src/modules/tasks/worker');
+  const testDir2 = path.resolve(__dirname, '../data/test_tasks_atomic');
+  if (fs.existsSync(testDir2)) {
+    fs.rmSync(testDir2, { recursive: true, force: true });
+  }
+  const sec2 = new AssistantEngine({ dataDir: testDir2, pollIntervalMs: 5000 });
+  const tNorm = sec2.enqueueTask({ title: 'Normal atomic', prompt: 'echo 1', priority: 'normal' });
+  const tCrit = sec2.enqueueTask({ title: 'Critical atomic', prompt: 'echo 2', priority: 'critical' });
+
+  const nowIso = new Date().toISOString();
+  const claimed1 = sec2.store.claimNextDueTask(nowIso, 9999999);
+  assert.ok(claimed1, 'First atomic claim should return critical task');
+  assert.strictEqual(claimed1.id, tCrit.id, 'Critical task must be claimed first');
+  assert.strictEqual(claimed1.status, 'running', 'Claimed task status must be running');
+  assert.strictEqual(claimed1.metadata.workerPid, 9999999, 'Claimed task must record workerPid');
+
+  const claimed2 = sec2.store.claimNextDueTask(nowIso, process.ppid > 0 ? process.ppid : 22222);
+  assert.ok(claimed2, 'Second atomic claim should return normal task');
+  assert.strictEqual(claimed2.id, tNorm.id, 'Normal task must be claimed second');
+  assert.strictEqual(sec2.store.claimNextDueTask(nowIso, 33333), null, 'Third atomic claim must return null');
+
+  // Verify constructor of another AssistantEngine does NOT kill running tasks
+  const sec3 = new AssistantEngine({ dataDir: testDir2, pollIntervalMs: 5000 });
+  assert.strictEqual(sec3.store.getTask(tCrit.id)?.status, 'running', 'Constructor must not touch running tasks');
+
+  // Verify recoverOrphanedTasks kills dead PID (9999999) but preserves alive PID (process.ppid)
+  const recovered = TaskWorker.recoverOrphanedTasks(sec3.store);
+  assert.strictEqual(sec3.store.getTask(tCrit.id)?.status, 'failed', 'Dead workerPid task must be recovered to failed');
+  if (process.ppid > 0) {
+    assert.strictEqual(sec3.store.getTask(tNorm.id)?.status, 'running', 'Alive workerPid task must NOT be killed');
+    assert.strictEqual(recovered, 1, 'Only dead PID task should be recovered');
+  }
+  sec3.close();
+  sec2.close();
+  if (fs.existsSync(testDir2)) {
+    fs.rmSync(testDir2, { recursive: true, force: true });
+  }
+  console.log('  ✅ Atomic task claim & PID-aware crash recovery verified');
+
   // Cleanup test directory
   secretary.close();
   if (fs.existsSync(testDir)) {

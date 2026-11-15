@@ -14,6 +14,8 @@ services:
     environment:
       - NODE_ENV=production
       - BRAIN_HOME=/home/brain/.brain
+      - BRAIN_HOST=0.0.0.0
+      - BRAIN_DISABLE_WORKER=true
       - PORT=3000
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}

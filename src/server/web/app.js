@@ -8,6 +8,10 @@ try {
   if (urlParams.has('token')) {
     serverToken = urlParams.get('token');
     localStorage.setItem('brain_server_token', serverToken);
+    urlParams.delete('token');
+    const cleanSearch = urlParams.toString();
+    const cleanUrl = window.location.pathname + (cleanSearch ? `?${cleanSearch}` : '') + window.location.hash;
+    window.history.replaceState({}, document.title, cleanUrl);
   }
 } catch (_) {}
 
@@ -689,28 +693,41 @@ function appendSystemMessage(text) {
 function renderFormattedAgentXml(text) {
   if (!text) return '';
 
-  let html = text;
+  const preservedBlocks = [];
+  const stashBlock = (renderedHtml) => {
+    const token = `__BRAIN_XML_BLOCK_${preservedBlocks.length}__`;
+    preservedBlocks.push(renderedHtml);
+    return token;
+  };
 
-  // Render thinking blocks
-  html = html.replace(/<thinking>([\s\S]*?)<\/thinking>/gi, (m, body) => {
-    return `
+  let sanitized = String(text);
+
+  // Extract & safely render thinking blocks
+  sanitized = sanitized.replace(/<thinking>([\s\S]*?)<\/thinking>/gi, (m, body) => {
+    return stashBlock(`
       <div class="thinking-accordion">
         <div class="thinking-header" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'none' ? 'block' : 'none'">
-          <span>${t('thinkingHeader')}</span>
+          <span>${escapeHtml(t('thinkingHeader'))}</span>
         </div>
         <div class="thinking-body" style="display: none;">${escapeHtml(body.trim())}</div>
       </div>
-    `;
+    `);
   });
 
-  // Render tool calls
-  html = html.replace(/<tool_call\b([^>]*)>([\s\S]*?)<\/tool_call>/gi, (m, attrs, body) => {
-    return `<div class="tool-card"><div class="tool-title">${t('toolCallTitle')}</div><code>${escapeHtml(body.trim())}</code></div>`;
+  // Extract & safely render tool calls
+  sanitized = sanitized.replace(/<tool_call\b([^>]*)>([\s\S]*?)<\/tool_call>/gi, (m, attrs, body) => {
+    return stashBlock(`<div class="tool-card"><div class="tool-title">${escapeHtml(t('toolCallTitle'))}</div><code>${escapeHtml(body.trim())}</code></div>`);
   });
 
-  // Clean remaining tags and convert newlines
-  html = html.replace(/<[^>]+>/g, '').trim();
-  return html.replace(/\n/g, '<br>');
+  // Strip known internal XML wrapper tags while escaping all remaining user/model text against DOM XSS
+  sanitized = sanitized.replace(/<\/?(?:final_response|response|message|tool_result|observation)\b[^>]*>/gi, '');
+  let html = escapeHtml(sanitized.trim()).replace(/\n/g, '<br>');
+
+  preservedBlocks.forEach((blockHtml, idx) => {
+    html = html.replace(`__BRAIN_XML_BLOCK_${idx}__`, () => blockHtml);
+  });
+
+  return html;
 }
 
 function showStatus(msg) {

@@ -42,8 +42,13 @@ export class BrainServer {
     await runner.initialize();
     logger.info(`[BrainServer] Runtime initialized.`);
 
-    // 24/7 자율 비서 태스크 워커 기동
-    assistant.startWorker(runner);
+    // 24/7 자율 비서 태스크 워커 기동 (BRAIN_DISABLE_WORKER=true 시 게이트웨이에 위임)
+    const disableWorker = process.env.BRAIN_DISABLE_WORKER === 'true' || process.env.BRAIN_DISABLE_WORKER === '1';
+    if (!disableWorker) {
+      assistant.startWorker(runner);
+    } else {
+      logger.info(`[BrainServer] Background assistant worker disabled (BRAIN_DISABLE_WORKER=${process.env.BRAIN_DISABLE_WORKER}).`);
+    }
 
     // AI 에이전트 백엔드 서브시스템 기동 (비동기 큐 워커 풀)
     await agentBackend.start();

@@ -178,11 +178,6 @@ export class AssistantEngine {
       pollIntervalMs: options.pollIntervalMs || 5000,
       onPoll: () => this._pollAndExecute(),
     });
-
-    this._recoverOrphanedTasks();
-    this._rescheduleMissedCrons();
-    this._archiveOldTasks(30);
-    this._startupMaintenance();
   }
 
   private _initCronScheduler(): CronScheduler {
@@ -416,6 +411,12 @@ export class AssistantEngine {
   }
 
   startWorker(runnerOrInterval?: any): void {
+    if (!this._worker.isRunning) {
+      this._recoverOrphanedTasks();
+      this._rescheduleMissedCrons();
+      this._archiveOldTasks(30);
+      this._startupMaintenance();
+    }
     this._worker.start(runnerOrInterval);
   }
 
@@ -438,28 +439,27 @@ export class AssistantEngine {
       } catch (_) {}
     }
 
-    const now = new Date();
-    const pendingTasks = this.store.listTasks({ status: 'pending' }).filter(
-      (t) => new Date(t.scheduledAt) <= now && !t.metadata?.interrupted,
-    );
+    const nowIso = new Date().toISOString();
+    const nextTask = this.store.claimNextDueTask(nowIso, process.pid);
+    if (!nextTask) return;
 
-    if (pendingTasks.length === 0) return;
-
-    const nextTask = pendingTasks[0];
-    await this.executeTask(nextTask);
+    await this.executeTask(nextTask, true);
   }
 
   /**
    * 단일 태스크 자율 실행
    */
-  async executeTask(task: AssistantTask): Promise<any> {
-    if (!task || task.status !== 'pending') return;
+  async executeTask(task: AssistantTask, alreadyClaimed: boolean = false): Promise<any> {
+    if (!task || (!alreadyClaimed && task.status !== 'pending')) return;
     this.activeTaskExecution = task.id;
 
-    task.status = 'running';
-    task.startedAt = new Date().toISOString();
-    task.updatedAt = task.startedAt;
-    this.store.saveTask(task);
+    if (!alreadyClaimed) {
+      task.status = 'running';
+      task.startedAt = new Date().toISOString();
+      task.updatedAt = task.startedAt;
+      task.metadata = { ...(task.metadata || {}), workerPid: process.pid, heartbeatAt: task.startedAt };
+      this.store.saveTask(task);
+    }
 
     logger.info(`⚡ [Assistant Worker] Executing task [${task.id}]: "${task.title}"`);
 

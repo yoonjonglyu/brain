@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import logger from '../infra/log';
 import config from '../infra/config';
-import PATHS from '../infra/paths';
+import PATHS, { isTestEnvironment, isDevRepository } from '../infra/paths';
 import { readJson, writeJsonAtomic } from '../infra/fs-utils';
 import FlagParser from '../core/utils/flag-parser';
 import circuitBreaker, { CircuitBreaker } from './circuit-breaker';
@@ -151,10 +151,13 @@ export class ModelManager {
         models: persistentModels,
       };
 
-      const targetPath =
-        process.env.BRAIN_DATA_DIR || process.env.NODE_ENV === 'test'
-          ? path.join(PATHS.data, 'models.json')
-          : this.registryPath;
+      let targetPath = this.registryPath;
+      if (process.env.BRAIN_DATA_DIR || process.env.NODE_ENV === 'test') {
+        targetPath = path.join(PATHS.data, 'models.json');
+      } else if (!isTestEnvironment() && !isDevRepository()) {
+        targetPath = path.join(PATHS.userHome, 'config', 'models.json');
+        this.registryPath = targetPath;
+      }
 
       writeJsonAtomic(targetPath, payload);
       return true;
@@ -183,12 +186,6 @@ export class ModelManager {
       ...(spec.pricing ? { pricing: spec.pricing } : {}),
     };
 
-    const providerPathTs = path.join(__dirname, 'providers', `${providerType}.ts`);
-    const providerPathJs = path.join(__dirname, 'providers', `${providerType}.js`);
-    if (!fs.existsSync(providerPathTs) && !fs.existsSync(providerPathJs)) {
-      throw new Error(`Provider implementation '${providerType}' not found.`);
-    }
-
     const apiKey = ep.apiKeyConfig ? config.get(ep.apiKeyConfig) : undefined;
     const providerConfig = {
       ...settings,
@@ -196,8 +193,11 @@ export class ModelManager {
       apiKey: apiKey,
     };
 
-    const ProviderClass = require(path.join(__dirname, 'providers', providerType));
-    this.models.set(id, new (ProviderClass.default || ProviderClass)(providerConfig));
+    const instance = createModelProvider(providerType, providerConfig);
+    if (!instance) {
+      throw new Error(`Provider implementation '${providerType}' not found.`);
+    }
+    this.models.set(id, instance);
     this.modelSettings[id] = settings;
     this.saveRegistry();
     return settings;

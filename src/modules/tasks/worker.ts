@@ -65,22 +65,35 @@ export class TaskWorker {
     logger.info(`[TaskWorker] 24/7 Autonomous Worker stopped.`);
   }
 
+  private static isProcessAlive(pid: number): boolean {
+    if (!Number.isInteger(pid) || pid <= 0) return false;
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (err: any) {
+      return err?.code === 'EPERM';
+    }
+  }
+
   /**
-   * 프로세스 비정상 종료(Crash/재시작)로 인해 'running' 상태로 방치된 고아 태스크 복구
+   * 프로세스 비정상 종료(Crash/재시작)로 인해 'running' 상태로 방치된 고아 태스크 복구.
+   * 다른 활성 워커 프로세스(workerPid가 살아있는 경우)가 실행 중인 태스크는 건드리지 않습니다.
    */
   public static recoverOrphanedTasks(store: TaskStore): number {
     let recoveredCount = 0;
     const now = new Date().toISOString();
-    const allTasks = store.listTasks();
+    const allTasks = store.listTasks({ status: 'running' });
     for (const task of allTasks) {
-      if (task.status === 'running') {
-        task.status = 'failed';
-        task.error = '서버/프로세스 비정상 종료로 중단됨 (Crash Recovery)';
-        task.finishedAt = now;
-        task.updatedAt = now;
-        store.saveTask(task);
-        recoveredCount++;
+      const ownerPid = Number(task.metadata?.workerPid);
+      if (ownerPid && ownerPid !== process.pid && TaskWorker.isProcessAlive(ownerPid)) {
+        continue;
       }
+      task.status = 'failed';
+      task.error = '서버/프로세스 비정상 종료로 중단됨 (Crash Recovery)';
+      task.finishedAt = now;
+      task.updatedAt = now;
+      store.saveTask(task);
+      recoveredCount++;
     }
     if (recoveredCount > 0) {
       logger.warn(

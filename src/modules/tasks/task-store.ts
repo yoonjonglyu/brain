@@ -315,6 +315,59 @@ export class TaskStore {
     return rows.map((r) => this._rowToTask(r));
   }
 
+  /**
+   * 멀티프로세스 워커 간 중복 실행을 방지하기 위해 SQLite 트랜잭션으로 실행 가능한 최우선 태스크 1건을 원자적으로 선점합니다.
+   */
+  public claimNextDueTask(nowIso: string, workerPid: number): AssistantTask | null {
+    if (!this.db) return null;
+    const db = this.db;
+    const claimTx = db.transaction((): AssistantTask | null => {
+      const candidate = db.prepare(`
+        SELECT * FROM tasks
+        WHERE status = 'pending'
+          AND scheduled_at <= ?
+          AND COALESCE(json_extract(metadata, '$.interrupted'), 0) = 0
+        ORDER BY
+          CASE priority
+            WHEN 'critical' THEN 4
+            WHEN 'high' THEN 3
+            WHEN 'normal' THEN 2
+            WHEN 'low' THEN 1
+            ELSE 2
+          END DESC,
+          scheduled_at ASC
+        LIMIT 1
+      `).get(nowIso) as any;
+
+      if (!candidate) return null;
+
+      let meta: Record<string, any> = {};
+      try {
+        meta = candidate.metadata ? JSON.parse(candidate.metadata) : {};
+      } catch {
+        meta = {};
+      }
+      meta.workerPid = workerPid;
+      meta.heartbeatAt = nowIso;
+
+      const info = db.prepare(`
+        UPDATE tasks
+        SET status = 'running',
+            started_at = ?,
+            updated_at = ?,
+            metadata = ?
+        WHERE id = ? AND status = 'pending'
+      `).run(nowIso, nowIso, JSON.stringify(meta), candidate.id);
+
+      if (info.changes !== 1) return null;
+
+      const updatedRow = db.prepare('SELECT * FROM tasks WHERE id = ?').get(candidate.id);
+      return updatedRow ? this._rowToTask(updatedRow) : null;
+    });
+
+    return claimTx();
+  }
+
   public listCronJobs(): AssistantTask[] {
     if (!this.db) return [];
     const rows = this.db.prepare(`

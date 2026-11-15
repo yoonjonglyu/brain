@@ -53,6 +53,7 @@ RUN mkdir -p /workspace /home/brain/.brain /app/data && chown -R brain:brain /wo
 USER brain
 ENV NODE_ENV=production
 ENV BRAIN_HOME=/home/brain/.brain
+ENV BRAIN_HOST=0.0.0.0
 ENV PORT=3000
 WORKDIR /workspace
 
