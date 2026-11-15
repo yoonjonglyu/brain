@@ -1,0 +1,476 @@
+// src/server/web/modals.js
+// Modals & Feature Panels (Skills, Assistant Tasks, Harness², .env Onboarding)
+
+// 1. Skills Modal
+const skillsModal = document.getElementById('skills-modal');
+const btnOpenSkills = document.getElementById('btn-open-skills');
+const btnCloseSkills = document.getElementById('btn-close-skills');
+const skillsCatalogList = document.getElementById('skills-catalog-list');
+
+if (btnOpenSkills) {
+  btnOpenSkills.addEventListener('click', async () => {
+    skillsModal.style.display = 'flex';
+    try {
+      skillsCatalogList.innerHTML = `<div class="loading-spinner">${t('skillsLoading')}</div>`;
+      const res = await fetch('/v1/skills');
+      const data = await res.json();
+      if (data.skills && data.skills.length > 0) {
+        skillsCatalogList.innerHTML = data.skills.map(s => `
+          <div class="skill-card">
+            <div class="skill-card-header">
+              <span class="skill-title">${escapeHtml(s.name)}</span>
+              <span class="skill-category">${escapeHtml(s.category)}</span>
+            </div>
+            <div class="skill-desc">${escapeHtml(s.description)}</div>
+            <div class="skill-actions-wrap">
+              ${(s.functions || []).map(f => `<span class="skill-func-chip" title="${escapeHtml(f.description)}">${escapeHtml(f.name)}</span>`).join('')}
+            </div>
+          </div>
+        `).join('');
+      } else {
+        skillsCatalogList.innerHTML = `<div>${t('skillsEmpty')}</div>`;
+      }
+    } catch (err) {
+      skillsCatalogList.innerHTML = `<div style="color: #f43f5e;">Error loading skills: ${escapeHtml(err.message)}</div>`;
+    }
+  });
+}
+if (btnCloseSkills) {
+  btnCloseSkills.addEventListener('click', () => { skillsModal.style.display = 'none'; });
+}
+
+// 2. Assistant Tasks & Briefings Modal
+const tasksModal = document.getElementById('tasks-modal');
+const btnOpenTasks = document.getElementById('btn-open-tasks');
+const btnCloseTasks = document.getElementById('btn-close-tasks');
+const tasksList = document.getElementById('tasks-list');
+const briefingsList = document.getElementById('briefings-list');
+const assistantStatsBar = document.getElementById('assistant-stats-bar');
+const btnEnqueueTask = document.getElementById('btn-enqueue-task');
+const newTaskTitle = document.getElementById('new-task-title');
+const newTaskPrompt = document.getElementById('new-task-prompt');
+
+async function loadTasksData() {
+  try {
+    const [statusRes, tasksRes, briefingsRes] = await Promise.all([
+      fetch('/v1/assistant/status').then(r => r.json()),
+      fetch('/v1/assistant/tasks').then(r => r.json()),
+      fetch('/v1/assistant/briefings?limit=5').then(r => r.json()),
+    ]);
+
+    if (statusRes.success && assistantStatsBar) {
+      assistantStatsBar.innerHTML = `
+        <span class="meta-tag">${statusRes.workerRunning ? t('tasksWorkerActive') : t('tasksWorkerIdle')}</span>
+        <span class="meta-tag">${t('tasksPending', { count: statusRes.pending })}</span>
+        <span class="meta-tag">${t('tasksRunning', { count: statusRes.running })}</span>
+        <span class="meta-tag">${t('tasksCompleted', { count: statusRes.completed })}</span>
+        <span class="meta-tag">${t('tasksFailed', { count: statusRes.failed })}</span>
+      `;
+    }
+
+    if (tasksRes.tasks && tasksList) {
+      if (tasksRes.tasks.length === 0) {
+        tasksList.innerHTML = `<div style="padding: 12px; color: var(--text-muted);">${t('tasksEmptyQueue')}</div>`;
+      } else {
+        tasksList.innerHTML = tasksRes.tasks.map(tItem => {
+          const isStoppable = tItem.status === 'pending' || tItem.status === 'running';
+          return `
+            <div class="task-item-row">
+              <div style="flex: 1; min-width: 0; padding-right: 10px;">
+                <div style="font-weight: 600; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${escapeHtml(tItem.title)}</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(tItem.profileId)} | ID: <code>${tItem.id}</code></div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span class="task-badge-status task-status-${tItem.status}">${tItem.status}</span>
+                ${isStoppable ? `<button class="btn-action-task btn-cancel-task" data-id="${tItem.id}" title="Stop task">${t('tasksStopBtn')}</button>` : ''}
+                <button class="btn-action-task btn-delete-task" data-id="${tItem.id}" title="Delete task">${t('tasksDeleteBtn')}</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        // Action button event listeners
+        tasksList.querySelectorAll('.btn-cancel-task').forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            const taskId = e.currentTarget.getAttribute('data-id');
+            if (!confirm(t('tasksConfirmCancel', { id: taskId }))) return;
+            try {
+              const res = await fetch(`/v1/assistant/tasks/${taskId}/cancel`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reason: 'Cancelled by user via dashboard' }),
+              });
+              const data = await res.json();
+              if (data.success) {
+                appendSystemMessage(t('tasksCancelledMsg', { id: taskId }));
+                loadTasksData();
+              }
+            } catch (err) {
+              alert('Error stopping task: ' + err.message);
+            }
+          });
+        });
+
+        tasksList.querySelectorAll('.btn-delete-task').forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            const taskId = e.currentTarget.getAttribute('data-id');
+            if (!confirm(t('tasksConfirmDelete', { id: taskId }))) return;
+            try {
+              const res = await fetch(`/v1/assistant/tasks/${taskId}`, { method: 'DELETE' });
+              const data = await res.json();
+              if (data.success) {
+                appendSystemMessage(t('tasksDeletedMsg', { id: taskId }));
+                loadTasksData();
+              }
+            } catch (err) {
+              alert('Error deleting task: ' + err.message);
+            }
+          });
+        });
+      }
+    }
+
+    if (briefingsRes.briefings && briefingsList) {
+      if (briefingsRes.briefings.length === 0) {
+        briefingsList.innerHTML = `<div style="padding: 12px; color: var(--text-muted);">${t('tasksEmptyBriefings')}</div>`;
+      } else {
+        briefingsList.innerHTML = briefingsRes.briefings.map(b => `
+          <div class="briefing-card">
+            <div class="briefing-card-head">
+              <span><strong>${escapeHtml(b.title)}</strong></span>
+              <span>${b.timestamp ? b.timestamp.slice(11, 19) : ''}</span>
+            </div>
+            <div class="briefing-card-summary">${escapeHtml(b.summary || '')}</div>
+          </div>
+        `).join('');
+      }
+    }
+  } catch (err) {
+    console.error('Failed to load tasks data:', err);
+  }
+}
+
+if (btnOpenTasks) {
+  btnOpenTasks.addEventListener('click', () => {
+    tasksModal.style.display = 'flex';
+    loadTasksData();
+  });
+}
+if (btnCloseTasks) {
+  btnCloseTasks.addEventListener('click', () => { tasksModal.style.display = 'none'; });
+}
+if (btnEnqueueTask) {
+  btnEnqueueTask.addEventListener('click', async () => {
+    const title = newTaskTitle.value.trim();
+    const prompt = newTaskPrompt.value.trim() || title;
+    if (!title) return alert(t('tasksPromptRequired'));
+
+    try {
+      const res = await fetch('/v1/assistant/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, prompt, priority: 'high' }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        newTaskTitle.value = '';
+        newTaskPrompt.value = '';
+        loadTasksData();
+        appendSystemMessage(t('tasksEnqueuedMsg', { title }));
+      }
+    } catch (err) {
+      alert('Failed to enqueue task: ' + err.message);
+    }
+  });
+}
+
+const btnClearTasks = document.getElementById('btn-clear-tasks');
+if (btnClearTasks) {
+  btnClearTasks.addEventListener('click', async () => {
+    if (!confirm(t('tasksConfirmClear'))) return;
+    try {
+      const res = await fetch('/v1/assistant/tasks/clear', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ statuses: ['completed', 'cancelled', 'failed'] }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        appendSystemMessage(t('tasksClearedMsg', { count: data.clearedCount }));
+        loadTasksData();
+      }
+    } catch (err) {
+      alert('Failed to clear tasks: ' + err.message);
+    }
+  });
+}
+
+// 3. Harness² Modal
+const harness2Modal = document.getElementById('harness2-modal');
+const btnOpenHarness2 = document.getElementById('btn-open-harness2');
+const btnCloseHarness2 = document.getElementById('btn-close-harness2');
+const harness2DomainsList = document.getElementById('harness2-domains-list');
+
+if (btnOpenHarness2) {
+  btnOpenHarness2.addEventListener('click', async () => {
+    harness2Modal.style.display = 'flex';
+    try {
+      harness2DomainsList.innerHTML = '<div class="loading-spinner">Loading domain library...</div>';
+      const res = await fetch('/v1/harness2/domains');
+      const data = await res.json();
+
+      if (data.domains && data.domains.length > 0) {
+        let html = '';
+        for (const dom of data.domains) {
+          const guideRes = await fetch(`/v1/harness2/guidance?domain=${encodeURIComponent(dom.name)}`);
+          const guideData = await guideRes.json();
+          const lessons = guideData.guidance || [];
+
+          html += `
+            <div class="domain-card">
+              <div class="domain-card-head">
+                <span class="domain-title">🌐 [${escapeHtml(dom.name)}]</span>
+                <span class="skill-category">${t('harness2LessonsBadge', { count: dom.lessonsCount })}</span>
+              </div>
+              <div class="lessons-wrap">
+                ${lessons.length > 0 ? lessons.map((l, i) => `<div class="lesson-item">${i + 1}. ${escapeHtml(l)}</div>`).join('') : `<div class="lesson-item" style="color: var(--text-muted);">${t('harness2NoLessons')}</div>`}
+              </div>
+            </div>
+          `;
+        }
+        harness2DomainsList.innerHTML = html;
+      } else {
+        harness2DomainsList.innerHTML = `<div style="padding: 12px; color: var(--text-muted);">${t('harness2EmptyDomains')}</div>`;
+      }
+    } catch (err) {
+      harness2DomainsList.innerHTML = `<div style="color: #f43f5e;">Failed to load domain library: ${escapeHtml(err.message)}</div>`;
+    }
+  });
+}
+if (btnCloseHarness2) {
+  btnCloseHarness2.addEventListener('click', () => { harness2Modal.style.display = 'none'; });
+}
+
+// 4. .env Configuration & Onboarding Modal
+const envModal = document.getElementById('env-modal');
+const btnOpenEnv = document.getElementById('btn-open-env');
+const btnCloseEnv = document.getElementById('btn-close-env');
+const btnOnboardingStart = document.getElementById('btn-onboarding-start');
+const onboardingBanner = document.getElementById('onboarding-banner');
+const envFilePathEl = document.getElementById('env-file-path');
+const envStatusBadgeEl = document.getElementById('env-status-badge');
+const envVarsContainer = document.getElementById('env-vars-container');
+const btnSaveEnv = document.getElementById('btn-save-env');
+const btnInitEnvTemplate = document.getElementById('btn-init-env-template');
+const envSaveFeedback = document.getElementById('env-save-feedback');
+const customEnvKeyInput = document.getElementById('custom-env-key');
+const customEnvValInput = document.getElementById('custom-env-val');
+const btnAddCustomEnv = document.getElementById('btn-add-custom-env');
+
+function updateOnboardingBannerState(needsOnboarding) {
+  if (onboardingBanner) {
+    onboardingBanner.style.display = needsOnboarding ? 'flex' : 'none';
+  }
+  if (btnOpenEnv) {
+    if (needsOnboarding) {
+      btnOpenEnv.classList.add('btn-pill-warn');
+      btnOpenEnv.textContent = t('btnEnvWarn');
+    } else {
+      btnOpenEnv.classList.remove('btn-pill-warn');
+      btnOpenEnv.textContent = t('btnEnv');
+    }
+  }
+}
+
+async function openEnvModal() {
+  if (!envModal) return;
+  envModal.style.display = 'flex';
+  if (envSaveFeedback) envSaveFeedback.textContent = '';
+  await loadEnvData();
+}
+
+async function loadEnvData() {
+  if (!envVarsContainer) return;
+  try {
+    envVarsContainer.innerHTML = '<div class="loading-spinner">Loading .env variables...</div>';
+    const res = await fetch('/v1/env');
+    const data = await res.json();
+
+    if (envFilePathEl && data.envPath) {
+      envFilePathEl.textContent = data.envPath;
+    }
+    if (envStatusBadgeEl) {
+      if (data.hasAnyApiKey) {
+        envStatusBadgeEl.textContent = t('envBadgeReady');
+        envStatusBadgeEl.style.background = 'rgba(16, 185, 129, 0.2)';
+        envStatusBadgeEl.style.color = '#34d399';
+      } else {
+        envStatusBadgeEl.textContent = t('envBadgeMissing');
+        envStatusBadgeEl.style.background = 'rgba(245, 158, 11, 0.2)';
+        envStatusBadgeEl.style.color = '#fbbf24';
+      }
+    }
+
+    updateOnboardingBannerState(!!data.needsOnboarding);
+
+    if (Array.isArray(data.models) && modelSelect) {
+      modelSelect.innerHTML = data.models.map(m =>
+        `<option value="${m}" ${m === data.activeModel ? 'selected' : ''}>${m}</option>`
+      ).join('');
+    }
+
+    const vars = Array.isArray(data.variables) ? data.variables : [];
+    const categories = [
+      { id: 'providers', title: t('envCatProviders') },
+      { id: 'gateway', title: t('envCatGateway') },
+      { id: 'server', title: t('envCatServer') },
+      { id: 'custom', title: t('envCatCustom') },
+    ];
+
+    let html = '';
+    for (const cat of categories) {
+      const items = vars.filter(v => v.category === cat.id);
+      if (items.length === 0) continue;
+
+      html += `
+        <div class="env-group">
+          <div class="env-group-title">${cat.title}</div>
+          <div class="env-group-list">
+            ${items.map(v => `
+              <div class="env-row" data-env-key="${escapeHtml(v.key)}">
+                <div class="env-row-meta">
+                  <div class="env-key-line">
+                    <code class="env-key-name">${escapeHtml(v.key)}</code>
+                    <span class="env-key-label">${escapeHtml(v.label || '')}</span>
+                    <span class="env-status-chip ${v.isSet ? 'chip-set' : 'chip-unset'}">
+                      ${v.isSet ? t('envStatusSet', { val: escapeHtml(v.value) }) : t('envStatusUnset')}
+                    </span>
+                  </div>
+                  <div class="env-key-desc">${escapeHtml(v.description || '')}</div>
+                </div>
+                <div class="env-row-controls">
+                  <input
+                    type="${v.secret ? 'password' : 'text'}"
+                    class="env-input-field"
+                    data-key="${escapeHtml(v.key)}"
+                    placeholder="${v.isSet ? t('envPlaceholderKeep') : escapeHtml(v.placeholder || t('envPlaceholderInput'))}"
+                    autocomplete="off"
+                  />
+                  ${v.isSet ? `<button type="button" class="btn-action-task btn-delete-task btn-unset-env" data-unset-key="${escapeHtml(v.key)}" title="Remove variable">${t('envBtnDelete')}</button>` : ''}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    envVarsContainer.innerHTML = html || '<div style="padding:12px;">No environment variables to display.</div>';
+
+    envVarsContainer.querySelectorAll('.btn-unset-env').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const targetKey = btn.getAttribute('data-unset-key');
+        if (!targetKey) return;
+        if (!confirm(t('envConfirmDelete', { key: targetKey }))) return;
+        try {
+          const delRes = await fetch(`/v1/env/${encodeURIComponent(targetKey)}`, { method: 'DELETE' });
+          const delData = await delRes.json();
+          if (delData.success) {
+            if (envSaveFeedback) envSaveFeedback.textContent = t('envDeletedMsg', { key: targetKey });
+            await loadEnvData();
+          }
+        } catch (err) {
+          alert('Failed to delete: ' + err.message);
+        }
+      });
+    });
+  } catch (err) {
+    envVarsContainer.innerHTML = `<div style="color: #f43f5e;">Failed to load .env configuration: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function saveEnvChanges() {
+  if (!envVarsContainer) return;
+  const inputs = envVarsContainer.querySelectorAll('.env-input-field');
+  const updates = {};
+
+  inputs.forEach(input => {
+    const k = input.getAttribute('data-key');
+    const val = input.value.trim();
+    if (k && val !== '') {
+      updates[k] = val;
+    }
+  });
+
+  if (customEnvKeyInput && customEnvValInput) {
+    const customK = customEnvKeyInput.value.trim();
+    const customV = customEnvValInput.value.trim();
+    if (customK && customV) {
+      updates[customK] = customV;
+      customEnvKeyInput.value = '';
+      customEnvValInput.value = '';
+    }
+  }
+
+  if (Object.keys(updates).length === 0) {
+    if (envSaveFeedback) envSaveFeedback.textContent = t('envNoChanges');
+    return;
+  }
+
+  try {
+    if (envSaveFeedback) envSaveFeedback.textContent = t('envSaving');
+    const res = await fetch('/v1/env', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ variables: updates }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      if (envSaveFeedback) {
+        envSaveFeedback.textContent = t('envSaved', { count: Object.keys(updates).length });
+      }
+      appendSystemMessage(t('envSavedSystem', { keys: Object.keys(updates).join(', ') }));
+      await loadEnvData();
+    } else {
+      if (envSaveFeedback) envSaveFeedback.textContent = t('envSaveFailed', { err: data.error || 'Unknown error' });
+    }
+  } catch (err) {
+    if (envSaveFeedback) envSaveFeedback.textContent = `❌ Network error: ${err.message}`;
+  }
+}
+
+if (btnOpenEnv) btnOpenEnv.addEventListener('click', openEnvModal);
+if (btnOnboardingStart) btnOnboardingStart.addEventListener('click', openEnvModal);
+if (btnCloseEnv) btnCloseEnv.addEventListener('click', () => { envModal.style.display = 'none'; });
+if (btnSaveEnv) btnSaveEnv.addEventListener('click', saveEnvChanges);
+
+if (btnAddCustomEnv) {
+  btnAddCustomEnv.addEventListener('click', async () => {
+    const k = customEnvKeyInput ? customEnvKeyInput.value.trim() : '';
+    const v = customEnvValInput ? customEnvValInput.value.trim() : '';
+    if (!k || !v) {
+      alert(t('envCustomAlertMissing'));
+      return;
+    }
+    await saveEnvChanges();
+  });
+}
+
+if (btnInitEnvTemplate) {
+  btnInitEnvTemplate.addEventListener('click', async () => {
+    try {
+      const res = await fetch('/v1/env', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ init: true }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (envSaveFeedback) envSaveFeedback.textContent = t('envTemplateChecked', { path: data.envPath });
+        await loadEnvData();
+      }
+    } catch (err) {
+      alert('Template init error: ' + err.message);
+    }
+  });
+}

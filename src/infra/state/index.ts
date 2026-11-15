@@ -113,7 +113,9 @@ export class StateManager {
           }
         }
       }
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[StateManager] Legacy JSON session migration skipped: ${err?.message || err}`);
+    }
   }
 
   ensureDirExists(): void {
@@ -138,10 +140,12 @@ export class StateManager {
         clearTimeout(timer);
       }
       this._flushTimers.clear();
-      for (const [, session] of this.pendingFlushes.entries()) {
+      for (const [sid, session] of this.pendingFlushes.entries()) {
         try {
           this.saveSessionSync(session);
-        } catch (_) {}
+        } catch (err: any) {
+          logger.debug(`[StateManager] Exit flush failed for session ${sid}: ${err?.message || err}`);
+        }
       }
       this.pendingFlushes.clear();
       this.close();
@@ -232,7 +236,9 @@ export class StateManager {
         const parsed = JSON.parse(row.data);
         return this._normalizeSession(parsed);
       }
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[StateManager] SQLite load failed for session ${sessionId}, checking JSON fallback: ${err?.message || err}`);
+    }
 
     // 2. 파일 시스템 폴백 (마이그레이션)
     const filePath = path.join(this.stateDir, `${sessionId}.json`);
@@ -388,7 +394,9 @@ export class StateManager {
         this.pendingFlushes.delete(session.sessionId);
         try {
           this.saveSessionSync(pending);
-        } catch (_) {}
+        } catch (err: any) {
+          logger.debug(`[StateManager] Debounced flush failed for session ${session.sessionId}: ${err?.message || err}`);
+        }
       }
     }, this.flushTimeout);
     if (timer && typeof timer.unref === 'function') {
@@ -411,7 +419,8 @@ export class StateManager {
         }
       }
       return Array.from(set);
-    } catch {
+    } catch (err: any) {
+      logger.debug(`[StateManager] viewSessions query failed: ${err?.message || err}`);
       return [];
     }
   }
@@ -491,9 +500,13 @@ export class StateManager {
           const parsed = JSON.parse(row.data);
           inspectSession(parsed, row.updated_at);
           if (matches.length >= limit) break;
-        } catch (_) {}
+        } catch (err: any) {
+          logger.debug(`[StateManager] Skipping malformed session row ${row.session_id} during search: ${err?.message || err}`);
+        }
       }
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[StateManager] searchSessions query failed: ${err?.message || err}`);
+    }
 
     return matches;
   }
@@ -516,7 +529,9 @@ export class StateManager {
       if (row && row.data) {
         return this._normalizeSession(JSON.parse(row.data));
       }
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[StateManager] findSessionByInterruptId lookup failed (${interruptId}): ${err?.message || err}`);
+    }
 
     return null;
   }
@@ -532,14 +547,18 @@ export class StateManager {
     try {
       const info = this.db.prepare('DELETE FROM sessions WHERE session_id = ?').run(sessionId);
       if (info.changes > 0) deleted = true;
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[StateManager] SQLite deleteSession failed for ${sessionId}: ${err?.message || err}`);
+    }
 
     const filePath = path.join(this.stateDir, `${sessionId}.json`);
     if (fs.existsSync(filePath)) {
       try {
         fs.unlinkSync(filePath);
         deleted = true;
-      } catch (_) {}
+      } catch (err: any) {
+        logger.debug(`[StateManager] File deleteSession failed for ${sessionId}: ${err?.message || err}`);
+      }
     }
     return deleted;
   }
@@ -553,7 +572,9 @@ export class StateManager {
     try {
       const info = this.db.prepare('DELETE FROM sessions WHERE updated_at < ?').run(cutoff);
       deletedFiles += info.changes;
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[StateManager] SQLite cleanOldSessions failed: ${err?.message || err}`);
+    }
 
     // 레거시 파일 정리
     if (fs.existsSync(this.stateDir)) {
@@ -569,9 +590,13 @@ export class StateManager {
               fs.unlinkSync(fullPath);
               deletedFiles++;
             }
-          } catch (_) {}
+          } catch (err: any) {
+            logger.debug(`[StateManager] Legacy file cleanup failed for ${f}: ${err?.message || err}`);
+          }
         }
-      } catch (_) {}
+      } catch (err: any) {
+        logger.debug(`[StateManager] Legacy state dir scan failed: ${err?.message || err}`);
+      }
     }
 
     const freedBytes = deletedFiles * 2048;

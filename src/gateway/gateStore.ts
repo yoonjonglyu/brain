@@ -7,6 +7,7 @@ import path from 'path';
 import Database from 'better-sqlite3';
 import { createSqliteDatabase, safeCloseDatabase } from '../infra/sqlite';
 import config from '../infra/config';
+import logger from '../infra/log';
 
 export interface GateStoreOptions {
   dataDir?: string;
@@ -99,7 +100,9 @@ export class GateStore {
           this.write(gate);
         }
       }
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[GateStore] Legacy gate migration failed: ${err?.message || err}`);
+    }
   }
 
   close(): void {
@@ -114,7 +117,9 @@ export class GateStore {
         if (row && row.data) {
           return JSON.parse(row.data);
         }
-      } catch (_) {}
+      } catch (err: any) {
+        logger.debug(`[GateStore] SQLite read failed for ${gateId}: ${err?.message || err}`);
+      }
     }
 
     const filePath = path.join(this.gatesDir, `${gateId}.json`);
@@ -123,7 +128,11 @@ export class GateStore {
     }
     const gate = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
     if (this._db) {
-      try { this.write(gate); } catch (_) {}
+      try {
+        this.write(gate);
+      } catch (err: any) {
+        logger.debug(`[GateStore] Legacy backfill write failed for ${gateId}: ${err?.message || err}`);
+      }
     }
     return gate;
   }
@@ -150,14 +159,18 @@ export class GateStore {
           now
         );
         return;
-      } catch (_) {}
+      } catch (err: any) {
+        logger.debug(`[GateStore] SQLite write failed for ${gate.gateId}, using file fallback: ${err?.message || err}`);
+      }
     }
 
     // Fallback to file only if SQLite is unavailable
     try {
       const filePath = path.join(this.gatesDir, `${gate.gateId}.json`);
       fs.writeFileSync(filePath, JSON.stringify(gate, null, 2));
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[GateStore] File fallback write failed for ${gate.gateId}: ${err?.message || err}`);
+    }
   }
 
   delete(gateId: string): boolean {
@@ -166,7 +179,9 @@ export class GateStore {
       try {
         const info = this._db.prepare('DELETE FROM gates WHERE gate_id = ?').run(gateId);
         if (info.changes > 0) deleted = true;
-      } catch (_) {}
+      } catch (err: any) {
+        logger.debug(`[GateStore] SQLite delete failed for ${gateId}: ${err?.message || err}`);
+      }
     }
 
     const filePath = path.join(this.gatesDir, `${gateId}.json`);
@@ -174,7 +189,9 @@ export class GateStore {
       try {
         fs.unlinkSync(filePath);
         deleted = true;
-      } catch (_) {}
+      } catch (err: any) {
+        logger.debug(`[GateStore] File delete failed for ${gateId}: ${err?.message || err}`);
+      }
     }
     return deleted;
   }
@@ -192,7 +209,9 @@ export class GateStore {
           if (row.status === 'pending') pending += row.cnt;
         }
         return { total, pending };
-      } catch (_) {}
+      } catch (err: any) {
+        logger.debug(`[GateStore] countByStatus query failed: ${err?.message || err}`);
+      }
     }
     const all = this.list();
     return {
@@ -213,7 +232,9 @@ export class GateStore {
         query += ' ORDER BY updated_at DESC';
         const rows = this._db.prepare(query).all(...params) as { data: string }[];
         return rows.map((r) => JSON.parse(r.data));
-      } catch (_) {}
+      } catch (err: any) {
+        logger.debug(`[GateStore] SQLite list query failed, falling back to files: ${err?.message || err}`);
+      }
     }
 
     const files = fs
@@ -234,7 +255,9 @@ export class GateStore {
           VALUES (?, ?, ?)
         `).run(record.gateId || 'unknown', JSON.stringify(record), now);
         return;
-      } catch (_) {}
+      } catch (err: any) {
+        logger.debug(`[GateStore] SQLite audit insert failed, using file fallback: ${err?.message || err}`);
+      }
     }
 
     const fileName = `${record.gateId}_${Date.now()}.json`;
@@ -243,7 +266,9 @@ export class GateStore {
         path.join(this.approvalsDir, fileName),
         JSON.stringify(record, null, 2),
       );
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[GateStore] Audit file write failed for ${fileName}: ${err?.message || err}`);
+    }
   }
 }
 

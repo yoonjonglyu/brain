@@ -4,7 +4,17 @@ import logger from '../infra/log';
 import config from '../infra/config';
 import PATHS, { isTestEnvironment, isDevRepository } from '../infra/paths';
 import { readJson, writeJsonAtomic } from '../infra/fs-utils';
-import FlagParser from '../core/utils/flag-parser';
+import {
+  DEFAULT_MODEL_PRESETS,
+  DEFAULT_PIPELINE_PRESETS,
+  SPECIALIZED_ALIAS_MAP,
+  MODEL_ID_ALIAS_MAP,
+  findPresetByIndexOrQuery,
+} from './presets';
+import {
+  detectSpecializedTask as classifySpecializedTask,
+  detectSpecializedTaskAsync as classifySpecializedTaskAsync,
+} from './task-classifier';
 import circuitBreaker, { CircuitBreaker } from './circuit-breaker';
 import tpmPacer, { TpmPacer } from './tpm-pacer';
 import fallbackRouter, { FallbackRouter } from './fallback-router';
@@ -234,97 +244,12 @@ export class ModelManager {
     if (Array.isArray(this.presets) && this.presets.length > 0) {
       return this.presets;
     }
-    return [
-      {
-        id: 'gemma-4-26b',
-        name: 'Google Gemma 4 26B MoE (기본 추천)',
-        desc: '초경량·초저비용 테스트 최적화 (토큰 절약 기본 모델)',
-        endpoint: 'google',
-        modelName: 'gemma-4-26b-a4b-it',
-        tier: 2,
-        contextWindow: 262144,
-        apiKeyProvider: 'gemini',
-        apiKeyEnv: 'GEMINI_API_KEY',
-      },
-      {
-        id: 'gemma-4-31b',
-        name: 'Google Gemma 4 31B Dense',
-        desc: '최상위 오픈 가중치, 심층 설계/코딩/검증 플래그십 (Google AI Studio)',
-        endpoint: 'google',
-        modelName: 'gemma-4-31b-it',
-        tier: 1,
-        contextWindow: 262144,
-        apiKeyProvider: 'gemini',
-        apiKeyEnv: 'GEMINI_API_KEY',
-      },
-      {
-        id: 'gemini-4-argon',
-        name: 'Google Gemini 4 Argon (Antigravity 플래그십)',
-        desc: '구글 안티그래비티 공식 초고지능 자율 코딩·복합 추론 모델 (Google AI Studio)',
-        endpoint: 'google',
-        modelName: 'gemini-4-argon',
-        tier: 1,
-        contextWindow: 1048576,
-        apiKeyProvider: 'gemini',
-        apiKeyEnv: 'GEMINI_API_KEY',
-      },
-      {
-        id: 'gemini-3.8-flash',
-        name: 'Google Gemini 3.8 Flash',
-        desc: '초고속 반응, 100만 토큰, 자율 에이전트 플래그십',
-        endpoint: 'google',
-        modelName: 'gemini-3.8-flash',
-        tier: 2,
-        contextWindow: 1048576,
-        apiKeyProvider: 'gemini',
-        apiKeyEnv: 'GEMINI_API_KEY',
-      },
-      {
-        id: 'openrouter/claude-sonnet-5.5',
-        name: 'Anthropic Claude Sonnet 5.5',
-        desc: '장기 에이전틱 코딩 및 고지능 시스템 리팩토링 최상위 (OpenRouter)',
-        endpoint: 'openrouter',
-        modelName: 'anthropic/claude-sonnet-5-5',
-        tier: 1,
-        contextWindow: 1000000,
-        apiKeyProvider: 'openrouter',
-        apiKeyEnv: 'OPENROUTER_API_KEY',
-      },
-      {
-        id: 'gpt-6-astra',
-        name: 'OpenAI GPT-6 Astra',
-        desc: 'OpenAI 차세대 자율 에이전틱 복합 추론 플래그십',
-        endpoint: 'openai',
-        modelName: 'gpt-6-astra',
-        tier: 1,
-        contextWindow: 256000,
-        apiKeyProvider: 'openai',
-        apiKeyEnv: 'OPENAI_API_KEY',
-      },
-      {
-        id: 'ollama/gemma4',
-        name: 'Ollama Gemma 4 (Local)',
-        desc: '완전 무료 로컬 오프라인 구동 (API 키 불필요, 0 토큰 비용)',
-        endpoint: 'ollama',
-        modelName: 'gemma4:26b',
-        tier: 2,
-        contextWindow: 65536,
-        apiKeyProvider: null,
-        apiKeyEnv: 'None (Local)',
-      },
-    ];
+    return DEFAULT_MODEL_PRESETS;
   }
 
   applyPreset(presetIndexOrId: string | number) {
     const presets = this.getPresets();
-    let target: any = null;
-    if (/^\d+$/.test(String(presetIndexOrId).trim())) {
-      const idx = parseInt(String(presetIndexOrId).trim(), 10) - 1;
-      target = presets[idx];
-    } else {
-      const q = String(presetIndexOrId).trim().toLowerCase();
-      target = presets.find((p) => p.id === q || p.name.toLowerCase().includes(q));
-    }
+    const target = findPresetByIndexOrQuery(presets, presetIndexOrId);
 
     if (!target) {
       throw new Error(`Preset '${presetIndexOrId}' not found. Available presets: [1..${presets.length}]`);
@@ -397,60 +322,12 @@ export class ModelManager {
     if (Array.isArray(this.pipelinePresets) && this.pipelinePresets.length > 0) {
       return this.pipelinePresets;
     }
-    return [
-      {
-        id: 'balanced',
-        name: '감마 경제형 파이프라인 (기본 추천)',
-        desc: 'Gemma 31B(플랜) + Gemma 26B(워크) + Gemma 31B(검증) - 테스트 토큰 비용 극최소화',
-        stages: {
-          planner: 'gemma-4-31b',
-          worker: 'gemma-4-26b',
-          verifier: 'gemma-4-31b',
-        },
-      },
-      {
-        id: 'speed',
-        name: '초고속 / 최소 비용 감마',
-        desc: 'Gemma 26B + Gemma 26B + Gemma 26B - 가장 빠른 반응 속도와 최소 비용',
-        stages: {
-          planner: 'gemma-4-26b',
-          worker: 'gemma-4-26b',
-          verifier: 'gemma-4-26b',
-        },
-      },
-      {
-        id: 'premium',
-        name: '프리미엄 지능형 (실운영용)',
-        desc: 'Claude Opus 5.5(플랜) + GPT-6 Astra(워크) + Claude Sonnet 5.5(검증)',
-        stages: {
-          planner: 'openrouter/claude-opus-5.5',
-          worker: 'gpt-6-astra',
-          verifier: 'openrouter/claude-sonnet-5.5',
-        },
-      },
-      {
-        id: 'local',
-        name: '로컬 오프라인형',
-        desc: 'Ollama Gemma 4 - 외부 유출 없는 완전 무료 로컬 파이프라인',
-        stages: {
-          planner: 'ollama/gemma4',
-          worker: 'ollama/gemma4',
-          verifier: 'ollama/gemma4',
-        },
-      },
-    ];
+    return DEFAULT_PIPELINE_PRESETS;
   }
 
   applyPipelinePreset(presetNoOrId: string | number) {
     const presets = this.getPipelinePresets();
-    let target: any = null;
-    if (/^\d+$/.test(String(presetNoOrId).trim())) {
-      const idx = parseInt(String(presetNoOrId).trim(), 10) - 1;
-      target = presets[idx];
-    } else {
-      const q = String(presetNoOrId).trim().toLowerCase();
-      target = presets.find((p) => p.id === q || p.name.toLowerCase().includes(q));
-    }
+    const target = findPresetByIndexOrQuery(presets, presetNoOrId);
 
     if (!target) {
       throw new Error(`Pipeline preset '${presetNoOrId}' not found. Available presets: [1..${presets.length}]`);
@@ -474,25 +351,7 @@ export class ModelManager {
 
   getSpecializedModel(taskCategory?: string) {
     const raw = String(taskCategory || '').toLowerCase().trim();
-    const aliasMap: Record<string, string> = {
-      image: 'image',
-      vision: 'image',
-      screen: 'image',
-      screenshot: 'image',
-      photo: 'image',
-      coding: 'coding',
-      code: 'coding',
-      refactor: 'coding',
-      reasoning: 'reasoning',
-      math: 'reasoning',
-      logic: 'reasoning',
-      fast: 'fast',
-      quick: 'fast',
-      summary: 'fast',
-      blender: 'blender',
-      '3d': 'blender',
-    };
-    const key = aliasMap[raw] || raw;
+    const key = SPECIALIZED_ALIAS_MAP[raw] || raw;
     const assigned = this.specialized?.[key];
     if (assigned && this.models.has(assigned)) {
       return assigned;
@@ -512,24 +371,7 @@ export class ModelManager {
 
   setSpecializedModel(taskCategory: string, modelId: string) {
     const raw = String(taskCategory || '').toLowerCase().trim();
-    const aliasMap: Record<string, string> = {
-      image: 'image',
-      vision: 'image',
-      screen: 'image',
-      screenshot: 'image',
-      coding: 'coding',
-      code: 'coding',
-      refactor: 'coding',
-      reasoning: 'reasoning',
-      math: 'reasoning',
-      logic: 'reasoning',
-      fast: 'fast',
-      quick: 'fast',
-      summary: 'fast',
-      blender: 'blender',
-      '3d': 'blender',
-    };
-    const key = aliasMap[raw];
+    const key = SPECIALIZED_ALIAS_MAP[raw];
     if (!key) {
       throw new Error(`Unsupported specialized category: '${taskCategory}'. Supported: [image, coding, reasoning, fast, blender]`);
     }
@@ -545,101 +387,11 @@ export class ModelManager {
   }
 
   detectSpecializedTask(input: string) {
-    if (!input || typeof input !== 'string') return null;
-    const text = input.trim();
-
-    // 1. 범용 FlagParser를 통한 명시적 지시 태그 및 플래그 감지: [image], [coding], [reasoning], [fast], [blender], --task xxx 등
-    const parsed = FlagParser.parse(text);
-    if (parsed.flags.task) {
-      const task = String(parsed.flags.task).toLowerCase();
-      return {
-        task,
-        modelId: this.getSpecializedModel(task),
-        cleanInput: parsed.cleanInput,
-        explicit: true,
-      };
-    }
-
-    const tagMatch = text.match(/^\[(image|vision|coding|code|reasoning|math|fast|blender|3d)\]\s*/i);
-    if (tagMatch) {
-      const task = tagMatch[1].toLowerCase();
-      const cleanInput = text.replace(tagMatch[0], '').trim();
-      return {
-        task,
-        modelId: this.getSpecializedModel(task),
-        cleanInput,
-        explicit: true,
-      };
-    }
-
-    // 2. IntentDictionary 0ms 고속 사전 조회 (시드 및 학습된 변형 키워드)
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const intentDict = require('../core/intent/intent-dictionary').default || require('../core/intent/intent-dictionary');
-      const dictMatch = intentDict.lookup('specialized_model', text);
-      if (dictMatch && dictMatch.matched && dictMatch.targetKey) {
-        return {
-          task: dictMatch.targetKey,
-          modelId: this.getSpecializedModel(dictMatch.targetKey),
-          cleanInput: text,
-          explicit: false,
-        };
-      }
-    } catch (_) {}
-
-    // 3. 맥락 키워드 정규식 기반 폴백 라우팅
-    // 이미지/비전 작업
-    if (/(이미지|스크린샷|화면\s*캡처|사진|그림|\bimage\b|\bscreenshot\b|\bvisual\b|\bvision\b|\bdiagram\b)/i.test(text)) {
-      return {
-        task: 'image',
-        modelId: this.getSpecializedModel('image'),
-        cleanInput: text,
-        explicit: false,
-      };
-    }
-
-    // 3D/블렌더 작업
-    if (/(blender|3d\s*에셋|\bmesh\b|\bobj\b|\bfbx\b|블렌더|3d\s*메시|3d\s*모델링)/i.test(text)) {
-      return {
-        task: 'blender',
-        modelId: this.getSpecializedModel('blender'),
-        cleanInput: text,
-        explicit: false,
-      };
-    }
-
-    // 심층 수학/추론/증명 작업
-    if (/(심층\s*추론|수학\s*문제|알고리즘\s*증명|\bproof\b|\bdeep reasoning\b|\btheorem\b)/i.test(text)) {
-      return {
-        task: 'reasoning',
-        modelId: this.getSpecializedModel('reasoning'),
-        cleanInput: text,
-        explicit: false,
-      };
-    }
-
-    return null;
+    return classifySpecializedTask(input, (task) => this.getSpecializedModel(task));
   }
 
   async detectSpecializedTaskAsync(userInput: string) {
-    const fast = this.detectSpecializedTask(userInput);
-    if (fast) return fast;
-
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const semanticMatcher = require('../core/intent/semantic-matcher').default || require('../core/intent/semantic-matcher');
-      const task = await semanticMatcher.matchSpecializedModelAsync(userInput);
-      if (task) {
-        return {
-          task,
-          modelId: this.getSpecializedModel(task),
-          cleanInput: (userInput || '').trim(),
-          explicit: false,
-        };
-      }
-    } catch (_) {}
-
-    return null;
+    return classifySpecializedTaskAsync(userInput, (task) => this.getSpecializedModel(task));
   }
 
   upsertEndpoint(name: string, epConfig: any = {}) {
@@ -682,14 +434,7 @@ export class ModelManager {
   normalizeModelId(modelId?: string | null): string {
     if (!modelId || typeof modelId !== 'string') return this.activeModelId || this.defaultModelId;
     const clean = modelId.trim();
-    const aliasMap: Record<string, string> = {
-      'gemma4-26b': 'gemma-4-26b',
-      'gemma4-31b': 'gemma-4-31b',
-      'gemini-flash': 'gemini-3.8-flash',
-      'gemini-pro': 'gemini-3.1-pro',
-      'claude-sonnet': 'openrouter/claude-sonnet-5.5',
-    };
-    const mapped = aliasMap[clean.toLowerCase()] || clean;
+    const mapped = MODEL_ID_ALIAS_MAP[clean.toLowerCase()] || clean;
     if (this.models.has(mapped)) return mapped;
     return clean;
   }
