@@ -300,7 +300,7 @@ export class ContextBudgetManager {
       const cacheManager = require('../../infra/cache');
       options.cacheXml = cacheManager.buildXmlContext(session);
       if (typeof options.longTermMemoryXml === 'string' && options.longTermMemoryXml.length > 800) {
-        options.longTermMemoryXml = options.longTermMemoryXml.slice(0, 800) + '\n</long_term_memory>';
+        options.longTermMemoryXml = this._truncateLongTermMemoryXml(options.longTermMemoryXml, 800);
       }
       prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
       totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
@@ -394,7 +394,7 @@ export class ContextBudgetManager {
       const cacheManager = require('../../infra/cache');
       options.cacheXml = cacheManager.buildXmlContext(session);
       if (typeof options.longTermMemoryXml === 'string' && options.longTermMemoryXml.length > 800) {
-        options.longTermMemoryXml = options.longTermMemoryXml.slice(0, 800) + '\n</long_term_memory>';
+        options.longTermMemoryXml = this._truncateLongTermMemoryXml(options.longTermMemoryXml, 800);
       }
       prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
       totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
@@ -870,6 +870,48 @@ export class ContextBudgetManager {
       savedTokens,
       summary: newSummary,
     };
+  }
+
+  /**
+   * Level 3 압축 시 <long_term_memory> XML이 태그나 엔티티 중간에서 절단되지 않도록 안전하게 줄 단위로 축소합니다.
+   */
+  public _truncateLongTermMemoryXml(xml: string, maxChars: number = 800): string {
+    if (!xml || xml.length <= maxChars) return xml;
+    const itemMatches = xml.match(/<memory_item[\s\S]*?<\/memory_item>/gi);
+    if (itemMatches && itemMatches.length > 0) {
+      const kept: string[] = [];
+      let len = '<long_term_memory>\n'.length + '\n</long_term_memory>'.length;
+      for (const item of itemMatches) {
+        if (len + item.length + 1 > maxChars) break;
+        kept.push(item);
+        len += item.length + 1;
+      }
+      return `<long_term_memory>\n${kept.join('\n')}\n</long_term_memory>`;
+    }
+
+    const inner = xml
+      .replace(/^<long_term_memory[^>]*>\s*/i, '')
+      .replace(/\s*<\/long_term_memory>$/i, '');
+    const lines = inner.split('\n');
+    const keptLines: string[] = [];
+    const overhead = '<long_term_memory>\n'.length + '\n... (truncated)\n</long_term_memory>'.length;
+    const budget = Math.max(80, maxChars - overhead);
+    let currentLen = 0;
+
+    for (const line of lines) {
+      if (currentLen + line.length + 1 > budget) break;
+      keptLines.push(line);
+      currentLen += line.length + 1;
+    }
+
+    if (keptLines.length === 0 && lines.length > 0) {
+      let safeSlice = lines[0].slice(0, budget);
+      // XML 엔티티(&amp; 등)나 미완성 태그('<') 중간 절단 방지
+      safeSlice = safeSlice.replace(/&[a-zA-Z0-9#]*$/, '').replace(/<[^>]*$/, '');
+      keptLines.push(safeSlice);
+    }
+
+    return `<long_term_memory>\n${keptLines.join('\n')}\n... (truncated)\n</long_term_memory>`;
   }
 }
 

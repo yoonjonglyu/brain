@@ -12,6 +12,8 @@ import { TenantStore } from '../tenant/tenant-store';
 import { resolveAuthRequired, resolveServerToken, verifyAuth } from '../../middleware/auth';
 import type { WsClientMessage, WsServerMessage, JobEvent } from '../types';
 
+const MAX_WS_PAYLOAD_BYTES = 2 * 1024 * 1024; // 2MB per frame / buffer cap
+
 export class WsConnection extends EventEmitter {
   public socket: net.Socket;
   public id: string;
@@ -25,6 +27,12 @@ export class WsConnection extends EventEmitter {
     this.socket.on('data', (chunk) => this._handleData(chunk));
     this.socket.on('close', () => this.emit('close'));
     this.socket.on('error', (err) => this.emit('error', err));
+  }
+
+  public feedChunk(chunk: Buffer): void {
+    if (chunk && chunk.length > 0) {
+      this._handleData(chunk);
+    }
   }
 
   public send(msg: WsServerMessage): void {
@@ -51,6 +59,21 @@ export class WsConnection extends EventEmitter {
     }
   }
 
+  public closeWithCode(code: number, reason: string = ''): void {
+    const reasonBuf = Buffer.from(reason, 'utf8');
+    const payload = Buffer.alloc(2 + reasonBuf.length);
+    payload.writeUInt16BE(code, 0);
+    reasonBuf.copy(payload, 2);
+    const frame = this._encodeFrame(payload, 0x08);
+    if (!this.socket.destroyed) {
+      this.socket.write(frame);
+      this.socket.end(() => {
+        if (!this.socket.destroyed) this.socket.destroy();
+      });
+    }
+    this.buffer = Buffer.alloc(0);
+  }
+
   private _encodeFrame(payload: Buffer, opcode: number): Buffer {
     const len = payload.length;
     let header: Buffer;
@@ -75,6 +98,12 @@ export class WsConnection extends EventEmitter {
   }
 
   private _handleData(chunk: Buffer): void {
+    if (this.buffer.length + chunk.length > MAX_WS_PAYLOAD_BYTES * 2) {
+      this.emit('error', new Error('WebSocket buffer limit exceeded'));
+      this.closeWithCode(1009, 'Message too big');
+      return;
+    }
+
     this.buffer = Buffer.concat([this.buffer, chunk]);
 
     while (this.buffer.length >= 2) {
@@ -92,8 +121,20 @@ export class WsConnection extends EventEmitter {
         offset = 4;
       } else if (payloadLen === 127) {
         if (this.buffer.length < 10) break;
-        payloadLen = Number(this.buffer.readBigUInt64BE(2));
+        const bigLen = this.buffer.readBigUInt64BE(2);
+        if (bigLen > BigInt(MAX_WS_PAYLOAD_BYTES)) {
+          this.emit('error', new Error('WebSocket payload too large'));
+          this.closeWithCode(1009, 'Message too big');
+          return;
+        }
+        payloadLen = Number(bigLen);
         offset = 10;
+      }
+
+      if (payloadLen > MAX_WS_PAYLOAD_BYTES) {
+        this.emit('error', new Error('WebSocket payload too large'));
+        this.closeWithCode(1009, 'Message too big');
+        return;
       }
 
       let maskKey: Buffer | null = null;
@@ -245,6 +286,9 @@ export class AgentWebSocketGateway {
     conn.on('error', () => {
       // Abrupt socket reset/close is handled via 'close' event
     });
+    if (head && head.length > 0) {
+      conn.feedChunk(head);
+    }
     conn.on('close', () => {
       // Unsubscribe all listeners
       const unsubs = this.clientSubscriptions.get(conn.id);

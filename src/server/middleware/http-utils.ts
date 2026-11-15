@@ -5,6 +5,37 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 
+const LOCAL_ORIGIN_REGEX = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
+
+export function resolveCorsOrigin(reqOrigin?: string): string | null {
+  const configured = (process.env.BRAIN_CORS_ORIGIN || '').trim();
+  if (configured === '*') return '*';
+  if (configured) {
+    const allowedList = configured.split(',').map((s) => s.trim()).filter(Boolean);
+    if (reqOrigin && allowedList.includes(reqOrigin)) {
+      return reqOrigin;
+    }
+    return null;
+  }
+  if (reqOrigin && LOCAL_ORIGIN_REGEX.test(reqOrigin)) {
+    return reqOrigin;
+  }
+  return null;
+}
+
+export function applyCorsHeaders(req: http.IncomingMessage, res: http.ServerResponse): void {
+  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+  const allowedOrigin = resolveCorsOrigin(originHeader);
+  if (allowedOrigin) {
+    res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+    if (allowedOrigin !== '*') {
+      res.setHeader('Vary', 'Origin');
+    }
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, PUT, DELETE');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-brain-token, x-api-key');
+}
+
 export function sendJson(res: http.ServerResponse, statusCode: number, data: any): void {
   res.writeHead(statusCode, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(data));

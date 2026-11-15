@@ -8,6 +8,7 @@ import { AuthMiddleware } from './tenant/auth-middleware';
 import { JobQueue } from './queue/job-queue';
 import { JobWorkerPool } from './queue/job-worker';
 import { AgentTracer } from './telemetry/tracer';
+import { resolveCorsOrigin } from '../middleware/http-utils';
 import type { JobEvent, JobStatus } from './types';
 
 export class AgentBackendRouter {
@@ -173,12 +174,18 @@ export class AgentBackendRouter {
       }
 
       // Initialize SSE Headers
-      res.writeHead(200, {
+      const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+      const allowedOrigin = resolveCorsOrigin(originHeader);
+      const sseHeaders: Record<string, string> = {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache, no-transform',
         Connection: 'keep-alive',
-        'Access-Control-Allow-Origin': '*',
-      });
+      };
+      if (allowedOrigin) {
+        sseHeaders['Access-Control-Allow-Origin'] = allowedOrigin;
+        if (allowedOrigin !== '*') sseHeaders['Vary'] = 'Origin';
+      }
+      res.writeHead(200, sseHeaders);
 
       // Send initial state snapshot
       res.write(`data: ${JSON.stringify({ type: 'snapshot', job })}\n\n`);

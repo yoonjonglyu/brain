@@ -190,7 +190,7 @@ export class BrainEngine {
         });
       }
       const approvedTc = { ...toolCall, isApproved: true };
-      const { toolResult } = await this._executeTool(approvedTc, session);
+      const { toolResult } = await this._executeTool(approvedTc, session, state.iteration || 0);
 
       const summary = toolResult.summary || this._truncateForHistory(toolResult.output || toolResult.error || '');
       if (onProgress) {
@@ -256,7 +256,7 @@ export class BrainEngine {
       onProgress,
       modelOverride,
       {
-        executeTool: (tc, sess) => this._executeTool(tc, sess),
+        executeTool: (tc, sess, iter = 0) => this._executeTool(tc, sess, iter),
         isReadOnlyShellCommand: (cmd) => isReadOnlyShellCommand(cmd),
         formatOutput: (raw) => this._formatOutput(raw),
         truncateForHistory: (text: string, maxLen?: number) => this._truncateForHistory(text, maxLen),
@@ -267,7 +267,7 @@ export class BrainEngine {
   /**
    * 툴 실행 + 결과 반환
    */
-  async _executeTool(toolCall: any, session: Session | null = null): Promise<{ toolResult: any }> {
+  async _executeTool(toolCall: any, session: Session | null = null, iteration: number = 0): Promise<{ toolResult: any }> {
     const requestId = toolCall.request_id || uuidv4();
     const startTime = Date.now();
 
@@ -284,7 +284,7 @@ export class BrainEngine {
       const { defaultToolPipeline } = require('../middleware');
       const pipelineRes = await defaultToolPipeline.runBefore({
         session,
-        iteration: 0,
+        iteration,
         toolCall: { ...toolCall, args },
       });
 
@@ -393,84 +393,6 @@ export class BrainEngine {
         },
       };
     }
-  }
-
-  /**
-   * 소형 모델이 자주 혼동하는 스킬/함수 명칭을 올바른 대상으로 자동 교정합니다.
-   */
-  _redirectToolCall(skill: string, skillName: string, args: Record<string, any>): { skill: string; skillName: string; args: Record<string, any> } | null {
-    // 1. task -> shell
-    if (skill === 'task') {
-      if (skillName === 'getTaskStatusAsync' || skillName === 'getTaskOutputAsync' || skillName === 'killTaskAsync') {
-        return { skill: 'shell', skillName, args };
-      }
-      if (skillName === 'getStatusAsync' || skillName === 'queryTaskAsync') {
-        return { skill: 'task', skillName: 'getTaskAsync', args };
-      }
-    }
-
-    // 2. shell -> task
-    if (skill === 'shell') {
-      if (skillName === 'enqueueTaskAsync') {
-        return { skill: 'task', skillName: 'enqueueTaskAsync', args };
-      }
-      if (skillName === 'getTaskAsync') {
-        const id = args.taskId || args.id || '';
-        if (typeof id === 'string' && id.startsWith('task_')) {
-          return { skill: 'shell', skillName: 'getTaskStatusAsync', args: { taskId: id } };
-        }
-      }
-    }
-
-    // 3. file typos
-    if (skill === 'file') {
-      if (skillName === 'searchFilesAsync' || skillName === 'findAsync' || skillName === 'searchAsync') {
-        return { skill: 'file', skillName: 'findFilesAsync', args };
-      }
-      if (skillName === 'listDirAsync' || skillName === 'lsAsync') {
-        return { skill: 'file', skillName: 'readDirAsync', args };
-      }
-    }
-
-    return null;
-  }
-
-  /**
-   * 소형 모델(SLM)의 파라미터 오타 및 유사어를 정규화합니다.
-   */
-  _normalizeToolArgs(skill: string, skillName: string, rawArgs: Record<string, any>): Record<string, any> {
-    if (!rawArgs || typeof rawArgs !== 'object') return rawArgs;
-    const normalized = { ...rawArgs };
-
-    if (skill === 'file') {
-      if (skillName === 'readDirAsync' || skillName === 'findFilesAsync') {
-        const dirVal = normalized.dirPath || normalized.path || normalized.dir || normalized.directory || normalized.folder || normalized.targetPath || normalized.filePath;
-        if (dirVal !== undefined) normalized.dirPath = dirVal;
-        const patVal = normalized.pattern || normalized.query || normalized.search || normalized.keyword || normalized.name || normalized.glob;
-        if (patVal !== undefined) normalized.pattern = patVal;
-      } else if (skillName === 'readFileAsync' || skillName === 'writeFileAsync' || skillName === 'appendFileAsync') {
-        const fileVal = normalized.filePath || normalized.path || normalized.file || normalized.target || normalized.filename || normalized.targetPath;
-        if (fileVal !== undefined) normalized.filePath = fileVal;
-        const dataVal = normalized.data || normalized.content || normalized.text || normalized.body;
-        if (dataVal !== undefined) normalized.data = dataVal;
-      }
-    } else if (skill === 'shell') {
-      if (skillName === 'executeCommandAsync') {
-        const cmdVal = normalized.command || normalized.cmd || normalized.script || normalized.shell || normalized.input;
-        if (cmdVal !== undefined) normalized.command = cmdVal;
-      }
-    } else if (skill === 'editor') {
-      if (skillName === 'replaceInFileAsync') {
-        const fileVal = normalized.filePath || normalized.path || normalized.file;
-        if (fileVal !== undefined) normalized.filePath = fileVal;
-        const targetVal = normalized.target || normalized.find || normalized.oldText || normalized.search;
-        if (targetVal !== undefined) normalized.target = targetVal;
-        const replaceVal = normalized.replacement || normalized.replace || normalized.newText;
-        if (replaceVal !== undefined) normalized.replacement = replaceVal;
-      }
-    }
-
-    return normalized;
   }
 
   /**

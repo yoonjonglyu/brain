@@ -70,6 +70,13 @@ async function runTests() {
     assert.strictEqual(switchRes.json?.session?.profile?.profileId, 'chat');
     console.log('  ✅ POST /v1/sessions/:id/switch verified.');
 
+    // 5. Get Session History & Profile via API
+    const sessionGetRes = await makeRequest(testPort, '/v1/sessions/test-session');
+    assert.strictEqual(sessionGetRes.statusCode, 200);
+    assert.strictEqual(sessionGetRes.json?.profileId, 'chat');
+    assert.ok(Array.isArray(sessionGetRes.json?.history), 'Session history must be an array');
+    console.log('  ✅ GET /v1/sessions/:id verified.');
+
   } finally {
     server.stop();
   }

@@ -33,7 +33,7 @@ export class ResponseDispatcher {
     parsed: any,
     rawOutput: string,
     ctx: StepContext,
-    executeToolFn: (tc: any, session: any) => Promise<{ toolResult: any }>,
+    executeToolFn: (tc: any, session: any, iteration?: number) => Promise<{ toolResult: any }>,
     isReadOnlyShellCommandFn: (cmd: string) => boolean,
     truncateHistoryFn: (text: string) => string
   ): Promise<ActionDispatchResult> {
@@ -135,7 +135,7 @@ export class ResponseDispatcher {
     // 2. 병렬 실행 (Promise.all)
     const executed = await Promise.all(
       toolCalls.map(async (tc) => {
-        const execRes = await executeToolFn(tc, ctx.session);
+        const execRes = await executeToolFn(tc, ctx.session, ctx.iteration);
         return { tc, toolResult: execRes.toolResult };
       })
     );

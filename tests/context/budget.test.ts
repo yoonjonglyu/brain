@@ -100,6 +100,17 @@ async function runTests() {
   assert.ok(compactRes.compacted, 'compactSessionAsync should report compacted=true');
   console.log('  ✅ Rolling history compaction & compactSessionAsync verified.\n');
 
+  // L6 Test: Safe XML truncation for longTermMemoryXml
+  const sampleXml = `<long_term_memory>\n${Array.from({ length: 15 }, (_, i) => `<memory_item id="${i}">Item content ${i} with &amp; entity</memory_item>`).join('\n')}\n</long_term_memory>`;
+  const truncatedXml = budgetManager._truncateLongTermMemoryXml(sampleXml, 260);
+  assert.ok(truncatedXml.startsWith('<long_term_memory>'), 'Truncated XML must start cleanly');
+  assert.ok(truncatedXml.endsWith('</long_term_memory>'), 'Truncated XML must end cleanly');
+  const openCount = (truncatedXml.match(/<memory_item /g) || []).length;
+  const closeCount = (truncatedXml.match(/<\/memory_item>/g) || []).length;
+  assert.strictEqual(openCount, closeCount, 'No mid-tag <memory_item> truncation allowed');
+  assert.ok(openCount >= 1, 'At least one complete <memory_item> should remain');
+  console.log('  ✅ Safe long-term memory XML truncation verified.\n');
+
   console.log('🎉 ALL BUDGET COMPACTION TESTS PASSED CLEANLY!');
 }
 

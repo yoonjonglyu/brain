@@ -10,8 +10,6 @@ import PATHS from '../../infra/paths';
 import sandboxManager from '../../core/sandbox';
 import { resolvePythonCommand, validateScriptContent, buildScriptCommand } from '../../core/sandbox/drivers/host-jail-driver';
 
-const WORKSPACE_ROOT = pathGuard.getWorkspaceRoot();
-
 /**
  * 1. 워크스페이스 내 정밀 grep 코드 검색
  */
@@ -66,7 +64,7 @@ export async function grepSearchAsync(
           const lines = content.split('\n');
           for (let i = 0; i < lines.length; i++) {
             if (regex.test(lines[i])) {
-              const relPath = path.relative(WORKSPACE_ROOT, fullPath);
+              const relPath = path.relative(pathGuard.getWorkspaceRoot(), fullPath);
               matches.push({
                 file: relPath,
                 lineNumber: i + 1,
@@ -103,7 +101,7 @@ export async function replaceInFileAsync(
     throw new Error(`File not found: ${filePath}`);
   }
 
-  logger.info(`[EditorSkill] Patching file: ${path.relative(WORKSPACE_ROOT, fullPath)}`);
+  logger.info(`[EditorSkill] Patching file: ${path.relative(pathGuard.getWorkspaceRoot(), fullPath)}`);
   const original = fs.readFileSync(fullPath, 'utf8');
   const isCrlf = original.includes('\r\n');
   const normOriginal = original.replace(/\r\n/g, '\n');
@@ -200,7 +198,7 @@ export async function replaceInFileAsync(
 
   return {
     success: true,
-    filePath: path.relative(WORKSPACE_ROOT, fullPath),
+    filePath: path.relative(pathGuard.getWorkspaceRoot(), fullPath),
     matchType,
     fileSizeBytes: fs.statSync(fullPath).size,
     syntaxVerified: syntaxCheck.valid,
@@ -243,7 +241,7 @@ export async function replaceLinesAsync(
 
   return {
     success: true,
-    filePath: path.relative(WORKSPACE_ROOT, fullPath),
+    filePath: path.relative(pathGuard.getWorkspaceRoot(), fullPath),
     replacedLines: `${s}-${e}`,
     fileSizeBytes: fs.statSync(fullPath).size,
   };

@@ -6,7 +6,6 @@ import url from 'url';
 import runner from '../../core/engine/runner';
 import stateManager from '../../infra/state';
 import contextManager from '../../core/context/context';
-import budgetManager from '../../core/context/budget';
 import { resolveHistoryLimit } from '../../core/profile/profile-utils';
 import { sendJson, parseJsonBody } from '../middleware/http-utils';
 
@@ -17,6 +16,20 @@ export async function handleSessionRoutes(
   method: string,
   _parsedUrl: url.UrlWithParsedQuery
 ): Promise<boolean> {
+  // GET /v1/sessions/:id
+  const getMatch = pathname.match(/^\/v1\/sessions\/([^/]+)$/);
+  if (getMatch && method === 'GET') {
+    const sessionId = getMatch[1];
+    const session = stateManager.loadSession(sessionId);
+    sendJson(res, 200, {
+      success: true,
+      sessionId: session.sessionId,
+      profileId: session.profile?.profileId || 'developer',
+      history: session.history || [],
+      interrupted: session.interrupted || null,
+    });
+    return true;
+  }
   // POST /v1/sessions/:id/switch
   const switchMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/switch$/);
   if (switchMatch && method === 'POST') {
@@ -69,15 +82,9 @@ export async function handleSessionRoutes(
     }
 
     const WINDOW_SIZE = resolveHistoryLimit(session.profile);
-    budgetManager.compactSessionHistory(session, WINDOW_SIZE);
     const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
 
     const result = await runner.run(session, message, prevHistory);
-
-    // 세션 히스토리 저장
-    if (!session.history) session.history = [];
-    session.history.push({ input: message, output: result.output });
-    stateManager.saveSession(session);
 
     sendJson(res, 200, {
       success: true,

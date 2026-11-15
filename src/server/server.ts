@@ -12,7 +12,7 @@ import runner from '../core/engine/runner';
 import assistant from '../modules/tasks';
 import agentBackend from './agent-backend';
 import { resolveAuthRequired, resolveServerToken, verifyAuth } from './middleware/auth';
-import { sendJson, parseJsonBody, serveStaticFile } from './middleware/http-utils';
+import { sendJson, parseJsonBody, serveStaticFile, applyCorsHeaders } from './middleware/http-utils';
 import { handleSystemRoutes } from './routes/system-routes';
 import { handleAssistantRoutes } from './routes/assistant-routes';
 import { handleSessionRoutes } from './routes/session-routes';
@@ -95,10 +95,8 @@ export class BrainServer {
     const pathname = parsedUrl.pathname || '/';
     const method = (req.method || 'GET').toUpperCase();
 
-    // CORS Headers
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, PUT, DELETE');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-brain-token');
+    // CORS Headers (로컬호스트 기본 허용 + BRAIN_CORS_ORIGIN 화이트리스트)
+    applyCorsHeaders(req, res);
 
     if (method === 'OPTIONS') {
       res.writeHead(204);

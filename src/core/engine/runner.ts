@@ -104,8 +104,13 @@ export class BrainRunner {
           }
           const planStats = { apiCalls: 0, tokens: 0 };
           const planResult = await engine._runPlanMode(session, taskPrompt, history, planStats, onProgress);
+          if (!session.history) session.history = [];
+          session.history.push({ input: taskPrompt, output: planResult.output });
           this._autoReflectExperience(taskPrompt, planResult, session);
-          if (session.profile?.profileId) { if (!session.profileHistories) session.profileHistories = {}; session.profileHistories[session.profile.profileId] = [...session.history]; }
+          if (session.profile?.profileId) {
+            if (!session.profileHistories) session.profileHistories = {};
+            session.profileHistories[session.profile.profileId] = [...session.history];
+          }
           stateManager.saveSession(session);
           return planResult;
         }
@@ -125,16 +130,20 @@ export class BrainRunner {
 
     // 3. 슬라이딩 윈도우 히스토리 롤링 요약 및 과거 도구 관찰값 감쇠 (CLI, Telegram, Web, Worker 공통)
     const activeWindow = resolveHistoryLimit(session.profile);
-    budgetManager.compactSessionHistory(session, activeWindow);
     if (Array.isArray(history) && history.length > 1) {
       budgetManager.autoDecayObservations(history);
     }
 
     try {
       const result = await engine.run(session, userInput, history, onProgress);
+      if (!session.history) session.history = [];
+      session.history.push({ input: userInput, output: result.output });
       this._autoReflectExperience(userInput, result, session);
       budgetManager.compactSessionHistory(session, activeWindow);
-      if (session.profile?.profileId) { if (!session.profileHistories) session.profileHistories = {}; session.profileHistories[session.profile.profileId] = [...session.history]; }
+      if (session.profile?.profileId) {
+        if (!session.profileHistories) session.profileHistories = {};
+        session.profileHistories[session.profile.profileId] = [...session.history];
+      }
       stateManager.saveSession(session);
       return result;
     } catch (error: any) {
@@ -169,8 +178,17 @@ export class BrainRunner {
   async resume(session: Session, interruptId: string, approved: boolean, feedback: string = ''): Promise<EngineResult> {
     try {
       const result = await engine.resume(session, interruptId, approved, feedback);
+      if (!session.history) session.history = [];
+      session.history.push({
+        input: feedback || (approved ? '[HITL Approved]' : '[HITL Rejected]'),
+        output: result.output,
+      });
       if (approved) {
         this._autoReflectExperience(feedback || 'HITL Resume Task', result, session);
+      }
+      if (session.profile?.profileId) {
+        if (!session.profileHistories) session.profileHistories = {};
+        session.profileHistories[session.profile.profileId] = [...session.history];
       }
       stateManager.saveSession(session);
 

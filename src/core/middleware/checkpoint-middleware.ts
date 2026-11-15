@@ -16,6 +16,8 @@ const MUTATING_OPERATIONS = new Set([
   'patch.patchFileAsync',
 ]);
 
+const lastCheckpointTurns = new WeakMap<object, number>();
+
 export const checkpointMiddleware: ToolMiddleware = {
   name: 'checkpoint-middleware',
   order: 25, // Before tool execution (order: redirect is 10, normalize is 20)
@@ -40,10 +42,12 @@ export const checkpointMiddleware: ToolMiddleware = {
       const history = (session as any)?.history || [];
       const turnIndex = (session as any)?.turnIndex ?? history.length;
 
-      // 동일 턴 중복 생성 방지: 한 턴에서 첫 번째 뮤테이션 발생 직전에만 섀도우 스냅샷 생성
-      const lastTurn = (session as any)?._lastCheckpointTurn;
+      // 동일 턴 중복 생성 방지: 한 턴에서 첫 번째 뮤테이션 발생 직전에만 섀도우 스냅샷 생성 (WeakMap으로 세션 직렬화 오염 차단)
+      const lastTurn = session && typeof session === 'object' ? lastCheckpointTurns.get(session) : undefined;
       if (lastTurn !== turnIndex) {
-        (session as any)._lastCheckpointTurn = turnIndex;
+        if (session && typeof session === 'object') {
+          lastCheckpointTurns.set(session, turnIndex);
+        }
         await checkpointManager.createCheckpoint(
           cwd,
           sessionId,

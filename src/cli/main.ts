@@ -10,7 +10,6 @@ import FlagParser from '../core/utils/flag-parser';
 import type { Session, EngineResult } from 'types';
 
 import stateManager from '../infra/state';
-import budgetManager from '../core/context/budget';
 import PATHS from '../infra/paths';
 import ui from './ui';
 import handlers from './cli-handlers';
@@ -227,11 +226,6 @@ Subcommands:
           output: result.output,
           stats: result.stats,
         });
-        if (session) {
-          if (!session.history) session.history = [];
-          session.history.push({ input: promptText, output: result.output });
-          stateManager.saveSession(session);
-        }
         process.exit(0);
       } catch (err: any) {
         ui.stopSpinner();
@@ -318,10 +312,8 @@ Subcommands:
     } else {
       ui.startSpinner('Reasoning & processing...');
 
-      // 슬라이딩 윈도우 히스토리 (프로파일 설정에 따라 최대 윈도우 추출, 롤링 요약은 budgetManager가 수행)
+      // 슬라이딩 윈도우 히스토리 (프로파일 설정에 따라 최대 윈도우 추출)
       const WINDOW_SIZE = resolveHistoryLimit(ctx.session?.profile);
-
-      budgetManager.compactSessionHistory(ctx.session, WINDOW_SIZE);
 
       const prevHistory = (ctx.session?.history || [])
         .slice(-WINDOW_SIZE)
@@ -352,12 +344,6 @@ Subcommands:
         result = await runner.run(ctx.session!, input, prevHistory, onProgress);
       } finally {
         ui.stopSpinner();
-      }
-
-      // 히스토리에 flat 구조로 저장 (중첩 없음)
-      ctx.session?.history.push({ input, output: result.output });
-      if (ctx.session) {
-        stateManager.saveSession(ctx.session);
       }
 
       ui.printExecutionResult({

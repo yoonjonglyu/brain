@@ -36,7 +36,7 @@ export class AgentLoop {
     onProgress: ProgressCallback | null = null,
     modelOverride: string | null = null,
     helpers: {
-      executeTool: (tc: any, session: any) => Promise<{ toolResult: any }>;
+      executeTool: (tc: any, session: any, iteration?: number) => Promise<{ toolResult: any }>;
       isReadOnlyShellCommand: (cmd: string) => boolean;
       formatOutput: (text: string) => string;
       truncateForHistory: (text: string, maxLen?: number) => string;

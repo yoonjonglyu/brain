@@ -425,6 +425,23 @@ async function initDashboard() {
     }
 
     updateOnboardingBannerState(!!data.needsOnboarding);
+
+    // Restore session conversation history on page load
+    try {
+      const sessRes = await fetch(`/v1/sessions/${currentSessionId}`);
+      if (sessRes.ok) {
+        const sessData = await sessRes.json();
+        if (Array.isArray(sessData.history) && sessData.history.length > 0 && chatStream) {
+          for (const turn of sessData.history) {
+            if (turn.input) appendUserMessage(turn.input);
+            if (turn.output) appendAgentResponse(turn.output);
+          }
+        }
+        if (sessData.interrupted && sessData.interrupted.interruptId) {
+          triggerHitlModal(sessData.interrupted);
+        }
+      }
+    } catch (_) {}
   } catch (err) {
     console.warn('Dashboard init error:', err);
   }

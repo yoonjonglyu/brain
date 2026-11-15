@@ -491,16 +491,19 @@ export class AssistantEngine {
 
     try {
       let res: any;
+      let handledByRunner = false;
       if (task.noAgent || task.metadata?.no_agent) {
         res = await executeScriptTask(task);
       } else if (this.runner && typeof this.runner.run === 'function') {
         const prevHistory = (session.history || []).slice(-3);
         res = await this.runner.run(session, task.prompt, prevHistory);
+        handledByRunner = true;
       } else {
         try {
           const runnerModule = require('../../core/engine/runner');
           const prevHistory = (session.history || []).slice(-3);
           res = await runnerModule.run(session, task.prompt, prevHistory);
+          handledByRunner = true;
         } catch (runnerErr: any) {
           logger.warn(`[Assistant] Runner unavailable, using simulated execution: ${runnerErr.message}`);
           res = {
@@ -526,9 +529,11 @@ export class AssistantEngine {
         task.metadata.interruptPayload = res.interruptPayload;
       }
 
-      if (!session.history) session.history = [];
-      session.history.push({ input: task.prompt, output: res.output });
-      stateManager.saveSession(session);
+      if (!handledByRunner) {
+        if (!session.history) session.history = [];
+        session.history.push({ input: task.prompt, output: res.output });
+        stateManager.saveSession(session);
+      }
 
       const outputText = typeof res.output === 'string' ? res.output : '';
       const isExecutionFailure =

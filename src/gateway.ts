@@ -8,7 +8,6 @@ import runner from './core/engine/runner';
 import HarnessGateway from './gateway/index';
 import config from './infra/config';
 import stateManager from './infra/state';
-import budgetManager from './core/context/budget';
 import logger from './infra/log';
 import assistant from './modules/tasks';
 import PATHS from './infra/paths';
@@ -132,9 +131,8 @@ export async function main(): Promise<void> {
         const sessionId = `telegram-${chatId}`;
         const session = stateManager.loadSession(sessionId);
 
-        // 슬라이딩 윈도우 히스토리 추출 및 롤링 압축 (프로파일 설정에 따라 최대 윈도우 추출)
+        // 슬라이딩 윈도우 히스토리 추출 (프로파일 설정에 따라 최대 윈도우 추출)
         const WINDOW_SIZE = resolveHistoryLimit(session.profile);
-        budgetManager.compactSessionHistory(session, WINDOW_SIZE);
         const prevHistory = (session.history || [])
           .slice(-WINDOW_SIZE)
           .map((h: any, relIdx: number) => ({
@@ -144,11 +142,6 @@ export async function main(): Promise<void> {
           }));
 
         const result = await runner.run(session, input, prevHistory);
-
-        // 히스토리 저장 (flat v2.0 구조)
-        if (!session.history) session.history = [];
-        session.history.push({ input, output: result.output });
-        stateManager.saveSession(session);
 
         return result;
       },

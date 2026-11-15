@@ -215,8 +215,69 @@ async function run() {
     assert.strictEqual(wsAuthedRes.statusCode, 101, 'Authenticated WebSocket upgrade must succeed with 101 Switching Protocols');
     console.log('  ✅ Authenticated WebSocket upgrade verified with 101 Switching Protocols.');
 
+    // 11. CORS Origin Restriction (Blocks external origins, allows localhost)
+    console.log('\n▶ 11. Testing CORS Origin Restriction...');
+    const evilCorsRes = await request({
+      hostname: '127.0.0.1',
+      port: testPort,
+      path: '/v1/health',
+      method: 'GET',
+      headers: { Origin: 'https://evil-attacker.example' },
+    });
+    assert.strictEqual(evilCorsRes.headers['access-control-allow-origin'], undefined, 'Untrusted external origin must not receive ACAO header');
+    const localCorsRes = await request({
+      hostname: '127.0.0.1',
+      port: testPort,
+      path: '/v1/health',
+      method: 'GET',
+      headers: { Origin: 'http://localhost:3000' },
+    });
+    assert.strictEqual(localCorsRes.headers['access-control-allow-origin'], 'http://localhost:3000', 'Localhost origin should be allowed');
+    console.log('  ✅ CORS restricted to localhost origins cleanly.');
+
+    // 12. WebSocket Oversized Frame Protection (1009 Close)
+    console.log('\n▶ 12. Testing WebSocket Oversized Frame Protection...');
+    const wsOversizedClosed = await new Promise<boolean>((resolve) => {
+      const client = http.request({
+        hostname: '127.0.0.1',
+        port: testPort,
+        path: `/v1/agent/ws?token=${testToken}`,
+        headers: {
+          Connection: 'Upgrade',
+          Upgrade: 'websocket',
+          'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+          'Sec-WebSocket-Version': '13',
+        },
+      });
+      client.on('upgrade', (_res, socket) => {
+        let receivedClose1009 = false;
+        socket.on('data', (chunk: Buffer) => {
+          // RFC 6455 close frame: opcode 0x8 (0x88) + len + 2-byte BE code 1009 (0x03 0xF1)
+          if (chunk.length >= 4 && (chunk[0] & 0x0f) === 0x08 && chunk.readUInt16BE(2) === 1009) {
+            receivedClose1009 = true;
+          }
+        });
+        socket.on('end', () => { socket.destroy(); resolve(receivedClose1009); });
+        socket.on('close', () => resolve(receivedClose1009));
+        socket.on('error', () => resolve(true));
+        socket.resume();
+
+        // Send a masked 64-bit WebSocket header declaring 10MB payload
+        const header = Buffer.alloc(14);
+        header[0] = 0x81; // FIN + text
+        header[1] = 0x80 | 127; // Masked + 64-bit len
+        header.writeBigUInt64BE(BigInt(10 * 1024 * 1024), 2);
+        socket.write(header);
+        setTimeout(() => { socket.destroy(); resolve(false); }, 1500);
+      });
+      client.on('error', () => resolve(false));
+      client.end();
+    });
+    assert.strictEqual(wsOversizedClosed, true, 'Server must terminate connection when WebSocket frame exceeds 2MB cap');
+    console.log('  ✅ WebSocket oversized frame rejected cleanly (DoS blocked).');
+
     console.log('\n========================================================');
-    console.log('🎉 ALL SERVER REMOTE SECURITY TESTS PASSED (10/10)!');
+    console.log('🎉 ALL SERVER REMOTE SECURITY TESTS PASSED (12/12)!');
     console.log('========================================================\n');
   } finally {
     server.stop();
