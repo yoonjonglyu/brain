@@ -1,7 +1,8 @@
 import assert from 'assert';
-import { parseAgentXml } from '../../src/protocol/parser';
-import { buildToolFeedbackXml } from '../../src/protocol/builder';
-import { inspectDirectoryOverview } from '../../src/agent-tools/file';
+import { parseAgentXml } from '../../src/protocol/parser.js';
+import { validate } from '../../src/protocol/validator.js';
+import { buildToolFeedbackXml } from '../../src/protocol/builder.js';
+import { inspectDirectoryOverview } from '../../src/agent-tools/file/index.js';
 
 async function runTests() {
   console.log('🧪 Starting Parallel Tool Calling & Inspect Directory Tests...\n');
@@ -28,7 +29,10 @@ async function runTests() {
   assert.strictEqual(parsed.tool_calls[0].args.filePath, 'package.json');
   assert.strictEqual(parsed.tool_calls[1].args.filePath, 'tsconfig.json');
   assert.strictEqual(parsed.tool_call?.args.filePath, 'package.json', 'Should keep first tool call in tool_call for backward compat');
-  console.log('  ✅ Parsed 2 tool calls correctly.\n');
+  const validated = validate(xmlSample);
+  assert.strictEqual(validated.success, true);
+  assert.strictEqual(validated.data?.tool_calls?.length, 2, 'Zod validate() must preserve tool_calls array for parallel execution');
+  console.log('  ✅ Parsed & Zod-validated 2 tool calls correctly.\n');
 
   // Test 2: Build Tool Feedback with array of tool results
   console.log('▶ Test 2: Build batch tool feedback XML');

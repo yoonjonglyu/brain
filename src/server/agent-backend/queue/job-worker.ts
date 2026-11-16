@@ -1,14 +1,15 @@
 // src/server/agent-backend/queue/job-worker.ts
 // Worker Pool for Executing Asynchronous Agent Jobs with Streaming & HITL Handling
 
-import { JobQueue } from './job-queue';
-import { TenantStore } from '../tenant/tenant-store';
-import runner from '../../../core/engine/runner';
-import stateManager from '../../../infra/state';
-import budgetManager from '../../../core/context/budget';
-import logger from '../../../infra/log';
-import { resolveHistoryLimit } from '../../../modules/character';
-import type { AgentJob } from '../types';
+import { JobQueue } from './job-queue.js';
+import { TenantStore } from '../tenant/tenant-store.js';
+import runner from '../../../core/engine/runner.js';
+import stateManager from '../../../infra/state/index.js';
+import budgetManager from '../../../core/context/budget.js';
+import config from '../../../infra/config/index.js';
+import logger from '../../../infra/log/index.js';
+import { resolveHistoryLimit } from '../../../modules/character/index.js';
+import type { AgentJob } from '../types.js';
 
 export class JobWorkerPool {
   private static instance: JobWorkerPool | null = null;
@@ -23,15 +24,17 @@ export class JobWorkerPool {
   private queue: JobQueue;
   private tenantStore: TenantStore;
   private maxConcurrent: number;
+  private pollIntervalMs: number;
   private runningJobs: Set<string> = new Set();
   private isProcessing: boolean = false;
   private isStopped: boolean = false;
   private pollInterval: NodeJS.Timeout | null = null;
 
-  constructor(queue?: JobQueue, tenantStore?: TenantStore, maxConcurrent: number = 5) {
+  constructor(queue?: JobQueue, tenantStore?: TenantStore, maxConcurrent?: number) {
     this.queue = queue || JobQueue.getInstance();
     this.tenantStore = tenantStore || TenantStore.getInstance();
-    this.maxConcurrent = maxConcurrent;
+    this.maxConcurrent = maxConcurrent ?? config.get('agentBackend.maxConcurrentJobs', 5);
+    this.pollIntervalMs = config.get('agentBackend.pollIntervalMs', 2000);
 
     this.queue.on('job:enqueued', () => {
       this.triggerProcessing();
@@ -42,7 +45,7 @@ export class JobWorkerPool {
     this.isStopped = false;
     this.pollInterval = setInterval(() => {
       this.triggerProcessing();
-    }, 2000);
+    }, this.pollIntervalMs);
     this.triggerProcessing();
   }
 
@@ -75,7 +78,16 @@ export class JobWorkerPool {
     }
   }
 
+  private _isCancelledInStore(jobId: string): boolean {
+    const latest = this.queue.getJob(jobId);
+    return !latest || latest.status === 'cancelled';
+  }
+
   private async executeJob(job: AgentJob): Promise<void> {
+    if (this._isCancelledInStore(job.id)) {
+      return;
+    }
+
     const now = new Date().toISOString();
     job.status = 'running';
     job.startedAt = now;
@@ -100,7 +112,7 @@ export class JobWorkerPool {
 
       // Progress listener emitting fine-grained real-time events
       const onProgress = (event: any) => {
-        if (!event) return;
+        if (!event || this._isCancelledInStore(job.id)) return;
         const ts = new Date().toISOString();
 
         if (event.type === 'thinking' || event.thought) {
@@ -132,6 +144,12 @@ export class JobWorkerPool {
       // Execute through standard BrainRunner
       const result = await runner.run(session, job.prompt, prevHistory, onProgress);
       stateManager.saveSession(session);
+
+      // 실행 도중 cancelJob() 호출 시 취소 상태를 보존하여 완료/인터럽트 덮어쓰기 경합 방지
+      if (this._isCancelledInStore(job.id)) {
+        logger.info(`[JobWorkerPool] Job ${job.id} was cancelled during execution; preserving cancelled state.`);
+        return;
+      }
 
       if (result.interrupted) {
         // HITL Tier 4 Approval requested
@@ -177,6 +195,10 @@ export class JobWorkerPool {
         finishedAt,
       });
     } catch (err: any) {
+      if (this._isCancelledInStore(job.id)) {
+        logger.info(`[JobWorkerPool] Cancelled job ${job.id} exited with error ignored: ${err.message}`);
+        return;
+      }
       logger.error(`[JobWorkerPool] Error executing job ${job.id}: ${err.message}`, { error: err });
       const finishedAt = new Date().toISOString();
       job.status = 'failed';
@@ -197,6 +219,9 @@ export class JobWorkerPool {
   public async approveJob(jobId: string, interruptId: string): Promise<boolean> {
     const job = this.queue.getJob(jobId);
     if (!job || job.status !== 'awaiting_approval') return false;
+    if (interruptId && interruptId !== 'default' && job.interrupt?.interruptId && job.interrupt.interruptId !== interruptId) {
+      return false;
+    }
 
     try {
       const session = stateManager.loadSession(job.sessionId);
@@ -218,6 +243,9 @@ export class JobWorkerPool {
   public async rejectJob(jobId: string, interruptId: string, reason: string = 'User rejected action'): Promise<boolean> {
     const job = this.queue.getJob(jobId);
     if (!job || job.status !== 'awaiting_approval') return false;
+    if (interruptId && interruptId !== 'default' && job.interrupt?.interruptId && job.interrupt.interruptId !== interruptId) {
+      return false;
+    }
 
     try {
       const session = stateManager.loadSession(job.sessionId);

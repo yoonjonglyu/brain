@@ -3,11 +3,11 @@
 
 import fs from 'fs';
 import path from 'path';
-import skillLoader from '../../core/skills/skill-loader';
-import skillInstaller, { SkillScope } from '../../core/skills/skill-installer';
-import PATHS from '../../infra/paths';
-import sandboxManager from '../../core/sandbox';
-import { validateScriptContent, buildScriptCommand } from '../../core/sandbox/drivers/host-jail-driver';
+import skillLoader from '../../core/skills/skill-loader.js';
+import skillInstaller, { SkillScope } from '../../core/skills/skill-installer.js';
+import PATHS from '../../infra/paths.js';
+import sandboxManager from '../../core/sandbox/index.js';
+import { validateScriptContent, buildScriptCommand } from '../../core/sandbox/drivers/host-jail-driver.js';
 
 const ALLOWED_SKILL_SCRIPT_EXTS = new Set(['.py', '.js', '.ts', '.sh', '.ps1']);
 
@@ -360,14 +360,3 @@ export default {
   writeSkillScriptAsync,
   runSkillScriptAsync,
 };
-module.exports = {
-  createSkillAsync,
-  updateSkillAsync,
-  getSkillAsync,
-  listSkillsAsync,
-  installSkillAsync,
-  removeSkillAsync,
-  writeSkillScriptAsync,
-  runSkillScriptAsync,
-};
-

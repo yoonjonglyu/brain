@@ -4,16 +4,16 @@
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';
-import { DataManager, formatBytes } from '../../src/infra/data-manager';
-import { ProactiveSensorHub } from '../../src/modules/tasks/proactive-sensor';
-import runner from '../../src/core/engine/runner';
-import systemSkill from '../../src/agent-tools/system';
-import stateManager from '../../src/infra/state';
+import { DataManager, formatBytes } from '../../src/infra/data-manager.js';
+import { ProactiveSensorHub } from '../../src/modules/tasks/proactive-sensor.js';
+import runner from '../../src/core/engine/runner.js';
+import systemSkill from '../../src/agent-tools/system/index.js';
+import stateManager from '../../src/infra/state/index.js';
 
 async function runTests() {
   console.log('🧪 [Test Suite] Starting Data & Log Management & Proactive Sensor Verification...\n');
 
-  const tempDir = path.join(__dirname, '../..', '.brain', 'scratch', 'test_data_sensor');
+  const tempDir = path.join(import.meta.dirname, '../..', '.brain', 'scratch', 'test_data_sensor');
   if (fs.existsSync(tempDir)) fs.rmSync(tempDir, { recursive: true, force: true });
   fs.mkdirSync(tempDir, { recursive: true });
 

@@ -42,4 +42,3 @@ export interface CoreToolFunction {
   parameters: CoreToolParameters;
   handler?: (...args: any[]) => Promise<any> | any;
 }
-

@@ -3,8 +3,8 @@
 
 import { EventEmitter } from 'events';
 import crypto from 'crypto';
-import { JobStore } from './job-store';
-import type { AgentJob, JobStatus, JobEvent } from '../types';
+import { JobStore } from './job-store.js';
+import type { AgentJob, JobStatus, JobEvent } from '../types.js';
 
 export class JobQueue extends EventEmitter {
   private static instance: JobQueue | null = null;
@@ -118,4 +118,3 @@ export class JobQueue extends EventEmitter {
 }
 
 export default JobQueue;
-

@@ -2,10 +2,16 @@
 
 import fs from 'fs';
 import path from 'path';
-import logger from '../infra/log';
-import commandRegistry from '../commands';
-import { defaultToolPipeline } from '../core/middleware';
-import type { PluginManifest } from './manifest';
+import { pathToFileURL } from 'url';
+import logger from '../infra/log/index.js';
+import commandRegistry from '../commands/index.js';
+import { defaultToolPipeline } from '../core/middleware/index.js';
+import agentTools, {
+  kernelToolRegistry,
+  registerToolModule,
+  unregisterToolModule,
+} from '../agent-tools/index.js';
+import type { PluginManifest } from './manifest.js';
 
 export class PluginLoader {
   private _loadedPlugins = new Map<string, PluginManifest>();
@@ -14,6 +20,7 @@ export class PluginLoader {
     if (!fs.existsSync(pluginDir)) return null;
 
     const manifestPath = path.join(pluginDir, 'plugin.json');
+    const skillManifestPath = path.join(pluginDir, 'skill.json');
     const entryPathTs = path.join(pluginDir, 'index.ts');
     const entryPathJs = path.join(pluginDir, 'index.js');
 
@@ -27,22 +34,49 @@ export class PluginLoader {
       }
     }
 
-    let codeExport: any = {};
-    if (fs.existsSync(entryPathTs) || fs.existsSync(entryPathJs)) {
+    let skillJsonData: any = null;
+    if (fs.existsSync(skillManifestPath)) {
       try {
-        const mod = require(pluginDir);
-        codeExport = mod.default || mod;
+        skillJsonData = JSON.parse(fs.readFileSync(skillManifestPath, 'utf8'));
       } catch (err: any) {
-        logger.error(`[PluginLoader] Failed to require plugin at ${pluginDir}: ${err.message}`);
+        logger.error(`[PluginLoader] Invalid skill.json in ${pluginDir}: ${err.message}`);
+        return null;
       }
     }
 
+    let codeExport: any = {};
+    if (fs.existsSync(entryPathTs) || fs.existsSync(entryPathJs)) {
+      try {
+        const entryFile = fs.existsSync(entryPathTs) ? entryPathTs : entryPathJs;
+        const mod = await import(pathToFileURL(entryFile).href);
+        codeExport = mod.default || mod;
+      } catch (err: any) {
+        logger.error(`[PluginLoader] Failed to import plugin at ${pluginDir}: ${err.message}`);
+      }
+    }
+
+    let tools = Array.isArray(codeExport.tools) ? codeExport.tools : [];
+    if (tools.length === 0 && skillJsonData && Array.isArray(skillJsonData.functions)) {
+      const execTarget = codeExport.execute || codeExport;
+      tools = [
+        {
+          name: skillJsonData.name || manifestData.name || path.basename(pluginDir),
+          version: skillJsonData.version || manifestData.version || '1.0.0',
+          description: skillJsonData.description || manifestData.description || '',
+          category: skillJsonData.category || 'plugin',
+          invocationMode: skillJsonData.invocationMode || codeExport.invocationMode,
+          functions: skillJsonData.functions,
+          execute: execTarget,
+        },
+      ];
+    }
+
     const plugin: PluginManifest = {
-      name: manifestData.name || codeExport.name || path.basename(pluginDir),
-      version: manifestData.version || codeExport.version || '1.0.0',
-      description: manifestData.description || codeExport.description || '',
+      name: manifestData.name || codeExport.name || skillJsonData?.name || path.basename(pluginDir),
+      version: manifestData.version || codeExport.version || skillJsonData?.version || '1.0.0',
+      description: manifestData.description || codeExport.description || skillJsonData?.description || '',
       commands: codeExport.commands || [],
-      tools: codeExport.tools || [],
+      tools,
       middlewares: codeExport.middlewares || [],
       onLoad: codeExport.onLoad,
       onUnload: codeExport.onUnload,
@@ -53,7 +87,7 @@ export class PluginLoader {
 
   async loadFromNpmPackage(packageName: string): Promise<PluginManifest | null> {
     try {
-      const mod = require(packageName);
+      const mod = await import(packageName);
       const plugin: PluginManifest = mod.default || mod;
       if (!plugin.name) plugin.name = packageName;
       return this.registerPlugin(plugin);
@@ -71,16 +105,38 @@ export class PluginLoader {
       }
     }
 
-    // 2. Middleware 등록
+    // 2. Agent Tools 등록 (agentTools 파사드 & kernelToolRegistry 동기 등록)
+    if (Array.isArray(plugin.tools)) {
+      for (const tool of plugin.tools) {
+        if (!tool || !tool.name || !tool.execute) continue;
+        registerToolModule({
+          name: tool.name,
+          manifest: {
+            name: tool.name,
+            version: tool.version || plugin.version,
+            description: tool.description || '',
+            category: tool.category || 'plugin',
+            invocationMode: tool.invocationMode || 'object',
+            functions: tool.functions || [],
+          },
+          execute: tool.execute,
+          aliases: tool.aliases,
+          argAliases: tool.argAliases,
+          invocationMode: tool.invocationMode || 'object',
+        });
+      }
+    }
+
+    // 3. Middleware 등록
     if (Array.isArray(plugin.middlewares)) {
       for (const mw of plugin.middlewares) {
         defaultToolPipeline.use(mw);
       }
     }
 
-    // 3. Lifecycle hook
+    // 4. Lifecycle hook
     if (typeof plugin.onLoad === 'function') {
-      await plugin.onLoad({ commandRegistry, defaultToolPipeline });
+      await plugin.onLoad({ commandRegistry, defaultToolPipeline, agentTools, kernelToolRegistry });
     }
 
     this._loadedPlugins.set(plugin.name, plugin);
@@ -102,8 +158,16 @@ export class PluginLoader {
       }
     }
 
+    if (Array.isArray(plugin.tools)) {
+      for (const tool of plugin.tools) {
+        if (tool?.name) {
+          unregisterToolModule(tool.name);
+        }
+      }
+    }
+
     if (typeof plugin.onUnload === 'function') {
-      await plugin.onUnload({ commandRegistry, defaultToolPipeline });
+      await plugin.onUnload({ commandRegistry, defaultToolPipeline, agentTools, kernelToolRegistry });
     }
 
     this._loadedPlugins.delete(pluginName);
@@ -113,4 +177,3 @@ export class PluginLoader {
 
 export const pluginLoader = new PluginLoader();
 export default pluginLoader;
-

@@ -1,0 +1,305 @@
+// src/models/providers/base.ts
+// Unified Model Provider Contract, Shared Timeout/Retry Execution & OpenAI-Compatible Base
+
+import OpenAI from 'openai';
+import config from '../../infra/config/index.js';
+import logger from '../../infra/log/index.js';
+import { resolveModelCapabilities, type ModelCapabilities } from '../capabilities.js';
+
+export interface ProviderTokens {
+  prompt: number;
+  completion: number;
+  total: number;
+  cached?: number;
+}
+
+export interface ProviderOptions {
+  system?: string;
+  config?: Record<string, any>;
+  signal?: AbortSignal | null;
+}
+
+export interface ProviderResponse {
+  text: string;
+  modelId: string;
+  metrics: {
+    durationMs: number;
+    tokens: ProviderTokens;
+  };
+}
+
+export type ProviderStreamChunkCallback = (chunk: string) => void;
+
+export interface ModelProvider {
+  modelName: string;
+  temperature: number;
+  capabilities: ModelCapabilities;
+  generate(prompt: string, options?: ProviderOptions): Promise<ProviderResponse>;
+  generateStream?(
+    prompt: string,
+    options?: ProviderOptions,
+    onChunk?: ProviderStreamChunkCallback | null
+  ): Promise<ProviderResponse>;
+}
+
+/**
+ * Capability 기반 타임아웃과 외부 AbortSignal을 단일 AbortController로 결합합니다.
+ */
+export function createAbortTimeoutContext(
+  timeoutMs: number,
+  externalSignal?: AbortSignal | null
+): { signal: AbortSignal; cleanup: () => void } {
+  const abortCtrl = new AbortController();
+  const safeTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 30000;
+  const timer = setTimeout(() => {
+    abortCtrl.abort(new Error(`Inference timed out after ${safeTimeout}ms`));
+  }, safeTimeout);
+
+  const onExternalAbort = () => {
+    abortCtrl.abort((externalSignal as any)?.reason || new Error('Aborted by caller'));
+  };
+
+  if (externalSignal && typeof externalSignal.addEventListener === 'function') {
+    if (externalSignal.aborted) {
+      onExternalAbort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  return {
+    signal: abortCtrl.signal,
+    cleanup: () => {
+      clearTimeout(timer);
+      if (externalSignal && typeof externalSignal.removeEventListener === 'function') {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+    },
+  };
+}
+
+export function isTemporaryProviderError(err: any): boolean {
+  const msg = String(err?.message || err || '');
+  return (
+    msg.includes('500') ||
+    msg.includes('502') ||
+    msg.includes('503') ||
+    msg.includes('404') ||
+    msg.includes('429') ||
+    msg.includes('abort') ||
+    msg.includes('timed out') ||
+    msg.includes('timeout') ||
+    msg.includes('fetch failed') ||
+    msg.includes('ECONNRESET') ||
+    msg.includes('Unavailable') ||
+    msg.includes('ResourceExhausted') ||
+    msg.includes('InternalServerError') ||
+    msg.includes('overloaded')
+  );
+}
+
+export function recordProviderMetrics(tokens: ProviderTokens, durationMs: number): void {
+  logger.recordMetrics('tokens', tokens);
+  logger.recordMetrics('turn_duration', durationMs);
+}
+
+/**
+ * Capability 기반 maxRetries, timeoutMs, 일시 오류 백오프 재시도를 통합 수행합니다.
+ */
+export async function executeWithRetry<T>(
+  label: string,
+  capabilities: ModelCapabilities,
+  options: ProviderOptions,
+  executor: (ctx: { attempt: number; signal: AbortSignal; isExternalAbort: () => boolean }) => Promise<T>,
+  onError?: (err: any, attempt: number, maxRetries: number) => 'retry' | void
+): Promise<T> {
+  let lastError: any = null;
+  const maxRetries = Math.max(0, Number(capabilities.maxRetries ?? 1));
+  const customTimeoutMs = Number(options.config?.timeoutMs || capabilities.timeoutMs);
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const timeoutCtx = createAbortTimeoutContext(customTimeoutMs, options.signal);
+    const isExternalAbort = () => Boolean(options.signal?.aborted);
+    try {
+      const result = await executor({ attempt, signal: timeoutCtx.signal, isExternalAbort });
+      timeoutCtx.cleanup();
+      return result;
+    } catch (err: any) {
+      timeoutCtx.cleanup();
+      lastError = err;
+
+      if (isExternalAbort()) {
+        throw err;
+      }
+
+      if (onError) {
+        const decision = onError(err, attempt, maxRetries);
+        if (decision === 'retry' && attempt < maxRetries) {
+          continue;
+        }
+      }
+
+      if (isTemporaryProviderError(err) && attempt < maxRetries) {
+        const backoffMs = (attempt + 1) * 600;
+        const msg = String(err?.message || err);
+        logger.warn(
+          `[${label}] Temporary error [${msg.substring(0, 80)}] on attempt ${attempt + 1}/${maxRetries}. Backing off ${backoffMs}ms...`
+        );
+        await new Promise((r) => setTimeout(r, backoffMs));
+        continue;
+      }
+
+      throw err;
+    }
+  }
+
+  throw lastError;
+}
+
+export interface OpenAICompatibleDefaults {
+  providerLabel: string;
+  apiKeyConfigKey?: string;
+  apiKeyEnvVar?: string;
+  baseURLConfigKey?: string;
+  baseURLEnvVar?: string;
+  defaultBaseURL?: string;
+}
+
+/**
+ * OpenAI 호환 엔드포인트(OpenAI, OpenRouter, Ollama, NVIDIA NIM 등) 공통 구현체
+ */
+export class OpenAICompatibleProvider implements ModelProvider {
+  public ai: OpenAI;
+  public apiKey: string;
+  public baseURL?: string;
+  public modelName: string;
+  public temperature: number;
+  public capabilities: ModelCapabilities;
+  protected providerLabel: string;
+
+  constructor(_config: Record<string, any>, defaults: OpenAICompatibleDefaults = { providerLabel: 'OpenAIProvider' }) {
+    this.providerLabel = defaults.providerLabel;
+
+    const apiKey =
+      _config.apiKey ||
+      (defaults.apiKeyConfigKey ? config.get(defaults.apiKeyConfigKey) : undefined) ||
+      (defaults.apiKeyEnvVar ? process.env[defaults.apiKeyEnvVar] : undefined) ||
+      'EMPTY';
+
+    const baseURL =
+      _config.baseURL ||
+      (defaults.baseURLConfigKey ? config.get(defaults.baseURLConfigKey) : undefined) ||
+      (defaults.baseURLEnvVar ? process.env[defaults.baseURLEnvVar] : undefined) ||
+      defaults.defaultBaseURL;
+
+    this.apiKey = apiKey;
+    this.baseURL = baseURL;
+    this.capabilities = resolveModelCapabilities(_config);
+
+    this.ai = new OpenAI({
+      apiKey,
+      baseURL: baseURL || undefined,
+      timeout: this.capabilities.timeoutMs,
+      maxRetries: 0,
+    });
+
+    this.modelName = _config.modelName;
+    this.temperature = _config.temperature ?? 0.7;
+  }
+
+  private buildMessages(prompt: string, system?: string): OpenAI.ChatCompletionMessageParam[] {
+    const messages: OpenAI.ChatCompletionMessageParam[] = [];
+    if (system && this.capabilities.supportsSystemInstruction) {
+      messages.push({ role: 'system', content: system });
+      messages.push({ role: 'user', content: prompt });
+    } else if (system) {
+      messages.push({ role: 'user', content: `${system}\n\n${prompt}` });
+    } else {
+      messages.push({ role: 'user', content: prompt });
+    }
+    return messages;
+  }
+
+  async generate(prompt: string, options: ProviderOptions = {}): Promise<ProviderResponse> {
+    const { system = '', config: customConfig = {} } = options;
+    const startTime = Date.now();
+    const { timeoutMs: _ignoredTimeout, ...sdkConfig } = customConfig;
+
+    return executeWithRetry(this.providerLabel, this.capabilities, options, async ({ signal }) => {
+      const response = await this.ai.chat.completions.create(
+        {
+          model: this.modelName,
+          messages: this.buildMessages(prompt, system),
+          temperature: this.temperature,
+          ...sdkConfig,
+        },
+        { signal }
+      );
+
+      const text = response.choices[0]?.message?.content || '';
+      const durationMs = Date.now() - startTime;
+      const usage = response.usage || ({} as any);
+      const tokens: ProviderTokens = {
+        prompt: usage.prompt_tokens || 0,
+        completion: usage.completion_tokens || 0,
+        total: usage.total_tokens || 0,
+      };
+
+      recordProviderMetrics(tokens, durationMs);
+      return {
+        text,
+        modelId: this.modelName,
+        metrics: { durationMs, tokens },
+      };
+    });
+  }
+
+  async generateStream(
+    prompt: string,
+    options: ProviderOptions = {},
+    onChunk: ProviderStreamChunkCallback | null = null
+  ): Promise<ProviderResponse> {
+    const { system = '', config: customConfig = {} } = options;
+    const startTime = Date.now();
+    const { timeoutMs: _ignoredTimeout, ...sdkConfig } = customConfig;
+
+    return executeWithRetry(this.providerLabel, this.capabilities, options, async ({ signal }) => {
+      const stream = (await this.ai.chat.completions.create(
+        {
+          model: this.modelName,
+          messages: this.buildMessages(prompt, system),
+          temperature: this.temperature,
+          ...sdkConfig,
+          stream: true,
+        } as any,
+        { signal }
+      )) as unknown as AsyncIterable<any>;
+
+      let fullText = '';
+      let tokens: ProviderTokens = { prompt: 0, completion: 0, total: 0 };
+
+      for await (const chunk of stream) {
+        const delta = chunk?.choices?.[0]?.delta?.content || '';
+        if (delta) {
+          fullText += delta;
+          if (typeof onChunk === 'function') onChunk(delta);
+        }
+        if (chunk?.usage) {
+          tokens = {
+            prompt: chunk.usage.prompt_tokens || tokens.prompt,
+            completion: chunk.usage.completion_tokens || tokens.completion,
+            total: chunk.usage.total_tokens || tokens.total,
+          };
+        }
+      }
+
+      const durationMs = Date.now() - startTime;
+      recordProviderMetrics(tokens, durationMs);
+      return {
+        text: fullText,
+        modelId: this.modelName,
+        metrics: { durationMs, tokens },
+      };
+    });
+  }
+}

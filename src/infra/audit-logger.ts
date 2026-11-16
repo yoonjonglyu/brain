@@ -2,9 +2,9 @@
 // SQLite WAL Immutable Audit Trail for Gateway, RBAC & HITL Decisions
 
 import path from 'path';
-import PATHS from './paths';
-import logger from './log';
-import { createSqliteDatabase, safeCloseDatabase, type SqliteDatabase } from './sqlite';
+import PATHS from './paths.js';
+import logger from './log/index.js';
+import { createSqliteDatabase, safeCloseDatabase, type SqliteDatabase } from './sqlite.js';
 
 export interface AuditEventInput {
   platform: string;

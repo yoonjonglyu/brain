@@ -1,11 +1,11 @@
 // src/modules/tasks/cron-scheduler.ts
 // Encapsulates cron job scheduling, recurrence evaluation, and catch-up recovery.
 
-import { isValidCron, getNextCronOccurrence, resolveCronTimezone } from '../../infra/cron-utils';
-import { validateLifecycleSafety } from './lifecycle-guard';
-import logger from '../../infra/log';
-import type { TaskStore } from './task-store';
-import type { AssistantTask, ScheduleCronOptions, EnqueueTaskOptions } from './assistant';
+import { isValidCron, getNextCronOccurrence, resolveCronTimezone } from '../../infra/cron-utils.js';
+import { validateLifecycleSafety } from './lifecycle-guard.js';
+import logger from '../../infra/log/index.js';
+import type { TaskStore } from './task-store.js';
+import type { AssistantTask, ScheduleCronOptions, EnqueueTaskOptions } from './assistant.js';
 
 export interface CronSchedulerContext {
   store: TaskStore;
@@ -207,4 +207,3 @@ export class CronScheduler {
     return await this.context.executeTask(task);
   }
 }
-

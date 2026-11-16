@@ -3,11 +3,16 @@
 
 import http from 'http';
 import url from 'url';
-import config from '../../infra/config';
-import runner from '../../core/engine/runner';
-import modelManager from '../../models';
-import assistant from '../../modules/tasks';
-import { sendJson, parseJsonBody } from '../middleware/http-utils';
+import config from '../../infra/config/index.js';
+import runner from '../../core/engine/runner.js';
+import modelManager from '../../models/index.js';
+import assistant from '../../modules/tasks/index.js';
+import { projectOrchestrator } from '../../modules/tasks/index.js';
+import domainLib from '../../core/memory/domain-library.js';
+import spec from '../../core/engine/harness2-spec.js';
+import GateStore from '../../gateway/gateStore.js';
+import PATHS from '../../infra/paths.js';
+import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 
 export async function handleSystemRoutes(
   req: http.IncomingMessage,
@@ -187,8 +192,6 @@ export async function handleSystemRoutes(
 
   // GET /v1/harness2/status
   if (pathname === '/v1/harness2/status' && method === 'GET') {
-    const domainLib = require('../../core/memory/domain-library').default || require('../../core/memory/domain-library');
-    const spec = require('../../core/engine/harness2-spec').default || require('../../core/engine/harness2-spec');
     sendJson(res, 200, {
       success: true,
       components: spec.SUPPORTED_COMPONENTS,
@@ -200,8 +203,7 @@ export async function handleSystemRoutes(
 
   // GET /v1/harness2/domains
   if (pathname === '/v1/harness2/domains' && method === 'GET') {
-    const domainLib = require('../../core/memory/domain-library').default || require('../../core/memory/domain-library');
-    const domains = Array.from((domainLib.cache?.entries() || []) as [string, any][]).map(([name, data]) => ({
+    const domains = (Array.from(domainLib.cache?.entries() || []) as [string, any][]).map(([name, data]) => ({
       name,
       lessonsCount: (data.lessons || []).length,
       description: data.description || '',
@@ -212,7 +214,6 @@ export async function handleSystemRoutes(
 
   // GET /v1/harness2/guidance
   if (pathname === '/v1/harness2/guidance' && method === 'GET') {
-    const domainLib = require('../../core/memory/domain-library').default || require('../../core/memory/domain-library');
     const domain = (parsedUrl.query?.domain as string) || 'general';
     const guidance = domainLib.getDomainGuidance(domain, 20);
     sendJson(res, 200, { success: true, domain, guidance });
@@ -221,7 +222,6 @@ export async function handleSystemRoutes(
 
   // POST /v1/harness2/reflect
   if (pathname === '/v1/harness2/reflect' && method === 'POST') {
-    const domainLib = require('../../core/memory/domain-library').default || require('../../core/memory/domain-library');
     const body = await parseJsonBody(req);
     const lesson = domainLib.reflect({
       taskPrompt: body.taskPrompt || body.lesson || '',
@@ -235,14 +235,13 @@ export async function handleSystemRoutes(
 
   // POST /v1/projects/decompose
   if (pathname === '/v1/projects/decompose' && method === 'POST') {
-    const { projectOrchestrator } = require('../../modules/tasks');
     const body = await parseJsonBody(req);
     if (!body.goal) {
       sendJson(res, 400, { error: 'Field "goal" is required' });
       return true;
     }
     const plan = projectOrchestrator.decomposeProject(body.goal, {
-      profileId: body.profileId || 'game-developer',
+      profileId: body.profileId || config.get('default.profile', 'developer'),
       autoEnqueue: body.autoEnqueue !== false,
     });
     sendJson(res, 201, { success: true, plan });
@@ -251,9 +250,6 @@ export async function handleSystemRoutes(
 
   // GET /v1/gateway/status
   if (pathname === '/v1/gateway/status' && method === 'GET') {
-    const GateStoreMod = require('../../gateway/gateStore');
-    const GateStore = GateStoreMod.GateStore || GateStoreMod.default || GateStoreMod;
-    const PATHS = require('../../infra/paths').default || require('../../infra/paths');
     let gatesSummary = { total: 0, pending: 0 };
     try {
       const store = typeof GateStore.getSharedInstance === 'function'
@@ -285,9 +281,6 @@ export async function handleSystemRoutes(
 
   // GET /v1/gateway/gates
   if (pathname === '/v1/gateway/gates' && method === 'GET') {
-    const GateStoreMod = require('../../gateway/gateStore');
-    const GateStore = GateStoreMod.GateStore || GateStoreMod.default || GateStoreMod;
-    const PATHS = require('../../infra/paths').default || require('../../infra/paths');
     const store = typeof GateStore.getSharedInstance === 'function'
       ? GateStore.getSharedInstance(PATHS.gateway)
       : new GateStore({ dataDir: PATHS.gateway });
@@ -301,4 +294,3 @@ export async function handleSystemRoutes(
 
   return false;
 }
-

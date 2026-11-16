@@ -136,7 +136,7 @@
         "type": "object",
         "properties": {
           "query": { "type": "string" },
-          "significance": { "type": "string", "enum": ["milestone", "reflective", "anecdote"] },
+          "significance": { "type": "string", "enum": ["milestone", "general", "reflective", "anecdote"] },
           "limit": { "type": "number" }
         }
       }

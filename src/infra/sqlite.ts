@@ -4,7 +4,7 @@
 import path from 'path';
 import fs from 'fs';
 import Database from 'better-sqlite3';
-import logger from './log';
+import logger from './log/index.js';
 
 export interface SqliteOptions {
   wal?: boolean; // default: true
@@ -63,4 +63,3 @@ export function safeCloseDatabase(
     }
   }
 }
-

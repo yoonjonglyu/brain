@@ -5,14 +5,14 @@ import assert from 'assert';
 import path from 'path';
 import fs from 'fs';
 import http from 'http';
-import { TenantStore } from '../../src/server/agent-backend/tenant/tenant-store';
-import { AuthMiddleware } from '../../src/server/agent-backend/tenant/auth-middleware';
-import { JobStore } from '../../src/server/agent-backend/queue/job-store';
-import { JobQueue } from '../../src/server/agent-backend/queue/job-queue';
-import { AgentTracer } from '../../src/server/agent-backend/telemetry/tracer';
-import { BrainServer } from '../../src/server/server';
+import { TenantStore } from '../../src/server/agent-backend/tenant/tenant-store.js';
+import { AuthMiddleware } from '../../src/server/agent-backend/tenant/auth-middleware.js';
+import { JobStore } from '../../src/server/agent-backend/queue/job-store.js';
+import { JobQueue } from '../../src/server/agent-backend/queue/job-queue.js';
+import { AgentTracer } from '../../src/server/agent-backend/telemetry/tracer.js';
+import { BrainServer } from '../../src/server/server.js';
 
-const PROJECT_ROOT = path.resolve(__dirname, '../..');
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 const SANDBOX_DIR = path.resolve(PROJECT_ROOT, '.brain', 'scratch', `test_backend_${Date.now()}`);
 fs.mkdirSync(SANDBOX_DIR, { recursive: true });
 process.env.BRAIN_DATA_DIR = SANDBOX_DIR;
@@ -326,7 +326,7 @@ async function run() {
     assert(!deletedCheck, 'Custom env variable should be removed after DELETE');
 
     // 5.4 CLI /env slash commands
-    const cliHandlers = (await import('../../src/cli/cli-handlers')).default;
+    const cliHandlers = (await import('../../src/cli/cli-handlers.js')).default;
     const envListOut = await cliHandlers.handleCommand('/env list', {});
     assert(envListOut.message.includes('Brain .env 환경변수 통합 현황'));
     const envSetOut = await cliHandlers.handleCommand('/env set CLI_TEST_VAR cli_val_99', {});
@@ -337,6 +337,112 @@ async function run() {
     assert.strictEqual(process.env.CLI_TEST_VAR, undefined);
 
     console.log('   ✅ .env Setup & Onboarding Procedure (Web & CLI) passed');
+
+    // ── 6. Step 7 Regression Guards (413 Cap, Cancel Race, HITL interruptId, Webhook Deliver) ──
+    console.log('▶️ 6. Testing Step 7 Regression Guards...');
+
+    // 6.1 Oversized (>2MB) JSON payload on POST /v1/agent/jobs returns HTTP 413
+    const oversizeRes = await makeRequest(
+      {
+        hostname: '127.0.0.1',
+        port: testPort,
+        path: '/v1/agent/jobs',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      },
+      { prompt: 'X'.repeat(2 * 1024 * 1024 + 2048), profileId: 'developer' }
+    );
+    assert.strictEqual(oversizeRes.status, 413, `Expected 413 for >2MB payload, got ${oversizeRes.status}`);
+
+    // 6.2 Inbound webhook trigger creates task with deliver string contract ("platform:channelId")
+    const webhookStoreMod = await import('../../src/modules/webhooks/webhook-store.js');
+    const assistantMod = await import('../../src/modules/tasks/index.js');
+    const webhookStoreInst = webhookStoreMod.default;
+    const assistantInst = assistantMod.default;
+    webhookStoreInst.registerWebhook({
+      id: 'step7-deliver-hook',
+      name: 'Step 7 Deliver Check',
+      secret: 'step7-wh-secret',
+      targetPlatform: 'telegram',
+      targetChannelId: '-100888999',
+      promptTemplate: 'Hook payload: {{payload}}',
+    });
+    const hookRes = await makeRequest(
+      {
+        hostname: '127.0.0.1',
+        port: testPort,
+        path: '/v1/hooks/step7-deliver-hook',
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-brain-webhook-secret': 'step7-wh-secret',
+        },
+      },
+      { event: 'deploy', ok: true }
+    );
+    assert.strictEqual(hookRes.status, 202, `Expected 202 from webhook trigger, got ${hookRes.status}`);
+    assert(hookRes.data.taskId, 'Webhook trigger should return taskId');
+    const enqueuedHookTask = assistantInst.getTask(hookRes.data.taskId);
+    assert(enqueuedHookTask, 'Webhook task should exist in TaskAssistant');
+    assert.strictEqual(enqueuedHookTask.deliver, 'telegram:-100888999');
+    assert.strictEqual(hookRes.data.hookId, 'step7-deliver-hook');
+    webhookStoreInst.deleteWebhook('step7-deliver-hook');
+    webhookStoreInst.close();
+
+    // 6.3 JobWorkerPool.executeJob() preserves cancelled status on mid-flight cancel & skips quota debit
+    const { JobWorkerPool } = await import('../../src/server/agent-backend/queue/job-worker.js');
+    const runnerMod = await import('../../src/core/engine/runner.js');
+    const runnerInst = runnerMod.default as any;
+    const quotaBefore = tenantStore.getTenant(customTenant.tenantId)!.quotas.usedTokens;
+    const workerPool = new JobWorkerPool(jobQueue, tenantStore, 2);
+    workerPool.stop();
+    const raceJob = jobQueue.enqueueJob({
+      tenantId: customTenant.tenantId,
+      sessionId: 'sess_step7_race',
+      prompt: 'Run long job then cancel mid-flight',
+      profileId: 'developer',
+    });
+    const origRunnerRun = runnerInst.run;
+    try {
+      runnerInst.run = async () => {
+        jobQueue.cancelJob(raceJob.id, 'Cancelled mid-flight by user');
+        return { output: 'late result that must not overwrite cancelled', stats: { tokens: 777, apiCalls: 1 } };
+      };
+      await (workerPool as any).executeJob(raceJob);
+    } finally {
+      runnerInst.run = origRunnerRun;
+    }
+    const postRaceJob = jobQueue.getJob(raceJob.id);
+    assert.strictEqual(postRaceJob?.status, 'cancelled', 'Mid-flight cancelled job must remain cancelled');
+    assert.strictEqual(
+      tenantStore.getTenant(customTenant.tenantId)!.quotas.usedTokens,
+      quotaBefore,
+      'Cancelled job must not debit tenant token quotas'
+    );
+
+    // 6.4 JobWorkerPool.approveJob / rejectJob rejects mismatched interruptId
+    const hitlJob = jobQueue.enqueueJob({
+      tenantId: customTenant.tenantId,
+      sessionId: 'sess_step7_hitl',
+      prompt: 'Requires confirmation',
+      profileId: 'developer',
+    });
+    hitlJob.status = 'awaiting_approval';
+    hitlJob.interrupt = {
+      interruptId: 'int_expected_abc',
+      payload: {},
+      output: 'Approve shell action?',
+      requiresConfirmation: true,
+      timestamp: new Date().toISOString(),
+    };
+    jobQueue.updateJob(hitlJob);
+    assert.strictEqual(await workerPool.approveJob(hitlJob.id, 'int_wrong_xyz'), false);
+    assert.strictEqual(await workerPool.rejectJob(hitlJob.id, 'int_wrong_xyz', 'bad id'), false);
+    assert.strictEqual(jobQueue.getJob(hitlJob.id)?.status, 'awaiting_approval');
+    assert.strictEqual(await workerPool.approveJob(hitlJob.id, 'int_expected_abc'), true);
+    assert.strictEqual(jobQueue.getJob(hitlJob.id)?.status, 'queued');
+
+    console.log('   ✅ Step 7 Regression Guards passed');
   } finally {
     brainServer.stop();
     tenantStore.close();

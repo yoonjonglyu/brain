@@ -3,7 +3,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import pathGuard from '../../guards/path-guard';
+import pathGuard from '../../guards/path-guard.js';
 
 /**
  * 프로젝트 루트 외부 접근(Path Traversal)을 차단하고 안전한 절대 경로를 반환합니다.
@@ -379,5 +379,3 @@ const fileSkill = {
 };
 
 export default fileSkill;
-module.exports = fileSkill;
-

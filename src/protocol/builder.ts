@@ -2,7 +2,7 @@
 // Brain Agent XML Protocol v2.0.0 — XML 빌드 전담 모듈
 // 하네스가 모델에게 보내는 모든 XML 구조물의 단일 소스
 
-import { escapeXml, safeCDATA } from './parser';
+import { escapeXml, safeCDATA } from './parser.js';
 
 export interface PlanStepInput {
   id: string | number;
@@ -307,7 +307,4 @@ const defaultBuilder = {
   buildVerificationRequestXml,
 };
 
-(defaultBuilder as any).default = defaultBuilder;
 export default defaultBuilder;
-module.exports = defaultBuilder;
-

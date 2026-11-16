@@ -1,7 +1,7 @@
 // src/kernel/contracts/middleware.ts
 
-import type { Session } from '../../../types';
-import type { ToolCallParsed, ToolResultParsed } from '../../protocol/parser';
+import type { Session } from 'types';
+import type { ToolCallParsed, ToolResultParsed } from '../../protocol/parser.js';
 
 export interface ToolCallContext {
   session: Session;
@@ -23,4 +23,3 @@ export interface ToolMiddleware {
   beforeExecute?(ctx: ToolCallContext): Promise<MiddlewareAction | null | void>;
   afterExecute?(ctx: ToolCallContext, result: any): Promise<any>;
 }
-

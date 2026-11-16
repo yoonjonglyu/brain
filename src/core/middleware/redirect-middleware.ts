@@ -1,6 +1,6 @@
 // src/core/middleware/redirect-middleware.ts
 
-import type { ToolMiddleware, ToolCallContext, MiddlewareAction } from '../../kernel/contracts/middleware';
+import type { ToolMiddleware, ToolCallContext, MiddlewareAction } from '../../kernel/contracts/middleware.js';
 
 export const redirectMiddleware: ToolMiddleware = {
   name: 'alias-redirect',
@@ -128,4 +128,3 @@ export const redirectMiddleware: ToolMiddleware = {
 };
 
 export default redirectMiddleware;
-

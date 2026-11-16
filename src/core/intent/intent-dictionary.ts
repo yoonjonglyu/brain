@@ -4,17 +4,17 @@
 import path from 'path';
 import fs from 'fs';
 import Database from 'better-sqlite3';
-import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite';
-import PATHS from '../../infra/paths';
-import logger from '../../infra/log';
+import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite.js';
+import PATHS from '../../infra/paths.js';
+import logger from '../../infra/log/index.js';
 import type {
   DictionaryCategory,
   DictionaryEntry,
   MatchResult,
   MultiMatchResult,
   SemanticLearnResult,
-} from './types';
-import { INITIAL_INTENT_SEEDS } from '../seeds';
+} from './types.js';
+import { INITIAL_INTENT_SEEDS } from '../seeds/index.js';
 
 const INITIAL_SEEDS = INITIAL_INTENT_SEEDS;
 
@@ -285,9 +285,5 @@ export class IntentDictionary {
 }
 
 export const intentDictionary = new IntentDictionary();
-(intentDictionary as any).default = intentDictionary;
-(intentDictionary as any).IntentDictionary = IntentDictionary;
 
 export default intentDictionary;
-module.exports = intentDictionary;
-

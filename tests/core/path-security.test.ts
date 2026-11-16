@@ -1,16 +1,14 @@
 // scripts/test_path_security.js
 // OS 시스템 폴더 접근 차단 및 작업 드라이브 허용 정책 E2E 검증 테스트
 
-'use strict';
-
-const assert = require('assert');
-const path = require('path');
-const pathGuard = require('../../src/guards/path-guard');
-const fileSkill = require('../../src/agent-tools/file');
-const editorSkill = require('../../src/agent-tools/editor');
-const shellSkill = require('../../src/agent-tools/shell');
-const systemSkill = require('../../src/agent-tools/system');
-const engine = require('../../src/core/engine/engine');
+import assert from 'assert';
+import path from 'path';
+import pathGuard from '../../src/guards/path-guard.js';
+import fileSkill from '../../src/agent-tools/file/index.js';
+import editorSkill from '../../src/agent-tools/editor/index.js';
+import shellSkill from '../../src/agent-tools/shell/index.js';
+import systemSkill from '../../src/agent-tools/system/index.js';
+import engine from '../../src/core/engine/engine.js';
 
 async function testPathGuardUnit() {
   console.log('\n--- 1. Testing OS System Directory Protection & Cross-Drive Workspaces ---');

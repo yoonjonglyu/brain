@@ -6,17 +6,18 @@ import http from 'http';
 import path from 'path';
 import url from 'url';
 
-import config from '../infra/config';
-import logger from '../infra/log';
-import runner from '../core/engine/runner';
-import assistant from '../modules/tasks';
-import agentBackend from './agent-backend';
-import { resolveAuthRequired, resolveServerToken, verifyAuth } from './middleware/auth';
-import { sendJson, parseJsonBody, serveStaticFile, applyCorsHeaders } from './middleware/http-utils';
-import { handleSystemRoutes } from './routes/system-routes';
-import { handleAssistantRoutes } from './routes/assistant-routes';
-import { handleSessionRoutes } from './routes/session-routes';
-import { handlePublicWebhookTrigger, handleWebhookAdminRoutes } from './routes/webhook-routes';
+import config from '../infra/config/index.js';
+import { isMainModule } from '../infra/paths.js';
+import logger from '../infra/log/index.js';
+import runner from '../core/engine/runner.js';
+import assistant from '../modules/tasks/index.js';
+import agentBackend from './agent-backend/index.js';
+import { resolveAuthRequired, resolveServerToken, verifyAuth } from './middleware/auth.js';
+import { sendJson, parseJsonBody, serveStaticFile, applyCorsHeaders } from './middleware/http-utils.js';
+import { handleSystemRoutes } from './routes/system-routes.js';
+import { handleAssistantRoutes } from './routes/assistant-routes.js';
+import { handleSessionRoutes } from './routes/session-routes.js';
+import { handlePublicWebhookTrigger, handleWebhookAdminRoutes } from './routes/webhook-routes.js';
 
 export class BrainServer {
   public port: number;
@@ -31,7 +32,7 @@ export class BrainServer {
       ? port
       : Number(process.env.PORT) || config.get('server.port', 3199) || 3000;
     this.host = host || process.env.BRAIN_HOST || config.get('server.host', '0.0.0.0');
-    this.staticDir = path.join(__dirname, 'web');
+    this.staticDir = path.join(import.meta.dirname, 'web');
     this.server = null;
     this.authRequired = resolveAuthRequired();
     this.serverToken = resolveServerToken();
@@ -143,8 +144,19 @@ export class BrainServer {
       // ── 2. 정적 Web Dashboard 라우트 ───────────────────────────────────────
       serveStaticFile(res, this.staticDir, pathname);
     } catch (err: any) {
-      logger.error(`[BrainServer] Request error: ${err.message}`, { error: err });
-      this.sendJson(res, 500, { error: err.message });
+      const msg = String(err?.message || 'Internal Server Error');
+      const status =
+        msg.includes('Payload Too Large') || msg.includes('payload too large')
+          ? 413
+          : msg.includes('Invalid Content-Type')
+            ? 415
+            : msg.includes('Invalid JSON')
+              ? 400
+              : 500;
+      if (status >= 500) {
+        logger.error(`[BrainServer] Request error: ${msg}`, { error: err });
+      }
+      this.sendJson(res, status, { error: msg });
     }
   }
 
@@ -194,7 +206,7 @@ export class BrainServer {
   }
 }
 
-if (require.main === module) {
+if (isMainModule(import.meta.filename)) {
   const server = new BrainServer();
   server.start().catch((err) => {
     console.error('Failed to start server:', err);
@@ -203,6 +215,3 @@ if (require.main === module) {
 }
 
 export default BrainServer;
-module.exports = BrainServer;
-module.exports.BrainServer = BrainServer;
-module.exports.default = BrainServer;

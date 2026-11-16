@@ -69,7 +69,8 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "idOrName": { "type": "string", "description": "Cronjob ID or name" }
+          "idOrName": { "type": "string", "description": "Cronjob ID or name" },
+          "reason": { "type": "string", "description": "Optional reason for pausing the cronjob" }
         },
         "required": ["idOrName"]
       }

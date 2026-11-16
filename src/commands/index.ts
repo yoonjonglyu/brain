@@ -1,20 +1,20 @@
 // src/commands/index.ts
 
-import { commandRegistry } from './registry';
-import { workspaceCommand } from './workspace';
-import { compactCommand } from './compact';
-import { setupHandler, envHandler, configHandler, clearHandler, helpHandler, initHandler } from './system';
-import { doctorHandler } from './doctor';
-import { keyHandler, modelHandler, pipelineHandler, specializeHandler } from './model';
-import { profileHandler, statusHandler, planHandler, sceneHandler, personaHandler, rewindHandler, sessionHandler } from './session';
-import { approveHandler, tasksHandler, taskHandler, briefingHandler, cronHandler, goalHandler } from './task';
-import { memoryHandler, rememberHandler, forgetHandler, chronicleHandler } from './memory';
-import { skillsHandler } from './skill';
-import { logsHandler, harness2Handler, gateHandler } from './gateway';
-import { sandboxHandler } from './sandbox';
-import { budgetHandler } from './budget';
-import { mcpHandler } from './mcp';
-import { recipeHandler } from './recipe';
+import { commandRegistry } from './registry.js';
+import { workspaceCommand } from './workspace.js';
+import { compactCommand } from './compact.js';
+import { setupHandler, envHandler, configHandler, clearHandler, helpHandler, initHandler } from './system.js';
+import { doctorHandler } from './doctor.js';
+import { keyHandler, modelHandler, pipelineHandler, specializeHandler } from './model.js';
+import { profileHandler, statusHandler, planHandler, sceneHandler, personaHandler, rewindHandler, sessionHandler } from './session.js';
+import { approveHandler, tasksHandler, taskHandler, briefingHandler, cronHandler, goalHandler } from './task.js';
+import { memoryHandler, rememberHandler, forgetHandler, chronicleHandler } from './memory.js';
+import { skillsHandler } from './skill.js';
+import { logsHandler, harness2Handler, gateHandler } from './gateway.js';
+import { sandboxHandler } from './sandbox.js';
+import { budgetHandler } from './budget.js';
+import { mcpHandler } from './mcp.js';
+import { recipeHandler } from './recipe.js';
 
 // Register built-in commands into CommandRegistry
 const builtInCommands = [
@@ -62,19 +62,19 @@ for (const cmd of builtInCommands) {
   commandRegistry.register(cmd, true);
 }
 
-export * from './types';
-export * from './registry';
-export * from './workspace';
-export * from './compact';
-export * from './system';
-export * from './model';
-export * from './session';
-export * from './task';
-export * from './memory';
-export * from './skill';
-export * from './gateway';
-export * from './sandbox';
-export * from './budget';
-export * from './mcp';
-export * from './recipe';
+export * from './types.js';
+export * from './registry.js';
+export * from './workspace.js';
+export * from './compact.js';
+export * from './system.js';
+export * from './model.js';
+export * from './session.js';
+export * from './task.js';
+export * from './memory.js';
+export * from './skill.js';
+export * from './gateway.js';
+export * from './sandbox.js';
+export * from './budget.js';
+export * from './mcp.js';
+export * from './recipe.js';
 export default commandRegistry;

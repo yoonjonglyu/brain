@@ -2,9 +2,10 @@
 // Google Research Harness² Architecture: Task-Level Recursion
 // Propose - Probe - Compose (PPC) Contrastive Refinement Engine
 
-import logger from '../../infra/log';
-import HarnessSpec, { HarnessSpecData } from './harness2-spec';
-import domainLibrary, { DomainLibrary } from '../memory/domain-library';
+import logger from '../../infra/log/index.js';
+import configManager from '../../infra/config/index.js';
+import HarnessSpec, { HarnessSpecData } from './harness2-spec.js';
+import domainLibrary, { DomainLibrary } from '../memory/domain-library.js';
 import type { Session, EngineResult } from 'types';
 
 export interface ProposeResult {
@@ -27,10 +28,13 @@ export class Harness2Loop {
   public recursionDepth: number;
   public domainLibrary: DomainLibrary;
 
-  constructor(options: { recursionDepth?: number } = {}) {
-    this.recursionDepth = options.recursionDepth || 1; // k=1 (단일 스텝 기본)
+  constructor(options: { recursionDepth?: number; probeTimeoutMs?: number } = {}) {
+    const cfgDepth = (configManager as any)?.get ? (configManager as any).get('harness.recursionDepth', 1) : 1;
+    this.recursionDepth = options.recursionDepth ?? cfgDepth ?? 1; // k=1 (단일 스텝 기본)
     this.domainLibrary = domainLibrary;
+    this.probeTimeoutMs = options.probeTimeoutMs ?? ((configManager as any)?.get ? (configManager as any).get('harness.probeTimeoutMs', 2500) : 2500);
   }
+  public probeTimeoutMs: number;
 
   /**
    * 1. Propose: 베이스 하네스로부터 Invariant(불변) 및 Domain(도메인 특화) 후보 하네스를 도출합니다.
@@ -86,8 +90,7 @@ export class Harness2Loop {
   async probeAsync(candidate: HarnessSpec, taskPrompt: string): Promise<ProbeResult> {
     let modelMgr: any = null;
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const mod = require('../../models');
+      const mod = await import('../../models/index.js');
       modelMgr = mod.default || mod;
     } catch (_) {}
 
@@ -110,18 +113,24 @@ export class Harness2Loop {
           `  "evidence": "1 concise sentence explaining fitness or contrastive advantage"\n` +
           `}`;
 
-        const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Probe timeout (offline fallback)')), 2500)
-        );
+        let probeTimer: NodeJS.Timeout | null = null;
+        const timeoutPromise = new Promise((_, reject) => {
+          probeTimer = setTimeout(() => reject(new Error('Probe timeout (offline fallback)')), this.probeTimeoutMs);
+        });
 
-        const res = await Promise.race([
-          modelMgr.generate(prompt, {
-            system: 'You are the Harness² Candidate Probe Evaluator.',
-            config: { temperature: 0.1 },
-            modelOverride: verifierModel,
-          }),
-          timeoutPromise,
-        ]);
+        let res: any;
+        try {
+          res = await Promise.race([
+            modelMgr.generate(prompt, {
+              system: 'You are the Harness² Candidate Probe Evaluator.',
+              config: { temperature: 0.1 },
+              modelOverride: verifierModel,
+            }),
+            timeoutPromise,
+          ]);
+        } finally {
+          if (probeTimer) clearTimeout(probeTimer);
+        }
 
         const rawText = String(res?.text || res || '').trim();
         let parsed: any = null;
@@ -304,8 +313,5 @@ export class Harness2Loop {
 }
 
 const defaultHarnessLoop = new Harness2Loop();
-(defaultHarnessLoop as any).default = defaultHarnessLoop;
-(defaultHarnessLoop as any).Harness2Loop = Harness2Loop;
 (defaultHarnessLoop as any).harness2Loop = defaultHarnessLoop;
 export default defaultHarnessLoop;
-module.exports = defaultHarnessLoop;

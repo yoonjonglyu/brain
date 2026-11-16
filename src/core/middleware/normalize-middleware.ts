@@ -1,6 +1,6 @@
 // src/core/middleware/normalize-middleware.ts
 
-import type { ToolMiddleware, ToolCallContext, MiddlewareAction } from '../../kernel/contracts/middleware';
+import type { ToolMiddleware, ToolCallContext, MiddlewareAction } from '../../kernel/contracts/middleware.js';
 
 export const normalizeMiddleware: ToolMiddleware = {
   name: 'arg-normalizer',
@@ -47,4 +47,3 @@ export const normalizeMiddleware: ToolMiddleware = {
 };
 
 export default normalizeMiddleware;
-

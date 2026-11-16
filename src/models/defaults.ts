@@ -18,4 +18,3 @@ export const DEFAULT_SPECIALIZED_MODELS = {
 };
 
 export const DEFAULT_SAFETY_FALLBACK_CHAIN = ['gemini-3.8-flash', 'gemma-4-31b'];
-

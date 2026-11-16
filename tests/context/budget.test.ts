@@ -2,7 +2,8 @@
 // Context Budget Manager & Multi-Level Compaction Verification
 
 import assert from 'assert';
-import budgetManager from '../../src/core/context/budget';
+import budgetManager from '../../src/core/context/budget.js';
+import promptBook from '../../src/prompts/index.js';
 
 async function runTests() {
   console.log('🧪 [Test Suite] Starting Context Budget Manager & Compaction Tests...\n');
@@ -110,6 +111,39 @@ async function runTests() {
   assert.strictEqual(openCount, closeCount, 'No mid-tag <memory_item> truncation allowed');
   assert.ok(openCount >= 1, 'At least one complete <memory_item> should remain');
   console.log('  ✅ Safe long-term memory XML truncation verified.\n');
+
+  // L7 Test: Option A Non-Destructive enforceBudget & enforceBudgetAsync
+  console.log('▶ Test 2.2: Non-Destructive enforceBudget / enforceBudgetAsync (Option A)');
+  const origSession: any = {
+    sessionId: 'non-destructive-budget-test',
+    context: {
+      role: 'developer',
+      template: 'code-edit',
+      layer: { chat_summary: 'original summary' },
+      cache: {
+        taskGoal: 'keep original state',
+        findings: { 'a.ts': 'detail a', 'b.ts': 'detail b', 'c.ts': 'detail c', 'd.ts': 'detail d' },
+        processedAssets: ['a.ts', 'b.ts'],
+      },
+    },
+  };
+  const callerHistory = [
+    { turn: 1, input: 'Step 1 ' + 'X'.repeat(500), output: 'Out 1 ' + 'Y'.repeat(500) },
+    { turn: 2, input: 'Step 2 ' + 'Z'.repeat(500), output: 'Out 2 ' + 'W'.repeat(500) },
+  ];
+  const callerOptions: any = { history: callerHistory, softBudget: 100 };
+
+  const syncRes = budgetManager.enforceBudget(origSession, promptBook, 'developer', 'code-edit', 'Run compaction check', callerOptions);
+  assert.strictEqual(syncRes.compacted, true, 'Sync enforceBudget must compact under tiny softBudget');
+  assert.strictEqual(callerHistory.length, 2, 'Caller history array must NOT be cleared or mutated by enforceBudget');
+  assert.strictEqual(Object.keys(origSession.context.cache.findings).length, 4, 'Caller session cache.findings must NOT be evicted');
+  assert.strictEqual(origSession.context.layer.chat_summary, 'original summary', 'Caller session chat_summary must NOT be overwritten');
+
+  const asyncRes = await budgetManager.enforceBudgetAsync(origSession, promptBook, 'developer', 'code-edit', 'Run async compaction check', callerOptions);
+  assert.strictEqual(asyncRes.compacted, true, 'Async enforceBudgetAsync must compact under tiny softBudget');
+  assert.strictEqual(callerHistory.length, 2, 'Caller history array must remain intact after enforceBudgetAsync');
+  assert.strictEqual(Object.keys(origSession.context.cache.findings).length, 4, 'Caller session cache.findings must remain intact');
+  console.log('  ✅ Non-destructive prompt compaction (sync & async) verified.\n');
 
   console.log('🎉 ALL BUDGET COMPACTION TESTS PASSED CLEANLY!');
 }

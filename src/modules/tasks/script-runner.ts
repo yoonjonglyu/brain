@@ -4,11 +4,12 @@
 
 import fs from 'fs';
 import { exec } from 'child_process';
-import logger from '../../infra/log';
-import outputInterceptor from '../../guards/output-interceptor';
-import pathGuard from '../../guards/path-guard';
-import envSanitizer from '../../core/sandbox/env-sanitizer';
-import type { AssistantTask } from './types';
+import logger from '../../infra/log/index.js';
+import config from '../../infra/config/index.js';
+import outputInterceptor from '../../guards/output-interceptor.js';
+import pathGuard from '../../guards/path-guard.js';
+import envSanitizer from '../../core/sandbox/env-sanitizer.js';
+import type { AssistantTask } from './types.js';
 
 export interface ScriptExecutionResult {
   output: string;
@@ -20,7 +21,14 @@ export interface ScriptExecutionResult {
 }
 
 export async function executeScriptTask(task: AssistantTask): Promise<ScriptExecutionResult> {
-  const scriptCmd = task.script || task.metadata?.script || task.prompt;
+  const scriptCmd = String(task.script || task.metadata?.script || task.prompt || '').trim();
+  if (!scriptCmd) {
+    return {
+      output: '[Script Error]: Empty script command.',
+      stats: { model: 'no-agent-script', tokens: 0 },
+      error: 'Empty script command',
+    };
+  }
 
   // 1. 보안 가드레일 및 글로벌 위험 명령어 차단 검사
   const securityCheck = outputInterceptor._checkGlobalSecurity(scriptCmd);
@@ -52,12 +60,13 @@ export async function executeScriptTask(task: AssistantTask): Promise<ScriptExec
       : process.cwd();
 
   logger.info(`⚡ [ScriptRunner] Running no_agent script: "${scriptCmd}" (cwd: ${resolvedCwd})`);
+  const scriptTimeoutMs = config.get('tasks.scriptTimeoutMs', 60000);
   return new Promise<ScriptExecutionResult>((resolve) => {
     exec(
       scriptCmd,
       {
         cwd: resolvedCwd,
-        timeout: 60000,
+        timeout: scriptTimeoutMs,
         env: envSanitizer.sanitize(),
       },
       (err: any, stdout: any, stderr: any) => {
@@ -78,4 +87,3 @@ export async function executeScriptTask(task: AssistantTask): Promise<ScriptExec
     );
   });
 }
-

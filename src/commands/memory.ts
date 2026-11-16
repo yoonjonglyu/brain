@@ -1,7 +1,9 @@
 // src/commands/memory.ts
 // Memory & Reflection Slash Commands: /memory, /memories, /remember, /forget, /chronicle
 
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+import longTermMemory from '../core/memory/long-term-memory.js';
+import { agentChronicle } from '../modules/chronicle/index.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const memoryHandler: SlashCommandHandler = {
   name: 'memory',
@@ -9,7 +11,6 @@ export const memoryHandler: SlashCommandHandler = {
   description: '영구 장기 기억(.brain/memories.md) 조회',
   category: 'memory',
   async execute(): Promise<CommandExecutionResult> {
-    const longTermMemory = require('../core/memory/long-term-memory');
     const memoryContent = longTermMemory.loadMemory();
     return {
       output: `=== 🧠 Brain 영구 장기 기억 (.brain/memories.md) ===\n\n` +
@@ -25,7 +26,6 @@ export const rememberHandler: SlashCommandHandler = {
   description: '세션 간 영구 유지될 사용자 규칙 및 지식 등록 (/remember <내용>)',
   category: 'memory',
   async execute(args: string[]): Promise<CommandExecutionResult> {
-    const longTermMemory = require('../core/memory/long-term-memory');
     const text = args.join(' ').trim();
     if (!text) {
       return {
@@ -46,7 +46,6 @@ export const forgetHandler: SlashCommandHandler = {
   description: 'Delete matching persistent memories (/forget <keyword>)',
   category: 'memory',
   async execute(args: string[]): Promise<CommandExecutionResult> {
-    const longTermMemory = require('../core/memory/long-term-memory');
     const keyword = args.join(' ').trim();
     if (!keyword) {
       return {
@@ -75,7 +74,6 @@ export const chronicleHandler: SlashCommandHandler = {
   description: '에이전트 자서전적 연대기 및 사건 저널 조회/기록 (/chronicle [list|add <사건> | <결과>])',
   category: 'memory',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
-    const { agentChronicle } = require('../modules/chronicle');
     const session = ctx.session;
     const profileId = session.profile?.profileId || 'developer';
     const sub = (args[0] || 'list').toLowerCase();
@@ -124,4 +122,3 @@ export const chronicleHandler: SlashCommandHandler = {
     };
   },
 };
-

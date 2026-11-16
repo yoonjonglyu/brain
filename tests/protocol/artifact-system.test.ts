@@ -4,8 +4,8 @@
 import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
-import artifactManager from '../../src/core/memory/artifact-manager';
-import editorSkill from '../../src/agent-tools/editor';
+import artifactManager from '../../src/core/memory/artifact-manager.js';
+import editorSkill from '../../src/agent-tools/editor/index.js';
 
 async function testPlanLifecycle() {
   console.log('\n--- 1. Testing Transient Plan Markdown File Lifecycle ---');

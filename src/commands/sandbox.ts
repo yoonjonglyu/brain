@@ -1,9 +1,9 @@
 // src/commands/sandbox.ts
 // Sandbox Isolation & Cloud MicroVM Management Slash Command: /sandbox
 
-import { sandboxManager } from '../core/sandbox';
-import config from '../infra/config';
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+import { sandboxManager } from '../core/sandbox/index.js';
+import config from '../infra/config/index.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 import type { SandboxDriverType } from 'types';
 
 export const sandboxHandler: SlashCommandHandler = {
@@ -136,4 +136,3 @@ export const sandboxHandler: SlashCommandHandler = {
 };
 
 export default sandboxHandler;
-

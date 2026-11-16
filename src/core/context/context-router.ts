@@ -2,11 +2,14 @@
 // Elastic Context Engine — 의도 기반 컨텍스트 티어링 및 동적 스킬 라우터
 // HARNESS.md v2.0 & Adaptive Context Strategy 준수
 
-import orchestrator from '../skills/orchestrator';
-import skillLoader from '../skills/skill-loader';
-import { FlagParser } from '../utils/flag-parser';
-import { isPersonaProfile } from '../profile/profile-utils';
-import { INITIAL_SKILL_SEEDS, INITIAL_CONVERSATIONAL_PATTERNS } from '../seeds';
+import orchestrator from '../skills/orchestrator.js';
+import skillLoader from '../skills/skill-loader.js';
+import { FlagParser } from '../utils/flag-parser.js';
+import { isPersonaProfile } from '../profile/profile-utils.js';
+import { INITIAL_SKILL_SEEDS, INITIAL_CONVERSATIONAL_PATTERNS } from '../seeds/index.js';
+import intentDict from '../intent/intent-dictionary.js';
+import semanticMatcher from '../intent/semantic-matcher.js';
+import skillbookManager from '../../agent-tools/index.js';
 import type { Session, ContextPlan, StandardSkill } from 'types';
 
 export type { ContextPlan, StandardSkill };
@@ -53,10 +56,13 @@ export class ContextRouter {
                             (profile?.skills && profile.skills.length > 0) ||
                             (profile?.tools && profile.tools.length > 0);
 
-    // 전체 시스템 스킬북을 후보군으로 확장하여 JIT 스킬 마운팅 지원 (단, 도구가 전혀 없는 캐릭터 프로파일은 제외)
+    // 전체 등록된 스킬북(빌트인 + 동적 플러그인/MCP 포함)을 후보군으로 확장하여 JIT 스킬 마운팅 지원
+    const registeredSkills = typeof skillbookManager.listSkills === 'function'
+      ? skillbookManager.listSkills().map((s: any) => s.name).filter(Boolean)
+      : Object.keys(this.skillKeywords);
     const allKnownSkills = (isCharOrChat && !profileHasTools)
       ? []
-      : ['file', 'editor', 'shell', 'git', 'system', 'web', 'memory', 'task', 'cron', 'skill', 'clarify'];
+      : (registeredSkills.length > 0 ? registeredSkills : Object.keys(this.skillKeywords));
     const candidateSkills = Array.from(new Set([...baseSkills, ...allKnownSkills]));
 
     // 0. 표준 SKILL.md 생태계 지침 자동 매칭 및 인라인 태그/플래그 파싱
@@ -159,8 +165,6 @@ export class ContextRouter {
   _isConversationalText(text: string): boolean {
     if (!text) return true;
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const intentDict = require('../intent/intent-dictionary').default || require('../intent/intent-dictionary');
       const convMatch = intentDict.lookup('conversational', text);
       if (convMatch && convMatch.matched) return true;
     } catch (_) {}
@@ -195,8 +199,6 @@ export class ContextRouter {
 
     // 1. Tier 1: IntentDictionary 0ms 고속 다중 사전 조회 (시드 및 학습된 변형 키워드)
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const intentDict = require('../intent/intent-dictionary').default || require('../intent/intent-dictionary');
       const dictMatch = intentDict.lookupMultiple('skill', searchTarget);
       for (const k of dictMatch.targetKeys) {
         if (candidateSkills.includes(k)) {
@@ -205,9 +207,14 @@ export class ContextRouter {
       }
     } catch (_) {}
 
-    // 2. 레거시 스킬 키워드 테이블 매칭
+    // 2. 레거시 스킬 키워드 테이블 및 동적 등록 스킬명 직접 매칭
     for (const skill of candidateSkills) {
       if (selected.has(skill)) continue;
+      const lowerSkill = skill.toLowerCase();
+      if (searchTarget.includes(lowerSkill)) {
+        selected.add(skill);
+        continue;
+      }
       const keywords = this.skillKeywords[skill] || [];
       for (const kw of keywords) {
         if (searchTarget.includes(kw.toLowerCase())) {
@@ -255,8 +262,6 @@ export class ContextRouter {
     const basePlan = this.route(userInput, session, options);
     if (basePlan.tier === 1 && basePlan.activeSkills.length <= 1) {
       try {
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const semanticMatcher = require('../intent/semantic-matcher').default || require('../intent/semantic-matcher');
         const candidateSkills = [...basePlan.activeSkills, ...basePlan.inactiveSkills];
         const matched = await semanticMatcher.matchMultiple('skill', userInput, candidateSkills);
         if (matched.length > 0) {
@@ -273,5 +278,3 @@ export class ContextRouter {
 
 const contextRouter = new ContextRouter();
 export default contextRouter;
-module.exports = contextRouter;
-

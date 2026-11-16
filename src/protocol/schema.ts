@@ -59,7 +59,9 @@ export const AgentResponseSchema = z
     context_layer: ContextLayerSchema.optional(),
     thinking: z.string().optional(),
     tool_call: ToolCallSchema.optional(),
+    tool_calls: z.array(ToolCallSchema).optional(),
     tool_result: ToolResultSchema.optional(),
+    tool_results: z.array(ToolResultSchema).optional(),
     final_response: z.string().optional(),
     partial_response: z.string().optional(),
     error_response: ErrorResponseSchema.optional(),
@@ -67,6 +69,7 @@ export const AgentResponseSchema = z
   .refine(
     (data) =>
       data.tool_call !== undefined ||
+      (Array.isArray(data.tool_calls) && data.tool_calls.length > 0) ||
       data.final_response !== undefined ||
       data.partial_response !== undefined ||
       data.error_response !== undefined,
@@ -95,6 +98,4 @@ const defaultSchema = {
   AgentResponseSchema,
 };
 
-(defaultSchema as any).default = defaultSchema;
 export default defaultSchema;
-module.exports = defaultSchema;

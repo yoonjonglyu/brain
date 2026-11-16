@@ -3,7 +3,7 @@
 
 import assert from 'assert';
 import http from 'http';
-import { BrainServer } from '../../src/server/server';
+import { BrainServer } from '../../src/server/server.js';
 
 console.log('🧪 [Test Suite] Starting Server Remote Access & Security Verification...\n');
 
@@ -125,7 +125,7 @@ async function run() {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },
     }, 'malicious text payload');
-    assert.strictEqual(textPlainRes.statusCode, 500);
+    assert.strictEqual(textPlainRes.statusCode, 415);
     assert.ok(textPlainRes.data.error.includes('application/json required'));
     console.log('  ✅ Non-JSON POST blocked by Content-Type guard.');
 

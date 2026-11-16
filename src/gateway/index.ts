@@ -6,13 +6,13 @@
 import path from 'path';
 import net from 'net';
 import fs from 'fs';
-import GateStore, { GateRecord } from './gateStore';
-import HarnessClient from './harnessClient';
-import TelegramProvider, { TelegramOptions } from './providers/telegram';
-import SlackProvider, { SlackOptions } from './providers/slack';
-import DiscordProvider, { DiscordOptions } from './providers/discord';
-import type { GatewayCallbackEvent, GatewayPlatform } from './providers/types';
-import { findMissingKey } from './utils';
+import GateStore, { GateRecord } from './gateStore.js';
+import HarnessClient from './harnessClient.js';
+import TelegramProvider, { TelegramOptions } from './providers/telegram.js';
+import SlackProvider, { SlackOptions } from './providers/slack.js';
+import DiscordProvider, { DiscordOptions } from './providers/discord.js';
+import type { GatewayCallbackEvent, GatewayPlatform } from './providers/types.js';
+import { findMissingKey } from './utils.js';
 
 export interface HarnessGatewayOptions {
   dataDir?: string;
@@ -199,11 +199,18 @@ export class HarnessGateway {
     }
 
     try {
+      const MAX_IPC_BUFFER_BYTES = 1024 * 1024;
       this._ipcServer = net.createServer((socket) => {
         let buffer = '';
 
         socket.on('data', (data) => {
           buffer += data.toString();
+          if (Buffer.byteLength(buffer, 'utf8') > MAX_IPC_BUFFER_BYTES) {
+            socket.write(JSON.stringify({ success: false, error: 'IPC message too large' }) + '\n');
+            socket.destroy();
+            buffer = '';
+            return;
+          }
           const lines = buffer.split('\n');
           buffer = lines.pop() || '';
 
@@ -702,5 +709,3 @@ Awaiting approval...`;
 }
 
 export default HarnessGateway;
-module.exports = HarnessGateway;
-

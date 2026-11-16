@@ -3,9 +3,9 @@
 
 import fs from 'fs';
 import path from 'path';
-import PATHS from '../infra/paths';
-import logger from '../infra/log';
-import type { GatewayPlatform } from './providers/types';
+import PATHS from '../infra/paths.js';
+import logger from '../infra/log/index.js';
+import type { GatewayPlatform } from './providers/types.js';
 
 export interface GatewayAttachment {
   platform: GatewayPlatform;

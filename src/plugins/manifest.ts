@@ -1,8 +1,8 @@
 // src/plugins/manifest.ts
 
-import type { SlashCommandHandler } from '../commands/types';
-import type { ToolContract } from '../kernel/contracts/tool';
-import type { ToolMiddleware } from '../kernel/contracts/middleware';
+import type { SlashCommandHandler } from '../commands/types.js';
+import type { ToolContract } from '../kernel/contracts/tool.js';
+import type { ToolMiddleware } from '../kernel/contracts/middleware.js';
 
 export interface PluginManifest {
   name: string;
@@ -15,4 +15,3 @@ export interface PluginManifest {
   onLoad?(context: any): void | Promise<void>;
   onUnload?(context: any): void | Promise<void>;
 }
-

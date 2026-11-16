@@ -5,12 +5,14 @@
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
-import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite';
-import logger from '../../infra/log';
-import config from '../../infra/config';
-import PATHS from '../../infra/paths';
-import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils';
-import { SEED_DOMAIN_LESSONS } from '../seeds';
+import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite.js';
+import logger from '../../infra/log/index.js';
+import config from '../../infra/config/index.js';
+import PATHS from '../../infra/paths.js';
+import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
+import { withTimeout, extractJsonObject } from '../../infra/async-utils.js';
+import { SEED_DOMAIN_LESSONS } from '../seeds/index.js';
+import intentDict from '../intent/intent-dictionary.js';
 import type { DomainLesson, DomainRecord } from 'types';
 
 export interface ReflectOptions {
@@ -19,46 +21,6 @@ export interface ReflectOptions {
   toolCalls?: Array<{ tool?: string; output?: string; error?: any; result?: any; input?: any }>;
   success?: boolean;
   domain?: string | null;
-}
-
-/**
- * 텍스트 또는 마크다운 코드 블록에서 안전하게 JSON 객체를 추출합니다.
- */
-function extractJsonFromText(rawText: string): any {
-  if (!rawText || typeof rawText !== 'string') return null;
-  const trimmed = rawText.trim();
-  try {
-    return JSON.parse(trimmed);
-  } catch {}
-
-  const jsonMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-  if (jsonMatch) {
-    try {
-      return JSON.parse(jsonMatch[1]);
-    } catch {}
-  }
-
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    try {
-      return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
-    } catch {}
-  }
-  return null;
-}
-
-/**
- * 비동기 프로미스에 안전 타임아웃을 적용하여 오프라인/테스트 환경에서 지연을 방지합니다.
- */
-function withTimeout<T>(promise: Promise<T>, ms: number, fallbackValue: T): Promise<T> {
-  let timer: NodeJS.Timeout;
-  const timeoutPromise = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(fallbackValue), ms);
-  });
-  return Promise.race([promise, timeoutPromise]).finally(() => {
-    if (timer) clearTimeout(timer);
-  });
 }
 
 export class DomainLibrary {
@@ -222,8 +184,6 @@ export class DomainLibrary {
 
     // 1. Tier 1: Semantic IntentDictionary 0ms 고속 사전 조회 (시드 & 학습된 변형 키워드)
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const intentDict = require('../intent/intent-dictionary').default || require('../intent/intent-dictionary');
       const dictMatch = intentDict.lookup('domain', lower);
       if (dictMatch && dictMatch.matched && dictMatch.targetKey) {
         return dictMatch.targetKey;
@@ -268,8 +228,7 @@ export class DomainLibrary {
    */
   async detectDomainAsync(text: string = ''): Promise<string> {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const semanticMatcher = require('../intent/semantic-matcher').default || require('../intent/semantic-matcher');
+      const { default: semanticMatcher } = await import('../intent/semantic-matcher.js');
       return await semanticMatcher.matchDomainAsync(text, () => this.detectDomain(text));
     } catch (_) {
       return this.detectDomain(text);
@@ -403,8 +362,7 @@ export class DomainLibrary {
 
     let modelMgr: any = null;
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const mod = require('../../models');
+      const mod = await import('../../models/index.js');
       modelMgr = mod.default || mod;
     } catch (err: any) {
       logger.debug(`[DomainLibrary] ModelManager not available: ${err.message}`);
@@ -443,16 +401,17 @@ export class DomainLibrary {
           `}\n` +
           `Respond ONLY with the JSON object:`;
 
+        const reflectTimeoutMs = config.get('harness.reflectTimeoutMs', 3000);
         const response = await withTimeout(
           modelMgr.generate(reflectionPrompt, {
             system: 'You are the Google Research Harness² Inductive Experience Reflector.',
             config: { temperature: 0.2 },
           }),
-          3000,
+          reflectTimeoutMs,
           null
         );
 
-        const parsed = extractJsonFromText((response as any)?.text || response);
+        const parsed = extractJsonObject((response as any)?.text || response);
         if (parsed && (Array.isArray(parsed.keyLearnings) || Array.isArray(parsed.toolGuidance))) {
           if (parsed.domain && typeof parsed.domain === 'string') {
             targetDomain = parsed.domain.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '-');
@@ -558,7 +517,4 @@ export class DomainLibrary {
 }
 
 const domainLibrary = new DomainLibrary();
-(domainLibrary as any).DomainLibrary = DomainLibrary;
-(domainLibrary as any).default = domainLibrary;
 export default domainLibrary;
-module.exports = domainLibrary;

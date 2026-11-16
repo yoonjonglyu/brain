@@ -8,7 +8,7 @@ import {
   splitMessageChunks,
   type GatewayCallbackEvent,
   type GatewayProvider,
-} from './types';
+} from './types.js';
 
 export interface DiscordOptions {
   botToken?: string;
@@ -474,4 +474,3 @@ export class DiscordBotProvider implements GatewayProvider {
 }
 
 export default DiscordBotProvider;
-module.exports = DiscordBotProvider;

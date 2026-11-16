@@ -1,16 +1,16 @@
 // src/core/engine/plan-coordinator.ts
 // Single Responsibility: 3-Stage Pipeline (Planner ➡️ Worker ➡️ Verifier) Coordinator
 
-import logger from '../../infra/log';
-import harness from '../../harness';
-import cacheManager from '../../infra/cache';
-import contextManager from '../context/context';
-import modelManager from '../../models';
-import artifactManager from '../memory/artifact-manager';
-import { escapeXml } from '../../protocol/parser';
-import { buildStepExecutionXml, buildVerificationRequestXml } from '../../protocol/builder';
+import logger from '../../infra/log/index.js';
+import harness from '../../harness/index.js';
+import cacheManager from '../../infra/cache/index.js';
+import contextManager from '../context/context.js';
+import modelManager from '../../models/index.js';
+import artifactManager from '../memory/artifact-manager.js';
+import { escapeXml } from '../../protocol/parser.js';
+import { buildStepExecutionXml, buildVerificationRequestXml } from '../../protocol/builder.js';
 import type { Session, ExecutionStats, EngineResult } from 'types';
-import type { ProgressCallback, PlanStepParsed } from './types';
+import type { ProgressCallback, PlanStepParsed } from './types.js';
 
 export class PlanCoordinator {
   private static instance: PlanCoordinator | null = null;
@@ -111,7 +111,7 @@ export class PlanCoordinator {
           type: 'pipeline_stage',
           stage: 'worker',
           model: workerModel,
-          message: `[Stage 2] Executing Step ${stepIdx}/${plan.steps.length}: ${step.title || 'In progress'} (Worker: ${workerModel})...`,
+          message: `[Stage 2] Executing Step ${stepIdx}/${plan.steps.length}: ${step.title || step.description?.slice(0, 60) || 'In progress'} (Worker: ${workerModel})...`,
         });
       }
 
@@ -163,6 +163,8 @@ export class PlanCoordinator {
       stats.apiCalls++;
       const verifyUsage = harness.getLastUsage ? harness.getLastUsage() : { prompt: 0, completion: 0, total: 0 };
       stats.tokens += (verifyUsage.total || 0);
+      stats.promptTokens = (stats.promptTokens || 0) + (verifyUsage.prompt || 0);
+      stats.completionTokens = (stats.completionTokens || 0) + (verifyUsage.completion || 0);
 
       const summaryMatch = verifyOutput.match(/<summary>([\s\S]*?)<\/summary>/i);
       const scoreMatch = verifyOutput.match(/score=["']?(\d+)["']?/i);

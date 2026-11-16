@@ -1,10 +1,10 @@
 // agent-tools/memory/index.ts
 // Autonomous Long-Term & Profile Memory Tool for Brain Agent
 
-import longTermMemory from '../../core/memory/long-term-memory';
-import profileMemory from '../../core/memory/profile-memory';
-import { agentChronicle } from '../../modules/chronicle';
-import stateManager from '../../infra/state';
+import longTermMemory from '../../core/memory/long-term-memory.js';
+import profileMemory from '../../core/memory/profile-memory.js';
+import { agentChronicle } from '../../modules/chronicle/index.js';
+import stateManager from '../../infra/state/index.js';
 
 /**
  * 사용자 선호도나 프로젝트 규칙(.brain/memories.md) 또는 프로파일 작업/에피소드 기억을 저장합니다.
@@ -63,7 +63,7 @@ export async function recallAsync(
 
   if ((scope === 'all' || scope === 'domain') && query && query.trim()) {
     try {
-      const domainLib = require('../../core/memory/domain-library').default || require('../../core/memory/domain-library');
+      const { default: domainLib } = await import('../../core/memory/domain-library.js');
       const cleanQ = query.trim();
       let detected = (domainLib.cache && domainLib.cache.has(cleanQ)) ? cleanQ : domainLib.detectDomain(cleanQ);
       if (detected === 'general' && cleanQ !== 'general') {
@@ -99,7 +99,7 @@ export async function recallDomainGuidanceAsync(
     return { success: false, error: 'Query or domain name is required.' };
   }
   const cleanQuery = query.trim();
-  const domainLib = require('../../core/memory/domain-library').default || require('../../core/memory/domain-library');
+  const { default: domainLib } = await import('../../core/memory/domain-library.js');
   let detected = (domainLib.cache && domainLib.cache.has(cleanQuery)) ? cleanQuery : domainLib.detectDomain(cleanQuery);
   if (detected === 'general' && cleanQuery && cleanQuery !== 'general') {
     detected = cleanQuery;
@@ -244,31 +244,49 @@ export async function recordChronicleAsync(
   };
 }
 
+const CHRONICLE_SIGNIFICANCE_VALUES = new Set(['milestone', 'general', 'reflective', 'anecdote']);
+
 /**
  * 에이전트 자서전 연대기에서 과거 사건 및 결과 기록을 회상합니다.
+ * 표준 스키마 순서 (query?, significance?, limit?) 및 레거시 (profileId, query, significance, limit) 모두 지원합니다.
  */
 export async function recallChronicleAsync(
   queryOrProfile?: string,
-  queryOrOptions?: string | { significance?: 'milestone' | 'general'; roleUsed?: string; limit?: number },
-  significance?: 'milestone' | 'general',
-  limit: number = 5
+  significanceOrOptions?:
+    | string
+    | { significance?: 'milestone' | 'general'; roleUsed?: string; limit?: number },
+  limitOrSignificance: number | string = 5,
+  legacyLimit?: number
 ): Promise<any> {
   let query = '';
   let roleUsed: string | undefined;
-  let sig = significance;
-  let lim = limit;
+  let sig: 'milestone' | 'general' | undefined;
+  let lim = typeof limitOrSignificance === 'number' ? limitOrSignificance : 5;
 
-  // 인자 다형성 지원 (신규: query, options / 레거시: profileId, query, significance, limit)
-  if (typeof queryOrOptions === 'object' && queryOrOptions !== null) {
+  if (typeof significanceOrOptions === 'object' && significanceOrOptions !== null) {
     query = queryOrProfile || '';
-    roleUsed = queryOrOptions.roleUsed;
-    sig = queryOrOptions.significance;
-    lim = queryOrOptions.limit || 5;
-  } else if (typeof queryOrOptions === 'string') {
+    roleUsed = significanceOrOptions.roleUsed;
+    sig = significanceOrOptions.significance;
+    lim = typeof significanceOrOptions.limit === 'number' ? significanceOrOptions.limit : 5;
+  } else if (typeof significanceOrOptions === 'string' && !CHRONICLE_SIGNIFICANCE_VALUES.has(significanceOrOptions)) {
+    // 레거시 4인자 호출: (profileId, query, significance?, limit?)
     roleUsed = queryOrProfile;
-    query = queryOrOptions;
+    query = significanceOrOptions;
+    if (typeof limitOrSignificance === 'string') {
+      sig = limitOrSignificance as any;
+    }
+    if (typeof legacyLimit === 'number') {
+      lim = legacyLimit;
+    }
   } else {
+    // 표준 스키마 순서: (query?, significance?, limit?)
     query = queryOrProfile || '';
+    if (typeof significanceOrOptions === 'string') {
+      sig = significanceOrOptions as any;
+    }
+    if (typeof limitOrSignificance === 'number') {
+      lim = limitOrSignificance;
+    }
   }
 
   const episodes = agentChronicle.recallChronicle(query, {
@@ -298,8 +316,6 @@ const memoryTool = {
   recallChronicleAsync,
 };
 
-(memoryTool as any).default = memoryTool;
 (memoryTool as any).memoryTool = memoryTool;
 
 export default memoryTool;
-module.exports = memoryTool;

@@ -3,7 +3,7 @@
 
 import assert from 'assert';
 import http from 'http';
-import BrainServer from '../../src/server/server';
+import BrainServer from '../../src/server/server.js';
 
 process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 

@@ -2,9 +2,9 @@
 // SQLite WAL Cost Ledger & Hard Budget Cap Guardrail
 
 import path from 'path';
-import PATHS from '../../infra/paths';
-import logger from '../../infra/log';
-import { createSqliteDatabase, safeCloseDatabase, type SqliteDatabase } from '../../infra/sqlite';
+import PATHS from '../../infra/paths.js';
+import logger from '../../infra/log/index.js';
+import { createSqliteDatabase, safeCloseDatabase, type SqliteDatabase } from '../../infra/sqlite.js';
 
 export type BudgetAction = 'warn' | 'downgrade' | 'pause';
 
@@ -37,8 +37,33 @@ export interface BudgetGuardResult {
   monthUsd: number;
 }
 
-// USD per 1M tokens [input, output]
-const MODEL_PRICING_PER_1M: Array<{ match: RegExp; input: number; output: number }> = [
+export interface ModelCostMetadata {
+  pricing?: {
+    inputPer1M?: number;
+    outputPer1M?: number;
+  };
+  tier?: number;
+  endpoint?: string;
+  isLocal?: boolean;
+  capabilities?: {
+    capacityClass?: string;
+  };
+}
+
+export type ModelCostMetadataProvider = (modelId: string) => ModelCostMetadata | null;
+
+let _modelMetadataProvider: ModelCostMetadataProvider | null = null;
+
+export function setModelMetadataProvider(provider: ModelCostMetadataProvider | null): void {
+  _modelMetadataProvider = provider;
+}
+
+export function getModelMetadataProvider(): ModelCostMetadataProvider | null {
+  return _modelMetadataProvider;
+}
+
+// 레지스트리 pricing 메타데이터가 없는 미등록/독립 테스트 모델용 기본 휴리스틱 단가 (USD per 1M tokens)
+const FALLBACK_PRICING_PER_1M: Array<{ match: RegExp; input: number; output: number }> = [
   { match: /ollama|local|llama|qwen|mistral|gemma.*local/i, input: 0, output: 0 },
   { match: /:free$/i, input: 0, output: 0 },
   { match: /claude-3-5-haiku|claude-haiku/i, input: 0.8, output: 4.0 },
@@ -53,25 +78,59 @@ const MODEL_PRICING_PER_1M: Array<{ match: RegExp; input: number; output: number
   { match: /deepseek/i, input: 0.27, output: 1.1 },
 ];
 
+export function resolveModelPricingRates(
+  modelId: string,
+  explicitPricing?: { inputPer1M?: number; outputPer1M?: number } | null
+): { input: number; output: number; source: 'explicit' | 'registry' | 'local' | 'fallback' } {
+  if (
+    explicitPricing &&
+    (typeof explicitPricing.inputPer1M === 'number' || typeof explicitPricing.outputPer1M === 'number')
+  ) {
+    return {
+      input: Math.max(0, Number(explicitPricing.inputPer1M ?? 0)),
+      output: Math.max(0, Number(explicitPricing.outputPer1M ?? 0)),
+      source: 'explicit',
+    };
+  }
+
+  const meta = _modelMetadataProvider ? _modelMetadataProvider(modelId) : null;
+  if (meta?.pricing && (typeof meta.pricing.inputPer1M === 'number' || typeof meta.pricing.outputPer1M === 'number')) {
+    return {
+      input: Math.max(0, Number(meta.pricing.inputPer1M ?? 0)),
+      output: Math.max(0, Number(meta.pricing.outputPer1M ?? 0)),
+      source: 'registry',
+    };
+  }
+  if (meta && (meta.endpoint === 'ollama' || meta.isLocal === true)) {
+    return { input: 0, output: 0, source: 'local' };
+  }
+
+  const rule = FALLBACK_PRICING_PER_1M.find((r) => r.match.test(modelId || ''));
+  return {
+    input: rule ? rule.input : 0.5,
+    output: rule ? rule.output : 1.5,
+    source: 'fallback',
+  };
+}
+
 export function estimateCostUsd(
   modelId: string,
   promptTokens: number,
   completionTokens: number,
-  cachedTokens: number = 0
+  cachedTokens: number = 0,
+  explicitPricing?: { inputPer1M?: number; outputPer1M?: number } | null
 ): number {
   const safePrompt = Math.max(0, Number(promptTokens) || 0);
   const safeCompletion = Math.max(0, Number(completionTokens) || 0);
   const safeCached = Math.min(safePrompt, Math.max(0, Number(cachedTokens) || 0));
   const uncachedPrompt = Math.max(0, safePrompt - safeCached);
 
-  const rule = MODEL_PRICING_PER_1M.find((r) => r.match.test(modelId || ''));
-  const inputRate = rule ? rule.input : 0.5;
-  const outputRate = rule ? rule.output : 1.5;
+  const rates = resolveModelPricingRates(modelId, explicitPricing);
 
   const cost =
-    (uncachedPrompt / 1_000_000) * inputRate +
-    (safeCached / 1_000_000) * (inputRate * 0.1) +
-    (safeCompletion / 1_000_000) * outputRate;
+    (uncachedPrompt / 1_000_000) * rates.input +
+    (safeCached / 1_000_000) * (rates.input * 0.1) +
+    (safeCompletion / 1_000_000) * rates.output;
   return Number(cost.toFixed(6));
 }
 
@@ -310,9 +369,20 @@ export class CostLedger {
     }
 
     if (summary.action === 'downgrade') {
-      const lowCostCandidate = availableModels.find(
-        (m) => m !== requestedModelId && /ollama|free|flash|mini|gemma/i.test(m)
-      );
+      const reqRates = resolveModelPricingRates(requestedModelId);
+      const reqCombined = reqRates.input + reqRates.output;
+      const scoredCandidates = availableModels
+        .filter((m) => m !== requestedModelId)
+        .map((m) => {
+          const rates = resolveModelPricingRates(m);
+          const meta = _modelMetadataProvider ? _modelMetadataProvider(m) : null;
+          const combined = rates.input + rates.output;
+          return { id: m, combined, tier: meta?.tier ?? 2 };
+        })
+        .filter((c) => c.combined < reqCombined || c.combined === 0)
+        .sort((a, b) => a.combined - b.combined || b.tier - a.tier);
+
+      const lowCostCandidate = scoredCandidates[0]?.id;
       if (lowCostCandidate) {
         logger.warn(`[CostLedger] ${reason} -> downgrading [${requestedModelId}] to [${lowCostCandidate}]`);
         return {

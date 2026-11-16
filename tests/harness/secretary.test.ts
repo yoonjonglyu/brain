@@ -1,13 +1,14 @@
-const assert = require('assert');
-const { AssistantEngine } = require('../../src/modules/tasks/assistant');
-const fs = require('fs');
-const path = require('path');
+import assert from 'assert';
+import fs from 'fs';
+import path from 'path';
+import { AssistantEngine } from '../../src/modules/tasks/assistant.js';
+import { TaskWorker } from '../../src/modules/tasks/worker.js';
 
 async function runSecretaryTests() {
   console.log('🧪 [Test] Starting 24/7 Secretary Engine test suite...');
 
   // Use a custom test data directory
-  const testDir = path.resolve(__dirname, '../data/test_tasks');
+  const testDir = path.resolve(import.meta.dirname, '../data/test_tasks');
   if (fs.existsSync(testDir)) {
     fs.rmSync(testDir, { recursive: true, force: true });
   }
@@ -68,6 +69,7 @@ async function runSecretaryTests() {
 
   // Test 4: Task cancellation
   const cancelled = secretary.cancelTask(taskLow.id, 'No longer needed');
+  assert.ok(cancelled, 'Cancelled task must be returned');
   assert.strictEqual(cancelled.status, 'cancelled', 'Task status should be cancelled');
   console.log('  ✅ Task cancellation verified');
 
@@ -93,8 +95,7 @@ async function runSecretaryTests() {
   console.log('  ✅ Status metrics verified');
 
   // Test 7: Atomic claimNextDueTask & PID-aware Crash Recovery
-  const { TaskWorker } = require('../../src/modules/tasks/worker');
-  const testDir2 = path.resolve(__dirname, '../data/test_tasks_atomic');
+  const testDir2 = path.resolve(import.meta.dirname, '../data/test_tasks_atomic');
   if (fs.existsSync(testDir2)) {
     fs.rmSync(testDir2, { recursive: true, force: true });
   }

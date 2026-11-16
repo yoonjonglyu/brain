@@ -8,7 +8,7 @@ import {
   splitMessageChunks,
   type GatewayCallbackEvent,
   type GatewayProvider,
-} from './types';
+} from './types.js';
 
 export interface SlackOptions {
   botToken?: string;
@@ -447,4 +447,3 @@ export class SlackBotProvider implements GatewayProvider {
 }
 
 export default SlackBotProvider;
-module.exports = SlackBotProvider;

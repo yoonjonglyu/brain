@@ -2,10 +2,10 @@
 // Antigravity & Claude Code 호환 표준 Skill 생태계 및 프롬프트 JIT 조립 통합 테스트
 
 import assert from 'assert';
-import skillLoader from '../../src/core/skills/skill-loader';
-import contextRouter from '../../src/core/context/context-router';
-import promptBook from '../../src/prompts';
-import budget from '../../src/core/context/budget';
+import skillLoader from '../../src/core/skills/skill-loader.js';
+import contextRouter from '../../src/core/context/context-router.js';
+import promptBook from '../../src/prompts/index.js';
+import budget from '../../src/core/context/budget.js';
 
 async function runTests() {
   console.log('🧪 [Test Suite] Starting Skill Ecosystem & JIT Prompt Assembly Verification...\n');

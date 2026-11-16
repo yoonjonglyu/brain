@@ -4,18 +4,19 @@
 // 1. 토큰 슬롯 계산 (Slot A: 25%, Slot B: 10%, Slot C: 15%, Slot D: 20%, Slot E: 30%)
 // 2. 4단계 점진적 컴팩션 (L1: Tool Result Delta, L2: Micro-Summarization, L3: Knowledge Cache Eviction, L4: Emergency Compaction)
 
-import logger from '../../infra/log';
-import modelManager from '../../models';
-import { resolveModelCapabilities } from '../../models/capabilities';
-import configManager from '../../infra/config';
-import { FlagParser } from '../utils/flag-parser';
-import tokenEstimator from './budget/token-estimator';
-import slotInspector from './budget/slot-inspector';
-import { BudgetCompactor, CompactSessionResult } from './budget/compactor';
+import logger from '../../infra/log/index.js';
+import modelManager from '../../models/index.js';
+import { resolveModelCapabilities } from '../../models/capabilities.js';
+import configManager from '../../infra/config/index.js';
+import cacheManager from '../../infra/cache/index.js';
+import { FlagParser } from '../utils/flag-parser.js';
+import tokenEstimator from './budget/token-estimator.js';
+import slotInspector from './budget/slot-inspector.js';
+import { BudgetCompactor, CompactSessionResult } from './budget/compactor.js';
 import type { Session, ConversationHistoryItem } from 'types';
-import type { PromptBook } from '../../prompts';
+import type { PromptBook } from '../../prompts/index.js';
 
-export type { CompactSessionResult } from './budget/compactor';
+export type { CompactSessionResult } from './budget/compactor.js';
 
 export interface BudgetConfig {
   defaultContextWindow: number;
@@ -230,55 +231,85 @@ export class ContextBudgetManager {
     };
   }
 
-  /**
-   * 토큰 버짓을 검증하고 한도 초과 시 4단계 점진적 컴팩션을 적용합니다.
-   * Elastic Context: Soft-Budget 거버넌스 및 과거 도구 관찰값 자동 감쇠(Auto-Decay) 적용
-   */
-  enforceBudget(
-    session: Session,
+  private _cloneWorkingState(session: Session, options: EnforceBudgetOptions): {
+    workingSession: any;
+    workingHistory: ConversationHistoryItem[];
+    workingOptions: EnforceBudgetOptions;
+  } {
+    const rawCache = (session?.context as any)?.cache;
+    const rawLayer = (session?.context as any)?.layer;
+    const workingSession: any = {
+      ...session,
+      context: {
+        ...(session?.context || {}),
+        layer: rawLayer ? { ...rawLayer } : {},
+        ...(rawCache
+          ? {
+              cache: {
+                ...rawCache,
+                findings: rawCache.findings ? { ...rawCache.findings } : {},
+                processedAssets: Array.isArray(rawCache.processedAssets)
+                  ? [...rawCache.processedAssets]
+                  : [],
+              },
+            }
+          : {}),
+      },
+    };
+    const workingHistory: ConversationHistoryItem[] = Array.isArray(options.history)
+      ? options.history.map((h) => ({ ...h }))
+      : [];
+    const workingOptions: EnforceBudgetOptions = {
+      ...options,
+      history: workingHistory,
+      session: workingSession,
+    };
+    return { workingSession, workingHistory, workingOptions };
+  }
+
+  private _prepareEnforcement(
+    workingSession: any,
     promptBook: PromptBook | any,
     roleId: string,
     templateId: string,
     userInput: string,
-    options: EnforceBudgetOptions = {},
-    targetLimitOverride: number | null = null
-  ): BudgetEnforceResult {
-    // 인라인 태그 및 CLI 플래그 파싱 통합
+    workingOptions: EnforceBudgetOptions,
+    targetLimitOverride: number | null
+  ) {
     const parsedInput = FlagParser.extractTagsAndFlags(userInput);
-    const flags = { ...(options.flags || {}), ...parsedInput.flags };
+    const flags = { ...(workingOptions.flags || {}), ...parsedInput.flags };
 
-    // 0. 과거 도구 관찰값 자동 시간차 감쇠 (플래그 --no-decay 또는 options.noDecay 시 비활성화)
-    const skipDecay = flags['no-decay'] === true || flags.decay === false || options.noDecay === true;
+    const skipDecay = flags['no-decay'] === true || flags.decay === false || workingOptions.noDecay === true;
     if (!skipDecay) {
-      this.autoDecayObservations(options.history);
+      this.autoDecayObservations(workingOptions.history);
     }
 
-    // 타겟 모델 설정 조회 (하드코딩 제거)
     const activeModelId =
-      options.modelOverride || session?.context?.model || session?.context?.activeModel ||
+      workingOptions.modelOverride ||
+      workingSession?.context?.model ||
+      workingSession?.context?.activeModel ||
       ((modelManager as any).getActiveModelId ? (modelManager as any).getActiveModelId() : null);
 
     const activeSettings = (modelManager as any).getModelSettings
       ? (modelManager as any).getModelSettings(activeModelId) || {}
       : {};
-    const capabilities = options.modelCapabilities || resolveModelCapabilities(activeSettings);
-    options.modelCapabilities = capabilities;
+    const capabilities =
+      workingOptions.modelCapabilities ||
+      ((modelManager as any).getModelCapabilities && activeModelId
+        ? (modelManager as any).getModelCapabilities(activeModelId)
+        : resolveModelCapabilities(activeSettings, (modelManager as any).modelDefaults));
+    workingOptions.modelCapabilities = capabilities;
 
     const maxWindow = targetLimitOverride || activeSettings.contextWindow || this.config.defaultContextWindow;
-
-    // 동적 Soft Token Budget 결정
-    const targetSoftBudget = this.resolveSoftBudget(activeSettings, options, flags);
-
-    // 하드웨어 한도(80%)와 Soft Budget 중 더 엄격한 기준을 타겟으로 채택
+    const targetSoftBudget = this.resolveSoftBudget(activeSettings, workingOptions, flags);
     const hardwareLimit = Math.floor(maxWindow * this.config.hardwareBudgetRatio);
     let targetBudget = Math.min(hardwareLimit, targetSoftBudget);
 
-    const activeGuards = options.guards || ['agent'];
-    let prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
+    const activeGuards = workingOptions.guards || ['agent'];
+    let prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, workingOptions);
     let totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
 
-    // 명시적 오버라이드/플래그가 없을 때, 정적 시스템 프롬프트(Slot A) 자체 때문에 L4 히스토리 전멸 모순이 발생하지 않도록 하한 보정
-    if (!targetLimitOverride && !flags.budget && !flags['soft-budget'] && !options.softBudget) {
+    if (!targetLimitOverride && !flags.budget && !flags['soft-budget'] && !workingOptions.softBudget) {
       const staticTokens = this.estimateTokens(prompt.system);
       const tpmCeiling = capabilities.tpmLimit ? Math.floor(capabilities.tpmLimit * 0.55) : hardwareLimit;
       const minSensibleBudget = Math.min(hardwareLimit, tpmCeiling, staticTokens + capabilities.historyBudgetFloor);
@@ -287,6 +318,27 @@ export class ContextBudgetManager {
       }
     }
 
+    return { activeModelId, activeGuards, targetBudget, prompt, totalTokens };
+  }
+
+  private async _runCompactionPipeline(
+    workingSession: any,
+    workingHistory: ConversationHistoryItem[],
+    workingOptions: EnforceBudgetOptions,
+    promptBook: PromptBook | any,
+    roleId: string,
+    templateId: string,
+    userInput: string,
+    activeGuards: string[],
+    activeModelId: string | null,
+    targetBudget: number,
+    initialPrompt: { system: string; user: string },
+    initialTokens: number,
+    asyncL2: boolean
+  ): Promise<BudgetEnforceResult> {
+    let prompt = initialPrompt;
+    let totalTokens = initialTokens;
+
     if (totalTokens <= targetBudget) {
       return { compacted: false, level: 0, prompt, totalTokens, targetBudget };
     }
@@ -294,44 +346,47 @@ export class ContextBudgetManager {
     const excessRatio = (totalTokens / targetBudget) * 100;
     logger.warn(`[ContextBudget] Budget exceeded! Current: ${totalTokens} tokens, Target: ${targetBudget} (Ratio: ${excessRatio.toFixed(1)}%)`);
 
+    const recompose = () => {
+      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, workingOptions);
+      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+    };
+
     let compactedLevel = 0;
 
-    // ── Level 1: Tool Result Delta Offloading (> 100%) ───────────────────
+    // Level 1: Tool Result Delta Offloading (non-destructive on workingHistory)
     if (totalTokens > targetBudget) {
       compactedLevel = 1;
-      this._applyLevel1Offloading(options.history);
-      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
-      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+      this._applyLevel1Offloading(workingHistory);
+      recompose();
     }
 
-    // ── Level 2: Sliding Window Micro-Summarization (L1 이후에도 초과 시) ──
+    // Level 2: Sliding Window Micro-Summarization
     if (totalTokens > targetBudget) {
       compactedLevel = 2;
-      this._applyLevel2Summarization(options.history, session);
-      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
-      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+      if (asyncL2) {
+        await this._applyLevel2SummarizationAsync(workingHistory, activeModelId || undefined, workingSession);
+      } else {
+        this._applyLevel2Summarization(workingHistory, workingSession);
+      }
+      recompose();
     }
 
-    // ── Level 3: Dynamic Knowledge Cache Eviction (L2 이후에도 초과 시) ────
+    // Level 3: Dynamic Knowledge Cache Eviction
     if (totalTokens > targetBudget) {
       compactedLevel = 3;
-      this._applyLevel3CacheEviction(session);
-      // 캐시 XML 재생성
-      const cacheManager = require('../../infra/cache');
-      options.cacheXml = cacheManager.buildXmlContext(session);
-      if (typeof options.longTermMemoryXml === 'string' && options.longTermMemoryXml.length > 800) {
-        options.longTermMemoryXml = this._truncateLongTermMemoryXml(options.longTermMemoryXml, 800);
+      this._applyLevel3CacheEviction(workingSession);
+      workingOptions.cacheXml = cacheManager.buildXmlContext(workingSession);
+      if (typeof workingOptions.longTermMemoryXml === 'string' && workingOptions.longTermMemoryXml.length > 800) {
+        workingOptions.longTermMemoryXml = this._truncateLongTermMemoryXml(workingOptions.longTermMemoryXml, 800);
       }
-      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
-      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+      recompose();
     }
 
-    // ── Level 4: Emergency Semantic Compaction (L3 이후에도 초과 시 최후 수단) ─
+    // Level 4: Emergency Semantic Compaction (preserves original caller session & history)
     if (totalTokens > targetBudget) {
       compactedLevel = 4;
-      this._applyLevel4Emergency(session, options);
-      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
-      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+      this._applyLevel4Emergency(workingSession, workingOptions);
+      recompose();
     }
 
     logger.info(`[ContextBudget] Compaction completed (Level ${compactedLevel}). Compacted Tokens: ${totalTokens} / ${targetBudget}`);
@@ -346,7 +401,73 @@ export class ContextBudgetManager {
   }
 
   /**
-   * 토큰 버짓을 검증하고 한도 초과 시 4단계 점진적 컴팩션을 적용합니다 (비동기 LLM 시맨틱 요약 지원).
+   * 토큰 버짓을 검증하고 한도 초과 시 비파괴적(Non-Destructive) 4단계 컴팩션을 프롬프트 사본에 적용합니다.
+   */
+  enforceBudget(
+    session: Session,
+    promptBook: PromptBook | any,
+    roleId: string,
+    templateId: string,
+    userInput: string,
+    options: EnforceBudgetOptions = {},
+    targetLimitOverride: number | null = null
+  ): BudgetEnforceResult {
+    const { workingSession, workingHistory, workingOptions } = this._cloneWorkingState(session, options);
+    const prep = this._prepareEnforcement(workingSession, promptBook, roleId, templateId, userInput, workingOptions, targetLimitOverride);
+    options.modelCapabilities = workingOptions.modelCapabilities;
+
+    let prompt = prep.prompt;
+    let totalTokens = prep.totalTokens;
+    if (totalTokens <= prep.targetBudget) {
+      return { compacted: false, level: 0, prompt, totalTokens, targetBudget: prep.targetBudget };
+    }
+
+    const recompose = () => {
+      prompt = promptBook.compose(roleId, templateId, prep.activeGuards, userInput, workingOptions);
+      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+    };
+
+    const excessRatio = (totalTokens / prep.targetBudget) * 100;
+    logger.warn(`[ContextBudget] Budget exceeded! Current: ${totalTokens} tokens, Target: ${prep.targetBudget} (Ratio: ${excessRatio.toFixed(1)}%)`);
+
+    let compactedLevel = 0;
+    if (totalTokens > prep.targetBudget) {
+      compactedLevel = 1;
+      this._applyLevel1Offloading(workingHistory);
+      recompose();
+    }
+    if (totalTokens > prep.targetBudget) {
+      compactedLevel = 2;
+      this._applyLevel2Summarization(workingHistory, workingSession);
+      recompose();
+    }
+    if (totalTokens > prep.targetBudget) {
+      compactedLevel = 3;
+      this._applyLevel3CacheEviction(workingSession);
+      workingOptions.cacheXml = cacheManager.buildXmlContext(workingSession);
+      if (typeof workingOptions.longTermMemoryXml === 'string' && workingOptions.longTermMemoryXml.length > 800) {
+        workingOptions.longTermMemoryXml = this._truncateLongTermMemoryXml(workingOptions.longTermMemoryXml, 800);
+      }
+      recompose();
+    }
+    if (totalTokens > prep.targetBudget) {
+      compactedLevel = 4;
+      this._applyLevel4Emergency(workingSession, workingOptions);
+      recompose();
+    }
+
+    logger.info(`[ContextBudget] Compaction completed (Level ${compactedLevel}). Compacted Tokens: ${totalTokens} / ${prep.targetBudget}`);
+    return {
+      compacted: true,
+      level: compactedLevel,
+      prompt,
+      totalTokens,
+      targetBudget: prep.targetBudget,
+    };
+  }
+
+  /**
+   * 토큰 버짓을 검증하고 한도 초과 시 비파괴적(Non-Destructive) 4단계 컴팩션을 적용합니다 (비동기 LLM 시맨틱 요약 지원).
    */
   async enforceBudgetAsync(
     session: Session,
@@ -357,97 +478,25 @@ export class ContextBudgetManager {
     options: EnforceBudgetOptions = {},
     targetLimitOverride: number | null = null
   ): Promise<BudgetEnforceResult> {
-    const parsedInput = FlagParser.extractTagsAndFlags(userInput);
-    const flags = { ...(options.flags || {}), ...parsedInput.flags };
+    const { workingSession, workingHistory, workingOptions } = this._cloneWorkingState(session, options);
+    const prep = this._prepareEnforcement(workingSession, promptBook, roleId, templateId, userInput, workingOptions, targetLimitOverride);
+    options.modelCapabilities = workingOptions.modelCapabilities;
 
-    const skipDecay = flags['no-decay'] === true || flags.decay === false || options.noDecay === true;
-    if (!skipDecay) {
-      this.autoDecayObservations(options.history);
-    }
-
-    const activeModelId =
-      options.modelOverride || session?.context?.model || session?.context?.activeModel ||
-      ((modelManager as any).getActiveModelId ? (modelManager as any).getActiveModelId() : null);
-
-    const activeSettings = (modelManager as any).getModelSettings
-      ? (modelManager as any).getModelSettings(activeModelId) || {}
-      : {};
-    const capabilities = options.modelCapabilities || resolveModelCapabilities(activeSettings);
-    options.modelCapabilities = capabilities;
-
-    const maxWindow = targetLimitOverride || activeSettings.contextWindow || this.config.defaultContextWindow;
-    const targetSoftBudget = this.resolveSoftBudget(activeSettings, options, flags);
-    const hardwareLimit = Math.floor(maxWindow * this.config.hardwareBudgetRatio);
-    let targetBudget = Math.min(hardwareLimit, targetSoftBudget);
-
-    const activeGuards = options.guards || ['agent'];
-    let prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
-    let totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
-
-    if (!targetLimitOverride && !flags.budget && !flags['soft-budget'] && !options.softBudget) {
-      const staticTokens = this.estimateTokens(prompt.system);
-      const tpmCeiling = capabilities.tpmLimit ? Math.floor(capabilities.tpmLimit * 0.55) : hardwareLimit;
-      const minSensibleBudget = Math.min(hardwareLimit, tpmCeiling, staticTokens + capabilities.historyBudgetFloor);
-      if (minSensibleBudget > targetBudget) {
-        targetBudget = minSensibleBudget;
-      }
-    }
-
-    if (totalTokens <= targetBudget) {
-      return { compacted: false, level: 0, prompt, totalTokens, targetBudget };
-    }
-
-    const excessRatio = (totalTokens / targetBudget) * 100;
-    logger.warn(`[ContextBudget] Budget exceeded! Current: ${totalTokens} tokens, Target: ${targetBudget} (Ratio: ${excessRatio.toFixed(1)}%)`);
-
-    let compactedLevel = 0;
-
-    // ── Level 1: Tool Result Delta Offloading (> 100%) ───────────────────
-    if (totalTokens > targetBudget) {
-      compactedLevel = 1;
-      this._applyLevel1Offloading(options.history);
-      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
-      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
-    }
-
-    // ── Level 2: Sliding Window Micro-Summarization (L1 이후에도 초과 시, LLM 인지 요약) ──
-    if (totalTokens > targetBudget) {
-      compactedLevel = 2;
-      await this._applyLevel2SummarizationAsync(options.history, activeModelId, session);
-      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
-      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
-    }
-
-    // ── Level 3: Dynamic Knowledge Cache Eviction (L2 이후에도 초과 시) ────
-    if (totalTokens > targetBudget) {
-      compactedLevel = 3;
-      this._applyLevel3CacheEviction(session);
-      const cacheManager = require('../../infra/cache');
-      options.cacheXml = cacheManager.buildXmlContext(session);
-      if (typeof options.longTermMemoryXml === 'string' && options.longTermMemoryXml.length > 800) {
-        options.longTermMemoryXml = this._truncateLongTermMemoryXml(options.longTermMemoryXml, 800);
-      }
-      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
-      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
-    }
-
-    // ── Level 4: Emergency Semantic Compaction (L3 이후에도 초과 시 최후 수단) ─
-    if (totalTokens > targetBudget) {
-      compactedLevel = 4;
-      this._applyLevel4Emergency(session, options);
-      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
-      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
-    }
-
-    logger.info(`[ContextBudget] Compaction completed (Level ${compactedLevel}). Compacted Tokens: ${totalTokens} / ${targetBudget}`);
-
-    return {
-      compacted: true,
-      level: compactedLevel,
-      prompt,
-      totalTokens,
-      targetBudget,
-    };
+    return this._runCompactionPipeline(
+      workingSession,
+      workingHistory,
+      workingOptions,
+      promptBook,
+      roleId,
+      templateId,
+      userInput,
+      prep.activeGuards,
+      prep.activeModelId,
+      prep.targetBudget,
+      prep.prompt,
+      prep.totalTokens,
+      true
+    );
   }
 
   /**
@@ -522,7 +571,4 @@ export class ContextBudgetManager {
 }
 
 const budgetManager = ContextBudgetManager.getInstance();
-(budgetManager as any).default = budgetManager;
-(budgetManager as any).ContextBudgetManager = ContextBudgetManager;
 export default budgetManager;
-module.exports = budgetManager;

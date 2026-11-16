@@ -1,8 +1,7 @@
 // src/modules/index.ts
 // Master Export Facade for Brain Domain Modules
 
-export * as character from './character';
-export * as tasks from './tasks';
-export * as secretary from './tasks'; // Alias
-export * as chronicle from './chronicle';
-
+export * as character from './character/index.js';
+export * as tasks from './tasks/index.js';
+export * as secretary from './tasks/index.js'; // Alias
+export * as chronicle from './chronicle/index.js';

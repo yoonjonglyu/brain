@@ -3,8 +3,8 @@
 
 import path from 'path';
 import crypto from 'crypto';
-import PATHS from '../../infra/paths';
-import { createSqliteDatabase, safeCloseDatabase, type SqliteDatabase } from '../../infra/sqlite';
+import PATHS from '../../infra/paths.js';
+import { createSqliteDatabase, safeCloseDatabase, type SqliteDatabase } from '../../infra/sqlite.js';
 
 export interface WebhookDefinition {
   id: string;
@@ -92,8 +92,13 @@ export class WebhookStore {
   }): WebhookDefinition {
     const db = this.ensureDb();
     const id = input.id || `hk-${crypto.randomBytes(6).toString('hex')}`;
-    const secret = input.secret ?? crypto.randomBytes(16).toString('hex');
-    const createdAt = new Date().toISOString();
+    const existing = input.id ? this.getWebhook(input.id) : null;
+    // Policy A: 동일 ID 재등록 시 명시적인 secret이 전달되지 않으면 기존 secret을 보존하여 기존 연동 유지
+    const secret =
+      input.secret !== undefined
+        ? input.secret
+        : existing?.secret || crypto.randomBytes(16).toString('hex');
+    const createdAt = existing?.createdAt || new Date().toISOString();
 
     db.prepare(`
       INSERT INTO webhooks (id, name, secret, target_platform, target_channel_id, prompt_template, enabled, created_at)

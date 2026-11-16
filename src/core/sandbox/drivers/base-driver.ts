@@ -9,7 +9,7 @@ import type {
   SandboxExecResult,
   SandboxPolicyConfig,
 } from 'types';
-import envSanitizer from '../env-sanitizer';
+import envSanitizer from '../env-sanitizer.js';
 
 export abstract class BaseSandboxDriver implements ISandboxDriver {
   abstract readonly name: SandboxDriverType;
@@ -68,4 +68,3 @@ export abstract class BaseSandboxDriver implements ISandboxDriver {
     // Default no-op
   }
 }
-

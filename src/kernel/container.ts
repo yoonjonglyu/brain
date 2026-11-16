@@ -1,5 +1,19 @@
 // src/kernel/container.ts
 
+import { PathGuard } from '../guards/path-guard.js';
+import { StateManager } from '../infra/state/index.js';
+import { ModelManager } from '../models/index.js';
+import { ConfigManager } from '../infra/config/index.js';
+import { ContextBudgetManager } from '../core/context/budget.js';
+import { BrainEngine } from '../core/engine/engine.js';
+import { BrainRunner } from '../core/engine/runner.js';
+import defaultAssistant, { AssistantEngine } from '../modules/tasks/index.js';
+import * as CharacterModule from '../modules/character/index.js';
+import * as ChronicleModule from '../modules/chronicle/index.js';
+import commandRegistry from '../commands/registry.js';
+import { globalEventBus } from './event-bus.js';
+import { AgentBackend } from '../server/agent-backend/index.js';
+
 export type ServiceFactory<T = any> = (container: ServiceContainer) => T;
 
 export const TOKENS = {
@@ -34,49 +48,21 @@ export class ServiceContainer {
   private _instances = new Map<string, any>();
 
   initDefaults(): void {
-    this.registerSingleton(TOKENS.PathGuard, () => {
-      const { PathGuard } = require('../guards/path-guard');
-      return PathGuard.getInstance();
-    });
-    this.registerSingleton(TOKENS.StateManager, () => {
-      const { StateManager } = require('../infra/state');
-      return StateManager.getInstance();
-    });
-    this.registerSingleton(TOKENS.ModelManager, () => {
-      const { ModelManager } = require('../models');
-      return ModelManager.getInstance();
-    });
-    this.registerSingleton(TOKENS.ConfigManager, () => {
-      const { ConfigManager } = require('../infra/config');
-      return ConfigManager.getInstance();
-    });
-    this.registerSingleton(TOKENS.ContextBudgetManager, () => {
-      const { ContextBudgetManager } = require('../core/context/budget');
-      return ContextBudgetManager.getInstance();
-    });
-    this.registerSingleton(TOKENS.BrainEngine, () => {
-      const { BrainEngine } = require('../core/engine/engine');
-      return BrainEngine.getInstance();
-    });
-    this.registerSingleton(TOKENS.BrainRunner, () => {
-      const { BrainRunner } = require('../core/engine/runner');
-      return BrainRunner.getInstance();
-    });
-    this.registerSingleton(TOKENS.AssistantEngine, () => {
-      const defaultAssistant = require('../modules/tasks').default || require('../modules/tasks');
-      const { AssistantEngine } = require('../modules/tasks');
-      return AssistantEngine ? AssistantEngine.getInstance() : defaultAssistant;
-    });
-    this.registerSingleton(TOKENS.CharacterModule, () => {
-      return require('../modules/character');
-    });
-    this.registerSingleton(TOKENS.ChronicleModule, () => {
-      return require('../modules/chronicle');
-    });
-    this.registerSingleton(TOKENS.AgentBackend, () => {
-      const { AgentBackend } = require('../server/agent-backend');
-      return AgentBackend.getInstance();
-    });
+    this.registerSingleton(TOKENS.PathGuard, () => PathGuard.getInstance());
+    this.registerSingleton(TOKENS.StateManager, () => StateManager.getInstance());
+    this.registerSingleton(TOKENS.ModelManager, () => ModelManager.getInstance());
+    this.registerSingleton(TOKENS.ConfigManager, () => ConfigManager.getInstance());
+    this.registerSingleton(TOKENS.ContextBudgetManager, () => ContextBudgetManager.getInstance());
+    this.registerSingleton(TOKENS.BrainEngine, () => BrainEngine.getInstance());
+    this.registerSingleton(TOKENS.BrainRunner, () => BrainRunner.getInstance());
+    this.registerSingleton(TOKENS.AssistantEngine, () =>
+      AssistantEngine ? AssistantEngine.getInstance() : defaultAssistant
+    );
+    this.registerSingleton(TOKENS.CharacterModule, () => CharacterModule);
+    this.registerSingleton(TOKENS.ChronicleModule, () => ChronicleModule);
+    this.registerSingleton(TOKENS.CommandRegistry, () => commandRegistry);
+    this.registerSingleton(TOKENS.EventBus, () => globalEventBus);
+    this.registerSingleton(TOKENS.AgentBackend, () => AgentBackend.getInstance());
   }
 
   registerInstance<T>(token: string, instance: T): this {
@@ -129,5 +115,3 @@ export class ServiceContainer {
 
 export const defaultContainer = ServiceContainer.getInstance();
 export default defaultContainer;
-
-

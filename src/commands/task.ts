@@ -1,7 +1,9 @@
 // src/commands/task.ts
 // Task & Automation Slash Commands: /approve, /reject, /tasks, /task, /briefing, /cron, /goal, /project
 
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+import assistant, { projectOrchestrator } from '../modules/tasks/index.js';
+import { isValidCron, getNextCronOccurrence, formatNextRun } from '../infra/cron-utils.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const approveHandler: SlashCommandHandler = {
   name: 'approve',
@@ -26,10 +28,9 @@ export const tasksHandler: SlashCommandHandler = {
   description: '24/7 비서 백그라운드 태스크 큐 현황 조회 (/tasks [all|pending|running|completed|failed])',
   category: 'task',
   async execute(args: string[]): Promise<CommandExecutionResult> {
-    const assistant = require('../modules/tasks').default || require('../modules/tasks');
     const status = assistant.getStatus();
     const filterStatus = args[0] ? args[0].toLowerCase() : null;
-    const allTasks = assistant.listTasks(filterStatus && filterStatus !== 'all' ? { status: filterStatus } : {});
+    const allTasks = assistant.listTasks(filterStatus && filterStatus !== 'all' ? { status: filterStatus as any } : {});
     const list = allTasks.slice(0, 15);
     const rows = list.map((t: any) => `• [${t.status.toUpperCase()}] (${t.priority}) ${t.title}\n   └ ID: ${t.id}`).join('\n');
     return {
@@ -48,7 +49,6 @@ export const taskHandler: SlashCommandHandler = {
   description: '24/7 비서 백그라운드 업무 등록, 상태 확인, 중지 및 관리 (/task [add|status|run|cancel|delete|clear])',
   category: 'task',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
-    const assistant = require('../modules/tasks').default || require('../modules/tasks');
     const session = ctx.session;
     const runner = ctx.runner;
     const sub = (args[0] || '').toLowerCase();
@@ -180,7 +180,7 @@ export const taskHandler: SlashCommandHandler = {
     }
 
     if (sub === 'worktrees' || sub === 'worktree' || sub === 'wt') {
-      const { default: worktreeManager } = await import('../core/sandbox/worktree');
+      const { default: worktreeManager } = await import('../core/sandbox/worktree.js');
       const wts = await worktreeManager.listSubagentWorktrees(process.cwd());
       if (wts.length === 0) {
         return {
@@ -203,7 +203,7 @@ export const taskHandler: SlashCommandHandler = {
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      const { default: worktreeManager } = await import('../core/sandbox/worktree');
+      const { default: worktreeManager } = await import('../core/sandbox/worktree.js');
       const res = await worktreeManager.mergeSubagentWorktree(process.cwd(), targetBranch);
       return {
         output: res.success ? `✅ ${res.message}` : `❌ 병합 실패: ${res.message}`,
@@ -252,7 +252,6 @@ export const briefingHandler: SlashCommandHandler = {
   description: '최근 24/7 비서 업무 완료 브리핑 요약 조회',
   category: 'task',
   async execute(): Promise<CommandExecutionResult> {
-    const assistant = require('../modules/tasks').default || require('../modules/tasks');
     const briefings = assistant.getBriefings(5);
     if (briefings.length === 0) {
       return {
@@ -273,8 +272,6 @@ export const cronHandler: SlashCommandHandler = {
   description: '24/7 정기 크론잡 스케줄링 관리 (/cron [list|add|remove|pause|resume|run])',
   category: 'task',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
-    const assistant = require('../modules/tasks').default || require('../modules/tasks');
-    const { isValidCron, getNextCronOccurrence, formatNextRun } = require('../infra/cron-utils');
     const sub = (args[0] || '').toLowerCase();
     const session = ctx.session;
     const flags = ctx.flags || {};
@@ -498,7 +495,6 @@ export const goalHandler: SlashCommandHandler = {
   description: '장기 프로젝트 목표를 5단계 자율 마일스톤으로 자동 분해 착수 (/goal <목표설명>)',
   category: 'task',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
-    const projectOrchestrator = require('../modules/tasks').projectOrchestrator || require('../modules/tasks');
     const session = ctx.session;
     const goalText = args.join(' ').trim();
     if (!goalText) {
@@ -526,4 +522,3 @@ export const goalHandler: SlashCommandHandler = {
     };
   },
 };
-

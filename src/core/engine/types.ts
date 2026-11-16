@@ -2,7 +2,7 @@
 // Engine & Loop abstractions for Brain Agent Execution
 
 import type { Session, ExecutionStats, EngineResult } from 'types';
-import type { ToolCallParsed } from '../../protocol/parser';
+import type { ToolCallParsed } from '../../protocol/parser.js';
 
 export type ProgressCallback = (evt: {
   type: string;
@@ -44,4 +44,3 @@ export type ActionHandler = (
   rawOutput: string,
   ctx: StepContext
 ) => Promise<ActionDispatchResult>;
-

@@ -6,27 +6,23 @@
 // 툴 실행: skills/index.js 위임
 
 import { randomUUID as uuidv4 } from 'crypto';
-import logger from '../../infra/log';
-import contextManager from '../context/context';
-import { escapeXml } from '../../protocol/parser';
-import { buildToolFeedbackXml } from '../../protocol/builder';
-import orchestrator from '../skills/orchestrator';
-import FlagParser from '../utils/flag-parser';
-import agentLoop from './agent-loop';
-import planCoordinator from './plan-coordinator';
-import { isReadOnlyShellCommand } from '../../guards/shell-guard';
-import config from '../../infra/config';
+import logger from '../../infra/log/index.js';
+import contextManager from '../context/context.js';
+import { escapeXml, parseLooseJsonArgs } from '../../protocol/parser.js';
+import { buildToolFeedbackXml } from '../../protocol/builder.js';
+import orchestrator from '../skills/orchestrator.js';
+import FlagParser from '../utils/flag-parser.js';
+import agentLoop from './agent-loop.js';
+import planCoordinator from './plan-coordinator.js';
+import { isReadOnlyShellCommand } from '../../guards/shell-guard.js';
+import config from '../../infra/config/index.js';
+import skillRegistry from '../../agent-tools/index.js';
+import stateManager from '../../infra/state/index.js';
+import pathGuard from '../../guards/path-guard.js';
+import modelManager from '../../models/index.js';
+import { defaultToolPipeline } from '../middleware/index.js';
 import type { Session, EngineResult, ExecutionStats } from 'types';
-import type { PlanStepParsed, ProgressCallback } from './types';
-
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const skillRegistry = require('../../agent-tools');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const stateManager = require('../../infra/state');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const pathGuard = require('../../guards/path-guard');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const modelManager = require('../../models');
+import type { PlanStepParsed, ProgressCallback } from './types.js';
 
 export { isReadOnlyShellCommand };
 export type { ProgressCallback, PlanStepParsed };
@@ -278,16 +274,14 @@ export class BrainEngine {
     try {
       let args = toolCall.args;
       if (typeof args === 'string') {
-        const { parseLooseJsonArgs } = require('../../protocol/parser');
         args = parseLooseJsonArgs(args);
       } else if (!args) {
         args = {};
       }
 
       // ── ToolPipeline Middleware Execution (정규화, 리다이렉트 등 모듈식 미들웨어) ──
-      const { defaultToolPipeline } = require('../middleware');
       const pipelineRes = await defaultToolPipeline.runBefore({
-        session,
+        session: session as Session,
         iteration,
         toolCall: { ...toolCall, args },
       });
@@ -438,8 +432,5 @@ export class BrainEngine {
 }
 
 const defaultEngine = BrainEngine.getInstance();
-(defaultEngine as any).default = defaultEngine;
-(defaultEngine as any).BrainEngine = BrainEngine;
 (defaultEngine as any).isReadOnlyShellCommand = isReadOnlyShellCommand;
 export default defaultEngine;
-module.exports = defaultEngine;

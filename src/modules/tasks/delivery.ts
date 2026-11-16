@@ -1,9 +1,9 @@
 // src/modules/tasks/delivery.ts
 // Multi-channel Task Result & HITL Delivery Service (Telegram, Webhook, Local)
 
-import config from '../../infra/config';
-import logger from '../../infra/log';
-import type { AssistantTask } from './types';
+import config from '../../infra/config/index.js';
+import logger from '../../infra/log/index.js';
+import type { AssistantTask } from './types.js';
 
 /**
  * 텔레그램 및 알림 채널 표준 규격 HITL 승인 요청 메시지 포맷팅
@@ -130,7 +130,7 @@ export async function dispatchDelivery(
       const botToken = config.get(spec.tokenConfigPath);
 
       if (botToken && targetId) {
-        const ProviderMod = require(spec.providerModule);
+        const ProviderMod = await import(`${spec.providerModule}.js`);
         const ProviderCtor = ProviderMod.default || ProviderMod;
         const provider = new ProviderCtor({ botToken, [spec.targetOptionKey === 'chat_id' ? 'chatId' : 'channelId']: targetId });
 
@@ -149,7 +149,12 @@ export async function dispatchDelivery(
 
     if (target.startsWith('webhook:')) {
       const url = target.substring('webhook:'.length).trim();
-      await fetch(url, {
+      if (!/^https?:\/\//i.test(url)) {
+        logger.warn(`[Delivery] Invalid webhook URL rejected: '${url}'`);
+        return false;
+      }
+      const webhookTimeoutMs = config.get('delivery.webhookTimeoutMs', 10000);
+      const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -159,7 +164,12 @@ export async function dispatchDelivery(
           result: resultText,
           timestamp: new Date().toISOString(),
         }),
+        signal: AbortSignal.timeout(webhookTimeoutMs),
       });
+      if (!res.ok) {
+        logger.warn(`[Delivery] Webhook HTTP ${res.status} (${res.statusText}) for ${url}`);
+        return false;
+      }
       logger.info(`[Delivery] Delivered report to Webhook ${url}`);
       return true;
     }
@@ -168,4 +178,3 @@ export async function dispatchDelivery(
   }
   return false;
 }
-

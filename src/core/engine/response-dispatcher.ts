@@ -3,18 +3,19 @@
 // Handles: tool_call, final_response, partial_response, error_response, and no_action fallback
 
 import { randomUUID as uuidv4 } from 'crypto';
-import logger from '../../infra/log';
-import stateManager from '../../infra/state';
-import contextManager from '../context/context';
-import configManager from '../../infra/config';
-import { escapeXml, ToolCallParsed } from '../../protocol/parser';
+import logger from '../../infra/log/index.js';
+import stateManager from '../../infra/state/index.js';
+import contextManager from '../context/context.js';
+import configManager from '../../infra/config/index.js';
+import skillRegistry from '../../agent-tools/index.js';
+import { escapeXml, ToolCallParsed } from '../../protocol/parser.js';
 import {
   buildToolFeedbackXml,
   buildPartialAckXml,
   buildErrorRetryXml,
   buildNoActionPromptXml,
-} from '../../protocol/builder';
-import type { StepContext, ActionDispatchResult } from './types';
+} from '../../protocol/builder.js';
+import type { StepContext, ActionDispatchResult } from './types.js';
 
 export class ResponseDispatcher {
   private static instance: ResponseDispatcher | null = null;
@@ -43,7 +44,6 @@ export class ResponseDispatcher {
 
     const maxParallel = (configManager as any)?.get ? (configManager as any).get('harness.maxParallelTools', 8) : 8;
     const toolCalls = rawToolCalls.slice(0, maxParallel); // 최대 동시 병렬 N개
-    const skillRegistry = require('../../agent-tools');
 
     // 1. HITL Check & Read-only Shell Downgrade 검사
     for (const tc of toolCalls) {
@@ -333,4 +333,3 @@ export class ResponseDispatcher {
 
 export const defaultDispatcher = ResponseDispatcher.getInstance();
 export default defaultDispatcher;
-

@@ -6,11 +6,11 @@ import net from 'net';
 import crypto from 'crypto';
 import url from 'url';
 import { EventEmitter } from 'events';
-import { JobQueue } from '../queue/job-queue';
-import { JobWorkerPool } from '../queue/job-worker';
-import { TenantStore } from '../tenant/tenant-store';
-import { resolveAuthRequired, resolveServerToken, verifyAuth } from '../../middleware/auth';
-import type { WsClientMessage, WsServerMessage, JobEvent } from '../types';
+import { JobQueue } from '../queue/job-queue.js';
+import { JobWorkerPool } from '../queue/job-worker.js';
+import { TenantStore } from '../tenant/tenant-store.js';
+import { resolveAuthRequired, resolveServerToken, verifyAuth } from '../../middleware/auth.js';
+import type { WsClientMessage, WsServerMessage, JobEvent } from '../types.js';
 
 const MAX_WS_PAYLOAD_BYTES = 2 * 1024 * 1024; // 2MB per frame / buffer cap
 
@@ -408,4 +408,3 @@ export class AgentWebSocketGateway {
 }
 
 export default AgentWebSocketGateway;
-

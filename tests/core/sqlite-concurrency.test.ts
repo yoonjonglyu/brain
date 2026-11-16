@@ -4,16 +4,16 @@
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';
-import { TaskStore } from '../../src/modules/tasks/task-store';
-import { AssistantEngine, TaskStatus } from '../../src/modules/tasks/assistant';
-import { isReadOnlyShellCommand } from '../../src/core/engine/engine';
-import TelegramProvider from '../../src/gateway/providers/telegram';
-import HarnessGateway from '../../src/gateway/index';
+import { TaskStore } from '../../src/modules/tasks/task-store.js';
+import { AssistantEngine, TaskStatus } from '../../src/modules/tasks/assistant.js';
+import { isReadOnlyShellCommand } from '../../src/core/engine/engine.js';
+import TelegramProvider from '../../src/gateway/providers/telegram.js';
+import HarnessGateway from '../../src/gateway/index.js';
 
 async function runVerification() {
   console.log('🧪 [Test Suite] Starting SQLite Multi-Process Concurrency & HITL Idempotency Tests...\n');
 
-  const tempDir = path.join(__dirname, '../..', '.brain', 'scratch', `test_sqlite_concurrency_${Date.now()}`);
+  const tempDir = path.join(import.meta.dirname, '../..', '.brain', 'scratch', `test_sqlite_concurrency_${Date.now()}`);
   fs.mkdirSync(tempDir, { recursive: true });
 
   try {

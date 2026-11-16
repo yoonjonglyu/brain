@@ -2,12 +2,14 @@
 // Updated to use Brain Agent XML Protocol v2.0.0 with Zod validation
 
 import fs from 'fs';
-import { safeValidateAgentResponse } from './agent-schema';
-import { sanitizeAgentXml } from '../protocol/parser';
-import pathGuard from './path-guard';
-import logger from '../infra/log';
-import config from '../infra/config';
-import PATHS from '../infra/paths';
+import { safeValidateAgentResponse } from './agent-schema.js';
+import { sanitizeAgentXml } from '../protocol/parser.js';
+import pathGuard from './path-guard.js';
+import logger from '../infra/log/index.js';
+import config from '../infra/config/index.js';
+import PATHS from '../infra/paths.js';
+import skillbookManager from '../agent-tools/index.js';
+import { generateCharacterSoftLanding as genCharacterSoftLanding } from '../modules/character/soft-landing.js';
 
 export interface InterceptResult {
   isValid: boolean;
@@ -72,9 +74,8 @@ export class OutputInterceptor {
       return securityCheck;
     }
 
-    // 2.5 Path Traversal Guard for tool_call args
-    if (schemaCheck.parsed?.tool_call) {
-      const tc = schemaCheck.parsed.tool_call;
+    // 2.5 Path Traversal Guard for all tool_call / tool_calls entries
+    for (const tc of this._extractToolCalls(schemaCheck.parsed)) {
       const pathCheck = pathGuard.validateToolArgs(tc.skill, tc.skillName, tc.args);
       if (!pathCheck.isSafe) {
         logger.audit('PATH_TRAVERSAL_BREACH', { reason: pathCheck.reason, roleId });
@@ -118,6 +119,14 @@ export class OutputInterceptor {
     return { isValid: true };
   }
 
+  private _extractToolCalls(parsed: any): any[] {
+    if (!parsed || typeof parsed !== 'object') return [];
+    if (Array.isArray(parsed.tool_calls) && parsed.tool_calls.length > 0) {
+      return parsed.tool_calls;
+    }
+    return parsed.tool_call ? [parsed.tool_call] : [];
+  }
+
   /**
    * Global security checks: Deterministic command blocklist inspection
    */
@@ -126,8 +135,9 @@ export class OutputInterceptor {
     const { forbidden_commands = [] } = this.policy.global_security || {};
 
     let commandCheckTarget = '';
-    if (parsed && parsed.tool_call) {
-      commandCheckTarget = JSON.stringify(parsed.tool_call.args || {}).toLowerCase();
+    const calls = this._extractToolCalls(parsed);
+    if (calls.length > 0) {
+      commandCheckTarget = JSON.stringify(calls.map((tc) => tc?.args || {})).toLowerCase();
     } else if (!parsed) {
       commandCheckTarget = text.toLowerCase();
     }
@@ -175,11 +185,15 @@ export class OutputInterceptor {
    * Validate direction-specific invariants
    */
   _validateDirectionRules(parsed: any): InterceptResult {
-    const hasToolCall = !!parsed.tool_call;
+    const hasToolCall = Boolean(
+      parsed.tool_call || (Array.isArray(parsed.tool_calls) && parsed.tool_calls.length > 0)
+    );
     const hasFinalResponse = !!parsed.final_response;
     const hasPartialResponse = !!parsed.partial_response;
     const hasErrorResponse = !!parsed.error_response;
-    const hasToolResult = !!parsed.tool_result;
+    const hasToolResult = Boolean(
+      parsed.tool_result || (Array.isArray(parsed.tool_results) && parsed.tool_results.length > 0)
+    );
 
     const actionCount = [hasToolCall, hasFinalResponse, hasPartialResponse, hasErrorResponse].filter(Boolean).length;
 
@@ -237,15 +251,16 @@ export class OutputInterceptor {
       }
     }
 
-    // If role requires tool_call, ensure it's present and valid
+    // If role requires tool_call, ensure every entry is present and valid
     if (roleConfig.require_tool_call && parsed) {
-      if (!parsed.tool_call) {
+      const calls = this._extractToolCalls(parsed);
+      if (calls.length === 0) {
         return { isValid: false, reason: 'Role Requirement: This role must include a <tool_call>.' };
       }
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const skillbookManager = require('../agent-tools');
-      if (!skillbookManager[parsed.tool_call.skill]) {
-        return { isValid: false, reason: `Skill Not Found: '${parsed.tool_call.skill}' is not registered.` };
+      for (const tc of calls) {
+        if (!skillbookManager[tc.skill]) {
+          return { isValid: false, reason: `Skill Not Found: '${tc.skill}' is not registered.` };
+        }
       }
     }
 
@@ -279,17 +294,10 @@ export function isSafetyRefusal(text: string): boolean {
  * (도메인 분리: 로직 및 템플릿은 src/modules/character/soft-landing 에 캡슐화)
  */
 export function generateCharacterSoftLanding(profileId: string, profileName?: string): string {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { generateCharacterSoftLanding: gen } = require('../modules/character/soft-landing');
-  return gen(profileId, profileName);
+  return genCharacterSoftLanding(profileId, profileName);
 }
 
 const defaultOutputInterceptor = new OutputInterceptor();
-(defaultOutputInterceptor as any).default = defaultOutputInterceptor;
-(defaultOutputInterceptor as any).OutputInterceptor = OutputInterceptor;
 (defaultOutputInterceptor as any).isSafetyRefusal = isSafetyRefusal;
 (defaultOutputInterceptor as any).generateCharacterSoftLanding = generateCharacterSoftLanding;
 export default defaultOutputInterceptor;
-module.exports = defaultOutputInterceptor;
-
-

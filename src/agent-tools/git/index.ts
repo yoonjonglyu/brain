@@ -3,8 +3,8 @@
 
 import { execFile } from 'child_process';
 import path from 'path';
-import logger from '../../infra/log';
-import PATHS from '../../infra/paths';
+import logger from '../../infra/log/index.js';
+import PATHS from '../../infra/paths.js';
 
 const WORKSPACE_ROOT = PATHS.root;
 
@@ -156,5 +156,3 @@ const gitSkill = {
 };
 
 export default gitSkill;
-module.exports = gitSkill;
-

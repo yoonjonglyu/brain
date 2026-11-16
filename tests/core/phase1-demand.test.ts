@@ -5,11 +5,11 @@ import assert from 'assert';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { CostLedger, estimateCostUsd } from '../../src/core/budget/cost-ledger';
-import { CheckpointManager } from '../../src/core/checkpoints/checkpoint-manager';
-import { createModelProvider } from '../../src/models/provider-registry';
-import modelManager from '../../src/models';
-import runner from '../../src/core/engine/runner';
+import { CostLedger, estimateCostUsd } from '../../src/core/budget/cost-ledger.js';
+import { CheckpointManager } from '../../src/core/checkpoints/checkpoint-manager.js';
+import { createModelProvider } from '../../src/models/provider-registry.js';
+import modelManager from '../../src/models/index.js';
+import runner from '../../src/core/engine/runner.js';
 
 async function run() {
   console.log('🧪 [Phase 1 Test Suite] CostLedger, AnthropicProvider, Ollama Detect & Checkpoint Diff');

@@ -6,9 +6,9 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import installer from '../../src/core/skills/skill-installer';
-import skillLoader from '../../src/core/skills/skill-loader';
-import runner from '../../src/core/engine/runner';
+import installer from '../../src/core/skills/skill-installer.js';
+import skillLoader from '../../src/core/skills/skill-loader.js';
+import runner from '../../src/core/engine/runner.js';
 
 async function runTests() {
   console.log('🧪 [Test Suite] Skill Package Installer & Downloader Verification\n');

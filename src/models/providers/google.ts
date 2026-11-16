@@ -1,16 +1,21 @@
 // models/providers/google.ts
 import { GoogleGenAI } from '@google/genai';
-import config from '../../infra/config';
-import logger from '../../infra/log';
-import { resolveModelCapabilities, type ModelCapabilities } from '../capabilities';
+import config from '../../infra/config/index.js';
+import logger from '../../infra/log/index.js';
+import { resolveModelCapabilities, type ModelCapabilities } from '../capabilities.js';
+import {
+  executeWithRetry,
+  recordProviderMetrics,
+  type ModelProvider,
+  type ProviderOptions,
+  type ProviderResponse,
+  type ProviderStreamChunkCallback,
+  type ProviderTokens,
+} from './base.js';
 
-export interface ProviderOptions {
-  system?: string;
-  config?: Record<string, any>;
-  signal?: any;
-}
+export type { ProviderOptions, ProviderResponse, ModelProvider } from './base.js';
 
-export class GoogleProvider {
+export class GoogleProvider implements ModelProvider {
   public isVertex: boolean;
   public ai: any;
   public modelName: string;
@@ -20,7 +25,12 @@ export class GoogleProvider {
 
   constructor(_config: Record<string, any>) {
     this.isVertex = config.get('googleModels.useVertex', false);
-    const apiKey = config.get('keys.gemini') || config.get('keys.google') || process.env.GEMINI_API_KEY || 'test-dummy-gemini-key';
+    const apiKey =
+      _config.apiKey ||
+      config.get('keys.gemini') ||
+      config.get('keys.google') ||
+      process.env.GEMINI_API_KEY ||
+      'test-dummy-gemini-key';
 
     this.ai = new GoogleGenAI(
       this.isVertex
@@ -41,106 +51,138 @@ export class GoogleProvider {
     this._runtimeSupportsSystemInstruction = this.capabilities.supportsSystemInstruction;
   }
 
+  private buildRequestPayload(prompt: string, options: ProviderOptions, abortSignal: AbortSignal) {
+    const { system = '', config: customConfig = {} } = options;
+    const { timeoutMs: _ignoredTimeout, ...sdkConfig } = customConfig;
+    const useSystemField = this._runtimeSupportsSystemInstruction;
+    const contents = !useSystemField && system ? [`${system}\n\n${prompt}`] : [prompt];
+    const systemInstruction = useSystemField ? (system || undefined) : undefined;
+
+    return {
+      useSystemField,
+      request: {
+        model: this.modelName,
+        config: {
+          systemInstruction,
+          temperature: this.temperature,
+          ...sdkConfig,
+          abortSignal,
+        },
+        contents,
+      },
+    };
+  }
+
+  private handleSystemInstructionFallback(err: any, useSystemField: boolean): 'retry' | void {
+    const msg = String(err?.message || err);
+    if (useSystemField && /developer instruction is not enabled|system_instruction/i.test(msg)) {
+      this._runtimeSupportsSystemInstruction = false;
+      logger.warn(`[GoogleProvider] Model [${this.modelName}] rejected systemInstruction; falling back to inline merge.`);
+      return 'retry';
+    }
+  }
+
   /**
    * 단일 추론 생성 (Capability 기반 타임아웃 + systemInstruction 미지원 엔드포인트 런타임 자동 폴백)
    */
-  async generate(prompt: string, { system = '', config: customConfig = {}, signal = null }: ProviderOptions = {}): Promise<any> {
+  async generate(prompt: string, options: ProviderOptions = {}): Promise<ProviderResponse> {
     const startTime = Date.now();
-    let lastError: any = null;
-    const maxRetries = this.capabilities.maxRetries;
+    let lastUsedSystemField = this._runtimeSupportsSystemInstruction;
 
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      const useSystemField = this._runtimeSupportsSystemInstruction;
-      const contents = !useSystemField && system ? [`${system}\n\n${prompt}`] : [prompt];
-      const systemInstruction = useSystemField ? (system || undefined) : undefined;
+    try {
+      return await executeWithRetry(
+        'GoogleProvider',
+        this.capabilities,
+        options,
+        async ({ signal }) => {
+          const built = this.buildRequestPayload(prompt, options, signal);
+          lastUsedSystemField = built.useSystemField;
+          const response = await this.ai.models.generateContent(built.request);
 
-      const abortCtrl = new AbortController();
-      const timeoutMs = Number(customConfig?.timeoutMs || this.capabilities.timeoutMs);
-      const timer = setTimeout(() => {
-        abortCtrl.abort(new Error(`Inference timed out after ${timeoutMs}ms`));
-      }, timeoutMs);
+          const text = response.text || '';
+          const durationMs = Date.now() - startTime;
+          const usageMetadata = response.usageMetadata || {};
+          const tokens: ProviderTokens = {
+            prompt: usageMetadata.promptTokenCount || 0,
+            completion: usageMetadata.candidatesTokenCount || 0,
+            total: usageMetadata.totalTokenCount || 0,
+          };
 
-      if (signal && typeof signal.addEventListener === 'function') {
-        signal.addEventListener('abort', () => abortCtrl.abort(signal.reason), { once: true });
-      }
+          recordProviderMetrics(tokens, durationMs);
+          return {
+            text,
+            modelId: this.modelName,
+            metrics: { durationMs, tokens },
+          };
+        },
+        (err) => this.handleSystemInstructionFallback(err, lastUsedSystemField)
+      );
+    } catch (err: any) {
+      logger.error(`[GoogleProvider] Inference error: ${err.message}`, { error: err } as any);
+      throw err;
+    }
+  }
 
-      try {
-        const response = await this.ai.models.generateContent({
-          model: this.modelName,
-          config: {
-            systemInstruction,
-            temperature: this.temperature,
-            ...customConfig,
-            abortSignal: abortCtrl.signal,
-          },
-          contents,
-        });
-        clearTimeout(timer);
-
-        const text = response.text || '';
-        const durationMs = Date.now() - startTime;
-
-        const usageMetadata = response.usageMetadata || {};
-        const tokens = {
-          prompt: usageMetadata.promptTokenCount || 0,
-          completion: usageMetadata.candidatesTokenCount || 0,
-          total: usageMetadata.totalTokenCount || 0,
-        };
-
-        logger.recordMetrics('tokens', tokens);
-        logger.recordMetrics('turn_duration', durationMs);
-
-        return {
-          text,
-          modelId: this.modelName,
-          metrics: {
-            durationMs,
-            tokens,
-          },
-        };
-      } catch (err: any) {
-        clearTimeout(timer);
-        lastError = err;
-        const msg = String(err?.message || err);
-
-        // Developer instruction 미지원 엔드포인트 감지 시 runtime 플래그 전환 후 즉시 병합 재시도
-        if (useSystemField && /developer instruction is not enabled|system_instruction/i.test(msg)) {
-          this._runtimeSupportsSystemInstruction = false;
-          logger.warn(`[GoogleProvider] Model [${this.modelName}] rejected systemInstruction; falling back to inline merge.`);
-          if (attempt < maxRetries) continue;
-        }
-
-        const isTemporaryError =
-          msg.includes('500') ||
-          msg.includes('503') ||
-          msg.includes('404') ||
-          msg.includes('abort') ||
-          msg.includes('timed out') ||
-          msg.includes('timeout') ||
-          msg.includes('fetch failed') ||
-          msg.includes('Unavailable') ||
-          msg.includes('ResourceExhausted') ||
-          msg.includes('InternalServerError') ||
-          msg.includes('overloaded');
-
-        if (isTemporaryError && attempt < maxRetries) {
-          const backoffMs = (attempt + 1) * 600;
-          logger.warn(`[GoogleProvider] Temporary error [${msg.substring(0, 80)}] on attempt ${attempt + 1}/${maxRetries}. Backing off ${backoffMs}ms...`);
-          await new Promise((r) => setTimeout(r, backoffMs));
-          continue;
-        }
-
-        logger.error(`[GoogleProvider] Inference error: ${err.message}`, { error: err } as any);
-        throw err;
-      }
+  /**
+   * 실시간 스트리밍 추론 생성
+   */
+  async generateStream(
+    prompt: string,
+    options: ProviderOptions = {},
+    onChunk: ProviderStreamChunkCallback | null = null
+  ): Promise<ProviderResponse> {
+    if (typeof this.ai?.models?.generateContentStream !== 'function') {
+      const res = await this.generate(prompt, options);
+      if (typeof onChunk === 'function' && res.text) onChunk(res.text);
+      return res;
     }
 
-    throw lastError;
+    const startTime = Date.now();
+    let lastUsedSystemField = this._runtimeSupportsSystemInstruction;
+
+    try {
+      return await executeWithRetry(
+        'GoogleProvider',
+        this.capabilities,
+        options,
+        async ({ signal }) => {
+          const built = this.buildRequestPayload(prompt, options, signal);
+          lastUsedSystemField = built.useSystemField;
+          const stream = await this.ai.models.generateContentStream(built.request);
+
+          let fullText = '';
+          let tokens: ProviderTokens = { prompt: 0, completion: 0, total: 0 };
+
+          for await (const chunk of stream) {
+            const delta = chunk?.text || '';
+            if (delta) {
+              fullText += delta;
+              if (typeof onChunk === 'function') onChunk(delta);
+            }
+            if (chunk?.usageMetadata) {
+              tokens = {
+                prompt: chunk.usageMetadata.promptTokenCount || tokens.prompt,
+                completion: chunk.usageMetadata.candidatesTokenCount || tokens.completion,
+                total: chunk.usageMetadata.totalTokenCount || tokens.total,
+              };
+            }
+          }
+
+          const durationMs = Date.now() - startTime;
+          recordProviderMetrics(tokens, durationMs);
+          return {
+            text: fullText,
+            modelId: this.modelName,
+            metrics: { durationMs, tokens },
+          };
+        },
+        (err) => this.handleSystemInstructionFallback(err, lastUsedSystemField)
+      );
+    } catch (err: any) {
+      logger.error(`[GoogleProvider] Stream error: ${err.message}`, { error: err } as any);
+      throw err;
+    }
   }
 }
 
-(GoogleProvider as any).default = GoogleProvider;
-(GoogleProvider as any).GoogleProvider = GoogleProvider;
 export default GoogleProvider;
-module.exports = GoogleProvider;
-

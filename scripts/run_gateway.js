@@ -4,15 +4,14 @@
  * 백그라운드에서 게이트웨이를 독립 프로세스 또는 OS 서비스(NSSM / systemd)로 실행 및 제어
  */
 
-'use strict';
+import fs from 'fs';
+import path from 'path';
+import net from 'net';
+import { spawn, execSync } from 'child_process';
+import os from 'os';
+import { pathToFileURL } from 'url';
 
-const fs = require('fs');
-const path = require('path');
-const net = require('net');
-const { spawn, execSync } = require('child_process');
-const os = require('os');
-
-const PROJECT_ROOT = path.resolve(__dirname, '..');
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
 const USER_HOME = process.env.BRAIN_HOME
   ? path.resolve(process.env.BRAIN_HOME)
   : path.join(os.homedir(), '.brain');
@@ -75,9 +74,10 @@ function resolveGatewayWizardEntry() {
 async function cmdSetup() {
   const wizardPath = resolveGatewayWizardEntry();
   if (wizardPath.endsWith('.ts')) {
-    require('tsx/cjs');
+    const { register } = await import('tsx/esm/api');
+    register();
   }
-  const mod = require(wizardPath);
+  const mod = await import(pathToFileURL(wizardPath).href);
   const runWizard = mod.runInteractiveGatewayWizard || mod.default?.runInteractiveGatewayWizard;
   if (typeof runWizard !== 'function') {
     throw new Error(`Gateway wizard entrypoint not found: ${wizardPath}`);
@@ -235,7 +235,8 @@ async function startGateway() {
   logStream.write(`\n[${timestamp()}] Starting Brain Harness Gateway...\n`);
 
   try {
-    const dotenv = require('dotenv');
+    const dotenvMod = await import('dotenv');
+    const dotenv = dotenvMod.default || dotenvMod;
     const envCandidates = [
       path.join(process.cwd(), '.env'),
       path.join(USER_HOME, '.env'),
@@ -798,7 +799,7 @@ function isAdmin() {
  */
 function elevateWindows(args) {
   const nodePath = process.execPath;
-  const scriptPath = __filename;
+  const scriptPath = import.meta.filename;
   const allArgs = [scriptPath, ...args];
   const psArgsArray = `@(${allArgs.map((arg) => `'${arg.replace(/'/g, "''")}'`).join(', ')})`;
   const psCommand = `Start-Process -FilePath '${nodePath}' -ArgumentList ${psArgsArray} -Verb RunAs`;
@@ -823,7 +824,11 @@ const extraArgs = isCliSubcommand ? process.argv.slice(4) : process.argv.slice(3
 switch (command) {
   case 'foreground':
   case 'run': {
-    const mod = require(GATEWAY_ENTRY);
+    if (GATEWAY_ENTRY.endsWith('.ts')) {
+      const { register } = await import('tsx/esm/api');
+      register();
+    }
+    const mod = await import(pathToFileURL(GATEWAY_ENTRY).href);
     const fn = mod.main || (mod.default && mod.default.main);
     if (typeof fn === 'function') {
       fn().catch((err) => {
@@ -835,7 +840,11 @@ switch (command) {
   }
   case 'start':
     if (extraArgs.includes('--foreground') || extraArgs.includes('-f')) {
-      const mod = require(GATEWAY_ENTRY);
+      if (GATEWAY_ENTRY.endsWith('.ts')) {
+        const { register } = await import('tsx/esm/api');
+        register();
+      }
+      const mod = await import(pathToFileURL(GATEWAY_ENTRY).href);
       const fn = mod.main || (mod.default && mod.default.main);
       if (typeof fn === 'function') {
         fn().catch((err) => {

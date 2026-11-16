@@ -8,7 +8,7 @@ export interface TestSandbox {
   cleanup: () => void;
 }
 
-export const PROJECT_ROOT = path.resolve(__dirname, '../..');
+export const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 
 /**
  * Creates an isolated, hermetic filesystem sandbox for testing SQLite engines,

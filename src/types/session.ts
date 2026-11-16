@@ -108,4 +108,3 @@ export interface Session {
   updatedAt?: string;
   [key: string]: any;
 }
-

@@ -2,9 +2,9 @@
 // Docker container sandbox driver for strong OS-level filesystem and network isolation
 
 import { spawn, execSync } from 'child_process';
-import { BaseSandboxDriver } from './base-driver';
-import pathGuard from '../../../guards/path-guard';
-import logger from '../../../infra/log';
+import { BaseSandboxDriver } from './base-driver.js';
+import pathGuard from '../../../guards/path-guard.js';
+import logger from '../../../infra/log/index.js';
 import type {
   SandboxDriverType,
   SandboxExecOptions,
@@ -187,4 +187,3 @@ export class DockerSandboxDriver extends BaseSandboxDriver {
 }
 
 export default new DockerSandboxDriver();
-

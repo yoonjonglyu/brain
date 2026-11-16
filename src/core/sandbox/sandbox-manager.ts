@@ -2,13 +2,13 @@
 // Central Pluggable Sandbox Manager coordinating drivers, security policies, and execution
 
 import fs from 'fs';
-import { readJson } from '../../infra/fs-utils';
-import PATHS from '../../infra/paths';
-import config from '../../infra/config';
-import logger from '../../infra/log';
-import { HostJailDriver } from './drivers/host-jail-driver';
-import { DockerSandboxDriver } from './drivers/docker-driver';
-import { CloudSandboxDriver } from './drivers/cloud-driver';
+import { readJson } from '../../infra/fs-utils.js';
+import PATHS from '../../infra/paths.js';
+import config from '../../infra/config/index.js';
+import logger from '../../infra/log/index.js';
+import { HostJailDriver } from './drivers/host-jail-driver.js';
+import { DockerSandboxDriver } from './drivers/docker-driver.js';
+import { CloudSandboxDriver } from './drivers/cloud-driver.js';
 import type {
   ISandboxDriver,
   SandboxConfig,
@@ -21,19 +21,12 @@ export class SandboxManager {
   private config: SandboxConfig;
   private drivers: Map<SandboxDriverType, ISandboxDriver>;
   private activeDriverName: SandboxDriverType;
+  private _driversInitialized: boolean = false;
 
   constructor() {
     this.drivers = new Map();
     this.config = this._loadPolicyConfig();
     this.activeDriverName = this.config.driver || 'host-jail';
-
-    // Register built-in drivers
-    const hostJail = new HostJailDriver(this.config.policy);
-    const docker = new DockerSandboxDriver(this.config.policy, this.config.docker);
-    const cloud = new CloudSandboxDriver(this.config.policy, this.config.cloud);
-    this.drivers.set('host-jail', hostJail);
-    this.drivers.set('docker', docker);
-    this.drivers.set('cloud', cloud);
 
     // Watch policy file for hot-reloading
     config.watchPolicy((newPolicy: any) => {
@@ -42,6 +35,17 @@ export class SandboxManager {
         logger.info('[SandboxManager] Sandbox policy updated via hot-reload.');
       }
     });
+  }
+
+  private _ensureDrivers(): void {
+    if (this._driversInitialized) return;
+    this._driversInitialized = true;
+    const hostJail = new HostJailDriver(this.config.policy);
+    const docker = new DockerSandboxDriver(this.config.policy, this.config.docker);
+    const cloud = new CloudSandboxDriver(this.config.policy, this.config.cloud);
+    if (!this.drivers.has('host-jail')) this.drivers.set('host-jail', hostJail);
+    if (!this.drivers.has('docker')) this.drivers.set('docker', docker);
+    if (!this.drivers.has('cloud')) this.drivers.set('cloud', cloud);
   }
 
   /**
@@ -79,6 +83,7 @@ export class SandboxManager {
    * Updates configuration dynamically
    */
   updateConfig(newConfig: Partial<SandboxConfig>): void {
+    this._ensureDrivers();
     this.config = {
       ...this.config,
       ...newConfig,
@@ -118,6 +123,7 @@ export class SandboxManager {
    * Registers a custom sandbox driver (e.g., E2B, WASI)
    */
   registerDriver(name: SandboxDriverType, driver: ISandboxDriver): void {
+    this._ensureDrivers();
     this.drivers.set(name, driver);
   }
 
@@ -125,6 +131,7 @@ export class SandboxManager {
    * Selects driver dynamically with auto-fallback
    */
   async getDriver(preferredName?: SandboxDriverType): Promise<ISandboxDriver> {
+    this._ensureDrivers();
     const targetName = preferredName || this.activeDriverName;
     const driver = this.drivers.get(targetName);
 
@@ -149,6 +156,7 @@ export class SandboxManager {
    * Executes a command through the configured sandbox
    */
   async execute(command: string, options: SandboxExecOptions = {}): Promise<SandboxExecResult> {
+    this._ensureDrivers();
     if (!this.config.enabled) {
       logger.warn('[SandboxManager] Sandbox is disabled in policy. Running via host-jail fallback.');
       const fallback = this.drivers.get('host-jail')!;
@@ -173,6 +181,7 @@ export class SandboxManager {
    * Returns current sandbox status and driver availability
    */
   async getStatus(): Promise<Record<string, any>> {
+    this._ensureDrivers();
     const status: Record<string, any> = {
       enabled: this.config.enabled,
       activeDriver: this.activeDriverName,
@@ -197,6 +206,7 @@ export class SandboxManager {
   }
 
   setActiveDriver(name: SandboxDriverType): void {
+    this._ensureDrivers();
     if (!this.drivers.has(name)) {
       throw new Error(`Cannot set active driver: '${name}' is not registered.`);
     }
@@ -205,4 +215,3 @@ export class SandboxManager {
 }
 
 export default new SandboxManager();
-

@@ -1,6 +1,6 @@
 // src/commands/types.ts
 
-import type { Session, EngineResult } from '../../types';
+import type { Session, EngineResult } from 'types';
 
 export interface CommandContext {
   runner: any;
@@ -21,4 +21,3 @@ export interface SlashCommandHandler {
   category: 'system' | 'model' | 'task' | 'memory' | 'session' | 'tools' | 'plugin';
   execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult>;
 }
-

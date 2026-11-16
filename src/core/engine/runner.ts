@@ -2,25 +2,27 @@
 // Brain Harness — 애플리케이션 초기화 + run() 진입점
 // 슬래시 커맨드 처리기는 slash-commands.ts로 모듈화되었습니다.
 
-import PATHS from '../../infra/paths';
-import config from '../../infra/config';
-import logger from '../../infra/log';
-import modelManager from '../../models';
-import stateManager from '../../infra/state';
-import contextManager from '../context/context';
-import budgetManager from '../context/budget';
-import engine from './engine';
-import orchestrator from '../skills/orchestrator';
-import outputInterceptor from '../../guards/output-interceptor';
-import FlagParser from '../utils/flag-parser';
-import { executeSlashCommand } from './slash-commands';
-import { resolveHistoryLimit, isPersonaProfile } from '../profile/profile-utils';
-import { globalEventBus, TurnCompletedPayload } from '../../kernel';
+import PATHS from '../../infra/paths.js';
+import config from '../../infra/config/index.js';
+import logger from '../../infra/log/index.js';
+import modelManager from '../../models/index.js';
+import stateManager from '../../infra/state/index.js';
+import contextManager from '../context/context.js';
+import budgetManager from '../context/budget.js';
+import engine from './engine.js';
+import orchestrator from '../skills/orchestrator.js';
+import outputInterceptor from '../../guards/output-interceptor.js';
+import FlagParser from '../utils/flag-parser.js';
+import { executeSlashCommand } from './slash-commands.js';
+import { resolveHistoryLimit, isPersonaProfile } from '../profile/profile-utils.js';
+import { globalEventBus } from '../../kernel/event-bus.js';
+import type { TurnCompletedPayload } from '../../kernel/events.js';
+import skillbookManager from '../../agent-tools/index.js';
+import domainLibrary from '../memory/domain-library.js';
+import profileMemory from '../memory/profile-memory.js';
+import longTermMemory from '../memory/long-term-memory.js';
 import type { Session, EngineResult, ConversationHistoryItem } from 'types';
-import type { ProgressCallback } from './engine';
-
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const skillbookManager = require('../../agent-tools');
+import type { ProgressCallback } from './engine.js';
 
 export class BrainRunner {
   private static instance: BrainRunner | null = null;
@@ -58,7 +60,9 @@ export class BrainRunner {
       logger.info('[Runner] Model manager initialized.', { activeModel } as any);
 
       // 4. 스킬북 확인
-      const skills = Object.keys(skillbookManager).filter((k) => k !== 'run' && k !== 'getFunctionMetadata');
+      const skills = typeof skillbookManager.listSkills === 'function'
+        ? skillbookManager.listSkills().map((s: any) => s.name)
+        : Object.keys(skillbookManager).filter((k) => !['run', 'register', 'unregister', 'getFunctionMetadata', 'listSkills'].includes(k));
       logger.info(`[Runner] Loaded skills: [${skills.join(', ')}]`);
 
       logger.info('[Runner] Brain Harness ready.');
@@ -67,6 +71,26 @@ export class BrainRunner {
       console.error('[Runner] Initialization failed:', error.message);
       throw error;
     }
+  }
+
+  private _finalizeRunResult(
+    session: Session,
+    turnInput: string,
+    result: EngineResult,
+    activeWindow?: number
+  ): EngineResult {
+    if (!session.history) session.history = [];
+    session.history.push({ input: turnInput, output: result.output });
+    this._autoReflectExperience(turnInput, result, session);
+    if (typeof activeWindow === 'number') {
+      budgetManager.compactSessionHistory(session, activeWindow);
+    }
+    if (session.profile?.profileId) {
+      if (!session.profileHistories) session.profileHistories = {};
+      session.profileHistories[session.profile.profileId] = [...session.history];
+    }
+    stateManager.saveSession(session);
+    return result;
   }
 
   /**
@@ -104,15 +128,7 @@ export class BrainRunner {
           }
           const planStats = { apiCalls: 0, tokens: 0 };
           const planResult = await engine._runPlanMode(session, taskPrompt, history, planStats, onProgress);
-          if (!session.history) session.history = [];
-          session.history.push({ input: taskPrompt, output: planResult.output });
-          this._autoReflectExperience(taskPrompt, planResult, session);
-          if (session.profile?.profileId) {
-            if (!session.profileHistories) session.profileHistories = {};
-            session.profileHistories[session.profile.profileId] = [...session.history];
-          }
-          stateManager.saveSession(session);
-          return planResult;
+          return this._finalizeRunResult(session, taskPrompt, planResult);
         }
       }
 
@@ -136,16 +152,7 @@ export class BrainRunner {
 
     try {
       const result = await engine.run(session, userInput, history, onProgress);
-      if (!session.history) session.history = [];
-      session.history.push({ input: userInput, output: result.output });
-      this._autoReflectExperience(userInput, result, session);
-      budgetManager.compactSessionHistory(session, activeWindow);
-      if (session.profile?.profileId) {
-        if (!session.profileHistories) session.profileHistories = {};
-        session.profileHistories[session.profile.profileId] = [...session.history];
-      }
-      stateManager.saveSession(session);
-      return result;
+      return this._finalizeRunResult(session, userInput, result, activeWindow);
     } catch (error: any) {
       logger.error(`[Runner] Execution failed: ${error.message}`, { error } as any);
       return {
@@ -159,16 +166,18 @@ export class BrainRunner {
    * Google Research Harness² Two-Level Recursion (PPC + Experience Reflection) 파이프라인으로 실행합니다.
    */
   async runRecursive(session: Session, userInput: string, history: ConversationHistoryItem[] = []): Promise<EngineResult> {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const harness2Loop = require('./harness2-loop');
+    if (!session.profile || !session.profile.profileId) {
+      orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
+    }
+    const activeWindow = resolveHistoryLimit(session.profile);
+    const { default: harness2Loop } = await import('./harness2-loop.js');
     return harness2Loop.runWithRefinedHarness(session, userInput, async (sess: Session, refinedHarness: any, prompt: string) => {
       if (!sess.context.guidance) sess.context.guidance = '';
       const harnessSection = refinedHarness.toSystemPromptSection();
       const enrichedPrompt = `${harnessSection}\n${prompt}`;
 
       const res = await engine.run(sess, enrichedPrompt, history);
-      stateManager.saveSession(sess);
-      return res;
+      return this._finalizeRunResult(sess, userInput, res, activeWindow);
     });
   }
 
@@ -196,7 +205,7 @@ export class BrainRunner {
       const sessId = session?.sessionId || (session as any)?.id || '';
       if (typeof sessId === 'string' && sessId.startsWith('assistant-')) {
         try {
-          const assistant = require('../../modules/tasks/assistant');
+          const { default: assistant } = await import('../../modules/tasks/assistant.js');
           const taskId = sessId.replace(/^assistant-/, '');
           if (typeof assistant.syncHitlDecision === 'function') {
             assistant.syncHitlDecision(taskId, approved, result, feedback);
@@ -231,7 +240,6 @@ export class BrainRunner {
   _autoReflectExperience(taskPrompt: string, result: EngineResult | any, session?: Session): void {
     if (!taskPrompt || !result) return;
     try {
-      const domainLibrary = require('../memory/domain-library');
       const toolCalls = [];
 
       if (Array.isArray(result.history)) {
@@ -306,7 +314,6 @@ export class BrainRunner {
 
         // Profile Episodic Memory (Core Memory System)
         if (profileId && !isSafetyRefusalResult) {
-          const profileMemory = require('../memory/profile-memory').default || require('../memory/profile-memory');
           const cleanPrompt = taskPrompt.trim().replace(/\s+/g, ' ').slice(0, 100);
           const cleanAnswer = (result.output || '').replace(/<[^>]+>/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 100);
           const episodeSummary = cleanAnswer ? `Q: ${cleanPrompt} ➔ A: ${cleanAnswer}` : cleanPrompt;
@@ -330,7 +337,6 @@ export class BrainRunner {
         const usedMemoryTool = toolCalls.some((tc: any) => tc.tool === 'memory');
         const prefRulePattern = /(?:기억해\s*줘|기억해\s*두|꼭\s*기억해|앞으로는?\s+항상|항상\s+.*(?:해\s*줘|지켜\s*줘|사용해\s*줘)|remember\s+(?:that|to)\b|always\s+use\b)/i;
         if (!usedMemoryTool && prefRulePattern.test(taskPrompt) && taskPrompt.length <= 300) {
-          const longTermMemory = require('../memory/long-term-memory').default || require('../memory/long-term-memory');
           longTermMemory.appendEntry('User Preferences & Guidelines', taskPrompt.trim());
           logger.info(`[Runner] Hermes Auto-Memory Nudge persisted user rule: "${taskPrompt.trim().slice(0, 80)}"`);
         }
@@ -358,13 +364,9 @@ export class BrainRunner {
    * 전체 스킬북 카탈로그 반환
    */
   listSkills() {
-    const skillbook = require('../../agent-tools');
-    return skillbook.listSkills ? skillbook.listSkills() : [];
+    return skillbookManager.listSkills ? skillbookManager.listSkills() : [];
   }
 }
 
 const defaultRunner = BrainRunner.getInstance();
-(defaultRunner as any).default = defaultRunner;
-(defaultRunner as any).BrainRunner = BrainRunner;
 export default defaultRunner;
-module.exports = defaultRunner;

@@ -1,8 +1,8 @@
 // log/index.ts
 import fs from 'fs';
 import path from 'path';
-import config from '../config';
-import PATHS from '../paths';
+import config from '../config/index.js';
+import PATHS from '../paths.js';
 
 export interface LogEntry {
   timestamp: string;
@@ -230,7 +230,4 @@ export class ObservabilityLogger {
 }
 
 const defaultLogger = new ObservabilityLogger();
-(defaultLogger as any).default = defaultLogger;
-(defaultLogger as any).ObservabilityLogger = ObservabilityLogger;
 export default defaultLogger;
-module.exports = defaultLogger;

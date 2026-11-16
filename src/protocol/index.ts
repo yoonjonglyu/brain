@@ -1,15 +1,15 @@
 // protocol/index.ts
 // Brain Agent XML Protocol v2.0.0 — 공개 API 진입점
 
-import schema from './schema';
-import parser from './parser';
-import builder from './builder';
-import { validate, safeValidateAgentResponse } from './validator';
+import schema from './schema.js';
+import parser from './parser.js';
+import builder from './builder.js';
+import { validate, safeValidateAgentResponse } from './validator.js';
 
-export * from './schema';
-export * from './parser';
-export * from './builder';
-export * from './validator';
+export * from './schema.js';
+export * from './parser.js';
+export * from './builder.js';
+export * from './validator.js';
 
 const defaultProtocol = {
   // --- 스키마 ---
@@ -44,7 +44,4 @@ const defaultProtocol = {
   safeValidateAgentResponse,
 };
 
-(defaultProtocol as any).default = defaultProtocol;
 export default defaultProtocol;
-module.exports = defaultProtocol;
-

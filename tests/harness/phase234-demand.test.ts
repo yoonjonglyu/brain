@@ -6,25 +6,25 @@ import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { resolveGatewaySessionId } from '../../src/gateway/providers/types';
-import { GatewayProgressStreamer } from '../../src/gateway/progress-updater';
+import { resolveGatewaySessionId } from '../../src/gateway/providers/types.js';
+import { GatewayProgressStreamer } from '../../src/gateway/progress-updater.js';
 import {
   extractAttachmentsFromMessage,
   formatAttachmentPromptContext,
-} from '../../src/gateway/media-handler';
+} from '../../src/gateway/media-handler.js';
 import {
   canApproveGate,
   canExecuteTier,
   canRunSlashCommand,
   resolveSenderRole,
-} from '../../src/guards/rbac';
-import { AuditLogger } from '../../src/infra/audit-logger';
-import { McpClientManager } from '../../src/plugins/mcp/mcp-client';
-import type { McpTransport } from '../../src/plugins/mcp/mcp-types';
-import { kernelToolRegistry, default as skillsFacade } from '../../src/agent-tools';
-import { WebhookStore, verifyWebhookSignature } from '../../src/modules/webhooks/webhook-store';
-import { installRecipe, listRecipes } from '../../src/modules/recipes';
-import runner from '../../src/core/engine/runner';
+} from '../../src/guards/rbac.js';
+import { AuditLogger } from '../../src/infra/audit-logger.js';
+import { McpClientManager } from '../../src/plugins/mcp/mcp-client.js';
+import type { McpTransport } from '../../src/plugins/mcp/mcp-types.js';
+import { kernelToolRegistry, default as skillsFacade } from '../../src/agent-tools/index.js';
+import { WebhookStore, verifyWebhookSignature } from '../../src/modules/webhooks/webhook-store.js';
+import { installRecipe, listRecipes } from '../../src/modules/recipes/index.js';
+import runner from '../../src/core/engine/runner.js';
 
 async function run() {
   console.log('🧪 [Phase 2-4 Test Suite] Gateway UX, RBAC, Audit, MCP Client, Webhooks & Recipes');

@@ -1,7 +1,7 @@
 // src/agent-tools/task/index.ts
 // Autonomous Assistant Background Task Manager Tool for Agents
 
-import assistant, { TaskPriority, TaskStatus } from '../../modules/tasks';
+import assistant, { TaskPriority, TaskStatus } from '../../modules/tasks/index.js';
 
 export async function enqueueTaskAsync(
   title: string,
@@ -123,4 +123,3 @@ export default {
   deleteTaskAsync,
   clearTasksAsync,
 };
-

@@ -1,18 +1,17 @@
 // tests/test_sandbox.js
 // Verification suite for Brain Virtual Sandbox Isolation Framework
 
-const assert = require('assert');
-const path = require('path');
+import assert from 'assert';
+import path from 'path';
 
 // 1. Module imports
-const envSanitizer = require('../../src/core/sandbox/env-sanitizer').default;
-const { HostJailDriver } = require('../../src/core/sandbox/drivers/host-jail-driver');
-const { DockerSandboxDriver } = require('../../src/core/sandbox/drivers/docker-driver');
-const sandboxManager = require('../../src/core/sandbox/sandbox-manager').default;
-const editorModule = require('../../src/agent-tools/editor');
-const editor = editorModule.default || editorModule.editor || editorModule;
-const shellModule = require('../../src/agent-tools/shell');
-const shell = shellModule.default || shellModule.shell || shellModule;
+import envSanitizer from '../../src/core/sandbox/env-sanitizer.js';
+import { HostJailDriver } from '../../src/core/sandbox/drivers/host-jail-driver.js';
+import { DockerSandboxDriver } from '../../src/core/sandbox/drivers/docker-driver.js';
+import sandboxManager from '../../src/core/sandbox/sandbox-manager.js';
+import editor from '../../src/agent-tools/editor/index.js';
+import shell from '../../src/agent-tools/shell/index.js';
+import { sandboxHandler } from '../../src/commands/sandbox.js';
 
 async function runTests() {
   console.log('🧪 [Test Suite] Starting Virtual Sandbox Isolation Architecture Tests...\n');
@@ -141,24 +140,23 @@ async function runTests() {
   // Test 7: CloudSandboxDriver Config & /sandbox Command
   // -------------------------------------------------------------
   console.log('\n▶ 7. Testing /sandbox slash command & Cloud MicroVM configuration...');
-  const { sandboxHandler } = require('../../src/commands/sandbox');
 
   // Status check
-  const statusRes = await sandboxHandler.execute(['status'], {});
+  const statusRes: any = await sandboxHandler.execute(['status'], {} as any);
   assert.ok(statusRes.output.includes('Brain Sandbox Isolation Framework'), 'Status must include framework header');
   assert.ok(statusRes.output.includes('host-jail'), 'Status must list host-jail driver');
 
   // Cloud configuration via /sandbox cloud
-  const cloudRes = await sandboxHandler.execute(['cloud', 'https://mock.microvm.run/exec', 'mock-key-1234', 'custom'], {});
+  const cloudRes: any = await sandboxHandler.execute(['cloud', 'https://mock.microvm.run/exec', 'mock-key-1234', 'custom'], {} as any);
   assert.ok(cloudRes.output.includes('Cloud MicroVM 설정 완료'), 'Cloud config command must succeed');
   assert.ok(cloudRes.output.includes('https://mock.microvm.run/exec'), 'Cloud config must record endpoint');
 
   // Switch driver via /sandbox driver
-  const driverRes = await sandboxHandler.execute(['driver', 'cloud'], {});
+  const driverRes: any = await sandboxHandler.execute(['driver', 'cloud'], {} as any);
   assert.ok(driverRes.output.includes("활성 샌드박스 드라이버가 'cloud'(으)로 변경되었습니다"), 'Driver switch must succeed');
 
   // Restore driver to host-jail
-  await sandboxHandler.execute(['driver', 'host-jail'], {});
+  await sandboxHandler.execute(['driver', 'host-jail'], {} as any);
 
   console.log('  ✅ /sandbox slash command & Cloud MicroVM configuration verified.');
 

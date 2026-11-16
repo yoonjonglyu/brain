@@ -2,10 +2,10 @@
 // Google Research Harness² 완전 자율 성장 루프 (Autonomous Experience Reflection & Injection) 검증
 
 import assert from 'assert';
-import runner from '../../src/core/engine/runner';
-import domainLibrary from '../../src/core/memory/domain-library';
-import promptBook from '../../src/prompts';
-import memoryTool from '../../src/agent-tools/memory';
+import runner from '../../src/core/engine/runner.js';
+import domainLibrary from '../../src/core/memory/domain-library.js';
+import promptBook from '../../src/prompts/index.js';
+import memoryTool from '../../src/agent-tools/memory/index.js';
 
 async function testAutonomousGrowth() {
   console.log('🧪 [Test Suite] Starting Autonomous Agent Growth Loop Verification...\n');

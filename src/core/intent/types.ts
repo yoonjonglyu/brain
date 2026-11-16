@@ -45,4 +45,3 @@ export interface SemanticLearnResult {
   isVariant: boolean;
   isNewKey: boolean;
 }
-

@@ -2,10 +2,12 @@
 // Host-level sandbox driver with strict environment sanitization and process tree containment
 
 import { spawn, execFileSync } from 'child_process';
+import { fileURLToPath } from 'url';
 import path from 'path';
-import { BaseSandboxDriver } from './base-driver';
-import pathGuard from '../../../guards/path-guard';
-import logger from '../../../infra/log';
+import { BaseSandboxDriver } from './base-driver.js';
+import pathGuard from '../../../guards/path-guard.js';
+import outputInterceptor from '../../../guards/output-interceptor.js';
+import logger from '../../../infra/log/index.js';
 import type {
   SandboxDriverType,
   SandboxExecOptions,
@@ -13,14 +15,16 @@ import type {
   SandboxPolicyConfig,
 } from 'types';
 
+const resolveTsxCliPath = (): string => fileURLToPath(import.meta.resolve('tsx/cli'));
+
 const SCRIPT_RUNTIME_MAP: Record<string, { language: string; getBin: () => string; preArgs?: () => string[] }> = {
   '.py': { language: 'python', getBin: () => resolvePythonCommand() },
   '.js': { language: 'javascript', getBin: () => 'node' },
   '.cjs': { language: 'javascript', getBin: () => 'node' },
   '.mjs': { language: 'javascript', getBin: () => 'node' },
-  '.ts': { language: 'typescript', getBin: () => 'node', preArgs: () => [require.resolve('tsx/cli')] },
-  '.mts': { language: 'typescript', getBin: () => 'node', preArgs: () => [require.resolve('tsx/cli')] },
-  '.cts': { language: 'typescript', getBin: () => 'node', preArgs: () => [require.resolve('tsx/cli')] },
+  '.ts': { language: 'typescript', getBin: () => 'node', preArgs: () => [resolveTsxCliPath()] },
+  '.mts': { language: 'typescript', getBin: () => 'node', preArgs: () => [resolveTsxCliPath()] },
+  '.cts': { language: 'typescript', getBin: () => 'node', preArgs: () => [resolveTsxCliPath()] },
   '.sh': { language: 'bash', getBin: () => 'bash' },
   '.ps1': { language: 'powershell', getBin: () => 'powershell.exe', preArgs: () => ['-NoProfile', '-NonInteractive', '-File'] },
 };
@@ -35,8 +39,6 @@ export function resolvePythonCommand(): string {
 }
 
 export function validateScriptContent(code: string): { valid: boolean; reason?: string } {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const outputInterceptor = require('../../../guards/output-interceptor');
   const sec = outputInterceptor._checkGlobalSecurity(code);
   if (!sec.isValid) {
     return { valid: false, reason: `Security Violation: ${sec.reason}` };
@@ -206,7 +208,7 @@ export class HostJailDriver extends BaseSandboxDriver {
       args = ['-e', code];
     } else if (lang === 'typescript' || lang === 'ts') {
       cmd = process.execPath;
-      args = [require.resolve('tsx/cli'), '-e', code];
+      args = [resolveTsxCliPath(), '-e', code];
     } else if (lang === 'python' || lang === 'py') {
       cmd = resolvePythonCommand();
       args = ['-c', code];
@@ -285,4 +287,3 @@ export class HostJailDriver extends BaseSandboxDriver {
 }
 
 export default new HostJailDriver();
-

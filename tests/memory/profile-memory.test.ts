@@ -4,12 +4,12 @@
 import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
-import { ProfileMemoryManager } from '../../src/core/memory/profile-memory';
-import profileMemory from '../../src/core/memory/profile-memory';
-import memoryTool from '../../src/agent-tools/memory';
-import promptBook from '../../src/prompts';
+import { ProfileMemoryManager } from '../../src/core/memory/profile-memory.js';
+import profileMemory from '../../src/core/memory/profile-memory.js';
+import memoryTool from '../../src/agent-tools/memory/index.js';
+import promptBook from '../../src/prompts/index.js';
 
-const PROJECT_ROOT = path.resolve(__dirname, '../..');
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 
 async function testProfileMemoryManager() {
   console.log('\n--- 1. Testing ProfileMemoryManager CRUD & Persistence ---');

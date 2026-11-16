@@ -4,8 +4,8 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import skillInstaller from '../src/core/skills/skill-installer';
-import skillLoader from '../src/core/skills/skill-loader';
+import skillInstaller from '../src/core/skills/skill-installer.js';
+import skillLoader from '../src/core/skills/skill-loader.js';
 
 interface SkillSource {
   name: string;

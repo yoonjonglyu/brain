@@ -2,11 +2,11 @@
 // Verification of Character Roleplay & Profile Scope Isolation
 
 import assert from 'assert';
-import orchestrator from '../../src/core/skills/orchestrator';
-import profileMemory from '../../src/core/memory/profile-memory';
-import { isSafetyRefusal, generateCharacterSoftLanding } from '../../src/guards/output-interceptor';
-import runner from '../../src/core/engine/runner';
-import stateManager from '../../src/infra/state';
+import orchestrator from '../../src/core/skills/orchestrator.js';
+import profileMemory from '../../src/core/memory/profile-memory.js';
+import { isSafetyRefusal, generateCharacterSoftLanding } from '../../src/guards/output-interceptor.js';
+import runner from '../../src/core/engine/runner.js';
+import stateManager from '../../src/infra/state/index.js';
 import type { Session } from 'types';
 
 console.log('🧪 [Test Suite] Starting Character Roleplay & Profile Scope Isolation Verification...\n');

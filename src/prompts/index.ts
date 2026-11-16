@@ -1,18 +1,18 @@
 import fs from 'fs';
 import path from 'path';
-import { escapeXml, safeCDATA } from '../protocol/parser';
-import type { ContextPlan } from '../core/context/context-router';
-import { PROTOCOL_VERSION } from '../infra/version';
-
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const orchestratorMod = require('../core/skills/orchestrator');
-const orchestrator = orchestratorMod.default || orchestratorMod;
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const guardManager = require('../guards');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const skillbookManager = require('../agent-tools');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const pathGuard = require('../guards/path-guard').default || require('../guards/path-guard');
+import { escapeXml, safeCDATA } from '../protocol/parser.js';
+import type { ContextPlan } from '../core/context/context-router.js';
+import { PROTOCOL_VERSION } from '../infra/version.js';
+import orchestrator from '../core/skills/orchestrator.js';
+import guardManager from '../guards/index.js';
+import skillbookManager from '../agent-tools/index.js';
+import pathGuard from '../guards/path-guard.js';
+import skillLoader from '../core/skills/skill-loader.js';
+import contextRouter from '../core/context/context-router.js';
+import longTermMemory from '../core/memory/long-term-memory.js';
+import domainLibrary from '../core/memory/domain-library.js';
+import profileMemory from '../core/memory/profile-memory.js';
+import { agentChronicle } from '../modules/chronicle/index.js';
 
 export interface PromptComposeOptions {
   history?: any[];
@@ -38,7 +38,7 @@ export class PromptBook {
   public templateDir: string;
 
   constructor() {
-    this.templateDir = path.join(__dirname, 'templates');
+    this.templateDir = path.join(import.meta.dirname, 'templates');
   }
 
   /**
@@ -48,8 +48,6 @@ export class PromptBook {
     if (!name) return '';
 
     // 1순위: 표준 SkillLoader에서 해당 스킬의 instructions 우선 로드
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const skillLoader = require('../core/skills/skill-loader');
     const aliasMap: Record<string, string> = {
       'make-plan': 'task-planner',
       'review': 'code-review',
@@ -203,8 +201,6 @@ export class PromptBook {
 
     // 0. 적응형 컨텍스트 플랜 산출 (Elastic Context Router)
     // iteration > 0 시 userInput이 <tool_feedback>이어도 최초 질문(user_answer)의 의도/스킬이 유지되도록 결합
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const contextRouter = require('../core/context/context-router');
     const originQuestion = options.contextLayer?.user_answer || options.session?.context?.layer?.user_answer || '';
     const routingInput = (options.iteration && options.iteration > 0 && originQuestion)
       ? `${originQuestion}\n${userInput}`
@@ -242,8 +238,6 @@ export class PromptBook {
     // 4. 컨텍스트 레이어, 장기 기억, 캐시 직렬화 (티어 플랜 반영)
     const contextLayerXml = this._formatContextLayerToXml(options.contextLayer, userInput);
     const cacheXml = plan.includeCache !== false ? (options.cacheXml || '') : '';
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const longTermMemory = require('../core/memory/long-term-memory');
     let longTermMemoryXml = '';
     if (plan.includeLtm !== false) {
       const maxLtmChars = plan.tier === 1 ? 1200 : (plan.tier === 2 ? 1400 : 2000);
@@ -253,8 +247,6 @@ export class PromptBook {
     const template = (!plan.activeSkill && plan.includeTemplate !== false) ? rawTemplate : '';
 
     // 4.5 표준 SKILL.md 활성 지침 및 생태계 카탈로그 빌드 (iteration > 0 델타 모드 시 카탈로그 생략)
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const skillLoader = require('../core/skills/skill-loader');
     let activeSkillXml = '';
     if (plan.activeSkill && plan.includeTemplate !== false && (options.iteration || 0) === 0) {
       const resourceLines: string[] = [];
@@ -288,8 +280,6 @@ export class PromptBook {
     // 4.6 캐릭터/대화형 식별 및 Google Research Harness² 도메인 실증 교훈 온디맨드/선별 참조
     const isChar = Boolean(role.character || roleName.startsWith('character-') || (role as any).isConversational || roleName === 'chat');
 
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const domainLibrary = require('../core/memory/domain-library').default || require('../core/memory/domain-library');
     const targetDomain = options.domain || domainLibrary.detectDomain(userInput);
 
     // 조건: 캐릭터/대화형이 아니며, 명시적 제외(includeDomainLessons: false)가 아니고,
@@ -303,9 +293,6 @@ export class PromptBook {
     const domainLessonsXml = shouldInjectDomainLessons ? domainLibrary.buildXmlGuidance(targetDomain, compactMode ? 1 : 2) : '';
 
     // 4.7 캐릭터 및 프로파일 제약사항/시나리오 빌드
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const profileMemory = require('../core/memory/profile-memory').default || require('../core/memory/profile-memory');
-
     // 동적 진행 씬이 존재하면 기본 정적 시나리오 대신 동적 씬을 최우선 반영
     const dynamicScene = isChar ? profileMemory.getCurrentScene(roleName) : '';
     const effectiveScenario = dynamicScene ? `[Current Context / Scene]: ${dynamicScene}` : (role.character?.scenario || '');
@@ -325,8 +312,6 @@ export class PromptBook {
 
     // 4.9 에이전트 자아 성찰/연대기 앵커 (Zero-Prompt Ingestion: ~20 토큰의 초경량 자각 메타데이터)
     // 캐릭터 프로파일인 경우 도구 힌트가 포함된 자아 연대기 앵커를 제외하여 역할 순수성 보장
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { agentChronicle } = require('../modules/chronicle');
     const selfAwarenessXml = ((options.iteration || 0) === 0 && !isChar)
       ? `  ${agentChronicle.getSelfAwarenessAnchor()}`
       : '';
@@ -390,8 +375,4 @@ export class PromptBook {
 }
 
 const defaultPromptBook = new PromptBook();
-(defaultPromptBook as any).PromptBook = PromptBook;
-(defaultPromptBook as any).default = defaultPromptBook;
 export default defaultPromptBook;
-module.exports = defaultPromptBook;
-

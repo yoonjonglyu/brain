@@ -2,7 +2,7 @@
 // Single Responsibility: Dynamic Soft Budget Resolution & 5-Slot Allocation Analysis
 
 import type { Session, ConversationHistoryItem } from 'types';
-import tokenEstimator, { TokenEstimator } from './token-estimator';
+import tokenEstimator, { TokenEstimator } from './token-estimator.js';
 
 export interface BudgetSlotsResult {
   slots: {
@@ -139,4 +139,3 @@ export class SlotInspector {
 
 export const defaultSlotInspector = new SlotInspector();
 export default defaultSlotInspector;
-

@@ -1,10 +1,10 @@
 // src/core/engine/slash-commands.ts
 // Modular Slash Command Dispatcher for Brain CLI, Web Gateway, and Telegram Channels
 
-import FlagParser from '../utils/flag-parser';
-import commandRegistry from '../../commands';
+import FlagParser from '../utils/flag-parser.js';
+import commandRegistry from '../../commands/index.js';
 import type { Session, EngineResult } from 'types';
-import type { BrainRunner } from './runner';
+import type { BrainRunner } from './runner.js';
 
 /**
  * 전역 슬래시 커맨드 디스패처

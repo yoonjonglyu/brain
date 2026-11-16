@@ -4,10 +4,10 @@
 
 import fs from 'fs';
 import path from 'path';
-import logger from '../../infra/log';
-import { escapeXml } from '../../protocol/parser';
-import PATHS from '../../infra/paths';
-import { INITIAL_LTM_TEMPLATE } from '../seeds';
+import logger from '../../infra/log/index.js';
+import { escapeXml } from '../../protocol/parser.js';
+import PATHS from '../../infra/paths.js';
+import { INITIAL_LTM_TEMPLATE } from '../seeds/index.js';
 
 const DEFAULT_MEMORY_PATH = PATHS.memories;
 const INITIAL_TEMPLATE = INITIAL_LTM_TEMPLATE;
@@ -311,7 +311,4 @@ export class LongTermMemory {
 }
 
 const longTermMemory = new LongTermMemory();
-(longTermMemory as any).LongTermMemory = LongTermMemory;
-(longTermMemory as any).default = longTermMemory;
 export default longTermMemory;
-module.exports = longTermMemory;

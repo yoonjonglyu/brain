@@ -1,10 +1,10 @@
 // src/modules/character/character-memory.ts
 // Relational Memory Manager (Affinity, Mood, Shared Memories for Character Personas)
 
-import type { RelationalState, RelationshipTier, TurnEvaluationContext, CharacterMood } from './types';
-import activeMemoryEvaluator from './active-evaluator';
-import profileMemory from '../../core/memory/profile-memory';
-import { calculateRelationshipTier } from '../../core/profile/profile-utils';
+import type { RelationalState, RelationshipTier, TurnEvaluationContext, CharacterMood } from './types.js';
+import activeMemoryEvaluator from './active-evaluator.js';
+import profileMemory from '../../core/memory/profile-memory.js';
+import { calculateRelationshipTier } from '../../core/profile/profile-utils.js';
 
 export class CharacterMemoryService {
   private static instance: CharacterMemoryService | null = null;

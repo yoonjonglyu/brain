@@ -4,14 +4,14 @@
 import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
-import { LongTermMemory } from '../../src/core/memory/long-term-memory';
-import longTermMemory from '../../src/core/memory/long-term-memory';
-import promptBook from '../../src/prompts';
-import runner from '../../src/core/engine/runner';
-import engine from '../../src/core/engine/engine';
-import cacheManager from '../../src/infra/cache';
+import { LongTermMemory } from '../../src/core/memory/long-term-memory.js';
+import longTermMemory from '../../src/core/memory/long-term-memory.js';
+import promptBook from '../../src/prompts/index.js';
+import runner from '../../src/core/engine/runner.js';
+import engine from '../../src/core/engine/engine.js';
+import cacheManager from '../../src/infra/cache/index.js';
 
-const PROJECT_ROOT = path.resolve(__dirname, '../..');
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 
 async function testLongTermMemory() {
   console.log('\n--- 1. Testing Persistent Long-Term Memory (core/long-term-memory.ts) ---');

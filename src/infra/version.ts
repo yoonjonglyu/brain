@@ -6,8 +6,8 @@ import path from 'path';
 
 function resolvePackageVersion(): string {
   const candidates = [
-    path.resolve(__dirname, '..', '..', 'package.json'),
-    path.resolve(__dirname, '..', '..', '..', 'package.json'),
+    path.resolve(import.meta.dirname, '..', '..', 'package.json'),
+    path.resolve(import.meta.dirname, '..', '..', '..', 'package.json'),
   ];
   for (const pkgPath of candidates) {
     try {
@@ -29,4 +29,3 @@ export default {
   PACKAGE_VERSION,
   PROTOCOL_VERSION,
 };
-

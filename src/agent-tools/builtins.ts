@@ -1,35 +1,36 @@
 // src/agent-tools/builtins.ts
 // Statically typed definitions and modular descriptors for built-in agent tools
 
-import type { ToolModule } from './tool-module';
+import type { ToolModule } from './tool-module.js';
 
 // ── Static JSON Manifests ────────────────────────────────────────────────────
-import cronManifest from './cron/skill.json';
-import editorManifest from './editor/skill.json';
-import fileManifest from './file/skill.json';
-import gitManifest from './git/skill.json';
-import memoryManifest from './memory/skill.json';
-import shellManifest from './shell/skill.json';
-import skillManifest from './skill/skill.json';
-import systemManifest from './system/skill.json';
-import taskManifest from './task/skill.json';
-import webManifest from './web/skill.json';
-import clarifyManifest from './clarify/skill.json';
+import cronManifest from './cron/skill.json' with { type: 'json' };
+import editorManifest from './editor/skill.json' with { type: 'json' };
+import fileManifest from './file/skill.json' with { type: 'json' };
+import gitManifest from './git/skill.json' with { type: 'json' };
+import memoryManifest from './memory/skill.json' with { type: 'json' };
+import shellManifest from './shell/skill.json' with { type: 'json' };
+import skillManifest from './skill/skill.json' with { type: 'json' };
+import systemManifest from './system/skill.json' with { type: 'json' };
+import taskManifest from './task/skill.json' with { type: 'json' };
+import webManifest from './web/skill.json' with { type: 'json' };
+import clarifyManifest from './clarify/skill.json' with { type: 'json' };
 
 // ── Static Executable Modules ────────────────────────────────────────────────
-import * as cronExecute from './cron';
-import * as editorExecute from './editor';
-import * as fileExecute from './file';
-import * as gitExecute from './git';
-import * as memoryExecute from './memory';
-import * as shellExecute from './shell';
-import * as skillExecute from './skill';
-import * as systemExecute from './system';
-import * as taskExecute from './task';
-import * as webExecute from './web';
-import * as clarifyExecute from './clarify';
+import * as cronExecute from './cron/index.js';
+import * as editorExecute from './editor/index.js';
+import * as fileExecute from './file/index.js';
+import * as gitExecute from './git/index.js';
+import * as memoryExecute from './memory/index.js';
+import * as shellExecute from './shell/index.js';
+import * as skillExecute from './skill/index.js';
+import * as systemExecute from './system/index.js';
+import * as taskExecute from './task/index.js';
+import * as webExecute from './web/index.js';
+import * as clarifyExecute from './clarify/index.js';
 
-export const builtInToolModules: ToolModule[] = [
+export function createBuiltInToolModules(): ToolModule[] {
+  return [
   {
     name: 'clarify',
     manifest: clarifyManifest,
@@ -38,7 +39,7 @@ export const builtInToolModules: ToolModule[] = [
       questions: ['questionList', 'items'],
       question: ['q', 'prompt'],
       options: ['choices', 'items'],
-      is_multi_select: ['multi', 'isMultiSelect', 'allowMultiple'],
+      isMultiSelect: ['is_multi_select', 'multi', 'allowMultiple'],
       timeoutMs: ['timeout'],
     },
   },
@@ -71,10 +72,12 @@ export const builtInToolModules: ToolModule[] = [
     manifest: fileManifest,
     execute: fileExecute,
     argAliases: {
-      path: ['filePath', 'file', 'targetPath'],
       filePath: ['path', 'file', 'targetPath'],
       dirPath: ['path', 'dir', 'targetDir'],
-      content: ['data', 'text'],
+      targetPath: ['path', 'filePath', 'file', 'dirPath'],
+      src: ['source', 'from', 'srcPath'],
+      dest: ['destination', 'to', 'destPath', 'targetPath'],
+      data: ['content', 'text'],
     },
   },
   {
@@ -83,7 +86,7 @@ export const builtInToolModules: ToolModule[] = [
     execute: gitExecute,
     argAliases: {
       message: ['msg', 'commitMessage'],
-      branch: ['branchName', 'name'],
+      branchName: ['branch', 'name'],
     },
   },
   {
@@ -91,8 +94,13 @@ export const builtInToolModules: ToolModule[] = [
     manifest: memoryManifest,
     execute: memoryExecute,
     argAliases: {
-      key: ['name', 'id'],
-      value: ['content', 'text', 'data'],
+      entry: ['text', 'content', 'value', 'memory'],
+      sectionOrScope: ['section', 'scope'],
+      profileId: ['profile', 'role', 'agent'],
+      keyword: ['query', 'q', 'key', 'text'],
+      currentFocus: ['focus', 'task', 'value'],
+      outerEvent: ['event', 'outer', 'description'],
+      innerVoice: ['outcome', 'inner', 'reflection', 'thought'],
       query: ['q', 'searchQuery', 'keyword'],
     },
   },
@@ -111,7 +119,7 @@ export const builtInToolModules: ToolModule[] = [
     argAliases: {
       source: ['url', 'repoUrl', 'sourceUrl', 'filePath', 'path'],
       skillName: ['name', 'id', 'skill'],
-      query: ['keyword', 'search'],
+      name: ['skillName', 'id', 'keyword', 'query'],
     },
   },
   {
@@ -119,7 +127,7 @@ export const builtInToolModules: ToolModule[] = [
     manifest: systemManifest,
     execute: systemExecute,
     argAliases: {
-      query: ['q', 'keyword'],
+      filter: ['query', 'q', 'keyword'],
     },
   },
   {
@@ -130,6 +138,8 @@ export const builtInToolModules: ToolModule[] = [
       prompt: ['instruction', 'description', 'task', 'command', 'message'],
       title: ['name', 'subject'],
       taskId: ['id', 'jobId'],
+      status: ['state'],
+      statuses: ['status', 'states'],
     },
   },
   {
@@ -151,10 +161,11 @@ export const builtInToolModules: ToolModule[] = [
       },
       // 도구 레벨 기본 별칭
       url: ['targetUrl', 'link', 'href'],
-      targetUrl: ['url', 'link', 'href'],
       query: ['q', 'keyword', 'searchQuery'],
       targetPath: ['path', 'filePath', 'file'],
     },
   },
-];
+  ];
+}
 
+export const builtInToolModules: ToolModule[] = createBuiltInToolModules();

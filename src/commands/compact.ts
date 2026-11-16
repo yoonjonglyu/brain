@@ -1,7 +1,7 @@
 // src/commands/compact.ts
 
-import budgetManager from '../core/context/budget';
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+import budgetManager from '../core/context/budget.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const compactCommand: SlashCommandHandler = {
   name: 'compact',
@@ -35,4 +35,3 @@ export const compactCommand: SlashCommandHandler = {
 };
 
 export default compactCommand;
-

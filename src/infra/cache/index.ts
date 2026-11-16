@@ -1,6 +1,6 @@
 // cache/index.ts
-import logger from '../log';
-import { escapeXml, safeCDATA, unwrapCDATA } from '../../protocol/parser';
+import logger from '../log/index.js';
+import { escapeXml, safeCDATA, unwrapCDATA } from '../../protocol/parser.js';
 import type { Session } from 'types';
 
 export interface TaskContextCache {
@@ -183,8 +183,4 @@ export class CacheManager {
 }
 
 const defaultCacheManager = new CacheManager();
-(defaultCacheManager as any).default = defaultCacheManager;
-(defaultCacheManager as any).CacheManager = CacheManager;
 export default defaultCacheManager;
-module.exports = defaultCacheManager;
-

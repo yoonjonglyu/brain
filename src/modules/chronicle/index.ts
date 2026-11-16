@@ -1,10 +1,11 @@
 // src/modules/chronicle/index.ts
 // Unified export facade for the Agent Autobiographical Chronicle & Reflection Journal
 
-import { globalEventBus, TurnCompletedPayload } from '../../kernel';
-import { agentChronicle } from './agent-chronicle';
+import { globalEventBus } from '../../kernel/event-bus.js';
+import type { TurnCompletedPayload } from '../../kernel/events.js';
+import { agentChronicle } from './agent-chronicle.js';
 
-export * from './agent-chronicle';
+export * from './agent-chronicle.js';
 
 let isSubscribed = false;
 

@@ -13,10 +13,10 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 
-import { AssistantEngine } from '../../src/modules/tasks/assistant';
-import { validateLifecycleSafety, LifecycleGuardError } from '../../src/modules/tasks/lifecycle-guard';
-import { IncidentManager } from '../../src/modules/tasks/incident-manager';
-import runner from '../../src/core/engine/runner';
+import { AssistantEngine } from '../../src/modules/tasks/assistant.js';
+import { validateLifecycleSafety, LifecycleGuardError } from '../../src/modules/tasks/lifecycle-guard.js';
+import { IncidentManager } from '../../src/modules/tasks/incident-manager.js';
+import runner from '../../src/core/engine/runner.js';
 
 async function runTests() {
   console.log('🧪 [Test Suite] Starting Hermes-Inspired Advanced Architecture Verification...\n');

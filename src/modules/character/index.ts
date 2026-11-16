@@ -1,20 +1,21 @@
 // src/modules/character/index.ts
 // Unified export facade for the Character & Persona subsystem
 
-export * from './types';
-export * from './soft-landing';
-export * from './character-memory';
-export * from './active-evaluator';
+export * from './types.js';
+export * from './soft-landing.js';
+export * from './character-memory.js';
+export * from './active-evaluator.js';
 export {
   isPersonaProfile,
   resolveHistoryLimit,
   calculateRelationshipTier,
-  RelationshipTier,
-} from '../../core/profile/profile-utils';
+} from '../../core/profile/profile-utils.js';
+export type { RelationshipTier } from '../../core/profile/profile-utils.js';
 
-import { globalEventBus, TurnCompletedPayload } from '../../kernel';
-import { characterMemoryService } from './character-memory';
-import logger from '../../infra/log';
+import { globalEventBus } from '../../kernel/event-bus.js';
+import type { TurnCompletedPayload } from '../../kernel/events.js';
+import { characterMemoryService } from './character-memory.js';
+import logger from '../../infra/log/index.js';
 
 let isSubscribed = false;
 
@@ -43,4 +44,3 @@ export function registerCharacterListeners(): void {
 
 // Auto-register on load
 registerCharacterListeners();
-

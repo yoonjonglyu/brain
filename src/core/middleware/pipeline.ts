@@ -1,7 +1,7 @@
 // src/core/middleware/pipeline.ts
 
-import type { ToolMiddleware, ToolCallContext, MiddlewareAction } from '../../kernel/contracts/middleware';
-import type { ToolCallParsed } from '../../protocol/parser';
+import type { ToolMiddleware, ToolCallContext, MiddlewareAction } from '../../kernel/contracts/middleware.js';
+import type { ToolCallParsed } from '../../protocol/parser.js';
 
 export class ToolPipeline {
   private _middlewares: ToolMiddleware[] = [];
@@ -52,4 +52,3 @@ export class ToolPipeline {
 
 export const defaultToolPipeline = new ToolPipeline();
 export default defaultToolPipeline;
-

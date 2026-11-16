@@ -1,7 +1,6 @@
 // src/kernel/contracts/index.ts
 
-export * from './command';
-export * from './tool';
-export * from './middleware';
-export * from './provider';
-
+export * from './command.js';
+export * from './tool.js';
+export * from './middleware.js';
+export * from './provider.js';

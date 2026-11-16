@@ -1,8 +1,8 @@
 // src/modules/recipes/index.ts
 // One-Click Automation Workflow Recipes (Morning Briefing, PR Review, Error Triage, Daily Worklog)
 
-import assistant from '../tasks';
-import webhookStore from '../webhooks/webhook-store';
+import assistant from '../tasks/index.js';
+import webhookStore from '../webhooks/webhook-store.js';
 
 export interface WorkflowRecipe {
   id: string;
@@ -53,7 +53,7 @@ export function listRecipes(): WorkflowRecipe[] {
 
 export function installRecipe(
   recipeId: string,
-  options: { platform?: string; channelId?: string } = {}
+  options: { platform?: string; channelId?: string; profileId?: string; priority?: 'low' | 'normal' | 'high' | 'critical'; secret?: string } = {}
 ): { ok: boolean; detail: string; hookId?: string; taskId?: string } {
   const recipe = BUILTIN_RECIPES.find((r) => r.id === recipeId);
   if (!recipe) {
@@ -64,6 +64,7 @@ export function installRecipe(
     const hook = webhookStore.registerWebhook({
       id: recipe.id,
       name: recipe.name,
+      ...(options.secret !== undefined ? { secret: options.secret } : {}),
       targetPlatform: options.platform || 'telegram',
       targetChannelId: options.channelId || '',
       promptTemplate: recipe.promptTemplate,
@@ -81,8 +82,8 @@ export function installRecipe(
   const task = assistant.enqueueTask({
     title: `[Recipe] ${recipe.name}`,
     prompt: recipe.promptTemplate,
-    profileId: 'developer',
-    priority: 'normal',
+    profileId: options.profileId || 'developer',
+    priority: options.priority || 'normal',
   });
   return {
     ok: true,

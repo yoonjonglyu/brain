@@ -1,9 +1,9 @@
 // config/index.ts
 import fs from 'fs';
 import path from 'path';
-import { AppConfigSchema, AppConfigData } from './schema';
-import baseConfig from './harness-config';
-import PATHS, { isTestEnvironment } from '../paths';
+import { AppConfigSchema, AppConfigData } from './schema.js';
+import baseConfig from './harness-config.js';
+import PATHS, { isTestEnvironment } from '../paths.js';
 
 export interface EnvVarDefinition {
   key: string;
@@ -217,14 +217,23 @@ export class ConfigManager {
   public config: Record<string, any>;
   public runtimeOverrides: Record<string, any>;
   public policyWatchers: Array<(policy: any) => void>;
+  private _reloadListeners: Array<() => void>;
   public policyPath: string;
 
   constructor() {
     this.config = {};
     this.runtimeOverrides = {};
     this.policyWatchers = [];
+    this._reloadListeners = [];
     this.policyPath = PATHS.policy;
     this.init();
+  }
+
+  onReload(listener: () => void): () => void {
+    this._reloadListeners.push(listener);
+    return () => {
+      this._reloadListeners = this._reloadListeners.filter((fn) => fn !== listener);
+    };
   }
 
   init(): void {
@@ -557,14 +566,11 @@ BRAIN_REQUIRE_AUTH="false"
   }
 
   private _reloadModelManager(): void {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const mod = require('../../models');
-      const modelManager = mod.default || mod;
-      if (modelManager && typeof modelManager.init === 'function') {
-        modelManager.init();
-      }
-    } catch (_) {}
+    for (const listener of this._reloadListeners) {
+      try {
+        listener();
+      } catch (_) {}
+    }
   }
 
   /**
@@ -605,14 +611,7 @@ BRAIN_REQUIRE_AUTH="false"
     this.set(target.config, apiKey);
 
     // 모델 매니저 재초기화
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const mod = require('../../models');
-      const modelManager = mod.default || mod;
-      if (modelManager && typeof modelManager.init === 'function') {
-        modelManager.init();
-      }
-    } catch (_) {}
+    this._reloadModelManager();
 
     return { provider: p, envKey: target.env };
   }
@@ -711,8 +710,4 @@ BRAIN_REQUIRE_AUTH="false"
 }
 
 const defaultConfigManager = ConfigManager.getInstance();
-(defaultConfigManager as any).default = defaultConfigManager;
-(defaultConfigManager as any).ConfigManager = ConfigManager;
 export default defaultConfigManager;
-module.exports = defaultConfigManager;
-

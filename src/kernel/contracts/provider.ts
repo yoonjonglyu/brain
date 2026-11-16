@@ -18,4 +18,3 @@ export interface ModelProviderContract {
   generate(prompt: string | ModelMessage[], options?: ModelGenerateOptions): Promise<string>;
   stream?(prompt: string | ModelMessage[], options?: ModelGenerateOptions): AsyncIterable<string>;
 }
-

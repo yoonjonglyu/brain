@@ -2,8 +2,8 @@
 // Verification Suite for Character Subsystem Active Memory & Emotional State Machine
 
 import assert from 'assert';
-import { characterMemoryService, activeMemoryEvaluator } from '../../src/modules/character';
-import profileMemory from '../../src/core/memory/profile-memory';
+import { characterMemoryService, activeMemoryEvaluator } from '../../src/modules/character/index.js';
+import profileMemory from '../../src/core/memory/profile-memory.js';
 
 console.log('🧪 [Test Suite] Starting Character Active Memory & Relational Dynamics Verification...\n');
 

@@ -1,15 +1,17 @@
 // scripts/test_project_orchestrator.js
 // Test suite for Blender Skill and Autonomous Project Orchestrator
 
-const assert = require('assert');
-const path = require('path');
-const fs = require('fs');
+import assert from 'assert';
+import path from 'path';
+import fs from 'fs';
+import assistant from '../../src/modules/tasks/assistant.js';
+import projectOrchestrator from '../../src/modules/tasks/project-orchestrator.js';
+import runner from '../../src/core/engine/runner.js';
 
 async function runProjectOrchestratorTests() {
   console.log('🧪 [Test Suite] Starting Blender Skill & Project Orchestrator Tests...\n');
 
   // Pre-cleanup leftover test tasks from assistant queue
-  const assistant = require('../../src/modules/tasks/assistant');
   const isGameOrTestTask = (t: any) => {
     const combined = (t.title || '') + ' ' + (t.prompt || '') + ' ' + (t.metadata?.projectGoal || '');
     return /3d|blender|블렌더|게임|game|서바이벌|survivor/i.test(combined);
@@ -25,7 +27,6 @@ async function runProjectOrchestratorTests() {
 
   // Test 2: Project Orchestrator goal decomposition
   console.log('\n  🚀 2. Testing Project Orchestrator autonomous decomposition...');
-  const projectOrchestrator = require('../../src/modules/tasks/project-orchestrator');
 
   const goal = `3D 블렌더 뱀파이어 서바이벌 게임 자율 개발 및 완성 (Run ${Date.now()})`;
   const plan = projectOrchestrator.decomposeProject(goal, {
@@ -49,15 +50,14 @@ async function runProjectOrchestratorTests() {
 
   // Test 4: Runner /goal slash command handling
   console.log('\n  ⚡ 4. Testing Runner /goal & /project slash command...');
-  const runner = require('../../src/core/engine/runner');
   const dummySession = {
     sessionId: 'test-session',
     profile: { profileId: 'developer' }
   };
 
-  const slashRes = await runner.handleSlashCommand(dummySession, '/goal 홀로 뱀파이어 서바이벌 장르 3d 블렌더 게임 완성');
-  assert.ok(slashRes.output.includes('[자율 프로젝트 착수 완료]'), 'Slash command must return project kick-off acknowledgement');
-  assert.ok(slashRes.output.includes('developer'), 'Must reference profile');
+  const slashRes = await runner.handleSlashCommand(dummySession as any, '/goal 홀로 뱀파이어 서바이벌 장르 3d 블렌더 게임 완성');
+  assert.ok(slashRes && slashRes.output.includes('[자율 프로젝트 착수 완료]'), 'Slash command must return project kick-off acknowledgement');
+  assert.ok(slashRes && slashRes.output.includes('developer'), 'Must reference profile');
   console.log('    ✅ /goal slash command properly orchestrated');
 
   // Cleanup test tasks from assistant queue

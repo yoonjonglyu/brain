@@ -4,11 +4,11 @@
 
 import path from 'path';
 import fs from 'fs';
-import logger from '../infra/log';
-import PATHS from '../infra/paths';
-import { PathSecurityPolicy, createDefaultPathSecurityPolicy } from './policies/path-policy';
+import logger from '../infra/log/index.js';
+import PATHS from '../infra/paths.js';
+import { PathSecurityPolicy, createDefaultPathSecurityPolicy } from './policies/path-policy.js';
 
-export * from './policies/path-policy';
+export * from './policies/path-policy.js';
 
 export class PathSecurityError extends Error {
   public attemptedPath: string;
@@ -365,8 +365,4 @@ export class PathGuard {
 }
 
 const defaultPathGuard = PathGuard.getInstance();
-(defaultPathGuard as any).PathSecurityError = PathSecurityError;
-(defaultPathGuard as any).PathGuard = PathGuard;
-(defaultPathGuard as any).default = defaultPathGuard;
 export default defaultPathGuard;
-module.exports = defaultPathGuard;

@@ -3,11 +3,11 @@
 
 import http from 'http';
 import url from 'url';
-import runner from '../../core/engine/runner';
-import stateManager from '../../infra/state';
-import contextManager from '../../core/context/context';
-import { resolveHistoryLimit } from '../../core/profile/profile-utils';
-import { sendJson, parseJsonBody } from '../middleware/http-utils';
+import runner from '../../core/engine/runner.js';
+import stateManager from '../../infra/state/index.js';
+import contextManager from '../../core/context/context.js';
+import { resolveHistoryLimit } from '../../core/profile/profile-utils.js';
+import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 
 export async function handleSessionRoutes(
   req: http.IncomingMessage,
@@ -120,7 +120,7 @@ export async function handleSessionRoutes(
 
   // GET /v1/checkpoints
   if (pathname === '/v1/checkpoints' && method === 'GET') {
-    const checkpointManager = (await import('../../core/checkpoints/checkpoint-manager')).default;
+    const checkpointManager = (await import('../../core/checkpoints/checkpoint-manager.js')).default;
     const list = checkpointManager.listCheckpoints(process.cwd());
     sendJson(res, 200, { success: true, checkpoints: list });
     return true;
@@ -129,7 +129,7 @@ export async function handleSessionRoutes(
   // GET /v1/checkpoints/:id/diff
   const cpDiffMatch = pathname.match(/^\/v1\/checkpoints\/([^/]+)\/diff$/);
   if (cpDiffMatch && method === 'GET') {
-    const checkpointManager = (await import('../../core/checkpoints/checkpoint-manager')).default;
+    const checkpointManager = (await import('../../core/checkpoints/checkpoint-manager.js')).default;
     const diffRes = await checkpointManager.diffCheckpoint(process.cwd(), decodeURIComponent(cpDiffMatch[1]));
     sendJson(res, diffRes.success ? 200 : 404, diffRes);
     return true;
@@ -139,7 +139,7 @@ export async function handleSessionRoutes(
   if (pathname === '/v1/checkpoints/rollback' && method === 'POST') {
     const body = await parseJsonBody(req);
     const target = body.checkpointId || body.turn || 'latest';
-    const checkpointManager = (await import('../../core/checkpoints/checkpoint-manager')).default;
+    const checkpointManager = (await import('../../core/checkpoints/checkpoint-manager.js')).default;
     const rbRes = await checkpointManager.rollback(process.cwd(), target);
     sendJson(res, rbRes.success ? 200 : 400, rbRes);
     return true;
@@ -147,11 +147,10 @@ export async function handleSessionRoutes(
 
   // GET /v1/budget
   if (pathname === '/v1/budget' && method === 'GET') {
-    const costLedger = (await import('../../core/budget/cost-ledger')).default;
+    const costLedger = (await import('../../core/budget/cost-ledger.js')).default;
     sendJson(res, 200, { success: true, budget: costLedger.getSummary() });
     return true;
   }
 
   return false;
 }
-

@@ -21,4 +21,3 @@ export const INITIAL_LTM_TEMPLATE = `# Brain Long-Term Project Memory
 - Model Guardrails: Maintain robust feedback loops for self-correction on XML schema errors
 - Semantic Truncation: Preserve head/tail and errors in tool observation logs rather than raw character slicing
 `;
-

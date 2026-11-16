@@ -1,5 +1,13 @@
 {
   "default": "gemma-4-26b",
+  "defaults": {
+    "compactTimeoutMs": 45000,
+    "standardTimeoutMs": 30000,
+    "compactMaxRetries": 1,
+    "standardMaxRetries": 2,
+    "compactHistoryBudgetFloor": 900,
+    "standardHistoryBudgetFloor": 1800
+  },
   "stages": {
     "planner": "gemma-4-31b",
     "worker": "gemma-4-26b",

@@ -79,4 +79,3 @@ export interface ScheduleCronOptions {
   timezone?: string;
   metadata?: Record<string, any>;
 }
-

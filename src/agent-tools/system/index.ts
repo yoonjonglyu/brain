@@ -6,8 +6,10 @@ import fs from 'fs';
 import path from 'path';
 import net from 'net';
 import { execSync, execFileSync, spawn } from 'child_process';
-import logger from '../../infra/log';
-import PATHS from '../../infra/paths';
+import logger from '../../infra/log/index.js';
+import PATHS from '../../infra/paths.js';
+import pathGuard from '../../guards/path-guard.js';
+import dataManager from '../../infra/data-manager.js';
 
 const WORKSPACE_ROOT = PATHS.root;
 
@@ -548,8 +550,6 @@ export async function openAppAsync(target: string): Promise<any> {
   const isHttpUrl = /^https?:\/\//i.test(item);
   if (!isHttpUrl) {
     // 로컬 경로인 경우 PathGuard를 통한 시스템 디렉토리 및 민감 파일 접근 검증
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const pathGuard = require('../../guards/path-guard').default || require('../../guards/path-guard');
     pathGuard.assertPathSafe(item);
   }
 
@@ -568,7 +568,6 @@ export async function openAppAsync(target: string): Promise<any> {
  * 15. 데이터 디렉토리 및 로그 용량 통계 조회
  */
 export async function getStorageUsageAsync(): Promise<any> {
-  const dataManager = require('../../infra/data-manager').default || require('../../infra/data-manager');
   const stats = dataManager.getStorageStats();
   return {
     success: true,
@@ -582,7 +581,6 @@ export async function getStorageUsageAsync(): Promise<any> {
  * 16. 시스템 및 에러 로그 검색
  */
 export async function queryLogsAsync(level: string = 'error', limit: number = 20, sinceMinutes: number = 60): Promise<any> {
-  const dataManager = require('../../infra/data-manager').default || require('../../infra/data-manager');
   const logs = dataManager.queryLogs({
     level: level as any,
     limit,
@@ -599,7 +597,6 @@ export async function queryLogsAsync(level: string = 'error', limit: number = 20
  * 17. 보존 기한이 지난 오래된 로그 및 세션 파일 정리
  */
 export async function cleanupLogsAsync(maxDays: number = 7): Promise<any> {
-  const dataManager = require('../../infra/data-manager').default || require('../../infra/data-manager');
   const logClean = dataManager.cleanOldLogs(maxDays);
   const sessionClean = dataManager.cleanOldSessions(maxDays * 2);
   return {
@@ -632,5 +629,3 @@ const systemSkill = {
 };
 
 export default systemSkill;
-module.exports = systemSkill;
-

@@ -1,8 +1,7 @@
 // src/kernel/index.ts
 
-export * from './contracts';
-export * from './registry';
-export * from './event-bus';
-export * from './container';
-export * from './events';
-
+export * from './contracts/index.js';
+export * from './registry.js';
+export * from './event-bus.js';
+export * from './container.js';
+export * from './events.js';

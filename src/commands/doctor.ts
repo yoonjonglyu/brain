@@ -4,12 +4,13 @@
 import os from 'os';
 import fs from 'fs';
 import path from 'path';
-import PATHS from '../infra/paths';
-import config from '../infra/config';
-import modelManager from '../models';
-import orchestrator from '../core/skills/orchestrator';
-import skillbookManager from '../agent-tools';
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+import Database from 'better-sqlite3';
+import PATHS from '../infra/paths.js';
+import config from '../infra/config/index.js';
+import modelManager from '../models/index.js';
+import orchestrator from '../core/skills/orchestrator.js';
+import skillbookManager from '../agent-tools/index.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const doctorHandler: SlashCommandHandler = {
   name: 'doctor',
@@ -22,16 +23,15 @@ export const doctorHandler: SlashCommandHandler = {
 
     // 1. Runtime & OS
     const nodeVer = process.version;
-    const isNodeOk = parseInt(nodeVer.slice(1).split('.')[0], 10) >= 20;
+    const isNodeOk = parseInt(nodeVer.slice(1).split('.')[0], 10) >= 22;
     lines.push(`• Runtime Environment (런타임 환경):`);
-    lines.push(`  ${isNodeOk ? '✅' : '❌'} Node.js: ${nodeVer} (Recommended: >= v20.0.0)`);
+    lines.push(`  ${isNodeOk ? '✅' : '❌'} Node.js: ${nodeVer} (Recommended: >= v22.12.0)`);
     lines.push(`  ℹ️ OS/Arch: ${process.platform} (${os.type()} ${os.release()}) / ${process.arch}`);
 
     // 2. Storage & SQLite WAL
     lines.push(`\n• Storage & Database (스토리지 및 데이터베이스):`);
     let sqliteStatus = '✅ SQLite (better-sqlite3) functional';
     try {
-      const Database = require('better-sqlite3');
       const testDb = new Database(':memory:');
       testDb.exec('CREATE TABLE _test (id INT); INSERT INTO _test VALUES (1);');
       testDb.close();

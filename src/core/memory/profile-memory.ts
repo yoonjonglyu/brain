@@ -5,12 +5,15 @@
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
-import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite';
-import logger from '../../infra/log';
-import PATHS from '../../infra/paths';
-import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils';
-import { escapeXml } from '../../protocol/parser';
-import { calculateRelationshipTier } from '../profile/profile-utils';
+import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite.js';
+import logger from '../../infra/log/index.js';
+import config from '../../infra/config/index.js';
+import PATHS from '../../infra/paths.js';
+import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
+import { withTimeoutOrReject } from '../../infra/async-utils.js';
+import { escapeXml } from '../../protocol/parser.js';
+import { calculateRelationshipTier } from '../profile/profile-utils.js';
+import modelManager from '../../models/index.js';
 
 export interface ProfileEpisode {
   timestamp: string;
@@ -39,13 +42,7 @@ export interface ProfileMemoryRecord {
   updatedAt: string;
 }
 
-const getModelManager = () => {
-  try {
-    return require('../../models').default || require('../../models');
-  } catch {
-    return null;
-  }
-};
+const getModelManager = () => modelManager;
 
 export class ProfileMemoryManager {
   private _storageDir?: string;
@@ -354,9 +351,15 @@ export class ProfileMemoryManager {
 
     if (!hasContent) return '';
 
+    const closingTag = '  </profile_context>';
     let xml = lines.join('\n');
-    if (xml.length > maxChars) {
-      xml = xml.slice(0, maxChars) + '\n  </profile_context>';
+    while (xml.length > maxChars && lines.length > 3) {
+      // 마지막 엔트리 라인부터 제거하여 XML 태그 중간 절단을 방지
+      lines.splice(lines.length - 2, 1);
+      xml = lines.join('\n');
+    }
+    if (!xml.endsWith(closingTag)) {
+      xml = `${lines.slice(0, -1).join('\n')}\n${closingTag}`;
     }
     return xml;
   }
@@ -401,12 +404,14 @@ export class ProfileMemoryManager {
           .join('\n');
         const prompt = `Summarize these completed past episodes into a single concise milestone sentence (under 120 characters) describing the cumulative accomplishments:\n${episodesList}`;
 
-        const res = await Promise.race([
+        const rollupTimeoutMs = config.get('memory.rollupTimeoutMs', 2500);
+        const res = await withTimeoutOrReject(
           modelMgr.generate(prompt, {
             system: 'You are an autobiographical memory synthesizer. Distill past work into a concise milestone statement.',
           }),
-          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Rollup timeout')), 2500)),
-        ]);
+          rollupTimeoutMs,
+          'Rollup timeout'
+        );
 
         const summaryText = (res as any)?.text || (typeof res === 'string' ? res : '');
         if (summaryText && summaryText.trim().length > 5) {
@@ -460,7 +465,4 @@ export class ProfileMemoryManager {
 }
 
 const profileMemory = new ProfileMemoryManager();
-(profileMemory as any).ProfileMemoryManager = ProfileMemoryManager;
-(profileMemory as any).default = profileMemory;
 export default profileMemory;
-module.exports = profileMemory;

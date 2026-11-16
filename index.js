@@ -6,5 +6,5 @@
  * Repository: https://github.com/yoonjonglyu/brain
  */
 
-require('./bin/brain');
+import './bin/brain.js';
 

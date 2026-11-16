@@ -2,7 +2,7 @@
 // Active Memory Cognitive Distillation Engine (Meta-Muse inspired)
 // Distills fleeting chatter from lasting relationship milestones and infers emotional mood transitions.
 
-import type { TurnEvaluationContext, TurnEvaluationResult, CharacterMood } from './types';
+import type { TurnEvaluationContext, TurnEvaluationResult, CharacterMood } from './types.js';
 
 // Fleeting tokens that, when appearing exclusively, indicate trivial conversational chatter
 const FLEETING_TOKENS = new Set([

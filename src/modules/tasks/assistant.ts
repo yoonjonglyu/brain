@@ -5,19 +5,20 @@
 import fs from 'fs';
 import path from 'path';
 import { randomUUID as uuidv4 } from 'crypto';
-import logger from '../../infra/log';
-import stateManager from '../../infra/state';
-import PATHS from '../../infra/paths';
-import { ensureDir } from '../../infra/fs-utils';
-import { getNextCronOccurrence } from '../../infra/cron-utils';
-import { validateLifecycleSafety } from './lifecycle-guard';
-import incidentManager from './incident-manager';
-import { TaskStore } from './task-store';
-import { CronScheduler } from './cron-scheduler';
-import { TaskWorker } from './worker';
-import { BriefingManager } from './briefing';
-import { executeScriptTask } from './script-runner';
-import { formatHitlRequestMessage, dispatchDelivery } from './delivery';
+import logger from '../../infra/log/index.js';
+import config from '../../infra/config/index.js';
+import stateManager from '../../infra/state/index.js';
+import PATHS from '../../infra/paths.js';
+import { ensureDir } from '../../infra/fs-utils.js';
+import { getNextCronOccurrence } from '../../infra/cron-utils.js';
+import { validateLifecycleSafety } from './lifecycle-guard.js';
+import incidentManager from './incident-manager.js';
+import { TaskStore } from './task-store.js';
+import { CronScheduler } from './cron-scheduler.js';
+import { TaskWorker } from './worker.js';
+import { BriefingManager } from './briefing.js';
+import { executeScriptTask } from './script-runner.js';
+import { formatHitlRequestMessage, dispatchDelivery } from './delivery.js';
 
 import type {
   TaskPriority,
@@ -27,7 +28,7 @@ import type {
   AssistantStatus,
   EnqueueTaskOptions,
   ScheduleCronOptions,
-} from './types';
+} from './types.js';
 
 export type {
   TaskPriority,
@@ -427,16 +428,23 @@ export class AssistantEngine {
   async _pollAndExecute(): Promise<void> {
     if (this.activeTaskExecution) return;
 
-    if (Date.now() - this.lastSensorCheckTime > 5 * 60 * 1000) {
+    const sensorIntervalMs = config.get('tasks.sensorIntervalMs', 5 * 60 * 1000);
+    if (Date.now() - this.lastSensorCheckTime > sensorIntervalMs) {
       this.lastSensorCheckTime = Date.now();
       try {
-        const proactiveSensor = require('./proactive-sensor').default || require('./proactive-sensor');
+        const { default: proactiveSensor } = await import('./proactive-sensor.js');
         proactiveSensor.probeAnomalies().then((anomalies: any[]) => {
           if (anomalies && anomalies.length > 0) {
-            proactiveSensor.notifyAnomalies(anomalies);
+            proactiveSensor.notifyAnomalies(anomalies).catch((notifyErr: any) => {
+              logger.debug(`[Assistant] Proactive notify skipped: ${notifyErr?.message || notifyErr}`);
+            });
           }
-        }).catch(() => {});
-      } catch (_) {}
+        }).catch((probeErr: any) => {
+          logger.debug(`[Assistant] Proactive probe skipped: ${probeErr?.message || probeErr}`);
+        });
+      } catch (sensorErr: any) {
+        logger.debug(`[Assistant] ProactiveSensor import skipped: ${sensorErr?.message || sensorErr}`);
+      }
     }
 
     const nowIso = new Date().toISOString();
@@ -468,21 +476,25 @@ export class AssistantEngine {
 
     if (task.profileId) {
       try {
-        const orchestrator = require('../../core/skills/orchestrator');
+        const { default: orchestrator } = await import('../../core/skills/orchestrator.js');
         orchestrator.bindProfile(session, task.profileId);
       } catch (err: any) {
         logger.warn(`[Assistant] Profile bind warning: ${err.message}`);
       }
     }
 
+    const circuitBreakerLimit = config.get('tasks.cronCircuitBreakerLimit', 3);
+    const archiveKeepCount = config.get('tasks.archiveKeepCount', 30);
+
     let worktreeInfo: any = null;
+    let basePrompt = task.prompt;
     if (task.metadata?.worktree || task.metadata?.isolateWorktree) {
       try {
-        const { default: worktreeManager } = await import('../../core/sandbox/worktree');
+        const { default: worktreeManager } = await import('../../core/sandbox/worktree.js');
         worktreeInfo = await worktreeManager.createSubagentWorktree(process.cwd(), task.id);
         if (worktreeInfo) {
           session.context = { ...(session.context || {}), workspaceRoot: worktreeInfo.path };
-          task.prompt += worktreeManager.buildWorktreeContextNote(worktreeInfo);
+          basePrompt += worktreeManager.buildWorktreeContextNote(worktreeInfo);
         }
       } catch (wtErr: any) {
         logger.warn(`[Assistant] Worktree creation skipped: ${wtErr.message}`);
@@ -497,12 +509,12 @@ export class AssistantEngine {
         res = await executeScriptTask(task);
       } else {
         // 스크립트가 함께 지정된 하이브리드 크론/태스크는 먼저 결정론적 스크립트를 실행해 결과를 프롬프트 컨텍스트로 주입
-        let executionPrompt = task.prompt;
+        let executionPrompt = basePrompt;
         if (task.script || task.metadata?.script) {
           const preScriptRes = await executeScriptTask(task);
           if (preScriptRes?.output) {
             executionPrompt =
-              `${task.prompt}\n\n` +
+              `${basePrompt}\n\n` +
               `[Deterministic Script Execution Output (${task.script || task.metadata?.script})]\n` +
               `${preScriptRes.output}\n` +
               `위 스크립트 실행 결과를 바탕으로 최종 브리핑을 간결하게 정리하세요.`;
@@ -515,7 +527,7 @@ export class AssistantEngine {
           handledByRunner = true;
         } else {
           try {
-            const runnerModule = require('../../core/engine/runner');
+            const { default: runnerModule } = await import('../../core/engine/runner.js');
             const prevHistory = (session.history || []).slice(-3);
             res = await runnerModule.run(session, executionPrompt, prevHistory);
             handledByRunner = true;
@@ -535,6 +547,7 @@ export class AssistantEngine {
         return { cancelled: true };
       }
 
+      if (!task.metadata) task.metadata = {};
       task.result = res.output;
       task.finishedAt = new Date().toISOString();
       task.updatedAt = task.finishedAt;
@@ -547,7 +560,7 @@ export class AssistantEngine {
 
       if (!handledByRunner) {
         if (!session.history) session.history = [];
-        session.history.push({ input: task.prompt, output: res.output });
+        session.history.push({ input: basePrompt, output: res.output });
         stateManager.saveSession(session);
       }
 
@@ -573,7 +586,7 @@ export class AssistantEngine {
           logger.info(`[IncidentManager] Suppressing duplicate alert for task [${task.id}] (Incident: ${incResult.incident.id}, Occurrences: ${incResult.incident.occurrenceCount})`);
         }
 
-        if (task.cron && task.failureStreak >= 3) {
+        if (task.cron && task.failureStreak >= circuitBreakerLimit) {
           task.status = 'paused';
           task.pausedAt = task.finishedAt;
           task.pausedReason = `연속 ${task.failureStreak}회 실패로 인한 자동 일시중지 (Circuit Breaker): ${task.error}`;
@@ -613,7 +626,7 @@ export class AssistantEngine {
       this._wrapTask(task);
 
       if (!task.cron) {
-        this._archiveOldTasks(30);
+        this._archiveOldTasks(archiveKeepCount);
       }
 
       if (!res.interrupted) {
@@ -630,7 +643,7 @@ export class AssistantEngine {
       if (deliverTarget && shouldAlert) {
         let deliverMsg = res.output;
         if (task.status === 'paused') {
-          deliverMsg = `⚠️ [Cronjob Paused Automatically] "${task.title}" paused after 3 consecutive failures.\nReason: ${task.pausedReason}\nResume command: /cron resume ${task.id}`;
+          deliverMsg = `⚠️ [Cronjob Paused Automatically] "${task.title}" paused after ${task.failureStreak || circuitBreakerLimit} consecutive failures.\nReason: ${task.pausedReason}\nResume command: /cron resume ${task.id}`;
         } else if (res.interrupted) {
           deliverMsg = formatHitlRequestMessage(task.title, res.interruptId, res.interruptPayload);
         }
@@ -646,7 +659,7 @@ export class AssistantEngine {
 
       const incResult = incidentManager.recordFailure(task.id, task.error || 'Unknown execution exception');
 
-      if (task.cron && task.failureStreak >= 3) {
+      if (task.cron && task.failureStreak >= circuitBreakerLimit) {
         task.status = 'paused';
         task.pausedAt = task.finishedAt;
         task.pausedReason = `연속 ${task.failureStreak}회 예외 발생으로 인한 자동 일시중지: ${task.error}`;
@@ -662,7 +675,7 @@ export class AssistantEngine {
         }
       } else {
         task.status = 'failed';
-        this._archiveOldTasks(30);
+        this._archiveOldTasks(archiveKeepCount);
       }
 
       this.store.saveTask(task);
@@ -672,15 +685,18 @@ export class AssistantEngine {
           task.status === 'paused'
             ? `⚠️ [Cronjob Paused Automatically] "${task.title}" paused after ${task.failureStreak} consecutive exceptions.\nReason: ${task.pausedReason}\nResume command: /cron resume ${task.id}`
             : `❌ [Cron/Task Failed] "${task.title}": ${err.message}`;
-        await this.dispatchDelivery(errDeliverTarget, task, errNotice).catch(() => {});
+        await this.dispatchDelivery(errDeliverTarget, task, errNotice).catch((delErr: any) => {
+          logger.debug(`[Assistant Worker] Error notification dispatch skipped: ${delErr?.message || delErr}`);
+        });
       }
       logger.error(`❌ [Assistant Worker] Task [${task.id}] failed: ${err.message}`, { error: err } as any);
       return { error: err.message };
     } finally {
       if (worktreeInfo) {
         try {
-          const { default: worktreeManager } = await import('../../core/sandbox/worktree');
+          const { default: worktreeManager } = await import('../../core/sandbox/worktree.js');
           const fin = await worktreeManager.finalizeSubagentWorktree(worktreeInfo, { prune: true });
+          if (!task.metadata) task.metadata = {};
           task.metadata.worktree = fin;
           this.store.saveTask(task);
         } catch (wtFinErr: any) {
@@ -730,7 +746,7 @@ export class AssistantEngine {
       } else if (task.cron) {
         task.status = 'pending';
         try {
-          task.scheduledAt = getNextCronOccurrence(task.cron).toISOString();
+          task.scheduledAt = getNextCronOccurrence(task.cron, new Date(), task.metadata?.timezone).toISOString();
         } catch (cronErr: any) {
           logger.debug(`[Assistant] getNextCronOccurrence failed for cron '${task.cron}':`, cronErr);
         }
@@ -753,7 +769,7 @@ export class AssistantEngine {
       if (task.cron) {
         task.status = 'pending';
         try {
-          task.scheduledAt = getNextCronOccurrence(task.cron).toISOString();
+          task.scheduledAt = getNextCronOccurrence(task.cron, new Date(), task.metadata?.timezone).toISOString();
         } catch (cronErr: any) {
           logger.debug(`[Assistant] getNextCronOccurrence rejection fallback failed:`, cronErr);
         }
@@ -784,7 +800,4 @@ export class AssistantEngine {
 }
 
 const defaultAssistant = new AssistantEngine();
-(defaultAssistant as any).AssistantEngine = AssistantEngine;
-(defaultAssistant as any).default = defaultAssistant;
 export default defaultAssistant;
-module.exports = defaultAssistant;

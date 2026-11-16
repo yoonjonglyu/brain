@@ -7,7 +7,7 @@ import fs from 'fs';
  * 프로젝트 루트 디렉터리를 상위 탐색으로 안전하게 감지합니다.
  * package.json 또는 BRAIN.md가 위치한 최상위 디렉터리를 루트로 간주합니다.
  */
-export function findProjectRoot(startDir: string = __dirname): string {
+export function findProjectRoot(startDir: string = import.meta.dirname): string {
   let curr = path.resolve(startDir);
   while (true) {
     if (fs.existsSync(path.join(curr, 'package.json')) || fs.existsSync(path.join(curr, 'BRAIN.md'))) {
@@ -170,5 +170,14 @@ export const PATHS = {
   guards: path.join(PROJECT_ROOT, 'config', 'guards'),
   types: path.join(PROJECT_ROOT, 'types'),
 };
+
+export function isMainModule(metaFilename: string): boolean {
+  if (!process.argv[1]) return false;
+  try {
+    return fs.realpathSync(process.argv[1]) === fs.realpathSync(metaFilename);
+  } catch {
+    return path.resolve(process.argv[1]) === path.resolve(metaFilename);
+  }
+}
 
 export default PATHS;

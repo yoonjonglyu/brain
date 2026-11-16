@@ -1,9 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
-import { PATHS } from '../../infra/paths';
-import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite';
-import type { ChronicleEpisode, AgentChronicleData, ReflectionInput } from './types';
+import { PATHS } from '../../infra/paths.js';
+import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite.js';
+import type { ChronicleEpisode, AgentChronicleData, ReflectionInput } from './types.js';
 
 export type { ChronicleEpisode, AgentChronicleData, ReflectionInput };
 
@@ -104,7 +104,7 @@ export class AgentChronicleManager {
 
   public close(): void {
     if (this._db) {
-      try { this._db.close(); } catch (_) {}
+      safeCloseDatabase(this._db, 'AgentChronicle');
       this._db = null;
     }
   }
@@ -126,15 +126,24 @@ export class AgentChronicleManager {
       const rows = this.db.prepare('SELECT * FROM chronicle_episodes ORDER BY timestamp ASC').all() as any[];
       const metaRow = this.db.prepare('SELECT value FROM chronicle_meta WHERE key = ?').get('lastReflectedAt') as { value: string } | undefined;
 
-      const episodes: ChronicleEpisode[] = rows.map((r) => ({
-        id: r.id,
-        timestamp: r.timestamp,
-        event: r.event,
-        outcome: r.outcome || undefined,
-        roleUsed: r.role_used || undefined,
-        significance: r.significance as 'milestone' | 'general',
-        tags: r.tags ? JSON.parse(r.tags) : [],
-      }));
+      const episodes: ChronicleEpisode[] = rows.map((r) => {
+        let parsedTags: string[] = [];
+        if (r.tags) {
+          try {
+            const tmp = JSON.parse(r.tags);
+            if (Array.isArray(tmp)) parsedTags = tmp;
+          } catch {}
+        }
+        return {
+          id: r.id,
+          timestamp: r.timestamp,
+          event: r.event,
+          outcome: r.outcome || undefined,
+          roleUsed: r.role_used || undefined,
+          significance: r.significance as 'milestone' | 'general',
+          tags: parsedTags,
+        };
+      });
 
       return {
         agentId: 'brain-agent',

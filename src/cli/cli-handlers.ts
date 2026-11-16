@@ -2,8 +2,8 @@
 // CommandHandler manages CLI command dispatching, session switching, and UI feedback.
 // Dynamically synchronized with CommandRegistry (Single Source of Truth).
 
-import runner from '../core/engine/runner';
-import commandRegistry from '../commands';
+import runner from '../core/engine/runner.js';
+import commandRegistry from '../commands/index.js';
 
 export interface CommandContext {
   session?: any;
@@ -194,4 +194,3 @@ export class CommandHandler {
 
 const defaultCommandHandler = new CommandHandler();
 export default defaultCommandHandler;
-module.exports = defaultCommandHandler;

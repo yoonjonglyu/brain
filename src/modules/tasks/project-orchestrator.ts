@@ -2,8 +2,10 @@
 // Autonomous Project Decomposer & Lifecycle Orchestrator for Brain Agent
 // 복합 장기 프로젝트(예: 3D Blender 게임 개발)를 자율 분석, 분해, 큐잉 및 단계별 실행 감독
 
-import logger from '../../infra/log';
-import assistant, { AssistantEngine, AssistantTask, TaskPriority } from './assistant';
+import logger from '../../infra/log/index.js';
+import config from '../../infra/config/index.js';
+import { withTimeoutOrReject } from '../../infra/async-utils.js';
+import assistant, { AssistantEngine, AssistantTask, TaskPriority } from './assistant.js';
 
 export interface ProjectDecomposeOptions {
   profileId?: string;
@@ -42,10 +44,18 @@ export interface ProjectProgressResult {
 }
 
 export class ProjectOrchestrator {
-  public assistant: AssistantEngine;
+  private _assistantOverride: AssistantEngine | null;
 
   constructor(assistantInstance: AssistantEngine | null = null) {
-    this.assistant = assistantInstance || assistant;
+    this._assistantOverride = assistantInstance;
+  }
+
+  get assistant(): AssistantEngine {
+    return this._assistantOverride || assistant;
+  }
+
+  set assistant(value: AssistantEngine) {
+    this._assistantOverride = value;
   }
 
   /**
@@ -61,8 +71,7 @@ export class ProjectOrchestrator {
     const profileId = options.profileId || 'developer';
     let modelMgr: any = null;
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const mod = require('../../models');
+      const mod = await import('../../models/index.js');
       modelMgr = mod.default || mod;
     } catch (_) {}
 
@@ -83,28 +92,26 @@ export class ProjectOrchestrator {
           `  }\n` +
           `]`;
 
-        // 3초 타임아웃
-        const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Project decomposition timeout (offline fallback)')), 3000)
-        );
-
-        const res = await Promise.race([
+        const decomposeTimeoutMs = config.get('tasks.decomposeTimeoutMs', 3000);
+        const res: any = await withTimeoutOrReject<any>(
           modelMgr.generate(prompt, {
             system: 'You are an Expert Project Architect and Systems Decomposer.',
             config: { temperature: 0.2 },
             modelOverride: plannerModel,
           }),
-          timeoutPromise,
-        ]);
+          decomposeTimeoutMs,
+          'Project decomposition timeout (offline fallback)'
+        );
 
         const rawText = String(res?.text || res || '').trim();
         let phases: any[] | null = null;
         try {
           phases = JSON.parse(rawText);
         } catch (_) {
-          const match = rawText.match(/\[[\s\S]*?\]/);
-          if (match) {
-            try { phases = JSON.parse(match[0]); } catch (_) {}
+          const firstArr = rawText.indexOf('[');
+          const lastArr = rawText.lastIndexOf(']');
+          if (firstArr !== -1 && lastArr > firstArr) {
+            try { phases = JSON.parse(rawText.slice(firstArr, lastArr + 1)); } catch (_) {}
           }
         }
 
@@ -186,7 +193,7 @@ export class ProjectOrchestrator {
           title: `[Phase 5] 프로젝트 문서화 및 Git 체크포인트 커밋`,
           prompt: `docs/의 최신 문서를 업데이트하고, git commit --no-gpg-sign 플래그를 사용하여 마일스톤 커밋을 완료해라.`,
           priority: 'normal',
-          profileId: 'developer',
+          profileId,
           step: 5,
         },
       ];
@@ -196,28 +203,28 @@ export class ProjectOrchestrator {
           title: `[Phase 1] 요구사항 분석 및 아키텍처 수립: ${projectGoal.slice(0, 30)}`,
           prompt: `목표 "${projectGoal}"을 위한 아키텍처 및 인터페이스 규약을 수립해라.`,
           priority: 'critical',
-          profileId: 'developer',
+          profileId,
           step: 1,
         },
         {
           title: `[Phase 2] 핵심 컴포넌트 개발`,
           prompt: `기획에 따라 비즈니스 로직과 필수 모듈 코드를 구현해라.`,
           priority: 'high',
-          profileId: 'developer',
+          profileId,
           step: 2,
         },
         {
           title: `[Phase 3] 단위 및 통합 테스트 검증`,
           prompt: `모든 신규 기능에 대한 자동화 테스트를 작성하고 검증해라.`,
           priority: 'high',
-          profileId: 'developer',
+          profileId,
           step: 3,
         },
         {
           title: `[Phase 4] 문서화 및 형상관리 커밋`,
           prompt: `docs 문서를 최신화하고 git commit을 완료해라.`,
           priority: 'normal',
-          profileId: 'developer',
+          profileId,
           step: 4,
         },
       ];
@@ -288,5 +295,3 @@ export class ProjectOrchestrator {
 
 const projectOrchestrator = new ProjectOrchestrator();
 export default projectOrchestrator;
-module.exports = projectOrchestrator;
-

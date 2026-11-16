@@ -1,8 +1,8 @@
 // src/commands/budget.ts
 // Token Cost Ledger & Hard Budget Cap Slash Command (/budget, /cost, /usage)
 
-import costLedger, { type BudgetAction } from '../core/budget/cost-ledger';
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+import costLedger, { type BudgetAction } from '../core/budget/cost-ledger.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const budgetHandler: SlashCommandHandler = {
   name: 'budget',

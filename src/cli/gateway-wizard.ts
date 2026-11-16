@@ -2,8 +2,8 @@
 // Hermes-style Interactive Gateway Setup Wizard (brain gateway setup / brain-gateway setup)
 
 import readline from 'readline';
-import config from '../infra/config';
-import type { GatewayPlatform } from '../gateway/providers/types';
+import config from '../infra/config/index.js';
+import type { GatewayPlatform } from '../gateway/providers/types.js';
 
 export interface GatewayWizardOptions {
   existingRl?: readline.Interface;
@@ -413,4 +413,3 @@ export async function runInteractiveGatewayWizard(
 
 const gatewayWizardModule = { runInteractiveGatewayWizard, verifyGatewayConnection };
 export default gatewayWizardModule;
-module.exports = gatewayWizardModule;

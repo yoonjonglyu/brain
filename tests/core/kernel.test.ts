@@ -1,5 +1,5 @@
 import assert from 'assert';
-import { Registry, EventBus, ServiceContainer } from '../../src/kernel';
+import { Registry, EventBus, ServiceContainer } from '../../src/kernel/index.js';
 
 async function runKernelTests() {
   console.log('🧪 Starting Kernel Primitives Unit Tests...\n');
@@ -60,22 +60,45 @@ async function runKernelTests() {
   assert.notStrictEqual(r1.id, r2.id, 'Transient creates fresh instances');
 
   // Verify built-in tokens and structural singletons
-  const { TOKENS, defaultContainer } = await import('../../src/kernel/container');
+  const { TOKENS, defaultContainer } = await import('../../src/kernel/container.js');
   const pathGuard = defaultContainer.get<any>(TOKENS.PathGuard);
   assert.ok(pathGuard, 'PathGuard should resolve from container');
-  const pgModule = await import('../../src/guards/path-guard');
+  const pgModule = await import('../../src/guards/path-guard.js');
   const PathGuard = pgModule.PathGuard || (pgModule.default as any)?.PathGuard;
   assert.ok(PathGuard, 'PathGuard class should exist');
   assert.strictEqual(pathGuard, PathGuard.getInstance(), 'Container resolves singleton instance');
 
   const modelManager = defaultContainer.get<any>(TOKENS.ModelManager);
   assert.ok(modelManager, 'ModelManager should resolve from container');
-  const mmModule = await import('../../src/models');
+  const mmModule = await import('../../src/models/index.js');
   const ModelManager = mmModule.ModelManager || (mmModule.default as any)?.ModelManager;
   assert.ok(ModelManager, 'ModelManager class should exist');
   assert.strictEqual(modelManager, ModelManager.getInstance(), 'ModelManager is singleton');
 
+  // Verify ALL registered TOKENS resolve without error
+  for (const [tokenName, tokenValue] of Object.entries(TOKENS)) {
+    const resolved = defaultContainer.get<any>(tokenValue);
+    assert.ok(resolved, `Token '${tokenName}' must resolve from defaultContainer`);
+  }
+
   console.log('   ✅ ServiceContainer passed all checks.');
+
+  // 4. Native ESM Export Contract Verification (Zero CJS module.exports masking)
+  console.log('▶ 4. Testing Native ESM Named & Star Exports');
+  const { DEFAULT_BUDGET_CONFIG } = await import('../../src/core/context/budget.js');
+  assert.ok(DEFAULT_BUDGET_CONFIG?.tierSoftBudgets, 'DEFAULT_BUDGET_CONFIG named export must exist');
+  const { ROLE_ALIASES, ProfileOrchestrator } = await import('../../src/core/skills/orchestrator.js');
+  assert.ok(ROLE_ALIASES && ProfileOrchestrator, 'orchestrator named exports must exist');
+  const { ENV_DEFINITIONS } = await import('../../src/infra/config/index.js');
+  assert.ok(Array.isArray(ENV_DEFINITIONS) && ENV_DEFINITIONS.length > 0, 'ENV_DEFINITIONS named export must exist');
+  const { resolveModelCapabilities } = await import('../../src/models/index.js');
+  assert.strictEqual(typeof resolveModelCapabilities, 'function', 'models barrel must expose resolveModelCapabilities');
+  const { kernelToolRegistry } = await import('../../src/agent-tools/index.js');
+  assert.ok(kernelToolRegistry && kernelToolRegistry.size > 0, 'agent-tools barrel must expose kernelToolRegistry');
+  const { parseAgentXml, validate } = await import('../../src/protocol/index.js');
+  assert.strictEqual(typeof parseAgentXml, 'function');
+  assert.strictEqual(typeof validate, 'function');
+  console.log('   ✅ Native ESM named & barrel exports verified cleanly.');
 
   console.log('\n🎉 ALL KERNEL TESTS PASSED CLEANLY!\n');
   process.exit(0);

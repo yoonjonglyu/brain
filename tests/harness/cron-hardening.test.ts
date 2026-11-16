@@ -10,14 +10,16 @@ import {
   getNextCronOccurrence,
   isValidCron,
   parseCronExpression,
-} from '../../src/infra/cron-utils';
-import { AssistantEngine } from '../../src/modules/tasks/assistant';
-import { TaskWorker } from '../../src/modules/tasks/worker';
-import { dispatchDelivery } from '../../src/modules/tasks/delivery';
-import { buildToolFeedbackXml } from '../../src/protocol/builder';
-import pathGuard from '../../src/guards/path-guard';
-import orchestrator from '../../src/core/skills/orchestrator';
-import runner from '../../src/core/engine/runner';
+} from '../../src/infra/cron-utils.js';
+import { AssistantEngine } from '../../src/modules/tasks/assistant.js';
+import { TaskWorker } from '../../src/modules/tasks/worker.js';
+import { dispatchDelivery } from '../../src/modules/tasks/delivery.js';
+import { WebhookStore } from '../../src/modules/webhooks/webhook-store.js';
+import { ProjectOrchestrator } from '../../src/modules/tasks/project-orchestrator.js';
+import { buildToolFeedbackXml } from '../../src/protocol/builder.js';
+import pathGuard from '../../src/guards/path-guard.js';
+import orchestrator from '../../src/core/skills/orchestrator.js';
+import runner from '../../src/core/engine/runner.js';
 
 async function run() {
   console.log('🧪 [Cron Hardening Suite] Testing Non-Hardcoded Fixes...');
@@ -123,7 +125,7 @@ async function run() {
     // 5. Exception Path Delivery Alert & Table-Driven Slack/Discord Dispatch
     const sentUrls: string[] = [];
     process.env.BRAIN_ALLOW_TEST_DELIVERY = '1';
-    const config = require('../../src/infra/config').default;
+    const { default: config } = await import('../../src/infra/config/index.js');
     const origCfgGet = config.get.bind(config);
     config.get = (k: string, d?: any) => {
       if (k === 'gateway.slack.botToken') return 'xoxb-test-cron';
@@ -221,6 +223,48 @@ async function run() {
       'Switching back to previous profile restores its own context layer'
     );
     console.log('  ✅ 6. HITL goal retention, .env alternative guidance & profile context isolation verified');
+
+    // 7. Policy A Webhook Secret Preservation, Webhook HTTP Validation & Orchestrator profileId
+    const tmpWebhookDb = path.join(tmpDir, 'webhooks-step6.db');
+    const whStore = new WebhookStore(tmpWebhookDb);
+    try {
+      const firstHook = whStore.registerWebhook({
+        id: 'github-pr-review',
+        name: 'PR Review',
+        promptTemplate: 'Review {{payload}}',
+      });
+      const secondHook = whStore.registerWebhook({
+        id: 'github-pr-review',
+        name: 'PR Review Updated',
+        promptTemplate: 'Review v2 {{payload}}',
+      });
+      assert.strictEqual(secondHook.secret, firstHook.secret, 'Policy A: re-registering without secret must preserve existing HMAC secret');
+      const rotatedHook = whStore.registerWebhook({
+        id: 'github-pr-review',
+        name: 'PR Review Rotated',
+        secret: 'explicit-new-secret',
+        promptTemplate: 'Review v3 {{payload}}',
+      });
+      assert.strictEqual(rotatedHook.secret, 'explicit-new-secret', 'Explicit secret override must update secret');
+    } finally {
+      whStore.close();
+    }
+
+    process.env.BRAIN_ALLOW_TEST_DELIVERY = '1';
+    globalThis.fetch = (async () => ({ ok: false, status: 500, statusText: 'Internal Server Error' } as any)) as any;
+    const webhookFailOk = await dispatchDelivery('webhook:https://example.invalid/hook', { id: 't-wh', title: 'WH' } as any, 'Done');
+    assert.strictEqual(webhookFailOk, false, 'Webhook dispatch must return false when HTTP response is non-2xx');
+
+    const projOrch = new ProjectOrchestrator(null);
+    const non3dPlan = projOrch.decomposeProject('Refactor authentication service', {
+      profileId: 'architect',
+      autoEnqueue: false,
+    });
+    assert(
+      non3dPlan.tasks.every((t) => t.profileId === 'architect'),
+      'ProjectOrchestrator non-3D fallback steps must preserve caller profileId'
+    );
+    console.log('  ✅ 7. Webhook Policy A, HTTP status check & ProjectOrchestrator profileId verified');
 
     console.log('\n🎉 [Success] Cron hardening suite passed cleanly!');
   } finally {

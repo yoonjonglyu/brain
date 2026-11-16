@@ -3,7 +3,10 @@
 // 세션 context의 모든 읽기/쓰기는 이 모듈을 통해서만 이루어집니다.
 // 중복 경로 제거: context.layer + context.cache 로 통합
 
-import { buildContextLayerXml } from '../../protocol/builder';
+import { buildContextLayerXml } from '../../protocol/builder.js';
+import config from '../../infra/config/index.js';
+import modelManager from '../../models/index.js';
+import orchestrator from '../skills/orchestrator.js';
 import type { Session, SessionContext, ContextLayer } from 'types';
 
 export interface ContextCache {
@@ -61,12 +64,14 @@ export class ContextManager {
 
     // 역할/프로파일/모델 관련 필드명 정규화 (role ← currentRole, model ← activeModel)
     if (!ctx.role) ctx.role = ctx.currentRole || 'developer';
-    if (!ctx.model) ctx.model = ctx.activeModel || (require('../../models').defaultModelId || 'gemma-4-26b');
-    // 레거시 모델 ID 정규화 (gemma4-26b -> gemma-4-26b)
-    if (ctx.model === 'gemma4-26b') ctx.model = 'gemma-4-26b';
-    if (ctx.model === 'gemma4-31b') ctx.model = 'gemma-4-31b';
-    if (ctx.activeModel === 'gemma4-26b') ctx.activeModel = 'gemma-4-26b';
-    if (ctx.activeModel === 'gemma4-31b') ctx.activeModel = 'gemma-4-31b';
+    const defaultModel = modelManager.defaultModelId || config.get('default.model', '');
+    if (!ctx.model) ctx.model = ctx.activeModel || defaultModel;
+    if (ctx.model && typeof modelManager.normalizeModelId === 'function') {
+      ctx.model = modelManager.normalizeModelId(ctx.model);
+    }
+    if (ctx.activeModel && typeof modelManager.normalizeModelId === 'function') {
+      ctx.activeModel = modelManager.normalizeModelId(ctx.activeModel);
+    }
 
     if (ctx.template === undefined) ctx.template = ctx.currentTemplate !== undefined ? ctx.currentTemplate : 'code-edit';
     if (ctx.activeTask === undefined) ctx.activeTask = false;
@@ -74,7 +79,6 @@ export class ContextManager {
     // 프로파일 최신 정의 및 런타임 제약조건 동기화 (구 세션 파일의 오래된 tools/skills/standardSkills 잔류 방지)
     if (session.profile?.profileId) {
       try {
-        const orchestrator = require('../skills/orchestrator');
         orchestrator.syncSessionProfile(session);
       } catch (_) {}
     }
@@ -239,5 +243,3 @@ export class ContextManager {
 
 const contextManager = new ContextManager();
 export default contextManager;
-module.exports = contextManager;
-

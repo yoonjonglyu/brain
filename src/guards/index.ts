@@ -1,11 +1,11 @@
 // guards/index.ts
 import fs from 'fs';
 import path from 'path';
-import PATHS from '../infra/paths';
+import PATHS from '../infra/paths.js';
 
-export * from './policies';
-export * from './path-guard';
-export * from './shell-guard';
+export * from './policies/index.js';
+export * from './path-guard.js';
+export * from './shell-guard.js';
 
 export class GuardrailManager {
   public baseDir: string;
@@ -24,7 +24,7 @@ export class GuardrailManager {
 
     let filePath = path.join(this.baseDir, `${name}.md`);
     if (!fs.existsSync(filePath)) {
-      filePath = path.join(__dirname, `${name}.md`);
+      filePath = path.join(import.meta.dirname, `${name}.md`);
     }
     if (!fs.existsSync(filePath)) {
       return '';
@@ -57,8 +57,4 @@ export class GuardrailManager {
 }
 
 const defaultGuardrailManager = new GuardrailManager();
-(defaultGuardrailManager as any).default = defaultGuardrailManager;
-(defaultGuardrailManager as any).GuardrailManager = GuardrailManager;
 export default defaultGuardrailManager;
-module.exports = defaultGuardrailManager;
-

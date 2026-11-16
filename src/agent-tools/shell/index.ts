@@ -2,10 +2,10 @@
 // Antigravity-grade terminal execution with synchronous wait & async background task management
 
 import { spawn, execSync, ChildProcess } from 'child_process';
-import outputInterceptor from '../../guards/output-interceptor';
-import pathGuard from '../../guards/path-guard';
-import logger from '../../infra/log';
-import envSanitizer from '../../core/sandbox/env-sanitizer';
+import outputInterceptor from '../../guards/output-interceptor.js';
+import pathGuard from '../../guards/path-guard.js';
+import logger from '../../infra/log/index.js';
+import envSanitizer from '../../core/sandbox/env-sanitizer.js';
 
 export interface TaskLogEntry {
   time: string;
@@ -261,5 +261,3 @@ export const shell = {
 };
 
 export default shell;
-module.exports = shell;
-

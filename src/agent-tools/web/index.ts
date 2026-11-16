@@ -6,8 +6,8 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import url from 'url';
-import logger from '../../infra/log';
-import pathGuard from '../../guards/path-guard';
+import logger from '../../infra/log/index.js';
+import pathGuard from '../../guards/path-guard.js';
 
 /**
  * HTML 문자열에서 스크립트, 스타일, 태그를 제거하고 읽기 쉬운 텍스트/마크다운으로 변환합니다.
@@ -297,5 +297,3 @@ const webSkill = {
 };
 
 export default webSkill;
-module.exports = webSkill;
-

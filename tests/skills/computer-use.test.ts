@@ -4,9 +4,9 @@
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';
-import skills from '../../src/agent-tools';
+import skills from '../../src/agent-tools/index.js';
 
-const PROJECT_ROOT = path.resolve(__dirname, '../..');
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 
 async function runComputerUseSuite() {
   console.log('🖥️ [Computer Use Suite] Starting Antigravity OS & Task Skills Verification\n');

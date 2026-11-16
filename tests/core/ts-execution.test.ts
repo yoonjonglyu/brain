@@ -2,19 +2,19 @@
 // TypeScript 네이티브 실행 및 Wave 1, 2, 3 마이그레이션 모듈 종합 검증
 
 import assert from 'assert';
-import type { Session, AgentProfile, StandardSkill, ContextPlan } from '../../types';
-import skillLoader from '../../src/core/skills/skill-loader';
-import skillInstaller from '../../src/core/skills/skill-installer';
-import contextRouter from '../../src/core/context/context-router';
-import domainLibrary from '../../src/core/memory/domain-library';
-import HarnessSpec from '../../src/core/engine/harness2-spec';
-import budgetManager from '../../src/core/context/budget';
-import orchestrator from '../../src/core/skills/orchestrator';
-import longTermMemory from '../../src/core/memory/long-term-memory';
-import artifactManager from '../../src/core/memory/artifact-manager';
-import assistant from '../../src/modules/tasks/assistant';
-import projectOrchestrator from '../../src/modules/tasks/project-orchestrator';
-import modelManager from '../../src/models';
+import type { Session, AgentProfile, StandardSkill, ContextPlan } from 'types';
+import skillLoader from '../../src/core/skills/skill-loader.js';
+import skillInstaller from '../../src/core/skills/skill-installer.js';
+import contextRouter from '../../src/core/context/context-router.js';
+import domainLibrary from '../../src/core/memory/domain-library.js';
+import HarnessSpec from '../../src/core/engine/harness2-spec.js';
+import budgetManager from '../../src/core/context/budget.js';
+import orchestrator from '../../src/core/skills/orchestrator.js';
+import longTermMemory from '../../src/core/memory/long-term-memory.js';
+import artifactManager from '../../src/core/memory/artifact-manager.js';
+import assistant from '../../src/modules/tasks/assistant.js';
+import projectOrchestrator from '../../src/modules/tasks/project-orchestrator.js';
+import modelManager from '../../src/models/index.js';
 
 console.log('🧪 [TypeScript Test Suite] Verifying Wave 1, 2, 3 Migrated TypeScript Modules...\n');
 
@@ -148,7 +148,7 @@ console.log(`   ✅ core/assistant.ts & project-orchestrator.ts verified (${deco
 
 // 12. protocol/parser.ts 검증
 console.log('\n▶ 12. Testing protocol/parser.ts...');
-const { escapeXml, safeCDATA, parseAgentXml } = require('../../src/protocol/parser');
+const { escapeXml, safeCDATA, parseAgentXml } = await import('../../src/protocol/parser.js');
 assert.strictEqual(escapeXml('<foo & bar>'), '&lt;foo &amp; bar&gt;');
 assert.strictEqual(safeCDATA('test data'), '<![CDATA[\ntest data\n]]>');
 const parsed = parseAgentXml('<agent_response><tool_call skill="file" function="readFile"><path>test.txt</path></tool_call></agent_response>');
@@ -158,7 +158,7 @@ console.log('   ✅ protocol/parser.ts verified.');
 
 // 13. core/context.ts 검증
 console.log('\n▶ 13. Testing core/context.ts...');
-const contextManager = require('../../src/core/context/context');
+const { default: contextManager } = await import('../../src/core/context/context.js');
 const testCtxSession: any = { id: 'test-session', context: {} };
 contextManager.normalize(testCtxSession);
 assert.ok(testCtxSession.context.layer);
@@ -171,7 +171,7 @@ console.log('   ✅ core/context.ts verified.');
 
 // 14. prompts/index.ts 검증
 console.log('\n▶ 14. Testing prompts/index.ts...');
-const promptBook = require('../../src/prompts');
+const { default: promptBook } = await import('../../src/prompts/index.js');
 const composed = promptBook.compose('coder', 'task-planner', ['agent'], '코드 리팩토링 진행해줘');
 assert.ok(composed.system.includes('<system>'));
 assert.ok(composed.user.includes('<user_request>'));
@@ -180,7 +180,7 @@ console.log('   ✅ prompts/index.ts verified.');
 
 // 15. core/harness2-loop.ts 검증
 console.log('\n▶ 15. Testing core/harness2-loop.ts...');
-const harness2LoopMod = require('../../src/core/engine/harness2-loop');
+const harness2LoopMod = await import('../../src/core/engine/harness2-loop.js');
 const harness2Loop = harness2LoopMod.default || harness2LoopMod;
 assert.ok(harness2Loop);
 assert.strictEqual(typeof harness2Loop.runWithRefinedHarness, 'function');
@@ -188,7 +188,7 @@ console.log('   ✅ core/harness2-loop.ts verified.');
 
 // 16. core/engine.ts 검증
 console.log('\n▶ 16. Testing core/engine.ts...');
-const engineMod = require('../../src/core/engine/engine');
+const engineMod = await import('../../src/core/engine/engine.js');
 const engineInst = engineMod.default || engineMod;
 assert.ok(engineInst);
 assert.strictEqual(typeof engineInst.run, 'function');
@@ -203,7 +203,7 @@ console.log('   ✅ core/engine.ts verified.');
 
 // 17. core/runner.ts 검증
 console.log('\n▶ 17. Testing core/runner.ts...');
-const runnerMod = require('../../src/core/engine/runner');
+const runnerMod = await import('../../src/core/engine/runner.js');
 const runnerInst = runnerMod.default || runnerMod;
 assert.ok(runnerInst);
 assert.strictEqual(typeof runnerInst.initialize, 'function');
@@ -215,7 +215,7 @@ console.log('   ✅ core/runner.ts verified.');
 
 // 18. src/main.ts 검증
 console.log('\n▶ 18. Testing src/main.ts...');
-const mainMod = require('../../src/cli/main');
+const mainMod = await import('../../src/cli/main.js');
 assert.ok(mainMod);
 assert.strictEqual(typeof mainMod.command, 'function');
 assert.strictEqual(typeof mainMod.main, 'function');
@@ -223,26 +223,27 @@ console.log('   ✅ src/main.ts verified.');
 
 // 19. Phase 1 (Protocol, Config, Log, State, Cache) 검증
 console.log('\n▶ 19. Testing Phase 1 (Protocol, Config, Log, State, Cache)...');
-const protocolMod = require('../../src/protocol');
-assert.ok(protocolMod.validate && protocolMod.buildContextLayerXml && protocolMod.parseAgentXml);
+const protocolMod: any = await import('../../src/protocol/index.js');
+const protocolValidator = protocolMod.validate || protocolMod.default?.validate;
+assert.ok(protocolValidator && protocolMod.buildContextLayerXml && protocolMod.parseAgentXml);
 const parsedAgent = protocolMod.parseAgentXml('<agent_response><thought>testing</thought></agent_response>');
 assert.strictEqual(parsedAgent.thought, 'testing');
 
-const configMod = require('../../src/infra/config');
+const configMod = await import('../../src/infra/config/index.js');
 const configInst = configMod.default || configMod;
 assert.ok(configInst.get('default.model'));
 
-const loggerMod = require('../../src/infra/log');
+const loggerMod = await import('../../src/infra/log/index.js');
 const loggerInst = loggerMod.default || loggerMod;
-assert.ok(loggerInst.info && loggerInst.recordMetrics);
+assert.ok(typeof loggerInst.info === 'function' && typeof loggerInst.recordMetrics === 'function');
 
-const stateMod = require('../../src/infra/state');
+const stateMod = await import('../../src/infra/state/index.js');
 const stateInst = stateMod.default || stateMod;
-assert.ok(stateInst.initSession && stateInst.loadSession);
+assert.ok(typeof stateInst.initSession === 'function' && typeof stateInst.loadSession === 'function');
 
-const cacheMod = require('../../src/infra/cache');
+const cacheMod = await import('../../src/infra/cache/index.js');
 const cacheInst = cacheMod.default || cacheMod;
-assert.ok(cacheInst.initCache && cacheInst.verifyCompleteness);
+assert.ok(typeof cacheInst.initCache === 'function' && typeof cacheInst.verifyCompleteness === 'function');
 const mockCacheSession: any = { sessionId: 'test', context: {} };
 const initializedCache = cacheInst.initCache(mockCacheSession);
 assert.ok(Array.isArray(initializedCache.discoveredAssets));
@@ -250,55 +251,55 @@ console.log('   ✅ Phase 1 modules verified cleanly.');
 
 // 20. Phase 2 (Guards, Profiles, Harness, Models) 검증
 console.log('\n▶ 20. Testing Phase 2 (Guards, Profiles, Harness, Models)...');
-const guardsMod = require('../../src/guards');
-const pathGuardInst = guardsMod.pathGuard || guardsMod.default?.pathGuard || require('../../src/guards/path-guard');
+const guardsMod: any = await import('../../src/guards/index.js');
+const pathGuardInst = guardsMod.pathGuard || guardsMod.default?.pathGuard || (await import('../../src/guards/path-guard.js')).default;
 assert.strictEqual(pathGuardInst.isPathSafe('test.txt').isSafe, true);
 
-const orchestratorMod = require('../../src/core/skills/orchestrator');
+const orchestratorMod = await import('../../src/core/skills/orchestrator.js');
 const orchestratorInst = orchestratorMod.default || orchestratorMod;
 assert.ok(orchestratorInst.listProfiles && Array.isArray(orchestratorInst.listProfiles()));
 assert.ok(orchestratorInst.getProfile('developer'));
 
-const harnessMod = require('../../src/harness');
+const harnessMod = await import('../../src/harness/index.js');
 const harnessInst = harnessMod.default || harnessMod;
 assert.strictEqual(typeof harnessInst.execute, 'function');
 
-const modelsMod = require('../../src/models');
+const modelsMod = await import('../../src/models/index.js');
 const modelsInst = modelsMod.default || modelsMod;
 assert.ok(modelsInst.models && modelsInst.getActiveModelId());
 console.log('   ✅ Phase 2 modules verified cleanly.');
 
 // 21. Phase 3 (Agent-Tools, UI, Server, Gateway, CLI-Handlers) 검증
 console.log('\n▶ 21. Testing Phase 3 (Agent-Tools, UI, Server, Gateway, CLI-Handlers)...');
-const agentToolsMod = require('../../src/agent-tools');
+const { default: agentToolsMod } = await import('../../src/agent-tools/index.js');
 const skillsList = agentToolsMod.listSkills();
 assert.ok(skillsList.length >= 6, 'Agent-tools should list 6+ core tools');
 
-const uiMod = require('../../src/cli/ui');
+const uiMod = await import('../../src/cli/ui.js');
 const uiInst = uiMod.default || uiMod;
 assert.strictEqual(typeof uiInst.formatPrompt, 'function');
 
-const cliHandlersMod = require('../../src/cli/cli-handlers');
+const cliHandlersMod = await import('../../src/cli/cli-handlers.js');
 const cliHandlersInst = cliHandlersMod.default || cliHandlersMod;
 assert.ok(cliHandlersInst.commands['/help']);
 
-const gatewayMod = require('../../src/gateway/index');
+const gatewayMod = await import('../../src/gateway/index.js');
 const GatewayClass = gatewayMod.HarnessGateway || gatewayMod.default || gatewayMod;
 const gw = new GatewayClass();
 assert.ok(gw.store);
 
-const serverMod = require('../../src/server/server');
+const serverMod = await import('../../src/server/server.js');
 const ServerClass = serverMod.BrainServer || serverMod.default || serverMod;
 const srv = new ServerClass(9999);
 assert.strictEqual(srv.port, 9999);
 
-const indexMod = require('../../index');
+const indexMod = await import('../../index.js');
 assert.strictEqual(typeof indexMod.main, 'function');
 console.log('   ✅ Phase 3 modules verified cleanly.');
 
 // 22. core/flag-parser.ts 검증
 console.log('\n▶ 22. Testing core/flag-parser.ts...');
-const FlagParserMod = require('../../src/core/utils/flag-parser');
+const FlagParserMod = await import('../../src/core/utils/flag-parser.js');
 const FlagParser = FlagParserMod.default || FlagParserMod;
 const parse1 = FlagParser.parse('/plan [image] 리팩토링 진행 --model gemma-4 -v');
 assert.strictEqual(parse1.command, '/plan');
@@ -334,7 +335,7 @@ console.log('   ✅ core/flag-parser.ts verified cleanly.');
 
 // 23. core/sandbox 검증
 console.log('\n▶ 23. Testing core/sandbox subdomain & manager...');
-const { sandboxManager, EnvSanitizer, HostJailDriver, DockerSandboxDriver } = require('../../src/core');
+const { sandboxManager, EnvSanitizer, HostJailDriver, DockerSandboxDriver } = await import('../../src/core/index.js');
 assert.ok(sandboxManager, 'sandboxManager must be exported from src/core');
 assert.ok(EnvSanitizer, 'EnvSanitizer must be exported from src/core');
 assert.ok(HostJailDriver, 'HostJailDriver must be exported from src/core');

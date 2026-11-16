@@ -1,9 +1,51 @@
 // src/commands/model.ts
 // Model & API Key Slash Commands: /key, /model, /preset
 
-import config from '../infra/config';
-import modelManager from '../models';
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+import config from '../infra/config/index.js';
+import modelManager from '../models/index.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
+
+function parseSettingValue(raw: string): any {
+  const trimmed = raw.trim();
+  if (trimmed === 'true') return true;
+  if (trimmed === 'false') return false;
+  if (trimmed === 'null' || trimmed === 'unset') return undefined;
+  if (/^-?\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
+  return trimmed;
+}
+
+function parseAddArgs(restArgs: string[]) {
+  const positionals: string[] = [];
+  const capabilities: Record<string, any> = {};
+  const pricing: Record<string, any> = {};
+  const spec: Record<string, any> = {};
+
+  for (let i = 0; i < restArgs.length; i++) {
+    const token = restArgs[i];
+    if (token === '--no-sys') {
+      capabilities.supportsSystemInstruction = false;
+    } else if (token === '--sys') {
+      capabilities.supportsSystemInstruction = true;
+    } else if (token === '--local') {
+      spec.isLocal = true;
+    } else if (token === '--compact') {
+      capabilities.capacityClass = 'compact';
+    } else if (token.startsWith('--') && i + 1 < restArgs.length) {
+      const next = restArgs[++i];
+      if (token === '--tier') spec.tier = Number(next);
+      else if (token === '--tpm') capabilities.tpmLimit = Number(next);
+      else if (token === '--timeout') capabilities.timeoutMs = Number(next);
+      else if (token === '--retries') capabilities.maxRetries = Number(next);
+      else if (token === '--class') capabilities.capacityClass = next;
+      else if (token === '--input-cost') pricing.inputPer1M = Number(next);
+      else if (token === '--output-cost') pricing.outputPer1M = Number(next);
+    } else {
+      positionals.push(token);
+    }
+  }
+
+  return { positionals, spec, capabilities, pricing };
+}
 
 export const keyHandler: SlashCommandHandler = {
   name: 'key',
@@ -94,7 +136,8 @@ export const modelHandler: SlashCommandHandler = {
         output: `=== 🤖 AI 모델 목록 (번호로 즉시 변경 가능) ===\n${listText}\n\n` +
           `👉 번호로 간편 변경: /model <번호> (예: /model 2)\n` +
           `👉 추천 모델 프리셋 추가: /model preset (또는 /setup 1)\n` +
-          `👉 고급 커스텀 수동 등록: /model add <id> <endpoint> <modelName>`,
+          `👉 고급 커스텀 수동 등록: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tpm N --timeout MS --no-sys]\n` +
+          `👉 모델 설정/역량 수정: /model set <id> <key> <value> (예: /model set gemma-4-26b capabilities.tpmLimit 20000)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -241,10 +284,11 @@ export const modelHandler: SlashCommandHandler = {
     }
 
     if (sub === 'add') {
-      const [_, id, endpoint, modelName, ctxWin, fallback] = args;
+      const { positionals, spec, capabilities, pricing } = parseAddArgs(args.slice(1));
+      const [id, endpoint, modelName, ctxWin, fallback] = positionals;
       if (!id || !endpoint || !modelName) {
         return {
-          output: `사용법: /model add <id> <endpoint> <modelName> [contextWindow] [fallback]\n사용 가능한 엔드포인트: [${Object.keys(modelManager.endpoints || {}).join(', ')}]`,
+          output: `사용법: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tier N --class compact|standard|flagship --tpm N --timeout MS --retries N --no-sys --local --input-cost N --output-cost N]\n사용 가능한 엔드포인트: [${Object.keys(modelManager.endpoints || {}).join(', ')}]`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -254,13 +298,50 @@ export const modelHandler: SlashCommandHandler = {
           modelName,
           contextWindow: ctxWin ? parseInt(ctxWin, 10) : 128000,
           fallback: fallback || undefined,
+          ...spec,
+          ...(Object.keys(capabilities).length > 0 ? { capabilities } : {}),
+          ...(Object.keys(pricing).length > 0 ? { pricing } : {}),
         });
+        const caps = modelManager.getModelCapabilities(id);
         return {
-          output: `✅ 모델 [${id}] 등록 완료 및 영구 저장되었습니다.\n• Endpoint: ${added.endpoint}\n• ModelName: ${added.modelName}\n• ContextWindow: ${added.contextWindow}\n• Fallback: ${added.fallback}`,
+          output: `✅ 모델 [${id}] 등록 완료 및 영구 저장되었습니다.\n` +
+            `• Endpoint: ${added.endpoint}\n` +
+            `• ModelName: ${added.modelName}\n` +
+            `• ContextWindow: ${added.contextWindow}\n` +
+            `• Fallback: ${added.fallback}\n` +
+            `• Capabilities: class=${caps.capacityClass}, tpm=${caps.tpmLimit ?? 'unlimited'}, timeout=${caps.timeoutMs}ms, sysInstr=${caps.supportsSystemInstruction}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
         return { output: `❌ 모델 등록 실패: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+    }
+
+    if (sub === 'set') {
+      const target = args[1];
+      const key = args[2];
+      const rawVal = args.slice(3).join(' ');
+      if (!target || !key || !rawVal) {
+        return {
+          output: `사용법: /model set <modelId> <key> <value>\n` +
+            `예시: /model set gemma-4-26b capabilities.tpmLimit 20000\n` +
+            `      /model set custom-1 capabilities.supportsSystemInstruction false\n` +
+            `      /model set custom-1 pricing.inputPer1M 0.15\n` +
+            `      /model set custom-1 tier 1`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      try {
+        const parsedValue = parseSettingValue(rawVal);
+        const res = modelManager.updateModelSettings(target, key, parsedValue);
+        const caps = res.capabilities;
+        return {
+          output: `✅ 모델 [${res.id}] 설정이 갱신되었습니다: ${key} = ${parsedValue === undefined ? '(unset)' : JSON.stringify(parsedValue)}\n` +
+            `• Resolved Capabilities: class=${caps.capacityClass}, compactPrompt=${caps.compactPromptMode}, sysInstr=${caps.supportsSystemInstruction}, tpm=${caps.tpmLimit ?? 'unlimited'}, timeout=${caps.timeoutMs}ms, retries=${caps.maxRetries}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } catch (err: any) {
+        return { output: `❌ 모델 설정 변경 실패: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -279,14 +360,16 @@ export const modelHandler: SlashCommandHandler = {
       const target = args[1] || active;
       const info = modelManager.getModelInfo(target);
       if (!info) return { output: `❌ 모델 [${target}] 정보를 찾을 수 없습니다.`, stats: { apiCalls: 0, tokens: 0 } };
+      const caps = modelManager.getModelCapabilities(target);
       return {
         output: `=== Model Info: [${target}] ===\n` +
           `• Endpoint: ${info.endpoint || 'N/A'}\n` +
           `• ModelName: ${info.modelName || target}\n` +
-          `• Tier: ${info.tier || 2}\n` +
+          `• Tier: ${info.tier ?? 2}\n` +
           `• Temperature: ${info.temperature ?? 0.7}\n` +
           `• ContextWindow: ${info.contextWindow || 32768}\n` +
           `• Fallback: ${info.fallback || 'none'}\n` +
+          `• Capabilities: class=${caps.capacityClass}, compactPrompt=${caps.compactPromptMode}, sysInstr=${caps.supportsSystemInstruction}, tpm=${caps.tpmLimit ?? 'unlimited'}, timeout=${caps.timeoutMs}ms, retries=${caps.maxRetries}, historyFloor=${caps.historyBudgetFloor}\n` +
           (info.pricing ? `• Pricing: Input $${info.pricing.inputPer1M}/1M, Output $${info.pricing.outputPer1M}/1M` : ''),
         stats: { apiCalls: 0, tokens: 0 },
       };
@@ -329,5 +412,3 @@ export const specializeHandler: SlashCommandHandler = {
     return modelHandler.execute(['specialize', ...args], ctx);
   },
 };
-
-

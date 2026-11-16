@@ -5,9 +5,9 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import logger from '../../infra/log';
-import PATHS from '../../infra/paths';
-import FlagParser from '../utils/flag-parser';
+import logger from '../../infra/log/index.js';
+import PATHS from '../../infra/paths.js';
+import FlagParser from '../utils/flag-parser.js';
 import type { StandardSkill, StandardSkillMetadata, Session } from 'types';
 
 export interface ParseSkillResult {
@@ -342,8 +342,7 @@ export class SkillLoader {
     if (fast) return fast;
 
     try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const semanticMatcher = require('../intent/semantic-matcher').default || require('../intent/semantic-matcher');
+      const { default: semanticMatcher } = await import('../intent/semantic-matcher.js');
       const res = await semanticMatcher.match('skill', userInput, () => null);
       if (res && res.targetKey && this.skills.has(res.targetKey)) {
         return this.skills.get(res.targetKey)!;
@@ -371,5 +370,3 @@ export class SkillLoader {
 
 const skillLoader = new SkillLoader();
 export default skillLoader;
-module.exports = skillLoader;
-

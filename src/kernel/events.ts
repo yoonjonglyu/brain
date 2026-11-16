@@ -13,4 +13,3 @@ export interface TurnCompletedPayload {
   isSafetyRefusal: boolean;
   interrupted?: boolean;
 }
-

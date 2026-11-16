@@ -5,9 +5,9 @@ import assert from 'assert';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { agentChronicle, AgentChronicleManager } from '../../src/modules/chronicle/agent-chronicle';
-import memoryTool from '../../src/agent-tools/memory';
-import runner from '../../src/core/engine/runner';
+import { agentChronicle, AgentChronicleManager } from '../../src/modules/chronicle/agent-chronicle.js';
+import memoryTool from '../../src/agent-tools/memory/index.js';
+import runner from '../../src/core/engine/runner.js';
 
 async function runTests() {
   console.log('========================================================');

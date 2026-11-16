@@ -5,9 +5,9 @@
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
-import { createSqliteDatabase, safeCloseDatabase } from '../infra/sqlite';
-import config from '../infra/config';
-import logger from '../infra/log';
+import { createSqliteDatabase, safeCloseDatabase } from '../infra/sqlite.js';
+import config from '../infra/config/index.js';
+import logger from '../infra/log/index.js';
 
 export interface GateStoreOptions {
   dataDir?: string;
@@ -273,5 +273,3 @@ export class GateStore {
 }
 
 export default GateStore;
-module.exports = GateStore;
-

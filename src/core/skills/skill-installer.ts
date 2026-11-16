@@ -9,10 +9,10 @@ import os from 'os';
 import http from 'http';
 import https from 'https';
 import { URL } from 'url';
-import skillLoader from './skill-loader';
-import logger from '../../infra/log';
-import PATHS from '../../infra/paths';
-import pathGuard from '../../guards/path-guard';
+import skillLoader from './skill-loader.js';
+import logger from '../../infra/log/index.js';
+import PATHS from '../../infra/paths.js';
+import pathGuard from '../../guards/path-guard.js';
 import type { StandardSkillMetadata } from 'types';
 
 export type SkillScope = 'local' | 'global' | 'project';
@@ -324,5 +324,3 @@ export class SkillInstaller {
 
 const skillInstaller = new SkillInstaller();
 export default skillInstaller;
-module.exports = skillInstaller;
-

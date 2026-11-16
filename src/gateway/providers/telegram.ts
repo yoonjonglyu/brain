@@ -2,12 +2,13 @@
  * TelegramBotProvider - Thin wrapper around the Telegram Bot API.
  */
 
+import TelegramBot from 'node-telegram-bot-api';
 import {
   buildHitlPromptMessage,
   normalizeAllowedIds,
   splitMessageChunks,
   type GatewayProvider,
-} from './types';
+} from './types.js';
 
 export interface TelegramOptions {
   botToken?: string;
@@ -49,8 +50,7 @@ export class TelegramBotProvider implements GatewayProvider {
 
   initialize(): void {
     console.log('[Telegram] Bot initialized with chatId:', this.chatId);
-    const TelegramBot = require('node-telegram-bot-api');
-    const BotClass = TelegramBot.TelegramBot || TelegramBot;
+    const BotClass: any = (TelegramBot as any).TelegramBot || (TelegramBot as any).default || TelegramBot;
     this.bot = new BotClass(this.botToken, { polling: true });
   }
 
@@ -272,4 +272,3 @@ export class TelegramBotProvider implements GatewayProvider {
 }
 
 export default TelegramBotProvider;
-module.exports = TelegramBotProvider;

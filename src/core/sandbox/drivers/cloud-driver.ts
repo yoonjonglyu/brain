@@ -4,8 +4,8 @@
 import https from 'https';
 import http from 'http';
 import url from 'url';
-import { BaseSandboxDriver } from './base-driver';
-import logger from '../../../infra/log';
+import { BaseSandboxDriver } from './base-driver.js';
+import logger from '../../../infra/log/index.js';
 import type {
   SandboxDriverType,
   SandboxExecOptions,
@@ -164,4 +164,3 @@ export class CloudSandboxDriver extends BaseSandboxDriver {
 }
 
 export default CloudSandboxDriver;
-

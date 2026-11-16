@@ -1,9 +1,11 @@
 // src/commands/session.ts
 // Session, Profile & Context Slash Commands: /profile, /switch, /status, /plan, /scene, /persona
 
-import orchestrator from '../core/skills/orchestrator';
-import modelManager from '../models';
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+import orchestrator from '../core/skills/orchestrator.js';
+import modelManager from '../models/index.js';
+import profileMemory from '../core/memory/profile-memory.js';
+import stateManager from '../infra/state/index.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const profileHandler: SlashCommandHandler = {
   name: 'profile',
@@ -144,7 +146,6 @@ export const sceneHandler: SlashCommandHandler = {
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
     const activeProfileId = session.profile?.profileId || session.context?.role || 'developer';
-    const profileMemory = require('../core/memory/profile-memory').default || require('../core/memory/profile-memory');
     const newScene = args.join(' ').trim();
     if (!newScene || newScene === 'get' || newScene === 'status') {
       const current = profileMemory.getCurrentScene(activeProfileId) || '(설정된 동적 씬 없음 - 기본 프로파일 시나리오 적용 중)';
@@ -200,7 +201,7 @@ export const rewindHandler: SlashCommandHandler = {
     }
     const cwd = process.cwd();
 
-    const checkpointManager = (await import('../core/checkpoints/checkpoint-manager')).default;
+    const checkpointManager = (await import('../core/checkpoints/checkpoint-manager.js')).default;
     const checkpoints = checkpointManager.listCheckpoints(cwd);
 
     if (target === 'diff') {
@@ -276,8 +277,6 @@ export const sessionHandler: SlashCommandHandler = {
   category: 'session',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const action = args[0];
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const stateManager = require('../infra/state').default || require('../infra/state');
 
     if (!action || action === 'list') {
       const sessions = stateManager.viewSessions();
@@ -326,5 +325,3 @@ export const sessionHandler: SlashCommandHandler = {
     }
   },
 };
-
-

@@ -1,6 +1,8 @@
 // src/modules/character/soft-landing.ts
 // Character-preserving safety refusal handler (Emotional narrative fade-out / Soft-Landing)
 
+import orchestrator from '../../core/skills/orchestrator.js';
+
 export interface SoftLandingProvider {
   getSoftLanding(profileId: string, profileName?: string): string;
 }
@@ -28,9 +30,6 @@ export const DEFAULT_SOFT_LANDING_TEMPLATES: Record<string, string> = {
  */
 export function generateCharacterSoftLanding(profileId: string, profileName?: string): string {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const orchestratorMod = require('../../core/skills/orchestrator');
-    const orchestrator = orchestratorMod.default?.default || orchestratorMod.default || orchestratorMod;
     const profile = orchestrator.getProfile ? orchestrator.getProfile(profileId) : null;
     if (profile?.character?.softLanding) {
       return profile.character.softLanding;
@@ -46,4 +45,3 @@ export function generateCharacterSoftLanding(profileId: string, profileName?: st
 
   return DEFAULT_SOFT_LANDING_TEMPLATES.generic;
 }
-

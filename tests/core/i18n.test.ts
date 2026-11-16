@@ -2,7 +2,7 @@
 // Verification Suite for Brain i18n Localization Engine
 
 import assert from 'assert';
-import { i18n, t, getLocale, setLocale, getLanguageDirective } from '../../src/infra/i18n';
+import { i18n, t, getLocale, setLocale, getLanguageDirective } from '../../src/infra/i18n/index.js';
 
 console.log('🧪 Starting i18n Localization Engine Tests...\n');
 

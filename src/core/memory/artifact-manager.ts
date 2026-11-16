@@ -4,8 +4,8 @@
 
 import fs from 'fs';
 import path from 'path';
-import logger from '../../infra/log';
-import PATHS from '../../infra/paths';
+import logger from '../../infra/log/index.js';
+import PATHS from '../../infra/paths.js';
 
 export interface PlanStepItem {
   id: string;
@@ -40,13 +40,21 @@ export class ArtifactManager {
 
   // ── 1. Plan Management (정적 마크다운 파일 플랜) ──────────────────────────
 
+  private _escapeRegExp(str: string): string {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  private _getPlanFilePath(sessionId: string): string {
+    const safeSessionId = path.basename(String(sessionId || 'current')).replace(/[^a-zA-Z0-9_\-]/g, '_') || 'current';
+    return path.join(this.plansDir, `plan_${safeSessionId}.md`);
+  }
+
   /**
    * 플랜 마크다운 파일 생성
    */
   createPlanFile(sessionId: string, goal: string, steps: PlanStepItem[] = []): string {
     this.ensureDirs();
-    const filename = `plan_${sessionId || 'current'}.md`;
-    const fullPath = path.join(this.plansDir, filename);
+    const fullPath = this._getPlanFilePath(sessionId);
 
     const lines = [
       `# Task Execution Plan: ${goal || 'Current Task'}`,
@@ -75,20 +83,21 @@ export class ArtifactManager {
    * 플랜 스텝의 상태를 완료([x])로 실시간 마킹
    */
   updatePlanStep(sessionId: string, stepId: string, done: boolean = true, resultSummary: string = ''): boolean {
-    const filename = `plan_${sessionId || 'current'}.md`;
-    const fullPath = path.join(this.plansDir, filename);
+    const fullPath = this._getPlanFilePath(sessionId);
 
     if (!fs.existsSync(fullPath)) return false;
 
     let content = fs.readFileSync(fullPath, 'utf8');
     const mark = done ? '[x]' : '[-]';
-    const regex = new RegExp(`- \\[ \\] \\*\\*Step ${stepId}\\*\\*:`, 'g');
+    const safeStepId = this._escapeRegExp(String(stepId));
+    const safeMark = this._escapeRegExp(mark);
+    const regex = new RegExp(`- \\[ \\] \\*\\*Step ${safeStepId}\\*\\*:`, 'g');
 
     if (regex.test(content)) {
       content = content.replace(regex, `- ${mark} **Step ${stepId}**:`);
       if (resultSummary) {
         content = content.replace(
-          new RegExp(`(- \\${mark} \\*\\*Step ${stepId}\\*\\*:[^\\n]+)`),
+          new RegExp(`(- ${safeMark} \\*\\*Step ${safeStepId}\\*\\*:[^\\n]+)`),
           `$1\n  - Outcome: ${resultSummary.replace(/\n/g, ' ')}`
         );
       }
@@ -103,8 +112,7 @@ export class ArtifactManager {
    * 플랜 파일 읽기
    */
   readPlanFile(sessionId: string): string | null {
-    const filename = `plan_${sessionId || 'current'}.md`;
-    const fullPath = path.join(this.plansDir, filename);
+    const fullPath = this._getPlanFilePath(sessionId);
     if (fs.existsSync(fullPath)) {
       return fs.readFileSync(fullPath, 'utf8');
     }
@@ -115,8 +123,8 @@ export class ArtifactManager {
    * 작업 완료 시 플랜 파일 자동 삭제 (또는 아카이브)
    */
   cleanupPlan(sessionId: string, archive: boolean = false): boolean {
-    const filename = `plan_${sessionId || 'current'}.md`;
-    const fullPath = path.join(this.plansDir, filename);
+    const fullPath = this._getPlanFilePath(sessionId);
+    const filename = path.basename(fullPath);
 
     if (!fs.existsSync(fullPath)) return false;
 
@@ -222,5 +230,3 @@ export class ArtifactManager {
 
 const artifactManager = new ArtifactManager();
 export default artifactManager;
-module.exports = artifactManager;
-

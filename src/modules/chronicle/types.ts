@@ -24,4 +24,3 @@ export interface ReflectionInput {
   roleUsed?: string;
   metadata?: Record<string, any>;
 }
-

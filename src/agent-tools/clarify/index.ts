@@ -2,7 +2,7 @@
 // Interactive User Clarification Tool (inspired by Hermes Agent ask_question / clarify architecture)
 
 import readline from 'readline';
-import logger from '../../infra/log';
+import logger from '../../infra/log/index.js';
 
 export interface ClarificationQuestion {
   question: string;
@@ -46,8 +46,9 @@ async function promptQuestion(
   total: number,
   timeoutMs: number
 ): Promise<ClarificationAnswer> {
-  const options = normalizeOptions(q.options);
-  const isMulti = Boolean(q.is_multi_select);
+  const raw = q as any;
+  const options = normalizeOptions(raw.options ?? raw.choices ?? []);
+  const isMulti = Boolean(raw.is_multi_select ?? raw.isMultiSelect ?? raw.multi ?? raw.allowMultiple);
 
   // 자동/테스트/비대화형 환경인 경우 권장 항목 즉시 선택
   const isNonInteractive =

@@ -2,7 +2,7 @@
 // Zero-Dependency Stdio & HTTP JSON-RPC 2.0 Transports for MCP Servers
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
-import type { McpTransport } from './mcp-types';
+import type { McpTransport } from './mcp-types.js';
 
 export class StdioMcpTransport implements McpTransport {
   private proc: ChildProcessWithoutNullStreams | null = null;

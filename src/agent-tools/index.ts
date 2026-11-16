@@ -1,13 +1,13 @@
 // src/agent-tools/index.ts
 // Enterprise Agent Tools Registry and Invocation Engine (Modularized Architecture)
 
-import { Registry } from '../kernel/registry';
-import type { ToolContract, ToolFunctionMetadata } from '../kernel/contracts/tool';
-import type { ToolModule, SkillManifest, RegisteredTool, ArgAliasMap } from './tool-module';
-import { builtInToolModules } from './builtins';
+import { Registry } from '../kernel/registry.js';
+import type { ToolContract, ToolFunctionMetadata } from '../kernel/contracts/tool.js';
+import type { ToolModule, SkillManifest, RegisteredTool, ArgAliasMap } from './tool-module.js';
+import { createBuiltInToolModules } from './builtins.js';
 
-export * from './tool-module';
-export * from './builtins';
+export * from './tool-module.js';
+export * from './builtins.js';
 
 // ── Kernel Tool Registry Instance ────────────────────────────────────────────
 export const kernelToolRegistry = new Registry<ToolContract>('agent-tools');
@@ -79,13 +79,16 @@ function resolveArgValue(
  * 단일 도구 모듈을 레지스트리와 파사드에 등록합니다.
  */
 export function registerToolModule(module: ToolModule): void {
-  const { name, manifest, execute, argAliases, aliases } = module;
-  const execObject = (execute && execute.default) ? execute.default : execute;
+  const { name, manifest, execute, argAliases, aliases, invocationMode } = module;
+  const rawExec = (execute && execute.default) ? execute.default : execute;
+  const execObject = rawExec && rawExec[Symbol.toStringTag] === 'Module' ? { ...rawExec } : rawExec;
+  const resolvedMode = invocationMode || manifest.invocationMode;
 
   const registered: RegisteredTool = {
     ...manifest,
     execute: execObject,
     argAliases,
+    ...(resolvedMode ? { invocationMode: resolvedMode } : {}),
   };
 
   // 1. Facade 등록
@@ -97,6 +100,7 @@ export function registerToolModule(module: ToolModule): void {
     description: f.description || '',
     tier: f.riskTier ?? f.tier ?? 1,
     riskTier: f.riskTier ?? f.tier ?? 1,
+    ...(f.invocationMode || resolvedMode ? { invocationMode: f.invocationMode || resolvedMode } : {}),
     parameters: f.parameters || {},
   }));
 
@@ -105,29 +109,55 @@ export function registerToolModule(module: ToolModule): void {
     version: manifest.version || '1.0.0',
     description: manifest.description || '',
     category: manifest.category || 'general',
+    ...(resolvedMode ? { invocationMode: resolvedMode } : {}),
     functions: contractFunctions,
     execute: execObject,
     aliases: aliases ? aliases : undefined,
+    ...(argAliases ? { argAliases } : {}),
   };
 
   registered.contract = contract;
   kernelToolRegistry.register(contract, true);
 }
 
+const RESERVED_FACADE_KEYS = new Set(['run', 'register', 'unregister', 'getFunctionMetadata', 'listSkills']);
+
+/**
+ * 동적으로 등록된 도구 모듈(플러그인/MCP 등)을 레지스트리와 파사드에서 해제합니다.
+ */
+export function unregisterToolModule(name: string): boolean {
+  if (!name || RESERVED_FACADE_KEYS.has(name)) return false;
+  const hadSkill = Object.prototype.hasOwnProperty.call(skills, name);
+  if (hadSkill) {
+    delete skills[name];
+  }
+  const removedKernel = kernelToolRegistry.unregister(name);
+  return hadSkill || removedKernel;
+}
+
 // ── Built-in Tools Modular Registration ──────────────────────────────────────
-for (const mod of builtInToolModules) {
+for (const mod of createBuiltInToolModules()) {
   registerToolModule(mod);
 }
 
 // ── Public Invocation API ────────────────────────────────────────────────────
-skills.register = (name: string, manifest: SkillManifest, execute: any, argAliases?: any): void => {
+skills.register = (
+  name: string,
+  manifest: SkillManifest,
+  execute: any,
+  argAliases?: any,
+  invocationMode?: ToolModule['invocationMode']
+): void => {
   registerToolModule({
     name,
     manifest,
     execute,
     argAliases,
+    invocationMode,
   });
 };
+
+skills.unregister = (name: string): boolean => unregisterToolModule(name);
 
 skills.getFunctionMetadata = (skillName: string, functionName: string) => {
   const skill = skills[skillName];
@@ -136,9 +166,8 @@ skills.getFunctionMetadata = (skillName: string, functionName: string) => {
 };
 
 skills.listSkills = () => {
-  const reserved = new Set(['run', 'register', 'getFunctionMetadata', 'listSkills']);
   return Object.keys(skills)
-    .filter((k) => !reserved.has(k))
+    .filter((k) => !RESERVED_FACADE_KEYS.has(k))
     .map((name) => {
       const item = skills[name];
       return {
@@ -156,11 +185,29 @@ skills.listSkills = () => {
     });
 };
 
+function resolveObjectArgs(
+  rawArgs: Record<string, any>,
+  propKeys: string[],
+  skill: RegisteredTool,
+  functionName: string
+): Record<string, any> {
+  const resolved: Record<string, any> = { ...rawArgs };
+  for (const key of propKeys) {
+    if (!Object.prototype.hasOwnProperty.call(resolved, key)) {
+      const val = resolveArgValue(rawArgs, key, skill, functionName);
+      if (val !== undefined) {
+        resolved[key] = val;
+      }
+    }
+  }
+  return resolved;
+}
+
 skills.run = async (skillName: string, functionName: string, args: any = {}) => {
   const skill = skills[skillName];
   if (!skill) throw new Error(`Skill ${skillName} not found`);
 
-  const func = skill.execute[functionName];
+  const func = skill.execute?.[functionName];
   if (typeof func !== 'function') {
     throw new Error(`Function ${functionName} not found in skill ${skillName}`);
   }
@@ -172,6 +219,12 @@ skills.run = async (skillName: string, functionName: string, args: any = {}) => 
   if (args && typeof args === 'object') {
     const meta = skills.getFunctionMetadata(skillName, functionName);
     const propKeys = meta?.parameters?.properties ? Object.keys(meta.parameters.properties) : [];
+    const mode = meta?.invocationMode || skill.invocationMode || 'positional';
+
+    if (mode === 'object') {
+      const resolvedObj = resolveObjectArgs(args, propKeys, skill, functionName);
+      return await func(resolvedObj);
+    }
 
     if (propKeys.length > 0) {
       const orderedArgs = propKeys.map((k) => resolveArgValue(args, k, skill, functionName));
@@ -190,10 +243,5 @@ skills.run = async (skillName: string, functionName: string, args: any = {}) => 
   return await func();
 };
 
-(skills as any).kernelToolRegistry = kernelToolRegistry;
-(skills as any).registerToolModule = registerToolModule;
-(skills as any).default = skills;
 
 export default skills;
-module.exports = skills;
-

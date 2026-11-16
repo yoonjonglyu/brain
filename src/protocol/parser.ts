@@ -147,12 +147,11 @@ export function detectActionType(output: string): 'final_response' | 'tool_call'
   // Hermes JSON 코드 블록 도구 호출 감지 (예: ```json\n{"name": "...", "arguments": ...}\n```)
   const jsonBlockMatch = output.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
   if (jsonBlockMatch) {
-    try {
-      const parsed = JSON.parse(jsonBlockMatch[1]);
-      if (parsed.name || parsed.tool || parsed.skill || parsed.tool_call) {
+      // JSON 파싱 시도 (느슨한 JSON 허용)
+      const parsed = parseLooseJsonArgs(jsonBlockMatch[1]);
+      if (parsed && (parsed.name || parsed.tool || parsed.skill || parsed.tool_call)) {
         return 'tool_call';
       }
-    } catch (_) {}
   }
 
   // 자연어 직접 출력 시 final_response로 포용 (Crash 방지)
@@ -400,11 +399,7 @@ export function parseAgentXml(xmlString: string): ParsedAgentResponse {
             if (rawBody || !item.skill || !item.skillName || item.args === undefined) {
               parsedCalls.push(parseToolCall(rawBody || JSON.stringify(item), item));
             } else if (typeof item.args === 'string') {
-              try {
-                item.args = JSON.parse(unwrapCDATA(item.args));
-              } catch {
-                item.args = { input: unwrapCDATA(item.args) };
-              }
+              item.args = parseLooseJsonArgs(unwrapCDATA(item.args));
               parsedCalls.push(item);
             } else {
               parsedCalls.push(item);
@@ -482,8 +477,8 @@ export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
     const jsonBlockMatch = xmlString.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
     if (jsonBlockMatch) {
       try {
-        const parsedJson = JSON.parse(jsonBlockMatch[1]);
-        if (Array.isArray(parsedJson.tool_calls)) {
+        const parsedJson = parseLooseJsonArgs(jsonBlockMatch[1]);
+        if (Array.isArray(parsedJson?.tool_calls)) {
           const mappedCalls = parsedJson.tool_calls.map((tc: any) => parseToolCall(JSON.stringify(tc)));
           result.tool_calls = mappedCalls;
           result.tool_call = mappedCalls[0];
@@ -538,6 +533,4 @@ const defaultParser = {
   parseErrorResponse,
 };
 
-(defaultParser as any).default = defaultParser;
 export default defaultParser;
-module.exports = defaultParser;

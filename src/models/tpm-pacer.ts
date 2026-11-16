@@ -1,7 +1,7 @@
 // src/models/tpm-pacer.ts
 // Single Responsibility: 60-second Sliding Window TPM (Tokens Per Minute) Pacer
 
-import logger from '../infra/log';
+import logger from '../infra/log/index.js';
 
 export class TpmPacer {
   private _tpmWindow = new Map<string, Array<{ time: number; tokens: number }>>();
@@ -20,7 +20,8 @@ export class TpmPacer {
     this._tpmWindow.set(modelId, filtered);
   }
 
-  getAvailableTpm(modelId: string, tpmLimit: number = 60000): number {
+  getAvailableTpm(modelId: string, tpmLimit: number = 0): number {
+    if (!tpmLimit || tpmLimit <= 0) return Number.POSITIVE_INFINITY;
     const now = Date.now();
     const list = (this._tpmWindow.get(modelId) || []).filter((item) => now - item.time <= 60000);
     this._tpmWindow.set(modelId, list);
@@ -28,7 +29,8 @@ export class TpmPacer {
     return Math.max(0, tpmLimit - consumed);
   }
 
-  isQuotaExceeded(modelId: string, estimatedTokens: number, tpmLimit: number = 60000): boolean {
+  isQuotaExceeded(modelId: string, estimatedTokens: number, tpmLimit: number = 0): boolean {
+    if (!tpmLimit || tpmLimit <= 0) return false;
     const available = this.getAvailableTpm(modelId, tpmLimit);
     if (available < estimatedTokens) {
       logger.warn(
@@ -46,4 +48,3 @@ export class TpmPacer {
 
 export const defaultTpmPacer = new TpmPacer();
 export default defaultTpmPacer;
-

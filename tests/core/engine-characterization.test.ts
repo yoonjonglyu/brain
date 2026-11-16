@@ -1,7 +1,7 @@
 import assert from 'assert';
-import { redirectMiddleware } from '../../src/core/middleware/redirect-middleware';
-import { normalizeMiddleware } from '../../src/core/middleware/normalize-middleware';
-import type { ToolMiddleware } from '../../src/kernel/contracts/middleware';
+import { redirectMiddleware } from '../../src/core/middleware/redirect-middleware.js';
+import { normalizeMiddleware } from '../../src/core/middleware/normalize-middleware.js';
+import type { ToolMiddleware } from '../../src/kernel/contracts/middleware.js';
 
 async function execBefore(mw: ToolMiddleware, toolCall: any): Promise<any> {
   return mw.beforeExecute ? mw.beforeExecute({ session: null as any, iteration: 0, toolCall }) : null;

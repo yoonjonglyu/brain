@@ -5,10 +5,10 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { execFile } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
 import { promisify } from 'util';
-import logger from '../../infra/log';
-import PATHS from '../../infra/paths';
+import logger from '../../infra/log/index.js';
+import PATHS from '../../infra/paths.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -73,7 +73,7 @@ export class CheckpointManager {
       const headFile = path.join(this.storeDir, 'HEAD');
       if (!fs.existsSync(headFile)) {
         try {
-          require('child_process').execFileSync('git', ['init', '--bare'], {
+          execFileSync('git', ['init', '--bare'], {
             cwd: this.storeDir,
             windowsHide: true,
             stdio: 'ignore',

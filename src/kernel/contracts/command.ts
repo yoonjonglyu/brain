@@ -5,5 +5,4 @@ export type {
   CommandContext,
   CommandExecutionResult,
   SlashCommandHandler,
-} from '../../commands/types';
-
+} from '../../commands/types.js';

@@ -5,11 +5,11 @@
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
-import { createSqliteDatabase, safeCloseDatabase } from '../sqlite';
-import config from '../config';
-import PATHS from '../paths';
-import logger from '../log';
-import { ensureDir, readJson } from '../fs-utils';
+import { createSqliteDatabase, safeCloseDatabase } from '../sqlite.js';
+import config from '../config/index.js';
+import PATHS from '../paths.js';
+import logger from '../log/index.js';
+import { ensureDir, readJson } from '../fs-utils.js';
 import type { Session } from 'types';
 
 export class StateManager {
@@ -614,8 +614,4 @@ export class StateManager {
 }
 
 const defaultStateManager = StateManager.getInstance();
-(defaultStateManager as any).default = defaultStateManager;
-(defaultStateManager as any).StateManager = StateManager;
 export default defaultStateManager;
-module.exports = defaultStateManager;
-

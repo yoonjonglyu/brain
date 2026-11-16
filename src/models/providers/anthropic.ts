@@ -1,16 +1,25 @@
 // src/models/providers/anthropic.ts
 // Native Anthropic Messages API Provider (/v1/messages) with Prompt Caching & SSE Streaming
 
-import config from '../../infra/config';
-import logger from '../../infra/log';
-import type { ProviderOptions } from './google';
+import config from '../../infra/config/index.js';
+import { resolveModelCapabilities, type ModelCapabilities } from '../capabilities.js';
+import {
+  executeWithRetry,
+  recordProviderMetrics,
+  type ModelProvider,
+  type ProviderOptions,
+  type ProviderResponse,
+  type ProviderStreamChunkCallback,
+  type ProviderTokens,
+} from './base.js';
 
-export class AnthropicProvider {
+export class AnthropicProvider implements ModelProvider {
   public apiKey: string;
   public baseURL: string;
   public modelName: string;
   public temperature: number;
   public maxTokens: number;
+  public capabilities: ModelCapabilities;
 
   constructor(_config: Record<string, any>) {
     this.apiKey =
@@ -27,6 +36,7 @@ export class AnthropicProvider {
     this.modelName = _config.modelName || 'claude-3-7-sonnet-latest';
     this.temperature = _config.temperature ?? 0.7;
     this.maxTokens = _config.maxTokens ?? 4096;
+    this.capabilities = resolveModelCapabilities(_config);
   }
 
   private buildRequestBody(
@@ -74,139 +84,138 @@ export class AnthropicProvider {
   async generate(
     prompt: string,
     options: ProviderOptions = {}
-  ): Promise<any> {
+  ): Promise<ProviderResponse> {
     const startTime = Date.now();
-    const res = await fetch(`${this.baseURL}/v1/messages`, {
-      method: 'POST',
-      headers: this.buildHeaders(),
-      body: JSON.stringify(this.buildRequestBody(prompt, options, false)),
-      signal: options.signal || undefined,
+    return executeWithRetry('AnthropicProvider', this.capabilities, options, async ({ signal }) => {
+      const res = await fetch(`${this.baseURL}/v1/messages`, {
+        method: 'POST',
+        headers: this.buildHeaders(),
+        body: JSON.stringify(this.buildRequestBody(prompt, options, false)),
+        signal,
+      });
+
+      const data: any = await res.json();
+      if (!res.ok) {
+        const msg = data?.error?.message || `Anthropic API HTTP ${res.status}`;
+        throw new Error(msg);
+      }
+
+      const textBlocks = Array.isArray(data.content)
+        ? data.content.filter((b: any) => b.type === 'text').map((b: any) => b.text || '')
+        : [];
+      const text = textBlocks.join('');
+      const durationMs = Date.now() - startTime;
+
+      const usage = data.usage || {};
+      const promptTokens =
+        (usage.input_tokens || 0) +
+        (usage.cache_read_input_tokens || 0) +
+        (usage.cache_creation_input_tokens || 0);
+      const completionTokens = usage.output_tokens || 0;
+      const cachedTokens = usage.cache_read_input_tokens || 0;
+      const tokens: ProviderTokens = {
+        prompt: promptTokens,
+        completion: completionTokens,
+        cached: cachedTokens,
+        total: promptTokens + completionTokens,
+      };
+
+      recordProviderMetrics(tokens, durationMs);
+
+      return {
+        text,
+        modelId: this.modelName,
+        metrics: {
+          durationMs,
+          tokens,
+        },
+      };
     });
-
-    const data: any = await res.json();
-    if (!res.ok) {
-      const msg = data?.error?.message || `Anthropic API HTTP ${res.status}`;
-      throw new Error(msg);
-    }
-
-    const textBlocks = Array.isArray(data.content)
-      ? data.content.filter((b: any) => b.type === 'text').map((b: any) => b.text || '')
-      : [];
-    const text = textBlocks.join('');
-    const durationMs = Date.now() - startTime;
-
-    const usage = data.usage || {};
-    const promptTokens =
-      (usage.input_tokens || 0) +
-      (usage.cache_read_input_tokens || 0) +
-      (usage.cache_creation_input_tokens || 0);
-    const completionTokens = usage.output_tokens || 0;
-    const cachedTokens = usage.cache_read_input_tokens || 0;
-    const tokens = {
-      prompt: promptTokens,
-      completion: completionTokens,
-      cached: cachedTokens,
-      total: promptTokens + completionTokens,
-    };
-
-    logger.recordMetrics('tokens', tokens);
-    logger.recordMetrics('turn_duration', durationMs);
-
-    return {
-      text,
-      modelId: this.modelName,
-      metrics: {
-        durationMs,
-        tokens,
-      },
-    };
   }
 
   async generateStream(
     prompt: string,
     options: ProviderOptions = {},
-    onChunk: ((chunk: string) => void) | null = null
-  ): Promise<any> {
+    onChunk: ProviderStreamChunkCallback | null = null
+  ): Promise<ProviderResponse> {
     const startTime = Date.now();
-    const res = await fetch(`${this.baseURL}/v1/messages`, {
-      method: 'POST',
-      headers: this.buildHeaders(),
-      body: JSON.stringify(this.buildRequestBody(prompt, options, true)),
-      signal: options.signal || undefined,
-    });
+    return executeWithRetry('AnthropicProvider', this.capabilities, options, async ({ signal }) => {
+      const res = await fetch(`${this.baseURL}/v1/messages`, {
+        method: 'POST',
+        headers: this.buildHeaders(),
+        body: JSON.stringify(this.buildRequestBody(prompt, options, true)),
+        signal,
+      });
 
-    if (!res.ok || !res.body) {
-      let errMsg = `Anthropic stream HTTP ${res.status}`;
-      try {
-        const errData: any = await res.json();
-        if (errData?.error?.message) errMsg = errData.error.message;
-      } catch {}
-      throw new Error(errMsg);
-    }
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder('utf-8');
-    let buffer = '';
-    let fullText = '';
-    let inputTokens = 0;
-    let outputTokens = 0;
-    let cachedTokens = 0;
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-
-      const lines = buffer.split(/\r?\n/);
-      buffer = lines.pop() || '';
-
-      for (const line of lines) {
-        if (!line.startsWith('data:')) continue;
-        const payload = line.slice(5).trim();
-        if (!payload || payload === '[DONE]') continue;
+      if (!res.ok || !res.body) {
+        let errMsg = `Anthropic stream HTTP ${res.status}`;
         try {
-          const evt = JSON.parse(payload);
-          if (evt.type === 'message_start' && evt.message?.usage) {
-            inputTokens =
-              (evt.message.usage.input_tokens || 0) +
-              (evt.message.usage.cache_read_input_tokens || 0) +
-              (evt.message.usage.cache_creation_input_tokens || 0);
-            cachedTokens = evt.message.usage.cache_read_input_tokens || 0;
-          } else if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
-            const deltaText = evt.delta.text || '';
-            if (deltaText) {
-              fullText += deltaText;
-              if (typeof onChunk === 'function') onChunk(deltaText);
-            }
-          } else if (evt.type === 'message_delta' && evt.usage) {
-            outputTokens = evt.usage.output_tokens || outputTokens;
-          }
+          const errData: any = await res.json();
+          if (errData?.error?.message) errMsg = errData.error.message;
         } catch {}
+        throw new Error(errMsg);
       }
-    }
 
-    const durationMs = Date.now() - startTime;
-    const tokens = {
-      prompt: inputTokens,
-      completion: outputTokens,
-      cached: cachedTokens,
-      total: inputTokens + outputTokens,
-    };
-    logger.recordMetrics('tokens', tokens);
-    logger.recordMetrics('turn_duration', durationMs);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let fullText = '';
+      let inputTokens = 0;
+      let outputTokens = 0;
+      let cachedTokens = 0;
 
-    return {
-      text: fullText,
-      modelId: this.modelName,
-      metrics: {
-        durationMs,
-        tokens,
-      },
-    };
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const evt = JSON.parse(payload);
+            if (evt.type === 'message_start' && evt.message?.usage) {
+              inputTokens =
+                (evt.message.usage.input_tokens || 0) +
+                (evt.message.usage.cache_read_input_tokens || 0) +
+                (evt.message.usage.cache_creation_input_tokens || 0);
+              cachedTokens = evt.message.usage.cache_read_input_tokens || 0;
+            } else if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
+              const deltaText = evt.delta.text || '';
+              if (deltaText) {
+                fullText += deltaText;
+                if (typeof onChunk === 'function') onChunk(deltaText);
+              }
+            } else if (evt.type === 'message_delta' && evt.usage) {
+              outputTokens = evt.usage.output_tokens || outputTokens;
+            }
+          } catch {}
+        }
+      }
+
+      const durationMs = Date.now() - startTime;
+      const tokens: ProviderTokens = {
+        prompt: inputTokens,
+        completion: outputTokens,
+        cached: cachedTokens,
+        total: inputTokens + outputTokens,
+      };
+      recordProviderMetrics(tokens, durationMs);
+
+      return {
+        text: fullText,
+        modelId: this.modelName,
+        metrics: {
+          durationMs,
+          tokens,
+        },
+      };
+    });
   }
 }
 
-(AnthropicProvider as any).default = AnthropicProvider;
-(AnthropicProvider as any).AnthropicProvider = AnthropicProvider;
 export default AnthropicProvider;
-module.exports = AnthropicProvider;

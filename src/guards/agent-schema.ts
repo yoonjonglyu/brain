@@ -1,10 +1,10 @@
 // guards/agent-schema.ts
 // [SHIM] protocol/ 계층으로 이전됨. 하위 호환성 유지용 re-export.
 
-import schema, { AgentResponseSchema } from '../protocol/schema';
-import parser from '../protocol/parser';
-import { validate, safeValidateAgentResponse } from '../protocol/validator';
-import { buildContextLayerXml, buildToolResultXml } from '../protocol/builder';
+import schema, { AgentResponseSchema } from '../protocol/schema.js';
+import parser from '../protocol/parser.js';
+import { validate, safeValidateAgentResponse } from '../protocol/validator.js';
+import { buildContextLayerXml, buildToolResultXml } from '../protocol/builder.js';
 
 export function serializeAgentResponse(response: any): string {
   const { escapeXml, safeCDATA } = parser;
@@ -50,7 +50,7 @@ export const validateAgentResponse = (xmlString: string) => {
   return AgentResponseSchema.parse(parser.parseAgentXml(xmlString));
 };
 
-export * from '../protocol/schema';
+export * from '../protocol/schema.js';
 export {
   validate,
   safeValidateAgentResponse,
@@ -74,7 +74,4 @@ const defaultExport = {
   serializeAgentResponse,
 };
 
-(defaultExport as any).default = defaultExport;
 export default defaultExport;
-module.exports = defaultExport;
-

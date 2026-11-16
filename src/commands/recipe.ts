@@ -1,8 +1,8 @@
 // src/commands/recipe.ts
 // One-Click Automation Recipes Slash Command (/recipe)
 
-import { installRecipe, listRecipes } from '../modules/recipes';
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+import { installRecipe, listRecipes } from '../modules/recipes/index.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const recipeHandler: SlashCommandHandler = {
   name: 'recipe',

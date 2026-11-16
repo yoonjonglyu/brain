@@ -1,6 +1,6 @@
 import assert from 'assert';
-import runner from '../../src/core/engine/runner';
-import commandRegistry from '../../src/commands';
+import runner from '../../src/core/engine/runner.js';
+import commandRegistry from '../../src/commands/index.js';
 
 async function runCommandRegistryTests() {
   console.log('🧪 Starting Command Registry Integration Tests...\n');

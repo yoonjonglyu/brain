@@ -40,4 +40,3 @@ export interface HarnessSpec {
   metadata: Record<string, any>;
   toSystemPromptSection(): string;
 }
-

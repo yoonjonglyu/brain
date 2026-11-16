@@ -1,8 +1,8 @@
 // src/commands/mcp.ts
 // Native MCP Server Connection Management Slash Command (/mcp)
 
-import mcpClientManager from '../plugins/mcp/mcp-client';
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+import mcpClientManager from '../plugins/mcp/mcp-client.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const mcpHandler: SlashCommandHandler = {
   name: 'mcp',

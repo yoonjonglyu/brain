@@ -4,18 +4,18 @@
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';
-import { isValidCron, getNextCronOccurrence, parseCronExpression } from '../../src/infra/cron-utils';
-import { AssistantEngine } from '../../src/modules/tasks/assistant';
-import taskTool from '../../src/agent-tools/task';
-import cronTool from '../../src/agent-tools/cron';
-import runner from '../../src/core/engine/runner';
-import stateManager from '../../src/infra/state';
+import { isValidCron, getNextCronOccurrence, parseCronExpression } from '../../src/infra/cron-utils.js';
+import assistant, { AssistantEngine } from '../../src/modules/tasks/assistant.js';
+import taskTool from '../../src/agent-tools/task/index.js';
+import cronTool from '../../src/agent-tools/cron/index.js';
+import runner from '../../src/core/engine/runner.js';
+import stateManager from '../../src/infra/state/index.js';
 
 async function runTests() {
   console.log('🧪 [Test Suite] Starting 24/7 Secretary, Cronjob Engine & Agent Tools Verification...\n');
 
   process.env.NODE_ENV = 'test';
-  const tempDir = path.join(__dirname, '../..', '.brain', 'scratch', 'test_assistant_cron');
+  const tempDir = path.join(import.meta.dirname, '../..', '.brain', 'scratch', 'test_assistant_cron');
   if (fs.existsSync(tempDir)) fs.rmSync(tempDir, { recursive: true, force: true });
   fs.mkdirSync(tempDir, { recursive: true });
 
@@ -27,7 +27,6 @@ async function runTests() {
     }),
   };
   engine.runner = mockRunner;
-  const assistant = require('../../src/modules/tasks/assistant');
   assistant.dataDir = tempDir;
   assistant.runner = mockRunner;
 

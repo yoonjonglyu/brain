@@ -64,4 +64,3 @@ export const SEED_DOMAIN_LESSONS: Record<string, DomainLesson[]> = {
     },
   ],
 };
-

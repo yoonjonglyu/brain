@@ -1,7 +1,7 @@
 // src/commands/registry.ts
 
-import { Registry } from '../kernel/registry';
-import type { SlashCommandHandler } from './types';
+import { Registry } from '../kernel/registry.js';
+import type { SlashCommandHandler } from './types.js';
 
 export class CommandRegistry extends Registry<SlashCommandHandler> {
   constructor() {
@@ -56,4 +56,3 @@ export class CommandRegistry extends Registry<SlashCommandHandler> {
 
 export const commandRegistry = new CommandRegistry();
 export default commandRegistry;
-

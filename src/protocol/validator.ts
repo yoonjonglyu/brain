@@ -3,8 +3,8 @@
 // parseAgentXml + AgentResponseSchema를 결합한 단일 인터페이스
 
 import { z } from 'zod';
-import { AgentResponseSchema, AgentResponseData } from './schema';
-import { parseAgentXml } from './parser';
+import { AgentResponseSchema, AgentResponseData } from './schema.js';
+import { parseAgentXml } from './parser.js';
 
 export interface ValidationResult {
   success: boolean;
@@ -50,7 +50,4 @@ const defaultValidator = {
   safeValidateAgentResponse,
 };
 
-(defaultValidator as any).default = defaultValidator;
 export default defaultValidator;
-module.exports = defaultValidator;
-

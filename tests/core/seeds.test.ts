@@ -5,11 +5,11 @@ import seeds, {
   INITIAL_INTENT_SEEDS,
   SEED_DOMAIN_LESSONS,
   INITIAL_LTM_TEMPLATE,
-} from '../../src/core/seeds';
-import intentDictionary from '../../src/core/intent/intent-dictionary';
-import domainLibrary from '../../src/core/memory/domain-library';
-import contextRouter from '../../src/core/context/context-router';
-import longTermMemory from '../../src/core/memory/long-term-memory';
+} from '../../src/core/seeds/index.js';
+import intentDictionary from '../../src/core/intent/intent-dictionary.js';
+import domainLibrary from '../../src/core/memory/domain-library.js';
+import contextRouter from '../../src/core/context/context-router.js';
+import longTermMemory from '../../src/core/memory/long-term-memory.js';
 
 async function runSeedsTests() {
   console.log('🧪 Starting Core Seeds & Initial Configuration Test Suite...\n');

@@ -3,8 +3,8 @@
 
 import fs from 'fs';
 import path from 'path';
-import PATHS, { isTestEnvironment } from './paths';
-import { ensureDir } from './fs-utils';
+import PATHS, { isTestEnvironment } from './paths.js';
+import { ensureDir } from './fs-utils.js';
 
 export function ensureBrainHomeInitialized(): void {
   if (isTestEnvironment()) return;
@@ -103,4 +103,3 @@ LOG_LEVEL=info
     } catch (_) {}
   }
 }
-

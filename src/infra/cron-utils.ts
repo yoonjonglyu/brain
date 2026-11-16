@@ -2,6 +2,8 @@
 // Standard 5-field Cron parser, IANA Timezone-aware evaluator & formatter
 // Format: minute(0-59) hour(0-23) day-of-month(1-31) month(1-12) day-of-week(0-6, Sun=0 or 7=Sun)
 
+import config from './config/index.js';
+
 export interface CronMatchFields {
   minutes: Set<number>;
   hours: Set<number>;
@@ -58,11 +60,8 @@ function getFormatter(timeZone: string): Intl.DateTimeFormat {
 export function resolveCronTimezone(explicitTz?: string | null): string {
   const candidates: Array<string | undefined | null> = [explicitTz, process.env.BRAIN_TIMEZONE];
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const cfgMod = require('./config');
-    const cfg = cfgMod.default || cfgMod;
-    if (cfg && typeof cfg.get === 'function') {
-      candidates.push(cfg.get('system.timezone'));
+    if (config && typeof config.get === 'function') {
+      candidates.push(config.get('system.timezone'));
     }
   } catch {}
   candidates.push(Intl.DateTimeFormat().resolvedOptions().timeZone);

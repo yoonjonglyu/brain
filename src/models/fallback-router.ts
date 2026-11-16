@@ -1,9 +1,10 @@
 // src/models/fallback-router.ts
 // Single Responsibility: Multi-Hop Fallback Mesh Routing for Model Resilience
 
-import logger from '../infra/log';
-import circuitBreaker, { CircuitBreaker } from './circuit-breaker';
-import tpmPacer, { TpmPacer } from './tpm-pacer';
+import logger from '../infra/log/index.js';
+import circuitBreaker, { CircuitBreaker } from './circuit-breaker.js';
+import tpmPacer, { TpmPacer } from './tpm-pacer.js';
+import { DEFAULT_SAFETY_FALLBACK_CHAIN } from './defaults.js';
 
 export interface FallbackRouterOptions {
   circuitBreaker?: CircuitBreaker;
@@ -27,6 +28,7 @@ export class FallbackRouter {
     estimatedTokens: number;
     normalizeModelId: (id: string) => string;
     safetyHops?: string[];
+    getTpmLimit?: (modelId: string) => number;
   }): string[] {
     const {
       requestedId,
@@ -36,12 +38,19 @@ export class FallbackRouter {
       estimatedTokens,
       normalizeModelId,
       safetyHops: customSafetyHops,
+      getTpmLimit,
     } = params;
+
+    const isTpmAvailable = (id: string): boolean => {
+      const limit = getTpmLimit ? getTpmLimit(id) : 0;
+      if (!limit || limit <= 0) return true;
+      return !this._pacer.isQuotaExceeded(id, estimatedTokens, limit);
+    };
 
     const candidateChain: string[] = [];
 
     // 1차 후보 (서킷 브레이커 & TPM 선제적 한도 검사)
-    if (!this._cb.isOpen(requestedId) && !this._pacer.isQuotaExceeded(requestedId, estimatedTokens)) {
+    if (!this._cb.isOpen(requestedId) && isTpmAvailable(requestedId)) {
       candidateChain.push(requestedId);
     } else {
       logger.warn(`[FallbackRouter] Primary model [${requestedId}] is currently cooled down or at TPM limit. Skipping to fallbacks.`);
@@ -53,23 +62,27 @@ export class FallbackRouter {
       if (
         !candidateChain.includes(normFb) &&
         !this._cb.isOpen(normFb) &&
-        registeredModelIds.includes(normFb)
+        registeredModelIds.includes(normFb) &&
+        isTpmAvailable(normFb)
       ) {
         candidateChain.push(normFb);
       }
     }
 
-    // 안전망 후보 (선언적 safetyHops 또는 기본값)
-    const safetyHops = (customSafetyHops && customSafetyHops.length > 0)
-      ? [...customSafetyHops, defaultModelId]
-      : ['gemini-3.8-flash', 'gemma-4-31b', defaultModelId];
+    // 안전망 후보 (설정 파일의 safetyFallbackChain 우선, 미설정 시 defaults 폴백)
+    const baseSafety =
+      customSafetyHops && customSafetyHops.length > 0
+        ? customSafetyHops
+        : DEFAULT_SAFETY_FALLBACK_CHAIN;
+    const safetyHops = [...baseSafety, defaultModelId];
 
     for (const hop of safetyHops) {
       const normHop = normalizeModelId(hop);
       if (
         !candidateChain.includes(normHop) &&
         !this._cb.isOpen(normHop) &&
-        registeredModelIds.includes(normHop)
+        registeredModelIds.includes(normHop) &&
+        isTpmAvailable(normHop)
       ) {
         candidateChain.push(normHop);
       }
@@ -86,4 +99,3 @@ export class FallbackRouter {
 
 export const defaultFallbackRouter = new FallbackRouter();
 export default defaultFallbackRouter;
-

@@ -3,27 +3,27 @@
 // runner.run()은 { output, stats } 를 반환합니다 (result 중첩 제거됨).
 
 import path from 'path';
+import { pathToFileURL } from 'url';
 import readline from 'readline';
-import runner from '../core/engine/runner';
-import config from '../infra/config';
-import FlagParser from '../core/utils/flag-parser';
+import runner from '../core/engine/runner.js';
+import config from '../infra/config/index.js';
+import FlagParser from '../core/utils/flag-parser.js';
 import type { Session, EngineResult } from 'types';
 
-import stateManager from '../infra/state';
-import PATHS from '../infra/paths';
-import ui from './ui';
-import handlers from './cli-handlers';
-import commandRegistry from '../commands';
-import HarnessGateway from '../gateway/index';
-import { ensureBrainHomeInitialized } from '../infra/bootstrap';
-import { PACKAGE_VERSION } from '../infra/version';
-import { resolveHistoryLimit } from '../core/profile/profile-utils';
+import stateManager from '../infra/state/index.js';
+import PATHS from '../infra/paths.js';
+import ui from './ui.js';
+import handlers from './cli-handlers.js';
+import commandRegistry from '../commands/index.js';
+import HarnessGateway from '../gateway/index.js';
+import { ensureBrainHomeInitialized } from '../infra/bootstrap.js';
+import { PACKAGE_VERSION } from '../infra/version.js';
+import { resolveHistoryLimit } from '../core/profile/profile-utils.js';
 
-const GatewayConstructor: any = (HarnessGateway as any).default || HarnessGateway;
-let _gatewayInstance: any = null;
-function getGateway(): any {
+let _gatewayInstance: HarnessGateway | null = null;
+function getGateway(): HarnessGateway {
   if (!_gatewayInstance) {
-    _gatewayInstance = new GatewayConstructor({
+    _gatewayInstance = new HarnessGateway({
       dataDir: PATHS.gateway,
       telegram: {
         botToken: config.get('gateway.telegram.botToken'),
@@ -77,8 +77,7 @@ export const main = async (): Promise<void> => {
   for (let i = 0; i < args.length; i++) {
     if ((args[i] === '-C' || args[i] === '--workspace' || args[i] === '-w') && args[i + 1]) {
       const targetWorkspace = args[i + 1];
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const pathGuard = require('../guards/path-guard').default || require('../guards/path-guard');
+      const { default: pathGuard } = await import('../guards/path-guard.js');
       pathGuard.setWorkspaceRoot(targetWorkspace);
       args.splice(i, 2);
       break;
@@ -159,23 +158,22 @@ Subcommands:
       (subCmd === 'env' && args[1]?.toLowerCase() === 'wizard') ||
       (subCmd === 'setup' && args[1]?.toLowerCase() === 'wizard')
     ) {
-      const { runInteractiveEnvWizard } = require('./env-wizard');
+      const { runInteractiveEnvWizard } = await import('./env-wizard.js');
       await runInteractiveEnvWizard();
       process.exit(0);
     }
 
     // 0-b. brain setup gateway (Hermes 스타일 게이트웨이 설정 마법사)
     if (subCmd === 'setup' && (args[1]?.toLowerCase() === 'gateway' || args[1]?.toLowerCase() === 'gw')) {
-      const { runInteractiveGatewayWizard } = require('./gateway-wizard');
+      const { runInteractiveGatewayWizard } = await import('./gateway-wizard.js');
       await runInteractiveGatewayWizard();
       process.exit(0);
     }
 
     // 1. brain serve
     if (subCmd === 'serve' || subCmd === 'web') {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const serverMod = require('../server/server');
-      const BrainServer = serverMod.BrainServer || serverMod.default || serverMod;
+      const serverMod = await import('../server/server.js');
+      const BrainServer: any = serverMod.BrainServer || serverMod.default;
       const port = parseInt(args[1], 10) || Number(process.env.PORT) || config.get('server.port', 3199);
       const srv = new BrainServer(port);
       await srv.start();
@@ -193,18 +191,17 @@ Subcommands:
           normalizedPlatform === 'telegram' || normalizedPlatform === 'slack' || normalizedPlatform === 'discord'
             ? normalizedPlatform
             : undefined;
-        const { runInteractiveGatewayWizard } = require('./gateway-wizard');
+        const { runInteractiveGatewayWizard } = await import('./gateway-wizard.js');
         await runInteractiveGatewayWizard({ initialPlatform });
         process.exit(0);
       }
       if (gwAction === 'foreground' || gwAction === 'run' || args.includes('--foreground') || args.includes('-f')) {
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const gatewayMod = require('../gateway');
+        const gatewayMod: any = await import('../gateway.js');
         const gwMain = gatewayMod.main || gatewayMod.default?.main;
         await gwMain();
         return;
       }
-      require(path.join(PATHS.packageRoot, 'scripts', 'run_gateway'));
+      await import(pathToFileURL(path.join(PATHS.packageRoot, 'scripts', 'run_gateway.js')).href);
       return;
     }
 
@@ -285,8 +282,7 @@ Subcommands:
 
   ctx.session = await runner.initialize();
 
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const assistant = require('../modules/tasks').default || require('../modules/tasks');
+  const { default: assistant } = await import('../modules/tasks/index.js');
   assistant.startWorker(runner);
 
   const rl = readline.createInterface({
@@ -296,8 +292,8 @@ Subcommands:
   });
 
   const sessionInfo = {
-    model: ctx.session?.context?.model || (ctx.session?.context as any)?.activeModel || 'gemma-4-26b',
-    profile: ctx.session?.profile?.profileId || 'chat',
+    model: ctx.session?.context?.model || (ctx.session?.context as any)?.activeModel || config.get('default.model', 'gemma-4-26b'),
+    profile: ctx.session?.profile?.profileId || config.get('default.profile', 'chat'),
   };
   ui.printWelcome(sessionInfo, handlers.commands);
 
@@ -332,7 +328,7 @@ Subcommands:
       input.toLowerCase() === '/env wizard' ||
       input.toLowerCase() === '/setup wizard'
     ) {
-      const { runInteractiveEnvWizard } = require('./env-wizard');
+      const { runInteractiveEnvWizard } = await import('./env-wizard.js');
       await runInteractiveEnvWizard(rl);
       rl.setPrompt(ui.formatPrompt(ctx.session));
       rl.prompt();
@@ -391,9 +387,6 @@ Subcommands:
 };
 
 const defaultMain = { main, command };
-(defaultMain as any).default = defaultMain;
 (defaultMain as any).main = main;
 (defaultMain as any).command = command;
 export default defaultMain;
-module.exports = defaultMain;
-

@@ -1,9 +1,9 @@
 // src/guards/shell-guard.ts
 // Guardrail: Inspection & Authorization for Read-Only vs. Mutating Shell Commands
 
-import { ShellSecurityPolicy, defaultShellSecurityPolicy } from './policies/shell-policy';
+import { ShellSecurityPolicy, defaultShellSecurityPolicy } from './policies/shell-policy.js';
 
-export * from './policies/shell-policy';
+export * from './policies/shell-policy.js';
 
 /**
  * 무인 크론 및 읽기 전용 쉘 명령어 판별 (Tier 2 다운그레이드로 자동 수행)

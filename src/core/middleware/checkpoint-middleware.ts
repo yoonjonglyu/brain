@@ -1,9 +1,9 @@
 // src/core/middleware/checkpoint-middleware.ts
 // Transparent Shadow Git Checkpoint Middleware for mutating tool operations
 
-import type { ToolMiddleware, ToolCallContext, MiddlewareAction } from '../../kernel/contracts/middleware';
-import checkpointManager from '../checkpoints/checkpoint-manager';
-import logger from '../../infra/log';
+import type { ToolMiddleware, ToolCallContext, MiddlewareAction } from '../../kernel/contracts/middleware.js';
+import checkpointManager from '../checkpoints/checkpoint-manager.js';
+import logger from '../../infra/log/index.js';
 
 const MUTATING_OPERATIONS = new Set([
   'file.writeFileAsync',

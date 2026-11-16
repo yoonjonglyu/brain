@@ -2,8 +2,8 @@
 
 import fs from 'fs';
 import path from 'path';
-import pathGuard from '../guards/path-guard';
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+import pathGuard from '../guards/path-guard.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const workspaceCommand: SlashCommandHandler = {
   name: 'workspace',
@@ -49,4 +49,3 @@ export const workspaceCommand: SlashCommandHandler = {
 };
 
 export default workspaceCommand;
-

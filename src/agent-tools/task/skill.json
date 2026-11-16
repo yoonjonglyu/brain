@@ -82,7 +82,13 @@
       "idempotent": true,
       "parameters": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "statuses": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Task statuses to clear (default: ['completed', 'cancelled', 'failed'])"
+          }
+        }
       }
     }
   ]

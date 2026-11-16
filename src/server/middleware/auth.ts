@@ -6,10 +6,10 @@ import fs from 'fs';
 import path from 'path';
 import url from 'url';
 import crypto from 'crypto';
-import config from '../../infra/config';
-import logger from '../../infra/log';
-import PATHS from '../../infra/paths';
-import { ensureDir } from '../../infra/fs-utils';
+import config from '../../infra/config/index.js';
+import logger from '../../infra/log/index.js';
+import PATHS from '../../infra/paths.js';
+import { ensureDir } from '../../infra/fs-utils.js';
 
 export function resolveAuthRequired(): boolean {
   if (config.get('server.authRequired') === false) return false;
@@ -74,4 +74,3 @@ export function verifyAuth(
     return false;
   }
 }
-

@@ -1,9 +1,9 @@
 // src/agent-tools/cron/index.ts
 // Hermes-compatible Recurring Cronjob & Delivery Scheduler Tool for Agents
 
-import assistant, { TaskPriority } from '../../modules/tasks';
-import config from '../../infra/config';
-import { isValidCron, getNextCronOccurrence, formatNextRun } from '../../infra/cron-utils';
+import assistant, { TaskPriority } from '../../modules/tasks/index.js';
+import config from '../../infra/config/index.js';
+import { isValidCron, getNextCronOccurrence, formatNextRun } from '../../infra/cron-utils.js';
 
 function resolveDefaultGatewayDeliver(): string | null {
   if (process.env.NODE_ENV === 'test' || process.env.BRAIN_TEST_RUN === 'true') {
@@ -185,4 +185,3 @@ export default {
   pauseCronJobAsync,
   resumeCronJobAsync,
 };
-

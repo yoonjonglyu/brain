@@ -2,10 +2,13 @@
 // Background Polling Worker, Crash Recovery & Archiving Engine for 24/7 Autonomous Tasks
 
 import fs from 'fs';
-import logger from '../../infra/log';
-import { getNextCronOccurrence } from '../../infra/cron-utils';
-import type { TaskStore } from './task-store';
-import type { AssistantTask } from './types';
+import logger from '../../infra/log/index.js';
+import config from '../../infra/config/index.js';
+import dataManager from '../../infra/data-manager.js';
+import defaultRunner from '../../core/engine/runner.js';
+import { getNextCronOccurrence } from '../../infra/cron-utils.js';
+import type { TaskStore } from './task-store.js';
+import type { AssistantTask } from './types.js';
 
 export interface TaskWorkerOptions {
   pollIntervalMs?: number;
@@ -35,11 +38,11 @@ export class TaskWorker {
 
     if (typeof runnerOrInterval === 'number') {
       this.pollIntervalMs = runnerOrInterval;
-      this.runner = this.runner || require('../../core/engine/runner');
+      this.runner = this.runner || defaultRunner;
     } else if (runnerOrInterval) {
       this.runner = runnerOrInterval;
     } else {
-      this.runner = this.runner || require('../../core/engine/runner');
+      this.runner = this.runner || defaultRunner;
     }
 
     logger.info(`[TaskWorker] 24/7 Autonomous Worker started (Poll: ${this.pollIntervalMs}ms).`);
@@ -80,7 +83,8 @@ export class TaskWorker {
    * 프로세스 비정상 종료(Crash/재시작)로 인해 'running' 상태로 방치된 고아 태스크 복구.
    * 다른 활성 워커 프로세스(workerPid가 살아있는 경우)가 실행 중인 태스크는 건드리지 않습니다.
    */
-  public static recoverOrphanedTasks(store: TaskStore): number {
+  public static recoverOrphanedTasks(store: TaskStore, maxFailureStreak?: number): number {
+    const cbLimit = maxFailureStreak ?? config.get('tasks.cronCircuitBreakerLimit', 3);
     let recoveredCount = 0;
     const now = new Date().toISOString();
     const allTasks = store.listTasks({ status: 'running' });
@@ -93,7 +97,7 @@ export class TaskWorker {
         task.failureStreak = (task.failureStreak || 0) + 1;
         task.error = '서버/프로세스 비정상 종료로 중단됨 (Crash Recovery)';
         task.updatedAt = now;
-        if (task.failureStreak >= 3) {
+        if (task.failureStreak >= cbLimit) {
           task.status = 'paused';
           task.pausedAt = now;
           task.pausedReason = `비정상 종료 ${task.failureStreak}회 누적으로 자동 일시중지`;
@@ -139,11 +143,10 @@ export class TaskWorker {
    */
   public static startupMaintenance(): void {
     try {
-      const dataManager =
-        require('../../infra/data-manager').default ||
-        require('../../infra/data-manager');
-      dataManager.cleanOldLogs(14);
-      dataManager.cleanOldSessions(30);
+      const logDays = config.get('retention.logDays', 14);
+      const sessionDays = config.get('retention.sessionDays', 30);
+      dataManager.cleanOldLogs(logDays);
+      dataManager.cleanOldSessions(sessionDays);
     } catch (err: any) {
       logger.debug('[TaskWorker] startupMaintenance error:', err);
     }
@@ -184,4 +187,3 @@ export class TaskWorker {
     }
   }
 }
-

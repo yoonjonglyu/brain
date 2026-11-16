@@ -5,9 +5,9 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import Database from 'better-sqlite3';
-import { PATHS } from '../../../infra/paths';
-import { createSqliteDatabase, safeCloseDatabase } from '../../../infra/sqlite';
-import type { Tenant, ApiKeyRecord, TenantTier } from '../types';
+import { PATHS } from '../../../infra/paths.js';
+import { createSqliteDatabase, safeCloseDatabase } from '../../../infra/sqlite.js';
+import type { Tenant, ApiKeyRecord, TenantTier } from '../types.js';
 
 export class TenantStore {
   private static instance: TenantStore | null = null;
@@ -279,4 +279,3 @@ export class TenantStore {
 }
 
 export default TenantStore;
-

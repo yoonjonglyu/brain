@@ -130,4 +130,3 @@ export const setLocale = i18n.setLocale.bind(i18n);
 export const getLanguageDirective = i18n.getLanguageDirective.bind(i18n);
 
 export default i18n;
-

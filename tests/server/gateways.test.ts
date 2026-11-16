@@ -3,18 +3,18 @@
 
 import assert from 'assert';
 import http from 'http';
-import { BrainServer } from '../../src/server/server';
-import handlers from '../../src/cli/cli-handlers';
-import runner from '../../src/core/engine/runner';
-import stateManager from '../../src/infra/state';
-import config from '../../src/infra/config';
+import { BrainServer } from '../../src/server/server.js';
+import handlers from '../../src/cli/cli-handlers.js';
+import runner from '../../src/core/engine/runner.js';
+import stateManager from '../../src/infra/state/index.js';
+import config from '../../src/infra/config/index.js';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import HarnessGateway from '../../src/gateway/index';
-import { extractPlatformAndTarget, resolveGatewaySessionId } from '../../src/gateway/providers/types';
-import { loadGatewaySession } from '../../src/gateway';
-import { runInteractiveGatewayWizard, verifyGatewayConnection } from '../../src/cli/gateway-wizard';
+import HarnessGateway from '../../src/gateway/index.js';
+import { extractPlatformAndTarget, resolveGatewaySessionId } from '../../src/gateway/providers/types.js';
+import { loadGatewaySession } from '../../src/gateway.js';
+import { runInteractiveGatewayWizard, verifyGatewayConnection } from '../../src/cli/gateway-wizard.js';
 import { PassThrough } from 'stream';
 
 let serverInstance: any = null;

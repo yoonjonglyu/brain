@@ -1,9 +1,9 @@
 import path from 'path';
 import fs from 'fs';
 import { spawnSync } from 'child_process';
-import { createTestSandbox, cleanupGlobalTestArtifacts } from '../tests/helpers/test-sandbox';
+import { createTestSandbox, cleanupGlobalTestArtifacts } from '../tests/helpers/test-sandbox.js';
 
-const PROJECT_ROOT = path.resolve(__dirname, '..');
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
 
 // Parse CLI arguments
 const args = process.argv.slice(2);

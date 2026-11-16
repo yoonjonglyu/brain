@@ -41,14 +41,25 @@ export function sendJson(res: http.ServerResponse, statusCode: number, data: any
   res.end(JSON.stringify(data));
 }
 
+export interface ParseJsonBodyOptions {
+  maxBytes?: number;
+  requireContentType?: boolean;
+}
+
 export function parseJsonBody(
   req: http.IncomingMessage,
-  maxBytes: number = 2 * 1024 * 1024
+  maxBytesOrOptions: number | ParseJsonBodyOptions = 2 * 1024 * 1024
 ): Promise<any> {
+  const opts = typeof maxBytesOrOptions === 'number'
+    ? { maxBytes: maxBytesOrOptions, requireContentType: true }
+    : maxBytesOrOptions;
+  const maxBytes = opts.maxBytes ?? 2 * 1024 * 1024;
+  const requireContentType = opts.requireContentType !== false;
+
   return new Promise((resolve, reject) => {
     const contentType = req.headers['content-type'] || '';
     const method = (req.method || 'GET').toUpperCase();
-    if (['POST', 'PUT', 'PATCH'].includes(method)) {
+    if (requireContentType && ['POST', 'PUT', 'PATCH'].includes(method)) {
       if (!contentType.toLowerCase().includes('application/json')) {
         return reject(new Error('Invalid Content-Type: application/json required'));
       }
@@ -56,22 +67,31 @@ export function parseJsonBody(
 
     let data = '';
     let bytes = 0;
+    let settled = false;
     req.on('data', (chunk: Buffer) => {
+      if (settled) return;
       bytes += chunk.length;
       if (bytes > maxBytes) {
-        req.destroy();
+        settled = true;
+        req.pause();
         return reject(new Error('Payload Too Large'));
       }
       data += chunk.toString();
     });
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
       try {
         resolve(data ? JSON.parse(data) : {});
       } catch (err) {
         reject(new Error('Invalid JSON payload'));
       }
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
 }
 
@@ -137,4 +157,3 @@ export function serveStaticFile(
   });
   stream.pipe(res);
 }
-

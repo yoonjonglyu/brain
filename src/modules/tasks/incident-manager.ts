@@ -104,4 +104,3 @@ export class IncidentManager {
 
 export const incidentManager = new IncidentManager();
 export default incidentManager;
-

@@ -1,8 +1,13 @@
 // src/commands/gateway.ts
 // Gateway, Logs, Data & Harness² Slash Commands: /logs, /data, /harness2, /gate
 
-import PATHS from '../infra/paths';
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+import PATHS from '../infra/paths.js';
+import dataManager from '../infra/data-manager.js';
+import auditLogger from '../infra/audit-logger.js';
+import { proactiveSensor } from '../modules/tasks/index.js';
+import domainLib from '../core/memory/domain-library.js';
+import GateStore from '../gateway/gateStore.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const logsHandler: SlashCommandHandler = {
   name: 'logs',
@@ -10,12 +15,10 @@ export const logsHandler: SlashCommandHandler = {
   description: '로그 및 데이터 디렉토리 현황 조회 및 센서 진단 (/logs [stats|tail|errors|clean|sensor])',
   category: 'tools',
   async execute(args: string[]): Promise<CommandExecutionResult> {
-    const dataManager = require('../infra/data-manager').default || require('../infra/data-manager');
     const sub = (args[0] || 'stats').toLowerCase();
 
     if (sub === 'audit') {
       const count = parseInt(args[1], 10) || 20;
-      const auditLogger = require('../infra/audit-logger').default;
       const records = auditLogger.queryRecent(count);
       if (records.length === 0) {
         return {
@@ -81,7 +84,6 @@ export const logsHandler: SlashCommandHandler = {
     }
 
     if (sub === 'sensor' || sub === 'probe') {
-      const proactiveSensor = require('../modules/tasks').proactiveSensor || require('../modules/tasks');
       const anomalies = await proactiveSensor.probeAnomalies();
       if (anomalies.length === 0) {
         return {
@@ -122,7 +124,6 @@ export const harness2Handler: SlashCommandHandler = {
   category: 'system',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
-    const domainLib = require('../core/memory/domain-library');
 
     if (sub === 'domains' || sub === 'list') {
       const domains = Array.from(domainLib.cache.keys());
@@ -190,8 +191,6 @@ export const gateHandler: SlashCommandHandler = {
   description: '배포 게이트 및 게이트웨이 파이프라인 제어 (/gate [list|status <id>|delete <id>])',
   category: 'system',
   async execute(args: string[]): Promise<CommandExecutionResult> {
-    const GateStoreMod = require('../gateway/gateStore');
-    const GateStore = GateStoreMod.GateStore || GateStoreMod.default || GateStoreMod;
     const store = new GateStore({ dataDir: PATHS.gateway });
     try {
       const sub = (args[0] || 'list').toLowerCase();
@@ -247,4 +246,3 @@ export const gateHandler: SlashCommandHandler = {
     }
   },
 };
-

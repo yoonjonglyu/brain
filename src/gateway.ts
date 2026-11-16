@@ -4,28 +4,29 @@
 
 import path from 'path';
 import fs from 'fs';
-import runner from './core/engine/runner';
-import HarnessGateway from './gateway/index';
+import { isMainModule } from './infra/paths.js';
+import runner from './core/engine/runner.js';
+import HarnessGateway from './gateway/index.js';
 import {
   buildHitlPromptMessage,
   extractPlatformAndTarget,
   resolveGatewaySessionId,
   type GatewayPlatform,
   type GatewaySessionScope,
-} from './gateway/providers/types';
+} from './gateway/providers/types.js';
 import {
   downloadGatewayAttachment,
   extractAttachmentsFromMessage,
   formatAttachmentPromptContext,
-} from './gateway/media-handler';
-import { canApproveGate, canRunSlashCommand, resolveSenderRole } from './guards/rbac';
-import auditLogger from './infra/audit-logger';
-import config from './infra/config';
-import stateManager from './infra/state';
-import logger from './infra/log';
-import assistant from './modules/tasks';
-import PATHS from './infra/paths';
-import { resolveHistoryLimit } from './modules/character';
+} from './gateway/media-handler.js';
+import { canApproveGate, canRunSlashCommand, resolveSenderRole } from './guards/rbac.js';
+import auditLogger from './infra/audit-logger.js';
+import config from './infra/config/index.js';
+import stateManager from './infra/state/index.js';
+import logger from './infra/log/index.js';
+import assistant from './modules/tasks/index.js';
+import PATHS from './infra/paths.js';
+import { resolveHistoryLimit } from './modules/character/index.js';
 
 export function loadGatewaySession(
   msg: any,
@@ -397,7 +398,7 @@ export async function main(): Promise<void> {
   await keepAlive();
 }
 
-if (require.main === module) {
+if (isMainModule(import.meta.filename)) {
   main().catch((err) => {
     console.error('[Gateway Runner] Fatal error:', err);
     process.exit(1);
@@ -406,5 +407,3 @@ if (require.main === module) {
 
 const gatewayModule = { main, loadGatewaySession };
 export default gatewayModule;
-module.exports = gatewayModule;
-

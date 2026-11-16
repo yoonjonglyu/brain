@@ -1,40 +1,15 @@
 // src/core/intent/semantic-matcher.ts
 // Semantic Key-Value Matcher Engine with Deterministic Fast-Path & Autonomous LLM Learning
 
-import intentDictionary, { IntentDictionary } from './intent-dictionary';
-import logger from '../../infra/log';
+import intentDictionary, { IntentDictionary } from './intent-dictionary.js';
+import logger from '../../infra/log/index.js';
+import config from '../../infra/config/index.js';
+import { withTimeout, extractJsonObject } from '../../infra/async-utils.js';
 import type {
   DictionaryCategory,
   MatchResult,
   MultiMatchResult,
-} from './types';
-
-/**
- * 텍스트 또는 마크다운 코드 블록에서 안전하게 JSON을 추출합니다.
- */
-function extractJson<T = any>(rawText: string): T | null {
-  if (!rawText || typeof rawText !== 'string') return null;
-  const trimmed = rawText.trim();
-  try {
-    return JSON.parse(trimmed);
-  } catch (_) {}
-
-  const match = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
-  if (match) {
-    try {
-      return JSON.parse(match[1]);
-    } catch (_) {}
-  }
-
-  const first = trimmed.indexOf('{');
-  const last = trimmed.lastIndexOf('}');
-  if (first !== -1 && last > first) {
-    try {
-      return JSON.parse(trimmed.slice(first, last + 1));
-    } catch (_) {}
-  }
-  return null;
-}
+} from './types.js';
 
 export class SemanticMatcher {
   private dictionary: IntentDictionary;
@@ -156,16 +131,10 @@ export class SemanticMatcher {
     return fallbackFn ? fallbackFn() : [];
   }
 
-  /**
-   * LLM 단일 키-밸류 분류 요청
-   */
-  private async _classifyWithLlm(
-    category: string,
-    text: string
-  ): Promise<{ targetKey: string; keyword: string; confidence: number } | null> {
+  private async _callLlmJson<T>(systemPrompt: string, userPrompt: string): Promise<T | null> {
     let modelMgr: any = null;
     try {
-      const mod = require('../../models');
+      const mod = await import('../../models/index.js');
       modelMgr = mod.default || mod;
     } catch {
       return null;
@@ -175,6 +144,27 @@ export class SemanticMatcher {
       return null;
     }
 
+    const timeoutMs = config.get('intent.llmTimeoutMs', 2500);
+    const raw = await withTimeout(
+      modelMgr.generate(userPrompt, {
+        system: systemPrompt,
+        config: { temperature: 0.0 },
+      }),
+      timeoutMs,
+      null
+    );
+    if (!raw || typeof raw !== 'string') return null;
+
+    return extractJsonObject<T>(raw);
+  }
+
+  /**
+   * LLM 단일 키-밸류 분류 요청
+   */
+  private async _classifyWithLlm(
+    category: string,
+    text: string
+  ): Promise<{ targetKey: string; keyword: string; confidence: number } | null> {
     const knownKeys = this.dictionary.listKeys(category);
     const prompt =
       `You are the Brain Harness Semantic Intent & Key-Value Matcher.\n` +
@@ -189,16 +179,7 @@ export class SemanticMatcher {
       `Respond ONLY with a JSON object:\n` +
       `{"targetKey": "target_name", "keyword": "trigger_word_or_phrase", "confidence": 0.95}`;
 
-    const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500));
-    const genPromise = modelMgr.generate(prompt, {
-      system: 'You are a strict, ultra-compact JSON classification engine.',
-      config: { temperature: 0.0 },
-    });
-
-    const raw = await Promise.race([genPromise, timeoutPromise]);
-    if (!raw || typeof raw !== 'string') return null;
-
-    return extractJson(raw);
+    return this._callLlmJson('You are a strict, ultra-compact JSON classification engine.', prompt);
   }
 
   /**
@@ -208,18 +189,6 @@ export class SemanticMatcher {
     text: string,
     candidateSkills: string[]
   ): Promise<{ selectedSkills: string[]; triggerKeywords?: Record<string, string> } | null> {
-    let modelMgr: any = null;
-    try {
-      const mod = require('../../models');
-      modelMgr = mod.default || mod;
-    } catch {
-      return null;
-    }
-
-    if (!modelMgr || typeof modelMgr.generate !== 'function') {
-      return null;
-    }
-
     const prompt =
       `Select which tools/skills from the Candidate list are required to fulfill the User Query.\n` +
       `Candidates: [${candidateSkills.join(', ')}]\n` +
@@ -227,16 +196,7 @@ export class SemanticMatcher {
       `Respond ONLY with JSON:\n` +
       `{"selectedSkills": ["skill1", "skill2"], "triggerKeywords": {"skill1": "trigger_word"}}`;
 
-    const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500));
-    const genPromise = modelMgr.generate(prompt, {
-      system: 'You are a precise JSON tool selection engine.',
-      config: { temperature: 0.0 },
-    });
-
-    const raw = await Promise.race([genPromise, timeoutPromise]);
-    if (!raw || typeof raw !== 'string') return null;
-
-    return extractJson(raw);
+    return this._callLlmJson('You are a precise JSON tool selection engine.', prompt);
   }
 
   // ── 편의 헬퍼 메소드들 ────────────────────────────────────────
@@ -258,9 +218,5 @@ export class SemanticMatcher {
 }
 
 export const semanticMatcher = new SemanticMatcher();
-(semanticMatcher as any).default = semanticMatcher;
-(semanticMatcher as any).SemanticMatcher = SemanticMatcher;
 
 export default semanticMatcher;
-module.exports = semanticMatcher;
-

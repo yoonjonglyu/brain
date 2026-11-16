@@ -4,19 +4,19 @@
 import assert from 'assert';
 import fs from 'fs';
 import path from 'path';
-import { parseAgentXml, detectActionType, parseToolCall } from '../../src/protocol/parser';
-import { validate } from '../../src/protocol/validator';
-import { buildToolFeedbackXml } from '../../src/protocol/builder';
-import editorSkill from '../../src/agent-tools/editor';
-import cacheManager from '../../src/infra/cache';
-import configManager from '../../src/infra/config';
-import skillTool from '../../src/agent-tools/skill';
-import stateManager from '../../src/infra/state';
-import memoryTool from '../../src/agent-tools/memory';
-import contextRouter from '../../src/core/context/context-router';
-import promptBook from '../../src/prompts';
+import { parseAgentXml, detectActionType, parseToolCall } from '../../src/protocol/parser.js';
+import { validate } from '../../src/protocol/validator.js';
+import { buildToolFeedbackXml } from '../../src/protocol/builder.js';
+import editorSkill from '../../src/agent-tools/editor/index.js';
+import cacheManager from '../../src/infra/cache/index.js';
+import configManager from '../../src/infra/config/index.js';
+import skillTool from '../../src/agent-tools/skill/index.js';
+import stateManager from '../../src/infra/state/index.js';
+import memoryTool from '../../src/agent-tools/memory/index.js';
+import contextRouter from '../../src/core/context/context-router.js';
+import promptBook from '../../src/prompts/index.js';
 
-const PROJECT_ROOT = path.resolve(__dirname, '../..');
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 
 async function run() {
   console.log('🧪 [Test Suite] Starting Comprehensive Hermes Agent Architecture Verification...\n');

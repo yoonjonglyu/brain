@@ -1,24 +1,39 @@
 // harness/index.ts
 // Brain Harness — 프롬프트 조립 + 단일 모델 호출 + 1회 가드레일 체크
 
-import outputInterceptor from '../guards/output-interceptor';
-import promptBook from '../prompts';
-import logger from '../infra/log';
-import budgetManager from '../core/context/budget';
-import { buildHarnessInterceptionXml } from '../protocol/builder';
-import PATHS from '../infra/paths';
-import { readJson } from '../infra/fs-utils';
+import outputInterceptor from '../guards/output-interceptor.js';
+import promptBook from '../prompts/index.js';
+import logger from '../infra/log/index.js';
+import budgetManager from '../core/context/budget.js';
+import { buildHarnessInterceptionXml } from '../protocol/builder.js';
+import PATHS from '../infra/paths.js';
+import { readJson } from '../infra/fs-utils.js';
 import type { Session } from 'types';
-import modelManager from '../models';
-import { resolveModelCapabilities } from '../models/capabilities';
+import modelManager from '../models/index.js';
+import { resolveModelCapabilities } from '../models/capabilities.js';
+
+export type GuardrailErrorCategory = 'xml_format' | 'security';
+
+export function classifyGuardrailReason(reason: string = ''): GuardrailErrorCategory {
+  if (
+    reason.startsWith('Schema Violation:') ||
+    reason.startsWith('Format Error:') ||
+    reason.startsWith('Direction Violation:')
+  ) {
+    return 'xml_format';
+  }
+  return 'security';
+}
 
 export class HarnessGuardrailError extends Error {
   public feedbackXml: string;
+  public category: GuardrailErrorCategory;
 
-  constructor(reason: string, feedbackXml: string) {
+  constructor(reason: string, feedbackXml: string, category?: GuardrailErrorCategory) {
     super(reason);
     this.name = 'HarnessGuardrailError';
     this.feedbackXml = feedbackXml;
+    this.category = category || classifyGuardrailReason(reason);
   }
 }
 
@@ -53,7 +68,9 @@ export class Harness {
     // 1. Context Budget 검증 및 4단계 컴팩션 가동 (선택된 모델의 역량/ContextWindow 반영)
     const targetModelSettings = modelManager.getModelSettings ? modelManager.getModelSettings(modelOverride) : null;
     const targetLimit = targetModelSettings?.contextWindow || null;
-    options.modelCapabilities = resolveModelCapabilities(targetModelSettings || undefined);
+    options.modelCapabilities = modelManager.getModelCapabilities
+      ? modelManager.getModelCapabilities(modelOverride || undefined)
+      : resolveModelCapabilities(targetModelSettings || undefined, modelManager.modelDefaults);
     const budgetCheck = await budgetManager.enforceBudgetAsync(session, promptBook, roleId, templateId, userInput, options, targetLimit);
     const prompt = budgetCheck.prompt;
 
@@ -82,10 +99,4 @@ export class Harness {
 }
 
 const defaultHarness = new Harness();
-(defaultHarness as any).default = defaultHarness;
-(defaultHarness as any).Harness = Harness;
-(defaultHarness as any).HarnessGuardrailError = HarnessGuardrailError;
 export default defaultHarness;
-module.exports = defaultHarness;
-module.exports.HarnessGuardrailError = HarnessGuardrailError;
-

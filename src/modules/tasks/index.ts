@@ -1,16 +1,16 @@
 // src/modules/tasks/index.ts
 // Unified export facade for the 24/7 Autonomous Task Secretary & Scheduling Subsystem
 
-export * from './assistant';
-export { default as assistant, AssistantEngine } from './assistant';
-export { CronScheduler } from './cron-scheduler';
-export { TaskStore } from './task-store';
-export { TaskWorker } from './worker';
-export { BriefingManager } from './briefing';
-export { executeScriptTask } from './script-runner';
-export { formatHitlRequestMessage, dispatchDelivery } from './delivery';
-export { default as projectOrchestrator, ProjectOrchestrator } from './project-orchestrator';
-export { default as proactiveSensor, ProactiveSensorHub } from './proactive-sensor';
-export { default as incidentManager, IncidentManager } from './incident-manager';
-export { validateLifecycleSafety, LifecycleGuardError } from './lifecycle-guard';
-export { default } from './assistant';
+export * from './assistant.js';
+export { default as assistant, AssistantEngine } from './assistant.js';
+export { CronScheduler } from './cron-scheduler.js';
+export { TaskStore } from './task-store.js';
+export { TaskWorker } from './worker.js';
+export { BriefingManager } from './briefing.js';
+export { executeScriptTask } from './script-runner.js';
+export { formatHitlRequestMessage, dispatchDelivery } from './delivery.js';
+export { default as projectOrchestrator, ProjectOrchestrator } from './project-orchestrator.js';
+export { default as proactiveSensor, ProactiveSensorHub } from './proactive-sensor.js';
+export { default as incidentManager, IncidentManager } from './incident-manager.js';
+export { validateLifecycleSafety, LifecycleGuardError } from './lifecycle-guard.js';
+export { default } from './assistant.js';

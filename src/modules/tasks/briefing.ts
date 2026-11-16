@@ -2,8 +2,8 @@
 // Assistant Task Briefing & Periodic Digest Manager
 
 import { randomUUID as uuidv4 } from 'crypto';
-import type { TaskStore } from './task-store';
-import type { BriefingItem, TaskStatus } from './types';
+import type { TaskStore } from './task-store.js';
+import type { BriefingItem, TaskStatus } from './types.js';
 
 export interface CreateBriefingOptions {
   taskId: string;
@@ -41,4 +41,3 @@ export class BriefingManager {
     return store.getBriefings(limit);
   }
 }
-

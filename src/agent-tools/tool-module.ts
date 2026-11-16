@@ -1,18 +1,20 @@
 // src/agent-tools/tool-module.ts
 // Enterprise Tool Module & Contract Definitions
 
-import type { ToolContract, ToolFunctionMetadata } from '../kernel/contracts/tool';
+import type { ToolContract, ToolInvocationMode } from '../kernel/contracts/tool.js';
 
 export interface SkillManifest {
   name?: string;
   description?: string;
   category?: string;
   version?: string;
+  invocationMode?: ToolInvocationMode;
   functions?: Array<{
     name: string;
     description?: string;
     tier?: number;
     riskTier?: number;
+    invocationMode?: ToolInvocationMode;
     parameters?: Record<string, any>;
     [key: string]: any;
   }>;
@@ -27,6 +29,7 @@ export interface ToolModule {
   manifest: SkillManifest;
   execute: any;
   aliases?: string[];
+  invocationMode?: ToolInvocationMode;
   /**
    * 도구 고유의 인자 별칭 규칙.
    * 함수별 별칭: { fetchUrlContentAsync: { url: ['targetUrl', 'link'] } }
@@ -38,6 +41,6 @@ export interface ToolModule {
 export interface RegisteredTool extends SkillManifest {
   execute: any;
   argAliases?: Record<string, ArgAliasMap | string[]>;
+  invocationMode?: ToolInvocationMode;
   contract?: ToolContract;
 }
-

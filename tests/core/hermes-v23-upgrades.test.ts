@@ -9,13 +9,13 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import { execFileSync } from 'child_process';
-import { CheckpointManager } from '../../src/core/checkpoints/checkpoint-manager';
-import { rewindHandler } from '../../src/commands/session';
-import * as clarifyTool from '../../src/agent-tools/clarify';
-import { defaultWorktreeManager, WorktreeManager } from '../../src/core/sandbox/worktree';
-import skillRegistry from '../../src/agent-tools';
-import stateManager from '../../src/infra/state';
-import type { Session } from '../../types';
+import { CheckpointManager } from '../../src/core/checkpoints/checkpoint-manager.js';
+import { rewindHandler } from '../../src/commands/session.js';
+import * as clarifyTool from '../../src/agent-tools/clarify/index.js';
+import { defaultWorktreeManager, WorktreeManager } from '../../src/core/sandbox/worktree.js';
+import skillRegistry from '../../src/agent-tools/index.js';
+import stateManager from '../../src/infra/state/index.js';
+import type { Session } from 'types';
 
 console.log('🧪 [Test Suite] Starting Hermes v0.22/v0.23 Architectural Upgrades Verification...\n');
 
@@ -224,7 +224,7 @@ async function testPriority3SubagentWorktreeIsolation() {
 }
 
 async function run() {
-  const root = path.resolve(__dirname, '../..');
+  const root = path.resolve(import.meta.dirname, '../..');
   try {
     await testPriority1CheckpointsAndRewind();
     await testPriority2ClarificationTool();

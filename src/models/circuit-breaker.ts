@@ -1,8 +1,8 @@
 // src/models/circuit-breaker.ts
 // Single Responsibility: Circuit Breaker for Model Availability & Fault Isolation
 
-import logger from '../infra/log';
-import configManager from '../infra/config';
+import logger from '../infra/log/index.js';
+import configManager from '../infra/config/index.js';
 
 export interface CircuitBreakerConfig {
   maxFailures?: number;
@@ -78,4 +78,3 @@ export class CircuitBreaker {
 
 export const defaultCircuitBreaker = new CircuitBreaker();
 export default defaultCircuitBreaker;
-

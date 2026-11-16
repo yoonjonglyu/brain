@@ -3,8 +3,8 @@
 
 import fs from 'fs';
 import path from 'path';
-import logger from '../../infra/log';
-import PATHS from '../../infra/paths';
+import logger from '../../infra/log/index.js';
+import PATHS from '../../infra/paths.js';
 import type { AgentProfile, Session } from 'types';
 
 export const ROLE_ALIASES: Record<string, string> = {};
@@ -264,6 +264,4 @@ export class ProfileOrchestrator {
 }
 
 const orchestrator = new ProfileOrchestrator();
-(orchestrator as any).default = orchestrator;
 export default orchestrator;
-module.exports = orchestrator;

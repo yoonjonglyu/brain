@@ -1,7 +1,7 @@
 // src/guards/rbac.ts
 // Gateway Sender Role-Based Access Control (Admin / Operator / Viewer)
 
-import { normalizeAllowedIds, type GatewayPlatform } from '../gateway/providers/types';
+import { normalizeAllowedIds, type GatewayPlatform } from '../gateway/providers/types.js';
 
 export type GatewayRole = 'admin' | 'operator' | 'viewer';
 

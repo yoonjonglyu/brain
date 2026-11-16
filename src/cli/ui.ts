@@ -290,5 +290,3 @@ export class ModernUI {
 
 const defaultUI = new ModernUI();
 export default defaultUI;
-module.exports = defaultUI;
-

@@ -3,22 +3,22 @@
 
 import http from 'http';
 import url from 'url';
-import { TenantStore } from './tenant/tenant-store';
-import { AuthMiddleware } from './tenant/auth-middleware';
-import { JobQueue } from './queue/job-queue';
-import { JobWorkerPool } from './queue/job-worker';
-import { AgentTracer } from './telemetry/tracer';
-import { AgentWebSocketGateway } from './websocket/native-ws';
-import { AgentBackendRouter } from './backend-router';
+import { TenantStore } from './tenant/tenant-store.js';
+import { AuthMiddleware } from './tenant/auth-middleware.js';
+import { JobQueue } from './queue/job-queue.js';
+import { JobWorkerPool } from './queue/job-worker.js';
+import { AgentTracer } from './telemetry/tracer.js';
+import { AgentWebSocketGateway } from './websocket/native-ws.js';
+import { AgentBackendRouter } from './backend-router.js';
 
-export * from './types';
-export * from './tenant/tenant-store';
-export * from './tenant/auth-middleware';
-export * from './queue/job-queue';
-export * from './queue/job-worker';
-export * from './telemetry/tracer';
-export * from './websocket/native-ws';
-export * from './backend-router';
+export * from './types.js';
+export * from './tenant/tenant-store.js';
+export * from './tenant/auth-middleware.js';
+export * from './queue/job-queue.js';
+export * from './queue/job-worker.js';
+export * from './telemetry/tracer.js';
+export * from './websocket/native-ws.js';
+export * from './backend-router.js';
 
 export class AgentBackend {
   private static instance: AgentBackend | null = null;
@@ -85,4 +85,3 @@ export class AgentBackend {
 
 export const agentBackend = AgentBackend.getInstance();
 export default agentBackend;
-

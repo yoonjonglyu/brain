@@ -3,12 +3,12 @@
 
 import fs from 'fs';
 import path from 'path';
-import PATHS from '../../infra/paths';
-import logger from '../../infra/log';
-import { PACKAGE_VERSION } from '../../infra/version';
-import { registerToolModule } from '../../agent-tools';
-import { HttpMcpTransport, StdioMcpTransport } from './mcp-transport';
-import type { McpConfigFile, McpServerConfig, McpToolSchema, McpTransport } from './mcp-types';
+import PATHS from '../../infra/paths.js';
+import logger from '../../infra/log/index.js';
+import { PACKAGE_VERSION } from '../../infra/version.js';
+import { registerToolModule, unregisterToolModule } from '../../agent-tools/index.js';
+import { HttpMcpTransport, StdioMcpTransport } from './mcp-transport.js';
+import type { McpConfigFile, McpServerConfig, McpToolSchema, McpTransport } from './mcp-types.js';
 
 const DESTRUCTIVE_TOOL_RE = /delete|remove|drop|destroy|write|create|update|push|exec|run|shell/i;
 
@@ -120,21 +120,27 @@ export class McpClientManager {
         return res;
       };
 
-      const props = t.inputSchema?.properties || {};
-      const parameters: Record<string, any> = {};
-      for (const [k, v] of Object.entries(props)) {
-        parameters[k] = {
+      const rawProps = t.inputSchema?.properties || {};
+      const properties: Record<string, any> = {};
+      for (const [k, v] of Object.entries(rawProps)) {
+        properties[k] = {
+          ...(typeof v === 'object' && v !== null ? (v as Record<string, any>) : {}),
           type: (v as any)?.type || 'string',
           description: (v as any)?.description || '',
-          required: Array.isArray(t.inputSchema?.required) && t.inputSchema!.required.includes(k),
         };
       }
+      const required = Array.isArray(t.inputSchema?.required) ? [...t.inputSchema.required] : [];
 
       return {
         name: t.name,
         description: `[MCP:${serverName}] ${t.description || t.name}`,
         riskTier: inferMcpToolTier(t.name, cfg.defaultTier ?? 2),
-        parameters,
+        invocationMode: 'object' as const,
+        parameters: {
+          type: t.inputSchema?.type || 'object',
+          properties,
+          ...(required.length > 0 ? { required } : {}),
+        },
       };
     });
 
@@ -144,9 +150,11 @@ export class McpClientManager {
         name: moduleName,
         version: '1.0.0',
         description: `Connected MCP server: ${serverName}`,
+        invocationMode: 'object',
         functions: manifestFunctions,
       } as any,
       execute: executeMap,
+      invocationMode: 'object',
     });
   }
 
@@ -202,6 +210,8 @@ export class McpClientManager {
 
   public async disconnectServer(name: string): Promise<void> {
     const existing = this.connections.get(name);
+    const moduleName = `mcp_${name.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+    unregisterToolModule(moduleName);
     if (existing) {
       await existing.transport.close();
       this.connections.delete(name);

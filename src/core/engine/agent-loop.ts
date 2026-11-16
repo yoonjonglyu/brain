@@ -1,21 +1,23 @@
 // src/core/engine/agent-loop.ts
 // Single Responsibility: Agent Reasoning -> Action -> Observation Loop Controller
 
-import logger from '../../infra/log';
-import harness, { HarnessGuardrailError } from '../../harness';
-import cacheManager from '../../infra/cache';
-import contextManager from '../context/context';
-import modelManager from '../../models';
-import { validate } from '../../protocol/validator';
-import { detectActionType } from '../../protocol/parser';
-import { buildCorrectionPromptXml } from '../../protocol/builder';
-import outputInterceptor, { isSafetyRefusal, generateCharacterSoftLanding } from '../../guards/output-interceptor';
-import responseDispatcher from './response-dispatcher';
-import configManager from '../../infra/config';
+import logger from '../../infra/log/index.js';
+import harness, { HarnessGuardrailError } from '../../harness/index.js';
+import cacheManager from '../../infra/cache/index.js';
+import contextManager from '../context/context.js';
+import modelManager from '../../models/index.js';
+import { validate } from '../../protocol/validator.js';
+import { detectActionType } from '../../protocol/parser.js';
+import { buildCorrectionPromptXml } from '../../protocol/builder.js';
+import outputInterceptor, { isSafetyRefusal, generateCharacterSoftLanding } from '../../guards/output-interceptor.js';
+import responseDispatcher from './response-dispatcher.js';
+import configManager from '../../infra/config/index.js';
 import type { Session, ExecutionStats, EngineResult } from 'types';
-import type { ProgressCallback, StepContext } from './types';
+import type { ProgressCallback, StepContext } from './types.js';
 
 const DEFAULT_MAX_ITERATIONS = 20;
+const DEFAULT_MAX_SECURITY_BREACHES = 2;
+const DEFAULT_MAX_XML_RETRIES = 5;
 
 export class AgentLoop {
   private static instance: AgentLoop | null = null;
@@ -25,6 +27,38 @@ export class AgentLoop {
       AgentLoop.instance = new AgentLoop();
     }
     return AgentLoop.instance;
+  }
+
+  private _buildLoopBreakerResult(
+    category: 'security' | 'xml_format',
+    attempts: number,
+    maxAllowed: number,
+    reason: string,
+    stats: ExecutionStats,
+    history: any[],
+    onProgress: ProgressCallback | null
+  ): EngineResult {
+    const label = category === 'xml_format'
+      ? `XML format/schema failure (${attempts}/${maxAllowed}x): ${reason}`
+      : `Repeated guardrail breach (${attempts}/${maxAllowed}x): ${reason}`;
+    logger.warn(`[Engine] LoopBreaker triggered: ${label}`);
+    if (onProgress) {
+      onProgress({
+        type: 'error',
+        message: `Loop breaker triggered: ${label}`,
+      });
+    }
+
+    const output = category === 'xml_format'
+      ? `⚠️ [XML 포맷 오류 루프 중단]\n유효한 XML 프로토콜 응답 생성에 연속 ${attempts}회(최대 허용 ${maxAllowed}회) 실패하여 실행이 중단되었습니다.\n\n• 마지막 오류: ${reason}\n• 권장 조치: 모델 컨텍스트를 정리하거나 다른 모델(/model)로 전환해 다시 시도해 주십시오.`
+      : `⚠️ [보안 가드레일 루프 중단]\n동일하거나 유사한 보안 정책 위반이 연속(${attempts}회) 발생하여 무한 피드백 루프 방지를 위해 실행이 중단되었습니다.\n\n• 차단 사유: ${reason}\n• 권장 조치: 시크릿 파일(.env 등) 직접 조회를 중단하고, 허용된 안전한 방식(예: memory.recallDomainGuidanceAsync('cron')의 자동 주입 원칙 또는 도구 파라미터)을 이용해 주십시오.`;
+
+    return {
+      output,
+      stats,
+      history,
+      isLoopBreaker: true,
+    };
   }
 
   async runStep(
@@ -42,14 +76,17 @@ export class AgentLoop {
       truncateForHistory: (text: string, maxLen?: number) => string;
     }
   ): Promise<EngineResult> {
-    const configuredMax = (configManager as any)?.get ? (configManager as any).get('harness.maxIterations', DEFAULT_MAX_ITERATIONS) : DEFAULT_MAX_ITERATIONS;
-    const maxIterations = (session.context?.runtime as any)?.maxIterations || configuredMax || DEFAULT_MAX_ITERATIONS;
+    const cfgGet = (configManager as any)?.get ? (k: string, d: any) => (configManager as any).get(k, d) : (_k: string, d: any) => d;
+    const maxIterations = (session.context?.runtime as any)?.maxIterations || cfgGet('harness.maxIterations', DEFAULT_MAX_ITERATIONS);
+    const maxSecurityBreaches = cfgGet('harness.maxGuardrailBreaches', DEFAULT_MAX_SECURITY_BREACHES);
+    const maxXmlRetries = cfgGet('harness.maxXmlRetries', DEFAULT_MAX_XML_RETRIES);
+
     let iteration = startIteration;
     let currentInput = input;
     const currentHistory = [...history];
     const toolGuardrailTracker = { lastSignature: '', failureStreak: 0, pollingCount: 0 };
-    let lastGuardrailReason: string | null = null;
-    let consecutiveGuardrailBreaches = 0;
+    let consecutiveSecurityBreaches = 0;
+    let consecutiveXmlFailures = 0;
 
     while (iteration < maxIterations) {
       const templateId = iteration === 0 ? session.context.template : '';
@@ -57,9 +94,10 @@ export class AgentLoop {
       // [Stuck-Loop Escalator] 도구 실패 발생 시 해당 턴 상위 모델로 에스컬레이션
       let activeStepModel = modelOverride;
       if (toolGuardrailTracker.failureStreak >= 1 && !activeStepModel) {
-        const fallbackEscalator = modelManager.defaultModelId || 'gemma-4-26b';
+        const fallbackEscalator = modelManager.defaultModelId || cfgGet('default.model', '') || null;
         const escalatorModel = modelManager.getStageModel ? modelManager.getStageModel('verifier') : fallbackEscalator;
-        if (escalatorModel && escalatorModel !== activeStepModel) {
+        const baselineModel = modelManager.activeModelId || modelManager.defaultModelId;
+        if (escalatorModel && escalatorModel !== baselineModel) {
           logger.info(`[Engine] Stuck-Loop Escalation: Tool failure detected (streak=${toolGuardrailTracker.failureStreak}). Escalating turn ${iteration + 1} to [${escalatorModel}]`);
           activeStepModel = escalatorModel;
         }
@@ -88,32 +126,39 @@ export class AgentLoop {
             iteration,
           },
         );
-        // Reset guardrail breach tracker on successful harness execution
-        consecutiveGuardrailBreaches = 0;
-        lastGuardrailReason = null;
+        // Reset security breach tracker on successful harness execution
+        consecutiveSecurityBreaches = 0;
       } catch (err: any) {
         if (err instanceof HarnessGuardrailError) {
-          logger.warn(`[Engine] Guardrail violation caught (iter ${iteration}): ${err.message}`);
-          consecutiveGuardrailBreaches++;
-
-          // 동일/유사 가드레일 위반이 연속 2회 이상 발생하면 무한 피드백 루프 방지를 위해 조기 중단
-          if (consecutiveGuardrailBreaches >= 2) {
-            logger.warn(`[Engine] LoopBreaker triggered: Repeated guardrail violation (${consecutiveGuardrailBreaches}x): ${err.message}`);
-            if (onProgress) {
-              onProgress({
-                type: 'error',
-                message: `Loop breaker triggered: Repeated guardrail breach (${consecutiveGuardrailBreaches}x): ${err.message}`,
-              });
+          logger.warn(`[Engine] Guardrail violation caught (iter ${iteration}, category=${err.category}): ${err.message}`);
+          if (err.category === 'xml_format') {
+            consecutiveXmlFailures++;
+            if (consecutiveXmlFailures >= maxXmlRetries) {
+              return this._buildLoopBreakerResult(
+                'xml_format',
+                consecutiveXmlFailures,
+                maxXmlRetries,
+                err.message,
+                stats,
+                currentHistory,
+                onProgress
+              );
             }
-            return {
-              output: `⚠️ [보안 가드레일 루프 중단]\n동일하거나 유사한 보안 정책 위반이 연속(${consecutiveGuardrailBreaches}회) 발생하여 무한 피드백 루프 방지를 위해 실행이 중단되었습니다.\n\n• 차단 사유: ${err.message}\n• 권장 조치: 시크릿 파일(.env 등) 직접 조회를 중단하고, 허용된 안전한 방식(예: memory.recallDomainGuidanceAsync('cron')의 자동 주입 원칙 또는 도구 파라미터)을 이용해 주십시오.`,
-              stats,
-              history: currentHistory,
-              isLoopBreaker: true,
-            };
+          } else {
+            consecutiveSecurityBreaches++;
+            if (consecutiveSecurityBreaches >= maxSecurityBreaches) {
+              return this._buildLoopBreakerResult(
+                'security',
+                consecutiveSecurityBreaches,
+                maxSecurityBreaches,
+                err.message,
+                stats,
+                currentHistory,
+                onProgress
+              );
+            }
           }
 
-          lastGuardrailReason = err.message;
           currentInput = err.feedbackXml;
           iteration++;
           continue;
@@ -153,11 +198,25 @@ export class AgentLoop {
       cacheManager.updateCacheFromOutput(session, rawOutput);
       const validation = validate(rawOutput);
       if (!validation.success) {
-        logger.warn(`[Engine] Validation failed (iter ${iteration}): ${validation.error?.message}`);
+        const valMsg = validation.error?.message || 'XML Validation failed';
+        logger.warn(`[Engine] Validation failed (iter ${iteration}): ${valMsg}`);
+        consecutiveXmlFailures++;
+        if (consecutiveXmlFailures >= maxXmlRetries) {
+          return this._buildLoopBreakerResult(
+            'xml_format',
+            consecutiveXmlFailures,
+            maxXmlRetries,
+            valMsg,
+            stats,
+            currentHistory,
+            onProgress
+          );
+        }
         currentInput = buildCorrectionPromptXml(validation.error || 'XML Validation failed');
         iteration++;
         continue;
       }
+      consecutiveXmlFailures = 0;
 
       const parsed: any = validation.data || {};
       const actionType = detectActionType(rawOutput);

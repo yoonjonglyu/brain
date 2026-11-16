@@ -2,8 +2,8 @@
 // Interactive CLI Onboarding & .env Setup Wizard (brain init / brain env wizard)
 
 import readline from 'readline';
-import config from '../infra/config';
-import modelManager from '../models';
+import config from '../infra/config/index.js';
+import modelManager from '../models/index.js';
 
 function askQuestion(rl: readline.Interface, prompt: string): Promise<string> {
   return new Promise((resolve) => {

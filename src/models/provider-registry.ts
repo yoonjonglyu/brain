@@ -1,11 +1,11 @@
 // src/models/provider-registry.ts
 // Enterprise Model Provider Service Provider Interface (SPI) & Static Registry
 
-import { Registry } from '../kernel/registry';
-import GoogleProviderMod from './providers/google';
-import NvidiaProviderMod from './providers/nvidia';
-import OpenAIProviderMod from './providers/openai';
-import AnthropicProviderMod from './providers/anthropic';
+import { Registry } from '../kernel/registry.js';
+import GoogleProviderMod from './providers/google.js';
+import NvidiaProviderMod from './providers/nvidia.js';
+import OpenAIProviderMod from './providers/openai.js';
+import AnthropicProviderMod from './providers/anthropic.js';
 
 const GoogleProvider = (GoogleProviderMod as any).default || (GoogleProviderMod as any).GoogleProvider || GoogleProviderMod;
 const NvidiaProvider = (NvidiaProviderMod as any).default || (NvidiaProviderMod as any).NvidiaProvider || NvidiaProviderMod;

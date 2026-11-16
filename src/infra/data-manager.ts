@@ -4,9 +4,9 @@
 
 import fs from 'fs';
 import path from 'path';
-import PATHS from './paths';
-import logger, { LogEntry } from './log';
-import { createSqliteDatabase, safeCloseDatabase } from './sqlite';
+import PATHS from './paths.js';
+import logger, { LogEntry } from './log/index.js';
+import { createSqliteDatabase, safeCloseDatabase } from './sqlite.js';
 
 export interface StorageDirectoryStats {
   path: string;
@@ -337,8 +337,5 @@ export class DataManager {
 }
 
 const defaultDataManager = new DataManager();
-(defaultDataManager as any).default = defaultDataManager;
-(defaultDataManager as any).DataManager = DataManager;
 (defaultDataManager as any).formatBytes = formatBytes;
 export default defaultDataManager;
-module.exports = defaultDataManager;

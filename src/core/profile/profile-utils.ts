@@ -46,4 +46,3 @@ export function calculateRelationshipTier(affinity: number): RelationshipTier {
   }
   return { level: 1, title: '서먹한 사이' };
 }
-

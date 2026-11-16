@@ -1,6 +1,11 @@
 // src/gateway/providers/types.ts
 // 멀티 게이트웨이 프로바이더 공통 규격, 세션 ID 리졸버, 메시지 청킹 유틸
 
+import { createRequire } from 'module';
+import { formatHitlRequestMessage } from '../../modules/tasks/assistant.js';
+
+const _cjsRequire = createRequire(import.meta.url);
+
 export type GatewayPlatform = 'telegram' | 'slack' | 'discord';
 export type GatewaySessionScope = 'channel' | 'thread';
 
@@ -151,8 +156,6 @@ export function buildHitlPromptMessage(
   contextLabel: string = 'Interactive Session'
 ): string {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { formatHitlRequestMessage } = require('../../modules/tasks/assistant');
     if (typeof formatHitlRequestMessage === 'function') {
       return formatHitlRequestMessage(contextLabel, interruptId, interruptPayload);
     }
@@ -175,8 +178,7 @@ export function createRuntimeWebSocket(
     return new WsCtor(url);
   }
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const wsPkg = require('ws');
+    const wsPkg = _cjsRequire('ws');
     const Ctor = wsPkg.WebSocket || wsPkg.default || wsPkg;
     return new Ctor(url);
   } catch {

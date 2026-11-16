@@ -1,8 +1,11 @@
 // src/commands/skill.ts
 // Skill & Tool Ecosystem Slash Commands: /skills, /skill-install, /skill-uninstall
 
-import FlagParser from '../core/utils/flag-parser';
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+import FlagParser from '../core/utils/flag-parser.js';
+import skillLoader from '../core/skills/skill-loader.js';
+import skillInstaller from '../core/skills/skill-installer.js';
+import skillbook from '../agent-tools/index.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const skillsHandler: SlashCommandHandler = {
   name: 'skills',
@@ -11,8 +14,6 @@ export const skillsHandler: SlashCommandHandler = {
   category: 'tools',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const rawCmd = (ctx.rawInput.trim().split(/\s+/)[0] || '').toLowerCase();
-    const skillLoader = require('../core/skills/skill-loader');
-    const skillInstaller = require('../core/skills/skill-installer');
     const session = ctx.session;
 
     if (rawCmd === '/skill-install' || (rawCmd === '/skills' && args[0]?.toLowerCase() === 'install')) {
@@ -51,7 +52,7 @@ export const skillsHandler: SlashCommandHandler = {
 
       try {
         const res = await skillInstaller.install(source, { scope: scope as any, name: customName });
-        const tools = res.metadata.tools?.length > 0 ? `\n• 필요 도구: [${res.metadata.tools.join(', ')}]` : '';
+        const tools = res.metadata?.tools && res.metadata.tools.length > 0 ? `\n• 필요 도구: [${res.metadata.tools.join(', ')}]` : '';
         return {
           output: `🎉 [스킬 설치 완료 / Skill Installed] Skill '${res.skillName}' installed successfully!\n` +
             `• Version: ${res.metadata.version || '1.0.0'}\n` +
@@ -99,7 +100,6 @@ export const skillsHandler: SlashCommandHandler = {
       return `  • 📦 ${s.name} (v${s.version}): ${s.description}${tools}`;
     }).join('\n');
 
-    const skillbook = require('../agent-tools');
     const coreTools = skillbook.listSkills ? skillbook.listSkills() : [];
     const activeSkills = session.context?.skills || [];
     const toolList = coreTools.map((s: any) => {
@@ -124,4 +124,3 @@ export const skillsHandler: SlashCommandHandler = {
     };
   },
 };
-

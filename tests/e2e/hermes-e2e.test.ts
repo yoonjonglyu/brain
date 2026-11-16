@@ -1,18 +1,18 @@
 // scripts/test_hermes_e2e.js
 // Comprehensive End-to-End (E2E) Real Execution Test Suite for Brain & Hermes Agent Architecture
 
-'use strict';
-const assert = require('assert');
-const path = require('path');
-const fs = require('fs');
-const http = require('http');
-const runner = require('../../src/core/engine/runner');
-const assistant = require('../../src/modules/tasks/assistant');
-const BrainServer = require('../../src/server/server');
-const editorSkill = require('../../src/agent-tools/editor');
-const { parseAgentXml, detectActionType } = require('../../src/protocol/parser');
-const { buildToolFeedbackXml } = require('../../src/protocol/builder');
-const stateManager = require('../../src/infra/state');
+import assert from 'assert';
+import path from 'path';
+import fs from 'fs';
+import http from 'http';
+import runner from '../../src/core/engine/runner.js';
+import assistant from '../../src/modules/tasks/assistant.js';
+import BrainServer from '../../src/server/server.js';
+import editorSkill from '../../src/agent-tools/editor/index.js';
+import { parseAgentXml, detectActionType } from '../../src/protocol/parser.js';
+import { buildToolFeedbackXml } from '../../src/protocol/builder.js';
+import stateManager from '../../src/infra/state/index.js';
+import modelManager from '../../src/models/index.js';
 
 function fetchJson(url: string, options: any = {}): Promise<any> {
   return new Promise((resolve, reject) => {
@@ -44,8 +44,6 @@ function fetchJson(url: string, options: any = {}): Promise<any> {
     req.end();
   });
 }
-
-const modelManager = require('../../src/models');
 
 // E2E Fast Provider: 외부 무료 티어 429 쿼터에 영향받지 않는 초고속 결정론적 에이전트 프로바이더
 class FastE2EProvider {
@@ -84,12 +82,12 @@ async function runE2ETests() {
     blender: 'mock-fast-e2e',
   };
 
-  const testDir = path.join(__dirname, '../..', 'data', 'test_e2e');
+  const testDir = path.join(import.meta.dirname, '../..', 'data', 'test_e2e');
   if (fs.existsSync(testDir)) fs.rmSync(testDir, { recursive: true, force: true });
   fs.mkdirSync(testDir, { recursive: true });
 
   const targetCodeFile = path.join(testDir, 'calculator.js');
-  const relPath = path.relative(path.resolve(__dirname, '../..'), targetCodeFile);
+  const relPath = path.relative(path.resolve(import.meta.dirname, '../..'), targetCodeFile);
 
   try {
     // ══════════════════════════════════════════════════════════════════════════
@@ -109,7 +107,7 @@ async function runE2ETests() {
       '    return a + b;',
       '}',
       '',
-      'module.exports = { add, multiply };',
+      'export { add, multiply };',
     ].join('\r\n');
     fs.writeFileSync(targetCodeFile, buggyCode, 'utf8');
 
@@ -125,7 +123,7 @@ async function runE2ETests() {
 
     // 1-C: REPL 스니펫 실행으로 실제 런타임 결과 검증
     const testSnippet = `
-      const { add, multiply } = require('./${relPath.replace(/\\/g, '/')}');
+      import { add, multiply } from './${relPath.replace(/\\/g, '/')}';
       const sum = add(3, 7);
       const product = multiply(3, 7);
       console.log(JSON.stringify({ sum, product }));

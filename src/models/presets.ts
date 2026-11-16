@@ -11,11 +11,17 @@ export interface ModelPreset {
   contextWindow: number;
   apiKeyProvider: string | null;
   apiKeyEnv: string;
+  isLocal?: boolean;
   capabilities?: {
     capacityClass?: 'compact' | 'standard' | 'flagship';
     supportsSystemInstruction?: boolean;
     tpmLimit?: number;
     timeoutMs?: number;
+    maxRetries?: number;
+  };
+  pricing?: {
+    inputPer1M: number;
+    outputPer1M: number;
   };
 }
 
@@ -41,6 +47,14 @@ export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
     contextWindow: 262144,
     apiKeyProvider: 'gemini',
     apiKeyEnv: 'GEMINI_API_KEY',
+    capabilities: {
+      capacityClass: 'compact',
+      supportsSystemInstruction: false,
+      tpmLimit: 16000,
+      timeoutMs: 45000,
+      maxRetries: 1,
+    },
+    pricing: { inputPer1M: 0.03, outputPer1M: 0.08 },
   },
   {
     id: 'gemma-4-31b',
@@ -52,6 +66,14 @@ export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
     contextWindow: 262144,
     apiKeyProvider: 'gemini',
     apiKeyEnv: 'GEMINI_API_KEY',
+    capabilities: {
+      capacityClass: 'compact',
+      supportsSystemInstruction: false,
+      tpmLimit: 16000,
+      timeoutMs: 45000,
+      maxRetries: 1,
+    },
+    pricing: { inputPer1M: 0.04, outputPer1M: 0.1 },
   },
   {
     id: 'gemini-4-argon',
@@ -63,6 +85,7 @@ export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
     contextWindow: 1048576,
     apiKeyProvider: 'gemini',
     apiKeyEnv: 'GEMINI_API_KEY',
+    pricing: { inputPer1M: 2.5, outputPer1M: 10 },
   },
   {
     id: 'gemini-3.8-flash',
@@ -74,6 +97,7 @@ export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
     contextWindow: 1048576,
     apiKeyProvider: 'gemini',
     apiKeyEnv: 'GEMINI_API_KEY',
+    pricing: { inputPer1M: 0.1, outputPer1M: 0.4 },
   },
   {
     id: 'openrouter/claude-sonnet-5.5',
@@ -85,6 +109,7 @@ export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
     contextWindow: 1000000,
     apiKeyProvider: 'openrouter',
     apiKeyEnv: 'OPENROUTER_API_KEY',
+    pricing: { inputPer1M: 2, outputPer1M: 10 },
   },
   {
     id: 'gpt-6-astra',
@@ -96,6 +121,7 @@ export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
     contextWindow: 256000,
     apiKeyProvider: 'openai',
     apiKeyEnv: 'OPENAI_API_KEY',
+    pricing: { inputPer1M: 2.5, outputPer1M: 10 },
   },
   {
     id: 'ollama/gemma4',
@@ -107,6 +133,8 @@ export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
     contextWindow: 65536,
     apiKeyProvider: null,
     apiKeyEnv: 'None (Local)',
+    isLocal: true,
+    pricing: { inputPer1M: 0, outputPer1M: 0 },
   },
 ];
 

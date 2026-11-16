@@ -4,9 +4,9 @@
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';
-import skills from '../../src/agent-tools';
+import skills from '../../src/agent-tools/index.js';
 
-const PROJECT_ROOT = path.resolve(__dirname, '../..');
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 
 async function runSkillsTestSuite() {
   console.log('🧪 [Test Suite] Starting Comprehensive Skills Verification (Harness2 & Hermes)\n');

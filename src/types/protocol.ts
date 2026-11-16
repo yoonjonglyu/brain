@@ -26,4 +26,3 @@ export interface EngineResult {
   isSafetyRefusal?: boolean;
   [key: string]: any;
 }
-

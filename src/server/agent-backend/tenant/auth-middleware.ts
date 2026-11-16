@@ -3,8 +3,8 @@
 
 import type http from 'http';
 import url from 'url';
-import { TenantStore } from './tenant-store';
-import type { TenantContext } from '../types';
+import { TenantStore } from './tenant-store.js';
+import type { TenantContext } from '../types.js';
 
 export class AuthMiddleware {
   private tenantStore: TenantStore;
@@ -99,4 +99,3 @@ export class AuthMiddleware {
 }
 
 export default AuthMiddleware;
-

@@ -1,10 +1,12 @@
 // src/commands/system.ts
 // System & Configuration Slash Commands: /setup, /config, /clear, /help
 
-import config from '../infra/config';
-import modelManager from '../models';
-import contextManager from '../core/context/context';
-import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types';
+import config from '../infra/config/index.js';
+import modelManager from '../models/index.js';
+import contextManager from '../core/context/context.js';
+import stateManager from '../infra/state/index.js';
+import { verifyGatewayConnection } from '../cli/gateway-wizard.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const setupHandler: SlashCommandHandler = {
   name: 'setup',
@@ -178,7 +180,6 @@ export const setupHandler: SlashCommandHandler = {
 
       const subArg = (args[1] || '').toLowerCase();
       if (subArg === 'test' || subArg === 'verify') {
-        const { verifyGatewayConnection } = require('../cli/gateway-wizard');
         lines.push('', '🔎 live 연결 검증 결과:');
         for (const p of ['telegram', 'slack', 'discord'] as const) {
           const res = await verifyGatewayConnection(p);
@@ -461,8 +462,6 @@ export const initHandler: SlashCommandHandler = {
   description: '세션 상태 및 컨텍스트 캐시 재초기화 (/init)',
   category: 'system',
   async execute(_args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const stateManager = require('../infra/state').default || require('../infra/state');
     const sid = ctx.session?.sessionId || 'default';
     const newSession = stateManager.initSession(sid);
     contextManager.reset(newSession);
@@ -476,5 +475,3 @@ export const initHandler: SlashCommandHandler = {
     };
   },
 };
-
-

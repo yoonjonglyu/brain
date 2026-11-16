@@ -2,10 +2,12 @@
 // 4단계 점진적 컨텍스트 컴팩션 및 히스토리 롤링 요약 엔진
 
 import crypto from 'crypto';
-import logger from '../../../infra/log';
-import modelManager from '../../../models';
+import logger from '../../../infra/log/index.js';
+import configManager from '../../../infra/config/index.js';
+import { withTimeoutOrReject } from '../../../infra/async-utils.js';
+import modelManager from '../../../models/index.js';
 import type { Session, ConversationHistoryItem } from 'types';
-import type { BudgetConfig, EnforceBudgetOptions } from '../budget';
+import type { BudgetConfig, EnforceBudgetOptions } from '../budget.js';
 
 export interface CompactSessionResult {
   compacted: boolean;
@@ -145,13 +147,15 @@ export class BudgetCompactor {
       if (modelManager && typeof (modelManager as any).generate === 'function') {
         const prompt = `Summarize the following past conversation turns into a dense, factual summary (1-2 paragraphs) preserving key technical decisions, user preferences, and intermediate results:\n\n${oldTurnTexts.slice(0, 3000)}`;
 
-        const res = await Promise.race([
+        const timeoutMs = (configManager as any)?.get ? (configManager as any).get('budget.summaryTimeoutMs', 3000) : 3000;
+        const res = await withTimeoutOrReject(
           modelManager.generate(prompt, {
             system: 'You are an expert context summarizer. Be extremely factual and concise.',
             modelOverride: modelId,
           }),
-          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Summarization timeout')), 3000)),
-        ]);
+          timeoutMs,
+          'Summarization timeout'
+        );
 
         const semanticSummary = (res as any)?.text || (typeof res === 'string' ? res : '');
         if (semanticSummary && semanticSummary.trim().length > 10) {
@@ -401,13 +405,15 @@ export class BudgetCompactor {
             ? `\n특별 보존 지침: ${options.focusInstruction}`
             : '';
           const prompt = `다음 이전 대화 기록과 요약을 핵심 결정사항, 사용자 선호, 진행 중인 작업 상태를 중심으로 5줄 이내의 고밀도 한국어 요약본으로 압축하세요.${focusHint}\n\n${combinedRaw.slice(0, 3500)}`;
-          const res = await Promise.race([
+          const compactTimeoutMs = (configManager as any)?.get ? (configManager as any).get('budget.summaryTimeoutMs', 3000) : 3000;
+          const res = await withTimeoutOrReject(
             modelManager.generate(prompt, {
               system: '당신은 컨텍스트 압축 전문가입니다. 불필요한 인사와 중복을 제거하고 핵심 사실만 간결하게 요약하세요.',
               modelOverride: options.modelId || session.context?.model,
             }),
-            new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Compact timeout')), 3000)),
-          ]);
+            compactTimeoutMs,
+            'Compact timeout'
+          );
           const text = (res as any)?.text || (typeof res === 'string' ? res : '');
           if (text && text.trim().length > 10) {
             newSummary = text.trim().slice(0, 650);

@@ -5,9 +5,9 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import Database from 'better-sqlite3';
-import { PATHS } from '../../../infra/paths';
-import { createSqliteDatabase, safeCloseDatabase } from '../../../infra/sqlite';
-import type { Trace, Span, SpanType } from '../types';
+import { PATHS } from '../../../infra/paths.js';
+import { createSqliteDatabase, safeCloseDatabase } from '../../../infra/sqlite.js';
+import type { Trace, Span, SpanType } from '../types.js';
 
 export class AgentTracer {
   private static instance: AgentTracer | null = null;
@@ -272,4 +272,3 @@ export class AgentTracer {
 }
 
 export default AgentTracer;
-

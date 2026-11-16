@@ -4,12 +4,12 @@
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';
-import HarnessSpec from '../../src/core/engine/harness2-spec';
-import domainLibraryDefault from '../../src/core/memory/domain-library';
-import harness2Loop from '../../src/core/engine/harness2-loop';
-import runner from '../../src/core/engine/runner';
+import HarnessSpec from '../../src/core/engine/harness2-spec.js';
+import domainLibraryDefault from '../../src/core/memory/domain-library.js';
+import harness2Loop from '../../src/core/engine/harness2-loop.js';
+import runner from '../../src/core/engine/runner.js';
 
-const PROJECT_ROOT = path.resolve(__dirname, '../..');
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 
 async function runHarness2Tests() {
   console.log('🧪 [Test Suite] Starting Google Research Harness² Architecture Tests...\n');

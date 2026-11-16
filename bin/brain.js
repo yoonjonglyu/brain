@@ -2,15 +2,16 @@
 
 /**
  * Brain — Enterprise Autonomous Agent Harness & Recursive Execution Framework
- * Binary Entrypoint
+ * Binary Entrypoint (Native ESM)
  */
 
-const path = require('path');
-const fs = require('fs');
+import path from 'path';
+import fs from 'fs';
+import { pathToFileURL } from 'url';
 
 // 1. Check whether to run TypeScript source (live dev) or compiled dist (production)
-const distMain = path.join(__dirname, '..', 'dist', 'src', 'main.js');
-const tsMain = path.join(__dirname, '..', 'src', 'main.ts');
+const distMain = path.join(import.meta.dirname, '..', 'dist', 'src', 'main.js');
+const tsMain = path.join(import.meta.dirname, '..', 'src', 'main.ts');
 
 let useTs = false;
 if (fs.existsSync(tsMain)) {
@@ -28,42 +29,40 @@ if (fs.existsSync(tsMain)) {
   }
 }
 
+async function bootMain(entryFile) {
+  const mod = await import(pathToFileURL(entryFile).href);
+  const mainFn = mod.main || mod.default;
+  await mainFn();
+}
+
 if (useTs) {
   try {
-    require('tsx/cjs');
-    const { main } = require(tsMain);
-    main().catch((err) => {
-      console.error('Fatal Brain CLI Error:', err);
-      process.exit(1);
-    });
+    const { register } = await import('tsx/esm/api');
+    register();
+    await bootMain(tsMain);
   } catch (e) {
     if (fs.existsSync(distMain)) {
-      const { main } = require(distMain);
-      main().catch((err) => {
+      await bootMain(distMain).catch((err) => {
         console.error('Fatal Brain CLI Error:', err);
         process.exit(1);
       });
     } else {
-      console.error('Missing tsx runtime dependency. Please run: npm install -g tsx');
+      console.error('Missing tsx runtime dependency or startup error:', e?.message || e);
       process.exit(1);
     }
   }
 } else if (fs.existsSync(distMain)) {
-  const { main } = require(distMain);
-  main().catch((err) => {
+  await bootMain(distMain).catch((err) => {
     console.error('Fatal Brain CLI Error:', err);
     process.exit(1);
   });
 } else {
   try {
-    require('tsx/cjs');
-    const { main } = require(tsMain);
-    main().catch((err) => {
-      console.error('Fatal Brain CLI Error:', err);
-      process.exit(1);
-    });
+    const { register } = await import('tsx/esm/api');
+    register();
+    await bootMain(tsMain);
   } catch (e) {
-    console.error('Missing tsx runtime dependency. Please run: npm install -g tsx');
+    console.error('Missing tsx runtime dependency or startup error:', e?.message || e);
     process.exit(1);
   }
 }

@@ -2,10 +2,21 @@
 // Verifies Capability-Driven Compact Model Slimming, GoogleProvider Runtime Fallback & Fixed Cron ArgAliases
 
 import assert from 'assert';
-import { resolveModelCapabilities } from '../../src/models/capabilities';
-import GoogleProvider from '../../src/models/providers/google';
-import promptBook from '../../src/prompts';
-import agentTools from '../../src/agent-tools';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { resolveModelCapabilities } from '../../src/models/capabilities.js';
+import GoogleProvider from '../../src/models/providers/google.js';
+import OpenAIProvider from '../../src/models/providers/openai.js';
+import NvidiaProvider from '../../src/models/providers/nvidia.js';
+import AnthropicProvider from '../../src/models/providers/anthropic.js';
+import { FallbackRouter } from '../../src/models/fallback-router.js';
+import { DEFAULT_SAFETY_FALLBACK_CHAIN } from '../../src/models/defaults.js';
+import modelManager from '../../src/models/index.js';
+import { CostLedger, estimateCostUsd } from '../../src/core/budget/cost-ledger.js';
+import { modelHandler } from '../../src/commands/model.js';
+import promptBook from '../../src/prompts/index.js';
+import agentTools from '../../src/agent-tools/index.js';
 
 async function run() {
   console.log('🧪 [Model Capabilities Test Suite] Testing Capability-Driven Architecture...');
@@ -104,7 +115,7 @@ async function run() {
   console.log('  ✅ 3. GoogleProvider dynamic systemInstruction fallback & realistic timeout verified');
 
   // 4. Fixed cron argAliases (jobId / id / cronId -> idOrName, cronExpression -> schedule)
-  const cronModule = require('../../src/agent-tools/cron');
+  const cronModule = await import('../../src/agent-tools/cron/index.js');
   const origTrigger = cronModule.triggerCronJobAsync;
   let receivedIdOrName: any = null;
   (agentTools as any).cron.execute.triggerCronJobAsync = async (idOrName: string) => {
@@ -120,6 +131,115 @@ async function run() {
     (agentTools as any).cron.execute.triggerCronJobAsync = origTrigger;
   }
   console.log('  ✅ 4. Forward cron argAliases (jobId/cronId -> idOrName) verified');
+
+  // 5. Global defaults & config-driven TPM / pricing / /model set + info commands
+  const withGlobalDefaults = resolveModelCapabilities(
+    { endpoint: 'openai', modelName: 'custom-compact', contextWindow: 32768 },
+    { compactTimeoutMs: 52000, compactMaxRetries: 3, compactHistoryBudgetFloor: 1111 }
+  );
+  assert.strictEqual(withGlobalDefaults.timeoutMs, 52000);
+  assert.strictEqual(withGlobalDefaults.maxRetries, 3);
+  assert.strictEqual(withGlobalDefaults.historyBudgetFloor, 1111);
+
+  const testModelId = 'test-custom-meta';
+  modelManager.models.set(testModelId, { generate: async () => 'ok' });
+  modelManager.modelSettings[testModelId] = {
+    modelName: 'test-custom-model',
+    tier: 2,
+    contextWindow: 128000,
+    pricing: { inputPer1M: 0.01, outputPer1M: 0.02 },
+  };
+  const expModelId = 'test-expensive-meta';
+  modelManager.models.set(expModelId, { generate: async () => 'ok' });
+  modelManager.modelSettings[expModelId] = {
+    modelName: 'test-expensive-model',
+    tier: 1,
+    contextWindow: 256000,
+    pricing: { inputPer1M: 12, outputPer1M: 36 },
+  };
+  try {
+    // No hardcoded gemma-4 string: unlimited without tpmLimit, enforced once tpmLimit is configured
+    assert.strictEqual(modelManager.isTpmQuotaExceeded(testModelId, 50000), false);
+    modelManager.updateModelSettings(testModelId, 'capabilities.tpmLimit', 1000);
+    modelManager.recordTpmUsage(testModelId, 900);
+    assert.strictEqual(modelManager.isTpmQuotaExceeded(testModelId, 200), true);
+
+    // /model set + /model info
+    const setRes = await modelHandler.execute(
+      ['set', testModelId, 'capabilities.supportsSystemInstruction', 'false'],
+      { rawInput: '/model set', session: {}, runner: {} } as any
+    );
+    assert(setRes && setRes.output.includes('sysInstr=false'), 'Expected /model set output to reflect sysInstr=false');
+    const infoRes = await modelHandler.execute(
+      ['info', testModelId],
+      { rawInput: '/model info', session: {}, runner: {} } as any
+    );
+    assert(infoRes && infoRes.output.includes('Capabilities:'), 'Expected /model info output to display Capabilities');
+
+    // CostLedger uses live ModelManager metadata pricing & metadata-driven downgrade sorting
+    const customCost = estimateCostUsd(testModelId, 1_000_000, 1_000_000);
+    assert(Math.abs(customCost - 0.03) < 1e-6, `Expected registry pricing cost ~0.03, got ${customCost}`);
+
+    const tmpDb = path.join(os.tmpdir(), `brain-step2-ledger-${Date.now()}.db`);
+    const isolatedLedger = new CostLedger(tmpDb);
+    isolatedLedger.setLimit('daily', 0.0001, 'downgrade');
+    isolatedLedger.recordUsage({ modelId: expModelId, promptTokens: 1000, completionTokens: 1000 });
+    try {
+      const guard = isolatedLedger.checkBudgetGuard(expModelId, [expModelId, testModelId]);
+      assert.strictEqual(guard.allowed, true);
+      assert.strictEqual(guard.downgradeModelId, testModelId, 'Downgrade must select cheaper configured model without model-name regex');
+    } finally {
+      isolatedLedger.close();
+      try { fs.unlinkSync(tmpDb); } catch {}
+    }
+  } finally {
+    modelManager.models.delete(testModelId);
+    delete modelManager.modelSettings[testModelId];
+    modelManager.models.delete(expModelId);
+    delete modelManager.modelSettings[expModelId];
+    modelManager.tpmPacer.reset();
+  }
+  console.log('  ✅ 5. Global defaults, dynamic updateModelSettings, /model set & info, CostLedger metadata pricing verified');
+
+  // 6. Unified Provider Interfaces (OpenAI, Nvidia, Anthropic) & FallbackRouter TPM ceiling
+  const oai = new OpenAIProvider({
+    apiKey: 'sk-custom',
+    baseURL: 'https://example.invalid/v1',
+    modelName: 'gpt-test',
+    capabilities: { capacityClass: 'compact', timeoutMs: 41000, maxRetries: 0 },
+  });
+  const nv = new NvidiaProvider({
+    apiKey: 'nvapi-custom',
+    modelName: 'nv-test',
+    capabilities: { timeoutMs: 39000 },
+  });
+  const anth = new AnthropicProvider({
+    apiKey: 'anth-custom',
+    modelName: 'claude-test',
+    capabilities: { capacityClass: 'standard', timeoutMs: 31000, maxRetries: 1 },
+  });
+  assert.strictEqual(oai.apiKey, 'sk-custom');
+  assert.strictEqual(oai.baseURL, 'https://example.invalid/v1');
+  assert.strictEqual(oai.capabilities.timeoutMs, 41000);
+  assert.strictEqual(typeof oai.generateStream, 'function');
+  assert.strictEqual(nv.apiKey, 'nvapi-custom');
+  assert.strictEqual(nv.baseURL, 'https://integrate.api.nvidia.com/v1');
+  assert.strictEqual(nv.capabilities.timeoutMs, 39000);
+  assert.strictEqual(anth.capabilities.timeoutMs, 31000);
+
+  const router = new FallbackRouter();
+  const chain = router.buildCandidateChain({
+    requestedId: 'tiny-a',
+    configuredFallback: 'tiny-b',
+    defaultModelId: 'std-c',
+    registeredModelIds: ['tiny-a', 'tiny-b', 'std-c', ...DEFAULT_SAFETY_FALLBACK_CHAIN],
+    estimatedTokens: 50000,
+    normalizeModelId: (id) => id,
+    getTpmLimit: (id) => (id.startsWith('tiny-') ? 16000 : 0),
+  });
+  assert(!chain.includes('tiny-a') && !chain.includes('tiny-b'), 'FallbackRouter must filter hops exceeding configured TPM ceiling');
+  assert(chain.includes('std-c'), 'Unlimited candidate should remain in candidate chain');
+  console.log('  ✅ 6. Unified OpenAI/Nvidia/Anthropic interfaces & FallbackRouter TPM ceiling verified');
 
   console.log('\n🎉 [Success] Model capabilities & compact-model architecture suite passed cleanly!');
 }

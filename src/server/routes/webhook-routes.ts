@@ -3,26 +3,38 @@
 
 import http from 'http';
 import url from 'url';
-import assistant from '../../modules/tasks';
-import webhookStore, { verifyWebhookSignature } from '../../modules/webhooks/webhook-store';
-import auditLogger from '../../infra/audit-logger';
-import { sendJson, parseJsonBody } from '../middleware/http-utils';
+import assistant from '../../modules/tasks/index.js';
+import webhookStore, { verifyWebhookSignature } from '../../modules/webhooks/webhook-store.js';
+import config from '../../infra/config/index.js';
+import auditLogger from '../../infra/audit-logger.js';
+import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 
 function readRawBody(req: http.IncomingMessage, maxBytes: number = 1024 * 1024): Promise<string> {
   return new Promise((resolve, reject) => {
     let total = 0;
+    let settled = false;
     const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => {
+      if (settled) return;
       total += chunk.length;
       if (total > maxBytes) {
+        settled = true;
+        req.pause();
         reject(new Error('Webhook payload too large'));
-        req.destroy();
         return;
       }
       chunks.push(chunk);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
 }
 
@@ -42,7 +54,8 @@ export async function handlePublicWebhookTrigger(
     return true;
   }
 
-  const rawBody = await readRawBody(req);
+  const maxWebhookBytes = config.get('server.webhookMaxBytes', 1024 * 1024);
+  const rawBody = await readRawBody(req, maxWebhookBytes);
   if (!verifyWebhookSignature(hook.secret, rawBody, req.headers)) {
     auditLogger.log({
       platform: 'webhook',
@@ -62,15 +75,16 @@ export async function handlePublicWebhookTrigger(
   } catch {}
 
   const renderedPrompt = hook.promptTemplate.replace(/\{\{\s*payload\s*\}\}/gi, payloadText);
+  const deliverTarget = hook.targetChannelId
+    ? `${hook.targetPlatform || 'telegram'}:${hook.targetChannelId}`
+    : hook.targetPlatform || null;
   const task = assistant.enqueueTask({
     title: `[Webhook] ${hook.name}`,
     prompt: renderedPrompt,
     profileId: 'developer',
     priority: 'high',
-    delivery: hook.targetChannelId
-      ? { platform: hook.targetPlatform, targetId: hook.targetChannelId }
-      : undefined,
-  } as any);
+    deliver: deliverTarget,
+  });
 
   auditLogger.log({
     platform: 'webhook',

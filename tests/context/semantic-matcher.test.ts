@@ -4,8 +4,8 @@
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';
-import { IntentDictionary } from '../../src/core/intent/intent-dictionary';
-import { SemanticMatcher } from '../../src/core/intent/semantic-matcher';
+import { IntentDictionary } from '../../src/core/intent/intent-dictionary.js';
+import { SemanticMatcher } from '../../src/core/intent/semantic-matcher.js';
 
 async function runTests() {
   console.log('🧪 [Test Suite] Starting Semantic Intent Dictionary & Matcher Verification...\n');

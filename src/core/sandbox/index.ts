@@ -1,16 +1,15 @@
 // core/sandbox/index.ts
 // Public exports for Brain Sandbox Isolation Framework
 
-export * from './env-sanitizer';
-export * from './drivers/base-driver';
-export * from './drivers/host-jail-driver';
-export * from './drivers/docker-driver';
-export * from './drivers/cloud-driver';
-export * from './sandbox-manager';
-export * from './worktree';
+export * from './env-sanitizer.js';
+export * from './drivers/base-driver.js';
+export * from './drivers/host-jail-driver.js';
+export * from './drivers/docker-driver.js';
+export * from './drivers/cloud-driver.js';
+export * from './sandbox-manager.js';
+export * from './worktree.js';
 
-import sandboxManager from './sandbox-manager';
-import worktreeManager from './worktree';
+import sandboxManager from './sandbox-manager.js';
+import worktreeManager from './worktree.js';
 export { sandboxManager, worktreeManager };
 export default sandboxManager;
-

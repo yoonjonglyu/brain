@@ -2,10 +2,13 @@
 // scripts/install_skill.js
 // Antigravity & Claude Code 호환 표준 Skill 패키지 설치 CLI 스크립트
 
-'use strict';
+import path from 'path';
+import fs from 'fs';
+import { register } from 'tsx/esm/api';
 
-const installer = require('../src/core/skills/skill-installer');
-const skillLoader = require('../src/core/skills/skill-loader');
+register();
+const { default: installer } = await import('../src/core/skills/skill-installer.ts');
+const { default: skillLoader } = await import('../src/core/skills/skill-loader.ts');
 
 async function main() {
   const args = process.argv.slice(2);
@@ -97,7 +100,8 @@ async function main() {
   }
 }
 
-if (require.main === module) {
+const isMain = process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(import.meta.filename);
+if (isMain) {
   main();
 }
 

@@ -1,8 +1,9 @@
 // src/models/task-classifier.ts
 // 특화 작업(비전, 3D, 심층 추론 등) 자동 분류 및 모델 라우팅 판별
 
-import logger from '../infra/log';
-import FlagParser from '../core/utils/flag-parser';
+import logger from '../infra/log/index.js';
+import FlagParser from '../core/utils/flag-parser.js';
+import intentDict from '../core/intent/intent-dictionary.js';
 
 export interface SpecializedTaskMatch {
   task: string;
@@ -47,8 +48,6 @@ export function detectSpecializedTask(
 
   // 2. IntentDictionary 0ms 고속 사전 조회
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const intentDict = require('../core/intent/intent-dictionary').default || require('../core/intent/intent-dictionary');
     const dictMatch = intentDict.lookup('specialized_model', text);
     if (dictMatch && dictMatch.matched && dictMatch.targetKey) {
       return {
@@ -104,8 +103,7 @@ export async function detectSpecializedTaskAsync(
   if (fast) return fast;
 
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const semanticMatcher = require('../core/intent/semantic-matcher').default || require('../core/intent/semantic-matcher');
+    const { default: semanticMatcher } = await import('../core/intent/semantic-matcher.js');
     const task = await semanticMatcher.matchSpecializedModelAsync(userInput);
     if (task) {
       return {

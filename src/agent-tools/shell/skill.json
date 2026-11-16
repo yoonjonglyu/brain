@@ -50,6 +50,10 @@
           "taskId": {
             "type": "string",
             "description": "The task ID to inspect"
+          },
+          "waitMs": {
+            "type": "number",
+            "description": "Optional milliseconds to wait (up to 5000) for a running task to finish"
           }
         },
         "required": [

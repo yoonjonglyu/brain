@@ -4,11 +4,12 @@
 import fs from 'fs';
 import path from 'path';
 import { spawn, execFileSync } from 'child_process';
-import logger from '../../infra/log';
-import pathGuard from '../../guards/path-guard';
-import PATHS from '../../infra/paths';
-import sandboxManager from '../../core/sandbox';
-import { resolvePythonCommand, validateScriptContent, buildScriptCommand } from '../../core/sandbox/drivers/host-jail-driver';
+import logger from '../../infra/log/index.js';
+import pathGuard from '../../guards/path-guard.js';
+import PATHS from '../../infra/paths.js';
+import sandboxManager from '../../core/sandbox/index.js';
+import artifactManager from '../../core/memory/artifact-manager.js';
+import { resolvePythonCommand, validateScriptContent, buildScriptCommand } from '../../core/sandbox/drivers/host-jail-driver.js';
 
 /**
  * 1. 워크스페이스 내 정밀 grep 코드 검색
@@ -306,7 +307,6 @@ export async function executeSnippetAsync(language: string, code: string, timeou
  * 5. 정적 스크래치 파일 생성 (Antigravity Scratchpad)
  */
 export async function writeScratchAsync(filename: string, content: string): Promise<any> {
-  const artifactManager = require('../../core/memory/artifact-manager');
   const fullPath = artifactManager.createScratchFile(filename, content);
   return {
     success: true,
@@ -330,7 +330,6 @@ export async function runScratchScriptAsync(
     return { success: false, error: 'Valid scratch filename without path traversal is required.', durationMs: 0 };
   }
 
-  const artifactManager = require('../../core/memory/artifact-manager');
   let fullPath = path.join(artifactManager.scratchDir, safeFilename);
 
   if (typeof content === 'string' && content.length > 0) {
@@ -373,7 +372,6 @@ export async function runScratchScriptAsync(
  * 6. 정적 스크래치 파일 정리/삭제
  */
 export async function cleanScratchAsync(filename: string | null = null): Promise<any> {
-  const artifactManager = require('../../core/memory/artifact-manager');
   if (filename) {
     const success = artifactManager.cleanupScratchFile(filename);
     return { success, file: filename };
@@ -393,9 +391,6 @@ const editorSkill = {
   cleanScratchAsync,
 };
 
-(editorSkill as any).default = editorSkill;
 (editorSkill as any).editor = editorSkill;
 
 export default editorSkill;
-module.exports = editorSkill;
-

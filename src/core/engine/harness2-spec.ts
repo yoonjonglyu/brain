@@ -136,5 +136,3 @@ export class HarnessSpec {
 }
 
 export default HarnessSpec;
-module.exports = HarnessSpec;
-

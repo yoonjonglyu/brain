@@ -1,24 +1,25 @@
 // scripts/test_ui_progress.js
 // 검증: UI 실시간 스피너 동작 및 engine/runner onProgress 이벤트 전달 테스트
 
-'use strict';
-const assert = require('assert');
-const ui = require('../../src/cli/ui');
+import assert from 'assert';
+import ui from '../../src/cli/ui.js';
+import runner from '../../src/core/engine/runner.js';
+import modelManager from '../../src/models/index.js';
 
 async function testUiSpinner() {
   console.log('--- 1. Testing UI Spinner ---');
   ui.startSpinner('Testing live spinner...');
-  assert(ui._spinnerTimer !== null, 'Spinner timer should be active');
+  assert((ui as any)._spinnerTimer !== null, 'Spinner timer should be active');
   
   await new Promise((r) => setTimeout(r, 250));
   
   ui.updateSpinner('Updating spinner message dynamically...');
-  assert.strictEqual(ui._spinnerMessage, 'Updating spinner message dynamically...');
+  assert.strictEqual((ui as any)._spinnerMessage, 'Updating spinner message dynamically...');
   
   await new Promise((r) => setTimeout(r, 200));
 
   ui.printToolCall('file', 'readFile', { path: 'test.txt' });
-  assert(ui._spinnerTimer === null, 'Spinner should be stopped on printToolCall');
+  assert((ui as any)._spinnerTimer === null, 'Spinner should be stopped on printToolCall');
 
   ui.printToolResult('file', 'readFile', true, 'File read successfully (120 bytes)');
   
@@ -28,10 +29,8 @@ async function testUiSpinner() {
 
 async function testProgressEvents() {
   console.log('--- 2. Testing Runner onProgress callback integration ---');
-  const runner = require('../../src/core/engine/runner');
   const session = await runner.initialize();
 
-  const modelManager = require('../../src/models');
   class MockProgressProvider {
     async generateStream(prompt: any, options: any, onChunk: any) {
       const text = '<agent_response><thought>UI Progress thinking...</thought><final_response>OK</final_response></agent_response>';

@@ -5,11 +5,13 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import PATHS from '../../infra/paths';
-import logger from '../../infra/log';
-import config from '../../infra/config';
-import dataManager from '../../infra/data-manager';
-import { readJson, writeJsonAtomic } from '../../infra/fs-utils';
+import PATHS from '../../infra/paths.js';
+import logger from '../../infra/log/index.js';
+import config from '../../infra/config/index.js';
+import dataManager from '../../infra/data-manager.js';
+import { readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
+import assistant from './assistant.js';
+import profileMemory from '../../core/memory/profile-memory.js';
 
 export interface AnomalyReport {
   id: string;
@@ -43,7 +45,7 @@ export class ProactiveSensorHub {
   }
 
   constructor() {
-    this.defaultCooldownMs = 4 * 60 * 60 * 1000; // 기본 4시간 쿨다운
+    this.defaultCooldownMs = config.get('sensor.cooldownMs', 4 * 60 * 60 * 1000); // 기본 4시간 쿨다운
     this.cooldowns = {};
   }
 
@@ -69,7 +71,6 @@ export class ProactiveSensorHub {
   isCoolingDown(hashKey: string): boolean {
     if (!this._customCooldownFile) {
       try {
-        const assistant = require('./assistant').default || require('./assistant');
         if (assistant?.store && typeof assistant.store.isCoolingDown === 'function') {
           return assistant.store.isCoolingDown(hashKey);
         }
@@ -88,7 +89,6 @@ export class ProactiveSensorHub {
   markCooldown(hashKey: string, durationMs: number = this.defaultCooldownMs): void {
     if (!this._customCooldownFile) {
       try {
-        const assistant = require('./assistant').default || require('./assistant');
         if (assistant?.store && typeof assistant.store.markCooldown === 'function') {
           assistant.store.markCooldown(hashKey, durationMs);
           return;
@@ -116,7 +116,6 @@ export class ProactiveSensorHub {
 
     // 1. 태스크 큐 연속/심각 실패 센서
     try {
-      const assistant = require('./assistant').default || require('./assistant');
       const failedTasks = assistant.listTasks ? assistant.listTasks({ status: 'failed' }) : [];
       for (const t of failedTasks.slice(0, 3)) {
         const hash = `task_failed_${t.id}_${(t.error || '').slice(0, 30)}`;
@@ -137,11 +136,13 @@ export class ProactiveSensorHub {
           this.markCooldown(hash);
         }
       }
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[ProactiveSensor] Task failure probe skipped: ${err?.message || err}`);
+    }
 
     // 2. 시스템 에러율 급증 센서 (최근 15분간 에러율 검사)
     try {
-      const errorThreshold = options.errorThreshold || 10;
+      const errorThreshold = options.errorThreshold || config.get('sensor.errorThreshold', 10);
       const recentErrors = dataManager.getRecentErrorRate(15);
       if (recentErrors.errorCount >= errorThreshold) {
         const hash = `error_spike_${Math.floor(Date.now() / (30 * 60 * 1000))}`; // 30분 단위 해시
@@ -162,11 +163,13 @@ export class ProactiveSensorHub {
           this.markCooldown(hash, 2 * 60 * 60 * 1000); // 2시간 쿨다운
         }
       }
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[ProactiveSensor] Error rate probe skipped: ${err?.message || err}`);
+    }
 
     // 3. 디스크 및 데이터 용량 센서 (data 디렉토리 상한선 검사)
     try {
-      const storageThreshold = options.storageThresholdBytes || 500 * 1024 * 1024; // 기본 500MB
+      const storageThreshold = options.storageThresholdBytes || config.get('sensor.storageThresholdBytes', 500 * 1024 * 1024); // 기본 500MB
       const storage = dataManager.getStorageStats();
       if (storage.totalBytes > storageThreshold) {
         const hash = `storage_limit_${Math.floor(storage.totalBytes / (50 * 1024 * 1024))}`;
@@ -187,11 +190,12 @@ export class ProactiveSensorHub {
           this.markCooldown(hash, 24 * 60 * 60 * 1000); // 24시간 쿨다운
         }
       }
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[ProactiveSensor] Storage probe skipped: ${err?.message || err}`);
+    }
 
     // 4. 프로파일 장기 미해결 블로커 센서
     try {
-      const profileMemory = require('../../core/memory/profile-memory').default || require('../../core/memory/profile-memory');
       const devProfile = profileMemory.load('developer');
       if (devProfile && devProfile.recentBlocker && devProfile.recentBlocker.trim() !== 'None') {
         const hash = `blocker_${crypto.createHash('md5').update(devProfile.recentBlocker).digest('hex').slice(0, 8)}`;
@@ -212,7 +216,9 @@ export class ProactiveSensorHub {
           this.markCooldown(hash, 12 * 60 * 60 * 1000); // 12시간 쿨다운
         }
       }
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[ProactiveSensor] Blocker probe skipped: ${err?.message || err}`);
+    }
 
     return anomalies;
   }
@@ -224,7 +230,6 @@ export class ProactiveSensorHub {
     if (!anomalies || anomalies.length === 0) return 0;
 
     let deliveredCount = 0;
-    const assistant = require('./assistant').default || require('./assistant');
 
     for (const anom of anomalies) {
       const severityIcon = anom.severity === 'critical' ? '🚨' : anom.severity === 'high' ? '⚠️' : 'ℹ️';
@@ -257,8 +262,4 @@ export class ProactiveSensorHub {
 }
 
 const defaultProactiveSensor = new ProactiveSensorHub();
-(defaultProactiveSensor as any).default = defaultProactiveSensor;
-(defaultProactiveSensor as any).ProactiveSensorHub = ProactiveSensorHub;
 export default defaultProactiveSensor;
-module.exports = defaultProactiveSensor;
-

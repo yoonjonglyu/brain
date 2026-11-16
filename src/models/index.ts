@@ -1,36 +1,36 @@
 import fs from 'fs';
 import path from 'path';
-import logger from '../infra/log';
-import config from '../infra/config';
-import PATHS, { isTestEnvironment, isDevRepository } from '../infra/paths';
-import { readJson, writeJsonAtomic } from '../infra/fs-utils';
+import logger from '../infra/log/index.js';
+import config from '../infra/config/index.js';
+import PATHS, { isTestEnvironment, isDevRepository } from '../infra/paths.js';
+import { readJson, writeJsonAtomic } from '../infra/fs-utils.js';
 import {
   DEFAULT_MODEL_PRESETS,
   DEFAULT_PIPELINE_PRESETS,
   SPECIALIZED_ALIAS_MAP,
   MODEL_ID_ALIAS_MAP,
   findPresetByIndexOrQuery,
-} from './presets';
+} from './presets.js';
 import {
   detectSpecializedTask as classifySpecializedTask,
   detectSpecializedTaskAsync as classifySpecializedTaskAsync,
-} from './task-classifier';
-import circuitBreaker, { CircuitBreaker } from './circuit-breaker';
-import tpmPacer, { TpmPacer } from './tpm-pacer';
-import fallbackRouter, { FallbackRouter } from './fallback-router';
+} from './task-classifier.js';
+import circuitBreaker, { CircuitBreaker } from './circuit-breaker.js';
+import tpmPacer, { TpmPacer } from './tpm-pacer.js';
+import fallbackRouter, { FallbackRouter } from './fallback-router.js';
 import {
   DEFAULT_MODEL_ID,
   DEFAULT_MODEL_STAGES,
   DEFAULT_SPECIALIZED_MODELS,
   DEFAULT_SAFETY_FALLBACK_CHAIN,
-} from './defaults';
-import { createModelProvider, modelProviderRegistry } from './provider-registry';
-import { resolveModelCapabilities, type ModelCapabilities } from './capabilities';
-import costLedger from '../core/budget/cost-ledger';
+} from './defaults.js';
+import { createModelProvider, modelProviderRegistry } from './provider-registry.js';
+import { resolveModelCapabilities, type ModelCapabilities } from './capabilities.js';
+import costLedger, { setModelMetadataProvider } from '../core/budget/cost-ledger.js';
 
-export * from './defaults';
-export * from './provider-registry';
-export * from './capabilities';
+export * from './defaults.js';
+export * from './provider-registry.js';
+export * from './capabilities.js';
 
 export class ModelManager {
   private static instance: ModelManager | null = null;
@@ -53,6 +53,7 @@ export class ModelManager {
   public presets: any[];
   public pipelinePresets: any[];
   public safetyFallbackChain: string[];
+  public modelDefaults: Record<string, any>;
   public lastUsage: any;
   public circuitBreaker: CircuitBreaker;
   public tpmPacer: TpmPacer;
@@ -83,7 +84,36 @@ export class ModelManager {
     this.presets = [];
     this.pipelinePresets = [];
     this.safetyFallbackChain = [];
+    this.modelDefaults = {};
+    setModelMetadataProvider((id: string) => this.modelSettings[this.normalizeModelId(id)] || null);
+    config.onReload(() => {
+      this.init();
+    });
     this.init();
+  }
+
+  private _instantiateProvider(settings: Record<string, any>) {
+    let providerType = settings.provider;
+    let providerConfig: Record<string, any> = {
+      ...settings,
+      _globalDefaults: this.modelDefaults,
+    };
+
+    if (settings.endpoint && this.endpoints[settings.endpoint]) {
+      const ep = this.endpoints[settings.endpoint];
+      providerType = ep.type;
+      const apiKey = ep.apiKeyConfig ? config.get(ep.apiKeyConfig) : undefined;
+      providerConfig = {
+        ...providerConfig,
+        baseURL: ep.baseURL,
+        apiKey,
+      };
+    }
+
+    return {
+      providerType,
+      instance: createModelProvider(providerType, providerConfig),
+    };
   }
 
   init() {
@@ -96,36 +126,15 @@ export class ModelManager {
       this.presets = Array.isArray(registry.presets) && registry.presets.length > 0 ? registry.presets : [];
       this.pipelinePresets = Array.isArray(registry.pipelinePresets) && registry.pipelinePresets.length > 0 ? registry.pipelinePresets : [];
       this.safetyFallbackChain = Array.isArray(registry.safetyFallbackChain) && registry.safetyFallbackChain.length > 0 ? registry.safetyFallbackChain : [...DEFAULT_SAFETY_FALLBACK_CHAIN];
+      const cfgDefaults = config.get('models.defaults', {});
+      this.modelDefaults = {
+        ...(cfgDefaults && typeof cfgDefaults === 'object' ? cfgDefaults : {}),
+        ...(registry.defaults && typeof registry.defaults === 'object' ? registry.defaults : {}),
+      };
 
       (Object.entries(registry.models || {}) as [string, any][]).forEach(([id, settings]: [string, any]) => {
         try {
-          let providerType = settings.provider;
-          let providerConfig = { ...settings };
-
-          // 엔드포인트 참조가 있는 경우 (OpenRouter, Google, Nvidia 등)
-          if (settings.endpoint && this.endpoints[settings.endpoint]) {
-            const ep = this.endpoints[settings.endpoint];
-            providerType = ep.type;
-            const apiKey = ep.apiKeyConfig ? config.get(ep.apiKeyConfig) : undefined;
-            providerConfig = {
-              ...settings,
-              baseURL: ep.baseURL,
-              apiKey: apiKey,
-            };
-          }
-
-          // 1. SPI Provider Registry를 통한 인스턴스 생성
-          let providerInstance = createModelProvider(providerType, providerConfig);
-
-          // 2. 동적 프로바이더 폴백 로드 (외부 커스텀 프로바이더 호환성 지원)
-          if (!providerInstance) {
-            const providerPathTs = path.join(__dirname, 'providers', `${providerType}.ts`);
-            const providerPathJs = path.join(__dirname, 'providers', `${providerType}.js`);
-            if (fs.existsSync(providerPathTs) || fs.existsSync(providerPathJs)) {
-              const ProviderClass = require(path.join(__dirname, 'providers', providerType));
-              providerInstance = new (ProviderClass.default || ProviderClass)(providerConfig);
-            }
-          }
+          const { providerType, instance: providerInstance } = this._instantiateProvider(settings);
 
           if (providerInstance) {
             this.models.set(id, providerInstance);
@@ -155,6 +164,7 @@ export class ModelManager {
 
       const payload = {
         default: this.defaultModelId,
+        ...(Object.keys(this.modelDefaults || {}).length > 0 ? { defaults: this.modelDefaults } : {}),
         stages: this.stages || { ...DEFAULT_MODEL_STAGES },
         specialized: this.specialized || { ...DEFAULT_SPECIALIZED_MODELS },
         endpoints: this.endpoints || {},
@@ -187,26 +197,23 @@ export class ModelManager {
       throw new Error(`Endpoint '${endpoint}' not found. Available endpoints: [${Object.keys(this.endpoints).join(', ')}]`);
     }
 
-    const ep = this.endpoints[endpoint];
-    const providerType = ep.type;
-    const settings = {
+    const settings: Record<string, any> = {
       endpoint,
       modelName: spec.modelName || id,
-      tier: spec.tier || 2,
+      tier: spec.tier ?? 2,
       temperature: spec.temperature ?? 0.7,
       contextWindow: spec.contextWindow || 128000,
       fallback: spec.fallback || this.defaultModelId,
-      ...(spec.pricing ? { pricing: spec.pricing } : {}),
+      ...(typeof spec.isLocal === 'boolean' ? { isLocal: spec.isLocal } : {}),
+      ...(typeof spec.tpmLimit === 'number' && spec.tpmLimit > 0 ? { tpmLimit: spec.tpmLimit } : {}),
+      ...(typeof spec.timeoutMs === 'number' && spec.timeoutMs >= 5000 ? { timeoutMs: spec.timeoutMs } : {}),
+      ...(typeof spec.maxRetries === 'number' && spec.maxRetries >= 0 ? { maxRetries: spec.maxRetries } : {}),
+      ...(typeof spec.supportsSystemInstruction === 'boolean' ? { supportsSystemInstruction: spec.supportsSystemInstruction } : {}),
+      ...(spec.capabilities && typeof spec.capabilities === 'object' ? { capabilities: spec.capabilities } : {}),
+      ...(spec.pricing && typeof spec.pricing === 'object' ? { pricing: spec.pricing } : {}),
     };
 
-    const apiKey = ep.apiKeyConfig ? config.get(ep.apiKeyConfig) : undefined;
-    const providerConfig = {
-      ...settings,
-      baseURL: ep.baseURL,
-      apiKey: apiKey,
-    };
-
-    const instance = createModelProvider(providerType, providerConfig);
+    const { providerType, instance } = this._instantiateProvider(settings);
     if (!instance) {
       throw new Error(`Provider implementation '${providerType}' not found.`);
     }
@@ -214,6 +221,74 @@ export class ModelManager {
     this.modelSettings[id] = settings;
     this.saveRegistry();
     return settings;
+  }
+
+  /**
+   * 등록된 모델의 설정(capabilities, pricing, tier, contextWindow 등)을 동적으로 갱신하고 즉시 반영
+   */
+  updateModelSettings(id: string, patchOrKey: Record<string, any> | string, value?: any) {
+    const targetId = this.modelSettings[id] ? id : this.normalizeModelId(id);
+    const current = this.modelSettings[targetId];
+    if (!current) {
+      throw new Error(`Model '${id}' not found in registry.`);
+    }
+
+    const updated: Record<string, any> = {
+      ...current,
+      ...(current.capabilities ? { capabilities: { ...current.capabilities } } : {}),
+      ...(current.pricing ? { pricing: { ...current.pricing } } : {}),
+    };
+
+    const applyKeyVal = (key: string, val: any) => {
+      const cleanKey = key.trim();
+      if (!cleanKey) return;
+      if (cleanKey.includes('.')) {
+        const [group, sub] = cleanKey.split('.', 2);
+        if (!updated[group] || typeof updated[group] !== 'object') {
+          updated[group] = {};
+        }
+        if (val === undefined || val === null || val === '') {
+          delete updated[group][sub];
+        } else {
+          updated[group][sub] = val;
+        }
+      } else if (val === undefined || val === null || val === '') {
+        delete updated[cleanKey];
+      } else {
+        updated[cleanKey] = val;
+      }
+    };
+
+    if (typeof patchOrKey === 'string') {
+      applyKeyVal(patchOrKey, value);
+    } else if (patchOrKey && typeof patchOrKey === 'object') {
+      for (const [k, v] of Object.entries(patchOrKey)) {
+        if ((k === 'capabilities' || k === 'pricing') && v && typeof v === 'object') {
+          updated[k] = { ...(updated[k] || {}), ...v };
+        } else {
+          applyKeyVal(k, v);
+        }
+      }
+    }
+
+    if (updated.endpoint || updated.provider) {
+      const { providerType, instance } = this._instantiateProvider(updated);
+      if (!instance) {
+        throw new Error(`Provider implementation '${providerType}' not found.`);
+      }
+      this.models.set(targetId, instance);
+    }
+
+    this.modelSettings[targetId] = updated;
+    if (updated.endpoint || updated.provider) {
+      this.saveRegistry();
+    }
+
+    return {
+      id: targetId,
+      settings: updated,
+      capabilities: this.getModelCapabilities(targetId),
+    };
   }
 
   removeModel(id: string) {
@@ -265,6 +340,9 @@ export class ModelManager {
         modelName: target.modelName,
         tier: target.tier,
         contextWindow: target.contextWindow,
+        ...(typeof target.isLocal === 'boolean' ? { isLocal: target.isLocal } : {}),
+        ...(target.capabilities ? { capabilities: target.capabilities } : {}),
+        ...(target.pricing ? { pricing: target.pricing } : {}),
       });
     }
 
@@ -450,8 +528,7 @@ export class ModelManager {
    * 60초 슬라이딩 윈도우 기반 TPM(Tokens Per Minute) 소모량 추적 및 선제적 한도 초과 판정
    */
   isTpmQuotaExceeded(modelId: string, estimatedNewTokens: number = 2000): boolean {
-    const settings = this.modelSettings[modelId] || {};
-    const tpmLimit = settings.tpmLimit || (modelId.includes('gemma-4') ? 14000 : 0);
+    const tpmLimit = this.getModelCapabilities(modelId).tpmLimit || 0;
     if (!tpmLimit) return false;
     return this.tpmPacer.isQuotaExceeded(modelId, estimatedNewTokens, tpmLimit);
   }
@@ -460,11 +537,8 @@ export class ModelManager {
     this.tpmPacer.recordUsage(modelId, tokens);
   }
 
-  /**
-   * 모델 실행 및 다단 장애 복구망(Multi-Hop Fallback Mesh) 가동
-   */
-  async generate(prompt: string, options: any = { system: '', config: {}, modelOverride: null }) {
-    let requestedId = this.normalizeModelId(options.modelOverride || this.activeModelId);
+  private _prepareExecution(prompt: string, options: any): string[] {
+    let requestedId = this.normalizeModelId(options?.modelOverride || this.activeModelId);
     const guard = costLedger.checkBudgetGuard(requestedId, Array.from(this.models.keys()));
     if (!guard.allowed) {
       throw new Error(`Budget Guardrail Blocked: ${guard.reason}`);
@@ -472,9 +546,8 @@ export class ModelManager {
     if (guard.downgradeModelId) {
       requestedId = guard.downgradeModelId;
     }
-    const estimatedTokens = Math.ceil((prompt.length + (options.system || '').length) / 3.5);
-
-    const candidateChain = this.fallbackRouter.buildCandidateChain({
+    const estimatedTokens = Math.ceil((prompt.length + (options?.system || '').length) / 3.5);
+    return this.fallbackRouter.buildCandidateChain({
       requestedId,
       configuredFallback: this.modelSettings[requestedId]?.fallback,
       defaultModelId: this.defaultModelId,
@@ -482,7 +555,51 @@ export class ModelManager {
       estimatedTokens,
       normalizeModelId: (id) => this.normalizeModelId(id),
       safetyHops: this.safetyFallbackChain,
+      getTpmLimit: (id) => this.getModelCapabilities(id).tpmLimit || 0,
     });
+  }
+
+  private async _finalizeUsage(modelId: string, prompt: string, options: any, res: any): Promise<string> {
+    let text = '';
+    let tokens = null;
+
+    if (typeof res === 'string') {
+      text = res;
+    } else if (res && typeof res === 'object') {
+      text = typeof res.text === 'string' ? res.text : JSON.stringify(res);
+      tokens = res.metrics?.tokens || res.tokens || null;
+    }
+
+    // 토큰 메트릭 정규화 (모델 제공 토큰 또는 정확한 토큰 추정치 산출)
+    const { default: budgetManager } = await import('../core/context/budget.js');
+    const promptTokens = (tokens && tokens.prompt) ? tokens.prompt : budgetManager.estimateTokens(prompt + (options?.system || ''));
+    const completionTokens = (tokens && tokens.completion) ? tokens.completion : budgetManager.estimateTokens(text);
+    const totalTokens = (tokens && tokens.total) ? tokens.total : (promptTokens + completionTokens);
+
+    this.lastUsage = {
+      prompt: promptTokens,
+      completion: completionTokens,
+      total: totalTokens,
+    };
+
+    // TPM 트래커 및 비용 원장(CostLedger)에 실제 소모 토큰 반영
+    this.recordTpmUsage(modelId, promptTokens);
+    costLedger.recordUsage({
+      modelId,
+      sessionId: options?.sessionId || '',
+      promptTokens,
+      completionTokens,
+      cachedTokens: tokens?.cached || 0,
+    });
+
+    return text;
+  }
+
+  /**
+   * 모델 실행 및 다단 장애 복구망(Multi-Hop Fallback Mesh) 가동
+   */
+  async generate(prompt: string, options: any = { system: '', config: {}, modelOverride: null }) {
+    const candidateChain = this._prepareExecution(prompt, options);
 
     let lastError: any = null;
     for (let i = 0; i < candidateChain.length; i++) {
@@ -510,24 +627,7 @@ export class ModelManager {
    * 실시간 스트리밍 생성 (Multi-Hop Fallback 지원)
    */
   async generateStream(prompt: string, options: any = { system: '', config: {}, modelOverride: null, signal: null }, onChunk: any = null) {
-    let requestedId = this.normalizeModelId(options.modelOverride || this.activeModelId);
-    const guard = costLedger.checkBudgetGuard(requestedId, Array.from(this.models.keys()));
-    if (!guard.allowed) {
-      throw new Error(`Budget Guardrail Blocked: ${guard.reason}`);
-    }
-    if (guard.downgradeModelId) {
-      requestedId = guard.downgradeModelId;
-    }
-    const estimatedTokens = Math.ceil((prompt.length + (options.system || '').length) / 3.5);
-    const candidateChain = this.fallbackRouter.buildCandidateChain({
-      requestedId,
-      configuredFallback: this.modelSettings[requestedId]?.fallback,
-      defaultModelId: this.defaultModelId,
-      registeredModelIds: Array.from(this.models.keys()),
-      estimatedTokens,
-      normalizeModelId: (id) => this.normalizeModelId(id),
-      safetyHops: this.safetyFallbackChain,
-    });
+    const candidateChain = this._prepareExecution(prompt, options);
 
     let lastError: any = null;
     for (let i = 0; i < candidateChain.length; i++) {
@@ -542,6 +642,7 @@ export class ModelManager {
         }
         if (typeof provider.generateStream === 'function') {
           const result = await provider.generateStream(prompt, options, onChunk);
+          await this._finalizeUsage(currentModelId, prompt, options, result);
           this._recordSuccess(currentModelId, Date.now() - startTime);
           return result;
         }
@@ -572,7 +673,7 @@ export class ModelManager {
 
   getModelCapabilities(id?: string): ModelCapabilities {
     const targetId = this.normalizeModelId(id || this.activeModelId);
-    return resolveModelCapabilities(this.modelSettings[targetId]);
+    return resolveModelCapabilities(this.modelSettings[targetId], this.modelDefaults);
   }
 
   async _invokeModel(modelId: string, prompt: string, options: any) {
@@ -582,40 +683,7 @@ export class ModelManager {
     }
 
     const res = await provider.generate(prompt, options);
-
-    let text = '';
-    let tokens = null;
-
-    if (typeof res === 'string') {
-      text = res;
-    } else {
-      text = res.text || JSON.stringify(res);
-      tokens = res.metrics?.tokens || res.tokens || null;
-    }
-
-    // 토큰 메트릭 정규화 (모델 제공 토큰 또는 정확한 토큰 추정치 산출)
-    const budgetManager = require('../core/context/budget');
-    const promptTokens = (tokens && tokens.prompt) ? tokens.prompt : budgetManager.estimateTokens(prompt + (options.system || ''));
-    const completionTokens = (tokens && tokens.completion) ? tokens.completion : budgetManager.estimateTokens(text);
-    const totalTokens = (tokens && tokens.total) ? tokens.total : (promptTokens + completionTokens);
-
-    this.lastUsage = {
-      prompt: promptTokens,
-      completion: completionTokens,
-      total: totalTokens,
-    };
-
-    // TPM 트래커 및 비용 원장(CostLedger)에 실제 소모 토큰 반영
-    this.recordTpmUsage(modelId, promptTokens);
-    costLedger.recordUsage({
-      modelId,
-      sessionId: options?.sessionId || '',
-      promptTokens,
-      completionTokens,
-      cachedTokens: tokens?.cached || 0,
-    });
-
-    return text;
+    return this._finalizeUsage(modelId, prompt, options, res);
   }
 
   /**
@@ -652,8 +720,4 @@ export class ModelManager {
 }
 
 const defaultModelManager = ModelManager.getInstance();
-(defaultModelManager as any).default = defaultModelManager;
-(defaultModelManager as any).ModelManager = ModelManager;
-(defaultModelManager as any).resolveModelCapabilities = resolveModelCapabilities;
 export default defaultModelManager;
-module.exports = defaultModelManager;

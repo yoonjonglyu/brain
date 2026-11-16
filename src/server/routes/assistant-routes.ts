@@ -3,8 +3,8 @@
 
 import http from 'http';
 import url from 'url';
-import assistant from '../../modules/tasks';
-import { sendJson, parseJsonBody } from '../middleware/http-utils';
+import assistant from '../../modules/tasks/index.js';
+import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 
 export async function handleAssistantRoutes(
   req: http.IncomingMessage,
@@ -109,4 +109,3 @@ export async function handleAssistantRoutes(
 
   return false;
 }
-

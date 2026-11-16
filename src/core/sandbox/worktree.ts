@@ -7,7 +7,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import logger from '../../infra/log';
+import logger from '../../infra/log/index.js';
 
 const execFileAsync = promisify(execFile);
 

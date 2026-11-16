@@ -62,6 +62,4 @@ export const AppConfigSchema = z.object({
 export type AppConfigData = z.infer<typeof AppConfigSchema>;
 
 const defaultSchema = { AppConfigSchema };
-(defaultSchema as any).default = defaultSchema;
 export default defaultSchema;
-module.exports = defaultSchema;
