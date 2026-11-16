@@ -151,6 +151,28 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     configPath: 'server.port',
   },
   {
+    key: 'BRAIN_DAILY_BUDGET_USD',
+    label: 'Daily Budget Cap (USD)',
+    category: 'server',
+    description: '일일 API 비용 상한선 (USD, 예: 2.5)',
+    secret: false,
+  },
+  {
+    key: 'BRAIN_MONTHLY_BUDGET_USD',
+    label: 'Monthly Budget Cap (USD)',
+    category: 'server',
+    description: '월간 API 비용 상한선 (USD, 예: 30)',
+    secret: false,
+  },
+  {
+    key: 'BRAIN_BUDGET_ACTION',
+    label: 'Budget Exceeded Action',
+    category: 'server',
+    description: '예산 초과 시 동작 (warn | downgrade | pause)',
+    secret: false,
+    defaultValue: 'warn',
+  },
+  {
     key: 'LOG_LEVEL',
     label: 'System Log Level',
     category: 'server',

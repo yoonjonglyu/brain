@@ -396,6 +396,12 @@ export class DiscordBotProvider implements GatewayProvider {
     return lastRes;
   }
 
+  async updateMessage(channelId: string, messageId: string, text: string): Promise<any> {
+    return this._callApi('PATCH', `/channels/${channelId}/messages/${messageId}`, {
+      content: String(text || '').slice(0, 1950),
+    });
+  }
+
   async sendApprovalKeyboard(gateId: string, message: string, channelId: string | number | null = null): Promise<any> {
     const components = [
       {

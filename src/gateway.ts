@@ -11,7 +11,15 @@ import {
   extractPlatformAndTarget,
   resolveGatewaySessionId,
   type GatewayPlatform,
+  type GatewaySessionScope,
 } from './gateway/providers/types';
+import {
+  downloadGatewayAttachment,
+  extractAttachmentsFromMessage,
+  formatAttachmentPromptContext,
+} from './gateway/media-handler';
+import { canApproveGate, canRunSlashCommand, resolveSenderRole } from './guards/rbac';
+import auditLogger from './infra/audit-logger';
 import config from './infra/config';
 import stateManager from './infra/state';
 import logger from './infra/log';
@@ -24,11 +32,17 @@ export function loadGatewaySession(
   defaultTargets: Partial<Record<GatewayPlatform, string | number>> = {}
 ) {
   const { platform, targetId } = extractPlatformAndTarget(msg, defaultTargets);
-  const sessionId = resolveGatewaySessionId(platform, targetId);
+  const scopeRaw = String(process.env.GATEWAY_SESSION_SCOPE || 'channel').toLowerCase();
+  const scope: GatewaySessionScope = scopeRaw === 'thread' ? 'thread' : 'channel';
+  const threadId = msg?.threadId || msg?.thread_ts || msg?.message_thread_id || null;
+  const sessionId = resolveGatewaySessionId(platform, targetId, threadId, scope);
   const session = stateManager.loadSession(sessionId);
   if (!session.context) session.context = {};
-  (session.context as any).gateway = { platform, targetId };
-  return { session, sessionId, platform, targetId };
+  (session.context as any).gateway =
+    scope === 'thread' || threadId
+      ? { platform, targetId, threadId, scope }
+      : { platform, targetId };
+  return { session, sessionId, platform, targetId, threadId };
 }
 
 export async function main(): Promise<void> {
@@ -95,6 +109,15 @@ export async function main(): Promise<void> {
         console.log(
           `[Gateway Runner] HITL decision received (${platform}) from @${userName}: approved=${approved}, interruptId=${interruptId}`
         );
+        auditLogger.log({
+          platform,
+          userName: String(userName || ''),
+          role: 'admin',
+          sessionId: resolveGatewaySessionId(platform, targetId),
+          actionType: 'hitl',
+          actionName: interruptId,
+          decision: approved ? 'approved' : 'rejected',
+        });
 
         // 멱등성 가드: 이미 처리된 인터럽트인지 확인 (중복 클릭 및 레이스 컨디션 차단)
         const existing = processedInterrupts.get(interruptId);
@@ -188,7 +211,35 @@ export async function main(): Promise<void> {
     gateway.watchMessage(
       // [일반 추론 요청 핸들러 — 게이트웨이 플랫폼+채널별 독립 세션]
       async (input: string, msg: any) => {
-        const { session } = loadGatewaySession(msg, defaultTargets);
+        const { session, sessionId, platform } = loadGatewaySession(msg, defaultTargets);
+        const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? '';
+        const senderName = msg?.from?.username ?? msg?.author?.username ?? msg?.userName ?? '';
+        const role = resolveSenderRole(senderId, platform);
+
+        auditLogger.log({
+          platform,
+          userId: String(senderId),
+          userName: String(senderName),
+          role,
+          sessionId,
+          actionType: 'message',
+          actionName: 'chat',
+          decision: 'allow',
+          detail: String(input || '').slice(0, 200),
+        });
+
+        let finalInput = input;
+        const rawAttachments = extractAttachmentsFromMessage(platform, msg);
+        if (rawAttachments.length > 0) {
+          const authHeaders: Record<string, string> = {};
+          if (platform === 'slack' && getConfig('gateway.slack.botToken')) {
+            authHeaders.Authorization = `Bearer ${getConfig('gateway.slack.botToken')}`;
+          }
+          const resolvedAtts = await Promise.all(
+            rawAttachments.map((a) => downloadGatewayAttachment(a, sessionId, authHeaders))
+          );
+          finalInput = `${input}${formatAttachmentPromptContext(resolvedAtts)}`;
+        }
 
         // 슬라이딩 윈도우 히스토리 추출 (프로파일 설정에 따라 최대 윈도우 추출)
         const WINDOW_SIZE = resolveHistoryLimit(session.profile);
@@ -200,11 +251,40 @@ export async function main(): Promise<void> {
             output: h.output || '',
           }));
 
-        return runner.run(session, input, prevHistory);
+        return runner.run(session, finalInput, prevHistory);
       },
       // [슬래시 커맨드 전용 핸들러 — 게이트웨이 플랫폼+채널별 독립 세션]
       async (cmdInput: string, msg: any) => {
-        const { session } = loadGatewaySession(msg, defaultTargets);
+        const { session, sessionId, platform } = loadGatewaySession(msg, defaultTargets);
+        const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? '';
+        const senderName = msg?.from?.username ?? msg?.author?.username ?? msg?.userName ?? '';
+        const role = resolveSenderRole(senderId, platform);
+
+        if (!canRunSlashCommand(role, cmdInput)) {
+          auditLogger.log({
+            platform,
+            userId: String(senderId),
+            userName: String(senderName),
+            role,
+            sessionId,
+            actionType: 'command',
+            actionName: cmdInput,
+            decision: 'deny',
+            detail: 'Insufficient RBAC role for slash command',
+          });
+          return `⛔ [RBAC] 권한 부족: 현재 역할(${role})에서는 '${cmdInput.split(/\s+/)[0]}' 명령어를 실행할 수 없습니다.`;
+        }
+
+        auditLogger.log({
+          platform,
+          userId: String(senderId),
+          userName: String(senderName),
+          role,
+          sessionId,
+          actionType: 'command',
+          actionName: cmdInput,
+          decision: 'allow',
+        });
 
         // 전역 슬래시 커맨드 핸들러 호출 (/model, /profile, /switch, /status, /help 등)
         const slashRes = await runner.handleSlashCommand(session, cmdInput);

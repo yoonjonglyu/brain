@@ -16,6 +16,7 @@ import { sendJson, parseJsonBody, serveStaticFile, applyCorsHeaders } from './mi
 import { handleSystemRoutes } from './routes/system-routes';
 import { handleAssistantRoutes } from './routes/assistant-routes';
 import { handleSessionRoutes } from './routes/session-routes';
+import { handlePublicWebhookTrigger, handleWebhookAdminRoutes } from './routes/webhook-routes';
 
 export class BrainServer {
   public port: number;
@@ -119,6 +120,13 @@ export class BrainServer {
     try {
       // ── 1. API 라우트 ──────────────────────────────────────────────────────
       if (pathname.startsWith('/v1/')) {
+        // 인바운드 웹훅 트리거(POST /v1/hooks/:id)는 웹훅별 HMAC/Secret 서명으로 인증
+        if (method === 'POST' && /^\/v1\/hooks\/[^/]+$/.test(pathname)) {
+          if (await handlePublicWebhookTrigger(req, res, pathname, method)) {
+            return;
+          }
+        }
+
         // GET /v1/health 는 public 모니터링 허용, 그 외 /v1/* 은 원격 토큰 인증 적용
         if (pathname !== '/v1/health' && !this.verifyAuth(req, parsedUrl)) {
           this.sendJson(res, 401, {
@@ -165,6 +173,11 @@ export class BrainServer {
 
     // 4. System, Model, Config, Env, Profile, Skills, Gateway Routes
     if (await handleSystemRoutes(req, res, pathname, method, parsedUrl)) {
+      return;
+    }
+
+    // 5. Inbound Webhook Management Routes (/v1/hooks)
+    if (await handleWebhookAdminRoutes(req, res, pathname, method, parsedUrl)) {
       return;
     }
 

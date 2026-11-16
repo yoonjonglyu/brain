@@ -203,6 +203,26 @@ export const rewindHandler: SlashCommandHandler = {
     const checkpointManager = (await import('../core/checkpoints/checkpoint-manager')).default;
     const checkpoints = checkpointManager.listCheckpoints(cwd);
 
+    if (target === 'diff') {
+      const diffTarget = args[1] || 'latest';
+      const diffRes = await checkpointManager.diffCheckpoint(cwd, diffTarget);
+      if (!diffRes.success || !diffRes.checkpoint) {
+        return {
+          output: `❌ 체크포인트 Diff 조회 실패: ${diffRes.error || '체크포인트를 찾을 수 없습니다.'}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const preview = diffRes.diff
+        ? diffRes.diff.slice(0, 3000) + (diffRes.diff.length > 3000 ? '\n... (truncated)' : '')
+        : '(변경 사항 없음)';
+      return {
+        output: `=== 🔍 체크포인트 Diff (Turn #${diffRes.checkpoint.turnIndex}) ===\n` +
+          `• Commit: ${diffRes.checkpoint.commitHash.substring(0, 7)} | Files: ${diffRes.filesChanged.length}\n` +
+          `${diffRes.summary ? `${diffRes.summary}\n` : ''}\n${preview}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     if (!target || target === 'list') {
       if (checkpoints.length === 0) {
         return {

@@ -191,6 +191,7 @@ skills.run = async (skillName: string, functionName: string, args: any = {}) => 
 };
 
 (skills as any).kernelToolRegistry = kernelToolRegistry;
+(skills as any).registerToolModule = registerToolModule;
 (skills as any).default = skills;
 
 export default skills;

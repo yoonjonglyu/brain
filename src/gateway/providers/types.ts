@@ -2,6 +2,7 @@
 // 멀티 게이트웨이 프로바이더 공통 규격, 세션 ID 리졸버, 메시지 청킹 유틸
 
 export type GatewayPlatform = 'telegram' | 'slack' | 'discord';
+export type GatewaySessionScope = 'channel' | 'thread';
 
 export interface GatewayIncomingContext {
   platform: GatewayPlatform;
@@ -42,10 +43,13 @@ export interface GatewayProvider {
 /**
  * 게이트웨이 플랫폼과 채팅방/채널 ID를 조합해 충돌 없는 고유 세션 ID를 생성합니다.
  * 예: telegram-123456, slack-C0123456, discord-987654321
+ * 스레드 스코프('thread')가 활성화되고 threadId가 존재하면 스레드별 독립 세션을 생성합니다.
  */
 export function resolveGatewaySessionId(
   platform: GatewayPlatform | string,
-  targetId: string | number | undefined | null
+  targetId: string | number | undefined | null,
+  threadId?: string | number | null,
+  scope: GatewaySessionScope = 'channel'
 ): string {
   const safePlatform = String(platform || 'telegram').toLowerCase().trim() || 'telegram';
   const rawTarget =
@@ -54,6 +58,10 @@ export function resolveGatewaySessionId(
       : 'default';
   // 파일시스템/SQLite 키 안전성 확보 (알파벳/숫자/_/-/: 외 치환)
   const safeTarget = rawTarget.replace(/[^a-zA-Z0-9_.:-]/g, '_');
+  if (scope === 'thread' && threadId !== undefined && threadId !== null && String(threadId).trim() !== '') {
+    const safeThread = String(threadId).trim().replace(/[^a-zA-Z0-9_.:-]/g, '_');
+    return `${safePlatform}-${safeTarget}-${safeThread}`;
+  }
   return `${safePlatform}-${safeTarget}`;
 }
 

@@ -25,6 +25,7 @@ import {
   DEFAULT_SAFETY_FALLBACK_CHAIN,
 } from './defaults';
 import { createModelProvider, modelProviderRegistry } from './provider-registry';
+import costLedger from '../core/budget/cost-ledger';
 
 export * from './defaults';
 export * from './provider-registry';
@@ -461,7 +462,14 @@ export class ModelManager {
    * 모델 실행 및 다단 장애 복구망(Multi-Hop Fallback Mesh) 가동
    */
   async generate(prompt: string, options: any = { system: '', config: {}, modelOverride: null }) {
-    const requestedId = this.normalizeModelId(options.modelOverride || this.activeModelId);
+    let requestedId = this.normalizeModelId(options.modelOverride || this.activeModelId);
+    const guard = costLedger.checkBudgetGuard(requestedId, Array.from(this.models.keys()));
+    if (!guard.allowed) {
+      throw new Error(`Budget Guardrail Blocked: ${guard.reason}`);
+    }
+    if (guard.downgradeModelId) {
+      requestedId = guard.downgradeModelId;
+    }
     const estimatedTokens = Math.ceil((prompt.length + (options.system || '').length) / 3.5);
 
     const candidateChain = this.fallbackRouter.buildCandidateChain({
@@ -500,7 +508,14 @@ export class ModelManager {
    * 실시간 스트리밍 생성 (Multi-Hop Fallback 지원)
    */
   async generateStream(prompt: string, options: any = { system: '', config: {}, modelOverride: null, signal: null }, onChunk: any = null) {
-    const requestedId = this.normalizeModelId(options.modelOverride || this.activeModelId);
+    let requestedId = this.normalizeModelId(options.modelOverride || this.activeModelId);
+    const guard = costLedger.checkBudgetGuard(requestedId, Array.from(this.models.keys()));
+    if (!guard.allowed) {
+      throw new Error(`Budget Guardrail Blocked: ${guard.reason}`);
+    }
+    if (guard.downgradeModelId) {
+      requestedId = guard.downgradeModelId;
+    }
     const estimatedTokens = Math.ceil((prompt.length + (options.system || '').length) / 3.5);
     const candidateChain = this.fallbackRouter.buildCandidateChain({
       requestedId,
@@ -583,10 +598,37 @@ export class ModelManager {
       total: totalTokens,
     };
 
-    // TPM 트래커에 실제 소모 토큰 반영
+    // TPM 트래커 및 비용 원장(CostLedger)에 실제 소모 토큰 반영
     this.recordTpmUsage(modelId, promptTokens);
+    costLedger.recordUsage({
+      modelId,
+      sessionId: options?.sessionId || '',
+      promptTokens,
+      completionTokens,
+      cachedTokens: tokens?.cached || 0,
+    });
 
     return text;
+  }
+
+  /**
+   * 로컬 Ollama 엔드포인트 자동 탐지 (http://127.0.0.1:11434/api/tags)
+   */
+  async discoverLocalOllamaModels(baseUrl: string = 'http://127.0.0.1:11434'): Promise<string[]> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1200);
+    try {
+      const cleanUrl = baseUrl.replace(/\/+$/, '');
+      const res = await fetch(`${cleanUrl}/api/tags`, { signal: controller.signal });
+      if (!res.ok) return [];
+      const data: any = await res.json();
+      const models = Array.isArray(data?.models) ? data.models : [];
+      return models.map((m: any) => String(m?.name || m?.model || '')).filter(Boolean);
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   getLastUsage() {

@@ -96,6 +96,14 @@ export async function runInteractiveEnvWizard(existingRl?: readline.Interface): 
     }
 
     // ── Step 2: 기본 AI 모델 / 파이프라인 프리셋 선택 ───────────────────────
+    const localOllamaModels = await modelManager.discoverLocalOllamaModels().catch(() => []);
+    if (localOllamaModels.length > 0) {
+      console.log(
+        isKo
+          ? `🦙 로컬 Ollama 감지됨 (${localOllamaModels.slice(0, 4).join(', ')}) — API 키 없이도 바로 실행 가능!`
+          : `🦙 Local Ollama detected (${localOllamaModels.slice(0, 4).join(', ')}) — ready for zero-key local execution!`
+      );
+    }
     if (isKo) {
       console.log('▶ [Step 2/4] 🤖 기본 AI 모델 및 3단계 파이프라인 선택');
     } else {

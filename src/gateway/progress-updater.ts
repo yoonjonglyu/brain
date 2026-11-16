@@ -1,0 +1,80 @@
+// src/gateway/progress-updater.ts
+// Debounced Live Progress Message Updater for Gateway Channels
+
+export interface ProgressUpdaterOptions {
+  minIntervalMs?: number;
+  sendMessage: (text: string) => Promise<string | number | null>;
+  updateMessage: (messageId: string | number, text: string) => Promise<void>;
+}
+
+export class GatewayProgressStreamer {
+  private minIntervalMs: number;
+  private sendMessage: (text: string) => Promise<string | number | null>;
+  private updateMessage: (messageId: string | number, text: string) => Promise<void>;
+  private messageId: string | number | null = null;
+  private lastFlushAt: number = 0;
+  private steps: string[] = [];
+  private timer: NodeJS.Timeout | null = null;
+  private closed: boolean = false;
+
+  constructor(options: ProgressUpdaterOptions) {
+    this.minIntervalMs = Math.max(200, options.minIntervalMs ?? 1200);
+    this.sendMessage = options.sendMessage;
+    this.updateMessage = options.updateMessage;
+  }
+
+  public async start(initialText: string = '⏳ 작업 요청을 분석하고 있습니다...'): Promise<void> {
+    if (this.closed || this.messageId !== null) return;
+    try {
+      this.messageId = await this.sendMessage(initialText);
+      this.lastFlushAt = Date.now();
+    } catch {
+      this.messageId = null;
+    }
+  }
+
+  public async pushStep(label: string): Promise<void> {
+    if (this.closed || !label) return;
+    const clean = label.trim();
+    if (!clean) return;
+    if (this.steps[this.steps.length - 1] !== clean) {
+      this.steps.push(clean);
+      if (this.steps.length > 6) {
+        this.steps = this.steps.slice(-6);
+      }
+    }
+
+    const now = Date.now();
+    const elapsed = now - this.lastFlushAt;
+    if (elapsed >= this.minIntervalMs) {
+      await this.flush();
+    } else if (!this.timer) {
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        this.flush().catch(() => {});
+      }, this.minIntervalMs - elapsed);
+    }
+  }
+
+  public async flush(): Promise<void> {
+    if (this.closed || this.messageId === null || this.steps.length === 0) return;
+    const body = `⏳ **진행 중...**\n${this.steps.map((s, i) => `${i === this.steps.length - 1 ? '▶️' : '✅'} ${s}`).join('\n')}`;
+    try {
+      await this.updateMessage(this.messageId, body);
+      this.lastFlushAt = Date.now();
+    } catch {}
+  }
+
+  public async finish(summaryText?: string): Promise<void> {
+    this.closed = true;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    if (this.messageId !== null && summaryText) {
+      try {
+        await this.updateMessage(this.messageId, summaryText);
+      } catch {}
+    }
+  }
+}

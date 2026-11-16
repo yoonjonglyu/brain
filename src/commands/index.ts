@@ -12,6 +12,9 @@ import { memoryHandler, rememberHandler, forgetHandler, chronicleHandler } from 
 import { skillsHandler } from './skill';
 import { logsHandler, harness2Handler, gateHandler } from './gateway';
 import { sandboxHandler } from './sandbox';
+import { budgetHandler } from './budget';
+import { mcpHandler } from './mcp';
+import { recipeHandler } from './recipe';
 
 // Register built-in commands into CommandRegistry
 const builtInCommands = [
@@ -50,6 +53,9 @@ const builtInCommands = [
   logsHandler,
   harness2Handler,
   gateHandler,
+  budgetHandler,
+  mcpHandler,
+  recipeHandler,
 ];
 
 for (const cmd of builtInCommands) {
@@ -68,4 +74,7 @@ export * from './memory';
 export * from './skill';
 export * from './gateway';
 export * from './sandbox';
+export * from './budget';
+export * from './mcp';
+export * from './recipe';
 export default commandRegistry;

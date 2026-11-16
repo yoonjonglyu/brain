@@ -5,10 +5,12 @@ import { Registry } from '../kernel/registry';
 import GoogleProviderMod from './providers/google';
 import NvidiaProviderMod from './providers/nvidia';
 import OpenAIProviderMod from './providers/openai';
+import AnthropicProviderMod from './providers/anthropic';
 
 const GoogleProvider = (GoogleProviderMod as any).default || (GoogleProviderMod as any).GoogleProvider || GoogleProviderMod;
 const NvidiaProvider = (NvidiaProviderMod as any).default || (NvidiaProviderMod as any).NvidiaProvider || NvidiaProviderMod;
 const OpenAIProvider = (OpenAIProviderMod as any).default || (OpenAIProviderMod as any).OpenAIProvider || OpenAIProviderMod;
+const AnthropicProvider = (AnthropicProviderMod as any).default || (AnthropicProviderMod as any).AnthropicProvider || AnthropicProviderMod;
 
 export type ModelProviderFactory = (config: Record<string, any>) => any;
 
@@ -37,6 +39,12 @@ modelProviderRegistry.register({
   name: 'openai',
   aliases: ['gpt'],
   factory: (cfg: Record<string, any>) => new OpenAIProvider(cfg),
+});
+
+modelProviderRegistry.register({
+  name: 'anthropic',
+  aliases: ['claude'],
+  factory: (cfg: Record<string, any>) => new AnthropicProvider(cfg),
 });
 
 /**

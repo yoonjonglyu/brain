@@ -13,6 +13,28 @@ export const logsHandler: SlashCommandHandler = {
     const dataManager = require('../infra/data-manager').default || require('../infra/data-manager');
     const sub = (args[0] || 'stats').toLowerCase();
 
+    if (sub === 'audit') {
+      const count = parseInt(args[1], 10) || 20;
+      const auditLogger = require('../infra/audit-logger').default;
+      const records = auditLogger.queryRecent(count);
+      if (records.length === 0) {
+        return {
+          output: `🛡️ 기록된 감사 로그(Audit Trail)가 없습니다.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const rows = records
+        .map(
+          (r: any) =>
+            `[${r.timestamp.slice(11, 19)}] [${r.platform}/${r.role}] ${r.userName || r.userId || '-'} -> ${r.actionType}:${r.actionName} (${r.decision})`
+        )
+        .join('\n');
+      return {
+        output: `=== 🛡️ 게이트웨이/RBAC 감사 로그 (최근 ${records.length}건) ===\n\n${rows}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     if (sub === 'tail') {
       const count = parseInt(args[1], 10) || 15;
       const logs = dataManager.queryLogs({ limit: count });

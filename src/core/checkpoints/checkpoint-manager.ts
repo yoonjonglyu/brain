@@ -29,6 +29,15 @@ export interface RollbackResult {
   error?: string;
 }
 
+export interface CheckpointDiffResult {
+  success: boolean;
+  checkpoint?: Checkpoint;
+  summary: string;
+  diff: string;
+  filesChanged: string[];
+  error?: string;
+}
+
 export class CheckpointManager {
   private static instance: CheckpointManager | null = null;
 
@@ -221,6 +230,71 @@ export class CheckpointManager {
     }
     const targetId = String(checkpointIdOrTurn).trim();
     return list.find((c) => c.id === targetId || c.commitHash.startsWith(targetId)) || null;
+  }
+
+  /**
+   * 특정 체크포인트 시점과 현재 작업 디렉터리 간의 변경 파일 및 Unified Diff 조회
+   */
+  public async diffCheckpoint(
+    workspaceRoot: string,
+    checkpointIdOrTurn: string | number = 'latest'
+  ): Promise<CheckpointDiffResult> {
+    const checkpoint = this.getCheckpoint(workspaceRoot, checkpointIdOrTurn);
+    if (!checkpoint) {
+      return {
+        success: false,
+        summary: '',
+        diff: '',
+        filesChanged: [],
+        error: `Checkpoint [${checkpointIdOrTurn}] not found.`,
+      };
+    }
+
+    try {
+      const projectHash = this.getProjectHash(workspaceRoot);
+      const gitEnv = this._getGitEnv(workspaceRoot, projectHash);
+      const cwd = path.resolve(workspaceRoot);
+
+      // 현재 작업 트리를 섀도우 인덱스에 갱신 후 체크포인트 커밋과 비교
+      await execFileAsync('git', ['add', '-A'], { cwd, env: gitEnv, windowsHide: true });
+      const { stdout: statOut } = await execFileAsync(
+        'git',
+        ['diff', '--cached', '--stat', checkpoint.commitHash],
+        { cwd, env: gitEnv, windowsHide: true }
+      );
+      const { stdout: nameOut } = await execFileAsync(
+        'git',
+        ['diff', '--cached', '--name-only', checkpoint.commitHash],
+        { cwd, env: gitEnv, windowsHide: true }
+      );
+      const { stdout: diffOut } = await execFileAsync(
+        'git',
+        ['diff', '--cached', checkpoint.commitHash],
+        { cwd, env: gitEnv, windowsHide: true, maxBuffer: 2 * 1024 * 1024 }
+      );
+
+      const filesChanged = nameOut
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      return {
+        success: true,
+        checkpoint,
+        summary: statOut.trim(),
+        diff: diffOut.trim(),
+        filesChanged,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        checkpoint,
+        summary: '',
+        diff: '',
+        filesChanged: [],
+        error: err.message,
+      };
+    }
   }
 
   /**

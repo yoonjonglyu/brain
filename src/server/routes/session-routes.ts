@@ -118,6 +118,40 @@ export async function handleSessionRoutes(
     return true;
   }
 
+  // GET /v1/checkpoints
+  if (pathname === '/v1/checkpoints' && method === 'GET') {
+    const checkpointManager = (await import('../../core/checkpoints/checkpoint-manager')).default;
+    const list = checkpointManager.listCheckpoints(process.cwd());
+    sendJson(res, 200, { success: true, checkpoints: list });
+    return true;
+  }
+
+  // GET /v1/checkpoints/:id/diff
+  const cpDiffMatch = pathname.match(/^\/v1\/checkpoints\/([^/]+)\/diff$/);
+  if (cpDiffMatch && method === 'GET') {
+    const checkpointManager = (await import('../../core/checkpoints/checkpoint-manager')).default;
+    const diffRes = await checkpointManager.diffCheckpoint(process.cwd(), decodeURIComponent(cpDiffMatch[1]));
+    sendJson(res, diffRes.success ? 200 : 404, diffRes);
+    return true;
+  }
+
+  // POST /v1/checkpoints/rollback
+  if (pathname === '/v1/checkpoints/rollback' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const target = body.checkpointId || body.turn || 'latest';
+    const checkpointManager = (await import('../../core/checkpoints/checkpoint-manager')).default;
+    const rbRes = await checkpointManager.rollback(process.cwd(), target);
+    sendJson(res, rbRes.success ? 200 : 400, rbRes);
+    return true;
+  }
+
+  // GET /v1/budget
+  if (pathname === '/v1/budget' && method === 'GET') {
+    const costLedger = (await import('../../core/budget/cost-ledger')).default;
+    sendJson(res, 200, { success: true, budget: costLedger.getSummary() });
+    return true;
+  }
+
   return false;
 }
 
