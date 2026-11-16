@@ -113,8 +113,16 @@ export function buildToolResultXml(toolResult: any): string {
 /**
  * 툴 실행 결과(단일 또는 배치 배열)를 모델에게 피드백하는 <agent_response> XML을 빌드합니다.
  */
-export function buildToolFeedbackXml(toolResults: any | any[], contextLayer?: any): string {
+export function buildToolFeedbackXml(
+  toolResults: any | any[],
+  contextLayer?: any,
+  originalGoal?: string
+): string {
   const parts = ['<agent_response>'];
+
+  if (originalGoal && originalGoal.trim()) {
+    parts.push(`  <original_user_request>${escapeXml(originalGoal.trim().slice(0, 600))}</original_user_request>`);
+  }
 
   if (contextLayer) {
     const ctxXml = buildContextLayerXml(contextLayer, '');

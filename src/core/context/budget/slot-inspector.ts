@@ -58,7 +58,12 @@ export class SlotInspector {
       return modelSettings.softBudget;
     }
 
-    // 4. 로컬/경량 오프라인 엔드포인트 판별
+    // 4. 모델 역량/제약(Capabilities: compact vs standard/flagship) 및 TPM 한도 반영
+    const tpmLimit = Number(modelSettings?.capabilities?.tpmLimit ?? modelSettings?.tpmLimit ?? 0);
+    if (Number.isFinite(tpmLimit) && tpmLimit > 0 && tpmLimit <= 32000) {
+      return Math.min(tierSoftBudgets.tier2, Math.floor(tpmLimit * 0.4));
+    }
+
     const isLocalEndpoint =
       modelSettings?.endpoint === 'ollama' ||
       modelSettings?.isLocal === true ||
@@ -68,7 +73,7 @@ export class SlotInspector {
       return tierSoftBudgets.local;
     }
 
-    // 5. 모델 티어 (tier 1: 8,000, tier 2: 3,500, tier 3: 2,000)
+    // 5. 모델 티어 / capacityClass
     const tier = modelSettings?.tier;
     if (tier === 1) return tierSoftBudgets.tier1;
     if (tier === 2) return tierSoftBudgets.tier2;

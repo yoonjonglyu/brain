@@ -1,7 +1,7 @@
 // src/modules/tasks/cron-scheduler.ts
 // Encapsulates cron job scheduling, recurrence evaluation, and catch-up recovery.
 
-import { isValidCron, getNextCronOccurrence } from '../../infra/cron-utils';
+import { isValidCron, getNextCronOccurrence, resolveCronTimezone } from '../../infra/cron-utils';
 import { validateLifecycleSafety } from './lifecycle-guard';
 import logger from '../../infra/log';
 import type { TaskStore } from './task-store';
@@ -32,13 +32,15 @@ export class CronScheduler {
         if (scheduledTime.getTime() < now.getTime() - 10 * 60 * 1000) {
           const policy = task.catchUpPolicy || task.metadata?.catchUpPolicy || 'skip';
           if (policy === 'skip') {
-            const nextRun = getNextCronOccurrence(task.cron!);
+            const nextRun = getNextCronOccurrence(task.cron!, now, task.metadata?.timezone);
             task.scheduledAt = nextRun.toISOString();
             task.updatedAt = now.toISOString();
+            this.context.store.saveTask(task);
             logger.info(`[CronScheduler] Missed cron [${task.id}] advanced to next cycle per catchUpPolicy=skip: ${task.scheduledAt}`);
           } else if (policy === 'run_once') {
             task.scheduledAt = now.toISOString();
             task.updatedAt = now.toISOString();
+            this.context.store.saveTask(task);
             logger.info(`[CronScheduler] Missed cron [${task.id}] queued for catch-up run per catchUpPolicy=run_once.`);
           }
         }
@@ -59,6 +61,7 @@ export class CronScheduler {
     profileId = 'developer',
     priority = 'normal',
     catchUpPolicy = 'skip',
+    timezone,
     metadata = {},
   }: ScheduleCronOptions): AssistantTask {
     // Lifecycle Guard 검증
@@ -69,8 +72,10 @@ export class CronScheduler {
       throw new Error(`Invalid cron expression '${schedule}'. Expected 5 fields (e.g. '0 8 * * *' or '*/15 * * * *')`);
     }
 
-    const nextRun = getNextCronOccurrence(schedule);
+    const resolvedTz = resolveCronTimezone(timezone || metadata?.timezone);
+    const nextRun = getNextCronOccurrence(schedule, new Date(), resolvedTz);
     const effectiveName = (name || '').trim() || `[Cron] ${schedule}`;
+    const workspaceRoot = metadata?.workspaceRoot || process.cwd();
 
     // 이미 동일한 이름의 크론잡이 존재하는 경우 업데이트 (중복 등록 방지)
     const existing = this.context.store.findActiveCronByName(effectiveName);
@@ -97,10 +102,12 @@ export class CronScheduler {
         script,
         deliver,
         catchUpPolicy,
+        timezone: resolvedTz,
+        workspaceRoot,
       };
       existing.updatedAt = new Date().toISOString();
       this.context.store.saveTask(existing);
-      logger.info(`[CronScheduler] Existing cronjob [${existing.id}] updated with new schedule '${schedule}'.`);
+      logger.info(`[CronScheduler] Existing cronjob [${existing.id}] updated with new schedule '${schedule}' (${resolvedTz}).`);
       return this.context.wrapTask(existing);
     }
 
@@ -122,6 +129,8 @@ export class CronScheduler {
         script,
         deliver,
         catchUpPolicy,
+        timezone: resolvedTz,
+        workspaceRoot,
       },
     });
   }
@@ -175,7 +184,7 @@ export class CronScheduler {
     task.pausedReason = null;
     task.updatedAt = new Date().toISOString();
     if (task.cron) {
-      task.scheduledAt = getNextCronOccurrence(task.cron).toISOString();
+      task.scheduledAt = getNextCronOccurrence(task.cron, new Date(), task.metadata?.timezone).toISOString();
     }
     this.context.store.saveTask(task);
     logger.info(`[CronScheduler] Cronjob [${task.id}] resumed. Next scheduled run: ${task.scheduledAt}`);

@@ -83,82 +83,68 @@ export async function dispatchDelivery(
       return true;
     }
 
-    if (target.startsWith('telegram')) {
-      let chatId: string | undefined;
-      if (target.includes(':')) {
-        chatId = target.split(':')[1].trim();
-      } else {
-        chatId = config.get('gateway.telegram.chatId');
-      }
-
-      const botToken = config.get('gateway.telegram.botToken');
-      if (botToken && chatId) {
-        const TelegramProvider =
-          require('../../gateway/providers/telegram').default ||
-          require('../../gateway/providers/telegram');
-        const provider = new TelegramProvider({ botToken, chatId });
-
-        if (task.metadata?.interrupted && task.metadata?.interruptId) {
-          await provider.sendHitlKeyboard(task.metadata.interruptId, deliveryMessage, chatId);
-        } else {
-          await provider.sendMessage(deliveryMessage, { chat_id: chatId });
-        }
-        logger.info(`[Delivery] Delivered report to Telegram chat ${chatId}`);
-        return true;
-      } else {
-        logger.info(`[Delivery] Telegram delivery configured (${chatId || 'no chatId'}) but bot token missing; logged locally.`);
-        return false;
-      }
+    if (target === 'local') {
+      logger.info(`[Delivery] Local-only task [${task.id}] completed (no remote push).`);
+      return true;
     }
 
-    if (target.startsWith('slack')) {
-      const channelId = target.includes(':')
-        ? target.split(':').slice(1).join(':').trim()
-        : config.get('gateway.slack.channelId');
-      const botToken = config.get('gateway.slack.botToken');
+    const gatewaySpecs: Array<{
+      prefix: string;
+      tokenConfigPath: string;
+      defaultTargetConfigPath: string;
+      providerModule: string;
+      targetOptionKey: string;
+      label: string;
+    }> = [
+      {
+        prefix: 'telegram',
+        tokenConfigPath: 'gateway.telegram.botToken',
+        defaultTargetConfigPath: 'gateway.telegram.chatId',
+        providerModule: '../../gateway/providers/telegram',
+        targetOptionKey: 'chat_id',
+        label: 'Telegram chat',
+      },
+      {
+        prefix: 'slack',
+        tokenConfigPath: 'gateway.slack.botToken',
+        defaultTargetConfigPath: 'gateway.slack.channelId',
+        providerModule: '../../gateway/providers/slack',
+        targetOptionKey: 'channel',
+        label: 'Slack channel',
+      },
+      {
+        prefix: 'discord',
+        tokenConfigPath: 'gateway.discord.botToken',
+        defaultTargetConfigPath: 'gateway.discord.channelId',
+        providerModule: '../../gateway/providers/discord',
+        targetOptionKey: 'channel_id',
+        label: 'Discord channel',
+      },
+    ];
 
-      if (botToken && channelId) {
-        const SlackProvider =
-          require('../../gateway/providers/slack').default ||
-          require('../../gateway/providers/slack');
-        const provider = new SlackProvider({ botToken, channelId });
+    for (const spec of gatewaySpecs) {
+      if (!target.startsWith(spec.prefix)) continue;
+      const targetId = target.includes(':')
+        ? target.split(':').slice(1).join(':').trim()
+        : config.get(spec.defaultTargetConfigPath);
+      const botToken = config.get(spec.tokenConfigPath);
+
+      if (botToken && targetId) {
+        const ProviderMod = require(spec.providerModule);
+        const ProviderCtor = ProviderMod.default || ProviderMod;
+        const provider = new ProviderCtor({ botToken, [spec.targetOptionKey === 'chat_id' ? 'chatId' : 'channelId']: targetId });
 
         if (task.metadata?.interrupted && task.metadata?.interruptId) {
-          await provider.sendHitlKeyboard(task.metadata.interruptId, deliveryMessage, channelId);
+          await provider.sendHitlKeyboard(task.metadata.interruptId, deliveryMessage, targetId);
         } else {
-          await provider.sendMessage(deliveryMessage, { channel: channelId });
+          await provider.sendMessage(deliveryMessage, { [spec.targetOptionKey]: targetId });
         }
-        logger.info(`[Delivery] Delivered report to Slack channel ${channelId}`);
+        logger.info(`[Delivery] Delivered report to ${spec.label} ${targetId}`);
         return true;
-      } else {
-        logger.info(`[Delivery] Slack delivery configured (${channelId || 'no channelId'}) but bot token missing; logged locally.`);
-        return false;
       }
-    }
 
-    if (target.startsWith('discord')) {
-      const channelId = target.includes(':')
-        ? target.split(':').slice(1).join(':').trim()
-        : config.get('gateway.discord.channelId');
-      const botToken = config.get('gateway.discord.botToken');
-
-      if (botToken && channelId) {
-        const DiscordProvider =
-          require('../../gateway/providers/discord').default ||
-          require('../../gateway/providers/discord');
-        const provider = new DiscordProvider({ botToken, channelId });
-
-        if (task.metadata?.interrupted && task.metadata?.interruptId) {
-          await provider.sendHitlKeyboard(task.metadata.interruptId, deliveryMessage, channelId);
-        } else {
-          await provider.sendMessage(deliveryMessage, { channel_id: channelId });
-        }
-        logger.info(`[Delivery] Delivered report to Discord channel ${channelId}`);
-        return true;
-      } else {
-        logger.info(`[Delivery] Discord delivery configured (${channelId || 'no channelId'}) but bot token missing; logged locally.`);
-        return false;
-      }
+      logger.info(`[Delivery] ${spec.prefix} delivery configured (${targetId || 'no targetId'}) but bot token missing; logged locally.`);
+      return false;
     }
 
     if (target.startsWith('webhook:')) {

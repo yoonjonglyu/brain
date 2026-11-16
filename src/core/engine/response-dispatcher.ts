@@ -75,6 +75,7 @@ export class ResponseDispatcher {
           state: {
             iteration: ctx.iteration,
             currentInput: ctx.currentInput,
+            originalUserInput: ctx.session.context?.layer?.user_answer || ctx.currentInput,
             currentHistory: ctx.currentHistory,
             stats: ctx.stats,
             rawOutput,

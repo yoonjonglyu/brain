@@ -2,7 +2,25 @@
 // Hermes-compatible Recurring Cronjob & Delivery Scheduler Tool for Agents
 
 import assistant, { TaskPriority } from '../../modules/tasks';
+import config from '../../infra/config';
 import { isValidCron, getNextCronOccurrence, formatNextRun } from '../../infra/cron-utils';
+
+function resolveDefaultGatewayDeliver(): string | null {
+  if (process.env.NODE_ENV === 'test' || process.env.BRAIN_TEST_RUN === 'true') {
+    return null;
+  }
+  const gw: any = config.get('gateway') || {};
+  const candidates: Array<{ platform: string; token?: string; target?: string }> = [
+    { platform: 'telegram', token: gw.telegram?.botToken, target: gw.telegram?.chatId ? String(gw.telegram.chatId) : '' },
+    { platform: 'slack', token: gw.slack?.botToken, target: gw.slack?.channelId ? String(gw.slack.channelId) : '' },
+    { platform: 'discord', token: gw.discord?.botToken, target: gw.discord?.channelId ? String(gw.discord.channelId) : '' },
+  ];
+  const ready = candidates.filter((c) => Boolean(c.token && c.target));
+  if (ready.length === 1) {
+    return `${ready[0].platform}:${ready[0].target}`;
+  }
+  return null;
+}
 
 export async function scheduleCronAsync(
   name: string,
@@ -12,38 +30,53 @@ export async function scheduleCronAsync(
   noAgent?: boolean,
   deliver?: string,
   profileId: string = 'developer',
-  priority: TaskPriority = 'normal'
+  priority: TaskPriority = 'normal',
+  catchUpPolicy: 'skip' | 'run_once' = 'skip',
+  timezone?: string
 ) {
   if (!isValidCron(schedule)) {
     return {
       success: false,
-      error: `Invalid cron schedule '${schedule}'. Expected standard 5-part format (e.g. '0 8 * * *' for 08:00 daily).`,
+      error: `Invalid cron schedule '${schedule}'. Expected standard 5-part format (e.g. '0 8 * * *' for 08:00 daily or '@daily').`,
     };
   }
 
+  let normalizedDeliver: string | null = null;
+  if (deliver && deliver.toLowerCase() === 'local') {
+    normalizedDeliver = null;
+  } else if (deliver && deliver.toLowerCase() !== 'auto') {
+    normalizedDeliver = deliver;
+  } else {
+    normalizedDeliver = resolveDefaultGatewayDeliver();
+  }
   const task = assistant.scheduleCron({
     name,
     schedule,
     prompt: prompt || (script ? `Execute script: ${script}` : `Recurring cronjob: ${name}`),
     script: script || null,
     noAgent: !!noAgent,
-    deliver: deliver || null,
+    deliver: normalizedDeliver,
     profileId,
     priority,
+    catchUpPolicy,
+    timezone,
+    metadata: { workspaceRoot: process.cwd() },
   });
 
-  const nextOccurrence = getNextCronOccurrence(schedule);
+  const resolvedTz = task.metadata?.timezone || timezone;
+  const nextOccurrence = getNextCronOccurrence(schedule, new Date(), resolvedTz);
 
   return {
     success: true,
     cronId: task.id,
     name,
     schedule,
+    timezone: resolvedTz,
     nextRun: nextOccurrence.toISOString(),
-    nextRunFormatted: formatNextRun(nextOccurrence),
+    nextRunFormatted: formatNextRun(nextOccurrence, { timeZone: resolvedTz }),
     deliver: task.deliver || 'local',
     noAgent: task.noAgent,
-    message: `Cronjob '${name}' scheduled successfully. Next execution: ${formatNextRun(nextOccurrence)}.`,
+    message: `Cronjob '${name}' scheduled successfully. Next execution: ${formatNextRun(nextOccurrence, { timeZone: resolvedTz })}.`,
   };
 }
 

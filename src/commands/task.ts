@@ -368,44 +368,63 @@ export const cronHandler: SlashCommandHandler = {
     }
 
     if (sub === 'add') {
-      const rawRest = args.slice(1).join(' ').trim();
+      const bodyArgs = args.slice(1);
       let schedule = '';
-      let restAfterSchedule = '';
-      const quoteMatch = rawRest.match(/^["']([^"']+)["']\s*(.*)$/);
-      if (quoteMatch) {
-        schedule = quoteMatch[1].trim();
-        restAfterSchedule = quoteMatch[2].trim();
-      } else {
-        const parts = rawRest.split(/\s+/);
-        if (parts.length >= 6) {
-          schedule = parts.slice(0, 5).join(' ');
-          restAfterSchedule = parts.slice(5).join(' ');
-        } else {
-          return {
-            output: `사용법: /cron add "<5필드스케줄>" <이름> [| <프롬프트>] [--deliver telegram:id] [--no-agent] [--script cmd]\n예시: /cron add "0 8 * * *" "모닝 브리핑" | "오늘 작업 계획 요약" --deliver telegram`,
-            stats: { apiCalls: 0, tokens: 0 },
-          };
+      let restTokens: string[] = [];
+
+      // 1. FlagParser.tokenize()로 따옴표가 이미 풀린 단일 토큰 스케줄(@daily, "0 8 * * *" 등) 우선 인식
+      if (bodyArgs.length >= 1 && isValidCron(bodyArgs[0])) {
+        schedule = bodyArgs[0].trim();
+        restTokens = bodyArgs.slice(1);
+      } else if (bodyArgs.length >= 5) {
+        // 2. 따옴표 없이 5개 필드를 공백으로 분리해 입력한 경우 폴백
+        const fiveFieldCandidate = bodyArgs.slice(0, 5).join(' ');
+        if (isValidCron(fiveFieldCandidate)) {
+          schedule = fiveFieldCandidate;
+          restTokens = bodyArgs.slice(5);
         }
       }
 
-      if (!isValidCron(schedule)) {
+      if (!schedule) {
         return {
-          output: `❌ 유효하지 않은 크론 스케줄입니다: '${schedule}'\n표준 5필드 형식이어야 합니다 (예: "0 8 * * *", "*/15 * * * *", "@daily")`,
+          output: `사용법: /cron add "<5필드 또는 @alias>" <이름> [| <프롬프트>] [--deliver telegram|slack|discord|local] [--tz Asia/Seoul] [--catch-up skip|run_once] [--no-agent] [--script cmd]\n예시: /cron add "@daily" "모닝 브리핑" | "오늘 작업 계획 요약" --deliver slack`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
 
+      const restAfterSchedule = restTokens.join(' ').trim();
       const pipeParts = restAfterSchedule.split('|');
       const name = pipeParts[0].trim() || `Cron-${schedule}`;
       const prompt = pipeParts.length > 1 ? pipeParts.slice(1).join('|').trim() : name;
-      const deliver = (flags.deliver as string) || (flags.telegram ? 'telegram' : null);
+
+      // 동적 배달 대상 추론: 명시적 --deliver(단, 'local'이면 로컬 유지) > 현재 원격 게이트웨이 세션 > null
+      const gwCtx = session.context?.gateway as { platform?: string; targetId?: string } | undefined;
+      let deliver: string | null = typeof flags.deliver === 'string' ? flags.deliver.trim() : null;
+      if (!deliver || deliver.toLowerCase() === 'auto') {
+        if (flags.telegram) {
+          deliver = 'telegram';
+        } else if (gwCtx?.platform && gwCtx?.targetId) {
+          deliver = `${gwCtx.platform}:${gwCtx.targetId}`;
+        } else {
+          deliver = null;
+        }
+      } else if (deliver.toLowerCase() === 'local') {
+        deliver = null;
+      }
+
       const noAgent = flags['no-agent'] === true || flags.noAgent === true;
       const script = (flags.script as string) || null;
       const profileId = (flags.profile as string) || session.profile?.profileId || 'developer';
+      const timezone = typeof flags.tz === 'string' ? flags.tz.trim() : typeof flags.timezone === 'string' ? flags.timezone.trim() : undefined;
+      const rawCatchUp = String(flags['catch-up'] || flags.catchUpPolicy || 'skip').toLowerCase();
+      const catchUpPolicy = rawCatchUp === 'run_once' ? 'run_once' : 'skip';
 
-      if (session.sessionId.startsWith('telegram-') && script) {
+      // 모든 원격 메신저 게이트웨이 세션(Telegram, Slack, Discord)에서 임의 쉘 --script 등록 일관 차단
+      const isRemoteGatewaySession =
+        Boolean(gwCtx?.platform) || /^(telegram|slack|discord)-/i.test(session.sessionId || '');
+      if (isRemoteGatewaySession && script) {
         return {
-          output: `⛔ 보안 정책: 텔레그램 원격 채널을 통한 임의 쉘 스크립트(--script) 등록이 제한됩니다.\n로컬 CLI 콘솔에서 직접 등록하거나 LLM 에이전트 모드를 사용해 주세요.`,
+          output: `⛔ 보안 정책: 원격 메신저 채널(${gwCtx?.platform || 'gateway'})을 통한 임의 쉘 스크립트(--script) 등록이 제한됩니다.\n로컬 CLI 콘솔에서 직접 등록하거나 LLM 에이전트 모드를 사용해 주세요.`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -418,18 +437,22 @@ export const cronHandler: SlashCommandHandler = {
         noAgent,
         deliver,
         profileId,
+        catchUpPolicy,
+        timezone,
+        metadata: { workspaceRoot: session.context?.workspaceRoot || process.cwd() },
       });
 
-      const nextRun = getNextCronOccurrence(schedule);
+      const nextRun = getNextCronOccurrence(schedule, new Date(), timezone);
 
       return {
         output: `⏰ [크론잡 등록 완료 / Cronjob Scheduled] New recurring task registered.\n` +
           `• ID: ${task.id}\n` +
           `• Name: ${name}\n` +
           `• Schedule: ${schedule}\n` +
-          `• Next Occurrence: ${formatNextRun(nextRun)}\n` +
+          `• Next Occurrence: ${formatNextRun(nextRun, { timeZone: timezone })}\n` +
           `• Delivery: ${task.deliver || 'local (dashboard/log)'}\n` +
-          `• Execution Mode: ${noAgent ? '⚡ deterministic script' : '🤖 LLM autonomous agent'}\n\n` +
+          `• Catch-up Policy: ${catchUpPolicy}\n` +
+          `• Execution Mode: ${noAgent ? '⚡ deterministic script' : script ? '🤖 hybrid (script + LLM synthesis)' : '🤖 LLM autonomous agent'}\n\n` +
           `👉 Test Run: /cron run ${task.id}\n` +
           `👉 Remove: /cron remove ${task.id}`,
         stats: { apiCalls: 0, tokens: 0 },

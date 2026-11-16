@@ -168,7 +168,7 @@ export class BrainEngine {
         success: false,
         output: summary,
         error: `Action denied by user: ${feedback || 'Rejected'}`,
-      }, contextManager.getLayer(session));
+      }, contextManager.getLayer(session), savedState.state?.originalUserInput);
     } else {
       logger.audit({
         type: 'HITL_APPROVED',
@@ -209,7 +209,11 @@ export class BrainEngine {
         output: `<tool_observation skill="${escapeXml(toolCall.skill)}" status="${toolResult.success ? 'success' : 'error'}">${escapeXml(summary)}</tool_observation>`,
       });
 
-      nextInput = buildToolFeedbackXml(toolResult, contextManager.getLayer(session));
+      nextInput = buildToolFeedbackXml(
+        toolResult,
+        contextManager.getLayer(session),
+        savedState.state?.originalUserInput
+      );
     }
 
     return this._runStep(session, nextInput, currentHistory, stats, nextIteration, onProgress);

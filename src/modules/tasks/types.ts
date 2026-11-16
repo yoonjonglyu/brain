@@ -76,6 +76,7 @@ export interface ScheduleCronOptions {
   profileId?: string;
   priority?: TaskPriority;
   catchUpPolicy?: 'skip' | 'run_once';
+  timezone?: string;
   metadata?: Record<string, any>;
 }
 

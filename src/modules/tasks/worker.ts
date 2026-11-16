@@ -3,6 +3,7 @@
 
 import fs from 'fs';
 import logger from '../../infra/log';
+import { getNextCronOccurrence } from '../../infra/cron-utils';
 import type { TaskStore } from './task-store';
 import type { AssistantTask } from './types';
 
@@ -88,6 +89,36 @@ export class TaskWorker {
       if (ownerPid && ownerPid !== process.pid && TaskWorker.isProcessAlive(ownerPid)) {
         continue;
       }
+      if (task.cron) {
+        task.failureStreak = (task.failureStreak || 0) + 1;
+        task.error = '서버/프로세스 비정상 종료로 중단됨 (Crash Recovery)';
+        task.updatedAt = now;
+        if (task.failureStreak >= 3) {
+          task.status = 'paused';
+          task.pausedAt = now;
+          task.pausedReason = `비정상 종료 ${task.failureStreak}회 누적으로 자동 일시중지`;
+        } else {
+          task.status = 'pending';
+          const policy = task.catchUpPolicy || task.metadata?.catchUpPolicy || 'skip';
+          if (policy === 'run_once') {
+            task.scheduledAt = now;
+          } else {
+            try {
+              task.scheduledAt = getNextCronOccurrence(
+                task.cron,
+                new Date(),
+                task.metadata?.timezone
+              ).toISOString();
+            } catch {
+              task.scheduledAt = now;
+            }
+          }
+        }
+        store.saveTask(task);
+        recoveredCount++;
+        continue;
+      }
+
       task.status = 'failed';
       task.error = '서버/프로세스 비정상 종료로 중단됨 (Crash Recovery)';
       task.finishedAt = now;

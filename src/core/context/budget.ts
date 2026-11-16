@@ -6,6 +6,7 @@
 
 import logger from '../../infra/log';
 import modelManager from '../../models';
+import { resolveModelCapabilities } from '../../models/capabilities';
 import configManager from '../../infra/config';
 import { FlagParser } from '../utils/flag-parser';
 import tokenEstimator from './budget/token-estimator';
@@ -260,6 +261,8 @@ export class ContextBudgetManager {
     const activeSettings = (modelManager as any).getModelSettings
       ? (modelManager as any).getModelSettings(activeModelId) || {}
       : {};
+    const capabilities = options.modelCapabilities || resolveModelCapabilities(activeSettings);
+    options.modelCapabilities = capabilities;
 
     const maxWindow = targetLimitOverride || activeSettings.contextWindow || this.config.defaultContextWindow;
 
@@ -268,11 +271,21 @@ export class ContextBudgetManager {
 
     // 하드웨어 한도(80%)와 Soft Budget 중 더 엄격한 기준을 타겟으로 채택
     const hardwareLimit = Math.floor(maxWindow * this.config.hardwareBudgetRatio);
-    const targetBudget = Math.min(hardwareLimit, targetSoftBudget);
+    let targetBudget = Math.min(hardwareLimit, targetSoftBudget);
 
     const activeGuards = options.guards || ['agent'];
     let prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
     let totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+
+    // 명시적 오버라이드/플래그가 없을 때, 정적 시스템 프롬프트(Slot A) 자체 때문에 L4 히스토리 전멸 모순이 발생하지 않도록 하한 보정
+    if (!targetLimitOverride && !flags.budget && !flags['soft-budget'] && !options.softBudget) {
+      const staticTokens = this.estimateTokens(prompt.system);
+      const tpmCeiling = capabilities.tpmLimit ? Math.floor(capabilities.tpmLimit * 0.55) : hardwareLimit;
+      const minSensibleBudget = Math.min(hardwareLimit, tpmCeiling, staticTokens + capabilities.historyBudgetFloor);
+      if (minSensibleBudget > targetBudget) {
+        targetBudget = minSensibleBudget;
+      }
+    }
 
     if (totalTokens <= targetBudget) {
       return { compacted: false, level: 0, prompt, totalTokens, targetBudget };
@@ -359,15 +372,26 @@ export class ContextBudgetManager {
     const activeSettings = (modelManager as any).getModelSettings
       ? (modelManager as any).getModelSettings(activeModelId) || {}
       : {};
+    const capabilities = options.modelCapabilities || resolveModelCapabilities(activeSettings);
+    options.modelCapabilities = capabilities;
 
     const maxWindow = targetLimitOverride || activeSettings.contextWindow || this.config.defaultContextWindow;
     const targetSoftBudget = this.resolveSoftBudget(activeSettings, options, flags);
     const hardwareLimit = Math.floor(maxWindow * this.config.hardwareBudgetRatio);
-    const targetBudget = Math.min(hardwareLimit, targetSoftBudget);
+    let targetBudget = Math.min(hardwareLimit, targetSoftBudget);
 
     const activeGuards = options.guards || ['agent'];
     let prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, options);
     let totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+
+    if (!targetLimitOverride && !flags.budget && !flags['soft-budget'] && !options.softBudget) {
+      const staticTokens = this.estimateTokens(prompt.system);
+      const tpmCeiling = capabilities.tpmLimit ? Math.floor(capabilities.tpmLimit * 0.55) : hardwareLimit;
+      const minSensibleBudget = Math.min(hardwareLimit, tpmCeiling, staticTokens + capabilities.historyBudgetFloor);
+      if (minSensibleBudget > targetBudget) {
+        targetBudget = minSensibleBudget;
+      }
+    }
 
     if (totalTokens <= targetBudget) {
       return { compacted: false, level: 0, prompt, totalTokens, targetBudget };

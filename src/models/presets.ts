@@ -11,6 +11,12 @@ export interface ModelPreset {
   contextWindow: number;
   apiKeyProvider: string | null;
   apiKeyEnv: string;
+  capabilities?: {
+    capacityClass?: 'compact' | 'standard' | 'flagship';
+    supportsSystemInstruction?: boolean;
+    tpmLimit?: number;
+    timeoutMs?: number;
+  };
 }
 
 export interface PipelinePreset {

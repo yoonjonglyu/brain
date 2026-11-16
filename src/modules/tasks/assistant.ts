@@ -492,24 +492,40 @@ export class AssistantEngine {
     try {
       let res: any;
       let handledByRunner = false;
-      if (task.noAgent || task.metadata?.no_agent) {
+      const isNoAgent = Boolean(task.noAgent || task.metadata?.no_agent);
+      if (isNoAgent) {
         res = await executeScriptTask(task);
-      } else if (this.runner && typeof this.runner.run === 'function') {
-        const prevHistory = (session.history || []).slice(-3);
-        res = await this.runner.run(session, task.prompt, prevHistory);
-        handledByRunner = true;
       } else {
-        try {
-          const runnerModule = require('../../core/engine/runner');
+        // 스크립트가 함께 지정된 하이브리드 크론/태스크는 먼저 결정론적 스크립트를 실행해 결과를 프롬프트 컨텍스트로 주입
+        let executionPrompt = task.prompt;
+        if (task.script || task.metadata?.script) {
+          const preScriptRes = await executeScriptTask(task);
+          if (preScriptRes?.output) {
+            executionPrompt =
+              `${task.prompt}\n\n` +
+              `[Deterministic Script Execution Output (${task.script || task.metadata?.script})]\n` +
+              `${preScriptRes.output}\n` +
+              `위 스크립트 실행 결과를 바탕으로 최종 브리핑을 간결하게 정리하세요.`;
+          }
+        }
+
+        if (this.runner && typeof this.runner.run === 'function') {
           const prevHistory = (session.history || []).slice(-3);
-          res = await runnerModule.run(session, task.prompt, prevHistory);
+          res = await this.runner.run(session, executionPrompt, prevHistory);
           handledByRunner = true;
-        } catch (runnerErr: any) {
-          logger.warn(`[Assistant] Runner unavailable, using simulated execution: ${runnerErr.message}`);
-          res = {
-            output: `[Autonomous Worker] Task processed: "${task.title}". Status: OK`,
-            stats: { model: 'local-assistant', tokens: 120 }
-          };
+        } else {
+          try {
+            const runnerModule = require('../../core/engine/runner');
+            const prevHistory = (session.history || []).slice(-3);
+            res = await runnerModule.run(session, executionPrompt, prevHistory);
+            handledByRunner = true;
+          } catch (runnerErr: any) {
+            logger.warn(`[Assistant] Runner unavailable, using simulated execution: ${runnerErr.message}`);
+            res = {
+              output: `[Autonomous Worker] Task processed: "${task.title}". Status: OK`,
+              stats: { model: 'local-assistant', tokens: 120 }
+            };
+          }
         }
       }
 
@@ -576,7 +592,7 @@ export class AssistantEngine {
 
       if (task.cron && task.status !== 'paused' && !res.interrupted) {
         try {
-          const nextRun = getNextCronOccurrence(task.cron);
+          const nextRun = getNextCronOccurrence(task.cron, new Date(), task.metadata?.timezone);
           task.status = 'pending';
           task.scheduledAt = nextRun.toISOString();
           logger.info(`⏰ [Assistant Worker] Recurring cron task [${task.id}] rescheduled for next run: ${nextRun.toISOString()} (${task.cron})`);
@@ -637,7 +653,7 @@ export class AssistantEngine {
         logger.warn(`⚠️ [Assistant Worker] Cron task [${task.id}] AUTO-PAUSED due to ${task.failureStreak} consecutive exceptions.`);
       } else if (task.cron) {
         try {
-          const nextRun = getNextCronOccurrence(task.cron);
+          const nextRun = getNextCronOccurrence(task.cron, new Date(), task.metadata?.timezone);
           task.status = 'pending';
           task.scheduledAt = nextRun.toISOString();
           logger.info(`⏰ [Assistant Worker] Rescheduled failed cron task [${task.id}] for next run: ${nextRun.toISOString()}`);
@@ -650,6 +666,14 @@ export class AssistantEngine {
       }
 
       this.store.saveTask(task);
+      const errDeliverTarget = task.deliver || task.metadata?.deliver;
+      if (errDeliverTarget && errDeliverTarget !== 'local' && incResult.shouldAlert) {
+        const errNotice =
+          task.status === 'paused'
+            ? `⚠️ [Cronjob Paused Automatically] "${task.title}" paused after ${task.failureStreak} consecutive exceptions.\nReason: ${task.pausedReason}\nResume command: /cron resume ${task.id}`
+            : `❌ [Cron/Task Failed] "${task.title}": ${err.message}`;
+        await this.dispatchDelivery(errDeliverTarget, task, errNotice).catch(() => {});
+      }
       logger.error(`❌ [Assistant Worker] Task [${task.id}] failed: ${err.message}`, { error: err } as any);
       return { error: err.message };
     } finally {

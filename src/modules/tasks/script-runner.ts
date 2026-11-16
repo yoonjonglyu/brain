@@ -2,6 +2,7 @@
 // Secure Deterministic Script Execution Engine for 'no_agent' Task Operations
 // Zero LLM token cost, strict path/command security guards, and environment sanitization.
 
+import fs from 'fs';
 import { exec } from 'child_process';
 import logger from '../../infra/log';
 import outputInterceptor from '../../guards/output-interceptor';
@@ -43,13 +44,19 @@ export async function executeScriptTask(task: AssistantTask): Promise<ScriptExec
     };
   }
 
-  // 3. 샌드박스 새니타이즈 환경에서 격리 실행
-  logger.info(`⚡ [ScriptRunner] Running no_agent script: "${scriptCmd}"`);
+  // 3. 샌드박스 새니타이즈 환경에서 격리 실행 (등록 당시 workspaceRoot 우선 유지)
+  const preferredCwd = task.metadata?.workspaceRoot;
+  const resolvedCwd =
+    typeof preferredCwd === 'string' && preferredCwd.trim() && fs.existsSync(preferredCwd)
+      ? preferredCwd
+      : process.cwd();
+
+  logger.info(`⚡ [ScriptRunner] Running no_agent script: "${scriptCmd}" (cwd: ${resolvedCwd})`);
   return new Promise<ScriptExecutionResult>((resolve) => {
     exec(
       scriptCmd,
       {
-        cwd: process.cwd(),
+        cwd: resolvedCwd,
         timeout: 60000,
         env: envSanitizer.sanitize(),
       },

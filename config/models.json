@@ -177,6 +177,13 @@
       "temperature": 0.7,
       "contextWindow": 262144,
       "fallback": "gemma-4-31b",
+      "capabilities": {
+        "capacityClass": "compact",
+        "supportsSystemInstruction": false,
+        "tpmLimit": 16000,
+        "timeoutMs": 45000,
+        "maxRetries": 1
+      },
       "pricing": {
         "inputPer1M": 0.03,
         "outputPer1M": 0.08
@@ -189,6 +196,13 @@
       "temperature": 0.5,
       "contextWindow": 262144,
       "fallback": "gemini-flash-lite",
+      "capabilities": {
+        "capacityClass": "compact",
+        "supportsSystemInstruction": false,
+        "tpmLimit": 16000,
+        "timeoutMs": 45000,
+        "maxRetries": 1
+      },
       "pricing": {
         "inputPer1M": 0.04,
         "outputPer1M": 0.1

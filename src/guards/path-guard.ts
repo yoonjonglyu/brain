@@ -170,7 +170,7 @@ export class PathGuard {
       if (!basename.endsWith('.example') && !basename.endsWith('.sample')) {
         return {
           isProtected: true,
-          reason: `Access to sensitive environment secret file [${basename}] is strictly prohibited by security guardrail.`,
+          reason: `Access to sensitive environment secret file [${basename}] is strictly prohibited by security guardrail. Use /env list, config tools, or pre-configured gateway/cron defaults instead of reading .env directly.`,
         };
       }
     }

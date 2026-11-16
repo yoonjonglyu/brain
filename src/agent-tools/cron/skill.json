@@ -16,9 +16,11 @@
           "prompt": { "type": "string", "description": "Instruction/prompt for LLM synthesis (used when noAgent is false)" },
           "script": { "type": "string", "description": "Script command or file path (e.g. 'python scripts/send_briefing.py', 'node sync.js')" },
           "noAgent": { "type": "boolean", "description": "If true, executes script stdout directly without calling LLM (0 token cost, 0 hallucinations, fast)", "default": false },
-          "deliver": { "type": "string", "description": "Destination channel (e.g. 'telegram:<chat_id>', 'telegram', 'webhook:https://...')" },
+          "deliver": { "type": "string", "description": "Destination channel: 'telegram' or 'telegram:<chatId>', 'slack' or 'slack:<channelId>', 'discord' or 'discord:<channelId>', 'webhook:https://...', or 'local'" },
           "profileId": { "type": "string", "description": "Agent profile to execute under", "default": "developer" },
-          "priority": { "type": "string", "enum": ["low", "normal", "high", "critical"], "default": "normal" }
+          "priority": { "type": "string", "enum": ["low", "normal", "high", "critical"], "default": "normal" },
+          "catchUpPolicy": { "type": "string", "enum": ["skip", "run_once"], "default": "skip" },
+          "timezone": { "type": "string", "description": "Optional IANA timezone (e.g. 'Asia/Seoul', 'America/New_York')" }
         },
         "required": ["name", "schedule"]
       }
@@ -48,7 +50,7 @@
     },
     {
       "name": "triggerCronJobAsync",
-      "description": "Manually trigger an immediate execution of a scheduled cronjob for testing.",
+      "description": "Manually trigger an immediate execution of a scheduled cronjob for testing. Always call this directly instead of shell.executeCommandAsync when asked to manually test/run a cronjob.",
       "riskTier": 2,
       "idempotent": false,
       "parameters": {

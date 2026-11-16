@@ -195,7 +195,10 @@ export class PromptBook {
       constraints: [],
       character: undefined,
     };
-    const guards = guardManager.getGuards(guardNames);
+    const compactMode = Boolean(
+      options.modelCapabilities?.compactPromptMode ?? options.compactMode
+    );
+    const guards = guardManager.getGuards(guardNames, compactMode);
     const rawTemplate = this.getTemplate(templateName);
 
     // 0. 적응형 컨텍스트 플랜 산출 (Elastic Context Router)
@@ -210,6 +213,7 @@ export class PromptBook {
       iteration: options.iteration || 0,
       roleId: roleName,
       templateId: templateName,
+      compactModel: compactMode,
     });
 
     // 1. 활성 스킬 선정 (Context Router의 activeSkills 기반)
@@ -264,18 +268,22 @@ export class PromptBook {
           `    <bundled_references dir="${escapeXml(plan.activeSkill.skillDir + '/references')}" files="${escapeXml(plan.activeSkill.references.join(', '))}" />`
         );
       }
+      const rawInstr = String(plan.activeSkill.instructions || '');
+      const effectiveInstr = compactMode && rawInstr.length > 1000
+        ? `${rawInstr.slice(0, 1000)}\n... [Compact Mode truncated]`
+        : rawInstr;
       activeSkillXml = [
         `  <active_skill name="${escapeXml(plan.activeSkill.name)}" version="${escapeXml(plan.activeSkill.version || '1.0.0')}">`,
         `    <description>${escapeXml(plan.activeSkill.description || '')}</description>`,
         ...resourceLines,
         '    <workflow_instructions>',
-        `      ${safeCDATA(plan.activeSkill.instructions)}`,
+        `      ${safeCDATA(effectiveInstr)}`,
         '    </workflow_instructions>',
         '  </active_skill>',
       ].join('\n');
     }
 
-    const skillCatalogXml = (plan.tier > 0 && (options.iteration || 0) === 0) ? skillLoader.buildCatalogXml(plan.activeSkill?.name) : '';
+    const skillCatalogXml = (plan.tier > 0 && (options.iteration || 0) === 0 && !compactMode) ? skillLoader.buildCatalogXml(plan.activeSkill?.name) : '';
 
     // 4.6 캐릭터/대화형 식별 및 Google Research Harness² 도메인 실증 교훈 온디맨드/선별 참조
     const isChar = Boolean(role.character || roleName.startsWith('character-') || (role as any).isConversational || roleName === 'chat');
@@ -292,7 +300,7 @@ export class PromptBook {
       (options.includeDomainLessons === true || options.pullDomainLessons === true || (plan.tier > 0 && targetDomain && targetDomain !== 'general')) &&
       (options.iteration || 0) === 0;
 
-    const domainLessonsXml = shouldInjectDomainLessons ? domainLibrary.buildXmlGuidance(targetDomain, 2) : '';
+    const domainLessonsXml = shouldInjectDomainLessons ? domainLibrary.buildXmlGuidance(targetDomain, compactMode ? 1 : 2) : '';
 
     // 4.7 캐릭터 및 프로파일 제약사항/시나리오 빌드
     // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -323,16 +331,17 @@ export class PromptBook {
       ? `  ${agentChronicle.getSelfAwarenessAnchor()}`
       : '';
 
-    // 4.10 Hermes 런타임 채널 및 환경 자각 메타데이터 (텔레그램/CLI 채널 및 기본 알림 타겟 자동 인식)
+    // 4.10 Hermes 런타임 채널 및 환경 자각 메타데이터 (멀티 게이트웨이 Telegram/Slack/Discord 동적 인식)
     let runtimeEnvXml = '';
     if ((options.iteration || 0) === 0 && !isChar) {
       const sessId = String(options.session?.sessionId || options.session?.id || 'default');
-      const isTelegramSession = sessId.startsWith('telegram-');
-      const tgChatId = isTelegramSession ? sessId.replace(/^telegram-/, '') : '';
-      const channel = isTelegramSession ? 'telegram' : (sessId.startsWith('assistant-') ? 'background_worker' : 'cli');
-      const defaultDeliver = tgChatId ? `telegram:${tgChatId}` : 'telegram';
+      const gwCtx = options.session?.context?.gateway as { platform?: string; targetId?: string } | undefined;
+      const prefixMatch = sessId.match(/^(telegram|slack|discord)-(.+)$/);
+      const channel = gwCtx?.platform || (prefixMatch ? prefixMatch[1] : (sessId.startsWith('assistant-') ? 'background_worker' : 'cli'));
+      const targetId = gwCtx?.targetId || (prefixMatch ? prefixMatch[2] : '');
+      const defaultDeliver = gwCtx?.platform && targetId ? `${gwCtx.platform}:${targetId}` : (prefixMatch ? `${prefixMatch[1]}:${prefixMatch[2]}` : 'local');
       const wsRoot = pathGuard.getWorkspaceRoot();
-      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${channel}" default_deliver="${escapeXml(defaultDeliver)}" workspace_root="${escapeXml(wsRoot)}" />`;
+      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}" workspace_root="${escapeXml(wsRoot)}" />`;
     }
 
     // 5. 순수 XML 시스템 및 유저 메시지 빌드

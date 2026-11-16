@@ -10,6 +10,7 @@ import PATHS from '../infra/paths';
 import { readJson } from '../infra/fs-utils';
 import type { Session } from 'types';
 import modelManager from '../models';
+import { resolveModelCapabilities } from '../models/capabilities';
 
 export class HarnessGuardrailError extends Error {
   public feedbackXml: string;
@@ -49,9 +50,10 @@ export class Harness {
       modelOverride = options.modelOverride;
     }
 
-    // 1. Context Budget 검증 및 4단계 컴팩션 가동 (선택된 모델의 ContextWindow 반영)
+    // 1. Context Budget 검증 및 4단계 컴팩션 가동 (선택된 모델의 역량/ContextWindow 반영)
     const targetModelSettings = modelManager.getModelSettings ? modelManager.getModelSettings(modelOverride) : null;
     const targetLimit = targetModelSettings?.contextWindow || null;
+    options.modelCapabilities = resolveModelCapabilities(targetModelSettings || undefined);
     const budgetCheck = await budgetManager.enforceBudgetAsync(session, promptBook, roleId, templateId, userInput, options, targetLimit);
     const prompt = budgetCheck.prompt;
 

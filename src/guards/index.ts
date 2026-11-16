@@ -37,12 +37,22 @@ export class GuardrailManager {
 
   /**
    * 여러 개의 가드레일을 결합하여 반환합니다.
+   * compactMode=true(상대적으로 작거나 저용량 모델)일 때는 핵심 규칙만 요약해 프롬프트 부하를 줄입니다.
    */
-  getGuards(names: string[] = []): string {
-    return names
+  getGuards(names: string[] = [], compactMode: boolean = false): string {
+    const full = names
       .map(name => this.getGuard(name).trim())
       .filter(Boolean)
       .join('\n\n');
+    if (!compactMode || full.length <= 900) {
+      return full;
+    }
+    const compactHeader = [
+      '- Always respond inside valid `<agent_response>` XML (`<thinking>`, `<tool_call>`, or `<final_response>`). Never fabricate `<tool_result>`.',
+      '- Use safe workspace-scoped tools only; never read `.env` or secret files directly (use `/env` or config defaults).',
+      '- Keep tool arguments faithful to schema parameters; summarize concisely.',
+    ].join('\n');
+    return compactHeader;
   }
 }
 

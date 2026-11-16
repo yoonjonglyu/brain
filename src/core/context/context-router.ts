@@ -15,6 +15,7 @@ export interface RouteOptions {
   iteration?: number;
   roleId?: string;
   templateId?: string;
+  compactModel?: boolean;
   [key: string]: any;
 }
 
@@ -74,8 +75,12 @@ export class ContextRouter {
     // 플랜 키워드/태그([plan], [플랜], plan:), 활성 작업(activeTask), 명시적 Tier 2
     // 주의: iteration >= 3 이라는 이유만으로 단순 도구 질의를 Tier 2로 강제 승격하지 않음 (토큰 폭증 방지)
     const isPlanRequest = Boolean(flags.plan) || session?.context?.activeTask === true || explicitTier === 2;
+    const isCompactModel = Boolean(options.compactModel);
     if (isPlanRequest) {
-      const coreAgenticSkills = candidateSkills.filter((s) => !['task', 'cron', 'skill'].includes(s));
+      const baseAgenticSet = isCompactModel
+        ? ['file', 'editor', 'shell', 'git']
+        : candidateSkills.filter((s) => !['task', 'cron', 'skill'].includes(s));
+      const coreAgenticSkills = candidateSkills.filter((s) => baseAgenticSet.includes(s));
       const matchedExtra = this._selectSkillsByKeywords(text, candidateSkills, session);
       const tier2Active = Array.from(new Set([...coreAgenticSkills, ...matchedExtra]));
       const tier2Inactive = candidateSkills.filter((s) => !tier2Active.includes(s));
@@ -85,11 +90,11 @@ export class ContextRouter {
         activeSkill: matchedSkill || skillLoader.getSkill('task-planner') || null,
         activeSkills: tier2Active,
         inactiveSkills: tier2Inactive,
-        includeTemplate: iteration === 0,
+        includeTemplate: iteration === 0 && !isCompactModel,
         includeLtm: iteration === 0,
         includeCache: true,
-        historyLimit: 5,
-        softBudget: resolveBudget(3500),
+        historyLimit: isCompactModel ? 3 : 5,
+        softBudget: resolveBudget(isCompactModel ? 4500 : 6000),
         reason: isPlanRequest ? 'Explicit plan or active task' : `High iteration count (${iteration})`,
       };
     }
@@ -142,11 +147,11 @@ export class ContextRouter {
       activeSkill: matchedSkill || (options.templateId ? skillLoader.getSkill(options.templateId) : null),
       activeSkills,
       inactiveSkills,
-      includeTemplate: iteration === 0,
+      includeTemplate: iteration === 0 && !isCompactModel,
       includeLtm: iteration === 0, // iteration > 0 시 LTM 생략하여 델타 최적화
       includeCache: true,
-      historyLimit: 3,
-      softBudget: resolveBudget(2500),
+      historyLimit: isCompactModel ? 2 : 3,
+      softBudget: resolveBudget(isCompactModel ? 3500 : 4500),
       reason: `Targeted skill matching: [${activeSkills.join(', ')}]` + (matchedSkill ? ` with SKILL.md: ${matchedSkill.name}` : ''),
     };
   }

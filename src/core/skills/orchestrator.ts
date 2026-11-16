@@ -196,16 +196,39 @@ export class ProfileOrchestrator {
     if (!session.profileHistories) {
       session.profileHistories = {};
     }
+    const sessAny = session as any;
+    if (!sessAny.profileContexts) {
+      sessAny.profileContexts = {};
+    }
 
-    // 1. 이전 활성 프로파일의 히스토리를 독립 저장소에 보존
-    if (oldProfileId && Array.isArray(session.history) && session.history.length > 0) {
-      session.profileHistories[oldProfileId] = [...session.history];
+    // 1. 이전 활성 프로파일의 히스토리 및 컨텍스트 레이어/캐시를 독립 저장소에 보존
+    if (oldProfileId) {
+      if (Array.isArray(session.history) && session.history.length > 0) {
+        session.profileHistories[oldProfileId] = [...session.history];
+      }
+      sessAny.profileContexts[oldProfileId] = {
+        layer: session.context?.layer ? JSON.parse(JSON.stringify(session.context.layer)) : undefined,
+        cache: session.context?.cache ? JSON.parse(JSON.stringify(session.context.cache)) : undefined,
+        taskContext: session.context?.taskContext ? JSON.parse(JSON.stringify(session.context.taskContext)) : undefined,
+      };
     }
 
     // 2. 신규 프로파일 바인딩
     this.bindProfile(session, newProfileId);
 
-    // 3. 새 프로파일의 이전 히스토리 복원 여부 판별
+    // 3. 새 프로파일의 컨텍스트 레이어/캐시 복원 또는 초기화 (타 프로파일 요약/자산 누수 차단)
+    const savedProfileCtx = sessAny.profileContexts[newProfileId];
+    if (savedProfileCtx && savedProfileCtx.layer) {
+      session.context.layer = JSON.parse(JSON.stringify(savedProfileCtx.layer));
+      session.context.cache = savedProfileCtx.cache ? JSON.parse(JSON.stringify(savedProfileCtx.cache)) : { taskGoal: '', discoveredAssets: [], processedAssets: [], findings: {} };
+      session.context.taskContext = savedProfileCtx.taskContext ? JSON.parse(JSON.stringify(savedProfileCtx.taskContext)) : { taskGoal: '', discoveredAssets: [], processedAssets: [], findings: {} };
+    } else {
+      session.context.layer = { user_answer: '', chat_summary: '', working_memory: [], active_plan: [] };
+      session.context.cache = { taskGoal: '', discoveredAssets: [], processedAssets: [], findings: {} };
+      session.context.taskContext = { taskGoal: '', discoveredAssets: [], processedAssets: [], findings: {} };
+    }
+
+    // 4. 새 프로파일의 이전 히스토리 복원 여부 판별
     const boundProfile = this.getProfile(newProfileId);
     const existingHistory = session.profileHistories[newProfileId];
 

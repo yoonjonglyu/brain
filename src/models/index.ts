@@ -25,10 +25,12 @@ import {
   DEFAULT_SAFETY_FALLBACK_CHAIN,
 } from './defaults';
 import { createModelProvider, modelProviderRegistry } from './provider-registry';
+import { resolveModelCapabilities, type ModelCapabilities } from './capabilities';
 import costLedger from '../core/budget/cost-ledger';
 
 export * from './defaults';
 export * from './provider-registry';
+export * from './capabilities';
 
 export class ModelManager {
   private static instance: ModelManager | null = null;
@@ -568,6 +570,11 @@ export class ModelManager {
     return this.modelSettings[id] || null;
   }
 
+  getModelCapabilities(id?: string): ModelCapabilities {
+    const targetId = this.normalizeModelId(id || this.activeModelId);
+    return resolveModelCapabilities(this.modelSettings[targetId]);
+  }
+
   async _invokeModel(modelId: string, prompt: string, options: any) {
     const provider = this.models.get(modelId);
     if (!provider) {
@@ -647,5 +654,6 @@ export class ModelManager {
 const defaultModelManager = ModelManager.getInstance();
 (defaultModelManager as any).default = defaultModelManager;
 (defaultModelManager as any).ModelManager = ModelManager;
+(defaultModelManager as any).resolveModelCapabilities = resolveModelCapabilities;
 export default defaultModelManager;
 module.exports = defaultModelManager;

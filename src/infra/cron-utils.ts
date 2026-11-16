@@ -1,5 +1,5 @@
 // src/infra/cron-utils.ts
-// Lightweight standard 5-field Cron parser and next occurrence evaluator
+// Standard 5-field Cron parser, IANA Timezone-aware evaluator & formatter
 // Format: minute(0-59) hour(0-23) day-of-month(1-31) month(1-12) day-of-week(0-6, Sun=0 or 7=Sun)
 
 export interface CronMatchFields {
@@ -8,11 +8,10 @@ export interface CronMatchFields {
   daysOfMonth: Set<number>;
   months: Set<number>;
   daysOfWeek: Set<number>;
+  hasRestrictedDom: boolean;
+  hasRestrictedDow: boolean;
 }
 
-/**
- * Standard cron alias expansion
- */
 const CRON_ALIASES: Record<string, string> = {
   '@hourly': '0 * * * *',
   '@daily': '0 0 * * *',
@@ -23,9 +22,89 @@ const CRON_ALIASES: Record<string, string> = {
   '@annually': '0 0 1 1 *',
 };
 
+const WEEKDAY_MAP: Record<string, number> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
+
+const dtfCache = new Map<string, Intl.DateTimeFormat>();
+
+function getFormatter(timeZone: string): Intl.DateTimeFormat {
+  let fmt = dtfCache.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour12: false,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      weekday: 'short',
+    });
+    dtfCache.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
 /**
- * Parses a single cron field expression (e.g. "*", "5", "1-5", "div-10", "1,2,3")
+ * 설정·환경변수·OS 기본값 순으로 크론 평가용 IANA 타임존을 동적으로 해석합니다.
  */
+export function resolveCronTimezone(explicitTz?: string | null): string {
+  const candidates: Array<string | undefined | null> = [explicitTz, process.env.BRAIN_TIMEZONE];
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const cfgMod = require('./config');
+    const cfg = cfgMod.default || cfgMod;
+    if (cfg && typeof cfg.get === 'function') {
+      candidates.push(cfg.get('system.timezone'));
+    }
+  } catch {}
+  candidates.push(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  candidates.push('UTC');
+
+  for (const tz of candidates) {
+    const clean = typeof tz === 'string' ? tz.trim() : '';
+    if (!clean) continue;
+    try {
+      Intl.DateTimeFormat('en-US', { timeZone: clean });
+      return clean;
+    } catch {
+      // 잘못된 타임존 문자열은 다음 후보로 폴백
+    }
+  }
+  return 'UTC';
+}
+
+function getZonedDateParts(
+  date: Date,
+  timeZone: string
+): { month: number; day: number; hour: number; minute: number; weekday: number } {
+  const parts = getFormatter(timeZone).formatToParts(date);
+  let month = 1;
+  let day = 1;
+  let hour = 0;
+  let minute = 0;
+  let weekday = 0;
+
+  for (const p of parts) {
+    if (p.type === 'month') month = parseInt(p.value, 10);
+    else if (p.type === 'day') day = parseInt(p.value, 10);
+    else if (p.type === 'hour') {
+      const parsedH = parseInt(p.value, 10);
+      hour = parsedH === 24 ? 0 : parsedH;
+    } else if (p.type === 'minute') minute = parseInt(p.value, 10);
+    else if (p.type === 'weekday') weekday = WEEKDAY_MAP[p.value] ?? 0;
+  }
+
+  return { month, day, hour, minute, weekday };
+}
+
 function parseField(field: string, min: number, max: number, allowSunday7 = false): Set<number> {
   const values = new Set<number>();
   const subparts = field.split(',');
@@ -34,7 +113,6 @@ function parseField(field: string, min: number, max: number, allowSunday7 = fals
     const trimmed = part.trim();
     if (!trimmed) continue;
 
-    // Step: e.g. "*/15" or "10-30/5"
     if (trimmed.includes('/')) {
       const [rangeStr, stepStr] = trimmed.split('/');
       const step = parseInt(stepStr, 10);
@@ -65,7 +143,6 @@ function parseField(field: string, min: number, max: number, allowSunday7 = fals
       continue;
     }
 
-    // Range: e.g. "1-5"
     if (trimmed.includes('-')) {
       const [rStart, rEnd] = trimmed.split('-').map((v) => parseInt(v, 10));
       if (isNaN(rStart) || isNaN(rEnd) || rStart > rEnd) {
@@ -79,7 +156,6 @@ function parseField(field: string, min: number, max: number, allowSunday7 = fals
       continue;
     }
 
-    // Wildcard: "*"
     if (trimmed === '*') {
       for (let i = min; i <= max; i++) {
         values.add(i);
@@ -87,7 +163,6 @@ function parseField(field: string, min: number, max: number, allowSunday7 = fals
       continue;
     }
 
-    // Exact value: e.g. "5"
     let val = parseInt(trimmed, 10);
     if (isNaN(val)) {
       throw new Error(`Invalid numeric value in cron field '${trimmed}'`);
@@ -102,9 +177,6 @@ function parseField(field: string, min: number, max: number, allowSunday7 = fals
   return values;
 }
 
-/**
- * Validates whether a cron expression is valid
- */
 export function isValidCron(cronExpr: string): boolean {
   try {
     parseCronExpression(cronExpr);
@@ -114,11 +186,10 @@ export function isValidCron(cronExpr: string): boolean {
   }
 }
 
-/**
- * Parses full 5-part cron expression into field sets
- */
 export function parseCronExpression(cronExpr: string): CronMatchFields {
-  const normalized = (CRON_ALIASES[cronExpr.trim()] || cronExpr.trim()).replace(/\s+/g, ' ');
+  const key = cronExpr.trim().toLowerCase();
+  const raw = CRON_ALIASES[key] || cronExpr.trim();
+  const normalized = raw.replace(/\s+/g, ' ');
   const parts = normalized.split(' ');
 
   if (parts.length !== 5) {
@@ -133,73 +204,88 @@ export function parseCronExpression(cronExpr: string): CronMatchFields {
     daysOfMonth: parseField(domStr, 1, 31),
     months: parseField(monthStr, 1, 12),
     daysOfWeek: parseField(dowStr, 0, 6, true),
+    hasRestrictedDom: domStr.trim() !== '*',
+    hasRestrictedDow: dowStr.trim() !== '*',
   };
 }
 
 /**
- * Calculates the next occurrence Date for a cron expression starting from fromDate (exclusive)
+ * 표준 Vixie Cron DOM/DOW 매칭 (둘 다 '*'가 아닌 제한값이면 OR, 아니면 AND)
  */
-export function getNextCronOccurrence(cronExpr: string, fromDate: Date = new Date()): Date {
+function matchesDayFields(parsed: CronMatchFields, dayOfMonth: number, dayOfWeek: number): boolean {
+  const domOk = parsed.daysOfMonth.has(dayOfMonth);
+  const dowOk = parsed.daysOfWeek.has(dayOfWeek);
+  if (parsed.hasRestrictedDom && parsed.hasRestrictedDow) {
+    return domOk || dowOk;
+  }
+  return domOk && dowOk;
+}
+
+/**
+ * 지정된 IANA 타임존(미지정 시 시스템/설정 타임존)을 기준으로 다음 크론 실행 시각을 계산합니다.
+ */
+export function getNextCronOccurrence(
+  cronExpr: string,
+  fromDate: Date = new Date(),
+  timeZone?: string
+): Date {
   const parsed = parseCronExpression(cronExpr);
+  const tz = resolveCronTimezone(timeZone);
 
-  // Start checking from the next whole minute
-  const next = new Date(fromDate.getTime());
-  next.setSeconds(0, 0);
-  next.setMinutes(next.getMinutes() + 1);
+  // 다음 정분(minute)부터 검사
+  const nextMs = Math.floor(fromDate.getTime() / 60000) * 60000 + 60000;
+  const cursor = new Date(nextMs);
 
-  // Safety limit: up to 5 years (approx 5 * 366 * 24 * 60 minutes) to prevent infinite loops
-  const maxIterations = 5 * 366 * 24 * 60;
-  let iterations = 0;
+  // 최대 5년 범위(약 2,635,200분)
+  const maxMinutes = 5 * 366 * 24 * 60;
+  let steppedMinutes = 0;
 
-  while (iterations < maxIterations) {
-    const month = next.getMonth() + 1; // 1-12
-    if (!parsed.months.has(month)) {
-      // Advance to start of next month
-      next.setMonth(next.getMonth() + 1, 1);
-      next.setHours(0, 0, 0, 0);
-      iterations += 60;
+  while (steppedMinutes <= maxMinutes) {
+    const p = getZonedDateParts(cursor, tz);
+
+    if (!parsed.months.has(p.month) || !matchesDayFields(parsed, p.day, p.weekday)) {
+      // 다음 날 자정 근처까지 안전하게 점프 (DST 변동 대비 -60분 여유)
+      const minsToTomorrow = Math.max(1, (23 - p.hour) * 60 + (60 - p.minute));
+      const jump = minsToTomorrow > 120 ? minsToTomorrow - 60 : minsToTomorrow;
+      cursor.setTime(cursor.getTime() + jump * 60000);
+      steppedMinutes += jump;
       continue;
     }
 
-    const dayOfMonth = next.getDate();
-    const dayOfWeek = next.getDay(); // 0-6 (0=Sun)
-
-    if (!parsed.daysOfMonth.has(dayOfMonth) || !parsed.daysOfWeek.has(dayOfWeek)) {
-      // Advance to start of next day
-      next.setDate(next.getDate() + 1);
-      next.setHours(0, 0, 0, 0);
-      iterations += 60;
+    if (!parsed.hours.has(p.hour)) {
+      const minsToNextHour = Math.max(1, 60 - p.minute);
+      cursor.setTime(cursor.getTime() + minsToNextHour * 60000);
+      steppedMinutes += minsToNextHour;
       continue;
     }
 
-    const hour = next.getHours();
-    if (!parsed.hours.has(hour)) {
-      // Advance to start of next hour
-      next.setHours(next.getHours() + 1, 0, 0, 0);
-      iterations += 60;
+    if (!parsed.minutes.has(p.minute)) {
+      cursor.setTime(cursor.getTime() + 60000);
+      steppedMinutes += 1;
       continue;
     }
 
-    const minute = next.getMinutes();
-    if (!parsed.minutes.has(minute)) {
-      next.setMinutes(next.getMinutes() + 1);
-      iterations++;
-      continue;
-    }
-
-    // Found exact match!
-    return next;
+    return cursor;
   }
 
   throw new Error(`Unable to find next cron occurrence within search limits for '${cronExpr}'`);
 }
 
 /**
- * Formats a user-friendly description of next run time
+ * 동적으로 해석된 타임존/로케일로 다음 실행 시각 문자열을 포맷팅합니다.
  */
-export function formatNextRun(date: Date): string {
-  return date.toLocaleString('ko-KR', {
-    timeZone: 'Asia/Seoul',
+export function formatNextRun(
+  date: Date,
+  options: { timeZone?: string; locale?: string } = {}
+): string {
+  const tz = resolveCronTimezone(options.timeZone);
+  const rawLocale =
+    options.locale ||
+    (process.env.BRAIN_LOCALE || process.env.LANG || 'ko-KR').toLowerCase();
+  const locale = rawLocale.startsWith('en') ? 'en-US' : 'ko-KR';
+
+  const formatted = date.toLocaleString(locale, {
+    timeZone: tz,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -207,4 +293,5 @@ export function formatNextRun(date: Date): string {
     minute: '2-digit',
     hour12: false,
   });
+  return `${formatted} (${tz})`;
 }

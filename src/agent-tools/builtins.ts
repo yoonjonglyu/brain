@@ -47,10 +47,10 @@ export const builtInToolModules: ToolModule[] = [
     manifest: cronManifest,
     execute: cronExecute,
     argAliases: {
+      schedule: ['cronExpression', 'cron', 'expression', 'time'],
+      idOrName: ['jobId', 'id', 'cronId', 'name'],
       prompt: ['task', 'instruction', 'message', 'command', 'action'],
-      cronExpression: ['schedule', 'cron', 'expression', 'time'],
       name: ['jobName', 'title'],
-      jobId: ['id', 'cronId'],
     },
   },
   {
