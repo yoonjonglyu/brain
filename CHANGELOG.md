@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.1] - 2026-11-16 (Multi-Gateway, Hermes Setup Wizard, MCP Client, CostLedger, RBAC & Webhooks)
+
+### Added
+- **Multi-Gateway Support & Per-Channel/Thread Session Isolation (`src/gateway/providers/`)**:
+  - Added zero-dependency `SlackBotProvider` (Socket Mode WS + Web API + Block Kit) and `DiscordBotProvider` (Gateway WS v10 + REST v10 + Action Rows) alongside `TelegramBotProvider`.
+  - Isolated conversation sessions per platform & channel (`telegram-<chatId>`, `slack-<channelId>`, `discord-<channelId>`) with optional `GATEWAY_SESSION_SCOPE=thread` isolation.
+  - Added debounced live progress updater (`src/gateway/progress-updater.ts`) and multimodal attachment downloader (`src/gateway/media-handler.ts`, 15MB cap).
+- **Hermes-Style Gateway Setup Wizard (`src/cli/gateway-wizard.ts`)**:
+  - Added interactive `brain gateway setup` / `brain setup gateway` / `brain-gateway setup` / `/setup 8` wizard with masked secret retention, live bot token verification (`getMe`, `auth.test`, `/users/@me`), and platform reset.
+- **Cost Ledger & Budget Guardrails (`src/core/budget/cost-ledger.ts`, `src/commands/budget.ts`)**:
+  - Added SQLite WAL `budget.db` tracking per-model USD spend, `/budget` (`/cost`, `/usage`) command, `GET /v1/budget`, and `BRAIN_DAILY_BUDGET_USD` / `BRAIN_MONTHLY_BUDGET_USD` / `BRAIN_BUDGET_ACTION` (`warn | downgrade | pause`).
+- **Native Anthropic Provider & Ollama Auto-Detect (`src/models/providers/anthropic.ts`, `src/models/index.ts`)**:
+  - Added zero-dependency Anthropic `/v1/messages` adapter with ephemeral prompt caching and SSE streaming (`anthropic` / `claude`), plus `discoverLocalOllamaModels()`.
+- **Checkpoint Diff Preview & API (`src/core/checkpoints/checkpoint-manager.ts`, `src/commands/session.ts`)**:
+  - Added `diffCheckpoint()`, `/rewind diff` (`/undo diff`), and REST routes (`/v1/checkpoints`, `/v1/checkpoints/:id/diff`, `/v1/checkpoints/rollback`).
+- **Sender RBAC & Immutable Audit Trail (`src/guards/rbac.ts`, `src/infra/audit-logger.ts`)**:
+  - Added `admin | operator | viewer` role policy for shared team channels, SQLite WAL `audit.db`, and `/logs audit`.
+- **Zero-Dependency Standard MCP Client (`src/plugins/mcp/`, `src/commands/mcp.ts`)**:
+  - Added `StdioMcpTransport` and `HttpMcpTransport` reading `mcp.json`, registering tools into `kernelToolRegistry`, and `/mcp` management command.
+- **Inbound Webhooks & One-Click Recipes (`src/modules/webhooks/`, `src/modules/recipes/`, `src/server/routes/webhook-routes.ts`)**:
+  - Added HMAC-SHA256 authenticated `POST /v1/hooks/:hookId`, webhook management APIs (`/v1/hooks`), and 4 built-in `/recipe` workflows (`morning-briefing`, `github-pr-review`, `error-log-triage`, `daily-worklog`).
+- **Verification**:
+  - Expanded hermetic test harness to **44 test suites** (`tests/core/phase1-demand.test.ts`, `tests/harness/phase234-demand.test.ts`, `tests/server/gateways.test.ts`), 100% pass rate.
+
+---
+
 ## [2.4.0] - 2026-11-06 (Modular Production AI Agent Backend Subsystem)
 
 ### Added

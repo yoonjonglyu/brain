@@ -1,10 +1,10 @@
 # Brain Model Subsystem Specification (Production Major Version)
 
 ---
-- **문서 버전**: 2.0.0 (Enterprise Model Gateway)
-- **대상 레이어**: `src/models/`, `config/models.json` (Model Management & Provider Mesh)
+- **문서 버전**: 2.1.0 (Enterprise Model Gateway & CostLedger)
+- **대상 레이어**: `src/models/`, `src/core/budget/cost-ledger.ts`, `config/models.json`
 - **상위 연계**: [`docs/HARNESS.md`](./HARNESS.md)
-- **핵심 목표**: 다중 LLM 프로바이더 추상화, 지능형 라우팅, 무중단 장애 폴백, 실시간 토큰/비용 계량, 스트리밍 및 취소 신호 전파
+- **핵심 목표**: 다중 LLM 프로바이더 추상화(`google`, `openai`, `nvidia`, `anthropic`, 로컬 `Ollama` 자동 탐지), 지능형 라우팅, 무중단 장애 폴백, `CostLedger` 실시간 비용 계량 및 하드 예산 상한, 스트리밍 및 취소 신호 전파
 ---
 
 ## 1. 개요 및 설계 철학 (Overview & Foundational Paradigm)

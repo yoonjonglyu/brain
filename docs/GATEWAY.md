@@ -1,10 +1,10 @@
 # Brain Ingress Gateway Specification (Production Major Version)
 
 ---
-- **문서 버전**: 2.0.0 (Unified API & Protocol Gateway)
-- **대상 레이어**: `src/server/` (REST/SSE Web Server & Dashboard) & `src/gateway/`
+- **문서 버전**: 2.1.0 (Multi-Gateway & Webhook Ingress)
+- **대상 레이어**: `src/server/` (REST/SSE Web Server & Dashboard) & `src/gateway/` (`telegram.ts`, `slack.ts`, `discord.ts`, `media-handler.ts`, `progress-updater.ts`)
 - **상위 연계**: [`docs/APP.md`](./APP.md) & [`docs/HARNESS.md`](./HARNESS.md)
-- **핵심 목표**: 외부 클라이언트(Web, Mobile, 3rd-party)와 에이전트 시스템 간의 단일 진입점, 멀티 프로토콜(REST/SSE/WebSocket/Webhooks) 변환, 인증/인가, 레이트 리미팅, 외부 메신저(Telegram/Slack) 승인 워크플로우 연동
+- **핵심 목표**: 외부 클라이언트(Web, Mobile, 3rd-party)와 에이전트 시스템 간의 단일 진입점, 멀티 프로토콜(REST/SSE/WebSocket/Webhooks) 변환, 인증/인가(RBAC & HMAC), 멀티 메신저(**Telegram / Slack / Discord**) 세션 격리 및 승인 워크플로우 연동
 ---
 
 ## 1. 개요 및 설계 철학 (Overview & Foundational Paradigm)
@@ -70,8 +70,8 @@ Brain Gateway는 시스템의 **외부 접점(Ingress Perimeter)**을 총괄하�
   - Body: `{ "interruptId": "int-1234", "approved": true, "feedback": "사용자 승인 완료" }`
   - 게이트웨이가 하네스의 `runner.resume(session, interruptId, approved, feedback)` 메서드로 즉시 신호 전달.
 
-### 2.4 4) 도구 생태계 및 7대 스킬북 엔드포인트
-- **`GET /v1/skills`**: 현재 시스템에 로드된 7대 통합 스킬북(`file`, `shell`, `blender`, `web`, `git`, `editor`, `system`)의 메타데이터 및 허용 액션 목록 반환.
+### 2.4 4) 도구 생태계 엔드포인트
+- **`GET /v1/skills`**: 현재 시스템에 로드된 11대 아토믹 도구 모듈(`clarify`, `cron`, `editor`, `file`, `git`, `memory`, `shell`, `skill`, `system`, `task`, `web`) 및 연결된 MCP 서버(`mcp_*`)의 메타데이터 반환.
 
 ### 2.5 5) Google Research Harness² 재귀 하네싱 엔드포인트
 - **`GET /v1/harness2/status`**: 8대 수정 가능 컴포넌트(c1..c8) 및 도메인 라이브러리 상태 반환.
@@ -86,15 +86,22 @@ Brain Gateway는 시스템의 **외부 접점(Ingress Perimeter)**을 총괄하�
 - **`GET /v1/assistant/briefings`**: 비서 완료 브리핑 원장 반환.
 - **`POST /v1/projects/decompose`**: 장기 목표(Goal)를 5단계 자율 마일스톤 태스크로 분해하여 큐에 자동 등록.
 
-### 2.7 7) 게이트웨이 및 런타임 진단
-- **`GET /v1/gateway/status`**: 업타임, 활성 모델, 프로파일, 7대 스킬 수, 비서 워커 상태 통합 반환.
+### 2.7 7) 게이트웨이 · 웹훅 · 체크포인트 · 비용 API
+- **`GET /v1/gateway/status`**: 업타임, 활성 모델, 프로파일, 도구 수, 비서 워커 상태 통합 반환.
+- **`POST /v1/hooks/:hookId`**: HMAC-SHA256(`X-Hub-Signature-256` 또는 `X-Brain-Webhook-Secret`) 검증 후 비서 작업 큐에 자동 등록하는 인바운드 웹훅 트리거.
+- **`GET /v1/hooks`**, **`POST /v1/hooks`**, **`DELETE /v1/hooks/:hookId`**: 웹훅 등록/조회/삭제 관리 API.
+- **`GET /v1/checkpoints`**, **`GET /v1/checkpoints/:id/diff`**, **`POST /v1/checkpoints/rollback`**: 섀도우 깃 체크포인트 Diff 미리보기 및 롤백.
+- **`GET /v1/budget`**: 일일/월간 API 비용 원장(`budget.db`) 및 예산 한도 조회.
 
 ---
 
+## 4. 메신저 연동 및 승인 워크플로우 (Telegram · Slack · Discord Gateway)
 
-## 4. 메신저 연동 승인 워크플로우 (Telegram & Slack Gateway)
-
-터미널이나 웹 화면을 보고 있지 않더라도, 모바일 메신저로 고위험 작업 알림을 수신하고 즉각 승인/거절할 수 있는 게이트웨이 파이프라인입니다.
+터미널이나 웹 화면을 보고 있지 않더라도, 모바일/데스크톱 메신저로 대화·파일 첨부·진행률 확인 및 고위험 작업 승인을 처리할 수 있는 멀티 게이트웨이 파이프라인입니다:
+- **대화형 설정 마법사**: `brain gateway setup` (또는 `/setup 8`)으로 Telegram / Slack / Discord 토큰 설정, 라이브 봇 검증, 초기화를 수행합니다.
+- **세션 격리**: 기본 채널 단위(`telegram-<chatId>`, `slack-<channelId>`, `discord-<channelId>`) 및 `GATEWAY_SESSION_SCOPE=thread` 기반 스레드 단위 격리를 지원합니다.
+- **멀티모달 첨부 & 실시간 진행률**: `media-handler.ts`(최대 15MB 첨부 다운로드) 및 `progress-updater.ts`(디바운스 기반 단일 메시지 편집)를 제공합니다.
+- **발신자 RBAC & 감사 로그**: `src/guards/rbac.ts`(`admin`/`operator`/`viewer`)와 `audit.db` 불변 감사 로그(`/logs audit`)를 지원합니다.
 
 ```
  [Harness: Tier 4 Tool Call Detected]

@@ -53,10 +53,11 @@ Enforces strict workspace isolation and directory containment:
 - Blocks access to sensitive operating system paths, home directory escape attempts, and forbidden extensions.
 - Provides `isPathSafe(targetPath, baseDir)` and `assertPathSafe(targetPath, baseDir)` utilities.
 
-### 3. `HitlBroker` (`src/guards/hitl.ts`)
-Human-In-The-Loop approval coordinator for Tier 4 critical operations:
-- Freezes execution session when high-risk commands (e.g., file deletion, process kill, git push) are detected.
-- Generates cryptographically verifiable approval tokens and coordinates confirmation via CLI, Web SPA, or Telegram.
+### 3. `HitlBroker` & Sender RBAC (`src/guards/rbac.ts`, `src/infra/audit-logger.ts`)
+Human-In-The-Loop approval coordinator and role-based access control for shared team channels:
+- Freezes execution session when high-risk Tier 4 commands (e.g., file deletion, process kill, git push) are detected and broadcasts approval buttons via CLI, Web SPA, Telegram, Slack, or Discord.
+- **`rbac.ts`**: Enforces sender-level `admin | operator | viewer` permissions (`GATEWAY_ADMIN_USERS`, `GATEWAY_OPERATOR_USERS`, `GATEWAY_VIEWER_USERS`, `GATEWAY_DEFAULT_ROLE`). Defaults to `admin` when unconfigured for single-user compatibility.
+- **`audit-logger.ts`**: Persists immutable gateway/RBAC/HITL/webhook decisions in SQLite WAL `audit.db` (inspectable via `/logs audit`).
 
 ### 4. Zod Schemas (`src/guards/agent-schema.ts`, `src/guards/xml-schema.ts`)
 Deterministic schema validation:

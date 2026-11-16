@@ -53,9 +53,11 @@
 | **Nous Hermes 코드 엔진** | 인라인 퍼지 들여쓰기 앵커링, 라인 단위 고속 패처(`replaceLinesAsync`), 자동 구문 사후 검증(`node -c`, `python -m py_compile`) 및 Rich Error 자가 교정 피드백 루프. |
 | **가상 샌드박스 격리 체계** | 플러그형 다중 드라이버 샌드박스(`HostJailDriver`, `DockerSandboxDriver`) 및 호스트 자격증명 유출을 방어하는 환경변수 정화기(`EnvSanitizer`). |
 | **엘라스틱 컨텍스트 엔진** | 의도 기반 3단계 컨텍스트 티어링(Micro, Focused, Agentic), 3,500 토큰 소프트 버짓 거버넌스, 관측 결과 시간차 자동 감쇠 및 4단계 점진적 컴팩션. |
-| **선언적 멀티 벤더 LLM 메시 & 폴백 라우터** | `config/models.json`을 통한 Google GenAI(Gemma 4, Gemini 2.5), OpenRouter, OpenAI, NVIDIA NIM, 로컬 Ollama 통합 라우팅, 실시간 서킷 브레이커, TPM 페이서 및 Safety Fallback 체인 지원. |
-| **SQLite WAL 멀티 프로세스 동시성** | 락 경합 없는 다중 고성능 스토리지 엔진(`tasks.db`, `profiles.db`, `chronicle.db`, `domain_library.db`, `gates.db`) 기반 안정적 동시성 보장. |
-| **HITL 4단계 보안 등급화** | 4단계 위험도 분류(Tier 1 안전 읽기 $\rightarrow$ Tier 4 파괴적 변경) 및 세션 일시 동결, 암호화 승인 브로커 연동. |
+| **선언적 멀티 벤더 LLM 메시 & 폴백 라우터** | `config/models.json`을 통한 Google GenAI(Gemma 4, Gemini 2.5), **Anthropic Claude(네이티브 `/v1/messages` + 프롬프트 캐싱)**, OpenRouter, OpenAI, NVIDIA NIM, 로컬 **Ollama(자동 탐지)** 통합 라우팅, 서킷 브레이커, TPM 페이서 지원. |
+| **SQLite WAL 멀티 프로세스 동시성** | 락 경합 없는 다중 고성능 스토리지 엔진(`tasks.db`, `profiles.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) 기반 안정적 동시성 보장. |
+| **HITL · 발신자 RBAC · 예산 가드레일** | 4단계 위험도 분류(Tier 1 안전 읽기 $\rightarrow$ Tier 4 파괴적 변경), 발신자 역할 기반 **RBAC**(`admin`/`operator`/`viewer`), **감사 로그**(`audit.db`), **CostLedger** 일/월 USD 예산 상한(`warn`/`downgrade`/`pause`) 지원. |
+| **멀티 게이트웨이 데몬 & 설정 마법사** | **Telegram · Slack(Socket Mode) · Discord(Gateway WS v10)** 24/7 양방향 연동, 채널/스레드별 세션 격리, 실시간 진행률 편집, 멀티모달 첨부파일, Hermes 스타일 `brain gateway setup` 마법사 제공. |
+| **네이티브 MCP Client & 인바운드 웹훅** | 무의존성 **MCP Client**(`stdio`/`HTTP`)로 외부 툴을 `kernelToolRegistry`에 즉시 연결하며, HMAC-SHA256 **인바운드 웹훅**(`POST /v1/hooks/:id`) 및 원클릭 `/recipe` 자동화 템플릿 지원. |
 | **엔터프라이즈 AI 에이전트 백엔드 서브시스템** | 멀티테넌트 인증(`bk_live_...`), 토큰 쿼터, 비동기 작업 큐(`agent_jobs.db`), 실시간 SSE 스트림, 네이티브 RFC 6455 웹소켓 게이트웨이(`/v1/agent/ws`), Langfuse/OTel 텔레메트리. |
 | **24/7 상시 자율 비서 및 크론 스케줄러** | SQLite 우선순위 큐 기반 24시간 백그라운드 태스크 워커, 예약 크론 작업 및 마크다운 일일 브리핑 자동 생성. |
 | **모던 웹 대시보드** | 다크-글래스모피즘 단일 페이지 애플리케이션(`http://localhost:3199`), 실시간 SSE 스트리밍, 모델 핫스왑, 대화형 HITL 모달. |
@@ -92,18 +94,18 @@ flowchart TD
         PluginLoader["Dynamic PluginLoader (src/plugins/)"]
     end
 
-    subgraph Core_Execution ["코어 도메인 및 실행 파이프라인 (src/core/)"]
-        CmdRegistry --> CoreRunner["Runner (src/core/execution/runner.ts)"]
+    subgraph Core_Execution ["코어 도메인 및 실행 파이프라인 (src/core/, src/modules/)"]
+        CmdRegistry --> CoreRunner["Runner (src/core/engine/runner.ts)"]
         CoreRunner --> AgentLoop["에이전트 루프 (src/core/engine/agent-loop.ts)"]
         AgentLoop --> PlanCoord["플랜 코디네이터 (src/core/engine/plan-coordinator.ts)"]
         AgentLoop --> RespDisp["응답 디스패처 (src/core/engine/response-dispatcher.ts)"]
-        CoreRunner --> CoreEngine["엔진 파사드 (src/core/execution/engine.ts)"]
+        CoreRunner --> CoreEngine["엔진 파사드 (src/core/engine/engine.ts)"]
 
         CoreEngine --> Sandbox["가상 샌드박스 (src/core/sandbox/: HostJail / Docker)"]
-        CoreEngine --> ContextSub["엘라스틱 컨텍스트 & 버짓 (src/core/context/)"]
-        CoreEngine --> MemorySub["메모리 서브시스템 (src/core/memory/: LTM, Chronicle, Domain)"]
+        CoreEngine --> ContextSub["엘라스틱 컨텍스트 & 버짓 (src/core/context/, src/core/budget/)"]
+        CoreEngine --> MemorySub["메모리 서브시스템 (src/core/memory/, src/modules/chronicle/)"]
         CoreEngine --> SkillsSub["스킬 로더 & 프로파일 (src/core/skills/)"]
-        CoreEngine --> TasksSub["24/7 비서 & 크론 (src/core/tasks/)"]
+        CoreEngine --> TasksSub["24/7 비서 · 레시피 · 웹훅 (src/modules/tasks/, recipes/, webhooks/)"]
     end
 
     subgraph Harness_Layer ["하네스 제어 및 가드레일 (src/harness/, src/guards/, src/models/)"]
@@ -116,11 +118,13 @@ flowchart TD
         HarnessCore --> Interceptor["출력 인터셉터 (src/guards/output-interceptor.ts)"]
         HarnessCore --> PathGuard["경로 가드 (src/guards/path-guard.ts)"]
         HarnessCore --> ShellGuard["쉘 읽기전용 필터 (src/guards/shell-guard.ts)"]
+        HarnessCore --> RbacGuard["발신자 RBAC & 감사 로그 (src/guards/rbac.ts, src/infra/audit-logger.ts)"]
     end
 
-    subgraph Execution_Modules ["에이전트 도구 (10대 아토믹 도구) 및 인프라"]
+    subgraph Execution_Modules ["에이전트 도구 · MCP · 인프라"]
         PromptBook --> StandardSkills["표준 스킬셋 (skills/*/SKILL.md)"]
-        PromptBook --> AgentTools["10대 아토믹 도구 (src/agent-tools/)"]
+        PromptBook --> AgentTools["11대 아토믹 도구 모듈 (src/agent-tools/)"]
+        PromptBook --> McpBridge["MCP Client 브리지 (src/plugins/mcp/)"]
         CoreEngine --> CentralPaths["경로 시스템 (src/infra/paths.ts)"]
         CoreEngine --> VersionSSOT["버전 SSOT (src/infra/version.ts)"]
         CoreEngine --> I18nSub["i18n 다국어 엔진 (src/infra/i18n/)"]
@@ -215,7 +219,8 @@ brain doctor
 # 5. 웹 대시보드 서버 실행 (기본 포트: 3199)
 brain serve 3199
 
-# 6. 텔레그램 인그레스 게이트웨이 데몬 시작
+# 6. Hermes 스타일 게이트웨이 설정 마법사 (Telegram / Slack / Discord) & 데몬 실행
+brain gateway setup
 brain gateway start
 ```
 
@@ -242,43 +247,40 @@ brain/
 │   │   └── coding.md       # 방어적 코딩, BRAIN.md 영구 기록 및 TDD 규약
 │   └── profiles/           # 에이전트 페르소나 정의 (developer, architect 등)
 ├── data/                   # 런타임 영구 상태 디렉터리 (Git 제외)
+│   ├── audit.db            # SQLite WAL: 게이트웨이 RBAC & HITL 불변 감사 로그
+│   ├── budget.db           # SQLite WAL: 토큰 비용 원장 및 일/월 예산 상한
 │   ├── chronicle.db        # SQLite WAL: 에이전트 일일 저널
 │   ├── domain_library.db   # SQLite WAL: Harness² 도메인 교훈
 │   ├── gates.db            # SQLite WAL: 배포 승인 및 토큰
 │   ├── profiles.db         # SQLite WAL: 프로파일 에피소드 및 친밀도
 │   ├── tasks.db            # SQLite WAL: 24/7 비서 작업 큐
+│   ├── webhooks.db         # SQLite WAL: 인바운드 웹훅 트리거 및 HMAC 시크릿
 │   ├── logs/               # 감사 추적 및 분산 텔레메트리 로그
 │   └── sessions/           # 세션 상태 및 턴 히스토리
-├── docs/                   # 상세 기술 서브시스템 명세서 (21종 문서)
+├── docs/                   # 상세 기술 서브시스템 명세서
 ├── scripts/                # 검증 스크립트, 설치기 및 systemd 유닛
-│   ├── run_all_tests.ts    # 34개 헤르메틱 격리 테스트 통합 실행기
+│   ├── run_all_tests.ts    # 44개 헤르메틱 격리 테스트 통합 실행기
 │   └── brain-gateway.service # Linux systemd 백그라운드 서비스 유닛
-├── skills/                 # Antigravity/Claude 표준 SKILL.md 패키지
-│   ├── code-edit/          # 정밀 코드 수정
-│   ├── code-generation/    # 모듈 스캐폴딩
-│   ├── code-review/        # 보안 및 로직 감사
-│   ├── general-chat/       # 대화형 안내
-│   ├── git-workflow/       # 브랜치 및 Conventional Commits 규약
-│   ├── system-diagnostics/ # 환경 및 포트 진단
-│   └── task-planner/       # 복합 목표 단계별 분해
+├── skills/                 # Antigravity/Claude 표준 SKILL.md 패키지 (14종)
 ├── src/                    # 순수 TypeScript 소스 트리 (비코드 자산 배제)
-│   ├── agent-tools/        # 스키마 동봉 10대 아토믹 도구군
-│   ├── cli/                # 대화형 TTY REPL 및 터미널 UI
-│   ├── commands/           # 모듈러 도메인 커맨드 핸들러 (8대 도메인)
-│   ├── core/               # 코어 서브시스템 (context, engine, memory, sandbox 등)
-│   ├── gateway/            # 인그레스 게이트웨이 데몬 (Telegram 등)
-│   ├── guards/             # Zod 스키마, 경로 가드, 쉘 읽기전용 필터
+│   ├── agent-tools/        # 스키마 동봉 11대 아토믹 도구 모듈
+│   ├── cli/                # 대화형 TTY REPL, env-wizard & gateway-wizard
+│   ├── commands/           # 모듈러 도메인 커맨드 핸들러 (/budget, /mcp, /recipe 등)
+│   ├── core/               # 코어 서브시스템 (budget, checkpoints, context, engine, memory, sandbox 등)
+│   ├── gateway/            # 멀티 게이트웨이 데몬 (Telegram, Slack, Discord, media, progress)
+│   ├── guards/             # RBAC, Zod 스키마, 경로 가드, 쉘 읽기전용 필터
 │   ├── harness/            # 단일 턴 제어 FSM 및 자가 수정 재시도 루프
-│   ├── infra/              # 경로(PATHS), 부트스트랩, i18n, 버전 SSOT 및 로거
+│   ├── infra/              # 경로(PATHS), 부트스트랩, i18n, 감사 로거, 버전 SSOT
 │   ├── kernel/             # ServiceContainer (DI), EventBus, 제네릭 레지스트리
-│   ├── models/             # 멀티 벤더 모델 어댑터, 서킷 브레이커, 폴백 라우터
-│   ├── plugins/            # 동적 플러그인 로더 및 매니페스트 검증기
+│   ├── models/             # 멀티 벤더 어댑터 (Google, OpenAI, NVIDIA, Anthropic), 서킷 브레이커
+│   ├── modules/            # 도메인 모듈 (character, chronicle, recipes, tasks, webhooks)
+│   ├── plugins/            # 동적 플러그인 로더, 매니페스트 검증기 & 네이티브 MCP Client (mcp/)
 │   ├── prompts/            # JIT PromptBook 및 XML 컨텍스트 조립기
 │   ├── protocol/           # XML 파서, 빌더 및 응답 검증기
-│   └── server/             # HTTP REST API, SSE 스트리밍 & 웹 대시보드 SPA
+│   └── server/             # HTTP REST API, 웹훅, SSE 스트리밍 & 웹 대시보드 SPA
 │       ├── agent-backend/  # 멀티테넌트 인증, 비동기 잡 큐, 웹소켓 게이트웨이
 │       └── web/            # 다크-글래스모피즘 싱글 페이지 애플리케이션
-├── tests/                  # 전용 헤르메틱 격리 검증 슈트 (34개 테스트 슈트)
+├── tests/                  # 전용 헤르메틱 격리 검증 슈트 (44개 테스트 슈트)
 ├── types/                  # 루트 글로벌 TypeScript 타입 정의 (.d.ts)
 ├── Dockerfile              # 경량 멀티 스테이지 컨테이너 빌드
 ├── docker-compose.yml      # 멀티 서비스 합성 (Web + Gateway)
@@ -296,7 +298,9 @@ brain/
 | 도메인 | 명령어 | 인자 | 설명 |
 | :--- | :--- | :--- | :--- |
 | **시스템** | `/help` | — | 범주별 명령어 메뉴 및 현재 환경 상태 출력 |
-| | `/setup` | — | API 키, 모델, 프로파일 대화형 설정 마법사 |
+| | `/setup` | `[1..8 \| gateway]` | API 키, 모델, 프로파일, 게이트웨이(`/setup 8`) 대화형 설정 마법사 |
+| | `/budget` | `[status \| limit <daily\|monthly> <usd\|off> \| action <warn\|downgrade\|pause>]` | API 비용 원장 조회 및 일/월 예산 상한 설정 (별칭: `/cost`, `/usage`) |
+| | `/rewind` | `[list \| diff \| <turn\|id>]` | 체크포인트 변경 Diff 미리보기 및 워크스페이스/세션 롤백 (`/undo`, `/rollback`) |
 | | `/doctor` | — | 시스템, SQLite 및 API 제공자 무결성 자가 진단 |
 | | `/clear` | — | 현재 세션 기록 초기화 및 작업 기억 정리 |
 | | `/exit` | — | 세션 정상 종료 및 상태 영구 저장 |
@@ -323,6 +327,9 @@ brain/
 | | `/forget` | `<아이디>` | 저장된 기억 항목 삭제 |
 | | `/chronicle` | `[개수]` | 에이전트 사고 및 의사결정 일일 저널 열람 |
 | **스킬 & 확장** | `/skills` | — | 로드된 아토믹 도구 및 워크플로우 스킬셋 점검 |
+| | `/mcp` | `[list \| add <name> <url\|cmd> \| remove \| reload]` | 표준 MCP 서버(`stdio`/`HTTP`) 연결 및 `kernelToolRegistry` 등록 |
+| | `/recipe` | `[list \| install <id> [platform] [channelId]]` | 원클릭 실무 자동화 및 웹훅 레시피 설치 |
+| | `/logs` | `[stats \| tail \| errors \| audit \| clean]` | 시스템 로그 및 게이트웨이 RBAC/HITL 감사 로그(`audit.db`) 조회 |
 | | `/skill-install` | `<경로 \| 패키지>` | `SKILL.md` 패키지 동적 설치 및 검증 |
 | | `/skill-uninstall`| `<아이디>` | 설치된 스킬 패키지 안전 제거 |
 | | `/harness2` | `[status \| domains \| guidance \| reflect]` | Harness² PPC 재귀 및 도메인 교훈 라이브러리 질의 |
@@ -343,6 +350,9 @@ Brain은 `http://localhost:3199`에서 작동하는 웹 콘솔을 내장하고 �
   - `GET /v1/env` & `POST /v1/env`: `.env` 파일 조회 및 실시간 핫 리로딩 저장.
   - `POST /v1/sessions/:id/chat/stream`: SSE 실시간 대화 실행.
   - `POST /v1/sessions/:id/approve` / `POST /v1/sessions/:id/reject`: HITL 승인 브로커.
+  - `POST /v1/hooks/:hookId` & `/v1/hooks`: HMAC-SHA256 인증 기반 인바운드 웹훅 트리거 및 관리.
+  - `GET /v1/checkpoints`, `GET /v1/checkpoints/:id/diff`, `POST /v1/checkpoints/rollback`: 섀도우 깃 Diff 및 롤백.
+  - `GET /v1/budget`: 실시간 일/월 USD 비용 원장 및 예산 상한 조회.
   - **상용 AI 에이전트 백엔드 엔드포인트 (`/v1/agent/*`)**:
     - `POST /v1/agent/jobs`: 비동기 에이전트 작업 등록. `{ jobId, status: "queued", eventStreamUrl }` 반환.
     - `GET /v1/agent/jobs/:id/events`: 비동기 작업 전용 실시간 SSE 이벤트 스트림.
@@ -371,7 +381,7 @@ brain config set system.locale ko
 
 ## 🧪 테스트 및 품질 보증
 
-Brain은 호스트 환경을 일절 오염시키지 않는 **34개 헤르메틱 격리 테스트 슈트**를 유지하며 100% 통과를 보장합니다:
+Brain은 호스트 환경을 일절 오염시키지 않는 **44개 헤르메틱 격리 테스트 슈트**를 유지하며 100% 통과를 보장합니다:
 
 ```bash
 # 1. 정적 타입스크립트 무결성 검사 (0 에러)
@@ -383,7 +393,7 @@ pnpm run build
 # 3. 환경 및 모델 제공자 자가 진단
 pnpm run doctor
 
-# 4. 전체 34개 헤르메틱 격리 테스트 슈트 실행
+# 4. 전체 44개 헤르메틱 격리 테스트 슈트 실행
 pnpm run test:all
 ```
 

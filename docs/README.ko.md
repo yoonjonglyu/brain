@@ -63,4 +63,6 @@
     - 멀티테넌트 인증(`bk_live_...`), 내구성 비동기 작업 큐, 네이티브 RFC 6455 웹소켓 게이트웨이, 분산 텔레메트리.
 13. **Phase 13: SSOT 하드코딩 정리 및 다국어 지원 체계 구축 (Completed ✅)**
     - `config/models.json` 선언적 프리셋, 동적 Safety Fallback 체인, 단일 진실 공급원(`version.ts`), 다국어 i18n 엔진.
+14. **Phase 14: 멀티 게이트웨이 · 설정 마법사 · 실무 수요 확장 모듈 (Completed ✅)**
+    - Telegram · Slack(Socket Mode) · Discord(Gateway WS v10) 채널/스레드 세션 격리, Hermes 스타일 `brain gateway setup` 마법사, `CostLedger`(`budget.db`) + `/budget`, Anthropic 네이티브 `/v1/messages` + Ollama 자동 탐지, 체크포인트 Diff(`/rewind diff`), 발신자 RBAC + `audit.db`, 무의존성 MCP Client(`/mcp`), HMAC 인바운드 웹훅 + `/recipe` (44개 헤르메틱 테스트 스위트).
 

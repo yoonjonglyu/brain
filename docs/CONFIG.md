@@ -99,14 +99,19 @@ export const AppConfigSchema = z.object({
 
 사용자가 수동으로 텍스트 편집기를 열어 `.env` 파일을 찾거나 수정할 필요 없이, **CLI**와 **Web Dashboard** 양쪽에서 표준화된 절차로 `.env` 환경변수를 설정·관리할 수 있습니다.
 
-### 6.1 CLI 버전 `.env` 설정 절차 (`brain init` & `/env`)
+### 6.1 CLI 버전 `.env` 설정 절차 (`brain init`, `brain gateway setup` & `/env`)
 1. **대화형 4단계 온보딩 마법사 (`src/cli/env-wizard.ts`)**:
    - 터미널에서 `brain init` (또는 `brain env wizard`, REPL 내 `/env wizard`, `/init`) 실행.
    - **[Step 1/4] AI 프로바이더 API 키 설정**: Gemini, OpenRouter, OpenAI, NVIDIA NIM, Anthropic 중 선택 입력.
-   - **[Step 2/4] 기본 AI 모델 및 3단계 파이프라인 선택**: 3단계 협업 파이프라인(설계 ➡️ 실행 ➡️ 검증) 또는 단일 기본 모델 선택.
-   - **[Step 3/4] 24/7 텔레그램 자율 비서 설정 (선택)**: `TELEGRAM_BOT_TOKEN` 및 `TELEGRAM_CHAT_ID` 입력.
+   - **[Step 2/4] 기본 AI 모델 및 3단계 파이프라인 선택**: 로컬 Ollama(`127.0.0.1:11434`) 자동 탐지 안내 + 3단계 협업 파이프라인 또는 단일 기본 모델 선택.
+   - **[Step 3/4] 24/7 멀티 게이트웨이 설정 (선택)**: Telegram, Slack, Discord 토큰 빠른 설정.
    - **[Step 4/4] 웹 대시보드 포트 설정 (선택)**: `PORT` 설정 (기본 `3199`).
-2. **원샷 및 대화형 `/env` 명령어 (`src/commands/system.ts`)**:
+2. **Hermes 스타일 게이트웨이 마법사 (`src/cli/gateway-wizard.ts`)**:
+   - `brain gateway setup` (`brain setup gateway`, `/setup 8`)으로 Telegram / Slack / Discord 설정, 라이브 API 연결 검증, 설정 초기화를 수행합니다.
+3. **예산 · RBAC · 세션 스코프 주요 환경변수**:
+   - `BRAIN_DAILY_BUDGET_USD`, `BRAIN_MONTHLY_BUDGET_USD`, `BRAIN_BUDGET_ACTION` (`warn | downgrade | pause`)
+   - `GATEWAY_SESSION_SCOPE` (`channel | thread`), `GATEWAY_ADMIN_USERS`, `GATEWAY_OPERATOR_USERS`, `GATEWAY_VIEWER_USERS`, `GATEWAY_DEFAULT_ROLE`
+4. **원샷 및 대화형 `/env` 명령어 (`src/commands/system.ts`)**:
    - `/env` 또는 `/env list` (`brain env list`): 카테고리별 `.env` 설정 현황(시크릿 마스킹 적용) 및 파일 경로 조회.
    - `/env set <KEY> <VALUE>` (`brain env set GEMINI_API_KEY AIza...`): `.env` 파일에 즉시 기록하고 `ModelManager`를 무중단 핫 리로드.
    - `/env unset <KEY>` (`brain env unset CUSTOM_VAR`): `.env` 및 현재 프로세스 환경에서 변수 삭제.

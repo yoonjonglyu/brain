@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import PATHS from '../../infra/paths';
 import logger from '../../infra/log';
+import { PACKAGE_VERSION } from '../../infra/version';
 import { registerToolModule } from '../../agent-tools';
 import { HttpMcpTransport, StdioMcpTransport } from './mcp-transport';
 import type { McpConfigFile, McpServerConfig, McpToolSchema, McpTransport } from './mcp-types';
@@ -83,7 +84,7 @@ export class McpClientManager {
     await transport.request('initialize', {
       protocolVersion: '2024-11-05',
       capabilities: {},
-      clientInfo: { name: 'ryuis-brain', version: '2.0.0' },
+      clientInfo: { name: 'ryuis-brain', version: PACKAGE_VERSION },
     });
     await transport.notify('notifications/initialized', {});
 

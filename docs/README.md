@@ -63,3 +63,5 @@ The architecture and technical specifications across all subsystems are cataloge
     - Multi-tenant auth (`bk_live_...`), async job queue, worker pool, native RFC 6455 WebSocket gateway, and distributed telemetry.
 13. **Phase 13: SSOT Hardcoding Cleanup & Multi-Language Support (Completed ✅)**
     - Declarative `config/models.json` presets, dynamic safety fallback mesh, SSOT versions, and complete i18n localization engine.
+14. **Phase 14: Multi-Gateway, Setup Wizard & Demand Expansion Modules (Completed ✅)**
+    - Telegram, Slack (Socket Mode), and Discord (Gateway WS v10) with per-channel/thread session isolation, Hermes-style `brain gateway setup` wizard, CostLedger (`budget.db`) + `/budget`, native Anthropic `/v1/messages`, Ollama auto-detection, Checkpoint Diff (`/rewind diff`), Sender RBAC + `audit.db`, zero-dependency MCP Client (`/mcp`), and HMAC Inbound Webhooks + `/recipe` (44 hermetic test suites).

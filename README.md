@@ -53,9 +53,11 @@
 | **Nous Hermes Code Engine** | Inline fuzzy indentation anchoring, line-level patcher (`replaceLinesAsync`), automatic pre/post syntax validation (`node -c`, `python -m py_compile`), and rich error feedback loops. |
 | **Pluggable Virtual Sandbox Isolation** | Multi-driver execution sandbox (`HostJailDriver`, `DockerSandboxDriver`) with environment sanitization (`EnvSanitizer`) to prevent host credential leaks. |
 | **Elastic Context Engine** | Dynamic intent-based tiering (Micro, Focused, Agentic), soft-budget token governance (3,500 target), observation auto-decay, and 4-stage progressive compaction. |
-| **Multi-Vendor LLM Mesh & Resilient Routing** | Declarative configuration (`config/models.json`) with first-class routing across Google GenAI (Gemma 4, Gemini 2.5), OpenRouter, OpenAI, NVIDIA NIM, and local offline Ollama endpoints with dynamic safety fallbacks, TPM pacing, and circuit breakers. |
-| **SQLite WAL Multi-Process Concurrency** | Dedicated high-concurrency storage engines (`tasks.db`, `profiles.db`, `chronicle.db`, `domain_library.db`, `gates.db`) for lock-free simultaneous multi-process operations. |
-| **HITL Security Tiering** | 4-tier risk classification (Tier 1 Safe Read $\rightarrow$ Tier 4 Destructive Mutation) with human-in-the-loop session freezing and cryptographic approval broker. |
+| **Multi-Vendor LLM Mesh & Resilient Routing** | Declarative configuration (`config/models.json`) with first-class routing across Google GenAI (Gemma 4, Gemini 2.5), **Anthropic Claude (native `/v1/messages` + prompt caching)**, OpenRouter, OpenAI, NVIDIA NIM, and local offline **Ollama (auto-detected)** with dynamic safety fallbacks, TPM pacing, and circuit breakers. |
+| **SQLite WAL Multi-Process Concurrency** | Dedicated high-concurrency storage engines (`tasks.db`, `profiles.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) for lock-free simultaneous multi-process operations. |
+| **HITL, RBAC & Budget Guardrails** | 4-tier risk classification (Tier 1 Safe Read $\rightarrow$ Tier 4 Destructive Mutation), sender-level **RBAC** (`admin`/`operator`/`viewer`), **Audit Trail** (`audit.db`), and **CostLedger** hard daily/monthly USD caps (`warn`/`downgrade`/`pause`). |
+| **Multi-Gateway Daemon & Setup Wizard** | 24/7 ingress daemon for **Telegram, Slack (Socket Mode), and Discord (Gateway WS v10)** with isolated per-channel/thread sessions, live progress updates, multimodal attachments, and a Hermes-style `brain gateway setup` wizard. |
+| **Native MCP Client & Inbound Webhooks** | Zero-dependency **MCP Client** (`stdio` / `HTTP`) bridging external tools into `kernelToolRegistry`, HMAC-SHA256 **Inbound Webhooks** (`POST /v1/hooks/:id`), and one-click `/recipe` automation templates. |
 | **Modular AI Agent Backend Subsystem** | Multi-tenant auth (`bk_live_...`), token quotas, sliding-window rate limiting, SQLite WAL async job queue (`agent_jobs.db`), real-time SSE event streams, native RFC 6455 WebSocket gateway (`/v1/agent/ws`), and Langfuse/OTel telemetry. |
 | **24/7 Autonomous Secretary & CronScheduler** | Background worker with persistent SQLite priority queue (`tasks.db`), automatic scheduled cron jobs, and Markdown briefing generation. |
 | **Modern Web Dashboard** | Dark-glassmorphic Single Page Application (`http://localhost:3199`) with real-time SSE streaming, model switching, and HITL interactive modals. |
@@ -92,18 +94,18 @@ flowchart TD
         PluginLoader["Dynamic PluginLoader (src/plugins/)"]
     end
 
-    subgraph Core_Execution ["Core Domain & Execution Pipeline (src/core/)"]
-        CmdRegistry --> CoreRunner["Runner (src/core/execution/runner.ts)"]
+    subgraph Core_Execution ["Core Domain & Execution Pipeline (src/core/, src/modules/)"]
+        CmdRegistry --> CoreRunner["Runner (src/core/engine/runner.ts)"]
         CoreRunner --> AgentLoop["Agent Loop (src/core/engine/agent-loop.ts)"]
         AgentLoop --> PlanCoord["Plan Coordinator (src/core/engine/plan-coordinator.ts)"]
         AgentLoop --> RespDisp["Response Dispatcher (src/core/engine/response-dispatcher.ts)"]
-        CoreRunner --> CoreEngine["Engine Facade (src/core/execution/engine.ts)"]
+        CoreRunner --> CoreEngine["Engine Facade (src/core/engine/engine.ts)"]
 
         CoreEngine --> Sandbox["Virtual Sandbox (src/core/sandbox/: HostJail / Docker)"]
-        CoreEngine --> ContextSub["Elastic Context & Budget (src/core/context/)"]
-        CoreEngine --> MemorySub["Memory Subsystem (src/core/memory/: LTM, Chronicle, Domain)"]
+        CoreEngine --> ContextSub["Elastic Context & Budget (src/core/context/, src/core/budget/)"]
+        CoreEngine --> MemorySub["Memory Subsystem (src/core/memory/, src/modules/chronicle/)"]
         CoreEngine --> SkillsSub["Skill Loader & Orchestrator (src/core/skills/)"]
-        CoreEngine --> TasksSub["24/7 Secretary & Cron (src/core/tasks/)"]
+        CoreEngine --> TasksSub["24/7 Secretary, Recipes & Webhooks (src/modules/tasks/, recipes/, webhooks/)"]
     end
 
     subgraph Harness_Layer ["Harness Control & Guardrails (src/harness/, src/guards/, src/models/)"]
@@ -116,11 +118,13 @@ flowchart TD
         HarnessCore --> Interceptor["Output Interceptor (src/guards/output-interceptor.ts)"]
         HarnessCore --> PathGuard["Path Guard & CWD Jail (src/guards/path-guard.ts)"]
         HarnessCore --> ShellGuard["Shell Guard Read-Only Filter (src/guards/shell-guard.ts)"]
+        HarnessCore --> RbacGuard["Sender RBAC & Audit (src/guards/rbac.ts, src/infra/audit-logger.ts)"]
     end
 
-    subgraph Execution_Modules ["Agent Tools (10 Atomic Tools) & Infrastructure"]
+    subgraph Execution_Modules ["Agent Tools, MCP & Infrastructure"]
         PromptBook --> StandardSkills["Standard Skills (skills/*/SKILL.md)"]
-        PromptBook --> AgentTools["10 Atomic Tools (src/agent-tools/)"]
+        PromptBook --> AgentTools["11 Atomic Tool Modules (src/agent-tools/)"]
+        PromptBook --> McpBridge["MCP Client Bridge (src/plugins/mcp/)"]
         CoreEngine --> CentralPaths["Paths System (src/infra/paths.ts)"]
         CoreEngine --> VersionSSOT["Version SSOT (src/infra/version.ts)"]
         CoreEngine --> I18nSub["i18n Engine (src/infra/i18n/)"]
@@ -215,7 +219,8 @@ brain doctor
 # 5. Start Web Server on http://localhost:3199
 brain serve 3199
 
-# 6. Telegram Ingress Gateway daemon
+# 6. Interactive Gateway Setup Wizard (Telegram / Slack / Discord) & Daemon
+brain gateway setup
 brain gateway start
 ```
 
@@ -242,43 +247,40 @@ brain/
 │   │   └── coding.md       # Defensive coding, BRAIN.md persistence & TDD rules
 │   └── profiles/           # Agent profile specifications (developer, architect, chat, etc.)
 ├── data/                   # Persistent Runtime State (Ignored by VCS)
+│   ├── audit.db            # SQLite WAL: Gateway RBAC & HITL immutable audit log
+│   ├── budget.db           # SQLite WAL: Token cost ledger & daily/monthly caps
 │   ├── chronicle.db        # SQLite WAL: Agent thought & action audit journal
 │   ├── domain_library.db   # SQLite WAL: Harness² lessons & domain rules
 │   ├── gates.db            # SQLite WAL: CI/CD deployment approvals & tokens
 │   ├── profiles.db         # SQLite WAL: Profile episodes & relational affinity
 │   ├── tasks.db            # SQLite WAL: 24/7 autonomous secretary queue
+│   ├── webhooks.db         # SQLite WAL: Inbound webhook triggers & HMAC secrets
 │   ├── logs/               # Audit traces & distributed execution telemetry
 │   └── sessions/           # State sessions & sliding window turn history
-├── docs/                   # Detailed Technical Subsystem Specifications (21 documents)
+├── docs/                   # Detailed Technical Subsystem Specifications
 ├── scripts/                # Verification runners, installers & systemd units
-│   ├── run_all_tests.ts    # 34 hermetic test suites orchestrator
+│   ├── run_all_tests.ts    # 44 hermetic test suites orchestrator
 │   └── brain-gateway.service # Linux systemd background service unit
-├── skills/                 # Antigravity/Claude standard SKILL.md packages
-│   ├── code-edit/          # Precise code modification
-│   ├── code-generation/    # Scaffolding new modules
-│   ├── code-review/        # Security and logic auditing
-│   ├── general-chat/       # Conversational guidance
-│   ├── git-workflow/       # Branching, Conventional Commits & PR rules
-│   ├── system-diagnostics/ # Environment and port troubleshooting
-│   └── task-planner/       # Multi-step agile plan decomposition
+├── skills/                 # Antigravity/Claude standard SKILL.md packages (14 skills)
 ├── src/                    # Pure TypeScript Source Tree (Zero non-code artifacts)
-│   ├── agent-tools/        # 10 Built-in Atomic Tools with Co-located Schemas
-│   ├── cli/                # Interactive TTY REPL & Terminal UI
-│   ├── commands/           # Modular Domain Command Handlers (8 domains)
-│   ├── core/               # Core Subsystems (context, engine, execution, memory, middleware, sandbox, skills, tasks)
-│   ├── gateway/            # Multi-channel ingress gateway daemon (Telegram)
-│   ├── guards/             # Interceptors, Path Guard, Shell Guard & Zod Schemas
+│   ├── agent-tools/        # 11 Built-in Atomic Tool Modules with Co-located Schemas
+│   ├── cli/                # Interactive TTY REPL, env-wizard & gateway-wizard
+│   ├── commands/           # Modular Domain Command Handlers (/budget, /mcp, /recipe, etc.)
+│   ├── core/               # Core Subsystems (budget, checkpoints, context, engine, memory, middleware, sandbox, skills)
+│   ├── gateway/            # Multi-channel ingress gateway (Telegram, Slack, Discord, media, progress)
+│   ├── guards/             # RBAC, Interceptors, Path Guard, Shell Guard & Zod Schemas
 │   ├── harness/            # 1-turn control loop & self-correction retry mesh
-│   ├── infra/              # Centralized PATHS, bootstrap, i18n, version SSOT & logger
+│   ├── infra/              # Centralized PATHS, bootstrap, i18n, audit-logger, version SSOT & logger
 │   ├── kernel/             # ServiceContainer (TOKENS), EventBus, Generic Registry
-│   ├── models/             # Multi-vendor LLM adapters, CircuitBreaker, TpmPacer, FallbackRouter
-│   ├── plugins/            # Dynamic PluginLoader & Manifest Schema Validators
+│   ├── models/             # Multi-vendor LLM adapters (Google, OpenAI, NVIDIA, Anthropic), CircuitBreaker, TpmPacer
+│   ├── modules/            # Domain Modules (character, chronicle, recipes, tasks, webhooks)
+│   ├── plugins/            # Dynamic PluginLoader, Manifest Validators & Native MCP Client (mcp/)
 │   ├── prompts/            # JIT PromptBook & XML context assembly
 │   ├── protocol/           # XML builder, parser & response validators
-│   └── server/             # HTTP REST API, SSE streaming & Web Dashboard SPA
+│   └── server/             # HTTP REST API, Webhooks, SSE streaming & Web Dashboard SPA
 │       ├── agent-backend/  # Multi-tenant Auth, Async Job Queue, Telemetry & WebSocket Gateway
 │       └── web/            # Dark-glassmorphic Single Page Application
-├── tests/                  # Dedicated Hermetic Verification Suites (34 test suites)
+├── tests/                  # Dedicated Hermetic Verification Suites (44 test suites)
 ├── types/                  # Root Global TypeScript Type Definitions (.d.ts)
 ├── Dockerfile              # Multi-stage lightweight container build
 ├── docker-compose.yml      # Multi-service composition (Web + Gateway)
@@ -294,7 +296,9 @@ brain/
 | Domain | Command | Arguments | Description |
 | :--- | :--- | :--- | :--- |
 | **System** | `/help` | — | Display categorized command menu and active environment status |
-| | `/setup` | — | Interactive guided wizard for keys, models, and profiles |
+| | `/setup` | `[1..8 \| gateway]` | Interactive guided wizard for keys, models, profiles, and gateways (`/setup 8`) |
+| | `/budget` | `[status \| limit <daily\|monthly> <usd\|off> \| action <warn\|downgrade\|pause>]` | Inspect USD token cost ledger & set budget caps (aliases: `/cost`, `/usage`) |
+| | `/rewind` | `[list \| diff \| <turn\|id>]` | Inspect checkpoint diff or roll back workspace & session (aliases: `/undo`, `/rollback`) |
 | | `/doctor` | — | Run system, SQLite, and API provider diagnostics |
 | | `/clear` | — | Clear active session history and reset working memory |
 | | `/exit` | — | Gracefully terminate session and persist state |
@@ -321,6 +325,9 @@ brain/
 | | `/forget` | `<id>` | Delete a stored memory record |
 | | `/chronicle` | `[limit]` | Audit agent thought and decision journal |
 | **Skills & Extensions** | `/skills` | — | Inspect loaded atomic tools and workflow skills |
+| | `/mcp` | `[list \| add <name> <url\|cmd> \| remove \| reload]` | Connect external MCP servers (`stdio` / `HTTP`) into `kernelToolRegistry` |
+| | `/recipe` | `[list \| install <id> [platform] [channelId]]` | Install one-click automation workflows & webhook recipes |
+| | `/logs` | `[stats \| tail \| errors \| audit \| clean]` | Inspect system logs and gateway RBAC/HITL audit trail (`audit.db`) |
 | | `/skill-install` | `<path \| package>` | Dynamically install and verify a SKILL.md package |
 | | `/skill-uninstall` | `<id>` | Safely remove an installed skill package |
 | | `/harness2` | `[status \| domains \| guidance \| reflect]` | Query Harness² PPC recursion & domain library lessons |
@@ -359,6 +366,9 @@ Brain includes a built-in dark-glassmorphic Web Dashboard served at `http://loca
   - `GET /v1/harness2/status` / `GET /v1/harness2/domains` / `POST /v1/harness2/reflect`: Harness² domain library.
   - `POST /v1/projects/decompose`: Decompose complex goals into sequenced milestones.
   - `GET /v1/gateway/status` & `GET /v1/gateway/gates`: Ingress gateway and deployment gates.
+  - `POST /v1/hooks/:hookId` & `/v1/hooks`: HMAC-SHA256 authenticated inbound webhook triggers & management.
+  - `GET /v1/checkpoints`, `GET /v1/checkpoints/:id/diff`, `POST /v1/checkpoints/rollback`: Shadow-Git diff preview & rollback.
+  - `GET /v1/budget`: Real-time daily/monthly USD cost ledger summary & limits.
   - **Modular AI Agent Backend Subsystem Endpoints (`/v1/agent/*`)**:
     - `POST /v1/agent/jobs`: Enqueue an asynchronous agent turn. Returns `{ jobId, status: "queued", eventStreamUrl }`.
     - `GET /v1/agent/jobs`: Query background jobs with status & tenant filter.
@@ -409,7 +419,7 @@ The i18n engine dynamically injects language directives into prompt assemblies t
 
 ## 🧪 Testing & Quality Assurance
 
-Brain maintains a 100% test pass rate across all **34 hermetic test suites** with strict sandbox isolation:
+Brain maintains a 100% test pass rate across all **44 hermetic test suites** with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)
@@ -421,7 +431,7 @@ pnpm run build
 # 3. Environment & provider diagnostics
 pnpm run doctor
 
-# 4. All 34 hermetic integration suites (100% sandbox isolation)
+# 4. All 44 hermetic integration suites (100% sandbox isolation)
 pnpm run test:all
 ```
 

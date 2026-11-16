@@ -80,17 +80,17 @@ flowchart TD
         GW_Service --> CmdRegistry
     end
 
-    subgraph Core_Execution ["코어 실행 & 파이프라인 레이어 (src/core/)"]
-        CmdRegistry --> CoreRunner["src/core/execution/runner.ts"]
+    subgraph Core_Execution ["코어 실행 & 파이프라인 레이어 (src/core/, src/modules/)"]
+        CmdRegistry --> CoreRunner["src/core/engine/runner.ts"]
         CoreRunner --> AgentLoop["src/core/engine/agent-loop.ts"]
         AgentLoop --> PlanCoordinator["src/core/engine/plan-coordinator.ts"]
         AgentLoop --> ResponseDispatcher["src/core/engine/response-dispatcher.ts"]
-        CoreRunner --> CoreEngine["src/core/execution/engine.ts (Facade)"]
+        CoreRunner --> CoreEngine["src/core/engine/engine.ts (Facade)"]
         
-        CoreEngine --> ContextBudget["src/core/context/budget/ (TokenEstimator, SlotInspector)"]
+        CoreEngine --> ContextBudget["src/core/context/budget.ts & src/core/budget/cost-ledger.ts"]
         CoreEngine --> MemorySub["src/core/memory/ (LTM, domain-library, artifact)"]
-        CoreEngine --> SkillsSub["src/core/skills/ (loader, installer, orchestrator)"]
-        CoreEngine --> TasksSub["src/core/tasks/ (assistant, cron-scheduler, task-store)"]
+        CoreEngine --> SkillsSub["src/core/skills/ & src/plugins/mcp/"]
+        CoreEngine --> TasksSub["src/modules/tasks/, recipes/, webhooks/"]
     end
 
     subgraph Harness_Layer ["하네스 통제 & 회복 레이어 (src/harness/, src/models/)"]
@@ -142,18 +142,19 @@ flowchart TD
 * **`src/commands/registry.ts` (`CommandRegistry`)**:
   - 기존 1,683라인의 모놀리식 if-else 슬래시 커맨드 분기(`slash-commands.ts`)를 선언적 라우팅 레지스트리로 완전 리팩토링.
 * **도메인별 분할 핸들러**:
-  - `src/commands/system.ts`: 시스템 제어 커맨드 (`/setup`, `/config`, `/clear`, `/help`).
+  - `src/commands/system.ts`: 시스템 제어 커맨드 (`/setup` 1~8 포함, `/config`, `/env`, `/clear`, `/help`).
   - `src/commands/model.ts`: AI 모델 및 API 키 커맨드 (`/key`, `/model`, `/preset`).
-  - `src/commands/session.ts`: 세션, 프로파일 및 플랜 커맨드 (`/profile`, `/switch`, `/status`, `/plan`, `/scene`, `/persona`).
+  - `src/commands/session.ts`: 세션, 프로파일, 플랜 및 체크포인트 커맨드 (`/profile`, `/switch`, `/status`, `/plan`, `/rewind` / `/undo diff`, `/session`).
   - `src/commands/task.ts`: 24/7 태스크 및 크론 커맨드 (`/approve`, `/reject`, `/tasks`, `/task`, `/briefing`, `/cron`, `/goal`, `/project`).
   - `src/commands/memory.ts`: 장기 기억 및 연대기 커맨드 (`/memory`, `/memories`, `/remember`, `/forget`, `/chronicle`).
   - `src/commands/skill.ts`: 스킬 에코시스템 커맨드 (`/skills`, `/skill-install`, `/skill-uninstall`).
-  - `src/commands/gateway.ts`: 게이트웨이 및 원격 통신 커맨드 (`/logs`, `/data`, `/harness2`, `/gate`).
+  - `src/commands/gateway.ts`: 게이트웨이, 감사 로그 및 원격 통신 커맨드 (`/logs` + `audit`, `/data`, `/harness2`, `/gate`).
+  - `src/commands/budget.ts`, `src/commands/mcp.ts`, `src/commands/recipe.ts`: 비용 원장(`/budget`), 표준 MCP 클라이언트(`/mcp`), 원클릭 자동화 레시피(`/recipe`).
 
 ---
 
-### 3.1 Decomposed Engine Pipeline & Runner (`src/core/engine/`, `src/core/execution/`)
-* **`src/core/execution/engine.ts` (`BrainEngine` Facade)**:
+### 3.1 Decomposed Engine Pipeline & Runner (`src/core/engine/`)
+* **`src/core/engine/engine.ts` (`BrainEngine` Facade)**:
   - 1,093라인 모놀리스에서 500여 라인의 순수 퍼사드(Facade)로 슬림화되어 하위 호환성을 100% 유지.
   - `getInstance()` 구조적 싱글톤 지원.
 * **`src/core/engine/agent-loop.ts` (`AgentLoop`)**:
@@ -272,35 +273,39 @@ flowchart TD
 * **세션 스토어 (`src/infra/state/`)**:
   - 세션 기반 파일 스토리지(`data/sessions/{sessionId}.json`) 및 `writeJsonAtomic` 기반의 원자적 저장 보증.
   - 사용자 및 AI 상호작용 이력(최신 슬라이딩 윈도우)과 동적 컨텍스트 레이어(`context_layer`) 실시간 동기화.
-* **5대 전용 SQLite WAL 동시성 엔진 (`better-sqlite3`)**:
+* **전용 SQLite WAL 동시성 엔진 (`better-sqlite3`)**:
   - **`tasks.db` (`TaskStore`)**: 24/7 비서 백그라운드 태스크 큐 및 브리핑 트랜잭션 관리.
   - **`profiles.db` (`ProfileMemoryEngine`)**: 프로파일별 에피소드 기억, 현재 집중 분야(Current Focus), 관계 친밀도(Relational Affinity) 영속화.
   - **`chronicle.db` (`AgentChronicle`)**: 에이전트의 사고 과정, 도구 호출, 관찰 결과 및 의사결정을 타임스탬프 순으로 기록하는 불변 감사 저널.
   - **`domain_library.db` (`DomainLibrary`)**: Google Harness² 기반의 과거 실패 및 성공 경험에서 추출된 도메인 규칙 및 교훈 저장.
   - **`gates.db` (`GateStore`)**: CI/CD 배포 게이트 승인 대기 상태, 승인 토큰, 변경 감사 로그 영구 보관.
+  - **`budget.db` (`CostLedger`)**: 모델별 토큰 비용 원장 및 일/월 하드 예산 상한 관리.
+  - **`audit.db` (`AuditLogger`)**: 게이트웨이 RBAC·HITL·웹훅 불변 감사 로그 영속화.
+  - **`webhooks.db` (`WebhookStore`)**: 인바운드 웹훅 트리거 및 HMAC-SHA256 시크릿 관리.
   - **동시성 보장**: WAL(Write-Ahead Logging) 모드를 통해 다중 프로세스(CLI, Web 서버, 게이트웨이 데몬)가 쓰기 락 충돌 없이 동시에 읽기/쓰기 수행.
 
 ---
 
-### 3.9 24/7 Autonomous Secretary, TaskStore & CronScheduler (`src/core/tasks/`)
-* **`src/core/tasks/assistant.ts` (`AssistantEngine` Facade)**:
-  - 24시간 자율 비서 엔진: 백그라운드 워커 타이머, HITL 승인 중재, 다중 채널(텔레그램, 웹훅) 결과 발송.
+### 3.9 24/7 Autonomous Secretary, TaskStore, CronScheduler, Webhooks & Recipes (`src/modules/`)
+* **`src/modules/tasks/assistant.ts` (`AssistantEngine` Facade)**:
+  - 24시간 자율 비서 엔진: 백그라운드 워커 타이머, HITL 승인 중재, 다중 채널(Telegram, Slack, Discord, 웹훅) 결과 발송.
   - 독립 실행 컨텍스트 격리(`assistant-{taskId}`)를 통해 메인 대화 세션 오염 원천 방지.
   - `getInstance()` 구조적 싱글톤 지원.
-* **`src/core/tasks/task-store.ts` (`TaskStore`)**:
+* **`src/modules/tasks/task-store.ts` (`TaskStore`)**:
   - SQLite WAL 기반 고성능 멀티 프로세스 동시성 태스크 큐 엔진.
-* **`src/core/tasks/cron-scheduler.ts` (`CronScheduler`)**:
+* **`src/modules/tasks/cron-scheduler.ts` (`CronScheduler`)**:
   - Hermes 호환 크론잡 스케줄링, 서킷 브레이커, 일시중지/재개 및 절전 모드 복귀 시 `rescheduleMissedCrons` catch-up 복구 전담.
-* **`src/core/tasks/project-orchestrator.ts` (`ProjectOrchestrator`)**:
+* **`src/modules/tasks/project-orchestrator.ts` (`ProjectOrchestrator`)**:
   - 고차원 프로젝트 목표를 아키텍처 기획 ➔ 에셋 파이프라인 ➔ 코어 구현 ➔ 테스트 검증 ➔ Git 커밋 등 단계별 마일스톤으로 자동 분해하여 비서 큐에 일괄 인큐.
+* **`src/modules/webhooks/` & `src/modules/recipes/`**:
+  - HMAC-SHA256 인바운드 웹훅 트리거(`POST /v1/hooks/:hookId`) 및 원클릭 실무 자동화 레시피(`/recipe`).
 
 ---
 
 ### 3.10 Ingress Gateway & Daemon System (`src/gateway/`, `bin/brain-gateway.js`)
-* **`src/gateway/daemon.ts` (`GatewayDaemon`)**:
-  - 24/7 원격 제어 백그라운드 데몬 및 외부 메신저/배포 게이트 중계기.
-* **`src/gateway/providers/telegram.ts` (`TelegramProvider`)**:
-  - 인라인 버튼 승인/반려, 실시간 알림, 원격 슬래시 커맨드 실행.
+* **`src/gateway.ts` & `src/gateway/index.ts` (`HarnessGateway`)**:
+  - 24/7 원격 제어 백그라운드 데몬 및 멀티 메신저/배포 게이트 중계기.
+  - **멀티 플랫폼 프로바이더**: `TelegramBotProvider`, `SlackBotProvider` (Socket Mode + Block Kit), `DiscordBotProvider` (Gateway WS v10 + Action Rows), 채널/스레드 단위 세션 격리, 실시간 진행률 편집(`progress-updater.ts`), 멀티모달 첨부(`media-handler.ts`), Hermes 스타일 설정 마법사(`brain gateway setup` / `/setup 8`).
 * **크로스 플랫폼 IPC 서버 지원**:
   - Windows: Named Pipe (`\\.\pipe\harness-gateway-sock`)
   - Linux/POSIX: Unix Domain Socket (`data/gateway/gateway.sock`)
