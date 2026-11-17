@@ -102,7 +102,7 @@ export class SlotInspector {
 
     // Measure actual token usage per slot
     const staticUsed = this._estimator.estimateTokens(promptParts.system || '');
-    const anchorUsed = this._estimator.estimateTokens(session.context?.layer?.task_anchor || '');
+    const anchorUsed = this._estimator.estimateTokens(session.context?.layer?.user_answer || session.context?.layer?.task_anchor || '');
     const memoryUsed = this._estimator.estimateTokens(session.context?.layer?.working_memory || '');
     const knowledgeUsed = this._estimator.estimateTokens(session.context?.cache || '');
     const historyUsed = history.reduce((sum, h) => {

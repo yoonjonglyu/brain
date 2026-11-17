@@ -238,11 +238,17 @@ export class Harness2Loop {
     // 2. Propose (generate candidates)
     const { domain, invariantCandidate, domainCandidate } = this.propose(baseHarness, taskPrompt);
 
-    // 3. Probe (evaluate candidates)
-    const [probeInv, probeDom] = await Promise.all([
-      this.probeAsync(invariantCandidate, taskPrompt),
-      this.probeAsync(domainCandidate, taskPrompt),
-    ]);
+    // 3. Probe (only call LLM probe when non-general domain lessons exist; otherwise use deterministic heuristic to save latency/tokens)
+    const hasDomainKnowledge = domain !== 'general' && (domainCandidate.c5_tool_guidance || '').length > 0;
+    const [probeInv, probeDom] = hasDomainKnowledge
+      ? await Promise.all([
+          this.probeAsync(invariantCandidate, taskPrompt),
+          this.probeAsync(domainCandidate, taskPrompt),
+        ])
+      : [
+          this.probe(invariantCandidate, taskPrompt),
+          this.probe(domainCandidate, taskPrompt),
+        ];
 
     // 4. Compose (contrastive synthesis)
     const refinedHarness = this.compose(baseHarness, invariantCandidate, domainCandidate, {
@@ -250,10 +256,15 @@ export class Harness2Loop {
       domain: probeDom,
     });
 
-    // 5. Execute (inject harness)
+    // 5. Execute (inject refined skills/harness into working session context)
     const startTime = Date.now();
     let result: EngineResult;
     let toolExecutionLog: any[] = [];
+    const origSkills = session?.context?.skills;
+    if (session?.context && Array.isArray(refinedHarness.c4_skills) && refinedHarness.c4_skills.length > 0) {
+      const mergedSkills = Array.from(new Set([...(Array.isArray(origSkills) ? origSkills : []), ...refinedHarness.c4_skills]));
+      session.context.skills = mergedSkills;
+    }
 
     try {
       result = await executor(session, refinedHarness, taskPrompt);
@@ -272,6 +283,10 @@ export class Harness2Loop {
         stats: { apiCalls: 0, tokens: 0 },
         error: err,
       };
+    } finally {
+      if (session?.context) {
+        session.context.skills = origSkills;
+      }
     }
 
     // 6. Experience Reflector: accumulate execution lessons into the domain library

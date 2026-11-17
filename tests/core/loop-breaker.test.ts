@@ -184,6 +184,60 @@ async function runLoopBreakerAndDomainGuidanceTests() {
   assert.strictEqual(parsedLoose.tool_call?.args?.startLine, 1);
   console.log('   ✅ OutputInterceptor parallel tool_calls validation & loose JSON string <args> verified.');
 
+  // 9. PlanCoordinator linear history growth (no 2^N duplication) & empty-step fallback + buildCorrectionPromptXml
+  console.log('▶ 9. Testing PlanCoordinator linear history & correction output feedback');
+  const { default: planCoordinator } = await import('../../src/core/engine/plan-coordinator.js');
+  const { buildCorrectionPromptXml } = await import('../../src/protocol/builder.js');
+  const corrXml = buildCorrectionPromptXml(new Error('Missing final_response'), '<bad_xml>oops</bad_xml>');
+  assert.ok(corrXml.includes('<violated_output>') && corrXml.includes('oops'), 'buildCorrectionPromptXml must include brokenOutput snippet');
+
+  const planRes = await planCoordinator.executeStepsAndVerify({
+    session: { sessionId: 'plan-linear-test', context: { role: 'developer', layer: {} } } as any,
+    userInput: 'Do 3 steps',
+    steps: [
+      { id: '1', description: 'Step one' },
+      { id: '2', description: 'Step two' },
+      { id: '3', description: 'Step three' },
+    ],
+    history: [{ turn: 1, input: 'Start', output: 'Plan ready' }],
+    stats: { apiCalls: 0, tokens: 0 },
+    runStepFn: async (_s, inp, hist) => ({
+      output: 'Done',
+      stats: { apiCalls: 1, tokens: 10 },
+      history: [...hist, { turn: hist.length + 1, input: inp, output: 'Step completed' }],
+    }),
+  });
+  // Initial history = 1, plus exactly 1 entry per executed step (3) = 4 total (not 2^3 = 8+)
+  assert.strictEqual(planRes.history?.length, 4, `PlanCoordinator must keep linear history length 4 (got ${planRes.history?.length})`);
+
+  // 10. ResponseDispatcher tracks consecutive same-tool failures even with tweaked arguments
+  const { default: responseDispatcher } = await import('../../src/core/engine/response-dispatcher.js');
+  const trackerCtx: any = {
+    session: { sessionId: 'streak-test', context: { layer: {} } },
+    currentInput: 'run',
+    currentHistory: [],
+    stats: { apiCalls: 0, tokens: 0 },
+    iteration: 0,
+    maxIterations: 20,
+    onProgress: null,
+    modelOverride: null,
+    toolGuardrailTracker: { lastSignature: '', failureStreak: 0, lastToolName: '', toolNameFailureStreak: 0 },
+  };
+  let dispatchOut: any = null;
+  for (let i = 0; i < 6; i++) {
+    dispatchOut = await responseDispatcher.handleToolCall(
+      { tool_call: { skill: 'file', skillName: 'readFileAsync', args: { filePath: `missing_${i}.txt` } } },
+      '<agent_response/>',
+      trackerCtx,
+      async () => ({ toolResult: { skill: 'file', skillName: 'readFileAsync', success: false, error: 'ENOENT' } }),
+      () => true,
+      (s) => s
+    );
+    if (dispatchOut.action === 'return') break;
+  }
+  assert.strictEqual(dispatchOut?.action, 'return', 'Consecutive same-tool failures with tweaked args must trigger loop hard stop');
+  console.log('   ✅ PlanCoordinator linear history, correction output snippet & tweaked-arg tool streak stop verified.');
+
   console.log('\n🎉 [Success] All Loop Breaker and Domain Guidance tests passed 100%!');
 }
 

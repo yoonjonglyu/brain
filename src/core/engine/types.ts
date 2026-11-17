@@ -29,6 +29,8 @@ export interface StepContext {
   toolGuardrailTracker: {
     lastSignature: string;
     failureStreak: number;
+    lastToolName?: string;
+    toolNameFailureStreak?: number;
     pollingCount?: number;
   };
 }

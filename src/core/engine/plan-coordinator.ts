@@ -91,9 +91,13 @@ export class PlanCoordinator {
     stats.completionTokens = (stats.completionTokens || 0) + (planUsage.completion || 0);
 
     const plan = this.parsePlan(planOutput);
-    artifactManager.createPlanFile(session.sessionId, userInput, plan.steps);
+    const stepsToExecute: PlanStepParsed[] =
+      plan.steps.length > 0
+        ? plan.steps
+        : [{ id: '1', description: userInput, goal: 'Execute user task cleanly' }];
+    artifactManager.createPlanFile(session.sessionId, userInput, stepsToExecute);
 
-    const currentHistory = [
+    const initialHistory = [
       ...history,
       {
         turn: history.length + 1,
@@ -102,30 +106,88 @@ export class PlanCoordinator {
       },
     ];
 
-    // ── Stage 2: Worker Execution ────────────────────────────────
+    return this.executeStepsAndVerify({
+      session,
+      userInput,
+      steps: stepsToExecute,
+      initialOutput: planOutput,
+      history: initialHistory,
+      stats,
+      onProgress,
+      runStepFn,
+      plannerModel,
+      workerModel,
+      verifierModel,
+    });
+  }
+
+  async executeStepsAndVerify(params: {
+    session: Session;
+    userInput: string;
+    steps: PlanStepParsed[];
+    initialOutput?: string;
+    history: any[];
+    stats: ExecutionStats;
+    onProgress?: ProgressCallback | null;
+    runStepFn: (
+      session: Session,
+      input: string,
+      history: any[],
+      stats: ExecutionStats,
+      iteration: number,
+      onProgress: ProgressCallback | null,
+      modelOverride: string | null
+    ) => Promise<EngineResult>;
+    plannerModel?: string | null;
+    workerModel?: string | null;
+    verifierModel?: string | null;
+  }): Promise<EngineResult> {
+    const {
+      session,
+      userInput,
+      steps,
+      initialOutput = '',
+      stats,
+      onProgress = null,
+      runStepFn,
+    } = params;
+    const plannerModel = params.plannerModel ?? (modelManager.getStageModel ? modelManager.getStageModel('planner') : null);
+    const workerModel = params.workerModel ?? (modelManager.getStageModel ? modelManager.getStageModel('worker') : null);
+    const verifierModel = params.verifierModel ?? (modelManager.getStageModel ? modelManager.getStageModel('verifier') : null);
+
+    let currentHistory = [...params.history];
     let stepResult: EngineResult | null = null;
     let stepIdx = 1;
-    for (const step of plan.steps) {
+
+    for (const step of steps) {
       if (onProgress) {
         onProgress({
           type: 'pipeline_stage',
           stage: 'worker',
           model: workerModel,
-          message: `[Stage 2] Executing Step ${stepIdx}/${plan.steps.length}: ${step.title || step.description?.slice(0, 60) || 'In progress'} (Worker: ${workerModel})...`,
+          message: `[Stage 2] Executing Step ${stepIdx}/${steps.length}: ${step.title || step.description?.slice(0, 60) || 'In progress'} (Worker: ${workerModel})...`,
         });
       }
 
       const stepInput = buildStepExecutionXml(step);
       stepResult = await runStepFn(session, stepInput, currentHistory, stats, 0, onProgress, workerModel);
 
+      if (stepResult.interrupted) {
+        if (session.interrupted) {
+          session.interrupted.planContinuation = {
+            userInput,
+            currentStepId: step.id,
+            remainingSteps: steps.slice(stepIdx),
+          };
+        }
+        return stepResult;
+      }
+
       const stepSummary = stepResult?.output ? stepResult.output.replace(/\n/g, ' ').substring(0, 60) : 'Completed';
       artifactManager.updatePlanStep(session.sessionId, step.id, true, stepSummary);
 
-      if (stepResult.interrupted) {
-        return stepResult;
-      }
-      if (stepResult.history) {
-        currentHistory.push(...(stepResult.history || []));
+      if (Array.isArray(stepResult.history)) {
+        currentHistory = stepResult.history;
       }
       stepIdx++;
     }
@@ -144,8 +206,8 @@ export class PlanCoordinator {
     try {
       const verifyInput = buildVerificationRequestXml({
         originalTask: userInput,
-        workerSummary: stepResult?.output || planOutput,
-        totalStepsExecuted: plan.steps.length,
+        workerSummary: stepResult?.output || initialOutput,
+        totalStepsExecuted: steps.length,
       });
 
       const verifyOutput = await harness.execute(
@@ -187,7 +249,7 @@ export class PlanCoordinator {
     // Auto-clean static plan file after task completion (or archive it)
     artifactManager.cleanupPlan(session.sessionId, false);
 
-    const finalOutput = (stepResult?.output || planOutput) + verificationReport;
+    const finalOutput = (stepResult?.output || initialOutput) + verificationReport;
     return { output: finalOutput, stats, history: currentHistory };
   }
 }

@@ -112,7 +112,7 @@ export class ContextManager {
     this.normalize(session);
     const layer = session.context.layer as any;
     if (parsedContextLayer.chat_summary) layer.chat_summary = parsedContextLayer.chat_summary;
-    if (parsedContextLayer.user_answer) layer.user_answer = parsedContextLayer.user_answer;
+    if (parsedContextLayer.user_answer && !layer.user_answer) layer.user_answer = parsedContextLayer.user_answer;
     if (parsedContextLayer.working_memory) layer.working_memory = parsedContextLayer.working_memory;
 
     // Plan merge: preserve existing completion state only when the model's new plan is valid

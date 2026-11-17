@@ -119,6 +119,8 @@ export interface BudgetEnforceResult {
   };
   totalTokens: number;
   targetBudget: number;
+  compactedHistory?: ConversationHistoryItem[];
+  compactedChatSummary?: string;
 }
 
 export class ContextBudgetManager {
@@ -170,6 +172,7 @@ export class ContextBudgetManager {
         ...(customConfig?.slotRatios || {}),
       },
     };
+    tokenEstimator.setDivisors(this.config.limits.tokenDivisors);
   }
 
   /**
@@ -309,7 +312,7 @@ export class ContextBudgetManager {
     let prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, workingOptions);
     let totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
 
-    if (!targetLimitOverride && !flags.budget && !flags['soft-budget'] && !workingOptions.softBudget) {
+    if (!flags.budget && !flags['soft-budget'] && !workingOptions.softBudget && (targetLimitOverride === null || targetLimitOverride >= 4096)) {
       const staticTokens = this.estimateTokens(prompt.system);
       const tpmCeiling = capabilities.tpmLimit ? Math.floor(capabilities.tpmLimit * 0.55) : hardwareLimit;
       const minSensibleBudget = Math.min(hardwareLimit, tpmCeiling, staticTokens + capabilities.historyBudgetFloor);
@@ -319,6 +322,42 @@ export class ContextBudgetManager {
     }
 
     return { activeModelId, activeGuards, targetBudget, prompt, totalTokens };
+  }
+
+  private _applyLevel3And4Stages(
+    workingSession: any,
+    workingOptions: EnforceBudgetOptions,
+    recompose: () => { system: string; user: string; tokens: number },
+    initialTokens: number,
+    targetBudget: number,
+    currentLevel: number
+  ): { prompt: { system: string; user: string }; totalTokens: number; compactedLevel: number } {
+    let prompt = recompose();
+    let totalTokens = initialTokens;
+    let compactedLevel = currentLevel;
+
+    // Level 3: Dynamic Knowledge Cache Eviction & LTM cap
+    if (totalTokens > targetBudget) {
+      compactedLevel = 3;
+      this._applyLevel3CacheEviction(workingSession);
+      workingOptions.cacheXml = cacheManager.buildXmlContext(workingSession);
+      workingOptions.maxLtmChars = 800;
+      if (typeof workingOptions.longTermMemoryXml === 'string' && workingOptions.longTermMemoryXml.length > 800) {
+        workingOptions.longTermMemoryXml = this._truncateLongTermMemoryXml(workingOptions.longTermMemoryXml, 800);
+      }
+      prompt = recompose();
+      totalTokens = prompt.tokens;
+    }
+
+    // Level 4: Emergency Semantic Compaction (non-destructive on caller objects)
+    if (totalTokens > targetBudget) {
+      compactedLevel = 4;
+      this._applyLevel4Emergency(workingSession, workingOptions);
+      prompt = recompose();
+      totalTokens = prompt.tokens;
+    }
+
+    return { prompt: { system: prompt.system, user: prompt.user }, totalTokens, compactedLevel };
   }
 
   private async _runCompactionPipeline(
@@ -347,20 +386,17 @@ export class ContextBudgetManager {
     logger.warn(`[ContextBudget] Budget exceeded! Current: ${totalTokens} tokens, Target: ${targetBudget} (Ratio: ${excessRatio.toFixed(1)}%)`);
 
     const recompose = () => {
-      prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, workingOptions);
-      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+      const next = promptBook.compose(roleId, templateId, activeGuards, userInput, workingOptions);
+      const tokens = this.estimateTokens(next.system) + this.estimateTokens(next.user);
+      prompt = next;
+      totalTokens = tokens;
+      return { system: next.system, user: next.user, tokens };
     };
 
-    let compactedLevel = 0;
+    let compactedLevel = 1;
+    this._applyLevel1Offloading(workingHistory);
+    recompose();
 
-    // Level 1: Tool Result Delta Offloading (non-destructive on workingHistory)
-    if (totalTokens > targetBudget) {
-      compactedLevel = 1;
-      this._applyLevel1Offloading(workingHistory);
-      recompose();
-    }
-
-    // Level 2: Sliding Window Micro-Summarization
     if (totalTokens > targetBudget) {
       compactedLevel = 2;
       if (asyncL2) {
@@ -371,23 +407,17 @@ export class ContextBudgetManager {
       recompose();
     }
 
-    // Level 3: Dynamic Knowledge Cache Eviction
-    if (totalTokens > targetBudget) {
-      compactedLevel = 3;
-      this._applyLevel3CacheEviction(workingSession);
-      workingOptions.cacheXml = cacheManager.buildXmlContext(workingSession);
-      if (typeof workingOptions.longTermMemoryXml === 'string' && workingOptions.longTermMemoryXml.length > 800) {
-        workingOptions.longTermMemoryXml = this._truncateLongTermMemoryXml(workingOptions.longTermMemoryXml, 800);
-      }
-      recompose();
-    }
-
-    // Level 4: Emergency Semantic Compaction (preserves original caller session & history)
-    if (totalTokens > targetBudget) {
-      compactedLevel = 4;
-      this._applyLevel4Emergency(workingSession, workingOptions);
-      recompose();
-    }
+    const tail = this._applyLevel3And4Stages(
+      workingSession,
+      workingOptions,
+      recompose,
+      totalTokens,
+      targetBudget,
+      compactedLevel
+    );
+    prompt = tail.prompt;
+    totalTokens = tail.totalTokens;
+    compactedLevel = tail.compactedLevel;
 
     logger.info(`[ContextBudget] Compaction completed (Level ${compactedLevel}). Compacted Tokens: ${totalTokens} / ${targetBudget}`);
 
@@ -397,6 +427,8 @@ export class ContextBudgetManager {
       prompt,
       totalTokens,
       targetBudget,
+      compactedHistory: workingHistory,
+      compactedChatSummary: workingSession?.context?.layer?.chat_summary,
     };
   }
 
@@ -422,39 +454,38 @@ export class ContextBudgetManager {
       return { compacted: false, level: 0, prompt, totalTokens, targetBudget: prep.targetBudget };
     }
 
-    const recompose = () => {
-      prompt = promptBook.compose(roleId, templateId, prep.activeGuards, userInput, workingOptions);
-      totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
-    };
-
     const excessRatio = (totalTokens / prep.targetBudget) * 100;
     logger.warn(`[ContextBudget] Budget exceeded! Current: ${totalTokens} tokens, Target: ${prep.targetBudget} (Ratio: ${excessRatio.toFixed(1)}%)`);
 
-    let compactedLevel = 0;
-    if (totalTokens > prep.targetBudget) {
-      compactedLevel = 1;
-      this._applyLevel1Offloading(workingHistory);
-      recompose();
-    }
+    const recompose = () => {
+      const next = promptBook.compose(roleId, templateId, prep.activeGuards, userInput, workingOptions);
+      const tokens = this.estimateTokens(next.system) + this.estimateTokens(next.user);
+      prompt = next;
+      totalTokens = tokens;
+      return { system: next.system, user: next.user, tokens };
+    };
+
+    let compactedLevel = 1;
+    this._applyLevel1Offloading(workingHistory);
+    recompose();
+
     if (totalTokens > prep.targetBudget) {
       compactedLevel = 2;
       this._applyLevel2Summarization(workingHistory, workingSession);
       recompose();
     }
-    if (totalTokens > prep.targetBudget) {
-      compactedLevel = 3;
-      this._applyLevel3CacheEviction(workingSession);
-      workingOptions.cacheXml = cacheManager.buildXmlContext(workingSession);
-      if (typeof workingOptions.longTermMemoryXml === 'string' && workingOptions.longTermMemoryXml.length > 800) {
-        workingOptions.longTermMemoryXml = this._truncateLongTermMemoryXml(workingOptions.longTermMemoryXml, 800);
-      }
-      recompose();
-    }
-    if (totalTokens > prep.targetBudget) {
-      compactedLevel = 4;
-      this._applyLevel4Emergency(workingSession, workingOptions);
-      recompose();
-    }
+
+    const tail = this._applyLevel3And4Stages(
+      workingSession,
+      workingOptions,
+      recompose,
+      totalTokens,
+      prep.targetBudget,
+      compactedLevel
+    );
+    prompt = tail.prompt;
+    totalTokens = tail.totalTokens;
+    compactedLevel = tail.compactedLevel;
 
     logger.info(`[ContextBudget] Compaction completed (Level ${compactedLevel}). Compacted Tokens: ${totalTokens} / ${prep.targetBudget}`);
     return {
@@ -463,6 +494,8 @@ export class ContextBudgetManager {
       prompt,
       totalTokens,
       targetBudget: prep.targetBudget,
+      compactedHistory: workingHistory,
+      compactedChatSummary: workingSession?.context?.layer?.chat_summary,
     };
   }
 

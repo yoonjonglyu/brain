@@ -72,6 +72,9 @@ export class Harness {
       ? modelManager.getModelCapabilities(modelOverride || undefined)
       : resolveModelCapabilities(targetModelSettings || undefined, modelManager.modelDefaults);
     const budgetCheck = await budgetManager.enforceBudgetAsync(session, promptBook, roleId, templateId, userInput, options, targetLimit);
+    if (budgetCheck.compacted && typeof options.onCompacted === 'function') {
+      options.onCompacted(budgetCheck);
+    }
     const prompt = budgetCheck.prompt;
 
     logger.info(`[Harness] Calling model for role: ${roleId}, template: ${templateId || '(none)'} (Model: ${modelOverride}, Estimated tokens: ${budgetCheck.totalTokens}/${budgetCheck.targetBudget})`);

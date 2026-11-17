@@ -84,16 +84,17 @@ export class AgentLoop {
     let iteration = startIteration;
     let currentInput = input;
     const currentHistory = [...history];
-    const toolGuardrailTracker = { lastSignature: '', failureStreak: 0, pollingCount: 0 };
+    const toolGuardrailTracker = { lastSignature: '', failureStreak: 0, lastToolName: '', toolNameFailureStreak: 0, pollingCount: 0 };
     let consecutiveSecurityBreaches = 0;
     let consecutiveXmlFailures = 0;
+    let loopCompactedSummary: string | null = null;
 
     while (iteration < maxIterations) {
       const templateId = iteration === 0 ? session.context.template : '';
 
       // [Stuck-Loop Escalator] Escalate to a higher-tier model for this turn when tool failure occurs
       let activeStepModel = modelOverride;
-      if (toolGuardrailTracker.failureStreak >= 1 && !activeStepModel) {
+      if ((toolGuardrailTracker.failureStreak >= 1 || toolGuardrailTracker.toolNameFailureStreak >= 2) && !activeStepModel) {
         const fallbackEscalator = modelManager.defaultModelId || cfgGet('default.model', '') || null;
         const escalatorModel = modelManager.getStageModel ? modelManager.getStageModel('verifier') : fallbackEscalator;
         const baselineModel = modelManager.activeModelId || modelManager.defaultModelId;
@@ -113,17 +114,29 @@ export class AgentLoop {
 
       let rawOutput: string;
       try {
+        const baseLayer = contextManager.getLayer(session);
+        const loopLayer = loopCompactedSummary
+          ? { ...baseLayer, chat_summary: loopCompactedSummary }
+          : baseLayer;
         rawOutput = await harness.execute(
           session.profile?.profileId || session.context?.role || 'developer',
           templateId || '',
           currentInput,
           {
             history: currentHistory,
-            contextLayer: contextManager.getLayer(session),
+            contextLayer: loopLayer,
             cacheXml: cacheManager.buildXmlContext(session),
             session,
             modelOverride: activeStepModel,
             iteration,
+            onCompacted: (compactionRes: any) => {
+              if (Array.isArray(compactionRes?.compactedHistory)) {
+                currentHistory.splice(0, currentHistory.length, ...compactionRes.compactedHistory);
+              }
+              if (compactionRes?.compactedChatSummary) {
+                loopCompactedSummary = compactionRes.compactedChatSummary;
+              }
+            },
           },
         );
         // Reset security breach tracker on successful harness execution
@@ -212,7 +225,7 @@ export class AgentLoop {
             onProgress
           );
         }
-        currentInput = buildCorrectionPromptXml(validation.error || 'XML Validation failed');
+        currentInput = buildCorrectionPromptXml(validation.error || 'XML Validation failed', rawOutput);
         iteration++;
         continue;
       }

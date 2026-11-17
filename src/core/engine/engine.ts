@@ -212,7 +212,26 @@ export class BrainEngine {
       );
     }
 
-    return this._runStep(session, nextInput, currentHistory, stats, nextIteration, onProgress);
+    const stepRes = await this._runStep(session, nextInput, currentHistory, stats, nextIteration, onProgress);
+    const planCont = savedState.planContinuation;
+    if (!stepRes.interrupted && planCont) {
+      if (planCont.currentStepId) {
+        const sum = stepRes.output ? stepRes.output.replace(/\n/g, ' ').substring(0, 60) : 'Completed';
+        const { default: artifactMgr } = await import('../memory/artifact-manager.js');
+        artifactMgr.updatePlanStep(session.sessionId, planCont.currentStepId, true, sum);
+      }
+      return planCoordinator.executeStepsAndVerify({
+        session,
+        userInput: planCont.userInput || savedState.state?.originalUserInput || '',
+        steps: planCont.remainingSteps || [],
+        initialOutput: stepRes.output || '',
+        history: stepRes.history || currentHistory,
+        stats: stepRes.stats || stats,
+        onProgress,
+        runStepFn: (sess, inp, hist, st, iter, prog, mod) => this._runStep(sess, inp, hist, st, iter, prog, mod),
+      });
+    }
+    return stepRes;
   }
 
   /**

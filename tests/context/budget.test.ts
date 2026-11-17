@@ -145,6 +145,59 @@ async function runTests() {
   assert.strictEqual(Object.keys(origSession.context.cache.findings).length, 4, 'Caller session cache.findings must remain intact');
   console.log('  ✅ Non-destructive prompt compaction (sync & async) verified.\n');
 
+  // L8 Test: Audit regression guards (summary-past preservation, L3 dynamic LTM cap, targetLimitOverride floor, iteration>0 stability)
+  console.log('▶ Test 2.3: L2 summary-past preservation, L3 dynamic LTM cap & PromptBook iteration>0 stability');
+  const histWithSummary = [
+    { turn: 'summary-past', input: '[Previous conversation micro-summary]', output: '<turn_summary count="3">Earlier auth summary</turn_summary>' },
+    { turn: 4, input: 'Step 4', output: 'Done 4' },
+    { turn: 5, input: 'Step 5', output: 'Done 5' },
+    { turn: 6, input: 'Step 6', output: 'Done 6' },
+  ];
+  const composedWithSummary = promptBook.compose('developer', 'code-edit', ['agent'], 'Continue task', {
+    history: histWithSummary,
+    modelCapabilities: { compactPromptMode: true },
+  });
+  assert.ok(composedWithSummary.user.includes('Earlier auth summary'), 'summary-past turn must NOT be sliced off by historyLimit');
+
+  const ltmDefault = promptBook.compose('developer', 'code-edit', ['agent'], 'Edit file', {});
+  const ltmDefaultBlock = ltmDefault.user.match(/<long_term_memory>[\s\S]*?<\/long_term_memory>/)?.[0] || '';
+  const ltmSmallCap = promptBook.compose('developer', 'code-edit', ['agent'], 'Edit file', { maxLtmChars: 220 });
+  const ltmBlock = ltmSmallCap.user.match(/<long_term_memory>[\s\S]*?<\/long_term_memory>/)?.[0] || '';
+  assert.ok(ltmBlock.length > 0 && ltmBlock.length <= 350 && ltmBlock.length < ltmDefaultBlock.length, `maxLtmChars option must constrain dynamic LTM size (got ${ltmBlock.length} vs default ${ltmDefaultBlock.length})`);
+
+  const bigWindowRes = budgetManager.enforceBudget(
+    { context: { role: 'developer', template: 'code-edit', layer: { user_answer: 'Check files' } } } as any,
+    promptBook,
+    'developer',
+    'code-edit',
+    'Check files',
+    {
+      history: [{ turn: 1, input: 'Check src', output: 'Checked src/index.ts cleanly' }],
+      modelCapabilities: { compactPromptMode: false, tpmLimit: 8000, historyBudgetFloor: 1500 },
+    },
+    262144
+  );
+  assert.ok(bigWindowRes.targetBudget >= 2500, `Large contextWindow (262144) must preserve minSensibleBudget floor (got ${bigWindowRes.targetBudget})`);
+
+  const iter1Prompt = promptBook.compose(
+    'developer',
+    'code-edit',
+    ['agent'],
+    '<agent_response><tool_result><output>mentioning docker git cron web</output></tool_result></agent_response>',
+    {
+      iteration: 1,
+      contextLayer: { user_answer: 'Edit README markdown file' },
+    }
+  );
+  assert.ok(iter1Prompt.system.includes('<runtime_environment'), 'Stateless iteration > 0 must retain <runtime_environment>');
+  assert.ok(!iter1Prompt.system.includes('<skill name="docker"'), 'Tool result noise must not hijack active skills on iteration > 0');
+
+  const { default: contextManager } = await import('../../src/core/context/context.js');
+  const ctxSess: any = { context: { layer: { user_answer: 'Original canonical goal' } } };
+  contextManager.update(ctxSess, { user_answer: 'Hallucinated overwrite' });
+  assert.strictEqual(ctxSess.context.layer.user_answer, 'Original canonical goal', 'Model output must not overwrite original user_answer');
+  console.log('  ✅ Summary preservation, LTM dynamic cap, floor budget & iteration>0 stability verified.\n');
+
   console.log('🎉 ALL BUDGET COMPACTION TESTS PASSED CLEANLY!');
 }
 

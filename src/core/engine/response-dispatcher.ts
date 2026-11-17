@@ -157,6 +157,7 @@ export class ResponseDispatcher {
       allToolResults.push(toolResult);
 
       const currentSig = `${tc.skill}.${tc.skillName}:${JSON.stringify(tc.args || {})}`;
+      const toolKey = `${tc.skill}.${tc.skillName}`;
       if (!toolResult.success) {
         logger.warn(`[Engine] Tool execution failed: ${tc.skill}.${tc.skillName} -> ${toolResult.error || toolResult.output || 'Unknown error'}`);
         if (ctx.toolGuardrailTracker.lastSignature === currentSig) {
@@ -165,10 +166,18 @@ export class ResponseDispatcher {
           ctx.toolGuardrailTracker.lastSignature = currentSig;
           ctx.toolGuardrailTracker.failureStreak = 1;
         }
+        if (ctx.toolGuardrailTracker.lastToolName === toolKey) {
+          ctx.toolGuardrailTracker.toolNameFailureStreak = (ctx.toolGuardrailTracker.toolNameFailureStreak || 0) + 1;
+        } else {
+          ctx.toolGuardrailTracker.lastToolName = toolKey;
+          ctx.toolGuardrailTracker.toolNameFailureStreak = 1;
+        }
       } else {
         logger.info(`[Engine] Tool execution succeeded: ${tc.skill}.${tc.skillName}`);
         ctx.toolGuardrailTracker.failureStreak = 0;
         ctx.toolGuardrailTracker.lastSignature = '';
+        ctx.toolGuardrailTracker.toolNameFailureStreak = 0;
+        ctx.toolGuardrailTracker.lastToolName = '';
       }
 
       // [Shell Polling Circuit Breaker]
@@ -249,12 +258,15 @@ export class ResponseDispatcher {
     }
 
     const maxFailureStreak = (configManager as any)?.get ? (configManager as any).get('harness.maxToolFailureStreak', 4) : 4;
-    if (ctx.toolGuardrailTracker.failureStreak >= maxFailureStreak) {
+    if (
+      ctx.toolGuardrailTracker.failureStreak >= maxFailureStreak ||
+      (ctx.toolGuardrailTracker.toolNameFailureStreak || 0) >= maxFailureStreak + 2
+    ) {
       logger.error(`[Engine] Tool guardrail hard stop: ${ctx.toolGuardrailTracker.lastSignature} failed ${maxFailureStreak} times consecutively.`);
       return {
         action: 'return',
         result: {
-          error: new Error(`Tool loop hard-stopped: "${ctx.toolGuardrailTracker.lastSignature}" failed ${maxFailureStreak} times consecutively with identical arguments.`),
+          error: new Error(`Tool loop hard-stopped: "${ctx.toolGuardrailTracker.lastSignature}" failed consecutively beyond threshold (${maxFailureStreak}).`),
           output: `❌ Execution Aborted: Consecutive tool failures exceeded threshold (${maxFailureStreak} failures). Loop guardrail triggered.`,
           stats: ctx.stats,
           history: ctx.currentHistory,
@@ -262,7 +274,11 @@ export class ResponseDispatcher {
       };
     }
 
-    const nextInput = buildToolFeedbackXml(allToolResults);
+    const nextInput = buildToolFeedbackXml(
+      allToolResults,
+      undefined,
+      ctx.session.context?.layer?.user_answer
+    );
     return {
       action: 'continue',
       nextInput,

@@ -154,19 +154,28 @@ export function buildToolFeedbackXml(
 /**
  * Build a correction request XML sent to the model on XML schema violation.
  */
-export function buildCorrectionPromptXml(error: any): string {
+export function buildCorrectionPromptXml(error: any, brokenOutput?: string): string {
   const msg = error?.message || String(error || 'XML Validation Failed');
-  return [
+  const snippet = brokenOutput && brokenOutput.trim()
+    ? (brokenOutput.length > 350 ? brokenOutput.substring(0, 350) + '... [truncated]' : brokenOutput)
+    : '';
+  const parts = [
     '<agent_response>',
     '  <error_response>',
     '    <code>SCHEMA_VIOLATION</code>',
     `    <message>${escapeXml(msg)}</message>`,
     '  </error_response>',
+  ];
+  if (snippet) {
+    parts.push(`  <violated_output>${safeCDATA(snippet)}</violated_output>`);
+  }
+  parts.push(
     '  <system_guidance>',
     '    <instruction>You MUST respond with a valid &lt;agent_response&gt; containing exactly one of: &lt;tool_call&gt;, &lt;final_response&gt;, &lt;partial_response&gt;, or &lt;error_response&gt;.</instruction>',
     '  </system_guidance>',
     '</agent_response>',
-  ].join('\n');
+  );
+  return parts.join('\n');
 }
 
 /**

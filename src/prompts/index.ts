@@ -25,6 +25,7 @@ export interface PromptComposeOptions {
   domain?: string;
   includeDomainLessons?: boolean;
   pullDomainLessons?: boolean;
+  maxLtmChars?: number;
   [key: string]: any;
 }
 
@@ -200,10 +201,11 @@ export class PromptBook {
     const rawTemplate = this.getTemplate(templateName);
 
     // 0. Compute adaptive context plan (Elastic Context Router)
-    // When iteration > 0, combine with the initial question (user_answer) so its intent/skills persist even if userInput is <tool_feedback>
+    // When iteration > 0, prefer originQuestion over raw <tool_feedback> XML dumps so tool output tokens never hijack skill routing
     const originQuestion = options.contextLayer?.user_answer || options.session?.context?.layer?.user_answer || '';
+    const isXmlFeedback = typeof userInput === 'string' && userInput.trim().startsWith('<');
     const routingInput = (options.iteration && options.iteration > 0 && originQuestion)
-      ? `${originQuestion}\n${userInput}`
+      ? (isXmlFeedback ? originQuestion : `${originQuestion}\n${userInput}`)
       : userInput;
     const plan: ContextPlan = options.contextPlan || contextRouter.route(routingInput, options.session, {
       iteration: options.iteration || 0,
@@ -230,9 +232,12 @@ export class PromptBook {
       ? `  <available_skill_index desc="Dormant background tools not active in current focused context. Active executable tools are in <skill_library>.">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
       : '';
 
-    // 3. Slice history (apply per-tier limit)
+    // 3. Slice history (apply per-tier limit while preserving L2 summary-past anchor turn)
     const historyLimit = plan.historyLimit || 5;
-    const effectiveHistory = Array.isArray(options.history) ? options.history.slice(-historyLimit) : [];
+    const rawHistory = Array.isArray(options.history) ? options.history : [];
+    const summaryTurn = rawHistory.find((h: any) => h && h.turn === 'summary-past');
+    const nonSummaryTurns = rawHistory.filter((h: any) => h && h.turn !== 'summary-past').slice(-historyLimit);
+    const effectiveHistory = summaryTurn ? [summaryTurn, ...nonSummaryTurns] : nonSummaryTurns;
     const historyXml = this._formatHistoryToXml(effectiveHistory);
 
     // 4. Serialize context layer, long-term memory, and cache (reflecting tier plan)
@@ -240,7 +245,8 @@ export class PromptBook {
     const cacheXml = plan.includeCache !== false ? (options.cacheXml || '') : '';
     let longTermMemoryXml = '';
     if (plan.includeLtm !== false) {
-      const maxLtmChars = plan.tier === 1 ? 1200 : (plan.tier === 2 ? 1400 : 2000);
+      const tierLtmCap = plan.tier === 1 ? 1200 : (plan.tier === 2 ? 1400 : 2000);
+      const maxLtmChars = typeof options.maxLtmChars === 'number' ? Math.min(tierLtmCap, options.maxLtmChars) : tierLtmCap;
       longTermMemoryXml = options.longTermMemoryXml !== undefined ? options.longTermMemoryXml : longTermMemory.buildXmlContext(userInput, maxLtmChars);
     }
 
@@ -248,31 +254,44 @@ export class PromptBook {
 
     // 4.5 Build standard SKILL.md active instructions and ecosystem catalog (omit catalog in iteration > 0 delta mode)
     let activeSkillXml = '';
-    if (plan.activeSkill && plan.includeTemplate !== false && (options.iteration || 0) === 0) {
-      const resourceLines: string[] = [];
-      if (Array.isArray(plan.activeSkill.scripts) && plan.activeSkill.scripts.length > 0) {
-        resourceLines.push(
-          `    <bundled_scripts dir="${escapeXml(plan.activeSkill.skillDir + '/scripts')}" files="${escapeXml(plan.activeSkill.scripts.join(', '))}" />`
-        );
-      }
-      if (Array.isArray(plan.activeSkill.references) && plan.activeSkill.references.length > 0) {
-        resourceLines.push(
-          `    <bundled_references dir="${escapeXml(plan.activeSkill.skillDir + '/references')}" files="${escapeXml(plan.activeSkill.references.join(', '))}" />`
-        );
-      }
+    if (plan.activeSkill && plan.includeTemplate !== false) {
+      const isContinuation = (options.iteration || 0) > 0;
       const rawInstr = String(plan.activeSkill.instructions || '');
-      const effectiveInstr = compactMode && rawInstr.length > 1000
-        ? `${rawInstr.slice(0, 1000)}\n... [Compact Mode truncated]`
-        : rawInstr;
-      activeSkillXml = [
-        `  <active_skill name="${escapeXml(plan.activeSkill.name)}" version="${escapeXml(plan.activeSkill.version || '1.0.0')}">`,
-        `    <description>${escapeXml(plan.activeSkill.description || '')}</description>`,
-        ...resourceLines,
-        '    <workflow_instructions>',
-        `      ${safeCDATA(effectiveInstr)}`,
-        '    </workflow_instructions>',
-        '  </active_skill>',
-      ].join('\n');
+      if (isContinuation) {
+        const contCap = compactMode ? 250 : 450;
+        const contInstr = rawInstr.length > contCap ? `${rawInstr.slice(0, contCap)}\n... [continued]` : rawInstr;
+        activeSkillXml = [
+          `  <active_skill name="${escapeXml(plan.activeSkill.name)}" version="${escapeXml(plan.activeSkill.version || '1.0.0')}" mode="continuation">`,
+          '    <workflow_instructions>',
+          `      ${safeCDATA(contInstr)}`,
+          '    </workflow_instructions>',
+          '  </active_skill>',
+        ].join('\n');
+      } else {
+        const resourceLines: string[] = [];
+        if (Array.isArray(plan.activeSkill.scripts) && plan.activeSkill.scripts.length > 0) {
+          resourceLines.push(
+            `    <bundled_scripts dir="${escapeXml(plan.activeSkill.skillDir + '/scripts')}" files="${escapeXml(plan.activeSkill.scripts.join(', '))}" />`
+          );
+        }
+        if (Array.isArray(plan.activeSkill.references) && plan.activeSkill.references.length > 0) {
+          resourceLines.push(
+            `    <bundled_references dir="${escapeXml(plan.activeSkill.skillDir + '/references')}" files="${escapeXml(plan.activeSkill.references.join(', '))}" />`
+          );
+        }
+        const effectiveInstr = compactMode && rawInstr.length > 1000
+          ? `${rawInstr.slice(0, 1000)}\n... [Compact Mode truncated]`
+          : rawInstr;
+        activeSkillXml = [
+          `  <active_skill name="${escapeXml(plan.activeSkill.name)}" version="${escapeXml(plan.activeSkill.version || '1.0.0')}">`,
+          `    <description>${escapeXml(plan.activeSkill.description || '')}</description>`,
+          ...resourceLines,
+          '    <workflow_instructions>',
+          `      ${safeCDATA(effectiveInstr)}`,
+          '    </workflow_instructions>',
+          '  </active_skill>',
+        ].join('\n');
+      }
     }
 
     const skillCatalogXml = (plan.tier > 0 && (options.iteration || 0) === 0 && !compactMode) ? skillLoader.buildCatalogXml(plan.activeSkill?.name) : '';
@@ -316,9 +335,9 @@ export class PromptBook {
       ? `  ${agentChronicle.getSelfAwarenessAnchor()}`
       : '';
 
-    // 4.10 Hermes runtime channel and environment awareness metadata (dynamic recognition across Telegram/Slack/Discord gateways)
+    // 4.10 Hermes runtime channel and environment awareness metadata (emitted on all iterations for stateless calls)
     let runtimeEnvXml = '';
-    if ((options.iteration || 0) === 0 && !isChar) {
+    if (!isChar) {
       const sessId = String(options.session?.sessionId || options.session?.id || 'default');
       const gwCtx = options.session?.context?.gateway as { platform?: string; targetId?: string } | undefined;
       const prefixMatch = sessId.match(/^(telegram|slack|discord)-(.+)$/);
