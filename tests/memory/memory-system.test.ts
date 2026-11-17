@@ -65,9 +65,13 @@ async function testPromptInjection() {
       layer: { user_answer: 'Hello' },
     },
   };
-  const prompt = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'Please modify the code', { session });
-  assert(prompt.user.includes('<long_term_memory>'), 'User prompt must include <long_term_memory>');
-  console.log('  ✔ <long_term_memory> correctly injected into composed user prompt');
+  const promptPull = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'Please modify the code', { session });
+  assert(!promptPull.user.includes('<long_term_memory>'), 'Default Pull-First operational prompt must not eager-push <long_term_memory>');
+  assert(promptPull.user.includes('<available_knowledge'), 'Pull-First prompt must advertise memory sections in <available_knowledge>');
+
+  const prompt = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'Please modify the code', { session, forcePushMemory: true });
+  assert(prompt.user.includes('<long_term_memory>'), 'Explicitly pushed user prompt must include <long_term_memory>');
+  console.log('  ✔ Pull-First index + explicit <long_term_memory> injection verified');
 }
 
 async function testSlashCommands() {

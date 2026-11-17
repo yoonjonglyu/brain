@@ -35,9 +35,15 @@ async function testAutonomousGrowth() {
   // 2. Auto-injection of domain lessons in PromptBook verification
   console.log('\n▶ 2. Testing Autonomous Domain Guidance Injection into PromptBook...');
   {
-    const promptRes = promptBook.compose('coder', 'code-generation', ['safety'], 'Optimize Python algorithm code and fix bugs');
-    assert.ok(promptRes.user.includes('<domain_lessons domain="software-engineering">'), 'Prompt must include domain lessons');
-    console.log('   ✅ PromptBook successfully auto-injected domain lessons into dynamic prompt block.');
+    const promptRes = promptBook.compose('coder', 'code-generation', ['safety'], 'Optimize Python algorithm code and fix bugs', {
+      pullDomainLessons: true,
+    });
+    assert.ok(promptRes.user.includes('<domain_lessons domain="software-engineering">'), 'Explicit pullDomainLessons prompt must include domain lessons');
+
+    const pullIndexPrompt = promptBook.compose('coder', 'code-generation', ['safety'], 'Optimize Python algorithm code and fix bugs');
+    assert.ok(!pullIndexPrompt.user.includes('<domain_lessons'), 'Default Pull-First prompt must expose domain index instead of eager-pushing');
+    assert.ok(pullIndexPrompt.user.includes('<available_knowledge') && pullIndexPrompt.user.includes('software-engineering'), 'Knowledge index must advertise software-engineering domain');
+    console.log('   ✅ PromptBook Pull-First index and explicit domain lesson injection verified.');
   }
 
   // 3. Task completion on Runner execution -> Auto-Reflection hook verification
@@ -84,11 +90,13 @@ async function testAutonomousGrowth() {
       error: new Error('CLI missing'),
     });
 
-    // Step 2: Generate prompt when requesting a similar 3D task on the next turn
-    const nextPrompt = promptBook.compose('coder', 'code-generation', ['safety'], 'Create a new 3D game object');
+    // Step 2: Generate prompt when requesting a similar 3D task on the next turn (explicit pull or recallDomainGuidanceAsync)
+    const nextPrompt = promptBook.compose('coder', 'code-generation', ['safety'], 'Create a new 3D game object', {
+      pullDomainLessons: true,
+    });
     assert.ok(nextPrompt.user.includes('3d-graphics'), 'Prompt must detect 3d-graphics domain');
-    assert.ok(nextPrompt.user.includes('domain_lessons'), 'Prompt must contain domain lessons');
-    console.log('   ✅ Closed-loop verified: Failure experience reflected and immediately injected into subsequent prompt.');
+    assert.ok(nextPrompt.user.includes('domain_lessons'), 'Prompt must contain domain lessons when pulled');
+    console.log('   ✅ Closed-loop verified: Failure experience reflected and immediately injectable via pull.');
   }
 
   // 5. On-demand pull reference when needed & block injection during casual conversation

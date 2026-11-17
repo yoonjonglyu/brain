@@ -164,6 +164,7 @@ export class ContextManager {
     const layer = session.context.layer as any;
     layer.active_plan = null;
     layer.working_memory = null;
+    (session.context as any).hydratedSkills = [];
     // Also reset cache (prepare for new task)
     (session.context as any).cache = {
       taskGoal: '',

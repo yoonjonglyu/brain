@@ -17,15 +17,34 @@ export interface ParseSkillResult {
 
 export class SkillLoader {
   public skills: Map<string, StandardSkill>;
-  public discoveryPaths: string[];
+  private _customDiscoveryPaths: string[] | null = null;
+  private _lastFingerprint: string = '';
+
+  get discoveryPaths(): string[] {
+    if (this._customDiscoveryPaths) return this._customDiscoveryPaths;
+    const raw = [
+      PATHS.skills.local,    // Priority 1: Runtime/local override skills
+      PATHS.skills.project,  // Priority 2: Built-in project skills
+      PATHS.skills.global,   // Priority 3: User global skills (~/.brain/skills)
+    ].filter(Boolean);
+    const seen = new Set<string>();
+    const deduped: string[] = [];
+    for (const p of raw) {
+      const resolved = path.resolve(p);
+      if (!seen.has(resolved)) {
+        seen.add(resolved);
+        deduped.push(p);
+      }
+    }
+    return deduped;
+  }
+
+  set discoveryPaths(paths: string[]) {
+    this._customDiscoveryPaths = Array.isArray(paths) ? paths : null;
+  }
 
   constructor() {
     this.skills = new Map<string, StandardSkill>();
-    this.discoveryPaths = [
-      PATHS.skills.local,    // Priority 1: Workspace/local skills
-      PATHS.skills.project,  // Priority 2: Built-in project skills
-      PATHS.skills.global,   // Priority 3: User global skills (~/.brain/skills)
-    ];
     this.reload();
   }
 
@@ -66,7 +85,7 @@ export class SkillLoader {
 
     const lines = yamlBlock.split(/\r?\n/);
     let blockKey: string | null = null;
-    let blockMode: 'scalar-fold' | 'scalar-lit' | 'list' | 'nested' | null = null;
+    let blockMode: 'scalar-fold' | 'scalar-lit' | 'nested' | null = null;
     let blockIndent = 0;
     let blockLines: string[] = [];
     let nestedArrayKey: string | null = null;
@@ -77,14 +96,15 @@ export class SkillLoader {
         metadata[blockKey] = blockLines.map((l) => l.trim()).filter(Boolean).join(' ');
       } else if (blockMode === 'scalar-lit') {
         metadata[blockKey] = blockLines.join('\n').trim();
-      } else if (blockMode === 'list') {
-        metadata[blockKey] = blockLines;
       }
       blockKey = null;
       blockMode = null;
       blockLines = [];
       nestedArrayKey = null;
     };
+
+    const normalizeListAlias = (keyName: string): string =>
+      keyName === 'allowed-tools' || keyName === 'allowedTools' ? 'tools' : keyName;
 
     for (const line of lines) {
       if (!line.trim() || line.trim().startsWith('#')) {
@@ -95,36 +115,31 @@ export class SkillLoader {
       const indentMatch = line.match(/^(\s*)/);
       const indent = indentMatch ? indentMatch[1].length : 0;
 
-      // Collecting active block scalar or list
+      // Collecting active block scalar or nested/list items
       if (blockKey && (blockMode === 'scalar-fold' || blockMode === 'scalar-lit')) {
         if (indent > blockIndent) {
           blockLines.push(line.slice(Math.min(indent, blockIndent + 2)).trimEnd());
           continue;
         }
         flushBlock();
-      } else if (blockKey && blockMode === 'list') {
-        const listMatch = line.match(/^\s*-\s+(.*)$/);
-        if (listMatch) {
-          blockLines.push(parseInlineValue(listMatch[1]));
-          continue;
-        }
-        flushBlock();
       } else if (blockKey && blockMode === 'nested') {
         if (indent > blockIndent) {
           const listMatch = line.match(/^\s*-\s+(.*)$/);
-          if (listMatch && nestedArrayKey) {
-            if (!Array.isArray(metadata[nestedArrayKey])) metadata[nestedArrayKey] = [];
-            metadata[nestedArrayKey].push(parseInlineValue(listMatch[1]));
+          if (listMatch) {
+            const targetKey = nestedArrayKey || blockKey;
+            if (!Array.isArray(metadata[targetKey])) metadata[targetKey] = [];
+            metadata[targetKey].push(parseInlineValue(listMatch[1]));
             continue;
           }
           const subIdx = line.indexOf(':');
           if (subIdx > 0) {
-            const subKey = line.substring(0, subIdx).trim();
+            const rawSubKey = line.substring(0, subIdx).trim();
+            const subKey = normalizeListAlias(rawSubKey);
             const subRawVal = line.substring(subIdx + 1).trim();
-            if (!subRawVal && (subKey === 'tags' || subKey === 'tools')) {
+            if (!subRawVal) {
               nestedArrayKey = subKey;
               if (metadata[subKey] === undefined) metadata[subKey] = [];
-            } else if ((subKey === 'tags' || subKey === 'tools') && metadata[subKey] === undefined) {
+            } else if (metadata[subKey] === undefined) {
               metadata[subKey] = parseInlineValue(subRawVal);
               nestedArrayKey = null;
             }
@@ -136,7 +151,7 @@ export class SkillLoader {
 
       const idx = line.indexOf(':');
       if (idx > 0) {
-        const key = line.substring(0, idx).trim();
+        const key = normalizeListAlias(line.substring(0, idx).trim());
         const rawVal = line.substring(idx + 1).trim();
 
         if (rawVal === '>-' || rawVal === '>') {
@@ -150,17 +165,25 @@ export class SkillLoader {
           blockIndent = indent;
           blockLines = [];
         } else if (rawVal === '') {
-          // When `- item` list or nested object follows on the next line
+          // Defer list vs nested detection cleanly via generic nested collector
           blockKey = key;
-          blockMode = (key === 'tags' || key === 'tools') ? 'list' : 'nested';
+          blockMode = 'nested';
           blockIndent = indent;
           blockLines = [];
+          nestedArrayKey = key;
         } else {
-          metadata[key] = parseInlineValue(rawVal);
+          const parsedVal = parseInlineValue(rawVal);
+          if (key === 'tools' && typeof parsedVal === 'string' && parsedVal.includes(',')) {
+            metadata[key] = parsedVal.split(',').map((s) => s.trim()).filter(Boolean);
+          } else {
+            metadata[key] = parsedVal;
+          }
         }
       }
     }
     flushBlock();
+
+    if (metadata.nestedArrayKey) delete metadata.nestedArrayKey;
 
     // Ensure type consistency for tools and tags
     if (metadata.tags !== undefined && !Array.isArray(metadata.tags)) {
@@ -171,6 +194,37 @@ export class SkillLoader {
     }
 
     return { metadata: metadata as StandardSkillMetadata, body };
+  }
+
+  private _computeDiscoveryFingerprint(): string {
+    const parts: string[] = [];
+    for (const basePath of this.discoveryPaths) {
+      if (!fs.existsSync(basePath)) continue;
+      try {
+        const stat = fs.statSync(basePath);
+        parts.push(`${path.resolve(basePath)}:${stat.mtimeMs}`);
+        const entries = fs.readdirSync(basePath, { withFileTypes: true });
+        for (const entry of entries) {
+          if (!entry.isDirectory()) continue;
+          const skillFile = path.join(basePath, entry.name, 'SKILL.md');
+          if (fs.existsSync(skillFile)) {
+            parts.push(`${entry.name}:${fs.statSync(skillFile).mtimeMs}`);
+          }
+        }
+      } catch (_) {}
+    }
+    return parts.join('|');
+  }
+
+  /**
+   * Only rescan filesystem if discovery directories or SKILL.md mtimes actually changed.
+   */
+  ensureFresh(): number {
+    const fp = this._computeDiscoveryFingerprint();
+    if (fp !== this._lastFingerprint || this.skills.size === 0) {
+      return this.reload();
+    }
+    return this.skills.size;
   }
 
   /**
@@ -194,7 +248,9 @@ export class SkillLoader {
             try {
               const raw = fs.readFileSync(skillFile, 'utf8');
               const { metadata, body } = this.parseSkillMarkdown(raw);
-              const skillName = metadata.name || entry.name;
+              const rawName = String(metadata.name || entry.name).trim();
+              const safeName = rawName.replace(/[\\/]+/g, '-').replace(/^\.+/, '');
+              const skillName = safeName || entry.name;
 
               // Do not overwrite if already registered with higher priority (local > project > global)
               if (!this.skills.has(skillName)) {
@@ -230,8 +286,45 @@ export class SkillLoader {
       }
     }
 
+    this._lastFingerprint = this._computeDiscoveryFingerprint();
     logger.debug(`[SkillLoader] Loaded ${this.skills.size} standard skills.`);
     return this.skills.size;
+  }
+
+  /**
+   * Matches only explicit user/system invocations ([skill:name], --skill name, or bracketed known skill [name]).
+   * Supports Pull-First workflow where the LLM decides whether to fetch procedural SKILL.md instructions.
+   */
+  matchExplicitSkill(userInput: string): StandardSkill | null {
+    if (!userInput || typeof userInput !== 'string') return null;
+    const text = userInput.trim().toLowerCase();
+    if (!text) return null;
+
+    const parsed = FlagParser.parse(userInput);
+    if (parsed.flags.skill && typeof parsed.flags.skill === 'string') {
+      const explicitName = parsed.flags.skill.toLowerCase();
+      if (this.skills.has(explicitName)) {
+        return this.skills.get(explicitName)!;
+      }
+    }
+
+    const explicitMatch = text.match(/\[skill:([a-z0-9_-]+)\]/i);
+    if (explicitMatch) {
+      const explicitName = explicitMatch[1].toLowerCase();
+      if (this.skills.has(explicitName)) {
+        return this.skills.get(explicitName)!;
+      }
+    }
+
+    const bracketMatch = text.match(/\[([a-z0-9_-]+)\]/i);
+    if (bracketMatch) {
+      const candidate = bracketMatch[1].toLowerCase();
+      if (this.skills.has(candidate)) {
+        return this.skills.get(candidate)!;
+      }
+    }
+
+    return null;
   }
 
   /**
@@ -356,7 +449,8 @@ export class SkillLoader {
    * Serialize inactive skills into a 1-line catalog XML for prompt injection (Soft-Budget compression)
    */
   buildCatalogXml(excludeSkillName: string | null = null, maxDescLength: number = 40): string {
-    const lines = ['<available_skills_catalog>'];
+    this.ensureFresh();
+    const lines = ['<available_skills_catalog pull_tool="skill.getSkillAsync">'];
     for (const [name, skill] of this.skills.entries()) {
       if (name === excludeSkillName) continue;
       const desc = (skill.description || '').replace(/\s+/g, ' ').trim();

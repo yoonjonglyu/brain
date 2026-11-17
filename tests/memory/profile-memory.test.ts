@@ -153,17 +153,26 @@ async function testPromptDeltaIntegration() {
   try {
     profileMemory.updateFocus('developer', 'Active engineering sprint');
 
-    // 5-1. iteration 0 (initial turn: inject Micro-Header)
-    const promptIter0 = promptBook.compose('developer', 'code-edit', ['agent'], 'Please modify the code', {
+    // 5-1. iteration 0 (explicit forcePushMemory injects Micro-Header; default Pull-First exposes <available_knowledge>)
+    const promptPull = promptBook.compose('developer', 'code-edit', ['agent'], 'Please modify the code', {
       iteration: 0,
       session: { profile: { profileId: 'developer' }, context: { skills: ['file'] } },
     });
-    assert(promptIter0.user.includes('<profile_context id="developer">'), 'Iteration 0 must include micro-header in dynamic user block');
-    console.log('  ✔ Iteration 0 includes micro-header in dynamic user block');
+    assert(!promptPull.user.includes('<profile_context id="developer">'), 'Default Pull-First operational prompt must not eager-push profile_context');
+    assert(promptPull.user.includes('<available_knowledge'), 'Pull-First prompt must expose <available_knowledge> index');
+
+    const promptIter0 = promptBook.compose('developer', 'code-edit', ['agent'], 'Please modify the code', {
+      iteration: 0,
+      forcePushMemory: true,
+      session: { profile: { profileId: 'developer' }, context: { skills: ['file'] } },
+    });
+    assert(promptIter0.user.includes('<profile_context id="developer">'), 'Explicit push iteration 0 must include micro-header in dynamic user block');
+    console.log('  ✔ Pull-First default + explicit Iteration 0 micro-header verified');
 
     // 5-2. iteration 1 (subsequent turn: omit delta for zero token leakage while keeping system immutable)
     const promptIter1 = promptBook.compose('developer', 'code-edit', ['agent'], 'Please modify the code', {
       iteration: 1,
+      forcePushMemory: true,
       session: { profile: { profileId: 'developer' }, context: { skills: ['file'] } },
     });
     assert(!promptIter1.user.includes('<profile_context id="developer">'), 'Iteration > 0 must omit micro-header to conserve tokens');

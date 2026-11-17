@@ -219,6 +219,7 @@ export class ResponseDispatcher {
       }
 
       const summary = toolResult.summary || truncateHistoryFn(toolResult.output || toolResult.error || '');
+      this._syncPullHydration(ctx.session, tc, toolResult);
       try {
         const fnMeta = skillRegistry.getFunctionMetadata?.(tc.skill, tc.skillName);
         factLedger.recordToolExecution(ctx.session, {
@@ -370,6 +371,30 @@ export class ResponseDispatcher {
   /**
    * No Action Tag Fallback Dispatcher
    */
+  private _syncPullHydration(session: any, tc: ToolCallParsed, toolResult: any): void {
+    if (!session || !toolResult?.success || tc.skill !== 'skill') return;
+    if (tc.skillName !== 'getSkillAsync' && tc.skillName !== 'hydrateToolsAsync') return;
+    try {
+      const parsedOut = typeof toolResult.output === 'string' ? JSON.parse(toolResult.output) : null;
+      if (!parsedOut || !parsedOut.success) return;
+      if (!session.context) session.context = {};
+
+      if (tc.skillName === 'getSkillAsync' && parsedOut.skill?.name) {
+        const prevSkills: string[] = Array.isArray(session.context.hydratedSkills) ? session.context.hydratedSkills : [];
+        if (!prevSkills.includes(parsedOut.skill.name)) {
+          session.context.hydratedSkills = [...prevSkills, parsedOut.skill.name].slice(-4);
+        }
+        if (Array.isArray(parsedOut.skill.tools) && parsedOut.skill.tools.length > 0) {
+          const prevTools: string[] = Array.isArray(session.context.hydratedTools) ? session.context.hydratedTools : [];
+          session.context.hydratedTools = Array.from(new Set([...prevTools, ...parsedOut.skill.tools]));
+        }
+      } else if (tc.skillName === 'hydrateToolsAsync' && Array.isArray(parsedOut.hydrated)) {
+        const prevTools: string[] = Array.isArray(session.context.hydratedTools) ? session.context.hydratedTools : [];
+        session.context.hydratedTools = Array.from(new Set([...prevTools, ...parsedOut.hydrated]));
+      }
+    } catch (_) {}
+  }
+
   handleNoAction(ctx: StepContext): ActionDispatchResult {
     logger.warn(`[Engine] No valid action tag in output (iter ${ctx.iteration}).`);
     return {

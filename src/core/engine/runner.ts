@@ -2,7 +2,9 @@
 // Brain Harness — Application Initialization + run() Entry Point
 // Slash command handler has been modularized into slash-commands.ts.
 
-import PATHS from '../../infra/paths.js';
+import fs from 'fs';
+import path from 'path';
+import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import config from '../../infra/config/index.js';
 import logger from '../../infra/log/index.js';
 import modelManager from '../../models/index.js';
@@ -59,7 +61,12 @@ export class BrainRunner {
       modelManager.setActiveModel(activeModel);
       logger.info('[Runner] Model manager initialized.', { activeModel } as any);
 
-      // 4. Inspect skillbook
+      // 4. Auto-load configured MCP servers and user plugins (outside test sandbox)
+      if (!isTestEnvironment()) {
+        await this._loadExternalExtensions();
+      }
+
+      // 5. Inspect skillbook
       const skills = typeof skillbookManager.listSkills === 'function'
         ? skillbookManager.listSkills().map((s: any) => s.name)
         : Object.keys(skillbookManager).filter((k) => !['run', 'register', 'unregister', 'getFunctionMetadata', 'listSkills'].includes(k));
@@ -70,6 +77,37 @@ export class BrainRunner {
     } catch (error: any) {
       console.error('[Runner] Initialization failed:', error.message);
       throw error;
+    }
+  }
+
+  private async _loadExternalExtensions(): Promise<void> {
+    try {
+      const pluginsDir = path.join(PATHS.userHome, 'plugins');
+      if (fs.existsSync(pluginsDir)) {
+        const { default: pluginLoader } = await import('../../plugins/index.js');
+        const entries = fs.readdirSync(pluginsDir, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.isDirectory()) {
+            await pluginLoader.loadFromDirectory(path.join(pluginsDir, entry.name));
+          }
+        }
+      }
+    } catch (err: any) {
+      logger.warn(`[Runner] Plugin autoload warning: ${err.message}`);
+    }
+
+    try {
+      const { default: mcpClientManager } = await import('../../plugins/mcp/mcp-client.js');
+      const cfg = mcpClientManager.loadConfig();
+      if (cfg && Object.keys(cfg.mcpServers || {}).length > 0) {
+        const res = await mcpClientManager.connectAllConfigured();
+        const okCount = res.filter((r) => r.ok).length;
+        if (okCount > 0) {
+          logger.info(`[Runner] Connected ${okCount} MCP server(s) cleanly.`);
+        }
+      }
+    } catch (err: any) {
+      logger.warn(`[Runner] MCP autoload warning: ${err.message}`);
     }
   }
 

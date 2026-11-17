@@ -159,6 +159,15 @@ export const RESERVED_FACADE_KEYS = new Set([
   'run', 'register', 'unregister', 'getFunctionMetadata', 'listSkills',
 ]);
 
+export const READONLY_PULL_TOOLS = new Set([
+  'skill.getSkillAsync',
+  'skill.listSkillsAsync',
+  'skill.hydrateToolsAsync',
+  'memory.recallAsync',
+  'memory.recallDomainGuidanceAsync',
+  'memory.searchHistoryAsync',
+]);
+
 export const ALLOWED_SKILL_SCRIPT_EXTS = new Set(['.py', '.js', '.ts', '.sh', '.ps1']);
 
 export const MUTATING_TOOL_OPERATIONS = new Set([

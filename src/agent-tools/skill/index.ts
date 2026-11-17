@@ -149,7 +149,11 @@ export async function updateSkillAsync(
     instructions: instructions || existing.instructions,
   });
 
-  const targetFile = existing.filePath || path.join(PATHS.skills.local, existing.name, 'SKILL.md');
+  let targetFile = existing.filePath || path.join(PATHS.skills.local, existing.name, 'SKILL.md');
+  const resolvedProject = path.resolve(PATHS.skills.project);
+  if (path.resolve(targetFile).startsWith(resolvedProject + path.sep)) {
+    targetFile = path.join(PATHS.skills.local, existing.name, 'SKILL.md');
+  }
   fs.mkdirSync(path.dirname(targetFile), { recursive: true });
   fs.writeFileSync(targetFile, markdown, 'utf8');
   skillLoader.reload();
@@ -167,7 +171,7 @@ export async function updateSkillAsync(
  * Retrieves detailed SKILL.md instructions and metadata for a specific skill.
  */
 export async function getSkillAsync(name: string): Promise<any> {
-  skillLoader.reload();
+  skillLoader.ensureFresh();
   const skill = skillLoader.getSkill(name) || skillLoader.getSkill(sanitizeSkillName(name));
   if (!skill) {
     return {
@@ -186,7 +190,7 @@ export async function getSkillAsync(name: string): Promise<any> {
  * Lists all currently registered standard SKILL.md procedural skills.
  */
 export async function listSkillsAsync(): Promise<any> {
-  skillLoader.reload();
+  skillLoader.ensureFresh();
   const list = skillLoader.listSkills().map((s) => ({
     name: s.name,
     description: s.description,
@@ -306,7 +310,7 @@ export async function runSkillScriptAsync(
     return { success: false, error: 'Valid scriptName without path traversal is required.', durationMs: 0 };
   }
 
-  skillLoader.reload();
+  skillLoader.ensureFresh();
   const skill = skillLoader.getSkill(skillName) || skillLoader.getSkill(sanitizeSkillName(skillName));
   if (!skill) {
     return { success: false, error: `Skill '${skillName}' not found.`, durationMs: 0 };
@@ -349,11 +353,65 @@ export async function runSkillScriptAsync(
   }
 }
 
+/**
+ * Hydrates one or more dormant tool namespaces from <available_skill_index> on demand.
+ * Returns compact function schemas immediately and signals ResponseDispatcher to mount them in session.
+ */
+export async function hydrateToolsAsync(names: string[] | string): Promise<any> {
+  const requested = Array.isArray(names)
+    ? names.map((n) => String(n || '').trim()).filter(Boolean)
+    : String(names || '')
+        .split(',')
+        .map((n) => n.trim())
+        .filter(Boolean);
+
+  if (requested.length === 0) {
+    return { success: false, error: 'At least one tool namespace name is required.' };
+  }
+
+  const { default: skillbook } = await import('../index.js');
+  const hydrated: string[] = [];
+  const missing: string[] = [];
+  const schemas: Array<{ name: string; description: string; functions: any[] }> = [];
+
+  for (const name of requested) {
+    const toolMod = skillbook[name];
+    if (toolMod && Array.isArray(toolMod.functions)) {
+      hydrated.push(name);
+      schemas.push({
+        name,
+        description: toolMod.description || '',
+        functions: toolMod.functions.map((f: any) => ({
+          name: f.name,
+          description: f.description || '',
+          required: f.parameters?.required || [],
+          params: Object.entries(f.parameters?.properties || {}).map(
+            ([k, v]: [string, any]) => `${k}:${v?.type || 'str'}`
+          ),
+        })),
+      });
+    } else {
+      missing.push(name);
+    }
+  }
+
+  return {
+    success: hydrated.length > 0,
+    hydrated,
+    missing,
+    schemas,
+    message: hydrated.length > 0
+      ? `Hydrated tool namespace(s): [${hydrated.join(', ')}]. You may call them immediately.`
+      : `No matching tool namespaces found for [${requested.join(', ')}].`,
+  };
+}
+
 export default {
   createSkillAsync,
   updateSkillAsync,
   getSkillAsync,
   listSkillsAsync,
+  hydrateToolsAsync,
   installSkillAsync,
   removeSkillAsync,
   writeSkillScriptAsync,

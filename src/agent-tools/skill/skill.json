@@ -63,6 +63,23 @@
       }
     },
     {
+      "name": "hydrateToolsAsync",
+      "description": "Pull and mount tool function schemas for dormant namespaces listed in <available_skill_index> on demand.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Tool namespace names to activate (e.g. ['cron', 'web'])"
+          }
+        },
+        "required": ["names"]
+      }
+    },
+    {
       "name": "installSkillAsync",
       "description": "Download and install a SKILL.md package from a GitHub URL, raw URL, or local path.",
       "riskTier": 3,

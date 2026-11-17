@@ -20,7 +20,7 @@ This skill documents the canonical Brain Agent v2.0 patterns for scheduling recu
 | Parameter | Value | Rationale |
 | :--- | :--- | :--- |
 | `deliver` | `"telegram"` or `<default_deliver>` | Automatically binds system bot token and delivers output to Telegram without exposing credentials. |
-| `cronExpression` | Standard 5-field cron (e.g. `"0 8 * * *"`) | Defines recurring execution schedule. |
+| `schedule` | Standard 5-field cron (e.g. `"0 8 * * *"`) | Defines recurring execution schedule. |
 | `prompt` | Clear autonomous instruction | Instruction executed by the background worker on schedule. |
 | `script` | Optional script path | Deterministic execution option for fixed scripts. |
 
@@ -31,7 +31,7 @@ This skill documents the canonical Brain Agent v2.0 patterns for scheduling recu
 <tool_call>
   <skill>cron</skill>
   <skillName>scheduleCronAsync</skillName>
-  <args>{"name": "morning-briefing", "cronExpression": "0 8 * * *", "prompt": "Summarize today's key schedule and to-do items.", "deliver": "telegram"}</args>
+  <args>{"name": "morning-briefing", "schedule": "0 8 * * *", "prompt": "Summarize today's key schedule and to-do items.", "deliver": "telegram"}</args>
 </tool_call>
 ```
 
@@ -44,9 +44,11 @@ This skill documents the canonical Brain Agent v2.0 patterns for scheduling recu
 </tool_call>
 ```
 
-### 3. Inspect or Cancel Existing Cron Jobs
+### 3. Inspect, Update, or Remove Existing Cron Jobs
 - List jobs: `<tool_call><skill>cron</skill><skillName>listCronJobsAsync</skillName><args>{}</args></tool_call>`
-- Remove job: `<tool_call><skill>cron</skill><skillName>deleteCronJobAsync</skillName><args>{"jobId": "<id>"}</args></tool_call>`
+- Update job: `<tool_call><skill>cron</skill><skillName>updateCronJobAsync</skillName><args>{"idOrName": "<id-or-name>", "profileId": "chat"}</args></tool_call>`
+- Trigger now: `<tool_call><skill>cron</skill><skillName>triggerCronJobAsync</skillName><args>{"idOrName": "<id-or-name>"}</args></tool_call>`
+- Remove job: `<tool_call><skill>cron</skill><skillName>removeCronJobAsync</skillName><args>{"idOrName": "<id-or-name>"}</args></tool_call>`
 
 ## Telegram Formatting Constraints
 - Maximum single Telegram message length is **4096 characters** (aim for <= 4000 characters or split cleanly). See `references/telegram-limits.md` for details.

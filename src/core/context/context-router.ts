@@ -66,8 +66,20 @@ export class ContextRouter {
       : (registeredSkills.length > 0 ? registeredSkills : Object.keys(this.skillKeywords));
     const candidateSkills = Array.from(new Set([...baseSkills, ...allKnownSkills]));
 
-    // 0. Auto-match standard SKILL.md ecosystem instructions & parse inline tags/flags
-    const matchedSkill: StandardSkill | null = skillLoader.matchSkill(text, session || {});
+    // 0. Pull-First standard SKILL.md matching: inject automatically only on explicit invocation or LLM-hydrated session skill
+    skillLoader.ensureFresh();
+    const explicitSkill = skillLoader.matchExplicitSkill(text);
+    const hydratedSkillList: string[] = Array.isArray((session?.context as any)?.hydratedSkills)
+      ? (session?.context as any).hydratedSkills
+      : [];
+    const lastHydratedSkillName = hydratedSkillList.length > 0 ? hydratedSkillList[hydratedSkillList.length - 1] : '';
+    const hydratedSkill = lastHydratedSkillName ? skillLoader.getSkill(lastHydratedSkillName) : null;
+    const matchedSkill: StandardSkill | null = explicitSkill || hydratedSkill || null;
+
+    const hydratedTools: string[] = Array.isArray((session?.context as any)?.hydratedTools)
+      ? (session?.context as any).hydratedTools.filter((t: string) => candidateSkills.includes(t))
+      : [];
+
     const parsed = FlagParser.extractTagsAndFlags(text);
     const flags = { ...(options.flags || {}), ...parsed.flags };
     const explicitTier = flags.tier !== undefined ? Number(flags.tier) : null;
@@ -94,10 +106,10 @@ export class ContextRouter {
       return {
         tier: 2,
         name: 'agentic',
-        activeSkill: matchedSkill || skillLoader.getSkill('task-planner') || null,
-        activeSkills: tier2Active,
-        inactiveSkills: tier2Inactive,
-        includeTemplate: iteration === 0 && !isCompactModel,
+        activeSkill: matchedSkill || null,
+        activeSkills: Array.from(new Set([...tier2Active, ...hydratedTools])),
+        inactiveSkills: candidateSkills.filter((s) => !tier2Active.includes(s) && !hydratedTools.includes(s)),
+        includeTemplate: iteration === 0 && Boolean(matchedSkill),
         includeLtm: iteration === 0,
         includeCache: true,
         historyLimit: isCompactModel ? 3 : 5,
@@ -137,11 +149,14 @@ export class ContextRouter {
       maxActiveSkills: isCompactModel ? 2 : 4,
     });
 
-    // Add any tools required by a matched standard skill to candidates
+    // Merge tools from explicitly pulled SKILL.md or LLM-called skill.hydrateToolsAsync
     if (matchedSkill?.tools && Array.isArray(matchedSkill.tools)) {
       matchedSkill.tools.forEach((t) => {
         if (candidateSkills.includes(t) && !matchedTools.includes(t)) matchedTools.push(t);
       });
+    }
+    for (const ht of hydratedTools) {
+      if (!matchedTools.includes(ht)) matchedTools.push(ht);
     }
 
     // Ensure at least 1 skill is included (fallback to top default candidates)
@@ -154,10 +169,10 @@ export class ContextRouter {
     return {
       tier: 1,
       name: 'focused',
-      activeSkill: matchedSkill || (options.templateId ? skillLoader.getSkill(options.templateId) : null),
+      activeSkill: matchedSkill,
       activeSkills,
       inactiveSkills,
-      includeTemplate: iteration === 0 && !isCompactModel,
+      includeTemplate: iteration === 0 && Boolean(matchedSkill),
       includeLtm: iteration === 0, // Omit LTM when iteration > 0 for delta optimization
       includeCache: true,
       historyLimit: isCompactModel ? 2 : 3,

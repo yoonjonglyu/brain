@@ -60,18 +60,23 @@ async function runTests() {
     console.log('  ✅ Explicit skill tag routing verified');
   }
 
-  // ── 4. JIT Skill Assembly within Prompt Architecture Verification ──────────
-  console.log('\n▶ 4. Testing Zero-Turn JIT Skill Assembly in PromptBook...');
+  // ── 4. Pull-First Skill Discovery & Explicit / Hydrated Assembly ─────────
+  console.log('\n▶ 4. Testing Pull-First Skill Catalog & Explicit/Hydrated Injection in PromptBook...');
   {
-    const rendered = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'Write a git commit message', {});
+    // Unsolicited prompt must NOT force-push guessed SKILL.md; it gives the LLM the catalog to pull from
+    const catalogOnly = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'Write a git commit message', {});
+    assert.ok(!catalogOnly.user.includes('<active_skill') && !catalogOnly.system.includes('<active_skill'), 'Unsolicited prompt must not guess-push active_skill');
+    assert.ok(catalogOnly.user.includes('<available_skills_catalog'), 'Prompt must expose <available_skills_catalog> for LLM pull decision');
+    assert.ok(catalogOnly.user.includes('<skill name="git-workflow"'), 'Catalog must list git-workflow for LLM pull');
 
-    // Verify dynamic skill injection & catalog placement
-    assert.ok(rendered.user.includes('<active_skill name="git-workflow"'), 'Prompt must include <active_skill>');
+    // Explicit [skill:git-workflow] or hydrated skill injects workflow instructions cleanly
+    const rendered = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], '[skill:git-workflow] Write a git commit message', {});
+    assert.ok(rendered.user.includes('<active_skill name="git-workflow"'), 'Explicit skill prompt must include <active_skill>');
     assert.ok(rendered.user.includes('<workflow_instructions>'), 'Must include <workflow_instructions>');
     assert.ok(rendered.user.includes('Conventional Commits'), 'Must inject SKILL.md instruction body');
 
-    // Verify inactive skills catalog
-    assert.ok(rendered.user.includes('<available_skills_catalog>'), 'Must include <available_skills_catalog>');
+    // Verify inactive skills catalog excludes active skill
+    assert.ok(rendered.user.includes('<available_skills_catalog'), 'Must include <available_skills_catalog>');
     assert.ok(rendered.user.includes('<skill name="code-edit"'), 'Catalog must list inactive skills');
     assert.ok(!rendered.user.includes('<skill name="git-workflow"'), 'Catalog must NOT duplicate the active skill');
 
@@ -80,25 +85,27 @@ async function runTests() {
     console.log(`     • Assembled Prompt Tokens: ${tokenCount} (Soft-Budget: 3,500)`);
     assert.ok(tokenCount < 3500, 'Assembled prompt must remain within Soft-Budget');
 
-    console.log('  ✅ Zero-Turn JIT skill assembly and catalog injection verified');
+    // Verify hydrateToolsAsync + SKILL.md tool hydration works seamlessly
+    const { hydrateToolsAsync } = await import('../../src/agent-tools/skill/index.js');
+    const hydRes = await hydrateToolsAsync(['cron', 'web']);
+    assert.strictEqual(hydRes.success, true);
+    assert.ok(hydRes.hydrated.includes('cron') && hydRes.hydrated.includes('web'));
+    assert.ok(hydRes.schemas.length === 2);
+
+    console.log('  ✅ Pull-First skill catalog, explicit/hydrated SKILL.md injection & hydrateToolsAsync verified');
   }
 
-  // ── 5. Legacy Template Backward-Compatibility Fallback Verification ──────────
-  console.log('\n▶ 5. Testing Backward Compatibility with Legacy Templates...');
+  // ── 5. Compact Mode Catalog & Pull Index Verification ────────────────────
+  console.log('\n▶ 5. Testing Compact Mode Catalog Exposure...');
   {
-    // Fall back cleanly to legacy template when no skill matches an arbitrary template request
-    const renderedFallback = promptBook.compose('coder', 'custom-template', ['safety', 'agent'], 'Arbitrary user query', {
-      contextPlan: {
-        tier: 1,
-        activeSkill: null, // No skill matched
-        includeTemplate: true,
-        activeSkills: ['file'],
-      } as any,
+    const renderedCompact = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'Arbitrary user query', {
+      compactMode: true,
     });
 
-    assert.ok(!renderedFallback.user.includes('<active_skill') && !renderedFallback.system.includes('<active_skill'), 'Should not contain active_skill when none matched');
-    assert.ok(renderedFallback.user.includes('<available_skills_catalog>'), 'Should still provide skill catalog');
-    console.log('  ✅ Legacy template fallback compatibility verified');
+    assert.ok(!renderedCompact.user.includes('<active_skill') && !renderedCompact.system.includes('<active_skill'), 'Should not force-inject active_skill when none matched');
+    assert.ok(renderedCompact.user.includes('<available_skills_catalog'), 'Compact mode must still expose skill catalog for LLM pull');
+    assert.ok(renderedCompact.user.includes('<available_knowledge'), 'Pull mode must expose <available_knowledge> index');
+    console.log('  ✅ Compact mode Pull-First catalog & knowledge index verified');
   }
 
   // ── 6. Exhaustive SKILL.md Schema & Tool Alignment Audit ───────────────────

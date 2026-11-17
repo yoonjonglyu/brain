@@ -95,12 +95,16 @@ async function runTests() {
     assert.strictEqual(planIter0.includeLtm, true, 'Iteration 0 should include LTM');
     assert.strictEqual(planIter1.includeLtm, false, 'Iteration > 0 should omit LTM for delta efficiency');
 
-    const promptIter0 = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'edit the code', { iteration: 0 });
-    const promptIter1 = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'tool execution completed', { iteration: 1 });
+    const promptIter0 = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'edit the code', { iteration: 0, forcePushMemory: true });
+    const promptIter1 = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'tool execution completed', { iteration: 1, forcePushMemory: true });
 
-    assert.ok(promptIter0.user.includes('<long_term_memory>'), 'Iter 0 prompt should have LTM');
+    assert.ok(promptIter0.user.includes('<long_term_memory>'), 'Explicitly pushed Iter 0 prompt should have LTM');
     assert.ok(!promptIter1.user.includes('<long_term_memory>'), 'Iter 1 prompt should NOT have LTM');
-    console.log('  ✅ Iteration delta optimization verified (LTM omitted in subsequent steps)');
+
+    const promptPullDefault = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'edit the code', { iteration: 0 });
+    assert.ok(!promptPullDefault.user.includes('<long_term_memory>'), 'Default Pull-First operational prompt must NOT eagerly push full LTM');
+    assert.ok(promptPullDefault.user.includes('<available_knowledge'), 'Default Pull-First prompt must expose <available_knowledge> index for LLM decision');
+    console.log('  ✅ Iteration delta optimization & Pull-First knowledge index verified');
   }
 
   // ── 4. Auto-Decay of Past Tool Observations ──────────────────────────────

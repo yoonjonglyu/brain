@@ -21,6 +21,7 @@ import stateManager from '../../infra/state/index.js';
 import pathGuard from '../../guards/path-guard.js';
 import modelManager from '../../models/index.js';
 import { defaultToolPipeline } from '../middleware/index.js';
+import { READONLY_PULL_TOOLS } from '../seeds/index.js';
 import type { Session, EngineResult, ExecutionStats } from 'types';
 import type { PlanStepParsed, ProgressCallback } from './types.js';
 
@@ -323,7 +324,23 @@ export class BrainEngine {
 
       // ── Profile Skill Authorization Check ────────────────────────────────
       const allowedSkills = session?.context?.skills;
-      if (Array.isArray(allowedSkills) && allowedSkills.length > 0 && !allowedSkills.includes(toolCall.skill)) {
+      const hydratedTools: string[] = Array.isArray((session?.context as any)?.hydratedTools)
+        ? (session?.context as any).hydratedTools
+        : [];
+      const fullToolKey = `${toolCall.skill}.${toolCall.skillName}`;
+      const toolModuleMeta = (skillRegistry as any)[toolCall.skill];
+      const isDynamicExtension =
+        toolModuleMeta?.category === 'plugin' || toolModuleMeta?.category === 'mcp';
+      const isPullReadAllowed = READONLY_PULL_TOOLS.has(fullToolKey);
+
+      if (
+        Array.isArray(allowedSkills) &&
+        allowedSkills.length > 0 &&
+        !allowedSkills.includes(toolCall.skill) &&
+        !hydratedTools.includes(toolCall.skill) &&
+        !isDynamicExtension &&
+        !isPullReadAllowed
+      ) {
         logger.warn(`[Engine] Unauthorized skill call blocked for profile: ${toolCall.skill}.${toolCall.skillName}`);
         return {
           toolResult: {

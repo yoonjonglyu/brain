@@ -265,19 +265,23 @@ export class PromptBook {
         })();
     const historyXml = this._formatHistoryToXml(effectiveHistory);
 
-    // 4. Serialize context layer, long-term memory, and cache (reflecting tier plan)
+    // 4. Identify character/conversational profiles (which need pushed episodic/LTM memory for continuity)
+    // vs operational profiles (Pull-First: index pushed, full payload pulled by LLM via memory/skill tools).
+    const isChar = Boolean(role.character || roleName.startsWith('character-') || (role as any).isConversational || roleName === 'chat');
+    const forcePushMemory = Boolean(options.forcePushMemory || options.longTermMemoryXml !== undefined || isChar);
+
     const contextLayerXml = this._formatContextLayerToXml(options.contextLayer, userInput);
     const cacheXml = plan.includeCache !== false ? (options.cacheXml || '') : '';
     let longTermMemoryXml = '';
-    if (plan.includeLtm !== false) {
+    if (plan.includeLtm !== false && forcePushMemory) {
       const tierLtmCap = plan.tier === 1 ? 1200 : (plan.tier === 2 ? 1400 : 2000);
       const maxLtmChars = typeof options.maxLtmChars === 'number' ? Math.min(tierLtmCap, options.maxLtmChars) : tierLtmCap;
       longTermMemoryXml = options.longTermMemoryXml !== undefined ? options.longTermMemoryXml : longTermMemory.buildXmlContext(userInput, maxLtmChars);
     }
 
-    const template = (!plan.activeSkill && plan.includeTemplate !== false) ? rawTemplate : '';
+    const template = '';
 
-    // 4.5 Build standard SKILL.md active instructions and ecosystem catalog (omit catalog in iteration > 0 delta mode)
+    // 4.5 Build standard SKILL.md active instructions (only when explicitly requested or LLM-hydrated) and compact catalog
     let activeSkillXml = '';
     if (plan.activeSkill && plan.includeTemplate !== false) {
       const isContinuation = (options.iteration || 0) > 0;
@@ -319,19 +323,16 @@ export class PromptBook {
       }
     }
 
-    const skillCatalogXml = (plan.tier > 0 && (options.iteration || 0) === 0 && !compactMode) ? skillLoader.buildCatalogXml(plan.activeSkill?.name) : '';
+    const skillCatalogXml = (plan.tier > 0 && (options.iteration || 0) === 0)
+      ? skillLoader.buildCatalogXml(plan.activeSkill?.name, compactMode ? 28 : 42)
+      : '';
 
-    // 4.6 Identify character/conversational profiles and selectively inject Google Research Harness^2 domain lessons on demand
-    const isChar = Boolean(role.character || roleName.startsWith('character-') || (role as any).isConversational || roleName === 'chat');
-
+    // 4.6 Domain lessons: push only when caller explicitly requests it; otherwise expose index for LLM pull
     const targetDomain = options.domain || domainLibrary.detectDomain(userInput);
-
-    // Condition: not character/conversational, not explicitly excluded (includeDomainLessons: false),
-    // and only selectively inject when a clear technical domain (not 'general' chat) is detected or on explicit demand (prevents token waste)
     const shouldInjectDomainLessons =
       !isChar &&
       options.includeDomainLessons !== false &&
-      (options.includeDomainLessons === true || options.pullDomainLessons === true || (plan.tier > 0 && targetDomain && targetDomain !== 'general')) &&
+      (options.includeDomainLessons === true || options.pullDomainLessons === true) &&
       (options.iteration || 0) === 0;
 
     const domainLessonsXml = shouldInjectDomainLessons ? domainLibrary.buildXmlGuidance(targetDomain, compactMode ? 1 : 2) : '';
@@ -349,10 +350,17 @@ export class PromptBook {
       ? `    <constraints>\n${role.constraints.map((c: string) => `      <constraint>${escapeXml(c)}</constraint>`).join('\n')}\n    </constraints>`
       : '';
 
-    // 4.8 Profile persistent episodic/working memory micro-header (Micro-Header Capping: strictly capped at ~200 tokens max)
-    const profileContextXml = ((plan.tier > 0 || isChar) && (options.iteration || 0) === 0)
+    // 4.8 Profile persistent episodic/working memory: eager-push for persona chats or explicit push; otherwise Pull-First index
+    const profileContextXml = ((forcePushMemory || options.includeProfileContext === true) && (plan.tier > 0 || isChar) && (options.iteration || 0) === 0)
       ? profileMemory.buildMicroHeaderXml(roleName, 250)
       : '';
+
+    let availableKnowledgeXml = '';
+    if (!isChar && plan.tier > 0 && (options.iteration || 0) === 0) {
+      const domainNames = Array.from(domainLibrary.cache?.keys?.() || []);
+      const ltmSections = Object.keys(longTermMemory.getSections ? longTermMemory.getSections() : {});
+      availableKnowledgeXml = `  <available_knowledge domains="${escapeXml(domainNames.join(', '))}" memory_sections="${escapeXml(ltmSections.join(', '))}" pull_tools="skill.getSkillAsync(name), skill.hydrateToolsAsync(names), memory.recallAsync(query, scope), memory.recallDomainGuidanceAsync(query)" />`;
+    }
 
     // 4.9 Agent self-reflection/chronicle anchor (Zero-Prompt Ingestion: ~20-token ultra-lightweight awareness metadata)
     // Exclude chronicle anchor containing tool hints for character profiles to preserve role purity
@@ -407,6 +415,7 @@ export class PromptBook {
       selfAwarenessXml,
       skillCatalogXml,
       inactiveIndexXml,
+      availableKnowledgeXml,
       template ? `  <template>\n    ${safeCDATA(template)}\n  </template>` : '',
       longTermMemoryXml ? `  ${longTermMemoryXml}` : '',
       contextLayerXml ? `  ${contextLayerXml}` : '',

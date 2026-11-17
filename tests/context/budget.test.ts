@@ -159,9 +159,9 @@ async function runTests() {
   });
   assert.ok(composedWithSummary.user.includes('Earlier auth summary'), 'summary-past turn must NOT be sliced off by historyLimit');
 
-  const ltmDefault = promptBook.compose('developer', 'code-edit', ['agent'], 'Edit file', {});
+  const ltmDefault = promptBook.compose('developer', 'code-edit', ['agent'], 'Edit file', { forcePushMemory: true });
   const ltmDefaultBlock = ltmDefault.user.match(/<long_term_memory>[\s\S]*?<\/long_term_memory>/)?.[0] || '';
-  const ltmSmallCap = promptBook.compose('developer', 'code-edit', ['agent'], 'Edit file', { maxLtmChars: 220 });
+  const ltmSmallCap = promptBook.compose('developer', 'code-edit', ['agent'], 'Edit file', { forcePushMemory: true, maxLtmChars: 220 });
   const ltmBlock = ltmSmallCap.user.match(/<long_term_memory>[\s\S]*?<\/long_term_memory>/)?.[0] || '';
   assert.ok(ltmBlock.length > 0 && ltmBlock.length <= 350 && ltmBlock.length < ltmDefaultBlock.length, `maxLtmChars option must constrain dynamic LTM size (got ${ltmBlock.length} vs default ${ltmDefaultBlock.length})`);
 
