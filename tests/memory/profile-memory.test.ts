@@ -158,15 +158,16 @@ async function testPromptDeltaIntegration() {
       iteration: 0,
       session: { profile: { profileId: 'developer' }, context: { skills: ['file'] } },
     });
-    assert(promptIter0.system.includes('<profile_context id="developer">'), 'Iteration 0 must include micro-header in system prompt');
-    console.log('  ✔ Iteration 0 includes micro-header in system prompt');
+    assert(promptIter0.user.includes('<profile_context id="developer">'), 'Iteration 0 must include micro-header in dynamic user block');
+    console.log('  ✔ Iteration 0 includes micro-header in dynamic user block');
 
-    // 5-2. iteration 1 (subsequent turn: omit delta for zero token leakage)
+    // 5-2. iteration 1 (subsequent turn: omit delta for zero token leakage while keeping system immutable)
     const promptIter1 = promptBook.compose('developer', 'code-edit', ['agent'], 'Please modify the code', {
       iteration: 1,
       session: { profile: { profileId: 'developer' }, context: { skills: ['file'] } },
     });
-    assert(!promptIter1.system.includes('<profile_context id="developer">'), 'Iteration > 0 must omit micro-header to conserve tokens');
+    assert(!promptIter1.user.includes('<profile_context id="developer">'), 'Iteration > 0 must omit micro-header to conserve tokens');
+    assert.strictEqual(promptIter0.system, promptIter1.system, 'System prompt must stay immutable across iterations');
     console.log('  ✔ Iteration > 0 cleanly omits micro-header (Delta-Only Token Optimization)');
   } finally {
     profileMemory.close();

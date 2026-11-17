@@ -2,6 +2,7 @@
   "name": "task",
   "version": "2.0.0",
   "description": "Autonomous Assistant Background Task Manager. Offloads heavy computation, delayed jobs, and multi-turn workflows to the 24/7 background worker queue.",
+  "relatedSkills": ["cron"],
   "functions": [
     {
       "name": "enqueueTaskAsync",

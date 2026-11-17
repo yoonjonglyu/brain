@@ -3,7 +3,7 @@
 
 export const INITIAL_SKILL_SEEDS: Record<string, string[]> = {
   file: [
-    '파일', '디렉터리', '폴더', '읽', '읽기', '쓰', '쓰기', '생성', '삭제', '목록', '경로', '확인',
+    '파일', '디렉터리', '폴더', '경로', '찾아', '어디', '파일읽기', '파일쓰기', '파일목록',
     'file', 'dir', 'directory', 'folder', 'read', 'write', 'create', 'delete', 'list', 'path',
   ],
   editor: [
@@ -36,15 +36,15 @@ export const INITIAL_SKILL_SEEDS: Record<string, string[]> = {
     'task', 'tasks', 'queue', 'enqueue', 'assistant', 'secretary', 'briefing', 'background',
   ],
   cron: [
-    '크론', '크론잡', '스케줄', '예약', '정기', '마다', '매일', '매주', '매시간', '아침', '저녁', '타이머',
-    'cron', 'cronjob', 'schedule', 'recurring', 'daily', 'weekly', 'hourly', 'remind', 'reminder', 'timer',
+    '크론', '크론잡', '스케줄', '예약', '정기', '마다', '매일', '매주', '매시간', '아침', '저녁', '타이머', '수동실행', '재실행',
+    'cron', 'cronjob', 'schedule', 'recurring', 'daily', 'weekly', 'hourly', 'remind', 'reminder', 'timer', 'trigger', 'reschedule',
   ],
   skill: [
     '스킬', '워크플로우', '절차', '스킬생성', '스킬저장', '스킬설치', '학습', '가이드',
     'skill', 'skills', 'workflow', 'skill.md', 'install-skill', 'create-skill',
   ],
   clarify: [
-    '확인해', '선택해', '질문해', '골라', '명확히', '모호',
+    '되물어', '선택해', '질문해', '골라', '명확히', '모호',
     'clarify', 'question', 'confirm', 'choice', 'choose',
   ],
 };

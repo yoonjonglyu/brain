@@ -171,7 +171,7 @@ export function buildCorrectionPromptXml(error: any, brokenOutput?: string): str
   }
   parts.push(
     '  <system_guidance>',
-    '    <instruction>You MUST respond with a valid &lt;agent_response&gt; containing exactly one of: &lt;tool_call&gt;, &lt;final_response&gt;, &lt;partial_response&gt;, or &lt;error_response&gt;.</instruction>',
+    '    <instruction>You MUST respond with a valid &lt;agent_response&gt; containing plain-text &lt;thinking&gt; (no nested XML tags inside &lt;thinking&gt;) and exactly one of: &lt;tool_call&gt;, &lt;final_response&gt;, &lt;partial_response&gt;, or &lt;error_response&gt;. Tool calls MUST use: &lt;tool_call&gt;&lt;skill&gt;NAMESPACE&lt;/skill&gt;&lt;skillName&gt;FUNCTION&lt;/skillName&gt;&lt;args&gt;{"k":"v"}&lt;/args&gt;&lt;/tool_call&gt;.</instruction>',
     '  </system_guidance>',
     '</agent_response>',
   );
@@ -242,6 +242,10 @@ export function buildHarnessInterceptionXml(breachReason: string, brokenOutput: 
   const truncatedOutput = brokenOutput && brokenOutput.length > 500
     ? brokenOutput.substring(0, 500) + '... [truncated]'
     : brokenOutput;
+  const isSchemaIssue = /^(?:Schema Violation|Format Error|Direction Violation):/i.test(breachReason || '');
+  const guidanceText = isSchemaIssue
+    ? 'Invalid XML/schema format. Check &lt;reason&gt; and respond with valid &lt;agent_response&gt;: plain-text &lt;thinking&gt; (no inner XML tags) + either &lt;tool_call&gt;&lt;skill&gt;NAMESPACE&lt;/skill&gt;&lt;skillName&gt;FUNCTION&lt;/skillName&gt;&lt;args&gt;{"k":"v"}&lt;/args&gt;&lt;/tool_call&gt; or &lt;final_response&gt;...&lt;/final_response&gt;.'
+    : 'Blocked for violating system security or protocol guidelines. Check the &lt;reason&gt; and retry using an allowed, safe approach. Related domain guidance is available via memory.recallDomainGuidanceAsync(&apos;cron&apos; or &apos;security&apos;).';
 
   return [
     '<system_feedback type="harness_interception">',
@@ -250,7 +254,7 @@ export function buildHarnessInterceptionXml(breachReason: string, brokenOutput: 
     '  <violated_output>',
     `    ${safeCDATA(truncatedOutput)}`,
     '  </violated_output>',
-    '  <instruction>Blocked for violating system security or protocol guidelines. Check the &lt;reason&gt; and retry using an allowed, safe approach. Related domain guidance is available via memory.recallDomainGuidanceAsync(&apos;cron&apos; or &apos;security&apos;).</instruction>',
+    `  <instruction>${guidanceText}</instruction>`,
     '</system_feedback>',
   ].join('\n');
 }

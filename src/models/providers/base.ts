@@ -78,7 +78,34 @@ export function createAbortTimeoutContext(
   };
 }
 
+export function parseRateLimitRetryMs(err: any): number | null {
+  const msg = String(err?.message || err || '');
+  const retryDelayMatch = msg.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/i);
+  if (retryDelayMatch) {
+    return Math.ceil(Number(retryDelayMatch[1]) * 1000);
+  }
+  const retryInMatch = msg.match(/retry in\s+(\d+(?:\.\d+)?)s/i);
+  if (retryInMatch) {
+    return Math.ceil(Number(retryInMatch[1]) * 1000);
+  }
+  return null;
+}
+
+export function isTimeoutOrAbortError(err: any): boolean {
+  const msg = String(err?.message || err || '').toLowerCase();
+  const name = String(err?.name || '').toLowerCase();
+  return (
+    name === 'aborterror' ||
+    msg.includes('abort') ||
+    msg.includes('timed out') ||
+    msg.includes('timeout')
+  );
+}
+
 export function isTemporaryProviderError(err: any): boolean {
+  if (isTimeoutOrAbortError(err)) {
+    return false;
+  }
   const msg = String(err?.message || err || '');
   return (
     msg.includes('500') ||
@@ -86,9 +113,6 @@ export function isTemporaryProviderError(err: any): boolean {
     msg.includes('503') ||
     msg.includes('404') ||
     msg.includes('429') ||
-    msg.includes('abort') ||
-    msg.includes('timed out') ||
-    msg.includes('timeout') ||
     msg.includes('fetch failed') ||
     msg.includes('ECONNRESET') ||
     msg.includes('Unavailable') ||
@@ -139,11 +163,14 @@ export async function executeWithRetry<T>(
         }
       }
 
-      if (isTemporaryProviderError(err) && attempt < maxRetries) {
+      const retryDelayMs = parseRateLimitRetryMs(err);
+      const shouldSkipShortBackoff = retryDelayMs !== null && retryDelayMs >= 5000;
+
+      if (isTemporaryProviderError(err) && !shouldSkipShortBackoff && attempt < maxRetries) {
         const backoffMs = (attempt + 1) * 600;
         const msg = String(err?.message || err);
         logger.warn(
-          `[${label}] Temporary error [${msg.substring(0, 80)}] on attempt ${attempt + 1}/${maxRetries}. Backing off ${backoffMs}ms...`
+          `[${label}] Temporary error [${msg.substring(0, 80)}] on attempt ${attempt + 1}/${maxRetries + 1}. Backing off ${backoffMs}ms...`
         );
         await new Promise((r) => setTimeout(r, backoffMs));
         continue;

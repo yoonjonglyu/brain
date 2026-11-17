@@ -79,3 +79,16 @@ export interface ScheduleCronOptions {
   timezone?: string;
   metadata?: Record<string, any>;
 }
+
+export interface UpdateCronOptions {
+  schedule?: string;
+  prompt?: string;
+  script?: string | null;
+  noAgent?: boolean;
+  deliver?: string | null;
+  profileId?: string;
+  priority?: TaskPriority;
+  catchUpPolicy?: 'skip' | 'run_once';
+  timezone?: string;
+  name?: string;
+}

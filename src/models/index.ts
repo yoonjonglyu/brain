@@ -26,6 +26,7 @@ import {
 } from './defaults.js';
 import { createModelProvider, modelProviderRegistry } from './provider-registry.js';
 import { resolveModelCapabilities, type ModelCapabilities } from './capabilities.js';
+import { parseRateLimitRetryMs } from './providers/base.js';
 import costLedger, { setModelMetadataProvider } from '../core/budget/cost-ledger.js';
 
 export * from './defaults.js';
@@ -603,6 +604,9 @@ export class ModelManager {
 
     let lastError: any = null;
     for (let i = 0; i < candidateChain.length; i++) {
+      if (options?.signal?.aborted) {
+        throw lastError || new Error('Inference aborted by caller signal');
+      }
       const currentModelId = candidateChain[i];
       const startTime = Date.now();
       try {
@@ -612,10 +616,16 @@ export class ModelManager {
         }
         const result = await this._invokeModel(currentModelId, prompt, options);
         this._recordSuccess(currentModelId, Date.now() - startTime);
+        if (i > 0) {
+          logger.info(`[ModelManager] Fallback hop ${i} succeeded using model: [${currentModelId}]`);
+        }
         return result;
       } catch (err: any) {
         lastError = err;
-        this._recordFailure(currentModelId);
+        if (options?.signal?.aborted) {
+          throw err;
+        }
+        this._recordFailure(currentModelId, err);
         logger.warn(`[ModelManager] Model [${currentModelId}] failed (hop ${i + 1}/${candidateChain.length}): ${err.message}`);
       }
     }
@@ -631,6 +641,9 @@ export class ModelManager {
 
     let lastError: any = null;
     for (let i = 0; i < candidateChain.length; i++) {
+      if (options?.signal?.aborted) {
+        throw lastError || new Error('Stream aborted by caller signal');
+      }
       const currentModelId = candidateChain[i];
       const startTime = Date.now();
       try {
@@ -652,7 +665,10 @@ export class ModelManager {
         return { text, modelId: currentModelId, metrics: { durationMs: Date.now() - startTime } };
       } catch (err: any) {
         lastError = err;
-        this._recordFailure(currentModelId);
+        if (options?.signal?.aborted) {
+          throw err;
+        }
+        this._recordFailure(currentModelId, err);
         logger.warn(`[ModelManager] Stream failed on [${currentModelId}]: ${err.message}`);
       }
     }
@@ -714,7 +730,14 @@ export class ModelManager {
     this.circuitBreaker.recordSuccess(modelId, durationMs);
   }
 
-  _recordFailure(modelId: string) {
+  _recordFailure(modelId: string, err?: any) {
+    const msg = String(err?.message || err || '');
+    const isRateLimit = msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('ResourceExhausted');
+    if (isRateLimit) {
+      const retryMs = parseRateLimitRetryMs(err);
+      this.circuitBreaker.recordRateLimit(modelId, retryMs);
+      return;
+    }
     this.circuitBreaker.recordFailure(modelId);
   }
 }

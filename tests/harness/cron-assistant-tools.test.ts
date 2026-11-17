@@ -148,9 +148,22 @@ async function runTests() {
   const trigRes = await cronTool.triggerCronJobAsync(cronRes.cronId!);
   assert.strictEqual(trigRes.success, true);
 
+  const updRes = await cronTool.updateCronJobAsync(
+    cronRes.cronId!,
+    '30 8 * * *',
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    'chat'
+  );
+  assert.strictEqual(updRes.success, true);
+  assert.strictEqual(updRes.profileId, 'chat');
+  assert.strictEqual(updRes.schedule, '30 8 * * *');
+
   const remRes = await cronTool.removeCronJobAsync(cronRes.cronId!);
   assert.strictEqual(remRes.success, true);
-  console.log('  ✅ Agent Tool "cron" (schedule, list, pause, resume, trigger, remove) verified.');
+  console.log('  ✅ Agent Tool "cron" (schedule, list, update, pause, resume, trigger, remove) verified.');
 
   // ── 6. Runner CLI Slash Command Integration (/cron & /task) ──────────────
   console.log('\n▶ 6. Testing Runner CLI /cron & /task Slash Commands...');

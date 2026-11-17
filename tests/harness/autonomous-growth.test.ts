@@ -36,8 +36,8 @@ async function testAutonomousGrowth() {
   console.log('\n▶ 2. Testing Autonomous Domain Guidance Injection into PromptBook...');
   {
     const promptRes = promptBook.compose('coder', 'code-generation', ['safety'], 'Optimize Python algorithm code and fix bugs');
-    assert.ok(promptRes.system.includes('<domain_lessons domain="software-engineering">'), 'System prompt must include domain lessons');
-    console.log('   ✅ PromptBook successfully auto-injected domain lessons into system prompt.');
+    assert.ok(promptRes.user.includes('<domain_lessons domain="software-engineering">'), 'Prompt must include domain lessons');
+    console.log('   ✅ PromptBook successfully auto-injected domain lessons into dynamic prompt block.');
   }
 
   // 3. Task completion on Runner execution -> Auto-Reflection hook verification
@@ -86,17 +86,17 @@ async function testAutonomousGrowth() {
 
     // Step 2: Generate prompt when requesting a similar 3D task on the next turn
     const nextPrompt = promptBook.compose('coder', 'code-generation', ['safety'], 'Create a new 3D game object');
-    assert.ok(nextPrompt.system.includes('3d-graphics'), 'Prompt must detect 3d-graphics domain');
-    assert.ok(nextPrompt.system.includes('domain_lessons'), 'Prompt must contain domain lessons');
+    assert.ok(nextPrompt.user.includes('3d-graphics'), 'Prompt must detect 3d-graphics domain');
+    assert.ok(nextPrompt.user.includes('domain_lessons'), 'Prompt must contain domain lessons');
     console.log('   ✅ Closed-loop verified: Failure experience reflected and immediately injected into subsequent prompt.');
   }
 
   // 5. On-demand pull reference when needed & block injection during casual conversation
   console.log('\n▶ 5. Testing On-Demand Domain Lessons Pull & Conversational Exclusion...');
   {
-    // 5-1. Block automatic domain lesson injection in system prompt for casual chat or character mode (token savings)
+    // 5-1. Block automatic domain lesson injection in prompt for casual chat or character mode (token savings)
     const chatPrompt = promptBook.compose('chat', 'general', [], 'How are you feeling today?');
-    assert.ok(!chatPrompt.system.includes('<domain_lessons'), 'Conversational/general chat must NOT inject domain lessons');
+    assert.ok(!chatPrompt.system.includes('<domain_lessons') && !chatPrompt.user.includes('<domain_lessons'), 'Conversational/general chat must NOT inject domain lessons');
     console.log('   ✅ Conversational chat successfully skipped unnecessary domain lessons injection.');
 
     // 5-2. Verify on-demand pull lookup via memory tool

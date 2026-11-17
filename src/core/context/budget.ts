@@ -309,17 +309,61 @@ export class ContextBudgetManager {
     let targetBudget = Math.min(hardwareLimit, targetSoftBudget);
 
     const activeGuards = workingOptions.guards || ['agent'];
-    let prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, workingOptions);
-    let totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
+    // Measure immutable <system> prefix tokens cleanly before allocating dynamic working slots
+    const staticProbe = promptBook.compose(roleId, templateId, activeGuards, userInput, {
+      ...workingOptions,
+      history: [],
+    });
+    const staticTokens = this.estimateTokens(staticProbe.system);
 
     if (!flags.budget && !flags['soft-budget'] && !workingOptions.softBudget && (targetLimitOverride === null || targetLimitOverride >= 4096)) {
-      const staticTokens = this.estimateTokens(prompt.system);
       const tpmCeiling = capabilities.tpmLimit ? Math.floor(capabilities.tpmLimit * 0.55) : hardwareLimit;
       const minSensibleBudget = Math.min(hardwareLimit, tpmCeiling, staticTokens + capabilities.historyBudgetFloor);
       if (minSensibleBudget > targetBudget) {
         targetBudget = minSensibleBudget;
       }
     }
+
+    // Dynamically allocate remaining budget across working slots (Ledger+Anchor, Memory, Knowledge, History)
+    const slotAlloc = slotInspector.allocateWorkingSlots(targetBudget, staticTokens, this.config.slotRatios);
+    if (workingOptions.maxLedgerChars === undefined) {
+      workingOptions.maxLedgerChars = Math.max(360, Math.min(1200, Math.floor(slotAlloc.anchor * 3)));
+    }
+    if (workingOptions.maxLtmChars === undefined) {
+      workingOptions.maxLtmChars = Math.max(250, Math.min(2000, Math.floor(slotAlloc.memory * 3)));
+    }
+
+    // Project history newest-first inside Slot E's token allowance instead of arbitrary fixed turn-count drops
+    if (Array.isArray(workingOptions.history) && workingOptions.history.length > 0 && !workingOptions.skipHistorySlice) {
+      const fullHistory = workingOptions.history;
+      const summaryTurn = fullHistory.find((h: any) => h && h.turn === 'summary-past');
+      const regularTurns = fullHistory.filter((h: any) => h && h.turn !== 'summary-past');
+      const selectedReversed: ConversationHistoryItem[] = [];
+      let historyBudgetLeft = Math.max(200, slotAlloc.history);
+      if (summaryTurn) {
+        historyBudgetLeft = Math.max(0, historyBudgetLeft - this.estimateTokens(summaryTurn.output || ''));
+      }
+      for (let i = regularTurns.length - 1; i >= 0; i--) {
+        const turn = regularTurns[i];
+        const cost = this.estimateTokens(turn.input || '') + this.estimateTokens(turn.output || '') + 16;
+        if (selectedReversed.length === 0 || cost <= historyBudgetLeft) {
+          selectedReversed.push(turn);
+          historyBudgetLeft -= cost;
+        } else {
+          break;
+        }
+      }
+      const projected = [
+        ...(summaryTurn ? [summaryTurn] : []),
+        ...selectedReversed.reverse(),
+      ];
+      workingOptions.history.length = 0;
+      workingOptions.history.push(...projected);
+      workingOptions.skipHistorySlice = true;
+    }
+
+    let prompt = promptBook.compose(roleId, templateId, activeGuards, userInput, workingOptions);
+    let totalTokens = this.estimateTokens(prompt.system) + this.estimateTokens(prompt.user);
 
     return { activeModelId, activeGuards, targetBudget, prompt, totalTokens };
   }

@@ -244,40 +244,101 @@ export function parseLooseJsonArgs(raw: string): any {
 }
 
 /**
+ * Coerce a parsed XML text/object node safely into a trimmed string.
+ */
+function coerceXmlText(value: any): string {
+  if (typeof value === 'string') return unwrapCDATA(value);
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) {
+    return value.map((v) => coerceXmlText(v)).filter(Boolean).join(' ').trim();
+  }
+  if (value && typeof value === 'object') {
+    if (typeof value.description === 'string' && Object.keys(value).length === 1) {
+      return unwrapCDATA(value.description);
+    }
+    if (typeof value.name === 'string') return unwrapCDATA(value.name);
+    if (typeof value.id === 'string') return unwrapCDATA(value.id);
+    return Object.values(value)
+      .map((v) => coerceXmlText(v))
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+  }
+  return '';
+}
+
+function splitQualifiedToolName(rawName: string): { skill: string; skillName: string } {
+  const clean = coerceXmlText(rawName).trim();
+  if (!clean) return { skill: '', skillName: '' };
+  if (clean.includes('.')) {
+    const parts = clean.split('.');
+    return { skill: parts[0].trim(), skillName: parts.slice(1).join('.').trim() };
+  }
+  if (clean.includes('_') && !clean.endsWith('Async')) {
+    const parts = clean.split('_');
+    return { skill: parts[0].trim(), skillName: parts.slice(1).join('_').trim() };
+  }
+  return { skill: '', skillName: clean };
+}
+
+/**
  * Parse <tool_call> XML or JSON.
  */
-export function parseToolCall(content: string, tagAttributes: Record<string, string> = {}): ToolCallParsed {
+export function parseToolCall(content: string, tagAttributes: Record<string, any> = {}): ToolCallParsed {
   const trimmed = typeof content === 'string' ? unwrapCDATA(content) : '';
+  const attrSkill = coerceXmlText(tagAttributes.skill);
+  const attrFn =
+    coerceXmlText(tagAttributes.skillName) ||
+    coerceXmlText(tagAttributes.function) ||
+    coerceXmlText(tagAttributes.fn) ||
+    coerceXmlText(tagAttributes.method);
+  const attrTool = coerceXmlText(tagAttributes.tool) || coerceXmlText(tagAttributes.name);
 
   // 1. Hermes style: pure JSON or JSON string
   if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
     try {
       const json = parseLooseJsonArgs(trimmed);
-      let skill = json.skill || '';
-      let skillName = json.skillName || json.function || '';
-      const rawName = json.name || json.tool || '';
+      let skill = coerceXmlText(json.skill) || attrSkill;
+      let skillName =
+        coerceXmlText(json.skillName) ||
+        coerceXmlText(json.function) ||
+        coerceXmlText(json.fn) ||
+        coerceXmlText(json.method) ||
+        attrFn;
+      const rawName = coerceXmlText(json.name) || coerceXmlText(json.tool) || attrTool;
 
-      if (rawName && !skill && !skillName) {
-        if (rawName.includes('.')) {
-          const parts = rawName.split('.');
-          skill = parts[0];
-          skillName = parts.slice(1).join('.');
-        } else if (rawName.includes('_')) {
-          const parts = rawName.split('_');
-          skill = parts[0];
-          skillName = parts.slice(1).join('_');
-        } else {
-          skill = rawName;
-          skillName = rawName;
+      if (rawName && (!skill || !skillName)) {
+        const split = splitQualifiedToolName(rawName);
+        if (!skill && split.skill) skill = split.skill;
+        if (!skillName && split.skillName) skillName = split.skillName;
+        if (!skill && !split.skill && split.skillName && !skillName) {
+          skill = split.skillName;
+          skillName = split.skillName;
         }
       }
+      if (!skill && skillName.includes('.')) {
+        const split = splitQualifiedToolName(skillName);
+        skill = split.skill;
+        skillName = split.skillName;
+      }
 
-      const args = json.arguments || json.args || json.parameters || {};
+      let args = json.arguments || json.args || json.parameters;
+      if (args === undefined) {
+        const reserved = new Set([
+          'skill', 'skillName', 'function', 'fn', 'method', 'name', 'tool',
+          'request_id', 'description', 'arguments', 'args', 'parameters',
+        ]);
+        const residual: Record<string, any> = {};
+        for (const [k, v] of Object.entries(json)) {
+          if (!reserved.has(k)) residual[k] = v;
+        }
+        args = residual;
+      }
       return {
-        skill: skill || tagAttributes.skill || '',
-        skillName: skillName || tagAttributes.skillName || tagAttributes.function || '',
+        skill: skill || '',
+        skillName: skillName || '',
         args,
-        request_id: json.request_id || tagAttributes.request_id,
+        request_id: coerceXmlText(json.request_id) || coerceXmlText(tagAttributes.request_id) || undefined,
       };
     } catch (_) {
       // Fallback to XML parsing if JSON parsing fails
@@ -285,8 +346,14 @@ export function parseToolCall(content: string, tagAttributes: Record<string, str
   }
 
   // 2. Extract XML inner tags
-  const skillMatch = trimmed.match(/<skill>([\s\S]*?)<\/skill>/);
-  const skillNameMatch = trimmed.match(/<skillName>([\s\S]*?)<\/skillName>/) || trimmed.match(/<function>([\s\S]*?)<\/function>/);
+  const skillMatch = trimmed.match(/<skill>([\s\S]*?)<\/skill>/) || trimmed.match(/<skill\b[^>]*\bname="([^"]+)"[^>]*\/?>/);
+  const skillNameMatch =
+    trimmed.match(/<skillName>([\s\S]*?)<\/skillName>/) ||
+    trimmed.match(/<function>([\s\S]*?)<\/function>/) ||
+    trimmed.match(/<fn>([\s\S]*?)<\/fn>/) ||
+    trimmed.match(/<fn\b[^>]*\bname="([^"]+)"[^>]*\/?>/) ||
+    trimmed.match(/<method>([\s\S]*?)<\/method>/) ||
+    trimmed.match(/<name>([\s\S]*?)<\/name>/);
   const argsMatch = trimmed.match(/<args>([\s\S]*?)<\/args>/) || trimmed.match(/<arguments>([\s\S]*?)<\/arguments>/) || trimmed.match(/<parameters>([\s\S]*?)<\/parameters>/);
   const requestIdMatch = trimmed.match(/<request_id>([\s\S]*?)<\/request_id>/);
 
@@ -300,7 +367,7 @@ export function parseToolCall(content: string, tagAttributes: Record<string, str
     const extracted: Record<string, any> = {};
     for (const st of subTags) {
       const tag = st[1];
-      if (!['skill', 'skillName', 'function', 'request_id'].includes(tag)) {
+      if (!['skill', 'skillName', 'function', 'fn', 'method', 'name', 'tool', 'request_id'].includes(tag)) {
         extracted[tag] = unwrapCDATA(st[2]);
       }
     }
@@ -309,11 +376,24 @@ export function parseToolCall(content: string, tagAttributes: Record<string, str
     }
   }
 
+  let resolvedSkill = (skillMatch ? unwrapCDATA(skillMatch[1]) : '') || attrSkill;
+  let resolvedSkillName = (skillNameMatch ? unwrapCDATA(skillNameMatch[1]) : '') || attrFn;
+  if (!resolvedSkill && attrTool) {
+    const split = splitQualifiedToolName(attrTool);
+    resolvedSkill = split.skill || resolvedSkill;
+    resolvedSkillName = resolvedSkillName || split.skillName;
+  }
+  if (!resolvedSkill && resolvedSkillName.includes('.')) {
+    const split = splitQualifiedToolName(resolvedSkillName);
+    resolvedSkill = split.skill;
+    resolvedSkillName = split.skillName;
+  }
+
   return {
-    skill: (skillMatch ? unwrapCDATA(skillMatch[1]) : '') || tagAttributes.skill || '',
-    skillName: (skillNameMatch ? unwrapCDATA(skillNameMatch[1]) : '') || tagAttributes.skillName || tagAttributes.function || '',
+    skill: resolvedSkill || '',
+    skillName: resolvedSkillName || '',
     args,
-    request_id: (requestIdMatch ? unwrapCDATA(requestIdMatch[1]) : undefined) || tagAttributes.request_id,
+    request_id: (requestIdMatch ? unwrapCDATA(requestIdMatch[1]) : undefined) || coerceXmlText(tagAttributes.request_id) || undefined,
   };
 }
 
@@ -372,7 +452,15 @@ export function parseAgentXml(xmlString: string): ParsedAgentResponse {
       textNodeName: 'description',
       parseAttributeValue: true,
       parseTagValue: true,
-      stopNodes: ['output', 'args', 'violated_output', 'tool_call'],
+      stopNodes: [
+        '*.output',
+        '*.args',
+        '*.violated_output',
+        '*.tool_call',
+        '*.thinking',
+        '*.thought',
+        '*.scratchpad',
+      ],
       isArray: (name: string) => ['item', 'step', 'tool_call'].includes(name),
     });
 
@@ -383,26 +471,49 @@ export function parseAgentXml(xmlString: string): ParsedAgentResponse {
       if (!parsed.thinking && (parsed.thought || parsed.scratchpad)) {
         parsed.thinking = parsed.thought || parsed.scratchpad;
       }
+      if (parsed.thinking !== undefined && typeof parsed.thinking !== 'string') {
+        parsed.thinking = coerceXmlText(parsed.thinking);
+      }
+      if (parsed.final_response !== undefined && typeof parsed.final_response !== 'string') {
+        parsed.final_response = coerceXmlText(parsed.final_response);
+      }
+      if (parsed.partial_response !== undefined && typeof parsed.partial_response !== 'string') {
+        parsed.partial_response = coerceXmlText(parsed.partial_response);
+      }
 
       // Normalize both plural and singular tool_call into standard array and single fields
       const rawToolCalls = parsed.tool_calls || parsed.tool_call;
       if (rawToolCalls) {
-        const callItems = Array.isArray(rawToolCalls) ? rawToolCalls : [rawToolCalls];
+        const rawList = Array.isArray(rawToolCalls)
+          ? rawToolCalls
+          : (typeof rawToolCalls === 'object' && rawToolCalls.tool_call
+            ? (Array.isArray(rawToolCalls.tool_call) ? rawToolCalls.tool_call : [rawToolCalls.tool_call])
+            : [rawToolCalls]);
         const parsedCalls: ToolCallParsed[] = [];
 
-        for (const item of callItems) {
+        for (const item of rawList) {
           if (!item) continue;
           if (typeof item === 'string') {
             parsedCalls.push(parseToolCall(item));
           } else if (typeof item === 'object') {
             const rawBody = typeof item.description === 'string' ? item.description : '';
-            if (rawBody || !item.skill || !item.skillName || item.args === undefined) {
+            const normSkill = coerceXmlText(item.skill);
+            const normSkillName = coerceXmlText(item.skillName);
+            if (rawBody || !normSkill || !normSkillName || item.args === undefined) {
               parsedCalls.push(parseToolCall(rawBody || JSON.stringify(item), item));
             } else if (typeof item.args === 'string') {
-              item.args = parseLooseJsonArgs(unwrapCDATA(item.args));
-              parsedCalls.push(item);
+              parsedCalls.push({
+                ...item,
+                skill: normSkill,
+                skillName: normSkillName,
+                args: parseLooseJsonArgs(unwrapCDATA(item.args)),
+              });
             } else {
-              parsedCalls.push(item);
+              parsedCalls.push({
+                ...item,
+                skill: normSkill,
+                skillName: normSkillName,
+              });
             }
           }
         }

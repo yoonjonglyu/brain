@@ -70,6 +70,18 @@ export class CircuitBreaker {
     }
   }
 
+  recordRateLimit(modelId: string, retryAfterMs?: number | null): void {
+    const cooldownMs =
+      typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs) && retryAfterMs > 0
+        ? Math.min(Math.max(retryAfterMs, 5000), 120000)
+        : this._cooldownMs;
+    this._circuitCooldowns.set(modelId, Date.now() + cooldownMs);
+    logger.warn(
+      `[CircuitBreaker] RATE_LIMITED: Model [${modelId}] exceeded quota. Cooldown for ${Math.ceil(cooldownMs / 1000)}s.`
+    );
+    logger.recordMetrics('circuit_breaker', 'RATE_LIMITED');
+  }
+
   reset(): void {
     this._failureCounts.clear();
     this._circuitCooldowns.clear();

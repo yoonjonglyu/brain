@@ -2,6 +2,7 @@
   "name": "editor",
   "version": "2.0.0",
   "description": "Precision code editing, grep code search, and sandboxed inline REPL execution skill inspired by Hermes Agent and Harness2.",
+  "relatedSkills": ["file"],
   "functions": [
     {
       "name": "grepSearchAsync",

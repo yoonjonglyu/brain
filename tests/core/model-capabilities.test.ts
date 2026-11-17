@@ -76,15 +76,15 @@ async function run() {
   });
 
   assert(
-    compactPrompt.system.length < fullPrompt.system.length,
-    `Compact system prompt (${compactPrompt.system.length}) must be smaller than flagship (${fullPrompt.system.length})`
+    (compactPrompt.system + compactPrompt.user).length < (fullPrompt.system + fullPrompt.user).length,
+    `Compact total prompt (${(compactPrompt.system + compactPrompt.user).length}) must be smaller than flagship (${(fullPrompt.system + fullPrompt.user).length})`
   );
   assert(
-    compactPrompt.system.includes('default_deliver="slack:C_COMPACT"'),
+    compactPrompt.user.includes('default_deliver="slack:C_COMPACT"'),
     'runtime_environment must reflect dynamic Slack default_deliver'
   );
   console.log(
-    `  ✅ 2. Pre-slimmed compact prompt verified (${fullPrompt.system.length} chars -> ${compactPrompt.system.length} chars)`
+    `  ✅ 2. Pre-slimmed compact prompt verified (${(fullPrompt.system + fullPrompt.user).length} chars -> ${(compactPrompt.system + compactPrompt.user).length} chars)`
   );
 
   // 3. GoogleProvider runtime systemInstruction fallback (no hardcoded gemma string)

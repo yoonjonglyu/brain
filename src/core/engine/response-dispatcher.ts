@@ -6,6 +6,7 @@ import { randomUUID as uuidv4 } from 'crypto';
 import logger from '../../infra/log/index.js';
 import stateManager from '../../infra/state/index.js';
 import contextManager from '../context/context.js';
+import factLedger from '../context/fact-ledger.js';
 import configManager from '../../infra/config/index.js';
 import skillRegistry from '../../agent-tools/index.js';
 import { escapeXml, ToolCallParsed } from '../../protocol/parser.js';
@@ -47,6 +48,23 @@ export class ResponseDispatcher {
 
     // 1. HITL Check & Read-only Shell Downgrade inspection
     for (const tc of toolCalls) {
+      if (tc.skill === 'shell' && tc.skillName === 'executeCommandAsync' && !String(tc.args?.command || '').trim()) {
+        const missingArgFeedback = buildToolFeedbackXml(
+          {
+            request_id: tc.request_id || uuidv4(),
+            skill: tc.skill,
+            skillName: tc.skillName,
+            success: false,
+            output: 'Execution Error: "command" argument is required for shell.executeCommandAsync.',
+            error: 'Missing required argument: command',
+            summary: 'shell.executeCommandAsync rejected due to empty command argument.',
+          },
+          contextManager.getLayer(ctx.session),
+          ctx.session.context?.layer?.user_answer
+        );
+        return { action: 'continue', nextInput: missingArgFeedback };
+      }
+
       const meta = skillRegistry.getFunctionMetadata(tc.skill, tc.skillName);
       let riskTier = meta ? (meta.riskTier ?? 1) : 1;
 
@@ -201,6 +219,20 @@ export class ResponseDispatcher {
       }
 
       const summary = toolResult.summary || truncateHistoryFn(toolResult.output || toolResult.error || '');
+      try {
+        const fnMeta = skillRegistry.getFunctionMetadata?.(tc.skill, tc.skillName);
+        factLedger.recordToolExecution(ctx.session, {
+          skill: tc.skill,
+          skillName: tc.skillName,
+          args: tc.args,
+          output: toolResult.output,
+          summary,
+          success: Boolean(toolResult.success),
+          iteration: ctx.iteration,
+          mutationHint: (fnMeta as any)?.ledger?.mutation,
+        });
+      } catch (_) {}
+
       if (ctx.onProgress) {
         ctx.onProgress({
           type: 'tool_result',

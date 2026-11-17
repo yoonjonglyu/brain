@@ -49,9 +49,41 @@ async function runTests() {
       contextPlan: planGit,
     });
 
-    assert.ok(promptGit.system.includes('<skill name="git"'), 'System prompt should contain git skill');
-    assert.ok(promptGit.system.includes('<available_skill_index>'), 'System prompt should contain available_skill_index');
+    assert.ok(promptGit.user.includes('<skill name="git"'), 'Dynamic prompt should contain git skill');
+    assert.ok(promptGit.user.includes('<available_skill_index'), 'Dynamic prompt should contain available_skill_index');
     console.log('  ✅ Dynamic skill routing and inactive index verified');
+  }
+
+  // ── 2.5 Specificity (IDF) + Entity Continuity Routing + FactLedger ────────
+  console.log('\n▶ 2.5. Testing Non-Hardcoded Specificity Scoring, FactLedger & Continuity...');
+  {
+    const cronQueryPlan = contextRouter.route('크론잡 목록 확인해줘', {});
+    assert.ok(cronQueryPlan.activeSkills.includes('cron'), 'Cron query must select cron skill');
+    assert.ok(!cronQueryPlan.activeSkills.includes('clarify'), 'Generic verb must not drag clarify into active skills');
+    assert.ok(!cronQueryPlan.activeSkills.includes('file'), 'Generic verb must not drag file into active skills');
+
+    const { default: factLedger } = await import('../../src/core/context/fact-ledger.js');
+    const continuitySession: any = { sessionId: 's-ledger', context: {}, history: [{ turn: 1, input: 'schedule', output: 'ok' }] };
+    factLedger.recordToolExecution(continuitySession, {
+      skill: 'cron',
+      skillName: 'scheduleCronAsync',
+      args: { name: 'morning_brief', schedule: '0 8 * * *' },
+      output: JSON.stringify({ success: true, cronId: 'task-123', name: 'morning_brief', schedule: '0 8 * * *', status: 'pending' }),
+      success: true,
+    });
+    const followUpPlan = contextRouter.route('테스트해보게 수동실행해봐', continuitySession);
+    assert.ok(followUpPlan.activeSkills.includes('cron'), 'Entity continuity from FactLedger must retain cron on pronoun/short follow-ups');
+
+    factLedger.recordToolExecution(continuitySession, {
+      skill: 'cron',
+      skillName: 'updateCronJobAsync',
+      args: { idOrName: 'morning_brief', profileId: 'chat' },
+      output: JSON.stringify({ success: true, id: 'task-123', name: 'morning_brief', schedule: '0 8 * * *', profileId: 'chat' }),
+      success: true,
+    });
+    const ledgerXml = factLedger.buildXmlContext(continuitySession);
+    assert.ok(ledgerXml.includes('morning_brief') && ledgerXml.includes('profileId="chat"'), 'FactLedger must merge updates into canonical entity');
+    console.log('  ✅ Non-hardcoded IDF scoring, FactLedger & entity continuity verified');
   }
 
   // ── 3. Step Delta Prompting Verification (iteration > 0) ─────────────────

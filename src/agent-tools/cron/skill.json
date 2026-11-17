@@ -2,6 +2,7 @@
   "name": "cron",
   "version": "2.0.0",
   "description": "Hermes-compatible Autonomous Cronjob & Delivery Scheduler. Schedules recurring tasks, morning briefings, evening summaries, health checks, and dispatches outputs directly to Telegram, Webhooks, or local logs.",
+  "relatedSkills": ["task"],
   "functions": [
     {
       "name": "scheduleCronAsync",
@@ -33,6 +34,29 @@
       "parameters": {
         "type": "object",
         "properties": {}
+      }
+    },
+    {
+      "name": "updateCronJobAsync",
+      "description": "Update an existing active cronjob in place (profileId, schedule, prompt, script, noAgent, deliver, priority, catchUpPolicy, timezone, or name).",
+      "riskTier": 2,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "idOrName": { "type": "string", "description": "Cronjob ID or name to update" },
+          "schedule": { "type": "string", "description": "Optional new 5-part cron schedule" },
+          "prompt": { "type": "string", "description": "Optional updated instruction/prompt" },
+          "script": { "type": "string", "description": "Optional updated script command or path" },
+          "noAgent": { "type": "boolean", "description": "Optional updated noAgent flag" },
+          "deliver": { "type": "string", "description": "Optional updated destination channel ('telegram', 'slack', 'discord', 'webhook:...', 'local')" },
+          "profileId": { "type": "string", "description": "Optional new agent profile ID (e.g. 'chat', 'developer')" },
+          "priority": { "type": "string", "enum": ["low", "normal", "high", "critical"] },
+          "catchUpPolicy": { "type": "string", "enum": ["skip", "run_once"] },
+          "timezone": { "type": "string", "description": "Optional updated IANA timezone" },
+          "name": { "type": "string", "description": "Optional new cronjob name" }
+        },
+        "required": ["idOrName"]
       }
     },
     {

@@ -10,6 +10,7 @@ import { INITIAL_SKILL_SEEDS, INITIAL_CONVERSATIONAL_PATTERNS } from '../seeds/i
 import intentDict from '../intent/intent-dictionary.js';
 import semanticMatcher from '../intent/semantic-matcher.js';
 import skillbookManager from '../../agent-tools/index.js';
+import skillScorer from './skill-scorer.js';
 import type { Session, ContextPlan, StandardSkill } from 'types';
 
 export type { ContextPlan, StandardSkill };
@@ -130,20 +131,23 @@ export class ContextRouter {
     }
 
     // ── Tier 1 Detection (Focused Mode) ─────────────────────────────────────
-    // Targeted tasks requiring specific tools (selects only needed skills via keyword matching)
-    const matchedTools = this._selectSkillsByKeywords(text, candidateSkills, session);
+    // Targeted tasks requiring specific tools (scored via IDF + Entity Continuity + manifest metadata)
+    const matchedTools = this._selectSkillsByKeywords(text, candidateSkills, session, {
+      matchedSkill,
+      maxActiveSkills: isCompactModel ? 2 : 4,
+    });
 
     // Add any tools required by a matched standard skill to candidates
     if (matchedSkill?.tools && Array.isArray(matchedSkill.tools)) {
       matchedSkill.tools.forEach((t) => {
-        if (candidateSkills.includes(t)) matchedTools.push(t);
+        if (candidateSkills.includes(t) && !matchedTools.includes(t)) matchedTools.push(t);
       });
     }
 
-    // Ensure at least 1 skill is included (fallback to top 2 default candidates)
+    // Ensure at least 1 skill is included (fallback to top default candidates)
     const activeSkills = matchedTools.length > 0
       ? Array.from(new Set(matchedTools))
-      : candidateSkills.slice(0, 2);
+      : candidateSkills.slice(0, isCompactModel ? 1 : 2);
 
     const inactiveSkills = candidateSkills.filter((s) => !activeSkills.includes(s));
 
@@ -187,72 +191,22 @@ export class ContextRouter {
     return strongHints.some((h) => lower.includes(h));
   }
 
-  _selectSkillsByKeywords(text: string, candidateSkills: string[], session?: Partial<Session>): string[] {
-    const lower = text.toLowerCase();
-    const workingMemory = session?.context?.layer?.working_memory;
-    const memStr = Array.isArray(workingMemory)
-      ? workingMemory.join(' ')
-      : (workingMemory?.item ? (Array.isArray(workingMemory.item) ? workingMemory.item.join(' ') : String(workingMemory.item)) : '');
-    const searchTarget = (lower + ' ' + memStr.toLowerCase()).trim();
-
-    const selected = new Set<string>();
-
-    // 1. Tier 1: IntentDictionary 0ms fast multi-lookup (seeds and learned variant keywords)
-    try {
-      const dictMatch = intentDict.lookupMultiple('skill', searchTarget);
-      for (const k of dictMatch.targetKeys) {
-        if (candidateSkills.includes(k)) {
-          selected.add(k);
-        }
-      }
-    } catch (_) {}
-
-    // 2. Direct matching against legacy skill keyword table and dynamically registered skill names
-    for (const skill of candidateSkills) {
-      if (selected.has(skill)) continue;
-      const lowerSkill = skill.toLowerCase();
-      if (searchTarget.includes(lowerSkill)) {
-        selected.add(skill);
-        continue;
-      }
-      const keywords = this.skillKeywords[skill] || [];
-      for (const kw of keywords) {
-        if (searchTarget.includes(kw.toLowerCase())) {
-          selected.add(skill);
-          break;
-        }
-      }
-    }
-
-    // editor and file are complementary, so bundle them together when appropriate
-    if (selected.has('editor') && candidateSkills.includes('file')) {
-      selected.add('file');
-    }
-    if (selected.has('file') && searchTarget.includes('\uC218\uC815') && candidateSkills.includes('editor')) {
-      selected.add('editor');
-    }
-    // Guarantee file skill for file/folder search queries to prevent full-disk shell traversal (dir /s)
-    if ((searchTarget.includes('\uCC3E\uC544') || searchTarget.includes('\uD3F4\uB354') || searchTarget.includes('\uC5B4\uB514')) && candidateSkills.includes('file')) {
-      selected.add('file');
-    }
-    // Immediately guarantee web skill when URL, domain, or website queries are detected
-    if (
-      (searchTarget.includes('\uC0AC\uC774\uD2B8') ||
-        searchTarget.includes('\uD648\uD398\uC774\uC9C0') ||
-        searchTarget.includes('\uC6F9') ||
-        /https?:\/\/|www\.|\.[a-z]{2,6}(\/|\s|$)/i.test(searchTarget)) &&
-      candidateSkills.includes('web')
-    ) {
-      selected.add('web');
-    }
-    if (selected.has('cron') && candidateSkills.includes('task')) {
-      selected.add('task');
-    }
-    if (selected.has('task') && candidateSkills.includes('cron')) {
-      selected.add('cron');
-    }
-
-    return Array.from(selected);
+  _selectSkillsByKeywords(
+    text: string,
+    candidateSkills: string[],
+    session?: Partial<Session>,
+    opts: { matchedSkill?: StandardSkill | null; maxActiveSkills?: number } = {}
+  ): string[] {
+    const result = skillScorer.scoreAndSelect({
+      text,
+      candidateSkills,
+      skillSeeds: this.skillKeywords,
+      skillRegistryMap: skillbookManager,
+      session,
+      matchedSkill: opts.matchedSkill,
+      maxActiveSkills: opts.maxActiveSkills ?? 3,
+    });
+    return result.activeSkills;
   }
 
   /**

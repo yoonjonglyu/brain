@@ -5,7 +5,7 @@ import { isValidCron, getNextCronOccurrence, resolveCronTimezone } from '../../i
 import { validateLifecycleSafety } from './lifecycle-guard.js';
 import logger from '../../infra/log/index.js';
 import type { TaskStore } from './task-store.js';
-import type { AssistantTask, ScheduleCronOptions, EnqueueTaskOptions } from './assistant.js';
+import type { AssistantTask, ScheduleCronOptions, UpdateCronOptions, EnqueueTaskOptions } from './assistant.js';
 
 export interface CronSchedulerContext {
   store: TaskStore;
@@ -142,13 +142,79 @@ export class CronScheduler {
     return this.context.store.listCronJobs();
   }
 
+  private _findCronJob(idOrName: string): AssistantTask | undefined {
+    return this.listCronJobs().find(
+      (t) => t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName
+    );
+  }
+
+  /**
+   * Update an existing recurring cronjob in place without losing its identity or history
+   */
+  updateCronJob(idOrName: string, patch: UpdateCronOptions = {}): AssistantTask | null {
+    const task = this._findCronJob(idOrName);
+    if (!task) return null;
+
+    if (patch.prompt !== undefined) {
+      validateLifecycleSafety(patch.prompt, `cron prompt "${task.title}"`);
+      task.prompt = patch.prompt;
+    }
+    if (patch.script !== undefined) {
+      if (patch.script) validateLifecycleSafety(patch.script, `cron script "${task.title}"`);
+      task.script = patch.script;
+      if (task.metadata) task.metadata.script = patch.script;
+    }
+    if (patch.name !== undefined && patch.name.trim()) {
+      task.title = patch.name.trim();
+      if (task.metadata) task.metadata.cronName = task.title;
+    }
+    if (patch.profileId !== undefined && patch.profileId.trim()) {
+      task.profileId = patch.profileId.trim();
+    }
+    if (patch.priority !== undefined) {
+      task.priority = patch.priority;
+    }
+    if (patch.noAgent !== undefined) {
+      task.noAgent = Boolean(patch.noAgent);
+      if (task.metadata) task.metadata.no_agent = task.noAgent;
+    }
+    if (patch.deliver !== undefined) {
+      task.deliver = patch.deliver;
+      if (task.metadata) task.metadata.deliver = patch.deliver;
+    }
+    if (patch.catchUpPolicy !== undefined) {
+      task.catchUpPolicy = patch.catchUpPolicy;
+      if (task.metadata) task.metadata.catchUpPolicy = patch.catchUpPolicy;
+    }
+
+    const effectiveSchedule = patch.schedule !== undefined ? patch.schedule : task.cron;
+    if (patch.schedule !== undefined) {
+      if (!isValidCron(patch.schedule)) {
+        throw new Error(`Invalid cron expression '${patch.schedule}'. Expected 5 fields (e.g. '0 8 * * *' or '*/15 * * * *')`);
+      }
+      task.cron = patch.schedule;
+    }
+
+    const resolvedTz = patch.timezone !== undefined
+      ? resolveCronTimezone(patch.timezone)
+      : (task.metadata?.timezone || resolveCronTimezone());
+    if (task.metadata) task.metadata.timezone = resolvedTz;
+
+    if ((patch.schedule !== undefined || patch.timezone !== undefined) && effectiveSchedule) {
+      task.scheduledAt = getNextCronOccurrence(effectiveSchedule, new Date(), resolvedTz).toISOString();
+    }
+
+    task.updatedAt = new Date().toISOString();
+    this.context.store.saveTask(task);
+    logger.info(`[CronScheduler] Cronjob [${task.id}] updated (profile: ${task.profileId}, schedule: ${task.cron}, deliver: ${task.deliver || 'local'}).`);
+    return task;
+  }
+
   /**
    * Remove/unregister a cronjob
    */
   removeCronJob(idOrName: string): AssistantTask | null {
-    const task = this.listCronJobs().find(
-      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName)
-    );
+    const task = this._findCronJob(idOrName);
     if (!task) return null;
     return this.context.cancelTask(task.id, 'Cronjob cancelled by user or agent');
   }
@@ -157,9 +223,7 @@ export class CronScheduler {
    * Pause a cronjob (Circuit Breaker or manual)
    */
   pauseCronJob(idOrName: string, reason?: string): AssistantTask | null {
-    const task = this.listCronJobs().find(
-      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName)
-    );
+    const task = this._findCronJob(idOrName);
     if (!task) return null;
     task.status = 'paused';
     task.pausedAt = new Date().toISOString();
@@ -174,9 +238,7 @@ export class CronScheduler {
    * Resume a cronjob (Unpause)
    */
   resumeCronJob(idOrName: string): AssistantTask | null {
-    const task = this.listCronJobs().find(
-      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName)
-    );
+    const task = this._findCronJob(idOrName);
     if (!task) return null;
     task.status = 'pending';
     task.failureStreak = 0;
@@ -195,9 +257,7 @@ export class CronScheduler {
    * Manually trigger a single immediate cronjob run
    */
   async triggerCronJob(idOrName: string): Promise<any> {
-    const task = this.listCronJobs().find(
-      (t) => (t.id === idOrName || t.metadata?.cronName === idOrName || t.title === idOrName)
-    );
+    const task = this._findCronJob(idOrName);
     if (!task) throw new Error(`Cronjob '${idOrName}' not found`);
 
     // Pull schedule forward to run immediately

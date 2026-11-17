@@ -55,6 +55,7 @@ export class AgentLoop {
 
     return {
       output,
+      error: new Error(label),
       stats,
       history,
       isLoopBreaker: true,

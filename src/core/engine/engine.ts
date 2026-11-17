@@ -48,6 +48,12 @@ export class BrainEngine {
     // Normalize session context (including legacy path migration)
     contextManager.normalize(session);
 
+    // Clear abandoned HITL interrupt state when a fresh user turn starts instead of /approve or /reject
+    if (session.interrupted) {
+      logger.info(`[Engine] Clearing superseded HITL interrupt [${session.interrupted.interruptId || 'unknown'}] on new turn.`);
+      session.interrupted = null;
+    }
+
     logger.info(
       `[Engine] Starting loop. Role: ${session.context.role}, Template: ${session.context.template}`,
       { userInput: userInput.substring(0, 100) } as any,

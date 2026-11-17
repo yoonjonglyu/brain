@@ -65,15 +65,15 @@ async function runTests() {
   {
     const rendered = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'Write a git commit message', {});
 
-    // Verify system prompt
-    assert.ok(rendered.system.includes('<active_skill name="git-workflow"'), 'System prompt must include <active_skill>');
-    assert.ok(rendered.system.includes('<workflow_instructions>'), 'Must include <workflow_instructions>');
-    assert.ok(rendered.system.includes('Conventional Commits'), 'Must inject SKILL.md instruction body');
+    // Verify dynamic skill injection & catalog placement
+    assert.ok(rendered.user.includes('<active_skill name="git-workflow"'), 'Prompt must include <active_skill>');
+    assert.ok(rendered.user.includes('<workflow_instructions>'), 'Must include <workflow_instructions>');
+    assert.ok(rendered.user.includes('Conventional Commits'), 'Must inject SKILL.md instruction body');
 
     // Verify inactive skills catalog
-    assert.ok(rendered.system.includes('<available_skills_catalog>'), 'Must include <available_skills_catalog>');
-    assert.ok(rendered.system.includes('<skill name="code-edit"'), 'Catalog must list inactive skills');
-    assert.ok(!rendered.system.includes('<skill name="git-workflow"'), 'Catalog must NOT duplicate the active skill');
+    assert.ok(rendered.user.includes('<available_skills_catalog>'), 'Must include <available_skills_catalog>');
+    assert.ok(rendered.user.includes('<skill name="code-edit"'), 'Catalog must list inactive skills');
+    assert.ok(!rendered.user.includes('<skill name="git-workflow"'), 'Catalog must NOT duplicate the active skill');
 
     // Verify token budget
     const tokenCount = budget.estimateTokens(rendered.system + rendered.user);
@@ -96,8 +96,8 @@ async function runTests() {
       } as any,
     });
 
-    assert.ok(!renderedFallback.system.includes('<active_skill'), 'Should not contain active_skill when none matched');
-    assert.ok(renderedFallback.system.includes('<available_skills_catalog>'), 'Should still provide skill catalog');
+    assert.ok(!renderedFallback.user.includes('<active_skill') && !renderedFallback.system.includes('<active_skill'), 'Should not contain active_skill when none matched');
+    assert.ok(renderedFallback.user.includes('<available_skills_catalog>'), 'Should still provide skill catalog');
     console.log('  ✅ Legacy template fallback compatibility verified');
   }
 

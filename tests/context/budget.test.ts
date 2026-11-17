@@ -189,8 +189,11 @@ async function runTests() {
       contextLayer: { user_answer: 'Edit README markdown file' },
     }
   );
-  assert.ok(iter1Prompt.system.includes('<runtime_environment'), 'Stateless iteration > 0 must retain <runtime_environment>');
-  assert.ok(!iter1Prompt.system.includes('<skill name="docker"'), 'Tool result noise must not hijack active skills on iteration > 0');
+  assert.ok(iter1Prompt.user.includes('<runtime_environment'), 'Stateless iteration > 0 must retain <runtime_environment> in dynamic block');
+  assert.ok(!iter1Prompt.user.includes('<skill name="docker"') && !iter1Prompt.system.includes('<skill name="docker"'), 'Tool result noise must not hijack active skills on iteration > 0');
+
+  const iter0Prompt = promptBook.compose('developer', 'code-edit', ['agent'], 'Edit README markdown file', { iteration: 0 });
+  assert.strictEqual(iter0Prompt.system, iter1Prompt.system, 'Immutable <system> prefix must stay byte-identical across iterations');
 
   const { default: contextManager } = await import('../../src/core/context/context.js');
   const ctxSess: any = { context: { layer: { user_answer: 'Original canonical goal' } } };

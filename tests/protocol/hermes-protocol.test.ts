@@ -241,9 +241,30 @@ Step 1: Replace line 10 in config.
   const tgPrompt = promptBook.compose('developer', 'code-edit', ['agent'], 'schedule a daily 9am briefing', {
     session: { sessionId: 'telegram-8091068428' },
   });
-  assert(tgPrompt.system.includes('channel="telegram"'), 'Telegram session must inject channel="telegram"');
-  assert(tgPrompt.system.includes('default_deliver="telegram:8091068428"'), 'Telegram session must inject default_deliver');
-  console.log('    ✅ Cross-session recall, cron/task/skill JIT routing, and Telegram runtime awareness verified');
+  assert(tgPrompt.user.includes('channel="telegram"'), 'Telegram session must inject channel="telegram"');
+  assert(tgPrompt.user.includes('default_deliver="telegram:8091068428"'), 'Telegram session must inject default_deliver');
+
+  // Test 6-B: Compact mode guardrail must retain <tool_call><skill><skillName><args> schema guidance
+  const compactPrompt = promptBook.compose('developer', 'code-edit', ['agent'], 'list cron jobs', {
+    session: { sessionId: 'cli-compact' },
+    compactMode: true,
+  });
+  assert(compactPrompt.system.includes('<skillName>'), 'Compact guardrails must still teach <skillName> format');
+
+  // Test 6-C: XML tags inside <thinking> and fn/nested-skill variants in <tool_call>
+  const noisyThinkingXml = `
+<agent_response>
+  <thinking>Previous attempt used <fn name="listCronJobsAsync"/> and failed with <skill> error.</thinking>
+  <tool_call skill="cron" fn="listCronJobsAsync"><args>{}</args></tool_call>
+</agent_response>`;
+  const noisyRes = validate(noisyThinkingXml);
+  assert.strictEqual(noisyRes.success, true, 'XML tags inside <thinking> and fn attribute must parse cleanly');
+  assert.strictEqual(noisyRes.data?.tool_call?.skill, 'cron');
+  assert.strictEqual(noisyRes.data?.tool_call?.skillName, 'listCronJobsAsync');
+
+  const triggerRoute = contextRouter.route('테스트해보게 수동실행해봐', histSession);
+  assert(triggerRoute.activeSkills.includes('cron'), 'Manual trigger prompt in Korean must mount cron skill');
+  console.log('    ✅ Cross-session recall, cron/task/skill JIT routing, Telegram runtime awareness, compact XML schema & tolerant parsing verified');
 
   // Clean up
   try {

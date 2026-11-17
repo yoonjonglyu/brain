@@ -284,7 +284,7 @@ export class BrainRunner {
           success: isSuccess,
         });
 
-        if (typeof domainLibrary.reflectGenerativeAsync === 'function') {
+        if (typeof domainLibrary.reflectGenerativeAsync === 'function' && !result.isLoopBreaker && !result.interrupted) {
           void domainLibrary.reflectGenerativeAsync({
             taskPrompt,
             resultOutput: result.output || '',

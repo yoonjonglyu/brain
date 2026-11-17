@@ -7,6 +7,7 @@ import { buildContextLayerXml } from '../../protocol/builder.js';
 import config from '../../infra/config/index.js';
 import modelManager from '../../models/index.js';
 import orchestrator from '../skills/orchestrator.js';
+import factLedger from './fact-ledger.js';
 import type { Session, SessionContext, ContextLayer } from 'types';
 
 export interface ContextCache {
@@ -64,6 +65,7 @@ export class ContextManager {
 
     // Normalize role/profile/model field names (role <- currentRole, model <- activeModel)
     if (!ctx.role) ctx.role = ctx.currentRole || 'developer';
+    factLedger.ensureLedger(session);
     const defaultModel = modelManager.defaultModelId || config.get('default.model', '');
     if (!ctx.model) ctx.model = ctx.activeModel || defaultModel;
     if (ctx.model && typeof modelManager.normalizeModelId === 'function') {
@@ -188,6 +190,11 @@ export class ContextManager {
       discoveredAssets: [],
       processedAssets: [],
       findings: {},
+    };
+    ctx.ledger = {
+      entities: {},
+      recentActions: [],
+      pinnedFacts: [],
     };
   }
 

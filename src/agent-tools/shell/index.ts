@@ -30,6 +30,20 @@ export interface TaskEntry {
 // Global registry for running and recent background tasks
 const taskRegistry = new Map<string, TaskEntry>();
 
+function decodeProcessChunk(chunk: any): string {
+  if (!chunk) return '';
+  if (!Buffer.isBuffer(chunk)) return String(chunk);
+  const utf8 = chunk.toString('utf8');
+  if (process.platform === 'win32' && utf8.includes('\uFFFD')) {
+    try {
+      return new TextDecoder('euc-kr').decode(chunk);
+    } catch {
+      return utf8;
+    }
+  }
+  return utf8;
+}
+
 /**
  * Shell skill implementation
  */
@@ -85,7 +99,7 @@ export const shell = {
         taskRegistry.set(taskId, taskEntry);
 
         const appendLog = (type: 'stdout' | 'stderr', chunk: any) => {
-          const text = chunk.toString();
+          const text = decodeProcessChunk(chunk);
           if (type === 'stdout') stdoutBuffer += text;
           else stderrBuffer += text;
 

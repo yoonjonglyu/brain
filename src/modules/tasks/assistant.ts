@@ -28,6 +28,7 @@ import type {
   AssistantStatus,
   EnqueueTaskOptions,
   ScheduleCronOptions,
+  UpdateCronOptions,
 } from './types.js';
 
 export type {
@@ -38,6 +39,7 @@ export type {
   AssistantStatus,
   EnqueueTaskOptions,
   ScheduleCronOptions,
+  UpdateCronOptions,
 };
 
 export { formatHitlRequestMessage, dispatchDelivery };
@@ -318,6 +320,10 @@ export class AssistantEngine {
 
   scheduleCron(options: ScheduleCronOptions): AssistantTask {
     return this._cronScheduler.scheduleCron(options);
+  }
+
+  updateCronJob(idOrName: string, patch: UpdateCronOptions): AssistantTask | null {
+    return this._cronScheduler.updateCronJob(idOrName, patch);
   }
 
   listCronJobs(): AssistantTask[] {

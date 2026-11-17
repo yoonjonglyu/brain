@@ -19,6 +19,32 @@ export interface ContextLayer {
   [key: string]: any;
 }
 
+export interface LedgerEntity {
+  key: string;
+  namespace: string;
+  id?: string;
+  label?: string;
+  status?: string;
+  attributes: Record<string, string | number | boolean>;
+  lastTool: string;
+  updatedTurn: number;
+  updatedAt: string;
+}
+
+export interface LedgerAction {
+  turn: number;
+  tool: string;
+  ok: boolean;
+  target?: string;
+  summary: string;
+}
+
+export interface SessionLedger {
+  entities: Record<string, LedgerEntity>;
+  recentActions: LedgerAction[];
+  pinnedFacts: string[];
+}
+
 export interface SessionContext {
   role?: string;
   template?: string;
@@ -32,6 +58,7 @@ export interface SessionContext {
   guidance?: string;
   runtime?: RuntimeOptions;
   layer?: ContextLayer;
+  ledger?: SessionLedger;
   [key: string]: any;
 }
 

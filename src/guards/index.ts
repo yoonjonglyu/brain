@@ -48,9 +48,10 @@ export class GuardrailManager {
       return full;
     }
     const compactHeader = [
-      '- Always respond inside valid `<agent_response>` XML (`<thinking>`, `<tool_call>`, or `<final_response>`). Never fabricate `<tool_result>`.',
-      '- Use safe workspace-scoped tools only; never read `.env` or secret files directly (use `/env` or config defaults).',
-      '- Keep tool arguments faithful to schema parameters; summarize concisely.',
+      '- Always wrap your reply in `<agent_response>` with `<thinking>plain text</thinking>` and EITHER `<tool_call>`(s) OR `<final_response>`:',
+      '  `<tool_call><skill>SKILL</skill><skillName>FUNC</skillName><args>{"key":"value"}</args></tool_call>` (ALWAYS use `<skill>` + `<skillName>` + JSON `<args>`; NEVER use `fn=`).',
+      '- Keep `<thinking>` as plain text without inner XML tags, and never fabricate `<tool_result>`.',
+      '- Use workspace-scoped tools only; never read `.env` or secret files directly (use `/env` or config defaults).',
     ].join('\n');
     return compactHeader;
   }

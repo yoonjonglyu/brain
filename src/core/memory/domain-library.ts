@@ -402,14 +402,23 @@ export class DomainLibrary {
           `Respond ONLY with the JSON object:`;
 
         const reflectTimeoutMs = config.get('harness.reflectTimeoutMs', 3000);
-        const response = await withTimeout(
-          modelMgr.generate(reflectionPrompt, {
-            system: 'You are the Google Research Harness² Inductive Experience Reflector.',
-            config: { temperature: 0.2 },
-          }),
-          reflectTimeoutMs,
-          null
-        );
+        const abortCtrl = new AbortController();
+        let response: any = null;
+        try {
+          response = await withTimeout(
+            modelMgr.generate(reflectionPrompt, {
+              system: 'You are the Google Research Harness² Inductive Experience Reflector.',
+              config: { temperature: 0.2 },
+              signal: abortCtrl.signal,
+            }),
+            reflectTimeoutMs,
+            null
+          );
+        } finally {
+          if (!response && !abortCtrl.signal.aborted) {
+            abortCtrl.abort(new Error(`Generative reflection timed out after ${reflectTimeoutMs}ms`));
+          }
+        }
 
         const parsed = extractJsonObject((response as any)?.text || response);
         if (parsed && (Array.isArray(parsed.keyLearnings) || Array.isArray(parsed.toolGuidance))) {

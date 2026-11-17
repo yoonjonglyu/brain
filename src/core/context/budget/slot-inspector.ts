@@ -82,6 +82,33 @@ export class SlotInspector {
     return tierSoftBudgets.default;
   }
 
+  allocateWorkingSlots(
+    targetBudget: number,
+    staticTokens: number,
+    slotRatios: {
+      anchor: number;
+      memory: number;
+      knowledge: number;
+      history: number;
+    }
+  ): { anchor: number; memory: number; knowledge: number; history: number; available: number } {
+    const available = Math.max(0, targetBudget - staticTokens);
+    const weightSum =
+      (slotRatios.anchor || 0.1) +
+      (slotRatios.memory || 0.15) +
+      (slotRatios.knowledge || 0.2) +
+      (slotRatios.history || 0.3);
+    const safeSum = weightSum > 0 ? weightSum : 0.75;
+
+    return {
+      anchor: Math.floor((available * (slotRatios.anchor || 0.1)) / safeSum),
+      memory: Math.floor((available * (slotRatios.memory || 0.15)) / safeSum),
+      knowledge: Math.floor((available * (slotRatios.knowledge || 0.2)) / safeSum),
+      history: Math.floor((available * (slotRatios.history || 0.3)) / safeSum),
+      available,
+    };
+  }
+
   inspectSlots(
     session: Partial<Session>,
     promptParts: { system?: string; user?: string },

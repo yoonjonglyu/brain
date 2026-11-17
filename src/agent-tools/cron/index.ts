@@ -22,6 +22,13 @@ function resolveDefaultGatewayDeliver(): string | null {
   return null;
 }
 
+function normalizeDeliverOption(deliver?: string): string | null | undefined {
+  if (deliver === undefined) return undefined;
+  if (deliver && deliver.toLowerCase() === 'local') return null;
+  if (deliver && deliver.toLowerCase() !== 'auto') return deliver;
+  return resolveDefaultGatewayDeliver();
+}
+
 export async function scheduleCronAsync(
   name: string,
   schedule: string,
@@ -41,14 +48,7 @@ export async function scheduleCronAsync(
     };
   }
 
-  let normalizedDeliver: string | null = null;
-  if (deliver && deliver.toLowerCase() === 'local') {
-    normalizedDeliver = null;
-  } else if (deliver && deliver.toLowerCase() !== 'auto') {
-    normalizedDeliver = deliver;
-  } else {
-    normalizedDeliver = resolveDefaultGatewayDeliver();
-  }
+  const normalizedDeliver = normalizeDeliverOption(deliver ?? 'auto') ?? null;
   const task = assistant.scheduleCron({
     name,
     schedule,
@@ -104,6 +104,69 @@ export async function listCronJobsAsync() {
       };
     }),
   };
+}
+
+export async function updateCronJobAsync(
+  idOrName: string,
+  schedule?: string,
+  prompt?: string,
+  script?: string,
+  noAgent?: boolean,
+  deliver?: string,
+  profileId?: string,
+  priority?: TaskPriority,
+  catchUpPolicy?: 'skip' | 'run_once',
+  timezone?: string,
+  name?: string
+) {
+  try {
+    if (schedule !== undefined && !isValidCron(schedule)) {
+      return {
+        success: false,
+        error: `Invalid cron schedule '${schedule}'. Expected standard 5-part format (e.g. '0 8 * * *' or '@daily').`,
+      };
+    }
+
+    const updated = assistant.updateCronJob(idOrName, {
+      ...(schedule !== undefined ? { schedule } : {}),
+      ...(prompt !== undefined ? { prompt } : {}),
+      ...(script !== undefined ? { script } : {}),
+      ...(noAgent !== undefined ? { noAgent } : {}),
+      ...(deliver !== undefined ? { deliver: normalizeDeliverOption(deliver) ?? null } : {}),
+      ...(profileId !== undefined ? { profileId } : {}),
+      ...(priority !== undefined ? { priority } : {}),
+      ...(catchUpPolicy !== undefined ? { catchUpPolicy } : {}),
+      ...(timezone !== undefined ? { timezone } : {}),
+      ...(name !== undefined ? { name } : {}),
+    });
+
+    if (!updated) {
+      return {
+        success: false,
+        error: `Cronjob '${idOrName}' not found or not active.`,
+      };
+    }
+
+    const resolvedTz = updated.metadata?.timezone || timezone;
+    return {
+      success: true,
+      id: updated.id,
+      name: updated.metadata?.cronName || updated.title,
+      schedule: updated.cron,
+      timezone: resolvedTz,
+      profileId: updated.profileId,
+      deliver: updated.deliver || 'local',
+      noAgent: updated.noAgent || false,
+      nextRun: updated.scheduledAt,
+      nextRunFormatted: updated.scheduledAt ? formatNextRun(new Date(updated.scheduledAt), { timeZone: resolvedTz }) : 'N/A',
+      message: `Cronjob '${idOrName}' updated successfully (profile: ${updated.profileId}, schedule: ${updated.cron}).`,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: `Failed to update cronjob: ${err.message}`,
+    };
+  }
 }
 
 export async function removeCronJobAsync(idOrName: string) {
@@ -179,6 +242,7 @@ export async function resumeCronJobAsync(idOrName: string) {
 
 export default {
   scheduleCronAsync,
+  updateCronJobAsync,
   listCronJobsAsync,
   removeCronJobAsync,
   triggerCronJobAsync,

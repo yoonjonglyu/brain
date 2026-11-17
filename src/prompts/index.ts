@@ -13,6 +13,7 @@ import longTermMemory from '../core/memory/long-term-memory.js';
 import domainLibrary from '../core/memory/domain-library.js';
 import profileMemory from '../core/memory/profile-memory.js';
 import { agentChronicle } from '../modules/chronicle/index.js';
+import factLedger from '../core/context/fact-ledger.js';
 
 export interface PromptComposeOptions {
   history?: any[];
@@ -26,6 +27,8 @@ export interface PromptComposeOptions {
   includeDomainLessons?: boolean;
   pullDomainLessons?: boolean;
   maxLtmChars?: number;
+  maxLedgerChars?: number;
+  skipHistorySlice?: boolean;
   [key: string]: any;
 }
 
@@ -70,17 +73,35 @@ export class PromptBook {
   /**
    * Convert the skill library into pure XML format (compact format optimized for local/lightweight models).
    */
-  public _formatSkillsToXml(skills?: any[]): string {
+  public _formatSkillsToXml(skills?: any[], compactMode: boolean = false): string {
     if (!skills || skills.length === 0) return '<skill_library />\n';
+    const typeAbbrev: Record<string, string> = {
+      string: 'str',
+      boolean: 'bool',
+      number: 'num',
+      integer: 'int',
+      object: 'obj',
+      array: 'arr',
+    };
+    const descCap = compactMode ? 32 : 47;
     const lines = ['<skill_library>'];
     for (const skill of skills) {
-      lines.push(`  <skill name="${escapeXml(skill.name)}" desc="${escapeXml(skill.description)}">`);
+      lines.push(
+        compactMode
+          ? `  <skill name="${escapeXml(skill.name)}">`
+          : `  <skill name="${escapeXml(skill.name)}" desc="${escapeXml(skill.description)}">`
+      );
       for (const fn of skill.functions || []) {
         const required = fn.parameters?.required || [];
         const paramList = Object.entries(fn.parameters?.properties || {})
-          .map(([k, v]: [string, any]) => `${k}${required.includes(k) ? '*' : ''}:${v.type || 'str'}`)
+          .map(([k, v]: [string, any]) => {
+            const rawType = v.type || 'str';
+            const shortType = compactMode ? (typeAbbrev[rawType] || rawType) : rawType;
+            return `${k}${required.includes(k) ? '*' : ''}:${shortType}`;
+          })
           .join(', ');
-        const fnDesc = (fn.description || '').length > 50 ? (fn.description || '').slice(0, 47) + '...' : (fn.description || '');
+        const rawFnDesc = fn.description || '';
+        const fnDesc = rawFnDesc.length > descCap + 3 ? rawFnDesc.slice(0, descCap) + '...' : rawFnDesc;
         lines.push(`    <fn name="${escapeXml(fn.name)}" params="(${escapeXml(paramList)})" desc="${escapeXml(fnDesc)}" />`);
       }
       lines.push('  </skill>');
@@ -227,17 +248,21 @@ export class PromptBook {
       .filter(Boolean);
 
     // 2. Build skill definitions and inactive skill index
-    const skillLibraryXml = this._formatSkillsToXml(availableSkills);
+    const skillLibraryXml = this._formatSkillsToXml(availableSkills, compactMode);
     const inactiveIndexXml = Array.isArray(plan.inactiveSkills) && plan.inactiveSkills.length > 0
       ? `  <available_skill_index desc="Dormant background tools not active in current focused context. Active executable tools are in <skill_library>.">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
       : '';
 
-    // 3. Slice history (apply per-tier limit while preserving L2 summary-past anchor turn)
+    // 3. Slice history (respecting BudgetManager pre-allocation when skipHistorySlice is true)
     const historyLimit = plan.historyLimit || 5;
     const rawHistory = Array.isArray(options.history) ? options.history : [];
-    const summaryTurn = rawHistory.find((h: any) => h && h.turn === 'summary-past');
-    const nonSummaryTurns = rawHistory.filter((h: any) => h && h.turn !== 'summary-past').slice(-historyLimit);
-    const effectiveHistory = summaryTurn ? [summaryTurn, ...nonSummaryTurns] : nonSummaryTurns;
+    const effectiveHistory = options.skipHistorySlice
+      ? rawHistory
+      : (() => {
+          const summaryTurn = rawHistory.find((h: any) => h && h.turn === 'summary-past');
+          const nonSummaryTurns = rawHistory.filter((h: any) => h && h.turn !== 'summary-past').slice(-historyLimit);
+          return summaryTurn ? [summaryTurn, ...nonSummaryTurns] : nonSummaryTurns;
+        })();
     const historyXml = this._formatHistoryToXml(effectiveHistory);
 
     // 4. Serialize context layer, long-term memory, and cache (reflecting tier plan)
@@ -348,11 +373,17 @@ export class PromptBook {
       runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}" workspace_root="${escapeXml(wsRoot)}" />`;
     }
 
-    // 5. Build pure XML system and user messages
+    // 4.11 Deterministic Verified State Ledger (Plane 1 SSOT — zero narrative drift)
+    const maxLedgerChars = typeof options.maxLedgerChars === 'number' ? options.maxLedgerChars : (compactMode ? 700 : 1000);
+    const verifiedStateXml = !isChar && options.session
+      ? factLedger.buildXmlContext(options.session, maxLedgerChars)
+      : '';
+
+    // 5. Build immutable <system> prefix (protocol + guardrails + role) vs dynamic <user_request> context
+    // Keeping <system> byte-stable across turns and iterations enables prefix caching & prevents schema drift.
     const systemParts = [
       '<system>',
       `  <protocol version="${PROTOCOL_VERSION}">Brain Agent XML Protocol</protocol>`,
-      runtimeEnvXml,
       guards ? `  <guardrails>\n    ${guards}\n  </guardrails>` : '',
       '  <role>',
       `    <name>${escapeXml(role.name || roleName)}</name>`,
@@ -362,6 +393,13 @@ export class PromptBook {
       characterScenario,
       characterExamples,
       '  </role>',
+      '</system>',
+    ].filter(Boolean);
+
+    const userParts = [
+      '<user_request>',
+      runtimeEnvXml,
+      verifiedStateXml,
       `  ${skillLibraryXml}`,
       activeSkillXml,
       domainLessonsXml,
@@ -369,11 +407,6 @@ export class PromptBook {
       selfAwarenessXml,
       skillCatalogXml,
       inactiveIndexXml,
-      '</system>',
-    ].filter(Boolean);
-
-    const userParts = [
-      '<user_request>',
       template ? `  <template>\n    ${safeCDATA(template)}\n  </template>` : '',
       longTermMemoryXml ? `  ${longTermMemoryXml}` : '',
       contextLayerXml ? `  ${contextLayerXml}` : '',
