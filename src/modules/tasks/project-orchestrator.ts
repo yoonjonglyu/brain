@@ -1,6 +1,6 @@
 // src/modules/tasks/project-orchestrator.ts
 // Autonomous Project Decomposer & Lifecycle Orchestrator for Brain Agent
-// 복합 장기 프로젝트(예: 3D Blender 게임 개발)를 자율 분석, 분해, 큐잉 및 단계별 실행 감독
+// Autonomously analyzes, decomposes, queues, and oversees phased execution for complex long-term projects (e.g., 3D Blender game development)
 
 import logger from '../../infra/log/index.js';
 import config from '../../infra/config/index.js';
@@ -59,13 +59,13 @@ export class ProjectOrchestrator {
   }
 
   /**
-   * 장기 프로젝트 목표를 자율 서브태스크 목록으로 지능형 분해합니다.
+   * Intelligently decomposes a long-term project goal into an autonomous list of subtasks.
    */
   
   /**
    * [LLM-driven Cognitive Decomposition]
-   * 프로젝트 목표를 LLM(Planner/Architect)을 통해 동적으로 분석하고
-   * 의존성과 도메인에 부합하는 실행 단계 목록으로 자율 분해합니다.
+   * Dynamically analyzes the project goal via an LLM (Planner/Architect)
+   * and decomposes it into an execution phase list aligned with dependencies and domain.
    */
   async decomposeProjectAsync(projectGoal: string, options: ProjectDecomposeOptions = {}): Promise<DecomposeResult> {
     const profileId = options.profileId || 'developer';
@@ -149,49 +149,49 @@ export class ProjectOrchestrator {
       }
     }
 
-    // 오프라인 / 테스트 환경 시 결정론적 폴백 수행
+    // Deterministic fallback for offline / test environments
     return this.decomposeProject(projectGoal, options);
   }
 
   decomposeProject(projectGoal: string, options: ProjectDecomposeOptions = {}): DecomposeResult {
     const profileId = options.profileId || 'developer';
-    const is3DGame = /3d|블렌더|blender|게임|game|서바이벌|survivor/i.test(projectGoal);
+    const is3DGame = /3d|blender|game|survivor/i.test(projectGoal);
 
     let planSteps: ProjectPhaseStep[] = [];
 
     if (is3DGame) {
       planSteps = [
         {
-          title: `[Phase 1] 3D 게임 아키텍처 및 기획 수립: ${projectGoal.slice(0, 30)}`,
-          prompt: `프로젝트 목표 "${projectGoal}"을 달성하기 위한 상세 시스템 구조, 3D 렌더링 파이프라인(Three.js), 조작 체계, 무기 및 적 AI 스펙을 설계하고 docs/에 정리해라.`,
+          title: `[Phase 1] 3D Game Architecture & Design: ${projectGoal.slice(0, 30)}`,
+          prompt: `Design the detailed system architecture, 3D rendering pipeline (Three.js), control scheme, weapons, and enemy AI specs to achieve project goal "${projectGoal}", and document them in docs/.`,
           priority: 'critical',
           profileId,
           step: 1,
         },
         {
-          title: `[Phase 2] 3D Blender/프로시저럴 에셋 생성기 구축`,
-          prompt: `Blender 헤드리스 스크립트 또는 프로시저럴 3D 메쉬 생성 도구(tools/)를 작성하여 플레이어, 적 몬스터, 보스, 지형 프랍 3D 모델(.obj/.json)을 생성해라.`,
+          title: `[Phase 2] Build 3D Blender / Procedural Asset Generator`,
+          prompt: `Write headless Blender scripts or procedural 3D mesh generation tools (tools/) to generate 3D models (.obj/.json) for the player, enemy monsters, bosses, and terrain props.`,
           priority: 'high',
           profileId,
           step: 2,
         },
         {
-          title: `[Phase 3] 코어 게임플레이 루프 및 엔진 구현`,
-          prompt: `3D 씬 렌더러, 캐릭터 이동 및 카메라 추적, 자동 발사 무기 시스템, 적 무리 AI 및 레벨업 UI 시스템 코드를 구현해라.`,
+          title: `[Phase 3] Implement Core Gameplay Loop & Engine`,
+          prompt: `Implement the 3D scene renderer, character movement and camera tracking, auto-firing weapon system, enemy horde AI, and level-up UI system code.`,
           priority: 'high',
           profileId,
           step: 3,
         },
         {
-          title: `[Phase 4] 자동화 테스트 스위트 작성 및 검증`,
-          prompt: `3D 에셋 파일 유효성(버텍스, 페이스) 및 게임 엔진 모듈 검증 테스트 스크립트(scripts/test_*.js)를 작성하고 실행하여 모든 테스트를 100% 통과시켜라.`,
+          title: `[Phase 4] Write & Verify Automated Test Suite`,
+          prompt: `Write and execute validation test scripts (scripts/test_*.js) for 3D asset files (vertices, faces) and game engine modules, ensuring 100% pass rate.`,
           priority: 'normal',
           profileId,
           step: 4,
         },
         {
-          title: `[Phase 5] 프로젝트 문서화 및 Git 체크포인트 커밋`,
-          prompt: `docs/의 최신 문서를 업데이트하고, git commit --no-gpg-sign 플래그를 사용하여 마일스톤 커밋을 완료해라.`,
+          title: `[Phase 5] Project Documentation & Git Checkpoint Commit`,
+          prompt: `Update the latest documentation in docs/ and complete a milestone commit using the git commit --no-gpg-sign flag.`,
           priority: 'normal',
           profileId,
           step: 5,
@@ -200,29 +200,29 @@ export class ProjectOrchestrator {
     } else {
       planSteps = [
         {
-          title: `[Phase 1] 요구사항 분석 및 아키텍처 수립: ${projectGoal.slice(0, 30)}`,
-          prompt: `목표 "${projectGoal}"을 위한 아키텍처 및 인터페이스 규약을 수립해라.`,
+          title: `[Phase 1] Requirements Analysis & Architecture Design: ${projectGoal.slice(0, 30)}`,
+          prompt: `Establish the architecture and interface contracts for goal "${projectGoal}".`,
           priority: 'critical',
           profileId,
           step: 1,
         },
         {
-          title: `[Phase 2] 핵심 컴포넌트 개발`,
-          prompt: `기획에 따라 비즈니스 로직과 필수 모듈 코드를 구현해라.`,
+          title: `[Phase 2] Core Component Development`,
+          prompt: `Implement business logic and required module code according to the specification.`,
           priority: 'high',
           profileId,
           step: 2,
         },
         {
-          title: `[Phase 3] 단위 및 통합 테스트 검증`,
-          prompt: `모든 신규 기능에 대한 자동화 테스트를 작성하고 검증해라.`,
+          title: `[Phase 3] Unit & Integration Test Verification`,
+          prompt: `Write and verify automated tests for all new features.`,
           priority: 'high',
           profileId,
           step: 3,
         },
         {
-          title: `[Phase 4] 문서화 및 형상관리 커밋`,
-          prompt: `docs 문서를 최신화하고 git commit을 완료해라.`,
+          title: `[Phase 4] Documentation & Version Control Commit`,
+          prompt: `Update docs documentation and complete git commit.`,
           priority: 'normal',
           profileId,
           step: 4,
@@ -258,7 +258,7 @@ export class ProjectOrchestrator {
   }
 
   /**
-   * 프로젝트 현황 및 하위 태스크 진행률 집계
+   * Aggregates project status and subtask progress percentage
    */
   getProjectProgress(projectGoal: string): ProjectProgressResult | null {
     const allTasks = this.assistant.listTasks();

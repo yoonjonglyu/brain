@@ -41,7 +41,7 @@ export async function handleAssistantRoutes(
       return true;
     }
 
-    // 보안: REST API를 통한 임의 셸 스크립트 실행(noAgent, script) 차단
+    // Security: block arbitrary shell script execution (noAgent, script) via REST API
     delete body.noAgent;
     delete body.script;
     if (body.metadata && typeof body.metadata === 'object') {

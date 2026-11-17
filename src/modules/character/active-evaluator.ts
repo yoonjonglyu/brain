@@ -6,18 +6,18 @@ import type { TurnEvaluationContext, TurnEvaluationResult, CharacterMood } from 
 
 // Fleeting tokens that, when appearing exclusively, indicate trivial conversational chatter
 const FLEETING_TOKENS = new Set([
-  '안녕', '안녕하세요', '반가워', '반가워요', '하이', 'ㅎㅇ', 'hello', 'hi', 'hey',
-  '잘자', '잘자요', '굿나잇', '좋은꿈', 'bye', 'goodbye', 'seeya',
-  '응', '어', '그래', 'ㅇㅇ', 'ㅇㅋ', '알겠어', '알았어', '네', '예', '아니',
-  'ok', 'okay', 'sure', 'yes', 'no', 'yep', 'nope', 'good', 'morning', 'night'
+  'hello', 'hi', 'hey', 'greetings',
+  'bye', 'goodbye', 'seeya', 'gn', 'goodnight',
+  'ok', 'okay', 'sure', 'yes', 'no', 'yep', 'nope', 'yeah', 'nah', 'gotcha', 'understood', 'alright',
+  'good', 'morning', 'night', 'thanks', 'thx'
 ]);
 
 // Sentiment & Emotional Cue Matchers
-const CONCERN_PATTERNS = /(힘들|지쳐|아파|슬퍼|피곤|우울|걱정|고민|눈물|속상|괴로|울었|스트레스|외로|불안|답답)/i;
-const NEGATION_PATTERNS = /(안\s*(힘들|지쳐|아파|슬퍼|피곤|우울|걱정|속상|괴로|외로|불안|울었)|(힘들|지쳐|아파|슬퍼|피곤|우울|걱정|속상|괴로|외로|불안|울)지\s*(않|안|못)|별로\s*안|전혀\s*안|걱정\s*(마|마라|마요|하지\s*마)|괜찮|문제\s*없)/i;
-const INTIMATE_AFFECTION_PATTERNS = /(사랑|애틋|좋아해|안아|손잡|모닥불|설레|보고\s*싶|두근|품에|따뜻해|곁에)/i;
-const GRATITUDE_PRAISE_PATTERNS = /(고마워|감사|칭찬|멋져|귀여워|최고|좋아|행복|웃겨|재밌|덕분|대단|든든|착하)/i;
-const INTELLECTUAL_CURIOSITY_PATTERNS = /(마법|연구|궁금|어떻게|왜|생각해|아이디어|배우|원리|비결|역사|책)/i;
+const CONCERN_PATTERNS = /\b(hard|tough|tired|exhausted|hurt|pain|sad|depressed|worried|worry|anxious|stressed|stress|lonely|upset|crying|cried|rough|overwhelmed|struggling|burnout|frustrated)\b/i;
+const NEGATION_PATTERNS = /\b(not\s+(hard|tough|tired|exhausted|hurt|sad|worried|stressed|upset|lonely|anxious)|no\s+(worry|worries|problem|stress)|don'?t\s+worry|i'?m\s+(fine|okay|ok|good|alright)|never\s+better|feeling\s+(fine|good|great|better))\b/i;
+const INTIMATE_AFFECTION_PATTERNS = /\b(love|cherish|adore|hug|hold\s+hands?|holding\s+hands?|campfire|heart\s*(racing|pounding|flutter)|miss\s+you|warmth|by\s+(my|your)\s+side|close\s+to\s+you|embrace|cuddle)\b/i;
+const GRATITUDE_PRAISE_PATTERNS = /\b(thank(s|\s+you)?|grateful|appreciate|awesome|amazing|wonderful|cute|best|great|happy|funny|hilarious|proud|kind|sweet|helpful)\b/i;
+const INTELLECTUAL_CURIOSITY_PATTERNS = /\b(magic|research|curious|wonder|how|why|think|idea|learn|principle|secret|history|book|theory|study)\b/i;
 
 export class ActiveMemoryEvaluator {
   /**
@@ -60,27 +60,27 @@ export class ActiveMemoryEvaluator {
     if (CONCERN_PATTERNS.test(prompt) && !hasNegation) {
       mood = 'concerned';
       affinityDelta = 2;
-      memoryCandidate = `사용자의 지친 일상과 고민을 나누고 위로함: "${this.sanitizeMemorySnippet(prompt)}"`;
+      memoryCandidate = `Shared and comforted the user through fatigue and worries: "${this.sanitizeMemorySnippet(prompt)}"`;
     } else if (INTIMATE_AFFECTION_PATTERNS.test(prompt)) {
       mood = 'touched';
       affinityDelta = 3;
-      memoryCandidate = `서로의 온기와 감정을 확인하며 깊어진 유대: "${this.sanitizeMemorySnippet(prompt)}"`;
+      memoryCandidate = `Deepened bond while sharing warmth and feelings: "${this.sanitizeMemorySnippet(prompt)}"`;
     } else if (GRATITUDE_PRAISE_PATTERNS.test(prompt)) {
       mood = 'playful';
       affinityDelta = 2;
-      memoryCandidate = `사용자의 따뜻한 칭찬과 감사를 함께 나눔: "${this.sanitizeMemorySnippet(prompt)}"`;
+      memoryCandidate = `Shared warm praise and gratitude from the user: "${this.sanitizeMemorySnippet(prompt)}"`;
     } else if (INTELLECTUAL_CURIOSITY_PATTERNS.test(prompt)) {
       mood = 'thoughtful';
       affinityDelta = 1;
-      memoryCandidate = `함께 호기심을 갖고 나눈 대화: "${this.sanitizeMemorySnippet(prompt)}"`;
+      memoryCandidate = `Shared a curious conversation exploring ideas: "${this.sanitizeMemorySnippet(prompt)}"`;
     } else {
       // General conversational / reassuring turn
       mood = 'pleasant';
       affinityDelta = 1;
       if (!isFleeting && prompt.length >= 8) {
         memoryCandidate = hasNegation
-          ? `서로를 안심시키며 나눈 따뜻한 대화: "${this.sanitizeMemorySnippet(prompt)}"`
-          : `나눈 일상 이야기: "${this.sanitizeMemorySnippet(prompt)}"`;
+          ? `Shared a warm, reassuring conversation: "${this.sanitizeMemorySnippet(prompt)}"`
+          : `Shared daily conversation: "${this.sanitizeMemorySnippet(prompt)}"`;
       }
     }
 

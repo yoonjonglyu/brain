@@ -50,7 +50,7 @@ async function promptQuestion(
   const options = normalizeOptions(raw.options ?? raw.choices ?? []);
   const isMulti = Boolean(raw.is_multi_select ?? raw.isMultiSelect ?? raw.multi ?? raw.allowMultiple);
 
-  // 자동/테스트/비대화형 환경인 경우 권장 항목 즉시 선택
+  // Auto-select the recommended option in automated/test/non-interactive environments
   const isNonInteractive =
     process.env.BRAIN_NON_INTERACTIVE === 'true' ||
     process.env.NODE_ENV === 'test' ||
@@ -65,15 +65,15 @@ async function promptQuestion(
     };
   }
 
-  // 콘솔에 질문 및 선택지 출력
-  console.log(`\n❓ [질문 ${index + 1}/${total}] ${q.question}`);
+  // Print question and options to console
+  console.log(`\n❓ [Question ${index + 1}/${total}] ${q.question}`);
   options.forEach((opt, idx) => {
     console.log(`   [${idx + 1}] ${opt}`);
   });
   if (isMulti) {
-    console.log(`   (여러 개 선택 가능, 예: 1, 2 / Enter 입력 시 권장 옵션 1번 선택)`);
+    console.log(`   (Multiple selections allowed, e.g. 1, 2 / Press Enter to select recommended option 1)`);
   } else {
-    console.log(`   (번호 입력 후 Enter / 바로 Enter 입력 시 권장 옵션 1번 선택)`);
+    console.log(`   (Enter a number and press Enter / Press Enter directly to select recommended option 1)`);
   }
 
   return new Promise<ClarificationAnswer>((resolve) => {
@@ -95,7 +95,7 @@ async function promptQuestion(
         if (!settled) {
           settled = true;
           cleanup();
-          console.log(`\n⏱️ [ClarifyTool] 제한 시간(${Math.round(timeoutMs / 1000)}초) 초과로 권장 항목이 기본 선택되었습니다.`);
+          console.log(`\n⏱️ [ClarifyTool] Timeout (${Math.round(timeoutMs / 1000)}s) exceeded; default recommended option selected.`);
           resolve({
             question: q.question,
             selected: [options[0]],
@@ -105,14 +105,14 @@ async function promptQuestion(
       }, timeoutMs);
     }
 
-    rl.question('👉 선택: ', (answer) => {
+    rl.question('👉 Choice: ', (answer) => {
       if (settled) return;
       settled = true;
       cleanup();
 
       const input = (answer || '').trim();
       if (!input) {
-        // 엔터만 친 경우 기본값(1번) 선택
+        // Select default (option 1) when only Enter is pressed
         return resolve({
           question: q.question,
           selected: [options[0]],
@@ -120,7 +120,7 @@ async function promptQuestion(
         });
       }
 
-      // 숫자 파싱 (예: "1" 또는 "1, 2")
+      // Parse numbers (e.g. "1" or "1, 2")
       const parts = input.split(/[,+\s]+/).map((p) => p.trim()).filter(Boolean);
       const chosen: string[] = [];
 
@@ -139,7 +139,7 @@ async function promptQuestion(
         });
       }
 
-      // 번호 매칭이 안 된 경우 사용자가 직접 타이핑한 텍스트로 처리
+      // If no number matches, treat as free-text input typed by the user
       resolve({
         question: q.question,
         selected: [input],

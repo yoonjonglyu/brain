@@ -70,23 +70,23 @@ async function run() {
   };
 
   const skillsRes = await handlers.handleCommand('/skills', mockContext);
-  assert(skillsRes.message.includes('Skill') || skillsRes.message.includes('스킬'), 'CLI /skills must output skills catalog');
+  assert(skillsRes.message.includes('Skill'), 'CLI /skills must output skills catalog');
   console.log('    ✅ CLI /skills command verified');
 
   const tasksRes = await handlers.handleCommand('/tasks', mockContext);
-  assert(tasksRes.message.includes('24/7 비서 태스크 현황'), 'CLI /tasks must output assistant status');
+  assert(tasksRes.message.includes('24/7 Assistant Task Queue'), 'CLI /tasks must output assistant status');
   console.log('    ✅ CLI /tasks command verified');
 
-  const addRes = await handlers.handleCommand('/task CLI 임시 태스크 | 취소 삭제 테스트', mockContext);
-  assert(addRes.message.includes('접수 완료'), 'CLI /task enqueue verified');
+  const addRes = await handlers.handleCommand('/task CLI temporary task | cancel delete test', mockContext);
+  assert(addRes.message.includes('[Assistant Task Queued]'), 'CLI /task enqueue verified');
   const matchId = addRes.message.match(/ID:\s*(task-[^\s\n]+)/);
   if (matchId) {
     const cliTaskId = matchId[1];
     const cancelRes = await handlers.handleCommand(`/task cancel ${cliTaskId}`, mockContext);
-    assert(cancelRes.message.includes('중지/취소 완료'), 'CLI /task cancel must succeed');
+    assert(cancelRes.message.includes('[Task Cancelled]'), 'CLI /task cancel must succeed');
     console.log('    ✅ CLI /task cancel verified');
     const delRes = await handlers.handleCommand(`/task delete ${cliTaskId}`, mockContext);
-    assert(delRes.message.includes('영구 삭제 완료'), 'CLI /task delete must succeed');
+    assert(delRes.message.includes('[Task Deleted]'), 'CLI /task delete must succeed');
     console.log('    ✅ CLI /task delete verified');
   }
 
@@ -95,7 +95,7 @@ async function run() {
   console.log('    ✅ CLI /harness2 command verified');
 
   const statusRes = await handlers.handleCommand('/status', mockContext);
-  assert(statusRes.message.includes('현재 세션 및 에이전트 상태'), 'CLI /status must output session status');
+  assert(statusRes.message.includes('Session & Agent Runtime Status'), 'CLI /status must output session status');
   console.log('    ✅ CLI /status command verified');
 
   const gateListRes = await handlers.handleCommand('/gate list', mockContext);
@@ -154,7 +154,7 @@ async function run() {
     const taskEnqueue = await fetchJson(`http://localhost:${TEST_PORT}/v1/assistant/tasks`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: { title: '임시 취소 테스트 태스크', prompt: '취소 테스트' },
+      body: { title: 'Temporary cancel test task', prompt: 'Cancel test' },
     });
     assert.strictEqual(taskEnqueue.status, 201);
     const testTaskId = taskEnqueue.data.task.id;
@@ -163,7 +163,7 @@ async function run() {
     const cancelRes = await fetchJson(`http://localhost:${TEST_PORT}/v1/assistant/tasks/${testTaskId}/cancel`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: { reason: '테스트 취소' },
+      body: { reason: 'Test cancellation' },
     });
     assert.strictEqual(cancelRes.status, 200);
     assert.strictEqual(cancelRes.data.task.status, 'cancelled');
@@ -185,7 +185,7 @@ async function run() {
     });
     assert.strictEqual(chatCmdRes.status, 200);
     assert.strictEqual(chatCmdRes.data.isCommand, true);
-    assert(chatCmdRes.data.output.includes('Skill') || chatCmdRes.data.output.includes('스킬'), 'Must return skills output directly without calling LLM');
+    assert(chatCmdRes.data.output.includes('Skill'), 'Must return skills output directly without calling LLM');
     console.log('    ✅ POST /v1/sessions/:id/chat slash command interceptor verified');
 
     // Static HTML serving

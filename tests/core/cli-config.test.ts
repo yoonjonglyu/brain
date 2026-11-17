@@ -19,10 +19,10 @@ async function testCliAndConfig() {
   // ── 1. /help Categorized Output Check ──────────────────────────────────────
   console.log('▶ 1. Testing /help categorized output...');
   const helpRes = await runCmd('/help');
-  assert.ok(helpRes.output.includes('[1. ⚙️ 간편 설정 및 모드 (추천)]'), 'Must include Category 1');
-  assert.ok(helpRes.output.includes('[2. 🛠️ 고급 개발자 설정 (커스텀)]'), 'Must include Category 2');
-  assert.ok(helpRes.output.includes('[3. 세션 & 기억 시스템]'), 'Must include Category 3');
-  assert.ok(helpRes.output.includes('[4. 24/7 자율 비서 & 고급 제어]'), 'Must include Category 4');
+  assert.ok(helpRes.output.includes('[1. ⚙️ Quick Setup & Modes (Recommended)]'), 'Must include Category 1');
+  assert.ok(helpRes.output.includes('[2. 🛠️ Advanced Developer Settings (Custom)]'), 'Must include Category 2');
+  assert.ok(helpRes.output.includes('[3. Session & Memory Management]'), 'Must include Category 3');
+  assert.ok(helpRes.output.includes('[4. 24/7 Autonomous Assistant & Advanced Controls]'), 'Must include Category 4');
   console.log('  ✅ /help categorized menu verified');
 
   // ── 2. Choice-based /setup Wizard & /key ──────────────────────────────────
@@ -30,18 +30,18 @@ async function testCliAndConfig() {
 
   // 2-A: /setup main menu
   const setupMain = await runCmd('/setup');
-  assert.ok(setupMain.output.includes('Brain 간편 설정 마법사'));
-  assert.ok(setupMain.output.includes('[1] 🤖 AI 모델 선택'));
-  assert.ok(setupMain.output.includes('[2] 🔑 API 키 현황'));
+  assert.ok(setupMain.output.includes('Brain Setup Wizard'));
+  assert.ok(setupMain.output.includes('[1] 🤖 AI Model Selection'));
+  assert.ok(setupMain.output.includes('[2] 🔑 API Key Status'));
 
   // 2-B: /setup 1 (3-stage Pipeline & Preset list)
   const setupModels = await runCmd('/setup 1');
-  assert.ok(setupModels.output.includes('3단계 협업 파이프라인'));
-  assert.ok(setupModels.output.includes('감마'));
+  assert.ok(setupModels.output.includes('3-Stage Collaborative Pipeline'));
+  assert.ok(setupModels.output.includes('Gemma'));
 
   // 2-C: /setup 1 1 (Apply 3-stage balanced pipeline preset)
   const applyPreset = await runCmd('/setup 1 1');
-  assert.ok(applyPreset.output.includes('3단계 작업 파이프라인 설정 완료'));
+  assert.ok(applyPreset.output.includes('3-Stage Pipeline Configured'));
   const stages = modelManager.getStageModels();
   assert.strictEqual(stages.planner, 'gemma-4-31b');
   assert.strictEqual(stages.worker, 'gemma-4-26b');
@@ -49,13 +49,13 @@ async function testCliAndConfig() {
 
   // 2-C-2: /model pipeline and /model role
   const pipeInfo = await runCmd('/model pipeline');
-  assert.ok(pipeInfo.output.includes('3단계 작업 모델 파이프라인'));
+  assert.ok(pipeInfo.output.includes('3-Stage Model Pipeline'));
   assert.ok(pipeInfo.output.includes('Planner'));
   assert.ok(pipeInfo.output.includes('Worker'));
   assert.ok(pipeInfo.output.includes('Verifier'));
 
   const roleRes = await runCmd('/model role plan gemma-4-26b');
-  assert.ok(roleRes.output.includes('역할 모델 변경 완료'));
+  assert.ok(roleRes.output.includes('Role Model Updated'));
   assert.strictEqual(modelManager.getStageModel('planner'), 'gemma-4-26b');
   // Revert
   await runCmd('/model role plan gemma-4-31b');
@@ -65,16 +65,16 @@ async function testCliAndConfig() {
 
   // 2-D: /key list and numeric key registration
   const keyList = await runCmd('/key');
-  assert.ok(keyList.output.includes('API 키 현황'));
+  assert.ok(keyList.output.includes('API Key Status'));
   assert.ok(keyList.output.includes('[1] Google Gemini'));
 
   const setKeyRes = await runCmd('/key 3 sk-or-choice-key-test');
-  assert.ok(setKeyRes.output.includes('API Key 저장 완료'));
+  assert.ok(setKeyRes.output.includes('API Key Saved'));
   assert.strictEqual(config.get('keys.openrouter'), 'sk-or-choice-key-test');
 
   // 2-E: Choice-based profile switching via /profile 2
   const profileList = await runCmd('/profile');
-  assert.ok(profileList.output.includes('에이전트 작업 모드 선택'));
+  assert.ok(profileList.output.includes('Agent Profile Selection'));
   assert.ok(profileList.output.includes('developer'));
   assert.ok(profileList.output.includes('chat'));
 
@@ -82,7 +82,7 @@ async function testCliAndConfig() {
   assert.ok(switchRes.output.includes('chat'));
   assert.strictEqual(session.profile?.profileId, 'chat');
 
-  // Switch to developer (3번)
+  // Switch to developer (choice 3)
   await runCmd('/profile 3');
   assert.strictEqual(session.profile?.profileId, 'developer');
   console.log('  ✅ Choice-based /setup, /key, /preset, and /profile 1..N verified');
@@ -90,15 +90,15 @@ async function testCliAndConfig() {
   // ── 3. /plan Mode Keyword & Toggle ─────────────────────────────────────────
   console.log('\n▶ 3. Testing /plan keyword execution and flag support...');
   const planInfo = await runCmd('/plan');
-  assert.ok(planInfo.output.includes('Plan 모드 키워드 실행 안내'));
+  assert.ok(planInfo.output.includes('Autonomous Planning Guide (Plan Mode)'));
 
   const planOn = await runCmd('/plan on');
   assert.strictEqual(session.context.activeTask, true);
-  assert.ok(planOn.output.includes('활성화(ON)'));
+  assert.ok(planOn.output.includes('Plan Mode ON'));
 
   const planOff = await runCmd('/plan off');
   assert.strictEqual(session.context.activeTask, false);
-  assert.ok(planOff.output.includes('비활성화(OFF)'));
+  assert.ok(planOff.output.includes('Plan Mode OFF'));
   console.log('  ✅ /plan (keyword info & legacy on/off toggle) verified');
 
   // ── 4. /model Management (Numbered choice, add, info, use, remove) ──────────
@@ -106,19 +106,19 @@ async function testCliAndConfig() {
 
   // 4-A: /model list with numbers
   const modelList = await runCmd('/model');
-  assert.ok(modelList.output.includes('AI 모델 목록'));
+  assert.ok(modelList.output.includes('AI Model List'));
   assert.ok(modelList.output.includes('[1]'));
 
   // 4-B: /model 1 (Switch by number)
   const switchModelNo = await runCmd('/model 1');
-  assert.ok(switchModelNo.output.includes('활성 모델이 [1]'));
+  assert.ok(switchModelNo.output.includes('Active model switched to [1]'));
 
   // 4-C: /model add (Developer custom)
   const testModelId = `test-custom-gemini-${Date.now()}`;
   const addRes = await runCmd(
     `/model add ${testModelId} google gemini-2.5-flash 500000`
   );
-  assert.ok(addRes.output.includes('등록 완료'), 'Model add must acknowledge success');
+  assert.ok(addRes.output.includes('registered and persisted'), 'Model add must acknowledge success');
   assert.ok(modelManager.models.has(testModelId), 'Model must be present in modelManager');
 
   // 4-D: /model info
@@ -129,7 +129,7 @@ async function testCliAndConfig() {
   // 4-E: /model remove
   const origDefault = modelManager.defaultModelId;
   const rmRes = await runCmd(`/model remove ${testModelId}`);
-  assert.ok(rmRes.output.includes('완전히 삭제되었습니다'));
+  assert.ok(rmRes.output.includes('permanently removed'));
   assert.strictEqual(modelManager.models.has(testModelId), false);
   console.log('  ✅ /model (number selection, add, info, remove) lifecycle verified');
 
@@ -138,29 +138,29 @@ async function testCliAndConfig() {
 
   // 5-A: /model specialize list
   const specList = await runCmd('/model specialize');
-  assert.ok(specList.output.includes('작업 특화 모델 설정'));
-  assert.ok(specList.output.includes('이미지/비전'));
-  assert.ok(specList.output.includes('정밀 코딩'));
+  assert.ok(specList.output.includes('Specialized Task Models'));
+  assert.ok(specList.output.includes('Vision/Image'));
+  assert.ok(specList.output.includes('Coding'));
 
   // 5-B: /model specialize image gemma-4-26b
   const setSpecRes = await runCmd('/model specialize image gemma-4-26b');
-  assert.ok(setSpecRes.output.includes('특화 모델 설정 완료'));
+  assert.ok(setSpecRes.output.includes('Specialized Model Set'));
   assert.strictEqual(modelManager.getSpecializedModel('image'), 'gemma-4-26b');
 
   // Revert back
   await runCmd('/model specialize image gemma-4-31b');
 
   // 5-C: Dynamic specialized task detection (semantic & tag)
-  const imgDetected = modelManager.detectSpecializedTask('이 사진/스크린샷 이미지를 분석해줘');
+  const imgDetected = modelManager.detectSpecializedTask('Analyze this image and screenshot');
   assert.ok(imgDetected, 'Image keyword must trigger specialized detection');
   assert.strictEqual(imgDetected.task, 'image');
 
-  const reasoningDetected = modelManager.detectSpecializedTask('[reasoning] 이 수학 문제를 풀어봐');
+  const reasoningDetected = modelManager.detectSpecializedTask('[reasoning] Solve this math problem');
   assert.ok(reasoningDetected, 'Tag must trigger specialized detection');
   assert.strictEqual(reasoningDetected.task, 'reasoning');
-  assert.strictEqual(reasoningDetected.cleanInput, '이 수학 문제를 풀어봐');
+  assert.strictEqual(reasoningDetected.cleanInput, 'Solve this math problem');
 
-  const normalDetected = modelManager.detectSpecializedTask('일반 인사: 안녕하세요 반갑습니다');
+  const normalDetected = modelManager.detectSpecializedTask('General greeting: Hello, nice to meet you');
   assert.strictEqual(normalDetected, null, 'Normal query must not trigger specialized detection (stays on default model)');
   console.log('  ✅ Task-Specialized models and dynamic routing verified');
 
@@ -169,28 +169,28 @@ async function testCliAndConfig() {
 
   // 5-A: /config list (masked)
   const configList = await runCmd('/config list');
-  assert.ok(configList.output.includes('=== Brain 시스템 및 사용자 환경 설정 ==='));
+  assert.ok(configList.output.includes('=== Brain System & User Configuration ==='));
   assert.ok(configList.output.includes('/setup'));
 
   // 6-B: /config set & get
   const setRes = await runCmd('/config set test.runtime.key "hello-world"');
-  assert.ok(setRes.output.includes('런타임 적용되었습니다'));
+  assert.ok(setRes.output.includes('applied at runtime'));
   const getRes = await runCmd('/config get test.runtime.key');
   assert.ok(getRes.output.includes('hello-world'));
 
   // 6-C: /config key provider update
   const keyRes = await runCmd('/config key openrouter sk-or-v1-testkey123456');
-  assert.ok(keyRes.output.includes('API Key 저장 완료'));
+  assert.ok(keyRes.output.includes('API Key Saved'));
   assert.strictEqual(config.get('keys.openrouter'), 'sk-or-v1-testkey123456');
   console.log('  ✅ /config (list, get, set, key) verified');
 
   // ── 7. Persona Backward-Compatibility Bridge ───────────────────────────────
   console.log('\n▶ 7. Testing /persona backward-compat bridge...');
   const personaPlan = await runCmd('/persona plan');
-  assert.ok(personaPlan.output.includes('Plan 모드'));
+  assert.ok(personaPlan.output.includes('Plan Mode'));
 
   const personaList = await runCmd('/persona list');
-  assert.ok(personaList.output.includes('에이전트 작업 모드 선택'));
+  assert.ok(personaList.output.includes('Agent Profile Selection'));
   console.log('  ✅ /persona backward-compatibility bridge verified');
 
   console.log('\n🎉 [Success] All Modernized CLI, Choice-based Setup, and Config tests passed 100% cleanly!\n');

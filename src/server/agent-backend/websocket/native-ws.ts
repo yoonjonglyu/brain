@@ -224,7 +224,7 @@ export class AgentWebSocketGateway {
       return;
     }
 
-    // 보안: 원격 접근 인증 검증
+    // Security: verify remote access authentication
     const authRequired = resolveAuthRequired() || process.env.BRAIN_REQUIRE_AUTH === 'true';
     if (authRequired) {
       const parsedUrl = url.parse(reqUrl, true);

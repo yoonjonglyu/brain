@@ -1,6 +1,6 @@
 // src/server/server.ts
 // Brain Agent Multi-Channel Gateway Server & Web Dashboard
-// 지원: Web SPA Dashboard, REST API, SSE Streaming, HITL Approval Broker
+// Supports: Web SPA Dashboard, REST API, SSE Streaming, HITL Approval Broker
 
 import http from 'http';
 import path from 'path';
@@ -46,7 +46,7 @@ export class BrainServer {
     await runner.initialize();
     logger.info(`[BrainServer] Runtime initialized.`);
 
-    // 24/7 자율 비서 태스크 워커 기동 (BRAIN_DISABLE_WORKER=true 시 게이트웨이에 위임)
+    // Start 24/7 autonomous assistant task worker (delegate to gateway when BRAIN_DISABLE_WORKER=true)
     const disableWorker = process.env.BRAIN_DISABLE_WORKER === 'true' || process.env.BRAIN_DISABLE_WORKER === '1';
     if (!disableWorker) {
       assistant.startWorker(runner);
@@ -54,7 +54,7 @@ export class BrainServer {
       logger.info(`[BrainServer] Background assistant worker disabled (BRAIN_DISABLE_WORKER=${process.env.BRAIN_DISABLE_WORKER}).`);
     }
 
-    // AI 에이전트 백엔드 서브시스템 기동 (비동기 큐 워커 풀)
+    // Start AI agent backend subsystem (async job queue worker pool)
     await agentBackend.start();
 
     this.server = http.createServer((req, res) => this.handleRequest(req, res));
@@ -109,7 +109,7 @@ export class BrainServer {
     const pathname = parsedUrl.pathname || '/';
     const method = (req.method || 'GET').toUpperCase();
 
-    // CORS Headers (로컬호스트 기본 허용 + BRAIN_CORS_ORIGIN 화이트리스트)
+    // CORS Headers (allow localhost by default + BRAIN_CORS_ORIGIN whitelist)
     applyCorsHeaders(req, res);
 
     if (method === 'OPTIONS') {
@@ -119,16 +119,16 @@ export class BrainServer {
     }
 
     try {
-      // ── 1. API 라우트 ──────────────────────────────────────────────────────
+      // ── 1. API Routes ──────────────────────────────────────────────────────
       if (pathname.startsWith('/v1/')) {
-        // 인바운드 웹훅 트리거(POST /v1/hooks/:id)는 웹훅별 HMAC/Secret 서명으로 인증
+        // Inbound webhook trigger (POST /v1/hooks/:id) authenticates via per-webhook HMAC/Secret signature
         if (method === 'POST' && /^\/v1\/hooks\/[^/]+$/.test(pathname)) {
           if (await handlePublicWebhookTrigger(req, res, pathname, method)) {
             return;
           }
         }
 
-        // GET /v1/health 는 public 모니터링 허용, 그 외 /v1/* 은 원격 토큰 인증 적용
+        // Allow public monitoring on GET /v1/health; require remote token auth for all other /v1/* routes
         if (pathname !== '/v1/health' && !this.verifyAuth(req, parsedUrl)) {
           this.sendJson(res, 401, {
             error: 'Unauthorized: Valid server token required for remote API access',
@@ -141,7 +141,7 @@ export class BrainServer {
         return;
       }
 
-      // ── 2. 정적 Web Dashboard 라우트 ───────────────────────────────────────
+      // ── 2. Static Web Dashboard Routes ─────────────────────────────────────
       serveStaticFile(res, this.staticDir, pathname);
     } catch (err: any) {
       const msg = String(err?.message || 'Internal Server Error');

@@ -82,7 +82,7 @@ export class StateManager {
   }
 
   /**
-   * 기존 .json 세션 파일 최초 1회 자동 마이그레이션
+   * Automatic one-time migration of legacy .json session files
    */
   private _migrateLegacyFiles(): void {
     if (!fs.existsSync(this.stateDir) || !this._db) return;
@@ -132,7 +132,7 @@ export class StateManager {
   }
 
   /**
-   * 프로세스 종료 시 잔여 버퍼 안전 플러시
+   * Safely flush remaining buffers on process exit
    */
   _setupProcessHooks(): void {
     const flushAll = () => {
@@ -159,7 +159,7 @@ export class StateManager {
   }
 
   /**
-   * 세션 초기화
+   * Initialize a session
    */
   initSession(sessionId: string, profileId: string = 'developer'): Session {
     const session: Session = {
@@ -221,15 +221,15 @@ export class StateManager {
   }
 
   /**
-   * 세션 상태 로드 (v1.0 -> v2.0 정규화 포함)
+   * Load session state (includes v1.0 -> v2.0 normalization)
    */
   loadSession(sessionId: string): Session {
-    // 디바운스 대기 중인 세션이 있다면 디스크보다 우선 반환 (Read-Your-Writes 정합성 보장)
+    // Return debounced pending session before disk to guarantee read-your-writes consistency
     if (this.pendingFlushes.has(sessionId)) {
       return this._normalizeSession(this.pendingFlushes.get(sessionId)!);
     }
 
-    // 1. SQLite 우선 조회
+    // 1. Query SQLite first
     try {
       const row = this.db.prepare('SELECT data FROM sessions WHERE session_id = ?').get(sessionId) as { data: string } | undefined;
       if (row && row.data) {
@@ -240,7 +240,7 @@ export class StateManager {
       logger.debug(`[StateManager] SQLite load failed for session ${sessionId}, checking JSON fallback: ${err?.message || err}`);
     }
 
-    // 2. 파일 시스템 폴백 (마이그레이션)
+    // 2. Filesystem fallback (migration)
     const filePath = path.join(this.stateDir, `${sessionId}.json`);
     const session = readJson<Session>(filePath);
     if (session) {
@@ -253,7 +253,7 @@ export class StateManager {
   }
 
   /**
-   * 세션 스키마 정규화 (구버전 호환)
+   * Normalize session schema (for legacy compatibility)
    */
   _normalizeSession(session: any): Session {
     if (!session.schemaVersion || session.schemaVersion !== '2.0.0') {
@@ -280,7 +280,7 @@ export class StateManager {
       session.interrupted = null;
     }
 
-    // 프로파일과 롤 통합 동기화 및 레거시 roleId 정리
+    // Synchronize profile and role and clean up legacy roleId
     if (!session.profileHistories) session.profileHistories = {};
     if (!session.profile) {
       session.profile = { profileId: 'developer', name: 'Fullstack Developer Agent' };
@@ -292,7 +292,7 @@ export class StateManager {
     session.context.role = targetProfileId;
     session.context.currentRole = targetProfileId;
 
-    // 레거시 세션의 도구 목록에서 폐기된 'blender'를 제거하고 Hermes 핵심 도구(memory, task, cron, skill) 자동 승격
+    // Remove deprecated 'blender' from legacy session tools and auto-promote Hermes core tools (memory, task, cron, skill)
     const isCharOrChat =
       targetProfileId === 'chat' ||
       session.profile?.isConversational ||
@@ -311,7 +311,7 @@ export class StateManager {
       }
     }
 
-    // 레거시 가드 'safety'를 최신 'agent'로 대체
+    // Replace legacy guard 'safety' with current 'agent'
     if (Array.isArray(session.context.guards)) {
       session.context.guards = session.context.guards
         .map((g: string) => (g === 'safety' ? 'agent' : g))
@@ -331,7 +331,7 @@ export class StateManager {
   }
 
   /**
-   * 원자적(Atomic) 동기 저장 (SQLite WAL)
+   * Atomic synchronous save (SQLite WAL)
    */
   saveSessionSync(session: Session): void {
     const existingTimer = this._flushTimers.get(session.sessionId);
@@ -347,7 +347,7 @@ export class StateManager {
       session.metadata.lastActiveAt = session.lastUpdated;
     }
 
-    // 히스토리 무한 누적 방지: 세션 내 턴 수가 100을 초과하면 가장 최근 60개 턴만 슬라이딩 윈도우로 유지
+    // Prevent unbounded history growth: keep only the most recent 60 turns in a sliding window once turns exceed 100
     if (Array.isArray(session.history) && session.history.length > 100) {
       session.history = session.history.slice(-60);
     }
@@ -379,7 +379,7 @@ export class StateManager {
   }
 
   /**
-   * 디바운스된 비동기 저장 (고빈도 갱신 시 I/O 병목 완화 및 타이머 중복 방지)
+   * Debounced asynchronous save (mitigates I/O bottlenecks on high-frequency updates and prevents duplicate timers)
    */
   saveSession(session: Session): void {
     this.pendingFlushes.set(session.sessionId, session);
@@ -426,7 +426,7 @@ export class StateManager {
   }
 
   /**
-   * 전체 세션 대화 히스토리에서 키워드/질의어 기반 크로스-세션 검색 (Hermes session_search 호환)
+   * Cross-session keyword/query search across all session conversation histories (Hermes session_search compatible)
    */
   searchSessions(
     query: string,
@@ -512,12 +512,12 @@ export class StateManager {
   }
 
   /**
-   * 활성 인터럽트 ID를 보유한 세션을 O(1) 인덱스로 즉각 탐색
+   * Instantly locate the session holding an active interrupt ID via O(1) index
    */
   findSessionByInterruptId(interruptId: string): Session | null {
     if (!interruptId) return null;
 
-    // 디바운스 대기 중인 세션 우선 검사
+    // Check debounced pending sessions first
     for (const [, pending] of this.pendingFlushes.entries()) {
       if (pending.interrupted?.interruptId === interruptId) {
         return this._normalizeSession(pending);
@@ -564,7 +564,7 @@ export class StateManager {
   }
 
   /**
-   * 보존 기간(일) 초과 세션 SQLite 및 디렉토리 일괄 정리
+   * Batch cleanup of sessions exceeding retention period (days) from SQLite and directory
    */
   cleanOldSessions(maxDays: number = 14): { deletedFiles: number; freedBytes: number; freedFormatted: string } {
     let deletedFiles = 0;
@@ -576,7 +576,7 @@ export class StateManager {
       logger.debug(`[StateManager] SQLite cleanOldSessions failed: ${err?.message || err}`);
     }
 
-    // 레거시 파일 정리
+    // Clean up legacy files
     if (fs.existsSync(this.stateDir)) {
       try {
         const files = fs.readdirSync(this.stateDir);

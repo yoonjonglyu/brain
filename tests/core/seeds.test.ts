@@ -18,8 +18,8 @@ async function runSeedsTests() {
   console.log('▶ 1. Testing Intent Seeds definitions');
   assert.ok(INITIAL_SKILL_SEEDS && typeof INITIAL_SKILL_SEEDS === 'object');
   assert.ok(Object.keys(INITIAL_SKILL_SEEDS).length >= 10, 'Should define seeds for at least 10 core skills');
-  assert.ok(Array.isArray(INITIAL_SKILL_SEEDS.file) && INITIAL_SKILL_SEEDS.file.includes('파일'));
-  assert.ok(Array.isArray(INITIAL_SKILL_SEEDS.cron) && INITIAL_SKILL_SEEDS.cron.includes('크론'));
+  assert.ok(Array.isArray(INITIAL_SKILL_SEEDS.file) && INITIAL_SKILL_SEEDS.file.includes('file'));
+  assert.ok(Array.isArray(INITIAL_SKILL_SEEDS.cron) && INITIAL_SKILL_SEEDS.cron.includes('cron'));
 
   assert.ok(INITIAL_DOMAIN_SEEDS && typeof INITIAL_DOMAIN_SEEDS === 'object');
   assert.ok(INITIAL_DOMAIN_SEEDS.cron && INITIAL_DOMAIN_SEEDS.cron.includes('schedule'));
@@ -51,7 +51,7 @@ async function runSeedsTests() {
   
   // ContextRouter uses shared skill seeds
   assert.ok(contextRouter.skillKeywords && contextRouter.skillKeywords.file);
-  assert.ok(contextRouter.route('src/index.js 읽어줘', {}).activeSkills.includes('file'));
+  assert.ok(contextRouter.route('read src/index.js', {}).activeSkills.includes('file'));
 
   // DomainLibrary loads seed lessons
   domainLibrary.ensureSeedDomains();
@@ -60,7 +60,7 @@ async function runSeedsTests() {
   assert.ok(cronGuidance.some((g) => g.includes('.env') || g.includes('deliver')));
 
   // IntentDictionary lookups work
-  const dictMatch = intentDictionary.lookup('skill', '파일');
+  const dictMatch = intentDictionary.lookup('skill', 'file');
   assert.strictEqual(dictMatch.matched, true);
   assert.strictEqual(dictMatch.targetKey, 'file');
 

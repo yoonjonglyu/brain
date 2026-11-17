@@ -145,7 +145,7 @@ export class JobWorkerPool {
       const result = await runner.run(session, job.prompt, prevHistory, onProgress);
       stateManager.saveSession(session);
 
-      // 실행 도중 cancelJob() 호출 시 취소 상태를 보존하여 완료/인터럽트 덮어쓰기 경합 방지
+      // Preserve cancelled state if cancelJob() was called during execution, preventing completion/interrupt overwrite races
       if (this._isCancelledInStore(job.id)) {
         logger.info(`[JobWorkerPool] Job ${job.id} was cancelled during execution; preserving cancelled state.`);
         return;

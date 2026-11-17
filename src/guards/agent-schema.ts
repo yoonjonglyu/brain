@@ -1,5 +1,5 @@
 // guards/agent-schema.ts
-// [SHIM] protocol/ 계층으로 이전됨. 하위 호환성 유지용 re-export.
+// [SHIM] Moved to protocol/ layer. Re-export for backward compatibility.
 
 import schema, { AgentResponseSchema } from '../protocol/schema.js';
 import parser from '../protocol/parser.js';

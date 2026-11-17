@@ -30,20 +30,20 @@ export class Harness2Loop {
 
   constructor(options: { recursionDepth?: number; probeTimeoutMs?: number } = {}) {
     const cfgDepth = (configManager as any)?.get ? (configManager as any).get('harness.recursionDepth', 1) : 1;
-    this.recursionDepth = options.recursionDepth ?? cfgDepth ?? 1; // k=1 (단일 스텝 기본)
+    this.recursionDepth = options.recursionDepth ?? cfgDepth ?? 1; // k=1 (single-step default)
     this.domainLibrary = domainLibrary;
     this.probeTimeoutMs = options.probeTimeoutMs ?? ((configManager as any)?.get ? (configManager as any).get('harness.probeTimeoutMs', 2500) : 2500);
   }
   public probeTimeoutMs: number;
 
   /**
-   * 1. Propose: 베이스 하네스로부터 Invariant(불변) 및 Domain(도메인 특화) 후보 하네스를 도출합니다.
+   * 1. Propose: Derive Invariant and Domain-Specific candidate harnesses from the base harness.
    */
   propose(baseHarness: HarnessSpec, taskPrompt: string): ProposeResult {
     const domain = this.domainLibrary.detectDomain(taskPrompt);
     logger.info(`[Harness² Propose] Generating candidate harnesses for domain: [${domain}]`);
 
-    // (A) Invariant Candidate: 안전성, 회귀 방지, 도구 에러 방어 강화
+    // (A) Invariant Candidate: strengthen safety, regression prevention, and tool error defense
     const invariantDelta: HarnessSpecData = {
       c2_guards: ['safety', 'coding'],
       c5_tool_guidance: '[Invariant Rules] 1. Always inspect parameters before file write/execution. 2. Verify all outputs with assertions. 3. Avoid destructive actions.',
@@ -54,7 +54,7 @@ export class Harness2Loop {
     };
     const invariantCandidate = HarnessSpec.inherit(baseHarness, invariantDelta);
 
-    // (B) Domain-Specific Candidate: 도메인 라이브러리 교훈 및 도메인 특화 스킬 주입
+    // (B) Domain-Specific Candidate: inject domain library lessons and domain-specific skills
     const domainGuidance = this.domainLibrary.exportToolGuidanceForHarness(domain);
     const domainDelta: HarnessSpecData = {
       c1_prompt: `${baseHarness.c1_prompt}\n(Domain Expert Focus: ${domain})`,
@@ -79,13 +79,13 @@ export class Harness2Loop {
   }
 
   /**
-   * 2. Probe: 후보 하네스에 대한 사전 탐침(Pre-evaluation/Probe Rollout) 수행
+   * 2. Probe: Perform pre-evaluation / probe rollout on candidate harnesses
    */
   
   /**
    * [LLM-driven Contrastive Probe]
    * Google Research Harness² Task-Level Recursion:
-   * 후보 하네스가 사용자의 실제 태스크 요구사항에 적합한지 평가하고 점수 및 대조 증거(Evidence)를 수집합니다.
+   * Evaluates whether the candidate harness fits the user's actual task requirements and collects scores and contrastive evidence.
    */
   async probeAsync(candidate: HarnessSpec, taskPrompt: string): Promise<ProbeResult> {
     let modelMgr: any = null;
@@ -163,7 +163,7 @@ export class Harness2Loop {
       }
     }
 
-    // 오프라인 / 테스트 환경 시 결정론적 폴백 수행
+    // Deterministic fallback for offline / test environments
     return this.probe(candidate, taskPrompt);
   }
 
@@ -171,11 +171,11 @@ export class Harness2Loop {
     let safetyScore = 0.5;
     let specificityScore = 0.5;
 
-    // 가드레일 및 도구 지침 유무 평가
+    // Evaluate presence of guardrails and tool guidance
     if (candidate.c2_guards.length >= 2) safetyScore += 0.3;
     if (candidate.c5_tool_guidance.includes('Invariant Rules')) safetyScore += 0.2;
 
-    // 도메인 지침 적합성 평가
+    // Evaluate domain guidance fitness
     const domain = candidate.metadata.domain;
     if (candidate.c5_tool_guidance.includes(`Domain Lessons - ${domain}`)) {
       specificityScore += 0.4;
@@ -197,7 +197,7 @@ export class Harness2Loop {
   }
 
   /**
-   * 3. Compose: 대조 기반 합성 (Contrastive Composition)
+   * 3. Compose: Contrastive Composition
    */
   compose(
     baseHarness: HarnessSpec,
@@ -208,12 +208,12 @@ export class Harness2Loop {
     logger.info(`[Harness² Compose] Performing contrastive synthesis between Invariant and Domain candidates...`);
 
     const composedDelta: HarnessSpecData = {
-      // Invariant의 가드레일 채택
+      // Adopt guardrails from Invariant
       c2_guards: Array.from(new Set([...invariantCandidate.c2_guards, ...domainCandidate.c2_guards])),
-      // Domain의 스킬 및 프롬프트 채택
+      // Adopt skills and prompt from Domain
       c1_prompt: domainCandidate.c1_prompt,
       c4_skills: Array.from(new Set([...invariantCandidate.c4_skills, ...domainCandidate.c4_skills])),
-      // 도구 지침은 두 후보의 핵심 규칙을 결합
+      // Combine core tool guidance rules from both candidates
       c5_tool_guidance: `${invariantCandidate.c5_tool_guidance}\n\n${domainCandidate.c5_tool_guidance}`.trim(),
       metadata: {
         scope: 'harness2-composed',
@@ -229,28 +229,28 @@ export class Harness2Loop {
   }
 
   /**
-   * 엔드투엔드 Task-Level Recursion: Propose -> Probe -> Compose -> Run
+   * End-to-End Task-Level Recursion: Propose -> Probe -> Compose -> Run
    */
   async runWithRefinedHarness(session: Session, taskPrompt: string, executor: HarnessExecutorFn): Promise<EngineResult> {
-    // 1. 세션의 기본 프로파일로부터 베이스 하네스 추출
+    // 1. Extract base harness from the session's default profile
     const baseHarness = HarnessSpec.fromProfile(session.profile, session.context);
 
-    // 2. Propose (후보 생성)
+    // 2. Propose (generate candidates)
     const { domain, invariantCandidate, domainCandidate } = this.propose(baseHarness, taskPrompt);
 
-    // 3. Probe (탐침 평가)
+    // 3. Probe (evaluate candidates)
     const [probeInv, probeDom] = await Promise.all([
       this.probeAsync(invariantCandidate, taskPrompt),
       this.probeAsync(domainCandidate, taskPrompt),
     ]);
 
-    // 4. Compose (대조 기반 합성)
+    // 4. Compose (contrastive synthesis)
     const refinedHarness = this.compose(baseHarness, invariantCandidate, domainCandidate, {
       invariant: probeInv,
       domain: probeDom,
     });
 
-    // 5. 실행 (Harness 주입)
+    // 5. Execute (inject harness)
     const startTime = Date.now();
     let result: EngineResult;
     let toolExecutionLog: any[] = [];
@@ -268,13 +268,13 @@ export class Harness2Loop {
       }
     } catch (err: any) {
       result = {
-        output: `❌ 실행 오류: ${err.message}`,
+        output: `❌ Execution Error: ${err.message}`,
         stats: { apiCalls: 0, tokens: 0 },
         error: err,
       };
     }
 
-    // 6. Experience Reflector: 실행 결과를 도메인 라이브러리에 성찰 축적
+    // 6. Experience Reflector: accumulate execution lessons into the domain library
     try {
       this.domainLibrary.reflect({
         taskPrompt,
@@ -284,7 +284,7 @@ export class Harness2Loop {
         domain,
       });
 
-      // Google Research Harness²: LLM 기반 생성적 귀납 성찰 백그라운드 수행
+      // Google Research Harness²: run LLM-based generative inductive reflection in background
       if (typeof this.domainLibrary.reflectGenerativeAsync === 'function') {
         void this.domainLibrary.reflectGenerativeAsync({
           taskPrompt,

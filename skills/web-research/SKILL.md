@@ -3,7 +3,7 @@ name: web-research
 version: 2.0.0
 description: Search the live web, extract webpage contents, browse documentation, and synthesize structured research summaries.
 tools: [web, file, editor]
-tags: [web, search, url, browse, scrape, research, fetch, download, 검색, 웹, 웹사이트, 사이트, 인터넷, 문서, 리서치, 찾아, 요약]
+tags: [web, search, url, browse, scrape, research, fetch, download, docs, summary]
 ---
 
 # Web Research & Online Information Retrieval Skill

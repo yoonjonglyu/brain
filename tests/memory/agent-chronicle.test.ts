@@ -23,8 +23,8 @@ async function runTests() {
     // --- 1. Testing Recording Events & Milestones ---
     console.log('--- 1. Testing Event & Milestone Recording ---');
     const ep1 = chronicleManager.recordEntry({
-      event: '대규모 분산 트랜잭션 버그를 5시간 만에 해결함',
-      outcome: '타임아웃 핸들러 및 멱등성 키 검증 로직 패치 완료',
+      event: 'Resolved a large-scale distributed transaction bug in 5 hours',
+      outcome: 'Patched timeout handler and idempotency key verification logic',
       roleUsed: 'architect',
       significance: 'milestone',
       tags: ['debug', 'concurrency', 'trust'],
@@ -35,8 +35,8 @@ async function runTests() {
     assert.ok(ep1.id.startsWith('ego-'));
 
     const ep2 = chronicleManager.recordEntry({
-      event: '사용자와 코드 컨벤션에 대해 토론함',
-      outcome: 'Airbnb 스타일 가이드 기반 린터 룰 확정',
+      event: 'Discussed code conventions with the user',
+      outcome: 'Finalized linter rules based on Airbnb style guide',
       roleUsed: 'developer',
       significance: 'general',
       tags: ['craftsmanship', 'refactor'],
@@ -44,8 +44,8 @@ async function runTests() {
 
     const chronicle = chronicleManager.getChronicle();
     assert.strictEqual(chronicle.episodes.length, 2);
-    assert.strictEqual(chronicle.episodes[0].event, '대규모 분산 트랜잭션 버그를 5시간 만에 해결함');
-    assert.strictEqual(chronicle.episodes[1].event, '사용자와 코드 컨벤션에 대해 토론함');
+    assert.strictEqual(chronicle.episodes[0].event, 'Resolved a large-scale distributed transaction bug in 5 hours');
+    assert.strictEqual(chronicle.episodes[1].event, 'Discussed code conventions with the user');
 
     console.log('  ✔ Factual episodes recorded cleanly across roles');
     console.log(`     • Total episodes: ${chronicle.episodes.length}`);
@@ -65,19 +65,19 @@ async function runTests() {
     console.log('\n--- 3. Testing Semantic & Significance Recall ---');
     const milestones = chronicleManager.recallChronicle('', { significance: 'milestone' });
     assert.strictEqual(milestones.length, 1);
-    assert.strictEqual(milestones[0].event, '대규모 분산 트랜잭션 버그를 5시간 만에 해결함');
+    assert.strictEqual(milestones[0].event, 'Resolved a large-scale distributed transaction bug in 5 hours');
 
-    const queryResults = chronicleManager.recallChronicle('컨벤션 린터');
+    const queryResults = chronicleManager.recallChronicle('conventions linter');
     assert.ok(queryResults.length >= 1);
-    assert.ok(queryResults[0]!.outcome!.includes('린터 룰 확정'));
+    assert.ok(queryResults[0]!.outcome!.includes('Finalized linter rules'));
     console.log('  ✔ Semantic query search and significance filtering verified');
 
     // --- 4. Testing Memory Agent Tool Integration ---
     console.log('\n--- 4. Testing Memory Agent Tool Integration ---');
 
     const toolRecordRes = await memoryTool.recordChronicleAsync(
-      '사용자와 함께 처음으로 성공적인 배포를 마침',
-      'Docker 컨테이너 빌드 및 Kubernetes 배포 성공',
+      'Completed first successful deployment together with the user',
+      'Built Docker container and succeeded Kubernetes deployment',
       {
         roleUsed: 'developer',
         significance: 'milestone',
@@ -86,10 +86,10 @@ async function runTests() {
 
     assert.strictEqual(toolRecordRes.success, true);
 
-    const toolRecallRes = await memoryTool.recallChronicleAsync('Kubernetes 배포');
+    const toolRecallRes = await memoryTool.recallChronicleAsync('Kubernetes deployment');
     assert.strictEqual(toolRecallRes.success, true);
     assert.ok(toolRecallRes.episodes.length > 0);
-    assert.ok(toolRecallRes.episodes[0].outcome.includes('Kubernetes 배포 성공'));
+    assert.ok(toolRecallRes.episodes[0].outcome.includes('Kubernetes deployment'));
     console.log('  ✔ Agent tool recordChronicleAsync and recallChronicleAsync verified');
 
     // --- 5. Testing Runner /chronicle Slash Command ---
@@ -102,13 +102,13 @@ async function runTests() {
 
     const addCmdRes = await runner.handleSlashCommand(
       mockSession,
-      '/chronicle add 리팩토링 완료 | 작지만 단단한 구조로 최적화 성공'
+      '/chronicle add Refactoring complete | Successfully optimized into a compact, solid architecture'
     );
-    assert.ok(addCmdRes!.output.includes('에이전트 연대기 기록 완료'));
+    assert.ok(addCmdRes!.output.includes('[Agent Chronicle Recorded]'));
 
     const listCmdRes = await runner.handleSlashCommand(mockSession, '/chronicle');
-    assert.ok(listCmdRes!.output.includes('에이전트 연대기'));
-    assert.ok(listCmdRes!.output.includes('누적된 에피소드'));
+    assert.ok(listCmdRes!.output.includes('Agent Chronicle'));
+    assert.ok(listCmdRes!.output.includes('Total Episodes'));
     console.log('  ✔ Runner /chronicle add and list commands verified');
 
   } finally {

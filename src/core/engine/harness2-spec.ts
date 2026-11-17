@@ -51,7 +51,7 @@ export class HarnessSpec {
   }
 
   /**
-   * Brain의 기존 프로파일(Profile) 객체로부터 HarnessSpec으로 변환합니다.
+   * Converts an existing Brain Profile object into a HarnessSpec.
    */
   static fromProfile(profile: Partial<AgentProfile> = {}, context: Partial<SessionContext> = {}): HarnessSpec {
     return new HarnessSpec({
@@ -73,8 +73,8 @@ export class HarnessSpec {
   }
 
   /**
-   * "Omitted-is-Inherited" 원칙에 따라 베이스 하네스로부터 차분(Delta)을 합성합니다.
-   * Delta에 명시되지 않은 컴포넌트는 베이스 하네스의 값을 그대로 상속합니다.
+   * Composes a delta onto the base harness following the "Omitted-is-Inherited" principle.
+   * Components omitted from the delta inherit directly from the base harness.
    */
   static inherit(baseSpec?: HarnessSpec, delta: HarnessSpecData = {}): HarnessSpec {
     const base = baseSpec || new HarnessSpec();
@@ -114,7 +114,7 @@ export class HarnessSpec {
   }
 
   /**
-   * LLM 프롬프트에 주입할 표준 가이드라인 텍스트로 직렬화합니다.
+   * Serializes into standard guideline XML text for LLM prompt injection.
    */
   toSystemPromptSection(): string {
     let section = `\n<harness2_specification version="${this.metadata.version}">\n`;

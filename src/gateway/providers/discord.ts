@@ -194,7 +194,7 @@ export class DiscordBotProvider implements GatewayProvider {
   }
 
   /**
-   * Discord Gateway v10 페이로드를 처리합니다 (Hello/Identify/Dispatch/Interaction).
+   * Processes Discord Gateway v10 payloads (Hello/Identify/Dispatch/Interaction).
    */
   async handleGatewayPayload(payload: any): Promise<void> {
     if (!payload || typeof payload !== 'object') return;

@@ -3,7 +3,7 @@ name: code-edit
 version: 2.0.0
 description: Analyze, patch, refactor, and safely modify source code files with minimal side effects.
 tools: [file, editor, shell]
-tags: [edit, patch, refactor, fix, bug, code, 수정, 편집, 패치, 코드, 리팩토링, 버그]
+tags: [edit, patch, refactor, fix, bug, code, modify]
 ---
 
 # Code Edit & Safe Patching Skill

@@ -6,7 +6,7 @@ import path from 'path';
 import pathGuard from '../../guards/path-guard.js';
 
 /**
- * 프로젝트 루트 외부 접근(Path Traversal)을 차단하고 안전한 절대 경로를 반환합니다.
+ * Blocks access outside the project root (Path Traversal) and returns a safe absolute path.
  */
 export function assertSafePath(targetPath: string): string {
   return pathGuard.assertSafePath(targetPath);
@@ -185,7 +185,7 @@ export function moveFileAsync(src: string, dest: string): Promise<{ success: boo
 
 /**
  * Recursively search for files and directories matching a pattern or substring within directory.
- * EPERM/EACCES 내성, 디렉터리 검색 지원, 최대 탐색 깊이/파일 수 안전 상한 적용
+ * Resilient to EPERM/EACCES, supports directory search, and enforces max traversal depth/file count limits.
  */
 export function findFilesAsync(pattern?: string, dirPath?: string): Promise<any> {
   return new Promise((resolve, reject) => {
@@ -204,7 +204,7 @@ export function findFilesAsync(pattern?: string, dirPath?: string): Promise<any>
         try {
           entries = fs.readdirSync(currentDir, { withFileTypes: true });
         } catch (_) {
-          // EPERM, EACCES 등 권한 없는 시스템 폴더($RECYCLE.BIN 등)는 안전하게 통과
+          // Safely skip restricted system directories (e.g., $RECYCLE.BIN) with EPERM/EACCES
           return;
         }
 
@@ -221,7 +221,7 @@ export function findFilesAsync(pattern?: string, dirPath?: string): Promise<any>
 
           const full = path.join(currentDir, entry.name);
           const wsRoot = pathGuard.getWorkspaceRoot();
-          // root 외부 디렉터리(예: /external/dir) 검색 시 relative가 ..가 되지 않도록 기본 시작점 기준 상대경로 계산
+          // When searching outside root (e.g. /external/dir), compute relative path from the base start point so it doesn't start with '..'
           const rel = (root === wsRoot ? path.relative(wsRoot, full) : path.relative(root, full)).replace(/\\/g, '/');
           const isDir = entry.isDirectory();
 
@@ -266,8 +266,8 @@ export function findFilesAsync(pattern?: string, dirPath?: string): Promise<any>
 }
 
 /**
- * 디렉토리의 전체 구조와 핵심 파일(README, package.json, 주요 설정 및 소스 등)의 상단 내용을
- * 단 1회 호출로 브리핑합니다. 불필요한 다회 턴 반복 루프(readDir -> 10회 readFile)를 방지합니다.
+ * Briefs the directory's overall structure and top lines of key files (README, package.json, main configs/sources, etc.)
+ * in a single call. Prevents unnecessary multi-turn loops (readDir -> 10x readFile).
  */
 export function inspectDirectoryOverview(
   dirPath?: string,
@@ -314,7 +314,7 @@ export function inspectDirectoryOverview(
         });
       }
 
-      // 주요 파일 우선순위 가중치 부여
+      // Prioritize key files by weight
       const keyPriorities = [
         /^readme(\.md|\.txt)?$/i,
         /^package\.json$/i,
@@ -345,7 +345,7 @@ export function inspectDirectoryOverview(
           const previewContent = lines.slice(0, Math.max(5, previewLines)).join('\n');
           previews.push({
             filePath: fileName,
-            preview: lines.length > previewLines ? `${previewContent}\n... [이하 생략, 총 ${lines.length}줄]` : previewContent,
+            preview: lines.length > previewLines ? `${previewContent}\n... [truncated, ${lines.length} lines total]` : previewContent,
           });
         } catch (_) {}
       }

@@ -68,7 +68,7 @@ async function run() {
       session,
       '/cron add "@daily" "BadRemoteScript" --script "node -v"'
     );
-    assert(blockedRes && blockedRes.output.includes('보안 정책'), 'Slack remote session must block --script');
+    assert(blockedRes && blockedRes.output.includes('Security Policy'), 'Slack remote session must block --script');
 
     // CLI local session with @daily + --deliver local + --tz UTC
     const localSession = { ...session, sessionId: 'cli-local', context: { ...(session.context || {}), gateway: undefined } } as any;
@@ -176,10 +176,10 @@ async function run() {
     const feedbackXml = buildToolFeedbackXml(
       { success: true, skill: 'shell', skillName: 'executeCommandAsync', output: 'v22.0.0' },
       undefined,
-      '수동 실행으로 테스트 해봐'
+      'Run the test manually'
     );
     assert(
-      feedbackXml.includes('<original_user_request>수동 실행으로 테스트 해봐</original_user_request>'),
+      feedbackXml.includes('<original_user_request>Run the test manually</original_user_request>'),
       'HITL feedback XML must anchor the original user request'
     );
 
@@ -265,6 +265,22 @@ async function run() {
       'ProjectOrchestrator non-3D fallback steps must preserve caller profileId'
     );
     console.log('  ✅ 7. Webhook Policy A, HTTP status check & ProjectOrchestrator profileId verified');
+
+    const { AppConfigSchema } = await import('../../src/infra/config/schema.js');
+    const parsedCfg = AppConfigSchema.parse({
+      system: { env: 'production', timezone: 'Asia/Seoul' },
+      paths: { root: tmpDir, data: tmpDir, logs: tmpDir, sessions: tmpDir },
+      gateway: {
+        telegram: { botToken: 'tg-tok', chatId: '123', allowedChatIds: '123,456' },
+        slack: { botToken: 'xoxb-1', appToken: 'xapp-1', channelId: 'C1', allowedChannelIds: 'C1,C2' },
+        discord: { botToken: 'dc-1', channelId: 'D1', allowedChannelIds: 'D1' },
+      },
+    });
+    assert.strictEqual(parsedCfg.gateway.slack.botToken, 'xoxb-1');
+    assert.strictEqual(parsedCfg.gateway.discord.botToken, 'dc-1');
+    assert.strictEqual(parsedCfg.gateway.telegram.allowedChatIds, '123,456');
+    assert.strictEqual(parsedCfg.system.timezone, 'Asia/Seoul');
+    console.log('  ✅ 8. AppConfigSchema preserves Slack/Discord/Telegram gateway fields & timezone');
 
     console.log('\n🎉 [Success] Cron hardening suite passed cleanly!');
   } finally {

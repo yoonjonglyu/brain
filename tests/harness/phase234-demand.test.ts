@@ -51,11 +51,11 @@ async function run() {
       },
     });
     await streamer.start();
-    await streamer.pushStep('파일 탐색 중');
+    await streamer.pushStep('Searching files');
     await streamer.flush();
-    await streamer.finish('✅ 완료되었습니다.');
-    assert(edited.some((e) => e.text.includes('파일 탐색 중')));
-    assert(edited.some((e) => e.text === '✅ 완료되었습니다.'));
+    await streamer.finish('✅ Done.');
+    assert(edited.some((e) => e.text.includes('Searching files')));
+    assert(edited.some((e) => e.text === '✅ Done.'));
 
     const slackAtts = extractAttachmentsFromMessage('slack', {
       files: [{ id: 'F1', name: 'error.log', mimetype: 'text/plain', size: 120, url_private_download: 'https://slack/f1' }],

@@ -15,7 +15,7 @@ export class GuardrailManager {
   }
 
   /**
-   * 가드레일 규칙을 가져옵니다.
+   * Retrieve guardrail rules by name.
    */
   getGuard(name: string): string {
     if (!name || name === 'safety') {
@@ -30,14 +30,14 @@ export class GuardrailManager {
       return '';
     }
     const raw = fs.readFileSync(filePath, 'utf8').trim();
-    // Frontmatter(--- 메타데이터 ---)는 시스템 정의용이므로 본문(Markdown Body)만 프롬프트로 추출
+    // Frontmatter (--- metadata ---) is for system definitions, so extract only the Markdown body for prompts
     const match = raw.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n([\s\S]*)$/);
     return match ? match[1].trim() : raw;
   }
 
   /**
-   * 여러 개의 가드레일을 결합하여 반환합니다.
-   * compactMode=true(상대적으로 작거나 저용량 모델)일 때는 핵심 규칙만 요약해 프롬프트 부하를 줄입니다.
+   * Combine and return multiple guardrails.
+   * When compactMode=true (for relatively small or low-capacity models), summarize core rules to reduce prompt load.
    */
   getGuards(names: string[] = [], compactMode: boolean = false): string {
     const full = names

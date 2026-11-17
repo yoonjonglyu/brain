@@ -49,7 +49,7 @@ function parseAddArgs(restArgs: string[]) {
 
 export const keyHandler: SlashCommandHandler = {
   name: 'key',
-  description: 'API 키 현황 조회 및 간편 등록 (/key [provider|no] [apiKey])',
+  description: 'View API key status and register keys (/key [provider|no] [apiKey])',
   category: 'model',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const provider = args[0];
@@ -69,12 +69,12 @@ export const keyHandler: SlashCommandHandler = {
     if (!provider) {
       const rows = providers.map((p) => {
         const val = process.env[p.env];
-        const status = val ? `✅ 등록됨 (${val.slice(0, 4)}...${val.slice(-3)})` : '❌ 미등록';
+        const status = val ? `✅ Configured (${val.slice(0, 4)}...${val.slice(-3)})` : '❌ Not set';
         return `[${p.no}] ${p.name.padEnd(14)} (${p.env.padEnd(20)}): ${status}`;
       }).join('\n');
 
       return {
-        output: `=== 🔑 API 키 현황 및 간편 등록 (API Key Status & Setup) ===\n${rows}\n\n` +
+        output: `=== 🔑 API Key Status & Setup ===\n${rows}\n\n` +
           `👉 Registration: /key <number|provider> <API_KEY>\n` +
           `Example: /key 1 AIzaSy... (Register Gemini)\n` +
           `Example: /key 3 sk-or-... (Register OpenRouter)`,
@@ -92,11 +92,11 @@ export const keyHandler: SlashCommandHandler = {
     try {
       const res = config.setApiKey(provider, keyVal);
       return {
-        output: `✅ [API Key 저장 완료 / API Key Saved] Key for provider '${res.provider}' saved to .env (${res.envKey})!`,
+        output: `✅ [API Key Saved] Key for provider '${res.provider}' saved to .env (${res.envKey})!`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     } catch (err: any) {
-      return { output: `❌ API 키 설정 실패: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      return { output: `❌ Failed to set API key: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
     }
   },
 };
@@ -104,7 +104,7 @@ export const keyHandler: SlashCommandHandler = {
 export const modelHandler: SlashCommandHandler = {
   name: 'model',
   aliases: ['preset'],
-  description: 'AI 모델 목록 조회, 즉시 변경 및 3단계 파이프라인 관리',
+  description: 'List AI models, switch models immediately, and manage the 3-stage pipeline',
   category: 'model',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const rawCmd = (ctx.rawInput.trim().split(/\s+/)[0] || '').toLowerCase();
@@ -126,23 +126,23 @@ export const modelHandler: SlashCommandHandler = {
 
     if (!sub || sub === 'list') {
       const listText = allModelIds.map((m, idx) => {
-        const isAct = m === active ? ' ⭐ [현재 활성]' : '';
-        const isDef = m === defaultId ? ' [기본]' : '';
+        const isAct = m === active ? ' ⭐ [Active]' : '';
+        const isDef = m === defaultId ? ' [Default]' : '';
         const meta = (modelManager.modelSettings as any)[m];
         const ep = meta?.endpoint ? `[${meta.endpoint}]` : '[custom]';
         return `[${idx + 1}] ${m.padEnd(28)} ${ep.padEnd(12)} (Ctx: ${meta?.contextWindow || 32768})${isDef}${isAct}`;
       }).join('\n');
       return {
-        output: `=== 🤖 AI 모델 목록 (번호로 즉시 변경 가능) ===\n${listText}\n\n` +
-          `👉 번호로 간편 변경: /model <번호> (예: /model 2)\n` +
-          `👉 추천 모델 프리셋 추가: /model preset (또는 /setup 1)\n` +
-          `👉 고급 커스텀 수동 등록: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tpm N --timeout MS --no-sys]\n` +
-          `👉 모델 설정/역량 수정: /model set <id> <key> <value> (예: /model set gemma-4-26b capabilities.tpmLimit 20000)`,
+        output: `=== 🤖 AI Model List (Switch quickly by number) ===\n${listText}\n\n` +
+          `👉 Switch by number: /model <number> (e.g., /model 2)\n` +
+          `👉 Add recommended presets: /model preset (or /setup 1)\n` +
+          `👉 Register custom model: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tpm N --timeout MS --no-sys]\n` +
+          `👉 Update model settings/capabilities: /model set <id> <key> <value> (e.g., /model set gemma-4-26b capabilities.tpmLimit 20000)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
-    // 번호로 모델 변경 (예: /model 1, /model 2)
+    // Switch model by number (e.g., /model 1, /model 2)
     if (/^\d+$/.test(sub)) {
       const idx = parseInt(sub, 10) - 1;
       if (idx >= 0 && idx < allModelIds.length) {
@@ -151,9 +151,9 @@ export const modelHandler: SlashCommandHandler = {
         if (!session.context) session.context = {};
         session.context.model = target;
         session.context.activeModel = target;
-        return { output: `✅ 활성 모델이 [${idx + 1}] '${target}'(으)로 변경되었습니다.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `✅ Active model switched to [${idx + 1}] '${target}'.`, stats: { apiCalls: 0, tokens: 0 } };
       } else {
-        return { output: `❌ 유효하지 않은 모델 번호입니다: ${sub} (1..${allModelIds.length} 중 선택)`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `❌ Invalid model number: ${sub} (choose 1..${allModelIds.length})`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -166,11 +166,11 @@ export const modelHandler: SlashCommandHandler = {
         const presetRows = presets.map((p, idx) => `  [${idx + 1}] ${p.name.padEnd(16)}: ${p.desc}`).join('\n');
 
         return {
-          output: `=== 🏗️ 3단계 작업 모델 파이프라인 (3-Stage Model Pipeline: Plan ➡️ Work ➡️ Verify) ===\n` +
+          output: `=== 🏗️ 3-Stage Model Pipeline (Plan ➡️ Work ➡️ Verify) ===\n` +
             `Current Stage Configuration:\n` +
-            `• 📋 [Stage 1] Plan (Planner / 작업설계):   ${stages.planner} (Requirements analysis, milestone planning)\n` +
-            `• 🔨 [Stage 2] Work (Worker / 작업수행):    ${stages.worker}  (Tool calls, file edits, code implementation)\n` +
-            `• 🔍 [Stage 3] Verify (Verifier / 결과검증): ${stages.verifier} (Quality assurance & regression tests)\n\n` +
+            `• 📋 [Stage 1] Plan (Planner):    ${stages.planner} (Requirements analysis, milestone planning)\n` +
+            `• 🔨 [Stage 2] Work (Worker):     ${stages.worker}  (Tool calls, file edits, code implementation)\n` +
+            `• 🔍 [Stage 3] Verify (Verifier): ${stages.verifier} (Quality assurance & regression tests)\n\n` +
             `👉 Apply Pipeline Preset: /model pipeline <1..${presets.length}>\n${presetRows}\n\n` +
             `👉 Configure Individual Roles:\n` +
             `• /model role plan <modelId>\n` +
@@ -188,7 +188,7 @@ export const modelHandler: SlashCommandHandler = {
         session.context.activeModel = newStages.worker;
 
         return {
-          output: `✅ [3단계 파이프라인 적용 완료 / 3-Stage Pipeline Active] '${applied.name}' preset active!\n` +
+          output: `✅ [3-Stage Pipeline Active] '${applied.name}' preset active!\n` +
             `• 📋 Planner  : ${newStages.planner}\n` +
             `• 🔨 Worker   : ${newStages.worker}\n` +
             `• 🔍 Verifier : ${newStages.verifier}`,
@@ -212,7 +212,7 @@ export const modelHandler: SlashCommandHandler = {
       try {
         const res = modelManager.setStageModel(roleTarget, targetModel);
         return {
-          output: `✅ [역할 모델 변경 완료 / Role Model Updated] Role '${res.stage}' assigned model '${res.modelId}'.`,
+          output: `✅ [Role Model Updated] Role '${res.stage}' assigned model '${res.modelId}'.`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
@@ -227,23 +227,23 @@ export const modelHandler: SlashCommandHandler = {
 
       if (!category) {
         return {
-          output: `=== 🎯 작업 특화 모델 설정 (Specialized Task Models) ===\n` +
-            `• 🖼️ 이미지/비전 (image)    : ${spec.image || '(기본 모델)'} (멀티모달 이미지 분석, 스크린샷 판독)\n` +
-            `• 💻 정밀 코딩   (coding)   : ${spec.coding || '(기본 모델)'} (대규모 리팩토링 및 아키텍처 코딩)\n` +
-            `• 🧠 심층 추론   (reasoning): ${spec.reasoning || '(기본 모델)'} (알고리즘, 복잡한 논리/수학 추론)\n` +
-            `• ⚡ 초고속 요약 (fast)     : ${spec.fast || '(기본 모델)'} (경량 응답, 요약, 초고속 처리)\n` +
-            `• 🎨 3D/블렌더   (blender)  : ${spec.blender || '(기본 모델)'} (3D 에셋 생성 및 파이썬 스크립팅)\n\n` +
-            `👉 변경 방법: /model specialize <작업명> <모델ID>\n` +
-            `예시: /model specialize image gemini-2.5-flash\n` +
-            `예시: /model specialize coding claude-3-7-sonnet\n\n` +
-            `💡 평소에는 기본 모델로 가볍게 실행되며, 이미지 질문이나 [image], [coding], [reasoning] 태그 사용 시 해당 특화 모델로 자동 라우팅됩니다.`,
+          output: `=== 🎯 Specialized Task Models ===\n` +
+            `• 🖼️ Vision/Image (image)    : ${spec.image || '(Default Model)'} (Multimodal image & screenshot analysis)\n` +
+            `• 💻 Coding       (coding)   : ${spec.coding || '(Default Model)'} (Large-scale refactoring & architecture coding)\n` +
+            `• 🧠 Reasoning    (reasoning): ${spec.reasoning || '(Default Model)'} (Algorithms, complex logic/math reasoning)\n` +
+            `• ⚡ Fast Summary (fast)     : ${spec.fast || '(Default Model)'} (Lightweight responses, summaries, ultra-fast processing)\n` +
+            `• 🎨 3D/Blender   (blender)  : ${spec.blender || '(Default Model)'} (3D asset generation & Python scripting)\n\n` +
+            `👉 Configure: /model specialize <task> <modelId>\n` +
+            `Example: /model specialize image gemini-2.5-flash\n` +
+            `Example: /model specialize coding claude-3-7-sonnet\n\n` +
+            `💡 Normally runs on the default model, and automatically routes to the specialized model for image queries or [image], [coding], [reasoning] tags.`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
 
       if (!targetModel) {
         return {
-          output: `사용법: /model specialize <image|coding|reasoning|fast|blender> <modelId>\n현재 특화 모델 확인: /model specialize`,
+          output: `Usage: /model specialize <image|coding|reasoning|fast|blender> <modelId>\nCheck current specialized models: /model specialize`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -251,35 +251,35 @@ export const modelHandler: SlashCommandHandler = {
       try {
         const res = modelManager.setSpecializedModel(category, targetModel);
         return {
-          output: `✅ [특화 모델 설정 완료] '${res.category}' 작업에 모델 '${res.modelId}'가 할당되었습니다!`,
+          output: `✅ [Specialized Model Set] Model '${res.modelId}' assigned to '${res.category}' tasks!`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
-        return { output: `❌ 특화 모델 설정 실패: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `❌ Failed to set specialized model: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
     if (sub === 'use') {
       const target = args[1];
-      if (!target) return { output: '사용법: /model use <modelId>', stats: { apiCalls: 0, tokens: 0 } };
+      if (!target) return { output: 'Usage: /model use <modelId>', stats: { apiCalls: 0, tokens: 0 } };
       if (!allModelIds.includes(target)) {
-        return { output: `❌ 등록되지 않은 모델입니다: ${target}\n사용 가능한 모델: [${allModelIds.join(', ')}]`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `❌ Unregistered model: ${target}\nAvailable models: [${allModelIds.join(', ')}]`, stats: { apiCalls: 0, tokens: 0 } };
       }
       modelManager.setActiveModel(target);
       if (!session.context) session.context = {};
       session.context.model = target;
       session.context.activeModel = target;
-      return { output: `✅ 활성 모델이 '${target}'(으)로 변경되었습니다.`, stats: { apiCalls: 0, tokens: 0 } };
+      return { output: `✅ Active model switched to '${target}'.`, stats: { apiCalls: 0, tokens: 0 } };
     }
 
     if (sub === 'default') {
       const target = args[1];
-      if (!target) return { output: `현재 기본 모델: [${defaultId}]\n사용법: /model default <modelId>`, stats: { apiCalls: 0, tokens: 0 } };
+      if (!target) return { output: `Current default model: [${defaultId}]\nUsage: /model default <modelId>`, stats: { apiCalls: 0, tokens: 0 } };
       try {
         modelManager.setDefaultModel(target);
-        return { output: `✅ 시스템 기본 모델이 '${target}'(으)로 영구 변경되었습니다.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `✅ System default model permanently set to '${target}'.`, stats: { apiCalls: 0, tokens: 0 } };
       } catch (err: any) {
-        return { output: `❌ 기본 모델 변경 실패: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `❌ Failed to set default model: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -288,7 +288,7 @@ export const modelHandler: SlashCommandHandler = {
       const [id, endpoint, modelName, ctxWin, fallback] = positionals;
       if (!id || !endpoint || !modelName) {
         return {
-          output: `사용법: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tier N --class compact|standard|flagship --tpm N --timeout MS --retries N --no-sys --local --input-cost N --output-cost N]\n사용 가능한 엔드포인트: [${Object.keys(modelManager.endpoints || {}).join(', ')}]`,
+          output: `Usage: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tier N --class compact|standard|flagship --tpm N --timeout MS --retries N --no-sys --local --input-cost N --output-cost N]\nAvailable endpoints: [${Object.keys(modelManager.endpoints || {}).join(', ')}]`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -304,7 +304,7 @@ export const modelHandler: SlashCommandHandler = {
         });
         const caps = modelManager.getModelCapabilities(id);
         return {
-          output: `✅ 모델 [${id}] 등록 완료 및 영구 저장되었습니다.\n` +
+          output: `✅ Model [${id}] registered and persisted.\n` +
             `• Endpoint: ${added.endpoint}\n` +
             `• ModelName: ${added.modelName}\n` +
             `• ContextWindow: ${added.contextWindow}\n` +
@@ -313,7 +313,7 @@ export const modelHandler: SlashCommandHandler = {
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
-        return { output: `❌ 모델 등록 실패: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `❌ Failed to register model: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -323,11 +323,11 @@ export const modelHandler: SlashCommandHandler = {
       const rawVal = args.slice(3).join(' ');
       if (!target || !key || !rawVal) {
         return {
-          output: `사용법: /model set <modelId> <key> <value>\n` +
-            `예시: /model set gemma-4-26b capabilities.tpmLimit 20000\n` +
-            `      /model set custom-1 capabilities.supportsSystemInstruction false\n` +
-            `      /model set custom-1 pricing.inputPer1M 0.15\n` +
-            `      /model set custom-1 tier 1`,
+          output: `Usage: /model set <modelId> <key> <value>\n` +
+            `Example: /model set gemma-4-26b capabilities.tpmLimit 20000\n` +
+            `         /model set custom-1 capabilities.supportsSystemInstruction false\n` +
+            `         /model set custom-1 pricing.inputPer1M 0.15\n` +
+            `         /model set custom-1 tier 1`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -336,30 +336,30 @@ export const modelHandler: SlashCommandHandler = {
         const res = modelManager.updateModelSettings(target, key, parsedValue);
         const caps = res.capabilities;
         return {
-          output: `✅ 모델 [${res.id}] 설정이 갱신되었습니다: ${key} = ${parsedValue === undefined ? '(unset)' : JSON.stringify(parsedValue)}\n` +
+          output: `✅ Model [${res.id}] settings updated: ${key} = ${parsedValue === undefined ? '(unset)' : JSON.stringify(parsedValue)}\n` +
             `• Resolved Capabilities: class=${caps.capacityClass}, compactPrompt=${caps.compactPromptMode}, sysInstr=${caps.supportsSystemInstruction}, tpm=${caps.tpmLimit ?? 'unlimited'}, timeout=${caps.timeoutMs}ms, retries=${caps.maxRetries}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
-        return { output: `❌ 모델 설정 변경 실패: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `❌ Failed to update model settings: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
     if (sub === 'remove' || sub === 'rm' || sub === 'delete' || sub === 'del') {
       const target = args[1];
-      if (!target) return { output: '사용법: /model remove <modelId>', stats: { apiCalls: 0, tokens: 0 } };
+      if (!target) return { output: 'Usage: /model remove <modelId>', stats: { apiCalls: 0, tokens: 0 } };
       try {
         modelManager.removeModel(target);
-        return { output: `🗑️ 모델 [${target}]가 레지스트리에서 완전히 삭제되었습니다.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `🗑️ Model [${target}] permanently removed from the registry.`, stats: { apiCalls: 0, tokens: 0 } };
       } catch (err: any) {
-        return { output: `❌ 모델 삭제 실패: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `❌ Failed to remove model: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
     if (sub === 'info') {
       const target = args[1] || active;
       const info = modelManager.getModelInfo(target);
-      if (!info) return { output: `❌ 모델 [${target}] 정보를 찾을 수 없습니다.`, stats: { apiCalls: 0, tokens: 0 } };
+      if (!info) return { output: `❌ Model [${target}] not found.`, stats: { apiCalls: 0, tokens: 0 } };
       const caps = modelManager.getModelCapabilities(target);
       return {
         output: `=== Model Info: [${target}] ===\n` +
@@ -375,7 +375,7 @@ export const modelHandler: SlashCommandHandler = {
       };
     }
 
-    // 단축 변경: /model <id>
+    // Quick switch: /model <id>
     const target = args[0];
     if (allModelIds.includes(target)) {
       modelManager.setActiveModel(target);
@@ -383,12 +383,12 @@ export const modelHandler: SlashCommandHandler = {
       session.context.model = target;
       session.context.activeModel = target;
       return {
-        output: `✅ 활성 모델이 '${target}'(으)로 변경되었습니다.`,
+        output: `✅ Active model switched to '${target}'.`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     } else {
       return {
-        output: `❌ 등록되지 않은 모델입니다: ${target}\n사용 가능한 모델: [${allModelIds.join(', ')}]`,
+        output: `❌ Unregistered model: ${target}\nAvailable models: [${allModelIds.join(', ')}]`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -397,7 +397,7 @@ export const modelHandler: SlashCommandHandler = {
 
 export const pipelineHandler: SlashCommandHandler = {
   name: 'pipeline',
-  description: '3단계 협업 파이프라인(Plan ➡️ Work ➡️ Verify) 관리 (/pipeline [1..4])',
+  description: 'Manage 3-stage collaborative pipeline (Plan ➡️ Work ➡️ Verify) (/pipeline [1..4])',
   category: 'model',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     return modelHandler.execute(['pipeline', ...args], ctx);
@@ -406,7 +406,7 @@ export const pipelineHandler: SlashCommandHandler = {
 
 export const specializeHandler: SlashCommandHandler = {
   name: 'specialize',
-  description: '작업 특화 모델(Vision/Coding/Math) 설정 (/specialize [task] [modelId])',
+  description: 'Configure task-specialized models (Vision/Coding/Math) (/specialize [task] [modelId])',
   category: 'model',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     return modelHandler.execute(['specialize', ...args], ctx);

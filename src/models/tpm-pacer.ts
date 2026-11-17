@@ -15,7 +15,7 @@ export class TpmPacer {
     const now = Date.now();
     const list = this._tpmWindow.get(modelId) || [];
     list.push({ time: now, tokens });
-    // 최근 60초 항목만 유지
+    // Keep only entries from the last 60 seconds
     const filtered = list.filter((item) => now - item.time <= 60000);
     this._tpmWindow.set(modelId, filtered);
   }

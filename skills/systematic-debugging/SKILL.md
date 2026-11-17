@@ -3,7 +3,7 @@ name: systematic-debugging
 version: 2.0.0
 description: Four-phase root-cause debugging methodology (reproduce, localize, hypothesize, fix and verify) before modifying code
 tools: [editor, file, shell, web, task]
-tags: [debug, debugging, bug, root-cause, troubleshoot, error, stacktrace, 디버깅, 버그, 에러, 오류, 원인분석]
+tags: [debug, debugging, bug, root-cause, troubleshoot, error, stacktrace, analysis]
 ---
 
 # Systematic Debugging

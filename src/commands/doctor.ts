@@ -15,7 +15,7 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 export const doctorHandler: SlashCommandHandler = {
   name: 'doctor',
   aliases: ['diagnostics'],
-  description: '환경 설정, 런타임 종속성, API 키 및 SQLite 스토리지 상태 진단',
+  description: 'Diagnose environment settings, runtime dependencies, API keys, and SQLite storage status',
   category: 'system',
   async execute(_args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
     const lines: string[] = [];
@@ -24,12 +24,12 @@ export const doctorHandler: SlashCommandHandler = {
     // 1. Runtime & OS
     const nodeVer = process.version;
     const isNodeOk = parseInt(nodeVer.slice(1).split('.')[0], 10) >= 22;
-    lines.push(`• Runtime Environment (런타임 환경):`);
+    lines.push(`• Runtime Environment:`);
     lines.push(`  ${isNodeOk ? '✅' : '❌'} Node.js: ${nodeVer} (Recommended: >= v22.12.0)`);
     lines.push(`  ℹ️ OS/Arch: ${process.platform} (${os.type()} ${os.release()}) / ${process.arch}`);
 
     // 2. Storage & SQLite WAL
-    lines.push(`\n• Storage & Database (스토리지 및 데이터베이스):`);
+    lines.push(`\n• Storage & Database:`);
     let sqliteStatus = '✅ SQLite (better-sqlite3) functional';
     try {
       const testDb = new Database(':memory:');
@@ -57,7 +57,7 @@ export const doctorHandler: SlashCommandHandler = {
     lines.push(`  ${isHomeWritable ? '✅' : '⚠️'} Home directory writable: ${isHomeWritable ? 'OK' : 'Check permissions'}`);
 
     // 3. AI Providers & API Keys
-    lines.push(`\n• AI Providers & API Keys (AI 모델 프로바이더 API 키):`);
+    lines.push(`\n• AI Providers & API Keys:`);
     const geminiKey = process.env.GEMINI_API_KEY || config.get('keys.gemini');
     const openaiKey = process.env.OPENAI_API_KEY || config.get('keys.openai');
     const openrouterKey = process.env.OPENROUTER_API_KEY || config.get('keys.openrouter');
@@ -71,7 +71,7 @@ export const doctorHandler: SlashCommandHandler = {
     const hasAnyKey = !!(geminiKey || openaiKey || openrouterKey || nvidiaKey);
 
     // 4. Model & Pipeline
-    lines.push(`\n• Models & Pipeline (모델 및 파이프라인):`);
+    lines.push(`\n• Models & Pipeline:`);
     const activeModel = modelManager.activeModelId;
     const stages: any = modelManager.getStageModels ? modelManager.getStageModels() : {};
     lines.push(`  🤖 Active Model: ${activeModel}`);
@@ -80,7 +80,7 @@ export const doctorHandler: SlashCommandHandler = {
     }
 
     // 5. Skills & Ecosystem
-    lines.push(`\n• Skills & Profiles (스킬 및 프로파일):`);
+    lines.push(`\n• Skills & Profiles:`);
     const profiles = orchestrator.listProfiles();
     const skills = Object.keys(skillbookManager).filter((k) => k !== 'run' && k !== 'getFunctionMetadata');
     lines.push(`  👤 Available Profiles: ${profiles.length} ([${profiles.map(p => p.profileId).slice(0, 5).join(', ')}...])`);
@@ -95,7 +95,7 @@ export const doctorHandler: SlashCommandHandler = {
     const discordChannelId = process.env.DISCORD_CHANNEL_ID || config.get('gateway.discord.channelId');
 
     if ((botToken && chatId) || slackBotToken || discordBotToken) {
-      lines.push(`\n• 24/7 Messaging Gateways (메시징 게이트웨이):`);
+      lines.push(`\n• 24/7 Messaging Gateways:`);
       if (botToken && chatId) {
         lines.push(`  ✅ Telegram active (Chat ID: ${chatId}, Session: telegram-${chatId})`);
       }
@@ -108,7 +108,7 @@ export const doctorHandler: SlashCommandHandler = {
     }
 
     // Recommendations
-    lines.push(`\n• Diagnostic Summary (진단 요약):`);
+    lines.push(`\n• Diagnostic Summary:`);
     if (!hasAnyKey) {
       lines.push(`  ⚠️ Warning: No AI provider API keys configured.`);
       lines.push(`  👉 Resolution: Run 'brain init' or enter API keys in ~/.brain/.env`);

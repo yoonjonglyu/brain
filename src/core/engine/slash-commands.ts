@@ -7,8 +7,8 @@ import type { Session, EngineResult } from 'types';
 import type { BrainRunner } from './runner.js';
 
 /**
- * 전역 슬래시 커맨드 디스패처
- * OCP/SRP 원칙에 따라 모든 내장 및 플러그인 커맨드는 CommandRegistry를 통해 라우팅됩니다.
+ * Global Slash Command Dispatcher
+ * Following OCP/SRP principles, all built-in and plugin commands are routed through CommandRegistry.
  */
 export async function executeSlashCommand(
   runner: BrainRunner,

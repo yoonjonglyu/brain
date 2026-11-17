@@ -211,19 +211,19 @@ async function runTests() {
   };
 
   const addRes = await runner.handleSlashCommand(mockSession, '/cron add "*/10 * * * *" "Guardrail Test Cron" | echo "running"');
-  assert.ok(addRes?.output.includes('크론잡 등록 완료'));
+  assert.ok(addRes?.output.includes('[Cronjob Scheduled]'));
 
   const pauseRes = await runner.handleSlashCommand(mockSession, '/cron pause Guardrail Test Cron');
-  assert.ok(pauseRes?.output.includes('일시중지 완료'));
+  assert.ok(pauseRes?.output.includes('[Cronjob Paused]'));
 
   const listRes = await runner.handleSlashCommand(mockSession, '/cron list');
   assert.ok(listRes?.output.includes('[⏸️ PAUSED]'));
 
   const resumeRes = await runner.handleSlashCommand(mockSession, '/cron resume Guardrail Test Cron');
-  assert.ok(resumeRes?.output.includes('재개 완료'));
+  assert.ok(resumeRes?.output.includes('[Cronjob Resumed]'));
 
   const cleanRes = await runner.handleSlashCommand(mockSession, '/cron remove Guardrail Test Cron');
-  assert.ok(cleanRes?.output.includes('해제 완료'));
+  assert.ok(cleanRes?.output.includes('[Cronjob Removed]'));
 
   console.log('  ✅ Runner CLI slash commands (/cron pause, /cron resume, /cron list) verified.');
 

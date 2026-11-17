@@ -1,5 +1,5 @@
 // src/core/context/budget/compactor.ts
-// 4단계 점진적 컨텍스트 컴팩션 및 히스토리 롤링 요약 엔진
+// 4-Stage Progressive Context Compaction & History Rolling Summary Engine
 
 import crypto from 'crypto';
 import logger from '../../../infra/log/index.js';
@@ -19,9 +19,9 @@ export interface CompactSessionResult {
   summary: string;
 }
 
-const EMERGENCY_NOTICE_MARKER = '컨텍스트 윈도우 초과로 이전 상세 턴이 긴급 정리되었습니다';
+const EMERGENCY_NOTICE_MARKER = 'Context window exceeded; earlier detailed turns were purged in emergency compaction';
 const EMERGENCY_NOTICE =
-  '[주의: 컨텍스트 윈도우 초과로 이전 상세 턴이 긴급 정리되었습니다. 핵심 목표를 계속 진행합니다.]';
+  '[Notice: Context window exceeded; earlier detailed turns were purged in emergency compaction. Continuing core objective.]';
 
 function extractToolObservationSummary(attrs: string, body: string): string {
   const trimmedBody = (body || '').trim();
@@ -42,7 +42,7 @@ export class BudgetCompactor {
   ) {}
 
   /**
-   * L1: 히스토리 내의 대용량 툴 출력(raw observation)을 요약 및 참조 해시로 오프로드
+   * L1: Offload large raw tool observations in history to summaries and reference hashes
    */
   applyLevel1Offloading(history: ConversationHistoryItem[] = []): void {
     if (!Array.isArray(history)) return;
@@ -71,18 +71,18 @@ export class BudgetCompactor {
   }
 
   /**
-   * L2: 최근 N턴(기본 3턴, 히스토리가 짧을 경우 동적 축소)을 제외한 오래된 턴들을 마이크로 요약으로 병합
+   * L2: Merge older turns (excluding recent N turns; default 3, dynamically reduced for short histories) into micro-summaries
    */
   applyLevel2Summarization(history: ConversationHistoryItem[] = [], session?: Session): void {
     if (!Array.isArray(history) || history.length === 0) return;
 
-    // 단일 거대 턴만 존재하는데 예산 초과가 발생한 경우 본문 중간 생략 압축
+    // If only a single giant turn exists when budget is exceeded, elide the middle of its body
     if (history.length === 1) {
       const onlyTurn = history[0];
       if (typeof onlyTurn.output === 'string' && onlyTurn.output.length > 600) {
         onlyTurn.output =
           onlyTurn.output.slice(0, 320) +
-          '\n...[중간 상세 출력 압축됨]...\n' +
+          '\n...[Middle detailed output compacted]...\n' +
           onlyTurn.output.slice(-200);
       }
       return;
@@ -106,7 +106,7 @@ export class BudgetCompactor {
     history.length = 0;
     history.push({
       turn: 'summary-past' as any,
-      input: '[이전 대화 마이크로 요약본]',
+      input: '[Previous conversation micro-summary]',
       output: `<turn_summary count="${olderTurns.length}">${oldSummary}</turn_summary>`,
     });
     history.push(...recentTurns);
@@ -118,7 +118,7 @@ export class BudgetCompactor {
   }
 
   /**
-   * L2 비동기: 최근 N턴을 제외한 오래된 턴들을 LLM을 통해 밀도 높은 시맨틱 요약본으로 압축
+   * L2 Async: Condense older turns (excluding recent N turns) into dense semantic summaries via LLM
    */
   async applyLevel2SummarizationAsync(
     history: ConversationHistoryItem[] = [],
@@ -163,7 +163,7 @@ export class BudgetCompactor {
           history.length = 0;
           history.push({
             turn: 'summary-past' as any,
-            input: '[이전 대화 시맨틱 요약본]',
+            input: '[Previous conversation semantic summary]',
             output: `<turn_summary count="${olderTurns.length}">${cleanSemantic}</turn_summary>`,
           });
           history.push(...recentTurns);
@@ -181,12 +181,12 @@ export class BudgetCompactor {
       logger.debug(`[ContextBudget] Async LLM summarization notice: ${err.message}. Using deterministic fallback.`);
     }
 
-    // 폴백: 결정론적 마이크로 요약
+    // Fallback: deterministic micro-summarization
     this.applyLevel2Summarization(history, session);
   }
 
   /**
-   * L3: Knowledge Cache 내 오래된 findings 항목 LRU 축출
+   * L3: LRU eviction of older findings entries in Knowledge Cache
    */
   applyLevel3CacheEviction(session: any): void {
     if (!session?.context?.cache) return;
@@ -209,7 +209,7 @@ export class BudgetCompactor {
   }
 
   /**
-   * L4: 비상 긴급 압축 — 히스토리 전체 제거, 직전 핵심 맥락 요약 보존 및 중복 알림 방지
+   * L4: Emergency compaction — clear all history, preserve immediate core context summary, and prevent duplicate notices
    */
   applyLevel4Emergency(session: any, options: EnforceBudgetOptions): void {
     if (!session.context) session.context = {};
@@ -242,7 +242,7 @@ export class BudgetCompactor {
   }
 
   /**
-   * 과거 도구 관찰값 자동 시간차 감쇠 (Observation Auto-Decay)
+   * Automatic time-based decay of past tool observations (Observation Auto-Decay)
    */
   autoDecayObservations(history: ConversationHistoryItem[] = []): void {
     if (!Array.isArray(history) || history.length <= 1) return;
@@ -270,7 +270,7 @@ export class BudgetCompactor {
   }
 
   /**
-   * chat_summary 병합 헬퍼 — 중복 라인 제거 및 최대 길이(750자) 상한 유지
+   * chat_summary merge helper — deduplicate lines and enforce max length cap (750 chars)
    */
   mergeIntoChatSummary(session: any, newSnippet: string): void {
     if (!session?.context || !newSnippet) return;
@@ -295,7 +295,7 @@ export class BudgetCompactor {
   }
 
   /**
-   * 세션 히스토리 슬라이딩 윈도우 자동 롤링 압축 (CLI, Telegram, Web, Runner 공통)
+   * Automatic sliding-window rolling compaction for session history (shared across CLI, Telegram, Web, Runner)
    */
   compactSessionHistory(session: any, windowSize: number = 4, maxStoredTurns: number = 24): void {
     if (!session || !Array.isArray(session.history)) return;
@@ -311,7 +311,7 @@ export class BudgetCompactor {
         if (!h || h.turn === ('summary-past' as any)) continue;
         const inSnip = String(h.input || '').replace(/\s+/g, ' ').trim().slice(0, 60);
         const outSnip = String(h.output || '')
-          .replace(/<tool_observation[^>]*>[\s\S]*?<\/tool_observation>/gi, '[도구실행]')
+          .replace(/<tool_observation[^>]*>[\s\S]*?<\/tool_observation>/gi, '[ToolRun]')
           .replace(/\s+/g, ' ')
           .trim()
           .slice(0, 100);
@@ -326,7 +326,7 @@ export class BudgetCompactor {
   }
 
   /**
-   * 명시적 세션 컨텍스트 압축 (/compact 명령어 및 에이전트 자율 압축용)
+   * Explicit session context compaction (for /compact command and autonomous agent compaction)
    */
   async compactSessionAsync(
     session: any,
@@ -380,7 +380,7 @@ export class BudgetCompactor {
       const turnDigestLines = olderTurns.map((t: any) => {
         const inSnip = String(t.input || '').replace(/\s+/g, ' ').trim().slice(0, 70);
         const outSnip = String(t.output || '')
-          .replace(/<tool_observation[^>]*>[\s\S]*?<\/tool_observation>/gi, '[도구실행]')
+          .replace(/<tool_observation[^>]*>[\s\S]*?<\/tool_observation>/gi, '[ToolRun]')
           .replace(/\s+/g, ' ')
           .trim()
           .slice(0, 110);
@@ -388,8 +388,8 @@ export class BudgetCompactor {
       });
 
       const combinedRaw = [
-        existingSummary ? `[기존 요약]\n${existingSummary}` : '',
-        turnDigestLines.length > 0 ? `[압축 대상 대화 (${olderTurns.length}턴)]\n${turnDigestLines.join('\n')}` : '',
+        existingSummary ? `[Existing Summary]\n${existingSummary}` : '',
+        turnDigestLines.length > 0 ? `[Turns to Compact (${olderTurns.length} turns)]\n${turnDigestLines.join('\n')}` : '',
       ]
         .filter(Boolean)
         .join('\n\n');
@@ -402,13 +402,13 @@ export class BudgetCompactor {
           typeof (modelManager as any).generate === 'function'
         ) {
           const focusHint = options.focusInstruction
-            ? `\n특별 보존 지침: ${options.focusInstruction}`
+            ? `\nSpecial preservation instruction: ${options.focusInstruction}`
             : '';
-          const prompt = `다음 이전 대화 기록과 요약을 핵심 결정사항, 사용자 선호, 진행 중인 작업 상태를 중심으로 5줄 이내의 고밀도 한국어 요약본으로 압축하세요.${focusHint}\n\n${combinedRaw.slice(0, 3500)}`;
+          const prompt = `Compress the following past conversation history and summary into a dense, concise summary of at most 5 lines focusing on key decisions, user preferences, and ongoing task state.${focusHint}\n\n${combinedRaw.slice(0, 3500)}`;
           const compactTimeoutMs = (configManager as any)?.get ? (configManager as any).get('budget.summaryTimeoutMs', 3000) : 3000;
           const res = await withTimeoutOrReject(
             modelManager.generate(prompt, {
-              system: '당신은 컨텍스트 압축 전문가입니다. 불필요한 인사와 중복을 제거하고 핵심 사실만 간결하게 요약하세요.',
+              system: 'You are a context compaction specialist. Remove unnecessary greetings and redundancy, and summarize only the core facts concisely.',
               modelOverride: options.modelId || session.context?.model,
             }),
             compactTimeoutMs,
@@ -428,7 +428,7 @@ export class BudgetCompactor {
         const mergedLines = [
           ...(existingSummary
             ? existingSummary
-                .replace(/\[주의: 컨텍스트 윈도우 초과로[^\]]+\]/g, '')
+                .replace(/\[Notice: Context window exceeded;[^\]]+\]/g, '')
                 .split('\n')
                 .map((l) => l.trim())
                 .filter(Boolean)
@@ -462,7 +462,7 @@ export class BudgetCompactor {
   }
 
   /**
-   * Level 3 압축 시 <long_term_memory> XML이 태그나 엔티티 중간에서 절단되지 않도록 안전하게 줄 단위로 축소합니다.
+   * Safely shrinks <long_term_memory> XML line-by-line during Level 3 compaction so it does not split mid-tag or mid-entity.
    */
   truncateLongTermMemoryXml(xml: string, maxChars: number = 800): string {
     if (!xml || xml.length <= maxChars) return xml;
@@ -495,7 +495,7 @@ export class BudgetCompactor {
 
     if (keptLines.length === 0 && lines.length > 0) {
       let safeSlice = lines[0].slice(0, budget);
-      // XML 엔티티(&amp; 등)나 미완성 태그('<') 중간 절단 방지
+      // Prevent splitting mid-XML entity (&amp;, etc.) or incomplete tag ('<')
       safeSlice = safeSlice.replace(/&[a-zA-Z0-9#]*$/, '').replace(/<[^>]*$/, '');
       keptLines.push(safeSlice);
     }

@@ -62,7 +62,7 @@ export function getModelMetadataProvider(): ModelCostMetadataProvider | null {
   return _modelMetadataProvider;
 }
 
-// 레지스트리 pricing 메타데이터가 없는 미등록/독립 테스트 모델용 기본 휴리스틱 단가 (USD per 1M tokens)
+// Default heuristic pricing (USD per 1M tokens) for unregistered or standalone test models without registry pricing metadata
 const FALLBACK_PRICING_PER_1M: Array<{ match: RegExp; input: number; output: number }> = [
   { match: /ollama|local|llama|qwen|mistral|gemma.*local/i, input: 0, output: 0 },
   { match: /:free$/i, input: 0, output: 0 },
@@ -275,7 +275,7 @@ export class CostLedger {
       }
     }
 
-    // 환경변수 오버라이드 지원
+    // Support environment variable overrides
     const envDaily = Number(process.env.BRAIN_DAILY_BUDGET_USD);
     if (Number.isFinite(envDaily) && envDaily > 0) dailyLimitUsd = envDaily;
     const envMonthly = Number(process.env.BRAIN_MONTHLY_BUDGET_USD);

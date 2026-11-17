@@ -69,7 +69,7 @@ export class CheckpointManager {
         fs.mkdirSync(this.metaDir, { recursive: true });
       }
 
-      // 섀도우 베어 Git 저장소 초기화 (프로젝트 .git을 오염시키지 않음)
+      // Initialize shadow bare Git repository (does not pollute project .git)
       const headFile = path.join(this.storeDir, 'HEAD');
       if (!fs.existsSync(headFile)) {
         try {
@@ -89,7 +89,7 @@ export class CheckpointManager {
   }
 
   /**
-   * 프로젝트 경로로부터 고유 식별 해시 생성
+   * Generate a unique identification hash from the project path
    */
   public getProjectHash(workspaceRoot: string): string {
     const resolved = path.resolve(workspaceRoot).toLowerCase().replace(/\\/g, '/');
@@ -116,7 +116,7 @@ export class CheckpointManager {
   }
 
   /**
-   * 파일 변경 전 무손실 섀도우 스냅샷 생성
+   * Create a lossless shadow snapshot before file modifications
    */
   public async createCheckpoint(
     workspaceRoot: string,
@@ -132,15 +132,15 @@ export class CheckpointManager {
 
       if (!fs.existsSync(cwd)) return null;
 
-      // 1. 현재 작업 폴더의 모든 변경사항을 섀도우 인덱스에 스테이징
+      // 1. Stage all changes in the current working directory to the shadow index
       await execFileAsync('git', ['add', '-A'], { cwd, env: gitEnv, windowsHide: true });
 
-      // 2. 트리 오브젝트 작성
+      // 2. Write tree object
       const { stdout: treeOut } = await execFileAsync('git', ['write-tree'], { cwd, env: gitEnv, windowsHide: true });
       const treeHash = treeOut.trim();
       if (!treeHash) return null;
 
-      // 3. 커밋 생성 (부모 커밋 연결 처리)
+      // 3. Create commit (link parent commit)
       const refName = `refs/checkpoints/${projectHash}`;
       let parentArgs: string[] = [];
       try {
@@ -150,7 +150,7 @@ export class CheckpointManager {
           parentArgs = ['-p', parentHash];
         }
       } catch {
-        // 첫 번째 체크포인트인 경우 부모 없음
+        // No parent if this is the first checkpoint
       }
 
       const commitMsg = `[checkpoint] ${sessionId} turn #${turnIndex} - ${description}`;
@@ -161,7 +161,7 @@ export class CheckpointManager {
       );
       const commitHash = commitOut.trim();
 
-      // 4. 레퍼런스 업데이트
+      // 4. Update reference
       await execFileAsync('git', ['update-ref', refName, commitHash], { cwd, env: gitEnv, windowsHide: true });
 
       const checkpoint: Checkpoint = {
@@ -175,7 +175,7 @@ export class CheckpointManager {
         workspaceRoot: cwd,
       };
 
-      // 5. 메타데이터 저장
+      // 5. Save metadata
       const projMetaDir = path.join(this.metaDir, projectHash);
       if (!fs.existsSync(projMetaDir)) {
         fs.mkdirSync(projMetaDir, { recursive: true });
@@ -191,7 +191,7 @@ export class CheckpointManager {
   }
 
   /**
-   * 해당 워크스페이스의 저장된 체크포인트 목록 조회
+   * List saved checkpoints for the given workspace
    */
   public listCheckpoints(workspaceRoot: string): Checkpoint[] {
     try {
@@ -216,7 +216,7 @@ export class CheckpointManager {
   }
 
   /**
-   * 특정 체크포인트 식별자 또는 턴 번호로 체크포인트 탐색
+   * Find a checkpoint by specific checkpoint ID or turn number
    */
   public getCheckpoint(workspaceRoot: string, checkpointIdOrTurn: string | number): Checkpoint | null {
     const list = this.listCheckpoints(workspaceRoot);
@@ -233,7 +233,7 @@ export class CheckpointManager {
   }
 
   /**
-   * 특정 체크포인트 시점과 현재 작업 디렉터리 간의 변경 파일 및 Unified Diff 조회
+   * Retrieve changed files and unified diff between a checkpoint and the current working directory
    */
   public async diffCheckpoint(
     workspaceRoot: string,
@@ -255,7 +255,7 @@ export class CheckpointManager {
       const gitEnv = this._getGitEnv(workspaceRoot, projectHash);
       const cwd = path.resolve(workspaceRoot);
 
-      // 현재 작업 트리를 섀도우 인덱스에 갱신 후 체크포인트 커밋과 비교
+      // Update shadow index with current worktree and diff against the checkpoint commit
       await execFileAsync('git', ['add', '-A'], { cwd, env: gitEnv, windowsHide: true });
       const { stdout: statOut } = await execFileAsync(
         'git',
@@ -298,7 +298,7 @@ export class CheckpointManager {
   }
 
   /**
-   * 작업 디렉터리를 특정 체크포인트 상태로 100% 무손실 롤백
+   * Losslessly roll back the working directory to a specific checkpoint state
    */
   public async rollback(
     workspaceRoot: string,
@@ -314,7 +314,7 @@ export class CheckpointManager {
       const gitEnv = this._getGitEnv(workspaceRoot, projectHash);
       const cwd = path.resolve(workspaceRoot);
 
-      // 섀도우 트리를 워크스페이스에 안전하게 체크아웃/동기화
+      // Safely check out / sync shadow tree to workspace
       await execFileAsync(
         'git',
         ['read-tree', '-u', '--reset', checkpoint.commitHash],
@@ -330,7 +330,7 @@ export class CheckpointManager {
   }
 
   /**
-   * 오래된 체크포인트 정리
+   * Prune old checkpoints
    */
   public pruneCheckpoints(workspaceRoot: string, keepCount: number = 20): void {
     const list = this.listCheckpoints(workspaceRoot);

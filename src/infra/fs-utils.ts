@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 
 /**
- * 디렉터리가 존재하지 않을 경우 재귀적으로 생성합니다.
+ * Recursively create directory if it does not exist.
  */
 export function ensureDir(dirPath: string): string {
   if (!fs.existsSync(dirPath)) {
@@ -13,7 +13,7 @@ export function ensureDir(dirPath: string): string {
 }
 
 /**
- * 안전하게 JSON 문자열을 파싱합니다 (실패 시 fallback 반환).
+ * Safely parse a JSON string (returns fallback on failure).
  */
 export function safeJsonParse<T = any>(text: string | null | undefined, fallback: T | null = null): T | null {
   if (!text || typeof text !== 'string') return fallback;
@@ -25,7 +25,7 @@ export function safeJsonParse<T = any>(text: string | null | undefined, fallback
 }
 
 /**
- * 파일을 읽어 JSON 객체로 파싱합니다 (파일 부재 또는 오류 시 fallback 반환).
+ * Read a file and parse it as a JSON object (returns fallback if missing or on error).
  */
 export function readJson<T = any>(filePath: string, fallback: T | null = null): T | null {
   try {
@@ -38,7 +38,7 @@ export function readJson<T = any>(filePath: string, fallback: T | null = null): 
 }
 
 /**
- * 임시 파일을 거쳐 파일에 원자적(Atomic)으로 JSON을 기록합니다 (쓰기 중 손상 방지).
+ * Atomically write JSON via a temporary file (prevents corruption during writes).
  */
 export function writeJsonAtomic(filePath: string, data: any, spaces: number = 2): boolean {
   try {
@@ -46,7 +46,7 @@ export function writeJsonAtomic(filePath: string, data: any, spaces: number = 2)
     const tempPath = `${filePath}.tmp.${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     fs.writeFileSync(tempPath, JSON.stringify(data, null, spaces), 'utf8');
 
-    // Windows에서 파일 덮어쓰기 보장을 위해 기존 파일 제거 후 이동
+    // Remove existing file before rename on Windows to guarantee overwrite
     if (process.platform === 'win32' && fs.existsSync(filePath)) {
       try {
         fs.unlinkSync(filePath);
@@ -60,7 +60,7 @@ export function writeJsonAtomic(filePath: string, data: any, spaces: number = 2)
 }
 
 /**
- * 객체를 안전하게 깊은 복사합니다.
+ * Safely deep-clone an object.
  */
 export function cloneDeep<T = any>(obj: T): T {
   if (obj === undefined || obj === null) return obj;

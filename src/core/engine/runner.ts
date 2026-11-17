@@ -1,6 +1,6 @@
 // src/core/engine/runner.ts
-// Brain Harness — 애플리케이션 초기화 + run() 진입점
-// 슬래시 커맨드 처리기는 slash-commands.ts로 모듈화되었습니다.
+// Brain Harness — Application Initialization + run() Entry Point
+// Slash command handler has been modularized into slash-commands.ts.
 
 import PATHS from '../../infra/paths.js';
 import config from '../../infra/config/index.js';
@@ -34,16 +34,16 @@ export class BrainRunner {
     return BrainRunner.instance;
   }
   /**
-   * 하네스를 구성하는 모든 모듈러 시스템의 라이프사이클을 초기화합니다.
-   * @returns {Promise<Object>} 초기화된 세션 객체
+   * Initializes the lifecycle of all modular systems comprising the harness.
+   * @returns {Promise<Object>} Initialized session object
    */
   async initialize(): Promise<Session> {
     try {
-      // 1. 로거 초기화
+      // 1. Initialize logger
       const logDir = config.get('paths.logs');
       logger.init(logDir);
 
-      // 2. 세션 로드 + 컨텍스트 정규화 (레거시 마이그레이션 및 프로파일 바인딩)
+      // 2. Load session + normalize context (legacy migration and profile binding)
       stateManager.setStateDir(PATHS.sessions);
       const session = stateManager.loadSession(config.get('default.session'));
       contextManager.normalize(session);
@@ -53,13 +53,13 @@ export class BrainRunner {
       }
       stateManager.saveSession(session);
 
-      // 3. 모델 매니저 초기화
+      // 3. Initialize model manager
       await modelManager.init();
       const activeModel = session.context.model || config.get('default.model');
       modelManager.setActiveModel(activeModel);
       logger.info('[Runner] Model manager initialized.', { activeModel } as any);
 
-      // 4. 스킬북 확인
+      // 4. Inspect skillbook
       const skills = typeof skillbookManager.listSkills === 'function'
         ? skillbookManager.listSkills().map((s: any) => s.name)
         : Object.keys(skillbookManager).filter((k) => !['run', 'register', 'unregister', 'getFunctionMetadata', 'listSkills'].includes(k));
@@ -94,8 +94,8 @@ export class BrainRunner {
   }
 
   /**
-   * 사용자 입력을 에이전트 엔진에 전달하고 결과를 반환합니다.
-   * 반환 형태: { output: string, stats: Object, interrupted?: boolean }
+   * Passes user input to the agent engine and returns the result.
+   * Return shape: { output: string, stats: Object, interrupted?: boolean }
    */
   async run(
     session: Session,
@@ -103,21 +103,21 @@ export class BrainRunner {
     history: ConversationHistoryItem[] = [],
     onProgress: ProgressCallback | null = null
   ): Promise<EngineResult> {
-    // 0. 사용자 입력 가드레일 사전 검사
+    // 0. Pre-check user input guardrails
     const inputCheck: any = outputInterceptor.interceptInput(userInput);
     if (!inputCheck.isValid) {
       logger.warn(`[Runner] Input Guardrail breached: ${inputCheck.reason}`);
       return {
-        output: `⚠️ 보안 가드레일 위반: ${inputCheck.reason}`,
+        output: `⚠️ Security Guardrail Violation: ${inputCheck.reason}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
-    // 1. 슬래시 커맨드 및 인라인 플래그 전역 파싱 (CLI, Web, API 공통 처리)
+    // 1. Global parsing of slash commands and inline flags (shared across CLI, Web, API)
     const parsedInput = FlagParser.parse(userInput);
 
     if (parsedInput.command) {
-      // /plan <작업 내용> 키워드 직접 실행인 경우 플랜 파이프라인으로 직행
+      // Direct /plan <task> execution goes straight to the plan pipeline
       if (parsedInput.command === '/plan' && parsedInput.args.length > 1) {
         const firstArg = parsedInput.args[1].toLowerCase();
         const isToggle = ['on', 'off', 'enable', 'disable', 'status'].includes(firstArg);
@@ -139,12 +139,12 @@ export class BrainRunner {
       }
     }
 
-    // 2. 프로파일 보장
+    // 2. Ensure profile
     if (!session.profile || !session.profile.profileId) {
       orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
     }
 
-    // 3. 슬라이딩 윈도우 히스토리 롤링 요약 및 과거 도구 관찰값 감쇠 (CLI, Telegram, Web, Worker 공통)
+    // 3. Sliding-window history rolling summary & past tool observation decay (shared across CLI, Telegram, Web, Worker)
     const activeWindow = resolveHistoryLimit(session.profile);
     if (Array.isArray(history) && history.length > 1) {
       budgetManager.autoDecayObservations(history);
@@ -163,7 +163,7 @@ export class BrainRunner {
   }
 
   /**
-   * Google Research Harness² Two-Level Recursion (PPC + Experience Reflection) 파이프라인으로 실행합니다.
+   * Executes via Google Research Harness² Two-Level Recursion (PPC + Experience Reflection) pipeline.
    */
   async runRecursive(session: Session, userInput: string, history: ConversationHistoryItem[] = []): Promise<EngineResult> {
     if (!session.profile || !session.profile.profileId) {
@@ -182,7 +182,7 @@ export class BrainRunner {
   }
 
   /**
-   * HITL 인터럽트 작업에 대한 승인/거절 처리 후 세션 재개
+   * Resume session after HITL interrupt approval/rejection handling
    */
   async resume(session: Session, interruptId: string, approved: boolean, feedback: string = ''): Promise<EngineResult> {
     try {
@@ -201,7 +201,7 @@ export class BrainRunner {
       }
       stateManager.saveSession(session);
 
-      // 백그라운드 비서 태스크(assistant-task-*) 세션인 경우 태스크 큐 및 크론 스케줄 동기화
+      // Sync task queue and cron schedule if this is a background assistant task (assistant-task-*) session
       const sessId = session?.sessionId || (session as any)?.id || '';
       if (typeof sessId === 'string' && sessId.startsWith('assistant-')) {
         try {
@@ -226,7 +226,7 @@ export class BrainRunner {
   }
 
   /**
-   * 프로파일 강제 전환
+   * Force switch profile
    */
   switchProfile(session: Session, profileId: string): Session {
     orchestrator.switchProfile(session, profileId);
@@ -235,7 +235,7 @@ export class BrainRunner {
   }
 
   /**
-   * 태스크 완료 후 도구 실행 및 성패 궤적을 분석하여 DomainLibrary에 실증 교훈을 자동 반영 (Google Research Harness² 완전 자율 학습)
+   * Analyzes tool execution and success/failure trajectories after task completion and automatically records empirical lessons in DomainLibrary (Google Research Harness² autonomous learning)
    */
   _autoReflectExperience(taskPrompt: string, result: EngineResult | any, session?: Session): void {
     if (!taskPrompt || !result) return;
@@ -267,7 +267,7 @@ export class BrainRunner {
         Boolean(session?.profile?.isConversational) ||
         session?.profile?.category === 'persona' ||
         isPersonaProfile(session?.profile, profileId);
-      const isGreeting = /^(안녕|반가워|하이|hello|hi|hey|good\s*(morning|afternoon|evening))/i.test(taskPrompt.trim());
+      const isGreeting = /^(\uC548\uB155|\uBC18\uAC00\uC6CC|\uD558\uC774|hello|hi|hey|good\s*(morning|afternoon|evening))/i.test(taskPrompt.trim());
       const isSuccess = !result.error && !result.interrupted;
       const isTestSession =
         process.env.NODE_ENV === 'test' ||
@@ -275,7 +275,7 @@ export class BrainRunner {
         session?.metadata?.isTest === true ||
         (session?.id && (session.id.startsWith('test-') || session.id.includes('test_')));
 
-      // 1. Google Research Harness² 기술 교훈 라이브러리 반영 (순수 기술 작업/도구 실행 시에만)
+      // 1. Reflect into Google Research Harness² technical lesson library (only for technical tasks / tool executions)
       if (!((isConversational || isGreeting) && toolCalls.length === 0)) {
         domainLibrary.reflect({
           taskPrompt,
@@ -331,11 +331,11 @@ export class BrainRunner {
         }
       }
 
-      // 4. Hermes 자가 기억 넛지 (Autonomous Preference & Rule Persistence):
-      // 사용자가 명시적인 규칙/선호("기억해", "앞으로 ~해줘", "항상 ~지켜줘")를 지시했으나 memory 도구 호출 없이 응답한 경우 자동 영구 기록
+      // 4. Hermes Self-Memory Nudge (Autonomous Preference & Rule Persistence):
+      // Automatically persists explicit user rules/preferences if the model responded without calling the memory tool
       if (session && !isTestSession && !isConversational && isSuccess) {
         const usedMemoryTool = toolCalls.some((tc: any) => tc.tool === 'memory');
-        const prefRulePattern = /(?:기억해\s*줘|기억해\s*두|꼭\s*기억해|앞으로는?\s+항상|항상\s+.*(?:해\s*줘|지켜\s*줘|사용해\s*줘)|remember\s+(?:that|to)\b|always\s+use\b)/i;
+        const prefRulePattern = /(?:\uAE30\uC5B5\uD574\s*\uC918|\uAE30\uC5B5\uD574\s*\uB450|\uAF2D\s*\uAE30\uC5B5\uD574|\uC55E\uC73C\uB85C\uB294?\s+\uD56D\uC0C1|\uD56D\uC0C1\s+.*(?:\uD574\s*\uC918|\uC9C0\uCF1C\s*\uC918|\uC0AC\uC6A9\uD574\s*\uC918)|remember\s+(?:that|to)\b|always\s+use\b)/i;
         if (!usedMemoryTool && prefRulePattern.test(taskPrompt) && taskPrompt.length <= 300) {
           longTermMemory.appendEntry('User Preferences & Guidelines', taskPrompt.trim());
           logger.info(`[Runner] Hermes Auto-Memory Nudge persisted user rule: "${taskPrompt.trim().slice(0, 80)}"`);
@@ -347,21 +347,21 @@ export class BrainRunner {
   }
 
   /**
-   * 등록된 프로파일 목록 반환
+   * Returns list of registered profiles
    */
   listProfiles() {
     return orchestrator.listProfiles();
   }
 
   /**
-   * 전역 슬래시 커맨드 처리 (slash-commands.ts 모듈로 위임)
+   * Global slash command handler (delegated to slash-commands.ts module)
    */
   async handleSlashCommand(session: Session, input: string): Promise<EngineResult | null> {
     return executeSlashCommand(this, session, input);
   }
 
   /**
-   * 전체 스킬북 카탈로그 반환
+   * Returns full skillbook catalog
    */
   listSkills() {
     return skillbookManager.listSkills ? skillbookManager.listSkills() : [];

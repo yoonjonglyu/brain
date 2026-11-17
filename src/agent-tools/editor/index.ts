@@ -12,7 +12,7 @@ import artifactManager from '../../core/memory/artifact-manager.js';
 import { resolvePythonCommand, validateScriptContent, buildScriptCommand } from '../../core/sandbox/drivers/host-jail-driver.js';
 
 /**
- * 1. 워크스페이스 내 정밀 grep 코드 검색
+ * 1. Precision grep code search within workspace
  */
 export async function grepSearchAsync(
   query: string,
@@ -89,7 +89,7 @@ export async function grepSearchAsync(
 }
 
 /**
- * 2. 정밀 및 퍼지 코드 블록 치환 (Hermes Precision & Fuzzy Search & Replace)
+ * 2. Precision and fuzzy code block replacement (Hermes Precision & Fuzzy Search & Replace)
  */
 export async function replaceInFileAsync(
   filePath: string,
@@ -112,7 +112,7 @@ export async function replaceInFileAsync(
   let patchedNorm: string | null = null;
   let matchType = 'exact';
 
-  // 1) 라인 범위 앵커 옵션 (startLine, endLine) 지정 시
+  // 1) When line range anchor options (startLine, endLine) are specified
   if (options.startLine !== undefined && options.endLine !== undefined) {
     const lines = normOriginal.split('\n');
     const startIdx = Math.max(0, options.startLine - 1);
@@ -127,13 +127,13 @@ export async function replaceInFileAsync(
     }
   }
 
-  // 2) 일반 Exact 매칭
+  // 2) Standard exact match
   if (!patchedNorm && normOriginal.includes(normTarget)) {
     patchedNorm = normOriginal.replace(normTarget, normReplacement);
     matchType = 'exact';
   }
 
-  // 3) Trim / Indent-Fuzzy 매칭 (인덴트 차이 포용)
+  // 3) Trim / Indent-Fuzzy match (tolerates indentation differences)
   if (!patchedNorm) {
     const origLines = normOriginal.split('\n');
     const targetLines = normTarget.trim().split('\n').map((l) => l.trim());
@@ -148,7 +148,7 @@ export async function replaceInFileAsync(
           }
         }
         if (matched) {
-          // 일치하는 원본 인덱스 구간 치환
+          // Replace the matching original index range
           origLines.splice(i, targetLines.length, normReplacement);
           patchedNorm = origLines.join('\n');
           matchType = 'fuzzy_indent_anchor';
@@ -158,7 +158,7 @@ export async function replaceInFileAsync(
     }
   }
 
-  // 4) 매칭 실패 시 Rich Error Diagnostics 생성
+  // 4) Generate rich error diagnostics when matching fails
   if (!patchedNorm) {
     const origLines = normOriginal.split('\n');
     const firstTargetLine = normTarget.trim().split('\n')[0].trim();
@@ -184,11 +184,11 @@ export async function replaceInFileAsync(
     };
   }
 
-  // 원래 줄바꿈 형식으로 복원하여 저장
+  // Restore original line ending format and save
   const finalContent = isCrlf ? patchedNorm.replace(/\n/g, '\r\n') : patchedNorm;
   fs.writeFileSync(fullPath, finalContent, 'utf8');
 
-  // 사후 문법 무결성 검증 (Syntax Check)
+  // Post-edit syntax integrity check (Syntax Check)
   let syntaxCheck: { valid: boolean; error?: string } = { valid: true };
   const ext = path.extname(fullPath).toLowerCase();
   if (ext === '.js' || ext === '.mjs' || ext === '.cjs') {
@@ -208,7 +208,7 @@ export async function replaceInFileAsync(
 }
 
 /**
- * 3. 라인 번호 기반 직접 치환 (Hermes Fast Line Patcher)
+ * 3. Direct line-number-based replacement (Hermes Fast Line Patcher)
  */
 export async function replaceLinesAsync(
   filePath: string,
@@ -267,7 +267,7 @@ function verifyPythonSyntax(filePath: string): { valid: boolean; error?: string 
 }
 
 /**
- * 4. 인라인 코드 스니펫 즉시 실행 (REPL Sandbox via SandboxManager)
+ * 4. Immediate inline code snippet execution (REPL Sandbox via SandboxManager)
  */
 export async function executeSnippetAsync(language: string, code: string, timeoutMs: number = 5000): Promise<any> {
   logger.info(`[EditorSkill] Executing ${language} snippet (${code.length} chars, timeout: ${timeoutMs}ms) via SandboxManager`);
@@ -304,7 +304,7 @@ export async function executeSnippetAsync(language: string, code: string, timeou
 }
 
 /**
- * 5. 정적 스크래치 파일 생성 (Antigravity Scratchpad)
+ * 5. Create a static scratch file (Antigravity Scratchpad)
  */
 export async function writeScratchAsync(filename: string, content: string): Promise<any> {
   const fullPath = artifactManager.createScratchFile(filename, content);
@@ -316,7 +316,7 @@ export async function writeScratchAsync(filename: string, content: string): Prom
 }
 
 /**
- * 5-B. 일회성 스크래치 스크립트 생성 및 샌드박스 실행 (Antigravity Scratch Script Workflow)
+ * 5-B. Create and execute a one-off scratch script in sandbox (Antigravity Scratch Script Workflow)
  */
 export async function runScratchScriptAsync(
   filename: string,
@@ -369,7 +369,7 @@ export async function runScratchScriptAsync(
 }
 
 /**
- * 6. 정적 스크래치 파일 정리/삭제
+ * 6. Clean up / delete static scratch files
  */
 export async function cleanScratchAsync(filename: string | null = null): Promise<any> {
   if (filename) {

@@ -178,7 +178,7 @@ export class SlackBotProvider implements GatewayProvider {
   }
 
   /**
-   * Socket Mode 프레임을 파싱해 ACK 응답 후 이벤트/인터랙션을 처리합니다.
+   * Parses Socket Mode frames, sends ACK responses, and dispatches events/interactions.
    */
   async handleSocketFrame(frame: any): Promise<void> {
     if (!frame || typeof frame !== 'object') return;

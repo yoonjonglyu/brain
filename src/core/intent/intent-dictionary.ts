@@ -70,7 +70,7 @@ export class IntentDictionary {
   }
 
   /**
-   * DB에서 메모리 캐시를 로드하고, 테이블이 비어있으면 초기 시드를 주입합니다.
+   * Loads the in-memory cache from DB and seeds initial data if the table is empty.
    */
   public reload(): void {
     this._cache.clear();
@@ -82,7 +82,7 @@ export class IntentDictionary {
   }
 
   /**
-   * 초기 설치 및 첫 구동 시 기본 시드 데이터 삽입
+   * Insert default seed data during initial setup and first run
    */
   private _seedInitialData(): void {
     const insert = this.db.prepare(`
@@ -128,7 +128,7 @@ export class IntentDictionary {
         });
       }
 
-      // 긴 키워드가 우선 매칭되도록 길이 역순 정렬 (e.g. '3d 에셋' > '3d')
+      // Sort by descending keyword length so longer keywords match first (e.g. '3d asset' > '3d')
       for (const [, list] of this._cache.entries()) {
         list.sort((a, b) => b.keyword.length - a.keyword.length);
       }
@@ -138,7 +138,7 @@ export class IntentDictionary {
   }
 
   /**
-   * 0ms 결정론적 사전 조회 (단일 최적 매칭)
+   * 0ms deterministic dictionary lookup (single best match)
    */
   public lookup(category: DictionaryCategory | string, text: string): MatchResult {
     if (!text || typeof text !== 'string') {
@@ -164,7 +164,7 @@ export class IntentDictionary {
   }
 
   /**
-   * 0ms 결정론적 사전 다중 조회 (e.g. 쿼리에 포함된 여러 스킬 도구 탐지)
+   * 0ms deterministic dictionary multi-lookup (e.g., detecting multiple skill tools included in a query)
    */
   public lookupMultiple(category: DictionaryCategory | string, text: string): MultiMatchResult {
     if (!text || typeof text !== 'string') {
@@ -198,8 +198,7 @@ export class IntentDictionary {
   }
 
   /**
-   * 신규 키워드 학습 또는 기존 Key-Value의 변형(Variant/Synonym) 업데이트
-   * 사용자 요구사항 반영: 생소한 키워드가 기존 target_key의 변형 수준이면 기존 매칭을 업데이트!
+   * Learn a new keyword or update a variant/synonym of an existing key-value pair
    */
   public learnOrUpdate(
     category: DictionaryCategory | string,
@@ -224,7 +223,7 @@ export class IntentDictionary {
       VALUES (?, ?, ?, ?, ?, ?)
     `).run(category, cleanKey, cleanKw, confidence, source, now);
 
-    // 인메모리 캐시 갱신
+    // Refresh in-memory cache
     if (!this._cache.has(category)) {
       this._cache.set(category, []);
     }
@@ -261,7 +260,7 @@ export class IntentDictionary {
   }
 
   /**
-   * 해당 카테고리에 등록된 모든 targetKey 목록 반환
+   * Returns all targetKeys registered in the given category
    */
   public listKeys(category: DictionaryCategory | string): string[] {
     const entries = this._cache.get(category) || [];
@@ -269,7 +268,7 @@ export class IntentDictionary {
   }
 
   /**
-   * 특정 targetKey에 매핑된 모든 키워드 목록 반환
+   * Returns all keywords mapped to a specific targetKey
    */
   public getKeywordsForKey(category: DictionaryCategory | string, targetKey: string): string[] {
     const entries = this._cache.get(category) || [];

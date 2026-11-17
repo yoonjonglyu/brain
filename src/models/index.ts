@@ -224,7 +224,7 @@ export class ModelManager {
   }
 
   /**
-   * 등록된 모델의 설정(capabilities, pricing, tier, contextWindow 등)을 동적으로 갱신하고 즉시 반영
+   * Dynamically update registered model settings (capabilities, pricing, tier, contextWindow, etc.) and apply immediately
    */
   updateModelSettings(id: string, patchOrKey: Record<string, any> | string, value?: any) {
     const targetId = this.modelSettings[id] ? id : this.normalizeModelId(id);
@@ -333,7 +333,7 @@ export class ModelManager {
       throw new Error(`Preset '${presetIndexOrId}' not found. Available presets: [1..${presets.length}]`);
     }
 
-    // 이미 등록되어 있지 않다면 등록
+    // Register if not already registered
     if (!this.models.has(target.id)) {
       this.addModel(target.id, {
         endpoint: target.endpoint,
@@ -421,7 +421,7 @@ export class ModelManager {
       }
     }
 
-    // Worker 모델을 활성 기본 모델로도 동기화
+    // Sync Worker model to active default model as well
     if (target.stages.worker && this.models.has(target.stages.worker)) {
       this.setActiveModel(target.stages.worker);
     }
@@ -525,7 +525,7 @@ export class ModelManager {
   }
 
   /**
-   * 60초 슬라이딩 윈도우 기반 TPM(Tokens Per Minute) 소모량 추적 및 선제적 한도 초과 판정
+   * Track TPM (Tokens Per Minute) consumption over a 60-second sliding window and proactively detect quota exceedance
    */
   isTpmQuotaExceeded(modelId: string, estimatedNewTokens: number = 2000): boolean {
     const tpmLimit = this.getModelCapabilities(modelId).tpmLimit || 0;
@@ -570,7 +570,7 @@ export class ModelManager {
       tokens = res.metrics?.tokens || res.tokens || null;
     }
 
-    // 토큰 메트릭 정규화 (모델 제공 토큰 또는 정확한 토큰 추정치 산출)
+    // Normalize token metrics (use model-provided counts or compute accurate estimates)
     const { default: budgetManager } = await import('../core/context/budget.js');
     const promptTokens = (tokens && tokens.prompt) ? tokens.prompt : budgetManager.estimateTokens(prompt + (options?.system || ''));
     const completionTokens = (tokens && tokens.completion) ? tokens.completion : budgetManager.estimateTokens(text);
@@ -582,7 +582,7 @@ export class ModelManager {
       total: totalTokens,
     };
 
-    // TPM 트래커 및 비용 원장(CostLedger)에 실제 소모 토큰 반영
+    // Record actual consumed tokens in TPM tracker and CostLedger
     this.recordTpmUsage(modelId, promptTokens);
     costLedger.recordUsage({
       modelId,
@@ -596,7 +596,7 @@ export class ModelManager {
   }
 
   /**
-   * 모델 실행 및 다단 장애 복구망(Multi-Hop Fallback Mesh) 가동
+   * Execute model with Multi-Hop Fallback Mesh resilience
    */
   async generate(prompt: string, options: any = { system: '', config: {}, modelOverride: null }) {
     const candidateChain = this._prepareExecution(prompt, options);
@@ -624,7 +624,7 @@ export class ModelManager {
   }
 
   /**
-   * 실시간 스트리밍 생성 (Multi-Hop Fallback 지원)
+   * Real-time streaming generation (with Multi-Hop Fallback support)
    */
   async generateStream(prompt: string, options: any = { system: '', config: {}, modelOverride: null, signal: null }, onChunk: any = null) {
     const candidateChain = this._prepareExecution(prompt, options);
@@ -687,7 +687,7 @@ export class ModelManager {
   }
 
   /**
-   * 로컬 Ollama 엔드포인트 자동 탐지 (http://127.0.0.1:11434/api/tags)
+   * Auto-discover local Ollama endpoint models (http://127.0.0.1:11434/api/tags)
    */
   async discoverLocalOllamaModels(baseUrl: string = 'http://127.0.0.1:11434'): Promise<string[]> {
     const controller = new AbortController();

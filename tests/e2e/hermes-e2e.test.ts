@@ -45,7 +45,7 @@ function fetchJson(url: string, options: any = {}): Promise<any> {
   });
 }
 
-// E2E Fast Provider: 외부 무료 티어 429 쿼터에 영향받지 않는 초고속 결정론적 에이전트 프로바이더
+// E2E Fast Provider: Ultra-fast deterministic agent provider unaffected by external free-tier 429 quotas
 class FastE2EProvider {
   async generateStream(prompt: any, options: any = {}, onChunk: any = null) {
     const text = await this.generate(prompt, options);
@@ -66,7 +66,7 @@ class FastE2EProvider {
 async function runE2ETests() {
   console.log('🧪 [E2E Test Suite] Starting Full Real Execution E2E Verification...\n');
 
-  // E2E 고속 프로바이더 등록 (외부 API 한도 초과 429 시에도 테스트 즉각 보증)
+  // Register E2E fast provider (ensures instant test execution even when external API hits 429 rate limits)
   modelManager.registerModel('mock-fast-e2e', new FastE2EProvider(), { fallback: null });
   modelManager.setActiveModel('mock-fast-e2e');
   modelManager.stages = {
@@ -95,7 +95,7 @@ async function runE2ETests() {
     // ══════════════════════════════════════════════════════════════════════════
     console.log('📝 [E2E Phase 1] Hermes Precision & Fuzzy Patching + REPL Execution...');
 
-    // 1-A: 초기 버그 코드 생성 (CRLF 줄바꿈)
+    // 1-A: Create initial buggy code (CRLF line endings)
     const buggyCode = [
       '// Calculator Module',
       'function add(a, b) {',
@@ -111,7 +111,7 @@ async function runE2ETests() {
     ].join('\r\n');
     fs.writeFileSync(targetCodeFile, buggyCode, 'utf8');
 
-    // 1-B: Hermes Fuzzy Indent & LF vs CRLF Patcher로 버그 픽스 수행
+    // 1-B: Fix bug using Hermes Fuzzy Indent & LF vs CRLF Patcher
     const patchTarget = '  // BUG: logic returns addition instead of multiplication\n  return a + b;';
     const patchReplacement = '    // FIXED: correct multiplication\n    return a * b;';
 
@@ -121,7 +121,7 @@ async function runE2ETests() {
     assert.strictEqual(patchResult.matchType, 'fuzzy_indent_anchor');
     console.log('    ✅ Step 1: Buggy code patched cleanly with fuzzy indent anchor and verified by node -c');
 
-    // 1-C: REPL 스니펫 실행으로 실제 런타임 결과 검증
+    // 1-C: Verify actual runtime output via REPL snippet execution
     const testSnippet = `
       import { add, multiply } from './${relPath.replace(/\\/g, '/')}';
       const sum = add(3, 7);
@@ -135,7 +135,7 @@ async function runE2ETests() {
     assert.strictEqual(parsedOutput.product, 21, 'multiply(3, 7) must equal 21');
     console.log(`    ✅ Step 2: In-memory REPL test verified: sum=10, product=21`);
 
-    // 1-D: 의도적 실패 및 Self-Correction Hint 피드백 루프 검증
+    // 1-D: Verify intentional failure and Self-Correction Hint feedback loop
     const failedPatch = await editorSkill.replaceInFileAsync(
       relPath,
       'nonExistentCodeSnippet()',
@@ -170,8 +170,8 @@ async function runE2ETests() {
 
     assistant.runner = runner;
     const task = assistant.enqueueTask({
-      title: 'E2E 계산기 검증 브리핑',
-      prompt: '안녕! 계산기 모듈 검증이 완료되었다고 한 줄로 브리핑해줘.',
+      title: 'E2E Calculator Verification Briefing',
+      prompt: 'Hello! Give a one-line briefing that calculator module verification is complete.',
       priority: 'high',
       profileId: 'chat',
       metadata: { notes: 'Automated E2E pipeline run' },
@@ -180,7 +180,7 @@ async function runE2ETests() {
     assert.strictEqual(task.status, 'pending');
     console.log(`    ✅ Step 1: Assistant task [${task.id}] enqueued`);
 
-    // 백그라운드 워커 1회 사이클 실행
+    // Run 1 cycle of background worker
     const execRes = await assistant.executeTask(task);
     if (task.metadata.interrupted) {
       console.log(`    🛡️ Step 2-A: Tier 4 HITL Security Interrupt triggered & verified!`);
@@ -188,7 +188,7 @@ async function runE2ETests() {
       const session = stateManager.loadSession(sessionId);
       assert(session.interrupted, 'Session must have interrupted state stored');
 
-      // HITL 인간 승인 재개(Resume) 테스트
+      // HITL human approval resume test
       const resumeRes = await runner.resume(session, session.interrupted.interruptId, true, 'Approved for E2E');
       assert(resumeRes && resumeRes.output, 'Resume execution must produce output');
       task.status = 'completed';
@@ -200,7 +200,7 @@ async function runE2ETests() {
       console.log(`    ✅ Step 2: Task executed autonomously to completion`);
     }
 
-    // 태스크 삭제 생명주기 검증
+    // Verify task deletion lifecycle
     const deleteRes = assistant.deleteTask(task.id);
     assert(deleteRes && deleteRes.id === task.id, 'Task must be deleted and returned');
     console.log(`    ✅ Step 3: Task deleted cleanly from storage`);
@@ -234,7 +234,7 @@ async function runE2ETests() {
       });
       assert.strictEqual(chatRes.status, 200);
       assert.strictEqual(chatRes.data.isCommand, true);
-      assert(chatRes.data.output.includes('Skill') || chatRes.data.output.includes('스킬'));
+      assert(chatRes.data.output.includes('Skill'));
       console.log('    ✅ Step 2: REST /v1/sessions/:id/chat slash command verified');
 
       // 3-C: Real Model Interactive Chat Request (Using configured model)
@@ -242,7 +242,7 @@ async function runE2ETests() {
       const modelChatRes = await fetchJson(`http://localhost:${E2E_PORT}/v1/sessions/e2e-session/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: { message: '[model:mock-fast-e2e] 계산기 모듈 E2E 테스트 성공 메시지를 한 줄로 출력해줘' },
+        body: { message: '[model:mock-fast-e2e] Print a one-line E2E calculator test success message' },
       });
       assert.strictEqual(modelChatRes.status, 200);
       assert(modelChatRes.data.output && modelChatRes.data.output.length > 0, 'Model must return non-empty output');

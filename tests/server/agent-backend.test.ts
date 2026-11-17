@@ -328,12 +328,12 @@ async function run() {
     // 5.4 CLI /env slash commands
     const cliHandlers = (await import('../../src/cli/cli-handlers.js')).default;
     const envListOut = await cliHandlers.handleCommand('/env list', {});
-    assert(envListOut.message.includes('Brain .env 환경변수 통합 현황'));
+    assert(envListOut.message.includes('Brain .env Environment Variables'));
     const envSetOut = await cliHandlers.handleCommand('/env set CLI_TEST_VAR cli_val_99', {});
     assert(envSetOut.message.includes('CLI_TEST_VAR'));
     assert.strictEqual(process.env.CLI_TEST_VAR, 'cli_val_99');
     const envUnsetOut = await cliHandlers.handleCommand('/env unset CLI_TEST_VAR', {});
-    assert(envUnsetOut.message.includes('제거되었습니다'));
+    assert(envUnsetOut.message.includes('removed from .env and runtime'));
     assert.strictEqual(process.env.CLI_TEST_VAR, undefined);
 
     console.log('   ✅ .env Setup & Onboarding Procedure (Web & CLI) passed');

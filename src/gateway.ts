@@ -1,6 +1,6 @@
 // src/gateway.ts
 // Brain Harness Gateway — Enterprise v2.0 Daemon Entrypoint
-// 통합 하네스(core/runner) 및 HITL 승인 브로커 연동 (Telegram, Slack, Discord, IPC)
+// Integrated Harness (core/runner) & HITL Approval Broker (Telegram, Slack, Discord, IPC)
 
 import path from 'path';
 import fs from 'fs';
@@ -49,12 +49,12 @@ export function loadGatewaySession(
 export async function main(): Promise<void> {
   console.log('🚀 [Gateway Runner] Starting Brain Harness Gateway Daemon (v2.0)...');
 
-  // 1. 하네스 런타임 초기화 및 24/7 비서 백그라운드 워커 기동
+  // 1. Initialize harness runtime and start 24/7 assistant background worker
   await runner.initialize();
   assistant.startWorker(runner);
   console.log('[Gateway Runner] Harness Runtime & Models initialized. 24/7 Assistant Worker running.');
 
-  // 2. 선택적 설정값 안전 추출 유틸
+  // 2. Helper to safely extract optional config values
   const getConfig = (key: string, defaultValue: any = undefined): any => {
     try {
       return config.get(key) ?? defaultValue;
@@ -91,12 +91,12 @@ export async function main(): Promise<void> {
     apiKey: getConfig('harness.apiKey'),
   });
 
-  // 3. 활성화된 메시징 프로바이더(Telegram / Slack / Discord) 이벤트 핸들러 바인딩
+  // 3. Bind event handlers for active messaging providers (Telegram / Slack / Discord)
   if (gateway.hasAnyMessagingProvider()) {
     await gateway.registerAllHandlers();
     gateway.registerShutdown();
 
-    // HITL 인터럽트 의사결정 콜백 핸들러 (멱등성 보장)
+    // HITL interrupt decision callback handler (idempotent)
     const processedInterrupts = new Map<string, { approved: boolean; userName: string; at: number }>();
 
     gateway.setHitlHandler(
@@ -120,7 +120,7 @@ export async function main(): Promise<void> {
           decision: approved ? 'approved' : 'rejected',
         });
 
-        // 멱등성 가드: 이미 처리된 인터럽트인지 확인 (중복 클릭 및 레이스 컨디션 차단)
+        // Idempotency guard: check if this interrupt was already processed (prevent duplicate clicks & race conditions)
         const existing = processedInterrupts.get(interruptId);
         if (existing) {
           console.log(
@@ -134,7 +134,7 @@ export async function main(): Promise<void> {
           return { success: true, duplicate: true };
         }
 
-        // 1. 해당 인터럽트 ID를 보유한 게이트웨이 세션 우선 탐색, 없으면 전체 세션 탐색
+        // 1. Search the gateway session holding this interrupt ID first, then search all sessions
         let targetSession = stateManager.loadSession(resolveGatewaySessionId(platform, targetId));
         if (targetSession.interrupted?.interruptId !== interruptId) {
           const found = stateManager.findSessionByInterruptId(interruptId);
@@ -168,7 +168,7 @@ export async function main(): Promise<void> {
             `${platform} user @${userName} marked action as ${approved ? 'Approved' : 'Rejected'}`,
           );
 
-          // 2. 백그라운드 비서 태스크(assistant-task-*) 세션인 경우 runner.resume() 내부에서 syncHitlDecision()으로 동기화됨
+          // 2. For background assistant task (assistant-task-*) sessions, synced via syncHitlDecision() inside runner.resume()
           if (targetSession.sessionId.startsWith('assistant-')) {
             const taskId = targetSession.sessionId.replace(/^assistant-/, '');
             const syncedTask = assistant.getTask(taskId);
@@ -179,7 +179,7 @@ export async function main(): Promise<void> {
             }
           }
 
-          // 재개된 실행 중 또 다른 Tier 4 HITL 인터럽트가 발생한 경우 새 승인 버튼 발송
+          // Send new approval buttons if another Tier 4 HITL interrupt occurs during resumed execution
           if (approved && resumeResult.interrupted && resumeResult.interruptId) {
             const nextHitlMsg = buildHitlPromptMessage(
               resumeResult.output || '',
@@ -208,9 +208,9 @@ export async function main(): Promise<void> {
       }
     );
 
-    // 멀티 게이트웨이 메시지 스트림 감시 및 세션 격리 디스패치
+    // Watch multi-gateway message streams and dispatch with session isolation
     gateway.watchMessage(
-      // [일반 추론 요청 핸들러 — 게이트웨이 플랫폼+채널별 독립 세션]
+      // [General inference request handler — isolated session per gateway platform+channel]
       async (input: string, msg: any) => {
         const { session, sessionId, platform } = loadGatewaySession(msg, defaultTargets);
         const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? '';
@@ -242,7 +242,7 @@ export async function main(): Promise<void> {
           finalInput = `${input}${formatAttachmentPromptContext(resolvedAtts)}`;
         }
 
-        // 슬라이딩 윈도우 히스토리 추출 (프로파일 설정에 따라 최대 윈도우 추출)
+        // Extract sliding window history (extract max window based on profile config)
         const WINDOW_SIZE = resolveHistoryLimit(session.profile);
         const prevHistory = (session.history || [])
           .slice(-WINDOW_SIZE)
@@ -254,7 +254,7 @@ export async function main(): Promise<void> {
 
         return runner.run(session, finalInput, prevHistory);
       },
-      // [슬래시 커맨드 전용 핸들러 — 게이트웨이 플랫폼+채널별 독립 세션]
+      // [Slash command handler — isolated session per gateway platform+channel]
       async (cmdInput: string, msg: any) => {
         const { session, sessionId, platform } = loadGatewaySession(msg, defaultTargets);
         const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? '';
@@ -273,7 +273,7 @@ export async function main(): Promise<void> {
             decision: 'deny',
             detail: 'Insufficient RBAC role for slash command',
           });
-          return `⛔ [RBAC] 권한 부족: 현재 역할(${role})에서는 '${cmdInput.split(/\s+/)[0]}' 명령어를 실행할 수 없습니다.`;
+          return `⛔ [RBAC] Insufficient permissions: Role '${role}' cannot execute the '${cmdInput.split(/\s+/)[0]}' command.`;
         }
 
         auditLogger.log({
@@ -287,20 +287,20 @@ export async function main(): Promise<void> {
           decision: 'allow',
         });
 
-        // 전역 슬래시 커맨드 핸들러 호출 (/model, /profile, /switch, /status, /help 등)
+        // Invoke global slash command handler (/model, /profile, /switch, /status, /help, etc.)
         const slashRes = await runner.handleSlashCommand(session, cmdInput);
         if (slashRes) {
           stateManager.saveSession(session);
           return slashRes.output;
         }
 
-        // 미등록 커맨드 처리 안내
+        // Fallback notice for unregistered commands
         return `❓ Unknown command: ${cmdInput}\nAvailable commands: /profile, /switch, /model, /status, /skills, /goal, /tasks, /task, /briefing, /harness2, /clear, /help`;
       },
     );
   }
 
-  // 4. 로컬 IPC 서버 실행 (Windows Named Pipe / Unix Socket)
+  // 4. Start local IPC server (Windows Named Pipe / Unix Socket)
   gateway.startIpcServer();
 
   const enabledPlatforms = gateway.getEnabledPlatforms();
@@ -332,7 +332,7 @@ export async function main(): Promise<void> {
   };
   writeHeartbeat();
 
-  // 5. 프로세스 유지 및 안전 종료 핸들러
+  // 5. Keep-alive and graceful shutdown handlers
   const cleanupResources = async () => {
     try {
       assistant.stopWorker();
@@ -359,7 +359,7 @@ export async function main(): Promise<void> {
       process.on('SIGTERM', () => shutdown('SIGTERM'));
       process.on('SIGINT', () => shutdown('SIGINT'));
 
-      // 2초 주기 파일 기반 제어 신호(control.json) 감시 (Windows Service LocalSystem 비관리자 리로드 호환)
+      // Poll file-based control signals (control.json) every 2s (compatible with non-admin Windows Service LocalSystem reload)
       setInterval(async () => {
         try {
           if (fs.existsSync(controlFile)) {
@@ -372,7 +372,7 @@ export async function main(): Promise<void> {
         } catch (_) {}
       }, 2000).unref();
 
-      // 5분 주기 헬스체크 로그 및 하트비트 갱신
+      // Health check log & heartbeat update every 5 minutes
       setInterval(async () => {
         try {
           writeHeartbeat();

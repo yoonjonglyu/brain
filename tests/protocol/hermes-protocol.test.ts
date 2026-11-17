@@ -221,7 +221,7 @@ Step 1: Replace line 10 in config.
   console.log('\n🔎 6. Testing Hermes Cross-Session History Search & Dynamic Tool Routing...');
   const histSession: any = stateManager.loadSession('telegram-hermes-recall');
   histSession.history = [
-    { turn: 1, input: '우리의 배포 서버 포트는 4567번이야', output: '네, 배포 서버 포트 4567번을 확인했습니다.' },
+    { turn: 1, input: 'Our deployment server port is 4567', output: 'Confirmed deployment server port 4567.' },
   ];
   stateManager.saveSessionSync(histSession);
 
@@ -231,14 +231,14 @@ Step 1: Replace line 10 in config.
   assert.strictEqual(histSearch.matches[0].sessionId, 'telegram-hermes-recall');
   stateManager.deleteSession('telegram-hermes-recall');
 
-  const cronRoute = contextRouter.route('매일 아침 9시에 서버 상태 크론잡 예약해줘', histSession);
+  const cronRoute = contextRouter.route('schedule a daily 9am server status cronjob', histSession);
   assert(cronRoute.activeSkills.includes('cron'), 'Cron query must dynamically mount cron skill');
   assert(cronRoute.activeSkills.includes('task'), 'Cron query must dynamically mount complementary task skill');
 
-  const skillRoute = contextRouter.route('방금 수행한 배포 절차를 새로운 스킬로 저장해줘', histSession);
+  const skillRoute = contextRouter.route('save the deployment workflow we just ran as a new skill', histSession);
   assert(skillRoute.activeSkills.includes('skill'), 'Skill creation query must dynamically mount skill tool');
 
-  const tgPrompt = promptBook.compose('developer', 'code-edit', ['agent'], '매일 아침 9시 브리핑 예약해줘', {
+  const tgPrompt = promptBook.compose('developer', 'code-edit', ['agent'], 'schedule a daily 9am briefing', {
     session: { sessionId: 'telegram-8091068428' },
   });
   assert(tgPrompt.system.includes('channel="telegram"'), 'Telegram session must inject channel="telegram"');

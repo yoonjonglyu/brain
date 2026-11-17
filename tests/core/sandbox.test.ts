@@ -148,12 +148,12 @@ async function runTests() {
 
   // Cloud configuration via /sandbox cloud
   const cloudRes: any = await sandboxHandler.execute(['cloud', 'https://mock.microvm.run/exec', 'mock-key-1234', 'custom'], {} as any);
-  assert.ok(cloudRes.output.includes('Cloud MicroVM 설정 완료'), 'Cloud config command must succeed');
+  assert.ok(cloudRes.output.includes('Cloud MicroVM Configured'), 'Cloud config command must succeed');
   assert.ok(cloudRes.output.includes('https://mock.microvm.run/exec'), 'Cloud config must record endpoint');
 
   // Switch driver via /sandbox driver
   const driverRes: any = await sandboxHandler.execute(['driver', 'cloud'], {} as any);
-  assert.ok(driverRes.output.includes("활성 샌드박스 드라이버가 'cloud'(으)로 변경되었습니다"), 'Driver switch must succeed');
+  assert.ok(driverRes.output.includes("Active sandbox driver switched to 'cloud'"), 'Driver switch must succeed');
 
   // Restore driver to host-jail
   await sandboxHandler.execute(['driver', 'host-jail'], {} as any);

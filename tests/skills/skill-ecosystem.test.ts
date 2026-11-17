@@ -1,5 +1,5 @@
 // tests/skills/skill-ecosystem.test.ts
-// Antigravity & Claude Code 호환 표준 Skill 생태계 및 프롬프트 JIT 조립 통합 테스트
+// Antigravity & Claude Code compatible standard Skill ecosystem and JIT prompt assembly integration tests
 
 import assert from 'assert';
 import skillLoader from '../../src/core/skills/skill-loader.js';
@@ -10,7 +10,7 @@ import budget from '../../src/core/context/budget.js';
 async function runTests() {
   console.log('🧪 [Test Suite] Starting Skill Ecosystem & JIT Prompt Assembly Verification...\n');
 
-  // ── 1. SkillLoader 탐색 및 파싱 검증 ─────────────────────────────────────
+  // ── 1. SkillLoader Discovery & Parsing Verification ────────────────────────
   console.log('▶ 1. Testing SkillLoader Discovery & YAML Frontmatter Parsing...');
   {
     const skills = skillLoader.listSkills();
@@ -30,52 +30,52 @@ async function runTests() {
     console.log('  ✅ SkillLoader discovery and YAML parsing verified');
   }
 
-  // ── 2. 자연어 질의 기반 JIT 스킬 매칭 검증 ──────────────────────────────
+  // ── 2. Natural-Language Query JIT Skill Matching Verification ──────────────
   console.log('\n▶ 2. Testing JIT Skill Matching from Natural Queries...');
   {
-    const match1 = skillLoader.matchSkill('브랜치 생성하고 커밋 로그 확인해줘');
+    const match1 = skillLoader.matchSkill('Create a git branch and check the commit log');
     assert.ok(match1, 'Git query must match a skill');
     assert.strictEqual(match1.name, 'git-workflow');
 
-    const match2 = skillLoader.matchSkill('포트 8080 열려있는지 시스템 상태 진단해줘');
+    const match2 = skillLoader.matchSkill('Run system diagnostics to check if port 8080 is open');
     assert.ok(match2, 'System query must match system-diagnostics');
     assert.strictEqual(match2.name, 'system-diagnostics');
 
-    const match3 = skillLoader.matchSkill('[plan] 인증 시스템 전면 재설계');
+    const match3 = skillLoader.matchSkill('[plan] Redesign authentication system from scratch');
     assert.ok(match3, 'Plan request must match task-planner');
     assert.strictEqual(match3.name, 'task-planner');
 
     console.log('  ✅ JIT skill natural query matching verified');
   }
 
-  // ── 3. 명시적 스킬 태그 지정 검증 ─────────────────────────────────────────
+  // ── 3. Explicit Skill Tag Routing Verification ─────────────────────────────
   console.log('\n▶ 3. Testing Explicit Skill Tag Routing [skill:name]...');
   {
-    const explicit = skillLoader.matchSkill('[skill:code-review] 이 함수 보안 검토해줘');
+    const explicit = skillLoader.matchSkill('[skill:code-review] Please review this function for security');
     assert.ok(explicit, 'Explicit skill tag should be recognized');
     assert.strictEqual(explicit.name, 'code-review');
 
-    const routePlan = contextRouter.route('[skill:code-review] 이 함수 보안 검토해줘', {});
+    const routePlan = contextRouter.route('[skill:code-review] Please review this function for security', {});
     assert.strictEqual(routePlan.activeSkill?.name, 'code-review');
     console.log('  ✅ Explicit skill tag routing verified');
   }
 
-  // ── 4. 프롬프트 아키텍처 내 JIT 스킬 결합 검증 ───────────────────────────
+  // ── 4. JIT Skill Assembly within Prompt Architecture Verification ──────────
   console.log('\n▶ 4. Testing Zero-Turn JIT Skill Assembly in PromptBook...');
   {
-    const rendered = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'git 커밋 메시지 작성해줘', {});
+    const rendered = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'Write a git commit message', {});
 
-    // 시스템 프롬프트 검증
+    // Verify system prompt
     assert.ok(rendered.system.includes('<active_skill name="git-workflow"'), 'System prompt must include <active_skill>');
     assert.ok(rendered.system.includes('<workflow_instructions>'), 'Must include <workflow_instructions>');
     assert.ok(rendered.system.includes('Conventional Commits'), 'Must inject SKILL.md instruction body');
 
-    // 비활성 스킬 생태계 카탈로그 검증
+    // Verify inactive skills catalog
     assert.ok(rendered.system.includes('<available_skills_catalog>'), 'Must include <available_skills_catalog>');
     assert.ok(rendered.system.includes('<skill name="code-edit"'), 'Catalog must list inactive skills');
     assert.ok(!rendered.system.includes('<skill name="git-workflow"'), 'Catalog must NOT duplicate the active skill');
 
-    // 토큰 버짓 검증
+    // Verify token budget
     const tokenCount = budget.estimateTokens(rendered.system + rendered.user);
     console.log(`     • Assembled Prompt Tokens: ${tokenCount} (Soft-Budget: 3,500)`);
     assert.ok(tokenCount < 3500, 'Assembled prompt must remain within Soft-Budget');
@@ -83,14 +83,14 @@ async function runTests() {
     console.log('  ✅ Zero-Turn JIT skill assembly and catalog injection verified');
   }
 
-  // ── 5. 레거시 템플릿 하위 호환성 폴백 검증 ───────────────────────────────
+  // ── 5. Legacy Template Backward-Compatibility Fallback Verification ──────────
   console.log('\n▶ 5. Testing Backward Compatibility with Legacy Templates...');
   {
-    // 스킬 매칭이 없는 임의의 템플릿 요청 시 레거시 template으로 정상 폴백
-    const renderedFallback = promptBook.compose('coder', 'custom-template', ['safety', 'agent'], '임의의 사용자 질의', {
+    // Fall back cleanly to legacy template when no skill matches an arbitrary template request
+    const renderedFallback = promptBook.compose('coder', 'custom-template', ['safety', 'agent'], 'Arbitrary user query', {
       contextPlan: {
         tier: 1,
-        activeSkill: null, // 스킬 없음
+        activeSkill: null, // No skill matched
         includeTemplate: true,
         activeSkills: ['file'],
       } as any,
@@ -101,7 +101,7 @@ async function runTests() {
     console.log('  ✅ Legacy template fallback compatibility verified');
   }
 
-  // ── 6. 전체 SKILL.md 스키마 및 도구 정합성 전수 검사 ──────────────────────
+  // ── 6. Exhaustive SKILL.md Schema & Tool Alignment Audit ───────────────────
   console.log('\n▶ 6. Validating All Registered SKILL.md Manifests & Brain Tool Alignment...');
   {
     const VALID_TOOLS = new Set([

@@ -14,8 +14,8 @@ export type CharacterMood =
   | string;
 
 export interface RelationshipTier {
-  level: number;        // 1(낯선 사이) -> 2(친근한 사이) -> 3(신뢰하는 파트너) -> 4(특별한 유대)
-  title: string;        // e.g., "서먹한 사이", "친근한 단골", "신뢰하는 동반자", "둘도 없는 유대"
+  level: number;        // 1(Strangers) -> 2(Friendly) -> 3(Trusted Partner) -> 4(Special Bond)
+  title: string;        // e.g., "Distant Acquaintance", "Friendly Regular", "Trusted Companion", "Irreplaceable Bond"
 }
 
 export interface RelationalState {

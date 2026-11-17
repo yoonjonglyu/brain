@@ -3,7 +3,7 @@ name: grounded-citations
 version: 2.0.0
 description: Source-grounded research and citation ledger workflow to verify claims and prevent fabricated URLs or quotes
 tools: [web, file, shell]
-tags: [citations, research, sources, bibliography, verification, 출처, 인용, 레퍼런스, 검증]
+tags: [citations, research, sources, bibliography, verification, references]
 ---
 
 # Grounded Citations

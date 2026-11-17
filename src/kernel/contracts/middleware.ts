@@ -19,7 +19,7 @@ export type MiddlewareAction =
 
 export interface ToolMiddleware {
   name: string;
-  order: number; // 낮은 숫자가 먼저 실행 (예: 10: redirect, 20: hitl, 30: execution)
+  order: number; // Lower numbers execute first (e.g., 10: redirect, 20: hitl, 30: execution)
   beforeExecute?(ctx: ToolCallContext): Promise<MiddlewareAction | null | void>;
   afterExecute?(ctx: ToolCallContext, result: any): Promise<any>;
 }

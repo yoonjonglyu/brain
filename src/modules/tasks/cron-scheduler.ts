@@ -20,7 +20,7 @@ export class CronScheduler {
   constructor(private context: CronSchedulerContext) {}
 
   /**
-   * 절전 모드 복귀 또는 서버 재시작 시 놓친 크론잡 스케줄 복구 (Hermes catch_up_occurrences 패턴)
+   * Recover missed cron schedules on wake from sleep or server restart (Hermes catch_up_occurrences pattern)
    */
   rescheduleMissedCrons(): void {
     const now = new Date();
@@ -28,7 +28,7 @@ export class CronScheduler {
     for (const task of cronTasks) {
       if (task.status === 'pending') {
         const scheduledTime = new Date(task.scheduledAt);
-        // 예정 시각이 과거 10분 이상 지난 경우 (절전 또는 다운타임으로 놓친 경우)
+        // When scheduled time is more than 10 minutes in the past (missed due to sleep or downtime)
         if (scheduledTime.getTime() < now.getTime() - 10 * 60 * 1000) {
           const policy = task.catchUpPolicy || task.metadata?.catchUpPolicy || 'skip';
           if (policy === 'skip') {
@@ -49,7 +49,7 @@ export class CronScheduler {
   }
 
   /**
-   * 정기 크론잡(Cronjob) 등록 (Hermes 호환 스케줄러)
+   * Register a recurring cronjob (Hermes-compatible scheduler)
    */
   scheduleCron({
     name,
@@ -64,7 +64,7 @@ export class CronScheduler {
     timezone,
     metadata = {},
   }: ScheduleCronOptions): AssistantTask {
-    // Lifecycle Guard 검증
+    // Lifecycle Guard validation
     validateLifecycleSafety(prompt, `cron prompt "${name}"`);
     if (script) validateLifecycleSafety(script, `cron script "${name}"`);
 
@@ -77,7 +77,7 @@ export class CronScheduler {
     const effectiveName = (name || '').trim() || `[Cron] ${schedule}`;
     const workspaceRoot = metadata?.workspaceRoot || process.cwd();
 
-    // 이미 동일한 이름의 크론잡이 존재하는 경우 업데이트 (중복 등록 방지)
+    // Update existing cronjob if one with the same name already exists (prevent duplicate registration)
     const existing = this.context.store.findActiveCronByName(effectiveName);
     if (existing) {
       existing.title = effectiveName;
@@ -136,14 +136,14 @@ export class CronScheduler {
   }
 
   /**
-   * 등록된 모든 활성 크론잡 목록 조회
+   * List all registered active cronjobs
    */
   listCronJobs(): AssistantTask[] {
     return this.context.store.listCronJobs();
   }
 
   /**
-   * 크론잡 제거/해제
+   * Remove/unregister a cronjob
    */
   removeCronJob(idOrName: string): AssistantTask | null {
     const task = this.listCronJobs().find(
@@ -154,7 +154,7 @@ export class CronScheduler {
   }
 
   /**
-   * 크론잡 일시중지 (Circuit Breaker 또는 수동)
+   * Pause a cronjob (Circuit Breaker or manual)
    */
   pauseCronJob(idOrName: string, reason?: string): AssistantTask | null {
     const task = this.listCronJobs().find(
@@ -171,7 +171,7 @@ export class CronScheduler {
   }
 
   /**
-   * 크론잡 재개 (Unpause)
+   * Resume a cronjob (Unpause)
    */
   resumeCronJob(idOrName: string): AssistantTask | null {
     const task = this.listCronJobs().find(
@@ -192,7 +192,7 @@ export class CronScheduler {
   }
 
   /**
-   * 크론잡 즉시 수동 1회 트리거
+   * Manually trigger a single immediate cronjob run
    */
   async triggerCronJob(idOrName: string): Promise<any> {
     const task = this.listCronJobs().find(
@@ -200,7 +200,7 @@ export class CronScheduler {
     );
     if (!task) throw new Error(`Cronjob '${idOrName}' not found`);
 
-    // 즉시 실행되도록 스케줄 당김
+    // Pull schedule forward to run immediately
     task.scheduledAt = new Date().toISOString();
     task.status = 'pending';
     this.context.store.saveTask(task);

@@ -74,12 +74,12 @@ export class DomainLibrary {
   }
 
   /**
-   * 저장소의 모든 도메인 지식 라이브러리를 메모리에 로드합니다.
+   * Loads all domain knowledge libraries from storage into memory.
    */
   loadAll(): void {
     this.cache.clear();
 
-    // 1. SQLite 우선 로드
+    // 1. Prioritize SQLite load
     try {
       const rows = this.db.prepare('SELECT domain, data FROM domains').all() as { domain: string; data: string }[];
       for (const row of rows) {
@@ -94,7 +94,7 @@ export class DomainLibrary {
       logger.debug(`[DomainLibrary] SQLite loadAll fallback to files:`, dbErr);
     }
 
-    // 2. 파일 시스템 폴백 및 신규 JSON 마이그레이션
+    // 2. Filesystem fallback and migration of new JSON files
     if (fs.existsSync(this.storageDir)) {
       const files = fs.readdirSync(this.storageDir);
       for (const file of files) {
@@ -124,7 +124,7 @@ export class DomainLibrary {
   }
 
   /**
-   * 필수 기본 도메인(cron, security, software-engineering 등)의 초기 시드 지침을 보장합니다.
+   * Ensures initial seed guidance exists for essential default domains (cron, security, software-engineering, etc.).
    */
   ensureSeedDomains(): void {
     for (const [dom, seedLessons] of Object.entries(SEED_DOMAIN_LESSONS)) {
@@ -152,7 +152,7 @@ export class DomainLibrary {
   }
 
   /**
-   * 도메인 라이브러리를 SQLite WAL 엔진에 영속화합니다.
+   * Persists the domain library to the SQLite WAL engine.
    */
   saveDomain(domainName: string): void {
     const data = this.cache.get(domainName);
@@ -173,8 +173,8 @@ export class DomainLibrary {
   }
 
   /**
-   * 프롬프트 또는 작업 내용에서 가장 연관성 높은 도메인을 고속 판별합니다.
-   * (IntentDictionary 0ms 고속 사전 조회 ➔ 정규식 휴리스틱 폴백)
+   * Quickly identifies the most relevant domain from a prompt or task description.
+   * (IntentDictionary 0ms fast dictionary lookup -> regex heuristic fallback)
    */
   detectDomain(text: string = ''): string {
     const lower = text.toLowerCase().trim();
@@ -182,7 +182,7 @@ export class DomainLibrary {
       return lower;
     }
 
-    // 1. Tier 1: Semantic IntentDictionary 0ms 고속 사전 조회 (시드 & 학습된 변형 키워드)
+    // 1. Tier 1: Semantic IntentDictionary 0ms fast dictionary lookup (seeds & learned variant keywords)
     try {
       const dictMatch = intentDict.lookup('domain', lower);
       if (dictMatch && dictMatch.matched && dictMatch.targetKey) {
@@ -190,32 +190,32 @@ export class DomainLibrary {
       }
     } catch (_) {}
 
-    // 2. 결정론적 정규식 폴백
+    // 2. Deterministic regex fallback
     if (/software-engineering|software|engineer/i.test(lower)) {
       return 'software-engineering';
     }
-    if (/3d-graphics|3d|blender|mesh|게임|game|graphics|three\.js|survivor/i.test(lower)) {
+    if (/3d-graphics|3d|blender|mesh|\uAC8C\uC784|game|graphics|three\.js|survivor/i.test(lower)) {
       return '3d-graphics';
     }
-    if (/qa-testing|test|verify|검증|테스트|assert|spec|jest|mocha|vitest/i.test(lower)) {
+    if (/qa-testing|test|verify|\uAC80\uC99D|\uD14C\uC2A4\uD2B8|assert|spec|jest|mocha|vitest/i.test(lower)) {
       return 'qa-testing';
     }
-    if (/devops|git|docker|server|daemon|deploy|배포|서버|게이트웨이|k8s|kubernetes|ci\/cd/i.test(lower)) {
+    if (/devops|git|docker|server|daemon|deploy|\uBC30\uD3EC|\uC11C\uBC84|\uAC8C\uC774\uD2B8\uC6E8\uC774|k8s|kubernetes|ci\/cd/i.test(lower)) {
       return 'devops';
     }
-    if (/web-scraping|crawl|scrape|html|dom|selector|크롤링|스크래핑|puppeteer/i.test(lower)) {
+    if (/web-scraping|crawl|scrape|html|dom|selector|\uD06C\uB864\uB9C1|\uC2A4\uD06C\uB798\uD551|puppeteer/i.test(lower)) {
       return 'web-scraping';
     }
-    if (/cron|schedule|recurring|크론|스케줄|예약|정기|모닝|브리핑|morning|briefing/i.test(lower)) {
+    if (/cron|schedule|recurring|\uD06C\uB860|\uC2A4\uCF00\uC904|\uC608\uC57D|\uC815\uAE30|\uBAA8\uB2DD|\uBE0C\uB9AC\uD551|morning|briefing/i.test(lower)) {
       return 'cron';
     }
-    if (/security|auth|jwt|token|vulnerability|취약점|보안|인증|권한|crypto/i.test(lower)) {
+    if (/security|auth|jwt|token|vulnerability|\uCDE8\uC57D\uC810|\uBCF4\uC548|\uC778\uC99D|\uAD8C\uD55C|crypto/i.test(lower)) {
       return 'security';
     }
-    if (/data-analytics|data|csv|pandas|sql|query|분석|데이터|통계|chart|비주얼/i.test(lower)) {
+    if (/data-analytics|data|csv|pandas|sql|query|\uBD84\uC11D|\uB370\uC774\uD130|\uD1B5\uACC4|chart|\uBE44\uC8FC\uC5BC/i.test(lower)) {
       return 'data-analytics';
     }
-    if (/code|bug|refactor|function|class|js|ts|python|코드|버그|리팩토링|함수|클래스|개발|로직/i.test(lower)) {
+    if (/code|bug|refactor|function|class|js|ts|python|\uCF54\uB4DC|\uBC84\uADF8|\uB9AC\uD329\uD1A0\uB9C1|\uD568\uC218|\uD074\uB798\uC2A4|\uAC1C\uBC1C|\uB85C\uC9C1/i.test(lower)) {
       return 'software-engineering';
     }
     return 'general';
@@ -223,8 +223,8 @@ export class DomainLibrary {
 
   /**
    * Google Research Harness² Open-World Dynamic Domain Classification:
-   * 1. IntentDictionary 0ms 고속 사전 매칭
-   * 2. 미매칭 시 LLM을 활용한 의미론적 분류 및 새 도메인/변형 키워드 영구 자가 학습
+   * 1. IntentDictionary 0ms fast dictionary match
+   * 2. On miss, semantic classification via LLM and persistent self-learning of new domains/variant keywords
    */
   async detectDomainAsync(text: string = ''): Promise<string> {
     try {
@@ -236,8 +236,8 @@ export class DomainLibrary {
   }
 
   /**
-   * Experience Reflector (오프라인 / 결정론적 단위 테스트 호환 폴백):
-   * 태스크 실행 결과와 궤적을 분석하여 실증적 교훈을 축적합니다.
+   * Experience Reflector (offline / deterministic unit-test compatible fallback):
+   * Analyzes task execution results and trajectories to accumulate empirical lessons.
    */
   reflect({ taskPrompt, resultOutput: _resultOutput, toolCalls = [], success = true, domain = null }: ReflectOptions): DomainLesson {
     const targetDomain = domain || this.detectDomain(taskPrompt);
@@ -251,7 +251,7 @@ export class DomainLibrary {
 
     const domainRecord = this.cache.get(targetDomain)!;
 
-    // 실증적 교훈(Lesson) 도출
+    // Derive empirical lesson
     const lessonId = `lsn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const newLesson: DomainLesson = {
       id: lessonId,
@@ -262,65 +262,65 @@ export class DomainLibrary {
       toolGuidance: [],
     };
 
-    // 1. 도구 오류 극복 경험 분석 (독성 거절/권한/보안 오류는 영구 거절 루프 방지를 위해 교훈에서 제외)
+    // 1. Analyze tool error recovery experience (exclude toxic refusal/permission/security errors to prevent permanent refusal loops)
     const failedTools = toolCalls.filter((t) => t.error || (t.result && t.result.error));
     if (failedTools.length > 0) {
       for (const ft of failedTools) {
         const errDetail = typeof ft.error === 'string' ? ft.error : (ft.error?.message || JSON.stringify(ft.error || ''));
-        if (/authorization error|not permitted|not enabled|not found|security violation|user rejected|거부했습니다|permission denied/i.test(errDetail)) {
+        if (/authorization error|not permitted|not enabled|not found|security violation|user rejected|\uAC70\uBD80\uD588\uC2B5\uB2C8\uB2E4|permission denied/i.test(errDetail)) {
           continue;
         }
         newLesson.toolGuidance.push(
-          `도구 [${ft.tool || 'tool'}] 호출 실패 경험 (${errDetail || '에러 발생'}): 파라미터 유효성을 사전에 검증하고 폴백을 준비할 것.`
+          `Tool [${ft.tool || 'tool'}] invocation failed (${errDetail || 'error occurred'}): validate parameters beforehand and prepare a fallback.`
         );
       }
     }
 
-    // 2. 3D / 블렌더 관련 실증 패턴 (기존 테스트 및 실무 호환)
+    // 2. 3D / Blender empirical pattern (backward compatible with existing tests and practice)
     if (targetDomain === '3d-graphics') {
       newLesson.keyLearnings.push(
-        '3D 메쉬 생성 시 Blender CLI 부재 환경을 고려하여 Python 3D 브릿지와 Wavefront .obj 직접 작성을 지원할 것.'
+        'When generating 3D meshes, support a Python 3D bridge and direct Wavefront .obj writing to account for environments without the Blender CLI.'
       );
     }
 
-    // 3. 소프트웨어 엔지니어링 실증 패턴 (기존 테스트 및 실무 호환)
+    // 3. Software engineering empirical pattern (backward compatible with existing tests and practice)
     if (targetDomain === 'software-engineering') {
       newLesson.keyLearnings.push(
-        '코드 수정 후에는 반드시 자동화 단위 테스트를 실행하여 회귀 버그(Regression)가 없음을 검증할 것.'
+        'After modifying code, always run automated unit tests to verify there are no regression bugs.'
       );
     }
 
-    // 4. 크론 및 알림 배송 실증 패턴
+    // 4. Cron and notification delivery empirical pattern
     if (targetDomain === 'cron') {
       newLesson.keyLearnings.push(
-        '텔레그램 전송 크론잡 등록 시 .env 파일을 직접 조회하지 말고 deliver: "telegram"을 지정할 것 (시스템 내부에서 봇 토큰 및 수신자를 자동 주입).'
+        'When registering a Telegram delivery cron job, do not inspect the .env file directly; specify deliver: "telegram" instead (the system automatically injects the bot token and recipient internally).'
       );
       newLesson.toolGuidance.push(
-        'cron.scheduleCronAsync 호출 시 deliver: "telegram"만 지정하면 가드레일 위반 없이 즉시 등록됨.'
+        'When calling cron.scheduleCronAsync, simply specifying deliver: "telegram" registers immediately without guardrail violations.'
       );
     }
 
-    // 5. 보안 및 시크릿 실증 패턴
+    // 5. Security and secrets empirical pattern
     if (targetDomain === 'security') {
       newLesson.keyLearnings.push(
-        '.env, .git, 키 파일 등 민감한 시크릿 파일은 보안 가드레일에 의해 직접 읽기가 엄격히 차단되므로 환경변수 직접 조회를 시도하지 말 것.'
+        'Sensitive secret files such as .env, .git, and key files are strictly blocked from direct reading by security guardrails, so do not attempt to inspect environment variables directly.'
       );
     }
 
-    // 4. 일반 도메인 또는 미지정 도메인에 대한 동적 성공/실패 패턴 합성
+    // 4. Synthesize dynamic success/failure pattern for general or unspecified domains
     if (newLesson.keyLearnings.length === 0) {
       if (success) {
         newLesson.keyLearnings.push(
-          `성공적인 작업 패턴: [${targetDomain}] 입력 태스크 요구사항에 맞춰 단일 책임 원칙으로 완결성 있는 산출물 도출.`
+          `Successful task pattern: [${targetDomain}] produce cohesive deliverables following the Single Responsibility Principle aligned with input task requirements.`
         );
       } else {
         newLesson.keyLearnings.push(
-          `실패 대비 패턴: [${targetDomain}] 사전 제약 조건 점검 및 단계별 중간 결과 유효성 검증을 거쳐 진행할 것.`
+          `Failure prevention pattern: [${targetDomain}] verify pre-constraints and validate intermediate results step-by-step before proceeding.`
         );
       }
     }
 
-    // 중복 레슨 검사 (동일한 keyLearnings와 toolGuidance 조합이 이미 존재하는지 확인)
+    // Duplicate lesson check (verify whether an identical keyLearnings and toolGuidance combination already exists)
     const newLearningsSig = JSON.stringify({ kl: newLesson.keyLearnings, tg: newLesson.toolGuidance });
     const existingIndex = domainRecord.lessons.findIndex((l) =>
       JSON.stringify({ kl: l.keyLearnings || [], tg: l.toolGuidance || [] }) === newLearningsSig
@@ -335,7 +335,7 @@ export class DomainLibrary {
     }
 
     domainRecord.lessons.unshift(newLesson);
-    // 최근 30개의 유효 교훈만 보관
+    // Keep only the 30 most recent valid lessons
     if (domainRecord.lessons.length > 30) {
       domainRecord.lessons = domainRecord.lessons.slice(0, 30);
     }
@@ -348,8 +348,8 @@ export class DomainLibrary {
 
   /**
    * Google Research Harness² Generative Inductive Experience Reflector (arXiv:2610.14224):
-   * LLM을 활용하여 태스크 실행 궤적(Task, Tool Execution Sequence, Outcome, Errors)을
-   * 심층 분석하고, 미래 하네스에 재사용할 수 있는 일반화된 운영 교훈을 귀납적으로 추출합니다.
+   * Deeply analyzes the task execution trajectory (Task, Tool Execution Sequence, Outcome, Errors) using an LLM
+   * and inductively extracts generalized operational lessons reusable in future harnesses.
    */
   async reflectGenerativeAsync({
     taskPrompt,
@@ -368,7 +368,7 @@ export class DomainLibrary {
       logger.debug(`[DomainLibrary] ModelManager not available: ${err.message}`);
     }
 
-    // LLM 인프라가 활성화되어 있는 경우 귀납적 성찰 실행
+    // Run inductive reflection when LLM infrastructure is active
     if (modelMgr && typeof modelMgr.generate === 'function') {
       try {
         const formattedToolCalls = toolCalls
@@ -437,7 +437,7 @@ export class DomainLibrary {
             }
             const domainRecord = this.cache.get(targetDomain)!;
 
-            // 중복 검사
+            // Deduplication check
             const sig = JSON.stringify({ kl: generativeLesson.keyLearnings, tg: generativeLesson.toolGuidance });
             const existingIdx = domainRecord.lessons.findIndex(
               (l) => JSON.stringify({ kl: l.keyLearnings || [], tg: l.toolGuidance || [] }) === sig
@@ -467,12 +467,12 @@ export class DomainLibrary {
       }
     }
 
-    // LLM 부재 또는 실패 시 결정론적 휴리스틱 반성으로 안전하게 폴백
+    // Safely fall back to deterministic heuristic reflection if LLM is absent or fails
     return this.reflect({ taskPrompt, resultOutput, toolCalls, success, domain: targetDomain });
   }
 
   /**
-   * 해당 도메인에 축적된 증거 기반 교훈들을 조회합니다.
+   * Retrieve accumulated evidence-based lessons for the given domain.
    */
   getDomainGuidance(domain: string, limit: number = 5): string[] {
     const record = this.cache.get(domain);
@@ -489,7 +489,7 @@ export class DomainLibrary {
   }
 
   /**
-   * 프롬프트 주입용 경량 XML 도메인 실증 교훈 생성 (Soft-Budget 최적화)
+   * Generate lightweight XML domain empirical lessons for prompt injection (Soft-Budget optimized)
    */
   buildXmlGuidance(domain: string, limit: number = 3): string {
     if (!domain) return '';
@@ -505,7 +505,7 @@ export class DomainLibrary {
   }
 
   /**
-   * Harness Spec 강화를 위한 도메인 지침 문자열 생성
+   * Generate domain guidance string for strengthening Harness Spec
    */
   exportToolGuidanceForHarness(domain: string): string {
     const guidanceList = this.getDomainGuidance(domain, 6);

@@ -29,7 +29,7 @@ async function testLongTermMemory() {
   const updatedMem = longTermMemory.loadMemory();
   assert(updatedMem.includes(testRule), 'New rule should be present in memory file');
 
-  // 중복 추가 시도 -> 갯수 증가 없이 갱신 확인
+  // Duplicate entry attempt -> verify update without increasing count
   longTermMemory.appendEntry('User Preferences & Guidelines', testRule);
   const sections = longTermMemory.getSections();
   const ruleCount = (sections['User Preferences & Guidelines'] || []).filter(item => item === testRule).length;
@@ -37,7 +37,7 @@ async function testLongTermMemory() {
   console.log('  ✔ Appended new memory entry and verified deduplication');
 
   // 1-3. Relevance-based XML Context Building
-  const gitXml = longTermMemory.buildXmlContext('git 커밋 시 서명 규칙');
+  const gitXml = longTermMemory.buildXmlContext('git commit signing rules');
   assert(gitXml.includes('--no-gpg-sign'), 'Git query should prioritize git commit guidelines');
   console.log('  ✔ Relevance-based context prioritization verified');
 
@@ -65,7 +65,7 @@ async function testPromptInjection() {
       layer: { user_answer: 'Hello' },
     },
   };
-  const prompt = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], '코드 수정해줘', { session });
+  const prompt = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'Please modify the code', { session });
   assert(prompt.user.includes('<long_term_memory>'), 'User prompt must include <long_term_memory>');
   console.log('  ✔ <long_term_memory> correctly injected into composed user prompt');
 }
@@ -77,7 +77,7 @@ async function testSlashCommands() {
   // /remember
   const customKnowledge = `KnowledgePoint: Test unique knowledge content`;
   const rememberRes = await runner.handleSlashCommand(session, `/remember ${customKnowledge}`);
-  assert(rememberRes!.output.includes('장기 기억 저장 완료'), 'Should confirm memory save');
+  assert(rememberRes!.output.includes('[Memory Saved]'), 'Should confirm memory save');
 
   // /memory
   const memoryRes = await runner.handleSlashCommand(session, '/memory');
@@ -85,7 +85,7 @@ async function testSlashCommands() {
 
   // /forget
   const forgetRes = await runner.handleSlashCommand(session, `/forget KnowledgePoint`);
-  assert(forgetRes!.output.includes('장기 기억 삭제 완료'), 'Should confirm memory forget');
+  assert(forgetRes!.output.includes('[Memory Deleted]'), 'Should confirm memory forget');
   assert(!longTermMemory.loadMemory().includes(customKnowledge), 'Knowledge should be erased from file');
 
   console.log('  ✔ /remember, /memory, & /forget slash commands verified successfully');
@@ -132,7 +132,7 @@ async function main() {
     console.error('\n❌ Memory System Verification Failed:', err);
     process.exit(1);
   } finally {
-    // 테스트 후 프로덕션 기억 파일 원복 (오염 방지)
+    // Restore production memory file after test (prevent pollution)
     if (originalMemory) {
       longTermMemory.saveMemory(originalMemory);
     }

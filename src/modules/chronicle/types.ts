@@ -4,9 +4,9 @@
 export interface ChronicleEpisode {
   id: string;
   timestamp: string;
-  event: string;              // 사건/작업/대화 내용
-  outcome?: string;           // 수행 결과 / 산출물 요약
-  roleUsed?: string;          // 당시 착용했던 역할 (developer, architect 등)
+  event: string;              // Event, task, or conversation content
+  outcome?: string;           // Execution result / output summary
+  roleUsed?: string;          // Active role worn at the time (developer, architect, etc.)
   significance?: 'milestone' | 'general';
   tags?: string[];
 }

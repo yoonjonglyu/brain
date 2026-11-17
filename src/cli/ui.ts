@@ -29,7 +29,7 @@ export class ModernUI {
   }
 
   /**
-   * 시작 헤더 배너 (Claude / Hermes 스타일 박스)
+   * Startup header banner (Claude / Hermes style box)
    */
   printWelcome(sessionInfo: Record<string, any> = {}, commands: any = null): void {
     const model = sessionInfo.model || 'gemma4-26b';
@@ -67,7 +67,7 @@ export class ModernUI {
   }
 
   /**
-   * 프롬프트 문자열 생성
+   * Generate prompt string
    */
   formatPrompt(session: any): string {
     const model = session?.context?.model || session?.context?.activeModel || 'gemma4-26b';
@@ -92,7 +92,7 @@ export class ModernUI {
   private _spinnerMessage: string = '';
 
   /**
-   * 실시간 회전 애니메이션 스피너 시작
+   * Start real-time rotating animation spinner
    */
   startSpinner(message: string = 'Thinking...'): void {
     if (this._spinnerTimer) {
@@ -123,7 +123,7 @@ export class ModernUI {
   }
 
   /**
-   * 스피너를 유지하면서 진행 메시지만 동적으로 갱신
+   * Dynamically update progress message while keeping the spinner running
    */
   updateSpinner(message: string): void {
     if (message) {
@@ -132,7 +132,7 @@ export class ModernUI {
   }
 
   /**
-   * 스피너 정지 및 현재 라인 지우기
+   * Stop spinner and clear the current line
    */
   stopSpinner(): void {
     if (this._spinnerTimer) {
@@ -153,7 +153,7 @@ export class ModernUI {
   }
 
   /**
-   * 도구 실행 인디케이터 배너
+   * Tool execution indicator banner
    */
   printToolCall(skill: string, functionName: string, args: Record<string, any> = {}): void {
     this.stopSpinner();
@@ -176,7 +176,7 @@ export class ModernUI {
   }
 
   /**
-   * 일반 메시지 출력
+   * Print general message
    */
   printMessage(msg: string, type: 'info' | 'success' | 'error' | 'warn' | 'thinking' = 'info'): void {
     const prefixes: Record<string, string> = {
@@ -190,7 +190,7 @@ export class ModernUI {
   }
 
   /**
-   * 가벼운 터미널 마크다운 포맷터
+   * Lightweight terminal markdown formatter
    */
   formatMarkdown(text: string): string {
     if (!text || typeof text !== 'string') return '';
@@ -211,7 +211,7 @@ export class ModernUI {
   }
 
   /**
-   * 어시스턴트 실행 결과 출력 (Claude / Hermes 스타일)
+   * Print assistant execution result (Claude / Hermes style)
    */
   printExecutionResult(result: any): void {
     this.clearThinking();
@@ -223,7 +223,7 @@ export class ModernUI {
       const formatted = this.formatMarkdown(cleanOutput);
       console.log(formatted);
 
-      // 하단 메타 통계 (은은한 회색)
+      // Bottom meta stats (muted gray)
       if (result.stats && (result.stats.tokens || result.stats.apiCalls)) {
         const s = result.stats;
         const total = (s.tokens || 0).toLocaleString();
@@ -242,7 +242,7 @@ export class ModernUI {
         );
       }
     } else if (result.status === 'interrupted') {
-      // HITL 동결 배너 (Claude Code 스타일 모달)
+      // HITL pause banner (Claude Code style modal)
       console.log('');
       console.log(this.color('╭── ⏸️ Human-In-The-Loop Approval Required ─────────────────────╮', 'amber'));
       console.log(this.color('│ ', 'amber') + this.color('Tier 4 Critical Action was paused for user verification.', 'bold'));
@@ -260,7 +260,7 @@ export class ModernUI {
   }
 
   /**
-   * 세션 목록 표시
+   * Display session list
    */
   printSessions(sessions: any): void {
     if (!sessions || (Array.isArray(sessions) && sessions.length === 0)) {
@@ -276,7 +276,7 @@ export class ModernUI {
   }
 
   /**
-   * 역할 및 템플릿 정보 표시
+   * Display profile and template configuration
    */
   printProfilesAndTemplates(profiles: any, templates: any, activeTask: any): void {
     console.log('');

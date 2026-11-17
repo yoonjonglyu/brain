@@ -16,7 +16,7 @@ export interface TaskContextCache {
  */
 export class CacheManager {
   /**
-   * 세션 객체를 받아 워킹 메모리(캐시) 영역을 초기화 및 검증합니다.
+   * Initialize and validate the working memory (cache) area for a session object.
    */
   initCache(session: Session): TaskContextCache {
     if (!session.context) {
@@ -54,7 +54,7 @@ export class CacheManager {
       }
     }
 
-    // 단일 진실 소스로 양방향 동기화
+    // Bidirectional sync as a single source of truth
     session.context.cache = ctx;
     session.context.taskContext = ctx;
 
@@ -62,7 +62,7 @@ export class CacheManager {
   }
 
   /**
-   * 캐시를 초기화합니다 (새 작업 시작 시 또는 /clear 시 호출).
+   * Reset the cache (called when starting a new task or on /clear).
    */
   clearCache(session: Session): void {
     if (session.context) {
@@ -78,7 +78,7 @@ export class CacheManager {
   }
 
   /**
-   * 현재 캐시 상태를 LLM 프롬프트에 주입할 XML 포맷으로 빌드합니다.
+   * Build current cache state into XML format for injection into LLM prompts.
    */
   buildXmlContext(session: Session): string {
     const ctx = this.initCache(session);
@@ -126,20 +126,20 @@ export class CacheManager {
   }
 
   /**
-   * 모델의 출력물(<task_goal>, <discovered_assets>, <cache_update>)을 파싱하여 세션 캐시를 동기화합니다.
+   * Parse model output (<task_goal>, <discovered_assets>, <cache_update>) to synchronize session cache.
    */
   updateCacheFromOutput(session: Session, modelOutput: string): void {
     if (!modelOutput || typeof modelOutput !== 'string') return;
     const ctx = this.initCache(session);
 
     try {
-      // 1. 목표 과제
+      // 1. Task goal
       const goalMatch = modelOutput.match(/<task_goal>([\s\S]*?)<\/task_goal>/i);
       if (goalMatch && unwrapCDATA(goalMatch[1])) {
         ctx.taskGoal = unwrapCDATA(goalMatch[1]);
       }
 
-      // 2. 발견된 자산
+      // 2. Discovered assets
       const discoveredMatch = modelOutput.match(/<discovered_assets>([\s\S]*?)<\/discovered_assets>/i);
       if (discoveredMatch) {
         const assets = unwrapCDATA(discoveredMatch[1]).split(',').map((a: string) => a.trim()).filter(Boolean);
@@ -151,7 +151,7 @@ export class CacheManager {
         });
       }
 
-      // 3. 자산별 처리 상태 및 분석 결과 요약
+      // 3. Per-asset processing status and findings summary
       const summaryRegex = /<cache_update\s+asset="([^"]+)">([\s\S]*?)<\/cache_update>/gi;
       let match: RegExpExecArray | null;
       while ((match = summaryRegex.exec(modelOutput)) !== null) {
@@ -170,7 +170,7 @@ export class CacheManager {
   }
 
   /**
-   * 최종 목적 달성 여부를 검증합니다.
+   * Verify whether the final objective is complete.
    */
   verifyCompleteness(session: Session): { success: boolean; missing: string[] } {
     const ctx = this.initCache(session);

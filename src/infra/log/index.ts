@@ -71,7 +71,7 @@ export class ObservabilityLogger {
   }
 
   /**
-   * 분산 추적 컨텍스트 바인딩 (세션/턴 단위 추적성 보장)
+   * Bind distributed tracing context (ensures per-session / per-turn traceability)
    */
   setContext(context: Record<string, any> = {}): void {
     this.activeContext = { ...this.activeContext, ...context };
@@ -179,7 +179,7 @@ export class ObservabilityLogger {
   }
 
   /**
-   * 보안 감사 로그 (독립된 audit.ndjson에 영구 보존)
+   * Security audit log (permanently persisted in dedicated audit.ndjson)
    */
   audit(action: string | Record<string, any>, metadata: Record<string, any> = {}): void {
     const actionStr = typeof action === 'string' ? action : JSON.stringify(action);

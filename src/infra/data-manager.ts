@@ -105,7 +105,7 @@ export class DataManager {
   }
 
   /**
-   * data 디렉토리 전체 및 카테고리별 용량 통계 산출
+   * Compute storage usage statistics for the entire data directory and per category
    */
   getStorageStats(): StorageStats {
     const logs = getDirStats(this.logsDir);
@@ -136,7 +136,7 @@ export class DataManager {
   }
 
   /**
-   * 지정된 보존 기간(기본 7일)을 초과한 오래된 로그 디렉토리 및 파일 자동 정리
+   * Automatically clean up old log directories and files exceeding the retention period (default 7 days)
    */
   cleanOldLogs(maxDays: number = 7): CleanupResult {
     let deletedFiles = 0;
@@ -154,7 +154,7 @@ export class DataManager {
         const fullPath = path.join(this.logsDir, entry.name);
 
         if (entry.isDirectory()) {
-          // 날짜 디렉토리 (YYYY-MM-DD 형식)
+          // Date directory (YYYY-MM-DD format)
           const dirDate = new Date(entry.name);
           if (!isNaN(dirDate.getTime()) && dirDate < cutoff) {
             const stats = getDirStats(fullPath);
@@ -164,7 +164,7 @@ export class DataManager {
             logger.info(`[DataManager] Rotated and purged expired log directory: ${entry.name}`);
           }
         } else if (entry.isFile()) {
-          // audit.ndjson 등 루트 파일 점검
+          // Check root files such as audit.ndjson
           const stat = fs.statSync(fullPath);
           if (stat.mtime < cutoff && entry.name !== 'audit.ndjson') {
             fs.unlinkSync(fullPath);
@@ -185,7 +185,7 @@ export class DataManager {
   }
 
   /**
-   * 지정된 보존 기간(기본 14일)을 초과한 오래된 세션(SQLite + 레거시 파일) 정리
+   * Clean up old sessions (SQLite + legacy files) exceeding the retention period (default 14 days)
    */
   cleanOldSessions(maxDays: number = 14): CleanupResult {
     let deletedFiles = 0;
@@ -198,7 +198,7 @@ export class DataManager {
     const cutoff = new Date(Date.now() - maxDays * 24 * 60 * 60 * 1000);
     const cutoffIso = cutoff.toISOString();
 
-    // 1. SQLite sessions.db 정리 (파일이 존재하는 경우에만 열어 즉시 닫음)
+    // 1. Clean up SQLite sessions.db (open only if file exists and close immediately)
     const dbPath = path.join(this.sessionsDir, 'sessions.db');
     if (fs.existsSync(dbPath)) {
       let db: any = null;
@@ -215,7 +215,7 @@ export class DataManager {
       }
     }
 
-    // 2. 레거시 JSON 세션 파일 정리
+    // 2. Clean up legacy JSON session files
     try {
       const files = fs.readdirSync(this.sessionsDir);
       for (const f of files) {
@@ -242,7 +242,7 @@ export class DataManager {
   }
 
   /**
-   * 최신 NDJSON 로그 파일들로부터 엔트리 수집 및 검색
+   * Collect and search entries from the latest NDJSON log files
    */
   queryLogs(options: QueryLogOptions = {}): LogEntry[] {
     const { level = 'all', category, limit = 50, sinceMinutes } = options;
@@ -251,7 +251,7 @@ export class DataManager {
     const results: LogEntry[] = [];
     const sinceTime = sinceMinutes ? new Date(Date.now() - sinceMinutes * 60 * 1000).getTime() : 0;
 
-    // 날짜 디렉토리들을 역순(최신순)으로 탐색
+    // Traverse date directories in reverse order (newest first)
     const dateDirs = fs
       .readdirSync(this.logsDir)
       .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
@@ -277,7 +277,7 @@ export class DataManager {
           const content = fs.readFileSync(fullFile, 'utf-8');
           const lines = content.split('\n');
 
-          // 최신 로그부터 역순 파싱
+          // Parse in reverse order starting from the newest log entries
           for (let i = lines.length - 1; i >= 0; i--) {
             const line = lines[i].trim();
             if (!line) continue;
@@ -285,18 +285,18 @@ export class DataManager {
             try {
               const entry = JSON.parse(line) as LogEntry;
 
-              // 시간 필터
+              // Time filter
               if (sinceTime > 0) {
                 const entryTime = new Date(entry.timestamp).getTime();
                 if (entryTime < sinceTime) continue;
               }
 
-              // 레벨 필터
+              // Level filter
               if (level !== 'all' && entry.level.toLowerCase() !== level.toLowerCase()) {
                 continue;
               }
 
-              // 카테고리 필터
+              // Category filter
               if (category && entry.category.toLowerCase() !== category.toLowerCase()) {
                 continue;
               }
@@ -313,8 +313,8 @@ export class DataManager {
   }
 
   /**
-   * 최근 N분 동안 발생한 시스템 내부 에러 건수 및 주요 에러 목록 조회 (선제적 상황 인지 센서용)
-   * 일시적인 외부 LLM API 쿼터(429) 및 일시적 서버 오류(500)는 센서 경보 스팸 방지를 위해 필터링
+   * Query internal system error counts and key errors from the last N minutes (for proactive awareness sensors)
+   * Filters out transient external LLM API quota (429) and transient server errors (500) to prevent alert spam
    */
   getRecentErrorRate(sinceMinutes: number = 15): { errorCount: number; errors: LogEntry[] } {
     const rawErrors = this.queryLogs({ level: 'error', limit: 50, sinceMinutes });

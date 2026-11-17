@@ -11,17 +11,17 @@ async function runTests() {
   // ── 1. Context Budget Manager Tests ───────────────────────────────────────
   console.log('▶ Test 1: Token estimation & Slot inspection');
   const enTokens = budgetManager.estimateTokens('Hello world! This is a test.');
-  const koTokens = budgetManager.estimateTokens('안녕하세요! 이것은 테스트입니다.');
+  const longTokens = budgetManager.estimateTokens('Hello again! This is a longer verification sentence.');
   assert(enTokens > 0, 'English tokens should be > 0');
-  assert(koTokens > 0, 'Korean tokens should be > 0');
-  console.log(`  ✅ Token estimation verified: EN=${enTokens}, KO=${koTokens}`);
+  assert(longTokens > 0, 'Longer text tokens should be > 0');
+  console.log(`  ✅ Token estimation verified: EN=${enTokens}, LONG=${longTokens}`);
 
   const mockSession: any = {
     context: {
       role: 'coder',
       template: 'code-edit',
-      layer: { user_answer: '테스트 요청', working_memory: { item: ['결정사항 1'] } },
-      cache: { taskGoal: '목표', findings: { file1: '대용량 분석 결과' } },
+      layer: { user_answer: 'Test request', working_memory: { item: ['Decision 1'] } },
+      cache: { taskGoal: 'Goal', findings: { file1: 'Large analysis result' } },
     },
   };
 
@@ -75,18 +75,18 @@ async function runTests() {
   const emergencyOptions: any = { history: [{ turn: 1, input: 'a', output: 'b' }] };
   budgetManager._applyLevel4Emergency(mockSession, emergencyOptions);
   assert.strictEqual(emergencyOptions.history.length, 0, 'L4 must clear history');
-  assert(mockSession.context.layer.chat_summary.includes('긴급 정리'), 'L4 attaches compaction notice');
+  assert(mockSession.context.layer.chat_summary.includes('Context window exceeded'), 'L4 attaches compaction notice');
   console.log('  ✅ Level 4 (Emergency Semantic Compaction) verified.\n');
 
   // L5 Test: Rolling compactSessionHistory & /compact command test
   console.log('▶ Test 2.1: Rolling Session Compaction & /compact');
   const rollingSession: any = {
     history: [
-      { turn: 1, input: '1번 질문', output: '1번 답변' },
-      { turn: 2, input: '2번 질문', output: '2번 답변' },
-      { turn: 3, input: '3번 질문', output: '3번 답변' },
-      { turn: 4, input: '4번 질문', output: '4번 답변' },
-      { turn: 5, input: '5번 질문', output: '5번 답변' },
+      { turn: 1, input: 'Question 1', output: 'Answer 1' },
+      { turn: 2, input: 'Question 2', output: 'Answer 2' },
+      { turn: 3, input: 'Question 3', output: 'Answer 3' },
+      { turn: 4, input: 'Question 4', output: 'Answer 4' },
+      { turn: 5, input: 'Question 5', output: 'Answer 5' },
     ],
     context: {
       layer: {},
@@ -94,7 +94,7 @@ async function runTests() {
     },
   };
   budgetManager.compactSessionHistory(rollingSession, 3);
-  assert.ok(rollingSession.context.layer.chat_summary.includes('1번 질문'), 'Evicted turns rolled into chat_summary');
+  assert.ok(rollingSession.context.layer.chat_summary.includes('Question 1'), 'Evicted turns rolled into chat_summary');
 
   const compactRes = await budgetManager.compactSessionAsync(rollingSession, { keepTurns: 2 });
   assert.strictEqual(compactRes.remainingTurns, 2, 'compactSessionAsync should keep requested turns');

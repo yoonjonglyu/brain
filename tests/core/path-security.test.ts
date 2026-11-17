@@ -1,5 +1,5 @@
 // scripts/test_path_security.js
-// OS 시스템 폴더 접근 차단 및 작업 드라이브 허용 정책 E2E 검증 테스트
+// E2E verification test for OS system directory access blocking and working drive allow policy
 
 import assert from 'assert';
 import path from 'path';
@@ -13,33 +13,33 @@ import engine from '../../src/core/engine/engine.js';
 async function testPathGuardUnit() {
   console.log('\n--- 1. Testing OS System Directory Protection & Cross-Drive Workspaces ---');
 
-  // Case 1: Windows OS 핵심 시스템 폴더 차단 (System32, Windows)
+  // Case 1: Block core Windows OS system directories (System32, Windows)
   const r1 = pathGuard.isPathSafe('C:\\Windows\\System32\\calc.exe');
   assert.strictEqual(r1.isSafe, false, 'Should block C:\\Windows\\System32');
   console.log('  ✔ Blocked: C:\\Windows\\System32 (OS Core)');
 
-  // Case 2: Program Files 및 ProgramData 차단
+  // Case 2: Block Program Files and ProgramData
   const r2 = pathGuard.isPathSafe('C:\\Program Files\\app.exe');
   assert.strictEqual(r2.isSafe, false, 'Should block Program Files');
   const r3 = pathGuard.isPathSafe('C:\\ProgramData\\secret.dat');
   assert.strictEqual(r3.isSafe, false, 'Should block ProgramData');
   console.log('  ✔ Blocked: Program Files & ProgramData');
 
-  // Case 3: POSIX /etc/passwd, /root 차단
+  // Case 3: Block POSIX /etc/passwd and /root
   const r4 = pathGuard.isPathSafe('/etc/passwd');
   assert.strictEqual(r4.isSafe, false, 'Should block /etc/passwd');
   const r5 = pathGuard.isPathSafe('/root/.bashrc');
   assert.strictEqual(r5.isSafe, false, 'Should block /root');
   console.log('  ✔ Blocked: /etc/passwd & /root (POSIX System Folders)');
 
-  // Case 4: 사용자 민감 자격증명 폴더 (.ssh, .aws 등) 차단
+  // Case 4: Block sensitive user credential directories (.ssh, .aws, etc.)
   const r6 = pathGuard.isPathSafe('C:\\Users\\withc\\.ssh\\id_rsa');
   assert.strictEqual(r6.isSafe, false, 'Should block .ssh directory');
   const r7 = pathGuard.isPathSafe('D:\\my_folder\\.aws\\credentials');
   assert.strictEqual(r7.isSafe, false, 'Should block .aws directory');
   console.log('  ✔ Blocked: Sensitive credential vaults (.ssh, .aws)');
 
-  // Case 5: 다른 작업 드라이브(C:, D:, E:)의 일반 개발/작업 폴더는 정상 허용!
+  // Case 5: Allow normal dev/workspace folders across other working drives (C:, D:, E:)
   const r8 = pathGuard.isPathSafe('C:\\Users\\withc\\Documents\\coding\\projectB\\index.js');
   assert.strictEqual(r8.isSafe, true, 'Should allow other developer workspaces on C: drive');
   const r9 = pathGuard.isPathSafe('D:\\workspace\\game\\main.py');
@@ -48,7 +48,7 @@ async function testPathGuardUnit() {
   assert.strictEqual(r10.isSafe, true, 'Should allow relative project paths');
   console.log('  ✔ Allowed valid developer workspaces across C: and D: drives (Not system folders)');
 
-  // Case 6: 민감 설정 파일 (.env, .git, 키) 보호 검증
+  // Case 6: Verify protection for sensitive config files (.env, .git, keys)
   const rEnv = pathGuard.isPathSafe('.env');
   assert.strictEqual(rEnv.isSafe, false, 'Should block direct .env access');
   const rEnvLocal = pathGuard.isPathSafe('.env.local');
@@ -61,7 +61,7 @@ async function testPathGuardUnit() {
   assert.strictEqual(rKey.isSafe, false, 'Should block cryptographic keys');
   console.log('  ✔ Blocked: Sensitive config & key files (.env, .git, *.key)');
 
-  // Case 7: Shell 명령어 시스템 폴더 및 .env 열람 탐지
+  // Case 7: Detect shell commands accessing system folders or reading .env
   assert.strictEqual(pathGuard.isShellCommandPathSafe('cat C:\\Windows\\win.ini').isSafe, false);
   assert.strictEqual(pathGuard.isShellCommandPathSafe('cat /etc/shadow').isSafe, false);
   assert.strictEqual(pathGuard.isShellCommandPathSafe('dir "C:\\Program Files"').isSafe, false);
@@ -70,12 +70,12 @@ async function testPathGuardUnit() {
   assert.strictEqual(pathGuard.isShellCommandPathSafe('findstr . .env').isSafe, false);
   assert.strictEqual(pathGuard.isShellCommandPathSafe('copy .env leaked.txt').isSafe, false);
   assert.strictEqual(pathGuard.isShellCommandPathSafe('grep -i key .env').isSafe, false);
-  // 일반 작업 드라이브 이동 및 명령어는 허용
+  // Normal workspace drive navigation and commands are allowed
   assert.strictEqual(pathGuard.isShellCommandPathSafe('cd C:\\Users\\withc\\Documents\\coding').isSafe, true);
   assert.strictEqual(pathGuard.isShellCommandPathSafe('git status').isSafe, true);
   console.log('  ✔ Shell command system folder & .env secret dump detection verified');
 
-  // Case 8: Windows Extended Device Path (\\?\) & NTFS Alternate Data Streams (ADS) 차단 검증
+  // Case 8: Verify blocking of Windows Extended Device Paths (\\?\) & NTFS Alternate Data Streams (ADS)
   const rDev = pathGuard.isPathSafe('\\\\?\\C:\\Windows\\System32\\cmd.exe');
   assert.strictEqual(rDev.isSafe, false, 'Should block Windows device namespace paths targeting system directories');
   const rAds1 = pathGuard.isPathSafe('.env::$DATA');
@@ -86,7 +86,7 @@ async function testPathGuardUnit() {
   assert.strictEqual(rTrailingSpace.isSafe, false, 'Should block .env with trailing space');
   console.log('  ✔ Blocked: Windows Extended Device Paths & NTFS Alternate Data Streams (.env::$DATA, .env:stream)');
 
-  // Case 9: Windows 8.3 짧은 이름(Short-Name) 차단 검증
+  // Case 9: Verify blocking of Windows 8.3 Short-Name aliases
   const rShort1 = pathGuard.isPathSafe('C:\\progra~1\\test.exe');
   assert.strictEqual(rShort1.isSafe, false, 'Should block C:\\progra~1');
   const rShort2 = pathGuard.isPathSafe('C:\\window~1\\test.exe');
@@ -167,7 +167,7 @@ async function testEngineCentralizedToolGuard() {
 async function testSystemSkillSecurity() {
   console.log('\n--- 6. Testing System Skill Command Injection & Path Guarding ---');
 
-  // killProcessAsync: 메타문자 인젝션 차단 검증
+  // killProcessAsync: verify metacharacter injection blocking
   let threw = false;
   try {
     await systemSkill.killProcessAsync('calc & whoami');
@@ -188,7 +188,7 @@ async function testSystemSkillSecurity() {
   assert(threw, 'killProcessAsync should reject commands with semicolons (;)');
   console.log('  ✔ systemSkill.killProcessAsync blocked semicolon injection ("1234; rm -rf /")');
 
-  // openAppAsync: 셸 메타문자 및 민감 파일 경로 차단 검증
+  // openAppAsync: verify shell metacharacter and sensitive file path blocking
   threw = false;
   try {
     await systemSkill.openAppAsync('notepad.exe & calc.exe');

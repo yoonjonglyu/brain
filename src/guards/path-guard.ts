@@ -62,7 +62,7 @@ export class PathGuard {
   }
 
   /**
-   * OS 시스템 폴더 및 민감 자격증명 디렉터리 목록 구성 (하위 호환성)
+   * Build list of OS system folders and sensitive credential directories (backward compatibility)
    */
   _buildSystemFolderList(): string[] {
     return this.policy ? this.policy.systemFolders : createDefaultPathSecurityPolicy().systemFolders;
@@ -71,7 +71,7 @@ export class PathGuard {
   getWorkspaceRoot(): string {
     if (this._workspaceRoot) return this._workspaceRoot;
 
-    // 1. 환경 변수 BRAIN_WORKSPACE 또는 WORKSPACE_ROOT
+    // 1. Environment variables BRAIN_WORKSPACE or WORKSPACE_ROOT
     if (process.env.BRAIN_WORKSPACE && fs.existsSync(process.env.BRAIN_WORKSPACE)) {
       return path.resolve(process.env.BRAIN_WORKSPACE);
     }
@@ -79,8 +79,8 @@ export class PathGuard {
       return path.resolve(process.env.WORKSPACE_ROOT);
     }
 
-    // 2. Hermes / Claude Code 표준: 터미널 실행 위치 (process.cwd()) 기준 동적 바인딩
-    // 사용자가 명령을 실행한 현재 작업 디렉터리를 단일 진실 소스로 채택
+    // 2. Hermes / Claude Code standard: dynamic binding based on terminal execution directory (process.cwd())
+    // Adopt the user's current working directory where the command was executed as the single source of truth
     const currentCwd = process.cwd();
     if (currentCwd && fs.existsSync(currentCwd)) {
       return path.resolve(currentCwd);
@@ -119,7 +119,7 @@ export class PathGuard {
 
     const norm = fullPath.replace(/\\/g, '/').toLowerCase();
 
-    // 1. OS 시스템 폴더 서브트리 매칭
+    // 1. OS system folder subtree matching
     for (const sysFolder of this.systemFolders) {
       const sysNorm = sysFolder.replace(/\\/g, '/').toLowerCase();
       if (norm === sysNorm || norm.startsWith(sysNorm + '/')) {
@@ -130,7 +130,7 @@ export class PathGuard {
       }
     }
 
-    // 2. 임의의 드라이브에 위치한 Windows/System32/Recovery/Volume Information/Program Files 검사
+    // 2. Check Windows/System32/Recovery/Volume Information/Program Files on any drive
     if (this.policy.dangerousPartitionPattern.test(norm)) {
       return {
         isSystem: true,
@@ -138,7 +138,7 @@ export class PathGuard {
       };
     }
 
-    // 3. 민감 자격증명 폴더 차단 (.ssh, .aws 등)
+    // 3. Block sensitive credential vault folders (.ssh, .aws, etc.)
     const parts = norm.split('/');
     for (const part of parts) {
       if (this.policy.sensitiveVaultFolders.includes(part)) {
@@ -153,7 +153,7 @@ export class PathGuard {
   }
 
   /**
-   * 민감 설정 파일 및 버전 관리 메타데이터 직접 접근 검사 (.env, .git, 개인키 등)
+   * Check direct access to sensitive config files and VCS metadata (.env, .git, private keys, etc.)
    */
   isProtectedFile(fullPath: string): { isProtected: boolean; reason?: string } {
     if (!fullPath || typeof fullPath !== 'string') {
@@ -165,7 +165,7 @@ export class PathGuard {
     // Windows NTFS Alternate Data Streams (ADS) and trailing dots/spaces normalization
     const basename = rawBasename.split(':')[0].trim().replace(/[. ]+$/, '');
 
-    // 1. .env 파일 보호 (.env.example 및 .env.sample 은 템플릿이므로 허용)
+    // 1. Protect .env files (.env.example and .env.sample are templates and therefore allowed)
     if (basename === '.env' || basename.startsWith('.env.')) {
       if (!basename.endsWith('.example') && !basename.endsWith('.sample')) {
         return {
@@ -175,7 +175,7 @@ export class PathGuard {
       }
     }
 
-    // 2. .git 내부 메타데이터 보호
+    // 2. Protect .git internal metadata
     const parts = norm.split('/');
     if (parts.includes('.git')) {
       return {
@@ -184,7 +184,7 @@ export class PathGuard {
       };
     }
 
-    // 3. 개인키 및 인증서 파일 보호
+    // 3. Protect private key and certificate files
     const ext = path.extname(basename);
     if (this.policy.sensitiveFileExtensions.includes(ext) || this.policy.sensitiveKeyNames.includes(basename)) {
       return {
@@ -227,7 +227,7 @@ export class PathGuard {
       };
     }
 
-    // 심볼릭 링크 실제 타깃 경로 검증 (Symlink Escape Protection)
+    // Verify actual symlink target path (Symlink Escape Protection)
     try {
       if (fs.existsSync(resolved)) {
         const real = fs.realpathSync(resolved);
@@ -276,7 +276,7 @@ export class PathGuard {
   }
 
   /**
-   * 쉘 명령어 내부의 시스템 폴더 접근 및 위험 시스템 명령 탐지
+   * Detect system folder access and dangerous system commands inside shell commands
    */
   isShellCommandPathSafe(command: string): { isSafe: boolean; reason?: string } {
     if (!command || typeof command !== 'string') {
@@ -285,7 +285,7 @@ export class PathGuard {
 
     const cleaned = command.trim();
 
-    // 1. 시스템 폴더를 대상으로 하는 경로 접근 패턴
+    // 1. Path access pattern targeting OS system folders
     const sysPathRegex = /(^|\s|["'=])([A-Za-z]:[\\/](windows|program files|program files \(x86\)|programdata|\$recycle\.bin|recovery)|[A-Za-z]:[\\/]?$|\/etc[\\/]|\/var[\\/]|\/root[\\/]|\/sys[\\/]|\/proc[\\/]|\/boot[\\/])/i;
     if (sysPathRegex.test(cleaned)) {
       return {
@@ -294,7 +294,7 @@ export class PathGuard {
       };
     }
 
-    // 2. 민감한 자격 증명 디렉터리 접근 패턴 (.ssh, .aws 등)
+    // 2. Access pattern targeting sensitive credential directories (.ssh, .aws, etc.)
     const credRegex = /(^|\s|["'=])([~A-Za-z0-9_.\-\\/]+[\\/])?(\.ssh|\.aws|\.gnupg|\.kube)($|[\\/\s"';&|])/i;
     if (credRegex.test(cleaned)) {
       return {
@@ -303,7 +303,7 @@ export class PathGuard {
       };
     }
 
-    // 3. 민감 설정 파일 (.env) 직접 열람/출력/복사/이동/압축/삭제 패턴
+    // 3. Pattern for direct reading, dumping, copying, moving, archiving, or deleting sensitive config files (.env)
     const envCatRegex = /(^|\s|[|;&<>]|\b)(cat|type|more|less|head|tail|get-content|gc|findstr|select-string|sls|grep|rg|ag|cp|copy|mv|move|certutil|xxd|hexdump|base64|tar|zip|7z|rm|del|unlink|erase)\b[^|;&\n\r]*(\s|["'=/\\])\.env(?!\.example|\.sample)(\.[a-z0-9_-]+)?/i;
     const envRedirRegex = /<\s*([^\s|;&<>]*)(\.env(?!\.example|\.sample)(\.[a-z0-9_-]+)?)/i;
     if (envCatRegex.test(cleaned) || envRedirRegex.test(cleaned)) {
@@ -321,7 +321,7 @@ export class PathGuard {
       return { isSafe: true };
     }
 
-    // 1. shell 도구인 경우 명령줄 내부의 시스템 경로 접근 패턴 정적 분석
+    // 1. Static analysis of system path access patterns in shell command lines
     if (skill === 'shell' || skillName === 'execute' || skillName === 'executeCommandAsync') {
       const cmd = String(args.command || args.cmd || '');
       if (cmd) {
@@ -340,7 +340,7 @@ export class PathGuard {
       }
     }
 
-    // 2. 파일/디렉터리 조작 도구 파라미터 검사
+    // 2. Validate file/directory manipulation tool parameters
     const pathKeyPatterns = ['path', 'filepath', 'dirpath', 'targetpath', 'sourcepath', 'source', 'target', 'dest', 'file', 'dir'];
 
     for (const [key, value] of Object.entries(args)) {

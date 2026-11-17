@@ -1,6 +1,6 @@
 // core/context-router.ts
-// Elastic Context Engine — 의도 기반 컨텍스트 티어링 및 동적 스킬 라우터
-// HARNESS.md v2.0 & Adaptive Context Strategy 준수
+// Elastic Context Engine — Intent-based Context Tiering & Dynamic Skill Router
+// Compliant with HARNESS.md v2.0 & Adaptive Context Strategy
 
 import orchestrator from '../skills/orchestrator.js';
 import skillLoader from '../skills/skill-loader.js';
@@ -27,13 +27,13 @@ export class ContextRouter {
   public conversationalPatterns: RegExp[];
 
   constructor() {
-    // 스킬별 키워드 매핑 테이블 및 대화 전용 패턴 (seeds에서 로드)
+    // Per-skill keyword mapping table and conversational-only patterns (loaded from seeds)
     this.skillKeywords = INITIAL_SKILL_SEEDS;
     this.conversationalPatterns = INITIAL_CONVERSATIONAL_PATTERNS;
   }
 
   /**
-   * 사용자 입력, 세션 상태, 턴 정보를 분석하여 적응형 컨텍스트 플랜 생성
+   * Generates an adaptive context plan by analyzing user input, session state, and turn info
    */
   route(userInput: string, session?: Partial<Session>, options: RouteOptions = {}): ContextPlan {
     const text = (userInput || '').trim();
@@ -44,7 +44,7 @@ export class ContextRouter {
       ? session.context.skills
       : (profile?.skills || profile?.tools || ['file', 'shell']);
 
-    // 대화형/페르소나 챗 프로파일 판별
+    // Identify conversational / persona chat profile
     const isCharOrChat = Boolean(
       profile?.isConversational ||
       profile?.category === 'persona' ||
@@ -56,7 +56,7 @@ export class ContextRouter {
                             (profile?.skills && profile.skills.length > 0) ||
                             (profile?.tools && profile.tools.length > 0);
 
-    // 전체 등록된 스킬북(빌트인 + 동적 플러그인/MCP 포함)을 후보군으로 확장하여 JIT 스킬 마운팅 지원
+    // Expand candidate pool to all registered skillbook skills (including built-in + dynamic plugins/MCP) to support JIT skill mounting
     const registeredSkills = typeof skillbookManager.listSkills === 'function'
       ? skillbookManager.listSkills().map((s: any) => s.name).filter(Boolean)
       : Object.keys(this.skillKeywords);
@@ -65,7 +65,7 @@ export class ContextRouter {
       : (registeredSkills.length > 0 ? registeredSkills : Object.keys(this.skillKeywords));
     const candidateSkills = Array.from(new Set([...baseSkills, ...allKnownSkills]));
 
-    // 0. 표준 SKILL.md 생태계 지침 자동 매칭 및 인라인 태그/플래그 파싱
+    // 0. Auto-match standard SKILL.md ecosystem instructions & parse inline tags/flags
     const matchedSkill: StandardSkill | null = skillLoader.matchSkill(text, session || {});
     const parsed = FlagParser.extractTagsAndFlags(text);
     const flags = { ...(options.flags || {}), ...parsed.flags };
@@ -77,9 +77,9 @@ export class ContextRouter {
       return defaultBudget;
     };
 
-    // ── Tier 2 판별 (Agentic Deep Mode) ───────────────────────────────────
-    // 플랜 키워드/태그([plan], [플랜], plan:), 활성 작업(activeTask), 명시적 Tier 2
-    // 주의: iteration >= 3 이라는 이유만으로 단순 도구 질의를 Tier 2로 강제 승격하지 않음 (토큰 폭증 방지)
+    // ── Tier 2 Detection (Agentic Deep Mode) ────────────────────────────────
+    // Plan keyword/tag ([plan], plan:, etc.), active task (activeTask), explicit Tier 2
+    // Note: Do not force-promote simple tool queries to Tier 2 merely because iteration >= 3 (prevents token explosion)
     const isPlanRequest = Boolean(flags.plan) || session?.context?.activeTask === true || explicitTier === 2;
     const isCompactModel = Boolean(options.compactModel);
     if (isPlanRequest) {
@@ -105,9 +105,9 @@ export class ContextRouter {
       };
     }
 
-    // ── Tier 0 판별 (Micro Conversational Mode) ───────────────────────────
-    // 짧은 인사, 단순 설명 질문, 도구 실행 신호가 전혀 없는 경우 (iteration === 0)
-    // 캐릭터 챗 및 대화 전용 프로파일은 도구 힌트가 없는 한 항상 Tier 0 대화 모드 유지
+    // ── Tier 0 Detection (Micro Conversational Mode) ────────────────────────
+    // Short greetings, simple explanation questions, and zero tool execution signals (iteration === 0)
+    // Character chat and conversation-only profiles always stay in Tier 0 unless tool hints are present
     const isConversational = this._isConversationalText(text);
     const hasExplicitToolHint = this._hasToolHint(text);
     const isExplicitTier0 = explicitTier === 0;
@@ -129,18 +129,18 @@ export class ContextRouter {
       };
     }
 
-    // ── Tier 1 판별 (Focused Mode) ─────────────────────────────────────────
-    // 특정 도구가 필요한 타겟형 작업 (키워드 매칭으로 필요한 스킬만 선별)
+    // ── Tier 1 Detection (Focused Mode) ─────────────────────────────────────
+    // Targeted tasks requiring specific tools (selects only needed skills via keyword matching)
     const matchedTools = this._selectSkillsByKeywords(text, candidateSkills, session);
 
-    // 매칭된 표준 스킬에서 요구하는 도구가 있으면 후보에 추가
+    // Add any tools required by a matched standard skill to candidates
     if (matchedSkill?.tools && Array.isArray(matchedSkill.tools)) {
       matchedSkill.tools.forEach((t) => {
         if (candidateSkills.includes(t)) matchedTools.push(t);
       });
     }
 
-    // 최소 1개는 포함하도록 보장 (없으면 기본 후보의 상위 2개)
+    // Ensure at least 1 skill is included (fallback to top 2 default candidates)
     const activeSkills = matchedTools.length > 0
       ? Array.from(new Set(matchedTools))
       : candidateSkills.slice(0, 2);
@@ -154,7 +154,7 @@ export class ContextRouter {
       activeSkills,
       inactiveSkills,
       includeTemplate: iteration === 0 && !isCompactModel,
-      includeLtm: iteration === 0, // iteration > 0 시 LTM 생략하여 델타 최적화
+      includeLtm: iteration === 0, // Omit LTM when iteration > 0 for delta optimization
       includeCache: true,
       historyLimit: isCompactModel ? 2 : 3,
       softBudget: resolveBudget(isCompactModel ? 3500 : 4500),
@@ -179,8 +179,8 @@ export class ContextRouter {
     if (!text) return false;
     const lower = text.toLowerCase();
     const strongHints = [
-      '파일', '폴더', '코드', '함수', '실행', '테스트', '수정', '생성', '삭제', '검색', '커밋', '브랜치',
-      '태스크', '크론', '예약', '스케줄', '알림', '비서', '기억', '스킬', '마다', '매일',
+      '\uD30C\uC77C', '\uD3F4\uB354', '\uCF54\uB4DC', '\uD568\uC218', '\uC2E4\uD589', '\uD14C\uC2A4\uD2B8', '\uC218\uC815', '\uC0DD\uC131', '\uC0AD\uC81C', '\uAC80\uC0C9', '\uCEE4\uBC0B', '\uBE0C\uB79C\uCE58',
+      '\uD0DC\uC2A4\uD06C', '\uD06C\uB860', '\uC608\uC57D', '\uC2A4\uCF00\uC904', '\uC54C\uB9BC', '\uBE44\uC11C', '\uAE30\uC5B5', '\uC2A4\uD0AC', '\uB9C8\uB2E4', '\uB9E4\uC77C',
       'file', 'dir', 'code', 'exec', 'run', 'test', 'patch', 'git', 'search', 'grep',
       'task', 'cron', 'schedule', 'remind', 'memory', 'remember', 'recall', 'skill'
     ];
@@ -197,7 +197,7 @@ export class ContextRouter {
 
     const selected = new Set<string>();
 
-    // 1. Tier 1: IntentDictionary 0ms 고속 다중 사전 조회 (시드 및 학습된 변형 키워드)
+    // 1. Tier 1: IntentDictionary 0ms fast multi-lookup (seeds and learned variant keywords)
     try {
       const dictMatch = intentDict.lookupMultiple('skill', searchTarget);
       for (const k of dictMatch.targetKeys) {
@@ -207,7 +207,7 @@ export class ContextRouter {
       }
     } catch (_) {}
 
-    // 2. 레거시 스킬 키워드 테이블 및 동적 등록 스킬명 직접 매칭
+    // 2. Direct matching against legacy skill keyword table and dynamically registered skill names
     for (const skill of candidateSkills) {
       if (selected.has(skill)) continue;
       const lowerSkill = skill.toLowerCase();
@@ -224,22 +224,22 @@ export class ContextRouter {
       }
     }
 
-    // editor와 file은 상호 보완적이므로 한쪽이 선택되면 함께 묶어주는 것이 안정적
+    // editor and file are complementary, so bundle them together when appropriate
     if (selected.has('editor') && candidateSkills.includes('file')) {
       selected.add('file');
     }
-    if (selected.has('file') && searchTarget.includes('수정') && candidateSkills.includes('editor')) {
+    if (selected.has('file') && searchTarget.includes('\uC218\uC815') && candidateSkills.includes('editor')) {
       selected.add('editor');
     }
-    // 파일/폴더 탐색성 질의 시 전체 디스크 쉘 순회(dir /s) 방지를 위해 file 스킬 보장
-    if ((searchTarget.includes('찾아') || searchTarget.includes('폴더') || searchTarget.includes('어디')) && candidateSkills.includes('file')) {
+    // Guarantee file skill for file/folder search queries to prevent full-disk shell traversal (dir /s)
+    if ((searchTarget.includes('\uCC3E\uC544') || searchTarget.includes('\uD3F4\uB354') || searchTarget.includes('\uC5B4\uB514')) && candidateSkills.includes('file')) {
       selected.add('file');
     }
-    // URL, 도메인, 웹사이트 질의 감지 시 web 스킬 즉시 보장
+    // Immediately guarantee web skill when URL, domain, or website queries are detected
     if (
-      (searchTarget.includes('사이트') ||
-        searchTarget.includes('홈페이지') ||
-        searchTarget.includes('웹') ||
+      (searchTarget.includes('\uC0AC\uC774\uD2B8') ||
+        searchTarget.includes('\uD648\uD398\uC774\uC9C0') ||
+        searchTarget.includes('\uC6F9') ||
         /https?:\/\/|www\.|\.[a-z]{2,6}(\/|\s|$)/i.test(searchTarget)) &&
       candidateSkills.includes('web')
     ) {
@@ -256,7 +256,7 @@ export class ContextRouter {
   }
 
   /**
-   * 의도 기반 비동기 컨텍스트 플랜 생성 (SemanticMatcher 연동)
+   * Generates an intent-based asynchronous context plan (with SemanticMatcher integration)
    */
   async routeAsync(userInput: string, session?: Partial<Session>, options: RouteOptions = {}): Promise<ContextPlan> {
     const basePlan = this.route(userInput, session, options);

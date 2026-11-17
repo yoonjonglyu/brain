@@ -8,14 +8,14 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 export const memoryHandler: SlashCommandHandler = {
   name: 'memory',
   aliases: ['memories'],
-  description: '영구 장기 기억(.brain/memories.md) 조회',
+  description: 'View persistent long-term memory (.brain/memories.md)',
   category: 'memory',
   async execute(): Promise<CommandExecutionResult> {
     const memoryContent = longTermMemory.loadMemory();
     return {
-      output: `=== 🧠 Brain 영구 장기 기억 (.brain/memories.md) ===\n\n` +
-        (memoryContent || '(저장된 장기 기억이 없습니다.)') +
-        `\n\n기억 추가: /remember <기억할 원칙이나 규칙>`,
+      output: `=== 🧠 Brain Long-Term Memory (.brain/memories.md) ===\n\n` +
+        (memoryContent || '(No long-term memories stored.)') +
+        `\n\nAdd memory: /remember <guideline or rule to remember>`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -23,7 +23,7 @@ export const memoryHandler: SlashCommandHandler = {
 
 export const rememberHandler: SlashCommandHandler = {
   name: 'remember',
-  description: '세션 간 영구 유지될 사용자 규칙 및 지식 등록 (/remember <내용>)',
+  description: 'Register persistent user rules and knowledge across sessions (/remember <content>)',
   category: 'memory',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const text = args.join(' ').trim();
@@ -35,7 +35,7 @@ export const rememberHandler: SlashCommandHandler = {
     }
     longTermMemory.appendEntry('User Preferences & Guidelines', text);
     return {
-      output: `✅ [장기 기억 저장 완료 / Memory Saved] Persistent across future sessions.\n• Saved: "${text}"`,
+      output: `✅ [Memory Saved] Persistent across future sessions.\n• Saved: "${text}"`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -56,7 +56,7 @@ export const forgetHandler: SlashCommandHandler = {
     const res = longTermMemory.forget(keyword);
     if (res.removed > 0) {
       return {
-        output: `🗑️ [장기 기억 삭제 완료 / Memory Deleted] ${res.removed} items removed permanently.\n` +
+        output: `🗑️ [Memory Deleted] ${res.removed} items removed permanently.\n` +
           res.removedEntries.map((e: string) => `  • ${e}`).join('\n'),
         stats: { apiCalls: 0, tokens: 0 },
       };
@@ -71,7 +71,7 @@ export const forgetHandler: SlashCommandHandler = {
 
 export const chronicleHandler: SlashCommandHandler = {
   name: 'chronicle',
-  description: '에이전트 자서전적 연대기 및 사건 저널 조회/기록 (/chronicle [list|add <사건> | <결과>])',
+  description: 'View or record autobiographical agent chronicle and event journal (/chronicle [list|add <event> | <outcome>])',
   category: 'memory',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
@@ -85,7 +85,7 @@ export const chronicleHandler: SlashCommandHandler = {
       const out = parts.length > 1 ? parts.slice(1).join('|').trim() : undefined;
       if (!ev) {
         return {
-          output: `사용법: /chronicle add <사건/작업> [| <결과/산출물>]`,
+          output: `Usage: /chronicle add <event/task> [| <outcome/deliverable>]`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -96,7 +96,7 @@ export const chronicleHandler: SlashCommandHandler = {
         significance: 'milestone',
       });
       return {
-        output: `📖 [에이전트 연대기 기록 완료] 에이전트 여정 로그에 저장되었습니다.\n• 사건: ${ev}\n• 결과: ${out || '완료'} (모드: ${profileId})`,
+        output: `📖 [Agent Chronicle Recorded] Saved to the agent journey log.\n• Event: ${ev}\n• Outcome: ${out || 'Done'} (Mode: ${profileId})`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -107,17 +107,17 @@ export const chronicleHandler: SlashCommandHandler = {
       ? recent.map((ep: any, idx: number) => {
           const roleTag = ep.roleUsed ? ` [${ep.roleUsed}]` : '';
           const sigTag = ep.significance === 'milestone' ? ' ⭐ [Milestone]' : '';
-          return `[${idx + 1}]${sigTag}${roleTag} [${ep.timestamp.slice(0, 10)}] ${ep.event}\n   └ 결과: ${ep.outcome || '완료'}`;
+          return `[${idx + 1}]${sigTag}${roleTag} [${ep.timestamp.slice(0, 10)}] ${ep.event}\n   └ Outcome: ${ep.outcome || 'Done'}`;
         }).join('\n\n')
-      : '  (아직 기록된 연대기 항목이 없습니다.)';
+      : '  (No chronicle entries recorded yet.)';
 
     return {
-      output: `=== 📖 에이전트 연대기 (Agent Chronicle) ===\n` +
-        `• 에이전트: ${chronicle.agentId}\n` +
-        `• 현재 활성 작업 모드: ${profileId}\n` +
-        `• 누적된 에피소드: 총 ${chronicle.episodes.length}건\n\n` +
-        `[최근 주요 기록]\n${epRows}\n\n` +
-        `👉 사건 수동 기록: /chronicle add [사건] | [결과]`,
+      output: `=== 📖 Agent Chronicle ===\n` +
+        `• Agent: ${chronicle.agentId}\n` +
+        `• Active Profile Mode: ${profileId}\n` +
+        `• Total Episodes: ${chronicle.episodes.length}\n\n` +
+        `[Recent Key Entries]\n${epRows}\n\n` +
+        `👉 Record event manually: /chronicle add [event] | [outcome]`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

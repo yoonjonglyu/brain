@@ -46,7 +46,7 @@ export async function handleSystemRoutes(
     return true;
   }
 
-  // POST /v1/models (동적 모델 등록)
+  // POST /v1/models (Dynamic model registration)
   if (pathname === '/v1/models' && method === 'POST') {
     const body = await parseJsonBody(req);
     try {
@@ -58,7 +58,7 @@ export async function handleSystemRoutes(
     return true;
   }
 
-  // DELETE /v1/models/:id (모델 삭제)
+  // DELETE /v1/models/:id (Remove model)
   const modelDeleteMatch = pathname.match(/^\/v1\/models\/([^/]+)$/);
   if (modelDeleteMatch && method === 'DELETE') {
     const targetId = modelDeleteMatch[1];
@@ -84,7 +84,7 @@ export async function handleSystemRoutes(
     return true;
   }
 
-  // GET /v1/config (마스킹된 설정 조회)
+  // GET /v1/config (Get masked configuration)
   if (pathname === '/v1/config' && method === 'GET') {
     sendJson(res, 200, {
       success: true,
@@ -93,7 +93,7 @@ export async function handleSystemRoutes(
     return true;
   }
 
-  // POST /v1/config/key (API 키 등록)
+  // POST /v1/config/key (Register API key)
   if (pathname === '/v1/config/key' && method === 'POST') {
     const body = await parseJsonBody(req);
     try {

@@ -1,6 +1,6 @@
 // protocol/schema.ts
-// Brain Agent XML Protocol v2.0.0 — Zod 스키마 정의
-// 모든 Zod 스키마와 타입 정의의 단일 진실 소스(Single Source of Truth)
+// Brain Agent XML Protocol v2.0.0 — Zod Schema Definitions
+// Single Source of Truth for all Zod schemas and type definitions
 
 import { z } from 'zod';
 

@@ -4,7 +4,7 @@ import type { ToolMiddleware, ToolCallContext, MiddlewareAction } from '../../ke
 
 export const redirectMiddleware: ToolMiddleware = {
   name: 'alias-redirect',
-  order: 10, // 가장 먼저 실행
+  order: 10, // Runs first
   async beforeExecute(ctx: ToolCallContext): Promise<MiddlewareAction | null> {
     const { skill, skillName, args = {} } = ctx.toolCall;
 

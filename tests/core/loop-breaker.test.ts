@@ -33,21 +33,21 @@ async function runLoopBreakerAndDomainGuidanceTests() {
   const cronGuidance = domainLibrary.getDomainGuidance('cron', 5);
   assert.ok(cronGuidance.length > 0, 'DomainLibrary should provide guidance for cron domain');
   assert.ok(
-    cronGuidance.some((g) => g.includes('.env') || g.includes('deliver') || g.includes('텔레그램')),
+    cronGuidance.some((g) => g.includes('.env') || g.includes('deliver') || g.includes('Telegram')),
     'Cron guidance should advise on automatic telegram delivery without .env inspection'
   );
 
   const secGuidance = domainLibrary.getDomainGuidance('security', 5);
   assert.ok(secGuidance.length > 0, 'DomainLibrary should provide guidance for security domain');
   assert.ok(
-    secGuidance.some((g) => g.includes('path-guard') || g.includes('시크릿') || g.includes('.env')),
+    secGuidance.some((g) => g.includes('path-guard') || g.includes('secret') || g.includes('.env')),
     'Security guidance should warn about path guardrails'
   );
   console.log(`   ✅ DomainLibrary has active guidance for cron (${cronGuidance.length} items) and security (${secGuidance.length} items).`);
 
   // 3. Domain detection
   console.log('▶ 3. Testing DomainLibrary domain detection');
-  assert.strictEqual(domainLibrary.detectDomain('매일 아침 8시 크론 등록해줘'), 'cron');
+  assert.strictEqual(domainLibrary.detectDomain('register a cron job for every morning at 8am'), 'cron');
   assert.strictEqual(domainLibrary.detectDomain('recurring morning briefing telegram schedule'), 'cron');
   assert.strictEqual(domainLibrary.detectDomain('check security and path guard token'), 'security');
   console.log('   ✅ detectDomain accurately classifies cron and security intents.');
@@ -118,7 +118,7 @@ async function runLoopBreakerAndDomainGuidanceTests() {
     );
 
     assert.strictEqual(loopResult.isLoopBreaker, true, 'Result should have isLoopBreaker set to true');
-    assert.ok(loopResult.output.includes('보안 가드레일 루프 중단'), 'Output should contain user-facing Korean warning');
+    assert.ok(loopResult.output.includes('Security Guardrail Loop Aborted'), 'Output should contain user-facing security loop warning');
     assert.strictEqual(breachAttempts, 2, 'Should abort on 2nd consecutive guardrail breach instead of looping 10 times');
     console.log(`   ✅ Loop Breaker successfully stopped runaway loop after ${breachAttempts} iterations.`);
   } finally {
@@ -154,7 +154,7 @@ async function runLoopBreakerAndDomainGuidanceTests() {
     );
 
     assert.strictEqual(xmlLoopResult.isLoopBreaker, true, 'XML failure limit must set isLoopBreaker=true');
-    assert.ok(xmlLoopResult.output.includes('XML 포맷 오류 루프 중단'), 'Output must distinguish XML format stop from security breach');
+    assert.ok(xmlLoopResult.output.includes('XML Format Error Loop Aborted'), 'Output must distinguish XML format stop from security breach');
     assert.strictEqual(xmlFailAttempts, 5, 'Should allow up to 5 consecutive XML format failures before aborting');
     console.log(`   ✅ XML format failure retry cap cleanly stopped at ${xmlFailAttempts} attempts.`);
   } finally {

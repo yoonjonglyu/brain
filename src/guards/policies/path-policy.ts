@@ -3,27 +3,27 @@
 
 export interface PathSecurityPolicy {
   /**
-   * OS 시스템 폴더 목록 (Windows 및 POSIX 핵심 경로)
+   * List of OS system folders (core Windows and POSIX paths)
    */
   systemFolders: string[];
 
   /**
-   * 임의 드라이브 파티션 레벨 핵심 OS 영역 패턴
+   * Pattern for core OS areas at arbitrary drive partition level
    */
   dangerousPartitionPattern: RegExp;
 
   /**
-   * 민감 자격증명 저장소 폴더명 (.ssh, .aws 등)
+   * Sensitive credential vault folder names (.ssh, .aws, etc.)
    */
   sensitiveVaultFolders: string[];
 
   /**
-   * 민감 개인키 및 암호화 인증서 확장자
+   * Sensitive private key and cryptographic certificate extensions
    */
   sensitiveFileExtensions: string[];
 
   /**
-   * 민감 비대칭키 파일명
+   * Sensitive asymmetric key filenames
    */
   sensitiveKeyNames: string[];
 }
@@ -31,7 +31,7 @@ export interface PathSecurityPolicy {
 export function createDefaultPathSecurityPolicy(): PathSecurityPolicy {
   const systemFolders: string[] = [];
 
-  // 1. Windows OS 핵심 디렉터리 (크로스 플랫폼 일관성을 위해 상시 포함)
+  // 1. Core Windows OS directories (always included for cross-platform consistency)
   const systemRoot = process.env.SystemRoot || process.env.windir || 'C:\\Windows';
   const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
   const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
@@ -52,7 +52,7 @@ export function createDefaultPathSecurityPolicy(): PathSecurityPolicy {
     'c:/recovery'
   );
 
-  // 2. POSIX / 공통 시스템 루트
+  // 2. POSIX / common system roots
   systemFolders.push(
     '/etc',
     '/boot',

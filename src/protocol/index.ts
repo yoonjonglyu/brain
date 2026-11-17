@@ -1,5 +1,5 @@
 // protocol/index.ts
-// Brain Agent XML Protocol v2.0.0 — 공개 API 진입점
+// Brain Agent XML Protocol v2.0.0 — Public API Entry Point
 
 import schema from './schema.js';
 import parser from './parser.js';
@@ -12,10 +12,10 @@ export * from './builder.js';
 export * from './validator.js';
 
 const defaultProtocol = {
-  // --- 스키마 ---
+  // --- Schema ---
   ...schema,
 
-  // --- 파서 유틸리티 ---
+  // --- Parser Utilities ---
   escapeXml: parser.escapeXml,
   safeCDATA: parser.safeCDATA,
   unwrapCDATA: parser.unwrapCDATA,
@@ -28,7 +28,7 @@ const defaultProtocol = {
   parseToolResult: parser.parseToolResult,
   parseErrorResponse: parser.parseErrorResponse,
 
-  // --- 빌더 ---
+  // --- Builders ---
   buildContextLayerXml: builder.buildContextLayerXml,
   buildToolResultXml: builder.buildToolResultXml,
   buildToolFeedbackXml: builder.buildToolFeedbackXml,
@@ -39,7 +39,7 @@ const defaultProtocol = {
   buildHarnessInterceptionXml: builder.buildHarnessInterceptionXml,
   buildStepExecutionXml: builder.buildStepExecutionXml,
 
-  // --- 검증 ---
+  // --- Validation ---
   validate,
   safeValidateAgentResponse,
 };

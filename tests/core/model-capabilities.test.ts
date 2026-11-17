@@ -64,12 +64,12 @@ async function run() {
     },
   };
 
-  const fullPrompt = promptBook.compose('developer', 'code-edit', ['agent'], '크론 목록 조회해줘', {
+  const fullPrompt = promptBook.compose('developer', 'code-edit', ['agent'], 'list scheduled cron jobs', {
     session: slackSession,
     iteration: 0,
     modelCapabilities: flagship,
   });
-  const compactPrompt = promptBook.compose('developer', 'code-edit', ['agent'], '크론 목록 조회해줘', {
+  const compactPrompt = promptBook.compose('developer', 'code-edit', ['agent'], 'list scheduled cron jobs', {
     session: slackSession,
     iteration: 0,
     modelCapabilities: constrainedTpm,

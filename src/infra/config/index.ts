@@ -25,7 +25,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'GEMINI_API_KEY',
     label: 'Google Gemini / Gemma 4 API Key',
     category: 'providers',
-    description: 'Google AI Studio (aistudio.google.com)에서 발급받은 Gemini/Gemma API 키',
+    description: 'Gemini/Gemma API key issued from Google AI Studio (aistudio.google.com)',
     secret: true,
     configPath: 'keys.gemini',
   },
@@ -33,7 +33,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'OPENROUTER_API_KEY',
     label: 'OpenRouter API Key',
     category: 'providers',
-    description: 'Claude, DeepSeek, Llama 등 멀티 모델 통합 라우팅 API 키 (openrouter.ai)',
+    description: 'Unified multi-model routing API key for Claude, DeepSeek, Llama, etc. (openrouter.ai)',
     secret: true,
     configPath: 'keys.openrouter',
   },
@@ -41,7 +41,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'OPENAI_API_KEY',
     label: 'OpenAI API Key',
     category: 'providers',
-    description: 'OpenAI GPT-4o / o3 공식 API 키 (platform.openai.com)',
+    description: 'Official OpenAI GPT-4o / o3 API key (platform.openai.com)',
     secret: true,
     configPath: 'keys.openai',
   },
@@ -49,7 +49,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'NVIDIA_API_KEY',
     label: 'NVIDIA NIM API Key',
     category: 'providers',
-    description: 'NVIDIA NIM 고속 추론 API 키 (build.nvidia.com)',
+    description: 'NVIDIA NIM high-speed inference API key (build.nvidia.com)',
     secret: true,
     configPath: 'nvidiaModel.apiKey',
   },
@@ -57,7 +57,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'ANTHROPIC_API_KEY',
     label: 'Anthropic Claude API Key',
     category: 'providers',
-    description: 'Anthropic Claude 공식 API 키 (console.anthropic.com)',
+    description: 'Official Anthropic Claude API key (console.anthropic.com)',
     secret: true,
     configPath: 'keys.anthropic',
   },
@@ -65,7 +65,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'NVIDIA_BASE_URL',
     label: 'NVIDIA NIM Base URL',
     category: 'providers',
-    description: 'NVIDIA NIM 인퍼런스 엔드포인트 URL',
+    description: 'NVIDIA NIM inference endpoint URL',
     secret: false,
     defaultValue: 'https://integrate.api.nvidia.com/v1',
   },
@@ -73,7 +73,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'TELEGRAM_BOT_TOKEN',
     label: 'Telegram Bot Token',
     category: 'gateway',
-    description: '텔레그램 @BotFather를 통해 발급받은 24/7 자율 비서 봇 토큰',
+    description: '24/7 autonomous assistant bot token issued via Telegram @BotFather',
     secret: true,
     configPath: 'gateway.telegram.botToken',
   },
@@ -81,7 +81,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'TELEGRAM_CHAT_ID',
     label: 'Telegram Chat ID',
     category: 'gateway',
-    description: '브리핑 및 Tier 4 HITL 승인 요청을 수신할 텔레그램 채팅방 ID',
+    description: 'Telegram chat ID to receive briefings and Tier 4 HITL approval requests',
     secret: false,
     configPath: 'gateway.telegram.chatId',
   },
@@ -89,7 +89,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'SLACK_BOT_TOKEN',
     label: 'Slack Bot Token',
     category: 'gateway',
-    description: 'Slack 앱 Bot User OAuth 토큰 (xoxb-..., 메시지/인터랙션 전송)',
+    description: 'Slack App Bot User OAuth token (xoxb-..., for sending messages/interactions)',
     secret: true,
     configPath: 'gateway.slack.botToken',
   },
@@ -97,7 +97,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'SLACK_APP_TOKEN',
     label: 'Slack App Token (Socket Mode)',
     category: 'gateway',
-    description: 'Slack Socket Mode 수신용 App-Level 토큰 (xapp-...)',
+    description: 'App-Level token for Slack Socket Mode reception (xapp-...)',
     secret: true,
     configPath: 'gateway.slack.appToken',
   },
@@ -105,7 +105,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'SLACK_CHANNEL_ID',
     label: 'Slack Default Channel ID',
     category: 'gateway',
-    description: '브리핑 및 Tier 4 HITL 승인 요청을 수신할 Slack 채널 ID (예: C0123456)',
+    description: 'Slack channel ID to receive briefings and Tier 4 HITL approval requests (e.g., C0123456)',
     secret: false,
     configPath: 'gateway.slack.channelId',
   },
@@ -113,7 +113,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'SLACK_ALLOWED_CHANNELS',
     label: 'Slack Allowed Channel IDs',
     category: 'gateway',
-    description: '허용할 Slack 채널 ID 화이트리스트 (쉼표 구분, 비우면 기본 채널 또는 전체)',
+    description: 'Whitelist of allowed Slack channel IDs (comma-separated; leave empty for default channel or all)',
     secret: false,
     configPath: 'gateway.slack.allowedChannelIds',
   },
@@ -121,7 +121,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'DISCORD_BOT_TOKEN',
     label: 'Discord Bot Token',
     category: 'gateway',
-    description: 'Discord Developer Portal에서 발급받은 봇 토큰 (Gateway + REST v10)',
+    description: 'Bot token issued from Discord Developer Portal (Gateway + REST v10)',
     secret: true,
     configPath: 'gateway.discord.botToken',
   },
@@ -129,7 +129,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'DISCORD_CHANNEL_ID',
     label: 'Discord Default Channel ID',
     category: 'gateway',
-    description: '브리핑 및 Tier 4 HITL 승인 요청을 수신할 Discord 채널 ID',
+    description: 'Discord channel ID to receive briefings and Tier 4 HITL approval requests',
     secret: false,
     configPath: 'gateway.discord.channelId',
   },
@@ -137,7 +137,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'DISCORD_ALLOWED_CHANNELS',
     label: 'Discord Allowed Channel IDs',
     category: 'gateway',
-    description: '허용할 Discord 채널 ID 화이트리스트 (쉼표 구분)',
+    description: 'Whitelist of allowed Discord channel IDs (comma-separated)',
     secret: false,
     configPath: 'gateway.discord.allowedChannelIds',
   },
@@ -145,7 +145,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'PORT',
     label: 'Web Server Port',
     category: 'server',
-    description: '웹 대시보드 및 REST/WebSocket API 서버 포트',
+    description: 'Web dashboard and REST/WebSocket API server port',
     secret: false,
     defaultValue: '3199',
     configPath: 'server.port',
@@ -154,21 +154,21 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'BRAIN_DAILY_BUDGET_USD',
     label: 'Daily Budget Cap (USD)',
     category: 'server',
-    description: '일일 API 비용 상한선 (USD, 예: 2.5)',
+    description: 'Daily API cost cap (USD, e.g., 2.5)',
     secret: false,
   },
   {
     key: 'BRAIN_MONTHLY_BUDGET_USD',
     label: 'Monthly Budget Cap (USD)',
     category: 'server',
-    description: '월간 API 비용 상한선 (USD, 예: 30)',
+    description: 'Monthly API cost cap (USD, e.g., 30)',
     secret: false,
   },
   {
     key: 'BRAIN_BUDGET_ACTION',
     label: 'Budget Exceeded Action',
     category: 'server',
-    description: '예산 초과 시 동작 (warn | downgrade | pause)',
+    description: 'Action when budget is exceeded (warn | downgrade | pause)',
     secret: false,
     defaultValue: 'warn',
   },
@@ -176,7 +176,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'LOG_LEVEL',
     label: 'System Log Level',
     category: 'server',
-    description: '시스템 로그 출력 상세도 (debug | info | warn | error)',
+    description: 'System log verbosity level (debug | info | warn | error)',
     secret: false,
     defaultValue: 'info',
   },
@@ -184,7 +184,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'BRAIN_REQUIRE_AUTH',
     label: 'Require Backend API Auth',
     category: 'server',
-    description: '프로덕션 백엔드(/v1/agent/*) Bearer 토큰 인증 강제 여부 (true | false)',
+    description: 'Whether to enforce Bearer token authentication on production backend (/v1/agent/*) (true | false)',
     secret: false,
     defaultValue: 'false',
   },
@@ -192,14 +192,14 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     key: 'BRAIN_CLOUD_SANDBOX_URL',
     label: 'Cloud Sandbox URL',
     category: 'server',
-    description: '원격 격리 샌드박스(E2B, Modal, Firecracker) 실행 엔드포인트 URL',
+    description: 'Remote isolated sandbox (E2B, Modal, Firecracker) execution endpoint URL',
     secret: false,
   },
   {
     key: 'BRAIN_CLOUD_SANDBOX_KEY',
     label: 'Cloud Sandbox API Key',
     category: 'server',
-    description: '원격 격리 샌드박스 인증 토큰',
+    description: 'Remote isolated sandbox authentication token',
     secret: true,
   },
 ];
@@ -263,7 +263,7 @@ export class ConfigManager {
   }
 
   /**
-   * 설정 값 조회 (런타임 오버라이드 -> 기본 설정 순서)
+   * Get configuration value (runtime override -> base config order)
    */
   get(key?: string, defaultValue: any = undefined): any {
     if (!key) return this.getAll(false);
@@ -293,7 +293,7 @@ export class ConfigManager {
   }
 
   /**
-   * 런타임 설정 오버라이드
+   * Set runtime configuration override
    */
   set(key: string, value: any): void {
     const keys = key.split('.');
@@ -309,14 +309,14 @@ export class ConfigManager {
   }
 
   /**
-   * 활성 .env 파일 경로 반환 (테스트 환경에서는 격리된 샌드박스 .env 사용)
+   * Return active .env file path (uses isolated sandbox .env in test environment)
    */
   getEnvFilePath(): string {
     return isTestEnvironment() ? path.join(PATHS.data, '.env') : PATHS.env;
   }
 
   /**
-   * .env 파일이 없을 경우 기본 템플릿 생성
+   * Create default .env template if the file does not exist
    */
   ensureEnvTemplate(): string {
     const envPath = this.getEnvFilePath();
@@ -349,7 +349,7 @@ BRAIN_REQUIRE_AUTH="false"
   }
 
   /**
-   * .env 파일 내용을 파싱하여 KEY -> VALUE 객체로 반환
+   * Parse .env file contents and return a KEY -> VALUE object
    */
   parseEnvFile(): Record<string, string> {
     const envPath = this.getEnvFilePath();
@@ -375,7 +375,7 @@ BRAIN_REQUIRE_AUTH="false"
   }
 
   /**
-   * .env에 환경 변수를 안전하게 기록/갱신 (테스트 환경에서는 격리된 샌드박스 .env 사용)
+   * Safely write/update an environment variable in .env (uses isolated sandbox .env in test environment)
    */
   updateEnvFile(envKey: string, envValue: string): boolean {
     const envPath = this.getEnvFilePath();
@@ -412,12 +412,12 @@ BRAIN_REQUIRE_AUTH="false"
   }
 
   /**
-   * 단일 .env 환경변수 설정 및 런타임/모델 핫 리로드 반영
+   * Set a single .env variable and hot-reload runtime/model state
    */
   setEnvVariable(envKey: string, envValue: string): { key: string; envPath: string; maskedValue: string } {
     const cleanKey = String(envKey || '').trim().toUpperCase();
     if (!/^[A-Z_][A-Z0-9_]*$/.test(cleanKey)) {
-      throw new Error(`유효하지 않은 환경변수 키 형식입니다: '${envKey}' (영문 대문자, 숫자, 언더스코어만 허용)`);
+      throw new Error(`Invalid environment variable key format: '${envKey}' (only uppercase letters, digits, and underscores are allowed)`);
     }
 
     const cleanVal = String(envValue ?? '').trim();
@@ -447,7 +447,7 @@ BRAIN_REQUIRE_AUTH="false"
   }
 
   /**
-   * 다중 .env 환경변수 일괄 업데이트 (Web UI 및 온보딩 마법사용)
+   * Batch-update multiple .env variables (for Web UI and onboarding wizard)
    */
   setEnvVariablesBatch(variables: Record<string, string>): { updatedKeys: string[]; envPath: string } {
     const updatedKeys: string[] = [];
@@ -482,7 +482,7 @@ BRAIN_REQUIRE_AUTH="false"
   }
 
   /**
-   * .env 파일 및 런타임에서 특정 환경변수 제거/초기화
+   * Remove/clear a specific environment variable from .env and runtime
    */
   unsetEnvVariable(envKey: string): boolean {
     const cleanKey = String(envKey || '').trim().toUpperCase();
@@ -505,7 +505,7 @@ BRAIN_REQUIRE_AUTH="false"
   }
 
   /**
-   * 현재 .env 파일 및 런타임 환경변수 전체 상태 조회 (CLI /env 및 Web /v1/env 공용)
+   * Query full status of .env file and runtime environment variables (shared by CLI /env and Web /v1/env)
    */
   getEnvStatus(maskSecrets: boolean = true): {
     envPath: string;
@@ -537,7 +537,7 @@ BRAIN_REQUIRE_AUTH="false"
       });
     }
 
-    // .env 파일에 정의된 사용자 커스텀 환경변수도 포함
+    // Also include custom user-defined environment variables present in the .env file
     for (const [k, v] of Object.entries(fileVars)) {
       if (seenKeys.has(k)) continue;
       const isSecret = /KEY|TOKEN|SECRET|PASSWORD/i.test(k);
@@ -546,7 +546,7 @@ BRAIN_REQUIRE_AUTH="false"
         key: k,
         label: k,
         category: 'custom',
-        description: '사용자 정의 .env 환경변수',
+        description: 'Custom .env environment variable',
         secret: isSecret,
         isSet,
         value: isSet ? formatVal(v.trim(), isSecret) : '',
@@ -574,7 +574,7 @@ BRAIN_REQUIRE_AUTH="false"
   }
 
   /**
-   * 지원 프로바이더별 API 키 영구 저장 및 런타임 반영
+   * Persist API key per supported provider and apply at runtime
    */
   setApiKey(provider: string, apiKey: string): { provider: string; envKey: string } {
     const raw = String(provider || '').trim().toLowerCase();
@@ -610,14 +610,14 @@ BRAIN_REQUIRE_AUTH="false"
     this.updateEnvFile(target.env, apiKey);
     this.set(target.config, apiKey);
 
-    // 모델 매니저 재초기화
+    // Re-initialize ModelManager
     this._reloadModelManager();
 
     return { provider: p, envKey: target.env };
   }
 
   /**
-   * API Key 등록 현황 조회
+   * Query API key registration status
    */
   getApiKeyStatus(): Record<string, boolean> {
     return {
@@ -631,7 +631,7 @@ BRAIN_REQUIRE_AUTH="false"
   }
 
   /**
-   * 전체 설정 조회 (시크릿 마스킹 및 깊은 병합 지원)
+   * Get full configuration (supports secret masking and deep merge)
    */
   getAll(maskSecrets: boolean = true): Record<string, any> {
     const baseCopy = JSON.parse(JSON.stringify(this.config));
@@ -661,7 +661,7 @@ BRAIN_REQUIRE_AUTH="false"
   }
 
   /**
-   * 보안 정책(harness-policy.json) 변경 감시자 등록 (핫 리로딩)
+   * Register watcher for security policy (harness-policy.json) changes (hot-reloading)
    */
   watchPolicy(callback: (policy: any) => void): void {
     if (typeof callback === 'function') {

@@ -200,14 +200,14 @@ export class AgentChronicleManager {
   }
 
   /**
-   * 에이전트 자서전에 사건 및 결과를 기록합니다.
+   * Records an event and outcome in the agent's autobiographical chronicle.
    */
   public recordEntry(
     entry: Omit<ChronicleEpisode, 'id' | 'timestamp'> & {
       id?: string;
       timestamp?: string;
-      outerEvent?: string; // 하위 호환
-      innerVoice?: string; // 하위 호환
+      outerEvent?: string; // Backward compatibility
+      innerVoice?: string; // Backward compatibility
     }
   ): ChronicleEpisode {
     const chronicle = this.getChronicle();
@@ -228,7 +228,7 @@ export class AgentChronicleManager {
     chronicle.episodes.push(record);
     chronicle.lastReflectedAt = record.timestamp;
 
-    // 최대 50개 유지 (오래된 항목 슬라이딩 윈도우)
+    // Keep at most 50 entries (sliding window for older items)
     if (chronicle.episodes.length > 50) {
       chronicle.episodes = chronicle.episodes.slice(chronicle.episodes.length - 40);
     }
@@ -238,7 +238,7 @@ export class AgentChronicleManager {
   }
 
   /**
-   * 에이전트 자서전 연대기에서 사건 및 결과 회상
+   * Recalls events and outcomes from the agent's autobiographical chronicle.
    */
   public recallChronicle(
     query: string = '',
@@ -300,7 +300,7 @@ export class AgentChronicleManager {
   }
 
   /**
-   * 턴/태스크 완료 시 실제 발생한 사건과 결과를 사실적으로 기록
+   * Factually records events and outcomes that actually occurred upon turn/task completion
    */
   public autoReflect(
     context: {
@@ -314,8 +314,8 @@ export class AgentChronicleManager {
     const prompt = (context.taskPrompt || '').trim();
     if (!prompt) return null;
 
-    // HITL(보안 승인 대기) 인터럽트 상태는 미완료 상태이므로 자서전에 오류로 기록하지 않음
-    if (context.output && context.output.includes('[HITL 승인 대기]')) {
+    // Do not record HITL (pending security approval) interrupt states as errors in the chronicle
+    if (context.output && context.output.includes('[HITL Approval Required]')) {
       return null;
     }
 
@@ -333,8 +333,8 @@ export class AgentChronicleManager {
     }
 
     const outcome = isError
-      ? `오류 발생: ${cleanOutput || '작업 실패'}`
-      : (cleanOutput ? `완료: ${cleanOutput}` : '작업 완료');
+      ? `Error occurred: ${cleanOutput || 'Task failed'}`
+      : (cleanOutput ? `Completed: ${cleanOutput}` : 'Task completed');
 
     return this.recordEntry({
       event,

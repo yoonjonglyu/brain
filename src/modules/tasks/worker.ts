@@ -30,7 +30,7 @@ export class TaskWorker {
   }
 
   /**
-   * 24/7 백그라운드 태스크 워커 시작
+   * Start 24/7 background task worker
    */
   public start(runnerOrInterval?: any): void {
     if (this.isRunning) return;
@@ -52,12 +52,12 @@ export class TaskWorker {
       });
     }, this.pollIntervalMs);
 
-    // 즉시 첫 회차 실행
+    // Execute first iteration immediately
     this.onPoll().catch(() => {});
   }
 
   /**
-   * 백그라운드 워커 정지
+   * Stop background worker
    */
   public stop(): void {
     if (!this.isRunning) return;
@@ -80,8 +80,8 @@ export class TaskWorker {
   }
 
   /**
-   * 프로세스 비정상 종료(Crash/재시작)로 인해 'running' 상태로 방치된 고아 태스크 복구.
-   * 다른 활성 워커 프로세스(workerPid가 살아있는 경우)가 실행 중인 태스크는 건드리지 않습니다.
+   * Recover orphaned tasks left in 'running' state due to abnormal process termination (Crash/restart).
+   * Does not touch tasks currently being executed by another active worker process (where workerPid is alive).
    */
   public static recoverOrphanedTasks(store: TaskStore, maxFailureStreak?: number): number {
     const cbLimit = maxFailureStreak ?? config.get('tasks.cronCircuitBreakerLimit', 3);
@@ -95,12 +95,12 @@ export class TaskWorker {
       }
       if (task.cron) {
         task.failureStreak = (task.failureStreak || 0) + 1;
-        task.error = '서버/프로세스 비정상 종료로 중단됨 (Crash Recovery)';
+        task.error = 'Interrupted due to abnormal server/process termination (Crash Recovery)';
         task.updatedAt = now;
         if (task.failureStreak >= cbLimit) {
           task.status = 'paused';
           task.pausedAt = now;
-          task.pausedReason = `비정상 종료 ${task.failureStreak}회 누적으로 자동 일시중지`;
+          task.pausedReason = `Auto-paused after ${task.failureStreak} accumulated crashes`;
         } else {
           task.status = 'pending';
           const policy = task.catchUpPolicy || task.metadata?.catchUpPolicy || 'skip';
@@ -124,7 +124,7 @@ export class TaskWorker {
       }
 
       task.status = 'failed';
-      task.error = '서버/프로세스 비정상 종료로 중단됨 (Crash Recovery)';
+      task.error = 'Interrupted due to abnormal server/process termination (Crash Recovery)';
       task.finishedAt = now;
       task.updatedAt = now;
       store.saveTask(task);
@@ -139,7 +139,7 @@ export class TaskWorker {
   }
 
   /**
-   * 시스템 기동 시 오래된 로그(14일) 및 세션(30일) 자동 정리
+   * Automatically clean up old logs (14 days) and sessions (30 days) on system startup
    */
   public static startupMaintenance(): void {
     try {
@@ -153,7 +153,7 @@ export class TaskWorker {
   }
 
   /**
-   * 완료/실패된 대용량 과거 태스크를 executions.jsonl 및 SQLite 아카이빙
+   * Archive completed/failed legacy tasks to executions.jsonl and SQLite
    */
   public static archiveOldTasks(
     store: TaskStore,

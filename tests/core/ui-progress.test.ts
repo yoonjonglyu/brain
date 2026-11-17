@@ -1,5 +1,5 @@
 // scripts/test_ui_progress.js
-// 검증: UI 실시간 스피너 동작 및 engine/runner onProgress 이벤트 전달 테스트
+// Verification: UI real-time spinner behavior and engine/runner onProgress event delivery test
 
 import assert from 'assert';
 import ui from '../../src/cli/ui.js';
@@ -51,7 +51,7 @@ async function testProgressEvents() {
     events.push(evt);
   };
 
-  const result = await runner.run(session, '안녕! 오늘 날짜가 언제야?', [], onProgress);
+  const result = await runner.run(session, "Hello! What is today's date?", [], onProgress);
   console.log('Execution completed. Output length:', result.output.length);
   console.log('Collected progress events:', events.map(e => e.type));
 

@@ -1,6 +1,6 @@
 // protocol/validator.ts
-// Brain Agent XML Protocol v2.0.0 — 검증 진입점
-// parseAgentXml + AgentResponseSchema를 결합한 단일 인터페이스
+// Brain Agent XML Protocol v2.0.0 — Validation Entry Point
+// Unified interface combining parseAgentXml + AgentResponseSchema
 
 import { z } from 'zod';
 import { AgentResponseSchema, AgentResponseData } from './schema.js';
@@ -13,9 +13,9 @@ export interface ValidationResult {
 }
 
 /**
- * 원시 XML 문자열을 파싱 + Zod 스키마 검증합니다.
- * 성공 시 { success: true, data } 반환
- * 실패 시 { success: false, error } 반환
+ * Parse raw XML string and validate against the Zod schema.
+ * Returns { success: true, data } on success.
+ * Returns { success: false, error } on failure.
  */
 export function validate(xmlString: string): ValidationResult {
   try {
@@ -26,7 +26,7 @@ export function validate(xmlString: string): ValidationResult {
     if (error instanceof z.ZodError) {
       return { success: false, error };
     }
-    // 파싱 자체가 실패한 경우 ZodError 형태로 래핑
+    // Wrap parsing failures as a ZodError
     return {
       success: false,
       error: new z.ZodError([
@@ -41,7 +41,7 @@ export function validate(xmlString: string): ValidationResult {
 }
 
 /**
- * validate()의 alias — 기존 코드 호환성 유지용
+ * Alias for validate() — kept for backward compatibility
  */
 export const safeValidateAgentResponse = validate;
 

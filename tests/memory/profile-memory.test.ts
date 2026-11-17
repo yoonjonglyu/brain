@@ -39,13 +39,13 @@ async function testProfileMemoryManager() {
   manager.updateRelational('test-bori', {
     affinityDelta: 5,
     mood: 'playful',
-    memory: '사용자가 칭찬해줘서 신남',
+    memory: 'Excited because the user praised me',
     fact: { key: 'favoriteDrink', value: 'ice-americano' },
   });
   const boriMem = manager.load('test-bori');
   assert.strictEqual(boriMem.relational?.affinity, 5);
   assert.strictEqual(boriMem.relational?.mood, 'playful');
-  assert.strictEqual(boriMem.relational?.sharedMemories?.[0], '사용자가 칭찬해줘서 신남');
+  assert.strictEqual(boriMem.relational?.sharedMemories?.[0], 'Excited because the user praised me');
   assert.strictEqual(boriMem.userFacts?.favoriteDrink, 'ice-americano');
   console.log('  ✔ Character relational affinity and memories tracked cleanly');
 
@@ -81,7 +81,7 @@ async function testAutoCompaction() {
   const tempDir = path.join(PROJECT_ROOT, '.brain', 'scratch', 'test_compaction');
   const manager = new ProfileMemoryManager(tempDir);
 
-  // 25개 에피소드 연속 기록
+  // Record 25 consecutive episodes
   for (let i = 1; i <= 25; i++) {
     manager.recordEpisode('compact-test', `Task iteration ${i}: Fixed bug #${i}`);
   }
@@ -127,7 +127,7 @@ async function testMemoryToolIntegration() {
     const relRes = await memoryTool.updateRelationalAsync('character-bori', {
       affinityDelta: 2,
       mood: 'excited',
-      memory: '함께 테스트 완벽 통과 축하함',
+      memory: 'Celebrated passing all tests cleanly together',
     });
     assert.strictEqual(relRes.success, true);
     assert.strictEqual(relRes.relational?.mood, 'excited');
@@ -153,16 +153,16 @@ async function testPromptDeltaIntegration() {
   try {
     profileMemory.updateFocus('developer', 'Active engineering sprint');
 
-    // 5-1. iteration 0 (초기 턴: Micro-Header 주입)
-    const promptIter0 = promptBook.compose('developer', 'code-edit', ['agent'], '코드 수정해줘', {
+    // 5-1. iteration 0 (initial turn: inject Micro-Header)
+    const promptIter0 = promptBook.compose('developer', 'code-edit', ['agent'], 'Please modify the code', {
       iteration: 0,
       session: { profile: { profileId: 'developer' }, context: { skills: ['file'] } },
     });
     assert(promptIter0.system.includes('<profile_context id="developer">'), 'Iteration 0 must include micro-header in system prompt');
     console.log('  ✔ Iteration 0 includes micro-header in system prompt');
 
-    // 5-2. iteration 1 (후속 턴: Delta 생략으로 토큰 누수 0)
-    const promptIter1 = promptBook.compose('developer', 'code-edit', ['agent'], '코드 수정해줘', {
+    // 5-2. iteration 1 (subsequent turn: omit delta for zero token leakage)
+    const promptIter1 = promptBook.compose('developer', 'code-edit', ['agent'], 'Please modify the code', {
       iteration: 1,
       session: { profile: { profileId: 'developer' }, context: { skills: ['file'] } },
     });

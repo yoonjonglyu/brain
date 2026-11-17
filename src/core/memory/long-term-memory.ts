@@ -45,7 +45,7 @@ export class LongTermMemory {
   }
 
   /**
-   * 장기 기억 마크다운 전문 로드
+   * Load full long-term memory markdown
    */
   loadMemory(): string {
     try {
@@ -59,7 +59,7 @@ export class LongTermMemory {
   }
 
   /**
-   * 장기 기억 마크다운 저장
+   * Save long-term memory markdown
    */
   saveMemory(content: string): boolean {
     try {
@@ -74,7 +74,7 @@ export class LongTermMemory {
   }
 
   /**
-   * 섹션별 구조화 파싱 (## 헤더 -> 항목 목록)
+   * Structured parsing by section (## header -> item list)
    */
   getSections(): Record<string, string[]> {
     const raw = this.loadMemory();
@@ -100,7 +100,7 @@ export class LongTermMemory {
   }
 
   /**
-   * 모든 기억 항목 또는 특정 섹션 항목 목록 반환
+   * Return all memory entries or entries for a specific section
    */
   listEntries(sectionTitle?: string): string[] {
     const sections = this.getSections();
@@ -115,21 +115,21 @@ export class LongTermMemory {
   }
 
   /**
-   * 특정 섹션에 항목 추가 (중복 방지 및 갱신 지원)
+   * Append an entry to a specific section (with deduplication and update support)
    */
   appendEntry(sectionTitle: string, entry: string): boolean {
     const raw = this.loadMemory();
     const cleanText = entry.trim().replace(/^-\s+/, '').trim();
     if (!cleanText) return false;
 
-    // 키 식별자 추출 (예: "Commits: Always use..." -> "Commits")
+    // Extract key identifier (e.g., "Commits: Always use..." -> "Commits")
     const keyMatch = cleanText.match(/^([A-Za-z0-9_\-\uAC00-\uD7A3\s]{2,25}):/);
     const itemKey = keyMatch ? keyMatch[1].trim().toLowerCase() : null;
 
     const sections = this.getSections();
     const targetSection = sections[sectionTitle] || [];
 
-    // 중복 검사: 완전히 동일하거나 같은 Key 식별자를 가졌는지 확인
+    // Deduplication check: verify exact match or matching key identifier
     const existingIndex = targetSection.findIndex((item) => {
       const itemLower = item.toLowerCase();
       if (itemLower === cleanText.toLowerCase()) return true;
@@ -143,20 +143,20 @@ export class LongTermMemory {
     });
 
     if (existingIndex !== -1) {
-      // 기존 항목 갱신
+      // Update existing entry
       targetSection[existingIndex] = cleanText;
     } else {
-      // 신규 항목 추가
+      // Add new entry
       targetSection.push(cleanText);
     }
     sections[sectionTitle] = targetSection;
 
-    // 마크다운 재생성
+    // Reconstruct markdown
     return this._reconstructFromSections(sections);
   }
 
   /**
-   * 특정 항목 또는 키워드와 일치하는 기억 삭제
+   * Remove memory matching a specific entry or keyword
    */
   removeEntry(entryOrKeyword: string): boolean {
     const result = this.forget(entryOrKeyword);
@@ -164,7 +164,7 @@ export class LongTermMemory {
   }
 
   /**
-   * 키워드와 매칭되는 기억 항목 일괄 삭제 (Forget)
+   * Batch remove memory entries matching a keyword (Forget)
    */
   forget(keyword: string): { removed: number; removedEntries: string[] } {
     const kw = keyword.trim().toLowerCase();
@@ -193,7 +193,7 @@ export class LongTermMemory {
   }
 
   /**
-   * 특정 섹션의 모든 항목 초기화
+   * Clear all entries in a specific section
    */
   clearSection(sectionTitle: string): boolean {
     const sections = this.getSections();
@@ -203,7 +203,7 @@ export class LongTermMemory {
   }
 
   /**
-   * 키워드로 기억 항목 검색
+   * Search memory entries by keyword
    */
   search(keyword: string): string[] {
     const kw = keyword.toLowerCase().trim();
@@ -212,8 +212,8 @@ export class LongTermMemory {
   }
 
   /**
-   * 질문/태스크 관련도(Relevance) 기반 동적 XML 컨텍스트 빌드
-   * 사용자 질문과 연관된 규칙을 우선 배치하고 토큰 버짓을 능동 제어
+   * Dynamic XML context builder based on query/task relevance
+   * Prioritizes rules relevant to the user's query and actively enforces token budget
    */
   buildXmlContext(queryOrMaxChars: string | number = '', maxChars: number = 2200): string {
     const query = typeof queryOrMaxChars === 'string' ? queryOrMaxChars : '';
@@ -223,17 +223,17 @@ export class LongTermMemory {
 
     const lines: string[] = ['# Brain Long-Term Project Memory\n'];
 
-    // 1. 핵심 아키텍처 개요는 항상 최상단 유지
+    // 1. Always keep core architecture overview at the top
     if (sections['Project Overview & Architecture']) {
       lines.push('## Project Overview & Architecture');
       sections['Project Overview & Architecture'].forEach((item) => lines.push(`- ${item}`));
       lines.push('');
     }
 
-    // 2. 검색 쿼리가 있는 경우 관련도 스코어링 적용
+    // 2. Apply relevance scoring when a search query is present
     const qTokens = this._extractQueryTokens(query);
 
-    // 가이드라인 및 제약사항 항목 수집
+    // Collect guideline and constraint entries
     const candidateSections = ['User Preferences & Guidelines', 'Operational Guidelines & Constraints'];
     const candidates: Array<{ section: string; text: string; score: number }> = [];
 
@@ -251,17 +251,17 @@ export class LongTermMemory {
       }
     }
 
-    // 관련도 높은 항목 우선 정렬 (동점 시 원래 순서 보존)
+    // Sort highest-relevance items first (preserve original order on ties)
     candidates.sort((a, b) => b.score - a.score);
 
-    // 섹션별 재그룹화
+    // Regroup by section
     const grouped: Record<string, string[]> = {};
     for (const c of candidates) {
       if (!grouped[c.section]) grouped[c.section] = [];
       grouped[c.section].push(c.text);
     }
 
-    // 기타 사용자 정의 섹션 포함
+    // Include other custom sections
     for (const [sec, items] of Object.entries(sections)) {
       if (sec === 'Project Overview & Architecture' || candidateSections.includes(sec)) continue;
       grouped[sec] = items;
@@ -287,17 +287,17 @@ export class LongTermMemory {
   }
 
   /**
-   * 쿼리 토큰화
+   * Tokenize query
    */
   private _extractQueryTokens(query: string): string[] {
     if (!query) return [];
     const rawTokens = query.toLowerCase().split(/[\s,.;:!?`'"()[\]{}<>\/\\]+/);
-    const stopWords = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'code', 'about', '하고', '해서', '해줘', '어떻게', '있는', '대한']);
+    const stopWords = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'code', 'about', '\uD558\uACE0', '\uD574\uC11C', '\uD574\uC918', '\uC5B4\uB5BB\uAC8C', '\uC788\uB294', '\uB300\uD55C']);
     return rawTokens.filter((t) => t.length >= 2 && !stopWords.has(t));
   }
 
   /**
-   * 섹션 맵으로부터 전체 마크다운 파일 내용 재구성 및 저장
+   * Reconstruct full markdown file content from section map and save
    */
   private _reconstructFromSections(sections: Record<string, string[]>): boolean {
     const lines: string[] = ['# Brain Long-Term Project Memory\n'];

@@ -31,9 +31,9 @@ export interface ToolModule {
   aliases?: string[];
   invocationMode?: ToolInvocationMode;
   /**
-   * 도구 고유의 인자 별칭 규칙.
-   * 함수별 별칭: { fetchUrlContentAsync: { url: ['targetUrl', 'link'] } }
-   * 또는 도구 전역 인자 별칭: { url: ['targetUrl', 'link'] }
+   * Tool-specific argument alias rules.
+   * Per-function aliases: { fetchUrlContentAsync: { url: ['targetUrl', 'link'] } }
+   * Or tool-global argument aliases: { url: ['targetUrl', 'link'] }
    */
   argAliases?: Record<string, ArgAliasMap | string[]>;
 }

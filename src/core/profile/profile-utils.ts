@@ -36,13 +36,13 @@ export function resolveHistoryLimit(profile?: any, fallbackLimit: number = 4): n
  */
 export function calculateRelationshipTier(affinity: number): RelationshipTier {
   if (affinity >= 80) {
-    return { level: 4, title: '둘도 없는 유대' };
+    return { level: 4, title: 'Unbreakable Bond' };
   }
   if (affinity >= 50) {
-    return { level: 3, title: '신뢰하는 동반자' };
+    return { level: 3, title: 'Trusted Companion' };
   }
   if (affinity >= 25) {
-    return { level: 2, title: '친근한 사이' };
+    return { level: 2, title: 'Friendly Acquaintance' };
   }
-  return { level: 1, title: '서먹한 사이' };
+  return { level: 1, title: 'Distant Acquaintance' };
 }

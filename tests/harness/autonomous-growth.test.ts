@@ -1,5 +1,5 @@
 // tests/harness/autonomous-growth.test.ts
-// Google Research Harness² 완전 자율 성장 루프 (Autonomous Experience Reflection & Injection) 검증
+// Google Research Harness² Full Autonomous Growth Loop (Autonomous Experience Reflection & Injection) Verification
 
 import assert from 'assert';
 import runner from '../../src/core/engine/runner.js';
@@ -10,17 +10,17 @@ import memoryTool from '../../src/agent-tools/memory/index.js';
 async function testAutonomousGrowth() {
   console.log('🧪 [Test Suite] Starting Autonomous Agent Growth Loop Verification...\n');
 
-  // 1. 도메인 탐지 및 교훈 XML 직렬화 검증
+  // 1. Domain detection and XML lessons serialization verification
   console.log('▶ 1. Testing Domain Detection & XML Lessons Serialization...');
   {
-    const seText = 'javascript 코드 버그를 수정하고 함수를 리팩토링해줘';
+    const seText = 'Fix the JavaScript code bug and refactor the function';
     const detectedDomain = domainLibrary.detectDomain(seText);
     assert.strictEqual(detectedDomain, 'software-engineering', 'Domain should be software-engineering');
 
-    // 수동으로 테스트 교훈 하나 주입
+    // Manually inject one test lesson
     domainLibrary.reflect({
-      taskPrompt: '코드 수정 작업 진행',
-      resultOutput: '성공적으로 완료',
+      taskPrompt: 'Proceed with code modification task',
+      resultOutput: 'Completed successfully',
       toolCalls: [],
       success: true,
       domain: 'software-engineering',
@@ -32,23 +32,23 @@ async function testAutonomousGrowth() {
     console.log('   ✅ Domain detection and XML serialization verified.');
   }
 
-  // 2. PromptBook에서 도메인 교훈 자동 주입 검증
+  // 2. Auto-injection of domain lessons in PromptBook verification
   console.log('\n▶ 2. Testing Autonomous Domain Guidance Injection into PromptBook...');
   {
-    const promptRes = promptBook.compose('coder', 'code-generation', ['safety'], 'python 알고리즘 코드 최적화 및 버그 수정');
+    const promptRes = promptBook.compose('coder', 'code-generation', ['safety'], 'Optimize Python algorithm code and fix bugs');
     assert.ok(promptRes.system.includes('<domain_lessons domain="software-engineering">'), 'System prompt must include domain lessons');
     console.log('   ✅ PromptBook successfully auto-injected domain lessons into system prompt.');
   }
 
-  // 3. Runner 실행 시 태스크 완료 ➡️ 자동 성찰(Auto-Reflection) 훅 검증
+  // 3. Task completion on Runner execution -> Auto-Reflection hook verification
   console.log('\n▶ 3. Testing Runner Auto-Reflection Hook...');
   {
     const initialLessonsCount = domainLibrary.getDomainGuidance('qa-testing', 10).length;
 
-    // 모의 결과로 _autoReflectExperience 직접 호출 검증
-    const mockTask = 'QA 테스트 작성 및 assert 검증 수행';
+    // Verify direct invocation of _autoReflectExperience with mock result
+    const mockTask = 'Write QA tests and perform assert verification';
     const mockResult = {
-      output: 'QA 단위 테스트 검증 완료',
+      output: 'QA unit test verification completed',
       history: [
         {
           input: 'test',
@@ -65,16 +65,16 @@ async function testAutonomousGrowth() {
     console.log('   ✅ Runner auto-reflection hook successfully captured experience.');
   }
 
-  // 4. Closed-Loop(폐루프 자가진화) 검증: 경험 축적 ➡️ 다음 프롬프트에 자동 주입
+  // 4. Closed-Loop self-evolution verification: accumulate experience -> auto-inject into next prompt
   console.log('\n▶ 4. Testing End-to-End Closed Loop (Experience Reflection ➡️ Subsequent Injection)...');
   {
-    const graphicsTask = '3D Blender 캐릭터 메쉬 모델링 작업';
+    const graphicsTask = '3D Blender character mesh modeling task';
     const graphicsDomain = domainLibrary.detectDomain(graphicsTask);
     assert.strictEqual(graphicsDomain, '3d-graphics');
 
-    // 1단계: 실패 경험 발생 시뮬레이션
+    // Step 1: Simulate failure experience
     (runner as any)._autoReflectExperience(graphicsTask, {
-      output: '메쉬 생성 도중 에러 발생',
+      output: 'Error occurred while generating mesh',
       history: [
         {
           input: 'make mesh',
@@ -84,29 +84,29 @@ async function testAutonomousGrowth() {
       error: new Error('CLI missing'),
     });
 
-    // 2단계: 다음 턴에서 유사한 3D 작업 요청 시 프롬프트 생성
-    const nextPrompt = promptBook.compose('coder', 'code-generation', ['safety'], '새로운 3D 게임 오브젝트 생성해줘');
+    // Step 2: Generate prompt when requesting a similar 3D task on the next turn
+    const nextPrompt = promptBook.compose('coder', 'code-generation', ['safety'], 'Create a new 3D game object');
     assert.ok(nextPrompt.system.includes('3d-graphics'), 'Prompt must detect 3d-graphics domain');
     assert.ok(nextPrompt.system.includes('domain_lessons'), 'Prompt must contain domain lessons');
     console.log('   ✅ Closed-loop verified: Failure experience reflected and immediately injected into subsequent prompt.');
   }
 
-  // 5. 필요 시 온디맨드(On-Demand Pull) 참조 및 일상 대화 주입 차단 검증
+  // 5. On-demand pull reference when needed & block injection during casual conversation
   console.log('\n▶ 5. Testing On-Demand Domain Lessons Pull & Conversational Exclusion...');
   {
-    // 5-1. 일상 대화 또는 캐릭터 모드에서는 시스템 프롬프트에 도메인 교훈 자동 주입 차단 (토큰 절약)
-    const chatPrompt = promptBook.compose('chat', 'general', [], '오늘 기분이 어때?');
+    // 5-1. Block automatic domain lesson injection in system prompt for casual chat or character mode (token savings)
+    const chatPrompt = promptBook.compose('chat', 'general', [], 'How are you feeling today?');
     assert.ok(!chatPrompt.system.includes('<domain_lessons'), 'Conversational/general chat must NOT inject domain lessons');
     console.log('   ✅ Conversational chat successfully skipped unnecessary domain lessons injection.');
 
-    // 5-2. memory 도구를 통한 온디맨드 Pull 조회 검증
+    // 5-2. Verify on-demand pull lookup via memory tool
     const onDemandRes = await memoryTool.recallDomainGuidanceAsync('software-engineering', 3);
     assert.strictEqual(onDemandRes.success, true, 'On-demand recall must succeed');
     assert.strictEqual(onDemandRes.domain, 'software-engineering', 'Domain must be software-engineering');
     assert.ok(Array.isArray(onDemandRes.guidance), 'Guidance must be an array');
     assert.ok(onDemandRes.guidance.length > 0, 'Guidance array must not be empty');
 
-    // 5-3. recallAsync scope='domain' 통합 검색 검증
+    // 5-3. Verify integrated search via recallAsync with scope='domain'
     const recallRes = await memoryTool.recallAsync('software-engineering', 'domain');
     assert.strictEqual(recallRes.success, true);
     assert.ok(recallRes.domainGuidance, 'recallAsync must return domainGuidance when scope=domain');

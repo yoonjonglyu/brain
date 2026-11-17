@@ -92,7 +92,7 @@ export class TaskStore {
   }
 
   /**
-   * 기존 tasks.json 및 briefings.json 데이터의 최초 1회 무중단 마이그레이션
+   * One-time zero-downtime migration of legacy tasks.json and briefings.json data
    */
   private _migrateFromJsonIfEmpty(): void {
     if (!this.db) return;
@@ -316,7 +316,7 @@ export class TaskStore {
   }
 
   /**
-   * 멀티프로세스 워커 간 중복 실행을 방지하기 위해 SQLite 트랜잭션으로 실행 가능한 최우선 태스크 1건을 원자적으로 선점합니다.
+   * Atomically claims 1 highest-priority executable task inside a SQLite transaction to prevent duplicate execution across multi-process workers.
    */
   public claimNextDueTask(nowIso: string, workerPid: number): AssistantTask | null {
     if (!this.db) return null;

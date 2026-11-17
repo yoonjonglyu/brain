@@ -3,7 +3,7 @@ name: cronjob-telegram-delivery
 version: 2.0.0
 description: Schedule recurring cron jobs and background tasks with automatic Telegram delivery without reading secret config files
 tools: [cron, task]
-tags: [cron, schedule, automation, telegram, delivery, notification, 크론, 스케줄, 예약, 자동화, 알림]
+tags: [cron, schedule, automation, telegram, delivery, notification, reminder]
 ---
 
 # Reliable Cronjob & Telegram Delivery Guide
@@ -31,7 +31,7 @@ This skill documents the canonical Brain Agent v2.0 patterns for scheduling recu
 <tool_call>
   <skill>cron</skill>
   <skillName>scheduleCronAsync</skillName>
-  <args>{"name": "morning-briefing", "cronExpression": "0 8 * * *", "prompt": "오늘의 주요 일정과 할 일을 요약해줘.", "deliver": "telegram"}</args>
+  <args>{"name": "morning-briefing", "cronExpression": "0 8 * * *", "prompt": "Summarize today's key schedule and to-do items.", "deliver": "telegram"}</args>
 </tool_call>
 ```
 
@@ -40,7 +40,7 @@ This skill documents the canonical Brain Agent v2.0 patterns for scheduling recu
 <tool_call>
   <skill>task</skill>
   <skillName>enqueueTaskAsync</skillName>
-  <args>{"title": "Daily Summary Report", "prompt": "오늘의 작업 내역을 정리해서 보고해줘.", "deliver": "telegram"}</args>
+  <args>{"title": "Daily Summary Report", "prompt": "Summarize and report today's completed tasks.", "deliver": "telegram"}</args>
 </tool_call>
 ```
 

@@ -4,8 +4,8 @@ import os from 'os';
 import fs from 'fs';
 
 /**
- * 프로젝트 루트 디렉터리를 상위 탐색으로 안전하게 감지합니다.
- * package.json 또는 BRAIN.md가 위치한 최상위 디렉터리를 루트로 간주합니다.
+ * Safely detect the project root directory by traversing upwards.
+ * Treats the highest directory containing package.json or BRAIN.md as the root.
  */
 export function findProjectRoot(startDir: string = import.meta.dirname): string {
   let curr = path.resolve(startDir);
@@ -24,16 +24,16 @@ export const PACKAGE_ROOT = findProjectRoot();
 export const PROJECT_ROOT = PACKAGE_ROOT;
 
 /**
- * 사용자 전역 홈 디렉터리 (~/.brain 또는 BRAIN_HOME 환경변수)
- * 전역 전용 정책: 개발 저장소에서 실행하더라도 런타임 데이터·설정·스킬은 항상 전역 위치를 바라봅니다.
+ * User global home directory (~/.brain or BRAIN_HOME environment variable)
+ * Global-only policy: even when run from a dev repository, runtime data, config, and skills always point to the global location.
  */
 export const USER_HOME = process.env.BRAIN_HOME
   ? path.resolve(process.env.BRAIN_HOME)
   : path.join(os.homedir(), '.brain');
 
 /**
- * 현재 프로세스가 테스트 실행 환경인지 판별합니다.
- * NODE_ENV='test', BRAIN_DATA_DIR, BRAIN_TEST_RUN 설정, 또는 tests/ 내 테스트 스크립트 직접 실행 시 true를 반환합니다.
+ * Determine whether the current process is running in a test environment.
+ * Returns true if NODE_ENV='test', BRAIN_DATA_DIR, or BRAIN_TEST_RUN is set, or if a test script under tests/ is executed directly.
  */
 export function isTestEnvironment(): boolean {
   if (process.env.BRAIN_DATA_DIR || process.env.NODE_ENV === 'test' || process.env.BRAIN_TEST_RUN === 'true') {
@@ -46,9 +46,9 @@ export function isTestEnvironment(): boolean {
 }
 
 /**
- * 데이터 루트 디렉터리를 동적으로 해결합니다.
- * 1. 테스트 환경: 격리된 샌드박스 (BRAIN_DATA_DIR 또는 os.tmpdir)
- * 2. 일반/개발/전역 실행: ~/.brain/data (USER_HOME/data)
+ * Dynamically resolve the data root directory.
+ * 1. Test environment: isolated sandbox (BRAIN_DATA_DIR or os.tmpdir)
+ * 2. Normal/dev/global execution: ~/.brain/data (USER_HOME/data)
  */
 export function getDataRoot(): string {
   if (process.env.BRAIN_DATA_DIR) {
@@ -61,8 +61,8 @@ export function getDataRoot(): string {
 }
 
 /**
- * 런타임 상태 디렉터리를 동적으로 해결합니다.
- * 테스트 환경에서는 샌드박스 내부, 일반 실행에서는 항상 전역 ~/.brain(USER_HOME)을 사용합니다.
+ * Dynamically resolve the runtime state directory.
+ * Uses the sandbox in test environments, and always uses global ~/.brain (USER_HOME) in normal execution.
  */
 export function getRuntimeBrainRoot(): string {
   if (isTestEnvironment()) {

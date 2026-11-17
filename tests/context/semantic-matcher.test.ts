@@ -39,16 +39,16 @@ async function runTests() {
   // -------------------------------------------------------------
   console.log('\n▶ 2. Testing 0ms Deterministic Fast-Path Lookup...');
   const t1Start = Date.now();
-  const match1 = dict.lookup('skill', 'main 브랜치에 커밋해줘');
+  const match1 = dict.lookup('skill', 'commit to the main branch');
   const t1Duration = Date.now() - t1Start;
 
   assert.strictEqual(match1.matched, true);
   assert.strictEqual(match1.targetKey, 'git');
-  assert.ok(match1.matchedKeyword === '커밋' || match1.matchedKeyword === '브랜치');
+  assert.ok(match1.matchedKeyword === 'commit' || match1.matchedKeyword === 'branch');
   assert.strictEqual(match1.source, 'seed');
   assert.ok(t1Duration <= 5, 'Tier 1 lookup must take <= 5ms');
 
-  const matchDomain = dict.lookup('domain', 'Blender 3D 메시 렌더링');
+  const matchDomain = dict.lookup('domain', 'Blender 3D mesh rendering');
   assert.strictEqual(matchDomain.matched, true);
   assert.strictEqual(matchDomain.targetKey, '3d-graphics');
 
@@ -59,7 +59,7 @@ async function runTests() {
   // Test 3: Unmatched Query Detection
   // -------------------------------------------------------------
   console.log('\n▶ 3. Testing Unmatched (Miss) Detection for Foreign Phrasing...');
-  const foreignPrompt = '원격 리포지토리랑 싱크 맞춰줘';
+  const foreignPrompt = 'synchronize with remote upstream';
   const missMatch = dict.lookup('skill', foreignPrompt);
   assert.strictEqual(missMatch.matched, false, 'Unseen term should initially miss dictionary');
   console.log('  ✅ Unmatched query successfully triggered miss state.');
@@ -68,8 +68,8 @@ async function runTests() {
   // Test 4: Key-Value Learning & Variant Update
   // -------------------------------------------------------------
   console.log('\n▶ 4. Testing Variant Key-Value Learning & Dictionary Update...');
-  // Case A: Variant of existing key ('git'에 '싱크 맞추' 바인딩)
-  const learnVariant = dict.learnOrUpdate('skill', 'git', '싱크 맞춰');
+  // Case A: Variant of existing key (bind 'synchronize' to 'git')
+  const learnVariant = dict.learnOrUpdate('skill', 'git', 'synchronize');
   assert.strictEqual(learnVariant.isVariant, true, 'Binding to existing key must flag isVariant=true');
   assert.strictEqual(learnVariant.isNewKey, false, 'Binding to existing key must flag isNewKey=false');
 
@@ -77,26 +77,26 @@ async function runTests() {
   const hitAfterLearn = dict.lookup('skill', foreignPrompt);
   assert.strictEqual(hitAfterLearn.matched, true, 'Learned variant must now hit immediately');
   assert.strictEqual(hitAfterLearn.targetKey, 'git');
-  assert.strictEqual(hitAfterLearn.matchedKeyword, '싱크 맞춰');
+  assert.strictEqual(hitAfterLearn.matchedKeyword, 'synchronize');
   assert.strictEqual(hitAfterLearn.source, 'learned');
   console.log(`   • Learned variant verified: "${foreignPrompt}" ➔ git in 0ms!`);
 
   // Case B: Brand new domain registration ('bioinformatics')
-  const learnNew = dict.learnOrUpdate('domain', 'bioinformatics', 'dna 시퀀싱');
+  const learnNew = dict.learnOrUpdate('domain', 'bioinformatics', 'dna sequencing');
   assert.strictEqual(learnNew.isVariant, false, 'Brand new key must flag isVariant=false');
   assert.strictEqual(learnNew.isNewKey, true, 'Brand new key must flag isNewKey=true');
 
-  const newDomainMatch = dict.lookup('domain', '인간 유전체 dna 시퀀싱 분석');
+  const newDomainMatch = dict.lookup('domain', 'human genome dna sequencing analysis');
   assert.strictEqual(newDomainMatch.matched, true);
   assert.strictEqual(newDomainMatch.targetKey, 'bioinformatics');
-  console.log(`   • Brand new domain registration verified: "dna 시퀀싱" ➔ bioinformatics`);
+  console.log(`   • Brand new domain registration verified: "dna sequencing" ➔ bioinformatics`);
   console.log('  ✅ Variant update vs. new key registration verified.');
 
   // -------------------------------------------------------------
   // Test 5: Multi-Key Resolution for Compound Intent
   // -------------------------------------------------------------
   console.log('\n▶ 5. Testing Multi-Key Resolution for Skills...');
-  const multiRes = dict.lookupMultiple('skill', '파일 읽어서 코드 수정하고 커밋해');
+  const multiRes = dict.lookupMultiple('skill', 'read the file, edit code, and commit');
   assert.strictEqual(multiRes.matched, true);
   assert.ok(multiRes.targetKeys.includes('file'), 'Must detect file skill');
   assert.ok(multiRes.targetKeys.includes('editor'), 'Must detect editor skill');
@@ -111,11 +111,11 @@ async function runTests() {
   dict.close();
 
   const reloadedDict = new IntentDictionary(testDbPath);
-  const reloadedGitMatch = reloadedDict.lookup('skill', '원격 리포지토리랑 싱크 맞춰줘');
+  const reloadedGitMatch = reloadedDict.lookup('skill', 'synchronize with remote upstream');
   assert.strictEqual(reloadedGitMatch.matched, true);
   assert.strictEqual(reloadedGitMatch.targetKey, 'git');
 
-  const reloadedBioMatch = reloadedDict.lookup('domain', 'dna 시퀀싱');
+  const reloadedBioMatch = reloadedDict.lookup('domain', 'dna sequencing');
   assert.strictEqual(reloadedBioMatch.matched, true);
   assert.strictEqual(reloadedBioMatch.targetKey, 'bioinformatics');
 
@@ -127,7 +127,7 @@ async function runTests() {
   // -------------------------------------------------------------
   console.log('\n▶ 7. Testing SemanticMatcher Facade with Fallback...');
   const fallbackMatcher = new SemanticMatcher(new IntentDictionary(testDbPath));
-  const fallbackResult = await fallbackMatcher.match('domain', '완전히 새로운 외계어 쿼리', () => 'general');
+  const fallbackResult = await fallbackMatcher.match('domain', 'completely unfamiliar alien phrase', () => 'general');
   assert.strictEqual(fallbackResult.targetKey, 'general', 'Fallback must be invoked on unknown without LLM');
   fallbackMatcher['dictionary'].close();
   console.log('  ✅ SemanticMatcher fallback verified.');

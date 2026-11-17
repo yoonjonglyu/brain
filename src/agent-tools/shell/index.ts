@@ -39,13 +39,13 @@ export const shell = {
    */
   async executeCommandAsync(command: string, waitMsBeforeAsync: number = 10000, isDaemon: boolean = false): Promise<string> {
     try {
-      // 1. 런타임 글로벌 보안 검사 (금지 명령어/키워드)
+      // 1. Runtime global security check (prohibited commands/keywords)
       const securityCheck = outputInterceptor._checkGlobalSecurity(command);
       if (!securityCheck.isValid) {
         return `Execution Error: Command blocked by safety guardrail - ${securityCheck.reason}`;
       }
 
-      // 2. 상위 디렉터리 탈출 및 시스템 경로 접근 가드 검사
+      // 2. Directory traversal and system path access guard check
       const pathCheck = pathGuard.isShellCommandPathSafe(command);
       if (!pathCheck.isSafe) {
         return `Execution Error: Security Violation - ${pathCheck.reason}`;
@@ -177,7 +177,7 @@ export const shell = {
       return { success: false, error: `Task ${taskId} not found` };
     }
 
-    // waitMs가 명시된 경우에만 완료 여부를 기다림
+    // Wait for completion only when waitMs is explicitly specified
     if (task.status === 'running' && waitMs > 0) {
       const checkInterval = 100;
       const maxWait = Math.min(Math.max(waitMs, 100), 5000);

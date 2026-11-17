@@ -100,7 +100,7 @@ export class CommandHandler {
     return { message: notFoundMsg };
   }
 
-  // --- Runner 위임 헬퍼 ---
+  // --- Runner delegation helper ---
   async _delegateToRunner(baseCmd: string, args: string[], context: CommandContext): Promise<any> {
     const fullCmd = args && args.length > 0 ? `${baseCmd} ${args.join(' ')}` : baseCmd;
     const res = await runner.handleSlashCommand(context.session, fullCmd);
@@ -111,7 +111,7 @@ export class CommandHandler {
     return { message: '' };
   }
 
-  // --- CLI 전용 Live Gateway 데몬 특수 핸들러 ---
+  // --- CLI-only Live Gateway daemon special handler ---
   async handleGate(args: string[], { session, ui, gateway }: CommandContext): Promise<any> {
     const [action, ...rest] = args;
     if (!gateway) {

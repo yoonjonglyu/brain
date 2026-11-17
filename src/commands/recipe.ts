@@ -7,7 +7,7 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 export const recipeHandler: SlashCommandHandler = {
   name: 'recipe',
   aliases: ['recipes'],
-  description: '원클릭 실무 자동화 레시피 목록 조회 및 설치 (/recipe [list|install <id> [platform] [channelId]])',
+  description: 'List and install one-click workflow automation recipes (/recipe [list|install <id> [platform] [channelId]])',
   category: 'task',
   async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'list').toLowerCase();
@@ -16,7 +16,7 @@ export const recipeHandler: SlashCommandHandler = {
       const recipeId = args[1];
       if (!recipeId) {
         return {
-          output: '사용법: /recipe install <id> [telegram|slack|discord] [channelId]',
+          output: 'Usage: /recipe install <id> [telegram|slack|discord] [channelId]',
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -36,9 +36,9 @@ export const recipeHandler: SlashCommandHandler = {
     );
     return {
       output:
-        `=== 🧩 원클릭 자동화 레시피 (${recipes.length}) ===\n` +
+        `=== 🧩 One-Click Automation Recipes (${recipes.length}) ===\n` +
         rows.join('\n') +
-        '\n\n👉 설치/실행: /recipe install <id> (예: /recipe install github-pr-review slack C0123456)',
+        '\n\n👉 Install/Run: /recipe install <id> (e.g., /recipe install github-pr-review slack C0123456)',
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

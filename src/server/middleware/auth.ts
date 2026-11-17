@@ -13,7 +13,7 @@ import { ensureDir } from '../../infra/fs-utils.js';
 
 export function resolveAuthRequired(): boolean {
   if (config.get('server.authRequired') === false) return false;
-  // 테스트 환경에서는 기본적으로 인증 요구를 바이패스하여 회귀 방지 (BRAIN_FORCE_AUTH 설정 시 강제 활성화)
+  // Bypass authentication requirement by default in test environments to prevent regressions (force-enable with BRAIN_FORCE_AUTH=true)
   if (
     (process.env.NODE_ENV === 'test' || process.env.BRAIN_TEST_RUN === 'true') &&
     process.env.BRAIN_FORCE_AUTH !== 'true'
@@ -35,7 +35,7 @@ export function resolveServerToken(): string {
     }
   } catch (_) {}
 
-  // 24바이트 암호학적 난수 토큰 생성 (48자리 16진수)
+  // Generate 24-byte cryptographic random token (48-character hex string)
   const generated = crypto.randomBytes(24).toString('hex');
   try {
     ensureDir(PATHS.brain);

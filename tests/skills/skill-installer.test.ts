@@ -1,5 +1,5 @@
 // tests/skills/skill-installer.test.ts
-// Antigravity & Claude Code 호환 표준 Skill 패키지 다운로더/인스톨러 테스트
+// Antigravity & Claude Code compatible standard Skill package downloader & installer tests
 
 import assert from 'assert';
 import http from 'http';
@@ -13,7 +13,7 @@ import runner from '../../src/core/engine/runner.js';
 async function runTests() {
   console.log('🧪 [Test Suite] Skill Package Installer & Downloader Verification\n');
 
-  // 1. URL 정규화 테스트 (GitHub Blob/Tree/Shorthand 변환)
+  // 1. URL normalization tests (GitHub Blob/Tree/Shorthand conversion)
   console.log('1. Testing URL Normalization...');
   {
     const blobUrl = 'https://github.com/google/antigravity/blob/main/skills/docker-deploy/SKILL.md';
@@ -42,7 +42,7 @@ async function runTests() {
     console.log('   ✅ URL Normalization passed.');
   }
 
-  // 2. YAML Frontmatter 유효성 검증 테스트
+  // 2. YAML Frontmatter validation tests
   console.log('2. Testing Skill Markdown Validation...');
   {
     const validMarkdown = `---
@@ -68,7 +68,7 @@ Perform test procedures.
     console.log('   ✅ Validation logic passed.');
   }
 
-  // 3. 로컬 파일 기반 설치 & 핫 리로드 테스트
+  // 3. Local file installation & hot-reload tests
   console.log('3. Testing Local Installation & Hot-Reload...');
   {
     const tempSrcDir = path.join(os.tmpdir(), `brain-skill-src-${Date.now()}`);
@@ -85,31 +85,31 @@ tags: [demo, local]
 Run local demo tasks.
 `, 'utf8');
 
-    // 워크스페이스 로컬 스코프(.brain/skills)에 설치
+    // Install into workspace local scope (.brain/skills)
     const installResult = await installer.install(tempSkillFile, { scope: 'local' });
     assert.strictEqual(installResult.success, true);
     assert.strictEqual(installResult.skillName, 'local-demo-skill');
     assert.ok(fs.existsSync(installResult.filePath!), 'Installed SKILL.md must exist');
 
-    // 핫 리로드 확인 (skillLoader에서 즉시 조회 가능해야 함)
+    // Verify hot-reload (must be immediately queryable from skillLoader)
     const loaded = skillLoader.getSkill('local-demo-skill');
     assert.ok(loaded, 'SkillLoader should immediately reflect installed skill');
     assert.strictEqual(loaded.version, '2.0.0');
     assert.strictEqual(loaded.description, 'Dynamically installed local skill');
 
-    // 삭제 테스트
+    // Uninstall test
     const uninstallRes = installer.uninstall('local-demo-skill', { scope: 'local' });
     assert.strictEqual(uninstallRes.success, true);
     assert.strictEqual(skillLoader.getSkill('local-demo-skill'), null, 'Should be removed from loader');
 
-    // 임시 디렉터리 정리
+    // Clean up temporary directory
     try {
       fs.rmSync(tempSrcDir, { recursive: true, force: true });
     } catch (_) {}
     console.log('   ✅ Local Installation, Hot-Reload & Uninstall passed.');
   }
 
-  // 4. Mock HTTP 서버를 통한 원격 다운로드 및 설치 검증
+  // 4. Remote download and installation verification via Mock HTTP server
   console.log('4. Testing HTTP Mock Remote Download & Installation...');
   {
     const mockContent = `---
@@ -141,7 +141,7 @@ Execute cloud automation procedures.
     const port = address.port;
 
     try {
-      // 리다이렉트 포함 원격 다운로드 설치 테스트
+      // Remote download & installation test including redirect
       const remoteUrl = `http://127.0.0.1:${port}/redirect`;
       const res = await installer.install(remoteUrl, { scope: 'local' });
 
@@ -149,12 +149,12 @@ Execute cloud automation procedures.
       assert.strictEqual(res.skillName, 'remote-cloud-skill');
       assert.strictEqual(res.metadata?.version, '3.1.0');
 
-      // skillLoader에서 즉시 조회 확인
+      // Verify immediate lookup in skillLoader
       const loaded = skillLoader.getSkill('remote-cloud-skill');
       assert.ok(loaded, 'Loaded remote skill via hot-reload');
       assert.strictEqual(loaded.description, 'Downloaded from remote HTTP endpoint');
 
-      // 삭제
+      // Uninstall
       installer.uninstall('remote-cloud-skill', { scope: 'local' });
       assert.strictEqual(skillLoader.getSkill('remote-cloud-skill'), null);
       console.log('   ✅ HTTP Remote Download & 302 Redirect handling passed.');
@@ -163,7 +163,7 @@ Execute cloud automation procedures.
     }
   }
 
-  // 5. Runner CLI 슬래시 커맨드 통합 테스트 (/skills install, /skills uninstall)
+  // 5. Runner CLI slash command integration tests (/skills install, /skills uninstall)
   console.log('5. Testing Runner CLI Commands Integration...');
   {
     const dummySrc = path.join(os.tmpdir(), `brain-runner-test-${Date.now()}.md`);
@@ -183,25 +183,25 @@ Instructions here.
 
     // /skills install <path>
     const installOut = await runner.handleSlashCommand(session, `/skills install ${dummySrc}`);
-    assert.ok(installOut!.output.includes('스킬 설치 완료'), 'Output should indicate success');
+    assert.ok(installOut!.output.includes('[Skill Installed]'), 'Output should indicate success');
     assert.ok(installOut!.output.includes('runner-test-skill'), 'Output should contain skill name');
 
-    // /skills 로 확인
+    // Verify with /skills
     const listOut = await runner.handleSlashCommand(session, '/skills');
     assert.ok(listOut!.output.includes('runner-test-skill'), '/skills output should list the new skill');
 
     // /skills uninstall <name>
     const uninstallOut = await runner.handleSlashCommand(session, '/skills uninstall runner-test-skill');
-    assert.ok(uninstallOut!.output.includes('스킬 삭제 완료'), 'Output should indicate deletion');
+    assert.ok(uninstallOut!.output.includes('[Skill Removed]'), 'Output should indicate deletion');
 
-    // 임시 파일 삭제
+    // Remove temporary file
     try {
       fs.unlinkSync(dummySrc);
     } catch (_) {}
     console.log('   ✅ Runner CLI Slash Command Integration passed.');
   }
 
-  // 6. 멀티라인 YAML Frontmatter 파싱 및 Path Traversal 방어 검증
+  // 6. Multi-line YAML Frontmatter parsing & Path Traversal protection verification
   console.log('6. Testing Multi-line YAML Parsing & Path Traversal Protection...');
   {
     const multilineYaml = `---

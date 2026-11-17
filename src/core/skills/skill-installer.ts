@@ -1,7 +1,7 @@
 // core/skill-installer.ts
-// Antigravity & Claude Code 호환 표준 Skill 패키지 다운로더 및 인스톨러
-// 지원 소스: HTTP(S) Raw SKILL.md, GitHub Blob/Tree URL, 로컬 경로
-// 지원 스코프: local, global (~/.brain/skills), project (skills/)
+// Antigravity & Claude Code compatible standard Skill package downloader and installer
+// Supported sources: HTTP(S) Raw SKILL.md, GitHub Blob/Tree URLs, local paths
+// Supported scopes: local, global (~/.brain/skills), project (skills/)
 
 import fs from 'fs';
 import path from 'path';
@@ -61,7 +61,7 @@ export class SkillInstaller {
   }
 
   /**
-   * GitHub 웹 URL을 Raw 다운로드 URL로 정규화
+   * Normalize GitHub web URL to a Raw download URL
    */
   normalizeUrl(source: string): string {
     if (!source || typeof source !== 'string') return '';
@@ -87,7 +87,7 @@ export class SkillInstaller {
       return `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${filePath}`;
     }
 
-    // 3. https://github.com/{owner}/{repo}/tree/{branch}/{path} (단일 스킬 폴더인 경우 SKILL.md 자동 추론)
+    // 3. https://github.com/{owner}/{repo}/tree/{branch}/{path} (auto-infer SKILL.md for a single skill folder)
     const treeMatch = normalized.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+)\/(.+)$/i);
     if (treeMatch) {
       const [_, owner, repo, branch, folderPath] = treeMatch;
@@ -99,7 +99,7 @@ export class SkillInstaller {
   }
 
   /**
-   * HTTP(S) URL로부터 텍스트 데이터 다운로드 (최대 5회 리다이렉트 지원)
+   * Download text data from an HTTP(S) URL (supports up to 5 redirects)
    */
   async fetchContent(targetUrl: string, redirectCount: number = 0): Promise<string> {
     if (redirectCount > 5) {
@@ -123,7 +123,7 @@ export class SkillInstaller {
       };
 
       const req = client.get(targetUrl, options, (res) => {
-        // 리다이렉트 (301, 302, 303, 307, 308)
+        // Redirects (301, 302, 303, 307, 308)
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           const nextUrl = new URL(res.headers.location, targetUrl).toString();
           res.resume();
@@ -149,11 +149,11 @@ export class SkillInstaller {
   }
 
   /**
-   * 스킬 마크다운 내용 검증
+   * Validate skill markdown content
    */
   validateSkill(content: string): ValidateSkillResult {
     if (!content || typeof content !== 'string' || content.trim().length === 0) {
-      return { valid: false, metadata: {}, body: '', error: '스킬 내용이 비어 있습니다.' };
+      return { valid: false, metadata: {}, body: '', error: 'Skill content is empty.' };
     }
 
     const { metadata, body } = skillLoader.parseSkillMarkdown(content);
@@ -163,7 +163,7 @@ export class SkillInstaller {
         valid: false,
         metadata: {},
         body,
-        error: '표준 YAML Frontmatter(--- 시작)가 누락되었거나 유효하지 않습니다.',
+        error: 'Standard YAML Frontmatter (starting with ---) is missing or invalid.',
       };
     }
 
@@ -171,7 +171,7 @@ export class SkillInstaller {
   }
 
   /**
-   * 스킬 이름 경로 순회(Path Traversal) 및 불법 문자 검증/정규화
+   * Validate and normalize skill name against path traversal and illegal characters
    */
   sanitizeSkillName(rawName: string): string {
     const normalized = String(rawName || '').toLowerCase().trim();
@@ -196,7 +196,7 @@ export class SkillInstaller {
   }
 
   /**
-   * 스킬 다운로드 및 설치
+   * Download and install a skill
    */
   async install(source: string, options: InstallOptions = {}): Promise<InstallResult> {
     const scope: SkillScope = options.scope && this.targetScopes[options.scope] ? options.scope : 'local';
@@ -206,7 +206,7 @@ export class SkillInstaller {
     let rawMarkdown = '';
     let localSourcePath: string | null = null;
 
-    // 1. 소스가 로컬 파일 시스템 경로인지 확인
+    // 1. Check if source is a local filesystem path
     if (fs.existsSync(source)) {
       const safeSource = pathGuard.assertPathSafe(source);
       localSourcePath = safeSource;
@@ -217,50 +217,50 @@ export class SkillInstaller {
         if (fs.existsSync(candidate)) {
           rawMarkdown = fs.readFileSync(candidate, 'utf8');
         } else {
-          throw new Error(`로컬 디렉터리에 SKILL.md가 존재하지 않습니다: ${source}`);
+          throw new Error(`SKILL.md does not exist in local directory: ${source}`);
         }
       } else {
         rawMarkdown = fs.readFileSync(safeSource, 'utf8');
       }
     } else {
-      // 2. 원격 URL 처리
+      // 2. Handle remote URL
       const downloadUrl = this.normalizeUrl(source);
       if (!downloadUrl.startsWith('http://') && !downloadUrl.startsWith('https://')) {
-        throw new Error(`지원하지 않는 스킬 소스 형식입니다: ${source}`);
+        throw new Error(`Unsupported skill source format: ${source}`);
       }
 
       logger.info(`[SkillInstaller] Downloading skill from: ${downloadUrl}`);
       rawMarkdown = await this.fetchContent(downloadUrl);
     }
 
-    // 3. 표준 포맷 검증
+    // 3. Standard format validation
     const validation = this.validateSkill(rawMarkdown);
     if (!validation.valid) {
-      throw new Error(`스킬 표준 검증 실패: ${validation.error}`);
+      throw new Error(`Skill standard validation failed: ${validation.error}`);
     }
 
-    // 4. 스킬 이름 결정 및 경로 순회 검증
+    // 4. Resolve skill name and validate path traversal
     let rawSkillName = options.name || validation.metadata.name;
     if (!rawSkillName) {
-      // URL 또는 경로에서 fallback 추출
+      // Fallback extraction from URL or path
       const base = path.basename(source).replace(/\.md$/i, '').replace(/[^a-z0-9_-]/gi, '-');
       rawSkillName = (base && base !== 'SKILL') ? base : 'custom-skill';
     }
     const skillName = this.sanitizeSkillName(rawSkillName);
 
-    // 5. 디렉터리 생성 및 파일 저장 (스코프 탈출 방지)
+    // 5. Create directory and save file (prevent scope escape)
     const destDir = path.join(baseTargetDir, skillName);
     this.assertContainedInBase(baseTargetDir, destDir, skillName);
     const destFile = path.join(destDir, 'SKILL.md');
 
     if (fs.existsSync(destFile) && !overwrite) {
-      throw new Error(`스킬 '${skillName}'이(가) 이미 존재합니다 (${destFile}). overwrite: false`);
+      throw new Error(`Skill '${skillName}' already exists (${destFile}). overwrite: false`);
     }
 
     fs.mkdirSync(destDir, { recursive: true });
     fs.writeFileSync(destFile, rawMarkdown, 'utf8');
 
-    // 로컬 디렉터리 소스인 경우 보조 자산(scripts, templates, references 등)도 함께 복사
+    // For local directory sources, also copy auxiliary assets (scripts, templates, references, etc.)
     if (localSourcePath && fs.statSync(localSourcePath).isDirectory()) {
       try {
         const entries = fs.readdirSync(localSourcePath, { withFileTypes: true });
@@ -276,7 +276,7 @@ export class SkillInstaller {
       }
     }
 
-    // 6. 핫 리로드 실행
+    // 6. Trigger hot reload
     skillLoader.reload();
 
     logger.info(`[SkillInstaller] Successfully installed skill '${skillName}' to ${destFile} (scope: ${scope})`);
@@ -292,10 +292,10 @@ export class SkillInstaller {
   }
 
   /**
-   * 스킬 삭제 (Uninstall)
+   * Uninstall a skill
    */
   uninstall(skillName: string, options: UninstallOptions = {}): UninstallResult {
-    if (!skillName) throw new Error('삭제할 스킬 이름을 지정해주세요.');
+    if (!skillName) throw new Error('Please specify the name of the skill to uninstall.');
     const targetName = this.sanitizeSkillName(skillName);
     const scopesToCheck: SkillScope[] = options.scope === 'all'
       ? ['local', 'global', 'project']
@@ -317,7 +317,7 @@ export class SkillInstaller {
       skillLoader.reload();
       return { success: true, removed };
     } else {
-      return { success: false, removed: [], message: `스킬 '${targetName}'을(를) 찾을 수 없습니다.` };
+      return { success: false, removed: [], message: `Skill '${targetName}' not found.` };
     }
   }
 }

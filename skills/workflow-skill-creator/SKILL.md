@@ -3,7 +3,7 @@ name: workflow-skill-creator
 description: "Distills a completed multi-step workflow or repetitive scripting task into a reusable Brain SKILL.md package with bundled CLI helper scripts (scripts/)."
 version: 2.0.0
 tools: [skill, editor, file, shell, clarify]
-tags: [workflow, skill-creator, automation, script, distill, 스킬생성, 스크립트, 자동화]
+tags: [workflow, skill-creator, automation, script, distill]
 ---
 
 # Workflow-to-Skill Distiller (Brain Edition)
@@ -17,7 +17,7 @@ Turns a completed multi-step workflow, data pipeline, or repetitive task into a 
    - Writes cleanly into `.brain/scratch/<filename>` (never clutters project root) and runs in the sandbox.
    - Clean up afterward via `editor.cleanScratchAsync`.
 2. **Reusable Bundled Skill (`skill.createSkillAsync` + `skill.writeSkillScriptAsync`)**:
-   - Use when the user asks to save/package a workflow ("make this a skill", "스킬로 만들어줘", "자동화 스킬 생성"), or when a workflow will be repeated across sessions or projects.
+   - Use when the user asks to save/package a workflow ("make this a skill", "turn this into a skill", "create an automation skill"), or when a workflow will be repeated across sessions or projects.
 
 ## 4-Phase Workflow
 

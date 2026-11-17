@@ -3,7 +3,7 @@ name: xml-native-agent-loop
 version: 2.0.0
 description: Validate, inspect, and maintain the Brain Agent v2.0 XML-Native protocol, schema, output interceptor, and harness loop
 tools: [file, editor, shell]
-tags: [xml-protocol, agent-loop, harness, schema, interceptor, 프로토콜, 하네스, 에이전트루프]
+tags: [xml-protocol, agent-loop, harness, schema, interceptor, protocol]
 ---
 
 # XML-Native Agent Loop Implementation Skill

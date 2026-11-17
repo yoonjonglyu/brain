@@ -59,7 +59,7 @@ function bumpPatchVersion(ver: string = '1.0.0'): string {
 }
 
 /**
- * 에이전트가 작업 경험이나 워크플로우를 바탕으로 새로운 표준 SKILL.md 스킬을 자율 생성합니다.
+ * Autonomously creates a new standard SKILL.md skill based on the agent's task experience or workflow.
  */
 export async function createSkillAsync(
   name: string,
@@ -121,7 +121,7 @@ export async function createSkillAsync(
 }
 
 /**
- * 기존 SKILL.md 스킬의 지침(instructions)이나 메타데이터를 사용 경험에 기반하여 개선/업데이트합니다.
+ * Improves/updates instructions or metadata of an existing SKILL.md skill based on usage experience.
  */
 export async function updateSkillAsync(
   name: string,
@@ -165,7 +165,7 @@ export async function updateSkillAsync(
 }
 
 /**
- * 특정 스킬의 상세 SKILL.md 지침과 메타데이터를 조회합니다.
+ * Retrieves detailed SKILL.md instructions and metadata for a specific skill.
  */
 export async function getSkillAsync(name: string): Promise<any> {
   skillLoader.reload();
@@ -184,7 +184,7 @@ export async function getSkillAsync(name: string): Promise<any> {
 }
 
 /**
- * 현재 등록된 모든 표준 SKILL.md 절차적 스킬 목록을 조회합니다.
+ * Lists all currently registered standard SKILL.md procedural skills.
  */
 export async function listSkillsAsync(): Promise<any> {
   skillLoader.reload();
@@ -204,7 +204,7 @@ export async function listSkillsAsync(): Promise<any> {
 }
 
 /**
- * 외부 GitHub 저장소, URL 또는 로컬 경로에서 SKILL.md 패키지를 설치합니다.
+ * Installs a SKILL.md package from an external GitHub repository, URL, or local path.
  */
 export async function installSkillAsync(source: string, scope: SkillScope = 'local'): Promise<any> {
   try {
@@ -219,7 +219,7 @@ export async function installSkillAsync(source: string, scope: SkillScope = 'loc
 }
 
 /**
- * 설치된 커스텀 스킬을 삭제합니다.
+ * Deletes an installed custom skill.
  */
 export async function removeSkillAsync(name: string, scope: SkillScope | 'all' = 'local'): Promise<any> {
   try {
@@ -233,7 +233,7 @@ export async function removeSkillAsync(name: string, scope: SkillScope | 'all' =
 }
 
 /**
- * 스킬 패키지 내부 scripts/ 디렉터리에 재사용 가능한 CLI/헬퍼 스크립트를 저장합니다.
+ * Saves a reusable CLI/helper script inside the skill package's scripts/ directory.
  */
 export async function writeSkillScriptAsync(
   skillName: string,
@@ -293,7 +293,7 @@ export async function writeSkillScriptAsync(
 }
 
 /**
- * 스킬 패키지 내부 scripts/ 디렉터리에 번들된 CLI/헬퍼 스크립트를 샌드박스에서 실행합니다.
+ * Runs a bundled CLI/helper script from the skill package's scripts/ directory in the sandbox.
  */
 export async function runSkillScriptAsync(
   skillName: string,

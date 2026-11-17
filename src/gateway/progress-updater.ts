@@ -23,7 +23,7 @@ export class GatewayProgressStreamer {
     this.updateMessage = options.updateMessage;
   }
 
-  public async start(initialText: string = '⏳ 작업 요청을 분석하고 있습니다...'): Promise<void> {
+  public async start(initialText: string = '⏳ Analyzing your request...'): Promise<void> {
     if (this.closed || this.messageId !== null) return;
     try {
       this.messageId = await this.sendMessage(initialText);
@@ -58,7 +58,7 @@ export class GatewayProgressStreamer {
 
   public async flush(): Promise<void> {
     if (this.closed || this.messageId === null || this.steps.length === 0) return;
-    const body = `⏳ **진행 중...**\n${this.steps.map((s, i) => `${i === this.steps.length - 1 ? '▶️' : '✅'} ${s}`).join('\n')}`;
+    const body = `⏳ **In Progress...**\n${this.steps.map((s, i) => `${i === this.steps.length - 1 ? '▶️' : '✅'} ${s}`).join('\n')}`;
     try {
       await this.updateMessage(this.messageId, body);
       this.lastFlushAt = Date.now();

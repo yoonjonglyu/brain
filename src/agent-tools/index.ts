@@ -27,7 +27,7 @@ const GLOBAL_FALLBACK_ALIASES: Record<string, string[]> = {
 };
 
 /**
- * 도구 모듈의 메타데이터와 계약을 기반으로 인자 값을 해석 및 정규화합니다.
+ * Resolves and normalizes argument values based on tool module metadata and contracts.
  */
 function resolveArgValue(
   rawArgs: Record<string, any>,
@@ -39,7 +39,7 @@ function resolveArgValue(
     return rawArgs[expectedKey];
   }
 
-  // 1. 함수 수준 별칭 검사
+  // 1. Check function-level aliases
   if (toolModule?.argAliases && functionName) {
     const fnAliases = toolModule.argAliases[functionName];
     if (fnAliases && typeof fnAliases === 'object' && !Array.isArray(fnAliases)) {
@@ -52,7 +52,7 @@ function resolveArgValue(
     }
   }
 
-  // 2. 도구 수준 별칭 검사
+  // 2. Check tool-level aliases
   if (toolModule?.argAliases) {
     const toolLevelAliases = toolModule.argAliases[expectedKey];
     if (Array.isArray(toolLevelAliases)) {
@@ -64,7 +64,7 @@ function resolveArgValue(
     }
   }
 
-  // 3. 전역 기본 별칭 폴백 검사
+  // 3. Global default alias fallback check
   const fallbackCandidates = GLOBAL_FALLBACK_ALIASES[expectedKey] || [];
   for (const candidate of fallbackCandidates) {
     if (Object.prototype.hasOwnProperty.call(rawArgs, candidate)) {
@@ -76,7 +76,7 @@ function resolveArgValue(
 }
 
 /**
- * 단일 도구 모듈을 레지스트리와 파사드에 등록합니다.
+ * Registers a single tool module in the registry and facade.
  */
 export function registerToolModule(module: ToolModule): void {
   const { name, manifest, execute, argAliases, aliases, invocationMode } = module;
@@ -91,10 +91,10 @@ export function registerToolModule(module: ToolModule): void {
     ...(resolvedMode ? { invocationMode: resolvedMode } : {}),
   };
 
-  // 1. Facade 등록
+  // 1. Register in Facade
   skills[name] = registered;
 
-  // 2. Kernel Registry 계약 변환 및 등록
+  // 2. Convert to Kernel Registry contract and register
   const contractFunctions: ToolFunctionMetadata[] = (manifest.functions || []).map((f: any) => ({
     name: f.name,
     description: f.description || '',
@@ -123,7 +123,7 @@ export function registerToolModule(module: ToolModule): void {
 const RESERVED_FACADE_KEYS = new Set(['run', 'register', 'unregister', 'getFunctionMetadata', 'listSkills']);
 
 /**
- * 동적으로 등록된 도구 모듈(플러그인/MCP 등)을 레지스트리와 파사드에서 해제합니다.
+ * Unregisters dynamically registered tool modules (plugins/MCP, etc.) from the registry and facade.
  */
 export function unregisterToolModule(name: string): boolean {
   if (!name || RESERVED_FACADE_KEYS.has(name)) return false;

@@ -45,7 +45,7 @@ export class ProactiveSensorHub {
   }
 
   constructor() {
-    this.defaultCooldownMs = config.get('sensor.cooldownMs', 4 * 60 * 60 * 1000); // 기본 4시간 쿨다운
+    this.defaultCooldownMs = config.get('sensor.cooldownMs', 4 * 60 * 60 * 1000); // Default 4-hour cooldown
     this.cooldowns = {};
   }
 
@@ -66,7 +66,7 @@ export class ProactiveSensorHub {
   }
 
   /**
-   * 중복 알림 억제 (Cooldown Check - SQLite WAL 기본, 커스텀 파일 오버라이드 호환)
+   * Suppress duplicate alerts (Cooldown Check - SQLite WAL default, compatible with custom file override)
    */
   isCoolingDown(hashKey: string): boolean {
     if (!this._customCooldownFile) {
@@ -80,7 +80,7 @@ export class ProactiveSensorHub {
     const expiresAt = this.cooldowns[hashKey];
     if (!expiresAt) return false;
     if (new Date(expiresAt).getTime() > Date.now()) {
-      return true; // 쿨다운 활성 상태
+      return true; // Cooldown active
     }
     delete this.cooldowns[hashKey];
     return false;
@@ -101,7 +101,7 @@ export class ProactiveSensorHub {
   }
 
   /**
-   * Git 저장소 안전 잠금 검사 (Lock-Free Fail-Safe)
+   * Git repository safety lock check (Lock-Free Fail-Safe)
    */
   isGitLocked(): boolean {
     const lockFile = path.join(PATHS.root, '.git', 'index.lock');
@@ -109,12 +109,12 @@ export class ProactiveSensorHub {
   }
 
   /**
-   * 종합 선제적 상황 센싱 실행 (인프로세스 저비용 검사)
+   * Run comprehensive proactive situational sensing (low-cost in-process checks)
    */
   async probeAnomalies(options: SensorOptions = {}): Promise<AnomalyReport[]> {
     const anomalies: AnomalyReport[] = [];
 
-    // 1. 태스크 큐 연속/심각 실패 센서
+    // 1. Task queue consecutive/critical failure sensor
     try {
       const failedTasks = assistant.listTasks ? assistant.listTasks({ status: 'failed' }) : [];
       for (const t of failedTasks.slice(0, 3)) {
@@ -124,11 +124,11 @@ export class ProactiveSensorHub {
             id: t.id,
             type: 'task_failure',
             severity: t.priority === 'critical' ? 'critical' : 'high',
-            title: `백그라운드 태스크 실패: "${t.title}"`,
-            summary: `태스크 [${t.id}] 실행 중 오류가 발생했습니다: ${t.error || '알 수 없는 에러'}`,
+            title: `Background Task Failed: "${t.title}"`,
+            summary: `An error occurred while executing task [${t.id}]: ${t.error || 'Unknown error'}`,
             suggestedActions: [
-              `/task status ${t.id} (상세 로그 확인)`,
-              `/task cancel ${t.id} (큐에서 정리)`,
+              `/task status ${t.id} (View detailed logs)`,
+              `/task cancel ${t.id} (Clear from queue)`,
             ],
             metadata: { taskId: t.id, error: t.error },
             detectedAt: new Date().toISOString(),
@@ -140,36 +140,36 @@ export class ProactiveSensorHub {
       logger.debug(`[ProactiveSensor] Task failure probe skipped: ${err?.message || err}`);
     }
 
-    // 2. 시스템 에러율 급증 센서 (최근 15분간 에러율 검사)
+    // 2. System error rate spike sensor (check error rate over the last 15 minutes)
     try {
       const errorThreshold = options.errorThreshold || config.get('sensor.errorThreshold', 10);
       const recentErrors = dataManager.getRecentErrorRate(15);
       if (recentErrors.errorCount >= errorThreshold) {
-        const hash = `error_spike_${Math.floor(Date.now() / (30 * 60 * 1000))}`; // 30분 단위 해시
+        const hash = `error_spike_${Math.floor(Date.now() / (30 * 60 * 1000))}`; // 30-minute bucket hash
         if (!this.isCoolingDown(hash)) {
           anomalies.push({
             id: `err-spike-${Date.now()}`,
             type: 'error_spike',
             severity: 'critical',
-            title: `최근 15분간 시스템 에러 급증 (${recentErrors.errorCount}건 감지)`,
-            summary: `최근 로그에서 ${recentErrors.errorCount}건의 에러가 감지되었습니다. 주요 오류: "${recentErrors.errors[0]?.message.slice(0, 80) || 'Unknown'}"`,
+            title: `System Error Spike in Last 15 Minutes (${recentErrors.errorCount} detected)`,
+            summary: `${recentErrors.errorCount} errors were detected in recent logs. Top error: "${recentErrors.errors[0]?.message.slice(0, 80) || 'Unknown'}"`,
             suggestedActions: [
-              `/logs errors (최근 에러 목록 확인)`,
-              `/status (시스템 헬스 및 파이프라인 진단)`,
+              `/logs errors (Check recent error list)`,
+              `/status (Diagnose system health and pipeline)`,
             ],
             metadata: { count: recentErrors.errorCount },
             detectedAt: new Date().toISOString(),
           });
-          this.markCooldown(hash, 2 * 60 * 60 * 1000); // 2시간 쿨다운
+          this.markCooldown(hash, 2 * 60 * 60 * 1000); // 2-hour cooldown
         }
       }
     } catch (err: any) {
       logger.debug(`[ProactiveSensor] Error rate probe skipped: ${err?.message || err}`);
     }
 
-    // 3. 디스크 및 데이터 용량 센서 (data 디렉토리 상한선 검사)
+    // 3. Disk and data storage capacity sensor (check data directory upper threshold)
     try {
-      const storageThreshold = options.storageThresholdBytes || config.get('sensor.storageThresholdBytes', 500 * 1024 * 1024); // 기본 500MB
+      const storageThreshold = options.storageThresholdBytes || config.get('sensor.storageThresholdBytes', 500 * 1024 * 1024); // Default 500MB
       const storage = dataManager.getStorageStats();
       if (storage.totalBytes > storageThreshold) {
         const hash = `storage_limit_${Math.floor(storage.totalBytes / (50 * 1024 * 1024))}`;
@@ -178,23 +178,23 @@ export class ProactiveSensorHub {
             id: `storage-limit-${Date.now()}`,
             type: 'storage_limit',
             severity: 'medium',
-            title: `데이터 저장소 용량 경고 (${storage.totalFormatted})`,
-            summary: `로그 및 세션 데이터가 ${storage.totalFormatted}에 도달했습니다. (로그: ${storage.categories.logs.formatted}, 세션: ${storage.categories.sessions.formatted})`,
+            title: `Data Storage Capacity Warning (${storage.totalFormatted})`,
+            summary: `Logs and session data have reached ${storage.totalFormatted}. (Logs: ${storage.categories.logs.formatted}, Sessions: ${storage.categories.sessions.formatted})`,
             suggestedActions: [
-              `/logs clean 7 (7일 지난 오래된 로그 자동 삭제)`,
-              `/logs stats (상세 용량 분포 확인)`,
+              `/logs clean 7 (Automatically delete old logs older than 7 days)`,
+              `/logs stats (View detailed storage breakdown)`,
             ],
             metadata: { totalBytes: storage.totalBytes, formatted: storage.totalFormatted },
             detectedAt: new Date().toISOString(),
           });
-          this.markCooldown(hash, 24 * 60 * 60 * 1000); // 24시간 쿨다운
+          this.markCooldown(hash, 24 * 60 * 60 * 1000); // 24-hour cooldown
         }
       }
     } catch (err: any) {
       logger.debug(`[ProactiveSensor] Storage probe skipped: ${err?.message || err}`);
     }
 
-    // 4. 프로파일 장기 미해결 블로커 센서
+    // 4. Stale unresolved profile blocker sensor
     try {
       const devProfile = profileMemory.load('developer');
       if (devProfile && devProfile.recentBlocker && devProfile.recentBlocker.trim() !== 'None') {
@@ -204,16 +204,16 @@ export class ProactiveSensorHub {
             id: `blocker-${Date.now()}`,
             type: 'stale_blocker',
             severity: 'medium',
-            title: `작업 블로커 방치 감지: "${devProfile.recentBlocker.slice(0, 40)}"`,
-            summary: `개발 프로파일에 장기 블로커가 등록되어 있습니다: "${devProfile.recentBlocker}"`,
+            title: `Stale Work Blocker Detected: "${devProfile.recentBlocker.slice(0, 40)}"`,
+            summary: `A long-standing blocker is registered in the developer profile: "${devProfile.recentBlocker}"`,
             suggestedActions: [
-              `/plan ${devProfile.recentBlocker} (블로커 해결을 위한 3단계 플랜 실행)`,
-              `/profile update (블로커 상태 갱신)`,
+              `/plan ${devProfile.recentBlocker} (Execute a 3-step plan to resolve the blocker)`,
+              `/profile update (Update blocker status)`,
             ],
             metadata: { blocker: devProfile.recentBlocker },
             detectedAt: new Date().toISOString(),
           });
-          this.markCooldown(hash, 12 * 60 * 60 * 1000); // 12시간 쿨다운
+          this.markCooldown(hash, 12 * 60 * 60 * 1000); // 12-hour cooldown
         }
       }
     } catch (err: any) {
@@ -224,7 +224,7 @@ export class ProactiveSensorHub {
   }
 
   /**
-   * 감지된 이상 현상을 사용자 메신저나 채널로 선제적 브리핑 전송
+   * Send proactive anomaly briefings to user messengers or channels
    */
   async notifyAnomalies(anomalies: AnomalyReport[], deliverTarget?: string): Promise<number> {
     if (!anomalies || anomalies.length === 0) return 0;
@@ -235,10 +235,10 @@ export class ProactiveSensorHub {
       const severityIcon = anom.severity === 'critical' ? '🚨' : anom.severity === 'high' ? '⚠️' : 'ℹ️';
       const actionsText = anom.suggestedActions.map((act) => `  👉 ${act}`).join('\n');
 
-      const message = `${severityIcon} [선제적 비서 알림] ${anom.title}\n\n` +
-        `• 내용: ${anom.summary}\n` +
-        `• 감지 시각: ${new Date(anom.detectedAt).toLocaleTimeString('ko-KR')}\n\n` +
-        `[추천 조치]\n${actionsText}`;
+      const message = `${severityIcon} [Proactive Assistant Alert] ${anom.title}\n\n` +
+        `• Details: ${anom.summary}\n` +
+        `• Detected At: ${new Date(anom.detectedAt).toLocaleTimeString('en-US')}\n\n` +
+        `[Recommended Actions]\n${actionsText}`;
 
       const defaultGatewayTarget = config.get('gateway.telegram.chatId')
         ? 'telegram'

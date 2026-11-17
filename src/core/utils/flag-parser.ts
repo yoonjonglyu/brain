@@ -1,6 +1,6 @@
 // core/flag-parser.ts
-// Brain Harness — 범용 CLI & 인라인 플래그 파서 엔진
-// GNU/POSIX 표준 플래그(--flag, --key=val, -f), 인용구(" "), 대괄호 태그([plan], [model:xxx]) 체계적 파싱
+// Brain Harness — Universal CLI & Inline Flag Parser Engine
+// Systematic parsing for GNU/POSIX standard flags (--flag, --key=val, -f), quotes (" "), and bracket tags ([plan], [model:xxx])
 
 export interface FlagSchema {
   booleanFlags?: string[];
@@ -21,7 +21,7 @@ export interface ParsedFlags {
 
 export class FlagParser {
   /**
-   * 문자열을 인용구(" ", ' ')를 보존하며 토큰 단위로 분리합니다.
+   * Splits a string into tokens while preserving quotes (" ", ' ').
    */
   static tokenize(input: string): string[] {
     if (!input || typeof input !== 'string') return [];
@@ -42,7 +42,7 @@ export class FlagParser {
   }
 
   /**
-   * 입력 텍스트에서 브래킷 태그([plan], [image], [model:xxx] 등) 및 CLI 플래그를 정규화하여 파싱합니다.
+   * Normalizes and parses bracket tags ([plan], [image], [model:xxx], etc.) and CLI flags from input text.
    */
   static parse(input: string, schema: FlagSchema = {}): ParsedFlags {
     if (!input || typeof input !== 'string') {
@@ -59,13 +59,13 @@ export class FlagParser {
     const flags: Record<string, any> = { ...(schema.defaults || {}) };
     let workingText = input.trim();
 
-    // 1. 브래킷 및 키워드 플래그 추출
-    // [plan], [플랜], plan:, 플랜:
-    if (/\[(plan|플랜)\]/i.test(workingText) || /^(\[(plan|플랜)\]|(plan|플랜)\s*:)\s*/i.test(workingText)) {
+    // 1. Extract bracket and keyword flags
+    // [plan], Korean [plan] alias, plan:, Korean plan: alias
+    if (/\[(plan|\uD50C\uB79C)\]/i.test(workingText) || /^(\[(plan|\uD50C\uB79C)\]|(plan|\uD50C\uB79C)\s*:)\s*/i.test(workingText)) {
       flags.plan = true;
       workingText = workingText
-        .replace(/\[(plan|플랜)\]/gi, '')
-        .replace(/^(\[(plan|플랜)\]|(plan|플랜)\s*:)\s*/i, '');
+        .replace(/\[(plan|\uD50C\uB79C)\]/gi, '')
+        .replace(/^(\[(plan|\uD50C\uB79C)\]|(plan|\uD50C\uB79C)\s*:)\s*/i, '');
     }
 
     // [model:<id>] or [m:<id>]
@@ -110,13 +110,13 @@ export class FlagParser {
       return '';
     });
 
-    // [image], [coding], [reasoning], [fast], [blender], [3d] 등 작업 특화 플래그
+    // [image], [coding], [reasoning], [fast], [blender], [3d], and other task-specific flags
     workingText = workingText.replace(/\[(image|vision|coding|code|reasoning|math|fast|blender|3d)\]/gi, (_, t) => {
       flags.task = t.toLowerCase();
       return '';
     });
 
-    // 2. 인용구 보존 토큰화
+    // 2. Quote-preserving tokenization
     const tokens = this.tokenize(workingText);
     const cleanTokens: string[] = [];
 
@@ -190,11 +190,11 @@ export class FlagParser {
         continue;
       }
 
-      // Short flag: -p, -m <val>, -g 등 (음수 숫자 제외: -1, -20)
+      // Short flag: -p, -m <val>, -g, etc. (excluding negative numbers: -1, -20)
       if (token.startsWith('-') && token.length > 1 && !/^-\d+$/.test(token)) {
         const flagChar = token.slice(1);
 
-        // schema.pIsPort 특수 처리 (예: brain serve -p 3000)
+        // Special handling for schema.pIsPort (e.g., brain serve -p 3000)
         if (flagChar === 'p' && schema.pIsPort) {
           const next = tokens[i + 1];
           if (next && /^\d+$/.test(next)) {
@@ -241,7 +241,7 @@ export class FlagParser {
   }
 
   /**
-   * 문자열 불리언/숫자 타입 자동 캐스팅 헬퍼
+   * Helper to automatically cast string boolean/number types
    */
   private static _castValue(val: string): any {
     if (val === 'true') return true;
@@ -252,7 +252,7 @@ export class FlagParser {
   }
 
   /**
-   * extractTagsAndFlags 편의 별칭
+   * Convenience alias for extractTagsAndFlags
    */
   static extractTagsAndFlags(input: string, schema: FlagSchema = {}): ParsedFlags {
     return this.parse(input, schema);

@@ -28,7 +28,7 @@ export class ResponseDispatcher {
   }
 
   /**
-   * Tool Call Action Dispatcher (단일 및 다중/병렬 도구 호출 완전 지원)
+   * Tool Call Action Dispatcher (full support for single and multi/parallel tool calls)
    */
   async handleToolCall(
     parsed: any,
@@ -43,9 +43,9 @@ export class ResponseDispatcher {
       : [parsed.tool_call];
 
     const maxParallel = (configManager as any)?.get ? (configManager as any).get('harness.maxParallelTools', 8) : 8;
-    const toolCalls = rawToolCalls.slice(0, maxParallel); // 최대 동시 병렬 N개
+    const toolCalls = rawToolCalls.slice(0, maxParallel); // Max N concurrent parallel calls
 
-    // 1. HITL Check & Read-only Shell Downgrade 검사
+    // 1. HITL Check & Read-only Shell Downgrade inspection
     for (const tc of toolCalls) {
       const meta = skillRegistry.getFunctionMetadata(tc.skill, tc.skillName);
       let riskTier = meta ? (meta.riskTier ?? 1) : 1;
@@ -133,7 +133,7 @@ export class ResponseDispatcher {
       }
     }
 
-    // 2. 병렬 실행 (Promise.all)
+    // 2. Parallel execution (Promise.all)
     const executed = await Promise.all(
       toolCalls.map(async (tc) => {
         const execRes = await executeToolFn(tc, ctx.session, ctx.iteration);
@@ -141,7 +141,7 @@ export class ResponseDispatcher {
       })
     );
 
-    // 3. 결과 종합 및 가드레일 / 서킷브레이커 검사
+    // 3. Aggregate results and check guardrails / circuit breaker
     const allToolResults: any[] = [];
     let pollingCircuitTriggered = false;
     let pollingTaskId = 'unknown';

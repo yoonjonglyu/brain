@@ -55,7 +55,7 @@ function getFormatter(timeZone: string): Intl.DateTimeFormat {
 }
 
 /**
- * 설정·환경변수·OS 기본값 순으로 크론 평가용 IANA 타임존을 동적으로 해석합니다.
+ * Dynamically resolve the IANA timezone for cron evaluation in order: config -> env -> OS default.
  */
 export function resolveCronTimezone(explicitTz?: string | null): string {
   const candidates: Array<string | undefined | null> = [explicitTz, process.env.BRAIN_TIMEZONE];
@@ -74,7 +74,7 @@ export function resolveCronTimezone(explicitTz?: string | null): string {
       Intl.DateTimeFormat('en-US', { timeZone: clean });
       return clean;
     } catch {
-      // 잘못된 타임존 문자열은 다음 후보로 폴백
+      // Fallback to next candidate if timezone string is invalid
     }
   }
   return 'UTC';
@@ -209,7 +209,7 @@ export function parseCronExpression(cronExpr: string): CronMatchFields {
 }
 
 /**
- * 표준 Vixie Cron DOM/DOW 매칭 (둘 다 '*'가 아닌 제한값이면 OR, 아니면 AND)
+ * Standard Vixie Cron DOM/DOW matching (OR if both are restricted rather than '*', otherwise AND)
  */
 function matchesDayFields(parsed: CronMatchFields, dayOfMonth: number, dayOfWeek: number): boolean {
   const domOk = parsed.daysOfMonth.has(dayOfMonth);
@@ -221,7 +221,7 @@ function matchesDayFields(parsed: CronMatchFields, dayOfMonth: number, dayOfWeek
 }
 
 /**
- * 지정된 IANA 타임존(미지정 시 시스템/설정 타임존)을 기준으로 다음 크론 실행 시각을 계산합니다.
+ * Compute the next cron execution time based on the given IANA timezone (or system/config timezone if omitted).
  */
 export function getNextCronOccurrence(
   cronExpr: string,
@@ -231,11 +231,11 @@ export function getNextCronOccurrence(
   const parsed = parseCronExpression(cronExpr);
   const tz = resolveCronTimezone(timeZone);
 
-  // 다음 정분(minute)부터 검사
+  // Start checking from the next whole minute
   const nextMs = Math.floor(fromDate.getTime() / 60000) * 60000 + 60000;
   const cursor = new Date(nextMs);
 
-  // 최대 5년 범위(약 2,635,200분)
+  // Max 5-year range (~2,635,200 minutes)
   const maxMinutes = 5 * 366 * 24 * 60;
   let steppedMinutes = 0;
 
@@ -243,7 +243,7 @@ export function getNextCronOccurrence(
     const p = getZonedDateParts(cursor, tz);
 
     if (!parsed.months.has(p.month) || !matchesDayFields(parsed, p.day, p.weekday)) {
-      // 다음 날 자정 근처까지 안전하게 점프 (DST 변동 대비 -60분 여유)
+      // Safely jump close to midnight of the next day (leave -60m margin for DST shifts)
       const minsToTomorrow = Math.max(1, (23 - p.hour) * 60 + (60 - p.minute));
       const jump = minsToTomorrow > 120 ? minsToTomorrow - 60 : minsToTomorrow;
       cursor.setTime(cursor.getTime() + jump * 60000);
@@ -271,7 +271,7 @@ export function getNextCronOccurrence(
 }
 
 /**
- * 동적으로 해석된 타임존/로케일로 다음 실행 시각 문자열을 포맷팅합니다.
+ * Format the next run timestamp string with dynamically resolved timezone and locale.
  */
 export function formatNextRun(
   date: Date,

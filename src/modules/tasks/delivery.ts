@@ -6,7 +6,7 @@ import logger from '../../infra/log/index.js';
 import type { AssistantTask } from './types.js';
 
 /**
- * 텔레그램 및 알림 채널 표준 규격 HITL 승인 요청 메시지 포맷팅
+ * Formats a standard HITL approval request message for Telegram and notification channels
  */
 export function formatHitlRequestMessage(
   taskTitle: string,
@@ -43,7 +43,7 @@ export function formatHitlRequestMessage(
 }
 
 /**
- * 멀티채널 브리핑 및 결과 디스패치 (Telegram, Webhook, Local)
+ * Multi-channel briefing and result dispatch (Telegram, Webhook, Local)
  */
 export async function dispatchDelivery(
   target: string,
@@ -53,13 +53,13 @@ export async function dispatchDelivery(
   logger.info(`[Delivery] Dispatching delivery to '${target}' for task [${task.id}]`);
   try {
     let cleanSummary = typeof resultText === 'string' ? resultText : JSON.stringify(resultText, null, 2);
-    // XML 태그 정제 (<agent_response><final_response> 등)
+    // Strip XML tags (e.g., <agent_response><final_response>)
     cleanSummary = cleanSummary
       .replace(/<agent_response>[\s\S]*?<final_response>([\s\S]*?)<\/final_response>[\s\S]*?<\/agent_response>/g, '$1')
       .replace(/<[^>]+>/g, '')
       .trim();
 
-    // 이미 알림 접두사가 붙어있는 경우 중복 헤더 방지
+    // Avoid duplicate header if a notification prefix is already present
     let deliveryMessage = cleanSummary;
     const hasPrefix =
       cleanSummary.startsWith('📋') ||
@@ -69,7 +69,7 @@ export async function dispatchDelivery(
       cleanSummary.startsWith('⏸️');
 
     if (!hasPrefix) {
-      deliveryMessage = `📋 [비서 업무 보고: ${task.title}]\n\n${cleanSummary}`;
+      deliveryMessage = `📋 [Assistant Report: ${task.title}]\n\n${cleanSummary}`;
     }
 
     if (

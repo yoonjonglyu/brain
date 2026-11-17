@@ -20,7 +20,7 @@ async function runCommandRegistryTests() {
     { turn: 3, input: 'what is your name', output: 'brain' },
   ];
   const res2 = await runner.handleSlashCommand(session, '/compact 1');
-  assert.ok(res2 && res2.output?.includes('[컨텍스트 압축 완료]'));
+  assert.ok(res2 && res2.output?.includes('Context Compaction Completed'));
   assert.strictEqual(session.history.length, 1);
 
   // 3. Custom Command Registration (Plugin simulation)
@@ -46,16 +46,16 @@ async function runCommandRegistryTests() {
   // 4. Testing extracted domain commands
   console.log('▶ 4. Testing domain command handlers (/status, /help, /model, /setup)');
   const resHelp = await runner.handleSlashCommand(session, '/help');
-  assert.ok(resHelp && resHelp.output?.includes('Brain Agent CLI 명령어 안내'));
+  assert.ok(resHelp && resHelp.output?.includes('Brain Agent CLI Commands & Guide'));
 
   const resStatus = await runner.handleSlashCommand(session, '/status');
-  assert.ok(resStatus && resStatus.output?.includes('현재 세션 및 에이전트 상태'));
+  assert.ok(resStatus && resStatus.output?.includes('Session & Agent Runtime Status'));
 
   const resSetup = await runner.handleSlashCommand(session, '/setup');
-  assert.ok(resSetup && resSetup.output?.includes('Brain 간편 설정 마법사'));
+  assert.ok(resSetup && resSetup.output?.includes('Brain Setup Wizard'));
 
   const resModel = await runner.handleSlashCommand(session, '/model');
-  assert.ok(resModel && resModel.output?.includes('AI 모델 목록'));
+  assert.ok(resModel && resModel.output?.includes('AI Model List'));
 
   console.log('   ✅ All domain command handlers routed cleanly through CommandRegistry.');
 

@@ -14,8 +14,8 @@ export interface ModelCapabilities {
 }
 
 /**
- * 모델의 크기/컨텍스트/티어/TPM 메타데이터 및 전역 기본 설정(defaults)을 기반으로 역량 프로파일을 동적으로 산출합니다.
- * 특정 모델명 문자열(예: 'gemma')에 의존하지 않고, 설정값 -> 전역 defaults -> 최종 fallback 순으로 해석합니다.
+ * Dynamically compute a capability profile from model size/context/tier/TPM metadata and global defaults.
+ * Resolves in order: model settings -> global defaults -> final fallback, without relying on model-name strings (e.g., 'gemma').
  */
 export function resolveModelCapabilities(
   modelSettings?: Record<string, any>,

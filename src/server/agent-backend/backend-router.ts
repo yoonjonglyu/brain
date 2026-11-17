@@ -110,7 +110,7 @@ export class AgentBackendRouter {
       return true;
     }
 
-    // ── POST /v1/agent/jobs (비동기 에이전트 작업 제출) ──────────────────────
+    // ── POST /v1/agent/jobs (Submit async agent job) ─────────────────────────
     if (pathname === '/v1/agent/jobs' && method === 'POST') {
       const body = await this.parseJsonBody(req);
       const prompt = body.prompt || body.message || body.input;
@@ -137,7 +137,7 @@ export class AgentBackendRouter {
       return true;
     }
 
-    // ── GET /v1/agent/jobs (작업 목록 조회) ──────────────────────────────────
+    // ── GET /v1/agent/jobs (List jobs) ───────────────────────────────────────
     if (pathname === '/v1/agent/jobs' && method === 'GET') {
       const status = parsedUrl.query.status as JobStatus | undefined;
       const limit = parsedUrl.query.limit ? parseInt(parsedUrl.query.limit as string, 10) : 50;
@@ -152,7 +152,7 @@ export class AgentBackendRouter {
       return true;
     }
 
-    // ── GET /v1/agent/jobs/:id/events (실시간 SSE 스트림) ────────────────────
+    // ── GET /v1/agent/jobs/:id/events (Real-time SSE stream) ─────────────────
     const eventsMatch = pathname.match(/^\/v1\/agent\/jobs\/([^/]+)\/events$/);
     if (eventsMatch && method === 'GET') {
       const jobId = eventsMatch[1];
@@ -204,7 +204,7 @@ export class AgentBackendRouter {
       return true;
     }
 
-    // ── GET /v1/agent/jobs/:id (단일 작업 상세 조회) ────────────────────────
+    // ── GET /v1/agent/jobs/:id (Get single job details) ──────────────────────
     const jobDetailMatch = pathname.match(/^\/v1\/agent\/jobs\/([^/]+)$/);
     if (jobDetailMatch && method === 'GET') {
       const jobId = jobDetailMatch[1];
@@ -217,7 +217,7 @@ export class AgentBackendRouter {
       return true;
     }
 
-    // ── POST /v1/agent/jobs/:id/cancel (작업 취소) ──────────────────────────
+    // ── POST /v1/agent/jobs/:id/cancel (Cancel job) ──────────────────────────
     const jobCancelMatch = pathname.match(/^\/v1\/agent\/jobs\/([^/]+)\/cancel$/);
     if (jobCancelMatch && method === 'POST') {
       const jobId = jobCancelMatch[1];
@@ -231,7 +231,7 @@ export class AgentBackendRouter {
       return true;
     }
 
-    // ── POST /v1/agent/jobs/:id/approve (HITL 승인) ─────────────────────────
+    // ── POST /v1/agent/jobs/:id/approve (HITL approve) ───────────────────────
     const jobApproveMatch = pathname.match(/^\/v1\/agent\/jobs\/([^/]+)\/approve$/);
     if (jobApproveMatch && method === 'POST') {
       const jobId = jobApproveMatch[1];
@@ -246,7 +246,7 @@ export class AgentBackendRouter {
       return true;
     }
 
-    // ── POST /v1/agent/jobs/:id/reject (HITL 거절) ──────────────────────────
+    // ── POST /v1/agent/jobs/:id/reject (HITL reject) ─────────────────────────
     const jobRejectMatch = pathname.match(/^\/v1\/agent\/jobs\/([^/]+)\/reject$/);
     if (jobRejectMatch && method === 'POST') {
       const jobId = jobRejectMatch[1];
@@ -285,7 +285,7 @@ export class AgentBackendRouter {
       return true;
     }
 
-    // ── POST /v1/agent/tenants/:id/keys (API 키 발급) ────────────────────────
+    // ── POST /v1/agent/tenants/:id/keys (Issue API key) ──────────────────────
     const keyMatch = pathname.match(/^\/v1\/agent\/tenants\/([^/]+)\/keys$/);
     if (keyMatch && method === 'POST') {
       const targetTenantId = keyMatch[1];

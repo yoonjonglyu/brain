@@ -1,5 +1,5 @@
 // tests/protocol/artifact-system.test.ts
-// Antigravity & Claude Code 스타일 정적 파일 기반 플랜 및 스크래치패드 검증 테스트
+// Antigravity & Claude Code style static file-based plan and scratchpad verification test
 
 import assert from 'assert';
 import fs from 'fs';

@@ -1,9 +1,9 @@
 // src/core/engine/engine.ts
-// Brain Agent XML Protocol v2.3.0 — 루프 제어자 (Loop Controller)
-// 책임: Reasoning → Action → Observation 루프 제어만
-// XML 빌드: protocol/builder.js 위임
-// 컨텍스트 관리: core/context.js 위임
-// 툴 실행: skills/index.js 위임
+// Brain Agent XML Protocol v2.3.0 — Loop Controller
+// Responsibility: Reasoning -> Action -> Observation loop control only
+// XML building: delegated to protocol/builder.js
+// Context management: delegated to core/context.js
+// Tool execution: delegated to skills/index.js
 
 import { randomUUID as uuidv4 } from 'crypto';
 import logger from '../../infra/log/index.js';
@@ -37,7 +37,7 @@ export class BrainEngine {
     return BrainEngine.instance;
   }
   /**
-   * 메인 실행 루프 진입점
+   * Main execution loop entry point
    */
   async run(
     session: Session,
@@ -45,7 +45,7 @@ export class BrainEngine {
     history: any[] = [],
     onProgress: ProgressCallback | null = null
   ): Promise<EngineResult> {
-    // 세션 컨텍스트 정규화 (레거시 경로 마이그레이션 포함)
+    // Normalize session context (including legacy path migration)
     contextManager.normalize(session);
 
     logger.info(
@@ -55,12 +55,12 @@ export class BrainEngine {
 
     const stats: ExecutionStats = { apiCalls: 0, tokens: 0 };
 
-    // 0. 범용 FlagParser를 통한 인라인 플래그(--plan, --model, [plan], [model:xxx] 등) 체계적 파싱
+    // 0. Systematic parsing of inline flags (--plan, --model, [plan], [model:xxx], etc.) via universal FlagParser
     const parsedInput = FlagParser.parse(userInput);
     let effectiveInput = parsedInput.cleanInput || userInput;
     let taskModelOverride: string | null = parsedInput.flags.model || null;
 
-    // 인라인 프로파일/역할/템플릿 동적 전환 지원 ([profile:xxx], [role:xxx], [template:xxx])
+    // Support dynamic inline profile/role/template switching ([profile:xxx], [role:xxx], [template:xxx])
     if (parsedInput.flags.profile) {
       try {
         orchestrator.switchProfile(session, parsedInput.flags.profile);
@@ -75,7 +75,7 @@ export class BrainEngine {
       session.context.template = parsedInput.flags.template;
     }
 
-    // 작업 특화 모델 라우팅 ([image], [coding], [reasoning] 등 태그 또는 자동 감지)
+    // Task-specialized model routing (tag or auto-detection for [image], [coding], [reasoning], etc.)
     if (parsedInput.flags.task) {
       taskModelOverride = modelManager.getSpecializedModel(parsedInput.flags.task);
     } else {
@@ -94,7 +94,7 @@ export class BrainEngine {
       }
     }
 
-    // 0.5 결정론적 user_answer 및 taskGoal 바인딩 (SLM이 <context_layer>를 생략해도 원본 목표 100% 보존)
+    // 0.5 Deterministic user_answer & taskGoal binding (preserves original goal 100% even if SLM omits <context_layer>)
     if (!session.context.layer) session.context.layer = {};
     if (effectiveInput && !effectiveInput.trim().startsWith('<')) {
       session.context.layer.user_answer = effectiveInput;
@@ -103,18 +103,18 @@ export class BrainEngine {
       }
     }
 
-    // 1. 체계적 플랜 모드 플래그 감지 (--plan 플래그, [plan] 태그, plan: 접두사 또는 세션 활성 플래그)
+    // 1. Detect systematic plan mode flag (--plan flag, [plan] tag, plan: prefix, or session active flag)
     const isPlanMode = parsedInput.flags.plan === true || session.context.activeTask === true;
     if (isPlanMode) {
       return this._runPlanMode(session, effectiveInput, history, stats, onProgress);
     }
 
-    // 2. 평소 단일 루프 실행
+    // 2. Normal single-loop execution
     return this._runStep(session, effectiveInput, history, stats, 0, onProgress, taskModelOverride);
   }
 
   /**
-   * HITL(Human-In-The-Loop) 인터럽트 재개 진입점
+   * HITL (Human-In-The-Loop) interrupt resume entry point
    */
   async resume(
     session: Session,
@@ -134,7 +134,7 @@ export class BrainEngine {
     let nextInput = '';
     const nextIteration = (state.iteration || 0) + 1;
 
-    // 세션에서 동결 상태 해제 및 저장
+    // Clear frozen state from session and persist
     session.interrupted = null;
     try {
       stateManager.saveSessionSync(session);
@@ -216,7 +216,7 @@ export class BrainEngine {
   }
 
   /**
-   * 계획 모드: 3단계 파이프라인 (작업설계[Plan] ➡️ 작업수행[Work] ➡️ 결과물검증[Verify]) 실행
+   * Plan Mode: Executes 3-stage pipeline (Plan -> Work -> Verify)
    */
   async _runPlanMode(
     session: Session,
@@ -236,7 +236,7 @@ export class BrainEngine {
   }
 
   /**
-   * 단일 스텝: Reasoning → Action → Observation 루프 (AgentLoop 위임)
+   * Single step: Reasoning -> Action -> Observation loop (delegated to AgentLoop)
    */
   async _runStep(
     session: Session,
@@ -265,7 +265,7 @@ export class BrainEngine {
   }
 
   /**
-   * 툴 실행 + 결과 반환
+   * Execute tool and return result
    */
   async _executeTool(toolCall: any, session: Session | null = null, iteration: number = 0): Promise<{ toolResult: any }> {
     const requestId = toolCall.request_id || uuidv4();
@@ -279,7 +279,7 @@ export class BrainEngine {
         args = {};
       }
 
-      // ── ToolPipeline Middleware Execution (정규화, 리다이렉트 등 모듈식 미들웨어) ──
+      // ── ToolPipeline Middleware Execution (normalization, redirects, etc.) ──
       const pipelineRes = await defaultToolPipeline.runBefore({
         session: session as Session,
         iteration,
@@ -318,7 +318,7 @@ export class BrainEngine {
       }
 
       // ── Centralized Path Traversal & System Directory Guard ──────────────
-      // 어떤 스킬이든 파일/경로 파라미터가 OS 보호 디렉터리 또는 민감 영역을 가리키면 사전 차단
+      // Pre-emptively block if any skill's file/path parameter points to OS-protected directories or sensitive areas
       const pathCheck = pathGuard.validateToolArgs(toolCall.skill, toolCall.skillName, args);
       if (!pathCheck.isSafe) {
         logger.warn(`[Engine] Path security violation blocked: ${pathCheck.reason}`);
@@ -332,7 +332,7 @@ export class BrainEngine {
             summary: `Security Violation: Protected path access blocked - '${pathCheck.offendingValue}'.`,
             errorType: 'PathSecurityError',
             error: pathCheck.reason,
-            hint: 'OS 시스템 폴더 및 민감 자격 증명 디렉터리 접근은 보안 정책상 엄격히 금지됩니다.',
+            hint: 'Access to OS system folders and sensitive credential directories is strictly prohibited by security policy.',
             tokens_used: 0,
             execution_ms: Date.now() - startTime,
           },
@@ -343,7 +343,7 @@ export class BrainEngine {
       try {
         result = await skillRegistry.run(toolCall.skill, toolCall.skillName, args);
       } catch (runErr: any) {
-        // [EISDIR 자동 교정] 디렉터리에 readFileAsync를 호출했을 경우 readDirAsync로 자동 전환 실행
+        // [EISDIR Auto-Correction] Automatically redirect readFileAsync to readDirAsync when called on a directory
         if (toolCall.skill === 'file' && toolCall.skillName === 'readFileAsync' && runErr.code === 'EISDIR') {
           const targetDir = args.filePath || args.path;
           logger.info(`[Engine] EISDIR auto-correction: redirecting readFileAsync to readDirAsync for [${targetDir}]`);
@@ -394,14 +394,14 @@ export class BrainEngine {
   }
 
   /**
-   * make-plan 응답에서 스텝 목록을 파싱합니다 (PlanCoordinator 위임).
+   * Parses step list from make-plan response (delegated to PlanCoordinator).
    */
   _parsePlan(planText: string): { steps: PlanStepParsed[] } {
     return planCoordinator.parsePlan(planText);
   }
 
   /**
-   * 출력 포맷 정규화 (원문 텍스트 정리)
+   * Normalize output format (clean raw text)
    */
   _formatOutput(rawOutput: string, _stats?: ExecutionStats): string {
     return typeof rawOutput === 'string'
@@ -410,7 +410,7 @@ export class BrainEngine {
   }
 
   /**
-   * 히스토리 기록용 시맨틱 스마트 압축 (컨텍스트 팽창 방지 및 중요 맥락 보존)
+   * Semantic smart compression for history logs (prevents context bloat and preserves key context)
    */
   _truncateForHistory(text: string, maxLen: number = 400): string {
     if (!text) return '';

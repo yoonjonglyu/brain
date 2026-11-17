@@ -7,7 +7,7 @@ import { agentChronicle } from '../../modules/chronicle/index.js';
 import stateManager from '../../infra/state/index.js';
 
 /**
- * 사용자 선호도나 프로젝트 규칙(.brain/memories.md) 또는 프로파일 작업/에피소드 기억을 저장합니다.
+ * Stores user preferences, project rules (.brain/memories.md), or profile work/episodic memories.
  */
 export async function rememberAsync(
   entry: string,
@@ -19,7 +19,7 @@ export async function rememberAsync(
   }
   const cleanEntry = entry.trim();
 
-  // 프로파일 스코프 저장
+  // Save to profile scope
   if (profileId || sectionOrScope === 'profile') {
     const targetProfile = profileId || 'developer';
     const episode = profileMemory.recordEpisode(targetProfile, cleanEntry);
@@ -32,7 +32,7 @@ export async function rememberAsync(
     };
   }
 
-  // 프로젝트 레벨 장기 기억 저장
+  // Save to project-level long-term memory
   const success = longTermMemory.appendEntry(sectionOrScope, cleanEntry);
   return {
     success,
@@ -44,7 +44,7 @@ export async function rememberAsync(
 }
 
 /**
- * 프로젝트 장기 기억, 프로파일 에피소딕 기억, 및 도메인 실증 교훈을 통합/선별 검색(Pull)합니다.
+ * Searches and pulls across project long-term memory, profile episodic memory, and domain empirical lessons.
  */
 export async function recallAsync(
   query: string = '',
@@ -89,7 +89,7 @@ export async function recallAsync(
 }
 
 /**
- * 도메인 실증 교훈 및 도구 가이드라인을 온디맨드로 조회(Pull)합니다.
+ * Retrieves domain empirical lessons and tool guidelines on demand.
  */
 export async function recallDomainGuidanceAsync(
   query: string,
@@ -118,7 +118,7 @@ export async function recallDomainGuidanceAsync(
 }
 
 /**
- * 과거 모든 대화 세션(CLI, 텔레그램, 백그라운드 태스크)의 히스토리에서 키워드로 대화 맥락을 검색합니다 (Hermes session_search).
+ * Searches conversation context by keyword across all past conversation sessions (CLI, Telegram, background tasks) (Hermes session_search).
  */
 export async function searchHistoryAsync(
   query: string,
@@ -137,7 +137,7 @@ export async function searchHistoryAsync(
 }
 
 /**
- * 프로파일의 현재 진행 포커스 및 블로커를 갱신합니다.
+ * Updates the profile's current active focus and blocker.
  */
 export async function updateFocusAsync(
   profileId: string = 'developer',
@@ -155,7 +155,7 @@ export async function updateFocusAsync(
 }
 
 /**
- * 캐릭터 교감 상태(호감도, 기분, 사용자와 나눈 추억)를 갱신합니다.
+ * Updates character relational state (affinity, mood, shared memories with the user).
  */
 export async function updateRelationalAsync(
   profileId: string,
@@ -173,7 +173,7 @@ export async function updateRelationalAsync(
 }
 
 /**
- * 특정 키워드와 일치하는 장기 기억 항목을 영구 삭제합니다.
+ * Permanently deletes long-term memory entries matching a specific keyword.
  */
 export async function forgetAsync(keyword: string): Promise<any> {
   if (!keyword || !keyword.trim()) {
@@ -191,7 +191,7 @@ export async function forgetAsync(keyword: string): Promise<any> {
 }
 
 /**
- * 영구 장기 기억의 모든 섹션 및 항목을 조회합니다.
+ * Lists all sections and entries in persistent long-term memory.
  */
 export async function listAsync(): Promise<any> {
   const sections = longTermMemory.getSections();
@@ -202,8 +202,8 @@ export async function listAsync(): Promise<any> {
 }
 
 /**
- * 에이전트 자서전 연대기에 사건과 결과를 사실적으로 기록합니다.
- * 프로파일(역할)과 물리적/논리적으로 분리된 에이전트 본체의 단일 연속적 여정 기록입니다.
+ * Factually records events and outcomes in the agent's autobiographical chronicle.
+ * A single continuous journey log of the agent entity, physically and logically separated from profiles (roles).
  */
 export async function recordChronicleAsync(
   eventOrOuter: string,
@@ -214,7 +214,7 @@ export async function recordChronicleAsync(
     tags?: string[];
   }
 ): Promise<any> {
-  // 하위 호환성: (profileId, outerEvent, innerVoice) 형태로 전달된 경우 보정
+  // Backward compatibility: handle legacy (profileId, outerEvent, innerVoice) signature
   let actualEvent = eventOrOuter;
   let actualOutcome = outcomeOrInner;
   let roleUsed = options?.roleUsed;
@@ -247,8 +247,8 @@ export async function recordChronicleAsync(
 const CHRONICLE_SIGNIFICANCE_VALUES = new Set(['milestone', 'general', 'reflective', 'anecdote']);
 
 /**
- * 에이전트 자서전 연대기에서 과거 사건 및 결과 기록을 회상합니다.
- * 표준 스키마 순서 (query?, significance?, limit?) 및 레거시 (profileId, query, significance, limit) 모두 지원합니다.
+ * Recalls past events and outcome records from the agent's autobiographical chronicle.
+ * Supports both standard schema order (query?, significance?, limit?) and legacy (profileId, query, significance, limit).
  */
 export async function recallChronicleAsync(
   queryOrProfile?: string,
@@ -269,7 +269,7 @@ export async function recallChronicleAsync(
     sig = significanceOrOptions.significance;
     lim = typeof significanceOrOptions.limit === 'number' ? significanceOrOptions.limit : 5;
   } else if (typeof significanceOrOptions === 'string' && !CHRONICLE_SIGNIFICANCE_VALUES.has(significanceOrOptions)) {
-    // 레거시 4인자 호출: (profileId, query, significance?, limit?)
+    // Legacy 4-argument call: (profileId, query, significance?, limit?)
     roleUsed = queryOrProfile;
     query = significanceOrOptions;
     if (typeof limitOrSignificance === 'string') {
@@ -279,7 +279,7 @@ export async function recallChronicleAsync(
       lim = legacyLimit;
     }
   } else {
-    // 표준 스키마 순서: (query?, significance?, limit?)
+    // Standard schema order: (query?, significance?, limit?)
     query = queryOrProfile || '';
     if (typeof significanceOrOptions === 'string') {
       sig = significanceOrOptions as any;

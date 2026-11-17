@@ -28,8 +28,8 @@ export function isRbacConfigured(): boolean {
 }
 
 /**
- * 발신자 ID와 플랫폼으로부터 RBAC 역할을 해석합니다.
- * RBAC 환경변수가 전혀 설정되지 않은 단일 사용자 모드에서는 하위 호환을 위해 기본 'admin'을 반환합니다.
+ * Resolve RBAC role from sender ID and platform.
+ * In single-user mode where no RBAC env vars are set, defaults to 'admin' for backward compatibility.
  */
 export function resolveSenderRole(
   userId?: string | number | null,
@@ -80,7 +80,7 @@ export function canRunSlashCommand(role: GatewayRole, cmdInput: string): boolean
     return false;
   }
   if (role === 'viewer') {
-    // viewer는 상태/도움말/모델조회 등 읽기 명령만 허용
+    // Viewers are only allowed read-only commands such as status, help, and logs
     return ['/status', '/help', '/skills', '/tasks', '/budget', '/profile', '/logs'].includes(cmdName);
   }
   return true;

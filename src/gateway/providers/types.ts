@@ -1,5 +1,5 @@
 // src/gateway/providers/types.ts
-// 멀티 게이트웨이 프로바이더 공통 규격, 세션 ID 리졸버, 메시지 청킹 유틸
+// Multi-gateway provider common specification, session ID resolver, and message chunking utilities
 
 import { createRequire } from 'module';
 import { formatHitlRequestMessage } from '../../modules/tasks/assistant.js';
@@ -46,9 +46,9 @@ export interface GatewayProvider {
 }
 
 /**
- * 게이트웨이 플랫폼과 채팅방/채널 ID를 조합해 충돌 없는 고유 세션 ID를 생성합니다.
- * 예: telegram-123456, slack-C0123456, discord-987654321
- * 스레드 스코프('thread')가 활성화되고 threadId가 존재하면 스레드별 독립 세션을 생성합니다.
+ * Combines gateway platform and chat/channel ID to generate a collision-free unique session ID.
+ * Examples: telegram-123456, slack-C0123456, discord-987654321
+ * When thread scope ('thread') is enabled and threadId exists, creates a separate per-thread session.
  */
 export function resolveGatewaySessionId(
   platform: GatewayPlatform | string,
@@ -61,7 +61,7 @@ export function resolveGatewaySessionId(
     targetId !== undefined && targetId !== null && String(targetId).trim() !== ''
       ? String(targetId).trim()
       : 'default';
-  // 파일시스템/SQLite 키 안전성 확보 (알파벳/숫자/_/-/: 외 치환)
+  // Ensure filesystem/SQLite key safety (replace characters outside alphanumeric/_/-/:)
   const safeTarget = rawTarget.replace(/[^a-zA-Z0-9_.:-]/g, '_');
   if (scope === 'thread' && threadId !== undefined && threadId !== null && String(threadId).trim() !== '') {
     const safeThread = String(threadId).trim().replace(/[^a-zA-Z0-9_.:-]/g, '_');
@@ -71,7 +71,7 @@ export function resolveGatewaySessionId(
 }
 
 /**
- * 수신 메시지 객체에서 플랫폼과 채팅방/채널 ID를 표준 형태로 추출합니다.
+ * Extracts platform and chat/channel ID from an incoming message object in normalized form.
  */
 export function extractPlatformAndTarget(
   msg: any,
@@ -103,7 +103,7 @@ export function extractPlatformAndTarget(
 }
 
 /**
- * 쉼표 구분 문자열 또는 배열 형태의 허용 ID 목록을 Set<string>으로 정규화합니다.
+ * Normalizes an allowed ID list (comma-separated string or array) into a Set<string>.
  */
 export function normalizeAllowedIds(
   rawAllowed?: (string | number)[] | string,
@@ -124,7 +124,7 @@ export function normalizeAllowedIds(
 }
 
 /**
- * 플랫폼별 최대 메시지 길이에 맞게 개행 기준으로 우선 분할합니다.
+ * Splits text into chunks fitting platform maximum message length, preferring newline boundaries.
  */
 export function splitMessageChunks(text: string, maxLength: number): string[] {
   const str = String(text ?? '');
@@ -147,7 +147,7 @@ export function splitMessageChunks(text: string, maxLength: number): string[] {
 }
 
 /**
- * Tier 4 HITL 승인 메시지를 생성합니다 (tasks 모듈 포매터 우선 사용).
+ * Builds a Tier 4 HITL approval message (prefers the tasks module formatter).
  */
 export function buildHitlPromptMessage(
   fallbackOutput: string,
@@ -164,7 +164,7 @@ export function buildHitlPromptMessage(
 }
 
 /**
- * WebSocket 인스턴스를 생성합니다 (Node 22+ 글로벌 WebSocket 우선, 테스트 팩토리 주입 지원).
+ * Creates a WebSocket instance (prefers Node 22+ global WebSocket, supports test factory injection).
  */
 export function createRuntimeWebSocket(
   url: string,

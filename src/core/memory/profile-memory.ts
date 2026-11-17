@@ -97,7 +97,7 @@ export class ProfileMemoryManager {
   }
 
   /**
-   * 프로파일의 영구 에피소딕 기억 로드 (없을 시 빈 템플릿 반환)
+   * Load persistent episodic memory for a profile (returns empty template if missing)
    */
   load(profileId: string): ProfileMemoryRecord {
     if (!profileId) profileId = 'developer';
@@ -107,7 +107,7 @@ export class ProfileMemoryManager {
 
     let record: ProfileMemoryRecord | null = null;
 
-    // 1. SQLite 조회
+    // 1. SQLite lookup
     try {
       const db = this._getDb();
       const row = db.prepare('SELECT data FROM profiles WHERE profile_id = ?').get(profileId) as { data: string } | undefined;
@@ -118,7 +118,7 @@ export class ProfileMemoryManager {
       logger.debug(`[ProfileMemory] SQLite read error for '${profileId}': ${err.message}`);
     }
 
-    // 2. 레거시 JSON 파일 조회 및 마이그레이션
+    // 2. Legacy JSON file lookup and migration
     if (!record) {
       const filePath = this._getFilePath(profileId);
       record = readJson<ProfileMemoryRecord>(filePath);
@@ -165,14 +165,14 @@ export class ProfileMemoryManager {
   }
 
   /**
-   * 프로파일 기억 영속화
+   * Persist profile memory
    */
   save(profileId: string, record: ProfileMemoryRecord): boolean {
     this.ensureDirExists();
     record.updatedAt = new Date().toISOString();
     this.cache.set(profileId, record);
 
-    // SQLite WAL 단일 진실 공급원(SSOT) 저장
+    // Persist to SQLite WAL Single Source of Truth (SSOT)
     try {
       const db = this._getDb();
       db.prepare(`
@@ -198,7 +198,7 @@ export class ProfileMemoryManager {
   }
 
   /**
-   * 작업/에피소드 기록 (자동 롤업/컴팩션 포함)
+   * Record task/episode (including automatic rollup/compaction)
    */
   recordEpisode(
     profileId: string,
@@ -221,7 +221,7 @@ export class ProfileMemoryManager {
     }
     record.episodes.unshift(episode);
 
-    // 자동 컴팩션: 20개 초과 시 오래된 10개를 1줄 요약 롤업으로 압축
+    // Auto-compaction: if > 20 episodes, compress older ones into a 1-line rollup summary
     if (record.episodes.length > 20) {
       this.autoCompact(profileId, 15);
     } else {
@@ -232,10 +232,7 @@ export class ProfileMemoryManager {
   }
 
   /**
-   * 현재 진행 포커스 및 블로커 갱신
-   */
-  /**
-   * 동적 진행 씬(장소, 상황) 조회
+   * Retrieve dynamic current scene (location, situation)
    */
   getCurrentScene(profileId: string): string {
     const record = this.load(profileId);
@@ -243,7 +240,7 @@ export class ProfileMemoryManager {
   }
 
   /**
-   * 동적 진행 씬(장소, 상황) 갱신
+   * Update dynamic current scene (location, situation)
    */
   updateCurrentScene(profileId: string, scene: string): void {
     const record = this.load(profileId);
@@ -259,7 +256,7 @@ export class ProfileMemoryManager {
   }
 
   /**
-   * 캐릭터 교감 / 관계성 상태 갱신 (호감도, 추억, 기분)
+   * Update character rapport / relational state (affinity, shared memories, mood)
    */
   updateRelational(
     profileId: string,
@@ -298,14 +295,15 @@ export class ProfileMemoryManager {
   }
 
   /**
-   * 시스템 프롬프트 주입용 마이크로 헤더 XML 생성 (Micro-Header Capping: 최대 ~200 토큰 엄격 제어)
+  /**
+   * Generate micro-header XML for system prompt injection (Micro-Header Capping: strictly capped at ~200 tokens)
    */
   buildMicroHeaderXml(profileId: string, maxChars: number = 300): string {
     const record = this.load(profileId);
     const lines: string[] = [`  <profile_context id="${escapeXml(profileId)}">`];
     let hasContent = false;
 
-    // 1. 작업형 프로파일 포커스 (최대 1~2줄)
+    // 1. Task-oriented profile focus (max 1-2 lines)
     if (record.currentFocus) {
       lines.push(`    <current_focus>${escapeXml(record.currentFocus)}</current_focus>`);
       hasContent = true;
@@ -319,7 +317,7 @@ export class ProfileMemoryManager {
       hasContent = true;
     }
 
-    // 2. 캐릭터형 프로파일 교감 상태 (호감도, 기분, 최근 추억 1개)
+    // 2. Character profile relational state (affinity, mood, 1 recent shared memory)
     if (record.relational) {
       if (record.relational.affinity !== undefined) {
         lines.push(`    <affinity>${record.relational.affinity}</affinity>`);
@@ -339,7 +337,7 @@ export class ProfileMemoryManager {
       }
     }
 
-    // 3. 사용자 관련 팩트가 있다면 최근 1개만 요약 노출
+    // 3. If user facts exist, expose only the most recent one as a summary
     const factKeys = Object.keys(record.userFacts || {});
     if (factKeys.length > 0) {
       const topKey = factKeys[factKeys.length - 1];
@@ -354,7 +352,7 @@ export class ProfileMemoryManager {
     const closingTag = '  </profile_context>';
     let xml = lines.join('\n');
     while (xml.length > maxChars && lines.length > 3) {
-      // 마지막 엔트리 라인부터 제거하여 XML 태그 중간 절단을 방지
+      // Remove from the last entry line to prevent splitting mid-XML tag
       lines.splice(lines.length - 2, 1);
       xml = lines.join('\n');
     }
@@ -365,7 +363,7 @@ export class ProfileMemoryManager {
   }
 
   /**
-   * 에피소드 자동 컴팩션: 오래된 에피소드들을 롤업 요약문으로 치환
+   * Episode auto-compaction: replace older episodes with a rollup summary
    */
   autoCompact(profileId: string, maxEpisodes: number = 15): void {
     const record = this.load(profileId);
@@ -387,7 +385,7 @@ export class ProfileMemoryManager {
   }
 
   /**
-   * 에피소드 비동기 시맨틱 컴팩션: LLM을 통해 오래된 에피소드들을 압축된 마일스톤 서머리로 치환
+   * Episode async semantic compaction: compress older episodes into a milestone summary via LLM
    */
   async autoCompactAsync(profileId: string, maxEpisodes: number = 15): Promise<void> {
     const record = this.load(profileId);
@@ -430,12 +428,12 @@ export class ProfileMemoryManager {
       logger.debug(`[ProfileMemory] Generative autoCompact notice: ${err.message}. Using deterministic fallback.`);
     }
 
-    // 폴백: 결정론적 슬라이싱 롤업
+    // Fallback: deterministic slicing rollup
     this.autoCompact(profileId, maxEpisodes);
   }
 
   /**
-   * 온디맨드(Pull) 기억 검색: 필요할 때 에이전트가 호출하여 상세 내역 조회
+   * On-demand (Pull) memory search: invoked by the agent when needed to inspect details
    */
   search(profileId: string, query: string): any {
     const record = this.load(profileId);

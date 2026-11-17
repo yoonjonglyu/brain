@@ -48,7 +48,7 @@ modelProviderRegistry.register({
 });
 
 /**
- * 프로바이더 팩토리를 통해 제공자 인스턴스를 안전하게 생성합니다.
+ * Safely instantiate a model provider via the provider factory.
  */
 export function createModelProvider(providerType: string, providerConfig: Record<string, any>): any {
   if (!providerType) return null;

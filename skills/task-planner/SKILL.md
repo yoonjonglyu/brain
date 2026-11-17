@@ -3,7 +3,7 @@ name: task-planner
 version: 2.0.0
 description: Decompose complex requests into structured, sequential execution plans with clear verification criteria.
 tools: [file, shell]
-tags: [plan, design, architecture, roadmap, steps, 플랜, 계획, 설계, 아키텍처]
+tags: [plan, design, architecture, roadmap, steps]
 ---
 
 # Multi-Step Task Planner Skill

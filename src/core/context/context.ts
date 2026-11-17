@@ -1,7 +1,7 @@
 // core/context.ts
-// 세션 컨텍스트의 단일 진실 소스 (Single Source of Truth)
-// 세션 context의 모든 읽기/쓰기는 이 모듈을 통해서만 이루어집니다.
-// 중복 경로 제거: context.layer + context.cache 로 통합
+// Single Source of Truth for session context
+// All reads/writes to session context go through this module exclusively.
+// Removed duplicate paths: consolidated into context.layer + context.cache
 
 import { buildContextLayerXml } from '../../protocol/builder.js';
 import config from '../../infra/config/index.js';
@@ -19,14 +19,14 @@ export interface ContextCache {
 
 export class ContextManager {
   /**
-   * 세션의 context 구조를 정규화합니다.
-   * 기존 레거시 경로(context_layer, activePlan 등)를 context.layer로 마이그레이션합니다.
+   * Normalizes the session context structure.
+   * Migrates legacy paths (context_layer, activePlan, etc.) into context.layer.
    */
   normalize(session: Session): SessionContext {
     if (!session.context) session.context = {};
     const ctx = session.context as any;
 
-    // 새 구조 보장: context.layer
+    // Ensure new structure: context.layer
     if (!ctx.layer) {
       ctx.layer = {
         chat_summary: null,
@@ -35,7 +35,7 @@ export class ContextManager {
       };
     }
 
-    // 새 구조 보장: context.cache
+    // Ensure new structure: context.cache
     if (!ctx.cache) {
       ctx.cache = {
         taskGoal: '',
@@ -45,7 +45,7 @@ export class ContextManager {
       };
     }
 
-    // 레거시 경로 마이그레이션 (구버전 세션 파일 호환)
+    // Legacy path migration (backward compatibility for older session files)
     if (ctx.context_layer && !this._layerIsEmpty(ctx.context_layer)) {
       this._mergeLayer(ctx.layer, ctx.context_layer);
     }
@@ -62,7 +62,7 @@ export class ContextManager {
       this._mergeCacheFromLegacy(ctx.cache, ctx.taskContext);
     }
 
-    // 역할/프로파일/모델 관련 필드명 정규화 (role ← currentRole, model ← activeModel)
+    // Normalize role/profile/model field names (role <- currentRole, model <- activeModel)
     if (!ctx.role) ctx.role = ctx.currentRole || 'developer';
     const defaultModel = modelManager.defaultModelId || config.get('default.model', '');
     if (!ctx.model) ctx.model = ctx.activeModel || defaultModel;
@@ -76,7 +76,7 @@ export class ContextManager {
     if (ctx.template === undefined) ctx.template = ctx.currentTemplate !== undefined ? ctx.currentTemplate : 'code-edit';
     if (ctx.activeTask === undefined) ctx.activeTask = false;
 
-    // 프로파일 최신 정의 및 런타임 제약조건 동기화 (구 세션 파일의 오래된 tools/skills/standardSkills 잔류 방지)
+    // Sync latest profile definitions and runtime constraints (prevent stale tools/skills/standardSkills from old session files)
     if (session.profile?.profileId) {
       try {
         orchestrator.syncSessionProfile(session);
@@ -87,7 +87,7 @@ export class ContextManager {
   }
 
   /**
-   * 현재 context.layer를 반환합니다.
+   * Returns the current context.layer.
    */
   getLayer(session: Session): ContextLayer {
     this.normalize(session);
@@ -95,7 +95,7 @@ export class ContextManager {
   }
 
   /**
-   * 현재 context.cache를 반환합니다.
+   * Returns the current context.cache.
    */
   getCache(session: Session): ContextCache {
     this.normalize(session);
@@ -103,13 +103,9 @@ export class ContextManager {
   }
 
   /**
-   * 모델 응답의 context_layer 객체를 세션에 반영합니다.
-   * 모델이 보낸 값은 항상 최신 상태이므로 덮어씁니다.
-   */
-  /**
-   * 모델 응답의 context_layer 객체를 세션에 반영합니다.
-   * [결정론적 상태 머신 보호]: 모델이 active_plan을 환각으로 누락하거나 임의로 스텝을 삭제하지 못하도록
-   * 기존 플랜의 완료 상태(done: true)와 미완료 스텝을 안전하게 병합합니다.
+   * Applies the context_layer object from the model response to the session.
+   * [Deterministic State Machine Protection]: Safely merges completed state (done: true) and pending steps
+   * from the existing plan so the model cannot drop active_plan or delete steps due to hallucination.
    */
   update(session: Session, parsedContextLayer: any): void {
     if (!parsedContextLayer) return;
@@ -119,7 +115,7 @@ export class ContextManager {
     if (parsedContextLayer.user_answer) layer.user_answer = parsedContextLayer.user_answer;
     if (parsedContextLayer.working_memory) layer.working_memory = parsedContextLayer.working_memory;
 
-    // 플랜 병합: 모델이 보낸 새 플랜이 유효할 때만 기존 완료 상태를 보존하며 병합
+    // Plan merge: preserve existing completion state only when the model's new plan is valid
     if (parsedContextLayer.active_plan && parsedContextLayer.active_plan.step) {
       const incomingSteps = Array.isArray(parsedContextLayer.active_plan.step)
         ? parsedContextLayer.active_plan.step
@@ -132,7 +128,7 @@ export class ContextManager {
         const merged = incomingSteps.map((newStep: any) => {
           const match = existingSteps.find((e: any) => String(e.id) === String(newStep.id));
           if (match && match.done === true) {
-            return { ...newStep, done: true }; // 이미 결정론적으로 완료된 스텝은 번복 불가
+            return { ...newStep, done: true }; // Deterministically completed steps cannot be reverted
           }
           return newStep;
         });
@@ -142,7 +138,7 @@ export class ContextManager {
   }
 
   /**
-   * 결정론적 엔진 레벨에서 플랜 스텝 완료 처리 (State Machine 전이)
+   * Marks a plan step as done at the deterministic engine level (State Machine transition)
    */
   markStepDone(session: Session, stepId: string | number, _resultSummary?: string): boolean {
     this.normalize(session);
@@ -158,15 +154,15 @@ export class ContextManager {
   }
 
   /**
-   * 태스크 완료(final_response) 후 plan/memory를 초기화합니다.
-   * chat_summary는 유지 (대화 맥락 보존).
+   * Clears plan/memory after task completion (final_response).
+   * Preserves chat_summary (retains conversation context).
    */
   clearTask(session: Session): void {
     this.normalize(session);
     const layer = session.context.layer as any;
     layer.active_plan = null;
     layer.working_memory = null;
-    // cache도 초기화 (새 태스크 시작 준비)
+    // Also reset cache (prepare for new task)
     (session.context as any).cache = {
       taskGoal: '',
       discoveredAssets: [],
@@ -176,8 +172,8 @@ export class ContextManager {
   }
 
   /**
-   * /clear 또는 /init 시 전체 컨텍스트를 초기화합니다.
-   * 역할/모델/템플릿 설정은 유지합니다.
+   * Resets the entire context on /clear or /init.
+   * Preserves role/model/template settings.
    */
   reset(session: Session): void {
     this.normalize(session);
@@ -196,7 +192,7 @@ export class ContextManager {
   }
 
   /**
-   * 프롬프트 주입용 context_layer XML을 생성합니다.
+   * Generates context_layer XML for prompt injection.
    */
   toPromptXml(session: Session, currentUserInput: string = ''): string {
     this.normalize(session);
@@ -207,7 +203,7 @@ export class ContextManager {
     return buildContextLayerXml(layer, currentUserInput);
   }
 
-  // --- 내부 헬퍼 ---
+  // --- Internal Helpers ---
 
   _layerIsEmpty(layer: any): boolean {
     if (!layer) return true;

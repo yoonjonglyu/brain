@@ -3,7 +3,7 @@ name: git-workflow
 version: 2.0.0
 description: Execute safe Git version control operations following Conventional Commits and branch hygiene.
 tools: [git, shell]
-tags: [git, commit, branch, diff, log, status, 깃, 커밋, 브랜치, 로그, 디프]
+tags: [git, commit, branch, diff, log, status]
 ---
 
 # Git Workflow & Safe Version Control Skill

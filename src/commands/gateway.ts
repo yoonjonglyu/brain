@@ -12,7 +12,7 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 export const logsHandler: SlashCommandHandler = {
   name: 'logs',
   aliases: ['data'],
-  description: '로그 및 데이터 디렉토리 현황 조회 및 센서 진단 (/logs [stats|tail|errors|clean|sensor])',
+  description: 'Inspect logs, data directory status, and run sensor diagnostics (/logs [stats|tail|errors|clean|sensor])',
   category: 'tools',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'stats').toLowerCase();
@@ -22,7 +22,7 @@ export const logsHandler: SlashCommandHandler = {
       const records = auditLogger.queryRecent(count);
       if (records.length === 0) {
         return {
-          output: `🛡️ 기록된 감사 로그(Audit Trail)가 없습니다.`,
+          output: `🛡️ No audit trail records found.`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -33,7 +33,7 @@ export const logsHandler: SlashCommandHandler = {
         )
         .join('\n');
       return {
-        output: `=== 🛡️ 게이트웨이/RBAC 감사 로그 (최근 ${records.length}건) ===\n\n${rows}`,
+        output: `=== 🛡️ Gateway / RBAC Audit Log (Recent ${records.length}) ===\n\n${rows}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -43,13 +43,13 @@ export const logsHandler: SlashCommandHandler = {
       const logs = dataManager.queryLogs({ limit: count });
       if (logs.length === 0) {
         return {
-          output: `📋 기록된 로그가 없습니다.`,
+          output: `📋 No logs recorded.`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       const rows = logs.map((l: any) => `[${l.timestamp.slice(11, 19)}] [${l.level.toUpperCase()}] [${l.category}] ${l.message}`).join('\n');
       return {
-        output: `=== 📜 최신 시스템 로그 (최근 ${logs.length}건) ===\n\n${rows}`,
+        output: `=== 📜 Latest System Logs (Recent ${logs.length}) ===\n\n${rows}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -59,13 +59,13 @@ export const logsHandler: SlashCommandHandler = {
       const result = dataManager.getRecentErrorRate(sinceMin);
       if (result.errorCount === 0) {
         return {
-          output: `✅ 최근 ${sinceMin}분 동안 발생한 에러가 없습니다. (시스템 정상)`,
+          output: `✅ No errors occurred in the last ${sinceMin} minutes. (System healthy)`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       const rows = result.errors.map((e: any, idx: number) => `[${idx + 1}] [${e.timestamp.slice(11, 19)}] [${e.category}] ${e.message}`).join('\n');
       return {
-        output: `=== 🚨 최근 ${sinceMin}분간 에러 로그 (${result.errorCount}건) ===\n\n${rows}`,
+        output: `=== 🚨 Error Logs in the Last ${sinceMin} Minutes (${result.errorCount}) ===\n\n${rows}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -75,10 +75,10 @@ export const logsHandler: SlashCommandHandler = {
       const logClean = dataManager.cleanOldLogs(days);
       const sessionClean = dataManager.cleanOldSessions(days * 2);
       return {
-        output: `🧹 [데이터 및 로그 정리 완료]\n` +
-          `• ${days}일 이상 경과한 로그 삭제: ${logClean.deletedFiles}개 파일 (${logClean.freedFormatted})\n` +
-          `• ${days * 2}일 이상 경과한 세션 삭제: ${sessionClean.deletedFiles}개 파일 (${sessionClean.freedFormatted})\n` +
-          `• 확보된 로그 디스크 공간: ${logClean.freedFormatted}`,
+        output: `🧹 [Data & Log Cleanup Complete]\n` +
+          `• Deleted logs older than ${days} days: ${logClean.deletedFiles} files (${logClean.freedFormatted})\n` +
+          `• Deleted sessions older than ${days * 2} days: ${sessionClean.deletedFiles} files (${sessionClean.freedFormatted})\n` +
+          `• Disk space freed from logs: ${logClean.freedFormatted}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -87,32 +87,32 @@ export const logsHandler: SlashCommandHandler = {
       const anomalies = await proactiveSensor.probeAnomalies();
       if (anomalies.length === 0) {
         return {
-          output: `✅ [선제적 상황 센서 진단] 이상 징후 없음. 모든 시스템이 정상 가동 중입니다.`,
+          output: `✅ [Proactive Sensor Diagnostics] No anomalies detected. All systems operational.`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      const rows = anomalies.map((a: any) => `• [${a.severity.toUpperCase()}] ${a.title}\n   └ ${a.summary}\n   👉 조치: ${a.suggestedActions.join(', ')}`).join('\n\n');
+      const rows = anomalies.map((a: any) => `• [${a.severity.toUpperCase()}] ${a.title}\n   └ ${a.summary}\n   👉 Suggested actions: ${a.suggestedActions.join(', ')}`).join('\n\n');
       return {
-        output: `=== ⚠️ 선제적 상황 센서 감지 결과 (총 ${anomalies.length}건) ===\n\n${rows}`,
+        output: `=== ⚠️ Proactive Sensor Findings (${anomalies.length} total) ===\n\n${rows}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     const stats = dataManager.getStorageStats();
     return {
-      output: `=== 📊 Brain 데이터 디렉토리 및 로그 현황 ===\n\n` +
-        `• 📁 data 디렉토리 전체 용량: ${stats.totalFormatted}\n` +
-        `  ├ 📜 로그 (data/logs):         ${stats.categories.logs.formatted} (${stats.categories.logs.fileCount}개 파일)\n` +
-        `  ├ 💾 세션 (data/sessions):     ${stats.categories.sessions.formatted} (${stats.categories.sessions.fileCount}개 파일)\n` +
-        `  ├ ⚡ 태스크 (data/tasks):       ${stats.categories.tasks.formatted} (${stats.categories.tasks.fileCount}개 파일)\n` +
-        `  ├ 🧠 프로파일 (data/profiles):   ${stats.categories.profiles.formatted} (${stats.categories.profiles.fileCount}개 파일)\n` +
-        `  ├ 📖 연대기 (data/agent):       ${stats.categories.agent?.formatted || '0 B'} (${stats.categories.agent?.fileCount || 0}개 파일)\n` +
-        `  ├ 🛡️ 게이트웨이 (data/gateway):  ${stats.categories.gateway?.formatted || '0 B'} (${stats.categories.gateway?.fileCount || 0}개 파일)\n` +
-        `  └ 📚 지식 (domain_library):     ${stats.categories.domainLibrary.formatted} (${stats.categories.domainLibrary.fileCount}개 파일)\n\n` +
-        `👉 최신 로그 확인: /logs tail [개수]\n` +
-        `👉 최근 에러 확인: /logs errors [분]\n` +
-        `👉 오래된 데이터 정리: /logs clean [일수 (기본 7일)]\n` +
-        `👉 선제적 상황 진단: /logs sensor`,
+      output: `=== 📊 Brain Data Directory & Log Status ===\n\n` +
+        `• 📁 Total data directory size: ${stats.totalFormatted}\n` +
+        `  ├ 📜 Logs (data/logs):         ${stats.categories.logs.formatted} (${stats.categories.logs.fileCount} files)\n` +
+        `  ├ 💾 Sessions (data/sessions): ${stats.categories.sessions.formatted} (${stats.categories.sessions.fileCount} files)\n` +
+        `  ├ ⚡ Tasks (data/tasks):       ${stats.categories.tasks.formatted} (${stats.categories.tasks.fileCount} files)\n` +
+        `  ├ 🧠 Profiles (data/profiles): ${stats.categories.profiles.formatted} (${stats.categories.profiles.fileCount} files)\n` +
+        `  ├ 📖 Chronicle (data/agent):   ${stats.categories.agent?.formatted || '0 B'} (${stats.categories.agent?.fileCount || 0} files)\n` +
+        `  ├ 🛡️ Gateway (data/gateway):   ${stats.categories.gateway?.formatted || '0 B'} (${stats.categories.gateway?.fileCount || 0} files)\n` +
+        `  └ 📚 Knowledge (domain_library): ${stats.categories.domainLibrary.formatted} (${stats.categories.domainLibrary.fileCount} files)\n\n` +
+        `👉 View latest logs: /logs tail [count]\n` +
+        `👉 View recent errors: /logs errors [minutes]\n` +
+        `👉 Clean old data: /logs clean [days (default 7)]\n` +
+        `👉 Proactive diagnostics: /logs sensor`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -120,7 +120,7 @@ export const logsHandler: SlashCommandHandler = {
 
 export const harness2Handler: SlashCommandHandler = {
   name: 'harness2',
-  description: 'Google Research Harness² 2단계 재귀 하네싱 상태 및 도메인 지식 라이브러리 (/harness2 [status|domains|guidance|reflect])',
+  description: 'Google Research Harness² 2-stage recursive harnessing status and domain knowledge library (/harness2 [status|domains|guidance|reflect])',
   category: 'system',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
@@ -129,8 +129,8 @@ export const harness2Handler: SlashCommandHandler = {
       const domains = Array.from(domainLib.cache.keys());
       return {
         output: `=== Harness² Domain Library ===\n` +
-          (domains.length > 0 ? domains.map(d => `• [${d}]: ${domainLib.getDomainGuidance(d).length}개 교훈 축적`).join('\n') : '축적된 도메인이 없습니다.\n') +
-          `\n조회: /harness2 guidance <도메인명>`,
+          (domains.length > 0 ? domains.map(d => `• [${d}]: ${domainLib.getDomainGuidance(d).length} lessons accumulated`).join('\n') : 'No domains accumulated yet.\n') +
+          `\nInspect: /harness2 guidance <domain>`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -140,7 +140,7 @@ export const harness2Handler: SlashCommandHandler = {
       const guidance = domainLib.getDomainGuidance(domain, 10);
       return {
         output: `=== Harness² Guidance for [${domain}] ===\n` +
-          (guidance.length > 0 ? guidance.map((g: any, idx: number) => `${idx + 1}. ${g}`).join('\n') : '해당 도메인에 등록된 교훈이 없습니다.'),
+          (guidance.length > 0 ? guidance.map((g: any, idx: number) => `${idx + 1}. ${g}`).join('\n') : 'No lessons registered for this domain.'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -153,7 +153,7 @@ export const harness2Handler: SlashCommandHandler = {
 
       if (!lesson) {
         return {
-          output: `사용법: /harness2 reflect <도메인> | <기록할 성공 패턴 및 교훈>`,
+          output: `Usage: /harness2 reflect <domain> | <success pattern or lesson to record>`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -166,7 +166,7 @@ export const harness2Handler: SlashCommandHandler = {
       });
 
       return {
-        output: `✅ [Harness² Reflection] 도메인 [${domain}] 라이브러리에 교훈이 영속 저장되었습니다.\n• 내용: ${lesson}`,
+        output: `✅ [Harness² Reflection] Lesson persisted to domain [${domain}] library.\n• Content: ${lesson}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -174,13 +174,13 @@ export const harness2Handler: SlashCommandHandler = {
     const domainCount = domainLib.cache.size;
     return {
       output: `=== Google Research Harness² Architecture Status ===\n` +
-        `• 8대 컴포넌트(c1..c8): 지원 활성화 (Omitted-is-Inherited 차분 상속)\n` +
-        `• Task-Level Recursion: Propose-Probe-Compose (PPC) 대조 기반 정제 엔진 가동\n` +
-        `• Harnessing-Level: Experience Reflector & Domain Library (${domainCount}개 도메인 로드됨)\n\n` +
-        `사용 가능한 하위 명령어:\n` +
-        `• /harness2 domains       - 축적된 도메인 목록\n` +
-        `• /harness2 guidance <명> - 특정 도메인의 실증 교훈 조회\n` +
-        `• /harness2 reflect <명>|<내용> - 도메인 교훈 수동 등록`,
+        `• 8 Components (c1..c8): Active (Omitted-is-Inherited differential inheritance)\n` +
+        `• Task-Level Recursion: Propose-Probe-Compose (PPC) contrast refinement engine active\n` +
+        `• Harnessing-Level: Experience Reflector & Domain Library (${domainCount} domains loaded)\n\n` +
+        `Available subcommands:\n` +
+        `• /harness2 domains            - List accumulated domains\n` +
+        `• /harness2 guidance <domain>  - View empirical lessons for a domain\n` +
+        `• /harness2 reflect <domain>|<lesson> - Manually register a domain lesson`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -188,7 +188,7 @@ export const harness2Handler: SlashCommandHandler = {
 
 export const gateHandler: SlashCommandHandler = {
   name: 'gate',
-  description: '배포 게이트 및 게이트웨이 파이프라인 제어 (/gate [list|status <id>|delete <id>])',
+  description: 'Control deployment gates and gateway pipelines (/gate [list|status <id>|delete <id>])',
   category: 'system',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const store = new GateStore({ dataDir: PATHS.gateway });

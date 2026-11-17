@@ -57,13 +57,13 @@ async function runHarness2Tests() {
   const domainLib = new DomainLibraryClass({ storageDir: testDataDir });
 
   // Domain detection
-  assert.strictEqual(domainLib.detectDomain('Blender 3D 메쉬 생성'), '3d-graphics');
-  assert.strictEqual(domainLib.detectDomain('Jest 유닛 테스트 검증'), 'qa-testing');
-  assert.strictEqual(domainLib.detectDomain('리팩토링 버그 픽스 함수 구현'), 'software-engineering');
+  assert.strictEqual(domainLib.detectDomain('Generate Blender 3D mesh'), '3d-graphics');
+  assert.strictEqual(domainLib.detectDomain('Verify Jest unit tests'), 'qa-testing');
+  assert.strictEqual(domainLib.detectDomain('Refactor bug fix function implementation'), 'software-engineering');
 
   // Experience Reflection
   const lesson = domainLib.reflect({
-    taskPrompt: 'Blender로 3D 캐릭터 헌터 메쉬를 생성해라',
+    taskPrompt: 'Generate a 3D character hunter mesh using Blender',
     resultOutput: 'Generated 3D mesh successfully',
     toolCalls: [{ tool: 'blender.generate3DMeshAsync', result: { success: true } }],
     success: true,
@@ -74,12 +74,12 @@ async function runHarness2Tests() {
   assert.ok(guidance.length > 0, 'Should have retrieved lessons for 3d-graphics');
 
   // Generative Inductive Experience Reflector & Async Domain Detection
-  const detectedAsync = await domainLib.detectDomainAsync('Docker 컨테이너 배포 및 서버 환경 설정');
+  const detectedAsync = await domainLib.detectDomainAsync('Docker container deployment and server environment setup');
   assert.strictEqual(detectedAsync, 'devops', 'Async domain detection should resolve devops');
 
   const genLesson = await domainLib.reflectGenerativeAsync({
-    taskPrompt: 'Puppeteer로 웹 크롤링 및 데이터 수집',
-    resultOutput: '데이터 추출 완료',
+    taskPrompt: 'Web crawling and data scraping with Puppeteer',
+    resultOutput: 'Data extraction completed',
     toolCalls: [{ tool: 'web.scrape', output: 'Fetched 10 items' }],
     success: true,
   });
@@ -90,7 +90,7 @@ async function runHarness2Tests() {
   // Test 3: Task-Level Recursion: Propose - Probe - Compose (PPC)
   console.log('\n  🔄 3. Testing Task-Level Recursion (Propose - Probe - Compose)...');
 
-  const task = '새로운 3D 게임 에셋 생성 파이프라인 구축';
+  const task = 'Build a new 3D game asset generation pipeline';
   const { domain, invariantCandidate, domainCandidate } = harness2Loop.propose(baseSpec, task);
 
   assert.strictEqual(domain, '3d-graphics', 'Domain should be 3d-graphics');
@@ -121,7 +121,7 @@ async function runHarness2Tests() {
   const statusRes = await runner.handleSlashCommand(session, '/harness2 status');
   assert.ok(statusRes!.output.includes('Google Research Harness²'), 'Must return Harness2 status banner');
 
-  const reflectRes = await runner.handleSlashCommand(session, '/harness2 reflect software-engineering | 테스트 코드를 먼저 실행하여 안전성을 확보한다');
+  const reflectRes = await runner.handleSlashCommand(session, '/harness2 reflect software-engineering | Run test code first to ensure safety');
   assert.ok(reflectRes!.output.includes('[Harness² Reflection]'), 'Must acknowledge reflection registration');
 
   const guidanceRes = await runner.handleSlashCommand(session, '/harness2 guidance software-engineering');

@@ -104,7 +104,7 @@ export class TelegramBotProvider implements GatewayProvider {
     });
     const data: any = await res.json();
 
-    // Markdown/HTML 엔티티 파싱 오류(400) 발생 시 평문(Plain Text)으로 자동 폴백 재전송
+    // Auto-fallback resend as Plain Text when Markdown/HTML entity parsing error (400) occurs
     if (data && data.ok === false && data.error_code === 400 && payload.parse_mode) {
       const fallbackPayload = { ...payload };
       delete fallbackPayload.parse_mode;
@@ -231,7 +231,7 @@ export class TelegramBotProvider implements GatewayProvider {
       if (!msg.text) return;
       const chatId = msg.chat.id;
 
-      // 발신자 인가 검증 (chatId 화이트리스트)
+      // Verify sender authorization (chatId whitelist)
       if (!this.isChatAllowed(chatId)) {
         console.warn(`[Telegram Security] Unauthorized access attempt blocked from chatId: ${chatId} (@${msg.from?.username || 'unknown'})`);
         await this.sendMessage('⛔ Access Denied: Unauthorized chatId. Please request an administrator to whitelist your chatId.', { chat_id: chatId });

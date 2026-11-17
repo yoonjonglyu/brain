@@ -159,7 +159,7 @@ export function createBuiltInToolModules(): ToolModule[] {
         query: ['q', 'keyword', 'searchQuery'],
         limit: ['maxResults', 'count'],
       },
-      // 도구 레벨 기본 별칭
+      // Tool-level default aliases
       url: ['targetUrl', 'link', 'href'],
       query: ['q', 'keyword', 'searchQuery'],
       targetPath: ['path', 'filePath', 'file'],

@@ -3,7 +3,7 @@ name: code-generation
 version: 2.0.0
 description: Generate robust, modular, and maintainable new source code files from user specifications.
 tools: [file, editor, shell]
-tags: [create, generate, implement, scaffold, new, code, 생성, 구현, 신규, 코드, 작성]
+tags: [create, generate, implement, scaffold, new, code, write]
 ---
 
 # New Code Generation Skill

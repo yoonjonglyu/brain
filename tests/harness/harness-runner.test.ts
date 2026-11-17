@@ -64,14 +64,14 @@ async function runTests() {
       // Step 2 (after resume/reject): LLM acknowledges and finishes
       return `<agent_response>
 <thinking>Handling user feedback.</thinking>
-<final_response>작업이 완료되었습니다. (결과 처리 완료)</final_response>
+<final_response>Task completed. (Result processed)</final_response>
 </agent_response>`;
     }
     return `<agent_response><final_response>Done</final_response></agent_response>`;
   };
 
   try {
-    const res = await runner.run(session, 'test-temp.txt 파일을 삭제해줘');
+    const res = await runner.run(session, 'Please delete the test-temp.txt file');
     assert.strictEqual(res.interrupted, true, 'Result must have interrupted=true');
     assert(res.interruptId, 'Result must contain interruptId');
     assert.strictEqual(session.interrupted?.status, 'interrupted', 'Session state must be frozen');
@@ -80,9 +80,9 @@ async function runTests() {
 
     // Test 4: HITL Rejection
     console.log('▶ Test 4: HITL Rejection handling');
-    const rejectRes = await runner.resume(session, res.interruptId!, false, '임의 파일 삭제는 보안 정책상 불허합니다.');
+    const rejectRes = await runner.resume(session, res.interruptId!, false, 'Arbitrary file deletion is disallowed by security policy.');
     assert.strictEqual(session.interrupted, null, 'Session interrupt must be cleared after resolution');
-    assert(rejectRes.output.includes('작업이 완료되었습니다'), 'Execution resumed and concluded after rejection');
+    assert(rejectRes.output.includes('Task completed'), 'Execution resumed and concluded after rejection');
     console.log('  ✅ HITL rejection processed cleanly and model acknowledged.\n');
 
     // Test 5: HITL Approval
@@ -102,18 +102,18 @@ async function runTests() {
       } else {
         return `<agent_response>
 <thinking>Command execution succeeded.</thinking>
-<final_response>버전 확인 결과 성공적으로 반환되었습니다.</final_response>
+<final_response>Version check result returned successfully.</final_response>
 </agent_response>`;
       }
     };
 
-    const resApprove = await runner.run(session, '노드 버전을 확인해줘');
+    const resApprove = await runner.run(session, 'Please check the Node version');
     assert.strictEqual(resApprove.interrupted, true, 'Tier 4 shell command must trigger interrupt');
     const approveInterruptId = resApprove.interruptId!;
 
-    const resumeRes = await runner.resume(session, approveInterruptId, true, '사용자 명시적 승인');
+    const resumeRes = await runner.resume(session, approveInterruptId, true, 'Explicit user approval');
     assert.strictEqual(session.interrupted, null, 'Session interrupt must be cleared');
-    assert(resumeRes.output.includes('버전 확인 결과'), 'Execution resumed with tool execution output');
+    assert(resumeRes.output.includes('Version check result'), 'Execution resumed with tool execution output');
     console.log('  ✅ HITL approval processed cleanly with verified tool execution.\n');
 
   } finally {

@@ -15,7 +15,7 @@ export interface CreateBriefingOptions {
 
 export class BriefingManager {
   /**
-   * 비서 정기 업무 브리핑 기록
+   * Record periodic assistant briefing
    */
   public static recordBriefing(
     store: TaskStore,
@@ -35,7 +35,7 @@ export class BriefingManager {
   }
 
   /**
-   * 최근 브리핑 목록 조회
+   * Retrieve recent briefings
    */
   public static getBriefings(store: TaskStore, limit: number = 10): BriefingItem[] {
     return store.getBriefings(limit);

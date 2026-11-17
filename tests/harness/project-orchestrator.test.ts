@@ -14,7 +14,7 @@ async function runProjectOrchestratorTests() {
   // Pre-cleanup leftover test tasks from assistant queue
   const isGameOrTestTask = (t: any) => {
     const combined = (t.title || '') + ' ' + (t.prompt || '') + ' ' + (t.metadata?.projectGoal || '');
-    return /3d|blender|블렌더|게임|game|서바이벌|survivor/i.test(combined);
+    return /3d|blender|game|survivor/i.test(combined);
   };
   const toClean = assistant.listTasks().filter(isGameOrTestTask);
   for (const t of toClean) {
@@ -28,7 +28,7 @@ async function runProjectOrchestratorTests() {
   // Test 2: Project Orchestrator goal decomposition
   console.log('\n  🚀 2. Testing Project Orchestrator autonomous decomposition...');
 
-  const goal = `3D 블렌더 뱀파이어 서바이벌 게임 자율 개발 및 완성 (Run ${Date.now()})`;
+  const goal = `Autonomous development and completion of a 3D Blender Vampire Survivors game (Run ${Date.now()})`;
   const plan = projectOrchestrator.decomposeProject(goal, {
     profileId: 'game-developer',
     autoEnqueue: true
@@ -55,8 +55,8 @@ async function runProjectOrchestratorTests() {
     profile: { profileId: 'developer' }
   };
 
-  const slashRes = await runner.handleSlashCommand(dummySession as any, '/goal 홀로 뱀파이어 서바이벌 장르 3d 블렌더 게임 완성');
-  assert.ok(slashRes && slashRes.output.includes('[자율 프로젝트 착수 완료]'), 'Slash command must return project kick-off acknowledgement');
+  const slashRes = await runner.handleSlashCommand(dummySession as any, '/goal Build a solo Vampire Survivors-style 3D Blender game');
+  assert.ok(slashRes && slashRes.output.includes('[Autonomous Project Kickoff]'), 'Slash command must return project kick-off acknowledgement');
   assert.ok(slashRes && slashRes.output.includes('developer'), 'Must reference profile');
   console.log('    ✅ /goal slash command properly orchestrated');
 
@@ -65,7 +65,7 @@ async function runProjectOrchestratorTests() {
   for (const t of leftover) {
     assistant.deleteTask(t.id);
   }
-  assistant.briefings = (assistant.briefings || []).filter((b: any) => !/3d|blender|블렌더|게임|game|서바이벌|survivor/i.test((b.title || '') + ' ' + (b.summary || '')));
+  assistant.briefings = (assistant.briefings || []).filter((b: any) => !/3d|blender|game|survivor/i.test((b.title || '') + ' ' + (b.summary || '')));
   if (typeof assistant._saveBriefings === 'function') assistant._saveBriefings();
 
   console.log('\n🎉 [Success] All Blender & Project Orchestrator tests passed cleanly!\n');

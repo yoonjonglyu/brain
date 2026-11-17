@@ -1,6 +1,6 @@
 /**
  * Harness Gateway - Deployment Gate Approval Workflow
- * Windows 및 POSIX 환경을 모두 지원하는 하이브리드 IPC / 데몬 구조
+ * Hybrid IPC / Daemon architecture supporting both Windows and POSIX environments
  */
 
 import path from 'path';
@@ -89,7 +89,7 @@ export class HarnessGateway {
     this._ipcServer = null;
     this._options = options;
 
-    // 크로스 플랫폼 IPC 주소 설정 (Windows: Named Pipe, POSIX: Unix Domain Socket)
+    // Configure cross-platform IPC address (Windows: Named Pipe, POSIX: Unix Domain Socket)
     if (process.platform === 'win32') {
       this._ipcSocketPath = options.ipcSocket || '\\\\.\\pipe\\harness-gateway-sock';
     } else {
@@ -189,7 +189,7 @@ export class HarnessGateway {
   }
 
   /**
-   * Windows Named Pipe 지원 통합 IPC 서버
+   * Unified IPC server with Windows Named Pipe support
    */
   startIpcServer(): void {
     if (process.platform !== 'win32' && fs.existsSync(this._ipcSocketPath)) {
@@ -615,7 +615,7 @@ Awaiting approval...`;
     const { action, gateId, userName, chatId } =
       this.Providers.telegram.parseCallback(callback);
 
-    // 콜백 발신자 인가 검증
+    // Verify callback sender authorization
     if (!this.Providers.telegram.isChatAllowed(chatId)) {
       console.warn(`[Telegram Security] Unauthorized callback blocked from chatId: ${chatId} (@${userName})`);
       if (callback.id) {
@@ -640,7 +640,7 @@ Awaiting approval...`;
     }
 
     if (action === 'hitl_approve' || action === 'hitl_reject') {
-      // 멱등성 및 잔여 버튼 제거: 콜백 즉시 인라인 키보드 제거
+      // Idempotency and cleanup: remove inline keyboard immediately upon callback
       if (callback.message?.message_id && chatId) {
         try {
           await this.Providers.telegram.editMessageReplyMarkup(chatId, callback.message.message_id, { inline_keyboard: [] });

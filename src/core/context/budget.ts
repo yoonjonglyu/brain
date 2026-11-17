@@ -1,8 +1,8 @@
 // core/budget.ts
-// Brain Harness — 컨텍스트 버짓 매니저 및 4단계 점진적 컴팩션 (Context Budget Manager)
-// HARNESS.md v2.0 Section 3 규격 준수:
-// 1. 토큰 슬롯 계산 (Slot A: 25%, Slot B: 10%, Slot C: 15%, Slot D: 20%, Slot E: 30%)
-// 2. 4단계 점진적 컴팩션 (L1: Tool Result Delta, L2: Micro-Summarization, L3: Knowledge Cache Eviction, L4: Emergency Compaction)
+// Brain Harness — Context Budget Manager & 4-Stage Progressive Compaction
+// Compliant with HARNESS.md v2.0 Section 3:
+// 1. Token Slot Calculation (Slot A: 25%, Slot B: 10%, Slot C: 15%, Slot D: 20%, Slot E: 30%)
+// 2. 4-Stage Progressive Compaction (L1: Tool Result Delta, L2: Micro-Summarization, L3: Knowledge Cache Eviction, L4: Emergency Compaction)
 
 import logger from '../../infra/log/index.js';
 import modelManager from '../../models/index.js';
@@ -173,14 +173,14 @@ export class ContextBudgetManager {
   }
 
   /**
-   * 텍스트의 토큰 수를 빠르고 정확하게 추정합니다 (TokenEstimator 위임).
+   * Fast and accurate token count estimation (delegated to TokenEstimator).
    */
   estimateTokens(text: string | any): number {
     return tokenEstimator.estimateTokens(text);
   }
 
   /**
-   * 모델 설정, 티어 메타데이터, 사용자 플래그를 종합하여 적응형 Soft Budget을 결정합니다 (SlotInspector 위임).
+   * Determines adaptive Soft Budget from model settings, tier metadata, and user flags (delegated to SlotInspector).
    */
   resolveSoftBudget(
     modelSettings?: any,
@@ -196,7 +196,7 @@ export class ContextBudgetManager {
   }
 
   /**
-   * 현재 프롬프트 및 슬롯별 토큰 점유율을 분석합니다.
+   * Analyzes token occupancy for the current prompt and each slot.
    */
   inspectSlots(
     session: Partial<Session>,
@@ -401,7 +401,7 @@ export class ContextBudgetManager {
   }
 
   /**
-   * 토큰 버짓을 검증하고 한도 초과 시 비파괴적(Non-Destructive) 4단계 컴팩션을 프롬프트 사본에 적용합니다.
+   * Validates the token budget and applies non-destructive 4-stage compaction to a prompt copy when exceeded.
    */
   enforceBudget(
     session: Session,
@@ -467,7 +467,7 @@ export class ContextBudgetManager {
   }
 
   /**
-   * 토큰 버짓을 검증하고 한도 초과 시 비파괴적(Non-Destructive) 4단계 컴팩션을 적용합니다 (비동기 LLM 시맨틱 요약 지원).
+   * Validates the token budget and applies non-destructive 4-stage compaction when exceeded (supports async LLM semantic summarization).
    */
   async enforceBudgetAsync(
     session: Session,
@@ -500,21 +500,21 @@ export class ContextBudgetManager {
   }
 
   /**
-   * L1: 히스토리 내의 대용량 툴 출력(raw observation)을 요약 및 참조 해시로 오프로드
+   * L1: Offload large raw tool observations in history to summaries and reference hashes
    */
   _applyLevel1Offloading(history: ConversationHistoryItem[] = []): void {
     this.compactor.applyLevel1Offloading(history);
   }
 
   /**
-   * L2: 최근 N턴(기본 3턴, 히스토리가 짧을 경우 동적 축소)을 제외한 오래된 턴들을 마이크로 요약으로 병합
+   * L2: Merge older turns (excluding recent N turns; default 3, dynamically reduced for short histories) into micro-summaries
    */
   _applyLevel2Summarization(history: ConversationHistoryItem[] = [], session?: Session): void {
     this.compactor.applyLevel2Summarization(history, session);
   }
 
   /**
-   * L2 비동기: 최근 N턴을 제외한 오래된 턴들을 LLM을 통해 밀도 높은 시맨틱 요약본으로 압축
+   * L2 Async: Condense older turns (excluding recent N turns) into dense semantic summaries via LLM
    */
   async _applyLevel2SummarizationAsync(
     history: ConversationHistoryItem[] = [],
@@ -525,35 +525,35 @@ export class ContextBudgetManager {
   }
 
   /**
-   * L3: Knowledge Cache 내 오래된 findings 항목 LRU 축출
+   * L3: LRU eviction of older findings entries in Knowledge Cache
    */
   _applyLevel3CacheEviction(session: any): void {
     this.compactor.applyLevel3CacheEviction(session);
   }
 
   /**
-   * L4: 비상 긴급 압축 — 히스토리 전체 제거, 직전 핵심 맥락 요약 보존 및 중복 알림 방지
+   * L4: Emergency compaction — clear all history, preserve immediate core context summary, and prevent duplicate notices
    */
   _applyLevel4Emergency(session: any, options: EnforceBudgetOptions): void {
     this.compactor.applyLevel4Emergency(session, options);
   }
 
   /**
-   * 과거 도구 관찰값 자동 시간차 감쇠 (Observation Auto-Decay)
+   * Automatic time-based decay of past tool observations (Observation Auto-Decay)
    */
   autoDecayObservations(history: ConversationHistoryItem[] = []): void {
     this.compactor.autoDecayObservations(history);
   }
 
   /**
-   * 세션 히스토리 슬라이딩 윈도우 자동 롤링 압축 (CLI, Telegram, Web, Runner 공통)
+   * Automatic sliding-window rolling compaction for session history (shared across CLI, Telegram, Web, Runner)
    */
   compactSessionHistory(session: any, windowSize: number = 4, maxStoredTurns: number = 24): void {
     this.compactor.compactSessionHistory(session, windowSize, maxStoredTurns);
   }
 
   /**
-   * 명시적 세션 컨텍스트 압축 (/compact 명령어 및 에이전트 자율 압축용)
+   * Explicit session context compaction (for /compact command and autonomous agent compaction)
    */
   async compactSessionAsync(
     session: any,
@@ -563,7 +563,7 @@ export class ContextBudgetManager {
   }
 
   /**
-   * Level 3 압축 시 <long_term_memory> XML이 태그나 엔티티 중간에서 절단되지 않도록 안전하게 줄 단위로 축소합니다.
+   * Safely shrinks <long_term_memory> XML line-by-line during Level 3 compaction so it does not split mid-tag or mid-entity.
    */
   public _truncateLongTermMemoryXml(xml: string, maxChars: number = 800): string {
     return this.compactor.truncateLongTermMemoryXml(xml, maxChars);

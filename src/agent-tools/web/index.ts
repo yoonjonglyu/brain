@@ -10,7 +10,7 @@ import logger from '../../infra/log/index.js';
 import pathGuard from '../../guards/path-guard.js';
 
 /**
- * HTML 문자열에서 스크립트, 스타일, 태그를 제거하고 읽기 쉬운 텍스트/마크다운으로 변환합니다.
+ * Strips scripts, styles, and tags from an HTML string and converts it into readable text/Markdown.
  */
 export function cleanHtml(html: string): string {
   if (!html) return '';
@@ -35,7 +35,7 @@ export function cleanHtml(html: string): string {
 }
 
 /**
- * 1. DuckDuckGo 기반 웹 검색
+ * 1. DuckDuckGo-based web search
  */
 export async function searchWebAsync(query: string, limit: number = 5): Promise<any> {
   logger.info(`[WebSkill] Searching web for: "${query}" (limit: ${limit})`);
@@ -122,7 +122,7 @@ export async function searchWebAsync(query: string, limit: number = 5): Promise<
 }
 
 /**
- * 2. URL 콘텐츠 추출 및 텍스트/마크다운 정제
+ * 2. Extract URL content and sanitize to text/Markdown
  */
 export async function fetchUrlContentAsync(targetUrl: any, maxLength: number = 4000, redirectCount: number = 0): Promise<any> {
   const actualUrl = typeof targetUrl === 'object' && targetUrl !== null
@@ -238,7 +238,7 @@ export async function fetchUrlContentAsync(targetUrl: any, maxLength: number = 4
 }
 
 /**
- * 3. 원격 파일 다운로드
+ * 3. Download remote file
  */
 export async function downloadFileAsync(fileUrl: string, targetPath: string): Promise<any> {
   const fullPath = pathGuard.assertSafePath(targetPath);

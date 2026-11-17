@@ -38,7 +38,7 @@ export class ToolPipeline {
   async runAfter(ctx: ToolCallContext, initialResult: any): Promise<any> {
     let currentResult = initialResult;
 
-    // After 미들웨어는 역순(onion model)으로 실행
+    // Execute after middlewares in reverse order (onion model)
     const reversed = [...this._middlewares].reverse();
     for (const mw of reversed) {
       if (typeof mw.afterExecute === 'function') {

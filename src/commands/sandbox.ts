@@ -8,7 +8,7 @@ import type { SandboxDriverType } from 'types';
 
 export const sandboxHandler: SlashCommandHandler = {
   name: 'sandbox',
-  description: '샌드박스 격리 환경 및 Cloud MicroVM 관리 (/sandbox status|driver|cloud|test)',
+  description: 'Manage sandbox isolation and Cloud MicroVM (/sandbox status|driver|cloud|test)',
   usage: '[status|driver <name>|cloud <url> [key]|test [command]]',
   category: 'system',
   async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
@@ -26,10 +26,10 @@ export const sandboxHandler: SlashCommandHandler = {
         .join('\n');
 
       const cloudConfig = config.get('sandbox.cloud', {}) as any;
-      const cloudEndpoint = cloudConfig.endpoint || process.env.BRAIN_CLOUD_SANDBOX_URL || '(미설정)';
+      const cloudEndpoint = cloudConfig.endpoint || process.env.BRAIN_CLOUD_SANDBOX_URL || '(Not set)';
       const cloudKeyMasked = cloudConfig.apiKey
         ? cloudConfig.apiKey.substring(0, 4) + '***'
-        : (process.env.BRAIN_CLOUD_SANDBOX_KEY ? '***(env)' : '(미설정)');
+        : (process.env.BRAIN_CLOUD_SANDBOX_KEY ? '***(env)' : '(Not set)');
 
       return {
         output:
@@ -45,10 +45,10 @@ export const sandboxHandler: SlashCommandHandler = {
           `• Timeout:     ${status.policy?.timeout_ms ?? 30000}ms\n` +
           `• Network:     ${status.policy?.allow_network ? 'Allowed' : 'Blocked'}\n` +
           `• Max Memory:  ${status.policy?.max_memory_mb ?? 512}MB\n\n` +
-          `사용법:\n` +
-          `• 드라이버 변경: /sandbox driver <host-jail|docker|cloud>\n` +
-          `• Cloud 설정:   /sandbox cloud <url> [apiKey]\n` +
-          `• 격리 실행 테스트: /sandbox test [command]`,
+          `Usage:\n` +
+          `• Switch driver:  /sandbox driver <host-jail|docker|cloud>\n` +
+          `• Configure cloud: /sandbox cloud <url> [apiKey]\n` +
+          `• Test execution: /sandbox test [command]`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -59,14 +59,14 @@ export const sandboxHandler: SlashCommandHandler = {
       const validDrivers: SandboxDriverType[] = ['host-jail', 'docker', 'cloud'];
       if (!targetDriver || !validDrivers.includes(targetDriver)) {
         return {
-          output: `❌ 지원되지 않는 드라이버입니다. 사용 가능한 드라이버: [${validDrivers.join(', ')}]`,
+          output: `❌ Unsupported driver. Available drivers: [${validDrivers.join(', ')}]`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
 
       sandboxManager.updateConfig({ driver: targetDriver });
       return {
-        output: `✅ 활성 샌드박스 드라이버가 '${targetDriver}'(으)로 변경되었습니다.`,
+        output: `✅ Active sandbox driver switched to '${targetDriver}'.`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -79,7 +79,7 @@ export const sandboxHandler: SlashCommandHandler = {
 
       if (!endpoint) {
         return {
-          output: `사용법: /sandbox cloud <url> [apiKey] [provider: custom|e2b|modal]`,
+          output: `Usage: /sandbox cloud <url> [apiKey] [provider: custom|e2b|modal]`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -95,11 +95,11 @@ export const sandboxHandler: SlashCommandHandler = {
 
       return {
         output:
-          `✅ [Cloud MicroVM 설정 완료]\n` +
+          `✅ [Cloud MicroVM Configured]\n` +
           `• Endpoint: ${endpoint}\n` +
           `• Provider: ${provider}\n` +
-          `• API Key:  ${apiKey ? '등록 완료' : '미등록 (공개 엔드포인트)'}\n\n` +
-          `💡 '/sandbox driver cloud' 로 드라이버를 전환하여 원격 MicroVM 격리 실행을 활성화할 수 있습니다.`,
+          `• API Key:  ${apiKey ? 'Configured' : 'Not set (public endpoint)'}\n\n` +
+          `💡 Switch driver with '/sandbox driver cloud' to enable remote MicroVM isolated execution.`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -122,14 +122,14 @@ export const sandboxHandler: SlashCommandHandler = {
         };
       } catch (err: any) {
         return {
-          output: `❌ 샌드박스 실행 실패: ${err.message}`,
+          output: `❌ Sandbox execution failed: ${err.message}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
     }
 
     return {
-      output: `사용법: /sandbox [status|driver <name>|cloud <url> [key]|test [command]]`,
+      output: `Usage: /sandbox [status|driver <name>|cloud <url> [key]|test [command]]`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

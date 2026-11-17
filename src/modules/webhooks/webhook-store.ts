@@ -93,7 +93,7 @@ export class WebhookStore {
     const db = this.ensureDb();
     const id = input.id || `hk-${crypto.randomBytes(6).toString('hex')}`;
     const existing = input.id ? this.getWebhook(input.id) : null;
-    // Policy A: 동일 ID 재등록 시 명시적인 secret이 전달되지 않으면 기존 secret을 보존하여 기존 연동 유지
+    // Policy A: When re-registering with the same ID without an explicit secret, preserve the existing secret to maintain active integrations
     const secret =
       input.secret !== undefined
         ? input.secret

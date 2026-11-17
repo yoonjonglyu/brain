@@ -1,5 +1,5 @@
 // harness/index.ts
-// Brain Harness — 프롬프트 조립 + 단일 모델 호출 + 1회 가드레일 체크
+// Brain Harness — prompt assembly + single model call + single guardrail check
 
 import outputInterceptor from '../guards/output-interceptor.js';
 import promptBook from '../prompts/index.js';
@@ -52,7 +52,7 @@ export class Harness {
 
     const session: Session = options.session || { context: { layer: options.contextLayer, cache: null } };
 
-    // 세션별 지정 모델 지원 (단, 런타임에 mock/오버라이드 활성 모델이 설정된 경우 이를 존중)
+    // Support per-session model selection (while respecting runtime mock/override active models)
     const activeGlobal = modelManager.getActiveModelId ? modelManager.getActiveModelId() : null;
     const sessionModel = session?.context?.model || session?.context?.activeModel || null;
     const isCustomActive = activeGlobal && !modelManager.modelSettings?.[activeGlobal]?.endpoint;
@@ -65,7 +65,7 @@ export class Harness {
       modelOverride = options.modelOverride;
     }
 
-    // 1. Context Budget 검증 및 4단계 컴팩션 가동 (선택된 모델의 역량/ContextWindow 반영)
+    // 1. Validate context budget and trigger 4-stage compaction (reflecting selected model capabilities/contextWindow)
     const targetModelSettings = modelManager.getModelSettings ? modelManager.getModelSettings(modelOverride) : null;
     const targetLimit = targetModelSettings?.contextWindow || null;
     options.modelCapabilities = modelManager.getModelCapabilities
@@ -81,7 +81,7 @@ export class Harness {
       modelOverride,
     });
 
-    // 가드레일 1회 체크
+    // Single guardrail check
     const check = outputInterceptor.intercept(rawOutput, roleId);
     if (!check.isValid) {
       logger.warn(`[Harness] Guardrail breached: ${check.reason}`);

@@ -3,7 +3,7 @@ name: blocked-page-recovery
 version: 2.0.0
 description: Recover HTTP 403/429 or paywalled web pages via Wayback Machine, archive.today snapshots, or public JSON APIs
 tools: [web, shell, file]
-tags: [web, 403, paywall, archive, wayback, recovery, 웹차단, 아카이브, 페이지복구]
+tags: [web, 403, paywall, archive, wayback, recovery, page-recovery]
 ---
 
 # Blocked-Page Recovery

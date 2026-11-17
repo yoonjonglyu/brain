@@ -19,10 +19,10 @@ export class SemanticMatcher {
   }
 
   /**
-   * 단일 의도/도메인 매칭:
-   * 1. 0ms 사전 검색 ➔ 적중 시 즉시 반환
-   * 2. 미매칭 시 LLM에게 판단 요청 ➔ 기존 key의 변형이면 업데이트, 신규면 신규 등록
-   * 3. 장애/타임아웃 시 fallbackFn() 실행
+   * Single intent/domain matching:
+   * 1. 0ms dictionary lookup -> return immediately on hit
+   * 2. On miss, ask LLM to classify -> update if variant of existing key, or register if new
+   * 3. On failure/timeout, execute fallbackFn()
    */
   async match(
     category: DictionaryCategory | string,
@@ -34,13 +34,13 @@ export class SemanticMatcher {
       return { matched: Boolean(fb), targetKey: fb, matchedKeyword: null, confidence: 1.0, source: 'fallback' };
     }
 
-    // 1. Tier 1: 0ms 결정론적 사전 조회
+    // 1. Tier 1: 0ms deterministic dictionary lookup
     const dictResult = this.dictionary.lookup(category, text);
     if (dictResult.matched) {
       return dictResult;
     }
 
-    // 2. Tier 2: LLM 시맨틱 분류 & 키-밸류 자가 학습
+    // 2. Tier 2: LLM semantic classification & key-value self-learning
     const canUseLlm =
       process.env.NODE_ENV !== 'test' || process.env.BRAIN_FORCE_SEMANTIC_LLM === 'true';
 
@@ -72,7 +72,7 @@ export class SemanticMatcher {
       }
     }
 
-    // 3. Tier 3: 안전 폴백
+    // 3. Tier 3: Safe fallback
     const fallbackTarget = fallbackFn ? fallbackFn() : null;
     return {
       matched: Boolean(fallbackTarget),
@@ -84,9 +84,9 @@ export class SemanticMatcher {
   }
 
   /**
-   * 다중 스킬/도구 매칭:
-   * 1. 0ms 사전 다중 검색
-   * 2. 미매칭 시 LLM에게 필요한 스킬 목록 질의 및 학습
+   * Multi-skill/tool matching:
+   * 1. 0ms dictionary multi-lookup
+   * 2. On miss, query LLM for required skills and learn keywords
    */
   async matchMultiple(
     category: DictionaryCategory | string,
@@ -98,7 +98,7 @@ export class SemanticMatcher {
       return fallbackFn ? fallbackFn() : [];
     }
 
-    // 1. Tier 1: 0ms 사전 다중 검색
+    // 1. Tier 1: 0ms dictionary multi-lookup
     const dictResult = this.dictionary.lookupMultiple(category, text);
     const matched = dictResult.targetKeys.filter((k) => candidateKeys.includes(k));
 
@@ -106,7 +106,7 @@ export class SemanticMatcher {
       return matched;
     }
 
-    // 2. Tier 2: LLM에 의한 의도 기반 스킬 다중 매칭
+    // 2. Tier 2: Intent-based multi-skill matching via LLM
     const canUseLlm =
       process.env.NODE_ENV !== 'test' || process.env.BRAIN_FORCE_SEMANTIC_LLM === 'true';
 
@@ -127,7 +127,7 @@ export class SemanticMatcher {
       }
     }
 
-    // 3. Tier 3: 안전 폴백
+    // 3. Tier 3: Safe fallback
     return fallbackFn ? fallbackFn() : [];
   }
 
@@ -159,7 +159,7 @@ export class SemanticMatcher {
   }
 
   /**
-   * LLM 단일 키-밸류 분류 요청
+   * Request single key-value classification from LLM
    */
   private async _classifyWithLlm(
     category: string,
@@ -183,7 +183,7 @@ export class SemanticMatcher {
   }
 
   /**
-   * LLM 다중 스킬 선정 및 키워드 추출 요청
+   * Request multi-skill selection and keyword extraction from LLM
    */
   private async _classifySkillsWithLlm(
     text: string,
@@ -199,7 +199,7 @@ export class SemanticMatcher {
     return this._callLlmJson('You are a precise JSON tool selection engine.', prompt);
   }
 
-  // ── 편의 헬퍼 메소드들 ────────────────────────────────────────
+  // ── Convenience helper methods ────────────────────────────────────────
 
   async matchDomainAsync(text: string, fallbackFn?: () => string): Promise<string> {
     const res = await this.match('domain', text, fallbackFn);

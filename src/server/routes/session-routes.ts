@@ -65,7 +65,7 @@ export async function handleSessionRoutes(
     const session = stateManager.loadSession(sessionId);
     const trimmed = message.trim();
 
-    // 슬래시 명령어 전용 처리 (/skills, /tasks, /goal, /status, /model, /harness2 등)
+    // Dedicated slash command handling (/skills, /tasks, /goal, /status, /model, /harness2, etc.)
     if (trimmed.startsWith('/')) {
       const cmdRes = await runner.handleSlashCommand(session, trimmed);
       if (cmdRes) {

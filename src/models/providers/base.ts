@@ -43,7 +43,7 @@ export interface ModelProvider {
 }
 
 /**
- * Capability 기반 타임아웃과 외부 AbortSignal을 단일 AbortController로 결합합니다.
+ * Combine capability-based timeout and external AbortSignal into a single AbortController.
  */
 export function createAbortTimeoutContext(
   timeoutMs: number,
@@ -104,7 +104,7 @@ export function recordProviderMetrics(tokens: ProviderTokens, durationMs: number
 }
 
 /**
- * Capability 기반 maxRetries, timeoutMs, 일시 오류 백오프 재시도를 통합 수행합니다.
+ * Perform capability-based maxRetries, timeoutMs, and temporary error backoff retries in one place.
  */
 export async function executeWithRetry<T>(
   label: string,
@@ -166,7 +166,7 @@ export interface OpenAICompatibleDefaults {
 }
 
 /**
- * OpenAI 호환 엔드포인트(OpenAI, OpenRouter, Ollama, NVIDIA NIM 등) 공통 구현체
+ * Shared implementation for OpenAI-compatible endpoints (OpenAI, OpenRouter, Ollama, NVIDIA NIM, etc.)
  */
 export class OpenAICompatibleProvider implements ModelProvider {
   public ai: OpenAI;

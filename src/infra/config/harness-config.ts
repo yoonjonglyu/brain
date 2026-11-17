@@ -4,8 +4,8 @@ import path from 'path';
 import dotenv from 'dotenv';
 import PATHS, { isTestEnvironment } from '../paths.js';
 
-// 테스트 샌드박스 실행 시에는 로컬/CI .env(.env.example 복사본 포함)가 NODE_ENV=test 등을 덮어쓰지 않도록 로드 생략.
-// 비테스트 실행 시 전역 ~/.brain/.env를 우선 로드합니다.
+// During test sandbox runs, skip loading local/CI .env (including .env.example copies) so it does not overwrite NODE_ENV=test, etc.
+// During non-test runs, prioritize loading global ~/.brain/.env.
 if (!isTestEnvironment()) {
   const globalEnvPath = path.join(PATHS.userHome, '.env');
   if (fs.existsSync(globalEnvPath)) {
@@ -14,13 +14,13 @@ if (!isTestEnvironment()) {
 }
 
 const config = {
-  // 기본 시스템 설정
+  // Base system settings
   system: {
     env: process.env.NODE_ENV || 'development',
     logLevel: process.env.LOG_LEVEL || 'info',
     locale: (process.env.BRAIN_LOCALE || (process.env.LANG?.startsWith('ko') ? 'ko' : 'en')) as 'en' | 'ko',
   },
-  // API Key 등 보안 정보
+  // Security credentials such as API keys
   keys: {
     openai: process.env.OPENAI_API_KEY,
     anthropic: process.env.ANTHROPIC_API_KEY,
@@ -36,7 +36,7 @@ const config = {
     apiKey: process.env.NVIDIA_API_KEY,
     baseURL: process.env.NVIDIA_BASE_URL,
   },
-  // 기타 설정
+  // Other settings
   server: {
     port: Number(process.env.PORT) || 3199,
   },

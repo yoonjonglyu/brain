@@ -50,8 +50,8 @@ export class AgentLoop {
     }
 
     const output = category === 'xml_format'
-      ? `⚠️ [XML 포맷 오류 루프 중단]\n유효한 XML 프로토콜 응답 생성에 연속 ${attempts}회(최대 허용 ${maxAllowed}회) 실패하여 실행이 중단되었습니다.\n\n• 마지막 오류: ${reason}\n• 권장 조치: 모델 컨텍스트를 정리하거나 다른 모델(/model)로 전환해 다시 시도해 주십시오.`
-      : `⚠️ [보안 가드레일 루프 중단]\n동일하거나 유사한 보안 정책 위반이 연속(${attempts}회) 발생하여 무한 피드백 루프 방지를 위해 실행이 중단되었습니다.\n\n• 차단 사유: ${reason}\n• 권장 조치: 시크릿 파일(.env 등) 직접 조회를 중단하고, 허용된 안전한 방식(예: memory.recallDomainGuidanceAsync('cron')의 자동 주입 원칙 또는 도구 파라미터)을 이용해 주십시오.`;
+      ? `⚠️ [XML Format Error Loop Aborted]\nExecution was halted after failing ${attempts} consecutive times (max allowed: ${maxAllowed}) to generate a valid XML protocol response.\n\n• Last error: ${reason}\n• Recommended action: Clear the model context or switch to a different model (/model) and try again.`
+      : `⚠️ [Security Guardrail Loop Aborted]\nExecution was halted to prevent an infinite feedback loop after ${attempts} consecutive identical or similar security policy violations.\n\n• Block reason: ${reason}\n• Recommended action: Stop directly inspecting secret files (such as .env) and use approved safe methods (e.g., auto-injection principles from memory.recallDomainGuidanceAsync('cron') or tool parameters).`;
 
     return {
       output,
@@ -91,7 +91,7 @@ export class AgentLoop {
     while (iteration < maxIterations) {
       const templateId = iteration === 0 ? session.context.template : '';
 
-      // [Stuck-Loop Escalator] 도구 실패 발생 시 해당 턴 상위 모델로 에스컬레이션
+      // [Stuck-Loop Escalator] Escalate to a higher-tier model for this turn when tool failure occurs
       let activeStepModel = modelOverride;
       if (toolGuardrailTracker.failureStreak >= 1 && !activeStepModel) {
         const fallbackEscalator = modelManager.defaultModelId || cfgGet('default.model', '') || null;
@@ -172,7 +172,7 @@ export class AgentLoop {
       stats.promptTokens = (stats.promptTokens || 0) + (usage.prompt || 0);
       stats.completionTokens = (stats.completionTokens || 0) + (usage.completion || 0);
 
-      // 페르소나 및 캐릭터 프로파일의 안전 거절 완충(Soft-Landing) 감지
+      // Detect safety refusal soft-landing for persona and character profiles
       const roleId = session.profile?.profileId || session.context?.role || 'developer';
       const hasSoftLanding = Boolean(
         session.profile?.character?.softLanding ||
@@ -194,7 +194,7 @@ export class AgentLoop {
         };
       }
 
-      // 캐시 동기화 & XML 검증
+      // Cache sync & XML validation
       cacheManager.updateCacheFromOutput(session, rawOutput);
       const validation = validate(rawOutput);
       if (!validation.success) {
@@ -244,7 +244,7 @@ export class AgentLoop {
         toolGuardrailTracker,
       };
 
-      // 액션 디스패치 (ResponseDispatcher 위임)
+      // Action dispatch (delegated to ResponseDispatcher)
       if (actionType === 'tool_call' && (parsed.tool_call || (parsed.tool_calls && parsed.tool_calls.length > 0))) {
         const dispatchRes = await responseDispatcher.handleToolCall(
           parsed,
@@ -289,7 +289,7 @@ export class AgentLoop {
       iteration++;
     }
 
-    // maxIterations 초과 시 최근 관찰 결과 기반 안전 반환
+    // Safe fallback return based on recent observation when maxIterations is exceeded
     const lastObservation = currentHistory.slice().reverse().find((h) => h.output && h.output.includes('tool_observation'));
     if (lastObservation) {
       logger.warn(`[Engine] Max iterations (${maxIterations}) reached. Gracefully returning last observation.`);

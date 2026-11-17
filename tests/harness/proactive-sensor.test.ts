@@ -32,7 +32,7 @@ async function runTests() {
   assert.strictEqual(formatBytes(1024), '1 KB');
   assert.strictEqual(formatBytes(1024 * 1024), '1 MB');
 
-  // 가상 로그 및 세션 파일 생성 (동적 오늘 날짜 기준)
+  // Create mock log and session files (based on today's dynamic date)
   const todayStr = new Date().toISOString().split('T')[0];
   const todayDir = path.join(logsDir, todayStr);
   fs.mkdirSync(todayDir, { recursive: true });
@@ -69,13 +69,13 @@ async function runTests() {
 
   // ── 3. Testing Log Rotation & Session Purging ────────────────────────────
   console.log('\n▶ 3. Testing Log Rotation & Session Cleanup...');
-  // 15일 전 오래된 로그 디렉토리 생성 (동적 기준)
+  // Create old log directory from 15 days ago (dynamic baseline)
   const oldDateStr = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
   const oldDateDir = path.join(logsDir, oldDateStr);
   fs.mkdirSync(oldDateDir, { recursive: true });
   fs.writeFileSync(path.join(oldDateDir, 'app_00.ndjson'), 'old log content\n');
 
-  // 20일 전 오래된 세션 파일 생성
+  // Create old session file from 20 days ago
   const oldSessionFile = path.join(sessionsDir, 'session-old.json');
   fs.writeFileSync(oldSessionFile, JSON.stringify({ id: 'old-session' }));
   const oldTime = new Date(Date.now() - 25 * 24 * 60 * 60 * 1000);
@@ -99,7 +99,7 @@ async function runTests() {
   // Cooldown test
   const testHash = 'test_hash_alert_1';
   assert.strictEqual(sensor.isCoolingDown(testHash), false);
-  sensor.markCooldown(testHash, 10000); // 10초 쿨다운
+  sensor.markCooldown(testHash, 10000); // 10-second cooldown
   assert.strictEqual(sensor.isCoolingDown(testHash), true);
 
   // Lock-free test
@@ -107,7 +107,7 @@ async function runTests() {
 
   // Anomaly probe (error spike detection)
   const anomalies = await sensor.probeAnomalies({
-    errorThreshold: 1, // 테스트를 위해 임계값 1로 설정
+    errorThreshold: 1, // Set threshold to 1 for testing
   });
   assert(Array.isArray(anomalies));
   console.log(`  ✅ Proactive Sensor probed ${anomalies.length} anomaly reports with cooldown protection.`);
@@ -119,7 +119,7 @@ async function runTests() {
   // /logs stats
   const statsRes = await runner.handleSlashCommand(session, '/logs stats');
   assert(statsRes !== null);
-  assert(statsRes.output.includes('Brain 데이터 디렉토리'));
+  assert(statsRes.output.includes('Brain Data Directory'));
 
   // /logs tail
   const tailRes = await runner.handleSlashCommand(session, '/logs tail 5');
@@ -132,7 +132,7 @@ async function runTests() {
   // /logs sensor
   const sensorRes = await runner.handleSlashCommand(session, '/logs sensor');
   assert(sensorRes !== null);
-  assert(sensorRes.output.includes('선제적 상황 센서'));
+  assert(sensorRes.output.includes('Proactive Sensor'));
 
   // ── 6. Testing Agent Tool: system (Storage & Log Management) ─────────────
   console.log('\n▶ 6. Testing Agent Tool "system" storage & log methods...');

@@ -10,7 +10,7 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 export const profileHandler: SlashCommandHandler = {
   name: 'profile',
   aliases: ['switch'],
-  description: '에이전트 작업 모드/프로파일 조회 및 변경 (/profile [list|<id>|<no>])',
+  description: 'View and switch agent profile / working mode (/profile [list|<id>|<no>])',
   category: 'session',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
@@ -24,11 +24,11 @@ export const profileHandler: SlashCommandHandler = {
 
     if (!target || target === 'list') {
       const summary = profiles.map((p, idx) => {
-        const marker = p.profileId === active ? ' ⭐ [현재 활성]' : '';
+        const marker = p.profileId === active ? ' ⭐ [Active]' : '';
         return `[${idx + 1}] ${p.profileId.padEnd(16)} - ${p.name}${marker}`;
       }).join('\n');
       return {
-        output: `=== 👤 에이전트 작업 모드 선택 (Agent Profile Selection) ===\n${summary}\n\n` +
+        output: `=== 👤 Agent Profile Selection ===\n${summary}\n\n` +
           `👉 Switch by number or name: /profile <number|name> (e.g. /profile 2 or /switch chat)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
@@ -39,7 +39,7 @@ export const profileHandler: SlashCommandHandler = {
       if (idx >= 0 && idx < profiles.length) {
         target = profiles[idx].profileId;
       } else {
-        return { output: `❌ 유효하지 않은 프로파일 번호입니다: ${target} (1..${profiles.length} 중 선택)`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `❌ Invalid profile number: ${target} (choose 1..${profiles.length})`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -50,12 +50,12 @@ export const profileHandler: SlashCommandHandler = {
       const standardSkills = stdSkills.length > 0 ? `\n- Standard Skills: [${stdSkills.join(', ')}]` : '';
       const coreTools = rawTools.length > 0 ? `\n- Core Tools: [${rawTools.join(', ')}]` : '';
       return {
-        output: `🔄 에이전트 작업 모드가 '${target}'(으)로 전환되었습니다.\n- Role: ${session.context.role}\n- Default Skill: ${session.context.defaultSkill || session.context.template || 'auto'}${standardSkills}${coreTools}`,
+        output: `🔄 Agent profile switched to '${target}'.\n- Role: ${session.context.role}\n- Default Skill: ${session.context.defaultSkill || session.context.template || 'auto'}${standardSkills}${coreTools}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     } catch (err: any) {
       return {
-        output: `❌ 프로파일 전환 실패: ${err.message}`,
+        output: `❌ Failed to switch profile: ${err.message}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -64,7 +64,7 @@ export const profileHandler: SlashCommandHandler = {
 
 export const statusHandler: SlashCommandHandler = {
   name: 'status',
-  description: '현재 세션 상태, 3단계 파이프라인, 활성 모델 및 메모리 현황 요약',
+  description: 'Display current session state, 3-stage pipeline, active model, and memory summary',
   category: 'session',
   async execute(_args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
@@ -72,20 +72,20 @@ export const statusHandler: SlashCommandHandler = {
     const defaultSkill = session.context?.defaultSkill || session.context?.template || 'auto';
     const stdSkills = session.context?.standardSkills || [];
     const rawTools = session.context?.tools || session.context?.skills || [];
-    const standardSkills = stdSkills.length > 0 ? stdSkills.join(', ') : '생태계 전체 JIT 매칭';
-    const tools = rawTools.length > 0 ? rawTools.join(', ') : '전체';
+    const standardSkills = stdSkills.length > 0 ? stdSkills.join(', ') : 'Ecosystem-wide JIT matching';
+    const tools = rawTools.length > 0 ? rawTools.join(', ') : 'All';
     const model = session.context?.model || modelManager.activeModelId;
     const profile = session.profile?.profileId || 'developer';
     const historyLen = session.history ? session.history.length : 0;
     const memItems = session.context?.layer?.working_memory?.item || [];
-    const planMode = session.context?.activeTask ? '🟢 활성 (Plan Mode)' : '⚪ 비활성';
+    const planMode = session.context?.activeTask ? '🟢 Active (Plan Mode)' : '⚪ Inactive';
     const stages: any = modelManager.getStageModels ? modelManager.getStageModels() : {};
     const pipelineSummary = stages.planner
       ? `[Plan] ${stages.planner} ➡️ [Work] ${stages.worker} ➡️ [Verify] ${stages.verifier}`
-      : '단일 모델';
+      : 'Single Model';
 
     return {
-      output: `=== 📊 Session & Agent Runtime Status (현재 세션 및 에이전트 상태) ===\n` +
+      output: `=== 📊 Session & Agent Runtime Status ===\n` +
         `• Session ID: ${session.sessionId || 'default'}\n` +
         `• Profile: ${profile}\n` +
         `• Role: ${role}\n` +
@@ -114,25 +114,25 @@ export const planHandler: SlashCommandHandler = {
     if (sub === 'on' || sub === 'enable') {
       session.context.activeTask = true;
       return {
-        output: `📋 [Plan Mode / 활성화(ON)] Multi-stage autonomous planning flag is now ON.\n(💡 Single-turn planning can also be invoked on demand with '/plan <task>' or '[Plan] <task>' without setting flags.)`,
+        output: `📋 [Plan Mode ON] Multi-stage autonomous planning flag is now ON.\n(💡 Single-turn planning can also be invoked on demand with '/plan <task>' or '[Plan] <task>' without setting flags.)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
     if (sub === 'off' || sub === 'disable') {
       session.context.activeTask = false;
       return {
-        output: `📋 [Plan Mode / 비활성화(OFF)] Multi-stage autonomous planning flag is now OFF.`,
+        output: `📋 [Plan Mode OFF] Multi-stage autonomous planning flag is now OFF.`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
     return {
-      output: `=== 📋 Plan 모드 키워드 실행 안내 (Autonomous Planning Guide) ===\n` +
+      output: `=== 📋 Autonomous Planning Guide (Plan Mode) ===\n` +
         `Initiate multi-stage autonomous planning and execution using keywords or slash commands.\n\n` +
         `[Usage Options]\n` +
         `• Slash Command: /plan <task description>\n` +
         `  Example: /plan Build high-performance caching layer and unit tests\n\n` +
         `• Natural Keyword: [Plan] <task> or plan: <task>\n` +
-        `  Example: [플랜] Implement user auth API and write unit tests\n\n` +
+        `  Example: [Plan] Implement user auth API and write unit tests\n\n` +
         `• Persistent Flag Toggle: /plan on | /plan off`,
       stats: { apiCalls: 0, tokens: 0 },
     };
@@ -141,22 +141,22 @@ export const planHandler: SlashCommandHandler = {
 
 export const sceneHandler: SlashCommandHandler = {
   name: 'scene',
-  description: '현재 프로파일 동적 씬 상태 확인 및 갱신 (/scene <상황설명>)',
+  description: 'View or update the dynamic scene state of the current profile (/scene <description>)',
   category: 'session',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
     const activeProfileId = session.profile?.profileId || session.context?.role || 'developer';
     const newScene = args.join(' ').trim();
     if (!newScene || newScene === 'get' || newScene === 'status') {
-      const current = profileMemory.getCurrentScene(activeProfileId) || '(설정된 동적 씬 없음 - 기본 프로파일 시나리오 적용 중)';
+      const current = profileMemory.getCurrentScene(activeProfileId) || '(No dynamic scene set — using default profile scenario)';
       return {
-        output: `🎬 [현재 씬 상태 (${activeProfileId})]\n${current}\n\n👉 씬 변경: /scene <새로운 상황 설명>`,
+        output: `🎬 [Current Scene State (${activeProfileId})]\n${current}\n\n👉 Update scene: /scene <new situation description>`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
     profileMemory.updateCurrentScene(activeProfileId, newScene);
     return {
-      output: `🎬 [${activeProfileId}]의 현재 씬 상황이 업데이트되었습니다:\n"${newScene}"`,
+      output: `🎬 Scene state for [${activeProfileId}] updated:\n"${newScene}"`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -164,7 +164,7 @@ export const sceneHandler: SlashCommandHandler = {
 
 export const personaHandler: SlashCommandHandler = {
   name: 'persona',
-  description: '프로파일 및 플랜 레거시 브릿지 (/persona [plan|list|<id>])',
+  description: 'Legacy bridge for profile and plan commands (/persona [plan|list|<id>])',
   category: 'session',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || '').toLowerCase();
@@ -181,7 +181,7 @@ export const personaHandler: SlashCommandHandler = {
       return runner.handleSlashCommand(session, `/profile ${args[0]}`);
     }
     return {
-      output: `ℹ️ '/persona'는 최신 v2 아키텍처에서 '/profile' 및 '/plan'으로 통합되었습니다.\n• 프로파일 목록: /profile list\n• 프로파일 전환: /profile <id>\n• 계획 모드 토글: /plan`,
+      output: `ℹ️ '/persona' has been unified into '/profile' and '/plan' in v2 architecture.\n• List profiles: /profile list\n• Switch profile: /profile <id>\n• Toggle plan mode: /plan`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -190,7 +190,7 @@ export const personaHandler: SlashCommandHandler = {
 export const rewindHandler: SlashCommandHandler = {
   name: 'rewind',
   aliases: ['undo', 'rollback'],
-  description: '과거 대화 턴 시점으로 파일시스템 및 세션 롤백 (/rewind [list|<turn>|<id>])',
+  description: 'Rollback filesystem and session to a previous conversation turn (/rewind [list|<turn>|<id>])',
   category: 'session',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
@@ -209,15 +209,15 @@ export const rewindHandler: SlashCommandHandler = {
       const diffRes = await checkpointManager.diffCheckpoint(cwd, diffTarget);
       if (!diffRes.success || !diffRes.checkpoint) {
         return {
-          output: `❌ 체크포인트 Diff 조회 실패: ${diffRes.error || '체크포인트를 찾을 수 없습니다.'}`,
+          output: `❌ Failed to retrieve checkpoint diff: ${diffRes.error || 'Checkpoint not found.'}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       const preview = diffRes.diff
         ? diffRes.diff.slice(0, 3000) + (diffRes.diff.length > 3000 ? '\n... (truncated)' : '')
-        : '(변경 사항 없음)';
+        : '(No changes)';
       return {
-        output: `=== 🔍 체크포인트 Diff (Turn #${diffRes.checkpoint.turnIndex}) ===\n` +
+        output: `=== 🔍 Checkpoint Diff (Turn #${diffRes.checkpoint.turnIndex}) ===\n` +
           `• Commit: ${diffRes.checkpoint.commitHash.substring(0, 7)} | Files: ${diffRes.filesChanged.length}\n` +
           `${diffRes.summary ? `${diffRes.summary}\n` : ''}\n${preview}`,
         stats: { apiCalls: 0, tokens: 0 },
@@ -227,7 +227,7 @@ export const rewindHandler: SlashCommandHandler = {
     if (!target || target === 'list') {
       if (checkpoints.length === 0) {
         return {
-          output: `ℹ️ 현재 작업 공간에 저장된 체크포인트 스냅샷이 없습니다.\n(파일 수정 또는 코드 패치 실행 시 자동으로 체크포인트가 생성됩니다.)`,
+          output: `ℹ️ No checkpoint snapshots found in the current workspace.\n(Checkpoints are automatically created when modifying files or applying code patches.)`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -238,8 +238,8 @@ export const rewindHandler: SlashCommandHandler = {
       }).join('\n');
 
       return {
-        output: `=== ⏪ 섀도우 깃 체크포인트 스냅샷 목록 (Checkpoints) ===\n${listStr}\n\n` +
-          `👉 특정 시점으로 롤백: /rewind <turn_number|id> (예: /rewind 1 또는 /rollback)`,
+        output: `=== ⏪ Shadow Git Checkpoint Snapshots ===\n${listStr}\n\n` +
+          `👉 Rollback to a specific point: /rewind <turn_number|id> (e.g., /rewind 1 or /rollback)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -247,25 +247,25 @@ export const rewindHandler: SlashCommandHandler = {
     const res = await checkpointManager.rollback(cwd, target);
     if (!res.success || !res.checkpoint) {
       return {
-        output: `❌ 롤백 실패: ${res.error || '지정한 체크포인트를 찾을 수 없습니다.'}`,
+        output: `❌ Rollback failed: ${res.error || 'Specified checkpoint not found.'}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     const cp = res.checkpoint;
-    // 세션 히스토리 롤백 (해당 턴 이후의 대화 기록 정리)
+    // Rollback session history (prune conversation entries after the target turn)
     if (Array.isArray(session.history)) {
       session.history = session.history.filter((h: any) => (h.turn ?? 0) <= cp.turnIndex);
       session.history.push({
         turn: cp.turnIndex + 1,
         input: `[SYSTEM: User executed /rewind to turn #${cp.turnIndex}]`,
-        output: `<agent_response><final_response>파일시스템과 대화 히스토리가 Turn #${cp.turnIndex} 시점으로 안전하게 롤백되었습니다. (${cp.description})</final_response></agent_response>`,
+        output: `<agent_response><final_response>Filesystem and conversation history safely rolled back to Turn #${cp.turnIndex}. (${cp.description})</final_response></agent_response>`,
         timestamp: new Date().toISOString(),
       });
     }
 
     return {
-      output: `✅ [Rewind Complete] 파일시스템 및 대화 세션이 Turn #${cp.turnIndex} 시점으로 복원되었습니다.\n• Commit: ${cp.commitHash.substring(0, 7)}\n• Description: ${cp.description}\n• Timestamp: ${cp.timestamp}`,
+      output: `✅ [Rewind Complete] Filesystem and session restored to Turn #${cp.turnIndex}.\n• Commit: ${cp.commitHash.substring(0, 7)}\n• Description: ${cp.description}\n• Timestamp: ${cp.timestamp}`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -273,7 +273,7 @@ export const rewindHandler: SlashCommandHandler = {
 
 export const sessionHandler: SlashCommandHandler = {
   name: 'session',
-  description: '세션 관리 및 전환 (/session [list|<sessionId>|delete <id>])',
+  description: 'Manage and switch sessions (/session [list|<sessionId>|delete <id>])',
   category: 'session',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const action = args[0];
@@ -282,24 +282,24 @@ export const sessionHandler: SlashCommandHandler = {
       const sessions = stateManager.viewSessions();
       if (sessions.length > 0) {
         return {
-          output: `=== 📁 세션 목록 (Available Sessions: ${sessions.length}) ===\n` +
+          output: `=== 📁 Available Sessions (${sessions.length}) ===\n` +
             sessions.map((s: string) => `• ${s}`).join('\n') +
-            `\n\n👉 세션 전환: /session <id>\n👉 세션 삭제: /session delete <id>`,
+            `\n\n👉 Switch session: /session <id>\n👉 Delete session: /session delete <id>`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      return { output: '등록된 세션이 없습니다 (No sessions found).', stats: { apiCalls: 0, tokens: 0 } };
+      return { output: 'No sessions found.', stats: { apiCalls: 0, tokens: 0 } };
     }
 
     if (action === 'delete') {
       const id = args[1];
       if (!id) {
-        return { output: '사용법: /session delete <id>', stats: { apiCalls: 0, tokens: 0 } };
+        return { output: 'Usage: /session delete <id>', stats: { apiCalls: 0, tokens: 0 } };
       }
       if (stateManager.deleteSession(id)) {
-        return { output: `✨ 세션이 삭제되었습니다: ${id}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `✨ Session deleted: ${id}`, stats: { apiCalls: 0, tokens: 0 } };
       } else {
-        return { output: `❌ 세션을 찾을 수 없습니다: ${id}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: `❌ Session not found: ${id}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -314,12 +314,12 @@ export const sessionHandler: SlashCommandHandler = {
         Object.assign(ctx.session, loaded);
       }
       return {
-        output: `🔄 세션이 '${id}'(으)로 전환되었습니다.`,
+        output: `🔄 Switched to session '${id}'.`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     } catch (err: any) {
       return {
-        output: `❌ 세션 전환 실패: ${err.message}`,
+        output: `❌ Failed to switch session: ${err.message}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

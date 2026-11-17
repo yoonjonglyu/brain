@@ -184,7 +184,7 @@ export class PlanCoordinator {
       verificationReport = `\n\n🛡️ [3-Stage Pipeline] Plan(${plannerModel}) ➡️ Work(${workerModel}) ➡️ Verify(${verifierModel || 'PASS'})`;
     }
 
-    // 작업 완료 후 정적 플랜 파일 자동 정리 (또는 아카이브 보존)
+    // Auto-clean static plan file after task completion (or archive it)
     artifactManager.cleanupPlan(session.sessionId, false);
 
     const finalOutput = (stepResult?.output || planOutput) + verificationReport;

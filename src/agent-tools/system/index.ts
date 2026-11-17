@@ -29,7 +29,7 @@ export function runPowershell(script: string, options: any = {}): string {
 }
 
 /**
- * 1. 시스템 및 런타임 환경 진단
+ * 1. System and runtime environment diagnostics
  */
 export async function getDiagnosticsAsync(): Promise<any> {
   logger.info('[SystemSkill] Gathering system diagnostics...');
@@ -76,7 +76,7 @@ export async function getDiagnosticsAsync(): Promise<any> {
 }
 
 /**
- * 2. 특정 TCP 포트 사용 여부 진단
+ * 2. Check whether a specific TCP port is in use
  */
 export async function checkPortAsync(port: number | string): Promise<any> {
   const portNum = Number(port);
@@ -119,7 +119,7 @@ export async function checkPortAsync(port: number | string): Promise<any> {
 }
 
 /**
- * 3. package.json 의존성 무결성 진단
+ * 3. Check package.json dependency integrity
  */
 export async function checkDependenciesAsync(): Promise<any> {
   logger.info('[SystemSkill] Checking package.json dependencies...');
@@ -157,7 +157,7 @@ export async function checkDependenciesAsync(): Promise<any> {
 }
 
 /**
- * 4. 화면 캡처 (Screen Capture / Desktop Screenshot)
+ * 4. Screen Capture / Desktop Screenshot
  */
 export async function captureScreenAsync(targetPath?: string): Promise<any> {
   let dest = typeof targetPath === 'string' && targetPath.trim() ? targetPath.trim() : null;
@@ -247,7 +247,7 @@ Add-Type -TypeDefinition $csharp -ReferencedAssemblies System.Drawing
     try {
       execSync(`import -window root "${dest}"`);
     } catch (_) {
-      // Headless Linux / CI 환경용 더미 1x1 투명 PNG 폴백
+      // Dummy 1x1 transparent PNG fallback for headless Linux / CI environments
       const dummyPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
       fs.writeFileSync(dest, Buffer.from(dummyPngBase64, 'base64'));
     }
@@ -262,7 +262,7 @@ Add-Type -TypeDefinition $csharp -ReferencedAssemblies System.Drawing
 }
 
 /**
- * 5. 마우스 커서 이동 (Mouse Move)
+ * 5. Mouse Move
  */
 export async function mouseMoveAsync(x: number | string, y: number | string): Promise<any> {
   const targetX = Math.round(Number(x) || 0);
@@ -279,7 +279,7 @@ Add-Type -AssemblyName System.Drawing
 }
 
 /**
- * 6. 마우스 클릭 (Mouse Click: left / right / double)
+ * 6. Mouse Click (left / right / double)
  */
 export async function mouseClickAsync(
   x: number | string,
@@ -335,7 +335,7 @@ Add-Type -TypeDefinition $csharp
 }
 
 /**
- * 7. 텍스트 입력 (Type Keys)
+ * 7. Type Keys
  */
 export async function typeKeysAsync(text: string): Promise<any> {
   const str = String(text ?? '');
@@ -362,7 +362,7 @@ Add-Type -AssemblyName System.Windows.Forms
 }
 
 /**
- * 8. 단축키 전송 (Send Hotkey: e.g., "^c", "^v", "%{F4}", "{ENTER}")
+ * 8. Send Hotkey (e.g., "^c", "^v", "%{F4}", "{ENTER}")
  */
 export async function sendHotkeyAsync(hotkey: string): Promise<any> {
   const key = String(hotkey || '').trim();
@@ -377,7 +377,7 @@ Add-Type -AssemblyName System.Windows.Forms
 }
 
 /**
- * 9. 현재 포커스된 활성 창 정보 조회 (Active Window)
+ * 9. Inspect currently focused Active Window
  */
 export async function getActiveWindowAsync(): Promise<any> {
   if (process.platform === 'win32') {
@@ -433,7 +433,7 @@ Add-Type -TypeDefinition $csharp
 }
 
 /**
- * 10. 실행 중인 프로세스 목록 조회
+ * 10. List running processes
  */
 export async function listProcessesAsync(filter: string = ''): Promise<any> {
   const query = String(filter || '').trim().toLowerCase();
@@ -471,13 +471,13 @@ Get-Process | Select-Object -Property Id, ProcessName, @{Name="MemoryMB"; Expres
 }
 
 /**
- * 11. 프로세스 강제 종료 (Kill Process)
+ * 11. Kill Process
  */
 export async function killProcessAsync(pidOrName: string | number): Promise<any> {
   const target = String(pidOrName).trim();
   if (!target) throw new Error('pidOrName is required');
 
-  // 보안: 셸 메타문자 및 명령어 인젝션 차단 (알파벳, 숫자, _, -, . 만 허용)
+  // Security: block shell metacharacters and command injection (allow only alphanumeric, _, -, .)
   if (!/^[a-zA-Z0-9_.\-]+$/.test(target)) {
     throw new Error(`Security Violation: Invalid process name or PID [${target}]. Metacharacters are prohibited.`);
   }
@@ -503,7 +503,7 @@ export async function killProcessAsync(pidOrName: string | number): Promise<any>
 let memoryClipboard = '';
 
 /**
- * 12. 클립보드 읽기 (Get Clipboard)
+ * 12. Get Clipboard
  */
 export async function getClipboardAsync(): Promise<any> {
   let content = '';
@@ -520,7 +520,7 @@ export async function getClipboardAsync(): Promise<any> {
 }
 
 /**
- * 13. 클립보드 쓰기 (Set Clipboard)
+ * 13. Set Clipboard
  */
 export async function setClipboardAsync(text: string): Promise<any> {
   const content = String(text ?? '');
@@ -535,21 +535,21 @@ export async function setClipboardAsync(text: string): Promise<any> {
 }
 
 /**
- * 14. 애플리케이션 또는 URL 열기 (Open App / URL)
+ * 14. Open App / URL
  */
 export async function openAppAsync(target: string): Promise<any> {
   const item = String(target || '').trim();
   if (!item) throw new Error('Target is required');
 
-  // 보안: 셸 메타문자(파이프, 앰퍼샌드, 세미콜론, 백틱, 따옴표 등) 차단
+  // Security: block shell metacharacters (pipe, ampersand, semicolon, backtick, quotes, etc.)
   if (/[\r\n&|;`$<>^"]/.test(item)) {
     throw new Error(`Security Violation: Unsafe target string in openAppAsync: [${item}] contains shell metacharacters.`);
   }
 
-  // URL 여부 확인
+  // Check if URL
   const isHttpUrl = /^https?:\/\//i.test(item);
   if (!isHttpUrl) {
-    // 로컬 경로인 경우 PathGuard를 통한 시스템 디렉토리 및 민감 파일 접근 검증
+    // For local paths, verify access to system directories and sensitive files via PathGuard
     pathGuard.assertPathSafe(item);
   }
 
@@ -565,7 +565,7 @@ export async function openAppAsync(target: string): Promise<any> {
 }
 
 /**
- * 15. 데이터 디렉토리 및 로그 용량 통계 조회
+ * 15. Get data directory and log storage statistics
  */
 export async function getStorageUsageAsync(): Promise<any> {
   const stats = dataManager.getStorageStats();
@@ -578,7 +578,7 @@ export async function getStorageUsageAsync(): Promise<any> {
 }
 
 /**
- * 16. 시스템 및 에러 로그 검색
+ * 16. Search system and error logs
  */
 export async function queryLogsAsync(level: string = 'error', limit: number = 20, sinceMinutes: number = 60): Promise<any> {
   const logs = dataManager.queryLogs({
@@ -594,7 +594,7 @@ export async function queryLogsAsync(level: string = 'error', limit: number = 20
 }
 
 /**
- * 17. 보존 기한이 지난 오래된 로그 및 세션 파일 정리
+ * 17. Clean up old log and session files past retention period
  */
 export async function cleanupLogsAsync(maxDays: number = 7): Promise<any> {
   const logClean = dataManager.cleanOldLogs(maxDays);

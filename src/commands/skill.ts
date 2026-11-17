@@ -10,7 +10,7 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 export const skillsHandler: SlashCommandHandler = {
   name: 'skills',
   aliases: ['skill-install', 'skill-uninstall'],
-  description: '표준 스킬 생태계 조회 및 원격 스킬 다운로드/설치/삭제 (/skills [install|uninstall])',
+  description: 'Explore standard skill ecosystem and install/uninstall remote skills (/skills [install|uninstall])',
   category: 'tools',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const rawCmd = (ctx.rawInput.trim().split(/\s+/)[0] || '').toLowerCase();
@@ -27,15 +27,15 @@ export const skillsHandler: SlashCommandHandler = {
 
       if (!source) {
         return {
-          output: `=== 📥 Brain 표준 스킬 다운로드 및 설치 안내 ===\n` +
-            `사용법: /skills install <URL또는경로> [options]\n` +
-            `       /skill-install <URL또는경로> [-g|--global]\n\n` +
-            `옵션:\n` +
-            `  -g, --global   사용자 홈 디렉터리(~/.brain/skills/)에 글로벌 설치 (기본값)\n` +
-            `  -p, --project  프로젝트 내장 디렉터리(skills/)에 설치\n` +
-            `  -l, --local    현재 전역 런타임 스코프(~/.brain/skills/)에 설치\n` +
-            `  --name <이름>  스킬 이름 강제 지정\n\n` +
-            `예시:\n` +
+          output: `=== 📥 Brain Standard Skill Download & Installation Guide ===\n` +
+            `Usage: /skills install <URL or path> [options]\n` +
+            `       /skill-install <URL or path> [-g|--global]\n\n` +
+            `Options:\n` +
+            `  -g, --global   Install globally to user home directory (~/.brain/skills/) (default)\n` +
+            `  -p, --project  Install to project built-in directory (skills/)\n` +
+            `  -l, --local    Install to current global runtime scope (~/.brain/skills/)\n` +
+            `  --name <name>  Override skill name\n\n` +
+            `Examples:\n` +
             `  /skills install https://raw.githubusercontent.com/owner/repo/main/skills/docker/SKILL.md\n` +
             `  /skill-install https://github.com/owner/repo/blob/main/skills/docker/SKILL.md -g`,
           stats: { apiCalls: 0, tokens: 0 },
@@ -52,9 +52,9 @@ export const skillsHandler: SlashCommandHandler = {
 
       try {
         const res = await skillInstaller.install(source, { scope: scope as any, name: customName });
-        const tools = res.metadata?.tools && res.metadata.tools.length > 0 ? `\n• 필요 도구: [${res.metadata.tools.join(', ')}]` : '';
+        const tools = res.metadata?.tools && res.metadata.tools.length > 0 ? `\n• Required Tools: [${res.metadata.tools.join(', ')}]` : '';
         return {
-          output: `🎉 [스킬 설치 완료 / Skill Installed] Skill '${res.skillName}' installed successfully!\n` +
+          output: `🎉 [Skill Installed] Skill '${res.skillName}' installed successfully!\n` +
             `• Version: ${res.metadata.version || '1.0.0'}\n` +
             `• Description: ${res.metadata.description || 'None'}${tools}\n` +
             `• File Path: ${res.filePath}\n` +
@@ -83,7 +83,7 @@ export const skillsHandler: SlashCommandHandler = {
       const res = skillInstaller.uninstall(targetName, { scope: 'all' });
       if (res.success) {
         return {
-          output: `🗑️ [스킬 삭제 완료 / Skill Removed] Skill '${targetName}' safely uninstalled.\n• Removed from: ${res.removed.join(', ')}`,
+          output: `🗑️ [Skill Removed] Skill '${targetName}' safely uninstalled.\n• Removed from: ${res.removed.join(', ')}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } else {
@@ -96,7 +96,7 @@ export const skillsHandler: SlashCommandHandler = {
 
     const standardSkills = skillLoader.listSkills();
     const standardSkillList = standardSkills.map((s: any) => {
-      const tools = s.tools?.length > 0 ? ` [필요 도구: ${s.tools.join(', ')}]` : '';
+      const tools = s.tools?.length > 0 ? ` [Required Tools: ${s.tools.join(', ')}]` : '';
       return `  • 📦 ${s.name} (v${s.version}): ${s.description}${tools}`;
     }).join('\n');
 
@@ -106,20 +106,20 @@ export const skillsHandler: SlashCommandHandler = {
       const isActive = activeSkills.includes(s.name);
       const marker = isActive ? '🟢' : '⚪';
       const funcs = (s.functions || []).map((f: any) => f.name).join(', ');
-      return `  ${marker} ${s.name}: ${s.description}\n     └ 함수: [${funcs}]`;
+      return `  ${marker} ${s.name}: ${s.description}\n     └ Functions: [${funcs}]`;
     }).join('\n');
 
     return {
-      output: `=== 📦 Brain 표준 Skill 생태계 (Antigravity & Claude Code 호환) ===\n` +
-        `표준 스킬 디렉터리: skills/<name>/SKILL.md\n\n` +
+      output: `=== 📦 Brain Standard Skill Ecosystem (Antigravity & Claude Code Compatible) ===\n` +
+        `Standard skill directory: skills/<name>/SKILL.md\n\n` +
         `${standardSkillList}\n\n` +
-        `=== 🛠️ Core Atomic Tools (원자적 손발 도구) ===\n` +
-        `활성 프로파일 [${session.profile?.profileId || 'developer'}] 바인딩 도구: [${activeSkills.join(', ')}]\n\n` +
+        `=== 🛠️ Core Atomic Tools ===\n` +
+        `Active profile [${session.profile?.profileId || 'developer'}] bound tools: [${activeSkills.join(', ')}]\n\n` +
         `${toolList}\n\n` +
-        `💡 팁:\n` +
-        `  • 스킬 다운로드/설치: /skills install <url> (예: /skill-install <url> [-g])\n` +
-        `  • 스킬 삭제: /skills uninstall <이름>\n` +
-        `  • 자연어로 요청하거나 [skill:이름] 태그로 원하는 스킬을 즉시 Zero-Turn 가동할 수 있습니다.`,
+        `💡 Tips:\n` +
+        `  • Download/install skill: /skills install <url> (e.g., /skill-install <url> [-g])\n` +
+        `  • Uninstall skill: /skills uninstall <name>\n` +
+        `  • Invoke any skill via natural language or the [skill:name] tag with Zero-Turn activation.`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

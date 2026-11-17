@@ -1,5 +1,5 @@
 // core/orchestrator.ts
-// Brain Agent Profile Orchestrator — 프로파일 로드, 바인딩 및 런타임 동적 전환 관리
+// Brain Agent Profile Orchestrator — Manages profile loading, binding, and dynamic runtime switching
 
 import fs from 'fs';
 import path from 'path';
@@ -101,7 +101,7 @@ export class ProfileOrchestrator {
   }
 
   /**
-   * 세션에 에이전트 프로파일을 바인딩합니다.
+   * Binds an agent profile to the session.
    */
   bindProfile(session: Session, profileId: string): Session {
     const lower = profileId ? profileId.toLowerCase() : '';
@@ -141,7 +141,7 @@ export class ProfileOrchestrator {
     session.context.standardSkills = profile.standardSkills || [];
     session.context.guards = profile.guards || ['agent'];
 
-    // 런타임 제약조건 설정
+    // Set runtime constraints
     session.context.runtime = {
       maxIterations: profile.runtime?.maxIterations || profile.maxIterations || 20,
       streamEnabled: profile.runtime?.streamEnabled ?? profile.streamEnabled ?? true,
@@ -153,7 +153,7 @@ export class ProfileOrchestrator {
   }
 
   /**
-   * 세션 프로파일 정의(tools, skills, standardSkills 등)를 최신 구성과 동기화
+   * Synchronize session profile definitions (tools, skills, standardSkills, etc.) with the latest configuration
    */
   syncSessionProfile(session: Session): Session {
     if (!session || !session.profile?.profileId) return session;
@@ -180,7 +180,7 @@ export class ProfileOrchestrator {
   }
 
   /**
-   * 런타임 프로파일 동적 전환 (맥락 보존)
+   * Dynamically switch runtime profile (preserving context)
    */
   switchProfile(session: Session, newProfileId: string): Session {
     const oldProfileId = session.profile?.profileId;
@@ -201,7 +201,7 @@ export class ProfileOrchestrator {
       sessAny.profileContexts = {};
     }
 
-    // 1. 이전 활성 프로파일의 히스토리 및 컨텍스트 레이어/캐시를 독립 저장소에 보존
+    // 1. Preserve the previous active profile's history and context layer/cache in isolated storage
     if (oldProfileId) {
       if (Array.isArray(session.history) && session.history.length > 0) {
         session.profileHistories[oldProfileId] = [...session.history];
@@ -213,10 +213,10 @@ export class ProfileOrchestrator {
       };
     }
 
-    // 2. 신규 프로파일 바인딩
+    // 2. Bind new profile
     this.bindProfile(session, newProfileId);
 
-    // 3. 새 프로파일의 컨텍스트 레이어/캐시 복원 또는 초기화 (타 프로파일 요약/자산 누수 차단)
+    // 3. Restore or initialize context layer/cache for the new profile (prevent summary/asset leakage across profiles)
     const savedProfileCtx = sessAny.profileContexts[newProfileId];
     if (savedProfileCtx && savedProfileCtx.layer) {
       session.context.layer = JSON.parse(JSON.stringify(savedProfileCtx.layer));
@@ -228,14 +228,14 @@ export class ProfileOrchestrator {
       session.context.taskContext = { taskGoal: '', discoveredAssets: [], processedAssets: [], findings: {} };
     }
 
-    // 4. 새 프로파일의 이전 히스토리 복원 여부 판별
+    // 4. Determine whether to restore previous history for the new profile
     const boundProfile = this.getProfile(newProfileId);
     const existingHistory = session.profileHistories[newProfileId];
 
     if (Array.isArray(existingHistory) && existingHistory.length > 0) {
-      // 이미 해당 프로파일과 대화/스토리를 진행했던 경우: 이전 히스토리 복원 & 리줌 마커 삽입
+      // If conversation/story was already in progress with this profile: restore previous history & insert resume marker
       session.history = [...existingHistory];
-      const resumeMsg = `*(프로파일이 '${newProfileId}'(으)로 전환되었습니다. 이전 진행 상황에서 이어서 대화합니다.)*`;
+      const resumeMsg = `*(Switched profile to '${newProfileId}'. Continuing from where you left off.)*`;
       session.history.push({
         turn: session.history.length + 1,
         input: `[SYSTEM: Profile switched back to '${newProfileId}']`,
@@ -243,12 +243,12 @@ export class ProfileOrchestrator {
         timestamp: new Date().toISOString(),
       });
     } else {
-      // 해당 프로파일과의 첫 대화인 경우: 초기 소개/인사말 삽입
+      // First conversation with this profile: insert initial introduction/greeting
       session.history = [];
       const greeting = boundProfile?.character?.greeting;
       const switchMsg = greeting
-        ? `${greeting}\n\n*(프로파일이 '${newProfileId}'(으)로 전환되었습니다.)*`
-        : `프로파일이 '${newProfileId}'(으)로 전환되었습니다.`;
+        ? `${greeting}\n\n*(Switched profile to '${newProfileId}'.)*`
+        : `Switched profile to '${newProfileId}'.`;
 
       session.history.push({
         turn: 1,

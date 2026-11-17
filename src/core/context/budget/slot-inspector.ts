@@ -39,7 +39,7 @@ export class SlotInspector {
   }): number {
     const { modelSettings, options = {}, flags = {}, tierSoftBudgets } = params;
 
-    // 1. 사용자 명시적 플래그 오버라이드 ([budget:5000], --soft-budget 5000 등)
+    // 1. User explicit flag override ([budget:5000], --soft-budget 5000, etc.)
     const flagBudget = flags.budget || flags['soft-budget'] || flags.softbudget;
     if (typeof flagBudget === 'number' && flagBudget > 0) {
       return flagBudget;
@@ -48,17 +48,17 @@ export class SlotInspector {
       return Number(flagBudget);
     }
 
-    // 2. 호출 옵션의 명시적 softBudget
+    // 2. Explicit softBudget from call options
     if (typeof options.softBudget === 'number' && options.softBudget > 0) {
       return options.softBudget;
     }
 
-    // 3. 모델 설정 자체에 정의된 softBudget 속성 존중
+    // 3. Respect softBudget property defined in model settings itself
     if (typeof modelSettings?.softBudget === 'number' && modelSettings.softBudget > 0) {
       return modelSettings.softBudget;
     }
 
-    // 4. 모델 역량/제약(Capabilities: compact vs standard/flagship) 및 TPM 한도 반영
+    // 4. Reflect model capabilities/constraints (compact vs standard/flagship) and TPM limits
     const tpmLimit = Number(modelSettings?.capabilities?.tpmLimit ?? modelSettings?.tpmLimit ?? 0);
     if (Number.isFinite(tpmLimit) && tpmLimit > 0 && tpmLimit <= 32000) {
       return Math.min(tierSoftBudgets.tier2, Math.floor(tpmLimit * 0.4));
@@ -73,7 +73,7 @@ export class SlotInspector {
       return tierSoftBudgets.local;
     }
 
-    // 5. 모델 티어 / capacityClass
+    // 5. Model tier / capacityClass
     const tier = modelSettings?.tier;
     if (tier === 1) return tierSoftBudgets.tier1;
     if (tier === 2) return tierSoftBudgets.tier2;
@@ -100,7 +100,7 @@ export class SlotInspector {
   ): BudgetSlotsResult {
     const totalBudget = Math.floor(config.defaultContextWindow * config.hardwareBudgetRatio);
 
-    // 슬롯별 사용량 실측
+    // Measure actual token usage per slot
     const staticUsed = this._estimator.estimateTokens(promptParts.system || '');
     const anchorUsed = this._estimator.estimateTokens(session.context?.layer?.task_anchor || '');
     const memoryUsed = this._estimator.estimateTokens(session.context?.layer?.working_memory || '');

@@ -1,6 +1,6 @@
 // core/artifact-manager.ts
 // Antigravity & Claude Code Style File-Based Transient Artifacts & Scratchpad Engine
-// 메모리 컨텍스트 팽창을 방지하고 정적 파일 생성 -> 실시간 갱신 -> 작업 완료 후 자동 삭제/정리
+// Prevents memory context bloat via static file creation -> real-time updates -> automatic deletion/cleanup on completion
 
 import fs from 'fs';
 import path from 'path';
@@ -38,7 +38,7 @@ export class ArtifactManager {
     }
   }
 
-  // ── 1. Plan Management (정적 마크다운 파일 플랜) ──────────────────────────
+  // ── 1. Plan Management (Static Markdown File Plans) ──────────────────────────
 
   private _escapeRegExp(str: string): string {
     return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -50,7 +50,7 @@ export class ArtifactManager {
   }
 
   /**
-   * 플랜 마크다운 파일 생성
+   * Create plan markdown file
    */
   createPlanFile(sessionId: string, goal: string, steps: PlanStepItem[] = []): string {
     this.ensureDirs();
@@ -80,7 +80,7 @@ export class ArtifactManager {
   }
 
   /**
-   * 플랜 스텝의 상태를 완료([x])로 실시간 마킹
+   * Mark plan step status as completed ([x]) in real time
    */
   updatePlanStep(sessionId: string, stepId: string, done: boolean = true, resultSummary: string = ''): boolean {
     const fullPath = this._getPlanFilePath(sessionId);
@@ -109,7 +109,7 @@ export class ArtifactManager {
   }
 
   /**
-   * 플랜 파일 읽기
+   * Read plan file
    */
   readPlanFile(sessionId: string): string | null {
     const fullPath = this._getPlanFilePath(sessionId);
@@ -120,7 +120,7 @@ export class ArtifactManager {
   }
 
   /**
-   * 작업 완료 시 플랜 파일 자동 삭제 (또는 아카이브)
+   * Auto-delete (or archive) plan file upon task completion
    */
   cleanupPlan(sessionId: string, archive: boolean = false): boolean {
     const fullPath = this._getPlanFilePath(sessionId);
@@ -146,10 +146,10 @@ export class ArtifactManager {
     }
   }
 
-  // ── 2. Scratchpad Management (임시 스크립트 및 일회성 데이터) ─────────────
+  // ── 2. Scratchpad Management (Temporary Scripts & Ephemeral Data) ─────────────
 
   /**
-   * 임시 스크래치 파일 생성
+   * Create temporary scratch file
    */
   createScratchFile(filename: string, content: string): string {
     this.ensureDirs();
@@ -161,7 +161,7 @@ export class ArtifactManager {
   }
 
   /**
-   * 임시 스크래치 파일 읽기
+   * Read temporary scratch file
    */
   readScratchFile(filename: string): string | null {
     const safeName = path.basename(filename);
@@ -173,7 +173,7 @@ export class ArtifactManager {
   }
 
   /**
-   * 임시 스크래치 파일 삭제
+   * Delete temporary scratch file
    */
   cleanupScratchFile(filename: string): boolean {
     const safeName = path.basename(filename);
@@ -191,7 +191,7 @@ export class ArtifactManager {
   }
 
   /**
-   * 모든 스크래치 파일 일괄 정리
+   * Clean up all scratch files at once
    */
   cleanupAllScratch(): boolean {
     this.ensureDirs();
@@ -212,7 +212,7 @@ export class ArtifactManager {
   }
 
   /**
-   * 프롬프트에 주입할 플랜 포인터 XML (수천 자 대신 1줄 포인터)
+   * Plan pointer XML for prompt injection (1-line pointer instead of thousands of characters)
    */
   buildPlanPointerXml(sessionId: string): string {
     const filename = `plan_${sessionId || 'current'}.md`;
@@ -220,7 +220,7 @@ export class ArtifactManager {
     if (!fs.existsSync(fullPath)) return '';
 
     const content = fs.readFileSync(fullPath, 'utf8');
-    // 진행 중인 다음 스텝 한 줄 추출
+    // Extract a single line for the next pending step
     const nextStepMatch = content.match(/- \[ \] \*\*Step (\d+)\*\*: ([^\n]+)/);
     const statusSummary = nextStepMatch ? `Next: Step ${nextStepMatch[1]} (${nextStepMatch[2].substring(0, 50)})` : 'All steps completed';
 

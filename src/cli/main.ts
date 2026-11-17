@@ -1,6 +1,6 @@
 // src/main.ts
-// Brain Harness CLI — 메인 루프
-// runner.run()은 { output, stats } 를 반환합니다 (result 중첩 제거됨).
+// Brain Harness CLI — Main Loop
+// runner.run() returns { output, stats } (result nesting removed).
 
 import path from 'path';
 import { pathToFileURL } from 'url';
@@ -67,13 +67,13 @@ export const command = async (input: string, context: CliContext): Promise<strin
 };
 
 export const main = async (): Promise<void> => {
-  // 1. 최초 구동 시 ~/.brain 환경 및 설정 파일 자동 초기화 (Hermes Onboarding Pattern)
+  // 1. Auto-initialize ~/.brain environment and config files on first run (Hermes Onboarding Pattern)
   ensureBrainHomeInitialized();
 
-  // 터미널 원샷(One-shot) 서브커맨드 처리 (예: brain model list, brain config list, brain help 등)
+  // Handle terminal one-shot subcommands (e.g., brain model list, brain config list, brain help)
   const args = process.argv.slice(2);
 
-  // Hermes/Claude Code 스타일: -C / --workspace 플래그 지원 (작업 디렉터리 동적 바인딩)
+  // Hermes/Claude Code style: Support -C / --workspace flag (dynamic workspace root binding)
   for (let i = 0; i < args.length; i++) {
     if ((args[i] === '-C' || args[i] === '--workspace' || args[i] === '-w') && args[i + 1]) {
       const targetWorkspace = args[i + 1];
@@ -95,35 +95,7 @@ export const main = async (): Promise<void> => {
 
     // Help flag
     if (subCmd === '-h' || subCmd === '--help' || subCmd === 'help') {
-      const isKo = (process.env.BRAIN_LOCALE || process.env.LANG || '').toLowerCase().startsWith('ko');
-      if (isKo) {
-        console.log(`
-🧠 Brain Agent CLI v${PACKAGE_VERSION} — Autonomous AI Agent Harness
-
-Usage:
-  brain                        대화형 REPL 대화 세션 시작
-  brain "<prompt>"             단일 명령 자율 실행 (One-shot Execution)
-  brain -p "<prompt>"          단일 프롬프트 명시적 실행
-  brain -C <dir>               특정 작업 디렉터리(Workspace) 바인딩
-
-Management & Services:
-  brain init                   대화형 .env 환경변수 및 API 키 온보딩 마법사
-  brain env [list|set|unset]   .env 환경변수 조회 및 즉시 설정/삭제
-  brain setup                  대화형 설정 메뉴 (모델/API키/파이프라인)
-  brain doctor                 시스템 및 API 키 환경 진단
-  brain serve [port]           웹 대시보드 서버 실행 (기본: 3199)
-  brain gateway <cmd>          메시징 게이트웨이 제어 (setup|start|stop|status|restart)
-
-Subcommands:
-  brain model [list|add|use]   모델 관리 및 전환
-  brain profile [list|<name>]  에이전트 모드/프로파일 전환 (developer, architect, elena 등)
-  brain status                 현재 세션 및 파이프라인 상태 확인
-  brain tasks                  24/7 백그라운드 태스크 목록
-  brain cron [list|add|pause]  정기 크론 작업 관리
-  brain memory                 장기 기억 목록 및 관리
-`);
-      } else {
-        console.log(`
+      console.log(`
 🧠 Brain Agent CLI v${PACKAGE_VERSION} — Autonomous AI Agent Harness
 
 Usage:
@@ -148,11 +120,10 @@ Subcommands:
   brain cron [list|add|pause]  Scheduled cronjob management
   brain memory                 Long-term memory management
 `);
-      }
       process.exit(0);
     }
 
-    // 0. brain init / brain env wizard / brain setup wizard (대화형 .env 온보딩 마법사)
+    // 0. brain init / brain env wizard / brain setup wizard (Interactive .env onboarding wizard)
     if (
       subCmd === 'init' ||
       (subCmd === 'env' && args[1]?.toLowerCase() === 'wizard') ||
@@ -163,7 +134,7 @@ Subcommands:
       process.exit(0);
     }
 
-    // 0-b. brain setup gateway (Hermes 스타일 게이트웨이 설정 마법사)
+    // 0-b. brain setup gateway (Hermes-style gateway setup wizard)
     if (subCmd === 'setup' && (args[1]?.toLowerCase() === 'gateway' || args[1]?.toLowerCase() === 'gw')) {
       const { runInteractiveGatewayWizard } = await import('./gateway-wizard.js');
       await runInteractiveGatewayWizard();
@@ -264,7 +235,7 @@ Subcommands:
       }
     }
 
-    // 4. 슬래시 명령어에 매핑되는 원샷 CLI (model, config, status, tasks, profile 등)
+    // 4. One-shot CLI mapped to slash commands (model, config, status, tasks, profile, etc.)
     const session = await runner.initialize();
     const slashInput = subCmd.startsWith('/') ? args.join(' ') : `/${args.join(' ')}`;
     const result = await runner.handleSlashCommand(session, slashInput);
@@ -274,7 +245,7 @@ Subcommands:
     }
   }
 
-  // 상태를 ref 객체로 묶어 command() 핸들러가 변경할 수 있도록 합니다.
+  // Wrap state in a ref object so the command() handler can mutate it.
   const ctx: CliContext = {
     currentSessionId: 'default-session',
     session: null,
@@ -300,12 +271,7 @@ Subcommands:
   // Check if API key is present; if not, show friendly setup tip
   const hasApiKey = config.getEnvStatus(true).hasAnyApiKey;
   if (!hasApiKey) {
-    const isKo = (process.env.BRAIN_LOCALE || process.env.LANG || '').toLowerCase().startsWith('ko');
-    if (isKo) {
-      console.log('\x1b[33m💡 Tip: 등록된 API 키가 없습니다. "/env", "/env wizard", 또는 "brain init"을 입력하여 .env 환경을 간편하게 설정하세요.\x1b[0m\n');
-    } else {
-      console.log('\x1b[33m💡 Tip: No AI API keys configured. Type "/env", "/env wizard", or "brain init" to configure your .env environment.\x1b[0m\n');
-    }
+    console.log('\x1b[33m💡 Tip: No AI API keys configured. Type "/env", "/env wizard", or "brain init" to configure your .env environment.\x1b[0m\n');
   }
 
   rl.prompt();
@@ -341,7 +307,7 @@ Subcommands:
     } else {
       ui.startSpinner('Reasoning & processing...');
 
-      // 슬라이딩 윈도우 히스토리 (프로파일 설정에 따라 최대 윈도우 추출)
+      // Sliding window history (extract max window according to profile settings)
       const WINDOW_SIZE = resolveHistoryLimit(ctx.session?.profile);
 
       const prevHistory = (ctx.session?.history || [])

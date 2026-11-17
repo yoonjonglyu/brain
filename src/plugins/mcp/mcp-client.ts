@@ -77,7 +77,7 @@ export class McpClientManager {
   ): Promise<McpToolSchema[]> {
     if (cfg.enabled === false) return [];
 
-    // 기존 연결 정리
+    // Clean up existing connection
     await this.disconnectServer(name);
 
     const transport = customTransport || this.createTransport(cfg);

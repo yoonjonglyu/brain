@@ -1,5 +1,5 @@
 // src/models/presets.ts
-// 모델 프리셋, 파이프라인 프리셋 및 별칭 매핑 테이블
+// Model presets, pipeline presets, and alias mapping tables
 
 export interface ModelPreset {
   id: string;
@@ -39,8 +39,8 @@ export interface PipelinePreset {
 export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
   {
     id: 'gemma-4-26b',
-    name: 'Google Gemma 4 26B MoE (기본 추천)',
-    desc: '초경량·초저비용 테스트 최적화 (토큰 절약 기본 모델)',
+    name: 'Google Gemma 4 26B MoE (Recommended)',
+    desc: 'Ultra-lightweight, ultra-low-cost test-optimized (token-saving default model)',
     endpoint: 'google',
     modelName: 'gemma-4-26b-a4b-it',
     tier: 2,
@@ -59,7 +59,7 @@ export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
   {
     id: 'gemma-4-31b',
     name: 'Google Gemma 4 31B Dense',
-    desc: '최상위 오픈 가중치, 심층 설계/코딩/검증 플래그십 (Google AI Studio)',
+    desc: 'Top open-weight flagship for deep design, coding, and verification (Google AI Studio)',
     endpoint: 'google',
     modelName: 'gemma-4-31b-it',
     tier: 1,
@@ -77,8 +77,8 @@ export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
   },
   {
     id: 'gemini-4-argon',
-    name: 'Google Gemini 4 Argon (Antigravity 플래그십)',
-    desc: '구글 안티그래비티 공식 초고지능 자율 코딩·복합 추론 모델 (Google AI Studio)',
+    name: 'Google Gemini 4 Argon (Antigravity Flagship)',
+    desc: 'Google Antigravity official ultra-high-intelligence autonomous coding & complex reasoning model (Google AI Studio)',
     endpoint: 'google',
     modelName: 'gemini-4-argon',
     tier: 1,
@@ -90,7 +90,7 @@ export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
   {
     id: 'gemini-3.8-flash',
     name: 'Google Gemini 3.8 Flash',
-    desc: '초고속 반응, 100만 토큰, 자율 에이전트 플래그십',
+    desc: 'Ultra-fast response, 1M tokens, autonomous agent flagship',
     endpoint: 'google',
     modelName: 'gemini-3.8-flash',
     tier: 2,
@@ -102,7 +102,7 @@ export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
   {
     id: 'openrouter/claude-sonnet-5.5',
     name: 'Anthropic Claude Sonnet 5.5',
-    desc: '장기 에이전틱 코딩 및 고지능 시스템 리팩토링 최상위 (OpenRouter)',
+    desc: 'Top tier for long-horizon agentic coding and high-intelligence system refactoring (OpenRouter)',
     endpoint: 'openrouter',
     modelName: 'anthropic/claude-sonnet-5-5',
     tier: 1,
@@ -114,7 +114,7 @@ export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
   {
     id: 'gpt-6-astra',
     name: 'OpenAI GPT-6 Astra',
-    desc: 'OpenAI 차세대 자율 에이전틱 복합 추론 플래그십',
+    desc: 'OpenAI next-gen autonomous agentic complex reasoning flagship',
     endpoint: 'openai',
     modelName: 'gpt-6-astra',
     tier: 1,
@@ -126,7 +126,7 @@ export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
   {
     id: 'ollama/gemma4',
     name: 'Ollama Gemma 4 (Local)',
-    desc: '완전 무료 로컬 오프라인 구동 (API 키 불필요, 0 토큰 비용)',
+    desc: 'Completely free local offline execution (no API key required, 0 token cost)',
     endpoint: 'ollama',
     modelName: 'gemma4:26b',
     tier: 2,
@@ -141,8 +141,8 @@ export const DEFAULT_MODEL_PRESETS: ModelPreset[] = [
 export const DEFAULT_PIPELINE_PRESETS: PipelinePreset[] = [
   {
     id: 'balanced',
-    name: '감마 경제형 파이프라인 (기본 추천)',
-    desc: 'Gemma 31B(플랜) + Gemma 26B(워크) + Gemma 31B(검증) - 테스트 토큰 비용 극최소화',
+    name: 'Gemma Economical Pipeline (Recommended)',
+    desc: 'Gemma 31B (Plan) + Gemma 26B (Work) + Gemma 31B (Verify) - minimizes test token cost',
     stages: {
       planner: 'gemma-4-31b',
       worker: 'gemma-4-26b',
@@ -151,8 +151,8 @@ export const DEFAULT_PIPELINE_PRESETS: PipelinePreset[] = [
   },
   {
     id: 'speed',
-    name: '초고속 / 최소 비용 감마',
-    desc: 'Gemma 26B + Gemma 26B + Gemma 26B - 가장 빠른 반응 속도와 최소 비용',
+    name: 'Ultra-Fast / Minimal-Cost Gemma',
+    desc: 'Gemma 26B + Gemma 26B + Gemma 26B - fastest response speed and lowest cost',
     stages: {
       planner: 'gemma-4-26b',
       worker: 'gemma-4-26b',
@@ -161,8 +161,8 @@ export const DEFAULT_PIPELINE_PRESETS: PipelinePreset[] = [
   },
   {
     id: 'premium',
-    name: '프리미엄 지능형 (실운영용)',
-    desc: 'Claude Opus 5.5(플랜) + GPT-6 Astra(워크) + Claude Sonnet 5.5(검증)',
+    name: 'Premium High-Intelligence (Production)',
+    desc: 'Claude Opus 5.5 (Plan) + GPT-6 Astra (Work) + Claude Sonnet 5.5 (Verify)',
     stages: {
       planner: 'openrouter/claude-opus-5.5',
       worker: 'gpt-6-astra',
@@ -171,8 +171,8 @@ export const DEFAULT_PIPELINE_PRESETS: PipelinePreset[] = [
   },
   {
     id: 'local',
-    name: '로컬 오프라인형',
-    desc: 'Ollama Gemma 4 - 외부 유출 없는 완전 무료 로컬 파이프라인',
+    name: 'Local Offline',
+    desc: 'Ollama Gemma 4 - completely free local pipeline with zero external data leakage',
     stages: {
       planner: 'ollama/gemma4',
       worker: 'ollama/gemma4',
@@ -209,7 +209,7 @@ export const MODEL_ID_ALIAS_MAP: Record<string, string> = {
 };
 
 /**
- * 1-based 인덱스 또는 ID/이름 부분 일치로 프리셋 항목을 찾습니다.
+ * Find a preset entry by 1-based index or partial ID/name match.
  */
 export function findPresetByIndexOrQuery<T extends { id: string; name: string }>(
   presets: T[],

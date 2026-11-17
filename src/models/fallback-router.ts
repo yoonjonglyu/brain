@@ -49,14 +49,14 @@ export class FallbackRouter {
 
     const candidateChain: string[] = [];
 
-    // 1차 후보 (서킷 브레이커 & TPM 선제적 한도 검사)
+    // 1st candidate (circuit breaker & proactive TPM quota check)
     if (!this._cb.isOpen(requestedId) && isTpmAvailable(requestedId)) {
       candidateChain.push(requestedId);
     } else {
       logger.warn(`[FallbackRouter] Primary model [${requestedId}] is currently cooled down or at TPM limit. Skipping to fallbacks.`);
     }
 
-    // 2차/3차 폴백 체인 구성
+    // Build 2nd/3rd fallback chain
     if (configuredFallback) {
       const normFb = normalizeModelId(configuredFallback);
       if (
@@ -69,7 +69,7 @@ export class FallbackRouter {
       }
     }
 
-    // 안전망 후보 (설정 파일의 safetyFallbackChain 우선, 미설정 시 defaults 폴백)
+    // Safety net candidates (prioritize safetyFallbackChain from config, fallback to defaults if unset)
     const baseSafety =
       customSafetyHops && customSafetyHops.length > 0
         ? customSafetyHops
@@ -89,7 +89,7 @@ export class FallbackRouter {
     }
 
     if (candidateChain.length === 0) {
-      // 모든 서킷이 차단된 경우 최후 수단으로 기본 모델 강제 시도
+      // Force default model as a last resort if all circuits are open
       candidateChain.push(defaultModelId);
     }
 

@@ -1,5 +1,5 @@
 // src/models/task-classifier.ts
-// 특화 작업(비전, 3D, 심층 추론 등) 자동 분류 및 모델 라우팅 판별
+// Automatic classification and model routing for specialized tasks (vision, 3D, deep reasoning, etc.)
 
 import logger from '../infra/log/index.js';
 import FlagParser from '../core/utils/flag-parser.js';
@@ -13,7 +13,7 @@ export interface SpecializedTaskMatch {
 }
 
 /**
- * 사용자 입력의 명시적 플래그/태그, IntentDictionary, 맥락 정규식을 통해 특화 모델 작업을 판별합니다.
+ * Identify specialized model tasks via explicit user-input flags/tags, IntentDictionary, and context regexes.
  */
 export function detectSpecializedTask(
   input: string,
@@ -22,7 +22,7 @@ export function detectSpecializedTask(
   if (!input || typeof input !== 'string') return null;
   const text = input.trim();
 
-  // 1. 범용 FlagParser를 통한 명시적 지시 태그 및 플래그 감지
+  // 1. Detect explicit directive tags and flags via general FlagParser
   const parsed = FlagParser.parse(text);
   if (parsed.flags.task) {
     const task = String(parsed.flags.task).toLowerCase();
@@ -46,7 +46,7 @@ export function detectSpecializedTask(
     };
   }
 
-  // 2. IntentDictionary 0ms 고속 사전 조회
+  // 2. 0ms fast dictionary lookup via IntentDictionary
   try {
     const dictMatch = intentDict.lookup('specialized_model', text);
     if (dictMatch && dictMatch.matched && dictMatch.targetKey) {
@@ -61,7 +61,7 @@ export function detectSpecializedTask(
     logger.debug(`[ModelTaskClassifier] IntentDictionary lookup skipped: ${err?.message || err}`);
   }
 
-  // 3. 맥락 키워드 정규식 기반 폴백 라우팅
+  // 3. Fallback routing based on context keyword regexes
   if (/(이미지|스크린샷|화면\s*캡처|사진|그림|\bimage\b|\bscreenshot\b|\bvisual\b|\bvision\b|\bdiagram\b)/i.test(text)) {
     return {
       task: 'image',
@@ -93,7 +93,7 @@ export function detectSpecializedTask(
 }
 
 /**
- * 동기 분류 후 시맨틱 매처 비동기 판별까지 수행합니다.
+ * Run synchronous classification followed by asynchronous semantic matcher evaluation.
  */
 export async function detectSpecializedTaskAsync(
   userInput: string,

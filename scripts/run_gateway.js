@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Brain Harness Gateway - Daemon & Service Runner
- * 백그라운드에서 게이트웨이를 독립 프로세스 또는 OS 서비스(NSSM / systemd)로 실행 및 제어
+ * Runs and controls the gateway in the background as a standalone process or OS service (NSSM / systemd)
  */
 
 import fs from 'fs';
@@ -114,7 +114,7 @@ function cleanupAndExit(code, logStream) {
 }
 
 /**
- * IPC 소켓을 통해 실행 중인 게이트웨이 데몬에 명령 전달 (상태 조회 및 우아한 종료용)
+ * Sends a command to the running gateway daemon via IPC socket (for status checks and graceful shutdown)
  */
 function sendIpcRequest(action, payload = {}, timeoutMs = 1500) {
   return new Promise((resolve) => {
@@ -155,7 +155,7 @@ function sendIpcRequest(action, payload = {}, timeoutMs = 1500) {
 async function startGateway() {
   const platform = os.platform();
 
-  // 1. OS 서비스가 이미 등록되어 있는지 체크
+  // 1. Check whether the OS service is already registered
   let hasService = false;
   if (platform === 'linux') {
     try {
@@ -172,22 +172,22 @@ async function startGateway() {
     } catch {}
   }
 
-  // 2. OS 서비스가 존재한다면 일반 spawn 대신 서비스를 기동(Start)시킴
+  // 2. If the OS service exists, start the service instead of spawning directly
   if (hasService) {
     if (!isAdmin()) {
       if (platform === 'win32') {
-        console.log('🔄 OS 서비스를 시작하기 위해 관리자 권한이 필요합니다...');
+        console.log('🔄 Administrator privileges are required to start the OS service...');
         elevateWindows(['start']);
         return;
       } else if (platform === 'linux') {
-        console.error('❌ systemd 서비스를 시작하려면 root 권한이 필요합니다.');
-        console.log(`💡 sudo brain-gateway start 로 실행해주세요.`);
+        console.error('❌ Root privileges are required to start the systemd service.');
+        console.log(`💡 Please run with: sudo brain-gateway start`);
         process.exit(1);
       }
     }
 
     console.log(
-      `[OS Service] 기존에 등록된 서비스를 시작합니다: ${SERVICE_NAME}`,
+      `[OS Service] Starting existing registered service: ${SERVICE_NAME}`,
     );
     if (platform === 'linux') {
       execSync(`systemctl start ${SERVICE_NAME}`, { stdio: 'inherit' });
@@ -199,7 +199,7 @@ async function startGateway() {
         execSync(`net start ${SERVICE_NAME}`, { stdio: 'inherit' });
       }
     }
-    console.log('🟢 서비스가 성공적으로 시작되었습니다.');
+    console.log('🟢 Service started successfully.');
     return;
   }
 
@@ -342,7 +342,7 @@ async function startGateway() {
 }
 
 /**
- * 게이트웨이 재시작 (OS 서비스 실행 중 비관리자 환경에서는 IPC stop을 통해 NSSM/systemd 자동 재기동 유도)
+ * Restart gateway (in non-admin environments while running as an OS service, triggers NSSM/systemd auto-restart via IPC stop)
  */
 async function restartGateway() {
   const platform = os.platform();
@@ -382,12 +382,12 @@ async function restartGateway() {
 }
 
 /**
- * 게이트웨이 정지 (IPC 우아한 종료 우선 시도 후 PID 시그널 및 OS 서비스 통합 제어)
+ * Stop gateway (attempts graceful shutdown via IPC first, then PID signals and OS service control)
  */
 async function stopGateway() {
   const platform = os.platform();
 
-  // 1. 현재 OS 서비스가 등록 및 실행 중인지 체크
+  // 1. Check whether an OS service is currently registered and running
   let hasService = false;
   if (platform === 'linux') {
     try {
@@ -407,24 +407,24 @@ async function stopGateway() {
     } catch {}
   }
 
-  // 2. OS 서비스가 실행 중인데 관리자 권한이 없다면 권한 상승 시도
+  // 2. If the OS service is running without admin privileges, attempt elevation
   if (hasService && !isAdmin()) {
     if (platform === 'win32') {
       console.log(
-        '🔄 서비스를 정지하기 위해 관리자 권한이 필요합니다. 권한 상승을 시도합니다...',
+        '🔄 Administrator privileges are required to stop the service. Attempting elevation...',
       );
       elevateWindows(['stop']);
       return;
     } else if (platform === 'linux') {
-      console.error('❌ systemd 서비스를 정지하려면 root 권한이 필요합니다.');
+      console.error('❌ Root privileges are required to stop the systemd service.');
       console.log(
-        `💡 sudo node ${path.basename(process.argv[1])} stop 으로 실행해주세요.`,
+        `💡 Please run with: sudo node ${path.basename(process.argv[1])} stop`,
       );
       process.exit(1);
     }
   }
 
-  // 3. 권한 검증 완료 후 OS 서비스 정지
+  // 3. Stop OS service after verifying privileges
   if (hasService) {
     console.log('Stopping active gateway OS service...');
     if (platform === 'linux') {
@@ -443,7 +443,7 @@ async function stopGateway() {
     }
   }
 
-  // 4. 독립 데몬 정지: 우선 IPC 'stop' 명령으로 SQLite/Telegram 안전 종료 유도
+  // 4. Stop standalone daemon: first send IPC 'stop' command for clean SQLite/Telegram shutdown
   const ipcStopRes = await sendIpcRequest('stop', {}, 1200);
   if (ipcStopRes && ipcStopRes.success) {
     console.log('Sent graceful stop signal via IPC.');
@@ -508,13 +508,13 @@ async function stopGateway() {
 }
 
 /**
- * 게이트웨이 상태 확인 (일반 프로세스, OS 서비스, IPC 실시간 상태 통합)
+ * Check gateway status (unifies standalone process, OS service, and real-time IPC status)
  */
 async function statusGateway() {
   const platform = os.platform();
   let runningMode = null;
 
-  // 1. OS 서비스 상태 조회
+  // 1. Check OS service status
   if (platform === 'linux') {
     try {
       const status = execSync(`systemctl status ${SERVICE_NAME}`, {
@@ -539,7 +539,7 @@ async function statusGateway() {
     } catch {}
   }
 
-  // 2. 일반 백그라운드 PID 상태 조회
+  // 2. Check standalone background PID status
   if (!runningMode && fs.existsSync(PID_FILE)) {
     try {
       const pid = parseInt(fs.readFileSync(PID_FILE, 'utf-8').trim(), 10);
@@ -554,7 +554,7 @@ async function statusGateway() {
     }
   }
 
-  // 3. IPC 실시간 응답 확인
+  // 3. Verify real-time IPC response
   const ipcStatus = await sendIpcRequest('status', {}, 1000);
   if (runningMode || ipcStatus) {
     console.log(`Gateway Status: 🟢 RUNNING (${runningMode || 'Active via IPC'})`);
@@ -572,7 +572,7 @@ async function statusGateway() {
   }
 }
 
-// 공통 로그 출력 함수 (운영 data/gateway/gateway.log 및 레거시 서비스 로그 경로 모두 지원)
+// Common log printer (supports both production data/gateway/gateway.log and legacy service log path)
 function showRecentLogs() {
   const candidates = [LOG_FILE, ERROR_LOG_FILE, LEGACY_SERVICE_LOG];
   for (const logPath of candidates) {
@@ -592,12 +592,12 @@ async function cmdStartup(args) {
 
   if (!isAdmin()) {
     if (platform === 'win32') {
-      console.log('🔄 관리자 권한이 필요합니다. 권한 상승을 시도합니다...');
+      console.log('🔄 Administrator privileges are required. Attempting elevation...');
       elevateWindows(['startup', ...args]);
       return;
     } else if (platform === 'linux') {
-      console.error('❌ 이 명령은 root 권한이 필요합니다.');
-      console.log('💡 의도하신 명령 앞에 sudo를 붙여서 실행해주세요:');
+      console.error('❌ This command requires root privileges.');
+      console.log('💡 Please run with sudo before the command:');
       console.log(`   sudo node ${path.basename(process.argv[1])} startup`);
       process.exit(1);
     }
@@ -614,19 +614,19 @@ async function cmdStartup(args) {
 }
 
 /**
- * 서비스 제거 커맨드
- * 사용법: node scripts/run_gateway.js shutdown
+ * Service removal command
+ * Usage: node scripts/run_gateway.js shutdown
  */
 async function cmdShutdown() {
   const platform = os.platform();
   if (!isAdmin()) {
     if (platform === 'win32') {
-      console.log('🔄 관리자 권한이 필요합니다. 권한 상승을 시도합니다...');
+      console.log('🔄 Administrator privileges are required. Attempting elevation...');
       elevateWindows(['shutdown']);
       return;
     } else if (platform === 'linux') {
-      console.error('❌ 이 명령은 root 권한이 필요합니다.');
-      console.log('💡 의도하신 명령 앞에 sudo를 붙여서 실행해주세요:');
+      console.error('❌ This command requires root privileges.');
+      console.log('💡 Please run with sudo before the command:');
       console.log(`   sudo node ${path.basename(process.argv[1])} shutdown`);
       process.exit(1);
     }
@@ -731,7 +731,7 @@ async function installNSSMService() {
     } catch {}
 
     if (serviceAlreadyInstalled) {
-      console.log(`[OS Service] 기존 등록된 서비스(${SERVICE_NAME}) 설정을 최신 ${targetScript}로 갱신합니다...`);
+      console.log(`[OS Service] Updating existing service (${SERVICE_NAME}) configuration to latest ${targetScript}...`);
       execSync(`"${nssmPath}" set ${SERVICE_NAME} Application "${nodePath}"`, { stdio: 'inherit' });
       execSync(`"${nssmPath}" set ${SERVICE_NAME} AppParameters ${appParams}`, { stdio: 'inherit' });
     } else {
@@ -742,6 +742,10 @@ async function installNSSMService() {
     }
     execSync(
       `"${nssmPath}" set ${SERVICE_NAME} AppDirectory "${PROJECT_ROOT}"`,
+      { stdio: 'inherit' },
+    );
+    execSync(
+      `"${nssmPath}" set ${SERVICE_NAME} AppEnvironmentExtra "BRAIN_HOME=${USER_HOME}"`,
       { stdio: 'inherit' },
     );
     execSync(
@@ -771,7 +775,7 @@ async function installNSSMService() {
 }
 
 /**
- * 현재 프로세스가 관리자 권한을 가지고 있는지 확인
+ * Check whether the current process has administrator privileges
  */
 function isAdmin() {
   const platform = os.platform();
@@ -789,7 +793,7 @@ function isAdmin() {
 }
 
 /**
- * 관리자 권한으로 자기 자신을 다시 실행 (Windows 전용 자동 팝업)
+ * Re-run self with administrator privileges (Windows auto-elevation prompt)
  */
 function elevateWindows(args) {
   const nodePath = process.execPath;
@@ -804,12 +808,12 @@ function elevateWindows(args) {
     });
     process.exit(0);
   } catch {
-    console.error('❌ 관리자 권한 승인이 거부되었거나 실패했습니다.');
+    console.error('❌ Administrator elevation was denied or failed.');
     process.exit(1);
   }
 }
 
-// 'brain gateway <cmd>' 원샷 CLI 호출과 'node scripts/run_gateway.js <cmd>' 직접 호출 모두 지원
+// Supports both one-shot CLI 'brain gateway <cmd>' and direct 'node scripts/run_gateway.js <cmd>' invocation
 const rawArg2 = (process.argv[2] || '').toLowerCase();
 const isCliSubcommand = rawArg2 === 'gateway';
 const command = ((isCliSubcommand ? process.argv[3] : process.argv[2]) || 'start').toLowerCase();

@@ -25,7 +25,7 @@ export class OutputInterceptor {
     this.policyPath = PATHS.policy;
     this.loadPolicy();
 
-    // 핫 리로딩 리스너 등록
+    // Register hot-reload listener
     config.watchPolicy((newPolicy: any) => {
       this.policy = newPolicy;
       logger.info('[OutputInterceptor] Harness security policy reloaded in runtime.');
@@ -270,7 +270,7 @@ export class OutputInterceptor {
 
 
 /**
- * 상용 API의 영문 안전 정책 거절문 감지 (무검열 모델은 false를 반환하여 영향 없음)
+ * Detect English safety policy refusal phrases from commercial APIs (returns false for uncensored models, leaving them unaffected)
  */
 export function isSafetyRefusal(text: string): boolean {
   if (!text || typeof text !== 'string') return false;
@@ -290,8 +290,8 @@ export function isSafetyRefusal(text: string): boolean {
 }
 
 /**
- * 캐릭터 롤플레잉 중 안전 거절이 발생했을 때 몰입을 깨지 않는 인캐릭터 소프트랜딩 생성
- * (도메인 분리: 로직 및 템플릿은 src/modules/character/soft-landing 에 캡슐화)
+ * Generate an in-character soft landing that preserves immersion when a safety refusal occurs during character roleplay
+ * (Domain separation: logic and templates are encapsulated in src/modules/character/soft-landing)
  */
 export function generateCharacterSoftLanding(profileId: string, profileName?: string): string {
   return genCharacterSoftLanding(profileId, profileName);

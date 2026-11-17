@@ -21,12 +21,12 @@ export class IncidentManager {
   public alertCooldownMs: number;
 
   constructor(options: { alertCooldownMs?: number } = {}) {
-    // 기본 1시간 쿨다운 (동일 오류에 대해 1시간 내 중복 핑 방지)
+    // Default 1-hour cooldown (prevents duplicate pings for the same error within 1 hour)
     this.alertCooldownMs = options.alertCooldownMs ?? 60 * 60 * 1000;
   }
 
   /**
-   * 에러 메시지에서 타임스탬프, UUID, 메모리 주소 등을 정규화하여 안정적인 시그니처 생성
+   * Normalizes timestamps, UUIDs, and memory addresses in error messages to produce a stable signature
    */
   public normalizeErrorSignature(taskId: string, errorText: string): string {
     const normalized = (errorText || '')
@@ -40,7 +40,7 @@ export class IncidentManager {
   }
 
   /**
-   * 실패를 기록하고, 사용자에게 알림(브리핑/텔레그램 등)을 발송해야 하는지 판단
+   * Records a failure and determines whether to notify the user (briefing, Telegram, etc.)
    */
   public recordFailure(taskId: string, rawError: string): { shouldAlert: boolean; incident: IncidentRecord } {
     const signature = this.normalizeErrorSignature(taskId, rawError);
@@ -48,7 +48,7 @@ export class IncidentManager {
     let incident = this.incidents.get(signature);
 
     if (!incident || incident.state === 'closed') {
-      // 새로운 인시던트 생성 -> 즉시 알림
+      // Create new incident -> notify immediately
       incident = {
         id: `inc-${signature}`,
         taskId,
@@ -64,16 +64,16 @@ export class IncidentManager {
       return { shouldAlert: true, incident };
     }
 
-    // 기존 인시던트 반복 발생
+    // Recurring occurrence of an existing incident
     incident.occurrenceCount++;
     incident.lastSeenAt = now;
 
-    // 쿨다운 검사
+    // Cooldown check
     const lastSeenTime = new Date(incident.lastSeenAt).getTime();
     const firstSeenTime = new Date(incident.firstSeenAt).getTime();
     const timeSinceAlert = lastSeenTime - firstSeenTime;
 
-    // 쿨다운이 지났거나 특정 주기(예: 10회마다)일 때만 재알림
+    // Re-alert only after cooldown expires and at a specific interval (e.g., every 5 occurrences)
     if (timeSinceAlert > this.alertCooldownMs && incident.occurrenceCount % 5 === 0) {
       incident.alertedCount++;
       return { shouldAlert: true, incident };
@@ -83,7 +83,7 @@ export class IncidentManager {
   }
 
   /**
-   * 작업 성공 시 기존 열려있던 인시던트를 'closed' 처리
+   * Marks open incidents as 'closed' when a task succeeds
    */
   public resolveIncident(taskId: string): void {
     for (const [sig, inc] of this.incidents.entries()) {

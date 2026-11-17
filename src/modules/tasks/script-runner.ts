@@ -30,7 +30,7 @@ export async function executeScriptTask(task: AssistantTask): Promise<ScriptExec
     };
   }
 
-  // 1. 보안 가드레일 및 글로벌 위험 명령어 차단 검사
+  // 1. Security guardrail and global dangerous command check
   const securityCheck = outputInterceptor._checkGlobalSecurity(scriptCmd);
   if (!securityCheck.isValid) {
     logger.warn(`[ScriptRunner] Script command blocked by security interceptor: ${securityCheck.reason}`);
@@ -41,7 +41,7 @@ export async function executeScriptTask(task: AssistantTask): Promise<ScriptExec
     };
   }
 
-  // 2. 경로 탈출 및 상위 디렉터리 접근 보안 검사
+  // 2. Path traversal and parent directory access security check
   const pathCheck = pathGuard.isShellCommandPathSafe(scriptCmd);
   if (!pathCheck.isSafe) {
     logger.warn(`[ScriptRunner] Script command blocked by path guard: ${pathCheck.reason}`);
@@ -52,7 +52,7 @@ export async function executeScriptTask(task: AssistantTask): Promise<ScriptExec
     };
   }
 
-  // 3. 샌드박스 새니타이즈 환경에서 격리 실행 (등록 당시 workspaceRoot 우선 유지)
+  // 3. Isolated execution in sanitized sandbox environment (prefer workspaceRoot at registration time)
   const preferredCwd = task.metadata?.workspaceRoot;
   const resolvedCwd =
     typeof preferredCwd === 'string' && preferredCwd.trim() && fs.existsSync(preferredCwd)

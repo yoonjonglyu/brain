@@ -87,7 +87,7 @@ async function testPriority1CheckpointsAndRewind() {
       session: dummySession,
       rawInput: '/rewind list',
     });
-    assert.ok(listCmdRes?.output?.includes('스냅샷 목록') || listCmdRes?.output?.includes('체크포인트'), '/rewind list must display header');
+    assert.ok(listCmdRes?.output?.includes('Checkpoint Snapshots') || listCmdRes?.output?.includes('checkpoint snapshots'), '/rewind list must display header');
 
     console.log('   ✅ Priority 1 Checkpoint Manager & Rollback verified successfully.');
   } finally {
@@ -106,8 +106,8 @@ async function testPriority2ClarificationTool() {
 
   // 1. Test normalization: first option without '(Recommended)' is automatically prefixed
   const q1 = {
-    question: '어떤 백엔드 아키텍처를 적용할까요?',
-    options: ['모듈형 모놀리스', '마이크로서비스', '서버리스'],
+    question: 'Which backend architecture should we apply?',
+    options: ['Modular Monolith', 'Microservices', 'Serverless'],
     is_multi_select: false,
   };
 
@@ -115,11 +115,11 @@ async function testPriority2ClarificationTool() {
   assert.strictEqual(res1.success, true);
   assert.strictEqual(res1.totalQuestions, 1);
   assert.strictEqual(res1.answers[0].source, 'auto_default');
-  assert.strictEqual(res1.answers[0].selected[0], '(Recommended) 모듈형 모놀리스', 'First option should be tagged as (Recommended) and auto-selected');
+  assert.strictEqual(res1.answers[0].selected[0], '(Recommended) Modular Monolith', 'First option should be tagged as (Recommended) and auto-selected');
 
   // 2. Test single-question helper askQuestionAsync
   const res2 = await clarifyTool.askQuestionAsync(
-    '캐시 스토리지로 무엇을 사용할까요?',
+    'Which cache storage should we use?',
     ['(Recommended) Redis Memory Store', 'In-memory Map', 'SQLite Local Cache']
   );
   assert.strictEqual(res2.success, true);
@@ -134,13 +134,13 @@ async function testPriority2ClarificationTool() {
   const regExecRes = await skillRegistry.run('clarify', 'askClarificationAsync', {
     questions: [
       {
-        question: '테스트 질문?',
-        options: ['기본 옵션 A', '옵션 B'],
+        question: 'Test question?',
+        options: ['Default Option A', 'Option B'],
       },
     ],
   });
   assert.strictEqual(regExecRes.success, true);
-  assert.strictEqual(regExecRes.answers[0].selected[0], '(Recommended) 기본 옵션 A');
+  assert.strictEqual(regExecRes.answers[0].selected[0], '(Recommended) Default Option A');
 
   console.log('   ✅ Priority 2 Clarification Tool verified successfully.');
 }

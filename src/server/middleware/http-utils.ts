@@ -109,7 +109,7 @@ export function serveStaticFile(
   const resolved = path.resolve(staticDir, cleaned);
   const rel = path.relative(staticDir, resolved);
 
-  // Path traversal & directory jail 보호 (상위 디렉토리 및 인접 디렉토리 탈출 차단)
+  // Path traversal & directory jail protection (block escaping to parent or sibling directories)
   if (rel.startsWith('..') || path.isAbsolute(rel)) {
     res.writeHead(403);
     res.end('Access Denied');
@@ -118,7 +118,7 @@ export function serveStaticFile(
 
   let finalPath = resolved;
   if (!fs.existsSync(finalPath) || fs.statSync(finalPath).isDirectory()) {
-    // 확장자가 있는 정적 리소스(js/css/png 등)는 SPA index.html로 폴백하지 않고 명확히 404 반환
+    // Return explicit 404 for static resources with file extensions (js/css/png, etc.) instead of falling back to SPA index.html
     if (path.extname(cleaned)) {
       res.writeHead(404);
       res.end('Not Found');

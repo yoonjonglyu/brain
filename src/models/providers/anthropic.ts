@@ -53,7 +53,7 @@ export class AnthropicProvider implements ModelProvider {
     };
 
     if (system && system.trim().length > 0) {
-      // 긴 시스템 프롬프트는 Anthropic Prompt Caching(ephemeral) 자동 적용
+      // Automatically apply Anthropic Prompt Caching (ephemeral) for long system prompts
       if (system.length >= 1024 && customConfig.cacheSystem !== false) {
         body.system = [
           {

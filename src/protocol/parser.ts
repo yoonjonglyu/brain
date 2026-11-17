@@ -1,6 +1,6 @@
 // protocol/parser.ts
-// Brain Agent XML Protocol v2.0.0 — XML 파싱 전담 모듈
-// 모든 <agent_response> XML 파싱 로직의 단일 소스
+// Brain Agent XML Protocol v2.0.0 — XML Parsing Module
+// Single source for all <agent_response> XML parsing logic
 
 import { XMLParser } from 'fast-xml-parser';
 
@@ -43,7 +43,7 @@ export interface ParsedAgentResponse {
 }
 
 /**
- * XML 특수문자를 이스케이프합니다.
+ * Escape XML special characters.
  */
 export function escapeXml(str: string): string {
   if (typeof str !== 'string') return str;
@@ -56,8 +56,8 @@ export function escapeXml(str: string): string {
 }
 
 /**
- * 텍스트를 CDATA 블록으로 안전하게 감쌉니다.
- * 내부의 ']]>' 문자를 분리하여 파싱 이탈을 방지합니다.
+ * Safely wrap text in a CDATA block.
+ * Splits internal ']]>' sequences to prevent premature CDATA termination.
  */
 export function safeCDATA(text: any): string {
   if (typeof text !== 'string') {
@@ -68,7 +68,7 @@ export function safeCDATA(text: any): string {
 }
 
 /**
- * CDATA 래퍼(<![CDATA[ ... ]]>)가 포함된 문자열에서 순수 텍스트를 추출합니다.
+ * Extract plain text from a string containing a CDATA wrapper (<![CDATA[ ... ]]>).
  */
 export function unwrapCDATA(text: any): string {
   if (typeof text !== 'string') return '';
@@ -81,16 +81,16 @@ export function unwrapCDATA(text: any): string {
 }
 
 /**
- * 결정론적 XML 구문 자동 정규화 (Deterministic Auto-Fixer)
- * LLM이 가끔 범하는 마크다운 코드블록 펜스, 미닫힘 태그 등을
- * 토큰 재소모(LLM 재시도 턴) 없이 0.1ms 내에 결정론적으로 복구합니다.
+ * Deterministic XML Syntax Auto-Fixer
+ * Deterministically repairs common LLM formatting mistakes (markdown code fences,
+ * unclosed tags, etc.) within 0.1ms without wasting tokens on LLM retry turns.
  */
 export function sanitizeAgentXml(rawOutput: string): string {
   if (typeof rawOutput !== 'string' || !rawOutput.trim()) return rawOutput;
 
   let cleaned = rawOutput.trim();
 
-  // 1. 마크다운 코드블록 펜스 제거 (```xml ... ``` 또는 서두 텍스트 뒤의 ```xml <agent_response>...```)
+  // 1. Strip markdown code block fences (```xml ... ``` or leading prose before ```xml <agent_response>...```)
   const codeBlockMatch = cleaned.match(/^```(?:xml)?\s*\n([\s\S]*?)\n```\s*$/i);
   if (codeBlockMatch) {
     cleaned = codeBlockMatch[1].trim();
@@ -103,7 +103,7 @@ export function sanitizeAgentXml(rawOutput: string): string {
     }
   }
 
-  // 2. 미닫힌 태그 자동 완성 (Auto-Closing)
+  // 2. Auto-close unclosed tags
   const autoCloseInner = (str: string): string => {
     let out = str;
     if (out.includes('<thinking>') && !out.includes('</thinking>')) {
@@ -134,8 +134,8 @@ export function sanitizeAgentXml(rawOutput: string): string {
 }
 
 /**
- * 모델이 응답한 텍스트에서 행동 타입을 감지합니다.
- * XML 태그뿐만 아니라 Hermes/OpenAI 스타일 JSON 블록도 포용
+ * Detect the action type from model response text.
+ * Supports XML tags as well as Hermes/OpenAI-style JSON blocks.
  */
 export function detectActionType(output: string): 'final_response' | 'tool_call' | 'error_response' | 'partial_response' | null {
   if (typeof output !== 'string') return null;
@@ -144,23 +144,23 @@ export function detectActionType(output: string): 'final_response' | 'tool_call'
   if (output.includes('<error_response>')) return 'error_response';
   if (output.includes('<partial_response>')) return 'partial_response';
 
-  // Hermes JSON 코드 블록 도구 호출 감지 (예: ```json\n{"name": "...", "arguments": ...}\n```)
+  // Detect Hermes JSON code block tool calls (e.g., ```json\n{"name": "...", "arguments": ...}\n```)
   const jsonBlockMatch = output.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
   if (jsonBlockMatch) {
-      // JSON 파싱 시도 (느슨한 JSON 허용)
+      // Attempt JSON parsing (accepts loose JSON)
       const parsed = parseLooseJsonArgs(jsonBlockMatch[1]);
       if (parsed && (parsed.name || parsed.tool || parsed.skill || parsed.tool_call)) {
         return 'tool_call';
       }
   }
 
-  // 자연어 직접 출력 시 final_response로 포용 (Crash 방지)
+  // Fallback plain natural language output to final_response (prevents crashes)
   if (output.trim().length > 0) return 'final_response';
   return null;
 }
 
 /**
- * <context_layer> XML을 파싱합니다.
+ * Parse <context_layer> XML.
  */
 export function parseContextLayer(xml: string): Record<string, any> {
   const layer: Record<string, any> = {};
@@ -189,45 +189,45 @@ export function parseContextLayer(xml: string): Record<string, any> {
 }
 
 /**
- * 소형 로컬 모델(SLM)이나 경량 모델이 자주 생성하는 비표준 JSON, Windows 역슬래시 경로,
- * 작은따옴표, 후행 쉼표(trailing comma)를 안전하고 관용적으로 파싱합니다.
+ * Safely and leniently parse non-standard JSON, Windows backslash paths,
+ * single quotes, and trailing commas commonly produced by small local models (SLMs) or lightweight models.
  */
 export function parseLooseJsonArgs(raw: string): any {
   if (!raw || typeof raw !== 'string') return {};
   const trimmed = raw.trim();
   if (!trimmed) return {};
 
-  // 1차 표준 JSON 시도
+  // 1st attempt: standard JSON
   try {
     return JSON.parse(trimmed);
   } catch (_) {}
 
   let sanitized = trimmed;
 
-  // 1. 단일 따옴표를 쌍따옴표로 변환 (JSON 표준화)
+  // 1. Convert single quotes to double quotes (JSON standardization)
   if (sanitized.startsWith('{') && sanitized.endsWith('}')) {
-    // 키와 문자열의 작은따옴표 치환 (간이 변환)
+    // Replace single quotes around keys and strings (heuristic conversion)
     sanitized = sanitized.replace(/'([^'\\]*(?:\\.[^'\\]*)*)'/g, '"$1"');
   }
 
-  // 2. Windows 경로 역슬래시 자동 복구:
+  // 2. Auto-fix Windows path backslashes:
   // "E:\" -> "E:\\", "E:\folder\file" -> "E:\\folder\\file"
-  // JSON 문자열 내부에서 올바른 escape sequence (\" \\ \/ \b \f \n \r \t \uXXXX)가 아닌 단독 역슬래시를 이중 역슬래시로 변환
+  // Convert standalone backslashes inside JSON strings (not valid escapes like \" \\ \/ \b \f \n \r \t \uXXXX) to double backslashes
   sanitized = sanitized.replace(/(["'])(.*?)\1/gs, (_match, quote, content) => {
     const fixedContent = content.replace(/\\(?!["\\/bfnrtu])/g, '\\\\');
     return `"${fixedContent}"`;
   });
 
-  // 3. 후행 쉼표(Trailing Comma) 제거 ({ "a": 1, } -> { "a": 1 })
+  // 3. Remove trailing commas ({ "a": 1, } -> { "a": 1 })
   sanitized = sanitized.replace(/,\s*([}\]])/g, '$1');
 
-  // 4. 따옴표 없는 키 보정 ({ key: "value" } -> { "key": "value" })
+  // 4. Quote unquoted keys ({ key: "value" } -> { "key": "value" })
   sanitized = sanitized.replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
 
   try {
     return JSON.parse(sanitized);
   } catch (_) {
-    // 5. 정규식 키-값 추출 폴백 (최후의 보루)
+    // 5. Regex key-value extraction fallback (last resort)
     const kvMatches = Array.from(trimmed.matchAll(/["']?([a-zA-Z0-9_]+)["']?\s*[:=]\s*(?:"([^"]*)"|'([^']*)'|([a-zA-Z0-9_.-]+))/g));
     if (kvMatches.length > 0) {
       const fallbackObj: Record<string, any> = {};
@@ -244,12 +244,12 @@ export function parseLooseJsonArgs(raw: string): any {
 }
 
 /**
- * <tool_call> XML 또는 JSON을 파싱합니다.
+ * Parse <tool_call> XML or JSON.
  */
 export function parseToolCall(content: string, tagAttributes: Record<string, string> = {}): ToolCallParsed {
   const trimmed = typeof content === 'string' ? unwrapCDATA(content) : '';
 
-  // 1. Hermes 스타일: 순수 JSON 또는 JSON 문자열인 경우
+  // 1. Hermes style: pure JSON or JSON string
   if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
     try {
       const json = parseLooseJsonArgs(trimmed);
@@ -280,11 +280,11 @@ export function parseToolCall(content: string, tagAttributes: Record<string, str
         request_id: json.request_id || tagAttributes.request_id,
       };
     } catch (_) {
-      // JSON 파싱 실패 시 XML 파싱으로 폴백
+      // Fallback to XML parsing if JSON parsing fails
     }
   }
 
-  // 2. XML 내부 태그 추출
+  // 2. Extract XML inner tags
   const skillMatch = trimmed.match(/<skill>([\s\S]*?)<\/skill>/);
   const skillNameMatch = trimmed.match(/<skillName>([\s\S]*?)<\/skillName>/) || trimmed.match(/<function>([\s\S]*?)<\/function>/);
   const argsMatch = trimmed.match(/<args>([\s\S]*?)<\/args>/) || trimmed.match(/<arguments>([\s\S]*?)<\/arguments>/) || trimmed.match(/<parameters>([\s\S]*?)<\/parameters>/);
@@ -295,7 +295,7 @@ export function parseToolCall(content: string, tagAttributes: Record<string, str
     const rawArgs = unwrapCDATA(argsMatch[1]);
     args = parseLooseJsonArgs(rawArgs);
   } else {
-    // 서브태그 형태(예: <dirPath>E:\</dirPath><pattern>*brain*</pattern>)로 전달된 경우 자동 추출
+    // Auto-extract if passed as sub-tags (e.g., <dirPath>E:\</dirPath><pattern>*brain*</pattern>)
     const subTags = Array.from(trimmed.matchAll(/<([a-zA-Z0-9_]+)>([\s\S]*?)<\/\1>/g));
     const extracted: Record<string, any> = {};
     for (const st of subTags) {
@@ -318,7 +318,7 @@ export function parseToolCall(content: string, tagAttributes: Record<string, str
 }
 
 /**
- * <tool_result> XML을 파싱합니다.
+ * Parse <tool_result> XML.
  */
 export function parseToolResult(xml: string): ToolResultParsed {
   const requestIdMatch = xml.match(/<request_id>([\s\S]*?)<\/request_id>/);
@@ -345,7 +345,7 @@ export function parseToolResult(xml: string): ToolResultParsed {
 }
 
 /**
- * <error_response> XML을 파싱합니다.
+ * Parse <error_response> XML.
  */
 export function parseErrorResponse(xml: string): ErrorResponseParsed {
   const codeMatch = xml.match(/<code>([\s\S]*?)<\/code>/);
@@ -360,7 +360,7 @@ export function parseErrorResponse(xml: string): ErrorResponseParsed {
 }
 
 /**
- * fast-xml-parser를 사용해 <agent_response> 전체를 파싱합니다.
+ * Parse the full <agent_response> using fast-xml-parser.
  */
 export function parseAgentXml(xmlString: string): ParsedAgentResponse {
   const sanitized = sanitizeAgentXml(xmlString);
@@ -384,7 +384,7 @@ export function parseAgentXml(xmlString: string): ParsedAgentResponse {
         parsed.thinking = parsed.thought || parsed.scratchpad;
       }
 
-      // 복수 및 단일 tool_call 모두 표준 배열 및 단일 필드로 정규화
+      // Normalize both plural and singular tool_call into standard array and single fields
       const rawToolCalls = parsed.tool_calls || parsed.tool_call;
       if (rawToolCalls) {
         const callItems = Array.isArray(rawToolCalls) ? rawToolCalls : [rawToolCalls];
@@ -443,7 +443,7 @@ export function parseAgentXml(xmlString: string): ParsedAgentResponse {
 }
 
 /**
- * 정규식 기반 폴백 파서
+ * Regex-based fallback parser
  */
 export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
   const result: ParsedAgentResponse = {};

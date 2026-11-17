@@ -83,7 +83,7 @@ export class GoogleProvider implements ModelProvider {
   }
 
   /**
-   * 단일 추론 생성 (Capability 기반 타임아웃 + systemInstruction 미지원 엔드포인트 런타임 자동 폴백)
+   * Single inference generation (capability-based timeout + runtime auto-fallback for endpoints without systemInstruction support)
    */
   async generate(prompt: string, options: ProviderOptions = {}): Promise<ProviderResponse> {
     const startTime = Date.now();
@@ -124,7 +124,7 @@ export class GoogleProvider implements ModelProvider {
   }
 
   /**
-   * 실시간 스트리밍 추론 생성
+   * Real-time streaming inference generation
    */
   async generateStream(
     prompt: string,

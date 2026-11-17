@@ -60,11 +60,11 @@ async function runTests() {
   assert.strictEqual(cronTask.deliver, 'telegram:test_chat');
   assert(new Date(cronTask.scheduledAt) > new Date(), 'Initial scheduledAt must be in the future');
 
-  // 강제로 스케줄을 현재로 당겨서 1회 실행
+  // Force schedule to current time and execute once
   cronTask.scheduledAt = new Date().toISOString();
   await engine.executeTask(cronTask);
 
-  // 중요: 실행 후 크론잡은 완료로 소멸하지 않고 다시 pending으로 순환해야 함
+  // Important: after execution, cronjob must not complete and vanish, but cycle back to pending
   assert.strictEqual(cronTask.status, 'pending', 'Cron task must be returned to pending after execution');
   assert(cronTask.result !== null, 'Task must contain execution result');
   assert(new Date(cronTask.scheduledAt) > new Date(), 'ScheduledAt must be updated to the next cycle');
@@ -159,33 +159,33 @@ async function runTests() {
   // /cron list
   const listCmdRes = await runner.handleSlashCommand(testSession, '/cron');
   assert(listCmdRes !== null);
-  assert(listCmdRes.output.includes('정기 크론잡'));
+  assert(listCmdRes.output.includes('Scheduled Cronjobs'));
 
   // /cron add
   const addCmdRes = await runner.handleSlashCommand(
     testSession,
-    '/cron add "0 8 * * *" "데일리 아키텍트 브리핑" | "전날 코드 커밋 요약" --deliver telegram:test_chat'
+    '/cron add "0 8 * * *" "Daily Architect Briefing" | "Summarize previous day commits" --deliver telegram:test_chat'
   );
   assert(addCmdRes !== null);
-  assert(addCmdRes.output.includes('크론잡 등록 완료'));
-  assert(addCmdRes.output.includes('데일리 아키텍트 브리핑'));
+  assert(addCmdRes.output.includes('[Cronjob Scheduled]'));
+  assert(addCmdRes.output.includes('Daily Architect Briefing'));
 
   // /task add, /task status, /task list, /task delete
-  const taskAddCmd = await runner.handleSlashCommand(testSession, '/task add 테스트 태스크 | echo hello');
-  assert(taskAddCmd !== null && taskAddCmd.output.includes('비서 업무 접수 완료'));
+  const taskAddCmd = await runner.handleSlashCommand(testSession, '/task add Test Task | echo hello');
+  assert(taskAddCmd !== null && taskAddCmd.output.includes('[Assistant Task Queued]'));
   const taskIdMatch = taskAddCmd.output.match(/ID:\s*(task-[a-z0-9-]+)/i);
   assert(taskIdMatch, 'Task ID must be present in /task add output');
   const createdTaskId = taskIdMatch![1];
 
   const taskStatusCmd = await runner.handleSlashCommand(testSession, `/task status ${createdTaskId}`);
-  assert(taskStatusCmd !== null && taskStatusCmd.output.includes('태스크 상세 정보'));
-  assert(taskStatusCmd.output.includes('테스트 태스크'));
+  assert(taskStatusCmd !== null && taskStatusCmd.output.includes('Task Details'));
+  assert(taskStatusCmd.output.includes('Test Task'));
 
   const taskListCmd = await runner.handleSlashCommand(testSession, '/task list');
-  assert(taskListCmd !== null && taskListCmd.output.includes('24/7 비서 태스크 현황'));
+  assert(taskListCmd !== null && taskListCmd.output.includes('24/7 Assistant Task Queue'));
 
   await runner.handleSlashCommand(testSession, `/task delete ${createdTaskId}`);
-  await runner.handleSlashCommand(testSession, '/cron remove 데일리 아키텍트 브리핑');
+  await runner.handleSlashCommand(testSession, '/cron remove Daily Architect Briefing');
   console.log('  ✅ /cron and /task slash commands (add, status, list, delete, remove) verified.');
 
   // ── 7. HITL Interrupt Infinite-Loop Prevention & Sync Verification ────────

@@ -98,14 +98,14 @@ export class PluginLoader {
   }
 
   async registerPlugin(plugin: PluginManifest): Promise<PluginManifest> {
-    // 1. Slash Commands 등록
+    // 1. Register Slash Commands
     if (Array.isArray(plugin.commands)) {
       for (const cmd of plugin.commands) {
         commandRegistry.register(cmd, true);
       }
     }
 
-    // 2. Agent Tools 등록 (agentTools 파사드 & kernelToolRegistry 동기 등록)
+    // 2. Register Agent Tools (synchronize agentTools facade & kernelToolRegistry)
     if (Array.isArray(plugin.tools)) {
       for (const tool of plugin.tools) {
         if (!tool || !tool.name || !tool.execute) continue;
@@ -127,7 +127,7 @@ export class PluginLoader {
       }
     }
 
-    // 3. Middleware 등록
+    // 3. Register Middleware
     if (Array.isArray(plugin.middlewares)) {
       for (const mw of plugin.middlewares) {
         defaultToolPipeline.use(mw);

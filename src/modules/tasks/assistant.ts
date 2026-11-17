@@ -1,6 +1,6 @@
 // src/modules/tasks/assistant.ts
 // Brain Agent 24/7 Autonomous Secretary & Task Worker Engine
-// 24시간 비서 업무: 태스크 큐 관리, 백그라운드 자율 실행, 주기적 상태 브리핑 및 시스템 헬스 모니터링
+// 24/7 Assistant Operations: task queue management, autonomous background execution, periodic status briefings, and system health monitoring
 
 import fs from 'fs';
 import path from 'path';
@@ -233,7 +233,7 @@ export class AssistantEngine {
   _saveBriefings(): void {}
 
   /**
-   * 신규 태스크 큐 등록
+   * Enqueue a new task
    */
   enqueueTask({
     title,
@@ -251,7 +251,7 @@ export class AssistantEngine {
     validateLifecycleSafety(prompt, `task prompt "${title || 'task'}"`);
     if (script) validateLifecycleSafety(script, `task script "${title || 'task'}"`);
 
-    const resolvedTitle = (title || '').trim() || (cron ? `[Cron] ${cron}` : '자율 업무 태스크');
+    const resolvedTitle = (title || '').trim() || (cron ? `[Cron] ${cron}` : 'Autonomous Task');
 
     if (cron) {
       const existingCron = this.store.findActiveCronByName(resolvedTitle);
@@ -455,7 +455,7 @@ export class AssistantEngine {
   }
 
   /**
-   * 단일 태스크 자율 실행
+   * Autonomous single task execution
    */
   async executeTask(task: AssistantTask, alreadyClaimed: boolean = false): Promise<any> {
     if (!task || (!alreadyClaimed && task.status !== 'pending')) return;
@@ -508,7 +508,7 @@ export class AssistantEngine {
       if (isNoAgent) {
         res = await executeScriptTask(task);
       } else {
-        // 스크립트가 함께 지정된 하이브리드 크론/태스크는 먼저 결정론적 스크립트를 실행해 결과를 프롬프트 컨텍스트로 주입
+        // For hybrid crons/tasks with an attached script, execute the deterministic script first and inject its output as prompt context
         let executionPrompt = basePrompt;
         if (task.script || task.metadata?.script) {
           const preScriptRes = await executeScriptTask(task);
@@ -517,7 +517,7 @@ export class AssistantEngine {
               `${basePrompt}\n\n` +
               `[Deterministic Script Execution Output (${task.script || task.metadata?.script})]\n` +
               `${preScriptRes.output}\n` +
-              `위 스크립트 실행 결과를 바탕으로 최종 브리핑을 간결하게 정리하세요.`;
+              `Summarize a concise final briefing based on the script execution output above.`;
           }
         }
 
@@ -568,7 +568,6 @@ export class AssistantEngine {
       const isExecutionFailure =
         !!res.error ||
         outputText.startsWith('❌ Execution Error') ||
-        outputText.startsWith('❌ 실행 오류') ||
         outputText.startsWith('[Script Error]:') ||
         outputText.includes('"RESOURCE_EXHAUSTED"') ||
         outputText.includes('Quota exceeded');
@@ -589,7 +588,7 @@ export class AssistantEngine {
         if (task.cron && task.failureStreak >= circuitBreakerLimit) {
           task.status = 'paused';
           task.pausedAt = task.finishedAt;
-          task.pausedReason = `연속 ${task.failureStreak}회 실패로 인한 자동 일시중지 (Circuit Breaker): ${task.error}`;
+          task.pausedReason = `Auto-paused after ${task.failureStreak} consecutive failures (Circuit Breaker): ${task.error}`;
           shouldAlert = true;
           logger.warn(`⚠️ [Assistant Worker] Cron task [${task.id}] AUTO-PAUSED due to ${task.failureStreak} consecutive failures.`);
         }
@@ -662,7 +661,7 @@ export class AssistantEngine {
       if (task.cron && task.failureStreak >= circuitBreakerLimit) {
         task.status = 'paused';
         task.pausedAt = task.finishedAt;
-        task.pausedReason = `연속 ${task.failureStreak}회 예외 발생으로 인한 자동 일시중지: ${task.error}`;
+        task.pausedReason = `Auto-paused after ${task.failureStreak} consecutive exceptions: ${task.error}`;
         logger.warn(`⚠️ [Assistant Worker] Cron task [${task.id}] AUTO-PAUSED due to ${task.failureStreak} consecutive exceptions.`);
       } else if (task.cron) {
         try {
@@ -764,7 +763,7 @@ export class AssistantEngine {
         });
       }
     } else {
-      task.error = feedback || 'HITL 승인 거절로 인해 작업이 취소되었습니다.';
+      task.error = feedback || 'Task cancelled due to HITL approval rejection.';
       task.finishedAt = now;
       if (task.cron) {
         task.status = 'pending';

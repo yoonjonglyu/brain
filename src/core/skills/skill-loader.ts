@@ -1,6 +1,6 @@
 // core/skill-loader.ts
-// Antigravity & Claude Code 호환 표준 Skill 생태계 로더 및 JIT 레지스트리
-// 규격: skills/<skill-name>/SKILL.md (YAML Frontmatter + Markdown Instructions)
+// Antigravity & Claude Code compatible standard Skill ecosystem loader and JIT registry
+// Spec: skills/<skill-name>/SKILL.md (YAML Frontmatter + Markdown Instructions)
 
 import fs from 'fs';
 import path from 'path';
@@ -22,15 +22,15 @@ export class SkillLoader {
   constructor() {
     this.skills = new Map<string, StandardSkill>();
     this.discoveryPaths = [
-      PATHS.skills.local,    // 1순위: 워크스페이스/로컬 스킬
-      PATHS.skills.project,  // 2순위: 프로젝트 기본 내장 스킬
-      PATHS.skills.global,   // 3순위: 사용자 글로벌 스킬 (~/.brain/skills)
+      PATHS.skills.local,    // Priority 1: Workspace/local skills
+      PATHS.skills.project,  // Priority 2: Built-in project skills
+      PATHS.skills.global,   // Priority 3: User global skills (~/.brain/skills)
     ];
     this.reload();
   }
 
   /**
-   * YAML Frontmatter 경량 파서 (name, description, version, tools, tags, 멀티라인/중첩 리스트 지원)
+   * Lightweight YAML Frontmatter parser (supports name, description, version, tools, tags, multiline/nested lists)
    */
   parseSkillMarkdown(rawContent: string): ParseSkillResult {
     if (!rawContent || typeof rawContent !== 'string') {
@@ -95,7 +95,7 @@ export class SkillLoader {
       const indentMatch = line.match(/^(\s*)/);
       const indent = indentMatch ? indentMatch[1].length : 0;
 
-      // 활성화된 블록 스칼라 또는 리스트 수집 중
+      // Collecting active block scalar or list
       if (blockKey && (blockMode === 'scalar-fold' || blockMode === 'scalar-lit')) {
         if (indent > blockIndent) {
           blockLines.push(line.slice(Math.min(indent, blockIndent + 2)).trimEnd());
@@ -150,7 +150,7 @@ export class SkillLoader {
           blockIndent = indent;
           blockLines = [];
         } else if (rawVal === '') {
-          // 다음 줄에 `- item` 리스트가 오거나 중첩 객체가 오는 경우
+          // When `- item` list or nested object follows on the next line
           blockKey = key;
           blockMode = (key === 'tags' || key === 'tools') ? 'list' : 'nested';
           blockIndent = indent;
@@ -162,7 +162,7 @@ export class SkillLoader {
     }
     flushBlock();
 
-    // tools와 tags 타입 일관성 보장
+    // Ensure type consistency for tools and tags
     if (metadata.tags !== undefined && !Array.isArray(metadata.tags)) {
       metadata.tags = metadata.tags ? [String(metadata.tags)] : [];
     }
@@ -174,7 +174,7 @@ export class SkillLoader {
   }
 
   /**
-   * 탐색 경로들에서 모든 SKILL.md 파일을 스캔하여 등록
+   * Scan and register all SKILL.md files across discovery paths
    */
   reload(): number {
     this.skills.clear();
@@ -196,7 +196,7 @@ export class SkillLoader {
               const { metadata, body } = this.parseSkillMarkdown(raw);
               const skillName = metadata.name || entry.name;
 
-              // 이미 등록된 스킬이 우선순위(로컬 > 프로젝트 > 글로벌)가 높으므로 덮어쓰지 않음
+              // Do not overwrite if already registered with higher priority (local > project > global)
               if (!this.skills.has(skillName)) {
                 const scriptsDir = path.join(skillDir, 'scripts');
                 const refsDir = path.join(skillDir, 'references');
@@ -235,7 +235,7 @@ export class SkillLoader {
   }
 
   /**
-   * 스킬 이름으로 단일 스킬 조회
+   * Retrieve a single skill by name
    */
   getSkill(name: string): StandardSkill | null {
     if (!name) return null;
@@ -243,7 +243,7 @@ export class SkillLoader {
   }
 
   /**
-   * 등록된 모든 스킬 목록 반환
+   * Return all registered skills
    */
   listSkills(): StandardSkill[] {
     return Array.from(this.skills.values()).map((s) => ({
@@ -261,14 +261,14 @@ export class SkillLoader {
   }
 
   /**
-   * 사용자 질의 및 맥락에 맞춰 최적의 스킬을 자동 매칭 (JIT Intent Matching)
+   * Automatically match the best skill for user query and context (JIT Intent Matching)
    */
   matchSkill(userInput: string, _session: Partial<Session> = {}): StandardSkill | null {
     if (!userInput || typeof userInput !== 'string') return null;
     const text = userInput.trim().toLowerCase();
     if (!text) return null;
 
-    // 1. 범용 FlagParser를 통한 명시적 스킬 태그/플래그 감지 ([skill:name], --skill name 등)
+    // 1. Detect explicit skill tags/flags via universal FlagParser ([skill:name], --skill name, etc.)
     const parsed = FlagParser.parse(userInput);
     if (parsed.flags.skill && typeof parsed.flags.skill === 'string') {
       const explicitName = parsed.flags.skill.toLowerCase();
@@ -277,7 +277,7 @@ export class SkillLoader {
       }
     }
 
-    // 1-B. 인라인 브래킷 매칭 지원: [skill:name] 또는 [name]
+    // 1-B. Support inline bracket matching: [skill:name] or [name]
     const explicitMatch = text.match(/\[(?:skill:)?([a-z0-9_-]+)\]/i);
     if (explicitMatch) {
       const explicitName = explicitMatch[1].toLowerCase();
@@ -286,7 +286,7 @@ export class SkillLoader {
       }
     }
 
-    // 2. 키워드 및 태그 가중치 기반 매칭
+    // 2. Keyword and tag weight-based matching
     const STOP_WORDS = new Set([
       'and', 'the', 'for', 'with', 'from', 'that', 'this', 'use', 'when', 'into',
       'your', 'are', 'not', 'can', 'all', 'any', 'via', 'using', 'based', 'before',
@@ -298,12 +298,12 @@ export class SkillLoader {
     for (const [name, skill] of this.skills.entries()) {
       let score = 0;
 
-      // 이름 직접 언급
+      // Direct name mention
       if (text.includes(name.toLowerCase())) {
         score += 10;
       }
 
-      // 태그 매칭
+      // Tag matching
       for (const tag of skill.tags || []) {
         const tagLower = tag.toLowerCase();
         if (text.includes(tagLower)) {
@@ -311,7 +311,7 @@ export class SkillLoader {
         }
       }
 
-      // 설명 매칭 (영문 4자 이상 비-불용어 단어 경계 매칭, 한글 2자 이상 포함 매칭)
+      // Description matching (word-boundary match for ASCII >= 4 chars, substring match for non-ASCII >= 2 chars)
       const descWords = (skill.description || '').toLowerCase().split(/[\s,.;:()[\]/_-]+/);
       for (const word of descWords) {
         if (!word || STOP_WORDS.has(word)) continue;
@@ -335,7 +335,7 @@ export class SkillLoader {
   }
 
   /**
-   * 사용자 질의에 맞춰 최적의 스킬을 비동기 시맨틱 매칭 (SemanticMatcher 연동)
+   * Asynchronously match the best skill for user query (with SemanticMatcher integration)
    */
   async matchSkillAsync(userInput: string, session: Partial<Session> = {}): Promise<StandardSkill | null> {
     const fast = this.matchSkill(userInput, session);
@@ -353,7 +353,7 @@ export class SkillLoader {
   }
 
   /**
-   * 비활성 스킬들을 프롬프트에 주입할 1줄 카탈로그 XML로 직렬화 (Soft-Budget 압축)
+   * Serialize inactive skills into a 1-line catalog XML for prompt injection (Soft-Budget compression)
    */
   buildCatalogXml(excludeSkillName: string | null = null, maxDescLength: number = 40): string {
     const lines = ['<available_skills_catalog>'];
