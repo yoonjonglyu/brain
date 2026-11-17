@@ -69,6 +69,20 @@ async function testAutonomousGrowth() {
     const updatedLessons = domainLibrary.getDomainGuidance('qa-testing', 10);
     assert.ok(updatedLessons.length >= initialLessonsCount, 'Lessons in qa-testing should increase or remain refreshed');
     console.log('   ✅ Runner auto-reflection hook successfully captured experience.');
+
+    // Verify pure text Q&A with zero tools & success does not pollute [general] DomainLibrary
+    const uniqueNoToolPrompt = `Explain search architecture detail ${Date.now()}`;
+    (runner as any)._autoReflectExperience(uniqueNoToolPrompt, {
+      output: 'Search uses ripgrep or filesystem traversal.',
+      history: [],
+      stats: { apiCalls: 1, tokens: 50 },
+    });
+    const generalLessons = domainLibrary.cache.get('general')?.lessons || [];
+    assert.ok(
+      !generalLessons.some((l) => l.taskSummary.includes(uniqueNoToolPrompt.slice(0, 30))),
+      'No-tool successful Q&A turns must not clutter [general] DomainLibrary'
+    );
+    console.log('   ✅ Verified no-tool conversational Q&A turns skip DomainLibrary noise accumulation.');
   }
 
   // 4. Closed-Loop self-evolution verification: accumulate experience -> auto-inject into next prompt

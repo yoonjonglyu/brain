@@ -23,8 +23,15 @@ import skillbookManager from '../../agent-tools/index.js';
 import domainLibrary from '../memory/domain-library.js';
 import profileMemory from '../memory/profile-memory.js';
 import longTermMemory from '../memory/long-term-memory.js';
+import { stripXmlAndCdata } from '../../protocol/parser.js';
+import { registerChronicleListeners } from '../../modules/chronicle/index.js';
+import { registerCharacterListeners } from '../../modules/character/index.js';
 import type { Session, EngineResult, ConversationHistoryItem } from 'types';
 import type { ProgressCallback } from './engine.js';
+
+// Ensure turn:completed listeners are registered regardless of CLI vs Gateway entry point
+registerChronicleListeners();
+registerCharacterListeners();
 
 export class BrainRunner {
   private static instance: BrainRunner | null = null;
@@ -313,16 +320,16 @@ export class BrainRunner {
         session?.metadata?.isTest === true ||
         (session?.id && (session.id.startsWith('test-') || session.id.includes('test_')));
 
-      // 1. Reflect into Google Research Harness² technical lesson library (only for technical tasks / tool executions)
-      if (!((isConversational || isGreeting) && toolCalls.length === 0)) {
-        domainLibrary.reflect({
-          taskPrompt,
-          resultOutput: result.output || '',
-          toolCalls,
-          success: isSuccess,
-        });
-
-        if (typeof domainLibrary.reflectGenerativeAsync === 'function' && !result.isLoopBreaker && !result.interrupted) {
+      // 1. Reflect into Google Research Harness² technical lesson library
+      // Skip conversational profiles and pure text Q&A turns (zero tools & no error) to avoid generic [general] clutter
+      if (!isConversational && !isGreeting && (toolCalls.length > 0 || !isSuccess)) {
+        if (
+          !isTestSession &&
+          typeof domainLibrary.reflectGenerativeAsync === 'function' &&
+          !result.isLoopBreaker &&
+          !result.interrupted
+        ) {
+          // Run generative reflection once; it falls back to deterministic reflect() internally on failure/timeout
           void domainLibrary.reflectGenerativeAsync({
             taskPrompt,
             resultOutput: result.output || '',
@@ -330,6 +337,13 @@ export class BrainRunner {
             success: isSuccess,
           }).catch((err: any) => {
             logger.debug(`[DomainLibrary] Async generative reflection skipped: ${err.message}`);
+          });
+        } else {
+          domainLibrary.reflect({
+            taskPrompt,
+            resultOutput: result.output || '',
+            toolCalls,
+            success: isSuccess,
           });
         }
       }
@@ -352,8 +366,8 @@ export class BrainRunner {
 
         // Profile Episodic Memory (Core Memory System)
         if (profileId && !isSafetyRefusalResult) {
-          const cleanPrompt = taskPrompt.trim().replace(/\s+/g, ' ').slice(0, 100);
-          const cleanAnswer = (result.output || '').replace(/<[^>]+>/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 100);
+          const cleanPrompt = stripXmlAndCdata(taskPrompt).slice(0, 100);
+          const cleanAnswer = stripXmlAndCdata(result.output || '').slice(0, 100);
           const episodeSummary = cleanAnswer ? `Q: ${cleanPrompt} ➔ A: ${cleanAnswer}` : cleanPrompt;
 
           profileMemory.recordEpisode(profileId, episodeSummary, {
@@ -373,7 +387,7 @@ export class BrainRunner {
       // Automatically persists explicit user rules/preferences if the model responded without calling the memory tool
       if (session && !isTestSession && !isConversational && isSuccess) {
         const usedMemoryTool = toolCalls.some((tc: any) => tc.tool === 'memory');
-        const prefRulePattern = /(?:\uAE30\uC5B5\uD574\s*\uC918|\uAE30\uC5B5\uD574\s*\uB450|\uAF2D\s*\uAE30\uC5B5\uD574|\uC55E\uC73C\uB85C\uB294?\s+\uD56D\uC0C1|\uD56D\uC0C1\s+.*(?:\uD574\s*\uC918|\uC9C0\uCF1C\s*\uC918|\uC0AC\uC6A9\uD574\s*\uC918)|remember\s+(?:that|to)\b|always\s+use\b)/i;
+        const prefRulePattern = /(?:\uAE30\uC5B5\uD574\s*(?:\uC918|\uB450|\uB77C)|\uAF2D\s*\uAE30\uC5B5\uD574|\uC78A\uC9C0\s*\uB9D0|\uBA54\uBAA8\uD574\s*\uB46C|\uC55E\uC73C\uB85C\uB294?\s+(?:\uD56D\uC0C1|\uC808\uB300)|\uD56D\uC0C1\s+.*(?:\uD574\s*\uC918|\uC9C0\uCF1C\s*\uC918|\uC0AC\uC6A9\uD574\s*\uC918)|\uC808\uB300\s+.*(?:\uD558\uC9C0\s*\uB9C8|\uC4F0\uC9C0\s*\uB9C8|\uC0AC\uC6A9\uD558\uC9C0\s*\uB9C8)|remember\s+(?:that|to)\b|always\s+(?:use|prefer|reply|respond)\b|never\s+(?:use|do)\b)/i;
         if (!usedMemoryTool && prefRulePattern.test(taskPrompt) && taskPrompt.length <= 300) {
           longTermMemory.appendEntry('User Preferences & Guidelines', taskPrompt.trim());
           logger.info(`[Runner] Hermes Auto-Memory Nudge persisted user rule: "${taskPrompt.trim().slice(0, 80)}"`);

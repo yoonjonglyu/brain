@@ -10,7 +10,7 @@ import logger from '../../infra/log/index.js';
 import config from '../../infra/config/index.js';
 import PATHS from '../../infra/paths.js';
 import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
-import { withTimeoutOrReject } from '../../infra/async-utils.js';
+import { runWithAbortTimeout } from '../../infra/async-utils.js';
 import { escapeXml } from '../../protocol/parser.js';
 import { calculateRelationshipTier } from '../profile/profile-utils.js';
 import modelManager from '../../models/index.js';
@@ -402,13 +402,14 @@ export class ProfileMemoryManager {
           .join('\n');
         const prompt = `Summarize these completed past episodes into a single concise milestone sentence (under 120 characters) describing the cumulative accomplishments:\n${episodesList}`;
 
-        const rollupTimeoutMs = config.get('memory.rollupTimeoutMs', 2500);
-        const res = await withTimeoutOrReject(
-          modelMgr.generate(prompt, {
+        const rollupTimeoutMs = config.get('memory.rollupTimeoutMs', 10000);
+        const res = await runWithAbortTimeout(
+          (signal) => modelMgr.generate(prompt, {
             system: 'You are an autobiographical memory synthesizer. Distill past work into a concise milestone statement.',
+            signal,
           }),
           rollupTimeoutMs,
-          'Rollup timeout'
+          `Rollup timed out after ${rollupTimeoutMs}ms`
         );
 
         const summaryText = (res as any)?.text || (typeof res === 'string' ? res : '');

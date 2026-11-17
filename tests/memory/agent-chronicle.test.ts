@@ -111,6 +111,20 @@ async function runTests() {
     assert.ok(listCmdRes!.output.includes('Total Episodes'));
     console.log('  ✔ Runner /chronicle add and list commands verified');
 
+    // --- 6. Verify autoReflect strips unclosed CDATA and XML wrappers ---
+    const reflected = chronicleManager.autoReflect({
+      taskPrompt: 'Inspect <tag>search pipeline</tag>',
+      output: '<![CDATA[\nClean explanation without raw CDATA leakage',
+      roleUsed: 'developer',
+      toolCalls: [],
+      success: true,
+    });
+    assert.ok(reflected);
+    assert.ok(!reflected!.outcome!.includes('<![CDATA['), 'autoReflect outcome must not retain raw <![CDATA[ markers');
+    assert.ok(!reflected!.outcome!.includes(']]>'), 'autoReflect outcome must not retain raw ]]> markers');
+    assert.ok(reflected!.outcome!.includes('Clean explanation'));
+    console.log('  ✔ autoReflect strips unclosed CDATA & XML tags cleanly');
+
   } finally {
     chronicleManager.close();
     agentChronicle.close();

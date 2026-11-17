@@ -3,6 +3,7 @@ import path from 'path';
 import Database from 'better-sqlite3';
 import { PATHS } from '../../infra/paths.js';
 import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite.js';
+import { stripXmlAndCdata } from '../../protocol/parser.js';
 import type { ChronicleEpisode, AgentChronicleData, ReflectionInput } from './types.js';
 
 export type { ChronicleEpisode, AgentChronicleData, ReflectionInput };
@@ -323,8 +324,8 @@ export class AgentChronicleManager {
     const isError = !context.success;
     const hasTools = Array.isArray(context.toolCalls) && context.toolCalls.length > 0;
 
-    const cleanPrompt = prompt.replace(/\s+/g, ' ').slice(0, 100);
-    const cleanOutput = (context.output || '').replace(/<[^>]+>/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 120);
+    const cleanPrompt = stripXmlAndCdata(prompt).slice(0, 100);
+    const cleanOutput = stripXmlAndCdata(context.output || '').slice(0, 120);
 
     let event = cleanPrompt;
     if (hasTools) {

@@ -148,9 +148,11 @@ console.log(`   ✅ core/assistant.ts & project-orchestrator.ts verified (${deco
 
 // 12. Verify protocol/parser.ts
 console.log('\n▶ 12. Testing protocol/parser.ts...');
-const { escapeXml, safeCDATA, parseAgentXml } = await import('../../src/protocol/parser.js');
+const { escapeXml, safeCDATA, unwrapCDATA, stripXmlAndCdata, parseAgentXml } = await import('../../src/protocol/parser.js');
 assert.strictEqual(escapeXml('<foo & bar>'), '&lt;foo &amp; bar&gt;');
 assert.strictEqual(safeCDATA('test data'), '<![CDATA[\ntest data\n]]>');
+assert.strictEqual(unwrapCDATA('<![CDATA[\nunclosed response'), 'unclosed response');
+assert.strictEqual(stripXmlAndCdata('<final><![CDATA[\nHello <b>world</b>'), 'Hello world');
 const parsed = parseAgentXml('<agent_response><tool_call skill="file" function="readFile"><path>test.txt</path></tool_call></agent_response>');
 assert.ok(parsed.tool_call);
 assert.strictEqual(parsed.tool_call?.skill, 'file');

@@ -10,7 +10,7 @@ import logger from '../../infra/log/index.js';
 import config from '../../infra/config/index.js';
 import PATHS from '../../infra/paths.js';
 import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
-import { withTimeout, extractJsonObject } from '../../infra/async-utils.js';
+import { runWithAbortTimeout, extractJsonObject } from '../../infra/async-utils.js';
 import { SEED_DOMAIN_LESSONS } from '../seeds/index.js';
 import intentDict from '../intent/intent-dictionary.js';
 import type { DomainLesson, DomainRecord } from 'types';
@@ -401,23 +401,20 @@ export class DomainLibrary {
           `}\n` +
           `Respond ONLY with the JSON object:`;
 
-        const reflectTimeoutMs = config.get('harness.reflectTimeoutMs', 3000);
-        const abortCtrl = new AbortController();
+        const reflectTimeoutMs = config.get('harness.reflectTimeoutMs', 10000);
         let response: any = null;
         try {
-          response = await withTimeout(
-            modelMgr.generate(reflectionPrompt, {
+          response = await runWithAbortTimeout(
+            (signal) => modelMgr.generate(reflectionPrompt, {
               system: 'You are the Google Research Harness² Inductive Experience Reflector.',
               config: { temperature: 0.2 },
-              signal: abortCtrl.signal,
+              signal,
             }),
             reflectTimeoutMs,
-            null
+            `Generative reflection timed out after ${reflectTimeoutMs}ms`
           );
-        } finally {
-          if (!response && !abortCtrl.signal.aborted) {
-            abortCtrl.abort(new Error(`Generative reflection timed out after ${reflectTimeoutMs}ms`));
-          }
+        } catch (timeoutOrGenErr: any) {
+          logger.debug(`[DomainLibrary] Generative reflection aborted/failed: ${timeoutOrGenErr.message}`);
         }
 
         const parsed = extractJsonObject((response as any)?.text || response);

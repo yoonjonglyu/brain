@@ -178,6 +178,31 @@ async function testPromptDeltaIntegration() {
     assert(!promptIter1.user.includes('<profile_context id="developer">'), 'Iteration > 0 must omit micro-header to conserve tokens');
     assert.strictEqual(promptIter0.system, promptIter1.system, 'System prompt must stay immutable across iterations');
     console.log('  ✔ Iteration > 0 cleanly omits micro-header (Delta-Only Token Optimization)');
+
+    // 5-3. Verify autoCompactAsync propagates AbortSignal & aborts hung generate() cleanly
+    const { default: modelManager } = await import('../../src/models/index.js');
+    const { default: config } = await import('../../src/infra/config/index.js');
+    const origGenerate = modelManager.generate.bind(modelManager);
+    const origRollupTimeout = config.get('memory.rollupTimeoutMs', 10000);
+    let capturedSignal: AbortSignal | undefined;
+    config.set('memory.rollupTimeoutMs', 30);
+    for (let i = 0; i < 6; i++) {
+      profileMemory.recordEpisode('developer', `Episode ${i}`);
+    }
+    (modelManager as any).generate = async (_p: string, opts: any) => {
+      capturedSignal = opts?.signal;
+      await new Promise((r) => setTimeout(r, 200));
+      return { text: 'late rollup' };
+    };
+    try {
+      await profileMemory.autoCompactAsync('developer', 3);
+      assert.ok(capturedSignal, 'autoCompactAsync must pass AbortSignal to modelManager.generate');
+      assert.strictEqual(capturedSignal!.aborted, true, 'AbortSignal must be aborted when rollup timeout triggers');
+      console.log('  ✔ autoCompactAsync AbortSignal cancellation on timeout verified');
+    } finally {
+      (modelManager as any).generate = origGenerate;
+      config.set('memory.rollupTimeoutMs', origRollupTimeout);
+    }
   } finally {
     profileMemory.close();
     (profileMemory as any).storageDir = origStorageDir;

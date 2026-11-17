@@ -359,7 +359,7 @@ export class PromptBook {
     if (!isChar && plan.tier > 0 && (options.iteration || 0) === 0) {
       const domainNames = Array.from(domainLibrary.cache?.keys?.() || []);
       const ltmSections = Object.keys(longTermMemory.getSections ? longTermMemory.getSections() : {});
-      availableKnowledgeXml = `  <available_knowledge domains="${escapeXml(domainNames.join(', '))}" memory_sections="${escapeXml(ltmSections.join(', '))}" pull_tools="skill.getSkillAsync(name), skill.hydrateToolsAsync(names), memory.recallAsync(query, scope), memory.recallDomainGuidanceAsync(query)" />`;
+      availableKnowledgeXml = `  <available_knowledge domains="${escapeXml(domainNames.join(', '))}" memory_sections="${escapeXml(ltmSections.join(', '))}" pull_tools="skill.getSkillAsync(name), skill.hydrateToolsAsync(names), memory.recallAsync(query, scope), memory.recallDomainGuidanceAsync(query), memory.rememberAsync(entry, section)" />`;
     }
 
     // 4.9 Agent self-reflection/chronicle anchor (Zero-Prompt Ingestion: ~20-token ultra-lightweight awareness metadata)

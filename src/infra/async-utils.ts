@@ -28,6 +28,30 @@ export function withTimeoutOrReject<T>(promise: Promise<T>, ms: number, errorMes
 }
 
 /**
+ * Runs an AbortSignal-aware async operation within `ms`, aborting the controller cleanly on timeout.
+ */
+export async function runWithAbortTimeout<T>(
+  task: (signal: AbortSignal) => Promise<T>,
+  ms: number,
+  timeoutMessage: string = `Operation timed out after ${ms}ms`
+): Promise<T> {
+  const abortCtrl = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error(timeoutMessage);
+      abortCtrl.abort(err);
+      reject(err);
+    }, ms);
+  });
+  try {
+    return await Promise.race([task(abortCtrl.signal), timeoutPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
  * Extracts and parses a JSON object from plain text or fenced markdown blocks.
  */
 export function extractJsonObject<T = any>(rawText: string): T | null {

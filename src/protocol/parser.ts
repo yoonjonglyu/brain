@@ -68,16 +68,32 @@ export function safeCDATA(text: any): string {
 }
 
 /**
- * Extract plain text from a string containing a CDATA wrapper (<![CDATA[ ... ]]>).
+ * Extract plain text from a string containing a CDATA wrapper (<![CDATA[ ... ]]>),
+ * including tolerating malformed/unclosed CDATA markers from weak models.
  */
 export function unwrapCDATA(text: any): string {
   if (typeof text !== 'string') return '';
   let s = text.trim();
-  if (s.startsWith('<![CDATA[') && s.endsWith(']]>')) {
-    s = s.slice(9, -3);
+  if (s.startsWith('<![CDATA[')) {
+    s = s.slice(9);
+  }
+  if (s.endsWith(']]>')) {
+    s = s.slice(0, -3);
   }
   s = s.replace(/\]\] \]\]><!\[CDATA\[/g, ']]>');
   return s.trim();
+}
+
+/**
+ * Strips XML tags and any leftover CDATA wrapper markers into clean single-spaced plain text for summaries/logs.
+ */
+export function stripXmlAndCdata(text: any): string {
+  if (typeof text !== 'string') return '';
+  return unwrapCDATA(text)
+    .replace(/<!\[CDATA\[|\]\]>/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
@@ -633,6 +649,7 @@ const defaultParser = {
   escapeXml,
   safeCDATA,
   unwrapCDATA,
+  stripXmlAndCdata,
   sanitizeAgentXml,
   detectActionType,
   parseAgentXml,
