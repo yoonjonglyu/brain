@@ -73,8 +73,9 @@ export function createTestSandbox(prefix = 'suite'): TestSandbox {
  * Global cleanup routine to sweep orphaned test artifacts, worktrees, and branches.
  */
 export function cleanupGlobalTestArtifacts(projectRoot: string = PROJECT_ROOT): void {
-  // 1. Clean scratch test folders
-  const scratchDir = path.join(projectRoot, '.brain', 'scratch');
+  // 1. Clean scratch test folders & empty .brain runtime subdirs
+  const brainDir = path.join(projectRoot, '.brain');
+  const scratchDir = path.join(brainDir, 'scratch');
   if (fs.existsSync(scratchDir)) {
     try {
       const entries = fs.readdirSync(scratchDir);
@@ -87,12 +88,31 @@ export function cleanupGlobalTestArtifacts(projectRoot: string = PROJECT_ROOT): 
       }
     } catch (_) {}
   }
+  for (const sub of ['scratch', 'plans', 'skills']) {
+    const subPath = path.join(brainDir, sub);
+    if (fs.existsSync(subPath)) {
+      try {
+        if (fs.readdirSync(subPath).length === 0) fs.rmdirSync(subPath);
+      } catch (_) {}
+    }
+  }
+  if (fs.existsSync(brainDir)) {
+    try {
+      if (fs.readdirSync(brainDir).length === 0) fs.rmdirSync(brainDir);
+    } catch (_) {}
+  }
 
-  // 2. Clean test_e2e folder
-  const testE2eDir = path.join(projectRoot, 'data', 'test_e2e');
+  // 2. Clean test_e2e folder & empty data folder
+  const dataDir = path.join(projectRoot, 'data');
+  const testE2eDir = path.join(dataDir, 'test_e2e');
   if (fs.existsSync(testE2eDir)) {
     try {
       fs.rmSync(testE2eDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    } catch (_) {}
+  }
+  if (fs.existsSync(dataDir)) {
+    try {
+      if (fs.readdirSync(dataDir).length === 0) fs.rmdirSync(dataDir);
     } catch (_) {}
   }
 

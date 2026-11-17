@@ -20,12 +20,6 @@ function resolveGatewayDataDir() {
   if (process.env.BRAIN_DATA_DIR) {
     return path.join(path.resolve(process.env.BRAIN_DATA_DIR), 'gateway');
   }
-  const isDevRepo =
-    fs.existsSync(path.join(PROJECT_ROOT, '.git')) &&
-    (path.resolve(process.cwd()) === path.resolve(PROJECT_ROOT) || process.env.BRAIN_DEV_MODE === '1');
-  if (isDevRepo) {
-    return path.join(PROJECT_ROOT, 'data', 'gateway');
-  }
   return path.join(USER_HOME, 'data', 'gateway');
 }
 
@@ -238,8 +232,8 @@ async function startGateway() {
     const dotenvMod = await import('dotenv');
     const dotenv = dotenvMod.default || dotenvMod;
     const envCandidates = [
-      path.join(process.cwd(), '.env'),
       path.join(USER_HOME, '.env'),
+      path.join(process.cwd(), '.env'),
       path.join(PROJECT_ROOT, '.env'),
     ];
     for (const envPath of envCandidates) {

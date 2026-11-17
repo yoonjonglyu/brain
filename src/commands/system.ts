@@ -236,10 +236,8 @@ export const envHandler: SlashCommandHandler = {
       return {
         output: `=== 📂 .env 환경설정 파일 경로 및 우선순위 ===\n` +
           `• 현재 활성 .env 경로: ${status.envPath} (${status.exists ? '존재함' : '미생성 - /env init 으로 생성 가능'})\n\n` +
-          `[로딩 우선순위 (Hierarchical Override)]\n` +
-          `  1순위: 현재 작업 디렉터리 (<workspace>/.env)\n` +
-          `  2순위: 사용자 글로벌 홈 (~/.brain/.env)\n` +
-          `  3순위: 패키지 루트 기본 (.env)`,
+          `[로딩 방식 (Global Home)]\n` +
+          `  • 전역 홈 단일 기준: ~/.brain/.env (또는 $BRAIN_HOME/.env)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

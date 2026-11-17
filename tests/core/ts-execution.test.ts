@@ -18,7 +18,7 @@ import modelManager from '../../src/models/index.js';
 
 console.log('🧪 [TypeScript Test Suite] Verifying Wave 1, 2, 3 Migrated TypeScript Modules...\n');
 
-// 1. types/session.d.ts 검증
+// 1. src/types/session.ts 검증
 console.log('▶ 1. Testing Static Type Interface (AgentProfile)...');
 const mockProfile: AgentProfile = {
   profileId: 'architect-ts',

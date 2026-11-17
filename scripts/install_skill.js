@@ -22,7 +22,7 @@ async function main() {
 옵션:
   -g, --global      사용자 홈 디렉터리(~/.brain/skills/)에 글로벌 설치
   -p, --project     프로젝트 내장 디렉터리(skills/)에 설치
-  -l, --local       현재 워크스페이스(.brain/skills/)에 설치 (기본값)
+  -l, --local       런타임 스킬 디렉터리(~/.brain/skills/)에 설치 (기본값)
   --name <name>     스킬 이름 강제 지정
   --list            설치된 모든 표준 스킬 목록 출력
   --uninstall <name> 스킬 삭제

@@ -25,6 +25,7 @@ export const PROJECT_ROOT = PACKAGE_ROOT;
 
 /**
  * 사용자 전역 홈 디렉터리 (~/.brain 또는 BRAIN_HOME 환경변수)
+ * 전역 전용 정책: 개발 저장소에서 실행하더라도 런타임 데이터·설정·스킬은 항상 전역 위치를 바라봅니다.
  */
 export const USER_HOME = process.env.BRAIN_HOME
   ? path.resolve(process.env.BRAIN_HOME)
@@ -45,46 +46,27 @@ export function isTestEnvironment(): boolean {
 }
 
 /**
- * 소스 리포지토리 개발 모드인지 판별합니다.
- */
-export function isDevRepository(): boolean {
-  try {
-    return (
-      fs.existsSync(path.join(PACKAGE_ROOT, '.git')) &&
-      (process.cwd() === PACKAGE_ROOT || process.env.BRAIN_DEV_MODE === '1')
-    );
-  } catch {
-    return false;
-  }
-}
-
-/**
  * 데이터 루트 디렉터리를 동적으로 해결합니다.
- * 1. 테스트 환경: 격리된 샌드박스
- * 2. 개발 저장소: ./data
- * 3. 설치 배포 환경: ~/.brain/data
+ * 1. 테스트 환경: 격리된 샌드박스 (BRAIN_DATA_DIR 또는 os.tmpdir)
+ * 2. 일반/개발/전역 실행: ~/.brain/data (USER_HOME/data)
  */
 export function getDataRoot(): string {
   if (process.env.BRAIN_DATA_DIR) {
     return path.resolve(process.env.BRAIN_DATA_DIR);
   }
   if (isTestEnvironment()) {
-    return path.join(PROJECT_ROOT, '.brain', 'scratch', 'test_sandbox_data');
-  }
-  if (isDevRepository()) {
-    return path.join(PROJECT_ROOT, 'data');
+    return path.join(os.tmpdir(), 'brain-test-sandbox');
   }
   return path.join(USER_HOME, 'data');
 }
 
 /**
- * 런타임 상태 디렉터리(.brain 또는 ~/.brain)를 동적으로 해결합니다.
- * 테스트/개발 저장소 환경에서는 PROJECT_ROOT/.brain을 유지하고,
- * 전역 npm 설치 및 Docker 배포 환경에서는 쓰기 가능한 USER_HOME을 사용합니다.
+ * 런타임 상태 디렉터리를 동적으로 해결합니다.
+ * 테스트 환경에서는 샌드박스 내부, 일반 실행에서는 항상 전역 ~/.brain(USER_HOME)을 사용합니다.
  */
 export function getRuntimeBrainRoot(): string {
-  if (isTestEnvironment() || isDevRepository()) {
-    return path.join(PROJECT_ROOT, '.brain');
+  if (isTestEnvironment()) {
+    return path.join(getDataRoot(), 'brain');
   }
   return USER_HOME;
 }
@@ -100,19 +82,16 @@ export const PATHS = {
     if (isTestEnvironment()) {
       return path.join(getDataRoot(), 'memories.md');
     }
-    return path.join(getRuntimeBrainRoot(), 'memories.md');
+    return path.join(USER_HOME, 'memories.md');
   },
   skills: {
     get local(): string {
-      if (isTestEnvironment() || isDevRepository()) {
-        return path.join(PROJECT_ROOT, '.brain', 'skills');
-      }
-      if (path.resolve(process.cwd()) !== path.resolve(PACKAGE_ROOT)) {
-        return path.join(process.cwd(), '.brain', 'skills');
+      if (isTestEnvironment()) {
+        return path.join(getRuntimeBrainRoot(), 'skills');
       }
       return path.join(USER_HOME, 'skills');
     },
-    project: path.join(PROJECT_ROOT, 'skills'),
+    project: path.join(PACKAGE_ROOT, 'skills'),
     global: path.join(USER_HOME, 'skills'),
   },
   get data(): string { return getDataRoot(); },
@@ -123,52 +102,47 @@ export const PATHS = {
   get gateway(): string { return path.join(getDataRoot(), 'gateway'); },
   get logs(): string { return path.join(getDataRoot(), 'logs'); },
   get semanticDictionary(): string { return path.join(getDataRoot(), 'semantic_dictionary.db'); },
-  profiles: path.join(PROJECT_ROOT, 'config', 'profiles'),
+  profiles: path.join(PACKAGE_ROOT, 'config', 'profiles'),
   get profileMemory(): string { return path.join(getDataRoot(), 'profiles'); },
   get agentChronicle(): string { return path.join(getDataRoot(), 'agent', 'chronicle.json'); },
   get chronicles(): string { return path.join(getDataRoot(), 'agent'); },
   get env(): string {
-    const cwdEnv = path.join(process.cwd(), '.env');
-    if (fs.existsSync(cwdEnv)) return cwdEnv;
-    const homeEnv = path.join(USER_HOME, '.env');
-    if (fs.existsSync(homeEnv)) return homeEnv;
-    return path.join(PROJECT_ROOT, '.env');
+    return path.join(USER_HOME, '.env');
   },
   config: {
-    root: path.join(PROJECT_ROOT, 'config'),
+    root: path.join(PACKAGE_ROOT, 'config'),
     get policy(): string {
       const userPolicy = path.join(USER_HOME, 'config', 'harness-policy.json');
-      if (!isTestEnvironment() && !isDevRepository() && fs.existsSync(userPolicy)) {
+      if (!isTestEnvironment() && fs.existsSync(userPolicy)) {
         return userPolicy;
       }
-      return path.join(PROJECT_ROOT, 'config', 'harness-policy.json');
+      return path.join(PACKAGE_ROOT, 'config', 'harness-policy.json');
     },
     get models(): string {
       const userModels = path.join(USER_HOME, 'config', 'models.json');
-      if (!isTestEnvironment() && !isDevRepository() && fs.existsSync(userModels)) {
+      if (!isTestEnvironment() && fs.existsSync(userModels)) {
         return userModels;
       }
-      return path.join(PROJECT_ROOT, 'config', 'models.json');
+      return path.join(PACKAGE_ROOT, 'config', 'models.json');
     },
-    profiles: path.join(PROJECT_ROOT, 'config', 'profiles'),
-    guards: path.join(PROJECT_ROOT, 'config', 'guards'),
+    profiles: path.join(PACKAGE_ROOT, 'config', 'profiles'),
+    guards: path.join(PACKAGE_ROOT, 'config', 'guards'),
   },
   get policy(): string {
     const userPolicy = path.join(USER_HOME, 'config', 'harness-policy.json');
-    if (!isTestEnvironment() && !isDevRepository() && fs.existsSync(userPolicy)) {
+    if (!isTestEnvironment() && fs.existsSync(userPolicy)) {
       return userPolicy;
     }
-    return path.join(PROJECT_ROOT, 'config', 'harness-policy.json');
+    return path.join(PACKAGE_ROOT, 'config', 'harness-policy.json');
   },
   get models(): string {
     const userModels = path.join(USER_HOME, 'config', 'models.json');
-    if (!isTestEnvironment() && !isDevRepository() && fs.existsSync(userModels)) {
+    if (!isTestEnvironment() && fs.existsSync(userModels)) {
       return userModels;
     }
-    return path.join(PROJECT_ROOT, 'config', 'models.json');
+    return path.join(PACKAGE_ROOT, 'config', 'models.json');
   },
-  guards: path.join(PROJECT_ROOT, 'config', 'guards'),
-  types: path.join(PROJECT_ROOT, 'types'),
+  guards: path.join(PACKAGE_ROOT, 'config', 'guards'),
 };
 
 export function isMainModule(metaFilename: string): boolean {

@@ -22,9 +22,9 @@ export class SkillLoader {
   constructor() {
     this.skills = new Map<string, StandardSkill>();
     this.discoveryPaths = [
-      PATHS.skills.local,    // 1순위: 워크스페이스 로컬 커스텀 스킬
+      PATHS.skills.local,    // 1순위: 워크스페이스/로컬 스킬
       PATHS.skills.project,  // 2순위: 프로젝트 기본 내장 스킬
-      PATHS.skills.global,   // 3순위: 사용자 글로벌 스킬
+      PATHS.skills.global,   // 3순위: 사용자 글로벌 스킬 (~/.brain/skills)
     ];
     this.reload();
   }

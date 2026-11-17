@@ -18,7 +18,7 @@
       "@core/*": ["src/core/*"],
       "@infra/*": ["src/infra/*"],
       "types": ["src/types/index.ts"],
-      "types/*": ["src/types/*", "types/*"]
+      "types/*": ["src/types/*"]
     },
     "types": ["node"]
   },
@@ -26,7 +26,6 @@
     "src/**/*",
     "tests/**/*",
     "scripts/**/*",
-    "types/**/*",
     "index.ts"
   ],
   "exclude": [

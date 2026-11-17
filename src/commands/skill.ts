@@ -31,9 +31,9 @@ export const skillsHandler: SlashCommandHandler = {
             `사용법: /skills install <URL또는경로> [options]\n` +
             `       /skill-install <URL또는경로> [-g|--global]\n\n` +
             `옵션:\n` +
-            `  -g, --global   사용자 홈 디렉터리(~/.brain/skills/)에 글로벌 설치\n` +
+            `  -g, --global   사용자 홈 디렉터리(~/.brain/skills/)에 글로벌 설치 (기본값)\n` +
             `  -p, --project  프로젝트 내장 디렉터리(skills/)에 설치\n` +
-            `  -l, --local    현재 워크스페이스(.brain/skills/)에 설치 (기본값)\n` +
+            `  -l, --local    현재 전역 런타임 스코프(~/.brain/skills/)에 설치\n` +
             `  --name <이름>  스킬 이름 강제 지정\n\n` +
             `예시:\n` +
             `  /skills install https://raw.githubusercontent.com/owner/repo/main/skills/docker/SKILL.md\n` +
@@ -42,7 +42,7 @@ export const skillsHandler: SlashCommandHandler = {
         };
       }
 
-      let scope = 'local';
+      let scope = 'global';
       if (parsed.flags.global) scope = 'global';
       else if (parsed.flags.project) scope = 'project';
       else if (parsed.flags.local) scope = 'local';

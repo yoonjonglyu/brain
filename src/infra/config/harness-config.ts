@@ -5,12 +5,8 @@ import dotenv from 'dotenv';
 import PATHS, { isTestEnvironment } from '../paths.js';
 
 // 테스트 샌드박스 실행 시에는 로컬/CI .env(.env.example 복사본 포함)가 NODE_ENV=test 등을 덮어쓰지 않도록 로드 생략.
-// 비테스트 실행 시 우선순위: 명시적 process.env > 프로젝트/작업 디렉터리 .env > 전역 ~/.brain/.env
+// 비테스트 실행 시 전역 ~/.brain/.env를 우선 로드합니다.
 if (!isTestEnvironment()) {
-  if (fs.existsSync(PATHS.env)) {
-    dotenv.config({ path: PATHS.env });
-  }
-
   const globalEnvPath = path.join(PATHS.userHome, '.env');
   if (fs.existsSync(globalEnvPath)) {
     dotenv.config({ path: globalEnvPath });

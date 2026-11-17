@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import logger from '../infra/log/index.js';
 import config from '../infra/config/index.js';
-import PATHS, { isTestEnvironment, isDevRepository } from '../infra/paths.js';
+import PATHS, { isTestEnvironment } from '../infra/paths.js';
 import { readJson, writeJsonAtomic } from '../infra/fs-utils.js';
 import {
   DEFAULT_MODEL_PRESETS,
@@ -177,7 +177,7 @@ export class ModelManager {
       let targetPath = this.registryPath;
       if (process.env.BRAIN_DATA_DIR || process.env.NODE_ENV === 'test') {
         targetPath = path.join(PATHS.data, 'models.json');
-      } else if (!isTestEnvironment() && !isDevRepository()) {
+      } else {
         targetPath = path.join(PATHS.userHome, 'config', 'models.json');
         this.registryPath = targetPath;
       }

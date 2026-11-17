@@ -1,7 +1,7 @@
 // core/skill-installer.ts
 // Antigravity & Claude Code 호환 표준 Skill 패키지 다운로더 및 인스톨러
 // 지원 소스: HTTP(S) Raw SKILL.md, GitHub Blob/Tree URL, 로컬 경로
-// 지원 스코프: local (.brain/skills), global (~/.brain/skills), project (skills/)
+// 지원 스코프: local, global (~/.brain/skills), project (skills/)
 
 import fs from 'fs';
 import path from 'path';

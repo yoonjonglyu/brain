@@ -1,5 +1,5 @@
 // src/infra/bootstrap.ts
-// Hermes-style automated first-run bootstrapping and workspace initialization.
+// Hermes-style automated first-run bootstrapping for global ~/.brain home.
 
 import fs from 'fs';
 import path from 'path';
