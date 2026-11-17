@@ -4,17 +4,7 @@
 import type { ToolMiddleware, ToolCallContext, MiddlewareAction } from '../../kernel/contracts/middleware.js';
 import checkpointManager from '../checkpoints/checkpoint-manager.js';
 import logger from '../../infra/log/index.js';
-
-const MUTATING_OPERATIONS = new Set([
-  'file.writeFileAsync',
-  'file.appendFileAsync',
-  'file.deleteFileAsync',
-  'file.createFileAsync',
-  'editor.replaceInFileAsync',
-  'editor.replaceLinesAsync',
-  'editor.insertAfterAsync',
-  'patch.patchFileAsync',
-]);
+import { MUTATING_TOOL_OPERATIONS as MUTATING_OPERATIONS } from '../seeds/index.js';
 
 const lastCheckpointTurns = new WeakMap<object, number>();
 

@@ -12,12 +12,15 @@ import { buildCorrectionPromptXml } from '../../protocol/builder.js';
 import outputInterceptor, { isSafetyRefusal, generateCharacterSoftLanding } from '../../guards/output-interceptor.js';
 import responseDispatcher from './response-dispatcher.js';
 import configManager from '../../infra/config/index.js';
+import { ENGINE_LOOP_DEFAULTS } from '../seeds/index.js';
 import type { Session, ExecutionStats, EngineResult } from 'types';
 import type { ProgressCallback, StepContext } from './types.js';
 
-const DEFAULT_MAX_ITERATIONS = 20;
-const DEFAULT_MAX_SECURITY_BREACHES = 2;
-const DEFAULT_MAX_XML_RETRIES = 5;
+const {
+  DEFAULT_MAX_ITERATIONS,
+  DEFAULT_MAX_SECURITY_BREACHES,
+  DEFAULT_MAX_XML_RETRIES,
+} = ENGINE_LOOP_DEFAULTS;
 
 export class AgentLoop {
   private static instance: AgentLoop | null = null;

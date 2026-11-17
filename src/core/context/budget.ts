@@ -13,82 +13,13 @@ import { FlagParser } from '../utils/flag-parser.js';
 import tokenEstimator from './budget/token-estimator.js';
 import slotInspector from './budget/slot-inspector.js';
 import { BudgetCompactor, CompactSessionResult } from './budget/compactor.js';
+import { DEFAULT_BUDGET_CONFIG, type BudgetConfigConstants } from '../seeds/index.js';
 import type { Session, ConversationHistoryItem } from 'types';
 import type { PromptBook } from '../../prompts/index.js';
 
 export type { CompactSessionResult } from './budget/compactor.js';
-
-export interface BudgetConfig {
-  defaultContextWindow: number;
-  hardwareBudgetRatio: number;
-  tierSoftBudgets: {
-    tier1: number;
-    tier2: number;
-    tier3: number;
-    default: number;
-    local: number;
-  };
-  compactionThresholds: {
-    level1: number;
-    level2: number;
-    level3: number;
-    level4: number;
-  };
-  limits: {
-    l1MinObservationLength: number;
-    l2PreserveTurns: number;
-    l3FindingsMin: number;
-    l3ProcessedAssetsMax: number;
-    autoDecayMinLength: number;
-    tokenDivisors: {
-      cjk: number;
-      nonCjk: number;
-    };
-  };
-  slotRatios: {
-    static: number;
-    anchor: number;
-    memory: number;
-    knowledge: number;
-    history: number;
-  };
-}
-
-export const DEFAULT_BUDGET_CONFIG: BudgetConfig = {
-  defaultContextWindow: 32768,
-  hardwareBudgetRatio: 0.8,
-  tierSoftBudgets: {
-    tier1: 8000,
-    tier2: 3500,
-    tier3: 2000,
-    default: 4000,
-    local: 3500,
-  },
-  compactionThresholds: {
-    level1: 100,
-    level2: 115,
-    level3: 130,
-    level4: 150,
-  },
-  limits: {
-    l1MinObservationLength: 200,
-    l2PreserveTurns: 3,
-    l3FindingsMin: 2,
-    l3ProcessedAssetsMax: 10,
-    autoDecayMinLength: 250,
-    tokenDivisors: {
-      cjk: 1.5,
-      nonCjk: 4,
-    },
-  },
-  slotRatios: {
-    static: 0.25,
-    anchor: 0.10,
-    memory: 0.15,
-    knowledge: 0.20,
-    history: 0.30,
-  },
-};
+export type BudgetConfig = BudgetConfigConstants;
+export { DEFAULT_BUDGET_CONFIG };
 
 export interface BudgetSlotsResult {
   slotA_static: number;

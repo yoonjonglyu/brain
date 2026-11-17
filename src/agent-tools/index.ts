@@ -5,6 +5,10 @@ import { Registry } from '../kernel/registry.js';
 import type { ToolContract, ToolFunctionMetadata } from '../kernel/contracts/tool.js';
 import type { ToolModule, SkillManifest, RegisteredTool, ArgAliasMap } from './tool-module.js';
 import { createBuiltInToolModules } from './builtins.js';
+import {
+  GLOBAL_TOOL_FALLBACK_ALIASES as GLOBAL_FALLBACK_ALIASES,
+  RESERVED_FACADE_KEYS,
+} from '../core/seeds/index.js';
 
 export * from './tool-module.js';
 export * from './builtins.js';
@@ -14,17 +18,6 @@ export const kernelToolRegistry = new Registry<ToolContract>('agent-tools');
 
 // ── Backward-compatible Skills Facade ────────────────────────────────────────
 const skills: Record<string, any> = {};
-
-// Fallback parameter aliases for universal LLM parameter quirks
-const GLOBAL_FALLBACK_ALIASES: Record<string, string[]> = {
-  url: ['targetUrl', 'link', 'href'],
-  targetUrl: ['url', 'link', 'href'],
-  filePath: ['path', 'file', 'targetPath'],
-  dirPath: ['path', 'dir', 'targetDir'],
-  query: ['q', 'keyword', 'searchQuery'],
-  command: ['cmd'],
-  message: ['msg', 'text'],
-};
 
 /**
  * Resolves and normalizes argument values based on tool module metadata and contracts.
@@ -119,8 +112,6 @@ export function registerToolModule(module: ToolModule): void {
   registered.contract = contract;
   kernelToolRegistry.register(contract, true);
 }
-
-const RESERVED_FACADE_KEYS = new Set(['run', 'register', 'unregister', 'getFunctionMetadata', 'listSkills']);
 
 /**
  * Unregisters dynamically registered tool modules (plugins/MCP, etc.) from the registry and facade.

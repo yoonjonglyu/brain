@@ -1,38 +1,15 @@
 // core/sandbox/env-sanitizer.ts
 // Environment Variable Sanitizer to prevent secret leakage in child processes
 
+import {
+  SANDBOX_DEFAULT_PASSTHROUGH as DEFAULT_PASSTHROUGH,
+  SANDBOX_DEFAULT_BLOCKED_PATTERNS as DEFAULT_BLOCKED_PATTERNS,
+} from '../seeds/index.js';
+
 export interface EnvSanitizerOptions {
   envPassthrough?: string[];
   blockedPatterns?: string[];
 }
-
-const DEFAULT_PASSTHROUGH = [
-  'PATH',
-  'Path',
-  'SYSTEMROOT',
-  'SystemRoot',
-  'TEMP',
-  'TMP',
-  'USERPROFILE',
-  'HOME',
-  'LANG',
-  'LC_ALL',
-  'NODE_ENV',
-  'SHELL',
-  'COMSPEC',
-  'PATHEXT',
-];
-
-const DEFAULT_BLOCKED_PATTERNS = [
-  '*KEY*',
-  '*TOKEN*',
-  '*SECRET*',
-  '*PASSWORD*',
-  '*AUTH*',
-  '*CREDENTIAL*',
-  '*PRIVATE*',
-  '*CERT*',
-];
 
 /**
  * Wildcard pattern matcher (* matches any substring)

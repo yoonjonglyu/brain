@@ -3,6 +3,7 @@
 // Format: minute(0-59) hour(0-23) day-of-month(1-31) month(1-12) day-of-week(0-6, Sun=0 or 7=Sun)
 
 import config from './config/index.js';
+import { CRON_ALIASES, CRON_WEEKDAY_MAP as WEEKDAY_MAP } from '../core/seeds/index.js';
 
 export interface CronMatchFields {
   minutes: Set<number>;
@@ -13,26 +14,6 @@ export interface CronMatchFields {
   hasRestrictedDom: boolean;
   hasRestrictedDow: boolean;
 }
-
-const CRON_ALIASES: Record<string, string> = {
-  '@hourly': '0 * * * *',
-  '@daily': '0 0 * * *',
-  '@midnight': '0 0 * * *',
-  '@weekly': '0 0 * * 0',
-  '@monthly': '0 0 1 * *',
-  '@yearly': '0 0 1 1 *',
-  '@annually': '0 0 1 1 *',
-};
-
-const WEEKDAY_MAP: Record<string, number> = {
-  Sun: 0,
-  Mon: 1,
-  Tue: 2,
-  Wed: 3,
-  Thu: 4,
-  Fri: 5,
-  Sat: 6,
-};
 
 const dtfCache = new Map<string, Intl.DateTimeFormat>();
 

@@ -2,21 +2,9 @@
 // Gateway Sender Role-Based Access Control (Admin / Operator / Viewer)
 
 import { normalizeAllowedIds, type GatewayPlatform } from '../gateway/providers/types.js';
+import { RBAC_ADMIN_ONLY_COMMANDS as ADMIN_ONLY_COMMANDS } from '../core/seeds/index.js';
 
 export type GatewayRole = 'admin' | 'operator' | 'viewer';
-
-const ADMIN_ONLY_COMMANDS = new Set([
-  '/env',
-  '/setup',
-  '/key',
-  '/mcp',
-  '/budget',
-  '/sandbox',
-  '/approve',
-  '/rewind',
-  '/undo',
-  '/rollback',
-]);
 
 export function isRbacConfigured(): boolean {
   return Boolean(

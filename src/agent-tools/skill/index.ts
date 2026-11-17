@@ -8,8 +8,7 @@ import skillInstaller, { SkillScope } from '../../core/skills/skill-installer.js
 import PATHS from '../../infra/paths.js';
 import sandboxManager from '../../core/sandbox/index.js';
 import { validateScriptContent, buildScriptCommand } from '../../core/sandbox/drivers/host-jail-driver.js';
-
-const ALLOWED_SKILL_SCRIPT_EXTS = new Set(['.py', '.js', '.ts', '.sh', '.ps1']);
+import { ALLOWED_SKILL_SCRIPT_EXTS } from '../../core/seeds/index.js';
 
 function sanitizeSkillName(name: string): string {
   return (name || '')

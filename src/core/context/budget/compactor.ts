@@ -6,6 +6,7 @@ import logger from '../../../infra/log/index.js';
 import configManager from '../../../infra/config/index.js';
 import { withTimeoutOrReject } from '../../../infra/async-utils.js';
 import modelManager from '../../../models/index.js';
+import { EMERGENCY_NOTICE_MARKER, EMERGENCY_NOTICE } from '../../seeds/index.js';
 import type { Session, ConversationHistoryItem } from 'types';
 import type { BudgetConfig, EnforceBudgetOptions } from '../budget.js';
 
@@ -18,10 +19,6 @@ export interface CompactSessionResult {
   savedTokens: number;
   summary: string;
 }
-
-const EMERGENCY_NOTICE_MARKER = 'Context window exceeded; earlier detailed turns were purged in emergency compaction';
-const EMERGENCY_NOTICE =
-  '[Notice: Context window exceeded; earlier detailed turns were purged in emergency compaction. Continuing core objective.]';
 
 function extractToolObservationSummary(attrs: string, body: string): string {
   const trimmedBody = (body || '').trim();

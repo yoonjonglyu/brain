@@ -3,21 +3,14 @@
 // Distills fleeting chatter from lasting relationship milestones and infers emotional mood transitions.
 
 import type { TurnEvaluationContext, TurnEvaluationResult, CharacterMood } from './types.js';
-
-// Fleeting tokens that, when appearing exclusively, indicate trivial conversational chatter
-const FLEETING_TOKENS = new Set([
-  'hello', 'hi', 'hey', 'greetings',
-  'bye', 'goodbye', 'seeya', 'gn', 'goodnight',
-  'ok', 'okay', 'sure', 'yes', 'no', 'yep', 'nope', 'yeah', 'nah', 'gotcha', 'understood', 'alright',
-  'good', 'morning', 'night', 'thanks', 'thx'
-]);
-
-// Sentiment & Emotional Cue Matchers
-const CONCERN_PATTERNS = /\b(hard|tough|tired|exhausted|hurt|pain|sad|depressed|worried|worry|anxious|stressed|stress|lonely|upset|crying|cried|rough|overwhelmed|struggling|burnout|frustrated)\b/i;
-const NEGATION_PATTERNS = /\b(not\s+(hard|tough|tired|exhausted|hurt|sad|worried|stressed|upset|lonely|anxious)|no\s+(worry|worries|problem|stress)|don'?t\s+worry|i'?m\s+(fine|okay|ok|good|alright)|never\s+better|feeling\s+(fine|good|great|better))\b/i;
-const INTIMATE_AFFECTION_PATTERNS = /\b(love|cherish|adore|hug|hold\s+hands?|holding\s+hands?|campfire|heart\s*(racing|pounding|flutter)|miss\s+you|warmth|by\s+(my|your)\s+side|close\s+to\s+you|embrace|cuddle)\b/i;
-const GRATITUDE_PRAISE_PATTERNS = /\b(thank(s|\s+you)?|grateful|appreciate|awesome|amazing|wonderful|cute|best|great|happy|funny|hilarious|proud|kind|sweet|helpful)\b/i;
-const INTELLECTUAL_CURIOSITY_PATTERNS = /\b(magic|research|curious|wonder|how|why|think|idea|learn|principle|secret|history|book|theory|study)\b/i;
+import {
+  CHARACTER_FLEETING_TOKENS as FLEETING_TOKENS,
+  CHARACTER_CONCERN_PATTERNS as CONCERN_PATTERNS,
+  CHARACTER_NEGATION_PATTERNS as NEGATION_PATTERNS,
+  CHARACTER_AFFECTION_PATTERNS as INTIMATE_AFFECTION_PATTERNS,
+  CHARACTER_PRAISE_PATTERNS as GRATITUDE_PRAISE_PATTERNS,
+  CHARACTER_CURIOSITY_PATTERNS as INTELLECTUAL_CURIOSITY_PATTERNS,
+} from '../../core/seeds/index.js';
 
 export class ActiveMemoryEvaluator {
   /**

@@ -58,25 +58,11 @@ export function setModelMetadataProvider(provider: ModelCostMetadataProvider | n
   _modelMetadataProvider = provider;
 }
 
+import { FALLBACK_PRICING_PER_1M } from '../seeds/index.js';
+
 export function getModelMetadataProvider(): ModelCostMetadataProvider | null {
   return _modelMetadataProvider;
 }
-
-// Default heuristic pricing (USD per 1M tokens) for unregistered or standalone test models without registry pricing metadata
-const FALLBACK_PRICING_PER_1M: Array<{ match: RegExp; input: number; output: number }> = [
-  { match: /ollama|local|llama|qwen|mistral|gemma.*local/i, input: 0, output: 0 },
-  { match: /:free$/i, input: 0, output: 0 },
-  { match: /claude-3-5-haiku|claude-haiku/i, input: 0.8, output: 4.0 },
-  { match: /claude-3-7-sonnet|claude-sonnet-4|claude-3-5-sonnet/i, input: 3.0, output: 15.0 },
-  { match: /claude-opus-4|claude-3-opus/i, input: 15.0, output: 75.0 },
-  { match: /gemini-2\.5-flash|gemini-2\.0-flash|gemini-flash/i, input: 0.15, output: 0.6 },
-  { match: /gemini-2\.5-pro|gemini-pro/i, input: 1.25, output: 10.0 },
-  { match: /gemma/i, input: 0.05, output: 0.1 },
-  { match: /gpt-4o-mini|o4-mini|o3-mini/i, input: 0.15, output: 0.6 },
-  { match: /gpt-4o|gpt-4\.1/i, input: 2.5, output: 10.0 },
-  { match: /o3|o1/i, input: 10.0, output: 40.0 },
-  { match: /deepseek/i, input: 0.27, output: 1.1 },
-];
 
 export function resolveModelPricingRates(
   modelId: string,

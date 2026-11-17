@@ -3,31 +3,17 @@
 // Extracts durable entities and verified tool outcomes without hardcoding specific skills.
 
 import { escapeXml } from '../../protocol/parser.js';
+import {
+  LEDGER_ID_FIELD_CANDIDATES as ID_FIELD_CANDIDATES,
+  LEDGER_LABEL_FIELD_CANDIDATES as LABEL_FIELD_CANDIDATES,
+  LEDGER_STATUS_FIELD_CANDIDATES as STATUS_FIELD_CANDIDATES,
+  LEDGER_COLLECTION_FIELD_CANDIDATES as COLLECTION_FIELD_CANDIDATES,
+  LEDGER_EXCLUDED_ATTR_FIELDS as EXCLUDED_ATTR_FIELDS,
+  LEDGER_LIMITS,
+} from '../seeds/index.js';
 import type { Session, SessionLedger, LedgerEntity, LedgerAction } from 'types';
 
-const ID_FIELD_CANDIDATES = ['id', 'cronId', 'taskId', 'jobId', 'sessionId', 'interruptId', 'request_id'];
-const LABEL_FIELD_CANDIDATES = ['name', 'cronName', 'title', 'filePath', 'dirPath', 'path', 'target', 'url', 'branch', 'query'];
-const STATUS_FIELD_CANDIDATES = ['status', 'state'];
-const COLLECTION_FIELD_CANDIDATES = ['jobs', 'tasks', 'items', 'records', 'entries', 'results', 'files'];
-const EXCLUDED_ATTR_FIELDS = new Set([
-  ...ID_FIELD_CANDIDATES,
-  ...LABEL_FIELD_CANDIDATES,
-  ...STATUS_FIELD_CANDIDATES,
-  'success',
-  'ok',
-  'error',
-  'message',
-  'output',
-  'summary',
-  'logs',
-  'metadata',
-  'prompt',
-  'raw',
-]);
-
-const MAX_ENTITIES = 12;
-const MAX_ACTIONS = 6;
-const MAX_ENTITY_ATTRS = 5;
+const { MAX_ENTITIES, MAX_ACTIONS, MAX_ENTITY_ATTRS } = LEDGER_LIMITS;
 
 export interface RecordToolLedgerOptions {
   skill: string;
