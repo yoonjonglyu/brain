@@ -4,6 +4,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { AsyncLocalStorage } from 'async_hooks';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import config from '../../infra/config/index.js';
 import logger from '../../infra/log/index.js';
@@ -36,6 +37,7 @@ registerCharacterListeners();
 export class BrainRunner {
   private static instance: BrainRunner | null = null;
   private _sessionQueues = new Map<string, Promise<unknown>>();
+  private _heldSessionLocks = new AsyncLocalStorage<Set<string>>();
 
   public static getInstance(): BrainRunner {
     if (!BrainRunner.instance) {
@@ -47,9 +49,15 @@ export class BrainRunner {
   /**
    * Serializes concurrent run()/resume() calls on the same session so overlapping
    * agent loops cannot race on session.interrupted or session.history.
+   * Re-entrant within the same async call chain (e.g. /approve inside run() -> resume()).
    */
   private async _withSessionLock<T>(session: Session, fn: () => Promise<T>): Promise<T> {
     const key = session?.sessionId || (session as any)?.id || 'default';
+    const held = this._heldSessionLocks.getStore();
+    if (held && held.has(key)) {
+      return fn();
+    }
+
     const prev = this._sessionQueues.get(key) || Promise.resolve();
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -59,8 +67,10 @@ export class BrainRunner {
     this._sessionQueues.set(key, tail);
 
     await prev;
+    const nextHeld = new Set<string>(held || []);
+    nextHeld.add(key);
     try {
-      return await fn();
+      return await this._heldSessionLocks.run(nextHeld, fn);
     } finally {
       release();
       if (this._sessionQueues.get(key) === tail) {
@@ -264,14 +274,20 @@ export class BrainRunner {
   /**
    * Resume session after HITL interrupt approval/rejection handling
    */
-  async resume(session: Session, interruptId: string, approved: boolean, feedback: string = ''): Promise<EngineResult> {
+  async resume(
+    session: Session,
+    interruptId: string,
+    approved: boolean,
+    feedback: string = '',
+    scope?: 'once' | 'session' | 'always'
+  ): Promise<EngineResult> {
     return this._withSessionLock(session, async () => {
       try {
         const originalInput =
           session.interrupted?.state?.originalUserInput ||
           feedback ||
           (approved ? '[HITL Approved]' : '[HITL Rejected]');
-        const result = await engine.resume(session, interruptId, approved, feedback);
+        const result = await engine.resume(session, interruptId, approved, feedback, null, scope);
         if (!session.history) session.history = [];
         if (!result.interrupted) {
           session.history.push({

@@ -187,19 +187,25 @@
         </div>
       </div>
 
-      <div class="modal-footer">
+      <div class="modal-footer" style="flex-wrap: wrap; gap: 8px;">
         <button id="btn-hitl-reject" class="btn btn-danger">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"/>
             <line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
-          <span id="btn-hitl-reject-text">Reject Execution</span>
+          <span id="btn-hitl-reject-text">Reject</span>
+        </button>
+        <button id="btn-hitl-once" class="btn btn-secondary">
+          <span id="btn-hitl-once-text">Allow Once</span>
+        </button>
+        <button id="btn-hitl-session" class="btn btn-secondary">
+          <span id="btn-hitl-session-text">Allow Session</span>
         </button>
         <button id="btn-hitl-approve" class="btn btn-primary">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="20 6 9 17 4 12"/>
           </svg>
-          <span id="btn-hitl-approve-text">Approve & Resume</span>
+          <span id="btn-hitl-approve-text">Always Allow</span>
         </button>
       </div>
     </div>
@@ -255,9 +261,17 @@
         <div class="briefings-list" id="briefings-list">
           <div class="loading-spinner">Loading briefings...</div>
         </div>
-        <div style="display: flex; justify-content: space-between; align-items: center; margin: 1.5rem 0 0.6rem 0;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 1.5rem 0 0.6rem 0;">
           <h4 id="tasks-grants-title" style="margin: 0; color: var(--text-secondary);">🛡️ Learned HITL Approval Grants</h4>
-          <button id="btn-clear-grants" class="btn-action-task" title="Clear all persistent approval grants">Clear All</button>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <label for="approval-mode-select" style="font-size: 0.78rem; color: var(--text-muted);">Mode:</label>
+            <select id="approval-mode-select" class="select-input" style="padding: 3px 8px; font-size: 0.78rem;">
+              <option value="manual">Manual (Strict)</option>
+              <option value="auto">Auto (Default)</option>
+              <option value="turbo">Turbo / YOLO</option>
+            </select>
+            <button id="btn-clear-grants" class="btn-action-task" title="Clear all persistent approval grants">Clear All</button>
+          </div>
         </div>
         <div class="briefings-list" id="approval-grants-list">
           <div class="loading-spinner">Loading approval grants...</div>

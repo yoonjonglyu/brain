@@ -130,7 +130,8 @@ export class BrainEngine {
     interruptId: string,
     approved: boolean,
     feedback: string = '',
-    onProgress: ProgressCallback | null = null
+    onProgress: ProgressCallback | null = null,
+    scope?: 'once' | 'session' | 'always'
   ): Promise<EngineResult> {
     if (!session.interrupted || session.interrupted.interruptId !== interruptId) {
       throw new Error(`[Engine] Valid interrupt with id [${interruptId}] not found in session.`);
@@ -186,7 +187,7 @@ export class BrainEngine {
         feedback: feedback || 'Approved by user',
       });
 
-      approvalGrantManager.recordApproval(session, toolCall, feedback);
+      approvalGrantManager.recordApproval(session, toolCall, feedback, scope);
 
       logger.info(`[Engine] Resuming execution with approved tool call: ${toolCall.skill}.${toolCall.skillName}`);
       if (onProgress) {

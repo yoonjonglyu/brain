@@ -46,6 +46,7 @@ const btnCloseTasks = document.getElementById('btn-close-tasks');
 const tasksList = document.getElementById('tasks-list');
 const briefingsList = document.getElementById('briefings-list');
 const approvalGrantsList = document.getElementById('approval-grants-list');
+const approvalModeSelect = document.getElementById('approval-mode-select');
 const btnClearGrants = document.getElementById('btn-clear-grants');
 const assistantStatsBar = document.getElementById('assistant-stats-bar');
 const btnEnqueueTask = document.getElementById('btn-enqueue-task');
@@ -57,6 +58,9 @@ async function loadApprovalGrants() {
   try {
     const res = await fetch('/v1/approvals/grants');
     const data = await res.json();
+    if (approvalModeSelect && data.mode) {
+      approvalModeSelect.value = data.mode;
+    }
     const grants = Array.isArray(data.grants) ? data.grants : [];
     if (grants.length === 0) {
       approvalGrantsList.innerHTML = `<div style="padding: 10px; color: var(--text-muted);">No persistent approval grants recorded.</div>`;
@@ -82,6 +86,17 @@ async function loadApprovalGrants() {
   } catch (err) {
     approvalGrantsList.innerHTML = `<div style="color: #f43f5e;">Error loading approval grants: ${escapeHtml(err.message)}</div>`;
   }
+}
+
+if (approvalModeSelect) {
+  approvalModeSelect.addEventListener('change', async (e) => {
+    const mode = e.target.value;
+    await fetch('/v1/approvals/mode', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
+    });
+  });
 }
 
 if (btnClearGrants) {

@@ -302,8 +302,22 @@ export async function handleSystemRoutes(
   if (pathname === '/v1/approvals/grants' && method === 'GET') {
     sendJson(res, 200, {
       success: true,
+      mode: approvalGrantManager.getMode(),
       grants: approvalGrantManager.listGrants(),
     });
+    return true;
+  }
+
+  // POST /v1/approvals/mode
+  if (pathname === '/v1/approvals/mode' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const normalized = approvalGrantManager.normalizeMode(String(body.mode || ''));
+    if (!normalized) {
+      sendJson(res, 400, { error: 'Field "mode" must be one of: manual, auto, turbo' });
+      return true;
+    }
+    const mode = approvalGrantManager.setMode(normalized, undefined, true);
+    sendJson(res, 200, { success: true, mode });
     return true;
   }
 

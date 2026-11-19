@@ -102,10 +102,11 @@ export async function handleSessionRoutes(
   if (approveMatch && method === 'POST') {
     const sessionId = approveMatch[1];
     const body = await parseJsonBody(req);
-    const { interruptId, approved, feedback } = body;
+    const { interruptId, approved, feedback, scope } = body;
 
     const session = stateManager.loadSession(sessionId);
-    const result = await runner.resume(session, interruptId, approved, feedback);
+    const validScope = scope === 'once' || scope === 'session' || scope === 'always' ? scope : undefined;
+    const result = await runner.resume(session, interruptId, approved, feedback, validScope);
 
     sendJson(res, 200, {
       success: true,

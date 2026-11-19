@@ -66,6 +66,32 @@ export class ResponseDispatcher {
         return { action: 'continue', nextInput: missingArgFeedback };
       }
 
+      const hardline = approvalGrantManager.checkHardlineBlock(tc);
+      if (hardline.blocked) {
+        logger.warn(`[Engine] Hardline Security Blocklist rejected ${tc.skill}.${tc.skillName}: ${hardline.reason}`);
+        logger.audit({
+          type: 'HITL_HARDLINE_BLOCKED',
+          sessionId: ctx.session.sessionId,
+          skill: tc.skill,
+          skillName: tc.skillName,
+          args: tc.args,
+          reason: hardline.reason,
+        });
+        const blockedFeedback = buildToolFeedbackXml(
+          {
+            request_id: tc.request_id || uuidv4(),
+            skill: tc.skill,
+            skillName: tc.skillName,
+            success: false,
+            error: `Hardline Security Blocklist: ${hardline.reason}. This command is unconditionally prohibited and cannot be overridden.`,
+            summary: `Blocked by Hardline Security Blocklist: ${hardline.reason}`,
+          },
+          contextManager.getLayer(ctx.session),
+          ctx.session.context?.layer?.user_answer
+        );
+        return { action: 'continue', nextInput: blockedFeedback };
+      }
+
       const meta = skillRegistry.getFunctionMetadata(tc.skill, tc.skillName);
       let riskTier = meta ? (meta.riskTier ?? 1) : 1;
 

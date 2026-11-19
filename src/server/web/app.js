@@ -62,6 +62,8 @@ const hitlTargetVal = document.getElementById('hitl-target-val');
 const hitlRiskDesc = document.getElementById('hitl-risk-desc');
 const hitlFeedback = document.getElementById('hitl-feedback');
 const btnHitlApprove = document.getElementById('btn-hitl-approve');
+const btnHitlOnce = document.getElementById('btn-hitl-once');
+const btnHitlSession = document.getElementById('btn-hitl-session');
 const btnHitlReject = document.getElementById('btn-hitl-reject');
 const btnLangToggle = document.getElementById('btn-lang-toggle');
 
@@ -101,6 +103,10 @@ function applyStaticTranslations() {
   if (hitlSub) hitlSub.textContent = t('hitlSub');
   const hitlRejectTxt = document.getElementById('btn-hitl-reject-text');
   if (hitlRejectTxt) hitlRejectTxt.textContent = t('hitlBtnReject');
+  const hitlOnceTxt = document.getElementById('btn-hitl-once-text');
+  if (hitlOnceTxt) hitlOnceTxt.textContent = t('hitlBtnOnce');
+  const hitlSessionTxt = document.getElementById('btn-hitl-session-text');
+  if (hitlSessionTxt) hitlSessionTxt.textContent = t('hitlBtnSession');
   const hitlApproveTxt = document.getElementById('btn-hitl-approve-text');
   if (hitlApproveTxt) hitlApproveTxt.textContent = t('hitlBtnApprove');
 
@@ -342,10 +348,12 @@ function triggerHitlModal(payload) {
   hitlModal.style.display = 'flex';
 }
 
-btnHitlApprove.addEventListener('click', () => handleHitlDecision(true));
+btnHitlApprove.addEventListener('click', () => handleHitlDecision(true, 'always'));
+if (btnHitlOnce) btnHitlOnce.addEventListener('click', () => handleHitlDecision(true, 'once'));
+if (btnHitlSession) btnHitlSession.addEventListener('click', () => handleHitlDecision(true, 'session'));
 btnHitlReject.addEventListener('click', () => handleHitlDecision(false));
 
-async function handleHitlDecision(approved) {
+async function handleHitlDecision(approved, scope) {
   if (!currentInterrupt) return;
   hitlModal.style.display = 'none';
 
@@ -360,6 +368,7 @@ async function handleHitlDecision(approved) {
       body: JSON.stringify({
         interruptId,
         approved,
+        scope: approved ? (scope || 'always') : undefined,
         feedback: feedback || (approved ? t('hitlApprovedNote') : t('hitlRejectedNote')),
       }),
     });
