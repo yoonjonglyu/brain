@@ -7,7 +7,7 @@ import path from 'path';
 import net from 'net';
 import { execSync, execFileSync, spawn } from 'child_process';
 import logger from '../../infra/log/index.js';
-import PATHS from '../../infra/paths.js';
+import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import pathGuard from '../../guards/path-guard.js';
 import dataManager from '../../infra/data-manager.js';
 
@@ -214,7 +214,7 @@ public class ScreenGrabber {
 }
 "@
 Add-Type -TypeDefinition $csharp -ReferencedAssemblies System.Drawing
-[ScreenGrabber]::Capture('${normalizedDest}')
+[ScreenGrabber]::Capture('${normalizedDest.replace(/'/g, "''")}')
 `;
     const res = runPowershell(psScript).trim();
     const parts = res.split('x');
@@ -231,8 +231,15 @@ Add-Type -TypeDefinition $csharp -ReferencedAssemblies System.Drawing
     };
   } else if (process.platform === 'darwin') {
     try {
-      execSync(`screencapture -x "${dest}"`);
-    } catch (_) {
+      execFileSync('screencapture', ['-x', dest], { stdio: 'ignore' });
+    } catch (err: any) {
+      if (!isTestEnvironment()) {
+        return {
+          success: false,
+          filePath: dest,
+          error: `Screen capture failed on macOS: ${err?.message || err}`,
+        };
+      }
       const dummyPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
       fs.writeFileSync(dest, Buffer.from(dummyPngBase64, 'base64'));
     }
@@ -245,9 +252,16 @@ Add-Type -TypeDefinition $csharp -ReferencedAssemblies System.Drawing
     };
   } else {
     try {
-      execSync(`import -window root "${dest}"`);
-    } catch (_) {
-      // Dummy 1x1 transparent PNG fallback for headless Linux / CI environments
+      execFileSync('import', ['-window', 'root', dest], { stdio: 'ignore' });
+    } catch (err: any) {
+      if (!isTestEnvironment()) {
+        return {
+          success: false,
+          filePath: dest,
+          error: `Screen capture failed on Linux (ensure ImageMagick 'import' and DISPLAY are available): ${err?.message || err}`,
+        };
+      }
+      // Dummy 1x1 transparent PNG fallback strictly for headless test/CI environments
       const dummyPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
       fs.writeFileSync(dest, Buffer.from(dummyPngBase64, 'base64'));
     }
@@ -541,8 +555,8 @@ export async function openAppAsync(target: string): Promise<any> {
   const item = String(target || '').trim();
   if (!item) throw new Error('Target is required');
 
-  // Security: block shell metacharacters (pipe, ampersand, semicolon, backtick, quotes, etc.)
-  if (/[\r\n&|;`$<>^"]/.test(item)) {
+  // Security: block shell metacharacters (pipe, ampersand, semicolon, backtick, quotes, env expansion %, !, etc.)
+  if (/[\r\n&|;`$<>^"%!]/.test(item)) {
     throw new Error(`Security Violation: Unsafe target string in openAppAsync: [${item}] contains shell metacharacters.`);
   }
 

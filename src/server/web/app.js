@@ -298,6 +298,9 @@ userInput.addEventListener('keydown', (e) => {
 
 btnSend.addEventListener('click', sendMessage);
 
+let isSendingMessage = false;
+const pendingMessageQueue = [];
+
 async function sendMessage() {
   const text = userInput.value.trim();
   if (!text) return;
@@ -305,35 +308,55 @@ async function sendMessage() {
   userInput.value = '';
   userInput.style.height = 'auto';
 
-  // Append user bubble
+  // Append user bubble immediately; serialize network dispatch to prevent overlapping session turns
   appendUserMessage(text);
-  showStatus(t('statusReasoning'));
+  pendingMessageQueue.push(text);
+  if (isSendingMessage) {
+    showStatus(`${t('statusReasoning')} (Queued: ${pendingMessageQueue.length})`);
+    return;
+  }
 
+  isSendingMessage = true;
+  if (btnSend) btnSend.disabled = true;
   try {
-    const response = await fetch(`/v1/sessions/${currentSessionId}/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text }),
-    });
+    while (pendingMessageQueue.length > 0) {
+      const nextText = pendingMessageQueue.shift();
+      showStatus(
+        pendingMessageQueue.length > 0
+          ? `${t('statusReasoning')} (Queued: ${pendingMessageQueue.length})`
+          : t('statusReasoning')
+      );
 
-    const data = await response.json();
-    hideStatus();
+      try {
+        const response = await fetch(`/v1/sessions/${currentSessionId}/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: nextText }),
+        });
 
-    if (data.stats && data.stats.tokens) {
-      totalSessionTokens += data.stats.tokens;
-      const tokenLabel = document.getElementById('session-tokens-label');
-      if (tokenLabel) tokenLabel.textContent = `${totalSessionTokens.toLocaleString()} tokens`;
+        const data = await response.json();
+
+        if (data.stats && data.stats.tokens) {
+          totalSessionTokens += data.stats.tokens;
+          const tokenLabel = document.getElementById('session-tokens-label');
+          if (tokenLabel) tokenLabel.textContent = `${totalSessionTokens.toLocaleString()} tokens`;
+        }
+
+        if (data.interrupted) {
+          triggerHitlModal(data.interruptPayload);
+          appendAgentResponse(data.output, { isInterrupted: true, stats: data.stats });
+          break;
+        } else {
+          appendAgentResponse(data.output, { stats: data.stats });
+        }
+      } catch (err) {
+        appendSystemMessage(`❌ Error: ${err.message}`);
+      }
     }
-
-    if (data.interrupted) {
-      triggerHitlModal(data.interruptPayload);
-      appendAgentResponse(data.output, { isInterrupted: true, stats: data.stats });
-    } else {
-      appendAgentResponse(data.output, { stats: data.stats });
-    }
-  } catch (err) {
+  } finally {
     hideStatus();
-    appendSystemMessage(`❌ Error: ${err.message}`);
+    isSendingMessage = false;
+    if (btnSend) btnSend.disabled = false;
   }
 }
 

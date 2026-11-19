@@ -247,7 +247,7 @@ export class ModernUI {
       console.log(this.color('╭── ⏸️ Human-In-The-Loop Approval Required ─────────────────────╮', 'amber'));
       console.log(this.color('│ ', 'amber') + this.color('Tier 4 Critical Action was paused for user verification.', 'bold'));
       console.log(this.color('│ ', 'amber') + this.color(result.output || 'Review the action before proceeding.', 'slate'));
-      console.log(this.color('│ ', 'amber') + this.color('Commands: /approve [feedback]  or  /reject [reason]', 'cyan'));
+      console.log(this.color('│ ', 'amber') + this.color('Commands: /approve [once|session|always]  |  /reject [reason]  |  /yolo', 'cyan'));
       console.log(this.color('╰───────────────────────────────────────────────────────────────╯', 'amber'));
     } else {
       console.log('');

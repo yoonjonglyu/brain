@@ -2,6 +2,7 @@
 import { GoogleGenAI } from '@google/genai';
 import config from '../../infra/config/index.js';
 import logger from '../../infra/log/index.js';
+import { isTestEnvironment } from '../../infra/paths.js';
 import { resolveModelCapabilities, type ModelCapabilities } from '../capabilities.js';
 import {
   executeWithRetry,
@@ -22,15 +23,18 @@ export class GoogleProvider implements ModelProvider {
   public temperature: number;
   public capabilities: ModelCapabilities;
   private _runtimeSupportsSystemInstruction: boolean;
+  private _hasApiKey: boolean;
 
   constructor(_config: Record<string, any>) {
     this.isVertex = config.get('googleModels.useVertex', false);
-    const apiKey =
+    const resolvedKey =
       _config.apiKey ||
       config.get('keys.gemini') ||
       config.get('keys.google') ||
       process.env.GEMINI_API_KEY ||
-      'test-dummy-gemini-key';
+      '';
+    this._hasApiKey = this.isVertex || Boolean(resolvedKey);
+    const apiKey = resolvedKey || (isTestEnvironment() ? 'test-dummy-gemini-key' : '');
 
     this.ai = new GoogleGenAI(
       this.isVertex
@@ -41,7 +45,7 @@ export class GoogleProvider implements ModelProvider {
           }
         : {
             vertexai: false,
-            apiKey: apiKey,
+            apiKey: apiKey || 'missing-api-key',
           }
     );
 
@@ -86,6 +90,9 @@ export class GoogleProvider implements ModelProvider {
    * Single inference generation (capability-based timeout + runtime auto-fallback for endpoints without systemInstruction support)
    */
   async generate(prompt: string, options: ProviderOptions = {}): Promise<ProviderResponse> {
+    if (!this._hasApiKey && !isTestEnvironment()) {
+      throw new Error("GEMINI_API_KEY is not configured. Set it via '/key gemini <YOUR_API_KEY>' or .env before calling Google models.");
+    }
     const startTime = Date.now();
     let lastUsedSystemField = this._runtimeSupportsSystemInstruction;
 

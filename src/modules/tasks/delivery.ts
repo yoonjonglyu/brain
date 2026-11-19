@@ -3,6 +3,7 @@
 
 import config from '../../infra/config/index.js';
 import logger from '../../infra/log/index.js';
+import { isTestEnvironment } from '../../infra/paths.js';
 import type { AssistantTask } from './types.js';
 
 /**
@@ -73,11 +74,12 @@ export async function dispatchDelivery(
     }
 
     if (
-      (process.env.NODE_ENV === 'test' && process.env.BRAIN_ALLOW_TEST_DELIVERY !== '1') ||
-      target === 'telegram:test_chat' ||
-      target === 'telegram:mock' ||
-      target === 'slack:mock' ||
-      target === 'discord:mock'
+      (isTestEnvironment() && process.env.BRAIN_ALLOW_TEST_DELIVERY !== '1') ||
+      (isTestEnvironment() &&
+        (target === 'telegram:test_chat' ||
+          target === 'telegram:mock' ||
+          target === 'slack:mock' ||
+          target === 'discord:mock'))
     ) {
       logger.info(`[Delivery] [Test Mode] Simulated delivery to '${target}' for task [${task.id}]`);
       return true;

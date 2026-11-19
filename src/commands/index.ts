@@ -7,7 +7,8 @@ import { setupHandler, envHandler, configHandler, clearHandler, helpHandler, ini
 import { doctorHandler } from './doctor.js';
 import { keyHandler, modelHandler, pipelineHandler, specializeHandler } from './model.js';
 import { profileHandler, statusHandler, planHandler, sceneHandler, personaHandler, rewindHandler, sessionHandler } from './session.js';
-import { approveHandler, yoloHandler, tasksHandler, taskHandler, briefingHandler, cronHandler, goalHandler } from './task.js';
+import { approveHandler, yoloHandler } from './approval.js';
+import { tasksHandler, taskHandler, briefingHandler, cronHandler, goalHandler } from './task.js';
 import { memoryHandler, rememberHandler, forgetHandler, chronicleHandler } from './memory.js';
 import { skillsHandler } from './skill.js';
 import { logsHandler, harness2Handler, gateHandler } from './gateway.js';

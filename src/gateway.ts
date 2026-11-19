@@ -19,6 +19,7 @@ import {
   extractAttachmentsFromMessage,
   formatAttachmentPromptContext,
 } from './gateway/media-handler.js';
+import { GatewayProgressStreamer } from './gateway/progress-updater.js';
 import { canApproveGate, canRunSlashCommand, resolveSenderRole } from './guards/rbac.js';
 import auditLogger from './infra/audit-logger.js';
 import config from './infra/config/index.js';
@@ -212,7 +213,7 @@ export async function main(): Promise<void> {
     gateway.watchMessage(
       // [General inference request handler — isolated session per gateway platform+channel]
       async (input: string, msg: any) => {
-        const { session, sessionId, platform } = loadGatewaySession(msg, defaultTargets);
+        const { session, sessionId, platform, targetId } = loadGatewaySession(msg, defaultTargets);
         const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? '';
         const senderName = msg?.from?.username ?? msg?.author?.username ?? msg?.userName ?? '';
         const role = resolveSenderRole(senderId, platform);
@@ -252,11 +253,49 @@ export async function main(): Promise<void> {
             output: h.output || '',
           }));
 
-        return runner.run(session, finalInput, prevHistory);
+        const activeProvider: any = gateway.getProvider(platform);
+        const canStreamProgress =
+          Boolean(activeProvider) &&
+          typeof activeProvider.sendMessage === 'function' &&
+          typeof activeProvider.editMessageText === 'function';
+        const progressStreamer = canStreamProgress
+          ? new GatewayProgressStreamer({
+              minIntervalMs: 1500,
+              sendMessage: async (text: string) => {
+                const sent = await activeProvider.sendMessage(text, { chat_id: targetId });
+                return sent?.message_id ?? sent?.id ?? null;
+              },
+              updateMessage: async (messageId, text) => {
+                await activeProvider.editMessageText(targetId, messageId, text);
+              },
+            })
+          : null;
+
+        const onProgress = progressStreamer
+          ? (evt: any) => {
+              if (!evt || !evt.message) return;
+              if (evt.type === 'tool_call' || evt.type === 'thinking' || evt.type === 'interrupt') {
+                void progressStreamer.start().then(() => progressStreamer.pushStep(String(evt.message).slice(0, 100)));
+              }
+            }
+          : null;
+
+        try {
+          const runRes = await runner.run(session, finalInput, prevHistory, onProgress);
+          if (progressStreamer) {
+            await progressStreamer.finish(runRes?.interrupted ? '⏸️ Awaiting HITL approval...' : '✅ Task completed.');
+          }
+          return runRes;
+        } catch (runErr) {
+          if (progressStreamer) {
+            await progressStreamer.finish('❌ Execution failed.');
+          }
+          throw runErr;
+        }
       },
       // [Slash command handler — isolated session per gateway platform+channel]
       async (cmdInput: string, msg: any) => {
-        const { session, sessionId, platform } = loadGatewaySession(msg, defaultTargets);
+        const { session, sessionId, platform, targetId } = loadGatewaySession(msg, defaultTargets);
         const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? '';
         const senderName = msg?.from?.username ?? msg?.author?.username ?? msg?.userName ?? '';
         const role = resolveSenderRole(senderId, platform);

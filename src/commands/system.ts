@@ -448,8 +448,9 @@ export const helpHandler: SlashCommandHandler = {
         `  • /briefing           - View recently completed assistant briefings\n` +
         `  • /goal <objective>   - Autonomous 5-stage project decomposition & kickoff\n` +
         `  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² recursive knowledge\n` +
-        `  • /approve [feedback] - Approve Tier 4 high-risk operation (HITL)\n` +
-        `  • /reject [reason]    - Reject Tier 4 high-risk operation (HITL)`,
+        `  • /approve [once|session|always|mode|list|revoke|clear] - HITL approval & grant policy\n` +
+        `  • /reject [reason]    - Reject Tier 4 high-risk operation (HITL)\n` +
+        `  • /yolo [on|off]      - Toggle Turbo/YOLO auto-approval mode (Hardline Blocklist enforced)`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

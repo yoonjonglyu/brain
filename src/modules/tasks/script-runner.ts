@@ -8,6 +8,7 @@ import logger from '../../infra/log/index.js';
 import config from '../../infra/config/index.js';
 import outputInterceptor from '../../guards/output-interceptor.js';
 import pathGuard from '../../guards/path-guard.js';
+import approvalGrantManager from '../../guards/approval-grants.js';
 import envSanitizer from '../../core/sandbox/env-sanitizer.js';
 import type { AssistantTask } from './types.js';
 
@@ -30,7 +31,21 @@ export async function executeScriptTask(task: AssistantTask): Promise<ScriptExec
     };
   }
 
-  // 1. Security guardrail and global dangerous command check
+  // 1. Unbypassable Hardline Blocklist + global dangerous command check (SSOT)
+  const hardline = approvalGrantManager.checkHardlineBlock({
+    skill: 'shell',
+    skillName: 'executeCommandAsync',
+    args: { command: scriptCmd },
+  });
+  if (hardline.blocked) {
+    logger.warn(`[ScriptRunner] Script command blocked by Hardline Blocklist: ${hardline.reason}`);
+    return {
+      output: `[Security Error]: Hardline Security Blocklist - ${hardline.reason}`,
+      stats: { model: 'no-agent-script', tokens: 0 },
+      error: hardline.reason || 'Hardline Security Blocklist',
+    };
+  }
+
   const securityCheck = outputInterceptor._checkGlobalSecurity(scriptCmd);
   if (!securityCheck.isValid) {
     logger.warn(`[ScriptRunner] Script command blocked by security interceptor: ${securityCheck.reason}`);

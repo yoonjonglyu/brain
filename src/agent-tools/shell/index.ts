@@ -4,6 +4,7 @@
 import { spawn, execSync, ChildProcess } from 'child_process';
 import outputInterceptor from '../../guards/output-interceptor.js';
 import pathGuard from '../../guards/path-guard.js';
+import approvalGrantManager from '../../guards/approval-grants.js';
 import logger from '../../infra/log/index.js';
 import envSanitizer from '../../core/sandbox/env-sanitizer.js';
 
@@ -53,7 +54,16 @@ export const shell = {
    */
   async executeCommandAsync(command: string, waitMsBeforeAsync: number = 10000, isDaemon: boolean = false): Promise<string> {
     try {
-      // 1. Runtime global security check (prohibited commands/keywords)
+      // 1. Runtime global security check + unbypassable Hardline Blocklist (SSOT)
+      const hardline = approvalGrantManager.checkHardlineBlock({
+        skill: 'shell',
+        skillName: 'executeCommandAsync',
+        args: { command },
+      });
+      if (hardline.blocked) {
+        return `Execution Error: Hardline Security Blocklist - ${hardline.reason}`;
+      }
+
       const securityCheck = outputInterceptor._checkGlobalSecurity(command);
       if (!securityCheck.isValid) {
         return `Execution Error: Command blocked by safety guardrail - ${securityCheck.reason}`;
