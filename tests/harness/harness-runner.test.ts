@@ -107,13 +107,25 @@ async function runTests() {
       }
     };
 
+    const histBeforeApprove = (session.history || []).length;
     const resApprove = await runner.run(session, 'Please check the Node version');
     assert.strictEqual(resApprove.interrupted, true, 'Tier 4 shell command must trigger interrupt');
+    assert.strictEqual(
+      (session.history || []).length,
+      histBeforeApprove,
+      'Interrupted HITL turn must NOT pollute session.history with interim pause prompt'
+    );
     const approveInterruptId = resApprove.interruptId!;
 
-    const resumeRes = await runner.resume(session, approveInterruptId, true, 'Explicit user approval');
+    const resumeRes = await runner.resume(session, approveInterruptId, true, 'aways');
     assert.strictEqual(session.interrupted, null, 'Session interrupt must be cleared');
     assert(resumeRes.output.includes('Version check result'), 'Execution resumed with tool execution output');
+    const lastHistEntry = session.history[session.history.length - 1];
+    assert.strictEqual(
+      lastHistEntry?.input,
+      'Please check the Node version',
+      'Resumed HITL turn must record original user input in session.history, not raw approval feedback'
+    );
     assert.ok(
       Array.isArray(session.context.approvedGrants) && session.context.approvedGrants.includes('shell.executeCommandAsync:bin:node'),
       'Approved shell binary pattern grant must be recorded in session'
@@ -123,7 +135,7 @@ async function runTests() {
       session.context.ledger.recentActions.some((a: any) => a.tool === 'shell.executeCommandAsync'),
       'FactLedger must record resumed HITL tool execution'
     );
-    console.log('  ✅ HITL approval processed cleanly with verified tool execution & FactLedger sync.\n');
+    console.log('  ✅ HITL approval processed cleanly with verified tool execution, clean history & FactLedger sync.\n');
 
     // Test 6: Smart HITL Repeat Grant Reuse, /approve Management & Unattended Cron Pre-Authorization
     console.log('▶ Test 6: Smart HITL Grant Reuse, /approve Management & Unattended Cron Pre-Authorization');
@@ -152,6 +164,71 @@ async function runTests() {
     assert.ok(!resCron.interrupted, 'Unattended cron session must execute without interactive HITL freeze');
     assert.ok(resCron.output.includes('Version check result'));
     console.log('  ✅ Smart HITL repeat grant reuse, /approve list/revoke/clear & unattended cron verified.\n');
+
+    // Test 7: Read-Only Shell Inspection, Safe Piped Grants & Per-Session Serialization Lock
+    console.log('▶ Test 7: Read-only git commands, safe piped approval grants & per-session execution lock');
+    const { isReadOnlyShellCommand } = await import('../../src/guards/shell-guard.js');
+    const { default: approvalGrantManager } = await import('../../src/guards/approval-grants.js');
+
+    assert.strictEqual(isReadOnlyShellCommand('git --version'), true, 'git --version must be read-only');
+    assert.strictEqual(isReadOnlyShellCommand('git ls-files | grep agentbrain'), true, 'piped git ls-files | grep must be read-only');
+    assert.strictEqual(isReadOnlyShellCommand('git remote -v'), true, 'git remote -v must be read-only');
+    assert.strictEqual(isReadOnlyShellCommand('git remote add origin https://example.com'), false, 'mutating git remote add must NOT be read-only');
+    assert.strictEqual(isReadOnlyShellCommand('git status && rm -rf /'), false, 'chained shell command must NOT be read-only');
+
+    approvalGrantManager.clearGrants(session);
+    approvalGrantManager.recordApproval(session, {
+      skill: 'shell',
+      skillName: 'executeCommandAsync',
+      args: { command: 'git --version' },
+    });
+    assert.strictEqual(
+      approvalGrantManager.isPreAuthorized(session, {
+        skill: 'shell',
+        skillName: 'executeCommandAsync',
+        args: { command: 'git ls-files | grep agentbrain' },
+      }).authorized,
+      true,
+      'Safe piped git command must match shell.executeCommandAsync:bin:git grant'
+    );
+    assert.strictEqual(
+      approvalGrantManager.isPreAuthorized(session, {
+        skill: 'shell',
+        skillName: 'executeCommandAsync',
+        args: { command: 'git status && rm -rf /' },
+      }).authorized,
+      false,
+      'Destructive chained command must NOT match bin:git grant'
+    );
+    assert.strictEqual(
+      approvalGrantManager.isPreAuthorized(session, {
+        skill: 'shell',
+        skillName: 'executeCommandAsync',
+        args: { command: 'git log | powershell -c whoami' },
+      }).authorized,
+      false,
+      'Pipe to unsafe binary must NOT match bin:git grant'
+    );
+
+    // Verify per-session serialization lock prevents overlapping loops on the same session
+    const executionOrder: string[] = [];
+    harness.execute = async (_role: any, _template: any, input: any) => {
+      const tag = typeof input === 'string' ? input : String(input?.userInput || '');
+      executionOrder.push(`start:${tag}`);
+      await new Promise((r) => setTimeout(r, tag === 'first' ? 60 : 10));
+      executionOrder.push(`end:${tag}`);
+      return `<agent_response><final_response>ok:${tag}</final_response></agent_response>`;
+    };
+    await Promise.all([
+      runner.run(session, 'first'),
+      runner.run(session, 'second'),
+    ]);
+    assert.deepStrictEqual(
+      executionOrder,
+      ['start:first', 'end:first', 'start:second', 'end:second'],
+      'Concurrent runner.run() calls on the same session must execute serially'
+    );
+    console.log('  ✅ Read-only git, piped grant matching & per-session serialization lock verified.\n');
 
   } finally {
     try {

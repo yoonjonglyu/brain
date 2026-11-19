@@ -35,12 +35,38 @@ registerCharacterListeners();
 
 export class BrainRunner {
   private static instance: BrainRunner | null = null;
+  private _sessionQueues = new Map<string, Promise<unknown>>();
 
   public static getInstance(): BrainRunner {
     if (!BrainRunner.instance) {
       BrainRunner.instance = new BrainRunner();
     }
     return BrainRunner.instance;
+  }
+
+  /**
+   * Serializes concurrent run()/resume() calls on the same session so overlapping
+   * agent loops cannot race on session.interrupted or session.history.
+   */
+  private async _withSessionLock<T>(session: Session, fn: () => Promise<T>): Promise<T> {
+    const key = session?.sessionId || (session as any)?.id || 'default';
+    const prev = this._sessionQueues.get(key) || Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = prev.then(() => gate);
+    this._sessionQueues.set(key, tail);
+
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this._sessionQueues.get(key) === tail) {
+        this._sessionQueues.delete(key);
+      }
+    }
   }
   /**
    * Initializes the lifecycle of all modular systems comprising the harness.
@@ -125,15 +151,19 @@ export class BrainRunner {
     activeWindow?: number
   ): EngineResult {
     if (!session.history) session.history = [];
-    session.history.push({ input: turnInput, output: result.output });
-    this._autoReflectExperience(turnInput, result, session);
-    (result as any)._reflectedByRunner = true;
-    if (typeof activeWindow === 'number') {
-      budgetManager.compactSessionHistory(session, activeWindow);
-    }
-    if (session.profile?.profileId) {
-      if (!session.profileHistories) session.profileHistories = {};
-      session.profileHistories[session.profile.profileId] = [...session.history];
+    // Do not pollute conversation history with interim HITL pause prompts; the pending
+    // turn is frozen in session.interrupted and will be recorded once resumed to completion.
+    if (!result.interrupted) {
+      session.history.push({ input: turnInput, output: result.output });
+      this._autoReflectExperience(turnInput, result, session);
+      (result as any)._reflectedByRunner = true;
+      if (typeof activeWindow === 'number') {
+        budgetManager.compactSessionHistory(session, activeWindow);
+      }
+      if (session.profile?.profileId) {
+        if (!session.profileHistories) session.profileHistories = {};
+        session.profileHistories[session.profile.profileId] = [...session.history];
+      }
     }
     stateManager.saveSession(session);
     return result;
@@ -149,63 +179,65 @@ export class BrainRunner {
     history: ConversationHistoryItem[] = [],
     onProgress: ProgressCallback | null = null
   ): Promise<EngineResult> {
-    // 0. Pre-check user input guardrails
-    const inputCheck: any = outputInterceptor.interceptInput(userInput);
-    if (!inputCheck.isValid) {
-      logger.warn(`[Runner] Input Guardrail breached: ${inputCheck.reason}`);
-      return {
-        output: `⚠️ Security Guardrail Violation: ${inputCheck.reason}`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
+    return this._withSessionLock(session, async () => {
+      // 0. Pre-check user input guardrails
+      const inputCheck: any = outputInterceptor.interceptInput(userInput);
+      if (!inputCheck.isValid) {
+        logger.warn(`[Runner] Input Guardrail breached: ${inputCheck.reason}`);
+        return {
+          output: `⚠️ Security Guardrail Violation: ${inputCheck.reason}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
 
-    // 1. Global parsing of slash commands and inline flags (shared across CLI, Web, API)
-    const parsedInput = FlagParser.parse(userInput);
+      // 1. Global parsing of slash commands and inline flags (shared across CLI, Web, API)
+      const parsedInput = FlagParser.parse(userInput);
 
-    if (parsedInput.command) {
-      // Direct /plan <task> execution goes straight to the plan pipeline
-      if (parsedInput.command === '/plan' && parsedInput.args.length > 1) {
-        const firstArg = parsedInput.args[1].toLowerCase();
-        const isToggle = ['on', 'off', 'enable', 'disable', 'status'].includes(firstArg);
-        if (!isToggle) {
-          const taskPrompt = parsedInput.args.slice(1).join(' ').trim();
-          if (!session.profile || !session.profile.profileId) {
-            orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
+      if (parsedInput.command) {
+        // Direct /plan <task> execution goes straight to the plan pipeline
+        if (parsedInput.command === '/plan' && parsedInput.args.length > 1) {
+          const firstArg = parsedInput.args[1].toLowerCase();
+          const isToggle = ['on', 'off', 'enable', 'disable', 'status'].includes(firstArg);
+          if (!isToggle) {
+            const taskPrompt = parsedInput.args.slice(1).join(' ').trim();
+            if (!session.profile || !session.profile.profileId) {
+              orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
+            }
+            const planStats = { apiCalls: 0, tokens: 0 };
+            const planResult = await engine._runPlanMode(session, taskPrompt, history, planStats, onProgress);
+            return this._finalizeRunResult(session, taskPrompt, planResult);
           }
-          const planStats = { apiCalls: 0, tokens: 0 };
-          const planResult = await engine._runPlanMode(session, taskPrompt, history, planStats, onProgress);
-          return this._finalizeRunResult(session, taskPrompt, planResult);
+        }
+
+        const slashResult = await this.handleSlashCommand(session, userInput);
+        if (slashResult) {
+          stateManager.saveSession(session);
+          return slashResult;
         }
       }
 
-      const slashResult = await this.handleSlashCommand(session, userInput);
-      if (slashResult) {
-        stateManager.saveSession(session);
-        return slashResult;
+      // 2. Ensure profile
+      if (!session.profile || !session.profile.profileId) {
+        orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
       }
-    }
 
-    // 2. Ensure profile
-    if (!session.profile || !session.profile.profileId) {
-      orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
-    }
+      // 3. Sliding-window history rolling summary & past tool observation decay (shared across CLI, Telegram, Web, Worker)
+      const activeWindow = resolveHistoryLimit(session.profile);
+      if (Array.isArray(history) && history.length > 1) {
+        budgetManager.autoDecayObservations(history);
+      }
 
-    // 3. Sliding-window history rolling summary & past tool observation decay (shared across CLI, Telegram, Web, Worker)
-    const activeWindow = resolveHistoryLimit(session.profile);
-    if (Array.isArray(history) && history.length > 1) {
-      budgetManager.autoDecayObservations(history);
-    }
-
-    try {
-      const result = await engine.run(session, userInput, history, onProgress);
-      return this._finalizeRunResult(session, userInput, result, activeWindow);
-    } catch (error: any) {
-      logger.error(`[Runner] Execution failed: ${error.message}`, { error } as any);
-      return {
-        output: `❌ Execution Error: ${error.message}`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
+      try {
+        const result = await engine.run(session, userInput, history, onProgress);
+        return this._finalizeRunResult(session, userInput, result, activeWindow);
+      } catch (error: any) {
+        logger.error(`[Runner] Execution failed: ${error.message}`, { error } as any);
+        return {
+          output: `❌ Execution Error: ${error.message}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+    });
   }
 
   /**
@@ -233,44 +265,54 @@ export class BrainRunner {
    * Resume session after HITL interrupt approval/rejection handling
    */
   async resume(session: Session, interruptId: string, approved: boolean, feedback: string = ''): Promise<EngineResult> {
-    try {
-      const result = await engine.resume(session, interruptId, approved, feedback);
-      if (!session.history) session.history = [];
-      session.history.push({
-        input: feedback || (approved ? '[HITL Approved]' : '[HITL Rejected]'),
-        output: result.output,
-      });
-      if (approved) {
-        this._autoReflectExperience(feedback || 'HITL Resume Task', result, session);
-      }
-      if (session.profile?.profileId) {
-        if (!session.profileHistories) session.profileHistories = {};
-        session.profileHistories[session.profile.profileId] = [...session.history];
-      }
-      stateManager.saveSession(session);
-
-      // Sync task queue and cron schedule if this is a background assistant task (assistant-task-*) session
-      const sessId = session?.sessionId || (session as any)?.id || '';
-      if (typeof sessId === 'string' && sessId.startsWith('assistant-')) {
-        try {
-          const { default: assistant } = await import('../../modules/tasks/assistant.js');
-          const taskId = sessId.replace(/^assistant-/, '');
-          if (typeof assistant.syncHitlDecision === 'function') {
-            assistant.syncHitlDecision(taskId, approved, result, feedback);
+    return this._withSessionLock(session, async () => {
+      try {
+        const originalInput =
+          session.interrupted?.state?.originalUserInput ||
+          feedback ||
+          (approved ? '[HITL Approved]' : '[HITL Rejected]');
+        const result = await engine.resume(session, interruptId, approved, feedback);
+        if (!session.history) session.history = [];
+        if (!result.interrupted) {
+          session.history.push({
+            input: originalInput,
+            output: result.output,
+          });
+          if (approved) {
+            this._autoReflectExperience(originalInput, result, session);
           }
-        } catch (syncErr: any) {
-          logger.warn(`[Runner] Failed to sync HITL decision to Assistant: ${syncErr.message}`);
+          const activeWindow = resolveHistoryLimit(session.profile);
+          budgetManager.compactSessionHistory(session, activeWindow);
+          if (session.profile?.profileId) {
+            if (!session.profileHistories) session.profileHistories = {};
+            session.profileHistories[session.profile.profileId] = [...session.history];
+          }
         }
-      }
+        stateManager.saveSession(session);
 
-      return result;
-    } catch (error: any) {
-      logger.error(`[Runner] Resume failed: ${error.message}`, { error } as any);
-      return {
-        output: `❌ Resume Error: ${error.message}`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
+        // Sync task queue and cron schedule if this is a background assistant task (assistant-task-*) session
+        const sessId = session?.sessionId || (session as any)?.id || '';
+        if (typeof sessId === 'string' && sessId.startsWith('assistant-')) {
+          try {
+            const { default: assistant } = await import('../../modules/tasks/assistant.js');
+            const taskId = sessId.replace(/^assistant-/, '');
+            if (typeof assistant.syncHitlDecision === 'function') {
+              assistant.syncHitlDecision(taskId, approved, result, feedback);
+            }
+          } catch (syncErr: any) {
+            logger.warn(`[Runner] Failed to sync HITL decision to Assistant: ${syncErr.message}`);
+          }
+        }
+
+        return result;
+      } catch (error: any) {
+        logger.error(`[Runner] Resume failed: ${error.message}`, { error } as any);
+        return {
+          output: `❌ Resume Error: ${error.message}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+    });
   }
 
   /**

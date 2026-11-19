@@ -29,8 +29,35 @@ const SAFE_DEV_SHELL_BINARIES = new Set([
   'write-output',
 ]);
 
+const SAFE_PIPE_FILTER_BINARIES = new Set([
+  'grep',
+  'findstr',
+  'head',
+  'tail',
+  'wc',
+  'sort',
+  'uniq',
+  'find',
+  'cat',
+  'type',
+  'more',
+  'select-string',
+  'select-object',
+  'measure-object',
+  'format-table',
+  'format-list',
+]);
+
 const DESTRUCTIVE_SHELL_PATTERN =
-  /(?:rm\s+-r[f]?|del\s+\/f|remove-item\s+.*-recurse|format\s+|mkfs\b|shutdown\b|reboot\b|[|;&`]|\$\(|>>?)/i;
+  /(?:rm\s+-r[f]?|del\s+\/f|remove-item\s+.*-recurse|format\s+|mkfs\b|shutdown\b|reboot\b|&&|\|\||[;&`]|\$\(|>>?)/i;
+
+function extractShellBinName(stage: string): string {
+  const firstToken = stage.trim().split(/\s+/)[0] || '';
+  return path
+    .basename(firstToken.replace(/^["']|["']$/g, ''))
+    .replace(/\.(exe|cmd|bat)$/i, '')
+    .toLowerCase();
+}
 
 export interface GrantSignatures {
   exactSig: string;
@@ -124,10 +151,16 @@ export class ApprovalGrantManager {
       let patternSig = exactSig;
 
       if (rawCmd && !DESTRUCTIVE_SHELL_PATTERN.test(rawCmd)) {
-        const firstToken = rawCmd.split(/\s+/)[0] || '';
-        const binName = path.basename(firstToken.replace(/^["']|["']$/g, '')).replace(/\.(exe|cmd|bat)$/i, '').toLowerCase();
-        if (binName && SAFE_DEV_SHELL_BINARIES.has(binName)) {
-          patternSig = `${toolSig}:bin:${binName}`;
+        const stages = rawCmd.split('|').map((s) => s.trim()).filter(Boolean);
+        if (stages.length > 0) {
+          const firstBin = extractShellBinName(stages[0]);
+          const tailSafe = stages.slice(1).every((stage) => {
+            const bin = extractShellBinName(stage);
+            return Boolean(bin) && (SAFE_DEV_SHELL_BINARIES.has(bin) || SAFE_PIPE_FILTER_BINARIES.has(bin));
+          });
+          if (firstBin && SAFE_DEV_SHELL_BINARIES.has(firstBin) && tailSafe) {
+            patternSig = `${toolSig}:bin:${firstBin}`;
+          }
         }
       }
 
