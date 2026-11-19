@@ -13,6 +13,7 @@ import SlackProvider, { SlackOptions } from './providers/slack.js';
 import DiscordProvider, { DiscordOptions } from './providers/discord.js';
 import type { GatewayCallbackEvent, GatewayPlatform } from './providers/types.js';
 import { findMissingKey } from './utils.js';
+import logger from '../infra/log/index.js';
 
 export interface HarnessGatewayOptions {
   dataDir?: string;
@@ -153,16 +154,16 @@ export class HarnessGateway {
 
   async close(): Promise<void> {
     if (this.Providers.telegram) {
-      try { await this.Providers.telegram.stop(); } catch (_) {}
+      try { await this.Providers.telegram.stop(); } catch (err: any) { logger.debug(`[Gateway] Telegram stop notice: ${err?.message || err}`); }
     }
     if (this.Providers.slack) {
-      try { await this.Providers.slack.stop(); } catch (_) {}
+      try { await this.Providers.slack.stop(); } catch (err: any) { logger.debug(`[Gateway] Slack stop notice: ${err?.message || err}`); }
     }
     if (this.Providers.discord) {
-      try { await this.Providers.discord.stop(); } catch (_) {}
+      try { await this.Providers.discord.stop(); } catch (err: any) { logger.debug(`[Gateway] Discord stop notice: ${err?.message || err}`); }
     }
     if (this._ipcServer) {
-      try { this._ipcServer.close(); } catch (_) {}
+      try { this._ipcServer.close(); } catch (err: any) { logger.debug(`[Gateway] IPC server close notice: ${err?.message || err}`); }
       this._ipcServer = null;
     }
     if (this.store && typeof this.store.close === 'function') {
@@ -195,7 +196,9 @@ export class HarnessGateway {
     if (process.platform !== 'win32' && fs.existsSync(this._ipcSocketPath)) {
       try {
         fs.unlinkSync(this._ipcSocketPath);
-      } catch (e) {}
+      } catch (sockErr: any) {
+        logger.debug(`[Gateway] IPC error response write skipped: ${sockErr?.message || sockErr}`);
+      }
     }
 
     try {
@@ -315,7 +318,9 @@ export class HarnessGateway {
               } else {
                 await this.close();
               }
-            } catch (_) {}
+            } catch (stopErr: any) {
+              logger.debug(`[Gateway] IPC stop handler notice: ${stopErr?.message || stopErr}`);
+            }
             process.exit(0);
           }, 100);
           return;
@@ -332,7 +337,9 @@ export class HarnessGateway {
         socket.write(
           JSON.stringify({ success: false, error: error.message }) + '\n',
         );
-      } catch (e) {}
+      } catch (sockErr: any) {
+        logger.debug(`[Gateway] IPC error response write skipped: ${sockErr?.message || sockErr}`);
+      }
     }
   }
 
@@ -644,7 +651,9 @@ Awaiting approval...`;
       if (callback.message?.message_id && chatId) {
         try {
           await this.Providers.telegram.editMessageReplyMarkup(chatId, callback.message.message_id, { inline_keyboard: [] });
-        } catch (_) {}
+        } catch (markupErr: any) {
+          logger.debug(`[Gateway] Telegram inline keyboard cleanup skipped: ${markupErr?.message || markupErr}`);
+        }
       }
     }
 

@@ -2,7 +2,6 @@
 // Brain Agent 24/7 Autonomous Secretary & Task Worker Engine
 // 24/7 Assistant Operations: task queue management, autonomous background execution, periodic status briefings, and system health monitoring
 
-import fs from 'fs';
 import path from 'path';
 import { randomUUID as uuidv4 } from 'crypto';
 import logger from '../../infra/log/index.js';
@@ -10,15 +9,13 @@ import config from '../../infra/config/index.js';
 import stateManager from '../../infra/state/index.js';
 import PATHS from '../../infra/paths.js';
 import { ensureDir } from '../../infra/fs-utils.js';
-import { getNextCronOccurrence } from '../../infra/cron-utils.js';
 import { validateLifecycleSafety } from './lifecycle-guard.js';
-import incidentManager from './incident-manager.js';
 import { TaskStore } from './task-store.js';
 import { CronScheduler } from './cron-scheduler.js';
 import { TaskWorker } from './worker.js';
 import { BriefingManager } from './briefing.js';
-import { executeScriptTask } from './script-runner.js';
 import { formatHitlRequestMessage, dispatchDelivery } from './delivery.js';
+import { executeAssistantTask, syncAssistantHitlDecision } from './task-executor.js';
 
 import type {
   TaskPriority,
@@ -461,260 +458,22 @@ export class AssistantEngine {
   }
 
   /**
-   * Autonomous single task execution
+   * Autonomous single task execution (delegated to task-executor.ts)
    */
   async executeTask(task: AssistantTask, alreadyClaimed: boolean = false): Promise<any> {
-    if (!task || (!alreadyClaimed && task.status !== 'pending')) return;
-    this.activeTaskExecution = task.id;
-
-    if (!alreadyClaimed) {
-      task.status = 'running';
-      task.startedAt = new Date().toISOString();
-      task.updatedAt = task.startedAt;
-      task.metadata = { ...(task.metadata || {}), workerPid: process.pid, heartbeatAt: task.startedAt };
-      this.store.saveTask(task);
-    }
-
-    logger.info(`⚡ [Assistant Worker] Executing task [${task.id}]: "${task.title}"`);
-
-    const sessionId = `assistant-${task.id}`;
-    const session = stateManager.loadSession(sessionId);
-    if (!session.context) session.context = {};
-    if (task.metadata?.requireHitl !== true) {
-      (session.context as any).unattended = true;
-      if (task.cron) (session.context as any).unattendedCron = true;
-    }
-
-    if (task.profileId) {
-      try {
-        const { default: orchestrator } = await import('../../core/skills/orchestrator.js');
-        orchestrator.bindProfile(session, task.profileId);
-      } catch (err: any) {
-        logger.warn(`[Assistant] Profile bind warning: ${err.message}`);
-      }
-    }
-
-    const circuitBreakerLimit = config.get('tasks.cronCircuitBreakerLimit', 3);
-    const archiveKeepCount = config.get('tasks.archiveKeepCount', 30);
-
-    let worktreeInfo: any = null;
-    let basePrompt = task.prompt;
-    if (task.metadata?.worktree || task.metadata?.isolateWorktree) {
-      try {
-        const { default: worktreeManager } = await import('../../core/sandbox/worktree.js');
-        worktreeInfo = await worktreeManager.createSubagentWorktree(process.cwd(), task.id);
-        if (worktreeInfo) {
-          session.context = { ...(session.context || {}), workspaceRoot: worktreeInfo.path };
-          basePrompt += worktreeManager.buildWorktreeContextNote(worktreeInfo);
-        }
-      } catch (wtErr: any) {
-        logger.warn(`[Assistant] Worktree creation skipped: ${wtErr.message}`);
-      }
-    }
-
-    try {
-      let res: any;
-      let handledByRunner = false;
-      const isNoAgent = Boolean(task.noAgent || task.metadata?.no_agent);
-      if (isNoAgent) {
-        res = await executeScriptTask(task);
-      } else {
-        // For hybrid crons/tasks with an attached script, execute the deterministic script first and inject its output as prompt context
-        let executionPrompt = basePrompt;
-        if (task.script || task.metadata?.script) {
-          const preScriptRes = await executeScriptTask(task);
-          if (preScriptRes?.output) {
-            executionPrompt =
-              `${basePrompt}\n\n` +
-              `[Deterministic Script Execution Output (${task.script || task.metadata?.script})]\n` +
-              `${preScriptRes.output}\n` +
-              `Summarize a concise final briefing based on the script execution output above.`;
-          }
-        }
-
-        if (this.runner && typeof this.runner.run === 'function') {
-          const prevHistory = (session.history || []).slice(-3);
-          res = await this.runner.run(session, executionPrompt, prevHistory);
-          handledByRunner = true;
-        } else {
-          try {
-            const { default: runnerModule } = await import('../../core/engine/runner.js');
-            const prevHistory = (session.history || []).slice(-3);
-            res = await runnerModule.run(session, executionPrompt, prevHistory);
-            handledByRunner = true;
-          } catch (runnerErr: any) {
-            logger.warn(`[Assistant] Runner unavailable, using simulated execution: ${runnerErr.message}`);
-            res = {
-              output: `[Autonomous Worker] Task processed: "${task.title}". Status: OK`,
-              stats: { model: 'local-assistant', tokens: 120 }
-            };
-          }
-        }
-      }
-
-      const latestInDb = this.store.getTask(task.id);
-      if (!latestInDb || latestInDb.status === 'cancelled' || (task.status as TaskStatus) === 'cancelled') {
-        logger.info(`🛑 [Assistant Worker] Task [${task.id}] was cancelled or deleted during execution; skipping completion update.`);
-        return { cancelled: true };
-      }
-
-      if (!task.metadata) task.metadata = {};
-      task.result = res.output;
-      task.finishedAt = new Date().toISOString();
-      task.updatedAt = task.finishedAt;
-      task.metadata.stats = res.stats || {};
-      task.metadata.interrupted = !!res.interrupted;
-      if (res.interrupted && res.interruptId) {
-        task.metadata.interruptId = res.interruptId;
-        task.metadata.interruptPayload = res.interruptPayload;
-      }
-
-      if (!handledByRunner) {
-        if (!session.history) session.history = [];
-        session.history.push({ input: basePrompt, output: res.output });
-        stateManager.saveSession(session);
-      }
-
-      const outputText = typeof res.output === 'string' ? res.output : '';
-      const isExecutionFailure =
-        !!res.error ||
-        outputText.startsWith('❌ Execution Error') ||
-        outputText.startsWith('[Script Error]:') ||
-        outputText.includes('"RESOURCE_EXHAUSTED"') ||
-        outputText.includes('Quota exceeded');
-
-      let shouldAlert = true;
-
-      if (isExecutionFailure) {
-        task.status = 'failed';
-        task.error = res.error || outputText.slice(0, 300);
-        task.failureStreak = (task.failureStreak || 0) + 1;
-
-        const incResult = incidentManager.recordFailure(task.id, task.error || 'Unknown execution failure');
-        shouldAlert = incResult.shouldAlert;
-        if (!shouldAlert) {
-          logger.info(`[IncidentManager] Suppressing duplicate alert for task [${task.id}] (Incident: ${incResult.incident.id}, Occurrences: ${incResult.incident.occurrenceCount})`);
-        }
-
-        if (task.cron && task.failureStreak >= circuitBreakerLimit) {
-          task.status = 'paused';
-          task.pausedAt = task.finishedAt;
-          task.pausedReason = `Auto-paused after ${task.failureStreak} consecutive failures (Circuit Breaker): ${task.error}`;
-          shouldAlert = true;
-          logger.warn(`⚠️ [Assistant Worker] Cron task [${task.id}] AUTO-PAUSED due to ${task.failureStreak} consecutive failures.`);
-        }
-      } else if (res.interrupted) {
-        task.status = 'pending';
-      } else {
-        task.failureStreak = 0;
-        incidentManager.resolveIncident(task.id);
-        if (!task.cron) {
-          task.status = 'completed';
-        }
-      }
-
-      if (task.cron && task.status !== 'paused' && !res.interrupted) {
-        try {
-          const nextRun = getNextCronOccurrence(task.cron, new Date(), task.metadata?.timezone);
-          task.status = 'pending';
-          task.scheduledAt = nextRun.toISOString();
-          logger.info(`⏰ [Assistant Worker] Recurring cron task [${task.id}] rescheduled for next run: ${nextRun.toISOString()} (${task.cron})`);
-        } catch (cronErr: any) {
-          logger.warn(`[Assistant Worker] Failed to reschedule cron task [${task.id}]: ${cronErr.message}`);
-          task.status = isExecutionFailure ? 'failed' : 'completed';
-        }
-      }
-
-      if (task.status === 'completed') {
-        logger.info(`✅ [Assistant Worker] Task [${task.id}] finished successfully.`);
-      } else if (task.status === 'paused') {
-        logger.warn(`⏸️ [Assistant Worker] Task [${task.id}] paused: ${task.pausedReason}`);
-      } else if (task.status === 'failed') {
-        logger.warn(`⚠️ [Assistant Worker] Task [${task.id}] marked as failed: ${task.error}`);
-      }
-      this.store.saveTask(task);
-      this._wrapTask(task);
-
-      if (!task.cron) {
-        this._archiveOldTasks(archiveKeepCount);
-      }
-
-      if (!res.interrupted) {
-        this.recordBriefing({
-          taskId: task.id,
-          title: task.title,
-          status: task.status,
-          summary: typeof res.output === 'string' ? res.output.substring(0, 300) : '',
-          tokens: res.stats?.tokens || 0,
-        });
-      }
-
-      const deliverTarget = task.deliver || task.metadata?.deliver;
-      if (deliverTarget && shouldAlert) {
-        let deliverMsg = res.output;
-        if (task.status === 'paused') {
-          deliverMsg = `⚠️ [Cronjob Paused Automatically] "${task.title}" paused after ${task.failureStreak || circuitBreakerLimit} consecutive failures.\nReason: ${task.pausedReason}\nResume command: /cron resume ${task.id}`;
-        } else if (res.interrupted) {
-          deliverMsg = formatHitlRequestMessage(task.title, res.interruptId, res.interruptPayload);
-        }
-        await this.dispatchDelivery(deliverTarget, task, deliverMsg);
-      }
-
-      return res;
-    } catch (err: any) {
-      task.error = err.message;
-      task.finishedAt = new Date().toISOString();
-      task.updatedAt = task.finishedAt;
-      task.failureStreak = (task.failureStreak || 0) + 1;
-
-      const incResult = incidentManager.recordFailure(task.id, task.error || 'Unknown execution exception');
-
-      if (task.cron && task.failureStreak >= circuitBreakerLimit) {
-        task.status = 'paused';
-        task.pausedAt = task.finishedAt;
-        task.pausedReason = `Auto-paused after ${task.failureStreak} consecutive exceptions: ${task.error}`;
-        logger.warn(`⚠️ [Assistant Worker] Cron task [${task.id}] AUTO-PAUSED due to ${task.failureStreak} consecutive exceptions.`);
-      } else if (task.cron) {
-        try {
-          const nextRun = getNextCronOccurrence(task.cron, new Date(), task.metadata?.timezone);
-          task.status = 'pending';
-          task.scheduledAt = nextRun.toISOString();
-          logger.info(`⏰ [Assistant Worker] Rescheduled failed cron task [${task.id}] for next run: ${nextRun.toISOString()}`);
-        } catch {
-          task.status = 'failed';
-        }
-      } else {
-        task.status = 'failed';
-        this._archiveOldTasks(archiveKeepCount);
-      }
-
-      this.store.saveTask(task);
-      const errDeliverTarget = task.deliver || task.metadata?.deliver;
-      if (errDeliverTarget && errDeliverTarget !== 'local' && incResult.shouldAlert) {
-        const errNotice =
-          task.status === 'paused'
-            ? `⚠️ [Cronjob Paused Automatically] "${task.title}" paused after ${task.failureStreak} consecutive exceptions.\nReason: ${task.pausedReason}\nResume command: /cron resume ${task.id}`
-            : `❌ [Cron/Task Failed] "${task.title}": ${err.message}`;
-        await this.dispatchDelivery(errDeliverTarget, task, errNotice).catch((delErr: any) => {
-          logger.debug(`[Assistant Worker] Error notification dispatch skipped: ${delErr?.message || delErr}`);
-        });
-      }
-      logger.error(`❌ [Assistant Worker] Task [${task.id}] failed: ${err.message}`, { error: err } as any);
-      return { error: err.message };
-    } finally {
-      if (worktreeInfo) {
-        try {
-          const { default: worktreeManager } = await import('../../core/sandbox/worktree.js');
-          const fin = await worktreeManager.finalizeSubagentWorktree(worktreeInfo, { prune: true });
-          if (!task.metadata) task.metadata = {};
-          task.metadata.worktree = fin;
-          this.store.saveTask(task);
-        } catch (wtFinErr: any) {
-          logger.warn(`[Assistant] Worktree finalize warning: ${wtFinErr.message}`);
-        }
-      }
-      this.activeTaskExecution = null;
-    }
+    return executeAssistantTask(
+      {
+        store: this.store,
+        getRunner: () => this.runner,
+        setActiveTaskExecution: (id) => { this.activeTaskExecution = id; },
+        wrapTask: (t) => this._wrapTask(t),
+        archiveOldTasks: (keepCount) => this._archiveOldTasks(keepCount),
+        recordBriefing: (entry) => this.recordBriefing(entry),
+        dispatchDelivery: (target, t, msg) => this.dispatchDelivery(target, t, msg),
+      },
+      task,
+      alreadyClaimed
+    );
   }
 
   async dispatchDelivery(target: string, task: AssistantTask, resultText: string): Promise<boolean> {
@@ -730,67 +489,17 @@ export class AssistantEngine {
   }
 
   syncHitlDecision(taskId: string, approved: boolean, resumeResult: any, feedback: string = ''): AssistantTask | null {
-    const task = this.store.getTask(taskId);
-    if (!task) return null;
-
-    const now = new Date().toISOString();
-    if (!task.metadata) task.metadata = {};
-    if (resumeResult?.interrupted) {
-      task.metadata.interrupted = true;
-      if (resumeResult?.interruptId) {
-        task.metadata.interruptId = resumeResult.interruptId;
-        task.metadata.interruptPayload = resumeResult.interruptPayload;
-      }
-    } else {
-      delete task.metadata.interrupted;
-      delete task.metadata.interruptId;
-      delete task.metadata.interruptPayload;
-    }
-
-    if (approved) {
-      task.result = resumeResult?.output || task.result;
-      task.failureStreak = 0;
-      task.finishedAt = now;
-      if (resumeResult?.interrupted) {
-        task.status = 'pending';
-      } else if (task.cron) {
-        task.status = 'pending';
-        try {
-          task.scheduledAt = getNextCronOccurrence(task.cron, new Date(), task.metadata?.timezone).toISOString();
-        } catch (cronErr: any) {
-          logger.debug(`[Assistant] getNextCronOccurrence failed for cron '${task.cron}':`, cronErr);
-        }
-      } else {
-        task.status = 'completed';
-      }
-
-      if (!resumeResult?.interrupted) {
-        this.recordBriefing({
-          taskId: task.id,
-          title: task.title,
-          status: task.status,
-          summary: typeof task.result === 'string' ? task.result.substring(0, 300) : '',
-          tokens: resumeResult?.stats?.tokens || 0,
-        });
-      }
-    } else {
-      task.error = feedback || 'Task cancelled due to HITL approval rejection.';
-      task.finishedAt = now;
-      if (task.cron) {
-        task.status = 'pending';
-        try {
-          task.scheduledAt = getNextCronOccurrence(task.cron, new Date(), task.metadata?.timezone).toISOString();
-        } catch (cronErr: any) {
-          logger.debug(`[Assistant] getNextCronOccurrence rejection fallback failed:`, cronErr);
-        }
-      } else {
-        task.status = 'cancelled';
-      }
-    }
-
-    task.updatedAt = now;
-    this.store.saveTask(task);
-    return this._wrapTask(task);
+    return syncAssistantHitlDecision(
+      {
+        store: this.store,
+        wrapTask: (t) => this._wrapTask(t),
+        recordBriefing: (entry) => this.recordBriefing(entry),
+      },
+      taskId,
+      approved,
+      resumeResult,
+      feedback
+    );
   }
 
   getStatus(): AssistantStatus {

@@ -8,6 +8,8 @@ export { TaskStore } from './task-store.js';
 export { TaskWorker } from './worker.js';
 export { BriefingManager } from './briefing.js';
 export { executeScriptTask } from './script-runner.js';
+export { executeAssistantTask, syncAssistantHitlDecision } from './task-executor.js';
+export type { TaskExecutorDeps, TaskRunnerLike } from './task-executor.js';
 export { formatHitlRequestMessage, dispatchDelivery } from './delivery.js';
 export { default as projectOrchestrator, ProjectOrchestrator } from './project-orchestrator.js';
 export { default as proactiveSensor, ProactiveSensorHub } from './proactive-sensor.js';
