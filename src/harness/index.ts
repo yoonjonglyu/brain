@@ -38,7 +38,10 @@ export class HarnessGuardrailError extends Error {
 }
 
 export class Harness {
+  private _lastParsed: { rawOutput: string; parsed: any } | null = null;
+
   async execute(roleId: string, templateId: string, userInput: string, options: Record<string, any> = {}): Promise<string> {
+    this._lastParsed = null;
     const activeGuards = ['agent'];
     try {
       const policy = readJson<any>(PATHS.policy);
@@ -46,7 +49,9 @@ export class Harness {
       if (roleConfig?.additional_guards && Array.isArray(roleConfig.additional_guards)) {
         activeGuards.push(...roleConfig.additional_guards);
       }
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[Harness] Policy read skipped for role '${roleId}': ${err?.message || err}`);
+    }
 
     options.guards = options.guards || activeGuards;
 
@@ -92,8 +97,17 @@ export class Harness {
       throw new HarnessGuardrailError(check.reason || 'Guardrail breached', feedbackXml);
     }
 
+    if (check.parsed) {
+      this._lastParsed = { rawOutput, parsed: check.parsed };
+    }
     logger.info(`[Harness] Output passed guardrails.`);
     return rawOutput;
+  }
+
+  getLastParsed(rawOutput?: string): any | null {
+    if (!this._lastParsed) return null;
+    if (rawOutput !== undefined && this._lastParsed.rawOutput !== rawOutput) return null;
+    return this._lastParsed.parsed;
   }
 
   getLastUsage(): any {

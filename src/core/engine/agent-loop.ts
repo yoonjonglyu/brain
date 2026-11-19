@@ -211,9 +211,14 @@ export class AgentLoop {
         };
       }
 
-      // Cache sync & XML validation
+      // Cache sync & XML validation (reuse validated parse result from Harness.execute to avoid double XML/Zod parsing)
       cacheManager.updateCacheFromOutput(session, rawOutput);
-      const validation = validate(rawOutput);
+      const cachedParsed = typeof (harness as any).getLastParsed === 'function'
+        ? (harness as any).getLastParsed(rawOutput)
+        : null;
+      const validation = cachedParsed
+        ? { success: true as const, data: cachedParsed, error: undefined }
+        : validate(rawOutput);
       if (!validation.success) {
         const valMsg = validation.error?.message || 'XML Validation failed';
         logger.warn(`[Engine] Validation failed (iter ${iteration}): ${valMsg}`);

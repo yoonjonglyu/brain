@@ -125,15 +125,22 @@ async function runTests() {
     );
     console.log('  ✅ HITL approval processed cleanly with verified tool execution & FactLedger sync.\n');
 
-    // Test 6: Smart HITL Repeat Grant Reuse & Unattended Cron Pre-Authorization
-    console.log('▶ Test 6: Smart HITL Grant Reuse & Unattended Cron Pre-Authorization');
+    // Test 6: Smart HITL Repeat Grant Reuse, /approve Management & Unattended Cron Pre-Authorization
+    console.log('▶ Test 6: Smart HITL Grant Reuse, /approve Management & Unattended Cron Pre-Authorization');
+    const listGrantsRes = await runner.handleSlashCommand(session, '/approve list');
+    assert.ok(listGrantsRes && listGrantsRes.output.includes('HITL Approval Grants'), '/approve list must display grants');
+    assert.ok(listGrantsRes!.output.includes('shell.executeCommandAsync'), '/approve list must include recorded shell grant');
+
     mockStep = 0;
     const resRepeat = await runner.run(session, 'Check node version again');
     assert.ok(!resRepeat.interrupted, 'Previously approved node shell command must NOT trigger duplicate HITL interrupt');
     assert.ok(resRepeat.output.includes('Version check result'), 'Repeat pre-authorized command completed directly');
 
-    const { default: approvalGrantManager } = await import('../../src/guards/approval-grants.js');
-    approvalGrantManager.clearGrants();
+    const revokeRes = await runner.handleSlashCommand(session, '/approve revoke 1');
+    assert.ok(revokeRes && revokeRes.output.includes('Revoked approval grant'), '/approve revoke 1 must remove first grant');
+
+    const clearRes = await runner.handleSlashCommand(session, '/approve clear');
+    assert.ok(clearRes && clearRes.output.includes('Cleared'), '/approve clear must clear grants');
     const unattendedCronSession: any = {
       sessionId: 'assistant-cron-test',
       profile: { profileId: 'developer' },
@@ -144,7 +151,7 @@ async function runTests() {
     const resCron = await runner.run(unattendedCronSession, 'Check node version in cron');
     assert.ok(!resCron.interrupted, 'Unattended cron session must execute without interactive HITL freeze');
     assert.ok(resCron.output.includes('Version check result'));
-    console.log('  ✅ Smart HITL repeat grant reuse & unattended cron execution verified.\n');
+    console.log('  ✅ Smart HITL repeat grant reuse, /approve list/revoke/clear & unattended cron verified.\n');
 
   } finally {
     try {

@@ -188,7 +188,9 @@ export class DomainLibrary {
       if (dictMatch && dictMatch.matched && dictMatch.targetKey) {
         return dictMatch.targetKey;
       }
-    } catch (_) {}
+    } catch (dictErr: any) {
+      logger.debug(`[DomainLibrary] IntentDictionary lookup skipped: ${dictErr?.message || dictErr}`);
+    }
 
     // 2. Deterministic regex fallback
     if (/software-engineering|software|engineer/i.test(lower)) {

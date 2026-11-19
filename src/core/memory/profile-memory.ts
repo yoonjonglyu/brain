@@ -140,7 +140,9 @@ export class ProfileMemoryManager {
             record.currentScene || '',
             record.updatedAt || new Date().toISOString()
           );
-        } catch (_) {}
+        } catch (migErr: any) {
+          logger.debug(`[ProfileMemory] Legacy JSON migration skipped for '${profileId}': ${migErr?.message || migErr}`);
+        }
       }
     }
 

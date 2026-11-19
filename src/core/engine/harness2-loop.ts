@@ -94,7 +94,9 @@ export class Harness2Loop {
     try {
       const mod = await import('../../models/index.js');
       modelMgr = mod.default || mod;
-    } catch (_) {}
+    } catch (importErr: any) {
+      logger.debug(`[Harness² Probe] ModelManager import skipped: ${importErr?.message || importErr}`);
+    }
 
     if (modelMgr && typeof modelMgr.generate === 'function') {
       try {

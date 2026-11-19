@@ -147,7 +147,9 @@ export class BrainEngine {
     session.interrupted = null;
     try {
       stateManager.saveSessionSync(session);
-    } catch (_) {}
+    } catch (saveErr: any) {
+      logger.debug(`[Engine] Session save skipped during HITL resume: ${saveErr?.message || saveErr}`);
+    }
 
     if (!approved) {
       logger.audit({

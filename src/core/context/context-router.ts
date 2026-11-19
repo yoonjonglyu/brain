@@ -4,6 +4,7 @@
 
 import orchestrator from '../skills/orchestrator.js';
 import skillLoader from '../skills/skill-loader.js';
+import logger from '../../infra/log/index.js';
 import { FlagParser } from '../utils/flag-parser.js';
 import { isPersonaProfile } from '../profile/profile-utils.js';
 import { INITIAL_SKILL_SEEDS, INITIAL_CONVERSATIONAL_PATTERNS } from '../seeds/index.js';
@@ -186,7 +187,9 @@ export class ContextRouter {
     try {
       const convMatch = intentDict.lookup('conversational', text);
       if (convMatch && convMatch.matched) return true;
-    } catch (_) {}
+    } catch (dictErr: any) {
+      logger.debug(`[ContextRouter] Conversational intent lookup skipped: ${dictErr?.message || dictErr}`);
+    }
 
     for (const pat of this.conversationalPatterns) {
       if (pat.test(text)) return true;
@@ -239,7 +242,9 @@ export class ContextRouter {
           basePlan.inactiveSkills = candidateSkills.filter((s: string) => !newActive.includes(s));
           basePlan.reason = `Semantic intent routing: [${newActive.join(', ')}]`;
         }
-      } catch (_) {}
+      } catch (semErr: any) {
+        logger.debug(`[ContextRouter] Semantic multi-skill routing skipped: ${semErr?.message || semErr}`);
+      }
     }
     return basePlan;
   }

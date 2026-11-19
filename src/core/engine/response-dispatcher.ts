@@ -112,7 +112,9 @@ export class ResponseDispatcher {
         ctx.session.interrupted = interruptPayload;
         try {
           stateManager.saveSessionSync(ctx.session);
-        } catch (_) {}
+        } catch (saveErr: any) {
+          logger.debug(`[ResponseDispatcher] Session freeze save skipped: ${saveErr?.message || saveErr}`);
+        }
 
         logger.audit({
           type: 'HITL_INTERRUPT_REQUIRED',
@@ -364,7 +366,9 @@ export class ResponseDispatcher {
         iteration,
         mutationHint: (fnMeta as any)?.ledger?.mutation,
       });
-    } catch (_) {}
+    } catch (ledgerErr: any) {
+      logger.debug(`[ResponseDispatcher] FactLedger record skipped: ${ledgerErr?.message || ledgerErr}`);
+    }
 
     const wmList = Array.isArray(session.context.layer.working_memory?.item)
       ? [...session.context.layer.working_memory.item]
@@ -420,7 +424,9 @@ export class ResponseDispatcher {
         const prevTools: string[] = Array.isArray(session.context.hydratedTools) ? session.context.hydratedTools : [];
         session.context.hydratedTools = Array.from(new Set([...prevTools, ...parsedOut.hydrated]));
       }
-    } catch (_) {}
+    } catch (ledgerErr: any) {
+      logger.debug(`[ResponseDispatcher] FactLedger record skipped: ${ledgerErr?.message || ledgerErr}`);
+    }
   }
 
   handleNoAction(ctx: StepContext): ActionDispatchResult {

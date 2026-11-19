@@ -3,17 +3,62 @@
 
 import assistant, { projectOrchestrator } from '../modules/tasks/index.js';
 import { isValidCron, getNextCronOccurrence, formatNextRun } from '../infra/cron-utils.js';
+import approvalGrantManager from '../guards/approval-grants.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const approveHandler: SlashCommandHandler = {
   name: 'approve',
   aliases: ['reject'],
-  description: 'Approve or reject a Tier 4 high-risk HITL action (/approve [always|reason] | /reject [reason])',
+  description: 'Approve/reject Tier 4 HITL actions or manage persistent approval grants (/approve [always|list|clear|revoke <id>] | /reject [reason])',
   category: 'task',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const rawCmd = (ctx.rawInput.trim().split(/\s+/)[0] || '').toLowerCase();
     const session = ctx.session;
     const runner = ctx.runner;
+    const sub = (args[0] || '').toLowerCase();
+
+    if (rawCmd === '/approve' && (sub === 'list' || sub === 'grants')) {
+      const persistent = approvalGrantManager.listGrants();
+      const sessionGrants: string[] = Array.isArray((session.context as any)?.approvedGrants)
+        ? (session.context as any).approvedGrants
+        : [];
+      const lines = persistent.length > 0
+        ? persistent.map((g, i) => `  ${i + 1}. ${g}`).join('\n')
+        : '  (No persistent approval grants recorded.)';
+      return {
+        output:
+          `=== 🛡️ HITL Approval Grants ===\n` +
+          `• Persistent Grants (${persistent.length}):\n${lines}\n` +
+          `• Session Grants: ${sessionGrants.length}\n\n` +
+          `Commands: /approve list | /approve revoke <index|pattern> | /approve clear`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (rawCmd === '/approve' && (sub === 'clear' || sub === 'reset')) {
+      const removedCount = approvalGrantManager.clearGrants(session);
+      return {
+        output: `🧹 Cleared ${removedCount} persistent approval grant(s) and session grants.`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (rawCmd === '/approve' && (sub === 'revoke' || sub === 'rm' || sub === 'delete')) {
+      const target = args.slice(1).join(' ').trim();
+      if (!target) {
+        return {
+          output: 'Usage: /approve revoke <index|pattern> (inspect with /approve list)',
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const res = approvalGrantManager.revokeGrant(target, session);
+      return {
+        output: res.removed
+          ? `🗑️ Revoked approval grant: ${res.removed}`
+          : `❌ No matching approval grant found for '${target}'.`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
 
     if (!session.interrupted || !session.interrupted.interruptId) {
       return { output: 'No pending Tier 4 approval requests.', stats: { apiCalls: 0, tokens: 0 } };

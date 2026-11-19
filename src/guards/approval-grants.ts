@@ -223,9 +223,44 @@ export class ApprovalGrantManager {
     return Array.from(this._grants);
   }
 
-  public clearGrants(): void {
+  public revokeGrant(target: string, session?: any): { removed: string | null } {
+    const clean = String(target || '').trim();
+    if (!clean) return { removed: null };
+    this._ensureLoaded();
+
+    const list = Array.from(this._grants);
+    let matched: string | null = null;
+    if (/^\d+$/.test(clean)) {
+      const idx = Number(clean) - 1;
+      if (idx >= 0 && idx < list.length) {
+        matched = list[idx];
+      }
+    } else {
+      matched = list.find((g) => g === clean) || list.find((g) => g.toLowerCase().includes(clean.toLowerCase())) || null;
+    }
+
+    if (matched) {
+      this._grants.delete(matched);
+      this._persist();
+    }
+    if (session?.context && Array.isArray(session.context.approvedGrants)) {
+      const targetToRemove = matched || clean;
+      session.context.approvedGrants = session.context.approvedGrants.filter(
+        (g: string) => g !== targetToRemove && (!matched ? !g.toLowerCase().includes(clean.toLowerCase()) : true)
+      );
+    }
+    return { removed: matched };
+  }
+
+  public clearGrants(session?: any): number {
+    this._ensureLoaded();
+    const count = this._grants.size;
     this._grants.clear();
     this._persist();
+    if (session?.context && Array.isArray(session.context.approvedGrants)) {
+      session.context.approvedGrants = [];
+    }
+    return count;
   }
 }
 
