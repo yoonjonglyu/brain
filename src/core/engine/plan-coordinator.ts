@@ -7,7 +7,7 @@ import cacheManager from '../../infra/cache/index.js';
 import contextManager from '../context/context.js';
 import modelManager from '../../models/index.js';
 import artifactManager from '../memory/artifact-manager.js';
-import { escapeXml } from '../../protocol/parser.js';
+import { escapeXml, unwrapCDATA } from '../../protocol/parser.js';
 import { buildStepExecutionXml, buildVerificationRequestXml } from '../../protocol/builder.js';
 import type { Session, ExecutionStats, EngineResult } from 'types';
 import type { ProgressCallback, PlanStepParsed } from './types.js';
@@ -35,8 +35,8 @@ export class PlanCoordinator {
       const goalMatch = body.match(/<goal>([\s\S]*?)<\/goal>/i);
       steps.push({
         id,
-        description: descMatch ? descMatch[1].trim() : body,
-        goal: goalMatch ? goalMatch[1].trim() : '',
+        description: descMatch ? unwrapCDATA(descMatch[1]) : unwrapCDATA(body),
+        goal: goalMatch ? unwrapCDATA(goalMatch[1]) : '',
       });
     }
     return { steps };
@@ -234,7 +234,33 @@ export class PlanCoordinator {
 
       const status = statusMatch ? statusMatch[1].toUpperCase() : 'PASS';
       const score = scoreMatch ? scoreMatch[1] : '95';
-      const summary = summaryMatch ? summaryMatch[1].trim() : 'Requirements satisfied and quality standards passed';
+      const summary = summaryMatch ? unwrapCDATA(summaryMatch[1]) : 'Requirements satisfied and quality standards passed';
+
+      if (status === 'REWORK' && steps.length > 0) {
+        if (onProgress) {
+          onProgress({
+            type: 'pipeline_stage',
+            stage: 'worker',
+            model: workerModel,
+            message: `[Stage 2 Retry] Applying verifier REWORK findings (Worker: ${workerModel})...`,
+          });
+        }
+        const reworkInput = buildStepExecutionXml({
+          id: 'rework-1',
+          description: `Address Verifier REWORK findings and complete remaining requirements:\n${summary}`,
+          goal: userInput,
+        });
+        const reworkRes = await runStepFn(session, reworkInput, currentHistory, stats, 0, onProgress, workerModel);
+        if (reworkRes.interrupted) {
+          return reworkRes;
+        }
+        if (reworkRes?.output) {
+          stepResult = reworkRes;
+        }
+        if (Array.isArray(reworkRes?.history)) {
+          currentHistory = reworkRes.history;
+        }
+      }
 
       verificationReport = `\n\n🛡️ [3-Stage Pipeline Verification Report]\n` +
         `• 📋 Plan   : ${plannerModel}\n` +

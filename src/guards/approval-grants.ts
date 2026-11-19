@@ -1,0 +1,233 @@
+// src/guards/approval-grants.ts
+// Smart HITL Authorization: Persistent & Session-Scoped Approval Grants + Unattended Task Support
+
+import path from 'path';
+import PATHS from '../infra/paths.js';
+import logger from '../infra/log/index.js';
+import { readJson, writeJsonAtomic } from '../infra/fs-utils.js';
+
+const SAFE_DEV_SHELL_BINARIES = new Set([
+  'node',
+  'npm',
+  'pnpm',
+  'npx',
+  'tsx',
+  'tsc',
+  'python',
+  'python3',
+  'pytest',
+  'pip',
+  'uv',
+  'cargo',
+  'go',
+  'git',
+  'curl',
+  'rg',
+  'get-childitem',
+  'select-object',
+  'test-path',
+  'write-output',
+]);
+
+const DESTRUCTIVE_SHELL_PATTERN =
+  /(?:rm\s+-r[f]?|del\s+\/f|remove-item\s+.*-recurse|format\s+|mkfs\b|shutdown\b|reboot\b|[|;&`]|\$\(|>>?)/i;
+
+export interface GrantSignatures {
+  exactSig: string;
+  patternSig: string;
+  toolSig: string;
+}
+
+export interface PersistentGrantStore {
+  updatedAt: string;
+  grants: string[];
+}
+
+function stableArgsString(args: any): string {
+  if (!args || typeof args !== 'object') return String(args ?? '');
+  const sortedKeys = Object.keys(args).sort();
+  const normalized: Record<string, any> = {};
+  for (const k of sortedKeys) {
+    normalized[k] = args[k];
+  }
+  return JSON.stringify(normalized);
+}
+
+export class ApprovalGrantManager {
+  private static instance: ApprovalGrantManager | null = null;
+  private _customFilePath?: string;
+  private _loadedPath?: string;
+  private _grants = new Set<string>();
+
+  public static getInstance(): ApprovalGrantManager {
+    if (!ApprovalGrantManager.instance) {
+      ApprovalGrantManager.instance = new ApprovalGrantManager();
+    }
+    return ApprovalGrantManager.instance;
+  }
+
+  get filePath(): string {
+    return this._customFilePath || path.join(PATHS.data, 'approval_grants.json');
+  }
+
+  set filePath(p: string) {
+    this._customFilePath = p;
+    this._loadedPath = undefined;
+    this._grants.clear();
+  }
+
+  private _ensureLoaded(): void {
+    const targetPath = this.filePath;
+    if (this._loadedPath === targetPath) return;
+
+    this._loadedPath = targetPath;
+    this._grants.clear();
+    try {
+      const data = readJson<PersistentGrantStore>(targetPath);
+      if (data && Array.isArray(data.grants)) {
+        for (const g of data.grants) {
+          if (typeof g === 'string' && g.trim()) {
+            this._grants.add(g.trim());
+          }
+        }
+      }
+    } catch (err: any) {
+      logger.debug(`[ApprovalGrants] Failed loading grants from ${targetPath}: ${err?.message || err}`);
+    }
+  }
+
+  private _persist(): void {
+    const targetPath = this.filePath;
+    try {
+      const payload: PersistentGrantStore = {
+        updatedAt: new Date().toISOString(),
+        grants: Array.from(this._grants).slice(-200),
+      };
+      writeJsonAtomic(targetPath, payload);
+    } catch (err: any) {
+      logger.debug(`[ApprovalGrants] Failed saving grants to ${targetPath}: ${err?.message || err}`);
+    }
+  }
+
+  /**
+   * Computes deterministic exact, pattern, and tool-level signatures for HITL matching.
+   */
+  public normalizeGrantSignature(tc: { skill: string; skillName: string; args?: any }): GrantSignatures {
+    const skill = String(tc?.skill || '').trim();
+    const skillName = String(tc?.skillName || '').trim();
+    const args = tc?.args || {};
+    const toolSig = `${skill}.${skillName}`;
+
+    if (skill === 'shell' && skillName === 'executeCommandAsync') {
+      const rawCmd = String(args.command || args.cmd || '').trim().replace(/\s+/g, ' ');
+      const exactSig = `${toolSig}:${rawCmd}`;
+      let patternSig = exactSig;
+
+      if (rawCmd && !DESTRUCTIVE_SHELL_PATTERN.test(rawCmd)) {
+        const firstToken = rawCmd.split(/\s+/)[0] || '';
+        const binName = path.basename(firstToken.replace(/^["']|["']$/g, '')).replace(/\.(exe|cmd|bat)$/i, '').toLowerCase();
+        if (binName && SAFE_DEV_SHELL_BINARIES.has(binName)) {
+          patternSig = `${toolSig}:bin:${binName}`;
+        }
+      }
+
+      return { exactSig, patternSig, toolSig };
+    }
+
+    if (skill === 'file' && (skillName === 'deleteFileAsync' || skillName === 'writeFileAsync')) {
+      const rawTarget = String(args.filePath || args.path || '').trim();
+      const normPath = rawTarget ? path.normalize(rawTarget).toLowerCase() : '';
+      const exactSig = `${toolSig}:path:${normPath}`;
+      const parentDir = normPath ? path.dirname(normPath) : '';
+      const patternSig = parentDir && parentDir !== '.' ? `${toolSig}:dir:${parentDir}` : exactSig;
+      return { exactSig, patternSig, toolSig };
+    }
+
+    const exactSig = `${toolSig}:${stableArgsString(args)}`;
+    return { exactSig, patternSig: exactSig, toolSig };
+  }
+
+  /**
+   * Checks whether a tool call is pre-authorized via unattended execution policy or prior approvals.
+   */
+  public isPreAuthorized(session: any, tc: { skill: string; skillName: string; args?: any }): {
+    authorized: boolean;
+    reason?: string;
+  } {
+    const ctx = session?.context;
+    if (
+      ctx &&
+      ctx.requireHitl !== true &&
+      (ctx.unattended === true || ctx.unattendedCron === true || ctx.autoApproveHitl === true)
+    ) {
+      return { authorized: true, reason: 'unattended_task' };
+    }
+
+    const { exactSig, patternSig, toolSig } = this.normalizeGrantSignature(tc);
+    const sessionGrants = new Set<string>(
+      Array.isArray(ctx?.approvedGrants) ? ctx.approvedGrants.map(String) : []
+    );
+
+    if (sessionGrants.has(exactSig) || sessionGrants.has(patternSig) || sessionGrants.has(toolSig)) {
+      return { authorized: true, reason: 'session_or_persistent_grant' };
+    }
+
+    this._ensureLoaded();
+    if (this._grants.has(exactSig) || this._grants.has(patternSig) || this._grants.has(toolSig)) {
+      return { authorized: true, reason: 'session_or_persistent_grant' };
+    }
+
+    return { authorized: false };
+  }
+
+  /**
+   * Records a user HITL approval into session state and persistent storage so identical/safe repeat actions are not re-prompted.
+   */
+  public recordApproval(
+    session: any,
+    tc: { skill: string; skillName: string; args?: any },
+    feedback: string = ''
+  ): void {
+    const { exactSig, patternSig, toolSig } = this.normalizeGrantSignature(tc);
+    const toGrant = [exactSig];
+    if (patternSig !== exactSig) {
+      toGrant.push(patternSig);
+    }
+    if (/(?:\b(always|all)\b|항상|계속)/i.test(String(feedback || ''))) {
+      toGrant.push(toolSig);
+    }
+
+    if (session && typeof session === 'object') {
+      if (!session.context) session.context = {};
+      const existing: string[] = Array.isArray(session.context.approvedGrants)
+        ? session.context.approvedGrants
+        : [];
+      session.context.approvedGrants = Array.from(new Set([...existing, ...toGrant])).slice(-100);
+    }
+
+    this._ensureLoaded();
+    let changed = false;
+    for (const g of toGrant) {
+      if (!this._grants.has(g)) {
+        this._grants.add(g);
+        changed = true;
+      }
+    }
+    if (changed) {
+      this._persist();
+    }
+  }
+
+  public listGrants(): string[] {
+    this._ensureLoaded();
+    return Array.from(this._grants);
+  }
+
+  public clearGrants(): void {
+    this._grants.clear();
+    this._persist();
+  }
+}
+
+export const approvalGrantManager = ApprovalGrantManager.getInstance();
+export default approvalGrantManager;

@@ -386,6 +386,9 @@ export class PromptBook {
     const verifiedStateXml = !isChar && options.session
       ? factLedger.buildXmlContext(options.session, maxLedgerChars)
       : '';
+    const harnessGuidanceXml = !isChar && (options.iteration || 0) === 0 && options.session?.context?.guidance
+      ? String(options.session.context.guidance).trim()
+      : '';
 
     // 5. Build immutable <system> prefix (protocol + guardrails + role) vs dynamic <user_request> context
     // Keeping <system> byte-stable across turns and iterations enables prefix caching & prevents schema drift.
@@ -411,6 +414,7 @@ export class PromptBook {
       `  ${skillLibraryXml}`,
       activeSkillXml,
       domainLessonsXml,
+      harnessGuidanceXml ? `  ${harnessGuidanceXml}` : '',
       profileContextXml,
       selfAwarenessXml,
       skillCatalogXml,

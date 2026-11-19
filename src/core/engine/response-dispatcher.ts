@@ -9,6 +9,7 @@ import contextManager from '../context/context.js';
 import factLedger from '../context/fact-ledger.js';
 import configManager from '../../infra/config/index.js';
 import skillRegistry from '../../agent-tools/index.js';
+import approvalGrantManager from '../../guards/approval-grants.js';
 import { escapeXml, ToolCallParsed } from '../../protocol/parser.js';
 import {
   buildToolFeedbackXml,
@@ -72,6 +73,14 @@ export class ResponseDispatcher {
         if (isReadOnlyShellCommandFn(tc.args.command)) {
           riskTier = 2;
           logger.info(`[Engine] Read-only shell command "${tc.args.command}" downgraded to Tier 2 (auto-approved).`);
+        }
+      }
+
+      if (riskTier === 4 && !(tc as any).isApproved) {
+        const grantCheck = approvalGrantManager.isPreAuthorized(ctx.session, tc);
+        if (grantCheck.authorized) {
+          riskTier = 2;
+          logger.info(`[Engine] Tier 4 action ${tc.skill}.${tc.skillName} pre-authorized (${grantCheck.reason}).`);
         }
       }
 
@@ -164,13 +173,6 @@ export class ResponseDispatcher {
     let pollingCircuitTriggered = false;
     let pollingTaskId = 'unknown';
 
-    if (!ctx.session.context.layer) ctx.session.context.layer = {};
-    const wmList = Array.isArray(ctx.session.context.layer.working_memory?.item)
-      ? [...ctx.session.context.layer.working_memory.item]
-      : Array.isArray(ctx.session.context.layer.working_memory)
-        ? [...ctx.session.context.layer.working_memory]
-        : [];
-
     for (const { tc, toolResult } of executed) {
       allToolResults.push(toolResult);
 
@@ -218,21 +220,13 @@ export class ResponseDispatcher {
         }
       }
 
-      const summary = toolResult.summary || truncateHistoryFn(toolResult.output || toolResult.error || '');
-      this._syncPullHydration(ctx.session, tc, toolResult);
-      try {
-        const fnMeta = skillRegistry.getFunctionMetadata?.(tc.skill, tc.skillName);
-        factLedger.recordToolExecution(ctx.session, {
-          skill: tc.skill,
-          skillName: tc.skillName,
-          args: tc.args,
-          output: toolResult.output,
-          summary,
-          success: Boolean(toolResult.success),
-          iteration: ctx.iteration,
-          mutationHint: (fnMeta as any)?.ledger?.mutation,
-        });
-      } catch (_) {}
+      const summary = this.recordToolExecutionEffects(
+        ctx.session,
+        tc,
+        toolResult,
+        ctx.iteration,
+        truncateHistoryFn
+      );
 
       if (ctx.onProgress) {
         ctx.onProgress({
@@ -245,38 +239,12 @@ export class ResponseDispatcher {
         });
       }
 
-      const stepBrief = `[Step ${ctx.iteration + 1}] ${tc.skill}.${tc.skillName} -> ${toolResult.success ? 'OK' : 'FAIL'}`;
-      if (!wmList.includes(stepBrief)) {
-        wmList.push(stepBrief);
-      }
-
-      const targetAsset = tc.args?.filePath || tc.args?.dirPath || tc.args?.path;
-      if (targetAsset && typeof targetAsset === 'string' && ctx.session.context.cache) {
-        if (!Array.isArray(ctx.session.context.cache.processedAssets)) {
-          ctx.session.context.cache.processedAssets = [];
-        }
-        if (!ctx.session.context.cache.processedAssets.includes(targetAsset)) {
-          ctx.session.context.cache.processedAssets.push(targetAsset);
-        }
-        if (toolResult.success && summary) {
-          if (!ctx.session.context.cache.findings || typeof ctx.session.context.cache.findings !== 'object') {
-            ctx.session.context.cache.findings = {};
-          }
-          if (!ctx.session.context.cache.findings[targetAsset]) {
-            ctx.session.context.cache.findings[targetAsset] = `${tc.skill}.${tc.skillName}: ${summary.substring(0, 120)}`;
-          }
-        }
-      }
-
       ctx.currentHistory.push({
         turn: ctx.currentHistory.length + 1,
         input: `<tool_call skill="${escapeXml(tc.skill)}" skillName="${escapeXml(tc.skillName)}" />`,
         output: `<tool_observation skill="${escapeXml(tc.skill)}" status="${toolResult.success ? 'success' : 'error'}">${escapeXml(summary)}</tool_observation>`,
       });
     }
-
-    const workingMemoryKeep = (configManager as any)?.get ? (configManager as any).get('harness.workingMemoryKeepCount', 5) : 5;
-    ctx.session.context.layer.working_memory = { item: wmList.slice(-workingMemoryKeep) };
 
     if (pollingCircuitTriggered) {
       logger.warn(`[Engine] Polling circuit breaker triggered for task ${pollingTaskId}. Forcing final response.`);
@@ -369,8 +337,68 @@ export class ResponseDispatcher {
   }
 
   /**
-   * No Action Tag Fallback Dispatcher
+   * Synchronizes session state effects (Pull hydration, FactLedger, working_memory, processedAssets) after any tool execution.
    */
+  public recordToolExecutionEffects(
+    session: any,
+    tc: ToolCallParsed,
+    toolResult: any,
+    iteration: number,
+    truncateHistoryFn: (text: string) => string
+  ): string {
+    const summary = toolResult.summary || truncateHistoryFn(toolResult.output || toolResult.error || '');
+    if (!session) return summary;
+    if (!session.context) session.context = {};
+    if (!session.context.layer) session.context.layer = {};
+
+    this._syncPullHydration(session, tc, toolResult);
+    try {
+      const fnMeta = skillRegistry.getFunctionMetadata?.(tc.skill, tc.skillName);
+      factLedger.recordToolExecution(session, {
+        skill: tc.skill,
+        skillName: tc.skillName,
+        args: tc.args,
+        output: toolResult.output,
+        summary,
+        success: Boolean(toolResult.success),
+        iteration,
+        mutationHint: (fnMeta as any)?.ledger?.mutation,
+      });
+    } catch (_) {}
+
+    const wmList = Array.isArray(session.context.layer.working_memory?.item)
+      ? [...session.context.layer.working_memory.item]
+      : Array.isArray(session.context.layer.working_memory)
+        ? [...session.context.layer.working_memory]
+        : [];
+    const stepBrief = `[Step ${iteration + 1}] ${tc.skill}.${tc.skillName} -> ${toolResult.success ? 'OK' : 'FAIL'}`;
+    if (!wmList.includes(stepBrief)) {
+      wmList.push(stepBrief);
+    }
+    const workingMemoryKeep = (configManager as any)?.get ? (configManager as any).get('harness.workingMemoryKeepCount', 5) : 5;
+    session.context.layer.working_memory = { item: wmList.slice(-workingMemoryKeep) };
+
+    const targetAsset = tc.args?.filePath || tc.args?.dirPath || tc.args?.path;
+    if (targetAsset && typeof targetAsset === 'string' && session.context.cache) {
+      if (!Array.isArray(session.context.cache.processedAssets)) {
+        session.context.cache.processedAssets = [];
+      }
+      if (!session.context.cache.processedAssets.includes(targetAsset)) {
+        session.context.cache.processedAssets.push(targetAsset);
+      }
+      if (toolResult.success && summary) {
+        if (!session.context.cache.findings || typeof session.context.cache.findings !== 'object') {
+          session.context.cache.findings = {};
+        }
+        if (!session.context.cache.findings[targetAsset]) {
+          session.context.cache.findings[targetAsset] = `${tc.skill}.${tc.skillName}: ${summary.substring(0, 120)}`;
+        }
+      }
+    }
+
+    return summary;
+  }
+
   private _syncPullHydration(session: any, tc: ToolCallParsed, toolResult: any): void {
     if (!session || !toolResult?.success || tc.skill !== 'skill') return;
     if (tc.skillName !== 'getSkillAsync' && tc.skillName !== 'hydrateToolsAsync') return;

@@ -479,6 +479,11 @@ export class AssistantEngine {
 
     const sessionId = `assistant-${task.id}`;
     const session = stateManager.loadSession(sessionId);
+    if (!session.context) session.context = {};
+    if (task.metadata?.requireHitl !== true) {
+      (session.context as any).unattended = true;
+      if (task.cron) (session.context as any).unattendedCron = true;
+    }
 
     if (task.profileId) {
       try {

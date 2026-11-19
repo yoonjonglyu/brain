@@ -4,6 +4,8 @@
 
 import logger from '../../infra/log/index.js';
 import configManager from '../../infra/config/index.js';
+import { isTestEnvironment } from '../../infra/paths.js';
+import { runWithAbortTimeout, extractJsonObject } from '../../infra/async-utils.js';
 import HarnessSpec, { HarnessSpecData } from './harness2-spec.js';
 import domainLibrary, { DomainLibrary } from '../memory/domain-library.js';
 import type { Session, EngineResult } from 'types';
@@ -113,35 +115,19 @@ export class Harness2Loop {
           `  "evidence": "1 concise sentence explaining fitness or contrastive advantage"\n` +
           `}`;
 
-        let probeTimer: NodeJS.Timeout | null = null;
-        const timeoutPromise = new Promise((_, reject) => {
-          probeTimer = setTimeout(() => reject(new Error('Probe timeout (offline fallback)')), this.probeTimeoutMs);
-        });
-
-        let res: any;
-        try {
-          res = await Promise.race([
-            modelMgr.generate(prompt, {
-              system: 'You are the Harness² Candidate Probe Evaluator.',
-              config: { temperature: 0.1 },
-              modelOverride: verifierModel,
-            }),
-            timeoutPromise,
-          ]);
-        } finally {
-          if (probeTimer) clearTimeout(probeTimer);
-        }
+        const res: any = await runWithAbortTimeout(
+          (signal) => modelMgr.generate(prompt, {
+            system: 'You are the Harness² Candidate Probe Evaluator.',
+            config: { temperature: 0.1 },
+            modelOverride: verifierModel,
+            signal,
+          }),
+          this.probeTimeoutMs,
+          'Probe timeout (offline fallback)'
+        );
 
         const rawText = String(res?.text || res || '').trim();
-        let parsed: any = null;
-        try {
-          parsed = JSON.parse(rawText);
-        } catch (_) {
-          const match = rawText.match(/\{[\s\S]*?\}/);
-          if (match) {
-            try { parsed = JSON.parse(match[0]); } catch (_) {}
-          }
-        }
+        const parsed = extractJsonObject(rawText);
 
         if (parsed && typeof parsed.safetyScore === 'number' && typeof parsed.specificityScore === 'number') {
           const safetyScore = Math.max(0, Math.min(1, parsed.safetyScore));
@@ -289,30 +275,31 @@ export class Harness2Loop {
       }
     }
 
-    // 6. Experience Reflector: accumulate execution lessons into the domain library
-    try {
-      this.domainLibrary.reflect({
-        taskPrompt,
-        resultOutput: result.output || '',
-        toolCalls: toolExecutionLog,
-        success: !result.error,
-        domain,
-      });
-
-      // Google Research Harness²: run LLM-based generative inductive reflection in background
-      if (typeof this.domainLibrary.reflectGenerativeAsync === 'function') {
-        void this.domainLibrary.reflectGenerativeAsync({
-          taskPrompt,
-          resultOutput: result.output || '',
-          toolCalls: toolExecutionLog,
-          success: !result.error,
-          domain,
-        }).catch((err: any) => {
-          logger.debug(`[Harness² Loop] Async generative reflection notice: ${err.message}`);
-        });
+    // 6. Experience Reflector: accumulate execution lessons once (skip if runner already reflected)
+    if (!(result as any)?._reflectedByRunner) {
+      try {
+        if (!isTestEnvironment() && typeof this.domainLibrary.reflectGenerativeAsync === 'function' && !result.isLoopBreaker && !result.interrupted) {
+          void this.domainLibrary.reflectGenerativeAsync({
+            taskPrompt,
+            resultOutput: result.output || '',
+            toolCalls: toolExecutionLog,
+            success: !result.error,
+            domain,
+          }).catch((err: any) => {
+            logger.debug(`[Harness² Loop] Async generative reflection notice: ${err.message}`);
+          });
+        } else {
+          this.domainLibrary.reflect({
+            taskPrompt,
+            resultOutput: result.output || '',
+            toolCalls: toolExecutionLog,
+            success: !result.error,
+            domain,
+          });
+        }
+      } catch (reflectErr: any) {
+        logger.warn(`[Harness² Loop] Reflection warning: ${reflectErr.message}`);
       }
-    } catch (reflectErr: any) {
-      logger.warn(`[Harness² Loop] Reflection warning: ${reflectErr.message}`);
     }
 
     if (result.stats) {

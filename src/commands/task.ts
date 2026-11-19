@@ -8,7 +8,7 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 export const approveHandler: SlashCommandHandler = {
   name: 'approve',
   aliases: ['reject'],
-  description: 'Approve or reject a Tier 4 high-risk HITL action (/approve [reason] | /reject [reason])',
+  description: 'Approve or reject a Tier 4 high-risk HITL action (/approve [always|reason] | /reject [reason])',
   category: 'task',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const rawCmd = (ctx.rawInput.trim().split(/\s+/)[0] || '').toLowerCase();

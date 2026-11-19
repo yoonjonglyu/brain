@@ -35,6 +35,7 @@ export function createSqliteDatabase(
   if (!options.readonly) {
     if (options.wal !== false) {
       db.pragma('journal_mode = WAL');
+      db.pragma('wal_autocheckpoint = 200');
     }
     db.pragma(`busy_timeout = ${options.busyTimeout || 5000}`);
     db.pragma(`synchronous = ${options.synchronous || 'NORMAL'}`);
@@ -55,6 +56,9 @@ export function safeCloseDatabase(
 ): void {
   if (db && (db as any).open !== false) {
     try {
+      if (!(db as any).readonly) {
+        try { db.pragma('wal_checkpoint(TRUNCATE)'); } catch {}
+      }
       db.close();
     } catch (err: any) {
       if (storeName) {

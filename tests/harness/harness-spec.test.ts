@@ -46,7 +46,15 @@ async function runHarness2Tests() {
 
   const promptSection = refined.toSystemPromptSection();
   assert.ok(promptSection.includes('<harness2_specification'), 'Prompt section must include XML harness2 spec');
-  console.log('    ✅ 8 Components and Omitted-is-Inherited inheritance verified');
+
+  const unsafeSpec = new HarnessSpec({
+    c1_prompt: 'Dev <Agent> & Ops',
+    c5_tool_guidance: 'Avoid <tool_observation status="error"> crashes',
+  });
+  const escapedSection = unsafeSpec.toSystemPromptSection();
+  assert.ok(escapedSection.includes('&lt;Agent&gt; &amp; Ops'), 'HarnessSpec must XML-escape role text');
+  assert.ok(escapedSection.includes('&lt;tool_observation'), 'HarnessSpec must XML-escape guidance text');
+  console.log('    ✅ 8 Components, Omitted-is-Inherited & XML escaping verified');
 
   // Test 2: Domain Library & Experience Reflector
   console.log('\n  📚 2. Testing Domain Library & Experience Reflector...');

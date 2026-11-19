@@ -51,7 +51,7 @@
 | 항목 | 세부 내용 |
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
-| **버전** | 2.0.0 (Protocol v2.3.0 & Hermes Deployment) |
+| **버전** | 2.0.2 (Protocol v2.3.0, Pull-First Context & Smart HITL) |
 | **런타임 / 언어** | Node.js >= 20.0.0, TypeScript, Fast-XML-Parser, Zod |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
@@ -192,9 +192,10 @@ flowchart TD
   - Hermes 동적 CWD 바인딩 샌드박스: 작업 영역(`session.context.cwd` / `-C` 워크스페이스) 내부 경로 접근만 허용.
   - OS 민감 디렉터리(`/etc`, `/var`, `C:\Windows`, `.ssh`, `.gnupg`, `.git/credentials` 등) 접근 원천 차단.
   - 널바이트 인젝션 방어, Windows/POSIX 경로 정규화 및 심볼릭 링크 탈출(`fs.realpathSync`) 검사.
-* **`src/guards/hitl.ts` (`HitlBroker`)**:
-  - 4단계 리스크 티어링(Tier 1 Safe Read ~ Tier 4 Destructive Action) 관리.
-  - 파일 삭제, 파괴적 쉘 명령, 권한 변경 등 고위험 작업 감지 시 세션을 일시 정지(Freeze)하고 암호학적 승인 토큰을 발급하여 인간 승인(HITL)을 대기.
+* **`src/guards/hitl.ts` & `src/guards/approval-grants.ts` (`HitlBroker` & `ApprovalGrantManager`)**:
+  - 4단계 리스크 티어링(Tier 1 Safe Read ~ Tier 4 Destructive Action) 및 스마트 승인 그랜트 관리.
+  - 사용자 1회 승인(`/approve` 또는 메신저 버튼) 시 세션·영속 그랜트(`approval_grants.json`)를 학습하여 동일/안전 패턴 반복 승인 피로도를 제거하고, `/approve always` 시 도구 단위 상시 허용 지원.
+  - 무인 스케줄 크론잡 및 백그라운드 비서 태스크(`unattended`/`unattendedCron`)는 대화형 HITL 동결을 우회하되 `PathGuard`·`OutputInterceptor` 가드레일은 동일하게 강제.
 
 ---
 
@@ -235,10 +236,10 @@ flowchart TD
   - **`git`**: `getStatusAsync`, `commitAsync` (`--no-gpg-sign` 비대화형 원자적 커밋), `getDiffAsync`, `getLogAsync`, `createBranchAsync`.
   - **`web`**: `searchWebAsync`, `fetchUrlContentAsync`, `downloadFileAsync` (실시간 검색 및 웹 스크래핑).
   - **`system`**: `getDiagnosticsAsync`, `checkPortAsync`, `checkDependenciesAsync` (호스트 런타임 및 포트 무결성 진단).
-  - **`memory`**: `rememberAsync`, `recallAsync`, `forgetAsync`, `listAsync` (장기 기억 영구 저장 및 검색).
-  - **`cron`**: `createJobAsync`, `listJobsAsync`, `pauseJobAsync`, `resumeJobAsync`, `deleteJobAsync` (스케줄러 작업 제어).
+  - **`memory`**: `rememberAsync`, `recallAsync`, `recallDomainGuidanceAsync`, `searchHistoryAsync`, `recordChronicleAsync`, `recallChronicleAsync`, `forgetAsync`, `listAsync` (장기 기억·도메인 교훈·연대기 Pull/Push 관리).
+  - **`cron`**: `scheduleCronAsync`, `listCronJobsAsync`, `updateCronJobAsync`, `removeCronJobAsync`, `triggerCronJobAsync`, `pauseCronJobAsync`, `resumeCronJobAsync` (Hermes 호환 스케줄러 제어).
   - **`task`**: `submitTaskAsync`, `getTaskStatusAsync`, `cancelTaskAsync`, `getBriefingAsync` (24/7 비서 작업 큐).
-  - **`skill`**: `listSkillsAsync`, `installSkillAsync`, `uninstallSkillAsync` (SKILL.md 패키지 카탈로그 관리).
+  - **`skill`**: `listSkillsAsync`, `getSkillAsync`, `hydrateToolsAsync`, `installSkillAsync`, `updateSkillAsync`, `uninstallSkillAsync` (Pull-First 스킬 하이드레이션 및 패키지 관리).
 * **미들웨어 파이프라인 (`src/core/middleware/`)**:
   - `ToolPipeline`: 도구 실행 전후 인터셉터, 인자 정규화, 실행 시간 측정 및 보안 감사 로그 자동 기록.
 * **표준 JSON Schema**:
@@ -282,7 +283,7 @@ flowchart TD
   - **`budget.db` (`CostLedger`)**: 모델별 토큰 비용 원장 및 일/월 하드 예산 상한 관리.
   - **`audit.db` (`AuditLogger`)**: 게이트웨이 RBAC·HITL·웹훅 불변 감사 로그 영속화.
   - **`webhooks.db` (`WebhookStore`)**: 인바운드 웹훅 트리거 및 HMAC-SHA256 시크릿 관리.
-  - **동시성 보장**: WAL(Write-Ahead Logging) 모드를 통해 다중 프로세스(CLI, Web 서버, 게이트웨이 데몬)가 쓰기 락 충돌 없이 동시에 읽기/쓰기 수행.
+  - **동시성 및 WAL 크기 제어 (`src/infra/sqlite.ts`)**: WAL(Write-Ahead Logging) 모드로 다중 프로세스(CLI, Web 서버, 게이트웨이 데몬) 동시 읽기/쓰기를 지원하며, `wal_autocheckpoint = 200` 및 종료 시 `wal_checkpoint(TRUNCATE)`로 `-wal` 파일 비대화를 자동 방지.
 
 ---
 
@@ -372,25 +373,30 @@ flowchart TD
 ---
 
 ### 3.16 Google Research Harness² Dual Recursion Subsystem
-* **Task-Level Recursion (PPC 루프 - `src/harness/harness2/`)**:
+* **Task-Level Recursion (PPC 루프 - `src/core/engine/harness2-loop.ts`, `src/core/engine/harness2-spec.ts`)**:
   - Propose(제안) ➔ Probe(탐침) ➔ Compose(합성) 파이프라인을 통해 단일 태스크의 실행 하네스 컴포넌트(c1..c8)를 대조·정제.
-  - Omitted-is-Inherited 규칙을 통한 선조 하네스 차분 상속.
+  - `runWithAbortTimeout()` 기반의 타임아웃 즉시 취소 및 Omitted-is-Inherited 규칙을 통한 선조 하네스 차분 상속.
 * **Harnessing-Level Recursion (도메인 지식 축적 - `src/core/memory/domain-library.ts`)**:
-  - 실증 경험 성찰자(Experience Reflector)를 통해 성공 및 실패 사례에서 일반화된 도메인 규칙을 도출.
-  - SQLite WAL 기반 `domain_library.db`에 영구 보존하여 후속 세션 및 태스크에서 유사 오류 방지.
+  - 실증 경험 성찰자(Experience Reflector)를 통해 도구 실행 및 실패 사례에서 일반화된 도메인 규칙을 도출(단순 대화 Q&A 노이즈 필터링 및 단일 비동기 LLM 반성 경로).
+  - SQLite WAL 기반 `domain_library.db`에 영구 보존하여 Pull-First 인덱스(`<available_knowledge>`) 또는 명시적 인젝션으로 활용.
 
 ---
 
-### 3.17 Elastic Context Engine & 4-Stage Progressive Compaction (`src/core/context/`)
+### 3.17 4-Plane Context Architecture, Pull-First Hydration & 4-Stage Compaction (`src/core/context/`)
+* **4-Plane 컨텍스트 분해 및 접두사 캐시 불변성**:
+  - **불변 `<system>` 접두사**: 프로토콜·가드레일·역할 정의만 유지해 턴 간 프롬프트 캐시 적중률 극대화.
+  - **Plane 1 (Verified State Ledger - `fact-ledger.ts`)**: 도구 실행으로 확인된 엔티티·상태(`id`, `status`, `recentActions`)를 `<verified_state>` SSOT로 결정론적 유지(HITL 승인 재개 경로 포함).
+  - **Plane 2 (Pull-First 카탈로그 & 동적 하이드레이션)**: 초기 턴에는 `<available_skills_catalog>`·`<available_knowledge>` 경량 인덱스만 노출하고, LLM이 필요 시 `READONLY_PULL_TOOLS`(`skill.getSkillAsync`, `skill.hydrateToolsAsync`, `memory.recallAsync` 등)로 직접 하이드레이션하여 턴당 토큰 소모 절감.
+  - **Plane 3 & 4 (5-Slot 거버넌스 & Soft-Budget)**: `SlotInspector` 기반 5개 슬롯 할당 및 4단계 점진적 컴팩션(`compactor.ts`).
 * **의도 기반 3단계 컨텍스트 티어링**:
   - **Tier 0 (Micro, ~600 토큰)**: 인사, 단순 질의 시 시스템 프롬프트를 극도로 절삭하여 초고속 저비용 응답 생성.
   - **Tier 1 (Focused, ~2,000 토큰)**: 특정 단일 파일 읽기/수정 시 필요한 도구만 선택 주입.
   - **Tier 2 (Agentic, 3,500+ 토큰)**: 다단계 기획, 복합 프로젝트 자율 개발 시 전체 역량 활성화.
 * **Soft-Budget 토큰 거버넌스 (`softTokenBudget = 3,500`)**:
   - 로컬/경량 모델의 추론 성능 붕괴를 방지하기 위해 실효 턴 토큰 소비량을 3,500 토큰 이내로 관리.
-* **4단계 점진적 컴팩션 엔진 (`src/core/context/budget/compaction.ts`)**:
+* **4단계 점진적 컴팩션 엔진 (`src/core/context/budget/compactor.ts`)**:
   - **L1 (Delta Offloading)**: 반복 루프에서 이전 턴의 중복 불변 정보 제거.
-  - **L2 (Micro-Summarization)**: 오래된 대화 턴을 1-2문장의 핵심 상태로 슬라이딩 축약.
+  - **L2 (Micro-Summarization)**: 오래된 대화 턴을 1-2문장의 핵심 상태로 슬라이딩 축약 (`runWithAbortTimeout` 적용).
   - **L3 (Observation Decay)**: 과거 도구 실행 결과를 헤드-테일 절삭 및 요약본으로 점진적 감쇠.
   - **L4 (Emergency Compaction)**: 토큰 임계 초과 시 비상 컨텍스트 정리 및 필수 앵커만 보존.
 
@@ -800,6 +806,6 @@ journalctl -u brain-gateway -f
 
 ---
 
-*문서 최종 갱신: 2026-11-06*  
-*규격 버전: Brain Agent v2.3.0 (Unified Production Major & Multi-Environment Deployment)*
+*문서 최종 갱신: 2026-11-18*  
+*규격 버전: Brain Agent v2.0.2 / Protocol v2.3.0 (Pull-First Context & Smart HITL)*
 

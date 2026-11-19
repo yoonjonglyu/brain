@@ -21,6 +21,8 @@ import stateManager from '../../infra/state/index.js';
 import pathGuard from '../../guards/path-guard.js';
 import modelManager from '../../models/index.js';
 import { defaultToolPipeline } from '../middleware/index.js';
+import approvalGrantManager from '../../guards/approval-grants.js';
+import responseDispatcher from './response-dispatcher.js';
 import { READONLY_PULL_TOOLS } from '../seeds/index.js';
 import type { Session, EngineResult, ExecutionStats } from 'types';
 import type { PlanStepParsed, ProgressCallback } from './types.js';
@@ -171,7 +173,7 @@ export class BrainEngine {
         success: false,
         output: summary,
         error: `Action denied by user: ${feedback || 'Rejected'}`,
-      }, contextManager.getLayer(session), savedState.state?.originalUserInput);
+      }, undefined, savedState.state?.originalUserInput);
     } else {
       logger.audit({
         type: 'HITL_APPROVED',
@@ -181,6 +183,8 @@ export class BrainEngine {
         skillName: toolCall.skillName,
         feedback: feedback || 'Approved by user',
       });
+
+      approvalGrantManager.recordApproval(session, toolCall, feedback);
 
       logger.info(`[Engine] Resuming execution with approved tool call: ${toolCall.skill}.${toolCall.skillName}`);
       if (onProgress) {
@@ -195,7 +199,13 @@ export class BrainEngine {
       const approvedTc = { ...toolCall, isApproved: true };
       const { toolResult } = await this._executeTool(approvedTc, session, state.iteration || 0);
 
-      const summary = toolResult.summary || this._truncateForHistory(toolResult.output || toolResult.error || '');
+      const summary = responseDispatcher.recordToolExecutionEffects(
+        session,
+        approvedTc,
+        toolResult,
+        state.iteration || 0,
+        (text: string) => this._truncateForHistory(text)
+      );
       if (onProgress) {
         onProgress({
           type: 'tool_result',
@@ -214,7 +224,7 @@ export class BrainEngine {
 
       nextInput = buildToolFeedbackXml(
         toolResult,
-        contextManager.getLayer(session),
+        undefined,
         savedState.state?.originalUserInput
       );
     }
@@ -399,23 +409,30 @@ export class BrainEngine {
       const summaryStr = this._truncateForHistory(outputStr);
 
       const isExplicitFail = result && typeof result === 'object' && result.success === false;
-
-      return {
-        toolResult: {
-          request_id: requestId,
-          skill: toolCall.skill,
-          skillName: toolCall.skillName,
-          success: !isExplicitFail,
-          output: outputStr,
-          summary: isExplicitFail ? (result.error || summaryStr) : summaryStr,
-          errorType: isExplicitFail ? (result.errorType || 'ToolExecutionError') : undefined,
-          error: isExplicitFail ? result.error : undefined,
-          hint: result && typeof result === 'object' ? result.hint : undefined,
-          syntaxError: result && typeof result === 'object' ? result.syntaxError : undefined,
-          tokens_used: 0,
-          execution_ms: executionMs,
-        },
+      const initialToolResult = {
+        request_id: requestId,
+        skill: toolCall.skill,
+        skillName: toolCall.skillName,
+        success: !isExplicitFail,
+        output: outputStr,
+        summary: isExplicitFail ? (result.error || summaryStr) : summaryStr,
+        errorType: isExplicitFail ? (result.errorType || 'ToolExecutionError') : undefined,
+        error: isExplicitFail ? result.error : undefined,
+        hint: result && typeof result === 'object' ? result.hint : undefined,
+        syntaxError: result && typeof result === 'object' ? result.syntaxError : undefined,
+        tokens_used: 0,
+        execution_ms: executionMs,
       };
+      const finalToolResult = await defaultToolPipeline.runAfter(
+        {
+          session: session as Session,
+          iteration,
+          toolCall: { ...toolCall, args },
+        },
+        initialToolResult
+      );
+
+      return { toolResult: finalToolResult };
     } catch (err: any) {
       return {
         toolResult: {

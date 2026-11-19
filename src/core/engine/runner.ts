@@ -127,6 +127,7 @@ export class BrainRunner {
     if (!session.history) session.history = [];
     session.history.push({ input: turnInput, output: result.output });
     this._autoReflectExperience(turnInput, result, session);
+    (result as any)._reflectedByRunner = true;
     if (typeof activeWindow === 'number') {
       budgetManager.compactSessionHistory(session, activeWindow);
     }
@@ -217,12 +218,14 @@ export class BrainRunner {
     const activeWindow = resolveHistoryLimit(session.profile);
     const { default: harness2Loop } = await import('./harness2-loop.js');
     return harness2Loop.runWithRefinedHarness(session, userInput, async (sess: Session, refinedHarness: any, prompt: string) => {
-      if (!sess.context.guidance) sess.context.guidance = '';
-      const harnessSection = refinedHarness.toSystemPromptSection();
-      const enrichedPrompt = `${harnessSection}\n${prompt}`;
-
-      const res = await engine.run(sess, enrichedPrompt, history);
-      return this._finalizeRunResult(sess, userInput, res, activeWindow);
+      const prevGuidance = sess.context?.guidance;
+      sess.context.guidance = refinedHarness.toSystemPromptSection();
+      try {
+        const res = await engine.run(sess, prompt, history);
+        return this._finalizeRunResult(sess, userInput, res, activeWindow);
+      } finally {
+        sess.context.guidance = prevGuidance;
+      }
     });
   }
 

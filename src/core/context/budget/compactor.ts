@@ -4,7 +4,8 @@
 import crypto from 'crypto';
 import logger from '../../../infra/log/index.js';
 import configManager from '../../../infra/config/index.js';
-import { withTimeoutOrReject } from '../../../infra/async-utils.js';
+import { runWithAbortTimeout } from '../../../infra/async-utils.js';
+import { escapeXml } from '../../../protocol/parser.js';
 import modelManager from '../../../models/index.js';
 import { EMERGENCY_NOTICE_MARKER, EMERGENCY_NOTICE } from '../../seeds/index.js';
 import type { Session, ConversationHistoryItem } from 'types';
@@ -145,10 +146,11 @@ export class BudgetCompactor {
         const prompt = `Summarize the following past conversation turns into a dense, factual summary (1-2 paragraphs) preserving key technical decisions, user preferences, and intermediate results:\n\n${oldTurnTexts.slice(0, 3000)}`;
 
         const timeoutMs = (configManager as any)?.get ? (configManager as any).get('budget.summaryTimeoutMs', 3000) : 3000;
-        const res = await withTimeoutOrReject(
-          modelManager.generate(prompt, {
+        const res = await runWithAbortTimeout(
+          (signal) => modelManager.generate(prompt, {
             system: 'You are an expert context summarizer. Be extremely factual and concise.',
             modelOverride: modelId,
+            signal,
           }),
           timeoutMs,
           'Summarization timeout'
@@ -161,7 +163,7 @@ export class BudgetCompactor {
           history.push({
             turn: 'summary-past' as any,
             input: '[Previous conversation semantic summary]',
-            output: `<turn_summary count="${olderTurns.length}">${cleanSemantic}</turn_summary>`,
+            output: `<turn_summary count="${olderTurns.length}">${escapeXml(cleanSemantic)}</turn_summary>`,
           });
           history.push(...recentTurns);
           if (session?.context) {
@@ -403,10 +405,11 @@ export class BudgetCompactor {
             : '';
           const prompt = `Compress the following past conversation history and summary into a dense, concise summary of at most 5 lines focusing on key decisions, user preferences, and ongoing task state.${focusHint}\n\n${combinedRaw.slice(0, 3500)}`;
           const compactTimeoutMs = (configManager as any)?.get ? (configManager as any).get('budget.summaryTimeoutMs', 3000) : 3000;
-          const res = await withTimeoutOrReject(
-            modelManager.generate(prompt, {
+          const res = await runWithAbortTimeout(
+            (signal) => modelManager.generate(prompt, {
               system: 'You are a context compaction specialist. Remove unnecessary greetings and redundancy, and summarize only the core facts concisely.',
               modelOverride: options.modelId || session.context?.model,
+              signal,
             }),
             compactTimeoutMs,
             'Compact timeout'

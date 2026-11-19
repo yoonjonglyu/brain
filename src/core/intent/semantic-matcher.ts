@@ -4,7 +4,7 @@
 import intentDictionary, { IntentDictionary } from './intent-dictionary.js';
 import logger from '../../infra/log/index.js';
 import config from '../../infra/config/index.js';
-import { withTimeout, extractJsonObject } from '../../infra/async-utils.js';
+import { runWithAbortTimeout, extractJsonObject } from '../../infra/async-utils.js';
 import type {
   DictionaryCategory,
   MatchResult,
@@ -145,17 +145,24 @@ export class SemanticMatcher {
     }
 
     const timeoutMs = config.get('intent.llmTimeoutMs', 2500);
-    const raw = await withTimeout(
-      modelMgr.generate(userPrompt, {
-        system: systemPrompt,
-        config: { temperature: 0.0 },
-      }),
-      timeoutMs,
-      null
-    );
-    if (!raw || typeof raw !== 'string') return null;
+    let raw: any = null;
+    try {
+      raw = await runWithAbortTimeout(
+        (signal) => modelMgr.generate(userPrompt, {
+          system: systemPrompt,
+          config: { temperature: 0.0 },
+          signal,
+        }),
+        timeoutMs,
+        'Intent LLM timeout'
+      );
+    } catch {
+      return null;
+    }
+    const rawText = typeof raw === 'string' ? raw : (typeof raw?.text === 'string' ? raw.text : '');
+    if (!rawText) return null;
 
-    return extractJsonObject<T>(raw);
+    return extractJsonObject<T>(rawText);
   }
 
   /**

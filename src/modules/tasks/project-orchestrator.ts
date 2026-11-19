@@ -4,7 +4,7 @@
 
 import logger from '../../infra/log/index.js';
 import config from '../../infra/config/index.js';
-import { withTimeoutOrReject } from '../../infra/async-utils.js';
+import { runWithAbortTimeout } from '../../infra/async-utils.js';
 import assistant, { AssistantEngine, AssistantTask, TaskPriority } from './assistant.js';
 
 export interface ProjectDecomposeOptions {
@@ -93,11 +93,12 @@ export class ProjectOrchestrator {
           `]`;
 
         const decomposeTimeoutMs = config.get('tasks.decomposeTimeoutMs', 3000);
-        const res: any = await withTimeoutOrReject<any>(
-          modelMgr.generate(prompt, {
+        const res: any = await runWithAbortTimeout<any>(
+          (signal) => modelMgr.generate(prompt, {
             system: 'You are an Expert Project Architect and Systems Decomposer.',
             config: { temperature: 0.2 },
             modelOverride: plannerModel,
+            signal,
           }),
           decomposeTimeoutMs,
           'Project decomposition timeout (offline fallback)'

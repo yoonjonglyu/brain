@@ -2,6 +2,7 @@
 // Google Research Harness² Architecture: 8 Editable Harness Components (c1..c8)
 // & "Omitted-is-Inherited" Differential Inheritance Engine
 
+import { escapeXml } from '../../protocol/parser.js';
 import type { AgentProfile, SessionContext } from 'types';
 
 export interface HarnessSpecData {
@@ -117,18 +118,18 @@ export class HarnessSpec {
    * Serializes into standard guideline XML text for LLM prompt injection.
    */
   toSystemPromptSection(): string {
-    let section = `\n<harness2_specification version="${this.metadata.version}">\n`;
+    let section = `\n<harness2_specification version="${escapeXml(String(this.metadata?.version || '2.0.0'))}">\n`;
     if (this.c1_prompt) {
-      section += `  <system_role>${this.c1_prompt}</system_role>\n`;
+      section += `  <system_role>${escapeXml(this.c1_prompt)}</system_role>\n`;
     }
     if (this.c2_guards.length > 0) {
-      section += `  <guardrails>${this.c2_guards.join(', ')}</guardrails>\n`;
+      section += `  <guardrails>${escapeXml(this.c2_guards.join(', '))}</guardrails>\n`;
     }
     if (this.c5_tool_guidance) {
-      section += `  <tool_guidance>\n${this.c5_tool_guidance}\n  </tool_guidance>\n`;
+      section += `  <tool_guidance>\n${escapeXml(this.c5_tool_guidance)}\n  </tool_guidance>\n`;
     }
     if (this.c4_skills.length > 0) {
-      section += `  <available_skills>${this.c4_skills.join(', ')}</available_skills>\n`;
+      section += `  <available_skills>${escapeXml(this.c4_skills.join(', '))}</available_skills>\n`;
     }
     section += `</harness2_specification>\n`;
     return section;

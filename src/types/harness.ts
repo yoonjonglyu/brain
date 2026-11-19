@@ -17,26 +17,14 @@ export interface DomainRecord {
 }
 
 export interface HarnessSpec {
-  id: string;
-  version: string;
-  parentId: string | null;
-  timestamp: string;
   c1_prompt: string;
   c2_guards: string[];
-  c3_roles: string[];
+  c3_memory: Record<string, any>;
   c4_skills: string[];
   c5_tool_guidance: string;
-  c6_context_window: number;
-  c7_budget: {
-    maxTokens: number;
-    softBudget: number;
-    reserveTokens: number;
-  };
-  c8_reflection: {
-    enabled: boolean;
-    domain: string;
-    targetSuccessRate: number;
-  };
+  c6_scripts: string[];
+  c7_subagents: string[];
+  c8_plugins: string[];
   metadata: Record<string, any>;
   toSystemPromptSection(): string;
 }
