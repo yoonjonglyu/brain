@@ -37,23 +37,14 @@ export class GuardrailManager {
 
   /**
    * Combine and return multiple guardrails.
-   * When compactMode=true (for relatively small or low-capacity models), summarize core rules to reduce prompt load.
+   * System prompt guardrails (agent.md, coding.md, etc.) are intentionally NEVER compressed
+   * or stripped—even in compact model mode—so <system> remains intact and byte-stable for prefix caching.
    */
-  getGuards(names: string[] = [], compactMode: boolean = false): string {
-    const full = names
+  getGuards(names: string[] = [], _compactMode: boolean = false): string {
+    return names
       .map(name => this.getGuard(name).trim())
       .filter(Boolean)
       .join('\n\n');
-    if (!compactMode || full.length <= 900) {
-      return full;
-    }
-    const compactHeader = [
-      '- Always wrap your reply in `<agent_response>` with `<thinking>plain text</thinking>` and EITHER `<tool_call>`(s) OR `<final_response>`:',
-      '  `<tool_call><skill>SKILL</skill><skillName>FUNC</skillName><args>{"key":"value"}</args></tool_call>` (ALWAYS use `<skill>` + `<skillName>` + JSON `<args>`; NEVER use `fn=`).',
-      '- Keep `<thinking>` as plain text without inner XML tags, and never fabricate `<tool_result>`.',
-      '- Use workspace-scoped tools only; never read `.env` or secret files directly (use `/env` or config defaults).',
-    ].join('\n');
-    return compactHeader;
   }
 }
 

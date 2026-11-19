@@ -58,22 +58,46 @@ export class SlotInspector {
       return modelSettings.softBudget;
     }
 
-    // 4. Reflect model capabilities/constraints (compact vs standard/flagship) and TPM limits
+    // 4. Dynamically resolve from model capabilities (contextWindow, TPM limit, capacityClass)
+    const contextWindow = Number(modelSettings?.contextWindow ?? 0);
+    const hasContextWindow = Number.isFinite(contextWindow) && contextWindow > 0;
     const tpmLimit = Number(modelSettings?.capabilities?.tpmLimit ?? modelSettings?.tpmLimit ?? 0);
-    if (Number.isFinite(tpmLimit) && tpmLimit > 0 && tpmLimit <= 32000) {
-      return Math.min(tierSoftBudgets.tier2, Math.floor(tpmLimit * 0.4));
-    }
+    const hasTpmLimit = Number.isFinite(tpmLimit) && tpmLimit > 0;
+    const capacityClass = modelSettings?.capabilities?.capacityClass;
 
     const isLocalEndpoint =
       modelSettings?.endpoint === 'ollama' ||
       modelSettings?.isLocal === true ||
       modelSettings?.provider === 'ollama';
 
+    if (hasTpmLimit && tpmLimit <= 32000) {
+      // Scale smoothly with real TPM capacity instead of clamping large-context models to 3500
+      const tpmTarget = Math.floor(tpmLimit * 0.45);
+      const windowCap = hasContextWindow ? Math.floor(contextWindow * 0.15) : tpmTarget;
+      return Math.max(tierSoftBudgets.tier2, Math.min(tpmTarget, windowCap));
+    }
+
     if (isLocalEndpoint) {
+      if (hasContextWindow) {
+        return Math.min(12000, Math.max(tierSoftBudgets.local, Math.floor(contextWindow * 0.15)));
+      }
       return tierSoftBudgets.local;
     }
 
-    // 5. Model tier / capacityClass
+    if (hasContextWindow) {
+      const tier = modelSettings?.tier;
+      const isFlagship = capacityClass === 'flagship' || (tier === 1 && contextWindow >= 200000);
+      const isStandard = capacityClass === 'standard' || tier === 1 || contextWindow >= 128000;
+      if (isFlagship) {
+        return Math.min(32000, Math.max(tierSoftBudgets.tier1, Math.floor(contextWindow * 0.12)));
+      }
+      if (isStandard) {
+        return Math.min(16000, Math.max(tierSoftBudgets.tier1, Math.floor(contextWindow * 0.10)));
+      }
+      return Math.min(10000, Math.max(tierSoftBudgets.tier2, Math.floor(contextWindow * 0.10)));
+    }
+
+    // 5. Fallback when only tier metadata is provided
     const tier = modelSettings?.tier;
     if (tier === 1) return tierSoftBudgets.tier1;
     if (tier === 2) return tierSoftBudgets.tier2;

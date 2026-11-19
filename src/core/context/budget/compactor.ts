@@ -10,6 +10,44 @@ import modelManager from '../../../models/index.js';
 import { EMERGENCY_NOTICE_MARKER, EMERGENCY_NOTICE } from '../../seeds/index.js';
 import type { Session, ConversationHistoryItem } from 'types';
 import type { BudgetConfig, EnforceBudgetOptions } from '../budget.js';
+import type { ModelCapabilities } from '../../../models/capabilities.js';
+
+export interface ModelCompactionPolicy {
+  l1MinObservationLength: number;
+  l2PreserveTurns: number;
+  l2SummaryInputChars: number;
+  l3LtmCapChars: number;
+  l4PreserveUserTurns: number;
+  l4MaxOutputChars: number;
+}
+
+export function resolveModelCompactionPolicy(
+  config: BudgetConfig,
+  capabilities?: Partial<ModelCapabilities> | null,
+  targetBudget?: number
+): ModelCompactionPolicy {
+  const cls = capabilities?.capacityClass;
+  const isFlagship = cls === 'flagship';
+  const isStandard = cls === 'standard';
+  const budget = typeof targetBudget === 'number' && targetBudget > 0 ? targetBudget : 4000;
+
+  return {
+    l1MinObservationLength: isFlagship
+      ? Math.max(config.limits.l1MinObservationLength, 1400)
+      : isStandard
+        ? Math.max(config.limits.l1MinObservationLength, 700)
+        : config.limits.l1MinObservationLength,
+    l2PreserveTurns: isFlagship
+      ? Math.max(config.limits.l2PreserveTurns, 6)
+      : isStandard
+        ? Math.max(config.limits.l2PreserveTurns, 4)
+        : config.limits.l2PreserveTurns,
+    l2SummaryInputChars: isFlagship ? 8000 : isStandard ? 5000 : 3000,
+    l3LtmCapChars: Math.max(800, Math.min(4000, Math.floor(budget * 0.15))),
+    l4PreserveUserTurns: isFlagship || isStandard ? 2 : 1,
+    l4MaxOutputChars: isFlagship ? 900 : isStandard ? 600 : 360,
+  };
+}
 
 export interface CompactSessionResult {
   compacted: boolean;
@@ -42,9 +80,9 @@ export class BudgetCompactor {
   /**
    * L1: Offload large raw tool observations in history to summaries and reference hashes
    */
-  applyLevel1Offloading(history: ConversationHistoryItem[] = []): void {
+  applyLevel1Offloading(history: ConversationHistoryItem[] = [], policy?: Partial<ModelCompactionPolicy>): void {
     if (!Array.isArray(history)) return;
-    const minLen = this.getConfig().limits.l1MinObservationLength;
+    const minLen = policy?.l1MinObservationLength ?? this.getConfig().limits.l1MinObservationLength;
 
     for (const h of history) {
       if (typeof h.output === 'string' && h.output.length > minLen && h.output.includes('<tool_observation')) {
@@ -69,12 +107,16 @@ export class BudgetCompactor {
   }
 
   /**
-   * L2: Merge older turns (excluding recent N turns; default 3, dynamically reduced for short histories) into micro-summaries
+   * L2: Merge older turns (excluding recent N turns; dynamically scaled by model capacity) into micro-summaries
    */
-  applyLevel2Summarization(history: ConversationHistoryItem[] = [], session?: Session): void {
+  applyLevel2Summarization(
+    history: ConversationHistoryItem[] = [],
+    session?: Session,
+    policy?: Partial<ModelCompactionPolicy>
+  ): void {
     if (!Array.isArray(history) || history.length === 0) return;
 
-    // If only a single giant turn exists when budget is exceeded, elide the middle of its body
+    // If only a single giant turn exists when budget is exceeded, elide the middle of its output (never user input)
     if (history.length === 1) {
       const onlyTurn = history[0];
       if (typeof onlyTurn.output === 'string' && onlyTurn.output.length > 600) {
@@ -86,7 +128,7 @@ export class BudgetCompactor {
       return;
     }
 
-    const defaultPreserve = this.getConfig().limits.l2PreserveTurns;
+    const defaultPreserve = policy?.l2PreserveTurns ?? this.getConfig().limits.l2PreserveTurns;
     const effectivePreserve =
       history.length > defaultPreserve ? defaultPreserve : Math.max(1, history.length - 1);
 
@@ -95,8 +137,8 @@ export class BudgetCompactor {
 
     const oldSummary = olderTurns
       .map((t) => {
-        const inputSnippet = (t.input || '').substring(0, 50).replace(/\s+/g, ' ').trim();
-        const outputSnippet = (t.output || '').substring(0, 80).replace(/\s+/g, ' ').trim();
+        const inputSnippet = (t.input || '').substring(0, 80).replace(/\s+/g, ' ').trim();
+        const outputSnippet = (t.output || '').substring(0, 100).replace(/\s+/g, ' ').trim();
         return `[Turn ${t.turn || 'past'}]: User asked '${inputSnippet}' -> Result: '${outputSnippet}'`;
       })
       .join('; ');
@@ -116,21 +158,22 @@ export class BudgetCompactor {
   }
 
   /**
-   * L2 Async: Condense older turns (excluding recent N turns) into dense semantic summaries via LLM
+   * L2 Async: Condense older turns (excluding recent N turns; dynamically scaled by model capacity) into dense semantic summaries via LLM
    */
   async applyLevel2SummarizationAsync(
     history: ConversationHistoryItem[] = [],
     modelId?: string,
-    session?: Session
+    session?: Session,
+    policy?: Partial<ModelCompactionPolicy>
   ): Promise<void> {
     if (!Array.isArray(history) || history.length === 0) return;
 
     if (history.length === 1) {
-      this.applyLevel2Summarization(history, session);
+      this.applyLevel2Summarization(history, session, policy);
       return;
     }
 
-    const defaultPreserve = this.getConfig().limits.l2PreserveTurns;
+    const defaultPreserve = policy?.l2PreserveTurns ?? this.getConfig().limits.l2PreserveTurns;
     const effectivePreserve =
       history.length > defaultPreserve ? defaultPreserve : Math.max(1, history.length - 1);
 
@@ -141,9 +184,11 @@ export class BudgetCompactor {
       .map((t) => `Turn ${t.turn || 'past'}: User: ${t.input || ''}\nAssistant: ${t.output || ''}`)
       .join('\n---\n');
 
+    const summaryInputCap = policy?.l2SummaryInputChars ?? 3000;
+
     try {
       if (modelManager && typeof (modelManager as any).generate === 'function') {
-        const prompt = `Summarize the following past conversation turns into a dense, factual summary (1-2 paragraphs) preserving key technical decisions, user preferences, and intermediate results:\n\n${oldTurnTexts.slice(0, 3000)}`;
+        const prompt = `Summarize the following past conversation turns into a dense, factual summary (1-2 paragraphs) preserving key technical decisions, user requests/preferences, and intermediate results:\n\n${oldTurnTexts.slice(0, summaryInputCap)}`;
 
         const timeoutMs = (configManager as any)?.get ? (configManager as any).get('budget.summaryTimeoutMs', 3000) : 3000;
         const res = await runWithAbortTimeout(
@@ -181,7 +226,7 @@ export class BudgetCompactor {
     }
 
     // Fallback: deterministic micro-summarization
-    this.applyLevel2Summarization(history, session);
+    this.applyLevel2Summarization(history, session, policy);
   }
 
   /**
@@ -208,22 +253,56 @@ export class BudgetCompactor {
   }
 
   /**
-   * L4: Emergency compaction — clear all history, preserve immediate core context summary, and prevent duplicate notices
+   * L4: Emergency compaction — evict older turns and compress bloated outputs while ALWAYS preserving
+   * recent user inputs intact so user intent is never lost mid-loop.
    */
-  applyLevel4Emergency(session: any, options: EnforceBudgetOptions): void {
+  applyLevel4Emergency(
+    session: any,
+    options: EnforceBudgetOptions,
+    policy?: Partial<ModelCompactionPolicy>
+  ): void {
     if (!session.context) session.context = {};
     if (!session.context.layer) session.context.layer = {};
 
+    const keepUserTurns = policy?.l4PreserveUserTurns ?? 1;
+    const maxOutChars = policy?.l4MaxOutputChars ?? 360;
+
     if (Array.isArray(options.history) && options.history.length > 0) {
-      const lastTurn = options.history[options.history.length - 1];
-      if (lastTurn && lastTurn.turn !== ('summary-past' as any)) {
-        const inSnip = String(lastTurn.input || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-        const outSnip = String(lastTurn.output || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+      const nonSummaryTurns = options.history.filter((t) => t && t.turn !== ('summary-past' as any));
+      const evictedTurns = nonSummaryTurns.slice(0, Math.max(0, nonSummaryTurns.length - keepUserTurns));
+      const keptTurns = nonSummaryTurns.slice(-keepUserTurns).map((t) => {
+        const rawOut = String(t.output || '');
+        const compactedOut =
+          rawOut.length > maxOutChars
+            ? `${rawOut.slice(0, Math.floor(maxOutChars * 0.65))}\n...[Compacted]...\n${rawOut.slice(-Math.floor(maxOutChars * 0.25))}`
+            : rawOut;
+        return {
+          ...t,
+          input: t.input, // Preserve user input verbatim
+          output: compactedOut,
+        };
+      });
+
+      if (evictedTurns.length > 0) {
+        const evictedDigest = evictedTurns
+          .map((t) => {
+            const inSnip = String(t.input || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+            const outSnip = String(t.output || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+            return `[Turn ${t.turn || 'past'}] Q: ${inSnip} -> A: ${outSnip}`;
+          })
+          .join('; ');
+        this.mergeIntoChatSummary(session, evictedDigest);
+      } else if (keptTurns.length > 0) {
+        const last = keptTurns[keptTurns.length - 1];
+        const inSnip = String(last.input || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+        const outSnip = String(last.output || '').replace(/\s+/g, ' ').trim().slice(0, 90);
         if (inSnip || outSnip) {
-          this.mergeIntoChatSummary(session, `[Turn ${lastTurn.turn || 'last'}] Q: ${inSnip} -> A: ${outSnip}`);
+          this.mergeIntoChatSummary(session, `[Turn ${last.turn || 'last'}] Q: ${inSnip} -> A: ${outSnip}`);
         }
       }
+
       options.history.length = 0;
+      options.history.push(...keptTurns);
     }
 
     if (session.context?.cache) {

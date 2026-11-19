@@ -12,7 +12,7 @@ import cacheManager from '../../infra/cache/index.js';
 import { FlagParser } from '../utils/flag-parser.js';
 import tokenEstimator from './budget/token-estimator.js';
 import slotInspector from './budget/slot-inspector.js';
-import { BudgetCompactor, CompactSessionResult } from './budget/compactor.js';
+import { BudgetCompactor, CompactSessionResult, resolveModelCompactionPolicy, type ModelCompactionPolicy } from './budget/compactor.js';
 import { DEFAULT_BUDGET_CONFIG, type BudgetConfigConstants } from '../seeds/index.js';
 import type { Session, ConversationHistoryItem } from 'types';
 import type { PromptBook } from '../../prompts/index.js';
@@ -311,23 +311,24 @@ export class ContextBudgetManager {
     let totalTokens = initialTokens;
     let compactedLevel = currentLevel;
 
-    // Level 3: Dynamic Knowledge Cache Eviction & LTM cap
+    // Level 3: Dynamic Knowledge Cache Eviction & model-aware LTM cap
+    const policy = resolveModelCompactionPolicy(this.config, workingOptions.modelCapabilities, targetBudget);
     if (totalTokens > targetBudget) {
       compactedLevel = 3;
       this._applyLevel3CacheEviction(workingSession);
       workingOptions.cacheXml = cacheManager.buildXmlContext(workingSession);
-      workingOptions.maxLtmChars = 800;
-      if (typeof workingOptions.longTermMemoryXml === 'string' && workingOptions.longTermMemoryXml.length > 800) {
-        workingOptions.longTermMemoryXml = this._truncateLongTermMemoryXml(workingOptions.longTermMemoryXml, 800);
+      workingOptions.maxLtmChars = policy.l3LtmCapChars;
+      if (typeof workingOptions.longTermMemoryXml === 'string' && workingOptions.longTermMemoryXml.length > policy.l3LtmCapChars) {
+        workingOptions.longTermMemoryXml = this._truncateLongTermMemoryXml(workingOptions.longTermMemoryXml, policy.l3LtmCapChars);
       }
       prompt = recompose();
       totalTokens = prompt.tokens;
     }
 
-    // Level 4: Emergency Semantic Compaction (non-destructive on caller objects)
+    // Level 4: Emergency Semantic Compaction (preserves recent user inputs verbatim; non-destructive on caller objects)
     if (totalTokens > targetBudget) {
       compactedLevel = 4;
-      this._applyLevel4Emergency(workingSession, workingOptions);
+      this._applyLevel4Emergency(workingSession, workingOptions, policy);
       prompt = recompose();
       totalTokens = prompt.tokens;
     }
@@ -368,16 +369,18 @@ export class ContextBudgetManager {
       return { system: next.system, user: next.user, tokens };
     };
 
+    const policy = resolveModelCompactionPolicy(this.config, workingOptions.modelCapabilities, targetBudget);
+
     let compactedLevel = 1;
-    this._applyLevel1Offloading(workingHistory);
+    this._applyLevel1Offloading(workingHistory, policy);
     recompose();
 
     if (totalTokens > targetBudget) {
       compactedLevel = 2;
       if (asyncL2) {
-        await this._applyLevel2SummarizationAsync(workingHistory, activeModelId || undefined, workingSession);
+        await this._applyLevel2SummarizationAsync(workingHistory, activeModelId || undefined, workingSession, policy);
       } else {
-        this._applyLevel2Summarization(workingHistory, workingSession);
+        this._applyLevel2Summarization(workingHistory, workingSession, policy);
       }
       recompose();
     }
@@ -510,15 +513,19 @@ export class ContextBudgetManager {
   /**
    * L1: Offload large raw tool observations in history to summaries and reference hashes
    */
-  _applyLevel1Offloading(history: ConversationHistoryItem[] = []): void {
-    this.compactor.applyLevel1Offloading(history);
+  _applyLevel1Offloading(history: ConversationHistoryItem[] = [], policy?: Partial<ModelCompactionPolicy>): void {
+    this.compactor.applyLevel1Offloading(history, policy);
   }
 
   /**
-   * L2: Merge older turns (excluding recent N turns; default 3, dynamically reduced for short histories) into micro-summaries
+   * L2: Merge older turns (excluding recent N turns; dynamically scaled by model capacity) into micro-summaries
    */
-  _applyLevel2Summarization(history: ConversationHistoryItem[] = [], session?: Session): void {
-    this.compactor.applyLevel2Summarization(history, session);
+  _applyLevel2Summarization(
+    history: ConversationHistoryItem[] = [],
+    session?: Session,
+    policy?: Partial<ModelCompactionPolicy>
+  ): void {
+    this.compactor.applyLevel2Summarization(history, session, policy);
   }
 
   /**
@@ -527,9 +534,10 @@ export class ContextBudgetManager {
   async _applyLevel2SummarizationAsync(
     history: ConversationHistoryItem[] = [],
     modelId?: string,
-    session?: Session
+    session?: Session,
+    policy?: Partial<ModelCompactionPolicy>
   ): Promise<void> {
-    return this.compactor.applyLevel2SummarizationAsync(history, modelId, session);
+    return this.compactor.applyLevel2SummarizationAsync(history, modelId, session, policy);
   }
 
   /**
@@ -540,10 +548,14 @@ export class ContextBudgetManager {
   }
 
   /**
-   * L4: Emergency compaction — clear all history, preserve immediate core context summary, and prevent duplicate notices
+   * L4: Emergency compaction — preserve recent user inputs intact, compact oversized outputs, and roll older turns into summary
    */
-  _applyLevel4Emergency(session: any, options: EnforceBudgetOptions): void {
-    this.compactor.applyLevel4Emergency(session, options);
+  _applyLevel4Emergency(
+    session: any,
+    options: EnforceBudgetOptions,
+    policy?: Partial<ModelCompactionPolicy>
+  ): void {
+    this.compactor.applyLevel4Emergency(session, options, policy);
   }
 
   /**

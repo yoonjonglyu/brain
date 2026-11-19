@@ -71,12 +71,20 @@ async function runTests() {
   assert(bigCacheSession.context.cache.processedAssets.length <= 10, 'L3 must prune processedAssets');
   console.log('  ✅ Level 3 (Knowledge Cache Eviction) verified.');
 
-  // L4 Test: Emergency Compaction
-  const emergencyOptions: any = { history: [{ turn: 1, input: 'a', output: 'b' }] };
+  // L4 Test: Emergency Compaction (must preserve recent user input verbatim while evicting older turns & compacting oversized output)
+  const emergencyOptions: any = {
+    history: [
+      { turn: 1, input: 'old question', output: 'old answer' },
+      { turn: 2, input: 'keep my exact user requirement', output: 'X'.repeat(1200) },
+    ],
+  };
   budgetManager._applyLevel4Emergency(mockSession, emergencyOptions);
-  assert.strictEqual(emergencyOptions.history.length, 0, 'L4 must clear history');
+  assert.strictEqual(emergencyOptions.history.length, 1, 'L4 must preserve latest user turn instead of wiping all user input');
+  assert.strictEqual(emergencyOptions.history[0].input, 'keep my exact user requirement', 'L4 must keep user input verbatim');
+  assert.ok(emergencyOptions.history[0].output.length < 500, 'L4 must compact oversized output');
+  assert(mockSession.context.layer.chat_summary.includes('old question'), 'L4 must roll evicted turn into chat_summary');
   assert(mockSession.context.layer.chat_summary.includes('Context window exceeded'), 'L4 attaches compaction notice');
-  console.log('  ✅ Level 4 (Emergency Semantic Compaction) verified.\n');
+  console.log('  ✅ Level 4 (Emergency Semantic Compaction with user input preservation) verified.\n');
 
   // L5 Test: Rolling compactSessionHistory & /compact command test
   console.log('▶ Test 2.1: Rolling Session Compaction & /compact');
@@ -200,6 +208,42 @@ async function runTests() {
   contextManager.update(ctxSess, { user_answer: 'Hallucinated overwrite' });
   assert.strictEqual(ctxSess.context.layer.user_answer, 'Original canonical goal', 'Model output must not overwrite original user_answer');
   console.log('  ✅ Summary preservation, LTM dynamic cap, floor budget & iteration>0 stability verified.\n');
+
+  // L9 Test: Uncompressed System Guardrails (coding.md intact in compactMode) & Model-Aware Dynamic Compaction
+  console.log('▶ Test 2.4: Uncompressed <system> coding guard & model-aware dynamic budget/compaction');
+  const compactDeveloperPrompt = promptBook.compose('developer', 'code-edit', ['agent', 'coding'], 'Improve project architecture', {
+    modelCapabilities: { compactPromptMode: true, capacityClass: 'compact' },
+  });
+  assert.ok(
+    compactDeveloperPrompt.system.includes('BRAIN.md') && compactDeveloperPrompt.system.includes('Conventional Commits'),
+    '<system> guardrails (coding.md) must NEVER be compressed or stripped even in compactPromptMode'
+  );
+  assert.ok(
+    !compactDeveloperPrompt.user.includes('<active_skill name="code-edit"'),
+    'code-edit skill body must NOT be eagerly injected (Pull-First catalog only)'
+  );
+
+  const gemmaBudget = budgetManager.resolveSoftBudget({
+    tier: 2,
+    contextWindow: 262144,
+    capabilities: { capacityClass: 'compact', tpmLimit: 16000 },
+  });
+  assert.strictEqual(gemmaBudget, 7200, 'Model with 16k TPM and 262k context must dynamically resolve to 7200 soft budget');
+
+  const flagshipBudget = budgetManager.resolveSoftBudget({
+    tier: 1,
+    contextWindow: 262144,
+    capabilities: { capacityClass: 'flagship' },
+  });
+  assert.ok(flagshipBudget >= 24000 && flagshipBudget <= 32000, `Flagship 262k model must dynamically scale soft budget (got ${flagshipBudget})`);
+
+  const { resolveModelCompactionPolicy } = await import('../../src/core/context/budget/compactor.js');
+  const compactPolicy = resolveModelCompactionPolicy(budgetManager.config, { capacityClass: 'compact' }, gemmaBudget);
+  const flagshipPolicy = resolveModelCompactionPolicy(budgetManager.config, { capacityClass: 'flagship' }, flagshipBudget);
+  assert.ok(flagshipPolicy.l2PreserveTurns > compactPolicy.l2PreserveTurns, 'Flagship model must preserve more turns in L2 than compact model');
+  assert.ok(flagshipPolicy.l1MinObservationLength > compactPolicy.l1MinObservationLength, 'Flagship model must allow larger tool observations before L1 offload');
+  assert.ok(flagshipPolicy.l4PreserveUserTurns >= 2 && compactPolicy.l4PreserveUserTurns >= 1, 'L4 must always preserve recent user inputs');
+  console.log(`  ✅ Uncompressed coding guard & model-aware compaction verified (gemma=${gemmaBudget}, flagship=${flagshipBudget}).\n`);
 
   console.log('🎉 ALL BUDGET COMPACTION TESTS PASSED CLEANLY!');
 }

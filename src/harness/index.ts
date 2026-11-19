@@ -11,6 +11,7 @@ import { readJson } from '../infra/fs-utils.js';
 import type { Session } from 'types';
 import modelManager from '../models/index.js';
 import { resolveModelCapabilities } from '../models/capabilities.js';
+import orchestrator from '../core/skills/orchestrator.js';
 
 export type GuardrailErrorCategory = 'xml_format' | 'security';
 
@@ -42,18 +43,30 @@ export class Harness {
 
   async execute(roleId: string, templateId: string, userInput: string, options: Record<string, any> = {}): Promise<string> {
     this._lastParsed = null;
-    const activeGuards = ['agent'];
+    const activeGuardSet = new Set<string>(['agent']);
+    try {
+      const profile = orchestrator.getProfile ? orchestrator.getProfile(roleId) : null;
+      if (Array.isArray(profile?.guards)) {
+        for (const g of profile.guards) {
+          if (typeof g === 'string' && g.trim()) activeGuardSet.add(g.trim());
+        }
+      }
+    } catch (err: any) {
+      logger.debug(`[Harness] Profile guard lookup skipped for role '${roleId}': ${err?.message || err}`);
+    }
     try {
       const policy = readJson<any>(PATHS.policy);
       const roleConfig = policy?.role_guardrail_mapping?.[roleId];
       if (roleConfig?.additional_guards && Array.isArray(roleConfig.additional_guards)) {
-        activeGuards.push(...roleConfig.additional_guards);
+        for (const g of roleConfig.additional_guards) {
+          if (typeof g === 'string' && g.trim()) activeGuardSet.add(g.trim());
+        }
       }
     } catch (err: any) {
       logger.debug(`[Harness] Policy read skipped for role '${roleId}': ${err?.message || err}`);
     }
 
-    options.guards = options.guards || activeGuards;
+    options.guards = options.guards || Array.from(activeGuardSet);
 
     const session: Session = options.session || { context: { layer: options.contextLayer, cache: null } };
 

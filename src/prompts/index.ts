@@ -111,10 +111,12 @@ export class PromptBook {
   }
 
   /**
-   * Convert conversation history into XML format (prevents context window overflow and sanitizes data).
+   * Convert conversation history into XML format (preserves user inputs generously while bounding assistant/tool bloat).
    */
-  public _formatHistoryToXml(history?: any[]): string {
+  public _formatHistoryToXml(history?: any[], compactMode: boolean = false): string {
     if (!history || history.length === 0) return '';
+    const maxAssistantChars = compactMode ? 1500 : 3000;
+    const maxUserChars = 8000;
     const lines = ['<conversation_history>'];
     history.forEach((h: any, idx: number) => {
       const turnNum = typeof h === 'object' && h && h.turn ? h.turn : (idx + 1);
@@ -128,12 +130,12 @@ export class PromptBook {
       // Strip statistics footer
       aiText = aiText.replace(/\n\n---\nAPI Calls: \d+ \| Tokens: [^\n]+$/g, '').trim();
 
-      // Limit length to prevent excessive history bloat during loops (keep 1500 chars for sufficient roleplay/code context)
-      if (aiText.length > 1500) {
-        aiText = aiText.substring(0, 1500) + '... (truncated)';
+      // Bound bloated assistant/tool outputs by model capacity while preserving user inputs generously
+      if (aiText.length > maxAssistantChars) {
+        aiText = aiText.substring(0, maxAssistantChars) + '... (truncated)';
       }
-      if (userText.length > 1500) {
-        userText = userText.substring(0, 1500) + '... (truncated)';
+      if (userText.length > maxUserChars) {
+        userText = userText.substring(0, maxUserChars) + '... (truncated)';
       }
 
       lines.push(`  <turn index="${turnNum}">`);
@@ -263,7 +265,7 @@ export class PromptBook {
           const nonSummaryTurns = rawHistory.filter((h: any) => h && h.turn !== 'summary-past').slice(-historyLimit);
           return summaryTurn ? [summaryTurn, ...nonSummaryTurns] : nonSummaryTurns;
         })();
-    const historyXml = this._formatHistoryToXml(effectiveHistory);
+    const historyXml = this._formatHistoryToXml(effectiveHistory, compactMode);
 
     // 4. Identify character/conversational profiles (which need pushed episodic/LTM memory for continuity)
     // vs operational profiles (Pull-First: index pushed, full payload pulled by LLM via memory/skill tools).
