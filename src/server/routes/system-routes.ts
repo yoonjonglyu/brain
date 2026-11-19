@@ -11,6 +11,8 @@ import { projectOrchestrator } from '../../modules/tasks/index.js';
 import domainLib from '../../core/memory/domain-library.js';
 import spec from '../../core/engine/harness2-spec.js';
 import GateStore from '../../gateway/gateStore.js';
+import approvalGrantManager from '../../guards/approval-grants.js';
+import logger from '../../infra/log/index.js';
 import PATHS from '../../infra/paths.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 
@@ -136,7 +138,9 @@ export async function handleSystemRoutes(
         try {
           modelManager.setDefaultModel(body.defaultModel);
           modelManager.setActiveModel(body.defaultModel);
-        } catch (_) {}
+        } catch (modelErr: any) {
+          logger.debug(`[SystemRoutes] Default model sync skipped: ${modelErr?.message || modelErr}`);
+        }
       }
 
       const envStatus = config.getEnvStatus(true);
@@ -258,7 +262,9 @@ export async function handleSystemRoutes(
       gatesSummary = typeof store.countByStatus === 'function'
         ? store.countByStatus()
         : { total: store.list().length, pending: store.list('pending').length };
-    } catch (_) {}
+    } catch (gateErr: any) {
+      logger.debug(`[SystemRoutes] GateStore summary skipped: ${gateErr?.message || gateErr}`);
+    }
 
     sendJson(res, 200, {
       success: true,
@@ -288,6 +294,43 @@ export async function handleSystemRoutes(
     sendJson(res, 200, {
       success: true,
       gates: store.list(statusFilter),
+    });
+    return true;
+  }
+
+  // GET /v1/approvals/grants
+  if (pathname === '/v1/approvals/grants' && method === 'GET') {
+    sendJson(res, 200, {
+      success: true,
+      grants: approvalGrantManager.listGrants(),
+    });
+    return true;
+  }
+
+  // POST /v1/approvals/grants/revoke
+  if (pathname === '/v1/approvals/grants/revoke' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const target = String(body?.target ?? '').trim();
+    if (!target) {
+      sendJson(res, 400, { error: 'Field "target" is required' });
+      return true;
+    }
+    const { removed } = approvalGrantManager.revokeGrant(target);
+    sendJson(res, 200, {
+      success: Boolean(removed),
+      removed,
+      grants: approvalGrantManager.listGrants(),
+    });
+    return true;
+  }
+
+  // DELETE /v1/approvals/grants
+  if (pathname === '/v1/approvals/grants' && method === 'DELETE') {
+    const removedCount = approvalGrantManager.clearGrants();
+    sendJson(res, 200, {
+      success: true,
+      removedCount,
+      grants: [],
     });
     return true;
   }

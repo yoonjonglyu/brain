@@ -45,12 +45,55 @@ const btnOpenTasks = document.getElementById('btn-open-tasks');
 const btnCloseTasks = document.getElementById('btn-close-tasks');
 const tasksList = document.getElementById('tasks-list');
 const briefingsList = document.getElementById('briefings-list');
+const approvalGrantsList = document.getElementById('approval-grants-list');
+const btnClearGrants = document.getElementById('btn-clear-grants');
 const assistantStatsBar = document.getElementById('assistant-stats-bar');
 const btnEnqueueTask = document.getElementById('btn-enqueue-task');
 const newTaskTitle = document.getElementById('new-task-title');
 const newTaskPrompt = document.getElementById('new-task-prompt');
 
+async function loadApprovalGrants() {
+  if (!approvalGrantsList) return;
+  try {
+    const res = await fetch('/v1/approvals/grants');
+    const data = await res.json();
+    const grants = Array.isArray(data.grants) ? data.grants : [];
+    if (grants.length === 0) {
+      approvalGrantsList.innerHTML = `<div style="padding: 10px; color: var(--text-muted);">No persistent approval grants recorded.</div>`;
+      return;
+    }
+    approvalGrantsList.innerHTML = grants.map((g, idx) => `
+      <div class="task-item-row">
+        <div style="flex: 1; min-width: 0; padding-right: 10px; font-family: monospace; font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis;">${idx + 1}. ${escapeHtml(g)}</div>
+        <button class="btn-action-task btn-revoke-grant" data-grant="${escapeHtml(g)}" title="Revoke grant">Revoke</button>
+      </div>
+    `).join('');
+    approvalGrantsList.querySelectorAll('.btn-revoke-grant').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const target = e.currentTarget.getAttribute('data-grant');
+        await fetch('/v1/approvals/grants/revoke', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target }),
+        });
+        loadApprovalGrants();
+      });
+    });
+  } catch (err) {
+    approvalGrantsList.innerHTML = `<div style="color: #f43f5e;">Error loading approval grants: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+if (btnClearGrants) {
+  btnClearGrants.addEventListener('click', async () => {
+    if (!confirm('Clear all persistent HITL approval grants?')) return;
+    await fetch('/v1/approvals/grants', { method: 'DELETE' });
+    loadApprovalGrants();
+  });
+}
+
 async function loadTasksData() {
+  loadApprovalGrants();
   try {
     const [statusRes, tasksRes, briefingsRes] = await Promise.all([
       fetch('/v1/assistant/status').then(r => r.json()),

@@ -83,6 +83,24 @@ async function runTests() {
     assert.strictEqual(missingAssetRes.statusCode, 404, 'Missing static .js asset must return 404');
     console.log('  ✅ Missing static asset 404 handling verified.');
 
+    // 7. HITL Approval Grants Management API (/v1/approvals/grants)
+    const { default: approvalGrantManager } = await import('../../src/guards/approval-grants.js');
+    approvalGrantManager.clearGrants();
+    approvalGrantManager.recordApproval(null, { skill: 'shell', skillName: 'executeCommandAsync', args: { command: 'node -v' } });
+
+    const grantsListRes = await makeRequest(testPort, '/v1/approvals/grants');
+    assert.strictEqual(grantsListRes.statusCode, 200);
+    assert.ok(Array.isArray(grantsListRes.json?.grants) && grantsListRes.json.grants.length >= 1, 'Grants list must include recorded grant');
+
+    const revokeRes = await makeRequest(testPort, '/v1/approvals/grants/revoke', 'POST', { target: '1' });
+    assert.strictEqual(revokeRes.statusCode, 200);
+    assert.strictEqual(revokeRes.json?.success, true, 'Revoking grant #1 must succeed');
+
+    const clearRes = await makeRequest(testPort, '/v1/approvals/grants', 'DELETE');
+    assert.strictEqual(clearRes.statusCode, 200);
+    assert.deepStrictEqual(clearRes.json?.grants, [], 'DELETE /v1/approvals/grants must clear all grants');
+    console.log('  ✅ /v1/approvals/grants GET/POST revoke/DELETE endpoints verified.');
+
   } finally {
     server.stop();
   }
