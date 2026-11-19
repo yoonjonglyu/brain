@@ -7,6 +7,7 @@ import contextManager from '../core/context/context.js';
 import stateManager from '../infra/state/index.js';
 import { verifyGatewayConnection } from '../cli/gateway-wizard.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
+import { PACKAGE_VERSION } from '../infra/version.js';
 
 export const setupHandler: SlashCommandHandler = {
   name: 'setup',
@@ -412,7 +413,7 @@ export const helpHandler: SlashCommandHandler = {
   category: 'system',
   async execute(): Promise<CommandExecutionResult> {
     return {
-      output: `=== 🧠 Brain Agent CLI Commands & Guide (v2.0.0) ===\n\n` +
+      output: `=== 🧠 Brain Agent CLI Commands & Guide (v${PACKAGE_VERSION}) ===\n\n` +
         `[1. ⚙️ Quick Setup & Modes (Recommended)]\n` +
         `  • /setup              - Quick setup wizard: 3-stage pipeline, models, keys\n` +
         `  • /model [list|<no>]  - List registered AI models & switch active model (/model 1)\n` +

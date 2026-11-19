@@ -51,7 +51,7 @@
 | 항목 | 세부 내용 |
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
-| **버전** | 2.0.2 (Protocol v2.3.0, Pull-First Context & Smart HITL) |
+| **버전** | 2.0.3 (Protocol v2.3.0, Pull-First Context & Smart HITL) |
 | **런타임 / 언어** | Node.js >= 20.0.0, TypeScript, Fast-XML-Parser, Zod |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
@@ -816,5 +816,5 @@ journalctl -u brain-gateway -f
 ---
 
 *문서 최종 갱신: 2026-11-18*  
-*규격 버전: Brain Agent v2.0.2 / Protocol v2.3.0 (Pull-First Context & Smart HITL)*
+*규격 버전: Brain Agent v2.0.3 / Protocol v2.3.0 (Pull-First Context & Smart HITL)*
 
