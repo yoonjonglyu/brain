@@ -263,46 +263,361 @@ if (btnClearTasks) {
   });
 }
 
-// 3. Harness² Modal
+// 3. Memory Hub & Harness² Modal
 const harness2Modal = document.getElementById('harness2-modal');
 const btnOpenHarness2 = document.getElementById('btn-open-harness2');
 const btnCloseHarness2 = document.getElementById('btn-close-harness2');
 const harness2DomainsList = document.getElementById('harness2-domains-list');
+const memLtmList = document.getElementById('mem-ltm-list');
+const memLtmSection = document.getElementById('mem-ltm-section');
+const memLtmEntry = document.getElementById('mem-ltm-entry');
+const btnMemLtmAdd = document.getElementById('btn-mem-ltm-add');
+const memProfileSelect = document.getElementById('mem-profile-select');
+const btnMemProfileRefresh = document.getElementById('btn-mem-profile-refresh');
+const memProfFocus = document.getElementById('mem-prof-focus');
+const memProfScene = document.getElementById('mem-prof-scene');
+const memProfAffinity = document.getElementById('mem-prof-affinity');
+const memProfMood = document.getElementById('mem-prof-mood');
+const btnMemProfSave = document.getElementById('btn-mem-prof-save');
+const memProfFeedback = document.getElementById('mem-prof-feedback');
+const memFactKey = document.getElementById('mem-fact-key');
+const memFactVal = document.getElementById('mem-fact-val');
+const btnMemFactAdd = document.getElementById('btn-mem-fact-add');
+const memProfFacts = document.getElementById('mem-prof-facts');
+const memSharedAdd = document.getElementById('mem-shared-add');
+const btnMemSharedAdd = document.getElementById('btn-mem-shared-add');
+const memProfShared = document.getElementById('mem-prof-shared');
+const memProfEpisodes = document.getElementById('mem-prof-episodes');
+const memChronEvent = document.getElementById('mem-chron-event');
+const memChronOutcome = document.getElementById('mem-chron-outcome');
+const btnMemChronAdd = document.getElementById('btn-mem-chron-add');
+const memChronicleList = document.getElementById('mem-chronicle-list');
+
+function switchMemHubTab(tabName) {
+  document.querySelectorAll('.mem-tab-btn').forEach((btn) => {
+    const isActive = btn.getAttribute('data-mem-tab') === tabName;
+    btn.classList.toggle('active', isActive);
+    btn.style.background = isActive ? 'rgba(99, 102, 241, 0.32)' : '';
+  });
+  document.querySelectorAll('.mem-tab-pane').forEach((pane) => {
+    pane.style.display = pane.id === `mem-tab-${tabName}` ? 'block' : 'none';
+  });
+}
+
+document.querySelectorAll('.mem-tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tab = btn.getAttribute('data-mem-tab');
+    switchMemHubTab(tab);
+    if (tab === 'ltm') loadMemoryLtm();
+    else if (tab === 'profile') loadSelectedProfileMemory();
+    else if (tab === 'chronicle') loadMemoryChronicle();
+    else if (tab === 'domains') loadHarness2Domains();
+  });
+});
+
+async function loadMemoryLtm() {
+  if (!memLtmList) return;
+  try {
+    memLtmList.innerHTML = '<div class="loading-spinner">Loading long-term memory...</div>';
+    const res = await fetch('/v1/memory');
+    const data = await res.json();
+    const sections = data?.ltm?.sections || {};
+    const keys = Object.keys(sections);
+    if (keys.length === 0) {
+      memLtmList.innerHTML = '<div style="padding: 10px; color: var(--text-muted);">No long-term memories stored yet.</div>';
+      return;
+    }
+    memLtmList.innerHTML = keys.map((sec) => {
+      const items = sections[sec] || [];
+      if (items.length === 0) return '';
+      return `
+        <div class="domain-card" style="padding: 10px;">
+          <div class="domain-card-head" style="margin-bottom: 6px;">
+            <span class="domain-title">📌 ${escapeHtml(sec)}</span>
+            <span class="skill-category">${items.length}</span>
+          </div>
+          ${items.map((item) => `
+            <div class="task-item-row" style="padding: 5px 6px;">
+              <div style="flex: 1; font-size: 0.82rem; padding-right: 8px;">${escapeHtml(item)}</div>
+              <button class="btn-action-task btn-mem-ltm-del" data-kw="${escapeHtml(item.slice(0, 60))}" title="Forget this memory">🗑️</button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }).join('');
+    memLtmList.querySelectorAll('.btn-mem-ltm-del').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        const kw = e.currentTarget.getAttribute('data-kw');
+        if (!kw) return;
+        await fetch(`/v1/memory/ltm?keyword=${encodeURIComponent(kw)}`, {
+          method: 'DELETE',
+        });
+        loadMemoryLtm();
+      });
+    });
+  } catch (err) {
+    memLtmList.innerHTML = `<div style="color: #f43f5e;">Failed to load LTM: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function populateMemoryProfileDropdown() {
+  if (!memProfileSelect) return;
+  try {
+    const res = await fetch('/v1/profiles');
+    const data = await res.json();
+    const activeMain = document.getElementById('profile-select')?.value || 'developer';
+    const currentVal = memProfileSelect.value || activeMain;
+    const list = Array.isArray(data.profiles) ? data.profiles : [];
+    memProfileSelect.innerHTML = list.map((p) =>
+      `<option value="${escapeHtml(p.profileId)}"${p.profileId === currentVal ? ' selected' : ''}>${escapeHtml(p.name || p.profileId)} (${escapeHtml(p.profileId)})</option>`
+    ).join('');
+    if (!memProfileSelect.value && activeMain) {
+      memProfileSelect.value = activeMain;
+    }
+  } catch (_) {}
+}
+
+async function loadSelectedProfileMemory() {
+  if (!memProfileSelect) return;
+  if (!memProfileSelect.options.length) await populateMemoryProfileDropdown();
+  const pid = memProfileSelect.value || 'developer';
+  try {
+    const res = await fetch(`/v1/memory/profiles/${encodeURIComponent(pid)}`);
+    const data = await res.json();
+    const m = data.memory || {};
+    if (memProfFocus) memProfFocus.value = m.currentFocus || '';
+    if (memProfScene) memProfScene.value = m.currentScene || '';
+    if (memProfAffinity) memProfAffinity.value = typeof m.relational?.affinity === 'number' ? m.relational.affinity : 0;
+    if (memProfMood) memProfMood.value = m.relational?.mood || '';
+
+    const facts = Object.entries(m.userFacts || {});
+    if (memProfFacts) {
+      memProfFacts.innerHTML = facts.length === 0
+        ? '<div style="color: var(--text-muted);">No user facts recorded.</div>'
+        : facts.map(([k, v]) => `
+            <div class="task-item-row" style="padding: 4px 6px;">
+              <div style="flex: 1;"><strong>${escapeHtml(k)}</strong>: ${escapeHtml(String(v))}</div>
+              <button class="btn-action-task btn-mem-fact-del" data-key="${escapeHtml(k)}">&times;</button>
+            </div>
+          `).join('');
+      memProfFacts.querySelectorAll('.btn-mem-fact-del').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+          const key = e.currentTarget.getAttribute('data-key');
+          await fetch(`/v1/memory/profiles/${encodeURIComponent(pid)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ removeFactKey: key }),
+          });
+          loadSelectedProfileMemory();
+        });
+      });
+    }
+
+    const shared = Array.isArray(m.relational?.sharedMemories) ? m.relational.sharedMemories : [];
+    if (memProfShared) {
+      memProfShared.innerHTML = shared.length === 0
+        ? '<div style="color: var(--text-muted);">No shared memories yet.</div>'
+        : shared.map((txt, idx) => `
+            <div class="task-item-row" style="padding: 4px 6px;">
+              <div style="flex: 1;">${escapeHtml(txt)}</div>
+              <button class="btn-action-task btn-mem-shared-del" data-idx="${idx}">&times;</button>
+            </div>
+          `).join('');
+      memProfShared.querySelectorAll('.btn-mem-shared-del').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+          const idx = Number(e.currentTarget.getAttribute('data-idx'));
+          await fetch(`/v1/memory/profiles/${encodeURIComponent(pid)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ removeMemoryIndex: idx }),
+          });
+          loadSelectedProfileMemory();
+        });
+      });
+    }
+
+    const episodes = Array.isArray(m.episodes) ? m.episodes : [];
+    const rollups = Array.isArray(m.archivedRollups) ? m.archivedRollups : [];
+    if (memProfEpisodes) {
+      const epHtml = episodes.map((ep, idx) => `
+        <div class="task-item-row" style="padding: 4px 6px;">
+          <div style="flex: 1;">[${escapeHtml((ep.timestamp || '').slice(0, 10))}] ${escapeHtml(ep.summary || '')}</div>
+          <button class="btn-action-task btn-mem-ep-del" data-idx="${idx}">&times;</button>
+        </div>
+      `).join('');
+      const rollHtml = rollups.map((r) => `<div style="padding: 4px 6px; color: var(--text-muted); font-style: italic;">📦 ${escapeHtml(r)}</div>`).join('');
+      memProfEpisodes.innerHTML = (epHtml || rollHtml)
+        ? `${epHtml}${rollHtml}`
+        : '<div style="color: var(--text-muted);">No episodes recorded yet.</div>';
+      memProfEpisodes.querySelectorAll('.btn-mem-ep-del').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+          const idx = Number(e.currentTarget.getAttribute('data-idx'));
+          await fetch(`/v1/memory/profiles/${encodeURIComponent(pid)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ removeEpisodeIndex: idx }),
+          });
+          loadSelectedProfileMemory();
+        });
+      });
+    }
+  } catch (err) {
+    if (memProfEpisodes) memProfEpisodes.innerHTML = `<div style="color: #f43f5e;">Failed to load profile memory: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function loadMemoryChronicle() {
+  if (!memChronicleList) return;
+  try {
+    memChronicleList.innerHTML = '<div class="loading-spinner">Loading chronicle...</div>';
+    const res = await fetch('/v1/memory/chronicle?limit=20');
+    const data = await res.json();
+    const episodes = Array.isArray(data.episodes) ? data.episodes : [];
+    if (episodes.length === 0) {
+      memChronicleList.innerHTML = '<div style="padding: 10px; color: var(--text-muted);">No chronicle entries recorded yet.</div>';
+      return;
+    }
+    memChronicleList.innerHTML = episodes.map((ep) => `
+      <div class="domain-card" style="padding: 8px 10px;">
+        <div style="font-size: 0.84rem; font-weight: 500;">
+          ${ep.significance === 'milestone' ? '⭐ ' : ''}[${escapeHtml((ep.timestamp || '').slice(0, 10))}] ${ep.roleUsed ? `[${escapeHtml(ep.roleUsed)}] ` : ''}${escapeHtml(ep.event || '')}
+        </div>
+        ${ep.outcome ? `<div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px;">└ ${escapeHtml(ep.outcome)}</div>` : ''}
+      </div>
+    `).join('');
+  } catch (err) {
+    memChronicleList.innerHTML = `<div style="color: #f43f5e;">Failed to load chronicle: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function loadHarness2Domains() {
+  if (!harness2DomainsList) return;
+  try {
+    harness2DomainsList.innerHTML = '<div class="loading-spinner">Loading domain library...</div>';
+    const res = await fetch('/v1/harness2/domains');
+    const data = await res.json();
+
+    if (data.domains && data.domains.length > 0) {
+      let html = '';
+      for (const dom of data.domains) {
+        const guideRes = await fetch(`/v1/harness2/guidance?domain=${encodeURIComponent(dom.name)}`);
+        const guideData = await guideRes.json();
+        const lessons = guideData.guidance || [];
+
+        html += `
+          <div class="domain-card">
+            <div class="domain-card-head">
+              <span class="domain-title">🌐 [${escapeHtml(dom.name)}]</span>
+              <span class="skill-category">${t('harness2LessonsBadge', { count: dom.lessonsCount })}</span>
+            </div>
+            <div class="lessons-wrap">
+              ${lessons.length > 0 ? lessons.map((l, i) => `<div class="lesson-item">${i + 1}. ${escapeHtml(l)}</div>`).join('') : `<div class="lesson-item" style="color: var(--text-muted);">${t('harness2NoLessons')}</div>`}
+            </div>
+          </div>
+        `;
+      }
+      harness2DomainsList.innerHTML = html;
+    } else {
+      harness2DomainsList.innerHTML = `<div style="padding: 12px; color: var(--text-muted);">${t('harness2EmptyDomains')}</div>`;
+    }
+  } catch (err) {
+    harness2DomainsList.innerHTML = `<div style="color: #f43f5e;">Failed to load domain library: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+if (btnMemLtmAdd) {
+  btnMemLtmAdd.addEventListener('click', async () => {
+    const entry = memLtmEntry?.value.trim();
+    const section = memLtmSection?.value.trim() || 'User Preferences & Guidelines';
+    if (!entry) return;
+    await fetch('/v1/memory/ltm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ section, entry }),
+    });
+    memLtmEntry.value = '';
+    loadMemoryLtm();
+  });
+}
+
+if (memProfileSelect) {
+  memProfileSelect.addEventListener('change', loadSelectedProfileMemory);
+}
+if (btnMemProfileRefresh) {
+  btnMemProfileRefresh.addEventListener('click', loadSelectedProfileMemory);
+}
+if (btnMemProfSave) {
+  btnMemProfSave.addEventListener('click', async () => {
+    const pid = memProfileSelect?.value || 'developer';
+    await fetch(`/v1/memory/profiles/${encodeURIComponent(pid)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        currentFocus: memProfFocus?.value || '',
+        currentScene: memProfScene?.value || '',
+        affinity: Number(memProfAffinity?.value || 0),
+        mood: memProfMood?.value || '',
+      }),
+    });
+    if (memProfFeedback) {
+      memProfFeedback.textContent = '✅ Saved';
+      setTimeout(() => { memProfFeedback.textContent = ''; }, 2000);
+    }
+    loadSelectedProfileMemory();
+  });
+}
+if (btnMemFactAdd) {
+  btnMemFactAdd.addEventListener('click', async () => {
+    const pid = memProfileSelect?.value || 'developer';
+    const key = memFactKey?.value.trim();
+    const value = memFactVal?.value.trim();
+    if (!key || !value) return;
+    await fetch(`/v1/memory/profiles/${encodeURIComponent(pid)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fact: { key, value } }),
+    });
+    memFactKey.value = '';
+    memFactVal.value = '';
+    loadSelectedProfileMemory();
+  });
+}
+if (btnMemSharedAdd) {
+  btnMemSharedAdd.addEventListener('click', async () => {
+    const pid = memProfileSelect?.value || 'developer';
+    const addMemory = memSharedAdd?.value.trim();
+    if (!addMemory) return;
+    await fetch(`/v1/memory/profiles/${encodeURIComponent(pid)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ addMemory }),
+    });
+    memSharedAdd.value = '';
+    loadSelectedProfileMemory();
+  });
+}
+if (btnMemChronAdd) {
+  btnMemChronAdd.addEventListener('click', async () => {
+    const event = memChronEvent?.value.trim();
+    const outcome = memChronOutcome?.value.trim();
+    if (!event) return;
+    await fetch('/v1/memory/chronicle', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event, outcome, roleUsed: document.getElementById('profile-select')?.value || 'developer' }),
+    });
+    memChronEvent.value = '';
+    memChronOutcome.value = '';
+    loadMemoryChronicle();
+  });
+}
 
 if (btnOpenHarness2) {
   btnOpenHarness2.addEventListener('click', async () => {
     harness2Modal.style.display = 'flex';
-    try {
-      harness2DomainsList.innerHTML = '<div class="loading-spinner">Loading domain library...</div>';
-      const res = await fetch('/v1/harness2/domains');
-      const data = await res.json();
-
-      if (data.domains && data.domains.length > 0) {
-        let html = '';
-        for (const dom of data.domains) {
-          const guideRes = await fetch(`/v1/harness2/guidance?domain=${encodeURIComponent(dom.name)}`);
-          const guideData = await guideRes.json();
-          const lessons = guideData.guidance || [];
-
-          html += `
-            <div class="domain-card">
-              <div class="domain-card-head">
-                <span class="domain-title">🌐 [${escapeHtml(dom.name)}]</span>
-                <span class="skill-category">${t('harness2LessonsBadge', { count: dom.lessonsCount })}</span>
-              </div>
-              <div class="lessons-wrap">
-                ${lessons.length > 0 ? lessons.map((l, i) => `<div class="lesson-item">${i + 1}. ${escapeHtml(l)}</div>`).join('') : `<div class="lesson-item" style="color: var(--text-muted);">${t('harness2NoLessons')}</div>`}
-              </div>
-            </div>
-          `;
-        }
-        harness2DomainsList.innerHTML = html;
-      } else {
-        harness2DomainsList.innerHTML = `<div style="padding: 12px; color: var(--text-muted);">${t('harness2EmptyDomains')}</div>`;
-      }
-    } catch (err) {
-      harness2DomainsList.innerHTML = `<div style="color: #f43f5e;">Failed to load domain library: ${escapeHtml(err.message)}</div>`;
-    }
+    switchMemHubTab('ltm');
+    await populateMemoryProfileDropdown();
+    loadMemoryLtm();
   });
 }
 if (btnCloseHarness2) {

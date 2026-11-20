@@ -26,6 +26,7 @@ export interface ReflectOptions {
 export class DomainLibrary {
   private _customStorageDir?: string;
   private _db: Database.Database | null = null;
+  private _cachedUpdatedAt = new Map<string, string>();
 
   get storageDir(): string { return this._customStorageDir || PATHS.domainLibrary; }
   set storageDir(dir: string) {
@@ -34,6 +35,7 @@ export class DomainLibrary {
       this._db = null;
     }
     this._customStorageDir = dir;
+    this._cachedUpdatedAt.clear();
   }
   public cache: Map<string, DomainRecord>;
 
@@ -81,11 +83,12 @@ export class DomainLibrary {
 
     // 1. Prioritize SQLite load
     try {
-      const rows = this.db.prepare('SELECT domain, data FROM domains').all() as { domain: string; data: string }[];
+      const rows = this.db.prepare('SELECT domain, data, updated_at FROM domains').all() as { domain: string; data: string; updated_at: string }[];
       for (const row of rows) {
         try {
           const record = JSON.parse(row.data);
           this.cache.set(row.domain, record);
+          if (row.updated_at) this._cachedUpdatedAt.set(row.domain, row.updated_at);
         } catch (parseErr: any) {
           logger.debug(`[DomainLibrary] Failed to parse domain data for ${row.domain}:`, parseErr);
         }
@@ -158,7 +161,11 @@ export class DomainLibrary {
     const data = this.cache.get(domainName);
     if (!data) return;
 
-    const now = new Date().toISOString();
+    const prevTs = this._cachedUpdatedAt.get(domainName);
+    let now = new Date().toISOString();
+    if (prevTs && now <= prevTs) {
+      now = new Date(Date.parse(prevTs) + 1).toISOString();
+    }
     try {
       this.db.prepare(`
         INSERT INTO domains (domain, data, updated_at)
@@ -167,8 +174,39 @@ export class DomainLibrary {
           data = excluded.data,
           updated_at = excluded.updated_at
       `).run(domainName, JSON.stringify(data), now);
+      this._cachedUpdatedAt.set(domainName, now);
     } catch (err: any) {
       logger.warn(`[DomainLibrary] SQLite save failed for [${domainName}]: ${err.message}`);
+    }
+  }
+
+  /**
+   * Refresh any domain rows modified by another process (CLI / Web / Gateway Daemon) from SQLite WAL.
+   */
+  refreshFromDb(domain?: string): void {
+    try {
+      if (domain) {
+        const meta = this.db.prepare('SELECT updated_at FROM domains WHERE domain = ?').get(domain) as { updated_at: string } | undefined;
+        if (!meta) return;
+        if (this._cachedUpdatedAt.get(domain) === meta.updated_at && this.cache.has(domain)) return;
+        const row = this.db.prepare('SELECT data, updated_at FROM domains WHERE domain = ?').get(domain) as { data: string; updated_at: string } | undefined;
+        if (row?.data) {
+          this.cache.set(domain, JSON.parse(row.data));
+          this._cachedUpdatedAt.set(domain, row.updated_at);
+        }
+        return;
+      }
+
+      const rows = this.db.prepare('SELECT domain, data, updated_at FROM domains').all() as Array<{ domain: string; data: string; updated_at: string }>;
+      for (const row of rows) {
+        if (this._cachedUpdatedAt.get(row.domain) === row.updated_at && this.cache.has(row.domain)) continue;
+        try {
+          this.cache.set(row.domain, JSON.parse(row.data));
+          this._cachedUpdatedAt.set(row.domain, row.updated_at);
+        } catch (_) {}
+      }
+    } catch (err: any) {
+      logger.debug(`[DomainLibrary] refreshFromDb skipped: ${err?.message || err}`);
     }
   }
 
@@ -480,9 +518,10 @@ export class DomainLibrary {
   }
 
   /**
-   * Retrieve accumulated evidence-based lessons for the given domain.
+   * Retrieve accumulated evidence-based lessons for the given domain (syncing cross-process SQLite updates).
    */
   getDomainGuidance(domain: string, limit: number = 5): string[] {
+    this.refreshFromDb(domain);
     const record = this.cache.get(domain);
     if (!record || !record.lessons || record.lessons.length === 0) {
       return [];

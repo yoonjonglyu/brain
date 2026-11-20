@@ -7,6 +7,7 @@ import path from 'path';
 import logger from '../../infra/log/index.js';
 import { escapeXml } from '../../protocol/parser.js';
 import PATHS from '../../infra/paths.js';
+import { writeTextAtomic } from '../../infra/fs-utils.js';
 import { INITIAL_LTM_TEMPLATE } from '../seeds/index.js';
 
 const DEFAULT_MEMORY_PATH = PATHS.memories;
@@ -59,14 +60,18 @@ export class LongTermMemory {
   }
 
   /**
-   * Save long-term memory markdown
+   * Save long-term memory markdown atomically (multi-process safe)
    */
   saveMemory(content: string): boolean {
     try {
       this.ensureInitialized();
-      fs.writeFileSync(this.memoryPath, content, 'utf8');
-      logger.info('[LongTermMemory] Memory updated successfully.');
-      return true;
+      const ok = writeTextAtomic(this.memoryPath, content);
+      if (ok) {
+        logger.info('[LongTermMemory] Memory updated successfully.');
+      } else {
+        logger.error('[LongTermMemory] Atomic write returned false.');
+      }
+      return ok;
     } catch (err: any) {
       logger.error(`[LongTermMemory] Save error: ${err.message}`);
       return false;
@@ -74,29 +79,47 @@ export class LongTermMemory {
   }
 
   /**
-   * Structured parsing by section (## header -> item list)
+   * Parses markdown into bullets per section while also preserving non-bullet notes/sub-bullets per section
    */
-  getSections(): Record<string, string[]> {
+  private _parseStructured(): { sections: Record<string, string[]>; notes: Record<string, string[]> } {
     const raw = this.loadMemory();
     const sections: Record<string, string[]> = {};
+    const notes: Record<string, string[]> = {};
     const lines = raw.split(/\r?\n/);
-    let currentSection = 'General';
+    let currentSection: string | null = null;
 
     for (const line of lines) {
       const headerMatch = line.match(/^##\s+(.+)$/);
       if (headerMatch) {
         currentSection = headerMatch[1].trim();
         if (!sections[currentSection]) sections[currentSection] = [];
+        if (!notes[currentSection]) notes[currentSection] = [];
+        continue;
+      }
+      if (/^#\s+/.test(line)) {
         continue;
       }
       const bulletMatch = line.match(/^-\s+(.+)$/);
       if (bulletMatch) {
-        if (!sections[currentSection]) sections[currentSection] = [];
-        sections[currentSection].push(bulletMatch[1].trim());
+        const sec = currentSection || 'General';
+        if (!sections[sec]) sections[sec] = [];
+        sections[sec].push(bulletMatch[1].trim());
+        continue;
+      }
+      if (line.trim() && currentSection) {
+        if (!notes[currentSection]) notes[currentSection] = [];
+        notes[currentSection].push(line);
       }
     }
 
-    return sections;
+    return { sections, notes };
+  }
+
+  /**
+   * Structured parsing by section (## header -> item list)
+   */
+  getSections(): Record<string, string[]> {
+    return this._parseStructured().sections;
   }
 
   /**
@@ -313,12 +336,15 @@ export class LongTermMemory {
   }
 
   /**
-   * Reconstruct full markdown file content from section map and save
+   * Reconstruct full markdown file content from section map (preserving custom non-bullet notes) and save atomically
    */
   private _reconstructFromSections(sections: Record<string, string[]>): boolean {
+    const existingNotes = this._parseStructured().notes;
     const lines: string[] = ['# Brain Long-Term Project Memory\n'];
     for (const [title, items] of Object.entries(sections)) {
       lines.push(`## ${title}`);
+      const notesForSec = existingNotes[title] || [];
+      notesForSec.forEach((n) => lines.push(n));
       items.forEach((item) => lines.push(`- ${item}`));
       lines.push('');
     }

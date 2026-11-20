@@ -287,27 +287,104 @@
       <div class="modal-header">
         <div class="brand-icon">🧠</div>
         <div>
-          <h3 id="harness2-modal-title">Brain Recursive Memory & Domain Library</h3>
-          <p class="modal-sub" id="harness2-modal-sub">8 Core Components (c1..c8), PPC (Propose-Probe-Compose), and Empirical Domain Library</p>
+          <h3 id="harness2-modal-title">🧠 Brain Memory Hub &amp; Domain Library</h3>
+          <p class="modal-sub" id="harness2-modal-sub">Inspect &amp; manage Long-Term Rules, Profile/Character Memory, Chronicle, and Harness² Domain Lessons</p>
         </div>
         <button class="btn-close-modal" id="btn-close-harness2">&times;</button>
       </div>
-      <div class="modal-body">
-        <div class="harness2-components-box">
-          <div class="harness2-tag-group">
-            <span class="badge-v2">c1 System Prompt</span>
-            <span class="badge-v2">c2 Context Guidance</span>
-            <span class="badge-v2">c3 Toolset</span>
-            <span class="badge-v2">c4 Pre-Execution Hooks</span>
-            <span class="badge-v2">c5 Post-Execution Verification</span>
-            <span class="badge-v2">c6 Token Budget</span>
-            <span class="badge-v2">c7 Guardrails</span>
-            <span class="badge-v2">c8 Fallback Mesh</span>
+      <div class="modal-body" style="max-height: 76vh; overflow-y: auto;">
+        <!-- Memory Hub Tabs -->
+        <div id="mem-hub-tabs" style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px;">
+          <button class="btn-pill mem-tab-btn active" data-mem-tab="ltm">📌 Long-Term Memory</button>
+          <button class="btn-pill mem-tab-btn" data-mem-tab="profile">🎭 Profile / Character</button>
+          <button class="btn-pill mem-tab-btn" data-mem-tab="chronicle">📖 Chronicle</button>
+          <button class="btn-pill mem-tab-btn" data-mem-tab="domains">🌐 Domain Library (Harness²)</button>
+        </div>
+
+        <!-- Tab 1: Long-Term Memory (memories.md) -->
+        <div id="mem-tab-ltm" class="mem-tab-pane">
+          <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px;">
+            <input type="text" id="mem-ltm-section" value="User Preferences & Guidelines" placeholder="Section title" class="select-input" style="width: 220px;">
+            <input type="text" id="mem-ltm-entry" placeholder="새 장기 기억/규칙 입력 (예: 항상 한국어로 간결하게 답변)" class="select-input" style="flex: 1; min-width: 220px;">
+            <button id="btn-mem-ltm-add" class="btn btn-primary">➕ 기억 저장</button>
+          </div>
+          <div id="mem-ltm-list" style="display: flex; flex-direction: column; gap: 8px;">
+            <div class="loading-spinner">Loading long-term memory...</div>
           </div>
         </div>
-        <h4 id="harness2-domains-title" style="margin: 1.2rem 0 0.6rem 0; color: var(--text-secondary);">📚 Empirical Domain Knowledge Library</h4>
-        <div class="domains-list" id="harness2-domains-list">
-          <div class="loading-spinner">Loading domain library...</div>
+
+        <!-- Tab 2: Profile & Character Memory -->
+        <div id="mem-tab-profile" class="mem-tab-pane" style="display: none;">
+          <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap;">
+            <label for="mem-profile-select" style="font-size: 0.82rem; color: var(--text-secondary);">Profile:</label>
+            <select id="mem-profile-select" class="select-input" style="min-width: 200px;"></select>
+            <button id="btn-mem-profile-refresh" class="btn-pill">🔄 새로고침</button>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
+            <input type="text" id="mem-prof-focus" placeholder="Current Focus (현재 작업/관심사)" class="select-input">
+            <input type="text" id="mem-prof-scene" placeholder="Current Scene (캐릭터 현재 장면)" class="select-input">
+          </div>
+          <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap;">
+            <label style="font-size: 0.78rem; color: var(--text-muted);">Affinity (0-100):</label>
+            <input type="number" id="mem-prof-affinity" min="0" max="100" value="0" class="select-input" style="width: 80px;">
+            <label style="font-size: 0.78rem; color: var(--text-muted);">Mood:</label>
+            <input type="text" id="mem-prof-mood" placeholder="pleasant / neutral / playful" class="select-input" style="width: 150px;">
+            <button id="btn-mem-prof-save" class="btn btn-primary">💾 상태 저장</button>
+            <span id="mem-prof-feedback" style="font-size: 0.8rem; color: #38bdf8;"></span>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+            <div style="padding: 10px; border-radius: 8px; background: rgba(15,23,42,0.5); border: 1px solid rgba(255,255,255,0.08);">
+              <h4 style="margin: 0 0 6px 0; font-size: 0.85rem; color: var(--text-secondary);">👤 User Facts (사용자 정보)</h4>
+              <div style="display: flex; gap: 4px; margin-bottom: 6px;">
+                <input type="text" id="mem-fact-key" placeholder="key (예: userName)" class="select-input" style="width: 110px;">
+                <input type="text" id="mem-fact-val" placeholder="value (예: 민수)" class="select-input" style="flex: 1;">
+                <button id="btn-mem-fact-add" class="btn-pill">➕</button>
+              </div>
+              <div id="mem-prof-facts" style="display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem;"></div>
+            </div>
+            <div style="padding: 10px; border-radius: 8px; background: rgba(15,23,42,0.5); border: 1px solid rgba(255,255,255,0.08);">
+              <h4 style="margin: 0 0 6px 0; font-size: 0.85rem; color: var(--text-secondary);">💞 Shared Memories (공유 기억)</h4>
+              <div style="display: flex; gap: 4px; margin-bottom: 6px;">
+                <input type="text" id="mem-shared-add" placeholder="공유 기억 추가..." class="select-input" style="flex: 1;">
+                <button id="btn-mem-shared-add" class="btn-pill">➕</button>
+              </div>
+              <div id="mem-prof-shared" style="display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; max-height: 160px; overflow-y: auto;"></div>
+            </div>
+          </div>
+          <div style="padding: 10px; border-radius: 8px; background: rgba(15,23,42,0.5); border: 1px solid rgba(255,255,255,0.08);">
+            <h4 style="margin: 0 0 6px 0; font-size: 0.85rem; color: var(--text-secondary);">📝 Recent Episodes &amp; Archived Rollups</h4>
+            <div id="mem-prof-episodes" style="display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; max-height: 180px; overflow-y: auto;"></div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Agent Chronicle -->
+        <div id="mem-tab-chronicle" class="mem-tab-pane" style="display: none;">
+          <div style="display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap;">
+            <input type="text" id="mem-chron-event" placeholder="마일스톤 / 사건 기록..." class="select-input" style="flex: 1; min-width: 200px;">
+            <input type="text" id="mem-chron-outcome" placeholder="결과 / 성과 (선택)" class="select-input" style="width: 200px;">
+            <button id="btn-mem-chron-add" class="btn btn-primary">➕ 기록</button>
+          </div>
+          <div id="mem-chronicle-list" style="display: flex; flex-direction: column; gap: 6px;"></div>
+        </div>
+
+        <!-- Tab 4: Harness² Domain Library -->
+        <div id="mem-tab-domains" class="mem-tab-pane" style="display: none;">
+          <div class="harness2-components-box">
+            <div class="harness2-tag-group">
+              <span class="badge-v2">c1 System Prompt</span>
+              <span class="badge-v2">c2 Context Guidance</span>
+              <span class="badge-v2">c3 Toolset</span>
+              <span class="badge-v2">c4 Pre-Execution Hooks</span>
+              <span class="badge-v2">c5 Post-Execution Verification</span>
+              <span class="badge-v2">c6 Token Budget</span>
+              <span class="badge-v2">c7 Guardrails</span>
+              <span class="badge-v2">c8 Fallback Mesh</span>
+            </div>
+          </div>
+          <h4 id="harness2-domains-title" style="margin: 1.2rem 0 0.6rem 0; color: var(--text-secondary);">📚 Empirical Domain Knowledge Library</h4>
+          <div class="domains-list" id="harness2-domains-list">
+            <div class="loading-spinner">Loading domain library...</div>
+          </div>
         </div>
       </div>
     </div>

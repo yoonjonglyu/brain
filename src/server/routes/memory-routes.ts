@@ -1,0 +1,240 @@
+// src/server/routes/memory-routes.ts
+// Unified Memory Management REST API (/v1/memory/*)
+// Manages Long-Term Memory (memories.md), Profile/Character Memory (profiles.db), Chronicle, and Domain Library
+
+import http from 'http';
+import url from 'url';
+import longTermMemory from '../../core/memory/long-term-memory.js';
+import profileMemory from '../../core/memory/profile-memory.js';
+import domainLib from '../../core/memory/domain-library.js';
+import { agentChronicle } from '../../modules/chronicle/index.js';
+import { calculateRelationshipTier } from '../../core/profile/profile-utils.js';
+import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
+
+export async function handleMemoryRoutes(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  pathname: string,
+  method: string,
+  parsedUrl: url.UrlWithParsedQuery
+): Promise<boolean> {
+  if (!pathname.startsWith('/v1/memory')) {
+    return false;
+  }
+
+  // GET /v1/memory — Unified overview (or ?q= search across LTM, profile, chronicle)
+  if (pathname === '/v1/memory' && method === 'GET') {
+    const query = typeof parsedUrl.query?.q === 'string' ? parsedUrl.query.q.trim() : '';
+    const activeProfileId = typeof parsedUrl.query?.profileId === 'string' && parsedUrl.query.profileId.trim()
+      ? parsedUrl.query.profileId.trim()
+      : 'developer';
+
+    domainLib.refreshFromDb();
+
+    if (query) {
+      sendJson(res, 200, {
+        success: true,
+        query,
+        ltmMatches: longTermMemory.search(query),
+        profileMatches: profileMemory.search(activeProfileId, query),
+        chronicleMatches: agentChronicle.recallChronicle(query, { limit: 10 }),
+      });
+      return true;
+    }
+
+    const sections = longTermMemory.getSections();
+    const storedProfiles = profileMemory.listStoredProfiles();
+    const chronicle = agentChronicle.getChronicle();
+    const domains = Array.from(domainLib.cache.keys()).map((name) => ({
+      name,
+      lessonsCount: domainLib.cache.get(name)?.lessons?.length || 0,
+    }));
+
+    sendJson(res, 200, {
+      success: true,
+      ltm: {
+        path: longTermMemory.memoryPath,
+        sections,
+        totalEntries: longTermMemory.listEntries().length,
+      },
+      profiles: storedProfiles,
+      chronicle: {
+        total: chronicle.episodes.length,
+        recent: chronicle.episodes.slice(-15).reverse(),
+      },
+      domains,
+    });
+    return true;
+  }
+
+  // POST /v1/memory/ltm — Append/update an LTM entry (or save raw markdown)
+  if (pathname === '/v1/memory/ltm' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    if (typeof body.raw === 'string') {
+      const ok = longTermMemory.saveMemory(body.raw);
+      sendJson(res, ok ? 200 : 500, {
+        success: ok,
+        sections: longTermMemory.getSections(),
+      });
+      return true;
+    }
+    const entry = typeof body.entry === 'string' ? body.entry.trim() : '';
+    if (!entry) {
+      sendJson(res, 400, { error: 'entry is required' });
+      return true;
+    }
+    const section = typeof body.section === 'string' && body.section.trim()
+      ? body.section.trim()
+      : 'User Preferences & Guidelines';
+    const ok = longTermMemory.appendEntry(section, entry);
+    sendJson(res, ok ? 201 : 500, {
+      success: ok,
+      section,
+      entry,
+      sections: longTermMemory.getSections(),
+    });
+    return true;
+  }
+
+  // DELETE /v1/memory/ltm — Forget entries matching keyword
+  if (pathname === '/v1/memory/ltm' && method === 'DELETE') {
+    let keyword = typeof parsedUrl.query?.keyword === 'string' ? parsedUrl.query.keyword.trim() : '';
+    if (!keyword) {
+      try {
+        const body = await parseJsonBody(req);
+        if (typeof body?.keyword === 'string') keyword = body.keyword.trim();
+      } catch (_) {}
+    }
+    if (!keyword) {
+      sendJson(res, 400, { error: 'keyword is required' });
+      return true;
+    }
+    const result = longTermMemory.forget(keyword);
+    sendJson(res, 200, {
+      success: true,
+      removed: result.removed,
+      removedEntries: result.removedEntries,
+      sections: longTermMemory.getSections(),
+    });
+    return true;
+  }
+
+  // GET /v1/memory/profiles/:id — Inspect full profile/character memory
+  const profMatch = pathname.match(/^\/v1\/memory\/profiles\/([^/]+)$/);
+  if (profMatch && method === 'GET') {
+    const profileId = decodeURIComponent(profMatch[1]);
+    const record = profileMemory.load(profileId);
+    sendJson(res, 200, {
+      success: true,
+      profileId,
+      memory: record,
+    });
+    return true;
+  }
+
+  // PATCH /v1/memory/profiles/:id — Update focus, scene, relational state, facts, shared memories, episodes
+  if (profMatch && (method === 'PATCH' || method === 'POST')) {
+    const profileId = decodeURIComponent(profMatch[1]);
+    const body = await parseJsonBody(req);
+    const record = profileMemory.load(profileId);
+
+    if (typeof body.currentFocus === 'string') {
+      record.currentFocus = body.currentFocus.trim().slice(0, 150);
+    }
+    if (typeof body.recentBlocker === 'string') {
+      record.recentBlocker = body.recentBlocker.trim().slice(0, 150);
+    }
+    if (typeof body.currentScene === 'string') {
+      record.currentScene = body.currentScene.trim().slice(0, 300);
+    }
+
+    if (typeof body.affinity === 'number' || typeof body.mood === 'string' || typeof body.addMemory === 'string') {
+      if (!record.relational) {
+        record.relational = { affinity: 0, mood: 'neutral', sharedMemories: [] };
+      }
+      if (typeof body.affinity === 'number' && Number.isFinite(body.affinity)) {
+        record.relational.affinity = Math.max(0, Math.min(100, Math.round(body.affinity)));
+        record.relational.tier = calculateRelationshipTier(record.relational.affinity);
+      }
+      if (typeof body.mood === 'string' && body.mood.trim()) {
+        record.relational.mood = body.mood.trim().slice(0, 50);
+      }
+      if (typeof body.addMemory === 'string' && body.addMemory.trim()) {
+        if (!Array.isArray(record.relational.sharedMemories)) record.relational.sharedMemories = [];
+        const cleanMem = body.addMemory.trim().slice(0, 150);
+        if (!record.relational.sharedMemories.includes(cleanMem)) {
+          record.relational.sharedMemories.unshift(cleanMem);
+          if (record.relational.sharedMemories.length > 20) record.relational.sharedMemories.pop();
+        }
+      }
+    }
+
+    if (body.fact && typeof body.fact.key === 'string' && body.fact.key.trim()) {
+      if (!record.userFacts) record.userFacts = {};
+      record.userFacts[body.fact.key.trim()] = String(body.fact.value ?? '').trim();
+    }
+
+    if (typeof body.removeFactKey === 'string' && record.userFacts) {
+      delete record.userFacts[body.removeFactKey];
+    }
+
+    if (typeof body.removeMemoryIndex === 'number' && Array.isArray(record.relational?.sharedMemories)) {
+      if (body.removeMemoryIndex >= 0 && body.removeMemoryIndex < record.relational!.sharedMemories!.length) {
+        record.relational!.sharedMemories!.splice(body.removeMemoryIndex, 1);
+      }
+    }
+
+    if (typeof body.removeEpisodeIndex === 'number' && Array.isArray(record.episodes)) {
+      if (body.removeEpisodeIndex >= 0 && body.removeEpisodeIndex < record.episodes.length) {
+        record.episodes.splice(body.removeEpisodeIndex, 1);
+      }
+    }
+
+    profileMemory.save(profileId, record);
+    sendJson(res, 200, {
+      success: true,
+      profileId,
+      memory: profileMemory.load(profileId),
+    });
+    return true;
+  }
+
+  // GET /v1/memory/chronicle — Query or list chronicle entries
+  if (pathname === '/v1/memory/chronicle' && method === 'GET') {
+    const q = typeof parsedUrl.query?.q === 'string' ? parsedUrl.query.q.trim() : '';
+    const limit = Math.max(1, Math.min(50, Number(parsedUrl.query?.limit) || 20));
+    const episodes = agentChronicle.recallChronicle(q, { limit });
+    sendJson(res, 200, {
+      success: true,
+      query: q,
+      total: episodes.length,
+      episodes,
+    });
+    return true;
+  }
+
+  // POST /v1/memory/chronicle — Record manual milestone
+  if (pathname === '/v1/memory/chronicle' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const event = typeof body.event === 'string' ? body.event.trim() : '';
+    if (!event) {
+      sendJson(res, 400, { error: 'event is required' });
+      return true;
+    }
+    const record = agentChronicle.recordEntry({
+      event,
+      outcome: typeof body.outcome === 'string' ? body.outcome.trim() : undefined,
+      roleUsed: typeof body.roleUsed === 'string' ? body.roleUsed.trim() : undefined,
+      significance: body.significance === 'general' ? 'general' : 'milestone',
+    });
+    sendJson(res, 201, {
+      success: true,
+      record,
+    });
+    return true;
+  }
+
+  return false;
+}
+
+export default handleMemoryRoutes;

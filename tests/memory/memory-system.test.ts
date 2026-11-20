@@ -49,13 +49,16 @@ async function testLongTermMemory() {
   assert(!longTermMemory.loadMemory().includes(testRule), 'Memory file should no longer contain test rule');
   console.log('  ✔ Entry removal via forget() verified cleanly');
 
-  // 1-5. Isolated Custom Instance Test
+  // 1-5. Isolated Custom Instance Test (Atomic write + non-bullet markdown note preservation)
   const tempTestPath = path.join(PROJECT_ROOT, '.brain', 'scratch', 'temp_memory_test.md');
   const isolated = new LongTermMemory(tempTestPath);
-  isolated.appendEntry('Test Section', 'Isolated Item 1');
-  assert(isolated.loadMemory().includes('Isolated Item 1'));
+  isolated.saveMemory('# Brain Long-Term Project Memory\n\n## Custom Notes\nThis prose note must survive bullet appends.\n- Existing bullet\n');
+  isolated.appendEntry('Custom Notes', 'Isolated Item 1');
+  const afterAppend = isolated.loadMemory();
+  assert(afterAppend.includes('Isolated Item 1'), 'Appended bullet must be present');
+  assert(afterAppend.includes('This prose note must survive bullet appends.'), 'Custom prose note must be preserved on atomic rewrite');
   if (fs.existsSync(tempTestPath)) fs.unlinkSync(tempTestPath);
-  console.log('  ✔ Isolated LongTermMemory instance verified with zero production impact');
+  console.log('  ✔ Isolated LongTermMemory atomic write & note preservation verified cleanly');
 }
 
 async function testPromptInjection() {

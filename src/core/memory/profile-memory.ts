@@ -47,6 +47,7 @@ const getModelManager = () => modelManager;
 export class ProfileMemoryManager {
   private _storageDir?: string;
   private _db?: Database.Database;
+  private _cachedUpdatedAt = new Map<string, string>();
   get storageDir(): string { return this._storageDir || PATHS.profileMemory; }
   set storageDir(dir: string) {
     if (this._db) {
@@ -54,6 +55,7 @@ export class ProfileMemoryManager {
     }
     this._storageDir = dir;
     this.cache.clear();
+    this._cachedUpdatedAt.clear();
   }
   public cache: Map<string, ProfileMemoryRecord>;
 
@@ -97,22 +99,34 @@ export class ProfileMemoryManager {
   }
 
   /**
-   * Load persistent episodic memory for a profile (returns empty template if missing)
+   * Load persistent episodic memory for a profile (with cross-process SQLite freshness check)
    */
   load(profileId: string): ProfileMemoryRecord {
     if (!profileId) profileId = 'developer';
     if (this.cache.has(profileId)) {
-      return this.cache.get(profileId)!;
+      // Cross-process freshness check: re-read from SQLite only if another process updated updated_at
+      try {
+        const db = this._getDb();
+        const meta = db.prepare('SELECT updated_at FROM profiles WHERE profile_id = ?').get(profileId) as { updated_at: string } | undefined;
+        const cachedTs = this._cachedUpdatedAt.get(profileId);
+        if (!meta || (cachedTs && meta.updated_at === cachedTs)) {
+          return this.cache.get(profileId)!;
+        }
+      } catch {
+        return this.cache.get(profileId)!;
+      }
     }
 
     let record: ProfileMemoryRecord | null = null;
+    let dbUpdatedAt: string | undefined;
 
     // 1. SQLite lookup
     try {
       const db = this._getDb();
-      const row = db.prepare('SELECT data FROM profiles WHERE profile_id = ?').get(profileId) as { data: string } | undefined;
+      const row = db.prepare('SELECT data, updated_at FROM profiles WHERE profile_id = ?').get(profileId) as { data: string; updated_at: string } | undefined;
       if (row && row.data) {
         record = JSON.parse(row.data);
+        dbUpdatedAt = row.updated_at;
       }
     } catch (err: any) {
       logger.debug(`[ProfileMemory] SQLite read error for '${profileId}': ${err.message}`);
@@ -125,6 +139,7 @@ export class ProfileMemoryManager {
       if (record) {
         try {
           const db = this._getDb();
+          dbUpdatedAt = record.updatedAt || new Date().toISOString();
           db.prepare(`
             INSERT INTO profiles (profile_id, data, current_focus, current_scene, updated_at)
             VALUES (?, ?, ?, ?, ?)
@@ -138,7 +153,7 @@ export class ProfileMemoryManager {
             JSON.stringify(record),
             record.currentFocus || '',
             record.currentScene || '',
-            record.updatedAt || new Date().toISOString()
+            dbUpdatedAt
           );
         } catch (migErr: any) {
           logger.debug(`[ProfileMemory] Legacy JSON migration skipped for '${profileId}': ${migErr?.message || migErr}`);
@@ -163,6 +178,9 @@ export class ProfileMemoryManager {
     if (!record.userFacts) record.userFacts = {};
 
     this.cache.set(profileId, record);
+    if (dbUpdatedAt) {
+      this._cachedUpdatedAt.set(profileId, dbUpdatedAt);
+    }
     return record;
   }
 
@@ -171,7 +189,13 @@ export class ProfileMemoryManager {
    */
   save(profileId: string, record: ProfileMemoryRecord): boolean {
     this.ensureDirExists();
-    record.updatedAt = new Date().toISOString();
+    const prevTs = this._cachedUpdatedAt.get(profileId) || record.updatedAt;
+    let nextTs = new Date().toISOString();
+    if (prevTs && nextTs <= prevTs) {
+      // Ensure strictly monotonic timestamp so rapid writes in the same millisecond still trigger cross-process cache invalidation
+      nextTs = new Date(Date.parse(prevTs) + 1).toISOString();
+    }
+    record.updatedAt = nextTs;
     this.cache.set(profileId, record);
 
     // Persist to SQLite WAL Single Source of Truth (SSOT)
@@ -192,11 +216,91 @@ export class ProfileMemoryManager {
         record.currentScene || '',
         record.updatedAt
       );
+      this._cachedUpdatedAt.set(profileId, record.updatedAt);
       return true;
     } catch (err: any) {
       logger.error(`[ProfileMemory] SQLite save error for '${profileId}': ${err.message}`);
       return false;
     }
+  }
+
+  /**
+   * List all persisted profile memory summaries directly from SQLite WAL
+   */
+  listStoredProfiles(): Array<{
+    profileId: string;
+    currentFocus: string;
+    currentScene: string;
+    episodesCount: number;
+    archivedRollupsCount: number;
+    sharedMemoriesCount: number;
+    userFactsCount: number;
+    affinity?: number;
+    mood?: string;
+    updatedAt: string;
+  }> {
+    try {
+      const db = this._getDb();
+      const rows = db.prepare('SELECT profile_id, data, updated_at FROM profiles ORDER BY updated_at DESC').all() as Array<{
+        profile_id: string;
+        data: string;
+        updated_at: string;
+      }>;
+      const list: Array<{
+        profileId: string;
+        currentFocus: string;
+        currentScene: string;
+        episodesCount: number;
+        archivedRollupsCount: number;
+        sharedMemoriesCount: number;
+        userFactsCount: number;
+        affinity?: number;
+        mood?: string;
+        updatedAt: string;
+      }> = [];
+      for (const row of rows) {
+        try {
+          const rec = JSON.parse(row.data) as ProfileMemoryRecord;
+          list.push({
+            profileId: row.profile_id,
+            currentFocus: rec.currentFocus || '',
+            currentScene: rec.currentScene || '',
+            episodesCount: Array.isArray(rec.episodes) ? rec.episodes.length : 0,
+            archivedRollupsCount: Array.isArray(rec.archivedRollups) ? rec.archivedRollups.length : 0,
+            sharedMemoriesCount: Array.isArray(rec.relational?.sharedMemories) ? rec.relational!.sharedMemories!.length : 0,
+            userFactsCount: Object.keys(rec.userFacts || {}).length,
+            affinity: rec.relational?.affinity,
+            mood: rec.relational?.mood,
+            updatedAt: row.updated_at || rec.updatedAt || '',
+          });
+        } catch (_) {}
+      }
+      return list;
+    } catch {
+      return [];
+    }
+  }
+
+  deleteUserFact(profileId: string, key: string): boolean {
+    const record = this.load(profileId);
+    if (!record.userFacts || !Object.prototype.hasOwnProperty.call(record.userFacts, key)) return false;
+    delete record.userFacts[key];
+    return this.save(profileId, record);
+  }
+
+  deleteSharedMemory(profileId: string, index: number): boolean {
+    const record = this.load(profileId);
+    if (!Array.isArray(record.relational?.sharedMemories)) return false;
+    if (index < 0 || index >= record.relational!.sharedMemories!.length) return false;
+    record.relational!.sharedMemories!.splice(index, 1);
+    return this.save(profileId, record);
+  }
+
+  deleteEpisode(profileId: string, index: number): boolean {
+    const record = this.load(profileId);
+    if (index < 0 || index >= record.episodes.length) return false;
+    record.episodes.splice(index, 1);
+    return this.save(profileId, record);
   }
 
   /**

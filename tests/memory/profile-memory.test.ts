@@ -49,6 +49,18 @@ async function testProfileMemoryManager() {
   assert.strictEqual(boriMem.userFacts?.favoriteDrink, 'ice-americano');
   console.log('  ✔ Character relational affinity and memories tracked cleanly');
 
+  // 1-4. Multi-process SQLite cache synchronization (two independent instances sharing the same DB)
+  const peerManager = new ProfileMemoryManager(tempDir);
+  const initialPeer = peerManager.load('test-bori');
+  assert.strictEqual(initialPeer.relational?.mood, 'playful');
+  // Instance 1 writes a new update while Instance 2 holds the stale cache entry
+  manager.updateRelational('test-bori', { mood: 'touched', fact: { key: 'userName', value: 'Minsu' } });
+  const refreshedPeer = peerManager.load('test-bori');
+  assert.strictEqual(refreshedPeer.relational?.mood, 'touched', 'Second process must detect SQLite updated_at change and refresh cache');
+  assert.strictEqual(refreshedPeer.userFacts?.userName, 'Minsu', 'Second process must see updated userFacts');
+  peerManager.close();
+  console.log('  ✔ Cross-process SQLite WAL cache invalidation verified cleanly');
+
   // Clean temp dir
   manager.close();
   try {

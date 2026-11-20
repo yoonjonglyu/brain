@@ -17,6 +17,7 @@ import { sendJson, parseJsonBody, serveStaticFile, applyCorsHeaders } from './mi
 import { handleSystemRoutes } from './routes/system-routes.js';
 import { handleAssistantRoutes } from './routes/assistant-routes.js';
 import { handleSessionRoutes } from './routes/session-routes.js';
+import { handleMemoryRoutes } from './routes/memory-routes.js';
 import { handlePublicWebhookTrigger, handleWebhookAdminRoutes } from './routes/webhook-routes.js';
 
 export class BrainServer {
@@ -183,12 +184,17 @@ export class BrainServer {
       return;
     }
 
-    // 4. System, Model, Config, Env, Profile, Skills, Gateway Routes
+    // 4. Unified Memory Management API Routes (/v1/memory/*)
+    if (await handleMemoryRoutes(req, res, pathname, method, parsedUrl)) {
+      return;
+    }
+
+    // 5. System, Model, Config, Env, Profile, Skills, Gateway Routes
     if (await handleSystemRoutes(req, res, pathname, method, parsedUrl)) {
       return;
     }
 
-    // 5. Inbound Webhook Management Routes (/v1/hooks)
+    // 6. Inbound Webhook Management Routes (/v1/hooks)
     if (await handleWebhookAdminRoutes(req, res, pathname, method, parsedUrl)) {
       return;
     }

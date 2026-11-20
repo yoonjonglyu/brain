@@ -38,25 +38,43 @@ export function readJson<T = any>(filePath: string, fallback: T | null = null): 
 }
 
 /**
- * Atomically write JSON via a temporary file (prevents corruption during writes).
+ * Atomically write UTF-8 text via a temporary file (prevents truncation/corruption under concurrent access).
  */
-export function writeJsonAtomic(filePath: string, data: any, spaces: number = 2): boolean {
+export function writeTextAtomic(filePath: string, content: string): boolean {
+  let tempPath = '';
   try {
     ensureDir(path.dirname(filePath));
-    const tempPath = `${filePath}.tmp.${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    fs.writeFileSync(tempPath, JSON.stringify(data, null, spaces), 'utf8');
+    tempPath = `${filePath}.tmp.${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    fs.writeFileSync(tempPath, content, 'utf8');
 
-    // Remove existing file before rename on Windows to guarantee overwrite
+    // On Windows, renameSync can fail with EPERM/EEXIST when target exists or is briefly locked
     if (process.platform === 'win32' && fs.existsSync(filePath)) {
       try {
-        fs.unlinkSync(filePath);
-      } catch (_) {}
+        fs.renameSync(tempPath, filePath);
+        return true;
+      } catch {
+        try {
+          fs.unlinkSync(filePath);
+        } catch (_) {}
+      }
     }
     fs.renameSync(tempPath, filePath);
     return true;
   } catch {
+    if (tempPath && fs.existsSync(tempPath)) {
+      try {
+        fs.unlinkSync(tempPath);
+      } catch (_) {}
+    }
     return false;
   }
+}
+
+/**
+ * Atomically write JSON via a temporary file (prevents corruption during writes).
+ */
+export function writeJsonAtomic(filePath: string, data: any, spaces: number = 2): boolean {
+  return writeTextAtomic(filePath, JSON.stringify(data, null, spaces));
 }
 
 /**
@@ -75,6 +93,7 @@ export default {
   ensureDir,
   safeJsonParse,
   readJson,
+  writeTextAtomic,
   writeJsonAtomic,
   cloneDeep,
 };

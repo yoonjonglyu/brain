@@ -103,6 +103,52 @@ async function runTests() {
     await makeRequest(testPort, '/v1/profiles/character-sera', 'DELETE');
     console.log('  ✅ POST /v1/profiles, Character Card v2 /import, GET /:id & DELETE /:id verified.');
 
+    // 3.7 Unified Memory Management REST API (/v1/memory/*)
+    const memOverviewRes = await makeRequest(testPort, '/v1/memory');
+    assert.strictEqual(memOverviewRes.statusCode, 200, 'GET /v1/memory must return 200');
+    assert.ok(memOverviewRes.json?.ltm?.sections, 'GET /v1/memory must return ltm sections');
+
+    const memAddRes = await makeRequest(testPort, '/v1/memory/ltm', 'POST', {
+      section: 'User Preferences & Guidelines',
+      entry: 'ApiMemTest: Prefer concise Korean replies',
+    });
+    assert.strictEqual(memAddRes.statusCode, 201, 'POST /v1/memory/ltm must return 201');
+
+    const memSearchRes = await makeRequest(testPort, '/v1/memory?q=Korean%20ApiMemTest');
+    assert.strictEqual(memSearchRes.statusCode, 200);
+    assert.ok(memSearchRes.json?.ltmMatches?.some((m: string) => m.includes('ApiMemTest')), 'GET /v1/memory?q= must find multi-token LTM match');
+
+    const memDelRes = await makeRequest(testPort, '/v1/memory/ltm?keyword=ApiMemTest', 'DELETE');
+    assert.strictEqual(memDelRes.statusCode, 200);
+    assert.ok(memDelRes.json?.removed >= 1, 'DELETE /v1/memory/ltm must remove matching entry');
+
+    const chronPostRes = await makeRequest(testPort, '/v1/memory/chronicle', 'POST', {
+      event: 'Memory Hub API verification milestone',
+      outcome: 'All memory endpoints passed',
+      roleUsed: 'developer',
+    });
+    assert.strictEqual(chronPostRes.statusCode, 201);
+    const chronGetRes = await makeRequest(testPort, '/v1/memory/chronicle?q=Memory%20Hub');
+    assert.strictEqual(chronGetRes.statusCode, 200);
+    assert.ok(chronGetRes.json?.episodes?.length >= 1, 'GET /v1/memory/chronicle?q= must find recorded milestone');
+
+    const profPatchRes = await makeRequest(testPort, '/v1/memory/profiles/character-elena', 'PATCH', {
+      currentScene: 'Starlit rooftop',
+      affinity: 42,
+      mood: 'touched',
+      fact: { key: 'userName', value: 'Joon' },
+      addMemory: 'Watched shooting stars together',
+    });
+    assert.strictEqual(profPatchRes.statusCode, 200);
+    assert.strictEqual(profPatchRes.json?.memory?.currentScene, 'Starlit rooftop');
+    assert.strictEqual(profPatchRes.json?.memory?.relational?.affinity, 42);
+    assert.strictEqual(profPatchRes.json?.memory?.userFacts?.userName, 'Joon');
+
+    const profGetRes = await makeRequest(testPort, '/v1/memory/profiles/character-elena');
+    assert.strictEqual(profGetRes.statusCode, 200);
+    assert.strictEqual(profGetRes.json?.memory?.userFacts?.userName, 'Joon');
+    console.log('  ✅ /v1/memory (GET, search, LTM POST/DELETE, Profile PATCH/GET) verified.');
+
     // 4. Profile Switch via API
     const switchRes = await makeRequest(testPort, '/v1/sessions/test-session/switch', 'POST', { profileId: 'chat' });
     assert.strictEqual(switchRes.statusCode, 200);
