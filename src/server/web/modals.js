@@ -297,10 +297,9 @@ function switchMemHubTab(tabName) {
   document.querySelectorAll('.mem-tab-btn').forEach((btn) => {
     const isActive = btn.getAttribute('data-mem-tab') === tabName;
     btn.classList.toggle('active', isActive);
-    btn.style.background = isActive ? 'rgba(99, 102, 241, 0.32)' : '';
   });
   document.querySelectorAll('.mem-tab-pane').forEach((pane) => {
-    pane.style.display = pane.id === `mem-tab-${tabName}` ? 'block' : 'none';
+    pane.style.display = pane.id === `mem-tab-${tabName}` ? 'flex' : 'none';
   });
 }
 
@@ -645,12 +644,15 @@ function updateOnboardingBannerState(needsOnboarding) {
     onboardingBanner.style.display = needsOnboarding ? 'flex' : 'none';
   }
   if (btnOpenEnv) {
+    const lbl = btnOpenEnv.querySelector('.nav-label');
     if (needsOnboarding) {
       btnOpenEnv.classList.add('btn-pill-warn');
-      btnOpenEnv.textContent = t('btnEnvWarn');
+      if (lbl) lbl.textContent = t('btnEnvWarn');
+      else btnOpenEnv.textContent = t('btnEnvWarn');
     } else {
       btnOpenEnv.classList.remove('btn-pill-warn');
-      btnOpenEnv.textContent = t('btnEnv');
+      if (lbl) lbl.textContent = t('btnEnv');
+      else btnOpenEnv.textContent = t('btnEnv');
     }
   }
 }
@@ -932,6 +934,7 @@ async function activateProfileInCockpit(id, greetingText) {
   });
   currentProfileId = id;
   if (profileSelect) profileSelect.value = id;
+  if (typeof updateTopbarContext === 'function') updateTopbarContext();
   updateHeroDescription(id);
   appendSystemMessage(`🔄 Switched profile to '${id}'.`);
   if (greetingText && typeof appendAgentResponse === 'function') {

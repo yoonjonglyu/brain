@@ -68,6 +68,13 @@ const btnHitlReject = document.getElementById('btn-hitl-reject');
 const btnLangToggle = document.getElementById('btn-lang-toggle');
 
 // Language toggle handler
+function setNavBtnLabel(btnEl, text) {
+  if (!btnEl) return;
+  const lbl = btnEl.querySelector('.nav-label');
+  if (lbl) lbl.textContent = text;
+  else btnEl.textContent = text;
+}
+
 function applyStaticTranslations() {
   if (btnLangToggle) btnLangToggle.textContent = t('langToggle');
   const lblProf = document.getElementById('lbl-profile');
@@ -76,13 +83,10 @@ function applyStaticTranslations() {
   if (lblMod) lblMod.textContent = t('lblModel');
 
   const btnEnv = document.getElementById('btn-open-env');
-  if (btnEnv && !btnEnv.classList.contains('btn-pill-warn')) btnEnv.textContent = t('btnEnv');
-  const btnSkills = document.getElementById('btn-open-skills');
-  if (btnSkills) btnSkills.textContent = t('btnSkills');
-  const btnTasks = document.getElementById('btn-open-tasks');
-  if (btnTasks) btnTasks.textContent = t('btnTasks');
-  const btnHarness = document.getElementById('btn-open-harness2');
-  if (btnHarness) btnHarness.textContent = t('btnHarness2');
+  if (btnEnv && !btnEnv.classList.contains('btn-pill-warn')) setNavBtnLabel(btnEnv, t('btnEnv'));
+  setNavBtnLabel(document.getElementById('btn-open-skills'), t('btnSkills'));
+  setNavBtnLabel(document.getElementById('btn-open-tasks'), t('btnTasks'));
+  setNavBtnLabel(document.getElementById('btn-open-harness2'), t('btnHarness2'));
 
   const welcomeTitle = document.getElementById('welcome-title');
   if (welcomeTitle) welcomeTitle.textContent = t('welcomeTitle');
@@ -163,6 +167,83 @@ if (btnLangToggle) {
   });
 }
 
+// ── Responsive Sidebar Drawer, Topbar Context Sync & Modal Dismissal ─────────
+const appShell = document.getElementById('app-shell');
+const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+const btnSidebarToggle = document.getElementById('btn-sidebar-toggle');
+const btnSidebarClose = document.getElementById('btn-sidebar-close');
+const btnTopbarStudio = document.getElementById('btn-topbar-studio');
+const btnTopbarMemory = document.getElementById('btn-topbar-memory');
+const topbarProfilePill = document.getElementById('topbar-profile-pill');
+const topbarModelPill = document.getElementById('topbar-model-pill');
+
+function isMobileViewport() {
+  return window.matchMedia('(max-width: 960px)').matches;
+}
+
+function closeMobileDrawer() {
+  if (appShell) appShell.classList.remove('mobile-drawer-open');
+  if (sidebarBackdrop) sidebarBackdrop.classList.remove('visible');
+}
+
+function toggleSidebar() {
+  if (!appShell) return;
+  if (isMobileViewport()) {
+    const isOpen = appShell.classList.toggle('mobile-drawer-open');
+    if (sidebarBackdrop) sidebarBackdrop.classList.toggle('visible', isOpen);
+  } else {
+    appShell.classList.toggle('sidebar-collapsed');
+  }
+}
+
+function updateTopbarContext() {
+  if (topbarProfilePill && profileSelect) {
+    topbarProfilePill.textContent = profileSelect.value || currentProfileId || 'developer';
+  }
+  if (topbarModelPill && modelSelect) {
+    topbarModelPill.textContent = modelSelect.value || 'default';
+  }
+}
+
+if (btnSidebarToggle) btnSidebarToggle.addEventListener('click', toggleSidebar);
+if (btnSidebarClose) btnSidebarClose.addEventListener('click', closeMobileDrawer);
+if (sidebarBackdrop) sidebarBackdrop.addEventListener('click', closeMobileDrawer);
+if (btnTopbarStudio) {
+  btnTopbarStudio.addEventListener('click', () => {
+    document.getElementById('btn-open-profiles')?.click();
+  });
+}
+if (btnTopbarMemory) {
+  btnTopbarMemory.addEventListener('click', () => {
+    document.getElementById('btn-open-harness2')?.click();
+  });
+}
+
+// Auto-close mobile drawer when opening any sidebar module
+document.querySelectorAll('.sidebar-nav .nav-item, #btn-open-profiles').forEach((el) => {
+  el.addEventListener('click', () => {
+    if (isMobileViewport()) closeMobileDrawer();
+  });
+});
+
+// Close non-HITL modals on backdrop click or Escape key
+document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+  if (backdrop.id === 'hitl-modal') return;
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) backdrop.style.display = 'none';
+  });
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  closeMobileDrawer();
+  document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+    if (backdrop.id !== 'hitl-modal' && backdrop.style.display === 'flex') {
+      backdrop.style.display = 'none';
+    }
+  });
+});
+
 // Dynamic initialization
 async function initDashboard() {
   applyStaticTranslations();
@@ -185,6 +266,7 @@ async function initDashboard() {
       updateHeroDescription(activeProf);
     }
 
+    updateTopbarContext();
     updateOnboardingBannerState(!!data.needsOnboarding);
 
     // Restore session conversation history on page load
@@ -222,6 +304,7 @@ if (modelSelect) {
       const data = await res.json();
       hideStatus();
       if (data.success) {
+        updateTopbarContext();
         appendSystemMessage(t('statusModelUpdated', { model: targetModel }));
       }
     } catch (err) {
@@ -251,6 +334,7 @@ profileSelect.addEventListener('change', async (e) => {
     const data = await res.json();
     hideStatus();
     if (data.success) {
+      updateTopbarContext();
       appendSystemMessage(t('statusProfileUpdated', { profile: newProfile, name: data.session?.profile?.name || newProfile }));
       updateHeroDescription(newProfile);
     }
@@ -278,11 +362,16 @@ btnReset.addEventListener('click', async () => {
   if (!confirm(t('resetConfirm'))) return;
   try {
     await fetch(`/v1/sessions/${currentSessionId}/reset`, { method: 'POST' });
-    chatStream.innerHTML = '';
+    const welcomeCard = document.getElementById('welcome-card');
+    Array.from(chatStream.children).forEach((child) => {
+      if (child !== welcomeCard) child.remove();
+    });
+    if (welcomeCard) welcomeCard.style.display = '';
     totalSessionTokens = 0;
     const tokenLabel = document.getElementById('session-tokens-label');
     if (tokenLabel) tokenLabel.textContent = '0 tokens';
     appendSystemMessage(t('resetDone'));
+    if (isMobileViewport()) closeMobileDrawer();
   } catch (err) {
     alert(t('resetFailed') + err.message);
   }
@@ -420,11 +509,16 @@ async function handleHitlDecision(approved, scope) {
 }
 
 // UI Append Helpers
+function hideWelcomeCard() {
+  const welcomeCard = document.getElementById('welcome-card');
+  if (welcomeCard) welcomeCard.style.display = 'none';
+}
+
 function appendUserMessage(text) {
+  hideWelcomeCard();
   const row = document.createElement('div');
-  row.className = 'message-row';
+  row.className = 'message-row message-row-user';
   row.innerHTML = `
-    <div class="avatar avatar-user">👤</div>
     <div class="message-content">
       <div class="message-bubble user-bubble">${escapeHtml(text)}</div>
     </div>
@@ -434,8 +528,9 @@ function appendUserMessage(text) {
 }
 
 function appendAgentResponse(rawText, options = {}) {
+  hideWelcomeCard();
   const row = document.createElement('div');
-  row.className = 'message-row';
+  row.className = 'message-row message-row-agent';
 
   const avatar = options.isInterrupted ? '⏸️' : '🧠';
 
@@ -478,20 +573,117 @@ function appendAgentResponse(rawText, options = {}) {
     </div>
   `;
   chatStream.appendChild(row);
+  bindCodeCopyButtons(row);
   scrollToBottom();
+}
+
+function bindCodeCopyButtons(container) {
+  container.querySelectorAll('.btn-copy-code').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const codeEl = btn.closest('.code-block-wrap')?.querySelector('pre code');
+      if (!codeEl) return;
+      try {
+        await navigator.clipboard.writeText(codeEl.textContent || '');
+        const prev = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = prev; }, 1400);
+      } catch (_) {}
+    });
+  });
 }
 
 function appendSystemMessage(text) {
   const row = document.createElement('div');
-  row.className = 'message-row';
-  row.innerHTML = `
-    <div class="avatar avatar-user">⚙️</div>
-    <div class="message-content">
-      <div class="message-bubble user-bubble" style="color: #38bdf8; background: rgba(56, 189, 248, 0.08);">${escapeHtml(text)}</div>
-    </div>
-  `;
+  row.className = 'message-row message-row-system';
+  row.innerHTML = `<div class="system-pill-msg">${escapeHtml(text)}</div>`;
   chatStream.appendChild(row);
   scrollToBottom();
+}
+
+function renderSafeMarkdown(rawText) {
+  const codeBlocks = [];
+  let text = String(rawText || '');
+
+  // 1. Extract fenced code blocks before escaping
+  text = text.replace(/```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/g, (_m, lang, code) => {
+    const idx = codeBlocks.length;
+    const safeLang = escapeHtml((lang || 'code').trim());
+    const safeCode = escapeHtml(code.replace(/\n$/, ''));
+    codeBlocks.push(
+      `<div class="code-block-wrap"><div class="code-block-header"><span>${safeLang}</span><button type="button" class="btn-copy-code">Copy</button></div><pre><code>${safeCode}</code></pre></div>`
+    );
+    return `\n__BRAIN_CODE_BLOCK_${idx}__\n`;
+  });
+
+  // 2. Escape remaining HTML safely
+  let escaped = escapeHtml(text);
+
+  // 3. Inline code
+  escaped = escaped.replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>');
+  // 4. Bold & Italic
+  escaped = escaped.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  escaped = escaped.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+  // 5. Safe https/http links
+  escaped = escaped.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+
+  // 6. Block-level lines (headings, blockquotes, lists, paragraphs)
+  const lines = escaped.split('\n');
+  const out = [];
+  let inUl = false;
+  let inOl = false;
+
+  const closeLists = () => {
+    if (inUl) { out.push('</ul>'); inUl = false; }
+    if (inOl) { out.push('</ol>'); inOl = false; }
+  };
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      closeLists();
+      continue;
+    }
+    if (/^__BRAIN_(?:CODE|XML)_BLOCK_\d+__$/.test(trimmed)) {
+      closeLists();
+      out.push(trimmed);
+      continue;
+    }
+    const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (hMatch) {
+      closeLists();
+      const lvl = hMatch[1].length;
+      out.push(`<h${lvl}>${hMatch[2]}</h${lvl}>`);
+      continue;
+    }
+    if (trimmed.startsWith('&gt; ')) {
+      closeLists();
+      out.push(`<blockquote>${trimmed.slice(5)}</blockquote>`);
+      continue;
+    }
+    const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+    if (ulMatch) {
+      if (inOl) { out.push('</ol>'); inOl = false; }
+      if (!inUl) { out.push('<ul>'); inUl = true; }
+      out.push(`<li>${ulMatch[1]}</li>`);
+      continue;
+    }
+    const olMatch = trimmed.match(/^\d+\.\s+(.+)$/);
+    if (olMatch) {
+      if (inUl) { out.push('</ul>'); inUl = false; }
+      if (!inOl) { out.push('<ol>'); inOl = true; }
+      out.push(`<li>${olMatch[1]}</li>`);
+      continue;
+    }
+    closeLists();
+    out.push(`<p>${trimmed}</p>`);
+  }
+  closeLists();
+
+  let html = out.join('\n');
+  codeBlocks.forEach((blockHtml, idx) => {
+    html = html.replace(`__BRAIN_CODE_BLOCK_${idx}__`, () => blockHtml);
+  });
+  return html;
 }
 
 function renderFormattedAgentXml(text) {
@@ -501,7 +693,7 @@ function renderFormattedAgentXml(text) {
   const stashBlock = (renderedHtml) => {
     const token = `__BRAIN_XML_BLOCK_${preservedBlocks.length}__`;
     preservedBlocks.push(renderedHtml);
-    return token;
+    return `\n${token}\n`;
   };
 
   let sanitized = String(text);
@@ -523,9 +715,9 @@ function renderFormattedAgentXml(text) {
     return stashBlock(`<div class="tool-card"><div class="tool-title">${escapeHtml(t('toolCallTitle'))}</div><code>${escapeHtml(body.trim())}</code></div>`);
   });
 
-  // Strip known internal XML wrapper tags while escaping all remaining user/model text against DOM XSS
+  // Strip known internal XML wrapper tags while safely formatting markdown
   sanitized = sanitized.replace(/<\/?(?:final_response|response|message|tool_result|observation)\b[^>]*>/gi, '');
-  let html = escapeHtml(sanitized.trim()).replace(/\n/g, '<br>');
+  let html = renderSafeMarkdown(sanitized.trim());
 
   preservedBlocks.forEach((blockHtml, idx) => {
     html = html.replace(`__BRAIN_XML_BLOCK_${idx}__`, () => blockHtml);
