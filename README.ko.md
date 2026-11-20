@@ -1,12 +1,12 @@
-# 🧠 Brain — 엔터프라이즈 자율 에이전트 하네스
+# 🧠 Brain — 나만의 퍼스널 AGI (J.A.R.V.I.S. 런타임)
 
 <p align="center">
   <a href="https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml">
     <img src="https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml/badge.svg" alt="CI Status">
   </a>
   <img src="https://img.shields.io/badge/Language-TypeScript_5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
-  <img src="https://img.shields.io/badge/Node.js-%3E%3D20.0.0-339933?logo=node.js&logoColor=white" alt="Node.js">
-  <img src="https://img.shields.io/badge/Architecture-Harness²_&_Nous_Hermes-FF6B6B" alt="Architecture">
+  <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
+  <img src="https://img.shields.io/badge/Concept-Personal_AGI_(J.A.R.V.I.S.)-FF6B6B" alt="Concept">
   <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-4A90E2" alt="Protocol">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
@@ -16,9 +16,9 @@
   <b>언어:</b> <a href="README.md">English</a> | 한국어
 </p>
 
-> **Brain**은 장기 실행 자율 에이전트의 안정적이고 결정론적이며 안전한 동작을 위해 설계된 **엔터프라이즈급 자율 AI 에이전트 하네스 및 재귀 실행 프레임워크**입니다.
+> **Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · 텔레그램/슬랙/디스코드)에 상시 상주하며 생각하고 실행하는 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 런타임**입니다.
 >
-> 엄격한 **XML 네이티브 스트리밍 프로토콜(v2.3.0)**, **병렬 도구 배치 실행**, **실시간 사고(Thinking) 브로드캐스트**, **Google Research Harness² PPC 재귀**, **Nous Hermes 코드 인라인 패칭**, **엘라스틱 컨텍스트 점진적 컴팩션**, 그리고 **Human-In-The-Loop(HITL) 안전 가드레일**을 통해 비결정적 대형 언어 모델(LLM)과 로컬 실행 환경을 빈틈없이 연결합니다.
+> 단순한 일회성 챗봇을 넘어, 사용자의 취향·프로젝트 맥락·경험을 스스로 기억하고, 개발·3D 게임·리뷰·일상 대화 등 **멀티 페르소나**를 자유롭게 오가며, **24/7 자율 비서 루틴**, **XML 병렬 도구 실행(v2.3.0)**, **모델 기반 유동 컨텍스트 관리**, **스마트 HITL 안전 제어(`Manual` / `Auto` / `Turbo` + 절대 차단 Hardline Blocklist)**까지 하나의 개인용 지능 코어로 통합합니다.
 
 ---
 
@@ -42,21 +42,21 @@
 
 | 핵심 역량 | 상세 설명 |
 | :--- | :--- |
-| **Hermes 다중 환경 배포 체계** | 독립 실행형 바이너리(`bin/brain.js`, `bin/brain-gateway.js`), 크로스 플랫폼 원라인 설치기(`install.sh`, `install.ps1`), 디렉터리 이식성(`PACKAGE_ROOT` vs `~/.brain/`), `brain doctor` 환경 진단, Docker/systemd 데몬 완벽 지원. |
+| **포터블 다중 환경 런타임** | 전역 실행 바이너리(`brain`, `brain-gateway`), 크로스 플랫폼 원라인 설치기(`install.sh`, `install.ps1`), 격리된 개인 홈(`~/.brain/`), `brain doctor` 자가 진단, Docker/systemd 데몬 완벽 지원. |
 | **마이크로커널 및 확장 플러그인 코어** | IoC `ServiceContainer`(토큰 기반 DI), `EventBus`(라이프사이클/도구 이벤트), 제네릭 `Registry<T>`, 매니페스트 검증 기반 동적 플러그인 로더 지원. |
-| **커맨드 레지스트리 및 도메인 핸들러** | 세분화된 8대 도메인 명령어 핸들러(`system`, `model`, `session`, `task`, `memory`, `skill`, `gateway`, `doctor`) 및 서브 커맨드 라우팅. |
-| **XML 프로토콜 v2.3.0 및 병렬 도구 호출** | 구조화된 XML 태그 스트리밍으로 JSON 이스케이프 환각 원천 차단. 단일 턴 내 다중 도구 동시 배치 실행(`Promise.all`) 및 실시간 `<thinking>` 스피너 방송. |
-| **고수준 디렉터리 통합 개요** | `file.inspectDirectoryOverview`를 통해 폴더 계층과 핵심 파일 헤드 프리뷰를 단 1회 호출로 파악하여 지루한 다중 턴 파일 탐색 루프 제거. |
-| **동적 CWD 바인딩 및 작업 디렉터리 이동** | Hermes 표준 CWD 바인딩(-C / --workspace 플래그) 및 대화형 `/cd`, `/pwd`, `/workspace` 슬래시 명령어로 자유로운 멀티 레포 네비게이션 지원. |
-| **코딩 및 지식 아카이빙 가드레일** | 프로젝트 루트 내 영구 지식 베이스(`BRAIN.md`) 관리, Conventional Commits 기반의 Git 커밋 위생 및 테스트 주도 개발(TDD) 규약 강제. |
-| **Google Research Harness² 2단계 재귀** | 태스크 레벨 **PPC**(Propose–Probe–Compose) 재귀 및 하네싱 레벨의 **Domain Library** 영구 교훈 축적(`domain_library.db`). |
-| **Nous Hermes 코드 엔진** | 인라인 퍼지 들여쓰기 앵커링, 라인 단위 고속 패처(`replaceLinesAsync`), 자동 구문 사후 검증(`node -c`, `python -m py_compile`) 및 Rich Error 자가 교정 피드백 루프. |
+| **커맨드 레지스트리 및 도메인 핸들러** | 모듈화된 도메인 명령어 핸들러(`system`, `model`, `session`, `approval`, `task`, `memory`, `skill`, `gateway`, `doctor`, `budget`)를 CLI·웹·메신저에서 일관되게 실행. |
+| **XML 프로토콜 v2.3.0 및 병렬 도구 호출** | 구조화된 XML 태그로 JSON 이스케이프 환각을 차단하고, 단일 턴 내 다중 도구 동시 실행(`Promise.all`) 및 실시간 `<thinking>` 진행 상황 방송 지원. |
+| **고수준 디렉터리 통합 개요** | `file.inspectDirectoryOverview`로 폴더 계층과 핵심 파일 프리뷰를 단 1회 호출로 파악해 지루한 다중 턴 탐색 루프 제거. |
+| **동적 워크스페이스 바인딩** | `-C` / `--workspace` 플래그 및 `/cd`, `/pwd`, `/workspace` 슬래시 명령어로 작업공간 경계를 지키며 여러 프로젝트를 자유롭게 전환. |
+| **무압축 코딩·지식 아카이빙 가드레일** | 시스템 프롬프트 원문을 보존하며 프로젝트 루트 `BRAIN.md` 유지, Conventional Commits Git 규율 및 TDD 검증 원칙 준수. |
+| **자기 진화 재귀 기억 (Harness²)** | 태스크 레벨 **PPC**(Propose–Probe–Compose) 정교화 및 영구 **Domain Library** 경험 축적(`domain_library.db`). |
+| **정밀 코드 패칭 엔진** | 퍼지 들여쓰기 앵커링, 라인 단위 정밀 패처(`replaceLinesAsync`), 자동 구문 사후 검증(`node -c`, `python -m py_compile`) 및 스크래치 스크립트 자동화. |
 | **가상 샌드박스 격리 체계** | 플러그형 다중 드라이버 샌드박스(`HostJailDriver`, `DockerSandboxDriver`) 및 호스트 자격증명 유출을 방어하는 환경변수 정화기(`EnvSanitizer`). |
-| **엘라스틱 컨텍스트 엔진** | 의도 기반 3단계 컨텍스트 티어링(Micro, Focused, Agentic), 3,500 토큰 소프트 버짓 거버넌스, 관측 결과 시간차 자동 감쇠 및 4단계 점진적 컴팩션. |
-| **선언적 멀티 벤더 LLM 메시 & 폴백 라우터** | `config/models.json`을 통한 Google GenAI(Gemma 4, Gemini 2.5), **Anthropic Claude(네이티브 `/v1/messages` + 프롬프트 캐싱)**, OpenRouter, OpenAI, NVIDIA NIM, 로컬 **Ollama(자동 탐지)** 통합 라우팅, 서킷 브레이커, TPM 페이서 지원. |
+| **모델 기반 유동 컨텍스트 엔진** | Pull-First 스킬/지식 로딩, 각 모델의 `contextWindow`·`tpmLimit` 기반 동적 예산 산출, 관찰 자동 감쇠 및 사용자 입력을 끝까지 보존하는 4단계 컴팩션. |
+| **멀티 벤더 LLM 메시 & 회복력 라우터** | `config/models.json` 기반 Google GenAI(Gemma 4, Gemini), Anthropic, OpenRouter, OpenAI, NVIDIA NIM, 로컬 **Ollama(자동 탐지)** 통합 라우팅, 서킷 브레이커, TPM 페이서 지원. |
 | **SQLite WAL 멀티 프로세스 동시성** | 락 경합 없는 다중 고성능 스토리지 엔진(`tasks.db`, `profiles.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) 기반 안정적 동시성 보장. |
-| **HITL · 발신자 RBAC · 예산 가드레일** | 4단계 위험도 분류(Tier 1 안전 읽기 $\rightarrow$ Tier 4 파괴적 변경), 발신자 역할 기반 **RBAC**(`admin`/`operator`/`viewer`), **감사 로그**(`audit.db`), **CostLedger** 일/월 USD 예산 상한(`warn`/`downgrade`/`pause`) 지원. |
-| **멀티 게이트웨이 데몬 & 설정 마법사** | **Telegram · Slack(Socket Mode) · Discord(Gateway WS v10)** 24/7 양방향 연동, 채널/스레드별 세션 격리, 실시간 진행률 편집, 멀티모달 첨부파일, Hermes 스타일 `brain gateway setup` 마법사 제공. |
+| **스마트 HITL · Hardline Blocklist · RBAC** | 4단계 위험도 분류, `Manual` / `Auto` / `Turbo (/yolo)` 모드, `[1회 / 세션 / 항상 / 거절]` 승인 범위, 절대 우회 불가 **Hardline Blocklist**, 발신자 **RBAC**, 감사 로그, **CostLedger** 예산 상한 지원. |
+| **24/7 멀티 게이트웨이 데몬** | **Telegram · Slack(Socket Mode) · Discord(Gateway WS v10)** 상시 양방향 연동, 채널/스레드별 세션 격리, 실시간 진행률 스트리밍, 멀티모달 첨부파일, `brain gateway setup` 마법사 제공. |
 | **네이티브 MCP Client & 인바운드 웹훅** | 무의존성 **MCP Client**(`stdio`/`HTTP`)로 외부 툴을 `kernelToolRegistry`에 즉시 연결하며, HMAC-SHA256 **인바운드 웹훅**(`POST /v1/hooks/:id`) 및 원클릭 `/recipe` 자동화 템플릿 지원. |
 | **엔터프라이즈 AI 에이전트 백엔드 서브시스템** | 멀티테넌트 인증(`bk_live_...`), 토큰 쿼터, 비동기 작업 큐(`agent_jobs.db`), 실시간 SSE 스트림, 네이티브 RFC 6455 웹소켓 게이트웨이(`/v1/agent/ws`), Langfuse/OTel 텔레메트리. |
 | **24/7 상시 자율 비서 및 크론 스케줄러** | SQLite 우선순위 큐 기반 24시간 백그라운드 태스크 워커, 예약 크론 작업 및 마크다운 일일 브리핑 자동 생성. |
@@ -219,7 +219,7 @@ brain doctor
 # 5. 웹 대시보드 서버 실행 (기본 포트: 3199)
 brain serve 3199
 
-# 6. Hermes 스타일 게이트웨이 설정 마법사 (Telegram / Slack / Discord) & 데몬 실행
+# 6. 대화형 게이트웨이 설정 마법사 (Telegram / Slack / Discord) & 데몬 실행
 brain gateway setup
 brain gateway start
 ```
@@ -304,7 +304,7 @@ brain/
 | | `/doctor` | — | 시스템, SQLite 및 API 제공자 무결성 자가 진단 |
 | | `/clear` | — | 현재 세션 기록 초기화 및 작업 기억 정리 |
 | | `/exit` | — | 세션 정상 종료 및 상태 영구 저장 |
-| **작업공간 & 세션** | `/cd` | `<경로>` | 현재 작업 디렉터리 동적 변경 (Hermes CWD 바인딩) |
+| **작업공간 & 세션** | `/cd` | `<경로>` | 현재 작업 디렉터리 동적 변경 |
 | | `/pwd` | — | 현재 작업 공간 절대 경로 출력 |
 | | `/workspace` | `[경로]` | 작업 공간 루트 확인 또는 전환 |
 | | `/status` | — | 세션 컨텍스트, 활성 프로파일 및 토큰 예산 점검 |

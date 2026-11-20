@@ -110,7 +110,7 @@ export const skillsHandler: SlashCommandHandler = {
     }).join('\n');
 
     return {
-      output: `=== 📦 Brain Standard Skill Ecosystem (Antigravity & Claude Code Compatible) ===\n` +
+      output: `=== 📦 Brain Skill Ecosystem (Pull-First SKILL.md Catalog) ===\n` +
         `Standard skill directory: skills/<name>/SKILL.md\n\n` +
         `${standardSkillList}\n\n` +
         `=== 🛠️ Core Atomic Tools ===\n` +

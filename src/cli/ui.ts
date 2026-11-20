@@ -1,8 +1,10 @@
-// src/ui.ts
-// Claude Code & Nous Hermes Style Modern Terminal UI Engine
+// src/cli/ui.ts
+// Brain Personal AGI (J.A.R.V.I.S.) Modern Terminal UI Engine
+
+import { PACKAGE_VERSION } from '../infra/version.js';
 
 export class ModernUI {
-  // ANSI 256-Color & Style Tokens (Claude/Hermes Palette)
+  // ANSI 256-Color & Style Tokens (Brain J.A.R.V.I.S. Palette)
   public colors: Record<string, string> = {
     reset: '\x1b[0m',
     bold: '\x1b[1m',
@@ -11,9 +13,9 @@ export class ModernUI {
     underline: '\x1b[4m',
 
     // Brand Colors
-    coral: '\x1b[38;5;209m',      // Anthropic Warm Coral
-    amber: '\x1b[38;5;215m',      // Hermes Gold/Amber
-    purple: '\x1b[38;5;141m',     // Hermes Violet
+    coral: '\x1b[38;5;209m',      // Warm Coral Accent
+    amber: '\x1b[38;5;215m',      // Arc Gold/Amber
+    purple: '\x1b[38;5;141m',     // Neural Violet
     cyan: '\x1b[38;5;75m',        // Cool Cyan
     emerald: '\x1b[38;5;114m',    // Success Green
     rose: '\x1b[38;5;203m',       // Error Red
@@ -29,23 +31,24 @@ export class ModernUI {
   }
 
   /**
-   * Startup header banner (Claude / Hermes style box)
+   * Startup header banner (Brain Personal AGI / J.A.R.V.I.S. terminal header)
    */
   printWelcome(sessionInfo: Record<string, any> = {}, commands: any = null): void {
-    const model = sessionInfo.model || 'gemma4-26b';
-    const profile = sessionInfo.profile || 'chat';
+    const model = sessionInfo.model || 'gemma-4-26b';
+    const profile = sessionInfo.profile || 'developer';
     const width = 64;
 
     const top = `╭${'─'.repeat(width - 2)}╮`;
     const bottom = `╰${'─'.repeat(width - 2)}╯`;
+    const titleSuffix = ` • Personal AGI Core v${PACKAGE_VERSION}`;
 
     console.log('');
     console.log(this.color(top, 'darkSlate'));
     console.log(
       this.color('│ ', 'darkSlate') +
-      this.color('🧠 Brain Agent CLI', 'coral') +
-      this.color(' • v2.0 (Hermes & Claude Architecture)', 'slate') +
-      ' '.repeat(Math.max(1, width - 48)) +
+      this.color('🧠 BRAIN', 'coral') +
+      this.color(titleSuffix, 'slate') +
+      ' '.repeat(Math.max(1, width - 12 - titleSuffix.length)) +
       this.color('│', 'darkSlate')
     );
     console.log(
@@ -211,7 +214,7 @@ export class ModernUI {
   }
 
   /**
-   * Print assistant execution result (Claude / Hermes style)
+   * Print assistant execution result (Brain terminal style)
    */
   printExecutionResult(result: any): void {
     this.clearThinking();
@@ -242,7 +245,7 @@ export class ModernUI {
         );
       }
     } else if (result.status === 'interrupted') {
-      // HITL pause banner (Claude Code style modal)
+      // HITL pause banner (interactive approval modal)
       console.log('');
       console.log(this.color('╭── ⏸️ Human-In-The-Loop Approval Required ─────────────────────╮', 'amber'));
       console.log(this.color('│ ', 'amber') + this.color('Tier 4 Critical Action was paused for user verification.', 'bold'));

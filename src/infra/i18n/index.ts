@@ -10,7 +10,7 @@ const translations: Record<SupportedLocale, Record<string, string>> = {
   en: {
     // System & General
     'system.name': 'Brain Autonomous Agent Harness',
-    'system.tagline': 'Enterprise-grade Autonomous AI Agent Harness & Recursive Execution Framework',
+    'system.tagline': 'Personal AGI (J.A.R.V.I.S.) — Always-On Local-First Autonomous Runtime',
     'system.version': 'Version',
     'system.protocol': 'Protocol',
     'system.status.ready': 'System ready for autonomous operation.',
@@ -18,7 +18,7 @@ const translations: Record<SupportedLocale, Record<string, string>> = {
     'system.error.generic': 'An unexpected error occurred during execution.',
 
     // CLI & REPL
-    'cli.welcome': 'Welcome to Brain Enterprise Autonomous Agent Terminal',
+    'cli.welcome': 'Welcome to Brain — Your Personal AGI (J.A.R.V.I.S.) Terminal',
     'cli.prompt.placeholder': 'Enter your instruction or slash command (/help)...',
     'cli.session.switched': 'Switched profile to: {profile}',
     'cli.cwd.changed': 'Working directory changed to: {cwd}',
@@ -42,7 +42,7 @@ const translations: Record<SupportedLocale, Record<string, string>> = {
   ko: {
     // System & General
     'system.name': 'Brain 자율 에이전트 하네스',
-    'system.tagline': '엔터프라이즈급 자율 AI 에이전트 하네스 및 재귀 실행 프레임워크',
+    'system.tagline': '나만의 퍼스널 AGI (J.A.R.V.I.S.) — 로컬 퍼스트 상시 자율 실행 코어',
     'system.version': '버전',
     'system.protocol': '프로토콜',
     'system.status.ready': '자율 작업을 위한 시스템 준비 완료.',
@@ -50,7 +50,7 @@ const translations: Record<SupportedLocale, Record<string, string>> = {
     'system.error.generic': '실행 중 예기치 않은 오류가 발생했습니다.',
 
     // CLI & REPL
-    'cli.welcome': 'Brain 엔터프라이즈 자율 에이전트 터미널에 오신 것을 환영합니다',
+    'cli.welcome': '나만의 퍼스널 AGI (J.A.R.V.I.S.) — Brain 터미널에 오신 것을 환영합니다',
     'cli.prompt.placeholder': '지시문 또는 슬래시 명령어를 입력하세요 (/help)...',
     'cli.session.switched': '프로파일이 전환되었습니다: {profile}',
     'cli.cwd.changed': '작업 디렉터리가 변경되었습니다: {cwd}',

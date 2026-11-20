@@ -1,15 +1,15 @@
-# 🧠 BRAIN Harness Project Architecture & Technical Specification
+# 🧠 BRAIN — Personal AGI (J.A.R.V.I.S.) Runtime & Technical Specification
 
-> **Brain Harness**는 LLM(대형 언어 모델)의 자율 추론과 외부 도구(Tool) 실행을 제어·통제하는 **에이전트 하네스(Agent Harness) 프레임워크**입니다.  
-> 엄격한 XML 기반 통신 규약(Brain Agent XML Protocol v2.3.0), 다중/병렬 도구 호출(Parallel Tool Calling), 실시간 추론 스트리밍(`<thinking>`), 다계층 가드레일(Guardrails), 피드백 자가 교정 루프, 모듈식 스킬북, 멀티 모델 프로바이더, 그리고 Telegram/IPC 기반의 배포 게이트웨이를 제공합니다.
+> **Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며, 장기 기억·멀티 페르소나·24/7 자율 비서·안전한 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 런타임**입니다.  
+> 엄격한 XML 네이티브 통신 규약(Brain XML Protocol v2.3.0), 병렬 도구 호출, 실시간 사고 스트리밍(`<thinking>`), 무압축 불변 가드레일, 모델 기반 유동 컴팩션, 스마트 HITL(`Manual` / `Auto` / `Turbo` + Hardline Blocklist), 멀티 모델 라우팅을 제공합니다.
 
-> **[2026-11 Production Release v2.3.0]**: 
+> **[2026-11 Production Release v2.0.3 / Protocol v2.3.0]**: 
 > - **Parallel Tool Calling**: 단일 턴 내 다중 `<tool_call>` 배치 실행 지원 (`Promise.all` 동시성 확보 및 턴 고갈 방지).
-> - **Transparent Thinking**: 중간 진행 상황과 계획을 `<thinking>` 태그로 분리하여 CLI/UI 스피너에 실시간 브로드캐스팅.
+> - **Transparent Thinking**: 중간 진행 상황과 계획을 `<thinking>` 태그로 분리하여 CLI/UI 및 메신저에 실시간 브로드캐스팅.
 > - **Single-Shot Directory Overview**: `file.inspectDirectoryOverview`를 통한 프로젝트 트리 및 핵심 파일 프리뷰 원샷 분석.
-> - **Dynamic Workspace Binding**: Hermes 표준 CWD 격리 해제, `-C` / `--workspace` CLI 플래그 및 `/cd`, `/pwd`, `/workspace` 슬래시 커맨드 탑재.
-> - **Coding & Archiving Guardrails**: 프로젝트 분석 시 루트 `BRAIN.md` 지속 아카이빙 의무화, Git 커밋 규율, TDD 워크플로우 명시.
-> - **Resilient Model Routing**: Quota Exhaustion(429) 회피 및 안정적 Fallback 체인 구축, Shell Polling 서킷 브레이커 탑재.
+> - **Dynamic Workspace Binding**: `-C` / `--workspace` CLI 플래그 및 `/cd`, `/pwd`, `/workspace` 슬래시 커맨드로 자유로운 멀티 프로젝트 전환.
+> - **Uncompressed Coding & Archiving Guardrails**: 시스템 프롬프트 원문 보존, 프로젝트 루트 `BRAIN.md` 지속 아카이빙, Git 커밋 규율, TDD 워크플로우 강제.
+> - **Smart HITL & Resilient Routing**: 4선택지 승인(`once`/`session`/`always`/`reject`), `/yolo` 모드, 절대 우회 불가 Hardline Blocklist, 429 회피 폴백 체인 탑재.
 
 ---
 
@@ -42,7 +42,7 @@
 5. [엔드-투-엔드 실행 흐름 (Execution Lifecycle)](#5-엔드-투-엔드-실행-흐름-execution-lifecycle)
 6. [프로젝트의 강점 및 설계적 가치 (Strengths)](#6-프로젝트의-강점-및-설계적-가치-strengths)
 7. [개선 과제 및 고도화 로드맵 (Improvements & Roadmap)](#7-개선-과제-및-고도화-로드맵-improvements--roadmap)
-8. [배포 및 다중 환경 설치 가이드 (Hermes-Style Deployment)](#8-배포-및-다중-환경-설치-가이드-hermes-style-deployment)
+8. [배포 및 다중 환경 설치 가이드 (Multi-Environment Deployment)](#8-배포-및-다중-환경-설치-가이드-multi-environment-deployment)
 
 ---
 
@@ -198,7 +198,7 @@ flowchart TD
   - 2단계: **XML 스키마 & 방향성 검증** (`_checkXmlSchema`, Zod schema 매핑, 병렬 호출 검증).
   - 3단계: **역할별 포맷 검증** (`require_xml_format`, `enforce_tags`, `require_json_format` 등).
 * **`src/guards/path-guard.ts` (`PathGuard`)**:
-  - Hermes 동적 CWD 바인딩 샌드박스: 작업 영역(`session.context.cwd` / `-C` 워크스페이스) 내부 경로 접근만 허용.
+  - 동적 CWD 바인딩 샌드박스: 작업 영역(`session.context.cwd` / `-C` 워크스페이스) 내부 경로 접근만 허용.
   - OS 민감 디렉터리(`/etc`, `/var`, `C:\Windows`, `.ssh`, `.gnupg`, `.git/credentials` 등) 접근 원천 차단.
   - 널바이트 인젝션 방어, Windows/POSIX 경로 정규화 및 심볼릭 링크 탈출(`fs.realpathSync`) 검사.
 * **`src/guards/hitl.ts` & `src/guards/approval-grants.ts` (`HitlBroker` & `ApprovalGrantManager`)**:
@@ -246,7 +246,7 @@ flowchart TD
   - **`web`**: `searchWebAsync`, `fetchUrlContentAsync`, `downloadFileAsync` (실시간 검색 및 웹 스크래핑).
   - **`system`**: `getDiagnosticsAsync`, `checkPortAsync`, `checkDependenciesAsync` (호스트 런타임 및 포트 무결성 진단).
   - **`memory`**: `rememberAsync`, `recallAsync`, `recallDomainGuidanceAsync`, `searchHistoryAsync`, `recordChronicleAsync`, `recallChronicleAsync`, `forgetAsync`, `listAsync` (장기 기억·도메인 교훈·연대기 Pull/Push 관리).
-  - **`cron`**: `scheduleCronAsync`, `listCronJobsAsync`, `updateCronJobAsync`, `removeCronJobAsync`, `triggerCronJobAsync`, `pauseCronJobAsync`, `resumeCronJobAsync` (Hermes 호환 스케줄러 제어).
+  - **`cron`**: `scheduleCronAsync`, `listCronJobsAsync`, `updateCronJobAsync`, `removeCronJobAsync`, `triggerCronJobAsync`, `pauseCronJobAsync`, `resumeCronJobAsync` (24/7 스케줄러 제어).
   - **`task`**: `submitTaskAsync`, `getTaskStatusAsync`, `cancelTaskAsync`, `getBriefingAsync` (24/7 비서 작업 큐).
   - **`skill`**: `listSkillsAsync`, `getSkillAsync`, `hydrateToolsAsync`, `installSkillAsync`, `updateSkillAsync`, `uninstallSkillAsync` (Pull-First 스킬 하이드레이션 및 패키지 관리).
 * **미들웨어 파이프라인 (`src/core/middleware/`)**:
@@ -304,7 +304,7 @@ flowchart TD
 * **`src/modules/tasks/task-store.ts` (`TaskStore`)**:
   - SQLite WAL 기반 고성능 멀티 프로세스 동시성 태스크 큐 엔진.
 * **`src/modules/tasks/cron-scheduler.ts` (`CronScheduler`)**:
-  - Hermes 호환 크론잡 스케줄링, 서킷 브레이커, 일시중지/재개 및 절전 모드 복귀 시 `rescheduleMissedCrons` catch-up 복구 전담.
+  - 영속 크론잡 스케줄링, 서킷 브레이커, 일시중지/재개 및 절전 모드 복귀 시 `rescheduleMissedCrons` catch-up 복구 전담.
 * **`src/modules/tasks/project-orchestrator.ts` (`ProjectOrchestrator`)**:
   - 고차원 프로젝트 목표를 아키텍처 기획 ➔ 에셋 파이프라인 ➔ 코어 구현 ➔ 테스트 검증 ➔ Git 커밋 등 단계별 마일스톤으로 자동 분해하여 비서 큐에 일괄 인큐.
 * **`src/modules/webhooks/` & `src/modules/recipes/`**:
@@ -315,7 +315,7 @@ flowchart TD
 ### 3.10 Ingress Gateway & Daemon System (`src/gateway/`, `bin/brain-gateway.js`)
 * **`src/gateway.ts` & `src/gateway/index.ts` (`HarnessGateway`)**:
   - 24/7 원격 제어 백그라운드 데몬 및 멀티 메신저/배포 게이트 중계기.
-  - **멀티 플랫폼 프로바이더**: `TelegramBotProvider`, `SlackBotProvider` (Socket Mode + Block Kit), `DiscordBotProvider` (Gateway WS v10 + Action Rows), 채널/스레드 단위 세션 격리, 실시간 진행률 편집(`progress-updater.ts`), 멀티모달 첨부(`media-handler.ts`), Hermes 스타일 설정 마법사(`brain gateway setup` / `/setup 8`).
+  - **멀티 플랫폼 프로바이더**: `TelegramBotProvider`, `SlackBotProvider` (Socket Mode + Block Kit), `DiscordBotProvider` (Gateway WS v10 + Action Rows), 채널/스레드 단위 세션 격리, 실시간 진행률 편집(`progress-updater.ts`), 멀티모달 첨부(`media-handler.ts`), 대화형 설정 마법사(`brain gateway setup` / `/setup 8`).
 * **크로스 플랫폼 IPC 서버 지원**:
   - Windows: Named Pipe (`\\.\pipe\harness-gateway-sock`)
   - Linux/POSIX: Unix Domain Socket (`data/gateway/gateway.sock`)
@@ -694,9 +694,9 @@ v2.3.0부터는 **단일/다중 도구 병렬 호출(Parallel Tool Calling)**과
 
 ---
 
-## 8. 배포 및 다중 환경 설치 가이드 (Hermes-Style Deployment)
+## 8. 배포 및 다중 환경 설치 가이드 (Multi-Environment Deployment)
 
-Brain Agent는 Hermes 에이전트와 같이 어떤 OS(Linux/macOS/Windows), 컨테이너(Docker), 또는 클라우드 서버에서도 단 한 줄의 명령어로 손쉽게 설치하고 전역 바이너리(`brain`, `brain-gateway`)로 즉시 활용할 수 있는 강력한 배포 체계를 지원합니다.
+Brain은 어떤 OS(Linux/macOS/Windows), 컨테이너(Docker), 또는 개인 서버에서도 단 한 줄의 명령어로 설치하고 전역 바이너리(`brain`, `brain-gateway`)로 24/7 퍼스널 AGI 런타임을 즉시 가동할 수 있는 포터블 배포 체계를 지원합니다.
 
 ### 8.1 핵심 배포 아키텍처 원칙 (Portability Principles)
 1. **패키지 루트와 사용자 홈 격리 (`PACKAGE_ROOT` vs `USER_HOME`)**:
@@ -741,7 +741,7 @@ brain init
 brain env list
 brain env set GEMINI_API_KEY AIzaSyYourKeyHere
 
-# 1. 시스템 환경 및 API 키 진단 (Hermes Doctor)
+# 1. 시스템 환경 및 API 키 자가 진단
 brain doctor
 
 # 2. 대화형 인터랙티브 CLI 실행

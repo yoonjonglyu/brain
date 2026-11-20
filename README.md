@@ -1,12 +1,12 @@
-# 🧠 Brain — Enterprise Autonomous Agent Harness
+# 🧠 Brain — Your Personal AGI (J.A.R.V.I.S. Runtime)
 
 <p align="center">
   <a href="https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml">
     <img src="https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml/badge.svg" alt="CI Status">
   </a>
   <img src="https://img.shields.io/badge/Language-TypeScript_5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
-  <img src="https://img.shields.io/badge/Node.js-%3E%3D20.0.0-339933?logo=node.js&logoColor=white" alt="Node.js">
-  <img src="https://img.shields.io/badge/Architecture-Harness²_&_Nous_Hermes-FF6B6B" alt="Architecture">
+  <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
+  <img src="https://img.shields.io/badge/Concept-Personal_AGI_(J.A.R.V.I.S.)-FF6B6B" alt="Concept">
   <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-4A90E2" alt="Protocol">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
@@ -16,9 +16,9 @@
   <b>Language:</b> English | <a href="README.ko.md">한국어</a>
 </p>
 
-> **Brain** is an enterprise-grade autonomous AI agent harness and recursive execution framework designed for reliable, deterministic, and safe long-running agentic operations.
+> **Brain** is a **local-first Personal AGI (J.A.R.V.I.S.) runtime** — an always-on autonomous intelligence that lives across your terminal, web cockpit, and personal messengers (Telegram, Slack, Discord).
 >
-> It bridges non-deterministic Large Language Models (LLMs) with local execution environments through strict **XML-native protocol streaming (v2.3.0)**, **parallel tool batch execution**, **real-time thinking broadcasts**, **Google Research Harness² PPC recursion**, **Nous Hermes code patching**, **elastic context compaction**, and **Human-In-The-Loop (HITL) safety guardrails**.
+> Rather than acting as a stateless chat window, **Brain** remembers your preferences and past lessons, switches seamlessly across specialist cognitive modes (`developer`, `game-developer`, `architect`, `reviewer`, `chat`, personas), runs 24/7 background routines and briefings, and safely executes real local/remote tools through **XML-native parallel execution (v2.3.0)**, **model-aware elastic context**, and **Smart HITL Guardrails (`Manual` / `Auto` / `Turbo` + unbypassable Hardline Blocklist)**.
 
 ---
 
@@ -42,21 +42,21 @@
 
 | Capability | Description |
 | :--- | :--- |
-| **Hermes Multi-Environment Deployment** | Standalone executable binaries (`bin/brain.js`, `bin/brain-gateway.js`), cross-platform one-line installers (`install.sh`, `install.ps1`), directory portability (`PACKAGE_ROOT` vs `~/.brain/`), `brain doctor` system diagnostics, and Docker/systemd daemon support. |
+| **Portable Multi-Environment Runtime** | Standalone global binaries (`brain`, `brain-gateway`), cross-platform one-line installers (`install.sh`, `install.ps1`), isolated user home (`~/.brain/`), `brain doctor` self-diagnostics, and Docker/systemd daemon support. |
 | **Kernel & Extension Plugin Core** | Decoupled architecture with IoC `ServiceContainer` (tokens), `EventBus` (lifecycle/tool events), generic `Registry<T>`, and dynamic in-memory/local/npm plugin loader with manifest validation. |
-| **Command Registry & Domain Handlers** | Fully modularized 8 domain command handlers (`system`, `model`, `session`, `task`, `memory`, `skill`, `gateway`, `doctor`) with sub-command routing. |
-| **XML Protocol v2.3.0 & Parallel Tools** | Eliminates JSON escaping hallucination by streaming structured XML tags. Supports multi-tool batch execution (`Promise.all`) in a single turn and real-time `<thinking>` broadcasts to CLI/UI spinners. |
+| **Command Registry & Domain Handlers** | Modular command domains (`system`, `model`, `session`, `approval`, `task`, `memory`, `skill`, `gateway`, `doctor`, `budget`) shared consistently across CLI, Web, and Messengers. |
+| **XML Protocol v2.3.0 & Parallel Tools** | Eliminates JSON escaping hallucination via structured XML tags. Supports multi-tool batch execution (`Promise.all`) in a single turn and real-time `<thinking>` progress broadcasts. |
 | **High-Level Directory Overview** | Features `file.inspectDirectoryOverview` to inspect directory hierarchies and head previews of key files in a single shot, eliminating tedious multi-turn inspection loops. |
-| **Hermes Dynamic CWD & Slash Commands** | Adopts Hermes-standard CWD binding with `-C` / `--workspace` CLI flags and interactive `/cd`, `/pwd`, `/workspace` slash commands for seamless multi-repo navigation. |
-| **Coding & Archiving Guardrails** | Enforces persistent `BRAIN.md` knowledge base maintenance at project roots, Git commit hygiene (Conventional Commits), and Test-Driven Development (TDD) discipline. |
-| **Google Research Harness²** | Dual-level recursive harness: Task-level **PPC** (Propose–Probe–Compose) and Harnessing-level **Domain Library** memory accumulation (`domain_library.db`). |
-| **Nous Hermes Code Engine** | Inline fuzzy indentation anchoring, line-level patcher (`replaceLinesAsync`), automatic pre/post syntax validation (`node -c`, `python -m py_compile`), and rich error feedback loops. |
+| **Dynamic Workspace Binding** | Seamless multi-project navigation via `-C` / `--workspace` CLI flags and interactive `/cd`, `/pwd`, `/workspace` commands with workspace-scoped path protection. |
+| **Coding & Knowledge Archiving Discipline** | Uncompressed `<system>` guardrails enforcing persistent `BRAIN.md` project memory, Git commit hygiene (Conventional Commits), and Test-Driven Development (TDD) verification. |
+| **Self-Evolving Recursive Memory (Harness²)** | Dual-level recursive execution: Task-level **PPC** (Propose–Probe–Compose) refinement and persistent **Domain Library** experience accumulation (`domain_library.db`). |
+| **Precision Code Editing Engine** | Fuzzy indentation anchoring, targeted line-level patching (`replaceLinesAsync`), automatic pre/post syntax validation (`node -c`, `python -m py_compile`), and scratch script automation. |
 | **Pluggable Virtual Sandbox Isolation** | Multi-driver execution sandbox (`HostJailDriver`, `DockerSandboxDriver`) with environment sanitization (`EnvSanitizer`) to prevent host credential leaks. |
-| **Elastic Context Engine** | Dynamic intent-based tiering (Micro, Focused, Agentic), soft-budget token governance (3,500 target), observation auto-decay, and 4-stage progressive compaction. |
-| **Multi-Vendor LLM Mesh & Resilient Routing** | Declarative configuration (`config/models.json`) with first-class routing across Google GenAI (Gemma 4, Gemini 2.5), **Anthropic Claude (native `/v1/messages` + prompt caching)**, OpenRouter, OpenAI, NVIDIA NIM, and local offline **Ollama (auto-detected)** with dynamic safety fallbacks, TPM pacing, and circuit breakers. |
+| **Model-Aware Elastic Context Engine** | Pull-First skill/knowledge loading, dynamic soft-budget scaling from each model's `contextWindow`/`tpmLimit`, observation auto-decay, and user-input-preserving 4-stage compaction. |
+| **Multi-Vendor LLM Mesh & Resilient Routing** | Declarative routing (`config/models.json`) across Google GenAI (Gemma 4, Gemini), Anthropic, OpenRouter, OpenAI, NVIDIA NIM, and local offline **Ollama (auto-detected)** with automatic fallbacks, TPM pacing, and circuit breakers. |
 | **SQLite WAL Multi-Process Concurrency** | Dedicated high-concurrency storage engines (`tasks.db`, `profiles.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) for lock-free simultaneous multi-process operations. |
-| **HITL, RBAC & Budget Guardrails** | 4-tier risk classification (Tier 1 Safe Read $\rightarrow$ Tier 4 Destructive Mutation), sender-level **RBAC** (`admin`/`operator`/`viewer`), **Audit Trail** (`audit.db`), and **CostLedger** hard daily/monthly USD caps (`warn`/`downgrade`/`pause`). |
-| **Multi-Gateway Daemon & Setup Wizard** | 24/7 ingress daemon for **Telegram, Slack (Socket Mode), and Discord (Gateway WS v10)** with isolated per-channel/thread sessions, live progress updates, multimodal attachments, and a Hermes-style `brain gateway setup` wizard. |
+| **Smart HITL, Hardline Blocklist & RBAC** | 4-tier risk classification, `Manual` / `Auto` / `Turbo (/yolo)` policy modes, 4-choice approval scopes (`Once` / `Session` / `Always` / `Reject`), unbypassable **Hardline Blocklist**, sender **RBAC**, **Audit Trail**, and **CostLedger** USD caps. |
+| **24/7 Multi-Gateway Daemon** | Always-on presence on **Telegram, Slack (Socket Mode), and Discord (Gateway WS v10)** with isolated per-channel/thread sessions, debounced live progress streaming, multimodal attachments, and interactive `brain gateway setup`. |
 | **Native MCP Client & Inbound Webhooks** | Zero-dependency **MCP Client** (`stdio` / `HTTP`) bridging external tools into `kernelToolRegistry`, HMAC-SHA256 **Inbound Webhooks** (`POST /v1/hooks/:id`), and one-click `/recipe` automation templates. |
 | **Modular AI Agent Backend Subsystem** | Multi-tenant auth (`bk_live_...`), token quotas, sliding-window rate limiting, SQLite WAL async job queue (`agent_jobs.db`), real-time SSE event streams, native RFC 6455 WebSocket gateway (`/v1/agent/ws`), and Langfuse/OTel telemetry. |
 | **24/7 Autonomous Secretary & CronScheduler** | Background worker with persistent SQLite priority queue (`tasks.db`), automatic scheduled cron jobs, and Markdown briefing generation. |
@@ -302,7 +302,7 @@ brain/
 | | `/doctor` | — | Run system, SQLite, and API provider diagnostics |
 | | `/clear` | — | Clear active session history and reset working memory |
 | | `/exit` | — | Gracefully terminate session and persist state |
-| **Workspace & Session** | `/cd` | `<path>` | Change active working directory (Hermes CWD binding) |
+| **Workspace & Session** | `/cd` | `<path>` | Change active working directory dynamically |
 | | `/pwd` | — | Print current workspace directory |
 | | `/workspace` | `[path]` | Inspect or switch workspace root |
 | | `/status` | — | Inspect session context, active profile, and token budget |
