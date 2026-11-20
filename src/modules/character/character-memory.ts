@@ -83,6 +83,16 @@ export class CharacterMemoryService {
       }
     }
 
+    // 4. Persist extracted durable user facts (name, birthday, likes, dislikes)
+    if (evalResult.factsToAdd && Object.keys(evalResult.factsToAdd).length > 0) {
+      if (!record.userFacts) record.userFacts = {};
+      for (const [k, v] of Object.entries(evalResult.factsToAdd)) {
+        if (v && v.trim()) {
+          record.userFacts[k] = v.trim();
+        }
+      }
+    }
+
     record.relational = relational;
     profileMemory.save(ctx.profileId, record);
     return relational;

@@ -262,22 +262,24 @@ export class AgentChronicleManager {
 
     const trimmedQuery = query.trim().toLowerCase();
     if (trimmedQuery) {
-      const tokens = trimmedQuery.split(/\s+/).filter((t) => t.length > 1);
-      items.sort((a, b) => {
-        const textA = `${a.event} ${a.outcome || ''} ${a.roleUsed || ''} ${a.tags?.join(' ') || ''}`.toLowerCase();
-        const textB = `${b.event} ${b.outcome || ''} ${b.roleUsed || ''} ${b.tags?.join(' ') || ''}`.toLowerCase();
+      const rawTokens = trimmedQuery.split(/[\s,.;:!?`'"()[\]{}<>\/\\]+/).filter((t) => t.length > 1);
+      const tokens = rawTokens.length > 0 ? rawTokens : [trimmedQuery];
 
-        let scoreA = 0;
-        let scoreB = 0;
-        for (const tok of tokens) {
-          if (textA.includes(tok)) scoreA += 2;
-          if (textB.includes(tok)) scoreB += 2;
-        }
-        if (a.significance === 'milestone') scoreA += 1;
-        if (b.significance === 'milestone') scoreB += 1;
+      const scored = items
+        .map((ep) => {
+          const text = `${ep.event} ${ep.outcome || ''} ${ep.roleUsed || ''} ${ep.tags?.join(' ') || ''}`.toLowerCase();
+          let matchScore = 0;
+          if (text.includes(trimmedQuery)) matchScore += 4;
+          for (const tok of tokens) {
+            if (text.includes(tok)) matchScore += 2;
+          }
+          const sortScore = matchScore > 0 ? matchScore + (ep.significance === 'milestone' ? 1 : 0) : 0;
+          return { ep, matchScore, sortScore };
+        })
+        .filter((entry) => entry.matchScore > 0)
+        .sort((a, b) => b.sortScore - a.sortScore);
 
-        return scoreB - scoreA;
-      });
+      items = scored.map((entry) => entry.ep);
     } else {
       // Default: reverse chronological
       items.reverse();
@@ -297,7 +299,7 @@ export class AgentChronicleManager {
     const lastEp = chronicle.episodes[chronicle.episodes.length - 1];
     const lastSummary = lastEp ? ` last_event="${lastEp.event.slice(0, 45).replace(/"/g, "'")}"` : '';
 
-    return `<agent_chronicle entries="${count}"${lastSummary} hint="Consult inner journal via memory.recallChronicle when recalling shared history or past milestones."/>`;
+    return `<agent_chronicle entries="${count}"${lastSummary} hint="Use memory.recallChronicleAsync for past milestones."/>`;
   }
 
   /**

@@ -132,6 +132,55 @@ async function testMemoryToolIntegration() {
     assert.strictEqual(relRes.success, true);
     assert.strictEqual(relRes.relational?.mood, 'excited');
     console.log('  ✔ Agent memory tool updateRelationalAsync verified');
+
+    // 4-5. Multi-token search + archivedRollups recall + deferCompaction
+    for (let i = 1; i <= 21; i++) {
+      profileMemory.recordEpisode('architect', i === 1 ? 'Migrated SQLite WAL checkpointing for gateway' : `Routine architecture step ${i}`, {
+        deferCompaction: true,
+      });
+    }
+    assert.strictEqual(profileMemory.load('architect').episodes.length, 21, 'deferCompaction must leave > 20 episodes so autoCompactAsync can run');
+    profileMemory.autoCompact('architect', 15);
+    const archSearch = profileMemory.search('architect', 'gateway SQLite');
+    assert.ok(archSearch.matchedArchivedRollups.length >= 1, 'Archived rollups must be searchable via multi-token recall');
+    console.log('  ✔ deferCompaction + multi-token search across archivedRollups verified');
+
+    // 4-6. rememberAsync scope vs section disambiguation + middleware profileId auto-injection + redirect aliases
+    const { defaultToolPipeline } = await import('../../src/core/middleware/index.js');
+    const { READONLY_PULL_TOOLS } = await import('../../src/core/seeds/index.js');
+    assert.ok(READONLY_PULL_TOOLS.has('memory.recallChronicleAsync'), 'READONLY_PULL_TOOLS must include memory.recallChronicleAsync');
+    assert.ok(READONLY_PULL_TOOLS.has('memory.listAsync'), 'READONLY_PULL_TOOLS must include memory.listAsync');
+
+    const archSession: any = { profile: { profileId: 'architect' }, context: { role: 'architect' } };
+    const recallPipe = await defaultToolPipeline.runBefore({
+      session: archSession,
+      iteration: 0,
+      toolCall: { skill: 'memory', skillName: 'recall', args: { query: 'gateway', scope: 'profile' } },
+    });
+    assert.strictEqual(recallPipe.currentCall.skillName, 'recallAsync', 'memory.recall alias must redirect to recallAsync');
+    assert.strictEqual(recallPipe.currentCall.args.profileId, 'architect', 'Active session profileId must be auto-injected');
+
+    const chronPipe = await defaultToolPipeline.runBefore({
+      session: archSession,
+      iteration: 0,
+      toolCall: { skill: 'memory', skillName: 'recallChronicle', args: { query: 'milestone' } },
+    });
+    assert.strictEqual(chronPipe.currentCall.skillName, 'recallChronicleAsync', 'memory.recallChronicle must redirect to recallChronicleAsync');
+
+    const remPipe = await defaultToolPipeline.runBefore({
+      session: archSession,
+      iteration: 0,
+      toolCall: { skill: 'memory', skillName: 'remember', args: { entry: 'Prefer strict interfaces', scope: 'profile' } },
+    });
+    assert.strictEqual(remPipe.currentCall.skillName, 'rememberAsync');
+    assert.strictEqual(remPipe.currentCall.args.sectionOrScope, 'profile');
+    assert.strictEqual(remPipe.currentCall.args.profileId, 'architect');
+
+    const projAliasRes = await memoryTool.rememberAsync('ScopeAliasTest: Never create bogus project header', 'project');
+    assert.strictEqual(projAliasRes.scope, 'project');
+    assert.strictEqual(projAliasRes.section, 'User Preferences & Guidelines', 'scope="project" must map to User Preferences & Guidelines');
+    await memoryTool.forgetAsync('ScopeAliasTest');
+    console.log('  ✔ Middleware redirect, active profileId injection, and rememberAsync scope disambiguation verified');
   } finally {
     profileMemory.close();
     (profileMemory as any).storageDir = origStorageDir;

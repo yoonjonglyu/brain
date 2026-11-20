@@ -123,6 +123,32 @@ export const redirectMiddleware: ToolMiddleware = {
       }
     }
 
+    if (skill === 'memory') {
+      const memoryFnAliases: Record<string, string> = {
+        remember: 'rememberAsync',
+        save: 'rememberAsync',
+        recall: 'recallAsync',
+        search: 'recallAsync',
+        recallDomainGuidance: 'recallDomainGuidanceAsync',
+        recallDomain: 'recallDomainGuidanceAsync',
+        searchHistory: 'searchHistoryAsync',
+        updateFocus: 'updateFocusAsync',
+        updateRelational: 'updateRelationalAsync',
+        forget: 'forgetAsync',
+        delete: 'forgetAsync',
+        list: 'listAsync',
+        recordChronicle: 'recordChronicleAsync',
+        recallChronicle: 'recallChronicleAsync',
+      };
+      const mappedFn = memoryFnAliases[skillName];
+      if (mappedFn) {
+        return {
+          status: 'continue',
+          modifiedCall: { ...ctx.toolCall, skill: 'memory', skillName: mappedFn, args },
+        };
+      }
+    }
+
     return null;
   },
 };

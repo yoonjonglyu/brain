@@ -58,5 +58,6 @@ export interface TurnEvaluationResult {
   affinityDelta: number;
   mood: CharacterMood;
   memoryToAdd?: string;
+  factsToAdd?: Record<string, string>;
   reason?: string;
 }

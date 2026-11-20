@@ -205,7 +205,7 @@ export class ProfileMemoryManager {
   recordEpisode(
     profileId: string,
     summary: string,
-    meta: { outcome?: 'success' | 'failure' | 'neutral'; details?: any } = {}
+    meta: { outcome?: 'success' | 'failure' | 'neutral'; details?: any; deferCompaction?: boolean } = {}
   ): ProfileEpisode {
     const record = this.load(profileId);
     const cleanSummary = (summary || '').trim().slice(0, 300);
@@ -223,8 +223,8 @@ export class ProfileMemoryManager {
     }
     record.episodes.unshift(episode);
 
-    // Auto-compaction: if > 20 episodes, compress older ones into a 1-line rollup summary
-    if (record.episodes.length > 20) {
+    // Auto-compaction: if > 20 episodes, compress older ones synchronously unless caller defers to autoCompactAsync
+    if (record.episodes.length > 20 && !meta.deferCompaction) {
       this.autoCompact(profileId, 15);
     } else {
       this.save(profileId, record);
@@ -296,14 +296,38 @@ export class ProfileMemoryManager {
     this.save(profileId, record);
   }
 
+  private _tokenizeQuery(query: string): string[] {
+    const q = (query || '').toLowerCase().trim();
+    if (!q) return [];
+    const stopWords = new Set([
+      'the', 'and', 'for', 'with', 'this', 'that', 'from', 'what', 'when', 'where', 'have', 'about',
+      '하고', '해서', '해줘', '어떻게', '있는', '대한', '그냥', '오늘', '지금', '정말', '진짜',
+    ]);
+    const raw = q.split(/[\s,.;:!?`'"()[\]{}<>\/\\]+/).filter((t) => t.length >= 2 && !stopWords.has(t));
+    return raw.length > 0 ? Array.from(new Set(raw)) : [q];
+  }
+
+  private _scoreText(text: string, fullQuery: string, tokens: string[]): number {
+    if (!fullQuery) return 1;
+    const lower = (text || '').toLowerCase();
+    let score = 0;
+    if (lower.includes(fullQuery)) score += 5;
+    for (const tok of tokens) {
+      if (lower.includes(tok)) score += 2;
+    }
+    return score;
+  }
+
   /**
-  /**
-   * Generate micro-header XML for system prompt injection (Micro-Header Capping: strictly capped at ~200 tokens)
+   * Generate micro-header XML for prompt injection (capped at maxChars, with query-relevant dynamic recall)
    */
-  buildMicroHeaderXml(profileId: string, maxChars: number = 300): string {
+  buildMicroHeaderXml(profileId: string, maxChars: number = 300, query: string = ''): string {
     const record = this.load(profileId);
     const lines: string[] = [`  <profile_context id="${escapeXml(profileId)}">`];
     let hasContent = false;
+    const qLower = (query || '').toLowerCase().trim();
+    const qTokens = this._tokenizeQuery(qLower);
+    const expandedBudget = maxChars > 350;
 
     // 1. Task-oriented profile focus (max 1-2 lines)
     if (record.currentFocus) {
@@ -319,7 +343,7 @@ export class ProfileMemoryManager {
       hasContent = true;
     }
 
-    // 2. Character profile relational state (affinity, mood, 1 recent shared memory)
+    // 2. Character profile relational state (affinity, mood, tier, query-relevant shared memories)
     if (record.relational) {
       if (record.relational.affinity !== undefined) {
         lines.push(`    <affinity>${record.relational.affinity}</affinity>`);
@@ -334,17 +358,58 @@ export class ProfileMemoryManager {
         hasContent = true;
       }
       if (Array.isArray(record.relational.sharedMemories) && record.relational.sharedMemories.length > 0) {
-        lines.push(`    <shared_memory>${escapeXml(record.relational.sharedMemories[0])}</shared_memory>`);
+        const memCap = expandedBudget ? 3 : 1;
+        const rankedMemories = record.relational.sharedMemories
+          .map((m, idx) => ({
+            m,
+            idx,
+            score: qLower ? this._scoreText(m, qLower, qTokens) : 0,
+          }))
+          .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
+          .slice(0, memCap);
+
+        for (const item of rankedMemories) {
+          lines.push(`    <shared_memory>${escapeXml(item.m)}</shared_memory>`);
+          hasContent = true;
+        }
+      }
+    }
+
+    // 3. User facts: prioritize query-matched facts, identity keys (userName/name), and most recent fact
+    const factEntries = Object.entries(record.userFacts || {});
+    if (factEntries.length > 0) {
+      const factCap = expandedBudget ? 3 : 1;
+      const rankedFacts = factEntries
+        .map(([k, v], idx) => {
+          const text = `${k} ${String(v)}`;
+          let score = qLower ? this._scoreText(text, qLower, qTokens) : 0;
+          if (/^(?:user_?name|name|nickname)$/i.test(k)) score += 1.5;
+          if (idx === factEntries.length - 1) score += 0.5;
+          return { k, v, idx, score };
+        })
+        .sort((a, b) => (b.score - a.score) || (b.idx - a.idx))
+        .slice(0, factCap);
+
+      for (const f of rankedFacts) {
+        lines.push(`    <user_fact key="${escapeXml(f.k)}">${escapeXml(String(f.v))}</user_fact>`);
         hasContent = true;
       }
     }
 
-    // 3. If user facts exist, expose only the most recent one as a summary
-    const factKeys = Object.keys(record.userFacts || {});
-    if (factKeys.length > 0) {
-      const topKey = factKeys[factKeys.length - 1];
-      lines.push(`    <user_fact key="${escapeXml(topKey)}">${escapeXml(String(record.userFacts![topKey]))}</user_fact>`);
-      hasContent = true;
+    // 4. Query-matched recalled episode or archived rollup when expanded budget is available
+    if (expandedBudget && qLower) {
+      const episodeCandidates = [
+        ...record.episodes.map((e) => e.summary),
+        ...(record.archivedRollups || []),
+      ]
+        .map((text, idx) => ({ text, idx, score: this._scoreText(text, qLower, qTokens) }))
+        .filter((item) => item.score > 0)
+        .sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
+
+      if (episodeCandidates.length > 0) {
+        lines.push(`    <recalled_episode>${escapeXml(episodeCandidates[0].text.slice(0, 140))}</recalled_episode>`);
+        hasContent = true;
+      }
     }
 
     lines.push('  </profile_context>');
@@ -436,18 +501,42 @@ export class ProfileMemoryManager {
   }
 
   /**
-   * On-demand (Pull) memory search: invoked by the agent when needed to inspect details
+   * On-demand (Pull) memory search with token-based relevance ranking across episodes, archived rollups, shared memories, and user facts
    */
   search(profileId: string, query: string): any {
     const record = this.load(profileId);
     const q = (query || '').toLowerCase().trim();
+    const tokens = this._tokenizeQuery(q);
 
-    const matchedEpisodes = record.episodes.filter((e) => e.summary.toLowerCase().includes(q));
-    const matchedMemories = (record.relational?.sharedMemories || []).filter((m) => m.toLowerCase().includes(q));
+    const matchedEpisodes = !q
+      ? [...record.episodes]
+      : record.episodes
+          .map((e, idx) => ({ e, idx, score: this._scoreText(e.summary, q, tokens) }))
+          .filter((item) => item.score > 0)
+          .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
+          .map((item) => item.e);
+
+    const rollups = record.archivedRollups || [];
+    const matchedArchivedRollups = !q
+      ? [...rollups]
+      : rollups
+          .map((r, idx) => ({ r, idx, score: this._scoreText(r, q, tokens) }))
+          .filter((item) => item.score > 0)
+          .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
+          .map((item) => item.r);
+
+    const shared = record.relational?.sharedMemories || [];
+    const matchedMemories = !q
+      ? [...shared]
+      : shared
+          .map((m, idx) => ({ m, idx, score: this._scoreText(m, q, tokens) }))
+          .filter((item) => item.score > 0)
+          .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
+          .map((item) => item.m);
+
     const matchedFacts: Record<string, any> = {};
-
     for (const [k, v] of Object.entries(record.userFacts || {})) {
-      if (k.toLowerCase().includes(q) || String(v).toLowerCase().includes(q)) {
+      if (!q || this._scoreText(`${k} ${String(v)}`, q, tokens) > 0) {
         matchedFacts[k] = v;
       }
     }
@@ -457,10 +546,14 @@ export class ProfileMemoryManager {
       query,
       currentFocus: record.currentFocus,
       recentBlocker: record.recentBlocker,
+      lastCompletedTask: record.lastCompletedTask,
+      currentScene: record.currentScene,
       matchedEpisodes,
+      matchedArchivedRollups,
       matchedMemories,
       matchedFacts,
       totalEpisodes: record.episodes.length,
+      archivedRollupsCount: rollups.length,
     };
   }
 }

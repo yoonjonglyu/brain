@@ -37,6 +37,47 @@ export const normalizeMiddleware: ToolMiddleware = {
         const replaceVal = normalized.replacement || normalized.replace || normalized.newText;
         if (replaceVal !== undefined) normalized.replacement = replaceVal;
       }
+    } else if (skill === 'memory') {
+      const activeProfileId =
+        ctx.session?.profile?.profileId ||
+        ctx.session?.context?.role ||
+        undefined;
+      const hasExplicitProfile = Boolean(
+        normalized.profileId || normalized.profile || normalized.role || normalized.agent
+      );
+
+      if (
+        activeProfileId &&
+        !hasExplicitProfile &&
+        (skillName === 'recallAsync' || skillName === 'updateFocusAsync' || skillName === 'updateRelationalAsync')
+      ) {
+        normalized.profileId = activeProfileId;
+      }
+
+      if (skillName === 'rememberAsync') {
+        const explicitScope = typeof normalized.scope === 'string' ? normalized.scope.trim().toLowerCase() : '';
+        const explicitSection = typeof normalized.section === 'string' ? normalized.section.trim() : '';
+        const rawSecOrScope = typeof normalized.sectionOrScope === 'string' ? normalized.sectionOrScope.trim() : '';
+
+        if (explicitScope === 'profile' || rawSecOrScope.toLowerCase() === 'profile' || explicitSection.toLowerCase() === 'profile') {
+          normalized.sectionOrScope = 'profile';
+          if (activeProfileId && !hasExplicitProfile) {
+            normalized.profileId = activeProfileId;
+          }
+        } else if (explicitSection) {
+          normalized.sectionOrScope = explicitSection;
+        } else if (explicitScope === 'project' || explicitScope === 'global' || explicitScope === 'ltm') {
+          normalized.sectionOrScope = 'User Preferences & Guidelines';
+        }
+      }
+
+      if (skillName === 'recordChronicleAsync' && activeProfileId) {
+        if (!normalized.options || typeof normalized.options !== 'object') {
+          normalized.options = { roleUsed: activeProfileId };
+        } else if (!normalized.options.roleUsed) {
+          normalized.options = { ...normalized.options, roleUsed: activeProfileId };
+        }
+      }
     }
 
     return {

@@ -267,15 +267,20 @@ export class PromptBook {
         })();
     const historyXml = this._formatHistoryToXml(effectiveHistory, compactMode);
 
-    // 4. Identify character/conversational profiles (which need pushed episodic/LTM memory for continuity)
-    // vs operational profiles (Pull-First: index pushed, full payload pulled by LLM via memory/skill tools).
-    const isChar = Boolean(role.character || roleName.startsWith('character-') || (role as any).isConversational || roleName === 'chat');
-    const forcePushMemory = Boolean(options.forcePushMemory || options.longTermMemoryXml !== undefined || isChar);
+    // 4. Identify pure persona characters vs conversational advisor ('chat') vs operational profiles
+    // - Pure persona characters: isolate from dev project LTM (<long_term_memory>), push query-aware <profile_context>
+    // - Chat advisor: push user preferences LTM + <profile_context>
+    // - Operational profiles: Pull-First index pushed, full payload pulled on demand via memory/skill tools
+    const isPersona = Boolean(role.character || roleName.startsWith('character-') || profile?.category === 'persona');
+    const isChar = Boolean(isPersona || profile?.isConversational || roleName === 'chat');
+    const isChatAdvisor = isChar && !isPersona;
+    const forcePushLtm = Boolean(options.forcePushMemory || options.longTermMemoryXml !== undefined || isChatAdvisor);
+    const forcePushProfileContext = Boolean(options.forcePushMemory || options.includeProfileContext === true || isChar);
 
     const contextLayerXml = this._formatContextLayerToXml(options.contextLayer, userInput);
     const cacheXml = plan.includeCache !== false ? (options.cacheXml || '') : '';
     let longTermMemoryXml = '';
-    if (plan.includeLtm !== false && forcePushMemory) {
+    if (plan.includeLtm !== false && forcePushLtm) {
       const tierLtmCap = plan.tier === 1 ? 1200 : (plan.tier === 2 ? 1400 : 2000);
       const maxLtmChars = typeof options.maxLtmChars === 'number' ? Math.min(tierLtmCap, options.maxLtmChars) : tierLtmCap;
       longTermMemoryXml = options.longTermMemoryXml !== undefined ? options.longTermMemoryXml : longTermMemory.buildXmlContext(userInput, maxLtmChars);
@@ -352,16 +357,16 @@ export class PromptBook {
       ? `    <constraints>\n${role.constraints.map((c: string) => `      <constraint>${escapeXml(c)}</constraint>`).join('\n')}\n    </constraints>`
       : '';
 
-    // 4.8 Profile persistent episodic/working memory: eager-push for persona chats or explicit push; otherwise Pull-First index
-    const profileContextXml = ((forcePushMemory || options.includeProfileContext === true) && (plan.tier > 0 || isChar) && (options.iteration || 0) === 0)
-      ? profileMemory.buildMicroHeaderXml(roleName, 250)
+    // 4.8 Profile persistent episodic/working memory: query-aware eager-push for persona/chat or explicit push; otherwise Pull-First index
+    const profileContextXml = (forcePushProfileContext && (plan.tier > 0 || isChar) && (options.iteration || 0) === 0)
+      ? profileMemory.buildMicroHeaderXml(roleName, isPersona ? 600 : 250, userInput)
       : '';
 
     let availableKnowledgeXml = '';
     if (!isChar && plan.tier > 0 && (options.iteration || 0) === 0) {
       const domainNames = Array.from(domainLibrary.cache?.keys?.() || []);
       const ltmSections = Object.keys(longTermMemory.getSections ? longTermMemory.getSections() : {});
-      availableKnowledgeXml = `  <available_knowledge domains="${escapeXml(domainNames.join(', '))}" memory_sections="${escapeXml(ltmSections.join(', '))}" pull_tools="skill.getSkillAsync(name), skill.hydrateToolsAsync(names), memory.recallAsync(query, scope), memory.recallDomainGuidanceAsync(query), memory.rememberAsync(entry, section)" />`;
+      availableKnowledgeXml = `  <available_knowledge domains="${escapeXml(domainNames.join(', '))}" memory_sections="${escapeXml(ltmSections.join(', '))}" pull_tools="skill.getSkillAsync(name), skill.hydrateToolsAsync(names), memory.recallAsync(query, scope), memory.recallDomainGuidanceAsync(query), memory.searchHistoryAsync(query), memory.listAsync(), memory.rememberAsync(entry, section)" />`;
     }
 
     // 4.9 Agent self-reflection/chronicle anchor (Zero-Prompt Ingestion: ~20-token ultra-lightweight awareness metadata)

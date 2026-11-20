@@ -203,12 +203,28 @@ export class LongTermMemory {
   }
 
   /**
-   * Search memory entries by keyword
+   * Search memory entries by keyword or multi-term query with relevance ranking
    */
   search(keyword: string): string[] {
-    const kw = keyword.toLowerCase().trim();
+    const kw = (keyword || '').toLowerCase().trim();
     if (!kw) return this.listEntries();
-    return this.listEntries().filter((e) => e.toLowerCase().includes(kw));
+
+    const extracted = this._extractQueryTokens(kw);
+    const tokens = extracted.length > 0 ? extracted : [kw];
+
+    return this.listEntries()
+      .map((entry, idx) => {
+        const lower = entry.toLowerCase();
+        let score = 0;
+        if (lower.includes(kw)) score += 5;
+        for (const tok of tokens) {
+          if (lower.includes(tok)) score += 2;
+        }
+        return { entry, score, idx };
+      })
+      .filter((item) => item.score > 0)
+      .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
+      .map((item) => item.entry);
   }
 
   /**

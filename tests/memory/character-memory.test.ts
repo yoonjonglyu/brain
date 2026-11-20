@@ -32,7 +32,14 @@ async function runTests() {
     output: 'Scene updated.',
   });
   assert.strictEqual(fleetingSlash.memoryToAdd, undefined, 'Slash commands must be filtered out');
-  console.log('  ✅ Fleeting chatter filtered out cleanly.');
+
+  const fleetingKorean = activeMemoryEvaluator.evaluateTurn({
+    profileId: testProfileId,
+    taskPrompt: '안녕 ㅋㅋㅋ',
+    output: '안녕하세요!',
+  });
+  assert.strictEqual(fleetingKorean.memoryToAdd, undefined, 'Korean fleeting chatter must be filtered out');
+  console.log('  ✅ Fleeting chatter (EN + KO) filtered out cleanly.');
 
   // ── 2. Emotional Sentiment & Memory Distillation ────────────────────────────
   console.log('\n▶ 2. Testing Emotional Sentiment & Cognitive Distillation...');
@@ -154,7 +161,25 @@ async function runTests() {
   assert.strictEqual(clampedState.affinity, 100, 'Affinity must be clamped to 100 maximum');
   assert.strictEqual(clampedState.tier?.level, 4, 'Tier must automatically update to level 4');
 
-  console.log('  ✅ End-to-end relational persistence and XML micro-header injection verified.');
+  // Verify automatic durable user fact extraction & query-relevant dynamic recall in micro-header
+  characterMemoryService.processTurn({
+    profileId: testProfileId,
+    taskPrompt: '내 이름은 민수야. 내 생일은 5월 12일이야. 나는 말차라떼를 좋아해',
+    output: '민수 선배! 5월 12일 생일이랑 말차라떼 꼭 기억해둘게요!',
+    isSuccess: true,
+  });
+  const afterFacts = profileMemory.load(testProfileId);
+  assert.strictEqual(afterFacts.userFacts?.userName, '민수', 'Should extract Korean userName');
+  assert.strictEqual(afterFacts.userFacts?.birthday, '5월 12일', 'Should extract Korean birthday');
+  assert.strictEqual(afterFacts.userFacts?.likes, '말차라떼', 'Should extract Korean likes');
+
+  const recalledXml = profileMemory.buildMicroHeaderXml(testProfileId, 600, '말차라떼랑 생일 기억해?');
+  assert.ok(recalledXml.includes('민수'), 'Query-aware micro-header should include userName');
+  assert.ok(recalledXml.includes('말차라떼'), 'Query-aware micro-header should recall query-relevant user fact');
+  assert.ok(recalledXml.includes('5월 12일'), 'Query-aware micro-header should recall birthday fact');
+  assert.ok(recalledXml.length <= 600, 'Expanded micro-header must respect maxChars cap');
+
+  console.log('  ✅ End-to-end relational persistence, userFacts extraction, and query-aware XML micro-header verified.');
 
   console.log('\n========================================================');
   console.log('🎉 ALL CHARACTER ACTIVE MEMORY TESTS PASSED (4/4)!');

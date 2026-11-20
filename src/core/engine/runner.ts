@@ -368,12 +368,19 @@ export class BrainRunner {
       }
 
       const profileId = session?.profile?.profileId || session?.context?.role || 'developer';
+      const isPersona = Boolean(
+        session?.profile?.category === 'persona' ||
+        isPersonaProfile(session?.profile, profileId)
+      );
       const isConversational =
         profileId === 'chat' ||
         Boolean(session?.profile?.isConversational) ||
-        session?.profile?.category === 'persona' ||
-        isPersonaProfile(session?.profile, profileId);
+        isPersona;
       const isGreeting = /^(\uC548\uB155|\uBC18\uAC00\uC6CC|\uD558\uC774|hello|hi|hey|good\s*(morning|afternoon|evening))/i.test(taskPrompt.trim());
+      const isTrivialChatter =
+        isGreeting ||
+        taskPrompt.trim().length < 5 ||
+        /^(?:ok|okay|sure|yes|no|yep|nope|thanks|thx|\uC751|\uC5B4|\uB124|\uC608|\u3147\u3147|\u314B\u314B+|\u314E\u314E+|\uC54C\uACA0\uC5B4|\uACE0\uB9C8\uC6CC|\uC798\uC790)[!?.~\s]*$/i.test(taskPrompt.trim());
       const isSuccess = !result.error && !result.interrupted;
       const isTestSession =
         process.env.NODE_ENV === 'test' ||
@@ -425,8 +432,8 @@ export class BrainRunner {
           interrupted: result.interrupted,
         });
 
-        // Profile Episodic Memory (Core Memory System)
-        if (profileId && !isSafetyRefusalResult) {
+        // Profile Episodic Memory (Core Memory System) — skip trivial chatter & defer compaction so LLM autoCompactAsync actually runs
+        if (profileId && !isSafetyRefusalResult && (!isTrivialChatter || toolCalls.length > 0)) {
           const cleanPrompt = stripXmlAndCdata(taskPrompt).slice(0, 100);
           const cleanAnswer = stripXmlAndCdata(result.output || '').slice(0, 100);
           const episodeSummary = cleanAnswer ? `Q: ${cleanPrompt} ➔ A: ${cleanAnswer}` : cleanPrompt;
@@ -434,19 +441,25 @@ export class BrainRunner {
           profileMemory.recordEpisode(profileId, episodeSummary, {
             outcome: isSuccess ? 'success' : 'failure',
             details: { hasTools: toolCalls.length > 0 },
+            deferCompaction: true,
           });
 
-          if (typeof profileMemory.autoCompactAsync === 'function') {
-            profileMemory.autoCompactAsync(profileId, 15).catch((err: any) => {
-              logger.debug(`[ProfileMemory] Generative autoCompact skipped: ${err.message}`);
-            });
+          const currentRec = profileMemory.load(profileId);
+          if (currentRec.episodes.length > 20) {
+            if (typeof profileMemory.autoCompactAsync === 'function') {
+              profileMemory.autoCompactAsync(profileId, 15).catch((err: any) => {
+                logger.debug(`[ProfileMemory] Generative autoCompact skipped: ${err.message}`);
+              });
+            } else {
+              profileMemory.autoCompact(profileId, 15);
+            }
           }
         }
       }
 
-      // 4. Hermes Self-Memory Nudge (Autonomous Preference & Rule Persistence):
+      // 4. Autonomous Preference & Rule Persistence Nudge (active for operational & chat advisor profiles, excluded for roleplay personas):
       // Automatically persists explicit user rules/preferences if the model responded without calling the memory tool
-      if (session && !isTestSession && !isConversational && isSuccess) {
+      if (session && !isTestSession && !isPersona && isSuccess) {
         const usedMemoryTool = toolCalls.some((tc: any) => tc.tool === 'memory');
         const prefRulePattern = /(?:\uAE30\uC5B5\uD574\s*(?:\uC918|\uB450|\uB77C)|\uAF2D\s*\uAE30\uC5B5\uD574|\uC78A\uC9C0\s*\uB9D0|\uBA54\uBAA8\uD574\s*\uB46C|\uC55E\uC73C\uB85C\uB294?\s+(?:\uD56D\uC0C1|\uC808\uB300)|\uD56D\uC0C1\s+.*(?:\uD574\s*\uC918|\uC9C0\uCF1C\s*\uC918|\uC0AC\uC6A9\uD574\s*\uC918)|\uC808\uB300\s+.*(?:\uD558\uC9C0\s*\uB9C8|\uC4F0\uC9C0\s*\uB9C8|\uC0AC\uC6A9\uD558\uC9C0\s*\uB9C8)|remember\s+(?:that|to)\b|always\s+(?:use|prefer|reply|respond)\b|never\s+(?:use|do)\b)/i;
         if (!usedMemoryTool && prefRulePattern.test(taskPrompt) && taskPrompt.length <= 300) {

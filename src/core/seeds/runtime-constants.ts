@@ -166,6 +166,8 @@ export const READONLY_PULL_TOOLS = new Set([
   'memory.recallAsync',
   'memory.recallDomainGuidanceAsync',
   'memory.searchHistoryAsync',
+  'memory.recallChronicleAsync',
+  'memory.listAsync',
 ]);
 
 export const ALLOWED_SKILL_SCRIPT_EXTS = new Set(['.py', '.js', '.ts', '.sh', '.ps1']);

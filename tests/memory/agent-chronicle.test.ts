@@ -58,6 +58,7 @@ async function runTests() {
 
     assert.ok(anchor.includes('<agent_chronicle'));
     assert.ok(anchor.includes('entries="2"'));
+    assert.ok(anchor.includes('memory.recallChronicleAsync'), 'Anchor must reference exact tool name memory.recallChronicleAsync');
     assert.ok(anchor.length < 200, 'Anchor must be ultra-lightweight (< 200 chars / ~50 tokens)');
     console.log('  ✔ Zero-prompt anchor strictly capped and descriptive');
 
@@ -70,7 +71,10 @@ async function runTests() {
     const queryResults = chronicleManager.recallChronicle('conventions linter');
     assert.ok(queryResults.length >= 1);
     assert.ok(queryResults[0]!.outcome!.includes('Finalized linter rules'));
-    console.log('  ✔ Semantic query search and significance filtering verified');
+
+    const unmatchedResults = chronicleManager.recallChronicle('nonexistent_quantum_banana_999');
+    assert.strictEqual(unmatchedResults.length, 0, 'Unmatched query must return 0 chronicle entries instead of unrelated items');
+    console.log('  ✔ Semantic query search, zero-match filtering, and significance filtering verified');
 
     // --- 4. Testing Memory Agent Tool Integration ---
     console.log('\n--- 4. Testing Memory Agent Tool Integration ---');

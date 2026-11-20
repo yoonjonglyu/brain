@@ -36,10 +36,12 @@ async function testLongTermMemory() {
   assert.strictEqual(ruleCount, 1, 'Duplicate entry should be prevented');
   console.log('  ✔ Appended new memory entry and verified deduplication');
 
-  // 1-3. Relevance-based XML Context Building
+  // 1-3. Relevance-based XML Context Building & Multi-Token Search
   const gitXml = longTermMemory.buildXmlContext('git commit signing rules');
   assert(gitXml.includes('--no-gpg-sign'), 'Git query should prioritize git commit guidelines');
-  console.log('  ✔ Relevance-based context prioritization verified');
+  const multiTokenHits = longTermMemory.search('regression tests TestRule');
+  assert(multiTokenHits.some((h) => h.includes('TestRule')), 'Multi-token non-contiguous search must match LTM entries');
+  console.log('  ✔ Relevance-based context prioritization & multi-token search verified');
 
   // 1-4. Forget / Remove
   const forgetRes = longTermMemory.forget('TestRule');
@@ -71,7 +73,17 @@ async function testPromptInjection() {
 
   const prompt = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'Please modify the code', { session, forcePushMemory: true });
   assert(prompt.user.includes('<long_term_memory>'), 'Explicitly pushed user prompt must include <long_term_memory>');
-  console.log('  ✔ Pull-First index + explicit <long_term_memory> injection verified');
+
+  const personaPrompt = promptBook.compose('character-elena', '', ['agent'], 'Elena, tell me about the magic scroll', {
+    session: { profile: { profileId: 'character-elena' }, context: { role: 'character-elena' } },
+  });
+  assert(!personaPrompt.user.includes('<long_term_memory>'), 'Pure persona character must NOT receive dev project <long_term_memory>');
+
+  const chatPrompt = promptBook.compose('chat', '', ['agent'], 'Hello advisor', {
+    session: { profile: { profileId: 'chat' }, context: { role: 'chat' } },
+  });
+  assert(chatPrompt.user.includes('<long_term_memory>'), 'Personal chat advisor should still receive user preferences <long_term_memory>');
+  console.log('  ✔ Pull-First index, persona LTM isolation, and chat advisor <long_term_memory> verified');
 }
 
 async function testSlashCommands() {

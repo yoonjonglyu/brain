@@ -49,6 +49,8 @@ export class ActiveMemoryEvaluator {
     let memoryCandidate: string | undefined;
 
     const hasNegation = NEGATION_PATTERNS.test(prompt);
+    const factsToAdd = isFleeting ? undefined : this.extractUserFacts(prompt);
+    const hasExtractedFacts = Boolean(factsToAdd && Object.keys(factsToAdd).length > 0);
 
     if (CONCERN_PATTERNS.test(prompt) && !hasNegation) {
       mood = 'concerned';
@@ -67,10 +69,10 @@ export class ActiveMemoryEvaluator {
       affinityDelta = 1;
       memoryCandidate = `Shared a curious conversation exploring ideas: "${this.sanitizeMemorySnippet(prompt)}"`;
     } else {
-      // General conversational / reassuring turn
+      // General conversational / reassuring turn — only distill substantive turns or explicit user facts
       mood = 'pleasant';
       affinityDelta = 1;
-      if (!isFleeting && prompt.length >= 8) {
+      if (!isFleeting && (hasExtractedFacts || prompt.length >= 25)) {
         memoryCandidate = hasNegation
           ? `Shared a warm, reassuring conversation: "${this.sanitizeMemorySnippet(prompt)}"`
           : `Shared daily conversation: "${this.sanitizeMemorySnippet(prompt)}"`;
@@ -81,8 +83,44 @@ export class ActiveMemoryEvaluator {
       affinityDelta,
       mood,
       memoryToAdd: isFleeting ? undefined : memoryCandidate,
+      ...(hasExtractedFacts ? { factsToAdd } : {}),
       reason: isFleeting ? 'Fleeting turn (filtered)' : `Active milestone: ${mood}`,
     };
+  }
+
+  /**
+   * Deterministically extracts durable personal user facts (name, birthday, likes, dislikes) from natural dialogue.
+   */
+  public extractUserFacts(prompt: string): Record<string, string> {
+    const facts: Record<string, string> = {};
+    const clean = prompt.replace(/\s+/g, ' ').trim();
+    if (!clean || clean.length < 4) return facts;
+
+    // 1. Name (Korean & English)
+    const koName = clean.match(/(?:내\s*이름은|제\s*이름은|나를|날)\s*([가-힣A-Za-z0-9_]{2,15})(?:이야|야|이에요|예요|라고\s*불러|이라고\s*불러)/);
+    const enName = clean.match(/\b(?:my name is|call me)\s+([A-Za-z0-9_\-]{2,20})\b/i);
+    if (koName?.[1]) facts.userName = koName[1].trim();
+    else if (enName?.[1]) facts.userName = enName[1].trim();
+
+    // 2. Birthday
+    const koBday = clean.match(/(?:내|제)\s*생일은?\s*([0-9]{1,2}\s*월\s*[0-9]{1,2}\s*일|[0-9]{1,2}[./-][0-9]{1,2})/);
+    const enBday = clean.match(/\bmy birthday is\s+([A-Za-z]+\s+\d{1,2}|\d{1,2}[./-]\d{1,2})\b/i);
+    if (koBday?.[1]) facts.birthday = koBday[1].trim();
+    else if (enBday?.[1]) facts.birthday = enBday[1].trim();
+
+    // 3. Likes / Favorites
+    const koLike = clean.match(/(?:나는|난|저는|전|내가\s*제일)\s+([가-힣A-Za-z0-9\s]{1,24}?)(?:을|를)?\s*(?:제일\s*)?좋아해/);
+    const enLike = clean.match(/\b(?:my favorite\s+\w+\s+is|i really like|i love)\s+([A-Za-z0-9\s\-]{2,30}?)(?:[.!?,]|$)/i);
+    if (koLike?.[1] && !/너|당신|그거|이거/.test(koLike[1])) facts.likes = koLike[1].trim();
+    else if (enLike?.[1] && !/^(you|it|this|that)$/i.test(enLike[1].trim())) facts.likes = enLike[1].trim();
+
+    // 4. Dislikes
+    const koDislike = clean.match(/(?:나는|난|저는|전)\s+([가-힣A-Za-z0-9\s]{1,24}?)(?:을|를)?\s*싫어해/);
+    const enDislike = clean.match(/\bi\s+(?:hate|dislike)\s+([A-Za-z0-9\s\-]{2,30}?)(?:[.!?,]|$)/i);
+    if (koDislike?.[1]) facts.dislikes = koDislike[1].trim();
+    else if (enDislike?.[1]) facts.dislikes = enDislike[1].trim();
+
+    return facts;
   }
 
   /**

@@ -202,9 +202,9 @@ export class ContextRouter {
     const lower = text.toLowerCase();
     const strongHints = [
       '\uD30C\uC77C', '\uD3F4\uB354', '\uCF54\uB4DC', '\uD568\uC218', '\uC2E4\uD589', '\uD14C\uC2A4\uD2B8', '\uC218\uC815', '\uC0DD\uC131', '\uC0AD\uC81C', '\uAC80\uC0C9', '\uCEE4\uBC0B', '\uBE0C\uB79C\uCE58',
-      '\uD0DC\uC2A4\uD06C', '\uD06C\uB860', '\uC608\uC57D', '\uC2A4\uCF00\uC904', '\uC54C\uB9BC', '\uBE44\uC11C', '\uAE30\uC5B5', '\uC2A4\uD0AC', '\uB9C8\uB2E4', '\uB9E4\uC77C',
+      '\uD0DC\uC2A4\uD06C', '\uD06C\uB860', '\uC608\uC57D', '\uC2A4\uCF00\uC904', '\uC54C\uB9BC', '\uBE44\uC11C', '\uAE30\uC5B5', '\uAE30\uC5B5\uD574', '\uC78A\uC9C0\uB9C8', '\uC78A\uC9C0 \uB9D0', '\uBA54\uBAA8\uD574', '\uC55E\uC73C\uB85C\uB294', '\uC2A4\uD0AC', '\uB9C8\uB2E4', '\uB9E4\uC77C',
       'file', 'dir', 'code', 'exec', 'run', 'test', 'patch', 'git', 'search', 'grep',
-      'task', 'cron', 'schedule', 'remind', 'memory', 'remember', 'recall', 'skill'
+      'task', 'cron', 'schedule', 'remind', 'memory', 'remember', 'recall', 'forget', 'skill'
     ];
     return strongHints.some((h) => lower.includes(h));
   }

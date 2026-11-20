@@ -18,9 +18,13 @@ export async function rememberAsync(
     throw new Error('Entry text is required to remember.');
   }
   const cleanEntry = entry.trim();
+  const rawSection = (sectionOrScope || '').trim();
+  const lowerSection = rawSection.toLowerCase();
+  const isDefaultSection = !rawSection || rawSection === 'User Preferences & Guidelines';
+  const isProjectAlias = lowerSection === 'project' || lowerSection === 'global' || lowerSection === 'ltm';
 
-  // Save to profile scope
-  if (profileId || sectionOrScope === 'profile') {
+  // Save to profile scope only when explicitly targeting 'profile' OR when profileId is provided with no custom project section
+  if (lowerSection === 'profile' || (Boolean(profileId) && isDefaultSection)) {
     const targetProfile = profileId || 'developer';
     const episode = profileMemory.recordEpisode(targetProfile, cleanEntry);
     return {
@@ -33,13 +37,16 @@ export async function rememberAsync(
   }
 
   // Save to project-level long-term memory
-  const success = longTermMemory.appendEntry(sectionOrScope, cleanEntry);
+  const resolvedSection = (isDefaultSection || isProjectAlias)
+    ? 'User Preferences & Guidelines'
+    : rawSection;
+  const success = longTermMemory.appendEntry(resolvedSection, cleanEntry);
   return {
     success,
     scope: 'project',
     entry: cleanEntry,
-    section: sectionOrScope,
-    message: `Stored into persistent memory under [${sectionOrScope}].`,
+    section: resolvedSection,
+    message: `Stored into persistent memory under [${resolvedSection}].`,
   };
 }
 
