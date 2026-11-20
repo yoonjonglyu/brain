@@ -263,7 +263,7 @@ export async function main(): Promise<void> {
               minIntervalMs: 1500,
               sendMessage: async (text: string) => {
                 const sent = await activeProvider.sendMessage(text, { chat_id: targetId });
-                return sent?.message_id ?? sent?.id ?? null;
+                return sent?.result?.message_id ?? sent?.message_id ?? sent?.id ?? null;
               },
               updateMessage: async (messageId, text) => {
                 await activeProvider.editMessageText(targetId, messageId, text);
