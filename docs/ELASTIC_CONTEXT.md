@@ -31,7 +31,7 @@ flowchart TD
     Delta --> AutoDecay["도구 결과 시간차 자동 감쇠 (Auto-Decay)<br/>(2턴 이상 지난 도구 출력 1줄 요약 치환)"]
     Delta --> ProfileHeader["프로필 에피소딕 마이크로 헤더 (Micro-Header Capping)<br/>(data/profiles/*.json 요약본을 ~100 토큰 엄격 상한 주입)"]
     ProfileHeader --> SemanticCap["도구 출력 시맨틱 캡 (Semantic Cap)<br/>(출력 최대 2,000자 상한 및 Head-Tail 보존)"]
-    SemanticCap --> SoftBudget["Soft-Budget 거버넌스<br/>(로컬/Gemma 모델 3,500 토큰 상한 강제)"]
+    SemanticCap --> SoftBudget["모델 기반 유동 Soft-Budget 거버넌스<br/>(contextWindow / tpmLimit / capacityClass 비례 자동 산출)"]
     SoftBudget --> LLM["LLM 인퍼런스 호출 (최적 속도 & 0 쿼터 초과)"]
 ```
 

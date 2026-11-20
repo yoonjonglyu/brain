@@ -1,8 +1,8 @@
-# Brain System Architecture Documentation (v2.0.0 Major)
+# Brain System Architecture Documentation (v2.0.3)
 
 > **Language**: [ English | [한국어](./README.ko.md) ]
 
-**Brain** is a modular autonomous agent harness and execution operating system designed to run non-deterministic Large Language Models (LLMs) deterministically and safely in enterprise environments.
+**Brain** is a **local-first Personal AGI (J.A.R.V.I.S.) runtime** — an always-on autonomous intelligence combining persistent memory, multi-persona character/work modes, 24/7 background routines, and safe XML-native tool execution across CLI, Web Cockpit, and Messengers.
 
 ---
 
@@ -30,8 +30,8 @@ The architecture and technical specifications across all subsystems are cataloge
 | **[`SECRETARY.md`](./SECRETARY.md)** | **Autonomous Secretary** | 24/7 background worker, persistent task queue (`tasks.db`), autonomous briefing ledger |
 | **[`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md)** | **Harness² Architecture** | 8 mutable components (c1..c8), PPC (Propose–Probe–Compose), domain library spec |
 | **[`google-harness2.md`](./google-harness2.md)** | **Research Reference** | Google Research Harness² analysis and deep comparison with Brain |
-| **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **Elastic Context Engine** | Intent-based 3-tier context, dynamic skill routing, delta prompts, observation decay |
-| **[`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)** | **Hermes Integration** | Fuzzy indentation code patching (`replaceLinesAsync`), pre/post syntax verification |
+| **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **Elastic Context Engine** | Pull-First catalogs, model-aware dynamic budgets, observation decay & user-input-preserving L1–L4 compaction |
+| **[`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)** | **Precision Code Engine** | Fuzzy indentation code patching (`replaceLinesAsync`), pre/post syntax verification |
 
 ---
 
@@ -49,12 +49,12 @@ The architecture and technical specifications across all subsystems are cataloge
    - Background task queue worker, scheduled cron jobs, and executive briefing ledger.
 6. **Phase 6: Google Research Harness² 2-Stage Recursive Architecture (Completed ✅)**
    - 8 mutable components (c1..c8), Task-Level PPC recursion, and persistent Domain Library memory.
-7. **Phase 7: Google Harness² & Nous Hermes 10-Tool Ecosystem (Completed ✅)**
-   - Atomic tool suite (`file`, `shell`, `editor`, `git`, `web`, `system`, `memory`, `task`, `cron`, `skill`).
-8. **Phase 8: Nous Hermes Code Engine & Self-Correction Feedback (Completed ✅)**
+7. **Phase 7: Unified 11-Tool Atomic Ecosystem (Completed ✅)**
+   - Atomic tool suite (`file`, `shell`, `editor`, `git`, `web`, `system`, `memory`, `task`, `cron`, `skill`, `clarify`).
+8. **Phase 8: Precision Code Engine & Self-Correction Feedback (Completed ✅)**
    - Inline code patcher, line-level replacement, automatic syntax validation, and rich error injection.
-9. **Phase 9: Elastic Context Engine & SLM Optimization (Completed ✅)**
-   - Intent-based 3-tier context, dynamic skill routing, and observation decay under 3,500 token soft budget.
+9. **Phase 9: Elastic Context Engine & Model-Aware Optimization (Completed ✅)**
+   - Intent-based 3-tier context, Pull-First skill/knowledge catalogs, and model-aware dynamic soft budgets.
 10. **Phase 10: Standard Skill Ecosystem & JIT Prompt Assembly (Completed ✅)**
     - Standard `SKILL.md` parser, zero-turn JIT skill detection, and inactive catalog indexing.
 11. **Phase 11: 100% Pure TypeScript Migration (Completed ✅)**
@@ -64,4 +64,6 @@ The architecture and technical specifications across all subsystems are cataloge
 13. **Phase 13: SSOT Hardcoding Cleanup & Multi-Language Support (Completed ✅)**
     - Declarative `config/models.json` presets, dynamic safety fallback mesh, SSOT versions, and complete i18n localization engine.
 14. **Phase 14: Multi-Gateway, Setup Wizard & Demand Expansion Modules (Completed ✅)**
-    - Telegram, Slack (Socket Mode), and Discord (Gateway WS v10) with per-channel/thread session isolation, Hermes-style `brain gateway setup` wizard, CostLedger (`budget.db`) + `/budget`, native Anthropic `/v1/messages`, Ollama auto-detection, Checkpoint Diff (`/rewind diff`), Sender RBAC + `audit.db`, zero-dependency MCP Client (`/mcp`), and HMAC Inbound Webhooks + `/recipe` (44 hermetic test suites).
+    - Telegram, Slack (Socket Mode), and Discord (Gateway WS v10) with per-channel/thread session isolation, interactive `brain gateway setup` wizard, CostLedger (`budget.db`) + `/budget`, native Anthropic `/v1/messages`, Ollama auto-detection, Checkpoint Diff (`/rewind diff`), Sender RBAC + `audit.db`, zero-dependency MCP Client (`/mcp`), and HMAC Inbound Webhooks + `/recipe`.
+15. **Phase 15: Personal AGI (J.A.R.V.I.S.) Runtime, Smart HITL, Character Studio & Architectural Invariants (v2.0.2–2.0.3, Completed ✅)**
+    - Uncompressed immutable `<system>` guardrails, user-input-preserving L4 compaction, model-aware dynamic budgets, Smart HITL (`manual`/`auto`/`turbo` + `/yolo` + 4-choice scopes + unbypassable Hardline Blocklist SSOT), Character & Profile Studio (AI Character Forge `/profile forge` + SillyTavern/RisuAI Character Card v2 import/export), live gateway progress streaming, and 5 real-config architectural invariant tests (**48 hermetic test suites**).

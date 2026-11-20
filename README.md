@@ -259,28 +259,28 @@ brain/
 │   └── sessions/           # State sessions & sliding window turn history
 ├── docs/                   # Detailed Technical Subsystem Specifications
 ├── scripts/                # Verification runners, installers & systemd units
-│   ├── run_all_tests.ts    # 44 hermetic test suites orchestrator
+│   ├── run_all_tests.ts    # 48 hermetic test suites orchestrator
 │   └── brain-gateway.service # Linux systemd background service unit
-├── skills/                 # Antigravity/Claude standard SKILL.md packages (14 skills)
+├── skills/                 # Pull-First standard SKILL.md packages (14 skills)
 ├── src/                    # Pure TypeScript Source Tree (Zero non-code artifacts)
 │   ├── agent-tools/        # 11 Built-in Atomic Tool Modules with Co-located Schemas
 │   ├── cli/                # Interactive TTY REPL, env-wizard & gateway-wizard
-│   ├── commands/           # Modular Domain Command Handlers (/budget, /mcp, /recipe, etc.)
+│   ├── commands/           # Modular Domain Command Handlers (/profile, /approve, /yolo, /budget, /mcp, /recipe, etc.)
 │   ├── core/               # Core Subsystems (budget, checkpoints, context, engine, memory, middleware, sandbox, skills)
 │   ├── gateway/            # Multi-channel ingress gateway (Telegram, Slack, Discord, media, progress)
-│   ├── guards/             # RBAC, Interceptors, Path Guard, Shell Guard & Zod Schemas
+│   ├── guards/             # RBAC, Hardline Blocklist, Approval Grants, Interceptors, Path/Shell Guard & Zod Schemas
 │   ├── harness/            # 1-turn control loop & self-correction retry mesh
 │   ├── infra/              # Centralized PATHS, bootstrap, i18n, audit-logger, version SSOT & logger
 │   ├── kernel/             # ServiceContainer (TOKENS), EventBus, Generic Registry
 │   ├── models/             # Multi-vendor LLM adapters (Google, OpenAI, NVIDIA, Anthropic), CircuitBreaker, TpmPacer
-│   ├── modules/            # Domain Modules (character, chronicle, recipes, tasks, webhooks)
+│   ├── modules/            # Domain Modules (character + Character Forge, chronicle, recipes, tasks, webhooks)
 │   ├── plugins/            # Dynamic PluginLoader, Manifest Validators & Native MCP Client (mcp/)
-│   ├── prompts/            # JIT PromptBook & XML context assembly
+│   ├── prompts/            # Pull-First PromptBook & immutable <system> XML assembly
 │   ├── protocol/           # XML builder, parser & response validators
-│   └── server/             # HTTP REST API, Webhooks, SSE streaming & Web Dashboard SPA
+│   └── server/             # HTTP REST API, Webhooks, SSE streaming & Web Cockpit SPA
 │       ├── agent-backend/  # Multi-tenant Auth, Async Job Queue, Telemetry & WebSocket Gateway
-│       └── web/            # Dark-glassmorphic Single Page Application
-├── tests/                  # Dedicated Hermetic Verification Suites (44 test suites)
+│       └── web/            # Dark-glassmorphic Single Page Application (Character Studio, HITL Modal, Tasks)
+├── tests/                  # Dedicated Hermetic Verification Suites (48 test suites incl. invariants)
 ├── types/                  # Root Global TypeScript Type Definitions (.d.ts)
 ├── Dockerfile              # Multi-stage lightweight container build
 ├── docker-compose.yml      # Multi-service composition (Web + Gateway)
@@ -306,7 +306,7 @@ brain/
 | | `/pwd` | — | Print current workspace directory |
 | | `/workspace` | `[path]` | Inspect or switch workspace root |
 | | `/status` | — | Inspect session context, active profile, and token budget |
-| | `/profile` | `[id]` (alias `/switch`) | Switch agent profile (`developer`, `architect`, `reviewer`, etc.) |
+| | `/profile` | `[list \| show \| create \| forge \| clone \| export \| delete \| <id>]` | Switch profiles, forge AI characters, or manage custom personas (alias `/switch`) |
 | | `/plan` | `[on \| off \| info]` | Toggle autonomous multi-step planning mode |
 | **Models & Config** | `/model` | `[list \| use \| add \| remove \| default \| info]` | Inspect, switch, or dynamically register LLM models |
 | | `/preset` | `[id \| index]` | Apply pre-configured model routing presets (`planner`, `fast`, `pro`) |
@@ -318,8 +318,9 @@ brain/
 | | `/briefing` | `[limit]` | Review the latest executive task briefing ledger |
 | | `/cron` | `[list \| pause \| resume \| delete]` | Manage recurring scheduled background jobs |
 | | `/goal` | `<objective>` (alias `/project`) | Decompose a high-level goal into actionable milestones |
-| | `/approve` | `[id]` | Authorize a Tier 4 high-risk operation |
-| | `/reject` | `[id]` | Reject a high-risk operation and resume loop |
+| | `/approve` | `[once \| session \| always \| mode <manual\|auto\|turbo> \| list \| revoke \| clear]` | Authorize Tier 4 operations, manage grants & switch HITL policy mode |
+| | `/reject` | `[reason]` | Reject a high-risk operation and resume loop |
+| | `/yolo` | `[on \| off]` (alias `/turbo`) | Toggle Turbo auto-approval mode (Hardline Blocklist always enforced) |
 | **Memory & Knowledge** | `/memory` | `[list]` (alias `/memories`) | Inspect persistent long-term memories |
 | | `/remember` | `<text>` | Store permanent project constraint or user preference |
 | | `/forget` | `<id>` | Delete a stored memory record |
@@ -338,8 +339,9 @@ brain/
 
 Brain includes a built-in dark-glassmorphic Web Dashboard served at `http://localhost:3199`:
 
-- **Real-Time Streaming**: Live token-by-token response rendering via Server-Sent Events (SSE).
-- **Interactive HITL Approval**: When a Tier 4 high-risk tool call is requested, the session freezes and prompts the user with an interactive modal to approve or reject.
+- **Real-Time Streaming & Queued Dispatch**: Live token-by-token response rendering via SSE with client-side message queueing to prevent overlapping turns.
+- **Character & Profile Studio (`➕`)**: Create work modes or rich character personas with **1-line AI Character Forge**, full persona editor (greeting, scenario, examples, tone, temperature, memory turns), and **Character Card v2 (SillyTavern/RisuAI) JSON Import/Export**.
+- **Interactive 4-Choice HITL Approval**: When a Tier 4 high-risk tool call is requested, the session freezes and prompts with **Reject / Allow Once / Allow Session / Always Allow**, plus a `Manual / Auto / Turbo` policy selector.
 - **REST API Endpoints**:
   - `GET /v1/health`: System health, active model, and registered profiles.
   - `GET /v1/models`: List registered models and fallback chains.
@@ -351,7 +353,9 @@ Brain includes a built-in dark-glassmorphic Web Dashboard served at `http://loca
   - `GET /v1/env`: Retrieve `.env` file path, masked variables by category, and `needsOnboarding` status.
   - `POST /v1/env`: Save single or batch `.env` variables with instant runtime & model hot-reload.
   - `DELETE /v1/env/:key`: Remove an environment variable from `.env` and runtime.
-  - `GET /v1/profiles`: List available agent profiles and active default.
+  - `GET /v1/profiles`, `POST /v1/profiles`, `GET /v1/profiles/:id`, `DELETE /v1/profiles/:id`: Full custom profile & persona CRUD.
+  - `POST /v1/profiles/generate` & `POST /v1/profiles/import`: AI Character Forge & Character Card v2 JSON import.
+  - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL grants & approval mode management.
   - `GET /v1/skills`: Inspect the 10-tool skillbook catalog and parameter schemas.
   - `POST /v1/sessions/:id/chat`: Execute turn or slash command programmatically.
   - `POST /v1/sessions/:id/chat/stream`: Stream live turn execution via Server-Sent Events (SSE).
@@ -419,7 +423,7 @@ The i18n engine dynamically injects language directives into prompt assemblies t
 
 ## 🧪 Testing & Quality Assurance
 
-Brain maintains a 100% test pass rate across all **44 hermetic test suites** with strict sandbox isolation:
+Brain maintains a 100% test pass rate across all **48 hermetic test suites** (including real-config architectural invariants in `tests/core/invariants.test.ts`) with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)
@@ -431,7 +435,7 @@ pnpm run build
 # 3. Environment & provider diagnostics
 pnpm run doctor
 
-# 4. All 44 hermetic integration suites (100% sandbox isolation)
+# 4. All 48 hermetic integration suites (100% sandbox isolation)
 pnpm run test:all
 ```
 

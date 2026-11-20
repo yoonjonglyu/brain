@@ -202,9 +202,10 @@ flowchart TD
   - OS 민감 디렉터리(`/etc`, `/var`, `C:\Windows`, `.ssh`, `.gnupg`, `.git/credentials` 등) 접근 원천 차단.
   - 널바이트 인젝션 방어, Windows/POSIX 경로 정규화 및 심볼릭 링크 탈출(`fs.realpathSync`) 검사.
 * **`src/guards/hitl.ts` & `src/guards/approval-grants.ts` (`HitlBroker` & `ApprovalGrantManager`)**:
-  - 4단계 리스크 티어링(Tier 1 Safe Read ~ Tier 4 Destructive Action) 및 스마트 승인 그랜트 관리.
-  - 사용자 1회 승인(`/approve` 또는 메신저 버튼) 시 세션·영속 그랜트(`approval_grants.json`)를 학습하여 동일/안전 패턴 반복 승인 피로도를 제거하고, `/approve always` 시 도구 단위 상시 허용 지원.
-  - 무인 스케줄 크론잡 및 백그라운드 비서 태스크(`unattended`/`unattendedCron`)는 대화형 HITL 동결을 우회하되 `PathGuard`·`OutputInterceptor` 가드레일은 동일하게 강제.
+  - 4단계 리스크 티어링(Tier 1 Safe Read ~ Tier 4 Destructive Action), `manual` / `auto` / `turbo`(`/yolo`) 승인 모드, `[once | session | always | reject]` 4선택지 승인 범위 지원.
+  - 치명적 명령(`rm -rf /`, `curl | bash`, `shutdown` 등)에 대한 **절대 우회 불가 Hardline Blocklist**를 `response-dispatcher`, `shell` 도구, `script-runner` 전 경로에 SSOT로 적용.
+  - 사용자 승인 시 세션·영속 그랜트(`approval_grants.json`)를 학습해 안전/파이프 명령 반복 승인 피로도를 제거하고, `/approve list|revoke|clear` 및 `/v1/approvals/*` API로 관리.
+  - 무인 스케줄 크론잡 및 백그라운드 비서 태스크(`unattended`/`unattendedCron`)는 대화형 HITL 동결을 우회하되 Hardline Blocklist·`PathGuard`·`OutputInterceptor`는 동일하게 강제.
 
 ---
 
@@ -398,16 +399,16 @@ flowchart TD
   - **Plane 2 (Pull-First 카탈로그 & 동적 하이드레이션)**: 초기 턴에는 `<available_skills_catalog>`·`<available_knowledge>` 경량 인덱스만 노출하고, LLM이 필요 시 `READONLY_PULL_TOOLS`(`skill.getSkillAsync`, `skill.hydrateToolsAsync`, `memory.recallAsync` 등)로 직접 하이드레이션하여 턴당 토큰 소모 절감.
   - **Plane 3 & 4 (5-Slot 거버넌스 & Soft-Budget)**: `SlotInspector` 기반 5개 슬롯 할당 및 4단계 점진적 컴팩션(`compactor.ts`).
 * **의도 기반 3단계 컨텍스트 티어링**:
-  - **Tier 0 (Micro, ~600 토큰)**: 인사, 단순 질의 시 시스템 프롬프트를 극도로 절삭하여 초고속 저비용 응답 생성.
-  - **Tier 1 (Focused, ~2,000 토큰)**: 특정 단일 파일 읽기/수정 시 필요한 도구만 선택 주입.
-  - **Tier 2 (Agentic, 3,500+ 토큰)**: 다단계 기획, 복합 프로젝트 자율 개발 시 전체 역량 활성화.
-* **Soft-Budget 토큰 거버넌스 (`softTokenBudget = 3,500`)**:
-  - 로컬/경량 모델의 추론 성능 붕괴를 방지하기 위해 실효 턴 토큰 소비량을 3,500 토큰 이내로 관리.
-* **4단계 점진적 컴팩션 엔진 (`src/core/context/budget/compactor.ts`)**:
-  - **L1 (Delta Offloading)**: 반복 루프에서 이전 턴의 중복 불변 정보 제거.
-  - **L2 (Micro-Summarization)**: 오래된 대화 턴을 1-2문장의 핵심 상태로 슬라이딩 축약 (`runWithAbortTimeout` 적용).
-  - **L3 (Observation Decay)**: 과거 도구 실행 결과를 헤드-테일 절삭 및 요약본으로 점진적 감쇠.
-  - **L4 (Emergency Compaction)**: 토큰 임계 초과 시 비상 컨텍스트 정리 및 필수 앵커만 보존.
+  - **Tier 0 (Micro)**: 인사, 단순 질의 시 도구 스키마를 비워 초고속 저비용 응답 생성 (`<system>` 가드레일 원문은 항상 유지).
+  - **Tier 1 (Focused)**: 특정 파일 읽기/수정 시 필요한 도구만 선택 주입.
+  - **Tier 2 (Agentic)**: 다단계 기획, 복합 프로젝트 자율 개발 시 전체 역량 활성화.
+* **모델 기반 유동 Soft-Budget 거버넌스 (`SlotInspector.resolveSoftBudget`)**:
+  - 고정 3,500 토큰 대신 각 모델의 실제 `contextWindow`·`tpmLimit`·`capacityClass`에서 동적으로 예산을 산출 (예: `gemma-4-26b` 16K TPM → `7,200` 토큰, Flagship 262K 모델 → 최대 `32,000` 토큰).
+* **모델 용량 연동 4단계 점진적 컴팩션 엔진 (`src/core/context/budget/compactor.ts`)**:
+  - **L1 (Delta Offloading)**: 모델 용량에 따른 임계 길이(`300 / 700 / 1400`) 초과 과거 도구 결과를 해시 참조로 오프로딩.
+  - **L2 (Micro-Summarization)**: 모델 용량별 보존 턴(`3 / 4 / 6`)을 제외한 오래된 턴을 핵심 요약으로 축약 (`runWithAbortTimeout` 적용).
+  - **L3 (Cache Eviction & Dynamic LTM Cap)**: 지식 캐시 LRU 정리 및 `targetBudget` 비례 LTM 상한 적용.
+  - **L4 (Emergency Compaction)**: 토큰 임계 초과 시 비대한 출력과 오래된 턴만 정리하되, **최근 사용자 `<user>` 입력 원문(`1~2턴`)은 절대 삭제하지 않고 보존**.
 
 ---
 
@@ -701,7 +702,7 @@ Brain은 어떤 OS(Linux/macOS/Windows), 컨테이너(Docker), 또는 개인 서
 ### 8.1 핵심 배포 아키텍처 원칙 (Portability Principles)
 1. **패키지 루트와 사용자 홈 격리 (`PACKAGE_ROOT` vs `USER_HOME`)**:
    - 패키지 바이너리가 전역 npm 디렉터리(`/usr/local/lib/node_modules/brain`)나 읽기 전용 컨테이너 레이어에 설치되어도, 모든 가변 데이터(세션, 장기기억 SQLite DB, 태스크 큐, 환경설정, 로그)는 사용자 홈 디렉터리(`~/.brain` 또는 `%USERPROFILE%\.brain`)에 안전하게 저장됩니다.
-   - 단, 개발 저장소 자체에서 소스 코드를 실행할 때는 기존과 동일하게 `./data`를 우선 사용하여 기존 개발 환경 및 32개 격리 테스트 스위트와의 100% 호환성을 보장합니다.
+   - 단, 개발 저장소 자체에서 소스 코드를 실행할 때는 기존과 동일하게 `./data`를 우선 사용하여 기존 개발 환경 및 48개 헤르메틱 격리 테스트 스위트와의 100% 호환성을 보장합니다.
 2. **최초 실행 시 자동 온보딩 부트스트랩 (`ensureBrainHomeInitialized`)**:
    - `brain` 명령어가 처음 실행될 때 `~/.brain/` 트리가 없으면 필요한 디렉터리(`config/`, `profiles/`, `skills/`, `data/`, `sessions/`, `tasks/`, `logs/`)를 자동 생성하고 기본 정책(`harness-policy.json`), 모델 프로필, `.env` 템플릿을 복사합니다.
 3. **듀얼 런타임 엔트리포인트 (`bin/brain.js` & `dist/`)**:

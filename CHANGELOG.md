@@ -7,7 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [2.0.1] - 2026-11-16 (Multi-Gateway, Hermes Setup Wizard, MCP Client, CostLedger, RBAC & Webhooks)
+## [2.0.3] - 2026-11-20 (Personal AGI / J.A.R.V.I.S. Rebranding, Character Studio, Smart HITL & Invariants)
+
+### Added
+- **Character & Profile Studio (`src/modules/character/character-forge.ts`, `src/core/skills/orchestrator.ts`)**:
+  - Added full user profile CRUD (`saveProfile`, `cloneProfile`, `deleteProfile`) persisting to `~/.brain/profiles/<id>.json` with built-in protection and test sandbox isolation.
+  - Added **AI Character Forge** (`/profile forge <concept>` & `POST /v1/profiles/generate`) to expand a 1-line concept into a complete character persona (instruction, setting, scenario, greeting, dialogue examples, constraints, tone, temperature).
+  - Added **Character Card v2 Import/Export** (`POST /v1/profiles/import`, `GET /v1/profiles/:id`, `/profile export <id>`) compatible with Brain native JSON and SillyTavern/RisuAI `chara_card_v2` JSON.
+  - Added Web Cockpit **Character & Profile Studio Modal** (`➕` button) with AI Auto-Fill, JSON import/export, full persona editing, and instant greeting launch.
+- **Smart HITL Policy Modes, 4-Choice Scopes & Hardline Blocklist (`src/guards/approval-grants.ts`, `src/commands/approval.ts`)**:
+  - Added `manual` / `auto` / `turbo` (`/yolo`) approval modes (`POST /v1/approvals/mode`, `/approve mode`, Web UI selector).
+  - Added explicit 4-choice approval scopes (`once` / `session` / `always` / `reject`) across CLI, REST API, and Web HITL modal.
+  - Added unbypassable **Hardline Security Blocklist** enforced as SSOT across `response-dispatcher`, `shell` tool, and `script-runner` (cannot be overridden even in `turbo` mode or unattended cron).
+- **5 Architectural Invariants Test Suite (`tests/core/invariants.test.ts`)**:
+  - Automated verification against real `config/models.json` (all 33 models), `config/profiles/*.json`, and `config/guards/*.md`, bringing total verification coverage to **48 hermetic test suites**.
+
+### Changed & Fixed
+- **Personal AGI (J.A.R.V.I.S.) Rebranding**: Unified `README.md`, `README.ko.md`, `BRAIN.md`, `package.json`, CLI banner (`src/cli/ui.ts`), and Web Cockpit (`index.html`, `i18n.js`) around Brain's Personal AGI identity.
+- **Uncompressed Immutable `<system>` Guardrails (`src/guards/index.ts`, `src/harness/index.ts`)**: Removed `compactMode` guardrail stripping so `agent.md` and `coding.md` are always preserved verbatim and merged with `profile.guards`.
+- **Model-Aware Dynamic Compaction & User Input Preservation (`src/core/context/budget/`)**: Scaled soft budget and L1–L4 compaction thresholds from real model `contextWindow`/`tpmLimit`/`capacityClass`, and updated Level 4 emergency compaction to preserve recent `<user>` inputs verbatim.
+- **HITL History & Concurrency Integrity (`src/core/engine/runner.ts`)**: Prevented interim HITL pause prompts and approval feedback from polluting `session.history`, and added re-entrant `AsyncLocalStorage` per-session execution locking.
+- **Gateway Live Progress & Security Hardening (`src/gateway.ts`, `src/agent-tools/system/index.ts`, `src/server/web/app.js`)**: Wired `GatewayProgressStreamer` into live gateway turns (with Telegram `result.message_id` support), replaced `execSync` screenshot string interpolation with `execFileSync`, added Web chat client queue, and split `/approve`·`/yolo` into `src/commands/approval.ts`.
+
+---
+
+## [2.0.2] - 2026-11-19 (Pull-First Context, Smart Approval Grants & SQLite WAL Hygiene)
+
+### Added & Improved
+- **Pull-First Skill & Knowledge Architecture**: Default operational turns expose compact `<available_skills_catalog>` and `<available_knowledge>` indices; models hydrate full payloads on demand via `skill.getSkillAsync`, `skill.hydrateToolsAsync`, and `memory.recallAsync`.
+- **Approval Grants Management**: Added persistent `approval_grants.json`, `/approve list|revoke|clear`, and `/v1/approvals/grants` REST API + Web UI management panel.
+- **Reliability & Storage Hygiene**: Unified `AbortSignal` timeouts across LLM calls, hardened `PlanCoordinator` CDATA/rework handling, extracted `src/modules/tasks/task-executor.ts`, and added SQLite `wal_autocheckpoint = 200` + close-time `TRUNCATE`.
+
+---
+
+## [2.0.1] - 2026-11-16 (Multi-Gateway, Setup Wizard, MCP Client, CostLedger, RBAC & Webhooks)
 
 ### Added
 - **Multi-Gateway Support & Per-Channel/Thread Session Isolation (`src/gateway/providers/`)**:

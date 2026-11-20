@@ -1,8 +1,8 @@
-# Brain 시스템 아키텍처 문서 인덱스 (v2.0.0 메이저)
+# Brain 시스템 아키텍처 문서 인덱스 (v2.0.3)
 
 > **언어**: [ [English](./README.md) | 한국어 ]
 
-**Brain**은 비결정적 대형 언어 모델(LLM)을 엔터프라이즈 환경에서 결정론적이고 안전하게 구동하기 위한 **모듈러 에이전틱 하네스 및 실행 OS 시스템**입니다.
+**Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며 장기 기억·멀티 페르소나·24/7 자율 비서·안전한 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 런타임**입니다.
 
 ---
 
@@ -30,8 +30,8 @@
 | **[`SECRETARY.md`](./SECRETARY.md)** | **24/7 자율 비서** | 24/7 상시 백그라운드 워커, 우선순위 태스크 큐(`tasks.db`), 자율 브리핑 원장 |
 | **[`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md)** | **Harness² 아키텍처** | 8대 컴포넌트(c1..c8), PPC(Propose-Probe-Compose), Domain Library 구현 명세 |
 | **[`google-harness2.md`](./google-harness2.md)** | **연구 레퍼런스** | Google Research Harness²(재귀적 에이전트 하네싱) 심층 분석 및 Brain 비교 |
-| **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **엘라스틱 컨텍스트 엔진** | 의도 기반 3단계 티어링, 동적 스킬 라우팅, 델타 프롬프트, 도구 결과 감쇠, Soft-Budget 최적화 |
-| **[`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)** | **Hermes 코드 엔진 통합** | 퍼지 들여쓰기 앵커링 치환, 라인 단위 고속 패처(`replaceLinesAsync`), 구문 사후 검증 |
+| **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **엘라스틱 컨텍스트 엔진** | Pull-First 카탈로그, 모델 기반 유동 예산, 관찰 자동 감쇠 및 사용자 입력 보존형 L1~L4 컴팩션 |
+| **[`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)** | **정밀 코드 패칭 엔진** | 퍼지 들여쓰기 앵커링 치환, 라인 단위 고속 패처(`replaceLinesAsync`), 구문 사후 검증 |
 
 ---
 
@@ -49,12 +49,12 @@
    - 24시간 백그라운드 태스크 워커, 크론 스케줄러, 브리핑 원장.
 6. **Phase 6: Google Research Harness² 2단계 재귀 아키텍처 완결 (Completed ✅)**
    - 8대 수정 가능 컴포넌트(c1..c8), Task-Level PPC 재귀, 영속적 도메인 라이브러리(`domain_library.db`).
-7. **Phase 7: Google Harness² & Nous Hermes 기반 10대 도구 생태계 구축 (Completed ✅)**
-   - 아토믹 도구군 (`file`, `shell`, `editor`, `git`, `web`, `system`, `memory`, `task`, `cron`, `skill`).
-8. **Phase 8: Nous Hermes 에이전트 아키텍처 전면 흡수 & 자가 수정 피드백 루프 (Completed ✅)**
+7. **Phase 7: 통합 11대 아토믹 도구 생태계 구축 (Completed ✅)**
+   - 아토믹 도구군 (`file`, `shell`, `editor`, `git`, `web`, `system`, `memory`, `task`, `cron`, `skill`, `clarify`).
+8. **Phase 8: 정밀 코드 패칭 엔진 & 자가 수정 피드백 루프 (Completed ✅)**
    - 인라인 정밀 에디터, 라인 단위 패처, 자동 구문 사후 검증, Rich Error 피드백 루프.
-9. **Phase 9: Elastic Context Engine & 로컬/경량 모델 최적화 (Completed ✅)**
-   - 의도 기반 3단계 컨텍스트 티어링, JIT 스킬 라우팅, 관측 결과 자동 감쇠, 3,500 토큰 소프트 버짓 거버넌스.
+9. **Phase 9: Elastic Context Engine & 모델 기반 컨텍스트 최적화 (Completed ✅)**
+   - 의도 기반 3단계 컨텍스트 티어링, Pull-First 스킬/지식 카탈로그, 모델 스펙 기반 동적 예산 거버넌스.
 10. **Phase 10: 표준 스킬 생태계 & JIT 프롬프트 어셈블리 (Completed ✅)**
     - 표준 `SKILL.md` 파서, 자연어 기반 Zero-Turn JIT 스킬 감지 및 프롬프트 주입.
 11. **Phase 11: 순수 100% TypeScript 전면 마이그레이션 (Completed ✅)**
@@ -64,5 +64,7 @@
 13. **Phase 13: SSOT 하드코딩 정리 및 다국어 지원 체계 구축 (Completed ✅)**
     - `config/models.json` 선언적 프리셋, 동적 Safety Fallback 체인, 단일 진실 공급원(`version.ts`), 다국어 i18n 엔진.
 14. **Phase 14: 멀티 게이트웨이 · 설정 마법사 · 실무 수요 확장 모듈 (Completed ✅)**
-    - Telegram · Slack(Socket Mode) · Discord(Gateway WS v10) 채널/스레드 세션 격리, Hermes 스타일 `brain gateway setup` 마법사, `CostLedger`(`budget.db`) + `/budget`, Anthropic 네이티브 `/v1/messages` + Ollama 자동 탐지, 체크포인트 Diff(`/rewind diff`), 발신자 RBAC + `audit.db`, 무의존성 MCP Client(`/mcp`), HMAC 인바운드 웹훅 + `/recipe` (44개 헤르메틱 테스트 스위트).
+    - Telegram · Slack(Socket Mode) · Discord(Gateway WS v10) 채널/스레드 세션 격리, 대화형 `brain gateway setup` 마법사, `CostLedger`(`budget.db`) + `/budget`, Anthropic 네이티브 `/v1/messages` + Ollama 자동 탐지, 체크포인트 Diff(`/rewind diff`), 발신자 RBAC + `audit.db`, 무의존성 MCP Client(`/mcp`), HMAC 인바운드 웹훅 + `/recipe`.
+15. **Phase 15: 퍼스널 AGI (J.A.R.V.I.S.) 런타임 · 스마트 HITL · 캐릭터 스튜디오 · 불변 원칙 검증 (v2.0.2–2.0.3, Completed ✅)**
+    - 무압축 불변 `<system>` 가드레일, 사용자 입력 보존 L4 컴팩션, 모델 기반 유동 예산/컴팩션, 스마트 HITL(`manual`/`auto`/`turbo` + `/yolo` + 4선택지 승인 범위 + Hardline Blocklist SSOT), Character & Profile Studio(AI 한 줄 캐릭터 생성 `/profile forge` + SillyTavern/RisuAI Character Card v2 가져오기/내보내기), 게이트웨이 실시간 진행률 스트리밍, 5대 불변 원칙 자동 검증 (**48개 헤르메틱 테스트 스위트**).
 

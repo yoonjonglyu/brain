@@ -20,7 +20,7 @@ Google Research의 **Harness² Multi-Agent Architecture** 개념을 흡수하여
 - **태스크 상태 전이**:
   `pending` ➔ `running` ➔ `completed` / `failed` / `cancelled`
 
-### 2.2 Hermes 호환 크론잡 스케줄러 (`src/core/tasks/cron-scheduler.ts`)
+### 2.2 영속 크론잡 스케줄러 (`src/modules/tasks/cron-scheduler.ts`)
 - 표준 Cron 표현식 기반 주기적 태스크 실행 및 태스크 큐 자동 연동.
 - 시스템 절전 모드 복귀 시 누락된 작업을 자동 복구하는 Catch-up 메커니즘(`rescheduleMissedCrons`) 탑재.
 - 작업 반복 실패 시 스케줄 폭주를 차단하는 서킷 브레이커 및 수동 Pause/Resume 제어 지원.

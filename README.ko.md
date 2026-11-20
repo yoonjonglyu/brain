@@ -259,7 +259,7 @@ brain/
 │   └── sessions/           # 세션 상태 및 턴 히스토리
 ├── docs/                   # 상세 기술 서브시스템 명세서
 ├── scripts/                # 검증 스크립트, 설치기 및 systemd 유닛
-│   ├── run_all_tests.ts    # 44개 헤르메틱 격리 테스트 통합 실행기
+│   ├── run_all_tests.ts    # 48개 헤르메틱 격리 테스트 통합 실행기
 │   └── brain-gateway.service # Linux systemd 백그라운드 서비스 유닛
 ├── skills/                 # Antigravity/Claude 표준 SKILL.md 패키지 (14종)
 ├── src/                    # 순수 TypeScript 소스 트리 (비코드 자산 배제)
@@ -280,7 +280,7 @@ brain/
 │   └── server/             # HTTP REST API, 웹훅, SSE 스트리밍 & 웹 대시보드 SPA
 │       ├── agent-backend/  # 멀티테넌트 인증, 비동기 잡 큐, 웹소켓 게이트웨이
 │       └── web/            # 다크-글래스모피즘 싱글 페이지 애플리케이션
-├── tests/                  # 전용 헤르메틱 격리 검증 슈트 (44개 테스트 슈트)
+├── tests/                  # 전용 헤르메틱 격리 검증 슈트 (48개 테스트 슈트, 불변 원칙 포함)
 ├── types/                  # 루트 글로벌 TypeScript 타입 정의 (.d.ts)
 ├── Dockerfile              # 경량 멀티 스테이지 컨테이너 빌드
 ├── docker-compose.yml      # 멀티 서비스 합성 (Web + Gateway)
@@ -308,7 +308,7 @@ brain/
 | | `/pwd` | — | 현재 작업 공간 절대 경로 출력 |
 | | `/workspace` | `[경로]` | 작업 공간 루트 확인 또는 전환 |
 | | `/status` | — | 세션 컨텍스트, 활성 프로파일 및 토큰 예산 점검 |
-| | `/profile` | `[아이디]` | 에이전트 프로파일 전환 (`developer`, `architect` 등) |
+| | `/profile` | `[list \| show \| create \| forge \| clone \| export \| delete \| <id>]` | 프로파일 전환, AI 캐릭터 생성(`/profile forge`) 및 커스텀 페르소나 관리 |
 | | `/plan` | `[on \| off \| info]` | 자율 다단계 플래닝 모드 토글 |
 | **모델 & 설정** | `/model` | `[list \| use \| add \| remove \| default \| info]` | LLM 모델 확인, 전환 및 동적 신규 등록 |
 | | `/preset` | `[아이디 \| 번호]` | 사전 구성된 라우팅 프리셋 적용 (`planner`, `fast`, `pro`) |
@@ -320,8 +320,9 @@ brain/
 | | `/briefing` | `[개수]` | 최신 경영/업무 브리핑 원장 확인 |
 | | `/cron` | `[list \| pause \| resume \| delete]` | 주기적 예약 크론 작업 관리 |
 | | `/goal` | `<목표>` | 고수준 목표를 마일스톤 단위로 분해 |
-| | `/approve` | `[아이디]` | Tier 4 고위험 작업 실행 승인 |
-| | `/reject` | `[아이디]` | 고위험 작업 거절 및 루프 재개 |
+| | `/approve` | `[once \| session \| always \| mode <manual\|auto\|turbo> \| list \| revoke \| clear]` | Tier 4 승인 범위 지정, 그랜트 관리 및 승인 정책 모드 전환 |
+| | `/reject` | `[사유]` | 고위험 작업 거절 및 루프 재개 |
+| | `/yolo` | `[on \| off]` (별칭 `/turbo`) | Turbo 자동 승인 모드 토글 (Hardline Blocklist 항상 강제) |
 | **메모리 & 지식** | `/memory` | `[list]` | 영구 장기 기억 목록 확인 |
 | | `/remember` | `<내용>` | 프로젝트 영구 제약조건 또는 사용자 선호도 저장 |
 | | `/forget` | `<아이디>` | 저장된 기억 항목 삭제 |
@@ -340,10 +341,14 @@ brain/
 
 Brain은 `http://localhost:3199`에서 작동하는 웹 콘솔을 내장하고 있습니다:
 
-- **실시간 SSE 스트리밍**: Server-Sent Events 기반의 실시간 토큰 및 사고 스트림 렌더링.
-- **대화형 HITL 승인 모달**: Tier 4 고위험 도구 호출 발생 시 세션이 즉시 동결되고 사용자가 승인/거절할 수 있는 대화창 팝업.
+- **실시간 SSE 스트리밍 & 순차 전송 큐**: 실시간 토큰/사고 스트림 렌더링과 응답 대기 중 중복 입력을 순차 처리하는 클라이언트 대기열 제공.
+- **Character & Profile Studio (`➕`)**: **AI 한 줄 캐릭터 자동 생성**, 캐릭터 풀 편집기(첫 인사말·시나리오·예시 대화·어조·Temperature·기억 턴 수), **Character Card v2 (SillyTavern/RisuAI) JSON 가져오기/내보내기** 지원.
+- **4선택지 HITL 승인 모달 & 모드 전환**: Tier 4 작업 시 **거절 / 1회만 허용 / 세션 동안 허용 / 항상 허용** 4버튼과 `Manual / Auto / Turbo` 모드 셀렉터 제공.
 - **주요 REST API 엔드포인트**:
   - `GET /v1/health`: 시스템 헬스체크, 활성 모델 및 등록된 프로파일.
+  - `GET /v1/profiles`, `POST /v1/profiles`, `GET /v1/profiles/:id`, `DELETE /v1/profiles/:id`: 커스텀 프로파일·페르소나 CRUD.
+  - `POST /v1/profiles/generate` & `POST /v1/profiles/import`: AI 캐릭터 자동 생성 및 Character Card v2 JSON 가져오기.
+  - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL 그랜트 및 승인 모드 관리.
   - `GET /v1/models` & `POST /v1/models`: 모델 목록 확인 및 신규 모델 등록.
   - `POST /v1/models/active`: 런타임 활성 모델 즉시 전환.
   - `GET /v1/config` & `POST /v1/config/key`: 마스킹된 설정 조회 및 API 키 등록.
@@ -381,7 +386,7 @@ brain config set system.locale ko
 
 ## 🧪 테스트 및 품질 보증
 
-Brain은 호스트 환경을 일절 오염시키지 않는 **44개 헤르메틱 격리 테스트 슈트**를 유지하며 100% 통과를 보장합니다:
+Brain은 호스트 환경을 일절 오염시키지 않는 **48개 헤르메틱 격리 테스트 슈트**(실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지하며 100% 통과를 보장합니다:
 
 ```bash
 # 1. 정적 타입스크립트 무결성 검사 (0 에러)
@@ -393,7 +398,7 @@ pnpm run build
 # 3. 환경 및 모델 제공자 자가 진단
 pnpm run doctor
 
-# 4. 전체 44개 헤르메틱 격리 테스트 슈트 실행
+# 4. 전체 48개 헤르메틱 격리 테스트 슈트 실행
 pnpm run test:all
 ```
 
