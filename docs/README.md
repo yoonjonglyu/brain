@@ -1,4 +1,4 @@
-# Brain System Architecture Documentation (v2.0.3)
+# Brain System Architecture Documentation (v2.0.4)
 
 > **Language**: [ English | [한국어](./README.ko.md) ]
 
@@ -65,5 +65,7 @@ The architecture and technical specifications across all subsystems are cataloge
     - Declarative `config/models.json` presets, dynamic safety fallback mesh, SSOT versions, and complete i18n localization engine.
 14. **Phase 14: Multi-Gateway, Setup Wizard & Demand Expansion Modules (Completed ✅)**
     - Telegram, Slack (Socket Mode), and Discord (Gateway WS v10) with per-channel/thread session isolation, interactive `brain gateway setup` wizard, CostLedger (`budget.db`) + `/budget`, native Anthropic `/v1/messages`, Ollama auto-detection, Checkpoint Diff (`/rewind diff`), Sender RBAC + `audit.db`, zero-dependency MCP Client (`/mcp`), and HMAC Inbound Webhooks + `/recipe`.
-15. **Phase 15: Personal AGI (J.A.R.V.I.S.) Runtime, Smart HITL, Character Studio & Architectural Invariants (v2.0.2–2.0.3, Completed ✅)**
-    - Uncompressed immutable `<system>` guardrails, user-input-preserving L4 compaction, model-aware dynamic budgets, Smart HITL (`manual`/`auto`/`turbo` + `/yolo` + 4-choice scopes + unbypassable Hardline Blocklist SSOT), Character & Profile Studio (AI Character Forge `/profile forge` + SillyTavern/RisuAI Character Card v2 import/export), live gateway progress streaming, and 5 real-config architectural invariant tests (**48 hermetic test suites**).
+15. **Phase 15: Smart HITL, Uncompressed Guardrails, Model-Aware Compaction & Architectural Invariants (v2.0.2–2.0.3, Completed ✅)**
+    - Pull-First skill/knowledge catalogs, uncompressed immutable `<system>` guardrails, user-input-preserving L4 compaction, model-aware dynamic budgets, Smart HITL (`manual`/`auto`/`turbo` + `/yolo` + 4-choice scopes + unbypassable Hardline Blocklist SSOT), Web chat client queue, and 5 real-config architectural invariant tests (**48 hermetic test suites**).
+16. **Phase 16: Personal AGI (J.A.R.V.I.S.) Rebranding, Character & Profile Studio & Live Gateway Progress (v2.0.4, Completed ✅)**
+    - Unified Personal AGI (J.A.R.V.I.S.) branding across CLI/Web/docs, user profile CRUD (`~/.brain/profiles`), **Character & Profile Studio** (AI 1-line Character Forge `/profile forge` + SillyTavern/RisuAI Character Card v2 import/export + Web Cockpit persona editor & instant greeting launch), and Telegram live progress `result.message_id` update fix.

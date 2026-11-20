@@ -7,14 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [2.0.3] - 2026-11-20 (Personal AGI / J.A.R.V.I.S. Rebranding, Character Studio, Smart HITL & Invariants)
+## [2.0.4] - 2026-11-20 (Personal AGI Rebranding, Character & Profile Studio & Telegram Live Progress)
 
 ### Added
 - **Character & Profile Studio (`src/modules/character/character-forge.ts`, `src/core/skills/orchestrator.ts`)**:
-  - Added full user profile CRUD (`saveProfile`, `cloneProfile`, `deleteProfile`) persisting to `~/.brain/profiles/<id>.json` with built-in protection and test sandbox isolation.
-  - Added **AI Character Forge** (`/profile forge <concept>` & `POST /v1/profiles/generate`) to expand a 1-line concept into a complete character persona (instruction, setting, scenario, greeting, dialogue examples, constraints, tone, temperature).
+  - Added full user profile CRUD (`saveProfile`, `cloneProfile`, `deleteProfile`) persisting to `~/.brain/profiles/<id>.json` with built-in protection, `isUserCustom` override safety, and test sandbox isolation.
+  - Added one-line CLI profile commands (`/profile create|show|clone|export|delete`) and REST API endpoints (`GET/POST /v1/profiles`, `GET/DELETE /v1/profiles/:id`).
+  - Added **AI Character Forge** (`/profile forge <concept>` & `POST /v1/profiles/generate`) to expand a single-line concept into a complete character persona (instruction, setting, scenario, greeting, dialogue examples, constraints, tone, temperature, memory turns).
   - Added **Character Card v2 Import/Export** (`POST /v1/profiles/import`, `GET /v1/profiles/:id`, `/profile export <id>`) compatible with Brain native JSON and SillyTavern/RisuAI `chara_card_v2` JSON.
   - Added Web Cockpit **Character & Profile Studio Modal** (`➕` button) with AI Auto-Fill, JSON import/export, full persona editing, and instant greeting launch.
+
+### Changed & Fixed
+- **Personal AGI (J.A.R.V.I.S.) Rebranding**: Unified `README.md`, `README.ko.md`, `BRAIN.md`, `package.json`, CLI banner (`src/cli/ui.ts`), and Web Cockpit (`index.html`, `i18n.js`) around Brain's Personal AGI identity, removing legacy external-agent intro references.
+- **Telegram Live Progress Fix (`src/gateway.ts`)**: Fixed `sent?.result?.message_id` extraction so debounced live progress edits update Telegram messages reliably.
+- **Documentation Synchronization**: Synchronized `README.md`, `README.ko.md`, `BRAIN.md`, `docs/README*.md`, `docs/ELASTIC_CONTEXT.md`, `docs/CONFIG.md`, and `docs/SECRETARY.md` with current architecture and test coverage.
+
+---
+
+## [2.0.3] - 2026-11-20 (Smart HITL, Uncompressed Guardrails, Model-Aware Compaction & Architectural Invariants)
+
+### Added
 - **Smart HITL Policy Modes, 4-Choice Scopes & Hardline Blocklist (`src/guards/approval-grants.ts`, `src/commands/approval.ts`)**:
   - Added `manual` / `auto` / `turbo` (`/yolo`) approval modes (`POST /v1/approvals/mode`, `/approve mode`, Web UI selector).
   - Added explicit 4-choice approval scopes (`once` / `session` / `always` / `reject`) across CLI, REST API, and Web HITL modal.
@@ -23,11 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Automated verification against real `config/models.json` (all 33 models), `config/profiles/*.json`, and `config/guards/*.md`, bringing total verification coverage to **48 hermetic test suites**.
 
 ### Changed & Fixed
-- **Personal AGI (J.A.R.V.I.S.) Rebranding**: Unified `README.md`, `README.ko.md`, `BRAIN.md`, `package.json`, CLI banner (`src/cli/ui.ts`), and Web Cockpit (`index.html`, `i18n.js`) around Brain's Personal AGI identity.
-- **Uncompressed Immutable `<system>` Guardrails (`src/guards/index.ts`, `src/harness/index.ts`)**: Removed `compactMode` guardrail stripping so `agent.md` and `coding.md` are always preserved verbatim and merged with `profile.guards`.
-- **Model-Aware Dynamic Compaction & User Input Preservation (`src/core/context/budget/`)**: Scaled soft budget and L1–L4 compaction thresholds from real model `contextWindow`/`tpmLimit`/`capacityClass`, and updated Level 4 emergency compaction to preserve recent `<user>` inputs verbatim.
-- **HITL History & Concurrency Integrity (`src/core/engine/runner.ts`)**: Prevented interim HITL pause prompts and approval feedback from polluting `session.history`, and added re-entrant `AsyncLocalStorage` per-session execution locking.
-- **Gateway Live Progress & Security Hardening (`src/gateway.ts`, `src/agent-tools/system/index.ts`, `src/server/web/app.js`)**: Wired `GatewayProgressStreamer` into live gateway turns (with Telegram `result.message_id` support), replaced `execSync` screenshot string interpolation with `execFileSync`, added Web chat client queue, and split `/approve`·`/yolo` into `src/commands/approval.ts`.
+- **Uncompressed Immutable `<system>` Guardrails (`src/guards/index.ts`, `src/harness/index.ts`)**: Removed `compactMode` guardrail stripping so `agent.md` and `coding.md` are always preserved verbatim, merged with `profile.guards`, and deduplicated `config/profiles/developer.json` constraints.
+- **Model-Aware Dynamic Compaction & User Input Preservation (`src/core/context/budget/`)**: Scaled soft budget and L1–L4 compaction thresholds dynamically from real model `contextWindow`/`tpmLimit`/`capacityClass`, and updated Level 4 emergency compaction to preserve recent `<user>` inputs verbatim.
+- **HITL History & Concurrency Integrity (`src/core/engine/runner.ts`, `src/guards/policies/shell-policy.ts`)**: Prevented interim HITL pause prompts and approval feedback from polluting `session.history`, expanded read-only `git` & piped command grants, and added re-entrant `AsyncLocalStorage` per-session execution locking.
+- **Security & UX Hardening (`src/agent-tools/system/index.ts`, `src/gateway.ts`, `src/server/web/app.js`, `src/commands/approval.ts`)**: Replaced `execSync` screenshot string interpolation with `execFileSync`, gated dummy PNG & `:mock` fallbacks to test environments, wired `GatewayProgressStreamer` into gateway turns, added Web chat client send queue, and extracted `/approve`·`/yolo` into `src/commands/approval.ts`.
 
 ---
 

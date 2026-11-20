@@ -3,13 +3,14 @@
 > **Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며, 장기 기억·멀티 페르소나·24/7 자율 비서·안전한 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 런타임**입니다.  
 > 엄격한 XML 네이티브 통신 규약(Brain XML Protocol v2.3.0), 병렬 도구 호출, 실시간 사고 스트리밍(`<thinking>`), 무압축 불변 가드레일, 모델 기반 유동 컴팩션, 스마트 HITL(`Manual` / `Auto` / `Turbo` + Hardline Blocklist), 멀티 모델 라우팅을 제공합니다.
 
-> **[2026-11 Production Release v2.0.3 / Protocol v2.3.0]**: 
+> **[2026-11 Production Release v2.0.4 / Protocol v2.3.0]**: 
 > - **Parallel Tool Calling**: 단일 턴 내 다중 `<tool_call>` 배치 실행 지원 (`Promise.all` 동시성 확보 및 턴 고갈 방지).
 > - **Transparent Thinking**: 중간 진행 상황과 계획을 `<thinking>` 태그로 분리하여 CLI/UI 및 메신저에 실시간 브로드캐스팅.
 > - **Single-Shot Directory Overview**: `file.inspectDirectoryOverview`를 통한 프로젝트 트리 및 핵심 파일 프리뷰 원샷 분석.
 > - **Dynamic Workspace Binding**: `-C` / `--workspace` CLI 플래그 및 `/cd`, `/pwd`, `/workspace` 슬래시 커맨드로 자유로운 멀티 프로젝트 전환.
 > - **Uncompressed Coding & Archiving Guardrails**: 시스템 프롬프트 원문 보존, 프로젝트 루트 `BRAIN.md` 지속 아카이빙, Git 커밋 규율, TDD 워크플로우 강제.
-> - **Smart HITL & Resilient Routing**: 4선택지 승인(`once`/`session`/`always`/`reject`), `/yolo` 모드, 절대 우회 불가 Hardline Blocklist, 429 회피 폴백 체인 탑재.
+> - **Smart HITL & Resilient Routing (v2.0.3)**: 4선택지 승인(`once`/`session`/`always`/`reject`), `/yolo` 모드, 절대 우회 불가 Hardline Blocklist, 429 회피 폴백 체인 탑재.
+> - **Character & Profile Studio (v2.0.4)**: AI 한 줄 캐릭터 생성(`/profile forge`, `POST /v1/profiles/generate`), SillyTavern/RisuAI Character Card v2 가져오기/내보내기, 웹 콕핏 풀 페르소나 에디터 및 즉시 첫 인사 시작 지원.
 
 ---
 
@@ -51,7 +52,7 @@
 | 항목 | 세부 내용 |
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
-| **버전** | 2.0.3 (Protocol v2.3.0, Pull-First Context & Smart HITL) |
+| **버전** | 2.0.4 (Protocol v2.3.0, Personal AGI, Character Studio & Smart HITL) |
 | **런타임 / 언어** | Node.js >= 20.0.0, TypeScript, Fast-XML-Parser, Zod |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
@@ -227,10 +228,12 @@ flowchart TD
   - 기존의 분산된 `Role` 개념을 `Profile`로 완전 통합하여 `config/profiles/`를 단일 선언적 원천으로 승격.
   - 내장 프로파일: `developer`, `architect`, `reviewer`, `chat`, `game-developer` 및 캐릭터 프로파일(`character-elena`, `character-nova`, `character-bori`).
   - 각 프로파일 JSON은 페르소나 지시문(`instruction`, `context`, `constraints`, `traits`, `character`)과 역량 도구셋(`tools`, `skills`, `standardSkills`, `defaultSkill`, `guards`, `runtime`)을 완전히 캡슐화.
-* **사용자 커스텀 프로파일 디스커버리 (`~/.brain/profiles/`)**:
-  - 시스템 내장 프로파일 외에도 사용자가 글로벌 홈 디렉터리에 추가한 커스텀 프로파일(`~/.brain/profiles/*.json`)을 자동으로 감지하여 런타임에 로드.
+* **사용자 커스텀 프로파일 CRUD 및 Character Studio (`~/.brain/profiles/`, `src/modules/character/character-forge.ts`)**:
+  - 내장 프로파일 외에도 사용자가 생성·복제·가져오기한 커스텀 프로파일(`~/.brain/profiles/*.json`, `isUserCustom: true`)을 자동 감지·로드하며, 테스트 실행 시에는 샌드박스 경로(`PATHS.data/user-profiles`)로 격리.
+  - **AI Character Forge (`/profile forge`, `POST /v1/profiles/generate`)**: 한 줄 컨셉만으로 세계관·시나리오·첫 인사·대화 예시·말투·제약·temperature까지 완성된 캐릭터 프로파일 자동 생성.
+  - **Character Card v2 호환 (`/profile export`, `POST /v1/profiles/import`, `GET /v1/profiles/:id`)**: Brain 네이티브 JSON 및 SillyTavern/RisuAI `chara_card_v2` 카드 가져오기/내보내기 및 웹 콕핏 풀 페르소나 에디터 지원.
 * **`ProfileOrchestrator` (`src/core/skills/orchestrator.ts`)**:
-  - 프로파일 디스커버리, 런타임 캐싱, 세션 바인딩 및 동적 전환(Dynamic Switching)을 총괄.
+  - 프로파일 디스커버리, 런타임 캐싱, CRUD(`saveProfile`, `cloneProfile`, `deleteProfile`), 세션 바인딩 및 동적 전환(Dynamic Switching)을 총괄.
   - 레거시 롤 별칭(`coder` ➔ `developer`, `manager` ➔ `architect`, `tester` ➔ `reviewer`)을 런타임에서 안전하게 해석.
 
 ---
@@ -816,6 +819,6 @@ journalctl -u brain-gateway -f
 
 ---
 
-*문서 최종 갱신: 2026-11-18*  
-*규격 버전: Brain Agent v2.0.3 / Protocol v2.3.0 (Pull-First Context & Smart HITL)*
+*문서 최종 갱신: 2026-11-20*  
+*규격 버전: Brain Agent v2.0.4 / Protocol v2.3.0 (Personal AGI, Character Studio & Smart HITL)*
 

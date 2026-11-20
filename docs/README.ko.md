@@ -1,4 +1,4 @@
-# Brain 시스템 아키텍처 문서 인덱스 (v2.0.3)
+# Brain 시스템 아키텍처 문서 인덱스 (v2.0.4)
 
 > **언어**: [ [English](./README.md) | 한국어 ]
 
@@ -65,6 +65,8 @@
     - `config/models.json` 선언적 프리셋, 동적 Safety Fallback 체인, 단일 진실 공급원(`version.ts`), 다국어 i18n 엔진.
 14. **Phase 14: 멀티 게이트웨이 · 설정 마법사 · 실무 수요 확장 모듈 (Completed ✅)**
     - Telegram · Slack(Socket Mode) · Discord(Gateway WS v10) 채널/스레드 세션 격리, 대화형 `brain gateway setup` 마법사, `CostLedger`(`budget.db`) + `/budget`, Anthropic 네이티브 `/v1/messages` + Ollama 자동 탐지, 체크포인트 Diff(`/rewind diff`), 발신자 RBAC + `audit.db`, 무의존성 MCP Client(`/mcp`), HMAC 인바운드 웹훅 + `/recipe`.
-15. **Phase 15: 퍼스널 AGI (J.A.R.V.I.S.) 런타임 · 스마트 HITL · 캐릭터 스튜디오 · 불변 원칙 검증 (v2.0.2–2.0.3, Completed ✅)**
-    - 무압축 불변 `<system>` 가드레일, 사용자 입력 보존 L4 컴팩션, 모델 기반 유동 예산/컴팩션, 스마트 HITL(`manual`/`auto`/`turbo` + `/yolo` + 4선택지 승인 범위 + Hardline Blocklist SSOT), Character & Profile Studio(AI 한 줄 캐릭터 생성 `/profile forge` + SillyTavern/RisuAI Character Card v2 가져오기/내보내기), 게이트웨이 실시간 진행률 스트리밍, 5대 불변 원칙 자동 검증 (**48개 헤르메틱 테스트 스위트**).
+15. **Phase 15: 스마트 HITL · 무압축 가드레일 · 모델 기반 유동 컴팩션 · 5대 불변 원칙 검증 (v2.0.2–2.0.3, Completed ✅)**
+    - Pull-First 스킬/지식 카탈로그, 무압축 불변 `<system>` 가드레일, 사용자 입력 보존 L4 컴팩션, 모델 기반 유동 예산/컴팩션, 스마트 HITL(`manual`/`auto`/`turbo` + `/yolo` + 4선택지 승인 범위 + Hardline Blocklist SSOT), 웹 채팅 전송 큐, 5대 불변 원칙 자동 검증 (**48개 헤르메틱 테스트 스위트**).
+16. **Phase 16: 퍼스널 AGI (J.A.R.V.I.S.) 브랜딩 · 캐릭터 & 프로파일 스튜디오 · 텔레그램 실시간 진행률 수정 (v2.0.4, Completed ✅)**
+    - CLI·웹 콕핏·문서 전반의 Personal AGI (J.A.R.V.I.S.) 브랜딩 통일, 사용자 커스텀 프로파일 CRUD(`~/.brain/profiles`), **Character & Profile Studio**(AI 한 줄 캐릭터 생성 `/profile forge` + SillyTavern/RisuAI Character Card v2 가져오기/내보내기 + 웹 콕핏 풀 페르소나 에디터 및 즉시 첫 인사 시작), 텔레그램 실시간 진행률 `result.message_id` 수정.
 
