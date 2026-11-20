@@ -23,8 +23,14 @@ export interface CreateProfileInput {
   aliases?: string[];
   greeting?: string;
   scenario?: string;
+  examples?: string[];
+  softLanding?: string;
+  tone?: string;
+  language?: string;
+  thinkingStyle?: string;
   temperature?: number;
   maxIterations?: number;
+  historyLimit?: number;
 }
 
 export const ROLE_ALIASES: Record<string, string> = {};
@@ -157,6 +163,26 @@ export class ProfileOrchestrator {
           ? [...baseProfile.guards]
           : ['agent'];
 
+    const defaultPersonaConstraints = [
+      'Never break character or reveal that you are an AI language model.',
+      'Enclose actions, facial expressions, and scene descriptions in asterisks (*action cue*).',
+      'Vary expressions, dialogue, and pacing naturally instead of repeating stock phrases every turn.',
+    ];
+    const resolvedConstraints =
+      Array.isArray(input.constraints) && input.constraints.filter((c) => typeof c === 'string' && c.trim()).length > 0
+        ? input.constraints.map((c) => c.trim()).filter(Boolean)
+        : isPersona
+          ? defaultPersonaConstraints
+          : [...(baseProfile?.constraints || [])];
+
+    const resolvedExamples = Array.isArray(input.examples)
+      ? input.examples.map((ex) => String(ex || '').trim()).filter(Boolean)
+      : [];
+
+    const detectedLang =
+      input.language ||
+      (/[가-힣]/.test(`${input.name || ''} ${instruction} ${input.greeting || ''}`) ? 'ko' : 'en');
+
     const profile: AgentProfile & { isUserCustom?: boolean } = {
       profileId: rawId,
       name: String(input.name || rawId).trim(),
@@ -172,19 +198,39 @@ export class ProfileOrchestrator {
       defaultSkill: isPersona ? '' : (baseProfile?.defaultSkill || ''),
       defaultTemplate: isPersona ? '' : (baseProfile?.defaultTemplate || ''),
       guards,
-      constraints: Array.isArray(input.constraints)
-        ? input.constraints.filter((c) => typeof c === 'string' && c.trim())
-        : [...(baseProfile?.constraints || [])],
+      constraints: resolvedConstraints,
+      ...(input.tone || input.language || input.thinkingStyle || isPersona
+        ? {
+            traits: {
+              tone: String(input.tone || (isPersona ? 'expressive, immersive, natural' : 'clear, concise')).trim(),
+              language: detectedLang,
+              thinkingStyle: String(
+                input.thinkingStyle || (isPersona ? 'first-person-roleplay' : 'chain-of-thought')
+              ).trim(),
+            },
+          }
+        : {}),
       ...(Array.isArray(input.aliases) && input.aliases.length > 0 ? { aliases: input.aliases } : {}),
       ...(isPersona
         ? {
             category: 'persona',
             isConversational: true,
-            historyLimit: 8,
+            historyLimit:
+              typeof input.historyLimit === 'number' && input.historyLimit > 0
+                ? Math.min(30, Math.max(4, Math.floor(input.historyLimit)))
+                : 10,
             character: {
-              greeting: String(input.greeting || `안녕하세요, ${String(input.name || rawId).trim()}입니다. 무엇을 도와드릴까요?`).trim(),
+              greeting: String(
+                input.greeting ||
+                  (detectedLang === 'ko'
+                    ? `*반갑게 미소 지으며*\n안녕하세요, ${String(input.name || rawId).trim()}입니다. 오늘 어떤 이야기를 나눠볼까요?`
+                    : `*Looking up with a warm smile*\nHello, I'm ${String(input.name || rawId).trim()}. What would you like to talk about today?`)
+              ).trim(),
               scenario: String(input.scenario || input.context || '').trim(),
-              examples: [],
+              examples: resolvedExamples,
+              ...(input.softLanding && input.softLanding.trim()
+                ? { softLanding: input.softLanding.trim() }
+                : {}),
             },
           }
         : {}),
@@ -199,7 +245,7 @@ export class ProfileOrchestrator {
           typeof input.temperature === 'number'
             ? input.temperature
             : isPersona
-              ? 0.8
+              ? 0.85
               : (baseProfile?.runtime?.temperature ?? 0.3),
         streamEnabled: true,
       },
@@ -241,8 +287,14 @@ export class ProfileOrchestrator {
       constraints: overrides.constraints ?? src.constraints,
       greeting: overrides.greeting ?? src.character?.greeting,
       scenario: overrides.scenario ?? src.character?.scenario,
+      examples: overrides.examples ?? src.character?.examples,
+      softLanding: overrides.softLanding ?? src.character?.softLanding,
+      tone: overrides.tone ?? src.traits?.tone,
+      language: overrides.language ?? src.traits?.language,
+      thinkingStyle: overrides.thinkingStyle ?? src.traits?.thinkingStyle,
       temperature: overrides.temperature ?? src.runtime?.temperature,
       maxIterations: overrides.maxIterations ?? src.runtime?.maxIterations,
+      historyLimit: overrides.historyLimit ?? (src as any).historyLimit,
     });
   }
 

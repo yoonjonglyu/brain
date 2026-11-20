@@ -31,6 +31,14 @@ export const profileHandler: SlashCommandHandler = {
       const origin = orchestrator.isCustomProfile(p.profileId) ? 'Custom (~/.brain/profiles)' : 'Built-in';
       const tools = (p.tools || p.skills || []).join(', ') || '(none — pure dialogue)';
       const guards = (p.guards || ['agent']).join(', ');
+      const charLines = p.character
+        ? [
+            `• Tone / Language: ${p.traits?.tone || '(default)'} / ${p.traits?.language || 'auto'}`,
+            `• Scenario: ${p.character.scenario || '(none)'}`,
+            `• Greeting: ${p.character.greeting || '(none)'}`,
+            `• Dialogue Examples: ${Array.isArray(p.character.examples) ? p.character.examples.length : 0} sample(s)`,
+          ].join('\n') + '\n'
+        : '';
       return {
         output:
           `=== 👤 Profile Details: ${p.profileId} ===\n` +
@@ -38,9 +46,55 @@ export const profileHandler: SlashCommandHandler = {
           `• Category: ${p.category || (p.isConversational ? 'persona' : 'work')}\n` +
           `• Instruction: ${p.instruction || '(none)'}\n` +
           `• Context: ${p.context || '(none)'}\n` +
+          charLines +
           `• Tools: [${tools}]\n` +
           `• Guards: [${guards}]\n` +
-          `• Max Iterations: ${p.runtime?.maxIterations ?? 20} | Temperature: ${p.runtime?.temperature ?? 0.3}`,
+          `• Max Iterations: ${p.runtime?.maxIterations ?? 20} | Temperature: ${p.runtime?.temperature ?? 0.3} | History Limit: ${(p as any).historyLimit ?? 5}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    // /profile forge <concept> (AI Character Forge — 1-line character creation)
+    if (sub === 'forge' || sub === 'gen' || sub === 'character') {
+      const concept = ctx.rawInput.replace(/^\/(?:profile|switch)\s+(?:forge|gen|character)\s*/i, '').trim();
+      if (!concept) {
+        return {
+          output:
+            `=== 🎭 AI Character Forge ===\n` +
+            `Usage: /profile forge <1-line character concept>\n\n` +
+            `Examples:\n` +
+            `  • /profile forge 비 오는 밤 골목 책방 주인 서연, 따뜻하고 차분한 누나 말투\n` +
+            `  • /profile forge Tsundere cyberpunk netrunner named Sera who calls the user 'Boss'`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      try {
+        const { generateCharacterDraftAsync } = await import('../modules/character/character-forge.js');
+        const draft = await generateCharacterDraftAsync(concept);
+        const res = orchestrator.saveProfile(draft);
+        orchestrator.switchProfile(session, res.profile.profileId);
+        const greeting = res.profile.character?.greeting ? `\n\n💬 ${res.profile.name}:\n${res.profile.character.greeting}` : '';
+        return {
+          output:
+            `🎭 [Character Forged & Activated] '${res.profile.profileId}' (${res.profile.name})\n` +
+            `• Tone: ${res.profile.traits?.tone || 'expressive'} | Temp: ${res.profile.runtime?.temperature ?? 0.85} | Examples: ${(res.profile.character?.examples || []).length}\n` +
+            `• Saved to: ${res.filePath}${greeting}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } catch (err: any) {
+        return { output: `❌ Character forge failed: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+    }
+
+    // /profile export <id>
+    if (sub === 'export') {
+      const lookup = args[1] || session.profile?.profileId || 'developer';
+      const p = orchestrator.getProfile(lookup);
+      if (!p) {
+        return { output: `❌ Profile '${lookup}' not found.`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      return {
+        output: `=== 📤 Profile JSON Export: ${p.profileId} ===\n\`\`\`json\n${JSON.stringify(p, null, 2)}\n\`\`\``,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -155,7 +209,8 @@ export const profileHandler: SlashCommandHandler = {
       }).join('\n');
       return {
         output: `=== 👤 Agent Profile Selection ===\n${summary}\n\n` +
-          `👉 Switch: /profile <number|id>  |  Inspect: /profile show <id>\n` +
+          `👉 Switch: /profile <number|id>  |  Inspect: /profile show <id>  |  Export: /profile export <id>\n` +
+          `👉 Character Forge (AI): /profile forge <1-line character concept>\n` +
           `👉 Create: /profile create <id> <Name> | <Instruction> [--base developer|chat|persona]\n` +
           `👉 Clone / Delete: /profile clone <src> <newId>  |  /profile delete <id>`,
         stats: { apiCalls: 0, tokens: 0 },

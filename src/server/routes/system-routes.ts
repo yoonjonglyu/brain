@@ -212,6 +212,68 @@ export async function handleSystemRoutes(
     return true;
   }
 
+  // POST /v1/profiles/generate (AI Character Forge from 1-line concept)
+  if (pathname === '/v1/profiles/generate' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const concept = String(body.concept || body.prompt || '').trim();
+    if (!concept) {
+      sendJson(res, 400, { error: 'Field "concept" is required' });
+      return true;
+    }
+    try {
+      const { generateCharacterDraftAsync } = await import('../../modules/character/character-forge.js');
+      const draft = await generateCharacterDraftAsync(concept, {
+        language: body.language,
+        modelId: body.modelId,
+      });
+      sendJson(res, 200, { success: true, draft });
+    } catch (err: any) {
+      sendJson(res, 400, { error: err.message });
+    }
+    return true;
+  }
+
+  // POST /v1/profiles/import (Import Brain native JSON or SillyTavern/RisuAI Character Card v2 JSON)
+  if (pathname === '/v1/profiles/import' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    try {
+      const { normalizeImportedCharacterCard } = await import('../../modules/character/character-forge.js');
+      const rawCard = body.card && typeof body.card === 'object' ? body.card : body;
+      const input = normalizeImportedCharacterCard(rawCard, body.profileId);
+      const resSave = orchestrator.saveProfile(input);
+      sendJson(res, resSave.created ? 201 : 200, {
+        success: true,
+        created: resSave.created,
+        profile: resSave.profile,
+        filePath: resSave.filePath,
+        profiles: runner.listProfiles().map((p: any) => p.profileId),
+      });
+    } catch (err: any) {
+      sendJson(res, 400, { error: err.message });
+    }
+    return true;
+  }
+
+  // GET /v1/profiles/:id (Inspect / Export single profile JSON)
+  const profileGetMatch = pathname.match(/^\/v1\/profiles\/([^/]+)$/);
+  if (profileGetMatch && method === 'GET') {
+    const targetId = decodeURIComponent(profileGetMatch[1]);
+    const prof = orchestrator.getProfile(targetId);
+    if (!prof) {
+      sendJson(res, 404, { error: `Profile '${targetId}' not found` });
+      return true;
+    }
+    sendJson(res, 200, {
+      success: true,
+      profile: {
+        ...prof,
+        isBuiltIn: orchestrator.isBuiltInProfile(prof.profileId),
+        isCustom: orchestrator.isCustomProfile(prof.profileId),
+      },
+    });
+    return true;
+  }
+
   // DELETE /v1/profiles/:id (Delete user custom profile)
   const profileDeleteMatch = pathname.match(/^\/v1\/profiles\/([^/]+)$/);
   if (profileDeleteMatch && method === 'DELETE') {

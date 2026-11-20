@@ -356,39 +356,74 @@
     </div>
   </div>
 
-  <!-- Custom Profile Manager Modal -->
+  <!-- Character & Custom Profile Studio Modal -->
   <div class="modal-backdrop" id="profiles-modal" style="display: none;">
-    <div class="modal-card modal-large">
+    <div class="modal-card modal-large" style="max-height: 90vh; overflow-y: auto;">
       <div class="modal-header">
-        <div class="brand-icon">👤</div>
+        <div class="brand-icon">🎭</div>
         <div>
-          <h3>Custom Profile Manager</h3>
-          <p class="modal-sub">Create, clone, or delete custom cognitive modes &amp; personas in <code>~/.brain/profiles/</code></p>
+          <h3>Character &amp; Profile Studio</h3>
+          <p class="modal-sub">Forge rich character chat personas, import Character Card v2 JSON, or build custom AGI modes</p>
         </div>
         <button class="btn-close-modal" id="btn-close-profiles">&times;</button>
       </div>
       <div class="modal-body">
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
-          <input type="text" id="prof-input-id" placeholder="Profile ID (e.g. jarvis, tech-writer, character-mina)" class="select-input">
-          <input type="text" id="prof-input-name" placeholder="Display Name (e.g. J.A.R.V.I.S.)" class="select-input">
+        <!-- AI Character Forge Bar & JSON Import -->
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; padding: 10px; border-radius: 10px; background: rgba(139, 92, 246, 0.12); border: 1px solid rgba(139, 92, 246, 0.28);">
+          <input type="text" id="prof-forge-concept" placeholder="✨ AI 캐릭터 한 줄 컨셉 (예: 비 오는 밤 골목 서점 주인 서연, 차분하고 따뜻한 누나 말투)" class="select-input" style="flex: 1; min-width: 240px;">
+          <button id="btn-forge-character" class="btn btn-primary" style="white-space: nowrap;">✨ AI 자동 채우기</button>
+          <label for="prof-import-file" class="btn-pill" style="cursor: pointer; margin: 0; white-space: nowrap;" title="Brain JSON 또는 SillyTavern/RisuAI Character Card v2 JSON 가져오기">📥 카드 JSON 가져오기</label>
+          <input type="file" id="prof-import-file" accept=".json,application/json" style="display: none;">
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+
+        <!-- Core Identity Row -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px;">
           <select id="prof-input-base" class="select-input">
-            <option value="developer">Base: 💻 Developer (Full Tools + Coding Guard)</option>
-            <option value="chat">Base: 💬 Chat (Advisory / Writing)</option>
-            <option value="persona">Base: 🎭 Companion Persona (Pure Dialogue)</option>
-            <option value="game-developer">Base: 🎮 Game Developer (3D / Blender)</option>
-            <option value="reviewer">Base: 🔍 Reviewer (Audit / QA)</option>
+            <option value="persona" selected>🎭 Character Chat (Persona)</option>
+            <option value="developer">💻 Developer (Full Tools + Coding Guard)</option>
+            <option value="chat">💬 Chat (Advisory / Writing)</option>
+            <option value="game-developer">🎮 Game Developer (3D / Blender)</option>
+            <option value="reviewer">🔍 Reviewer (Audit / QA)</option>
           </select>
-          <input type="text" id="prof-input-context" placeholder="Optional Focus / Scenario (e.g. Focus on Python & AI)" class="select-input">
+          <input type="text" id="prof-input-id" placeholder="Profile ID (예: character-seoyeon)" class="select-input">
+          <input type="text" id="prof-input-name" placeholder="표시 이름 (예: 서연)" class="select-input">
         </div>
-        <textarea id="prof-input-instruction" rows="3" placeholder="System Instruction: Define who this profile is and how it should act..." style="width: 100%; margin-bottom: 10px; padding: 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); background: rgba(15,23,42,0.7); color: var(--text-primary); font-family: inherit;"></textarea>
-        <div id="prof-persona-fields" style="display: none; margin-bottom: 10px;">
-          <input type="text" id="prof-input-greeting" placeholder="Greeting message when switching to this persona..." class="select-input" style="width: 100%;">
+
+        <!-- Personality & World -->
+        <textarea id="prof-input-instruction" rows="3" placeholder="성격 · 정체성 · 호칭 · 말투 지시문 (Instruction): 캐릭터가 누구이며 사용자를 어떻게 부르고 반응할지..." style="width: 100%; margin-bottom: 8px; padding: 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); background: rgba(15,23,42,0.7); color: var(--text-primary); font-family: inherit;"></textarea>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+          <input type="text" id="prof-input-context" placeholder="세계관 / 배경 설정 (Setting / Context)" class="select-input">
+          <input type="text" id="prof-input-tone" placeholder="어조 / 분위기 태그 (예: warm, gentle, witty, tsundere)" class="select-input">
         </div>
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+
+        <!-- Character-Chat Specific Fields -->
+        <div id="prof-persona-fields" style="display: block; margin-bottom: 10px; padding: 10px; border-radius: 10px; background: rgba(15, 23, 42, 0.45); border: 1px solid rgba(255,255,255,0.08);">
+          <div style="display: grid; grid-template-columns: 1fr 110px 110px; gap: 8px; margin-bottom: 8px;">
+            <input type="text" id="prof-input-scenario" placeholder="첫 장면 시나리오 (Scenario — /scene으로 대화 중 변경 가능)" class="select-input">
+            <select id="prof-input-lang" class="select-input" title="기본 언어">
+              <option value="ko">🇰🇷 한국어</option>
+              <option value="en">🇺🇸 English</option>
+            </select>
+            <input type="number" id="prof-input-temp" value="0.85" min="0.1" max="1.2" step="0.05" title="Temperature (창의성)" class="select-input">
+          </div>
+          <textarea id="prof-input-greeting" rows="2" placeholder="첫 인사말 (Greeting — *행동 묘사*와 대사를 섞으면 첫 전환 시 바로 출력됩니다)" style="width: 100%; margin-bottom: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); background: rgba(15,23,42,0.75); color: var(--text-primary); font-family: inherit;"></textarea>
+          <textarea id="prof-input-examples" rows="3" placeholder="예시 대화 (Dialogue Examples — 빈 줄로 구분, 말투 학습에 매우 효과적)&#10;User: 오늘 많이 피곤해&#10;서연: *따뜻한 차를 건네며* 오늘도 수고 많았어요. 잠시 숨 좀 돌려요." style="width: 100%; margin-bottom: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); background: rgba(15,23,42,0.75); color: var(--text-primary); font-family: inherit; font-size: 0.82rem;"></textarea>
+          <div style="display: grid; grid-template-columns: 1fr 130px; gap: 8px; align-items: start;">
+            <textarea id="prof-input-constraints" rows="2" placeholder="연기 규칙 / 금기 (한 줄에 1개, 비워두면 캐릭터 몰입 기본 규칙 자동 적용)" style="width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); background: rgba(15,23,42,0.75); color: var(--text-primary); font-family: inherit; font-size: 0.82rem;"></textarea>
+            <div>
+              <label for="prof-input-history" style="display: block; font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px;">기억 턴 수 (History)</label>
+              <input type="number" id="prof-input-history" value="10" min="4" max="30" class="select-input" style="width: 100%;">
+            </div>
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px;">
           <span id="prof-save-feedback" style="font-size: 0.82rem; color: #38bdf8;"></span>
-          <button id="btn-save-profile" class="btn btn-primary">💾 Save &amp; Activate Profile</button>
+          <div style="display: flex; gap: 8px;">
+            <button id="btn-reset-profile-form" class="btn-pill" type="button">🧹 폼 비우기</button>
+            <button id="btn-save-profile" class="btn btn-primary" type="button">💾 저장 &amp; 대화 시작</button>
+          </div>
         </div>
         <h4 style="margin: 1rem 0 0.6rem 0; color: var(--text-secondary);">📋 Registered Profiles</h4>
         <div class="briefings-list" id="profiles-manager-list">

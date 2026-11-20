@@ -77,7 +77,31 @@ async function runTests() {
     const delProfApiRes = await makeRequest(testPort, '/v1/profiles/api-jarvis-test', 'DELETE');
     assert.strictEqual(delProfApiRes.statusCode, 200, 'DELETE /v1/profiles/:id must return 200');
     assert.strictEqual(delProfApiRes.json?.removed, 'api-jarvis-test');
-    console.log('  ✅ POST /v1/profiles & DELETE /v1/profiles/:id verified.');
+
+    // 3.6 Character Card v2 Import & Single Profile GET API
+    const importCardRes = await makeRequest(testPort, '/v1/profiles/import', 'POST', {
+      card: {
+        spec: 'chara_card_v2',
+        data: {
+          name: 'Sera',
+          description: 'Cyberpunk netrunner in Neo-Seoul.',
+          personality: 'witty, sharp, protective',
+          scenario: 'Rainy rooftop hideout',
+          first_mes: '*Adjusting her visor* Late again, {{user}}?',
+          mes_example: '<START>\n{{user}}: Need backup\n{{char}}: *Tapping wrist deck* Already on it.',
+        },
+      },
+    });
+    assert.strictEqual(importCardRes.statusCode, 201, 'POST /v1/profiles/import must import Character Card v2');
+    assert.strictEqual(importCardRes.json?.profile?.profileId, 'character-sera');
+    assert.ok(importCardRes.json?.profile?.character?.greeting?.includes('Late again, User?'));
+    assert.strictEqual(importCardRes.json?.profile?.character?.examples?.length, 1);
+
+    const getCardRes = await makeRequest(testPort, '/v1/profiles/character-sera');
+    assert.strictEqual(getCardRes.statusCode, 200, 'GET /v1/profiles/:id must return profile details');
+    assert.strictEqual(getCardRes.json?.profile?.traits?.tone, 'witty, sharp, protective');
+    await makeRequest(testPort, '/v1/profiles/character-sera', 'DELETE');
+    console.log('  ✅ POST /v1/profiles, Character Card v2 /import, GET /:id & DELETE /:id verified.');
 
     // 4. Profile Switch via API
     const switchRes = await makeRequest(testPort, '/v1/sessions/test-session/switch', 'POST', { profileId: 'chat' });

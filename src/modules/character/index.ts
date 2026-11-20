@@ -5,6 +5,7 @@ export * from './types.js';
 export * from './soft-landing.js';
 export * from './character-memory.js';
 export * from './active-evaluator.js';
+export * from './character-forge.js';
 export {
   isPersonaProfile,
   resolveHistoryLimit,
