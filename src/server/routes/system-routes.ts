@@ -12,6 +12,7 @@ import domainLib from '../../core/memory/domain-library.js';
 import spec from '../../core/engine/harness2-spec.js';
 import GateStore from '../../gateway/gateStore.js';
 import approvalGrantManager from '../../guards/approval-grants.js';
+import orchestrator from '../../core/skills/orchestrator.js';
 import logger from '../../infra/log/index.js';
 import PATHS from '../../infra/paths.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
@@ -178,10 +179,53 @@ export async function handleSystemRoutes(
 
   // GET /v1/profiles
   if (pathname === '/v1/profiles' && method === 'GET') {
+    const profiles = runner.listProfiles().map((p: any) => ({
+      ...p,
+      isBuiltIn: orchestrator.isBuiltInProfile(p.profileId),
+      isCustom: orchestrator.isCustomProfile(p.profileId),
+    }));
     sendJson(res, 200, {
-      profiles: runner.listProfiles(),
+      success: true,
+      profiles,
       activeProfile: config.get('default.profile', 'developer'),
     });
+    return true;
+  }
+
+  // POST /v1/profiles (Create or update custom profile)
+  if (pathname === '/v1/profiles' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    try {
+      const resSave = body.cloneFrom
+        ? orchestrator.cloneProfile(String(body.cloneFrom), String(body.profileId || ''), body)
+        : orchestrator.saveProfile(body);
+      sendJson(res, resSave.created ? 201 : 200, {
+        success: true,
+        created: resSave.created,
+        profile: resSave.profile,
+        filePath: resSave.filePath,
+        profiles: runner.listProfiles().map((p: any) => p.profileId),
+      });
+    } catch (err: any) {
+      sendJson(res, 400, { error: err.message });
+    }
+    return true;
+  }
+
+  // DELETE /v1/profiles/:id (Delete user custom profile)
+  const profileDeleteMatch = pathname.match(/^\/v1\/profiles\/([^/]+)$/);
+  if (profileDeleteMatch && method === 'DELETE') {
+    const targetId = decodeURIComponent(profileDeleteMatch[1]);
+    try {
+      const delRes = orchestrator.deleteProfile(targetId);
+      sendJson(res, delRes.removed ? 200 : 404, {
+        success: delRes.removed,
+        removed: delRes.removed ? targetId : null,
+        profiles: runner.listProfiles().map((p: any) => p.profileId),
+      });
+    } catch (err: any) {
+      sendJson(res, 400, { error: err.message });
+    }
     return true;
   }
 

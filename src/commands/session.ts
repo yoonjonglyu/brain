@@ -10,7 +10,7 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 export const profileHandler: SlashCommandHandler = {
   name: 'profile',
   aliases: ['switch'],
-  description: 'View and switch agent profile / working mode (/profile [list|<id>|<no>])',
+  description: 'View, switch, create, clone, or delete agent profiles (/profile [list|show <id>|create <id> <name> | <instruction> [--base <developer|chat|persona>]|clone <src> <newId>|delete <id>|<id>])',
   category: 'session',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
@@ -19,17 +19,145 @@ export const profileHandler: SlashCommandHandler = {
       target = target.replace('profile=', '');
     }
 
+    const sub = (target || '').toLowerCase();
+
+    // /profile show <id>
+    if (sub === 'show' || sub === 'info') {
+      const lookup = args[1] || session.profile?.profileId || 'developer';
+      const p = orchestrator.getProfile(lookup);
+      if (!p) {
+        return { output: `❌ Profile '${lookup}' not found.`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const origin = orchestrator.isCustomProfile(p.profileId) ? 'Custom (~/.brain/profiles)' : 'Built-in';
+      const tools = (p.tools || p.skills || []).join(', ') || '(none — pure dialogue)';
+      const guards = (p.guards || ['agent']).join(', ');
+      return {
+        output:
+          `=== 👤 Profile Details: ${p.profileId} ===\n` +
+          `• Name: ${p.name} [${origin}]\n` +
+          `• Category: ${p.category || (p.isConversational ? 'persona' : 'work')}\n` +
+          `• Instruction: ${p.instruction || '(none)'}\n` +
+          `• Context: ${p.context || '(none)'}\n` +
+          `• Tools: [${tools}]\n` +
+          `• Guards: [${guards}]\n` +
+          `• Max Iterations: ${p.runtime?.maxIterations ?? 20} | Temperature: ${p.runtime?.temperature ?? 0.3}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    // /profile create <id> <name> | <instruction> [--base <developer|chat|persona|...>]
+    if (sub === 'create' || sub === 'add' || sub === 'new') {
+      const restRaw = ctx.rawInput.replace(/^\/(?:profile|switch)\s+(?:create|add|new)\s*/i, '').trim();
+      let baseProfileId: string | undefined;
+      const cleaned = restRaw.replace(/--base(?:=|\s+)([a-z0-9-_]+)/i, (_m, b) => {
+        baseProfileId = b.toLowerCase();
+        return '';
+      }).trim();
+
+      if (!cleaned) {
+        return {
+          output:
+            `=== ➕ Create Custom Profile ===\n` +
+            `Usage: /profile create <id> <Name> | <System Instruction> [--base <developer|chat|persona|game-developer>]\n\n` +
+            `Examples:\n` +
+            `  • /profile create jarvis J.A.R.V.I.S. | Calm, witty personal AI assistant managing my projects --base developer\n` +
+            `  • /profile create writer Tech Writer | Write clear, concise technical docs and blog posts --base chat\n` +
+            `  • /profile create character-mina Mina | Friendly English conversation tutor --base persona`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      const pipeIdx = cleaned.indexOf('|');
+      const left = (pipeIdx >= 0 ? cleaned.slice(0, pipeIdx) : cleaned).trim();
+      const instruction = (pipeIdx >= 0 ? cleaned.slice(pipeIdx + 1) : '').trim();
+      const leftParts = left.split(/\s+/);
+      const newId = (leftParts[0] || '').toLowerCase();
+      const displayName = leftParts.slice(1).join(' ').trim() || newId;
+
+      if (!newId || !instruction) {
+        return {
+          output: `❌ Please provide both ID and instruction separated by '|'.\nExample: /profile create jarvis J.A.R.V.I.S. | Calm personal AI assistant --base developer`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      try {
+        const res = orchestrator.saveProfile({
+          profileId: newId,
+          name: displayName,
+          instruction,
+          baseProfileId,
+        });
+        orchestrator.switchProfile(session, res.profile.profileId);
+        return {
+          output:
+            `✅ [Profile ${res.created ? 'Created' : 'Updated'} & Activated] '${res.profile.profileId}' (${res.profile.name})\n` +
+            `• Saved to: ${res.filePath}\n` +
+            `• Base: ${baseProfileId || (res.profile.isConversational ? 'persona' : 'developer')}\n` +
+            `• Tools: [${(res.profile.tools || []).join(', ') || 'none'}]`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } catch (err: any) {
+        return { output: `❌ Failed to create profile: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+    }
+
+    // /profile clone <sourceId> <newId> [newName]
+    if (sub === 'clone' || sub === 'copy') {
+      const srcId = args[1];
+      const newId = args[2];
+      const newName = args.slice(3).join(' ').trim() || undefined;
+      if (!srcId || !newId) {
+        return {
+          output: 'Usage: /profile clone <sourceId> <newId> [Display Name]\nExample: /profile clone developer my-dev My Developer',
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      try {
+        const res = orchestrator.cloneProfile(srcId, newId, newName ? { name: newName } : {});
+        return {
+          output: `✅ Cloned profile '${srcId}' -> '${res.profile.profileId}' (${res.profile.name})\n• File: ${res.filePath}\n👉 Switch: /profile ${res.profile.profileId}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } catch (err: any) {
+        return { output: `❌ Clone failed: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+    }
+
+    // /profile delete <id>
+    if (sub === 'delete' || sub === 'remove' || sub === 'rm') {
+      const delId = args[1];
+      if (!delId) {
+        return { output: 'Usage: /profile delete <customProfileId>', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      try {
+        const res = orchestrator.deleteProfile(delId);
+        if (!res.removed) {
+          return { output: `❌ Custom profile '${delId}' not found.`, stats: { apiCalls: 0, tokens: 0 } };
+        }
+        if (session.profile?.profileId === delId.toLowerCase()) {
+          orchestrator.switchProfile(session, orchestrator.getDefaultProfileId());
+        }
+        return { output: `🗑️ Deleted custom profile '${delId}'.`, stats: { apiCalls: 0, tokens: 0 } };
+      } catch (err: any) {
+        return { output: `❌ ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+    }
+
     const profiles = orchestrator.listProfiles();
     const active = session.profile?.profileId || 'developer';
 
-    if (!target || target === 'list') {
+    if (!target || sub === 'list') {
       const summary = profiles.map((p, idx) => {
         const marker = p.profileId === active ? ' ⭐ [Active]' : '';
-        return `[${idx + 1}] ${p.profileId.padEnd(16)} - ${p.name}${marker}`;
+        const badge = orchestrator.isCustomProfile(p.profileId) ? ' [Custom]' : '';
+        return `[${idx + 1}] ${p.profileId.padEnd(16)} - ${p.name}${badge}${marker}`;
       }).join('\n');
       return {
         output: `=== 👤 Agent Profile Selection ===\n${summary}\n\n` +
-          `👉 Switch by number or name: /profile <number|name> (e.g. /profile 2 or /switch chat)`,
+          `👉 Switch: /profile <number|id>  |  Inspect: /profile show <id>\n` +
+          `👉 Create: /profile create <id> <Name> | <Instruction> [--base developer|chat|persona]\n` +
+          `👉 Clone / Delete: /profile clone <src> <newId>  |  /profile delete <id>`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

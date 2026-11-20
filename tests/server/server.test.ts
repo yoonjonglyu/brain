@@ -62,8 +62,22 @@ async function runTests() {
     // 3. Static Web Dashboard UI
     const staticRes = await makeRequest(testPort, '/');
     assert.strictEqual(staticRes.statusCode, 200);
-    assert(staticRes.data.includes('Brain Agent'), 'Web UI HTML should contain Brain Agent');
+    assert(staticRes.data.includes('Personal AGI') && staticRes.data.includes('Brain'), 'Web UI HTML should contain Brain Personal AGI title');
     console.log('  ✅ GET / (Web Dashboard SPA) served successfully.');
+
+    // 3.5 Custom Profile Create & Delete API (/v1/profiles)
+    const createProfApiRes = await makeRequest(testPort, '/v1/profiles', 'POST', {
+      profileId: 'api-jarvis-test',
+      name: 'API Jarvis',
+      baseProfileId: 'developer',
+      instruction: 'Act as a concise personal assistant.',
+    });
+    assert.strictEqual(createProfApiRes.statusCode, 201, 'POST /v1/profiles must return 201 on create');
+    assert.strictEqual(createProfApiRes.json?.profile?.profileId, 'api-jarvis-test');
+    const delProfApiRes = await makeRequest(testPort, '/v1/profiles/api-jarvis-test', 'DELETE');
+    assert.strictEqual(delProfApiRes.statusCode, 200, 'DELETE /v1/profiles/:id must return 200');
+    assert.strictEqual(delProfApiRes.json?.removed, 'api-jarvis-test');
+    console.log('  ✅ POST /v1/profiles & DELETE /v1/profiles/:id verified.');
 
     // 4. Profile Switch via API
     const switchRes = await makeRequest(testPort, '/v1/sessions/test-session/switch', 'POST', { profileId: 'chat' });

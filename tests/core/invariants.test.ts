@@ -149,9 +149,12 @@ async function runTests() {
     sess.sessionId = 'inv-hitl-session';
     sess.id = 'inv-hitl-session';
     sess.history = [];
+    sess.profileHistories = {};
     sess.interrupted = null;
     sess.metadata = { isTest: true };
     runner.switchProfile(sess, 'developer');
+    sess.history = [];
+    sess.profileHistories = {};
     approvalGrantManager.setMode('auto', sess, true);
     approvalGrantManager.clearGrants(sess);
 

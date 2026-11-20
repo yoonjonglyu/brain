@@ -4,8 +4,28 @@
 import fs from 'fs';
 import path from 'path';
 import logger from '../../infra/log/index.js';
-import PATHS from '../../infra/paths.js';
+import PATHS, { isTestEnvironment } from '../../infra/paths.js';
+import { writeJsonAtomic, ensureDir } from '../../infra/fs-utils.js';
 import type { AgentProfile, Session } from 'types';
+
+export interface CreateProfileInput {
+  profileId: string;
+  name?: string;
+  description?: string;
+  instruction: string;
+  context?: string;
+  baseProfileId?: string;
+  category?: 'work' | 'persona';
+  isConversational?: boolean;
+  tools?: string[];
+  guards?: string[];
+  constraints?: string[];
+  aliases?: string[];
+  greeting?: string;
+  scenario?: string;
+  temperature?: number;
+  maxIterations?: number;
+}
 
 export const ROLE_ALIASES: Record<string, string> = {};
 
@@ -35,22 +55,27 @@ export class ProfileOrchestrator {
       delete ROLE_ALIASES[key];
     }
 
-    const dirsToScan: string[] = [];
-    const userProfilesDir = path.join(PATHS.userHome, 'profiles');
+    // Load built-in profiles first, then user custom profiles second (isolated under PATHS.data in tests).
+    // Stale legacy copies of built-in profiles in ~/.brain/profiles do NOT shadow updated package built-ins
+    // unless explicitly marked with isUserCustom: true (set by saveProfile/cloneProfile).
+    const userProfilesDir = this.getUserProfilesDir();
+    const dirsToScan: Array<{ dir: string; isUserDir: boolean }> = [{ dir: this.profilesDir, isUserDir: false }];
     if (userProfilesDir !== this.profilesDir && fs.existsSync(userProfilesDir)) {
-      dirsToScan.push(userProfilesDir);
+      dirsToScan.push({ dir: userProfilesDir, isUserDir: true });
     }
-    dirsToScan.push(this.profilesDir);
 
-    for (const dir of dirsToScan) {
+    for (const { dir, isUserDir } of dirsToScan) {
       if (!fs.existsSync(dir)) continue;
       const files = fs.readdirSync(dir);
       for (const file of files) {
         if (file.endsWith('.json')) {
           try {
             const raw = fs.readFileSync(path.join(dir, file), 'utf8');
-            const profile: AgentProfile = JSON.parse(raw);
+            const profile: AgentProfile & { isUserCustom?: boolean } = JSON.parse(raw);
             const id = profile.profileId || file.replace('.json', '');
+            if (isUserDir && this.profilesCache.has(id) && profile.isUserCustom !== true) {
+              continue;
+            }
             this.profilesCache.set(id, profile);
 
             // Manifest-driven role aliases registration
@@ -68,6 +93,179 @@ export class ProfileOrchestrator {
       }
     }
     logger.info(`[ProfileOrchestrator] Loaded ${this.profilesCache.size} agent profiles: [${Array.from(this.profilesCache.keys()).join(', ')}] with ${this.roleAliases.size} aliases`);
+  }
+
+  getUserProfilesDir(): string {
+    if (isTestEnvironment()) {
+      return path.join(PATHS.data, 'user-profiles');
+    }
+    return path.join(PATHS.userHome, 'profiles');
+  }
+
+  isBuiltInProfile(profileId: string): boolean {
+    const clean = String(profileId || '').trim().toLowerCase();
+    if (!clean) return false;
+    return fs.existsSync(path.join(this.profilesDir, `${clean}.json`));
+  }
+
+  isCustomProfile(profileId: string): boolean {
+    const clean = String(profileId || '').trim().toLowerCase();
+    if (!clean) return false;
+    return fs.existsSync(path.join(this.getUserProfilesDir(), `${clean}.json`));
+  }
+
+  /**
+   * Create or update a user profile in ~/.brain/profiles/<id>.json and hot-reload immediately.
+   */
+  saveProfile(input: CreateProfileInput): { profile: AgentProfile; filePath: string; created: boolean } {
+    const rawId = String(input?.profileId || '').trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-_]{0,47}$/.test(rawId)) {
+      throw new Error('Invalid profileId: use 1-48 lowercase letters, digits, hyphens, or underscores (e.g. "jarvis", "tech-writer").');
+    }
+    const instruction = String(input?.instruction || '').trim();
+    if (!instruction) {
+      throw new Error('Profile instruction is required.');
+    }
+
+    const baseKey = String(input.baseProfileId || '').trim().toLowerCase();
+    const isPersona =
+      input.category === 'persona' ||
+      input.isConversational === true ||
+      baseKey === 'persona' ||
+      rawId.startsWith('character-');
+
+    const baseProfile =
+      baseKey && baseKey !== 'persona'
+        ? this.getProfile(baseKey)
+        : !isPersona
+          ? this.getProfile('developer')
+          : null;
+
+    const tools = Array.isArray(input.tools)
+      ? input.tools
+      : isPersona
+        ? []
+        : Array.isArray(baseProfile?.tools)
+          ? [...baseProfile.tools]
+          : ['file', 'shell', 'editor', 'git', 'web', 'system', 'memory', 'task', 'cron', 'skill'];
+
+    const guards = Array.isArray(input.guards) && input.guards.length > 0
+      ? input.guards
+      : isPersona
+        ? ['agent']
+        : Array.isArray(baseProfile?.guards) && baseProfile.guards.length > 0
+          ? [...baseProfile.guards]
+          : ['agent'];
+
+    const profile: AgentProfile & { isUserCustom?: boolean } = {
+      profileId: rawId,
+      name: String(input.name || rawId).trim(),
+      version: '1.0.0',
+      isUserCustom: true,
+      priority: isPersona ? 20 : 10,
+      description: String(input.description || `${String(input.name || rawId).trim()} custom profile`).trim(),
+      instruction,
+      context: String(input.context || baseProfile?.context || '').trim(),
+      tools,
+      skills: [...tools],
+      standardSkills: isPersona ? [] : [...(baseProfile?.standardSkills || [])],
+      defaultSkill: isPersona ? '' : (baseProfile?.defaultSkill || ''),
+      defaultTemplate: isPersona ? '' : (baseProfile?.defaultTemplate || ''),
+      guards,
+      constraints: Array.isArray(input.constraints)
+        ? input.constraints.filter((c) => typeof c === 'string' && c.trim())
+        : [...(baseProfile?.constraints || [])],
+      ...(Array.isArray(input.aliases) && input.aliases.length > 0 ? { aliases: input.aliases } : {}),
+      ...(isPersona
+        ? {
+            category: 'persona',
+            isConversational: true,
+            historyLimit: 8,
+            character: {
+              greeting: String(input.greeting || `안녕하세요, ${String(input.name || rawId).trim()}입니다. 무엇을 도와드릴까요?`).trim(),
+              scenario: String(input.scenario || input.context || '').trim(),
+              examples: [],
+            },
+          }
+        : {}),
+      runtime: {
+        maxIterations:
+          typeof input.maxIterations === 'number' && input.maxIterations > 0
+            ? input.maxIterations
+            : isPersona
+              ? 1
+              : (baseProfile?.runtime?.maxIterations || 20),
+        temperature:
+          typeof input.temperature === 'number'
+            ? input.temperature
+            : isPersona
+              ? 0.8
+              : (baseProfile?.runtime?.temperature ?? 0.3),
+        streamEnabled: true,
+      },
+    };
+
+    const targetDir = this.getUserProfilesDir();
+    ensureDir(targetDir);
+    const filePath = path.join(targetDir, `${rawId}.json`);
+    const created = !fs.existsSync(filePath);
+    writeJsonAtomic(filePath, profile);
+    this.reloadProfiles();
+    logger.info(`[ProfileOrchestrator] ${created ? 'Created' : 'Updated'} custom profile [${rawId}] at ${filePath}`);
+    return { profile, filePath, created };
+  }
+
+  /**
+   * Clone an existing profile into a new user profile ID.
+   */
+  cloneProfile(
+    sourceId: string,
+    newId: string,
+    overrides: Partial<CreateProfileInput> = {}
+  ): { profile: AgentProfile; filePath: string; created: boolean } {
+    const src = this.getProfile(sourceId);
+    if (!src) {
+      throw new Error(`Source profile [${sourceId}] not found.`);
+    }
+    return this.saveProfile({
+      profileId: newId,
+      name: overrides.name || `${src.name} (Custom)`,
+      description: overrides.description || src.description,
+      instruction: overrides.instruction || src.instruction || `You are ${newId}.`,
+      context: overrides.context ?? src.context,
+      baseProfileId: src.profileId,
+      category: src.category === 'persona' || src.isConversational ? 'persona' : 'work',
+      isConversational: src.isConversational,
+      tools: overrides.tools ?? src.tools,
+      guards: overrides.guards ?? src.guards,
+      constraints: overrides.constraints ?? src.constraints,
+      greeting: overrides.greeting ?? src.character?.greeting,
+      scenario: overrides.scenario ?? src.character?.scenario,
+      temperature: overrides.temperature ?? src.runtime?.temperature,
+      maxIterations: overrides.maxIterations ?? src.runtime?.maxIterations,
+    });
+  }
+
+  /**
+   * Delete a user-created custom profile from ~/.brain/profiles/.
+   * Built-in package profiles are protected from deletion.
+   */
+  deleteProfile(profileId: string): { removed: boolean; filePath?: string } {
+    const clean = String(profileId || '').trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-_]{0,47}$/.test(clean)) {
+      throw new Error(`Invalid profileId: '${profileId}'`);
+    }
+    const targetPath = path.join(this.getUserProfilesDir(), `${clean}.json`);
+    if (!fs.existsSync(targetPath)) {
+      if (this.isBuiltInProfile(clean)) {
+        throw new Error(`Cannot delete built-in profile '${clean}'. You can clone or customize it instead.`);
+      }
+      return { removed: false };
+    }
+    fs.unlinkSync(targetPath);
+    this.reloadProfiles();
+    logger.info(`[ProfileOrchestrator] Deleted user profile [${clean}] (${targetPath})`);
+    return { removed: true, filePath: targetPath };
   }
 
   getDefaultProfileId(): string {

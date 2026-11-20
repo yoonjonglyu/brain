@@ -259,7 +259,7 @@ async function runE2ETests() {
         });
       });
       assert.strictEqual(webRes.status, 200);
-      assert(webRes.text.includes('Brain Agent') && webRes.text.includes('btn-open-skills'), 'HTML must include Brain Agent dashboard UI');
+      assert(webRes.text.includes('Personal AGI') && webRes.text.includes('btn-open-skills'), 'HTML must include Brain Personal AGI dashboard UI');
       console.log('    ✅ Step 4: Web Dashboard SPA serving verified');
     } finally {
       server.stop();

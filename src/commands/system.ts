@@ -418,7 +418,7 @@ export const helpHandler: SlashCommandHandler = {
         `  • /setup              - Quick setup wizard: 3-stage pipeline, models, keys\n` +
         `  • /model [list|<no>]  - List registered AI models & switch active model (/model 1)\n` +
         `  • /model pipeline [<n>] - Inspect 3-stage pipeline (Plan ➡️ Work ➡️ Verify) & apply presets\n` +
-        `  • /profile [list|<no>]- Switch agent role mode (developer, chat, game-developer, reviewer)\n` +
+        `  • /profile [list|show|create|clone|delete|<id>] - Switch or create custom profiles/personas\n` +
         `  • /key [provider] [k] - Configure API key credentials (/key 1 <my-key>)\n` +
         `  • /env [list|set|init]- Inspect and configure .env variables (/env set <KEY> <VAL>)\n` +
         `  • /plan <objective>   - Execute 3-stage autonomous pipeline ([Plan] <task>)\n` +

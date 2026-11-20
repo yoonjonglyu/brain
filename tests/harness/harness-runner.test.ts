@@ -297,6 +297,28 @@ async function runTests() {
     assert.strictEqual(approvalGrantManager.listGrants().length, 0, 'scope=session must NOT persist to global grants');
     console.log('  ✅ Hardline blocklist, /yolo turbo mode, once/session/always scopes & re-entrant /approve verified.\n');
 
+    // Test 9: Custom Profile Create / Show / Clone / Delete via /profile slash command
+    console.log('▶ Test 9: Custom Profile Lifecycle (/profile create, show, clone, delete)');
+    const createProfRes = await runner.run(
+      session,
+      '/profile create jarvis-test J.A.R.V.I.S. Test | Calm witty personal AGI assistant --base developer'
+    );
+    assert.ok(createProfRes.output.includes('Profile Created & Activated'), 'Must create & activate custom profile');
+    assert.strictEqual(session.profile?.profileId, 'jarvis-test', 'Active profile must switch to newly created profile');
+
+    const showProfRes = await runner.run(session, '/profile show jarvis-test');
+    assert.ok(showProfRes.output.includes('Calm witty personal AGI assistant'), '/profile show must display custom instruction');
+
+    const cloneProfRes = await runner.run(session, '/profile clone jarvis-test jarvis-clone Jarvis Clone');
+    assert.ok(cloneProfRes.output.includes('Cloned profile'), '/profile clone must create copy');
+
+    const del1 = await runner.run(session, '/profile delete jarvis-clone');
+    assert.ok(del1.output.includes('Deleted custom profile'), '/profile delete must remove custom clone');
+    const del2 = await runner.run(session, '/profile delete jarvis-test');
+    assert.ok(del2.output.includes('Deleted custom profile'), '/profile delete must remove custom profile');
+    assert.strictEqual(orchestrator.getProfile('jarvis-test'), null, 'Deleted custom profile must be removed from cache');
+    console.log('  ✅ Custom profile create / show / clone / delete verified.\n');
+
   } finally {
     try {
       const { default: approvalGrantManager } = await import('../../src/guards/approval-grants.js');

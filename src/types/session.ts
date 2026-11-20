@@ -5,6 +5,7 @@ export interface RuntimeOptions {
   maxIterations?: number;
   streamEnabled?: boolean;
   timeoutMs?: number;
+  temperature?: number;
 }
 
 export interface WorkingMemory {
@@ -65,6 +66,7 @@ export interface SessionContext {
 export interface AgentProfile {
   profileId: string;
   name: string;
+  version?: string;
   aliases?: string[];
   priority?: number;
   isDefault?: boolean;

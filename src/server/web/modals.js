@@ -532,3 +532,167 @@ if (btnInitEnvTemplate) {
     }
   });
 }
+
+// 5. Custom Profile Manager Modal
+const profilesModal = document.getElementById('profiles-modal');
+const btnOpenProfiles = document.getElementById('btn-open-profiles');
+const btnCloseProfiles = document.getElementById('btn-close-profiles');
+const profilesManagerList = document.getElementById('profiles-manager-list');
+const profInputId = document.getElementById('prof-input-id');
+const profInputName = document.getElementById('prof-input-name');
+const profInputBase = document.getElementById('prof-input-base');
+const profInputContext = document.getElementById('prof-input-context');
+const profInputInstruction = document.getElementById('prof-input-instruction');
+const profPersonaFields = document.getElementById('prof-persona-fields');
+const profInputGreeting = document.getElementById('prof-input-greeting');
+const profSaveFeedback = document.getElementById('prof-save-feedback');
+const btnSaveProfile = document.getElementById('btn-save-profile');
+
+function syncPersonaFieldsVisibility() {
+  if (!profPersonaFields || !profInputBase) return;
+  profPersonaFields.style.display = profInputBase.value === 'persona' ? 'block' : 'none';
+}
+
+function refreshHeaderProfileDropdown(profileIds, activeId) {
+  if (!profileSelect || !Array.isArray(profileIds)) return;
+  const target = activeId || profileSelect.value || 'developer';
+  profileSelect.innerHTML = profileIds.map((p) =>
+    `<option value="${escapeHtml(p)}" ${p === target ? 'selected' : ''}>${escapeHtml(p)}</option>`
+  ).join('');
+}
+
+async function loadProfilesManager() {
+  if (!profilesManagerList) return;
+  try {
+    const res = await fetch('/v1/profiles');
+    const data = await res.json();
+    const list = Array.isArray(data.profiles) ? data.profiles : [];
+    refreshHeaderProfileDropdown(list.map((p) => p.profileId), currentProfileId);
+    if (list.length === 0) {
+      profilesManagerList.innerHTML = `<div style="padding: 10px; color: var(--text-muted);">No profiles found.</div>`;
+      return;
+    }
+    profilesManagerList.innerHTML = list.map((p) => {
+      const badge = p.isCustom
+        ? '<span class="badge-v2" style="font-size: 0.7rem; margin-left: 6px;">Custom</span>'
+        : '<span class="meta-tag" style="font-size: 0.7rem; margin-left: 6px;">Built-in</span>';
+      return `
+        <div class="task-item-row" style="align-items: center;">
+          <div style="flex: 1; min-width: 0; padding-right: 10px;">
+            <div style="font-weight: 600;">${escapeHtml(p.profileId)} — ${escapeHtml(p.name || p.profileId)} ${badge}</div>
+            <div style="font-size: 0.78rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(p.instruction || p.description || '')}</div>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button class="btn-action-task btn-prof-use" data-id="${escapeHtml(p.profileId)}">Use</button>
+            ${p.isCustom ? `<button class="btn-action-task btn-prof-del" data-id="${escapeHtml(p.profileId)}" style="color:#f43f5e;">Delete</button>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    profilesManagerList.querySelectorAll('.btn-prof-use').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        const id = e.currentTarget.getAttribute('data-id');
+        if (!id) return;
+        await fetch(`/v1/sessions/${currentSessionId}/switch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ profileId: id }),
+        });
+        currentProfileId = id;
+        if (profileSelect) profileSelect.value = id;
+        updateHeroDescription(id);
+        appendSystemMessage(`🔄 Switched profile to '${id}'.`);
+        profilesModal.style.display = 'none';
+      });
+    });
+
+    profilesManagerList.querySelectorAll('.btn-prof-del').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        const id = e.currentTarget.getAttribute('data-id');
+        if (!id || !confirm(`Delete custom profile '${id}'?`)) return;
+        const delRes = await fetch(`/v1/profiles/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        const delData = await delRes.json();
+        if (!delData.success) {
+          alert(delData.error || 'Failed to delete profile');
+          return;
+        }
+        await loadProfilesManager();
+      });
+    });
+  } catch (err) {
+    profilesManagerList.innerHTML = `<div style="color: #f43f5e;">Error loading profiles: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+if (profInputBase) {
+  profInputBase.addEventListener('change', syncPersonaFieldsVisibility);
+}
+if (btnOpenProfiles && profilesModal) {
+  btnOpenProfiles.addEventListener('click', () => {
+    profilesModal.style.display = 'flex';
+    if (profSaveFeedback) profSaveFeedback.textContent = '';
+    syncPersonaFieldsVisibility();
+    loadProfilesManager();
+  });
+}
+if (btnCloseProfiles && profilesModal) {
+  btnCloseProfiles.addEventListener('click', () => { profilesModal.style.display = 'none'; });
+}
+if (btnSaveProfile) {
+  btnSaveProfile.addEventListener('click', async () => {
+    const profileId = (profInputId?.value || '').trim().toLowerCase();
+    const name = (profInputName?.value || '').trim() || profileId;
+    const baseProfileId = profInputBase?.value || 'developer';
+    const context = (profInputContext?.value || '').trim();
+    const instruction = (profInputInstruction?.value || '').trim();
+    const greeting = (profInputGreeting?.value || '').trim();
+
+    if (!profileId || !instruction) {
+      if (profSaveFeedback) profSaveFeedback.textContent = '❌ Profile ID and System Instruction are required.';
+      return;
+    }
+
+    try {
+      const res = await fetch('/v1/profiles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          profileId,
+          name,
+          baseProfileId,
+          category: baseProfileId === 'persona' ? 'persona' : 'work',
+          context,
+          instruction,
+          greeting: baseProfileId === 'persona' ? greeting : undefined,
+          scenario: baseProfileId === 'persona' ? context : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        if (profSaveFeedback) profSaveFeedback.textContent = `❌ ${data.error || 'Save failed'}`;
+        return;
+      }
+
+      // Immediately activate the new profile in the current session
+      await fetch(`/v1/sessions/${currentSessionId}/switch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profileId: data.profile.profileId }),
+      });
+      currentProfileId = data.profile.profileId;
+      refreshHeaderProfileDropdown(data.profiles, currentProfileId);
+      updateHeroDescription(currentProfileId);
+      if (profSaveFeedback) profSaveFeedback.textContent = `✅ Saved & activated '${currentProfileId}'!`;
+      appendSystemMessage(`✨ Custom profile '${currentProfileId}' (${name}) created and activated.`);
+      if (profInputId) profInputId.value = '';
+      if (profInputName) profInputName.value = '';
+      if (profInputContext) profInputContext.value = '';
+      if (profInputInstruction) profInputInstruction.value = '';
+      if (profInputGreeting) profInputGreeting.value = '';
+      await loadProfilesManager();
+    } catch (err) {
+      if (profSaveFeedback) profSaveFeedback.textContent = `❌ Error: ${err.message}`;
+    }
+  });
+}
