@@ -31,6 +31,25 @@ export interface SensorOptions {
   deliverTarget?: string;
 }
 
+export interface CompanionImpulseReport {
+  id: string;
+  profileId: string;
+  profileName: string;
+  type: 'due_commitment' | 'emotional_care' | 'absence_checkin';
+  message: string;
+  deliverTarget?: string;
+  atomId?: string;
+  detectedAt: string;
+}
+
+export interface CompanionImpulseOptions {
+  now?: Date;
+  profileId?: string;
+  forceOptIn?: boolean;
+  ignoreQuietHours?: boolean;
+  deliverTarget?: string;
+}
+
 export class ProactiveSensorHub {
   private _customCooldownFile?: string;
   public cooldowns: Record<string, string>; // anomalyHash -> expiresAt ISO string
@@ -258,6 +277,161 @@ export class ProactiveSensorHub {
     }
 
     return deliveredCount;
+  }
+
+  private _isWithinQuietHours(now: Date, quietHours?: { start: number; end: number }): boolean {
+    const start = quietHours?.start ?? 23;
+    const end = quietHours?.end ?? 8;
+    const hour = now.getHours();
+    if (start === end) return false;
+    if (start > end) {
+      return hour >= start || hour < end;
+    }
+    return hour >= start && hour < end;
+  }
+
+  /**
+   * Dot-inspired Proactive Companion Impulse Sensor:
+   * Checks profiles with memoryPolicy.enableProactive (or targeted profileId) for due commitments,
+   * lingering emotional concern, or extended absence while enforcing quietHours, cooldowns, and daily caps.
+   */
+  async probeCompanionImpulses(options: CompanionImpulseOptions = {}): Promise<CompanionImpulseReport[]> {
+    const reports: CompanionImpulseReport[] = [];
+    const now = options.now || new Date();
+    const nowMs = now.getTime();
+    const todayStr = now.toISOString().slice(0, 10);
+
+    try {
+      const { default: orchestrator } = await import('../../core/skills/orchestrator.js');
+      const allProfiles = orchestrator.listProfiles ? orchestrator.listProfiles() : [];
+      const matched = options.profileId
+        ? allProfiles.filter((p) => p.profileId === options.profileId)
+        : allProfiles.filter((p) => p.memoryPolicy?.enableProactive === true || options.forceOptIn === true);
+      const candidates =
+        options.profileId && matched.length === 0 && options.forceOptIn
+          ? [{ profileId: options.profileId, name: options.profileId } as any]
+          : matched;
+
+      for (const prof of candidates) {
+        const policy = prof.memoryPolicy;
+        if (!options.profileId && !options.forceOptIn && policy?.enableProactive !== true) continue;
+
+        const proCfg = policy?.proactive || {};
+        if (!options.ignoreQuietHours && this._isWithinQuietHours(now, proCfg.quietHours)) {
+          continue;
+        }
+
+        const cooldownHours = Math.max(1, proCfg.minCooldownHours ?? 8);
+        const cooldownKey = `impulse_${prof.profileId}`;
+        if (this.isCoolingDown(cooldownKey)) {
+          continue;
+        }
+
+        const memRecord = profileMemory.load(prof.profileId);
+        const maxDaily = proCfg.maxDailyPings ?? 2;
+        const dailyMeta = memRecord.relational?.proactiveDaily;
+        const sentToday = dailyMeta?.date === todayStr ? Number(dailyMeta.count || 0) : 0;
+        if (sentToday >= maxDaily) {
+          continue;
+        }
+
+        const scopeId = policy?.writeScope || policy?.scopeId || prof.profileId;
+        const target = options.deliverTarget || proCfg.deliverTarget;
+
+        // 1. Due Commitment check-in (highest priority)
+        const dueCommitments = profileMemory.listOpenCommitments(scopeId, now.toISOString());
+        if (dueCommitments.length > 0) {
+          const cm = dueCommitments[0];
+          const displayName = prof.name || prof.profileId;
+          reports.push({
+            id: `imp-commit-${cm.id}`,
+            profileId: prof.profileId,
+            profileName: displayName,
+            type: 'due_commitment',
+            atomId: cm.id,
+            deliverTarget: target,
+            message: `[${displayName}] "${cm.content}" 일정이 지났는데 어떻게 됐나요? 궁금해서 들렀어요.`,
+            detectedAt: now.toISOString(),
+          });
+          this.markCooldown(cooldownKey, cooldownHours * 60 * 60 * 1000);
+          continue;
+        }
+
+        // 2. Emotional Care follow-up (mood === 'concerned' & 6h..48h since lastInteraction)
+        const lastIso = memRecord.relational?.lastInteraction;
+        if (lastIso) {
+          const elapsedHours = (nowMs - Date.parse(lastIso)) / 3600000;
+          if (memRecord.relational?.mood === 'concerned' && elapsedHours >= 6 && elapsedHours <= 48) {
+            const displayName = prof.name || prof.profileId;
+            reports.push({
+              id: `imp-care-${prof.profileId}-${nowMs}`,
+              profileId: prof.profileId,
+              profileName: displayName,
+              type: 'emotional_care',
+              deliverTarget: target,
+              message: `[${displayName}] 지난번에 많이 피곤해 보이셔서 걱정됐어요. 요즘은 좀 괜찮으신가요?`,
+              detectedAt: now.toISOString(),
+            });
+            this.markCooldown(cooldownKey, cooldownHours * 60 * 60 * 1000);
+            continue;
+          }
+
+          // 3. Absence Check-in (>= 72 hours since lastInteraction)
+          if (elapsedHours >= 72) {
+            const displayName = prof.name || prof.profileId;
+            reports.push({
+              id: `imp-absent-${prof.profileId}-${nowMs}`,
+              profileId: prof.profileId,
+              profileName: displayName,
+              type: 'absence_checkin',
+              deliverTarget: target,
+              message: `[${displayName}] 며칠째 소식이 없어서 안부 인사 남겨요. 오늘 하루도 무탈하시길 바랄게요.`,
+              detectedAt: now.toISOString(),
+            });
+            this.markCooldown(cooldownKey, Math.max(24, cooldownHours) * 60 * 60 * 1000);
+          }
+        }
+      }
+    } catch (err: any) {
+      logger.debug(`[ProactiveSensor] Companion impulse probe skipped: ${err?.message || err}`);
+    }
+
+    return reports;
+  }
+
+  /**
+   * Deliver companion proactive check-ins via Assistant delivery channels and mark commitments resolved + daily count.
+   */
+  async notifyCompanionImpulses(impulses: CompanionImpulseReport[], deliverTarget?: string): Promise<number> {
+    if (!impulses || impulses.length === 0) return 0;
+    let delivered = 0;
+
+    for (const imp of impulses) {
+      const defaultGatewayTarget = config.get('gateway.telegram.chatId')
+        ? 'telegram'
+        : config.get('gateway.slack.channelId')
+          ? 'slack'
+          : config.get('gateway.discord.channelId')
+            ? 'discord'
+            : 'local';
+      const target = deliverTarget || imp.deliverTarget || defaultGatewayTarget;
+      try {
+        await assistant.dispatchDelivery(target, { id: imp.id, title: `${imp.profileName} Check-in` } as any, imp.message);
+        if (imp.atomId) {
+          profileMemory.resolveAtom(imp.atomId, 'resolved');
+        }
+        const rec = profileMemory.load(imp.profileId);
+        const todayStr = new Date().toISOString().slice(0, 10);
+        if (!rec.relational) rec.relational = { affinity: 0, mood: 'neutral', sharedMemories: [] };
+        const prevCount = rec.relational.proactiveDaily?.date === todayStr ? Number(rec.relational.proactiveDaily.count || 0) : 0;
+        rec.relational.proactiveDaily = { date: todayStr, count: prevCount + 1 };
+        profileMemory.save(imp.profileId, rec);
+        delivered++;
+      } catch (err: any) {
+        logger.warn(`[ProactiveSensor] Failed to deliver companion impulse: ${err.message}`);
+      }
+    }
+    return delivered;
   }
 }
 

@@ -287,6 +287,13 @@ const memProfFacts = document.getElementById('mem-prof-facts');
 const memSharedAdd = document.getElementById('mem-shared-add');
 const btnMemSharedAdd = document.getElementById('btn-mem-shared-add');
 const memProfShared = document.getElementById('mem-prof-shared');
+const memProfAtoms = document.getElementById('mem-prof-atoms');
+const memAtomKind = document.getElementById('mem-atom-kind');
+const memAtomSlot = document.getElementById('mem-atom-slot');
+const memAtomContent = document.getElementById('mem-atom-content');
+const btnMemAtomAdd = document.getElementById('btn-mem-atom-add');
+const btnMemSnapshotExport = document.getElementById('btn-mem-snapshot-export');
+const memSnapshotImportFile = document.getElementById('mem-snapshot-import-file');
 const memProfEpisodes = document.getElementById('mem-prof-episodes');
 const memChronEvent = document.getElementById('mem-chron-event');
 const memChronOutcome = document.getElementById('mem-chron-outcome');
@@ -460,6 +467,44 @@ async function loadSelectedProfileMemory() {
         });
       });
     }
+
+    const atoms = Array.isArray(data.atoms) ? data.atoms : [];
+    if (memProfAtoms) {
+      memProfAtoms.innerHTML = atoms.length === 0
+        ? '<div style="color: var(--text-muted);">No structured MemoryAtoms recorded yet.</div>'
+        : atoms.map((a) => `
+            <div class="task-item-row" style="padding: 4px 6px;">
+              <div style="flex: 1;">
+                <span class="skill-category">${escapeHtml(a.kind)}</span>
+                ${a.slotKey ? `<code style="font-size:0.72rem; opacity:0.8;">${escapeHtml(a.slotKey)}</code> ` : ''}
+                ${escapeHtml(a.content || '')}
+                ${a.dueAt ? `<span style="color:#fbbf24; font-size:0.72rem;"> (due: ${escapeHtml(a.dueAt.slice(0, 10))})</span>` : ''}
+              </div>
+              <div style="display:flex; gap:4px;">
+                <button class="btn-action-task btn-mem-atom-resolve" data-id="${escapeHtml(a.id)}" title="Mark resolved">✓</button>
+                <button class="btn-action-task btn-mem-atom-del" data-id="${escapeHtml(a.id)}" title="Delete">&times;</button>
+              </div>
+            </div>
+          `).join('');
+      memProfAtoms.querySelectorAll('.btn-mem-atom-resolve').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+          const id = e.currentTarget.getAttribute('data-id');
+          await fetch(`/v1/memory/atoms/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: 'resolved' }),
+          });
+          loadSelectedProfileMemory();
+        });
+      });
+      memProfAtoms.querySelectorAll('.btn-mem-atom-del').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+          const id = e.currentTarget.getAttribute('data-id');
+          await fetch(`/v1/memory/atoms/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          loadSelectedProfileMemory();
+        });
+      });
+    }
   } catch (err) {
     if (memProfEpisodes) memProfEpisodes.innerHTML = `<div style="color: #f43f5e;">Failed to load profile memory: ${escapeHtml(err.message)}</div>`;
   }
@@ -608,6 +653,63 @@ if (btnMemChronAdd) {
     memChronEvent.value = '';
     memChronOutcome.value = '';
     loadMemoryChronicle();
+  });
+}
+if (btnMemAtomAdd) {
+  btnMemAtomAdd.addEventListener('click', async () => {
+    const pid = memProfileSelect?.value || 'developer';
+    const content = memAtomContent?.value.trim();
+    if (!content) return;
+    const kind = memAtomKind?.value || 'fact';
+    const slotKey = memAtomSlot?.value.trim() || undefined;
+    await fetch('/v1/memory/atoms', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scopeId: pid, kind, slotKey, content, importance: kind === 'commitment' ? 4 : 3 }),
+    });
+    if (memAtomContent) memAtomContent.value = '';
+    if (memAtomSlot) memAtomSlot.value = '';
+    loadSelectedProfileMemory();
+  });
+}
+if (btnMemSnapshotExport) {
+  btnMemSnapshotExport.addEventListener('click', async () => {
+    const pid = memProfileSelect?.value || 'developer';
+    const res = await fetch(`/v1/memory/snapshots/${encodeURIComponent(pid)}`);
+    const data = await res.json();
+    if (data.success && data.snapshot) {
+      const blob = new Blob([JSON.stringify(data.snapshot, null, 2)], { type: 'application/json' });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `brain-snapshot-${pid}.json`;
+      a.click();
+      URL.revokeObjectURL(blobUrl);
+    }
+  });
+}
+if (memSnapshotImportFile) {
+  memSnapshotImportFile.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const pid = memProfileSelect?.value || undefined;
+      await fetch('/v1/memory/snapshots', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ snapshot: parsed.snapshot || parsed, targetProfileId: pid }),
+      });
+      if (memProfFeedback) {
+        memProfFeedback.textContent = '📥 Snapshot restored';
+        setTimeout(() => { memProfFeedback.textContent = ''; }, 2500);
+      }
+      loadSelectedProfileMemory();
+    } catch (err) {
+      alert(`Snapshot import failed: ${err.message}`);
+    } finally {
+      e.target.value = '';
+    }
   });
 }
 

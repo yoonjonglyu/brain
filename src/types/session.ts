@@ -8,6 +8,23 @@ export interface RuntimeOptions {
   temperature?: number;
 }
 
+export interface ProactivePolicy {
+  quietHours?: { start: number; end: number };
+  minCooldownHours?: number;
+  maxDailyPings?: number;
+  deliverTarget?: string;
+}
+
+export interface MemoryPolicy {
+  scopeId?: string;
+  readScopes?: string[];
+  writeScope?: string;
+  enableConsolidation?: boolean;
+  enablePresence?: boolean;
+  enableProactive?: boolean;
+  proactive?: ProactivePolicy;
+}
+
 export interface WorkingMemory {
   item?: string[];
   plan?: string[];
@@ -94,6 +111,7 @@ export interface AgentProfile {
   runtime?: RuntimeOptions;
   maxIterations?: number;
   streamEnabled?: boolean;
+  memoryPolicy?: MemoryPolicy;
   character?: {
     greeting?: string;
     scenario?: string;

@@ -445,6 +445,16 @@ export class AssistantEngine {
         }).catch((probeErr: any) => {
           logger.debug(`[Assistant] Proactive probe skipped: ${probeErr?.message || probeErr}`);
         });
+
+        proactiveSensor.probeCompanionImpulses().then((impulses: any[]) => {
+          if (impulses && impulses.length > 0) {
+            proactiveSensor.notifyCompanionImpulses(impulses).catch((impErr: any) => {
+              logger.debug(`[Assistant] Companion impulse notify skipped: ${impErr?.message || impErr}`);
+            });
+          }
+        }).catch((impProbeErr: any) => {
+          logger.debug(`[Assistant] Companion impulse probe skipped: ${impProbeErr?.message || impProbeErr}`);
+        });
       } catch (sensorErr: any) {
         logger.debug(`[Assistant] ProactiveSensor import skipped: ${sensorErr?.message || sensorErr}`);
       }

@@ -425,6 +425,9 @@
             <label for="mem-profile-select" class="inline-label">Profile</label>
             <select id="mem-profile-select" class="select-input flex-grow"></select>
             <button id="btn-mem-profile-refresh" class="btn-pill">🔄 새로고침</button>
+            <button id="btn-mem-snapshot-export" class="btn-pill" title="Self-state 스냅샷 백업 다운로드">📤 백업</button>
+            <label for="mem-snapshot-import-file" class="btn-pill" style="cursor: pointer;" title="스냅샷 JSON 복원">📥 복원</label>
+            <input type="file" id="mem-snapshot-import-file" accept=".json,application/json" style="display: none;">
           </div>
 
           <div class="grid-2">
@@ -460,6 +463,23 @@
               </div>
               <div id="mem-prof-shared" class="stack-list-sm scroll-sm"></div>
             </div>
+          </div>
+
+          <div class="subpanel">
+            <h4 class="subpanel-title">🧬 Structured Memory Atoms &amp; Commitments</h4>
+            <div class="form-row-tight">
+              <select id="mem-atom-kind" class="select-input input-sm">
+                <option value="fact">fact</option>
+                <option value="preference">preference</option>
+                <option value="commitment">commitment</option>
+                <option value="emotion">emotion</option>
+                <option value="person">person</option>
+              </select>
+              <input type="text" id="mem-atom-slot" placeholder="slotKey (선택)" class="select-input flex-col-sm">
+              <input type="text" id="mem-atom-content" placeholder="기억/약속 내용..." class="select-input flex-grow">
+              <button id="btn-mem-atom-add" class="btn-pill">➕</button>
+            </div>
+            <div id="mem-prof-atoms" class="stack-list-sm scroll-sm"></div>
           </div>
 
           <div class="subpanel">

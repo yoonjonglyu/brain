@@ -119,15 +119,19 @@ export async function handleMemoryRoutes(
     return true;
   }
 
-  // GET /v1/memory/profiles/:id — Inspect full profile/character memory
+  // GET /v1/memory/profiles/:id — Inspect full profile/character memory + structured atoms
   const profMatch = pathname.match(/^\/v1\/memory\/profiles\/([^/]+)$/);
   if (profMatch && method === 'GET') {
     const profileId = decodeURIComponent(profMatch[1]);
     const record = profileMemory.load(profileId);
+    const atoms = profileMemory.queryAtoms(profileId, '', { status: 'active', limit: 30, touchRecall: false });
+    const openCommitments = profileMemory.listOpenCommitments(profileId);
     sendJson(res, 200, {
       success: true,
       profileId,
       memory: record,
+      atoms,
+      openCommitments,
     });
     return true;
   }
@@ -231,6 +235,122 @@ export async function handleMemoryRoutes(
       success: true,
       record,
     });
+    return true;
+  }
+
+  // GET /v1/memory/atoms — Query structured MemoryAtoms (Dot + Orca Memoryset FTS5 hybrid search)
+  if (pathname === '/v1/memory/atoms' && method === 'GET') {
+    const scopeParam = typeof parsedUrl.query?.scopeId === 'string' && parsedUrl.query.scopeId.trim()
+      ? parsedUrl.query.scopeId.split(',').map((s) => s.trim()).filter(Boolean)
+      : ['developer'];
+    const q = typeof parsedUrl.query?.q === 'string' ? parsedUrl.query.q.trim() : '';
+    const status = (typeof parsedUrl.query?.status === 'string' ? parsedUrl.query.status.trim() : 'active') as any;
+    const kind = typeof parsedUrl.query?.kind === 'string' && parsedUrl.query.kind.trim()
+      ? [parsedUrl.query.kind.trim() as any]
+      : undefined;
+    const limit = Math.max(1, Math.min(100, Number(parsedUrl.query?.limit) || 30));
+
+    const atoms = profileMemory.queryAtoms(scopeParam, q, {
+      kinds: kind,
+      status,
+      limit,
+      touchRecall: false,
+    });
+    sendJson(res, 200, {
+      success: true,
+      scopes: scopeParam,
+      query: q,
+      total: atoms.length,
+      atoms,
+    });
+    return true;
+  }
+
+  // POST /v1/memory/atoms — Upsert a structured MemoryAtom
+  if (pathname === '/v1/memory/atoms' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const content = typeof body.content === 'string' ? body.content.trim() : '';
+    if (!content) {
+      sendJson(res, 400, { error: 'content is required' });
+      return true;
+    }
+    const atom = profileMemory.upsertAtom({
+      scopeId: typeof body.scopeId === 'string' && body.scopeId.trim() ? body.scopeId.trim() : 'developer',
+      kind: body.kind || 'fact',
+      slotKey: typeof body.slotKey === 'string' ? body.slotKey.trim() : undefined,
+      content,
+      importance: typeof body.importance === 'number' ? body.importance : 3,
+      emotionTag: typeof body.emotionTag === 'string' ? body.emotionTag.trim() : undefined,
+      dueAt: typeof body.dueAt === 'string' ? body.dueAt.trim() : undefined,
+    });
+    sendJson(res, 201, { success: true, atom });
+    return true;
+  }
+
+  // PATCH/DELETE /v1/memory/atoms/:id — Resolve or remove a MemoryAtom
+  const atomMatch = pathname.match(/^\/v1\/memory\/atoms\/([^/]+)$/);
+  if (atomMatch && method === 'PATCH') {
+    const atomId = decodeURIComponent(atomMatch[1]);
+    const body = await parseJsonBody(req);
+    const updated = profileMemory.resolveAtom(atomId, body.status || 'resolved');
+    if (!updated) {
+      sendJson(res, 404, { error: `MemoryAtom [${atomId}] not found` });
+      return true;
+    }
+    sendJson(res, 200, { success: true, atom: updated });
+    return true;
+  }
+  if (atomMatch && method === 'DELETE') {
+    const atomId = decodeURIComponent(atomMatch[1]);
+    const removed = profileMemory.deleteAtom(atomId);
+    if (!removed) {
+      sendJson(res, 404, { error: `MemoryAtom [${atomId}] not found` });
+      return true;
+    }
+    sendJson(res, 200, { success: true, removed: atomId });
+    return true;
+  }
+
+  // GET /v1/memory/snapshots/:profileId — Export self-state snapshot JSON
+  const snapGetMatch = pathname.match(/^\/v1\/memory\/snapshots\/([^/]+)$/);
+  if (snapGetMatch && method === 'GET') {
+    const profileId = decodeURIComponent(snapGetMatch[1]);
+    const snapshot = profileMemory.exportSnapshot(profileId);
+    sendJson(res, 200, { success: true, snapshot });
+    return true;
+  }
+
+  // POST /v1/memory/snapshots — Import or merge self-state snapshot JSON
+  if (pathname === '/v1/memory/snapshots' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const snapshotPayload = body.snapshot || body;
+    try {
+      const resImport = profileMemory.importSnapshot(snapshotPayload, {
+        merge: body.merge === true,
+        targetProfileId: typeof body.targetProfileId === 'string' ? body.targetProfileId.trim() : undefined,
+      });
+      sendJson(res, 200, { success: true, ...resImport });
+    } catch (err: any) {
+      sendJson(res, 400, { error: err.message });
+    }
+    return true;
+  }
+
+  // POST /v1/memory/impulses/probe — Probe (and optionally dispatch) Dot-style proactive check-ins
+  if (pathname === '/v1/memory/impulses/probe' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const { default: proactiveSensor } = await import('../../modules/tasks/proactive-sensor.js');
+    const impulses = await proactiveSensor.probeCompanionImpulses({
+      profileId: typeof body.profileId === 'string' ? body.profileId.trim() : undefined,
+      forceOptIn: body.forceOptIn === true,
+      ignoreQuietHours: body.ignoreQuietHours === true,
+      deliverTarget: typeof body.deliverTarget === 'string' ? body.deliverTarget.trim() : undefined,
+    });
+    let delivered = 0;
+    if (body.deliver === true && impulses.length > 0) {
+      delivered = await proactiveSensor.notifyCompanionImpulses(impulses, body.deliverTarget);
+    }
+    sendJson(res, 200, { success: true, impulses, delivered });
     return true;
   }
 

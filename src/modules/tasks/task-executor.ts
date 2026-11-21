@@ -8,6 +8,7 @@ import { getNextCronOccurrence } from '../../infra/cron-utils.js';
 import incidentManager from './incident-manager.js';
 import { executeScriptTask } from './script-runner.js';
 import { formatHitlRequestMessage } from './delivery.js';
+import pathGuard from '../../guards/path-guard.js';
 import type { TaskStore } from './task-store.js';
 import type { AssistantTask, BriefingItem, TaskStatus } from './types.js';
 import type { EngineResult, Session, ConversationHistoryItem } from 'types';
@@ -70,6 +71,7 @@ export async function executeAssistantTask(
   const circuitBreakerLimit = config.get('tasks.cronCircuitBreakerLimit', 3);
   const archiveKeepCount = config.get('tasks.archiveKeepCount', 30);
 
+  const prevWorkspaceRoot = pathGuard.getExplicitWorkspaceRoot();
   let worktreeInfo: { path: string; branch?: string } | null = null;
   let basePrompt = task.prompt;
   if (task.metadata?.worktree || task.metadata?.isolateWorktree) {
@@ -78,6 +80,7 @@ export async function executeAssistantTask(
       worktreeInfo = await worktreeManager.createSubagentWorktree(process.cwd(), task.id);
       if (worktreeInfo) {
         session.context = { ...(session.context || {}), workspaceRoot: worktreeInfo.path };
+        pathGuard.setWorkspaceRoot(worktreeInfo.path);
         basePrompt += worktreeManager.buildWorktreeContextNote(worktreeInfo as any);
       }
     } catch (wtErr: any) {
@@ -282,6 +285,7 @@ export async function executeAssistantTask(
     return { error: err.message };
   } finally {
     if (worktreeInfo) {
+      pathGuard.setWorkspaceRoot(prevWorkspaceRoot);
       try {
         const { default: worktreeManager } = await import('../../core/sandbox/worktree.js');
         const fin = await worktreeManager.finalizeSubagentWorktree(worktreeInfo as any, { prune: true });

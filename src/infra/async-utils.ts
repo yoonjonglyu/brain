@@ -78,3 +78,34 @@ export function extractJsonObject<T = any>(rawText: string): T | null {
 
   return null;
 }
+
+/**
+ * Extracts and parses a JSON array from plain text or fenced markdown blocks.
+ */
+export function extractJsonArray<T = any>(rawText: string): T[] | null {
+  if (!rawText || typeof rawText !== 'string') return null;
+  const trimmed = rawText.trim();
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) return parsed as T[];
+  } catch {}
+
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+  if (fenced) {
+    try {
+      const parsed = JSON.parse(fenced[1]);
+      if (Array.isArray(parsed)) return parsed as T[];
+    } catch {}
+  }
+
+  const first = trimmed.indexOf('[');
+  const last = trimmed.lastIndexOf(']');
+  if (first !== -1 && last > first) {
+    try {
+      const parsed = JSON.parse(trimmed.slice(first, last + 1));
+      if (Array.isArray(parsed)) return parsed as T[];
+    } catch {}
+  }
+
+  return null;
+}

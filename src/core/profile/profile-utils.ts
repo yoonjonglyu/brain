@@ -4,6 +4,7 @@
 export interface RelationshipTier {
   level: number;
   title: string;
+  behaviorGate?: string;
 }
 
 /**
@@ -32,17 +33,33 @@ export function resolveHistoryLimit(profile?: any, fallbackLimit: number = 4): n
 }
 
 /**
- * Calculates relationship tier based on affinity score (0 ~ 100)
+ * Calculates relationship tier and behavioral guidance gate based on affinity score (0 ~ 100)
  */
 export function calculateRelationshipTier(affinity: number): RelationshipTier {
   if (affinity >= 80) {
-    return { level: 4, title: 'Unbreakable Bond' };
+    return {
+      level: 4,
+      title: 'Unbreakable Bond',
+      behaviorGate: 'Deep mutual trust; express sincere warmth, recall shared inside jokes naturally, and remain devoted.',
+    };
   }
   if (affinity >= 50) {
-    return { level: 3, title: 'Trusted Companion' };
+    return {
+      level: 3,
+      title: 'Trusted Companion',
+      behaviorGate: 'Warm familiarity; actively reference shared memories and offer thoughtful personal support.',
+    };
   }
   if (affinity >= 25) {
-    return { level: 2, title: 'Friendly Acquaintance' };
+    return {
+      level: 2,
+      title: 'Friendly Acquaintance',
+      behaviorGate: 'Easygoing, approachable warmth; build rapport steadily through attentive dialogue.',
+    };
   }
-  return { level: 1, title: 'Distant Acquaintance' };
+  return {
+    level: 1,
+    title: 'Distant Acquaintance',
+    behaviorGate: 'Polite, natural first impression; learn user preferences organically without forced intimacy.',
+  };
 }

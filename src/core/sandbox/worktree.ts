@@ -301,10 +301,10 @@ export class WorktreeManager {
     if (listRes.code !== 0 || !listRes.stdout) return [];
 
     const worktrees: Array<{ path: string; head: string; branch: string }> = [];
-    const entries = listRes.stdout.split('\n\n');
+    const entries = listRes.stdout.split(/\r?\n\r?\n/);
 
     for (const entry of entries) {
-      const lines = entry.split('\n');
+      const lines = entry.split(/\r?\n/);
       let wtPath = '';
       let head = '';
       let branch = '';
@@ -312,7 +312,7 @@ export class WorktreeManager {
       for (const line of lines) {
         if (line.startsWith('worktree ')) wtPath = line.substring(9).trim();
         if (line.startsWith('HEAD ')) head = line.substring(5).trim();
-        if (line.startsWith('branch ')) branch = line.substring(7).trim();
+        if (line.startsWith('branch ')) branch = line.substring(7).trim().replace(/^refs\/heads\//, '');
       }
 
       if (wtPath && wtPath.includes(WORKTREES_DIRNAME)) {
@@ -321,6 +321,81 @@ export class WorktreeManager {
     }
 
     return worktrees;
+  }
+
+  /**
+   * Retrieve git diff summary & patch for an isolated worktree branch or path relative to current HEAD
+   */
+  public async getWorktreeDiff(
+    targetBranchOrPath: string,
+    parentCwd?: string
+  ): Promise<{ success: boolean; branch?: string; path?: string; stat: string; patch: string; message?: string }> {
+    const repoRoot = await this.resolveRepoRoot(parentCwd);
+    if (!repoRoot) {
+      return { success: false, stat: '', patch: '', message: 'Parent workspace is not a git repository.' };
+    }
+
+    const active = await this.listSubagentWorktrees(repoRoot);
+    const match = active.find(
+      (w) => w.branch === targetBranchOrPath || path.resolve(w.path) === path.resolve(targetBranchOrPath)
+    );
+    const targetRef = match?.branch || targetBranchOrPath;
+
+    const statRes = await runGit(['diff', '--stat', `HEAD...${targetRef}`], repoRoot);
+    const patchRes = await runGit(['diff', `HEAD...${targetRef}`], repoRoot);
+    if (statRes.code !== 0 && patchRes.code !== 0) {
+      return {
+        success: false,
+        stat: '',
+        patch: '',
+        message: statRes.stderr || patchRes.stderr || `Could not diff worktree '${targetBranchOrPath}'.`,
+      };
+    }
+
+    return {
+      success: true,
+      branch: match?.branch || targetRef,
+      path: match?.path,
+      stat: statRes.stdout,
+      patch: patchRes.stdout.slice(0, 12000),
+    };
+  }
+
+  /**
+   * Explicitly remove an isolated worktree directory and prune its branch
+   */
+  public async removeWorktree(
+    targetBranchOrPath: string,
+    parentCwd?: string
+  ): Promise<{ success: boolean; message: string }> {
+    const repoRoot = await this.resolveRepoRoot(parentCwd);
+    if (!repoRoot) {
+      return { success: false, message: 'Parent workspace is not a git repository.' };
+    }
+
+    const active = await this.listSubagentWorktrees(repoRoot);
+    const match = active.find(
+      (w) => w.branch === targetBranchOrPath || path.resolve(w.path) === path.resolve(targetBranchOrPath)
+    );
+    if (!match) {
+      await runGit(['worktree', 'prune'], repoRoot);
+      return { success: false, message: `Worktree '${targetBranchOrPath}' not found.` };
+    }
+
+    const remRes = await runGit(['worktree', 'remove', '--force', match.path], repoRoot);
+    if (remRes.code !== 0 && fs.existsSync(match.path)) {
+      try {
+        fs.rmSync(match.path, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+      } catch (_) {}
+    }
+    await runGit(['worktree', 'prune'], repoRoot);
+    if (match.branch) {
+      await runGit(['branch', '-D', match.branch], repoRoot);
+    }
+    return {
+      success: true,
+      message: `Removed isolated worktree '${match.branch || match.path}'.`,
+    };
   }
 
   /**

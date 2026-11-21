@@ -89,7 +89,15 @@ export class PathGuard {
     return this.defaultRoot;
   }
 
-  setWorkspaceRoot(newRoot: string): void {
+  getExplicitWorkspaceRoot(): string | null {
+    return this._workspaceRoot;
+  }
+
+  setWorkspaceRoot(newRoot: string | null): void {
+    if (newRoot === null) {
+      this._workspaceRoot = null;
+      return;
+    }
     if (newRoot && fs.existsSync(newRoot)) {
       this._workspaceRoot = path.resolve(newRoot);
     }

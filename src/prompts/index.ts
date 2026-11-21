@@ -358,8 +358,12 @@ export class PromptBook {
       : '';
 
     // 4.8 Profile persistent episodic/working memory: query-aware eager-push for persona/chat or explicit push; otherwise Pull-First index
+    const presenceBudget = isPersona ? 750 : (profile?.memoryPolicy?.enablePresence ? 500 : 250);
     const profileContextXml = (forcePushProfileContext && (plan.tier > 0 || isChar) && (options.iteration || 0) === 0)
-      ? profileMemory.buildMicroHeaderXml(roleName, isPersona ? 600 : 250, userInput)
+      ? profileMemory.buildMicroHeaderXml(roleName, presenceBudget, userInput, {
+          readScopes: profile?.memoryPolicy?.readScopes,
+          enablePresence: profile?.memoryPolicy?.enablePresence,
+        })
       : '';
 
     let availableKnowledgeXml = '';

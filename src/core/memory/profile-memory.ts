@@ -15,6 +15,45 @@ import { escapeXml } from '../../protocol/parser.js';
 import { calculateRelationshipTier } from '../profile/profile-utils.js';
 import modelManager from '../../models/index.js';
 
+export type MemoryAtomKind = 'fact' | 'preference' | 'commitment' | 'episode' | 'emotion' | 'person';
+export type MemoryAtomStatus = 'active' | 'resolved' | 'superseded';
+
+export interface MemoryAtom {
+  id: string;
+  scopeId: string;
+  kind: MemoryAtomKind;
+  slotKey?: string;
+  content: string;
+  status: MemoryAtomStatus;
+  supersededBy?: string;
+  importance: number; // 1..5
+  emotionTag?: string;
+  dueAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  lastRecalledAt?: string;
+  recallCount: number;
+}
+
+export interface UpsertAtomInput {
+  scopeId: string;
+  kind: MemoryAtomKind;
+  slotKey?: string;
+  content: string;
+  importance?: number;
+  emotionTag?: string;
+  dueAt?: string;
+  status?: MemoryAtomStatus;
+}
+
+export interface ProfileSnapshot {
+  version: string;
+  profileId: string;
+  exportedAt: string;
+  memoryRecord: ProfileMemoryRecord;
+  atoms: MemoryAtom[];
+}
+
 export interface ProfileEpisode {
   timestamp: string;
   summary: string;
@@ -47,6 +86,8 @@ const getModelManager = () => modelManager;
 export class ProfileMemoryManager {
   private _storageDir?: string;
   private _db?: Database.Database;
+  private _ftsEnabled: boolean = false;
+  private _lastAtomTsMs: number = 0;
   private _cachedUpdatedAt = new Map<string, string>();
   get storageDir(): string { return this._storageDir || PATHS.profileMemory; }
   set storageDir(dir: string) {
@@ -84,13 +125,48 @@ export class ProfileMemoryManager {
         updated_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_profiles_updated ON profiles(updated_at);
+
+      CREATE TABLE IF NOT EXISTS memory_atoms (
+        id TEXT PRIMARY KEY,
+        scope_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        slot_key TEXT,
+        content TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        superseded_by TEXT,
+        importance INTEGER NOT NULL DEFAULT 3,
+        emotion_tag TEXT,
+        due_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        last_recalled_at TEXT,
+        recall_count INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS idx_atoms_scope_status ON memory_atoms(scope_id, status);
+      CREATE INDEX IF NOT EXISTS idx_atoms_slot_active ON memory_atoms(scope_id, slot_key, status);
+      CREATE INDEX IF NOT EXISTS idx_atoms_due ON memory_atoms(due_at);
     `);
+    try {
+      this._db.exec(`
+        CREATE VIRTUAL TABLE IF NOT EXISTS memory_atoms_fts USING fts5(
+          atom_id UNINDEXED,
+          scope_id UNINDEXED,
+          slot_key,
+          content
+        );
+      `);
+      this._ftsEnabled = true;
+    } catch (ftsErr: any) {
+      this._ftsEnabled = false;
+      logger.debug(`[ProfileMemory] FTS5 unavailable, using LIKE/token scoring fallback: ${ftsErr?.message || ftsErr}`);
+    }
     return this._db;
   }
 
   close(): void {
     safeCloseDatabase(this._db, 'ProfileMemory');
     this._db = undefined;
+    this._ftsEnabled = false;
   }
 
   private _getFilePath(profileId: string): string {
@@ -303,6 +379,391 @@ export class ProfileMemoryManager {
     return this.save(profileId, record);
   }
 
+  private _nextMonotonicIso(prevIso?: string): string {
+    const nowMs = Date.now();
+    const prevMs = prevIso ? Date.parse(prevIso) : 0;
+    const candidateMs = Math.max(nowMs, (Number.isFinite(prevMs) ? prevMs + 1 : 0), this._lastAtomTsMs + 1);
+    this._lastAtomTsMs = candidateMs;
+    return new Date(candidateMs).toISOString();
+  }
+
+  private _rowToAtom(row: any): MemoryAtom {
+    return {
+      id: row.id,
+      scopeId: row.scope_id,
+      kind: row.kind as MemoryAtomKind,
+      ...(row.slot_key ? { slotKey: row.slot_key } : {}),
+      content: row.content,
+      status: (row.status || 'active') as MemoryAtomStatus,
+      ...(row.superseded_by ? { supersededBy: row.superseded_by } : {}),
+      importance: typeof row.importance === 'number' ? row.importance : 3,
+      ...(row.emotion_tag ? { emotionTag: row.emotion_tag } : {}),
+      ...(row.due_at ? { dueAt: row.due_at } : {}),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      ...(row.last_recalled_at ? { lastRecalledAt: row.last_recalled_at } : {}),
+      recallCount: typeof row.recall_count === 'number' ? row.recall_count : 0,
+    };
+  }
+
+  private _syncAtomFts(atom: MemoryAtom): void {
+    if (!this._ftsEnabled) return;
+    try {
+      const db = this._getDb();
+      db.prepare('DELETE FROM memory_atoms_fts WHERE atom_id = ?').run(atom.id);
+      if (atom.status === 'active') {
+        db.prepare(
+          'INSERT INTO memory_atoms_fts (atom_id, scope_id, slot_key, content) VALUES (?, ?, ?, ?)'
+        ).run(atom.id, atom.scopeId, atom.slotKey || '', atom.content);
+      }
+    } catch (err: any) {
+      logger.debug(`[ProfileMemory] FTS sync skipped for [${atom.id}]: ${err?.message || err}`);
+    }
+  }
+
+  /**
+   * Upsert a structured MemoryAtom into SQLite WAL + FTS5.
+   * When slotKey matches an active atom with differing content, automatically marks the old atom 'superseded'.
+   */
+  upsertAtom(input: UpsertAtomInput): MemoryAtom {
+    const scopeId = (input.scopeId || 'developer').trim();
+    const cleanContent = (input.content || '').trim().slice(0, 500);
+    if (!cleanContent) {
+      throw new Error('MemoryAtom content is required.');
+    }
+    const kind: MemoryAtomKind = input.kind || 'fact';
+    const slotKey = input.slotKey ? input.slotKey.trim().slice(0, 120) : undefined;
+    const importance = Math.max(1, Math.min(5, Math.round(input.importance ?? 3)));
+    const status: MemoryAtomStatus = input.status || 'active';
+    const emotionTag = input.emotionTag ? input.emotionTag.trim().slice(0, 40) : undefined;
+    const dueAt = input.dueAt ? input.dueAt.trim() : undefined;
+
+    const db = this._getDb();
+
+    // 1. Slot-based contradiction/update check
+    if (slotKey && status === 'active') {
+      const existingRow = db
+        .prepare('SELECT * FROM memory_atoms WHERE scope_id = ? AND slot_key = ? AND status = ? ORDER BY updated_at DESC LIMIT 1')
+        .get(scopeId, slotKey, 'active') as any | undefined;
+
+      if (existingRow) {
+        const now = this._nextMonotonicIso(existingRow.updated_at);
+        if (String(existingRow.content).trim().toLowerCase() === cleanContent.toLowerCase()) {
+          const nextImp = Math.max(existingRow.importance || 3, importance);
+          db.prepare(
+            'UPDATE memory_atoms SET importance = ?, emotion_tag = COALESCE(?, emotion_tag), due_at = COALESCE(?, due_at), updated_at = ? WHERE id = ?'
+          ).run(nextImp, emotionTag || null, dueAt || null, now, existingRow.id);
+          const refreshed = db.prepare('SELECT * FROM memory_atoms WHERE id = ?').get(existingRow.id);
+          return this._rowToAtom(refreshed);
+        }
+
+        // Contradictory/updated value for the same slot -> insert new & supersede old
+        const newId = `atm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+        const insertTx = db.transaction(() => {
+          db.prepare(`
+            INSERT INTO memory_atoms (id, scope_id, kind, slot_key, content, status, superseded_by, importance, emotion_tag, due_at, created_at, updated_at, recall_count)
+            VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 0)
+          `).run(newId, scopeId, kind, slotKey, cleanContent, 'active', importance, emotionTag || null, dueAt || null, now, now);
+
+          db.prepare('UPDATE memory_atoms SET status = ?, superseded_by = ?, updated_at = ? WHERE id = ?')
+            .run('superseded', newId, now, existingRow.id);
+        });
+        insertTx();
+
+        const created = this._rowToAtom(db.prepare('SELECT * FROM memory_atoms WHERE id = ?').get(newId));
+        if (this._ftsEnabled) {
+          try {
+            db.prepare('DELETE FROM memory_atoms_fts WHERE atom_id = ?').run(existingRow.id);
+          } catch (_) {}
+          this._syncAtomFts(created);
+        }
+        return created;
+      }
+    }
+
+    // 2. Content deduplication for slotless active atoms in same scope+kind
+    if (!slotKey && status === 'active') {
+      const dupRow = db
+        .prepare('SELECT * FROM memory_atoms WHERE scope_id = ? AND kind = ? AND lower(content) = lower(?) AND status = ? LIMIT 1')
+        .get(scopeId, kind, cleanContent, 'active') as any | undefined;
+      if (dupRow) {
+        const now = this._nextMonotonicIso(dupRow.updated_at);
+        const nextImp = Math.max(dupRow.importance || 3, importance);
+        db.prepare(
+          'UPDATE memory_atoms SET importance = ?, emotion_tag = COALESCE(?, emotion_tag), due_at = COALESCE(?, due_at), updated_at = ? WHERE id = ?'
+        ).run(nextImp, emotionTag || null, dueAt || null, now, dupRow.id);
+        return this._rowToAtom(db.prepare('SELECT * FROM memory_atoms WHERE id = ?').get(dupRow.id));
+      }
+    }
+
+    const now = this._nextMonotonicIso();
+    const newId = `atm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    db.prepare(`
+      INSERT INTO memory_atoms (id, scope_id, kind, slot_key, content, status, superseded_by, importance, emotion_tag, due_at, created_at, updated_at, recall_count)
+      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 0)
+    `).run(newId, scopeId, kind, slotKey || null, cleanContent, status, importance, emotionTag || null, dueAt || null, now, now);
+
+    const created = this._rowToAtom(db.prepare('SELECT * FROM memory_atoms WHERE id = ?').get(newId));
+    this._syncAtomFts(created);
+    return created;
+  }
+
+  /**
+   * Transition an atom status ('resolved' | 'superseded' | 'active') or remove it from FTS index when resolved/superseded.
+   */
+  resolveAtom(atomId: string, status: MemoryAtomStatus = 'resolved'): MemoryAtom | null {
+    if (!atomId) return null;
+    const db = this._getDb();
+    const existing = db.prepare('SELECT * FROM memory_atoms WHERE id = ?').get(atomId) as any | undefined;
+    if (!existing) return null;
+    const now = this._nextMonotonicIso(existing.updated_at);
+    db.prepare('UPDATE memory_atoms SET status = ?, updated_at = ? WHERE id = ?').run(status, now, atomId);
+    const updated = this._rowToAtom(db.prepare('SELECT * FROM memory_atoms WHERE id = ?').get(atomId));
+    this._syncAtomFts(updated);
+    return updated;
+  }
+
+  deleteAtom(atomId: string): boolean {
+    if (!atomId) return false;
+    const db = this._getDb();
+    const res = db.prepare('DELETE FROM memory_atoms WHERE id = ?').run(atomId);
+    if (this._ftsEnabled) {
+      try {
+        db.prepare('DELETE FROM memory_atoms_fts WHERE atom_id = ?').run(atomId);
+      } catch (_) {}
+    }
+    return res.changes > 0;
+  }
+
+  listOpenCommitments(scopeIdOrScopes: string | string[], dueBeforeIso?: string): MemoryAtom[] {
+    const scopes = (Array.isArray(scopeIdOrScopes) ? scopeIdOrScopes : [scopeIdOrScopes])
+      .map((s) => (s || '').trim())
+      .filter(Boolean);
+    if (scopes.length === 0) return [];
+    const db = this._getDb();
+    const placeholders = scopes.map(() => '?').join(',');
+    const params: any[] = [...scopes, 'commitment', 'active'];
+    let sql = `SELECT * FROM memory_atoms WHERE scope_id IN (${placeholders}) AND kind = ? AND status = ?`;
+    if (dueBeforeIso) {
+      sql += ' AND due_at IS NOT NULL AND due_at <= ?';
+      params.push(dueBeforeIso);
+    }
+    sql += ' ORDER BY CASE WHEN due_at IS NULL THEN 1 ELSE 0 END, due_at ASC, updated_at DESC LIMIT 20';
+    const rows = db.prepare(sql).all(...params) as any[];
+    return rows.map((r) => this._rowToAtom(r));
+  }
+
+  /**
+   * Hybrid retrieval across Memoryset scopes: SQLite FTS5 BM25 + Korean/CJK multi-token match + importance + recency decay + due proximity
+   */
+  queryAtoms(
+    scopeIdOrScopes: string | string[],
+    query: string = '',
+    options: {
+      kinds?: MemoryAtomKind[];
+      status?: MemoryAtomStatus | 'all';
+      limit?: number;
+      touchRecall?: boolean;
+    } = {}
+  ): MemoryAtom[] {
+    const scopes = Array.from(new Set(
+      (Array.isArray(scopeIdOrScopes) ? scopeIdOrScopes : [scopeIdOrScopes])
+        .map((s) => (s || '').trim())
+        .filter(Boolean)
+    ));
+    if (scopes.length === 0) return [];
+
+    const db = this._getDb();
+    const q = (query || '').trim().toLowerCase();
+    const tokens = this._tokenizeQuery(q);
+    const limit = Math.max(1, Math.min(100, options.limit ?? 10));
+    const statusFilter = options.status || 'active';
+
+    // 1. Optional FTS5 BM25 lookup
+    const ftsScores = new Map<string, number>();
+    if (this._ftsEnabled && q && (statusFilter === 'active' || statusFilter === 'all')) {
+      const ftsTerms = tokens
+        .map((t) => t.replace(/["*:^()\-]/g, '').trim())
+        .filter((t) => t.length >= 2)
+        .slice(0, 8);
+      if (ftsTerms.length > 0) {
+        const matchExpr = ftsTerms.map((t) => `"${t}"`).join(' OR ');
+        const scopePlaceholders = scopes.map(() => '?').join(',');
+        try {
+          const ftsRows = db.prepare(`
+            SELECT atom_id, bm25(memory_atoms_fts) AS rank
+            FROM memory_atoms_fts
+            WHERE scope_id IN (${scopePlaceholders}) AND memory_atoms_fts MATCH ?
+            ORDER BY rank ASC
+            LIMIT 60
+          `).all(...scopes, matchExpr) as Array<{ atom_id: string; rank: number }>;
+          for (const fr of ftsRows) {
+            const rawRank = typeof fr.rank === 'number' ? fr.rank : -1;
+            const norm = 1 / (1 + Math.exp(rawRank)); // more negative bm25 -> closer to 1.0
+            ftsScores.set(fr.atom_id, Math.max(0.35, norm));
+          }
+        } catch (ftsQueryErr: any) {
+          logger.debug(`[ProfileMemory] FTS5 query skipped: ${ftsQueryErr?.message || ftsQueryErr}`);
+        }
+      }
+    }
+
+    // 2. Fetch scope candidates with optional kind/status filters
+    const scopePlaceholders = scopes.map(() => '?').join(',');
+    const params: any[] = [...scopes];
+    let sql = `SELECT * FROM memory_atoms WHERE scope_id IN (${scopePlaceholders})`;
+    if (statusFilter !== 'all') {
+      sql += ' AND status = ?';
+      params.push(statusFilter);
+    }
+    if (Array.isArray(options.kinds) && options.kinds.length > 0) {
+      const kindPlaceholders = options.kinds.map(() => '?').join(',');
+      sql += ` AND kind IN (${kindPlaceholders})`;
+      params.push(...options.kinds);
+    }
+    sql += ' ORDER BY importance DESC, updated_at DESC LIMIT 200';
+
+    const rows = db.prepare(sql).all(...params) as any[];
+    const nowMs = Date.now();
+    const scored: Array<{ atom: MemoryAtom; score: number }> = [];
+
+    for (const row of rows) {
+      const atom = this._rowToAtom(row);
+      const tokenScore = q ? this._scoreText(`${atom.slotKey || ''} ${atom.content}`, q, tokens) : 0;
+      const ftsNorm = ftsScores.get(atom.id) || 0;
+      const lexNorm = q ? Math.max(ftsNorm, Math.min(1, tokenScore / 7)) : 0;
+
+      if (q && ftsNorm === 0 && tokenScore === 0) {
+        continue;
+      }
+
+      const impNorm = atom.importance / 5;
+      const updatedMs = Date.parse(atom.updatedAt) || nowMs;
+      const ageDays = Math.max(0, (nowMs - updatedMs) / 86400000);
+      const recencyNorm = Math.exp(-0.08 * ageDays);
+
+      let dueBoost = 0;
+      if (atom.kind === 'commitment' && atom.status === 'active' && atom.dueAt) {
+        const dueMs = Date.parse(atom.dueAt);
+        if (Number.isFinite(dueMs)) {
+          const hoursUntil = (dueMs - nowMs) / 3600000;
+          if (hoursUntil >= -24 && hoursUntil <= 48) {
+            dueBoost = 0.35;
+          }
+        }
+      }
+
+      const totalScore = q
+        ? (0.55 * lexNorm + 0.25 * impNorm + 0.15 * recencyNorm + dueBoost)
+        : (0.45 * impNorm + 0.45 * recencyNorm + dueBoost);
+
+      scored.push({ atom, score: totalScore });
+    }
+
+    scored.sort((a, b) => (b.score - a.score) || b.atom.updatedAt.localeCompare(a.atom.updatedAt));
+    const selected = scored.slice(0, limit).map((s) => s.atom);
+
+    if (options.touchRecall !== false && selected.length > 0) {
+      const recallTs = new Date().toISOString();
+      const stmt = db.prepare('UPDATE memory_atoms SET recall_count = recall_count + 1, last_recalled_at = ? WHERE id = ?');
+      const tx = db.transaction((items: MemoryAtom[]) => {
+        for (const item of items) {
+          stmt.run(recallTs, item.id);
+          item.recallCount += 1;
+          item.lastRecalledAt = recallTs;
+        }
+      });
+      try {
+        tx(selected);
+      } catch (_) {}
+    }
+
+    return selected;
+  }
+
+  /**
+   * Export self-state snapshot (ProfileMemoryRecord + all scope MemoryAtoms) for GrokBot-style portable backup
+   */
+  exportSnapshot(profileId: string): ProfileSnapshot {
+    const cleanId = (profileId || 'developer').trim();
+    const memoryRecord = this.load(cleanId);
+    const atoms = this.queryAtoms(cleanId, '', { status: 'all', limit: 200, touchRecall: false });
+    return {
+      version: '2.0.4',
+      profileId: cleanId,
+      exportedAt: new Date().toISOString(),
+      memoryRecord: JSON.parse(JSON.stringify(memoryRecord)),
+      atoms,
+    };
+  }
+
+  /**
+   * Restore or merge a previously exported self-state snapshot into SQLite WAL
+   */
+  importSnapshot(snapshot: ProfileSnapshot, options: { merge?: boolean; targetProfileId?: string } = {}): {
+    profileId: string;
+    importedAtoms: number;
+  } {
+    if (!snapshot || !snapshot.memoryRecord) {
+      throw new Error('Invalid snapshot payload: memoryRecord is required.');
+    }
+    const targetId = (options.targetProfileId || snapshot.profileId || snapshot.memoryRecord.profileId || 'developer').trim();
+    const db = this._getDb();
+
+    if (!options.merge) {
+      const existing = db.prepare('SELECT id FROM memory_atoms WHERE scope_id = ?').all(targetId) as Array<{ id: string }>;
+      db.prepare('DELETE FROM memory_atoms WHERE scope_id = ?').run(targetId);
+      if (this._ftsEnabled && existing.length > 0) {
+        const delFts = db.prepare('DELETE FROM memory_atoms_fts WHERE atom_id = ?');
+        for (const r of existing) {
+          try { delFts.run(r.id); } catch (_) {}
+        }
+      }
+      const nextRec: ProfileMemoryRecord = {
+        ...snapshot.memoryRecord,
+        profileId: targetId,
+      };
+      this.save(targetId, nextRec);
+    } else {
+      const current = this.load(targetId);
+      const mergedRec: ProfileMemoryRecord = {
+        ...current,
+        currentFocus: snapshot.memoryRecord.currentFocus || current.currentFocus,
+        currentScene: snapshot.memoryRecord.currentScene || current.currentScene,
+        userFacts: { ...(current.userFacts || {}), ...(snapshot.memoryRecord.userFacts || {}) },
+        relational: {
+          ...(snapshot.memoryRecord.relational || {}),
+          ...(current.relational || {}),
+          sharedMemories: Array.from(new Set([
+            ...(current.relational?.sharedMemories || []),
+            ...(snapshot.memoryRecord.relational?.sharedMemories || []),
+          ])).slice(0, 20),
+        },
+        updatedAt: current.updatedAt,
+      };
+      this.save(targetId, mergedRec);
+    }
+
+    let importedAtoms = 0;
+    const rawAtoms = Array.isArray(snapshot.atoms) ? snapshot.atoms : [];
+    for (const atm of rawAtoms) {
+      if (!atm || !atm.content || atm.status === 'superseded') continue;
+      this.upsertAtom({
+        scopeId: targetId,
+        kind: atm.kind || 'fact',
+        slotKey: atm.slotKey,
+        content: atm.content,
+        importance: atm.importance,
+        emotionTag: atm.emotionTag,
+        dueAt: atm.dueAt,
+        status: atm.status || 'active',
+      });
+      importedAtoms++;
+    }
+
+    return { profileId: targetId, importedAtoms };
+  }
+
   /**
    * Record task/episode (including automatic rollup/compaction)
    */
@@ -332,6 +793,18 @@ export class ProfileMemoryManager {
       this.autoCompact(profileId, 15);
     } else {
       this.save(profileId, record);
+    }
+
+    // Bridge notable episodes into structured MemoryAtoms (skip verbose raw turn Q/A logs & safety refusals)
+    if (cleanSummary && !isRefusal && meta.outcome !== 'failure' && !meta.details?.hasTools && !cleanSummary.startsWith('Q: ')) {
+      try {
+        this.upsertAtom({
+          scopeId: profileId,
+          kind: 'episode',
+          content: cleanSummary,
+          importance: 3,
+        });
+      } catch (_) {}
     }
 
     return episode;
@@ -398,6 +871,30 @@ export class ProfileMemoryManager {
     }
 
     this.save(profileId, record);
+
+    // Bridge relational updates into structured MemoryAtoms SSOT
+    if (delta.fact && delta.fact.key) {
+      try {
+        this.upsertAtom({
+          scopeId: profileId,
+          kind: 'fact',
+          slotKey: `user.${delta.fact.key}`,
+          content: `${delta.fact.key}: ${String(delta.fact.value)}`,
+          importance: 4,
+        });
+      } catch (_) {}
+    }
+    if (memToAdd) {
+      try {
+        this.upsertAtom({
+          scopeId: profileId,
+          kind: 'episode',
+          content: memToAdd.trim().slice(0, 150),
+          importance: 3,
+          emotionTag: record.relational.mood,
+        });
+      } catch (_) {}
+    }
   }
 
   private _tokenizeQuery(query: string): string[] {
@@ -423,15 +920,46 @@ export class ProfileMemoryManager {
   }
 
   /**
-   * Generate micro-header XML for prompt injection (capped at maxChars, with query-relevant dynamic recall)
+   * Generate micro-header XML for prompt injection (capped at maxChars, with temporal presence, tier gating & hybrid MemoryAtom recall)
    */
-  buildMicroHeaderXml(profileId: string, maxChars: number = 300, query: string = ''): string {
+  buildMicroHeaderXml(
+    profileId: string,
+    maxChars: number = 300,
+    query: string = '',
+    options: { readScopes?: string[]; enablePresence?: boolean } = {}
+  ): string {
     const record = this.load(profileId);
     const lines: string[] = [`  <profile_context id="${escapeXml(profileId)}">`];
     let hasContent = false;
     const qLower = (query || '').toLowerCase().trim();
     const qTokens = this._tokenizeQuery(qLower);
     const expandedBudget = maxChars > 350;
+    const presenceEnabled = Boolean(options.enablePresence) || maxChars >= 500;
+    const readScopes = Array.isArray(options.readScopes) && options.readScopes.length > 0
+      ? options.readScopes
+      : [profileId];
+    const emittedSlots = new Set<string>();
+    const emittedContents = new Set<string>();
+
+    // 0. Temporal Presence awareness (GrokBot dynamic time-of-day + elapsed time)
+    if (presenceEnabled) {
+      const now = new Date();
+      const hour = now.getHours();
+      const period = hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'afternoon' : hour >= 17 && hour < 22 ? 'evening' : 'late_night';
+      const localTime = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(hour).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      let elapsedAttr = '';
+      if (record.relational?.lastInteraction) {
+        const diffMs = Math.max(0, now.getTime() - Date.parse(record.relational.lastInteraction));
+        if (Number.isFinite(diffMs)) {
+          const mins = Math.floor(diffMs / 60000);
+          const hours = Math.floor(mins / 60);
+          const days = Math.floor(hours / 24);
+          const elapsedStr = days > 0 ? `${days}d ${hours % 24}h` : hours > 0 ? `${hours}h ${mins % 60}m` : `${mins}m`;
+          elapsedAttr = ` elapsed_since_last="${elapsedStr}"`;
+        }
+      }
+      lines.push(`    <temporal local_time="${localTime}" period="${period}"${elapsedAttr} />`);
+    }
 
     // 1. Task-oriented profile focus (max 1-2 lines)
     if (record.currentFocus) {
@@ -447,7 +975,7 @@ export class ProfileMemoryManager {
       hasContent = true;
     }
 
-    // 2. Character profile relational state (affinity, mood, tier, query-relevant shared memories)
+    // 2. Character profile relational state & tier behavioral gate
     if (record.relational) {
       if (record.relational.affinity !== undefined) {
         lines.push(`    <affinity>${record.relational.affinity}</affinity>`);
@@ -458,7 +986,12 @@ export class ProfileMemoryManager {
         hasContent = true;
       }
       if (record.relational.tier && record.relational.tier.title) {
-        lines.push(`    <relationship_tier level="${record.relational.tier.level || 1}">${escapeXml(record.relational.tier.title)}</relationship_tier>`);
+        const tierLevel = record.relational.tier.level || 1;
+        lines.push(`    <relationship_tier level="${tierLevel}">${escapeXml(record.relational.tier.title)}</relationship_tier>`);
+        const gateText = record.relational.tier.behaviorGate || calculateRelationshipTier(record.relational.affinity ?? 0).behaviorGate;
+        if (presenceEnabled && gateText) {
+          lines.push(`    <behavior_gate>${escapeXml(gateText)}</behavior_gate>`);
+        }
         hasContent = true;
       }
       if (Array.isArray(record.relational.sharedMemories) && record.relational.sharedMemories.length > 0) {
@@ -474,6 +1007,7 @@ export class ProfileMemoryManager {
 
         for (const item of rankedMemories) {
           lines.push(`    <shared_memory>${escapeXml(item.m)}</shared_memory>`);
+          emittedContents.add(item.m.toLowerCase());
           hasContent = true;
         }
       }
@@ -496,18 +1030,55 @@ export class ProfileMemoryManager {
 
       for (const f of rankedFacts) {
         lines.push(`    <user_fact key="${escapeXml(f.k)}">${escapeXml(String(f.v))}</user_fact>`);
+        emittedSlots.add(`user.${f.k}`);
+        emittedContents.add(`${f.k}: ${String(f.v)}`.toLowerCase());
         hasContent = true;
       }
     }
 
-    // 4. Query-matched recalled episode or archived rollup when expanded budget is available
+    // 4. Open commitments & hybrid-recalled MemoryAtoms (Dot + Orca Memoryset)
+    const emittedAtomIds = new Set<string>();
+    if (expandedBudget) {
+      try {
+        const commitments = this.listOpenCommitments(readScopes).slice(0, 2);
+        for (const cm of commitments) {
+          lines.push(`    <open_commitment id="${escapeXml(cm.id)}"${cm.dueAt ? ` due="${escapeXml(cm.dueAt)}"` : ''}>${escapeXml(cm.content.slice(0, 120))}</open_commitment>`);
+          emittedAtomIds.add(cm.id);
+          emittedContents.add(cm.content.toLowerCase());
+          hasContent = true;
+        }
+      } catch (_) {}
+
+      if (qLower) {
+        try {
+          const matchedAtoms = this.queryAtoms(readScopes, qLower, {
+            limit: 4,
+            status: 'active',
+            touchRecall: true,
+          });
+          let atomAdded = 0;
+          for (const atm of matchedAtoms) {
+            if (atomAdded >= 3) break;
+            if (emittedAtomIds.has(atm.id)) continue;
+            if (atm.slotKey && emittedSlots.has(atm.slotKey)) continue;
+            if (emittedContents.has(atm.content.toLowerCase())) continue;
+            lines.push(`    <memory_atom kind="${escapeXml(atm.kind)}"${atm.slotKey ? ` slot="${escapeXml(atm.slotKey)}"` : ''}>${escapeXml(atm.content.slice(0, 140))}</memory_atom>`);
+            emittedContents.add(atm.content.toLowerCase());
+            atomAdded++;
+            hasContent = true;
+          }
+        } catch (_) {}
+      }
+    }
+
+    // 5. Fallback query-matched episode / rollup when expanded budget is available
     if (expandedBudget && qLower) {
       const episodeCandidates = [
         ...record.episodes.map((e) => e.summary),
         ...(record.archivedRollups || []),
       ]
         .map((text, idx) => ({ text, idx, score: this._scoreText(text, qLower, qTokens) }))
-        .filter((item) => item.score > 0)
+        .filter((item) => item.score > 0 && !emittedContents.has(item.text.toLowerCase()))
         .sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
 
       if (episodeCandidates.length > 0) {
@@ -645,6 +1216,13 @@ export class ProfileMemoryManager {
       }
     }
 
+    let matchedAtoms: MemoryAtom[] = [];
+    let openCommitments: MemoryAtom[] = [];
+    try {
+      matchedAtoms = this.queryAtoms(profileId, query, { limit: 8, status: 'active', touchRecall: false });
+      openCommitments = this.listOpenCommitments(profileId);
+    } catch (_) {}
+
     return {
       profileId,
       query,
@@ -656,6 +1234,8 @@ export class ProfileMemoryManager {
       matchedArchivedRollups,
       matchedMemories,
       matchedFacts,
+      matchedAtoms,
+      openCommitments,
       totalEpisodes: record.episodes.length,
       archivedRollupsCount: rollups.length,
     };

@@ -4,6 +4,7 @@
 import assert from 'assert';
 import { characterMemoryService, activeMemoryEvaluator } from '../../src/modules/character/index.js';
 import profileMemory from '../../src/core/memory/profile-memory.js';
+import proactiveSensor from '../../src/modules/tasks/proactive-sensor.js';
 
 console.log('🧪 [Test Suite] Starting Character Active Memory & Relational Dynamics Verification...\n');
 
@@ -181,8 +182,77 @@ async function runTests() {
 
   console.log('  ✅ End-to-end relational persistence, userFacts extraction, and query-aware XML micro-header verified.');
 
+  // ── 5. Slot Supersede & Time-Bound Commitment Extraction ─────────────────────
+  console.log('\n▶ 5. Testing extractCommitments & Preference Slot Supersede...');
+  const slotProfileId = `test-char-atom-${Date.now()}`;
+  const fixedNow = new Date('2026-11-21T10:00:00');
+
+  const extracted = activeMemoryEvaluator.extractCommitments('내일 오후 4시에 같이 배포 점검하자', fixedNow);
+  assert.ok(extracted.length >= 1, 'Korean time-bound commitment must be extracted');
+  assert.strictEqual(extracted[0].kind, 'commitment');
+  assert.ok(Boolean(extracted[0].dueAt), 'Extracted commitment should carry ISO dueAt');
+
+  characterMemoryService.processTurn({
+    profileId: slotProfileId,
+    taskPrompt: '나는 아이스 아메리카노를 좋아해',
+    output: '아이스 아메리카노 기억해둘게요!',
+    isSuccess: true,
+  });
+  characterMemoryService.processTurn({
+    profileId: slotProfileId,
+    taskPrompt: '요즘엔 나는 말차라떼를 좋아해. 그리고 오늘 오후 5시에 배포 회의가 있어',
+    output: '말차라떼로 바뀐 거랑 오후 5시 배포 회의 모두 메모했어요!',
+    isSuccess: true,
+  });
+
+  const activePrefs = profileMemory.queryAtoms(slotProfileId, '', { kinds: ['preference'], status: 'active' });
+  const supersededPrefs = profileMemory.queryAtoms(slotProfileId, '', { kinds: ['preference'], status: 'superseded' });
+  assert.ok(activePrefs.some((a) => a.content.includes('말차라떼')), 'Latest preference atom (말차라떼) must be active');
+  assert.ok(!activePrefs.some((a) => a.content.includes('아메리카노')), 'Old coffee preference must no longer be active');
+  assert.ok(supersededPrefs.some((a) => a.content.includes('아메리카노')), 'Old coffee preference must be marked superseded');
+  console.log('  ✅ Preference slot supersede & commitment extraction verified.');
+
+  // ── 6. Companion Proactive Impulse Probing (Quiet Hours & Cooldowns) ───────
+  console.log('\n▶ 6. Testing ProactiveSensorHub Companion Impulses...');
+  const dueAtIso = new Date('2026-11-21T13:30:00').toISOString();
+  const impulseComm = profileMemory.upsertAtom({
+    scopeId: slotProfileId,
+    kind: 'commitment',
+    content: '배포 전 최종 체크리스트 확인',
+    dueAt: dueAtIso,
+    importance: 0.95,
+  });
+
+  const quietBlocked = await proactiveSensor.probeCompanionImpulses({
+    profileId: slotProfileId,
+    forceOptIn: true,
+    ignoreQuietHours: false,
+    now: new Date('2026-11-21T03:00:00'),
+  });
+  assert.strictEqual(quietBlocked.length, 0, 'Quiet hours (03:00) must suppress companion impulses');
+
+  const dueImpulses = await proactiveSensor.probeCompanionImpulses({
+    profileId: slotProfileId,
+    forceOptIn: true,
+    ignoreQuietHours: false,
+    now: new Date('2026-11-21T14:00:00'),
+  });
+  assert.ok(dueImpulses.length >= 1, 'Daytime probe must surface approaching due_commitment impulse');
+  assert.strictEqual(dueImpulses[0].type, 'due_commitment');
+
+  const dupBlocked = await proactiveSensor.probeCompanionImpulses({
+    profileId: slotProfileId,
+    forceOptIn: true,
+    ignoreQuietHours: false,
+    now: new Date('2026-11-21T14:05:00'),
+  });
+  assert.strictEqual(dupBlocked.length, 0, 'Cooldown must suppress duplicate companion impulse firing');
+
+  profileMemory.resolveAtom(impulseComm.id, 'resolved');
+  console.log('  ✅ Quiet hours, due_commitment firing, and cooldown deduplication verified.');
+
   console.log('\n========================================================');
-  console.log('🎉 ALL CHARACTER ACTIVE MEMORY TESTS PASSED (4/4)!');
+  console.log('🎉 ALL CHARACTER ACTIVE MEMORY TESTS PASSED (6/6)!');
   console.log('========================================================\n');
 }
 

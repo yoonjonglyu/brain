@@ -274,6 +274,130 @@ async function testPromptDeltaIntegration() {
   }
 }
 
+async function testMemoryAtomsAndSnapshots() {
+  console.log('\n--- 6. Testing Structured MemoryAtoms, FTS5/CJK Retrieval, Commitments & Snapshots ---');
+  const tempDir = path.join(PROJECT_ROOT, '.brain', 'scratch', `test_atoms_${Date.now()}`);
+  fs.mkdirSync(tempDir, { recursive: true });
+  const origStorageDir = (profileMemory as any).storageDir;
+  profileMemory.close();
+  (profileMemory as any).storageDir = tempDir;
+  (profileMemory as any).cache.clear();
+
+  try {
+    const scope = 'char-atoms-test';
+    profileMemory.upsertAtom({
+      scopeId: scope,
+      kind: 'fact',
+      content: '사용자는 비 오는 날 말차라떼를 마시며 코딩하는 것을 좋아한다',
+      importance: 0.85,
+    });
+    profileMemory.upsertAtom({
+      scopeId: scope,
+      kind: 'episode',
+      content: '어제는 서울 날씨가 맑았다',
+      importance: 0.4,
+    });
+
+    // 6-1. FTS5 + Korean token hybrid retrieval & recall tracking
+    const matched = profileMemory.queryAtoms(scope, '비 오는 날 말차라떼를 마셔요', { touchRecall: true });
+    assert.ok(matched.length >= 1, 'Hybrid queryAtoms must match Korean content with attached particles');
+    assert.ok(matched[0].content.includes('말차라떼'), 'Top matched atom should prioritize 말차라떼 fact');
+    assert.ok((matched[0].recallCount || 0) >= 1, 'touchRecall must increment recallCount');
+
+    // 6-2. slotKey contradiction supersede chain
+    const oldPref = profileMemory.upsertAtom({
+      scopeId: scope,
+      kind: 'preference',
+      slotKey: 'user.favorite_drink',
+      content: '아이스 아메리카노',
+    });
+    const newPref = profileMemory.upsertAtom({
+      scopeId: scope,
+      kind: 'preference',
+      slotKey: 'user.favorite_drink',
+      content: '따뜻한 말차라떼',
+    });
+    const activePrefs = profileMemory.queryAtoms(scope, '', { kinds: ['preference'], status: 'active' });
+    assert.strictEqual(activePrefs.length, 1, 'Only latest slotKey atom may remain active');
+    assert.strictEqual(activePrefs[0].id, newPref.id);
+
+    const supersededPrefs = profileMemory.queryAtoms(scope, '', { kinds: ['preference'], status: 'superseded' });
+    assert.ok(
+      supersededPrefs.some((a) => a.id === oldPref.id && a.supersededBy === newPref.id),
+      'Older slotKey atom must be marked superseded with supersededBy link'
+    );
+
+    // 6-3. listOpenCommitments & resolveAtom
+    const commitment = profileMemory.upsertAtom({
+      scopeId: scope,
+      kind: 'commitment',
+      content: '오늘 저녁 8시 배포 상태 최종 점검하기',
+      dueAt: new Date(Date.now() + 3600_000).toISOString(),
+      importance: 0.9,
+    });
+    const openBefore = profileMemory.listOpenCommitments(scope);
+    assert.strictEqual(openBefore.length, 1);
+    assert.strictEqual(openBefore[0].id, commitment.id);
+
+    const resolved = profileMemory.resolveAtom(commitment.id, 'resolved');
+    assert.strictEqual(resolved?.status, 'resolved');
+    assert.strictEqual(profileMemory.listOpenCommitments(scope).length, 0, 'Resolved commitment must exit open queue');
+
+    // Re-add open commitment + relational tier to verify micro-header XML & <system> immutability
+    profileMemory.upsertAtom({
+      scopeId: scope,
+      kind: 'commitment',
+      content: '내일 오전 9시 테스트 리포트 리뷰',
+      dueAt: new Date(Date.now() + 7200_000).toISOString(),
+      importance: 0.88,
+    });
+    profileMemory.updateRelational(scope, { affinityDelta: 15, mood: 'warm' });
+    const xml = profileMemory.buildMicroHeaderXml(scope, 950, '말차라떼', { enablePresence: true });
+    assert.ok(xml.includes('<temporal'), 'Micro-header must include <temporal> metadata when presence is active');
+    assert.ok(xml.includes('<behavior_gate>'), 'Micro-header must include <behavior_gate> guidance');
+    assert.ok(xml.includes('<open_commitment'), 'Micro-header must include <open_commitment> reminder');
+    assert.ok(xml.includes('<memory_atom'), 'Micro-header must include recalled <memory_atom>');
+    assert.ok(xml.length <= 950, 'Micro-header must strictly respect maxChars cap');
+
+    const promptA = promptBook.compose('developer', 'code-edit', ['agent'], '말차라떼 이야기 기억해?', {
+      iteration: 0,
+      forcePushMemory: true,
+      session: { profile: { profileId: scope, memoryPolicy: { enablePresence: true } }, context: { skills: ['file'] } },
+    });
+    profileMemory.upsertAtom({
+      scopeId: scope,
+      kind: 'fact',
+      content: '사용자는 다크 모드를 선호한다',
+      importance: 0.8,
+    });
+    const promptB = promptBook.compose('developer', 'code-edit', ['agent'], '다크 모드 선호 기억해?', {
+      iteration: 0,
+      forcePushMemory: true,
+      session: { profile: { profileId: scope, memoryPolicy: { enablePresence: true } }, context: { skills: ['file'] } },
+    });
+    assert.strictEqual(promptA.system, promptB.system, 'Invariant 1: <system> prompt must remain immutable as atoms evolve');
+
+    // 6-4. Snapshot export & import
+    const snap = profileMemory.exportSnapshot(scope);
+    assert.strictEqual(snap.profileId, scope);
+    assert.ok(snap.atoms.length >= 4, 'Exported snapshot must include all recorded atoms');
+
+    const imported = profileMemory.importSnapshot(snap, { targetProfileId: `${scope}-restored`, merge: false });
+    assert.ok(imported.importedAtoms >= 4);
+    const restoredHits = profileMemory.queryAtoms(`${scope}-restored`, '말차라떼');
+    assert.ok(restoredHits.length >= 1, 'Restored profile snapshot must preserve searchable atoms');
+
+    console.log('  ✔ FTS5/CJK hybrid retrieval, slotKey supersede, commitments, XML tags, <system> immutability & snapshots verified');
+  } finally {
+    profileMemory.close();
+    (profileMemory as any).storageDir = origStorageDir;
+    (profileMemory as any).cache.clear();
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    } catch (_) {}
+  }
+}
+
 async function main() {
   try {
     console.log('========================================================');
@@ -285,9 +409,10 @@ async function main() {
     await testAutoCompaction();
     await testMemoryToolIntegration();
     await testPromptDeltaIntegration();
+    await testMemoryAtomsAndSnapshots();
 
     console.log('\n========================================================');
-    console.log('🎉 ALL PROFILE MEMORY TESTS PASSED CLEANLY (5/5)!');
+    console.log('🎉 ALL PROFILE MEMORY TESTS PASSED CLEANLY (6/6)!');
     console.log('========================================================\n');
   } catch (err) {
     console.error('\n❌ Profile Memory Test Failed:', err);

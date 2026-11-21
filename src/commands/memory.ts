@@ -2,20 +2,49 @@
 // Memory & Reflection Slash Commands: /memory, /memories, /remember, /forget, /chronicle
 
 import longTermMemory from '../core/memory/long-term-memory.js';
+import profileMemory from '../core/memory/profile-memory.js';
 import { agentChronicle } from '../modules/chronicle/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const memoryHandler: SlashCommandHandler = {
   name: 'memory',
   aliases: ['memories'],
-  description: 'View persistent long-term memory (.brain/memories.md)',
+  description: 'Inspect persistent LTM, MemoryAtoms (/memory atoms [q]), or export snapshots (/memory snapshot [profileId])',
   category: 'memory',
-  async execute(): Promise<CommandExecutionResult> {
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    const sub = (args[0] || '').toLowerCase();
+    const activeProfileId = ctx?.session?.profile?.profileId || 'developer';
+
+    if (sub === 'atoms' || sub === 'atom') {
+      const q = args.slice(1).join(' ').trim();
+      const atoms = profileMemory.queryAtoms(activeProfileId, q, { limit: 15, status: 'active', touchRecall: false });
+      const rows = atoms.length > 0
+        ? atoms.map((a, idx) => `[${idx + 1}] (${a.kind}${a.slotKey ? `:${a.slotKey}` : ''} ★${a.importance}) ${a.content}${a.dueAt ? ` [due: ${a.dueAt.slice(0, 10)}]` : ''}`).join('\n')
+        : '  (No structured MemoryAtoms matched in this profile scope.)';
+      return {
+        output: `=== 🧬 Structured MemoryAtoms [${activeProfileId}]${q ? ` (q="${q}")` : ''} ===\n\n${rows}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'snapshot' || sub === 'export') {
+      const targetId = args[1]?.trim() || activeProfileId;
+      const snapshot = profileMemory.exportSnapshot(targetId);
+      const factCount = Object.keys(snapshot.memoryRecord.userFacts || {}).length;
+      return {
+        output: `=== 📦 Self-State Memory Snapshot [${targetId}] ===\n` +
+          `• Exported: ${snapshot.exportedAt}\n` +
+          `• Episodes: ${snapshot.memoryRecord.episodes.length} | User Facts: ${factCount} | MemoryAtoms: ${snapshot.atoms.length}\n\n` +
+          JSON.stringify(snapshot, null, 2).slice(0, 3500),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     const memoryContent = longTermMemory.loadMemory();
     return {
       output: `=== 🧠 Brain Long-Term Memory (.brain/memories.md) ===\n\n` +
         (memoryContent || '(No long-term memories stored.)') +
-        `\n\nAdd memory: /remember <guideline or rule to remember>`,
+        `\n\nSubcommands: /remember <rule> | /memory atoms [query] | /memory snapshot [profileId]`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

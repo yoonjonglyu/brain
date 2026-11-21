@@ -185,6 +185,89 @@ async function runTests() {
     assert.deepStrictEqual(clearRes.json?.grants, [], 'DELETE /v1/approvals/grants must clear all grants');
     console.log('  ✅ /v1/approvals/grants GET/POST revoke/DELETE endpoints verified.');
 
+    // 8. Structured Memory Atoms, Snapshots, Companion Impulse Probe & Worktrees API
+    const testAtomScope = `test-api-scope-${Date.now()}`;
+    const atomCreateRes = await makeRequest(testPort, '/v1/memory/atoms', 'POST', {
+      scopeId: testAtomScope,
+      kind: 'commitment',
+      content: 'API release readiness verification',
+      dueAt: new Date(Date.now() + 3600_000).toISOString(),
+      importance: 0.9,
+    });
+    assert.ok(
+      atomCreateRes.statusCode === 200 || atomCreateRes.statusCode === 201,
+      `POST /v1/memory/atoms must succeed (got ${atomCreateRes.statusCode})`
+    );
+    const createdAtomId = atomCreateRes.json?.atom?.id;
+    assert.ok(createdAtomId, 'Created atom must return an id');
+
+    const atomQueryRes = await makeRequest(
+      testPort,
+      `/v1/memory/atoms?scopeId=${encodeURIComponent(testAtomScope)}&q=release`
+    );
+    assert.strictEqual(atomQueryRes.statusCode, 200);
+    assert.ok(
+      atomQueryRes.json?.atoms?.some((a: any) => a.id === createdAtomId),
+      'GET /v1/memory/atoms?q= must return matching atom'
+    );
+
+    const atomResolveRes = await makeRequest(
+      testPort,
+      `/v1/memory/atoms/${encodeURIComponent(createdAtomId)}`,
+      'PATCH',
+      { status: 'resolved' }
+    );
+    assert.strictEqual(atomResolveRes.statusCode, 200);
+    assert.strictEqual(atomResolveRes.json?.atom?.status, 'resolved');
+
+    const snapExportRes = await makeRequest(
+      testPort,
+      `/v1/memory/snapshots/${encodeURIComponent(testAtomScope)}`
+    );
+    assert.strictEqual(snapExportRes.statusCode, 200);
+    assert.strictEqual(snapExportRes.json?.snapshot?.profileId, testAtomScope);
+
+    const clonedScope = `${testAtomScope}-clone`;
+    const snapImportRes = await makeRequest(testPort, '/v1/memory/snapshots', 'POST', {
+      snapshot: snapExportRes.json.snapshot,
+      targetProfileId: clonedScope,
+      merge: false,
+    });
+    assert.ok(snapImportRes.statusCode === 200 || snapImportRes.statusCode === 201);
+    const clonedAtomsRes = await makeRequest(
+      testPort,
+      `/v1/memory/atoms?scopeId=${encodeURIComponent(clonedScope)}&status=resolved`
+    );
+    assert.strictEqual(clonedAtomsRes.statusCode, 200);
+    assert.ok(
+      Array.isArray(clonedAtomsRes.json?.atoms) && clonedAtomsRes.json.atoms.length >= 1,
+      'Imported snapshot clone must contain exported atom'
+    );
+
+    const probeRes = await makeRequest(testPort, '/v1/memory/impulses/probe', 'POST', {
+      profileId: testAtomScope,
+      forceOptIn: true,
+      ignoreQuietHours: true,
+      notify: false,
+    });
+    assert.strictEqual(probeRes.statusCode, 200);
+    assert.ok(Array.isArray(probeRes.json?.impulses), 'POST /v1/memory/impulses/probe must return impulses array');
+
+    const atomDelRes = await makeRequest(
+      testPort,
+      `/v1/memory/atoms/${encodeURIComponent(createdAtomId)}`,
+      'DELETE'
+    );
+    assert.strictEqual(atomDelRes.statusCode, 200);
+    for (const a of clonedAtomsRes.json.atoms) {
+      await makeRequest(testPort, `/v1/memory/atoms/${encodeURIComponent(a.id)}`, 'DELETE');
+    }
+
+    const worktreesRes = await makeRequest(testPort, '/v1/worktrees');
+    assert.strictEqual(worktreesRes.statusCode, 200);
+    assert.ok(Array.isArray(worktreesRes.json?.worktrees), 'GET /v1/worktrees must return worktrees array');
+    console.log('  ✅ /v1/memory/atoms, /v1/memory/snapshots, /v1/memory/impulses/probe, and /v1/worktrees verified.');
+
   } finally {
     server.stop();
   }

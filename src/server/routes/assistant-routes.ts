@@ -13,7 +13,54 @@ export async function handleAssistantRoutes(
   method: string,
   parsedUrl: url.UrlWithParsedQuery
 ): Promise<boolean> {
-  if (!pathname.startsWith('/v1/assistant/')) {
+  if (!pathname.startsWith('/v1/assistant/') && !pathname.startsWith('/v1/worktrees')) {
+    return false;
+  }
+
+  // ── Isolated Git Worktree Orchestration Routes (/v1/worktrees*) ─────────────
+  if (pathname.startsWith('/v1/worktrees')) {
+    const { default: worktreeManager } = await import('../../core/sandbox/worktree.js');
+
+    if (pathname === '/v1/worktrees' && method === 'GET') {
+      const worktrees = await worktreeManager.listSubagentWorktrees(process.cwd());
+      sendJson(res, 200, { success: true, worktrees });
+      return true;
+    }
+
+    if (pathname === '/v1/worktrees/diff' && method === 'GET') {
+      const target = typeof parsedUrl.query?.target === 'string' ? parsedUrl.query.target.trim() : '';
+      if (!target) {
+        sendJson(res, 400, { error: 'query param "target" (branch or path) is required' });
+        return true;
+      }
+      const diff = await worktreeManager.getWorktreeDiff(target, process.cwd());
+      sendJson(res, diff.success ? 200 : 404, diff);
+      return true;
+    }
+
+    if (pathname === '/v1/worktrees/merge' && method === 'POST') {
+      const body = await parseJsonBody(req);
+      const branch = typeof body.branch === 'string' ? body.branch.trim() : '';
+      if (!branch) {
+        sendJson(res, 400, { error: 'branch is required' });
+        return true;
+      }
+      const merged = await worktreeManager.mergeSubagentWorktree(process.cwd(), branch, body.message);
+      sendJson(res, merged.success ? 200 : 400, merged);
+      return true;
+    }
+
+    if (pathname === '/v1/worktrees' && method === 'DELETE') {
+      const target = typeof parsedUrl.query?.target === 'string' ? parsedUrl.query.target.trim() : '';
+      if (!target) {
+        sendJson(res, 400, { error: 'query param "target" (branch or path) is required' });
+        return true;
+      }
+      const rem = await worktreeManager.removeWorktree(target, process.cwd());
+      sendJson(res, rem.success ? 200 : 404, rem);
+      return true;
+    }
+
     return false;
   }
 
@@ -49,13 +96,18 @@ export async function handleAssistantRoutes(
       delete body.metadata.script;
     }
 
+    const metadata = body.metadata && typeof body.metadata === 'object' ? { ...body.metadata } : {};
+    if (body.isolateWorktree === true || body.worktree === true) {
+      metadata.isolateWorktree = true;
+    }
+
     const task = assistant.enqueueTask({
       title: body.title,
       prompt: body.prompt || body.title,
       profileId: body.profileId || 'developer',
       priority: body.priority || 'normal',
       scheduledAt: body.scheduledAt || null,
-      metadata: body.metadata || {},
+      metadata,
     });
     sendJson(res, 201, { success: true, task });
     return true;

@@ -217,16 +217,78 @@ export const taskHandler: SlashCommandHandler = {
     const title = parts[0].trim();
     const prompt = parts.length > 1 ? parts.slice(1).join('|').trim() : title;
     const currentProfile = session.profile?.profileId || 'developer';
+    const isolateWorktree = Boolean(ctx.flags?.worktree || ctx.flags?.wt);
 
     const task = assistant.enqueueTask({
       title,
       prompt,
       profileId: currentProfile,
       priority: 'high',
+      metadata: isolateWorktree ? { isolateWorktree: true } : {},
     });
 
     return {
-      output: `📋 [Assistant Task Queued] Task added to the queue.\n• ID: ${task.id}\n• Title: ${task.title}\n• Profile: ${task.profileId}\n• Priority: ${task.priority}\n\nIt will execute autonomously in the background. Status: /tasks | Details: /task status ${task.id} | Cancel: /task cancel ${task.id}`,
+      output: `📋 [Assistant Task Queued] Task added to the queue.\n• ID: ${task.id}\n• Title: ${task.title}\n• Profile: ${task.profileId}\n• Priority: ${task.priority}${isolateWorktree ? '\n• Isolation: Isolated git worktree' : ''}\n\nIt will execute autonomously in the background. Status: /tasks | Details: /task status ${task.id} | Cancel: /task cancel ${task.id}`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  },
+};
+
+export const worktreeHandler: SlashCommandHandler = {
+  name: 'worktree',
+  aliases: ['wt'],
+  description: 'Manage isolated git worktrees (/worktree [list|diff <branch>|merge <branch>|prune <branch>])',
+  category: 'task',
+  async execute(args: string[]): Promise<CommandExecutionResult> {
+    const sub = (args[0] || 'list').toLowerCase();
+    const { default: worktreeManager } = await import('../core/sandbox/worktree.js');
+
+    if (sub === 'diff') {
+      const target = args[1];
+      if (!target) {
+        return { output: 'Usage: /worktree diff <branchOrPath>', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const res = await worktreeManager.getWorktreeDiff(target, process.cwd());
+      if (!res.success) {
+        return { output: `❌ ${res.message || 'Diff failed'}`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      return {
+        output: `=== 🌿 Worktree Diff [${res.branch}] ===\n${res.stat || '(No file stats)'}\n\n${res.patch || '(Clean — no diff against HEAD)'}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'merge') {
+      const target = args[1];
+      if (!target) {
+        return { output: 'Usage: /worktree merge <branch>', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const res = await worktreeManager.mergeSubagentWorktree(process.cwd(), target);
+      return {
+        output: res.success ? `✅ ${res.message}` : `❌ ${res.message}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'prune' || sub === 'remove' || sub === 'rm') {
+      const target = args[1];
+      if (!target) {
+        return { output: 'Usage: /worktree prune <branchOrPath>', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const res = await worktreeManager.removeWorktree(target, process.cwd());
+      return {
+        output: res.success ? `🧹 ${res.message}` : `❌ ${res.message}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    const wts = await worktreeManager.listSubagentWorktrees(process.cwd());
+    if (wts.length === 0) {
+      return { output: 'ℹ️ No active isolated worktrees found.', stats: { apiCalls: 0, tokens: 0 } };
+    }
+    const listStr = wts.map((w, idx) => `[${idx + 1}] ${w.branch}\n   └ Path: ${w.path}\n   └ HEAD: ${w.head.substring(0, 7)}`).join('\n');
+    return {
+      output: `=== 🌿 Active Isolated Worktrees ===\n${listStr}\n\nCommands: /worktree diff <branch> | /worktree merge <branch> | /worktree prune <branch>`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
