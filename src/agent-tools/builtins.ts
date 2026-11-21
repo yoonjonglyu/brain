@@ -95,6 +95,10 @@ export function createBuiltInToolModules(): ToolModule[] {
     execute: memoryExecute,
     argAliases: {
       entry: ['text', 'content', 'value', 'memory'],
+      content: ['entry', 'text', 'value', 'memory'],
+      atomId: ['id', 'targetId'],
+      slotKey: ['slot', 'key'],
+      dueAt: ['due', 'deadline', 'scheduledAt'],
       sectionOrScope: ['section', 'scope'],
       profileId: ['profile', 'role', 'agent'],
       keyword: ['query', 'q', 'key', 'text'],

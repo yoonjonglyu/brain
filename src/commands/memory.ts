@@ -2,27 +2,210 @@
 // Memory & Reflection Slash Commands: /memory, /memories, /remember, /forget, /chronicle
 
 import longTermMemory from '../core/memory/long-term-memory.js';
-import profileMemory from '../core/memory/profile-memory.js';
+import profileMemory, { type MemoryAtomKind } from '../core/memory/profile-memory.js';
+import orchestrator from '../core/skills/orchestrator.js';
 import { agentChronicle } from '../modules/chronicle/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
+
+const VALID_ATOM_KINDS = new Set<MemoryAtomKind>(['fact', 'preference', 'commitment', 'episode', 'emotion', 'person']);
+
+function parseBoolFlag(raw?: string): boolean | null {
+  const s = (raw || '').trim().toLowerCase();
+  if (['on', 'true', '1', 'enable', 'yes'].includes(s)) return true;
+  if (['off', 'false', '0', 'disable', 'no'].includes(s)) return false;
+  return null;
+}
 
 export const memoryHandler: SlashCommandHandler = {
   name: 'memory',
   aliases: ['memories'],
-  description: 'Inspect persistent LTM, MemoryAtoms (/memory atoms [q]), or export snapshots (/memory snapshot [profileId])',
+  description: 'Inspect/control LTM, MemoryAtoms (/memory atoms [add|resolve|delete|q]), memoryPolicy (/memory policy ...), proactive probe (/memory probe), or snapshot',
   category: 'memory',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || '').toLowerCase();
     const activeProfileId = ctx?.session?.profile?.profileId || 'developer';
 
     if (sub === 'atoms' || sub === 'atom') {
+      const action = (args[1] || '').toLowerCase();
+
+      if (action === 'add' || action === 'upsert') {
+        const rest = args.slice(2);
+        if (rest.length === 0) {
+          return {
+            output: `Usage: /memory atoms add [fact|preference|commitment|episode|emotion|person] <content> [--slot=<key>] [--due=<ISO>]`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        let kind: MemoryAtomKind = 'fact';
+        let idxStart = 0;
+        if (VALID_ATOM_KINDS.has(rest[0].toLowerCase() as MemoryAtomKind)) {
+          kind = rest[0].toLowerCase() as MemoryAtomKind;
+          idxStart = 1;
+        }
+        let slotKey: string | undefined;
+        let dueAt: string | undefined;
+        let importance = 3;
+        const contentParts: string[] = [];
+
+        for (let i = idxStart; i < rest.length; i++) {
+          const tok = rest[i];
+          if (tok.startsWith('--slot=')) {
+            slotKey = tok.slice(7).trim();
+          } else if (tok === '--slot' && rest[i + 1]) {
+            slotKey = rest[++i].trim();
+          } else if (tok.startsWith('--due=')) {
+            dueAt = tok.slice(6).trim();
+          } else if (tok === '--due' && rest[i + 1]) {
+            dueAt = rest[++i].trim();
+          } else if (tok.startsWith('--imp=')) {
+            const parsed = Number(tok.slice(6));
+            if (Number.isFinite(parsed)) importance = parsed;
+          } else {
+            contentParts.push(tok);
+          }
+        }
+        const content = contentParts.join(' ').trim();
+        if (!content) {
+          return {
+            output: `❌ Content is required.\nUsage: /memory atoms add [kind] <content> [--slot=<key>] [--due=<ISO>]`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        const atom = profileMemory.upsertAtom({
+          scopeId: activeProfileId,
+          kind,
+          slotKey,
+          dueAt,
+          importance,
+          content,
+        });
+        return {
+          output: `✅ [MemoryAtom Saved] ${atom.id} (${atom.kind}${atom.slotKey ? `:${atom.slotKey}` : ''}) in [${atom.scopeId}]\n• ${atom.content}${atom.dueAt ? ` [due: ${atom.dueAt}]` : ''}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      if (action === 'resolve' || action === 'done' || action === 'supersede') {
+        const atomId = (args[2] || '').trim();
+        if (!atomId) {
+          return { output: `Usage: /memory atoms ${action} <atomId>`, stats: { apiCalls: 0, tokens: 0 } };
+        }
+        const targetStatus = action === 'supersede' ? 'superseded' : 'resolved';
+        const atom = profileMemory.resolveAtom(atomId, targetStatus);
+        if (!atom) {
+          return { output: `❌ MemoryAtom '${atomId}' not found.`, stats: { apiCalls: 0, tokens: 0 } };
+        }
+        return {
+          output: `✅ [MemoryAtom ${atom.status}] ${atom.id}: ${atom.content}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      if (action === 'delete' || action === 'rm' || action === 'remove') {
+        const atomId = (args[2] || '').trim();
+        if (!atomId) {
+          return { output: `Usage: /memory atoms delete <atomId>`, stats: { apiCalls: 0, tokens: 0 } };
+        }
+        const removed = profileMemory.deleteAtom(atomId);
+        return {
+          output: removed
+            ? `🗑️ [MemoryAtom Deleted] ${atomId}`
+            : `❌ MemoryAtom '${atomId}' not found.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
       const q = args.slice(1).join(' ').trim();
       const atoms = profileMemory.queryAtoms(activeProfileId, q, { limit: 15, status: 'active', touchRecall: false });
       const rows = atoms.length > 0
-        ? atoms.map((a, idx) => `[${idx + 1}] (${a.kind}${a.slotKey ? `:${a.slotKey}` : ''} ★${a.importance}) ${a.content}${a.dueAt ? ` [due: ${a.dueAt.slice(0, 10)}]` : ''}`).join('\n')
+        ? atoms.map((a, idx) => `[${idx + 1}] ${a.id} (${a.kind}${a.slotKey ? `:${a.slotKey}` : ''} ★${a.importance}) ${a.content}${a.dueAt ? ` [due: ${a.dueAt.slice(0, 10)}]` : ''}`).join('\n')
         : '  (No structured MemoryAtoms matched in this profile scope.)';
       return {
-        output: `=== 🧬 Structured MemoryAtoms [${activeProfileId}]${q ? ` (q="${q}")` : ''} ===\n\n${rows}`,
+        output: `=== 🧬 Structured MemoryAtoms [${activeProfileId}]${q ? ` (q="${q}")` : ''} ===\n\n${rows}\n\nCommands: /memory atoms add [kind] <text> [--slot=k] [--due=ISO] | /memory atoms resolve <id> | /memory atoms delete <id>`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'policy') {
+      const action = (args[1] || 'show').toLowerCase();
+      const currentProf = orchestrator.getProfile(activeProfileId);
+      if (action === 'show' || !args[1]) {
+        const pol = currentProf?.memoryPolicy || {};
+        return {
+          output:
+            `=== ⚙️ MemoryPolicy [${activeProfileId}] ===\n` +
+            `• enablePresence: ${Boolean(pol.enablePresence)}\n` +
+            `• enableConsolidation: ${Boolean(pol.enableConsolidation)}\n` +
+            `• enableProactive: ${Boolean(pol.enableProactive)}\n` +
+            `• readScopes: [${(pol.readScopes || [activeProfileId]).join(', ')}]\n` +
+            `• proactive.quietHours: ${pol.proactive?.quietHours ? `${pol.proactive.quietHours.start}:00 - ${pol.proactive.quietHours.end}:00` : '23:00 - 8:00 (default)'}\n` +
+            `• proactive.minCooldownHours: ${pol.proactive?.minCooldownHours ?? 8} | maxDailyPings: ${pol.proactive?.maxDailyPings ?? 2} | deliverTarget: ${pol.proactive?.deliverTarget || 'auto'}\n\n` +
+            `Usage: /memory policy [proactive <on|off> | consolidation <on|off> | presence <on|off> | quiet <start>-<end> | scopes <a,b> | cooldown <hours> | max-pings <n> | target <channel>]`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      const val = args.slice(2).join(' ').trim();
+      const patch: Record<string, any> = {};
+      if (action === 'proactive') {
+        const flag = parseBoolFlag(val);
+        if (flag === null) return { output: 'Usage: /memory policy proactive <on|off>', stats: { apiCalls: 0, tokens: 0 } };
+        patch.enableProactive = flag;
+      } else if (action === 'consolidation') {
+        const flag = parseBoolFlag(val);
+        if (flag === null) return { output: 'Usage: /memory policy consolidation <on|off>', stats: { apiCalls: 0, tokens: 0 } };
+        patch.enableConsolidation = flag;
+      } else if (action === 'presence') {
+        const flag = parseBoolFlag(val);
+        if (flag === null) return { output: 'Usage: /memory policy presence <on|off>', stats: { apiCalls: 0, tokens: 0 } };
+        patch.enablePresence = flag;
+      } else if (action === 'quiet' || action === 'quiethours') {
+        const m = val.match(/^(\d{1,2})\s*[-:~]\s*(\d{1,2})$/);
+        if (!m) return { output: 'Usage: /memory policy quiet <start>-<end> (e.g. 23-8)', stats: { apiCalls: 0, tokens: 0 } };
+        patch.proactive = { quietHours: { start: Number(m[1]) % 24, end: Number(m[2]) % 24 } };
+      } else if (action === 'scopes' || action === 'readscopes') {
+        const scopes = val.split(',').map((s) => s.trim()).filter(Boolean);
+        patch.readScopes = scopes;
+      } else if (action === 'cooldown') {
+        const h = Number(val);
+        if (!Number.isFinite(h) || h < 1) return { output: 'Usage: /memory policy cooldown <hours>=1+', stats: { apiCalls: 0, tokens: 0 } };
+        patch.proactive = { minCooldownHours: h };
+      } else if (action === 'max-pings' || action === 'maxpings') {
+        const n = Number(val);
+        if (!Number.isFinite(n) || n < 0) return { output: 'Usage: /memory policy max-pings <count>', stats: { apiCalls: 0, tokens: 0 } };
+        patch.proactive = { maxDailyPings: Math.floor(n) };
+      } else if (action === 'target' || action === 'deliver') {
+        patch.proactive = { deliverTarget: val || 'local' };
+      } else {
+        return {
+          output: `❌ Unknown policy option '${action}'. Use: proactive, consolidation, presence, quiet, scopes, cooldown, max-pings, target.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      const updated = orchestrator.updateMemoryPolicy(activeProfileId, patch);
+      if (ctx?.session?.profile && ctx.session.profile.profileId === updated.profileId) {
+        ctx.session.profile.memoryPolicy = updated.memoryPolicy;
+      }
+      return {
+        output: `✅ [MemoryPolicy Updated] [${updated.profileId}]\n\`\`\`json\n${JSON.stringify(updated.memoryPolicy, null, 2)}\n\`\`\``,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'probe' || sub === 'impulses') {
+      const targetId = (args[1] || activeProfileId).trim();
+      const { default: proactiveSensor } = await import('../modules/tasks/proactive-sensor.js');
+      const impulses = await proactiveSensor.probeCompanionImpulses({
+        profileId: targetId,
+        forceOptIn: true,
+        ignoreQuietHours: true,
+      });
+      const summary = impulses.length > 0
+        ? impulses.map((imp, idx) => `[${idx + 1}] (${imp.type}) ${imp.message}`).join('\n')
+        : '  (No due commitments, emotional care follow-ups, or absence impulses triggered right now.)';
+      return {
+        output: `=== 🔔 Companion Impulse Probe [${targetId}] ===\n\n${summary}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -44,7 +227,7 @@ export const memoryHandler: SlashCommandHandler = {
     return {
       output: `=== 🧠 Brain Long-Term Memory (.brain/memories.md) ===\n\n` +
         (memoryContent || '(No long-term memories stored.)') +
-        `\n\nSubcommands: /remember <rule> | /memory atoms [query] | /memory snapshot [profileId]`,
+        `\n\nSubcommands: /remember <rule> | /memory atoms [add|resolve|delete|q] | /memory policy [show|proactive|consolidation|presence|...] | /memory probe [profileId] | /memory snapshot [profileId]`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

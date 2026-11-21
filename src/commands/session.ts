@@ -30,7 +30,12 @@ export const profileHandler: SlashCommandHandler = {
       }
       const origin = orchestrator.isCustomProfile(p.profileId) ? 'Custom (~/.brain/profiles)' : 'Built-in';
       const tools = (p.tools || p.skills || []).join(', ') || '(none — pure dialogue)';
+      const standardSkills = (p.standardSkills || []).join(', ') || '(none)';
       const guards = (p.guards || ['agent']).join(', ');
+      const pol = p.memoryPolicy;
+      const policySummary = pol
+        ? `presence=${Boolean(pol.enablePresence)}, consolidation=${Boolean(pol.enableConsolidation)}, proactive=${Boolean(pol.enableProactive)}${pol.readScopes?.length ? `, scopes=[${pol.readScopes.join(', ')}]` : ''}`
+        : 'default';
       const charLines = p.character
         ? [
             `• Tone / Language: ${p.traits?.tone || '(default)'} / ${p.traits?.language || 'auto'}`,
@@ -48,6 +53,8 @@ export const profileHandler: SlashCommandHandler = {
           `• Context: ${p.context || '(none)'}\n` +
           charLines +
           `• Tools: [${tools}]\n` +
+          `• Standard Skills: [${standardSkills}]\n` +
+          `• Memory Policy: ${policySummary}\n` +
           `• Guards: [${guards}]\n` +
           `• Max Iterations: ${p.runtime?.maxIterations ?? 20} | Temperature: ${p.runtime?.temperature ?? 0.3} | History Limit: ${(p as any).historyLimit ?? 5}`,
         stats: { apiCalls: 0, tokens: 0 },

@@ -140,6 +140,55 @@
           "limit": { "type": "number" }
         }
       }
+    },
+    {
+      "name": "upsertAtomAsync",
+      "description": "Upsert a structured MemoryAtom (fact, preference, commitment, episode, emotion, person) with optional slotKey contradiction replacement and ISO dueAt deadline.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "content": { "type": "string", "description": "Concise fact, preference, or commitment statement" },
+          "kind": { "type": "string", "enum": ["fact", "preference", "commitment", "episode", "emotion", "person"], "default": "fact" },
+          "slotKey": { "type": "string", "description": "Optional canonical slot key (e.g. 'user.favorite_drink') to supersede older values cleanly" },
+          "dueAt": { "type": "string", "description": "Optional ISO timestamp for time-bound commitments" },
+          "importance": { "type": "number", "description": "Importance weight 1-5 (default: 3)", "default": 3 },
+          "profileId": { "type": "string", "description": "Target profile scope ID (default: active profile)" }
+        },
+        "required": ["content"]
+      }
+    },
+    {
+      "name": "resolveAtomAsync",
+      "description": "Mark a structured MemoryAtom/commitment as resolved, superseded, active, or delete it permanently.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "atomId": { "type": "string", "description": "MemoryAtom ID (e.g. 'atm-...')" },
+          "status": { "type": "string", "enum": ["resolved", "superseded", "active", "delete"], "default": "resolved" }
+        },
+        "required": ["atomId"]
+      }
+    },
+    {
+      "name": "configurePolicyAsync",
+      "description": "Configure runtime memoryPolicy flags (enableProactive, enableConsolidation, enablePresence, readScopes, quietHours, minCooldownHours, maxDailyPings, deliverTarget) for a profile.",
+      "riskTier": 2,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "profileId": { "type": "string", "description": "Target profile ID (default: active profile)" },
+          "options": {
+            "type": "object",
+            "description": "Policy settings: { enableProactive?, enableConsolidation?, enablePresence?, readScopes?, writeScope?, quietHours?: { start, end }, minCooldownHours?, maxDailyPings?, deliverTarget? }"
+          }
+        },
+        "required": ["options"]
+      }
     }
   ]
 }

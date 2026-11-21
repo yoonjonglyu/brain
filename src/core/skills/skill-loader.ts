@@ -356,7 +356,7 @@ export class SkillLoader {
   /**
    * Automatically match the best skill for user query and context (JIT Intent Matching)
    */
-  matchSkill(userInput: string, _session: Partial<Session> = {}): StandardSkill | null {
+  matchSkill(userInput: string, session: Partial<Session> = {}): StandardSkill | null {
     if (!userInput || typeof userInput !== 'string') return null;
     const text = userInput.trim().toLowerCase();
     if (!text) return null;
@@ -388,6 +388,12 @@ export class SkillLoader {
     let bestMatch: StandardSkill | null = null;
     let highestScore = 0;
 
+    const preferredSkills: string[] = Array.isArray(session?.profile?.standardSkills)
+      ? session.profile!.standardSkills
+      : Array.isArray((session?.context as any)?.standardSkills)
+        ? (session!.context as any).standardSkills
+        : [];
+
     for (const [name, skill] of this.skills.entries()) {
       let score = 0;
 
@@ -416,6 +422,11 @@ export class SkillLoader {
         } else if (word.length >= 2 && text.includes(word)) {
           score += 1;
         }
+      }
+
+      // Profile standardSkills affinity bonus on matched queries
+      if (score > 0 && preferredSkills.includes(name)) {
+        score += 2;
       }
 
       if (score > highestScore && score >= 3) {
@@ -448,10 +459,20 @@ export class SkillLoader {
   /**
    * Serialize inactive skills into a 1-line catalog XML for prompt injection (Soft-Budget compression)
    */
-  buildCatalogXml(excludeSkillName: string | null = null, maxDescLength: number = 40): string {
+  buildCatalogXml(
+    excludeSkillName: string | null = null,
+    maxDescLength: number = 40,
+    preferredSkills: string[] = []
+  ): string {
     this.ensureFresh();
+    const prefSet = new Set(Array.isArray(preferredSkills) ? preferredSkills : []);
+    const entries = Array.from(this.skills.entries()).sort(([nameA], [nameB]) => {
+      const idxA = prefSet.has(nameA) ? preferredSkills.indexOf(nameA) : Number.MAX_SAFE_INTEGER;
+      const idxB = prefSet.has(nameB) ? preferredSkills.indexOf(nameB) : Number.MAX_SAFE_INTEGER;
+      return idxA - idxB;
+    });
     const lines = ['<available_skills_catalog pull_tool="skill.getSkillAsync">'];
-    for (const [name, skill] of this.skills.entries()) {
+    for (const [name, skill] of entries) {
       if (name === excludeSkillName) continue;
       const desc = (skill.description || '').replace(/\s+/g, ' ').trim();
       const truncated = desc.length > maxDescLength ? desc.slice(0, maxDescLength - 3) + '...' : desc;

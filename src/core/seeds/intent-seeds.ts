@@ -29,11 +29,13 @@ export const INITIAL_SKILL_SEEDS: Record<string, string[]> = {
   ],
   memory: [
     '기억', '기억해', '기록해', '선호', '규칙', '원칙', '잊어', '삭제해줘', '지난번', '예전에', '히스토리', '대화',
-    'remember', 'recall', 'forget', 'memory', 'preference', 'history', 'chronicle',
+    '아톰', '약속', '일정', '스냅샷', '정책',
+    'remember', 'recall', 'forget', 'memory', 'preference', 'history', 'chronicle', 'atom', 'commitment', 'snapshot', 'policy',
   ],
   task: [
     '태스크', '비서', '업무', '백그라운드', '큐', '대기열', '작업등록', '브리핑', '알림',
-    'task', 'tasks', 'queue', 'enqueue', 'assistant', 'secretary', 'briefing', 'background',
+    '워크트리', '격리',
+    'task', 'tasks', 'queue', 'enqueue', 'assistant', 'secretary', 'briefing', 'background', 'worktree',
   ],
   cron: [
     '크론', '크론잡', '스케줄', '예약', '정기', '마다', '매일', '매주', '매시간', '아침', '저녁', '타이머', '수동실행', '재실행',

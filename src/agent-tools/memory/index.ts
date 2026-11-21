@@ -2,7 +2,8 @@
 // Autonomous Long-Term & Profile Memory Tool for Brain Agent
 
 import longTermMemory from '../../core/memory/long-term-memory.js';
-import profileMemory from '../../core/memory/profile-memory.js';
+import profileMemory, { type MemoryAtomKind } from '../../core/memory/profile-memory.js';
+import orchestrator from '../../core/skills/orchestrator.js';
 import { agentChronicle } from '../../modules/chronicle/index.js';
 import stateManager from '../../infra/state/index.js';
 
@@ -310,6 +311,117 @@ export async function recallChronicleAsync(
   };
 }
 
+const VALID_ATOM_KINDS = new Set<MemoryAtomKind>(['fact', 'preference', 'commitment', 'episode', 'emotion', 'person']);
+
+/**
+ * Upserts a structured MemoryAtom (fact, preference, commitment, etc.) with optional slotKey contradiction chaining.
+ */
+export async function upsertAtomAsync(
+  content: string,
+  kind: MemoryAtomKind = 'fact',
+  slotKey?: string,
+  dueAt?: string,
+  importance: number = 3,
+  profileId: string = 'developer'
+): Promise<any> {
+  if (!content || !content.trim()) {
+    throw new Error('Content text is required for upsertAtomAsync.');
+  }
+  const cleanContent = content.trim();
+  const resolvedKind: MemoryAtomKind = VALID_ATOM_KINDS.has(kind) ? kind : 'fact';
+  const atom = profileMemory.upsertAtom({
+    scopeId: (profileId || 'developer').trim() || 'developer',
+    kind: resolvedKind,
+    slotKey: typeof slotKey === 'string' && slotKey.trim() ? slotKey.trim() : undefined,
+    content: cleanContent,
+    dueAt: typeof dueAt === 'string' && dueAt.trim() ? dueAt.trim() : undefined,
+    importance: typeof importance === 'number' && Number.isFinite(importance) ? importance : 3,
+  });
+
+  return {
+    success: true,
+    scopeId: atom.scopeId,
+    atom,
+    message: `Stored MemoryAtom [${atom.id}] (${atom.kind}) in scope '${atom.scopeId}'.`,
+  };
+}
+
+/**
+ * Resolves, supersedes, reactivates, or deletes a structured MemoryAtom by ID.
+ */
+export async function resolveAtomAsync(
+  atomId: string,
+  status: 'resolved' | 'superseded' | 'active' | 'delete' = 'resolved'
+): Promise<any> {
+  if (!atomId || !atomId.trim()) {
+    throw new Error('atomId is required for resolveAtomAsync.');
+  }
+  const cleanId = atomId.trim();
+  if (status === 'delete') {
+    const deleted = profileMemory.deleteAtom(cleanId);
+    return {
+      success: deleted,
+      atomId: cleanId,
+      deleted,
+      message: deleted ? `Deleted MemoryAtom [${cleanId}].` : `MemoryAtom [${cleanId}] not found.`,
+    };
+  }
+  const resolvedStatus = status === 'superseded' || status === 'active' ? status : 'resolved';
+  const atom = profileMemory.resolveAtom(cleanId, resolvedStatus);
+  if (!atom) {
+    return {
+      success: false,
+      atomId: cleanId,
+      error: `MemoryAtom [${cleanId}] not found.`,
+    };
+  }
+  return {
+    success: true,
+    atomId: cleanId,
+    atom,
+    message: `Updated MemoryAtom [${cleanId}] status to '${atom.status}'.`,
+  };
+}
+
+/**
+ * Updates runtime memoryPolicy (proactive check-ins, async consolidation, presence mode, readScopes) for a profile.
+ */
+export async function configurePolicyAsync(
+  profileId: string = 'developer',
+  options: Record<string, any> = {}
+): Promise<any> {
+  const targetId = (profileId || 'developer').trim() || 'developer';
+  const opts = options && typeof options === 'object' ? options : {};
+  const patch: Record<string, any> = {};
+
+  if (typeof opts.enableProactive === 'boolean') patch.enableProactive = opts.enableProactive;
+  if (typeof opts.enableConsolidation === 'boolean') patch.enableConsolidation = opts.enableConsolidation;
+  if (typeof opts.enablePresence === 'boolean') patch.enablePresence = opts.enablePresence;
+  if (typeof opts.writeScope === 'string' && opts.writeScope.trim()) patch.writeScope = opts.writeScope.trim();
+  if (Array.isArray(opts.readScopes)) {
+    patch.readScopes = opts.readScopes.map((s: any) => String(s || '').trim()).filter(Boolean);
+  } else if (typeof opts.readScopes === 'string') {
+    patch.readScopes = opts.readScopes.split(',').map((s: string) => s.trim()).filter(Boolean);
+  }
+
+  const proInput = opts.proactive && typeof opts.proactive === 'object' ? { ...opts.proactive } : {};
+  if (opts.quietHours && typeof opts.quietHours === 'object') proInput.quietHours = opts.quietHours;
+  if (typeof opts.minCooldownHours === 'number') proInput.minCooldownHours = opts.minCooldownHours;
+  if (typeof opts.maxDailyPings === 'number') proInput.maxDailyPings = opts.maxDailyPings;
+  if (typeof opts.deliverTarget === 'string' && opts.deliverTarget.trim()) proInput.deliverTarget = opts.deliverTarget.trim();
+  if (Object.keys(proInput).length > 0) {
+    patch.proactive = proInput;
+  }
+
+  const updated = orchestrator.updateMemoryPolicy(targetId, patch);
+  return {
+    success: true,
+    profileId: updated.profileId,
+    memoryPolicy: updated.memoryPolicy,
+    message: `Updated memoryPolicy for profile '${updated.profileId}'.`,
+  };
+}
+
 const memoryTool = {
   rememberAsync,
   recallAsync,
@@ -321,6 +433,9 @@ const memoryTool = {
   listAsync,
   recordChronicleAsync,
   recallChronicleAsync,
+  upsertAtomAsync,
+  resolveAtomAsync,
+  configurePolicyAsync,
 };
 
 (memoryTool as any).memoryTool = memoryTool;

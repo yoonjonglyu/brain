@@ -192,7 +192,62 @@ async function testMemoryToolIntegration() {
     assert.strictEqual(projAliasRes.scope, 'project');
     assert.strictEqual(projAliasRes.section, 'User Preferences & Guidelines', 'scope="project" must map to User Preferences & Guidelines');
     await memoryTool.forgetAsync('ScopeAliasTest');
-    console.log('  ✔ Middleware redirect, active profileId injection, and rememberAsync scope disambiguation verified');
+
+    // 4-7. Structured MemoryAtom tool functions & configurePolicyAsync + middleware redirect/profileId injection
+    const atomPipe = await defaultToolPipeline.runBefore({
+      session: archSession,
+      iteration: 0,
+      toolCall: { skill: 'memory', skillName: 'upsertAtom', args: { content: 'Middleware injected atom' } },
+    });
+    assert.strictEqual(atomPipe.currentCall.skillName, 'upsertAtomAsync', 'memory.upsertAtom alias must redirect to upsertAtomAsync');
+    assert.strictEqual(atomPipe.currentCall.args.profileId, 'architect', 'Active session profileId must be auto-injected into upsertAtomAsync');
+
+    const upsertRes = await memoryTool.upsertAtomAsync(
+      'Verify nightly backup schedule',
+      'commitment',
+      'ops.backup',
+      new Date(Date.now() + 3600_000).toISOString(),
+      4,
+      'architect'
+    );
+    assert.strictEqual(upsertRes.success, true);
+    assert.ok(upsertRes.atom?.id, 'upsertAtomAsync must return created atom with id');
+
+    const resolvedRes = await memoryTool.resolveAtomAsync(upsertRes.atom.id, 'resolved');
+    assert.strictEqual(resolvedRes.success, true);
+    assert.strictEqual(resolvedRes.atom?.status, 'resolved');
+
+    const deletedRes = await memoryTool.resolveAtomAsync(upsertRes.atom.id, 'delete');
+    assert.strictEqual(deletedRes.success, true);
+    assert.strictEqual(deletedRes.deleted, true);
+
+    const { default: orchestrator } = await import('../../src/core/skills/orchestrator.js');
+    const tmpProfId = `test-policy-prof-${Date.now()}`;
+    orchestrator.saveProfile({
+      profileId: tmpProfId,
+      name: 'Policy Test Profile',
+      instruction: 'Verify policy updates cleanly.',
+      baseProfileId: 'developer',
+    });
+    try {
+      const polRes = await memoryTool.configurePolicyAsync(tmpProfId, {
+        enableProactive: true,
+        enableConsolidation: true,
+        enablePresence: true,
+        quietHours: { start: 22, end: 7 },
+        maxDailyPings: 3,
+      });
+      assert.strictEqual(polRes.success, true);
+      assert.strictEqual(polRes.memoryPolicy?.enableProactive, true);
+      assert.strictEqual(polRes.memoryPolicy?.enableConsolidation, true);
+      assert.strictEqual(polRes.memoryPolicy?.proactive?.quietHours?.start, 22);
+      assert.strictEqual(polRes.memoryPolicy?.proactive?.maxDailyPings, 3);
+      assert.strictEqual(orchestrator.getProfile(tmpProfId)?.memoryPolicy?.enableProactive, true);
+    } finally {
+      orchestrator.deleteProfile(tmpProfId);
+    }
+
+    console.log('  ✔ Middleware redirect, active profileId injection, atom tools, and configurePolicyAsync verified');
   } finally {
     profileMemory.close();
     (profileMemory as any).storageDir = origStorageDir;

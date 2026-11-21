@@ -12,6 +12,11 @@ export async function enqueueTaskAsync(
   profileId: string = 'developer',
   metadata: Record<string, any> = {}
 ) {
+  const normalizedMeta: Record<string, any> = metadata && typeof metadata === 'object' ? { ...metadata } : {};
+  if (normalizedMeta.worktree === true && normalizedMeta.isolateWorktree === undefined) {
+    normalizedMeta.isolateWorktree = true;
+  }
+
   const task = assistant.enqueueTask({
     title,
     prompt,
@@ -19,7 +24,7 @@ export async function enqueueTaskAsync(
     priority,
     scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
     deliver: deliver || null,
-    metadata,
+    metadata: normalizedMeta,
   });
 
   return {

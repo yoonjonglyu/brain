@@ -331,7 +331,7 @@ export class PromptBook {
     }
 
     const skillCatalogXml = (plan.tier > 0 && (options.iteration || 0) === 0)
-      ? skillLoader.buildCatalogXml(plan.activeSkill?.name, compactMode ? 28 : 42)
+      ? skillLoader.buildCatalogXml(plan.activeSkill?.name, compactMode ? 28 : 42, profile?.standardSkills)
       : '';
 
     // 4.6 Domain lessons: push only when caller explicitly requests it; otherwise expose index for LLM pull
@@ -370,7 +370,7 @@ export class PromptBook {
     if (!isChar && plan.tier > 0 && (options.iteration || 0) === 0) {
       const domainNames = Array.from(domainLibrary.cache?.keys?.() || []);
       const ltmSections = Object.keys(longTermMemory.getSections ? longTermMemory.getSections() : {});
-      availableKnowledgeXml = `  <available_knowledge domains="${escapeXml(domainNames.join(', '))}" memory_sections="${escapeXml(ltmSections.join(', '))}" pull_tools="skill.getSkillAsync(name), skill.hydrateToolsAsync(names), memory.recallAsync(query, scope), memory.recallDomainGuidanceAsync(query), memory.searchHistoryAsync(query), memory.listAsync(), memory.rememberAsync(entry, section)" />`;
+      availableKnowledgeXml = `  <available_knowledge domains="${escapeXml(domainNames.join(', '))}" memory_sections="${escapeXml(ltmSections.join(', '))}" pull_tools="skill.getSkillAsync(name), skill.hydrateToolsAsync(names), memory.recallAsync(query, scope), memory.upsertAtomAsync(content, kind, slotKey, dueAt), memory.resolveAtomAsync(atomId, status), memory.configurePolicyAsync(profileId, options), memory.recallDomainGuidanceAsync(query), memory.searchHistoryAsync(query), memory.listAsync(), memory.rememberAsync(entry, section)" />`;
     }
 
     // 4.9 Agent self-reflection/chronicle anchor (Zero-Prompt Ingestion: ~20-token ultra-lightweight awareness metadata)

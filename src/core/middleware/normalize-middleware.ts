@@ -49,7 +49,13 @@ export const normalizeMiddleware: ToolMiddleware = {
       if (
         activeProfileId &&
         !hasExplicitProfile &&
-        (skillName === 'recallAsync' || skillName === 'updateFocusAsync' || skillName === 'updateRelationalAsync')
+        (
+          skillName === 'recallAsync' ||
+          skillName === 'updateFocusAsync' ||
+          skillName === 'updateRelationalAsync' ||
+          skillName === 'upsertAtomAsync' ||
+          skillName === 'configurePolicyAsync'
+        )
       ) {
         normalized.profileId = activeProfileId;
       }

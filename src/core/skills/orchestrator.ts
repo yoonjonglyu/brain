@@ -6,7 +6,7 @@ import path from 'path';
 import logger from '../../infra/log/index.js';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import { writeJsonAtomic, ensureDir } from '../../infra/fs-utils.js';
-import type { AgentProfile, Session } from 'types';
+import type { AgentProfile, MemoryPolicy, Session } from 'types';
 
 export interface CreateProfileInput {
   profileId: string;
@@ -20,6 +20,9 @@ export interface CreateProfileInput {
   tools?: string[];
   guards?: string[];
   constraints?: string[];
+  standardSkills?: string[];
+  defaultSkill?: string;
+  memoryPolicy?: MemoryPolicy;
   aliases?: string[];
   greeting?: string;
   scenario?: string;
@@ -153,7 +156,7 @@ export class ProfileOrchestrator {
         ? []
         : Array.isArray(baseProfile?.tools)
           ? [...baseProfile.tools]
-          : ['file', 'shell', 'editor', 'git', 'web', 'system', 'memory', 'task', 'cron', 'skill'];
+          : ['file', 'shell', 'editor', 'git', 'web', 'system', 'memory', 'task', 'cron', 'skill', 'clarify'];
 
     const guards = Array.isArray(input.guards) && input.guards.length > 0
       ? input.guards
@@ -194,11 +197,26 @@ export class ProfileOrchestrator {
       context: String(input.context || baseProfile?.context || '').trim(),
       tools,
       skills: [...tools],
-      standardSkills: isPersona ? [] : [...(baseProfile?.standardSkills || [])],
-      defaultSkill: isPersona ? '' : (baseProfile?.defaultSkill || ''),
-      defaultTemplate: isPersona ? '' : (baseProfile?.defaultTemplate || ''),
+      standardSkills: Array.isArray(input.standardSkills)
+        ? [...input.standardSkills]
+        : (isPersona ? [] : [...(baseProfile?.standardSkills || [])]),
+      defaultSkill: input.defaultSkill !== undefined
+        ? input.defaultSkill
+        : (isPersona ? '' : (baseProfile?.defaultSkill || '')),
+      defaultTemplate: input.defaultSkill !== undefined
+        ? input.defaultSkill
+        : (isPersona ? '' : (baseProfile?.defaultTemplate || '')),
       guards,
       constraints: resolvedConstraints,
+      ...((input.memoryPolicy || baseProfile?.memoryPolicy || isPersona)
+        ? {
+            memoryPolicy: input.memoryPolicy || baseProfile?.memoryPolicy || {
+              enablePresence: true,
+              enableConsolidation: false,
+              enableProactive: false,
+            },
+          }
+        : {}),
       ...(input.tone || input.language || input.thinkingStyle || isPersona
         ? {
             traits: {
@@ -285,6 +303,9 @@ export class ProfileOrchestrator {
       tools: overrides.tools ?? src.tools,
       guards: overrides.guards ?? src.guards,
       constraints: overrides.constraints ?? src.constraints,
+      standardSkills: overrides.standardSkills ?? src.standardSkills,
+      defaultSkill: overrides.defaultSkill ?? src.defaultSkill,
+      memoryPolicy: overrides.memoryPolicy ?? src.memoryPolicy,
       greeting: overrides.greeting ?? src.character?.greeting,
       scenario: overrides.scenario ?? src.character?.scenario,
       examples: overrides.examples ?? src.character?.examples,
@@ -296,6 +317,58 @@ export class ProfileOrchestrator {
       maxIterations: overrides.maxIterations ?? src.runtime?.maxIterations,
       historyLimit: overrides.historyLimit ?? (src as any).historyLimit,
     });
+  }
+
+  /**
+   * Persist incremental memoryPolicy updates for any profile (including built-in overrides in userProfilesDir)
+   * and hot-reload the profile registry.
+   */
+  updateMemoryPolicy(profileId: string, patch: Partial<MemoryPolicy>): AgentProfile {
+    const existing = this.getProfile(profileId);
+    if (!existing) {
+      throw new Error(`Profile [${profileId}] not found.`);
+    }
+
+    const prev = existing.memoryPolicy || {};
+    const prevPro = prev.proactive || {};
+    const patchPro = patch.proactive || {};
+    const hasProactive = Boolean(prev.proactive || patch.proactive);
+    const hasQuietHours = Boolean(prevPro.quietHours || patchPro.quietHours);
+
+    const nextPolicy: MemoryPolicy = {
+      ...prev,
+      ...patch,
+      ...(hasProactive
+        ? {
+            proactive: {
+              ...prevPro,
+              ...patchPro,
+              ...(hasQuietHours
+                ? {
+                    quietHours: {
+                      start: patchPro.quietHours?.start ?? prevPro.quietHours?.start ?? 23,
+                      end: patchPro.quietHours?.end ?? prevPro.quietHours?.end ?? 8,
+                    },
+                  }
+                : {}),
+            },
+          }
+        : {}),
+    };
+
+    const updated: AgentProfile & { isUserCustom?: boolean } = {
+      ...existing,
+      isUserCustom: true,
+      memoryPolicy: nextPolicy,
+    };
+
+    const targetDir = this.getUserProfilesDir();
+    ensureDir(targetDir);
+    const filePath = path.join(targetDir, `${existing.profileId}.json`);
+    writeJsonAtomic(filePath, updated);
+    this.reloadProfiles();
+    logger.info(`[ProfileOrchestrator] Updated memoryPolicy for profile [${existing.profileId}] at ${filePath}`);
+    return this.getProfile(existing.profileId) || updated;
   }
 
   /**
@@ -366,6 +439,9 @@ export class ProfileOrchestrator {
     session.profile.profileId = profile.profileId;
     session.profile.name = profile.name;
     session.profile.role = profile.profileId;
+    session.profile.category = profile.category;
+    session.profile.isConversational = profile.isConversational;
+    session.profile.historyLimit = profile.historyLimit;
     session.profile.instruction = profile.instruction;
     session.profile.context = profile.context;
     session.profile.constraints = profile.constraints;
@@ -376,6 +452,7 @@ export class ProfileOrchestrator {
     session.profile.standardSkills = profile.standardSkills || [];
     session.profile.defaultSkill = profile.defaultSkill || profile.defaultTemplate || '';
     session.profile.character = profile.character;
+    session.profile.memoryPolicy = profile.memoryPolicy;
 
     if (!session.context) session.context = {};
     session.context.role = profile.profileId;
@@ -410,9 +487,17 @@ export class ProfileOrchestrator {
     const profile = this.getProfile(session.profile.profileId);
     if (!profile) return session;
 
+    session.profile.category = profile.category;
+    session.profile.isConversational = profile.isConversational;
+    session.profile.historyLimit = profile.historyLimit;
     session.profile.tools = profile.tools || profile.skills || [];
     session.profile.skills = profile.skills || profile.tools || [];
     session.profile.standardSkills = profile.standardSkills || [];
+    session.profile.defaultSkill = profile.defaultSkill || profile.defaultTemplate || '';
+    session.profile.memoryPolicy = profile.memoryPolicy;
+    session.profile.traits = profile.traits;
+    session.profile.guards = profile.guards || ['agent'];
+    session.profile.character = profile.character;
     if (profile.instruction) session.profile.instruction = profile.instruction;
     if (profile.context) session.profile.context = profile.context;
     if (profile.constraints) session.profile.constraints = profile.constraints;
@@ -421,10 +506,17 @@ export class ProfileOrchestrator {
     session.context.tools = session.profile.tools;
     session.context.skills = session.profile.skills;
     session.context.standardSkills = session.profile.standardSkills;
+    session.context.defaultSkill = session.profile.defaultSkill;
+    session.context.guards = session.profile.guards;
+    session.context.character = session.profile.character;
 
     if (profile.runtime) {
       if (!session.context.runtime) session.context.runtime = {};
-      session.context.runtime.maxIterations = profile.runtime.maxIterations || 20;
+      session.context.runtime = {
+        ...session.context.runtime,
+        ...profile.runtime,
+        maxIterations: profile.runtime.maxIterations || 20,
+      };
     }
     return session;
   }
