@@ -342,6 +342,7 @@ export async function getActiveWindowAsync(): Promise<any> {
   if (win) {
     return {
       success: true,
+      available: true,
       handle: win.handle,
       pid: win.pid,
       title: win.title,
@@ -349,7 +350,7 @@ export async function getActiveWindowAsync(): Promise<any> {
       bounds: win.bounds,
     };
   }
-  return { success: true, title: 'Active Window', pid: process.pid, processName: 'node' };
+  return { success: true, available: false, handle: '', pid: 0, title: '', processName: '' };
 }
 
 /**

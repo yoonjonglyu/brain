@@ -9,6 +9,7 @@ import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite.js';
 import logger from '../../infra/log/index.js';
 import config from '../../infra/config/index.js';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
+import { PACKAGE_VERSION } from '../../infra/version.js';
 import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
 import { runWithAbortTimeout } from '../../infra/async-utils.js';
 import { escapeXml } from '../../protocol/parser.js';
@@ -904,7 +905,7 @@ export class ProfileMemoryManager {
     const memoryRecord = this.load(cleanId);
     const atoms = this.queryAtoms(cleanId, '', { status: 'all', limit: 200, touchRecall: false });
     return {
-      version: '2.0.4',
+      version: PACKAGE_VERSION,
       profileId: cleanId,
       exportedAt: new Date().toISOString(),
       memoryRecord: JSON.parse(JSON.stringify(memoryRecord)),

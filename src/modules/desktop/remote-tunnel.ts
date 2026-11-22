@@ -4,6 +4,7 @@
 import os from 'os';
 import { execFile } from 'child_process';
 import { isTestEnvironment } from '../../infra/paths.js';
+import config from '../../infra/config/index.js';
 
 export interface RemoteAccessReport {
   localPort: number;
@@ -30,15 +31,21 @@ function runProbe(cmd: string, args: string[], timeoutMs: number = 2000): Promis
   });
 }
 
-export function getLocalLanAddresses(port: number = 3000): string[] {
-  const urls: string[] = [`http://127.0.0.1:${port}`];
+function resolveDefaultServerPort(port?: number): number {
+  if (typeof port === 'number' && Number.isFinite(port) && port > 0) return port;
+  return Number(process.env.PORT) || Number(config.get('server.port', 3199)) || 3199;
+}
+
+export function getLocalLanAddresses(port?: number): string[] {
+  const effectivePort = resolveDefaultServerPort(port);
+  const urls: string[] = [`http://127.0.0.1:${effectivePort}`];
   try {
     const nets = os.networkInterfaces();
     for (const ifaceList of Object.values(nets)) {
       if (!Array.isArray(ifaceList)) continue;
       for (const iface of ifaceList) {
         if (iface && iface.family === 'IPv4' && !iface.internal && iface.address) {
-          urls.push(`http://${iface.address}:${port}`);
+          urls.push(`http://${iface.address}:${effectivePort}`);
         }
       }
     }
@@ -49,16 +56,17 @@ export function getLocalLanAddresses(port: number = 3000): string[] {
 }
 
 export class RemoteTunnelInspector {
-  async inspect(port: number = 3000, forceProbe: boolean = false): Promise<RemoteAccessReport> {
-    const lanUrls = getLocalLanAddresses(port);
+  async inspect(port?: number, forceProbe: boolean = false): Promise<RemoteAccessReport> {
+    const effectivePort = resolveDefaultServerPort(port);
+    const lanUrls = getLocalLanAddresses(effectivePort);
     const report: RemoteAccessReport = {
-      localPort: port,
+      localPort: effectivePort,
       lanUrls,
       tailscale: { available: false, active: false },
       cloudflared: { available: false },
       recommendedCommands: [
-        `tailscale serve --bg http://127.0.0.1:${port}`,
-        `cloudflared tunnel --url http://127.0.0.1:${port}`,
+        `tailscale serve --bg http://127.0.0.1:${effectivePort}`,
+        `cloudflared tunnel --url http://127.0.0.1:${effectivePort}`,
       ],
     };
 
@@ -81,7 +89,7 @@ export class RemoteTunnelInspector {
         if (dnsName) {
           report.tailscale.url = `https://${dnsName}`;
         } else if (tsIp) {
-          report.tailscale.url = `http://${tsIp}:${port}`;
+          report.tailscale.url = `http://${tsIp}:${effectivePort}`;
         }
       }
     } catch {

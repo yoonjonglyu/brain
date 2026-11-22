@@ -115,7 +115,7 @@ export async function runCognitiveExtractionAsync(
       const res = await runWithAbortTimeout(
         (signal) =>
           modelManager.generate(userPrompt, {
-            model: fastModel,
+            modelOverride: fastModel,
             system: systemPrompt,
             signal,
           }),

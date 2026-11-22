@@ -82,16 +82,34 @@ export function extractAttachmentsFromMessage(
 export async function downloadGatewayAttachment(
   att: GatewayAttachment,
   sessionId: string,
-  authHeaders: Record<string, string> = {}
+  authHeaders: Record<string, string> = {},
+  options: { telegramBotToken?: string } = {}
 ): Promise<GatewayAttachment> {
-  if (!att.url) return att;
+  let downloadUrl = att.url;
+  if (!downloadUrl && att.platform === 'telegram' && att.fileId && options.telegramBotToken) {
+    try {
+      const getFileUrl = `https://api.telegram.org/bot${options.telegramBotToken}/getFile?file_id=${encodeURIComponent(att.fileId)}`;
+      const metaRes = await fetch(getFileUrl, { signal: AbortSignal.timeout(8000) });
+      if (metaRes.ok) {
+        const metaJson: any = await metaRes.json();
+        const filePath = metaJson?.result?.file_path;
+        if (typeof filePath === 'string' && filePath.trim()) {
+          downloadUrl = `https://api.telegram.org/file/bot${options.telegramBotToken}/${filePath.trim()}`;
+        }
+      }
+    } catch (err: any) {
+      logger.warn(`[MediaHandler] Telegram getFile resolution failed for ${att.name}: ${err.message}`);
+    }
+  }
+
+  if (!downloadUrl) return att;
   if (att.sizeBytes && att.sizeBytes > MAX_ATTACHMENT_BYTES) {
     logger.warn(`[MediaHandler] Attachment skipped (exceeds 15MB): ${att.name} (${att.sizeBytes} bytes)`);
     return att;
   }
 
   try {
-    const res = await fetch(att.url, { headers: authHeaders });
+    const res = await fetch(downloadUrl, { headers: authHeaders, signal: AbortSignal.timeout(12000) });
     if (!res.ok) {
       logger.warn(`[MediaHandler] Failed to download ${att.name}: HTTP ${res.status}`);
       return att;
@@ -119,6 +137,29 @@ export async function downloadGatewayAttachment(
     logger.warn(`[MediaHandler] Download error for ${att.name}: ${err.message}`);
     return att;
   }
+}
+
+const VISION_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+export function extractVisionImagesFromAttachments(
+  attachments: GatewayAttachment[],
+  maxImages: number = 2,
+  maxBytes: number = 4 * 1024 * 1024
+): Array<{ mimeType: string; base64: string; label: string }> {
+  if (!Array.isArray(attachments) || attachments.length === 0) return [];
+  const images: Array<{ mimeType: string; base64: string; label: string }> = [];
+  for (const att of attachments) {
+    if (images.length >= maxImages) break;
+    const mime = String(att.mimeType || '').toLowerCase();
+    if (!VISION_IMAGE_MIMES.has(mime) || !att.localPath) continue;
+    try {
+      const stat = fs.statSync(att.localPath);
+      if (!stat.isFile() || stat.size <= 0 || stat.size > maxBytes) continue;
+      const base64 = fs.readFileSync(att.localPath).toString('base64');
+      images.push({ mimeType: mime, base64, label: att.name || 'attachment' });
+    } catch {}
+  }
+  return images;
 }
 
 export function formatAttachmentPromptContext(attachments: GatewayAttachment[]): string {

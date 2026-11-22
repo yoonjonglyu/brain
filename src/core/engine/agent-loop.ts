@@ -139,9 +139,29 @@ export class AgentLoop {
         const loopLayer = loopCompactedSummary
           ? { ...baseLayer, chat_summary: loopCompactedSummary }
           : baseLayer;
-        const pendingImages = Array.isArray(session.context?._pendingVisionImages)
+        const rawPendingImages = Array.isArray(session.context?._pendingVisionImages)
           ? session.context._pendingVisionImages.slice(-2)
           : [];
+        let pendingImages = rawPendingImages;
+        if (pendingImages.length > 0) {
+          const targetModelId = activeStepModel || session.context?.model || modelManager.getActiveModelId?.() || '';
+          const caps = modelManager.getModelCapabilities ? modelManager.getModelCapabilities(targetModelId) : null;
+          if (caps && caps.supportsVision === false) {
+            const visionModel = modelManager.getSpecializedModel ? modelManager.getSpecializedModel('image') : null;
+            if (
+              visionModel &&
+              visionModel !== targetModelId &&
+              modelManager.models?.has(visionModel) &&
+              modelManager.getModelCapabilities?.(visionModel)?.supportsVision !== false
+            ) {
+              logger.info(`[Engine] Routing multimodal vision turn from text-only [${targetModelId}] to [${visionModel}].`);
+              activeStepModel = visionModel;
+            } else {
+              logger.warn(`[Engine] Active model [${targetModelId}] does not support vision inputs and no vision fallback is registered; omitting frame attachments.`);
+              pendingImages = [];
+            }
+          }
+        }
         rawOutput = await harness.execute(
           session.profile?.profileId || session.context?.role || 'developer',
           templateId || '',

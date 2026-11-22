@@ -69,9 +69,7 @@
             <label for="model-select" id="lbl-model" class="field-label">Model</label>
             <div class="select-wrapper">
               <select id="model-select">
-                <option value="gemma-4-26b">gemma-4-26b</option>
-                <option value="gemma-4-31b">gemma-4-31b</option>
-                <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+                <option value="">Loading models...</option>
               </select>
             </div>
           </div>
@@ -124,7 +122,7 @@
           <div class="telemetry-row telemetry-row-clickable" id="update-telemetry-row" title="Check Brain Version & System Updates">
             <span class="telemetry-left">
               <span>🔄</span>
-              <span id="app-version-label">v2.0.4</span>
+              <span id="app-version-label">v...</span>
             </span>
             <span id="update-status-pill" class="telemetry-tag">...</span>
           </div>
@@ -157,7 +155,7 @@
           <div class="topbar-context">
             <span class="context-chip context-chip-profile" id="topbar-profile-pill" title="Active Profile">developer</span>
             <span class="context-divider">/</span>
-            <span class="context-chip context-chip-model" id="topbar-model-pill" title="Active Model">gemma-4-26b</span>
+            <span class="context-chip context-chip-model" id="topbar-model-pill" title="Active Model">model</span>
           </div>
         </div>
         <div class="topbar-right">
@@ -442,6 +440,23 @@
         <div class="briefings-list" id="worktrees-list">
           <div class="loading-spinner">Checking worktrees...</div>
         </div>
+
+        <div class="section-head-row" style="margin-top: 14px;">
+          <h4 id="tasks-council-title">🤝 Multi-Profile Council</h4>
+          <span id="council-feedback" class="feedback-text"></span>
+        </div>
+        <div class="task-enqueue-form">
+          <input type="text" id="council-topic-input" class="form-input" placeholder="Objective or architecture debate topic...">
+          <select id="council-mode-select" class="select-input">
+            <option value="engineering" selected>🏗️ Engineering (Architect → Dev → Reviewer)</option>
+            <option value="roundtable">💬 Roundtable Debate</option>
+          </select>
+          <button id="btn-run-council" class="btn btn-primary btn-compact" type="button">🚀 Run Council</button>
+          <label class="inline-check-label" title="Run developer stage inside an isolated Git Worktree">
+            <input type="checkbox" id="council-worktree">
+            <span>🌿 Worktree</span>
+          </label>
+        </div>
       </div>
     </div>
   </div>
@@ -637,7 +652,7 @@
           <div class="section-head-row" style="margin-bottom: 8px;">
             <h4 class="subpanel-title" id="upd-panel-title" style="margin-bottom: 0;">🔄 Runtime Self-Update &amp; ~/.brain Sync</h4>
             <div class="inline-controls">
-              <span id="upd-current-version" class="badge-v2">v2.0.4</span>
+              <span id="upd-current-version" class="badge-v2">v...</span>
               <span id="upd-install-mode" class="badge-v2">git</span>
               <span id="upd-latest-status" class="badge-v2">...</span>
             </div>

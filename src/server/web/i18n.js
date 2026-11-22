@@ -161,6 +161,10 @@ const I18N = {
     deskKillReadyHint: 'Emergency Kill-Switch ready (click to halt all desktop control)',
     deskStoppedMsg: '🛑 Emergency Kill-Switch engaged: desktop control halted.',
     deskResumedMsg: '▶️ Desktop control resumed.',
+    tasksCouncilTitle: '🤝 Multi-Profile Council',
+    tasksCouncilRun: '🚀 Run Council',
+    tasksCouncilRunning: '⏳ Running multi-profile council...',
+    tasksCouncilTopicPlaceholder: 'Objective or architecture debate topic...',
   },
   ko: {
     langToggle: '🌐 한국어',
@@ -321,6 +325,10 @@ const I18N = {
     deskKillReadyHint: '클릭 시 모든 데스크톱 제어를 즉시 중단합니다',
     deskStoppedMsg: '🛑 긴급 정지 작동: 데스크톱 제어가 즉시 중단되었습니다.',
     deskResumedMsg: '▶️ 데스크톱 제어가 재개되었습니다.',
+    tasksCouncilTitle: '🤝 멀티 프로파일 카운실 (Council)',
+    tasksCouncilRun: '🚀 카운실 실행',
+    tasksCouncilRunning: '⏳ 멀티 프로파일 협업/토론 실행 중...',
+    tasksCouncilTopicPlaceholder: '구현 목표 또는 아키텍처 토론 주제를 입력하세요...',
   },
 };
 

@@ -154,6 +154,27 @@ export class ModelManager {
     }
   }
 
+  /**
+   * Re-instantiate configured endpoint providers cleanly after API key or .env changes,
+   * preserving active selection and any non-endpoint custom/mock models.
+   */
+  reloadProviders(): number {
+    let reloaded = 0;
+    for (const [id, settings] of Object.entries(this.modelSettings)) {
+      if (!settings || (!settings.endpoint && !settings.provider)) continue;
+      try {
+        const { instance } = this._instantiateProvider(settings);
+        if (instance) {
+          this.models.set(id, instance);
+          reloaded++;
+        }
+      } catch (err: any) {
+        logger.warn(`[ModelManager] Provider reload failed for ${id}: ${err?.message || err}`);
+      }
+    }
+    return reloaded;
+  }
+
   saveRegistry() {
     try {
       const persistentModels: Record<string, any> = {};
@@ -539,7 +560,7 @@ export class ModelManager {
   }
 
   private _prepareExecution(prompt: string, options: any): string[] {
-    let requestedId = this.normalizeModelId(options?.modelOverride || this.activeModelId);
+    let requestedId = this.normalizeModelId(options?.modelOverride || options?.model || this.activeModelId);
     const guard = costLedger.checkBudgetGuard(requestedId, Array.from(this.models.keys()));
     if (!guard.allowed) {
       throw new Error(`Budget Guardrail Blocked: ${guard.reason}`);

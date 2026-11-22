@@ -9,6 +9,7 @@ import contextManager from '../../core/context/context.js';
 import { resolveHistoryLimit, calculateRelationshipTier, isPersonaProfile } from '../../core/profile/profile-utils.js';
 import orchestrator from '../../core/skills/orchestrator.js';
 import profileMemory from '../../core/memory/profile-memory.js';
+import modelManager from '../../models/index.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 
 function buildCompanionState(session: any) {
@@ -45,6 +46,7 @@ export async function handleSessionRoutes(
       success: true,
       sessionId: session.sessionId,
       profileId: session.profile?.profileId || 'developer',
+      activeModel: session.context?.model || (session.context as any)?.activeModel || modelManager.getActiveModelId(),
       history: session.history || [],
       interrupted: session.interrupted || null,
       companionState: buildCompanionState(session),
@@ -121,6 +123,81 @@ export async function handleSessionRoutes(
       stats: result.stats || {},
       companionState: buildCompanionState(session),
     });
+    return true;
+  }
+
+  // POST /v1/sessions/:id/chat/stream (Server-Sent Events real-time progress + final response)
+  const streamMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/chat\/stream$/);
+  if (streamMatch && method === 'POST') {
+    const sessionId = streamMatch[1];
+    const body = await parseJsonBody(req);
+    const message = String(body.message || body.input || '');
+
+    const session = stateManager.loadSession(sessionId);
+    if (!session.context) session.context = {};
+    if (!session.context.channel && !/^(telegram|slack|discord)-/i.test(sessionId)) {
+      session.context.channel = 'web';
+    }
+
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+
+    const sendEvent = (event: string, data: any) => {
+      if (res.writableEnded || res.destroyed) return;
+      try {
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      } catch {}
+    };
+
+    const trimmed = message.trim();
+    if (!trimmed) {
+      sendEvent('error', { success: false, error: 'Message cannot be empty.' });
+      res.end();
+      return true;
+    }
+
+    try {
+      if (trimmed.startsWith('/')) {
+        const cmdRes = await runner.handleSlashCommand(session, trimmed);
+        if (cmdRes) {
+          stateManager.saveSession(session);
+          sendEvent('done', {
+            success: true,
+            output: cmdRes.output,
+            isCommand: true,
+            interrupted: false,
+            stats: cmdRes.stats || { apiCalls: 0, tokens: 0 },
+            companionState: buildCompanionState(session),
+          });
+          res.end();
+          return true;
+        }
+      }
+
+      const WINDOW_SIZE = resolveHistoryLimit(session.profile);
+      const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
+      const result = await runner.run(session, message, prevHistory, (evt: any) => {
+        sendEvent('progress', evt);
+      });
+
+      sendEvent('done', {
+        success: true,
+        output: result.output,
+        interrupted: !!result.interrupted,
+        interruptId: result.interruptId || null,
+        interruptPayload: result.interruptPayload || null,
+        stats: result.stats || {},
+        companionState: buildCompanionState(session),
+      });
+    } catch (err: any) {
+      sendEvent('error', { success: false, error: err?.message || 'Stream execution failed' });
+    } finally {
+      if (!res.writableEnded) res.end();
+    }
     return true;
   }
 

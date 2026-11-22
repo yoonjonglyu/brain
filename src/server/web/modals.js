@@ -1209,13 +1209,13 @@ if (btnInitEnvTemplate) {
   function renderStatus(data) {
     if (!data) return;
     lastUpdateData = data;
-    const curVer = data.currentVersion || '2.0.4';
+    const curVer = data.currentVersion || '';
     const latestLabel = data.latestVersion
       ? `v${data.latestVersion}`
       : (data.remoteCommit || curVer);
 
-    if (appVersionEl) appVersionEl.textContent = `v${curVer}`;
-    if (updCurrentVer) updCurrentVer.textContent = `v${curVer}`;
+    if (appVersionEl && curVer) appVersionEl.textContent = `v${curVer}`;
+    if (updCurrentVer && curVer) updCurrentVer.textContent = `v${curVer}`;
     if (updInstallMode) updInstallMode.textContent = data.installMode || 'unknown';
     if (updOptStashWrap) {
       updOptStashWrap.style.display = data.installMode === 'git' ? 'inline-flex' : 'none';
@@ -1742,6 +1742,53 @@ if (btnSaveProfile) {
       profilesModal.style.display = 'none';
     } catch (err) {
       if (profSaveFeedback) profSaveFeedback.textContent = `❌ Error: ${err.message}`;
+    }
+  });
+}
+
+// 6. Multi-Profile Council Runner (inside Tasks Modal)
+const btnRunCouncil = document.getElementById('btn-run-council');
+const councilTopicInput = document.getElementById('council-topic-input');
+const councilModeSelect = document.getElementById('council-mode-select');
+const councilWorktreeChk = document.getElementById('council-worktree');
+const councilFeedback = document.getElementById('council-feedback');
+
+if (btnRunCouncil && councilTopicInput) {
+  btnRunCouncil.addEventListener('click', async () => {
+    const topic = councilTopicInput.value.trim();
+    if (!topic) {
+      councilTopicInput.focus();
+      return;
+    }
+    btnRunCouncil.disabled = true;
+    if (councilFeedback) councilFeedback.textContent = t('tasksCouncilRunning');
+    try {
+      const res = await fetch('/v1/council/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic,
+          mode: councilModeSelect?.value || 'engineering',
+          isolateWorktree: Boolean(councilWorktreeChk?.checked),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        if (councilFeedback) councilFeedback.textContent = `❌ ${data.error || 'Council failed'}`;
+        return;
+      }
+      const turns = Array.isArray(data.result?.turns) ? data.result.turns : [];
+      const combined = turns
+        .map((tr) => `### [${tr.stage}] ${tr.profileName} (${tr.durationMs}ms)\n${tr.output}`)
+        .join('\n\n---\n\n');
+      appendAgentResponse(combined || data.result?.summary || 'Council finished.');
+      councilTopicInput.value = '';
+      if (councilFeedback) councilFeedback.textContent = '✅ Done';
+      if (tasksModal) tasksModal.style.display = 'none';
+    } catch (err) {
+      if (councilFeedback) councilFeedback.textContent = `❌ ${err.message}`;
+    } finally {
+      btnRunCouncil.disabled = false;
     }
   });
 }

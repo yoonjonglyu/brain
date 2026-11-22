@@ -18,6 +18,7 @@ import commandRegistry from '../commands/index.js';
 import HarnessGateway from '../gateway/index.js';
 import { ensureBrainHomeInitialized } from '../infra/bootstrap.js';
 import { PACKAGE_VERSION } from '../infra/version.js';
+import { DEFAULT_MODEL_ID } from '../core/seeds/index.js';
 import { resolveHistoryLimit } from '../core/profile/profile-utils.js';
 
 let _gatewayInstance: HarnessGateway | null = null;
@@ -265,7 +266,7 @@ Subcommands:
   });
 
   const sessionInfo = {
-    model: ctx.session?.context?.model || (ctx.session?.context as any)?.activeModel || config.get('default.model', 'gemma-4-26b'),
+    model: ctx.session?.context?.model || (ctx.session?.context as any)?.activeModel || config.get('default.model', DEFAULT_MODEL_ID),
     profile: ctx.session?.profile?.profileId || config.get('default.profile', 'chat'),
   };
   ui.printWelcome(sessionInfo, handlers.commands);

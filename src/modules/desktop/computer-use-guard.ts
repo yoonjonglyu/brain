@@ -3,7 +3,9 @@
 // Enforces Emergency Kill-Switch, Window Scope Lock (allowApps), Sensitive Window Blocklist,
 // Risky Hotkey Gating, and Human Takeover Cursor-Jump Detection.
 
-import { isTestEnvironment } from '../../infra/paths.js';
+import path from 'path';
+import PATHS, { isTestEnvironment } from '../../infra/paths.js';
+import { readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
 import type { DesktopPolicyConfig, GuardDecision } from './types.js';
 
 const DEFAULT_BLOCKED_APPS = [
@@ -79,9 +81,79 @@ export class ComputerUseGuard {
   private lastAgentCursor: { x: number; y: number; at: number } | null = null;
   private takeoverPausedUntil: number = 0;
   private forceTakeoverCheckForTests: boolean = false;
+  private customPolicyFilePath: string | null = null;
 
   private constructor() {
     this.policy = this.createDefaultPolicy();
+    if (!isTestEnvironment()) {
+      this.loadPersistedPolicy();
+    }
+  }
+
+  private getEffectivePolicyPath(): string | null {
+    if (this.customPolicyFilePath !== null) {
+      return this.customPolicyFilePath || null;
+    }
+    if (isTestEnvironment()) {
+      return null;
+    }
+    return path.join(PATHS.userHome, 'desktop-policy.json');
+  }
+
+  public setPolicyFilePath(filePath: string | null): void {
+    this.customPolicyFilePath = filePath;
+  }
+
+  public loadPersistedPolicy(): DesktopPolicyConfig {
+    const filePath = this.getEffectivePolicyPath();
+    if (!filePath) return this.getPolicy();
+    try {
+      const saved = readJson<Partial<DesktopPolicyConfig>>(filePath);
+      if (saved && typeof saved === 'object') {
+        const next = { ...this.createDefaultPolicy() };
+        if (Array.isArray(saved.allowApps)) {
+          next.allowApps = saved.allowApps.map((a) => String(a || '').trim()).filter(Boolean);
+        }
+        if (Array.isArray(saved.blockedApps)) {
+          next.blockedApps = saved.blockedApps.map((a) => String(a || '').toLowerCase().trim()).filter(Boolean);
+        }
+        if (Array.isArray(saved.blockedTitlePatterns)) {
+          next.blockedTitlePatterns = saved.blockedTitlePatterns.map((p) => String(p || '').toLowerCase().trim()).filter(Boolean);
+        }
+        if (typeof saved.humanTakeoverThresholdPx === 'number' && Number.isFinite(saved.humanTakeoverThresholdPx)) {
+          next.humanTakeoverThresholdPx = Math.max(40, Math.min(2000, saved.humanTakeoverThresholdPx));
+        }
+        if (typeof saved.humanTakeoverCooldownMs === 'number' && Number.isFinite(saved.humanTakeoverCooldownMs)) {
+          next.humanTakeoverCooldownMs = Math.max(500, Math.min(300_000, saved.humanTakeoverCooldownMs));
+        }
+        if (typeof saved.maxFrameWidth === 'number' && Number.isFinite(saved.maxFrameWidth)) {
+          next.maxFrameWidth = Math.max(320, Math.min(3840, Math.round(saved.maxFrameWidth)));
+        }
+        if (typeof saved.jpegQuality === 'number' && Number.isFinite(saved.jpegQuality)) {
+          next.jpegQuality = Math.max(20, Math.min(95, Math.round(saved.jpegQuality)));
+        }
+        // Never restore killSwitchEngaged across process restarts automatically
+        this.policy = next;
+      }
+    } catch {}
+    return this.getPolicy();
+  }
+
+  private savePersistedPolicy(): void {
+    const filePath = this.getEffectivePolicyPath();
+    if (!filePath) return;
+    try {
+      const durable = {
+        allowApps: this.policy.allowApps,
+        blockedApps: this.policy.blockedApps,
+        blockedTitlePatterns: this.policy.blockedTitlePatterns,
+        humanTakeoverThresholdPx: this.policy.humanTakeoverThresholdPx,
+        humanTakeoverCooldownMs: this.policy.humanTakeoverCooldownMs,
+        maxFrameWidth: this.policy.maxFrameWidth,
+        jpegQuality: this.policy.jpegQuality,
+      };
+      writeJsonAtomic(filePath, durable);
+    } catch {}
   }
 
   public static getInstance(): ComputerUseGuard {
@@ -109,6 +181,7 @@ export class ComputerUseGuard {
     this.lastAgentCursor = null;
     this.takeoverPausedUntil = 0;
     this.forceTakeoverCheckForTests = false;
+    this.customPolicyFilePath = null;
   }
 
   public setForceTakeoverCheckForTests(enabled: boolean): void {
@@ -148,6 +221,7 @@ export class ComputerUseGuard {
     this.policy.allowApps = Array.isArray(apps)
       ? apps.map((a) => String(a || '').trim()).filter(Boolean)
       : [];
+    this.savePersistedPolicy();
     return this.getPolicy();
   }
 
@@ -161,7 +235,7 @@ export class ComputerUseGuard {
       }
     }
     if (Array.isArray(partial.allowApps)) {
-      this.setAllowApps(partial.allowApps);
+      this.policy.allowApps = partial.allowApps.map((a) => String(a || '').trim()).filter(Boolean);
     }
     if (Array.isArray(partial.blockedApps)) {
       this.policy.blockedApps = partial.blockedApps.map((a) => String(a || '').toLowerCase().trim()).filter(Boolean);
@@ -181,6 +255,7 @@ export class ComputerUseGuard {
     if (typeof partial.jpegQuality === 'number' && Number.isFinite(partial.jpegQuality)) {
       this.policy.jpegQuality = Math.max(20, Math.min(95, Math.round(partial.jpegQuality)));
     }
+    this.savePersistedPolicy();
     return this.getPolicy();
   }
 

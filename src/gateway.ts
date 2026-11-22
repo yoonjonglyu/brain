@@ -17,6 +17,7 @@ import {
 import {
   downloadGatewayAttachment,
   extractAttachmentsFromMessage,
+  extractVisionImagesFromAttachments,
   formatAttachmentPromptContext,
 } from './gateway/media-handler.js';
 import { GatewayProgressStreamer } from './gateway/progress-updater.js';
@@ -27,6 +28,8 @@ import stateManager from './infra/state/index.js';
 import logger from './infra/log/index.js';
 import assistant from './modules/tasks/index.js';
 import PATHS from './infra/paths.js';
+import { PACKAGE_VERSION } from './infra/version.js';
+import { desktopDriver } from './modules/desktop/index.js';
 import { resolveHistoryLimit } from './modules/character/index.js';
 
 export function loadGatewaySession(
@@ -48,7 +51,7 @@ export function loadGatewaySession(
 }
 
 export async function main(): Promise<void> {
-  console.log('🚀 [Gateway Runner] Starting Brain Harness Gateway Daemon (v2.0)...');
+  console.log(`🚀 [Gateway Runner] Starting Brain Harness Gateway Daemon (v${PACKAGE_VERSION})...`);
 
   // 1. Initialize harness runtime and start 24/7 assistant background worker
   await runner.initialize();
@@ -238,9 +241,17 @@ export async function main(): Promise<void> {
             authHeaders.Authorization = `Bearer ${getConfig('gateway.slack.botToken')}`;
           }
           const resolvedAtts = await Promise.all(
-            rawAttachments.map((a) => downloadGatewayAttachment(a, sessionId, authHeaders))
+            rawAttachments.map((a) =>
+              downloadGatewayAttachment(a, sessionId, authHeaders, {
+                telegramBotToken: getConfig('gateway.telegram.botToken'),
+              })
+            )
           );
           finalInput = `${input}${formatAttachmentPromptContext(resolvedAtts)}`;
+          const visionImgs = extractVisionImagesFromAttachments(resolvedAtts, 2);
+          if (visionImgs.length > 0) {
+            session.context._pendingVisionImages = visionImgs;
+          }
         }
 
         // Extract sliding window history (extract max window based on profile config)
@@ -334,7 +345,7 @@ export async function main(): Promise<void> {
         }
 
         // Fallback notice for unregistered commands
-        return `❓ Unknown command: ${cmdInput}\nAvailable commands: /profile, /switch, /model, /status, /skills, /goal, /tasks, /task, /briefing, /harness2, /clear, /help`;
+        return `❓ Unknown command: ${cmdInput}\nAvailable commands: /profile, /model, /status, /skills, /desktop, /council, /ingest, /memory, /worktree, /cron, /budget, /update, /goal, /tasks, /task, /briefing, /harness2, /clear, /help`;
       },
     );
   }
@@ -376,6 +387,7 @@ export async function main(): Promise<void> {
     try {
       assistant.stopWorker();
       assistant.close();
+      await desktopDriver.dispose();
       await gateway.close();
       stateManager.close();
       const pidFile = path.join(PATHS.gateway, 'gateway.pid');

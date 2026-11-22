@@ -429,6 +429,24 @@ async function runTests() {
       assert.strictEqual(dStatus.statusCode, 200);
       assert.strictEqual(dStatus.json?.success, true);
       assert.strictEqual(dStatus.json?.screen?.virtualWidth, 1920);
+      assert.strictEqual(dStatus.json?.remoteAccess?.localPort, testPort, '/v1/desktop/status must reflect bound server port');
+
+      // Session model switch persistence + SSE /chat/stream endpoint check
+      const modSwitch = await makeRequest(testPort, '/v1/models/active', 'POST', {
+        modelId: 'gemma-4-31b',
+        sessionId: 'audit-sse-session',
+      });
+      assert.strictEqual(modSwitch.statusCode, 200);
+      const sessInfo = await makeRequest(testPort, '/v1/sessions/audit-sse-session', 'GET');
+      assert.strictEqual(sessInfo.statusCode, 200);
+      assert.strictEqual(sessInfo.json?.activeModel, 'gemma-4-31b', 'Model switch must persist into session');
+
+      const sseRes = await makeRequest(testPort, '/v1/sessions/audit-sse-session/chat/stream', 'POST', {
+        message: '/help',
+      });
+      assert.strictEqual(sseRes.statusCode, 200);
+      assert.ok(String(sseRes.headers['content-type'] || '').includes('text/event-stream'), '/chat/stream must return SSE content-type');
+      assert.ok(sseRes.data.includes('event: done') && sseRes.data.includes('"isCommand":true'), '/chat/stream must emit SSE done payload');
 
       const dWins = await makeRequest(testPort, '/v1/desktop/windows', 'GET');
       assert.strictEqual(dWins.statusCode, 200);

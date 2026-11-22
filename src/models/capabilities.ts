@@ -7,6 +7,7 @@ export interface ModelCapabilities {
   capacityClass: CapacityClass;
   compactPromptMode: boolean;
   supportsSystemInstruction: boolean;
+  supportsVision: boolean;
   timeoutMs: number;
   maxRetries: number;
   tpmLimit: number | null;
@@ -75,6 +76,15 @@ export function resolveModelCapabilities(
             ? defaults.supportsSystemInstruction
             : true;
 
+  const modelIdHint = String(s.modelName || s.id || '').toLowerCase();
+  const inferredTextOnly = /\b(deepseek-r1|deepseek-v3|deepseek-coder|qwen.*coder|codestral|starcoder|llama-?3\.1|llama-?3\.2-[13]b|mistral-7b|phi-3-mini)\b/i.test(modelIdHint);
+  const supportsVision =
+    typeof explicit.supportsVision === 'boolean'
+      ? explicit.supportsVision
+      : typeof s.supportsVision === 'boolean'
+        ? s.supportsVision
+        : !inferredTextOnly;
+
   const defaultTimeout = Number(
     classDefaults.timeoutMs ??
     (isCompact ? defaults.compactTimeoutMs : defaults.standardTimeoutMs) ??
@@ -125,6 +135,7 @@ export function resolveModelCapabilities(
     capacityClass,
     compactPromptMode,
     supportsSystemInstruction,
+    supportsVision,
     timeoutMs,
     maxRetries,
     tpmLimit,

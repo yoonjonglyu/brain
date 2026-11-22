@@ -152,16 +152,53 @@
     } catch {}
   }
 
+  function clearSomOverlayBadges() {
+    if (!screenOverlay) return;
+    screenOverlay.querySelectorAll('.desk-som-badge').forEach((el) => el.remove());
+  }
+
+  function renderSomOverlayBadges(uiElements) {
+    clearSomOverlayBadges();
+    if (!screenOverlay || !Array.isArray(uiElements) || uiElements.length === 0) return;
+    for (const el of uiElements.slice(0, 50)) {
+      const b = el.boundsNorm;
+      if (!b || b.width <= 0 || b.height <= 0) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'desk-som-badge';
+      btn.textContent = `[${el.id}]`;
+      btn.title = `${el.controlType || 'Control'}: ${el.name || el.id}`;
+      btn.style.left = Math.max(0, Math.min(98, b.x / 10)) + '%';
+      btn.style.top = Math.max(0, Math.min(97, b.y / 10)) + '%';
+      btn.addEventListener('pointerup', (ev) => {
+        ev.stopPropagation();
+      });
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (el.centerNorm) spawnTapRipple(el.centerNorm.x, el.centerNorm.y, `#${el.id}`);
+        sendDesktopInput({
+          action: 'clickElement',
+          markId: el.id,
+          button: pointerMode === 'rclick' ? 'right' : 'left',
+          doubleClick: pointerMode === 'dblclick',
+        });
+      });
+      screenOverlay.appendChild(btn);
+    }
+  }
+
   async function refreshFrame() {
     if (isFetchingFrame || !screenImg) return;
     isFetchingFrame = true;
     try {
+      const somEnabled = Boolean(chkSom?.checked);
       const params = new URLSearchParams({
         format: 'jpeg',
         quality: String(selectQuality?.value || 70),
         width: String(selectWidth?.value || 1280),
         grid: chkGrid?.checked ? '1' : '0',
-        som: chkSom?.checked ? '1' : '0',
+        som: somEnabled ? '1' : '0',
+        ...(somEnabled ? { encoding: 'json' } : {}),
         _ts: String(Date.now()),
       });
 
@@ -172,6 +209,27 @@
         return;
       }
 
+      if (somEnabled) {
+        const data = await res.json();
+        if (activeWinBadge && data.activeWindow) {
+          const proc = data.activeWindow.processName || '';
+          const title = data.activeWindow.title || '';
+          lastActiveWindowTitle = proc ? `${proc} — ${title}` : title;
+          activeWinBadge.textContent = lastActiveWindowTitle || t('deskNoWindow');
+        }
+        if (data.base64) {
+          screenImg.src = `data:${data.mimeType || 'image/jpeg'};base64,${data.base64}`;
+        }
+        renderSomOverlayBadges(data.uiElements || []);
+        if (somInfoBar) {
+          const cnt = Array.isArray(data.uiElements) ? data.uiElements.length : 0;
+          somInfoBar.textContent = `${data.width || '?'}×${data.height || '?'} · SoM ${cnt} · ${new Date().toLocaleTimeString()}`;
+        }
+        showFeedback('', false);
+        return;
+      }
+
+      clearSomOverlayBadges();
       const activeHeader = res.headers.get('X-Desktop-Active-Window');
       if (activeHeader && activeWinBadge) {
         try {

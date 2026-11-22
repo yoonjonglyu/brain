@@ -129,7 +129,7 @@ export async function synthesizeImpulseMessageAsync(
       const res = await runWithAbortTimeout(
         (signal) =>
           modelManager.generate(userPrompt, {
-            model: fastModel,
+            modelOverride: fastModel,
             system: systemPrompt,
             signal,
           }),

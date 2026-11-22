@@ -3,12 +3,18 @@
 // DesktopDriver, ComputerUseGuard, Upgraded System Tools, and /desktop CLI commands.
 
 import assert from 'assert';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import modelManager from '../../src/models/index.js';
+import { resolveModelCapabilities } from '../../src/models/capabilities.js';
 import { OpenAICompatibleProvider } from '../../src/models/providers/base.js';
 import { GoogleProvider } from '../../src/models/providers/google.js';
 import { AnthropicProvider } from '../../src/models/providers/anthropic.js';
 import harness from '../../src/harness/index.js';
+import contextRouter from '../../src/core/context/context-router.js';
 import { extractAndStripVisionImages } from '../../src/core/engine/response-dispatcher.js';
+import { downloadGatewayAttachment, extractVisionImagesFromAttachments } from '../../src/gateway/media-handler.js';
 import {
   desktopDriver,
   computerUseGuard,
@@ -318,6 +324,93 @@ async function runDesktopComputerUseSuite() {
     assert.ok(resumeCmdRes?.output.includes('Resumed'));
     assert.strictEqual(computerUseGuard.isKillSwitchEngaged(), false);
     console.log('    ✅ /desktop CLI commands verified');
+
+    // ── 6. Audit Hardening Checks (Routing, Vision Cap, Policy Persistence, Model Reload, TG Media) ──
+    console.log('  ▶ 6. Verifying audit hardening (GUI routing, supportsVision, policy persistence, model reload, TG media)...');
+
+    // 6A. GUI/Desktop natural-language routing -> system skill
+    const guiPlan1 = contextRouter.route('포토샵에서 버튼 클릭해줘');
+    assert.ok(guiPlan1.activeSkills.includes('system'), `Expected system skill for GUI query, got [${guiPlan1.activeSkills.join(', ')}]`);
+    const guiPlan2 = contextRouter.route('[Desktop: Code] 빌드 버튼 클릭해줘');
+    assert.ok(guiPlan2.activeSkills.includes('system'), `Expected system skill for [Desktop:] context, got [${guiPlan2.activeSkills.join(', ')}]`);
+
+    // 6B. Vision capability inference & override
+    assert.strictEqual(resolveModelCapabilities({ modelName: 'deepseek-r1' }).supportsVision, false);
+    assert.strictEqual(resolveModelCapabilities({ modelName: 'gemma-4-31b' }).supportsVision, true);
+    assert.strictEqual(resolveModelCapabilities({ modelName: 'deepseek-r1', capabilities: { supportsVision: true } }).supportsVision, true);
+
+    // 6C. Durable desktop policy persistence (never restores killSwitchEngaged)
+    const tmpPolDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-cu-pol-'));
+    try {
+      const polFile = path.join(tmpPolDir, 'desktop-policy.json');
+      computerUseGuard.setPolicyFilePath(polFile);
+      computerUseGuard.setAllowApps(['Code', 'Photoshop']);
+      computerUseGuard.engageKillSwitch('Transient stop');
+      assert.strictEqual(fs.existsSync(polFile), true, 'Policy JSON must be persisted');
+      computerUseGuard.loadPersistedPolicy();
+      assert.deepStrictEqual(computerUseGuard.getPolicy().allowApps, ['Code', 'Photoshop']);
+      assert.strictEqual(computerUseGuard.isKillSwitchEngaged(), false, 'Kill-Switch must not auto-engage on reload');
+    } finally {
+      computerUseGuard.setPolicyFilePath(null);
+      computerUseGuard.reset();
+      fs.rmSync(tmpPolDir, { recursive: true, force: true });
+    }
+
+    // 6D. ModelManager options.model compatibility & reloadProviders preserving custom mocks
+    const origActive = modelManager.getActiveModelId();
+    modelManager.registerModel('__test_reload_preserve__', {
+      modelName: '__test_reload_preserve__',
+      generate: async () => ({ text: 'ok', modelId: '__test_reload_preserve__', metrics: { durationMs: 1, tokens: { prompt: 1, completion: 1, total: 2 } } }),
+    });
+    try {
+      const chain = (modelManager as any)._prepareExecution('hi', { model: 'gemma-4-31b' });
+      assert.strictEqual(chain[0], 'gemma-4-31b', '_prepareExecution must honor legacy options.model');
+      modelManager.reloadProviders();
+      assert.strictEqual(modelManager.models.has('__test_reload_preserve__'), true, 'reloadProviders must preserve mock models');
+    } finally {
+      modelManager.models.delete('__test_reload_preserve__');
+      delete modelManager.modelSettings['__test_reload_preserve__'];
+      modelManager.setActiveModel(origActive);
+    }
+
+    // 6E. Telegram getFile attachment resolution & vision image extraction
+    const savedFetch = globalThis.fetch;
+    (globalThis as any).fetch = async (urlStr: string) => {
+      if (String(urlStr).includes('/getFile?')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, result: { file_path: 'photos/shot_1.png' } }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64'),
+      };
+    };
+    let downloadedPath: string | undefined;
+    try {
+      const dlAtt = await downloadGatewayAttachment(
+        { platform: 'telegram', name: 'shot.png', mimeType: 'image/png', fileId: 'FILE_123' },
+        'tg-test-sess',
+        {},
+        { telegramBotToken: 'SECRET_BOT_TOKEN' }
+      );
+      assert.ok(dlAtt.localPath && fs.existsSync(dlAtt.localPath), 'Telegram attachment must download to scratch');
+      downloadedPath = dlAtt.localPath;
+      assert.ok(!String(dlAtt.url || '').includes('SECRET_BOT_TOKEN'), 'Bot token must not leak into attachment metadata');
+      const vImgs = extractVisionImagesFromAttachments([dlAtt]);
+      assert.strictEqual(vImgs.length, 1);
+      assert.strictEqual(vImgs[0].mimeType, 'image/png');
+      assert.ok(vImgs[0].base64.length > 10);
+    } finally {
+      globalThis.fetch = savedFetch;
+      if (downloadedPath && fs.existsSync(downloadedPath)) {
+        fs.rmSync(path.dirname(downloadedPath), { recursive: true, force: true });
+      }
+    }
+    console.log('    ✅ Audit hardening checks verified');
 
     console.log('\n🎉 [Success] Desktop Computer Use Suite passed 100% cleanly!\n');
   } finally {

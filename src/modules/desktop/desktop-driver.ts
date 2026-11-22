@@ -897,6 +897,46 @@ function execAsync(cmd: string, args: string[], timeoutMs: number = 10_000): Pro
 
 class PosixFallbackExecutor implements DesktopExecutor {
   async getScreenInfo(): Promise<ScreenInfo> {
+    if (process.platform === 'linux') {
+      try {
+        const out = await execAsync('xrandr', ['--current'], 2000);
+        const cur = out.match(/current\s+(\d+)\s*x\s*(\d+)/i);
+        if (cur) {
+          const w = parseInt(cur[1], 10);
+          const h = parseInt(cur[2], 10);
+          if (w > 0 && h > 0) {
+            return { virtualLeft: 0, virtualTop: 0, virtualWidth: w, virtualHeight: h, primaryWidth: w, primaryHeight: h, dpiScale: 1 };
+          }
+        }
+      } catch {}
+      try {
+        const out = await execAsync('xdpyinfo', [], 2000);
+        const dim = out.match(/dimensions:\s+(\d+)x(\d+)\s+pixels/i);
+        if (dim) {
+          const w = parseInt(dim[1], 10);
+          const h = parseInt(dim[2], 10);
+          if (w > 0 && h > 0) {
+            return { virtualLeft: 0, virtualTop: 0, virtualWidth: w, virtualHeight: h, primaryWidth: w, primaryHeight: h, dpiScale: 1 };
+          }
+        }
+      } catch {}
+    } else if (process.platform === 'darwin') {
+      try {
+        const out = await execAsync('osascript', ['-e', 'tell application "Finder" to get bounds of window of desktop'], 2000);
+        const nums = out.split(',').map((s) => parseInt(s.trim(), 10));
+        if (nums.length === 4 && nums[2] > 0 && nums[3] > 0) {
+          return {
+            virtualLeft: nums[0] || 0,
+            virtualTop: nums[1] || 0,
+            virtualWidth: nums[2],
+            virtualHeight: nums[3],
+            primaryWidth: nums[2],
+            primaryHeight: nums[3],
+            dpiScale: 1,
+          };
+        }
+      } catch {}
+    }
     return {
       virtualLeft: 0,
       virtualTop: 0,

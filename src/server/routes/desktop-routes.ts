@@ -4,6 +4,7 @@
 import http from 'http';
 import url from 'url';
 import { desktopDriver, computerUseGuard, remoteTunnel } from '../../modules/desktop/index.js';
+import config from '../../infra/config/index.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 
 export async function handleDesktopRoutes(
@@ -11,7 +12,8 @@ export async function handleDesktopRoutes(
   res: http.ServerResponse,
   pathname: string,
   method: string,
-  parsedUrl: url.UrlWithParsedQuery
+  parsedUrl: url.UrlWithParsedQuery,
+  boundPort?: number
 ): Promise<boolean> {
   if (!pathname.startsWith('/v1/desktop')) {
     return false;
@@ -20,7 +22,12 @@ export async function handleDesktopRoutes(
   // GET /v1/desktop/status
   if (pathname === '/v1/desktop/status' && method === 'GET') {
     const forceProbe = parsedUrl.query?.probe === 'true' || parsedUrl.query?.probe === '1';
-    const serverPort = Number(parsedUrl.query?.port) || Number(process.env.PORT) || 3199;
+    const serverPort =
+      Number(parsedUrl.query?.port) ||
+      (typeof boundPort === 'number' && boundPort > 0 ? boundPort : 0) ||
+      Number(process.env.PORT) ||
+      Number(config.get('server.port', 3199)) ||
+      3199;
     const [screen, activeWindow, remoteAccess] = await Promise.all([
       desktopDriver.getScreenInfo().catch(() => null),
       desktopDriver.getActiveWindow().catch(() => null),

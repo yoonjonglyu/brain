@@ -17,6 +17,7 @@ import logger from '../../infra/log/index.js';
 import PATHS from '../../infra/paths.js';
 import { PACKAGE_VERSION } from '../../infra/version.js';
 import brainUpdater from '../../infra/updater.js';
+import stateManager from '../../infra/state/index.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 
 export async function handleSystemRoutes(
@@ -84,6 +85,15 @@ export async function handleSystemRoutes(
     const targetModel = body.modelId;
     if (modelManager.models.has(targetModel)) {
       modelManager.setActiveModel(targetModel);
+      if (typeof body.sessionId === 'string' && body.sessionId.trim()) {
+        try {
+          const sess = stateManager.loadSession(body.sessionId.trim());
+          if (!sess.context) sess.context = {};
+          sess.context.model = targetModel;
+          (sess.context as any).activeModel = targetModel;
+          stateManager.saveSession(sess);
+        } catch {}
+      }
       sendJson(res, 200, { success: true, activeModel: targetModel });
     } else {
       sendJson(res, 400, { error: `Model [${targetModel}] not registered` });
@@ -105,6 +115,7 @@ export async function handleSystemRoutes(
     const body = await parseJsonBody(req);
     try {
       const result = config.setApiKey(body.provider, body.apiKey);
+      modelManager.reloadProviders();
       sendJson(res, 200, { success: true, result });
     } catch (err: any) {
       sendJson(res, 400, { error: err.message });
@@ -148,6 +159,7 @@ export async function handleSystemRoutes(
         }
       }
 
+      modelManager.reloadProviders();
       const envStatus = config.getEnvStatus(true);
       sendJson(res, 200, {
         success: true,
@@ -520,7 +532,7 @@ export async function handleSystemRoutes(
     });
     try {
       orchestrator.reloadProfiles();
-      modelManager.init();
+      await modelManager.init();
     } catch (_) {}
     sendJson(res, 200, { success: true, sync });
     return true;

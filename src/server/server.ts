@@ -20,6 +20,7 @@ import { handleSessionRoutes } from './routes/session-routes.js';
 import { handleMemoryRoutes } from './routes/memory-routes.js';
 import { handleDesktopRoutes } from './routes/desktop-routes.js';
 import { handlePublicWebhookTrigger, handleWebhookAdminRoutes } from './routes/webhook-routes.js';
+import { desktopDriver } from '../modules/desktop/index.js';
 
 export class BrainServer {
   public port: number;
@@ -100,6 +101,7 @@ export class BrainServer {
   stop(): void {
     assistant.stopWorker();
     agentBackend.stop();
+    void desktopDriver.dispose().catch(() => {});
     if (this.server) {
       this.server.close();
       logger.info(`[BrainServer] Server stopped.`);
@@ -201,7 +203,7 @@ export class BrainServer {
     }
 
     // 7. App-Agnostic Remote Desktop Control Routes (/v1/desktop/*)
-    if (await handleDesktopRoutes(req, res, pathname, method, parsedUrl)) {
+    if (await handleDesktopRoutes(req, res, pathname, method, parsedUrl, this.port)) {
       return;
     }
 

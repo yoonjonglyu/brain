@@ -193,6 +193,12 @@ function applyStaticTranslations() {
   if (window.BrainRemoteDesktop && window.BrainRemoteDesktop.refreshLabels) {
     window.BrainRemoteDesktop.refreshLabels();
   }
+  const cTitle = document.getElementById('tasks-council-title');
+  if (cTitle) cTitle.textContent = t('tasksCouncilTitle');
+  const cBtn = document.getElementById('btn-run-council');
+  if (cBtn) cBtn.textContent = t('tasksCouncilRun');
+  const cTopic = document.getElementById('council-topic-input');
+  if (cTopic) cTopic.placeholder = t('tasksCouncilTopicPlaceholder');
 
   updateHeroDescription(currentProfileId);
 }
@@ -339,9 +345,13 @@ async function initDashboard() {
         if (sessData.profileId) {
           currentProfileId = sessData.profileId;
           if (profileSelect) profileSelect.value = sessData.profileId;
-          updateTopbarContext();
           updateHeroDescription(sessData.profileId);
         }
+        if (sessData.activeModel && modelSelect) {
+          const hasOpt = Array.from(modelSelect.options).some((o) => o.value === sessData.activeModel);
+          if (hasOpt) modelSelect.value = sessData.activeModel;
+        }
+        updateTopbarContext();
         if (sessData.companionState && window.BrainCompanion?.updateFromState) {
           window.BrainCompanion.updateFromState(sessData.companionState);
         }
@@ -370,7 +380,7 @@ if (modelSelect) {
       const res = await fetch('/v1/models/active', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ modelId: targetModel }),
+        body: JSON.stringify({ modelId: targetModel, sessionId: currentSessionId }),
       });
       const data = await res.json();
       hideStatus();
@@ -491,13 +501,56 @@ async function sendMessage() {
       );
 
       try {
-        const response = await fetch(`/v1/sessions/${currentSessionId}/chat`, {
+        const response = await fetch(`/v1/sessions/${currentSessionId}/chat/stream`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ message: nextText }),
         });
 
-        const data = await response.json();
+        let data = null;
+        const contentType = String(response.headers.get('content-type') || '').toLowerCase();
+        if (contentType.includes('text/event-stream') && response.body) {
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let sseBuf = '';
+          let doneData = null;
+          let streamErr = null;
+
+          const consumeBlock = (block) => {
+            const lines = block.split(/\r?\n/);
+            let evtName = 'message';
+            const dataLines = [];
+            for (const line of lines) {
+              if (line.startsWith('event:')) evtName = line.slice(6).trim();
+              else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+            }
+            if (!dataLines.length) return;
+            try {
+              const payload = JSON.parse(dataLines.join('\n'));
+              if (evtName === 'progress' && payload && payload.message) {
+                showStatus(String(payload.message));
+              } else if (evtName === 'done') {
+                doneData = payload;
+              } else if (evtName === 'error') {
+                streamErr = new Error(payload?.error || 'Stream error');
+              }
+            } catch {}
+          };
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            sseBuf += decoder.decode(value, { stream: true });
+            const blocks = sseBuf.split(/\r?\n\r?\n/);
+            sseBuf = blocks.pop() || '';
+            for (const b of blocks) consumeBlock(b);
+          }
+          if (sseBuf.trim()) consumeBlock(sseBuf);
+          if (streamErr) throw streamErr;
+          data = doneData || {};
+        } else {
+          data = await response.json();
+        }
 
         if (data.stats && data.stats.tokens) {
           totalSessionTokens += data.stats.tokens;

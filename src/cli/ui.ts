@@ -2,6 +2,7 @@
 // Brain Personal AGI (J.A.R.V.I.S.) Modern Terminal UI Engine
 
 import { PACKAGE_VERSION } from '../infra/version.js';
+import { DEFAULT_MODEL_ID } from '../core/seeds/index.js';
 
 export class ModernUI {
   // ANSI 256-Color & Style Tokens (Brain J.A.R.V.I.S. Palette)
@@ -34,7 +35,7 @@ export class ModernUI {
    * Startup header banner (Brain Personal AGI / J.A.R.V.I.S. terminal header)
    */
   printWelcome(sessionInfo: Record<string, any> = {}, commands: any = null): void {
-    const model = sessionInfo.model || 'gemma-4-26b';
+    const model = sessionInfo.model || DEFAULT_MODEL_ID;
     const profile = sessionInfo.profile || 'developer';
     const width = 64;
 

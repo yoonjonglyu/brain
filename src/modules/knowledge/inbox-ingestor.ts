@@ -156,7 +156,7 @@ export class InboxIngestor {
           const res = await runWithAbortTimeout(
             (signal) =>
               modelManager.generate(prompt, {
-                model: fastModel,
+                modelOverride: fastModel,
                 system: 'Extract durable factual notes cleanly as a strict JSON array.',
                 signal,
               }),
@@ -225,7 +225,7 @@ export class InboxIngestor {
     const inInbox = absPath === inboxRoot || absPath.startsWith(inboxRoot + path.sep);
 
     if (!inInbox) {
-      pathGuard.assertSafePath(absPath, 'read');
+      pathGuard.assertSafePath(absPath);
     }
     if (!fs.existsSync(absPath)) {
       return {

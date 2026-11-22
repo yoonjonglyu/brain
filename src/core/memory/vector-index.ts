@@ -3,6 +3,7 @@
 // Supports Gemini / OpenAI / Ollama HTTP embeddings + pluggable custom embedder without external npm deps.
 
 import { isTestEnvironment } from '../../infra/paths.js';
+import config from '../../infra/config/index.js';
 
 export type CustomEmbedder = (text: string) => Promise<Float32Array | number[] | null>;
 
@@ -67,11 +68,10 @@ export function isEmbeddingConfigured(): boolean {
   if (isTestEnvironment() || process.env.BRAIN_DISABLE_EMBEDDINGS === 'true') {
     return false;
   }
-  return Boolean(
-    process.env.GEMINI_API_KEY ||
-      process.env.OPENAI_API_KEY ||
-      process.env.BRAIN_EMBEDDING_PROVIDER === 'ollama'
-  );
+  const geminiKey = process.env.GEMINI_API_KEY || config.get('keys.gemini') || config.get('keys.google');
+  const openaiKey = process.env.OPENAI_API_KEY || config.get('keys.openai');
+  const embedProvider = process.env.BRAIN_EMBEDDING_PROVIDER || config.get('memory.embeddingProvider');
+  return Boolean(geminiKey || openaiKey || embedProvider === 'ollama');
 }
 
 export async function embedTextAsync(
@@ -97,7 +97,7 @@ export async function embedTextAsync(
   }
 
   const timeoutMs = options.timeoutMs ?? 3500;
-  const geminiKey = process.env.GEMINI_API_KEY;
+  const geminiKey = process.env.GEMINI_API_KEY || config.get('keys.gemini') || config.get('keys.google');
   if (geminiKey) {
     try {
       const model = process.env.BRAIN_GEMINI_EMBED_MODEL || 'text-embedding-004';
@@ -122,7 +122,7 @@ export async function embedTextAsync(
     } catch {}
   }
 
-  const openaiKey = process.env.OPENAI_API_KEY;
+  const openaiKey = process.env.OPENAI_API_KEY || config.get('keys.openai');
   if (openaiKey) {
     try {
       const model = process.env.BRAIN_OPENAI_EMBED_MODEL || 'text-embedding-3-small';
@@ -148,9 +148,10 @@ export async function embedTextAsync(
     } catch {}
   }
 
-  if (process.env.BRAIN_EMBEDDING_PROVIDER === 'ollama') {
+  const embedProvider = process.env.BRAIN_EMBEDDING_PROVIDER || config.get('memory.embeddingProvider');
+  if (embedProvider === 'ollama') {
     try {
-      const baseUrl = (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434').replace(/\/+$/, '');
+      const baseUrl = String(process.env.OLLAMA_HOST || config.get('ollama.baseURL') || 'http://127.0.0.1:11434').replace(/\/+$/, '');
       const model = process.env.BRAIN_OLLAMA_EMBED_MODEL || 'nomic-embed-text';
       const resp = await fetch(`${baseUrl}/api/embeddings`, {
         method: 'POST',

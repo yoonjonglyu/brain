@@ -20,7 +20,9 @@ export const INITIAL_SKILL_SEEDS: Record<string, string[]> = {
   ],
   system: [
     '시스템', '포트', '메모리', 'cpu', '프로세스', '의존성', '진단', 'os', '환경',
+    '화면', '스크린', '스크린샷', '캡처', '클릭', '마우스', '드래그', '스크롤', '타이핑', '단축키', '윈도우', '포커스', '데스크톱', '원격', '포토샵',
     'system', 'port', 'process', 'dependency', 'diagnostic', 'diagnostics', 'env',
+    'desktop', 'screen', 'screenshot', 'capture', 'click', 'mouse', 'drag', 'scroll', 'hotkey', 'window', 'focus', 'gui', 'photoshop',
   ],
   web: [
     '검색', '웹', '조회', 'url', 'http', 'https', 'api', '문서', '다운로드', '페이지',
