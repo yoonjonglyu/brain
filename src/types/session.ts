@@ -13,6 +13,8 @@ export interface ProactivePolicy {
   minCooldownHours?: number;
   maxDailyPings?: number;
   deliverTarget?: string;
+  enableVoiceSynthesis?: boolean;
+  maxUnansweredPings?: number;
 }
 
 export interface MemoryPolicy {
@@ -22,6 +24,8 @@ export interface MemoryPolicy {
   enableConsolidation?: boolean;
   enablePresence?: boolean;
   enableProactive?: boolean;
+  enableAutoRecall?: boolean;
+  enableCrossChannelContinuity?: boolean;
   proactive?: ProactivePolicy;
 }
 

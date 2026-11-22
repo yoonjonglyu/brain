@@ -313,11 +313,22 @@ async function runTests() {
     assert.ok(switchPngRes.json?.companionState?.avatar, 'companionState must carry avatar URL');
 
     // Test MemoryPolicy PATCH/GET + /v1/memory/ingest
+    const profGet = await makeRequest(testPort, `/v1/memory/profiles/${encodeURIComponent(pngId)}`, 'GET');
+    assert.strictEqual(profGet.statusCode, 200);
+    assert.ok(Array.isArray(profGet.json?.timeline), 'GET /v1/memory/profiles/:id must return cross-channel timeline array');
+
     const polPatchRes = await makeRequest(testPort, `/v1/memory/profiles/${encodeURIComponent(pngId)}`, 'PATCH', {
-      memoryPolicy: { enableProactive: true, enableConsolidation: true },
+      memoryPolicy: {
+        enableProactive: true,
+        enableConsolidation: true,
+        enableAutoRecall: true,
+        enableCrossChannelContinuity: true,
+      },
     });
     assert.strictEqual(polPatchRes.statusCode, 200);
     assert.strictEqual(polPatchRes.json?.memoryPolicy?.enableProactive, true);
+    assert.strictEqual(polPatchRes.json?.memoryPolicy?.enableAutoRecall, true);
+    assert.strictEqual(polPatchRes.json?.memoryPolicy?.enableCrossChannelContinuity, true);
 
     const ingestRes = await makeRequest(testPort, '/v1/memory/ingest', 'POST', {
       scopeId: pngId,

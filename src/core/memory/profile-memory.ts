@@ -164,6 +164,17 @@ export class ProfileMemoryManager {
         updated_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_atom_vectors_scope ON memory_atom_vectors(scope_id);
+
+      CREATE TABLE IF NOT EXISTS timeline_events (
+        id TEXT PRIMARY KEY,
+        scope_id TEXT NOT NULL,
+        channel TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_timeline_scope_time ON timeline_events(scope_id, created_at DESC);
     `);
     try {
       this._db.exec(`
@@ -186,6 +197,10 @@ export class ProfileMemoryManager {
     safeCloseDatabase(this._db, 'ProfileMemory');
     this._db = undefined;
     this._ftsEnabled = false;
+  }
+
+  getDatabase(): Database.Database {
+    return this._getDb();
   }
 
   private _getFilePath(profileId: string): string {
@@ -455,7 +470,13 @@ export class ProfileMemoryManager {
     const importance = Math.max(1, Math.min(5, Math.round(input.importance ?? 3)));
     const status: MemoryAtomStatus = input.status || 'active';
     const emotionTag = input.emotionTag ? input.emotionTag.trim().slice(0, 40) : undefined;
-    const dueAt = input.dueAt ? input.dueAt.trim() : undefined;
+    let dueAt = input.dueAt ? input.dueAt.trim() : undefined;
+    if (dueAt) {
+      const parsedDueMs = Date.parse(dueAt);
+      if (Number.isFinite(parsedDueMs)) {
+        dueAt = new Date(parsedDueMs).toISOString();
+      }
+    }
 
     const db = this._getDb();
 
@@ -576,8 +597,10 @@ export class ProfileMemoryManager {
     const params: any[] = [...scopes, 'commitment', 'active'];
     let sql = `SELECT * FROM memory_atoms WHERE scope_id IN (${placeholders}) AND kind = ? AND status = ?`;
     if (dueBeforeIso) {
+      const parsedBeforeMs = Date.parse(dueBeforeIso);
+      const normBefore = Number.isFinite(parsedBeforeMs) ? new Date(parsedBeforeMs).toISOString() : dueBeforeIso;
       sql += ' AND due_at IS NOT NULL AND due_at <= ?';
-      params.push(dueBeforeIso);
+      params.push(normBefore);
     }
     sql += ' ORDER BY CASE WHEN due_at IS NULL THEN 1 ELSE 0 END, due_at ASC, updated_at DESC LIMIT 20';
     const rows = db.prepare(sql).all(...params) as any[];
@@ -1121,7 +1144,12 @@ export class ProfileMemoryManager {
     profileId: string,
     maxChars: number = 300,
     query: string = '',
-    options: { readScopes?: string[]; enablePresence?: boolean } = {}
+    options: {
+      readScopes?: string[];
+      enablePresence?: boolean;
+      preloadedAtoms?: MemoryAtom[];
+      crossChannelLines?: string[];
+    } = {}
   ): string {
     const record = this.load(profileId);
     const lines: string[] = [`  <profile_context id="${escapeXml(profileId)}">`];
@@ -1244,7 +1272,22 @@ export class ProfileMemoryManager {
         }
       } catch (_) {}
 
-      if (qLower) {
+      if (Array.isArray(options.preloadedAtoms) && options.preloadedAtoms.length > 0) {
+        let atomAdded = 0;
+        const maxAtoms = expandedBudget ? 4 : 2;
+        for (const atm of options.preloadedAtoms) {
+          if (atomAdded >= maxAtoms) break;
+          if (!atm || atm.status !== 'active') continue;
+          if (emittedAtomIds.has(atm.id)) continue;
+          if (atm.slotKey && emittedSlots.has(atm.slotKey)) continue;
+          if (emittedContents.has(atm.content.toLowerCase())) continue;
+          lines.push(`    <memory_atom kind="${escapeXml(atm.kind)}"${atm.slotKey ? ` slot="${escapeXml(atm.slotKey)}"` : ''}>${escapeXml(atm.content.slice(0, 140))}</memory_atom>`);
+          emittedAtomIds.add(atm.id);
+          emittedContents.add(atm.content.toLowerCase());
+          atomAdded++;
+          hasContent = true;
+        }
+      } else if (qLower) {
         try {
           const matchedAtoms = this.queryAtoms(readScopes, qLower, {
             limit: 4,
@@ -1264,6 +1307,17 @@ export class ProfileMemoryManager {
           }
         } catch (_) {}
       }
+    } else if (Array.isArray(options.preloadedAtoms) && options.preloadedAtoms.length > 0) {
+      let atomAdded = 0;
+      for (const atm of options.preloadedAtoms) {
+        if (atomAdded >= 2) break;
+        if (!atm || atm.status !== 'active') continue;
+        if (emittedContents.has(atm.content.toLowerCase())) continue;
+        lines.push(`    <memory_atom kind="${escapeXml(atm.kind)}"${atm.slotKey ? ` slot="${escapeXml(atm.slotKey)}"` : ''}>${escapeXml(atm.content.slice(0, 140))}</memory_atom>`);
+        emittedContents.add(atm.content.toLowerCase());
+        atomAdded++;
+        hasContent = true;
+      }
     }
 
     // 5. Fallback query-matched episode / rollup when expanded budget is available
@@ -1279,6 +1333,16 @@ export class ProfileMemoryManager {
       if (episodeCandidates.length > 0) {
         lines.push(`    <recalled_episode>${escapeXml(episodeCandidates[0].text.slice(0, 140))}</recalled_episode>`);
         hasContent = true;
+      }
+    }
+
+    // 6. Cross-channel continuity events (single-line self-contained tags so line-trimming stays XML-valid)
+    if (Array.isArray(options.crossChannelLines) && options.crossChannelLines.length > 0) {
+      for (const line of options.crossChannelLines) {
+        if (line && line.trim()) {
+          lines.push(line);
+          hasContent = true;
+        }
       }
     }
 

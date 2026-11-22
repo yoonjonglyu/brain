@@ -12,6 +12,11 @@ import dataManager from '../../infra/data-manager.js';
 import { readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
 import assistant from './assistant.js';
 import profileMemory from '../../core/memory/profile-memory.js';
+import unifiedTimeline from '../../core/memory/unified-timeline.js';
+import {
+  evaluateInterruptionGate,
+  synthesizeImpulseMessageAsync,
+} from './proactive-synthesizer.js';
 
 export interface AnomalyReport {
   id: string;
@@ -39,6 +44,7 @@ export interface CompanionImpulseReport {
   message: string;
   deliverTarget?: string;
   atomId?: string;
+  synthesizedByLlm?: boolean;
   detectedAt: string;
 }
 
@@ -47,7 +53,10 @@ export interface CompanionImpulseOptions {
   profileId?: string;
   forceOptIn?: boolean;
   ignoreQuietHours?: boolean;
+  ignoreBackoff?: boolean;
+  synthesize?: boolean;
   deliverTarget?: string;
+  generateFn?: (prompt: string, system: string) => Promise<string>;
 }
 
 export class ProactiveSensorHub {
@@ -335,14 +344,37 @@ export class ProactiveSensorHub {
           continue;
         }
 
+        if (!options.ignoreBackoff) {
+          const gate = evaluateInterruptionGate({
+            unansweredCount: memRecord.relational?.unansweredProactiveCount,
+            maxUnansweredPings: proCfg.maxUnansweredPings,
+          });
+          if (!gate.allowed) {
+            continue;
+          }
+        }
+
         const scopeId = policy?.writeScope || policy?.scopeId || prof.profileId;
         const target = options.deliverTarget || proCfg.deliverTarget;
+        const synthEnabled = options.synthesize !== false && proCfg.enableVoiceSynthesis !== false;
 
         // 1. Due Commitment check-in (highest priority)
         const dueCommitments = profileMemory.listOpenCommitments(scopeId, now.toISOString());
         if (dueCommitments.length > 0) {
           const cm = dueCommitments[0];
           const displayName = prof.name || prof.profileId;
+          const synth = await synthesizeImpulseMessageAsync(
+            {
+              profile: prof,
+              type: 'due_commitment',
+              commitmentContent: cm.content,
+              recentMemories: memRecord.relational?.sharedMemories,
+            },
+            {
+              enableLlm: synthEnabled,
+              generateFn: options.generateFn,
+            }
+          );
           reports.push({
             id: `imp-commit-${cm.id}`,
             profileId: prof.profileId,
@@ -350,7 +382,8 @@ export class ProactiveSensorHub {
             type: 'due_commitment',
             atomId: cm.id,
             deliverTarget: target,
-            message: `[${displayName}] "${cm.content}" 일정이 지났는데 어떻게 됐나요? 궁금해서 들렀어요.`,
+            message: synth.message,
+            synthesizedByLlm: synth.synthesizedByLlm,
             detectedAt: now.toISOString(),
           });
           this.markCooldown(cooldownKey, cooldownHours * 60 * 60 * 1000);
@@ -363,13 +396,26 @@ export class ProactiveSensorHub {
           const elapsedHours = (nowMs - Date.parse(lastIso)) / 3600000;
           if (memRecord.relational?.mood === 'concerned' && elapsedHours >= 6 && elapsedHours <= 48) {
             const displayName = prof.name || prof.profileId;
+            const synth = await synthesizeImpulseMessageAsync(
+              {
+                profile: prof,
+                type: 'emotional_care',
+                elapsedHours,
+                recentMemories: memRecord.relational?.sharedMemories,
+              },
+              {
+                enableLlm: synthEnabled,
+                generateFn: options.generateFn,
+              }
+            );
             reports.push({
               id: `imp-care-${prof.profileId}-${nowMs}`,
               profileId: prof.profileId,
               profileName: displayName,
               type: 'emotional_care',
               deliverTarget: target,
-              message: `[${displayName}] 지난번에 많이 피곤해 보이셔서 걱정됐어요. 요즘은 좀 괜찮으신가요?`,
+              message: synth.message,
+              synthesizedByLlm: synth.synthesizedByLlm,
               detectedAt: now.toISOString(),
             });
             this.markCooldown(cooldownKey, cooldownHours * 60 * 60 * 1000);
@@ -379,13 +425,26 @@ export class ProactiveSensorHub {
           // 3. Absence Check-in (>= 72 hours since lastInteraction)
           if (elapsedHours >= 72) {
             const displayName = prof.name || prof.profileId;
+            const synth = await synthesizeImpulseMessageAsync(
+              {
+                profile: prof,
+                type: 'absence_checkin',
+                elapsedHours,
+                recentMemories: memRecord.relational?.sharedMemories,
+              },
+              {
+                enableLlm: synthEnabled,
+                generateFn: options.generateFn,
+              }
+            );
             reports.push({
               id: `imp-absent-${prof.profileId}-${nowMs}`,
               profileId: prof.profileId,
               profileName: displayName,
               type: 'absence_checkin',
               deliverTarget: target,
-              message: `[${displayName}] 며칠째 소식이 없어서 안부 인사 남겨요. 오늘 하루도 무탈하시길 바랄게요.`,
+              message: synth.message,
+              synthesizedByLlm: synth.synthesizedByLlm,
               detectedAt: now.toISOString(),
             });
             this.markCooldown(cooldownKey, Math.max(24, cooldownHours) * 60 * 60 * 1000);
@@ -425,7 +484,23 @@ export class ProactiveSensorHub {
         if (!rec.relational) rec.relational = { affinity: 0, mood: 'neutral', sharedMemories: [] };
         const prevCount = rec.relational.proactiveDaily?.date === todayStr ? Number(rec.relational.proactiveDaily.count || 0) : 0;
         rec.relational.proactiveDaily = { date: todayStr, count: prevCount + 1 };
+        rec.relational.unansweredProactiveCount = Number(rec.relational.unansweredProactiveCount || 0) + 1;
         profileMemory.save(imp.profileId, rec);
+
+        // Echo proactive outreach into UnifiedTimeline so user replies across any channel stay in context
+        try {
+          const { default: orchestrator } = await import('../../core/skills/orchestrator.js');
+          const prof = orchestrator.getProfile ? orchestrator.getProfile(imp.profileId) : null;
+          const scopeId = prof?.memoryPolicy?.writeScope || prof?.memoryPolicy?.scopeId || imp.profileId;
+          unifiedTimeline.recordEvent({
+            scopeId,
+            channel: 'proactive',
+            sessionId: `proactive-${imp.profileId}`,
+            role: 'proactive',
+            content: imp.message,
+          });
+        } catch (_) {}
+
         delivered++;
       } catch (err: any) {
         logger.warn(`[ProactiveSensor] Failed to deliver companion impulse: ${err.message}`);

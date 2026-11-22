@@ -84,6 +84,10 @@ export async function handleSessionRoutes(
     const message = body.message || body.input || '';
 
     const session = stateManager.loadSession(sessionId);
+    if (!session.context) session.context = {};
+    if (!session.context.channel && !/^(telegram|slack|discord)-/i.test(sessionId)) {
+      session.context.channel = 'web';
+    }
     const trimmed = message.trim();
 
     // Dedicated slash command handling (/skills, /tasks, /goal, /status, /model, /harness2, etc.)

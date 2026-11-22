@@ -325,7 +325,7 @@ brain/
 | | `/approve` | `[once \| session \| always \| mode <manual\|auto\|turbo> \| list \| revoke \| clear]` | Tier 4 승인 범위 지정, 그랜트 관리 및 승인 정책 모드 전환 |
 | | `/reject` | `[사유]` | 고위험 작업 거절 및 루프 재개 |
 | | `/yolo` | `[on \| off]` (별칭 `/turbo`) | Turbo 자동 승인 모드 토글 (Hardline Blocklist 항상 강제) |
-| **메모리 & 지식** | `/memory` | `[atoms \| policy \| probe \| snapshot]` | LTM, 구조화 `MemoryAtom`, `memoryPolicy`, 선제 알림 점검 및 스냅샷 백업 |
+| **메모리 & 지식** | `/memory` | `[atoms \| policy \| timeline \| probe \| snapshot]` | LTM, 구조화 `MemoryAtom`, `memoryPolicy`, 크로스 채널 타임라인, 선제 알림 점검 및 스냅샷 백업 |
 | | `/remember` | `<내용>` | 프로젝트 영구 제약조건 또는 사용자 선호도 저장 |
 | | `/forget` | `<아이디>` | 저장된 기억 항목 삭제 |
 | | `/ingest` | `[status \| scan \| <파일\|URL>]` | 파일, URL 또는 `~/.brain/inbox/` 문서를 `MemoryAtom` 및 `DomainLibrary`에 흡수 |

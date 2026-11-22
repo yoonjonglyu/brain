@@ -127,7 +127,10 @@ export async function handleMemoryRoutes(
     const atoms = profileMemory.queryAtoms(profileId, '', { status: 'active', limit: 30, touchRecall: false });
     const openCommitments = profileMemory.listOpenCommitments(profileId);
     const { default: orchestrator } = await import('../../core/skills/orchestrator.js');
+    const { default: unifiedTimeline } = await import('../../core/memory/unified-timeline.js');
     const prof = orchestrator.getProfile(profileId);
+    const readScopes = prof?.memoryPolicy?.readScopes?.length ? prof.memoryPolicy.readScopes : [profileId];
+    const timeline = unifiedTimeline.listRecent(readScopes, { limit: 12, maxAgeHours: 168 });
     sendJson(res, 200, {
       success: true,
       profileId,
@@ -135,6 +138,7 @@ export async function handleMemoryRoutes(
       atoms,
       openCommitments,
       memoryPolicy: prof?.memoryPolicy || null,
+      timeline,
     });
     return true;
   }

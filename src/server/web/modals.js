@@ -367,8 +367,12 @@ const memProfEpisodes = document.getElementById('mem-prof-episodes');
 const memPolPresence = document.getElementById('mem-pol-presence');
 const memPolConsolidation = document.getElementById('mem-pol-consolidation');
 const memPolProactive = document.getElementById('mem-pol-proactive');
+const memPolAutoRecall = document.getElementById('mem-pol-autorecall');
+const memPolContinuity = document.getElementById('mem-pol-continuity');
+const memPolVoiceSynth = document.getElementById('mem-pol-voicesynth');
 const memPolQuietStart = document.getElementById('mem-pol-quiet-start');
 const memPolQuietEnd = document.getElementById('mem-pol-quiet-end');
+const memProfTimeline = document.getElementById('mem-prof-timeline');
 const btnMemPolicySave = document.getElementById('btn-mem-policy-save');
 const btnMemPolicyProbe = document.getElementById('btn-mem-policy-probe');
 const memPolProbeResult = document.getElementById('mem-pol-probe-result');
@@ -592,8 +596,27 @@ async function loadSelectedProfileMemory() {
     if (memPolPresence) memPolPresence.checked = Boolean(pol.enablePresence);
     if (memPolConsolidation) memPolConsolidation.checked = Boolean(pol.enableConsolidation);
     if (memPolProactive) memPolProactive.checked = Boolean(pol.enableProactive);
+    if (memPolAutoRecall) memPolAutoRecall.checked = pol.enableAutoRecall !== undefined ? Boolean(pol.enableAutoRecall) : Boolean(pol.enablePresence);
+    if (memPolContinuity) memPolContinuity.checked = pol.enableCrossChannelContinuity !== undefined ? Boolean(pol.enableCrossChannelContinuity) : Boolean(pol.enablePresence);
+    if (memPolVoiceSynth) memPolVoiceSynth.checked = pol.proactive?.enableVoiceSynthesis !== false;
     if (memPolQuietStart) memPolQuietStart.value = String(pol.proactive?.quietHours?.start ?? 23);
     if (memPolQuietEnd) memPolQuietEnd.value = String(pol.proactive?.quietHours?.end ?? 8);
+
+    const timeline = Array.isArray(data.timeline) ? data.timeline : [];
+    if (memProfTimeline) {
+      memProfTimeline.innerHTML = timeline.length === 0
+        ? '<div style="color: var(--text-muted);">No cross-channel timeline events recorded yet.</div>'
+        : timeline.map((ev) => `
+            <div class="task-item-row" style="padding: 4px 6px;">
+              <div style="flex: 1;">
+                <span class="skill-category">${escapeHtml(ev.channel)}</span>
+                <span style="font-size: 0.72rem; opacity: 0.7;">[${escapeHtml(ev.role)}]</span>
+                ${escapeHtml(ev.content || '')}
+              </div>
+              <span style="font-size: 0.7rem; color: var(--text-muted);">${escapeHtml((ev.createdAt || '').slice(5, 16).replace('T', ' '))}</span>
+            </div>
+          `).join('');
+    }
   } catch (err) {
     if (memProfEpisodes) memProfEpisodes.innerHTML = `<div style="color: #f43f5e;">Failed to load profile memory: ${escapeHtml(err.message)}</div>`;
   }
@@ -815,7 +838,10 @@ if (btnMemPolicySave) {
             enablePresence: Boolean(memPolPresence?.checked),
             enableConsolidation: Boolean(memPolConsolidation?.checked),
             enableProactive: Boolean(memPolProactive?.checked),
+            enableAutoRecall: Boolean(memPolAutoRecall?.checked),
+            enableCrossChannelContinuity: Boolean(memPolContinuity?.checked),
             proactive: {
+              enableVoiceSynthesis: Boolean(memPolVoiceSynth?.checked ?? true),
               quietHours: {
                 start: Number.isFinite(quietStart) ? (quietStart % 24) : 23,
                 end: Number.isFinite(quietEnd) ? (quietEnd % 24) : 8,

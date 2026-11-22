@@ -23,6 +23,7 @@ import type { TurnCompletedPayload } from '../../kernel/events.js';
 import skillbookManager from '../../agent-tools/index.js';
 import domainLibrary from '../memory/domain-library.js';
 import profileMemory from '../memory/profile-memory.js';
+import preturnMemoryRouter from '../memory/preturn-router.js';
 import longTermMemory from '../memory/long-term-memory.js';
 import { stripXmlAndCdata } from '../../protocol/parser.js';
 import { registerChronicleListeners } from '../../modules/chronicle/index.js';
@@ -237,6 +238,14 @@ export class BrainRunner {
         budgetManager.autoDecayObservations(history);
       }
 
+      // 4. Phase A Pre-Turn Adaptive Memory Recall & Cross-Channel Continuity Projection
+      const turnRecall = await preturnMemoryRouter.prepareAsync(session, userInput).catch(() => null);
+      if (!session.context) session.context = {};
+      if (turnRecall) {
+        session.context._turnMemoryRecall = turnRecall.atoms;
+        session.context._turnCrossChannelLines = turnRecall.crossChannelLines;
+      }
+
       try {
         const result = await engine.run(session, userInput, history, onProgress);
         return this._finalizeRunResult(session, userInput, result, activeWindow);
@@ -246,6 +255,11 @@ export class BrainRunner {
           output: `❌ Execution Error: ${error.message}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
+      } finally {
+        if (session.context) {
+          delete session.context._turnMemoryRecall;
+          delete session.context._turnCrossChannelLines;
+        }
       }
     });
   }

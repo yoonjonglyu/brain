@@ -275,7 +275,12 @@ export class PromptBook {
     const isChar = Boolean(isPersona || profile?.isConversational || roleName === 'chat');
     const isChatAdvisor = isChar && !isPersona;
     const forcePushLtm = Boolean(options.forcePushMemory || options.longTermMemoryXml !== undefined || isChatAdvisor);
-    const forcePushProfileContext = Boolean(options.forcePushMemory || options.includeProfileContext === true || isChar);
+    const policyAutoRecall = Boolean(
+      profile?.memoryPolicy?.enableAutoRecall === true ||
+      profile?.memoryPolicy?.enableCrossChannelContinuity === true ||
+      profile?.memoryPolicy?.enablePresence === true
+    );
+    const forcePushProfileContext = Boolean(options.forcePushMemory || options.includeProfileContext === true || isChar || policyAutoRecall);
 
     const contextLayerXml = this._formatContextLayerToXml(options.contextLayer, userInput);
     const cacheXml = plan.includeCache !== false ? (options.cacheXml || '') : '';
@@ -358,11 +363,20 @@ export class PromptBook {
       : '';
 
     // 4.8 Profile persistent episodic/working memory: query-aware eager-push for persona/chat or explicit push; otherwise Pull-First index
-    const presenceBudget = isPersona ? 750 : (profile?.memoryPolicy?.enablePresence ? 500 : 250);
-    const profileContextXml = (forcePushProfileContext && (plan.tier > 0 || isChar) && (options.iteration || 0) === 0)
+    const preloadedAtoms = Array.isArray(options.session?.context?._turnMemoryRecall)
+      ? options.session.context._turnMemoryRecall
+      : undefined;
+    const crossChannelLines = Array.isArray(options.session?.context?._turnCrossChannelLines)
+      ? options.session.context._turnCrossChannelLines
+      : undefined;
+    const basePresenceBudget = isPersona ? 750 : (profile?.memoryPolicy?.enablePresence || policyAutoRecall ? 550 : 250);
+    const presenceBudget = crossChannelLines && crossChannelLines.length > 0 ? Math.max(950, basePresenceBudget) : basePresenceBudget;
+    const profileContextXml = (forcePushProfileContext && (plan.tier > 0 || isChar || policyAutoRecall) && (options.iteration || 0) === 0)
       ? profileMemory.buildMicroHeaderXml(roleName, presenceBudget, userInput, {
           readScopes: profile?.memoryPolicy?.readScopes,
           enablePresence: profile?.memoryPolicy?.enablePresence,
+          preloadedAtoms,
+          crossChannelLines,
         })
       : '';
 

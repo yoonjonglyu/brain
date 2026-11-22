@@ -162,6 +162,8 @@ function applyStaticTranslations() {
   if (polSave) polSave.textContent = t('memPolicySave');
   const polProbe = document.getElementById('btn-mem-policy-probe');
   if (polProbe) polProbe.textContent = t('memPolicyProbe');
+  const tlTitle = document.getElementById('mem-timeline-title');
+  if (tlTitle) tlTitle.textContent = t('memTimelineTitle');
   const ingTitle = document.getElementById('mem-ingest-title');
   if (ingTitle) ingTitle.textContent = t('memIngestTitle');
   const ingBtn = document.getElementById('btn-mem-ingest-run');

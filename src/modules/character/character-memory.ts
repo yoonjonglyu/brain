@@ -5,6 +5,7 @@ import type { RelationalState, RelationshipTier, TurnEvaluationContext, Characte
 import activeMemoryEvaluator from './active-evaluator.js';
 import profileMemory from '../../core/memory/profile-memory.js';
 import { calculateRelationshipTier } from '../../core/profile/profile-utils.js';
+import { runCognitiveExtractionAsync, type CognitiveExtractorOptions } from './cognitive-extractor.js';
 
 export class CharacterMemoryService {
   private static instance: CharacterMemoryService | null = null;
@@ -51,8 +52,9 @@ export class CharacterMemoryService {
    * Processes a completed conversation turn through the Active Memory pipeline
    * Distills fleeting noise, infers emotional state, and updates relational memory.
    */
-  public processTurn(ctx: TurnEvaluationContext): RelationalState {
+  public processTurn(ctx: TurnEvaluationContext, writeScope?: string): RelationalState {
     const record = profileMemory.load(ctx.profileId);
+    const targetScope = (writeScope || ctx.profileId).trim();
     const relational: RelationalState = record.relational || {
       affinity: 0,
       mood: 'neutral',
@@ -101,7 +103,7 @@ export class CharacterMemoryService {
       for (const atm of evalResult.atomsToAdd) {
         try {
           profileMemory.upsertAtom({
-            scopeId: ctx.profileId,
+            scopeId: targetScope,
             kind: atm.kind,
             slotKey: atm.slotKey,
             content: atm.content,
@@ -117,56 +119,25 @@ export class CharacterMemoryService {
   }
 
   /**
-   * Optional async generative memory consolidation for substantive non-test turns (GrokBot pattern).
-   * Falls back cleanly without blocking the main user response.
+   * Optional async generative memory consolidation for substantive non-test turns (Phase A Extractor v2).
+   * Resolves natural-language deadlines to ISO dates, auto-resolves completed commitments, and indexes vectors.
    */
-  public async consolidateTurnAsync(ctx: TurnEvaluationContext): Promise<number> {
-    const prompt = (ctx.taskPrompt || '').trim();
-    if (ctx.isSafetyRefusal || prompt.length < 30) return 0;
+  public async consolidateTurnAsync(
+    ctx: TurnEvaluationContext,
+    opts: CognitiveExtractorOptions = {}
+  ): Promise<number> {
+    const res = await runCognitiveExtractionAsync(ctx, opts);
+    return res.atomsUpserted + res.commitmentsResolved.length;
+  }
 
-    try {
-      const { default: modelManager } = await import('../../models/index.js');
-      const { runWithAbortTimeout, extractJsonArray } = await import('../../infra/async-utils.js');
-      if (!modelManager || typeof modelManager.generate !== 'function') return 0;
-
-      const extractionPrompt =
-        `Extract 0 to 3 durable, long-term personal facts, preferences, relationships, or time-bound commitments from this conversation turn.\n` +
-        `User: ${prompt.slice(0, 400)}\n` +
-        `Assistant: ${(ctx.output || '').slice(0, 300)}\n` +
-        `Return ONLY a JSON array of objects: [{"kind":"fact|preference|commitment|person|emotion","slotKey":"optional.dot.key","content":"concise statement","importance":3}]\n` +
-        `Return [] if nothing durable should be remembered.`;
-
-      const fastModel = modelManager.getSpecializedModel ? modelManager.getSpecializedModel('fast') : undefined;
-      const res = await runWithAbortTimeout(
-        (signal) => modelManager.generate(extractionPrompt, {
-          model: fastModel,
-          system: 'You extract concise, factual structured memory atoms. Respond strictly with a JSON array.',
-          signal,
-        }),
-        6000,
-        'Companion async consolidation timed out'
-      );
-
-      const items = extractJsonArray((res as any)?.text || res);
-      if (!Array.isArray(items) || items.length === 0) return 0;
-
-      let count = 0;
-      const validKinds = new Set(['fact', 'preference', 'commitment', 'episode', 'emotion', 'person']);
-      for (const item of items.slice(0, 3)) {
-        if (!item || typeof item.content !== 'string' || !item.content.trim()) continue;
-        const kind = validKinds.has(item.kind) ? item.kind : 'fact';
-        profileMemory.upsertAtom({
-          scopeId: ctx.profileId,
-          kind,
-          slotKey: typeof item.slotKey === 'string' ? item.slotKey : undefined,
-          content: item.content.trim(),
-          importance: typeof item.importance === 'number' ? item.importance : 3,
-        });
-        count++;
-      }
-      return count;
-    } catch {
-      return 0;
+  /**
+   * Resets consecutive unanswered proactive ping backoff counter when the user sends a message.
+   */
+  public resetUnansweredProactiveCount(profileId: string): void {
+    const record = profileMemory.load(profileId);
+    if (record.relational && Number(record.relational.unansweredProactiveCount || 0) > 0) {
+      record.relational.unansweredProactiveCount = 0;
+      profileMemory.save(profileId, record);
     }
   }
 

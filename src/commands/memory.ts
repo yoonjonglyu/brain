@@ -131,16 +131,20 @@ export const memoryHandler: SlashCommandHandler = {
       const currentProf = orchestrator.getProfile(activeProfileId);
       if (action === 'show' || !args[1]) {
         const pol = currentProf?.memoryPolicy || {};
+        const rec = profileMemory.load(activeProfileId);
         return {
           output:
             `=== ⚙️ MemoryPolicy [${activeProfileId}] ===\n` +
             `• enablePresence: ${Boolean(pol.enablePresence)}\n` +
             `• enableConsolidation: ${Boolean(pol.enableConsolidation)}\n` +
             `• enableProactive: ${Boolean(pol.enableProactive)}\n` +
+            `• enableAutoRecall: ${pol.enableAutoRecall !== undefined ? Boolean(pol.enableAutoRecall) : 'auto'}\n` +
+            `• enableCrossChannelContinuity: ${pol.enableCrossChannelContinuity !== undefined ? Boolean(pol.enableCrossChannelContinuity) : 'auto'}\n` +
             `• readScopes: [${(pol.readScopes || [activeProfileId]).join(', ')}]\n` +
             `• proactive.quietHours: ${pol.proactive?.quietHours ? `${pol.proactive.quietHours.start}:00 - ${pol.proactive.quietHours.end}:00` : '23:00 - 8:00 (default)'}\n` +
-            `• proactive.minCooldownHours: ${pol.proactive?.minCooldownHours ?? 8} | maxDailyPings: ${pol.proactive?.maxDailyPings ?? 2} | deliverTarget: ${pol.proactive?.deliverTarget || 'auto'}\n\n` +
-            `Usage: /memory policy [proactive <on|off> | consolidation <on|off> | presence <on|off> | quiet <start>-<end> | scopes <a,b> | cooldown <hours> | max-pings <n> | target <channel>]`,
+            `• proactive.minCooldownHours: ${pol.proactive?.minCooldownHours ?? 8} | maxDailyPings: ${pol.proactive?.maxDailyPings ?? 2} | maxUnansweredPings: ${pol.proactive?.maxUnansweredPings ?? 2} (unanswered: ${Number(rec.relational?.unansweredProactiveCount || 0)})\n` +
+            `• proactive.enableVoiceSynthesis: ${pol.proactive?.enableVoiceSynthesis !== false} | deliverTarget: ${pol.proactive?.deliverTarget || 'auto'}\n\n` +
+            `Usage: /memory policy [proactive <on|off> | consolidation <on|off> | presence <on|off> | auto-recall <on|off> | continuity <on|off> | voice-synthesis <on|off> | quiet <start>-<end> | scopes <a,b> | cooldown <hours> | max-pings <n> | max-unanswered <n> | target <channel>]`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -159,6 +163,18 @@ export const memoryHandler: SlashCommandHandler = {
         const flag = parseBoolFlag(val);
         if (flag === null) return { output: 'Usage: /memory policy presence <on|off>', stats: { apiCalls: 0, tokens: 0 } };
         patch.enablePresence = flag;
+      } else if (action === 'auto-recall' || action === 'autorecall' || action === 'recall') {
+        const flag = parseBoolFlag(val);
+        if (flag === null) return { output: 'Usage: /memory policy auto-recall <on|off>', stats: { apiCalls: 0, tokens: 0 } };
+        patch.enableAutoRecall = flag;
+      } else if (action === 'continuity' || action === 'cross-channel') {
+        const flag = parseBoolFlag(val);
+        if (flag === null) return { output: 'Usage: /memory policy continuity <on|off>', stats: { apiCalls: 0, tokens: 0 } };
+        patch.enableCrossChannelContinuity = flag;
+      } else if (action === 'voice-synthesis' || action === 'voice') {
+        const flag = parseBoolFlag(val);
+        if (flag === null) return { output: 'Usage: /memory policy voice-synthesis <on|off>', stats: { apiCalls: 0, tokens: 0 } };
+        patch.proactive = { enableVoiceSynthesis: flag };
       } else if (action === 'quiet' || action === 'quiethours') {
         const m = val.match(/^(\d{1,2})\s*[-:~]\s*(\d{1,2})$/);
         if (!m) return { output: 'Usage: /memory policy quiet <start>-<end> (e.g. 23-8)', stats: { apiCalls: 0, tokens: 0 } };
@@ -174,11 +190,15 @@ export const memoryHandler: SlashCommandHandler = {
         const n = Number(val);
         if (!Number.isFinite(n) || n < 0) return { output: 'Usage: /memory policy max-pings <count>', stats: { apiCalls: 0, tokens: 0 } };
         patch.proactive = { maxDailyPings: Math.floor(n) };
+      } else if (action === 'max-unanswered' || action === 'backoff') {
+        const n = Number(val);
+        if (!Number.isFinite(n) || n < 1) return { output: 'Usage: /memory policy max-unanswered <count>=1+', stats: { apiCalls: 0, tokens: 0 } };
+        patch.proactive = { maxUnansweredPings: Math.floor(n) };
       } else if (action === 'target' || action === 'deliver') {
         patch.proactive = { deliverTarget: val || 'local' };
       } else {
         return {
-          output: `❌ Unknown policy option '${action}'. Use: proactive, consolidation, presence, quiet, scopes, cooldown, max-pings, target.`,
+          output: `❌ Unknown policy option '${action}'. Use: proactive, consolidation, presence, auto-recall, continuity, voice-synthesis, quiet, scopes, cooldown, max-pings, max-unanswered, target.`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -210,6 +230,27 @@ export const memoryHandler: SlashCommandHandler = {
       };
     }
 
+    if (sub === 'timeline') {
+      const targetId = (args[1] || activeProfileId).trim();
+      const { default: unifiedTimeline } = await import('../core/memory/unified-timeline.js');
+      const prof = orchestrator.getProfile(targetId);
+      const scopes = prof?.memoryPolicy?.readScopes?.length ? prof.memoryPolicy.readScopes : [targetId];
+      const events = unifiedTimeline.listRecent(scopes, { limit: 15, maxAgeHours: 168 });
+      const rows =
+        events.length > 0
+          ? events
+              .map(
+                (ev) =>
+                  `[${ev.createdAt.slice(0, 16).replace('T', ' ')}] (${ev.channel}/${ev.role}) ${ev.content}`
+              )
+              .join('\n')
+          : '  (No cross-channel timeline events recorded yet.)';
+      return {
+        output: `=== 🔀 Cross-Channel Continuity Timeline [${targetId}] ===\n\n${rows}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     if (sub === 'snapshot' || sub === 'export') {
       const targetId = args[1]?.trim() || activeProfileId;
       const snapshot = profileMemory.exportSnapshot(targetId);
@@ -227,7 +268,7 @@ export const memoryHandler: SlashCommandHandler = {
     return {
       output: `=== 🧠 Brain Long-Term Memory (.brain/memories.md) ===\n\n` +
         (memoryContent || '(No long-term memories stored.)') +
-        `\n\nSubcommands: /remember <rule> | /memory atoms [add|resolve|delete|q] | /memory policy [show|proactive|consolidation|presence|...] | /memory probe [profileId] | /memory snapshot [profileId]`,
+        `\n\nSubcommands: /remember <rule> | /memory atoms [add|resolve|delete|q] | /memory policy [...] | /memory timeline [profileId] | /memory probe [profileId] | /memory snapshot [profileId]`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

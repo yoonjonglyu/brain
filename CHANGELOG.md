@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added **Local Knowledge Inbox Watcher & URL/File Ingestion (`/ingest`, `POST /v1/memory/ingest`, `POST /v1/memory/inbox/scan`)** integrated into background worker polling and `DomainLibrary`.
 - **Self-Update & Safe `~/.brain` Synchronization (`src/infra/updater.ts`, `src/commands/update.ts`, `/v1/system/update*`)**:
   - Added installation-mode detection (`git`, `npm-global`, `git-global`), non-blocking 12-hour cached startup update alerts in CLI & Web Cockpit, `brain update [check|apply|sync]` / `/update` command, non-destructive `~/.brain` config/profile merge with `.bak` backups and `isUserCustom` protection, plus Web Dashboard Update banner & Settings panel.
+- **Phase A Companion & Cross-Channel Continuity (`preturn-router.ts`, `unified-timeline.ts`, `cognitive-extractor.ts`, `proactive-synthesizer.ts`)**:
+  - Added **Pre-Turn Adaptive Memory Router** (`PreTurnMemoryRouter`) injecting hybrid FTS5 + Float32 vector RRF recall into persona/presence turns while keeping `<system>` byte-stable and operational profiles Pull-First.
+  - Added **Cognitive Post-Turn Extractor v2** (`runCognitiveExtractionAsync`) resolving natural-language deadlines into ISO `dueAt`, auto-resolving finished commitments (`resolveCommitmentIds`), honoring `writeScope`, and updating mood.
+  - Added **Persona Proactive Synthesizer & Unanswered Backoff Gate** (`ProactiveSensorHub` + `proactive-synthesizer.ts`) plus **Unified Cross-Channel Timeline** (`timeline_events` in `profiles.db`, `/memory timeline`, Web Memory Hub controls).
 
 ### Changed & Fixed
 - **Personal AGI (J.A.R.V.I.S.) Rebranding**: Unified `README.md`, `README.ko.md`, `BRAIN.md`, `package.json`, CLI banner (`src/cli/ui.ts`), and Web Cockpit (`index.html`, `i18n.js`) around Brain's Personal AGI identity, removing legacy external-agent intro references.

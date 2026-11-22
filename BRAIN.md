@@ -290,7 +290,7 @@ flowchart TD
   - 사용자 및 AI 상호작용 이력(최신 슬라이딩 윈도우)과 동적 컨텍스트 레이어(`context_layer`) 실시간 동기화.
 * **전용 SQLite WAL 동시성 엔진 (`better-sqlite3`)**:
   - **`tasks.db` (`TaskStore`)**: 24/7 비서 백그라운드 태스크 큐 및 브리핑 트랜잭션 관리.
-  - **`profiles.db` (`ProfileMemoryEngine`)**: 프로파일별 에피소드 기억, 현재 집중 분야(Current Focus), 관계 친밀도(Relational Affinity) 영속화.
+  - **`profiles.db` (`ProfileMemoryEngine`, `UnifiedTimelineStore`)**: 프로파일별 에피소드 기억, 현재 집중 분야(Current Focus), 관계 친밀도(Relational Affinity), `memory_atoms` (FTS5), `memory_atom_vectors` (Float32 RRF), 및 크로스 채널 연속성 `timeline_events` 영속화. `PreTurnMemoryRouter`가 페르소나/참여형 프로파일의 턴 전 자동 회상을 수행하며(개발자 프로파일 Pull-First 유지), `CognitiveExtractor v2`(`cognitive-extractor.ts`) 및 `ProactiveSynthesizer`(`proactive-synthesizer.ts`)와 연동.
   - **`chronicle.db` (`AgentChronicle`)**: 에이전트의 사고 과정, 도구 호출, 관찰 결과 및 의사결정을 타임스탬프 순으로 기록하는 불변 감사 저널.
   - **`domain_library.db` (`DomainLibrary`)**: Google Harness² 기반의 과거 실패 및 성공 경험에서 추출된 도메인 규칙 및 교훈 저장.
   - **`gates.db` (`GateStore`)**: CI/CD 배포 게이트 승인 대기 상태, 승인 토큰, 변경 감사 로그 영구 보관.

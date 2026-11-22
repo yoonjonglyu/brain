@@ -323,7 +323,7 @@ brain/
 | | `/approve` | `[once \| session \| always \| mode <manual\|auto\|turbo> \| list \| revoke \| clear]` | Authorize Tier 4 operations, manage grants & switch HITL policy mode |
 | | `/reject` | `[reason]` | Reject a high-risk operation and resume loop |
 | | `/yolo` | `[on \| off]` (alias `/turbo`) | Toggle Turbo auto-approval mode (Hardline Blocklist always enforced) |
-| **Memory & Knowledge** | `/memory` | `[atoms \| policy \| probe \| snapshot]` (alias `/memories`) | Inspect LTM, structured `MemoryAtoms`, `memoryPolicy`, proactive check-ins & backups |
+| **Memory & Knowledge** | `/memory` | `[atoms \| policy \| timeline \| probe \| snapshot]` (alias `/memories`) | Inspect LTM, structured `MemoryAtoms`, `memoryPolicy`, cross-channel timeline, proactive check-ins & backups |
 | | `/remember` | `<text>` | Store permanent project constraint or user preference |
 | | `/forget` | `<id>` | Delete a stored memory record |
 | | `/ingest` | `[status \| scan \| <file\|url>]` | Absorb files, URLs, or `~/.brain/inbox/` into `MemoryAtoms` & `DomainLibrary` |

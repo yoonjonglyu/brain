@@ -545,6 +545,9 @@
               <label class="inline-check-label"><input type="checkbox" id="mem-pol-presence"> <span>Presence (&lt;temporal&gt; + behavior gate)</span></label>
               <label class="inline-check-label"><input type="checkbox" id="mem-pol-consolidation"> <span>Async LLM Consolidation</span></label>
               <label class="inline-check-label"><input type="checkbox" id="mem-pol-proactive"> <span>Proactive Check-ins</span></label>
+              <label class="inline-check-label"><input type="checkbox" id="mem-pol-autorecall"> <span>Auto-Recall (Semantic RRF)</span></label>
+              <label class="inline-check-label"><input type="checkbox" id="mem-pol-continuity"> <span>Cross-Channel Continuity</span></label>
+              <label class="inline-check-label"><input type="checkbox" id="mem-pol-voicesynth" checked> <span>Persona Proactive Voice</span></label>
               <div class="inline-controls">
                 <label class="inline-label">Quiet Hours</label>
                 <input type="number" id="mem-pol-quiet-start" min="0" max="23" value="23" class="select-input input-xs">
@@ -557,6 +560,11 @@
               <button id="btn-mem-policy-probe" class="btn-pill" type="button">🔔 Probe Impulses</button>
               <span id="mem-pol-probe-result" class="feedback-text"></span>
             </div>
+          </div>
+
+          <div class="subpanel">
+            <h4 class="subpanel-title" id="mem-timeline-title">🔀 Cross-Channel Continuity Timeline</h4>
+            <div id="mem-prof-timeline" class="stack-list-sm scroll-sm"></div>
           </div>
 
           <div class="subpanel">
