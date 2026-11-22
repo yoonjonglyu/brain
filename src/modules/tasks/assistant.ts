@@ -455,6 +455,10 @@ export class AssistantEngine {
         }).catch((impProbeErr: any) => {
           logger.debug(`[Assistant] Companion impulse probe skipped: ${impProbeErr?.message || impProbeErr}`);
         });
+
+        import('../knowledge/inbox-ingestor.js').then(({ default: inboxIngestor }) => {
+          inboxIngestor.scanInboxAsync({ moveProcessed: true }).catch(() => {});
+        }).catch(() => {});
       } catch (sensorErr: any) {
         logger.debug(`[Assistant] ProactiveSensor import skipped: ${sensorErr?.message || sensorErr}`);
       }

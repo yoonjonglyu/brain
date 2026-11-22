@@ -52,6 +52,9 @@ const assistantStatsBar = document.getElementById('assistant-stats-bar');
 const btnEnqueueTask = document.getElementById('btn-enqueue-task');
 const newTaskTitle = document.getElementById('new-task-title');
 const newTaskPrompt = document.getElementById('new-task-prompt');
+const newTaskWorktree = document.getElementById('new-task-worktree');
+const worktreesList = document.getElementById('worktrees-list');
+const btnRefreshWorktrees = document.getElementById('btn-refresh-worktrees');
 
 async function loadApprovalGrants() {
   if (!approvalGrantsList) return;
@@ -107,8 +110,72 @@ if (btnClearGrants) {
   });
 }
 
+async function loadWorktreesList() {
+  if (!worktreesList) return;
+  try {
+    const res = await fetch('/v1/worktrees');
+    const data = await res.json();
+    const list = Array.isArray(data.worktrees) ? data.worktrees : [];
+    if (list.length === 0) {
+      worktreesList.innerHTML = `<div style="padding: 10px; color: var(--text-muted);">${t('tasksWorktreesEmpty')}</div>`;
+      return;
+    }
+    worktreesList.innerHTML = list.map((wt) => `
+      <div class="task-item-row">
+        <div style="flex: 1; min-width: 0; padding-right: 10px;">
+          <div style="font-weight: 600;">🌿 ${escapeHtml(wt.branch || 'detached')}</div>
+          <div style="font-size: 0.74rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(wt.path || '')} (${escapeHtml((wt.head || '').slice(0, 7))})</div>
+        </div>
+        <div style="display: flex; gap: 6px;">
+          <button class="btn-action-task btn-wt-diff" data-branch="${escapeHtml(wt.branch || wt.path)}">Diff</button>
+          <button class="btn-action-task btn-wt-merge" data-branch="${escapeHtml(wt.branch)}">Merge</button>
+          <button class="btn-action-task btn-wt-del" data-target="${escapeHtml(wt.branch || wt.path)}" style="color:#f43f5e;">Prune</button>
+        </div>
+      </div>
+    `).join('');
+
+    worktreesList.querySelectorAll('.btn-wt-diff').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        const target = e.currentTarget.getAttribute('data-branch');
+        const r = await fetch(`/v1/worktrees/diff?target=${encodeURIComponent(target)}`);
+        const d = await r.json();
+        alert(d.stat ? `${d.stat}\n\n${(d.patch || '').slice(0, 2000)}` : (d.message || 'No diff changes'));
+      });
+    });
+    worktreesList.querySelectorAll('.btn-wt-merge').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        const branch = e.currentTarget.getAttribute('data-branch');
+        if (!branch || !confirm(`Merge worktree branch '${branch}' into current workspace?`)) return;
+        const r = await fetch('/v1/worktrees/merge', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ branch }),
+        });
+        const d = await r.json();
+        alert(d.message || (d.success ? 'Merged' : 'Merge failed'));
+        loadWorktreesList();
+      });
+    });
+    worktreesList.querySelectorAll('.btn-wt-del').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        const target = e.currentTarget.getAttribute('data-target');
+        if (!target || !confirm(`Remove worktree '${target}'?`)) return;
+        await fetch(`/v1/worktrees?target=${encodeURIComponent(target)}`, { method: 'DELETE' });
+        loadWorktreesList();
+      });
+    });
+  } catch (err) {
+    worktreesList.innerHTML = `<div style="color: #f43f5e;">Failed to load worktrees: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+if (btnRefreshWorktrees) {
+  btnRefreshWorktrees.addEventListener('click', loadWorktreesList);
+}
+
 async function loadTasksData() {
   loadApprovalGrants();
+  loadWorktreesList();
   try {
     const [statusRes, tasksRes, briefingsRes] = await Promise.all([
       fetch('/v1/assistant/status').then(r => r.json()),
@@ -224,15 +291,17 @@ if (btnEnqueueTask) {
     if (!title) return alert(t('tasksPromptRequired'));
 
     try {
+      const isolateWorktree = Boolean(newTaskWorktree?.checked);
       const res = await fetch('/v1/assistant/tasks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, prompt, priority: 'high' }),
+        body: JSON.stringify({ title, prompt, priority: 'high', isolateWorktree }),
       });
       const data = await res.json();
       if (data.success) {
         newTaskTitle.value = '';
         newTaskPrompt.value = '';
+        if (newTaskWorktree) newTaskWorktree.checked = false;
         loadTasksData();
         appendSystemMessage(t('tasksEnqueuedMsg', { title }));
       }
@@ -295,6 +364,19 @@ const btnMemAtomAdd = document.getElementById('btn-mem-atom-add');
 const btnMemSnapshotExport = document.getElementById('btn-mem-snapshot-export');
 const memSnapshotImportFile = document.getElementById('mem-snapshot-import-file');
 const memProfEpisodes = document.getElementById('mem-prof-episodes');
+const memPolPresence = document.getElementById('mem-pol-presence');
+const memPolConsolidation = document.getElementById('mem-pol-consolidation');
+const memPolProactive = document.getElementById('mem-pol-proactive');
+const memPolQuietStart = document.getElementById('mem-pol-quiet-start');
+const memPolQuietEnd = document.getElementById('mem-pol-quiet-end');
+const btnMemPolicySave = document.getElementById('btn-mem-policy-save');
+const btnMemPolicyProbe = document.getElementById('btn-mem-policy-probe');
+const memPolProbeResult = document.getElementById('mem-pol-probe-result');
+const memIngestInput = document.getElementById('mem-ingest-input');
+const memIngestDomain = document.getElementById('mem-ingest-domain');
+const btnMemIngestRun = document.getElementById('btn-mem-ingest-run');
+const btnMemInboxScan = document.getElementById('btn-mem-inbox-scan');
+const memIngestFeedback = document.getElementById('mem-ingest-feedback');
 const memChronEvent = document.getElementById('mem-chron-event');
 const memChronOutcome = document.getElementById('mem-chron-outcome');
 const btnMemChronAdd = document.getElementById('btn-mem-chron-add');
@@ -505,6 +587,13 @@ async function loadSelectedProfileMemory() {
         });
       });
     }
+
+    const pol = data.memoryPolicy || {};
+    if (memPolPresence) memPolPresence.checked = Boolean(pol.enablePresence);
+    if (memPolConsolidation) memPolConsolidation.checked = Boolean(pol.enableConsolidation);
+    if (memPolProactive) memPolProactive.checked = Boolean(pol.enableProactive);
+    if (memPolQuietStart) memPolQuietStart.value = String(pol.proactive?.quietHours?.start ?? 23);
+    if (memPolQuietEnd) memPolQuietEnd.value = String(pol.proactive?.quietHours?.end ?? 8);
   } catch (err) {
     if (memProfEpisodes) memProfEpisodes.innerHTML = `<div style="color: #f43f5e;">Failed to load profile memory: ${escapeHtml(err.message)}</div>`;
   }
@@ -709,6 +798,117 @@ if (memSnapshotImportFile) {
       alert(`Snapshot import failed: ${err.message}`);
     } finally {
       e.target.value = '';
+    }
+  });
+}
+if (btnMemPolicySave) {
+  btnMemPolicySave.addEventListener('click', async () => {
+    const pid = memProfileSelect?.value || 'developer';
+    const quietStart = Number(memPolQuietStart?.value ?? 23);
+    const quietEnd = Number(memPolQuietEnd?.value ?? 8);
+    try {
+      const res = await fetch(`/v1/memory/profiles/${encodeURIComponent(pid)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          memoryPolicy: {
+            enablePresence: Boolean(memPolPresence?.checked),
+            enableConsolidation: Boolean(memPolConsolidation?.checked),
+            enableProactive: Boolean(memPolProactive?.checked),
+            proactive: {
+              quietHours: {
+                start: Number.isFinite(quietStart) ? (quietStart % 24) : 23,
+                end: Number.isFinite(quietEnd) ? (quietEnd % 24) : 8,
+              },
+            },
+          },
+        }),
+      });
+      const data = await res.json();
+      if (memPolProbeResult) {
+        memPolProbeResult.textContent = data.success ? '✅ Policy saved' : `❌ ${data.error || 'Failed'}`;
+        setTimeout(() => { if (memPolProbeResult) memPolProbeResult.textContent = ''; }, 2500);
+      }
+    } catch (err) {
+      if (memPolProbeResult) memPolProbeResult.textContent = `❌ ${err.message}`;
+    }
+  });
+}
+if (btnMemPolicyProbe) {
+  btnMemPolicyProbe.addEventListener('click', async () => {
+    const pid = memProfileSelect?.value || 'developer';
+    if (memPolProbeResult) memPolProbeResult.textContent = '🔍 Probing...';
+    try {
+      const res = await fetch('/v1/memory/impulses/probe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profileId: pid, forceOptIn: true, ignoreQuietHours: true }),
+      });
+      const data = await res.json();
+      const count = Array.isArray(data.impulses) ? data.impulses.length : 0;
+      if (memPolProbeResult) {
+        memPolProbeResult.textContent = count > 0
+          ? `🔔 ${count} impulse(s): ${data.impulses[0].message.slice(0, 70)}`
+          : '😴 No impulses triggered right now';
+      }
+    } catch (err) {
+      if (memPolProbeResult) memPolProbeResult.textContent = `❌ ${err.message}`;
+    }
+  });
+}
+if (btnMemIngestRun) {
+  btnMemIngestRun.addEventListener('click', async () => {
+    const raw = (memIngestInput?.value || '').trim();
+    if (!raw) return;
+    const pid = memProfileSelect?.value || 'developer';
+    const domain = (memIngestDomain?.value || '').trim() || undefined;
+    const looksLikeFile =
+      !raw.includes('\n') &&
+      raw.length < 240 &&
+      (/^(?:[a-zA-Z]:[\\/]|\.\.?[\\/]|\/)/.test(raw) || (!/\s/.test(raw) && /\.[a-z0-9]{1,6}$/i.test(raw)));
+    const payload = /^https?:\/\//i.test(raw)
+      ? { url: raw, scopeId: pid, domain }
+      : (looksLikeFile
+          ? { filePath: raw, scopeId: pid, domain }
+          : { text: raw, scopeId: pid, domain });
+    if (memIngestFeedback) memIngestFeedback.textContent = '⏳ Extracting knowledge...';
+    try {
+      const res = await fetch('/v1/memory/ingest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (memIngestInput) memIngestInput.value = '';
+        if (memIngestFeedback) memIngestFeedback.textContent = `✅ Added ${data.atoms?.length || 0} atom(s) [${data.domain || 'general'}]`;
+        loadSelectedProfileMemory();
+      } else {
+        if (memIngestFeedback) memIngestFeedback.textContent = `❌ ${data.error || 'Ingest failed'}`;
+      }
+    } catch (err) {
+      if (memIngestFeedback) memIngestFeedback.textContent = `❌ ${err.message}`;
+    }
+  });
+}
+if (btnMemInboxScan) {
+  btnMemInboxScan.addEventListener('click', async () => {
+    const pid = memProfileSelect?.value || 'developer';
+    if (memIngestFeedback) memIngestFeedback.textContent = '📂 Scanning inbox...';
+    try {
+      const res = await fetch('/v1/memory/inbox/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scopeId: pid }),
+      });
+      const data = await res.json();
+      const s = data.summary;
+      if (memIngestFeedback) {
+        memIngestFeedback.textContent = `📂 Scanned ${s?.scanned || 0}, ingested ${s?.ingested || 0} file(s)`;
+      }
+      loadSelectedProfileMemory();
+    } catch (err) {
+      if (memIngestFeedback) memIngestFeedback.textContent = `❌ ${err.message}`;
     }
   });
 }
@@ -957,6 +1157,8 @@ const profilesModal = document.getElementById('profiles-modal');
 const btnOpenProfiles = document.getElementById('btn-open-profiles');
 const btnCloseProfiles = document.getElementById('btn-close-profiles');
 const profilesManagerList = document.getElementById('profiles-manager-list');
+const profForgeBanner = document.getElementById('prof-forge-banner');
+const profAvatarPreview = document.getElementById('prof-avatar-preview');
 const profForgeConcept = document.getElementById('prof-forge-concept');
 const btnForgeCharacter = document.getElementById('btn-forge-character');
 const profImportFile = document.getElementById('prof-import-file');
@@ -996,12 +1198,23 @@ function clearProfileForm() {
   if (profInputConstraints) profInputConstraints.value = '';
   if (profInputTemp) profInputTemp.value = '0.85';
   if (profInputHistory) profInputHistory.value = '10';
+  if (profAvatarPreview) { profAvatarPreview.src = ''; profAvatarPreview.style.display = 'none'; }
   if (profSaveFeedback) profSaveFeedback.textContent = '';
 }
 
 function populateProfileForm(p) {
   if (!p) return;
   const isPersona = p.category === 'persona' || p.isConversational || Boolean(p.character) || String(p.profileId || '').startsWith('character-');
+  const avatarUrl = p.character?.avatar || p.avatar || '';
+  if (profAvatarPreview) {
+    if (avatarUrl) {
+      profAvatarPreview.src = avatarUrl;
+      profAvatarPreview.style.display = 'block';
+    } else {
+      profAvatarPreview.src = '';
+      profAvatarPreview.style.display = 'none';
+    }
+  }
   if (profInputBase) profInputBase.value = isPersona ? 'persona' : (p.baseProfileId || 'developer');
   syncPersonaFieldsVisibility();
   if (profInputId) profInputId.value = p.profileId || '';
@@ -1171,32 +1384,67 @@ if (btnForgeCharacter) {
     }
   });
 }
+async function importCharacterCardFile(file) {
+  if (!file) return;
+  try {
+    const isPng = file.type === 'image/png' || /\.png$/i.test(file.name);
+    let payload;
+    if (isPng) {
+      const pngBase64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      payload = { pngBase64 };
+    } else {
+      const text = await file.text();
+      payload = { card: JSON.parse(text) };
+    }
+
+    const res = await fetch('/v1/profiles/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!data.success) {
+      if (profSaveFeedback) profSaveFeedback.textContent = `❌ Import failed: ${data.error || 'Unknown error'}`;
+      return;
+    }
+    if (data.profile?.profileId && data.profile?.character?.avatar) {
+      window._brainProfileAvatars = window._brainProfileAvatars || {};
+      window._brainProfileAvatars[data.profile.profileId] = data.profile.character.avatar;
+    }
+    populateProfileForm(data.profile);
+    refreshHeaderProfileDropdown(data.profiles, data.profile.profileId);
+    if (profSaveFeedback) profSaveFeedback.textContent = `📥 Imported '${data.profile.profileId}' (${data.profile.name})!`;
+    await loadProfilesManager();
+  } catch (err) {
+    if (profSaveFeedback) profSaveFeedback.textContent = `❌ Card import error: ${err.message}`;
+  }
+}
+
 if (profImportFile) {
   profImportFile.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const card = JSON.parse(text);
-      const res = await fetch('/v1/profiles/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ card }),
-      });
-      const data = await res.json();
-      if (!data.success) {
-        if (profSaveFeedback) profSaveFeedback.textContent = `❌ Import failed: ${data.error || 'Unknown error'}`;
-        return;
-      }
-      populateProfileForm(data.profile);
-      refreshHeaderProfileDropdown(data.profiles, data.profile.profileId);
-      if (profSaveFeedback) profSaveFeedback.textContent = `📥 Imported '${data.profile.profileId}' (${data.profile.name})!`;
-      await loadProfilesManager();
-    } catch (err) {
-      if (profSaveFeedback) profSaveFeedback.textContent = `❌ Invalid JSON card: ${err.message}`;
-    } finally {
-      e.target.value = '';
-    }
+    await importCharacterCardFile(file);
+    e.target.value = '';
+  });
+}
+if (profForgeBanner) {
+  profForgeBanner.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    profForgeBanner.classList.add('drag-over');
+  });
+  profForgeBanner.addEventListener('dragleave', () => {
+    profForgeBanner.classList.remove('drag-over');
+  });
+  profForgeBanner.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    profForgeBanner.classList.remove('drag-over');
+    const file = e.dataTransfer?.files?.[0];
+    if (file) await importCharacterCardFile(file);
   });
 }
 if (btnOpenProfiles && profilesModal) {

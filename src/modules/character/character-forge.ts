@@ -5,6 +5,14 @@ import modelManager from '../../models/index.js';
 import logger from '../../infra/log/index.js';
 import { runWithAbortTimeout } from '../../infra/async-utils.js';
 import type { CreateProfileInput } from '../../core/skills/orchestrator.js';
+export {
+  extractCharaJsonFromPng,
+  embedCharaJsonIntoPng,
+  createMinimalPngBuffer,
+  saveProfileAvatar,
+  getProfileAvatarPath,
+  deleteProfileAvatar,
+} from './card-png.js';
 
 export interface CharacterForgeDraft extends CreateProfileInput {
   profileId: string;
@@ -92,6 +100,7 @@ export function normalizeImportedCharacterCard(
       scenario: raw.character?.scenario,
       examples: Array.isArray(raw.character?.examples) ? raw.character.examples : undefined,
       softLanding: raw.character?.softLanding,
+      avatar: raw.character?.avatar || (typeof raw.avatar === 'string' ? raw.avatar : undefined),
       tone: raw.traits?.tone,
       language: raw.traits?.language,
       thinkingStyle: raw.traits?.thinkingStyle,

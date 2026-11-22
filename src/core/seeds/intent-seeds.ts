@@ -29,8 +29,8 @@ export const INITIAL_SKILL_SEEDS: Record<string, string[]> = {
   ],
   memory: [
     '기억', '기억해', '기록해', '선호', '규칙', '원칙', '잊어', '삭제해줘', '지난번', '예전에', '히스토리', '대화',
-    '아톰', '약속', '일정', '스냅샷', '정책',
-    'remember', 'recall', 'forget', 'memory', 'preference', 'history', 'chronicle', 'atom', 'commitment', 'snapshot', 'policy',
+    '아톰', '약속', '일정', '스냅샷', '정책', '인박스', '흡수',
+    'remember', 'recall', 'forget', 'memory', 'preference', 'history', 'chronicle', 'atom', 'commitment', 'snapshot', 'policy', 'ingest', 'inbox',
   ],
   task: [
     '태스크', '비서', '업무', '백그라운드', '큐', '대기열', '작업등록', '브리핑', '알림',

@@ -118,6 +118,7 @@ export interface AgentProfile {
     examples?: string[];
     mood?: string;
     affinity?: number;
+    avatar?: string;
     [key: string]: any;
   };
 }

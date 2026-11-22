@@ -268,6 +268,71 @@ async function runTests() {
     assert.ok(Array.isArray(worktreesRes.json?.worktrees), 'GET /v1/worktrees must return worktrees array');
     console.log('  ✅ /v1/memory/atoms, /v1/memory/snapshots, /v1/memory/impulses/probe, and /v1/worktrees verified.');
 
+    // 9. PNG Card Import + Avatar Endpoint, Policy Patch, Knowledge Ingest, and CompanionState Payload
+    const { createMinimalPngBuffer, embedCharaJsonIntoPng } = await import('../../src/modules/character/card-png.js');
+    const pngId = `character-apipng-${Date.now()}`;
+    const pngCard = embedCharaJsonIntoPng(
+      createMinimalPngBuffer(),
+      {
+        spec: 'chara_card_v2',
+        data: { name: 'ApiPngChar', description: 'API PNG avatar card', first_mes: 'Hi via PNG!' },
+      },
+      'chara'
+    );
+    const pngImportRes = await makeRequest(testPort, '/v1/profiles/import', 'POST', {
+      profileId: pngId,
+      pngBase64: `data:image/png;base64,${pngCard.toString('base64')}`,
+    });
+    assert.ok(pngImportRes.statusCode === 200 || pngImportRes.statusCode === 201, `PNG import failed: ${pngImportRes.statusCode}`);
+    assert.ok(pngImportRes.json?.profile?.character?.avatar, 'Imported PNG profile must populate character.avatar URL');
+
+    // Fetch avatar image directly via raw http to inspect Content-Type and binary PNG header
+    const avatarStatus = await new Promise<{ statusCode?: number; contentType?: string; magicOk: boolean }>((resolve, reject) => {
+      http.get(`http://127.0.0.1:${testPort}/v1/profiles/${encodeURIComponent(pngId)}/avatar`, (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c) => chunks.push(Buffer.from(c)));
+        res.on('end', () => {
+          const buf = Buffer.concat(chunks);
+          resolve({
+            statusCode: res.statusCode,
+            contentType: String(res.headers['content-type'] || ''),
+            magicOk: buf.length > 8 && buf.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])),
+          });
+        });
+      }).on('error', reject);
+    });
+    assert.strictEqual(avatarStatus.statusCode, 200);
+    assert.ok(String(avatarStatus.contentType || '').includes('image/png'));
+    assert.strictEqual(avatarStatus.magicOk, true);
+
+    // Switch session to imported PNG character & verify companionState payload
+    const switchPngRes = await makeRequest(testPort, '/v1/sessions/test-session-comp/switch', 'POST', { profileId: pngId });
+    assert.strictEqual(switchPngRes.statusCode, 200);
+    assert.strictEqual(switchPngRes.json?.companionState?.profileId, pngId);
+    assert.strictEqual(switchPngRes.json?.companionState?.isPersona, true);
+    assert.ok(switchPngRes.json?.companionState?.avatar, 'companionState must carry avatar URL');
+
+    // Test MemoryPolicy PATCH/GET + /v1/memory/ingest
+    const polPatchRes = await makeRequest(testPort, `/v1/memory/profiles/${encodeURIComponent(pngId)}`, 'PATCH', {
+      memoryPolicy: { enableProactive: true, enableConsolidation: true },
+    });
+    assert.strictEqual(polPatchRes.statusCode, 200);
+    assert.strictEqual(polPatchRes.json?.memoryPolicy?.enableProactive, true);
+
+    const ingestRes = await makeRequest(testPort, '/v1/memory/ingest', 'POST', {
+      scopeId: pngId,
+      label: 'api-test-doc',
+      text: '- Always validate PNG CRC checksums before decoding chunks.\n- Keep FTS5 and dense vectors synchronized.',
+    });
+    assert.strictEqual(ingestRes.statusCode, 200);
+    assert.ok(ingestRes.json?.atoms?.length >= 1, 'POST /v1/memory/ingest must persist extracted atoms');
+
+    for (const a of (ingestRes.json?.atoms || [])) {
+      await makeRequest(testPort, `/v1/memory/atoms/${encodeURIComponent(a.id)}`, 'DELETE');
+    }
+    await makeRequest(testPort, `/v1/profiles/${encodeURIComponent(pngId)}`, 'DELETE');
+    console.log('  ✅ PNG card import/avatar, companionState, memoryPolicy PATCH, and /v1/memory/ingest verified.');
+
   } finally {
     server.stop();
   }

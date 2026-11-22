@@ -152,6 +152,26 @@ function applyStaticTranslations() {
   const btnSaveEnvEl = document.getElementById('btn-save-env');
   if (btnSaveEnvEl) btnSaveEnvEl.textContent = t('envBtnSave');
 
+  const wtLbl = document.getElementById('tasks-worktree-label');
+  if (wtLbl) wtLbl.textContent = t('tasksWorktreeLabel');
+  const wtTitle = document.getElementById('tasks-worktrees-title');
+  if (wtTitle) wtTitle.textContent = t('tasksWorktreesTitle');
+  const polTitle = document.getElementById('mem-policy-title');
+  if (polTitle) polTitle.textContent = t('memPolicyTitle');
+  const polSave = document.getElementById('btn-mem-policy-save');
+  if (polSave) polSave.textContent = t('memPolicySave');
+  const polProbe = document.getElementById('btn-mem-policy-probe');
+  if (polProbe) polProbe.textContent = t('memPolicyProbe');
+  const ingTitle = document.getElementById('mem-ingest-title');
+  if (ingTitle) ingTitle.textContent = t('memIngestTitle');
+  const ingBtn = document.getElementById('btn-mem-ingest-run');
+  if (ingBtn) ingBtn.textContent = t('memIngestBtn');
+  const inboxBtn = document.getElementById('btn-mem-inbox-scan');
+  if (inboxBtn) inboxBtn.textContent = t('memInboxScanBtn');
+  if (window.BrainCompanion && window.BrainCompanion.syncVoiceButton) {
+    window.BrainCompanion.syncVoiceButton();
+  }
+
   updateHeroDescription(currentProfileId);
 }
 
@@ -269,11 +289,34 @@ async function initDashboard() {
     updateTopbarContext();
     updateOnboardingBannerState(!!data.needsOnboarding);
 
+    // Preload profile avatars cleanly
+    try {
+      const profRes = await fetch('/v1/profiles');
+      if (profRes.ok) {
+        const profData = await profRes.json();
+        window._brainProfileAvatars = window._brainProfileAvatars || {};
+        for (const p of (profData.profiles || [])) {
+          if (p.profileId && p.character?.avatar) {
+            window._brainProfileAvatars[p.profileId] = p.character.avatar;
+          }
+        }
+      }
+    } catch (_) {}
+
     // Restore session conversation history on page load
     try {
       const sessRes = await fetch(`/v1/sessions/${currentSessionId}`);
       if (sessRes.ok) {
         const sessData = await sessRes.json();
+        if (sessData.profileId) {
+          currentProfileId = sessData.profileId;
+          if (profileSelect) profileSelect.value = sessData.profileId;
+          updateTopbarContext();
+          updateHeroDescription(sessData.profileId);
+        }
+        if (sessData.companionState && window.BrainCompanion?.updateFromState) {
+          window.BrainCompanion.updateFromState(sessData.companionState);
+        }
         if (Array.isArray(sessData.history) && sessData.history.length > 0 && chatStream) {
           for (const turn of sessData.history) {
             if (turn.input) appendUserMessage(turn.input);
@@ -337,6 +380,9 @@ profileSelect.addEventListener('change', async (e) => {
       updateTopbarContext();
       appendSystemMessage(t('statusProfileUpdated', { profile: newProfile, name: data.session?.profile?.name || newProfile }));
       updateHeroDescription(newProfile);
+      if (data.companionState && window.BrainCompanion?.updateFromState) {
+        window.BrainCompanion.updateFromState(data.companionState);
+      }
     }
   } catch (err) {
     hideStatus();
@@ -437,6 +483,12 @@ async function sendMessage() {
           break;
         } else {
           appendAgentResponse(data.output, { stats: data.stats });
+          if (data.companionState && window.BrainCompanion?.updateFromState) {
+            window.BrainCompanion.updateFromState(data.companionState);
+          }
+          if (window.BrainCompanion?.speakResponse) {
+            window.BrainCompanion.speakResponse(data.output);
+          }
         }
       } catch (err) {
         appendSystemMessage(`❌ Error: ${err.message}`);
@@ -499,6 +551,12 @@ async function handleHitlDecision(approved, scope) {
       appendAgentResponse(data.output, { isInterrupted: true, stats: data.stats });
     } else {
       appendAgentResponse(data.output, { stats: data.stats });
+      if (data.companionState && window.BrainCompanion?.updateFromState) {
+        window.BrainCompanion.updateFromState(data.companionState);
+      }
+      if (window.BrainCompanion?.speakResponse) {
+        window.BrainCompanion.speakResponse(data.output);
+      }
     }
   } catch (err) {
     hideStatus();
@@ -532,7 +590,10 @@ function appendAgentResponse(rawText, options = {}) {
   const row = document.createElement('div');
   row.className = 'message-row message-row-agent';
 
-  const avatar = options.isInterrupted ? '⏸️' : '🧠';
+  const avatarUrl = !options.isInterrupted ? window.BrainCompanion?.getAvatarUrl?.(currentProfileId) : null;
+  const avatarHtml = avatarUrl
+    ? `<img src="${escapeHtml(avatarUrl)}" alt="Avatar" class="avatar-img">`
+    : (options.isInterrupted ? '⏸️' : '🧠');
 
   let stats = options.stats || {};
   let bodyText = rawText || '';
@@ -564,7 +625,7 @@ function appendAgentResponse(rawText, options = {}) {
   }
 
   row.innerHTML = `
-    <div class="avatar avatar-agent">${avatar}</div>
+    <div class="avatar avatar-agent">${avatarHtml}</div>
     <div class="message-content">
       <div class="message-bubble agent-bubble">
         ${content}

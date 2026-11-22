@@ -6,8 +6,28 @@ import url from 'url';
 import runner from '../../core/engine/runner.js';
 import stateManager from '../../infra/state/index.js';
 import contextManager from '../../core/context/context.js';
-import { resolveHistoryLimit } from '../../core/profile/profile-utils.js';
+import { resolveHistoryLimit, calculateRelationshipTier, isPersonaProfile } from '../../core/profile/profile-utils.js';
+import orchestrator from '../../core/skills/orchestrator.js';
+import profileMemory from '../../core/memory/profile-memory.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
+
+function buildCompanionState(session: any) {
+  const profileId = session?.profile?.profileId || session?.context?.role || 'developer';
+  const prof = orchestrator.getProfile(profileId) || session?.profile;
+  const rec = profileMemory.load(profileId);
+  const affinity = rec.relational?.affinity ?? 0;
+  const tier = rec.relational?.tier || calculateRelationshipTier(affinity);
+  return {
+    profileId,
+    name: prof?.name || profileId,
+    isPersona: isPersonaProfile(prof, profileId),
+    avatar: prof?.character?.avatar || null,
+    mood: rec.relational?.mood || 'neutral',
+    affinity,
+    tier,
+    currentScene: rec.currentScene || '',
+  };
+}
 
 export async function handleSessionRoutes(
   req: http.IncomingMessage,
@@ -27,6 +47,7 @@ export async function handleSessionRoutes(
       profileId: session.profile?.profileId || 'developer',
       history: session.history || [],
       interrupted: session.interrupted || null,
+      companionState: buildCompanionState(session),
     });
     return true;
   }
@@ -38,7 +59,7 @@ export async function handleSessionRoutes(
     const session = stateManager.loadSession(sessionId);
 
     runner.switchProfile(session, body.profileId);
-    sendJson(res, 200, { success: true, session });
+    sendJson(res, 200, { success: true, session, companionState: buildCompanionState(session) });
     return true;
   }
 
@@ -76,6 +97,7 @@ export async function handleSessionRoutes(
           isCommand: true,
           interrupted: false,
           stats: cmdRes.stats || { apiCalls: 0, tokens: 0 },
+          companionState: buildCompanionState(session),
         });
         return true;
       }
@@ -93,6 +115,7 @@ export async function handleSessionRoutes(
       interruptId: result.interruptId || null,
       interruptPayload: result.interruptPayload || null,
       stats: result.stats || {},
+      companionState: buildCompanionState(session),
     });
     return true;
   }
@@ -115,6 +138,7 @@ export async function handleSessionRoutes(
       interruptId: result.interruptId || null,
       interruptPayload: result.interruptPayload || null,
       stats: result.stats || {},
+      companionState: buildCompanionState(session),
     });
     return true;
   }

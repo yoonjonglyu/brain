@@ -28,10 +28,10 @@
    - [3.6 Agent-Tools System & Middleware Pipeline (`src/agent-tools/`, `src/core/middleware/`)](#36-agent-tools-system--middleware-pipeline-srcagent-tools-srccoremiddleware)
    - [3.7 Resilient Model Management Subsystems (`src/models/`, `config/models.json`)](#37-resilient-model-management-subsystems-srcmodels--configmodelsjson)
    - [3.8 State Management & SQLite WAL Multi-Process Concurrency Engines (`src/infra/state/`, `src/core/memory/`)](#38-state-management--sqlite-wal-multi-process-concurrency-engines-srcinfrastate-srccorememory)
-   - [3.9 24/7 Autonomous Secretary, TaskStore & CronScheduler (`src/core/tasks/`)](#39-247-autonomous-secretary-taskstore--cronscheduler-srccoretasks)
+   - [3.9 24/7 Autonomous Secretary, TaskStore & CronScheduler (`src/modules/tasks/`)](#39-247-autonomous-secretary-taskstore--cronscheduler-srcmodulestasks)
    - [3.10 Ingress Gateway & Daemon System (`src/gateway/`, `bin/brain-gateway.js`)](#310-ingress-gateway--daemon-system-srcgateway-binbrain-gatewayjs)
    - [3.11 CLI & UI Interface (`src/cli/`, `src/server/`)](#311-cli--ui-interface-srccli-srcserver)
-   - [3.12 Type System (`types/`)](#312-type-system-types)
+   - [3.12 Type System (`src/types/`)](#312-type-system-srctypes)
    - [3.13 Centralized Paths & Atomic File I/O (`src/infra/paths.ts`, `src/infra/fs-utils.ts`)](#313-centralized-paths--atomic-file-io-srcinfrapathsts-srcinfrafs-utilsts)
    - [3.14 Structural Singletons & Service Container (`src/kernel/container.ts`)](#314-structural-singletons--service-container-srckernelcontainerts)
    - [3.15 Pluggable Virtual Sandbox Isolation Engine (`src/core/sandbox/`)](#315-pluggable-virtual-sandbox-isolation-engine-srccoresandbox) ← NEW
@@ -53,7 +53,7 @@
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
 | **버전** | 2.0.4 (Protocol v2.3.0, Personal AGI, Character Studio & Smart HITL) |
-| **런타임 / 언어** | Node.js >= 20.0.0, TypeScript, Fast-XML-Parser, Zod |
+| **런타임 / 언어** | Node.js >= 22.12.0, TypeScript, Fast-XML-Parser, Zod, better-sqlite3 |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
 
@@ -535,8 +535,8 @@ Brain Harness는 모든 상호작용(시스템 프롬프트, 도구 선언, 유�
 
 ---
 
-### 4.2 시스템 및 스킬 라이브러리 XML 규격
-`PromptBook`을 통해 모델에게 제공되는 시스템 프롬프트는 도구 스펙까지 완벽하게 XML로 제공됩니다:
+### 4.2 불변 시스템 프롬프트 & 동적 `<user_request>` / `<skill_library>` XML 규격
+`PromptBook`은 Prefix Caching과 행동 일관성을 위해 **불변 영역(`<system>`)**과 **동적 컨텍스트 영역(`<user_request>`)**을 엄격히 분리해 XML로 조립합니다:
 ```xml
 <system>
   <protocol version="2.3.0">Brain Agent XML Protocol</protocol>
@@ -544,29 +544,25 @@ Brain Harness는 모든 상호작용(시스템 프롬프트, 도구 선언, 유�
     [SECURITY MANDATE] ...
   </guardrails>
   <role>
-    <name>Expert Coder</name>
-    <instruction>You are an expert software engineer...</instruction>
+    <name>Fullstack Developer Agent</name>
+    <instruction>You are a senior enterprise software engineer...</instruction>
     <context>Focus on security best practices...</context>
   </role>
-  <skill_library>
-    <skill name="file">
-      <description>Safe asynchronous file system operations</description>
-      <functions>
-        <function name="readFileAsync">
-          <description>Read contents of a file</description>
-          <parameters>
-            <param name="filePath" type="string" required="true">Path to file</param>
-          </parameters>
-        </function>
-      </functions>
-    </skill>
-  </skill_library>
 </system>
 ```
 
-### 4.2 유저 요청 및 대화 히스토리 XML 규격
+동적 도구 스펙(`<skill_library>`), Pull-First 스킬 카탈로그(`<available_skills_catalog>`), `<profile_context>`(시간 인지 `<temporal>`, 관계 `<behavior_gate>`, `<open_commitment>`, `<memory_atom>`), 검증 상태 원장(`<verified_state>`)은 매 턴마다 `<user_request>` 내부에만 안전하게 조합됩니다:
 ```xml
 <user_request>
+  <runtime_environment session="default-session" channel="cli" default_deliver="local" workspace_root="..." />
+  <skill_library>
+    <skill name="file" desc="Safe asynchronous file system operations">
+      <fn name="readFileAsync" params="(filePath*:string, startLine:number, endLine:number)" desc="Read file content..." />
+    </skill>
+  </skill_library>
+  <available_skills_catalog pull_tool="skill.getSkillAsync">
+    <skill name="code-edit" desc="Analyze, patch, refactor..." />
+  </available_skills_catalog>
   <template>
     <![CDATA[Analyze the user's requirements and generate the corresponding code.]]>
   </template>
@@ -686,15 +682,15 @@ v2.3.0부터는 **단일/다중 도구 병렬 호출(Parallel Tool Calling)**과
 
 ---
 
-## 7. 향후 추가 고도화 로드맵 (Roadmap)
+## 7. 최근 고도화 요약 & 향후 로드맵 (Roadmap)
 
-### 7.1 자율 에이전트 루프 고도화 (`test/todo.md` 기반)
-* **동적 재계획 (Dynamic Re-planning)**: `make-plan` 실행 중 외부 환경 변경이나 도구 실패 시 계획을 실시간으로 수정하는 피드백 스텝 구현.
-* **자기 성찰 (Self-Reflection)**: 도구 관찰(`Observation`) 직후 결과가 목표에 부합하는지 자체 평가하는 중간 추론 단계 강화.
-* **수렴 감지 (Loop Convergence / Stagnation Detection)**: 동일 도구의 반복 호출 또는 정체 상태를 감지하여 조기 중단하는 회로 구현.
+### 7.1 v2.0.4 확장 아키텍처 (완료)
+* **Dot + GrokBot + Orca 모듈 이식**: SQLite WAL `memory_atoms` + FTS5/Vector RRF 하이브리드 검색, `slotKey` 모순 갱신 체인, `MemoryPolicy`, `<temporal>`·`<behavior_gate>`·`<open_commitment>` 동적 주입, `ProactiveSensorHub` 컴패니언 안부 센서.
+* **협업 · 지식 흡수 · 캐릭터 카드**: 멀티 프로파일 라운드테이블 `/council` (Architect→Developer Worktree→Reviewer), `.brain/inbox` 지식 자동 흡수 `/ingest`, Character Card v2/v3 PNG 청크 파서 + 아바타 서빙, Web Cockpit 2-Column 셸 + 감정/친밀도 바 + Web Speech 음성 모드.
 
-### 7.2 테스트 스위트 확장
-* Vitest 또는 Jest를 도입하여 `agent-schema`, `output-interceptor`, `engine`, `skillbook`의 단위/통합 테스트 코드 추가.
+### 7.2 향후 차세대 고도화 후보
+* **실시간 토큰 스트리밍 멀티 턴 `/council` SSE 브로드캐스트**: 웹 대시보드 내 라운드테이블 토론 실시간 관전 뷰.
+* **로컬 경량 ONNX/Ollama 임베딩 자동 온보딩**: `brain doctor` 내 임베딩 모델 상태 점검 및 백필 CLI(`/memory reindex`).
 
 ---
 
@@ -819,6 +815,6 @@ journalctl -u brain-gateway -f
 
 ---
 
-*문서 최종 갱신: 2026-11-20*  
-*규격 버전: Brain Agent v2.0.4 / Protocol v2.3.0 (Personal AGI, Character Studio & Smart HITL)*
+*문서 최종 갱신: 2026-11-22*  
+*규격 버전: Brain Agent v2.0.4 / Protocol v2.3.0 (Personal AGI, Character Studio, Dot/GrokBot/Orca & Smart HITL)*
 

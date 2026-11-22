@@ -54,7 +54,8 @@ export const normalizeMiddleware: ToolMiddleware = {
           skillName === 'updateFocusAsync' ||
           skillName === 'updateRelationalAsync' ||
           skillName === 'upsertAtomAsync' ||
-          skillName === 'configurePolicyAsync'
+          skillName === 'configurePolicyAsync' ||
+          skillName === 'ingestKnowledgeAsync'
         )
       ) {
         normalized.profileId = activeProfileId;

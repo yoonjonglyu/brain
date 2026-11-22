@@ -1,6 +1,8 @@
 // agent-tools/memory/index.ts
 // Autonomous Long-Term & Profile Memory Tool for Brain Agent
 
+import fs from 'fs';
+import path from 'path';
 import longTermMemory from '../../core/memory/long-term-memory.js';
 import profileMemory, { type MemoryAtomKind } from '../../core/memory/profile-memory.js';
 import orchestrator from '../../core/skills/orchestrator.js';
@@ -66,7 +68,19 @@ export async function recallAsync(
   }
 
   if (scope === 'all' || scope === 'profile') {
-    result.profileMemories = profileMemory.search(profileId, query);
+    const profileRes = profileMemory.search(profileId, query);
+    if (query && query.trim()) {
+      try {
+        const semAtoms = await profileMemory.queryAtomsSemanticAsync(profileId, query, {
+          limit: 8,
+          touchRecall: false,
+        });
+        if (semAtoms.length > 0) {
+          profileRes.matchedAtoms = semAtoms;
+        }
+      } catch (_) {}
+    }
+    result.profileMemories = profileRes;
   }
 
   if ((scope === 'all' || scope === 'domain') && query && query.trim()) {
@@ -422,6 +436,51 @@ export async function configurePolicyAsync(
   };
 }
 
+/**
+ * Ingests a URL, file path, or raw text excerpt into structured MemoryAtoms and DomainLibrary lessons.
+ */
+export async function ingestKnowledgeAsync(
+  source: string,
+  profileId: string = 'developer',
+  domain?: string
+): Promise<any> {
+  if (!source || !source.trim()) {
+    throw new Error('source (URL, filePath, or text) is required for ingestKnowledgeAsync.');
+  }
+  const cleanSource = source.trim();
+  const targetScope = (profileId || 'developer').trim() || 'developer';
+  const { default: inboxIngestor } = await import('../../modules/knowledge/inbox-ingestor.js');
+
+  let res;
+  const isSingleLine = !cleanSource.includes('\n') && cleanSource.length < 260;
+  const isUrl = /^https?:\/\//i.test(cleanSource);
+  const existsAsFile = isSingleLine && fs.existsSync(path.resolve(cleanSource)) && fs.statSync(path.resolve(cleanSource)).isFile();
+  const looksLikeFilePath =
+    isSingleLine &&
+    !isUrl &&
+    (existsAsFile ||
+      /^(?:[a-zA-Z]:[\\/]|\.\.?[\\/]|\/)/.test(cleanSource) ||
+      (!/\s/.test(cleanSource) && /\.(?:md|txt|json|ts|js|py|log|csv|ya?ml)$/i.test(cleanSource)));
+
+  if (isUrl) {
+    res = await inboxIngestor.ingestUrlAsync(cleanSource, { scopeId: targetScope, domain });
+  } else if (looksLikeFilePath) {
+    res = await inboxIngestor.ingestFileAsync(cleanSource, { scopeId: targetScope, domain });
+  } else {
+    res = await inboxIngestor.ingestTextContent('agent-excerpt', cleanSource, { scopeId: targetScope, domain });
+  }
+
+  return {
+    success: res.success,
+    scopeId: res.scopeId,
+    domain: res.domain,
+    atomsAdded: res.atoms.length,
+    atoms: res.atoms,
+    lessonRecorded: res.lessonRecorded,
+    ...(res.error ? { error: res.error } : {}),
+  };
+}
+
 const memoryTool = {
   rememberAsync,
   recallAsync,
@@ -436,6 +495,7 @@ const memoryTool = {
   upsertAtomAsync,
   resolveAtomAsync,
   configurePolicyAsync,
+  ingestKnowledgeAsync,
 };
 
 (memoryTool as any).memoryTool = memoryTool;

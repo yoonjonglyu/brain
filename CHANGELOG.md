@@ -10,12 +10,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.0.4] - 2026-11-20 (Personal AGI Rebranding, Character & Profile Studio & Telegram Live Progress)
 
 ### Added
-- **Character & Profile Studio (`src/modules/character/character-forge.ts`, `src/core/skills/orchestrator.ts`)**:
-  - Added full user profile CRUD (`saveProfile`, `cloneProfile`, `deleteProfile`) persisting to `~/.brain/profiles/<id>.json` with built-in protection, `isUserCustom` override safety, and test sandbox isolation.
-  - Added one-line CLI profile commands (`/profile create|show|clone|export|delete`) and REST API endpoints (`GET/POST /v1/profiles`, `GET/DELETE /v1/profiles/:id`).
+- **Character & Profile Studio (`src/modules/character/character-forge.ts`, `card-png.ts`, `src/core/skills/orchestrator.ts`)**:
+  - Added full user profile CRUD (`saveProfile`, `cloneProfile`, `deleteProfile`, `updateMemoryPolicy`) persisting to `~/.brain/profiles/<id>.json` with built-in protection, `isUserCustom` override safety, and test sandbox isolation.
+  - Added one-line CLI profile commands (`/profile create|show|clone|export|delete`) and REST API endpoints (`GET/POST /v1/profiles`, `GET/DELETE /v1/profiles/:id`, `GET /v1/profiles/:id/avatar`).
   - Added **AI Character Forge** (`/profile forge <concept>` & `POST /v1/profiles/generate`) to expand a single-line concept into a complete character persona (instruction, setting, scenario, greeting, dialogue examples, constraints, tone, temperature, memory turns).
-  - Added **Character Card v2 Import/Export** (`POST /v1/profiles/import`, `GET /v1/profiles/:id`, `/profile export <id>`) compatible with Brain native JSON and SillyTavern/RisuAI `chara_card_v2` JSON.
-  - Added Web Cockpit **Character & Profile Studio Modal** (`➕` button) with AI Auto-Fill, JSON import/export, full persona editing, and instant greeting launch.
+  - Added **Character Card v2/v3 JSON & PNG Import** (`POST /v1/profiles/import` supporting native JSON, SillyTavern/RisuAI JSON, and Base64 `.png` cards via zero-dependency `tEXt`/`zTXt`/`iTXt` chunk decoding + avatar rendering).
+  - Added Web Cockpit **Modern 2-Column App Shell**, **Memory Hub** (Long-Term, Profile/Character Atoms & Snapshots, MemoryPolicy & Proactive Probe, Knowledge Ingest, Chronicle, Harness² Domains), **Companion Mood/Affinity Strip**, **Web Speech Voice Mode (TTS/STT)**, and **Isolated Worktree Controls**.
+- **Dot / GrokBot / Orca Modular Memory, Proactive Presence & Worktrees**:
+  - Added SQLite WAL `memory_atoms`, `memory_atoms_fts` (FTS5), and `memory_atom_vectors` (dense Float32 cosine + Reciprocal Rank Fusion `queryAtomsSemanticAsync`), `slotKey` contradiction `superseded` chains, `exportSnapshot`/`importSnapshot`, `<temporal>`/`<behavior_gate>`/`<open_commitment>` dynamic context tags, `memory.upsertAtomAsync`, `memory.resolveAtomAsync`, `memory.configurePolicyAsync`, `memory.ingestKnowledgeAsync`, and `/memory atoms|policy|probe|snapshot`.
+  - Added `ProactiveSensorHub.probeCompanionImpulses` (due commitments, emotional care, absence check-ins guarded by `quietHours`, cooldowns, and daily caps).
+  - Added **Multi-Profile Collaboration (`/council`, `POST /v1/council/run`)** with optional isolated Git Worktree handoff (`--worktree` / `/worktree` / `/v1/worktrees*` + `PathGuard` binding).
+  - Added **Local Knowledge Inbox Watcher & URL/File Ingestion (`/ingest`, `POST /v1/memory/ingest`, `POST /v1/memory/inbox/scan`)** integrated into background worker polling and `DomainLibrary`.
 
 ### Changed & Fixed
 - **Personal AGI (J.A.R.V.I.S.) Rebranding**: Unified `README.md`, `README.ko.md`, `BRAIN.md`, `package.json`, CLI banner (`src/cli/ui.ts`), and Web Cockpit (`index.html`, `i18n.js`) around Brain's Personal AGI identity, removing legacy external-agent intro references.

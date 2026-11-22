@@ -415,10 +415,11 @@ export const helpHandler: SlashCommandHandler = {
     return {
       output: `=== 🧠 Brain Agent CLI Commands & Guide (v${PACKAGE_VERSION}) ===\n\n` +
         `[1. ⚙️ Quick Setup & Modes (Recommended)]\n` +
-        `  • /setup              - Quick setup wizard: 3-stage pipeline, models, keys\n` +
+        `  • /setup              - Quick setup wizard: 3-stage pipeline, models, keys, gateways\n` +
         `  • /model [list|<no>]  - List registered AI models & switch active model (/model 1)\n` +
         `  • /model pipeline [<n>] - Inspect 3-stage pipeline (Plan ➡️ Work ➡️ Verify) & apply presets\n` +
-        `  • /profile [list|show|create|clone|delete|<id>] - Switch or create custom profiles/personas\n` +
+        `  • /profile [list|show|create|forge|clone|export|delete|<id>] - Manage or forge profiles/personas\n` +
+        `  • /cd <dir> | /pwd | /workspace - Switch or inspect workspace root cleanly\n` +
         `  • /key [provider] [k] - Configure API key credentials (/key 1 <my-key>)\n` +
         `  • /env [list|set|init]- Inspect and configure .env variables (/env set <KEY> <VAL>)\n` +
         `  • /plan <objective>   - Execute 3-stage autonomous pipeline ([Plan] <task>)\n` +
@@ -429,29 +430,28 @@ export const helpHandler: SlashCommandHandler = {
         `[2. 🛠️ Advanced Developer Settings (Custom)]\n` +
         `  • /model role <p|w|v> <id> - Configure individual stage model manually (plan|work|verify)\n` +
         `  • /model preset [<no>]- Apply recommended AI model preset\n` +
-        `  • /model add <id> ... - Register custom endpoint or model dynamically\n` +
-        `  • /model remove <id>  - Remove registered model\n` +
-        `  • /model default <id> - Set persistent default model\n` +
-        `  • /model info <id>    - Inspect model specifications and pricing\n` +
-        `  • /config [list|get|set]- View and mutate runtime configuration directly\n\n` +
+        `  • /model add|remove|default|info - Dynamic custom endpoints & specs\n` +
+        `  • /config [list|get|set]- View and mutate runtime configuration directly\n` +
+        `  • /doctor | /sandbox | /budget | /mcp - Runtime health, sandbox, USD budget & MCP tools\n\n` +
         `[3. Session & Memory Management]\n` +
-        `  • /session [list|<id>|delete <id>] - View, switch, and delete sessions\n` +
-        `  • /memory             - Inspect persistent long-term memories (.brain/memories.md)\n` +
-        `  • /remember <content> - Add persistent knowledge and rules across sessions\n` +
-        `  • /forget <keyword>   - Delete matching long-term memories\n` +
-        `  • /chronicle [reflect]- View agent episodic chronicle and internal reflection\n` +
-        `  • /skills [install|uninstall] - Explore skill catalog & download remote skills\n\n` +
+        `  • /session [list|<id>|delete <id>] | /rewind [diff|<id>] - Sessions & git checkpoints\n` +
+        `  • /scene <text> | /persona [...]   - Dynamic character scene & companion controls\n` +
+        `  • /memory [atoms|policy|probe|snapshot] - Inspect/edit LTM, MemoryAtoms, policy & backups\n` +
+        `  • /remember <rule> | /forget <kw>  - Add or remove persistent long-term rules\n` +
+        `  • /ingest [status|scan|<file|url>] - Absorb files, URLs, or .brain/inbox into MemoryAtoms\n` +
+        `  • /chronicle [reflect]             - Agent autobiographical chronicle and reflections\n` +
+        `  • /skills [install|uninstall]      - Explore skill catalog & download remote skills\n\n` +
         `[4. 24/7 Autonomous Assistant & Advanced Controls]\n` +
         `  • /tasks              - Inspect 24/7 background task queue\n` +
-        `  • /task <title> | <prompt> - Submit background assistant task (/task cancel <id>)\n` +
-        `  • /cron [list|add|remove|run] - Schedule recurring cronjobs (e.g. /cron add "0 8 * * *" "Briefing" --deliver telegram)\n` +
-        `  • /logs [stats|tail|errors|clean|sensor] - Inspect data usage, logs & proactive diagnostics\n` +
-        `  • /briefing           - View recently completed assistant briefings\n` +
-        `  • /goal <objective>   - Autonomous 5-stage project decomposition & kickoff\n` +
+        `  • /task <title> | <prompt> [--wt]  - Submit background task (optional isolated worktree)\n` +
+        `  • /worktree [list|diff|merge|prune]- Manage isolated git worktrees (/wt)\n` +
+        `  • /council [--profiles=a,b] [--rounds=n] [--wt] <topic> - Multi-profile handoff or roundtable\n` +
+        `  • /cron [list|add|remove|run]      - Schedule recurring cronjobs (--deliver telegram|slack|discord)\n` +
+        `  • /recipe [list|run <name>]        - Execute built-in automation recipes\n` +
+        `  • /logs [stats|tail|errors|clean|sensor] - Inspect telemetry, audit logs & proactive sensor\n` +
+        `  • /briefing | /goal <objective>    - View briefings or kick off 5-stage project goals\n` +
         `  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² recursive knowledge\n` +
-        `  • /approve [once|session|always|mode|list|revoke|clear] - HITL approval & grant policy\n` +
-        `  • /reject [reason]    - Reject Tier 4 high-risk operation (HITL)\n` +
-        `  • /yolo [on|off]      - Toggle Turbo/YOLO auto-approval mode (Hardline Blocklist enforced)`,
+        `  • /approve [once|session|always|mode|list|revoke|clear] | /reject | /yolo - Smart HITL controls`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

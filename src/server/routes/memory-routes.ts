@@ -119,19 +119,22 @@ export async function handleMemoryRoutes(
     return true;
   }
 
-  // GET /v1/memory/profiles/:id — Inspect full profile/character memory + structured atoms
+  // GET /v1/memory/profiles/:id — Inspect full profile/character memory + structured atoms + memoryPolicy
   const profMatch = pathname.match(/^\/v1\/memory\/profiles\/([^/]+)$/);
   if (profMatch && method === 'GET') {
     const profileId = decodeURIComponent(profMatch[1]);
     const record = profileMemory.load(profileId);
     const atoms = profileMemory.queryAtoms(profileId, '', { status: 'active', limit: 30, touchRecall: false });
     const openCommitments = profileMemory.listOpenCommitments(profileId);
+    const { default: orchestrator } = await import('../../core/skills/orchestrator.js');
+    const prof = orchestrator.getProfile(profileId);
     sendJson(res, 200, {
       success: true,
       profileId,
       memory: record,
       atoms,
       openCommitments,
+      memoryPolicy: prof?.memoryPolicy || null,
     });
     return true;
   }
@@ -195,10 +198,24 @@ export async function handleMemoryRoutes(
     }
 
     profileMemory.save(profileId, record);
+    let updatedPolicy: any = null;
+    if (body.memoryPolicy && typeof body.memoryPolicy === 'object') {
+      try {
+        const { default: orchestrator } = await import('../../core/skills/orchestrator.js');
+        const upd = orchestrator.updateMemoryPolicy(profileId, body.memoryPolicy);
+        updatedPolicy = upd.memoryPolicy || null;
+      } catch (_) {}
+    } else {
+      try {
+        const { default: orchestrator } = await import('../../core/skills/orchestrator.js');
+        updatedPolicy = orchestrator.getProfile(profileId)?.memoryPolicy || null;
+      } catch (_) {}
+    }
     sendJson(res, 200, {
       success: true,
       profileId,
       memory: profileMemory.load(profileId),
+      memoryPolicy: updatedPolicy,
     });
     return true;
   }
@@ -351,6 +368,45 @@ export async function handleMemoryRoutes(
       delivered = await proactiveSensor.notifyCompanionImpulses(impulses, body.deliverTarget);
     }
     sendJson(res, 200, { success: true, impulses, delivered });
+    return true;
+  }
+
+  // POST /v1/memory/ingest — Absorb URL, workspace file, or raw text into MemoryAtoms & DomainLibrary
+  if (pathname === '/v1/memory/ingest' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const { default: inboxIngestor } = await import('../../modules/knowledge/inbox-ingestor.js');
+    const scopeId = typeof body.scopeId === 'string' && body.scopeId.trim() ? body.scopeId.trim() : 'developer';
+    const domain = typeof body.domain === 'string' && body.domain.trim() ? body.domain.trim() : undefined;
+
+    let result;
+    if (typeof body.url === 'string' && body.url.trim()) {
+      result = await inboxIngestor.ingestUrlAsync(body.url.trim(), { scopeId, domain });
+    } else if (typeof body.filePath === 'string' && body.filePath.trim()) {
+      result = await inboxIngestor.ingestFileAsync(body.filePath.trim(), { scopeId, domain });
+    } else if (typeof body.text === 'string' && body.text.trim()) {
+      result = await inboxIngestor.ingestTextContent(
+        typeof body.label === 'string' && body.label.trim() ? body.label.trim() : 'api-ingest',
+        body.text,
+        { scopeId, domain }
+      );
+    } else {
+      sendJson(res, 400, { error: 'Provide one of "url", "filePath", or "text".' });
+      return true;
+    }
+
+    sendJson(res, result.success ? 200 : 400, result);
+    return true;
+  }
+
+  // POST /v1/memory/inbox/scan — Trigger immediate scan of ~/.brain/inbox/
+  if (pathname === '/v1/memory/inbox/scan' && method === 'POST') {
+    const body = await parseJsonBody(req, { requireContentType: false }).catch(() => ({}));
+    const { default: inboxIngestor } = await import('../../modules/knowledge/inbox-ingestor.js');
+    const summary = await inboxIngestor.scanInboxAsync({
+      scopeId: typeof body?.scopeId === 'string' ? body.scopeId.trim() : undefined,
+      moveProcessed: body?.moveProcessed !== false,
+    });
+    sendJson(res, 200, { success: true, summary });
     return true;
   }
 

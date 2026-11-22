@@ -280,8 +280,7 @@ brain/
 │   └── server/             # HTTP REST API, 웹훅, SSE 스트리밍 & 웹 대시보드 SPA
 │       ├── agent-backend/  # 멀티테넌트 인증, 비동기 잡 큐, 웹소켓 게이트웨이
 │       └── web/            # 다크-글래스모피즘 싱글 페이지 애플리케이션
-├── tests/                  # 전용 헤르메틱 격리 검증 슈트 (48개 테스트 슈트, 불변 원칙 포함)
-├── types/                  # 루트 글로벌 TypeScript 타입 정의 (.d.ts)
+├── tests/                  # 전용 헤르메틱 격리 검증 슈트 (아키텍처 불변 원칙 포함)
 ├── Dockerfile              # 경량 멀티 스테이지 컨테이너 빌드
 ├── docker-compose.yml      # 멀티 서비스 합성 (Web + Gateway)
 ├── install.sh              # Linux/macOS/WSL 원라인 설치 스크립트
@@ -316,16 +315,19 @@ brain/
 | | `/env` | `[list \| set \| unset \| init \| path \| wizard]` | `.env` 환경 변수 관리 및 대화형 온보딩 마법사 |
 | | `/config` | `[list \| get \| set \| key \| endpoint]` | 런타임 및 `.env` 설정 확인/수정 |
 | **비서 & 태스크** | `/tasks` | `[list \| clear]` | 24/7 상시 자율 비서 작업 큐 확인 및 정리 |
-| | `/task` | `<제목> \| <지시문>` | 새로운 백그라운드 자율 작업 등록 |
+| | `/task` | `<제목> \| <지시문> [--wt]` | 백그라운드 자율 작업 등록 (선택적 격리 Git Worktree 실행) |
+| | `/worktree` | `[list \| diff \| merge \| prune]` | 격리 Worktree 변경사항 Diff 조회, 병합 및 정리 (별칭 `/wt`) |
+| | `/council` | `[--profiles=a,b] [--rounds=n] [--wt] <주제>` | 멀티 프로파일 협업(`architect→developer→reviewer`) 또는 원탁 토론 |
 | | `/briefing` | `[개수]` | 최신 경영/업무 브리핑 원장 확인 |
 | | `/cron` | `[list \| pause \| resume \| delete]` | 주기적 예약 크론 작업 관리 |
 | | `/goal` | `<목표>` | 고수준 목표를 마일스톤 단위로 분해 |
 | | `/approve` | `[once \| session \| always \| mode <manual\|auto\|turbo> \| list \| revoke \| clear]` | Tier 4 승인 범위 지정, 그랜트 관리 및 승인 정책 모드 전환 |
 | | `/reject` | `[사유]` | 고위험 작업 거절 및 루프 재개 |
 | | `/yolo` | `[on \| off]` (별칭 `/turbo`) | Turbo 자동 승인 모드 토글 (Hardline Blocklist 항상 강제) |
-| **메모리 & 지식** | `/memory` | `[list]` | 영구 장기 기억 목록 확인 |
+| **메모리 & 지식** | `/memory` | `[atoms \| policy \| probe \| snapshot]` | LTM, 구조화 `MemoryAtom`, `memoryPolicy`, 선제 알림 점검 및 스냅샷 백업 |
 | | `/remember` | `<내용>` | 프로젝트 영구 제약조건 또는 사용자 선호도 저장 |
 | | `/forget` | `<아이디>` | 저장된 기억 항목 삭제 |
+| | `/ingest` | `[status \| scan \| <파일\|URL>]` | 파일, URL 또는 `~/.brain/inbox/` 문서를 `MemoryAtom` 및 `DomainLibrary`에 흡수 |
 | | `/chronicle` | `[개수]` | 에이전트 사고 및 의사결정 일일 저널 열람 |
 | **스킬 & 확장** | `/skills` | — | 로드된 아토믹 도구 및 워크플로우 스킬셋 점검 |
 | | `/mcp` | `[list \| add <name> <url\|cmd> \| remove \| reload]` | 표준 MCP 서버(`stdio`/`HTTP`) 연결 및 `kernelToolRegistry` 등록 |
@@ -342,12 +344,15 @@ brain/
 Brain은 `http://localhost:3199`에서 작동하는 웹 콘솔을 내장하고 있습니다:
 
 - **실시간 SSE 스트리밍 & 순차 전송 큐**: 실시간 토큰/사고 스트림 렌더링과 응답 대기 중 중복 입력을 순차 처리하는 클라이언트 대기열 제공.
-- **Character & Profile Studio (`➕`)**: **AI 한 줄 캐릭터 자동 생성**, 캐릭터 풀 편집기(첫 인사말·시나리오·예시 대화·어조·Temperature·기억 턴 수), **Character Card v2 (SillyTavern/RisuAI) JSON 가져오기/내보내기** 지원.
+- **Character & Profile Studio (`➕`)**: **AI 한 줄 캐릭터 자동 생성**, 캐릭터 풀 편집기, **Character Card v2/v3 (`.json` 및 `.png` 드래그앤드롭) 가져오기/내보내기**, 채팅 아바타 표시, **감정·친밀도 배지 스트립**, **Web Speech 음성 모드(TTS/STT)** 지원.
 - **4선택지 HITL 승인 모달 & 모드 전환**: Tier 4 작업 시 **거절 / 1회만 허용 / 세션 동안 허용 / 항상 허용** 4버튼과 `Manual / Auto / Turbo` 모드 셀렉터 제공.
 - **주요 REST API 엔드포인트**:
-  - `GET /v1/health`: 시스템 헬스체크, 활성 모델 및 등록된 프로파일.
-  - `GET /v1/profiles`, `POST /v1/profiles`, `GET /v1/profiles/:id`, `DELETE /v1/profiles/:id`: 커스텀 프로파일·페르소나 CRUD.
-  - `POST /v1/profiles/generate` & `POST /v1/profiles/import`: AI 캐릭터 자동 생성 및 Character Card v2 JSON 가져오기.
+  - `GET /v1/health`, `GET/POST/DELETE /v1/models*`, `POST /v1/models/active`: 헬스체크 및 모델 핫스왑.
+  - `GET/POST/DELETE /v1/env*`, `GET /v1/config`: `.env` 환경변수 및 API 키 실시간 반영.
+  - `GET/POST/DELETE /v1/profiles*`, `GET /v1/profiles/:id/avatar`: 프로파일/페르소나 CRUD 및 PNG 아바타 서빙.
+  - `POST /v1/profiles/generate` & `POST /v1/profiles/import`: AI 캐릭터 자동 생성 및 Character Card v2/v3 JSON/PNG 가져오기.
+  - `GET/POST/PATCH/DELETE /v1/memory*`: LTM, 연대기, 구조화 `MemoryAtom`, 스냅샷 백업/복원, `memoryPolicy`, 지식 흡수(`/v1/memory/ingest`, `/v1/memory/inbox/scan`) 및 `/v1/memory/impulses/probe`.
+  - `GET/POST/DELETE /v1/worktrees*` & `POST /v1/council/run`: 격리 Git Worktree Diff/병합/정리 및 멀티 프로파일 협업 실행.
   - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL 그랜트 및 승인 모드 관리.
   - `GET /v1/models` & `POST /v1/models`: 모델 목록 확인 및 신규 모델 등록.
   - `POST /v1/models/active`: 런타임 활성 모델 즉시 전환.

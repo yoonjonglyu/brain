@@ -189,6 +189,21 @@
         },
         "required": ["options"]
       }
+    },
+    {
+      "name": "ingestKnowledgeAsync",
+      "description": "Ingest a webpage URL, workspace file path, or raw excerpt into structured MemoryAtoms and DomainLibrary lessons.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "source": { "type": "string", "description": "HTTP(S) URL, workspace file path, or raw text excerpt to absorb" },
+          "profileId": { "type": "string", "description": "Target profile scope ID (default: active profile)" },
+          "domain": { "type": "string", "description": "Optional domain library tag (auto-detected when omitted)" }
+        },
+        "required": ["source"]
+      }
     }
   ]
 }

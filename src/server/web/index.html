@@ -150,6 +150,9 @@
           </div>
         </div>
         <div class="topbar-right">
+          <button class="btn-topbar-ghost" id="btn-voice-toggle" title="Toggle Web Speech Voice Mode">
+            <span class="voice-icon">🔇</span><span class="hide-xs voice-label">Voice</span>
+          </button>
           <button class="btn-topbar-ghost" id="btn-topbar-studio" title="Character & Profile Studio">
             <span>🎭</span><span class="hide-xs">Studio</span>
           </button>
@@ -158,6 +161,24 @@
           </button>
         </div>
       </header>
+
+      <!-- Companion Mood & Relationship Presence Strip -->
+      <div id="companion-strip" class="companion-strip" style="display: none;">
+        <div class="comp-left">
+          <div id="comp-avatar-wrap" class="comp-avatar-wrap">💬</div>
+          <div class="comp-meta">
+            <div class="comp-title-row">
+              <strong id="comp-name">Companion</strong>
+              <span id="comp-mood-badge" class="mood-pill mood-neutral">💬 Neutral</span>
+              <span id="comp-scene-text" class="comp-scene-pill" style="display: none;"></span>
+            </div>
+            <div class="comp-tier-row">
+              <span id="comp-tier-text">Lv.1 Distant Acquaintance · 0/100</span>
+              <div class="comp-affinity-bar"><div id="comp-affinity-fill" class="comp-affinity-fill" style="width: 0%;"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <!-- Main Chat Canvas -->
       <main class="chat-workspace" id="chat-workspace">
@@ -237,6 +258,7 @@
               placeholder="Message Brain or type a slash command (/profile, /memory, /help)..."
               rows="1"
             ></textarea>
+            <button id="btn-voice-mic" class="btn-voice-mic" type="button" title="Voice Dictation" aria-label="Voice Dictation" style="display: none;">🎙️</button>
             <button id="btn-send" class="btn-send" aria-label="Send message">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="22" y1="2" x2="11" y2="13"/>
@@ -351,6 +373,10 @@
           <input type="text" id="new-task-title" class="form-input" placeholder="Task title (e.g. Run overnight codebase audit)">
           <input type="text" id="new-task-prompt" class="form-input" placeholder="Detailed instructions and constraints">
           <button id="btn-enqueue-task" class="btn btn-primary btn-compact">Enqueue Task</button>
+          <label class="inline-check-label" title="Run inside an isolated Git Worktree branch">
+            <input type="checkbox" id="new-task-worktree">
+            <span id="tasks-worktree-label">🌿 Isolate Git Worktree</span>
+          </label>
         </div>
 
         <div class="section-head-row">
@@ -382,6 +408,14 @@
         </div>
         <div class="briefings-list" id="approval-grants-list">
           <div class="loading-spinner">Loading approval grants...</div>
+        </div>
+
+        <div class="section-head-row" style="margin-top: 12px;">
+          <h4 id="tasks-worktrees-title">🌿 Active Isolated Worktrees</h4>
+          <button id="btn-refresh-worktrees" class="btn-pill btn-pill-sm" type="button">🔄 Refresh</button>
+        </div>
+        <div class="briefings-list" id="worktrees-list">
+          <div class="loading-spinner">Checking worktrees...</div>
         </div>
       </div>
     </div>
@@ -486,6 +520,37 @@
             <h4 class="subpanel-title">📝 Recent Episodes &amp; Archived Rollups</h4>
             <div id="mem-prof-episodes" class="stack-list-sm scroll-sm"></div>
           </div>
+
+          <div class="subpanel">
+            <h4 class="subpanel-title" id="mem-policy-title">⚙️ Memory Policy &amp; Proactive Presence</h4>
+            <div class="policy-grid">
+              <label class="inline-check-label"><input type="checkbox" id="mem-pol-presence"> <span>Presence (&lt;temporal&gt; + behavior gate)</span></label>
+              <label class="inline-check-label"><input type="checkbox" id="mem-pol-consolidation"> <span>Async LLM Consolidation</span></label>
+              <label class="inline-check-label"><input type="checkbox" id="mem-pol-proactive"> <span>Proactive Check-ins</span></label>
+              <div class="inline-controls">
+                <label class="inline-label">Quiet Hours</label>
+                <input type="number" id="mem-pol-quiet-start" min="0" max="23" value="23" class="select-input input-xs">
+                <span>~</span>
+                <input type="number" id="mem-pol-quiet-end" min="0" max="23" value="8" class="select-input input-xs">
+              </div>
+            </div>
+            <div class="form-row-tight" style="margin-top: 8px;">
+              <button id="btn-mem-policy-save" class="btn btn-primary btn-compact" type="button">💾 Save Policy</button>
+              <button id="btn-mem-policy-probe" class="btn-pill" type="button">🔔 Probe Impulses</button>
+              <span id="mem-pol-probe-result" class="feedback-text"></span>
+            </div>
+          </div>
+
+          <div class="subpanel">
+            <h4 class="subpanel-title" id="mem-ingest-title">📥 Quick Knowledge Ingest (URL / File / Excerpt)</h4>
+            <div class="form-row-tight">
+              <input type="text" id="mem-ingest-input" placeholder="https://..., docs/guide.md, 또는 기억할 핵심 내용..." class="select-input flex-grow">
+              <input type="text" id="mem-ingest-domain" placeholder="domain (선택)" class="select-input input-sm">
+              <button id="btn-mem-ingest-run" class="btn btn-primary btn-compact" type="button">Absorb</button>
+              <button id="btn-mem-inbox-scan" class="btn-pill" type="button" title="Scan ~/.brain/inbox directory">📂 Scan Inbox</button>
+            </div>
+            <div id="mem-ingest-feedback" class="feedback-text" style="margin-top: 4px;"></div>
+          </div>
         </div>
 
         <!-- Tab 3: Chronicle -->
@@ -578,13 +643,14 @@
         <button class="btn-close-modal" id="btn-close-profiles" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
-        <!-- AI Character Forge Bar & JSON Import -->
-        <div class="forge-banner">
+        <!-- AI Character Forge Bar & JSON/PNG Card Import -->
+        <div class="forge-banner" id="prof-forge-banner">
+          <img id="prof-avatar-preview" class="prof-avatar-preview" alt="Character Avatar" style="display: none;">
           <input type="text" id="prof-forge-concept" placeholder="✨ AI 캐릭터 한 줄 컨셉 (예: 비 오는 밤 골목 서점 주인 서연, 차분하고 따뜻한 누나 말투)" class="select-input flex-grow">
           <div class="forge-actions">
             <button id="btn-forge-character" class="btn btn-primary btn-compact">✨ AI 자동 채우기</button>
-            <label for="prof-import-file" class="btn-pill" style="cursor: pointer;" title="Brain JSON 또는 SillyTavern/RisuAI Character Card v2 JSON 가져오기">📥 카드 가져오기</label>
-            <input type="file" id="prof-import-file" accept=".json,application/json" style="display: none;">
+            <label for="prof-import-file" class="btn-pill" style="cursor: pointer;" title="Brain JSON 또는 SillyTavern/RisuAI Character Card v2 (.json / .png) 가져오기/드롭">📥 카드 가져오기 (.json/.png)</label>
+            <input type="file" id="prof-import-file" accept=".json,.png,application/json,image/png" style="display: none;">
           </div>
         </div>
 
@@ -649,6 +715,7 @@
   </div>
 
   <script src="./i18n.js"></script>
+  <script src="./companion-ui.js"></script>
   <script src="./app.js"></script>
   <script src="./modals.js"></script>
 </body>

@@ -138,6 +138,8 @@ export const redirectMiddleware: ToolMiddleware = {
         configurePolicy: 'configurePolicyAsync',
         setPolicy: 'configurePolicyAsync',
         updatePolicy: 'configurePolicyAsync',
+        ingestKnowledge: 'ingestKnowledgeAsync',
+        ingest: 'ingestKnowledgeAsync',
         recallDomainGuidance: 'recallDomainGuidanceAsync',
         recallDomain: 'recallDomainGuidanceAsync',
         searchHistory: 'searchHistoryAsync',

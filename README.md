@@ -280,8 +280,7 @@ brain/
 │   └── server/             # HTTP REST API, Webhooks, SSE streaming & Web Cockpit SPA
 │       ├── agent-backend/  # Multi-tenant Auth, Async Job Queue, Telemetry & WebSocket Gateway
 │       └── web/            # Dark-glassmorphic Single Page Application (Character Studio, HITL Modal, Tasks)
-├── tests/                  # Dedicated Hermetic Verification Suites (48 test suites incl. invariants)
-├── types/                  # Root Global TypeScript Type Definitions (.d.ts)
+├── tests/                  # Dedicated Hermetic Verification Suites (incl. architectural invariants)
 ├── Dockerfile              # Multi-stage lightweight container build
 ├── docker-compose.yml      # Multi-service composition (Web + Gateway)
 ├── install.sh              # One-line cross-platform Linux/macOS/WSL installer
@@ -314,16 +313,19 @@ brain/
 | | `/env` | `[list \| set \| unset \| init \| path \| wizard]` | Manage `.env` environment variables and run onboarding wizard |
 | | `/config` | `[list \| get \| set \| key \| endpoint]` | Inspect or update runtime and `.env` settings |
 | **Tasks & 24/7 Secretary** | `/tasks` | `[list \| clear]` | Inspect or clear 24/7 autonomous secretary queue |
-| | `/task` | `<title> \| <prompt>` | Enqueue a new background autonomous task |
+| | `/task` | `<title> \| <prompt> [--wt]` | Enqueue a background task (optional isolated git worktree) |
+| | `/worktree` | `[list \| diff \| merge \| prune]` | Inspect diffs, merge, or clean isolated task worktrees (alias `/wt`) |
+| | `/council` | `[--profiles=a,b] [--rounds=n] [--wt] <topic>` | Multi-profile collaboration handoff (`architect→developer→reviewer`) or roundtable |
 | | `/briefing` | `[limit]` | Review the latest executive task briefing ledger |
 | | `/cron` | `[list \| pause \| resume \| delete]` | Manage recurring scheduled background jobs |
 | | `/goal` | `<objective>` (alias `/project`) | Decompose a high-level goal into actionable milestones |
 | | `/approve` | `[once \| session \| always \| mode <manual\|auto\|turbo> \| list \| revoke \| clear]` | Authorize Tier 4 operations, manage grants & switch HITL policy mode |
 | | `/reject` | `[reason]` | Reject a high-risk operation and resume loop |
 | | `/yolo` | `[on \| off]` (alias `/turbo`) | Toggle Turbo auto-approval mode (Hardline Blocklist always enforced) |
-| **Memory & Knowledge** | `/memory` | `[list]` (alias `/memories`) | Inspect persistent long-term memories |
+| **Memory & Knowledge** | `/memory` | `[atoms \| policy \| probe \| snapshot]` (alias `/memories`) | Inspect LTM, structured `MemoryAtoms`, `memoryPolicy`, proactive check-ins & backups |
 | | `/remember` | `<text>` | Store permanent project constraint or user preference |
 | | `/forget` | `<id>` | Delete a stored memory record |
+| | `/ingest` | `[status \| scan \| <file\|url>]` | Absorb files, URLs, or `~/.brain/inbox/` into `MemoryAtoms` & `DomainLibrary` |
 | | `/chronicle` | `[limit]` | Audit agent thought and decision journal |
 | **Skills & Extensions** | `/skills` | — | Inspect loaded atomic tools and workflow skills |
 | | `/mcp` | `[list \| add <name> <url\|cmd> \| remove \| reload]` | Connect external MCP servers (`stdio` / `HTTP`) into `kernelToolRegistry` |
@@ -340,21 +342,15 @@ brain/
 Brain includes a built-in dark-glassmorphic Web Dashboard served at `http://localhost:3199`:
 
 - **Real-Time Streaming & Queued Dispatch**: Live token-by-token response rendering via SSE with client-side message queueing to prevent overlapping turns.
-- **Character & Profile Studio (`➕`)**: Create work modes or rich character personas with **1-line AI Character Forge**, full persona editor (greeting, scenario, examples, tone, temperature, memory turns), and **Character Card v2 (SillyTavern/RisuAI) JSON Import/Export**.
-- **Interactive 4-Choice HITL Approval**: When a Tier 4 high-risk tool call is requested, the session freezes and prompts with **Reject / Allow Once / Allow Session / Always Allow**, plus a `Manual / Auto / Turbo` policy selector.
+- **Character & Profile Studio (`➕`)**: Create work modes or rich character personas with **1-line AI Character Forge**, full persona editor, **Character Card v2/v3 (`.json` & `.png` drag-and-drop) Import/Export**, avatar rendering, **Companion Mood/Affinity Strip**, and **Web Speech Voice Mode (TTS/STT)**.
 - **REST API Endpoints**:
   - `GET /v1/health`: System health, active model, and registered profiles.
-  - `GET /v1/models`: List registered models and fallback chains.
-  - `POST /v1/models`: Dynamically register a new custom model.
-  - `DELETE /v1/models/:id`: Remove a registered model.
-  - `POST /v1/models/active`: Change the active runtime model.
-  - `GET /v1/config`: Retrieve masked configuration.
-  - `POST /v1/config/key`: Register a new provider API key.
-  - `GET /v1/env`: Retrieve `.env` file path, masked variables by category, and `needsOnboarding` status.
-  - `POST /v1/env`: Save single or batch `.env` variables with instant runtime & model hot-reload.
-  - `DELETE /v1/env/:key`: Remove an environment variable from `.env` and runtime.
-  - `GET /v1/profiles`, `POST /v1/profiles`, `GET /v1/profiles/:id`, `DELETE /v1/profiles/:id`: Full custom profile & persona CRUD.
-  - `POST /v1/profiles/generate` & `POST /v1/profiles/import`: AI Character Forge & Character Card v2 JSON import.
+  - `GET /v1/models`, `POST /v1/models`, `DELETE /v1/models/:id`, `POST /v1/models/active`: Runtime model registry & hot-swap.
+  - `GET /v1/config`, `POST /v1/config/key`, `GET/POST /v1/env`, `DELETE /v1/env/:key`: Live `.env` and provider configuration.
+  - `GET/POST /v1/profiles`, `GET/DELETE /v1/profiles/:id`, `GET /v1/profiles/:id/avatar`: Profile CRUD and PNG avatar serving.
+  - `POST /v1/profiles/generate` & `POST /v1/profiles/import`: AI Character Forge & Character Card v2/v3 JSON/PNG import.
+  - `GET/POST/DELETE /v1/memory*`: LTM, Chronicle, Profile Memory, Structured `MemoryAtoms`, Snapshots, `memoryPolicy`, Knowledge `/v1/memory/ingest`, `/v1/memory/inbox/scan`, and `/v1/memory/impulses/probe`.
+  - `GET/POST/DELETE /v1/worktrees*` & `POST /v1/council/run`: Isolated Git Worktree diff/merge/cleanup and multi-profile collaboration.
   - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL grants & approval mode management.
   - `GET /v1/skills`: Inspect the 10-tool skillbook catalog and parameter schemas.
   - `POST /v1/sessions/:id/chat`: Execute turn or slash command programmatically.

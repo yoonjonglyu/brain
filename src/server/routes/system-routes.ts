@@ -233,13 +233,30 @@ export async function handleSystemRoutes(
     return true;
   }
 
-  // POST /v1/profiles/import (Import Brain native JSON or SillyTavern/RisuAI Character Card v2 JSON)
+  // POST /v1/profiles/import (Import Brain native JSON, Character Card v2 JSON, or PNG character card)
   if (pathname === '/v1/profiles/import' && method === 'POST') {
-    const body = await parseJsonBody(req);
+    const body = await parseJsonBody(req, 12 * 1024 * 1024);
     try {
-      const { normalizeImportedCharacterCard } = await import('../../modules/character/character-forge.js');
-      const rawCard = body.card && typeof body.card === 'object' ? body.card : body;
+      const {
+        normalizeImportedCharacterCard,
+        extractCharaJsonFromPng,
+        saveProfileAvatar,
+      } = await import('../../modules/character/character-forge.js');
+
+      let rawCard: Record<string, any>;
+      let avatarPngBuffer: Buffer | null = null;
+      if (typeof body.pngBase64 === 'string' && body.pngBase64.trim()) {
+        const cleanB64 = body.pngBase64.replace(/^data:image\/png;base64,/i, '').trim();
+        avatarPngBuffer = Buffer.from(cleanB64, 'base64');
+        rawCard = extractCharaJsonFromPng(avatarPngBuffer);
+      } else {
+        rawCard = body.card && typeof body.card === 'object' ? body.card : body;
+      }
+
       const input = normalizeImportedCharacterCard(rawCard, body.profileId);
+      if (avatarPngBuffer) {
+        input.avatar = saveProfileAvatar(input.profileId, avatarPngBuffer);
+      }
       const resSave = orchestrator.saveProfile(input);
       sendJson(res, resSave.created ? 201 : 200, {
         success: true,
@@ -251,6 +268,26 @@ export async function handleSystemRoutes(
     } catch (err: any) {
       sendJson(res, 400, { error: err.message });
     }
+    return true;
+  }
+
+  // GET /v1/profiles/:id/avatar (Serve saved PNG character avatar)
+  const avatarGetMatch = pathname.match(/^\/v1\/profiles\/([^/]+)\/avatar$/);
+  if (avatarGetMatch && method === 'GET') {
+    const targetId = decodeURIComponent(avatarGetMatch[1]);
+    const { getProfileAvatarPath } = await import('../../modules/character/character-forge.js');
+    const avatarPath = getProfileAvatarPath(targetId);
+    if (!avatarPath) {
+      sendJson(res, 404, { error: `Avatar not found for profile '${targetId}'` });
+      return true;
+    }
+    const fsMod = await import('fs');
+    const pngData = fsMod.readFileSync(avatarPath);
+    res.writeHead(200, {
+      'Content-Type': 'image/png',
+      'Cache-Control': 'public, max-age=300',
+    });
+    res.end(pngData);
     return true;
   }
 

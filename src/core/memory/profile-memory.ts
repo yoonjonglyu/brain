@@ -8,11 +8,20 @@ import Database from 'better-sqlite3';
 import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite.js';
 import logger from '../../infra/log/index.js';
 import config from '../../infra/config/index.js';
-import PATHS from '../../infra/paths.js';
+import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
 import { runWithAbortTimeout } from '../../infra/async-utils.js';
 import { escapeXml } from '../../protocol/parser.js';
 import { calculateRelationshipTier } from '../profile/profile-utils.js';
+import {
+  bufferToFloat32,
+  computeRrfScore,
+  cosineSimilarity,
+  embedTextAsync,
+  float32ToBuffer,
+  isEmbeddingConfigured,
+  toFloat32Array,
+} from './vector-index.js';
 import modelManager from '../../models/index.js';
 
 export type MemoryAtomKind = 'fact' | 'preference' | 'commitment' | 'episode' | 'emotion' | 'person';
@@ -145,6 +154,16 @@ export class ProfileMemoryManager {
       CREATE INDEX IF NOT EXISTS idx_atoms_scope_status ON memory_atoms(scope_id, status);
       CREATE INDEX IF NOT EXISTS idx_atoms_slot_active ON memory_atoms(scope_id, slot_key, status);
       CREATE INDEX IF NOT EXISTS idx_atoms_due ON memory_atoms(due_at);
+
+      CREATE TABLE IF NOT EXISTS memory_atom_vectors (
+        atom_id TEXT PRIMARY KEY,
+        scope_id TEXT NOT NULL,
+        model TEXT NOT NULL,
+        dims INTEGER NOT NULL,
+        vector BLOB NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_atom_vectors_scope ON memory_atom_vectors(scope_id);
     `);
     try {
       this._db.exec(`
@@ -477,6 +496,12 @@ export class ProfileMemoryManager {
           } catch (_) {}
           this._syncAtomFts(created);
         }
+        try {
+          db.prepare('DELETE FROM memory_atom_vectors WHERE atom_id = ?').run(existingRow.id);
+        } catch (_) {}
+        if (isEmbeddingConfigured() && !isTestEnvironment()) {
+          void this.indexAtomEmbeddingAsync(created.id, `${created.slotKey || ''} ${created.content}`).catch(() => {});
+        }
         return created;
       }
     }
@@ -505,6 +530,9 @@ export class ProfileMemoryManager {
 
     const created = this._rowToAtom(db.prepare('SELECT * FROM memory_atoms WHERE id = ?').get(newId));
     this._syncAtomFts(created);
+    if (status === 'active' && isEmbeddingConfigured() && !isTestEnvironment()) {
+      void this.indexAtomEmbeddingAsync(created.id, `${created.slotKey || ''} ${created.content}`).catch(() => {});
+    }
     return created;
   }
 
@@ -532,6 +560,9 @@ export class ProfileMemoryManager {
         db.prepare('DELETE FROM memory_atoms_fts WHERE atom_id = ?').run(atomId);
       } catch (_) {}
     }
+    try {
+      db.prepare('DELETE FROM memory_atom_vectors WHERE atom_id = ?').run(atomId);
+    } catch (_) {}
     return res.changes > 0;
   }
 
@@ -682,6 +713,167 @@ export class ProfileMemoryManager {
   }
 
   /**
+   * Store a dense float32 vector embedding for a MemoryAtom inside SQLite BLOB storage.
+   */
+  setAtomVector(atomId: string, scopeId: string, vector: Float32Array | number[], model: string = 'custom'): void {
+    const f32 = toFloat32Array(vector);
+    if (!atomId || f32.length === 0) return;
+    const db = this._getDb();
+    const buf = float32ToBuffer(f32);
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO memory_atom_vectors (atom_id, scope_id, model, dims, vector, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(atom_id) DO UPDATE SET
+        scope_id = excluded.scope_id,
+        model = excluded.model,
+        dims = excluded.dims,
+        vector = excluded.vector,
+        updated_at = excluded.updated_at
+    `).run(atomId, (scopeId || 'developer').trim(), model, f32.length, buf, now);
+  }
+
+  /**
+   * Asynchronously embed a MemoryAtom using configured provider or custom embedder and index its vector.
+   */
+  async indexAtomEmbeddingAsync(atomId: string, text?: string): Promise<boolean> {
+    if (!atomId) return false;
+    const db = this._getDb();
+    const row = db.prepare('SELECT id, scope_id, slot_key, content FROM memory_atoms WHERE id = ?').get(atomId) as any | undefined;
+    if (!row) return false;
+    const payload = (text || `${row.slot_key || ''} ${row.content || ''}`).trim();
+    if (!payload) return false;
+    const embedded = await embedTextAsync(payload);
+    if (!embedded) return false;
+    this.setAtomVector(row.id, row.scope_id, embedded.vector, embedded.model);
+    return true;
+  }
+
+  /**
+   * Semantic + Lexical Reciprocal Rank Fusion (RRF) search over structured MemoryAtoms.
+   * Gracefully falls back to lexical FTS5/CJK `queryAtoms()` when no vectors or embedder are present.
+   */
+  async queryAtomsSemanticAsync(
+    scopeIdOrScopes: string | string[],
+    query: string = '',
+    options: {
+      kinds?: MemoryAtomKind[];
+      status?: MemoryAtomStatus | 'all';
+      limit?: number;
+      touchRecall?: boolean;
+      queryVector?: Float32Array | number[];
+    } = {}
+  ): Promise<MemoryAtom[]> {
+    const cleanQuery = (query || '').trim();
+    const limit = Math.max(1, Math.min(100, options.limit ?? 10));
+    if (!cleanQuery && !options.queryVector) {
+      return this.queryAtoms(scopeIdOrScopes, '', options);
+    }
+
+    const scopes = Array.from(new Set(
+      (Array.isArray(scopeIdOrScopes) ? scopeIdOrScopes : [scopeIdOrScopes])
+        .map((s) => (s || '').trim())
+        .filter(Boolean)
+    ));
+    if (scopes.length === 0) return [];
+
+    const db = this._getDb();
+    const lexicalHits = cleanQuery
+      ? this.queryAtoms(scopes, cleanQuery, { ...options, limit: 40, touchRecall: false })
+      : [];
+
+    const scopePlaceholders = scopes.map(() => '?').join(',');
+    const vecRows = db.prepare(
+      `SELECT v.atom_id, v.vector FROM memory_atom_vectors v WHERE v.scope_id IN (${scopePlaceholders})`
+    ).all(...scopes) as Array<{ atom_id: string; vector: Buffer }>;
+
+    if (vecRows.length === 0) {
+      return lexicalHits.slice(0, limit);
+    }
+
+    let qVec: Float32Array | null = options.queryVector ? toFloat32Array(options.queryVector) : null;
+    if (!qVec && cleanQuery) {
+      const embedded = await embedTextAsync(cleanQuery);
+      if (embedded) qVec = embedded.vector;
+    }
+
+    if (!qVec || qVec.length === 0) {
+      return this.queryAtoms(scopes, cleanQuery, options);
+    }
+
+    // Score vector matches for atoms matching status & kind filters
+    const statusFilter = options.status || 'active';
+    const candidateParams: any[] = [...scopes];
+    let candidateSql = `SELECT * FROM memory_atoms WHERE scope_id IN (${scopePlaceholders})`;
+    if (statusFilter !== 'all') {
+      candidateSql += ' AND status = ?';
+      candidateParams.push(statusFilter);
+    }
+    if (Array.isArray(options.kinds) && options.kinds.length > 0) {
+      const kp = options.kinds.map(() => '?').join(',');
+      candidateSql += ` AND kind IN (${kp})`;
+      candidateParams.push(...options.kinds);
+    }
+    const candidateRows = db.prepare(candidateSql).all(...candidateParams) as any[];
+    const candidateMap = new Map<string, MemoryAtom>();
+    for (const r of candidateRows) {
+      candidateMap.set(r.id, this._rowToAtom(r));
+    }
+
+    const vectorScored: Array<{ atom: MemoryAtom; sim: number }> = [];
+    for (const vr of vecRows) {
+      const atom = candidateMap.get(vr.atom_id);
+      if (!atom) continue;
+      const vec = bufferToFloat32(vr.vector);
+      const sim = cosineSimilarity(qVec, vec);
+      if (sim >= 0.25) {
+        vectorScored.push({ atom, sim });
+      }
+    }
+    vectorScored.sort((a, b) => b.sim - a.sim);
+
+    const lexRankMap = new Map<string, number>();
+    lexicalHits.forEach((a, idx) => lexRankMap.set(a.id, idx + 1));
+
+    const vecRankMap = new Map<string, number>();
+    vectorScored.forEach((v, idx) => vecRankMap.set(v.atom.id, idx + 1));
+
+    const unionIds = new Set<string>([...lexRankMap.keys(), ...vecRankMap.keys()]);
+    const nowMs = Date.now();
+    const fused: Array<{ atom: MemoryAtom; score: number }> = [];
+
+    for (const id of unionIds) {
+      const atom = candidateMap.get(id) || lexicalHits.find((h) => h.id === id);
+      if (!atom) continue;
+      const rrf = computeRrfScore([lexRankMap.get(id) || 0, vecRankMap.get(id) || 0], 60);
+      const impBoost = (atom.importance / 5) * 0.008;
+      const ageDays = Math.max(0, (nowMs - (Date.parse(atom.updatedAt) || nowMs)) / 86400000);
+      const recencyBoost = Math.exp(-0.08 * ageDays) * 0.005;
+      fused.push({ atom, score: rrf + impBoost + recencyBoost });
+    }
+
+    fused.sort((a, b) => (b.score - a.score) || b.atom.updatedAt.localeCompare(a.atom.updatedAt));
+    const selected = fused.slice(0, limit).map((f) => f.atom);
+
+    if (options.touchRecall !== false && selected.length > 0) {
+      const recallTs = new Date().toISOString();
+      const stmt = db.prepare('UPDATE memory_atoms SET recall_count = recall_count + 1, last_recalled_at = ? WHERE id = ?');
+      const tx = db.transaction((items: MemoryAtom[]) => {
+        for (const item of items) {
+          stmt.run(recallTs, item.id);
+          item.recallCount += 1;
+          item.lastRecalledAt = recallTs;
+        }
+      });
+      try {
+        tx(selected);
+      } catch (_) {}
+    }
+
+    return selected;
+  }
+
+  /**
    * Export self-state snapshot (ProfileMemoryRecord + all scope MemoryAtoms) for GrokBot-style portable backup
    */
   exportSnapshot(profileId: string): ProfileSnapshot {
@@ -713,6 +905,9 @@ export class ProfileMemoryManager {
     if (!options.merge) {
       const existing = db.prepare('SELECT id FROM memory_atoms WHERE scope_id = ?').all(targetId) as Array<{ id: string }>;
       db.prepare('DELETE FROM memory_atoms WHERE scope_id = ?').run(targetId);
+      try {
+        db.prepare('DELETE FROM memory_atom_vectors WHERE scope_id = ?').run(targetId);
+      } catch (_) {}
       if (this._ftsEnabled && existing.length > 0) {
         const delFts = db.prepare('DELETE FROM memory_atoms_fts WHERE atom_id = ?');
         for (const r of existing) {

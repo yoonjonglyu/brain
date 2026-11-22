@@ -9,7 +9,9 @@ import { keyHandler, modelHandler, pipelineHandler, specializeHandler } from './
 import { profileHandler, statusHandler, planHandler, sceneHandler, personaHandler, rewindHandler, sessionHandler } from './session.js';
 import { approveHandler, yoloHandler } from './approval.js';
 import { tasksHandler, taskHandler, worktreeHandler, briefingHandler, cronHandler, goalHandler } from './task.js';
+import { councilHandler } from './council.js';
 import { memoryHandler, rememberHandler, forgetHandler, chronicleHandler } from './memory.js';
+import { ingestHandler } from './ingest.js';
 import { skillsHandler } from './skill.js';
 import { logsHandler, harness2Handler, gateHandler } from './gateway.js';
 import { sandboxHandler } from './sandbox.js';
@@ -45,6 +47,7 @@ const builtInCommands = [
   tasksHandler,
   taskHandler,
   worktreeHandler,
+  councilHandler,
   briefingHandler,
   cronHandler,
   goalHandler,
@@ -52,6 +55,7 @@ const builtInCommands = [
   rememberHandler,
   forgetHandler,
   chronicleHandler,
+  ingestHandler,
   skillsHandler,
   logsHandler,
   harness2Handler,
@@ -73,7 +77,9 @@ export * from './system.js';
 export * from './model.js';
 export * from './session.js';
 export * from './task.js';
+export * from './council.js';
 export * from './memory.js';
+export * from './ingest.js';
 export * from './skill.js';
 export * from './gateway.js';
 export * from './sandbox.js';

@@ -28,6 +28,7 @@ export interface CreateProfileInput {
   scenario?: string;
   examples?: string[];
   softLanding?: string;
+  avatar?: string;
   tone?: string;
   language?: string;
   thinkingStyle?: string;
@@ -249,6 +250,11 @@ export class ProfileOrchestrator {
               ...(input.softLanding && input.softLanding.trim()
                 ? { softLanding: input.softLanding.trim() }
                 : {}),
+              ...(input.avatar && input.avatar.trim()
+                ? { avatar: input.avatar.trim() }
+                : baseProfile?.character?.avatar
+                  ? { avatar: baseProfile.character.avatar }
+                  : {}),
             },
           }
         : {}),
@@ -310,6 +316,7 @@ export class ProfileOrchestrator {
       scenario: overrides.scenario ?? src.character?.scenario,
       examples: overrides.examples ?? src.character?.examples,
       softLanding: overrides.softLanding ?? src.character?.softLanding,
+      avatar: overrides.avatar ?? src.character?.avatar,
       tone: overrides.tone ?? src.traits?.tone,
       language: overrides.language ?? src.traits?.language,
       thinkingStyle: overrides.thinkingStyle ?? src.traits?.thinkingStyle,

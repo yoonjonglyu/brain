@@ -96,6 +96,7 @@ export function createBuiltInToolModules(): ToolModule[] {
     argAliases: {
       entry: ['text', 'content', 'value', 'memory'],
       content: ['entry', 'text', 'value', 'memory'],
+      source: ['url', 'filePath', 'path', 'text'],
       atomId: ['id', 'targetId'],
       slotKey: ['slot', 'key'],
       dueAt: ['due', 'deadline', 'scheduledAt'],

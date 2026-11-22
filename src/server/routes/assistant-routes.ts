@@ -13,8 +13,35 @@ export async function handleAssistantRoutes(
   method: string,
   parsedUrl: url.UrlWithParsedQuery
 ): Promise<boolean> {
-  if (!pathname.startsWith('/v1/assistant/') && !pathname.startsWith('/v1/worktrees')) {
+  if (
+    !pathname.startsWith('/v1/assistant/') &&
+    !pathname.startsWith('/v1/worktrees') &&
+    !pathname.startsWith('/v1/council')
+  ) {
     return false;
+  }
+
+  // ── Multi-Profile Collaboration Roundtable (/v1/council/run) ────────────────
+  if (pathname === '/v1/council/run' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const topic = typeof body.topic === 'string' ? body.topic.trim() : '';
+    if (!topic) {
+      sendJson(res, 400, { error: 'topic is required' });
+      return true;
+    }
+    try {
+      const { default: councilOrchestrator } = await import('../../modules/council/index.js');
+      const result = await councilOrchestrator.run(topic, {
+        mode: body.mode,
+        profiles: Array.isArray(body.profiles) ? body.profiles : undefined,
+        rounds: typeof body.rounds === 'number' ? body.rounds : undefined,
+        isolateWorktree: body.isolateWorktree === true || body.worktree === true,
+      });
+      sendJson(res, 200, { success: true, result });
+    } catch (err: any) {
+      sendJson(res, 400, { error: err?.message || 'Council execution failed' });
+    }
+    return true;
   }
 
   // ── Isolated Git Worktree Orchestration Routes (/v1/worktrees*) ─────────────
