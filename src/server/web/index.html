@@ -117,6 +117,13 @@
               <span id="session-tokens-label">0 tokens</span>
             </span>
           </div>
+          <div class="telemetry-row telemetry-row-clickable" id="update-telemetry-row" title="Check Brain Version & System Updates">
+            <span class="telemetry-left">
+              <span>🔄</span>
+              <span id="app-version-label">v2.0.4</span>
+            </span>
+            <span id="update-status-pill" class="telemetry-tag">...</span>
+          </div>
         </div>
 
         <div class="sidebar-footer-actions">
@@ -205,6 +212,17 @@
                 <span id="onboarding-warn-desc">To enable autonomous agent reasoning, please register your Gemini, OpenAI, or OpenRouter API key in .env settings.</span>
               </div>
               <button id="btn-onboarding-start" class="btn btn-primary btn-compact">🔑 Configure .env Now</button>
+            </div>
+
+            <!-- System Update Notification Banner -->
+            <div id="update-banner" class="update-banner" style="display: none;">
+              <div class="update-banner-text">
+                <strong id="update-banner-text">⬆️ Update available</strong>
+              </div>
+              <div class="inline-controls">
+                <button id="btn-update-banner-open" class="btn btn-primary btn-compact" type="button">⬆️ Review &amp; Update</button>
+                <button id="btn-update-banner-dismiss" class="btn-icon" type="button" aria-label="Dismiss">&times;</button>
+              </div>
             </div>
 
             <!-- Structured Quick Prompt Cards -->
@@ -600,6 +618,36 @@
         <button class="btn-close-modal" id="btn-close-env" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
+        <div id="system-update-panel" class="subpanel update-panel">
+          <div class="section-head-row" style="margin-bottom: 8px;">
+            <h4 class="subpanel-title" id="upd-panel-title" style="margin-bottom: 0;">🔄 Runtime Self-Update &amp; ~/.brain Sync</h4>
+            <div class="inline-controls">
+              <span id="upd-current-version" class="badge-v2">v2.0.4</span>
+              <span id="upd-install-mode" class="badge-v2">git</span>
+              <span id="upd-latest-status" class="badge-v2">...</span>
+            </div>
+          </div>
+          <div class="update-controls-row">
+            <div class="inline-controls" style="flex-wrap: wrap;">
+              <label class="inline-check-label">
+                <input type="checkbox" id="upd-opt-sync" checked>
+                <span id="upd-opt-sync-label">Merge ~/.brain defaults (preserve custom)</span>
+              </label>
+              <label class="inline-check-label" id="upd-opt-stash-wrap" style="display: none;">
+                <input type="checkbox" id="upd-opt-stash">
+                <span id="upd-opt-stash-label">Auto-stash local git edits</span>
+              </label>
+            </div>
+            <div class="inline-controls">
+              <button id="btn-upd-check" class="btn-pill" type="button">🔍 Check</button>
+              <button id="btn-upd-sync" class="btn-pill" type="button">🗂️ Sync ~/.brain</button>
+              <button id="btn-upd-apply" class="btn btn-primary btn-compact" type="button">⬆️ Update Now</button>
+            </div>
+          </div>
+          <div id="upd-feedback" class="feedback-text" style="margin-top: 6px;"></div>
+          <pre id="upd-log" class="update-log-box" style="display: none;"></pre>
+        </div>
+
         <div class="env-meta-bar">
           <div class="truncate">
             <span class="env-meta-label" id="env-lbl-path">📂 Active .env Path:</span>

@@ -5,6 +5,7 @@ import { workspaceCommand } from './workspace.js';
 import { compactCommand } from './compact.js';
 import { setupHandler, envHandler, configHandler, clearHandler, helpHandler, initHandler } from './system.js';
 import { doctorHandler } from './doctor.js';
+import { updateHandler } from './update.js';
 import { keyHandler, modelHandler, pipelineHandler, specializeHandler } from './model.js';
 import { profileHandler, statusHandler, planHandler, sceneHandler, personaHandler, rewindHandler, sessionHandler } from './session.js';
 import { approveHandler, yoloHandler } from './approval.js';
@@ -27,6 +28,7 @@ const builtInCommands = [
   initHandler,
   envHandler,
   doctorHandler,
+  updateHandler,
   configHandler,
   sandboxHandler,
   clearHandler,
@@ -74,6 +76,7 @@ export * from './registry.js';
 export * from './workspace.js';
 export * from './compact.js';
 export * from './system.js';
+export * from './update.js';
 export * from './model.js';
 export * from './session.js';
 export * from './task.js';

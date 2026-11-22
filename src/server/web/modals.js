@@ -963,6 +963,9 @@ async function openEnvModal() {
   if (!envModal) return;
   envModal.style.display = 'flex';
   if (envSaveFeedback) envSaveFeedback.textContent = '';
+  if (window.BrainUpdateUI && window.BrainUpdateUI.loadUpdateStatus) {
+    window.BrainUpdateUI.loadUpdateStatus(false);
+  }
   await loadEnvData();
 }
 
@@ -1151,6 +1154,195 @@ if (btnInitEnvTemplate) {
     }
   });
 }
+
+// 4-b. Runtime Self-Update & ~/.brain Sync UI
+(() => {
+  const telemetryRow = document.getElementById('update-telemetry-row');
+  const appVersionEl = document.getElementById('app-version-label');
+  const sidebarPill = document.getElementById('update-status-pill');
+  const updateBanner = document.getElementById('update-banner');
+  const updateBannerText = document.getElementById('update-banner-text');
+  const btnBannerOpen = document.getElementById('btn-update-banner-open');
+  const btnBannerDismiss = document.getElementById('btn-update-banner-dismiss');
+
+  const updCurrentVer = document.getElementById('upd-current-version');
+  const updInstallMode = document.getElementById('upd-install-mode');
+  const updLatestStatus = document.getElementById('upd-latest-status');
+  const updOptSync = document.getElementById('upd-opt-sync');
+  const updOptStashWrap = document.getElementById('upd-opt-stash-wrap');
+  const updOptStash = document.getElementById('upd-opt-stash');
+  const btnUpdCheck = document.getElementById('btn-upd-check');
+  const btnUpdSync = document.getElementById('btn-upd-sync');
+  const btnUpdApply = document.getElementById('btn-upd-apply');
+  const updFeedback = document.getElementById('upd-feedback');
+  const updLog = document.getElementById('upd-log');
+
+  let lastUpdateData = null;
+  let bannerDismissed = false;
+
+  function renderStatus(data) {
+    if (!data) return;
+    lastUpdateData = data;
+    const curVer = data.currentVersion || '2.0.4';
+    const latestLabel = data.latestVersion
+      ? `v${data.latestVersion}`
+      : (data.remoteCommit || curVer);
+
+    if (appVersionEl) appVersionEl.textContent = `v${curVer}`;
+    if (updCurrentVer) updCurrentVer.textContent = `v${curVer}`;
+    if (updInstallMode) updInstallMode.textContent = data.installMode || 'unknown';
+    if (updOptStashWrap) {
+      updOptStashWrap.style.display = data.installMode === 'git' ? 'inline-flex' : 'none';
+    }
+
+    if (sidebarPill) {
+      sidebarPill.classList.remove('update-pill-available', 'update-pill-ok');
+      if (data.updateAvailable) {
+        sidebarPill.textContent = t('updAvailablePill', { latest: latestLabel });
+        sidebarPill.classList.add('update-pill-available');
+      } else {
+        sidebarPill.textContent = t('updUpToDate');
+        sidebarPill.classList.add('update-pill-ok');
+      }
+    }
+
+    if (updLatestStatus) {
+      updLatestStatus.classList.remove('update-pill-available', 'update-pill-ok');
+      if (data.updateAvailable) {
+        updLatestStatus.textContent = t('updLatestLabel', { ver: latestLabel });
+        updLatestStatus.classList.add('update-pill-available');
+      } else {
+        updLatestStatus.textContent = t('updUpToDate');
+        updLatestStatus.classList.add('update-pill-ok');
+      }
+    }
+
+    if (updateBanner && updateBannerText) {
+      if (data.updateAvailable && !bannerDismissed) {
+        updateBannerText.textContent = t('updBannerText', { current: curVer, latest: latestLabel });
+        updateBanner.style.display = 'flex';
+      } else {
+        updateBanner.style.display = 'none';
+      }
+    }
+
+    if (updFeedback && data.dirtyWorkingTree && data.updateAvailable) {
+      updFeedback.textContent = t('updDirtyHint');
+    } else if (updFeedback && data.error) {
+      updFeedback.textContent = `⚠️ ${data.error}`;
+    }
+  }
+
+  async function loadUpdateStatus(force = false) {
+    try {
+      if (force && updFeedback) updFeedback.textContent = t('updChecking');
+      const res = await fetch(force ? '/v1/system/update/check' : '/v1/system/update', {
+        method: force ? 'POST' : 'GET',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (updFeedback && force && !data.error) updFeedback.textContent = '';
+      renderStatus(data);
+    } catch (_) {}
+  }
+
+  async function syncHomeConfig() {
+    if (updFeedback) updFeedback.textContent = t('updSyncing');
+    if (updLog) updLog.style.display = 'none';
+    try {
+      const res = await fetch('/v1/system/update/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ createBackup: true }),
+      });
+      const data = await res.json();
+      if (data.success && data.sync) {
+        if (updFeedback) updFeedback.textContent = `✅ ${data.sync.summary}`;
+        if (updLog) {
+          const lines = [
+            `User Home: ${data.sync.userHome}`,
+            `Models +${data.sync.modelsAdded.length}, Endpoints +${data.sync.endpointsAdded.length}, Policy +${data.sync.policyFieldsAdded.length}`,
+            `Profiles +${data.sync.profilesAdded.length}, Updated ${data.sync.profilesUpdated.length}, Custom preserved ${data.sync.profilesSkippedCustom.length}`,
+          ];
+          updLog.textContent = lines.join('\n');
+          updLog.style.display = 'block';
+        }
+        appendSystemMessage(`🗂️ ${data.sync.summary}`);
+      } else if (updFeedback) {
+        updFeedback.textContent = `❌ ${data.error || 'Sync failed'}`;
+      }
+    } catch (err) {
+      if (updFeedback) updFeedback.textContent = `❌ ${err.message}`;
+    }
+  }
+
+  async function applySystemUpdate() {
+    const mode = lastUpdateData?.installMode || 'unknown';
+    if (!confirm(t('updConfirmApply', { mode }))) return;
+    if (btnUpdApply) btnUpdApply.disabled = true;
+    if (updFeedback) updFeedback.textContent = t('updApplying');
+    if (updLog) updLog.style.display = 'none';
+    try {
+      const res = await fetch('/v1/system/update/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          syncHome: Boolean(updOptSync?.checked ?? true),
+          stash: Boolean(updOptStash?.checked),
+        }),
+      });
+      const data = await res.json();
+      if (updLog && Array.isArray(data.steps) && data.steps.length > 0) {
+        const lines = data.steps.map((s) => `${s.status === 'ok' ? '✅' : s.status === 'skipped' ? '⏭️' : '❌'} ${s.step}${s.detail ? ` — ${s.detail}` : ''}`);
+        if (data.homeSync?.summary) lines.push(`🏠 ${data.homeSync.summary}`);
+        updLog.textContent = lines.join('\n');
+        updLog.style.display = 'block';
+      }
+      if (data.success) {
+        const newVer = data.newVersion || lastUpdateData?.latestVersion || 'latest';
+        if (updFeedback) updFeedback.textContent = t('updRestartHint', { ver: newVer });
+        appendSystemMessage(t('updRestartHint', { ver: newVer }));
+        bannerDismissed = true;
+        renderStatus({ ...lastUpdateData, currentVersion: newVer, latestVersion: newVer, updateAvailable: false });
+      } else if (updFeedback) {
+        updFeedback.textContent = `❌ ${data.error || 'Update failed'}`;
+      }
+    } catch (err) {
+      if (updFeedback) updFeedback.textContent = `❌ ${err.message}`;
+    } finally {
+      if (btnUpdApply) btnUpdApply.disabled = false;
+    }
+  }
+
+  if (telemetryRow) {
+    telemetryRow.addEventListener('click', async () => {
+      await openEnvModal();
+      loadUpdateStatus(true);
+    });
+  }
+  if (btnBannerOpen) {
+    btnBannerOpen.addEventListener('click', async () => {
+      await openEnvModal();
+    });
+  }
+  if (btnBannerDismiss) {
+    btnBannerDismiss.addEventListener('click', () => {
+      bannerDismissed = true;
+      if (updateBanner) updateBanner.style.display = 'none';
+    });
+  }
+  if (btnUpdCheck) btnUpdCheck.addEventListener('click', () => loadUpdateStatus(true));
+  if (btnUpdSync) btnUpdSync.addEventListener('click', syncHomeConfig);
+  if (btnUpdApply) btnUpdApply.addEventListener('click', applySystemUpdate);
+
+  window.BrainUpdateUI = {
+    renderStatus,
+    loadUpdateStatus,
+    syncHomeConfig,
+    applySystemUpdate,
+    refreshLabels: () => renderStatus(lastUpdateData),
+  };
+})();
 
 // 5. Character & Custom Profile Studio Modal
 const profilesModal = document.getElementById('profiles-modal');

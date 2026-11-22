@@ -432,7 +432,8 @@ export const helpHandler: SlashCommandHandler = {
         `  • /model preset [<no>]- Apply recommended AI model preset\n` +
         `  • /model add|remove|default|info - Dynamic custom endpoints & specs\n` +
         `  • /config [list|get|set]- View and mutate runtime configuration directly\n` +
-        `  • /doctor | /sandbox | /budget | /mcp - Runtime health, sandbox, USD budget & MCP tools\n\n` +
+        `  • /doctor | /sandbox | /budget | /mcp - Runtime health, sandbox, USD budget & MCP tools\n` +
+        `  • /update [check|apply|sync] - Check for Brain updates, self-update & sync ~/.brain\n\n` +
         `[3. Session & Memory Management]\n` +
         `  • /session [list|<id>|delete <id>] | /rewind [diff|<id>] - Sessions & git checkpoints\n` +
         `  • /scene <text> | /persona [...]   - Dynamic character scene & companion controls\n` +

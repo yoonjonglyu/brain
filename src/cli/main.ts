@@ -109,6 +109,7 @@ Management & Services:
   brain env [list|set|unset]   View, set, or unset .env environment variables
   brain setup                  Interactive setup wizard (model/pipeline/keys)
   brain doctor                 System health and API key diagnostics
+  brain update [check|apply|sync] Check for updates, self-update & sync ~/.brain
   brain serve [port]           Start web dashboard server (default: 3199)
   brain gateway <cmd>          Control 24/7 gateway daemon (setup|start|stop|status|restart)
 
@@ -183,7 +184,7 @@ Subcommands:
     } else {
       const knownSubcommands = new Set([
         'init', 'env', 'dotenv',
-        'serve', 'web', 'gateway', 'setup', 'doctor', 'diagnostics',
+        'serve', 'web', 'gateway', 'setup', 'doctor', 'diagnostics', 'update', 'upgrade',
         'help', '--help', '-h', 'version', '--version', '-v',
       ]);
       for (const cmd of commandRegistry.list()) {
@@ -267,6 +268,20 @@ Subcommands:
     profile: ctx.session?.profile?.profileId || config.get('default.profile', 'chat'),
   };
   ui.printWelcome(sessionInfo, handlers.commands);
+
+  try {
+    const { default: brainUpdater } = await import('../infra/updater.js');
+    const updateNotice = brainUpdater.getStartupNoticeSync();
+    if (updateNotice?.updateAvailable) {
+      const targetLabel = updateNotice.latestVersion
+        ? `v${updateNotice.latestVersion}`
+        : updateNotice.remoteCommit || 'latest';
+      console.log(
+        `\x1b[36m⬆️  Update available: v${updateNotice.currentVersion} ➔ ${targetLabel} (${updateNotice.installMode}) — Run '/update apply' or 'brain update apply'\x1b[0m`
+      );
+    }
+    brainUpdater.triggerBackgroundCheck();
+  } catch (_) {}
 
   // Check if API key is present; if not, show friendly setup tip
   const hasApiKey = config.getEnvStatus(true).hasAnyApiKey;

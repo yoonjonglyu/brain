@@ -333,6 +333,34 @@ async function runTests() {
     await makeRequest(testPort, `/v1/profiles/${encodeURIComponent(pngId)}`, 'DELETE');
     console.log('  ✅ PNG card import/avatar, companionState, memoryPolicy PATCH, and /v1/memory/ingest verified.');
 
+    // ── 10. System Update & Safe Home Sync Endpoints ────────────────────────
+    console.log('\n▶ 10. Testing System Update & Sync API (/v1/system/update*)...');
+    const hRes = await makeRequest(testPort, '/v1/health', 'GET');
+    assert.strictEqual(hRes.statusCode, 200);
+    assert.ok(typeof hRes.json?.version === 'string' && hRes.json.version.length > 0, '/v1/health must expose version');
+    assert.ok(typeof hRes.json?.installMode === 'string', '/v1/health must expose installMode');
+
+    const updGet = await makeRequest(testPort, '/v1/system/update', 'GET');
+    assert.strictEqual(updGet.statusCode, 200);
+    assert.strictEqual(updGet.json?.success, true);
+    assert.ok(typeof updGet.json?.currentVersion === 'string');
+
+    const updCheck = await makeRequest(testPort, '/v1/system/update/check', 'POST', {});
+    assert.strictEqual(updCheck.statusCode, 200);
+    assert.strictEqual(updCheck.json?.success, true);
+
+    const updSync = await makeRequest(testPort, '/v1/system/update/sync', 'POST', { createBackup: false });
+    assert.strictEqual(updSync.statusCode, 200);
+    assert.strictEqual(updSync.json?.success, true);
+    assert.ok(updSync.json?.sync?.userHome, '/v1/system/update/sync must return sync report');
+
+    const updApplyDry = await makeRequest(testPort, '/v1/system/update/apply', 'POST', { dryRun: true });
+    assert.strictEqual(updApplyDry.statusCode, 200);
+    assert.strictEqual(updApplyDry.json?.success, true);
+    assert.strictEqual(updApplyDry.json?.dryRun, true);
+    assert.ok(Array.isArray(updApplyDry.json?.steps), '/v1/system/update/apply dryRun must return planned steps');
+    console.log('  ✅ System update check, home sync, and dry-run apply APIs verified.');
+
   } finally {
     server.stop();
   }

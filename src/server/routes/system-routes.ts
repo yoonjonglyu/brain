@@ -15,6 +15,8 @@ import approvalGrantManager from '../../guards/approval-grants.js';
 import orchestrator from '../../core/skills/orchestrator.js';
 import logger from '../../infra/log/index.js';
 import PATHS from '../../infra/paths.js';
+import { PACKAGE_VERSION } from '../../infra/version.js';
+import brainUpdater from '../../infra/updater.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 
 export async function handleSystemRoutes(
@@ -29,6 +31,8 @@ export async function handleSystemRoutes(
     const envStatus = config.getEnvStatus(true);
     sendJson(res, 200, {
       status: 'healthy',
+      version: PACKAGE_VERSION,
+      installMode: brainUpdater.detectInstallMode(),
       activeModel: modelManager.getActiveModelId(),
       models: Array.from(modelManager.models.keys()),
       profiles: runner.listProfiles().map((p: any) => p.profileId),
@@ -489,6 +493,55 @@ export async function handleSystemRoutes(
       removedCount,
       grants: [],
     });
+    return true;
+  }
+
+  // GET /v1/system/update
+  if (pathname === '/v1/system/update' && method === 'GET') {
+    const force = parsedUrl.query?.force === '1' || parsedUrl.query?.force === 'true';
+    const result = await brainUpdater.checkForUpdateAsync({ force });
+    sendJson(res, 200, { success: true, ...result });
+    return true;
+  }
+
+  // POST /v1/system/update/check
+  if (pathname === '/v1/system/update/check' && method === 'POST') {
+    const result = await brainUpdater.checkForUpdateAsync({ force: true });
+    sendJson(res, 200, { success: true, ...result });
+    return true;
+  }
+
+  // POST /v1/system/update/sync
+  if (pathname === '/v1/system/update/sync' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const sync = brainUpdater.syncUserHomeAssets({
+      overwriteBuiltins: Boolean(body?.overwriteBuiltins),
+      createBackup: body?.createBackup !== false,
+    });
+    try {
+      orchestrator.reloadProfiles();
+      modelManager.init();
+    } catch (_) {}
+    sendJson(res, 200, { success: true, sync });
+    return true;
+  }
+
+  // POST /v1/system/update/apply
+  if (pathname === '/v1/system/update/apply' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const result = await brainUpdater.applyUpdateAsync({
+      stash: Boolean(body?.stash),
+      syncHome: body?.syncHome !== false,
+      overwriteBuiltins: Boolean(body?.overwriteBuiltins),
+      restartGateway: Boolean(body?.restartGateway),
+      dryRun: Boolean(body?.dryRun),
+    });
+    const statusCode = result.success
+      ? 200
+      : result.error?.includes('already in progress')
+      ? 409
+      : 400;
+    sendJson(res, statusCode, result);
     return true;
   }
 

@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `ProactiveSensorHub.probeCompanionImpulses` (due commitments, emotional care, absence check-ins guarded by `quietHours`, cooldowns, and daily caps).
   - Added **Multi-Profile Collaboration (`/council`, `POST /v1/council/run`)** with optional isolated Git Worktree handoff (`--worktree` / `/worktree` / `/v1/worktrees*` + `PathGuard` binding).
   - Added **Local Knowledge Inbox Watcher & URL/File Ingestion (`/ingest`, `POST /v1/memory/ingest`, `POST /v1/memory/inbox/scan`)** integrated into background worker polling and `DomainLibrary`.
+- **Self-Update & Safe `~/.brain` Synchronization (`src/infra/updater.ts`, `src/commands/update.ts`, `/v1/system/update*`)**:
+  - Added installation-mode detection (`git`, `npm-global`, `git-global`), non-blocking 12-hour cached startup update alerts in CLI & Web Cockpit, `brain update [check|apply|sync]` / `/update` command, non-destructive `~/.brain` config/profile merge with `.bak` backups and `isUserCustom` protection, plus Web Dashboard Update banner & Settings panel.
 
 ### Changed & Fixed
 - **Personal AGI (J.A.R.V.I.S.) Rebranding**: Unified `README.md`, `README.ko.md`, `BRAIN.md`, `package.json`, CLI banner (`src/cli/ui.ts`), and Web Cockpit (`index.html`, `i18n.js`) around Brain's Personal AGI identity, removing legacy external-agent intro references.

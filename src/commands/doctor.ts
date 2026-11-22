@@ -10,6 +10,8 @@ import config from '../infra/config/index.js';
 import modelManager from '../models/index.js';
 import orchestrator from '../core/skills/orchestrator.js';
 import skillbookManager from '../agent-tools/index.js';
+import { PACKAGE_VERSION } from '../infra/version.js';
+import brainUpdater from '../infra/updater.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const doctorHandler: SlashCommandHandler = {
@@ -25,6 +27,15 @@ export const doctorHandler: SlashCommandHandler = {
     const nodeVer = process.version;
     const isNodeOk = parseInt(nodeVer.slice(1).split('.')[0], 10) >= 22;
     lines.push(`• Runtime Environment:`);
+    lines.push(`  🧠 Brain Version: v${PACKAGE_VERSION} (${brainUpdater.detectInstallMode()})`);
+    const cachedUpdate = brainUpdater.getStartupNoticeSync();
+    if (cachedUpdate?.updateAvailable) {
+      lines.push(
+        `  ⬆️ Update Available: v${cachedUpdate.currentVersion} ➔ ${
+          cachedUpdate.latestVersion ? `v${cachedUpdate.latestVersion}` : cachedUpdate.remoteCommit || 'latest'
+        } (Run '/update apply' or 'brain update apply')`
+      );
+    }
     lines.push(`  ${isNodeOk ? '✅' : '❌'} Node.js: ${nodeVer} (Recommended: >= v22.12.0)`);
     lines.push(`  ℹ️ OS/Arch: ${process.platform} (${os.type()} ${os.release()}) / ${process.arch}`);
 

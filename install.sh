@@ -23,23 +23,23 @@ cat << 'EOF'
  |____/|_|  \__,_|/_|_| |_/_/   \_\__, |\___|_| |_|\__|
                                   |___/                
 EOF
-echo -e "🚀 Brain Agent Harness v2.0.0 Global Installer${COLOR_RESET}\n"
+echo -e "🚀 Brain Agent Harness v2.0.4 Global Installer${COLOR_RESET}\n"
 
 # 1. Check Node.js runtime
 echo -e "🔍 [1/4] Checking Node.js environment..."
 if ! command -v node >/dev/null 2>&1; then
     echo -e "${COLOR_RED}❌ Node.js is not installed.${COLOR_RESET}"
-    echo "Please install Node.js 20 or higher via:"
-    echo "  curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash - && sudo apt-get install -y nodejs"
-    echo "  or using nvm: nvm install 20 && nvm use 20"
+    echo "Please install Node.js 22 or higher via:"
+    echo "  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs"
+    echo "  or using nvm: nvm install 22 && nvm use 22"
     exit 1
 fi
 
 NODE_VERSION=$(node -v | cut -d'v' -f2)
 NODE_MAJOR=$(echo "$NODE_VERSION" | cut -d'.' -f1)
 
-if [ "$NODE_MAJOR" -lt 20 ]; then
-    echo -e "${COLOR_RED}❌ Node.js $NODE_VERSION detected. Node.js >= 20.0.0 is required.${COLOR_RESET}"
+if [ "$NODE_MAJOR" -lt 22 ]; then
+    echo -e "${COLOR_RED}❌ Node.js $NODE_VERSION detected. Node.js >= 22.12.0 is required.${COLOR_RESET}"
     echo "Please upgrade Node.js and run this script again."
     exit 1
 fi

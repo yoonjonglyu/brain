@@ -168,6 +168,23 @@ function applyStaticTranslations() {
   if (ingBtn) ingBtn.textContent = t('memIngestBtn');
   const inboxBtn = document.getElementById('btn-mem-inbox-scan');
   if (inboxBtn) inboxBtn.textContent = t('memInboxScanBtn');
+  const updTitle = document.getElementById('upd-panel-title');
+  if (updTitle) updTitle.textContent = t('updPanelTitle');
+  const updCheckBtn = document.getElementById('btn-upd-check');
+  if (updCheckBtn) updCheckBtn.textContent = t('updCheckBtn');
+  const updSyncBtn = document.getElementById('btn-upd-sync');
+  if (updSyncBtn) updSyncBtn.textContent = t('updSyncBtn');
+  const updApplyBtn = document.getElementById('btn-upd-apply');
+  if (updApplyBtn) updApplyBtn.textContent = t('updApplyBtn');
+  const updSyncLbl = document.getElementById('upd-opt-sync-label');
+  if (updSyncLbl) updSyncLbl.textContent = t('updOptSync');
+  const updStashLbl = document.getElementById('upd-opt-stash-label');
+  if (updStashLbl) updStashLbl.textContent = t('updOptStash');
+  const updBannerBtn = document.getElementById('btn-update-banner-open');
+  if (updBannerBtn) updBannerBtn.textContent = t('updBannerBtn');
+  if (window.BrainUpdateUI && window.BrainUpdateUI.refreshLabels) {
+    window.BrainUpdateUI.refreshLabels();
+  }
   if (window.BrainCompanion && window.BrainCompanion.syncVoiceButton) {
     window.BrainCompanion.syncVoiceButton();
   }
@@ -288,6 +305,12 @@ async function initDashboard() {
 
     updateTopbarContext();
     updateOnboardingBannerState(!!data.needsOnboarding);
+
+    const appVerEl = document.getElementById('app-version-label');
+    if (appVerEl && data.version) appVerEl.textContent = `v${data.version}`;
+    if (window.BrainUpdateUI && window.BrainUpdateUI.loadUpdateStatus) {
+      window.BrainUpdateUI.loadUpdateStatus(false);
+    }
 
     // Preload profile avatars cleanly
     try {

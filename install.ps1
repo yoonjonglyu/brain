@@ -14,22 +14,22 @@ Write-Host " |  _ \| '__/ _` || | '_ \  / _ \ / _` |/ _ \ '_ \| __|" -Foreground
 Write-Host " | |_) | | | (_| || | | | |/ ___ \ (_| |  __/ | | | |_ " -ForegroundColor Cyan
 Write-Host " |____/|_|  \__,_|/_|_| |_/_/   \_\__, |\___|_| |_|\__|" -ForegroundColor Cyan
 Write-Host "                                  |___/                " -ForegroundColor Cyan
-Write-Host "🚀 Brain Agent Harness v2.0.0 Windows Installer`n" -ForegroundColor Green
+Write-Host "🚀 Brain Agent Harness v2.0.4 Windows Installer`n" -ForegroundColor Green
 
 # 1. Check Node.js
 Write-Host "🔍 [1/4] Checking Node.js environment..."
 try {
     $nodeVer = (node -v).TrimStart('v')
     $major = [int]($nodeVer.Split('.')[0])
-    if ($major -lt 20) {
-        Write-Host "❌ Node.js v$nodeVer detected. Node.js >= 20.0.0 is required." -ForegroundColor Red
-        Write-Host "Please download Node.js 20+ from https://nodejs.org/"
+    if ($major -lt 22) {
+        Write-Host "❌ Node.js v$nodeVer detected. Node.js >= 22.12.0 is required." -ForegroundColor Red
+        Write-Host "Please download Node.js 22+ from https://nodejs.org/"
         exit 1
     }
     Write-Host "  ✅ Node.js v$nodeVer detected." -ForegroundColor Green
 } catch {
     Write-Host "❌ Node.js is not installed or not in PATH." -ForegroundColor Red
-    Write-Host "Please install Node.js 20 or higher from https://nodejs.org/"
+    Write-Host "Please install Node.js 22 or higher from https://nodejs.org/"
     exit 1
 }
 

@@ -39,6 +39,7 @@
    - [3.17 Elastic Context Engine & 4-Stage Progressive Compaction (`src/core/context/`)](#317-elastic-context-engine--4-stage-progressive-compaction-srccorecontext) ← NEW
    - [3.18 Automated Bootstrap & Environment Diagnostics (`src/infra/bootstrap.ts`, `src/commands/doctor.ts`)](#318-automated-bootstrap--environment-diagnostics-srcinfrabootstrapts-srccommandsdoctorts) ← NEW
    - [3.19 Standalone CLI Binaries & Deployment Entrypoints (`bin/brain.js`, `bin/brain-gateway.js`, `index.js`)](#319-standalone-cli-binaries--deployment-entrypoints-binbrainjs-binbrain-gatewayjs-indexjs) ← NEW
+   - [3.21 Self-Update & Safe Home Synchronization (`src/infra/updater.ts`, `src/commands/update.ts`)](#321-self-update--safe-home-synchronization-srcinfraupdaterts-srccommandsupdatets) ← NEW
 4. [Brain Agent XML Protocol v2.3.0 규격 및 100% XML 송수신 아키텍처](#4-brain-agent-xml-protocol-v230-규격-및-100-xml-송수신-아키텍처)
 5. [엔드-투-엔드 실행 흐름 (Execution Lifecycle)](#5-엔드-투-엔드-실행-흐름-execution-lifecycle)
 6. [프로젝트의 강점 및 설계적 가치 (Strengths)](#6-프로젝트의-강점-및-설계적-가치-strengths)
@@ -454,6 +455,19 @@ Brain Harness를 멀티테넌트 B2B/B2C SaaS형 프로덕션 에이전트 백�
   - `POST /v1/agent/jobs`, `GET /v1/agent/jobs/:id/events` (SSE 스트림), `POST /v1/agent/jobs/:id/approve`, `GET /v1/agent/traces`, `GET /v1/agent/tenants` 등 완전한 비동기 REST API 제공.
 * **상세 아키텍처 및 클라이언트 통합 가이드**:
   - [`docs/AGENT_BACKEND.md`](./docs/AGENT_BACKEND.md)에 상세 명세, 데이터 모델 및 cURL/TypeScript/Python 클라이언트 예제 완비.
+
+---
+
+### 3.21 Self-Update & Safe Home Synchronization (`src/infra/updater.ts`, `src/commands/update.ts`)
+Brain은 로컬 소스 체크아웃(`git`), npm 전역 패키지(`npm-global`), Git URL 전역 설치(`git-global`) 환경을 자동 감지해 무중단으로 업데이트를 확인하고 적용하는 자가 업데이트 엔진(`BrainUpdater`)을 제공합니다:
+* **12시간 캐시 기반 비동기 업데이트 알림 (`src/infra/updater.ts`, `src/cli/main.ts`)**:
+  - REPL 시작 시 캐시(`data/update-check.json`)를 0ms 동기 조회해 새 버전이 감지된 경우에만 안내를 출력하고, 백그라운드에서 비동기로 12시간 TTL 캐시를 갱신합니다(`BRAIN_DISABLE_UPDATE_CHECK=1`로 비활성화 가능).
+* **안전한 `~/.brain` 비파괴 병합 (`syncUserHomeAssets`)**:
+  - 업데이트 적용 시 또는 `/update sync` 실행 시 패키지의 `models.json`, `harness-policy.json`, 기본 프로파일(`config/profiles/*.json`)의 신규 항목을 `~/.brain`에 병합합니다.
+  - 기존 파일 수정 전 `.bak` 백업을 생성하며, `isUserCustom: true` 커스텀 프로파일·사용자 기본 모델 설정·`.env` 비밀키는 보존합니다.
+* **CLI 및 Web Cockpit 제어 (`src/commands/update.ts`, `src/server/routes/system-routes.ts`)**:
+  - CLI: `brain update [check|apply|sync]` 및 대화형 `/update [check|apply|sync] [--stash] [--no-sync] [--overwrite-builtins] [--restart-gateway] [--dry-run]`, `brain doctor` 버전/모드 표시.
+  - REST API & 웹 UI: `GET /v1/system/update`, `POST /v1/system/update/check`, `POST /v1/system/update/sync`, `POST /v1/system/update/apply` 및 사이드바 버전 배지·상단 업데이트 알림 배너·환경설정 모달 제어 패널 제공.
 
 ---
 

@@ -298,7 +298,8 @@ brain/
 | | `/setup` | `[1..8 \| gateway]` | Interactive guided wizard for keys, models, profiles, and gateways (`/setup 8`) |
 | | `/budget` | `[status \| limit <daily\|monthly> <usd\|off> \| action <warn\|downgrade\|pause>]` | Inspect USD token cost ledger & set budget caps (aliases: `/cost`, `/usage`) |
 | | `/rewind` | `[list \| diff \| <turn\|id>]` | Inspect checkpoint diff or roll back workspace & session (aliases: `/undo`, `/rollback`) |
-| | `/doctor` | — | Run system, SQLite, and API provider diagnostics |
+| | `/doctor` | — | Run system, SQLite, version & API provider diagnostics |
+| | `/update` | `[check \| apply \| sync]` | Check updates, self-update (`git`/`npm`) & safely merge `~/.brain` |
 | | `/clear` | — | Clear active session history and reset working memory |
 | | `/exit` | — | Gracefully terminate session and persist state |
 | **Workspace & Session** | `/cd` | `<path>` | Change active working directory dynamically |
@@ -344,7 +345,8 @@ Brain includes a built-in dark-glassmorphic Web Dashboard served at `http://loca
 - **Real-Time Streaming & Queued Dispatch**: Live token-by-token response rendering via SSE with client-side message queueing to prevent overlapping turns.
 - **Character & Profile Studio (`➕`)**: Create work modes or rich character personas with **1-line AI Character Forge**, full persona editor, **Character Card v2/v3 (`.json` & `.png` drag-and-drop) Import/Export**, avatar rendering, **Companion Mood/Affinity Strip**, and **Web Speech Voice Mode (TTS/STT)**.
 - **REST API Endpoints**:
-  - `GET /v1/health`: System health, active model, and registered profiles.
+  - `GET /v1/health`: System health, `version`, `installMode`, active model, and registered profiles.
+  - `GET /v1/system/update`, `POST /v1/system/update/check`, `POST /v1/system/update/sync`, `POST /v1/system/update/apply`: Check updates, safely sync `~/.brain` config/profiles, and trigger self-update.
   - `GET /v1/models`, `POST /v1/models`, `DELETE /v1/models/:id`, `POST /v1/models/active`: Runtime model registry & hot-swap.
   - `GET /v1/config`, `POST /v1/config/key`, `GET/POST /v1/env`, `DELETE /v1/env/:key`: Live `.env` and provider configuration.
   - `GET/POST /v1/profiles`, `GET/DELETE /v1/profiles/:id`, `GET /v1/profiles/:id/avatar`: Profile CRUD and PNG avatar serving.

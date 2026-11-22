@@ -2131,6 +2131,70 @@ body.dark-theme {
   background: var(--cyan-soft);
 }
 
+/* Self-Update Banner & Panel */
+.telemetry-row-clickable {
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  transition: background 0.15s ease;
+}
+
+.telemetry-row-clickable:hover {
+  background: var(--bg-hover);
+}
+
+.update-pill-available {
+  background: rgba(34, 211, 238, 0.16) !important;
+  color: var(--cyan) !important;
+  border-color: rgba(34, 211, 238, 0.4) !important;
+}
+
+.update-pill-ok {
+  background: rgba(16, 185, 129, 0.14) !important;
+  color: #34d399 !important;
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+
+.update-banner {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  background: rgba(34, 211, 238, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.85rem;
+}
+
+.update-panel {
+  margin-bottom: 14px;
+}
+
+.update-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.update-log-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
 /* Mobile (<= 640px): Bottom-Sheet Modals, 1-Col Grids, Touch-Friendly Controls */
 @media (max-width: 640px) {
   .hide-xs {
@@ -2154,7 +2218,8 @@ body.dark-theme {
     grid-template-columns: 1fr;
   }
 
-  .onboarding-banner {
+  .onboarding-banner,
+  .update-banner {
     flex-direction: column;
     align-items: stretch;
   }
