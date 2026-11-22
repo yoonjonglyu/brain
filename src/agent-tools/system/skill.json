@@ -2,6 +2,18 @@
   "name": "system",
   "version": "2.0.0",
   "description": "System diagnostics, runtime environment health checks, and Antigravity-grade OS Computer Use automation.",
+  "keywords": [
+    "컴퓨터 유즈", "computer use", "화면", "스크린", "스크린샷", "캡처", "클릭", "마우스", "드래그", "스크롤",
+    "타이핑", "단축키", "윈도우", "창", "포커스", "데스크톱", "원격", "포토샵", "크롬", "브라우저",
+    "앱", "프로그램", "안티그래비티", "열어", "띄워",
+    "desktop", "screen", "screenshot", "capture", "click", "mouse", "drag", "scroll", "type", "hotkey",
+    "window", "focus", "gui", "chrome", "browser", "photoshop", "vscode", "open", "launch"
+  ],
+  "intentPatterns": [
+    "(?:컴퓨터\\s*유즈|computer\\s*use)",
+    "(?:화면|스크린샷?|데스크톱|윈도우|창).*(?:보|찍|캡처|클릭|찾|포커스)",
+    "(?:크롬|브라우저|포토샵|vscode|안티그래비티|chrome|photoshop|app).*(?:열어|실행|띄워|클릭|조작|open|launch)"
+  ],
   "functions": [
     {
       "name": "getDiagnosticsAsync",

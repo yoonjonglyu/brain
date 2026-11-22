@@ -412,6 +412,109 @@ async function runDesktopComputerUseSuite() {
     }
     console.log('    ✅ Audit hardening checks verified');
 
+    // ── 7. Live Bridge, Profile Skill Isolation, Feedback XML & Repeat Loop Breaker ──
+    console.log('  ▶ 7. Verifying profile skill isolation, feedback XML unwrap, duplicate loop breaker & live bridge...');
+    const { default: orchestrator } = await import('../../src/core/skills/orchestrator.js');
+    const { default: promptBook } = await import('../../src/prompts/index.js');
+    const { buildToolFeedbackXml } = await import('../../src/protocol/builder.js');
+    const { default: responseDispatcher } = await import('../../src/core/engine/response-dispatcher.js');
+
+    // 7A. Chat profile never exposes unauthorized system/git/shell skills
+    const chatProfile = orchestrator.getProfile('chat');
+    const chatSess = { profile: chatProfile || undefined, context: { role: 'chat', skills: chatProfile?.skills || [] } };
+    const chatPlan = contextRouter.route('지금 컴퓨터 스크린샷 찍는게 가능한가?', chatSess as any, { roleId: 'chat', compactModel: true });
+    assert.ok(!chatPlan.activeSkills.includes('system') && !chatPlan.inactiveSkills.includes('system'), 'Chat profile must NOT advertise unauthorized system skill');
+    assert.ok(!chatPlan.activeSkills.includes('git') && !chatPlan.inactiveSkills.includes('git'), 'Chat profile must NOT advertise unauthorized git skill');
+
+    // 7B. Developer profile selects system for desktop/computer-use & browser prompts even with stale file ledger
+    const staleDevSess: any = {
+      profile: orchestrator.getProfile('developer'),
+      history: [{ turn: 1, input: 'read file', output: 'ok' }],
+      context: {
+        role: 'developer',
+        skills: orchestrator.getProfile('developer')?.skills,
+        ledger: {
+          entities: {
+            'file:README.md': { key: 'file:README.md', namespace: 'file', label: 'README.md', updatedTurn: 1 },
+          },
+          recentActions: [{ turn: 1, tool: 'file.readFileAsync', ok: true, summary: 'ok' }],
+          pinnedFacts: [],
+        },
+      },
+    };
+    const cuScreenPlan = contextRouter.route('컴퓨터 유즈 테스트중이라 지금 컴퓨터 화면', staleDevSess, { roleId: 'developer', compactModel: true });
+    assert.ok(cuScreenPlan.activeSkills.includes('system'), `Expected system for computer use screen prompt, got [${cuScreenPlan.activeSkills.join(', ')}]`);
+    const cuChromePlan = contextRouter.route('크롬브라우저를 실행시켜서 구글에 ryuislabs 검색해줘', staleDevSess, { roleId: 'developer', compactModel: true });
+    assert.ok(cuChromePlan.activeSkills.includes('system') || cuChromePlan.activeSkills.includes('shell'), 'Expected system or shell for chrome launch');
+
+    // 7C. Tool feedback includes <args> & PromptBook must not double-wrap internal harness XML in CDATA
+    const fbXml = buildToolFeedbackXml({
+      request_id: 'req-dup-1',
+      skill: 'shell',
+      skillName: 'executeCommandAsync',
+      args: { command: 'start chrome' },
+      success: true,
+      output: 'Command executed successfully.',
+      summary: 'Command executed successfully.',
+    });
+    assert.ok(fbXml.includes('<args>'), 'Tool feedback XML must include <args>');
+    const composedFb = promptBook.compose('developer', '', ['agent'], fbXml, { compactMode: true, iteration: 1 });
+    assert.ok(!composedFb.user.includes(']] ]]><![CDATA['), 'Internal harness XML inside <user_input> must NOT split/corrupt inner CDATA');
+
+    // 7D. ResponseDispatcher duplicate identical success guardrail (warns at 2, aborts at 3)
+    const loopCtx: any = {
+      session: { sessionId: 'loop-guard-test', context: { layer: { user_answer: 'open chrome' } } },
+      currentInput: '',
+      currentHistory: [],
+      stats: { apiCalls: 1, tokens: 10 },
+      iteration: 0,
+      maxIterations: 10,
+      onProgress: null,
+      modelOverride: null,
+      toolGuardrailTracker: {
+        lastSignature: '',
+        failureStreak: 0,
+        lastToolName: '',
+        toolNameFailureStreak: 0,
+        lastSuccessSignature: 'shell.executeCommandAsync:{"command":"start chrome"}',
+        identicalSuccessStreak: 1,
+        pollingCount: 0,
+      },
+    };
+    const fakeParsedDup: any = {
+      tool_call: { request_id: 'r2', skill: 'shell', skillName: 'executeCommandAsync', args: { command: 'start chrome' }, isApproved: true },
+    };
+    const fakeExecFn = async () => ({
+      toolResult: {
+        request_id: 'r2',
+        skill: 'shell',
+        skillName: 'executeCommandAsync',
+        args: { command: 'start chrome' },
+        success: true,
+        output: 'Command executed successfully.',
+        summary: 'Command executed successfully.',
+      },
+    });
+    const d2 = await responseDispatcher.handleToolCall(fakeParsedDup, '', loopCtx, fakeExecFn, () => true, (s) => s);
+    assert.strictEqual(d2.action, 'continue', '2nd identical success should warn and continue once');
+    assert.ok(d2.nextInput?.includes('DUPLICATE CALL DETECTED'), '2nd identical success must inject <loop_warning>');
+
+    const d3 = await responseDispatcher.handleToolCall(fakeParsedDup, '', loopCtx, fakeExecFn, () => true, (s) => s);
+    assert.strictEqual(d3.action, 'return', '3rd consecutive identical success must gracefully break repeat loop');
+    assert.ok(d3.result?.output?.includes('반복 호출'), 'Break result must explain duplicate stop clearly');
+
+    // 7E. On Windows desktop hosts, verify live PowerShell -File bridge startup & getScreenInfo without hang
+    if (process.platform === 'win32') {
+      desktopDriver.setCustomExecutor(null);
+      const tStart = Date.now();
+      const liveScreen = await desktopDriver.getScreenInfo(true);
+      const elapsed = Date.now() - tStart;
+      assert.ok(liveScreen.virtualWidth > 0 && liveScreen.virtualHeight > 0, 'Live Windows bridge must return virtual screen bounds');
+      assert.ok(elapsed < 8000, `Live Windows bridge took too long: ${elapsed}ms`);
+      await desktopDriver.dispose();
+    }
+    console.log('    ✅ Profile isolation, computer-use routing, XML unwrap, duplicate loop breaker & live bridge verified');
+
     console.log('\n🎉 [Success] Desktop Computer Use Suite passed 100% cleanly!\n');
   } finally {
     desktopDriver.setCustomExecutor(null);

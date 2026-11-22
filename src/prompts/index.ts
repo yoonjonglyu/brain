@@ -432,6 +432,9 @@ export class PromptBook {
       '</system>',
     ].filter(Boolean);
 
+    const trimmedUserInput = typeof userInput === 'string' ? userInput.trim() : '';
+    const isHarnessXml = /^<(?:agent_response|system_feedback|step_execution|verification_request)\b/.test(trimmedUserInput);
+
     const userParts = [
       '<user_request>',
       runtimeEnvXml,
@@ -451,7 +454,7 @@ export class PromptBook {
       cacheXml ? `  ${cacheXml}` : '',
       historyXml ? `  ${historyXml}` : '',
       '  <user_input>',
-      `    ${safeCDATA(userInput)}`,
+      `    ${isHarnessXml ? trimmedUserInput : safeCDATA(userInput)}`,
       '  </user_input>',
       '</user_request>',
     ].filter(Boolean);

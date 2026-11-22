@@ -120,6 +120,7 @@ export interface RawCapturePayload {
   height: number;
   originalWidth: number;
   originalHeight: number;
+  captureBounds?: DesktopRect;
   screen: ScreenInfo;
   activeWindow?: WindowInfo | null;
   uiElements?: Array<{

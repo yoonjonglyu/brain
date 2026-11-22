@@ -143,7 +143,11 @@ export class GoogleProvider implements ModelProvider {
         (err) => this.handleSystemInstructionFallback(err, lastUsedSystemField)
       );
     } catch (err: any) {
-      logger.error(`[GoogleProvider] Inference error: ${err.message}`, { error: err } as any);
+      if (options?.signal?.aborted) {
+        logger.debug(`[GoogleProvider] Request aborted by caller signal: ${err?.message || err}`);
+      } else {
+        logger.error(`[GoogleProvider] Inference error: ${err.message}`, { error: err } as any);
+      }
       throw err;
     }
   }
@@ -204,7 +208,11 @@ export class GoogleProvider implements ModelProvider {
         (err) => this.handleSystemInstructionFallback(err, lastUsedSystemField)
       );
     } catch (err: any) {
-      logger.error(`[GoogleProvider] Stream error: ${err.message}`, { error: err } as any);
+      if (options?.signal?.aborted) {
+        logger.debug(`[GoogleProvider] Stream aborted by caller signal: ${err?.message || err}`);
+      } else {
+        logger.error(`[GoogleProvider] Stream error: ${err.message}`, { error: err } as any);
+      }
       throw err;
     }
   }

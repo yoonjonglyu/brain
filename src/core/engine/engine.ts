@@ -219,11 +219,18 @@ export class BrainEngine {
           message: `Tool ${toolCall.skill}.${toolCall.skillName} completed`,
         });
       }
+      const approvedArgsAttr = toolCall.args && Object.keys(toolCall.args).length > 0
+        ? ` args="${escapeXml(JSON.stringify(toolCall.args).slice(0, 180))}"`
+        : '';
       currentHistory.push({
         turn: currentHistory.length + 1,
-        input: `<tool_call skill="${escapeXml(toolCall.skill)}" skillName="${escapeXml(toolCall.skillName)}" />`,
+        input: `<tool_call skill="${escapeXml(toolCall.skill)}" skillName="${escapeXml(toolCall.skillName)}"${approvedArgsAttr} />`,
         output: `<tool_observation skill="${escapeXml(toolCall.skill)}" status="${toolResult.success ? 'success' : 'error'}">${escapeXml(summary)}</tool_observation>`,
       });
+
+      if (toolResult.success && session.context) {
+        (session.context as any)._lastApprovedToolSig = `${toolCall.skill}.${toolCall.skillName}:${JSON.stringify(toolCall.args || {})}`;
+      }
 
       nextInput = buildToolFeedbackXml(
         toolResult,
@@ -416,6 +423,7 @@ export class BrainEngine {
         request_id: requestId,
         skill: toolCall.skill,
         skillName: toolCall.skillName,
+        args,
         success: !isExplicitFail,
         output: outputStr,
         summary: isExplicitFail ? (result.error || summaryStr) : summaryStr,

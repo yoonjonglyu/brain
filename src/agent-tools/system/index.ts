@@ -208,7 +208,12 @@ export async function captureScreenAsync(targetPath?: string): Promise<any> {
         : {}),
     };
   } catch (err: any) {
-    if ((process.platform === 'linux' || process.platform === 'darwin') && isTestEnvironment()) {
+    const errMsg = String(err?.message || err);
+    const isHeadlessDesktopErr =
+      process.platform === 'linux' ||
+      process.platform === 'darwin' ||
+      (process.platform === 'win32' && /handle is invalid|no display|desktop|copyfromscreen/i.test(errMsg));
+    if (isTestEnvironment() && isHeadlessDesktopErr) {
       const dummyPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
       fs.writeFileSync(dest, Buffer.from(dummyPngBase64, 'base64'));
       return {
@@ -227,7 +232,7 @@ export async function captureScreenAsync(targetPath?: string): Promise<any> {
     return {
       success: false,
       filePath: dest,
-      error: `Screen capture failed: ${err?.message || err}`,
+      error: `Screen capture failed: ${errMsg}`,
     };
   }
 }

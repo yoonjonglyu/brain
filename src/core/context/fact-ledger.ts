@@ -186,14 +186,23 @@ export class FactLedgerManager {
           }
         }
       } else {
-        const argEntity = firstScalar(args, ['idOrName', ...ID_FIELD_CANDIDATES, ...LABEL_FIELD_CANDIDATES]);
+        const argEntity = firstScalar(args, [
+          'idOrName',
+          ...ID_FIELD_CANDIDATES,
+          ...LABEL_FIELD_CANDIDATES,
+          'command',
+          'target',
+          'url',
+          'query',
+          'filePath',
+        ]);
         if (argEntity) {
           const mutation = inferMutationKind(opts.skillName, null, opts.mutationHint);
           targetLabel = this._upsertEntityRecord(
             ledger,
             opts.skill,
             opts.skillName,
-            { [LABEL_FIELD_CANDIDATES[0]]: argEntity },
+            { [LABEL_FIELD_CANDIDATES[0]]: argEntity.slice(0, 80) },
             args,
             turn,
             mutation

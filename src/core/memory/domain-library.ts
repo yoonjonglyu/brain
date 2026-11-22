@@ -408,8 +408,18 @@ export class DomainLibrary {
       logger.debug(`[DomainLibrary] ModelManager not available: ${err.message}`);
     }
 
-    // Run inductive reflection when LLM infrastructure is active
+    // Run inductive reflection when LLM infrastructure is active and TPM headroom is healthy
     if (modelMgr && typeof modelMgr.generate === 'function') {
+      const bgModelId = modelMgr.getSpecializedModel
+        ? modelMgr.getSpecializedModel('fast')
+        : modelMgr.getActiveModelId?.();
+      const tpmLimit = bgModelId ? modelMgr.getModelCapabilities?.(bgModelId)?.tpmLimit || 0 : 0;
+      const availTpm = tpmLimit > 0 ? modelMgr.tpmPacer?.getAvailableTpm?.(bgModelId, tpmLimit) ?? tpmLimit : Number.POSITIVE_INFINITY;
+      const minHeadroom = Math.max(2500, Math.floor(tpmLimit * 0.35));
+      if (bgModelId && (modelMgr.isCircuitOpen?.(bgModelId) || availTpm < minHeadroom)) {
+        logger.debug(`[DomainLibrary] Skipping generative reflection on [${bgModelId}] due to tight TPM/circuit headroom.`);
+        return this.reflect({ taskPrompt, resultOutput, toolCalls, success, domain: targetDomain });
+      }
       try {
         const formattedToolCalls = toolCalls
           .map((tc, idx) => {
@@ -446,6 +456,7 @@ export class DomainLibrary {
         try {
           response = await runWithAbortTimeout(
             (signal) => modelMgr.generate(reflectionPrompt, {
+              modelOverride: bgModelId,
               system: 'You are the Google Research Harness² Inductive Experience Reflector.',
               config: { temperature: 0.2 },
               signal,

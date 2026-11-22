@@ -57,15 +57,35 @@ export class ContextRouter {
                             (session?.context?.tools && session.context.tools.length > 0) ||
                             (profile?.skills && profile.skills.length > 0) ||
                             (profile?.tools && profile.tools.length > 0);
+    const hasExplicitProfileSkills =
+      (Array.isArray(session?.context?.skills) && session.context.skills.length > 0) ||
+      (Array.isArray(profile?.skills) && profile.skills.length > 0) ||
+      (Array.isArray(profile?.tools) && profile.tools.length > 0);
 
-    // Expand candidate pool to all registered skillbook skills (including built-in + dynamic plugins/MCP) to support JIT skill mounting
-    const registeredSkills = typeof skillbookManager.listSkills === 'function'
-      ? skillbookManager.listSkills().map((s: any) => s.name).filter(Boolean)
+    // Expand candidate pool with dynamic plugins/MCP; enforce profile skill allowlists when explicitly configured
+    const allRegisteredEntries = typeof skillbookManager.listSkills === 'function'
+      ? skillbookManager.listSkills()
+      : [];
+    const registeredSkills = allRegisteredEntries.length > 0
+      ? allRegisteredEntries.map((s: any) => s.name).filter(Boolean)
       : Object.keys(this.skillKeywords);
-    const allKnownSkills = (isCharOrChat && !profileHasTools)
+    const builtInSkillNames = new Set(Object.keys(this.skillKeywords));
+    const dynamicExtSkills = allRegisteredEntries
+      .filter((s: any) => s?.name && (s?.category === 'plugin' || s?.category === 'mcp' || !builtInSkillNames.has(s.name)))
+      .map((s: any) => s.name);
+
+    const hydratedToolsRaw: string[] = Array.isArray((session?.context as any)?.hydratedTools)
+      ? (session?.context as any).hydratedTools
+      : [];
+    const allowedHydratedTools = hydratedToolsRaw.filter((t: string) =>
+      !hasExplicitProfileSkills || baseSkills.includes(t) || dynamicExtSkills.includes(t)
+    );
+
+    const candidateSkills = (isCharOrChat && !profileHasTools)
       ? []
-      : (registeredSkills.length > 0 ? registeredSkills : Object.keys(this.skillKeywords));
-    const candidateSkills = Array.from(new Set([...baseSkills, ...allKnownSkills]));
+      : hasExplicitProfileSkills
+        ? Array.from(new Set([...baseSkills, ...dynamicExtSkills, ...allowedHydratedTools]))
+        : Array.from(new Set([...baseSkills, ...(registeredSkills.length > 0 ? registeredSkills : Object.keys(this.skillKeywords))]));
 
     // 0. Pull-First standard SKILL.md matching: inject automatically only on explicit invocation or LLM-hydrated session skill
     skillLoader.ensureFresh();
@@ -77,9 +97,7 @@ export class ContextRouter {
     const hydratedSkill = lastHydratedSkillName ? skillLoader.getSkill(lastHydratedSkillName) : null;
     const matchedSkill: StandardSkill | null = explicitSkill || hydratedSkill || null;
 
-    const hydratedTools: string[] = Array.isArray((session?.context as any)?.hydratedTools)
-      ? (session?.context as any).hydratedTools.filter((t: string) => candidateSkills.includes(t))
-      : [];
+    const hydratedTools: string[] = allowedHydratedTools.filter((t: string) => candidateSkills.includes(t));
 
     const parsed = FlagParser.extractTagsAndFlags(text);
     const flags = { ...(options.flags || {}), ...parsed.flags };
@@ -147,7 +165,7 @@ export class ContextRouter {
     // Targeted tasks requiring specific tools (scored via IDF + Entity Continuity + manifest metadata)
     const matchedTools = this._selectSkillsByKeywords(text, candidateSkills, session, {
       matchedSkill,
-      maxActiveSkills: isCompactModel ? 2 : 4,
+      maxActiveSkills: isCompactModel ? 3 : 4,
     });
 
     // Merge tools from explicitly pulled SKILL.md or LLM-called skill.hydrateToolsAsync
@@ -204,9 +222,11 @@ export class ContextRouter {
       '\uD30C\uC77C', '\uD3F4\uB354', '\uCF54\uB4DC', '\uD568\uC218', '\uC2E4\uD589', '\uD14C\uC2A4\uD2B8', '\uC218\uC815', '\uC0DD\uC131', '\uC0AD\uC81C', '\uAC80\uC0C9', '\uCEE4\uBC0B', '\uBE0C\uB79C\uCE58',
       '\uD0DC\uC2A4\uD06C', '\uD06C\uB860', '\uC608\uC57D', '\uC2A4\uCF00\uC904', '\uC54C\uB9BC', '\uBE44\uC11C', '\uAE30\uC5B5', '\uAE30\uC5B5\uD574', '\uC78A\uC9C0\uB9C8', '\uC78A\uC9C0 \uB9D0', '\uBA54\uBAA8\uD574', '\uC55E\uC73C\uB85C\uB294', '\uC2A4\uD0AC', '\uB9C8\uB2E4', '\uB9E4\uC77C',
       '화면', '스크린', '스크린샷', '캡처', '클릭', '마우스', '드래그', '단축키', '포커스', '데스크톱', '원격', '포토샵',
+      '크롬', '브라우저', '앱', '프로그램', '안티그래비티', '열어', '컴퓨터 유즈',
       'file', 'dir', 'code', 'exec', 'run', 'test', 'patch', 'git', 'search', 'grep',
       'task', 'cron', 'schedule', 'remind', 'memory', 'remember', 'recall', 'forget', 'skill',
-      'desktop', 'screen', 'screenshot', 'capture', 'click', 'mouse', 'drag', 'window', 'focus', 'hotkey', 'photoshop'
+      'desktop', 'screen', 'screenshot', 'capture', 'click', 'mouse', 'drag', 'window', 'focus', 'hotkey', 'photoshop',
+      'chrome', 'browser', 'vscode', 'open', 'launch', 'computer use'
     ];
     return strongHints.some((h) => lower.includes(h));
   }

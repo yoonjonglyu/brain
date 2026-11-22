@@ -160,6 +160,7 @@ export async function executeWithRetry<T>(
       lastError = err;
 
       if (isExternalAbort()) {
+        logger.debug(`[${label}] Request aborted by caller signal: ${err?.message || err}`);
         throw err;
       }
 

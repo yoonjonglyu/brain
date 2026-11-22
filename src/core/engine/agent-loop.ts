@@ -89,7 +89,22 @@ export class AgentLoop {
     let iteration = startIteration;
     let currentInput = input;
     const currentHistory = [...history];
-    const toolGuardrailTracker = { lastSignature: '', failureStreak: 0, lastToolName: '', toolNameFailureStreak: 0, pollingCount: 0 };
+    const lastApprovedSig =
+      typeof (session.context as any)?._lastApprovedToolSig === 'string'
+        ? (session.context as any)._lastApprovedToolSig
+        : '';
+    if (session?.context && '_lastApprovedToolSig' in session.context) {
+      delete (session.context as any)._lastApprovedToolSig;
+    }
+    const toolGuardrailTracker = {
+      lastSignature: '',
+      failureStreak: 0,
+      lastToolName: '',
+      toolNameFailureStreak: 0,
+      lastSuccessSignature: lastApprovedSig,
+      identicalSuccessStreak: lastApprovedSig ? 1 : 0,
+      pollingCount: 0,
+    };
     let consecutiveSecurityBreaches = 0;
     let consecutiveXmlFailures = 0;
     let loopCompactedSummary: string | null = null;

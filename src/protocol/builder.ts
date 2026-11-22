@@ -65,6 +65,19 @@ export function buildContextLayerXml(contextLayer?: any, currentUserInput: strin
   return lines.join('\n');
 }
 
+export function formatCompactToolArgs(args: any, maxLen: number = 180): string {
+  if (!args || typeof args !== 'object') return '';
+  const keys = Object.keys(args);
+  if (keys.length === 0) return '';
+  try {
+    const serialized = JSON.stringify(args);
+    if (serialized.length <= maxLen) return serialized;
+    return serialized.slice(0, maxLen - 3) + '...';
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Build a <tool_result> XML string.
  */
@@ -73,6 +86,10 @@ export function buildToolResultXml(toolResult: any): string {
   parts.push(`    <request_id>${escapeXml(toolResult.request_id || 'req-default')}</request_id>`);
   parts.push(`    <skill>${escapeXml(toolResult.skill)}</skill>`);
   parts.push(`    <skillName>${escapeXml(toolResult.skillName)}</skillName>`);
+  const compactArgs = formatCompactToolArgs(toolResult.args);
+  if (compactArgs) {
+    parts.push(`    <args>${escapeXml(compactArgs)}</args>`);
+  }
   parts.push(`    <success>${toolResult.success}</success>`);
   if (toolResult.output !== undefined && toolResult.output !== null) {
     let outStr = typeof toolResult.output === 'string'
@@ -116,7 +133,8 @@ export function buildToolResultXml(toolResult: any): string {
 export function buildToolFeedbackXml(
   toolResults: any | any[],
   contextLayer?: any,
-  originalGoal?: string
+  originalGoal?: string,
+  warningNote?: string
 ): string {
   const parts = ['<agent_response>'];
 
@@ -136,6 +154,10 @@ export function buildToolFeedbackXml(
     }
   }
 
+  if (warningNote && warningNote.trim()) {
+    parts.push(`  <loop_warning>${escapeXml(warningNote.trim())}</loop_warning>`);
+  }
+
   const anyFailed = results.some((r) => r && !r.success);
   const anySyntaxError = results.some((r) => r && r.syntaxError);
 
@@ -144,7 +166,7 @@ export function buildToolFeedbackXml(
   } else if (anySyntaxError) {
     parts.push('  <instruction>⚠️ SYNTAX WARNING: A patched file has a syntax error (&lt;syntax_verification_failed&gt;). Fix the code syntax immediately before proceeding.</instruction>');
   } else {
-    parts.push('  <instruction>Review the tool_result(s) above and continue with the next &lt;tool_call&gt; (or multiple &lt;tool_call&gt;s) or &lt;final_response&gt;.</instruction>');
+    parts.push('  <instruction>The tool call(s) above ALREADY COMPLETED. Do NOT re-execute a succeeded tool call with the same arguments. If the user request is now satisfied, respond immediately with &lt;final_response&gt;; otherwise call the NEXT distinct &lt;tool_call&gt;.</instruction>');
   }
 
   parts.push('</agent_response>');

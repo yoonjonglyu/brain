@@ -275,10 +275,19 @@ document.querySelectorAll('.sidebar-nav .nav-item, #btn-open-profiles').forEach(
 });
 
 // Close non-HITL modals on backdrop click or Escape key
+function hideModalSafely(backdrop) {
+  if (!backdrop) return;
+  if (backdrop.id === 'desktop-modal' && window.BrainRemoteDesktop?.close) {
+    window.BrainRemoteDesktop.close();
+    return;
+  }
+  backdrop.style.display = 'none';
+}
+
 document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
   if (backdrop.id === 'hitl-modal') return;
   backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) backdrop.style.display = 'none';
+    if (e.target === backdrop) hideModalSafely(backdrop);
   });
 });
 
@@ -287,7 +296,7 @@ document.addEventListener('keydown', (e) => {
   closeMobileDrawer();
   document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
     if (backdrop.id !== 'hitl-modal' && backdrop.style.display === 'flex') {
-      backdrop.style.display = 'none';
+      hideModalSafely(backdrop);
     }
   });
 });
@@ -550,6 +559,9 @@ async function sendMessage() {
           data = doneData || {};
         } else {
           data = await response.json();
+          if (!response.ok || (data && data.error && !data.output)) {
+            throw new Error(data?.error || `Request failed (HTTP ${response.status})`);
+          }
         }
 
         if (data.stats && data.stats.tokens) {
@@ -620,6 +632,9 @@ async function handleHitlDecision(approved, scope) {
 
     const data = await res.json();
     hideStatus();
+    if (!res.ok || (data && data.error && !data.output)) {
+      throw new Error(data?.error || `Resume failed (HTTP ${res.status})`);
+    }
 
     if (data.stats && data.stats.tokens) {
       totalSessionTokens += data.stats.tokens;

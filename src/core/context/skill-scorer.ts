@@ -142,10 +142,15 @@ export class SkillScorer {
       }
     }
 
-    // 3. Entity Continuity from Deterministic FactLedger (carries topic across short follow-ups)
+    // 3. Entity Continuity from Deterministic FactLedger (dampened when current query already strongly matches a tool)
+    let directTopScore = 0;
+    for (const s of scoreMap.values()) {
+      if (s > directTopScore) directTopScore = s;
+    }
+    const continuityScale = directTopScore >= 2.0 ? 0.4 : 1.0;
     const activeNamespaces = factLedger.getActiveNamespaces(session, 6);
     for (const { namespace, weight } of activeNamespaces) {
-      addScore(namespace, weight);
+      addScore(namespace, weight * continuityScale);
     }
 
     // 4. Required tools declared by matched SKILL.md

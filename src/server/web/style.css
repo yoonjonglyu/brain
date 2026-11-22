@@ -2387,11 +2387,22 @@ body.dark-theme {
   justify-content: center;
 }
 
+.desktop-screen-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  max-height: 52dvh;
+  line-height: 0;
+}
+
 .desktop-screen-img {
   display: block;
-  width: 100%;
+  width: auto;
+  height: auto;
+  max-width: 100%;
   max-height: 52dvh;
-  object-fit: contain;
   cursor: crosshair;
   touch-action: none;
 }
@@ -2499,6 +2510,7 @@ body.dark-theme {
 
 @media (max-width: 640px) {
   .desktop-screen-wrap,
+  .desktop-screen-stage,
   .desktop-screen-img {
     max-height: 40dvh;
   }

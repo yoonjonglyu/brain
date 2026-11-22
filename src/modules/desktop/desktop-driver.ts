@@ -3,7 +3,9 @@
 // Coordinates default to normalized 0..1000 space (independent of physical DPI/resolution).
 
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
+import crypto from 'crypto';
 import readline from 'readline';
 import { spawn, execFile, ChildProcessWithoutNullStreams } from 'child_process';
 import pathGuard from '../../guards/path-guard.js';
@@ -479,6 +481,12 @@ public static class BrainDesktopBridge {
           { "height", outH },
           { "originalWidth", captureRect.Width },
           { "originalHeight", captureRect.Height },
+          { "captureBounds", new Dictionary<string, object> {
+            { "x", captureRect.Left },
+            { "y", captureRect.Top },
+            { "width", captureRect.Width },
+            { "height", captureRect.Height }
+          }},
           { "sizeBytes", encodedBytes.Length },
           { "base64", includeBase64 ? Convert.ToBase64String(encodedBytes) : "" }
         };
@@ -496,7 +504,7 @@ function Get-UiTreeElements($hwndStr, [int]$maxElements) {
   try {
     $hwndPtr = [IntPtr]::Zero
     if ($hwndStr) {
-      $hwndVal = 0L
+      $hwndVal = [long]0
       if ([long]::TryParse($hwndStr, [ref]$hwndVal)) {
         $hwndPtr = [IntPtr]$hwndVal
       }
@@ -505,8 +513,9 @@ function Get-UiTreeElements($hwndStr, [int]$maxElements) {
       [System.Windows.Automation.AutomationElement]::FromHandle($hwndPtr)
     } else {
       $fg = [BrainDesktopBridge]::GetActiveWindow()
-      if ($null -ne $fg -and $fg["handle"]) {
-        [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$fg["handle"])
+      $fgHandle = [long]0
+      if ($null -ne $fg -and $fg["handle"] -and [long]::TryParse("$($fg['handle'])", [ref]$fgHandle)) {
+        [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$fgHandle)
       } else {
         $null
       }
@@ -538,10 +547,13 @@ function Get-UiTreeElements($hwndStr, [int]$maxElements) {
           $validRect = -not $rect.IsEmpty -and $rect.Width -gt 4 -and $rect.Height -gt 4 -and $rect.Width -lt 3000
           $interesting = ($allowedTypes -contains $ctype) -or ($ctype -eq "ControlType.Custom" -and $name.Length -gt 0)
           if (-not $isOff -and $validRect -and $interesting) {
+            $shortName = if ($name.Length -gt 80) { $name.Substring(0, 80) } else { $name }
+            $shortType = ($ctype -replace '^ControlType\.', '')
+            $autoId = if ($cur.AutomationId) { "$($cur.AutomationId)" } else { "" }
             [void]$result.Add(@{
-              name = if ($name.Length -gt 80) { $name.Substring(0, 80) } else { $name }
-              controlType = $ctype -replace '^ControlType\.', ''
-              automationId = if ($cur.AutomationId) { $cur.AutomationId } else { "" }
+              name = $shortName
+              controlType = $shortType
+              automationId = $autoId
               isEnabled = [bool]$cur.IsEnabled
               isOffscreen = [bool]$isOff
               boundsPhysical = @{
@@ -594,7 +606,7 @@ while ($true) {
       }
       "listWindows" {
         $f = if ($null -ne $p -and $null -ne $p.filter) { "$($p.filter)" } else { "" }
-        $data = [BrainDesktopBridge]::ListWindows($f)
+        $data = @([BrainDesktopBridge]::ListWindows($f))
       }
       "getActiveWindow" {
         $data = [BrainDesktopBridge]::GetActiveWindow()
@@ -629,7 +641,7 @@ while ($true) {
       "getUiTree" {
         $hwndVal = if ($null -ne $p -and $null -ne $p.hwnd) { "$($p.hwnd)" } else { "" }
         $maxEl = if ($null -ne $p -and $null -ne $p.maxElements) { [int]$p.maxElements } else { 60 }
-        $data = Get-UiTreeElements $hwndVal $maxEl
+        $data = @(Get-UiTreeElements $hwndVal $maxEl)
       }
       "capture" {
         $screen = [BrainDesktopBridge]::GetScreenInfo()
@@ -639,7 +651,7 @@ while ($true) {
         $uiList = @()
         $somMarks = New-Object 'System.Collections.Generic.List[System.Collections.Generic.Dictionary[string,object]]'
         if ($needTree) {
-          $uiList = Get-UiTreeElements $hwndVal 55
+          $uiList = @(Get-UiTreeElements $hwndVal 55)
           $idx = 1
           foreach ($el in $uiList) {
             if ([bool]$p.drawSoM) {
@@ -661,7 +673,7 @@ while ($true) {
         )
         $cap["screen"] = $screen
         $cap["activeWindow"] = $activeWin
-        $cap["uiElements"] = $uiList
+        $cap["uiElements"] = @($uiList)
         $data = $cap
       }
       default {
@@ -680,39 +692,73 @@ while ($true) {
 }
 `;
 
+function toArray<T>(val: any): T[] {
+  if (Array.isArray(val)) return val;
+  if (val && typeof val === 'object') return [val];
+  return [];
+}
+
+function ensureBridgeScriptFile(): string {
+  const hash = crypto.createHash('sha256').update(POWERSHELL_BRIDGE_SCRIPT).digest('hex').slice(0, 12);
+  const scriptPath = path.join(os.tmpdir(), `brain-desktop-bridge-${hash}.ps1`);
+  if (!fs.existsSync(scriptPath)) {
+    const crlf = POWERSHELL_BRIDGE_SCRIPT.replace(/\r?\n/g, '\r\n');
+    fs.writeFileSync(scriptPath, '\uFEFF' + crlf, 'utf8');
+  }
+  return scriptPath;
+}
+
 class WindowsBridgeExecutor implements DesktopExecutor {
   private proc: ChildProcessWithoutNullStreams | null = null;
   private readyPromise: Promise<void> | null = null;
+  private isStarting = false;
   private pending = new Map<string, { resolve: (val: any) => void; reject: (err: Error) => void; timer: NodeJS.Timeout }>();
   private reqCounter = 0;
+
+  private syncWorkerRef(): void {
+    const child = this.proc;
+    if (!child) return;
+    const active = this.isStarting || this.pending.size > 0;
+    try {
+      if (active) {
+        child.ref?.();
+        (child.stdin as any)?.ref?.();
+        (child.stdout as any)?.ref?.();
+        (child.stderr as any)?.ref?.();
+      } else {
+        child.unref?.();
+        (child.stdin as any)?.unref?.();
+        (child.stdout as any)?.unref?.();
+        (child.stderr as any)?.unref?.();
+      }
+    } catch {}
+  }
 
   private ensureWorker(): Promise<void> {
     if (this.proc && !this.proc.killed && this.readyPromise) {
       return this.readyPromise;
     }
 
+    this.isStarting = true;
     this.readyPromise = new Promise<void>((resolveReady, rejectReady) => {
+      const scriptPath = ensureBridgeScriptFile();
       const child = spawn(
         'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-'],
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
         { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }
       );
       this.proc = child;
-      // Allow Node tests and CLI scripts to exit cleanly once idle
-      child.unref();
-      (child.stdin as any)?.unref?.();
-      (child.stdout as any)?.unref?.();
-      (child.stderr as any)?.unref?.();
+      this.syncWorkerRef();
 
       let readyResolved = false;
       const bootTimer = setTimeout(() => {
         if (!readyResolved) {
           readyResolved = true;
+          this.isStarting = false;
           this.cleanupProcess();
           rejectReady(new Error('Windows desktop bridge startup timed out (15s)'));
         }
       }, 15_000);
-      (bootTimer as any)?.unref?.();
 
       const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
       rl.on('line', (rawLine: string) => {
@@ -723,7 +769,9 @@ class WindowsBridgeExecutor implements DesktopExecutor {
           if (msg.ready) {
             if (!readyResolved) {
               readyResolved = true;
+              this.isStarting = false;
               clearTimeout(bootTimer);
+              this.syncWorkerRef();
               resolveReady();
             }
             return;
@@ -732,6 +780,7 @@ class WindowsBridgeExecutor implements DesktopExecutor {
             const entry = this.pending.get(msg.id)!;
             this.pending.delete(msg.id);
             clearTimeout(entry.timer);
+            this.syncWorkerRef();
             if (msg.ok) {
               entry.resolve(msg.data);
             } else {
@@ -750,6 +799,7 @@ class WindowsBridgeExecutor implements DesktopExecutor {
       });
 
       child.on('exit', (code) => {
+        this.isStarting = false;
         if (!readyResolved) {
           readyResolved = true;
           clearTimeout(bootTimer);
@@ -759,6 +809,7 @@ class WindowsBridgeExecutor implements DesktopExecutor {
       });
 
       child.on('error', (err) => {
+        this.isStarting = false;
         if (!readyResolved) {
           readyResolved = true;
           clearTimeout(bootTimer);
@@ -766,16 +817,13 @@ class WindowsBridgeExecutor implements DesktopExecutor {
         }
         this.cleanupProcess();
       });
-
-      // Stream script over stdin cleanly
-      const utf8BomScript = POWERSHELL_BRIDGE_SCRIPT.replace(/\r?\n/g, '\n');
-      child.stdin.write(utf8BomScript + '\n');
     });
 
     return this.readyPromise;
   }
 
   private cleanupProcess(): void {
+    this.isStarting = false;
     for (const [id, entry] of this.pending.entries()) {
       clearTimeout(entry.timer);
       entry.reject(new Error('Windows desktop bridge closed'));
@@ -794,16 +842,18 @@ class WindowsBridgeExecutor implements DesktopExecutor {
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
+        this.syncWorkerRef();
         reject(new Error(`Desktop bridge RPC "${op}" timed out after ${timeoutMs}ms`));
       }, timeoutMs);
-      (timer as any)?.unref?.();
 
       this.pending.set(id, { resolve, reject, timer });
+      this.syncWorkerRef();
       try {
         this.proc!.stdin.write(JSON.stringify({ id, op, params }) + '\n');
       } catch (err: any) {
         this.pending.delete(id);
         clearTimeout(timer);
+        this.syncWorkerRef();
         reject(err);
       }
     });
@@ -819,7 +869,7 @@ class WindowsBridgeExecutor implements DesktopExecutor {
 
   async listWindows(filter?: string): Promise<WindowInfo[]> {
     const res = await this.rpc<WindowInfo[]>('listWindows', { filter: filter || '' });
-    return Array.isArray(res) ? res : [];
+    return toArray<WindowInfo>(res);
   }
 
   async getActiveWindow(): Promise<WindowInfo | null> {
@@ -870,7 +920,7 @@ class WindowsBridgeExecutor implements DesktopExecutor {
 
   async getUiTree(hwnd?: string, maxElements: number = 60): Promise<any[]> {
     const res = await this.rpc('getUiTree', { hwnd: hwnd || '', maxElements });
-    return Array.isArray(res) ? res : [];
+    return toArray<any>(res);
   }
 
   dispose(): void {
@@ -1251,8 +1301,9 @@ export class DesktopDriver {
     this.cachedScreen = { info: raw.screen, at: Date.now() };
 
     const uiMarks: UiElementMark[] = [];
-    if (Array.isArray(raw.uiElements)) {
-      raw.uiElements.forEach((el, idx) => {
+    const rawUiElements = toArray<any>(raw.uiElements);
+    if (rawUiElements.length > 0) {
+      rawUiElements.forEach((el, idx) => {
         const bPhys = el.boundsPhysical;
         const bNorm = rectPhysicalToNorm(bPhys, raw.screen);
         const centerNorm = {
@@ -1362,7 +1413,19 @@ export class DesktopDriver {
         error: `SoM element [${markId}] not found in last inspection cache. Run inspectDesktop first.`,
       };
     }
-    const res = await this.click(mark.centerNorm.x, mark.centerNorm.y, button, doubleClick, 'normalized');
+    const hasPhysical =
+      mark.boundsPhysical &&
+      mark.boundsPhysical.width > 0 &&
+      mark.boundsPhysical.height > 0;
+    const res = hasPhysical
+      ? await this.click(
+          Math.round(mark.boundsPhysical.x + mark.boundsPhysical.width / 2),
+          Math.round(mark.boundsPhysical.y + mark.boundsPhysical.height / 2),
+          button,
+          doubleClick,
+          'physical'
+        )
+      : await this.click(mark.centerNorm.x, mark.centerNorm.y, button, doubleClick, 'normalized');
     if (!res.success) return res;
     return { ...res, markId, elementName: mark.name, controlType: mark.controlType };
   }

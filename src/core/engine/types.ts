@@ -31,6 +31,8 @@ export interface StepContext {
     failureStreak: number;
     lastToolName?: string;
     toolNameFailureStreak?: number;
+    lastSuccessSignature?: string;
+    identicalSuccessStreak?: number;
     pollingCount?: number;
   };
 }

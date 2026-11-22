@@ -32,6 +32,14 @@
   const screenOverlay = document.getElementById('desk-screen-overlay');
   const somInfoBar = document.getElementById('desk-som-info');
 
+  if (screenImg) {
+    screenImg.addEventListener('error', () => {
+      if (screenImg.getAttribute('src')) {
+        showFeedback('Failed to decode screen frame image.', true);
+      }
+    });
+  }
+
   const modeBtns = document.querySelectorAll('.desk-mode-btn');
   const typeInput = document.getElementById('desk-type-input');
   const btnSendType = document.getElementById('desk-btn-send-type');

@@ -111,7 +111,13 @@ export async function runCognitiveExtractionAsync(
       if (!modelManager || typeof modelManager.generate !== 'function') return empty;
       const fastModel = modelManager.getSpecializedModel
         ? modelManager.getSpecializedModel('fast')
-        : undefined;
+        : modelManager.getActiveModelId?.();
+      const tpmLimit = fastModel ? modelManager.getModelCapabilities?.(fastModel)?.tpmLimit || 0 : 0;
+      const availTpm = tpmLimit > 0 ? modelManager.tpmPacer?.getAvailableTpm?.(fastModel, tpmLimit) ?? tpmLimit : Number.POSITIVE_INFINITY;
+      const minHeadroom = Math.max(2000, Math.floor(tpmLimit * 0.3));
+      if (fastModel && (modelManager.isCircuitOpen?.(fastModel) || availTpm < minHeadroom)) {
+        return empty;
+      }
       const res = await runWithAbortTimeout(
         (signal) =>
           modelManager.generate(userPrompt, {

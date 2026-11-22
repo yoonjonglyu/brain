@@ -16,6 +16,7 @@ import {
   buildPartialAckXml,
   buildErrorRetryXml,
   buildNoActionPromptXml,
+  formatCompactToolArgs,
 } from '../../protocol/builder.js';
 import type { StepContext, ActionDispatchResult } from './types.js';
 
@@ -294,6 +295,8 @@ export class ResponseDispatcher {
     const allToolResults: any[] = [];
     let pollingCircuitTriggered = false;
     let pollingTaskId = 'unknown';
+    let duplicateWarningNote = '';
+    const lastSuccessSummaries: string[] = [];
 
     for (const { tc, toolResult } of executed) {
       extractAndStripVisionImages(ctx.session, toolResult, tc);
@@ -301,8 +304,14 @@ export class ResponseDispatcher {
 
       const currentSig = `${tc.skill}.${tc.skillName}:${JSON.stringify(tc.args || {})}`;
       const toolKey = `${tc.skill}.${tc.skillName}`;
+      const isPollingCall =
+        (tc.skill === 'shell' && tc.skillName === 'getTaskStatusAsync') ||
+        (tc.skill === 'task' && tc.skillName === 'getTaskAsync');
+
       if (!toolResult.success) {
         logger.warn(`[Engine] Tool execution failed: ${tc.skill}.${tc.skillName} -> ${toolResult.error || toolResult.output || 'Unknown error'}`);
+        ctx.toolGuardrailTracker.lastSuccessSignature = '';
+        ctx.toolGuardrailTracker.identicalSuccessStreak = 0;
         if (ctx.toolGuardrailTracker.lastSignature === currentSig) {
           ctx.toolGuardrailTracker.failureStreak++;
         } else {
@@ -321,14 +330,24 @@ export class ResponseDispatcher {
         ctx.toolGuardrailTracker.lastSignature = '';
         ctx.toolGuardrailTracker.toolNameFailureStreak = 0;
         ctx.toolGuardrailTracker.lastToolName = '';
+
+        if (!isPollingCall) {
+          if (ctx.toolGuardrailTracker.lastSuccessSignature === currentSig) {
+            ctx.toolGuardrailTracker.identicalSuccessStreak = (ctx.toolGuardrailTracker.identicalSuccessStreak || 1) + 1;
+            if (ctx.toolGuardrailTracker.identicalSuccessStreak === 2) {
+              duplicateWarningNote =
+                `DUPLICATE CALL DETECTED: ${toolKey} was just executed with identical arguments and ALREADY SUCCEEDED. Do NOT invoke it again — output <final_response> now or perform a different next step.`;
+            }
+          } else {
+            ctx.toolGuardrailTracker.lastSuccessSignature = currentSig;
+            ctx.toolGuardrailTracker.identicalSuccessStreak = 1;
+          }
+        }
       }
 
       // [Shell Polling Circuit Breaker]
       const maxPollingStreak = (configManager as any)?.get ? (configManager as any).get('harness.maxPollingStreak', 3) : 3;
-      if (
-        (tc.skill === 'shell' && tc.skillName === 'getTaskStatusAsync') ||
-        (tc.skill === 'task' && tc.skillName === 'getTaskAsync')
-      ) {
+      if (isPollingCall) {
         const isStillRunning =
           toolResult.output &&
           (toolResult.output.includes('"status": "running"') || toolResult.output.includes('"status":"running"'));
@@ -350,6 +369,9 @@ export class ResponseDispatcher {
         ctx.iteration,
         truncateHistoryFn
       );
+      if (toolResult.success && summary) {
+        lastSuccessSummaries.push(`${toolKey}: ${summary}`);
+      }
 
       if (ctx.onProgress) {
         ctx.onProgress({
@@ -362,9 +384,11 @@ export class ResponseDispatcher {
         });
       }
 
+      const compactArgs = formatCompactToolArgs(tc.args);
+      const argsAttr = compactArgs ? ` args="${escapeXml(compactArgs)}"` : '';
       ctx.currentHistory.push({
         turn: ctx.currentHistory.length + 1,
-        input: `<tool_call skill="${escapeXml(tc.skill)}" skillName="${escapeXml(tc.skillName)}" />`,
+        input: `<tool_call skill="${escapeXml(tc.skill)}" skillName="${escapeXml(tc.skillName)}"${argsAttr} />`,
         output: `<tool_observation skill="${escapeXml(tc.skill)}" status="${toolResult.success ? 'success' : 'error'}">${escapeXml(summary)}</tool_observation>`,
       });
     }
@@ -375,6 +399,19 @@ export class ResponseDispatcher {
         action: 'return',
         result: {
           output: `⏳ Task continuing in background (Task ID: ${pollingTaskId}).\nAsynchronous execution active. Use task tools or slash commands to inspect status.`,
+          stats: ctx.stats,
+          history: ctx.currentHistory,
+        },
+      };
+    }
+
+    if ((ctx.toolGuardrailTracker.identicalSuccessStreak || 0) >= 3) {
+      logger.warn(`[Engine] Identical-success repeat guardrail triggered for [${ctx.toolGuardrailTracker.lastSuccessSignature}]. Returning completed summary.`);
+      const summaryText = lastSuccessSummaries.join('\n') || 'Action already completed successfully.';
+      return {
+        action: 'return',
+        result: {
+          output: `✅ 작업을 이미 완료했습니다. (동일 도구의 반복 호출을 자동 종료함)\n\n${summaryText}`,
           stats: ctx.stats,
           history: ctx.currentHistory,
         },
@@ -401,7 +438,8 @@ export class ResponseDispatcher {
     const nextInput = buildToolFeedbackXml(
       allToolResults,
       undefined,
-      ctx.session.context?.layer?.user_answer
+      ctx.session.context?.layer?.user_answer,
+      duplicateWarningNote || undefined
     );
     return {
       action: 'continue',
@@ -496,7 +534,8 @@ export class ResponseDispatcher {
       : Array.isArray(session.context.layer.working_memory)
         ? [...session.context.layer.working_memory]
         : [];
-    const stepBrief = `[Step ${iteration + 1}] ${tc.skill}.${tc.skillName} -> ${toolResult.success ? 'OK' : 'FAIL'}`;
+    const compactArgHint = formatCompactToolArgs(tc.args, 64);
+    const stepBrief = `[Step ${iteration + 1}] ${tc.skill}.${tc.skillName}${compactArgHint ? `(${compactArgHint})` : ''} -> ${toolResult.success ? 'OK' : 'FAIL'}`;
     if (!wmList.includes(stepBrief)) {
       wmList.push(stepBrief);
     }
