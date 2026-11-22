@@ -372,6 +372,107 @@ async function runTests() {
     assert.ok(Array.isArray(updApplyDry.json?.steps), '/v1/system/update/apply dryRun must return planned steps');
     console.log('  ✅ System update check, home sync, and dry-run apply APIs verified.');
 
+    // ── 11. Remote Desktop Control API (/v1/desktop/*) ───────────────────────
+    console.log('\n▶ 11. Testing Remote Desktop API (/v1/desktop/*)...');
+    const { desktopDriver, computerUseGuard } = await import('../../src/modules/desktop/index.js');
+    computerUseGuard.reset();
+    const apiScreen = {
+      virtualLeft: 0, virtualTop: 0, virtualWidth: 1920, virtualHeight: 1080,
+      primaryWidth: 1920, primaryHeight: 1080, dpiScale: 1,
+    };
+    let srvActiveWin = {
+      handle: '101', pid: 100, processName: 'Code', title: 'Brain - VS Code',
+      bounds: { x: 0, y: 0, width: 1200, height: 800 }, isActive: true, isMinimized: false, isMaximized: false,
+    };
+    const srvEvents: any[] = [];
+    desktopDriver.setCustomExecutor({
+      async getScreenInfo() { return apiScreen; },
+      async getCursorPosition() { return { x: 100, y: 100 }; },
+      async listWindows() {
+        return [
+          srvActiveWin,
+          { handle: '202', pid: 200, processName: 'Photoshop', title: 'hero.psd', bounds: { x: 0, y: 0, width: 1920, height: 1080 }, isActive: false, isMinimized: false, isMaximized: true },
+        ];
+      },
+      async getActiveWindow() { return srvActiveWin; },
+      async focusWindow(target) {
+        if (String(target).includes('202') || String(target).toLowerCase().includes('photoshop')) {
+          srvActiveWin = { handle: '202', pid: 200, processName: 'Photoshop', title: 'hero.psd', bounds: { x: 0, y: 0, width: 1920, height: 1080 }, isActive: true, isMinimized: false, isMaximized: true };
+        }
+        return { success: true, window: srvActiveWin };
+      },
+      async capture(opts) {
+        return {
+          format: opts.format,
+          width: 1280,
+          height: 720,
+          originalWidth: 1920,
+          originalHeight: 1080,
+          screen: apiScreen,
+          activeWindow: srvActiveWin,
+          base64: Buffer.from('mock-jpeg-stream').toString('base64'),
+          sizeBytes: 16,
+          uiElements: [{ name: 'Save', controlType: 'Button', isEnabled: true, isOffscreen: false, boundsPhysical: { x: 100, y: 50, width: 80, height: 30 } }],
+        };
+      },
+      async move(x, y) { srvEvents.push({ op: 'move', x, y }); },
+      async click(x, y, button, doubleClick) { srvEvents.push({ op: 'click', x, y, button, doubleClick }); },
+      async drag(x1, y1, x2, y2, button) { srvEvents.push({ op: 'drag', x1, y1, x2, y2, button }); },
+      async scroll(x, y, dx, dy) { srvEvents.push({ op: 'scroll', x, y, dx, dy }); },
+      async typeText(text) { srvEvents.push({ op: 'type', text }); },
+      async sendHotkey(keys) { srvEvents.push({ op: 'hotkey', keys }); },
+      async getUiTree() { return []; },
+    });
+
+    try {
+      const dStatus = await makeRequest(testPort, '/v1/desktop/status', 'GET');
+      assert.strictEqual(dStatus.statusCode, 200);
+      assert.strictEqual(dStatus.json?.success, true);
+      assert.strictEqual(dStatus.json?.screen?.virtualWidth, 1920);
+
+      const dWins = await makeRequest(testPort, '/v1/desktop/windows', 'GET');
+      assert.strictEqual(dWins.statusCode, 200);
+      assert.strictEqual(dWins.json?.count, 2);
+
+      const dFrameJson = await makeRequest(testPort, '/v1/desktop/frame?encoding=json&som=1&grid=1', 'GET');
+      assert.strictEqual(dFrameJson.statusCode, 200);
+      assert.strictEqual(dFrameJson.json?.width, 1280);
+      assert.ok(dFrameJson.json?.base64);
+
+      const dInputType = await makeRequest(testPort, '/v1/desktop/input', 'POST', { action: 'type', text: '한글 테스트 입력' });
+      assert.strictEqual(dInputType.statusCode, 200);
+      assert.strictEqual(srvEvents.find((e) => e.op === 'type')?.text, '한글 테스트 입력');
+
+      // Window Scope Lock check
+      const dPol = await makeRequest(testPort, '/v1/desktop/policy', 'PATCH', { allowApps: ['Photoshop'] });
+      assert.strictEqual(dPol.statusCode, 200);
+      const dBlockedScope = await makeRequest(testPort, '/v1/desktop/input', 'POST', { action: 'click', x: 500, y: 500 });
+      assert.strictEqual(dBlockedScope.statusCode, 403);
+      assert.strictEqual(dBlockedScope.json?.code, 'SCOPE_LOCK_VIOLATION');
+
+      // Focus allowed app & clear lock
+      const dFocus = await makeRequest(testPort, '/v1/desktop/focus', 'POST', { target: 'Photoshop' });
+      assert.strictEqual(dFocus.statusCode, 200);
+      await makeRequest(testPort, '/v1/desktop/policy', 'PATCH', { allowApps: [] });
+
+      // Kill-Switch stop -> 403 -> resume -> 200
+      const dStop = await makeRequest(testPort, '/v1/desktop/stop', 'POST', {});
+      assert.strictEqual(dStop.statusCode, 200);
+      assert.strictEqual(dStop.json?.policy?.killSwitchEngaged, true);
+      const dBlockedStop = await makeRequest(testPort, '/v1/desktop/input', 'POST', { action: 'click', x: 500, y: 500 });
+      assert.strictEqual(dBlockedStop.statusCode, 403);
+      assert.strictEqual(dBlockedStop.json?.code, 'KILL_SWITCH_ENGAGED');
+
+      const dResume = await makeRequest(testPort, '/v1/desktop/resume', 'POST', {});
+      assert.strictEqual(dResume.statusCode, 200);
+      const dClickOk = await makeRequest(testPort, '/v1/desktop/input', 'POST', { action: 'click', x: 500, y: 500 });
+      assert.strictEqual(dClickOk.statusCode, 200);
+      console.log('  ✅ Remote Desktop REST API (/v1/desktop/*) verified.');
+    } finally {
+      desktopDriver.setCustomExecutor(null);
+      computerUseGuard.reset();
+    }
+
   } finally {
     server.stop();
   }

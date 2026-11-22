@@ -1,0 +1,137 @@
+// src/commands/desktop.ts
+// /desktop — Remote Desktop & App-Agnostic Computer Use Control Command
+
+import { desktopDriver, computerUseGuard, remoteTunnel } from '../modules/desktop/index.js';
+import config from '../infra/config/index.js';
+import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
+
+export const desktopHandler: SlashCommandHandler = {
+  name: 'desktop',
+  aliases: ['cu', 'remote'],
+  description: 'Remote Desktop & Computer Use control (/desktop [status|windows|focus|stop|resume|allow|hotkey|type])',
+  category: 'system',
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    const sub = (args[0] || 'status').toLowerCase();
+    const rest = args.slice(1).join(' ').trim();
+    const port = Number(process.env.PORT) || Number(config.get('server.port', 3199)) || 3199;
+
+    if (sub === 'stop' || sub === 'kill') {
+      const policy = computerUseGuard.engageKillSwitch(rest || 'Engaged via /desktop stop');
+      return {
+        handled: true,
+        output: `🛑 **Desktop Kill-Switch Engaged**\nAll GUI clicks, typing, hotkeys, and desktop automation loops are paused.\n• Updated: \`${policy.killSwitchUpdatedAt}\`\n• Resume with: \`/desktop resume\``,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'resume' || sub === 'start') {
+      const policy = computerUseGuard.resumeKillSwitch();
+      return {
+        handled: true,
+        output: `▶️ **Desktop Automation Resumed**\nKill-Switch cleared at \`${policy.killSwitchUpdatedAt}\`.`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'allow') {
+      if (!rest || rest === 'clear' || rest === 'all' || rest === '*') {
+        computerUseGuard.setAllowApps([]);
+        return {
+          handled: true,
+          output: `🔓 **Window Scope Lock Cleared**\nDesktop control can now target any visible non-sensitive window.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const apps = rest.split(/[,|]+/).map((s) => s.trim()).filter(Boolean);
+      const updated = computerUseGuard.setAllowApps(apps);
+      return {
+        handled: true,
+        output: `🔒 **Window Scope Lock Updated**\nAllowed apps/titles: \`${updated.allowApps.join(', ')}\``,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'windows' || sub === 'win' || sub === 'list') {
+      const wins = await desktopDriver.listWindows(rest);
+      const lines = wins.slice(0, 25).map((w) =>
+        `  ${w.isActive ? '👉' : '•'} [${w.handle}] **${w.processName || 'app'}** — ${w.title} (${w.bounds.width}x${w.bounds.height})`
+      );
+      return {
+        handled: true,
+        output: wins.length > 0
+          ? `🪟 **Visible Desktop Windows (${wins.length})**\n\n${lines.join('\n')}`
+          : '🪟 No matching visible windows found.',
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'focus') {
+      if (!rest) {
+        return { handled: true, output: 'Usage: `/desktop focus <title|process|handle>`', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const res = await desktopDriver.focusWindow(rest);
+      return {
+        handled: true,
+        output: res.success
+          ? `🎯 Focused window: **${res.window?.processName || 'app'}** — ${res.window?.title || rest}`
+          : `❌ Focus failed: ${res.error}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'hotkey' || sub === 'key') {
+      if (!rest) {
+        return { handled: true, output: 'Usage: `/desktop hotkey ctrl+s`', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const res = await desktopDriver.sendHotkey(rest);
+      return {
+        handled: true,
+        output: res.success ? `⌨️ Sent hotkey: \`${rest}\`` : `❌ Blocked/Failed: ${res.error}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'type') {
+      if (!rest) {
+        return { handled: true, output: 'Usage: `/desktop type <text>`', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const res = await desktopDriver.typeText(rest);
+      return {
+        handled: true,
+        output: res.success ? `⌨️ Typed ${rest.length} character(s).` : `❌ Blocked/Failed: ${res.error}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    // Default: status + remote tunnel endpoints
+    const [screen, activeWin, net] = await Promise.all([
+      desktopDriver.getScreenInfo().catch(() => null),
+      desktopDriver.getActiveWindow().catch(() => null),
+      remoteTunnel.inspect(port, Boolean((ctx as any)?.flags?.probe)).catch(() => null),
+    ]);
+    const policy = computerUseGuard.getPolicy();
+
+    const urlLines: string[] = [];
+    if (net?.tailscale?.url) urlLines.push(`  • Tailscale HTTPS: \`${net.tailscale.url}\``);
+    if (net?.lanUrls?.length) urlLines.push(...net.lanUrls.slice(0, 4).map((u) => `  • LAN: \`${u}\``));
+
+    const out = [
+      `🖥️ **Remote Desktop & Computer Use Status**`,
+      `• **Platform:** \`${process.platform}\`${screen ? ` (${screen.virtualWidth}x${screen.virtualHeight}, DPI ${screen.dpiScale}x)` : ''}`,
+      `• **Active Window:** ${activeWin ? `**${activeWin.processName || 'app'}** — ${activeWin.title}` : '(unknown)'}`,
+      `• **Kill-Switch:** ${policy.killSwitchEngaged ? '🛑 ENGAGED (Stopped)' : '🟢 Ready'}`,
+      `• **Scope Lock (allowApps):** ${policy.allowApps.length ? `\`${policy.allowApps.join(', ')}\`` : '(unrestricted)'}`,
+      `• **Web Cockpit:** Open dashboard -> Click **Remote (🖥️)** button`,
+      ...(urlLines.length ? [`\n📡 **Phone / Remote Access Endpoints (port ${port})**\n${urlLines.join('\n')}`] : []),
+      `\nCommands: \`/desktop windows\`, \`/desktop focus <app>\`, \`/desktop allow <app1,app2|clear>\`, \`/desktop stop\`, \`/desktop resume\``,
+    ].join('\n');
+
+    return {
+      handled: true,
+      output: out,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
+  },
+};
+
+export default desktopHandler;

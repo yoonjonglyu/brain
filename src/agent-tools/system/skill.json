@@ -210,6 +210,93 @@
           "maxDays": { "type": "number", "description": "Retention threshold in days (e.g. 7)", "default": 7 }
         }
       }
+    },
+    {
+      "name": "inspectDesktopAsync",
+      "description": "Capture the desktop (or a matching window) with optional Set-of-Mark [id] boxes and 0..1000 coordinate grid, returning both the UI element tree and attaching the live screenshot image directly to your multimodal vision context.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "windowQuery": { "type": "string", "description": "Optional substring of window title/process name to crop", "default": "" },
+          "drawSoM": { "type": "boolean", "description": "Overlay numbered Set-of-Mark [id] bounding boxes on clickable elements", "default": true },
+          "drawGrid": { "type": "boolean", "description": "Overlay 0..1000 coordinate grid markings", "default": true }
+        }
+      }
+    },
+    {
+      "name": "listWindowsAsync",
+      "description": "List all visible top-level application windows with HWND handles, PID, process names, titles, and screen bounds.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filter": { "type": "string", "description": "Optional substring filter on title or process name", "default": "" }
+        }
+      }
+    },
+    {
+      "name": "focusWindowAsync",
+      "description": "Restore (if minimized) and bring a target desktop window to foreground focus by title, process name, or window handle.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "target": { "type": "string", "description": "Window title substring, process name (e.g. Code, Photoshop), or numeric handle" }
+        },
+        "required": ["target"]
+      }
+    },
+    {
+      "name": "clickElementAsync",
+      "description": "Click an interactive UI element by its Set-of-Mark [markId] number from the most recent inspectDesktopAsync observation.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "markId": { "type": "number", "description": "Numeric Set-of-Mark ID badge shown in inspectDesktopAsync" },
+          "button": { "type": "string", "enum": ["left", "right", "middle"], "default": "left" },
+          "doubleClick": { "type": "boolean", "default": false }
+        },
+        "required": ["markId"]
+      }
+    },
+    {
+      "name": "mouseDragAsync",
+      "description": "Smoothly drag the mouse from (fromX, fromY) to (toX, toY) in normalized 0..1000 coordinates.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "fromX": { "type": "number", "description": "Start X coordinate (0..1000)" },
+          "fromY": { "type": "number", "description": "Start Y coordinate (0..1000)" },
+          "toX": { "type": "number", "description": "End X coordinate (0..1000)" },
+          "toY": { "type": "number", "description": "End Y coordinate (0..1000)" },
+          "button": { "type": "string", "enum": ["left", "right", "middle"], "default": "left" }
+        },
+        "required": ["fromX", "fromY", "toX", "toY"]
+      }
+    },
+    {
+      "name": "mouseScrollAsync",
+      "description": "Scroll vertically (deltaY: negative down, positive up, e.g. -240 or 240) and/or horizontally (deltaX) at normalized 0..1000 coordinates.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "x": { "type": "number", "description": "Target X coordinate (0..1000)" },
+          "y": { "type": "number", "description": "Target Y coordinate (0..1000)" },
+          "deltaY": { "type": "number", "description": "Vertical wheel delta (negative scrolls down, positive scrolls up)" },
+          "deltaX": { "type": "number", "description": "Horizontal wheel delta", "default": 0 }
+        },
+        "required": ["x", "y", "deltaY"]
+      }
     }
   ]
 }

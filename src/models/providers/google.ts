@@ -56,10 +56,28 @@ export class GoogleProvider implements ModelProvider {
   }
 
   private buildRequestPayload(prompt: string, options: ProviderOptions, abortSignal: AbortSignal) {
-    const { system = '', config: customConfig = {} } = options;
+    const { system = '', config: customConfig = {}, images = [] } = options;
     const { timeoutMs: _ignoredTimeout, ...sdkConfig } = customConfig;
     const useSystemField = this._runtimeSupportsSystemInstruction;
-    const contents = !useSystemField && system ? [`${system}\n\n${prompt}`] : [prompt];
+    const userText = !useSystemField && system ? `${system}\n\n${prompt}` : prompt;
+    const validImages = Array.isArray(images) ? images.filter((img) => img && img.base64) : [];
+    const contents: any =
+      validImages.length > 0
+        ? [
+            {
+              role: 'user',
+              parts: [
+                { text: userText },
+                ...validImages.map((img) => ({
+                  inlineData: {
+                    mimeType: img.mimeType || 'image/jpeg',
+                    data: img.base64.replace(/^data:[^;]+;base64,/, ''),
+                  },
+                })),
+              ],
+            },
+          ]
+        : [userText];
     const systemInstruction = useSystemField ? (system || undefined) : undefined;
 
     return {

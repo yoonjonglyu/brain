@@ -13,10 +13,17 @@ export interface ProviderTokens {
   cached?: number;
 }
 
+export interface ProviderImageInput {
+  mimeType: string;
+  base64: string;
+  label?: string;
+}
+
 export interface ProviderOptions {
   system?: string;
   config?: Record<string, any>;
   signal?: AbortSignal | null;
+  images?: ProviderImageInput[];
 }
 
 export interface ProviderResponse {
@@ -234,21 +241,41 @@ export class OpenAICompatibleProvider implements ModelProvider {
     this.temperature = _config.temperature ?? 0.7;
   }
 
-  private buildMessages(prompt: string, system?: string): OpenAI.ChatCompletionMessageParam[] {
+  private buildMessages(
+    prompt: string,
+    system?: string,
+    images?: ProviderImageInput[]
+  ): OpenAI.ChatCompletionMessageParam[] {
     const messages: OpenAI.ChatCompletionMessageParam[] = [];
+    const validImages = Array.isArray(images) ? images.filter((img) => img && img.base64) : [];
+    const effectivePrompt =
+      !this.capabilities.supportsSystemInstruction && system
+        ? `${system}\n\n${prompt}`
+        : prompt;
+
     if (system && this.capabilities.supportsSystemInstruction) {
       messages.push({ role: 'system', content: system });
-      messages.push({ role: 'user', content: prompt });
-    } else if (system) {
-      messages.push({ role: 'user', content: `${system}\n\n${prompt}` });
+    }
+
+    if (validImages.length > 0) {
+      const parts: any[] = [{ type: 'text', text: effectivePrompt }];
+      for (const img of validImages) {
+        const mime = img.mimeType || 'image/jpeg';
+        const url = img.base64.startsWith('data:') ? img.base64 : `data:${mime};base64,${img.base64}`;
+        parts.push({
+          type: 'image_url',
+          image_url: { url, detail: 'high' },
+        });
+      }
+      messages.push({ role: 'user', content: parts });
     } else {
-      messages.push({ role: 'user', content: prompt });
+      messages.push({ role: 'user', content: effectivePrompt });
     }
     return messages;
   }
 
   async generate(prompt: string, options: ProviderOptions = {}): Promise<ProviderResponse> {
-    const { system = '', config: customConfig = {} } = options;
+    const { system = '', config: customConfig = {}, images = [] } = options;
     const startTime = Date.now();
     const { timeoutMs: _ignoredTimeout, ...sdkConfig } = customConfig;
 
@@ -256,7 +283,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
       const response = await this.ai.chat.completions.create(
         {
           model: this.modelName,
-          messages: this.buildMessages(prompt, system),
+          messages: this.buildMessages(prompt, system, images),
           temperature: this.temperature,
           ...sdkConfig,
         },
@@ -286,7 +313,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     options: ProviderOptions = {},
     onChunk: ProviderStreamChunkCallback | null = null
   ): Promise<ProviderResponse> {
-    const { system = '', config: customConfig = {} } = options;
+    const { system = '', config: customConfig = {}, images = [] } = options;
     const startTime = Date.now();
     const { timeoutMs: _ignoredTimeout, ...sdkConfig } = customConfig;
 
@@ -294,7 +321,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
       const stream = (await this.ai.chat.completions.create(
         {
           model: this.modelName,
-          messages: this.buildMessages(prompt, system),
+          messages: this.buildMessages(prompt, system, images),
           temperature: this.temperature,
           ...sdkConfig,
           stream: true,

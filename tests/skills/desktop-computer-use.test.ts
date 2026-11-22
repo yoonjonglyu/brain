@@ -1,0 +1,332 @@
+// tests/skills/desktop-computer-use.test.ts
+// Comprehensive verification suite for App-Agnostic Multimodal Vision Pipeline,
+// DesktopDriver, ComputerUseGuard, Upgraded System Tools, and /desktop CLI commands.
+
+import assert from 'assert';
+import modelManager from '../../src/models/index.js';
+import { OpenAICompatibleProvider } from '../../src/models/providers/base.js';
+import { GoogleProvider } from '../../src/models/providers/google.js';
+import { AnthropicProvider } from '../../src/models/providers/anthropic.js';
+import harness from '../../src/harness/index.js';
+import { extractAndStripVisionImages } from '../../src/core/engine/response-dispatcher.js';
+import {
+  desktopDriver,
+  computerUseGuard,
+  normToPhysical,
+  physicalToNorm,
+  type DesktopExecutor,
+} from '../../src/modules/desktop/index.js';
+import * as systemSkill from '../../src/agent-tools/system/index.js';
+import runner from '../../src/core/engine/runner.js';
+
+async function runDesktopComputerUseSuite() {
+  console.log('🖥️ [Desktop Computer Use Suite] Testing Vision Pipeline, Guardrails, Driver, System Tools & CLI...\n');
+
+  const dummyImg = {
+    mimeType: 'image/jpeg',
+    base64: Buffer.from('fake-jpeg-bytes').toString('base64'),
+    label: 'test-frame',
+  };
+
+  try {
+    // ── 1. Multimodal Provider Image Payloads ────────────────────────────────
+    console.log('  ▶ 1. Verifying multimodal image parts across OpenAI / Google / Anthropic / Harness...');
+
+    // 1A. OpenAI-Compatible Provider
+    let capturedOaiPayload: any = null;
+    const oai = new OpenAICompatibleProvider({
+      modelName: 'gpt-4o-test',
+      apiKey: 'dummy',
+      capabilities: { supportsSystemInstruction: true },
+    });
+    oai.ai = {
+      chat: {
+        completions: {
+          create: async (payload: any) => {
+            capturedOaiPayload = payload;
+            return { choices: [{ message: { content: 'ok' } }], usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 } };
+          },
+        },
+      },
+    } as any;
+    await oai.generate('Look at screen', { system: 'sys', images: [dummyImg] });
+    const oaiUserMsg = capturedOaiPayload.messages.find((m: any) => m.role === 'user');
+    assert.ok(Array.isArray(oaiUserMsg.content), 'OpenAI user message content must be multimodal parts array');
+    assert.strictEqual(oaiUserMsg.content[1].type, 'image_url');
+    assert.ok(oaiUserMsg.content[1].image_url.url.startsWith('data:image/jpeg;base64,'));
+
+    // 1B. Google Provider
+    let capturedGoogleReq: any = null;
+    const gProv = new GoogleProvider({ modelName: 'gemini-test', apiKey: 'dummy' });
+    gProv.ai = {
+      models: {
+        generateContent: async (req: any) => {
+          capturedGoogleReq = req;
+          return { text: 'ok', usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2, totalTokenCount: 12 } };
+        },
+      },
+    };
+    await gProv.generate('Inspect this', { system: 'sys', images: [dummyImg] });
+    assert.ok(Array.isArray(capturedGoogleReq.contents), 'Google contents must be array');
+    assert.strictEqual(capturedGoogleReq.contents[0].parts[1].inlineData.mimeType, 'image/jpeg');
+    assert.strictEqual(capturedGoogleReq.contents[0].parts[1].inlineData.data, dummyImg.base64);
+
+    // 1C. Anthropic Provider
+    const origFetch = globalThis.fetch;
+    let capturedAnthropicBody: any = null;
+    (globalThis as any).fetch = async (_url: any, init: any) => {
+      capturedAnthropicBody = JSON.parse(init.body);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          content: [{ type: 'text', text: 'ok' }],
+          usage: { input_tokens: 10, output_tokens: 2 },
+        }),
+      };
+    };
+    try {
+      const aProv = new AnthropicProvider({ modelName: 'claude-test', apiKey: 'dummy' });
+      await aProv.generate('Click button', { system: 'sys', images: [dummyImg] });
+      assert.ok(Array.isArray(capturedAnthropicBody.messages[0].content));
+      assert.strictEqual(capturedAnthropicBody.messages[0].content[0].type, 'image');
+      assert.strictEqual(capturedAnthropicBody.messages[0].content[0].source.data, dummyImg.base64);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    // 1D. Harness -> ModelManager -> Provider image forwarding
+    const origActiveModel = modelManager.getActiveModelId();
+    let harnessCapturedImages: any[] | undefined;
+    modelManager.registerModel('__test_vision_mock__', {
+      modelName: '__test_vision_mock__',
+      generate: async (_prompt: string, opts: any) => {
+        harnessCapturedImages = opts?.images;
+        return {
+          text: '<final_response>Seen frame</final_response>',
+          modelId: '__test_vision_mock__',
+          metrics: { durationMs: 1, tokens: { prompt: 1, completion: 1, total: 2 } },
+        };
+      },
+    });
+    modelManager.setActiveModel('__test_vision_mock__');
+    try {
+      await harness.execute('developer', '', 'Describe active screen', { images: [dummyImg] });
+      assert.ok(Array.isArray(harnessCapturedImages) && harnessCapturedImages.length === 1);
+      assert.strictEqual(harnessCapturedImages![0].base64, dummyImg.base64);
+    } finally {
+      modelManager.models.delete('__test_vision_mock__');
+      delete modelManager.modelSettings['__test_vision_mock__'];
+      modelManager.setActiveModel(origActiveModel);
+    }
+    console.log('    ✅ Multimodal provider & Harness image routing verified');
+
+    // ── 2. Image Observation Decay in ResponseDispatcher ─────────────────────
+    console.log('  ▶ 2. Verifying ResponseDispatcher _visionImage extraction, stripping & 2-frame decay...');
+    const fakeSession: any = { context: {} };
+    for (let i = 1; i <= 3; i++) {
+      const tr: any = {
+        success: true,
+        output: JSON.stringify({
+          success: true,
+          step: i,
+          _visionImage: { mimeType: 'image/jpeg', base64: `frame-${i}`, label: `f${i}` },
+        }),
+      };
+      extractAndStripVisionImages(fakeSession, tr, { skill: 'system', skillName: 'inspectDesktopAsync' });
+      assert.ok(!tr.output.includes('_visionImage'), 'Raw base64 _visionImage must be stripped from tool output');
+    }
+    assert.strictEqual(fakeSession.context._pendingVisionImages.length, 2, 'Max 2 recent vision frames must be kept');
+    assert.strictEqual(fakeSession.context._pendingVisionImages[0].base64, 'frame-2');
+    assert.strictEqual(fakeSession.context._pendingVisionImages[1].base64, 'frame-3');
+    assert.strictEqual(fakeSession.context._desktopActive, true);
+    console.log('    ✅ Image Observation Decay & base64 XML stripping verified');
+
+    // ── 3. ComputerUseGuard Policies ─────────────────────────────────────────
+    console.log('  ▶ 3. Verifying ComputerUseGuard safety rules...');
+    computerUseGuard.reset();
+
+    // Sensitive app & title blocklist
+    assert.strictEqual(computerUseGuard.checkWindowAllowed({ processName: '1Password', title: 'Vault' }).code, 'SENSITIVE_APP_BLOCKED');
+    assert.strictEqual(computerUseGuard.checkWindowAllowed({ processName: 'chrome', title: '카드 결제 Checkout' }).code, 'SENSITIVE_APP_BLOCKED');
+
+    // Window Scope Lock
+    computerUseGuard.setAllowApps(['Code', 'Photoshop']);
+    assert.strictEqual(computerUseGuard.checkWindowAllowed({ processName: 'Code', title: 'index.ts - VS Code' }).allowed, true);
+    assert.strictEqual(computerUseGuard.checkWindowAllowed({ processName: 'Photoshop', title: 'poster.psd' }).allowed, true);
+    assert.strictEqual(computerUseGuard.checkWindowAllowed({ processName: 'notepad', title: 'notes.txt' }).code, 'SCOPE_LOCK_VIOLATION');
+    computerUseGuard.setAllowApps([]);
+
+    // Risky hotkeys
+    assert.strictEqual(computerUseGuard.checkHotkeyAllowed('Ctrl+Alt+Delete').code, 'RISKY_HOTKEY_BLOCKED');
+    assert.strictEqual(computerUseGuard.checkHotkeyAllowed('Alt+F4').code, 'RISKY_HOTKEY_BLOCKED');
+    assert.strictEqual(computerUseGuard.checkHotkeyAllowed('Alt+F4', true).allowed, true);
+    assert.strictEqual(computerUseGuard.checkHotkeyAllowed('Ctrl+Shift+P').allowed, true);
+
+    // Human takeover detection
+    computerUseGuard.setForceTakeoverCheckForTests(true);
+    computerUseGuard.recordAgentCursorMove(200, 200);
+    const takeoverRes = computerUseGuard.checkHumanTakeover({ x: 850, y: 200 });
+    assert.strictEqual(takeoverRes.allowed, false);
+    assert.strictEqual(takeoverRes.code, 'HUMAN_TAKEOVER_DETECTED');
+    computerUseGuard.setForceTakeoverCheckForTests(false);
+    computerUseGuard.resumeKillSwitch();
+
+    // Kill-Switch
+    computerUseGuard.engageKillSwitch('Unit test stop');
+    assert.strictEqual(computerUseGuard.isKillSwitchEngaged(), true);
+    assert.strictEqual(computerUseGuard.checkWindowAllowed({ processName: 'Code', title: 'Ok' }).code, 'KILL_SWITCH_ENGAGED');
+    computerUseGuard.resumeKillSwitch();
+    assert.strictEqual(computerUseGuard.isKillSwitchEngaged(), false);
+    console.log('    ✅ ComputerUseGuard rules verified');
+
+    // ── 4. Multi-Monitor Coordinate Normalization + Mocked DesktopDriver ─────
+    console.log('  ▶ 4. Verifying DPI-independent 0..1000 coords, SoM clickElement & Unicode typing...');
+    const virtualScreen = {
+      virtualLeft: -1920,
+      virtualTop: 0,
+      virtualWidth: 3840,
+      virtualHeight: 1080,
+      primaryWidth: 1920,
+      primaryHeight: 1080,
+      dpiScale: 1.5,
+    };
+    const pxCenter = normToPhysical(500, 500, virtualScreen);
+    assert.ok(Math.abs(pxCenter.x - 0) <= 2, 'Center of dual [-1920..+1920) screen must map near X=0');
+    assert.ok(Math.abs(pxCenter.y - 540) <= 2);
+    const backNorm = physicalToNorm(pxCenter.x, pxCenter.y, virtualScreen);
+    assert.ok(Math.abs(backNorm.x - 500) <= 2);
+
+    const events: any[] = [];
+    let currentCursor = { x: 0, y: 0 };
+    let activeWin = {
+      handle: '1001',
+      pid: 4242,
+      processName: 'Code',
+      title: 'Visual Studio Code',
+      bounds: { x: 0, y: 0, width: 1200, height: 900 },
+      isActive: true,
+      isMinimized: false,
+      isMaximized: false,
+    };
+
+    const mockExec: DesktopExecutor = {
+      async getScreenInfo() { return virtualScreen; },
+      async getCursorPosition() { return currentCursor; },
+      async listWindows(filter) {
+        const list = [
+          activeWin,
+          { handle: '2002', pid: 5555, processName: 'Photoshop', title: 'banner.psd', bounds: { x: -1920, y: 0, width: 1920, height: 1080 }, isActive: false, isMinimized: false, isMaximized: true },
+        ];
+        return filter ? list.filter((w) => w.processName.toLowerCase().includes(filter.toLowerCase())) : list;
+      },
+      async getActiveWindow() { return activeWin; },
+      async focusWindow(target) {
+        events.push({ op: 'focus', target });
+        if (target.toLowerCase().includes('photoshop') || target === '2002') {
+          activeWin = { handle: '2002', pid: 5555, processName: 'Photoshop', title: 'banner.psd', bounds: { x: -1920, y: 0, width: 1920, height: 1080 }, isActive: true, isMinimized: false, isMaximized: true };
+        }
+        return { success: true, window: activeWin };
+      },
+      async capture(opts) {
+        events.push({ op: 'capture', opts });
+        return {
+          format: opts.format,
+          width: 1280,
+          height: 360,
+          originalWidth: 3840,
+          originalHeight: 1080,
+          screen: virtualScreen,
+          activeWindow: activeWin,
+          base64: Buffer.from('mock-frame-bytes').toString('base64'),
+          sizeBytes: 16,
+          uiElements: opts.includeUiTree
+            ? [{ name: 'Run Build', controlType: 'Button', automationId: 'btnBuild', isEnabled: true, isOffscreen: false, boundsPhysical: { x: 900, y: 100, width: 120, height: 40 } }]
+            : [],
+        };
+      },
+      async move(pxX, pxY) { currentCursor = { x: pxX, y: pxY }; events.push({ op: 'move', pxX, pxY }); },
+      async click(pxX, pxY, button, doubleClick) { currentCursor = { x: pxX, y: pxY }; events.push({ op: 'click', pxX, pxY, button, doubleClick }); },
+      async drag(x1, y1, x2, y2, button) { currentCursor = { x: x2, y: y2 }; events.push({ op: 'drag', x1, y1, x2, y2, button }); },
+      async scroll(pxX, pxY, deltaX, deltaY) { events.push({ op: 'scroll', pxX, pxY, deltaX, deltaY }); },
+      async typeText(text) { events.push({ op: 'type', text }); },
+      async sendHotkey(keys) { events.push({ op: 'hotkey', keys }); },
+      async getUiTree() { return []; },
+    };
+
+    desktopDriver.setCustomExecutor(mockExec);
+
+    const inspectRes = await systemSkill.inspectDesktopAsync('', true, true);
+    assert.strictEqual(inspectRes.success, true);
+    assert.strictEqual(inspectRes.elementCount, 1);
+    assert.ok(inspectRes._visionImage?.base64, 'inspectDesktopAsync must attach _visionImage');
+
+    const somClickRes = await systemSkill.clickElementAsync(1);
+    assert.strictEqual(somClickRes.success, true);
+    assert.strictEqual(somClickRes.elementName, 'Run Build');
+
+    const typeRes = await systemSkill.typeKeysAsync('안녕하세요 Brain Desktop!');
+    assert.strictEqual(typeRes.success, true);
+    assert.strictEqual(events.find((e) => e.op === 'type').text, '안녕하세요 Brain Desktop!');
+
+    const dragRes = await systemSkill.mouseDragAsync(200, 300, 700, 800);
+    assert.strictEqual(dragRes.success, true);
+    assert.strictEqual(events.find((e) => e.op === 'drag').button, 'left');
+
+    const scrollRes = await systemSkill.mouseScrollAsync(500, 500, -240, 0);
+    assert.strictEqual(scrollRes.success, true);
+    assert.strictEqual(events.find((e) => e.op === 'scroll').deltaY, -240);
+
+    const hotkeyRes = await systemSkill.sendHotkeyAsync('^s');
+    assert.strictEqual(hotkeyRes.success, true);
+    assert.strictEqual(hotkeyRes.hotkey, 'ctrl+s');
+
+    const focusRes = await systemSkill.focusWindowAsync('Photoshop');
+    assert.strictEqual(focusRes.success, true);
+    assert.strictEqual(focusRes.window.processName, 'Photoshop');
+
+    // Kill-Switch blocks inspect/click/type through tools
+    computerUseGuard.engageKillSwitch('Emergency stop test');
+    const blockedClick = await systemSkill.mouseClickAsync(500, 500);
+    assert.strictEqual(blockedClick.success, false);
+    assert.strictEqual(blockedClick.blocked, true);
+    assert.strictEqual(blockedClick.code, 'KILL_SWITCH_ENGAGED');
+    computerUseGuard.resumeKillSwitch();
+    console.log('    ✅ System tools (inspect/clickElement/drag/scroll/Unicode/hotkey/focus) verified');
+
+    // ── 5. /desktop CLI Slash Command ────────────────────────────────────────
+    console.log('  ▶ 5. Verifying /desktop (/cu, /remote) slash commands...');
+    const session = await runner.initialize();
+    const stRes = await runner.handleSlashCommand(session, '/desktop status');
+    assert.ok(stRes?.output.includes('Remote Desktop & Computer Use Status'));
+
+    const winRes = await runner.handleSlashCommand(session, '/cu windows');
+    assert.ok(winRes?.output.includes('Photoshop') || winRes?.output.includes('Code'));
+
+    const allowRes = await runner.handleSlashCommand(session, '/desktop allow Code,Photoshop');
+    assert.ok(allowRes?.output.includes('Scope Lock Updated'));
+    assert.deepStrictEqual(computerUseGuard.getPolicy().allowApps, ['Code', 'Photoshop']);
+
+    await runner.handleSlashCommand(session, '/desktop allow clear');
+    assert.deepStrictEqual(computerUseGuard.getPolicy().allowApps, []);
+
+    const stopCmdRes = await runner.handleSlashCommand(session, '/remote stop');
+    assert.ok(stopCmdRes?.output.includes('Kill-Switch Engaged'));
+    assert.strictEqual(computerUseGuard.isKillSwitchEngaged(), true);
+
+    const resumeCmdRes = await runner.handleSlashCommand(session, '/desktop resume');
+    assert.ok(resumeCmdRes?.output.includes('Resumed'));
+    assert.strictEqual(computerUseGuard.isKillSwitchEngaged(), false);
+    console.log('    ✅ /desktop CLI commands verified');
+
+    console.log('\n🎉 [Success] Desktop Computer Use Suite passed 100% cleanly!\n');
+  } finally {
+    desktopDriver.setCustomExecutor(null);
+    computerUseGuard.reset();
+  }
+}
+
+runDesktopComputerUseSuite().catch((err) => {
+  console.error('❌ [Failure] Desktop Computer Use test suite failed:', err);
+  process.exit(1);
+});

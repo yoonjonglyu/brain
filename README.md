@@ -61,6 +61,7 @@
 | **Modular AI Agent Backend Subsystem** | Multi-tenant auth (`bk_live_...`), token quotas, sliding-window rate limiting, SQLite WAL async job queue (`agent_jobs.db`), real-time SSE event streams, native RFC 6455 WebSocket gateway (`/v1/agent/ws`), and Langfuse/OTel telemetry. |
 | **24/7 Autonomous Secretary & CronScheduler** | Background worker with persistent SQLite priority queue (`tasks.db`), automatic scheduled cron jobs, and Markdown briefing generation. |
 | **Modern Web Dashboard** | Dark-glassmorphic Single Page Application (`http://localhost:3199`) with real-time SSE streaming, model switching, and HITL interactive modals. |
+| **App-Agnostic Remote Desktop & Computer Use** | Mobile-first Web Cockpit (`🖥️ Remote`) + Multimodal VLM vision loop for controlling any desktop GUI app (`Antigravity`, `VS Code`, `Photoshop`, etc.) via DPI-independent `0..1000` coordinates, Set-of-Mark UIA inspection, Korean/Unicode typing, Window Scope Lock, Tailscale/LAN endpoint discovery, and 1-tap `STOP` Kill-Switch. |
 | **Multi-Language (i18n) Engine** | Built-in bilingual support (English and Korean) with automatic locale detection from `process.env.LANG` / `BRAIN_LOCALE`, localized CLI/Dashboard, and prompt language directives. |
 
 ---
@@ -300,6 +301,7 @@ brain/
 | | `/rewind` | `[list \| diff \| <turn\|id>]` | Inspect checkpoint diff or roll back workspace & session (aliases: `/undo`, `/rollback`) |
 | | `/doctor` | — | Run system, SQLite, version & API provider diagnostics |
 | | `/update` | `[check \| apply \| sync]` | Check updates, self-update (`git`/`npm`) & safely merge `~/.brain` |
+| | `/desktop` | `[status \| windows \| focus \| allow \| stop \| resume]` | Remote Desktop Cockpit, Window Scope Lock, & Computer Use Kill-Switch (`/cu`, `/remote`) |
 | | `/clear` | — | Clear active session history and reset working memory |
 | | `/exit` | — | Gracefully terminate session and persist state |
 | **Workspace & Session** | `/cd` | `<path>` | Change active working directory dynamically |
@@ -347,6 +349,7 @@ Brain includes a built-in dark-glassmorphic Web Dashboard served at `http://loca
 - **REST API Endpoints**:
   - `GET /v1/health`: System health, `version`, `installMode`, active model, and registered profiles.
   - `GET /v1/system/update`, `POST /v1/system/update/check`, `POST /v1/system/update/sync`, `POST /v1/system/update/apply`: Check updates, safely sync `~/.brain` config/profiles, and trigger self-update.
+  - `GET /v1/desktop/status|windows|frame|policy`, `POST /v1/desktop/focus|input|stop|resume`, `PATCH /v1/desktop/policy`: Remote Desktop streaming frames, touch/keyboard/hotkey injection, Scope Lock, and Kill-Switch control.
   - `GET /v1/models`, `POST /v1/models`, `DELETE /v1/models/:id`, `POST /v1/models/active`: Runtime model registry & hot-swap.
   - `GET /v1/config`, `POST /v1/config/key`, `GET/POST /v1/env`, `DELETE /v1/env/:key`: Live `.env` and provider configuration.
   - `GET/POST /v1/profiles`, `GET/DELETE /v1/profiles/:id`, `GET /v1/profiles/:id/avatar`: Profile CRUD and PNG avatar serving.

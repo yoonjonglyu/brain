@@ -133,6 +133,9 @@ export function createBuiltInToolModules(): ToolModule[] {
     execute: systemExecute,
     argAliases: {
       filter: ['query', 'q', 'keyword'],
+      windowQuery: ['window', 'app', 'query'],
+      target: ['window', 'app', 'title', 'url', 'file'],
+      markId: ['elementId', 'id', 'index'],
     },
   },
   {

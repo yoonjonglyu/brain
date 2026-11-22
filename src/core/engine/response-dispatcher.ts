@@ -19,6 +19,100 @@ import {
 } from '../../protocol/builder.js';
 import type { StepContext, ActionDispatchResult } from './types.js';
 
+const DESKTOP_GUI_TOOL_NAMES = new Set([
+  'captureScreenAsync',
+  'inspectDesktopAsync',
+  'mouseMoveAsync',
+  'mouseClickAsync',
+  'clickElementAsync',
+  'mouseDragAsync',
+  'mouseScrollAsync',
+  'typeKeysAsync',
+  'sendHotkeyAsync',
+  'focusWindowAsync',
+]);
+
+/**
+ * Extracts temporary _visionImage attachments from tool results into session.context._pendingVisionImages
+ * (capped at latest 2 frames) while stripping heavy base64 data before XML serialization & ledger persistence.
+ */
+export function extractAndStripVisionImages(
+  session: any,
+  toolResult: any,
+  tc?: { skill?: string; skillName?: string }
+): void {
+  if (!session || !toolResult) return;
+  if (!session.context) session.context = {};
+
+  if (tc?.skill === 'system' && tc?.skillName && DESKTOP_GUI_TOOL_NAMES.has(tc.skillName)) {
+    session.context._desktopActive = true;
+  }
+
+  const pending: Array<{ mimeType: string; base64: string; label?: string }> = Array.isArray(
+    session.context._pendingVisionImages
+  )
+    ? [...session.context._pendingVisionImages]
+    : [];
+
+  let modified = false;
+  if (toolResult._visionImage && typeof toolResult._visionImage === 'object' && toolResult._visionImage.base64) {
+    pending.push(toolResult._visionImage);
+    delete toolResult._visionImage;
+    modified = true;
+  }
+
+  if (typeof toolResult.output === 'string' && toolResult.output.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(toolResult.output);
+      if (parsed && typeof parsed === 'object') {
+        if (parsed._visionImage && typeof parsed._visionImage === 'object' && parsed._visionImage.base64) {
+          pending.push(parsed._visionImage);
+          delete parsed._visionImage;
+          modified = true;
+        }
+        if (Array.isArray(parsed._visionImages)) {
+          for (const img of parsed._visionImages) {
+            if (img && typeof img === 'object' && img.base64) {
+              pending.push(img);
+            }
+          }
+          delete parsed._visionImages;
+          modified = true;
+        }
+        if (modified) {
+          toolResult.output = JSON.stringify(parsed, null, 2);
+        }
+      }
+    } catch {
+      // Non-JSON output; leave untouched
+    }
+  } else if (toolResult.output && typeof toolResult.output === 'object') {
+    const cloned = { ...toolResult.output };
+    if (cloned._visionImage && typeof cloned._visionImage === 'object' && cloned._visionImage.base64) {
+      pending.push(cloned._visionImage);
+      delete cloned._visionImage;
+      modified = true;
+    }
+    if (Array.isArray(cloned._visionImages)) {
+      for (const img of cloned._visionImages) {
+        if (img && typeof img === 'object' && img.base64) {
+          pending.push(img);
+        }
+      }
+      delete cloned._visionImages;
+      modified = true;
+    }
+    if (modified) {
+      toolResult.output = JSON.stringify(cloned, null, 2);
+    }
+  }
+
+  if (pending.length > 0) {
+    // Image Observation Decay: retain only the 2 most recent frames
+    session.context._pendingVisionImages = pending.slice(-2);
+  }
+}
+
 export class ResponseDispatcher {
   private static instance: ResponseDispatcher | null = null;
 
@@ -202,6 +296,7 @@ export class ResponseDispatcher {
     let pollingTaskId = 'unknown';
 
     for (const { tc, toolResult } of executed) {
+      extractAndStripVisionImages(ctx.session, toolResult, tc);
       allToolResults.push(toolResult);
 
       const currentSig = `${tc.skill}.${tc.skillName}:${JSON.stringify(tc.args || {})}`;

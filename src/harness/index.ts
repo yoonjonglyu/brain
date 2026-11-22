@@ -100,6 +100,7 @@ export class Harness {
     const rawOutput = await modelManager.generate(prompt.user, {
       system: prompt.system,
       modelOverride,
+      ...(Array.isArray(options.images) && options.images.length > 0 ? { images: options.images } : {}),
     });
 
     // Single guardrail check

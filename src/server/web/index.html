@@ -93,6 +93,10 @@
               <span class="nav-icon">🛠️</span>
               <span class="nav-label" data-i18n-target="btnSkills">Skillbook</span>
             </button>
+            <button id="btn-open-desktop" class="nav-item" title="Remote Desktop Cockpit & Computer Use">
+              <span class="nav-icon">🖥️</span>
+              <span class="nav-label" data-i18n-target="btnDesktop">Remote Desktop</span>
+            </button>
             <button id="btn-open-env" class="nav-item" title="Configure .env Environment & API Keys">
               <span class="nav-icon">⚙️</span>
               <span class="nav-label" data-i18n-target="btnEnv">Settings (.env)</span>
@@ -157,6 +161,9 @@
           </div>
         </div>
         <div class="topbar-right">
+          <button class="btn-topbar-ghost" id="btn-topbar-desktop" title="Remote Desktop Cockpit">
+            <span>🖥️</span><span id="btn-topbar-desktop-label" class="hide-xs">Remote</span>
+          </button>
           <button class="btn-topbar-ghost" id="btn-voice-toggle" title="Toggle Web Speech Voice Mode">
             <span class="voice-icon">🔇</span><span class="hide-xs voice-label">Voice</span>
           </button>
@@ -770,9 +777,101 @@
     </div>
   </div>
 
+  <!-- 7. Remote Desktop & Computer Use Cockpit Modal -->
+  <div class="modal-backdrop" id="desktop-modal" style="display: none;">
+    <div class="modal-card modal-large desktop-modal-card">
+      <div class="modal-header desktop-modal-header">
+        <div class="modal-icon">🖥️</div>
+        <div class="modal-title-wrap">
+          <h3 id="desk-modal-title">Remote Desktop Cockpit</h3>
+          <p class="modal-sub" id="desk-modal-sub">Live OS screen viewer, touch pointer, Unicode typing &amp; Kill-Switch for any app</p>
+        </div>
+        <button id="desk-btn-kill" class="btn-danger-kill" type="button">🛑 STOP</button>
+        <button class="btn-close-modal" id="btn-close-desktop" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body desktop-modal-body">
+        <div class="desktop-status-bar">
+          <span class="badge-pill" id="desk-active-window">Active Window</span>
+          <span id="desk-som-info" class="feedback-text"></span>
+          <span id="desk-status-feedback" class="feedback-text"></span>
+        </div>
+
+        <div class="desktop-toolbar">
+          <button id="desk-btn-live" class="btn-pill" type="button">▶️ Live</button>
+          <button id="desk-btn-snap" class="btn-pill" type="button">📸 Snap</button>
+          <select id="desk-select-fps" class="select-input desk-select-mini" title="Refresh Interval">
+            <option value="1000">1.0s</option>
+            <option value="1800" selected>1.8s</option>
+            <option value="3500">3.5s</option>
+          </select>
+          <select id="desk-select-quality" class="select-input desk-select-mini" title="JPEG Quality">
+            <option value="55">Q55</option>
+            <option value="70" selected>Q70</option>
+            <option value="88">Q88</option>
+          </select>
+          <select id="desk-select-width" class="select-input desk-select-mini" title="Max Width">
+            <option value="960">960px</option>
+            <option value="1280" selected>1280px</option>
+            <option value="1920">1920px</option>
+          </select>
+          <label class="desk-chk-label"><input type="checkbox" id="desk-chk-grid"> <span>Grid</span></label>
+          <label class="desk-chk-label"><input type="checkbox" id="desk-chk-som"> <span>SoM</span></label>
+        </div>
+
+        <div class="desktop-toolbar desktop-window-row">
+          <select id="desk-window-select" class="select-input flex-grow" title="Visible Windows">
+            <option value="">(Loading windows...)</option>
+          </select>
+          <button id="desk-btn-refresh-wins" class="btn-pill" type="button" title="Refresh Windows">↻</button>
+          <button id="desk-btn-focus-win" class="btn-pill" type="button">🎯 Focus</button>
+          <input type="text" id="desk-scope-input" class="select-input desk-scope-input" placeholder="Scope Lock (e.g. Code,Photoshop)">
+          <button id="desk-btn-scope-apply" class="btn-pill" type="button">🛡️</button>
+        </div>
+
+        <div class="desktop-remote-urls" id="desk-remote-urls">Local Server</div>
+
+        <div class="desktop-screen-wrap" id="desk-screen-wrap">
+          <img id="desk-screen-img" class="desktop-screen-img" alt="Remote Desktop Stream" draggable="false">
+          <div id="desk-screen-overlay" class="desktop-screen-overlay"></div>
+        </div>
+
+        <div class="desktop-mode-bar">
+          <button type="button" class="btn-pill desk-mode-btn is-active" data-mode="click">👆 Click</button>
+          <button type="button" class="btn-pill desk-mode-btn" data-mode="rclick">🖱️ R-Click</button>
+          <button type="button" class="btn-pill desk-mode-btn" data-mode="dblclick">⚡ DblClick</button>
+          <button type="button" class="btn-pill desk-mode-btn" data-mode="drag">✋ Drag</button>
+          <button type="button" class="btn-pill desk-mode-btn" data-mode="scroll">📜 Scroll</button>
+          <button type="button" id="desk-btn-ask-brain" class="btn btn-primary btn-compact">🤖 Ask Brain</button>
+        </div>
+
+        <div class="desktop-hotkey-strip">
+          <button type="button" class="btn-pill desk-hotkey-pill" data-hotkey="esc">Esc</button>
+          <button type="button" class="btn-pill desk-hotkey-pill" data-hotkey="enter">Enter</button>
+          <button type="button" class="btn-pill desk-hotkey-pill" data-hotkey="tab">Tab</button>
+          <button type="button" class="btn-pill desk-hotkey-pill" data-hotkey="ctrl+c">Ctrl+C</button>
+          <button type="button" class="btn-pill desk-hotkey-pill" data-hotkey="ctrl+v">Ctrl+V</button>
+          <button type="button" class="btn-pill desk-hotkey-pill" data-hotkey="ctrl+z">Ctrl+Z</button>
+          <button type="button" class="btn-pill desk-hotkey-pill" data-hotkey="ctrl+s">Ctrl+S</button>
+          <button type="button" class="btn-pill desk-hotkey-pill" data-hotkey="alt+tab">Alt+Tab</button>
+          <button type="button" class="btn-pill desk-hotkey-pill" data-hotkey="win">Win</button>
+          <button type="button" class="btn-pill desk-hotkey-pill" data-hotkey="pageup">PgUp</button>
+          <button type="button" class="btn-pill desk-hotkey-pill" data-hotkey="pagedown">PgDn</button>
+        </div>
+
+        <div class="desktop-input-row">
+          <input type="text" id="desk-type-input" class="select-input flex-grow" placeholder="Type Unicode text (Korean / English / symbols) and press Send...">
+          <button id="desk-btn-send-type" class="btn btn-primary btn-compact" type="button">⌨️ Type</button>
+          <input type="text" id="desk-hotkey-input" class="select-input desk-hotkey-custom" placeholder="Hotkey (ctrl+shift+p)">
+          <button id="desk-btn-send-hotkey" class="btn-pill" type="button">⚡</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="./i18n.js"></script>
   <script src="./companion-ui.js"></script>
   <script src="./app.js"></script>
   <script src="./modals.js"></script>
+  <script src="./remote-desktop.js"></script>
 </body>
 </html>

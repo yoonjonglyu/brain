@@ -10,6 +10,7 @@ import logger from '../../infra/log/index.js';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import pathGuard from '../../guards/path-guard.js';
 import dataManager from '../../infra/data-manager.js';
+import { desktopDriver, computerUseGuard } from '../../modules/desktop/index.js';
 
 const WORKSPACE_ROOT = PATHS.root;
 
@@ -170,130 +171,83 @@ export async function captureScreenAsync(targetPath?: string): Promise<any> {
   }
 
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  const normalizedDest = dest.replace(/\\/g, '/');
+  const wantPng = path.extname(dest).toLowerCase() !== '.jpg' && path.extname(dest).toLowerCase() !== '.jpeg';
 
-  if (process.platform === 'win32') {
-    const psScript = `
-$csharp = @"
-using System;
-using System.Drawing;
-using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
-
-public class ScreenGrabber {
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetDesktopWindow();
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetWindowDC(IntPtr hWnd);
-    [DllImport("user32.dll")]
-    public static extern IntPtr ReleaseDC(IntPtr hWnd, IntPtr hDC);
-    [DllImport("gdi32.dll")]
-    public static extern bool BitBlt(IntPtr hObject, int nXDest, int nYDest, int nWidth, int nHeight, IntPtr hObjectSource, int nXSrc, int nYSrc, int dwRop);
-    [DllImport("user32.dll")]
-    public static extern int GetSystemMetrics(int nIndex);
-
-    public static string Capture(string filePath) {
-        int width = GetSystemMetrics(0);
-        int height = GetSystemMetrics(1);
-        if (width <= 0) width = 1920;
-        if (height <= 0) height = 1080;
-        IntPtr hDesk = GetDesktopWindow();
-        IntPtr hSrcDC = GetWindowDC(hDesk);
-
-        using (Bitmap bmp = new Bitmap(width, height)) {
-            using (Graphics g = Graphics.FromImage(bmp)) {
-                IntPtr hDestDC = g.GetHdc();
-                BitBlt(hDestDC, 0, 0, width, height, hSrcDC, 0, 0, 0x00CC0020);
-                g.ReleaseHdc(hDestDC);
-            }
-            bmp.Save(filePath, ImageFormat.Png);
-        }
-        if (hSrcDC != IntPtr.Zero) ReleaseDC(hDesk, hSrcDC);
-        return width + "x" + height;
+  try {
+    const cap = await desktopDriver.capture({
+      savePath: dest,
+      format: wantPng ? 'png' : 'jpeg',
+      drawGrid: false,
+      drawSoM: false,
+      includeUiTree: false,
+      includeBase64: true,
+    });
+    if (!cap.success) {
+      return {
+        success: false,
+        filePath: dest,
+        error: cap.error || 'Screen capture blocked by policy.',
+      };
     }
-}
-"@
-Add-Type -TypeDefinition $csharp -ReferencedAssemblies System.Drawing
-[ScreenGrabber]::Capture('${normalizedDest.replace(/'/g, "''")}')
-`;
-    const res = runPowershell(psScript).trim();
-    const parts = res.split('x');
-    const width = parseInt(parts[0], 10) || 1920;
-    const height = parseInt(parts[1], 10) || 1080;
-    const sizeBytes = fs.existsSync(dest) ? fs.statSync(dest).size : 0;
 
+    const sizeBytes = cap.sizeBytes || (fs.existsSync(dest) ? fs.statSync(dest).size : 0);
     return {
       success: true,
       filePath: dest,
-      width,
-      height,
+      width: cap.width || 1920,
+      height: cap.height || 1080,
       sizeBytes,
+      ...(cap.base64
+        ? {
+            _visionImage: {
+              mimeType: cap.mimeType,
+              base64: cap.base64,
+              label: `captureScreen (${cap.width}x${cap.height})`,
+            },
+          }
+        : {}),
     };
-  } else if (process.platform === 'darwin') {
-    try {
-      execFileSync('screencapture', ['-x', dest], { stdio: 'ignore' });
-    } catch (err: any) {
-      if (!isTestEnvironment()) {
-        return {
-          success: false,
-          filePath: dest,
-          error: `Screen capture failed on macOS: ${err?.message || err}`,
-        };
-      }
+  } catch (err: any) {
+    if ((process.platform === 'linux' || process.platform === 'darwin') && isTestEnvironment()) {
       const dummyPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
       fs.writeFileSync(dest, Buffer.from(dummyPngBase64, 'base64'));
+      return {
+        success: true,
+        filePath: dest,
+        width: 1920,
+        height: 1080,
+        sizeBytes: fs.statSync(dest).size,
+        _visionImage: {
+          mimeType: 'image/png',
+          base64: dummyPngBase64,
+          label: 'captureScreen (test fallback)',
+        },
+      };
     }
     return {
-      success: true,
+      success: false,
       filePath: dest,
-      width: 1920,
-      height: 1080,
-      sizeBytes: fs.existsSync(dest) ? fs.statSync(dest).size : 0,
-    };
-  } else {
-    try {
-      execFileSync('import', ['-window', 'root', dest], { stdio: 'ignore' });
-    } catch (err: any) {
-      if (!isTestEnvironment()) {
-        return {
-          success: false,
-          filePath: dest,
-          error: `Screen capture failed on Linux (ensure ImageMagick 'import' and DISPLAY are available): ${err?.message || err}`,
-        };
-      }
-      // Dummy 1x1 transparent PNG fallback strictly for headless test/CI environments
-      const dummyPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-      fs.writeFileSync(dest, Buffer.from(dummyPngBase64, 'base64'));
-    }
-    return {
-      success: true,
-      filePath: dest,
-      width: 1920,
-      height: 1080,
-      sizeBytes: fs.existsSync(dest) ? fs.statSync(dest).size : 0,
+      error: `Screen capture failed: ${err?.message || err}`,
     };
   }
 }
 
 /**
- * 5. Mouse Move
+ * 5. Mouse Move (Normalized 0..1000 default; auto-detects >1000 physical pixels)
  */
 export async function mouseMoveAsync(x: number | string, y: number | string): Promise<any> {
   const targetX = Math.round(Number(x) || 0);
   const targetY = Math.round(Number(y) || 0);
-
-  if (process.platform === 'win32') {
-    runPowershell(`
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
-[System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(${targetX}, ${targetY})
-`);
+  const space = targetX > 1000 || targetY > 1000 ? 'physical' : 'normalized';
+  const res = await desktopDriver.move(targetX, targetY, space);
+  if (!res.success) {
+    return { success: false, x: targetX, y: targetY, blocked: res.blocked, code: res.code, error: res.error };
   }
-  return { success: true, x: targetX, y: targetY };
+  return { success: true, x: targetX, y: targetY, physical: res.physical, normalized: res.normalized };
 }
 
 /**
- * 6. Mouse Click (left / right / double)
+ * 6. Mouse Click (left / right / middle, single or double)
  */
 export async function mouseClickAsync(
   x: number | string,
@@ -303,144 +257,96 @@ export async function mouseClickAsync(
 ): Promise<any> {
   const targetX = Math.round(Number(x) || 0);
   const targetY = Math.round(Number(y) || 0);
-  const isRight = String(button).toLowerCase() === 'right';
+  const btnRaw = String(button || 'left').toLowerCase();
+  const normalizedBtn: 'left' | 'right' | 'middle' =
+    btnRaw === 'right' ? 'right' : btnRaw === 'middle' ? 'middle' : 'left';
   const isDouble = Boolean(doubleClick);
+  const space = targetX > 1000 || targetY > 1000 ? 'physical' : 'normalized';
 
-  if (process.platform === 'win32') {
-    const psScript = `
-$csharp = @"
-using System;
-using System.Runtime.InteropServices;
-using System.Threading;
-
-public class WinMouse {
-    [DllImport("user32.dll")]
-    public static extern bool SetCursorPos(int X, int Y);
-
-    [DllImport("user32.dll")]
-    public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, int dwExtraInfo);
-
-    public const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
-    public const uint MOUSEEVENTF_LEFTUP = 0x0004;
-    public const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
-    public const uint MOUSEEVENTF_RIGHTUP = 0x000C;
-
-    public static void Click(int x, int y, bool isRight, bool isDouble) {
-        SetCursorPos(x, y);
-        uint down = isRight ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN;
-        uint up = isRight ? MOUSEEVENTF_RIGHTUP : MOUSEEVENTF_LEFTUP;
-        mouse_event(down, (uint)x, (uint)y, 0, 0);
-        mouse_event(up, (uint)x, (uint)y, 0, 0);
-        if (isDouble) {
-            Thread.Sleep(50);
-            mouse_event(down, (uint)x, (uint)y, 0, 0);
-            mouse_event(up, (uint)x, (uint)y, 0, 0);
-        }
-    }
-}
-"@
-Add-Type -TypeDefinition $csharp
-[WinMouse]::Click(${targetX}, ${targetY}, $${isRight ? 'true' : 'false'}, $${isDouble ? 'true' : 'false'})
-`;
-    runPowershell(psScript);
+  const res = await desktopDriver.click(targetX, targetY, normalizedBtn, isDouble, space);
+  if (!res.success) {
+    return {
+      success: false,
+      x: targetX,
+      y: targetY,
+      button: normalizedBtn,
+      doubleClick: isDouble,
+      blocked: res.blocked,
+      code: res.code,
+      error: res.error,
+    };
   }
 
-  return { success: true, x: targetX, y: targetY, button: isRight ? 'right' : 'left', doubleClick: isDouble };
+  return {
+    success: true,
+    x: targetX,
+    y: targetY,
+    button: normalizedBtn,
+    doubleClick: isDouble,
+    physical: res.physical,
+    normalized: res.normalized,
+  };
+}
+
+function translateLegacySendKeys(hotkey: string): string {
+  const trimmed = String(hotkey || '').trim();
+  if (!trimmed) return '';
+  // Convert legacy Windows SendKeys tokens if present (e.g., "^c", "%{F4}", "{ENTER}")
+  if (/^[+^%]+/.test(trimmed) || trimmed.includes('{')) {
+    const mods: string[] = [];
+    let rest = trimmed;
+    while (rest.length > 0 && ['^', '%', '+'].includes(rest[0])) {
+      const ch = rest[0];
+      if (ch === '^' && !mods.includes('ctrl')) mods.push('ctrl');
+      if (ch === '%' && !mods.includes('alt')) mods.push('alt');
+      if (ch === '+' && !mods.includes('shift')) mods.push('shift');
+      rest = rest.slice(1);
+    }
+    const braceMatch = rest.match(/^\{([^}]+)\}$/);
+    const keyPart = braceMatch ? braceMatch[1].toLowerCase() : rest.toLowerCase();
+    return [...mods, keyPart].filter(Boolean).join('+');
+  }
+  return trimmed;
 }
 
 /**
- * 7. Type Keys
+ * 7. Type Unicode Keys (Korean, English, symbols, newlines via Win32 SendInput)
  */
 export async function typeKeysAsync(text: string): Promise<any> {
   const str = String(text ?? '');
-  if (process.platform === 'win32') {
-    const escaped = str
-      .replace(/{/g, '{{}')
-      .replace(/}/g, '{}}')
-      .replace(/\+/g, '{+}')
-      .replace(/\^/g, '{^}')
-      .replace(/%/g, '{%}')
-      .replace(/~/g, '{~}')
-      .replace(/\(/g, '{(}')
-      .replace(/\)/g, '{)}')
-      .replace(/\[/g, '{[}')
-      .replace(/\]/g, '{]}')
-      .replace(/'/g, "''");
-
-    runPowershell(`
-Add-Type -AssemblyName System.Windows.Forms
-[System.Windows.Forms.SendKeys]::SendWait('${escaped}')
-`);
+  const res = await desktopDriver.typeText(str);
+  if (!res.success) {
+    return { success: false, blocked: res.blocked, code: res.code, error: res.error };
   }
   return { success: true, text: str, length: str.length };
 }
 
 /**
- * 8. Send Hotkey (e.g., "^c", "^v", "%{F4}", "{ENTER}")
+ * 8. Send Hotkey (supports "ctrl+s", "alt+tab", or legacy "^c" / "%{TAB}")
  */
 export async function sendHotkeyAsync(hotkey: string): Promise<any> {
-  const key = String(hotkey || '').trim();
-  if (process.platform === 'win32') {
-    const escapedKey = key.replace(/'/g, "''");
-    runPowershell(`
-Add-Type -AssemblyName System.Windows.Forms
-[System.Windows.Forms.SendKeys]::SendWait('${escapedKey}')
-`);
+  const raw = String(hotkey || '').trim();
+  const translated = translateLegacySendKeys(raw);
+  const res = await desktopDriver.sendHotkey(translated);
+  if (!res.success) {
+    return { success: false, hotkey: raw, blocked: res.blocked, code: res.code, error: res.error };
   }
-  return { success: true, hotkey: key };
+  return { success: true, hotkey: translated };
 }
 
 /**
  * 9. Inspect currently focused Active Window
  */
 export async function getActiveWindowAsync(): Promise<any> {
-  if (process.platform === 'win32') {
-    const psScript = `
-$csharp = @"
-using System;
-using System.Text;
-using System.Runtime.InteropServices;
-
-public class WinInspector {
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetForegroundWindow();
-
-    [DllImport("user32.dll", SetLastError=true, CharSet=CharSet.Auto)]
-    public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
-
-    [DllImport("user32.dll")]
-    public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
-
-    public static string Inspect() {
-        IntPtr hwnd = GetForegroundWindow();
-        StringBuilder sb = new StringBuilder(512);
-        GetWindowText(hwnd, sb, 512);
-        uint pid = 0;
-        GetWindowThreadProcessId(hwnd, out pid);
-        return pid + "|||" + sb.ToString();
-    }
-}
-"@
-Add-Type -TypeDefinition $csharp
-[WinInspector]::Inspect()
-`;
-    const out = runPowershell(psScript).trim();
-    const parts = out.split('|||');
-    const pid = parseInt(parts[0], 10) || 0;
-    const title = parts[1] || '';
-
-    let processName = '';
-    if (pid > 0) {
-      try {
-        processName = runPowershell(`(Get-Process -Id ${pid} -ErrorAction SilentlyContinue).ProcessName`).trim();
-      } catch (_) {}
-    }
-
+  const win = await desktopDriver.getActiveWindow();
+  if (win) {
     return {
       success: true,
-      pid,
-      title,
-      processName,
+      handle: win.handle,
+      pid: win.pid,
+      title: win.title,
+      processName: win.processName,
+      bounds: win.bounds,
     };
   }
   return { success: true, title: 'Active Window', pid: process.pid, processName: 'node' };
@@ -621,6 +527,129 @@ export async function cleanupLogsAsync(maxDays: number = 7): Promise<any> {
   };
 }
 
+/**
+ * 18. Capture Screen + Set-of-Mark Interactive UI Elements + Grid Overlay & VLM Vision Attachment
+ */
+export async function inspectDesktopAsync(
+  windowQuery: string = '',
+  drawSoM: boolean = true,
+  drawGrid: boolean = true
+): Promise<any> {
+  if (computerUseGuard.isKillSwitchEngaged()) {
+    return {
+      success: false,
+      blocked: true,
+      code: 'KILL_SWITCH_ENGAGED',
+      error: 'Emergency Kill-Switch is engaged. Resume before inspecting desktop.',
+    };
+  }
+
+  const cap = await desktopDriver.capture({
+    format: 'jpeg',
+    drawSoM: Boolean(drawSoM),
+    drawGrid: Boolean(drawGrid),
+    includeUiTree: true,
+    includeBase64: true,
+    windowQuery: windowQuery || undefined,
+  });
+
+  if (!cap.success) {
+    return { success: false, error: cap.error || 'Failed to inspect desktop' };
+  }
+
+  const uiSummary = (cap.uiElements || []).slice(0, 60).map((el) => ({
+    id: el.id,
+    type: el.controlType,
+    name: el.name,
+    x: el.centerNorm.x,
+    y: el.centerNorm.y,
+    w: el.boundsNorm.width,
+    h: el.boundsNorm.height,
+  }));
+
+  return {
+    success: true,
+    width: cap.width,
+    height: cap.height,
+    originalWidth: cap.originalWidth,
+    originalHeight: cap.originalHeight,
+    coordinateSpace: 'normalized_0_to_1000',
+    activeWindow: cap.activeWindow || null,
+    elementCount: uiSummary.length,
+    uiElements: uiSummary,
+    ...(cap.base64
+      ? {
+          _visionImage: {
+            mimeType: cap.mimeType,
+            base64: cap.base64,
+            label: `Desktop (${cap.activeWindow?.processName || 'screen'})`,
+          },
+        }
+      : {}),
+  };
+}
+
+/**
+ * 19. Enumerate all visible desktop windows across applications
+ */
+export async function listWindowsAsync(filter: string = ''): Promise<any> {
+  const windows = await desktopDriver.listWindows(filter || '');
+  return {
+    success: true,
+    count: windows.length,
+    windows: windows.slice(0, 50),
+  };
+}
+
+/**
+ * 20. Bring a target window (by title, process name, or handle) to foreground
+ */
+export async function focusWindowAsync(target: string): Promise<any> {
+  return desktopDriver.focusWindow(target);
+}
+
+/**
+ * 21. Click a Set-of-Mark UI element ID returned by inspectDesktopAsync
+ */
+export async function clickElementAsync(
+  markId: number,
+  button: string = 'left',
+  doubleClick: boolean = false
+): Promise<any> {
+  const btnRaw = String(button || 'left').toLowerCase();
+  const normalizedBtn: 'left' | 'right' | 'middle' =
+    btnRaw === 'right' ? 'right' : btnRaw === 'middle' ? 'middle' : 'left';
+  return desktopDriver.clickElement(Number(markId), normalizedBtn, Boolean(doubleClick));
+}
+
+/**
+ * 22. Drag mouse smoothly from (fromX, fromY) to (toX, toY) in normalized 0..1000 space
+ */
+export async function mouseDragAsync(
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  button: string = 'left'
+): Promise<any> {
+  const btnRaw = String(button || 'left').toLowerCase();
+  const normalizedBtn: 'left' | 'right' | 'middle' =
+    btnRaw === 'right' ? 'right' : btnRaw === 'middle' ? 'middle' : 'left';
+  return desktopDriver.drag(Number(fromX), Number(fromY), Number(toX), Number(toY), normalizedBtn, 'normalized');
+}
+
+/**
+ * 23. Scroll mouse wheel at (x, y) in normalized 0..1000 coordinates
+ */
+export async function mouseScrollAsync(
+  x: number,
+  y: number,
+  deltaY: number,
+  deltaX: number = 0
+): Promise<any> {
+  return desktopDriver.scroll(Number(x), Number(y), Number(deltaY), Number(deltaX), 'normalized');
+}
+
 const systemSkill = {
   runPowershell,
   getDiagnosticsAsync,
@@ -640,6 +669,12 @@ const systemSkill = {
   getStorageUsageAsync,
   queryLogsAsync,
   cleanupLogsAsync,
+  inspectDesktopAsync,
+  listWindowsAsync,
+  focusWindowAsync,
+  clickElementAsync,
+  mouseDragAsync,
+  mouseScrollAsync,
 };
 
 export default systemSkill;

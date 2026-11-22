@@ -190,6 +190,9 @@ function applyStaticTranslations() {
   if (window.BrainCompanion && window.BrainCompanion.syncVoiceButton) {
     window.BrainCompanion.syncVoiceButton();
   }
+  if (window.BrainRemoteDesktop && window.BrainRemoteDesktop.refreshLabels) {
+    window.BrainRemoteDesktop.refreshLabels();
+  }
 
   updateHeroDescription(currentProfileId);
 }

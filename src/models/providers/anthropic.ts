@@ -41,14 +41,30 @@ export class AnthropicProvider implements ModelProvider {
 
   private buildRequestBody(
     prompt: string,
-    { system = '', config: customConfig = {} }: ProviderOptions,
+    { system = '', config: customConfig = {}, images = [] }: ProviderOptions,
     stream: boolean
   ): Record<string, any> {
+    const validImages = Array.isArray(images) ? images.filter((img) => img && img.base64) : [];
+    const userContent: any =
+      validImages.length > 0
+        ? [
+            ...validImages.map((img) => ({
+              type: 'image',
+              source: {
+                type: 'base64',
+                media_type: img.mimeType || 'image/jpeg',
+                data: img.base64.replace(/^data:[^;]+;base64,/, ''),
+              },
+            })),
+            { type: 'text', text: prompt },
+          ]
+        : prompt;
+
     const body: Record<string, any> = {
       model: this.modelName,
       max_tokens: customConfig.maxTokens || customConfig.max_tokens || this.maxTokens,
       temperature: customConfig.temperature ?? this.temperature,
-      messages: [{ role: 'user', content: prompt }],
+      messages: [{ role: 'user', content: userContent }],
       stream,
     };
 

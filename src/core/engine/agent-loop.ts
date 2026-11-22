@@ -13,6 +13,7 @@ import outputInterceptor, { isSafetyRefusal, generateCharacterSoftLanding } from
 import responseDispatcher from './response-dispatcher.js';
 import configManager from '../../infra/config/index.js';
 import { ENGINE_LOOP_DEFAULTS } from '../seeds/index.js';
+import computerUseGuard from '../../modules/desktop/computer-use-guard.js';
 import type { Session, ExecutionStats, EngineResult } from 'types';
 import type { ProgressCallback, StepContext } from './types.js';
 
@@ -93,8 +94,24 @@ export class AgentLoop {
     let consecutiveXmlFailures = 0;
     let loopCompactedSummary: string | null = null;
 
-    while (iteration < maxIterations) {
-      const templateId = iteration === 0 ? session.context.template : '';
+    try {
+      while (iteration < maxIterations) {
+        if (computerUseGuard.isKillSwitchEngaged() && session.context?._desktopActive) {
+          logger.warn('[Engine] Desktop Kill-Switch engaged mid-loop; aborting desktop automation cleanly.');
+          if (onProgress) {
+            onProgress({
+              type: 'error',
+              message: 'Emergency desktop Kill-Switch engaged; execution halted.',
+            });
+          }
+          return {
+            output: '🛑 [Emergency Kill-Switch Engaged] Desktop automation was halted immediately by safety policy.',
+            stats,
+            history: currentHistory,
+            isAborted: true,
+          };
+        }
+        const templateId = iteration === 0 ? session.context.template : '';
 
       // [Stuck-Loop Escalator] Escalate to a higher-tier model for this turn when tool failure occurs
       let activeStepModel = modelOverride;
@@ -122,6 +139,9 @@ export class AgentLoop {
         const loopLayer = loopCompactedSummary
           ? { ...baseLayer, chat_summary: loopCompactedSummary }
           : baseLayer;
+        const pendingImages = Array.isArray(session.context?._pendingVisionImages)
+          ? session.context._pendingVisionImages.slice(-2)
+          : [];
         rawOutput = await harness.execute(
           session.profile?.profileId || session.context?.role || 'developer',
           templateId || '',
@@ -133,6 +153,7 @@ export class AgentLoop {
             session,
             modelOverride: activeStepModel,
             iteration,
+            ...(pendingImages.length > 0 ? { images: pendingImages } : {}),
             onCompacted: (compactionRes: any) => {
               if (Array.isArray(compactionRes?.compactedHistory)) {
                 currentHistory.splice(0, currentHistory.length, ...compactionRes.compactedHistory);
@@ -309,6 +330,12 @@ export class AgentLoop {
       const dispatchRes = responseDispatcher.handleNoAction(ctx);
       if (dispatchRes.nextInput) currentInput = dispatchRes.nextInput;
       iteration++;
+      }
+    } finally {
+      if (session?.context) {
+        delete session.context._pendingVisionImages;
+        delete session.context._desktopActive;
+      }
     }
 
     // Safe fallback return based on recent observation when maxIterations is exceeded

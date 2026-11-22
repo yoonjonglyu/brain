@@ -18,6 +18,7 @@ import { handleSystemRoutes } from './routes/system-routes.js';
 import { handleAssistantRoutes } from './routes/assistant-routes.js';
 import { handleSessionRoutes } from './routes/session-routes.js';
 import { handleMemoryRoutes } from './routes/memory-routes.js';
+import { handleDesktopRoutes } from './routes/desktop-routes.js';
 import { handlePublicWebhookTrigger, handleWebhookAdminRoutes } from './routes/webhook-routes.js';
 
 export class BrainServer {
@@ -196,6 +197,11 @@ export class BrainServer {
 
     // 6. Inbound Webhook Management Routes (/v1/hooks)
     if (await handleWebhookAdminRoutes(req, res, pathname, method, parsedUrl)) {
+      return;
+    }
+
+    // 7. App-Agnostic Remote Desktop Control Routes (/v1/desktop/*)
+    if (await handleDesktopRoutes(req, res, pathname, method, parsedUrl)) {
       return;
     }
 

@@ -61,6 +61,7 @@
 | **엔터프라이즈 AI 에이전트 백엔드 서브시스템** | 멀티테넌트 인증(`bk_live_...`), 토큰 쿼터, 비동기 작업 큐(`agent_jobs.db`), 실시간 SSE 스트림, 네이티브 RFC 6455 웹소켓 게이트웨이(`/v1/agent/ws`), Langfuse/OTel 텔레메트리. |
 | **24/7 상시 자율 비서 및 크론 스케줄러** | SQLite 우선순위 큐 기반 24시간 백그라운드 태스크 워커, 예약 크론 작업 및 마크다운 일일 브리핑 자동 생성. |
 | **모던 웹 대시보드** | 다크-글래스모피즘 단일 페이지 애플리케이션(`http://localhost:3199`), 실시간 SSE 스트리밍, 모델 핫스왑, 대화형 HITL 모달. |
+| **범용 원격 데스크톱 · Computer Use** | 특정 앱에 국한되지 않고 모든 OS 앱(Antigravity, VS Code, Photoshop 등)을 폰 웹 조종석(`🖥️ 원격`) 및 멀티모달 VLM 비전 루프로 제어. DPI 독립 `0..1000` 좌표, UIA Set-of-Mark 탐색, 한글/유니코드 `SendInput`, Window Scope Lock, Tailscale/LAN 접속 안내 및 1탭 `긴급 정지` 지원. |
 | **다국어(i18n) 현지화 엔진** | 영어/한국어 내장 지원, `process.env.LANG` / `BRAIN_LOCALE` 기반 자동 로케일 감지, 현지화된 CLI/대시보드 및 프롬프트 언어 지침 자동 주입. |
 
 ---
@@ -302,6 +303,7 @@ brain/
 | | `/rewind` | `[list \| diff \| <turn\|id>]` | 체크포인트 변경 Diff 미리보기 및 워크스페이스/세션 롤백 (`/undo`, `/rollback`) |
 | | `/doctor` | — | 시스템, SQLite, 버전 및 API 제공자 무결성 자가 진단 |
 | | `/update` | `[check \| apply \| sync]` | 업데이트 확인, 자가 업데이트(`git`/`npm`) 및 `~/.brain` 설정 안전 병합 |
+| | `/desktop` | `[status \| windows \| focus \| allow \| stop \| resume]` | 원격 데스크톱 조종석, 앱 범위 잠금(Scope Lock) 및 긴급 정지 제어 (`/cu`, `/remote`) |
 | | `/clear` | — | 현재 세션 기록 초기화 및 작업 기억 정리 |
 | | `/exit` | — | 세션 정상 종료 및 상태 영구 저장 |
 | **작업공간 & 세션** | `/cd` | `<경로>` | 현재 작업 디렉터리 동적 변경 |
@@ -350,6 +352,7 @@ Brain은 `http://localhost:3199`에서 작동하는 웹 콘솔을 내장하고 �
 - **주요 REST API 엔드포인트**:
   - `GET /v1/health`, `GET/POST/DELETE /v1/models*`, `POST /v1/models/active`: 헬스체크(`version`/`installMode`) 및 모델 핫스왑.
   - `GET/POST /v1/system/update*`: 업데이트 확인, `~/.brain` 안전 동기화(`sync`) 및 자가 업데이트(`apply`).
+  - `GET/POST/PATCH /v1/desktop/*`: 원격 화면 JPEG/PNG 스트림, 터치/드래그/스크롤/유니코드/단축키 제어, 창 포커스, Scope Lock 및 긴급 정지(`stop`/`resume`).
   - `GET/POST/DELETE /v1/env*`, `GET /v1/config`: `.env` 환경변수 및 API 키 실시간 반영.
   - `GET/POST/DELETE /v1/profiles*`, `GET /v1/profiles/:id/avatar`: 프로파일/페르소나 CRUD 및 PNG 아바타 서빙.
   - `POST /v1/profiles/generate` & `POST /v1/profiles/import`: AI 캐릭터 자동 생성 및 Character Card v2/v3 JSON/PNG 가져오기.

@@ -452,6 +452,7 @@ export const helpHandler: SlashCommandHandler = {
         `  • /logs [stats|tail|errors|clean|sensor] - Inspect telemetry, audit logs & proactive sensor\n` +
         `  • /briefing | /goal <objective>    - View briefings or kick off 5-stage project goals\n` +
         `  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² recursive knowledge\n` +
+        `  • /desktop [status|windows|focus|allow|stop|resume] - Remote Desktop Cockpit & Kill-Switch\n` +
         `  • /approve [once|session|always|mode|list|revoke|clear] | /reject | /yolo - Smart HITL controls`,
       stats: { apiCalls: 0, tokens: 0 },
     };

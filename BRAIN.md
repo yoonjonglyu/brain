@@ -40,6 +40,7 @@
    - [3.18 Automated Bootstrap & Environment Diagnostics (`src/infra/bootstrap.ts`, `src/commands/doctor.ts`)](#318-automated-bootstrap--environment-diagnostics-srcinfrabootstrapts-srccommandsdoctorts) ← NEW
    - [3.19 Standalone CLI Binaries & Deployment Entrypoints (`bin/brain.js`, `bin/brain-gateway.js`, `index.js`)](#319-standalone-cli-binaries--deployment-entrypoints-binbrainjs-binbrain-gatewayjs-indexjs) ← NEW
    - [3.21 Self-Update & Safe Home Synchronization (`src/infra/updater.ts`, `src/commands/update.ts`)](#321-self-update--safe-home-synchronization-srcinfraupdaterts-srccommandsupdatets) ← NEW
+   - [3.22 App-Agnostic Remote Desktop & Computer Use (`src/modules/desktop/`, `src/server/routes/desktop-routes.ts`)](#322-app-agnostic-remote-desktop--computer-use-srcmodulesdesktop-srcserverroutesdesktop-routests) ← NEW
 4. [Brain Agent XML Protocol v2.3.0 규격 및 100% XML 송수신 아키텍처](#4-brain-agent-xml-protocol-v230-규격-및-100-xml-송수신-아키텍처)
 5. [엔드-투-엔드 실행 흐름 (Execution Lifecycle)](#5-엔드-투-엔드-실행-흐름-execution-lifecycle)
 6. [프로젝트의 강점 및 설계적 가치 (Strengths)](#6-프로젝트의-강점-및-설계적-가치-strengths)
@@ -468,6 +469,21 @@ Brain은 로컬 소스 체크아웃(`git`), npm 전역 패키지(`npm-global`), 
 * **CLI 및 Web Cockpit 제어 (`src/commands/update.ts`, `src/server/routes/system-routes.ts`)**:
   - CLI: `brain update [check|apply|sync]` 및 대화형 `/update [check|apply|sync] [--stash] [--no-sync] [--overwrite-builtins] [--restart-gateway] [--dry-run]`, `brain doctor` 버전/모드 표시.
   - REST API & 웹 UI: `GET /v1/system/update`, `POST /v1/system/update/check`, `POST /v1/system/update/sync`, `POST /v1/system/update/apply` 및 사이드바 버전 배지·상단 업데이트 알림 배너·환경설정 모달 제어 패널 제공.
+
+---
+
+### 3.22 App-Agnostic Remote Desktop & Computer Use (`src/modules/desktop/`, `src/server/routes/desktop-routes.ts`)
+특정 앱이나 IDE에 종속되지 않고 운영체제 GUI 전체(Antigravity, VS Code, Photoshop, 브라우저 등)를 모바일/웹 및 자율 에이전트 루프가 안전하게 보고 제어하는 통합 Computer Use 아키텍처입니다:
+* **멀티모달 VLM 비전 파이프라인 (`src/models/providers/*`, `src/harness/index.ts`, `src/core/engine/*`)**:
+  - `ProviderImageInput` 기반으로 OpenAI-Compatible(`image_url`), Google GenAI(`inlineData`), Anthropic Messages(`image` base64 블록)에 스크린샷 이미지를 직접 전달합니다.
+  - `ResponseDispatcher.extractAndStripVisionImages`가 툴 결과의 `_visionImage`를 추출해 `AgentLoop`의 다음 추론 턴에 **최근 2프레임(Image Observation Decay)** 만 첨부하고, XML/DB에는 base64 원문을 남기지 않아 컨텍스트 폭발을 방지합니다.
+* **상주 Win32/UIA 브리지 및 정규화 드라이버 (`src/modules/desktop/desktop-driver.ts`)**:
+  - Windows Per-Monitor V2 DPI 인식 + 다중 모니터 가상 화면 지원 C#(`BrainDesktopBridge`) 상주 프로세스를 숨김 파이프 JSON-Lines로 구동해 매 호출 PowerShell 재기동 지연을 제거합니다.
+  - 해상도·배율 독립적인 `0..1000` 정규화 좌표계, **Windows UI Automation(UIA)** 트리 추출, **Set-of-Mark(`[id]`)** 배지·격자 오버레이 렌더링, Win32 `SendInput` **UTF-16 Unicode(한글/이모지) 직접 타이핑** 및 부드러운 드래그·휠·단축키를 지원합니다.
+* **안전 가드레일 (`src/modules/desktop/computer-use-guard.ts`)**:
+  - **1탭 긴급 정지(Kill-Switch)**, **Window Scope Lock (`allowApps`)**, 비밀번호 관리자/결제/UAC **민감 창 차단**, 위험 단축키(`Ctrl+Alt+Del`, `Alt+F4`, `Win+L`) 차단, **사용자 마우스 점프(Human Takeover) 자동 일시정지**를 단일 정책으로 강제합니다.
+* **모바일 웹 원격 조종석 & 터널 탐지 (`src/server/web/remote-desktop.js`, `src/commands/desktop.ts`)**:
+  - `/v1/desktop/*` REST API(Bearer 인증), LAN/Tailscale/Cloudflare Tunnel 주소 탐지(`remote-tunnel.ts`), `/desktop` (`/cu`, `/remote`) CLI 제어, 모바일 터치 리플·클릭/우클릭/더블클릭/드래그/스크롤·유니코드 입력·단축키 바·`🛑 STOP` 버튼을 제공합니다.
 
 ---
 
