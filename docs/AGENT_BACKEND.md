@@ -15,7 +15,7 @@ Brain Harness는 본래 로컬 CLI 및 데스크톱 웹 대시보드 환경에�
 2. **멀티테넌트 보안 및 리소스 격리**: 여러 사용자가 동시에 호스트 파일시스템이나 쉘을 공유하면 심각한 데이터 탈취 위험이 존재합니다.
 3. **분산 관측성 부재**: 프로덕션에서는 에이전트의 사고(`thought`), 도구 호출, 토큰 비용, 지연 시간을 단계별로 추적하고 Langfuse나 OpenTelemetry로 집계해야 합니다.
 
-`agent-backend` 서브시스템은 기존의 10대 원자적 도구, XML 프로토콜, SQLite WAL 동시성, 가드레일 로직을 **단 한 줄도 손상시키지 않고**, 상위 계층에서 이 모든 요구사항을 완벽히 모듈화하여 해결합니다.
+`agent-backend` 서브시스템은 기존의 11대 원자적 도구, XML 프로토콜, SQLite WAL 동시성, 가드레일 로직을 **단 한 줄도 손상시키지 않고**, 상위 계층에서 이 모든 요구사항을 완벽히 모듈화하여 해결합니다.
 
 ---
 
@@ -102,9 +102,10 @@ export interface Tenant {
 - 각 테넌트의 최근 60초간의 요청 타임스탬프를 링 버퍼에 기록.
 - 제한 초과 시 `429 Too Many Requests` 상태 코드 및 `Retry-After: <초>` 응답 헤더를 자동으로 반환.
 
-### 3.4 무중단 개발 모드 (Zero-Friction Dev Bypass)
-- `BRAIN_REQUIRE_AUTH=true` 환경 변수가 설정되지 않은 경우(로컬 개발 기본값), 인증 헤더가 누락되어도 시스템 전용 기본 테넌트(`tenant_default`, 무제한 쿼터)로 자동 매핑됩니다.
-- 따라서 기존 CLI, `brain serve`, 또는 로컬 스크립트가 아무런 설정 변경 없이 즉시 동작합니다.
+### 3.4 통합 인증 (`BRAIN_SERVER_TOKEN` / `bk_live_*`) 및 테넌트 소유권(IDOR) 격리
+- **REST & WebSocket 단일 인증 파이프라인**: `/v1/agent/*` REST 엔드포인트와 `WS /v1/agent/ws`는 `Authorization: Bearer <token>` 또는 `X-API-Key: <token>` 헤더를 통해 서버 토큰(`BRAIN_SERVER_TOKEN`) 또는 테넌트 API 키(`bk_live_...`)를 검증하며, 임의의 `X-Tenant-ID` 헤더만으로 인증을 우회할 수 없습니다.
+- **엄격한 테넌트 소유권 검증(IDOR 방어)**: 모든 작업 조회·취소·HITL 승인(`POST /v1/agent/jobs/:id/approve` 등) 및 웹소켓 구독 시 요청 테넌트가 해당 `job.tenantId`의 소유자인지 검증합니다.
+- **로컬 무중단 개발 모드**: `BRAIN_REQUIRE_AUTH=true` 및 `BRAIN_SERVER_TOKEN`이 모두 미설정된 순수 로컬 개발 환경에서만 기본 시스템 테넌트(`tenant_default`)로 매핑됩니다.
 
 ---
 

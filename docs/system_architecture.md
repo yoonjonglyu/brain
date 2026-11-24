@@ -86,7 +86,7 @@ flowchart TD
         PIPE["Tool Middleware Pipeline (src/core/middleware/pipeline.ts)"]
         REDIRECT["Redirect Middleware (src/core/middleware/redirect-middleware.ts)"]
         NORM["Normalize Middleware (src/core/middleware/normalize-middleware.ts)"]
-        ATOMIC["10 Atomic Tools (src/agent-tools/)"]
+        ATOMIC["11 Atomic Tools (src/agent-tools/)"]
         SKILLS["Skill & Plugin Loader (src/core/skills/, src/plugins/)"]
     end
 
@@ -145,7 +145,7 @@ flowchart TD
 - **Middleware Pipeline (`pipeline.ts`)**: Onion-style pipeline executing `beforeExecute` and `afterExecute` hooks.
 - **Redirect Middleware (`redirect-middleware.ts`)**: Auto-corrects tool naming hallucinations common in small language models (e.g., `task.getTaskStatusAsync` $\rightarrow$ `shell.getTaskStatusAsync`).
 - **Normalize Middleware (`normalize-middleware.ts`)**: Auto-corrects argument naming variations (e.g., `path`, `target`, `file` $\rightarrow$ `filePath`).
-- **10 Atomic Tools**: Co-located schema and implementation for `file`, `shell`, `editor`, `git`, `web`, `system`, `memory`, `task`, `cron`, and `skill`.
+- **11 Atomic Tools**: Co-located schema and implementation for `file`, `shell`, `editor`, `git`, `web`, `system`, `memory`, `task`, `cron`, `skill`, and `clarify`.
 
 ### 3.7 Model Mesh & Infrastructure SSOT (`src/models/`, `src/infra/`)
 - **Declarative Configuration (`config/models.json`)**: Externalizes provider endpoints, model costs, specialized pipeline presets (`planner`, `fast`, `pro`), and safety fallback mesh.
@@ -211,7 +211,7 @@ sequenceDiagram
 
 | Directory | Core Responsibility | Key Modules |
 |:---|:---|:---|
-| [`src/agent-tools/`](../src/agent-tools) | 10 Atomic tool implementations with co-located schemas | `file`, `shell`, `editor`, `git`, `cron`, `web` |
+| [`src/agent-tools/`](../src/agent-tools) | 11 Atomic tool implementations with co-located schemas | `file`, `shell`, `editor`, `git`, `cron`, `web`, `clarify` |
 | [`src/cli/`](../src/cli) | Interactive terminal shell, progress spinners, onboarding wizard | `main.ts`, `env-wizard.ts`, `ui.ts` |
 | [`src/commands/`](../src/commands) | Domain-driven CLI command registry | `registry.ts`, `session.ts`, `memory.ts`, `model.ts` |
 | [`src/core/context/`](../src/core/context) | Elastic context tiering, budget management & token estimators | `budget.ts`, `context-router.ts` |

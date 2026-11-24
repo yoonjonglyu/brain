@@ -1,4 +1,4 @@
-# Brain 시스템 아키텍처 문서 인덱스 (v2.0.4)
+# Brain 시스템 아키텍처 문서 인덱스 (v2.0.5)
 
 > **언어**: [ [English](./README.md) | 한국어 ]
 
@@ -20,7 +20,7 @@
 | **[`COMPONENTS.md`](./COMPONENTS.md)** | **컴포넌트 아키텍처** | 페르소나(Persona), 스킬(Skills), 템플릿(Templates), 지식(Knowledge) 표준화 |
 | **[`PROMPTS.md`](./PROMPTS.md)** | **프롬프트 엔지니어링** | XML 프로토콜 v2.3.0 조립기, 템플릿, 컨텍스트 주입 |
 | **[`ROLES.md`](./ROLES.md)** | **페르소나 시스템** | 역할별 권한, 허용 도구 선언, 특화 지침 |
-| **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **도구 실행 생태계** | 10대 아토믹 도구 라이브러리 및 런타임 가상 샌드박스 |
+| **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **도구 실행 생태계** | 11대 아토믹 도구 라이브러리 및 런타임 가상 샌드박스 |
 | **[`INTERFACES.md`](./INTERFACES.md)** | **사용자 인터페이스** | CLI 터미널(TTY/인터랙티브), Web UI(SPA/컴포넌트), REST/WS 스트리밍 UX |
 | **[`MODELS.md`](./MODELS.md)** | **모델 게이트웨이** | 다중 LLM 프로바이더 추상화, 지능형 라우팅, 장애 폴백 메쉬, 토큰/비용 계량 |
 | **[`STATE.md`](./STATE.md)** | **상태 및 세션** | 3계층 메모리, 원자적(Atomic) 영속화, 동시성 락, 세션 수명주기 |
@@ -69,4 +69,6 @@
     - Pull-First 스킬/지식 카탈로그, 무압축 불변 `<system>` 가드레일, 사용자 입력 보존 L4 컴팩션, 모델 기반 유동 예산/컴팩션, 스마트 HITL(`manual`/`auto`/`turbo` + `/yolo` + 4선택지 승인 범위 + Hardline Blocklist SSOT), 웹 채팅 전송 큐, 5대 불변 원칙 자동 검증 (**48개 헤르메틱 테스트 스위트**).
 16. **Phase 16: 퍼스널 AGI (J.A.R.V.I.S.) 브랜딩 · 캐릭터 & 프로파일 스튜디오 · 텔레그램 실시간 진행률 수정 (v2.0.4, Completed ✅)**
     - CLI·웹 콕핏·문서 전반의 Personal AGI (J.A.R.V.I.S.) 브랜딩 통일, 사용자 커스텀 프로파일 CRUD(`~/.brain/profiles`), **Character & Profile Studio**(AI 한 줄 캐릭터 생성 `/profile forge` + SillyTavern/RisuAI Character Card v2 가져오기/내보내기 + 웹 콕핏 풀 페르소나 에디터 및 즉시 첫 인사 시작), 텔레그램 실시간 진행률 `result.message_id` 수정.
+17. **Phase 17: 원격 데스크톱 고도화 · 창 없는 대화형 게이트웨이 · 전수 보안/런타임 감사 (v2.0.5, Completed ✅)**
+    - `DesktopSessionProbe` Session 0 감지, `AppCatalog` 기반 검증된 Windows 앱 탐색·실행(`findAppsAsync`/`openAppAsync`), `/desktop snap` 및 텔레그램 `sendPhoto` 이미지 전송, Telegram·Slack·Discord 3버튼 HITL 범위(`Once`/`Session`/`Reject`) 및 RBAC·미디어/중복제거/진행률 패리티, 창 없는 `wscript.exe` Interactive Logon Task(`brain gateway startup`, `Priority=4`), `SSRF Guard`(`src/guards/ssrf-guard.ts`), `src/infra/defaults.ts` SSOT 통합, P0/P1 보안·동시성·런타임 수정, 웹 UI 인증/XSS 보강 및 **54개 헤르메틱 테스트 스위트** 달성.
 

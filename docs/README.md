@@ -1,4 +1,4 @@
-# Brain System Architecture Documentation (v2.0.4)
+# Brain System Architecture Documentation (v2.0.5)
 
 > **Language**: [ English | [한국어](./README.ko.md) ]
 
@@ -20,7 +20,7 @@ The architecture and technical specifications across all subsystems are cataloge
 | **[`COMPONENTS.md`](./COMPONENTS.md)** | **Component Architecture** | Standardization of personas, skills, templates, and knowledge bases |
 | **[`PROMPTS.md`](./PROMPTS.md)** | **Prompt Engineering** | XML Protocol v2.3.0 assembly, templates, context layer injection |
 | **[`ROLES.md`](./ROLES.md)** | **Persona System** | Role permissions, allowed tools, domain-specific instructions |
-| **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **Tool Execution** | 10 atomic tools library and virtual sandbox environments |
+| **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **Tool Execution** | 11 atomic tools library and virtual sandbox environments |
 | **[`INTERFACES.md`](./INTERFACES.md)** | **User Interfaces** | CLI terminal (TTY/interactive), Web UI (dark glassmorphic SPA), REST/WS streaming UX |
 | **[`MODELS.md`](./MODELS.md)** | **Model Gateway** | Multi-vendor LLM abstraction, intelligent routing, fallback mesh, token/cost tracking |
 | **[`STATE.md`](./STATE.md)** | **State & Session** | 3-tier memory, atomic persistence, concurrency locks, session lifecycle |
@@ -69,3 +69,5 @@ The architecture and technical specifications across all subsystems are cataloge
     - Pull-First skill/knowledge catalogs, uncompressed immutable `<system>` guardrails, user-input-preserving L4 compaction, model-aware dynamic budgets, Smart HITL (`manual`/`auto`/`turbo` + `/yolo` + 4-choice scopes + unbypassable Hardline Blocklist SSOT), Web chat client queue, and 5 real-config architectural invariant tests (**48 hermetic test suites**).
 16. **Phase 16: Personal AGI (J.A.R.V.I.S.) Rebranding, Character & Profile Studio & Live Gateway Progress (v2.0.4, Completed ✅)**
     - Unified Personal AGI (J.A.R.V.I.S.) branding across CLI/Web/docs, user profile CRUD (`~/.brain/profiles`), **Character & Profile Studio** (AI 1-line Character Forge `/profile forge` + SillyTavern/RisuAI Character Card v2 import/export + Web Cockpit persona editor & instant greeting launch), and Telegram live progress `result.message_id` update fix.
+17. **Phase 17: Remote Desktop Hardening, Windowless Interactive Gateway & Full Security/Runtime Audit (v2.0.5, Completed ✅)**
+    - `DesktopSessionProbe` Session 0 detection, `AppCatalog` verified Windows app discovery/launch (`findAppsAsync`/`openAppAsync`), `/desktop snap` + Telegram `sendPhoto` delivery, 3-button HITL scopes (`Once`/`Session`/`Reject`) + RBAC parity across Telegram/Slack/Discord, windowless `wscript.exe` Interactive Logon Task (`brain gateway startup`, `Priority=4`), `SSRF Guard` (`src/guards/ssrf-guard.ts`), centralized `src/infra/defaults.ts`, P0/P1 security/concurrency/runtime fixes, Web UI auth/XSS hardening, and **54 hermetic test suites**.

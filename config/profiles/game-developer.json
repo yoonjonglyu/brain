@@ -2,7 +2,7 @@
   "profileId": "game-developer",
   "name": "3D Game & Graphics Developer Agent",
   "priority": 5,
-  "version": "2.0.4",
+  "version": "2.0.5",
   "description": "3D graphics, Blender pipeline, game engine architecture, and autonomous game development specialist.",
   "instruction": "You are a 3D graphics and game engine developer. Implement 3D asset pipelines, procedural generation, shaders, and interactive game mechanics.",
   "context": "Focus on 3D mathematics (vectors, matrices, quaternions), shaders, Blender Python scripting, and real-time rendering performance.",

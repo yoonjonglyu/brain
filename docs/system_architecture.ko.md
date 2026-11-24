@@ -86,7 +86,7 @@ flowchart TD
         PIPE["도구 미들웨어 파이프라인 (src/core/middleware/pipeline.ts)"]
         REDIRECT["도구 별칭 자동 리다이렉션 (src/core/middleware/redirect-middleware.ts)"]
         NORM["인자 자동 정규화 미들웨어 (src/core/middleware/normalize-middleware.ts)"]
-        ATOMIC["10대 아토믹 도구군 (src/agent-tools/)"]
+        ATOMIC["11대 아토믹 도구군 (src/agent-tools/)"]
         SKILLS["스킬 및 플러그인 로더 (src/core/skills/, src/plugins/)"]
     end
 
@@ -145,7 +145,7 @@ flowchart TD
 - **미들웨어 파이프라인 (`pipeline.ts`)**: 도구 호출 전후(`beforeExecute`, `afterExecute`) 훅을 처리하는 양파 껍질 구조 파이프라인.
 - **리다이렉트 미들웨어 (`redirect-middleware.ts`)**: 소형 모델의 도구 명칭 오타 자동 교정(예: `task.getTaskStatusAsync` $\rightarrow$ `shell.getTaskStatusAsync`).
 - **정규화 미들웨어 (`normalize-middleware.ts`)**: 파라미터 유사어 및 오타 자동 교정(예: `path`, `target`, `file` $\rightarrow$ `filePath`).
-- **10대 아토믹 도구군**: `file`, `shell`, `editor`, `git`, `web`, `system`, `memory`, `task`, `cron`, `skill`.
+- **11대 아토믹 도구군**: `file`, `shell`, `editor`, `git`, `web`, `system`, `memory`, `task`, `cron`, `skill`, `clarify`.
 
 ### 3.7 모델 메시 & 인프라 SSOT (`src/models/`, `src/infra/`)
 - **선언적 모델 설정 (`config/models.json`)**: 엔드포인트, 단가, 파이프라인 프리셋(`planner`, `fast`, `pro`), 안전 폴백 체인 중앙 관리.
@@ -211,7 +211,7 @@ sequenceDiagram
 
 | 디렉터리 | 주요 책임 및 역할 | 핵심 모듈 |
 |:---|:---|:---|
-| [`src/agent-tools/`](../src/agent-tools) | 스키마가 동봉된 10대 아토믹 도구 구현체 | `file`, `shell`, `editor`, `git`, `cron`, `web` |
+| [`src/agent-tools/`](../src/agent-tools) | 스키마가 동봉된 11대 아토믹 도구 구현체 | `file`, `shell`, `editor`, `git`, `cron`, `web`, `clarify` |
 | [`src/cli/`](../src/cli) | 대화형 터미널 셸, 진행 스피너, 설정 마법사 | `main.ts`, `env-wizard.ts`, `ui.ts` |
 | [`src/commands/`](../src/commands) | 도메인 주도 CLI 명령어 레지스트리 | `registry.ts`, `session.ts`, `memory.ts`, `model.ts` |
 | [`src/core/context/`](../src/core/context) | 엘라스틱 컨텍스트 티어링, 버짓 관리 및 토큰 견적기 | `budget.ts`, `context-router.ts` |

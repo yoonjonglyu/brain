@@ -55,13 +55,13 @@
 | **모델 기반 유동 컨텍스트 엔진** | Pull-First 스킬/지식 로딩, 각 모델의 `contextWindow`·`tpmLimit` 기반 동적 예산 산출, 관찰 자동 감쇠 및 사용자 입력을 끝까지 보존하는 4단계 컴팩션. |
 | **멀티 벤더 LLM 메시 & 회복력 라우터** | `config/models.json` 기반 Google GenAI(Gemma 4, Gemini), Anthropic, OpenRouter, OpenAI, NVIDIA NIM, 로컬 **Ollama(자동 탐지)** 통합 라우팅, 서킷 브레이커, TPM 페이서 지원. |
 | **SQLite WAL 멀티 프로세스 동시성** | 락 경합 없는 다중 고성능 스토리지 엔진(`tasks.db`, `profiles.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) 기반 안정적 동시성 보장. |
-| **스마트 HITL · Hardline Blocklist · RBAC** | 4단계 위험도 분류, `Manual` / `Auto` / `Turbo (/yolo)` 모드, `[1회 / 세션 / 항상 / 거절]` 승인 범위, 절대 우회 불가 **Hardline Blocklist**, 발신자 **RBAC**, 감사 로그, **CostLedger** 예산 상한 지원. |
-| **24/7 멀티 게이트웨이 데몬** | **Telegram · Slack(Socket Mode) · Discord(Gateway WS v10)** 상시 양방향 연동, 채널/스레드별 세션 격리, 실시간 진행률 스트리밍, 멀티모달 첨부파일, `brain gateway setup` 마법사 제공. |
+| **스마트 HITL · Hardline Blocklist · 보안 가드** | 4단계 위험도 분류, `Manual` / `Auto` / `Turbo (/yolo)` 모드, 웹/CLI `[1회 / 세션 / 항상 / 거절]` 및 메신저 `[Once / Session / Reject]` 3버튼 승인 범위, 절대 우회 불가 **Hardline Blocklist**, **SSRF Guard**, 발신자 **RBAC**, 감사 로그, **CostLedger** 예산 상한 지원. |
+| **24/7 멀티 게이트웨이 데몬** | **Telegram · Slack(Socket Mode) · Discord(Gateway WS v10)** 상시 양방향 연동, 채널/스레드별 세션 격리, 이벤트 중복 제거(dedup), 실시간 진행률 스트리밍, 멀티모달 첨부파일, `brain gateway setup`, 창 없는 Windows Interactive Logon Task(`brain gateway startup`) 제공. |
 | **네이티브 MCP Client & 인바운드 웹훅** | 무의존성 **MCP Client**(`stdio`/`HTTP`)로 외부 툴을 `kernelToolRegistry`에 즉시 연결하며, HMAC-SHA256 **인바운드 웹훅**(`POST /v1/hooks/:id`) 및 원클릭 `/recipe` 자동화 템플릿 지원. |
-| **엔터프라이즈 AI 에이전트 백엔드 서브시스템** | 멀티테넌트 인증(`bk_live_...`), 토큰 쿼터, 비동기 작업 큐(`agent_jobs.db`), 실시간 SSE 스트림, 네이티브 RFC 6455 웹소켓 게이트웨이(`/v1/agent/ws`), Langfuse/OTel 텔레메트리. |
+| **엔터프라이즈 AI 에이전트 백엔드 서브시스템** | 멀티테넌트 통합 인증(`BRAIN_SERVER_TOKEN` / `bk_live_...`) 및 테넌트 소유권(IDOR) 격리, 토큰 쿼터, 비동기 작업 큐(`agent_jobs.db`), 실시간 SSE 스트림, 네이티브 RFC 6455 웹소켓 게이트웨이(`/v1/agent/ws`), Langfuse/OTel 텔레메트리. |
 | **24/7 상시 자율 비서 및 크론 스케줄러** | SQLite 우선순위 큐 기반 24시간 백그라운드 태스크 워커, 예약 크론 작업 및 마크다운 일일 브리핑 자동 생성. |
 | **모던 웹 대시보드** | 다크-글래스모피즘 단일 페이지 애플리케이션(`http://localhost:3199`), 실시간 SSE 스트리밍, 모델 핫스왑, 대화형 HITL 모달. |
-| **범용 원격 데스크톱 · Computer Use** | 특정 앱에 국한되지 않고 모든 OS 앱(Antigravity, VS Code, Photoshop 등)을 폰 웹 조종석(`🖥️ 원격`) 및 멀티모달 VLM 비전 루프로 제어. DPI 독립 `0..1000` 좌표, UIA Set-of-Mark 탐색, 한글/유니코드 `SendInput`, Window Scope Lock, Tailscale/LAN 접속 안내 및 1탭 `긴급 정지` 지원. |
+| **범용 원격 데스크톱 · Computer Use** | 특정 앱에 국한되지 않고 모든 OS 앱(Antigravity, VS Code, Photoshop 등)을 폰 웹 조종석(`🖥️ 원격`), Telegram `/desktop snap` 및 멀티모달 VLM 비전 루프로 제어. `DesktopSessionProbe` Session 0 감지, `AppCatalog` 검증 앱 탐색/실행(`findAppsAsync`/`openAppAsync`), DPI 독립 `0..1000` 좌표, UIA Set-of-Mark 탐색, 한글/유니코드 `SendInput`, Window Scope Lock, Tailscale/LAN 안내 및 1탭 `긴급 정지` 지원. |
 | **다국어(i18n) 현지화 엔진** | 영어/한국어 내장 지원, `process.env.LANG` / `BRAIN_LOCALE` 기반 자동 로케일 감지, 현지화된 CLI/대시보드 및 프롬프트 언어 지침 자동 주입. |
 
 ---
@@ -220,9 +220,10 @@ brain doctor
 # 5. 웹 대시보드 서버 실행 (기본 포트: 3199)
 brain serve 3199
 
-# 6. 대화형 게이트웨이 설정 마법사 (Telegram / Slack / Discord) & 데몬 실행
+# 6. 대화형 게이트웨이 설정 마법사 (Telegram / Slack / Discord), 데몬 & Windows 대화형 부팅 태스크
 brain gateway setup
 brain gateway start
+brain gateway startup
 ```
 
 #### Docker & Docker Compose
@@ -260,7 +261,7 @@ brain/
 │   └── sessions/           # 세션 상태 및 턴 히스토리
 ├── docs/                   # 상세 기술 서브시스템 명세서
 ├── scripts/                # 검증 스크립트, 설치기 및 systemd 유닛
-│   ├── run_all_tests.ts    # 48개 헤르메틱 격리 테스트 통합 실행기
+│   ├── run_all_tests.ts    # 54개 헤르메틱 격리 테스트 통합 실행기
 │   └── brain-gateway.service # Linux systemd 백그라운드 서비스 유닛
 ├── skills/                 # Antigravity/Claude 표준 SKILL.md 패키지 (14종)
 ├── src/                    # 순수 TypeScript 소스 트리 (비코드 자산 배제)
@@ -303,7 +304,7 @@ brain/
 | | `/rewind` | `[list \| diff \| <turn\|id>]` | 체크포인트 변경 Diff 미리보기 및 워크스페이스/세션 롤백 (`/undo`, `/rollback`) |
 | | `/doctor` | — | 시스템, SQLite, 버전 및 API 제공자 무결성 자가 진단 |
 | | `/update` | `[check \| apply \| sync]` | 업데이트 확인, 자가 업데이트(`git`/`npm`) 및 `~/.brain` 설정 안전 병합 |
-| | `/desktop` | `[status \| windows \| focus \| allow \| stop \| resume]` | 원격 데스크톱 조종석, 앱 범위 잠금(Scope Lock) 및 긴급 정지 제어 (`/cu`, `/remote`) |
+| | `/desktop` | `[status \| snap \| windows \| focus \| allow \| stop \| resume]` | 원격 데스크톱 조종석, 텔레그램 스냅샷, 앱 범위 잠금(Scope Lock) 및 긴급 정지 제어 (`/cu`, `/remote`) |
 | | `/clear` | — | 현재 세션 기록 초기화 및 작업 기억 정리 |
 | | `/exit` | — | 세션 정상 종료 및 상태 영구 저장 |
 | **작업공간 & 세션** | `/cd` | `<경로>` | 현재 작업 디렉터리 동적 변경 |
@@ -359,10 +360,7 @@ Brain은 `http://localhost:3199`에서 작동하는 웹 콘솔을 내장하고 �
   - `GET/POST/PATCH/DELETE /v1/memory*`: LTM, 연대기, 구조화 `MemoryAtom`, 스냅샷 백업/복원, `memoryPolicy`, 지식 흡수(`/v1/memory/ingest`, `/v1/memory/inbox/scan`) 및 `/v1/memory/impulses/probe`.
   - `GET/POST/DELETE /v1/worktrees*` & `POST /v1/council/run`: 격리 Git Worktree Diff/병합/정리 및 멀티 프로파일 협업 실행.
   - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL 그랜트 및 승인 모드 관리.
-  - `GET /v1/models` & `POST /v1/models`: 모델 목록 확인 및 신규 모델 등록.
-  - `POST /v1/models/active`: 런타임 활성 모델 즉시 전환.
-  - `GET /v1/config` & `POST /v1/config/key`: 마스킹된 설정 조회 및 API 키 등록.
-  - `GET /v1/env` & `POST /v1/env`: `.env` 파일 조회 및 실시간 핫 리로딩 저장.
+  - `GET /v1/skills`: 11대 아토믹 도구 카탈로그 및 스키마 조회.
   - `POST /v1/sessions/:id/chat/stream`: SSE 실시간 대화 실행.
   - `POST /v1/sessions/:id/approve` / `POST /v1/sessions/:id/reject`: HITL 승인 브로커.
   - `POST /v1/hooks/:hookId` & `/v1/hooks`: HMAC-SHA256 인증 기반 인바운드 웹훅 트리거 및 관리.
@@ -396,7 +394,7 @@ brain config set system.locale ko
 
 ## 🧪 테스트 및 품질 보증
 
-Brain은 호스트 환경을 일절 오염시키지 않는 **48개 헤르메틱 격리 테스트 슈트**(실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지하며 100% 통과를 보장합니다:
+Brain은 호스트 환경을 일절 오염시키지 않는 **54개 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/security/p0-security-audit.test.ts` 및 실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지하며 100% 통과를 보장합니다:
 
 ```bash
 # 1. 정적 타입스크립트 무결성 검사 (0 에러)
@@ -408,7 +406,7 @@ pnpm run build
 # 3. 환경 및 모델 제공자 자가 진단
 pnpm run doctor
 
-# 4. 전체 48개 헤르메틱 격리 테스트 슈트 실행
+# 4. 전체 54개 헤르메틱 격리 테스트 슈트 실행
 pnpm run test:all
 ```
 

@@ -19,7 +19,7 @@ function resolvePackageVersion(): string {
       }
     } catch (_) {}
   }
-  return '2.0.4';
+  return '2.0.5';
 }
 
 export const PACKAGE_VERSION = resolvePackageVersion();

@@ -3,7 +3,7 @@
 > **Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며, 장기 기억·멀티 페르소나·24/7 자율 비서·안전한 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 런타임**입니다.  
 > 엄격한 XML 네이티브 통신 규약(Brain XML Protocol v2.3.0), 병렬 도구 호출, 실시간 사고 스트리밍(`<thinking>`), 무압축 불변 가드레일, 모델 기반 유동 컴팩션, 스마트 HITL(`Manual` / `Auto` / `Turbo` + Hardline Blocklist), 멀티 모델 라우팅을 제공합니다.
 
-> **[2026-11 Production Release v2.0.4 / Protocol v2.3.0]**: 
+> **[2026-11 Production Release v2.0.5 / Protocol v2.3.0]**: 
 > - **Parallel Tool Calling**: 단일 턴 내 다중 `<tool_call>` 배치 실행 지원 (`Promise.all` 동시성 확보 및 턴 고갈 방지).
 > - **Transparent Thinking**: 중간 진행 상황과 계획을 `<thinking>` 태그로 분리하여 CLI/UI 및 메신저에 실시간 브로드캐스팅.
 > - **Single-Shot Directory Overview**: `file.inspectDirectoryOverview`를 통한 프로젝트 트리 및 핵심 파일 프리뷰 원샷 분석.
@@ -11,6 +11,7 @@
 > - **Uncompressed Coding & Archiving Guardrails**: 시스템 프롬프트 원문 보존, 프로젝트 루트 `BRAIN.md` 지속 아카이빙, Git 커밋 규율, TDD 워크플로우 강제.
 > - **Smart HITL & Resilient Routing (v2.0.3)**: 4선택지 승인(`once`/`session`/`always`/`reject`), `/yolo` 모드, 절대 우회 불가 Hardline Blocklist, 429 회피 폴백 체인 탑재.
 > - **Character & Profile Studio (v2.0.4)**: AI 한 줄 캐릭터 생성(`/profile forge`, `POST /v1/profiles/generate`), SillyTavern/RisuAI Character Card v2 가져오기/내보내기, 웹 콕핏 풀 페르소나 에디터 및 즉시 첫 인사 시작 지원.
+> - **Remote Desktop Hardening, Windowless Gateway & Security Audit (v2.0.5)**: `DesktopSessionProbe` Session 0 감지, `AppCatalog`(`findAppsAsync`/`openAppAsync`), `/desktop snap` + Telegram `sendPhoto`, 창 없는 `wscript.exe` Interactive Logon Task(`Priority=4`), `SSRF Guard`, `src/infra/defaults.ts` SSOT 및 P0/P1 전수 감사 반영.
 
 ---
 
@@ -54,7 +55,7 @@
 | 항목 | 세부 내용 |
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
-| **버전** | 2.0.4 (Protocol v2.3.0, Personal AGI, Character Studio & Smart HITL) |
+| **버전** | 2.0.5 (Protocol v2.3.0, Personal AGI, Remote Desktop Hardening, Security Audit & Smart HITL) |
 | **런타임 / 언어** | Node.js >= 22.12.0, TypeScript, Fast-XML-Parser, Zod, better-sqlite3 |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
@@ -157,10 +158,12 @@ flowchart TD
   - `src/commands/system.ts`: 시스템 제어 커맨드 (`/setup` 1~8 포함, `/config`, `/env`, `/clear`, `/help`).
   - `src/commands/model.ts`: AI 모델 및 API 키 커맨드 (`/key`, `/model`, `/preset`).
   - `src/commands/session.ts`: 세션, 프로파일, 플랜 및 체크포인트 커맨드 (`/profile`, `/switch`, `/status`, `/plan`, `/rewind` / `/undo diff`, `/session`).
-  - `src/commands/task.ts`: 24/7 태스크 및 크론 커맨드 (`/approve`, `/reject`, `/tasks`, `/task`, `/briefing`, `/cron`, `/goal`, `/project`).
-  - `src/commands/memory.ts`: 장기 기억 및 연대기 커맨드 (`/memory`, `/memories`, `/remember`, `/forget`, `/chronicle`).
+  - `src/commands/approval.ts`: HITL 승인 및 모드 제어 커맨드 (`/approve`, `/reject`, `/yolo`).
+  - `src/commands/task.ts`: 24/7 태스크 및 크론 커맨드 (`/tasks`, `/task`, `/briefing`, `/cron`, `/goal`, `/project`).
+  - `src/commands/worktree.ts`: 격리 Git Worktree 및 멀티 프로파일 협업 커맨드 (`/worktree`, `/council`).
+  - `src/commands/memory.ts`: 장기 기억, 지식 흡수 및 연대기 커맨드 (`/memory`, `/memories`, `/remember`, `/forget`, `/ingest`, `/chronicle`).
   - `src/commands/skill.ts`: 스킬 에코시스템 커맨드 (`/skills`, `/skill-install`, `/skill-uninstall`).
-  - `src/commands/gateway.ts`: 게이트웨이, 감사 로그 및 원격 통신 커맨드 (`/logs` + `audit`, `/data`, `/harness2`, `/gate`).
+  - `src/commands/gateway.ts`, `src/commands/desktop.ts`, `src/commands/update.ts`: 게이트웨이·원격 데스크톱·자가 업데이트 커맨드 (`/logs`, `/data`, `/harness2`, `/gate`, `/desktop`, `/update`).
   - `src/commands/budget.ts`, `src/commands/mcp.ts`, `src/commands/recipe.ts`: 비용 원장(`/budget`), 표준 MCP 클라이언트(`/mcp`), 원클릭 자동화 레시피(`/recipe`).
 
 ---
@@ -197,15 +200,17 @@ flowchart TD
   - 단방향 규칙 강제: 모델은 결코 `<tool_result>`를 생성할 수 없으며, 엔진은 `<tool_call>`을 발신하지 않음.
   - `<tool_result>` 내에 컨텍스트 압축을 위한 `summary` 필수 필드 강제.
 * **`src/guards/output-interceptor.ts` (`OutputInterceptor`)**:
-  - 1단계: **글로벌 보안 검사** (`config/harness-policy.json` 기반 `rm -rf`, `chmod 777`, 탈옥 키워드 등 차단).
+  - 1단계: **글로벌 보안 검사** (`config/harness-policy.json` 기반 `rm -rf`, `chmod 777`, 탈옥 키워드 등 차단; 자연어 산문 `<final_response>`/`<thinking>` 오탐을 배제하고 실행 `<tool_call>` 페이로드에만 엄격 적용).
   - 2단계: **XML 스키마 & 방향성 검증** (`_checkXmlSchema`, Zod schema 매핑, 병렬 호출 검증).
-  - 3단계: **역할별 포맷 검증** (`require_xml_format`, `enforce_tags`, `require_json_format` 등).
+  - 3단계: **역할별 포맷 & 허용목록 검증** (`require_xml_format`, `enforce_tags`, `require_json_format`, 빈 `skills: []` 프로파일 도구 차단, `bin:git`/`bin:node` allowlist 강제).
 * **`src/guards/path-guard.ts` (`PathGuard`)**:
-  - 동적 CWD 바인딩 샌드박스: 작업 영역(`session.context.cwd` / `-C` 워크스페이스) 내부 경로 접근만 허용.
-  - OS 민감 디렉터리(`/etc`, `/var`, `C:\Windows`, `.ssh`, `.gnupg`, `.git/credentials` 등) 접근 원천 차단.
-  - 널바이트 인젝션 방어, Windows/POSIX 경로 정규화 및 심볼릭 링크 탈출(`fs.realpathSync`) 검사.
+  - 동적 CWD 바인딩 샌드박스: 작업 영역(`session.context.cwd` / `-C` 워크스페이스) 내부 경로 접근만 허용하며, `AsyncLocalStorage` 기반 요청별 CWD 격리로 동시 실행 경쟁 상태를 원천 차단.
+  - OS 민감 디렉터리(`/etc`, `/var`, `C:\Windows`, `.ssh`, `.gnupg`, `.git/credentials` 등) 접근 및 `sysBase` 경계 우회 차단.
+  - 널바이트 인젝션 방어, 절대 경로 내 lexical `..` 탈출 차단, Windows/POSIX 경로 정규화 및 심볼릭 링크 상위 조상(ancestor) 탈출(`fs.realpathSync`) 검사.
+* **`src/guards/ssrf-guard.ts` (`SSRF Guard`)**:
+  - 무의존성 `assertSafePublicUrl` 및 `safeFetch`를 통해 `web` 페치 및 원격 요청에서 사설망, 루프백, 링크-로컬, CGNAT, IPv6-mapped 주소를 DNS 해석 및 리다이렉트 홉 전 단계에서 차단.
 * **`src/guards/hitl.ts` & `src/guards/approval-grants.ts` (`HitlBroker` & `ApprovalGrantManager`)**:
-  - 4단계 리스크 티어링(Tier 1 Safe Read ~ Tier 4 Destructive Action), `manual` / `auto` / `turbo`(`/yolo`) 승인 모드, `[once | session | always | reject]` 4선택지 승인 범위 지원.
+  - 4단계 리스크 티어링(Tier 1 Safe Read ~ Tier 4 Destructive Action), `manual` / `auto` / `turbo`(`/yolo`) 승인 모드, 웹/CLI `[once | session | always | reject]` 4선택지 및 메신저(Telegram·Slack·Discord) `[Once | Session | Reject]` 3버튼 승인 범위(콜백 RBAC 검증 포함) 지원.
   - 치명적 명령(`rm -rf /`, `curl | bash`, `shutdown` 등)에 대한 **절대 우회 불가 Hardline Blocklist**를 `response-dispatcher`, `shell` 도구, `script-runner` 전 경로에 SSOT로 적용.
   - 사용자 승인 시 세션·영속 그랜트(`approval_grants.json`)를 학습해 안전/파이프 명령 반복 승인 피로도를 제거하고, `/approve list|revoke|clear` 및 `/v1/approvals/*` API로 관리.
   - 무인 스케줄 크론잡 및 백그라운드 비서 태스크(`unattended`/`unattendedCron`)는 대화형 HITL 동결을 우회하되 Hardline Blocklist·`PathGuard`·`OutputInterceptor`는 동일하게 강제.
@@ -244,17 +249,18 @@ flowchart TD
 * **`src/agent-tools/index.ts`**:
   - 동적 도구 디스커버리 및 실행기.
   - `src/agent-tools/` 내의 도구 폴더를 스캔하여 구현 파일(`index.ts`)과 도구 명세 선언 파일(`skill.json`)을 병합 등록.
-* **10대 내장 원자적 도구**:
+* **11대 내장 원자적 도구**:
   - **`file`**: `inspectDirectoryOverview` (단일 턴 디렉터리 트리 및 파일 프리뷰 원샷 조회), `readFileAsync`, `writeFileAsync`, `appendFileAsync`, `deleteFileAsync`, `fileExistsAsync`, `listFilesAsync`.
   - **`shell`**: `executeCommandAsync`, `executeCommand`, `getCwdAsync`, `setCwdAsync` (동적 CWD 제어, 백그라운드 프로세스, 타임아웃, 프로세스 트리 종료).
   - **`editor`**: `grepSearchAsync`, `replaceInFileAsync`, `replaceLinesAsync`, `executeSnippetAsync` (정밀 정규식 검색, 퍼지 들여쓰기 앵커링 치환, 라인 교체, 구문 사후 검증 `node -c`, `python -m py_compile`).
   - **`git`**: `getStatusAsync`, `commitAsync` (`--no-gpg-sign` 비대화형 원자적 커밋), `getDiffAsync`, `getLogAsync`, `createBranchAsync`.
-  - **`web`**: `searchWebAsync`, `fetchUrlContentAsync`, `downloadFileAsync` (실시간 검색 및 웹 스크래핑).
-  - **`system`**: `getDiagnosticsAsync`, `checkPortAsync`, `checkDependenciesAsync` (호스트 런타임 및 포트 무결성 진단).
+  - **`web`**: `searchWebAsync`, `fetchUrlContentAsync`, `downloadFileAsync` (실시간 검색 및 SSRF 보호 웹 스크래핑).
+  - **`system`**: `getDiagnosticsAsync`, `checkPortAsync`, `checkDependenciesAsync`, `inspectDesktopAsync`, `listWindowsAsync`, `focusWindowAsync`, `clickElementAsync`, `mouseDragAsync`, `mouseScrollAsync`, `findAppsAsync`, `openAppAsync` (호스트 진단 및 Computer Use / AppCatalog 제어).
   - **`memory`**: `rememberAsync`, `recallAsync`, `recallDomainGuidanceAsync`, `searchHistoryAsync`, `recordChronicleAsync`, `recallChronicleAsync`, `forgetAsync`, `listAsync` (장기 기억·도메인 교훈·연대기 Pull/Push 관리).
   - **`cron`**: `scheduleCronAsync`, `listCronJobsAsync`, `updateCronJobAsync`, `removeCronJobAsync`, `triggerCronJobAsync`, `pauseCronJobAsync`, `resumeCronJobAsync` (24/7 스케줄러 제어).
   - **`task`**: `submitTaskAsync`, `getTaskStatusAsync`, `cancelTaskAsync`, `getBriefingAsync` (24/7 비서 작업 큐).
   - **`skill`**: `listSkillsAsync`, `getSkillAsync`, `hydrateToolsAsync`, `installSkillAsync`, `updateSkillAsync`, `uninstallSkillAsync` (Pull-First 스킬 하이드레이션 및 패키지 관리).
+  - **`clarify`**: `askUserAsync` (모호한 요구사항 명료화 질의 및 대화형 응답 수집).
 * **미들웨어 파이프라인 (`src/core/middleware/`)**:
   - `ToolPipeline`: 도구 실행 전후 인터셉터, 인자 정규화, 실행 시간 측정 및 보안 감사 로그 자동 기록.
 * **표준 JSON Schema**:
@@ -321,14 +327,15 @@ flowchart TD
 ### 3.10 Ingress Gateway & Daemon System (`src/gateway/`, `bin/brain-gateway.js`)
 * **`src/gateway.ts` & `src/gateway/index.ts` (`HarnessGateway`)**:
   - 24/7 원격 제어 백그라운드 데몬 및 멀티 메신저/배포 게이트 중계기.
-  - **멀티 플랫폼 프로바이더**: `TelegramBotProvider`, `SlackBotProvider` (Socket Mode + Block Kit), `DiscordBotProvider` (Gateway WS v10 + Action Rows), 채널/스레드 단위 세션 격리, 실시간 진행률 편집(`progress-updater.ts`), 멀티모달 첨부(`media-handler.ts`), 대화형 설정 마법사(`brain gateway setup` / `/setup 8`).
-* **크로스 플랫폼 IPC 서버 지원**:
+  - **멀티 플랫폼 프로바이더 & 패리티**: `TelegramBotProvider`, `SlackBotProvider` (Socket Mode + Block Kit), `DiscordBotProvider` (Gateway WS v10 + Action Rows) 전반에 채널/스레드 단위 세션 격리, 이벤트 중복 제거(dedup), 멀티모달 첨부(`media-handler.ts`), 디바운스 실시간 진행률 편집(`progress-updater.ts`), 3버튼 HITL 범위(`[Once / Session / Reject]`) + 콜백 RBAC 검증, Telegram `sendPhoto` (`/desktop snap`) 및 대화형 설정 마법사(`brain gateway setup` / `/setup 8`) 통합 제공.
+* **크로스 플랫폼 IPC 서버 지원 (`src/infra/defaults.ts` SSOT)**:
   - Windows: Named Pipe (`\\.\pipe\harness-gateway-sock`)
   - Linux/POSIX: Unix Domain Socket (`data/gateway/gateway.sock`)
 * **`src/gateway/gateStore.ts` (`GateStore`)**:
   - 배포 게이트 상태 SQLite(`gates.db`) 저장 및 변경 감사 로그 영구 보관.
-* **데몬 실행 및 관리**:
-  - `bin/brain-gateway.js` 바이너리 및 `scripts/brain-gateway.service` systemd 유닛 연동.
+* **데몬 실행 및 Windows Interactive Logon Task (`scripts/run_gateway.js`)**:
+  - Windows에서는 `brain gateway startup`으로 `wscript.exe` + VBScript 숨김 러너를 통해 창 없는 **Interactive Logon Task**(`BrainHarnessGatewayInteractive`, `Priority=4` 일반 우선순위)로 Session 1에 자동 기동되어 콜드 부팅 직후부터 원격 데스크톱 GUI 제어 및 네이티브 UTF-8 로깅을 안정적으로 수행.
+  - Linux/macOS는 `bin/brain-gateway.js` 바이너리 및 `scripts/brain-gateway.service` systemd 유닛 연동.
 
 ---
 
@@ -339,9 +346,9 @@ flowchart TD
 * **`src/cli/ui.ts`**:
   - ANSI 색상 기반 실시간 스피너, `<thinking>` 스트리밍 브로드캐스팅, 도구 실행 결과 포맷터.
 * **`src/commands/`**:
-  - 8대 도메인 명령어 핸들러 (`system`, `model`, `session`, `task`, `memory`, `skill`, `gateway`, `doctor`).
-* **`src/server/server.ts` & `src/server/web/`**:
-  - 다크 글래스모피즘 Web SPA 대시보드 및 REST API / SSE 스트리밍 게이트웨이 (`http://localhost:3199`).
+  - 도메인 커맨드 핸들러 (`system`, `model`, `session`, `approval`, `task`, `worktree`, `memory`, `skill`, `gateway`, `desktop`, `update`, `doctor`, `budget`, `mcp`, `recipe`).
+* **`src/server/server.ts` & `src/server/web/` (`src/infra/defaults.ts` SSOT)**:
+  - 다크 글래스모피즘 Web SPA 대시보드 및 REST API / SSE 스트리밍 게이트웨이 (`http://localhost:3199`), 401 single-flight 인증 프롬프트, 인증 토큰 기반 아바타 Blob 페치, `escapeHtml` XSS 방어 탑재.
 
 ---
 
@@ -441,7 +448,7 @@ flowchart TD
 Brain Harness를 멀티테넌트 B2B/B2C SaaS형 프로덕션 에이전트 백엔드 서버로 즉시 구동할 수 있도록 설계된 모듈형 엔터프라이즈 하위 시스템입니다:
 * **멀티 테넌시 및 인증/보안 거버넌스 (`src/server/agent-backend/tenant/`)**:
   - **`TenantStore`**: `data/backend/tenants.db` (SQLite WAL) 기반 테넌트 등록, API 키(`bk_live_...`) 안전 발급(SHA-256 단방향 암호화 해싱 저장), 분당 요청 수(RPM) 슬라이딩 윈도우 레이트 리미팅, 테넌트별 월간 토큰 쿼터 추적.
-  - **`AuthMiddleware`**: `Authorization: Bearer <token>`, `X-API-Key`, `X-Tenant-ID` 다중 인증 지원. 로컬 개발 환경(`BRAIN_REQUIRE_AUTH=false`)에서는 기본 시스템 테넌트로 자동 우회되어 기존 CLI/웹 대시보드와 100% 호환.
+  - **`AuthMiddleware`**: `Authorization: Bearer <token>`, `X-API-Key` 통합 인증(`BRAIN_SERVER_TOKEN` / 테넌트 API 키 `bk_live_*`) 및 REST `/v1/agent/*` · WS `/v1/agent/ws` 테넌트 소유권(IDOR) 격리 강제(임의 `X-Tenant-ID` 무인증 우회 차단). `BRAIN_REQUIRE_AUTH` 및 `BRAIN_SERVER_TOKEN`이 모두 미설정된 순수 로컬 개발 환경에서만 기본 시스템 테넌트로 매핑.
 * **내구성 비동기 작업 큐 및 워커 풀 (`src/server/agent-backend/queue/`)**:
   - **`JobStore`**: `data/backend/agent_jobs.db` (SQLite WAL) 기반 비동기 에이전트 작업(`AgentJob`) 상태 영속화 (`queued` $\rightarrow$ `running` $\rightarrow$ `awaiting_approval` $\rightarrow$ `completed` / `failed` / `cancelled`).
   - **`JobQueue`**: 이벤트 기반 인메모리 Pub/Sub 및 영속 스토어 통합 큐.
@@ -482,8 +489,10 @@ Brain은 로컬 소스 체크아웃(`git`), npm 전역 패키지(`npm-global`), 
   - 해상도·배율 독립적인 `0..1000` 정규화 좌표계, **Windows UI Automation(UIA)** 트리 추출, **Set-of-Mark(`[id]`)** 배지·격자 오버레이 렌더링, Win32 `SendInput` **UTF-16 Unicode(한글/이모지) 직접 타이핑** 및 부드러운 드래그·휠·단축키를 지원합니다.
 * **안전 가드레일 (`src/modules/desktop/computer-use-guard.ts`)**:
   - **1탭 긴급 정지(Kill-Switch)**, **Window Scope Lock (`allowApps`)**, 비밀번호 관리자/결제/UAC **민감 창 차단**, 위험 단축키(`Ctrl+Alt+Del`, `Alt+F4`, `Win+L`) 차단, **사용자 마우스 점프(Human Takeover) 자동 일시정지**를 단일 정책으로 강제합니다.
-* **모바일 웹 원격 조종석 & 터널 탐지 (`src/server/web/remote-desktop.js`, `src/commands/desktop.ts`)**:
-  - `/v1/desktop/*` REST API(Bearer 인증), LAN/Tailscale/Cloudflare Tunnel 주소 탐지(`remote-tunnel.ts`), `/desktop` (`/cu`, `/remote`) CLI 제어, 모바일 터치 리플·클릭/우클릭/더블클릭/드래그/스크롤·유니코드 입력·단축키 바·`🛑 STOP` 버튼을 제공합니다.
+* **세션 가시성 점검 & 검증된 앱 카탈로그 (`session-probe.ts`, `app-catalog.ts`)**:
+  - `DesktopSessionProbe`가 비대화형 Windows Session 0 실행 여부를 사전 탐지해 GUI 캡처/입력 실패 전에 즉시 복구 가이드를 제시하며, `AppCatalog` + `system.findAppsAsync` / `system.openAppAsync`가 시작 메뉴 `.lnk`, Registry App Paths, UWP 앱, `PATH` 기반 앱 탐색·실행 및 창 표시 검증을 수행.
+* **모바일 웹 원격 조종석 · Telegram `/desktop snap` & 터널 탐지 (`src/server/web/remote-desktop.js`, `src/commands/desktop.ts`)**:
+  - `/v1/desktop/*` REST API(Bearer 인증), LAN/Tailscale/Cloudflare Tunnel 주소 탐지(`remote-tunnel.ts`), `/desktop snap` 및 Telegram `sendPhoto` 이미지 직접 전송, `/desktop` (`/cu`, `/remote`) CLI 제어, 모바일 터치 리플·클릭/우클릭/더블클릭/드래그/스크롤·유니코드 입력·단축키 바·`🛑 STOP` 버튼을 제공합니다.
 
 ---
 
@@ -714,11 +723,15 @@ v2.3.0부터는 **단일/다중 도구 병렬 호출(Parallel Tool Calling)**과
 
 ## 7. 최근 고도화 요약 & 향후 로드맵 (Roadmap)
 
-### 7.1 v2.0.4 확장 아키텍처 (완료)
+### 7.1 v2.0.5 안정화 · 보안 · 원격 데스크톱 고도화 (완료)
+* **원격 데스크톱 & 창 없는 대화형 게이트웨이**: `DesktopSessionProbe` Session 0 탐지, `AppCatalog`(`findAppsAsync`/`openAppAsync`), `/desktop snap` + Telegram `sendPhoto` 첨부, Telegram/Slack/Discord 3버튼 HITL 범위(`Once`/`Session`/`Reject`) + RBAC·미디어/중복제거/진행률 패리티, `wscript.exe` 기반 창 없는 Interactive Logon Task(`Priority=4`, UTF-8 로그).
+* **전수 보안/동시성 감사 & 아키텍처 정리 (P0/P1/P2)**: `SSRF Guard`(`src/guards/ssrf-guard.ts`), API 키 유출 격리, `PathGuard` `AsyncLocalStorage` 및 심볼릭 조상/lexical `..` 방어, 산문 제외 `OutputInterceptor`, `/v1/agent/*`·WS 통합 인증 및 IDOR 방어, `src/infra/defaults.ts` SSOT, 웹 UI 401 single-flight·XSS 방어 및 **54개 헤르메틱 테스트 스위트** 달성.
+
+### 7.2 v2.0.4 확장 아키텍처 (완료)
 * **Dot + GrokBot + Orca 모듈 이식**: SQLite WAL `memory_atoms` + FTS5/Vector RRF 하이브리드 검색, `slotKey` 모순 갱신 체인, `MemoryPolicy`, `<temporal>`·`<behavior_gate>`·`<open_commitment>` 동적 주입, `ProactiveSensorHub` 컴패니언 안부 센서.
 * **협업 · 지식 흡수 · 캐릭터 카드**: 멀티 프로파일 라운드테이블 `/council` (Architect→Developer Worktree→Reviewer), `.brain/inbox` 지식 자동 흡수 `/ingest`, Character Card v2/v3 PNG 청크 파서 + 아바타 서빙, Web Cockpit 2-Column 셸 + 감정/친밀도 바 + Web Speech 음성 모드.
 
-### 7.2 향후 차세대 고도화 후보
+### 7.3 향후 차세대 고도화 후보
 * **실시간 토큰 스트리밍 멀티 턴 `/council` SSE 브로드캐스트**: 웹 대시보드 내 라운드테이블 토론 실시간 관전 뷰.
 * **로컬 경량 ONNX/Ollama 임베딩 자동 온보딩**: `brain doctor` 내 임베딩 모델 상태 점검 및 백필 CLI(`/memory reindex`).
 
@@ -731,7 +744,7 @@ Brain은 어떤 OS(Linux/macOS/Windows), 컨테이너(Docker), 또는 개인 서
 ### 8.1 핵심 배포 아키텍처 원칙 (Portability Principles)
 1. **패키지 루트와 사용자 홈 격리 (`PACKAGE_ROOT` vs `USER_HOME`)**:
    - 패키지 바이너리가 전역 npm 디렉터리(`/usr/local/lib/node_modules/brain`)나 읽기 전용 컨테이너 레이어에 설치되어도, 모든 가변 데이터(세션, 장기기억 SQLite DB, 태스크 큐, 환경설정, 로그)는 사용자 홈 디렉터리(`~/.brain` 또는 `%USERPROFILE%\.brain`)에 안전하게 저장됩니다.
-   - 단, 개발 저장소 자체에서 소스 코드를 실행할 때는 기존과 동일하게 `./data`를 우선 사용하여 기존 개발 환경 및 48개 헤르메틱 격리 테스트 스위트와의 100% 호환성을 보장합니다.
+   - 단, 개발 저장소 자체에서 소스 코드를 실행할 때는 기존과 동일하게 `./data`를 우선 사용하여 기존 개발 환경 및 54개 헤르메틱 격리 테스트 스위트와의 100% 호환성을 보장합니다.
 2. **최초 실행 시 자동 온보딩 부트스트랩 (`ensureBrainHomeInitialized`)**:
    - `brain` 명령어가 처음 실행될 때 `~/.brain/` 트리가 없으면 필요한 디렉터리(`config/`, `profiles/`, `skills/`, `data/`, `sessions/`, `tasks/`, `logs/`)를 자동 생성하고 기본 정책(`harness-policy.json`), 모델 프로필, `.env` 템플릿을 복사합니다.
 3. **듀얼 런타임 엔트리포인트 (`bin/brain.js` & `dist/`)**:
@@ -846,6 +859,6 @@ journalctl -u brain-gateway -f
 
 ---
 
-*문서 최종 갱신: 2026-11-22*  
-*규격 버전: Brain Agent v2.0.4 / Protocol v2.3.0 (Personal AGI, Character Studio, Dot/GrokBot/Orca & Smart HITL)*
+*문서 최종 갱신: 2026-11-24*  
+*규격 버전: Brain Agent v2.0.5 / Protocol v2.3.0 (Personal AGI, Remote Desktop Hardening, Security Audit & Smart HITL)*
 

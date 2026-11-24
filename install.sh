@@ -23,7 +23,7 @@ cat << 'EOF'
  |____/|_|  \__,_|/_|_| |_/_/   \_\__, |\___|_| |_|\__|
                                   |___/                
 EOF
-echo -e "🚀 Brain Agent Harness v2.0.4 Global Installer${COLOR_RESET}\n"
+echo -e "🚀 Brain Agent Harness v2.0.5 Global Installer${COLOR_RESET}\n"
 
 # 1. Check Node.js runtime
 echo -e "🔍 [1/4] Checking Node.js environment..."

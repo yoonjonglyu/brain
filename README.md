@@ -55,13 +55,13 @@
 | **Model-Aware Elastic Context Engine** | Pull-First skill/knowledge loading, dynamic soft-budget scaling from each model's `contextWindow`/`tpmLimit`, observation auto-decay, and user-input-preserving 4-stage compaction. |
 | **Multi-Vendor LLM Mesh & Resilient Routing** | Declarative routing (`config/models.json`) across Google GenAI (Gemma 4, Gemini), Anthropic, OpenRouter, OpenAI, NVIDIA NIM, and local offline **Ollama (auto-detected)** with automatic fallbacks, TPM pacing, and circuit breakers. |
 | **SQLite WAL Multi-Process Concurrency** | Dedicated high-concurrency storage engines (`tasks.db`, `profiles.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) for lock-free simultaneous multi-process operations. |
-| **Smart HITL, Hardline Blocklist & RBAC** | 4-tier risk classification, `Manual` / `Auto` / `Turbo (/yolo)` policy modes, 4-choice approval scopes (`Once` / `Session` / `Always` / `Reject`), unbypassable **Hardline Blocklist**, sender **RBAC**, **Audit Trail**, and **CostLedger** USD caps. |
-| **24/7 Multi-Gateway Daemon** | Always-on presence on **Telegram, Slack (Socket Mode), and Discord (Gateway WS v10)** with isolated per-channel/thread sessions, debounced live progress streaming, multimodal attachments, and interactive `brain gateway setup`. |
+| **Smart HITL, Hardline Blocklist & Security** | 4-tier risk classification, `Manual` / `Auto` / `Turbo (/yolo)` policy modes, 4-choice Web/CLI & 3-button Messenger HITL scopes (`Once` / `Session` / `Reject`), unbypassable **Hardline Blocklist**, **SSRF Guard**, sender **RBAC**, **Audit Trail**, and **CostLedger** USD caps. |
+| **24/7 Multi-Gateway Daemon** | Always-on presence on **Telegram, Slack (Socket Mode), and Discord (Gateway WS v10)** with isolated per-channel/thread sessions, debounced live progress streaming, multimodal attachments, event deduplication, `brain gateway setup`, and windowless Windows Interactive Logon Task (`brain gateway startup`). |
 | **Native MCP Client & Inbound Webhooks** | Zero-dependency **MCP Client** (`stdio` / `HTTP`) bridging external tools into `kernelToolRegistry`, HMAC-SHA256 **Inbound Webhooks** (`POST /v1/hooks/:id`), and one-click `/recipe` automation templates. |
-| **Modular AI Agent Backend Subsystem** | Multi-tenant auth (`bk_live_...`), token quotas, sliding-window rate limiting, SQLite WAL async job queue (`agent_jobs.db`), real-time SSE event streams, native RFC 6455 WebSocket gateway (`/v1/agent/ws`), and Langfuse/OTel telemetry. |
+| **Modular AI Agent Backend Subsystem** | Multi-tenant auth (`BRAIN_SERVER_TOKEN` / `bk_live_...`) with strict tenant IDOR isolation, token quotas, sliding-window rate limiting, SQLite WAL async job queue (`agent_jobs.db`), real-time SSE event streams, native RFC 6455 WebSocket gateway (`/v1/agent/ws`), and Langfuse/OTel telemetry. |
 | **24/7 Autonomous Secretary & CronScheduler** | Background worker with persistent SQLite priority queue (`tasks.db`), automatic scheduled cron jobs, and Markdown briefing generation. |
 | **Modern Web Dashboard** | Dark-glassmorphic Single Page Application (`http://localhost:3199`) with real-time SSE streaming, model switching, and HITL interactive modals. |
-| **App-Agnostic Remote Desktop & Computer Use** | Mobile-first Web Cockpit (`🖥️ Remote`) + Multimodal VLM vision loop for controlling any desktop GUI app (`Antigravity`, `VS Code`, `Photoshop`, etc.) via DPI-independent `0..1000` coordinates, Set-of-Mark UIA inspection, Korean/Unicode typing, Window Scope Lock, Tailscale/LAN endpoint discovery, and 1-tap `STOP` Kill-Switch. |
+| **App-Agnostic Remote Desktop & Computer Use** | Mobile-first Web Cockpit (`🖥️ Remote`) + Telegram `/desktop snap` + Multimodal VLM vision loop for controlling any desktop GUI app (`Antigravity`, `VS Code`, `Photoshop`, etc.) via `DesktopSessionProbe` Session 0 detection, `AppCatalog` verified launch (`findAppsAsync`/`openAppAsync`), DPI-independent `0..1000` coordinates, Set-of-Mark UIA inspection, Korean/Unicode typing, Window Scope Lock, Tailscale/LAN discovery, and 1-tap `STOP` Kill-Switch. |
 | **Multi-Language (i18n) Engine** | Built-in bilingual support (English and Korean) with automatic locale detection from `process.env.LANG` / `BRAIN_LOCALE`, localized CLI/Dashboard, and prompt language directives. |
 
 ---
@@ -220,9 +220,10 @@ brain doctor
 # 5. Start Web Server on http://localhost:3199
 brain serve 3199
 
-# 6. Interactive Gateway Setup Wizard (Telegram / Slack / Discord) & Daemon
+# 6. Interactive Gateway Setup Wizard (Telegram / Slack / Discord), Daemon & Windows Interactive Logon Task
 brain gateway setup
 brain gateway start
+brain gateway startup
 ```
 
 #### Docker & Docker Compose
@@ -260,7 +261,7 @@ brain/
 │   └── sessions/           # State sessions & sliding window turn history
 ├── docs/                   # Detailed Technical Subsystem Specifications
 ├── scripts/                # Verification runners, installers & systemd units
-│   ├── run_all_tests.ts    # 48 hermetic test suites orchestrator
+│   ├── run_all_tests.ts    # 54 hermetic test suites orchestrator
 │   └── brain-gateway.service # Linux systemd background service unit
 ├── skills/                 # Pull-First standard SKILL.md packages (14 skills)
 ├── src/                    # Pure TypeScript Source Tree (Zero non-code artifacts)
@@ -301,7 +302,7 @@ brain/
 | | `/rewind` | `[list \| diff \| <turn\|id>]` | Inspect checkpoint diff or roll back workspace & session (aliases: `/undo`, `/rollback`) |
 | | `/doctor` | — | Run system, SQLite, version & API provider diagnostics |
 | | `/update` | `[check \| apply \| sync]` | Check updates, self-update (`git`/`npm`) & safely merge `~/.brain` |
-| | `/desktop` | `[status \| windows \| focus \| allow \| stop \| resume]` | Remote Desktop Cockpit, Window Scope Lock, & Computer Use Kill-Switch (`/cu`, `/remote`) |
+| | `/desktop` | `[status \| snap \| windows \| focus \| allow \| stop \| resume]` | Remote Desktop Cockpit, Telegram Snapshot, Window Scope Lock & Kill-Switch (`/cu`, `/remote`) |
 | | `/clear` | — | Clear active session history and reset working memory |
 | | `/exit` | — | Gracefully terminate session and persist state |
 | **Workspace & Session** | `/cd` | `<path>` | Change active working directory dynamically |
@@ -357,7 +358,7 @@ Brain includes a built-in dark-glassmorphic Web Dashboard served at `http://loca
   - `GET/POST/DELETE /v1/memory*`: LTM, Chronicle, Profile Memory, Structured `MemoryAtoms`, Snapshots, `memoryPolicy`, Knowledge `/v1/memory/ingest`, `/v1/memory/inbox/scan`, and `/v1/memory/impulses/probe`.
   - `GET/POST/DELETE /v1/worktrees*` & `POST /v1/council/run`: Isolated Git Worktree diff/merge/cleanup and multi-profile collaboration.
   - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL grants & approval mode management.
-  - `GET /v1/skills`: Inspect the 10-tool skillbook catalog and parameter schemas.
+  - `GET /v1/skills`: Inspect the 11-tool skillbook catalog and parameter schemas.
   - `POST /v1/sessions/:id/chat`: Execute turn or slash command programmatically.
   - `POST /v1/sessions/:id/chat/stream`: Stream live turn execution via Server-Sent Events (SSE).
   - `POST /v1/sessions/:id/switch`: Dynamically switch session profile.
@@ -424,7 +425,7 @@ The i18n engine dynamically injects language directives into prompt assemblies t
 
 ## 🧪 Testing & Quality Assurance
 
-Brain maintains a 100% test pass rate across all **48 hermetic test suites** (including real-config architectural invariants in `tests/core/invariants.test.ts`) with strict sandbox isolation:
+Brain maintains a 100% test pass rate across all **54 hermetic test suites** (including P0 security regression tests in `tests/security/p0-security-audit.test.ts` and real-config architectural invariants in `tests/core/invariants.test.ts`) with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)
@@ -436,7 +437,7 @@ pnpm run build
 # 3. Environment & provider diagnostics
 pnpm run doctor
 
-# 4. All 48 hermetic integration suites (100% sandbox isolation)
+# 4. All 54 hermetic integration suites (100% sandbox isolation)
 pnpm run test:all
 ```
 

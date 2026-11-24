@@ -43,23 +43,29 @@ Inspects the raw LLM output stream and finished turns before passing control bac
 - **XML Schema Conformance**: Verifies required root tags and validates tool calls with Zod (`agent-schema.ts`).
 - **Parallel Tool Validation**: Validates concurrent `<tool_call>` elements and prevents illegal tag combinations.
 - **Secret & Credential Masking**: Blocks unauthorized API keys, private tokens, or credentials from leaking into outputs.
+- **Prose-Scoped Security Checks**: Distinguishes natural-language `<final_response>`/`<thinking>` prose from executable `<tool_call>` payloads to avoid false positives while strictly blocking dangerous commands in tool invocations.
 - **Path Traversal Breach Detection**: Scans arguments inside tool invocations for directory traversal patterns (`../`, `..\`, root paths).
-- **Profile Output Constraints**: Validates output formats against profile-specific restrictions defined in `harness-policy.json`.
+- **Profile Output & Allowlist Constraints**: Validates output formats, enforces empty `skills: []` tool restrictions, `bin:git`/`bin:node` allowlists, and profile-specific restrictions defined in `harness-policy.json`.
 
 ### 2. `PathGuard` (`src/guards/path-guard.ts`)
 Enforces strict workspace isolation and directory containment:
-- Windows-Safe path normalization and null-byte injection detection.
-- Dynamic CWD binding (`session.context.cwd` / `-C` workspace) with boundary containment.
+- Windows-Safe path normalization, null-byte injection detection, and lexical `..` escape / symlink-ancestor traversal blocking (`sysBase` boundary protection).
+- Dynamic CWD binding (`session.context.cwd` / `-C` workspace) with `AsyncLocalStorage` concurrent request CWD isolation.
 - Blocks access to sensitive operating system paths, home directory escape attempts, and forbidden extensions.
 - Provides `isPathSafe(targetPath, baseDir)` and `assertPathSafe(targetPath, baseDir)` utilities.
 
-### 3. `HitlBroker` & Sender RBAC (`src/guards/rbac.ts`, `src/infra/audit-logger.ts`)
-Human-In-The-Loop approval coordinator and role-based access control for shared team channels:
-- Freezes execution session when high-risk Tier 4 commands (e.g., file deletion, process kill, git push) are detected and broadcasts approval buttons via CLI, Web SPA, Telegram, Slack, or Discord.
-- **`rbac.ts`**: Enforces sender-level `admin | operator | viewer` permissions (`GATEWAY_ADMIN_USERS`, `GATEWAY_OPERATOR_USERS`, `GATEWAY_VIEWER_USERS`, `GATEWAY_DEFAULT_ROLE`). Defaults to `admin` when unconfigured for single-user compatibility.
+### 3. `SSRF Guard` (`src/guards/ssrf-guard.ts`)
+Protects outbound `web` fetches and remote requests against Server-Side Request Forgery:
+- Provides `assertSafePublicUrl` and `safeFetch` blocking private, loopback, link-local, CGNAT, and IPv6-mapped addresses across DNS resolution and HTTP redirect hops.
+
+### 4. `HitlBroker`, `ApprovalGrantManager` & Sender RBAC (`src/guards/hitl.ts`, `src/guards/approval-grants.ts`, `src/guards/rbac.ts`, `src/infra/audit-logger.ts`)
+Human-In-The-Loop approval coordinator, Hardline Blocklist SSOT, and role-based access control for shared team channels:
+- Freezes execution session when high-risk Tier 4 commands (e.g., file deletion, process kill, git push) are detected and broadcasts 3-button HITL scopes (`Once` / `Session` / `Reject` via messengers) and 4-choice Web/CLI scopes via CLI, Web SPA, Telegram, Slack, or Discord.
+- **`approval-grants.ts`**: Enforces the unbypassable **Hardline Blocklist** across `response-dispatcher`, `shell` tool, and `script-runner` even in `turbo` mode or unattended cron.
+- **`rbac.ts`**: Enforces sender-level `admin | operator | viewer` permissions on incoming commands and HITL callbacks (`GATEWAY_ADMIN_USERS`, `GATEWAY_OPERATOR_USERS`, `GATEWAY_VIEWER_USERS`, `GATEWAY_DEFAULT_ROLE`). Defaults to `admin` when unconfigured for single-user compatibility.
 - **`audit-logger.ts`**: Persists immutable gateway/RBAC/HITL/webhook decisions in SQLite WAL `audit.db` (inspectable via `/logs audit`).
 
-### 4. Zod Schemas (`src/guards/agent-schema.ts`, `src/guards/xml-schema.ts`)
+### 5. Zod Schemas (`src/guards/agent-schema.ts`, `src/guards/xml-schema.ts`)
 Deterministic schema validation:
 - Validates parsed tool calls, function parameters, and XML response objects.
 - Automatically generates self-correction hints on validation failure to enable LLM auto-retry.

@@ -13,8 +13,8 @@ Brain State Subsystem은 다단계 자율 ReAct 루프 및 대화형 멀티 턴 
 
 ### 1.1 핵심 설계 원칙
 1. **Separation of Volatility (휘발도 분리)**: 단일 턴 내부의 일시적 추론 과정(Transient), 세션 수명주기 동안 유지되는 작업 메모리(Session), 영구 보존되는 메타데이터(Persistent)를 물리적으로 격리합니다.
-2. **Atomic Persistence (원자적 저장)**: 비정상 종료, 충돌, 전원 차단 시에도 세션 JSON 파일이 손상(Corruption)되지 않도록 임시 파일 기록 후 `atomic rename` 기법을 적용합니다.
-3. **Storage Engine Independence**: 로컬 파일시스템(`FileStateAdapter`)을 기본으로 제공하되, 향후 Redis, SQLite, PostgreSQL로 즉시 교체 가능한 드라이버 아키텍처를 채택합니다.
+2. **Atomic Persistence (원자적 저장)**: 비정상 종료, 충돌, 전원 차단 시에도 상태가 손상(Corruption)되지 않도록 **SQLite WAL(`data/sessions.db`, `data/profiles.db`, `data/chronicle.db`)**을 기본 영속 스토리지로 사용하며, JSON 설정/백업 파일에는 임시 파일 기록 후 `atomic rename` 기법을 적용합니다.
+3. **Storage Engine Independence & Migration**: SQLite WAL(`SQLiteStateAdapter`)을 기본 백엔드로 구동하면서 레거시 JSON 세션(`data/sessions/*.json`) 자동 마이그레이션을 지원하며, Redis/외부 스토어로 확장 가능한 드라이버 어댑터 인터페이스를 유지합니다.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -76,7 +76,7 @@ Brain State Subsystem은 다단계 자율 ReAct 루프 및 대화형 멀티 턴 
 │  • 검색: 쿼리 연관도 점수 기반 동적 랭킹 주입 (buildXmlContext(query))                │
 │  • 거버넌스: 중복 자동 제거, /forget 슬래시 명령 및 프로그래밍 방식 삭제 API           │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ [Profile Episodic & Work Context Memory] (data/profiles/{profileId}.json)              │
+│ [Profile Episodic & Work Context Memory] (data/profiles.db - SQLite WAL + FTS5)          │
 │  • 대상: 엔지니어링 프로필(developer, architect 등) 및 캐릭터 페르소나(bori, elena 등)│
 │  • 관리 항목: currentFocus, blockers, episodes (최근 작업/대화), relational (호감도,   │
 │               기억한 사용자 특성, 공유된 약속)                                         │
@@ -84,7 +84,7 @@ Brain State Subsystem은 다단계 자율 ReAct 루프 및 대화형 멀티 턴 
 │  • On-Demand Pull: 상세 내역은 에이전트 도구 `memory.recallAsync`를 통해 필요 시 호출 │
 │  • 자동 압축: 에피소드가 20개 초과 시 오래된 내역을 1줄 요약으로 롤업하여 15개로 압축  │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ [Agent Chronicle (여정 & 마일스톤 연대기)] (data/agent/chronicle.json)                 │
+│ [Agent Chronicle (여정 & 마일스톤 연대기)] (data/chronicle.db - SQLite WAL)            │
 │  • 본질: 프로파일(역할/가면)과 완전히 분리된 에이전트 본체(Agent Identity)의 단일 연대기 │
 │  • 대상: 인위적 내면 독백/철학 대신, 실제 수행된 사건(`event`)과 결과(`outcome`)의 실증 기록│
 │  • 핵심 항목: 사건 내용, 작업 결과/산출물, 당시 역할(roleUsed), 중요도(significance)     │

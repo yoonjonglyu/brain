@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.5] - 2026-11-24 (Remote Desktop Hardening, Windowless Interactive Gateway, Security & Runtime Audit)
+
+### Added
+- **Remote Desktop Session Probe, AppCatalog & Telegram Media (`src/modules/desktop/session-probe.ts`, `app-catalog.ts`, `src/gateway/providers/telegram.ts`, `src/commands/desktop.ts`)**:
+  - Added `DesktopSessionProbe` to detect non-interactive Windows Session 0 execution and surface actionable recovery guidance before GUI capture/input fails.
+  - Added `AppCatalog` + verified `system.findAppsAsync` / `system.openAppAsync` across Start Menu `.lnk`, Registry App Paths, UWP apps, and `PATH`.
+  - Added `/desktop snap` and native Telegram `sendPhoto` multipart image delivery for direct remote desktop screenshot inspection in chat.
+  - Added 3-button HITL approval scopes (`Once` / `Session` / `Reject`) with RBAC checks across Telegram, Slack, and Discord.
+  - Added windowless Windows Interactive Logon Task launcher (`brain gateway startup` / `scripts/run_gateway.js`) using `wscript.exe` + VBScript hidden runner, Task Scheduler `Priority=4` (normal priority) cold-boot scheduling, and native UTF-8 logging.
+- **SSRF Guard & Centralized Runtime Defaults (`src/guards/ssrf-guard.ts`, `src/infra/defaults.ts`)**:
+  - Added zero-dependency `assertSafePublicUrl` / `safeFetch` blocking private, loopback, link-local, CGNAT, and IPv6-mapped addresses across DNS resolution and redirect hops.
+  - Centralized runtime defaults (`DEFAULT_SERVER_PORT = 3199`, Ollama endpoints, IPC pipe path, timeout constants) into `src/infra/defaults.ts`.
+- **P0 Security Audit Regression Suite (`tests/security/p0-security-audit.test.ts`)**:
+  - Added dedicated regression tests covering SSRF, `PathGuard` traversal/symlink escapes, `OutputInterceptor` scoping, `FlagParser` `promptMode`, RBAC/HITL, and tenant IDOR protection (total: **54 hermetic test suites**).
+
+### Changed & Fixed
+- **Security & Integrity Hardening (P0)**:
+  - Isolated API keys from leaking to foreign/Ollama endpoints (`src/models/index.ts`, `src/models/providers/openai.ts`, `src/core/memory/vector-index.ts`) and moved Gemini embedding API keys to `x-goog-api-key` headers.
+  - Hardened `PathGuard` against absolute `..` lexical escapes, symlink-ancestor traversal, `sysBase` boundary bypass, and concurrent request CWD races via `AsyncLocalStorage`.
+  - Scoped `OutputInterceptor` command checks outside prose (`<final_response>`/`<thinking>`) to eliminate false positives while enforcing tool-call safety, respected empty `skills: []` profiles, enforced `bin:git`/`bin:node` allowlists, and required RBAC checks on HITL callbacks.
+  - Unified `/v1/agent/*` and WebSocket `/v1/agent/ws` authentication (`BRAIN_SERVER_TOKEN` / `bk_live_*`) with strict tenant ownership/IDOR isolation and fail-closed webhook secret verification.
+  - Fixed Web UI & `JobWorkerPool` HITL resume payloads, `FlagParser` `promptMode`, literal `$` replacement bug in `editor.replaceInFileAsync`, Docker/Cloud/macOS `osascript` command injection vectors, and bounded PNG `zTXt`/`iTXt` zlib decompression to 2MB.
+- **Reliability, Concurrency & Gateway Parity Fixes (P1)**:
+  - Fixed Windows Task Scheduler cold-boot `Priority=7` starvation by setting `Priority=4`, added Slack/Discord media download, event deduplication, and debounced live progress parity.
+  - Fixed logger cycle safety with `AsyncLocalStorage`, eliminated concurrent `Harness` parser cache collisions, normalized tool args before HITL evaluation, hardened XML parser `<thinking>`/JSON-block handling, fixed `make-plan`/`review` template injection, made verifier fallback report honest `UNVERIFIED`, and fixed `git`/`mcp`/`proactive-sensor`/`clarify`/`config` edge cases.
+- **Web UI & Documentation Cleanup (P2)**:
+  - Added Web UI 401 single-flight auth prompt, authenticated avatar blob fetching, and `escapeHtml` XSS cleanup across `src/server/web/`.
+  - Synchronized `BRAIN.md`, `README.md`, `README.ko.md`, and `docs/*.md` to `v2.0.5` (54 test suites, 11 atomic tools, current security/gateway specs).
+
+---
+
 ## [2.0.4] - 2026-11-20 (Personal AGI Rebranding, Character & Profile Studio & Telegram Live Progress)
 
 ### Added

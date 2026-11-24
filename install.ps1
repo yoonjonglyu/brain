@@ -14,7 +14,7 @@ Write-Host " |  _ \| '__/ _` || | '_ \  / _ \ / _` |/ _ \ '_ \| __|" -Foreground
 Write-Host " | |_) | | | (_| || | | | |/ ___ \ (_| |  __/ | | | |_ " -ForegroundColor Cyan
 Write-Host " |____/|_|  \__,_|/_|_| |_/_/   \_\__, |\___|_| |_|\__|" -ForegroundColor Cyan
 Write-Host "                                  |___/                " -ForegroundColor Cyan
-Write-Host "🚀 Brain Agent Harness v2.0.4 Windows Installer`n" -ForegroundColor Green
+Write-Host "🚀 Brain Agent Harness v2.0.5 Windows Installer`n" -ForegroundColor Green
 
 # 1. Check Node.js
 Write-Host "🔍 [1/4] Checking Node.js environment..."

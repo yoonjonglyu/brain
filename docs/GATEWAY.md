@@ -97,11 +97,11 @@ Brain Gateway는 시스템의 **외부 접점(Ingress Perimeter)**을 총괄하�
 
 ## 4. 메신저 연동 및 승인 워크플로우 (Telegram · Slack · Discord Gateway)
 
-터미널이나 웹 화면을 보고 있지 않더라도, 모바일/데스크톱 메신저로 대화·파일 첨부·진행률 확인 및 고위험 작업 승인을 처리할 수 있는 멀티 게이트웨이 파이프라인입니다:
-- **대화형 설정 마법사**: `brain gateway setup` (또는 `/setup 8`)으로 Telegram / Slack / Discord 토큰 설정, 라이브 봇 검증, 초기화를 수행합니다.
+터미널이나 웹 화면을 보고 있지 않더라도, 모바일/데스크톱 메신저로 대화·파일 첨부·원격 화면 스냅샷·진행률 확인 및 고위험 작업 승인을 처리할 수 있는 멀티 게이트웨이 파이프라인입니다:
+- **대화형 설정 마법사 & 창 없는 Windows 대화형 태스크**: `brain gateway setup` (또는 `/setup 8`)으로 Telegram / Slack / Discord 토큰 설정 및 라이브 봇 검증을 수행하며, Windows에서는 `brain gateway startup`으로 `wscript.exe` 기반 창 없는 Interactive Logon Task(`Priority=4`, Session 1 GUI 접근 가능)를 등록해 콜드 부팅 시에도 상시 구동됩니다.
 - **세션 격리**: 기본 채널 단위(`telegram-<chatId>`, `slack-<channelId>`, `discord-<channelId>`) 및 `GATEWAY_SESSION_SCOPE=thread` 기반 스레드 단위 격리를 지원합니다.
-- **멀티모달 첨부 & 실시간 진행률**: `media-handler.ts`(최대 15MB 첨부 다운로드) 및 `progress-updater.ts`(디바운스 기반 단일 메시지 편집)를 제공합니다.
-- **발신자 RBAC & 감사 로그**: `src/guards/rbac.ts`(`admin`/`operator`/`viewer`)와 `audit.db` 불변 감사 로그(`/logs audit`)를 지원합니다.
+- **멀티모달 첨부 · `/desktop snap` · 실시간 진행률**: `media-handler.ts`(Telegram/Slack/Discord 최대 15MB 첨부 다운로드), 플랫폼별 이벤트 중복 제거(dedup), Telegram `sendPhoto` 기반 `/desktop snap` 스크린샷 전송, 디바운스 기반 실시간 진행률 편집(`progress-updater.ts`)을 제공합니다.
+- **3버튼 HITL 범위 · 발신자 RBAC · 감사 로그**: Telegram/Slack/Discord에서 `[1회 승인 (Once) / 세션 허용 (Session) / 거절 (Reject)]` 3버튼 HITL 승인 범위와 콜백 단계의 `src/guards/rbac.ts`(`admin`/`operator`/`viewer`) 검증, `audit.db` 불변 감사 로그(`/logs audit`)를 지원합니다.
 
 ```
  [Harness: Tier 4 Tool Call Detected]
