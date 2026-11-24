@@ -132,9 +132,10 @@ export function createBuiltInToolModules(): ToolModule[] {
     manifest: systemManifest,
     execute: systemExecute,
     argAliases: {
+      query: ['filter', 'q', 'keyword', 'app', 'name'],
       filter: ['query', 'q', 'keyword'],
       windowQuery: ['window', 'app', 'query'],
-      target: ['window', 'app', 'title', 'url', 'file'],
+      target: ['window', 'app', 'title', 'url', 'file', 'name'],
       markId: ['elementId', 'id', 'index'],
     },
   },

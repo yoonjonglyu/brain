@@ -5,12 +5,12 @@ import os from 'os';
 import fs from 'fs';
 import path from 'path';
 import net from 'net';
-import { execSync, execFileSync, spawn } from 'child_process';
+import { execSync, execFileSync, execFile, spawn } from 'child_process';
 import logger from '../../infra/log/index.js';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import pathGuard from '../../guards/path-guard.js';
 import dataManager from '../../infra/data-manager.js';
-import { desktopDriver, computerUseGuard } from '../../modules/desktop/index.js';
+import { desktopDriver, computerUseGuard, appCatalog } from '../../modules/desktop/index.js';
 
 const WORKSPACE_ROOT = PATHS.root;
 
@@ -186,6 +186,8 @@ export async function captureScreenAsync(targetPath?: string): Promise<any> {
       return {
         success: false,
         filePath: dest,
+        ...(cap.code ? { code: cap.code } : {}),
+        ...(cap.remediation ? { remediation: cap.remediation } : {}),
         error: cap.error || 'Screen capture blocked by policy.',
       };
     }
@@ -460,8 +462,114 @@ export async function setClipboardAsync(text: string): Promise<any> {
   return { success: true, length: content.length };
 }
 
+async function launchTargetVerified(resolvedTarget: string): Promise<{
+  launched: boolean;
+  pid?: number | null;
+  processName?: string;
+  delegated?: boolean;
+  error?: string;
+}> {
+  if (process.platform === 'win32') {
+    const escaped = resolvedTarget.replace(/'/g, "''");
+    const psScript = `
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+try {
+  $p = Start-Process -FilePath '${escaped}' -PassThru -ErrorAction Stop
+  if ($p) {
+    @{ launched = $true; pid = $p.Id; processName = $p.ProcessName } | ConvertTo-Json -Compress
+  } else {
+    @{ launched = $true; pid = $null; delegated = $true } | ConvertTo-Json -Compress
+  }
+} catch {
+  @{ launched = $false; error = $_.Exception.Message } | ConvertTo-Json -Compress
+}
+`;
+    const b64 = Buffer.from(psScript, 'utf16le').toString('base64');
+    return new Promise((resolve) => {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-EncodedCommand', b64],
+        { timeout: 10_000, windowsHide: true },
+        (err, stdout) => {
+          const raw = String(stdout || '').trim();
+          if (raw) {
+            try {
+              const parsed = JSON.parse(raw);
+              resolve(parsed);
+              return;
+            } catch {}
+          }
+          resolve({ launched: !err, error: err?.message });
+        }
+      );
+    });
+  }
+
+  if (process.platform === 'darwin') {
+    return new Promise((resolve) => {
+      execFile('open', [resolvedTarget], { timeout: 8000 }, (err) => {
+        if (err) resolve({ launched: false, error: err.message });
+        else resolve({ launched: true, delegated: true });
+      });
+    });
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const child = spawn('xdg-open', [resolvedTarget], { detached: true, stdio: 'ignore' });
+    child.once('error', (err) => {
+      if (!settled) {
+        settled = true;
+        resolve({ launched: false, error: err.message });
+      }
+    });
+    child.unref();
+    setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve({ launched: true, pid: child.pid || null, delegated: true });
+      }
+    }, 150);
+  });
+}
+
 /**
- * 14. Open App / URL
+ * 14. Search installed applications dynamically from OS catalogs (tier 1, read-only)
+ */
+export async function findAppsAsync(
+  query: string = '',
+  limit: number = 20,
+  refresh: boolean = false
+): Promise<any> {
+  const cleanQuery = String(query || '').trim();
+  const maxItems = Math.max(1, Math.min(50, Number(limit) || 20));
+  const [matches, sessionHealth] = await Promise.all([
+    appCatalog.search(cleanQuery, { limit: maxItems, refresh: Boolean(refresh) }),
+    desktopDriver.getSessionHealth().catch(() => null),
+  ]);
+
+  return {
+    success: true,
+    query: cleanQuery,
+    count: matches.length,
+    apps: matches.map((m) => ({
+      name: m.entry.name,
+      executablePath: m.entry.executablePath,
+      source: m.entry.source,
+      score: m.score,
+    })),
+    ...(sessionHealth && !sessionHealth.interactive
+      ? {
+          sessionWarning: sessionHealth.reason,
+          remediation: sessionHealth.remediation,
+        }
+      : {}),
+  };
+}
+
+/**
+ * 14b. Open App / File / URL with OS-catalog resolution and verified launch
  */
 export async function openAppAsync(target: string): Promise<any> {
   const item = String(target || '').trim();
@@ -472,22 +580,80 @@ export async function openAppAsync(target: string): Promise<any> {
     throw new Error(`Security Violation: Unsafe target string in openAppAsync: [${item}] contains shell metacharacters.`);
   }
 
-  // Check if URL
   const isHttpUrl = /^https?:\/\//i.test(item);
   if (!isHttpUrl) {
-    // For local paths, verify access to system directories and sensitive files via PathGuard
+    // Verify raw user/model target against protected OS directories & sensitive secret files
     pathGuard.assertPathSafe(item);
   }
 
-  if (process.platform === 'win32') {
-    spawn('cmd.exe', ['/c', 'start', '""', item], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-  } else if (process.platform === 'darwin') {
-    spawn('open', [item], { detached: true, stdio: 'ignore' }).unref();
-  } else {
-    spawn('xdg-open', [item], { detached: true, stdio: 'ignore' }).unref();
+  const sessionHealth = await desktopDriver.getSessionHealth();
+  if (!isHttpUrl && !sessionHealth.interactive) {
+    return {
+      success: false,
+      blocked: true,
+      code: 'SESSION_NOT_INTERACTIVE',
+      target: item,
+      error: sessionHealth.reason || 'Desktop GUI session is not interactive.',
+      remediation: sessionHealth.remediation,
+    };
   }
 
-  return { success: true, target: item, message: `Dispatched open request for ${item}` };
+  let resolvedPath = item;
+  let resolvedName: string | undefined;
+  let resolutionSource = isHttpUrl ? 'url' : 'direct_path';
+
+  if (!isHttpUrl) {
+    const absCandidate = path.isAbsolute(item) ? path.normalize(item) : path.resolve(WORKSPACE_ROOT, item);
+    if (fs.existsSync(absCandidate)) {
+      resolvedPath = absCandidate;
+    } else {
+      const resolution = await appCatalog.resolve(item);
+      if (!resolution.best) {
+        return {
+          success: false,
+          target: item,
+          error: `Application or file not found: "${item}".`,
+          candidates: resolution.candidates.map((c) => ({
+            name: c.entry.name,
+            executablePath: c.entry.executablePath,
+            score: c.score,
+          })),
+          hint: 'Use system.findAppsAsync to search installed applications cleanly.',
+        };
+      }
+      resolvedPath = resolution.best.entry.executablePath;
+      resolvedName = resolution.best.entry.name;
+      resolutionSource = resolution.best.entry.source;
+      const protCheck = pathGuard.isProtectedFile(resolvedPath);
+      if (protCheck.isProtected) {
+        throw new Error(`Security Violation: ${protCheck.reason}`);
+      }
+    }
+  }
+
+  const launchRes = await launchTargetVerified(resolvedPath);
+  if (!launchRes.launched) {
+    return {
+      success: false,
+      target: item,
+      resolvedPath,
+      ...(resolvedName ? { resolvedName } : {}),
+      resolutionSource,
+      error: launchRes.error || `Failed to launch "${resolvedPath}".`,
+    };
+  }
+
+  return {
+    success: true,
+    target: item,
+    resolvedPath,
+    ...(resolvedName ? { resolvedName } : {}),
+    resolutionSource,
+    pid: launchRes.pid ?? null,
+    ...(launchRes.processName ? { processName: launchRes.processName } : {}),
+    verified: Boolean(launchRes.pid || launchRes.delegated || isHttpUrl),
+    message: `Launched ${resolvedName || resolvedPath}${launchRes.pid ? ` (PID: ${launchRes.pid})` : ''}`,
+  };
 }
 
 /**
@@ -560,7 +726,12 @@ export async function inspectDesktopAsync(
   });
 
   if (!cap.success) {
-    return { success: false, error: cap.error || 'Failed to inspect desktop' };
+    return {
+      success: false,
+      ...(cap.code ? { code: cap.code } : {}),
+      ...(cap.remediation ? { remediation: cap.remediation } : {}),
+      error: cap.error || 'Failed to inspect desktop',
+    };
   }
 
   const uiSummary = (cap.uiElements || []).slice(0, 60).map((el) => ({
@@ -599,6 +770,18 @@ export async function inspectDesktopAsync(
  * 19. Enumerate all visible desktop windows across applications
  */
 export async function listWindowsAsync(filter: string = ''): Promise<any> {
+  const health = await desktopDriver.getSessionHealth();
+  if (!health.interactive) {
+    return {
+      success: false,
+      blocked: true,
+      code: 'SESSION_NOT_INTERACTIVE',
+      error: health.reason || 'Desktop GUI session is not interactive.',
+      remediation: health.remediation,
+      count: 0,
+      windows: [],
+    };
+  }
   const windows = await desktopDriver.listWindows(filter || '');
   return {
     success: true,
@@ -671,6 +854,7 @@ const systemSkill = {
   killProcessAsync,
   getClipboardAsync,
   setClipboardAsync,
+  findAppsAsync,
   openAppAsync,
   getStorageUsageAsync,
   queryLogsAsync,

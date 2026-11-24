@@ -418,7 +418,15 @@ export class BrainEngine {
       const outputStr = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
       const summaryStr = this._truncateForHistory(outputStr);
 
-      const isExplicitFail = result && typeof result === 'object' && result.success === false;
+      const isShellStringFail =
+        toolCall.skill === 'shell' &&
+        toolCall.skillName === 'executeCommandAsync' &&
+        typeof result === 'string' &&
+        /^(?:Execution Error:|Error \(Exit Code [1-9]\d*\):)/.test(result.trim());
+      const isExplicitFail = (result && typeof result === 'object' && result.success === false) || isShellStringFail;
+      const resolvedError = isExplicitFail
+        ? (typeof result === 'object' ? result.error : undefined) || summaryStr
+        : undefined;
       const initialToolResult = {
         request_id: requestId,
         skill: toolCall.skill,
@@ -426,9 +434,9 @@ export class BrainEngine {
         args,
         success: !isExplicitFail,
         output: outputStr,
-        summary: isExplicitFail ? (result.error || summaryStr) : summaryStr,
-        errorType: isExplicitFail ? (result.errorType || 'ToolExecutionError') : undefined,
-        error: isExplicitFail ? result.error : undefined,
+        summary: resolvedError || summaryStr,
+        errorType: isExplicitFail ? (result?.errorType || (isShellStringFail ? 'ShellExitError' : 'ToolExecutionError')) : undefined,
+        error: resolvedError,
         hint: result && typeof result === 'object' ? result.hint : undefined,
         syntaxError: result && typeof result === 'object' ? result.syntaxError : undefined,
         tokens_used: 0,

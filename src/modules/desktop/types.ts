@@ -64,6 +64,8 @@ export interface CaptureOptions {
 
 export interface CaptureResult {
   success: boolean;
+  code?: GuardDenyCode;
+  remediation?: string;
   format: 'jpeg' | 'png';
   mimeType: 'image/jpeg' | 'image/png';
   base64?: string;
@@ -97,7 +99,8 @@ export type GuardDenyCode =
   | 'SCOPE_LOCK_VIOLATION'
   | 'SENSITIVE_APP_BLOCKED'
   | 'RISKY_HOTKEY_BLOCKED'
-  | 'HUMAN_TAKEOVER_DETECTED';
+  | 'HUMAN_TAKEOVER_DETECTED'
+  | 'SESSION_NOT_INTERACTIVE';
 
 export interface GuardDecision {
   allowed: boolean;

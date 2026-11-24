@@ -2,6 +2,8 @@
  * TelegramBotProvider - Thin wrapper around the Telegram Bot API.
  */
 
+import fs from 'fs';
+import path from 'path';
 import TelegramBot from 'node-telegram-bot-api';
 import {
   buildHitlPromptMessage,
@@ -182,12 +184,68 @@ export class TelegramBotProvider implements GatewayProvider {
     return this.sendMessage(message, { chat_id: chatId || this.chatId, reply_markup: replyMarkup });
   }
 
+  async sendPhoto(
+    photo: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    caption: string = '',
+    options: Record<string, any> = {}
+  ): Promise<any> {
+    try {
+      const targetChatId = options.chat_id || options.chatId || this.chatId;
+      let buf: Buffer;
+      let mimeType = 'image/jpeg';
+      let filename = 'snapshot.jpg';
+
+      if (typeof photo === 'string') {
+        buf = fs.readFileSync(photo);
+        const ext = path.extname(photo).toLowerCase();
+        if (ext === '.png') {
+          mimeType = 'image/png';
+          filename = path.basename(photo);
+        } else {
+          filename = path.basename(photo) || filename;
+        }
+      } else if (Buffer.isBuffer(photo)) {
+        buf = photo;
+        mimeType = options.mimeType || mimeType;
+        filename = options.filename || filename;
+      } else if (photo && typeof photo === 'object' && photo.base64) {
+        buf = Buffer.from(photo.base64, 'base64');
+        mimeType = photo.mimeType || mimeType;
+        filename = photo.filename || (mimeType === 'image/png' ? 'snapshot.png' : 'snapshot.jpg');
+      } else {
+        throw new Error('Invalid photo payload');
+      }
+
+      const form = new FormData();
+      form.append('chat_id', String(targetChatId));
+      if (caption) {
+        form.append('caption', String(caption).slice(0, 1024));
+      }
+      form.append('photo', new Blob([new Uint8Array(buf)], { type: mimeType }), filename);
+
+      const res = await fetch(`${this.baseUrl}/sendPhoto`, {
+        method: 'POST',
+        body: form,
+      });
+      const data: any = await res.json();
+      if (!res.ok || data?.ok === false) {
+        throw new Error(data?.description || `HTTP ${res.status}`);
+      }
+      return data;
+    } catch (error: any) {
+      throw new Error(`Telegram sendPhoto failed: ${error.message}`);
+    }
+  }
+
   async sendHitlKeyboard(interruptId: string, message: string, chatId: string | number | null = null): Promise<any> {
     const replyMarkup = {
       inline_keyboard: [
         [
-          { text: '✅ Approve Action', callback_data: `hitl_approve:${interruptId}` },
-          { text: '❌ Reject Action', callback_data: `hitl_reject:${interruptId}` },
+          { text: '✅ 1회 승인', callback_data: `hitl_approve_once:${interruptId}` },
+          { text: '🔓 세션 승인', callback_data: `hitl_approve_session:${interruptId}` },
+        ],
+        [
+          { text: '❌ 거절', callback_data: `hitl_reject:${interruptId}` },
         ],
       ],
     };
@@ -242,12 +300,26 @@ export class TelegramBotProvider implements GatewayProvider {
       try {
         if (msg.text.startsWith('/')) {
           const cmdRes = await command(msg.text, msgCtx);
-          const replyText = typeof cmdRes === 'string' ? cmdRes : (cmdRes.output || cmdRes.message || JSON.stringify(cmdRes));
-          await this.sendMessage(replyText, { chat_id: chatId });
+          const replyText = typeof cmdRes === 'string' ? cmdRes : (cmdRes?.output || cmdRes?.message || JSON.stringify(cmdRes));
+          if (replyText) {
+            await this.sendMessage(replyText, { chat_id: chatId });
+          }
+          if (cmdRes && typeof cmdRes === 'object' && Array.isArray(cmdRes.attachments)) {
+            for (const att of cmdRes.attachments) {
+              if (att?.type === 'photo' && (att.base64 || att.filePath)) {
+                await this.sendPhoto(
+                  att.base64
+                    ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename }
+                    : att.filePath,
+                  att.caption || '',
+                  { chat_id: chatId }
+                );
+              }
+            }
+          }
           return;
         }
 
-        await this.sendMessage('🤔 Agent is reasoning and processing...', { chat_id: chatId });
         const res = await run(msg.text, msgCtx);
 
         if (res.interrupted) {
@@ -263,6 +335,19 @@ export class TelegramBotProvider implements GatewayProvider {
 
         const outputText = res.output || res.error || 'No response generated.';
         await this.sendMessage(outputText, { chat_id: chatId });
+        if (Array.isArray(res?.attachments)) {
+          for (const att of res.attachments) {
+            if (att?.type === 'photo' && (att.base64 || att.filePath)) {
+              await this.sendPhoto(
+                att.base64
+                  ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename }
+                  : att.filePath,
+                att.caption || '',
+                { chat_id: chatId }
+              );
+            }
+          }
+        }
       } catch (err: any) {
         console.error('[Telegram] Message handling failed:', err);
         await this.sendMessage(`❌ Execution error: ${err.message}`, { chat_id: chatId });

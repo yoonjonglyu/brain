@@ -93,6 +93,8 @@ const ERROR_LOG_FILE = path.join(GATEWAY_DATA_DIR, 'gateway-error.log');
 const LEGACY_SERVICE_LOG = path.join(os.homedir(), '.brain-harness-gateway', 'logs', 'gateway.log');
 const GATEWAY_ENTRY = resolveGatewayEntry();
 const SERVICE_NAME = 'brain-harness-gateway';
+const INTERACTIVE_TASK_NAME = 'BrainHarnessGatewayInteractive';
+const INTERACTIVE_LAUNCHER = path.join(GATEWAY_DATA_DIR, 'launch-interactive.vbs');
 
 const isWindows = process.platform === 'win32';
 const IPC_SOCKET_PATH = isWindows
@@ -152,11 +154,157 @@ function sendIpcRequest(action, payload = {}, timeoutMs = 1500) {
   });
 }
 
+function runPowershellEncoded(script, opts = {}) {
+  const b64 = Buffer.from(script, 'utf16le').toString('base64');
+  return execSync(`powershell.exe -NoProfile -NonInteractive -EncodedCommand ${b64}`, {
+    encoding: 'utf8',
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    ...opts,
+  });
+}
+
+function getWindowsServiceStatus() {
+  if (!isWindows) return { exists: false, running: false, paused: false };
+  try {
+    const query = execSync(`sc query ${SERVICE_NAME}`, {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    return {
+      exists: true,
+      running: query.includes('RUNNING'),
+      paused: query.includes('PAUSED'),
+    };
+  } catch {
+    return { exists: false, running: false, paused: false };
+  }
+}
+
+function getWindowsInteractiveTaskStatus() {
+  if (!isWindows) return { exists: false, running: false, state: 'unsupported' };
+  try {
+    const ps = `$t = Get-ScheduledTask -TaskName '${INTERACTIVE_TASK_NAME}' -ErrorAction SilentlyContinue; if ($t) { @{ exists = $true; state = [string]$t.State; running = ([string]$t.State -eq 'Running') } | ConvertTo-Json -Compress } else { '{"exists":false,"running":false,"state":"none"}' }`;
+    const out = runPowershellEncoded(ps).trim();
+    if (out) return JSON.parse(out);
+  } catch {}
+  return { exists: false, running: false, state: 'none' };
+}
+
+function sanitizeCorruptLogFile(filePath) {
+  if (!fs.existsSync(filePath)) return;
+  try {
+    const buf = fs.readFileSync(filePath);
+    if (buf.includes(0)) {
+      const backupPath = `${filePath}.utf16.bak`;
+      try { fs.copyFileSync(filePath, backupPath); } catch {}
+      const cleaned = buf.toString('utf8').replace(/\0/g, '').replace(/^\uFEFF/gm, '');
+      fs.writeFileSync(filePath, cleaned, 'utf8');
+    }
+  } catch {}
+}
+
+function rotateLogIfNeeded(filePath, maxBytes = 10 * 1024 * 1024) {
+  if (!fs.existsSync(filePath)) return;
+  try {
+    const stat = fs.statSync(filePath);
+    if (stat.size >= maxBytes) {
+      const rotated = `${filePath}.old`;
+      if (fs.existsSync(rotated)) {
+        try { fs.unlinkSync(rotated); } catch {}
+      }
+      fs.renameSync(filePath, rotated);
+    }
+  } catch {}
+}
+
+function attachUtf8FileLogging() {
+  fs.mkdirSync(GATEWAY_DATA_DIR, { recursive: true });
+  sanitizeCorruptLogFile(LOG_FILE);
+  sanitizeCorruptLogFile(ERROR_LOG_FILE);
+  rotateLogIfNeeded(LOG_FILE);
+  rotateLogIfNeeded(ERROR_LOG_FILE);
+
+  const outFd = fs.openSync(LOG_FILE, 'a');
+  const errFd = fs.openSync(ERROR_LOG_FILE, 'a');
+  fs.writeFileSync(PID_FILE, String(process.pid), 'utf8');
+
+  const wrapStream = (stream, fd) => {
+    const origWrite = stream.write.bind(stream);
+    stream.write = (chunk, encoding, callback) => {
+      try {
+        const buf = Buffer.isBuffer(chunk)
+          ? chunk
+          : Buffer.from(String(chunk), typeof encoding === 'string' ? encoding : 'utf8');
+        fs.writeSync(fd, buf);
+      } catch {}
+      return origWrite(chunk, encoding, callback);
+    };
+  };
+
+  wrapStream(process.stdout, outFd);
+  wrapStream(process.stderr, errFd);
+
+  const cleanupLogging = () => {
+    try {
+      if (fs.existsSync(PID_FILE) && fs.readFileSync(PID_FILE, 'utf8').trim() === String(process.pid)) {
+        fs.unlinkSync(PID_FILE);
+      }
+    } catch {}
+    try { fs.closeSync(outFd); } catch {}
+    try { fs.closeSync(errFd); } catch {}
+  };
+  process.once('exit', cleanupLogging);
+  fs.writeSync(
+    outFd,
+    `\n[${timestamp()}] Starting Brain Harness Gateway (Interactive Supervised, PID ${process.pid})...\n`
+  );
+}
+
+function ensureInteractiveLauncherScript() {
+  fs.mkdirSync(GATEWAY_DATA_DIR, { recursive: true });
+  const legacyPsLauncher = path.join(GATEWAY_DATA_DIR, 'launch-interactive.ps1');
+  if (fs.existsSync(legacyPsLauncher)) {
+    try { fs.unlinkSync(legacyPsLauncher); } catch {}
+  }
+  const vbsEsc = (s) => String(s).replace(/"/g, '""');
+  const runGatewayScript = import.meta.filename;
+  const vbsContent = [
+    'Option Explicit',
+    'Dim sh, env, cmd, exitCode',
+    'Set sh = CreateObject("WScript.Shell")',
+    'Set env = sh.Environment("PROCESS")',
+    `env.Item("BRAIN_HOME") = "${vbsEsc(USER_HOME)}"`,
+    'env.Item("NODE_ENV") = "production"',
+    `sh.CurrentDirectory = "${vbsEsc(PROJECT_ROOT)}"`,
+    `cmd = """${vbsEsc(process.execPath)}"" ""${vbsEsc(runGatewayScript)}"" foreground --log-file"`,
+    'exitCode = sh.Run(cmd, 0, True)',
+    'WScript.Quit exitCode',
+    '',
+  ].join('\r\n');
+  fs.writeFileSync(INTERACTIVE_LAUNCHER, vbsContent, 'utf8');
+  return INTERACTIVE_LAUNCHER;
+}
+
+async function waitForGatewayIpcReady(timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const res = await sendIpcRequest('status', {}, 800);
+    if (res && typeof res === 'object') {
+      return res;
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  return null;
+}
+
 async function startGateway() {
   const platform = os.platform();
 
-  // 1. Check whether the OS service is already registered
+  // 1. Check whether an OS service or Windows interactive logon task is already registered
   let hasService = false;
+  let interactiveTask = { exists: false, running: false, state: 'none' };
   if (platform === 'linux') {
     try {
       const list = execSync(
@@ -166,13 +314,40 @@ async function startGateway() {
       if (list.includes(SERVICE_NAME)) hasService = true;
     } catch {}
   } else if (platform === 'win32') {
-    try {
-      execSync(`sc query ${SERVICE_NAME}`, { stdio: 'ignore' });
-      hasService = true;
-    } catch {}
+    interactiveTask = getWindowsInteractiveTaskStatus();
+    hasService = getWindowsServiceStatus().exists;
   }
 
-  // 2. If the OS service exists, start the service instead of spawning directly
+  // 2a. Prefer Windows Interactive Logon Scheduled Task (Session 1+ desktop access, no Admin needed)
+  if (platform === 'win32' && interactiveTask.exists) {
+    if (interactiveTask.running) {
+      const alive = await sendIpcRequest('status', {}, 1000);
+      if (alive && typeof alive === 'object') {
+        console.log(`🟢 Interactive desktop gateway is already running (${INTERACTIVE_TASK_NAME}).`);
+        return;
+      }
+      try {
+        runPowershellEncoded(`Stop-ScheduledTask -TaskName '${INTERACTIVE_TASK_NAME}' -ErrorAction SilentlyContinue`);
+        await new Promise((r) => setTimeout(r, 500));
+      } catch {}
+    }
+
+    ensureInteractiveLauncherScript();
+    console.log(`[Interactive Task] Starting registered logon task: ${INTERACTIVE_TASK_NAME}`);
+    const psStart = `Start-ScheduledTask -TaskName '${INTERACTIVE_TASK_NAME}'`;
+    runPowershellEncoded(psStart, { stdio: 'inherit' });
+    const ipc = await waitForGatewayIpcReady(15000);
+    if (!ipc) {
+      console.error('❌ Interactive task was triggered, but Gateway IPC did not respond within 15s.');
+      showRecentLogs();
+      process.exit(1);
+    }
+    const tgInfo = ipc?.botInfo?.username ? ` (@${ipc.botInfo.username})` : '';
+    console.log(`🟢 Interactive desktop gateway started successfully${tgInfo}.`);
+    return;
+  }
+
+  // 2b. If the OS service exists, start the service instead of spawning directly
   if (hasService) {
     if (!isAdmin()) {
       if (platform === 'win32') {
@@ -342,16 +517,25 @@ async function startGateway() {
 }
 
 /**
- * Restart gateway (in non-admin environments while running as an OS service, triggers NSSM/systemd auto-restart via IPC stop)
+ * Restart gateway (handles Windows Interactive Task, NSSM/systemd auto-restart, and standalone daemon)
  */
 async function restartGateway() {
   const platform = os.platform();
+  if (platform === 'win32') {
+    const interactiveTask = getWindowsInteractiveTaskStatus();
+    if (interactiveTask.exists) {
+      console.log(`🔄 Restarting interactive logon task (${INTERACTIVE_TASK_NAME})...`);
+      await stopGateway();
+      await new Promise((r) => setTimeout(r, 800));
+      await startGateway();
+      await statusGateway();
+      return;
+    }
+  }
+
   let hasService = false;
   if (platform === 'win32') {
-    try {
-      const query = execSync(`sc query ${SERVICE_NAME}`, { stdio: 'pipe' }).toString();
-      if (query.includes('RUNNING')) hasService = true;
-    } catch {}
+    hasService = getWindowsServiceStatus().running;
   } else if (platform === 'linux') {
     try {
       const isActive = execSync(`systemctl is-active ${SERVICE_NAME}`, { stdio: 'pipe' }).toString().trim();
@@ -382,10 +566,53 @@ async function restartGateway() {
 }
 
 /**
- * Stop gateway (attempts graceful shutdown via IPC first, then PID signals and OS service control)
+ * Stop gateway (attempts graceful shutdown via IPC first, then Interactive Task / PID / OS service control)
  */
 async function stopGateway() {
   const platform = os.platform();
+
+  // 0. Check Windows Interactive Scheduled Task
+  if (platform === 'win32') {
+    const interactiveTask = getWindowsInteractiveTaskStatus();
+    if (interactiveTask.running) {
+      console.log(`Stopping interactive logon task (${INTERACTIVE_TASK_NAME})...`);
+      let trackedPid = null;
+      if (fs.existsSync(PID_FILE)) {
+        const parsedPid = parseInt(fs.readFileSync(PID_FILE, 'utf-8').trim(), 10);
+        if (!isNaN(parsedPid)) trackedPid = parsedPid;
+      }
+
+      await sendIpcRequest('stop', {}, 1500);
+      const stopDeadline = Date.now() + 4000;
+      while (Date.now() < stopDeadline) {
+        const stillRunningTask = getWindowsInteractiveTaskStatus().running;
+        let pidAlive = false;
+        if (trackedPid) {
+          try { process.kill(trackedPid, 0); pidAlive = true; } catch {}
+        }
+        if (!stillRunningTask && !pidAlive) break;
+        await new Promise((r) => setTimeout(r, 350));
+      }
+
+      if (trackedPid) {
+        try {
+          process.kill(trackedPid, 0);
+          try { execSync(`taskkill /F /T /PID ${trackedPid}`, { stdio: 'ignore', windowsHide: true }); } catch {}
+        } catch {}
+      }
+
+      if (getWindowsInteractiveTaskStatus().running) {
+        try {
+          runPowershellEncoded(`Stop-ScheduledTask -TaskName '${INTERACTIVE_TASK_NAME}' -ErrorAction SilentlyContinue`);
+        } catch {}
+      }
+      if (fs.existsSync(PID_FILE)) {
+        try { fs.unlinkSync(PID_FILE); } catch {}
+      }
+      console.log('✅ [Interactive Task] Gateway stopped cleanly.');
+      return;
+    }
+  }
 
   // 1. Check whether an OS service is currently registered and running
   let hasService = false;
@@ -399,12 +626,8 @@ async function stopGateway() {
       if (isActive === 'active') hasService = true;
     } catch {}
   } else if (platform === 'win32') {
-    try {
-      const query = execSync(`sc query ${SERVICE_NAME}`, {
-        stdio: 'pipe',
-      }).toString();
-      if (query.includes('RUNNING') || query.includes('PAUSED')) hasService = true;
-    } catch {}
+    const svc = getWindowsServiceStatus();
+    if (svc.running || svc.paused) hasService = true;
   }
 
   // 2. If the OS service is running without admin privileges, attempt elevation
@@ -513,8 +736,9 @@ async function stopGateway() {
 async function statusGateway() {
   const platform = os.platform();
   let runningMode = null;
+  let session0Warning = false;
 
-  // 1. Check OS service status
+  // 1. Check OS service / interactive task status
   if (platform === 'linux') {
     try {
       const status = execSync(`systemctl status ${SERVICE_NAME}`, {
@@ -525,18 +749,18 @@ async function statusGateway() {
       }
     } catch {}
   } else if (platform === 'win32') {
-    try {
-      const query = execSync(`sc query ${SERVICE_NAME}`, {
-        stdio: 'pipe',
-      }).toString();
-      if (query.includes('RUNNING')) {
-        runningMode = 'Managed by Windows Service';
-      } else if (query.includes('PAUSED')) {
-        console.log(`Gateway Status: ⏸️ PAUSED (Windows Service is paused - run 'pnpm run gateway:restart' to resume)`);
-        showRecentLogs();
-        return;
-      }
-    } catch {}
+    const interactiveTask = getWindowsInteractiveTaskStatus();
+    const svc = getWindowsServiceStatus();
+    if (interactiveTask.running) {
+      runningMode = `Interactive Logon Task (${INTERACTIVE_TASK_NAME} — GUI Computer Use enabled)`;
+    } else if (svc.running) {
+      runningMode = `Windows Service (${SERVICE_NAME} — Session 0 Isolated)`;
+      session0Warning = true;
+    } else if (svc.paused) {
+      console.log(`Gateway Status: ⏸️ PAUSED (Windows Service is paused - run 'pnpm run gateway:restart' to resume)`);
+      showRecentLogs();
+      return;
+    }
   }
 
   // 2. Check standalone background PID status
@@ -558,6 +782,12 @@ async function statusGateway() {
   const ipcStatus = await sendIpcRequest('status', {}, 1000);
   if (runningMode || ipcStatus) {
     console.log(`Gateway Status: 🟢 RUNNING (${runningMode || 'Active via IPC'})`);
+    if (session0Warning) {
+      console.log(
+        '⚠️  Notice: Running under Windows Session 0 (LocalSystem). Desktop capture/input/app launch will be isolated.'
+      );
+      console.log('   Switch to Interactive Logon mode with: brain gateway shutdown && brain gateway startup');
+    }
     if (ipcStatus && typeof ipcStatus === 'object') {
       const tgInfo = ipcStatus.botInfo ? ` (@${ipcStatus.botInfo.username})` : '';
       console.log(`• Telegram: ${ipcStatus.telegram || 'unknown'}${tgInfo}`);
@@ -577,7 +807,7 @@ function showRecentLogs() {
   const candidates = [LOG_FILE, ERROR_LOG_FILE, LEGACY_SERVICE_LOG];
   for (const logPath of candidates) {
     if (fs.existsSync(logPath)) {
-      const content = fs.readFileSync(logPath, 'utf-8').trim();
+      const content = fs.readFileSync(logPath, 'utf-8').replace(/\0/g, '').trim();
       if (!content) continue;
       const logs = content.split('\n').slice(-15).join('\n');
       console.log(`\n--- Recent Logs (${path.relative(PROJECT_ROOT, logPath) || logPath}) ---`);
@@ -587,12 +817,61 @@ function showRecentLogs() {
   }
 }
 
+async function installWindowsInteractiveTask() {
+  const svc = getWindowsServiceStatus();
+  if (svc.exists && svc.running) {
+    console.error(`⚠️  Legacy Session 0 NSSM service (${SERVICE_NAME}) is still running.`);
+    console.error('   Two gateway instances polling the same Telegram bot will conflict.');
+    console.error("   First run 'brain gateway shutdown' to remove the Session 0 service, then re-run 'brain gateway startup'.");
+    process.exit(1);
+  }
+
+  const launcherPath = ensureInteractiveLauncherScript();
+  const esc = (s) => String(s).replace(/'/g, "''");
+  const psInstall = `
+$ErrorActionPreference = 'Stop'
+$userId = if ($env:USERDOMAIN) { "$($env:USERDOMAIN)\\$($env:USERNAME)" } else { $env:USERNAME }
+$action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument '//nologo "${esc(launcherPath)}"' -WorkingDirectory '${esc(PROJECT_ROOT)}'
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $userId
+$trigger.Delay = 'PT10S'
+$principal = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel Limited
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Days 0) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
+$settings.IdleSettings.StopOnIdleEnd = $false
+Register-ScheduledTask -TaskName '${INTERACTIVE_TASK_NAME}' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+Start-ScheduledTask -TaskName '${INTERACTIVE_TASK_NAME}'
+`;
+
+  try {
+    runPowershellEncoded(psInstall, { stdio: 'inherit' });
+    const ipc = await waitForGatewayIpcReady(15000);
+    if (!ipc) {
+      console.error('❌ Interactive logon task was registered, but Gateway IPC did not respond within 15s.');
+      showRecentLogs();
+      process.exit(1);
+    }
+    console.log(`✅ Windows Interactive Logon Task configured & started: ${INTERACTIVE_TASK_NAME}`);
+    console.log('   Runs windowless in your active user desktop session (Computer Use & GUI apps enabled).');
+    if (ipc?.botInfo?.username) {
+      console.log(`   Connected Telegram Bot: @${ipc.botInfo.username}`);
+    }
+  } catch (e) {
+    console.error('❌ Failed to install Windows Interactive Logon Task:', e.message);
+    process.exit(1);
+  }
+}
+
 async function cmdStartup(args) {
   const platform = os.platform();
+  const forceService = args.includes('--service') || args.includes('--headless');
+
+  if (platform === 'win32' && !forceService) {
+    await installWindowsInteractiveTask();
+    return;
+  }
 
   if (!isAdmin()) {
     if (platform === 'win32') {
-      console.log('🔄 Administrator privileges are required. Attempting elevation...');
+      console.log('🔄 Administrator privileges are required for headless NSSM service installation. Attempting elevation...');
       elevateWindows(['startup', ...args]);
       return;
     } else if (platform === 'linux') {
@@ -619,6 +898,30 @@ async function cmdStartup(args) {
  */
 async function cmdShutdown() {
   const platform = os.platform();
+  if (platform === 'win32') {
+    const interactiveTask = getWindowsInteractiveTaskStatus();
+    const svc = getWindowsServiceStatus();
+
+    if (interactiveTask.exists) {
+      console.log(`Uninstalling interactive logon task (${INTERACTIVE_TASK_NAME})...`);
+      await sendIpcRequest('stop', {}, 1200);
+      try {
+        runPowershellEncoded(
+          `Stop-ScheduledTask -TaskName '${INTERACTIVE_TASK_NAME}' -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName '${INTERACTIVE_TASK_NAME}' -Confirm:$false`
+        );
+        console.log(`✅ Interactive logon task uninstalled: ${INTERACTIVE_TASK_NAME}`);
+      } catch (e) {
+        console.error('❌ Failed to uninstall interactive logon task:', e.message);
+      }
+      if (!svc.exists) return;
+    }
+
+    if (!svc.exists) {
+      console.log('No registered Brain gateway service or interactive task found.');
+      return;
+    }
+  }
+
   if (!isAdmin()) {
     if (platform === 'win32') {
       console.log('🔄 Administrator privileges are required. Attempting elevation...');
@@ -822,6 +1125,9 @@ const extraArgs = isCliSubcommand ? process.argv.slice(4) : process.argv.slice(3
 switch (command) {
   case 'foreground':
   case 'run': {
+    if (extraArgs.includes('--log-file')) {
+      attachUtf8FileLogging();
+    }
     if (GATEWAY_ENTRY.endsWith('.ts')) {
       const { register } = await import('tsx/esm/api');
       register();

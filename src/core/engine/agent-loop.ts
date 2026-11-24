@@ -128,15 +128,32 @@ export class AgentLoop {
         }
         const templateId = iteration === 0 ? session.context.template : '';
 
-      // [Stuck-Loop Escalator] Escalate to a higher-tier model for this turn when tool failure occurs
+      // [Stuck-Loop Escalator] Escalate to a higher-tier model for this turn when tool failure occurs (skip circuit-broken models)
       let activeStepModel = modelOverride;
       if ((toolGuardrailTracker.failureStreak >= 1 || toolGuardrailTracker.toolNameFailureStreak >= 2) && !activeStepModel) {
         const fallbackEscalator = modelManager.defaultModelId || cfgGet('default.model', '') || null;
-        const escalatorModel = modelManager.getStageModel ? modelManager.getStageModel('verifier') : fallbackEscalator;
+        const primaryEscalator = modelManager.getStageModel ? modelManager.getStageModel('verifier') : fallbackEscalator;
         const baselineModel = modelManager.activeModelId || modelManager.defaultModelId;
-        if (escalatorModel && escalatorModel !== baselineModel) {
-          logger.info(`[Engine] Stuck-Loop Escalation: Tool failure detected (streak=${toolGuardrailTracker.failureStreak}). Escalating turn ${iteration + 1} to [${escalatorModel}]`);
-          activeStepModel = escalatorModel;
+        const isModelBlocked = (id?: string | null) =>
+          Boolean(id && (modelManager.isCircuitOpen?.(id) || modelManager.circuitBreaker?.isOpen(id)));
+
+        if (primaryEscalator && primaryEscalator !== baselineModel) {
+          if (!isModelBlocked(primaryEscalator)) {
+            logger.info(`[Engine] Stuck-Loop Escalation: Tool failure detected (streak=${toolGuardrailTracker.failureStreak}). Escalating turn ${iteration + 1} to [${primaryEscalator}]`);
+            activeStepModel = primaryEscalator;
+          } else {
+            const healthyCandidate = [
+              modelManager.modelSettings?.[primaryEscalator]?.fallback,
+              ...(modelManager.safetyFallbackChain || []),
+            ].find((cand) => cand && cand !== baselineModel && modelManager.models?.has(cand) && !isModelBlocked(cand));
+
+            if (healthyCandidate) {
+              logger.info(`[Engine] Stuck-Loop Escalation: [${primaryEscalator}] circuit breaker open; escalating turn ${iteration + 1} to [${healthyCandidate}]`);
+              activeStepModel = healthyCandidate;
+            } else {
+              logger.info(`[Engine] Stuck-Loop Escalation skipped: [${primaryEscalator}] circuit breaker is open.`);
+            }
+          }
         }
       }
 

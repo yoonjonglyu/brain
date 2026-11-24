@@ -109,7 +109,8 @@ export async function main(): Promise<void> {
         interruptId: string,
         userName: string,
         targetId: string | number,
-        platform: GatewayPlatform = 'telegram'
+        platform: GatewayPlatform = 'telegram',
+        scope?: 'once' | 'session' | 'always'
       ) => {
         console.log(
           `[Gateway Runner] HITL decision received (${platform}) from @${userName}: approved=${approved}, interruptId=${interruptId}`
@@ -165,11 +166,13 @@ export async function main(): Promise<void> {
         }
 
         try {
+          const scopeLabel = scope ? ` (${scope})` : '';
           const resumeResult = await runner.resume(
             targetSession,
             interruptId,
             approved,
-            `${platform} user @${userName} marked action as ${approved ? 'Approved' : 'Rejected'}`,
+            `${platform} user @${userName} marked action as ${approved ? 'Approved' : 'Rejected'}${scopeLabel}`,
+            scope,
           );
 
           // 2. For background assistant task (assistant-task-*) sessions, synced via syncHitlDecision() inside runner.resume()
@@ -341,6 +344,9 @@ export async function main(): Promise<void> {
         const slashRes = await runner.handleSlashCommand(session, cmdInput);
         if (slashRes) {
           stateManager.saveSession(session);
+          if (Array.isArray(slashRes.attachments) && slashRes.attachments.length > 0) {
+            return { output: slashRes.output, attachments: slashRes.attachments };
+          }
           return slashRes.output;
         }
 
@@ -353,10 +359,17 @@ export async function main(): Promise<void> {
   // 4. Start local IPC server (Windows Named Pipe / Unix Socket)
   gateway.startIpcServer();
 
+  const pidFile = path.join(PATHS.gateway, 'gateway.pid');
+  try {
+    fs.mkdirSync(PATHS.gateway, { recursive: true });
+    fs.writeFileSync(pidFile, String(process.pid), 'utf8');
+  } catch (_) {}
+
   const enabledPlatforms = gateway.getEnabledPlatforms();
   console.log(
     `[Gateway Runner] Status: ${enabledPlatforms.length > 0 ? `${enabledPlatforms.join(', ')} connected` : 'Local IPC only'}. Ready for traffic.`,
   );
+  logger.info(`[Gateway Runner] Gateway ready (pid=${process.pid}, platforms=${enabledPlatforms.join(',') || 'ipc-only'})`);
 
   const daemonStartedAt = Date.now();
   const controlFile = path.join(PATHS.gateway, 'control.json');
@@ -390,9 +403,12 @@ export async function main(): Promise<void> {
       await desktopDriver.dispose();
       await gateway.close();
       stateManager.close();
-      const pidFile = path.join(PATHS.gateway, 'gateway.pid');
       if (fs.existsSync(pidFile)) {
-        try { fs.unlinkSync(pidFile); } catch (_) {}
+        try {
+          if (fs.readFileSync(pidFile, 'utf8').trim() === String(process.pid)) {
+            fs.unlinkSync(pidFile);
+          }
+        } catch (_) {}
       }
     } catch (_) {}
   };
@@ -403,6 +419,7 @@ export async function main(): Promise<void> {
     new Promise<void>(() => {
       const shutdown = async (signal: string) => {
         console.log(`\n[Gateway Runner] Received ${signal}, shutting down gateway...`);
+        logger.info(`[Gateway Runner] Received ${signal}, shutting down gateway (pid=${process.pid}).`);
         await cleanupResources();
         process.exit(0);
       };

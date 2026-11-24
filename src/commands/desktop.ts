@@ -8,12 +8,50 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 export const desktopHandler: SlashCommandHandler = {
   name: 'desktop',
   aliases: ['cu', 'remote'],
-  description: 'Remote Desktop & Computer Use control (/desktop [status|windows|focus|stop|resume|allow|hotkey|type])',
+  description: 'Remote Desktop & Computer Use control (/desktop [status|snap|windows|focus|stop|resume|allow|hotkey|type])',
   category: 'system',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
     const rest = args.slice(1).join(' ').trim();
     const port = Number(process.env.PORT) || Number(config.get('server.port', 3199)) || 3199;
+
+    if (sub === 'snap' || sub === 'screenshot' || sub === 'capture') {
+      const cap = await desktopDriver.capture({
+        format: 'jpeg',
+        drawSoM: false,
+        drawGrid: false,
+        includeUiTree: false,
+        includeBase64: true,
+        windowQuery: rest || undefined,
+      });
+      if (!cap.success) {
+        const hint = cap.remediation ? `\n• **Fix:** \`${cap.remediation}\`` : '';
+        return {
+          handled: true,
+          output: `❌ **화면 캡처 실패**\n${cap.error || 'Screen capture failed'}${hint}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const winLabel = cap.activeWindow?.processName
+        ? `${cap.activeWindow.processName} — ${cap.activeWindow.title}`
+        : 'Desktop';
+      return {
+        handled: true,
+        output: `📸 **데스크톱 스냅샷 캡처 완료** (${cap.width}x${cap.height})\n• **Active Window:** ${winLabel}`,
+        attachments: cap.base64
+          ? [
+              {
+                type: 'photo',
+                base64: cap.base64,
+                mimeType: cap.mimeType,
+                filename: `desktop_${Date.now()}.jpg`,
+                caption: `🖥️ ${winLabel} (${cap.width}x${cap.height})`,
+              },
+            ]
+          : [],
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
 
     if (sub === 'stop' || sub === 'kill') {
       const policy = computerUseGuard.engageKillSwitch(rest || 'Engaged via /desktop stop');
@@ -103,8 +141,9 @@ export const desktopHandler: SlashCommandHandler = {
       };
     }
 
-    // Default: status + remote tunnel endpoints
-    const [screen, activeWin, net] = await Promise.all([
+    // Default: status + remote tunnel endpoints + interactive session health
+    const [sessionHealth, screen, activeWin, net] = await Promise.all([
+      desktopDriver.getSessionHealth().catch(() => null),
       desktopDriver.getScreenInfo().catch(() => null),
       desktopDriver.getActiveWindow().catch(() => null),
       remoteTunnel.inspect(port, Boolean((ctx as any)?.flags?.probe)).catch(() => null),
@@ -115,15 +154,25 @@ export const desktopHandler: SlashCommandHandler = {
     if (net?.tailscale?.url) urlLines.push(`  • Tailscale HTTPS: \`${net.tailscale.url}\``);
     if (net?.lanUrls?.length) urlLines.push(...net.lanUrls.slice(0, 4).map((u) => `  • LAN: \`${u}\``));
 
+    const sessionLine = sessionHealth
+      ? sessionHealth.interactive
+        ? `🟢 Interactive (Session #${sessionHealth.sessionId ?? '?'}, ${sessionHealth.userName})`
+        : `🔴 Isolated (Session #${sessionHealth.sessionId ?? 0}, ${sessionHealth.userName} — GUI 차단됨)`
+      : '(unknown)';
+
     const out = [
       `🖥️ **Remote Desktop & Computer Use Status**`,
       `• **Platform:** \`${process.platform}\`${screen ? ` (${screen.virtualWidth}x${screen.virtualHeight}, DPI ${screen.dpiScale}x)` : ''}`,
+      `• **Desktop Session:** ${sessionLine}`,
+      ...(sessionHealth && !sessionHealth.interactive && sessionHealth.remediation
+        ? [`• **Fix:** \`${sessionHealth.remediation}\``]
+        : []),
       `• **Active Window:** ${activeWin ? `**${activeWin.processName || 'app'}** — ${activeWin.title}` : '(unknown)'}`,
       `• **Kill-Switch:** ${policy.killSwitchEngaged ? '🛑 ENGAGED (Stopped)' : '🟢 Ready'}`,
       `• **Scope Lock (allowApps):** ${policy.allowApps.length ? `\`${policy.allowApps.join(', ')}\`` : '(unrestricted)'}`,
       `• **Web Cockpit:** Open dashboard -> Click **Remote (🖥️)** button`,
       ...(urlLines.length ? [`\n📡 **Phone / Remote Access Endpoints (port ${port})**\n${urlLines.join('\n')}`] : []),
-      `\nCommands: \`/desktop windows\`, \`/desktop focus <app>\`, \`/desktop allow <app1,app2|clear>\`, \`/desktop stop\`, \`/desktop resume\``,
+      `\nCommands: \`/desktop snap\`, \`/desktop windows\`, \`/desktop focus <app>\`, \`/desktop allow <app1,app2|clear>\`, \`/desktop stop\`, \`/desktop resume\``,
     ].join('\n');
 
     return {

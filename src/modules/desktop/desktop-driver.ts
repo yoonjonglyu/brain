@@ -10,6 +10,7 @@ import readline from 'readline';
 import { spawn, execFile, ChildProcessWithoutNullStreams } from 'child_process';
 import pathGuard from '../../guards/path-guard.js';
 import computerUseGuard from './computer-use-guard.js';
+import desktopSessionProbe, { type DesktopSessionHealth } from './session-probe.js';
 import type {
   CaptureOptions,
   CaptureResult,
@@ -1215,6 +1216,32 @@ export class DesktopDriver {
     return [...this.lastUiElements];
   }
 
+  public async getSessionHealth(refresh: boolean = false): Promise<DesktopSessionHealth> {
+    if (this.customExecutor !== null) {
+      return {
+        interactive: true,
+        platform: process.platform,
+        sessionId: 1,
+        userName: 'custom-executor',
+        isSystemAccount: false,
+        checkedAt: Date.now(),
+      };
+    }
+    return desktopSessionProbe.probe(refresh);
+  }
+
+  private async ensureInteractiveSession(): Promise<
+    { ok: true } | { ok: false; error: string; health: DesktopSessionHealth }
+  > {
+    const health = await this.getSessionHealth();
+    if (health.interactive) {
+      return { ok: true };
+    }
+    const baseReason = health.reason || 'Desktop GUI session is not interactive.';
+    const remediation = health.remediation ? ` Remediation: ${health.remediation}` : '';
+    return { ok: false, error: `${baseReason}${remediation}`, health };
+  }
+
   public async getScreenInfo(refresh: boolean = false): Promise<ScreenInfo> {
     if (!refresh && this.cachedScreen && Date.now() - this.cachedScreen.at < 2000) {
       return this.cachedScreen.info;
@@ -1235,6 +1262,16 @@ export class DesktopDriver {
   public async focusWindow(target: string): Promise<DesktopActionResult> {
     if (!target || typeof target !== 'string') {
       return { success: false, error: 'Target window title, process name, or handle is required.' };
+    }
+    const sessCheck = await this.ensureInteractiveSession();
+    if (!sessCheck.ok) {
+      return {
+        success: false,
+        blocked: true,
+        code: 'SESSION_NOT_INTERACTIVE',
+        error: sessCheck.error,
+        remediation: sessCheck.health.remediation,
+      };
     }
     const checkPre = computerUseGuard.checkWindowAllowed({ processName: target, title: target });
     if (!checkPre.allowed) {
@@ -1261,6 +1298,33 @@ export class DesktopDriver {
       if (!options.format && path.extname(resolvedSavePath).toLowerCase() === '.png') {
         format = 'png';
       }
+    }
+
+    const sessCheck = await this.ensureInteractiveSession();
+    if (!sessCheck.ok) {
+      const zeroScreen: ScreenInfo = {
+        virtualLeft: 0,
+        virtualTop: 0,
+        virtualWidth: 0,
+        virtualHeight: 0,
+        primaryWidth: 0,
+        primaryHeight: 0,
+        dpiScale: 1,
+      };
+      return {
+        success: false,
+        code: 'SESSION_NOT_INTERACTIVE',
+        remediation: sessCheck.health.remediation,
+        format,
+        mimeType: format === 'png' ? 'image/png' : 'image/jpeg',
+        width: 0,
+        height: 0,
+        originalWidth: 0,
+        originalHeight: 0,
+        screen: this.cachedScreen?.info || zeroScreen,
+        activeWindow: null,
+        error: sessCheck.error,
+      };
     }
 
     const activeWin = await this.exec.getActiveWindow();
@@ -1343,6 +1407,17 @@ export class DesktopDriver {
   }
 
   private async ensureSafeToMutate(): Promise<DesktopActionResult | null> {
+    const sessCheck = await this.ensureInteractiveSession();
+    if (!sessCheck.ok) {
+      return {
+        success: false,
+        blocked: true,
+        code: 'SESSION_NOT_INTERACTIVE',
+        error: sessCheck.error,
+        remediation: sessCheck.health.remediation,
+      };
+    }
+
     if (computerUseGuard.isKillSwitchEngaged()) {
       const dec = computerUseGuard.checkWindowAllowed(null);
       return { success: false, blocked: true, code: dec.code, error: dec.reason };

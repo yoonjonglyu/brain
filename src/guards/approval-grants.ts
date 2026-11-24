@@ -27,6 +27,11 @@ const SAFE_DEV_SHELL_BINARIES = new Set([
   'select-object',
   'test-path',
   'write-output',
+  'tasklist',
+  'where',
+  'which',
+  'ps',
+  'hostname',
 ]);
 
 const SAFE_PIPE_FILTER_BINARIES = new Set([

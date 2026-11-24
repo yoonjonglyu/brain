@@ -15,10 +15,20 @@ export interface ExecutionStats {
   [key: string]: any;
 }
 
+export interface EngineMediaAttachment {
+  type: 'photo' | 'file';
+  base64?: string;
+  filePath?: string;
+  mimeType: string;
+  caption?: string;
+  filename?: string;
+}
+
 export interface EngineResult {
   output: string;
   stats: ExecutionStats;
   history?: any[];
+  attachments?: EngineMediaAttachment[];
   interrupted?: boolean;
   interruptId?: string;
   interruptPayload?: any;

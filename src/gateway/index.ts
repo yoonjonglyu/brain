@@ -55,7 +55,8 @@ export class HarnessGateway {
     interruptId: string,
     userName: string,
     chatId: string | number,
-    platform?: GatewayPlatform
+    platform?: GatewayPlatform,
+    scope?: 'once' | 'session' | 'always'
   ) => Promise<any>;
   private _stopHandler?: () => Promise<void> | void;
 
@@ -570,6 +571,22 @@ Awaiting approval...`;
     return provider.sendMessage(message, { ...options, channel_id: String(targetId) });
   }
 
+  async sendPhotoToPlatform(
+    platform: GatewayPlatform,
+    targetId: string | number,
+    photo: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    caption: string = ''
+  ): Promise<any> {
+    const provider = this.getProvider(platform);
+    if (!provider) {
+      throw new Error(`Gateway provider '${platform}' is not configured`);
+    }
+    if (typeof provider.sendPhoto === 'function') {
+      return provider.sendPhoto(photo, caption, { chat_id: targetId });
+    }
+    return this.sendToPlatform(platform, targetId, caption || '[Photo attachment]');
+  }
+
   async sendHitlToPlatform(
     platform: GatewayPlatform,
     targetId: string | number,
@@ -589,7 +606,8 @@ Awaiting approval...`;
       interruptId: string,
       userName: string,
       chatId: string | number,
-      platform?: GatewayPlatform
+      platform?: GatewayPlatform,
+      scope?: 'once' | 'session' | 'always'
     ) => Promise<any>
   ): void {
     this._hitlHandler = handler;
@@ -604,12 +622,24 @@ Awaiting approval...`;
     if (action === 'approve') return this.approveGate(gateId, userName);
     if (action === 'reject') return this.rejectGate(gateId, userName);
 
-    if (action === 'hitl_approve' || action === 'hitl_reject') {
-      const isApproved = action === 'hitl_approve';
+    if (
+      action === 'hitl_approve' ||
+      action === 'hitl_approve_once' ||
+      action === 'hitl_approve_session' ||
+      action === 'hitl_reject'
+    ) {
+      const isApproved = action !== 'hitl_reject';
+      const resolvedScope: 'once' | 'session' | 'always' | undefined =
+        event.scope ||
+        (action === 'hitl_approve_once'
+          ? 'once'
+          : action === 'hitl_approve_session'
+            ? 'session'
+            : undefined);
       if (this._hitlHandler) {
-        return await this._hitlHandler(isApproved, gateId, userName, targetId, platform);
+        return await this._hitlHandler(isApproved, gateId, userName, targetId, platform, resolvedScope);
       }
-      return { success: true, interruptId: gateId, approved: isApproved, platform };
+      return { success: true, interruptId: gateId, approved: isApproved, scope: resolvedScope, platform };
     }
 
     throw new Error(`Unknown callback action: ${action}`);
@@ -646,7 +676,12 @@ Awaiting approval...`;
       );
     }
 
-    if (action === 'hitl_approve' || action === 'hitl_reject') {
+    if (
+      action === 'hitl_approve' ||
+      action === 'hitl_approve_once' ||
+      action === 'hitl_approve_session' ||
+      action === 'hitl_reject'
+    ) {
       // Idempotency and cleanup: remove inline keyboard immediately upon callback
       if (callback.message?.message_id && chatId) {
         try {

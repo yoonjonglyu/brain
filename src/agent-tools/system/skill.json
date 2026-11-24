@@ -175,14 +175,28 @@
       }
     },
     {
+      "name": "findAppsAsync",
+      "description": "Search installed desktop applications dynamically from OS catalogs (Start Menu, Desktop shortcuts, Registry App Paths/Uninstall, macOS Applications, XDG .desktop, PATH).",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "description": "Optional app name filter (case- and space-insensitive). Leave empty to list installed apps.", "default": "" },
+          "limit": { "type": "number", "description": "Maximum number of matching apps to return", "default": 20 },
+          "refresh": { "type": "boolean", "description": "Force refresh the OS application catalog cache", "default": false }
+        }
+      }
+    },
+    {
       "name": "openAppAsync",
-      "description": "Open an application, file, or URL using the OS default handler.",
+      "description": "Resolve and launch an installed application by name (via dynamic OS app catalog), local file path, or http/https URL, verifying execution.",
       "riskTier": 3,
       "idempotent": false,
       "parameters": {
         "type": "object",
         "properties": {
-          "target": { "type": "string", "description": "Executable name, document path, or URL to launch" }
+          "target": { "type": "string", "description": "Application name (e.g. 'Antigravity IDE', 'Photoshop'), executable/file path, or URL to launch" }
         },
         "required": ["target"]
       }

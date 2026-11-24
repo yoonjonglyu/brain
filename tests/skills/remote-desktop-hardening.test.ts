@@ -1,0 +1,421 @@
+// tests/skills/remote-desktop-hardening.test.ts
+// Regression suite for Session 0 isolation detection, AppCatalog resolution, Shell failure & stdin handling,
+// Tool suggestion hints, Circuit-Breaker-aware escalation, Compactor deduplication, and Telegram HITL/photo UX.
+
+import assert from 'assert';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import {
+  desktopDriver,
+  desktopSessionProbe,
+  evaluateWindowsSessionState,
+  appCatalog,
+  normalizeAppQuery,
+  scoreAppMatch,
+  type DesktopExecutor,
+} from '../../src/modules/desktop/index.js';
+import * as systemSkill from '../../src/agent-tools/system/index.js';
+import envSanitizer from '../../src/core/sandbox/env-sanitizer.js';
+import { isReadOnlyShellCommand } from '../../src/guards/shell-guard.js';
+import skillRegistry from '../../src/agent-tools/index.js';
+import engine from '../../src/core/engine/engine.js';
+import agentLoop from '../../src/core/engine/agent-loop.js';
+import harness from '../../src/harness/index.js';
+import modelManager from '../../src/models/index.js';
+import { BudgetCompactor } from '../../src/core/context/budget/compactor.js';
+import { DEFAULT_BUDGET_CONFIG } from '../../src/core/seeds/index.js';
+import HarnessGateway from '../../src/gateway/index.js';
+import TelegramBotProvider from '../../src/gateway/providers/telegram.js';
+import runner from '../../src/core/engine/runner.js';
+
+async function runHardeningTests() {
+  console.log('🧪 [Test Suite] Starting Remote Desktop & Telegram Hardening Suite...\n');
+
+  // ── 1. DesktopSessionProbe & Session 0 Fail-Fast ──────────────────────────
+  console.log('  ▶ 1. Testing DesktopSessionProbe (Session 0 detection & guard)...');
+  {
+    const s0 = evaluateWindowsSessionState({
+      sessionId: 0,
+      userInteractive: false,
+      userName: 'SYSTEM',
+      userProfile: 'C:\\WINDOWS\\system32\\config\\systemprofile',
+    });
+    assert.strictEqual(s0.interactive, false);
+    assert.strictEqual(s0.isSystemAccount, true);
+    assert.ok(s0.reason?.includes('Session 0'));
+    assert.ok(s0.remediation?.includes('brain gateway startup'));
+
+    const s1 = evaluateWindowsSessionState({
+      sessionId: 1,
+      userInteractive: true,
+      userName: 'withc',
+      userProfile: 'C:\\Users\\withc',
+    });
+    assert.strictEqual(s1.interactive, true);
+    assert.strictEqual(s1.isSystemAccount, false);
+
+    desktopDriver.setCustomExecutor(null);
+    desktopSessionProbe.setCustomProbeForTests(async () => s0);
+    try {
+      const cap = await desktopDriver.capture({ format: 'jpeg' });
+      assert.strictEqual(cap.success, false);
+      assert.strictEqual(cap.code, 'SESSION_NOT_INTERACTIVE');
+      assert.ok(cap.remediation?.includes('brain gateway'));
+
+      const focus = await desktopDriver.focusWindow('Code');
+      assert.strictEqual(focus.success, false);
+      assert.strictEqual(focus.code, 'SESSION_NOT_INTERACTIVE');
+
+      const openBlocked = await systemSkill.openAppAsync('Antigravity IDE');
+      assert.strictEqual(openBlocked.success, false);
+      assert.strictEqual(openBlocked.code, 'SESSION_NOT_INTERACTIVE');
+    } finally {
+      desktopSessionProbe.setCustomProbeForTests(null);
+    }
+    console.log('    ✅ Session 0 detection & fail-fast guards verified');
+  }
+
+  // ── 2. Sandbox EnvSanitizer OS Shell Variables ────────────────────────────
+  console.log('  ▶ 2. Testing EnvSanitizer OS shell variables & secret stripping...');
+  {
+    const sanitized = envSanitizer.sanitize({}, {
+      PATH: 'C:\\Windows',
+      USERPROFILE: 'C:\\Users\\withc',
+      LOCALAPPDATA: 'C:\\Users\\withc\\AppData\\Local',
+      APPDATA: 'C:\\Users\\withc\\AppData\\Roaming',
+      PROGRAMFILES: 'C:\\Program Files',
+      DISPLAY: ':0',
+      OPENAI_API_KEY: 'sk-secret',
+      TELEGRAM_BOT_TOKEN: '123:abc',
+      DB_PASSWORD: 'pw',
+    });
+    assert.strictEqual(sanitized.LOCALAPPDATA, 'C:\\Users\\withc\\AppData\\Local');
+    assert.strictEqual(sanitized.APPDATA, 'C:\\Users\\withc\\AppData\\Roaming');
+    assert.strictEqual(sanitized.USERPROFILE, 'C:\\Users\\withc');
+    assert.strictEqual(sanitized.PROGRAMFILES, 'C:\\Program Files');
+    assert.strictEqual(sanitized.DISPLAY, ':0');
+    assert.strictEqual(sanitized.OPENAI_API_KEY, undefined);
+    assert.strictEqual(sanitized.TELEGRAM_BOT_TOKEN, undefined);
+    assert.strictEqual(sanitized.DB_PASSWORD, undefined);
+    console.log('    ✅ Non-secret OS env vars preserved & secrets stripped');
+  }
+
+  // ── 3. AppCatalog Fuzzy Discovery & Verified openAppAsync Errors ──────────
+  console.log('  ▶ 3. Testing AppCatalog dynamic resolution & openAppAsync non-false-success...');
+  {
+    assert.strictEqual(normalizeAppQuery('Antigravity IDE.lnk'), 'antigravity ide');
+    appCatalog.setCustomProviderForTests(async () => [
+      {
+        name: 'Antigravity IDE',
+        executablePath: 'C:\\Users\\demo\\AppData\\Local\\Programs\\Antigravity IDE\\Antigravity IDE.exe',
+        source: 'desktop',
+      },
+      {
+        name: 'Visual Studio Code',
+        executablePath: 'C:\\Users\\demo\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe',
+        source: 'start_menu',
+        aliases: ['VSCode', 'Code'],
+      },
+    ]);
+    desktopSessionProbe.setCustomProbeForTests(async () => ({
+      interactive: true,
+      platform: process.platform,
+      sessionId: 1,
+      userName: 'demo',
+      isSystemAccount: false,
+      checkedAt: Date.now(),
+    }));
+    try {
+      assert.ok(scoreAppMatch('AntigravityIDE', (await appCatalog.list())[0]) >= 90);
+      const resolved = await appCatalog.resolve('AntigravityIDE');
+      assert.ok(resolved.best);
+      assert.strictEqual(
+        resolved.best!.entry.executablePath,
+        'C:\\Users\\demo\\AppData\\Local\\Programs\\Antigravity IDE\\Antigravity IDE.exe'
+      );
+
+      const findRes = await systemSkill.findAppsAsync('vscode');
+      assert.strictEqual(findRes.success, true);
+      assert.strictEqual(findRes.apps[0].name, 'Visual Studio Code');
+
+      const missingOpen = await systemSkill.openAppAsync('totally-nonexistent-app-xyz-999');
+      assert.strictEqual(missingOpen.success, false, 'Missing app must NOT return false success');
+      assert.ok(missingOpen.error.includes('not found'));
+    } finally {
+      appCatalog.setCustomProviderForTests(null);
+      desktopSessionProbe.setCustomProbeForTests(null);
+    }
+    console.log('    ✅ AppCatalog fuzzy matching & openAppAsync failure verification passed');
+  }
+
+  // ── 4. Shell Stdin Non-Hang, Exit Code Failure Propagation & Guard Policy ─
+  console.log('  ▶ 4. Testing shell stdin EOF, exit-code error propagation & read-only policy...');
+  {
+    const stdinEofOut = await skillRegistry.run('shell', 'executeCommandAsync', {
+      command: 'node -e "let n=0; process.stdin.on(\'data\',d=>n+=d.length); process.stdin.on(\'end\',()=>console.log(\'EOF_OK:\'+n))"',
+      waitMsBeforeAsync: 2000,
+    });
+    assert.ok(String(stdinEofOut).includes('EOF_OK:0'), `Non-daemon stdin should close cleanly, got: ${stdinEofOut}`);
+
+    const failExec = await engine._executeTool({
+      request_id: 'sh-fail-1',
+      skill: 'shell',
+      skillName: 'executeCommandAsync',
+      args: { command: 'node -e "console.log(\'bad out\'); process.exit(2)"' },
+    });
+    assert.strictEqual(failExec.toolResult.success, false, 'Non-zero exit code must produce toolResult.success === false');
+    assert.ok(String(failExec.toolResult.output).includes('Error (Exit Code 2):'));
+
+    assert.strictEqual(isReadOnlyShellCommand('tasklist | findstr /i "node"'), true);
+    assert.strictEqual(isReadOnlyShellCommand('where node'), true);
+    assert.strictEqual(isReadOnlyShellCommand('git log | powershell -c whoami'), false);
+    console.log('    ✅ Shell stdin non-hang, exit-code detection & policy verified');
+  }
+
+  // ── 5. SkillRegistry Unknown Function Suggestion ──────────────────────────
+  console.log('  ▶ 5. Testing SkillRegistry tool hallucination suggestion...');
+  {
+    let errMsg = '';
+    try {
+      await skillRegistry.run('shell', 'runCommandAsync', { command: 'echo hi' });
+    } catch (e: any) {
+      errMsg = e.message;
+    }
+    assert.ok(errMsg.includes("Did you mean 'executeCommandAsync'?"), `Unexpected error: ${errMsg}`);
+    assert.ok(errMsg.includes('Available functions:'));
+    console.log('    ✅ Tool hallucination suggestion verified');
+  }
+
+  // ── 6. AgentLoop Circuit-Breaker-Aware Escalation & Compactor Dedupe ──────
+  console.log('  ▶ 6. Testing Circuit-Breaker-aware escalation & chat_summary deduplication...');
+  {
+    const origExecute = harness.execute;
+    const origActive = modelManager.getActiveModelId();
+    const origStages = { ...modelManager.stages };
+    const seenOverrides: any[] = [];
+
+    modelManager.registerModel('__mock_worker__', {
+      modelName: '__mock_worker__',
+      generate: async () => ({ text: 'ok', modelId: '__mock_worker__', metrics: { durationMs: 1, tokens: { prompt: 1, completion: 1, total: 2 } } }),
+    });
+    modelManager.registerModel('__mock_verifier_broken__', {
+      modelName: '__mock_verifier_broken__',
+      generate: async () => { throw new Error('503 broken'); },
+    });
+    modelManager.setActiveModel('__mock_worker__');
+    modelManager.stages.verifier = '__mock_verifier_broken__';
+    for (let i = 0; i < 4; i++) modelManager.circuitBreaker.recordFailure('__mock_verifier_broken__');
+
+    let stepIdx = 0;
+    harness.execute = async (_role, _tpl, _inp, opts: any) => {
+      seenOverrides.push(opts?.modelOverride ?? null);
+      stepIdx++;
+      if (stepIdx === 1) {
+        return `<agent_response><tool_call><skill>shell</skill><skillName>runCommandAsync</skillName><args>{}</args></tool_call></agent_response>`;
+      }
+      return `<agent_response><final_response>Done cleanly</final_response></agent_response>`;
+    };
+
+    try {
+      const testSess: any = {
+        sessionId: 'cb-esc-test',
+        profile: { profileId: 'developer', name: 'Dev' },
+        context: { role: 'developer', template: '', layer: {} },
+        history: [],
+      };
+      const loopRes = await agentLoop.runStep(
+        testSess,
+        'Run command',
+        [],
+        { apiCalls: 0, tokens: 0 },
+        0,
+        null,
+        null,
+        {
+          executeTool: (tc, s, it) => engine._executeTool(tc, s, it),
+          isReadOnlyShellCommand,
+          formatOutput: (t) => t,
+          truncateForHistory: (t) => t,
+        }
+      );
+      assert.strictEqual(loopRes.output, 'Done cleanly');
+      assert.ok(
+        seenOverrides.every((ov) => ov !== '__mock_verifier_broken__'),
+        `Escalation must NOT pick open circuit-breaker model, got: ${JSON.stringify(seenOverrides)}`
+      );
+    } finally {
+      harness.execute = origExecute;
+      modelManager.stages = origStages;
+      modelManager.circuitBreaker.reset();
+      modelManager.models.delete('__mock_worker__');
+      modelManager.models.delete('__mock_verifier_broken__');
+      delete modelManager.modelSettings['__mock_worker__'];
+      delete modelManager.modelSettings['__mock_verifier_broken__'];
+      modelManager.setActiveModel(origActive);
+    }
+
+    const compactor = new BudgetCompactor(() => DEFAULT_BUDGET_CONFIG, (t) => String(t || '').length);
+    const sumSess: any = { context: { layer: {} } };
+    compactor.mergeIntoChatSummary(sumSess, '[Turn ?] Q: 코드에디터야 -> A: 안녕하세요');
+    compactor.mergeIntoChatSummary(sumSess, '[Turn 2] Q: 코드에디터야 -> A: 안녕하세요');
+    const summaryLines = String(sumSess.context.layer.chat_summary).split('\n').filter(Boolean);
+    assert.strictEqual(summaryLines.length, 1, 'Duplicate turn-prefix summary lines must collapse cleanly');
+    console.log('    ✅ Circuit-Breaker escalation skip & chat_summary deduplication verified');
+  }
+
+  // ── 7. Telegram sendPhoto, HITL Scopes, Progress Dedupe & /desktop snap ───
+  console.log('  ▶ 7. Testing Telegram sendPhoto, HITL scopes, no duplicate greeting & /desktop snap...');
+  {
+    const origFetch = globalThis.fetch;
+    const fetchLog: Array<{ url: string; method: string; body: any; isFormData: boolean }> = [];
+    (globalThis as any).fetch = async (url: string, init: any = {}) => {
+      const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
+      const body = isFormData ? init.body : (typeof init.body === 'string' ? JSON.parse(init.body) : null);
+      fetchLog.push({ url, method: init.method || 'GET', body, isFormData });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, result: { message_id: 101 } }),
+      } as any;
+    };
+
+    const tempGwDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-tg-hardening-'));
+    const fakeScreen = {
+      virtualLeft: 0,
+      virtualTop: 0,
+      virtualWidth: 1920,
+      virtualHeight: 1080,
+      primaryWidth: 1920,
+      primaryHeight: 1080,
+      dpiScale: 1,
+    };
+    const mockExec: DesktopExecutor = {
+      async getScreenInfo() { return fakeScreen; },
+      async getCursorPosition() { return { x: 100, y: 100 }; },
+      async listWindows() { return []; },
+      async getActiveWindow() {
+        return {
+          handle: '1',
+          pid: 100,
+          processName: 'Code',
+          title: 'VS Code',
+          bounds: { x: 0, y: 0, width: 1200, height: 800 },
+          isActive: true,
+          isMinimized: false,
+          isMaximized: false,
+        };
+      },
+      async focusWindow() { return { success: true }; },
+      async capture(opts) {
+        return {
+          format: opts.format,
+          width: 1280,
+          height: 720,
+          originalWidth: 1920,
+          originalHeight: 1080,
+          screen: fakeScreen,
+          base64: Buffer.from('mock-jpeg-bytes').toString('base64'),
+          sizeBytes: 15,
+        };
+      },
+      async move() {},
+      async click() {},
+      async drag() {},
+      async scroll() {},
+      async typeText() {},
+      async sendHotkey() {},
+      async getUiTree() { return []; },
+    };
+
+    desktopDriver.setCustomExecutor(mockExec);
+    try {
+      const gw = new HarnessGateway({
+        dataDir: tempGwDir,
+        telegram: { botToken: 'tg-tok', chatId: '12345', allowedChatIds: ['12345'] },
+      });
+      const tg = gw.Providers.telegram as TelegramBotProvider;
+      const recordedHitl: any[] = [];
+      gw.setHitlHandler(async (approved, id, _user, _chat, _platform, scope) => {
+        recordedHitl.push({ approved, id, scope });
+        return { success: true };
+      });
+
+      // 7a. HITL keyboard includes 1회 승인 & 세션 승인 within 64-byte Telegram callback limit
+      await tg.sendHitlKeyboard('11111111-2222-4333-8444-555555555555', 'Approve test?');
+      const kbCall = fetchLog.find((c) => c.url.endsWith('/sendMessage') && c.body?.reply_markup);
+      assert.ok(kbCall, 'sendHitlKeyboard should send inline_keyboard');
+      const flatButtons = kbCall!.body.reply_markup.inline_keyboard.flat();
+      assert.ok(flatButtons.some((b: any) => b.callback_data.startsWith('hitl_approve_once:')));
+      assert.ok(flatButtons.some((b: any) => b.callback_data.startsWith('hitl_approve_session:')));
+      assert.ok(flatButtons.some((b: any) => b.callback_data.startsWith('hitl_reject:')));
+      for (const b of flatButtons) {
+        assert.ok(Buffer.byteLength(b.callback_data, 'utf8') <= 64, `Callback exceeds 64B: ${b.callback_data}`);
+      }
+
+      // 7b. handleTelegramCallback routes once/session scope cleanly
+      await gw.handleTelegramCallback({
+        id: 'cb-1',
+        data: 'hitl_approve_once:int-1',
+        from: { id: 12345, username: 'tester' },
+        message: { chat: { id: 12345 }, message_id: 50 },
+      });
+      await gw.handleTelegramCallback({
+        id: 'cb-2',
+        data: 'hitl_approve_session:int-2',
+        from: { id: 12345, username: 'tester' },
+        message: { chat: { id: 12345 }, message_id: 51 },
+      });
+      assert.deepStrictEqual(recordedHitl[0], { approved: true, id: 'int-1', scope: 'once' });
+      assert.deepStrictEqual(recordedHitl[1], { approved: true, id: 'int-2', scope: 'session' });
+
+      // 7c. /desktop snap produces photo attachment & Telegram webhook sends sendPhoto + no duplicate reasoning bubble
+      const sess = await runner.initialize();
+      const snapRes = await runner.handleSlashCommand(sess, '/desktop snap');
+      assert.ok(snapRes && snapRes.output.includes('스냅샷 캡처 완료'));
+      assert.ok(Array.isArray(snapRes.attachments) && snapRes.attachments.length === 1);
+      assert.strictEqual(snapRes.attachments[0].type, 'photo');
+
+      const botHooks: { message?: (msg: any) => Promise<void> } = {};
+      tg.bot = {
+        on: (ev: string, fn: (msg: any) => Promise<void>) => {
+          if (ev === 'message') botHooks.message = fn;
+        },
+        stopPolling: async () => {},
+      };
+      tg.webhook(
+        async () => ({ output: 'Final reply ok' }),
+        async () => ({ output: snapRes.output, attachments: snapRes.attachments })
+      );
+      assert.ok(botHooks.message, 'Telegram webhook must register message handler');
+
+      const beforeCmdIdx = fetchLog.length;
+      await botHooks.message!({ chat: { id: 12345 }, from: { id: 12345, username: 'tester' }, text: '/desktop snap' });
+      const cmdCalls = fetchLog.slice(beforeCmdIdx);
+      assert.ok(cmdCalls.some((c) => c.url.endsWith('/sendMessage')), 'Command reply text should be sent');
+      assert.ok(cmdCalls.some((c) => c.url.endsWith('/sendPhoto') && c.isFormData), 'Command photo attachment should use FormData /sendPhoto');
+
+      const beforeChatIdx = fetchLog.length;
+      await botHooks.message!({ chat: { id: 12345 }, from: { id: 12345, username: 'tester' }, text: 'hello' });
+      const chatCalls = fetchLog.slice(beforeChatIdx);
+      assert.ok(
+        !chatCalls.some((c) => String(c.body?.text || '').includes('Agent is reasoning')),
+        'TelegramBotProvider must not emit duplicate fixed reasoning message'
+      );
+
+      await gw.close();
+    } finally {
+      desktopDriver.setCustomExecutor(null);
+      globalThis.fetch = origFetch;
+      try { fs.rmSync(tempGwDir, { recursive: true, force: true }); } catch {}
+    }
+    console.log('    ✅ Telegram sendPhoto, HITL scope buttons, progress dedupe & /desktop snap verified');
+  }
+
+  console.log('\n🎉 [Success] Remote Desktop & Telegram Hardening Suite passed 100% cleanly!\n');
+}
+
+runHardeningTests().catch((err) => {
+  console.error('❌ [Failure] Remote Desktop & Telegram Hardening Suite failed:', err);
+  process.exit(1);
+});

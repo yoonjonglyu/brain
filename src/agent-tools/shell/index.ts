@@ -90,7 +90,7 @@ export const shell = {
           shell: true,
           windowsHide: true,
           env: envSanitizer.sanitize(),
-          stdio: ['pipe', 'pipe', 'pipe'],
+          stdio: isDaemon ? ['pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'],
         });
 
         const taskEntry: TaskEntry = {
@@ -133,8 +133,9 @@ export const shell = {
           taskEntry.exitCode = code;
 
           if (!timedOut) {
-            if (code !== 0 && stderrBuffer && !stdoutBuffer) {
-              resolve(`Error (Exit Code ${code}): ${stderrBuffer.trim()}`);
+            if (code !== 0) {
+              const details = [stdoutBuffer.trim(), stderrBuffer.trim()].filter(Boolean).join('\n');
+              resolve(`Error (Exit Code ${code}): ${details || 'Command exited with non-zero status.'}`);
             } else {
               resolve(stdoutBuffer || stderrBuffer || 'Command executed successfully (no output).');
             }

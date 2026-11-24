@@ -194,13 +194,58 @@ function resolveObjectArgs(
   return resolved;
 }
 
+function suggestClosestName(query: string, candidates: string[]): string | null {
+  const cleanQuery = String(query || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!cleanQuery || candidates.length === 0) return null;
+
+  let bestName: string | null = null;
+  let bestScore = 0;
+  for (const cand of candidates) {
+    const cleanCand = cand.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!cleanCand) continue;
+    let score = 0;
+    if (cleanCand === cleanQuery) {
+      score = 100;
+    } else if (cleanCand.includes(cleanQuery) || cleanQuery.includes(cleanCand)) {
+      score = 75;
+    } else {
+      // Score shared keyword suffix/prefix tokens (e.g. runCommandAsync vs executeCommandAsync)
+      const qTokens = query.replace(/([A-Z])/g, ' $1').toLowerCase().split(/\s+/).filter(Boolean);
+      const cTokens = cand.replace(/([A-Z])/g, ' $1').toLowerCase().split(/\s+/).filter(Boolean);
+      const overlap = qTokens.filter((t) => t !== 'async' && cTokens.includes(t)).length;
+      if (overlap > 0) score = 50 + overlap * 15;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestName = cand;
+    }
+  }
+  return bestScore >= 50 ? bestName : null;
+}
+
 skills.run = async (skillName: string, functionName: string, args: any = {}) => {
   const skill = skills[skillName];
-  if (!skill) throw new Error(`Skill ${skillName} not found`);
+  if (!skill) {
+    const availableSkills = Object.keys(skills).filter((k) => !RESERVED_FACADE_KEYS.has(k));
+    const closest = suggestClosestName(skillName, availableSkills);
+    throw new Error(
+      `Skill '${skillName}' not found.${closest ? ` Did you mean '${closest}'?` : ''} Available skills: [${availableSkills.join(', ')}]`
+    );
+  }
 
   const func = skill.execute?.[functionName];
   if (typeof func !== 'function') {
-    throw new Error(`Function ${functionName} not found in skill ${skillName}`);
+    const manifestNames: string[] = Array.isArray(skill.functions)
+      ? skill.functions.map((f: any) => String(f?.name || '')).filter(Boolean)
+      : [];
+    const execNames: string[] = Object.keys(skill.execute || {}).filter(
+      (k) => typeof skill.execute[k] === 'function'
+    );
+    const availableFns = Array.from(new Set<string>(manifestNames.length > 0 ? manifestNames : execNames));
+    const closest = suggestClosestName(functionName, availableFns);
+    throw new Error(
+      `Function '${functionName}' not found in skill '${skillName}'.${closest ? ` Did you mean '${closest}'?` : ''} Available functions: [${availableFns.join(', ')}]`
+    );
   }
 
   if (Array.isArray(args)) {

@@ -348,18 +348,27 @@ export class BudgetCompactor {
   }
 
   /**
-   * chat_summary merge helper — deduplicate lines and enforce max length cap (750 chars)
+   * chat_summary merge helper — deduplicate exact and turn-prefix-normalized lines and enforce max length cap (750 chars)
    */
   mergeIntoChatSummary(session: any, newSnippet: string): void {
     if (!session?.context || !newSnippet) return;
     if (!session.context.layer) session.context.layer = {};
-    const existing = String(session.context.layer.chat_summary || '').trim();
-    if (existing.includes(newSnippet)) return;
+    const cleanNew = newSnippet.trim();
+    if (!cleanNew) return;
+    const normalizeTurnLine = (line: string) =>
+      line.replace(/^\[Turn\s+[^\]]+\]\s*/i, '').replace(/\s+/g, ' ').trim();
 
+    const existing = String(session.context.layer.chat_summary || '').trim();
     const lines = existing
       ? existing.split('\n').map((l) => l.trim()).filter(Boolean)
       : [];
-    lines.push(newSnippet.trim());
+
+    const newNorm = normalizeTurnLine(cleanNew);
+    if (existing.includes(cleanNew) || (newNorm && lines.some((l) => normalizeTurnLine(l) === newNorm))) {
+      return;
+    }
+
+    lines.push(cleanNew);
 
     let merged = lines.slice(-8).join('\n');
     if (merged.length > 750) {
