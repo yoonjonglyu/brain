@@ -56,7 +56,8 @@ export class HarnessGateway {
     userName: string,
     chatId: string | number,
     platform?: GatewayPlatform,
-    scope?: 'once' | 'session' | 'always'
+    scope?: 'once' | 'session' | 'always',
+    actor?: { userId?: string; userName?: string; platform?: GatewayPlatform }
   ) => Promise<any>;
   private _stopHandler?: () => Promise<void> | void;
 
@@ -607,7 +608,8 @@ Awaiting approval...`;
       userName: string,
       chatId: string | number,
       platform?: GatewayPlatform,
-      scope?: 'once' | 'session' | 'always'
+      scope?: 'once' | 'session' | 'always',
+      actor?: { userId?: string; userName?: string; platform?: GatewayPlatform }
     ) => Promise<any>
   ): void {
     this._hitlHandler = handler;
@@ -618,7 +620,7 @@ Awaiting approval...`;
   }
 
   async handleCallbackEvent(event: GatewayCallbackEvent): Promise<any> {
-    const { action, gateId, userName, targetId, platform } = event;
+    const { action, gateId, userId, userName, targetId, platform } = event;
     if (action === 'approve') return this.approveGate(gateId, userName);
     if (action === 'reject') return this.rejectGate(gateId, userName);
 
@@ -637,7 +639,11 @@ Awaiting approval...`;
             ? 'session'
             : undefined);
       if (this._hitlHandler) {
-        return await this._hitlHandler(isApproved, gateId, userName, targetId, platform, resolvedScope);
+        return await this._hitlHandler(isApproved, gateId, userName, targetId, platform, resolvedScope, {
+          userId,
+          userName,
+          platform,
+        });
       }
       return { success: true, interruptId: gateId, approved: isApproved, scope: resolvedScope, platform };
     }

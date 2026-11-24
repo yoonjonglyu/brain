@@ -26,6 +26,7 @@ export class JobWorkerPool {
   private maxConcurrent: number;
   private pollIntervalMs: number;
   private runningJobs: Set<string> = new Set();
+  private pendingResumes: Map<string, { interruptId: string; approved: boolean; feedback?: string; scope?: 'once' | 'session' | 'always' }> = new Map();
   private isProcessing: boolean = false;
   private isStopped: boolean = false;
   private pollInterval: NodeJS.Timeout | null = null;
@@ -141,8 +142,21 @@ export class JobWorkerPool {
         this.queue.updateJob(job);
       };
 
-      // Execute through standard BrainRunner
-      const result = await runner.run(session, job.prompt, prevHistory, onProgress);
+      const pendingResume = this.pendingResumes.get(job.id);
+      if (pendingResume) {
+        this.pendingResumes.delete(job.id);
+      }
+
+      // Execute or resume through standard BrainRunner
+      const result = pendingResume
+        ? await runner.resume(
+            session,
+            pendingResume.interruptId,
+            pendingResume.approved,
+            pendingResume.feedback || '',
+            pendingResume.scope
+          )
+        : await runner.run(session, job.prompt, prevHistory, onProgress);
       stateManager.saveSession(session);
 
       // Preserve cancelled state if cancelJob() was called during execution, preventing completion/interrupt overwrite races
@@ -156,7 +170,7 @@ export class JobWorkerPool {
         job.status = 'awaiting_approval';
         job.interrupt = {
           interruptId: result.interruptId || session.interruptId || 'interrupt_pending',
-          payload: result.interrupt || {},
+          payload: (result as any).interruptPayload || (result as any).interrupt || {},
           output: result.output,
           requiresConfirmation: true,
           timestamp: new Date().toISOString(),
@@ -216,7 +230,12 @@ export class JobWorkerPool {
     }
   }
 
-  public async approveJob(jobId: string, interruptId: string): Promise<boolean> {
+  public async approveJob(
+    jobId: string,
+    interruptId: string,
+    scope?: 'once' | 'session' | 'always',
+    feedback?: string
+  ): Promise<boolean> {
     const job = this.queue.getJob(jobId);
     if (!job || job.status !== 'awaiting_approval') return false;
     if (interruptId && interruptId !== 'default' && job.interrupt?.interruptId && job.interrupt.interruptId !== interruptId) {
@@ -224,15 +243,18 @@ export class JobWorkerPool {
     }
 
     try {
-      const session = stateManager.loadSession(job.sessionId);
-      session.interrupted = false;
-      session.interruptId = null;
-      stateManager.saveSession(session);
+      const effectiveInterruptId = job.interrupt?.interruptId || interruptId;
+      this.pendingResumes.set(jobId, {
+        interruptId: effectiveInterruptId,
+        approved: true,
+        feedback,
+        scope,
+      });
 
       job.status = 'queued';
       job.interrupt = null;
       this.queue.updateJob(job);
-      this.queue.emitEvent(job.id, 'job:resumed', { jobId, interruptId, approved: true });
+      this.queue.emitEvent(job.id, 'job:resumed', { jobId, interruptId: effectiveInterruptId, approved: true });
       this.triggerProcessing();
       return true;
     } catch (e) {
@@ -248,10 +270,16 @@ export class JobWorkerPool {
     }
 
     try {
+      this.pendingResumes.delete(jobId);
       const session = stateManager.loadSession(job.sessionId);
-      session.interrupted = false;
-      session.interruptId = null;
-      stateManager.saveSession(session);
+      const effectiveInterruptId = job.interrupt?.interruptId || interruptId;
+      if (session.interrupted && typeof runner.resume === 'function') {
+        await runner.resume(session, effectiveInterruptId, false, reason);
+      } else {
+        session.interrupted = false;
+        session.interruptId = null;
+        stateManager.saveSession(session);
+      }
 
       job.status = 'cancelled';
       job.finishedAt = new Date().toISOString();

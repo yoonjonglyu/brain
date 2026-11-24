@@ -4,6 +4,7 @@
 import config from '../../infra/config/index.js';
 import logger from '../../infra/log/index.js';
 import { isTestEnvironment } from '../../infra/paths.js';
+import { assertSafePublicUrl } from '../../guards/ssrf-guard.js';
 import type { AssistantTask } from './types.js';
 
 /**
@@ -151,14 +152,12 @@ export async function dispatchDelivery(
 
     if (target.startsWith('webhook:')) {
       const url = target.substring('webhook:'.length).trim();
-      if (!/^https?:\/\//i.test(url)) {
-        logger.warn(`[Delivery] Invalid webhook URL rejected: '${url}'`);
-        return false;
-      }
+      await assertSafePublicUrl(url);
       const webhookTimeoutMs = config.get('delivery.webhookTimeoutMs', 10000);
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        redirect: 'error',
         body: JSON.stringify({
           taskId: task.id,
           title: task.title,

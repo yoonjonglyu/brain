@@ -140,6 +140,8 @@ Execute cloud automation procedures.
     const address = server.address() as any;
     const port = address.port;
 
+    const prevAllowPrivate = process.env.BRAIN_ALLOW_PRIVATE_URLS;
+    process.env.BRAIN_ALLOW_PRIVATE_URLS = 'true';
     try {
       // Remote download & installation test including redirect
       const remoteUrl = `http://127.0.0.1:${port}/redirect`;
@@ -159,6 +161,8 @@ Execute cloud automation procedures.
       assert.strictEqual(skillLoader.getSkill('remote-cloud-skill'), null);
       console.log('   ✅ HTTP Remote Download & 302 Redirect handling passed.');
     } finally {
+      if (prevAllowPrivate === undefined) delete process.env.BRAIN_ALLOW_PRIVATE_URLS;
+      else process.env.BRAIN_ALLOW_PRIVATE_URLS = prevAllowPrivate;
       await new Promise((resolve) => server.close(resolve));
     }
   }

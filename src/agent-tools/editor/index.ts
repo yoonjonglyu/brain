@@ -120,7 +120,7 @@ export async function replaceInFileAsync(
     const sliceStr = lines.slice(startIdx, endIdx).join('\n');
 
     if (sliceStr.includes(normTarget)) {
-      const patchedSlice = sliceStr.replace(normTarget, normReplacement);
+      const patchedSlice = sliceStr.replace(normTarget, () => normReplacement);
       lines.splice(startIdx, endIdx - startIdx, patchedSlice);
       patchedNorm = lines.join('\n');
       matchType = 'line_range_anchor';
@@ -129,7 +129,7 @@ export async function replaceInFileAsync(
 
   // 2) Standard exact match
   if (!patchedNorm && normOriginal.includes(normTarget)) {
-    patchedNorm = normOriginal.replace(normTarget, normReplacement);
+    patchedNorm = normOriginal.replace(normTarget, () => normReplacement);
     matchType = 'exact';
   }
 

@@ -5,6 +5,7 @@ import path from 'path';
 import PATHS from '../infra/paths.js';
 import logger from '../infra/log/index.js';
 import { readJson, writeJsonAtomic } from '../infra/fs-utils.js';
+import { defaultShellSecurityPolicy } from './policies/shell-policy.js';
 
 const SAFE_DEV_SHELL_BINARIES = new Set([
   'node',
@@ -21,7 +22,6 @@ const SAFE_DEV_SHELL_BINARIES = new Set([
   'cargo',
   'go',
   'git',
-  'curl',
   'rg',
   'get-childitem',
   'select-object',
@@ -33,6 +33,9 @@ const SAFE_DEV_SHELL_BINARIES = new Set([
   'ps',
   'hostname',
 ]);
+
+const INTERPRETER_BINARIES = new Set(['node', 'python', 'python3', 'npx', 'tsx']);
+const SAFE_INTERPRETER_ARGS = /^(?:--?v(?:ersion)?|--?h(?:elp)?|--check)$/i;
 
 const SAFE_PIPE_FILTER_BINARIES = new Set([
   'grep',
@@ -261,7 +264,14 @@ export class ApprovalGrantManager {
             return Boolean(bin) && (SAFE_DEV_SHELL_BINARIES.has(bin) || SAFE_PIPE_FILTER_BINARIES.has(bin));
           });
           if (firstBin && SAFE_DEV_SHELL_BINARIES.has(firstBin) && tailSafe) {
-            patternSig = `${toolSig}:bin:${firstBin}`;
+            const firstStageTokens = stages[0].trim().split(/\s+/).slice(1);
+            const gitSafe = firstBin !== 'git' || !defaultShellSecurityPolicy.disallowedGitArgs.test(rawCmd);
+            const interpSafe =
+              !INTERPRETER_BINARIES.has(firstBin) ||
+              (firstStageTokens.length > 0 && firstStageTokens.every((tok) => SAFE_INTERPRETER_ARGS.test(tok)));
+            if (gitSafe && interpSafe) {
+              patternSig = `${toolSig}:bin:${firstBin}`;
+            }
           }
         }
       }

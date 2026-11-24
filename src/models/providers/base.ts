@@ -215,17 +215,22 @@ export class OpenAICompatibleProvider implements ModelProvider {
   constructor(_config: Record<string, any>, defaults: OpenAICompatibleDefaults = { providerLabel: 'OpenAIProvider' }) {
     this.providerLabel = defaults.providerLabel;
 
-    const apiKey =
-      _config.apiKey ||
-      (defaults.apiKeyConfigKey ? config.get(defaults.apiKeyConfigKey) : undefined) ||
-      (defaults.apiKeyEnvVar ? process.env[defaults.apiKeyEnvVar] : undefined) ||
-      'EMPTY';
-
     const baseURL =
       _config.baseURL ||
       (defaults.baseURLConfigKey ? config.get(defaults.baseURLConfigKey) : undefined) ||
       (defaults.baseURLEnvVar ? process.env[defaults.baseURLEnvVar] : undefined) ||
       defaults.defaultBaseURL;
+
+    const isForeignBaseUrl =
+      Boolean(_config.baseURL && defaults.defaultBaseURL && _config.baseURL !== defaults.defaultBaseURL) ||
+      Boolean(_config.baseURL && !defaults.defaultBaseURL && defaults.apiKeyEnvVar === 'OPENAI_API_KEY');
+
+    const allowDefaultFallback = !_config._disableDefaultApiKeyFallback && !isForeignBaseUrl;
+    const apiKey =
+      _config.apiKey ||
+      (allowDefaultFallback && defaults.apiKeyConfigKey ? config.get(defaults.apiKeyConfigKey) : undefined) ||
+      (allowDefaultFallback && defaults.apiKeyEnvVar ? process.env[defaults.apiKeyEnvVar] : undefined) ||
+      'EMPTY';
 
     this.apiKey = apiKey;
     this.baseURL = baseURL;

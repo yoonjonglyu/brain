@@ -6,9 +6,18 @@ import path from 'path';
 import fs from 'fs';
 import { register } from 'tsx/esm/api';
 
-register();
-const { default: installer } = await import('../src/core/skills/skill-installer.ts');
-const { default: skillLoader } = await import('../src/core/skills/skill-loader.ts');
+const distInstaller = path.resolve(import.meta.dirname, '../dist/src/core/skills/skill-installer.js');
+const distLoader = path.resolve(import.meta.dirname, '../dist/src/core/skills/skill-loader.js');
+let installer;
+let skillLoader;
+if (fs.existsSync(distInstaller) && fs.existsSync(distLoader)) {
+  ({ default: installer } = await import(distInstaller));
+  ({ default: skillLoader } = await import(distLoader));
+} else {
+  register();
+  ({ default: installer } = await import('../src/core/skills/skill-installer.ts'));
+  ({ default: skillLoader } = await import('../src/core/skills/skill-loader.ts'));
+}
 
 async function main() {
   const args = process.argv.slice(2);

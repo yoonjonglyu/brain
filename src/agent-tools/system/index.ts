@@ -161,15 +161,17 @@ export async function checkDependenciesAsync(): Promise<any> {
  * 4. Screen Capture / Desktop Screenshot
  */
 export async function captureScreenAsync(targetPath?: string): Promise<any> {
+  const wsRoot = pathGuard.getWorkspaceRoot();
   let dest = typeof targetPath === 'string' && targetPath.trim() ? targetPath.trim() : null;
   if (!dest) {
-    const scratchDir = path.join(WORKSPACE_ROOT, '.brain', 'scratch');
+    const scratchDir = path.join(wsRoot, '.brain', 'scratch');
     fs.mkdirSync(scratchDir, { recursive: true });
     dest = path.join(scratchDir, `screenshot_${Date.now()}.png`);
   } else if (!path.isAbsolute(dest)) {
-    dest = path.resolve(WORKSPACE_ROOT, dest);
+    dest = path.resolve(wsRoot, dest);
   }
 
+  dest = pathGuard.assertPathSafe(dest);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const wantPng = path.extname(dest).toLowerCase() !== '.jpg' && path.extname(dest).toLowerCase() !== '.jpeg';
 

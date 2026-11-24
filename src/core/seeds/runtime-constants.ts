@@ -194,6 +194,13 @@ export const RBAC_ADMIN_ONLY_COMMANDS = new Set([
   '/rewind',
   '/undo',
   '/rollback',
+  '/yolo',
+  '/workspace',
+  '/cd',
+  '/skill-install',
+  '/config',
+  '/model',
+  '/update',
 ]);
 
 export const SANDBOX_DEFAULT_PASSTHROUGH = [

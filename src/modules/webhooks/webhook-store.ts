@@ -22,7 +22,7 @@ export function verifyWebhookSignature(
   rawBody: string,
   headers: Record<string, string | string[] | undefined>
 ): boolean {
-  if (!secret) return true;
+  if (!secret || !secret.trim()) return false;
 
   const directSecret = headers['x-brain-webhook-secret'];
   if (typeof directSecret === 'string' && directSecret.length > 0) {
@@ -93,11 +93,12 @@ export class WebhookStore {
     const db = this.ensureDb();
     const id = input.id || `hk-${crypto.randomBytes(6).toString('hex')}`;
     const existing = input.id ? this.getWebhook(input.id) : null;
-    // Policy A: When re-registering with the same ID without an explicit secret, preserve the existing secret to maintain active integrations
+    // Policy A: When re-registering with the same ID without a non-empty secret, preserve existing secret or auto-generate
+    const providedSecret = typeof input.secret === 'string' ? input.secret.trim() : '';
     const secret =
-      input.secret !== undefined
-        ? input.secret
-        : existing?.secret || crypto.randomBytes(16).toString('hex');
+      providedSecret ||
+      existing?.secret ||
+      crypto.randomBytes(24).toString('hex');
     const createdAt = existing?.createdAt || new Date().toISOString();
 
     db.prepare(`

@@ -71,7 +71,6 @@ export async function executeAssistantTask(
   const circuitBreakerLimit = config.get('tasks.cronCircuitBreakerLimit', 3);
   const archiveKeepCount = config.get('tasks.archiveKeepCount', 30);
 
-  const prevWorkspaceRoot = pathGuard.getExplicitWorkspaceRoot();
   let worktreeInfo: { path: string; branch?: string } | null = null;
   let basePrompt = task.prompt;
   if (task.metadata?.worktree || task.metadata?.isolateWorktree) {
@@ -80,7 +79,6 @@ export async function executeAssistantTask(
       worktreeInfo = await worktreeManager.createSubagentWorktree(process.cwd(), task.id);
       if (worktreeInfo) {
         session.context = { ...(session.context || {}), workspaceRoot: worktreeInfo.path };
-        pathGuard.setWorkspaceRoot(worktreeInfo.path);
         basePrompt += worktreeManager.buildWorktreeContextNote(worktreeInfo as any);
       }
     } catch (wtErr: any) {
@@ -88,6 +86,7 @@ export async function executeAssistantTask(
     }
   }
 
+  const runInScope = async (): Promise<any> => {
   try {
     let res: EngineResult;
     let handledByRunner = false;
@@ -285,7 +284,6 @@ export async function executeAssistantTask(
     return { error: err.message };
   } finally {
     if (worktreeInfo) {
-      pathGuard.setWorkspaceRoot(prevWorkspaceRoot);
       try {
         const { default: worktreeManager } = await import('../../core/sandbox/worktree.js');
         const fin = await worktreeManager.finalizeSubagentWorktree(worktreeInfo as any, { prune: true });
@@ -298,6 +296,11 @@ export async function executeAssistantTask(
     }
     deps.setActiveTaskExecution(null);
   }
+  };
+
+  return worktreeInfo
+    ? pathGuard.runWithWorkspaceRoot(worktreeInfo.path, runInScope)
+    : runInScope();
 }
 
 export function syncAssistantHitlDecision(

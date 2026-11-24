@@ -158,7 +158,9 @@ export class CloudSandboxDriver extends BaseSandboxDriver {
   }
 
   async executeSnippet(language: string, code: string, options: SandboxExecOptions = {}): Promise<SandboxExecResult> {
-    const cmd = language === 'python' ? `python -c ${JSON.stringify(code)}` : `node -e ${JSON.stringify(code)}`;
+    const sq = (s: string) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+    const lang = (language || 'javascript').toLowerCase();
+    const cmd = lang === 'python' || lang === 'py' ? `python3 -c ${sq(code)}` : `node -e ${sq(code)}`;
     return this.execute(cmd, options);
   }
 }

@@ -132,6 +132,12 @@ export class BrainServer {
           }
         }
 
+        // Agent backend routes (/v1/agent/*) enforce unified tenant/server-token auth inside AgentBackendRouter
+        if (pathname.startsWith('/v1/agent/')) {
+          await this.handleApi(req, res, pathname, method, parsedUrl);
+          return;
+        }
+
         // Allow public monitoring on GET /v1/health; require remote token auth for all other /v1/* routes
         if (pathname !== '/v1/health' && !this.verifyAuth(req, parsedUrl)) {
           this.sendJson(res, 401, {

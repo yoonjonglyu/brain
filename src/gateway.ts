@@ -110,15 +110,39 @@ export async function main(): Promise<void> {
         userName: string,
         targetId: string | number,
         platform: GatewayPlatform = 'telegram',
-        scope?: 'once' | 'session' | 'always'
+        scope?: 'once' | 'session' | 'always',
+        actor?: { userId?: string; userName?: string; platform?: GatewayPlatform }
       ) => {
+        const senderId = actor?.userId || userName;
+        const senderRole = resolveSenderRole(senderId, actor?.platform || platform);
+        if (!canApproveGate(senderRole)) {
+          auditLogger.log({
+            platform,
+            userId: String(senderId || ''),
+            userName: String(userName || ''),
+            role: senderRole,
+            sessionId: resolveGatewaySessionId(platform, targetId),
+            actionType: 'hitl',
+            actionName: interruptId,
+            decision: 'deny',
+            detail: `RBAC denied HITL approval (role=${senderRole})`,
+          });
+          await gateway.sendToPlatform(
+            platform,
+            targetId,
+            `⛔ Unauthorized: HITL approval requires admin role (current role: ${senderRole}).`
+          );
+          return { success: false, error: 'Unauthorized: admin role required for HITL approval' };
+        }
+
         console.log(
-          `[Gateway Runner] HITL decision received (${platform}) from @${userName}: approved=${approved}, interruptId=${interruptId}`
+          `[Gateway Runner] HITL decision received (${platform}) from @${userName} (${senderRole}): approved=${approved}, interruptId=${interruptId}`
         );
         auditLogger.log({
           platform,
+          userId: String(senderId || ''),
           userName: String(userName || ''),
-          role: 'admin',
+          role: senderRole,
           sessionId: resolveGatewaySessionId(platform, targetId),
           actionType: 'hitl',
           actionName: interruptId,

@@ -41,6 +41,7 @@ export interface TenantContext {
   tenant: Tenant;
   apiKey?: ApiKeyRecord;
   isDevBypass: boolean;
+  isAdmin?: boolean;
 }
 
 export type JobStatus =

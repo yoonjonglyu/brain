@@ -27,9 +27,9 @@ export const workspaceCommand: SlashCommandHandler = {
         ? path.resolve(targetDir)
         : path.resolve(pathGuard.getWorkspaceRoot(), targetDir);
 
-      if (!fs.existsSync(resolved)) {
+      if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
         return {
-          output: `❌ Error: Directory does not exist: ${resolved}`,
+          output: `❌ Error: Directory does not exist or is not a folder: ${resolved}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }

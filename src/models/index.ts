@@ -103,11 +103,12 @@ export class ModelManager {
     if (settings.endpoint && this.endpoints[settings.endpoint]) {
       const ep = this.endpoints[settings.endpoint];
       providerType = ep.type;
-      const apiKey = ep.apiKeyConfig ? config.get(ep.apiKeyConfig) : undefined;
+      const resolvedKey = ep.apiKeyConfig ? config.get(ep.apiKeyConfig) : undefined;
       providerConfig = {
         ...providerConfig,
         baseURL: ep.baseURL,
-        apiKey,
+        apiKey: resolvedKey || 'EMPTY',
+        _disableDefaultApiKeyFallback: settings.endpoint !== 'openai',
       };
     }
 

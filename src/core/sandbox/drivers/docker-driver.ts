@@ -54,10 +54,7 @@ export class DockerSandboxDriver extends BaseSandboxDriver {
     }
   }
 
-  /**
-   * Executes a command within a sandboxed Docker container
-   */
-  async execute(command: string, options: SandboxExecOptions = {}): Promise<SandboxExecResult> {
+  private _runContainerArgs(cmdArgs: string[], options: SandboxExecOptions = {}): Promise<SandboxExecResult> {
     const startTime = Date.now();
     const timeoutMs = options.timeoutMs ?? this.policy.timeout_ms ?? 60000;
     const workspaceRoot = pathGuard.getWorkspaceRoot();
@@ -94,8 +91,7 @@ export class DockerSandboxDriver extends BaseSandboxDriver {
       dockerArgs.push('-e', `${k}=${v}`);
     }
 
-    dockerArgs.push(image);
-    dockerArgs.push('sh', '-c', command);
+    dockerArgs.push(image, ...cmdArgs);
 
     return new Promise((resolve) => {
       let stdout = '';
@@ -168,21 +164,24 @@ export class DockerSandboxDriver extends BaseSandboxDriver {
   }
 
   /**
-   * Executes code snippet inside Docker
+   * Executes a command within a sandboxed Docker container
+   */
+  async execute(command: string, options: SandboxExecOptions = {}): Promise<SandboxExecResult> {
+    return this._runContainerArgs(['sh', '-c', command], options);
+  }
+
+  /**
+   * Executes code snippet inside Docker (direct argv without sh -c interpolation)
    */
   async executeSnippet(language: string, code: string, options: SandboxExecOptions = {}): Promise<SandboxExecResult> {
     const lang = (language || 'javascript').toLowerCase();
-    let runnerCmd: string;
-
     if (lang === 'javascript' || lang === 'js' || lang === 'node') {
-      runnerCmd = `node -e ${JSON.stringify(code)}`;
-    } else if (lang === 'python' || lang === 'py') {
-      runnerCmd = `python3 -c ${JSON.stringify(code)}`;
-    } else {
-      throw new Error(`Unsupported snippet language: ${language}`);
+      return this._runContainerArgs(['node', '-e', code], options);
     }
-
-    return this.execute(runnerCmd, options);
+    if (lang === 'python' || lang === 'py') {
+      return this._runContainerArgs(['python3', '-c', code], options);
+    }
+    throw new Error(`Unsupported snippet language: ${language}`);
   }
 }
 

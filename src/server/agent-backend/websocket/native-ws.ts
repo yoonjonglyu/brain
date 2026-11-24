@@ -199,6 +199,7 @@ export class AgentWebSocketGateway {
   private workerPool: JobWorkerPool;
   private tenantStore: TenantStore;
   private connections: Map<string, WsConnection> = new Map();
+  private connectionAuth: Map<string, { tenantId: string; isAdmin: boolean }> = new Map();
   private clientSubscriptions: Map<string, Set<() => void>> = new Map();
 
   constructor(
@@ -224,36 +225,48 @@ export class AgentWebSocketGateway {
       return;
     }
 
-    // Security: verify remote access authentication
+    // Security: verify remote access authentication and capture tenant identity for this socket
     const authRequired = resolveAuthRequired() || process.env.BRAIN_REQUIRE_AUTH === 'true';
-    if (authRequired) {
-      const parsedUrl = url.parse(reqUrl, true);
-      const serverToken = resolveServerToken();
-      let isAuthed = verifyAuth(req, parsedUrl, serverToken, true);
+    const parsedUrl = url.parse(reqUrl, true);
+    const serverToken = resolveServerToken();
+    let connTenantId = 'tenant_default';
+    let connIsAdmin = true;
 
-      if (!isAuthed) {
-        let candToken = ((parsedUrl.query?.token as string) || '').trim();
-        const authHeader = req.headers['authorization'];
-        if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
-          candToken = authHeader.slice(7).trim();
-        } else if (req.headers['x-api-key']) {
-          candToken = String(req.headers['x-api-key']).trim();
-        }
-        if (candToken && this.tenantStore.verifyApiKey(candToken)) {
-          isAuthed = true;
-        }
-      }
+    let candToken = ((parsedUrl.query?.token as string) || '').trim();
+    const authHeader = req.headers['authorization'];
+    if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
+      candToken = authHeader.slice(7).trim();
+    } else if (req.headers['x-api-key']) {
+      candToken = String(req.headers['x-api-key']).trim();
+    } else if (req.headers['x-brain-token']) {
+      candToken = String(req.headers['x-brain-token']).trim();
+    }
 
-      if (!isAuthed) {
-        socket.write(
-          'HTTP/1.1 401 Unauthorized\r\n' +
-          'Content-Type: application/json\r\n' +
-          'Connection: close\r\n\r\n' +
-          '{"error":"Unauthorized: Valid authentication token required for WebSocket access","code":"UNAUTHORIZED"}\r\n'
-        );
-        socket.destroy();
-        return;
+    let isAuthed = verifyAuth(req, parsedUrl, serverToken, true);
+    if (!isAuthed && candToken) {
+      const verifiedKey = this.tenantStore.verifyApiKey(candToken);
+      if (verifiedKey) {
+        isAuthed = true;
+        connTenantId = verifiedKey.tenant.tenantId;
+        const scopes = Array.isArray(verifiedKey.apiKey.scopes) ? verifiedKey.apiKey.scopes : [];
+        connIsAdmin = scopes.includes('admin') || connTenantId === 'tenant_default';
       }
+    }
+
+    if (authRequired && !isAuthed) {
+      socket.write(
+        'HTTP/1.1 401 Unauthorized\r\n' +
+        'Content-Type: application/json\r\n' +
+        'Connection: close\r\n\r\n' +
+        '{"error":"Unauthorized: Valid authentication token required for WebSocket access","code":"UNAUTHORIZED"}\r\n'
+      );
+      socket.destroy();
+      return;
+    }
+
+    if (!authRequired && !candToken) {
+      connTenantId = 'tenant_default';
+      connIsAdmin = true;
     }
 
     const key = req.headers['sec-websocket-key'];
@@ -280,6 +293,7 @@ export class AgentWebSocketGateway {
 
     const conn = new WsConnection(socket);
     this.connections.set(conn.id, conn);
+    this.connectionAuth.set(conn.id, { tenantId: connTenantId, isAdmin: connIsAdmin });
     this.clientSubscriptions.set(conn.id, new Set());
 
     conn.on('message', (msg: WsClientMessage) => this.handleClientMessage(conn, msg));
@@ -296,6 +310,7 @@ export class AgentWebSocketGateway {
         for (const unsub of unsubs) unsub();
       }
       this.clientSubscriptions.delete(conn.id);
+      this.connectionAuth.delete(conn.id);
       this.connections.delete(conn.id);
     });
   }
@@ -306,18 +321,42 @@ export class AgentWebSocketGateway {
       return;
     }
 
-    // Resolve tenant
-    const authRequired = resolveAuthRequired() || process.env.BRAIN_REQUIRE_AUTH === 'true';
-    let tenantId = 'tenant_default';
+    // Resolve tenant & admin state from connection upgrade or explicit message token
+    const connAuth = this.connectionAuth.get(conn.id) || { tenantId: 'tenant_default', isAdmin: false };
+    let tenantId = connAuth.tenantId;
+    let isAdmin = connAuth.isAdmin;
     if (msg.token) {
-      const verified = this.tenantStore.verifyApiKey(msg.token);
-      if (verified) {
-        tenantId = verified.tenant.tenantId;
-      } else if (authRequired) {
-        conn.send({ event: 'error', data: 'Unauthorized: Invalid or expired API Key', timestamp: new Date().toISOString() });
-        return;
+      const serverToken = resolveServerToken();
+      const candBuf = Buffer.from(String(msg.token));
+      const srvBuf = Buffer.from(serverToken);
+      if (candBuf.length === srvBuf.length && crypto.timingSafeEqual(candBuf, srvBuf)) {
+        tenantId = 'tenant_default';
+        isAdmin = true;
+      } else {
+        const verified = this.tenantStore.verifyApiKey(msg.token);
+        if (verified) {
+          tenantId = verified.tenant.tenantId;
+          const scopes = Array.isArray(verified.apiKey.scopes) ? verified.apiKey.scopes : [];
+          isAdmin = scopes.includes('admin') || tenantId === 'tenant_default';
+        } else {
+          conn.send({ event: 'error', data: 'Unauthorized: Invalid or expired API Key', timestamp: new Date().toISOString() });
+          return;
+        }
       }
     }
+
+    const canAccessJob = (jobId: string): boolean => {
+      const job = this.queue.getJob(jobId);
+      if (!job) {
+        conn.send({ event: 'error', data: `Job [${jobId}] not found`, timestamp: new Date().toISOString() });
+        return false;
+      }
+      if (!isAdmin && job.tenantId !== tenantId) {
+        conn.send({ event: 'error', data: `Forbidden: Job [${jobId}] belongs to another tenant`, timestamp: new Date().toISOString() });
+        return false;
+      }
+      return true;
+    };
 
     if (msg.action === 'chat') {
       if (!msg.prompt) {
@@ -344,11 +383,13 @@ export class AgentWebSocketGateway {
     }
 
     if (msg.action === 'subscribe' && msg.jobId) {
+      if (!canAccessJob(msg.jobId)) return;
       this.subscribeClientToJob(conn, msg.jobId);
       return;
     }
 
     if (msg.action === 'approve' && msg.jobId && msg.interruptId) {
+      if (!canAccessJob(msg.jobId)) return;
       const success = await this.workerPool.approveJob(msg.jobId, msg.interruptId);
       conn.send({
         event: 'job:resumed',
@@ -360,6 +401,7 @@ export class AgentWebSocketGateway {
     }
 
     if (msg.action === 'reject' && msg.jobId && msg.interruptId) {
+      if (!canAccessJob(msg.jobId)) return;
       const success = await this.workerPool.rejectJob(msg.jobId, msg.interruptId, msg.reason);
       conn.send({
         event: 'job:cancelled',
@@ -371,6 +413,7 @@ export class AgentWebSocketGateway {
     }
 
     if (msg.action === 'cancel' && msg.jobId) {
+      if (!canAccessJob(msg.jobId)) return;
       const cancelled = this.queue.cancelJob(msg.jobId);
       conn.send({
         event: 'job:cancelled',

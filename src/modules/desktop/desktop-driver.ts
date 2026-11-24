@@ -1061,7 +1061,13 @@ class PosixFallbackExecutor implements DesktopExecutor {
 
   async focusWindow(target: string): Promise<{ success: boolean; window?: WindowInfo | null; error?: string }> {
     if (process.platform === 'darwin') {
-      await execAsync('osascript', ['-e', `tell application "${target.replace(/"/g, '')}" to activate`]);
+      await execAsync('osascript', [
+        '-e', 'on run argv',
+        '-e', 'tell application (item 1 of argv) to activate',
+        '-e', 'end run',
+        '--',
+        String(target || ''),
+      ]);
       return { success: true, window: await this.getActiveWindow() };
     }
     if (process.platform === 'linux') {
@@ -1134,7 +1140,15 @@ class PosixFallbackExecutor implements DesktopExecutor {
 
   async typeText(text: string): Promise<void> {
     if (process.platform === 'linux') await execAsync('xdotool', ['type', '--clearmodifiers', text]);
-    else if (process.platform === 'darwin') await execAsync('osascript', ['-e', `tell application "System Events" to keystroke "${text.replace(/"/g, '\\"')}"`]);
+    else if (process.platform === 'darwin') {
+      await execAsync('osascript', [
+        '-e', 'on run argv',
+        '-e', 'tell application "System Events" to keystroke (item 1 of argv)',
+        '-e', 'end run',
+        '--',
+        String(text || ''),
+      ]);
+    }
   }
 
   async sendHotkey(keys: string): Promise<void> {

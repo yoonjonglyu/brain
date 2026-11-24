@@ -13,6 +13,7 @@ import skillLoader from './skill-loader.js';
 import logger from '../../infra/log/index.js';
 import PATHS from '../../infra/paths.js';
 import pathGuard from '../../guards/path-guard.js';
+import { assertSafePublicUrl } from '../../guards/ssrf-guard.js';
 import type { StandardSkillMetadata } from 'types';
 
 export type SkillScope = 'local' | 'global' | 'project';
@@ -106,14 +107,10 @@ export class SkillInstaller {
       throw new Error('Too many redirects while downloading skill.');
     }
 
-    return new Promise((resolve, reject) => {
-      let parsedUrl: URL;
-      try {
-        parsedUrl = new URL(targetUrl);
-      } catch (e: any) {
-        return reject(new Error(`Invalid URL: ${targetUrl}`));
-      }
+    const parsedUrl = await assertSafePublicUrl(targetUrl);
+    const maxBytes = 2 * 1024 * 1024; // 2MB SKILL.md cap
 
+    return new Promise((resolve, reject) => {
       const client = parsedUrl.protocol === 'http:' ? http : https;
       const options = {
         headers: {
@@ -137,7 +134,12 @@ export class SkillInstaller {
 
         res.setEncoding('utf8');
         let data = '';
-        res.on('data', (chunk) => { data += chunk; });
+        res.on('data', (chunk) => {
+          data += chunk;
+          if (Buffer.byteLength(data, 'utf8') > maxBytes) {
+            req.destroy(new Error(`Skill content exceeds ${maxBytes} bytes limit.`));
+          }
+        });
         res.on('end', () => resolve(data));
       });
 

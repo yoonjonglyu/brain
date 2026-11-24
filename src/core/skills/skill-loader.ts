@@ -300,7 +300,7 @@ export class SkillLoader {
     const text = userInput.trim().toLowerCase();
     if (!text) return null;
 
-    const parsed = FlagParser.parse(userInput);
+    const parsed = FlagParser.parse(userInput, { promptMode: !userInput.trimStart().startsWith('/') });
     if (parsed.flags.skill && typeof parsed.flags.skill === 'string') {
       const explicitName = parsed.flags.skill.toLowerCase();
       if (this.skills.has(explicitName)) {
@@ -362,7 +362,7 @@ export class SkillLoader {
     if (!text) return null;
 
     // 1. Detect explicit skill tags/flags via universal FlagParser ([skill:name], --skill name, etc.)
-    const parsed = FlagParser.parse(userInput);
+    const parsed = FlagParser.parse(userInput, { promptMode: !userInput.trimStart().startsWith('/') });
     if (parsed.flags.skill && typeof parsed.flags.skill === 'string') {
       const explicitName = parsed.flags.skill.toLowerCase();
       if (this.skills.has(explicitName)) {

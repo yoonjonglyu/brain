@@ -42,9 +42,16 @@ export class ContextRouter {
     const iteration = options.iteration || 0;
     const profileId = options.roleId || session?.profile?.profileId || session?.context?.role || 'developer';
     const profile = orchestrator.getProfile(profileId);
-    const baseSkills: string[] = Array.isArray(session?.context?.skills) && session.context.skills.length > 0
-      ? session.context.skills
-      : (profile?.skills || profile?.tools || ['file', 'shell']);
+    const hasSessionSkills = Array.isArray(session?.context?.skills);
+    const hasProfileSkills = Array.isArray(profile?.skills);
+    const hasProfileTools = Array.isArray(profile?.tools);
+    const baseSkills: string[] = hasSessionSkills
+      ? (session!.context!.skills as string[])
+      : hasProfileSkills
+        ? (profile!.skills as string[])
+        : hasProfileTools
+          ? (profile!.tools as string[])
+          : ['file', 'shell'];
 
     // Identify conversational / persona chat profile
     const isCharOrChat = Boolean(
@@ -57,10 +64,10 @@ export class ContextRouter {
                             (session?.context?.tools && session.context.tools.length > 0) ||
                             (profile?.skills && profile.skills.length > 0) ||
                             (profile?.tools && profile.tools.length > 0);
-    const hasExplicitProfileSkills =
-      (Array.isArray(session?.context?.skills) && session.context.skills.length > 0) ||
-      (Array.isArray(profile?.skills) && profile.skills.length > 0) ||
-      (Array.isArray(profile?.tools) && profile.tools.length > 0);
+    const hasExplicitZeroSkills =
+      (hasSessionSkills && session!.context!.skills!.length === 0) ||
+      (!hasSessionSkills && hasProfileSkills && profile!.skills!.length === 0 && !profileHasTools);
+    const hasExplicitProfileSkills = hasSessionSkills || hasProfileSkills || hasProfileTools;
 
     // Expand candidate pool with dynamic plugins/MCP; enforce profile skill allowlists when explicitly configured
     const allRegisteredEntries = typeof skillbookManager.listSkills === 'function'
@@ -81,7 +88,7 @@ export class ContextRouter {
       !hasExplicitProfileSkills || baseSkills.includes(t) || dynamicExtSkills.includes(t)
     );
 
-    const candidateSkills = (isCharOrChat && !profileHasTools)
+    const candidateSkills = hasExplicitZeroSkills || (isCharOrChat && !profileHasTools)
       ? []
       : hasExplicitProfileSkills
         ? Array.from(new Set([...baseSkills, ...dynamicExtSkills, ...allowedHydratedTools]))
@@ -99,7 +106,7 @@ export class ContextRouter {
 
     const hydratedTools: string[] = allowedHydratedTools.filter((t: string) => candidateSkills.includes(t));
 
-    const parsed = FlagParser.extractTagsAndFlags(text);
+    const parsed = FlagParser.extractTagsAndFlags(text, { promptMode: !text.startsWith('/') });
     const flags = { ...(options.flags || {}), ...parsed.flags };
     const explicitTier = flags.tier !== undefined ? Number(flags.tier) : null;
     const customBudget = flags.budget || flags['soft-budget'] || flags.softbudget;

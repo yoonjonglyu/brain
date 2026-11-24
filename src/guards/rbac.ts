@@ -68,8 +68,12 @@ export function canRunSlashCommand(role: GatewayRole, cmdInput: string): boolean
     return false;
   }
   if (role === 'viewer') {
+    if (cmdName === '/profile') {
+      const subCmd = String(cmdInput || '').trim().split(/\s+/)[1]?.toLowerCase() || '';
+      return !subCmd || ['list', 'ls', 'info', 'show', 'status', 'current'].includes(subCmd);
+    }
     // Viewers are only allowed read-only commands such as status, help, and logs
-    return ['/status', '/help', '/skills', '/tasks', '/budget', '/profile', '/logs'].includes(cmdName);
+    return ['/status', '/help', '/skills', '/tasks', '/budget', '/logs'].includes(cmdName);
   }
   return true;
 }

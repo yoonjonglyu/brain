@@ -88,7 +88,7 @@ export function extractCharaJsonFromPng(pngBuffer: Buffer): Record<string, any> 
         const method = chunkData[nullIdx + 1];
         if ((keyword === 'chara' || keyword === 'ccv3') && method === 0) {
           try {
-            const inflated = zlib.inflateSync(chunkData.subarray(nullIdx + 2)).toString('utf8');
+            const inflated = zlib.inflateSync(chunkData.subarray(nullIdx + 2), { maxOutputLength: 2 * 1024 * 1024 }).toString('utf8');
             const parsed = decodeBase64Json(inflated);
             if (parsed) candidates[keyword] = parsed;
           } catch {}
@@ -111,7 +111,7 @@ export function extractCharaJsonFromPng(pngBuffer: Buffer): Record<string, any> 
               const rawTextBuf = chunkData.subarray(pos);
               try {
                 const textStr = compFlag === 1 && compMethod === 0
-                  ? zlib.inflateSync(rawTextBuf).toString('utf8')
+                  ? zlib.inflateSync(rawTextBuf, { maxOutputLength: 2 * 1024 * 1024 }).toString('utf8')
                   : rawTextBuf.toString('utf8');
                 const parsed = decodeBase64Json(textStr);
                 if (parsed) candidates[keyword] = parsed;

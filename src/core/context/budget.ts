@@ -210,7 +210,7 @@ export class ContextBudgetManager {
     workingOptions: EnforceBudgetOptions,
     targetLimitOverride: number | null
   ) {
-    const parsedInput = FlagParser.extractTagsAndFlags(userInput);
+    const parsedInput = FlagParser.extractTagsAndFlags(userInput, { promptMode: !String(userInput || '').trimStart().startsWith('/') });
     const flags = { ...(workingOptions.flags || {}), ...parsedInput.flags };
 
     const skipDecay = flags['no-decay'] === true || flags.decay === false || workingOptions.noDecay === true;

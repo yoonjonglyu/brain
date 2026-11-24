@@ -23,7 +23,7 @@ export function detectSpecializedTask(
   const text = input.trim();
 
   // 1. Detect explicit directive tags and flags via general FlagParser
-  const parsed = FlagParser.parse(text);
+  const parsed = FlagParser.parse(text, { promptMode: !text.startsWith('/') });
   if (parsed.flags.task) {
     const task = String(parsed.flags.task).toLowerCase();
     return {

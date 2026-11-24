@@ -65,7 +65,7 @@ export class BrainEngine {
     const stats: ExecutionStats = { apiCalls: 0, tokens: 0 };
 
     // 0. Systematic parsing of inline flags (--plan, --model, [plan], [model:xxx], etc.) via universal FlagParser
-    const parsedInput = FlagParser.parse(userInput);
+    const parsedInput = FlagParser.parse(userInput, { promptMode: !userInput.trimStart().startsWith('/') });
     let effectiveInput = parsedInput.cleanInput || userInput;
     let taskModelOverride: string | null = parsedInput.flags.model || null;
 
@@ -355,7 +355,6 @@ export class BrainEngine {
 
       if (
         Array.isArray(allowedSkills) &&
-        allowedSkills.length > 0 &&
         !allowedSkills.includes(toolCall.skill) &&
         !hydratedTools.includes(toolCall.skill) &&
         !isDynamicExtension &&

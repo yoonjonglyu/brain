@@ -202,7 +202,7 @@ export class BrainRunner {
       }
 
       // 1. Global parsing of slash commands and inline flags (shared across CLI, Web, API)
-      const parsedInput = FlagParser.parse(userInput);
+      const parsedInput = FlagParser.parse(userInput, { promptMode: !userInput.trimStart().startsWith('/') });
 
       if (parsedInput.command) {
         // Direct /plan <task> execution goes straight to the plan pipeline

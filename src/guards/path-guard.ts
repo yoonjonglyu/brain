@@ -4,6 +4,7 @@
 
 import path from 'path';
 import fs from 'fs';
+import { AsyncLocalStorage } from 'async_hooks';
 import logger from '../infra/log/index.js';
 import PATHS from '../infra/paths.js';
 import { PathSecurityPolicy, createDefaultPathSecurityPolicy } from './policies/path-policy.js';
@@ -47,6 +48,7 @@ export class PathGuard {
   public systemFolders: string[];
   public policy: PathSecurityPolicy;
   private _workspaceRoot: string | null = null;
+  private _workspaceContext = new AsyncLocalStorage<string>();
 
   constructor(policy: PathSecurityPolicy = createDefaultPathSecurityPolicy()) {
     this.defaultRoot = PATHS.root;
@@ -69,6 +71,8 @@ export class PathGuard {
   }
 
   getWorkspaceRoot(): string {
+    const scopedRoot = this._workspaceContext.getStore();
+    if (scopedRoot) return scopedRoot;
     if (this._workspaceRoot) return this._workspaceRoot;
 
     // 1. Environment variables BRAIN_WORKSPACE or WORKSPACE_ROOT
@@ -101,6 +105,11 @@ export class PathGuard {
     if (newRoot && fs.existsSync(newRoot)) {
       this._workspaceRoot = path.resolve(newRoot);
     }
+  }
+
+  runWithWorkspaceRoot<T>(dir: string, fn: () => T): T {
+    const resolved = dir ? path.resolve(dir) : this.getWorkspaceRoot();
+    return this._workspaceContext.run(resolved, fn);
   }
 
   normalizeInputPath(inputPath: string): string {
@@ -211,9 +220,11 @@ export class PathGuard {
     }
 
     const isWinAbsolute = /^[A-Za-z]:[\\/]/.test(raw);
-    const resolved = (path.isAbsolute(raw) || isWinAbsolute)
-      ? raw.replace(/\\/g, '/')
-      : path.resolve(workspaceRoot, raw).replace(/\\/g, '/');
+    const resolved = isWinAbsolute
+      ? path.win32.normalize(raw).replace(/\\/g, '/')
+      : raw.startsWith('/')
+        ? path.posix.normalize(raw)
+        : path.resolve(workspaceRoot, raw).replace(/\\/g, '/');
 
     const sysCheck = this.isSystemDirectory(resolved);
     if (sysCheck.isSystem) {
@@ -235,26 +246,47 @@ export class PathGuard {
       };
     }
 
-    // Verify actual symlink target path (Symlink Escape Protection)
+    // Verify actual symlink target path (Symlink Escape Protection, including nearest existing ancestor for non-existent paths)
     try {
+      let realTarget: string | null = null;
       if (fs.existsSync(resolved)) {
-        const real = fs.realpathSync(resolved);
-        const realSys = this.isSystemDirectory(real);
+        realTarget = fs.realpathSync(resolved);
+      } else {
+        const tailParts: string[] = [];
+        let cursor = resolved;
+        for (let depth = 0; depth < 32; depth++) {
+          const parent = isWinAbsolute ? path.win32.dirname(cursor) : path.dirname(cursor);
+          const base = isWinAbsolute ? path.win32.basename(cursor) : path.basename(cursor);
+          if (!parent || parent === cursor) break;
+          tailParts.unshift(base);
+          if (fs.existsSync(parent)) {
+            const realParent = fs.realpathSync(parent);
+            realTarget = isWinAbsolute
+              ? path.win32.join(realParent, ...tailParts)
+              : path.join(realParent, ...tailParts);
+            break;
+          }
+          cursor = parent;
+        }
+      }
+
+      if (realTarget) {
+        const realSys = this.isSystemDirectory(realTarget);
         if (realSys.isSystem) {
           return {
             isSafe: false,
-            reason: `Symlink escape detected: [${raw}] targets protected system path [${real}].`,
+            reason: `Symlink escape detected: [${raw}] targets protected system path [${realTarget}].`,
             category: 'SYMLINK_ESCAPE_ATTEMPT',
-            normalizedPath: real,
+            normalizedPath: realTarget,
           };
         }
-        const realProt = this.isProtectedFile(real);
+        const realProt = this.isProtectedFile(realTarget);
         if (realProt.isProtected) {
           return {
             isSafe: false,
             reason: realProt.reason,
             category: 'PROTECTED_FILE_ATTEMPT',
-            normalizedPath: real,
+            normalizedPath: realTarget,
           };
         }
       }
@@ -333,23 +365,20 @@ export class PathGuard {
     if (skill === 'shell' || skillName === 'execute' || skillName === 'executeCommandAsync') {
       const cmd = String(args.command || args.cmd || '');
       if (cmd) {
-        for (const sysFolder of this.systemFolders) {
-          const sysBase = path.basename(sysFolder).toLowerCase();
-          const regex = new RegExp(`(^|\\s|["'/\\\\])(${sysFolder.replace(/\\/g, '\\\\')}|${sysBase})([\\s"'/\\\\]|$)`, 'i');
-          if (regex.test(cmd)) {
-            return {
-              isSafe: false,
-              reason: `Shell command contains protected system directory reference: [${cmd}] accesses [${sysFolder}].`,
-              category: 'SHELL_SYSTEM_PROTECTION',
-              offendingValue: cmd,
-            };
-          }
+        const shellCheck = this.isShellCommandPathSafe(cmd);
+        if (!shellCheck.isSafe) {
+          return {
+            isSafe: false,
+            reason: shellCheck.reason,
+            category: 'SHELL_SYSTEM_PROTECTION',
+            offendingValue: cmd,
+          };
         }
       }
     }
 
     // 2. Validate file/directory manipulation tool parameters
-    const pathKeyPatterns = ['path', 'filepath', 'dirpath', 'targetpath', 'sourcepath', 'source', 'target', 'dest', 'file', 'dir'];
+    const pathKeyPatterns = ['path', 'filepath', 'dirpath', 'targetpath', 'sourcepath', 'source', 'target', 'dest', 'file', 'dir', 'filename'];
 
     for (const [key, value] of Object.entries(args)) {
       const lowerKey = key.toLowerCase();

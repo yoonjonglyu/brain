@@ -615,6 +615,7 @@ async function handleHitlDecision(approved, scope) {
   hitlModal.style.display = 'none';
 
   const interruptId = currentInterrupt.interruptId;
+  currentInterrupt = null;
   const feedback = hitlFeedback.value.trim();
   showStatus(approved ? t('hitlResumeApproved') : t('hitlResumeRejected'));
 
@@ -657,8 +658,6 @@ async function handleHitlDecision(approved, scope) {
   } catch (err) {
     hideStatus();
     appendSystemMessage(`❌ Resume error: ${err.message}`);
-  } finally {
-    currentInterrupt = null;
   }
 }
 

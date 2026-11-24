@@ -7,6 +7,7 @@ export interface FlagSchema {
   aliasMap?: Record<string, string>;
   defaults?: Record<string, any>;
   pIsPort?: boolean;
+  promptMode?: boolean;
 }
 
 export interface ParsedFlags {
@@ -69,7 +70,7 @@ export class FlagParser {
     }
 
     // [model:<id>] or [m:<id>]
-    workingText = workingText.replace(/\[(?:model|m):([a-zA-Z0-9._-]+)\]/gi, (_, m) => {
+    workingText = workingText.replace(/\[(?:model|m):([a-zA-Z0-9._/:@-]+)\]/gi, (_, m) => {
       flags.model = m;
       return '';
     });
@@ -115,6 +116,21 @@ export class FlagParser {
       flags.task = t.toLowerCase();
       return '';
     });
+
+    // In natural-language prompt mode (non-slash commands), preserve quotes and '--flags' verbatim
+    if (schema.promptMode && !workingText.trimStart().startsWith('/')) {
+      const preserved = workingText.replace(/[ \t]{2,}/g, ' ').trim();
+      return {
+        raw: input,
+        cleanInput: preserved,
+        args: preserved ? [preserved] : [],
+        flags,
+        hasFlag: (name: string) => flags[name] !== undefined,
+        getFlag: <T = any>(name: string, fallback?: T): T => {
+          return flags[name] !== undefined ? flags[name] : (fallback as T);
+        },
+      };
+    }
 
     // 2. Quote-preserving tokenization
     const tokens = this.tokenize(workingText);

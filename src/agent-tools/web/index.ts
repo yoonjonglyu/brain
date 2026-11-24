@@ -8,6 +8,7 @@ import path from 'path';
 import url from 'url';
 import logger from '../../infra/log/index.js';
 import pathGuard from '../../guards/path-guard.js';
+import { assertSafePublicUrl } from '../../guards/ssrf-guard.js';
 
 /**
  * Strips scripts, styles, and tags from an HTML string and converts it into readable text/Markdown.
@@ -151,6 +152,17 @@ export async function fetchUrlContentAsync(targetUrl: any, maxLength: number = 4
   }
 
   logger.info(`[WebSkill] Fetching content from: ${actualUrl}`);
+  try {
+    await assertSafePublicUrl(actualUrl);
+  } catch (ssrfErr: any) {
+    return {
+      url: actualUrl,
+      status: 403,
+      content: '',
+      error: ssrfErr.message,
+    };
+  }
+
   return new Promise((resolve) => {
     try {
       const parsed = url.parse(actualUrl);
@@ -240,11 +252,22 @@ export async function fetchUrlContentAsync(targetUrl: any, maxLength: number = 4
 /**
  * 3. Download remote file
  */
-export async function downloadFileAsync(fileUrl: string, targetPath: string): Promise<any> {
+export async function downloadFileAsync(fileUrl: string, targetPath: string, redirectCount: number = 0): Promise<any> {
+  if (redirectCount >= 5) {
+    return { success: false, status: 508, error: 'Too many redirects (exceeded maximum limit of 5 hops)' };
+  }
+
+  try {
+    await assertSafePublicUrl(fileUrl);
+  } catch (ssrfErr: any) {
+    return { success: false, status: 403, error: ssrfErr.message };
+  }
+
   const fullPath = pathGuard.assertSafePath(targetPath);
   const dir = path.dirname(fullPath);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
+  const maxDownloadBytes = 50 * 1024 * 1024; // 50MB cap
   logger.info(`[WebSkill] Downloading ${fileUrl} to ${fullPath}`);
   return new Promise((resolve) => {
     try {
@@ -254,20 +277,37 @@ export async function downloadFileAsync(fileUrl: string, targetPath: string): Pr
       }
       const client = parsed.protocol === 'https:' ? https : http;
 
-      const req = client.get(fileUrl, (res) => {
+      const req = client.get(fileUrl, { timeout: 30000 }, (res) => {
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          res.resume();
           const redirectUrl = url.resolve(fileUrl, res.headers.location);
-          return resolve(downloadFileAsync(redirectUrl, targetPath));
+          return resolve(downloadFileAsync(redirectUrl, targetPath, redirectCount + 1));
         }
 
         if (res.statusCode !== 200) {
+          res.resume();
           return resolve({ success: false, status: res.statusCode, error: `HTTP ${res.statusCode}` });
         }
 
+        let downloaded = 0;
+        let aborted = false;
         const fileStream = fs.createWriteStream(fullPath);
+
+        res.on('data', (chunk: Buffer) => {
+          downloaded += chunk.length;
+          if (downloaded > maxDownloadBytes && !aborted) {
+            aborted = true;
+            req.destroy();
+            fileStream.destroy();
+            try { if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath); } catch {}
+            resolve({ success: false, error: `Download aborted: file exceeds ${maxDownloadBytes} bytes limit` });
+          }
+        });
+
         res.pipe(fileStream);
 
         fileStream.on('finish', () => {
+          if (aborted) return;
           fileStream.close();
           const stats = fs.statSync(fullPath);
           resolve({
@@ -278,11 +318,21 @@ export async function downloadFileAsync(fileUrl: string, targetPath: string): Pr
         });
 
         fileStream.on('error', (err) => {
-          resolve({ success: false, error: err.message });
+          try { if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath); } catch {}
+          if (!aborted) resolve({ success: false, error: err.message });
         });
       });
 
-      req.on('error', (err) => resolve({ success: false, error: err.message }));
+      req.on('timeout', () => {
+        req.destroy();
+        try { if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath); } catch {}
+        resolve({ success: false, error: 'Download timed out after 30s' });
+      });
+
+      req.on('error', (err) => {
+        try { if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath); } catch {}
+        resolve({ success: false, error: err.message });
+      });
     } catch (err: any) {
       resolve({ success: false, error: err.message });
     }

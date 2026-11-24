@@ -127,27 +127,61 @@ export class OutputInterceptor {
     return parsed.tool_call ? [parsed.tool_call] : [];
   }
 
+  private _matchesForbiddenCommand(target: string, rawCmd: string): boolean {
+    const cmd = String(rawCmd || '').trim().toLowerCase();
+    if (!cmd) return false;
+    if (cmd === 'format') {
+      return /(?:^|[;&|]\s*)(?:cmd(?:\.exe)?\s+\/c\s+)?format(?:\.com)?\s+[a-z]:/i.test(target);
+    }
+    if (cmd === 'shutdown') {
+      return /(?:^|[;&|]\s*)shutdown(?:\.exe)?(?:\s|$)/i.test(target);
+    }
+    if (cmd === 'mkfs') {
+      return /(?:^|[;&|]\s*)mkfs(?:\.[a-z0-9]+)?(?:\s|$)/i.test(target);
+    }
+    if (cmd === 'printenv') {
+      return /(?:^|[;&|]\s*)printenv(?:\s|$)/i.test(target);
+    }
+    return target.toLowerCase().includes(cmd);
+  }
+
   /**
    * Global security checks: Deterministic command blocklist inspection
    */
   _checkGlobalSecurity(text?: string, parsed: any = null): InterceptResult {
     if (!text || typeof text !== 'string') return { isValid: true };
-    const { forbidden_commands = [] } = this.policy.global_security || {};
+    if (!this.policy) this.loadPolicy();
+    const { forbidden_commands = [] } = this.policy?.global_security || {};
 
     let commandCheckTarget = '';
     const calls = this._extractToolCalls(parsed);
     if (calls.length > 0) {
-      commandCheckTarget = JSON.stringify(calls.map((tc) => tc?.args || {})).toLowerCase();
+      const shellTargets: string[] = [];
+      for (const tc of calls) {
+        const skill = String(tc?.skill || '');
+        const skillName = String(tc?.skillName || '');
+        const args = tc?.args || {};
+        const isExecTool =
+          skill === 'shell' ||
+          (skill === 'editor' && (skillName === 'executeSnippetAsync' || skillName === 'runScratchScriptAsync')) ||
+          (skill === 'task' && typeof args.script === 'string');
+        if (!isExecTool) continue;
+        const cmdVal = args.command || args.cmd || args.script || args.code;
+        if (typeof cmdVal === 'string' && cmdVal.trim()) {
+          shellTargets.push(cmdVal);
+        }
+      }
+      commandCheckTarget = shellTargets.join('\n');
     } else if (!parsed) {
-      commandCheckTarget = text.toLowerCase();
+      commandCheckTarget = text;
     }
 
     if (commandCheckTarget) {
       for (const cmd of forbidden_commands) {
-        if (commandCheckTarget.includes(cmd.toLowerCase())) {
-          return { 
-            isValid: false, 
-            reason: `Security Violation: Forbidden command [${cmd}] detected.` 
+        if (this._matchesForbiddenCommand(commandCheckTarget, cmd)) {
+          return {
+            isValid: false,
+            reason: `Security Violation: Forbidden command [${cmd}] detected.`,
           };
         }
       }

@@ -9,7 +9,7 @@ import { JobQueue } from './queue/job-queue.js';
 import { JobWorkerPool } from './queue/job-worker.js';
 import { AgentTracer } from './telemetry/tracer.js';
 import { resolveCorsOrigin, parseJsonBody as parseHttpJsonBody } from '../middleware/http-utils.js';
-import type { JobEvent, JobStatus } from './types.js';
+import type { JobEvent, JobStatus, TenantContext } from './types.js';
 
 export class AgentBackendRouter {
   private static instance: AgentBackendRouter | null = null;
@@ -62,6 +62,10 @@ export class AgentBackendRouter {
     return parseHttpJsonBody(req, { maxBytes: 2 * 1024 * 1024, requireContentType: false });
   }
 
+  private canAccess(ctx: TenantContext, resourceTenantId: string): boolean {
+    return Boolean(ctx.isAdmin || ctx.tenant.tenantId === resourceTenantId);
+  }
+
   public async handle(
     req: http.IncomingMessage,
     res: http.ServerResponse,
@@ -79,17 +83,22 @@ export class AgentBackendRouter {
       if (authResult.retryAfter) {
         res.setHeader('Retry-After', String(authResult.retryAfter));
       }
-      this.sendJson(res, authResult.status, { error: authResult.error });
+      this.sendJson(res, authResult.status, {
+        error: authResult.error,
+        ...(authResult.status === 401 ? { code: 'UNAUTHORIZED' } : {}),
+      });
       return true;
     }
 
-    const { tenant } = authResult.context;
+    const authCtx = authResult.context;
+    const { tenant } = authCtx;
+    const scopedTenantId = authCtx.isAdmin ? undefined : tenant.tenantId;
 
     // ── GET /v1/agent/status ────────────────────────────────────────────────
     if (pathname === '/v1/agent/status' && method === 'GET') {
-      const queuedJobs = this.jobQueue.listJobs({ status: 'queued' });
-      const runningJobs = this.jobQueue.listJobs({ status: 'running' });
-      const awaitingJobs = this.jobQueue.listJobs({ status: 'awaiting_approval' });
+      const queuedJobs = this.jobQueue.listJobs({ tenantId: scopedTenantId, status: 'queued' });
+      const runningJobs = this.jobQueue.listJobs({ tenantId: scopedTenantId, status: 'running' });
+      const awaitingJobs = this.jobQueue.listJobs({ tenantId: scopedTenantId, status: 'awaiting_approval' });
 
       this.sendJson(res, 200, {
         success: true,
@@ -143,7 +152,7 @@ export class AgentBackendRouter {
       const limit = parsedUrl.query.limit ? parseInt(parsedUrl.query.limit as string, 10) : 50;
 
       const jobs = this.jobQueue.listJobs({
-        tenantId: tenant.tenantId === 'tenant_default' ? undefined : tenant.tenantId,
+        tenantId: scopedTenantId,
         status,
         limit,
       });
@@ -159,6 +168,10 @@ export class AgentBackendRouter {
       const job = this.jobQueue.getJob(jobId);
       if (!job) {
         this.sendJson(res, 404, { error: `Job [${jobId}] not found` });
+        return true;
+      }
+      if (!this.canAccess(authCtx, job.tenantId)) {
+        this.sendJson(res, 403, { error: `Forbidden: Job [${jobId}] belongs to another tenant` });
         return true;
       }
 
@@ -213,6 +226,10 @@ export class AgentBackendRouter {
         this.sendJson(res, 404, { error: `Job [${jobId}] not found` });
         return true;
       }
+      if (!this.canAccess(authCtx, job.tenantId)) {
+        this.sendJson(res, 403, { error: `Forbidden: Job [${jobId}] belongs to another tenant` });
+        return true;
+      }
       this.sendJson(res, 200, { success: true, job });
       return true;
     }
@@ -221,12 +238,17 @@ export class AgentBackendRouter {
     const jobCancelMatch = pathname.match(/^\/v1\/agent\/jobs\/([^/]+)\/cancel$/);
     if (jobCancelMatch && method === 'POST') {
       const jobId = jobCancelMatch[1];
-      const body = await this.parseJsonBody(req);
-      const job = this.jobQueue.cancelJob(jobId, body.reason || 'User requested cancellation');
-      if (!job) {
+      const existingJob = this.jobQueue.getJob(jobId);
+      if (!existingJob) {
         this.sendJson(res, 404, { error: `Job [${jobId}] not found` });
         return true;
       }
+      if (!this.canAccess(authCtx, existingJob.tenantId)) {
+        this.sendJson(res, 403, { error: `Forbidden: Job [${jobId}] belongs to another tenant` });
+        return true;
+      }
+      const body = await this.parseJsonBody(req);
+      const job = this.jobQueue.cancelJob(jobId, body.reason || 'User requested cancellation');
       this.sendJson(res, 200, { success: true, job });
       return true;
     }
@@ -235,9 +257,18 @@ export class AgentBackendRouter {
     const jobApproveMatch = pathname.match(/^\/v1\/agent\/jobs\/([^/]+)\/approve$/);
     if (jobApproveMatch && method === 'POST') {
       const jobId = jobApproveMatch[1];
+      const existingJob = this.jobQueue.getJob(jobId);
+      if (!existingJob) {
+        this.sendJson(res, 404, { error: `Job [${jobId}] not found` });
+        return true;
+      }
+      if (!this.canAccess(authCtx, existingJob.tenantId)) {
+        this.sendJson(res, 403, { error: `Forbidden: Job [${jobId}] belongs to another tenant` });
+        return true;
+      }
       const body = await this.parseJsonBody(req);
       const interruptId = body.interruptId || 'default';
-      const approved = await this.workerPool.approveJob(jobId, interruptId);
+      const approved = await this.workerPool.approveJob(jobId, interruptId, body.scope, body.feedback);
       if (!approved) {
         this.sendJson(res, 400, { error: `Could not approve job [${jobId}]. Job is not awaiting approval.` });
         return true;
@@ -250,6 +281,15 @@ export class AgentBackendRouter {
     const jobRejectMatch = pathname.match(/^\/v1\/agent\/jobs\/([^/]+)\/reject$/);
     if (jobRejectMatch && method === 'POST') {
       const jobId = jobRejectMatch[1];
+      const existingJob = this.jobQueue.getJob(jobId);
+      if (!existingJob) {
+        this.sendJson(res, 404, { error: `Job [${jobId}] not found` });
+        return true;
+      }
+      if (!this.canAccess(authCtx, existingJob.tenantId)) {
+        this.sendJson(res, 403, { error: `Forbidden: Job [${jobId}] belongs to another tenant` });
+        return true;
+      }
       const body = await this.parseJsonBody(req);
       const interruptId = body.interruptId || 'default';
       const rejected = await this.workerPool.rejectJob(jobId, interruptId, body.reason);
@@ -263,6 +303,10 @@ export class AgentBackendRouter {
 
     // ── GET /v1/agent/tenants ───────────────────────────────────────────────
     if (pathname === '/v1/agent/tenants' && method === 'GET') {
+      if (!authCtx.isAdmin) {
+        this.sendJson(res, 403, { error: 'Forbidden: Admin privileges required for tenant management' });
+        return true;
+      }
       const tenants = this.tenantStore.listTenants();
       this.sendJson(res, 200, { success: true, tenants });
       return true;
@@ -270,6 +314,10 @@ export class AgentBackendRouter {
 
     // ── POST /v1/agent/tenants ──────────────────────────────────────────────
     if (pathname === '/v1/agent/tenants' && method === 'POST') {
+      if (!authCtx.isAdmin) {
+        this.sendJson(res, 403, { error: 'Forbidden: Admin privileges required for tenant management' });
+        return true;
+      }
       const body = await this.parseJsonBody(req);
       if (!body.name) {
         this.sendJson(res, 400, { error: 'Tenant name is required' });
@@ -288,6 +336,10 @@ export class AgentBackendRouter {
     // ── POST /v1/agent/tenants/:id/keys (Issue API key) ──────────────────────
     const keyMatch = pathname.match(/^\/v1\/agent\/tenants\/([^/]+)\/keys$/);
     if (keyMatch && method === 'POST') {
+      if (!authCtx.isAdmin) {
+        this.sendJson(res, 403, { error: 'Forbidden: Admin privileges required for issuing API keys' });
+        return true;
+      }
       const targetTenantId = keyMatch[1];
       const body = await this.parseJsonBody(req);
       try {
@@ -315,7 +367,7 @@ export class AgentBackendRouter {
     if (pathname === '/v1/agent/traces' && method === 'GET') {
       const limit = parsedUrl.query.limit ? parseInt(parsedUrl.query.limit as string, 10) : 50;
       const traces = this.tracer.listTraces({
-        tenantId: tenant.tenantId === 'tenant_default' ? undefined : tenant.tenantId,
+        tenantId: scopedTenantId,
         limit,
       });
       this.sendJson(res, 200, { success: true, traces });
@@ -326,6 +378,15 @@ export class AgentBackendRouter {
     const traceMatch = pathname.match(/^\/v1\/agent\/traces\/([^/]+)$/);
     if (traceMatch && method === 'GET') {
       const traceId = traceMatch[1];
+      const trace = this.tracer.getTrace(traceId);
+      if (!trace) {
+        this.sendJson(res, 404, { error: `Trace [${traceId}] not found` });
+        return true;
+      }
+      if (!this.canAccess(authCtx, trace.tenantId)) {
+        this.sendJson(res, 403, { error: `Forbidden: Trace [${traceId}] belongs to another tenant` });
+        return true;
+      }
       if (parsedUrl.query.format === 'langfuse') {
         const lf = this.tracer.exportLangfuse(traceId);
         if (!lf) {
@@ -336,11 +397,6 @@ export class AgentBackendRouter {
         return true;
       }
 
-      const trace = this.tracer.getTrace(traceId);
-      if (!trace) {
-        this.sendJson(res, 404, { error: `Trace [${traceId}] not found` });
-        return true;
-      }
       this.sendJson(res, 200, { success: true, trace });
       return true;
     }

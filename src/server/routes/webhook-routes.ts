@@ -74,7 +74,7 @@ export async function handlePublicWebhookTrigger(
     payloadText = JSON.stringify(parsed, null, 2).slice(0, 8000);
   } catch {}
 
-  const renderedPrompt = hook.promptTemplate.replace(/\{\{\s*payload\s*\}\}/gi, payloadText);
+  const renderedPrompt = hook.promptTemplate.replace(/\{\{\s*payload\s*\}\}/gi, () => payloadText);
   const deliverTarget = hook.targetChannelId
     ? `${hook.targetPlatform || 'telegram'}:${hook.targetChannelId}`
     : hook.targetPlatform || null;
