@@ -5,6 +5,7 @@ import http from 'http';
 import url from 'url';
 import { desktopDriver, computerUseGuard, remoteTunnel } from '../../modules/desktop/index.js';
 import config from '../../infra/config/index.js';
+import { DEFAULT_SERVER_PORT } from '../../infra/defaults.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 
 export async function handleDesktopRoutes(
@@ -26,8 +27,8 @@ export async function handleDesktopRoutes(
       Number(parsedUrl.query?.port) ||
       (typeof boundPort === 'number' && boundPort > 0 ? boundPort : 0) ||
       Number(process.env.PORT) ||
-      Number(config.get('server.port', 3199)) ||
-      3199;
+      Number(config.get('server.port', DEFAULT_SERVER_PORT)) ||
+      DEFAULT_SERVER_PORT;
     const [screen, activeWindow, remoteAccess] = await Promise.all([
       desktopDriver.getScreenInfo().catch(() => null),
       desktopDriver.getActiveWindow().catch(() => null),

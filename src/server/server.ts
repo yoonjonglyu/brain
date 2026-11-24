@@ -7,6 +7,7 @@ import path from 'path';
 import url from 'url';
 
 import config from '../infra/config/index.js';
+import { DEFAULT_SERVER_PORT } from '../infra/defaults.js';
 import { isMainModule } from '../infra/paths.js';
 import logger from '../infra/log/index.js';
 import runner from '../core/engine/runner.js';
@@ -33,7 +34,7 @@ export class BrainServer {
   constructor(port?: number, host?: string) {
     this.port = typeof port === 'number'
       ? port
-      : Number(process.env.PORT) || config.get('server.port', 3199) || 3000;
+      : Number(process.env.PORT) || config.get('server.port', DEFAULT_SERVER_PORT) || DEFAULT_SERVER_PORT;
     this.host = host || process.env.BRAIN_HOST || config.get('server.host', '0.0.0.0');
     this.staticDir = path.join(import.meta.dirname, 'web');
     this.server = null;

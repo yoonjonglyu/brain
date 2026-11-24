@@ -13,6 +13,7 @@ import SlackProvider, { SlackOptions } from './providers/slack.js';
 import DiscordProvider, { DiscordOptions } from './providers/discord.js';
 import type { GatewayCallbackEvent, GatewayPlatform } from './providers/types.js';
 import { findMissingKey } from './utils.js';
+import { DEFAULT_IPC_PIPE_NAME } from '../infra/defaults.js';
 import logger from '../infra/log/index.js';
 
 export interface HarnessGatewayOptions {
@@ -94,7 +95,7 @@ export class HarnessGateway {
 
     // Configure cross-platform IPC address (Windows: Named Pipe, POSIX: Unix Domain Socket)
     if (process.platform === 'win32') {
-      this._ipcSocketPath = options.ipcSocket || '\\\\.\\pipe\\harness-gateway-sock';
+      this._ipcSocketPath = options.ipcSocket || `\\\\.\\pipe\\${DEFAULT_IPC_PIPE_NAME}`;
     } else {
       this._ipcSocketPath =
         options.ipcSocket ||

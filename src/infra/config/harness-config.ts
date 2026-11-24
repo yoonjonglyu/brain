@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
 import PATHS, { isTestEnvironment } from '../paths.js';
+import { DEFAULT_SERVER_PORT } from '../defaults.js';
 
 // During test sandbox runs, skip loading local/CI .env (including .env.example copies) so it does not overwrite NODE_ENV=test, etc.
 // During non-test runs, prioritize loading global ~/.brain/.env.
@@ -38,7 +39,7 @@ const config = {
   },
   // Other settings
   server: {
-    port: Number(process.env.PORT) || 3199,
+    port: Number(process.env.PORT) || DEFAULT_SERVER_PORT,
   },
   paths: {
     root: PATHS.root,

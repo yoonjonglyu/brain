@@ -87,7 +87,7 @@
     if (avatarWrap) {
       if (state.avatar) {
         const img = document.createElement('img');
-        img.src = state.avatar;
+        img.src = window.withServerAuthToken ? window.withServerAuthToken(state.avatar) : state.avatar;
         img.alt = state.name || state.profileId || 'Avatar';
         img.className = 'companion-avatar-img';
         avatarWrap.replaceChildren(img);

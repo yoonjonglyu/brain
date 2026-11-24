@@ -135,7 +135,7 @@
           const lan = data.remoteAccess.lanUrls.find((u) => !u.includes('127.0.0.1'));
           if (lan) parts.push(`LAN: ${lan}`);
         }
-        remoteUrlsEl.textContent = parts.length ? parts.join('  |  ') : `Local: http://127.0.0.1:${data.remoteAccess.localPort || 3199}`;
+        remoteUrlsEl.textContent = parts.length ? parts.join('  |  ') : `Local: http://127.0.0.1:${data.remoteAccess.localPort || window.location.port || 3199}`;
       }
     } catch (err) {
       showFeedback(err.message, true);

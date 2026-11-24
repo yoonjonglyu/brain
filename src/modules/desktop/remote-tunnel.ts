@@ -4,6 +4,7 @@
 import os from 'os';
 import { execFile } from 'child_process';
 import { isTestEnvironment } from '../../infra/paths.js';
+import { DEFAULT_SERVER_PORT } from '../../infra/defaults.js';
 import config from '../../infra/config/index.js';
 
 export interface RemoteAccessReport {
@@ -33,7 +34,7 @@ function runProbe(cmd: string, args: string[], timeoutMs: number = 2000): Promis
 
 function resolveDefaultServerPort(port?: number): number {
   if (typeof port === 'number' && Number.isFinite(port) && port > 0) return port;
-  return Number(process.env.PORT) || Number(config.get('server.port', 3199)) || 3199;
+  return Number(process.env.PORT) || Number(config.get('server.port', DEFAULT_SERVER_PORT)) || DEFAULT_SERVER_PORT;
 }
 
 export function getLocalLanAddresses(port?: number): string[] {

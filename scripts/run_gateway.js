@@ -795,10 +795,10 @@ async function statusGateway() {
       } else if (!ipcStatus.slack && !ipcStatus.discord) {
         console.log(`• Telegram: ${ipcStatus.telegram || 'unknown'}${tgInfo}`);
       }
-      if (ipcStatus.slack && ipcStatus.slack !== 'disabled') {
+      if (ipcStatus.slack && ipcStatus.slack !== 'disabled' && ipcStatus.slack !== 'not_configured') {
         console.log(`• Slack: ${ipcStatus.slack}`);
       }
-      if (ipcStatus.discord && ipcStatus.discord !== 'disabled') {
+      if (ipcStatus.discord && ipcStatus.discord !== 'disabled' && ipcStatus.discord !== 'not_configured') {
         console.log(`• Discord: ${ipcStatus.discord}`);
       }
       console.log(`• IPC Endpoint: ${ipcStatus.ipcAddress || IPC_SOCKET_PATH}`);

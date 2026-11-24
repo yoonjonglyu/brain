@@ -16,6 +16,14 @@ try {
 } catch (_) {}
 
 const originalFetch = window.fetch;
+let authPromptPromise = null;
+
+window.withServerAuthToken = function (rawUrl) {
+  const s = String(rawUrl || '');
+  if (!serverToken || !s.startsWith('/v1/') || s.includes('token=')) return s;
+  return s + (s.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(serverToken);
+};
+
 window.fetch = async function (input, init = {}) {
   const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
   const headers = new Headers(init.headers || (typeof input !== 'string' && input && input.headers ? input.headers : {}));
@@ -27,13 +35,24 @@ window.fetch = async function (input, init = {}) {
 
   const response = await originalFetch(input, { ...init, headers });
 
-  // Handle 401 Unauthorized by prompting user for server token
+  // Handle 401 Unauthorized with a single-flight prompt guard to prevent parallel prompt storms
   if (response.status === 401 && url.includes('/v1/')) {
-    const inputToken = prompt('🔑 [Brain Server Authentication]\nEnter the server auth token displayed in your Brain server console for remote access:');
-    if (inputToken && inputToken.trim()) {
-      serverToken = inputToken.trim();
-      localStorage.setItem('brain_server_token', serverToken);
-      headers.set('Authorization', `Bearer ${serverToken}`);
+    if (!authPromptPromise) {
+      authPromptPromise = Promise.resolve().then(() => {
+        const inputToken = prompt('🔑 [Brain Server Authentication]\nEnter the server auth token displayed in your Brain server console for remote access:');
+        if (inputToken && inputToken.trim()) {
+          serverToken = inputToken.trim();
+          localStorage.setItem('brain_server_token', serverToken);
+          return serverToken;
+        }
+        return null;
+      }).finally(() => {
+        authPromptPromise = null;
+      });
+    }
+    const updatedToken = await authPromptPromise;
+    if (updatedToken) {
+      headers.set('Authorization', `Bearer ${updatedToken}`);
       return originalFetch(input, { ...init, headers });
     }
   }
@@ -310,7 +329,7 @@ async function initDashboard() {
 
     if (Array.isArray(data.models) && modelSelect) {
       modelSelect.innerHTML = data.models.map(m =>
-        `<option value="${m}" ${m === data.activeModel ? 'selected' : ''}>${m}</option>`
+        `<option value="${escapeHtml(m)}" ${m === data.activeModel ? 'selected' : ''}>${escapeHtml(m)}</option>`
       ).join('');
     }
 
@@ -318,7 +337,7 @@ async function initDashboard() {
       const activeProf = data.activeProfile || 'developer';
       currentProfileId = activeProf;
       profileSelect.innerHTML = data.profiles.map(p =>
-        `<option value="${p}" ${p === activeProf ? 'selected' : ''}>${p}</option>`
+        `<option value="${escapeHtml(p)}" ${p === activeProf ? 'selected' : ''}>${escapeHtml(p)}</option>`
       ).join('');
       updateHeroDescription(activeProf);
     }
@@ -685,7 +704,8 @@ function appendAgentResponse(rawText, options = {}) {
   const row = document.createElement('div');
   row.className = 'message-row message-row-agent';
 
-  const avatarUrl = !options.isInterrupted ? window.BrainCompanion?.getAvatarUrl?.(currentProfileId) : null;
+  const rawAvatarUrl = !options.isInterrupted ? window.BrainCompanion?.getAvatarUrl?.(currentProfileId) : null;
+  const avatarUrl = rawAvatarUrl ? (window.withServerAuthToken ? window.withServerAuthToken(rawAvatarUrl) : rawAvatarUrl) : null;
   const avatarHtml = avatarUrl
     ? `<img src="${escapeHtml(avatarUrl)}" alt="Avatar" class="avatar-img">`
     : (options.isInterrupted ? '⏸️' : '🧠');

@@ -3,6 +3,7 @@
 // Supports Gemini / OpenAI / Ollama HTTP embeddings + pluggable custom embedder without external npm deps.
 
 import { isTestEnvironment } from '../../infra/paths.js';
+import { DEFAULT_OLLAMA_BASE_URL } from '../../infra/defaults.js';
 import config from '../../infra/config/index.js';
 
 export type CustomEmbedder = (text: string) => Promise<Float32Array | number[] | null>;
@@ -102,10 +103,13 @@ export async function embedTextAsync(
     try {
       const model = process.env.BRAIN_GEMINI_EMBED_MODEL || 'text-embedding-004';
       const resp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:embedContent?key=${encodeURIComponent(geminiKey)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:embedContent`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': geminiKey,
+          },
           body: JSON.stringify({
             content: { parts: [{ text: clean.slice(0, 2000) }] },
           }),
@@ -151,7 +155,7 @@ export async function embedTextAsync(
   const embedProvider = process.env.BRAIN_EMBEDDING_PROVIDER || config.get('memory.embeddingProvider');
   if (embedProvider === 'ollama') {
     try {
-      const baseUrl = String(process.env.OLLAMA_HOST || config.get('ollama.baseURL') || 'http://127.0.0.1:11434').replace(/\/+$/, '');
+      const baseUrl = String(process.env.OLLAMA_HOST || config.get('ollama.baseURL') || DEFAULT_OLLAMA_BASE_URL).replace(/\/+$/, '');
       const model = process.env.BRAIN_OLLAMA_EMBED_MODEL || 'nomic-embed-text';
       const resp = await fetch(`${baseUrl}/api/embeddings`, {
         method: 'POST',

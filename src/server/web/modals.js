@@ -203,12 +203,12 @@ async function loadTasksData() {
             <div class="task-item-row">
               <div style="flex: 1; min-width: 0; padding-right: 10px;">
                 <div style="font-weight: 600; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${escapeHtml(tItem.title)}</div>
-                <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(tItem.profileId)} | ID: <code>${tItem.id}</code></div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(tItem.profileId)} | ID: <code>${escapeHtml(tItem.id)}</code></div>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <span class="task-badge-status task-status-${tItem.status}">${tItem.status}</span>
-                ${isStoppable ? `<button class="btn-action-task btn-cancel-task" data-id="${tItem.id}" title="Stop task">${t('tasksStopBtn')}</button>` : ''}
-                <button class="btn-action-task btn-delete-task" data-id="${tItem.id}" title="Delete task">${t('tasksDeleteBtn')}</button>
+                <span class="task-badge-status task-status-${escapeHtml(tItem.status)}">${escapeHtml(tItem.status)}</span>
+                ${isStoppable ? `<button class="btn-action-task btn-cancel-task" data-id="${escapeHtml(tItem.id)}" title="Stop task">${escapeHtml(t('tasksStopBtn'))}</button>` : ''}
+                <button class="btn-action-task btn-delete-task" data-id="${escapeHtml(tItem.id)}" title="Delete task">${escapeHtml(t('tasksDeleteBtn'))}</button>
               </div>
             </div>
           `;
@@ -1021,7 +1021,7 @@ async function loadEnvData() {
 
     if (Array.isArray(data.models) && modelSelect) {
       modelSelect.innerHTML = data.models.map(m =>
-        `<option value="${m}" ${m === data.activeModel ? 'selected' : ''}>${m}</option>`
+        `<option value="${escapeHtml(m)}" ${m === data.activeModel ? 'selected' : ''}>${escapeHtml(m)}</option>`
       ).join('');
     }
 
@@ -1426,7 +1426,7 @@ function populateProfileForm(p) {
   const avatarUrl = p.character?.avatar || p.avatar || '';
   if (profAvatarPreview) {
     if (avatarUrl) {
-      profAvatarPreview.src = avatarUrl;
+      profAvatarPreview.src = window.withServerAuthToken ? window.withServerAuthToken(avatarUrl) : avatarUrl;
       profAvatarPreview.style.display = 'block';
     } else {
       profAvatarPreview.src = '';

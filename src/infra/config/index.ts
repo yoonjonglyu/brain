@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { AppConfigSchema, AppConfigData } from './schema.js';
 import baseConfig from './harness-config.js';
+import { DEFAULT_SERVER_PORT } from '../defaults.js';
 import PATHS, { isTestEnvironment } from '../paths.js';
 
 export interface EnvVarDefinition {
@@ -147,7 +148,7 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     category: 'server',
     description: 'Web dashboard and REST/WebSocket API server port',
     secret: false,
-    defaultValue: '3199',
+    defaultValue: String(DEFAULT_SERVER_PORT),
     configPath: 'server.port',
   },
   {
@@ -436,7 +437,7 @@ BRAIN_REQUIRE_AUTH="false"
 
     const def = ENV_DEFINITIONS.find((d) => d.key === cleanKey);
     if (def && def.configPath) {
-      this.set(def.configPath, cleanKey === 'PORT' ? Number(cleanVal) || 3199 : cleanVal);
+      this.set(def.configPath, cleanKey === 'PORT' ? Number(cleanVal) || DEFAULT_SERVER_PORT : cleanVal);
     }
 
     if (cleanKey.endsWith('_API_KEY') || cleanKey === 'NVIDIA_BASE_URL') {
@@ -475,7 +476,7 @@ BRAIN_REQUIRE_AUTH="false"
 
       const def = ENV_DEFINITIONS.find((d) => d.key === cleanKey);
       if (def && def.configPath) {
-        this.set(def.configPath, cleanKey === 'PORT' ? Number(cleanVal) || 3199 : cleanVal);
+        this.set(def.configPath, cleanKey === 'PORT' ? Number(cleanVal) || DEFAULT_SERVER_PORT : cleanVal);
       }
       if (cleanKey.endsWith('_API_KEY') || cleanKey === 'NVIDIA_BASE_URL') {
         needsModelReload = true;

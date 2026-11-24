@@ -24,6 +24,7 @@ import {
   DEFAULT_SPECIALIZED_MODELS,
   DEFAULT_SAFETY_FALLBACK_CHAIN,
 } from './defaults.js';
+import { DEFAULT_OLLAMA_BASE_URL } from '../infra/defaults.js';
 import { createModelProvider, modelProviderRegistry } from './provider-registry.js';
 import { resolveModelCapabilities, type ModelCapabilities } from './capabilities.js';
 import { parseRateLimitRetryMs } from './providers/base.js';
@@ -727,7 +728,7 @@ export class ModelManager {
   /**
    * Auto-discover local Ollama endpoint models (http://127.0.0.1:11434/api/tags)
    */
-  async discoverLocalOllamaModels(baseUrl: string = 'http://127.0.0.1:11434'): Promise<string[]> {
+  async discoverLocalOllamaModels(baseUrl: string = DEFAULT_OLLAMA_BASE_URL): Promise<string[]> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 1200);
     try {

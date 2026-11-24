@@ -287,7 +287,7 @@ flowchart TD
 
 ### 3.8 State Management & SQLite WAL Multi-Process Concurrency Engines (`src/infra/state/`, `src/core/memory/`)
 * **세션 스토어 (`src/infra/state/`)**:
-  - 세션 기반 파일 스토리지(`data/sessions/{sessionId}.json`) 및 `writeJsonAtomic` 기반의 원자적 저장 보증.
+  - SQLite WAL 영속 세션 데이터베이스(`data/sessions.db`) 기반 저장 및 레거시 JSON 세션(`data/sessions/*.json`) 자동 마이그레이션 지원.
   - 사용자 및 AI 상호작용 이력(최신 슬라이딩 윈도우)과 동적 컨텍스트 레이어(`context_layer`) 실시간 동기화.
 * **전용 SQLite WAL 동시성 엔진 (`better-sqlite3`)**:
   - **`tasks.db` (`TaskStore`)**: 24/7 비서 백그라운드 태스크 큐 및 브리핑 트랜잭션 관리.
@@ -341,7 +341,7 @@ flowchart TD
 * **`src/commands/`**:
   - 8대 도메인 명령어 핸들러 (`system`, `model`, `session`, `task`, `memory`, `skill`, `gateway`, `doctor`).
 * **`src/server/server.ts` & `src/server/web/`**:
-  - 다크 글래스모피즘 Web SPA 대시보드 및 REST API / SSE 스트리밍 게이트웨이 (`http://localhost:3000`).
+  - 다크 글래스모피즘 Web SPA 대시보드 및 REST API / SSE 스트리밍 게이트웨이 (`http://localhost:3199`).
 
 ---
 
@@ -693,7 +693,7 @@ v2.3.0부터는 **단일/다중 도구 병렬 호출(Parallel Tool Calling)**과
    - 모델 응답 내 `<context_layer>` 추출 $\rightarrow$ `session.context`에 영구 저장.
    - `<tool_call>` 검출 시: `executeToolCall()` 실행 $\rightarrow$ 안전한 CDATA가 포함된 `<tool_result>` XML 생성 $\rightarrow$ `<agent_response>`로 캡슐화하여 다음 턴 모델에 전달.
    - `<partial_response>` 검출 시: UI 알림 후 `<system_feedback type="partial_acknowledged">`로 연속 추론 유도.
-   - `<final_response>` 검출 시: 최종 결과 반환 및 세션 파일(`data/sessions/*.json`) 저장.
+   - `<final_response>` 검출 시: 최종 결과 반환 및 SQLite WAL 세션 스토어(`data/sessions.db`) 저장.
 
 ---
 
@@ -784,10 +784,11 @@ brain -C /path/to/project
 brain "현재 디렉터리의 git 상태를 분석하고 요약해줘"
 brain -p "이 프로젝트의 버그를 찾아줘"
 
-# 5. 웹 대시보드 UI 서버 실행
-brain serve 3000
+# 5. 웹 대시보드 UI 서버 실행 (기본 포트: 3199)
+brain serve 3199
 
-# 6. 백그라운드 텔레그램 게이트웨이 데몬 시작/종료
+# 6. 백그라운드 메신저 게이트웨이 시작/상태/종료 (Windows Interactive Logon Task: 창 없는 wscript.exe / Priority=4 지원)
+brain gateway startup
 brain gateway start
 brain gateway status
 brain gateway stop
@@ -811,8 +812,8 @@ docker build -t brain-agent:latest .
 # 인터랙티브 세션 실행
 docker run -it --rm -v ~/.brain:/home/brain/.brain brain-agent:latest
 
-# 웹 서버 모드로 실행 (포트 3000 바인딩)
-docker run -d --name brain-web -p 3000:3000 -v ~/.brain:/home/brain/.brain brain-agent:latest brain serve 3000
+# 웹 서버 모드로 실행 (포트 3199 바인딩)
+docker run -d --name brain-web -p 3199:3199 -v ~/.brain:/home/brain/.brain brain-agent:latest brain serve 3199
 ```
 
 #### Docker Compose 다중 서비스 실행

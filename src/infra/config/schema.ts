@@ -1,5 +1,6 @@
 // config/schema.ts
 import { z } from 'zod';
+import { DEFAULT_SERVER_PORT } from '../defaults.js';
 
 const AllowedIdsSchema = z.union([z.string(), z.array(z.union([z.string(), z.number()]))]).optional();
 
@@ -41,7 +42,7 @@ export const AppConfigSchema = z.object({
   }).passthrough(),
 
   server: z.object({
-    port: z.number().int().min(1024).max(65535).default(3199),
+    port: z.number().int().min(1024).max(65535).default(DEFAULT_SERVER_PORT),
     host: z.string().default('127.0.0.1'),
   }).passthrough().default({} as any),
 

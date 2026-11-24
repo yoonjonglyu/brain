@@ -12,6 +12,7 @@ import type { Session, EngineResult } from 'types';
 
 import stateManager from '../infra/state/index.js';
 import PATHS from '../infra/paths.js';
+import { DEFAULT_SERVER_PORT } from '../infra/defaults.js';
 import ui from './ui.js';
 import handlers from './cli-handlers.js';
 import commandRegistry from '../commands/index.js';
@@ -148,7 +149,7 @@ Subcommands:
     if (subCmd === 'serve' || subCmd === 'web') {
       const serverMod = await import('../server/server.js');
       const BrainServer: any = serverMod.BrainServer || serverMod.default;
-      const port = parseInt(args[1], 10) || Number(process.env.PORT) || config.get('server.port', 3199);
+      const port = parseInt(args[1], 10) || Number(process.env.PORT) || config.get('server.port', DEFAULT_SERVER_PORT);
       const srv = new BrainServer(port);
       await srv.start();
       return;

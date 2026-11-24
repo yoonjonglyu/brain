@@ -3,6 +3,7 @@
 
 import { desktopDriver, computerUseGuard, remoteTunnel } from '../modules/desktop/index.js';
 import config from '../infra/config/index.js';
+import { DEFAULT_SERVER_PORT } from '../infra/defaults.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const desktopHandler: SlashCommandHandler = {
@@ -13,7 +14,7 @@ export const desktopHandler: SlashCommandHandler = {
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
     const rest = args.slice(1).join(' ').trim();
-    const port = Number(process.env.PORT) || Number(config.get('server.port', 3199)) || 3199;
+    const port = Number(process.env.PORT) || Number(config.get('server.port', DEFAULT_SERVER_PORT)) || DEFAULT_SERVER_PORT;
 
     if (sub === 'snap' || sub === 'screenshot' || sub === 'capture') {
       const cap = await desktopDriver.capture({
