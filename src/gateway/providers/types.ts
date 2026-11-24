@@ -28,6 +28,7 @@ export interface GatewayCallbackEvent {
   targetId: string;
   scope?: 'once' | 'session' | 'always';
   messageId?: string;
+  threadId?: string;
   interactionId?: string;
   interactionToken?: string;
 }

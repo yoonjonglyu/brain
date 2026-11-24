@@ -39,10 +39,9 @@ export class HarnessGuardrailError extends Error {
 }
 
 export class Harness {
-  private _lastParsed: { rawOutput: string; parsed: any } | null = null;
+  private _lastParsedCache = new Map<string, any>();
 
   async execute(roleId: string, templateId: string, userInput: string, options: Record<string, any> = {}): Promise<string> {
-    this._lastParsed = null;
     const activeGuardSet = new Set<string>(['agent']);
     try {
       const profile = orchestrator.getProfile ? orchestrator.getProfile(roleId) : null;
@@ -112,16 +111,24 @@ export class Harness {
     }
 
     if (check.parsed) {
-      this._lastParsed = { rawOutput, parsed: check.parsed };
+      this._lastParsedCache.set(rawOutput, check.parsed);
+      if (this._lastParsedCache.size > 16) {
+        const oldest = this._lastParsedCache.keys().next().value;
+        if (oldest !== undefined) this._lastParsedCache.delete(oldest);
+      }
     }
     logger.info(`[Harness] Output passed guardrails.`);
     return rawOutput;
   }
 
   getLastParsed(rawOutput?: string): any | null {
-    if (!this._lastParsed) return null;
-    if (rawOutput !== undefined && this._lastParsed.rawOutput !== rawOutput) return null;
-    return this._lastParsed.parsed;
+    if (this._lastParsedCache.size === 0) return null;
+    if (rawOutput !== undefined) {
+      return this._lastParsedCache.get(rawOutput) ?? null;
+    }
+    let last: any = null;
+    for (const v of this._lastParsedCache.values()) last = v;
+    return last;
   }
 
   getLastUsage(): any {

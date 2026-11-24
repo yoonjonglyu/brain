@@ -215,8 +215,8 @@ export class ArtifactManager {
    * Plan pointer XML for prompt injection (1-line pointer instead of thousands of characters)
    */
   buildPlanPointerXml(sessionId: string): string {
-    const filename = `plan_${sessionId || 'current'}.md`;
-    const fullPath = path.join(this.plansDir, filename);
+    const fullPath = this._getPlanFilePath(sessionId);
+    const filename = path.basename(fullPath);
     if (!fs.existsSync(fullPath)) return '';
 
     const content = fs.readFileSync(fullPath, 'utf8');

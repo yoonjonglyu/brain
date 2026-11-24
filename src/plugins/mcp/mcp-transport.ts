@@ -24,12 +24,20 @@ export class StdioMcpTransport implements McpTransport {
   private ensureProcess(): ChildProcessWithoutNullStreams {
     if (this.proc && !this.proc.killed) return this.proc;
 
+    const sanitizedParentEnv: Record<string, string> = {};
+    for (const [k, v] of Object.entries(process.env)) {
+      if (v === undefined) continue;
+      if (/(?:KEY|TOKEN|SECRET|PASSWORD|AUTH|CREDENTIAL|PRIVATE)/i.test(k)) continue;
+      sanitizedParentEnv[k] = v;
+    }
+
     this.proc = spawn(this.command, this.args, {
-      env: { ...process.env, ...this.env },
+      env: { ...sanitizedParentEnv, ...this.env },
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
 
+    this.proc.stderr.resume();
     this.proc.stdout.setEncoding('utf8');
     this.proc.stdout.on('data', (chunk: string) => {
       this.buffer += chunk;
@@ -54,13 +62,21 @@ export class StdioMcpTransport implements McpTransport {
       }
     });
 
-    this.proc.on('exit', () => {
+    const failPending = (reason: string) => {
       for (const [, entry] of this.pending.entries()) {
         clearTimeout(entry.timer);
-        entry.reject(new Error(`MCP stdio process exited (${this.command})`));
+        entry.reject(new Error(reason));
       }
       this.pending.clear();
       this.proc = null;
+    };
+
+    this.proc.on('error', (err) => {
+      failPending(`MCP stdio process error (${this.command}): ${err.message}`);
+    });
+
+    this.proc.on('exit', () => {
+      failPending(`MCP stdio process exited (${this.command})`);
     });
 
     return this.proc;
@@ -89,6 +105,7 @@ export class StdioMcpTransport implements McpTransport {
   async close(): Promise<void> {
     for (const [, entry] of this.pending.entries()) {
       clearTimeout(entry.timer);
+      entry.reject(new Error(`MCP stdio transport closed (${this.command})`));
     }
     this.pending.clear();
     if (this.proc && !this.proc.killed) {
@@ -118,6 +135,7 @@ export class HttpMcpTransport implements McpTransport {
         ...this.headers,
       },
       body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+      signal: AbortSignal.timeout(15000),
     });
 
     if (!res.ok) {
@@ -155,6 +173,7 @@ export class HttpMcpTransport implements McpTransport {
         ...this.headers,
       },
       body: JSON.stringify({ jsonrpc: '2.0', method, params }),
+      signal: AbortSignal.timeout(15000),
     }).catch(() => {});
   }
 

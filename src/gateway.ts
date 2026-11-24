@@ -51,6 +51,7 @@ export function loadGatewaySession(
 }
 
 export async function main(): Promise<void> {
+  process.env.BRAIN_GATEWAY_MODE = 'true';
   console.log(`🚀 [Gateway Runner] Starting Brain Harness Gateway Daemon (v${PACKAGE_VERSION})...`);
 
   // 1. Initialize harness runtime and start 24/7 assistant background worker
@@ -98,7 +99,6 @@ export async function main(): Promise<void> {
   // 3. Bind event handlers for active messaging providers (Telegram / Slack / Discord)
   if (gateway.hasAnyMessagingProvider()) {
     await gateway.registerAllHandlers();
-    gateway.registerShutdown();
 
     // HITL interrupt decision callback handler (idempotent)
     const processedInterrupts = new Map<string, { approved: boolean; userName: string; at: number }>();
@@ -292,19 +292,30 @@ export async function main(): Promise<void> {
           }));
 
         const activeProvider: any = gateway.getProvider(platform);
+        const supportsProgressEdit =
+          typeof activeProvider?.editMessageText === 'function' ||
+          typeof activeProvider?.updateMessage === 'function';
         const canStreamProgress =
           Boolean(activeProvider) &&
           typeof activeProvider.sendMessage === 'function' &&
-          typeof activeProvider.editMessageText === 'function';
+          supportsProgressEdit;
         const progressStreamer = canStreamProgress
           ? new GatewayProgressStreamer({
               minIntervalMs: 1500,
               sendMessage: async (text: string) => {
-                const sent = await activeProvider.sendMessage(text, { chat_id: targetId });
-                return sent?.result?.message_id ?? sent?.message_id ?? sent?.id ?? null;
+                const sent = await activeProvider.sendMessage(text, {
+                  chat_id: targetId,
+                  channel: targetId,
+                  channel_id: targetId,
+                });
+                return sent?.result?.message_id ?? sent?.message_id ?? sent?.ts ?? sent?.id ?? null;
               },
               updateMessage: async (messageId, text) => {
-                await activeProvider.editMessageText(targetId, messageId, text);
+                if (typeof activeProvider.editMessageText === 'function') {
+                  await activeProvider.editMessageText(targetId, messageId, text);
+                } else if (typeof activeProvider.updateMessage === 'function') {
+                  await activeProvider.updateMessage(String(targetId), String(messageId), text);
+                }
               },
             })
           : null;

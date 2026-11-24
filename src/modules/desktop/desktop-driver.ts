@@ -1090,28 +1090,34 @@ class PosixFallbackExecutor implements DesktopExecutor {
   }): Promise<RawCapturePayload> {
     const outFile = options.savePath || path.join('/tmp', `brain_cap_${Date.now()}.${options.format}`);
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
-    if (process.platform === 'darwin') {
-      await execAsync('screencapture', ['-x', '-t', options.format === 'png' ? 'png' : 'jpg', outFile]);
-    } else {
-      try {
-        await execAsync('import', ['-window', 'root', outFile]);
-      } catch {
-        await execAsync('scrot', [outFile]);
+    try {
+      if (process.platform === 'darwin') {
+        await execAsync('screencapture', ['-x', '-t', options.format === 'png' ? 'png' : 'jpg', outFile]);
+      } else {
+        try {
+          await execAsync('import', ['-window', 'root', outFile]);
+        } catch {
+          await execAsync('scrot', [outFile]);
+        }
+      }
+      const buf = fs.readFileSync(outFile);
+      const screen = await this.getScreenInfo();
+      return {
+        format: options.format,
+        width: screen.virtualWidth,
+        height: screen.virtualHeight,
+        originalWidth: screen.virtualWidth,
+        originalHeight: screen.virtualHeight,
+        screen,
+        activeWindow: await this.getActiveWindow(),
+        sizeBytes: buf.length,
+        base64: options.includeBase64 ? buf.toString('base64') : undefined,
+      };
+    } finally {
+      if (!options.savePath) {
+        try { if (fs.existsSync(outFile)) fs.unlinkSync(outFile); } catch {}
       }
     }
-    const buf = fs.readFileSync(outFile);
-    const screen = await this.getScreenInfo();
-    return {
-      format: options.format,
-      width: screen.virtualWidth,
-      height: screen.virtualHeight,
-      originalWidth: screen.virtualWidth,
-      originalHeight: screen.virtualHeight,
-      screen,
-      activeWindow: await this.getActiveWindow(),
-      sizeBytes: buf.length,
-      base64: options.includeBase64 ? buf.toString('base64') : undefined,
-    };
   }
 
   async move(pxX: number, pxY: number): Promise<void> {

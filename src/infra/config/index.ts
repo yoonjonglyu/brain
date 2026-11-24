@@ -218,6 +218,7 @@ export class ConfigManager {
   public runtimeOverrides: Record<string, any>;
   public policyWatchers: Array<(policy: any) => void>;
   private _reloadListeners: Array<() => void>;
+  private _policyWatcher: fs.FSWatcher | null = null;
   public policyPath: string;
 
   constructor() {
@@ -297,10 +298,13 @@ export class ConfigManager {
    */
   set(key: string, value: any): void {
     const keys = key.split('.');
+    if (keys.some((k) => k === '__proto__' || k === 'constructor' || k === 'prototype')) {
+      return;
+    }
     let current = this.runtimeOverrides;
     for (let i = 0; i < keys.length - 1; i++) {
       const k = keys[i];
-      if (!current[k] || typeof current[k] !== 'object') {
+      if (!Object.prototype.hasOwnProperty.call(current, k) || typeof current[k] !== 'object' || current[k] === null) {
         current[k] = {};
       }
       current = current[k];
@@ -384,13 +388,18 @@ BRAIN_REQUIRE_AUTH="false"
       content = fs.readFileSync(envPath, 'utf8');
     }
 
+    const escapedEnvVal = String(envValue ?? '')
+      .replace(/\\/g, '\\\\')
+      .replace(/"/g, '\\"')
+      .replace(/\r?\n/g, '\\n');
+
     const lines = content.split(/\r?\n/);
     let found = false;
     const newLines = lines.map((line) => {
       const trimmed = line.trim();
       if (trimmed.startsWith(`${envKey}=`)) {
         found = true;
-        return `${envKey}="${envValue}"`;
+        return `${envKey}="${escapedEnvVal}"`;
       }
       return line;
     });
@@ -399,14 +408,16 @@ BRAIN_REQUIRE_AUTH="false"
       if (newLines.length > 0 && newLines[newLines.length - 1].trim() !== '') {
         newLines.push('');
       }
-      newLines.push(`${envKey}="${envValue}"`);
+      newLines.push(`${envKey}="${escapedEnvVal}"`);
     }
 
     const dir = path.dirname(envPath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(envPath, newLines.join('\n'), 'utf8');
+    const tmpEnvPath = `${envPath}.tmp.${process.pid}`;
+    fs.writeFileSync(tmpEnvPath, newLines.join('\n'), 'utf8');
+    fs.renameSync(tmpEnvPath, envPath);
     process.env[envKey] = envValue;
     return true;
   }
@@ -648,8 +659,9 @@ BRAIN_REQUIRE_AUTH="false"
   _deepMerge(target: Record<string, any>, source: Record<string, any>): Record<string, any> {
     if (!source || typeof source !== 'object') return target;
     for (const [key, val] of Object.entries(source)) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
       if (val && typeof val === 'object' && !Array.isArray(val)) {
-        if (!target[key] || typeof target[key] !== 'object' || Array.isArray(target[key])) {
+        if (!Object.prototype.hasOwnProperty.call(target, key) || typeof target[key] !== 'object' || target[key] === null || Array.isArray(target[key])) {
           target[key] = {};
         }
         this._deepMerge(target[key], val);
@@ -670,11 +682,18 @@ BRAIN_REQUIRE_AUTH="false"
   }
 
   _setupPolicyWatcher(): void {
+    if (this._policyWatcher) {
+      try {
+        this._policyWatcher.close();
+      } catch (_) {}
+      this._policyWatcher = null;
+    }
     if (!fs.existsSync(this.policyPath)) return;
     try {
       const watcher = fs.watch(this.policyPath, { persistent: false }, (eventType) => {
-        if (eventType === 'change') {
+        if (eventType === 'change' || eventType === 'rename') {
           try {
+            if (!fs.existsSync(this.policyPath)) return;
             const raw = fs.readFileSync(this.policyPath, 'utf8');
             const parsed = JSON.parse(raw);
             this.policyWatchers.forEach((cb) => cb(parsed));
@@ -684,6 +703,7 @@ BRAIN_REQUIRE_AUTH="false"
       if (watcher && typeof watcher.unref === 'function') {
         watcher.unref();
       }
+      this._policyWatcher = watcher;
     } catch (_) {}
   }
 

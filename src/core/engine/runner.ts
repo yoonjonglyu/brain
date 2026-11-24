@@ -268,20 +268,22 @@ export class BrainRunner {
    * Executes via Google Research Harness² Two-Level Recursion (PPC + Experience Reflection) pipeline.
    */
   async runRecursive(session: Session, userInput: string, history: ConversationHistoryItem[] = []): Promise<EngineResult> {
-    if (!session.profile || !session.profile.profileId) {
-      orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
-    }
-    const activeWindow = resolveHistoryLimit(session.profile);
-    const { default: harness2Loop } = await import('./harness2-loop.js');
-    return harness2Loop.runWithRefinedHarness(session, userInput, async (sess: Session, refinedHarness: any, prompt: string) => {
-      const prevGuidance = sess.context?.guidance;
-      sess.context.guidance = refinedHarness.toSystemPromptSection();
-      try {
-        const res = await engine.run(sess, prompt, history);
-        return this._finalizeRunResult(sess, userInput, res, activeWindow);
-      } finally {
-        sess.context.guidance = prevGuidance;
+    return this._withSessionLock(session, async () => {
+      if (!session.profile || !session.profile.profileId) {
+        orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
       }
+      const activeWindow = resolveHistoryLimit(session.profile);
+      const { default: harness2Loop } = await import('./harness2-loop.js');
+      return harness2Loop.runWithRefinedHarness(session, userInput, async (sess: Session, refinedHarness: any, prompt: string) => {
+        const prevGuidance = sess.context?.guidance;
+        sess.context.guidance = refinedHarness.toSystemPromptSection();
+        try {
+          const res = await engine.run(sess, prompt, history);
+          return this._finalizeRunResult(sess, userInput, res, activeWindow);
+        } finally {
+          sess.context.guidance = prevGuidance;
+        }
+      });
     });
   }
 
@@ -396,11 +398,12 @@ export class BrainRunner {
         taskPrompt.trim().length < 5 ||
         /^(?:ok|okay|sure|yes|no|yep|nope|thanks|thx|\uC751|\uC5B4|\uB124|\uC608|\u3147\u3147|\u314B\u314B+|\u314E\u314E+|\uC54C\uACA0\uC5B4|\uACE0\uB9C8\uC6CC|\uC798\uC790)[!?.~\s]*$/i.test(taskPrompt.trim());
       const isSuccess = !result.error && !result.interrupted;
+      const sessionIdVal = session?.sessionId || (session as any)?.id || '';
       const isTestSession =
         process.env.NODE_ENV === 'test' ||
         process.env.BRAIN_TEST_RUN === 'true' ||
         session?.metadata?.isTest === true ||
-        (session?.id && (session.id.startsWith('test-') || session.id.includes('test_')));
+        (sessionIdVal && (sessionIdVal.startsWith('test-') || sessionIdVal.includes('test_')));
 
       // 1. Reflect into Google Research Harness² technical lesson library
       // Skip conversational profiles and pure text Q&A turns (zero tools & no error) to avoid generic [general] clutter
@@ -435,7 +438,7 @@ export class BrainRunner {
         const isSafetyRefusalResult = Boolean((result as any).isSafetyRefusal);
         globalEventBus.emit<TurnCompletedPayload>('turn:completed', {
           session,
-          sessionId: session?.id,
+          sessionId: session?.sessionId || (session as any)?.id,
           profileId,
           taskPrompt,
           output: result.output || '',

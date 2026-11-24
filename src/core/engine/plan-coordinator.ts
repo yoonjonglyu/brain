@@ -2,6 +2,7 @@
 // Single Responsibility: 3-Stage Pipeline (Planner ➡️ Worker ➡️ Verifier) Coordinator
 
 import logger from '../../infra/log/index.js';
+import stateManager from '../../infra/state/index.js';
 import harness from '../../harness/index.js';
 import cacheManager from '../../infra/cache/index.js';
 import contextManager from '../context/context.js';
@@ -179,6 +180,9 @@ export class PlanCoordinator {
             currentStepId: step.id,
             remainingSteps: steps.slice(stepIdx),
           };
+          try {
+            stateManager.saveSessionSync(session);
+          } catch {}
         }
         return stepResult;
       }
@@ -232,9 +236,9 @@ export class PlanCoordinator {
       const scoreMatch = verifyOutput.match(/score=["']?(\d+)["']?/i);
       const statusMatch = verifyOutput.match(/status=["']?(PASS|REWORK)["']?/i);
 
-      const status = statusMatch ? statusMatch[1].toUpperCase() : 'PASS';
-      const score = scoreMatch ? scoreMatch[1] : '95';
-      const summary = summaryMatch ? unwrapCDATA(summaryMatch[1]) : 'Requirements satisfied and quality standards passed';
+      const status = statusMatch ? statusMatch[1].toUpperCase() : 'UNVERIFIED';
+      const score = scoreMatch ? scoreMatch[1] : 'N/A';
+      const summary = summaryMatch ? unwrapCDATA(summaryMatch[1]) : 'Verification report did not include explicit status/summary tags';
 
       if (status === 'REWORK' && steps.length > 0) {
         if (onProgress) {
@@ -262,10 +266,11 @@ export class PlanCoordinator {
         }
       }
 
+      const statusBadge = status === 'PASS' ? '✅ PASS' : status === 'REWORK' ? '⚠️ REWORK Recommended' : '⚠️ UNVERIFIED';
       verificationReport = `\n\n🛡️ [3-Stage Pipeline Verification Report]\n` +
         `• 📋 Plan   : ${plannerModel}\n` +
         `• 🔨 Work   : ${workerModel}\n` +
-        `• 🔍 Verify : ${verifierModel} (Status: ${status === 'PASS' ? '✅ PASS' : '⚠️ REWORK Recommended'}, Score: ${score}/100)\n` +
+        `• 🔍 Verify : ${verifierModel} (Status: ${statusBadge}, Score: ${score}${score === 'N/A' ? '' : '/100'})\n` +
         `• 📝 Findings: ${summary}`;
     } catch (err: any) {
       logger.warn(`[Engine] Verification stage skipped: ${err.message}`);

@@ -50,9 +50,11 @@ async function promptQuestion(
   const options = normalizeOptions(raw.options ?? raw.choices ?? []);
   const isMulti = Boolean(raw.is_multi_select ?? raw.isMultiSelect ?? raw.multi ?? raw.allowMultiple);
 
-  // Auto-select the recommended option in automated/test/non-interactive environments
+  // Auto-select the recommended option in automated/test/server/gateway/non-interactive environments
   const isNonInteractive =
     process.env.BRAIN_NON_INTERACTIVE === 'true' ||
+    process.env.BRAIN_SERVER_MODE === 'true' ||
+    process.env.BRAIN_GATEWAY_MODE === 'true' ||
     process.env.NODE_ENV === 'test' ||
     !process.stdin.isTTY;
 

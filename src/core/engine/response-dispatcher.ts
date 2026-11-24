@@ -10,6 +10,7 @@ import factLedger from '../context/fact-ledger.js';
 import configManager from '../../infra/config/index.js';
 import skillRegistry from '../../agent-tools/index.js';
 import approvalGrantManager from '../../guards/approval-grants.js';
+import { redirectMiddleware, normalizeMiddleware } from '../middleware/index.js';
 import { escapeXml, ToolCallParsed } from '../../protocol/parser.js';
 import {
   buildToolFeedbackXml,
@@ -142,8 +143,29 @@ export class ResponseDispatcher {
     const maxParallel = (configManager as any)?.get ? (configManager as any).get('harness.maxParallelTools', 8) : 8;
     const toolCalls = rawToolCalls.slice(0, maxParallel); // Max N concurrent parallel calls
 
-    // 1. HITL Check & Read-only Shell Downgrade inspection
+    // 1. Pre-normalize & resolve redirects BEFORE HITL/Hardline evaluation so aliases/redirects are always audited
     for (const tc of toolCalls) {
+      let currentCall = { ...tc, args: typeof tc.args === 'object' && tc.args ? { ...tc.args } : {} };
+      for (const mw of [redirectMiddleware, normalizeMiddleware]) {
+        if (typeof mw.beforeExecute === 'function') {
+          const mwRes = await mw.beforeExecute({
+            session: ctx.session,
+            iteration: ctx.iteration,
+            toolCall: currentCall,
+          });
+          if (mwRes?.status === 'redirect' && mwRes.target) {
+            currentCall.skill = mwRes.target.skill;
+            currentCall.skillName = mwRes.target.skillName;
+            currentCall.args = mwRes.target.args;
+          } else if (mwRes?.status === 'continue' && mwRes.modifiedCall) {
+            currentCall = mwRes.modifiedCall;
+          }
+        }
+      }
+      tc.skill = currentCall.skill;
+      tc.skillName = currentCall.skillName;
+      tc.args = currentCall.args;
+
       if (tc.skill === 'shell' && tc.skillName === 'executeCommandAsync' && !String(tc.args?.command || '').trim()) {
         const missingArgFeedback = buildToolFeedbackXml(
           {

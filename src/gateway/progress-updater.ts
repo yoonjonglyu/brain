@@ -16,6 +16,7 @@ export class GatewayProgressStreamer {
   private steps: string[] = [];
   private timer: NodeJS.Timeout | null = null;
   private closed: boolean = false;
+  private startPromise: Promise<void> | null = null;
 
   constructor(options: ProgressUpdaterOptions) {
     this.minIntervalMs = Math.max(200, options.minIntervalMs ?? 1200);
@@ -25,12 +26,18 @@ export class GatewayProgressStreamer {
 
   public async start(initialText: string = '⏳ Analyzing your request...'): Promise<void> {
     if (this.closed || this.messageId !== null) return;
-    try {
-      this.messageId = await this.sendMessage(initialText);
-      this.lastFlushAt = Date.now();
-    } catch {
-      this.messageId = null;
-    }
+    if (this.startPromise) return this.startPromise;
+    this.startPromise = (async () => {
+      try {
+        this.messageId = await this.sendMessage(initialText);
+        this.lastFlushAt = Date.now();
+      } catch {
+        this.messageId = null;
+      } finally {
+        this.startPromise = null;
+      }
+    })();
+    return this.startPromise;
   }
 
   public async pushStep(label: string): Promise<void> {

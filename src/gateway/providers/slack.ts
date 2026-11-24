@@ -41,6 +41,7 @@ export class SlackBotProvider implements GatewayProvider {
   private _stopping: boolean = false;
   private _runHandler?: (text: string, msg: any) => Promise<any>;
   private _commandHandler?: (cmdText: string, msg: any) => Promise<any>;
+  private _seenEventKeys: Set<string> = new Set();
 
   constructor(options: SlackOptions = {}) {
     if (!options.botToken) {
@@ -218,11 +219,26 @@ export class SlackBotProvider implements GatewayProvider {
     const channelId = String(event.channel || '');
     if (!channelId) return;
 
+    // Deduplicate overlapping message + app_mention Socket Mode events
+    if (event.ts) {
+      const eventKey = `${channelId}:${event.ts}`;
+      if (this._seenEventKeys.has(eventKey)) return;
+      this._seenEventKeys.add(eventKey);
+      if (this._seenEventKeys.size > 500) {
+        const oldest = this._seenEventKeys.values().next().value;
+        if (oldest) this._seenEventKeys.delete(oldest);
+      }
+    }
+
     let text = String(event.text || '').trim();
     if (this.botUserId) {
       text = text.replace(new RegExp(`^<@${this.botUserId}>\\s*`, 'i'), '').trim();
     }
     text = text.replace(/^<@[A-Z0-9]+>\s*/i, '').trim();
+    const hasFiles = Array.isArray(event.files) && event.files.length > 0;
+    if (!text && hasFiles) {
+      text = '[Attached file]';
+    }
     if (!text) return;
 
     if (!this.isChannelAllowed(channelId)) {
@@ -255,10 +271,6 @@ export class SlackBotProvider implements GatewayProvider {
       }
 
       if (!runFn) return;
-      await this.sendMessage('🤔 Agent is reasoning and processing...', {
-        channel: channelId,
-        thread_ts: event.thread_ts,
-      });
       const res = await runFn(text, msgCtx);
 
       if (res?.interrupted) {
@@ -295,6 +307,7 @@ export class SlackBotProvider implements GatewayProvider {
     const userId = String(payload.user?.id || 'unknown');
     const userName = String(payload.user?.username || payload.user?.name || `User#${userId}`);
     const messageTs = payload.message?.ts || payload.container?.message_ts;
+    const threadTs = payload.message?.thread_ts || messageTs;
 
     if (!this.isChannelAllowed(channelId)) {
       console.warn(`[Slack Security] Unauthorized interactive action blocked in channel: ${channelId} (@${userName})`);
@@ -317,6 +330,7 @@ export class SlackBotProvider implements GatewayProvider {
         userName,
         targetId: channelId,
         messageId: messageTs,
+        threadId: threadTs,
       });
     }
   }
@@ -388,7 +402,12 @@ export class SlackBotProvider implements GatewayProvider {
     });
   }
 
-  async sendHitlKeyboard(interruptId: string, message: string, channelId: string | number | null = null): Promise<any> {
+  async sendHitlKeyboard(
+    interruptId: string,
+    message: string,
+    channelId: string | number | null = null,
+    threadTs?: string
+  ): Promise<any> {
     const sectionText = String(message || '').slice(0, 2900);
     const blocks = [
       {
@@ -401,14 +420,21 @@ export class SlackBotProvider implements GatewayProvider {
           {
             type: 'button',
             style: 'primary',
-            text: { type: 'plain_text', text: '✅ Approve Action' },
-            action_id: `hitl_approve:${interruptId}`,
-            value: `hitl_approve:${interruptId}`,
+            text: { type: 'plain_text', text: '✅ 1회 승인' },
+            action_id: `hitl_approve_once:${interruptId}`,
+            value: `hitl_approve_once:${interruptId}`,
+          },
+          {
+            type: 'button',
+            style: 'primary',
+            text: { type: 'plain_text', text: '🔓 세션 승인' },
+            action_id: `hitl_approve_session:${interruptId}`,
+            value: `hitl_approve_session:${interruptId}`,
           },
           {
             type: 'button',
             style: 'danger',
-            text: { type: 'plain_text', text: '❌ Reject Action' },
+            text: { type: 'plain_text', text: '❌ 거절' },
             action_id: `hitl_reject:${interruptId}`,
             value: `hitl_reject:${interruptId}`,
           },
@@ -417,6 +443,7 @@ export class SlackBotProvider implements GatewayProvider {
     ];
     return this.sendMessage(message, {
       channel: channelId ? String(channelId) : this.channelId,
+      ...(threadTs ? { thread_ts: threadTs } : {}),
       blocks,
     });
   }

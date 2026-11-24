@@ -162,9 +162,14 @@ export class ContextManager {
   clearTask(session: Session): void {
     this.normalize(session);
     const layer = session.context.layer as any;
+    const ctx = session.context as any;
     layer.active_plan = null;
     layer.working_memory = null;
-    (session.context as any).hydratedSkills = [];
+    delete ctx.taskContext;
+    delete ctx.context_layer;
+    delete ctx.activePlan;
+    delete ctx.workingMemory;
+    ctx.hydratedSkills = [];
     // Also reset cache (prepare for new task)
     (session.context as any).cache = {
       taskGoal: '',
@@ -197,6 +202,11 @@ export class ContextManager {
       recentActions: [],
       pinnedFacts: [],
     };
+    delete ctx.taskContext;
+    delete ctx.context_layer;
+    delete ctx.activePlan;
+    delete ctx.workingMemory;
+    delete ctx.chatSummary;
   }
 
   /**

@@ -152,10 +152,6 @@ export class StateManager {
     };
 
     process.once('beforeExit', flushAll);
-    process.once('SIGINT', () => {
-      flushAll();
-      process.exit(0);
-    });
   }
 
   /**

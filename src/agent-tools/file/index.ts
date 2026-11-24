@@ -193,7 +193,9 @@ export function findFilesAsync(pattern?: string, dirPath?: string): Promise<any>
       const effectiveDir = dirPath && dirPath.trim() ? dirPath : pathGuard.getWorkspaceRoot();
       const root = assertSafePath(effectiveDir);
       const results: Array<{ path: string; name: string; type: 'file' | 'dir'; sizeBytes?: number }> = [];
-      const regex = pattern ? new RegExp(pattern.replace(/\*/g, '.*'), 'i') : null;
+      const regex = pattern
+        ? new RegExp(pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.'), 'i')
+        : null;
       const MAX_SEARCH_DEPTH = 6;
       const MAX_TOTAL_ENTRIES = 2000;
       let searchedCount = 0;

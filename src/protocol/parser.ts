@@ -155,19 +155,19 @@ export function sanitizeAgentXml(rawOutput: string): string {
  */
 export function detectActionType(output: string): 'final_response' | 'tool_call' | 'error_response' | 'partial_response' | null {
   if (typeof output !== 'string') return null;
-  if (output.includes('<final_response>')) return 'final_response';
-  if (output.includes('<tool_call') || output.includes('</tool_call>')) return 'tool_call';
-  if (output.includes('<error_response>')) return 'error_response';
-  if (output.includes('<partial_response>')) return 'partial_response';
+  const visible = output.replace(/<(?:thinking|thought|scratchpad)>[\s\S]*?<\/(?:thinking|thought|scratchpad)>/gi, '');
+  if (visible.includes('<final_response>')) return 'final_response';
+  if (visible.includes('<tool_call') || visible.includes('</tool_call>')) return 'tool_call';
+  if (visible.includes('<error_response>')) return 'error_response';
+  if (visible.includes('<partial_response>')) return 'partial_response';
 
   // Detect Hermes JSON code block tool calls (e.g., ```json\n{"name": "...", "arguments": ...}\n```)
-  const jsonBlockMatch = output.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+  const jsonBlockMatch = visible.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
   if (jsonBlockMatch) {
-      // Attempt JSON parsing (accepts loose JSON)
-      const parsed = parseLooseJsonArgs(jsonBlockMatch[1]);
-      if (parsed && (parsed.name || parsed.tool || parsed.skill || parsed.tool_call)) {
-        return 'tool_call';
-      }
+    const parsed = parseLooseJsonArgs(jsonBlockMatch[1]);
+    if (parsed && (parsed.name || parsed.tool || parsed.skill || parsed.tool_call)) {
+      return 'tool_call';
+    }
   }
 
   // Fallback plain natural language output to final_response (prevents crashes)
@@ -220,10 +220,12 @@ export function parseLooseJsonArgs(raw: string): any {
 
   let sanitized = trimmed;
 
-  // 1. Convert single quotes to double quotes (JSON standardization)
+  // 1. Convert single quotes to double quotes while preserving apostrophes inside double-quoted JSON strings
   if (sanitized.startsWith('{') && sanitized.endsWith('}')) {
-    // Replace single quotes around keys and strings (heuristic conversion)
-    sanitized = sanitized.replace(/'([^'\\]*(?:\\.[^'\\]*)*)'/g, '"$1"');
+    sanitized = sanitized.replace(/"(?:\\.|[^"\\])*"|'([^'\\]*(?:\\.[^'\\]*)*)'/g, (full, singleBody) => {
+      if (singleBody === undefined) return full;
+      return `"${singleBody.replace(/"/g, '\\"')}"`;
+    });
   }
 
   // 2. Auto-fix Windows path backslashes:
@@ -538,7 +540,7 @@ export function parseAgentXml(xmlString: string): ParsedAgentResponse {
           parsed.tool_calls = parsedCalls;
           parsed.tool_call = parsedCalls[0];
         }
-      } else {
+      } else if (!parsed.final_response) {
         const fallback = parseAgentXmlFallback(xmlString);
         if (fallback.tool_calls && fallback.tool_calls.length > 0) {
           parsed.tool_calls = fallback.tool_calls;
@@ -584,6 +586,18 @@ export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
     result.thought = result.thinking;
   }
 
+  const toolResultMatch = xmlString.match(/<tool_result>([\s\S]*?)<\/tool_result>/);
+  if (toolResultMatch) result.tool_result = parseToolResult(toolResultMatch[1]);
+
+  const finalMatch = xmlString.match(/<final_response>([\s\S]*?)<\/final_response>/);
+  if (finalMatch) result.final_response = unwrapCDATA(finalMatch[1]);
+
+  const partialMatch = xmlString.match(/<partial_response>([\s\S]*?)<\/partial_response>/);
+  if (partialMatch) result.partial_response = unwrapCDATA(partialMatch[1]);
+
+  const errorMatch = xmlString.match(/<error_response>([\s\S]*?)<\/error_response>/);
+  if (errorMatch) result.error_response = parseErrorResponse(errorMatch[1]);
+
   const toolCallMatches = Array.from(xmlString.matchAll(/<tool_call([^>]*)>([\s\S]*?)<\/tool_call>/g));
   if (toolCallMatches.length > 0) {
     const parsedCalls = toolCallMatches.map((m) => {
@@ -600,7 +614,7 @@ export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
     });
     result.tool_calls = parsedCalls;
     result.tool_call = parsedCalls[0];
-  } else {
+  } else if (!result.final_response) {
     const jsonBlockMatch = xmlString.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
     if (jsonBlockMatch) {
       try {
@@ -619,18 +633,6 @@ export function parseAgentXmlFallback(xmlString: string): ParsedAgentResponse {
       } catch (_) {}
     }
   }
-
-  const toolResultMatch = xmlString.match(/<tool_result>([\s\S]*?)<\/tool_result>/);
-  if (toolResultMatch) result.tool_result = parseToolResult(toolResultMatch[1]);
-
-  const finalMatch = xmlString.match(/<final_response>([\s\S]*?)<\/final_response>/);
-  if (finalMatch) result.final_response = unwrapCDATA(finalMatch[1]);
-
-  const partialMatch = xmlString.match(/<partial_response>([\s\S]*?)<\/partial_response>/);
-  if (partialMatch) result.partial_response = unwrapCDATA(partialMatch[1]);
-
-  const errorMatch = xmlString.match(/<error_response>([\s\S]*?)<\/error_response>/);
-  if (errorMatch) result.error_response = parseErrorResponse(errorMatch[1]);
 
   if (!result.final_response && !result.tool_call && !result.partial_response && !result.error_response) {
     const cleaned = xmlString

@@ -46,6 +46,7 @@ export class BrainServer {
   }
 
   async start(): Promise<http.Server> {
+    process.env.BRAIN_SERVER_MODE = 'true';
     await runner.initialize();
     logger.info(`[BrainServer] Runtime initialized.`);
 

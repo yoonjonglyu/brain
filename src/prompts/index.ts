@@ -291,7 +291,7 @@ export class PromptBook {
       longTermMemoryXml = options.longTermMemoryXml !== undefined ? options.longTermMemoryXml : longTermMemory.buildXmlContext(userInput, maxLtmChars);
     }
 
-    const template = '';
+    const template = (templateName === 'make-plan' || templateName === 'review') && rawTemplate ? rawTemplate : '';
 
     // 4.5 Build standard SKILL.md active instructions (only when explicitly requested or LLM-hydrated) and compact catalog
     let activeSkillXml = '';

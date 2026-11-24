@@ -790,7 +790,17 @@ async function statusGateway() {
     }
     if (ipcStatus && typeof ipcStatus === 'object') {
       const tgInfo = ipcStatus.botInfo ? ` (@${ipcStatus.botInfo.username})` : '';
-      console.log(`• Telegram: ${ipcStatus.telegram || 'unknown'}${tgInfo}`);
+      if (ipcStatus.telegram && ipcStatus.telegram !== 'disabled') {
+        console.log(`• Telegram: ${ipcStatus.telegram}${tgInfo}`);
+      } else if (!ipcStatus.slack && !ipcStatus.discord) {
+        console.log(`• Telegram: ${ipcStatus.telegram || 'unknown'}${tgInfo}`);
+      }
+      if (ipcStatus.slack && ipcStatus.slack !== 'disabled') {
+        console.log(`• Slack: ${ipcStatus.slack}`);
+      }
+      if (ipcStatus.discord && ipcStatus.discord !== 'disabled') {
+        console.log(`• Discord: ${ipcStatus.discord}`);
+      }
       console.log(`• IPC Endpoint: ${ipcStatus.ipcAddress || IPC_SOCKET_PATH}`);
       if (ipcStatus.gates) {
         console.log(`• Deployment Gates: total ${ipcStatus.gates.total || 0}, pending ${ipcStatus.gates.pending || 0}`);
@@ -836,6 +846,7 @@ $trigger = New-ScheduledTaskTrigger -AtLogOn -User $userId
 $trigger.Delay = 'PT10S'
 $principal = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Days 0) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
+$settings.Priority = 4
 $settings.IdleSettings.StopOnIdleEnd = $false
 Register-ScheduledTask -TaskName '${INTERACTIVE_TASK_NAME}' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName '${INTERACTIVE_TASK_NAME}'
@@ -974,7 +985,7 @@ async function installSystemdService() {
 
   fs.mkdirSync(GATEWAY_DATA_DIR, { recursive: true });
 
-  const execStart = `${nodePath} ${targetScript}`;
+  const execStart = `"${nodePath}" "${targetScript}"`;
 
   const serviceContent = `[Unit]
 Description=Brain Harness Gateway
@@ -990,6 +1001,7 @@ RestartSec=5
 StandardOutput=append:${LOG_FILE}
 StandardError=append:${ERROR_LOG_FILE}
 Environment=NODE_ENV=production
+Environment=BRAIN_HOME=${USER_HOME}
 
 [Install]
 WantedBy=multi-user.target
@@ -1000,7 +1012,7 @@ WantedBy=multi-user.target
     fs.mkdirSync(path.dirname(tmpPath), { recursive: true });
     fs.writeFileSync(tmpPath, serviceContent);
 
-    execSync(`sudo cp ${tmpPath} ${servicePath}`, { stdio: 'inherit' });
+    execSync(`sudo cp "${tmpPath}" "${servicePath}"`, { stdio: 'inherit' });
     execSync(`sudo systemctl daemon-reload`, { stdio: 'inherit' });
     execSync(`sudo systemctl enable ${SERVICE_NAME}`, { stdio: 'inherit' });
     execSync(`sudo systemctl start ${SERVICE_NAME}`, { stdio: 'inherit' });
@@ -1102,13 +1114,11 @@ function elevateWindows(args) {
   const nodePath = process.execPath;
   const scriptPath = import.meta.filename;
   const allArgs = [scriptPath, ...args];
-  const psArgsArray = `@(${allArgs.map((arg) => `'${arg.replace(/'/g, "''")}'`).join(', ')})`;
-  const psCommand = `Start-Process -FilePath '${nodePath}' -ArgumentList ${psArgsArray} -Verb RunAs`;
+  const psArgsArray = `@(${allArgs.map((arg) => `'${String(arg).replace(/'/g, "''")}'`).join(', ')})`;
+  const psCommand = `Start-Process -FilePath '${String(nodePath).replace(/'/g, "''")}' -ArgumentList ${psArgsArray} -Verb RunAs`;
 
   try {
-    execSync(`powershell -NoProfile -NonInteractive -Command "${psCommand}"`, {
-      stdio: 'inherit',
-    });
+    runPowershellEncoded(psCommand, { stdio: 'inherit' });
     process.exit(0);
   } catch {
     console.error('❌ Administrator elevation was denied or failed.');

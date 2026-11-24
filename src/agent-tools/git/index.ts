@@ -2,19 +2,17 @@
 // Git version control and autonomous checkpointing skill
 
 import { execFile } from 'child_process';
-import path from 'path';
 import logger from '../../infra/log/index.js';
-import PATHS from '../../infra/paths.js';
-
-const WORKSPACE_ROOT = PATHS.root;
+import pathGuard from '../../guards/path-guard.js';
 
 function runGit(args: string[] = []): Promise<{ success: boolean; stdout: string; stderr: string; exitCode: number }> {
   return new Promise((resolve) => {
-    execFile('git', args, { cwd: WORKSPACE_ROOT, windowsHide: true }, (err: any, stdout, stderr) => {
+    const cwd = pathGuard.getWorkspaceRoot();
+    execFile('git', args, { cwd, windowsHide: true }, (err: any, stdout, stderr) => {
       resolve({
         success: !err,
-        stdout: (stdout || '').trim(),
-        stderr: (stderr || '').trim(),
+        stdout: (stdout || '').trimEnd(),
+        stderr: (stderr || '').trimEnd(),
         exitCode: err ? (err.code || 1) : 0,
       });
     });
@@ -41,7 +39,7 @@ export async function getStatusAsync(): Promise<any> {
   }
 
   return {
-    branch: branchRes.stdout || 'main',
+    branch: branchRes.stdout.trim() || 'main',
     isClean: lines.length === 0,
     modified,
     untracked,
@@ -58,7 +56,7 @@ export async function commitAsync(message: string, files: string[] = ['-A']): Pr
   // 1. Stage files
   const stageArgs = ['add'];
   if (Array.isArray(files) && files.length > 0 && files[0] !== '-A') {
-    stageArgs.push(...files);
+    stageArgs.push('--', ...files);
   } else {
     stageArgs.push('-A');
   }
@@ -91,8 +89,8 @@ export async function commitAsync(message: string, files: string[] = ['-A']): Pr
   const hashRes = await runGit(['rev-parse', '--short', 'HEAD']);
   return {
     success: true,
-    commitHash: hashRes.stdout,
-    message: commitRes.stdout,
+    commitHash: hashRes.stdout.trim(),
+    message: commitRes.stdout.trim(),
   };
 }
 
@@ -102,7 +100,7 @@ export async function commitAsync(message: string, files: string[] = ['-A']): Pr
 export async function getDiffAsync(target: string = '', staged: boolean = false): Promise<any> {
   const args = ['diff'];
   if (staged) args.push('--cached');
-  if (target) args.push(target);
+  if (target) args.push('--', target);
 
   const res = await runGit(args);
   return {

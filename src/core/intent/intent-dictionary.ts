@@ -137,6 +137,15 @@ export class IntentDictionary {
     }
   }
 
+  private _matchesKeyword(lowerText: string, keyword: string): boolean {
+    if (!keyword) return false;
+    if (/^[a-z0-9_-]+$/.test(keyword)) {
+      const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(?<![a-z0-9_])${escaped}(?![a-z0-9_])`).test(lowerText);
+    }
+    return lowerText.includes(keyword);
+  }
+
   /**
    * 0ms deterministic dictionary lookup (single best match)
    */
@@ -149,7 +158,7 @@ export class IntentDictionary {
     const entries = this._cache.get(category) || [];
 
     for (const entry of entries) {
-      if (lower.includes(entry.keyword)) {
+      if (this._matchesKeyword(lower, entry.keyword)) {
         return {
           matched: true,
           targetKey: entry.targetKey,
@@ -177,7 +186,7 @@ export class IntentDictionary {
     const matches: MultiMatchResult['matches'] = [];
 
     for (const entry of entries) {
-      if (lower.includes(entry.keyword)) {
+      if (this._matchesKeyword(lower, entry.keyword)) {
         if (!matchedKeys.has(entry.targetKey)) {
           matchedKeys.add(entry.targetKey);
           matches.push({

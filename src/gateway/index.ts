@@ -245,21 +245,40 @@ export class HarnessGateway {
 
   sendIpcCommand = (action: string, payload: any = {}): Promise<any> => {
     return new Promise((resolve, reject) => {
+      let settled = false;
+      let buffer = '';
       const client = net.connect(this._ipcSocketPath, () => {
         client.write(JSON.stringify({ action, payload }) + '\n');
       });
 
-      client.on('data', (data) => {
+      const finish = (val: any) => {
+        if (settled) return;
+        settled = true;
         try {
-          const res = JSON.parse(data.toString().trim());
-          resolve(res);
+          resolve(JSON.parse(val));
         } catch {
-          resolve(data.toString().trim());
+          resolve(val);
         }
         client.end();
+      };
+
+      client.on('data', (data) => {
+        buffer += data.toString('utf8');
+        const nlIdx = buffer.indexOf('\n');
+        if (nlIdx !== -1) {
+          finish(buffer.slice(0, nlIdx).trim());
+        }
+      });
+
+      client.on('end', () => {
+        if (!settled && buffer.trim()) {
+          finish(buffer.trim());
+        }
       });
 
       client.on('error', (err) => {
+        if (settled) return;
+        settled = true;
         reject(
           new Error(
             `Gateway daemon is not responding (Verify daemon status): ${err.message}`,
@@ -306,8 +325,8 @@ export class HarnessGateway {
           break;
         case 'restart':
           response = {
-            success: true,
-            message: 'Gateway restart not implemented via IPC',
+            success: false,
+            error: 'Gateway restart is not implemented via IPC; use CLI gateway restart.',
           };
           break;
         case 'stop':

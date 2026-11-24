@@ -269,6 +269,10 @@ export class DiscordBotProvider implements GatewayProvider {
     if (this.botUserId) {
       content = content.replace(new RegExp(`^<@!?${this.botUserId}>\\s*`, 'i'), '').trim();
     }
+    const hasAttachments = Array.isArray(msg.attachments) && msg.attachments.length > 0;
+    if (!content && hasAttachments) {
+      content = '[Attached media]';
+    }
     if (!content) return;
 
     if (!this.isChannelAllowed(channelId)) {
@@ -300,7 +304,6 @@ export class DiscordBotProvider implements GatewayProvider {
       }
 
       if (!runFn) return;
-      await this.sendMessage('🤔 Agent is reasoning and processing...', { channel_id: channelId });
       const res = await runFn(content, msgCtx);
 
       if (res?.interrupted) {
@@ -436,13 +439,19 @@ export class DiscordBotProvider implements GatewayProvider {
           {
             type: 2,
             style: 3,
-            label: '✅ Approve Action',
-            custom_id: `hitl_approve:${interruptId}`,
+            label: '✅ 1회 승인',
+            custom_id: `hitl_approve_once:${interruptId}`,
+          },
+          {
+            type: 2,
+            style: 1,
+            label: '🔓 세션 승인',
+            custom_id: `hitl_approve_session:${interruptId}`,
           },
           {
             type: 2,
             style: 4,
-            label: '❌ Reject Action',
+            label: '❌ 거절',
             custom_id: `hitl_reject:${interruptId}`,
           },
         ],

@@ -277,7 +277,11 @@ export class ProactiveSensorHub {
             : 'local';
       const target = deliverTarget || defaultGatewayTarget;
       try {
-        await assistant.dispatchDelivery(target, { id: anom.id, title: anom.title } as any, message);
+        const ok = await assistant.dispatchDelivery(target, { id: anom.id, title: anom.title } as any, message);
+        if (ok === false) {
+          logger.warn(`[ProactiveSensor] Anomaly notification delivery returned false for [${anom.type}] via ${target}`);
+          continue;
+        }
         deliveredCount++;
         logger.info(`[ProactiveSensor] Notified user about anomaly [${anom.type}] via ${target}`);
       } catch (err: any) {
@@ -475,7 +479,11 @@ export class ProactiveSensorHub {
             : 'local';
       const target = deliverTarget || imp.deliverTarget || defaultGatewayTarget;
       try {
-        await assistant.dispatchDelivery(target, { id: imp.id, title: `${imp.profileName} Check-in` } as any, imp.message);
+        const ok = await assistant.dispatchDelivery(target, { id: imp.id, title: `${imp.profileName} Check-in` } as any, imp.message);
+        if (ok === false) {
+          logger.warn(`[ProactiveSensor] Companion impulse delivery returned false for '${imp.profileId}' via ${target}`);
+          continue;
+        }
         if (imp.atomId) {
           profileMemory.resolveAtom(imp.atomId, 'resolved');
         }

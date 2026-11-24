@@ -1,6 +1,7 @@
 // log/index.ts
 import fs from 'fs';
 import path from 'path';
+import { AsyncLocalStorage } from 'async_hooks';
 import config from '../config/index.js';
 import PATHS from '../paths.js';
 
@@ -34,6 +35,7 @@ export class ObservabilityLogger {
     this._customAuditPath = p;
   }
   public activeContext: Record<string, any>;
+  private _contextStore = new AsyncLocalStorage<Record<string, any>>();
   public metrics: {
     turnDurationMs: number[];
     timeToFirstTokenMs: number[];
@@ -77,32 +79,61 @@ export class ObservabilityLogger {
     this.activeContext = { ...this.activeContext, ...context };
   }
 
+  runWithContext<T>(context: Record<string, any>, fn: () => T): T {
+    const merged = { ...this.activeContext, ...(this._contextStore.getStore() || {}), ...context };
+    return this._contextStore.run(merged, fn);
+  }
+
+  getContext(): Record<string, any> {
+    return { ...this.activeContext, ...(this._contextStore.getStore() || {}) };
+  }
+
   clearContext(): void {
     this.activeContext = {};
   }
 
   _redactSecrets(obj: any): any {
     if (!obj || typeof obj !== 'object') return obj;
-    try {
-      const copy = JSON.parse(JSON.stringify(obj));
-      const redact = (target: any) => {
-        for (const [k, v] of Object.entries(target)) {
-          const lk = k.toLowerCase();
-          if (
-            typeof v === 'string' &&
-            v.length > 0 &&
-            (lk.includes('key') || lk.includes('token') || lk.includes('secret') || lk.includes('password') || lk.includes('auth'))
-          ) {
-            target[k] = v.substring(0, 4) + '***' + (v.length > 8 ? v.substring(v.length - 2) : '');
-          } else if (typeof v === 'object' && v !== null) {
-            redact(v);
-          }
+    const seen = new WeakMap<object, any>();
+    const cloneAndRedact = (val: any, depth: number): any => {
+      if (!val || typeof val !== 'object') return val;
+      if (depth > 8) return '[MaxDepth]';
+      if (seen.has(val)) return '[Circular]';
+
+      if (val instanceof Error) {
+        return { name: val.name, message: val.message, stack: val.stack };
+      }
+      if (Array.isArray(val)) {
+        const arrOut: any[] = [];
+        seen.set(val, arrOut);
+        for (const item of val) {
+          arrOut.push(cloneAndRedact(item, depth + 1));
         }
-      };
-      redact(copy);
-      return copy;
-    } catch (_) {
-      return obj;
+        return arrOut;
+      }
+
+      const out: Record<string, any> = {};
+      seen.set(val, out);
+      for (const [k, v] of Object.entries(val)) {
+        const lk = k.toLowerCase();
+        if (
+          typeof v === 'string' &&
+          v.length > 0 &&
+          (lk.includes('key') || lk.includes('token') || lk.includes('secret') || lk.includes('password') || lk.includes('auth'))
+        ) {
+          out[k] = v.substring(0, 4) + '***' + (v.length > 8 ? v.substring(v.length - 2) : '');
+        } else if (typeof v === 'object' && v !== null) {
+          out[k] = cloneAndRedact(v, depth + 1);
+        } else {
+          out[k] = v;
+        }
+      }
+      return out;
+    };
+    try {
+      return cloneAndRedact(obj, 0);
+    } catch {
+      return '[Unserializable]';
     }
   }
 
@@ -120,16 +151,17 @@ export class ObservabilityLogger {
   _writeEntry(level: string, message: string, metadata: any = null, category: string = 'APP'): LogEntry {
     const now = new Date();
     const sanitizedMetadata = metadata ? this._redactSecrets(metadata) : undefined;
+    const ctx = this.getContext();
 
     const entry: LogEntry = {
       timestamp: now.toISOString(),
       level,
-      traceId: this.activeContext.traceId || 'trace-default',
-      spanId: this.activeContext.spanId || 'span-default',
-      sessionId: this.activeContext.sessionId,
-      turnIndex: this.activeContext.turnIndex,
-      iteration: this.activeContext.iteration,
-      roleId: this.activeContext.roleId,
+      traceId: ctx.traceId || 'trace-default',
+      spanId: ctx.spanId || 'span-default',
+      sessionId: ctx.sessionId,
+      turnIndex: ctx.turnIndex,
+      iteration: ctx.iteration,
+      roleId: ctx.roleId,
       category,
       message,
       metadata: sanitizedMetadata,

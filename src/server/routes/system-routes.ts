@@ -69,7 +69,7 @@ export async function handleSystemRoutes(
   // DELETE /v1/models/:id (Remove model)
   const modelDeleteMatch = pathname.match(/^\/v1\/models\/([^/]+)$/);
   if (modelDeleteMatch && method === 'DELETE') {
-    const targetId = modelDeleteMatch[1];
+    const targetId = decodeURIComponent(modelDeleteMatch[1]);
     try {
       modelManager.removeModel(targetId);
       sendJson(res, 200, { success: true, removed: targetId });

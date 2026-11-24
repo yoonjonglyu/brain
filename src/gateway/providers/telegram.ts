@@ -115,7 +115,15 @@ export class TelegramBotProvider implements GatewayProvider {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(fallbackPayload),
       });
-      return await retryRes.json();
+      const retryData: any = await retryRes.json();
+      if (!retryRes.ok || retryData?.ok === false) {
+        throw new Error(retryData?.description || `Telegram API error HTTP ${retryRes.status}`);
+      }
+      return retryData;
+    }
+
+    if (!res.ok || data?.ok === false) {
+      throw new Error(data?.description || `Telegram API error HTTP ${res.status}`);
     }
 
     return data;
@@ -286,7 +294,9 @@ export class TelegramBotProvider implements GatewayProvider {
       throw new Error('Telegram bot is not initialized. Call initialize() first.');
     }
     this.bot.on('message', async (msg: any) => {
-      if (!msg.text) return;
+      const hasMedia = Boolean(msg?.photo || msg?.document || msg?.audio || msg?.voice);
+      const rawText = String(msg?.text || msg?.caption || (hasMedia ? '[Attached media]' : '')).trim();
+      if (!rawText) return;
       const chatId = msg.chat.id;
 
       // Verify sender authorization (chatId whitelist)
@@ -298,8 +308,8 @@ export class TelegramBotProvider implements GatewayProvider {
 
       const msgCtx = { ...msg, platform: 'telegram' as const, targetId: String(chatId) };
       try {
-        if (msg.text.startsWith('/')) {
-          const cmdRes = await command(msg.text, msgCtx);
+        if (rawText.startsWith('/')) {
+          const cmdRes = await command(rawText, msgCtx);
           const replyText = typeof cmdRes === 'string' ? cmdRes : (cmdRes?.output || cmdRes?.message || JSON.stringify(cmdRes));
           if (replyText) {
             await this.sendMessage(replyText, { chat_id: chatId });
@@ -320,7 +330,7 @@ export class TelegramBotProvider implements GatewayProvider {
           return;
         }
 
-        const res = await run(msg.text, msgCtx);
+        const res = await run(rawText, msgCtx);
 
         if (res.interrupted) {
           const hitlMsg = buildHitlPromptMessage(
