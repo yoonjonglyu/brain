@@ -25,7 +25,7 @@ async function run() {
   // 1. OpenAICompatibleProvider never leaks OPENAI_API_KEY to foreign/Ollama baseURLs
   const prevOpenAiKey = process.env.OPENAI_API_KEY;
   try {
-    process.env.OPENAI_API_KEY = 'sk-secret-openai-should-not-leak';
+    process.env.OPENAI_API_KEY = 'dummy-openai-unit-test-key';
     const foreignProvider = new OpenAICompatibleProvider(
       { modelName: 'qwen3', baseURL: 'http://127.0.0.1:11434/v1' },
       { providerLabel: 'TestForeign', apiKeyEnvVar: 'OPENAI_API_KEY' }
@@ -42,7 +42,7 @@ async function run() {
     );
     assert.strictEqual(
       officialProvider.apiKey,
-      'sk-secret-openai-should-not-leak',
+      'dummy-openai-unit-test-key',
       'Default OpenAI endpoint should still use OPENAI_API_KEY when no foreign baseURL is given'
     );
     console.log('  ✅ 1. API key leak prevention verified');

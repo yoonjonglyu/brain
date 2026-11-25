@@ -193,7 +193,7 @@ brain init
 
 # Option B: Direct CLI .env commands (or inside interactive REPL via /env)
 brain env list
-brain env set GEMINI_API_KEY AIzaSyYourKeyHere
+brain env set GEMINI_API_KEY <YOUR_GEMINI_API_KEY>
 brain env set PORT 3199
 
 # Option C: Web Dashboard GUI Setup

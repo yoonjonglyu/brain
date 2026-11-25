@@ -782,7 +782,7 @@ irm https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.ps1 | iex
 # 0. 대화형 4단계 .env 환경변수 및 API 키 온보딩 마법사 (권장)
 brain init
 brain env list
-brain env set GEMINI_API_KEY AIzaSyYourKeyHere
+brain env set GEMINI_API_KEY <YOUR_GEMINI_API_KEY>
 
 # 1. 시스템 환경 및 API 키 자가 진단
 brain doctor

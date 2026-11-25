@@ -123,11 +123,11 @@ async function runVerification() {
     console.log('\n▶ 4. Testing Telegram Provider ChatId Security Whitelist (Phase 0)...');
     const telegram = new TelegramProvider({
       botToken: 'dummy_token',
-      chatId: '8091068428',
-      allowedChatIds: '8091068428, 12345678',
+      chatId: '1000000001',
+      allowedChatIds: '1000000001, 12345678',
     });
 
-    assert.strictEqual(telegram.isChatAllowed('8091068428'), true, 'Configured chatId must be allowed');
+    assert.strictEqual(telegram.isChatAllowed('1000000001'), true, 'Configured chatId must be allowed');
     assert.strictEqual(telegram.isChatAllowed(12345678), true, 'Secondary whitelisted chatId must be allowed');
     assert.strictEqual(telegram.isChatAllowed('99999999'), false, 'Attacker chatId must be blocked');
     assert.strictEqual(telegram.isChatAllowed(''), false, 'Empty chatId must be blocked');

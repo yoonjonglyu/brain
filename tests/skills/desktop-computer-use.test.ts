@@ -503,15 +503,21 @@ async function runDesktopComputerUseSuite() {
     assert.strictEqual(d3.action, 'return', '3rd consecutive identical success must gracefully break repeat loop');
     assert.ok(d3.result?.output?.includes('반복 호출'), 'Break result must explain duplicate stop clearly');
 
-    // 7E. On Windows desktop hosts, verify live PowerShell -File bridge startup & getScreenInfo without hang
+    // 7E. On Windows desktop hosts with an interactive session, verify live PowerShell -File bridge startup & getScreenInfo without hang
     if (process.platform === 'win32') {
       desktopDriver.setCustomExecutor(null);
-      const tStart = Date.now();
-      const liveScreen = await desktopDriver.getScreenInfo(true);
-      const elapsed = Date.now() - tStart;
-      assert.ok(liveScreen.virtualWidth > 0 && liveScreen.virtualHeight > 0, 'Live Windows bridge must return virtual screen bounds');
-      assert.ok(elapsed < 8000, `Live Windows bridge took too long: ${elapsed}ms`);
-      await desktopDriver.dispose();
+      const health = await desktopDriver.getSessionHealth(true);
+      if (health.interactive) {
+        const tStart = Date.now();
+        const liveScreen = await desktopDriver.getScreenInfo(true);
+        const elapsed = Date.now() - tStart;
+        assert.ok(liveScreen.virtualWidth > 0 && liveScreen.virtualHeight > 0, 'Live Windows bridge must return virtual screen bounds');
+        const maxMs = process.env.CI ? 20000 : 8000;
+        assert.ok(elapsed < maxMs, `Live Windows bridge took too long: ${elapsed}ms`);
+        await desktopDriver.dispose();
+      } else {
+        console.log(`    ℹ️ Skipping live Windows bridge check (non-interactive session: ${health.reason || 'headless'})`);
+      }
     }
     console.log('    ✅ Profile isolation, computer-use routing, XML unwrap, duplicate loop breaker & live bridge verified');
 

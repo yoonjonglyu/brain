@@ -5,6 +5,7 @@ import assert from 'assert';
 import path from 'path';
 import fs from 'fs';
 import skills from '../../src/agent-tools/index.js';
+import { desktopDriver, type DesktopExecutor } from '../../src/modules/desktop/index.js';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 
@@ -90,53 +91,118 @@ async function runComputerUseSuite() {
   console.log('\n  🖱️ 3. Testing skillbook/system Computer Use & GUI capabilities...');
   const system = skills.system.execute;
 
-  // 3.1 Screen Capture
-  const shotPath = path.resolve(PROJECT_ROOT, '.brain/scratch/cu_screenshot.png');
-  if (fs.existsSync(shotPath)) fs.unlinkSync(shotPath);
+  const sessionHealth = await desktopDriver.getSessionHealth();
+  if (!sessionHealth.interactive) {
+    console.log(`    ℹ️ Headless/non-interactive session detected (${sessionHealth.reason || 'no display'}); installing mock DesktopExecutor.`);
+    const headlessScreen = {
+      virtualLeft: 0,
+      virtualTop: 0,
+      virtualWidth: 1920,
+      virtualHeight: 1080,
+      primaryWidth: 1920,
+      primaryHeight: 1080,
+      dpiScale: 1,
+    };
+    let cursor = { x: 0, y: 0 };
+    const mockWin = {
+      handle: '1001',
+      pid: process.pid,
+      processName: 'node',
+      title: 'Headless CI Session',
+      bounds: { x: 0, y: 0, width: 1280, height: 720 },
+      isActive: true,
+      isMinimized: false,
+      isMaximized: false,
+    };
+    const dummyPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+    const mockExec: DesktopExecutor = {
+      async getScreenInfo() { return headlessScreen; },
+      async getCursorPosition() { return cursor; },
+      async listWindows() { return [mockWin]; },
+      async getActiveWindow() { return mockWin; },
+      async focusWindow() { return { success: true, window: mockWin }; },
+      async capture(opts) {
+        const buf = Buffer.from(dummyPngBase64, 'base64');
+        if (opts.savePath) {
+          fs.mkdirSync(path.dirname(opts.savePath), { recursive: true });
+          fs.writeFileSync(opts.savePath, buf);
+        }
+        return {
+          format: opts.format,
+          width: headlessScreen.virtualWidth,
+          height: headlessScreen.virtualHeight,
+          originalWidth: headlessScreen.virtualWidth,
+          originalHeight: headlessScreen.virtualHeight,
+          screen: headlessScreen,
+          activeWindow: mockWin,
+          sizeBytes: buf.length,
+          base64: opts.includeBase64 ? dummyPngBase64 : undefined,
+          uiElements: [],
+        };
+      },
+      async move(pxX, pxY) { cursor = { x: pxX, y: pxY }; },
+      async click(pxX, pxY) { cursor = { x: pxX, y: pxY }; },
+      async drag(_x1, _y1, x2, y2) { cursor = { x: x2, y: y2 }; },
+      async scroll() {},
+      async typeText() {},
+      async sendHotkey() {},
+      async getUiTree() { return []; },
+    };
+    desktopDriver.setCustomExecutor(mockExec);
+  }
 
-  const shotRes = await system.captureScreenAsync(shotPath);
-  assert.strictEqual(shotRes.success, true);
-  assert.ok(shotRes.width > 0 && shotRes.height > 0, 'Screen bounds should be valid');
-  assert.strictEqual(fs.existsSync(shotPath), true, 'Screenshot file must be created on disk');
-  assert.ok(fs.statSync(shotPath).size > 0, 'Screenshot file must not be empty');
-  console.log(`    ✅ captureScreenAsync: ${shotRes.width}x${shotRes.height} (${shotRes.sizeBytes} bytes) captured`);
-  fs.unlinkSync(shotPath);
+  try {
+    // 3.1 Screen Capture
+    const shotPath = path.resolve(PROJECT_ROOT, '.brain/scratch/cu_screenshot.png');
+    if (fs.existsSync(shotPath)) fs.unlinkSync(shotPath);
 
-  // 3.2 Clipboard Get & Set
-  const testClip = `Brain_CU_Clip_${Date.now()}`;
-  await system.setClipboardAsync(testClip);
-  const clipGet = await system.getClipboardAsync();
-  assert.strictEqual(clipGet.content, testClip, 'Clipboard content must match written value');
-  console.log(`    ✅ Clipboard set & get verified: "${clipGet.content}"`);
+    const shotRes = await system.captureScreenAsync(shotPath);
+    assert.strictEqual(shotRes.success, true);
+    assert.ok(shotRes.width > 0 && shotRes.height > 0, 'Screen bounds should be valid');
+    assert.strictEqual(fs.existsSync(shotPath), true, 'Screenshot file must be created on disk');
+    assert.ok(fs.statSync(shotPath).size > 0, 'Screenshot file must not be empty');
+    console.log(`    ✅ captureScreenAsync: ${shotRes.width}x${shotRes.height} (${shotRes.sizeBytes} bytes) captured`);
+    fs.unlinkSync(shotPath);
 
-  // 3.3 List Processes
-  const procRes = await system.listProcessesAsync('node');
-  assert.strictEqual(procRes.success, true);
-  assert.ok(procRes.count > 0, 'Should find running node processes');
-  console.log(`    ✅ listProcessesAsync found ${procRes.count} node process(es)`);
+    // 3.2 Clipboard Get & Set
+    const testClip = `Brain_CU_Clip_${Date.now()}`;
+    await system.setClipboardAsync(testClip);
+    const clipGet = await system.getClipboardAsync();
+    assert.strictEqual(clipGet.content, testClip, 'Clipboard content must match written value');
+    console.log(`    ✅ Clipboard set & get verified: "${clipGet.content}"`);
 
-  // 3.4 Mouse Move & Click
-  const moveRes = await system.mouseMoveAsync(100, 100);
-  assert.strictEqual(moveRes.success, true);
-  assert.strictEqual(moveRes.x, 100);
-  assert.strictEqual(moveRes.y, 100);
-  console.log('    ✅ mouseMoveAsync verified');
+    // 3.3 List Processes
+    const procRes = await system.listProcessesAsync('node');
+    assert.strictEqual(procRes.success, true);
+    assert.ok(procRes.count > 0, 'Should find running node processes');
+    console.log(`    ✅ listProcessesAsync found ${procRes.count} node process(es)`);
 
-  const clickRes = await system.mouseClickAsync(100, 100, 'left', false);
-  assert.strictEqual(clickRes.success, true);
-  assert.strictEqual(clickRes.button, 'left');
-  console.log('    ✅ mouseClickAsync verified');
+    // 3.4 Mouse Move & Click
+    const moveRes = await system.mouseMoveAsync(100, 100);
+    assert.strictEqual(moveRes.success, true);
+    assert.strictEqual(moveRes.x, 100);
+    assert.strictEqual(moveRes.y, 100);
+    console.log('    ✅ mouseMoveAsync verified');
 
-  // 3.5 Active Window
-  const winRes = await system.getActiveWindowAsync();
-  assert.strictEqual(winRes.success, true);
-  console.log(`    ✅ getActiveWindowAsync verified (PID: ${winRes.pid}, Title: "${winRes.title}")`);
+    const clickRes = await system.mouseClickAsync(100, 100, 'left', false);
+    assert.strictEqual(clickRes.success, true);
+    assert.strictEqual(clickRes.button, 'left');
+    console.log('    ✅ mouseClickAsync verified');
 
-  // 3.6 Existing system diagnostics regression test
-  const diag = await system.getDiagnosticsAsync();
-  assert.ok(diag.platform);
-  assert.ok(diag.memory.totalMB > 0);
-  console.log('    ✅ Existing system diagnostics verified');
+    // 3.5 Active Window
+    const winRes = await system.getActiveWindowAsync();
+    assert.strictEqual(winRes.success, true);
+    console.log(`    ✅ getActiveWindowAsync verified (PID: ${winRes.pid}, Title: "${winRes.title}")`);
+
+    // 3.6 Existing system diagnostics regression test
+    const diag = await system.getDiagnosticsAsync();
+    assert.ok(diag.platform);
+    assert.ok(diag.memory.totalMB > 0);
+    console.log('    ✅ Existing system diagnostics verified');
+  } finally {
+    desktopDriver.setCustomExecutor(null);
+    await desktopDriver.dispose();
+  }
 
   // ==========================================
   // Summary

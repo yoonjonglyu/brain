@@ -8,6 +8,7 @@ import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import { readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
 import type { DesktopPolicyConfig, GuardDecision } from './types.js';
 
+// Defensive blocklist of password-manager & privileged OS process names (not credentials)
 const DEFAULT_BLOCKED_APPS = [
   '1password',
   'keepass',

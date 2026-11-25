@@ -49,8 +49,8 @@ async function runHardeningTests() {
     const s1 = evaluateWindowsSessionState({
       sessionId: 1,
       userInteractive: true,
-      userName: 'withc',
-      userProfile: 'C:\\Users\\withc',
+      userName: 'demo',
+      userProfile: 'C:\\Users\\demo',
     });
     assert.strictEqual(s1.interactive, true);
     assert.strictEqual(s1.isSystemAccount, false);
@@ -81,18 +81,18 @@ async function runHardeningTests() {
   {
     const sanitized = envSanitizer.sanitize({}, {
       PATH: 'C:\\Windows',
-      USERPROFILE: 'C:\\Users\\withc',
-      LOCALAPPDATA: 'C:\\Users\\withc\\AppData\\Local',
-      APPDATA: 'C:\\Users\\withc\\AppData\\Roaming',
+      USERPROFILE: 'C:\\Users\\demo',
+      LOCALAPPDATA: 'C:\\Users\\demo\\AppData\\Local',
+      APPDATA: 'C:\\Users\\demo\\AppData\\Roaming',
       PROGRAMFILES: 'C:\\Program Files',
       DISPLAY: ':0',
-      OPENAI_API_KEY: 'sk-secret',
-      TELEGRAM_BOT_TOKEN: '123:abc',
-      DB_PASSWORD: 'pw',
+      OPENAI_API_KEY: 'dummy-openai-fixture',
+      TELEGRAM_BOT_TOKEN: 'dummy-telegram-fixture',
+      DB_PASSWORD: 'dummy-db-fixture',
     });
-    assert.strictEqual(sanitized.LOCALAPPDATA, 'C:\\Users\\withc\\AppData\\Local');
-    assert.strictEqual(sanitized.APPDATA, 'C:\\Users\\withc\\AppData\\Roaming');
-    assert.strictEqual(sanitized.USERPROFILE, 'C:\\Users\\withc');
+    assert.strictEqual(sanitized.LOCALAPPDATA, 'C:\\Users\\demo\\AppData\\Local');
+    assert.strictEqual(sanitized.APPDATA, 'C:\\Users\\demo\\AppData\\Roaming');
+    assert.strictEqual(sanitized.USERPROFILE, 'C:\\Users\\demo');
     assert.strictEqual(sanitized.PROGRAMFILES, 'C:\\Program Files');
     assert.strictEqual(sanitized.DISPLAY, ':0');
     assert.strictEqual(sanitized.OPENAI_API_KEY, undefined);

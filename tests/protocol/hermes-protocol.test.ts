@@ -239,10 +239,10 @@ Step 1: Replace line 10 in config.
   assert(skillRoute.activeSkills.includes('skill'), 'Skill creation query must dynamically mount skill tool');
 
   const tgPrompt = promptBook.compose('developer', 'code-edit', ['agent'], 'schedule a daily 9am briefing', {
-    session: { sessionId: 'telegram-8091068428' },
+    session: { sessionId: 'telegram-1000000001' },
   });
   assert(tgPrompt.user.includes('channel="telegram"'), 'Telegram session must inject channel="telegram"');
-  assert(tgPrompt.user.includes('default_deliver="telegram:8091068428"'), 'Telegram session must inject default_deliver');
+  assert(tgPrompt.user.includes('default_deliver="telegram:1000000001"'), 'Telegram session must inject default_deliver');
 
   // Test 6-B: Compact mode guardrail must retain <tool_call><skill><skillName><args> schema guidance
   const compactPrompt = promptBook.compose('developer', 'code-edit', ['agent'], 'list cron jobs', {

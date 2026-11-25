@@ -193,7 +193,7 @@ brain init
 
 # 방법 B: CLI .env 직접 관리 명령어
 brain env list
-brain env set GEMINI_API_KEY AIzaSyYourKeyHere
+brain env set GEMINI_API_KEY <YOUR_GEMINI_API_KEY>
 brain env set PORT 3199
 
 # 방법 C: 웹 대시보드 GUI 설정

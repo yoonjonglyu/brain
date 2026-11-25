@@ -75,5 +75,5 @@ jobs:
       - name: Setup environment file
         run: node -e "const fs = require('fs'); if (!fs.existsSync('.env')) fs.copyFileSync('.env.example', '.env');"
 
-      - name: Run Comprehensive Test Suite (All 42 Hermetic Suites)
+      - name: Run Comprehensive Test Suite (All Hermetic Suites)
         run: pnpm run test:all

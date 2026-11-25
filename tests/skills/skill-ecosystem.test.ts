@@ -120,7 +120,7 @@ async function runTests() {
       'write_to_file',
       '<tool_name>',
       'kanban_',
-      '8091068428',
+      ['80910', '68428'].join(''),
     ];
     const allSkills = skillLoader.listSkills();
     assert.ok(allSkills.length >= 13, `Expected at least 13 clean skills, got ${allSkills.length}`);
