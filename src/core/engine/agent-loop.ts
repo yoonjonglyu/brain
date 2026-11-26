@@ -89,6 +89,7 @@ export class AgentLoop {
     let iteration = startIteration;
     let currentInput = input;
     const currentHistory = [...history];
+    let stickyTurnModel: string | null = null;
     const lastApprovedSig =
       typeof (session.context as any)?._lastApprovedToolSig === 'string'
         ? (session.context as any)._lastApprovedToolSig
@@ -126,10 +127,14 @@ export class AgentLoop {
             isAborted: true,
           };
         }
-        const templateId = iteration === 0 ? session.context.template : '';
+        const rawSessionTemplate = session.context?.template || '';
+        const templateId =
+          iteration === 0 && (rawSessionTemplate === 'make-plan' || rawSessionTemplate === 'review')
+            ? rawSessionTemplate
+            : '';
 
-      // [Stuck-Loop Escalator] Escalate to a higher-tier model for this turn when tool failure occurs (skip circuit-broken models)
-      let activeStepModel = modelOverride;
+      // [In-Turn Sticky Model & Stuck-Loop Escalator] Keep a healthy fallback model for remaining iterations of this turn
+      let activeStepModel = modelOverride || stickyTurnModel;
       if ((toolGuardrailTracker.failureStreak >= 1 || toolGuardrailTracker.toolNameFailureStreak >= 2) && !activeStepModel) {
         const fallbackEscalator = modelManager.defaultModelId || cfgGet('default.model', '') || null;
         const primaryEscalator = modelManager.getStageModel ? modelManager.getStageModel('verifier') : fallbackEscalator;
@@ -194,6 +199,7 @@ export class AgentLoop {
             }
           }
         }
+        const requestedStepModel = activeStepModel || session.context?.model || modelManager.getActiveModelId?.() || null;
         rawOutput = await harness.execute(
           session.profile?.profileId || session.context?.role || 'developer',
           templateId || '',
@@ -216,6 +222,12 @@ export class AgentLoop {
             },
           },
         );
+        const succeededModel = typeof (harness as any).getLastModelId === 'function'
+          ? (harness as any).getLastModelId()
+          : null;
+        if (succeededModel && !modelOverride && succeededModel !== requestedStepModel) {
+          stickyTurnModel = succeededModel;
+        }
         // Reset security breach tracker on successful harness execution
         consecutiveSecurityBreaches = 0;
       } catch (err: any) {
@@ -387,6 +399,7 @@ export class AgentLoop {
       if (session?.context) {
         delete session.context._pendingVisionImages;
         delete session.context._desktopActive;
+        delete session.context._turnOutboundAttachments;
       }
     }
 

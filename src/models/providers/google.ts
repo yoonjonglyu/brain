@@ -125,6 +125,10 @@ export class GoogleProvider implements ModelProvider {
           const response = await this.ai.models.generateContent(built.request);
 
           const text = response.text || '';
+          const finishReason = response?.candidates?.[0]?.finishReason;
+          if (finishReason === 'MAX_TOKENS') {
+            logger.warn(`[GoogleProvider] Model [${this.modelName}] response truncated (finishReason=MAX_TOKENS).`);
+          }
           const durationMs = Date.now() - startTime;
           const usageMetadata = response.usageMetadata || {};
           const tokens: ProviderTokens = {
@@ -143,10 +147,14 @@ export class GoogleProvider implements ModelProvider {
         (err) => this.handleSystemInstructionFallback(err, lastUsedSystemField)
       );
     } catch (err: any) {
+      const errMsg = String(err?.message || err || '');
+      const isTransientUpstream = /503|UNAVAILABLE|429|RESOURCE_EXHAUSTED|AbortError|aborted|timed out|high demand|overloaded/i.test(errMsg);
       if (options?.signal?.aborted) {
-        logger.debug(`[GoogleProvider] Request aborted by caller signal: ${err?.message || err}`);
+        logger.debug(`[GoogleProvider] Request aborted by caller signal: ${errMsg}`);
+      } else if (isTransientUpstream) {
+        logger.warn(`[GoogleProvider] Transient upstream error on [${this.modelName}]: ${errMsg}`);
       } else {
-        logger.error(`[GoogleProvider] Inference error: ${err.message}`, { error: err } as any);
+        logger.error(`[GoogleProvider] Inference error: ${errMsg}`, { error: err } as any);
       }
       throw err;
     }
@@ -181,12 +189,16 @@ export class GoogleProvider implements ModelProvider {
 
           let fullText = '';
           let tokens: ProviderTokens = { prompt: 0, completion: 0, total: 0 };
+          let lastFinishReason: string | undefined;
 
           for await (const chunk of stream) {
             const delta = chunk?.text || '';
             if (delta) {
               fullText += delta;
               if (typeof onChunk === 'function') onChunk(delta);
+            }
+            if (chunk?.candidates?.[0]?.finishReason) {
+              lastFinishReason = chunk.candidates[0].finishReason;
             }
             if (chunk?.usageMetadata) {
               tokens = {
@@ -197,6 +209,9 @@ export class GoogleProvider implements ModelProvider {
             }
           }
 
+          if (lastFinishReason === 'MAX_TOKENS') {
+            logger.warn(`[GoogleProvider] Streamed response [${this.modelName}] truncated (finishReason=MAX_TOKENS).`);
+          }
           const durationMs = Date.now() - startTime;
           recordProviderMetrics(tokens, durationMs);
           return {
@@ -208,10 +223,14 @@ export class GoogleProvider implements ModelProvider {
         (err) => this.handleSystemInstructionFallback(err, lastUsedSystemField)
       );
     } catch (err: any) {
+      const errMsg = String(err?.message || err || '');
+      const isTransientUpstream = /503|UNAVAILABLE|429|RESOURCE_EXHAUSTED|AbortError|aborted|timed out|high demand|overloaded/i.test(errMsg);
       if (options?.signal?.aborted) {
-        logger.debug(`[GoogleProvider] Stream aborted by caller signal: ${err?.message || err}`);
+        logger.debug(`[GoogleProvider] Stream aborted by caller signal: ${errMsg}`);
+      } else if (isTransientUpstream) {
+        logger.warn(`[GoogleProvider] Transient upstream stream error on [${this.modelName}]: ${errMsg}`);
       } else {
-        logger.error(`[GoogleProvider] Stream error: ${err.message}`, { error: err } as any);
+        logger.error(`[GoogleProvider] Stream error: ${errMsg}`, { error: err } as any);
       }
       throw err;
     }

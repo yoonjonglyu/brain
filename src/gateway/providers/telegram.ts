@@ -54,6 +54,18 @@ export class TelegramBotProvider implements GatewayProvider {
     console.log('[Telegram] Bot initialized with chatId:', this.chatId);
     const BotClass: any = (TelegramBot as any).TelegramBot || (TelegramBot as any).default || TelegramBot;
     this.bot = new BotClass(this.botToken, { polling: true });
+    if (typeof this.bot?.on === 'function') {
+      const lastLoggedByCode = new Map<string, number>();
+      this.bot.on('polling_error', (err: any) => {
+        const code = String(err?.code || 'POLLING_ERROR');
+        const now = Date.now();
+        const prev = lastLoggedByCode.get(code) || 0;
+        if (now - prev >= 60_000) {
+          lastLoggedByCode.set(code, now);
+          console.warn(`[Telegram] Polling network hiccup (${code}): ${err?.message || err}`);
+        }
+      });
+    }
   }
 
   setMessageHandler(handler: (text: string, msg: any) => Promise<any>): void {

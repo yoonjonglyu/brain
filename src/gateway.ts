@@ -25,6 +25,7 @@ import { canApproveGate, canRunSlashCommand, resolveSenderRole } from './guards/
 import auditLogger from './infra/audit-logger.js';
 import config from './infra/config/index.js';
 import stateManager from './infra/state/index.js';
+import { checkpointAllSqliteDatabases } from './infra/sqlite.js';
 import logger from './infra/log/index.js';
 import assistant from './modules/tasks/index.js';
 import PATHS from './infra/paths.js';
@@ -230,6 +231,20 @@ export async function main(): Promise<void> {
           }
 
           await gateway.sendToPlatform(platform, targetId, reply);
+          if (approved && Array.isArray((resumeResult as any)?.attachments)) {
+            const activeProv: any = gateway.getProvider(platform);
+            for (const att of (resumeResult as any).attachments) {
+              if (att?.type === 'photo' && (att.base64 || att.filePath) && typeof activeProv?.sendPhoto === 'function') {
+                await activeProv.sendPhoto(
+                  att.base64
+                    ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename }
+                    : att.filePath,
+                  att.caption || '',
+                  { chat_id: targetId, channelId: targetId }
+                );
+              }
+            }
+          }
           return { success: true };
         } catch (err: any) {
           console.error(`[Gateway Runner] HITL resume failed:`, err);
@@ -475,9 +490,10 @@ export async function main(): Promise<void> {
         } catch (_) {}
       }, 2000).unref();
 
-      // Health check log & heartbeat update every 5 minutes
+      // Health check log, passive WAL checkpoint & heartbeat update every 5 minutes
       setInterval(async () => {
         try {
+          checkpointAllSqliteDatabases();
           writeHeartbeat();
           const status = await gateway.getStatus();
           logger.debug(`[Gateway Daemon] Heartbeat: ${JSON.stringify(status)}`);

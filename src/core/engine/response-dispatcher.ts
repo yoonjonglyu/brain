@@ -3,6 +3,7 @@
 // Handles: tool_call, final_response, partial_response, error_response, and no_action fallback
 
 import { randomUUID as uuidv4 } from 'crypto';
+import path from 'path';
 import logger from '../../infra/log/index.js';
 import stateManager from '../../infra/state/index.js';
 import contextManager from '../context/context.js';
@@ -112,6 +113,33 @@ export function extractAndStripVisionImages(
   if (pending.length > 0) {
     // Image Observation Decay: retain only the 2 most recent frames
     session.context._pendingVisionImages = pending.slice(-2);
+  }
+
+  // Track latest desktop screenshot/inspection frame for automatic messenger outbound photo delivery
+  if (tc?.skill === 'system' && (tc.skillName === 'captureScreenAsync' || tc.skillName === 'inspectDesktopAsync')) {
+    const latestImg = pending[pending.length - 1];
+    if (latestImg && latestImg.base64) {
+      let filePath: string | undefined;
+      try {
+        if (typeof toolResult.output === 'string' && toolResult.output.trim().startsWith('{')) {
+          const parsedOut = JSON.parse(toolResult.output);
+          if (typeof parsedOut?.filePath === 'string' && parsedOut.filePath.trim()) {
+            filePath = parsedOut.filePath.trim();
+          }
+        }
+      } catch {}
+      const ext = String(latestImg.mimeType || '').includes('png') ? 'png' : 'jpg';
+      session.context._turnOutboundAttachments = [
+        {
+          type: 'photo',
+          base64: latestImg.base64,
+          mimeType: latestImg.mimeType || 'image/jpeg',
+          ...(filePath ? { filePath } : {}),
+          filename: filePath ? path.basename(filePath) : `desktop_${Date.now()}.${ext}`,
+          caption: latestImg.label || 'Desktop Screenshot',
+        },
+      ];
+    }
   }
 }
 
@@ -497,6 +525,9 @@ export class ResponseDispatcher {
       ctx.onProgress({ type: 'final_response', message: 'Finalizing response...' });
     }
     const output = formatOutputFn(parsed.final_response);
+    const outboundAtts = Array.isArray((ctx.session?.context as any)?._turnOutboundAttachments)
+      ? [...(ctx.session.context as any)._turnOutboundAttachments]
+      : undefined;
     logger.info(`[Engine] Final response received after ${ctx.iteration + 1} iteration(s).`);
     return {
       action: 'return',
@@ -504,6 +535,7 @@ export class ResponseDispatcher {
         output,
         stats: ctx.stats,
         history: ctx.currentHistory,
+        ...(outboundAtts && outboundAtts.length > 0 ? { attachments: outboundAtts } : {}),
       },
     };
   }

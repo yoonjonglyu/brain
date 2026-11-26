@@ -77,6 +77,7 @@ export const PATHS = {
   userHome: USER_HOME,
   get brain(): string { return getRuntimeBrainRoot(); },
   get scratch(): string { return path.join(getRuntimeBrainRoot(), 'scratch'); },
+  get screenshots(): string { return path.join(getDataRoot(), 'screenshots'); },
   get plans(): string { return path.join(getRuntimeBrainRoot(), 'plans'); },
   get memories(): string {
     if (isTestEnvironment()) {

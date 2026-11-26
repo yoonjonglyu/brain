@@ -28,6 +28,7 @@ export class FallbackRouter {
     estimatedTokens: number;
     normalizeModelId: (id: string) => string;
     safetyHops?: string[];
+    extraFallbackHops?: string[];
     getTpmLimit?: (modelId: string) => number;
   }): string[] {
     const {
@@ -38,6 +39,7 @@ export class FallbackRouter {
       estimatedTokens,
       normalizeModelId,
       safetyHops: customSafetyHops,
+      extraFallbackHops,
       getTpmLimit,
     } = params;
 
@@ -74,7 +76,7 @@ export class FallbackRouter {
       customSafetyHops && customSafetyHops.length > 0
         ? customSafetyHops
         : DEFAULT_SAFETY_FALLBACK_CHAIN;
-    const safetyHops = [...baseSafety, defaultModelId];
+    const safetyHops = [...baseSafety, defaultModelId, ...(extraFallbackHops || [])];
 
     for (const hop of safetyHops) {
       const normHop = normalizeModelId(hop);

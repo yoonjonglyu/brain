@@ -57,6 +57,7 @@ export class ModelManager {
   public safetyFallbackChain: string[];
   public modelDefaults: Record<string, any>;
   public lastUsage: any;
+  public lastSucceededModelId: string | null = null;
   public circuitBreaker: CircuitBreaker;
   public tpmPacer: TpmPacer;
   public fallbackRouter: FallbackRouter;
@@ -561,6 +562,30 @@ export class ModelManager {
     this.tpmPacer.recordUsage(modelId, tokens);
   }
 
+  private _buildCrossVendorFallbackHops(requestedId: string): string[] {
+    const reqEndpoint = String(this.modelSettings[requestedId]?.endpoint || '').toLowerCase();
+    const remoteHops: string[] = [];
+    const localHops: string[] = [];
+
+    for (const [id, settings] of Object.entries(this.modelSettings)) {
+      if (!this.models.has(id) || id === requestedId) continue;
+      const epName = String(settings?.endpoint || '').toLowerCase();
+      if (!epName || epName === reqEndpoint) continue;
+      const ep = this.endpoints?.[epName];
+      if (!ep) continue;
+
+      if (epName === 'ollama' || settings?.isLocal) {
+        localHops.push(id);
+        continue;
+      }
+      const keyVal = ep.apiKeyConfig ? config.get(ep.apiKeyConfig) : undefined;
+      if (keyVal && typeof keyVal === 'string' && keyVal.trim() && keyVal.trim() !== 'EMPTY') {
+        remoteHops.push(id);
+      }
+    }
+    return [...remoteHops, ...localHops];
+  }
+
   private _prepareExecution(prompt: string, options: any): string[] {
     let requestedId = this.normalizeModelId(options?.modelOverride || options?.model || this.activeModelId);
     const guard = costLedger.checkBudgetGuard(requestedId, Array.from(this.models.keys()));
@@ -579,6 +604,7 @@ export class ModelManager {
       estimatedTokens,
       normalizeModelId: (id) => this.normalizeModelId(id),
       safetyHops: this.safetyFallbackChain,
+      extraFallbackHops: this._buildCrossVendorFallbackHops(requestedId),
       getTpmLimit: (id) => this.getModelCapabilities(id).tpmLimit || 0,
     });
   }
@@ -750,6 +776,7 @@ export class ModelManager {
   }
 
   _recordSuccess(modelId: string, durationMs: number) {
+    this.lastSucceededModelId = modelId;
     this.circuitBreaker.recordSuccess(modelId, durationMs);
   }
 

@@ -134,6 +134,7 @@ export interface ContextPlan {
   activeSkills: string[];
   inactiveSkills: string[];
   includeTemplate: boolean;
+  includePullCatalog?: boolean;
   includeLtm: boolean;
   includeCache: boolean;
   historyLimit: number;

@@ -28,6 +28,12 @@ import { DEFAULT_BUDGET_CONFIG } from '../../src/core/seeds/index.js';
 import HarnessGateway from '../../src/gateway/index.js';
 import TelegramBotProvider from '../../src/gateway/providers/telegram.js';
 import runner from '../../src/core/engine/runner.js';
+import PATHS from '../../src/infra/paths.js';
+import contextRouter from '../../src/core/context/context-router.js';
+import promptBook from '../../src/prompts/index.js';
+import responseDispatcher, { extractAndStripVisionImages } from '../../src/core/engine/response-dispatcher.js';
+import { FallbackRouter } from '../../src/models/fallback-router.js';
+import { CircuitBreaker } from '../../src/models/circuit-breaker.js';
 
 async function runHardeningTests() {
   console.log('🧪 [Test Suite] Starting Remote Desktop & Telegram Hardening Suite...\n');
@@ -410,6 +416,132 @@ async function runHardeningTests() {
       try { fs.rmSync(tempGwDir, { recursive: true, force: true }); } catch {}
     }
     console.log('    ✅ Telegram sendPhoto, HITL scope buttons, progress dedupe & /desktop snap verified');
+  }
+
+  // ── 8. Strict On-Demand Routing, Global Screenshots, Auto-Photo & Cross-Vendor Fallback ─
+  console.log('  ▶ 8. Testing on-demand routing, global screenshot storage, auto-photo & cross-vendor fallback...');
+  {
+    // 8a. Capability questions & unmatched queries stay Tier 0 without eager code-edit or tool injection
+    const capPlan1 = contextRouter.route('어디까지 가능한지 안내해줘', { profile: { profileId: 'developer' } } as any);
+    const capPlan2 = contextRouter.route('안티그래비티나 코덱스 클로드 같은거 조작하는 영역은 어디까지 가능해?', { profile: { profileId: 'developer' } } as any);
+    const generalPlan = contextRouter.route('오늘 점심 메뉴 추천해줘', { profile: { profileId: 'developer' } } as any);
+    assert.strictEqual(capPlan1.tier, 0);
+    assert.deepStrictEqual(capPlan1.activeSkills, []);
+    assert.strictEqual(capPlan2.tier, 0);
+    assert.deepStrictEqual(capPlan2.activeSkills, []);
+    assert.strictEqual(generalPlan.tier, 0);
+    assert.deepStrictEqual(generalPlan.activeSkills, []);
+
+    const tgCapPrompt = promptBook.compose('developer', 'code-edit', ['agent'], '어디까지 가능한지 안내해줘', {
+      session: { sessionId: 'telegram-1000000001' },
+      iteration: 0,
+    });
+    assert.ok(!tgCapPrompt.user.includes('<active_skill name="code-edit"'), 'Tier 0 capability query must not inject code-edit');
+    assert.ok(!tgCapPrompt.user.includes('<skill name="file"'), 'Tier 0 must not eagerly inject file schema');
+    assert.ok(tgCapPrompt.user.includes('auto_photo_delivery="true"'), 'Telegram runtime_environment must advertise auto_photo_delivery');
+
+    // 8b. Screenshots saved globally in PATHS.screenshots (not PROJECT_ROOT/.brain/scratch)
+    const fakeScreen = {
+      virtualLeft: 0, virtualTop: 0, virtualWidth: 1920, virtualHeight: 1080,
+      primaryWidth: 1920, primaryHeight: 1080, dpiScale: 1,
+    };
+    const mockCaptureExec: DesktopExecutor = {
+      async getScreenInfo() { return fakeScreen; },
+      async getCursorPosition() { return { x: 0, y: 0 }; },
+      async listWindows() { return []; },
+      async getActiveWindow() { return null; },
+      async focusWindow() { return { success: true }; },
+      async capture(opts) {
+        const buf = Buffer.from('mock-shot-bytes');
+        if (opts.savePath) {
+          fs.mkdirSync(path.dirname(opts.savePath), { recursive: true });
+          fs.writeFileSync(opts.savePath, buf);
+        }
+        return {
+          format: opts.format,
+          width: 1920,
+          height: 1080,
+          originalWidth: 1920,
+          originalHeight: 1080,
+          screen: fakeScreen,
+          sizeBytes: buf.length,
+          base64: buf.toString('base64'),
+        };
+      },
+      async move() {}, async click() {}, async drag() {}, async scroll() {},
+      async typeText() {}, async sendHotkey() {}, async getUiTree() { return []; },
+    };
+
+    const createdShots: string[] = [];
+    desktopDriver.setCustomExecutor(mockCaptureExec);
+    try {
+      const defShot = await systemSkill.captureScreenAsync();
+      assert.strictEqual(defShot.success, true);
+      createdShots.push(defShot.filePath);
+      assert.ok(
+        path.resolve(defShot.filePath).startsWith(path.resolve(PATHS.screenshots)),
+        `Default screenshot must reside in PATHS.screenshots (${PATHS.screenshots}), got ${defShot.filePath}`
+      );
+
+      const relShot = await systemSkill.captureScreenAsync('relative-shot.png');
+      assert.strictEqual(relShot.success, true);
+      createdShots.push(relShot.filePath);
+      assert.strictEqual(
+        path.resolve(relShot.filePath),
+        path.resolve(path.join(PATHS.screenshots, 'relative-shot.png')),
+        'Relative targetPath must resolve under PATHS.screenshots'
+      );
+    } finally {
+      desktopDriver.setCustomExecutor(null);
+      for (const p of createdShots) {
+        try { if (p && fs.existsSync(p)) fs.unlinkSync(p); } catch {}
+      }
+    }
+
+    // 8c. Outbound screenshot auto-attachment & turn-end cleanup
+    const sessAtt: any = { sessionId: 'tg-att-1', context: { layer: {} }, history: [] };
+    const trMock: any = {
+      success: true,
+      output: JSON.stringify({
+        success: true,
+        filePath: path.join(PATHS.screenshots, 'shot.png'),
+        _visionImage: { mimeType: 'image/png', base64: Buffer.from('png').toString('base64'), label: 'shot' },
+      }),
+    };
+    extractAndStripVisionImages(sessAtt, trMock, { skill: 'system', skillName: 'captureScreenAsync' });
+    const finRes = responseDispatcher.handleFinalResponse(
+      { final_response: 'Captured and ready.' },
+      {
+        session: sessAtt,
+        currentInput: '',
+        currentHistory: [],
+        stats: { apiCalls: 1, tokens: 10 },
+        iteration: 1,
+        maxIterations: 5,
+        onProgress: null,
+        modelOverride: null,
+        toolGuardrailTracker: { lastSignature: '', failureStreak: 0, lastToolName: '', toolNameFailureStreak: 0, lastSuccessSignature: '', identicalSuccessStreak: 0, pollingCount: 0 },
+      },
+      (s) => s
+    );
+    assert.ok(Array.isArray(finRes.result?.attachments) && finRes.result!.attachments.length === 1);
+    assert.strictEqual(finRes.result!.attachments[0].type, 'photo');
+
+    // 8d. Cross-vendor fallback hops append cleanly when primary + safety hops are open
+    const cb = new CircuitBreaker();
+    for (let i = 0; i < 4; i++) cb.recordFailure('gemma-4-26b');
+    const fbRouter = new FallbackRouter({ circuitBreaker: cb });
+    const hops = fbRouter.buildCandidateChain({
+      requestedId: 'gemma-4-26b',
+      defaultModelId: 'gemma-4-26b',
+      registeredModelIds: ['gemma-4-26b', 'openrouter/claude-sonnet-5.5'],
+      estimatedTokens: 500,
+      normalizeModelId: (id) => id,
+      safetyHops: [],
+      extraFallbackHops: ['openrouter/claude-sonnet-5.5'],
+    });
+    assert.strictEqual(hops[0], 'openrouter/claude-sonnet-5.5');
+    console.log('    ✅ Strict on-demand routing, global screenshots, auto-photo & cross-vendor fallback verified');
   }
 
   console.log('\n🎉 [Success] Remote Desktop & Telegram Hardening Suite passed 100% cleanly!\n');

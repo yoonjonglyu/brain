@@ -50,7 +50,7 @@
     },
     {
       "name": "captureScreenAsync",
-      "description": "Capture the primary desktop screen or active display and save it as a PNG image.",
+      "description": "Capture the primary desktop screen or active display, save to global ~/.brain/data/screenshots, and auto-attach photo to Telegram/UI.",
       "riskTier": 1,
       "idempotent": false,
       "parameters": {

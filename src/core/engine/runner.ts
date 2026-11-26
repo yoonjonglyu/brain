@@ -165,7 +165,12 @@ export class BrainRunner {
     // Do not pollute conversation history with interim HITL pause prompts; the pending
     // turn is frozen in session.interrupted and will be recorded once resumed to completion.
     if (!result.interrupted) {
-      session.history.push({ input: turnInput, output: result.output });
+      session.history.push({
+        turn: session.history.length + 1,
+        timestamp: new Date().toISOString(),
+        input: turnInput,
+        output: result.output,
+      });
       this._autoReflectExperience(turnInput, result, session);
       (result as any)._reflectedByRunner = true;
       if (typeof activeWindow === 'number') {

@@ -16,6 +16,8 @@ export interface SqliteOptions {
 
 export type SqliteDatabase = Database.Database;
 
+const openWritableDatabases = new Set<Database.Database>();
+
 /**
  * Creates and configures an enterprise-grade SQLite connection with WAL multi-process concurrency
  */
@@ -36,6 +38,7 @@ export function createSqliteDatabase(
     if (options.wal !== false) {
       db.pragma('journal_mode = WAL');
       db.pragma('wal_autocheckpoint = 200');
+      openWritableDatabases.add(db);
     }
     db.pragma(`busy_timeout = ${options.busyTimeout || 5000}`);
     db.pragma(`synchronous = ${options.synchronous || 'NORMAL'}`);
@@ -48,12 +51,31 @@ export function createSqliteDatabase(
 }
 
 /**
+ * Runs a non-blocking passive WAL checkpoint across all active writable databases to prevent -wal growth.
+ */
+export function checkpointAllSqliteDatabases(): number {
+  let checkpointed = 0;
+  for (const db of openWritableDatabases) {
+    if (!db || (db as any).open === false) {
+      openWritableDatabases.delete(db);
+      continue;
+    }
+    try {
+      db.pragma('wal_checkpoint(PASSIVE)');
+      checkpointed++;
+    } catch {}
+  }
+  return checkpointed;
+}
+
+/**
  * Safely closes an open SQLite database connection
  */
 export function safeCloseDatabase(
   db: Database.Database | null | undefined,
   storeName?: string
 ): void {
+  if (db) openWritableDatabases.delete(db);
   if (db && (db as any).open !== false) {
     try {
       if (!(db as any).readonly) {

@@ -144,15 +144,20 @@ export class ContextRouter {
       };
     }
 
-    // ── Tier 0 Detection (Micro Conversational Mode) ────────────────────────
-    // Short greetings, simple explanation questions, and zero tool execution signals (iteration === 0)
+    // ── Tier 0 Detection (Micro Conversational / Meta-Capability / On-Demand Mode) ──
+    // Short greetings, capability/advisory questions without action verbs, and zero tool hints
     // Character chat and conversation-only profiles always stay in Tier 0 unless tool hints are present
     const isConversational = this._isConversationalText(text);
     const hasExplicitToolHint = this._hasToolHint(text);
+    const isCapabilityQuestion = this._isCapabilityQuestion(text);
     const isExplicitTier0 = explicitTier === 0;
     const isCharacterQuery = isCharOrChat && !profileHasTools && !hasExplicitToolHint;
 
-    if (isExplicitTier0 || isCharacterQuery || (iteration === 0 && isConversational && !hasExplicitToolHint && text.length < 120)) {
+    if (
+      isExplicitTier0 ||
+      isCharacterQuery ||
+      (iteration === 0 && (isCapabilityQuestion || (isConversational && !hasExplicitToolHint && text.length < 120)))
+    ) {
       return {
         tier: 0,
         name: 'micro',
@@ -160,15 +165,22 @@ export class ContextRouter {
         activeSkills: [],
         inactiveSkills: candidateSkills,
         includeTemplate: false,
+        includePullCatalog: !isCharOrChat && !isExplicitTier0 && isCapabilityQuestion,
         includeLtm: isCharOrChat,
         includeCache: false,
         historyLimit: isCharOrChat ? 8 : 4,
         softBudget: resolveBudget(isCharOrChat ? 2000 : 1000),
-        reason: isExplicitTier0 ? 'Explicit Tier 0 flag' : isCharacterQuery ? `Character persona conversation (${profileId})` : 'Casual conversation or explanation query',
+        reason: isExplicitTier0
+          ? 'Explicit Tier 0 flag'
+          : isCharacterQuery
+            ? `Character persona conversation (${profileId})`
+            : isCapabilityQuestion
+              ? 'Capability/advisory question (strict on-demand)'
+              : 'Casual conversation or explanation query',
       };
     }
 
-    // ── Tier 1 Detection (Focused Mode) ─────────────────────────────────────
+    // ── Tier 1 Detection (Focused Mode — On-Demand Only) ────────────────────
     // Targeted tasks requiring specific tools (scored via IDF + Entity Continuity + manifest metadata)
     const matchedTools = this._selectSkillsByKeywords(text, candidateSkills, session, {
       matchedSkill,
@@ -185,11 +197,25 @@ export class ContextRouter {
       if (!matchedTools.includes(ht)) matchedTools.push(ht);
     }
 
-    // Ensure at least 1 skill is included (fallback to top default candidates)
-    const activeSkills = matchedTools.length > 0
-      ? Array.from(new Set(matchedTools))
-      : candidateSkills.slice(0, isCompactModel ? 1 : 2);
+    // Strict on-demand policy: if zero tools matched, stay in Tier 0 (micro) so LLM decides whether to answer directly or pull tools
+    if (matchedTools.length === 0) {
+      return {
+        tier: 0,
+        name: 'micro',
+        activeSkill: null,
+        activeSkills: [],
+        inactiveSkills: candidateSkills,
+        includeTemplate: false,
+        includePullCatalog: !isCharOrChat,
+        includeLtm: isCharOrChat,
+        includeCache: false,
+        historyLimit: isCharOrChat ? 8 : 4,
+        softBudget: resolveBudget(isCharOrChat ? 2000 : 1000),
+        reason: 'No specific tool intent matched (strict on-demand micro mode)',
+      };
+    }
 
+    const activeSkills = Array.from(new Set(matchedTools));
     const inactiveSkills = candidateSkills.filter((s) => !activeSkills.includes(s));
 
     return {
@@ -205,6 +231,20 @@ export class ContextRouter {
       softBudget: resolveBudget(isCompactModel ? 3500 : 4500),
       reason: `Targeted skill matching: [${activeSkills.join(', ')}]` + (matchedSkill ? ` with SKILL.md: ${matchedSkill.name}` : ''),
     };
+  }
+
+  _isCapabilityQuestion(text: string): boolean {
+    if (!text) return false;
+    const trimmed = text.trim();
+    if (trimmed.length > 220) return false;
+    const asksCapability =
+      /(어디까지\s*가능|뭐\s*할\s*수\s*있|무엇을\s*할\s*수|가능한(지|가|가요| 영역)|할\s*수\s*있(는지|는\s*것|을까)|what\s+can\s+you\s+do|your\s+capabilities)/i.test(trimmed) ||
+      (/(안내|알려|설명)\s*(해\s*줘|해줘|줘|주세요)?$/.test(trimmed) && /(가능|기능|영역|도구|할\s*수|권한)/.test(trimmed));
+    if (!asksCapability) return false;
+
+    const hasActionVerb =
+      /(실행해|실행\s*시켜|찍어|캡처해|보내줘|보여줘|열어줘|수정해|고쳐줘|만들어줘|작성해|삭제해|클릭해|눌러줘|바꿔줘|run\b|execute\b|capture\b|screenshot\b|send\b|open\b|edit\b|patch\b|fix\b|create\b|delete\b)/i.test(trimmed);
+    return !hasActionVerb;
   }
 
   _isConversationalText(text: string): boolean {

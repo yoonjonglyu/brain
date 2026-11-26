@@ -94,11 +94,12 @@ export class Harness {
     }
     const prompt = budgetCheck.prompt;
 
-    logger.info(`[Harness] Calling model for role: ${roleId}, template: ${templateId || '(none)'} (Model: ${modelOverride}, Estimated tokens: ${budgetCheck.totalTokens}/${budgetCheck.targetBudget})`);
+    logger.info(`[Harness] Calling model for role: ${roleId}, template: ${templateId || '(on-demand)'} (Model: ${modelOverride}, Estimated tokens: ${budgetCheck.totalTokens}/${budgetCheck.targetBudget})`);
 
     const rawOutput = await modelManager.generate(prompt.user, {
       system: prompt.system,
       modelOverride,
+      sessionId: (session as any)?.sessionId || (session as any)?.id || '',
       ...(Array.isArray(options.images) && options.images.length > 0 ? { images: options.images } : {}),
     });
 
@@ -133,6 +134,10 @@ export class Harness {
 
   getLastUsage(): any {
     return modelManager.getLastUsage();
+  }
+
+  getLastModelId(): string | null {
+    return (modelManager as any).lastSucceededModelId || null;
   }
 }
 

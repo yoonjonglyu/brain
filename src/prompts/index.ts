@@ -221,7 +221,8 @@ export class PromptBook {
       options.modelCapabilities?.compactPromptMode ?? options.compactMode
     );
     const guards = guardManager.getGuards(guardNames, compactMode);
-    const rawTemplate = this.getTemplate(templateName);
+    const isExplicitWorkflowTemplate = templateName === 'make-plan' || templateName === 'review';
+    const rawTemplate = isExplicitWorkflowTemplate ? this.getTemplate(templateName) : '';
 
     // 0. Compute adaptive context plan (Elastic Context Router)
     // When iteration > 0, prefer originQuestion over raw <tool_feedback> XML dumps so tool output tokens never hijack skill routing
@@ -252,7 +253,7 @@ export class PromptBook {
     // 2. Build skill definitions and inactive skill index
     const skillLibraryXml = this._formatSkillsToXml(availableSkills, compactMode);
     const inactiveIndexXml = Array.isArray(plan.inactiveSkills) && plan.inactiveSkills.length > 0
-      ? `  <available_skill_index desc="Dormant background tools not active in current focused context. Active executable tools are in <skill_library>.">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
+      ? `  <available_skill_index pull_tools="skill.hydrateToolsAsync, skill.getSkillAsync" desc="Dormant background tools loaded on-demand when needed. Active executable tools are in <skill_library>.">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
       : '';
 
     // 3. Slice history (respecting BudgetManager pre-allocation when skipHistorySlice is true)
@@ -335,7 +336,8 @@ export class PromptBook {
       }
     }
 
-    const skillCatalogXml = (plan.tier > 0 && (options.iteration || 0) === 0)
+    const showPullCatalog = plan.tier > 0 || plan.includePullCatalog === true;
+    const skillCatalogXml = (showPullCatalog && (options.iteration || 0) === 0)
       ? skillLoader.buildCatalogXml(plan.activeSkill?.name, compactMode ? 28 : 42, profile?.standardSkills)
       : '';
 
@@ -371,7 +373,7 @@ export class PromptBook {
       : undefined;
     const basePresenceBudget = isPersona ? 750 : (profile?.memoryPolicy?.enablePresence || policyAutoRecall ? 550 : 250);
     const presenceBudget = crossChannelLines && crossChannelLines.length > 0 ? Math.max(950, basePresenceBudget) : basePresenceBudget;
-    const profileContextXml = (forcePushProfileContext && (plan.tier > 0 || isChar || policyAutoRecall) && (options.iteration || 0) === 0)
+    const profileContextXml = (forcePushProfileContext && (plan.tier > 0 || isChar || policyAutoRecall || Boolean(options.forcePushMemory) || options.includeProfileContext === true) && (options.iteration || 0) === 0)
       ? profileMemory.buildMicroHeaderXml(roleName, presenceBudget, userInput, {
           readScopes: profile?.memoryPolicy?.readScopes,
           enablePresence: profile?.memoryPolicy?.enablePresence,
@@ -381,15 +383,15 @@ export class PromptBook {
       : '';
 
     let availableKnowledgeXml = '';
-    if (!isChar && plan.tier > 0 && (options.iteration || 0) === 0) {
+    if (!isChar && showPullCatalog && (options.iteration || 0) === 0) {
       const domainNames = Array.from(domainLibrary.cache?.keys?.() || []);
       const ltmSections = Object.keys(longTermMemory.getSections ? longTermMemory.getSections() : {});
       availableKnowledgeXml = `  <available_knowledge domains="${escapeXml(domainNames.join(', '))}" memory_sections="${escapeXml(ltmSections.join(', '))}" pull_tools="skill.getSkillAsync(name), skill.hydrateToolsAsync(names), memory.recallAsync(query, scope), memory.upsertAtomAsync(content, kind, slotKey, dueAt), memory.resolveAtomAsync(atomId, status), memory.configurePolicyAsync(profileId, options), memory.recallDomainGuidanceAsync(query), memory.searchHistoryAsync(query), memory.listAsync(), memory.rememberAsync(entry, section)" />`;
     }
 
-    // 4.9 Agent self-reflection/chronicle anchor (Zero-Prompt Ingestion: ~20-token ultra-lightweight awareness metadata)
+    // 4.9 Agent self-reflection/chronicle anchor (only on non-micro operational turns to preserve Tier 0 brevity)
     // Exclude chronicle anchor containing tool hints for character profiles to preserve role purity
-    const selfAwarenessXml = ((options.iteration || 0) === 0 && !isChar)
+    const selfAwarenessXml = ((options.iteration || 0) === 0 && !isChar && plan.tier > 0)
       ? `  ${agentChronicle.getSelfAwarenessAnchor()}`
       : '';
 
@@ -403,7 +405,10 @@ export class PromptBook {
       const targetId = gwCtx?.targetId || (prefixMatch ? prefixMatch[2] : '');
       const defaultDeliver = gwCtx?.platform && targetId ? `${gwCtx.platform}:${targetId}` : (prefixMatch ? `${prefixMatch[1]}:${prefixMatch[2]}` : 'local');
       const wsRoot = pathGuard.getWorkspaceRoot();
-      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}" workspace_root="${escapeXml(wsRoot)}" />`;
+      const channelCaps = channel === 'telegram'
+        ? ' auto_photo_delivery="true" snapshot_cmd="/desktop snap"'
+        : '';
+      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}" workspace_root="${escapeXml(wsRoot)}"${channelCaps} />`;
     }
 
     // 4.11 Deterministic Verified State Ledger (Plane 1 SSOT — zero narrative drift)
