@@ -195,6 +195,7 @@ export class BudgetCompactor {
           (signal) => modelManager.generate(prompt, {
             system: 'You are an expert context summarizer. Be extremely factual and concise.',
             modelOverride: modelId,
+            sessionId: (session as any)?.sessionId || 'budget-compactor',
             signal,
           }),
           timeoutMs,
@@ -497,6 +498,7 @@ export class BudgetCompactor {
             (signal) => modelManager.generate(prompt, {
               system: 'You are a context compaction specialist. Remove unnecessary greetings and redundancy, and summarize only the core facts concisely.',
               modelOverride: options.modelId || session.context?.model,
+              sessionId: (session as any)?.sessionId || 'budget-compactor',
               signal,
             }),
             compactTimeoutMs,

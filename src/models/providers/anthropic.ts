@@ -2,6 +2,7 @@
 // Native Anthropic Messages API Provider (/v1/messages) with Prompt Caching & SSE Streaming
 
 import config from '../../infra/config/index.js';
+import logger from '../../infra/log/index.js';
 import { resolveModelCapabilities, type ModelCapabilities } from '../capabilities.js';
 import {
   executeWithRetry,
@@ -110,10 +111,19 @@ export class AnthropicProvider implements ModelProvider {
         signal,
       });
 
-      const data: any = await res.json();
       if (!res.ok) {
-        const msg = data?.error?.message || `Anthropic API HTTP ${res.status}`;
+        let msg = `Anthropic API HTTP ${res.status}`;
+        try {
+          const rawBody = await res.text();
+          const parsed = JSON.parse(rawBody);
+          if (parsed?.error?.message) msg = parsed.error.message;
+        } catch {}
         throw new Error(msg);
+      }
+
+      const data: any = await res.json();
+      if (data?.stop_reason === 'max_tokens') {
+        logger.warn(`[AnthropicProvider] Model [${this.modelName}] response truncated (stop_reason=max_tokens).`);
       }
 
       const textBlocks = Array.isArray(data.content)
@@ -179,6 +189,7 @@ export class AnthropicProvider implements ModelProvider {
       let inputTokens = 0;
       let outputTokens = 0;
       let cachedTokens = 0;
+      let stopReason: string | undefined;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -206,11 +217,20 @@ export class AnthropicProvider implements ModelProvider {
                 fullText += deltaText;
                 if (typeof onChunk === 'function') onChunk(deltaText);
               }
-            } else if (evt.type === 'message_delta' && evt.usage) {
-              outputTokens = evt.usage.output_tokens || outputTokens;
+            } else if (evt.type === 'message_delta') {
+              if (evt.usage) {
+                outputTokens = evt.usage.output_tokens || outputTokens;
+              }
+              if (evt.delta?.stop_reason) {
+                stopReason = evt.delta.stop_reason;
+              }
             }
           } catch {}
         }
+      }
+
+      if (stopReason === 'max_tokens') {
+        logger.warn(`[AnthropicProvider] Streamed response [${this.modelName}] truncated (stop_reason=max_tokens).`);
       }
 
       const durationMs = Date.now() - startTime;

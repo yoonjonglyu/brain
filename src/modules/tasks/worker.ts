@@ -147,6 +147,7 @@ export class TaskWorker {
       const sessionDays = config.get('retention.sessionDays', 30);
       dataManager.cleanOldLogs(logDays);
       dataManager.cleanOldSessions(sessionDays);
+      dataManager.cleanOldMedia(logDays, 200);
     } catch (err: any) {
       logger.debug('[TaskWorker] startupMaintenance error:', err);
     }

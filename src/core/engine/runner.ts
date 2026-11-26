@@ -155,6 +155,22 @@ export class BrainRunner {
     }
   }
 
+  private _nextHistoryTurn(history: ConversationHistoryItem[]): number {
+    let maxTurn = history.length;
+    for (const h of history) {
+      if (typeof h?.turn === 'number' && Number.isFinite(h.turn) && h.turn > maxTurn) {
+        maxTurn = h.turn;
+      }
+    }
+    return maxTurn + 1;
+  }
+
+  private _capHistoryOutput(output: unknown, maxChars: number = 16000): string {
+    const str = typeof output === 'string' ? output : String(output ?? '');
+    if (str.length <= maxChars) return str;
+    return `${str.slice(0, maxChars)}\n... [Truncated ${str.length - maxChars} chars for session history]`;
+  }
+
   private _finalizeRunResult(
     session: Session,
     turnInput: string,
@@ -162,14 +178,19 @@ export class BrainRunner {
     activeWindow?: number
   ): EngineResult {
     if (!session.history) session.history = [];
+    // Clear ephemeral per-turn context flags before saving session
+    if (session.context) {
+      delete session.context._turnMemoryRecall;
+      delete session.context._turnCrossChannelLines;
+    }
     // Do not pollute conversation history with interim HITL pause prompts; the pending
     // turn is frozen in session.interrupted and will be recorded once resumed to completion.
     if (!result.interrupted) {
       session.history.push({
-        turn: session.history.length + 1,
+        turn: this._nextHistoryTurn(session.history),
         timestamp: new Date().toISOString(),
         input: turnInput,
-        output: result.output,
+        output: this._capHistoryOutput(result.output),
       });
       this._autoReflectExperience(turnInput, result, session);
       (result as any)._reflectedByRunner = true;
@@ -220,8 +241,9 @@ export class BrainRunner {
               orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
             }
             const planStats = { apiCalls: 0, tokens: 0 };
+            const planActiveWindow = resolveHistoryLimit(session.profile);
             const planResult = await engine._runPlanMode(session, taskPrompt, history, planStats, onProgress);
-            return this._finalizeRunResult(session, taskPrompt, planResult);
+            return this._finalizeRunResult(session, taskPrompt, planResult, planActiveWindow);
           }
         }
 
@@ -310,10 +332,19 @@ export class BrainRunner {
           (approved ? '[HITL Approved]' : '[HITL Rejected]');
         const result = await engine.resume(session, interruptId, approved, feedback, null, scope);
         if (!session.history) session.history = [];
+        if (session.context) {
+          delete session.context._turnMemoryRecall;
+          delete session.context._turnCrossChannelLines;
+          delete session.context._pendingVisionImages;
+          delete session.context._turnOutboundAttachments;
+          delete session.context._lastApprovedToolSig;
+        }
         if (!result.interrupted) {
           session.history.push({
+            turn: this._nextHistoryTurn(session.history),
+            timestamp: new Date().toISOString(),
             input: originalInput,
-            output: result.output,
+            output: this._capHistoryOutput(result.output),
           });
           if (approved) {
             this._autoReflectExperience(originalInput, result, session);
@@ -348,6 +379,14 @@ export class BrainRunner {
           output: `❌ Resume Error: ${error.message}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
+      } finally {
+        if (session?.context) {
+          delete session.context._turnMemoryRecall;
+          delete session.context._turnCrossChannelLines;
+          delete session.context._pendingVisionImages;
+          delete session.context._turnOutboundAttachments;
+          delete session.context._lastApprovedToolSig;
+        }
       }
     });
   }

@@ -136,6 +136,22 @@ export class PathGuard {
 
     const norm = fullPath.replace(/\\/g, '/').toLowerCase();
 
+    // Allow Brain's own global ~/.brain storage even when running under Linux root (/root/.brain)
+    const brainNorm = PATHS.brain.replace(/\\/g, '/').toLowerCase();
+    if (norm === brainNorm || norm.startsWith(brainNorm + '/')) {
+      // Still block credential vaults / sensitive key files even inside custom PATHS.brain if any
+      const parts = norm.split('/');
+      for (const part of parts) {
+        if (this.policy.sensitiveVaultFolders.includes(part)) {
+          return {
+            isSystem: true,
+            reason: `Access to credential vault [${part}] is strictly prohibited for security compliance.`,
+          };
+        }
+      }
+      return { isSystem: false };
+    }
+
     // 1. OS system folder subtree matching
     for (const sysFolder of this.systemFolders) {
       const sysNorm = sysFolder.replace(/\\/g, '/').toLowerCase();

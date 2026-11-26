@@ -38,7 +38,7 @@ export class TenantStore {
 
   private _initDb(): void {
     const dbPath = path.join(this._dbDir, 'tenants.db');
-    this._db = createSqliteDatabase(dbPath);
+    this._db = createSqliteDatabase(dbPath, { foreignKeys: true });
 
     this._db.exec(`
       CREATE TABLE IF NOT EXISTS tenants (

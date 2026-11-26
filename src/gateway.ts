@@ -25,7 +25,7 @@ import { canApproveGate, canRunSlashCommand, resolveSenderRole } from './guards/
 import auditLogger from './infra/audit-logger.js';
 import config from './infra/config/index.js';
 import stateManager from './infra/state/index.js';
-import { checkpointAllSqliteDatabases } from './infra/sqlite.js';
+import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from './infra/sqlite.js';
 import logger from './infra/log/index.js';
 import assistant from './modules/tasks/index.js';
 import PATHS from './infra/paths.js';
@@ -248,7 +248,7 @@ export async function main(): Promise<void> {
           return { success: true };
         } catch (err: any) {
           console.error(`[Gateway Runner] HITL resume failed:`, err);
-          await gateway.sendToPlatform(platform, targetId, `❌ Resume error: ${err.message}`);
+          await gateway.sendToPlatform(platform, targetId, `❌ Resume error: ${err.message}`).catch(() => {});
           return { success: false, error: err.message };
         }
       }
@@ -277,84 +277,90 @@ export async function main(): Promise<void> {
 
         let finalInput = input;
         const rawAttachments = extractAttachmentsFromMessage(platform, msg);
-        if (rawAttachments.length > 0) {
-          const authHeaders: Record<string, string> = {};
-          if (platform === 'slack' && getConfig('gateway.slack.botToken')) {
-            authHeaders.Authorization = `Bearer ${getConfig('gateway.slack.botToken')}`;
-          }
-          const resolvedAtts = await Promise.all(
-            rawAttachments.map((a) =>
-              downloadGatewayAttachment(a, sessionId, authHeaders, {
-                telegramBotToken: getConfig('gateway.telegram.botToken'),
-              })
-            )
-          );
-          finalInput = `${input}${formatAttachmentPromptContext(resolvedAtts)}`;
-          const visionImgs = extractVisionImagesFromAttachments(resolvedAtts, 2);
-          if (visionImgs.length > 0) {
-            session.context._pendingVisionImages = visionImgs;
-          }
-        }
-
-        // Extract sliding window history (extract max window based on profile config)
-        const WINDOW_SIZE = resolveHistoryLimit(session.profile);
-        const prevHistory = (session.history || [])
-          .slice(-WINDOW_SIZE)
-          .map((h: any, relIdx: number) => ({
-            turn: Math.max(0, session.history.length - WINDOW_SIZE) + relIdx + 1,
-            input: h.input || '',
-            output: h.output || '',
-          }));
-
-        const activeProvider: any = gateway.getProvider(platform);
-        const supportsProgressEdit =
-          typeof activeProvider?.editMessageText === 'function' ||
-          typeof activeProvider?.updateMessage === 'function';
-        const canStreamProgress =
-          Boolean(activeProvider) &&
-          typeof activeProvider.sendMessage === 'function' &&
-          supportsProgressEdit;
-        const progressStreamer = canStreamProgress
-          ? new GatewayProgressStreamer({
-              minIntervalMs: 1500,
-              sendMessage: async (text: string) => {
-                const sent = await activeProvider.sendMessage(text, {
-                  chat_id: targetId,
-                  channel: targetId,
-                  channel_id: targetId,
-                });
-                return sent?.result?.message_id ?? sent?.message_id ?? sent?.ts ?? sent?.id ?? null;
-              },
-              updateMessage: async (messageId, text) => {
-                if (typeof activeProvider.editMessageText === 'function') {
-                  await activeProvider.editMessageText(targetId, messageId, text);
-                } else if (typeof activeProvider.updateMessage === 'function') {
-                  await activeProvider.updateMessage(String(targetId), String(messageId), text);
-                }
-              },
-            })
-          : null;
-
-        const onProgress = progressStreamer
-          ? (evt: any) => {
-              if (!evt || !evt.message) return;
-              if (evt.type === 'tool_call' || evt.type === 'thinking' || evt.type === 'interrupt') {
-                void progressStreamer.start().then(() => progressStreamer.pushStep(String(evt.message).slice(0, 100)));
-              }
-            }
-          : null;
-
         try {
-          const runRes = await runner.run(session, finalInput, prevHistory, onProgress);
-          if (progressStreamer) {
-            await progressStreamer.finish(runRes?.interrupted ? '⏸️ Awaiting HITL approval...' : '✅ Task completed.');
+          if (rawAttachments.length > 0) {
+            const authHeaders: Record<string, string> = {};
+            if (platform === 'slack' && getConfig('gateway.slack.botToken')) {
+              authHeaders.Authorization = `Bearer ${getConfig('gateway.slack.botToken')}`;
+            }
+            const resolvedAtts = await Promise.all(
+              rawAttachments.map((a) =>
+                downloadGatewayAttachment(a, sessionId, authHeaders, {
+                  telegramBotToken: getConfig('gateway.telegram.botToken'),
+                })
+              )
+            );
+            finalInput = `${input}${formatAttachmentPromptContext(resolvedAtts)}`;
+            const visionImgs = extractVisionImagesFromAttachments(resolvedAtts, 2);
+            if (visionImgs.length > 0) {
+              session.context._pendingVisionImages = visionImgs;
+            }
           }
-          return runRes;
-        } catch (runErr) {
-          if (progressStreamer) {
-            await progressStreamer.finish('❌ Execution failed.');
+
+          // Extract sliding window history (extract max window based on profile config)
+          const WINDOW_SIZE = resolveHistoryLimit(session.profile);
+          const prevHistory = (session.history || [])
+            .slice(-WINDOW_SIZE)
+            .map((h: any, relIdx: number) => ({
+              turn: Math.max(0, session.history.length - WINDOW_SIZE) + relIdx + 1,
+              input: h.input || '',
+              output: h.output || '',
+            }));
+
+          const activeProvider: any = gateway.getProvider(platform);
+          const supportsProgressEdit =
+            typeof activeProvider?.editMessageText === 'function' ||
+            typeof activeProvider?.updateMessage === 'function';
+          const canStreamProgress =
+            Boolean(activeProvider) &&
+            typeof activeProvider.sendMessage === 'function' &&
+            supportsProgressEdit;
+          const progressStreamer = canStreamProgress
+            ? new GatewayProgressStreamer({
+                minIntervalMs: 1500,
+                sendMessage: async (text: string) => {
+                  const sent = await activeProvider.sendMessage(text, {
+                    chat_id: targetId,
+                    channel: targetId,
+                    channel_id: targetId,
+                  });
+                  return sent?.result?.message_id ?? sent?.message_id ?? sent?.ts ?? sent?.id ?? null;
+                },
+                updateMessage: async (messageId, text) => {
+                  if (typeof activeProvider.editMessageText === 'function') {
+                    await activeProvider.editMessageText(targetId, messageId, text);
+                  } else if (typeof activeProvider.updateMessage === 'function') {
+                    await activeProvider.updateMessage(String(targetId), String(messageId), text);
+                  }
+                },
+              })
+            : null;
+
+          const onProgress = progressStreamer
+            ? (evt: any) => {
+                if (!evt || !evt.message) return;
+                if (evt.type === 'tool_call' || evt.type === 'thinking' || evt.type === 'interrupt') {
+                  void progressStreamer.start().then(() => progressStreamer.pushStep(String(evt.message).slice(0, 100)));
+                }
+              }
+            : null;
+
+          try {
+            const runRes = await runner.run(session, finalInput, prevHistory, onProgress);
+            if (progressStreamer) {
+              await progressStreamer.finish(runRes?.interrupted ? '⏸️ Awaiting HITL approval...' : '✅ Task completed.');
+            }
+            return runRes;
+          } catch (runErr) {
+            if (progressStreamer) {
+              await progressStreamer.finish('❌ Execution failed.');
+            }
+            throw runErr;
           }
-          throw runErr;
+        } finally {
+          if (session?.context && '_pendingVisionImages' in session.context) {
+            delete session.context._pendingVisionImages;
+          }
         }
       },
       // [Slash command handler — isolated session per gateway platform+channel]
@@ -453,6 +459,7 @@ export async function main(): Promise<void> {
       await desktopDriver.dispose();
       await gateway.close();
       stateManager.close();
+      closeAllSqliteDatabases();
       if (fs.existsSync(pidFile)) {
         try {
           if (fs.readFileSync(pidFile, 'utf8').trim() === String(process.pid)) {

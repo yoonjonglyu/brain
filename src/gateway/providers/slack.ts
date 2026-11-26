@@ -75,6 +75,7 @@ export class SlackBotProvider implements GatewayProvider {
         'Content-Type': 'application/json; charset=utf-8',
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20000),
     });
     const data: any = await res.json();
     if (!data || data.ok === false) {
@@ -267,6 +268,17 @@ export class SlackBotProvider implements GatewayProvider {
         const cmdRes = await cmdFn(text, msgCtx);
         const replyText = typeof cmdRes === 'string' ? cmdRes : (cmdRes?.output || cmdRes?.message || JSON.stringify(cmdRes));
         await this.sendMessage(replyText, { channel: channelId, thread_ts: event.thread_ts });
+        if (cmdRes && typeof cmdRes === 'object' && Array.isArray(cmdRes.attachments)) {
+          for (const att of cmdRes.attachments) {
+            if (att?.type === 'photo' && (att.base64 || att.filePath)) {
+              await this.sendPhoto(
+                att.base64 ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename } : att.filePath,
+                att.caption || '',
+                { channel: channelId, thread_ts: event.thread_ts }
+              ).catch(() => {});
+            }
+          }
+        }
         return;
       }
 
@@ -286,12 +298,23 @@ export class SlackBotProvider implements GatewayProvider {
 
       const outputText = res?.output || res?.error || 'No response generated.';
       await this.sendMessage(outputText, { channel: channelId, thread_ts: event.thread_ts });
+      if (Array.isArray(res?.attachments)) {
+        for (const att of res.attachments) {
+          if (att?.type === 'photo' && (att.base64 || att.filePath)) {
+            await this.sendPhoto(
+              att.base64 ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename } : att.filePath,
+              att.caption || '',
+              { channel: channelId, thread_ts: event.thread_ts }
+            ).catch(() => {});
+          }
+        }
+      }
     } catch (err: any) {
       console.error('[Slack] Message handling failed:', err);
       await this.sendMessage(`❌ Execution error: ${err.message}`, {
         channel: channelId,
         thread_ts: event.thread_ts,
-      });
+      }).catch(() => {});
     }
   }
 
@@ -316,7 +339,7 @@ export class SlackBotProvider implements GatewayProvider {
 
     if (channelId && messageTs) {
       try {
-        const originalText = payload.message?.text || 'Action processed';
+        const originalText = String(payload.message?.text || 'Action processed').slice(0, 2800);
         await this.updateMessage(channelId, messageTs, `${originalText}\n\n⏳ *${action}* triggered by @${userName}`, []);
       } catch (_) {}
     }
@@ -366,6 +389,62 @@ export class SlackBotProvider implements GatewayProvider {
       ts,
       text,
       blocks,
+    });
+  }
+
+  async sendPhoto(
+    photo: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    caption: string = '',
+    options: Record<string, any> = {}
+  ): Promise<any> {
+    const targetChannel = String(options.channel || options.chat_id || options.channelId || this.channelId || '');
+    if (!targetChannel) {
+      throw new Error('Slack target channelId is required');
+    }
+
+    const fs = await import('fs');
+    const path = await import('path');
+    let buf: Buffer;
+    let filename = 'snapshot.jpg';
+    if (typeof photo === 'string') {
+      buf = fs.readFileSync(photo);
+      filename = path.basename(photo) || filename;
+    } else if (Buffer.isBuffer(photo)) {
+      buf = photo;
+      filename = options.filename || filename;
+    } else if (photo && typeof photo === 'object' && photo.base64) {
+      buf = Buffer.from(photo.base64, 'base64');
+      filename = photo.filename || (String(photo.mimeType || '').includes('png') ? 'snapshot.png' : 'snapshot.jpg');
+    } else {
+      throw new Error('Invalid photo payload');
+    }
+
+    try {
+      const extUrl = await this._callApi('files.getUploadURLExternal', {
+        filename,
+        length: buf.byteLength,
+      });
+      if (extUrl?.upload_url && extUrl?.file_id) {
+        const upRes = await fetch(extUrl.upload_url, {
+          method: 'POST',
+          body: new Uint8Array(buf),
+          signal: AbortSignal.timeout(20000),
+        });
+        if (upRes.ok) {
+          return this._callApi('files.completeUploadExternal', {
+            files: [{ id: extUrl.file_id, title: caption ? String(caption).slice(0, 200) : filename }],
+            channel_id: targetChannel,
+            ...(caption ? { initial_comment: String(caption).slice(0, 1000) } : {}),
+            ...(options.thread_ts ? { thread_ts: options.thread_ts } : {}),
+          });
+        }
+      }
+    } catch (err: any) {
+      console.warn(`[Slack] sendPhoto external upload failed (${err?.message || err}); falling back to text notice.`);
+    }
+    return this.sendMessage(caption ? `🖼️ ${caption}` : `🖼️ [Photo attachment: ${filename}]`, {
+      channel: targetChannel,
+      ...(options.thread_ts ? { thread_ts: options.thread_ts } : {}),
     });
   }
 

@@ -171,6 +171,7 @@ export class AgentLoop {
       }
 
       let rawOutput: string;
+      const callMeta: { modelId?: string; usage?: { prompt: number; completion: number; total: number } } = {};
       try {
         const baseLayer = contextManager.getLayer(session);
         const loopLayer = loopCompactedSummary
@@ -211,6 +212,7 @@ export class AgentLoop {
             session,
             modelOverride: activeStepModel,
             iteration,
+            _callMeta: callMeta,
             ...(pendingImages.length > 0 ? { images: pendingImages } : {}),
             onCompacted: (compactionRes: any) => {
               if (Array.isArray(compactionRes?.compactedHistory)) {
@@ -222,9 +224,9 @@ export class AgentLoop {
             },
           },
         );
-        const succeededModel = typeof (harness as any).getLastModelId === 'function'
+        const succeededModel = callMeta.modelId || (typeof (harness as any).getLastModelId === 'function'
           ? (harness as any).getLastModelId()
-          : null;
+          : null);
         if (succeededModel && !modelOverride && succeededModel !== requestedStepModel) {
           stickyTurnModel = succeededModel;
         }
@@ -269,7 +271,7 @@ export class AgentLoop {
       }
 
       stats.apiCalls++;
-      const usage = harness.getLastUsage ? harness.getLastUsage() : { prompt: 0, completion: 0, total: 0 };
+      const usage = callMeta?.usage || (harness.getLastUsage ? harness.getLastUsage() : { prompt: 0, completion: 0, total: 0 });
       stats.tokens += (usage.total || 0);
       stats.promptTokens = (stats.promptTokens || 0) + (usage.prompt || 0);
       stats.completionTokens = (stats.completionTokens || 0) + (usage.completion || 0);
@@ -395,24 +397,28 @@ export class AgentLoop {
       if (dispatchRes.nextInput) currentInput = dispatchRes.nextInput;
       iteration++;
       }
+
+      // Preserve any outbound screenshot attachments generated during iterations before finally clears them
+      const rawAtts = (session?.context as any)?._turnOutboundAttachments;
+      const fallbackAtts = Array.isArray(rawAtts) ? [...rawAtts] : [];
+      const lastObservation = currentHistory.slice().reverse().find((h) => h.output && h.output.includes('tool_observation'));
+      if (lastObservation) {
+        logger.warn(`[Engine] Max iterations (${maxIterations}) reached. Gracefully returning last observation.`);
+        const cleanObs = lastObservation.output.replace(/<[^>]+>/g, '').trim();
+        return {
+          output: `⚠️ Reached maximum iteration limit (${maxIterations} turns). Summarizing recent task progress:\n\n${cleanObs}`,
+          stats,
+          history: currentHistory,
+          ...(fallbackAtts.length > 0 ? { attachments: fallbackAtts } : {}),
+        };
+      }
     } finally {
       if (session?.context) {
         delete session.context._pendingVisionImages;
         delete session.context._desktopActive;
         delete session.context._turnOutboundAttachments;
+        delete (session.context as any)._lastApprovedToolSig;
       }
-    }
-
-    // Safe fallback return based on recent observation when maxIterations is exceeded
-    const lastObservation = currentHistory.slice().reverse().find((h) => h.output && h.output.includes('tool_observation'));
-    if (lastObservation) {
-      logger.warn(`[Engine] Max iterations (${maxIterations}) reached. Gracefully returning last observation.`);
-      const cleanObs = lastObservation.output.replace(/<[^>]+>/g, '').trim();
-      return {
-        output: `⚠️ Reached maximum iteration limit (${maxIterations} turns). Summarizing recent task progress:\n\n${cleanObs}`,
-        stats,
-        history: currentHistory,
-      };
     }
 
     throw new Error(

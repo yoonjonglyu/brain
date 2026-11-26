@@ -44,13 +44,23 @@ export function formatHitlRequestMessage(
   );
 }
 
+export interface DeliveryAttachment {
+  type: 'photo' | 'document' | string;
+  filePath?: string;
+  base64?: string;
+  mimeType?: string;
+  filename?: string;
+  caption?: string;
+}
+
 /**
  * Multi-channel briefing and result dispatch (Telegram, Webhook, Local)
  */
 export async function dispatchDelivery(
   target: string,
   task: AssistantTask,
-  resultText: string
+  resultText: string,
+  attachments?: DeliveryAttachment[]
 ): Promise<boolean> {
   logger.info(`[Delivery] Dispatching delivery to '${target}' for task [${task.id}]`);
   try {
@@ -141,6 +151,21 @@ export async function dispatchDelivery(
           await provider.sendHitlKeyboard(task.metadata.interruptId, deliveryMessage, targetId);
         } else {
           await provider.sendMessage(deliveryMessage, { [spec.targetOptionKey]: targetId });
+          if (Array.isArray(attachments) && typeof provider.sendPhoto === 'function') {
+            for (const att of attachments) {
+              if (att?.type === 'photo' && (att.base64 || att.filePath)) {
+                await provider.sendPhoto(
+                  att.base64
+                    ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename }
+                    : att.filePath,
+                  att.caption || '',
+                  { [spec.targetOptionKey]: targetId }
+                ).catch((photoErr: any) => {
+                  logger.warn(`[Delivery] Photo attachment failed for ${spec.prefix}:${targetId}: ${photoErr.message}`);
+                });
+              }
+            }
+          }
         }
         logger.info(`[Delivery] Delivered report to ${spec.label} ${targetId}`);
         return true;

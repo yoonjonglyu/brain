@@ -100,6 +100,7 @@ export class Harness {
       system: prompt.system,
       modelOverride,
       sessionId: (session as any)?.sessionId || (session as any)?.id || '',
+      ...(options._callMeta ? { _callMeta: options._callMeta } : {}),
       ...(Array.isArray(options.images) && options.images.length > 0 ? { images: options.images } : {}),
     });
 

@@ -57,7 +57,7 @@ export class HarnessSpec {
   static fromProfile(profile: Partial<AgentProfile> = {}, context: Partial<SessionContext> = {}): HarnessSpec {
     return new HarnessSpec({
       c1_prompt: profile.description || 'Enterprise Assistant Agent',
-      c2_guards: profile.guards || ['safety'],
+      c2_guards: profile.guards || ['agent'],
       c3_memory: context.layer || { working_memory: [], chat_summary: '' },
       c4_skills: profile.skills || ['file', 'shell'],
       c5_tool_guidance: 'Prefer safe, non-destructive tool calls. Inspect parameters before execution.',

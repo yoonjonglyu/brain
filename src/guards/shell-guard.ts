@@ -30,7 +30,10 @@ export function isReadOnlyShellCommand(
   for (const stage of stages) {
     const isStageReadOnly = policy.readOnlyPrefixes.some((regex) => regex.test(stage));
     if (!isStageReadOnly) return false;
-    if (stage.startsWith('git') && policy.disallowedGitArgs.test(stage)) {
+    if (/^git\b/i.test(stage) && policy.disallowedGitArgs.test(stage)) {
+      return false;
+    }
+    if (/^find\b/i.test(stage) && /(?:^|\s)-(?:delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)\b/i.test(stage)) {
       return false;
     }
   }

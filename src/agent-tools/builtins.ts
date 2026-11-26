@@ -125,6 +125,7 @@ export function createBuiltInToolModules(): ToolModule[] {
       source: ['url', 'repoUrl', 'sourceUrl', 'filePath', 'path'],
       skillName: ['name', 'id', 'skill'],
       name: ['skillName', 'id', 'keyword', 'query'],
+      names: ['skills', 'tools', 'toolNames', 'skillNames', 'name'],
     },
   },
   {

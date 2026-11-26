@@ -158,6 +158,7 @@ export class PlanCoordinator {
 
     let currentHistory = [...params.history];
     let stepResult: EngineResult | null = null;
+    let latestAttachments: any[] = [];
     let stepIdx = 1;
 
     for (const step of steps) {
@@ -172,6 +173,9 @@ export class PlanCoordinator {
 
       const stepInput = buildStepExecutionXml(step);
       stepResult = await runStepFn(session, stepInput, currentHistory, stats, 0, onProgress, workerModel);
+      if (Array.isArray((stepResult as any)?.attachments) && (stepResult as any).attachments.length > 0) {
+        latestAttachments = [...(stepResult as any).attachments];
+      }
 
       if (stepResult.interrupted) {
         if (session.interrupted) {
@@ -261,6 +265,9 @@ export class PlanCoordinator {
         if (reworkRes?.output) {
           stepResult = reworkRes;
         }
+        if (Array.isArray((reworkRes as any)?.attachments) && (reworkRes as any).attachments.length > 0) {
+          latestAttachments = [...(reworkRes as any).attachments];
+        }
         if (Array.isArray(reworkRes?.history)) {
           currentHistory = reworkRes.history;
         }
@@ -281,7 +288,12 @@ export class PlanCoordinator {
     artifactManager.cleanupPlan(session.sessionId, false);
 
     const finalOutput = (stepResult?.output || initialOutput) + verificationReport;
-    return { output: finalOutput, stats, history: currentHistory };
+    return {
+      output: finalOutput,
+      stats,
+      history: currentHistory,
+      ...(latestAttachments.length > 0 ? { attachments: latestAttachments } : {}),
+    };
   }
 }
 

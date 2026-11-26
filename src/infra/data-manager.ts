@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import PATHS from './paths.js';
 import logger, { LogEntry } from './log/index.js';
+import stateManager from './state/index.js';
 import { createSqliteDatabase, safeCloseDatabase } from './sqlite.js';
 
 export interface StorageDirectoryStats {
@@ -27,6 +28,9 @@ export interface StorageStats {
     domainLibrary: StorageDirectoryStats;
     gateway: StorageDirectoryStats;
     agent: StorageDirectoryStats;
+    screenshots: StorageDirectoryStats;
+    checkpoints: StorageDirectoryStats;
+    gatewayMedia: StorageDirectoryStats;
   };
   timestamp: string;
 }
@@ -97,6 +101,9 @@ export class DataManager {
   get domainDir(): string { return path.join(this.dataDir, 'domain_library'); }
   get gatewayDir(): string { return path.join(this.dataDir, 'gateway'); }
   get agentDir(): string { return path.join(this.dataDir, 'agent'); }
+  get screenshotsDir(): string { return this._customDataDir ? path.join(this.dataDir, 'screenshots') : PATHS.screenshots; }
+  get checkpointsDir(): string { return this._customDataDir ? path.join(this.dataDir, 'checkpoints') : PATHS.checkpoints; }
+  get gatewayMediaDir(): string { return path.join(PATHS.scratch, 'gateway_media'); }
 
   constructor(customDataDir?: string) {
     if (customDataDir) {
@@ -115,8 +122,21 @@ export class DataManager {
     const domainLibrary = getDirStats(this.domainDir);
     const gateway = getDirStats(this.gatewayDir);
     const agent = getDirStats(this.agentDir);
+    const screenshots = getDirStats(this.screenshotsDir);
+    const checkpoints = getDirStats(this.checkpointsDir);
+    const gatewayMedia = getDirStats(this.gatewayMediaDir);
 
-    const totalBytes = logs.bytes + sessions.bytes + tasks.bytes + profiles.bytes + domainLibrary.bytes + gateway.bytes + agent.bytes;
+    const totalBytes =
+      logs.bytes +
+      sessions.bytes +
+      tasks.bytes +
+      profiles.bytes +
+      domainLibrary.bytes +
+      gateway.bytes +
+      agent.bytes +
+      screenshots.bytes +
+      checkpoints.bytes +
+      gatewayMedia.bytes;
 
     return {
       root: this.dataDir,
@@ -130,8 +150,68 @@ export class DataManager {
         domainLibrary,
         gateway,
         agent,
+        screenshots,
+        checkpoints,
+        gatewayMedia,
       },
       timestamp: new Date().toISOString(),
+    };
+  }
+
+  /**
+   * Automatically clean up old screenshots and downloaded gateway media exceeding retention age or max file count
+   */
+  cleanOldMedia(maxDays: number = 7, maxFiles: number = 200): CleanupResult {
+    let deletedFiles = 0;
+    let freedBytes = 0;
+    const cutoffMs = Date.now() - maxDays * 24 * 60 * 60 * 1000;
+
+    const pruneDir = (rootDir: string) => {
+      if (!fs.existsSync(rootDir)) return;
+      const entries: Array<{ fullPath: string; mtimeMs: number; size: number }> = [];
+      const walk = (dir: string) => {
+        try {
+          for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+            const fullPath = path.join(dir, item.name);
+            if (item.isDirectory()) {
+              walk(fullPath);
+            } else if (item.isFile()) {
+              try {
+                const st = fs.statSync(fullPath);
+                entries.push({ fullPath, mtimeMs: st.mtimeMs, size: st.size });
+              } catch {}
+            }
+          }
+        } catch {}
+      };
+      walk(rootDir);
+
+      // Sort newest first; keep up to maxFiles newer than cutoffMs
+      entries.sort((a, b) => b.mtimeMs - a.mtimeMs);
+      for (let i = 0; i < entries.length; i++) {
+        const file = entries[i];
+        if (i >= maxFiles || file.mtimeMs < cutoffMs) {
+          try {
+            fs.unlinkSync(file.fullPath);
+            deletedFiles++;
+            freedBytes += file.size;
+          } catch {}
+        }
+      }
+    };
+
+    pruneDir(this.screenshotsDir);
+    if (!this._customDataDir) {
+      pruneDir(this.gatewayMediaDir);
+    }
+
+    if (deletedFiles > 0) {
+      logger.info(`[DataManager] Purged ${deletedFiles} expired media/screenshot file(s) (${formatBytes(freedBytes)}).`);
+    }
+    return {
+      deletedFiles,
+      freedBytes,
+      freedFormatted: formatBytes(freedBytes),
     };
   }
 
@@ -188,6 +268,10 @@ export class DataManager {
    * Clean up old sessions (SQLite + legacy files) exceeding the retention period (default 14 days)
    */
   cleanOldSessions(maxDays: number = 14): CleanupResult {
+    if (!this._customDataDir) {
+      return stateManager.cleanOldSessions(maxDays);
+    }
+
     let deletedFiles = 0;
     let freedBytes = 0;
 
@@ -198,7 +282,7 @@ export class DataManager {
     const cutoff = new Date(Date.now() - maxDays * 24 * 60 * 60 * 1000);
     const cutoffIso = cutoff.toISOString();
 
-    // 1. Clean up SQLite sessions.db (open only if file exists and close immediately)
+    // 1. Clean up SQLite sessions.db for custom test data dir
     const dbPath = path.join(this.sessionsDir, 'sessions.db');
     if (fs.existsSync(dbPath)) {
       let db: any = null;
@@ -321,11 +405,9 @@ export class DataManager {
     const systemErrors = rawErrors.filter((e) => {
       const msg = String(e.message || '');
       const isExternalApiQuotaOrTemp =
-        msg.includes('429') ||
-        msg.includes('RESOURCE_EXHAUSTED') ||
-        msg.includes('rate-limits') ||
-        msg.includes('Internal error encountered') ||
-        msg.includes('quota');
+        /\b(429|500|502|503|504)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|rate-limits|Internal error encountered|quota|overloaded|high demand|timed out|timeout|AbortError|fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|socket hang up|Budget Guardrail Blocked/i.test(
+          msg
+        );
       return !isExternalApiQuotaOrTemp;
     });
 

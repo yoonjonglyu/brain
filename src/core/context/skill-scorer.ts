@@ -80,13 +80,15 @@ export class SkillScorer {
 
     const cleanText = (text || '').trim();
     const workingMemory = session?.context?.layer?.working_memory;
-    const memStr = Array.isArray(workingMemory)
-      ? workingMemory.join(' ')
+    const rawMemItems: string[] = Array.isArray(workingMemory)
+      ? workingMemory.map((m) => String(m || ''))
       : workingMemory?.item
-        ? Array.isArray(workingMemory.item)
-          ? workingMemory.item.join(' ')
-          : String(workingMemory.item)
-        : '';
+        ? (Array.isArray(workingMemory.item) ? workingMemory.item : [workingMemory.item]).map((m) => String(m || ''))
+        : [];
+    // Filter out historical tool-call trace lines (`[Step N] ns.fn(...)`) so prior tool names do not hijack fresh turns
+    const memStr = rawMemItems
+      .filter((line) => !/^\[Step\s+\d+\]\s+[a-z0-9_-]+\.[a-z0-9_-]+/i.test(line.trim()))
+      .join(' ');
     const searchTarget = `${cleanText} ${memStr}`.trim().toLowerCase();
 
     const df = buildKeywordDocumentFrequency(candidateSkills, skillSeeds, skillRegistryMap);

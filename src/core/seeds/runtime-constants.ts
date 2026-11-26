@@ -130,7 +130,7 @@ export const DEFAULT_SPECIALIZED_MODELS = {
 export const DEFAULT_SAFETY_FALLBACK_CHAIN = ['gemini-3.8-flash', 'gemma-4-31b'];
 
 export const FALLBACK_PRICING_PER_1M: Array<{ match: RegExp; input: number; output: number }> = [
-  { match: /ollama|local|llama|qwen|mistral|gemma.*local/i, input: 0, output: 0 },
+  { match: /^(ollama|local)\/|^(ollama|local)-|gemma.*local/i, input: 0, output: 0 },
   { match: /:free$/i, input: 0, output: 0 },
   { match: /claude-3-5-haiku|claude-haiku/i, input: 0.8, output: 4.0 },
   { match: /claude-3-7-sonnet|claude-sonnet-4|claude-3-5-sonnet/i, input: 3.0, output: 15.0 },
@@ -176,11 +176,10 @@ export const MUTATING_TOOL_OPERATIONS = new Set([
   'file.writeFileAsync',
   'file.appendFileAsync',
   'file.deleteFileAsync',
-  'file.createFileAsync',
+  'file.moveFileAsync',
   'editor.replaceInFileAsync',
   'editor.replaceLinesAsync',
-  'editor.insertAfterAsync',
-  'patch.patchFileAsync',
+  'editor.writeScratchAsync',
 ]);
 
 export const RBAC_ADMIN_ONLY_COMMANDS = new Set([
@@ -197,6 +196,9 @@ export const RBAC_ADMIN_ONLY_COMMANDS = new Set([
   '/yolo',
   '/workspace',
   '/cd',
+  '/desktop',
+  '/cu',
+  '/remote',
   '/skill-install',
   '/config',
   '/model',

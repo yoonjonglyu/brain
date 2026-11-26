@@ -148,7 +148,9 @@ export class GoogleProvider implements ModelProvider {
       );
     } catch (err: any) {
       const errMsg = String(err?.message || err || '');
-      const isTransientUpstream = /503|UNAVAILABLE|429|RESOURCE_EXHAUSTED|AbortError|aborted|timed out|high demand|overloaded/i.test(errMsg);
+      const isTransientUpstream =
+        err?.name === 'AbortError' ||
+        /\b(500|502|503|504|429)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|AbortError|aborted|timed out|timeout|high demand|overloaded|fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|socket hang up|InternalServerError|Internal error encountered/i.test(errMsg);
       if (options?.signal?.aborted) {
         logger.debug(`[GoogleProvider] Request aborted by caller signal: ${errMsg}`);
       } else if (isTransientUpstream) {
@@ -224,7 +226,9 @@ export class GoogleProvider implements ModelProvider {
       );
     } catch (err: any) {
       const errMsg = String(err?.message || err || '');
-      const isTransientUpstream = /503|UNAVAILABLE|429|RESOURCE_EXHAUSTED|AbortError|aborted|timed out|high demand|overloaded/i.test(errMsg);
+      const isTransientUpstream =
+        err?.name === 'AbortError' ||
+        /\b(500|502|503|504|429)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|AbortError|aborted|timed out|timeout|high demand|overloaded|fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|socket hang up|InternalServerError|Internal error encountered/i.test(errMsg);
       if (options?.signal?.aborted) {
         logger.debug(`[GoogleProvider] Stream aborted by caller signal: ${errMsg}`);
       } else if (isTransientUpstream) {

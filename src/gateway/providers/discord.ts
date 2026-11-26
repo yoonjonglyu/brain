@@ -74,6 +74,7 @@ export class DiscordBotProvider implements GatewayProvider {
         'Content-Type': 'application/json',
       },
       body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(20000),
     });
     if (res.status === 204) return { ok: true };
     const text = await res.text();
@@ -300,6 +301,17 @@ export class DiscordBotProvider implements GatewayProvider {
         const cmdRes = await cmdFn(content, msgCtx);
         const replyText = typeof cmdRes === 'string' ? cmdRes : (cmdRes?.output || cmdRes?.message || JSON.stringify(cmdRes));
         await this.sendMessage(replyText, { channel_id: channelId });
+        if (cmdRes && typeof cmdRes === 'object' && Array.isArray(cmdRes.attachments)) {
+          for (const att of cmdRes.attachments) {
+            if (att?.type === 'photo' && (att.base64 || att.filePath)) {
+              await this.sendPhoto(
+                att.base64 ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename } : att.filePath,
+                att.caption || '',
+                { channel_id: channelId }
+              ).catch(() => {});
+            }
+          }
+        }
         return;
       }
 
@@ -319,9 +331,20 @@ export class DiscordBotProvider implements GatewayProvider {
 
       const outputText = res?.output || res?.error || 'No response generated.';
       await this.sendMessage(outputText, { channel_id: channelId });
+      if (Array.isArray(res?.attachments)) {
+        for (const att of res.attachments) {
+          if (att?.type === 'photo' && (att.base64 || att.filePath)) {
+            await this.sendPhoto(
+              att.base64 ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename } : att.filePath,
+              att.caption || '',
+              { channel_id: channelId }
+            ).catch(() => {});
+          }
+        }
+      }
     } catch (err: any) {
       console.error('[Discord] Message handling failed:', err);
-      await this.sendMessage(`❌ Execution error: ${err.message}`, { channel_id: channelId });
+      await this.sendMessage(`❌ Execution error: ${err.message}`, { channel_id: channelId }).catch(() => {});
     }
   }
 
@@ -403,6 +426,58 @@ export class DiscordBotProvider implements GatewayProvider {
     return this._callApi('PATCH', `/channels/${channelId}/messages/${messageId}`, {
       content: String(text || '').slice(0, 1950),
     });
+  }
+
+  async sendPhoto(
+    photo: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    caption: string = '',
+    options: Record<string, any> = {}
+  ): Promise<any> {
+    const targetChannel = String(options.channel_id || options.channelId || options.chat_id || this.channelId || '');
+    if (!targetChannel) {
+      throw new Error('Discord target channelId is required');
+    }
+
+    const fs = await import('fs');
+    const path = await import('path');
+    let buf: Buffer;
+    let mimeType = 'image/jpeg';
+    let filename = 'snapshot.jpg';
+
+    if (typeof photo === 'string') {
+      buf = fs.readFileSync(photo);
+      const ext = path.extname(photo).toLowerCase();
+      if (ext === '.png') mimeType = 'image/png';
+      else if (ext === '.webp') mimeType = 'image/webp';
+      else if (ext === '.gif') mimeType = 'image/gif';
+      filename = path.basename(photo) || filename;
+    } else if (Buffer.isBuffer(photo)) {
+      buf = photo;
+      mimeType = options.mimeType || mimeType;
+      filename = options.filename || filename;
+    } else if (photo && typeof photo === 'object' && photo.base64) {
+      buf = Buffer.from(photo.base64, 'base64');
+      mimeType = photo.mimeType || mimeType;
+      filename = photo.filename || (mimeType === 'image/png' ? 'snapshot.png' : 'snapshot.jpg');
+    } else {
+      throw new Error('Invalid photo payload');
+    }
+
+    const form = new FormData();
+    form.append('payload_json', JSON.stringify({ content: caption ? String(caption).slice(0, 1950) : '' }));
+    form.append('files[0]', new Blob([new Uint8Array(buf)], { type: mimeType }), filename);
+
+    const res = await fetch(`${this.apiBaseUrl}/channels/${targetChannel}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bot ${this.botToken}` },
+      body: form,
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Discord sendPhoto failed (${res.status}): ${errText}`);
+    }
+    return res.json().catch(() => ({ ok: true }));
   }
 
   async sendApprovalKeyboard(gateId: string, message: string, channelId: string | number | null = null): Promise<any> {

@@ -7,6 +7,7 @@ import path from 'path';
 import Database from 'better-sqlite3';
 import { createSqliteDatabase, safeCloseDatabase } from '../infra/sqlite.js';
 import config from '../infra/config/index.js';
+import PATHS from '../infra/paths.js';
 import logger from '../infra/log/index.js';
 
 export interface GateStoreOptions {
@@ -29,7 +30,7 @@ export class GateStore {
 
   public static getSharedInstance(dataDir?: string): GateStore {
     const resolvedDir =
-      path.resolve(dataDir || path.join(config.get('paths.data', './data'), 'gateway'));
+      path.resolve(dataDir || PATHS.gateway);
     let inst = GateStore._sharedInstances.get(resolvedDir);
     if (!inst || !inst._db) {
       inst = new GateStore({ dataDir: resolvedDir });
@@ -44,8 +45,7 @@ export class GateStore {
   private _db: Database.Database | null = null;
 
   constructor(options: GateStoreOptions = {}) {
-    this.dataDir =
-      options.dataDir || path.join(config.get('paths.data', './data'), 'gateway');
+    this.dataDir = options.dataDir || PATHS.gateway;
     this.gatesDir = path.join(this.dataDir, 'gates');
     this.approvalsDir = path.join(this.dataDir, 'approvals');
     this._ensureDirectories();

@@ -244,6 +244,7 @@ export class ContextBudgetManager {
     const staticProbe = promptBook.compose(roleId, templateId, activeGuards, userInput, {
       ...workingOptions,
       history: [],
+      dryRunProbe: true,
     });
     const staticTokens = this.estimateTokens(staticProbe.system);
 

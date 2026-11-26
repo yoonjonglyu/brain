@@ -14,7 +14,7 @@ import { TaskStore } from './task-store.js';
 import { CronScheduler } from './cron-scheduler.js';
 import { TaskWorker } from './worker.js';
 import { BriefingManager } from './briefing.js';
-import { formatHitlRequestMessage, dispatchDelivery } from './delivery.js';
+import { formatHitlRequestMessage, dispatchDelivery, type DeliveryAttachment } from './delivery.js';
 import { executeAssistantTask, syncAssistantHitlDecision } from './task-executor.js';
 
 import type {
@@ -483,15 +483,20 @@ export class AssistantEngine {
         wrapTask: (t) => this._wrapTask(t),
         archiveOldTasks: (keepCount) => this._archiveOldTasks(keepCount),
         recordBriefing: (entry) => this.recordBriefing(entry),
-        dispatchDelivery: (target, t, msg) => this.dispatchDelivery(target, t, msg),
+        dispatchDelivery: (target, t, msg, attachments) => this.dispatchDelivery(target, t, msg, attachments),
       },
       task,
       alreadyClaimed
     );
   }
 
-  async dispatchDelivery(target: string, task: AssistantTask, resultText: string): Promise<boolean> {
-    return dispatchDelivery(target, task, resultText);
+  async dispatchDelivery(
+    target: string,
+    task: AssistantTask,
+    resultText: string,
+    attachments?: DeliveryAttachment[]
+  ): Promise<boolean> {
+    return dispatchDelivery(target, task, resultText, attachments);
   }
 
   recordBriefing({ taskId, title, status, summary, tokens = 0 }: { taskId: string; title: string; status: TaskStatus; summary: string; tokens?: number }): BriefingItem {

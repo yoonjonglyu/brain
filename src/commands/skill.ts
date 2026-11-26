@@ -119,7 +119,7 @@ export const skillsHandler: SlashCommandHandler = {
         `💡 Tips:\n` +
         `  • Download/install skill: /skills install <url> (e.g., /skill-install <url> [-g])\n` +
         `  • Uninstall skill: /skills uninstall <name>\n` +
-        `  • Invoke any skill via natural language or the [skill:name] tag with Zero-Turn activation.`,
+        `  • Invoke any skill on demand with [skill:name] or let the model load it via skill.getSkillAsync.`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

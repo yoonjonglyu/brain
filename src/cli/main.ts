@@ -11,6 +11,7 @@ import FlagParser from '../core/utils/flag-parser.js';
 import type { Session, EngineResult } from 'types';
 
 import stateManager from '../infra/state/index.js';
+import { closeAllSqliteDatabases } from '../infra/sqlite.js';
 import PATHS from '../infra/paths.js';
 import { DEFAULT_SERVER_PORT } from '../infra/defaults.js';
 import ui from './ui.js';
@@ -231,10 +232,14 @@ Subcommands:
           output: result.output,
           stats: result.stats,
         });
+        stateManager.flushAndClose();
+        closeAllSqliteDatabases();
         process.exit(0);
       } catch (err: any) {
         ui.stopSpinner();
         console.error(`❌ Execution error: ${err.message}`);
+        stateManager.flushAndClose();
+        closeAllSqliteDatabases();
         process.exit(1);
       }
     }
@@ -245,6 +250,8 @@ Subcommands:
     const result = await runner.handleSlashCommand(session, slashInput);
     if (result && result.output) {
       console.log(result.output);
+      stateManager.flushAndClose();
+      closeAllSqliteDatabases();
       process.exit(0);
     }
   }
@@ -304,6 +311,8 @@ Subcommands:
 
     if (input.toLowerCase() === 'exit') {
       assistant.stopWorker();
+      stateManager.flushAndClose();
+      closeAllSqliteDatabases();
       process.exit(0);
     }
 

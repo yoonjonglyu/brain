@@ -123,6 +123,7 @@ export async function runCognitiveExtractionAsync(
           modelManager.generate(userPrompt, {
             modelOverride: fastModel,
             system: systemPrompt,
+            sessionId: `cognitive-extractor:${opts.scopeId || 'default'}`,
             signal,
           }),
         opts.timeoutMs ?? 6000,

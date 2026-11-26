@@ -77,7 +77,7 @@
     },
     {
       "name": "writeScratchAsync",
-      "description": "Create a temporary scratch script or data file in .brain/scratch/ for experimental execution or analysis without cluttering project files.",
+      "description": "Create a temporary scratch script or data file in the global Brain scratch directory for experimental execution or analysis without cluttering project files.",
       "riskTier": 2,
       "idempotent": false,
       "parameters": {
@@ -91,13 +91,13 @@
     },
     {
       "name": "runScratchScriptAsync",
-      "description": "Write (optional) and run a scratch script (.py, .js, .ts, .sh, .ps1) inside .brain/scratch/ in the sandbox with CLI arguments.",
+      "description": "Write (optional) and run a scratch script (.py, .js, .ts, .sh, .ps1) in the global Brain scratch directory within the sandbox with CLI arguments.",
       "riskTier": 3,
       "idempotent": false,
       "parameters": {
         "type": "object",
         "properties": {
-          "filename": { "type": "string", "description": "Script filename in .brain/scratch/ (e.g. analyze_data.py, migrate.js)" },
+          "filename": { "type": "string", "description": "Script filename in the global Brain scratch directory (e.g. analyze_data.py, migrate.js)" },
           "content": { "type": "string", "description": "Optional script content to write before running; omit to run an existing scratch script" },
           "args": { "type": "array", "items": { "type": "string" }, "description": "Optional CLI arguments passed to the script" },
           "timeoutMs": { "type": "number", "description": "Execution timeout in milliseconds (default: 15000)" }

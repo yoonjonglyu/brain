@@ -45,9 +45,9 @@ export class Harness2Loop {
     const domain = this.domainLibrary.detectDomain(taskPrompt);
     logger.info(`[Harness² Propose] Generating candidate harnesses for domain: [${domain}]`);
 
-    // (A) Invariant Candidate: strengthen safety, regression prevention, and tool error defense
+    // (A) Invariant Candidate: strengthen agent protocol, regression prevention, and tool error defense
     const invariantDelta: HarnessSpecData = {
-      c2_guards: ['safety', 'coding'],
+      c2_guards: ['agent', 'coding'],
       c5_tool_guidance: '[Invariant Rules] 1. Always inspect parameters before file write/execution. 2. Verify all outputs with assertions. 3. Avoid destructive actions.',
       metadata: {
         candidateType: 'invariant',

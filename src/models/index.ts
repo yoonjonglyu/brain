@@ -28,7 +28,7 @@ import { DEFAULT_OLLAMA_BASE_URL } from '../infra/defaults.js';
 import { createModelProvider, modelProviderRegistry } from './provider-registry.js';
 import { resolveModelCapabilities, type ModelCapabilities } from './capabilities.js';
 import { parseRateLimitRetryMs } from './providers/base.js';
-import costLedger, { setModelMetadataProvider } from '../core/budget/cost-ledger.js';
+import costLedger, { resolveModelPricingRates, setModelMetadataProvider } from '../core/budget/cost-ledger.js';
 
 export * from './defaults.js';
 export * from './provider-registry.js';
@@ -562,33 +562,51 @@ export class ModelManager {
     this.tpmPacer.recordUsage(modelId, tokens);
   }
 
+  private _isModelEndpointConfigured(id: string, includeLocal: boolean = true): boolean {
+    const settings = this.modelSettings[id];
+    const epName = String(settings?.endpoint || '').toLowerCase();
+    if (!epName) return false;
+    const ep = this.endpoints?.[epName];
+    if (!ep) return false;
+    if (epName === 'ollama' || settings?.isLocal) {
+      return includeLocal;
+    }
+    if (!ep.apiKeyConfig) return true;
+    const keyVal = config.get(ep.apiKeyConfig);
+    return Boolean(keyVal && typeof keyVal === 'string' && keyVal.trim() && keyVal.trim() !== 'EMPTY');
+  }
+
   private _buildCrossVendorFallbackHops(requestedId: string): string[] {
     const reqEndpoint = String(this.modelSettings[requestedId]?.endpoint || '').toLowerCase();
-    const remoteHops: string[] = [];
+    const remoteHops: Array<{ id: string; combinedCost: number }> = [];
     const localHops: string[] = [];
 
     for (const [id, settings] of Object.entries(this.modelSettings)) {
       if (!this.models.has(id) || id === requestedId) continue;
       const epName = String(settings?.endpoint || '').toLowerCase();
       if (!epName || epName === reqEndpoint) continue;
-      const ep = this.endpoints?.[epName];
-      if (!ep) continue;
+      if (!this._isModelEndpointConfigured(id, true)) continue;
 
       if (epName === 'ollama' || settings?.isLocal) {
         localHops.push(id);
         continue;
       }
-      const keyVal = ep.apiKeyConfig ? config.get(ep.apiKeyConfig) : undefined;
-      if (keyVal && typeof keyVal === 'string' && keyVal.trim() && keyVal.trim() !== 'EMPTY') {
-        remoteHops.push(id);
-      }
+      const rates = resolveModelPricingRates(id, settings?.pricing || null);
+      remoteHops.push({ id, combinedCost: rates.input + rates.output });
     }
-    return [...remoteHops, ...localHops];
+
+    // Order remote cross-vendor hops from cheapest to most expensive to prevent sudden 100x+ cost jumps
+    remoteHops.sort((a, b) => a.combinedCost - b.combinedCost);
+    return [...remoteHops.slice(0, 6).map((h) => h.id), ...localHops];
   }
 
   private _prepareExecution(prompt: string, options: any): string[] {
     let requestedId = this.normalizeModelId(options?.modelOverride || options?.model || this.activeModelId);
-    const guard = costLedger.checkBudgetGuard(requestedId, Array.from(this.models.keys()));
+    const configuredAvailable = Array.from(this.models.keys()).filter((id) =>
+      this._isModelEndpointConfigured(id, false)
+    );
+    const guardCandidates = configuredAvailable.length > 0 ? configuredAvailable : Array.from(this.models.keys());
+    const guard = costLedger.checkBudgetGuard(requestedId, guardCandidates);
     if (!guard.allowed) {
       throw new Error(`Budget Guardrail Blocked: ${guard.reason}`);
     }
@@ -606,6 +624,9 @@ export class ModelManager {
       safetyHops: this.safetyFallbackChain,
       extraFallbackHops: this._buildCrossVendorFallbackHops(requestedId),
       getTpmLimit: (id) => this.getModelCapabilities(id).tpmLimit || 0,
+      requiresVision: Array.isArray(options?.images) && options.images.length > 0,
+      supportsVision: (id) => this.getModelCapabilities(id).supportsVision,
+      getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
     });
   }
 
@@ -626,11 +647,16 @@ export class ModelManager {
     const completionTokens = (tokens && tokens.completion) ? tokens.completion : budgetManager.estimateTokens(text);
     const totalTokens = (tokens && tokens.total) ? tokens.total : (promptTokens + completionTokens);
 
-    this.lastUsage = {
+    const normalizedUsage = {
       prompt: promptTokens,
       completion: completionTokens,
       total: totalTokens,
     };
+    this.lastUsage = normalizedUsage;
+    if (options?._callMeta && typeof options._callMeta === 'object') {
+      options._callMeta.modelId = modelId;
+      options._callMeta.usage = normalizedUsage;
+    }
 
     // Record actual consumed tokens in TPM tracker and CostLedger
     this.recordTpmUsage(modelId, promptTokens);
@@ -689,6 +715,14 @@ export class ModelManager {
     const candidateChain = this._prepareExecution(prompt, options);
 
     let lastError: any = null;
+    let emittedAnyChunk = false;
+    const trackedChunkCb = typeof onChunk === 'function'
+      ? (chunk: any) => {
+          emittedAnyChunk = true;
+          onChunk(chunk);
+        }
+      : null;
+
     for (let i = 0; i < candidateChain.length; i++) {
       if (options?.signal?.aborted) {
         throw lastError || new Error('Stream aborted by caller signal');
@@ -703,18 +737,18 @@ export class ModelManager {
           logger.recordMetrics('model_fallback');
         }
         if (typeof provider.generateStream === 'function') {
-          const result = await provider.generateStream(prompt, options, onChunk);
+          const result = await provider.generateStream(prompt, options, trackedChunkCb);
           await this._finalizeUsage(currentModelId, prompt, options, result);
           this._recordSuccess(currentModelId, Date.now() - startTime);
           return result;
         }
         const text = await this._invokeModel(currentModelId, prompt, options);
-        if (typeof onChunk === 'function') (onChunk as any)(text);
+        if (trackedChunkCb) trackedChunkCb(text);
         this._recordSuccess(currentModelId, Date.now() - startTime);
         return { text, modelId: currentModelId, metrics: { durationMs: Date.now() - startTime } };
       } catch (err: any) {
         lastError = err;
-        if (options?.signal?.aborted) {
+        if (options?.signal?.aborted || emittedAnyChunk) {
           throw err;
         }
         this._recordFailure(currentModelId, err);

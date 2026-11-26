@@ -114,18 +114,8 @@ export function isTemporaryProviderError(err: any): boolean {
     return false;
   }
   const msg = String(err?.message || err || '');
-  return (
-    msg.includes('500') ||
-    msg.includes('502') ||
-    msg.includes('503') ||
-    msg.includes('404') ||
-    msg.includes('429') ||
-    msg.includes('fetch failed') ||
-    msg.includes('ECONNRESET') ||
-    msg.includes('Unavailable') ||
-    msg.includes('ResourceExhausted') ||
-    msg.includes('InternalServerError') ||
-    msg.includes('overloaded')
+  return /\b(500|502|503|504|429)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|overloaded|high demand|fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|InternalServerError|Internal error encountered/i.test(
+    msg
   );
 }
 
@@ -283,7 +273,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
   async generate(prompt: string, options: ProviderOptions = {}): Promise<ProviderResponse> {
     const { system = '', config: customConfig = {}, images = [] } = options;
     const startTime = Date.now();
-    const { timeoutMs: _ignoredTimeout, ...sdkConfig } = customConfig;
+    const { timeoutMs, ...sdkConfig } = customConfig;
 
     return executeWithRetry(this.providerLabel, this.capabilities, options, async ({ signal }) => {
       const response = await this.ai.chat.completions.create(
@@ -293,10 +283,14 @@ export class OpenAICompatibleProvider implements ModelProvider {
           temperature: this.temperature,
           ...sdkConfig,
         },
-        { signal }
+        { signal, ...(timeoutMs ? { timeout: timeoutMs } : {}) }
       );
 
-      const text = response.choices[0]?.message?.content || '';
+      const choice = response.choices[0];
+      if (choice?.finish_reason === 'length') {
+        logger.warn(`[${this.providerLabel}] Model [${this.modelName}] response truncated (finish_reason=length).`);
+      }
+      const text = choice?.message?.content || '';
       const durationMs = Date.now() - startTime;
       const usage = response.usage || ({} as any);
       const tokens: ProviderTokens = {
@@ -321,7 +315,8 @@ export class OpenAICompatibleProvider implements ModelProvider {
   ): Promise<ProviderResponse> {
     const { system = '', config: customConfig = {}, images = [] } = options;
     const startTime = Date.now();
-    const { timeoutMs: _ignoredTimeout, ...sdkConfig } = customConfig;
+    const { timeoutMs, ...sdkConfig } = customConfig;
+    const supportsStreamUsage = !this.baseURL || /openai\.com|openrouter\.ai/i.test(this.baseURL);
 
     return executeWithRetry(this.providerLabel, this.capabilities, options, async ({ signal }) => {
       const stream = (await this.ai.chat.completions.create(
@@ -331,18 +326,25 @@ export class OpenAICompatibleProvider implements ModelProvider {
           temperature: this.temperature,
           ...sdkConfig,
           stream: true,
+          ...(supportsStreamUsage && !(sdkConfig as any).stream_options
+            ? { stream_options: { include_usage: true } }
+            : {}),
         } as any,
-        { signal }
+        { signal, ...(timeoutMs ? { timeout: timeoutMs } : {}) }
       )) as unknown as AsyncIterable<any>;
 
       let fullText = '';
       let tokens: ProviderTokens = { prompt: 0, completion: 0, total: 0 };
+      let lastFinishReason: string | undefined;
 
       for await (const chunk of stream) {
         const delta = chunk?.choices?.[0]?.delta?.content || '';
         if (delta) {
           fullText += delta;
           if (typeof onChunk === 'function') onChunk(delta);
+        }
+        if (chunk?.choices?.[0]?.finish_reason) {
+          lastFinishReason = chunk.choices[0].finish_reason;
         }
         if (chunk?.usage) {
           tokens = {
@@ -351,6 +353,10 @@ export class OpenAICompatibleProvider implements ModelProvider {
             total: chunk.usage.total_tokens || tokens.total,
           };
         }
+      }
+
+      if (lastFinishReason === 'length') {
+        logger.warn(`[${this.providerLabel}] Streamed response [${this.modelName}] truncated (finish_reason=length).`);
       }
 
       const durationMs = Date.now() - startTime;

@@ -7,6 +7,7 @@ import path from 'path';
 import crypto from 'crypto';
 import PATHS from '../../infra/paths.js';
 import logger from '../../infra/log/index.js';
+import pathGuard from '../../guards/path-guard.js';
 import config from '../../infra/config/index.js';
 import dataManager from '../../infra/data-manager.js';
 import { readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
@@ -132,7 +133,7 @@ export class ProactiveSensorHub {
    * Git repository safety lock check (Lock-Free Fail-Safe)
    */
   isGitLocked(): boolean {
-    const lockFile = path.join(PATHS.root, '.git', 'index.lock');
+    const lockFile = path.join(pathGuard.getWorkspaceRoot(), '.git', 'index.lock');
     return fs.existsSync(lockFile);
   }
 

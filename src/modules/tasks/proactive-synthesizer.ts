@@ -131,6 +131,7 @@ export async function synthesizeImpulseMessageAsync(
           modelManager.generate(userPrompt, {
             modelOverride: fastModel,
             system: systemPrompt,
+            sessionId: 'proactive-synthesizer',
             signal,
           }),
         opts.timeoutMs ?? 5000,

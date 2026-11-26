@@ -462,7 +462,8 @@ export class SkillLoader {
   buildCatalogXml(
     excludeSkillName: string | null = null,
     maxDescLength: number = 40,
-    preferredSkills: string[] = []
+    preferredSkills: string[] = [],
+    compactNamesOnly: boolean = false
   ): string {
     this.ensureFresh();
     const prefSet = new Set(Array.isArray(preferredSkills) ? preferredSkills : []);
@@ -471,6 +472,12 @@ export class SkillLoader {
       const idxB = prefSet.has(nameB) ? preferredSkills.indexOf(nameB) : Number.MAX_SAFE_INTEGER;
       return idxA - idxB;
     });
+    if (compactNamesOnly) {
+      const names = entries.filter(([name]) => name !== excludeSkillName).map(([name]) => name);
+      return names.length > 0
+        ? `  <available_skills_catalog pull_tool="skill.getSkillAsync(name)">${names.join(', ')}</available_skills_catalog>`
+        : '';
+    }
     const lines = ['<available_skills_catalog pull_tool="skill.getSkillAsync">'];
     for (const [name, skill] of entries) {
       if (name === excludeSkillName) continue;

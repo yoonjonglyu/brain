@@ -117,6 +117,7 @@ export async function handleSessionRoutes(
     sendJson(res, 200, {
       success: true,
       output: result.output,
+      ...(Array.isArray((result as any).attachments) ? { attachments: (result as any).attachments } : {}),
       interrupted: !!result.interrupted,
       interruptId: result.interruptId || null,
       interruptPayload: result.interruptPayload || null,
@@ -187,6 +188,7 @@ export async function handleSessionRoutes(
       sendEvent('done', {
         success: true,
         output: result.output,
+        ...(Array.isArray((result as any).attachments) ? { attachments: (result as any).attachments } : {}),
         interrupted: !!result.interrupted,
         interruptId: result.interruptId || null,
         interruptPayload: result.interruptPayload || null,
@@ -215,6 +217,7 @@ export async function handleSessionRoutes(
     sendJson(res, 200, {
       success: true,
       output: result.output,
+      ...(Array.isArray((result as any).attachments) ? { attachments: (result as any).attachments } : {}),
       interrupted: !!result.interrupted,
       interruptId: result.interruptId || null,
       interruptPayload: result.interruptPayload || null,

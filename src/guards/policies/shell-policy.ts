@@ -21,7 +21,7 @@ export interface ShellSecurityPolicy {
 export const defaultShellSecurityPolicy: ShellSecurityPolicy = {
   disallowedSyntax: [
     /[>|&]{3,}|>|>>/, // Block file redirection writes (>, >>)
-    /&&|\|\||;/,     // Block command chaining in read-only inspection
+    /&&|\|\||;|[\r\n]/, // Block command chaining & newline injection in read-only inspection
     /`|\$\(/,        // Prevent arbitrary subshell execution
   ],
   readOnlyPrefixes: [
@@ -30,5 +30,5 @@ export const defaultShellSecurityPolicy: ShellSecurityPolicy = {
     // Safe directory/file inspection and text filter utilities
     /^(ls|dir|cat|type|head|tail|wc|grep|findstr|find\s+-name|pwd|whoami|hostname|where|which|tasklist|ps|uname|ver)\b/i,
   ],
-  disallowedGitArgs: /\b(-d|-D|-m|-M|--delete|checkout|reset|clean|push|pull|fetch|commit|merge|rebase|stash|rm|mv|apply)\b/i,
+  disallowedGitArgs: /(?:^|\s)(?:-(?:d|D|m|M)|--delete|--output(?:=\S*|\s+\S+)?|\b(?:checkout|reset|clean|push|pull|fetch|commit|merge|rebase|stash|rm|mv|apply)\b)(?=\s|$)/i,
 };

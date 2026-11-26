@@ -205,7 +205,7 @@ export class ResponseDispatcher {
             error: 'Missing required argument: command',
             summary: 'shell.executeCommandAsync rejected due to empty command argument.',
           },
-          contextManager.getLayer(ctx.session),
+          undefined,
           ctx.session.context?.layer?.user_answer
         );
         return { action: 'continue', nextInput: missingArgFeedback };
@@ -231,7 +231,7 @@ export class ResponseDispatcher {
             error: `Hardline Security Blocklist: ${hardline.reason}. This command is unconditionally prohibited and cannot be overridden.`,
             summary: `Blocked by Hardline Security Blocklist: ${hardline.reason}`,
           },
-          contextManager.getLayer(ctx.session),
+          undefined,
           ctx.session.context?.layer?.user_answer
         );
         return { action: 'continue', nextInput: blockedFeedback };
@@ -458,12 +458,16 @@ export class ResponseDispatcher {
     if ((ctx.toolGuardrailTracker.identicalSuccessStreak || 0) >= 3) {
       logger.warn(`[Engine] Identical-success repeat guardrail triggered for [${ctx.toolGuardrailTracker.lastSuccessSignature}]. Returning completed summary.`);
       const summaryText = lastSuccessSummaries.join('\n') || 'Action already completed successfully.';
+      const outboundAtts = Array.isArray((ctx.session.context as any)?._turnOutboundAttachments)
+        ? [...(ctx.session.context as any)._turnOutboundAttachments]
+        : [];
       return {
         action: 'return',
         result: {
           output: `✅ 작업을 이미 완료했습니다. (동일 도구의 반복 호출을 자동 종료함)\n\n${summaryText}`,
           stats: ctx.stats,
           history: ctx.currentHistory,
+          ...(outboundAtts.length > 0 ? { attachments: outboundAtts } : {}),
         },
       };
     }
@@ -473,7 +477,7 @@ export class ResponseDispatcher {
       ctx.toolGuardrailTracker.failureStreak >= maxFailureStreak ||
       (ctx.toolGuardrailTracker.toolNameFailureStreak || 0) >= maxFailureStreak + 2
     ) {
-      logger.error(`[Engine] Tool guardrail hard stop: ${ctx.toolGuardrailTracker.lastSignature} failed ${maxFailureStreak} times consecutively.`);
+      logger.warn(`[Engine] Tool guardrail hard stop: ${ctx.toolGuardrailTracker.lastSignature} failed ${maxFailureStreak} times consecutively.`);
       return {
         action: 'return',
         result: {

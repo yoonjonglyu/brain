@@ -73,7 +73,7 @@ export function canRunSlashCommand(role: GatewayRole, cmdInput: string): boolean
       return !subCmd || ['list', 'ls', 'info', 'show', 'status', 'current'].includes(subCmd);
     }
     // Viewers are only allowed read-only commands such as status, help, and logs
-    return ['/status', '/help', '/skills', '/tasks', '/budget', '/logs'].includes(cmdName);
+    return ['/status', '/help', '/skills', '/tasks', '/logs'].includes(cmdName);
   }
   return true;
 }

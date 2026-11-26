@@ -98,6 +98,7 @@ export class ProjectOrchestrator {
             system: 'You are an Expert Project Architect and Systems Decomposer.',
             config: { temperature: 0.2 },
             modelOverride: plannerModel,
+            sessionId: 'project-orchestrator',
             signal,
           }),
           decomposeTimeoutMs,

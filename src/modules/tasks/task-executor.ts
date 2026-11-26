@@ -7,7 +7,7 @@ import stateManager from '../../infra/state/index.js';
 import { getNextCronOccurrence } from '../../infra/cron-utils.js';
 import incidentManager from './incident-manager.js';
 import { executeScriptTask } from './script-runner.js';
-import { formatHitlRequestMessage } from './delivery.js';
+import { formatHitlRequestMessage, type DeliveryAttachment } from './delivery.js';
 import pathGuard from '../../guards/path-guard.js';
 import type { TaskStore } from './task-store.js';
 import type { AssistantTask, BriefingItem, TaskStatus } from './types.js';
@@ -30,7 +30,12 @@ export interface TaskExecutorDeps {
     summary: string;
     tokens?: number;
   }) => BriefingItem;
-  dispatchDelivery: (target: string, task: AssistantTask, resultText: string) => Promise<boolean>;
+  dispatchDelivery: (
+    target: string,
+    task: AssistantTask,
+    resultText: string,
+    attachments?: DeliveryAttachment[]
+  ) => Promise<boolean>;
 }
 
 export async function executeAssistantTask(
@@ -72,11 +77,12 @@ export async function executeAssistantTask(
   const archiveKeepCount = config.get('tasks.archiveKeepCount', 30);
 
   let worktreeInfo: { path: string; branch?: string } | null = null;
+  const prevWorkspaceRoot = session.context.workspaceRoot;
   let basePrompt = task.prompt;
   if (task.metadata?.worktree || task.metadata?.isolateWorktree) {
     try {
       const { default: worktreeManager } = await import('../../core/sandbox/worktree.js');
-      worktreeInfo = await worktreeManager.createSubagentWorktree(process.cwd(), task.id);
+      worktreeInfo = await worktreeManager.createSubagentWorktree(pathGuard.getWorkspaceRoot(), task.id);
       if (worktreeInfo) {
         session.context = { ...(session.context || {}), workspaceRoot: worktreeInfo.path };
         basePrompt += worktreeManager.buildWorktreeContextNote(worktreeInfo as any);
@@ -151,7 +157,16 @@ export async function executeAssistantTask(
 
     if (!handledByRunner) {
       if (!session.history) session.history = [];
-      session.history.push({ input: basePrompt, output: res.output });
+      let nextTurn = session.history.length + 1;
+      for (const h of session.history) {
+        if (typeof h?.turn === 'number' && h.turn >= nextTurn) nextTurn = h.turn + 1;
+      }
+      session.history.push({
+        turn: nextTurn,
+        timestamp: new Date().toISOString(),
+        input: basePrompt,
+        output: res.output,
+      });
       stateManager.saveSession(session);
     }
 
@@ -237,7 +252,7 @@ export async function executeAssistantTask(
       } else if (res.interrupted) {
         deliverMsg = formatHitlRequestMessage(task.title, res.interruptId || '', (res as any).interruptPayload);
       }
-      await deps.dispatchDelivery(deliverTarget, task, deliverMsg);
+      await deps.dispatchDelivery(deliverTarget, task, deliverMsg, (res as any).attachments);
     }
 
     return res;
@@ -292,6 +307,28 @@ export async function executeAssistantTask(
         deps.store.saveTask(task);
       } catch (wtFinErr: any) {
         logger.warn(`[Assistant] Worktree finalize warning: ${wtFinErr.message}`);
+      }
+    }
+    if (session?.context) {
+      let contextMutated = false;
+      if ('unattended' in session.context) {
+        delete session.context.unattended;
+        contextMutated = true;
+      }
+      if ('unattendedCron' in session.context) {
+        delete session.context.unattendedCron;
+        contextMutated = true;
+      }
+      if (worktreeInfo) {
+        if (prevWorkspaceRoot !== undefined) {
+          session.context.workspaceRoot = prevWorkspaceRoot;
+        } else {
+          delete session.context.workspaceRoot;
+        }
+        contextMutated = true;
+      }
+      if (contextMutated) {
+        stateManager.saveSession(session);
       }
     }
     deps.setActiveTaskExecution(null);

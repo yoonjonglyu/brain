@@ -189,6 +189,7 @@ export class JobWorkerPool {
       job.finishedAt = finishedAt;
       job.result = {
         output: result.output || '',
+        ...(Array.isArray((result as any).attachments) ? { attachments: (result as any).attachments } : {}),
         stats: {
           iterations: (result.stats as any)?.iterations || 1,
           apiCalls: result.stats?.apiCalls || 1,

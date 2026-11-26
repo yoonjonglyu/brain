@@ -246,8 +246,11 @@ export class FactLedgerManager {
 
     const lastAction = ledger.recentActions?.[ledger.recentActions.length - 1];
     if (lastAction?.tool?.includes('.')) {
-      const ns = lastAction.tool.split('.')[0];
-      weights.set(ns, Math.max(weights.get(ns) || 0, 2.0));
+      const actionAge = Math.max(0, currentTurn - (lastAction.turn || currentTurn));
+      if (actionAge <= Math.min(maxAgeTurns, 2)) {
+        const ns = lastAction.tool.split('.')[0];
+        weights.set(ns, Math.max(weights.get(ns) || 0, Math.max(0.5, 2.0 - actionAge * 0.6)));
+      }
     }
 
     return Array.from(weights.entries())

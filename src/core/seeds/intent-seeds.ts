@@ -3,11 +3,11 @@
 
 export const INITIAL_SKILL_SEEDS: Record<string, string[]> = {
   file: [
-    '파일', '디렉터리', '폴더', '경로', '찾아', '어디', '파일읽기', '파일쓰기', '파일목록',
+    '파일', '디렉터리', '폴더', '경로', '파일읽기', '파일쓰기', '파일목록',
     'file', 'dir', 'directory', 'folder', 'read', 'write', 'create', 'delete', 'list', 'path',
   ],
   editor: [
-    '수정', '편집', '패치', '코드', '교체', '함수', '클래스', '줄', '라인', '버그',
+    '수정', '편집', '패치', '코드', '교체', '함수', '클래스', '라인', '버그',
     'edit', 'patch', 'replace', 'snippet', 'code', 'refactor', 'fix', 'bug', 'grep', 'search',
   ],
   shell: [
@@ -19,10 +19,10 @@ export const INITIAL_SKILL_SEEDS: Record<string, string[]> = {
     'git', 'commit', 'branch', 'log', 'diff', 'status', 'checkout', 'merge', 'stash',
   ],
   system: [
-    '시스템', '포트', '메모리', 'cpu', '프로세스', '의존성', '진단', 'os', '환경', '프로그램', '앱',
+    '시스템', '포트', '메모리', 'cpu', '프로세스', '의존성', '진단', 'os', '환경', '프로그램',
     '컴퓨터 유즈', '컴퓨터', '화면', '스크린', '스크린샷', '캡처', '클릭', '마우스', '드래그', '스크롤', '타이핑', '단축키', '윈도우', '포커스', '데스크톱', '원격', '포토샵', '크롬', '브라우저', '안티그래비티', '열어', '띄워',
     'system', 'port', 'process', 'dependency', 'diagnostic', 'diagnostics', 'env',
-    'desktop', 'screen', 'screenshot', 'capture', 'click', 'mouse', 'drag', 'scroll', 'hotkey', 'window', 'focus', 'gui', 'photoshop', 'chrome', 'browser', 'vscode', 'computer use', 'open', 'launch',
+    'desktop', 'screen', 'screenshot', 'capture', 'click', 'mouse', 'drag', 'scroll', 'hotkey', 'window', 'focus', 'gui', 'photoshop', 'chrome', 'browser', 'vscode', 'computer use', 'launch',
   ],
   web: [
     '검색', '웹', '조회', 'url', 'http', 'https', 'api', '문서', '다운로드', '페이지',
@@ -30,7 +30,7 @@ export const INITIAL_SKILL_SEEDS: Record<string, string[]> = {
     'search', 'web', 'fetch', 'url', 'download', 'scrape', 'browse', 'site', 'website',
   ],
   memory: [
-    '기억', '기억해', '기록해', '선호', '규칙', '원칙', '잊어', '삭제해줘', '지난번', '예전에', '히스토리', '대화',
+    '기억', '기억해', '기록해', '선호', '규칙', '원칙', '잊어', '삭제해줘', '지난번', '예전에', '히스토리',
     '아톰', '약속', '일정', '스냅샷', '정책', '인박스', '흡수',
     'remember', 'recall', 'forget', 'memory', 'preference', 'history', 'chronicle', 'atom', 'commitment', 'snapshot', 'policy', 'ingest', 'inbox',
   ],
@@ -40,7 +40,7 @@ export const INITIAL_SKILL_SEEDS: Record<string, string[]> = {
     'task', 'tasks', 'queue', 'enqueue', 'assistant', 'secretary', 'briefing', 'background', 'worktree',
   ],
   cron: [
-    '크론', '크론잡', '스케줄', '예약', '정기', '마다', '매일', '매주', '매시간', '아침', '저녁', '타이머', '수동실행', '재실행',
+    '크론', '크론잡', '스케줄', '예약', '정기', '마다', '매일', '매주', '매시간', '타이머', '수동실행', '재실행',
     'cron', 'cronjob', 'schedule', 'recurring', 'daily', 'weekly', 'hourly', 'remind', 'reminder', 'timer', 'trigger', 'reschedule',
   ],
   skill: [

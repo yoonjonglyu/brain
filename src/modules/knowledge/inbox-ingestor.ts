@@ -158,6 +158,7 @@ export class InboxIngestor {
               modelManager.generate(prompt, {
                 modelOverride: fastModel,
                 system: 'Extract durable factual notes cleanly as a strict JSON array.',
+                sessionId: 'inbox-ingestor',
                 signal,
               }),
             6000,

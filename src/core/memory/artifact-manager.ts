@@ -14,14 +14,20 @@ export interface PlanStepItem {
 }
 
 export class ArtifactManager {
-  public baseDir: string;
-  public plansDir: string;
-  public scratchDir: string;
+  private _customBaseDir: string | null;
+
+  get baseDir(): string {
+    return this._customBaseDir || PATHS.brain;
+  }
+  get plansDir(): string {
+    return path.join(this.baseDir, 'plans');
+  }
+  get scratchDir(): string {
+    return path.join(this.baseDir, 'scratch');
+  }
 
   constructor(baseDir: string | null = null) {
-    this.baseDir = baseDir || PATHS.brain;
-    this.plansDir = path.join(this.baseDir, 'plans');
-    this.scratchDir = path.join(this.baseDir, 'scratch');
+    this._customBaseDir = baseDir || null;
     this.ensureDirs();
   }
 
@@ -196,14 +202,19 @@ export class ArtifactManager {
   cleanupAllScratch(): boolean {
     this.ensureDirs();
     try {
-      const files = fs.readdirSync(this.scratchDir);
-      for (const file of files) {
-        const p = path.join(this.scratchDir, file);
-        if (fs.statSync(p).isFile()) {
+      let removed = 0;
+      const entries = fs.readdirSync(this.scratchDir, { withFileTypes: true });
+      for (const entry of entries) {
+        const p = path.join(this.scratchDir, entry.name);
+        if (entry.isFile()) {
           fs.unlinkSync(p);
+          removed++;
+        } else if (entry.isDirectory()) {
+          fs.rmSync(p, { recursive: true, force: true });
+          removed++;
         }
       }
-      logger.info(`[ArtifactManager] Cleaned up ${files.length} scratch files.`);
+      logger.info(`[ArtifactManager] Cleaned up ${removed} scratch item(s).`);
       return true;
     } catch (err: any) {
       logger.warn(`[ArtifactManager] Clear all scratch failed: ${err.message}`);
@@ -216,7 +227,6 @@ export class ArtifactManager {
    */
   buildPlanPointerXml(sessionId: string): string {
     const fullPath = this._getPlanFilePath(sessionId);
-    const filename = path.basename(fullPath);
     if (!fs.existsSync(fullPath)) return '';
 
     const content = fs.readFileSync(fullPath, 'utf8');
@@ -224,7 +234,7 @@ export class ArtifactManager {
     const nextStepMatch = content.match(/- \[ \] \*\*Step (\d+)\*\*: ([^\n]+)/);
     const statusSummary = nextStepMatch ? `Next: Step ${nextStepMatch[1]} (${nextStepMatch[2].substring(0, 50)})` : 'All steps completed';
 
-    return `<active_plan_artifact file=".brain/plans/${filename}">${statusSummary}</active_plan_artifact>`;
+    return `<active_plan_artifact file="${fullPath.replace(/\\/g, '/')}">${statusSummary}</active_plan_artifact>`;
   }
 }
 

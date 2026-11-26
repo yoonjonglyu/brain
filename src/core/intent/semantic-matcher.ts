@@ -151,6 +151,7 @@ export class SemanticMatcher {
         (signal) => modelMgr.generate(userPrompt, {
           system: systemPrompt,
           config: { temperature: 0.0 },
+          sessionId: 'semantic-matcher',
           signal,
         }),
         timeoutMs,

@@ -1007,9 +1007,8 @@ Environment=BRAIN_HOME=${USER_HOME}
 WantedBy=multi-user.target
 `;
 
+  const tmpPath = path.join(os.tmpdir(), `${SERVICE_NAME}_${Date.now()}.service`);
   try {
-    const tmpPath = path.join(PROJECT_ROOT, 'deploy', `${SERVICE_NAME}.service`);
-    fs.mkdirSync(path.dirname(tmpPath), { recursive: true });
     fs.writeFileSync(tmpPath, serviceContent);
 
     execSync(`sudo cp "${tmpPath}" "${servicePath}"`, { stdio: 'inherit' });
@@ -1021,6 +1020,10 @@ WantedBy=multi-user.target
   } catch (e) {
     console.error('❌ Failed:', e.message);
     process.exit(1);
+  } finally {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch (_) {}
   }
 }
 

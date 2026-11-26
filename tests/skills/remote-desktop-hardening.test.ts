@@ -34,6 +34,8 @@ import promptBook from '../../src/prompts/index.js';
 import responseDispatcher, { extractAndStripVisionImages } from '../../src/core/engine/response-dispatcher.js';
 import { FallbackRouter } from '../../src/models/fallback-router.js';
 import { CircuitBreaker } from '../../src/models/circuit-breaker.js';
+import stateManager from '../../src/infra/state/index.js';
+import { StateManager } from '../../src/infra/state/index.js';
 
 async function runHardeningTests() {
   console.log('🧪 [Test Suite] Starting Remote Desktop & Telegram Hardening Suite...\n');
@@ -542,6 +544,73 @@ async function runHardeningTests() {
     });
     assert.strictEqual(hops[0], 'openrouter/claude-sonnet-5.5');
     console.log('    ✅ Strict on-demand routing, global screenshots, auto-photo & cross-vendor fallback verified');
+  }
+
+  // ── 9. Audit Regression Verification (Tier 0 Catalog, FactLedger Expiry, DB Strip, Vision Fallback) ──
+  console.log('  ▶ 9. Testing Tier 0 Pull catalog visibility, FactLedger expiry, false-positive tighten, DB strip & vision fallback...');
+  {
+    // 9a. Tier 0 greeting still exposes compact skill/knowledge Pull catalog & < 1200 tokens
+    const pHello = promptBook.compose('coder', '', ['agent'], 'hello', {});
+    assert.strictEqual(pHello.contextPlan.tier, 0);
+    assert.strictEqual(pHello.contextPlan.activeSkills.length, 0);
+    assert.ok(pHello.user.includes('<available_skills_catalog'), 'Tier 0 greeting must expose <available_skills_catalog>');
+    assert.ok(pHello.user.includes('<available_skill_index'), 'Tier 0 greeting must expose <available_skill_index>');
+    assert.ok(pHello.user.includes('<available_knowledge'), 'Tier 0 greeting must expose <available_knowledge>');
+
+    // 9b. FactLedger lastAction expires after > 2 turns (no permanent Tier 0 defeat)
+    const agedSession: any = {
+      sessionId: 'aged-ledger-sess',
+      history: Array.from({ length: 6 }, (_, i) => ({ turn: i + 1, input: 'q', output: 'a' })),
+      context: {
+        role: 'developer',
+        skills: ['file', 'editor', 'web', 'cron', 'system', 'skill', 'memory'],
+        ledger: {
+          entities: {},
+          recentActions: [{ turn: 1, tool: 'file.readFileAsync', ok: true, summary: 'read' }],
+          pinnedFacts: [],
+        },
+      },
+    };
+    const staleActionPlan = contextRouter.route('Explain dependency injection conceptually please', agedSession);
+    assert.strictEqual(staleActionPlan.tier, 0, 'Expired lastAction must allow Tier 0 on conceptual questions');
+    assert.strictEqual(staleActionPlan.activeSkills.length, 0);
+
+    // 9c. Tightened triggers do not misfire on filenames or everyday Korean phrases
+    const plainPlan1 = contextRouter.route('What does src/index.ts export in general terms?', { context: { role: 'developer', skills: ['file', 'editor', 'web', 'cron', 'system'] } } as any);
+    assert.ok(!plainPlan1.activeSkills.includes('web'), 'Local filename src/index.ts must NOT trigger web skill');
+    const plainPlan2 = contextRouter.route('오늘 저녁에 무슨 원리인지 알려줄래', { context: { role: 'developer', skills: ['file', 'editor', 'web', 'cron', 'system'] } } as any);
+    assert.ok(!plainPlan2.activeSkills.includes('cron') && !plainPlan2.activeSkills.includes('editor'), 'Everyday Korean phrasing must NOT trigger cron/editor');
+
+    // 9d. StateManager strips ephemeral base64/turn keys when saving to SQLite
+    const tmpDbDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-state-strip-'));
+    const sm = new StateManager(tmpDbDir);
+    try {
+      const s = sm.initSession('strip-test-1', 'developer');
+      (s.context as any)._pendingVisionImages = [{ mimeType: 'image/png', base64: 'SECRET_BASE64_BLOB' }];
+      (s.context as any)._turnMemoryRecall = [{ id: 'a1', content: 'temp' }];
+      sm.saveSessionSync(s);
+      const reloaded = sm.loadSession('strip-test-1');
+      assert.strictEqual((reloaded.context as any)._pendingVisionImages, undefined, '_pendingVisionImages must not persist to SQLite');
+      assert.strictEqual((reloaded.context as any)._turnMemoryRecall, undefined, '_turnMemoryRecall must not persist to SQLite');
+    } finally {
+      sm.close();
+      try { fs.rmSync(tmpDbDir, { recursive: true, force: true }); } catch {}
+    }
+
+    // 9e. FallbackRouter skips text-only models when requiresVision=true
+    const visionRouter = new FallbackRouter({ circuitBreaker: new CircuitBreaker() });
+    const visionChain = visionRouter.buildCandidateChain({
+      requestedId: 'text-only-model',
+      defaultModelId: 'vision-model',
+      registeredModelIds: ['text-only-model', 'vision-model'],
+      estimatedTokens: 500,
+      normalizeModelId: (id) => id,
+      safetyHops: [],
+      requiresVision: true,
+      supportsVision: (id) => id !== 'text-only-model',
+    });
+    assert.strictEqual(visionChain[0], 'vision-model', 'FallbackRouter must skip text-only model for vision requests');
+    console.log('    ✅ Audit regression checks (Tier 0 catalog, FactLedger expiry, trigger hygiene, DB strip & vision fallback) verified');
   }
 
   console.log('\n🎉 [Success] Remote Desktop & Telegram Hardening Suite passed 100% cleanly!\n');

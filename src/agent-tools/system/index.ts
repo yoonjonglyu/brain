@@ -72,7 +72,7 @@ export async function getDiagnosticsAsync(): Promise<any> {
       usagePercent: Math.round((memUsedMB / memTotalMB) * 100),
     },
     uptimeSeconds: Math.round(os.uptime()),
-    workingDirectory: WORKSPACE_ROOT,
+    workingDirectory: pathGuard.getWorkspaceRoot(),
   };
 }
 
@@ -124,7 +124,8 @@ export async function checkPortAsync(port: number | string): Promise<any> {
  */
 export async function checkDependenciesAsync(): Promise<any> {
   logger.info('[SystemSkill] Checking package.json dependencies...');
-  const pkgPath = path.join(WORKSPACE_ROOT, 'package.json');
+  const wsRoot = pathGuard.getWorkspaceRoot();
+  const pkgPath = path.join(wsRoot, 'package.json');
   if (!fs.existsSync(pkgPath)) {
     return { success: false, error: 'package.json not found' };
   }
@@ -138,7 +139,7 @@ export async function checkDependenciesAsync(): Promise<any> {
   const installed: Array<{ name: string; versionSpec: string }> = [];
 
   for (const dep of Object.keys(allDeps)) {
-    const modPath = path.join(WORKSPACE_ROOT, 'node_modules', dep);
+    const modPath = path.join(wsRoot, 'node_modules', dep);
     if (fs.existsSync(modPath)) {
       installed.push({ name: dep, versionSpec: allDeps[dep] });
     } else {
@@ -604,7 +605,8 @@ export async function openAppAsync(target: string): Promise<any> {
   let resolutionSource = isHttpUrl ? 'url' : 'direct_path';
 
   if (!isHttpUrl) {
-    const absCandidate = path.isAbsolute(item) ? path.normalize(item) : path.resolve(WORKSPACE_ROOT, item);
+    const wsRoot = pathGuard.getWorkspaceRoot();
+    const absCandidate = path.isAbsolute(item) ? path.normalize(item) : path.resolve(wsRoot, item);
     if (fs.existsSync(absCandidate)) {
       resolvedPath = absCandidate;
     } else {

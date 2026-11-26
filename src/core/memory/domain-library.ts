@@ -459,6 +459,7 @@ export class DomainLibrary {
               modelOverride: bgModelId,
               system: 'You are the Google Research Harness² Inductive Experience Reflector.',
               config: { temperature: 0.2 },
+              sessionId: 'domain-reflection',
               signal,
             }),
             reflectTimeoutMs,

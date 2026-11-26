@@ -14,6 +14,7 @@ import DiscordProvider, { DiscordOptions } from './providers/discord.js';
 import type { GatewayCallbackEvent, GatewayPlatform } from './providers/types.js';
 import { findMissingKey } from './utils.js';
 import { DEFAULT_IPC_PIPE_NAME } from '../infra/defaults.js';
+import PATHS from '../infra/paths.js';
 import logger from '../infra/log/index.js';
 
 export interface HarnessGatewayOptions {
@@ -99,7 +100,7 @@ export class HarnessGateway {
     } else {
       this._ipcSocketPath =
         options.ipcSocket ||
-        path.join(options.dataDir || './data/gateway', 'gateway.sock');
+        path.join(options.dataDir || PATHS.gateway, 'gateway.sock');
     }
     this.initialize();
   }
@@ -603,7 +604,11 @@ Awaiting approval...`;
       throw new Error(`Gateway provider '${platform}' is not configured`);
     }
     if (typeof provider.sendPhoto === 'function') {
-      return provider.sendPhoto(photo, caption, { chat_id: targetId });
+      return provider.sendPhoto(photo, caption, {
+        chat_id: targetId,
+        channelId: String(targetId),
+        channel: String(targetId),
+      });
     }
     return this.sendToPlatform(platform, targetId, caption || '[Photo attachment]');
   }

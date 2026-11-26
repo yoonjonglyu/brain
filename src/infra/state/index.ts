@@ -52,7 +52,7 @@ export class StateManager {
   }
 
   private get db(): Database.Database {
-    if (!this._db) {
+    if (!this._db || (this._db as any).open === false) {
       this._initDb();
     }
     return this._db!;
@@ -131,27 +131,27 @@ export class StateManager {
     this._db = null;
   }
 
+  public flushAndClose(): void {
+    for (const timer of this._flushTimers.values()) {
+      clearTimeout(timer);
+    }
+    this._flushTimers.clear();
+    for (const [sid, session] of this.pendingFlushes.entries()) {
+      try {
+        this.saveSessionSync(session);
+      } catch (err: any) {
+        logger.debug(`[StateManager] Exit flush failed for session ${sid}: ${err?.message || err}`);
+      }
+    }
+    this.pendingFlushes.clear();
+    this.close();
+  }
+
   /**
    * Safely flush remaining buffers on process exit
    */
   _setupProcessHooks(): void {
-    const flushAll = () => {
-      for (const timer of this._flushTimers.values()) {
-        clearTimeout(timer);
-      }
-      this._flushTimers.clear();
-      for (const [sid, session] of this.pendingFlushes.entries()) {
-        try {
-          this.saveSessionSync(session);
-        } catch (err: any) {
-          logger.debug(`[StateManager] Exit flush failed for session ${sid}: ${err?.message || err}`);
-        }
-      }
-      this.pendingFlushes.clear();
-      this.close();
-    };
-
-    process.once('beforeExit', flushAll);
+    process.once('beforeExit', () => this.flushAndClose());
   }
 
   /**
@@ -352,6 +352,21 @@ export class StateManager {
     const profileId = session.profile?.profileId || null;
     const createdAt = session.metadata?.createdAt || session.lastUpdated;
 
+    // Strip ephemeral per-turn fields and legacy duplicate context aliases before SQLite persistence
+    const rawContext = session.context ? { ...session.context } : undefined;
+    if (rawContext) {
+      delete (rawContext as any)._pendingVisionImages;
+      delete (rawContext as any)._turnOutboundAttachments;
+      delete (rawContext as any)._turnMemoryRecall;
+      delete (rawContext as any)._turnCrossChannelLines;
+      delete (rawContext as any)._desktopActive;
+      delete (rawContext as any)._lastApprovedToolSig;
+      delete (rawContext as any)._turnSystem;
+      delete (rawContext as any).context_layer;
+      delete (rawContext as any).taskContext;
+    }
+    const persistSession = rawContext ? { ...session, context: rawContext } : session;
+
     try {
       this.db.prepare(`
         INSERT INTO sessions (session_id, data, interrupt_id, profile_id, created_at, updated_at)
@@ -363,7 +378,7 @@ export class StateManager {
           updated_at = excluded.updated_at
       `).run(
         session.sessionId,
-        JSON.stringify(session),
+        JSON.stringify(persistSession),
         interruptId,
         profileId,
         createdAt,

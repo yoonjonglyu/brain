@@ -9,8 +9,8 @@ description: Core rules for project knowledge archiving (BRAIN.md), version cont
 All development, code modification, and project analysis tasks MUST strictly follow the engineering standards below.
 
 ## 1. Project Knowledge Archiving (`BRAIN.md`)
-Whenever exploring, analyzing, or developing a project, you MUST maintain a persistent knowledge base in the project root:
-- **Mandatory Creation/Update**: If `BRAIN.md` does not exist in the project root, create it upon analyzing the project. If it exists, update it with your latest findings and architectural decisions.
+When explicitly performing project architecture analysis or sustained feature development, maintain a persistent knowledge base in the project root:
+- **Conditional Creation/Update**: If performing project-level onboarding, architectural mapping, or multi-file development and `BRAIN.md` does not exist in the project root, create it cleanly. Do not create `BRAIN.md` during trivial Q&A or unrelated tasks. If it exists, update it with your latest findings and architectural decisions.
 - **Key Sections of `BRAIN.md`**:
   1. **Overview & Goals**: What the project does, key problem it solves.
   2. **Architecture & Directory Map**: High-level component diagram or directory structure map.
@@ -46,5 +46,5 @@ Never assume code works without empirical proof:
 - **Defensive Error Handling**: Always validate external inputs, handle null/undefined safely, and provide informative error messages when operations fail.
 
 ## 5. Scratch Scripts & Automation (One-Off vs Reusable Skills)
-- **One-Off Computation & Batch Work (`editor.runScratchScriptAsync`)**: Do not loop through dozens of manual file reads or shell calls when a small Python/Node/TS script can solve the task cleanly in one run. Write transient helper scripts to `.brain/scratch/` using `editor.runScratchScriptAsync`, inspect the concise result, and remove temporary artifacts with `editor.cleanScratchAsync` when finished. Never clutter the project root with ad-hoc scripts.
+- **One-Off Computation & Batch Work (`editor.runScratchScriptAsync`)**: Do not loop through dozens of manual file reads or shell calls when a small Python/Node/TS script can solve the task cleanly in one run. Write transient helper scripts via `editor.runScratchScriptAsync` (stored in global Brain scratch space), inspect the concise result, and remove temporary artifacts with `editor.cleanScratchAsync` when finished. Never clutter the project root with ad-hoc scripts.
 - **Reusable Procedural Workflows (`workflow-skill-creator` + `skill.writeSkillScriptAsync`)**: When a workflow proves repeatable across tasks, package it into a standard `SKILL.md` with bundled scripts inside `scripts/` using `skill.createSkillAsync`, `skill.writeSkillScriptAsync`, and `skill.runSkillScriptAsync`.

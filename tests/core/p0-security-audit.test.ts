@@ -10,6 +10,7 @@ import outputInterceptor from '../../src/guards/output-interceptor.js';
 import approvalGrantManager from '../../src/guards/approval-grants.js';
 import { canRunSlashCommand } from '../../src/guards/rbac.js';
 import { assertSafePublicUrl } from '../../src/guards/ssrf-guard.js';
+import { isReadOnlyShellCommand } from '../../src/guards/shell-guard.js';
 import { OpenAICompatibleProvider } from '../../src/models/providers/base.js';
 import FlagParser from '../../src/core/utils/flag-parser.js';
 import editorSkill from '../../src/agent-tools/editor/index.js';
@@ -218,6 +219,29 @@ async function run() {
     }
     assert.strictEqual(pngBlocked, true, 'Oversized compressed zTXt chunk must be rejected');
     console.log('  ✅ 8. Webhook, SSRF guard & PNG inflate cap verified');
+  }
+
+  // 9. Shell read-only guardrail bypass hardening & Desktop RBAC
+  {
+    const blockedCmds = [
+      'git branch -D main',
+      'git branch --delete main',
+      'git branch -m main evil',
+      'git tag -d v1',
+      'GIT log checkout',
+      'ls\nrm -rf /',
+      'find -name "*" -delete',
+      'git diff --output=/tmp/x',
+    ];
+    for (const cmd of blockedCmds) {
+      assert.strictEqual(isReadOnlyShellCommand(cmd), false, `Mutating/bypass shell cmd must be rejected: ${cmd}`);
+    }
+    assert.strictEqual(isReadOnlyShellCommand('git status'), true);
+    assert.strictEqual(isReadOnlyShellCommand('git log -n 5'), true);
+    assert.strictEqual(canRunSlashCommand('operator', '/desktop snap'), false, 'Operator must not run /desktop');
+    assert.strictEqual(canRunSlashCommand('operator', '/cu status'), false, 'Operator must not run /cu');
+    assert.strictEqual(canRunSlashCommand('operator', '/remote stop'), false, 'Operator must not run /remote');
+    console.log('  ✅ 9. Read-only shell bypass hardening & desktop RBAC verified');
   }
 
   console.log('\n🎉 ALL P0 SECURITY & INTEGRITY VERIFICATION CHECKS PASSED!\n');

@@ -81,25 +81,30 @@ export class WorktreeManager {
   }
 
   /**
-   * Ensure .worktrees/ is listed in .gitignore so parent working tree remains clean
+   * Ensure .worktrees/ is ignored via repo-local .git/info/exclude so tracked .gitignore stays clean
    */
   public ensureGitignoreEntry(repoRoot: string): void {
     try {
-      const gitignorePath = path.join(repoRoot, '.gitignore');
+      const excludePath = path.join(repoRoot, '.git', 'info', 'exclude');
       const entry = `${WORKTREES_DIRNAME}/`;
       let content = '';
 
-      if (fs.existsSync(gitignorePath)) {
-        content = fs.readFileSync(gitignorePath, 'utf8');
+      if (fs.existsSync(excludePath)) {
+        content = fs.readFileSync(excludePath, 'utf8');
+      } else {
+        const excludeDir = path.dirname(excludePath);
+        if (!fs.existsSync(excludeDir)) {
+          fs.mkdirSync(excludeDir, { recursive: true });
+        }
       }
 
       const lines = content.split(/\r?\n/).map((l) => l.trim());
       if (!lines.includes(entry) && !lines.includes(WORKTREES_DIRNAME)) {
         const appended = content.endsWith('\n') || content === '' ? `${content}${entry}\n` : `${content}\n${entry}\n`;
-        fs.writeFileSync(gitignorePath, appended, 'utf8');
+        fs.writeFileSync(excludePath, appended, 'utf8');
       }
     } catch (err: any) {
-      logger.debug(`[WorktreeManager] Could not update .gitignore: ${err.message}`);
+      logger.debug(`[WorktreeManager] Could not update .git/info/exclude: ${err.message}`);
     }
   }
 

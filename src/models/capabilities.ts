@@ -77,7 +77,7 @@ export function resolveModelCapabilities(
             : true;
 
   const modelIdHint = String(s.modelName || s.id || '').toLowerCase();
-  const inferredTextOnly = /\b(deepseek-r1|deepseek-v3|deepseek-coder|qwen.*coder|codestral|starcoder|llama-?3\.1|llama-?3\.2-[13]b|mistral-7b|phi-3-mini)\b/i.test(modelIdHint);
+  const inferredTextOnly = /\b(deepseek-r1|deepseek-v3|deepseek-v4|deepseek-coder|qwen.*coder|codestral|starcoder|llama-?3\.[13]|llama-?3\.2-[13]b|mistral-7b|phi-3-mini)\b/i.test(modelIdHint);
   const supportsVision =
     typeof explicit.supportsVision === 'boolean'
       ? explicit.supportsVision

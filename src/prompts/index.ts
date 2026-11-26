@@ -154,8 +154,23 @@ export class PromptBook {
    */
   public _formatContextLayerToXml(contextLayer?: any, currentInput: string = ''): string {
     if (!contextLayer && !currentInput) return '';
-    const lines = ['<context_layer>'];
+    const memItems = contextLayer?.working_memory?.item ||
+      (Array.isArray(contextLayer?.working_memory) ? contextLayer.working_memory : null);
+    const planSteps = contextLayer?.active_plan?.step ||
+      (Array.isArray(contextLayer?.active_plan) ? contextLayer.active_plan : null);
+    const hasPendingSteps = Array.isArray(planSteps) && planSteps.some(
+      (step: any) => step.done === false || step.done === 'false'
+    );
+    const hasStructuredState = Boolean(
+      contextLayer?.chat_summary ||
+      (Array.isArray(memItems) && memItems.length > 0) ||
+      hasPendingSteps
+    );
     const isInternalXml = typeof currentInput === 'string' && currentInput.trim().startsWith('<');
+    // Avoid emitting <context_layer> solely to duplicate user_answer when no summary/working_memory/plan exists
+    if (!hasStructuredState) return '';
+
+    const lines = ['<context_layer>'];
     const effectiveUserAnswer = (!isInternalXml && currentInput) ? currentInput : (contextLayer?.user_answer || '');
     if (effectiveUserAnswer && !effectiveUserAnswer.trim().startsWith('<')) {
       lines.push(`  <user_answer>${safeCDATA(effectiveUserAnswer)}</user_answer>`);
@@ -163,8 +178,6 @@ export class PromptBook {
     if (contextLayer?.chat_summary) {
       lines.push(`  <chat_summary>${escapeXml(contextLayer.chat_summary)}</chat_summary>`);
     }
-    const memItems = contextLayer?.working_memory?.item ||
-      (Array.isArray(contextLayer?.working_memory) ? contextLayer.working_memory : null);
     if (memItems && memItems.length) {
       lines.push('  <working_memory>');
       memItems.forEach((item: string) => {
@@ -172,19 +185,12 @@ export class PromptBook {
       });
       lines.push('  </working_memory>');
     }
-    const planSteps = contextLayer?.active_plan?.step ||
-      (Array.isArray(contextLayer?.active_plan) ? contextLayer.active_plan : null);
-    if (planSteps && planSteps.length) {
-      const hasPendingSteps = planSteps.some(
-        (step: any) => step.done === false || step.done === 'false'
-      );
-      if (hasPendingSteps) {
-        lines.push('  <active_plan>');
-        planSteps.forEach((step: any) => {
-          lines.push(`    <step id="${escapeXml(String(step.id))}" done="${step.done}">${escapeXml(step.description)}</step>`);
-        });
-        lines.push('  </active_plan>');
-      }
+    if (hasPendingSteps && planSteps) {
+      lines.push('  <active_plan>');
+      planSteps.forEach((step: any) => {
+        lines.push(`    <step id="${escapeXml(String(step.id))}" done="${step.done}">${escapeXml(step.description)}</step>`);
+      });
+      lines.push('  </active_plan>');
     }
     lines.push('</context_layer>');
     return lines.join('\n');
@@ -253,7 +259,7 @@ export class PromptBook {
     // 2. Build skill definitions and inactive skill index
     const skillLibraryXml = this._formatSkillsToXml(availableSkills, compactMode);
     const inactiveIndexXml = Array.isArray(plan.inactiveSkills) && plan.inactiveSkills.length > 0
-      ? `  <available_skill_index pull_tools="skill.hydrateToolsAsync, skill.getSkillAsync" desc="Dormant background tools loaded on-demand when needed. Active executable tools are in <skill_library>.">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
+      ? `  <available_skill_index pull_tools="skill.hydrateToolsAsync(names), skill.getSkillAsync(name)" desc="Dormant background tools loaded on-demand when needed. Active executable tools are in <skill_library>.">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
       : '';
 
     // 3. Slice history (respecting BudgetManager pre-allocation when skipHistorySlice is true)
@@ -289,7 +295,12 @@ export class PromptBook {
     if (plan.includeLtm !== false && forcePushLtm) {
       const tierLtmCap = plan.tier === 1 ? 1200 : (plan.tier === 2 ? 1400 : 2000);
       const maxLtmChars = typeof options.maxLtmChars === 'number' ? Math.min(tierLtmCap, options.maxLtmChars) : tierLtmCap;
-      longTermMemoryXml = options.longTermMemoryXml !== undefined ? options.longTermMemoryXml : longTermMemory.buildXmlContext(userInput, maxLtmChars);
+      const ltmOpts = isChatAdvisor && !options.forcePushMemory
+        ? { includeArchitecture: false, allowedSections: ['User Preferences & Guidelines'] }
+        : {};
+      longTermMemoryXml = options.longTermMemoryXml !== undefined
+        ? options.longTermMemoryXml
+        : longTermMemory.buildXmlContext(userInput, maxLtmChars, ltmOpts);
     }
 
     const template = (templateName === 'make-plan' || templateName === 'review') && rawTemplate ? rawTemplate : '';
@@ -337,8 +348,9 @@ export class PromptBook {
     }
 
     const showPullCatalog = plan.tier > 0 || plan.includePullCatalog === true;
-    const skillCatalogXml = (showPullCatalog && (options.iteration || 0) === 0)
-      ? skillLoader.buildCatalogXml(plan.activeSkill?.name, compactMode ? 28 : 42, profile?.standardSkills)
+    const canExposePullCatalog = !isPersona && (!isChar || (Array.isArray(role.skills) && role.skills.length > 0));
+    const skillCatalogXml = (canExposePullCatalog && (options.iteration || 0) === 0)
+      ? skillLoader.buildCatalogXml(plan.activeSkill?.name, compactMode ? 28 : 42, profile?.standardSkills, !showPullCatalog)
       : '';
 
     // 4.6 Domain lessons: push only when caller explicitly requests it; otherwise expose index for LLM pull
@@ -379,14 +391,35 @@ export class PromptBook {
           enablePresence: profile?.memoryPolicy?.enablePresence,
           preloadedAtoms,
           crossChannelLines,
+          touchRecall: !options.dryRunProbe,
         })
       : '';
 
     let availableKnowledgeXml = '';
-    if (!isChar && showPullCatalog && (options.iteration || 0) === 0) {
+    if (canExposePullCatalog && (options.iteration || 0) === 0) {
       const domainNames = Array.from(domainLibrary.cache?.keys?.() || []);
       const ltmSections = Object.keys(longTermMemory.getSections ? longTermMemory.getSections() : {});
-      availableKnowledgeXml = `  <available_knowledge domains="${escapeXml(domainNames.join(', '))}" memory_sections="${escapeXml(ltmSections.join(', '))}" pull_tools="skill.getSkillAsync(name), skill.hydrateToolsAsync(names), memory.recallAsync(query, scope), memory.upsertAtomAsync(content, kind, slotKey, dueAt), memory.resolveAtomAsync(atomId, status), memory.configurePolicyAsync(profileId, options), memory.recallDomainGuidanceAsync(query), memory.searchHistoryAsync(query), memory.listAsync(), memory.rememberAsync(entry, section)" />`;
+      const roleSkillSet = new Set(Array.isArray(role.skills) ? role.skills : []);
+      const canWriteMemory = roleSkillSet.size === 0 || roleSkillSet.has('memory');
+      const pullToolsAttr = showPullCatalog
+        ? [
+            'skill.getSkillAsync(name)',
+            'skill.hydrateToolsAsync(names)',
+            'memory.recallAsync(query, scope)',
+            'memory.recallDomainGuidanceAsync(query)',
+            'memory.searchHistoryAsync(query)',
+            'memory.listAsync()',
+            ...(canWriteMemory
+              ? [
+                  'memory.upsertAtomAsync(content, kind, slotKey, dueAt)',
+                  'memory.resolveAtomAsync(atomId, status)',
+                  'memory.configurePolicyAsync(profileId, options)',
+                  'memory.rememberAsync(entry, section)',
+                ]
+              : []),
+          ].join(', ')
+        : 'skill.getSkillAsync(name), skill.hydrateToolsAsync(names), memory.recallAsync(query, scope), memory.listAsync()';
+      availableKnowledgeXml = `  <available_knowledge domains="${escapeXml(domainNames.join(', '))}" memory_sections="${escapeXml(ltmSections.join(', '))}" pull_tools="${pullToolsAttr}" />`;
     }
 
     // 4.9 Agent self-reflection/chronicle anchor (only on non-micro operational turns to preserve Tier 0 brevity)
@@ -411,9 +444,9 @@ export class PromptBook {
       runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}" workspace_root="${escapeXml(wsRoot)}"${channelCaps} />`;
     }
 
-    // 4.11 Deterministic Verified State Ledger (Plane 1 SSOT — zero narrative drift)
+    // 4.11 Deterministic Verified State Ledger (Plane 1 SSOT — zero narrative drift; omit on fresh Tier 0 greetings)
     const maxLedgerChars = typeof options.maxLedgerChars === 'number' ? options.maxLedgerChars : (compactMode ? 700 : 1000);
-    const verifiedStateXml = !isChar && options.session
+    const verifiedStateXml = !isChar && options.session && (plan.tier > 0 || (options.iteration || 0) > 0)
       ? factLedger.buildXmlContext(options.session, maxLedgerChars)
       : '';
     const harnessGuidanceXml = !isChar && (options.iteration || 0) === 0 && options.session?.context?.guidance

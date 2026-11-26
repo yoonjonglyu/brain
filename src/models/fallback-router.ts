@@ -30,6 +30,9 @@ export class FallbackRouter {
     safetyHops?: string[];
     extraFallbackHops?: string[];
     getTpmLimit?: (modelId: string) => number;
+    requiresVision?: boolean;
+    supportsVision?: (modelId: string) => boolean;
+    getContextWindow?: (modelId: string) => number;
   }): string[] {
     const {
       requestedId,
@@ -41,6 +44,9 @@ export class FallbackRouter {
       safetyHops: customSafetyHops,
       extraFallbackHops,
       getTpmLimit,
+      requiresVision = false,
+      supportsVision,
+      getContextWindow,
     } = params;
 
     const isTpmAvailable = (id: string): boolean => {
@@ -49,13 +55,24 @@ export class FallbackRouter {
       return !this._pacer.isQuotaExceeded(id, estimatedTokens, limit);
     };
 
+    const isCapable = (id: string): boolean => {
+      if (requiresVision && supportsVision && supportsVision(id) === false) {
+        return false;
+      }
+      if (estimatedTokens > 0 && getContextWindow) {
+        const cw = getContextWindow(id);
+        if (cw > 0 && cw < estimatedTokens) return false;
+      }
+      return true;
+    };
+
     const candidateChain: string[] = [];
 
     // 1st candidate (circuit breaker & proactive TPM quota check)
-    if (!this._cb.isOpen(requestedId) && isTpmAvailable(requestedId)) {
+    if (!this._cb.isOpen(requestedId) && isTpmAvailable(requestedId) && isCapable(requestedId)) {
       candidateChain.push(requestedId);
     } else {
-      logger.warn(`[FallbackRouter] Primary model [${requestedId}] is currently cooled down or at TPM limit. Skipping to fallbacks.`);
+      logger.warn(`[FallbackRouter] Primary model [${requestedId}] is cooled down, at TPM limit, or ineligible for request constraints. Skipping to fallbacks.`);
     }
 
     // Build 2nd/3rd fallback chain
@@ -65,7 +82,8 @@ export class FallbackRouter {
         !candidateChain.includes(normFb) &&
         !this._cb.isOpen(normFb) &&
         registeredModelIds.includes(normFb) &&
-        isTpmAvailable(normFb)
+        isTpmAvailable(normFb) &&
+        isCapable(normFb)
       ) {
         candidateChain.push(normFb);
       }
@@ -84,15 +102,16 @@ export class FallbackRouter {
         !candidateChain.includes(normHop) &&
         !this._cb.isOpen(normHop) &&
         registeredModelIds.includes(normHop) &&
-        isTpmAvailable(normHop)
+        isTpmAvailable(normHop) &&
+        isCapable(normHop)
       ) {
         candidateChain.push(normHop);
       }
     }
 
     if (candidateChain.length === 0) {
-      // Force default model as a last resort if all circuits are open
-      candidateChain.push(defaultModelId);
+      // Force default or requested model as a last resort if all circuits are open
+      candidateChain.push(registeredModelIds.includes(defaultModelId) ? defaultModelId : requestedId);
     }
 
     return candidateChain;

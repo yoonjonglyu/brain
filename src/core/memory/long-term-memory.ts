@@ -254,16 +254,21 @@ export class LongTermMemory {
    * Dynamic XML context builder based on query/task relevance
    * Prioritizes rules relevant to the user's query and actively enforces token budget
    */
-  buildXmlContext(queryOrMaxChars: string | number = '', maxChars: number = 2200): string {
+  buildXmlContext(
+    queryOrMaxChars: string | number = '',
+    maxChars: number = 2200,
+    options: { includeArchitecture?: boolean; allowedSections?: string[] } = {}
+  ): string {
     const query = typeof queryOrMaxChars === 'string' ? queryOrMaxChars : '';
     const effectiveMaxChars = typeof queryOrMaxChars === 'number' ? queryOrMaxChars : maxChars;
     const sections = this.getSections();
     if (Object.keys(sections).length === 0) return '';
+    const allowedSet = Array.isArray(options.allowedSections) ? new Set(options.allowedSections) : null;
 
     const lines: string[] = ['# Brain Long-Term Project Memory\n'];
 
-    // 1. Always keep core architecture overview at the top
-    if (sections['Project Overview & Architecture']) {
+    // 1. Always keep core architecture overview at the top unless omitted (e.g. non-dev chat advisor)
+    if (options.includeArchitecture !== false && sections['Project Overview & Architecture']) {
       lines.push('## Project Overview & Architecture');
       sections['Project Overview & Architecture'].forEach((item) => lines.push(`- ${item}`));
       lines.push('');
@@ -277,6 +282,7 @@ export class LongTermMemory {
     const candidates: Array<{ section: string; text: string; score: number }> = [];
 
     for (const sec of candidateSections) {
+      if (allowedSet && !allowedSet.has(sec)) continue;
       if (!sections[sec]) continue;
       for (const item of sections[sec]) {
         let score = 0;
@@ -303,6 +309,7 @@ export class LongTermMemory {
     // Include other custom sections
     for (const [sec, items] of Object.entries(sections)) {
       if (sec === 'Project Overview & Architecture' || candidateSections.includes(sec)) continue;
+      if (allowedSet && !allowedSet.has(sec)) continue;
       grouped[sec] = items;
     }
 

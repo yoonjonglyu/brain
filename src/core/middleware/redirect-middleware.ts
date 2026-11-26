@@ -80,7 +80,7 @@ export const redirectMiddleware: ToolMiddleware = {
       const isRead = /read|view|inspect|get/i.test(skillName);
       const isWrite = /write|create|save/i.test(skillName);
       const targetSkill = (isRead || isWrite) ? 'file' : 'editor';
-      const targetFn = isRead ? 'readFileAsync' : (isWrite ? 'writeFileAsync' : (skillName || 'editFileAsync'));
+      const targetFn = isRead ? 'readFileAsync' : (isWrite ? 'writeFileAsync' : (skillName || 'replaceInFileAsync'));
       return {
         status: 'continue',
         modifiedCall: { ...ctx.toolCall, skill: targetSkill, skillName: targetFn, args },

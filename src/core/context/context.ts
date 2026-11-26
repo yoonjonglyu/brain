@@ -170,6 +170,7 @@ export class ContextManager {
     delete ctx.activePlan;
     delete ctx.workingMemory;
     ctx.hydratedSkills = [];
+    ctx.hydratedTools = [];
     // Also reset cache (prepare for new task)
     (session.context as any).cache = {
       taskGoal: '',
@@ -207,6 +208,9 @@ export class ContextManager {
     delete ctx.activePlan;
     delete ctx.workingMemory;
     delete ctx.chatSummary;
+    ctx.hydratedSkills = [];
+    ctx.hydratedTools = [];
+    ctx.activeTask = false;
   }
 
   /**

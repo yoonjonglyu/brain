@@ -1150,6 +1150,7 @@ export class ProfileMemoryManager {
       enablePresence?: boolean;
       preloadedAtoms?: MemoryAtom[];
       crossChannelLines?: string[];
+      touchRecall?: boolean;
     } = {}
   ): string {
     const record = this.load(profileId);
@@ -1293,7 +1294,7 @@ export class ProfileMemoryManager {
           const matchedAtoms = this.queryAtoms(readScopes, qLower, {
             limit: 4,
             status: 'active',
-            touchRecall: true,
+            touchRecall: options.touchRecall !== false,
           });
           let atomAdded = 0;
           for (const atm of matchedAtoms) {
@@ -1408,6 +1409,7 @@ export class ProfileMemoryManager {
         const res = await runWithAbortTimeout(
           (signal) => modelMgr.generate(prompt, {
             system: 'You are an autobiographical memory synthesizer. Distill past work into a concise milestone statement.',
+            sessionId: `profile-rollup:${profileId}`,
             signal,
           }),
           rollupTimeoutMs,

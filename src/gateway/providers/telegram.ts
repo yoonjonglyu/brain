@@ -56,15 +56,18 @@ export class TelegramBotProvider implements GatewayProvider {
     this.bot = new BotClass(this.botToken, { polling: true });
     if (typeof this.bot?.on === 'function') {
       const lastLoggedByCode = new Map<string, number>();
-      this.bot.on('polling_error', (err: any) => {
-        const code = String(err?.code || 'POLLING_ERROR');
+      const logThrottled = (kind: string, err: any) => {
+        const code = String(err?.code || kind);
         const now = Date.now();
         const prev = lastLoggedByCode.get(code) || 0;
         if (now - prev >= 60_000) {
           lastLoggedByCode.set(code, now);
-          console.warn(`[Telegram] Polling network hiccup (${code}): ${err?.message || err}`);
+          console.warn(`[Telegram] ${kind} (${code}): ${err?.message || err}`);
         }
-      });
+      };
+      this.bot.on('polling_error', (err: any) => logThrottled('Polling network hiccup', err));
+      this.bot.on('error', (err: any) => logThrottled('Bot error', err));
+      this.bot.on('webhook_error', (err: any) => logThrottled('Webhook error', err));
     }
   }
 
@@ -115,6 +118,7 @@ export class TelegramBotProvider implements GatewayProvider {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(20000),
     });
     const data: any = await res.json();
 
@@ -126,6 +130,7 @@ export class TelegramBotProvider implements GatewayProvider {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(fallbackPayload),
+        signal: AbortSignal.timeout(20000),
       });
       const retryData: any = await retryRes.json();
       if (!retryRes.ok || retryData?.ok === false) {
@@ -150,6 +155,7 @@ export class TelegramBotProvider implements GatewayProvider {
           callback_query_id: callbackQueryId,
           text,
         }),
+        signal: AbortSignal.timeout(20000),
       });
       return await res.json();
     } catch (error: any) {
@@ -167,6 +173,7 @@ export class TelegramBotProvider implements GatewayProvider {
           message_id: messageId,
           reply_markup: replyMarkup,
         }),
+        signal: AbortSignal.timeout(20000),
       });
       return await res.json();
     } catch (error: any) {
@@ -176,17 +183,23 @@ export class TelegramBotProvider implements GatewayProvider {
 
   async editMessageText(chatId: string | number, messageId: number, text: string, options: Record<string, any> = {}): Promise<any> {
     try {
+      const safeText = String(text || '').length > 4096 ? `${String(text).slice(0, 4090)}...` : String(text || '');
       const res = await fetch(`${this.baseUrl}/editMessageText`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: chatId,
           message_id: messageId,
-          text,
+          text: safeText,
           ...options,
         }),
+        signal: AbortSignal.timeout(20000),
       });
-      return await res.json();
+      const data: any = await res.json();
+      if (!res.ok || data?.ok === false) {
+        console.warn(`[TelegramProvider] editMessageText warning: ${data?.description || `HTTP ${res.status}`}`);
+      }
+      return data;
     } catch (error: any) {
       console.warn(`[TelegramProvider] editMessageText failed: ${error.message}`);
     }
@@ -220,10 +233,12 @@ export class TelegramBotProvider implements GatewayProvider {
         const ext = path.extname(photo).toLowerCase();
         if (ext === '.png') {
           mimeType = 'image/png';
-          filename = path.basename(photo);
-        } else {
-          filename = path.basename(photo) || filename;
+        } else if (ext === '.webp') {
+          mimeType = 'image/webp';
+        } else if (ext === '.gif') {
+          mimeType = 'image/gif';
         }
+        filename = path.basename(photo) || filename;
       } else if (Buffer.isBuffer(photo)) {
         buf = photo;
         mimeType = options.mimeType || mimeType;
@@ -246,6 +261,7 @@ export class TelegramBotProvider implements GatewayProvider {
       const res = await fetch(`${this.baseUrl}/sendPhoto`, {
         method: 'POST',
         body: form,
+        signal: AbortSignal.timeout(20000),
       });
       const data: any = await res.json();
       if (!res.ok || data?.ok === false) {
@@ -372,7 +388,7 @@ export class TelegramBotProvider implements GatewayProvider {
         }
       } catch (err: any) {
         console.error('[Telegram] Message handling failed:', err);
-        await this.sendMessage(`❌ Execution error: ${err.message}`, { chat_id: chatId });
+        await this.sendMessage(`❌ Execution error: ${err.message}`, { chat_id: chatId }).catch(() => {});
       }
     });
   }

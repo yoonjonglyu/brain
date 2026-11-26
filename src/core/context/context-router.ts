@@ -122,20 +122,17 @@ export class ContextRouter {
     const isPlanRequest = Boolean(flags.plan) || session?.context?.activeTask === true || explicitTier === 2;
     const isCompactModel = Boolean(options.compactModel);
     if (isPlanRequest) {
-      const baseAgenticSet = isCompactModel
-        ? ['file', 'editor', 'shell', 'git']
-        : candidateSkills.filter((s) => !['task', 'cron', 'skill'].includes(s));
+      const baseAgenticSet = ['file', 'editor', 'shell', 'git'];
       const coreAgenticSkills = candidateSkills.filter((s) => baseAgenticSet.includes(s));
       const matchedExtra = this._selectSkillsByKeywords(text, candidateSkills, session);
       const tier2Active = Array.from(new Set([...coreAgenticSkills, ...matchedExtra]));
-      const tier2Inactive = candidateSkills.filter((s) => !tier2Active.includes(s));
       return {
         tier: 2,
         name: 'agentic',
         activeSkill: matchedSkill || null,
         activeSkills: Array.from(new Set([...tier2Active, ...hydratedTools])),
         inactiveSkills: candidateSkills.filter((s) => !tier2Active.includes(s) && !hydratedTools.includes(s)),
-        includeTemplate: iteration === 0 && Boolean(matchedSkill),
+        includeTemplate: Boolean(matchedSkill),
         includeLtm: iteration === 0,
         includeCache: true,
         historyLimit: isCompactModel ? 3 : 5,
@@ -154,7 +151,7 @@ export class ContextRouter {
     const isCharacterQuery = isCharOrChat && !profileHasTools && !hasExplicitToolHint;
 
     if (
-      isExplicitTier0 ||
+      (isExplicitTier0 && iteration === 0 && hydratedTools.length === 0) ||
       isCharacterQuery ||
       (iteration === 0 && (isCapabilityQuestion || (isConversational && !hasExplicitToolHint && text.length < 120)))
     ) {
@@ -224,7 +221,7 @@ export class ContextRouter {
       activeSkill: matchedSkill,
       activeSkills,
       inactiveSkills,
-      includeTemplate: iteration === 0 && Boolean(matchedSkill),
+      includeTemplate: Boolean(matchedSkill),
       includeLtm: iteration === 0, // Omit LTM when iteration > 0 for delta optimization
       includeCache: true,
       historyLimit: isCompactModel ? 2 : 3,

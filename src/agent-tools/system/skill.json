@@ -4,10 +4,10 @@
   "description": "System diagnostics, runtime environment health checks, and Antigravity-grade OS Computer Use automation.",
   "keywords": [
     "컴퓨터 유즈", "computer use", "화면", "스크린", "스크린샷", "캡처", "클릭", "마우스", "드래그", "스크롤",
-    "타이핑", "단축키", "윈도우", "창", "포커스", "데스크톱", "원격", "포토샵", "크롬", "브라우저",
-    "앱", "프로그램", "안티그래비티", "열어", "띄워",
-    "desktop", "screen", "screenshot", "capture", "click", "mouse", "drag", "scroll", "type", "hotkey",
-    "window", "focus", "gui", "chrome", "browser", "photoshop", "vscode", "open", "launch"
+    "타이핑", "단축키", "윈도우", "포커스", "데스크톱", "원격", "포토샵", "크롬", "브라우저",
+    "프로그램", "안티그래비티", "열어", "띄워",
+    "desktop", "screen", "screenshot", "capture", "click", "mouse", "drag", "scroll", "hotkey",
+    "window", "focus", "gui", "chrome", "browser", "photoshop", "vscode", "launch"
   ],
   "intentPatterns": [
     "(?:컴퓨터\\s*유즈|computer\\s*use)",

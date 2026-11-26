@@ -202,6 +202,7 @@ export async function generateCharacterDraftAsync(
           modelManager.generate(`Character Concept:\n${cleanConcept}`, {
             system: systemPrompt,
             modelOverride: options.modelId,
+            sessionId: 'character-forge',
             signal,
           }),
         25000,

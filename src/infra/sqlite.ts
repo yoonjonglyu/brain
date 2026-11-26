@@ -45,6 +45,10 @@ export function createSqliteDatabase(
     if (options.foreignKeys) {
       db.pragma('foreign_keys = ON');
     }
+  } else {
+    try {
+      db.pragma(`busy_timeout = ${options.busyTimeout || 5000}`);
+    } catch {}
   }
 
   return db;
@@ -66,6 +70,18 @@ export function checkpointAllSqliteDatabases(): number {
     } catch {}
   }
   return checkpointed;
+}
+
+/**
+ * Closes all tracked writable SQLite databases cleanly (with WAL TRUNCATE checkpoint).
+ */
+export function closeAllSqliteDatabases(): number {
+  let closed = 0;
+  for (const db of Array.from(openWritableDatabases)) {
+    safeCloseDatabase(db, 'SQLiteLifecycle');
+    closed++;
+  }
+  return closed;
 }
 
 /**

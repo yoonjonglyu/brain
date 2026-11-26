@@ -5,7 +5,7 @@
   "intentPatterns": [
     "https?://",
     "\\bwww\\.",
-    "\\.[a-z]{2,6}(?:/|\\s|$)"
+    "\\.(?:com|org|net|io|dev|ai|app|gov|edu|co|kr|jp|uk|de|fr|me|gg|xyz|news)(?:/|\\s|$)"
   ],
   "functions": [
     {

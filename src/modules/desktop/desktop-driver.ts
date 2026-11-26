@@ -756,6 +756,9 @@ class WindowsBridgeExecutor implements DesktopExecutor {
         if (!readyResolved) {
           readyResolved = true;
           this.isStarting = false;
+          try {
+            child.kill();
+          } catch {}
           this.cleanupProcess();
           rejectReady(new Error('Windows desktop bridge startup timed out (15s)'));
         }
@@ -1293,7 +1296,15 @@ export class DesktopDriver {
         remediation: sessCheck.health.remediation,
       };
     }
-    const checkPre = computerUseGuard.checkWindowAllowed({ processName: target, title: target });
+    let guardTarget: { processName?: string; title?: string } = { processName: target, title: target };
+    if (/^\d+$/.test(String(target || '').trim())) {
+      const wins = await this.exec.listWindows();
+      const matchedWin = wins.find((w) => String(w.handle) === String(target).trim());
+      if (matchedWin) {
+        guardTarget = matchedWin;
+      }
+    }
+    const checkPre = computerUseGuard.checkWindowAllowed(guardTarget);
     if (!checkPre.allowed) {
       return { success: false, blocked: true, code: checkPre.code, error: checkPre.reason };
     }
@@ -1365,9 +1376,33 @@ export class DesktopDriver {
     }
 
     let targetHwnd = options.hwnd;
-    if (!targetHwnd && options.windowQuery) {
+    let targetWin: WindowInfo | null = null;
+    if (targetHwnd) {
+      const allWins = await this.exec.listWindows();
+      targetWin = allWins.find((w) => String(w.handle) === String(targetHwnd)) || null;
+    } else if (options.windowQuery) {
       const wins = await this.exec.listWindows(options.windowQuery);
-      if (wins.length > 0) targetHwnd = wins[0].handle;
+      if (wins.length > 0) {
+        targetHwnd = wins[0].handle;
+        targetWin = wins[0];
+      }
+    }
+    if (targetWin) {
+      const targetCheck = computerUseGuard.checkWindowAllowed(targetWin);
+      if (!targetCheck.allowed) {
+        return {
+          success: false,
+          format,
+          mimeType: format === 'png' ? 'image/png' : 'image/jpeg',
+          width: 0,
+          height: 0,
+          originalWidth: 0,
+          originalHeight: 0,
+          screen: await this.getScreenInfo(),
+          activeWindow: targetWin,
+          error: targetCheck.reason,
+        };
+      }
     }
 
     const raw = await this.exec.capture({

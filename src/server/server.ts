@@ -22,6 +22,7 @@ import { handleMemoryRoutes } from './routes/memory-routes.js';
 import { handleDesktopRoutes } from './routes/desktop-routes.js';
 import { handlePublicWebhookTrigger, handleWebhookAdminRoutes } from './routes/webhook-routes.js';
 import { desktopDriver } from '../modules/desktop/index.js';
+import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from '../infra/sqlite.js';
 
 export class BrainServer {
   public port: number;
@@ -30,6 +31,7 @@ export class BrainServer {
   public server: http.Server | null;
   public serverToken: string;
   public authRequired: boolean;
+  private _walCheckpointTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(port?: number, host?: string) {
     this.port = typeof port === 'number'
@@ -64,6 +66,18 @@ export class BrainServer {
 
     this.server = http.createServer((req, res) => this.handleRequest(req, res));
     agentBackend.attachWebSocket(this.server);
+
+    if (this._walCheckpointTimer) {
+      clearInterval(this._walCheckpointTimer);
+    }
+    this._walCheckpointTimer = setInterval(() => {
+      try {
+        checkpointAllSqliteDatabases();
+      } catch {}
+    }, 5 * 60 * 1000);
+    if (typeof this._walCheckpointTimer.unref === 'function') {
+      this._walCheckpointTimer.unref();
+    }
 
     await new Promise<void>((resolve, reject) => {
       const srv = this.server!;
@@ -101,6 +115,10 @@ export class BrainServer {
   }
 
   stop(): void {
+    if (this._walCheckpointTimer) {
+      clearInterval(this._walCheckpointTimer);
+      this._walCheckpointTimer = null;
+    }
     assistant.stopWorker();
     agentBackend.stop();
     void desktopDriver.dispose().catch(() => {});
@@ -230,8 +248,19 @@ export class BrainServer {
 
 if (isMainModule(import.meta.filename)) {
   const server = new BrainServer();
+  const shutdownServer = () => {
+    try {
+      server.stop();
+    } finally {
+      closeAllSqliteDatabases();
+      process.exit(0);
+    }
+  };
+  process.once('SIGINT', shutdownServer);
+  process.once('SIGTERM', shutdownServer);
   server.start().catch((err) => {
     console.error('Failed to start server:', err);
+    closeAllSqliteDatabases();
     process.exit(1);
   });
 }

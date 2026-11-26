@@ -564,6 +564,11 @@ export class ProfileOrchestrator {
 
     // 2. Bind new profile
     this.bindProfile(session, newProfileId);
+    if (session.context) {
+      (session.context as any).hydratedSkills = [];
+      (session.context as any).hydratedTools = [];
+      session.context.activeTask = false;
+    }
 
     // 3. Restore or initialize context layer/cache for the new profile (prevent summary/asset leakage across profiles)
     const savedProfileCtx = sessAny.profileContexts[newProfileId];

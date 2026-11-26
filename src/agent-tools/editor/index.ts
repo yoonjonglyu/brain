@@ -310,7 +310,7 @@ export async function writeScratchAsync(filename: string, content: string): Prom
   const fullPath = artifactManager.createScratchFile(filename, content);
   return {
     success: true,
-    file: path.relative(PATHS.root, fullPath),
+    file: fullPath.replace(/\\/g, '/'),
     sizeBytes: Buffer.byteLength(content, 'utf8'),
   };
 }
@@ -350,7 +350,7 @@ export async function runScratchScriptAsync(
     const res = await sandboxManager.execute(command, { timeoutMs });
     return {
       success: res.success,
-      file: path.relative(PATHS.root, fullPath).replace(/\\/g, '/'),
+      file: fullPath.replace(/\\/g, '/'),
       language,
       exitCode: res.exitCode,
       stdout: res.stdout,
