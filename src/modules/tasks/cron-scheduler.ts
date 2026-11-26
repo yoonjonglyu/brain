@@ -4,6 +4,7 @@
 import { isValidCron, getNextCronOccurrence, resolveCronTimezone } from '../../infra/cron-utils.js';
 import { validateLifecycleSafety } from './lifecycle-guard.js';
 import logger from '../../infra/log/index.js';
+import pathGuard from '../../guards/path-guard.js';
 import type { TaskStore } from './task-store.js';
 import type { AssistantTask, ScheduleCronOptions, UpdateCronOptions, EnqueueTaskOptions } from './assistant.js';
 
@@ -75,7 +76,7 @@ export class CronScheduler {
     const resolvedTz = resolveCronTimezone(timezone || metadata?.timezone);
     const nextRun = getNextCronOccurrence(schedule, new Date(), resolvedTz);
     const effectiveName = (name || '').trim() || `[Cron] ${schedule}`;
-    const workspaceRoot = metadata?.workspaceRoot || process.cwd();
+    const workspaceRoot = metadata?.workspaceRoot || pathGuard.getWorkspaceRoot();
 
     // Update existing cronjob if one with the same name already exists (prevent duplicate registration)
     const existing = this.context.store.findActiveCronByName(effectiveName);

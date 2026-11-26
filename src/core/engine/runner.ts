@@ -24,6 +24,7 @@ import skillbookManager from '../../agent-tools/index.js';
 import domainLibrary from '../memory/domain-library.js';
 import profileMemory from '../memory/profile-memory.js';
 import preturnMemoryRouter from '../memory/preturn-router.js';
+import pathGuard from '../../guards/path-guard.js';
 import longTermMemory from '../memory/long-term-memory.js';
 import { stripXmlAndCdata } from '../../protocol/parser.js';
 import { registerChronicleListeners } from '../../modules/chronicle/index.js';
@@ -206,6 +207,14 @@ export class BrainRunner {
     return result;
   }
 
+  private _withSessionWorkspace<T>(session: Session, fn: () => Promise<T>): Promise<T> {
+    const sessRoot = session?.context?.workspaceRoot;
+    if (sessRoot && typeof sessRoot === 'string' && fs.existsSync(sessRoot)) {
+      return pathGuard.runWithWorkspaceRoot(sessRoot, fn);
+    }
+    return fn();
+  }
+
   /**
    * Passes user input to the agent engine and returns the result.
    * Return shape: { output: string, stats: Object, interrupted?: boolean }
@@ -216,7 +225,7 @@ export class BrainRunner {
     history: ConversationHistoryItem[] = [],
     onProgress: ProgressCallback | null = null
   ): Promise<EngineResult> {
-    return this._withSessionLock(session, async () => {
+    return this._withSessionLock(session, () => this._withSessionWorkspace(session, async () => {
       // 0. Pre-check user input guardrails
       const inputCheck: any = outputInterceptor.interceptInput(userInput);
       if (!inputCheck.isValid) {
@@ -288,14 +297,14 @@ export class BrainRunner {
           delete session.context._turnCrossChannelLines;
         }
       }
-    });
+    }));
   }
 
   /**
    * Executes via Google Research Harness² Two-Level Recursion (PPC + Experience Reflection) pipeline.
    */
   async runRecursive(session: Session, userInput: string, history: ConversationHistoryItem[] = []): Promise<EngineResult> {
-    return this._withSessionLock(session, async () => {
+    return this._withSessionLock(session, () => this._withSessionWorkspace(session, async () => {
       if (!session.profile || !session.profile.profileId) {
         orchestrator.bindProfile(session, config.get('default.profile', 'developer'));
       }
@@ -311,7 +320,7 @@ export class BrainRunner {
           sess.context.guidance = prevGuidance;
         }
       });
-    });
+    }));
   }
 
   /**
@@ -324,7 +333,7 @@ export class BrainRunner {
     feedback: string = '',
     scope?: 'once' | 'session' | 'always'
   ): Promise<EngineResult> {
-    return this._withSessionLock(session, async () => {
+    return this._withSessionLock(session, () => this._withSessionWorkspace(session, async () => {
       try {
         const originalInput =
           session.interrupted?.state?.originalUserInput ||
@@ -388,7 +397,7 @@ export class BrainRunner {
           delete session.context._lastApprovedToolSig;
         }
       }
-    });
+    }));
   }
 
   /**

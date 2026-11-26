@@ -3,6 +3,7 @@
 
 import assistant, { TaskPriority } from '../../modules/tasks/index.js';
 import config from '../../infra/config/index.js';
+import pathGuard from '../../guards/path-guard.js';
 import { isValidCron, getNextCronOccurrence, formatNextRun } from '../../infra/cron-utils.js';
 
 function resolveDefaultGatewayDeliver(): string | null {
@@ -60,7 +61,7 @@ export async function scheduleCronAsync(
     priority,
     catchUpPolicy,
     timezone,
-    metadata: { workspaceRoot: process.cwd() },
+    metadata: { workspaceRoot: pathGuard.getWorkspaceRoot() },
   });
 
   const resolvedTz = task.metadata?.timezone || timezone;

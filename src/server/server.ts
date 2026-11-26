@@ -8,7 +8,8 @@ import url from 'url';
 
 import config from '../infra/config/index.js';
 import { DEFAULT_SERVER_PORT } from '../infra/defaults.js';
-import { isMainModule } from '../infra/paths.js';
+import PATHS, { isMainModule, isTestEnvironment, resolveDefaultGlobalWorkspace } from '../infra/paths.js';
+import pathGuard from '../guards/path-guard.js';
 import logger from '../infra/log/index.js';
 import runner from '../core/engine/runner.js';
 import assistant from '../modules/tasks/index.js';
@@ -50,6 +51,15 @@ export class BrainServer {
 
   async start(): Promise<http.Server> {
     process.env.BRAIN_SERVER_MODE = 'true';
+    if (!isTestEnvironment() && !pathGuard.getExplicitWorkspaceRoot()) {
+      const explicitEnvWs = process.env.BRAIN_WORKSPACE || process.env.WORKSPACE_ROOT;
+      const inPackageRoot = path.resolve(process.cwd()) === path.resolve(PATHS.packageRoot);
+      if (explicitEnvWs || inPackageRoot) {
+        const ws = resolveDefaultGlobalWorkspace();
+        pathGuard.setWorkspaceRoot(ws);
+        logger.info(`[BrainServer] Global Workspace Root: ${ws}`);
+      }
+    }
     await runner.initialize();
     logger.info(`[BrainServer] Runtime initialized.`);
 

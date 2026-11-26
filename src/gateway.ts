@@ -4,7 +4,9 @@
 
 import path from 'path';
 import fs from 'fs';
-import { isMainModule } from './infra/paths.js';
+import { isMainModule, resolveDefaultGlobalWorkspace } from './infra/paths.js';
+import { ensureBrainHomeInitialized } from './infra/bootstrap.js';
+import pathGuard from './guards/path-guard.js';
 import runner from './core/engine/runner.js';
 import HarnessGateway from './gateway/index.js';
 import {
@@ -53,7 +55,22 @@ export function loadGatewaySession(
 
 export async function main(): Promise<void> {
   process.env.BRAIN_GATEWAY_MODE = 'true';
+  ensureBrainHomeInitialized();
   console.log(`🚀 [Gateway Runner] Starting Brain Harness Gateway Daemon (v${PACKAGE_VERSION})...`);
+
+  // Bind global default workspace (~/.brain/workspace or BRAIN_WORKSPACE / paths.workspace) instead of Brain's repo
+  const configuredWs = config.get('paths.workspace');
+  const resolvedGlobalWorkspace =
+    configuredWs && typeof configuredWs === 'string' && fs.existsSync(configuredWs)
+      ? path.resolve(configuredWs)
+      : resolveDefaultGlobalWorkspace();
+  pathGuard.setWorkspaceRoot(resolvedGlobalWorkspace);
+  try {
+    if (path.resolve(process.cwd()) !== resolvedGlobalWorkspace) {
+      process.chdir(resolvedGlobalWorkspace);
+    }
+  } catch {}
+  console.log(`[Gateway Runner] Global Workspace Root: ${resolvedGlobalWorkspace}`);
 
   // 1. Initialize harness runtime and start 24/7 assistant background worker
   await runner.initialize();

@@ -43,6 +43,7 @@ const config = {
   },
   paths: {
     root: PATHS.root,
+    workspace: process.env.BRAIN_WORKSPACE || process.env.WORKSPACE_ROOT || PATHS.workspace,
     logs: process.env.LOG_PATH || PATHS.logs,
     data: process.env.DATA_PATH || PATHS.data,
     sessions: process.env.DATA_PATH ? `${process.env.DATA_PATH}/sessions` : PATHS.sessions,

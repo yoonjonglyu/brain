@@ -70,28 +70,50 @@ export class IntentDictionary {
   }
 
   /**
-   * Loads the in-memory cache from DB and seeds initial data if the table is empty.
+   * Loads the in-memory cache from DB and reconciles seed entries with current INITIAL_SEEDS
+   * while preserving all user-configured and LLM-learned rows (source != 'seed').
    */
   public reload(): void {
     this._cache.clear();
-    const countRow = this.db.prepare('SELECT count(*) as count FROM semantic_dictionary').get() as { count: number };
-    if (countRow.count === 0) {
-      this._seedInitialData();
-    }
+    this._syncInitialData();
     this._loadCache();
   }
 
   /**
-   * Insert default seed data during initial setup and first run
+   * Synchronize seed rows (source = 'seed') with INITIAL_SEEDS so stale seed keywords removed in updates are purged
    */
-  private _seedInitialData(): void {
+  private _syncInitialData(): void {
     const insert = this.db.prepare(`
       INSERT OR IGNORE INTO semantic_dictionary (category, target_key, keyword, confidence, source, created_at)
       VALUES (?, ?, ?, ?, 'seed', ?)
     `);
+    const delSeed = this.db.prepare(`
+      DELETE FROM semantic_dictionary
+      WHERE category = ? AND target_key = ? AND keyword = ? AND source = 'seed'
+    `);
+
+    const expectedSeedTuples = new Set<string>();
+    for (const [category, targetMap] of Object.entries(INITIAL_SEEDS)) {
+      for (const [targetKey, keywords] of Object.entries(targetMap)) {
+        for (const kw of keywords) {
+          expectedSeedTuples.add(`${category}\0${targetKey}\0${kw.toLowerCase().trim()}`);
+        }
+      }
+    }
 
     const now = new Date().toISOString();
-    const insertMany = this.db.transaction(() => {
+    const syncTx = this.db.transaction(() => {
+      const existingSeeds = this.db
+        .prepare("SELECT category, target_key, keyword FROM semantic_dictionary WHERE source = 'seed'")
+        .all() as Array<{ category: string; target_key: string; keyword: string }>;
+
+      for (const row of existingSeeds) {
+        const key = `${row.category}\0${row.target_key}\0${String(row.keyword || '').toLowerCase()}`;
+        if (!expectedSeedTuples.has(key)) {
+          delSeed.run(row.category, row.target_key, row.keyword);
+        }
+      }
+
       for (const [category, targetMap] of Object.entries(INITIAL_SEEDS)) {
         for (const [targetKey, keywords] of Object.entries(targetMap)) {
           for (const kw of keywords) {
@@ -102,10 +124,9 @@ export class IntentDictionary {
     });
 
     try {
-      insertMany();
-      logger.info(`[IntentDictionary] Successfully seeded initial semantic keywords into ${this.dbPath}`);
+      syncTx();
     } catch (err: any) {
-      logger.debug('[IntentDictionary] Seeding notice:', err);
+      logger.debug('[IntentDictionary] Seed sync notice:', err);
     }
   }
 

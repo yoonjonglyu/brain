@@ -12,6 +12,7 @@ export function ensureBrainHomeInitialized(): void {
   const home = PATHS.userHome;
   const dirs = [
     home,
+    path.join(home, 'workspace'),
     path.join(home, 'config'),
     path.join(home, 'profiles'),
     path.join(home, 'skills'),
@@ -97,6 +98,7 @@ DISCORD_CHANNEL_ID=
 # System Settings
 NODE_ENV=production
 LOG_LEVEL=info
+# BRAIN_WORKSPACE=   # Optional global default workspace for Gateway/Server (defaults to ~/.brain/workspace)
 `;
     try {
       fs.writeFileSync(envPath, envTemplate, 'utf8');

@@ -29,6 +29,7 @@ import HarnessGateway from '../../src/gateway/index.js';
 import TelegramBotProvider from '../../src/gateway/providers/telegram.js';
 import runner from '../../src/core/engine/runner.js';
 import PATHS from '../../src/infra/paths.js';
+import pathGuard from '../../src/guards/path-guard.js';
 import contextRouter from '../../src/core/context/context-router.js';
 import promptBook from '../../src/prompts/index.js';
 import responseDispatcher, { extractAndStripVisionImages } from '../../src/core/engine/response-dispatcher.js';
@@ -611,6 +612,63 @@ async function runHardeningTests() {
     });
     assert.strictEqual(visionChain[0], 'vision-model', 'FallbackRouter must skip text-only model for vision requests');
     console.log('    ✅ Audit regression checks (Tier 0 catalog, FactLedger expiry, trigger hygiene, DB strip & vision fallback) verified');
+  }
+
+  // ── 10. Hermes-Aligned Global Workspace Root & Per-Session /cd Isolation ──
+  console.log('  ▶ 10. Testing Hermes-aligned global workspace root & per-session isolation...');
+  {
+    const prevGwMode = process.env.BRAIN_GATEWAY_MODE;
+    const prevBrainWs = process.env.BRAIN_WORKSPACE;
+    const prevExplicitWs = pathGuard.getExplicitWorkspaceRoot();
+    try {
+      pathGuard.setWorkspaceRoot(null);
+      delete process.env.BRAIN_WORKSPACE;
+      process.env.BRAIN_GATEWAY_MODE = 'true';
+
+      const gwDefault = pathGuard.getWorkspaceRoot();
+      assert.strictEqual(
+        path.resolve(gwDefault),
+        path.resolve(PATHS.workspace),
+        `Gateway mode default workspace must be PATHS.workspace (${PATHS.workspace}), got ${gwDefault}`
+      );
+      assert.notStrictEqual(
+        path.resolve(gwDefault),
+        path.resolve(PATHS.packageRoot),
+        'Gateway mode default workspace must NOT be Brain source repo'
+      );
+
+      const customWs = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-ws-override-'));
+      try {
+        process.env.BRAIN_WORKSPACE = customWs;
+        assert.strictEqual(path.resolve(pathGuard.getWorkspaceRoot()), path.resolve(customWs));
+
+        const scopedSession: any = {
+          sessionId: 'telegram-ws-test',
+          profile: { profileId: 'developer', skills: ['file'] },
+          context: { role: 'developer', skills: ['file'], workspaceRoot: customWs },
+        };
+        const scopedPrompt = promptBook.compose('developer', '', ['agent'], 'check workspace', {
+          session: scopedSession,
+        });
+        assert.ok(
+          scopedPrompt.user.includes(customWs.replace(/\\/g, '\\')) || scopedPrompt.user.includes(customWs),
+          'Prompt <runtime_environment> must reflect per-session workspaceRoot'
+        );
+
+        const cdReset = await runner.handleSlashCommand(scopedSession, '/workspace reset');
+        assert.ok(cdReset?.output.includes('[Workspace Root]'));
+        assert.strictEqual(scopedSession.context.workspaceRoot, undefined, '/workspace reset must clear session workspaceRoot');
+      } finally {
+        try { fs.rmSync(customWs, { recursive: true, force: true }); } catch {}
+      }
+    } finally {
+      if (prevGwMode === undefined) delete process.env.BRAIN_GATEWAY_MODE;
+      else process.env.BRAIN_GATEWAY_MODE = prevGwMode;
+      if (prevBrainWs === undefined) delete process.env.BRAIN_WORKSPACE;
+      else process.env.BRAIN_WORKSPACE = prevBrainWs;
+      pathGuard.setWorkspaceRoot(prevExplicitWs);
+    }
+    console.log('    ✅ Global ~/.brain/workspace default, BRAIN_WORKSPACE override & per-session isolation verified');
   }
 
   console.log('\n🎉 [Success] Remote Desktop & Telegram Hardening Suite passed 100% cleanly!\n');

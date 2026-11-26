@@ -6,7 +6,7 @@ import path from 'path';
 import fs from 'fs';
 import { AsyncLocalStorage } from 'async_hooks';
 import logger from '../infra/log/index.js';
-import PATHS from '../infra/paths.js';
+import PATHS, { resolveDefaultGlobalWorkspace } from '../infra/paths.js';
 import { PathSecurityPolicy, createDefaultPathSecurityPolicy } from './policies/path-policy.js';
 
 export * from './policies/path-policy.js';
@@ -51,7 +51,7 @@ export class PathGuard {
   private _workspaceContext = new AsyncLocalStorage<string>();
 
   constructor(policy: PathSecurityPolicy = createDefaultPathSecurityPolicy()) {
-    this.defaultRoot = PATHS.root;
+    this.defaultRoot = PATHS.workspace;
     this.policy = policy;
     this.systemFolders = [...policy.systemFolders];
   }
@@ -83,14 +83,23 @@ export class PathGuard {
       return path.resolve(process.env.WORKSPACE_ROOT);
     }
 
-    // 2. Hermes / Claude Code standard: dynamic binding based on terminal execution directory (process.cwd())
-    // Adopt the user's current working directory where the command was executed as the single source of truth
+    // 2. Global daemons (Gateway / Server launched from Brain's own repo) default to global ~/.brain/workspace,
+    // never Brain's source repository (aligned with Hermes Agent state home vs terminal cwd separation)
     const currentCwd = process.cwd();
+    const isGatewayDaemon = process.env.BRAIN_GATEWAY_MODE === 'true';
+    const isServerFromPackage =
+      process.env.BRAIN_SERVER_MODE === 'true' &&
+      Boolean(currentCwd && path.resolve(currentCwd) === path.resolve(PATHS.packageRoot));
+    if (isGatewayDaemon || isServerFromPackage) {
+      return resolveDefaultGlobalWorkspace();
+    }
+
+    // 3. Hermes / Claude Code CLI terminal standard: dynamic binding based on terminal execution directory (process.cwd())
     if (currentCwd && fs.existsSync(currentCwd)) {
       return path.resolve(currentCwd);
     }
 
-    return this.defaultRoot;
+    return resolveDefaultGlobalWorkspace();
   }
 
   getExplicitWorkspaceRoot(): string | null {

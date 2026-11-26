@@ -4,6 +4,7 @@
 import type { ToolMiddleware, ToolCallContext, MiddlewareAction } from '../../kernel/contracts/middleware.js';
 import checkpointManager from '../checkpoints/checkpoint-manager.js';
 import logger from '../../infra/log/index.js';
+import pathGuard from '../../guards/path-guard.js';
 import { MUTATING_TOOL_OPERATIONS as MUTATING_OPERATIONS } from '../seeds/index.js';
 
 const lastCheckpointTurns = new WeakMap<object, number>();
@@ -27,7 +28,7 @@ export const checkpointMiddleware: ToolMiddleware = {
     if (!isMutating) return null;
 
     try {
-      const cwd = (session as any)?.context?.workspaceRoot || process.cwd();
+      const cwd = (session as any)?.context?.workspaceRoot || pathGuard.getWorkspaceRoot();
       const sessionId = (session as any)?.sessionId || 'default-session';
       const history = (session as any)?.history || [];
       const turnIndex = (session as any)?.turnIndex ?? history.length;

@@ -4,6 +4,7 @@
 
 import assistant, { projectOrchestrator } from '../modules/tasks/index.js';
 import { isValidCron, getNextCronOccurrence, formatNextRun } from '../infra/cron-utils.js';
+import pathGuard from '../guards/path-guard.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export { approveHandler, yoloHandler } from './approval.js';
@@ -483,7 +484,7 @@ export const cronHandler: SlashCommandHandler = {
         profileId,
         catchUpPolicy,
         timezone,
-        metadata: { workspaceRoot: session.context?.workspaceRoot || process.cwd() },
+        metadata: { workspaceRoot: session.context?.workspaceRoot || pathGuard.getWorkspaceRoot() },
       });
 
       const nextRun = getNextCronOccurrence(schedule, new Date(), timezone);

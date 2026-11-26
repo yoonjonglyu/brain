@@ -182,6 +182,15 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     defaultValue: 'info',
   },
   {
+    key: 'BRAIN_WORKSPACE',
+    label: 'Global Default Workspace',
+    category: 'server',
+    description: 'Global default workspace directory for Gateway/Server daemons (defaults to ~/.brain/workspace)',
+    secret: false,
+    defaultValue: PATHS.workspace,
+    configPath: 'paths.workspace',
+  },
+  {
     key: 'BRAIN_REQUIRE_AUTH',
     label: 'Require Backend API Auth',
     category: 'server',

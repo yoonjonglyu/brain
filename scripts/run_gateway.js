@@ -23,6 +23,34 @@ function resolveGatewayDataDir() {
   return path.join(USER_HOME, 'data', 'gateway');
 }
 
+function resolveDefaultWorkspace() {
+  let candidate = process.env.BRAIN_WORKSPACE || process.env.WORKSPACE_ROOT || '';
+  if (!candidate) {
+    try {
+      const envPath = path.join(USER_HOME, '.env');
+      if (fs.existsSync(envPath)) {
+        const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+        for (const line of lines) {
+          const m = line.match(/^\s*BRAIN_WORKSPACE\s*=\s*(.+?)\s*$/);
+          if (m && m[1]) {
+            candidate = m[1].replace(/^['"]|['"]$/g, '').trim();
+            break;
+          }
+        }
+      }
+    } catch {}
+  }
+  const resolved = candidate ? path.resolve(candidate) : path.join(USER_HOME, 'workspace');
+  if (resolved === path.join(USER_HOME, 'workspace') || !fs.existsSync(resolved)) {
+    const target = fs.existsSync(resolved) ? resolved : path.join(USER_HOME, 'workspace');
+    try {
+      if (!fs.existsSync(target)) fs.mkdirSync(target, { recursive: true });
+    } catch {}
+    return target;
+  }
+  return resolved;
+}
+
 function resolveGatewayEntry() {
   const distGateway = path.join(PROJECT_ROOT, 'dist', 'src', 'gateway.js');
   const tsGateway = path.join(PROJECT_ROOT, 'src', 'gateway.ts');
@@ -270,14 +298,16 @@ function ensureInteractiveLauncherScript() {
   }
   const vbsEsc = (s) => String(s).replace(/"/g, '""');
   const runGatewayScript = import.meta.filename;
+  const defaultWorkspace = resolveDefaultWorkspace();
   const vbsContent = [
     'Option Explicit',
     'Dim sh, env, cmd, exitCode',
     'Set sh = CreateObject("WScript.Shell")',
     'Set env = sh.Environment("PROCESS")',
     `env.Item("BRAIN_HOME") = "${vbsEsc(USER_HOME)}"`,
+    `env.Item("BRAIN_WORKSPACE") = "${vbsEsc(defaultWorkspace)}"`,
     'env.Item("NODE_ENV") = "production"',
-    `sh.CurrentDirectory = "${vbsEsc(PROJECT_ROOT)}"`,
+    `sh.CurrentDirectory = "${vbsEsc(defaultWorkspace)}"`,
     `cmd = """${vbsEsc(process.execPath)}"" ""${vbsEsc(runGatewayScript)}"" foreground --log-file"`,
     'exitCode = sh.Run(cmd, 0, True)',
     'WScript.Quit exitCode',
@@ -424,7 +454,7 @@ async function startGateway() {
   const initialLogSize = fs.existsSync(LOG_FILE) ? fs.statSync(LOG_FILE).size : 0;
   const outFd = fs.openSync(LOG_FILE, 'a');
   const spawnOptions = {
-    cwd: PROJECT_ROOT,
+    cwd: resolveDefaultWorkspace(),
     detached: true,
     stdio: ['ignore', outFd, outFd],
     env: { ...process.env, NODE_ENV: process.env.NODE_ENV || 'production' },
@@ -837,11 +867,12 @@ async function installWindowsInteractiveTask() {
   }
 
   const launcherPath = ensureInteractiveLauncherScript();
+  const defaultWorkspace = resolveDefaultWorkspace();
   const esc = (s) => String(s).replace(/'/g, "''");
   const psInstall = `
 $ErrorActionPreference = 'Stop'
 $userId = if ($env:USERDOMAIN) { "$($env:USERDOMAIN)\\$($env:USERNAME)" } else { $env:USERNAME }
-$action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument '//nologo "${esc(launcherPath)}"' -WorkingDirectory '${esc(PROJECT_ROOT)}'
+$action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument '//nologo "${esc(launcherPath)}"' -WorkingDirectory '${esc(defaultWorkspace)}'
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $userId
 $trigger.Delay = 'PT10S'
 $principal = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel Limited
@@ -994,7 +1025,7 @@ After=network.target
 [Service]
 Type=simple
 User=${user}
-WorkingDirectory=${PROJECT_ROOT}
+WorkingDirectory=${resolveDefaultWorkspace()}
 ExecStart=${execStart}
 Restart=always
 RestartSec=5
@@ -1002,6 +1033,7 @@ StandardOutput=append:${LOG_FILE}
 StandardError=append:${ERROR_LOG_FILE}
 Environment=NODE_ENV=production
 Environment=BRAIN_HOME=${USER_HOME}
+Environment=BRAIN_WORKSPACE=${resolveDefaultWorkspace()}
 
 [Install]
 WantedBy=multi-user.target
@@ -1059,11 +1091,11 @@ async function installNSSMService() {
       );
     }
     execSync(
-      `"${nssmPath}" set ${SERVICE_NAME} AppDirectory "${PROJECT_ROOT}"`,
+      `"${nssmPath}" set ${SERVICE_NAME} AppDirectory "${resolveDefaultWorkspace()}"`,
       { stdio: 'inherit' },
     );
     execSync(
-      `"${nssmPath}" set ${SERVICE_NAME} AppEnvironmentExtra "BRAIN_HOME=${USER_HOME}"`,
+      `"${nssmPath}" set ${SERVICE_NAME} AppEnvironmentExtra "BRAIN_HOME=${USER_HOME}" "BRAIN_WORKSPACE=${resolveDefaultWorkspace()}"`,
       { stdio: 'inherit' },
     );
     execSync(

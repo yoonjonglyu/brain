@@ -437,7 +437,11 @@ export class PromptBook {
       const channel = gwCtx?.platform || (prefixMatch ? prefixMatch[1] : (sessId.startsWith('assistant-') ? 'background_worker' : 'cli'));
       const targetId = gwCtx?.targetId || (prefixMatch ? prefixMatch[2] : '');
       const defaultDeliver = gwCtx?.platform && targetId ? `${gwCtx.platform}:${targetId}` : (prefixMatch ? `${prefixMatch[1]}:${prefixMatch[2]}` : 'local');
-      const wsRoot = pathGuard.getWorkspaceRoot();
+      const rawSessWs = options.session?.context?.workspaceRoot;
+      const wsRoot =
+        rawSessWs && typeof rawSessWs === 'string' && fs.existsSync(rawSessWs)
+          ? rawSessWs
+          : pathGuard.getWorkspaceRoot();
       const channelCaps = channel === 'telegram'
         ? ' auto_photo_delivery="true" snapshot_cmd="/desktop snap"'
         : '';

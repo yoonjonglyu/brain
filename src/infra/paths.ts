@@ -76,6 +76,7 @@ export const PATHS = {
   packageRoot: PACKAGE_ROOT,
   userHome: USER_HOME,
   get brain(): string { return getRuntimeBrainRoot(); },
+  get workspace(): string { return path.join(getRuntimeBrainRoot(), 'workspace'); },
   get scratch(): string { return path.join(getRuntimeBrainRoot(), 'scratch'); },
   get screenshots(): string { return path.join(getDataRoot(), 'screenshots'); },
   get plans(): string { return path.join(getRuntimeBrainRoot(), 'plans'); },
@@ -145,6 +146,23 @@ export const PATHS = {
   },
   guards: path.join(PACKAGE_ROOT, 'config', 'guards'),
 };
+
+export function resolveDefaultGlobalWorkspace(): string {
+  const envWorkspace = process.env.BRAIN_WORKSPACE || process.env.WORKSPACE_ROOT;
+  if (envWorkspace && envWorkspace.trim()) {
+    const resolved = path.resolve(envWorkspace.trim());
+    if (fs.existsSync(resolved)) {
+      return resolved;
+    }
+  }
+  const fallback = PATHS.workspace;
+  try {
+    if (!fs.existsSync(fallback)) {
+      fs.mkdirSync(fallback, { recursive: true });
+    }
+  } catch {}
+  return fallback;
+}
 
 export function isMainModule(metaFilename: string): boolean {
   if (!process.argv[1]) return false;

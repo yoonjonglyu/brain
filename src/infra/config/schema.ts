@@ -36,6 +36,7 @@ export const AppConfigSchema = z.object({
 
   paths: z.object({
     root: z.string(),
+    workspace: z.string().optional(),
     data: z.string(),
     logs: z.string(),
     sessions: z.string(),
