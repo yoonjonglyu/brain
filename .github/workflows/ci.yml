@@ -83,3 +83,6 @@ jobs:
 
       - name: Run production dist CLI smoke test
         run: pnpm run test:smoke
+
+      - name: Run Golden Eval Baseline (Deterministic)
+        run: pnpm run eval

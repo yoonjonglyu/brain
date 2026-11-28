@@ -1,0 +1,198 @@
+// tests/server/web-ui-parity.test.ts
+// Automated Web Dashboard Asset Syntax, DOM ID Parity, EN/KO i18n Parity, and Server Bootstrap API Smoke Suite
+
+import assert from 'assert';
+import fs from 'fs';
+import http from 'http';
+import path from 'path';
+import vm from 'vm';
+import { spawnSync } from 'child_process';
+import BrainServer from '../../src/server/server.js';
+
+process.env.NODE_ENV = process.env.NODE_ENV || 'test';
+
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
+const WEB_DIR = path.join(PROJECT_ROOT, 'src', 'server', 'web');
+const WEB_JS_FILES = ['i18n.js', 'companion-ui.js', 'app.js', 'modals.js', 'remote-desktop.js'];
+
+function fetchUrl(
+  port: number,
+  reqPath: string
+): Promise<{ statusCode: number; headers: http.IncomingHttpHeaders; body: string; json: any }> {
+  return new Promise((resolve, reject) => {
+    http
+      .get(`http://127.0.0.1:${port}${reqPath}`, (res) => {
+        let body = '';
+        res.on('data', (c) => {
+          body += c;
+        });
+        res.on('end', () => {
+          let json = null;
+          try {
+            json = JSON.parse(body);
+          } catch {}
+          resolve({
+            statusCode: res.statusCode || 0,
+            headers: res.headers,
+            body,
+            json,
+          });
+        });
+      })
+      .on('error', reject);
+  });
+}
+
+async function runWebUiParityTests() {
+  console.log('🧪 [Web UI Parity Suite] Auditing Web Dashboard syntax, DOM IDs, i18n & live server bootstrap...\n');
+
+  const html = fs.readFileSync(path.join(WEB_DIR, 'index.html'), 'utf8');
+  const allJsContent = WEB_JS_FILES.map((f) => fs.readFileSync(path.join(WEB_DIR, f), 'utf8'));
+
+  // ── 1. JS Syntax Check (node --check) ─────────────────────────────────────
+  console.log('  ▶ 1. Checking syntax of all Web UI JS assets...');
+  for (const file of WEB_JS_FILES) {
+    const full = path.join(WEB_DIR, file);
+    const res = spawnSync(process.execPath, ['--check', full], { encoding: 'utf8' });
+    assert.strictEqual(
+      res.status,
+      0,
+      `Web UI syntax error in ${file}: ${res.stderr || res.stdout}`
+    );
+  }
+  console.log(`    ✅ All ${WEB_JS_FILES.length} Web UI JS files passed node --check`);
+
+  // ── 2. HTML Script/Stylesheet Asset Reference Integrity ───────────────────
+  console.log('  ▶ 2. Verifying local <script> and <link> references in index.html...');
+  const scriptRefs = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/g)].map((m) => m[1]);
+  const linkRefs = [...html.matchAll(/<link[^>]+href=["']([^"']+)["']/g)].map((m) => m[1]);
+  for (const ref of [...scriptRefs, ...linkRefs]) {
+    if (/^https?:\/\//i.test(ref)) continue;
+    const cleanRel = ref.replace(/^\.\//, '');
+    assert.ok(
+      fs.existsSync(path.join(WEB_DIR, cleanRel)),
+      `index.html references missing local asset: ${ref}`
+    );
+  }
+  console.log('    ✅ All local index.html asset references resolve cleanly');
+
+  // ── 3. DOM ID Parity ──────────────────────────────────────────────────────
+  console.log('  ▶ 3. Checking DOM getElementById() targets against index.html and dynamic templates...');
+  const htmlIds = new Set([...html.matchAll(/\bid=["']([^"']+)["']/g)].map((m) => m[1]));
+  const combinedJs = allJsContent.join('\n');
+  const missingIds: string[] = [];
+
+  for (let i = 0; i < WEB_JS_FILES.length; i++) {
+    const file = WEB_JS_FILES[i];
+    const txt = allJsContent[i];
+    for (const m of txt.matchAll(/getElementById\(\s*['"]([A-Za-z0-9_-]+)['"]\s*\)/g)) {
+      const id = m[1];
+      const createdInJs = new RegExp(`id=["']${id}["']|\\.id\\s*=\\s*['"]${id}['"]`).test(combinedJs);
+      if (!htmlIds.has(id) && !createdInJs) {
+        missingIds.push(`${file}: #${id}`);
+      }
+    }
+  }
+  assert.deepStrictEqual(missingIds, [], `Missing DOM element IDs referenced by Web UI: ${missingIds.join(', ')}`);
+  console.log(`    ✅ DOM ID parity verified (${htmlIds.size} static IDs, 0 broken references)`);
+
+  // ── 4. EN/KO i18n Dictionary & Usage Parity ────────────────────────────────
+  console.log('  ▶ 4. Checking EN/KO i18n dictionary & usage parity...');
+  const i18nSrc = fs.readFileSync(path.join(WEB_DIR, 'i18n.js'), 'utf8') + '\n;globalThis.__I18N = I18N;';
+  const sandbox: any = {
+    localStorage: { getItem: () => 'en', setItem: () => {} },
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(i18nSrc, sandbox);
+
+  const enDict = sandbox.__I18N?.en || {};
+  const koDict = sandbox.__I18N?.ko || {};
+  const enKeys = new Set(Object.keys(enDict));
+  const koKeys = new Set(Object.keys(koDict));
+
+  const enOnly = [...enKeys].filter((k) => !koKeys.has(k));
+  const koOnly = [...koKeys].filter((k) => !enKeys.has(k));
+  assert.deepStrictEqual(enOnly, [], `i18n keys missing in ko: ${enOnly.join(', ')}`);
+  assert.deepStrictEqual(koOnly, [], `i18n keys missing in en: ${koOnly.join(', ')}`);
+
+  const usedKeys = new Set([...html.matchAll(/data-i18n(?:-[a-z]+)?=["']([^"']+)["']/g)].map((m) => m[1]));
+  for (const txt of allJsContent) {
+    for (const m of txt.matchAll(/\bt\(\s*['"]([a-zA-Z0-9_.-]+)['"]/g)) {
+      usedKeys.add(m[1]);
+    }
+  }
+  const missingInEn = [...usedKeys].filter((k) => !enKeys.has(k));
+  const missingInKo = [...usedKeys].filter((k) => !koKeys.has(k));
+  assert.deepStrictEqual(missingInEn, [], `Used i18n keys missing in EN dictionary: ${missingInEn.join(', ')}`);
+  assert.deepStrictEqual(missingInKo, [], `Used i18n keys missing in KO dictionary: ${missingInKo.join(', ')}`);
+  console.log(`    ✅ i18n parity verified (${enKeys.size} EN/KO keys, ${usedKeys.size} referenced keys, 0 gaps)`);
+
+  // ── 5. Live BrainServer Static Asset & Dashboard Bootstrap API Smoke ──────
+  console.log('  ▶ 5. Booting BrainServer and checking static assets & dashboard bootstrap GET routes...');
+  const server = new BrainServer(0, '127.0.0.1');
+  await server.start();
+  const port = server.port;
+  assert.ok(port > 0, 'Ephemeral port must be assigned');
+
+  try {
+    const htmlRes = await fetchUrl(port, '/');
+    assert.strictEqual(htmlRes.statusCode, 200, 'GET / must return 200');
+    assert.ok(String(htmlRes.headers['content-type'] || '').includes('text/html'), 'GET / must serve text/html');
+
+    const cssRes = await fetchUrl(port, '/style.css');
+    assert.strictEqual(cssRes.statusCode, 200, 'GET /style.css must return 200');
+    assert.ok(String(cssRes.headers['content-type'] || '').includes('text/css'), 'GET /style.css must serve text/css');
+    assert.ok(cssRes.body.length > 100, 'style.css must be non-empty');
+
+    for (const jsFile of WEB_JS_FILES) {
+      const jsRes = await fetchUrl(port, `/${jsFile}`);
+      assert.strictEqual(jsRes.statusCode, 200, `GET /${jsFile} must return 200`);
+      assert.ok(
+        String(jsRes.headers['content-type'] || '').includes('javascript'),
+        `GET /${jsFile} must serve javascript MIME type`
+      );
+      assert.ok(jsRes.body.length > 50, `${jsFile} must be non-empty`);
+    }
+
+    const bootstrapEndpoints = [
+      '/v1/health',
+      '/v1/profiles',
+      '/v1/models',
+      '/v1/skills',
+      '/v1/env',
+      '/v1/assistant/status',
+      '/v1/assistant/tasks',
+      '/v1/assistant/briefings',
+      '/v1/memory',
+      '/v1/approvals/grants',
+      '/v1/harness2/domains',
+      '/v1/system/update',
+      '/v1/worktrees',
+    ];
+
+    let skillsPayload: any = null;
+    for (const endpoint of bootstrapEndpoints) {
+      const res = await fetchUrl(port, endpoint);
+      assert.strictEqual(res.statusCode, 200, `GET ${endpoint} returned HTTP ${res.statusCode}`);
+      assert.ok(res.json !== null && typeof res.json === 'object', `GET ${endpoint} must return valid JSON`);
+      if (endpoint === '/v1/skills') skillsPayload = res.json;
+    }
+
+    const skillNames = (skillsPayload?.skills || []).map((s: any) => s.name);
+    assert.ok(skillNames.length >= 11, `Expected >= 11 built-in tools from /v1/skills, got ${skillNames.length}`);
+    for (const forbidden of ['register', 'unregister', 'listSkills']) {
+      assert.ok(!skillNames.includes(forbidden), `/v1/skills must not expose facade helper '${forbidden}'`);
+    }
+
+    console.log(`    ✅ Live BrainServer served 7 Web UI assets & 13/13 dashboard bootstrap APIs cleanly`);
+  } finally {
+    server.stop();
+  }
+
+  console.log('\n🎉 [Success] Web UI Parity & Server Bootstrap Smoke Suite passed 100% cleanly!\n');
+}
+
+runWebUiParityTests().catch((err) => {
+  console.error('❌ [Failure] Web UI Parity Suite failed:', err);
+  process.exit(1);
+});
