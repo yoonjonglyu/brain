@@ -257,9 +257,12 @@ export class PromptBook {
       .filter(Boolean);
 
     // 2. Build skill definitions and inactive skill index
+    const showPullCatalog = plan.tier > 0 || plan.includePullCatalog === true;
     const skillLibraryXml = this._formatSkillsToXml(availableSkills, compactMode);
     const inactiveIndexXml = Array.isArray(plan.inactiveSkills) && plan.inactiveSkills.length > 0
-      ? `  <available_skill_index pull_tools="skill.hydrateToolsAsync(names), skill.getSkillAsync(name)" desc="Dormant background tools loaded on-demand when needed. Active executable tools are in <skill_library>.">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
+      ? showPullCatalog
+        ? `  <available_skill_index pull_tools="skill.hydrateToolsAsync(names), skill.getSkillAsync(name)" desc="Dormant background tools loaded on-demand when needed. Active executable tools are in <skill_library>.">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
+        : `  <available_skill_index pull_tools="skill.hydrateToolsAsync(names)">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
       : '';
 
     // 3. Slice history (respecting BudgetManager pre-allocation when skipHistorySlice is true)
@@ -347,7 +350,6 @@ export class PromptBook {
       }
     }
 
-    const showPullCatalog = plan.tier > 0 || plan.includePullCatalog === true;
     const canExposePullCatalog = !isPersona && (!isChar || (Array.isArray(role.skills) && role.skills.length > 0));
     const skillCatalogXml = (canExposePullCatalog && (options.iteration || 0) === 0)
       ? skillLoader.buildCatalogXml(plan.activeSkill?.name, compactMode ? 28 : 42, profile?.standardSkills, !showPullCatalog)
@@ -418,7 +420,7 @@ export class PromptBook {
                 ]
               : []),
           ].join(', ')
-        : 'skill.getSkillAsync(name), skill.hydrateToolsAsync(names), memory.recallAsync(query, scope), memory.listAsync()';
+        : 'memory.recallAsync(query, scope), memory.listAsync()';
       availableKnowledgeXml = `  <available_knowledge domains="${escapeXml(domainNames.join(', '))}" memory_sections="${escapeXml(ltmSections.join(', '))}" pull_tools="${pullToolsAttr}" />`;
     }
 

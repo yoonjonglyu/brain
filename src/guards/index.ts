@@ -29,7 +29,7 @@ export class GuardrailManager {
     if (!fs.existsSync(filePath)) {
       return '';
     }
-    const raw = fs.readFileSync(filePath, 'utf8').trim();
+    const raw = fs.readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n').trim();
     // Frontmatter (--- metadata ---) is for system definitions, so extract only the Markdown body for prompts
     const match = raw.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n([\s\S]*)$/);
     return match ? match[1].trim() : raw;

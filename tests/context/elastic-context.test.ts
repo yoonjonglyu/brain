@@ -11,6 +11,7 @@ import budget from '../../src/core/context/budget.js';
 import agentTools from '../../src/agent-tools/index.js';
 import artifactManager from '../../src/core/memory/artifact-manager.js';
 import { ProfileMemoryManager } from '../../src/core/memory/profile-memory.js';
+import guardManager from '../../src/guards/index.js';
 
 async function runTests() {
   console.log('🧪 [Test Suite] Starting Elastic Context Engine Verification...\n');
@@ -149,6 +150,7 @@ async function runTests() {
     console.log(`     • Focused Token Size: ${tFocused} tokens (Target < 2,000)`);
     console.log(`     • Agentic Token Size: ${tAgentic} tokens (Target < 2,500)`);
 
+    assert.ok(!guardManager.getGuard('agent').includes('\r'), 'Guardrail text must normalize CRLF to LF for cross-platform token stability');
     assert.ok(tMicro < 1200, 'Micro context must be under 1,200 tokens');
     assert.ok(tFocused < 3500, 'Focused context must be under 3,500 tokens (within Soft-Budget)');
     assert.ok(tAgentic < 4800, 'Agentic context must be under 4,800 tokens (within Soft-Budget)');
