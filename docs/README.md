@@ -35,6 +35,14 @@ The architecture and technical specifications across all subsystems are cataloge
 
 ---
 
+## 📦 Archived Planning Documents
+
+Historical implementation roadmaps kept for design traceability:
+- [`archive/ASSISTANT_ARCHITECTURE.md`](./archive/ASSISTANT_ARCHITECTURE.md) — Early 24/7 Autonomous Secretary & Cron Architecture blueprint
+- [`archive/CLI_MODERNIZATION_PLAN.md`](./archive/CLI_MODERNIZATION_PLAN.md) — Phase 1–4 CLI & `/setup` modernization plan
+
+---
+
 ## 🏗️ Major Version Roadmap & Milestones
 
 1. **Phase 1: Harness Core Pipeline (Completed ✅)**
@@ -69,5 +77,5 @@ The architecture and technical specifications across all subsystems are cataloge
     - Pull-First skill/knowledge catalogs, uncompressed immutable `<system>` guardrails, user-input-preserving L4 compaction, model-aware dynamic budgets, Smart HITL (`manual`/`auto`/`turbo` + `/yolo` + 4-choice scopes + unbypassable Hardline Blocklist SSOT), Web chat client queue, and 5 real-config architectural invariant tests (**48 hermetic test suites**).
 16. **Phase 16: Personal AGI (J.A.R.V.I.S.) Rebranding, Character & Profile Studio & Live Gateway Progress (v2.0.4, Completed ✅)**
     - Unified Personal AGI (J.A.R.V.I.S.) branding across CLI/Web/docs, user profile CRUD (`~/.brain/profiles`), **Character & Profile Studio** (AI 1-line Character Forge `/profile forge` + SillyTavern/RisuAI Character Card v2 import/export + Web Cockpit persona editor & instant greeting launch), and Telegram live progress `result.message_id` update fix.
-17. **Phase 17: Remote Desktop Hardening, Windowless Interactive Gateway & Full Security/Runtime Audit (v2.0.5, Completed ✅)**
-    - `DesktopSessionProbe` Session 0 detection, `AppCatalog` verified Windows app discovery/launch (`findAppsAsync`/`openAppAsync`), `/desktop snap` + Telegram `sendPhoto` delivery, 3-button HITL scopes (`Once`/`Session`/`Reject`) + RBAC parity across Telegram/Slack/Discord, windowless `wscript.exe` Interactive Logon Task (`brain gateway startup`, `Priority=4`), `SSRF Guard` (`src/guards/ssrf-guard.ts`), centralized `src/infra/defaults.ts`, P0/P1 security/concurrency/runtime fixes, Web UI auth/XSS hardening, and **54 hermetic test suites**.
+17. **Phase 17: Remote Desktop Hardening, Windowless Interactive Gateway, Global Workspace & Quality Baseline (v2.0.5, Completed ✅)**
+    - `DesktopSessionProbe` Session 0 detection, `AppCatalog` verified Windows app discovery/launch (`findAppsAsync`/`openAppAsync`), `/desktop snap` + Telegram `sendPhoto` delivery, 3-button HITL scopes (`Once`/`Session`/`Reject`) + RBAC parity across Telegram/Slack/Discord, windowless `wscript.exe` Interactive Logon Task (`brain gateway startup`, `Priority=4`), `SSRF Guard` (`src/guards/ssrf-guard.ts`), centralized `src/infra/defaults.ts`, Hermes-aligned `~/.brain/workspace` global daemon default workspace with per-session `/cd` isolation, 24-scenario Golden Eval (`pnpm run eval`), production `dist/` CLI smoke verification (`pnpm run test:smoke`), Web Dashboard parity checks, and **55 hermetic test suites**.

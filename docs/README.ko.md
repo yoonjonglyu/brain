@@ -35,6 +35,14 @@
 
 ---
 
+## 📦 아카이브된 과거 설계 문서
+
+설계 히스토리 참고용으로 보존되는 초기 구현 플랜입니다:
+- [`archive/ASSISTANT_ARCHITECTURE.md`](./archive/ASSISTANT_ARCHITECTURE.md) — 초기 24/7 자율 비서 및 크론잡 아키텍처 설계안
+- [`archive/CLI_MODERNIZATION_PLAN.md`](./archive/CLI_MODERNIZATION_PLAN.md) — Phase 1~4 CLI 명령어 및 `/setup` 마법사 최신화 플랜
+
+---
+
 ## 🏗️ 메이저 버전 마일스톤 (Major Version Roadmap)
 
 1. **Phase 1: 하네스 핵심 파이프라인 정립 (Completed ✅)**
@@ -69,6 +77,6 @@
     - Pull-First 스킬/지식 카탈로그, 무압축 불변 `<system>` 가드레일, 사용자 입력 보존 L4 컴팩션, 모델 기반 유동 예산/컴팩션, 스마트 HITL(`manual`/`auto`/`turbo` + `/yolo` + 4선택지 승인 범위 + Hardline Blocklist SSOT), 웹 채팅 전송 큐, 5대 불변 원칙 자동 검증 (**48개 헤르메틱 테스트 스위트**).
 16. **Phase 16: 퍼스널 AGI (J.A.R.V.I.S.) 브랜딩 · 캐릭터 & 프로파일 스튜디오 · 텔레그램 실시간 진행률 수정 (v2.0.4, Completed ✅)**
     - CLI·웹 콕핏·문서 전반의 Personal AGI (J.A.R.V.I.S.) 브랜딩 통일, 사용자 커스텀 프로파일 CRUD(`~/.brain/profiles`), **Character & Profile Studio**(AI 한 줄 캐릭터 생성 `/profile forge` + SillyTavern/RisuAI Character Card v2 가져오기/내보내기 + 웹 콕핏 풀 페르소나 에디터 및 즉시 첫 인사 시작), 텔레그램 실시간 진행률 `result.message_id` 수정.
-17. **Phase 17: 원격 데스크톱 고도화 · 창 없는 대화형 게이트웨이 · 전수 보안/런타임 감사 (v2.0.5, Completed ✅)**
-    - `DesktopSessionProbe` Session 0 감지, `AppCatalog` 기반 검증된 Windows 앱 탐색·실행(`findAppsAsync`/`openAppAsync`), `/desktop snap` 및 텔레그램 `sendPhoto` 이미지 전송, Telegram·Slack·Discord 3버튼 HITL 범위(`Once`/`Session`/`Reject`) 및 RBAC·미디어/중복제거/진행률 패리티, 창 없는 `wscript.exe` Interactive Logon Task(`brain gateway startup`, `Priority=4`), `SSRF Guard`(`src/guards/ssrf-guard.ts`), `src/infra/defaults.ts` SSOT 통합, P0/P1 보안·동시성·런타임 수정, 웹 UI 인증/XSS 보강 및 **54개 헤르메틱 테스트 스위트** 달성.
+17. **Phase 17: 원격 데스크톱 고도화 · 창 없는 대화형 게이트웨이 · 글로벌 워크스페이스 · 품질 기준선 확립 (v2.0.5, Completed ✅)**
+    - `DesktopSessionProbe` Session 0 감지, `AppCatalog` 기반 검증된 Windows 앱 탐색·실행(`findAppsAsync`/`openAppAsync`), `/desktop snap` 및 텔레그램 `sendPhoto` 이미지 전송, Telegram·Slack·Discord 3버튼 HITL 범위(`Once`/`Session`/`Reject`) 및 RBAC·미디어/중복제거/진행률 패리티, 창 없는 `wscript.exe` Interactive Logon Task(`brain gateway startup`, `Priority=4`), `SSRF Guard`(`src/guards/ssrf-guard.ts`), `src/infra/defaults.ts` SSOT 통합, Hermes 스타일 글로벌 `~/.brain/workspace` 기본 루트 및 세션별 `/cd` 격리, 24시나리오 Golden Eval(`pnpm run eval`), 프로덕션 `dist/` CLI 스모크 테스트(`pnpm run test:smoke`), Web UI 정합성 검증 및 **55개 헤르메틱 테스트 스위트** 달성.
 

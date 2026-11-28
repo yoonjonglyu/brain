@@ -1,6 +1,6 @@
-# Brain System Architecture Specification (v2.0.0)
+# Brain System Architecture Specification (v2.0.5)
 
-> **Document Version**: 2.0.0  
+> **Document Version**: 2.0.5  
 > **Protocol Specification**: Brain Agent XML Protocol v2.3.0  
 > **Target Layers**: All Subsystems (`src/core/`, `src/guards/`, `src/infra/`, `src/kernel/`, `src/models/`, `src/server/`)  
 > **Cross-Reference**: [`README.md`](../README.md), [`docs/README.md`](./README.md), [`docs/AGENT_BACKEND.md`](./AGENT_BACKEND.md)
