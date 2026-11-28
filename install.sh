@@ -89,7 +89,7 @@ echo -e "  • ${COLOR_YELLOW}brain${COLOR_RESET}                     - Start in
 echo -e "  • ${COLOR_YELLOW}brain \"<prompt>\"${COLOR_RESET}           - One-shot autonomous execution"
 echo -e "  • ${COLOR_YELLOW}brain setup${COLOR_RESET}               - Interactive setup wizard (API keys & models)"
 echo -e "  • ${COLOR_YELLOW}brain doctor${COLOR_RESET}              - System environment & API diagnostics"
-echo -e "  • ${COLOR_YELLOW}brain serve 3000${COLOR_RESET}          - Start Web UI dashboard on port 3000"
+echo -e "  • ${COLOR_YELLOW}brain serve 3199${COLOR_RESET}          - Start Web UI dashboard on port 3199"
 echo -e "  • ${COLOR_YELLOW}brain gateway start${COLOR_RESET}       - Run 24/7 autonomous Telegram gateway"
 echo -e "${COLOR_GREEN}================================================================${COLOR_RESET}\n"
 

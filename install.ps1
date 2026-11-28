@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Brain Agent — Unified Windows PowerShell Installer
 # Usage:
 #   irm https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.ps1 | iex
@@ -78,7 +78,7 @@ Write-Host "  • brain                     - Start interactive terminal REPL" -
 Write-Host "  • brain `"<prompt>`"           - One-shot autonomous execution" -ForegroundColor Yellow
 Write-Host "  • brain setup               - Interactive setup wizard" -ForegroundColor Yellow
 Write-Host "  • brain doctor              - System environment & API diagnostics" -ForegroundColor Yellow
-Write-Host "  • brain serve 3000          - Start Web UI dashboard on port 3000" -ForegroundColor Yellow
+Write-Host "  • brain serve 3199          - Start Web UI dashboard on port 3199" -ForegroundColor Yellow
 Write-Host "  • brain gateway start       - Run 24/7 autonomous Telegram gateway" -ForegroundColor Yellow
 Write-Host "================================================================`n" -ForegroundColor Green
 

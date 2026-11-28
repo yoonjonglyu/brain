@@ -183,7 +183,8 @@ function sendIpcRequest(action, payload = {}, timeoutMs = 1500) {
 }
 
 function runPowershellEncoded(script, opts = {}) {
-  const b64 = Buffer.from(script, 'utf16le').toString('base64');
+  const wrapped = `$ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ${script}`;
+  const b64 = Buffer.from(wrapped, 'utf16le').toString('base64');
   return execSync(`powershell.exe -NoProfile -NonInteractive -EncodedCommand ${b64}`, {
     encoding: 'utf8',
     windowsHide: true,

@@ -7,16 +7,17 @@ services:
     container_name: brain-web
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "3199:3199"
     volumes:
       - brain-data:/home/brain/.brain
       - ./:/workspace
     environment:
       - NODE_ENV=production
       - BRAIN_HOME=/home/brain/.brain
+      - BRAIN_WORKSPACE=/workspace
       - BRAIN_HOST=0.0.0.0
       - BRAIN_DISABLE_WORKER=true
-      - PORT=3000
+      - PORT=3199
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
@@ -24,12 +25,12 @@ services:
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/v1/health"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3199/v1/health"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 15s
-    command: ["serve", "3000"]
+    command: ["serve", "3199"]
 
   brain-gateway:
     image: ryuis-brain:latest
@@ -44,6 +45,7 @@ services:
     environment:
       - NODE_ENV=production
       - BRAIN_HOME=/home/brain/.brain
+      - BRAIN_WORKSPACE=/workspace
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}

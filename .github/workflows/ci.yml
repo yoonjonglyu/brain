@@ -77,3 +77,9 @@ jobs:
 
       - name: Run Comprehensive Test Suite (All Hermetic Suites)
         run: pnpm run test:all
+
+      - name: Build production bundle
+        run: pnpm run build
+
+      - name: Run production dist CLI smoke test
+        run: pnpm run test:smoke

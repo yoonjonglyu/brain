@@ -39,6 +39,7 @@
     "dist",
     "!dist/**/*.js.map",
     "!dist/**/*.d.ts.map",
+    "!dist/src/server/web/*.d.ts",
     "bin",
     "config",
     "skills",
@@ -77,6 +78,7 @@
     "lint": "tsc --noEmit",
     "test:ts": "tsx tests/core/ts-execution.test.ts",
     "test:sandbox": "tsx tests/core/sandbox.test.ts",
+    "test:smoke": "node scripts/verify_dist_smoke.js",
     "test:all": "tsx scripts/run_all_tests.ts"
   },
   "devDependencies": {

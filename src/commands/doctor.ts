@@ -5,7 +5,8 @@ import os from 'os';
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
-import PATHS from '../infra/paths.js';
+import PATHS, { resolveDefaultGlobalWorkspace } from '../infra/paths.js';
+import pathGuard from '../guards/path-guard.js';
 import config from '../infra/config/index.js';
 import modelManager from '../models/index.js';
 import orchestrator from '../core/skills/orchestrator.js';
@@ -53,6 +54,8 @@ export const doctorHandler: SlashCommandHandler = {
     lines.push(`  📁 Data Root: ${PATHS.data}`);
     lines.push(`  📁 User Home: ${PATHS.userHome}`);
     lines.push(`  📁 Package Root: ${PATHS.packageRoot}`);
+    lines.push(`  📂 Workspace Root: ${pathGuard.getWorkspaceRoot()}`);
+    lines.push(`  🌐 Global Default Workspace: ${resolveDefaultGlobalWorkspace()}`);
 
     // Check userHome writable
     let isHomeWritable = false;
@@ -89,11 +92,19 @@ export const doctorHandler: SlashCommandHandler = {
     if (stages.planner) {
       lines.push(`  🏗️ 3-Stage Pipeline: [Plan] ${stages.planner} ➔ [Work] ${stages.worker} ➔ [Verify] ${stages.verifier}`);
     }
+    if (typeof modelManager.getFallbackChainPreview === 'function') {
+      const chain = modelManager.getFallbackChainPreview(activeModel).slice(0, 6);
+      if (chain.length > 1) {
+        lines.push(`  🛡️ Fallback Chain: ${chain.join(' ➔ ')}`);
+      }
+    }
 
     // 5. Skills & Ecosystem
     lines.push(`\n• Skills & Profiles:`);
     const profiles = orchestrator.listProfiles();
-    const skills = Object.keys(skillbookManager).filter((k) => k !== 'run' && k !== 'getFunctionMetadata');
+    const skills: string[] = typeof skillbookManager.listSkills === 'function'
+      ? skillbookManager.listSkills().map((s: any) => s.name)
+      : Object.keys(skillbookManager).filter((k) => !['run', 'register', 'unregister', 'getFunctionMetadata', 'listSkills'].includes(k));
     lines.push(`  👤 Available Profiles: ${profiles.length} ([${profiles.map(p => p.profileId).slice(0, 5).join(', ')}...])`);
     lines.push(`  🛠️ Loaded Tools: ${skills.length} ([${skills.join(', ')}])`);
 

@@ -597,7 +597,23 @@ export class ModelManager {
 
     // Order remote cross-vendor hops from cheapest to most expensive to prevent sudden 100x+ cost jumps
     remoteHops.sort((a, b) => a.combinedCost - b.combinedCost);
-    return [...remoteHops.slice(0, 6).map((h) => h.id), ...localHops];
+    return [...remoteHops.slice(0, 6).map((h) => h.id), ...localHops.slice(0, 1)];
+  }
+
+  getFallbackChainPreview(modelId?: string): string[] {
+    const requestedId = this.normalizeModelId(modelId || this.activeModelId);
+    return this.fallbackRouter.buildCandidateChain({
+      requestedId,
+      configuredFallback: this.modelSettings[requestedId]?.fallback,
+      defaultModelId: this.defaultModelId,
+      registeredModelIds: Array.from(this.models.keys()),
+      estimatedTokens: 0,
+      normalizeModelId: (id) => this.normalizeModelId(id),
+      safetyHops: this.safetyFallbackChain,
+      extraFallbackHops: this._buildCrossVendorFallbackHops(requestedId),
+      getTpmLimit: (id) => this.getModelCapabilities(id).tpmLimit || 0,
+      getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
+    });
   }
 
   private _prepareExecution(prompt: string, options: any): string[] {

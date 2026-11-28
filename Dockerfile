@@ -3,7 +3,7 @@
 # ==============================================================================
 
 # --- Stage 1: Build & Native Addon Compilation ---
-FROM node:20-bookworm-slim AS builder
+FROM node:22-bookworm-slim AS builder
 
 WORKDIR /app
 
@@ -24,7 +24,7 @@ COPY . .
 RUN pnpm run build
 
 # --- Stage 2: Runtime Container ---
-FROM node:20-bookworm-slim AS runner
+FROM node:22-bookworm-slim AS runner
 
 WORKDIR /app
 
@@ -53,11 +53,12 @@ RUN mkdir -p /workspace /home/brain/.brain /app/data && chown -R brain:brain /wo
 USER brain
 ENV NODE_ENV=production
 ENV BRAIN_HOME=/home/brain/.brain
+ENV BRAIN_WORKSPACE=/workspace
 ENV BRAIN_HOST=0.0.0.0
-ENV PORT=3000
+ENV PORT=3199
 WORKDIR /workspace
 
-EXPOSE 3000
+EXPOSE 3199
 
 ENTRYPOINT ["brain"]
-CMD ["serve", "3000"]
+CMD ["serve", "3199"]

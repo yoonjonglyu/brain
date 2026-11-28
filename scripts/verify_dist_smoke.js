@@ -1,0 +1,120 @@
+// scripts/verify_dist_smoke.js
+// Hermetic smoke test for the compiled production dist/ CLI bundle and runtime assets.
+
+import assert from 'assert';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { spawnSync } from 'child_process';
+
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
+
+const BUILT_ENTRYPOINTS = [
+  'dist/src/main.js',
+  'dist/src/gateway.js',
+  'dist/src/server/server.js',
+];
+
+const BUILT_AGENT_TOOLS = [
+  'clarify',
+  'cron',
+  'editor',
+  'file',
+  'git',
+  'memory',
+  'shell',
+  'skill',
+  'system',
+  'task',
+  'web',
+];
+
+const BUILT_WEB_ASSETS = [
+  'index.html',
+  'style.css',
+  'app.js',
+  'modals.js',
+  'i18n.js',
+  'companion-ui.js',
+  'remote-desktop.js',
+];
+
+function main() {
+  console.log('🧪 [Dist Smoke] Verifying compiled dist/ bundle & production CLI...\n');
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, 'package.json'), 'utf8'));
+  assert.ok(pkg.version, 'package.json version must be present');
+
+  for (const rel of BUILT_ENTRYPOINTS) {
+    assert.ok(fs.existsSync(path.join(PROJECT_ROOT, rel)), `Missing built entrypoint: ${rel}`);
+  }
+  for (const toolName of BUILT_AGENT_TOOLS) {
+    const manifestRel = path.join('dist', 'src', 'agent-tools', toolName, 'skill.json');
+    assert.ok(fs.existsSync(path.join(PROJECT_ROOT, manifestRel)), `Missing synced manifest: ${manifestRel}`);
+  }
+  for (const assetName of BUILT_WEB_ASSETS) {
+    const assetRel = path.join('dist', 'src', 'server', 'web', assetName);
+    assert.ok(fs.existsSync(path.join(PROJECT_ROOT, assetRel)), `Missing web UI asset: ${assetRel}`);
+  }
+  console.log('  ✅ 1. Built entrypoints, 11 tool manifests & 7 web UI assets verified');
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-dist-smoke-'));
+  const tmpHome = path.join(tmpRoot, 'home');
+  const tmpData = path.join(tmpRoot, 'data');
+
+  try {
+    const smokeEnv = {
+      ...process.env,
+      BRAIN_DEV: '0',
+      BRAIN_HOME: tmpHome,
+      BRAIN_DATA_DIR: tmpData,
+      NODE_ENV: 'production',
+    };
+    delete smokeEnv.BRAIN_TEST_RUN;
+
+    const verRes = spawnSync(process.execPath, [path.join(PROJECT_ROOT, 'bin', 'brain.js'), '--version'], {
+      cwd: PROJECT_ROOT,
+      env: smokeEnv,
+      encoding: 'utf8',
+    });
+    assert.strictEqual(
+      verRes.status,
+      0,
+      `brain --version failed (status=${verRes.status}): ${verRes.stderr || verRes.stdout}`
+    );
+    assert.ok(
+      String(verRes.stdout || '').includes(pkg.version),
+      `brain --version output must include ${pkg.version}, got: ${verRes.stdout}`
+    );
+    console.log(`  ✅ 2. bin/brain.js --version verified (${String(verRes.stdout).trim()})`);
+
+    const docRes = spawnSync(process.execPath, [path.join(PROJECT_ROOT, 'bin', 'brain.js'), 'doctor'], {
+      cwd: PROJECT_ROOT,
+      env: smokeEnv,
+      encoding: 'utf8',
+    });
+    assert.strictEqual(
+      docRes.status,
+      0,
+      `brain doctor failed (status=${docRes.status}): ${docRes.stderr || docRes.stdout}`
+    );
+    const out = String(docRes.stdout || '');
+    assert.ok(out.includes('Brain Diagnostics & Doctor Report'), 'Doctor output header missing');
+    assert.ok(out.includes('SQLite (better-sqlite3) functional'), 'Doctor SQLite check failed');
+    assert.ok(out.includes('Workspace Root:'), 'Doctor output missing Workspace Root');
+    assert.ok(out.includes('Loaded Tools: 11'), `Expected Loaded Tools: 11, got:\n${out}`);
+    assert.ok(
+      !out.includes('register, unregister, listSkills'),
+      'Doctor output must NOT leak facade methods in Loaded Tools'
+    );
+    console.log('  ✅ 3. bin/brain.js doctor in clean production BRAIN_HOME verified');
+  } finally {
+    try {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    } catch {}
+  }
+
+  console.log('\n🎉 [Dist Smoke] Production dist CLI & asset verification passed!\n');
+}
+
+main();
