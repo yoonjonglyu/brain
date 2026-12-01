@@ -6,6 +6,7 @@ import PATHS from '../infra/paths.js';
 export * from './policies/index.js';
 export * from './path-guard.js';
 export * from './shell-guard.js';
+export * from './rsi-boundary.js';
 
 export class GuardrailManager {
   public baseDir: string;

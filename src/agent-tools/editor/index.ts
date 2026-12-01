@@ -97,7 +97,7 @@ export async function replaceInFileAsync(
   replacementContent: string,
   options: { startLine?: number; endLine?: number } = {}
 ): Promise<any> {
-  const fullPath = pathGuard.assertSafePath(filePath);
+  const fullPath = pathGuard.assertSafeWritePath(filePath);
   if (!fs.existsSync(fullPath)) {
     throw new Error(`File not found: ${filePath}`);
   }
@@ -216,7 +216,7 @@ export async function replaceLinesAsync(
   endLine: number | string,
   replacementContent: string
 ): Promise<any> {
-  const fullPath = pathGuard.assertSafePath(filePath);
+  const fullPath = pathGuard.assertSafeWritePath(filePath);
   if (!fs.existsSync(fullPath)) {
     throw new Error(`File not found: ${filePath}`);
   }

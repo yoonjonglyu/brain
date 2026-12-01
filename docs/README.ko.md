@@ -29,6 +29,7 @@
 | **[`GATEWAY.md`](./GATEWAY.md)** | **인그레스 게이트웨이** | 외부 API 게이트웨이, SSE/WebSocket 정규화, 텔레그램 승인 연동 |
 | **[`SECRETARY.md`](./SECRETARY.md)** | **24/7 자율 비서** | 24/7 상시 백그라운드 워커, 우선순위 태스크 큐(`tasks.db`), 자율 브리핑 원장 |
 | **[`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md)** | **Harness² 아키텍처** | 8대 컴포넌트(c1..c8), PPC(Propose-Probe-Compose), Domain Library 구현 명세 |
+| **[`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md)** | **RSI 자가개선 아키텍처** | Tier 0~3 불변/가변 경계, 5대 RSI 전용 도구(`self.inspect`/`proposePatch`/`promote`), Watchdog 롤백 및 로드맵 |
 | **[`google-harness2.md`](./google-harness2.md)** | **연구 레퍼런스** | Google Research Harness²(재귀적 에이전트 하네싱) 심층 분석 및 Brain 비교 |
 | **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **엘라스틱 컨텍스트 엔진** | Pull-First 카탈로그, 모델 기반 유동 예산, 관찰 자동 감쇠 및 사용자 입력 보존형 L1~L4 컴팩션 |
 | **[`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)** | **정밀 코드 패칭 엔진** | 퍼지 들여쓰기 앵커링 치환, 라인 단위 고속 패처(`replaceLinesAsync`), 구문 사후 검증 |

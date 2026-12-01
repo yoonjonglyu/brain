@@ -22,6 +22,7 @@ const BUILT_AGENT_TOOLS = [
   'file',
   'git',
   'memory',
+  'self',
   'shell',
   'skill',
   'system',
@@ -56,7 +57,7 @@ function main() {
     const assetRel = path.join('dist', 'src', 'server', 'web', assetName);
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, assetRel)), `Missing web UI asset: ${assetRel}`);
   }
-  console.log('  ✅ 1. Built entrypoints, 11 tool manifests & 7 web UI assets verified');
+  console.log('  ✅ 1. Built entrypoints, 12 tool manifests & 7 web UI assets verified');
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-dist-smoke-'));
   const tmpHome = path.join(tmpRoot, 'home');
@@ -102,7 +103,7 @@ function main() {
     assert.ok(out.includes('Brain Diagnostics & Doctor Report'), 'Doctor output header missing');
     assert.ok(out.includes('SQLite (better-sqlite3) functional'), 'Doctor SQLite check failed');
     assert.ok(out.includes('Workspace Root:'), 'Doctor output missing Workspace Root');
-    assert.ok(out.includes('Loaded Tools: 11'), `Expected Loaded Tools: 11, got:\n${out}`);
+    assert.ok(out.includes('Loaded Tools: 12'), `Expected Loaded Tools: 12, got:\n${out}`);
     assert.ok(
       !out.includes('register, unregister, listSkills'),
       'Doctor output must NOT leak facade methods in Loaded Tools'

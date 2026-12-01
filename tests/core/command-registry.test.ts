@@ -60,7 +60,7 @@ async function runCommandRegistryTests() {
   const resDoctor = await runner.handleSlashCommand(session, '/doctor');
   assert.ok(resDoctor && resDoctor.output?.includes('Brain Diagnostics & Doctor Report'));
   assert.ok(resDoctor.output.includes('Workspace Root:'), '/doctor must include Workspace Root');
-  assert.ok(resDoctor.output.includes('Loaded Tools: 11'), `/doctor must list 11 tools cleanly, got:\n${resDoctor.output}`);
+  assert.ok(resDoctor.output.includes('Loaded Tools: 12'), `/doctor must list 12 tools cleanly, got:\n${resDoctor.output}`);
   assert.ok(!resDoctor.output.includes('listSkills'), '/doctor must not leak listSkills method');
 
   console.log('   ✅ All domain command handlers routed cleanly through CommandRegistry.');

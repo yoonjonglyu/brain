@@ -1,0 +1,50 @@
+{
+  "name": "self",
+  "version": "1.0.0",
+  "category": "diagnostics",
+  "description": "Read-only RSI self-diagnostics (cron, gateway, eval, incidents) and Tier 0-3 boundary checks.",
+  "functions": [
+    {
+      "name": "inspectSelfAsync",
+      "description": "Inspect Brain cronjobs, gateway logs, latest evals, open incidents, and RSI boundary status (read-only).",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": ["all", "cron", "gateway", "eval", "incidents", "boundary"],
+            "default": "all",
+            "description": "Diagnostic scope to inspect."
+          },
+          "lookbackHours": {
+            "type": "number",
+            "default": 72,
+            "description": "Lookback window in hours for logs and briefings."
+          }
+        }
+      }
+    },
+    {
+      "name": "checkBoundaryAsync",
+      "description": "Classify a file path into RSI Tier 0-3 and optionally validate a proposed RSI shell/git command.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "targetPath": {
+            "type": "string",
+            "description": "Repository file path to classify against config/rsi-boundary.json."
+          },
+          "command": {
+            "type": "string",
+            "description": "Optional shell or git command to check against RSI safety rules."
+          }
+        },
+        "required": ["targetPath"]
+      }
+    }
+  ]
+}

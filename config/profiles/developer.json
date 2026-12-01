@@ -19,6 +19,7 @@
     "task",
     "cron",
     "skill",
+    "self",
     "clarify"
   ],
   "skills": [
@@ -32,6 +33,7 @@
     "task",
     "cron",
     "skill",
+    "self",
     "clarify"
   ],
   "standardSkills": [

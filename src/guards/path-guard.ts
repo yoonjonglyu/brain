@@ -49,6 +49,7 @@ export class PathGuard {
   public policy: PathSecurityPolicy;
   private _workspaceRoot: string | null = null;
   private _workspaceContext = new AsyncLocalStorage<string>();
+  private _writeGuards: Array<(resolvedPath: string, workspaceRoot: string) => void> = [];
 
   constructor(policy: PathSecurityPolicy = createDefaultPathSecurityPolicy()) {
     this.defaultRoot = PATHS.workspace;
@@ -325,6 +326,27 @@ export class PathGuard {
 
   assertSafePath(targetPath: string, customBase: string | null = null): string {
     return this.assertPathSafe(targetPath, customBase || this.getWorkspaceRoot());
+  }
+
+  /**
+   * Registers a runtime write-guard hook (e.g. RSI Tier 0 boundary enforcement) checked before file/editor mutations.
+   */
+  registerWriteGuard(fn: (resolvedPath: string, workspaceRoot: string) => void): void {
+    if (typeof fn === 'function' && !this._writeGuards.includes(fn)) {
+      this._writeGuards.push(fn);
+    }
+  }
+
+  /**
+   * Validates path safety AND invokes registered write-guard hooks before any mutating file operation.
+   */
+  assertSafeWritePath(targetPath: string, customBase: string | null = null): string {
+    const workspaceRoot = customBase || this.getWorkspaceRoot();
+    const safe = this.assertPathSafe(targetPath, workspaceRoot);
+    for (const guard of this._writeGuards) {
+      guard(safe, workspaceRoot);
+    }
+    return safe;
   }
 
   assertPathSafe(inputPath: string, workspaceRoot: string = this.getWorkspaceRoot()): string {

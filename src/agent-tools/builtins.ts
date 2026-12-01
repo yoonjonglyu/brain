@@ -9,6 +9,7 @@ import editorManifest from './editor/skill.json' with { type: 'json' };
 import fileManifest from './file/skill.json' with { type: 'json' };
 import gitManifest from './git/skill.json' with { type: 'json' };
 import memoryManifest from './memory/skill.json' with { type: 'json' };
+import selfManifest from './self/skill.json' with { type: 'json' };
 import shellManifest from './shell/skill.json' with { type: 'json' };
 import skillManifest from './skill/skill.json' with { type: 'json' };
 import systemManifest from './system/skill.json' with { type: 'json' };
@@ -22,6 +23,7 @@ import * as editorExecute from './editor/index.js';
 import * as fileExecute from './file/index.js';
 import * as gitExecute from './git/index.js';
 import * as memoryExecute from './memory/index.js';
+import * as selfExecute from './self/index.js';
 import * as shellExecute from './shell/index.js';
 import * as skillExecute from './skill/index.js';
 import * as systemExecute from './system/index.js';
@@ -107,6 +109,16 @@ export function createBuiltInToolModules(): ToolModule[] {
       outerEvent: ['event', 'outer', 'description'],
       innerVoice: ['outcome', 'inner', 'reflection', 'thought'],
       query: ['q', 'searchQuery', 'keyword'],
+    },
+  },
+  {
+    name: 'self',
+    manifest: selfManifest,
+    execute: selfExecute,
+    argAliases: {
+      scope: ['section', 'domain'],
+      targetPath: ['path', 'filePath', 'file'],
+      command: ['cmd'],
     },
   },
   {

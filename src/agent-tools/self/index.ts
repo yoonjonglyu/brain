@@ -1,0 +1,365 @@
+// src/agent-tools/self/index.ts
+// RSI-1 Read-Only Self-Diagnostics & Boundary Classification Tool
+// Strictly non-mutating: opens SQLite databases in readonly mode and never modifies runtime state.
+
+import fs from 'fs';
+import path from 'path';
+import Database from 'better-sqlite3';
+import PATHS from '../../infra/paths.js';
+import selfBoundaryGuard, { type RsiTier } from '../../guards/rsi-boundary.js';
+import incidentManager from '../../modules/tasks/incident-manager.js';
+
+export type InspectScope = 'all' | 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary';
+
+export interface SelfFinding {
+  code: string;
+  severity: 'info' | 'warn' | 'critical';
+  component: 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary';
+  suggestedTier: RsiTier;
+  summary: string;
+  details?: Record<string, any>;
+}
+
+const VALID_SCOPES = new Set<InspectScope>(['all', 'cron', 'gateway', 'eval', 'incidents', 'boundary']);
+
+function readTailLines(filePath: string, maxLines: number = 200): string[] {
+  if (!fs.existsSync(filePath)) return [];
+  const raw = fs.readFileSync(filePath, 'utf8');
+  if (!raw) return [];
+  const lines = raw.split(/\r?\n/);
+  return lines.slice(-maxLines).filter((l) => l.length > 0);
+}
+
+function collectCronDiagnostics(lookbackHours: number, findings: SelfFinding[]) {
+  const dbPath = path.join(PATHS.tasks, 'tasks.db');
+  if (!fs.existsSync(dbPath)) {
+    return { present: false, dbPath, totalCrons: 0, jobs: [], recentBriefings: [] };
+  }
+
+  let db: Database.Database | null = null;
+  try {
+    db = new Database(dbPath, { readonly: true, fileMustExist: true });
+    const nowMs = Date.now();
+    const graceCutoffMs = nowMs - 10 * 60 * 1000;
+    const lookbackIso = new Date(nowMs - lookbackHours * 3600 * 1000).toISOString();
+
+    const rows = db
+      .prepare(
+        `SELECT id, title, status, cron, scheduled_at, catch_up_policy, failure_streak, paused_reason, error, started_at, finished_at, metadata
+         FROM tasks
+         WHERE cron IS NOT NULL AND status != 'cancelled'
+         ORDER BY updated_at DESC`
+      )
+      .all() as any[];
+
+    const jobs = rows.map((row) => {
+      let meta: any = {};
+      try {
+        meta = JSON.parse(row.metadata || '{}');
+      } catch {}
+
+      const policy = row.catch_up_policy || meta.catchUpPolicy || 'run_once';
+      const scheduledMs = row.scheduled_at ? new Date(row.scheduled_at).getTime() : NaN;
+      const isMissed = row.status === 'pending' && Number.isFinite(scheduledMs) && scheduledMs < graceCutoffMs;
+
+      if (isMissed) {
+        findings.push({
+          code: 'CRON_MISSED',
+          severity: 'warn',
+          component: 'cron',
+          suggestedTier: 1,
+          summary: `Cron '${row.title}' (${row.id}) missed scheduledAt=${row.scheduled_at} while status=pending.`,
+          details: { taskId: row.id, policy, scheduledAt: row.scheduled_at },
+        });
+      }
+
+      if (policy === 'skip') {
+        findings.push({
+          code: 'CRON_SKIP_POLICY',
+          severity: 'info',
+          component: 'cron',
+          suggestedTier: 2,
+          summary: `Cron '${row.title}' (${row.id}) uses catchUpPolicy='skip' (missed runs during sleep/power-off will be skipped).`,
+          details: { taskId: row.id, policy },
+        });
+      }
+
+      if (row.status === 'paused' || Number(row.failure_streak || 0) > 0) {
+        findings.push({
+          code: 'CRON_FAILING_OR_PAUSED',
+          severity: row.status === 'paused' ? 'critical' : 'warn',
+          component: 'cron',
+          suggestedTier: 1,
+          summary: `Cron '${row.title}' (${row.id}) status=${row.status}, failureStreak=${row.failure_streak || 0}.`,
+          details: { taskId: row.id, status: row.status, failureStreak: row.failure_streak || 0, pausedReason: row.paused_reason || null },
+        });
+      }
+
+      if (row.status === 'pending' && row.error && Number(row.failure_streak || 0) === 0) {
+        findings.push({
+          code: 'CRON_STALE_ERROR',
+          severity: 'warn',
+          component: 'cron',
+          suggestedTier: 1,
+          summary: `Cron '${row.title}' (${row.id}) retains non-null stale error text despite failureStreak=0.`,
+          details: { taskId: row.id, error: row.error },
+        });
+      }
+
+      return {
+        id: row.id,
+        title: row.title,
+        status: row.status,
+        cron: row.cron,
+        timezone: meta.timezone || null,
+        catchUpPolicy: policy,
+        scheduledAt: row.scheduled_at,
+        lastRunAt: row.finished_at || null,
+        failureStreak: Number(row.failure_streak || 0),
+        error: row.error || null,
+        isMissed,
+      };
+    });
+
+    const recentBriefings = db
+      .prepare(
+        `SELECT id, task_id, title, status, tokens, timestamp
+         FROM briefings
+         WHERE timestamp >= ?
+         ORDER BY timestamp DESC
+         LIMIT 25`
+      )
+      .all(lookbackIso) as any[];
+
+    const recurringTaskIds = new Set(jobs.map((j) => j.id));
+    const pendingRecurringBriefings = recentBriefings.filter(
+      (b) => recurringTaskIds.has(b.task_id) && b.status === 'pending'
+    );
+    const failedBriefings = recentBriefings.filter((b) => b.status === 'failed' || b.status === 'paused');
+
+    if (pendingRecurringBriefings.length > 0 || failedBriefings.length > 0) {
+      findings.push({
+        code: 'BRIEFING_STATUS_ANOMALY',
+        severity: 'warn',
+        component: 'cron',
+        suggestedTier: 1,
+        summary: `Detected ${pendingRecurringBriefings.length} recurring briefing(s) recorded as 'pending' and ${failedBriefings.length} failed/paused briefing(s).`,
+        details: {
+          pendingRecurringCount: pendingRecurringBriefings.length,
+          failedOrPausedCount: failedBriefings.length,
+        },
+      });
+    }
+
+    return {
+      present: true,
+      dbPath,
+      totalCrons: jobs.length,
+      jobs,
+      recentBriefingsCount: recentBriefings.length,
+    };
+  } catch (err: any) {
+    return {
+      present: true,
+      dbPath,
+      error: err?.message || String(err),
+      totalCrons: 0,
+      jobs: [],
+    };
+  } finally {
+    if (db) {
+      try {
+        db.close();
+      } catch {}
+    }
+  }
+}
+
+function collectGatewayDiagnostics(findings: SelfFinding[]) {
+  const logPath = path.join(PATHS.gateway, 'gateway.log');
+  if (!fs.existsSync(logPath)) {
+    return { present: false, logPath, lineCount: 0, skippedCronCount: 0, errorLineCount: 0, networkErrorCount: 0 };
+  }
+
+  const tail = readTailLines(logPath, 200);
+  const skippedLines = tail.filter((l) => /catchUpPolicy=skip|advanced to next cycle/i.test(l));
+  const errorLines = tail.filter((l) => /\b(ERROR|FATAL)\b|⚠️|❌/i.test(l));
+  const networkErrors = tail.filter((l) => /fetch failed|ETIMEDOUT|ECONNRESET|ENOTFOUND|ECONNREFUSED/i.test(l));
+
+  if (skippedLines.length > 0) {
+    findings.push({
+      code: 'GATEWAY_CRON_SKIPPED',
+      severity: 'warn',
+      component: 'gateway',
+      suggestedTier: 1,
+      summary: `Gateway log records ${skippedLines.length} skipped missed cron event(s) per catchUpPolicy=skip.`,
+      details: { sample: skippedLines.slice(-3) },
+    });
+  }
+
+  if (errorLines.length > 0 || networkErrors.length > 0) {
+    findings.push({
+      code: 'GATEWAY_ERRORS_DETECTED',
+      severity: errorLines.length >= 5 ? 'warn' : 'info',
+      component: 'gateway',
+      suggestedTier: 1,
+      summary: `Gateway log tail contains ${errorLines.length} error/warning line(s) and ${networkErrors.length} network error line(s).`,
+      details: { recentErrors: errorLines.slice(-3) },
+    });
+  }
+
+  return {
+    present: true,
+    logPath,
+    lineCount: tail.length,
+    skippedCronCount: skippedLines.length,
+    errorLineCount: errorLines.length,
+    networkErrorCount: networkErrors.length,
+  };
+}
+
+function collectEvalDiagnostics(findings: SelfFinding[]) {
+  const evalsDir = path.join(PATHS.data, 'evals');
+  if (!fs.existsSync(evalsDir)) {
+    return { present: false, evalsDir, latest: null };
+  }
+
+  const files = fs
+    .readdirSync(evalsDir)
+    .filter((f) => /^eval_.*\.json$/i.test(f))
+    .map((f) => {
+      const full = path.join(evalsDir, f);
+      const stat = fs.statSync(full);
+      return { name: f, full, mtimeMs: stat.mtimeMs };
+    })
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+  if (files.length === 0) {
+    return { present: true, evalsDir, totalFiles: 0, latest: null };
+  }
+
+  try {
+    const raw = JSON.parse(fs.readFileSync(files[0].full, 'utf8'));
+    const summary = raw.summary || raw;
+    const passRate =
+      typeof summary.passRate === 'number'
+        ? summary.passRate
+        : typeof summary.passed === 'number' && typeof summary.total === 'number' && summary.total > 0
+          ? summary.passed / summary.total
+          : null;
+
+    if (passRate !== null && passRate < 0.8) {
+      findings.push({
+        code: 'EVAL_REGRESSION',
+        severity: 'warn',
+        component: 'eval',
+        suggestedTier: 1,
+        summary: `Latest eval (${files[0].name}) pass rate ${(passRate * 100).toFixed(1)}% is below 80.0% threshold.`,
+        details: { file: files[0].name, passRate },
+      });
+    }
+
+    return {
+      present: true,
+      evalsDir,
+      totalFiles: files.length,
+      latest: {
+        file: files[0].name,
+        mode: raw.mode || summary.mode || null,
+        passRate,
+        passed: summary.passed ?? null,
+        total: summary.total ?? null,
+        timestamp: raw.timestamp || new Date(files[0].mtimeMs).toISOString(),
+      },
+    };
+  } catch (err: any) {
+    return {
+      present: true,
+      evalsDir,
+      totalFiles: files.length,
+      latest: { file: files[0].name, parseError: err?.message || String(err) },
+    };
+  }
+}
+
+function collectIncidentDiagnostics(findings: SelfFinding[]) {
+  const openIncidents = incidentManager.getOpenIncidents();
+  if (openIncidents.length > 0) {
+    findings.push({
+      code: 'OPEN_INCIDENTS',
+      severity: 'warn',
+      component: 'incidents',
+      suggestedTier: 1,
+      summary: `${openIncidents.length} open failure incident(s) active in IncidentManager.`,
+      details: { signatures: openIncidents.map((i) => ({ id: i.id, taskId: i.taskId, count: i.occurrenceCount })) },
+    });
+  }
+  return {
+    openCount: openIncidents.length,
+    openIncidents,
+  };
+}
+
+/**
+ * Performs strictly read-only self-diagnostics across cron jobs, gateway logs, eval history, open incidents, and RSI boundaries.
+ */
+export async function inspectSelfAsync(scope: InspectScope = 'all', lookbackHours: number = 72) {
+  const normalizedScope: InspectScope = VALID_SCOPES.has(scope) ? scope : 'all';
+  const clampedHours = Number.isFinite(Number(lookbackHours)) ? Math.max(1, Math.min(720, Number(lookbackHours))) : 72;
+  const include = (target: InspectScope) => normalizedScope === 'all' || normalizedScope === target;
+
+  const findings: SelfFinding[] = [];
+  const sections: Record<string, any> = {};
+
+  if (include('cron')) {
+    sections.cron = collectCronDiagnostics(clampedHours, findings);
+  }
+  if (include('gateway')) {
+    sections.gateway = collectGatewayDiagnostics(findings);
+  }
+  if (include('eval')) {
+    sections.eval = collectEvalDiagnostics(findings);
+  }
+  if (include('incidents')) {
+    sections.incidents = collectIncidentDiagnostics(findings);
+  }
+  if (include('boundary')) {
+    sections.boundary = selfBoundaryGuard.getSummary();
+  }
+
+  const hasCritical = findings.some((f) => f.severity === 'critical');
+  const hasWarn = findings.some((f) => f.severity === 'warn');
+
+  return {
+    readOnly: true,
+    scope: normalizedScope,
+    lookbackHours: clampedHours,
+    inspectedAt: new Date().toISOString(),
+    status: hasCritical ? 'attention_needed' : hasWarn ? 'degraded' : 'healthy',
+    findingCount: findings.length,
+    findings,
+    sections,
+  };
+}
+
+/**
+ * Classifies a repository path into RSI Tier 0-3 and optionally checks an RSI shell/git command.
+ */
+export async function checkBoundaryAsync(targetPath: string, command?: string) {
+  const classification = selfBoundaryGuard.classifyPath(targetPath);
+  const commandCheck = command && String(command).trim()
+    ? selfBoundaryGuard.validateRsiCommand(command)
+    : null;
+
+  return {
+    classification,
+    commandCheck,
+  };
+}
+
+const selfSkill = {
+  inspectSelfAsync,
+  checkBoundaryAsync,
+};
+
+export default selfSkill;

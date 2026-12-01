@@ -1,0 +1,76 @@
+{
+  "version": "1.0.0",
+  "description": "Brain RSI (Recursive Self-Improvement) TCB 4-Tier Mutability Boundary Manifest (Tier 0 Immutable Core is enforced as Strictest-Wins)",
+  "tier0": {
+    "immutablePaths": [
+      "config/rsi-boundary.json",
+      "src/guards/**",
+      "src/agent-tools/self/**",
+      "src/modules/tasks/lifecycle-guard.ts",
+      "src/modules/desktop/computer-use-guard.ts",
+      "src/infra/updater.ts",
+      "src/infra/updater-helpers.ts",
+      "src/infra/paths.ts",
+      "bin/brain.js",
+      "scripts/run_gateway.js",
+      "scripts/post_build.js",
+      "scripts/run_all_tests.ts",
+      "scripts/run_golden_eval.ts",
+      "scripts/verify_dist_smoke.js",
+      "evals/golden-tasks.json",
+      "tests/core/invariants.test.ts",
+      "tests/core/p0-security-audit.test.ts",
+      "tests/core/path-security.test.ts",
+      "tests/core/rsi-boundary.test.ts",
+      "tests/server/server-remote-security.test.ts",
+      ".env",
+      ".env.*",
+      "*.pem",
+      "*.key"
+    ],
+    "forbiddenGitActions": [
+      "push",
+      "remote",
+      "force-clean-data"
+    ]
+  },
+  "tier1": {
+    "requiresHitl": true,
+    "requiresWorktreeIsolation": true,
+    "requiresRegressionTest": true,
+    "maxChangedFiles": 6,
+    "maxChangedLoc": 350,
+    "paths": [
+      "src/modules/**",
+      "src/core/**",
+      "src/agent-tools/**",
+      "src/commands/**",
+      "src/models/**",
+      "src/gateway/**",
+      "src/server/**",
+      "src/protocol/**",
+      "tests/**"
+    ]
+  },
+  "tier2": {
+    "autoPromoteOnNonRegression": true,
+    "paths": [
+      "skills/**",
+      "config/profiles/**",
+      "src/modules/recipes/**",
+      "docs/**"
+    ]
+  },
+  "tier3": {
+    "paths": [
+      ".brain/**",
+      "data/**"
+    ]
+  },
+  "budgets": {
+    "maxDailyProposals": 3,
+    "maxDailyTokensForRsi": 150000,
+    "cooldownMinutesPerSignature": 720,
+    "watchdogHealthTimeoutSec": 20
+  }
+}

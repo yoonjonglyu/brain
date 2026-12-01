@@ -13,6 +13,13 @@ export function assertSafePath(targetPath: string): string {
 }
 
 /**
+ * Validates path safety and active write-guards (e.g., RSI Tier 0 immutability) before mutations.
+ */
+export function assertSafeWritePath(targetPath: string): string {
+  return pathGuard.assertSafeWritePath(targetPath);
+}
+
+/**
  * Read file content, optionally sliced by 1-based line range (startLine..endLine).
  */
 export function readFileAsync(filePath: string, startLine?: number | string | null, endLine?: number | string | null): Promise<string> {
@@ -41,7 +48,7 @@ export function readFileAsync(filePath: string, startLine?: number | string | nu
 export function writeFileAsync(filePath: string, data: string): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
-      const safePath = assertSafePath(filePath);
+      const safePath = assertSafeWritePath(filePath);
       fs.writeFile(safePath, data, 'utf8', (err) => {
         if (err) reject(err);
         else resolve();
@@ -55,7 +62,7 @@ export function writeFileAsync(filePath: string, data: string): Promise<void> {
 export function appendFileAsync(filePath: string, data: string): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
-      const safePath = assertSafePath(filePath);
+      const safePath = assertSafeWritePath(filePath);
       fs.appendFile(safePath, data, 'utf8', (err) => {
         if (err) reject(err);
         else resolve();
@@ -82,7 +89,7 @@ export function fileExistsAsync(filePath: string): Promise<boolean> {
 export function deleteFileAsync(filePath: string): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
-      const safePath = assertSafePath(filePath);
+      const safePath = assertSafeWritePath(filePath);
       fs.unlink(safePath, (err) => {
         if (err) reject(err);
         else resolve();
@@ -110,7 +117,7 @@ export function readDirAsync(dirPath: string): Promise<string[]> {
 export function createDirAsync(dirPath: string): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
-      const safePath = assertSafePath(dirPath);
+      const safePath = assertSafeWritePath(dirPath);
       fs.mkdir(safePath, { recursive: true }, (err) => {
         if (err) reject(err);
         else resolve();
@@ -124,7 +131,7 @@ export function createDirAsync(dirPath: string): Promise<void> {
 export function deleteDirAsync(dirPath: string): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
-      const safePath = assertSafePath(dirPath);
+      const safePath = assertSafeWritePath(dirPath);
       fs.rm(safePath, { recursive: true, force: true }, (err) => {
         if (err) reject(err);
         else resolve();
@@ -153,7 +160,7 @@ export function copyFileAsync(src: string, dest: string): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
       const safeSrc = assertSafePath(src);
-      const safeDest = assertSafePath(dest);
+      const safeDest = assertSafeWritePath(dest);
       fs.copyFile(safeSrc, safeDest, (err) => {
         if (err) reject(err);
         else resolve();
@@ -170,8 +177,8 @@ export function copyFileAsync(src: string, dest: string): Promise<void> {
 export function moveFileAsync(src: string, dest: string): Promise<{ success: boolean; src: string; dest: string }> {
   return new Promise((resolve, reject) => {
     try {
-      const safeSrc = assertSafePath(src);
-      const safeDest = assertSafePath(dest);
+      const safeSrc = assertSafeWritePath(src);
+      const safeDest = assertSafeWritePath(dest);
       fs.mkdirSync(path.dirname(safeDest), { recursive: true });
       fs.rename(safeSrc, safeDest, (err) => {
         if (err) reject(err);
@@ -365,6 +372,7 @@ export function inspectDirectoryOverview(
 
 const fileSkill = {
   assertSafePath,
+  assertSafeWritePath,
   readFileAsync,
   writeFileAsync,
   appendFileAsync,
