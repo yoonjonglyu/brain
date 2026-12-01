@@ -3,6 +3,7 @@
 
 import selfBoundaryGuard from '../guards/rsi-boundary.js';
 import rsiProposalEngine from '../modules/rsi/propose-engine.js';
+import rsiPromotionEngine from '../modules/rsi/promoter.js';
 import type { RsiProposalStatus } from '../modules/rsi/proposal-store.js';
 import { inspectSelfAsync } from '../agent-tools/self/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
@@ -18,7 +19,7 @@ const VALID_STATUSES = new Set<RsiProposalStatus>([
 export const rsiHandler: SlashCommandHandler = {
   name: 'rsi',
   aliases: [],
-  description: 'Inspect self-diagnostics, Tier 0-3 boundaries, and isolated RSI proposals (/rsi [status|list|show|reject|boundary])',
+  description: 'Inspect self-diagnostics, Tier 0-3 boundaries, and RSI proposals (/rsi [status|list|show|promote|reject|boundary])',
   category: 'tools',
   async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
@@ -36,7 +37,7 @@ export const rsiHandler: SlashCommandHandler = {
           `=== 🧬 Brain RSI Self-Diagnostics (${report.status.toUpperCase()}) ===\n` +
           `• Findings: ${report.findingCount} | Pending Proposals: ${pending.length}\n\n` +
           `${findingsText}\n\n` +
-          `👉 Commands: /rsi list | /rsi show <id> | /rsi reject <id> [reason] | /rsi boundary <path>`,
+          `👉 Commands: /rsi list | /rsi show <id> | /rsi promote <id> | /rsi reject <id> [reason] | /rsi boundary <path>`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -88,6 +89,22 @@ export const rsiHandler: SlashCommandHandler = {
       };
     }
 
+    if (sub === 'promote' || sub === 'apply') {
+      const id = (args[1] || '').trim();
+      if (!id) {
+        return {
+          output: 'Usage: /rsi promote <proposalId>',
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const res = await rsiPromotionEngine.promoteProposal(id, { approvedByHuman: true });
+      const icon = res.success ? '🚀' : res.rolledBack ? '⏪' : '❌';
+      return {
+        output: `${icon} ${res.message}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     if (sub === 'reject' || sub === 'discard') {
       const id = (args[1] || '').trim();
       if (!id) {
@@ -127,7 +144,7 @@ export const rsiHandler: SlashCommandHandler = {
     }
 
     return {
-      output: 'Usage: /rsi [status|list [status]|show <id>|reject <id> [reason]|boundary <path>]',
+      output: 'Usage: /rsi [status|list [status]|show <id>|promote <id>|reject <id> [reason]|boundary <path>]',
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

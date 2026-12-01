@@ -100,6 +100,37 @@
         },
         "required": ["proposalId"]
       }
+    },
+    {
+      "name": "promoteProposalAsync",
+      "description": "Promote a verified RSI proposal locally with HITL gating, Watchdog health check, and auto-rollback.",
+      "riskTier": 4,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "proposalId": { "type": "string", "description": "Verified proposal ID to promote." },
+          "approvedByHuman": { "type": "boolean", "default": false, "description": "Must be true for Tier 1 promotions." },
+          "skipRestart": { "type": "boolean", "default": false, "description": "Skip gateway build/restart step." }
+        },
+        "required": ["proposalId"]
+      }
+    },
+    {
+      "name": "migrateStateAsync",
+      "description": "Run a guarded SQLite migration with online backup snapshot, dry-run simulation, and auto-restore.",
+      "riskTier": 4,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "dbName": { "type": "string", "description": "Target DB alias ('tasks','rsi','gateway') or relative .db path." },
+          "statements": { "type": "array", "description": "List of single SQL statements to execute." },
+          "dryRun": { "type": "boolean", "default": true, "description": "Simulate on WAL snapshot before mutating." },
+          "verifyQuery": { "type": "string", "description": "Optional post-migration SELECT check." }
+        },
+        "required": ["dbName", "statements"]
+      }
     }
   ]
 }

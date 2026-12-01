@@ -122,6 +122,8 @@ export function createBuiltInToolModules(): ToolModule[] {
       proposalId: ['id'],
       diagnosisRef: ['diagnosis', 'signature', 'finding'],
       gateMode: ['mode'],
+      dbName: ['db', 'database'],
+      statements: ['sql', 'queries'],
     },
   },
   {

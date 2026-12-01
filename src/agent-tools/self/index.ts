@@ -10,6 +10,8 @@ import selfBoundaryGuard, { type RsiPatchEdit, type RsiTier } from '../../guards
 import incidentManager from '../../modules/tasks/incident-manager.js';
 import rsiProposalEngine, { type RsiGateMode } from '../../modules/rsi/propose-engine.js';
 import type { RsiProposalStatus } from '../../modules/rsi/proposal-store.js';
+import rsiPromotionEngine from '../../modules/rsi/promoter.js';
+import rsiStateMigrator from '../../modules/rsi/state-migrator.js';
 
 export type InspectScope = 'all' | 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary';
 
@@ -417,12 +419,64 @@ export async function rejectProposalAsync(proposalId: string, reason?: string) {
   return await rsiProposalEngine.rejectProposal(proposalId, reason || 'Rejected via self.rejectProposalAsync');
 }
 
+/**
+ * Promotes a verified RSI proposal locally with HITL gating, Watchdog health check, and automatic rollback.
+ */
+export async function promoteProposalAsync(
+  proposalId: string,
+  approvedByHuman: boolean = false,
+  skipRestart: boolean = false
+) {
+  return await rsiPromotionEngine.promoteProposal(proposalId, {
+    approvedByHuman: Boolean(approvedByHuman),
+    skipRuntimeRestart: Boolean(skipRestart),
+  });
+}
+
+/**
+ * Executes a guarded SQLite migration with online backup snapshot, dry-run mode, and auto-rollback on error.
+ */
+export async function migrateStateAsync(
+  dbName: string,
+  statements: string[],
+  dryRun: boolean = true,
+  verifyQuery?: string
+) {
+  let normalizedStmts: string[] = [];
+  if (Array.isArray(statements)) {
+    normalizedStmts = statements.map(String);
+  } else if (typeof statements === 'string') {
+    try {
+      const parsed = JSON.parse(statements);
+      if (Array.isArray(parsed)) normalizedStmts = parsed.map(String);
+    } catch {
+      return {
+        success: false,
+        code: 'ERR_RSI_INVALID_INPUT',
+        message: 'Invalid JSON for statements array.',
+        dryRun: Boolean(dryRun),
+        affectedRows: 0,
+        integrityOk: false,
+      };
+    }
+  }
+
+  return await rsiStateMigrator.migrateState({
+    dbName,
+    statements: normalizedStmts,
+    dryRun: dryRun !== false,
+    verifyQuery,
+  });
+}
+
 const selfSkill = {
   inspectSelfAsync,
   checkBoundaryAsync,
   proposePatchAsync,
   listProposalsAsync,
   rejectProposalAsync,
+  promoteProposalAsync,
+  migrateStateAsync,
 };
 
 export default selfSkill;
