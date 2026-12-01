@@ -6,8 +6,10 @@ import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
 import PATHS from '../../infra/paths.js';
-import selfBoundaryGuard, { type RsiTier } from '../../guards/rsi-boundary.js';
+import selfBoundaryGuard, { type RsiPatchEdit, type RsiTier } from '../../guards/rsi-boundary.js';
 import incidentManager from '../../modules/tasks/incident-manager.js';
+import rsiProposalEngine, { type RsiGateMode } from '../../modules/rsi/propose-engine.js';
+import type { RsiProposalStatus } from '../../modules/rsi/proposal-store.js';
 
 export type InspectScope = 'all' | 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary';
 
@@ -357,9 +359,70 @@ export async function checkBoundaryAsync(targetPath: string, command?: string) {
   };
 }
 
+/**
+ * Applies a proposed fix in an isolated git worktree, runs anti-gaming & verification gates, and queues a review card.
+ */
+export async function proposePatchAsync(
+  title: string,
+  diagnosisRef: string,
+  edits: RsiPatchEdit[],
+  gateMode: RsiGateMode = 'fast'
+) {
+  let normalizedEdits: RsiPatchEdit[] = [];
+  if (Array.isArray(edits)) {
+    normalizedEdits = edits;
+  } else if (typeof edits === 'string') {
+    try {
+      const parsed = JSON.parse(edits);
+      if (Array.isArray(parsed)) normalizedEdits = parsed;
+    } catch {
+      return { success: false, code: 'ERR_RSI_INVALID_INPUT', message: 'Invalid JSON for edits array.' };
+    }
+  }
+
+  return await rsiProposalEngine.proposePatch({
+    title,
+    diagnosisRef,
+    edits: normalizedEdits,
+    gateMode,
+  });
+}
+
+/**
+ * Lists stored RSI patch proposals.
+ */
+export async function listProposalsAsync(status?: RsiProposalStatus, limit: number = 10) {
+  const proposals = rsiProposalEngine.listProposals({ status, limit });
+  return {
+    total: proposals.length,
+    proposals: proposals.map((p) => ({
+      id: p.id,
+      title: p.title,
+      diagnosisRef: p.diagnosisRef,
+      status: p.status,
+      effectiveTier: p.effectiveTier,
+      branchName: p.branchName,
+      changedFiles: p.changedFiles,
+      estimatedLoc: p.estimatedLoc,
+      createdAt: p.createdAt,
+      updatedAt: p.updatedAt,
+    })),
+  };
+}
+
+/**
+ * Rejects an RSI proposal and cleans up its isolated worktree and branch.
+ */
+export async function rejectProposalAsync(proposalId: string, reason?: string) {
+  return await rsiProposalEngine.rejectProposal(proposalId, reason || 'Rejected via self.rejectProposalAsync');
+}
+
 const selfSkill = {
   inspectSelfAsync,
   checkBoundaryAsync,
+  proposePatchAsync,
+  listProposalsAsync,
+  rejectProposalAsync,
 };
 
 export default selfSkill;

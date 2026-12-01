@@ -111,6 +111,7 @@ const FALLBACK_MANIFEST: RsiBoundaryManifest = {
       'config/rsi-boundary.json',
       'src/guards/**',
       'src/agent-tools/self/**',
+      'src/modules/rsi/**',
       'src/modules/tasks/lifecycle-guard.ts',
       'src/modules/desktop/computer-use-guard.ts',
       'src/infra/updater.ts',

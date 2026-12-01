@@ -45,6 +45,61 @@
         },
         "required": ["targetPath"]
       }
+    },
+    {
+      "name": "proposePatchAsync",
+      "description": "Create an isolated git worktree RSI patch, audit anti-gaming rules, run verification gates, and queue review card.",
+      "riskTier": 3,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "description": "Short descriptive title of the fix." },
+          "diagnosisRef": { "type": "string", "description": "Diagnostic finding code or incident signature." },
+          "edits": {
+            "type": "array",
+            "description": "List of { filePath, operation?, oldContent?, newContent? } edits (must include tests/ for Tier 1 src/ fixes)."
+          },
+          "gateMode": {
+            "type": "string",
+            "enum": ["fast", "standard"],
+            "default": "fast",
+            "description": "Verification depth ('fast': typecheck/eval/touched tests; 'standard': full build/smoke/all)."
+          }
+        },
+        "required": ["title", "diagnosisRef", "edits"]
+      }
+    },
+    {
+      "name": "listProposalsAsync",
+      "description": "List RSI patch proposals by status.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["pending_review", "rejected", "failed_gate", "promoted", "rolled_back"],
+            "description": "Optional status filter."
+          },
+          "limit": { "type": "number", "default": 10, "description": "Maximum number of proposals to return." }
+        }
+      }
+    },
+    {
+      "name": "rejectProposalAsync",
+      "description": "Reject an RSI proposal and clean up its isolated worktree and branch.",
+      "riskTier": 2,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "proposalId": { "type": "string", "description": "Proposal ID to reject." },
+          "reason": { "type": "string", "description": "Optional rejection reason." }
+        },
+        "required": ["proposalId"]
+      }
     }
   ]
 }

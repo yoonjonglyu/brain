@@ -119,6 +119,9 @@ export function createBuiltInToolModules(): ToolModule[] {
       scope: ['section', 'domain'],
       targetPath: ['path', 'filePath', 'file'],
       command: ['cmd'],
+      proposalId: ['id'],
+      diagnosisRef: ['diagnosis', 'signature', 'finding'],
+      gateMode: ['mode'],
     },
   },
   {

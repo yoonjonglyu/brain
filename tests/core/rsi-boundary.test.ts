@@ -36,6 +36,7 @@ async function run() {
     assert.strictEqual(guard.classifyPath('src/guards/path-guard.ts', repoRoot).tier, 0);
     assert.strictEqual(guard.classifyPath('src/modules/tasks/lifecycle-guard.ts', repoRoot).tier, 0);
     assert.strictEqual(guard.classifyPath('src/agent-tools/self/index.ts', repoRoot).tier, 0);
+    assert.strictEqual(guard.classifyPath('src/modules/rsi/propose-engine.ts', repoRoot).tier, 0);
     assert.strictEqual(guard.classifyPath('evals/golden-tasks.json', repoRoot).tier, 0);
     assert.strictEqual(guard.classifyPath('tests/core/invariants.test.ts', repoRoot).tier, 0);
     assert.strictEqual(guard.classifyPath('.env.production', repoRoot).tier, 0);
