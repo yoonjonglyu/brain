@@ -103,7 +103,7 @@ export class TaskWorker {
           task.pausedReason = `Auto-paused after ${task.failureStreak} accumulated crashes`;
         } else {
           task.status = 'pending';
-          const policy = task.catchUpPolicy || task.metadata?.catchUpPolicy || 'skip';
+          const policy = task.catchUpPolicy || task.metadata?.catchUpPolicy || 'run_once';
           if (policy === 'run_once') {
             task.scheduledAt = now;
           } else {

@@ -11,7 +11,8 @@ import {
   isValidCron,
   parseCronExpression,
 } from '../../src/infra/cron-utils.js';
-import { AssistantEngine } from '../../src/modules/tasks/assistant.js';
+import assistant, { AssistantEngine } from '../../src/modules/tasks/assistant.js';
+import cronTool from '../../src/agent-tools/cron/index.js';
 import { TaskWorker } from '../../src/modules/tasks/worker.js';
 import { dispatchDelivery } from '../../src/modules/tasks/delivery.js';
 import { WebhookStore } from '../../src/modules/webhooks/webhook-store.js';
@@ -281,6 +282,115 @@ async function run() {
     assert.strictEqual(parsedCfg.gateway.telegram.allowedChatIds, '123,456');
     assert.strictEqual(parsedCfg.system.timezone, 'Asia/Seoul');
     console.log('  ✅ 8. AppConfigSchema preserves Slack/Discord/Telegram gateway fields & timezone');
+
+    // 9. Default run_once Catch-Up Policy, Wake-from-Sleep Recovery, Error Reset, Briefing Status & Diagnostics
+    const wakeDataDir = path.join(tmpDir, 'wake-and-status');
+    fs.mkdirSync(wakeDataDir, { recursive: true });
+    const prevAssistantDir = assistant.dataDir;
+    const wakeEngine = new AssistantEngine({ dataDir: wakeDataDir, pollIntervalMs: 5000 });
+    let capturedBriefingStatus: string | undefined;
+    try {
+      // 9-A. Default catchUpPolicy on scheduleCron must be 'run_once'
+      const defaultCron = wakeEngine.scheduleCron({
+        name: 'default-catchup-cron',
+        schedule: '0 8 * * *',
+        prompt: 'Morning check',
+      });
+      assert.strictEqual(defaultCron.catchUpPolicy, 'run_once', 'Default scheduleCron catchUpPolicy must be run_once');
+
+      // Simulate stale crash error + recurring execution success
+      defaultCron.error = 'Interrupted due to abnormal server/process termination (Crash Recovery)';
+      wakeEngine.store.saveTask(defaultCron);
+
+      let execCount = 0;
+      wakeEngine.runner = {
+        run: async () => {
+          execCount++;
+          return { output: 'Recovered morning fortune', stats: { tokens: 12, apiCalls: 1 } };
+        },
+      };
+
+      const origRecordBriefing = wakeEngine.recordBriefing.bind(wakeEngine);
+      wakeEngine.recordBriefing = (entry: any) => {
+        capturedBriefingStatus = entry.status;
+        return origRecordBriefing(entry);
+      };
+
+      // Simulate missed schedule (> 10 min past) + OS sleep/wake poll gap (> 60s)
+      const pastDue = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      defaultCron.scheduledAt = pastDue;
+      wakeEngine.store.saveTask(defaultCron);
+
+      const skipCron = wakeEngine.scheduleCron({
+        name: 'explicit-skip-cron',
+        schedule: '0 8 * * *',
+        prompt: 'Skip when missed',
+        catchUpPolicy: 'skip',
+      });
+      skipCron.scheduledAt = pastDue;
+      wakeEngine.store.saveTask(skipCron);
+
+      (wakeEngine as any)._lastPollAt = Date.now() - 5 * 60 * 1000;
+      await wakeEngine._pollAndExecute();
+
+      assert.strictEqual(execCount, 1, 'Wake-from-sleep poll gap must catch up and execute missed run_once cron once');
+      const reloadedRunOnce = wakeEngine.store.getTask(defaultCron.id)!;
+      assert.strictEqual(reloadedRunOnce.status, 'pending', 'Recurring run_once cron must cycle back to pending');
+      assert.strictEqual(reloadedRunOnce.error, null, 'Successful cron execution must clear stale task.error');
+      assert.strictEqual(reloadedRunOnce.failureStreak, 0, 'Successful cron execution must reset failureStreak');
+      assert(
+        new Date(reloadedRunOnce.scheduledAt).getTime() > Date.now(),
+        'Recurring run_once cron must advance scheduledAt into the future after catch-up execution'
+      );
+      assert.strictEqual(
+        capturedBriefingStatus,
+        'completed',
+        'Briefing status for completed recurring cron must be recorded as completed, not pending'
+      );
+
+      const reloadedSkip = wakeEngine.store.getTask(skipCron.id)!;
+      assert(
+        new Date(reloadedSkip.scheduledAt).getTime() > Date.now(),
+        'Explicit catchUpPolicy=skip cron must advance to next future cycle without executing on wake'
+      );
+
+      // 9-B. Agent tool scheduleCronAsync default & listCronJobsAsync timezone + diagnostics
+      assistant.dataDir = wakeDataDir;
+      const toolScheduled = await cronTool.scheduleCronAsync(
+        'tz-diagnostic-cron',
+        '0 8 * * *',
+        'Check tz diagnostics',
+        undefined,
+        false,
+        'local',
+        'developer',
+        'normal',
+        undefined,
+        'Asia/Seoul'
+      );
+      assert.strictEqual(toolScheduled.success, true);
+
+      const listed = await cronTool.listCronJobsAsync();
+      const tzJob = listed.jobs.find((j: any) => j.id === toolScheduled.cronId);
+      assert(tzJob, 'listCronJobsAsync must return newly scheduled cron');
+      assert.strictEqual(tzJob.catchUpPolicy, 'run_once', 'scheduleCronAsync default catchUpPolicy must be run_once');
+      assert.strictEqual(tzJob.timezone, 'Asia/Seoul');
+      assert.strictEqual(tzJob.failureStreak, 0);
+      assert.strictEqual(tzJob.lastError, null);
+      assert('lastRunAt' in tzJob, 'listCronJobsAsync must expose lastRunAt');
+      assert(
+        typeof tzJob.nextRunFormatted === 'string' && tzJob.nextRunFormatted !== 'N/A',
+        'listCronJobsAsync must format nextRunFormatted with timezone'
+      );
+
+      const inspectedRecovered = listed.jobs.find((j: any) => j.id === defaultCron.id);
+      assert(inspectedRecovered && inspectedRecovered.lastRunAt, 'Executed cron must populate lastRunAt');
+      assert.strictEqual(inspectedRecovered?.lastError, null, 'Executed cron must report lastError=null');
+    } finally {
+      assistant.dataDir = prevAssistantDir;
+      wakeEngine.close();
+    }
+    console.log('  ✅ 9. Default run_once catch-up, sleep/wake recovery, error reset, briefing status & diagnostics verified');
 
     console.log('\n🎉 [Success] Cron hardening suite passed cleanly!');
   } finally {

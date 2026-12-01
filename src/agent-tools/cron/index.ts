@@ -39,7 +39,7 @@ export async function scheduleCronAsync(
   deliver?: string,
   profileId: string = 'developer',
   priority: TaskPriority = 'normal',
-  catchUpPolicy: 'skip' | 'run_once' = 'skip',
+  catchUpPolicy: 'skip' | 'run_once' = 'run_once',
   timezone?: string
 ) {
   if (!isValidCron(schedule)) {
@@ -86,9 +86,10 @@ export async function listCronJobsAsync() {
   return {
     total: jobs.length,
     jobs: jobs.map((j) => {
+      const tz = j.metadata?.timezone || null;
       let nextRunFormatted = 'N/A';
       try {
-        if (j.cron) nextRunFormatted = formatNextRun(new Date(j.scheduledAt));
+        if (j.cron) nextRunFormatted = formatNextRun(new Date(j.scheduledAt), { timeZone: tz || undefined });
       } catch {}
 
       return {
@@ -98,6 +99,11 @@ export async function listCronJobsAsync() {
         nextRun: j.scheduledAt,
         nextRunFormatted,
         status: j.status,
+        catchUpPolicy: j.catchUpPolicy || j.metadata?.catchUpPolicy || 'run_once',
+        timezone: tz,
+        lastRunAt: j.finishedAt || null,
+        failureStreak: j.failureStreak || 0,
+        lastError: j.error || null,
         deliver: j.deliver || 'local',
         noAgent: j.noAgent || false,
         script: j.script || null,

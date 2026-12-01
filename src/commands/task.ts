@@ -461,8 +461,8 @@ export const cronHandler: SlashCommandHandler = {
       const script = (flags.script as string) || null;
       const profileId = (flags.profile as string) || session.profile?.profileId || 'developer';
       const timezone = typeof flags.tz === 'string' ? flags.tz.trim() : typeof flags.timezone === 'string' ? flags.timezone.trim() : undefined;
-      const rawCatchUp = String(flags['catch-up'] || flags.catchUpPolicy || 'skip').toLowerCase();
-      const catchUpPolicy = rawCatchUp === 'run_once' ? 'run_once' : 'skip';
+      const rawCatchUp = String(flags['catch-up'] || flags.catchUpPolicy || 'run_once').toLowerCase();
+      const catchUpPolicy = rawCatchUp === 'skip' ? 'skip' : 'run_once';
 
       // Consistently block arbitrary shell --script registration from any remote messenger gateway session (Telegram, Slack, Discord)
       const isRemoteGatewaySession =
@@ -518,13 +518,14 @@ export const cronHandler: SlashCommandHandler = {
     const rows = jobs.map((j: any) => {
       let nextFormatted = 'N/A';
       try {
-        if (j.cron) nextFormatted = formatNextRun(new Date(j.scheduledAt));
+        if (j.cron) nextFormatted = formatNextRun(new Date(j.scheduledAt), { timeZone: j.metadata?.timezone });
       } catch {}
       const deliverTag = j.deliver ? ` [📬 ${j.deliver}]` : '';
       const noAgentTag = j.noAgent ? ' [⚡ no-agent]' : '';
+      const catchUpTag = ` [🔁 ${j.catchUpPolicy || j.metadata?.catchUpPolicy || 'run_once'}]`;
       const statusTag = j.status === 'paused' ? ' [⏸️ PAUSED]' : '';
       const reasonTag = j.pausedReason ? ` (Reason: ${j.pausedReason})` : '';
-      return `• [${j.id}] "${j.metadata?.cronName || j.title}"${statusTag}\n   └ Schedule: ${j.cron} | Next Run: ${nextFormatted}${deliverTag}${noAgentTag}${reasonTag}`;
+      return `• [${j.id}] "${j.metadata?.cronName || j.title}"${statusTag}\n   └ Schedule: ${j.cron} | Next Run: ${nextFormatted}${deliverTag}${catchUpTag}${noAgentTag}${reasonTag}`;
     }).join('\n\n');
 
     return {

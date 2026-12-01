@@ -202,11 +202,18 @@ export async function executeAssistantTask(
       task.status = 'pending';
     } else {
       task.failureStreak = 0;
+      task.error = null;
       incidentManager.resolveIncident(task.id);
       if (!task.cron) {
         task.status = 'completed';
       }
     }
+
+    const runOutcomeStatus: TaskStatus = isExecutionFailure
+      ? (task.status === 'paused' ? 'paused' : 'failed')
+      : res.interrupted
+        ? 'pending'
+        : 'completed';
 
     if (task.cron && task.status !== 'paused' && !res.interrupted) {
       try {
@@ -220,11 +227,11 @@ export async function executeAssistantTask(
       }
     }
 
-    if (task.status === 'completed') {
+    if (runOutcomeStatus === 'completed') {
       logger.info(`✅ [Assistant Worker] Task [${task.id}] finished successfully.`);
     } else if (task.status === 'paused') {
       logger.warn(`⏸️ [Assistant Worker] Task [${task.id}] paused: ${task.pausedReason}`);
-    } else if (task.status === 'failed') {
+    } else if (runOutcomeStatus === 'failed') {
       logger.warn(`⚠️ [Assistant Worker] Task [${task.id}] marked as failed: ${task.error}`);
     }
     deps.store.saveTask(task);
@@ -238,7 +245,7 @@ export async function executeAssistantTask(
       deps.recordBriefing({
         taskId: task.id,
         title: task.title,
-        status: task.status,
+        status: runOutcomeStatus,
         summary: typeof res.output === 'string' ? res.output.substring(0, 300) : '',
         tokens: res.stats?.tokens || 0,
       });
@@ -367,6 +374,7 @@ export function syncAssistantHitlDecision(
   if (approved) {
     task.result = resumeResult?.output || task.result;
     task.failureStreak = 0;
+    task.error = null;
     task.finishedAt = now;
     if (resumeResult?.interrupted) {
       task.status = 'pending';
@@ -385,7 +393,7 @@ export function syncAssistantHitlDecision(
       deps.recordBriefing({
         taskId: task.id,
         title: task.title,
-        status: task.status,
+        status: 'completed',
         summary: typeof task.result === 'string' ? task.result.substring(0, 300) : '',
         tokens: resumeResult?.stats?.tokens || 0,
       });

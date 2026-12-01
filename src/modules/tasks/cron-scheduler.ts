@@ -31,7 +31,7 @@ export class CronScheduler {
         const scheduledTime = new Date(task.scheduledAt);
         // When scheduled time is more than 10 minutes in the past (missed due to sleep or downtime)
         if (scheduledTime.getTime() < now.getTime() - 10 * 60 * 1000) {
-          const policy = task.catchUpPolicy || task.metadata?.catchUpPolicy || 'skip';
+          const policy = task.catchUpPolicy || task.metadata?.catchUpPolicy || 'run_once';
           if (policy === 'skip') {
             const nextRun = getNextCronOccurrence(task.cron!, now, task.metadata?.timezone);
             task.scheduledAt = nextRun.toISOString();
@@ -61,7 +61,7 @@ export class CronScheduler {
     deliver = null,
     profileId = 'developer',
     priority = 'normal',
-    catchUpPolicy = 'skip',
+    catchUpPolicy = 'run_once',
     timezone,
     metadata = {},
   }: ScheduleCronOptions): AssistantTask {

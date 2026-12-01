@@ -20,7 +20,12 @@
           "deliver": { "type": "string", "description": "Destination channel: 'telegram' or 'telegram:<chatId>', 'slack' or 'slack:<channelId>', 'discord' or 'discord:<channelId>', 'webhook:https://...', or 'local'" },
           "profileId": { "type": "string", "description": "Agent profile to execute under", "default": "developer" },
           "priority": { "type": "string", "enum": ["low", "normal", "high", "critical"], "default": "normal" },
-          "catchUpPolicy": { "type": "string", "enum": ["skip", "run_once"], "default": "skip" },
+          "catchUpPolicy": {
+            "type": "string",
+            "enum": ["skip", "run_once"],
+            "default": "run_once",
+            "description": "How to handle runs missed while offline/asleep: 'run_once' executes a missed schedule once on wake/reboot, whereas 'skip' advances to the next future cycle."
+          },
           "timezone": { "type": "string", "description": "Optional IANA timezone (e.g. 'Asia/Seoul', 'America/New_York')" }
         },
         "required": ["name", "schedule"]

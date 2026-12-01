@@ -53,6 +53,35 @@ export interface DeliveryAttachment {
   caption?: string;
 }
 
+const TRANSIENT_NETWORK_ERR_RE = /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|UND_ERR_|network/i;
+
+/**
+ * Retries transient network errors (e.g., immediately after OS wake-from-sleep) without delaying tests or non-transient 4xx errors.
+ */
+async function sendWithTransientRetry<T>(fn: () => Promise<T>): Promise<T> {
+  if (isTestEnvironment()) {
+    return fn();
+  }
+  const backoffsMs = [2000, 4000];
+  let lastErr: any;
+  for (let attempt = 0; attempt <= backoffsMs.length; attempt++) {
+    try {
+      return await fn();
+    } catch (err: any) {
+      lastErr = err;
+      const errText = `${err?.code || ''} ${err?.message || err}`;
+      if (attempt < backoffsMs.length && TRANSIENT_NETWORK_ERR_RE.test(errText)) {
+        const delay = backoffsMs[attempt];
+        logger.warn(`[Delivery] Transient network error (${err?.message || err}); retrying in ${delay}ms...`);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
+
 /**
  * Multi-channel briefing and result dispatch (Telegram, Webhook, Local)
  */
@@ -148,9 +177,13 @@ export async function dispatchDelivery(
         const provider = new ProviderCtor({ botToken, [spec.targetOptionKey === 'chat_id' ? 'chatId' : 'channelId']: targetId });
 
         if (task.metadata?.interrupted && task.metadata?.interruptId) {
-          await provider.sendHitlKeyboard(task.metadata.interruptId, deliveryMessage, targetId);
+          await sendWithTransientRetry(() =>
+            provider.sendHitlKeyboard(task.metadata.interruptId, deliveryMessage, targetId)
+          );
         } else {
-          await provider.sendMessage(deliveryMessage, { [spec.targetOptionKey]: targetId });
+          await sendWithTransientRetry(() =>
+            provider.sendMessage(deliveryMessage, { [spec.targetOptionKey]: targetId })
+          );
           if (Array.isArray(attachments) && typeof provider.sendPhoto === 'function') {
             for (const att of attachments) {
               if (att?.type === 'photo' && (att.base64 || att.filePath)) {

@@ -83,6 +83,7 @@ export class AssistantEngine {
   public executionsFile: string;
   public activeTaskExecution: string | null = null;
   public lastSensorCheckTime: number = 0;
+  private _lastPollAt: number = 0;
 
   get pollIntervalMs(): number { return this._worker.pollIntervalMs; }
   set pollIntervalMs(ms: number) { this._worker.pollIntervalMs = ms; }
@@ -244,7 +245,7 @@ export class AssistantEngine {
     deliver = null,
     noAgent = false,
     script = null,
-    catchUpPolicy = 'skip',
+    catchUpPolicy = 'run_once',
     metadata = {}
   }: EnqueueTaskOptions): AssistantTask {
     validateLifecycleSafety(prompt, `task prompt "${title || 'task'}"`);
@@ -264,7 +265,7 @@ export class AssistantEngine {
         existingCron.deliver = deliver || metadata?.deliver || existingCron.deliver || null;
         existingCron.noAgent = noAgent || metadata?.no_agent || false;
         existingCron.script = script || metadata?.script || null;
-        existingCron.catchUpPolicy = catchUpPolicy || metadata?.catchUpPolicy || 'skip';
+        existingCron.catchUpPolicy = catchUpPolicy || metadata?.catchUpPolicy || 'run_once';
         existingCron.status = 'pending';
         existingCron.failureStreak = 0;
         existingCron.pausedAt = null;
@@ -298,7 +299,7 @@ export class AssistantEngine {
       failureStreak: 0,
       pausedAt: null,
       pausedReason: null,
-      catchUpPolicy: catchUpPolicy || metadata?.catchUpPolicy || 'skip',
+      catchUpPolicy: catchUpPolicy || metadata?.catchUpPolicy || 'run_once',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       startedAt: null,
@@ -420,16 +421,26 @@ export class AssistantEngine {
       this._rescheduleMissedCrons();
       this._archiveOldTasks(30);
       this._startupMaintenance();
+      this._lastPollAt = Date.now();
     }
     this._worker.start(runnerOrInterval);
   }
 
   stopWorker(): void {
+    this._lastPollAt = 0;
     this._worker.stop();
   }
 
   async _pollAndExecute(): Promise<void> {
     if (this.activeTaskExecution) return;
+
+    const nowMs = Date.now();
+    const wakeThresholdMs = Math.max(60_000, this.pollIntervalMs * 6);
+    if (this._lastPollAt > 0 && nowMs - this._lastPollAt > wakeThresholdMs) {
+      logger.info(`[Assistant] Detected wall-clock jump (${Math.round((nowMs - this._lastPollAt) / 1000)}s); evaluating missed cron catch-up.`);
+      this._rescheduleMissedCrons();
+    }
+    this._lastPollAt = nowMs;
 
     const sensorIntervalMs = config.get('tasks.sensorIntervalMs', 5 * 60 * 1000);
     if (Date.now() - this.lastSensorCheckTime > sensorIntervalMs) {
