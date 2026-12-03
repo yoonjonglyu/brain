@@ -30,6 +30,7 @@ The architecture and technical specifications across all subsystems are cataloge
 | **[`SECRETARY.md`](./SECRETARY.md)** | **Autonomous Secretary** | 24/7 background worker, persistent task queue (`tasks.db`), autonomous briefing ledger |
 | **[`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md)** | **Harness² Architecture** | 8 mutable components (c1..c8), PPC (Propose–Probe–Compose), domain library spec |
 | **[`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md)** | **RSI Self-Improvement** | Tier 0–3 mutability boundary, 5 RSI-native tools (`self.inspect`/`proposePatch`/`promote`), Watchdog rollback & roadmap |
+| **[`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md)** | **Dolls Autonomous Identity** | Single-harness mounted identity (`dolls.db`), deterministic `IdentityCompiler`, pluggable drives, bounded evolution & switchable channels |
 | **[`google-harness2.md`](./google-harness2.md)** | **Research Reference** | Google Research Harness² analysis and deep comparison with Brain |
 | **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **Elastic Context Engine** | Pull-First catalogs, model-aware dynamic budgets, observation decay & user-input-preserving L1–L4 compaction |
 | **[`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)** | **Precision Code Engine** | Fuzzy indentation code patching (`replaceLinesAsync`), pre/post syntax verification |
