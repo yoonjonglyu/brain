@@ -287,6 +287,17 @@ async function run() {
     verifyDb.close();
     assert.strictEqual(row.catch_up_policy, 'skip');
     assert.strictEqual(row.error, 'Interrupted due to crash');
+
+    // Verify percentage-scale eval passRate (e.g. 66.7 from eval_live_*.json) normalizes & flags EVAL_REGRESSION
+    fs.writeFileSync(
+      path.join(evalsDir, 'eval_deterministic_test.json'),
+      JSON.stringify({ mode: 'live', summary: { passRate: 66.7, passed: 4, total: 6 }, timestamp: new Date().toISOString() }),
+      'utf8'
+    );
+    const evalWarnReport = await agentTools.run('self', 'inspectSelfAsync', { scope: 'eval', lookbackHours: 72 });
+    const evalFinding = (evalWarnReport.findings || []).find((f: any) => f.code === 'EVAL_REGRESSION');
+    assert(evalFinding, 'Percentage passRate 66.7 (<80%) must trigger EVAL_REGRESSION finding');
+    assert(evalFinding.summary.includes('66.7%'), `Expected 66.7% in summary, got: ${evalFinding.summary}`);
     console.log('  ✅ 6. Read-only self.inspectSelfAsync & checkBoundaryAsync verified without side effects');
 
     console.log('\n🎉 [Success] All RSI-1 boundary & diagnostics tests passed cleanly!');

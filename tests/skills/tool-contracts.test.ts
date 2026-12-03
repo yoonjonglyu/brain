@@ -109,7 +109,7 @@ async function run() {
       }
     }
   }
-  console.log('  ✅ 1. All 11 built-in tools pass 3-way schema/AST/alias parity check');
+  console.log('  ✅ 1. All 12 built-in tools pass 3-way schema/AST/alias parity check');
 
   // 2. memory.recallChronicleAsync positional parity (no significance/limit shift)
   const origRecallChronicle = agentChronicle.recallChronicle.bind(agentChronicle);

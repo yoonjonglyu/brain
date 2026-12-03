@@ -245,21 +245,23 @@ function collectEvalDiagnostics(findings: SelfFinding[]) {
   try {
     const raw = JSON.parse(fs.readFileSync(files[0].full, 'utf8'));
     const summary = raw.summary || raw;
-    const passRate =
+    const rawPassRate =
       typeof summary.passRate === 'number'
         ? summary.passRate
         : typeof summary.passed === 'number' && typeof summary.total === 'number' && summary.total > 0
           ? summary.passed / summary.total
           : null;
+    const normalizedRate =
+      rawPassRate !== null ? (rawPassRate > 1 ? rawPassRate / 100 : rawPassRate) : null;
 
-    if (passRate !== null && passRate < 0.8) {
+    if (normalizedRate !== null && normalizedRate < 0.8) {
       findings.push({
         code: 'EVAL_REGRESSION',
         severity: 'warn',
         component: 'eval',
         suggestedTier: 1,
-        summary: `Latest eval (${files[0].name}) pass rate ${(passRate * 100).toFixed(1)}% is below 80.0% threshold.`,
-        details: { file: files[0].name, passRate },
+        summary: `Latest eval (${files[0].name}) pass rate ${(normalizedRate * 100).toFixed(1)}% is below 80.0% threshold.`,
+        details: { file: files[0].name, passRate: normalizedRate },
       });
     }
 
@@ -270,7 +272,7 @@ function collectEvalDiagnostics(findings: SelfFinding[]) {
       latest: {
         file: files[0].name,
         mode: raw.mode || summary.mode || null,
-        passRate,
+        passRate: normalizedRate,
         passed: summary.passed ?? null,
         total: summary.total ?? null,
         timestamp: raw.timestamp || new Date(files[0].mtimeMs).toISOString(),
