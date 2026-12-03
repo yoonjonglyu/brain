@@ -11,7 +11,9 @@ export type RsiProposalStatus =
   | 'rejected'
   | 'failed_gate'
   | 'promoted'
-  | 'rolled_back';
+  | 'rolled_back'
+  | 'superseded'
+  | 'needs_readapt';
 
 export interface RsiGateCheckResult {
   name: string;
@@ -48,6 +50,9 @@ export interface RsiProposalRecord {
   gateReport: RsiGateReport | null;
   reviewCard: string;
   rejectReason: string | null;
+  promotedCommit?: string | null;
+  patchFile?: string | null;
+  regressionTests?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -99,6 +104,9 @@ export class RsiProposalStore {
         gate_report TEXT,
         review_card TEXT DEFAULT '',
         reject_reason TEXT,
+        promoted_commit TEXT,
+        patch_file TEXT,
+        regression_tests TEXT DEFAULT '[]',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -109,6 +117,20 @@ export class RsiProposalStore {
       CREATE INDEX IF NOT EXISTS idx_rsi_proposals_diag_created
         ON rsi_proposals (diagnosis_ref, created_at DESC);
     `);
+
+    // Non-destructive column migration for existing proposals.db files
+    const existingCols = new Set(
+      (this.db.prepare('PRAGMA table_info(rsi_proposals)').all() as Array<{ name: string }>).map((c) => c.name)
+    );
+    if (!existingCols.has('promoted_commit')) {
+      this.db.exec('ALTER TABLE rsi_proposals ADD COLUMN promoted_commit TEXT');
+    }
+    if (!existingCols.has('patch_file')) {
+      this.db.exec('ALTER TABLE rsi_proposals ADD COLUMN patch_file TEXT');
+    }
+    if (!existingCols.has('regression_tests')) {
+      this.db.exec("ALTER TABLE rsi_proposals ADD COLUMN regression_tests TEXT DEFAULT '[]'");
+    }
   }
 
   private _safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
@@ -138,6 +160,9 @@ export class RsiProposalStore {
       gateReport: this._safeJsonParse<RsiGateReport | null>(row.gate_report, null),
       reviewCard: row.review_card || '',
       rejectReason: row.reject_reason || null,
+      promotedCommit: row.promoted_commit || null,
+      patchFile: row.patch_file || null,
+      regressionTests: this._safeJsonParse<string[]>(row.regression_tests, []),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -153,12 +178,14 @@ export class RsiProposalStore {
           id, title, diagnosis_ref, status, effective_tier, repo_root,
           worktree_path, branch_name, base_commit, changed_files,
           estimated_loc, diff_stat, diff_preview, gate_report,
-          review_card, reject_reason, created_at, updated_at
+          review_card, reject_reason, promoted_commit, patch_file, regression_tests,
+          created_at, updated_at
         ) VALUES (
           @id, @title, @diagnosis_ref, @status, @effective_tier, @repo_root,
           @worktree_path, @branch_name, @base_commit, @changed_files,
           @estimated_loc, @diff_stat, @diff_preview, @gate_report,
-          @review_card, @reject_reason, @created_at, @updated_at
+          @review_card, @reject_reason, @promoted_commit, @patch_file, @regression_tests,
+          @created_at, @updated_at
         )
         ON CONFLICT(id) DO UPDATE SET
           title = excluded.title,
@@ -176,6 +203,9 @@ export class RsiProposalStore {
           gate_report = excluded.gate_report,
           review_card = excluded.review_card,
           reject_reason = excluded.reject_reason,
+          promoted_commit = excluded.promoted_commit,
+          patch_file = excluded.patch_file,
+          regression_tests = excluded.regression_tests,
           updated_at = excluded.updated_at
       `)
       .run({
@@ -195,6 +225,9 @@ export class RsiProposalStore {
         gate_report: record.gateReport ? JSON.stringify(record.gateReport) : null,
         review_card: record.reviewCard || '',
         reject_reason: record.rejectReason || null,
+        promoted_commit: record.promotedCommit || null,
+        patch_file: record.patchFile || null,
+        regression_tests: JSON.stringify(record.regressionTests || []),
         created_at: record.createdAt,
         updated_at: record.updatedAt,
       });
@@ -224,7 +257,14 @@ export class RsiProposalStore {
   public updateStatus(
     id: string,
     status: RsiProposalStatus,
-    patch: { rejectReason?: string | null; worktreePath?: string | null; branchName?: string | null } = {}
+    patch: {
+      rejectReason?: string | null;
+      worktreePath?: string | null;
+      branchName?: string | null;
+      promotedCommit?: string | null;
+      patchFile?: string | null;
+      regressionTests?: string[];
+    } = {}
   ): RsiProposalRecord | null {
     const existing = this.getProposal(id);
     if (!existing) return null;
@@ -234,10 +274,30 @@ export class RsiProposalStore {
       rejectReason: patch.rejectReason !== undefined ? patch.rejectReason : existing.rejectReason,
       worktreePath: patch.worktreePath !== undefined ? patch.worktreePath : existing.worktreePath,
       branchName: patch.branchName !== undefined ? patch.branchName : existing.branchName,
+      promotedCommit: patch.promotedCommit !== undefined ? patch.promotedCommit : existing.promotedCommit,
+      patchFile: patch.patchFile !== undefined ? patch.patchFile : existing.patchFile,
+      regressionTests: patch.regressionTests !== undefined ? patch.regressionTests : existing.regressionTests,
       updatedAt: new Date().toISOString(),
     };
     this.saveProposal(updated);
     return updated;
+  }
+
+  public listPromotedForRepo(repoRoot: string): RsiProposalRecord[] {
+    this._ensureOpen();
+    if (!this.db) return [];
+    const targetNorm = path.resolve(repoRoot).toLowerCase();
+    const rows = this.db
+      .prepare(
+        `SELECT *
+         FROM rsi_proposals
+         WHERE status = 'promoted' AND effective_tier = 1
+         ORDER BY created_at ASC`
+      )
+      .all() as any[];
+    return rows
+      .map((r) => this._rowToRecord(r))
+      .filter((r) => path.resolve(r.repoRoot).toLowerCase() === targetNorm);
   }
 
   public countProposalsSince(sinceIso: string): number {

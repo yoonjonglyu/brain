@@ -4,6 +4,7 @@
 import selfBoundaryGuard from '../guards/rsi-boundary.js';
 import rsiProposalEngine from '../modules/rsi/propose-engine.js';
 import rsiPromotionEngine from '../modules/rsi/promoter.js';
+import rsiUpdateReconciler from '../modules/rsi/update-reconciler.js';
 import type { RsiProposalStatus } from '../modules/rsi/proposal-store.js';
 import { inspectSelfAsync } from '../agent-tools/self/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
@@ -14,12 +15,14 @@ const VALID_STATUSES = new Set<RsiProposalStatus>([
   'failed_gate',
   'promoted',
   'rolled_back',
+  'superseded',
+  'needs_readapt',
 ]);
 
 export const rsiHandler: SlashCommandHandler = {
   name: 'rsi',
   aliases: [],
-  description: 'Inspect self-diagnostics, Tier 0-3 boundaries, and RSI proposals (/rsi [status|list|show|promote|reject|boundary])',
+  description: 'Inspect self-diagnostics, boundaries, and RSI proposals (/rsi [status|list|show|promote|reject|reconcile|boundary])',
   category: 'tools',
   async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
@@ -37,7 +40,7 @@ export const rsiHandler: SlashCommandHandler = {
           `=== 🧬 Brain RSI Self-Diagnostics (${report.status.toUpperCase()}) ===\n` +
           `• Findings: ${report.findingCount} | Pending Proposals: ${pending.length}\n\n` +
           `${findingsText}\n\n` +
-          `👉 Commands: /rsi list | /rsi show <id> | /rsi promote <id> | /rsi reject <id> [reason] | /rsi boundary <path>`,
+          `👉 Commands: /rsi list | /rsi show <id> | /rsi promote <id> | /rsi reject <id> [reason] | /rsi reconcile [ref] | /rsi boundary <path>`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -121,6 +124,27 @@ export const rsiHandler: SlashCommandHandler = {
       };
     }
 
+    if (sub === 'reconcile' || sub === 'sync') {
+      const rest = args.slice(1);
+      const apply = rest.includes('--apply');
+      const upstreamRef = rest.find((a) => !a.startsWith('--')) || 'origin/main';
+      const res = await rsiUpdateReconciler.reconcileWithUpstream({
+        upstreamRef,
+        dryRun: !apply,
+      });
+      const icon = res.success ? '🔄' : '⚠️';
+      const lines = [
+        `${icon} [RSI Update Reconciler] (${res.mode})`,
+        `• Upstream Ref: ${upstreamRef}`,
+        `• Reapplied: ${res.reapplied.length} | Superseded (Auto-Graduated): ${res.superseded.length} | Needs Re-Adapt: ${res.needsReadapt.length}`,
+        `• Summary: ${res.message}`,
+      ];
+      return {
+        output: lines.join('\n'),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     if (sub === 'boundary' || sub === 'check') {
       const targetPath = (args[1] || '').trim();
       if (!targetPath) {
@@ -144,7 +168,7 @@ export const rsiHandler: SlashCommandHandler = {
     }
 
     return {
-      output: 'Usage: /rsi [status|list [status]|show <id>|promote <id>|reject <id> [reason]|boundary <path>]',
+      output: 'Usage: /rsi [status|list [status]|show <id>|promote <id>|reject <id> [reason]|reconcile [ref] [--apply]|boundary <path>]',
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

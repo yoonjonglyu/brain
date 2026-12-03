@@ -2,6 +2,7 @@
 // RSI-3 HITL-Gated Promotion, Tier 2 Non-Regression Auto-Promotion,
 // Last-Known-Good Snapshot, and GatewayWatchdog Automatic Rollback (Defibrillator).
 
+import fs from 'fs';
 import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import path from 'path';
@@ -13,6 +14,7 @@ import domainLibrary from '../../core/memory/domain-library.js';
 import { dispatchDelivery } from '../tasks/delivery.js';
 import { RsiProposalStore, type RsiProposalRecord } from './proposal-store.js';
 import { unlinkNodeModulesJunction } from './propose-engine.js';
+import rsiOverlayManager from './overlay-manager.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -25,6 +27,8 @@ export interface WatchdogHealthResult {
 export interface PromoteProposalOptions {
   approvedByHuman?: boolean;
   skipRuntimeRestart?: boolean;
+  useOverlayForTier2?: boolean;
+  overlayTargetHome?: string;
   buildCommand?: string;
   restartCommand?: string;
   healthCheck?: () => Promise<WatchdogHealthResult>;
@@ -42,6 +46,8 @@ export interface PromoteProposalResult {
   restoredCommit?: string;
   watchdogPassed?: boolean;
   rolledBack?: boolean;
+  overlayPaths?: string[];
+  patchFile?: string;
   proposal?: RsiProposalRecord;
 }
 
@@ -209,6 +215,59 @@ export class RsiPromotionEngine {
 
     const autoPromoted = proposal.effectiveTier === 2 && options.approvedByHuman !== true && tier2AutoAllowed;
     const repoRoot = path.resolve(proposal.repoRoot);
+    const isPackageRepo = path.resolve(repoRoot) === path.resolve(PATHS.packageRoot);
+
+    // Tier 2 Overlay Path: install verified skills/profiles into ~/.brain/ so upstream git/npm updates never collide
+    const shouldUseOverlay =
+      proposal.effectiveTier === 2 &&
+      Boolean(proposal.worktreePath) &&
+      rsiOverlayManager.canPromoteAsOverlay(proposal.changedFiles) &&
+      (options.useOverlayForTier2 === true || (options.useOverlayForTier2 !== false && isPackageRepo));
+
+    if (shouldUseOverlay && proposal.worktreePath) {
+      const overlayRes = await rsiOverlayManager.applyTier2Overlay({
+        worktreePath: proposal.worktreePath,
+        changedFiles: proposal.changedFiles,
+        userHome: options.overlayTargetHome,
+      });
+      if (!overlayRes.success) {
+        return {
+          success: false,
+          code: overlayRes.code || 'ERR_RSI_OVERLAY_FAILED',
+          message: overlayRes.message,
+          proposal,
+        };
+      }
+
+      unlinkNodeModulesJunction(proposal.worktreePath);
+      await this.worktreeManager.removeWorktree(proposal.branchName || proposal.worktreePath, repoRoot);
+
+      const updated = this.store.updateStatus(proposalId, 'promoted', {
+        worktreePath: null,
+        branchName: null,
+      });
+
+      if (!isTestEnvironment()) {
+        try {
+          domainLibrary.reflect({
+            domain: 'rsi',
+            taskPrompt: `RSI Tier 2 overlay ${proposalId}: ${proposal.title}`,
+            resultOutput: `Installed update-safe Tier 2 overlay (${overlayRes.overlayPaths.join(', ')}).`,
+            success: true,
+          });
+        } catch {}
+      }
+
+      return {
+        success: true,
+        autoPromoted,
+        watchdogPassed: true,
+        rolledBack: false,
+        overlayPaths: overlayRes.overlayPaths,
+        message: `Proposal '${proposalId}' promoted to Tier 2 user overlay (${overlayRes.overlayPaths.length} file(s), update-safe).`,
+        proposal: updated || proposal,
+      };
+    }
 
     // TOCTOU Anti-Gaming Re-Audit directly against current HEAD...branch before merging
     const diffRes = await runGitInDir(['diff', `HEAD...${proposal.branchName}`], repoRoot);
@@ -259,7 +318,6 @@ export class RsiPromotionEngine {
       };
     }
 
-    const isPackageRepo = path.resolve(repoRoot) === path.resolve(PATHS.packageRoot);
     const buildCmd =
       options.buildCommand ??
       (isPackageRepo && proposal.effectiveTier === 1
@@ -353,12 +411,30 @@ export class RsiPromotionEngine {
     const newHeadRes = await runGitInDir(['rev-parse', 'HEAD'], repoRoot);
     const promotedCommit = newHeadRes.stdout || prevHead;
 
+    // Export standalone unified patch & regression tests for future upstream update reconciliation
+    let patchFilePath: string | null = null;
+    const regressionTests = (proposal.changedFiles || []).filter((f) => /^tests\//i.test(f));
+    try {
+      const patchRes = await runGitInDir(['diff', `${prevHead}..${promotedCommit}`], repoRoot);
+      if (patchRes.code === 0 && patchRes.stdout.trim()) {
+        const patchesDir = path.join(PATHS.data, 'rsi', 'patches');
+        fs.mkdirSync(patchesDir, { recursive: true });
+        patchFilePath = path.join(patchesDir, `${proposalId}.patch`);
+        fs.writeFileSync(patchFilePath, `${patchRes.stdout}\n`, 'utf8');
+      }
+    } catch (patchErr: any) {
+      logger.debug(`[RsiPromotionEngine] Failed to archive patch file: ${patchErr?.message || patchErr}`);
+    }
+
     if (proposal.worktreePath) unlinkNodeModulesJunction(proposal.worktreePath);
     await this.worktreeManager.removeWorktree(proposal.branchName || proposal.worktreePath!, repoRoot);
 
     const updated = this.store.updateStatus(proposalId, 'promoted', {
       worktreePath: null,
       branchName: null,
+      promotedCommit,
+      patchFile: patchFilePath,
+      regressionTests,
     });
 
     if (!isTestEnvironment()) {
@@ -381,6 +457,7 @@ export class RsiPromotionEngine {
       previousCommit: prevHead,
       watchdogPassed: true,
       rolledBack: false,
+      patchFile: patchFilePath || undefined,
       message: `Proposal '${proposalId}' ${autoPromoted ? 'auto-promoted (Tier 2)' : 'promoted (HITL)'} to local commit ${promotedCommit.slice(0, 7)}.`,
       proposal: updated || proposal,
     };

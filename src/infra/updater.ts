@@ -881,28 +881,76 @@ export class BrainUpdater {
           timeoutMs: 60_000,
         });
         if (pullRes.exitCode !== 0) {
-          const detail = pullRes.stderr.trim() || pullRes.stdout.trim();
-          steps.push({ step: 'git-pull', status: 'failed', detail });
-          if (stashed) {
-            await this.runCmd('git', ['stash', 'pop'], { cwd: pkgRoot, timeoutMs: 10_000 });
+          let reconciledOk = false;
+          if (!this.deps.exec && !isTestEnvironment()) {
+            try {
+              const { RsiProposalStore } = await import('../modules/rsi/proposal-store.js');
+              const { RsiUpdateReconciler } = await import('../modules/rsi/update-reconciler.js');
+              const rsiStore = new RsiProposalStore();
+              const promotedRsi = rsiStore.listPromotedForRepo(pkgRoot);
+              if (promotedRsi.length > 0) {
+                const fetchRes = await this.runCmd('git', ['fetch', 'origin', branch], {
+                  cwd: pkgRoot,
+                  timeoutMs: 60_000,
+                });
+                if (fetchRes.exitCode === 0) {
+                  const reconciler = new RsiUpdateReconciler(rsiStore);
+                  const recRes = await reconciler.reconcileWithUpstream({
+                    repoRoot: pkgRoot,
+                    upstreamRef: `origin/${branch}`,
+                    dryRun: false,
+                  });
+                  if (recRes.success) {
+                    reconciledOk = true;
+                    steps.push({
+                      step: 'rsi-reconcile',
+                      status: 'ok',
+                      detail: recRes.message,
+                    });
+                  } else {
+                    steps.push({
+                      step: 'rsi-reconcile',
+                      status: 'failed',
+                      detail: recRes.message,
+                    });
+                  }
+                }
+              }
+              rsiStore.close();
+            } catch (recErr: any) {
+              steps.push({
+                step: 'rsi-reconcile',
+                status: 'failed',
+                detail: recErr?.message || String(recErr),
+              });
+            }
           }
-          return {
-            success: false,
-            installMode,
-            previousVersion,
-            newVersion: previousVersion,
-            dryRun,
-            steps,
-            gatewayRestarted: false,
-            restartRequired: false,
-            error: `git pull failed: ${detail}`,
-          };
+
+          if (!reconciledOk) {
+            const detail = pullRes.stderr.trim() || pullRes.stdout.trim();
+            steps.push({ step: 'git-pull', status: 'failed', detail });
+            if (stashed) {
+              await this.runCmd('git', ['stash', 'pop'], { cwd: pkgRoot, timeoutMs: 10_000 });
+            }
+            return {
+              success: false,
+              installMode,
+              previousVersion,
+              newVersion: previousVersion,
+              dryRun,
+              steps,
+              gatewayRestarted: false,
+              restartRequired: false,
+              error: `git pull failed: ${detail}`,
+            };
+          }
+        } else {
+          steps.push({
+            step: 'git-pull',
+            status: 'ok',
+            detail: pullRes.stdout.trim().split('\n').slice(-1)[0] || `origin/${branch}`,
+          });
         }
-        steps.push({
-          step: 'git-pull',
-          status: 'ok',
-          detail: pullRes.stdout.trim().split('\n').slice(-1)[0] || `origin/${branch}`,
-        });
 
         const installRes = await this.runCmd(pm, ['install'], {
           cwd: pkgRoot,

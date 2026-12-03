@@ -7,6 +7,7 @@ import path from 'path';
 import { AsyncLocalStorage } from 'async_hooks';
 import PATHS from '../infra/paths.js';
 import logger from '../infra/log/index.js';
+import { detectInstallMode, type InstallMode } from '../infra/updater-helpers.js';
 import pathGuard from './path-guard.js';
 import { validateLifecycleSafety, LifecycleGuardError } from '../modules/tasks/lifecycle-guard.js';
 
@@ -474,7 +475,7 @@ export class SelfBoundaryGuard {
    */
   validatePatchPlan(
     edits: RsiPatchEdit[],
-    options: { repoRoot?: string } = {}
+    options: { repoRoot?: string; installMode?: InstallMode } = {}
   ): BoundaryValidationResult {
     const repoRoot = options.repoRoot || PATHS.packageRoot;
     const violations: BoundaryViolation[] = [];
@@ -522,6 +523,18 @@ export class SelfBoundaryGuard {
 
     const changedFiles = uniqueFiles.size;
     if (effectiveTier === 1) {
+      const resolvedMode: InstallMode =
+        options.installMode ??
+        (path.resolve(repoRoot) === path.resolve(PATHS.packageRoot)
+          ? detectInstallMode(repoRoot)
+          : 'git');
+      if (resolvedMode !== 'git') {
+        violations.push({
+          code: 'ERR_RSI_INSTALL_MODE_UNSUPPORTED',
+          message: `Tier 1 core source edits require a 'git' installation (detected '${resolvedMode}'); use Tier 2 ~/.brain/ overlays instead.`,
+          tier: 1,
+        });
+      }
       if (changedFiles > this.manifest.tier1.maxChangedFiles) {
         violations.push({
           code: 'ERR_RSI_SCOPE_EXCEEDED',

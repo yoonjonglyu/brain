@@ -215,3 +215,35 @@ v2.0.5 직후 사람이 수동으로 해결한 **“`ziwei_morning_fortune` 크�
 | **RSI-1: 경계 & 내시경** | 자기 수정 전에 **불변 경계**와 **읽기 전용 자가 진단**부터 확립 | • `config/rsi-boundary.json` (Tier 0~3 매니페스트)<br>• `src/guards/rsi-boundary.ts` (`SelfBoundaryGuard`)<br>• `src/agent-tools/self/index.ts` (`self.inspect` 전용)<br>• `tests/core/rsi-boundary.test.ts` | • Tier 0 파일/테스트 약화/원격 push가 100% 차단됨을 테스트로 입증<br>• `self.inspect`가 `tasks.db`, `gateway.log`, `eval` 상태를 무부작용 JSON으로 반환 |
 | **RSI-2: 격리 수술실 (제안)** | 본체를 건드리지 않고 격리 worktree에서 패치 + 회귀 테스트 + 검증까지 완료 | • `self.proposePatch` 구현 (`WorktreeManager` 연동)<br>• Telegram/Web/CLI용 RSI 리뷰 카드(Diff + Eval Delta + Dry-run DB 영향도) | • 합성 버그(크론 누락 등)에 대해 worktree 내에서 스스로 수정 + 테스트 추가 + `55+` 테스트 통과 후 승인 대기 카드 생성 |
 | **RSI-3: 제세동기 & 자율 훈련** | 안전한 런타임 승격/롤백과 Tier 2 비회귀 자율 진화 완성 | • `self.promote` + out-of-process `GatewayWatchdog`<br>• `self.migrateState` 온라인 백업/롤백 래퍼<br>• Tier 2(스킬·레시피·프롬프트) 비회귀 자율 승격 파이프라인 | • 고의로 망가뜨린 게이트웨이 빌드 승격 시 Watchdog이 20초 내 `rsi-last-known-good`로 자동 롤백하고 텔레그램 복구 알림 발송 검증 |
+| **RSI-4: 업데이트 호환성 & Overlay** | 개별 진화된 로컬 구조가 정식 업데이트(`brain update`)와 충돌하거나 유실되지 않도록 분리·재적응 | • `src/modules/rsi/overlay-manager.ts` (Tier 2 `~/.brain/` Overlay 승격)<br>• `SelfBoundaryGuard` 설치 모드 가드(`git` 전용 Tier 1)<br>• `src/modules/rsi/update-reconciler.ts` (패치 큐 리베이스 · 자동 졸업 · 재적응)<br>• `BrainUpdater` & `/rsi reconcile` 통합 | • `npm-global` 모드 Tier 1 차단, Tier 2 `~/.brain/` 무충돌 승격, 업스트림 선행 해결 시 `superseded` 자동 졸업 및 충돌 시 안전 중단(`needs_readapt`) 검증 |
+
+---
+
+## 8. 업데이트 호환성 및 Overlay 분리 (Update Compatibility & Overlay Isolation — RSI-4)
+
+사용자의 Brain 인스턴스가 스스로 버그를 고치거나 스킬/프로파일을 진화시킨 상태에서 추후 정식 업스트림 업데이트(`brain update`)를 받을 때, 두 가지 구조적 충돌이 발생할 수 있다:
+1. **`git` 설치 모드**: 로컬 `main`에 Tier 1 RSI 병합 커밋이 남아 있으면 `git pull --ff-only origin main`이 비고속전진(Non-fast-forward) 오류로 거부된다.
+2. **`npm-global` 설치 모드**: 전역 패키지 재설치 시 패키지 디렉터리(`node_modules/ryuis-brain`)가 통째로 덮어씌워져 패키지 내부에 반영한 변경이 소실된다.
+
+이를 해결하기 위해 RSI-4는 **Overlay 우선 분리**와 **Patch-Queue 생명주기 관리**를 결합한다.
+
+### 8.1 진화 계층별 업데이트 안전 구조
+
+| 계층 | 실제 승격 저장 위치 | 업데이트(`brain update`) 시 처리 |
+| :--- | :--- | :--- |
+| **Tier 3 (기억 · DB · 연대기)** | `~/.brain/data/` | 패키지 트리와 완전 독립 (충돌 없음) |
+| **Tier 2 (스킬 · 프로파일)** | **`~/.brain/skills/`, `~/.brain/profiles/` Overlay** (`RsiOverlayManager`) | Git 저장소나 전역 패키지를 수정하지 않고 사용자 홈에 백업 후 원자적 배치 → `brain update` 이후에도 100% 보존되며 [`updater-helpers.ts`](../src/infra/updater-helpers.ts) `sync-home`과 무충돌 병합 |
+| **Tier 1 (`src/` 코어 패치)** | **`git` 설치 모드에서만 허용** (`ERR_RSI_INSTALL_MODE_UNSUPPORTED` on `npm-global`) + `proposals.db` 및 `~/.brain/data/rsi/patches/<id>.patch` 아카이브 | 업데이트 시 `RsiUpdateReconciler`가 임시 worktree 위에서 **재생 → 자동 졸업 → 충돌 재적응 판별** 수행 |
+
+### 8.2 `RsiUpdateReconciler` 4단계 업스트림 조화 프로토콜
+
+`brain update` 실행 중 `git pull --ff-only`가 로컬 RSI 커밋으로 인해 막히거나 `/rsi reconcile [upstreamRef]`를 실행하면 다음 절차로 동작한다:
+
+1. **격리 재생(Isolated Replay)**: `upstreamRef`(`origin/main`) 기준으로 임시 worktree를 생성하고, 활성 `promoted` Tier 1 패치들을 생성 순(`created_at ASC`)으로 재적용 시도한다.
+2. **업스트림 선행 해결 자동 졸업 (`superseded`)**:
+   - Case A: `git apply --reverse --check`가 성공하면 업스트림이 동일한 패치를 이미 정식 채택한 것이므로 해당 제안을 `superseded`로 졸업시킨다.
+   - Case B: 3-way 패치 적용이 충돌하더라도, 해당 제안에 함께 기록된 회귀 테스트(`regressionTests`)를 깨끗한 업스트림 코드에서 실행해 **모두 통과**하면 업스트림이 다른 구현으로 문제를 이미 해결했다고 판정하고 `superseded`로 자동 졸업시킨다.
+3. **재적응 필요 판별 (`needs_readapt`)**:
+   - 패치가 충돌하고 회귀 테스트도 여전히 실패하면, 로컬 본체(`main`)를 `prevHead`에 **그대로 보존**해 사용자 수정이 묵시적으로 덮어씌워지는 것을 막고, 제안 상태를 `needs_readapt`로 전환해 새 코드 기준 재제안이 필요함을 알린다.
+4. **원자적 전환 및 롤백 보호**:
+   - 모든 로컬 RSI 패치가 깔끔하게 재적용되거나 `superseded`로 졸업된 경우에만 본체를 `reconciledHead`로 전환한 뒤 `install` 및 `build`를 이어간다(직전 정상 커밋은 항상 `rsi-last-known-good` 태그로 보존).
