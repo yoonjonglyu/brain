@@ -4,7 +4,7 @@
 import logger from '../../infra/log/index.js';
 import config from '../../infra/config/index.js';
 import stateManager from '../../infra/state/index.js';
-import { getNextCronOccurrence } from '../../infra/cron-utils.js';
+import { getNextCronOccurrence, resolveCronTimezone } from '../../infra/cron-utils.js';
 import incidentManager from './incident-manager.js';
 import { executeScriptTask } from './script-runner.js';
 import { formatHitlRequestMessage, type DeliveryAttachment } from './delivery.js';
@@ -73,6 +73,35 @@ export async function executeAssistantTask(
     }
   }
 
+  const isStatelessCron = Boolean(task.cron) && task.metadata?.retainHistory !== true;
+  const prevTimezone = session.context.timezone;
+  const prevDeliverTarget = session.context.deliverTarget;
+  session.context.timezone = resolveCronTimezone(task.metadata?.timezone);
+  const effectiveDeliver = task.deliver || task.metadata?.deliver;
+  if (effectiveDeliver) {
+    session.context.deliverTarget = String(effectiveDeliver);
+  }
+
+  if (isStatelessCron) {
+    session.history = [];
+    if (session.profileHistories && task.profileId) {
+      delete session.profileHistories[task.profileId];
+    }
+    session.context.layer = {
+      user_answer: null,
+      chat_summary: null,
+      working_memory: undefined,
+      active_plan: undefined,
+    };
+    delete session.context.chatSummary;
+    delete session.context.ledger;
+    delete session.context.cache;
+    delete session.context.taskContext;
+    if ((session as any).profileContexts && task.profileId) {
+      delete (session as any).profileContexts[task.profileId];
+    }
+  }
+
   const circuitBreakerLimit = config.get('tasks.cronCircuitBreakerLimit', 3);
   const archiveKeepCount = config.get('tasks.archiveKeepCount', 30);
 
@@ -118,14 +147,13 @@ export async function executeAssistantTask(
       }
 
       const activeRunner = deps.getRunner();
+      const prevHistory = isStatelessCron ? [] : (session.history || []).slice(-3);
       if (activeRunner && typeof activeRunner.run === 'function') {
-        const prevHistory = (session.history || []).slice(-3);
         res = await activeRunner.run(session, executionPrompt, prevHistory);
         handledByRunner = true;
       } else {
         try {
           const { default: runnerModule } = await import('../../core/engine/runner.js');
-          const prevHistory = (session.history || []).slice(-3);
           res = await runnerModule.run(session, executionPrompt, prevHistory);
           handledByRunner = true;
         } catch (runnerErr: any) {
@@ -326,6 +354,17 @@ export async function executeAssistantTask(
         delete session.context.unattendedCron;
         contextMutated = true;
       }
+      if (prevTimezone !== undefined) {
+        session.context.timezone = prevTimezone;
+      } else {
+        delete session.context.timezone;
+      }
+      if (prevDeliverTarget !== undefined) {
+        session.context.deliverTarget = prevDeliverTarget;
+      } else {
+        delete session.context.deliverTarget;
+      }
+      contextMutated = true;
       if (worktreeInfo) {
         if (prevWorkspaceRoot !== undefined) {
           session.context.workspaceRoot = prevWorkspaceRoot;

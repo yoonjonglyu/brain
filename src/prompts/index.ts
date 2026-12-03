@@ -14,6 +14,30 @@ import domainLibrary from '../core/memory/domain-library.js';
 import profileMemory from '../core/memory/profile-memory.js';
 import { agentChronicle } from '../modules/chronicle/index.js';
 import factLedger from '../core/context/fact-ledger.js';
+import { resolveCronTimezone } from '../infra/cron-utils.js';
+
+function formatRuntimeTimestamp(date: Date, timeZone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour12: false,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).formatToParts(date);
+    const map: Record<string, string> = {};
+    for (const p of parts) {
+      if (p.type !== 'literal') map[p.type] = p.value;
+    }
+    const hour = map.hour === '24' ? '00' : (map.hour || '00');
+    return `${map.year}-${map.month}-${map.day} ${map.weekday} ${hour}:${map.minute}`;
+  } catch {
+    return date.toISOString().slice(0, 16).replace('T', ' ');
+  }
+}
 
 export interface PromptComposeOptions {
   history?: any[];
@@ -29,6 +53,7 @@ export interface PromptComposeOptions {
   maxLtmChars?: number;
   maxLedgerChars?: number;
   skipHistorySlice?: boolean;
+  now?: Date;
   [key: string]: any;
 }
 
@@ -438,16 +463,23 @@ export class PromptBook {
       const prefixMatch = sessId.match(/^(telegram|slack|discord)-(.+)$/);
       const channel = gwCtx?.platform || (prefixMatch ? prefixMatch[1] : (sessId.startsWith('assistant-') ? 'background_worker' : 'cli'));
       const targetId = gwCtx?.targetId || (prefixMatch ? prefixMatch[2] : '');
-      const defaultDeliver = gwCtx?.platform && targetId ? `${gwCtx.platform}:${targetId}` : (prefixMatch ? `${prefixMatch[1]}:${prefixMatch[2]}` : 'local');
+      const rawDeliverTarget = options.session?.context?.deliverTarget;
+      const defaultDeliver = gwCtx?.platform && targetId
+        ? `${gwCtx.platform}:${targetId}`
+        : prefixMatch
+          ? `${prefixMatch[1]}:${prefixMatch[2]}`
+          : (typeof rawDeliverTarget === 'string' && rawDeliverTarget.trim() ? rawDeliverTarget.trim() : 'local');
       const rawSessWs = options.session?.context?.workspaceRoot;
       const wsRoot =
         rawSessWs && typeof rawSessWs === 'string' && fs.existsSync(rawSessWs)
           ? rawSessWs
           : pathGuard.getWorkspaceRoot();
+      const tz = resolveCronTimezone(options.session?.context?.timezone);
+      const nowFormatted = formatRuntimeTimestamp(options.now instanceof Date ? options.now : new Date(), tz);
       const channelCaps = channel === 'telegram'
         ? ' auto_photo_delivery="true" snapshot_cmd="/desktop snap"'
         : '';
-      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}" workspace_root="${escapeXml(wsRoot)}"${channelCaps} />`;
+      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}" workspace_root="${escapeXml(wsRoot)}" now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}"${channelCaps} />`;
     }
 
     // 4.11 Deterministic Verified State Ledger (Plane 1 SSOT — zero narrative drift; omit on fresh Tier 0 greetings)

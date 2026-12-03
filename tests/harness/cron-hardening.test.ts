@@ -21,6 +21,8 @@ import { buildToolFeedbackXml } from '../../src/protocol/builder.js';
 import pathGuard from '../../src/guards/path-guard.js';
 import orchestrator from '../../src/core/skills/orchestrator.js';
 import runner from '../../src/core/engine/runner.js';
+import promptBook from '../../src/prompts/index.js';
+import stateManager from '../../src/infra/state/index.js';
 
 async function run() {
   console.log('🧪 [Cron Hardening Suite] Testing Non-Hardcoded Fixes...');
@@ -391,6 +393,140 @@ async function run() {
       wakeEngine.close();
     }
     console.log('  ✅ 9. Default run_once catch-up, sleep/wake recovery, error reset, briefing status & diagnostics verified');
+
+    // 10. Runtime Datetime Injection & Stateless Recurring Cron Execution
+    // 10-A: <runtime_environment> includes now, tz, and deliverTarget fallback
+    const composedDt = promptBook.compose('developer', 'code-edit', ['agent'], 'check schedule', {
+      session: {
+        sessionId: 'assistant-task-dt',
+        context: { timezone: 'Asia/Seoul', deliverTarget: 'telegram' },
+      },
+      now: new Date('2026-12-02T23:05:00.000Z'),
+    });
+    assert(
+      composedDt.user.includes('now="2026-12-03 Thu 08:05"'),
+      `Expected KST formatted timestamp in runtime_environment, got:\n${composedDt.user.slice(0, 500)}`
+    );
+    assert(composedDt.user.includes('tz="Asia/Seoul"'), 'Expected tz="Asia/Seoul" in runtime_environment');
+    assert(composedDt.user.includes('default_deliver="telegram"'), 'Expected deliverTarget fallback in runtime_environment');
+
+    const composedDefault = promptBook.compose('developer', 'code-edit', ['agent'], 'hello', {});
+    assert(
+      composedDefault.user.includes('now="') && composedDefault.user.includes('tz="'),
+      'Default composed prompt must include now and tz attributes in runtime_environment'
+    );
+
+    // 10-B: Recurring crons default to stateless execution (retainHistory: true opts in; one-off tasks keep history)
+    const statelessTaskDir = path.join(tmpDir, 'stateless-cron-tasks');
+    const statelessSessDir = path.join(tmpDir, 'stateless-cron-sessions');
+    fs.mkdirSync(statelessTaskDir, { recursive: true });
+    fs.mkdirSync(statelessSessDir, { recursive: true });
+    const prevStateDir = stateManager.stateDir;
+    stateManager.setStateDir(statelessSessDir);
+    const statelessEngine = new AssistantEngine({ dataDir: statelessTaskDir });
+    try {
+      const recurringDefault = statelessEngine.scheduleCron({
+        name: 'stateless-by-default',
+        schedule: '0 8 * * *',
+        prompt: 'Analyze today fortune',
+        deliver: 'telegram',
+        timezone: 'Asia/Seoul',
+      });
+      const sess1 = stateManager.loadSession(`assistant-${recurringDefault.id}`);
+      sess1.history = [
+        { turn: 1, timestamp: '2026-12-01T00:00:00Z', input: 'q1', output: 'old1' },
+        { turn: 2, timestamp: '2026-12-02T00:00:00Z', input: 'q2', output: 'old2' },
+        { turn: 3, timestamp: '2026-12-03T00:00:00Z', input: 'q3', output: 'old3' },
+      ];
+      sess1.context = {
+        layer: { user_answer: 'q3', chat_summary: 'STALE_SUMMARY', working_memory: { scratchpad: 'old-wm' }, active_plan: ['old-plan'] },
+        ledger: {
+          entities: { 'file:old.ts': { key: 'file:old.ts', namespace: 'file', label: 'old.ts', status: 'active', attributes: {}, lastTool: 'file.readFileAsync', updatedTurn: 1, updatedAt: '2026-12-01T00:00:00Z' } },
+          recentActions: [],
+          pinnedFacts: [],
+        },
+        cache: { taskGoal: 'stale', discoveredAssets: ['old.ts'], processedAssets: [], findings: {} },
+      };
+      stateManager.saveSession(sess1);
+
+      let capturedDefault: any = null;
+      statelessEngine.runner = {
+        run: async (sess: any, _prompt: string, hist: any[] = []) => {
+          capturedDefault = {
+            historyLen: hist.length,
+            chatSummary: sess.context?.layer?.chat_summary,
+            ledger: sess.context?.ledger,
+            cache: sess.context?.cache,
+            timezone: sess.context?.timezone,
+            deliverTarget: sess.context?.deliverTarget,
+          };
+          return { output: 'Fresh stateless result', stats: { tokens: 10, apiCalls: 1 } };
+        },
+      };
+      await statelessEngine.executeTask(recurringDefault);
+
+      assert.strictEqual(capturedDefault.historyLen, 0, 'Default recurring cron must receive empty history');
+      assert.strictEqual(capturedDefault.chatSummary, null, 'Default recurring cron must clear stale chat_summary');
+      assert.strictEqual(capturedDefault.ledger, undefined, 'Default recurring cron must clear stale fact ledger');
+      assert.strictEqual(capturedDefault.cache, undefined, 'Default recurring cron must clear stale cache');
+      assert.strictEqual(capturedDefault.timezone, 'Asia/Seoul', 'Cron execution must expose task timezone');
+      assert.strictEqual(capturedDefault.deliverTarget, 'telegram', 'Cron execution must expose deliver target');
+
+      const recurringRetain = statelessEngine.scheduleCron({
+        name: 'stateful-opt-in',
+        schedule: '0 9 * * *',
+        prompt: 'Continue stateful summary',
+        metadata: { retainHistory: true },
+      });
+      const sess2 = stateManager.loadSession(`assistant-${recurringRetain.id}`);
+      sess2.history = [
+        { turn: 1, timestamp: '2026-12-01T00:00:00Z', input: 'q1', output: 'prev1' },
+        { turn: 2, timestamp: '2026-12-02T00:00:00Z', input: 'q2', output: 'prev2' },
+      ];
+      sess2.context = {
+        layer: { user_answer: 'q2', chat_summary: 'KEEP_ME', working_memory: undefined, active_plan: undefined },
+      };
+      stateManager.saveSession(sess2);
+
+      let capturedRetain: any = null;
+      statelessEngine.runner = {
+        run: async (sess: any, _prompt: string, hist: any[] = []) => {
+          capturedRetain = {
+            historyLen: hist.length,
+            chatSummary: sess.context?.layer?.chat_summary,
+          };
+          return { output: 'Retained result', stats: { tokens: 10, apiCalls: 1 } };
+        },
+      };
+      await statelessEngine.executeTask(recurringRetain);
+      assert.strictEqual(capturedRetain.historyLen, 2, 'Opt-in retainHistory cron must pass prior history');
+      assert.strictEqual(capturedRetain.chatSummary, 'KEEP_ME', 'Opt-in retainHistory cron must preserve chat_summary');
+
+      const oneOffTask = statelessEngine.enqueueTask({
+        title: 'one-off-retain-history',
+        prompt: 'Follow-up task',
+      });
+      const sess3 = stateManager.loadSession(`assistant-${oneOffTask.id}`);
+      sess3.history = [
+        { turn: 1, timestamp: '2026-12-01T00:00:00Z', input: 'q1', output: 'prev1' },
+        { turn: 2, timestamp: '2026-12-02T00:00:00Z', input: 'q2', output: 'prev2' },
+      ];
+      stateManager.saveSession(sess3);
+
+      let capturedOneOffLen = -1;
+      statelessEngine.runner = {
+        run: async (_sess: any, _prompt: string, hist: any[] = []) => {
+          capturedOneOffLen = hist.length;
+          return { output: 'One-off done', stats: { tokens: 10, apiCalls: 1 } };
+        },
+      };
+      await statelessEngine.executeTask(oneOffTask);
+      assert.strictEqual(capturedOneOffLen, 2, 'Non-cron one-off task must preserve prior session history');
+    } finally {
+      statelessEngine.close();
+      stateManager.setStateDir(prevStateDir);
+    }
+    console.log('  ✅ 10. Runtime datetime injection & stateless recurring cron execution verified');
 
     console.log('\n🎉 [Success] Cron hardening suite passed cleanly!');
   } finally {
