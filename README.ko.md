@@ -59,8 +59,9 @@
 | **24/7 멀티 게이트웨이 데몬** | **Telegram · Slack(Socket Mode) · Discord(Gateway WS v10)** 상시 양방향 연동, 채널/스레드별 세션 격리, 이벤트 중복 제거(dedup), 실시간 진행률 스트리밍, 멀티모달 첨부파일, `brain gateway setup`, 창 없는 Windows Interactive Logon Task(`brain gateway startup`) 제공. |
 | **네이티브 MCP Client & 인바운드 웹훅** | 무의존성 **MCP Client**(`stdio`/`HTTP`)로 외부 툴을 `kernelToolRegistry`에 즉시 연결하며, HMAC-SHA256 **인바운드 웹훅**(`POST /v1/hooks/:id`) 및 원클릭 `/recipe` 자동화 템플릿 지원. |
 | **엔터프라이즈 AI 에이전트 백엔드 서브시스템** | 멀티테넌트 통합 인증(`BRAIN_SERVER_TOKEN` / `bk_live_...`) 및 테넌트 소유권(IDOR) 격리, 토큰 쿼터, 비동기 작업 큐(`agent_jobs.db`), 실시간 SSE 스트림, 네이티브 RFC 6455 웹소켓 게이트웨이(`/v1/agent/ws`), Langfuse/OTel 텔레메트리. |
-| **24/7 상시 자율 비서 및 크론 스케줄러** | SQLite 우선순위 큐 기반 24시간 백그라운드 태스크 워커, 예약 크론 작업 및 마크다운 일일 브리핑 자동 생성. |
-| **모던 웹 대시보드** | 다크-글래스모피즘 단일 페이지 애플리케이션(`http://localhost:3199`), 실시간 SSE 스트리밍, 모델 핫스왑, 대화형 HITL 모달. |
+| **안전 폐루프 자가개선 (RSI-1~4)** | 4계층 TCB 불변/가변 경계(`config/rsi-boundary.json` + `SelfBoundaryGuard`), 12번째 아토믹 도구 `self`, Worktree 격리 패치 제안(`/rsi`), HITL `GatewayWatchdog` 자동 롤백, WAL `RsiStateMigrator`, Tier 2 `~/.brain/` 오버레이 분리 및 `RsiUpdateReconciler`. |
+| **24/7 상시 자율 비서 및 크론 스케줄러** | SQLite 우선순위 큐(`tasks.db`), 기본 `run_once` 미실행 보완 및 절전 복귀 복구, 반복 크론 기본 Stateless 실행, `<runtime_environment now="..." tz="..." />` 시각 주입 및 브리핑 자동 생성. |
+| **Mission Control 웹 콕핏** | Zero-build SPA(`http://localhost:3199`), 중앙 `BrainStore` + 실시간 SSE(`/v1/events/stream`), Bento 미션 컨트롤(모델 서킷 브레이커, SVG 예산 게이지, 크론 제어), RSI 콘솔, 우측 Live Inspector(`Ctrl+I`), 멀티 세션 전환 및 `Ctrl+K` 커맨드 팔레트. |
 | **범용 원격 데스크톱 · Computer Use** | 특정 앱에 국한되지 않고 모든 OS 앱(Antigravity, VS Code, Photoshop 등)을 폰 웹 조종석(`🖥️ 원격`), Telegram `/desktop snap` 및 멀티모달 VLM 비전 루프로 제어. `DesktopSessionProbe` Session 0 감지, `AppCatalog` 검증 앱 탐색/실행(`findAppsAsync`/`openAppAsync`), DPI 독립 `0..1000` 좌표, UIA Set-of-Mark 탐색, 한글/유니코드 `SendInput`, Window Scope Lock, Tailscale/LAN 안내 및 1탭 `긴급 정지` 지원. |
 | **다국어(i18n) 현지화 엔진** | 영어/한국어 내장 지원, `process.env.LANG` / `BRAIN_LOCALE` 기반 자동 로케일 감지, 현지화된 CLI/대시보드 및 프롬프트 언어 지침 자동 주입. |
 
@@ -124,7 +125,7 @@ flowchart TD
 
     subgraph Execution_Modules ["에이전트 도구 · MCP · 인프라"]
         PromptBook --> StandardSkills["표준 스킬셋 (skills/*/SKILL.md)"]
-        PromptBook --> AgentTools["11대 아토믹 도구 모듈 (src/agent-tools/)"]
+        PromptBook --> AgentTools["12대 아토믹 도구 모듈 (src/agent-tools/)"]
         PromptBook --> McpBridge["MCP Client 브리지 (src/plugins/mcp/)"]
         CoreEngine --> CentralPaths["경로 시스템 (src/infra/paths.ts)"]
         CoreEngine --> VersionSSOT["버전 SSOT (src/infra/version.ts)"]
@@ -261,11 +262,11 @@ brain/
 │   └── sessions/           # 세션 상태 및 턴 히스토리
 ├── docs/                   # 상세 기술 서브시스템 명세서
 ├── scripts/                # 검증 스크립트, 설치기 및 systemd 유닛
-│   ├── run_all_tests.ts    # 54개 헤르메틱 격리 테스트 통합 실행기
+│   ├── run_all_tests.ts    # 59개 헤르메틱 격리 테스트 통합 실행기
 │   └── brain-gateway.service # Linux systemd 백그라운드 서비스 유닛
 ├── skills/                 # Antigravity/Claude 표준 SKILL.md 패키지 (14종)
 ├── src/                    # 순수 TypeScript 소스 트리 (비코드 자산 배제)
-│   ├── agent-tools/        # 스키마 동봉 11대 아토믹 도구 모듈
+│   ├── agent-tools/        # 스키마 동봉 12대 아토믹 도구 모듈 (self 포함)
 │   ├── cli/                # 대화형 TTY REPL, env-wizard & gateway-wizard
 │   ├── commands/           # 모듈러 도메인 커맨드 핸들러 (/budget, /mcp, /recipe 등)
 │   ├── core/               # 코어 서브시스템 (budget, checkpoints, context, engine, memory, sandbox 등)
@@ -324,6 +325,7 @@ brain/
 | | `/council` | `[--profiles=a,b] [--rounds=n] [--wt] <주제>` | 멀티 프로파일 협업(`architect→developer→reviewer`) 또는 원탁 토론 |
 | | `/briefing` | `[개수]` | 최신 경영/업무 브리핑 원장 확인 |
 | | `/cron` | `[list \| pause \| resume \| delete]` | 주기적 예약 크론 작업 관리 |
+| | `/rsi` | `[status \| inspect \| proposals \| reject \| promote \| reconcile]` | RSI 경계 점검, 격리 패치 제안 관리 및 업스트림 정합성 조정 |
 | | `/goal` | `<목표>` | 고수준 목표를 마일스톤 단위로 분해 |
 | | `/approve` | `[once \| session \| always \| mode <manual\|auto\|turbo> \| list \| revoke \| clear]` | Tier 4 승인 범위 지정, 그랜트 관리 및 승인 정책 모드 전환 |
 | | `/reject` | `[사유]` | 고위험 작업 거절 및 루프 재개 |
@@ -345,8 +347,9 @@ brain/
 
 ## 🌐 웹 대시보드 및 REST API
 
-Brain은 `http://localhost:3199`에서 작동하는 웹 콘솔을 내장하고 있습니다:
+Brain은 `http://localhost:3199`에서 작동하는 Mission Control 웹 콕핏을 내장하고 있습니다:
 
+- **중앙 상태 스토어 · 멀티 뷰 · 실시간 SSE (`미션 컨트롤`, `에이전트 챗`, `RSI 콘솔`)**: `BrainStore`(`store.js`)와 `GET /v1/events/stream` SSE를 통해 모델 서킷 브레이커 메시, SVG 예산 게이지, 실시간 크론 카운트다운/제어, 멀티 세션 전환, 우측 접이식 **실시간 인스펙터(`Ctrl+I`)**, `Ctrl+K` 커맨드 팔레트를 제공합니다.
 - **실시간 SSE 스트리밍 & 순차 전송 큐**: 실시간 토큰/사고 스트림 렌더링과 응답 대기 중 중복 입력을 순차 처리하는 클라이언트 대기열 제공.
 - **Character & Profile Studio (`➕`)**: **AI 한 줄 캐릭터 자동 생성**, 캐릭터 풀 편집기, **Character Card v2/v3 (`.json` 및 `.png` 드래그앤드롭) 가져오기/내보내기**, 채팅 아바타 표시, **감정·친밀도 배지 스트립**, **Web Speech 음성 모드(TTS/STT)** 지원.
 - **4선택지 HITL 승인 모달 & 모드 전환**: Tier 4 작업 시 **거절 / 1회만 허용 / 세션 동안 허용 / 항상 허용** 4버튼과 `Manual / Auto / Turbo` 모드 셀렉터 제공.
@@ -360,8 +363,11 @@ Brain은 `http://localhost:3199`에서 작동하는 웹 콘솔을 내장하고 �
   - `GET/POST/PATCH/DELETE /v1/memory*`: LTM, 연대기, 구조화 `MemoryAtom`, 스냅샷 백업/복원, `memoryPolicy`, 지식 흡수(`/v1/memory/ingest`, `/v1/memory/inbox/scan`) 및 `/v1/memory/impulses/probe`.
   - `GET/POST/DELETE /v1/worktrees*` & `POST /v1/council/run`: 격리 Git Worktree Diff/병합/정리 및 멀티 프로파일 협업 실행.
   - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL 그랜트 및 승인 모드 관리.
-  - `GET /v1/skills`: 11대 아토믹 도구 카탈로그 및 스키마 조회.
-  - `POST /v1/sessions/:id/chat/stream`: SSE 실시간 대화 실행.
+  - `GET /v1/dashboard/overview` & `GET /v1/events/stream`: Mission Control 텔레메트리 스냅샷 및 실시간 SSE 스트림.
+  - `GET /v1/rsi/status`, `POST /v1/rsi/proposals/:id/{promote,reject}`, `POST /v1/rsi/reconcile`: RSI 경계, 격리 Diff 제안 승격/거절 및 업스트림 정합성.
+  - `GET /v1/skills`: 12대 아토믹 도구 카탈로그 및 스키마 조회.
+  - `GET /v1/sessions` & `POST /v1/sessions/:id/chat/stream`: 멀티채널 세션 목록 조회 및 SSE 실시간 대화 실행.
+  - `POST /v1/assistant/crons/:id/{trigger,pause,resume}`: 예약 크론 수동 실행 및 일시정지/재개.
   - `POST /v1/sessions/:id/approve` / `POST /v1/sessions/:id/reject`: HITL 승인 브로커.
   - `POST /v1/hooks/:hookId` & `/v1/hooks`: HMAC-SHA256 인증 기반 인바운드 웹훅 트리거 및 관리.
   - `GET /v1/checkpoints`, `GET /v1/checkpoints/:id/diff`, `POST /v1/checkpoints/rollback`: 섀도우 깃 Diff 및 롤백.
@@ -394,19 +400,19 @@ brain config set system.locale ko
 
 ## 🧪 테스트 및 품질 보증
 
-Brain은 호스트 환경을 일절 오염시키지 않는 **54개 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/security/p0-security-audit.test.ts` 및 실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지하며 100% 통과를 보장합니다:
+Brain은 호스트 환경을 일절 오염시키지 않는 **59개 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/security/p0-security-audit.test.ts` 및 실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지하며 100% 통과를 보장합니다:
 
 ```bash
 # 1. 정적 타입스크립트 무결성 검사 (0 에러)
 pnpm run typecheck
 
-# 2. 사전 컴파일 배포 빌드 (tsc -> dist/)
-pnpm run build
+# 2. 사전 컴파일 배포 빌드 및 dist 스모크 테스트 (tsc -> dist/)
+pnpm run build && pnpm run test:smoke
 
-# 3. 환경 및 모델 제공자 자가 진단
-pnpm run doctor
+# 3. 환경 진단 및 24시나리오 Golden Eval
+pnpm run doctor && pnpm run eval
 
-# 4. 전체 54개 헤르메틱 격리 테스트 슈트 실행
+# 4. 전체 59개 헤르메틱 격리 테스트 슈트 실행
 pnpm run test:all
 ```
 

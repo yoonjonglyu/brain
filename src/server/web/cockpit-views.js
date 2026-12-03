@@ -103,7 +103,7 @@
           <span>${esc(tr('ovUptime'))}: ${esc(formatDuration(ov.runtime?.uptimeSec || 0))}</span>
         </div>
         <div class="pulse-chip chip-muted">
-          <span>v${esc(ov.runtime?.version || '2.0.5')} · ${esc(installMode)}</span>
+          <span>v${esc(ov.runtime?.version || '2.0.6')} · ${esc(installMode)}</span>
         </div>
         <div class="pulse-chip chip-muted tabular-nums">
           <span>${esc(tr('ovSkillsLabel'))}: ${esc(ov.runtime?.skillsCount || 0)}</span>

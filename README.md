@@ -59,8 +59,9 @@
 | **24/7 Multi-Gateway Daemon** | Always-on presence on **Telegram, Slack (Socket Mode), and Discord (Gateway WS v10)** with isolated per-channel/thread sessions, debounced live progress streaming, multimodal attachments, event deduplication, `brain gateway setup`, and windowless Windows Interactive Logon Task (`brain gateway startup`). |
 | **Native MCP Client & Inbound Webhooks** | Zero-dependency **MCP Client** (`stdio` / `HTTP`) bridging external tools into `kernelToolRegistry`, HMAC-SHA256 **Inbound Webhooks** (`POST /v1/hooks/:id`), and one-click `/recipe` automation templates. |
 | **Modular AI Agent Backend Subsystem** | Multi-tenant auth (`BRAIN_SERVER_TOKEN` / `bk_live_...`) with strict tenant IDOR isolation, token quotas, sliding-window rate limiting, SQLite WAL async job queue (`agent_jobs.db`), real-time SSE event streams, native RFC 6455 WebSocket gateway (`/v1/agent/ws`), and Langfuse/OTel telemetry. |
-| **24/7 Autonomous Secretary & CronScheduler** | Background worker with persistent SQLite priority queue (`tasks.db`), automatic scheduled cron jobs, and Markdown briefing generation. |
-| **Modern Web Dashboard** | Dark-glassmorphic Single Page Application (`http://localhost:3199`) with real-time SSE streaming, model switching, and HITL interactive modals. |
+| **Safe Closed-Loop RSI (RSI-1~4)** | 4-Tier TCB mutability boundary (`config/rsi-boundary.json` + `SelfBoundaryGuard`), 12th built-in tool `self`, isolated Git worktree patch engine (`/rsi`), HITL `GatewayWatchdog` rollback, WAL `RsiStateMigrator`, Tier 2 `~/.brain/` overlays, and upstream `RsiUpdateReconciler`. |
+| **24/7 Autonomous Secretary & CronScheduler** | Background worker with persistent SQLite priority queue (`tasks.db`), default `run_once` catch-up + sleep/wake recovery, stateless recurring runs, runtime datetime injection (`<runtime_environment now="..." tz="..." />`), and Markdown briefings. |
+| **Mission Control Web Cockpit** | Zero-build SPA (`http://localhost:3199`) powered by `BrainStore` + SSE `/v1/events/stream`, Bento Mission Control (Model Circuit Breaker mesh, SVG budget gauge, Cron controls), RSI Console, right-side Live Inspector (`Ctrl+I`), Multi-Session Switcher, and `Ctrl+K` palette. |
 | **App-Agnostic Remote Desktop & Computer Use** | Mobile-first Web Cockpit (`🖥️ Remote`) + Telegram `/desktop snap` + Multimodal VLM vision loop for controlling any desktop GUI app (`Antigravity`, `VS Code`, `Photoshop`, etc.) via `DesktopSessionProbe` Session 0 detection, `AppCatalog` verified launch (`findAppsAsync`/`openAppAsync`), DPI-independent `0..1000` coordinates, Set-of-Mark UIA inspection, Korean/Unicode typing, Window Scope Lock, Tailscale/LAN discovery, and 1-tap `STOP` Kill-Switch. |
 | **Multi-Language (i18n) Engine** | Built-in bilingual support (English and Korean) with automatic locale detection from `process.env.LANG` / `BRAIN_LOCALE`, localized CLI/Dashboard, and prompt language directives. |
 
@@ -124,7 +125,7 @@ flowchart TD
 
     subgraph Execution_Modules ["Agent Tools, MCP & Infrastructure"]
         PromptBook --> StandardSkills["Standard Skills (skills/*/SKILL.md)"]
-        PromptBook --> AgentTools["11 Atomic Tool Modules (src/agent-tools/)"]
+        PromptBook --> AgentTools["12 Atomic Tool Modules (src/agent-tools/)"]
         PromptBook --> McpBridge["MCP Client Bridge (src/plugins/mcp/)"]
         CoreEngine --> CentralPaths["Paths System (src/infra/paths.ts)"]
         CoreEngine --> VersionSSOT["Version SSOT (src/infra/version.ts)"]
@@ -261,11 +262,11 @@ brain/
 │   └── sessions/           # State sessions & sliding window turn history
 ├── docs/                   # Detailed Technical Subsystem Specifications
 ├── scripts/                # Verification runners, installers & systemd units
-│   ├── run_all_tests.ts    # 54 hermetic test suites orchestrator
+│   ├── run_all_tests.ts    # 59 hermetic test suites orchestrator
 │   └── brain-gateway.service # Linux systemd background service unit
 ├── skills/                 # Pull-First standard SKILL.md packages (14 skills)
 ├── src/                    # Pure TypeScript Source Tree (Zero non-code artifacts)
-│   ├── agent-tools/        # 11 Built-in Atomic Tool Modules with Co-located Schemas
+│   ├── agent-tools/        # 12 Built-in Atomic Tool Modules (incl. self) with Co-located Schemas
 │   ├── cli/                # Interactive TTY REPL, env-wizard & gateway-wizard
 │   ├── commands/           # Modular Domain Command Handlers (/profile, /approve, /yolo, /budget, /mcp, /recipe, etc.)
 │   ├── core/               # Core Subsystems (budget, checkpoints, context, engine, memory, middleware, sandbox, skills)
@@ -322,6 +323,7 @@ brain/
 | | `/council` | `[--profiles=a,b] [--rounds=n] [--wt] <topic>` | Multi-profile collaboration handoff (`architect→developer→reviewer`) or roundtable |
 | | `/briefing` | `[limit]` | Review the latest executive task briefing ledger |
 | | `/cron` | `[list \| pause \| resume \| delete]` | Manage recurring scheduled background jobs |
+| | `/rsi` | `[status \| inspect \| proposals \| reject \| promote \| reconcile]` | Inspect RSI boundary, manage isolated patch proposals & reconcile updates |
 | | `/goal` | `<objective>` (alias `/project`) | Decompose a high-level goal into actionable milestones |
 | | `/approve` | `[once \| session \| always \| mode <manual\|auto\|turbo> \| list \| revoke \| clear]` | Authorize Tier 4 operations, manage grants & switch HITL policy mode |
 | | `/reject` | `[reason]` | Reject a high-risk operation and resume loop |
@@ -343,8 +345,9 @@ brain/
 
 ## 🌐 Web Dashboard & REST API
 
-Brain includes a built-in dark-glassmorphic Web Dashboard served at `http://localhost:3199`:
+Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served at `http://localhost:3199`:
 
+- **Central Store, Multi-View & Live SSE (`Mission Control`, `Agent Chat`, `RSI Console`)**: Powered by `BrainStore` (`store.js`) and `GET /v1/events/stream` SSE telemetry featuring Model Circuit Breaker mesh, SVG budget arc gauge, live Cron countdowns & controls, Multi-Session Switcher, collapsible right-side **Live Agent Inspector (`Ctrl+I`)**, and `Ctrl+K` Command Palette.
 - **Real-Time Streaming & Queued Dispatch**: Live token-by-token response rendering via SSE with client-side message queueing to prevent overlapping turns.
 - **Character & Profile Studio (`➕`)**: Create work modes or rich character personas with **1-line AI Character Forge**, full persona editor, **Character Card v2/v3 (`.json` & `.png` drag-and-drop) Import/Export**, avatar rendering, **Companion Mood/Affinity Strip**, and **Web Speech Voice Mode (TTS/STT)**.
 - **REST API Endpoints**:
@@ -358,7 +361,10 @@ Brain includes a built-in dark-glassmorphic Web Dashboard served at `http://loca
   - `GET/POST/DELETE /v1/memory*`: LTM, Chronicle, Profile Memory, Structured `MemoryAtoms`, Snapshots, `memoryPolicy`, Knowledge `/v1/memory/ingest`, `/v1/memory/inbox/scan`, and `/v1/memory/impulses/probe`.
   - `GET/POST/DELETE /v1/worktrees*` & `POST /v1/council/run`: Isolated Git Worktree diff/merge/cleanup and multi-profile collaboration.
   - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL grants & approval mode management.
-  - `GET /v1/skills`: Inspect the 11-tool skillbook catalog and parameter schemas.
+  - `GET /v1/dashboard/overview` & `GET /v1/events/stream`: Mission Control live telemetry snapshot & real-time SSE stream.
+  - `GET /v1/rsi/status`, `POST /v1/rsi/proposals/:id/{promote,reject}`, `POST /v1/rsi/reconcile`: RSI boundary, isolated diff proposals & update reconciliation.
+  - `GET /v1/skills`: Inspect the 12-tool skillbook catalog and parameter schemas.
+  - `GET /v1/sessions`: List multi-channel sessions (`web`, `telegram`, `cron`) with turn counts.
   - `POST /v1/sessions/:id/chat`: Execute turn or slash command programmatically.
   - `POST /v1/sessions/:id/chat/stream`: Stream live turn execution via Server-Sent Events (SSE).
   - `POST /v1/sessions/:id/switch`: Dynamically switch session profile.
@@ -367,7 +373,7 @@ Brain includes a built-in dark-glassmorphic Web Dashboard served at `http://loca
   - `GET /v1/assistant/status`: 24/7 worker status and queue counts.
   - `GET /v1/assistant/tasks`: Query background tasks with status filter.
   - `POST /v1/assistant/tasks`: Enqueue a background task.
-  - `POST /v1/assistant/tasks/:id/cancel`: Cancel an enqueued task.
+  - `POST /v1/assistant/tasks/:id/cancel` & `POST /v1/assistant/crons/:id/{trigger,pause,resume}`: Cancel tasks or trigger/pause/resume crons.
   - `GET /v1/assistant/briefings`: Retrieve executive task briefing history.
   - `GET /v1/harness2/status` / `GET /v1/harness2/domains` / `POST /v1/harness2/reflect`: Harness² domain library.
   - `POST /v1/projects/decompose`: Decompose complex goals into sequenced milestones.
@@ -425,19 +431,19 @@ The i18n engine dynamically injects language directives into prompt assemblies t
 
 ## 🧪 Testing & Quality Assurance
 
-Brain maintains a 100% test pass rate across all **54 hermetic test suites** (including P0 security regression tests in `tests/security/p0-security-audit.test.ts` and real-config architectural invariants in `tests/core/invariants.test.ts`) with strict sandbox isolation:
+Brain maintains a 100% test pass rate across all **59 hermetic test suites** (including P0 security regression tests in `tests/security/p0-security-audit.test.ts` and real-config architectural invariants in `tests/core/invariants.test.ts`) with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)
 pnpm run typecheck
 
-# 2. Pre-compiled distribution build (tsc -> dist/)
-pnpm run build
+# 2. Pre-compiled distribution build & CLI smoke check (tsc -> dist/)
+pnpm run build && pnpm run test:smoke
 
-# 3. Environment & provider diagnostics
-pnpm run doctor
+# 3. Environment & 24-scenario Golden Eval
+pnpm run doctor && pnpm run eval
 
-# 4. All 54 hermetic integration suites (100% sandbox isolation)
+# 4. All 59 hermetic integration suites (100% sandbox isolation)
 pnpm run test:all
 ```
 

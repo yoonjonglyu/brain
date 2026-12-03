@@ -3,7 +3,7 @@
 > **Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며, 장기 기억·멀티 페르소나·24/7 자율 비서·안전한 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 런타임**입니다.  
 > 엄격한 XML 네이티브 통신 규약(Brain XML Protocol v2.3.0), 병렬 도구 호출, 실시간 사고 스트리밍(`<thinking>`), 무압축 불변 가드레일, 모델 기반 유동 컴팩션, 스마트 HITL(`Manual` / `Auto` / `Turbo` + Hardline Blocklist), 멀티 모델 라우팅을 제공합니다.
 
-> **[2026-11 Production Release v2.0.5 / Protocol v2.3.0]**: 
+> **[2026-12 Production Release v2.0.6 / Protocol v2.3.0]**: 
 > - **Parallel Tool Calling**: 단일 턴 내 다중 `<tool_call>` 배치 실행 지원 (`Promise.all` 동시성 확보 및 턴 고갈 방지).
 > - **Transparent Thinking**: 중간 진행 상황과 계획을 `<thinking>` 태그로 분리하여 CLI/UI 및 메신저에 실시간 브로드캐스팅.
 > - **Single-Shot Directory Overview**: `file.inspectDirectoryOverview`를 통한 프로젝트 트리 및 핵심 파일 프리뷰 원샷 분석.
@@ -12,6 +12,7 @@
 > - **Smart HITL & Resilient Routing (v2.0.3)**: 4선택지 승인(`once`/`session`/`always`/`reject`), `/yolo` 모드, 절대 우회 불가 Hardline Blocklist, 429 회피 폴백 체인 탑재.
 > - **Character & Profile Studio (v2.0.4)**: AI 한 줄 캐릭터 생성(`/profile forge`, `POST /v1/profiles/generate`), SillyTavern/RisuAI Character Card v2 가져오기/내보내기, 웹 콕핏 풀 페르소나 에디터 및 즉시 첫 인사 시작 지원.
 > - **Remote Desktop Hardening, Windowless Gateway & Security Audit (v2.0.5)**: `DesktopSessionProbe` Session 0 감지, `AppCatalog`(`findAppsAsync`/`openAppAsync`), `/desktop snap` + Telegram `sendPhoto`, 창 없는 `wscript.exe` Interactive Logon Task(`Priority=4`), `SSRF Guard`, `src/infra/defaults.ts` SSOT 및 P0/P1 전수 감사 반영.
+> - **Safe Closed-Loop RSI-1~4, Stateless Crons & Mission Control Web Cockpit (v2.0.6)**: Tier 0–3 불변/가변 경계(`SelfBoundaryGuard`), 12번째 아토믹 도구 `self`, Worktree 격리 수술 + Watchdog 롤백 + Tier 2 `~/.brain/` 오버레이 정합성(`/rsi`), 절전 복귀·Stateless·실시간 날짜 주입 크론 엔진, 중앙 스토어·SSE 텔레메트리·Mission Control·RSI Console·Live Inspector·`Ctrl+K` 팔레트 탑재 웹 콕핏.
 
 ---
 
@@ -55,7 +56,7 @@
 | 항목 | 세부 내용 |
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
-| **버전** | 2.0.5 (Protocol v2.3.0, Personal AGI, Remote Desktop Hardening, Security Audit & Smart HITL) |
+| **버전** | 2.0.6 (Protocol v2.3.0, Personal AGI, Closed-Loop RSI-1~4, Stateless Crons & Mission Control Cockpit) |
 | **런타임 / 언어** | Node.js >= 22.12.0, TypeScript, Fast-XML-Parser, Zod, better-sqlite3 |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
@@ -723,15 +724,19 @@ v2.3.0부터는 **단일/다중 도구 병렬 호출(Parallel Tool Calling)**과
 
 ## 7. 최근 고도화 요약 & 향후 로드맵 (Roadmap)
 
-### 7.1 v2.0.5 안정화 · 보안 · 원격 데스크톱 고도화 (완료)
+### 7.1 v2.0.6 안전 폐루프 RSI · Stateless 크론 · Mission Control 웹 콕핏 (완료)
+* **안전 폐루프 자가개선 RSI-1~4 (`docs/RSI_ARCHITECTURE.md`, `src/modules/rsi/`, `src/agent-tools/self/`)**: Tier 0–3 불변/가변 경계(`config/rsi-boundary.json` + `SelfBoundaryGuard`), 12번째 내장 도구 `self`, Worktree 격리 제안 및 검증 게이트(`/rsi`), HITL/비회귀 승격 + `GatewayWatchdog` 자동 롤백, `RsiStateMigrator` WAL 백업 마이그레이션, Tier 2 `~/.brain/` 오버레이 분리 및 `RsiUpdateReconciler` 업스트림 정합성 조정.
+* **절전 복귀 · Stateless 크론 & Mission Control 웹 콕핏**: 크론 `catchUpPolicy: 'run_once'` 기본화 + 절전 복귀 시계 점프 복구 + 반복 크론 기본 Stateless 실행 + `<runtime_environment>` 시각/타임존 주입; `BrainStore` 중앙 상태관리 + SSE `/v1/events/stream` + Mission Control Bento 뷰(모델 서킷 브레이커, SVG 예산 게이지, 크론 카운트다운) + `RSI Console` + 우측 `Live Agent Inspector`(`Ctrl+I`) + 멀티 세션 전환 + `Ctrl+K` 커맨드 팔레트, **59개 헤르메틱 테스트 스위트** 달성.
+
+### 7.2 v2.0.5 안정화 · 보안 · 원격 데스크톱 고도화 (완료)
 * **원격 데스크톱 & 창 없는 대화형 게이트웨이**: `DesktopSessionProbe` Session 0 탐지, `AppCatalog`(`findAppsAsync`/`openAppAsync`), `/desktop snap` + Telegram `sendPhoto` 첨부, Telegram/Slack/Discord 3버튼 HITL 범위(`Once`/`Session`/`Reject`) + RBAC·미디어/중복제거/진행률 패리티, `wscript.exe` 기반 창 없는 Interactive Logon Task(`Priority=4`, UTF-8 로그).
 * **전수 보안/동시성 감사 & 아키텍처 정리 (P0/P1/P2)**: `SSRF Guard`(`src/guards/ssrf-guard.ts`), API 키 유출 격리, `PathGuard` `AsyncLocalStorage` 및 심볼릭 조상/lexical `..` 방어, 산문 제외 `OutputInterceptor`, `/v1/agent/*`·WS 통합 인증 및 IDOR 방어, `src/infra/defaults.ts` SSOT, 웹 UI 401 single-flight·XSS 방어 및 **54개 헤르메틱 테스트 스위트** 달성.
 
-### 7.2 v2.0.4 확장 아키텍처 (완료)
+### 7.3 v2.0.4 확장 아키텍처 (완료)
 * **Dot + GrokBot + Orca 모듈 이식**: SQLite WAL `memory_atoms` + FTS5/Vector RRF 하이브리드 검색, `slotKey` 모순 갱신 체인, `MemoryPolicy`, `<temporal>`·`<behavior_gate>`·`<open_commitment>` 동적 주입, `ProactiveSensorHub` 컴패니언 안부 센서.
 * **협업 · 지식 흡수 · 캐릭터 카드**: 멀티 프로파일 라운드테이블 `/council` (Architect→Developer Worktree→Reviewer), `.brain/inbox` 지식 자동 흡수 `/ingest`, Character Card v2/v3 PNG 청크 파서 + 아바타 서빙, Web Cockpit 2-Column 셸 + 감정/친밀도 바 + Web Speech 음성 모드.
 
-### 7.3 향후 차세대 고도화 후보
+### 7.4 향후 차세대 고도화 후보
 * **실시간 토큰 스트리밍 멀티 턴 `/council` SSE 브로드캐스트**: 웹 대시보드 내 라운드테이블 토론 실시간 관전 뷰.
 * **로컬 경량 ONNX/Ollama 임베딩 자동 온보딩**: `brain doctor` 내 임베딩 모델 상태 점검 및 백필 CLI(`/memory reindex`).
 
@@ -744,7 +749,7 @@ Brain은 어떤 OS(Linux/macOS/Windows), 컨테이너(Docker), 또는 개인 서
 ### 8.1 핵심 배포 아키텍처 원칙 (Portability Principles)
 1. **패키지 루트와 사용자 홈 격리 (`PACKAGE_ROOT` vs `USER_HOME`)**:
    - 패키지 바이너리가 전역 npm 디렉터리(`/usr/local/lib/node_modules/brain`)나 읽기 전용 컨테이너 레이어에 설치되어도, 모든 가변 데이터(세션, 장기기억 SQLite DB, 태스크 큐, 환경설정, 로그)는 사용자 홈 디렉터리(`~/.brain` 또는 `%USERPROFILE%\.brain`)에 안전하게 저장됩니다.
-   - 단, 개발 저장소 자체에서 소스 코드를 실행할 때는 기존과 동일하게 `./data`를 우선 사용하여 기존 개발 환경 및 54개 헤르메틱 격리 테스트 스위트와의 100% 호환성을 보장합니다.
+   - 단, 개발 저장소 자체에서 소스 코드를 실행할 때는 기존과 동일하게 `./data`를 우선 사용하여 기존 개발 환경 및 59개 헤르메틱 격리 테스트 스위트와의 100% 호환성을 보장합니다.
 2. **최초 실행 시 자동 온보딩 부트스트랩 (`ensureBrainHomeInitialized`)**:
    - `brain` 명령어가 처음 실행될 때 `~/.brain/` 트리가 없으면 필요한 디렉터리(`config/`, `profiles/`, `skills/`, `data/`, `sessions/`, `tasks/`, `logs/`)를 자동 생성하고 기본 정책(`harness-policy.json`), 모델 프로필, `.env` 템플릿을 복사합니다.
 3. **듀얼 런타임 엔트리포인트 (`bin/brain.js` & `dist/`)**:
@@ -859,6 +864,6 @@ journalctl -u brain-gateway -f
 
 ---
 
-*문서 최종 갱신: 2026-11-24*  
-*규격 버전: Brain Agent v2.0.5 / Protocol v2.3.0 (Personal AGI, Remote Desktop Hardening, Security Audit & Smart HITL)*
+*문서 최종 갱신: 2026-12-03*  
+*규격 버전: Brain Agent v2.0.6 / Protocol v2.3.0 (Personal AGI, Closed-Loop RSI-1~4, Stateless Crons & Mission Control Cockpit)*
 

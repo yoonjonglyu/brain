@@ -1,4 +1,4 @@
-# Brain 시스템 아키텍처 문서 인덱스 (v2.0.5)
+# Brain 시스템 아키텍처 문서 인덱스 (v2.0.6)
 
 > **언어**: [ [English](./README.md) | 한국어 ]
 
@@ -21,7 +21,7 @@
 | **[`PROMPTS.md`](./PROMPTS.md)** | **프롬프트 엔지니어링** | XML 프로토콜 v2.3.0 조립기, 템플릿, 컨텍스트 주입 |
 | **[`ROLES.md`](./ROLES.md)** | **페르소나 시스템** | 역할별 권한, 허용 도구 선언, 특화 지침 |
 | **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **도구 실행 생태계** | 12대 아토믹 도구 라이브러리(`self` 포함) 및 런타임 가상 샌드박스 |
-| **[`INTERFACES.md`](./INTERFACES.md)** | **사용자 인터페이스** | CLI 터미널(TTY/인터랙티브), Web UI(SPA/컴포넌트), REST/WS 스트리밍 UX |
+| **[`INTERFACES.md`](./INTERFACES.md)** | **사용자 인터페이스** | CLI 터미널(TTY/인터랙티브), Mission Control 웹 콕핏(Bento 뷰, RSI 콘솔, Live Inspector, 실시간 SSE), REST/WS UX |
 | **[`MODELS.md`](./MODELS.md)** | **모델 게이트웨이** | 다중 LLM 프로바이더 추상화, 지능형 라우팅, 장애 폴백 메쉬, 토큰/비용 계량 |
 | **[`STATE.md`](./STATE.md)** | **상태 및 세션** | 3계층 메모리, 원자적(Atomic) 영속화, 동시성 락, 세션 수명주기 |
 | **[`CONFIG.md`](./CONFIG.md)** | **환경 설정** | 5단계 계층형 오버라이드 사다리, Zod 부팅 검증, 시크릿 마스킹, 핫 리로딩 |
@@ -80,6 +80,8 @@
     - CLI·웹 콕핏·문서 전반의 Personal AGI (J.A.R.V.I.S.) 브랜딩 통일, 사용자 커스텀 프로파일 CRUD(`~/.brain/profiles`), **Character & Profile Studio**(AI 한 줄 캐릭터 생성 `/profile forge` + SillyTavern/RisuAI Character Card v2 가져오기/내보내기 + 웹 콕핏 풀 페르소나 에디터 및 즉시 첫 인사 시작), 텔레그램 실시간 진행률 `result.message_id` 수정.
 17. **Phase 17: 원격 데스크톱 고도화 · 창 없는 대화형 게이트웨이 · 글로벌 워크스페이스 · 품질 기준선 확립 (v2.0.5, Completed ✅)**
     - `DesktopSessionProbe` Session 0 감지, `AppCatalog` 기반 검증된 Windows 앱 탐색·실행(`findAppsAsync`/`openAppAsync`), `/desktop snap` 및 텔레그램 `sendPhoto` 이미지 전송, Telegram·Slack·Discord 3버튼 HITL 범위(`Once`/`Session`/`Reject`) 및 RBAC·미디어/중복제거/진행률 패리티, 창 없는 `wscript.exe` Interactive Logon Task(`brain gateway startup`, `Priority=4`), `SSRF Guard`(`src/guards/ssrf-guard.ts`), `src/infra/defaults.ts` SSOT 통합, Hermes 스타일 글로벌 `~/.brain/workspace` 기본 루트 및 세션별 `/cd` 격리, 24시나리오 Golden Eval(`pnpm run eval`), 프로덕션 `dist/` CLI 스모크 테스트(`pnpm run test:smoke`), Web UI 정합성 검증 및 **55개 헤르메틱 테스트 스위트** 달성.
-18. **Phase 18: 안전 폐루프 자가개선 RSI-1~4 · 절전 복귀형 크론 고도화 (v2.0.5+, Completed ✅)**
+18. **Phase 18: 안전 폐루프 자가개선 RSI-1~4 · 절전 복귀형 크론 고도화 (v2.0.6, Completed ✅)**
     - 크론 기본 `catchUpPolicy: 'run_once'` 및 절전 복귀 시계 점프 감지, TCB 4단계 불변·가변 경계(`config/rsi-boundary.json` + `SelfBoundaryGuard`), 12번째 내장 도구 `self`(`inspectSelfAsync`, `proposePatchAsync`, `promoteProposalAsync`, `migrateStateAsync`), Worktree 격리 수술실 + `/rsi` 커맨드, `GatewayWatchdog` 자동 롤백, `RsiStateMigrator` 온라인 백업/복원, Tier 2 `~/.brain/` 오버레이 분리(`RsiOverlayManager`), `RsiUpdateReconciler` 업스트림 자동 졸업(`superseded`)/재적응(`needs_readapt`) 및 **59개 헤르메틱 테스트 스위트** 달성.
+19. **Phase 19: Stateless · 시각 인지 크론 및 Mission Control 웹 콕핏 고도화 (v2.0.6, Completed ✅)**
+    - `<runtime_environment>` 내 `now`/`tz`/`default_deliver` 실시간 주입 및 반복 크론 기본 Stateless 실행 전환(`metadata.retainHistory: true` 옵트인), Zero-build 중앙 `BrainStore`, `/v1/events/stream` SSE 텔레메트리, Mission Control Bento 오버뷰(서킷 브레이커 메시·SVG 예산 게이지·크론 제어), `RSI Console`, 우측 `Live Agent Inspector`(`Ctrl+I`), 멀티 세션 전환기 및 `Ctrl+K` 커맨드 팔레트 탑재.
 

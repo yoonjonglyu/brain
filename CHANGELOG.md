@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.6] - 2026-12-03 (Safe Closed-Loop RSI-1~4, Stateless Sleep-Resilient Crons & Mission Control Web Cockpit)
+
+### Added
+- **Safe Closed-Loop Recursive Self-Improvement (`docs/RSI_ARCHITECTURE.md`, `config/rsi-boundary.json`, `src/guards/rsi-boundary.ts`, `src/modules/rsi/`, `src/agent-tools/self/`)**:
+  - Added 4-Tier TCB mutability boundary (`Tier 0` Immutable Core, `Tier 1` HITL-gated Core, `Tier 2` Adaptive Layer, `Tier 3` Plastic Memory) with write-path enforcement in `PathGuard`, anti-gaming diff verification, and shell command safety guards.
+  - Added 12th built-in atomic tool `self` (`inspectSelfAsync`, `checkBoundaryAsync`, `proposePatchAsync`, `listProposalsAsync`, `rejectProposalAsync`, `promoteProposalAsync`, `migrateStateAsync`) and `/rsi` command (`src/commands/rsi.ts`).
+  - Added isolated Git worktree patch proposal engine (`RsiProposalEngine`, `proposals.db`), HITL/non-regression promotion engine with `GatewayWatchdog` automatic rollback (`RsiPromotionEngine`), online SQLite `.backup()` dry-run migrator (`RsiStateMigrator`), Tier 2 `~/.brain/` overlay isolation (`RsiOverlayManager`), and upstream update reconciliation (`RsiUpdateReconciler` integrated into `BrainUpdater`).
+- **Mission Control Web Cockpit & Live Telemetry (`src/server/routes/dashboard-routes.ts`, `rsi-routes.ts`, `src/server/web/store.js`, `cockpit-views.js`)**:
+  - Added `GET /v1/dashboard/overview`, real-time SSE `GET /v1/events/stream`, `GET/POST /v1/rsi/*`, `GET /v1/sessions`, and `POST /v1/assistant/crons/:id/{trigger,pause,resume}`.
+  - Added Zero-build central state store (`BrainStore`), `Mission Control` Bento overview (Gateway/Telegram pulse, Model Circuit Breaker mesh, SVG budget arc gauge, live Cron countdowns & controls), `RSI Evolution Console` (Tier 0–3 gates & syntax-colored diff viewer), collapsible right-side `Live Agent Inspector` (`Ctrl+I`), Multi-Session Switcher, and `Ctrl+K` Command Palette.
+- **Verification & Quality Baseline (`scripts/run_golden_eval.ts`, `scripts/verify_dist_smoke.js`, `tests/`)**:
+  - Added 24-scenario Golden Eval (`pnpm run eval`), production `dist/` CLI smoke verification (`pnpm run test:smoke`), Web UI parity + SSE snapshot checks, and expanded coverage from 54 to **59 hermetic test suites**.
+
+### Changed & Fixed
+- **Sleep-Resilient & Stateless Cron Execution (`src/modules/tasks/`, `src/prompts/index.ts`)**:
+  - Changed default `catchUpPolicy` from `'skip'` to `'run_once'`, added OS sleep/wake wall-clock jump recovery (`_lastPollAt`), transient Telegram/network delivery retry, `task.error` reset on success, and recurring cron briefing `completed` status.
+  - Injected `<runtime_environment now="..." tz="..." default_deliver="..." />` timestamp context and defaulted recurring cron executions to stateless mode (`prevHistory = []` & fresh context layer unless `metadata.retainHistory: true`).
+- **Global Daemon Workspace, Hardening & Maintenance**:
+  - Defaulted global daemons (`brain gateway`, `brain serve`) to `~/.brain/workspace` with `BRAIN_WORKSPACE` override and per-session `/cd` isolation; decomposed `desktop-driver` and `updater` modules; normalized eval `passRate` scale in `self.inspectSelfAsync` and CRLF line endings in guardrails.
+
+---
+
 ## [2.0.5] - 2026-11-24 (Remote Desktop Hardening, Windowless Interactive Gateway, Security & Runtime Audit)
 
 ### Added
