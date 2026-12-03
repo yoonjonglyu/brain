@@ -60,7 +60,7 @@ window.fetch = async function (input, init = {}) {
   return response;
 };
 
-const currentSessionId = 'default-session';
+let currentSessionId = localStorage.getItem('brain_active_session') || 'default-session';
 let currentInterrupt = null;
 let currentProfileId = 'developer';
 // (I18N dictionary, currentLocale, and t() are loaded from ./i18n.js)
@@ -109,6 +109,13 @@ function applyStaticTranslations() {
 
   const welcomeTitle = document.getElementById('welcome-title');
   if (welcomeTitle) welcomeTitle.textContent = t('welcomeTitle');
+  document.querySelectorAll('[data-i18n-target]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-target');
+    if (key) el.textContent = t(key);
+  });
+  if (window.BrainCockpit && window.BrainCockpit.refreshLabels) {
+    window.BrainCockpit.refreshLabels();
+  }
 
   const warnTitle = document.getElementById('onboarding-warn-title');
   if (warnTitle) warnTitle.textContent = t('onboardingWarnTitle');
@@ -366,37 +373,68 @@ async function initDashboard() {
     } catch (_) {}
 
     // Restore session conversation history on page load
-    try {
-      const sessRes = await fetch(`/v1/sessions/${currentSessionId}`);
-      if (sessRes.ok) {
-        const sessData = await sessRes.json();
-        if (sessData.profileId) {
-          currentProfileId = sessData.profileId;
-          if (profileSelect) profileSelect.value = sessData.profileId;
-          updateHeroDescription(sessData.profileId);
-        }
-        if (sessData.activeModel && modelSelect) {
-          const hasOpt = Array.from(modelSelect.options).some((o) => o.value === sessData.activeModel);
-          if (hasOpt) modelSelect.value = sessData.activeModel;
-        }
-        updateTopbarContext();
-        if (sessData.companionState && window.BrainCompanion?.updateFromState) {
-          window.BrainCompanion.updateFromState(sessData.companionState);
-        }
-        if (Array.isArray(sessData.history) && sessData.history.length > 0 && chatStream) {
-          for (const turn of sessData.history) {
-            if (turn.input) appendUserMessage(turn.input);
-            if (turn.output) appendAgentResponse(turn.output);
-          }
-        }
-        if (sessData.interrupted && sessData.interrupted.interruptId) {
-          triggerHitlModal(sessData.interrupted);
-        }
-      }
-    } catch (_) {}
+    await loadSessionIntoChat(currentSessionId);
+    if (window.BrainStore) {
+      window.BrainStore.connectEvents();
+      window.BrainStore.refreshSessions();
+    }
   } catch (err) {
     console.warn('Dashboard init error:', err);
   }
+}
+
+async function loadSessionIntoChat(sessionId) {
+  const nextId = String(sessionId || 'default-session').trim() || 'default-session';
+  currentSessionId = nextId;
+  localStorage.setItem('brain_active_session', nextId);
+  const sessLabel = document.getElementById('session-id-label');
+  if (sessLabel) sessLabel.textContent = nextId;
+  if (window.BrainStore) {
+    window.BrainStore.setState('currentSessionId', nextId);
+  }
+
+  const welcomeCard = document.getElementById('welcome-card');
+  if (chatStream) {
+    Array.from(chatStream.children).forEach((child) => {
+      if (child !== welcomeCard) child.remove();
+    });
+    if (welcomeCard) welcomeCard.style.display = '';
+  }
+  totalSessionTokens = 0;
+  const tokenLabel = document.getElementById('session-tokens-label');
+  if (tokenLabel) tokenLabel.textContent = '0 tokens';
+  if (window.BrainStore) window.BrainStore.setState('currentTokens', 0);
+
+  try {
+    const sessRes = await fetch(`/v1/sessions/${encodeURIComponent(nextId)}`);
+    if (!sessRes.ok) return;
+    const sessData = await sessRes.json();
+    if (sessData.profileId) {
+      currentProfileId = sessData.profileId;
+      if (profileSelect) profileSelect.value = sessData.profileId;
+      updateHeroDescription(sessData.profileId);
+    }
+    if (sessData.activeModel && modelSelect) {
+      const hasOpt = Array.from(modelSelect.options).some((o) => o.value === sessData.activeModel);
+      if (hasOpt) modelSelect.value = sessData.activeModel;
+    }
+    updateTopbarContext();
+    if (sessData.companionState && window.BrainCompanion?.updateFromState) {
+      window.BrainCompanion.updateFromState(sessData.companionState);
+    }
+    if (window.BrainStore) {
+      window.BrainStore.setState('currentLedger', sessData.ledger || null);
+    }
+    if (Array.isArray(sessData.history) && sessData.history.length > 0 && chatStream) {
+      for (const turn of sessData.history) {
+        if (turn.input) appendUserMessage(turn.input);
+        if (turn.output) appendAgentResponse(turn.output);
+      }
+    }
+    if (sessData.interrupted && sessData.interrupted.interruptId) {
+      triggerHitlModal(sessData.interrupted);
+    }
+  } catch (_) {}
 }
 document.addEventListener('DOMContentLoaded', initDashboard);
 
@@ -511,6 +549,7 @@ async function sendMessage() {
 
   // Append user bubble immediately; serialize network dispatch to prevent overlapping session turns
   appendUserMessage(text);
+  window.BrainStore?.pushTraceStep({ kind: 'USER', label: text.slice(0, 120), status: 'info' });
   pendingMessageQueue.push(text);
   if (isSendingMessage) {
     showStatus(`${t('statusReasoning')} (Queued: ${pendingMessageQueue.length})`);
@@ -557,6 +596,12 @@ async function sendMessage() {
               const payload = JSON.parse(dataLines.join('\n'));
               if (evtName === 'progress' && payload && payload.message) {
                 showStatus(String(payload.message));
+                window.BrainStore?.pushTraceStep({
+                  kind: payload.stage || 'STEP',
+                  label: String(payload.message),
+                  detail: payload.tool ? `${payload.tool}` : '',
+                  status: 'progress',
+                });
               } else if (evtName === 'done') {
                 doneData = payload;
               } else if (evtName === 'error') {
@@ -587,14 +632,31 @@ async function sendMessage() {
           totalSessionTokens += data.stats.tokens;
           const tokenLabel = document.getElementById('session-tokens-label');
           if (tokenLabel) tokenLabel.textContent = `${totalSessionTokens.toLocaleString()} tokens`;
+          window.BrainStore?.setState('currentTokens', totalSessionTokens);
         }
 
         if (data.interrupted) {
+          window.BrainStore?.pushTraceStep({ kind: 'HITL', label: 'Awaiting human approval', status: 'warn' });
           triggerHitlModal(data.interruptPayload);
           appendAgentResponse(data.output, { isInterrupted: true, stats: data.stats });
           break;
         } else {
+          window.BrainStore?.pushTraceStep({
+            kind: 'DONE',
+            label: 'Turn completed',
+            detail: data.stats?.tokens ? `${data.stats.tokens} tokens` : '',
+            status: 'ok',
+          });
           appendAgentResponse(data.output, { stats: data.stats });
+          if (window.BrainStore) {
+            window.BrainStore.refreshSessions();
+            if (window.BrainStore.getState().inspectorOpen) {
+              fetch(`/v1/sessions/${encodeURIComponent(currentSessionId)}`)
+                .then((r) => (r.ok ? r.json() : null))
+                .then((s) => { if (s?.ledger) window.BrainStore.setState('currentLedger', s.ledger); })
+                .catch(() => {});
+            }
+          }
           if (data.companionState && window.BrainCompanion?.updateFromState) {
             window.BrainCompanion.updateFromState(data.companionState);
           }
@@ -935,6 +997,12 @@ function escapeHtml(str) {
   if (!str) return '';
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
+
+window.BrainApp = {
+  getCurrentSessionId: () => currentSessionId,
+  switchSession: loadSessionIntoChat,
+  applyStaticTranslations,
+};
 
 // Modals & Feature Panels logic lives in ./modals.js
 

@@ -176,6 +176,47 @@ export async function handleAssistantRoutes(
     return true;
   }
 
+  // POST /v1/assistant/crons/:id/trigger
+  const cronTriggerMatch = pathname.match(/^\/v1\/assistant\/crons\/([^/]+)\/trigger$/);
+  if (cronTriggerMatch && method === 'POST') {
+    const idOrName = decodeURIComponent(cronTriggerMatch[1]);
+    const cronJob = assistant.listCronJobs().find((c) => c.id === idOrName || c.title === idOrName);
+    if (!cronJob) {
+      sendJson(res, 404, { error: `Cron job [${idOrName}] not found` });
+      return true;
+    }
+    void assistant.triggerCronJob(cronJob.id).catch(() => {});
+    sendJson(res, 202, { success: true, triggered: true, id: cronJob.id, title: cronJob.title });
+    return true;
+  }
+
+  // POST /v1/assistant/crons/:id/pause
+  const cronPauseMatch = pathname.match(/^\/v1\/assistant\/crons\/([^/]+)\/pause$/);
+  if (cronPauseMatch && method === 'POST') {
+    const idOrName = decodeURIComponent(cronPauseMatch[1]);
+    const body = await parseJsonBody(req, { requireContentType: false });
+    const paused = assistant.pauseCronJob(idOrName, body?.reason || 'Paused from Web Dashboard');
+    if (!paused) {
+      sendJson(res, 404, { error: `Cron job [${idOrName}] not found` });
+      return true;
+    }
+    sendJson(res, 200, { success: true, task: paused });
+    return true;
+  }
+
+  // POST /v1/assistant/crons/:id/resume
+  const cronResumeMatch = pathname.match(/^\/v1\/assistant\/crons\/([^/]+)\/resume$/);
+  if (cronResumeMatch && method === 'POST') {
+    const idOrName = decodeURIComponent(cronResumeMatch[1]);
+    const resumed = assistant.resumeCronJob(idOrName);
+    if (!resumed) {
+      sendJson(res, 404, { error: `Cron job [${idOrName}] not found` });
+      return true;
+    }
+    sendJson(res, 200, { success: true, task: resumed });
+    return true;
+  }
+
   // GET /v1/assistant/briefings
   if (pathname === '/v1/assistant/briefings' && method === 'GET') {
     const limit = parseInt((parsedUrl.query?.limit as string) || '10', 10);

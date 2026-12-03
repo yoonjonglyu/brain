@@ -13,7 +13,7 @@ process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 const WEB_DIR = path.join(PROJECT_ROOT, 'src', 'server', 'web');
-const WEB_JS_FILES = ['i18n.js', 'companion-ui.js', 'app.js', 'modals.js', 'remote-desktop.js'];
+const WEB_JS_FILES = ['i18n.js', 'store.js', 'companion-ui.js', 'app.js', 'modals.js', 'remote-desktop.js', 'cockpit-views.js'];
 
 function fetchUrl(
   port: number,
@@ -168,6 +168,9 @@ async function runWebUiParityTests() {
       '/v1/harness2/domains',
       '/v1/system/update',
       '/v1/worktrees',
+      '/v1/dashboard/overview',
+      '/v1/rsi/status',
+      '/v1/sessions',
     ];
 
     let skillsPayload: any = null;
@@ -184,7 +187,35 @@ async function runWebUiParityTests() {
       assert.ok(!skillNames.includes(forbidden), `/v1/skills must not expose facade helper '${forbidden}'`);
     }
 
-    console.log(`    ✅ Live BrainServer served 7 Web UI assets & 13/13 dashboard bootstrap APIs cleanly`);
+    // Verify live SSE telemetry stream (/v1/events/stream) emits initial snapshot cleanly
+    await new Promise<void>((resolve, reject) => {
+      const req = http.get(`http://127.0.0.1:${port}/v1/events/stream`, (res) => {
+        try {
+          assert.strictEqual(res.statusCode, 200, 'GET /v1/events/stream must return 200');
+          assert.ok(
+            String(res.headers['content-type'] || '').includes('text/event-stream'),
+            'GET /v1/events/stream must return text/event-stream'
+          );
+          let chunkBuf = '';
+          res.on('data', (chunk) => {
+            chunkBuf += chunk.toString();
+            if (chunkBuf.includes('event: snapshot')) {
+              req.destroy();
+              res.destroy();
+              resolve();
+            }
+          });
+        } catch (err) {
+          req.destroy();
+          reject(err);
+        }
+      });
+      req.on('error', (err) => {
+        if ((err as any)?.code !== 'ECONNRESET') reject(err);
+      });
+    });
+
+    console.log(`    ✅ Live BrainServer served 9 Web UI assets, 16/16 bootstrap APIs & SSE snapshot stream cleanly`);
   } finally {
     server.stop();
   }

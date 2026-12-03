@@ -7,7 +7,7 @@
   <title>Brain — Personal AGI (J.A.R.V.I.S. Cockpit)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body class="dark-theme">
@@ -44,6 +44,35 @@
       </div>
 
       <div class="sidebar-scroll">
+        <!-- Workspace Views Switcher -->
+        <div class="sidebar-section">
+          <div class="sidebar-section-label" data-i18n-target="navViewsLabel">Workspace Views</div>
+          <nav class="sidebar-nav">
+            <button id="nav-view-overview" class="nav-item" type="button">
+              <span class="nav-icon">📡</span>
+              <span class="nav-label" data-i18n-target="navOverview">Mission Control</span>
+            </button>
+            <button id="nav-view-chat" class="nav-item is-active" type="button">
+              <span class="nav-icon">💬</span>
+              <span class="nav-label" data-i18n-target="navChat">Agent Chat</span>
+            </button>
+            <button id="nav-view-rsi" class="nav-item" type="button">
+              <span class="nav-icon">🧬</span>
+              <span class="nav-label" data-i18n-target="navRsi">RSI Console</span>
+              <span id="nav-rsi-badge" class="nav-badge" style="display: none;">0</span>
+            </button>
+          </nav>
+        </div>
+
+        <!-- Multi-Session Switcher -->
+        <div class="sidebar-section">
+          <div class="field-label-row">
+            <span class="sidebar-section-label" style="margin-bottom: 0;" data-i18n-target="navSessionsLabel">Sessions</span>
+            <button id="btn-new-session" class="btn-micro-accent" type="button" data-i18n-target="btnNewSession">+ New</button>
+          </div>
+          <div id="session-list" class="session-list"></div>
+        </div>
+
         <!-- Active Persona & Model Section -->
         <div class="sidebar-section">
           <div class="sidebar-section-label">Workspace Runtime</div>
@@ -159,6 +188,13 @@
           </div>
         </div>
         <div class="topbar-right">
+          <span id="sse-status-pill" class="sse-pill sse-connecting">Connecting</span>
+          <button class="btn-topbar-ghost" id="btn-topbar-cmd" type="button" title="Command Palette (Ctrl+K)">
+            <span>⌘</span><span class="hide-xs" data-i18n-target="btnCmdLabel">Ctrl+K</span>
+          </button>
+          <button class="btn-topbar-ghost" id="btn-topbar-inspector" type="button" title="Live Agent Inspector (Ctrl+I)">
+            <span>🔬</span><span class="hide-xs" data-i18n-target="btnInspectorLabel">Inspector</span>
+          </button>
           <button class="btn-topbar-ghost" id="btn-topbar-desktop" title="Remote Desktop Cockpit">
             <span>🖥️</span><span id="btn-topbar-desktop-label" class="hide-xs">Remote</span>
           </button>
@@ -192,8 +228,50 @@
         </div>
       </div>
 
-      <!-- Main Chat Canvas -->
-      <main class="chat-workspace" id="chat-workspace">
+      <!-- Multi-View Stage + Right Inspector -->
+      <div class="workspace-stage" id="workspace-stage">
+        <div class="workspace-primary">
+          <!-- Mission Control Bento Overview -->
+          <section class="cockpit-view" id="view-overview" style="display: none;">
+            <div class="cockpit-view-header">
+              <div>
+                <h2 data-i18n-target="ovTitle">Mission Control</h2>
+                <p class="cockpit-view-sub" data-i18n-target="ovSubtitle">Live daemon telemetry, model fallback mesh, budget, crons &amp; RSI immunity</p>
+              </div>
+              <button type="button" class="btn-pill" id="btn-ov-refresh" data-i18n-target="ovRefreshBtn">↻ Refresh</button>
+            </div>
+            <div id="ov-pulse-strip" class="pulse-strip"></div>
+            <div class="bento-grid">
+              <div class="bento-card bento-span-2" id="ov-models-card"></div>
+              <div class="bento-card" id="ov-budget-card"></div>
+              <div class="bento-card" id="ov-rsi-sessions-card"></div>
+              <div class="bento-card bento-span-2" id="ov-crons-card"></div>
+            </div>
+          </section>
+
+          <!-- RSI Evolution Console -->
+          <section class="cockpit-view" id="view-rsi" style="display: none;">
+            <div class="cockpit-view-header">
+              <div>
+                <h2 data-i18n-target="rsiTitle">RSI Evolution Console</h2>
+                <p class="cockpit-view-sub" data-i18n-target="rsiSubtitle">4-Tier boundary guard, isolated patch verification, HITL promotion &amp; upstream reconciliation</p>
+              </div>
+              <div class="inline-controls">
+                <button type="button" class="btn-pill" id="btn-rsi-reconcile" data-i18n-target="rsiReconcileBtn">🔀 Reconcile Dry-Run</button>
+                <button type="button" class="btn-pill" id="btn-rsi-refresh" data-i18n-target="rsiRefreshBtn">↻ Refresh</button>
+              </div>
+            </div>
+            <div id="rsi-boundary-bar" class="rsi-boundary-bar"></div>
+            <div id="rsi-tier0-drawer" class="rsi-tier0-drawer" style="display: none;"></div>
+            <div id="rsi-filter-bar" class="rsi-filter-bar"></div>
+            <div class="rsi-layout">
+              <div id="rsi-proposal-list" class="rsi-proposal-list"></div>
+              <div id="rsi-proposal-detail" class="rsi-proposal-detail"></div>
+            </div>
+          </section>
+
+          <!-- Main Chat Canvas -->
+          <main class="chat-workspace" id="chat-workspace">
         <div class="chat-scroll-container" id="chat-stream">
           <!-- Hero Welcome Card -->
           <section class="welcome-card" id="welcome-card">
@@ -264,9 +342,36 @@
           </section>
         </div>
       </main>
+        </div><!-- /.workspace-primary -->
+
+        <!-- Right-Side Live Agent Inspector Drawer -->
+        <aside class="agent-inspector" id="agent-inspector" aria-label="Live Agent Inspector">
+          <div class="inspector-header">
+            <strong data-i18n-target="inspTitle">Live Agent Inspector</strong>
+            <button type="button" class="btn-icon" id="btn-inspector-close" aria-label="Close inspector">&times;</button>
+          </div>
+          <div class="inspector-tabs">
+            <button type="button" class="inspector-tab is-active" id="inspector-tab-trace" data-i18n-target="inspTabTrace">Trace</button>
+            <button type="button" class="inspector-tab" id="inspector-tab-context" data-i18n-target="inspTabContext">Context</button>
+            <button type="button" class="inspector-tab" id="inspector-tab-checkpoints" data-i18n-target="inspTabCheckpoints">Checkpoints</button>
+          </div>
+          <div class="inspector-pane" id="inspector-trace-pane" style="display: flex;">
+            <div class="inspector-pane-bar">
+              <button type="button" class="btn-pill btn-xs" id="btn-inspector-clear-trace" data-i18n-target="inspClearBtn">Clear</button>
+            </div>
+            <div class="inspector-scroll" id="inspector-trace-list"></div>
+          </div>
+          <div class="inspector-pane" id="inspector-context-pane" style="display: none;">
+            <div class="inspector-scroll" id="inspector-context-body"></div>
+          </div>
+          <div class="inspector-pane" id="inspector-checkpoints-pane" style="display: none;">
+            <div class="inspector-scroll" id="inspector-checkpoints-body"></div>
+          </div>
+        </aside>
+      </div><!-- /.workspace-stage -->
 
       <!-- Composer Region -->
-      <footer class="prompt-dock">
+      <footer class="prompt-dock" id="prompt-dock">
         <div class="dock-inner">
           <div class="status-bar" id="status-bar">
             <div class="typing-indicator" id="typing-indicator" style="display: none;">
@@ -885,10 +990,26 @@
     </div>
   </div>
 
+  <!-- Command Palette Modal (Ctrl+K) -->
+  <div class="modal-backdrop" id="cmd-palette-modal" style="display: none;">
+    <div class="cmd-palette-dialog" role="dialog" aria-label="Command Palette">
+      <div class="cmd-palette-head">
+        <span class="cmd-icon">⌘</span>
+        <input type="text" id="cmd-palette-input" class="cmd-palette-input" placeholder="Jump to view, session, model, profile, or action...">
+        <button type="button" class="btn-close-modal" id="btn-close-cmd-palette" aria-label="Close">&times;</button>
+      </div>
+      <div class="cmd-palette-list" id="cmd-palette-list"></div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
   <script src="./i18n.js"></script>
+  <script src="./store.js"></script>
   <script src="./companion-ui.js"></script>
   <script src="./app.js"></script>
   <script src="./modals.js"></script>
   <script src="./remote-desktop.js"></script>
+  <script src="./cockpit-views.js"></script>
 </body>
 </html>

@@ -22,6 +22,8 @@ import { handleSessionRoutes } from './routes/session-routes.js';
 import { handleMemoryRoutes } from './routes/memory-routes.js';
 import { handleDesktopRoutes } from './routes/desktop-routes.js';
 import { handlePublicWebhookTrigger, handleWebhookAdminRoutes } from './routes/webhook-routes.js';
+import { handleDashboardRoutes, closeDashboardStreams } from './routes/dashboard-routes.js';
+import { handleRsiRoutes } from './routes/rsi-routes.js';
 import { desktopDriver } from '../modules/desktop/index.js';
 import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from '../infra/sqlite.js';
 
@@ -129,6 +131,7 @@ export class BrainServer {
       clearInterval(this._walCheckpointTimer);
       this._walCheckpointTimer = null;
     }
+    closeDashboardStreams();
     assistant.stopWorker();
     agentBackend.stop();
     void desktopDriver.dispose().catch(() => {});
@@ -240,6 +243,16 @@ export class BrainServer {
 
     // 7. App-Agnostic Remote Desktop Control Routes (/v1/desktop/*)
     if (await handleDesktopRoutes(req, res, pathname, method, parsedUrl, this.port)) {
+      return;
+    }
+
+    // 8. Mission Control Telemetry & SSE Events Stream (/v1/dashboard/overview, /v1/events/stream)
+    if (await handleDashboardRoutes(req, res, pathname, method, parsedUrl)) {
+      return;
+    }
+
+    // 9. RSI Inspection, Promotion, Rejection & Reconciliation (/v1/rsi/*)
+    if (await handleRsiRoutes(req, res, pathname, method, parsedUrl)) {
       return;
     }
 

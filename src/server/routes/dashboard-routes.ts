@@ -1,0 +1,311 @@
+// src/server/routes/dashboard-routes.ts
+// Mission Control Telemetry Overview & Server-Sent Events Stream (/v1/dashboard/overview, /v1/events/stream)
+
+import fs from 'fs';
+import http from 'http';
+import path from 'path';
+import url from 'url';
+import PATHS from '../../infra/paths.js';
+import config from '../../infra/config/index.js';
+import { PACKAGE_VERSION } from '../../infra/version.js';
+import brainUpdater from '../../infra/updater.js';
+import stateManager from '../../infra/state/index.js';
+import runner from '../../core/engine/runner.js';
+import modelManager from '../../models/index.js';
+import { defaultCircuitBreaker } from '../../models/circuit-breaker.js';
+import assistant from '../../modules/tasks/index.js';
+import costLedger from '../../core/budget/cost-ledger.js';
+import GateStore from '../../gateway/gateStore.js';
+import pathGuard from '../../guards/path-guard.js';
+import selfBoundaryGuard from '../../guards/rsi-boundary.js';
+import rsiProposalEngine from '../../modules/rsi/propose-engine.js';
+import { globalEventBus } from '../../kernel/event-bus.js';
+import { sendJson } from '../middleware/http-utils.js';
+
+const activeSseClients = new Set<{ res: http.ServerResponse; cleanup: () => void }>();
+
+export function closeDashboardStreams(): void {
+  for (const client of Array.from(activeSseClients)) {
+    try {
+      client.cleanup();
+    } catch {}
+    try {
+      if (!client.res.writableEnded && !client.res.destroyed) {
+        client.res.end();
+      }
+    } catch {}
+  }
+  activeSseClients.clear();
+}
+
+export function inferSessionChannel(sessionId: string): 'web' | 'telegram' | 'slack' | 'discord' | 'cron' {
+  const id = String(sessionId || '');
+  if (id.startsWith('telegram-')) return 'telegram';
+  if (id.startsWith('slack-')) return 'slack';
+  if (id.startsWith('discord-')) return 'discord';
+  if (id.startsWith('assistant-')) return 'cron';
+  return 'web';
+}
+
+function isPidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readGatewayStatusSnapshot() {
+  let pid: number | null = null;
+  let daemonRunning = false;
+  let updatedAt: string | null = null;
+  let heartbeatPlatforms: string[] = [];
+
+  try {
+    const pidFile = path.join(PATHS.gateway, 'gateway.pid');
+    if (fs.existsSync(pidFile)) {
+      const parsed = parseInt(fs.readFileSync(pidFile, 'utf8').trim(), 10);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        pid = parsed;
+        daemonRunning = isPidAlive(parsed);
+      }
+    }
+  } catch {}
+
+  try {
+    const hbFile = path.join(PATHS.gateway, 'heartbeat.json');
+    if (fs.existsSync(hbFile)) {
+      const hb = JSON.parse(fs.readFileSync(hbFile, 'utf8'));
+      updatedAt = hb?.timestamp || hb?.updatedAt || null;
+      if (Array.isArray(hb?.platforms)) {
+        heartbeatPlatforms = hb.platforms.map((p: any) => String(p));
+      }
+      if (!daemonRunning && typeof hb?.pid === 'number') {
+        pid = hb.pid;
+        daemonRunning = isPidAlive(hb.pid);
+      }
+    }
+  } catch {}
+
+  let gates = { total: 0, pending: 0 };
+  try {
+    const store =
+      typeof GateStore.getSharedInstance === 'function'
+        ? GateStore.getSharedInstance(PATHS.gateway)
+        : new GateStore({ dataDir: PATHS.gateway });
+    gates =
+      typeof store.countByStatus === 'function'
+        ? store.countByStatus()
+        : { total: store.list().length, pending: store.list('pending').length };
+  } catch {}
+
+  const telegramConfigured = Boolean(config.get('gateway.telegram.botToken'));
+  const telegramConnected =
+    heartbeatPlatforms.includes('telegram') || (daemonRunning && telegramConfigured);
+
+  return {
+    daemonRunning,
+    pid,
+    telegramConnected,
+    telegramConfigured,
+    updatedAt,
+    gates,
+  };
+}
+
+export function buildDashboardOverview() {
+  const nowMs = Date.now();
+  const activeModel = modelManager.getActiveModelId();
+  const registeredModels = Array.from(modelManager.models.entries()).map(([id, cfg]) => {
+    const cooldownUntil = defaultCircuitBreaker.circuitCooldowns.get(id) || 0;
+    const isCooldown = cooldownUntil > nowMs;
+    const cooldownRemainingSec = isCooldown ? Math.ceil((cooldownUntil - nowMs) / 1000) : 0;
+    const failureCount = defaultCircuitBreaker.failureCounts.get(id) || 0;
+    return {
+      id,
+      provider: (cfg as any)?.provider || 'custom',
+      isActive: id === activeModel,
+      health: isCooldown ? ('cooldown' as const) : ('healthy' as const),
+      cooldownRemainingSec,
+      failureCount,
+    };
+  });
+
+  const assistantStatus = assistant.getStatus();
+  const crons = assistant.listCronJobs().map((c) => ({
+    id: c.id,
+    title: c.title,
+    cron: c.cron,
+    status: c.status,
+    scheduledAt: c.scheduledAt,
+    finishedAt: c.finishedAt,
+    failureStreak: c.failureStreak || 0,
+    error: c.error || null,
+    deliver: c.deliver || c.metadata?.deliver || null,
+    catchUpPolicy: c.catchUpPolicy || 'run_once',
+    timezone: c.metadata?.timezone || null,
+    stateless: c.metadata?.retainHistory !== true,
+  }));
+
+  let budgetSummary: any = {
+    todayUsd: 0,
+    monthUsd: 0,
+    todayTokens: 0,
+    monthTokens: 0,
+    dailyLimitUsd: null,
+    monthlyLimitUsd: null,
+    action: 'warn',
+    byModel: [],
+  };
+  try {
+    budgetSummary = costLedger.getSummary();
+  } catch {}
+
+  const sessions = stateManager
+    .viewSessions()
+    .slice(0, 12)
+    .map((sid) => {
+      try {
+        const s = stateManager.loadSession(sid);
+        return {
+          sessionId: s.sessionId || sid,
+          channel: inferSessionChannel(sid),
+          profileId: s.profile?.profileId || 'developer',
+          turnCount: Array.isArray(s.history) ? s.history.length : 0,
+          updatedAt: s.updatedAt || null,
+          hasInterrupt: Boolean(s.interrupted?.interruptId),
+        };
+      } catch {
+        return {
+          sessionId: sid,
+          channel: inferSessionChannel(sid),
+          profileId: 'developer',
+          turnCount: 0,
+          updatedAt: null,
+          hasInterrupt: false,
+        };
+      }
+    });
+
+  let rsiSummary = {
+    pendingCount: 0,
+    promotedCount: 0,
+    totalCount: 0,
+    tier0RulesCount: 0,
+  };
+  try {
+    const manifest = selfBoundaryGuard.getManifest();
+    const proposals = rsiProposalEngine.listProposals({ limit: 50 });
+    rsiSummary = {
+      pendingCount: proposals.filter((p) => p.status === 'pending_review').length,
+      promotedCount: proposals.filter((p) => p.status === 'promoted').length,
+      totalCount: proposals.length,
+      tier0RulesCount: Array.isArray(manifest?.tier0?.immutablePaths)
+        ? manifest.tier0.immutablePaths.length
+        : 0,
+    };
+  } catch {}
+
+  return {
+    timestamp: new Date(nowMs).toISOString(),
+    runtime: {
+      version: PACKAGE_VERSION,
+      installMode: brainUpdater.detectInstallMode(),
+      uptimeSec: Math.floor(process.uptime()),
+      pid: process.pid,
+      nodeVersion: process.version,
+      platform: process.platform,
+      workspaceRoot: pathGuard.getWorkspaceRoot(),
+      skillsCount: runner.listSkills().length,
+    },
+    gateway: readGatewayStatusSnapshot(),
+    models: {
+      active: activeModel,
+      defaultModel: modelManager.defaultModelId,
+      registered: registeredModels,
+    },
+    assistant: {
+      ...assistantStatus,
+      crons,
+    },
+    budget: budgetSummary,
+    sessions,
+    rsi: rsiSummary,
+  };
+}
+
+export async function handleDashboardRoutes(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  pathname: string,
+  method: string,
+  _parsedUrl: url.UrlWithParsedQuery
+): Promise<boolean> {
+  if (pathname === '/v1/dashboard/overview' && method === 'GET') {
+    sendJson(res, 200, {
+      success: true,
+      ...buildDashboardOverview(),
+    });
+    return true;
+  }
+
+  if (pathname === '/v1/events/stream' && method === 'GET') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+
+    const writeEvent = (event: string, data: any) => {
+      if (res.writableEnded || res.destroyed) return;
+      try {
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      } catch {}
+    };
+
+    const sendSnapshot = () => {
+      try {
+        writeEvent('snapshot', buildDashboardOverview());
+      } catch {}
+    };
+
+    sendSnapshot();
+
+    const timer = setInterval(sendSnapshot, 5000);
+    if (typeof timer.unref === 'function') {
+      timer.unref();
+    }
+
+    const onTurnCompleted = (payload: any) => {
+      writeEvent('turn_completed', {
+        sessionId: payload?.sessionId || payload?.session?.sessionId || 'unknown',
+        profileId: payload?.profileId || 'developer',
+        isSuccess: Boolean(payload?.isSuccess),
+        interrupted: Boolean(payload?.interrupted),
+        timestamp: new Date().toISOString(),
+      });
+      sendSnapshot();
+    };
+    globalEventBus.on('turn:completed', onTurnCompleted);
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      clearInterval(timer);
+      globalEventBus.off('turn:completed', onTurnCompleted);
+      activeSseClients.delete(clientEntry);
+    };
+    const clientEntry = { res, cleanup };
+    activeSseClients.add(clientEntry);
+
+    req.on('close', cleanup);
+    res.on('close', cleanup);
+    return true;
+  }
+
+  return false;
+}

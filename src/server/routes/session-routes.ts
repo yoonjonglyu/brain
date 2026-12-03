@@ -37,17 +37,66 @@ export async function handleSessionRoutes(
   method: string,
   _parsedUrl: url.UrlWithParsedQuery
 ): Promise<boolean> {
+  // GET /v1/sessions
+  if (pathname === '/v1/sessions' && method === 'GET') {
+    const sessions = stateManager
+      .viewSessions()
+      .slice(0, 30)
+      .map((sid) => {
+        try {
+          const s = stateManager.loadSession(sid);
+          const hist = Array.isArray(s.history) ? s.history : [];
+          const lastItem = hist.length > 0 ? hist[hist.length - 1] : null;
+          const channel = sid.startsWith('telegram-')
+            ? 'telegram'
+            : sid.startsWith('slack-')
+              ? 'slack'
+              : sid.startsWith('discord-')
+                ? 'discord'
+                : sid.startsWith('assistant-')
+                  ? 'cron'
+                  : 'web';
+          return {
+            sessionId: s.sessionId || sid,
+            channel,
+            profileId: s.profile?.profileId || 'developer',
+            activeModel: s.context?.model || (s.context as any)?.activeModel || modelManager.getActiveModelId(),
+            turnCount: hist.length,
+            updatedAt: s.updatedAt || null,
+            hasInterrupt: Boolean(s.interrupted?.interruptId),
+            lastInput: lastItem?.input ? String(lastItem.input).slice(0, 80) : '',
+          };
+        } catch {
+          return {
+            sessionId: sid,
+            channel: 'web',
+            profileId: 'developer',
+            activeModel: modelManager.getActiveModelId(),
+            turnCount: 0,
+            updatedAt: null,
+            hasInterrupt: false,
+            lastInput: '',
+          };
+        }
+      });
+    sendJson(res, 200, { success: true, sessions });
+    return true;
+  }
+
   // GET /v1/sessions/:id
   const getMatch = pathname.match(/^\/v1\/sessions\/([^/]+)$/);
   if (getMatch && method === 'GET') {
     const sessionId = getMatch[1];
     const session = stateManager.loadSession(sessionId);
+    const history = session.history || [];
     sendJson(res, 200, {
       success: true,
       sessionId: session.sessionId,
       profileId: session.profile?.profileId || 'developer',
       activeModel: session.context?.model || (session.context as any)?.activeModel || modelManager.getActiveModelId(),
-      history: session.history || [],
+      history,
+      turnCount: history.length,
+      ledger: session.context?.ledger || null,
       interrupted: session.interrupted || null,
       companionState: buildCompanionState(session),
     });
