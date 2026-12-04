@@ -470,6 +470,10 @@ export class AssistantEngine {
         import('../knowledge/inbox-ingestor.js').then(({ default: inboxIngestor }) => {
           inboxIngestor.scanInboxAsync({ moveProcessed: true }).catch(() => {});
         }).catch(() => {});
+
+        import('../dolls/index.js').then(({ default: dollManager }) => {
+          dollManager.tickHeartbeatIfDueAsync().catch(() => {});
+        }).catch(() => {});
       } catch (sensorErr: any) {
         logger.debug(`[Assistant] ProactiveSensor import skipped: ${sensorErr?.message || sensorErr}`);
       }

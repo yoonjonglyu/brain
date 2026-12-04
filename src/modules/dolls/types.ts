@@ -1,0 +1,198 @@
+// src/modules/dolls/types.ts
+// Contracts & Types for the Single-Harness Autonomous Identity Subsystem (Dolls)
+
+export type DriveId = 'curiosity' | 'care' | 'craft' | 'order';
+
+export type DollActivity =
+  | 'resting'
+  | 'observing'
+  | 'exploring'
+  | 'crafting'
+  | 'waiting_user'
+  | 'conversing';
+
+export type ExpressionIntensity = 'low' | 'medium' | 'full';
+
+export type BeliefCategory = 'value' | 'interest' | 'habit' | 'opinion';
+export type BeliefStatus = 'candidate' | 'active' | 'superseded' | 'pending_hitl';
+
+export interface NonNegotiablePrinciple {
+  id: string;
+  statement: string;
+  locked: true;
+}
+
+export interface DollAnchor {
+  name: string;
+  archetype: string;
+  voiceStyle: string;
+  userRelation: string;
+  nonNegotiablePrinciples: NonNegotiablePrinciple[];
+}
+
+export interface TraitVector {
+  warmth: number;
+  directness: number;
+  curiosity: number;
+  playfulness: number;
+  initiative: number;
+}
+
+export interface BeliefAtom {
+  id: string;
+  dollId: string;
+  category: BeliefCategory;
+  statement: string;
+  confidence: number;
+  evidenceCount: number;
+  origin: 'seed' | 'evolved';
+  status: BeliefStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DriveConfig {
+  enabled: boolean;
+  weight: number;
+  cooldownMinutes: number;
+  lastTriggeredAt?: string | null;
+}
+
+export interface DollAutonomyPolicy {
+  heartbeatIntervalMinutes: number;
+  quietHours: { start: number; end: number };
+  maxDailyAutonomousRuns: number;
+  dailyTokenBudget: number;
+  maxUnansweredPings: number;
+  timezone?: string | null;
+  allowedTools: string[];
+}
+
+export interface DollChannelConfig {
+  mode: 'shared' | 'dedicated';
+  dedicatedPlatform?: 'telegram' | null;
+  botTokenEnvKey?: string | null;
+  allowedChatIds?: string[];
+}
+
+export interface DollIdentityGenome {
+  id: string;
+  version: number;
+  enabled: boolean;
+  anchor: DollAnchor;
+  traits: TraitVector;
+  drives: Record<DriveId, DriveConfig>;
+  autonomy: DollAutonomyPolicy;
+  channel: DollChannelConfig;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DollInnerState {
+  dollId: string;
+  activity: DollActivity;
+  mood: string;
+  energy: number;
+  curiosityLevel: number;
+  attachment: number;
+  currentFocus: string | null;
+  lastInteractionAt: string | null;
+  lastHeartbeatAt: string | null;
+  lastEvolutionAt?: string | null;
+  unansweredPingCount: number;
+  dailyRunsUsed: number;
+  dailyTokensUsed: number;
+  usageDateKey: string;
+}
+
+export type DollJournalKind = 'reflection' | 'discovery' | 'craft' | 'care' | 'evolution';
+
+export interface DollJournalEntry {
+  id: string;
+  dollId: string;
+  driveId: string;
+  kind: DollJournalKind;
+  summary: string;
+  artifacts: string[];
+  sharedWithUser: boolean;
+  createdAt: string;
+}
+
+export interface DollIdentitySnapshot {
+  id: string;
+  dollId: string;
+  version: number;
+  genomeJson: string;
+  reason: string;
+  approvedBy: string;
+  createdAt: string;
+}
+
+export interface DollIdentityProjectionContext {
+  profileId?: string;
+  isChar?: boolean;
+  isAutonomousDoll?: boolean;
+  iteration?: number;
+}
+
+export interface DriveContext {
+  genome: DollIdentityGenome;
+  state: DollInnerState;
+  beliefs: BeliefAtom[];
+  recentJournal: DollJournalEntry[];
+  now: Date;
+  workspaceDir: string;
+  idleHours: number;
+}
+
+export interface DriveCandidate {
+  driveId: DriveId;
+  urgency: number; // 0..1
+  focus: string;
+  reason: string;
+  journalKind: DollJournalKind;
+}
+
+export interface DrivePlugin {
+  id: DriveId;
+  label: string;
+  allowedTools: string[];
+  evaluate(ctx: DriveContext): DriveCandidate | null;
+  buildPrompt(candidate: DriveCandidate, ctx: DriveContext): string;
+}
+
+export interface HeartbeatRunnerLike {
+  run: (
+    session: any,
+    input: string,
+    history?: any[]
+  ) => Promise<{ output?: string; stats?: { tokens?: number; apiCalls?: number }; error?: any }>;
+}
+
+export interface HeartbeatResult {
+  executed: boolean;
+  dryRun?: boolean;
+  skippedReason?: string;
+  dollId?: string;
+  selectedDrive?: DriveId;
+  urgency?: number;
+  score?: number;
+  focus?: string;
+  prompt?: string;
+  workspaceDir?: string;
+  tokensUsed?: number;
+  journalEntry?: DollJournalEntry;
+  sharedWithUser?: boolean;
+  output?: string;
+}
+
+export interface EvolutionCycleResult {
+  evolved: boolean;
+  skippedReason?: string;
+  dollId: string;
+  fromVersion: number;
+  toVersion: number;
+  appliedTraitDeltas: Partial<TraitVector>;
+  promotedBeliefs: BeliefAtom[];
+  snapshotId?: string;
+}

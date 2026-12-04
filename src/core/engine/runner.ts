@@ -29,12 +29,14 @@ import longTermMemory from '../memory/long-term-memory.js';
 import { stripXmlAndCdata } from '../../protocol/parser.js';
 import { registerChronicleListeners } from '../../modules/chronicle/index.js';
 import { registerCharacterListeners } from '../../modules/character/index.js';
+import { registerDollListeners } from '../../modules/dolls/index.js';
 import type { Session, EngineResult, ConversationHistoryItem } from 'types';
 import type { ProgressCallback } from './engine.js';
 
 // Ensure turn:completed listeners are registered regardless of CLI vs Gateway entry point
 registerChronicleListeners();
 registerCharacterListeners();
+registerDollListeners();
 
 export class BrainRunner {
   private static instance: BrainRunner | null = null;

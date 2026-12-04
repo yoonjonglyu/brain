@@ -21,6 +21,7 @@ import { budgetHandler } from './budget.js';
 import { mcpHandler } from './mcp.js';
 import { recipeHandler } from './recipe.js';
 import { rsiHandler } from './rsi.js';
+import { dollHandler } from './doll.js';
 
 // Register built-in commands into CommandRegistry
 const builtInCommands = [
@@ -69,6 +70,7 @@ const builtInCommands = [
   mcpHandler,
   recipeHandler,
   rsiHandler,
+  dollHandler,
 ];
 
 for (const cmd of builtInCommands) {
@@ -95,4 +97,5 @@ export * from './budget.js';
 export * from './mcp.js';
 export * from './recipe.js';
 export * from './rsi.js';
+export * from './doll.js';
 export default commandRegistry;

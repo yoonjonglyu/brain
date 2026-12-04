@@ -63,6 +63,20 @@ export interface PromptComposeResult {
   contextPlan: ContextPlan;
 }
 
+export type IdentityProviderFn = (ctx: {
+  session?: any;
+  roleName: string;
+  iteration: number;
+}) => string;
+
+export function registerIdentityProvider(fn: IdentityProviderFn | null): void {
+  (globalThis as any)[Symbol.for('brain.prompts.identityProvider')] = fn;
+}
+
+function getIdentityProvider(): IdentityProviderFn | null {
+  return ((globalThis as any)[Symbol.for('brain.prompts.identityProvider')] as IdentityProviderFn | null) || null;
+}
+
 export class PromptBook {
   public templateDir: string;
 
@@ -491,6 +505,20 @@ export class PromptBook {
       ? String(options.session.context.guidance).trim()
       : '';
 
+    let dollIdentityXml = '';
+    const identityProvider = !isPersona ? getIdentityProvider() : null;
+    if (identityProvider) {
+      try {
+        dollIdentityXml = identityProvider({
+          session: options.session,
+          roleName,
+          iteration: options.iteration || 0,
+        }) || '';
+      } catch {
+        dollIdentityXml = '';
+      }
+    }
+
     // 5. Build immutable <system> prefix (protocol + guardrails + role) vs dynamic <user_request> context
     // Keeping <system> byte-stable across turns and iterations enables prefix caching & prevents schema drift.
     const systemParts = [
@@ -514,6 +542,7 @@ export class PromptBook {
     const userParts = [
       '<user_request>',
       runtimeEnvXml,
+      dollIdentityXml,
       verifiedStateXml,
       `  ${skillLibraryXml}`,
       activeSkillXml,

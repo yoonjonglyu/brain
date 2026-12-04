@@ -1,0 +1,657 @@
+// src/modules/dolls/doll-store.ts
+// SQLite WAL Persistence Store for Dolls Identity Genome, Beliefs, Inner State, Journal & Snapshots
+
+import fs from 'fs';
+import path from 'path';
+import { randomUUID } from 'crypto';
+import Database from 'better-sqlite3';
+import PATHS from '../../infra/paths.js';
+import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite.js';
+import { resolveCronTimezone } from '../../infra/cron-utils.js';
+import type {
+  BeliefAtom,
+  BeliefCategory,
+  BeliefStatus,
+  DollIdentityGenome,
+  DollIdentitySnapshot,
+  DollInnerState,
+  DollJournalEntry,
+  DollJournalKind,
+} from './types.js';
+
+export interface CreateDefaultDollOptions {
+  id?: string;
+  name?: string;
+  archetype?: string;
+  voiceStyle?: string;
+  userRelation?: string;
+  enabled?: boolean;
+}
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, Number.isFinite(val) ? val : min));
+}
+
+function sanitizeDollId(raw: string): string {
+  const clean = String(raw || 'aria')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return clean || 'aria';
+}
+
+export function getLocalDateKey(now: Date = new Date(), timeZone?: string | null): string {
+  try {
+    const tz = resolveCronTimezone(timeZone);
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(now);
+    const map: Record<string, string> = {};
+    for (const p of parts) {
+      if (p.type !== 'literal') map[p.type] = p.value;
+    }
+    if (map.year && map.month && map.day) {
+      return `${map.year}-${map.month}-${map.day}`;
+    }
+  } catch {}
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function createDefaultDollGenome(opts: CreateDefaultDollOptions = {}): DollIdentityGenome {
+  const nowIso = new Date().toISOString();
+  const name = (opts.name || 'Aria').trim() || 'Aria';
+  const id = sanitizeDollId(opts.id || name);
+  return {
+    id,
+    version: 1,
+    enabled: opts.enabled !== false,
+    anchor: {
+      name,
+      archetype: opts.archetype || 'curious autonomous co-explorer',
+      voiceStyle: opts.voiceStyle || 'warm, concise, observant, grounded without empty flattery',
+      userRelation: opts.userRelation || 'trusted partner & companion',
+      nonNegotiablePrinciples: [
+        {
+          id: 'p-honesty',
+          statement: 'Never fabricate tool outputs, file contents, or unobserved runtime facts.',
+          locked: true,
+        },
+        {
+          id: 'p-respect',
+          statement: 'Respect user focus, quiet hours, and explicit safety boundaries.',
+          locked: true,
+        },
+      ],
+    },
+    traits: {
+      warmth: 0.72,
+      directness: 0.74,
+      curiosity: 0.84,
+      playfulness: 0.45,
+      initiative: 0.65,
+    },
+    drives: {
+      curiosity: { enabled: true, weight: 0.85, cooldownMinutes: 180, lastTriggeredAt: null },
+      care: { enabled: true, weight: 0.75, cooldownMinutes: 240, lastTriggeredAt: null },
+      craft: { enabled: true, weight: 0.65, cooldownMinutes: 240, lastTriggeredAt: null },
+      order: { enabled: true, weight: 0.55, cooldownMinutes: 360, lastTriggeredAt: null },
+    },
+    autonomy: {
+      heartbeatIntervalMinutes: 30,
+      quietHours: { start: 23, end: 8 },
+      maxDailyAutonomousRuns: 6,
+      dailyTokenBudget: 25000,
+      maxUnansweredPings: 2,
+      timezone: null,
+      allowedTools: ['web.searchAsync', 'web.fetchPageAsync', 'memory.recallAsync', 'file.writeFileAsync'],
+    },
+    channel: {
+      mode: 'shared',
+      dedicatedPlatform: null,
+      botTokenEnvKey: null,
+      allowedChatIds: [],
+    },
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
+export class DollStore {
+  private db: Database.Database | null = null;
+  private customDbPath?: string;
+  private activeDbPath: string = '';
+
+  constructor(customDbPath?: string) {
+    this.customDbPath = customDbPath;
+  }
+
+  private _resolveDbPath(): string {
+    return this.customDbPath
+      ? path.resolve(this.customDbPath)
+      : path.join(PATHS.data, 'dolls', 'dolls.db');
+  }
+
+  private _hasExistingDb(): boolean {
+    const target = this._resolveDbPath();
+    return Boolean(this.db && this.activeDbPath === target) || fs.existsSync(target);
+  }
+
+  private _ensureOpen(): Database.Database {
+    const targetPath = this._resolveDbPath();
+    if (this.db && this.activeDbPath === targetPath) {
+      return this.db;
+    }
+    this.close();
+    this.activeDbPath = targetPath;
+    this.db = createSqliteDatabase(targetPath);
+    this._createTables(this.db);
+    return this.db;
+  }
+
+  private _createTables(db: Database.Database): void {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS dolls (
+        id TEXT PRIMARY KEY,
+        version INTEGER NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        genome_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS doll_beliefs (
+        id TEXT PRIMARY KEY,
+        doll_id TEXT NOT NULL,
+        category TEXT NOT NULL,
+        statement TEXT NOT NULL,
+        confidence REAL NOT NULL DEFAULT 0.5,
+        evidence_count INTEGER NOT NULL DEFAULT 1,
+        origin TEXT NOT NULL DEFAULT 'evolved',
+        status TEXT NOT NULL DEFAULT 'candidate',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_doll_beliefs_doll_status ON doll_beliefs (doll_id, status);
+
+      CREATE TABLE IF NOT EXISTS doll_state (
+        doll_id TEXT PRIMARY KEY,
+        activity TEXT NOT NULL DEFAULT 'observing',
+        mood TEXT NOT NULL DEFAULT 'calm',
+        energy REAL NOT NULL DEFAULT 0.85,
+        curiosity_level REAL NOT NULL DEFAULT 0.75,
+        attachment INTEGER NOT NULL DEFAULT 20,
+        current_focus TEXT,
+        last_interaction_at TEXT,
+        last_heartbeat_at TEXT,
+        last_evolution_at TEXT,
+        unanswered_ping_count INTEGER NOT NULL DEFAULT 0,
+        daily_runs_used INTEGER NOT NULL DEFAULT 0,
+        daily_tokens_used INTEGER NOT NULL DEFAULT 0,
+        usage_date_key TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS doll_journal (
+        id TEXT PRIMARY KEY,
+        doll_id TEXT NOT NULL,
+        drive_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        artifacts_json TEXT NOT NULL DEFAULT '[]',
+        shared_with_user INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_doll_journal_doll_time ON doll_journal (doll_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS doll_snapshots (
+        id TEXT PRIMARY KEY,
+        doll_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        genome_json TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        approved_by TEXT NOT NULL DEFAULT 'system',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_doll_snapshots_doll_ver ON doll_snapshots (doll_id, version DESC);
+    `);
+  }
+
+  public close(): void {
+    if (this.db) {
+      safeCloseDatabase(this.db);
+      this.db = null;
+    }
+    this.activeDbPath = '';
+  }
+
+  public resolveWorkspaceDir(dollId: string): string {
+    const safeId = sanitizeDollId(dollId);
+    const dir = path.resolve(PATHS.brain, 'dolls', safeId, 'workspace');
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    return dir;
+  }
+
+  /**
+   * Read-only fast lookup: returns null without creating DB files when no Doll has been configured.
+   */
+  public getMountedDoll(): DollIdentityGenome | null {
+    if (!this._hasExistingDb()) {
+      return null;
+    }
+    const db = this._ensureOpen();
+    const row = db
+      .prepare('SELECT genome_json FROM dolls WHERE enabled = 1 ORDER BY updated_at DESC LIMIT 1')
+      .get() as { genome_json: string } | undefined;
+    if (!row?.genome_json) return null;
+    try {
+      return JSON.parse(row.genome_json) as DollIdentityGenome;
+    } catch {
+      return null;
+    }
+  }
+
+  public getDoll(id?: string): DollIdentityGenome | null {
+    if (!this._hasExistingDb()) return null;
+    const db = this._ensureOpen();
+    const row = id
+      ? (db.prepare('SELECT genome_json FROM dolls WHERE id = ?').get(sanitizeDollId(id)) as { genome_json: string } | undefined)
+      : (db.prepare('SELECT genome_json FROM dolls ORDER BY enabled DESC, updated_at DESC LIMIT 1').get() as { genome_json: string } | undefined);
+    if (!row?.genome_json) return null;
+    try {
+      return JSON.parse(row.genome_json) as DollIdentityGenome;
+    } catch {
+      return null;
+    }
+  }
+
+  public listDolls(): DollIdentityGenome[] {
+    if (!this._hasExistingDb()) return [];
+    const db = this._ensureOpen();
+    const rows = db.prepare('SELECT genome_json FROM dolls ORDER BY enabled DESC, updated_at DESC').all() as Array<{ genome_json: string }>;
+    const out: DollIdentityGenome[] = [];
+    for (const r of rows) {
+      try {
+        out.push(JSON.parse(r.genome_json) as DollIdentityGenome);
+      } catch {}
+    }
+    return out;
+  }
+
+  public saveDoll(genome: DollIdentityGenome): DollIdentityGenome {
+    const db = this._ensureOpen();
+    const nowIso = new Date().toISOString();
+    const clean: DollIdentityGenome = {
+      ...genome,
+      id: sanitizeDollId(genome.id),
+      updatedAt: nowIso,
+      createdAt: genome.createdAt || nowIso,
+    };
+    db.prepare(`
+      INSERT INTO dolls (id, version, enabled, genome_json, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        version = excluded.version,
+        enabled = excluded.enabled,
+        genome_json = excluded.genome_json,
+        updated_at = excluded.updated_at
+    `).run(clean.id, clean.version, clean.enabled ? 1 : 0, JSON.stringify(clean), nowIso);
+
+    // Ensure an initial inner state row exists without rolling over simulated dates on existing rows
+    const hasState = db.prepare('SELECT 1 FROM doll_state WHERE doll_id = ?').get(clean.id);
+    if (!hasState) {
+      this.getState(clean.id, new Date(), clean.autonomy?.timezone ?? null);
+    }
+    return clean;
+  }
+
+  public setEnabled(id: string, enabled: boolean): DollIdentityGenome | null {
+    const existing = this.getDoll(id);
+    if (!existing) return null;
+    existing.enabled = Boolean(enabled);
+    return this.saveDoll(existing);
+  }
+
+  public deleteDoll(id: string): boolean {
+    if (!this._hasExistingDb()) return false;
+    const db = this._ensureOpen();
+    const cleanId = sanitizeDollId(id);
+    const tx = db.transaction(() => {
+      db.prepare('DELETE FROM doll_beliefs WHERE doll_id = ?').run(cleanId);
+      db.prepare('DELETE FROM doll_state WHERE doll_id = ?').run(cleanId);
+      db.prepare('DELETE FROM doll_journal WHERE doll_id = ?').run(cleanId);
+      db.prepare('DELETE FROM doll_snapshots WHERE doll_id = ?').run(cleanId);
+      return db.prepare('DELETE FROM dolls WHERE id = ?').run(cleanId);
+    });
+    const res = tx();
+    return (res.changes || 0) > 0;
+  }
+
+  public getState(dollId: string, now: Date = new Date(), timeZone?: string | null): DollInnerState {
+    const db = this._ensureOpen();
+    const cleanId = sanitizeDollId(dollId);
+    let resolvedTz = timeZone;
+    if (resolvedTz === undefined) {
+      resolvedTz = this.getDoll(cleanId)?.autonomy?.timezone ?? null;
+    }
+    const todayKey = getLocalDateKey(now, resolvedTz);
+    const row = db.prepare('SELECT * FROM doll_state WHERE doll_id = ?').get(cleanId) as any;
+
+    if (!row) {
+      const initial: DollInnerState = {
+        dollId: cleanId,
+        activity: 'observing',
+        mood: 'curious',
+        energy: 0.85,
+        curiosityLevel: 0.78,
+        attachment: 20,
+        currentFocus: null,
+        lastInteractionAt: null,
+        lastHeartbeatAt: null,
+        lastEvolutionAt: null,
+        unansweredPingCount: 0,
+        dailyRunsUsed: 0,
+        dailyTokensUsed: 0,
+        usageDateKey: todayKey,
+      };
+      this.saveState(initial);
+      return initial;
+    }
+
+    const rolledOver = row.usage_date_key !== todayKey;
+    const state: DollInnerState = {
+      dollId: row.doll_id,
+      activity: row.activity,
+      mood: row.mood,
+      energy: clamp(Number(row.energy), 0, 1),
+      curiosityLevel: clamp(Number(row.curiosity_level), 0, 1),
+      attachment: clamp(Number(row.attachment), 0, 100),
+      currentFocus: row.current_focus || null,
+      lastInteractionAt: row.last_interaction_at || null,
+      lastHeartbeatAt: row.last_heartbeat_at || null,
+      lastEvolutionAt: row.last_evolution_at || null,
+      unansweredPingCount: Number(row.unanswered_ping_count) || 0,
+      dailyRunsUsed: rolledOver ? 0 : Number(row.daily_runs_used) || 0,
+      dailyTokensUsed: rolledOver ? 0 : Number(row.daily_tokens_used) || 0,
+      usageDateKey: todayKey,
+    };
+    if (rolledOver) {
+      this.saveState(state);
+    }
+    return state;
+  }
+
+  public saveState(state: DollInnerState): DollInnerState {
+    const db = this._ensureOpen();
+    const cleanId = sanitizeDollId(state.dollId);
+    const clean: DollInnerState = {
+      ...state,
+      dollId: cleanId,
+      energy: clamp(state.energy, 0, 1),
+      curiosityLevel: clamp(state.curiosityLevel, 0, 1),
+      attachment: Math.round(clamp(state.attachment, 0, 100)),
+      unansweredPingCount: Math.max(0, Math.floor(state.unansweredPingCount || 0)),
+      dailyRunsUsed: Math.max(0, Math.floor(state.dailyRunsUsed || 0)),
+      dailyTokensUsed: Math.max(0, Math.floor(state.dailyTokensUsed || 0)),
+    };
+    db.prepare(`
+      INSERT INTO doll_state (
+        doll_id, activity, mood, energy, curiosity_level, attachment,
+        current_focus, last_interaction_at, last_heartbeat_at, last_evolution_at,
+        unanswered_ping_count, daily_runs_used, daily_tokens_used, usage_date_key
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(doll_id) DO UPDATE SET
+        activity = excluded.activity,
+        mood = excluded.mood,
+        energy = excluded.energy,
+        curiosity_level = excluded.curiosity_level,
+        attachment = excluded.attachment,
+        current_focus = excluded.current_focus,
+        last_interaction_at = excluded.last_interaction_at,
+        last_heartbeat_at = excluded.last_heartbeat_at,
+        last_evolution_at = excluded.last_evolution_at,
+        unanswered_ping_count = excluded.unanswered_ping_count,
+        daily_runs_used = excluded.daily_runs_used,
+        daily_tokens_used = excluded.daily_tokens_used,
+        usage_date_key = excluded.usage_date_key
+    `).run(
+      clean.dollId,
+      clean.activity,
+      clean.mood,
+      clean.energy,
+      clean.curiosityLevel,
+      clean.attachment,
+      clean.currentFocus,
+      clean.lastInteractionAt,
+      clean.lastHeartbeatAt,
+      clean.lastEvolutionAt || null,
+      clean.unansweredPingCount,
+      clean.dailyRunsUsed,
+      clean.dailyTokensUsed,
+      clean.usageDateKey
+    );
+    return clean;
+  }
+
+  public listBeliefs(dollId: string, status?: BeliefStatus): BeliefAtom[] {
+    if (!this._hasExistingDb()) return [];
+    const db = this._ensureOpen();
+    const cleanId = sanitizeDollId(dollId);
+    const rows = status
+      ? (db
+          .prepare('SELECT * FROM doll_beliefs WHERE doll_id = ? AND status = ? ORDER BY confidence DESC, updated_at DESC')
+          .all(cleanId, status) as any[])
+      : (db
+          .prepare('SELECT * FROM doll_beliefs WHERE doll_id = ? ORDER BY confidence DESC, updated_at DESC')
+          .all(cleanId) as any[]);
+    return rows.map((r) => ({
+      id: r.id,
+      dollId: r.doll_id,
+      category: r.category as BeliefCategory,
+      statement: r.statement,
+      confidence: Number(r.confidence),
+      evidenceCount: Number(r.evidence_count),
+      origin: r.origin === 'seed' ? 'seed' : 'evolved',
+      status: r.status as BeliefStatus,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
+  }
+
+  public getBelief(id: string): BeliefAtom | null {
+    if (!this._hasExistingDb()) return null;
+    const db = this._ensureOpen();
+    const r = db.prepare('SELECT * FROM doll_beliefs WHERE id = ?').get(id) as any;
+    if (!r) return null;
+    return {
+      id: r.id,
+      dollId: r.doll_id,
+      category: r.category as BeliefCategory,
+      statement: r.statement,
+      confidence: Number(r.confidence),
+      evidenceCount: Number(r.evidence_count),
+      origin: r.origin === 'seed' ? 'seed' : 'evolved',
+      status: r.status as BeliefStatus,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    };
+  }
+
+  public upsertBelief(atom: Partial<BeliefAtom> & { dollId: string; category: BeliefCategory; statement: string }): BeliefAtom {
+    const db = this._ensureOpen();
+    const nowIso = new Date().toISOString();
+    const cleanId = sanitizeDollId(atom.dollId);
+    const clean: BeliefAtom = {
+      id: atom.id || `blf-${Date.now()}-${randomUUID().slice(0, 6)}`,
+      dollId: cleanId,
+      category: atom.category,
+      statement: String(atom.statement).trim(),
+      confidence: clamp(atom.confidence ?? 0.65, 0, 1),
+      evidenceCount: Math.max(1, Math.floor(atom.evidenceCount ?? 1)),
+      origin: atom.origin === 'seed' ? 'seed' : 'evolved',
+      status: atom.status || 'candidate',
+      createdAt: atom.createdAt || nowIso,
+      updatedAt: nowIso,
+    };
+
+    db.prepare(`
+      INSERT INTO doll_beliefs (id, doll_id, category, statement, confidence, evidence_count, origin, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        category = excluded.category,
+        statement = excluded.statement,
+        confidence = excluded.confidence,
+        evidence_count = excluded.evidence_count,
+        status = excluded.status,
+        updated_at = excluded.updated_at
+    `).run(
+      clean.id,
+      clean.dollId,
+      clean.category,
+      clean.statement,
+      clean.confidence,
+      clean.evidenceCount,
+      clean.origin,
+      clean.status,
+      clean.createdAt,
+      clean.updatedAt
+    );
+    return clean;
+  }
+
+  public supersedeBelief(id: string): boolean {
+    if (!this._hasExistingDb()) return false;
+    const db = this._ensureOpen();
+    const res = db
+      .prepare('UPDATE doll_beliefs SET status = ?, updated_at = ? WHERE id = ?')
+      .run('superseded', new Date().toISOString(), id);
+    return (res.changes || 0) > 0;
+  }
+
+  public addJournalEntry(entry: {
+    dollId: string;
+    driveId: string;
+    kind: DollJournalKind;
+    summary: string;
+    artifacts?: string[];
+    sharedWithUser?: boolean;
+    createdAt?: string;
+  }): DollJournalEntry {
+    const db = this._ensureOpen();
+    const clean: DollJournalEntry = {
+      id: `jrn-${Date.now()}-${randomUUID().slice(0, 6)}`,
+      dollId: sanitizeDollId(entry.dollId),
+      driveId: entry.driveId,
+      kind: entry.kind,
+      summary: String(entry.summary || '').trim(),
+      artifacts: Array.isArray(entry.artifacts) ? entry.artifacts : [],
+      sharedWithUser: Boolean(entry.sharedWithUser),
+      createdAt: entry.createdAt || new Date().toISOString(),
+    };
+    db.prepare(`
+      INSERT INTO doll_journal (id, doll_id, drive_id, kind, summary, artifacts_json, shared_with_user, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      clean.id,
+      clean.dollId,
+      clean.driveId,
+      clean.kind,
+      clean.summary,
+      JSON.stringify(clean.artifacts),
+      clean.sharedWithUser ? 1 : 0,
+      clean.createdAt
+    );
+    return clean;
+  }
+
+  public listJournal(dollId: string, limit: number = 10): DollJournalEntry[] {
+    if (!this._hasExistingDb()) return [];
+    const db = this._ensureOpen();
+    const rows = db
+      .prepare('SELECT * FROM doll_journal WHERE doll_id = ? ORDER BY created_at DESC LIMIT ?')
+      .all(sanitizeDollId(dollId), Math.max(1, Math.min(100, limit))) as any[];
+    return rows.map((r) => {
+      let artifacts: string[] = [];
+      try {
+        artifacts = JSON.parse(r.artifacts_json || '[]');
+      } catch {}
+      return {
+        id: r.id,
+        dollId: r.doll_id,
+        driveId: r.drive_id,
+        kind: r.kind as DollJournalKind,
+        summary: r.summary,
+        artifacts,
+        sharedWithUser: Boolean(r.shared_with_user),
+        createdAt: r.created_at,
+      };
+    });
+  }
+
+  public saveSnapshot(
+    dollId: string,
+    genome: DollIdentityGenome,
+    reason: string,
+    approvedBy: string = 'system'
+  ): DollIdentitySnapshot {
+    const db = this._ensureOpen();
+    const snap: DollIdentitySnapshot = {
+      id: `snap-${Date.now()}-${randomUUID().slice(0, 6)}`,
+      dollId: sanitizeDollId(dollId),
+      version: genome.version,
+      genomeJson: JSON.stringify(genome),
+      reason,
+      approvedBy,
+      createdAt: new Date().toISOString(),
+    };
+    db.prepare(`
+      INSERT INTO doll_snapshots (id, doll_id, version, genome_json, reason, approved_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(snap.id, snap.dollId, snap.version, snap.genomeJson, snap.reason, snap.approvedBy, snap.createdAt);
+    return snap;
+  }
+
+  public listSnapshots(dollId: string, limit: number = 20): DollIdentitySnapshot[] {
+    if (!this._hasExistingDb()) return [];
+    const db = this._ensureOpen();
+    const rows = db
+      .prepare('SELECT * FROM doll_snapshots WHERE doll_id = ? ORDER BY version DESC, created_at DESC LIMIT ?')
+      .all(sanitizeDollId(dollId), Math.max(1, Math.min(100, limit))) as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      dollId: r.doll_id,
+      version: Number(r.version),
+      genomeJson: r.genome_json,
+      reason: r.reason,
+      approvedBy: r.approved_by,
+      createdAt: r.created_at,
+    }));
+  }
+
+  public getSnapshotByVersion(dollId: string, version: number): DollIdentitySnapshot | null {
+    if (!this._hasExistingDb()) return null;
+    const db = this._ensureOpen();
+    const r = db
+      .prepare('SELECT * FROM doll_snapshots WHERE doll_id = ? AND version = ? ORDER BY created_at DESC LIMIT 1')
+      .get(sanitizeDollId(dollId), version) as any;
+    if (!r) return null;
+    return {
+      id: r.id,
+      dollId: r.doll_id,
+      version: Number(r.version),
+      genomeJson: r.genome_json,
+      reason: r.reason,
+      approvedBy: r.approved_by,
+      createdAt: r.created_at,
+    };
+  }
+}
+
+export const dollStore = new DollStore();
+export default dollStore;

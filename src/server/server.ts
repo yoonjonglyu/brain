@@ -24,6 +24,7 @@ import { handleDesktopRoutes } from './routes/desktop-routes.js';
 import { handlePublicWebhookTrigger, handleWebhookAdminRoutes } from './routes/webhook-routes.js';
 import { handleDashboardRoutes, closeDashboardStreams } from './routes/dashboard-routes.js';
 import { handleRsiRoutes } from './routes/rsi-routes.js';
+import { handleDollRoutes } from './routes/doll-routes.js';
 import { desktopDriver } from '../modules/desktop/index.js';
 import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from '../infra/sqlite.js';
 
@@ -253,6 +254,11 @@ export class BrainServer {
 
     // 9. RSI Inspection, Promotion, Rejection & Reconciliation (/v1/rsi/*)
     if (await handleRsiRoutes(req, res, pathname, method, parsedUrl)) {
+      return;
+    }
+
+    // 10. Dolls Autonomous Identity Routes (/v1/dolls/*)
+    if (await handleDollRoutes(req, res, pathname, method, parsedUrl)) {
       return;
     }
 
