@@ -13,7 +13,7 @@ process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 const WEB_DIR = path.join(PROJECT_ROOT, 'src', 'server', 'web');
-const WEB_JS_FILES = ['i18n.js', 'store.js', 'companion-ui.js', 'app.js', 'modals.js', 'remote-desktop.js', 'cockpit-views.js'];
+const WEB_JS_FILES = ['i18n.js', 'store.js', 'companion-ui.js', 'app.js', 'modals.js', 'remote-desktop.js', 'cockpit-views.js', 'doll-view.js'];
 
 function fetchUrl(
   port: number,
@@ -171,6 +171,8 @@ async function runWebUiParityTests() {
       '/v1/dashboard/overview',
       '/v1/rsi/status',
       '/v1/sessions',
+      '/v1/dolls/status',
+      '/v1/dolls/export',
     ];
 
     let skillsPayload: any = null;
@@ -215,7 +217,7 @@ async function runWebUiParityTests() {
       });
     });
 
-    console.log(`    ✅ Live BrainServer served 9 Web UI assets, 16/16 bootstrap APIs & SSE snapshot stream cleanly`);
+    console.log(`    ✅ Live BrainServer served 10 Web UI assets, 18/18 bootstrap APIs & SSE snapshot stream cleanly`);
   } finally {
     server.stop();
   }

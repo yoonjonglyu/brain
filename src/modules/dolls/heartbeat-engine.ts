@@ -2,6 +2,8 @@
 // Autonomous Life Loop: Perceive -> Score Drives -> Safe Isolated Act -> Reflect Journal -> Quiet-Hours-Safe Ping
 
 import logger from '../../infra/log/index.js';
+import { globalEventBus } from '../../kernel/event-bus.js';
+import type { DollActivityPayload } from '../../kernel/events.js';
 import stateManager from '../../infra/state/index.js';
 import { resolveCronTimezone } from '../../infra/cron-utils.js';
 import pathGuard from '../../guards/path-guard.js';
@@ -237,6 +239,17 @@ export class DollHeartbeatEngine {
         policy.timezone
       );
       this.store.saveState(updatedState);
+
+      globalEventBus.emit<DollActivityPayload>('doll:activity', {
+        dollId: genome.id,
+        event: 'heartbeat_completed',
+        activity: updatedState.activity,
+        mood: updatedState.mood,
+        driveId: selection.plugin.id,
+        version: genome.version,
+        summary: parsed.summary,
+        timestamp: now.toISOString(),
+      });
 
       logger.info(
         `[Dolls] Heartbeat completed for [${genome.id}] drive=${selection.plugin.id}, tokens=${tokensUsed}, shared=${dispatched}`

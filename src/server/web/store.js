@@ -15,6 +15,7 @@
     const h = (window.location.hash || '').toLowerCase();
     if (h.startsWith('#/overview')) return 'overview';
     if (h.startsWith('#/rsi')) return 'rsi';
+    if (h.startsWith('#/dolls')) return 'dolls';
     return 'chat';
   }
 
@@ -23,6 +24,7 @@
     sseStatus: 'connecting',
     overview: null,
     rsi: null,
+    doll: null,
     rsiFilter: 'all',
     selectedProposalId: null,
     sessions: [],
@@ -123,6 +125,18 @@
     }
   }
 
+  async function refreshDoll() {
+    try {
+      const res = await fetch('/v1/dolls/status');
+      if (!res.ok) return null;
+      const data = await res.json();
+      setState('doll', data);
+      return data;
+    } catch (_) {
+      return null;
+    }
+  }
+
   async function refreshSessions() {
     try {
       const res = await fetch('/v1/sessions');
@@ -199,6 +213,18 @@
       } catch (_) {}
     });
 
+    eventSource.addEventListener('doll_activity', function (evt) {
+      try {
+        const payload = JSON.parse(evt.data);
+        if (payload && (payload.summary || payload.event)) {
+          toast(`🦋 ${payload.summary || payload.event}`, 'info');
+        }
+        if (state.activeView === 'dolls' || state.doll !== null) {
+          refreshDoll();
+        }
+      } catch (_) {}
+    });
+
     eventSource.onerror = function () {
       sseErrorCount++;
       setState('sseStatus', 'reconnecting');
@@ -218,7 +244,8 @@
   }
 
   function setActiveView(view) {
-    const normalized = view === 'overview' || view === 'rsi' ? view : 'chat';
+    const normalized =
+      view === 'overview' || view === 'rsi' || view === 'dolls' ? view : 'chat';
     setState('activeView', normalized);
     const targetHash = `#/${normalized}`;
     if (window.location.hash !== targetHash) {
@@ -232,6 +259,8 @@
       refreshOverview();
     } else if (normalized === 'rsi') {
       refreshRsi();
+    } else if (normalized === 'dolls') {
+      refreshDoll();
     }
   }
 
@@ -286,6 +315,7 @@
       setState('activeView', next);
       if (next === 'overview') refreshOverview();
       if (next === 'rsi') refreshRsi();
+      if (next === 'dolls') refreshDoll();
     }
   });
 
@@ -296,6 +326,7 @@
     connectEvents,
     refreshOverview,
     refreshRsi,
+    refreshDoll,
     refreshSessions,
     refreshCheckpoints,
     setActiveView,

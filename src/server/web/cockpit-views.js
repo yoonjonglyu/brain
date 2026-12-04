@@ -47,16 +47,18 @@
     return '🕸️';
   }
 
-  // ── 1. View Routing (Overview / Chat / RSI) ─────────────────────────────────
+  // ── 1. View Routing (Overview / Chat / RSI / Dolls) ─────────────────────────
   function renderActiveView(view) {
     const ovEl = document.getElementById('view-overview');
     const chatEl = document.getElementById('chat-workspace');
     const rsiEl = document.getElementById('view-rsi');
+    const dollsEl = document.getElementById('view-dolls');
     const dockEl = document.getElementById('prompt-dock');
     const compStrip = document.getElementById('companion-strip');
 
     if (ovEl) ovEl.style.display = view === 'overview' ? 'block' : 'none';
     if (rsiEl) rsiEl.style.display = view === 'rsi' ? 'block' : 'none';
+    if (dollsEl) dollsEl.style.display = view === 'dolls' ? 'block' : 'none';
     if (chatEl) chatEl.style.display = view === 'chat' ? 'flex' : 'none';
     if (dockEl) dockEl.style.display = view === 'chat' ? 'block' : 'none';
     if (compStrip && view !== 'chat') {
@@ -69,6 +71,7 @@
       overview: document.getElementById('nav-view-overview'),
       chat: document.getElementById('nav-view-chat'),
       rsi: document.getElementById('nav-view-rsi'),
+      dolls: document.getElementById('nav-view-dolls'),
     };
     Object.keys(navMap).forEach((k) => {
       if (navMap[k]) navMap[k].classList.toggle('is-active', k === view);
@@ -86,11 +89,25 @@
       rsiBadge.style.display = pending > 0 ? 'inline-flex' : 'none';
     }
 
+    const dollBadge = document.getElementById('nav-doll-badge');
+    if (dollBadge) {
+      if (ov.doll?.mounted) {
+        const pendingAnchors = Number(ov.doll.pendingAnchors || 0);
+        dollBadge.textContent = pendingAnchors > 0 ? String(pendingAnchors) : 'ON';
+        dollBadge.style.display = 'inline-flex';
+      } else {
+        dollBadge.style.display = 'none';
+      }
+    }
+
     const pulseStrip = document.getElementById('ov-pulse-strip');
     if (pulseStrip) {
       const gwOn = Boolean(ov.gateway?.daemonRunning);
       const tgOn = Boolean(ov.gateway?.telegramConnected);
       const installMode = ov.runtime?.installMode || 'git';
+      const dollChipText = ov.doll?.mounted
+        ? `🦋 ${ov.doll.name} (${ov.doll.mood}/${ov.doll.activity})`
+        : `🦋 ${tr('ovDollUnmounted')}`;
       pulseStrip.innerHTML = `
         <div class="pulse-chip ${gwOn ? 'chip-ok' : 'chip-warn'}">
           <span class="pulse-led ${gwOn ? 'led-ok' : 'led-warn'}"></span>
@@ -99,6 +116,9 @@
         <div class="pulse-chip ${tgOn ? 'chip-ok' : 'chip-muted'}">
           <span>${esc(tgOn ? tr('ovTelegramOn') : tr('ovTelegramOff'))}</span>
         </div>
+        <button type="button" class="pulse-chip pulse-chip-btn ${ov.doll?.mounted ? 'chip-ok' : 'chip-muted'}" data-action="goto-view" data-view="dolls">
+          <span>${esc(dollChipText)}</span>
+        </button>
         <div class="pulse-chip chip-muted tabular-nums">
           <span>${esc(tr('ovUptime'))}: ${esc(formatDuration(ov.runtime?.uptimeSec || 0))}</span>
         </div>
@@ -534,6 +554,7 @@
       { id: 'v-overview', group: tr('cmdGroupViews'), label: tr('navOverview'), run: () => window.BrainStore.setActiveView('overview') },
       { id: 'v-chat', group: tr('cmdGroupViews'), label: tr('navChat'), run: () => window.BrainStore.setActiveView('chat') },
       { id: 'v-rsi', group: tr('cmdGroupViews'), label: tr('navRsi'), run: () => window.BrainStore.setActiveView('rsi') },
+      { id: 'v-dolls', group: tr('cmdGroupViews'), label: tr('navDolls'), run: () => window.BrainStore.setActiveView('dolls') },
       { id: 'act-insp', group: tr('cmdGroupActions'), label: `${tr('btnInspectorLabel')} (Ctrl+I)`, run: () => window.BrainStore.setInspectorOpen(!st.inspectorOpen) },
       { id: 'act-new-sess', group: tr('cmdGroupActions'), label: tr('btnNewSession'), run: () => document.getElementById('btn-new-session')?.click() },
       { id: 'act-mem', group: tr('cmdGroupActions'), label: tr('btnHarness2'), run: () => document.getElementById('btn-open-harness2')?.click() },
@@ -796,6 +817,7 @@
     document.getElementById('nav-view-overview')?.addEventListener('click', () => store.setActiveView('overview'));
     document.getElementById('nav-view-chat')?.addEventListener('click', () => store.setActiveView('chat'));
     document.getElementById('nav-view-rsi')?.addEventListener('click', () => store.setActiveView('rsi'));
+    document.getElementById('nav-view-dolls')?.addEventListener('click', () => store.setActiveView('dolls'));
 
     document.getElementById('btn-ov-refresh')?.addEventListener('click', () => store.refreshOverview());
     document.getElementById('btn-rsi-refresh')?.addEventListener('click', () => store.refreshRsi());
@@ -919,6 +941,8 @@
     renderSessionList(initial.sessions);
     if (initial.activeView === 'rsi') {
       store.refreshRsi();
+    } else if (initial.activeView === 'dolls') {
+      store.refreshDoll();
     }
   }
 
@@ -930,6 +954,9 @@
       window.BrainStore.renderSsePill(st.sseStatus);
       if (st.overview) renderOverview(st.overview);
       if (st.rsi) renderRsiConsole(st.rsi);
+      if (window.BrainDollView && window.BrainDollView.refreshLabels) {
+        window.BrainDollView.refreshLabels();
+      }
       renderInspector();
     },
   };

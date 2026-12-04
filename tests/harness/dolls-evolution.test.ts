@@ -11,6 +11,9 @@ import {
   MAX_TRAIT_DELTA,
   TRAIT_MAX,
 } from '../../src/modules/dolls/index.js';
+import { globalEventBus } from '../../src/kernel/event-bus.js';
+import type { DollActivityPayload } from '../../src/kernel/events.js';
+import { buildDashboardOverview } from '../../src/server/routes/dashboard-routes.js';
 
 process.env.BRAIN_TEST_RUN = '1';
 
@@ -20,6 +23,12 @@ async function runTests() {
   const manager = new DollManager(path.join(tmpDir, 'dolls.db'));
 
   try {
+    const activityEvents: DollActivityPayload[] = [];
+    const onDollActivity = (payload: DollActivityPayload) => {
+      if (payload) activityEvents.push(payload);
+    };
+    globalEventBus.on<DollActivityPayload>('doll:activity', onDollActivity);
+
     const g0 = manager.initDefaultDoll({ name: 'Aria' });
     const initialCuriosity = g0.traits.curiosity;
 
@@ -116,6 +125,17 @@ async function runTests() {
       else process.env.TEST_DOLL_BOT_TOKEN = prevTokenEnv;
     }
     console.log('  ✅ 5. Switchable shared <-> dedicated ChannelBridge & zero-secret persistence verified');
+
+    // 6. Doll-4 Live EventBus Telemetry (evolved, anchor_approved, rolled_back) & Overview Safety
+    const recordedKinds = activityEvents.map((e) => e.event);
+    assert.ok(recordedKinds.includes('evolved'), 'runEvolutionCycle must emit doll:activity(evolved)');
+    assert.ok(recordedKinds.includes('anchor_approved'), 'approveAnchorPrinciple must emit doll:activity(anchor_approved)');
+    assert.ok(recordedKinds.includes('rolled_back'), 'rollback must emit doll:activity(rolled_back)');
+    globalEventBus.off('doll:activity', onDollActivity);
+
+    const overview = buildDashboardOverview();
+    assert.ok(overview.doll && typeof overview.doll.mounted === 'boolean', 'buildDashboardOverview() must expose doll summary');
+    console.log('  ✅ 6. Doll-4 live doll:activity event emissions & dashboard overview summary verified');
 
     console.log('\n🎉 [Success] Dolls Evolution & Channel Suite passed cleanly!');
   } finally {

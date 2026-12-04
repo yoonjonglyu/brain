@@ -40,6 +40,7 @@ const BUILT_WEB_ASSETS = [
   'companion-ui.js',
   'remote-desktop.js',
   'cockpit-views.js',
+  'doll-view.js',
 ];
 
 function main() {
@@ -59,7 +60,7 @@ function main() {
     const assetRel = path.join('dist', 'src', 'server', 'web', assetName);
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, assetRel)), `Missing web UI asset: ${assetRel}`);
   }
-  console.log('  ✅ 1. Built entrypoints, 12 tool manifests & 9 web UI assets verified');
+  console.log('  ✅ 1. Built entrypoints, 12 tool manifests & 10 web UI assets verified');
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-dist-smoke-'));
   const tmpHome = path.join(tmpRoot, 'home');

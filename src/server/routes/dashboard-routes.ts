@@ -19,6 +19,7 @@ import GateStore from '../../gateway/gateStore.js';
 import pathGuard from '../../guards/path-guard.js';
 import selfBoundaryGuard from '../../guards/rsi-boundary.js';
 import rsiProposalEngine from '../../modules/rsi/propose-engine.js';
+import dollManager from '../../modules/dolls/index.js';
 import { globalEventBus } from '../../kernel/event-bus.js';
 import { sendJson } from '../middleware/http-utils.js';
 
@@ -208,6 +209,27 @@ export function buildDashboardOverview() {
     };
   } catch {}
 
+  let dollSummary: any = { initialized: false, mounted: false };
+  try {
+    const snap = dollManager.getStatusSnapshot();
+    if (snap.genome) {
+      dollSummary = {
+        initialized: true,
+        mounted: snap.mounted,
+        id: snap.genome.id,
+        name: snap.genome.anchor.name,
+        version: snap.genome.version,
+        activity: snap.state?.activity || 'idle',
+        mood: snap.state?.mood || 'calm',
+        energy: snap.state?.energy ?? 0.85,
+        dailyRunsUsed: snap.state?.dailyRunsUsed ?? 0,
+        maxDailyAutonomousRuns: snap.genome.autonomy.maxDailyAutonomousRuns,
+        channelMode: snap.genome.channel.mode,
+        pendingAnchors: snap.beliefs.filter((b) => b.status === 'pending_hitl').length,
+      };
+    }
+  } catch {}
+
   return {
     timestamp: new Date(nowMs).toISOString(),
     runtime: {
@@ -233,6 +255,7 @@ export function buildDashboardOverview() {
     budget: budgetSummary,
     sessions,
     rsi: rsiSummary,
+    doll: dollSummary,
   };
 }
 
@@ -291,12 +314,19 @@ export async function handleDashboardRoutes(
     };
     globalEventBus.on('turn:completed', onTurnCompleted);
 
+    const onDollActivity = (payload: any) => {
+      writeEvent('doll_activity', payload || { event: 'updated', timestamp: new Date().toISOString() });
+      sendSnapshot();
+    };
+    globalEventBus.on('doll:activity', onDollActivity);
+
     let cleaned = false;
     const cleanup = () => {
       if (cleaned) return;
       cleaned = true;
       clearInterval(timer);
       globalEventBus.off('turn:completed', onTurnCompleted);
+      globalEventBus.off('doll:activity', onDollActivity);
       activeSseClients.delete(clientEntry);
     };
     const clientEntry = { res, cleanup };

@@ -4,8 +4,24 @@
 import http from 'http';
 import url from 'url';
 import dollManager from '../../modules/dolls/index.js';
-import type { DriveId } from '../../modules/dolls/types.js';
+import type { BeliefCategory, DriveId } from '../../modules/dolls/types.js';
+import { globalEventBus } from '../../kernel/event-bus.js';
+import type { DollActivityPayload } from '../../kernel/events.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
+
+const VALID_BELIEF_CATEGORIES: ReadonlySet<string> = new Set([
+  'value',
+  'interest',
+  'habit',
+  'opinion',
+]);
+
+function emitDollActivity(payload: Omit<DollActivityPayload, 'timestamp'>): void {
+  globalEventBus.emit<DollActivityPayload>('doll:activity', {
+    ...payload,
+    timestamp: new Date().toISOString(),
+  });
+}
 
 export async function handleDollRoutes(
   req: http.IncomingMessage,
@@ -25,6 +41,15 @@ export async function handleDollRoutes(
     return true;
   }
 
+  // GET /v1/dolls/export
+  if (pathname === '/v1/dolls/export' && method === 'GET') {
+    const rawDollId = _parsedUrl.query?.dollId;
+    const dollId = typeof rawDollId === 'string' && rawDollId.trim() ? rawDollId.trim() : undefined;
+    const markdown = dollManager.exportMarkdown(dollId);
+    sendJson(res, 200, { success: true, markdown });
+    return true;
+  }
+
   // POST /v1/dolls/init
   if (pathname === '/v1/dolls/init' && method === 'POST') {
     const body = await parseJsonBody(req, { requireContentType: false });
@@ -34,6 +59,12 @@ export async function handleDollRoutes(
       archetype: body?.archetype,
       voiceStyle: body?.voiceStyle,
       userRelation: body?.userRelation,
+    });
+    emitDollActivity({
+      dollId: genome.id,
+      event: 'initialized',
+      version: genome.version,
+      summary: `Initialized Doll ${genome.anchor.name}`,
     });
     sendJson(res, 201, { success: true, genome });
     return true;
@@ -49,6 +80,12 @@ export async function handleDollRoutes(
     }
     const nextEnabled = typeof body?.enabled === 'boolean' ? body.enabled : !snap.genome.enabled;
     const updated = dollManager.store.setEnabled(snap.genome.id, nextEnabled);
+    emitDollActivity({
+      dollId: snap.genome.id,
+      event: 'toggled',
+      version: updated?.version,
+      summary: `${nextEnabled ? 'Mounted' : 'Unmounted'} Doll ${snap.genome.anchor.name}`,
+    });
     sendJson(res, 200, { success: true, genome: updated });
     return true;
   }
@@ -68,10 +105,61 @@ export async function handleDollRoutes(
         enabled: body?.enabled,
         weight: body?.weight,
       });
+      emitDollActivity({
+        dollId: snap.genome.id,
+        event: 'drive_updated',
+        driveId,
+        version: updated.version,
+        summary: `Updated drive ${driveId}`,
+      });
       sendJson(res, 200, { success: true, genome: updated });
     } catch (err: any) {
       sendJson(res, 400, { success: false, error: err.message });
     }
+    return true;
+  }
+
+  // POST /v1/dolls/beliefs
+  if (pathname === '/v1/dolls/beliefs' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const category = typeof body?.category === 'string' ? body.category.trim() : '';
+    const statement = typeof body?.statement === 'string' ? body.statement.trim() : '';
+    if (!VALID_BELIEF_CATEGORIES.has(category) || !statement) {
+      sendJson(res, 400, {
+        success: false,
+        error: 'Valid category (value|interest|habit|opinion) and statement are required.',
+      });
+      return true;
+    }
+    try {
+      const belief = dollManager.recordBeliefEvidence(category as BeliefCategory, statement, body?.dollId);
+      emitDollActivity({
+        dollId: belief.dollId,
+        event: 'belief_recorded',
+        summary: `Recorded belief evidence (${belief.category}): ${belief.statement.slice(0, 80)}`,
+      });
+      sendJson(res, 201, { success: true, belief });
+    } catch (err: any) {
+      sendJson(res, 400, { success: false, error: err.message });
+    }
+    return true;
+  }
+
+  // POST /v1/dolls/anchor/approve
+  if (pathname === '/v1/dolls/anchor/approve' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const proposalId = typeof body?.proposalId === 'string' ? body.proposalId.trim() : '';
+    if (!proposalId) {
+      sendJson(res, 400, { success: false, error: 'proposalId is required.' });
+      return true;
+    }
+    const snap = dollManager.getStatusSnapshot(body?.dollId);
+    if (!snap.genome) {
+      sendJson(res, 404, { success: false, error: 'No Doll initialized.' });
+      return true;
+    }
+    const result = dollManager.evolution.approveAnchorPrinciple(snap.genome.id, proposalId, 'web-hitl');
+    sendJson(res, result.success ? 200 : 404, result);
     return true;
   }
 
@@ -136,6 +224,12 @@ export async function handleDollRoutes(
       const updated = dollManager.channelBridge.setChannelMode(snap.genome.id, body.mode, {
         botTokenEnvKey: body.botTokenEnvKey,
         allowedChatIds: body.allowedChatIds,
+      });
+      emitDollActivity({
+        dollId: snap.genome.id,
+        event: 'channel_updated',
+        version: updated.version,
+        summary: `Switched Doll channel mode to ${body.mode}`,
       });
       sendJson(res, 200, { success: true, genome: updated });
     } catch (err: any) {

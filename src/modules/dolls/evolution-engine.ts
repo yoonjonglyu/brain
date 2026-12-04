@@ -1,6 +1,8 @@
 // src/modules/dolls/evolution-engine.ts
 // Bounded Identity Evolution Engine: Anchor HITL lock, Bounded Trait Drift (<= 0.03), Evidence-Gated Beliefs & Snapshot Rollback
 
+import { globalEventBus } from '../../kernel/event-bus.js';
+import type { DollActivityPayload } from '../../kernel/events.js';
 import type { DollStore } from './doll-store.js';
 import type {
   BeliefAtom,
@@ -111,6 +113,14 @@ export class DollEvolutionEngine {
       summary: `Anchor principle approved (v${updated.version}): ${proposal.statement}`,
     });
 
+    globalEventBus.emit<DollActivityPayload>('doll:activity', {
+      dollId: genome.id,
+      event: 'anchor_approved',
+      version: updated.version,
+      summary: `Anchor principle approved: ${proposal.statement}`,
+      timestamp: new Date().toISOString(),
+    });
+
     return {
       success: true,
       message: `Approved anchor principle '${proposal.id}' into genome v${updated.version}.`,
@@ -213,6 +223,14 @@ export class DollEvolutionEngine {
       createdAt: now.toISOString(),
     });
 
+    globalEventBus.emit<DollActivityPayload>('doll:activity', {
+      dollId: genome.id,
+      event: 'evolved',
+      version: nextGenome.version,
+      summary: `Evolved genome v${genome.version} -> v${nextGenome.version}`,
+      timestamp: now.toISOString(),
+    });
+
     return {
       evolved: true,
       dollId: genome.id,
@@ -252,6 +270,14 @@ export class DollEvolutionEngine {
       driveId: 'evolution',
       kind: 'evolution',
       summary: `Rolled back identity to snapshot v${targetVersion} (recorded as genome v${restored.version}).`,
+    });
+
+    globalEventBus.emit<DollActivityPayload>('doll:activity', {
+      dollId: current.id,
+      event: 'rolled_back',
+      version: restored.version,
+      summary: `Rolled back to snapshot v${targetVersion}`,
+      timestamp: new Date().toISOString(),
     });
 
     return {
