@@ -119,6 +119,14 @@ export function isTemporaryProviderError(err: any): boolean {
   );
 }
 
+export function isOverloadedProviderError(err: any): boolean {
+  if (isTimeoutOrAbortError(err)) {
+    return false;
+  }
+  const msg = String(err?.message || err || '');
+  return /\b503\b|UNAVAILABLE|high demand|overloaded/i.test(msg);
+}
+
 export function recordProviderMetrics(tokens: ProviderTokens, durationMs: number): void {
   logger.recordMetrics('tokens', tokens);
   logger.recordMetrics('turn_duration', durationMs);
@@ -162,7 +170,7 @@ export async function executeWithRetry<T>(
       }
 
       const retryDelayMs = parseRateLimitRetryMs(err);
-      const shouldSkipShortBackoff = retryDelayMs !== null && retryDelayMs >= 5000;
+      const shouldSkipShortBackoff = (retryDelayMs !== null && retryDelayMs >= 5000) || isOverloadedProviderError(err);
 
       if (isTemporaryProviderError(err) && !shouldSkipShortBackoff && attempt < maxRetries) {
         const backoffMs = (attempt + 1) * 600;

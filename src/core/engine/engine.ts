@@ -489,17 +489,29 @@ export class BrainEngine {
   /**
    * Semantic smart compression for history logs (prevents context bloat and preserves key context)
    */
-  _truncateForHistory(text: string, maxLen: number = 400): string {
+  _truncateForHistory(text: string, maxLen: number = 1200): string {
     if (!text) return '';
     if (typeof text !== 'string') text = String(text);
     if (text.length <= maxLen) return text;
 
     const lines = text.split('\n');
-    if (lines.length > 10) {
-      const head = lines.slice(0, 5).join('\n');
-      const tail = lines.slice(-3).join('\n');
-      const omitted = lines.length - 8;
-      return `${head}\n... [${omitted} lines omitted for compact context] ...\n${tail}`;
+    const minLinesForSemantic = maxLen >= 800 ? 18 : 10;
+    if (lines.length > minLinesForSemantic) {
+      const headCount = maxLen >= 800 ? 10 : 4;
+      const tailCount = maxLen >= 800 ? 6 : 3;
+      const omitted = lines.length - (headCount + tailCount);
+      const marker = `\n... [${omitted} lines omitted for compact context] ...\n`;
+      let head = lines.slice(0, headCount).join('\n');
+      let tail = lines.slice(-tailCount).join('\n');
+      if (head.length + marker.length + tail.length <= maxLen) {
+        return `${head}${marker}${tail}`;
+      }
+      const avail = Math.max(40, maxLen - marker.length);
+      const headBudget = Math.floor(avail * 0.6);
+      const tailBudget = Math.max(20, avail - headBudget);
+      head = head.substring(0, headBudget);
+      tail = tail.substring(Math.max(0, tail.length - tailBudget));
+      return `${head}${marker}${tail}`;
     }
 
     const headChars = Math.floor(maxLen * 0.65);

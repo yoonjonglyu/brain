@@ -19,6 +19,38 @@ export interface TelegramOptions {
   [key: string]: any;
 }
 
+function escapeTelegramHtml(str: string): string {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export function formatMarkdownToTelegramHtml(text: string): string {
+  const raw = String(text || '');
+  const codeBlocks: string[] = [];
+  let work = raw.replace(/```(?:[a-zA-Z0-9_+-]+)?\r?\n([\s\S]*?)```/g, (_m, code) => {
+    const idx = codeBlocks.length;
+    codeBlocks.push(`<pre><code>${escapeTelegramHtml(String(code).replace(/\n$/, ''))}</code></pre>`);
+    return `\u0000CB${idx}\u0000`;
+  });
+
+  const inlineCodes: string[] = [];
+  work = work.replace(/`([^`\r\n]+)`/g, (_m, code) => {
+    const idx = inlineCodes.length;
+    inlineCodes.push(`<code>${escapeTelegramHtml(code)}</code>`);
+    return `\u0000IC${idx}\u0000`;
+  });
+
+  work = escapeTelegramHtml(work);
+  work = work.replace(/^#{1,6}\s+(.+)$/gm, '<b>$1</b>');
+  work = work.replace(/\*\*([^\r\n]+?)\*\*/g, '<b>$1</b>');
+
+  work = work.replace(/\u0000IC(\d+)\u0000/g, (_m, idx) => inlineCodes[Number(idx)] || '');
+  work = work.replace(/\u0000CB(\d+)\u0000/g, (_m, idx) => codeBlocks[Number(idx)] || '');
+  return work;
+}
+
 export class TelegramBotProvider implements GatewayProvider {
   public readonly platform = 'telegram' as const;
   public botToken: string;
@@ -87,17 +119,32 @@ export class TelegramBotProvider implements GatewayProvider {
     try {
       const text = typeof message === 'string' ? message : JSON.stringify(message, null, 2);
       const targetChatId = options.chat_id || this.chatId;
+      const shouldFormatHtml = !options.parse_mode && !options.rawText;
 
       if (text.length > 4000) {
         const chunks = splitMessageChunks(text, 4000);
         let lastRes: any = null;
         for (let idx = 0; idx < chunks.length; idx++) {
           const isLast = idx === chunks.length - 1;
-          const chunkOpts = isLast ? options : { ...options, reply_markup: undefined };
+          const chunkOpts = isLast ? { ...options } : { ...options, reply_markup: undefined };
           if (!isLast) delete chunkOpts.reply_markup;
-          lastRes = await this._sendSingleMessage(chunks[idx], targetChatId, chunkOpts);
+          if (shouldFormatHtml) {
+            chunkOpts.parse_mode = 'HTML';
+            chunkOpts._plainFallbackText = chunks[idx];
+            lastRes = await this._sendSingleMessage(formatMarkdownToTelegramHtml(chunks[idx]), targetChatId, chunkOpts);
+          } else {
+            lastRes = await this._sendSingleMessage(chunks[idx], targetChatId, chunkOpts);
+          }
         }
         return lastRes;
+      }
+
+      if (shouldFormatHtml) {
+        return await this._sendSingleMessage(formatMarkdownToTelegramHtml(text), targetChatId, {
+          ...options,
+          parse_mode: 'HTML',
+          _plainFallbackText: text,
+        });
       }
 
       return await this._sendSingleMessage(text, targetChatId, options);
@@ -107,43 +154,110 @@ export class TelegramBotProvider implements GatewayProvider {
   }
 
   async _sendSingleMessage(text: string, chatId: string | number, options: Record<string, any> = {}): Promise<any> {
+    const plainFallbackText = typeof options._plainFallbackText === 'string' ? options._plainFallbackText : text;
     const payload: any = {
       chat_id: chatId,
       text,
       ...options,
     };
     delete payload.chatId;
+    delete payload._plainFallbackText;
+    delete payload.rawText;
 
-    const res = await fetch(`${this.baseUrl}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(20000),
-    });
-    const data: any = await res.json();
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const res = await fetch(`${this.baseUrl}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(20000),
+        });
+        const data: any = await res.json();
 
-    // Auto-fallback resend as Plain Text when Markdown/HTML entity parsing error (400) occurs
-    if (data && data.ok === false && data.error_code === 400 && payload.parse_mode) {
-      const fallbackPayload = { ...payload };
-      delete fallbackPayload.parse_mode;
-      const retryRes = await fetch(`${this.baseUrl}/sendMessage`, {
+        // Auto-fallback resend as Plain Text when Markdown/HTML entity parsing error (400) occurs
+        if (data && data.ok === false && data.error_code === 400 && payload.parse_mode) {
+          const fallbackPayload = { ...payload, text: plainFallbackText };
+          delete fallbackPayload.parse_mode;
+          const retryRes = await fetch(`${this.baseUrl}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(fallbackPayload),
+            signal: AbortSignal.timeout(20000),
+          });
+          const retryData: any = await retryRes.json();
+          if (!retryRes.ok || retryData?.ok === false) {
+            throw new Error(retryData?.description || `Telegram API error HTTP ${retryRes.status}`);
+          }
+          return retryData;
+        }
+
+        const status = Number(data?.error_code || res.status || 0);
+        const isTransientHttp = status === 429 || status === 502 || status === 503 || status === 504;
+        if ((!res.ok || data?.ok === false) && isTransientHttp && attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, attempt * 600));
+          continue;
+        }
+
+        if (!res.ok || data?.ok === false) {
+          throw new Error(data?.description || `Telegram API error HTTP ${res.status}`);
+        }
+
+        return data;
+      } catch (err: any) {
+        const msg = String(err?.message || err || '');
+        const isTransientNet =
+          attempt < maxAttempts &&
+          !/HTTP 40[0134]|Forbidden|Bad Request|Unauthorized/i.test(msg) &&
+          (err?.name === 'AbortError' || /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|socket hang up|502|503|504|429/i.test(msg));
+        if (isTransientNet) {
+          await new Promise((r) => setTimeout(r, attempt * 600));
+          continue;
+        }
+        throw err;
+      }
+    }
+  }
+
+  async sendChatAction(chatId: string | number = this.chatId, action: string = 'typing'): Promise<void> {
+    try {
+      await fetch(`${this.baseUrl}/sendChatAction`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(fallbackPayload),
-        signal: AbortSignal.timeout(20000),
+        body: JSON.stringify({ chat_id: chatId, action }),
+        signal: AbortSignal.timeout(8000),
       });
-      const retryData: any = await retryRes.json();
-      if (!retryRes.ok || retryData?.ok === false) {
-        throw new Error(retryData?.description || `Telegram API error HTTP ${retryRes.status}`);
+    } catch {}
+  }
+
+  async deleteMessage(chatId: string | number, messageId: number): Promise<void> {
+    try {
+      await fetch(`${this.baseUrl}/deleteMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, message_id: messageId }),
+        signal: AbortSignal.timeout(10000),
+      });
+    } catch {}
+  }
+
+  async ensurePollingHealthy(): Promise<boolean> {
+    if (!this.bot) return false;
+    try {
+      if (typeof this.bot.isPolling === 'function' && !this.bot.isPolling()) {
+        console.warn('[Telegram] Polling stopped unexpectedly; restarting polling loop...');
+        if (typeof this.bot.stopPolling === 'function') {
+          await this.bot.stopPolling().catch(() => {});
+        }
+        if (typeof this.bot.startPolling === 'function') {
+          await this.bot.startPolling();
+        }
       }
-      return retryData;
+      return true;
+    } catch (err: any) {
+      console.warn(`[Telegram] Polling recovery failed: ${err?.message || err}`);
+      return false;
     }
-
-    if (!res.ok || data?.ok === false) {
-      throw new Error(data?.description || `Telegram API error HTTP ${res.status}`);
-    }
-
-    return data;
   }
 
   async answerCallbackQuery(callbackQueryId: string, text: string = ''): Promise<any> {
@@ -327,10 +441,9 @@ export class TelegramBotProvider implements GatewayProvider {
       if (!rawText) return;
       const chatId = msg.chat.id;
 
-      // Verify sender authorization (chatId whitelist)
+      // Verify sender authorization (chatId whitelist) — silent drop prevents 403 blocked-user unhandled rejections
       if (!this.isChatAllowed(chatId)) {
         console.warn(`[Telegram Security] Unauthorized access attempt blocked from chatId: ${chatId} (@${msg.from?.username || 'unknown'})`);
-        await this.sendMessage('⛔ Access Denied: Unauthorized chatId. Please request an administrator to whitelist your chatId.', { chat_id: chatId });
         return;
       }
 

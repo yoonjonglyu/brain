@@ -82,6 +82,15 @@ export class CircuitBreaker {
     logger.recordMetrics('circuit_breaker', 'RATE_LIMITED');
   }
 
+  recordOverload(modelId: string, cooldownMs: number = 30000): void {
+    const safeMs = Math.min(Math.max(cooldownMs, 5000), 120000);
+    this._circuitCooldowns.set(modelId, Date.now() + safeMs);
+    logger.warn(
+      `[CircuitBreaker] OVERLOADED: Model [${modelId}] experiencing upstream demand/timeout. Cooldown for ${Math.ceil(safeMs / 1000)}s.`
+    );
+    logger.recordMetrics('circuit_breaker', 'OVERLOADED');
+  }
+
   reset(): void {
     this._failureCounts.clear();
     this._circuitCooldowns.clear();

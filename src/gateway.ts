@@ -34,6 +34,32 @@ import PATHS from './infra/paths.js';
 import { PACKAGE_VERSION } from './infra/version.js';
 import { desktopDriver } from './modules/desktop/index.js';
 import { resolveHistoryLimit } from './modules/character/index.js';
+import commandRegistry from './commands/index.js';
+
+const sessionRunQueues = new Map<string, Promise<any>>();
+
+function enqueueSessionTask<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
+  const prev = sessionRunQueues.get(sessionId) || Promise.resolve();
+  const next = prev.catch(() => {}).then(fn);
+  const tail = next.finally(() => {
+    if (sessionRunQueues.get(sessionId) === tail) {
+      sessionRunQueues.delete(sessionId);
+    }
+  });
+  sessionRunQueues.set(sessionId, tail);
+  return next;
+}
+
+function resolveIncomingSessionKey(
+  msg: any,
+  defaultTargets: Partial<Record<GatewayPlatform, string | number>> = {}
+): string {
+  const { platform, targetId } = extractPlatformAndTarget(msg, defaultTargets);
+  const scopeRaw = String(process.env.GATEWAY_SESSION_SCOPE || 'channel').toLowerCase();
+  const scope: GatewaySessionScope = scopeRaw === 'thread' ? 'thread' : 'channel';
+  const threadId = msg?.threadId || msg?.thread_ts || msg?.message_thread_id || null;
+  return resolveGatewaySessionId(platform, targetId, threadId, scope);
+}
 
 export function loadGatewaySession(
   msg: any,
@@ -271,123 +297,161 @@ export async function main(): Promise<void> {
       }
     );
 
-    // Watch multi-gateway message streams and dispatch with session isolation
+    // Watch multi-gateway message streams and dispatch with serialized per-session isolation
     gateway.watchMessage(
-      // [General inference request handler — isolated session per gateway platform+channel]
+      // [General inference request handler — isolated & serialized per gateway platform+channel]
       async (input: string, msg: any) => {
-        const { session, sessionId, platform, targetId } = loadGatewaySession(msg, defaultTargets);
-        const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? '';
-        const senderName = msg?.from?.username ?? msg?.author?.username ?? msg?.userName ?? '';
-        const role = resolveSenderRole(senderId, platform);
+        const incomingSessionId = resolveIncomingSessionKey(msg, defaultTargets);
+        return enqueueSessionTask(incomingSessionId, async () => {
+          const { session, sessionId, platform, targetId } = loadGatewaySession(msg, defaultTargets);
+          const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? '';
+          const senderName = msg?.from?.username ?? msg?.author?.username ?? msg?.userName ?? '';
+          const role = resolveSenderRole(senderId, platform);
 
-        auditLogger.log({
-          platform,
-          userId: String(senderId),
-          userName: String(senderName),
-          role,
-          sessionId,
-          actionType: 'message',
-          actionName: 'chat',
-          decision: 'allow',
-          detail: String(input || '').slice(0, 200),
-        });
+          auditLogger.log({
+            platform,
+            userId: String(senderId),
+            userName: String(senderName),
+            role,
+            sessionId,
+            actionType: 'message',
+            actionName: 'chat',
+            decision: 'allow',
+            detail: String(input || '').slice(0, 200),
+          });
 
-        let finalInput = input;
-        const rawAttachments = extractAttachmentsFromMessage(platform, msg);
-        try {
-          if (rawAttachments.length > 0) {
-            const authHeaders: Record<string, string> = {};
-            if (platform === 'slack' && getConfig('gateway.slack.botToken')) {
-              authHeaders.Authorization = `Bearer ${getConfig('gateway.slack.botToken')}`;
-            }
-            const resolvedAtts = await Promise.all(
-              rawAttachments.map((a) =>
-                downloadGatewayAttachment(a, sessionId, authHeaders, {
-                  telegramBotToken: getConfig('gateway.telegram.botToken'),
-                })
-              )
-            );
-            finalInput = `${input}${formatAttachmentPromptContext(resolvedAtts)}`;
-            const visionImgs = extractVisionImagesFromAttachments(resolvedAtts, 2);
-            if (visionImgs.length > 0) {
-              session.context._pendingVisionImages = visionImgs;
-            }
-          }
-
-          // Extract sliding window history (extract max window based on profile config)
-          const WINDOW_SIZE = resolveHistoryLimit(session.profile);
-          const prevHistory = (session.history || [])
-            .slice(-WINDOW_SIZE)
-            .map((h: any, relIdx: number) => ({
-              turn: Math.max(0, session.history.length - WINDOW_SIZE) + relIdx + 1,
-              input: h.input || '',
-              output: h.output || '',
-            }));
-
-          const activeProvider: any = gateway.getProvider(platform);
-          const supportsProgressEdit =
-            typeof activeProvider?.editMessageText === 'function' ||
-            typeof activeProvider?.updateMessage === 'function';
-          const canStreamProgress =
-            Boolean(activeProvider) &&
-            typeof activeProvider.sendMessage === 'function' &&
-            supportsProgressEdit;
-          const progressStreamer = canStreamProgress
-            ? new GatewayProgressStreamer({
-                minIntervalMs: 1500,
-                sendMessage: async (text: string) => {
-                  const sent = await activeProvider.sendMessage(text, {
-                    chat_id: targetId,
-                    channel: targetId,
-                    channel_id: targetId,
-                  });
-                  return sent?.result?.message_id ?? sent?.message_id ?? sent?.ts ?? sent?.id ?? null;
-                },
-                updateMessage: async (messageId, text) => {
-                  if (typeof activeProvider.editMessageText === 'function') {
-                    await activeProvider.editMessageText(targetId, messageId, text);
-                  } else if (typeof activeProvider.updateMessage === 'function') {
-                    await activeProvider.updateMessage(String(targetId), String(messageId), text);
-                  }
-                },
-              })
-            : null;
-
-          const onProgress = progressStreamer
-            ? (evt: any) => {
-                if (!evt || !evt.message) return;
-                if (evt.type === 'tool_call' || evt.type === 'thinking' || evt.type === 'interrupt') {
-                  void progressStreamer.start().then(() => progressStreamer.pushStep(String(evt.message).slice(0, 100)));
-                }
-              }
-            : null;
-
+          let finalInput = input;
+          const rawAttachments = extractAttachmentsFromMessage(platform, msg);
           try {
-            const runRes = await runner.run(session, finalInput, prevHistory, onProgress);
-            if (progressStreamer) {
-              await progressStreamer.finish(runRes?.interrupted ? '⏸️ Awaiting HITL approval...' : '✅ Task completed.');
+            if (rawAttachments.length > 0) {
+              const authHeaders: Record<string, string> = {};
+              if (platform === 'slack' && getConfig('gateway.slack.botToken')) {
+                authHeaders.Authorization = `Bearer ${getConfig('gateway.slack.botToken')}`;
+              }
+              const resolvedAtts = await Promise.all(
+                rawAttachments.map((a) =>
+                  downloadGatewayAttachment(a, sessionId, authHeaders, {
+                    telegramBotToken: getConfig('gateway.telegram.botToken'),
+                  })
+                )
+              );
+              finalInput = `${input}${formatAttachmentPromptContext(resolvedAtts)}`;
+              const visionImgs = extractVisionImagesFromAttachments(resolvedAtts, 2);
+              if (visionImgs.length > 0) {
+                session.context._pendingVisionImages = visionImgs;
+              }
             }
-            return runRes;
-          } catch (runErr) {
-            if (progressStreamer) {
-              await progressStreamer.finish('❌ Execution failed.');
-            }
-            throw runErr;
-          }
-        } finally {
-          if (session?.context && '_pendingVisionImages' in session.context) {
-            delete session.context._pendingVisionImages;
-          }
-        }
-      },
-      // [Slash command handler — isolated session per gateway platform+channel]
-      async (cmdInput: string, msg: any) => {
-        const { session, sessionId, platform, targetId } = loadGatewaySession(msg, defaultTargets);
-        const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? '';
-        const senderName = msg?.from?.username ?? msg?.author?.username ?? msg?.userName ?? '';
-        const role = resolveSenderRole(senderId, platform);
 
-        if (!canRunSlashCommand(role, cmdInput)) {
+            // Extract sliding window history (extract max window based on profile config)
+            const WINDOW_SIZE = resolveHistoryLimit(session.profile);
+            const prevHistory = (session.history || [])
+              .slice(-WINDOW_SIZE)
+              .map((h: any, relIdx: number) => ({
+                turn: Math.max(0, session.history.length - WINDOW_SIZE) + relIdx + 1,
+                input: h.input || '',
+                output: h.output || '',
+              }));
+
+            const activeProvider: any = gateway.getProvider(platform);
+            const supportsProgressEdit =
+              typeof activeProvider?.editMessageText === 'function' ||
+              typeof activeProvider?.updateMessage === 'function';
+            const canStreamProgress =
+              Boolean(activeProvider) &&
+              typeof activeProvider.sendMessage === 'function' &&
+              supportsProgressEdit;
+            const progressStreamer = canStreamProgress
+              ? new GatewayProgressStreamer({
+                  minIntervalMs: 1500,
+                  sendMessage: async (text: string) => {
+                    const sent = await activeProvider.sendMessage(text, {
+                      chat_id: targetId,
+                      channel: targetId,
+                      channel_id: targetId,
+                      rawText: true,
+                    });
+                    return sent?.result?.message_id ?? sent?.message_id ?? sent?.ts ?? sent?.id ?? null;
+                  },
+                  updateMessage: async (messageId, text) => {
+                    if (typeof activeProvider.editMessageText === 'function') {
+                      await activeProvider.editMessageText(targetId, messageId, text);
+                    } else if (typeof activeProvider.updateMessage === 'function') {
+                      await activeProvider.updateMessage(String(targetId), String(messageId), text);
+                    }
+                  },
+                  ...(typeof activeProvider.deleteMessage === 'function'
+                    ? {
+                        deleteMessage: async (messageId) => {
+                          await activeProvider.deleteMessage(targetId, Number(messageId));
+                        },
+                      }
+                    : {}),
+                  ...(typeof activeProvider.sendChatAction === 'function'
+                    ? {
+                        sendTyping: async () => {
+                          await activeProvider.sendChatAction(targetId, 'typing');
+                        },
+                      }
+                    : {}),
+                })
+              : null;
+
+            if (progressStreamer) {
+              progressStreamer.startTyping();
+            }
+
+            const onProgress = progressStreamer
+              ? (evt: any) => {
+                  if (!evt || !evt.message) return;
+                  if (evt.type === 'tool_call' || evt.type === 'thinking' || evt.type === 'interrupt') {
+                    void progressStreamer.start().then(() => progressStreamer.pushStep(String(evt.message).slice(0, 100)));
+                  }
+                }
+              : null;
+
+            try {
+              const runRes = await runner.run(session, finalInput, prevHistory, onProgress);
+              if (progressStreamer) {
+                await progressStreamer.finish(runRes?.interrupted ? '⏸️ Awaiting HITL approval...' : undefined);
+              }
+              return runRes;
+            } catch (runErr) {
+              if (progressStreamer) {
+                await progressStreamer.finish('❌ Execution failed.');
+              }
+              throw runErr;
+            }
+          } finally {
+            if (session?.context && '_pendingVisionImages' in session.context) {
+              delete session.context._pendingVisionImages;
+            }
+          }
+        });
+      },
+      // [Slash command handler — isolated & serialized per gateway platform+channel]
+      async (cmdInput: string, msg: any) => {
+        const incomingSessionId = resolveIncomingSessionKey(msg, defaultTargets);
+        return enqueueSessionTask(incomingSessionId, async () => {
+          const { session, sessionId, platform, targetId } = loadGatewaySession(msg, defaultTargets);
+          const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? '';
+          const senderName = msg?.from?.username ?? msg?.author?.username ?? msg?.userName ?? '';
+          const role = resolveSenderRole(senderId, platform);
+
+          if (!canRunSlashCommand(role, cmdInput)) {
+            auditLogger.log({
+              platform,
+              userId: String(senderId),
+              userName: String(senderName),
+              role,
+              sessionId,
+              actionType: 'command',
+              actionName: cmdInput,
+              decision: 'deny',
+              detail: 'Insufficient RBAC role for slash command',
+            });
+            return `⛔ [RBAC] Insufficient permissions: Role '${role}' cannot execute the '${cmdInput.split(/\s+/)[0]}' command.`;
+          }
+
           auditLogger.log({
             platform,
             userId: String(senderId),
@@ -396,35 +460,26 @@ export async function main(): Promise<void> {
             sessionId,
             actionType: 'command',
             actionName: cmdInput,
-            decision: 'deny',
-            detail: 'Insufficient RBAC role for slash command',
+            decision: 'allow',
           });
-          return `⛔ [RBAC] Insufficient permissions: Role '${role}' cannot execute the '${cmdInput.split(/\s+/)[0]}' command.`;
-        }
 
-        auditLogger.log({
-          platform,
-          userId: String(senderId),
-          userName: String(senderName),
-          role,
-          sessionId,
-          actionType: 'command',
-          actionName: cmdInput,
-          decision: 'allow',
-        });
-
-        // Invoke global slash command handler (/model, /profile, /switch, /status, /help, etc.)
-        const slashRes = await runner.handleSlashCommand(session, cmdInput);
-        if (slashRes) {
-          stateManager.saveSession(session);
-          if (Array.isArray(slashRes.attachments) && slashRes.attachments.length > 0) {
-            return { output: slashRes.output, attachments: slashRes.attachments };
+          // Invoke global slash command handler (/model, /profile, /switch, /status, /help, etc.)
+          const slashRes = await runner.handleSlashCommand(session, cmdInput);
+          if (slashRes) {
+            stateManager.saveSession(session);
+            if (Array.isArray(slashRes.attachments) && slashRes.attachments.length > 0) {
+              return { output: slashRes.output, attachments: slashRes.attachments };
+            }
+            return slashRes.output;
           }
-          return slashRes.output;
-        }
 
-        // Fallback notice for unregistered commands
-        return `❓ Unknown command: ${cmdInput}\nAvailable commands: /profile, /model, /status, /skills, /desktop, /council, /ingest, /memory, /worktree, /cron, /budget, /update, /goal, /tasks, /task, /briefing, /harness2, /clear, /help`;
+          // Dynamic fallback notice from commandRegistry
+          const availableCmds = commandRegistry
+            .list()
+            .map((c) => `/${c.name}`)
+            .join(', ');
+          return `❓ Unknown command: ${cmdInput}\nAvailable commands: ${availableCmds}`;
+        });
       },
     );
   }
@@ -514,9 +569,10 @@ export async function main(): Promise<void> {
         } catch (_) {}
       }, 2000).unref();
 
-      // Health check log, passive WAL checkpoint & heartbeat update every 5 minutes
+      // Health check log, polling watchdog, passive WAL checkpoint & heartbeat update every 5 minutes
       setInterval(async () => {
         try {
+          await gateway.Providers.telegram?.ensurePollingHealthy?.();
           checkpointAllSqliteDatabases();
           writeHeartbeat();
           const status = await gateway.getStatus();

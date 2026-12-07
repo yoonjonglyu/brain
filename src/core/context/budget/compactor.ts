@@ -270,8 +270,29 @@ export class BudgetCompactor {
 
     if (Array.isArray(options.history) && options.history.length > 0) {
       const nonSummaryTurns = options.history.filter((t) => t && t.turn !== ('summary-past' as any));
-      const evictedTurns = nonSummaryTurns.slice(0, Math.max(0, nonSummaryTurns.length - keepUserTurns));
-      const keptTurns = nonSummaryTurns.slice(-keepUserTurns).map((t) => {
+      const isToolTurn = (t: any) => String(t?.input || '').trimStart().startsWith('<tool_call');
+      const toolTurns = nonSummaryTurns.filter(isToolTurn);
+
+      let evictedTurns: ConversationHistoryItem[];
+      let keptSource: ConversationHistoryItem[];
+
+      if (toolTurns.length === 0) {
+        evictedTurns = nonSummaryTurns.slice(0, Math.max(0, nonSummaryTurns.length - keepUserTurns));
+        keptSource = nonSummaryTurns.slice(-keepUserTurns);
+      } else {
+        const userTurns = nonSummaryTurns.filter((t) => !isToolTurn(t));
+        const keptSet = new Set<ConversationHistoryItem>();
+        for (const ut of userTurns.slice(-keepUserTurns)) keptSet.add(ut);
+        for (const tt of toolTurns.slice(-2)) keptSet.add(tt);
+        evictedTurns = [];
+        keptSource = [];
+        for (const t of nonSummaryTurns) {
+          if (keptSet.has(t)) keptSource.push(t);
+          else evictedTurns.push(t);
+        }
+      }
+
+      const keptTurns = keptSource.map((t) => {
         const rawOut = String(t.output || '');
         const compactedOut =
           rawOut.length > maxOutChars
@@ -292,13 +313,13 @@ export class BudgetCompactor {
             return `[Turn ${t.turn || 'past'}] Q: ${inSnip} -> A: ${outSnip}`;
           })
           .join('; ');
-        this.mergeIntoChatSummary(session, evictedDigest);
+        this.mergeIntoChatSummary(session, evictedDigest, 1600);
       } else if (keptTurns.length > 0) {
         const last = keptTurns[keptTurns.length - 1];
         const inSnip = String(last.input || '').replace(/\s+/g, ' ').trim().slice(0, 80);
         const outSnip = String(last.output || '').replace(/\s+/g, ' ').trim().slice(0, 90);
         if (inSnip || outSnip) {
-          this.mergeIntoChatSummary(session, `[Turn ${last.turn || 'last'}] Q: ${inSnip} -> A: ${outSnip}`);
+          this.mergeIntoChatSummary(session, `[Turn ${last.turn || 'last'}] Q: ${inSnip} -> A: ${outSnip}`, 1600);
         }
       }
 
@@ -306,27 +327,34 @@ export class BudgetCompactor {
       options.history.push(...keptTurns);
     }
 
-    if (session.context?.cache) {
-      session.context.cache.findings = {};
+    if (session.context?.cache?.findings && typeof session.context.cache.findings === 'object') {
+      const keys = Object.keys(session.context.cache.findings);
+      if (keys.length > 2) {
+        const keepKeys = new Set(keys.slice(-2));
+        for (const k of keys) {
+          if (!keepKeys.has(k)) delete session.context.cache.findings[k];
+        }
+      }
     }
 
     const currentSummary = String(session.context.layer.chat_summary || '').trim();
     if (!currentSummary.includes(EMERGENCY_NOTICE_MARKER)) {
       session.context.layer.chat_summary = currentSummary
-        ? `${currentSummary.slice(-600)} ${EMERGENCY_NOTICE}`
+        ? `${currentSummary.slice(-1400)} ${EMERGENCY_NOTICE}`
         : EMERGENCY_NOTICE;
-    } else if (currentSummary.length > 750) {
-      session.context.layer.chat_summary = `${currentSummary.replace(EMERGENCY_NOTICE, '').trim().slice(-550)} ${EMERGENCY_NOTICE}`;
+    } else if (currentSummary.length > 1600) {
+      session.context.layer.chat_summary = `${currentSummary.replace(EMERGENCY_NOTICE, '').trim().slice(-1350)} ${EMERGENCY_NOTICE}`;
     }
   }
 
   /**
    * Automatic time-based decay of past tool observations (Observation Auto-Decay)
    */
-  autoDecayObservations(history: ConversationHistoryItem[] = []): void {
-    if (!Array.isArray(history) || history.length <= 1) return;
+  autoDecayObservations(history: ConversationHistoryItem[] = [], keepRecent: number = 1): void {
+    const keep = Math.max(1, Math.floor(Number(keepRecent) || 1));
+    if (!Array.isArray(history) || history.length <= keep) return;
     const minLen = this.getConfig().limits.autoDecayMinLength;
-    const olderTurns = history.slice(0, -1);
+    const olderTurns = history.slice(0, -keep);
 
     for (const h of olderTurns) {
       if (typeof h.output === 'string' && h.output.length > minLen && h.output.includes('<tool_observation')) {
@@ -349,9 +377,9 @@ export class BudgetCompactor {
   }
 
   /**
-   * chat_summary merge helper — deduplicate exact and turn-prefix-normalized lines and enforce max length cap (750 chars)
+   * chat_summary merge helper — deduplicate exact and turn-prefix-normalized lines and enforce max length cap
    */
-  mergeIntoChatSummary(session: any, newSnippet: string): void {
+  mergeIntoChatSummary(session: any, newSnippet: string, maxChars: number = 1600): void {
     if (!session?.context || !newSnippet) return;
     if (!session.context.layer) session.context.layer = {};
     const cleanNew = newSnippet.trim();
@@ -371,9 +399,10 @@ export class BudgetCompactor {
 
     lines.push(cleanNew);
 
-    let merged = lines.slice(-8).join('\n');
-    if (merged.length > 750) {
-      merged = merged.slice(merged.length - 750);
+    const cap = Math.max(300, maxChars || 1600);
+    let merged = lines.slice(-12).join('\n');
+    if (merged.length > cap) {
+      merged = merged.slice(merged.length - cap);
       const firstNewline = merged.indexOf('\n');
       if (firstNewline > 0 && firstNewline < 150) {
         merged = merged.slice(firstNewline + 1);

@@ -81,6 +81,11 @@ export class Harness {
     if (options.modelOverride && modelManager.models?.has(options.modelOverride)) {
       modelOverride = options.modelOverride;
     }
+    if (!isCustomActive && modelOverride && typeof (modelManager as any).resolveHealthyModelId === 'function') {
+      modelOverride = (modelManager as any).resolveHealthyModelId(modelOverride, {
+        requiresVision: Array.isArray(options.images) && options.images.length > 0,
+      });
+    }
 
     // 1. Validate context budget and trigger 4-stage compaction (reflecting selected model capabilities/contextWindow)
     const targetModelSettings = modelManager.getModelSettings ? modelManager.getModelSettings(modelOverride) : null;

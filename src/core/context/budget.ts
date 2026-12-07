@@ -213,11 +213,6 @@ export class ContextBudgetManager {
     const parsedInput = FlagParser.extractTagsAndFlags(userInput, { promptMode: !String(userInput || '').trimStart().startsWith('/') });
     const flags = { ...(workingOptions.flags || {}), ...parsedInput.flags };
 
-    const skipDecay = flags['no-decay'] === true || flags.decay === false || workingOptions.noDecay === true;
-    if (!skipDecay) {
-      this.autoDecayObservations(workingOptions.history);
-    }
-
     const activeModelId =
       workingOptions.modelOverride ||
       workingSession?.context?.model ||
@@ -233,6 +228,17 @@ export class ContextBudgetManager {
         ? (modelManager as any).getModelCapabilities(activeModelId)
         : resolveModelCapabilities(activeSettings, (modelManager as any).modelDefaults));
     workingOptions.modelCapabilities = capabilities;
+
+    const skipDecay = flags['no-decay'] === true || flags.decay === false || workingOptions.noDecay === true;
+    if (!skipDecay) {
+      const keepRecentObs =
+        capabilities?.capacityClass === 'flagship'
+          ? 6
+          : capabilities?.capacityClass === 'standard'
+            ? 4
+            : 3;
+      this.autoDecayObservations(workingOptions.history, keepRecentObs);
+    }
 
     const maxWindow = targetLimitOverride || activeSettings.contextWindow || this.config.defaultContextWindow;
     const targetSoftBudget = this.resolveSoftBudget(activeSettings, workingOptions, flags);
@@ -265,16 +271,17 @@ export class ContextBudgetManager {
       workingOptions.maxLtmChars = Math.max(250, Math.min(2000, Math.floor(slotAlloc.memory * 3)));
     }
 
-    // Project history newest-first inside Slot E's token allowance instead of arbitrary fixed turn-count drops
+    // Project history newest-first inside Slot E's token allowance and summarize dropped turns instead of silent eviction
     if (Array.isArray(workingOptions.history) && workingOptions.history.length > 0 && !workingOptions.skipHistorySlice) {
       const fullHistory = workingOptions.history;
-      const summaryTurn = fullHistory.find((h: any) => h && h.turn === 'summary-past');
+      let summaryTurn = fullHistory.find((h: any) => h && h.turn === 'summary-past');
       const regularTurns = fullHistory.filter((h: any) => h && h.turn !== 'summary-past');
       const selectedReversed: ConversationHistoryItem[] = [];
       let historyBudgetLeft = Math.max(200, slotAlloc.history);
       if (summaryTurn) {
         historyBudgetLeft = Math.max(0, historyBudgetLeft - this.estimateTokens(summaryTurn.output || ''));
       }
+      let splitIdx = -1;
       for (let i = regularTurns.length - 1; i >= 0; i--) {
         const turn = regularTurns[i];
         const cost = this.estimateTokens(turn.input || '') + this.estimateTokens(turn.output || '') + 16;
@@ -282,8 +289,34 @@ export class ContextBudgetManager {
           selectedReversed.push(turn);
           historyBudgetLeft -= cost;
         } else {
+          splitIdx = i;
           break;
         }
+      }
+      const droppedTurns = splitIdx >= 0 ? regularTurns.slice(0, splitIdx + 1) : [];
+      if (droppedTurns.length > 0) {
+        const droppedDigest = droppedTurns
+          .slice(-8)
+          .map((t) => {
+            const inSnip = String(t.input || '').replace(/\s+/g, ' ').trim().slice(0, 75);
+            const outSnip = String(t.output || '')
+              .replace(/<[^>]+>/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 95);
+            return `[Turn ${t.turn || 'past'}] Q: ${inSnip} -> A: ${outSnip}`;
+          })
+          .join('; ');
+        this.compactor.mergeIntoChatSummary(workingSession, droppedDigest, 1600);
+        const existingBody = summaryTurn
+          ? String(summaryTurn.output || '').replace(/<\/?turn_summary[^>]*>/gi, '').trim()
+          : '';
+        const combinedBody = existingBody ? `${existingBody} | ${droppedDigest}` : droppedDigest;
+        summaryTurn = {
+          turn: 'summary-past' as any,
+          input: '[Previous conversation micro-summary]',
+          output: `<turn_summary count="${droppedTurns.length}">${combinedBody.slice(-1100)}</turn_summary>`,
+        };
       }
       const projected = [
         ...(summaryTurn ? [summaryTurn] : []),
@@ -562,8 +595,8 @@ export class ContextBudgetManager {
   /**
    * Automatic time-based decay of past tool observations (Observation Auto-Decay)
    */
-  autoDecayObservations(history: ConversationHistoryItem[] = []): void {
-    this.compactor.autoDecayObservations(history);
+  autoDecayObservations(history: ConversationHistoryItem[] = [], keepRecent: number = 1): void {
+    this.compactor.autoDecayObservations(history, keepRecent);
   }
 
   /**

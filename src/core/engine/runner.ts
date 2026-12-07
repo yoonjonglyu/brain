@@ -174,6 +174,21 @@ export class BrainRunner {
     return `${str.slice(0, maxChars)}\n... [Truncated ${str.length - maxChars} chars for session history]`;
   }
 
+  private _accumulateSessionStats(session: Session, stats?: { apiCalls?: number; tokens?: number } | null): void {
+    if (!session || !stats) return;
+    if (!session.metadata) {
+      session.metadata = { createdAt: new Date().toISOString(), lastActiveAt: new Date().toISOString() };
+    }
+    const apiCalls = Number(stats.apiCalls || 0);
+    const tokens = Number(stats.tokens || 0);
+    if (apiCalls > 0) {
+      session.metadata.totalApiCalls = (session.metadata.totalApiCalls || 0) + apiCalls;
+    }
+    if (tokens > 0) {
+      session.metadata.totalTokensUsed = (session.metadata.totalTokensUsed || 0) + tokens;
+    }
+  }
+
   private _finalizeRunResult(
     session: Session,
     turnInput: string,
@@ -195,14 +210,14 @@ export class BrainRunner {
         input: turnInput,
         output: this._capHistoryOutput(result.output),
       });
+      this._accumulateSessionStats(session, result.stats);
       this._autoReflectExperience(turnInput, result, session);
       (result as any)._reflectedByRunner = true;
       if (typeof activeWindow === 'number') {
         budgetManager.compactSessionHistory(session, activeWindow);
       }
-      if (session.profile?.profileId) {
-        if (!session.profileHistories) session.profileHistories = {};
-        session.profileHistories[session.profile.profileId] = [...session.history];
+      if (session.profile?.profileId && session.profileHistories) {
+        delete session.profileHistories[session.profile.profileId];
       }
     }
     stateManager.saveSession(session);
@@ -357,14 +372,14 @@ export class BrainRunner {
             input: originalInput,
             output: this._capHistoryOutput(result.output),
           });
+          this._accumulateSessionStats(session, result.stats);
           if (approved) {
             this._autoReflectExperience(originalInput, result, session);
           }
           const activeWindow = resolveHistoryLimit(session.profile);
           budgetManager.compactSessionHistory(session, activeWindow);
-          if (session.profile?.profileId) {
-            if (!session.profileHistories) session.profileHistories = {};
-            session.profileHistories[session.profile.profileId] = [...session.history];
+          if (session.profile?.profileId && session.profileHistories) {
+            delete session.profileHistories[session.profile.profileId];
           }
         }
         stateManager.saveSession(session);

@@ -113,9 +113,36 @@ export class ContextManager {
     if (!parsedContextLayer) return;
     this.normalize(session);
     const layer = session.context.layer as any;
-    if (parsedContextLayer.chat_summary) layer.chat_summary = parsedContextLayer.chat_summary;
+    const incomingSummary = typeof parsedContextLayer.chat_summary === 'string'
+      ? parsedContextLayer.chat_summary.trim()
+      : '';
+    if (incomingSummary) {
+      const prevSummary = typeof layer.chat_summary === 'string' ? layer.chat_summary.trim() : '';
+      if (!prevSummary) {
+        layer.chat_summary = incomingSummary.slice(-1600);
+      } else if (incomingSummary.length >= prevSummary.length * 0.8 || incomingSummary.includes(prevSummary.slice(-60))) {
+        layer.chat_summary = incomingSummary.slice(-1600);
+      } else if (!prevSummary.includes(incomingSummary)) {
+        const lines = [...prevSummary.split('\n').map((l: string) => l.trim()).filter(Boolean), incomingSummary];
+        layer.chat_summary = lines.slice(-12).join('\n').slice(-1600);
+      }
+    }
     if (parsedContextLayer.user_answer && !layer.user_answer) layer.user_answer = parsedContextLayer.user_answer;
-    if (parsedContextLayer.working_memory) layer.working_memory = parsedContextLayer.working_memory;
+    if (parsedContextLayer.working_memory) {
+      const toItems = (wm: any): string[] => {
+        if (!wm) return [];
+        const raw = Array.isArray(wm.item) ? wm.item : Array.isArray(wm) ? wm : [wm];
+        return raw.map((x: any) => String(x || '').trim()).filter(Boolean);
+      };
+      const prevItems = toItems(layer.working_memory);
+      const nextItems = toItems(parsedContextLayer.working_memory);
+      const keepCount = (config as any)?.get ? Number((config as any).get('harness.workingMemoryKeepCount', 12)) || 12 : 12;
+      const merged = [...prevItems.filter((item) => item.startsWith('[Step ') || nextItems.length === 0)];
+      for (const item of nextItems) {
+        if (!merged.includes(item)) merged.push(item);
+      }
+      layer.working_memory = { item: merged.slice(-keepCount) };
+    }
 
     // Plan merge: preserve existing completion state only when the model's new plan is valid
     if (parsedContextLayer.active_plan && parsedContextLayer.active_plan.step) {

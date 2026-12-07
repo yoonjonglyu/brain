@@ -616,6 +616,28 @@ export class ModelManager {
     });
   }
 
+  resolveHealthyModelId(requestedId?: string | null, opts: { requiresVision?: boolean } = {}): string {
+    const normId = this.normalizeModelId(requestedId || this.activeModelId);
+    if (!this.modelSettings[normId]?.endpoint) {
+      return normId;
+    }
+    const chain = this.fallbackRouter.buildCandidateChain({
+      requestedId: normId,
+      configuredFallback: this.modelSettings[normId]?.fallback,
+      defaultModelId: this.defaultModelId,
+      registeredModelIds: Array.from(this.models.keys()),
+      estimatedTokens: 0,
+      normalizeModelId: (id) => this.normalizeModelId(id),
+      safetyHops: this.safetyFallbackChain,
+      extraFallbackHops: this._buildCrossVendorFallbackHops(normId),
+      getTpmLimit: (id) => this.getModelCapabilities(id).tpmLimit || 0,
+      requiresVision: Boolean(opts.requiresVision),
+      supportsVision: (id) => this.getModelCapabilities(id).supportsVision,
+      getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
+    });
+    return chain[0] || normId;
+  }
+
   private _prepareExecution(prompt: string, options: any): string[] {
     let requestedId = this.normalizeModelId(options?.modelOverride || options?.model || this.activeModelId);
     const configuredAvailable = Array.from(this.models.keys()).filter((id) =>
@@ -838,7 +860,16 @@ export class ModelManager {
       this.circuitBreaker.recordRateLimit(modelId, retryMs);
       return;
     }
+    const isOverload = /\b503\b|UNAVAILABLE|high demand|overloaded/i.test(msg);
+    if (isOverload) {
+      this.circuitBreaker.recordOverload(modelId, 30000);
+      return;
+    }
+    const isTimeoutOrAbort = /\b(AbortError|aborted|timed out|timeout)\b/i.test(msg);
     this.circuitBreaker.recordFailure(modelId);
+    if (isTimeoutOrAbort && (this.circuitBreaker.failureCounts.get(modelId) || 0) >= 2) {
+      this.circuitBreaker.recordOverload(modelId, 30000);
+    }
   }
 }
 

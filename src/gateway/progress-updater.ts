@@ -5,16 +5,21 @@ export interface ProgressUpdaterOptions {
   minIntervalMs?: number;
   sendMessage: (text: string) => Promise<string | number | null>;
   updateMessage: (messageId: string | number, text: string) => Promise<void>;
+  deleteMessage?: (messageId: string | number) => Promise<void>;
+  sendTyping?: () => Promise<void>;
 }
 
 export class GatewayProgressStreamer {
   private minIntervalMs: number;
   private sendMessage: (text: string) => Promise<string | number | null>;
   private updateMessage: (messageId: string | number, text: string) => Promise<void>;
+  private deleteMessage?: (messageId: string | number) => Promise<void>;
+  private sendTyping?: () => Promise<void>;
   private messageId: string | number | null = null;
   private lastFlushAt: number = 0;
   private steps: string[] = [];
   private timer: NodeJS.Timeout | null = null;
+  private typingTimer: NodeJS.Timeout | null = null;
   private closed: boolean = false;
   private startPromise: Promise<void> | null = null;
 
@@ -22,6 +27,28 @@ export class GatewayProgressStreamer {
     this.minIntervalMs = Math.max(200, options.minIntervalMs ?? 1200);
     this.sendMessage = options.sendMessage;
     this.updateMessage = options.updateMessage;
+    this.deleteMessage = options.deleteMessage;
+    this.sendTyping = options.sendTyping;
+  }
+
+  public startTyping(): void {
+    if (this.closed || !this.sendTyping || this.typingTimer) return;
+    void this.sendTyping().catch(() => {});
+    this.typingTimer = setInterval(() => {
+      if (!this.closed && this.sendTyping) {
+        void this.sendTyping().catch(() => {});
+      }
+    }, 4000);
+    if (typeof this.typingTimer.unref === 'function') {
+      this.typingTimer.unref();
+    }
+  }
+
+  public stopTyping(): void {
+    if (this.typingTimer) {
+      clearInterval(this.typingTimer);
+      this.typingTimer = null;
+    }
   }
 
   public async start(initialText: string = '⏳ Analyzing your request...'): Promise<void> {
@@ -65,7 +92,7 @@ export class GatewayProgressStreamer {
 
   public async flush(): Promise<void> {
     if (this.closed || this.messageId === null || this.steps.length === 0) return;
-    const body = `⏳ **In Progress...**\n${this.steps.map((s, i) => `${i === this.steps.length - 1 ? '▶️' : '✅'} ${s}`).join('\n')}`;
+    const body = `⏳ In Progress...\n${this.steps.map((s, i) => `${i === this.steps.length - 1 ? '▶️' : '✅'} ${s}`).join('\n')}`;
     try {
       await this.updateMessage(this.messageId, body);
       this.lastFlushAt = Date.now();
@@ -74,14 +101,22 @@ export class GatewayProgressStreamer {
 
   public async finish(summaryText?: string): Promise<void> {
     this.closed = true;
+    this.stopTyping();
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
     }
-    if (this.messageId !== null && summaryText) {
-      try {
-        await this.updateMessage(this.messageId, summaryText);
-      } catch {}
+    if (this.messageId !== null) {
+      if (summaryText) {
+        try {
+          await this.updateMessage(this.messageId, summaryText);
+        } catch {}
+      } else if (this.deleteMessage) {
+        try {
+          await this.deleteMessage(this.messageId);
+        } catch {}
+      }
+      this.messageId = null;
     }
   }
 }

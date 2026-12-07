@@ -597,7 +597,7 @@ export class ResponseDispatcher {
     if (!wmList.includes(stepBrief)) {
       wmList.push(stepBrief);
     }
-    const workingMemoryKeep = (configManager as any)?.get ? (configManager as any).get('harness.workingMemoryKeepCount', 5) : 5;
+    const workingMemoryKeep = (configManager as any)?.get ? (configManager as any).get('harness.workingMemoryKeepCount', 12) : 12;
     session.context.layer.working_memory = { item: wmList.slice(-workingMemoryKeep) };
 
     const targetAsset = tc.args?.filePath || tc.args?.dirPath || tc.args?.path;

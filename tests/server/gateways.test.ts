@@ -12,6 +12,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import HarnessGateway from '../../src/gateway/index.js';
+import TelegramBotProvider, { formatMarkdownToTelegramHtml } from '../../src/gateway/providers/telegram.js';
 import { extractPlatformAndTarget, resolveGatewaySessionId } from '../../src/gateway/providers/types.js';
 import { loadGatewaySession } from '../../src/gateway.js';
 import { runInteractiveGatewayWizard, verifyGatewayConnection } from '../../src/cli/gateway-wizard.js';
@@ -201,6 +202,57 @@ async function run() {
     assert(htmlRes.text.includes('btn-open-tasks'), 'HTML must include tasks modal trigger');
     assert(htmlRes.text.includes('btn-open-harness2'), 'HTML must include harness2 modal trigger');
     console.log('    ✅ Static Web Dashboard index.html verified');
+
+    // Session updatedAt & DELETE /v1/sessions/:id verification
+    const tmpSessId = 'test-delete-session-gw';
+    await fetchJson(`http://localhost:${TEST_PORT}/v1/sessions/${tmpSessId}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: { message: '/status' },
+    });
+    const sessListRes = await fetchJson(`http://localhost:${TEST_PORT}/v1/sessions`);
+    assert.strictEqual(sessListRes.status, 200);
+    const listedTmp = (sessListRes.data.sessions || []).find((s: any) => s.sessionId === tmpSessId);
+    assert(listedTmp && typeof listedTmp.updatedAt === 'string' && listedTmp.updatedAt.length > 0, 'GET /v1/sessions must return non-null updatedAt');
+
+    const delSessRes = await fetchJson(`http://localhost:${TEST_PORT}/v1/sessions/${tmpSessId}`, {
+      method: 'DELETE',
+    });
+    assert.strictEqual(delSessRes.status, 200);
+    assert.strictEqual(delSessRes.data.success, true);
+    const delMissingRes = await fetchJson(`http://localhost:${TEST_PORT}/v1/sessions/${tmpSessId}`, {
+      method: 'DELETE',
+    });
+    assert.strictEqual(delMissingRes.status, 404);
+    console.log('    ✅ Session updatedAt & DELETE /v1/sessions/:id verified');
+
+    // Telegram Safe HTML formatter & silent unauthorized chatId drop
+    const formattedTg = formatMarkdownToTelegramHtml('# Header <tag>\n**Bold** & `inline`\n```ts\nconst x = 1 < 2;\n```');
+    assert(formattedTg.includes('<b>Header &lt;tag&gt;</b>'), 'Telegram HTML formatter must convert heading and escape tags');
+    assert(formattedTg.includes('<b>Bold</b> &amp; <code>inline</code>'), 'Telegram HTML formatter must convert bold & inline code');
+    assert(formattedTg.includes('<pre><code>const x = 1 &lt; 2;</code></pre>'), 'Telegram HTML formatter must convert fenced code block');
+
+    const origFetchTg = globalThis.fetch;
+    let tgFetchCount = 0;
+    (globalThis as any).fetch = async () => {
+      tgFetchCount++;
+      return { ok: true, status: 200, json: async () => ({ ok: true }) } as any;
+    };
+    try {
+      const tgProv = new TelegramBotProvider({ botToken: 'tok-test', chatId: '111', allowedChatIds: ['111'] });
+      const msgListeners: Function[] = [];
+      tgProv.bot = {
+        on: (ev: string, fn: Function) => {
+          if (ev === 'message') msgListeners.push(fn);
+        },
+      };
+      tgProv.webhook(async () => ({ output: 'should not run' }), async () => 'should not run');
+      await msgListeners[0]({ chat: { id: 999999 }, from: { username: 'stranger' }, text: 'hello' });
+      assert.strictEqual(tgFetchCount, 0, 'Unauthorized Telegram chatId must be silently dropped without calling sendMessage');
+      console.log('    ✅ Telegram Safe HTML formatting & unauthorized silent drop verified');
+    } finally {
+      globalThis.fetch = origFetchTg;
+    }
   } finally {
     server.stop();
   }

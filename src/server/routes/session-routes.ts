@@ -62,7 +62,9 @@ export async function handleSessionRoutes(
             profileId: s.profile?.profileId || 'developer',
             activeModel: s.context?.model || (s.context as any)?.activeModel || modelManager.getActiveModelId(),
             turnCount: hist.length,
-            updatedAt: s.updatedAt || null,
+            totalTokensUsed: s.metadata?.totalTokensUsed || 0,
+            totalApiCalls: s.metadata?.totalApiCalls || 0,
+            updatedAt: s.lastUpdated || (s as any).updatedAt || null,
             hasInterrupt: Boolean(s.interrupted?.interruptId),
             lastInput: lastItem?.input ? String(lastItem.input).slice(0, 80) : '',
           };
@@ -73,6 +75,8 @@ export async function handleSessionRoutes(
             profileId: 'developer',
             activeModel: modelManager.getActiveModelId(),
             turnCount: 0,
+            totalTokensUsed: 0,
+            totalApiCalls: 0,
             updatedAt: null,
             hasInterrupt: false,
             lastInput: '',
@@ -96,10 +100,25 @@ export async function handleSessionRoutes(
       activeModel: session.context?.model || (session.context as any)?.activeModel || modelManager.getActiveModelId(),
       history,
       turnCount: history.length,
+      totalTokensUsed: session.metadata?.totalTokensUsed || 0,
+      totalApiCalls: session.metadata?.totalApiCalls || 0,
+      updatedAt: session.lastUpdated || (session as any).updatedAt || null,
       ledger: session.context?.ledger || null,
       interrupted: session.interrupted || null,
       companionState: buildCompanionState(session),
     });
+    return true;
+  }
+
+  // DELETE /v1/sessions/:id
+  if (getMatch && method === 'DELETE') {
+    const sessionId = decodeURIComponent(getMatch[1]);
+    const deleted = stateManager.deleteSession(sessionId);
+    if (!deleted) {
+      sendJson(res, 404, { success: false, error: `Session '${sessionId}' not found` });
+      return true;
+    }
+    sendJson(res, 200, { success: true, sessionId });
     return true;
   }
   // POST /v1/sessions/:id/switch

@@ -215,11 +215,12 @@ export class AgentLoop {
             _callMeta: callMeta,
             ...(pendingImages.length > 0 ? { images: pendingImages } : {}),
             onCompacted: (compactionRes: any) => {
-              if (Array.isArray(compactionRes?.compactedHistory)) {
-                currentHistory.splice(0, currentHistory.length, ...compactionRes.compactedHistory);
-              }
-              if (compactionRes?.compactedChatSummary) {
-                loopCompactedSummary = compactionRes.compactedChatSummary;
+              // Keep full in-turn history non-destructively so fallback to larger-window models restores full context
+              const nextSum = typeof compactionRes?.compactedChatSummary === 'string'
+                ? compactionRes.compactedChatSummary.trim()
+                : '';
+              if (nextSum && nextSum.length > (loopCompactedSummary || '').length) {
+                loopCompactedSummary = nextSum;
               }
             },
           },
@@ -405,8 +406,15 @@ export class AgentLoop {
       if (lastObservation) {
         logger.warn(`[Engine] Max iterations (${maxIterations}) reached. Gracefully returning last observation.`);
         const cleanObs = lastObservation.output.replace(/<[^>]+>/g, '').trim();
+        const wmRaw = session?.context?.layer?.working_memory;
+        const wmItems: string[] = Array.isArray(wmRaw?.item)
+          ? wmRaw.item
+          : Array.isArray(wmRaw)
+            ? wmRaw
+            : [];
+        const stepLines = wmItems.length > 0 ? `\n\nRecent steps:\n${wmItems.slice(-6).join('\n')}` : '';
         return {
-          output: `⚠️ Reached maximum iteration limit (${maxIterations} turns). Summarizing recent task progress:\n\n${cleanObs}`,
+          output: `⚠️ Reached maximum iteration limit (${maxIterations} turns). Summarizing recent task progress:\n\n${cleanObs}${stepLines}`,
           stats,
           history: currentHistory,
           ...(fallbackAtts.length > 0 ? { attachments: fallbackAtts } : {}),

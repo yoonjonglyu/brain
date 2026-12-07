@@ -175,7 +175,8 @@ export function buildDashboardOverview() {
           channel: inferSessionChannel(sid),
           profileId: s.profile?.profileId || 'developer',
           turnCount: Array.isArray(s.history) ? s.history.length : 0,
-          updatedAt: s.updatedAt || null,
+          totalTokensUsed: s.metadata?.totalTokensUsed || 0,
+          updatedAt: s.lastUpdated || (s as any).updatedAt || null,
           hasInterrupt: Boolean(s.interrupted?.interruptId),
         };
       } catch {

@@ -245,6 +245,89 @@ async function runTests() {
   assert.ok(flagshipPolicy.l4PreserveUserTurns >= 2 && compactPolicy.l4PreserveUserTurns >= 1, 'L4 must always preserve recent user inputs');
   console.log(`  ✅ Uncompressed coding guard & model-aware compaction verified (gemma=${gemmaBudget}, flagship=${flagshipBudget}).\n`);
 
+  // L10 Test: Long-loop context retention (keepRecent auto-decay, L4 mixed user+tool turn split, non-clobbering context update, Slot E summary)
+  console.log('▶ Test 2.5: Long-loop context retention (keepRecent decay, L4 user+tool split, context merge, Slot E summary)');
+  {
+    const multiToolHist: any[] = [
+      { turn: 1, input: '<tool_call skill="file" skillName="readFileAsync" />', output: '<tool_observation skill="file" summary="Read A">' + 'A'.repeat(400) + '</tool_observation>' },
+      { turn: 2, input: '<tool_call skill="file" skillName="readFileAsync" />', output: '<tool_observation skill="file" summary="Read B">' + 'B'.repeat(400) + '</tool_observation>' },
+      { turn: 3, input: '<tool_call skill="file" skillName="readFileAsync" />', output: '<tool_observation skill="file" summary="Read C">' + 'C'.repeat(400) + '</tool_observation>' },
+      { turn: 4, input: '<tool_call skill="file" skillName="readFileAsync" />', output: '<tool_observation skill="file" summary="Read D">' + 'D'.repeat(400) + '</tool_observation>' },
+    ];
+    budgetManager.autoDecayObservations(multiToolHist, 3);
+    assert.ok(multiToolHist[0].output.includes('[Decayed Observation:'), 'Turn 1 beyond keepRecent=3 should decay');
+    assert.ok(multiToolHist[1].output.includes('B'.repeat(200)), 'Turn 2 inside keepRecent=3 must remain intact');
+    assert.ok(multiToolHist[2].output.includes('C'.repeat(200)), 'Turn 3 inside keepRecent=3 must remain intact');
+    assert.ok(multiToolHist[3].output.includes('D'.repeat(200)), 'Turn 4 inside keepRecent=3 must remain intact');
+
+    const mixedSess: any = {
+      context: {
+        layer: { chat_summary: 'First milestone complete: parsed database schema.' },
+        cache: { findings: { 'f1.ts': 'a', 'f2.ts': 'b', 'f3.ts': 'c' } },
+      },
+    };
+    const mixedOpts: any = {
+      history: [
+        { turn: 1, input: 'Original user instruction: fix cron + telegram', output: 'Starting analysis' },
+        { turn: 2, input: '<tool_call skill="file" skillName="readFileAsync" />', output: 'Obs 2' },
+        { turn: 3, input: '<tool_call skill="file" skillName="readFileAsync" />', output: 'Obs 3' },
+        { turn: 4, input: '<tool_call skill="shell" skillName="executeCommandAsync" />', output: 'Obs 4' },
+      ],
+    };
+    budgetManager._applyLevel4Emergency(mixedSess, mixedOpts);
+    assert.ok(
+      mixedOpts.history.some((h: any) => String(h.input).includes('Original user instruction')),
+      'L4 must preserve real user turn even when recent turns are all <tool_call>'
+    );
+    assert.strictEqual(mixedOpts.history.length, 3, 'L4 should keep 1 real user turn + 2 latest tool turns');
+    assert.strictEqual(Object.keys(mixedSess.context.cache.findings).length, 2, 'L4 should keep 2 most recent findings instead of wiping cache');
+
+    const { default: ctxMgr } = await import('../../src/core/context/context.js');
+    const mergeSess: any = {
+      context: {
+        layer: {
+          chat_summary: 'Previously analyzed gateway.ts, runner.ts, and state/index.ts with detailed findings.',
+          working_memory: { item: ['[Step 1] file.readFileAsync(gateway.ts) -> OK', 'Old note'] },
+        },
+      },
+    };
+    ctxMgr.update(mergeSess, {
+      chat_summary: 'Checked telegram.ts',
+      working_memory: { item: ['New model insight'] },
+    });
+    assert.ok(
+      mergeSess.context.layer.chat_summary.includes('Previously analyzed gateway.ts') &&
+        mergeSess.context.layer.chat_summary.includes('Checked telegram.ts'),
+      'Short model chat_summary must merge rather than clobber accumulated summary'
+    );
+    assert.ok(
+      mergeSess.context.layer.working_memory.item.some((s: string) => s.includes('[Step 1]')),
+      'working_memory merge must retain engine [Step N] breadcrumb'
+    );
+
+    const slotEOvRes = budgetManager.enforceBudget(
+      { context: { role: 'developer', template: 'code-edit', layer: { user_answer: 'Inspect repo' } } } as any,
+      promptBook,
+      'developer',
+      'code-edit',
+      'Continue',
+      {
+        history: Array.from({ length: 12 }, (_, i) => ({
+          turn: i + 1,
+          input: `Step prompt ${i + 1} with unique tokenMARKER_${i + 1} ` + 'x'.repeat(180),
+          output: `Step output ${i + 1} ` + 'y'.repeat(180),
+        })),
+        softBudget: 3500,
+      }
+    );
+    const hasPastSummary =
+      Boolean(slotEOvRes.compactedChatSummary?.includes('tokenMARKER_1')) ||
+      slotEOvRes.prompt.user.includes('<turn_summary') ||
+      slotEOvRes.compacted;
+    assert.ok(hasPastSummary, 'Slot E overflow must summarize dropped turns instead of silent eviction');
+    console.log('  ✅ Long-loop context retention (keepRecent decay, L4 split, context merge, Slot E summary) verified.\n');
+  }
+
   console.log('🎉 ALL BUDGET COMPACTION TESTS PASSED CLEANLY!');
 }
 
