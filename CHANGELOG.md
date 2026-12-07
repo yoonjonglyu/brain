@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased] (Post-2.0.6: Dolls Autonomous Identity, Long-Loop Context Retention & Telegram/Session Hardening)
+
+### Added
+- **Single-Harness Dolls Autonomous Identity Subsystem (`docs/DOLLS_ARCHITECTURE.md`, `src/modules/dolls/`, `src/commands/doll.ts`, `src/server/routes/doll-routes.ts`, `src/server/web/doll-view.js`)**:
+  - Added modular `DollManager` subsystem (`doll-store.ts`, `identity-compiler.ts`, `state-machine.ts`, `heartbeat-engine.ts`, `evolution-engine.ts`, `channel-bridge.ts`) backed by isolated SQLite WAL `dolls.db` and `<= 280` token deterministic `<doll_identity>` projection (`low`/`medium`/`full` intensity, isolated from `character-*` personas).
+  - Added 4 pluggable drives (`curiosity`, `care`, `craft`, `order`), sandboxed autonomous Heartbeat ticks with Quiet Hours + unanswered ping backoff + daily run/token caps, bounded trait evolution (`|delta| <= 0.03` + HITL Anchor lock + snapshot rollback), switchable `shared`/`dedicated` `.env`-key-only channel bridge, `/doll` CLI, Web Cockpit `#/dolls` view, and live `doll_activity` SSE telemetry.
+  - Applied **Aria (아리아 · 청룡 소녀 / Azure Dragon Girl)** canonical genome defaults, 4 seed beliefs (`DEFAULT_ARIA_SEED_BELIEFS`), and Azure Dragon SVG vector emblem (`src/server/web/aria-logo.svg`).
+- **Session Delete Endpoint**: Added `DELETE /v1/sessions/:id` in `src/server/routes/session-routes.ts` and exposed live `totalTokensUsed`, `totalApiCalls`, and `updatedAt` (from `session.lastUpdated`).
+
+### Changed & Fixed
+- **Long-Loop Context Retention & 503 Fast-Fallback (`src/core/context/`, `src/core/engine/`, `src/models/`, `src/harness/`)**:
+  - Updated `autoDecayObservations(history, keepRecent)` and `_prepareEnforcement()` to retain recent 3–6 tool observations dynamically by model capacity instead of wiping everything except 1 turn unconditionally; raised `_truncateForHistory` default cap to `1200` chars with semantic omitted-marker preservation.
+  - Replaced silent Slot E truncation drops with summary-preserving projection (`summary-past` / `chat_summary`), switched `ContextManager.update()` to merge rather than clobber accumulated `chat_summary` / `[Step N]` `working_memory`, split user vs `<tool_call>` turns in L4 emergency compaction (retaining latest 2 `cache.findings`), kept `AgentLoop` in-turn history intact across compaction, and added 503 overload fast-fallback + pre-budget healthy model resolution.
+- **Telegram Gateway Resilience & Session Concurrency (`src/gateway.ts`, `src/gateway/providers/telegram.ts`, `src/gateway/progress-updater.ts`, `src/core/engine/runner.ts`)**:
+  - Added per-session task serialization (`enqueueSessionTask`) preventing concurrent Telegram/command race conditions on `sessions.db`.
+  - Silenced outbound `sendMessage` on blocked unauthorized `chatId` (eliminating 403 Unhandled Rejections), added immediate `typing` action, transient progress cleanup, Safe HTML Markdown formatting with plain-text fallback, 502/503/504/429 retries, 5-minute polling watchdog (`ensurePollingHealthy`), and dynamic unknown-command listing from `commandRegistry.list()`.
+  - Accumulated `session.metadata.totalTokensUsed`/`totalApiCalls` in `BrainRunner` and eliminated redundant per-turn `profileHistories` duplication.
+  - Expanded hermetic test baseline from 59 to **62 test suites** (`dolls-core`, `dolls-heartbeat`, `dolls-evolution`).
+
+---
+
 ## [2.0.6] - 2026-12-03 (Safe Closed-Loop RSI-1~4, Stateless Sleep-Resilient Crons & Mission Control Web Cockpit)
 
 ### Added

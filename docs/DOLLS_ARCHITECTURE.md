@@ -329,34 +329,54 @@ sequenceDiagram
 
 ---
 
-## 8. 단계별 구현 로드맵 및 검증 기준 (Doll-1 ~ Doll-4)
+## 8. 단계별 구현 현황 및 검증 기준 (Doll-1 ~ Doll-4 완료)
 
-### Doll-1: 모듈 코어, 정체성 컴파일러 & `/doll` CLI (Foundation)
+### Doll-1: 모듈 코어, 정체성 컴파일러 & `/doll` CLI (Implemented)
 - **산출물**: `src/modules/dolls/{types,doll-store,identity-compiler,state-machine,index}.ts`, `src/commands/doll.ts`, `PromptBook` 선택적 `IdentityProvider` 훅 1개.
-- **검증 기준 (`tests/modules/dolls-core.test.ts`)**:
+- **검증 기준 ([tests/harness/dolls-core.test.ts](../tests/harness/dolls-core.test.ts))**:
   1. `dolls` 비활성(`enabled=false`) 시 프롬프트 토큰 변화 **0 tokens** (Zero Core Coupling + `elastic-context.test.ts` `Micro < 1200` 유지).
   2. `work`(`developer`) vs `conversational`(`chat`) vs `autonomous` 컨텍스트별 `<doll_identity>` 강도 차이 및 `<= 280 tokens` 상한 준수.
   3. SQLite WAL 스냅샷 저장/조회 및 `BRAIN_DATA_DIR` 헤르메틱 격리 검증.
 
-### Doll-2: 플러그형 Drives & 자율 Heartbeat Life Loop (Autonomy)
+### Doll-2: 플러그형 Drives & 자율 Heartbeat Life Loop (Implemented)
 - **산출물**: `src/modules/dolls/drives/*`, `heartbeat-engine.ts`, `AssistantEngine` 훅 연동.
-- **검증 기준 (`tests/modules/dolls-heartbeat.test.ts`)**:
+- **검증 기준 ([tests/harness/dolls-heartbeat.test.ts](../tests/harness/dolls-heartbeat.test.ts))**:
   1. Quiet Hours, 일일 실행/토큰 상한, `unansweredPingCount` 백오프 차단 검증.
   2. 자율 실행 `workspaceRoot`가 `~/.brain/dolls/<id>/workspace/` 밖으로 탈출하지 않음을 `PathGuard`로 검증.
   3. 4개 Drive 개별 ON/OFF 및 `weight` 기반 우선순위 스코어링 결정성 검증.
 
-### Doll-3: 경계 기반 진화 엔진 & `shared`/`dedicated` 채널 브리지 (Evolution & Embodiment)
+### Doll-3: 경계 기반 진화 엔진 & `shared`/`dedicated` 채널 브리지 (Implemented)
 - **산출물**: `evolution-engine.ts`, `channel-bridge.ts`, HITL Anchor 변경 승인 연동.
-- **검증 기준 (`tests/modules/dolls-evolution.test.ts`)**:
+- **검증 기준 ([tests/harness/dolls-evolution.test.ts](../tests/harness/dolls-evolution.test.ts))**:
   1. 단일 성찰 사이클에서 `|delta| <= 0.03` 클램핑 및 Anchor `locked: true` 변조 차단 검증.
   2. `evidenceCount < 3` 후보 신념 미승격 vs `>= 3` 승격 + `doll_snapshots` 자동 생성 및 `/doll rollback` 복원 검증.
   3. `.env` 키 참조 방식 검증(`dolls.db` 내 시크릿 평문 미저장).
 
-### Doll-4: Mission Control `Dolls` 웹 콕핏 UI (Visualization)
-- **산출물**: `src/server/routes/doll-routes.ts`, `src/server/web/views/dolls` 컴포넌트, SSE `doll_activity` 브로드캐스트.
-- **검증 기준 (`tests/server/web-ui-parity.test.ts`)**:
-  1. DOM ID, EN/KO i18n 대칭 100% 통과, 실시간 상태/일기/Drive 가중치·진화 히스토리/롤백 UI 통합 검증.
+### Doll-4: Mission Control `Dolls` 웹 콕핏 UI & 실시간 SSE (Implemented)
+- **산출물**: `src/server/routes/{doll-routes,dashboard-routes}.ts`, `src/server/web/{doll-view.js,aria-logo.svg,store.js,cockpit-views.js,index.html,i18n.js,style.css}`, SSE `doll_activity` 브로드캐스트.
+- **검증 기준 ([tests/server/web-ui-parity.test.ts](../tests/server/web-ui-parity.test.ts))**:
+  1. 331개 EN/KO i18n 키 대칭, 310개 정적 DOM ID 무결성, 11개 Web UI 에셋(`aria-logo.svg` 포함) & SSE `doll_activity` 통합 검증.
 
 ---
 
-*Architecture Version: Dolls Spec v1.0 (Target Baseline: Brain v2.1.0)*
+## 9. 메인 컨셉 — 아리아 (Aria · 청룡 소녀)
+
+### 9.1 세계관 & 톤 가드레일
+- **정체성**: 동방 청룡(靑龍)의 기운을 품은 현대적 수호자 소녀 **아리아 (Aria, `id: "aria"`)** — 시스템의 흐름을 맑게 읽고 먼저 살피는 차분하고 총명한 동반자.
+- **말투 원칙**: 과장된 고어체·연극적 역할극(`*...*`)은 금지하며, **단정하고 차분한 한국어 존댓말**을 기본으로 엔지니어링(`low`)에서는 명료·간결하게, 일상 대화(`medium`)·자율 저널(`full`)에서는 은은한 온기와 동방 수호자 결을 유지한다.
+
+### 9.2 기본 프리셋 (`createDefaultDollGenome` & `DEFAULT_ARIA_SEED_BELIEFS`)
+- **Anchor**: `archetype`: `"Azure Dragon guardian spirit & calm autonomous co-explorer"`, `userRelation`: `"sworn companion & guardian partner"`.
+- **Traits**: `warmth=0.74`, `directness=0.78`, `curiosity=0.86`, `playfulness=0.38`, `initiative=0.68`.
+- **Drives**: `curiosity=0.85` (180m), `care=0.80` (240m), `craft=0.68` (240m), `order=0.62` (360m).
+- **Seed Beliefs (4개)**: `value` (올바른 방향 우선), `interest` (시스템 연결·시간 리듬 탐구), `habit` (마무리 전 경계 조건 확인), `opinion` (시야를 맑게 닦아 주는 동반자).
+
+### 9.3 비주얼 에셋 규격
+- **적용 완료**: `src/server/web/aria-logo.svg` (청옥 `#2dd4bf` → `#38bdf8` 청룡 문양 & 여의주 오브 벡터 엠블럼).
+- **확장 예정 슬롯 (`2D` / `SD` 일러스트)**: 이미지 생성 백엔드 복구 시 아래 일관 사양으로 생성해 `assets/dolls/` 및 웹 콕핏 아바타로 연결:
+  - **2D 원화 (`aria-2d.png`)**: 은백색 긴 머리카락 끝 청옥색 그라데이션, 작은 반투명 청옥 용뿔 한 쌍, 맑은 청록빛 눈, 먹빛 남색(`#0f172a`) 현대식 동방 수호자 의상 + 미세 금빛 구름 자수, 다크 스튜디오(`#090b10`) 배경.
+  - **SD 치비 (`aria-sd.png`)**: 2D 원화와 동일한 머리색·용뿔·눈·의상을 유지한 2.5등신 전신 SD 캐릭터 + 곁을 맴도는 작은 청옥빛 여의주/영혼 불꽃.
+
+---
+
+*Architecture Version: Dolls Spec v1.1 (Implemented on Brain v2.0.6+)*

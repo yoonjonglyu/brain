@@ -13,6 +13,7 @@
 > - **Character & Profile Studio (v2.0.4)**: AI 한 줄 캐릭터 생성(`/profile forge`, `POST /v1/profiles/generate`), SillyTavern/RisuAI Character Card v2 가져오기/내보내기, 웹 콕핏 풀 페르소나 에디터 및 즉시 첫 인사 시작 지원.
 > - **Remote Desktop Hardening, Windowless Gateway & Security Audit (v2.0.5)**: `DesktopSessionProbe` Session 0 감지, `AppCatalog`(`findAppsAsync`/`openAppAsync`), `/desktop snap` + Telegram `sendPhoto`, 창 없는 `wscript.exe` Interactive Logon Task(`Priority=4`), `SSRF Guard`, `src/infra/defaults.ts` SSOT 및 P0/P1 전수 감사 반영.
 > - **Safe Closed-Loop RSI-1~4, Stateless Crons & Mission Control Web Cockpit (v2.0.6)**: Tier 0–3 불변/가변 경계(`SelfBoundaryGuard`), 12번째 아토믹 도구 `self`, Worktree 격리 수술 + Watchdog 롤백 + Tier 2 `~/.brain/` 오버레이 정합성(`/rsi`), 절전 복귀·Stateless·실시간 날짜 주입 크론 엔진, 중앙 스토어·SSE 텔레메트리·Mission Control·RSI Console·Live Inspector·`Ctrl+K` 팔레트 탑재 웹 콕핏.
+> - **Dolls Autonomous Identity (Aria · 청룡 소녀) & Long-Loop / Telegram Hardening (Post-v2.0.6)**: 단일 하네스 장착형 정체성(`docs/DOLLS_ARCHITECTURE.md`, `/doll`, 웹 `#/dolls` 뷰, `aria-logo.svg`), 장기 루프 컨텍스트 보존(모델별 `keepRecent` 감쇠 · Slot E 요약 투영 · 503 빠른 폴백), 텔레그램 세션 직렬 큐·Safe HTML 포매팅·세션 통계 정합성 보강(**62개 헤르메틱 테스트 스위트**).
 
 ---
 

@@ -4,7 +4,12 @@
 import { globalEventBus } from '../../kernel/event-bus.js';
 import type { TurnCompletedPayload } from '../../kernel/events.js';
 import { registerIdentityProvider } from '../../prompts/index.js';
-import { DollStore, createDefaultDollGenome, type CreateDefaultDollOptions } from './doll-store.js';
+import {
+  DEFAULT_ARIA_SEED_BELIEFS,
+  DollStore,
+  createDefaultDollGenome,
+  type CreateDefaultDollOptions,
+} from './doll-store.js';
 import { DollIdentityCompiler } from './identity-compiler.js';
 import { DollStateMachine } from './state-machine.js';
 import { DriveRegistry } from './drives/drive-registry.js';
@@ -72,7 +77,21 @@ export class DollManager {
       return this.store.setEnabled(existing.id, true) || existing;
     }
     const genome = createDefaultDollGenome(opts);
-    return this.store.saveDoll(genome);
+    const saved = this.store.saveDoll(genome);
+    if (this.store.listBeliefs(saved.id).length === 0) {
+      for (const seed of DEFAULT_ARIA_SEED_BELIEFS) {
+        this.store.upsertBelief({
+          dollId: saved.id,
+          category: seed.category,
+          statement: seed.statement,
+          confidence: seed.confidence,
+          evidenceCount: 3,
+          origin: 'seed',
+          status: 'active',
+        });
+      }
+    }
+    return saved;
   }
 
   public getMountedDoll(): DollIdentityGenome | null {

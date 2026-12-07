@@ -2971,6 +2971,20 @@ body.dark-theme {
 
 .doll-init-card {
   max-width: 760px;
+  border-color: rgba(45, 212, 191, 0.28);
+}
+.doll-head-emblem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.doll-logo-img {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  box-shadow: 0 0 14px rgba(45, 212, 191, 0.16);
+  flex-shrink: 0;
 }
 .doll-init-grid {
   display: grid;
@@ -2986,8 +3000,8 @@ body.dark-theme {
   padding: 14px 16px;
   margin-bottom: 14px;
   border-radius: var(--radius-md);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(13, 36, 48, 0.72));
+  border: 1px solid rgba(45, 212, 191, 0.28);
 }
 .doll-banner-title {
   display: flex;

@@ -217,7 +217,7 @@
       try {
         const payload = JSON.parse(evt.data);
         if (payload && (payload.summary || payload.event)) {
-          toast(`🦋 ${payload.summary || payload.event}`, 'info');
+          toast(`🐉 ${payload.summary || payload.event}`, 'info');
         }
         if (state.activeView === 'dolls' || state.doll !== null) {
           refreshDoll();

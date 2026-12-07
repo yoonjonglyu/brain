@@ -106,8 +106,8 @@
       const tgOn = Boolean(ov.gateway?.telegramConnected);
       const installMode = ov.runtime?.installMode || 'git';
       const dollChipText = ov.doll?.mounted
-        ? `🦋 ${ov.doll.name} (${ov.doll.mood}/${ov.doll.activity})`
-        : `🦋 ${tr('ovDollUnmounted')}`;
+        ? `🐉 ${ov.doll.name} (${ov.doll.mood}/${ov.doll.activity})`
+        : `🐉 ${tr('ovDollUnmounted')}`;
       pulseStrip.innerHTML = `
         <div class="pulse-chip ${gwOn ? 'chip-ok' : 'chip-warn'}">
           <span class="pulse-led ${gwOn ? 'led-ok' : 'led-warn'}"></span>

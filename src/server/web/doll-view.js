@@ -50,7 +50,10 @@
     return `
       <div class="bento-card doll-init-card">
         <div class="bento-card-head">
-          <h3>🦋 ${esc(t('dollInitTitle'))}</h3>
+          <div class="doll-head-emblem">
+            <img src="./aria-logo.svg" class="doll-logo-img" alt="Aria Azure Dragon Emblem">
+            <h3>${esc(t('dollInitTitle'))}</h3>
+          </div>
           <span class="bento-pill">${esc(t('dollUnmounted'))}</span>
         </div>
         <p class="cockpit-view-sub" style="margin-bottom: 14px;">${esc(t('dollInitDesc'))}</p>
@@ -61,15 +64,15 @@
           </div>
           <div class="field-block">
             <label for="doll-init-archetype" class="field-label">${esc(t('dollInitArchetype'))}</label>
-            <input type="text" id="doll-init-archetype" class="select-input" value="curious autonomous co-explorer" maxlength="120">
+            <input type="text" id="doll-init-archetype" class="select-input" value="Azure Dragon guardian spirit &amp; calm autonomous co-explorer" maxlength="120">
           </div>
           <div class="field-block">
             <label for="doll-init-voice" class="field-label">${esc(t('dollInitVoice'))}</label>
-            <input type="text" id="doll-init-voice" class="select-input" value="warm, concise, observant, grounded without empty flattery" maxlength="160">
+            <input type="text" id="doll-init-voice" class="select-input" value="calm, articulate polite tone; crisp during engineering, gently warm and observant in conversation" maxlength="160">
           </div>
           <div class="field-block">
             <label for="doll-init-relation" class="field-label">${esc(t('dollInitRelation'))}</label>
-            <input type="text" id="doll-init-relation" class="select-input" value="trusted partner &amp; companion" maxlength="100">
+            <input type="text" id="doll-init-relation" class="select-input" value="sworn companion &amp; guardian partner" maxlength="100">
           </div>
         </div>
         <div style="margin-top: 14px; display: flex; justify-content: flex-end;">
@@ -348,7 +351,7 @@
       <div class="doll-banner">
         <div class="doll-banner-main">
           <div class="doll-banner-title">
-            <span class="doll-avatar">🦋</span>
+            <img src="./aria-logo.svg" class="doll-logo-img" alt="Aria Azure Dragon Emblem">
             <div>
               <div class="doll-name-row">
                 <strong>${esc(genome.anchor?.name || genome.id)}</strong>
