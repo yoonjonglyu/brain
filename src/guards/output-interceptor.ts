@@ -166,7 +166,9 @@ export class OutputInterceptor {
           (skill === 'editor' && (skillName === 'executeSnippetAsync' || skillName === 'runScratchScriptAsync')) ||
           (skill === 'task' && typeof args.script === 'string');
         if (!isExecTool) continue;
-        const cmdVal = args.command || args.cmd || args.script || args.code;
+        const cmdVal = typeof args === 'string'
+          ? args
+          : (args.command || args.cmd || args.script || args.code || args.input);
         if (typeof cmdVal === 'string' && cmdVal.trim()) {
           shellTargets.push(cmdVal);
         }

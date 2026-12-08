@@ -378,7 +378,21 @@ export function parseToolCall(content: string, tagAttributes: Record<string, any
   let args: any = {};
   if (argsMatch) {
     const rawArgs = unwrapCDATA(argsMatch[1]);
-    args = parseLooseJsonArgs(rawArgs);
+    const trimmedArgs = rawArgs.trim();
+    if (trimmedArgs.startsWith('<')) {
+      const subTags = Array.from(trimmedArgs.matchAll(/<([a-zA-Z0-9_]+)>([\s\S]*?)<\/\1>/g));
+      if (subTags.length > 0) {
+        const extracted: Record<string, any> = {};
+        for (const st of subTags) {
+          extracted[st[1]] = unwrapCDATA(st[2]);
+        }
+        args = extracted;
+      } else {
+        args = parseLooseJsonArgs(rawArgs);
+      }
+    } else {
+      args = parseLooseJsonArgs(rawArgs);
+    }
   } else {
     // Auto-extract if passed as sub-tags (e.g., <dirPath>E:\</dirPath><pattern>*brain*</pattern>)
     const subTags = Array.from(trimmed.matchAll(/<([a-zA-Z0-9_]+)>([\s\S]*?)<\/\1>/g));

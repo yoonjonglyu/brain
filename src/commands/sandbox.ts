@@ -11,7 +11,7 @@ export const sandboxHandler: SlashCommandHandler = {
   description: 'Manage sandbox isolation and Cloud MicroVM (/sandbox status|driver|cloud|test)',
   usage: '[status|driver <name>|cloud <url> [key]|test [command]]',
   category: 'system',
-  async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
+  async execute(args: string[], ctx?: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
 
     // 1. Status overview
@@ -106,7 +106,10 @@ export const sandboxHandler: SlashCommandHandler = {
 
     // 4. Test execution in active sandbox
     if (sub === 'test') {
-      const cmdToRun = args.slice(1).join(' ') || 'node -e "console.log(\'Sandbox probe OK\')"';
+      const rawAfterTest = typeof ctx?.rawInput === 'string'
+        ? ctx.rawInput.replace(/^\/sandbox\s+test(?:\s+|$)/i, '').trim()
+        : '';
+      const cmdToRun = rawAfterTest || args.slice(1).join(' ').trim() || 'node -e "console.log(\'Sandbox probe OK\')"';
       try {
         const result = await sandboxManager.execute(cmdToRun, { timeoutMs: 10000 });
         const status = result.success ? '✅ SUCCESS' : '❌ FAILED';

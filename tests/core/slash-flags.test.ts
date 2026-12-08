@@ -22,6 +22,8 @@ const { default: orchestrator } = await import('../../src/core/skills/orchestrat
 const { default: pathGuard } = await import('../../src/guards/path-guard.js');
 const { default: dollManager } = await import('../../src/modules/dolls/index.js');
 const { default: profileMemory } = await import('../../src/core/memory/profile-memory.js');
+const { parseToolCall } = await import('../../src/protocol/parser.js');
+const { default: outputInterceptor } = await import('../../src/guards/output-interceptor.js');
 const { closeAllSqliteDatabases } = await import('../../src/infra/sqlite.js');
 
 let session: any;
@@ -115,4 +117,34 @@ test('/ingest honors --scope and --domain flags via ctx.flags', async () => {
   } finally {
     pathGuard.setWorkspaceRoot(prevWs);
   }
+});
+
+test('/sandbox test preserves command flags (-e) from rawInput', async () => {
+  const sbRes = await executeSlashCommand(
+    runner,
+    session,
+    '/sandbox test node -e "console.log(\'SANDBOX_FLAG_OK\')"'
+  );
+  const out = String(sbRes?.output || '');
+  assert.ok(out.includes('SUCCESS'), `Expected SUCCESS, got:\n${out}`);
+  assert.ok(out.includes('Exit Code:   0'), `Expected Exit Code 0, got:\n${out}`);
+  assert.ok(out.includes('SANDBOX_FLAG_OK'), `Expected SANDBOX_FLAG_OK, got:\n${out}`);
+});
+
+test('parseToolCall and outputInterceptor block forbidden commands in both XML-nested and JSON <args>', () => {
+  const xmlNested = '<skill>shell</skill><skillName>executeCommandAsync</skillName><args><command>rm -rf /</command></args>';
+  const parsedXml = parseToolCall(xmlNested);
+  assert.strictEqual(parsedXml.args.command, 'rm -rf /');
+
+  const jsonArgs = '<skill>shell</skill><skillName>executeCommandAsync</skillName><args>{"command":"rm -rf /"}</args>';
+  const parsedJson = parseToolCall(jsonArgs);
+  assert.strictEqual(parsedJson.args.command, 'rm -rf /');
+
+  const xmlIntercept = outputInterceptor.intercept(`<agent_response><thought>t</thought><tool_call>${xmlNested}</tool_call></agent_response>`, 'developer');
+  assert.strictEqual(xmlIntercept.isValid, false);
+  assert.ok(xmlIntercept.reason?.includes('Forbidden command'), `Unexpected reason: ${xmlIntercept.reason}`);
+
+  const jsonIntercept = outputInterceptor.intercept(`<agent_response><thought>t</thought><tool_call>${jsonArgs}</tool_call></agent_response>`, 'developer');
+  assert.strictEqual(jsonIntercept.isValid, false);
+  assert.ok(jsonIntercept.reason?.includes('Forbidden command'), `Unexpected reason: ${jsonIntercept.reason}`);
 });
