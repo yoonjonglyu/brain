@@ -4,7 +4,7 @@
 
 # Brain Dolls Architecture — Single-Harness Autonomous Identity Subsystem
 
-> **Status**: Implemented (Doll-1 ~ Doll-4 Complete, Production-Hardened on v2.0.6+)  
+> **Status**: Implemented (Doll-1 ~ Doll-4 Complete, Production-Hardened in v2.0.7)  
 > **Scope**: Singular Harness Identity, Structured Identity Genome, Pluggable Drives, Autonomous Heartbeat Loop, Bounded Evolution, and Switchable Channel Embodiment  
 > **Related Docs**: [`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md) · [`STATE.md`](./STATE.md) · [`SECRETARY.md`](./SECRETARY.md) · [`GUARDS.md`](./GUARDS.md) · [`INTERFACES.md`](./INTERFACES.md) · [`PROMPTS.md`](./PROMPTS.md)
 
@@ -384,4 +384,4 @@ sequenceDiagram
 
 ---
 
-*Architecture Version: Dolls Spec v1.1 (Implemented on Brain v2.0.6+)*
+*Architecture Version: Dolls Spec v1.1 (Implemented on Brain v2.0.7)*

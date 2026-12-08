@@ -2,9 +2,9 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="96" />
 </div>
 
-# Brain System Architecture Specification (v2.0.6+)
+# Brain System Architecture Specification (v2.0.7)
 
-> **Document Version**: 2.0.6+  
+> **Document Version**: 2.0.7  
 > **Protocol Specification**: Brain Agent XML Protocol v2.3.0  
 > **Target Layers**: All Subsystems (`src/core/`, `src/guards/`, `src/infra/`, `src/kernel/`, `src/models/`, `src/modules/`, `src/server/`)  
 > **Cross-Reference**: [`README.md`](../README.md), [`docs/README.md`](./README.md), [`docs/DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md), [`docs/AGENT_BACKEND.md`](./AGENT_BACKEND.md)

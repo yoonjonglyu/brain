@@ -2,7 +2,7 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="96" />
 </div>
 
-# Brain System Architecture Documentation (v2.0.6+)
+# Brain System Architecture Documentation (v2.0.7)
 
 > **Language**: [ English | [한국어](./README.ko.md) ]
 
@@ -89,5 +89,5 @@ Historical implementation roadmaps kept for design traceability:
     - Default cron `catchUpPolicy: 'run_once'` + wake-from-sleep clock-jump recovery, TCB 4-Tier Mutability Boundary (`config/rsi-boundary.json` + `SelfBoundaryGuard`), 12th built-in tool `self` (`inspectSelfAsync`, `checkBoundaryAsync`, `proposePatchAsync`, `promoteProposalAsync`, `migrateStateAsync`), `WorktreeManager` isolated patch operating room + `/rsi`, HITL `GatewayWatchdog` automatic rollback, `RsiStateMigrator`, Tier 2 `~/.brain/` overlay isolation (`RsiOverlayManager`), `RsiUpdateReconciler` upstream rebase/graduation (`superseded`/`needs_readapt`), and **59 hermetic test suites**.
 19. **Phase 19: Stateless Datetime Crons & Mission Control Web Cockpit Upgrade (v2.0.6, Completed ✅)**
     - Injected local `now`/`tz`/`default_deliver` attributes into `<runtime_environment>` and defaulted recurring cron executions to stateless mode (`metadata.retainHistory: true` opt-in); upgraded Web Cockpit with zero-build central `BrainStore`, live `/v1/events/stream` SSE telemetry, Mission Control Bento overview, `RSI Console` (`GET/POST /v1/rsi/*`), collapsible right-side `Live Agent Inspector` (`Ctrl+I`), Multi-Session Switcher, and `Ctrl+K` Command Palette.
-20. **Phase 20: Single-Harness Dolls (`Aria`), Live E2E Hardening & Focus-Preserving Compaction (Post-v2.0.6, Completed ✅)**
+20. **Phase 20: Single-Harness Dolls (`Aria`), Live E2E Hardening & Focus-Preserving Compaction (v2.0.7, Completed ✅)**
     - Added optional single-harness autonomous identity `Dolls` (`docs/DOLLS_ARCHITECTURE.md`, `dolls.db`, `/doll`, Web Cockpit `#/dolls`, approved Azure Dragon emblem `assets/dolls/aria-logo.png`), fail-closed `dollAllowedTools` Heartbeat sandbox + lightweight `chat` execution (`~86%` token reduction), Telegram polling watchdog + Safe HTML + menu sync, permanent-error model quarantine & dynamic fallback, slash-command `ctx.flags` forwarding + nested XML `<args>` security fix, parallel-read context retention, focus/anchor-preserving `/compact`, and **64 hermetic test suites**.

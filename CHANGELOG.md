@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased] (Post-2.0.6: Dolls Autonomous Identity, Long-Loop Context Retention & Telegram/Session Hardening)
+## [2.0.7] - 2026-12-09 (Single-Harness Dolls 'Aria', Resilience Routing, Security & Focus Compaction Hardening)
 
 ### Added
 - **Single-Harness Dolls Autonomous Identity Subsystem (`docs/DOLLS_ARCHITECTURE.md`, `src/modules/dolls/`, `src/commands/doll.ts`, `src/server/routes/doll-routes.ts`, `src/server/web/doll-view.js`)**:

@@ -7,7 +7,7 @@
 > **Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며, 장기 기억·멀티 페르소나·24/7 자율 비서·안전한 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 하네스**입니다.  
 > 엄격한 XML 네이티브 통신 규약(Brain XML Protocol v2.3.0), 병렬 도구 호출, 실시간 사고 스트리밍(`<thinking>`), 무압축 불변 가드레일, 모델 기반 유동 컴팩션, 스마트 HITL(`Manual` / `Auto` / `Turbo` + Hardline Blocklist), 선택적 장착 자아 **`Dolls` (`Aria · 청룡`)** 및 멀티 모델 라우팅을 제공합니다.
 
-> **[2026-12 Production Release v2.0.6 / Protocol v2.3.0]**: 
+> **[2026-12 Production Release v2.0.7 / Protocol v2.3.0]**: 
 > - **Parallel Tool Calling**: 단일 턴 내 다중 `<tool_call>` 배치 실행 지원 (`Promise.all` 동시성 확보 및 턴 고갈 방지).
 > - **Transparent Thinking**: 중간 진행 상황과 계획을 `<thinking>` 태그로 분리하여 CLI/UI 및 메신저에 실시간 브로드캐스팅.
 > - **Single-Shot Directory Overview**: `file.inspectDirectoryOverview`를 통한 프로젝트 트리 및 핵심 파일 프리뷰 원샷 분석.
@@ -17,7 +17,7 @@
 > - **Character & Profile Studio (v2.0.4)**: AI 한 줄 캐릭터 생성(`/profile forge`, `POST /v1/profiles/generate`), SillyTavern/RisuAI Character Card v2 가져오기/내보내기, 웹 콕핏 풀 페르소나 에디터 및 즉시 첫 인사 시작 지원.
 > - **Remote Desktop Hardening, Windowless Gateway & Security Audit (v2.0.5)**: `DesktopSessionProbe` Session 0 감지, `AppCatalog`(`findAppsAsync`/`openAppAsync`), `/desktop snap` + Telegram `sendPhoto`, 창 없는 `wscript.exe` Interactive Logon Task(`Priority=4`), `SSRF Guard`, `src/infra/defaults.ts` SSOT 및 P0/P1 전수 감사 반영.
 > - **Safe Closed-Loop RSI-1~4, Stateless Crons & Mission Control Web Cockpit (v2.0.6)**: Tier 0–3 불변/가변 경계(`SelfBoundaryGuard`), 12번째 아토믹 도구 `self`, Worktree 격리 수술 + Watchdog 롤백 + Tier 2 `~/.brain/` 오버레이 정합성(`/rsi`), 절전 복귀·Stateless·실시간 날짜 주입 크론 엔진, 중앙 스토어·SSE 텔레메트리·Mission Control·RSI Console·Live Inspector·`Ctrl+K` 팔레트 탑재 웹 콕핏.
-> - **Dolls Autonomous Identity (`Aria · 청룡 소녀`) & E2E Production Hardening (Post-v2.0.6)**: 단일 하네스 장착형 정체성(`docs/DOLLS_ARCHITECTURE.md`, `/doll`, 웹 `#/dolls` 뷰, `assets/dolls/aria-logo.png` + `aria-logo.svg` 폴백), `isDollToolAllowed()` fail-closed Heartbeat 샌드박스 + 경량 `chat` 실행(`~86%` 토큰 절감), 30분 영구 오류 격리·동적 동일 벤더/Ollama 폴백, 슬래시 플래그 포워딩 + `/sandbox test` 원문 보존, 중첩 XML `<args>` 가드레일 보강, 포커스·앵커 보존 `/compact`, 텔레그램 직렬 큐·Safe HTML·메뉴 동기화(**64개 헤르메틱 테스트 스위트**).
+> - **Dolls Autonomous Identity (`Aria · 청룡 소녀`) & E2E Production Hardening (v2.0.7)**: 단일 하네스 장착형 정체성(`docs/DOLLS_ARCHITECTURE.md`, `/doll`, 웹 `#/dolls` 뷰, `assets/dolls/aria-logo.png` + `aria-logo.svg` 폴백), `isDollToolAllowed()` fail-closed Heartbeat 샌드박스 + 경량 `chat` 실행(`~86%` 토큰 절감), 30분 영구 오류 격리·동적 동일 벤더/Ollama 폴백, 슬래시 플래그 포워딩 + `/sandbox test` 원문 보존, 중첩 XML `<args>` 가드레일 보강, 포커스·앵커 보존 `/compact`, 텔레그램 직렬 큐·Safe HTML·메뉴 동기화(**64개 헤르메틱 테스트 스위트**).
 
 ---
 
@@ -62,7 +62,7 @@
 | 항목 | 세부 내용 |
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
-| **버전** | 2.0.6+ (Harness × Mounted Doll `Aria`, Protocol v2.3.0, Closed-Loop RSI-1~4, Stateless Crons & Mission Control Cockpit) |
+| **버전** | 2.0.7 (Harness × Mounted Doll `Aria`, Protocol v2.3.0, Closed-Loop RSI-1~4, Stateless Crons & Mission Control Cockpit) |
 | **런타임 / 언어** | Node.js >= 22.12.0, TypeScript, Fast-XML-Parser, Zod, better-sqlite3 |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
@@ -883,5 +883,5 @@ journalctl -u brain-gateway -f
 ---
 
 *문서 최종 갱신: 2026-12-09*  
-*규격 버전: Brain Agent v2.0.6+ / Protocol v2.3.0 (Harness × Mounted Doll `Aria`, Closed-Loop RSI-1~4, Stateless Crons & Mission Control Cockpit)*
+*규격 버전: Brain Agent v2.0.7 / Protocol v2.3.0 (Harness × Mounted Doll `Aria`, Closed-Loop RSI-1~4, Stateless Crons & Mission Control Cockpit)*
 

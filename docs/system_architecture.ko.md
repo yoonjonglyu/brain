@@ -2,9 +2,9 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="96" />
 </div>
 
-# Brain 시스템 아키텍처 명세서 (v2.0.6+)
+# Brain 시스템 아키텍처 명세서 (v2.0.7)
 
-> **문서 버전**: 2.0.6+  
+> **문서 버전**: 2.0.7  
 > **프로토콜 규격**: Brain Agent XML Protocol v2.3.0  
 > **대상 레이어**: 전체 서브시스템 (`src/core/`, `src/guards/`, `src/infra/`, `src/kernel/`, `src/models/`, `src/modules/`, `src/server/`)  
 > **상위 연계**: [`README.ko.md`](../README.ko.md), [`docs/README.ko.md`](./README.ko.md), [`docs/DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md), [`docs/AGENT_BACKEND.md`](./AGENT_BACKEND.md)
