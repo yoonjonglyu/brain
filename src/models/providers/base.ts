@@ -127,6 +127,24 @@ export function isOverloadedProviderError(err: any): boolean {
   return /\b503\b|UNAVAILABLE|high demand|overloaded/i.test(msg);
 }
 
+/**
+ * Classifies non-retryable structural/endpoint/model-availability errors (401/403/404/410, missing model, revoked key)
+ * so fallback routing can fail fast and quarantine broken entries without hardcoding model IDs.
+ */
+export function isPermanentModelError(err: any): boolean {
+  if (isTimeoutOrAbortError(err)) {
+    return false;
+  }
+  const msg = String(err?.message || err || '');
+  const status = Number(err?.status || err?.statusCode || 0);
+  if (status === 401 || status === 403 || status === 404 || status === 410) {
+    return true;
+  }
+  return /\b(401|403|404|410)\b|model\s+['"`]?[^'"`\s]+['"`]?\s+not\s+found|does not exist|\bdeprecated\b|\bdecommissioned\b|API_KEY_INVALID|PERMISSION_DENIED/i.test(
+    msg
+  );
+}
+
 export function recordProviderMetrics(tokens: ProviderTokens, durationMs: number): void {
   logger.recordMetrics('tokens', tokens);
   logger.recordMetrics('turn_duration', durationMs);

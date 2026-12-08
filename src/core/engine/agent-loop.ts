@@ -420,6 +420,11 @@ export class AgentLoop {
           ...(fallbackAtts.length > 0 ? { attachments: fallbackAtts } : {}),
         };
       }
+    } catch (err: any) {
+      if (err && typeof err === 'object') {
+        err.partialStats = { ...stats };
+      }
+      throw err;
     } finally {
       if (session?.context) {
         delete session.context._pendingVisionImages;

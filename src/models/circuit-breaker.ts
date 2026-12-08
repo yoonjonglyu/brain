@@ -91,6 +91,24 @@ export class CircuitBreaker {
     logger.recordMetrics('circuit_breaker', 'OVERLOADED');
   }
 
+  /**
+   * Immediately quarantines a model experiencing permanent structural failures (401/403/404/410)
+   * on the very first failure so broken fallback candidates do not poison subsequent turns.
+   */
+  recordPermanentFailure(
+    modelId: string,
+    reason: string = 'permanent_error',
+    cooldownMs: number = 30 * 60 * 1000
+  ): void {
+    const safeMs = Math.min(Math.max(cooldownMs, 60000), 24 * 60 * 60 * 1000);
+    this._failureCounts.set(modelId, this._maxFailures);
+    this._circuitCooldowns.set(modelId, Date.now() + safeMs);
+    logger.warn(
+      `[CircuitBreaker] QUARANTINED: Model [${modelId}] hit permanent error (${reason}). Skipping for ${Math.ceil(safeMs / 60000)}m.`
+    );
+    logger.recordMetrics('circuit_breaker', 'QUARANTINED');
+  }
+
   reset(): void {
     this._failureCounts.clear();
     this._circuitCooldowns.clear();

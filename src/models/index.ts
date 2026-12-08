@@ -27,7 +27,13 @@ import {
 import { DEFAULT_OLLAMA_BASE_URL } from '../infra/defaults.js';
 import { createModelProvider, modelProviderRegistry } from './provider-registry.js';
 import { resolveModelCapabilities, type ModelCapabilities } from './capabilities.js';
-import { parseRateLimitRetryMs } from './providers/base.js';
+import {
+  isOverloadedProviderError,
+  isPermanentModelError,
+  isTemporaryProviderError,
+  isTimeoutOrAbortError,
+  parseRateLimitRetryMs,
+} from './providers/base.js';
 import costLedger, { resolveModelPricingRates, setModelMetadataProvider } from '../core/budget/cost-ledger.js';
 
 export * from './defaults.js';
@@ -61,6 +67,7 @@ export class ModelManager {
   public circuitBreaker: CircuitBreaker;
   public tpmPacer: TpmPacer;
   public fallbackRouter: FallbackRouter;
+  private _verifiedLocalModels: Set<string> | null = null;
 
   get failureCounts(): Map<string, number> {
     return this.circuitBreaker.failureCounts;
@@ -152,6 +159,9 @@ export class ModelManager {
       });
 
       this.activeModelId = this.defaultModelId;
+      if (!isTestEnvironment()) {
+        this._refreshLocalOllamaCache();
+      }
     } catch (err: any) {
       logger.error(`[ModelManager] Registry load error: ${err.message}`);
     }
@@ -576,28 +586,87 @@ export class ModelManager {
     return Boolean(keyVal && typeof keyVal === 'string' && keyVal.trim() && keyVal.trim() !== 'EMPTY');
   }
 
-  private _buildCrossVendorFallbackHops(requestedId: string): string[] {
+  private _refreshLocalOllamaCache(): void {
+    const ollamaEp = this.endpoints?.ollama;
+    const baseUrl = String(ollamaEp?.baseURL || DEFAULT_OLLAMA_BASE_URL);
+    this.discoverLocalOllamaModels(baseUrl)
+      .then((names) => {
+        const normalized = new Set<string>();
+        for (const raw of names) {
+          const clean = String(raw || '').trim().toLowerCase();
+          if (!clean) continue;
+          normalized.add(clean);
+          if (clean.endsWith(':latest')) {
+            normalized.add(clean.slice(0, -':latest'.length));
+          }
+        }
+        this._verifiedLocalModels = normalized;
+      })
+      .catch(() => {});
+  }
+
+  public setVerifiedLocalModels(names: string[] | null): void {
+    if (names === null) {
+      this._verifiedLocalModels = null;
+      return;
+    }
+    const normalized = new Set<string>();
+    for (const raw of names) {
+      const clean = String(raw || '').trim().toLowerCase();
+      if (!clean) continue;
+      normalized.add(clean);
+      if (clean.endsWith(':latest')) {
+        normalized.add(clean.slice(0, -':latest'.length));
+      }
+    }
+    this._verifiedLocalModels = normalized;
+  }
+
+  private _isLocalModelInstalled(modelName?: string): boolean {
+    if (this._verifiedLocalModels === null) return true;
+    if (this._verifiedLocalModels.size === 0) return false;
+    const target = String(modelName || '').trim().toLowerCase();
+    if (!target) return false;
+    return this._verifiedLocalModels.has(target) || this._verifiedLocalModels.has(`${target}:latest`);
+  }
+
+  private _buildDynamicFallbackHops(requestedId: string): string[] {
     const reqEndpoint = String(this.modelSettings[requestedId]?.endpoint || '').toLowerCase();
+    const sameEndpointHops: Array<{ id: string; combinedCost: number }> = [];
     const remoteHops: Array<{ id: string; combinedCost: number }> = [];
     const localHops: string[] = [];
 
     for (const [id, settings] of Object.entries(this.modelSettings)) {
       if (!this.models.has(id) || id === requestedId) continue;
+      if (this.circuitBreaker.isOpen(id)) continue;
       const epName = String(settings?.endpoint || '').toLowerCase();
-      if (!epName || epName === reqEndpoint) continue;
+      if (!epName) continue;
       if (!this._isModelEndpointConfigured(id, true)) continue;
 
       if (epName === 'ollama' || settings?.isLocal) {
-        localHops.push(id);
+        if (this._isLocalModelInstalled(settings?.modelName)) {
+          localHops.push(id);
+        }
         continue;
       }
+
       const rates = resolveModelPricingRates(id, settings?.pricing || null);
-      remoteHops.push({ id, combinedCost: rates.input + rates.output });
+      const entry = { id, combinedCost: rates.input + rates.output };
+      if (epName === reqEndpoint) {
+        sameEndpointHops.push(entry);
+      } else {
+        remoteHops.push(entry);
+      }
     }
 
-    // Order remote cross-vendor hops from cheapest to most expensive to prevent sudden 100x+ cost jumps
+    // Order hops from cheapest to most expensive within same-endpoint and cross-vendor tiers
+    sameEndpointHops.sort((a, b) => a.combinedCost - b.combinedCost);
     remoteHops.sort((a, b) => a.combinedCost - b.combinedCost);
-    return [...remoteHops.slice(0, 6).map((h) => h.id), ...localHops.slice(0, 1)];
+    return [
+      ...sameEndpointHops.slice(0, 4).map((h) => h.id),
+      ...remoteHops.slice(0, 6).map((h) => h.id),
+      ...localHops.slice(0, 2),
+    ];
   }
 
   getFallbackChainPreview(modelId?: string): string[] {
@@ -610,7 +679,7 @@ export class ModelManager {
       estimatedTokens: 0,
       normalizeModelId: (id) => this.normalizeModelId(id),
       safetyHops: this.safetyFallbackChain,
-      extraFallbackHops: this._buildCrossVendorFallbackHops(requestedId),
+      extraFallbackHops: this._buildDynamicFallbackHops(requestedId),
       getTpmLimit: (id) => this.getModelCapabilities(id).tpmLimit || 0,
       getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
     });
@@ -629,7 +698,7 @@ export class ModelManager {
       estimatedTokens: 0,
       normalizeModelId: (id) => this.normalizeModelId(id),
       safetyHops: this.safetyFallbackChain,
-      extraFallbackHops: this._buildCrossVendorFallbackHops(normId),
+      extraFallbackHops: this._buildDynamicFallbackHops(normId),
       getTpmLimit: (id) => this.getModelCapabilities(id).tpmLimit || 0,
       requiresVision: Boolean(opts.requiresVision),
       supportsVision: (id) => this.getModelCapabilities(id).supportsVision,
@@ -660,7 +729,7 @@ export class ModelManager {
       estimatedTokens,
       normalizeModelId: (id) => this.normalizeModelId(id),
       safetyHops: this.safetyFallbackChain,
-      extraFallbackHops: this._buildCrossVendorFallbackHops(requestedId),
+      extraFallbackHops: this._buildDynamicFallbackHops(requestedId),
       getTpmLimit: (id) => this.getModelCapabilities(id).tpmLimit || 0,
       requiresVision: Array.isArray(options?.images) && options.images.length > 0,
       supportsVision: (id) => this.getModelCapabilities(id).supportsVision,
@@ -716,9 +785,12 @@ export class ModelManager {
     const candidateChain = this._prepareExecution(prompt, options);
 
     let lastError: any = null;
+    let firstTransientError: any = null;
+    const transientCandidates: string[] = [];
+
     for (let i = 0; i < candidateChain.length; i++) {
       if (options?.signal?.aborted) {
-        throw lastError || new Error('Inference aborted by caller signal');
+        throw firstTransientError || lastError || new Error('Inference aborted by caller signal');
       }
       const currentModelId = candidateChain[i];
       const startTime = Date.now();
@@ -739,11 +811,35 @@ export class ModelManager {
           throw err;
         }
         this._recordFailure(currentModelId, err);
+        if (!isPermanentModelError(err) && (isTemporaryProviderError(err) || isTimeoutOrAbortError(err))) {
+          if (!firstTransientError) firstTransientError = err;
+          transientCandidates.push(currentModelId);
+        }
         logger.warn(`[ModelManager] Model [${currentModelId}] failed (hop ${i + 1}/${candidateChain.length}): ${err.message}`);
       }
     }
 
-    throw lastError;
+    if (!isTestEnvironment() && !options?.signal?.aborted && transientCandidates.length > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      if (!options?.signal?.aborted) {
+        const retryModelId = transientCandidates[0];
+        const retryStart = Date.now();
+        try {
+          logger.info(`[ModelManager] Transient recovery retry calling [${retryModelId}] after 2500ms backoff...`);
+          const recoveryResult = await this._invokeModel(retryModelId, prompt, options);
+          this._recordSuccess(retryModelId, Date.now() - retryStart);
+          return recoveryResult;
+        } catch (retryErr: any) {
+          this._recordFailure(retryModelId, retryErr);
+          if (!firstTransientError && !isPermanentModelError(retryErr)) {
+            firstTransientError = retryErr;
+          }
+          logger.warn(`[ModelManager] Recovery retry failed on [${retryModelId}]: ${retryErr?.message || retryErr}`);
+        }
+      }
+    }
+
+    throw firstTransientError || lastError;
   }
 
   /**
@@ -854,22 +950,26 @@ export class ModelManager {
 
   _recordFailure(modelId: string, err?: any) {
     const msg = String(err?.message || err || '');
+    if (isPermanentModelError(err)) {
+      this.circuitBreaker.recordPermanentFailure(modelId, msg.slice(0, 80));
+      return;
+    }
     const isRateLimit = msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('ResourceExhausted');
     if (isRateLimit) {
       const retryMs = parseRateLimitRetryMs(err);
       this.circuitBreaker.recordRateLimit(modelId, retryMs);
       return;
     }
-    const isOverload = /\b503\b|UNAVAILABLE|high demand|overloaded/i.test(msg);
-    if (isOverload) {
+    if (isOverloadedProviderError(err)) {
       this.circuitBreaker.recordOverload(modelId, 30000);
       return;
     }
-    const isTimeoutOrAbort = /\b(AbortError|aborted|timed out|timeout)\b/i.test(msg);
-    this.circuitBreaker.recordFailure(modelId);
-    if (isTimeoutOrAbort && (this.circuitBreaker.failureCounts.get(modelId) || 0) >= 2) {
-      this.circuitBreaker.recordOverload(modelId, 30000);
+    if (isTimeoutOrAbortError(err)) {
+      this.circuitBreaker.recordFailure(modelId);
+      this.circuitBreaker.recordOverload(modelId, 20000);
+      return;
     }
+    this.circuitBreaker.recordFailure(modelId);
   }
 }
 

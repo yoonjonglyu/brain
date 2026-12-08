@@ -6,6 +6,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { resolveModelCapabilities } from '../../src/models/capabilities.js';
+import { isPermanentModelError } from '../../src/models/providers/base.js';
+import { CircuitBreaker } from '../../src/models/circuit-breaker.js';
 import GoogleProvider from '../../src/models/providers/google.js';
 import OpenAIProvider from '../../src/models/providers/openai.js';
 import NvidiaProvider from '../../src/models/providers/nvidia.js';
@@ -240,6 +242,141 @@ async function run() {
   assert(!chain.includes('tiny-a') && !chain.includes('tiny-b'), 'FallbackRouter must filter hops exceeding configured TPM ceiling');
   assert(chain.includes('std-c'), 'Unlimited candidate should remain in candidate chain');
   console.log('  ✅ 6. Unified OpenAI/Nvidia/Anthropic interfaces & FallbackRouter TPM ceiling verified');
+
+  // 7. Generic Error-Class Quarantine, Dynamic Same-Vendor/Local Fallback & Transient Error Preservation
+  assert.strictEqual(isPermanentModelError(new Error("404 model 'foo:32b' not found")), true);
+  assert.strictEqual(isPermanentModelError(new Error('410 status code (no body)')), true);
+  assert.strictEqual(isPermanentModelError(new Error('401 API_KEY_INVALID')), true);
+  assert.strictEqual(isPermanentModelError(new Error('503 Service UNAVAILABLE')), false);
+  assert.strictEqual(isPermanentModelError(new Error('Inference timed out after 75000ms')), false);
+
+  const cbPerm = new CircuitBreaker({ maxFailures: 3, cooldownMs: 60000 });
+  cbPerm.recordPermanentFailure('dead-ep-model', '410 gone');
+  assert.strictEqual(cbPerm.isOpen('dead-ep-model'), true, 'Permanent error must open circuit on 1st failure');
+
+  const origConfig = {
+    epMock: modelManager.endpoints['mockvendor'],
+    epLocal: modelManager.endpoints['mocklocal'],
+  };
+  const mockIds = ['mv-primary', 'mv-alt-cheap', 'mv-broken-410', 'local-installed', 'local-missing'];
+  try {
+    modelManager.circuitBreaker.reset();
+    modelManager.endpoints['mockvendor'] = { type: 'openai', baseURL: 'https://mock.invalid/v1', apiKeyConfig: null };
+    modelManager.endpoints['mocklocal'] = { type: 'ollama', baseURL: 'http://127.0.0.1:11434/v1', apiKeyConfig: null };
+
+    modelManager.models.set('mv-primary', {
+      generate: async () => {
+        throw new Error('503 UNAVAILABLE overloaded');
+      },
+    });
+    modelManager.modelSettings['mv-primary'] = {
+      endpoint: 'mockvendor',
+      modelName: 'mv-primary',
+      tier: 2,
+      contextWindow: 128000,
+      pricing: { inputPer1M: 0.2, outputPer1M: 0.4 },
+    };
+
+    modelManager.models.set('mv-alt-cheap', {
+      generate: async () => ({
+        text: 'ok-alt',
+        modelId: 'mv-alt-cheap',
+        metrics: { durationMs: 5, tokens: { prompt: 1, completion: 1, total: 2 } },
+      }),
+    });
+    modelManager.modelSettings['mv-alt-cheap'] = {
+      endpoint: 'mockvendor',
+      modelName: 'mv-alt-cheap',
+      tier: 2,
+      contextWindow: 128000,
+      pricing: { inputPer1M: 0.05, outputPer1M: 0.1 },
+    };
+
+    modelManager.models.set('mv-broken-410', {
+      generate: async () => {
+        throw new Error('410 status code (no body)');
+      },
+    });
+    modelManager.modelSettings['mv-broken-410'] = {
+      endpoint: 'openai',
+      modelName: 'mv-broken-410',
+      tier: 1,
+      contextWindow: 128000,
+    };
+
+    modelManager.models.set('local-installed', { generate: async () => 'ok' });
+    modelManager.modelSettings['local-installed'] = {
+      endpoint: 'ollama',
+      isLocal: true,
+      modelName: 'mock-local:latest',
+      tier: 2,
+      contextWindow: 65536,
+    };
+    modelManager.models.set('local-missing', { generate: async () => 'ok' });
+    modelManager.modelSettings['local-missing'] = {
+      endpoint: 'ollama',
+      isLocal: true,
+      modelName: 'missing-local:32b',
+      tier: 2,
+      contextWindow: 65536,
+    };
+
+    modelManager.setVerifiedLocalModels(['mock-local:latest']);
+    const preview = modelManager.getFallbackChainPreview('mv-primary');
+    assert(preview.includes('mv-alt-cheap'), 'Dynamic fallback must discover healthy same-endpoint alternative');
+    assert(preview.includes('local-installed'), 'Installed local model must remain eligible');
+    assert(!preview.includes('local-missing'), 'Uninstalled local model must be filtered out dynamically');
+
+    // First-hit quarantine on permanent error & cooldown on timeout
+    modelManager._recordFailure('mv-broken-410', new Error('410 status code (no body)'));
+    assert.strictEqual(modelManager.circuitBreaker.isOpen('mv-broken-410'), true, '410 error must immediately quarantine model');
+    modelManager._recordFailure('mv-primary', new Error('Inference timed out after 75000ms'));
+    assert.strictEqual(modelManager.circuitBreaker.isOpen('mv-primary'), true, 'Timeout must put model into overload cooldown on 1st hit');
+    modelManager.circuitBreaker.reset();
+
+    // Ensure generate preserves first transient error over trailing permanent 404 when all hops fail
+    const savedModels = new Map(modelManager.models);
+    const savedSafety = [...modelManager.safetyFallbackChain];
+    const savedDefaultId = modelManager.defaultModelId;
+    let caughtMsg = '';
+    try {
+      modelManager.models.clear();
+      modelManager.safetyFallbackChain = [];
+      modelManager.defaultModelId = 'mv-primary';
+      modelManager.models.set('mv-primary', {
+        generate: async () => {
+          throw new Error('503 UNAVAILABLE overloaded');
+        },
+      });
+      modelManager.models.set('mv-alt-cheap', {
+        generate: async () => {
+          throw new Error("404 model 'missing' not found");
+        },
+      });
+      try {
+        await modelManager.generate('hi', { modelOverride: 'mv-primary', system: '' });
+      } catch (e: any) {
+        caughtMsg = String(e?.message || e);
+      }
+    } finally {
+      modelManager.models = savedModels;
+      modelManager.safetyFallbackChain = savedSafety;
+      modelManager.defaultModelId = savedDefaultId;
+    }
+    assert(caughtMsg.includes('503'), `Expected first transient 503 error to be preserved over trailing 404, got: ${caughtMsg}`);
+  } finally {
+    for (const id of mockIds) {
+      modelManager.models.delete(id);
+      delete modelManager.modelSettings[id];
+    }
+    if (origConfig.epMock === undefined) delete modelManager.endpoints['mockvendor'];
+    else modelManager.endpoints['mockvendor'] = origConfig.epMock;
+    if (origConfig.epLocal === undefined) delete modelManager.endpoints['mocklocal'];
+    else modelManager.endpoints['mocklocal'] = origConfig.epLocal;
+    modelManager.setVerifiedLocalModels(null);
+    modelManager.circuitBreaker.reset();
+  }
+  console.log('  ✅ 7. Permanent-fault quarantine, dynamic same-vendor/local fallback & transient error preservation verified');
 
   console.log('\n🎉 [Success] Model capabilities & compact-model architecture suite passed cleanly!');
 }

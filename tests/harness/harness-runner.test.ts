@@ -319,6 +319,38 @@ async function runTests() {
     assert.strictEqual(orchestrator.getProfile('jarvis-test'), null, 'Deleted custom profile must be removed from cache');
     console.log('  ✅ Custom profile create / show / clone / delete verified.\n');
 
+    // Test 10: Unified Error Handling & Preserved Partial Stats across /plan and normal runs
+    console.log('▶ Test 10: Unified Runner Error Handling & Partial Stats Preservation');
+    const origGetLastUsage = harness.getLastUsage;
+    let errStep = 0;
+    harness.execute = async () => {
+      errStep++;
+      if (errStep === 1) {
+        return `<agent_response><thinking>Step 1 tool call.</thinking><tool_call><skill>file</skill><skillName>listDirectoryAsync</skillName><args>{}</args></tool_call></agent_response>`;
+      }
+      throw new Error('503 Upstream overloaded');
+    };
+    harness.getLastUsage = () => ({ prompt: 30, completion: 12, total: 42 });
+
+    session.metadata = { createdAt: new Date().toISOString(), lastActiveAt: new Date().toISOString(), totalApiCalls: 0, totalTokensUsed: 0 };
+    const normalErrRes = await runner.run(session, 'Trigger failure after 1 step');
+    assert.ok(normalErrRes.error instanceof Error, 'Normal error result must include error object');
+    assert.ok(normalErrRes.output.includes('Execution Error: 503 Upstream overloaded'));
+    assert.strictEqual(normalErrRes.stats?.apiCalls, 1, 'Partial apiCalls must be preserved on error');
+    assert.strictEqual(normalErrRes.stats?.tokens, 42, 'Partial tokens must be preserved on error');
+    assert.strictEqual(session.metadata.totalTokensUsed, 42, 'Session metadata must accumulate partial tokens');
+
+    // Now test /plan error handling (no unhandled throw)
+    errStep = 0;
+    harness.execute = async () => {
+      throw new Error('503 Planner unavailable');
+    };
+    const planErrRes = await runner.run(session, '/plan Build failing plan');
+    assert.ok(planErrRes.error instanceof Error, '/plan error must be caught and return structured error');
+    assert.ok(planErrRes.output.includes('Execution Error: 503 Planner unavailable'));
+    harness.getLastUsage = origGetLastUsage;
+    console.log('  ✅ Unified /plan and normal error handling + partial stats preservation verified.\n');
+
   } finally {
     try {
       const { default: approvalGrantManager } = await import('../../src/guards/approval-grants.js');

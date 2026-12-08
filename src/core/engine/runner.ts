@@ -224,6 +224,25 @@ export class BrainRunner {
     return result;
   }
 
+  private _handleExecutionError(
+    session: Session,
+    error: any,
+    fallbackStats: { apiCalls: number; tokens: number } = { apiCalls: 0, tokens: 0 }
+  ): EngineResult {
+    const partialStats = (error as any)?.partialStats || fallbackStats;
+    const errMsg = error?.message || String(error || 'Unknown execution error');
+    logger.error(`[Runner] Execution failed: ${errMsg}`, { error } as any);
+    this._accumulateSessionStats(session, partialStats);
+    try {
+      stateManager.saveSession(session);
+    } catch {}
+    return {
+      output: `❌ Execution Error: ${errMsg}`,
+      error: error instanceof Error ? error : new Error(errMsg),
+      stats: partialStats,
+    };
+  }
+
   private _withSessionWorkspace<T>(session: Session, fn: () => Promise<T>): Promise<T> {
     const sessRoot = session?.context?.workspaceRoot;
     if (sessRoot && typeof sessRoot === 'string' && fs.existsSync(sessRoot)) {
@@ -268,8 +287,12 @@ export class BrainRunner {
             }
             const planStats = { apiCalls: 0, tokens: 0 };
             const planActiveWindow = resolveHistoryLimit(session.profile);
-            const planResult = await engine._runPlanMode(session, taskPrompt, history, planStats, onProgress);
-            return this._finalizeRunResult(session, taskPrompt, planResult, planActiveWindow);
+            try {
+              const planResult = await engine._runPlanMode(session, taskPrompt, history, planStats, onProgress);
+              return this._finalizeRunResult(session, taskPrompt, planResult, planActiveWindow);
+            } catch (error: any) {
+              return this._handleExecutionError(session, error, planStats);
+            }
           }
         }
 
@@ -303,11 +326,7 @@ export class BrainRunner {
         const result = await engine.run(session, userInput, history, onProgress);
         return this._finalizeRunResult(session, userInput, result, activeWindow);
       } catch (error: any) {
-        logger.error(`[Runner] Execution failed: ${error.message}`, { error } as any);
-        return {
-          output: `❌ Execution Error: ${error.message}`,
-          stats: { apiCalls: 0, tokens: 0 },
-        };
+        return this._handleExecutionError(session, error);
       } finally {
         if (session.context) {
           delete session.context._turnMemoryRecall;

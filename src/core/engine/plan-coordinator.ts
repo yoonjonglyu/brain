@@ -63,63 +63,70 @@ export class PlanCoordinator {
     const workerModel = modelManager.getStageModel ? modelManager.getStageModel('worker') : null;
     const verifierModel = modelManager.getStageModel ? modelManager.getStageModel('verifier') : null;
 
-    // ── Stage 1: Planning & Architecture ─────────────────────────
-    if (onProgress) {
-      onProgress({
-        type: 'pipeline_stage',
-        stage: 'planner',
-        model: plannerModel,
-        message: `[Stage 1] Formulating architectural plan (Planner: ${plannerModel})...`,
-      });
-    }
+    try {
+      // ── Stage 1: Planning & Architecture ─────────────────────────
+      if (onProgress) {
+        onProgress({
+          type: 'pipeline_stage',
+          stage: 'planner',
+          model: plannerModel,
+          message: `[Stage 1] Formulating architectural plan (Planner: ${plannerModel})...`,
+        });
+      }
 
-    const planOutput = await harness.execute(
-      session.profile?.profileId || session.context?.role || 'architect',
-      'make-plan',
-      userInput,
-      {
-        history,
-        contextLayer: contextManager.getLayer(session),
-        cacheXml: cacheManager.buildXmlContext(session),
+      const planOutput = await harness.execute(
+        session.profile?.profileId || session.context?.role || 'architect',
+        'make-plan',
+        userInput,
+        {
+          history,
+          contextLayer: contextManager.getLayer(session),
+          cacheXml: cacheManager.buildXmlContext(session),
+          session,
+          modelOverride: plannerModel,
+        },
+      );
+      stats.apiCalls++;
+      const planUsage = harness.getLastUsage ? harness.getLastUsage() : { prompt: 0, completion: 0, total: 0 };
+      stats.tokens += (planUsage.total || 0);
+      stats.promptTokens = (stats.promptTokens || 0) + (planUsage.prompt || 0);
+      stats.completionTokens = (stats.completionTokens || 0) + (planUsage.completion || 0);
+
+      const plan = this.parsePlan(planOutput);
+      const stepsToExecute: PlanStepParsed[] =
+        plan.steps.length > 0
+          ? plan.steps
+          : [{ id: '1', description: userInput, goal: 'Execute user task cleanly' }];
+      artifactManager.createPlanFile(session.sessionId, userInput, stepsToExecute);
+
+      const initialHistory = [
+        ...history,
+        {
+          turn: history.length + 1,
+          input: userInput,
+          output: planOutput,
+        },
+      ];
+
+      return await this.executeStepsAndVerify({
         session,
-        modelOverride: plannerModel,
-      },
-    );
-    stats.apiCalls++;
-    const planUsage = harness.getLastUsage ? harness.getLastUsage() : { prompt: 0, completion: 0, total: 0 };
-    stats.tokens += (planUsage.total || 0);
-    stats.promptTokens = (stats.promptTokens || 0) + (planUsage.prompt || 0);
-    stats.completionTokens = (stats.completionTokens || 0) + (planUsage.completion || 0);
-
-    const plan = this.parsePlan(planOutput);
-    const stepsToExecute: PlanStepParsed[] =
-      plan.steps.length > 0
-        ? plan.steps
-        : [{ id: '1', description: userInput, goal: 'Execute user task cleanly' }];
-    artifactManager.createPlanFile(session.sessionId, userInput, stepsToExecute);
-
-    const initialHistory = [
-      ...history,
-      {
-        turn: history.length + 1,
-        input: userInput,
-        output: planOutput,
-      },
-    ];
-
-    return this.executeStepsAndVerify({
-      session,
-      userInput,
-      steps: stepsToExecute,
-      initialOutput: planOutput,
-      history: initialHistory,
-      stats,
-      onProgress,
-      runStepFn,
-      plannerModel,
-      workerModel,
-      verifierModel,
-    });
+        userInput,
+        steps: stepsToExecute,
+        initialOutput: planOutput,
+        history: initialHistory,
+        stats,
+        onProgress,
+        runStepFn,
+        plannerModel,
+        workerModel,
+        verifierModel,
+      });
+    } catch (err: any) {
+      if (err && typeof err === 'object') {
+        err.partialStats = { ...stats };
+      }
+      throw err;
+    }
   }
 
   async executeStepsAndVerify(params: {

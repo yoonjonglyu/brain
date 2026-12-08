@@ -1,8 +1,8 @@
 {
   "default": "gemma-4-26b",
   "defaults": {
-    "compactTimeoutMs": 25000,
-    "standardTimeoutMs": 30000,
+    "compactTimeoutMs": 75000,
+    "standardTimeoutMs": 90000,
     "compactMaxRetries": 1,
     "standardMaxRetries": 2,
     "compactHistoryBudgetFloor": 900,
