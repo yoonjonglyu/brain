@@ -35,6 +35,13 @@ const DESKTOP_GUI_TOOL_NAMES = new Set([
   'focusWindowAsync',
 ]);
 
+function isMutatingToolCall(tc?: { skill?: string; skillName?: string }): boolean {
+  const fn = String(tc?.skillName || '');
+  return /(?:write|replace|append|delete|create|remove|rename|move|execute|patch|apply|set|update|run|install|commit|push|click|type|hotkey|drag)/i.test(
+    fn
+  );
+}
+
 /**
  * Extracts temporary _visionImage attachments from tool results into session.context._pendingVisionImages
  * (capped at latest 2 frames) while stripping heavy base64 data before XML serialization & ledger persistence.
@@ -374,6 +381,9 @@ export class ResponseDispatcher {
     let pollingTaskId = 'unknown';
     let duplicateWarningNote = '';
     const lastSuccessSummaries: string[] = [];
+    const batchNonPollingSigs: string[] = [];
+    let batchHasMutation = false;
+    let allBatchSucceeded = executed.length > 0;
 
     for (const { tc, toolResult } of executed) {
       extractAndStripVisionImages(ctx.session, toolResult, tc);
@@ -386,6 +396,7 @@ export class ResponseDispatcher {
         (tc.skill === 'task' && tc.skillName === 'getTaskAsync');
 
       if (!toolResult.success) {
+        allBatchSucceeded = false;
         logger.warn(`[Engine] Tool execution failed: ${tc.skill}.${tc.skillName} -> ${toolResult.error || toolResult.output || 'Unknown error'}`);
         ctx.toolGuardrailTracker.lastSuccessSignature = '';
         ctx.toolGuardrailTracker.identicalSuccessStreak = 0;
@@ -409,6 +420,10 @@ export class ResponseDispatcher {
         ctx.toolGuardrailTracker.lastToolName = '';
 
         if (!isPollingCall) {
+          batchNonPollingSigs.push(currentSig);
+          if (isMutatingToolCall(tc)) {
+            batchHasMutation = true;
+          }
           if (ctx.toolGuardrailTracker.lastSuccessSignature === currentSig) {
             ctx.toolGuardrailTracker.identicalSuccessStreak = (ctx.toolGuardrailTracker.identicalSuccessStreak || 1) + 1;
             if (ctx.toolGuardrailTracker.identicalSuccessStreak === 2) {
@@ -482,8 +497,44 @@ export class ResponseDispatcher {
       };
     }
 
-    if ((ctx.toolGuardrailTracker.identicalSuccessStreak || 0) >= 3) {
-      logger.warn(`[Engine] Identical-success repeat guardrail triggered for [${ctx.toolGuardrailTracker.lastSuccessSignature}]. Returning completed summary.`);
+    if (allBatchSucceeded && batchHasMutation) {
+      ctx.toolGuardrailTracker.successSignatureCounts = {};
+      ctx.toolGuardrailTracker.batchSuccessSignature = '';
+      ctx.toolGuardrailTracker.batchSuccessStreak = 0;
+    } else if (allBatchSucceeded && batchNonPollingSigs.length > 0 && !batchHasMutation) {
+      const counts = (ctx.toolGuardrailTracker.successSignatureCounts =
+        ctx.toolGuardrailTracker.successSignatureCounts || {});
+      let maxSigCount = 0;
+      for (const sig of batchNonPollingSigs) {
+        counts[sig] = (counts[sig] || 0) + 1;
+        if (counts[sig] > maxSigCount) maxSigCount = counts[sig];
+      }
+      const batchSig = [...batchNonPollingSigs].sort().join('||');
+      if (ctx.toolGuardrailTracker.batchSuccessSignature === batchSig) {
+        ctx.toolGuardrailTracker.batchSuccessStreak = (ctx.toolGuardrailTracker.batchSuccessStreak || 1) + 1;
+      } else {
+        ctx.toolGuardrailTracker.batchSuccessSignature = batchSig;
+        ctx.toolGuardrailTracker.batchSuccessStreak = 1;
+      }
+      if (!duplicateWarningNote && ((ctx.toolGuardrailTracker.batchSuccessStreak || 0) === 2 || maxSigCount === 2)) {
+        duplicateWarningNote =
+          'DUPLICATE CALL DETECTED: You already executed the exact same read/query call(s) and received their full results. Do NOT re-read unchanged files — proceed directly to editing/writing or output <final_response>.';
+      }
+    }
+
+    const maxReadRepeatCount = Object.values(ctx.toolGuardrailTracker.successSignatureCounts || {}).reduce(
+      (acc, n) => Math.max(acc, Number(n) || 0),
+      0
+    );
+
+    if (
+      (ctx.toolGuardrailTracker.identicalSuccessStreak || 0) >= 3 ||
+      (ctx.toolGuardrailTracker.batchSuccessStreak || 0) >= 3 ||
+      maxReadRepeatCount >= 3
+    ) {
+      logger.warn(
+        `[Engine] Identical-success repeat guardrail triggered for [${ctx.toolGuardrailTracker.batchSuccessSignature || ctx.toolGuardrailTracker.lastSuccessSignature}]. Returning completed summary.`
+      );
       const summaryText = lastSuccessSummaries.join('\n') || 'Action already completed successfully.';
       const outboundAtts = Array.isArray((ctx.session.context as any)?._turnOutboundAttachments)
         ? [...(ctx.session.context as any)._turnOutboundAttachments]

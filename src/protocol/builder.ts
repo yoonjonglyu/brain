@@ -81,7 +81,7 @@ export function formatCompactToolArgs(args: any, maxLen: number = 180): string {
 /**
  * Build a <tool_result> XML string.
  */
-export function buildToolResultXml(toolResult: any): string {
+export function buildToolResultXml(toolResult: any, maxOutputChars: number = 8000): string {
   const parts = ['  <tool_result>'];
   parts.push(`    <request_id>${escapeXml(toolResult.request_id || 'req-default')}</request_id>`);
   parts.push(`    <skill>${escapeXml(toolResult.skill)}</skill>`);
@@ -95,11 +95,13 @@ export function buildToolResultXml(toolResult: any): string {
     let outStr = typeof toolResult.output === 'string'
       ? toolResult.output
       : JSON.stringify(toolResult.output, null, 2);
-    // Apply semantic cap (max 2000 chars) so oversized tool outputs don't overwhelm the inference server
-    if (outStr.length > 2000) {
-      const head = outStr.substring(0, 1200);
-      const tail = outStr.substring(outStr.length - 500);
-      outStr = `${head}\n\n... [truncated: tool output too large (${outStr.length} chars total); preserved head and tail] ...\n\n${tail}`;
+    // Apply semantic cap (default 8000 chars) so typical source files fit intact while oversized dumps stay bounded
+    if (outStr.length > maxOutputChars) {
+      const headLen = Math.floor(maxOutputChars * 0.68);
+      const tailLen = Math.floor(maxOutputChars * 0.25);
+      const head = outStr.substring(0, headLen);
+      const tail = outStr.substring(outStr.length - tailLen);
+      outStr = `${head}\n\n... [truncated: tool output too large (${outStr.length} chars total); preserved head and tail — use line-range or targeted queries if you need the middle] ...\n\n${tail}`;
     }
     parts.push(`    <output>${safeCDATA(outStr)}</output>`);
   }

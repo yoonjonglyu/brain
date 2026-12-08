@@ -189,7 +189,6 @@
         "capacityClass": "compact",
         "supportsSystemInstruction": false,
         "tpmLimit": 16000,
-        "timeoutMs": 45000,
         "maxRetries": 1
       },
       "pricing": {
@@ -208,7 +207,6 @@
         "capacityClass": "compact",
         "supportsSystemInstruction": false,
         "tpmLimit": 16000,
-        "timeoutMs": 45000,
         "maxRetries": 1
       },
       "pricing": {

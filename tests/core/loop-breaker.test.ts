@@ -238,6 +238,76 @@ async function runLoopBreakerAndDomainGuidanceTests() {
   assert.strictEqual(dispatchOut?.action, 'return', 'Consecutive same-tool failures with tweaked args must trigger loop hard stop');
   console.log('   ✅ PlanCoordinator linear history, correction output snippet & tweaked-arg tool streak stop verified.');
 
+  // 11. Expanded tool output budget, batch duplicate read guardrail & writeFileAsync validation
+  console.log('▶ 11. Testing expanded tool output budget, batch read guardrail & writeFileAsync arg validation');
+  const { buildToolResultXml } = await import('../../src/protocol/builder.js');
+  const midSize = 'A'.repeat(6500);
+  const midXml = buildToolResultXml({ skill: 'file', skillName: 'readFileAsync', success: true, output: midSize });
+  assert.ok(!midXml.includes('truncated: tool output too large'), '6500-char source file output must fit intact under 8000-char default cap');
+  const hugeSize = 'B'.repeat(9500);
+  const hugeXml = buildToolResultXml({ skill: 'file', skillName: 'readFileAsync', success: true, output: hugeSize });
+  assert.ok(hugeXml.includes('truncated: tool output too large'), '9500-char output must trigger semantic head/tail truncation');
+
+  const batchCtx: any = {
+    session: { sessionId: 'batch-dup-test', context: { layer: {} } },
+    currentInput: 'edit files',
+    currentHistory: [],
+    stats: { apiCalls: 0, tokens: 0 },
+    iteration: 0,
+    maxIterations: 20,
+    onProgress: null,
+    modelOverride: null,
+    toolGuardrailTracker: { lastSignature: '', failureStreak: 0, lastToolName: '', toolNameFailureStreak: 0 },
+  };
+  const batchReads = {
+    tool_calls: [
+      { request_id: 'r1', skill: 'file', skillName: 'readFileAsync', args: { filePath: 'a.js' } },
+      { request_id: 'r2', skill: 'file', skillName: 'readFileAsync', args: { filePath: 'b.js' } },
+    ],
+  };
+  const okExec = async (tc: any) => ({
+    toolResult: { request_id: tc.request_id, skill: tc.skill, skillName: tc.skillName, args: tc.args, success: true, output: 'ok', summary: 'ok' },
+  });
+  const b1 = await responseDispatcher.handleToolCall(batchReads, '', batchCtx, okExec, () => true, (s) => s);
+  assert.strictEqual(b1.action, 'continue');
+  assert.ok(!b1.nextInput?.includes('DUPLICATE CALL DETECTED'), '1st parallel read batch must not warn');
+
+  const b2 = await responseDispatcher.handleToolCall(batchReads, '', batchCtx, okExec, () => true, (s) => s);
+  assert.strictEqual(b2.action, 'continue');
+  assert.ok(b2.nextInput?.includes('DUPLICATE CALL DETECTED'), '2nd parallel read batch must warn via <loop_warning>');
+
+  // A mutating writeFileAsync must reset the read counters so post-edit re-read works cleanly
+  const writeCall = { tool_call: { request_id: 'w1', skill: 'file', skillName: 'writeFileAsync', args: { filePath: 'a.js', data: 'updated' } } };
+  const bw = await responseDispatcher.handleToolCall(writeCall, '', batchCtx, okExec, () => true, (s) => s);
+  assert.strictEqual(bw.action, 'continue');
+  const bAfterWrite = await responseDispatcher.handleToolCall(batchReads, '', batchCtx, okExec, () => true, (s) => s);
+  assert.strictEqual(bAfterWrite.action, 'continue');
+  assert.ok(!bAfterWrite.nextInput?.includes('DUPLICATE CALL DETECTED'), 'Read after mutation must reset duplicate read counter');
+
+  // 3rd un-mutated repeat must stop the loop
+  await responseDispatcher.handleToolCall(batchReads, '', batchCtx, okExec, () => true, (s) => s);
+  const b3 = await responseDispatcher.handleToolCall(batchReads, '', batchCtx, okExec, () => true, (s) => s);
+  assert.strictEqual(b3.action, 'return', '3rd repeated read batch without mutation must halt loop');
+
+  const { normalizeMiddleware } = await import('../../src/core/middleware/normalize-middleware.js');
+  const normRes = await normalizeMiddleware.beforeExecute!({
+    session: {} as any,
+    iteration: 0,
+    toolCall: { skill: 'file', skillName: 'writeFileAsync', args: { filePath: 'empty.txt', fileContent: '' } },
+  });
+  assert.strictEqual(normRes?.status, 'continue');
+  assert.strictEqual(normRes?.modifiedCall?.args?.data, '', 'normalizeMiddleware must map empty fileContent to data=""');
+
+  const { writeFileAsync } = await import('../../src/agent-tools/file/index.js');
+  let writeErr = '';
+  try {
+    await (writeFileAsync as any)('x.txt', undefined);
+  } catch (e: any) {
+    writeErr = e?.message || '';
+  }
+  assert.ok(writeErr.includes("Missing required string argument 'data'"), `Expected clear writeFileAsync data error, got: ${writeErr}`);
+  console.log('   ✅ Expanded tool output budget, batch read guardrail, mutation reset & writeFileAsync validation verified.');
+
   console.log('\n🎉 [Success] All Loop Breaker and Domain Guidance tests passed 100%!');
 }
 

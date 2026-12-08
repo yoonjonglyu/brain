@@ -18,9 +18,9 @@ export const normalizeMiddleware: ToolMiddleware = {
         const patVal = normalized.pattern || normalized.query || normalized.search || normalized.keyword || normalized.name || normalized.glob;
         if (patVal !== undefined) normalized.pattern = patVal;
       } else if (skillName === 'readFileAsync' || skillName === 'writeFileAsync' || skillName === 'appendFileAsync') {
-        const fileVal = normalized.filePath || normalized.path || normalized.file || normalized.target || normalized.filename || normalized.targetPath;
+        const fileVal = normalized.filePath ?? normalized.path ?? normalized.file ?? normalized.target ?? normalized.filename ?? normalized.targetPath;
         if (fileVal !== undefined) normalized.filePath = fileVal;
-        const dataVal = normalized.data || normalized.content || normalized.text || normalized.body;
+        const dataVal = normalized.data ?? normalized.content ?? normalized.text ?? normalized.body ?? normalized.fileContent ?? normalized.code ?? normalized.source;
         if (dataVal !== undefined) normalized.data = dataVal;
       }
     } else if (skill === 'shell') {

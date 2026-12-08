@@ -48,6 +48,9 @@ export function readFileAsync(filePath: string, startLine?: number | string | nu
 export function writeFileAsync(filePath: string, data: string): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
+      if (typeof data !== 'string') {
+        return reject(new Error("Missing required string argument 'data' for file.writeFileAsync(filePath, data)."));
+      }
       const safePath = assertSafeWritePath(filePath);
       fs.writeFile(safePath, data, 'utf8', (err) => {
         if (err) reject(err);
@@ -62,6 +65,9 @@ export function writeFileAsync(filePath: string, data: string): Promise<void> {
 export function appendFileAsync(filePath: string, data: string): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
+      if (typeof data !== 'string') {
+        return reject(new Error("Missing required string argument 'data' for file.appendFileAsync(filePath, data)."));
+      }
       const safePath = assertSafeWritePath(filePath);
       fs.appendFile(safePath, data, 'utf8', (err) => {
         if (err) reject(err);
