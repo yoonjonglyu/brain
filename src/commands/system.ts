@@ -6,6 +6,7 @@ import modelManager from '../models/index.js';
 import contextManager from '../core/context/context.js';
 import stateManager from '../infra/state/index.js';
 import { verifyGatewayConnection } from '../cli/gateway-wizard.js';
+import { commandRegistry } from './registry.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 import { PACKAGE_VERSION } from '../infra/version.js';
 
@@ -409,9 +410,31 @@ export const clearHandler: SlashCommandHandler = {
 export const helpHandler: SlashCommandHandler = {
   name: 'help',
   aliases: ['?'],
-  description: 'Display all available slash commands & guide',
+  description: 'Display all available slash commands & guide (/help [command])',
   category: 'system',
-  async execute(): Promise<CommandExecutionResult> {
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    const rawTarget = (args?.[0] || '').trim().replace(/^\/+/, '').toLowerCase();
+    if (rawTarget) {
+      const handler = commandRegistry.get(rawTarget);
+      if (!handler) {
+        return {
+          output: `❓ Unknown command: /${rawTarget}\nType /help to view all available commands.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      if (handler.name === 'doll') {
+        return handler.execute(['help'], ctx);
+      }
+      const aliasText = handler.aliases?.length ? ` (aliases: ${handler.aliases.map((a: string) => `/${a}`).join(', ')})` : '';
+      return {
+        output:
+          `=== 📘 Command: /${handler.name}${aliasText} ===\n` +
+          `• Category: ${handler.category || 'general'}\n` +
+          `• Description: ${handler.description}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     return {
       output: `=== 🧠 Brain Agent CLI Commands & Guide (v${PACKAGE_VERSION}) ===\n\n` +
         `[1. ⚙️ Quick Setup & Modes (Recommended)]\n` +
@@ -426,7 +449,7 @@ export const helpHandler: SlashCommandHandler = {
         `  • /compact [n|prompt] - Compact prior dialogue history to conserve token budget (/compact 2)\n` +
         `  • /status             - Inspect active session, 3-stage pipeline, active model, and memory\n` +
         `  • /clear              - Clear conversation history and active context\n` +
-        `  • /help               - Display full command guide\n\n` +
+        `  • /help [command]     - Display full command guide or command details (/help doll)\n\n` +
         `[2. 🛠️ Advanced Developer Settings (Custom)]\n` +
         `  • /model role <p|w|v> <id> - Configure individual stage model manually (plan|work|verify)\n` +
         `  • /model preset [<no>]- Apply recommended AI model preset\n` +
@@ -436,6 +459,7 @@ export const helpHandler: SlashCommandHandler = {
         `  • /update [check|apply|sync] - Check for Brain updates, self-update & sync ~/.brain\n\n` +
         `[3. Session & Memory Management]\n` +
         `  • /session [list|<id>|delete <id>] | /rewind [diff|<id>] - Sessions & git checkpoints\n` +
+        `  • /doll [help|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel] - Autonomous Doll identity (Aria)\n` +
         `  • /scene <text> | /persona [...]   - Dynamic character scene & companion controls\n` +
         `  • /memory [atoms|policy|probe|snapshot] - Inspect/edit LTM, MemoryAtoms, policy & backups\n` +
         `  • /remember <rule> | /forget <kw>  - Add or remove persistent long-term rules\n` +
@@ -450,10 +474,12 @@ export const helpHandler: SlashCommandHandler = {
         `  • /cron [list|add|remove|run]      - Schedule recurring cronjobs (--deliver telegram|slack|discord)\n` +
         `  • /recipe [list|run <name>]        - Execute built-in automation recipes\n` +
         `  • /logs [stats|tail|errors|clean|sensor] - Inspect telemetry, audit logs & proactive sensor\n` +
+        `  • /rsi [status|list|show|promote|reject|reconcile] - Self-diagnostics & RSI patch proposals\n` +
         `  • /briefing | /goal <objective>    - View briefings or kick off 5-stage project goals\n` +
         `  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² recursive knowledge\n` +
         `  • /desktop [status|windows|focus|allow|stop|resume] - Remote Desktop Cockpit & Kill-Switch\n` +
-        `  • /approve [once|session|always|mode|list|revoke|clear] | /reject | /yolo - Smart HITL controls`,
+        `  • /approve [once|session|always|mode|list|revoke|clear] | /reject | /yolo - Smart HITL controls\n\n` +
+        `💡 Tip: Run /help <command> (e.g., /help doll) for detailed usage.`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

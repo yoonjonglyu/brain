@@ -101,6 +101,30 @@ export class TelegramBotProvider implements GatewayProvider {
       this.bot.on('error', (err: any) => logThrottled('Bot error', err));
       this.bot.on('webhook_error', (err: any) => logThrottled('Webhook error', err));
     }
+
+    if (process.env.NODE_ENV !== 'test' && process.env.BRAIN_TEST_RUN !== '1') {
+      const botCommands = [
+        { command: 'help', description: 'Show all commands (/help doll)' },
+        { command: 'doll', description: 'Doll identity & autonomy (/doll help)' },
+        { command: 'status', description: 'Active session, model & pipeline status' },
+        { command: 'profile', description: 'Switch or manage agent profiles' },
+        { command: 'model', description: 'List or switch AI models' },
+        { command: 'plan', description: 'Run 3-stage Plan-Work-Verify pipeline' },
+        { command: 'tasks', description: 'Inspect 24/7 background tasks' },
+        { command: 'cron', description: 'Manage scheduled cron jobs' },
+        { command: 'desktop', description: 'Desktop snapshot & remote control' },
+        { command: 'memory', description: 'Inspect memory atoms & rules' },
+        { command: 'compact', description: 'Compact conversation history' },
+        { command: 'clear', description: 'Clear active session context' },
+        { command: 'rsi', description: 'Inspect self-diagnostics & RSI proposals' },
+      ];
+      fetch(`${this.baseUrl}/setMyCommands`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ commands: botCommands }),
+        signal: AbortSignal.timeout(8000),
+      }).catch(() => {});
+    }
   }
 
   setMessageHandler(handler: (text: string, msg: any) => Promise<any>): void {

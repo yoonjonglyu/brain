@@ -8,6 +8,36 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 const VALID_DRIVES = new Set<DriveId>(['curiosity', 'care', 'craft', 'order']);
 const VALID_BELIEF_CATEGORIES = new Set<BeliefCategory>(['value', 'interest', 'habit', 'opinion']);
 
+export function buildDollHelpText(): string {
+  return [
+    '=== 🐉 Doll Autonomous Identity Commands (/doll) ===',
+    'Single-harness autonomous identity plugin (Zero Core Coupling when unmounted).',
+    '',
+    '[Lifecycle & Status]',
+    '  • /doll | /doll status           - Show mounted Doll, activity, mood, energy, attachment & daily budget',
+    '  • /doll init [name]              - Initialize & mount Doll (default: Aria · Azure Dragon preset)',
+    '  • /doll on | /doll off           - Mount or unmount Doll globally (/doll off = 0 extra tokens)',
+    '',
+    '[Personality, Beliefs & Drives]',
+    '  • /doll traits                   - Inspect 5-axis trait vector (warmth, directness, curiosity, playfulness, initiative)',
+    '  • /doll beliefs                  - List active/candidate/pending_hitl beliefs',
+    '  • /doll beliefs add <value|interest|habit|opinion> <text> - Record belief evidence (promotes after 3+)',
+    '  • /doll drives                   - Inspect 4 autonomous drives (curiosity, care, craft, order)',
+    '  • /doll drives <id> <on|off>     - Enable or disable a drive',
+    '  • /doll drives <id> weight <0~1> - Tune drive selection weight (e.g. /doll drives curiosity weight 0.9)',
+    '',
+    '[Autonomy, Evolution & Channel]',
+    '  • /doll journal [n]              - View recent autonomous journal entries (default: 10)',
+    '  • /doll heartbeat [--dry-run]    - Run autonomous Life Loop once (--dry-run previews score & focus)',
+    '  • /doll evolve [--force]         - Run bounded reflection cycle (+/-0.03 max) & snapshot',
+    '  • /doll history                  - List evolution snapshots & version history',
+    '  • /doll rollback <version>       - Restore traits & genome to a saved snapshot version',
+    '  • /doll export [--md]            - Export full identity, beliefs & journal as SOUL.md Markdown',
+    '  • /doll channel [shared|dedicated] [ENV_KEY] - View or switch proactive channel mode',
+    '  • /doll help                     - Display this command guide',
+  ].join('\n');
+}
+
 export const dollHandler: SlashCommandHandler = {
   name: 'doll',
   aliases: ['dolls'],
@@ -16,6 +46,13 @@ export const dollHandler: SlashCommandHandler = {
   category: 'session',
   async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
+
+    if (sub === 'help' || sub === '?' || sub === '-h' || sub === '--help') {
+      return {
+        output: buildDollHelpText(),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
 
     if (sub === 'init') {
       const name = args.slice(1).join(' ').trim() || 'Aria';
@@ -64,7 +101,8 @@ export const dollHandler: SlashCommandHandler = {
           `• Mounted: ${g.enabled ? '🟢 YES' : '⚪ NO'} | Channel: \`${g.channel.mode}\`\n` +
           `• Activity: \`${s.activity}\` | Mood: \`${s.mood}\` | Energy: ${s.energy.toFixed(2)} | Attachment: ${s.attachment}/100\n` +
           `• Autonomy Today: ${s.dailyRunsUsed}/${g.autonomy.maxDailyAutonomousRuns} runs · ${s.dailyTokensUsed}/${g.autonomy.dailyTokenBudget} tokens\n` +
-          `• Beliefs: ${activeBeliefs} active, ${pendingHitl} pending HITL | Journal entries: ${snap.recentJournal.length}`,
+          `• Beliefs: ${activeBeliefs} active, ${pendingHitl} pending HITL | Journal entries: ${snap.recentJournal.length}\n` +
+          `👉 Help: \`/doll help\` (or \`/help doll\`)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -249,7 +287,7 @@ export const dollHandler: SlashCommandHandler = {
     }
 
     return {
-      output: 'Usage: /doll [init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel]',
+      output: `❓ Unknown /doll subcommand: '${sub}'\n\n${buildDollHelpText()}`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

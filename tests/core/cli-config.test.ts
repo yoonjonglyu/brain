@@ -23,6 +23,10 @@ async function testCliAndConfig() {
   assert.ok(helpRes.output.includes('[2. 🛠️ Advanced Developer Settings (Custom)]'), 'Must include Category 2');
   assert.ok(helpRes.output.includes('[3. Session & Memory Management]'), 'Must include Category 3');
   assert.ok(helpRes.output.includes('[4. 24/7 Autonomous Assistant & Advanced Controls]'), 'Must include Category 4');
+  assert.ok(helpRes.output.includes('/doll'), 'Main /help must list /doll');
+  const dollHelpRes = await runCmd('/help doll');
+  assert.ok(dollHelpRes.output.includes('/doll heartbeat'), '/help doll must explain /doll heartbeat');
+  assert.ok(dollHelpRes.output.includes('/doll drives'), '/help doll must explain /doll drives');
   console.log('  ✅ /help categorized menu verified');
 
   // ── 2. Choice-based /setup Wizard & /key ──────────────────────────────────

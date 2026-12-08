@@ -98,6 +98,12 @@ async function runTests() {
     const initRes = await runner.handleSlashCommand(dummySession, '/doll init Nova');
     assert.ok(initRes && initRes.output.includes('Nova'), 'Expected /doll init confirmation');
 
+    const dollHelp = await runner.handleSlashCommand(dummySession, '/doll help');
+    assert.ok(dollHelp && dollHelp.output.includes('/doll init'), '/doll help must document /doll init');
+    assert.ok(dollHelp.output.includes('/doll drives'), '/doll help must document /doll drives');
+    assert.ok(dollHelp.output.includes('/doll heartbeat'), '/doll help must document /doll heartbeat');
+    assert.ok(dollHelp.output.includes('/doll rollback'), '/doll help must document /doll rollback');
+
     const mountedWork = promptBook.compose('developer', 'code-edit', ['agent'], 'inspect repo', { session: dummySession, iteration: 0 });
     assert.ok(mountedWork.user.includes('<doll_identity id="nova"'), 'PromptBook must inject mounted Doll identity');
     assert.ok(mountedWork.user.includes('intensity="low"'), 'developer prompt must receive low intensity Doll identity');
