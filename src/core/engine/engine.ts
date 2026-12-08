@@ -489,16 +489,16 @@ export class BrainEngine {
   /**
    * Semantic smart compression for history logs (prevents context bloat and preserves key context)
    */
-  _truncateForHistory(text: string, maxLen: number = 1200): string {
+  _truncateForHistory(text: string, maxLen: number = 3600): string {
     if (!text) return '';
     if (typeof text !== 'string') text = String(text);
     if (text.length <= maxLen) return text;
 
     const lines = text.split('\n');
-    const minLinesForSemantic = maxLen >= 800 ? 18 : 10;
+    const minLinesForSemantic = maxLen >= 2400 ? 60 : (maxLen >= 800 ? 18 : 10);
     if (lines.length > minLinesForSemantic) {
-      const headCount = maxLen >= 800 ? 10 : 4;
-      const tailCount = maxLen >= 800 ? 6 : 3;
+      const headCount = maxLen >= 2400 ? 45 : (maxLen >= 800 ? 10 : 4);
+      const tailCount = maxLen >= 2400 ? 25 : (maxLen >= 800 ? 6 : 3);
       const omitted = lines.length - (headCount + tailCount);
       const marker = `\n... [${omitted} lines omitted for compact context] ...\n`;
       let head = lines.slice(0, headCount).join('\n');

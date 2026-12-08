@@ -233,10 +233,10 @@ export class ContextBudgetManager {
     if (!skipDecay) {
       const keepRecentObs =
         capabilities?.capacityClass === 'flagship'
-          ? 6
+          ? 10
           : capabilities?.capacityClass === 'standard'
-            ? 4
-            : 3;
+            ? 8
+            : 6;
       this.autoDecayObservations(workingOptions.history, keepRecentObs);
     }
 

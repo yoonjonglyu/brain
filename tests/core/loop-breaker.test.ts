@@ -284,10 +284,18 @@ async function runLoopBreakerAndDomainGuidanceTests() {
   assert.strictEqual(bAfterWrite.action, 'continue');
   assert.ok(!bAfterWrite.nextInput?.includes('DUPLICATE CALL DETECTED'), 'Read after mutation must reset duplicate read counter');
 
-  // 3rd un-mutated repeat must stop the loop
+  // 3rd un-mutated repeat must stop the loop as a Read Loop Breaker (never false-success)
   await responseDispatcher.handleToolCall(batchReads, '', batchCtx, okExec, () => true, (s) => s);
   const b3 = await responseDispatcher.handleToolCall(batchReads, '', batchCtx, okExec, () => true, (s) => s);
   assert.strictEqual(b3.action, 'return', '3rd repeated read batch without mutation must halt loop');
+  assert.strictEqual(b3.result?.isLoopBreaker, true, 'Read-only loop halt must mark isLoopBreaker=true');
+  assert.ok(b3.result?.error instanceof Error, 'Read-only loop halt must attach an Error');
+  assert.ok(b3.result?.output?.includes('Read Loop Aborted'), 'Read-only loop halt must clearly state Read Loop Aborted');
+
+  const { default: brainEngine } = await import('../../src/core/engine/engine.js');
+  const sample50Lines = Array.from({ length: 50 }, (_, idx) => `line_${idx + 1}: const value = ${idx};`).join('\n');
+  const histKept = (brainEngine as any)._truncateForHistory(sample50Lines);
+  assert.ok(!histKept.includes('lines omitted for compact context'), 'Default _truncateForHistory must preserve 50-line (~2.5KB) source files intact');
 
   const { normalizeMiddleware } = await import('../../src/core/middleware/normalize-middleware.js');
   const normRes = await normalizeMiddleware.beforeExecute!({

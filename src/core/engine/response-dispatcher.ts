@@ -527,25 +527,41 @@ export class ResponseDispatcher {
       0
     );
 
-    if (
+    const isRepeatStop =
       (ctx.toolGuardrailTracker.identicalSuccessStreak || 0) >= 3 ||
       (ctx.toolGuardrailTracker.batchSuccessStreak || 0) >= 3 ||
-      maxReadRepeatCount >= 3
-    ) {
-      logger.warn(
-        `[Engine] Identical-success repeat guardrail triggered for [${ctx.toolGuardrailTracker.batchSuccessSignature || ctx.toolGuardrailTracker.lastSuccessSignature}]. Returning completed summary.`
-      );
+      maxReadRepeatCount >= 3;
+
+    if (isRepeatStop) {
+      const loopSig =
+        ctx.toolGuardrailTracker.batchSuccessSignature ||
+        ctx.toolGuardrailTracker.lastSuccessSignature ||
+        'duplicate_tool_loop';
       const summaryText = lastSuccessSummaries.join('\n') || 'Action already completed successfully.';
-      const outboundAtts = Array.isArray((ctx.session.context as any)?._turnOutboundAttachments)
-        ? [...(ctx.session.context as any)._turnOutboundAttachments]
-        : [];
+      if (batchHasMutation && (ctx.toolGuardrailTracker.identicalSuccessStreak || 0) >= 3) {
+        logger.warn(`[Engine] Identical-success repeat guardrail triggered for [${loopSig}]. Returning completed summary.`);
+        const outboundAtts = Array.isArray((ctx.session.context as any)?._turnOutboundAttachments)
+          ? [...(ctx.session.context as any)._turnOutboundAttachments]
+          : [];
+        return {
+          action: 'return',
+          result: {
+            output: `✅ 작업을 이미 완료했습니다. (동일 도구의 반복 호출을 자동 종료함)\n\n${summaryText}`,
+            stats: ctx.stats,
+            history: ctx.currentHistory,
+            ...(outboundAtts.length > 0 ? { attachments: outboundAtts } : {}),
+          },
+        };
+      }
+      logger.warn(`[Engine] Read-only duplicate tool loop halted for [${loopSig}].`);
       return {
         action: 'return',
         result: {
-          output: `✅ 작업을 이미 완료했습니다. (동일 도구의 반복 호출을 자동 종료함)\n\n${summaryText}`,
+          error: new Error(`Read-only duplicate tool loop halted (${loopSig})`),
+          isLoopBreaker: true,
+          output: `⚠️ [Read Loop Aborted] 동일한 읽기/조회 도구가 변경 작업 없이 3회 반복 호출되어 루프를 중단했습니다.\n\n${summaryText}`,
           stats: ctx.stats,
           history: ctx.currentHistory,
-          ...(outboundAtts.length > 0 ? { attachments: outboundAtts } : {}),
         },
       };
     }
