@@ -283,26 +283,64 @@ export class PromptBook {
       compactModel: compactMode,
     });
 
-    // 1. Select active skills (based on Context Router's activeSkills)
-    const activeSkillNames = Array.isArray(plan.activeSkills) ? plan.activeSkills : (role.skills || []);
-    const availableSkills = activeSkillNames
-      .map((skillName: string) => {
-        if (skillbookManager[skillName]) {
-          const { name, description, functions } = skillbookManager[skillName];
-          return { name, description, functions };
-        }
-        return null;
-      })
-      .filter(Boolean);
-
-    // 2. Build skill definitions and inactive skill index
+    // 1. Select active skills (based on Context Router's activeSkills, or strict Doll allowlist when in Doll Sandbox)
     const showPullCatalog = plan.tier > 0 || plan.includePullCatalog === true;
+    const isDollSandbox =
+      options.session?.context?.unattendedDoll === true &&
+      Array.isArray(options.session?.context?.dollAllowedTools);
+
+    let availableSkills: any[];
+    let inactiveIndexXml = '';
+    if (isDollSandbox) {
+      const allowedSkillMap = new Map<string, Set<string> | null>();
+      for (const rawEntry of options.session.context.dollAllowedTools as string[]) {
+        const entry = String(rawEntry || '').trim();
+        if (!entry) continue;
+        const dotIdx = entry.indexOf('.');
+        const skillName = dotIdx === -1 ? entry : entry.slice(0, dotIdx);
+        const fnName = dotIdx === -1 ? '*' : entry.slice(dotIdx + 1);
+        if (!skillName) continue;
+        if (fnName === '*') {
+          allowedSkillMap.set(skillName, null);
+        } else {
+          const existing = allowedSkillMap.get(skillName);
+          if (existing !== null) {
+            const set = existing || new Set<string>();
+            set.add(fnName);
+            allowedSkillMap.set(skillName, set);
+          }
+        }
+      }
+      availableSkills = Array.from(allowedSkillMap.entries())
+        .map(([skillName, fnSet]) => {
+          const skillObj = skillbookManager[skillName];
+          if (!skillObj) return null;
+          const allFns = Array.isArray(skillObj.functions) ? skillObj.functions : [];
+          const filteredFns = fnSet === null ? allFns : allFns.filter((fn: any) => fnSet.has(fn.name));
+          if (filteredFns.length === 0) return null;
+          return { name: skillObj.name, description: skillObj.description, functions: filteredFns };
+        })
+        .filter(Boolean);
+    } else {
+      const activeSkillNames = Array.isArray(plan.activeSkills) ? plan.activeSkills : (role.skills || []);
+      availableSkills = activeSkillNames
+        .map((skillName: string) => {
+          if (skillbookManager[skillName]) {
+            const { name, description, functions } = skillbookManager[skillName];
+            return { name, description, functions };
+          }
+          return null;
+        })
+        .filter(Boolean);
+      inactiveIndexXml = Array.isArray(plan.inactiveSkills) && plan.inactiveSkills.length > 0
+        ? showPullCatalog
+          ? `  <available_skill_index pull_tools="skill.hydrateToolsAsync(names), skill.getSkillAsync(name)" desc="Dormant background tools loaded on-demand when needed. Active executable tools are in <skill_library>.">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
+          : `  <available_skill_index pull_tools="skill.hydrateToolsAsync(names)">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
+        : '';
+    }
+
+    // 2. Build skill definitions
     const skillLibraryXml = this._formatSkillsToXml(availableSkills, compactMode);
-    const inactiveIndexXml = Array.isArray(plan.inactiveSkills) && plan.inactiveSkills.length > 0
-      ? showPullCatalog
-        ? `  <available_skill_index pull_tools="skill.hydrateToolsAsync(names), skill.getSkillAsync(name)" desc="Dormant background tools loaded on-demand when needed. Active executable tools are in <skill_library>.">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
-        : `  <available_skill_index pull_tools="skill.hydrateToolsAsync(names)">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
-      : '';
 
     // 3. Slice history (respecting BudgetManager pre-allocation when skipHistorySlice is true)
     const historyLimit = plan.historyLimit || 5;

@@ -96,6 +96,12 @@ async function runWebUiParityTests() {
   assert.deepStrictEqual(missingIds, [], `Missing DOM element IDs referenced by Web UI: ${missingIds.join(', ')}`);
   console.log(`    ✅ DOM ID parity verified (${htmlIds.size} static IDs, 0 broken references)`);
 
+  const dollViewJs = fs.readFileSync(path.join(WEB_DIR, 'doll-view.js'), 'utf8');
+  assert.ok(
+    /pct\(\s*st\.attachment\s*\?\?\s*20\s*,\s*100\s*\)/.test(dollViewJs),
+    'doll-view.js must normalize attachment on a 0..100 scale: pct(st.attachment ?? 20, 100)'
+  );
+
   // ── 4. EN/KO i18n Dictionary & Usage Parity ────────────────────────────────
   console.log('  ▶ 4. Checking EN/KO i18n dictionary & usage parity...');
   const i18nSrc = fs.readFileSync(path.join(WEB_DIR, 'i18n.js'), 'utf8') + '\n;globalThis.__I18N = I18N;';

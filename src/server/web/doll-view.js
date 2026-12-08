@@ -85,7 +85,7 @@
   function renderVitalsCard(genome, state) {
     const st = state || {};
     const energyPct = pct(st.energy ?? 0.85, 1);
-    const attachPct = pct(st.attachment ?? 0.5, 1);
+    const attachPct = pct(st.attachment ?? 20, 100);
     const runsUsed = Number(st.dailyRunsUsed || 0);
     const maxRuns = Math.max(1, Number(genome.autonomy?.maxDailyAutonomousRuns || 6));
     const runsPct = pct(runsUsed, maxRuns);

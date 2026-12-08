@@ -10,7 +10,7 @@ import contextManager from '../context/context.js';
 import factLedger from '../context/fact-ledger.js';
 import configManager from '../../infra/config/index.js';
 import skillRegistry from '../../agent-tools/index.js';
-import approvalGrantManager from '../../guards/approval-grants.js';
+import approvalGrantManager, { isDollToolAllowed } from '../../guards/approval-grants.js';
 import { redirectMiddleware, normalizeMiddleware } from '../middleware/index.js';
 import { escapeXml, ToolCallParsed } from '../../protocol/parser.js';
 import {
@@ -235,6 +235,33 @@ export class ResponseDispatcher {
           ctx.session.context?.layer?.user_answer
         );
         return { action: 'continue', nextInput: blockedFeedback };
+      }
+
+      if (ctx.session?.context?.unattendedDoll === true && !isDollToolAllowed(ctx.session, tc)) {
+        const allowedList = Array.isArray(ctx.session.context.dollAllowedTools)
+          ? ctx.session.context.dollAllowedTools.join(', ')
+          : '';
+        logger.warn(`[Engine] Doll Autonomous Sandbox blocked ${tc.skill}.${tc.skillName} (allowed: [${allowedList}])`);
+        logger.audit({
+          type: 'DOLL_TOOL_BLOCKED',
+          sessionId: ctx.session.sessionId,
+          skill: tc.skill,
+          skillName: tc.skillName,
+          allowedTools: ctx.session.context.dollAllowedTools || [],
+        });
+        const dollBlockedFeedback = buildToolFeedbackXml(
+          {
+            request_id: tc.request_id || uuidv4(),
+            skill: tc.skill,
+            skillName: tc.skillName,
+            success: false,
+            error: `Doll Autonomous Sandbox: Tool '${tc.skill}.${tc.skillName}' is not permitted. Allowed tools: [${allowedList}].`,
+            summary: `Blocked by Doll Autonomous Sandbox: ${tc.skill}.${tc.skillName}`,
+          },
+          undefined,
+          ctx.session.context?.layer?.user_answer
+        );
+        return { action: 'continue', nextInput: dollBlockedFeedback };
       }
 
       const meta = skillRegistry.getFunctionMetadata(tc.skill, tc.skillName);

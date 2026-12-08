@@ -117,6 +117,34 @@ export interface PersistentGrantStore {
   grants: string[];
 }
 
+/**
+ * Enforces the Doll autonomous sandbox allowlist (fail-closed when unattendedDoll is true).
+ */
+export function isDollToolAllowed(
+  session: any,
+  tc: { skill?: string; skillName?: string }
+): boolean {
+  if (session?.context?.unattendedDoll !== true) {
+    return true;
+  }
+  const allowed = session?.context?.dollAllowedTools;
+  if (!Array.isArray(allowed) || allowed.length === 0) {
+    return false;
+  }
+  const skillKey = String(tc?.skill || '').trim();
+  const fnKey = String(tc?.skillName || '').trim();
+  if (!skillKey) return false;
+  const fullKey = fnKey ? `${skillKey}.${fnKey}` : skillKey;
+  for (const rawEntry of allowed) {
+    const entry = String(rawEntry || '').trim();
+    if (!entry) continue;
+    if (entry === fullKey || entry === skillKey || entry === `${skillKey}.*`) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function stableArgsString(args: any): string {
   if (!args || typeof args !== 'object') return String(args ?? '');
   const sortedKeys = Object.keys(args).sort();
@@ -306,6 +334,9 @@ export class ApprovalGrantManager {
     }
 
     const ctx = session?.context;
+    if (ctx?.unattendedDoll === true && !isDollToolAllowed(session, tc)) {
+      return { authorized: false, blocked: true, reason: 'doll_tool_not_allowed' };
+    }
     if (
       ctx &&
       ctx.requireHitl !== true &&

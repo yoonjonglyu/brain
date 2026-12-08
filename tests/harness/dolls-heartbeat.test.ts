@@ -6,6 +6,9 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import pathGuard from '../../src/guards/path-guard.js';
+import approvalGrantManager, { isDollToolAllowed } from '../../src/guards/approval-grants.js';
+import responseDispatcher from '../../src/core/engine/response-dispatcher.js';
+import promptBook from '../../src/prompts/index.js';
 import { DollManager, isInQuietHours } from '../../src/modules/dolls/index.js';
 
 process.env.BRAIN_TEST_RUN = '1';
@@ -157,6 +160,105 @@ async function runTests() {
     assert.strictEqual(budgetBlocked.executed, false);
     assert.strictEqual(budgetBlocked.skippedReason, 'daily_token_budget_exhausted');
     console.log('  ✅ 4. Daytime dispatch, unansweredPingCount backoff, daily run cap & token budget verified');
+
+    // 5. Autonomous Doll Sandbox & Lightweight Profile Enforcement
+    let capturedSession: any = null;
+    const sandboxRun = await manager.tickHeartbeatIfDueAsync({
+      force: true,
+      now: new Date('2026-12-04T14:00:00Z'), // Next day resets daily cap & token budget
+      runner: {
+        run: async (sess) => {
+          capturedSession = sess;
+          return {
+            output: JSON.stringify({ summary: 'Sandbox verification run.', shareWithUser: false }),
+            stats: { tokens: 80, apiCalls: 1 },
+          };
+        },
+      },
+    });
+    assert.strictEqual(sandboxRun.executed, true);
+    assert.ok(capturedSession, 'Heartbeat runner must receive session');
+    assert.strictEqual(capturedSession.profile?.profileId, 'chat', 'Heartbeat must run on lightweight chat profile');
+    assert.strictEqual(capturedSession.context?.runtime?.maxIterations, 4, 'Heartbeat must cap maxIterations to 4');
+    assert.strictEqual(capturedSession.context?.unattendedDoll, true);
+    assert.ok(
+      Array.isArray(capturedSession.context?.dollAllowedTools) && capturedSession.context.dollAllowedTools.length > 0,
+      'Heartbeat session must include non-empty dollAllowedTools'
+    );
+
+    const composed = promptBook.compose('chat', '', [], 'Autonomous reflection', { session: capturedSession });
+    assert.ok(composed.user.includes('writeFileAsync'), 'Composed prompt must expose permitted writeFileAsync function');
+    assert.ok(!composed.user.includes('<skill name="shell"'), 'Composed prompt must NOT expose shell skill');
+    assert.ok(!composed.user.includes('<skill name="git"'), 'Composed prompt must NOT expose git skill');
+    assert.ok(!composed.user.includes('<skill name="system"'), 'Composed prompt must NOT expose system skill');
+    assert.ok(!composed.user.includes('<available_skill_index'), 'Composed prompt must NOT expose dormant skill hydration index');
+
+    assert.strictEqual(
+      isDollToolAllowed(capturedSession, { skill: 'shell', skillName: 'executeCommandAsync' }),
+      false
+    );
+    const shellAuth = approvalGrantManager.isPreAuthorized(capturedSession, {
+      skill: 'shell',
+      skillName: 'executeCommandAsync',
+      args: { command: 'echo hi' },
+    });
+    assert.deepStrictEqual(shellAuth, { authorized: false, blocked: true, reason: 'doll_tool_not_allowed' });
+
+    assert.strictEqual(
+      isDollToolAllowed(capturedSession, { skill: 'file', skillName: 'writeFileAsync' }),
+      true
+    );
+    const fileAuth = approvalGrantManager.isPreAuthorized(capturedSession, {
+      skill: 'file',
+      skillName: 'writeFileAsync',
+      args: { filePath: 'notes/test.md', content: 'ok' },
+    });
+    assert.strictEqual(fileAuth.authorized, true);
+
+    let executedDisallowedTool = false;
+    const dispatchRes = await responseDispatcher.handleToolCall(
+      {
+        tool_call: {
+          request_id: 'doll-sandbox-test-1',
+          skill: 'shell',
+          skillName: 'executeCommandAsync',
+          args: { command: 'echo blocked' },
+        },
+      },
+      '<tool_call skill="shell" skillName="executeCommandAsync" />',
+      {
+        session: capturedSession,
+        currentInput: 'Autonomous reflection',
+        currentHistory: [],
+        stats: { apiCalls: 1, tokens: 0 },
+        iteration: 0,
+        maxIterations: 4,
+        onProgress: null,
+        modelOverride: null,
+        toolGuardrailTracker: {
+          lastSignature: '',
+          failureStreak: 0,
+          lastToolName: '',
+          toolNameFailureStreak: 0,
+          lastSuccessSignature: '',
+          identicalSuccessStreak: 0,
+          pollingCount: 0,
+        },
+      },
+      async () => {
+        executedDisallowedTool = true;
+        return { toolResult: { success: true, output: 'should not run' } };
+      },
+      () => false,
+      (s) => s
+    );
+    assert.strictEqual(executedDisallowedTool, false, 'Disallowed tool must never execute');
+    assert.strictEqual(dispatchRes.action, 'continue');
+    assert.ok(
+      String(dispatchRes.nextInput || '').includes('Doll Autonomous Sandbox'),
+      'Disallowed tool feedback must report Doll Autonomous Sandbox block'
+    );
+    console.log('  ✅ 5. Autonomous Doll Sandbox allowlist, chat profile & maxIterations cap verified');
 
     console.log('\n🎉 [Success] Dolls Heartbeat Suite passed cleanly!');
   } finally {

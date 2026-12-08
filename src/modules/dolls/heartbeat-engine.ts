@@ -5,6 +5,7 @@ import logger from '../../infra/log/index.js';
 import { globalEventBus } from '../../kernel/event-bus.js';
 import type { DollActivityPayload } from '../../kernel/events.js';
 import stateManager from '../../infra/state/index.js';
+import orchestrator from '../../core/skills/orchestrator.js';
 import { resolveCronTimezone } from '../../infra/cron-utils.js';
 import pathGuard from '../../guards/path-guard.js';
 import type { DollStore } from './doll-store.js';
@@ -175,6 +176,12 @@ export class DollHeartbeatEngine {
     this._isRunning = true;
     try {
       const session = stateManager.loadSession(`doll-heartbeat-${genome.id}`);
+      if (session.profile?.profileId !== 'chat' || !session.context?.runtime) {
+        orchestrator.bindProfile(session, 'chat');
+      }
+      const allowedTools = Array.from(
+        new Set((selection.plugin.allowedTools || []).map((t) => String(t || '').trim()).filter(Boolean))
+      );
       session.history = [];
       session.context = {
         ...(session.context || {}),
@@ -184,7 +191,11 @@ export class DollHeartbeatEngine {
         unattendedDoll: true,
         workspaceRoot: workspaceDir,
         timezone: resolveCronTimezone(policy.timezone),
-        dollAllowedTools: selection.plugin.allowedTools,
+        dollAllowedTools: allowedTools,
+        runtime: {
+          ...(session.context?.runtime || {}),
+          maxIterations: 4,
+        },
       };
       if (session.context.layer) {
         session.context.layer = { user_answer: null, chat_summary: null, working_memory: undefined, active_plan: undefined };
