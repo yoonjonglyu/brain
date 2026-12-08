@@ -1,4 +1,8 @@
-# 🧠 Brain — 나만의 퍼스널 AGI (J.A.R.V.I.S. 런타임)
+<div align="center">
+  <img src="assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="144" />
+  <h1>Brain — 퍼스널 AGI 하네스 & 자율 Doll 런타임</h1>
+  <p><strong>단일 로컬-퍼스트 실행 하네스 · 선택적 장착형 자율 정체성 (Aria · 청룡 소녀)</strong></p>
+</div>
 
 <p align="center">
   <a href="https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml">
@@ -6,8 +10,9 @@
   </a>
   <img src="https://img.shields.io/badge/Language-TypeScript_5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
-  <img src="https://img.shields.io/badge/Concept-Personal_AGI_(J.A.R.V.I.S.)-FF6B6B" alt="Concept">
-  <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-4A90E2" alt="Protocol">
+  <img src="https://img.shields.io/badge/Harness_%C3%97_Doll-Aria_(%EC%B2%AD%EB%A3%A1)-0EA5E9" alt="Harness x Doll">
+  <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-0284C7" alt="Protocol">
+  <img src="https://img.shields.io/badge/Tests-64_Hermetic_Suites-10B981" alt="Tests">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
@@ -16,14 +21,15 @@
   <b>언어:</b> <a href="README.md">English</a> | 한국어
 </p>
 
-> **Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · 텔레그램/슬랙/디스코드)에 상시 상주하며 생각하고 실행하는 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 런타임**입니다.
+> **Brain**은 내 PC와 메신저(CLI · Mission Control 웹 콕핏 · 텔레그램/슬랙/디스코드)에 상시 상주하며 생각하고 실행하는 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 하네스**입니다.
 >
-> 단순한 일회성 챗봇을 넘어, 사용자의 취향·프로젝트 맥락·경험을 스스로 기억하고, 개발·3D 게임·리뷰·일상 대화 등 **멀티 페르소나**를 자유롭게 오가며, **24/7 자율 비서 루틴**, **XML 병렬 도구 실행(v2.3.0)**, **모델 기반 유동 컨텍스트 관리**, **스마트 HITL 안전 제어(`Manual` / `Auto` / `Turbo` + 절대 차단 Hardline Blocklist)**까지 하나의 개인용 지능 코어로 통합합니다.
+> 코어 실행 엔진(XML 프로토콜 v2.3.0, 12대 아토믹 도구, 모델 기반 유동 컴팩션, 스마트 HITL, 안전 폐루프 RSI, 24/7 자율 비서) 위에 **선택적 단일 자아 `Dolls` (`아리아 · 청룡 수호자`)**를 장착할 수 있으며, 미장착 시 **Zero Core Coupling(추가 토큰·DB I/O 0)**을 보장합니다.
 
 ---
 
 ## 📑 목차 (Table of Contents)
 
+- [하네스 × 장착형 Doll 정체성 (Aria · 청룡)](#-하네스--장착형-doll-정체성-aria--청룡)
 - [주요 기능](#-주요-기능)
 - [시스템 아키텍처](#-시스템-아키텍처)
 - [빠른 시작](#-빠른-시작)
@@ -38,10 +44,39 @@
 
 ---
 
+## 🐉 하네스 × 장착형 Doll 정체성 (Aria · 청룡)
+
+Brain은 **하네스(실행 엔진·도구·기억·가드레일)**와 그 위에 얹히는 **직무 프로파일**, **캐릭터 챗**, **단일 하네스 장착 자아 `Dolls`**를 명확히 분리합니다:
+
+| 구분 | 직무 프로파일 (`developer`, `architect`) | 캐릭터 챗 (`character-*`) | **장착형 Doll — Aria (`src/modules/dolls/`)** |
+| :--- | :--- | :--- | :--- |
+| **핵심 은유** | 작업별 직무 모자 | 대화창 속 연기 가면 | **하네스(몸)에 깃든 단일 자아** |
+| **프로파일 관계** | 프로파일 변경 시 페르소나 교체 | 프로파일 자체가 캐릭터 | **직무 프로파일과 직교 — 모든 턴·채널에서 동일 자아 유지** |
+| **도구·안전** | 전체 도구, 최대 `20`회 반복 | 도구 없음 (`tools: []`), `1`회 | **현재 프로파일 권한 존중 + Heartbeat 전용 `dollAllowedTools` fail-closed 샌드박스** |
+| **자율성·시간** | 명시적 크론/태스크만 실행 | 사용자 입력 대기(수동적) | **플러그형 Drives(`curiosity`, `care`, `craft`, `order`) + Quiet Hours · 생체 상태 전이** |
+| **코어 결합도** | 코어 런타임 기본 | 프로파일 격리 | **Zero Core Coupling (미장착 시 토큰 0 · DB I/O 0)** |
+
+- **결정론적 `<doll_identity>` 컴파일러**: `dolls.db`의 게놈·내적 상태를 **상한 `<= 280` tokens** XML로 컴파일해 work(`low`)·일상(`medium`)·자율(`full`) 강도를 자동 조절하며 불변 `<system>`을 훼손하지 않습니다.
+- **Fail-Closed 자율 Heartbeat**: `dollAllowedTools` 화이트리스트 강제, 경량 `chat` 프로파일(`maxIterations: 4`, 틱당 토큰 `~86%` 절감), Doll 전용 워크스페이스(`~/.brain/dolls/<id>/workspace`), 야간 Quiet Hours 발화 억제 및 일일 상한 적용.
+- **경계 기반 진화 & 즉시 롤백**: `evidenceCount >= 3` 근거 누적 신념 승격, 성찰 사이클당 성향 드리프트 `|delta| <= 0.03` 제한, Anchor 원칙 HITL 잠금, 매 진화 직전 스냅샷 백업 및 `/doll rollback` 복원 지원.
+
+```bash
+# CLI · Telegram · 웹 콕핏(http://localhost:3199/#/dolls)에서 아리아 장착 및 점검
+/doll init Aria
+/doll status
+/doll heartbeat --dry-run
+/doll help
+```
+
+> 상세 설계 명세: [`docs/DOLLS_ARCHITECTURE.md`](./docs/DOLLS_ARCHITECTURE.md)
+
+---
+
 ## ✨ 주요 기능
 
 | 핵심 역량 | 상세 설명 |
 | :--- | :--- |
+| **단일 하네스 Dolls 자아 (`Aria`)** | 미장착 시 코어 비용 0인 선택적 자아(`src/modules/dolls/`, `dolls.db`), `<= 280` tok `<doll_identity>`, `dollAllowedTools` fail-closed Heartbeat, 유계 진화·롤백 및 `shared`/`dedicated` 텔레그램 채널 브리지 지원. |
 | **포터블 다중 환경 런타임** | 전역 실행 바이너리(`brain`, `brain-gateway`), 크로스 플랫폼 원라인 설치기(`install.sh`, `install.ps1`), 격리된 개인 홈(`~/.brain/`), `brain doctor` 자가 진단, Docker/systemd 데몬 완벽 지원. |
 | **마이크로커널 및 확장 플러그인 코어** | IoC `ServiceContainer`(토큰 기반 DI), `EventBus`(라이프사이클/도구 이벤트), 제네릭 `Registry<T>`, 매니페스트 검증 기반 동적 플러그인 로더 지원. |
 | **커맨드 레지스트리 및 도메인 핸들러** | 모듈화된 도메인 명령어 핸들러(`system`, `model`, `session`, `approval`, `task`, `memory`, `skill`, `gateway`, `doctor`, `budget`)를 CLI·웹·메신저에서 일관되게 실행. |
@@ -52,16 +87,16 @@
 | **자기 진화 재귀 기억 (Harness²)** | 태스크 레벨 **PPC**(Propose–Probe–Compose) 정교화 및 영구 **Domain Library** 경험 축적(`domain_library.db`). |
 | **정밀 코드 패칭 엔진** | 퍼지 들여쓰기 앵커링, 라인 단위 정밀 패처(`replaceLinesAsync`), 자동 구문 사후 검증(`node -c`, `python -m py_compile`) 및 스크래치 스크립트 자동화. |
 | **가상 샌드박스 격리 체계** | 플러그형 다중 드라이버 샌드박스(`HostJailDriver`, `DockerSandboxDriver`) 및 호스트 자격증명 유출을 방어하는 환경변수 정화기(`EnvSanitizer`). |
-| **모델 기반 유동 컨텍스트 엔진** | Pull-First 스킬/지식 로딩, 각 모델의 `contextWindow`·`tpmLimit` 기반 동적 예산 산출, 관찰 자동 감쇠 및 사용자 입력을 끝까지 보존하는 4단계 컴팩션. |
-| **멀티 벤더 LLM 메시 & 회복력 라우터** | `config/models.json` 기반 Google GenAI(Gemma 4, Gemini), Anthropic, OpenRouter, OpenAI, NVIDIA NIM, 로컬 **Ollama(자동 탐지)** 통합 라우팅, 서킷 브레이커, TPM 페이서 지원. |
-| **SQLite WAL 멀티 프로세스 동시성** | 락 경합 없는 다중 고성능 스토리지 엔진(`tasks.db`, `profiles.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) 기반 안정적 동시성 보장. |
+| **모델 기반 유동 컨텍스트 엔진** | Pull-First 스킬/지식 로딩, 각 모델의 `contextWindow`·`tpmLimit` 기반 동적 예산 산출, 모델 용량별 병렬 읽기 관찰 유지(`keepRecent`), 포커스·앵커 보존 `/compact` 및 사용자 입력을 끝까지 보존하는 L1~L4 컴팩션. |
+| **멀티 벤더 LLM 메시 & 회복력 라우터** | `config/models.json` 기반 Google GenAI(Gemma 4, Gemini), Anthropic, OpenRouter, OpenAI, NVIDIA NIM, 로컬 **Ollama(실시간 태그 검증)** 동적 동일 벤더 폴백, 30분 영구 오류 격리, 서킷 브레이커, TPM 페이서 지원. |
+| **SQLite WAL 멀티 프로세스 동시성** | 락 경합 없는 다중 고성능 스토리지 엔진(`tasks.db`, `profiles.db`, `dolls.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) 기반 안정적 동시성 보장. |
 | **스마트 HITL · Hardline Blocklist · 보안 가드** | 4단계 위험도 분류, `Manual` / `Auto` / `Turbo (/yolo)` 모드, 웹/CLI `[1회 / 세션 / 항상 / 거절]` 및 메신저 `[Once / Session / Reject]` 3버튼 승인 범위, 절대 우회 불가 **Hardline Blocklist**, **SSRF Guard**, 발신자 **RBAC**, 감사 로그, **CostLedger** 예산 상한 지원. |
 | **24/7 멀티 게이트웨이 데몬** | **Telegram · Slack(Socket Mode) · Discord(Gateway WS v10)** 상시 양방향 연동, 채널/스레드별 세션 격리, 이벤트 중복 제거(dedup), 실시간 진행률 스트리밍, 멀티모달 첨부파일, `brain gateway setup`, 창 없는 Windows Interactive Logon Task(`brain gateway startup`) 제공. |
 | **네이티브 MCP Client & 인바운드 웹훅** | 무의존성 **MCP Client**(`stdio`/`HTTP`)로 외부 툴을 `kernelToolRegistry`에 즉시 연결하며, HMAC-SHA256 **인바운드 웹훅**(`POST /v1/hooks/:id`) 및 원클릭 `/recipe` 자동화 템플릿 지원. |
 | **엔터프라이즈 AI 에이전트 백엔드 서브시스템** | 멀티테넌트 통합 인증(`BRAIN_SERVER_TOKEN` / `bk_live_...`) 및 테넌트 소유권(IDOR) 격리, 토큰 쿼터, 비동기 작업 큐(`agent_jobs.db`), 실시간 SSE 스트림, 네이티브 RFC 6455 웹소켓 게이트웨이(`/v1/agent/ws`), Langfuse/OTel 텔레메트리. |
 | **안전 폐루프 자가개선 (RSI-1~4)** | 4계층 TCB 불변/가변 경계(`config/rsi-boundary.json` + `SelfBoundaryGuard`), 12번째 아토믹 도구 `self`, Worktree 격리 패치 제안(`/rsi`), HITL `GatewayWatchdog` 자동 롤백, WAL `RsiStateMigrator`, Tier 2 `~/.brain/` 오버레이 분리 및 `RsiUpdateReconciler`. |
 | **24/7 상시 자율 비서 및 크론 스케줄러** | SQLite 우선순위 큐(`tasks.db`), 기본 `run_once` 미실행 보완 및 절전 복귀 복구, 반복 크론 기본 Stateless 실행, `<runtime_environment now="..." tz="..." />` 시각 주입 및 브리핑 자동 생성. |
-| **Mission Control 웹 콕핏** | Zero-build SPA(`http://localhost:3199`), 중앙 `BrainStore` + 실시간 SSE(`/v1/events/stream`), Bento 미션 컨트롤(모델 서킷 브레이커, SVG 예산 게이지, 크론 제어), RSI 콘솔, 우측 Live Inspector(`Ctrl+I`), 멀티 세션 전환 및 `Ctrl+K` 커맨드 팔레트. |
+| **Mission Control 웹 콕핏** | Zero-build SPA(`http://localhost:3199`), 중앙 `BrainStore` + 실시간 SSE(`/v1/events/stream`), Bento 미션 컨트롤(모델 서킷 브레이커, SVG 예산 게이지, 크론 제어), 청룡 엠블럼(`aria-logo.png`) 탑재 **Dolls(`#/dolls`) 콘솔**, RSI 콘솔, 우측 Live Inspector(`Ctrl+I`), 멀티 세션 전환 및 `Ctrl+K` 커맨드 팔레트. |
 | **범용 원격 데스크톱 · Computer Use** | 특정 앱에 국한되지 않고 모든 OS 앱(Antigravity, VS Code, Photoshop 등)을 폰 웹 조종석(`🖥️ 원격`), Telegram `/desktop snap` 및 멀티모달 VLM 비전 루프로 제어. `DesktopSessionProbe` Session 0 감지, `AppCatalog` 검증 앱 탐색/실행(`findAppsAsync`/`openAppAsync`), DPI 독립 `0..1000` 좌표, UIA Set-of-Mark 탐색, 한글/유니코드 `SendInput`, Window Scope Lock, Tailscale/LAN 안내 및 1탭 `긴급 정지` 지원. |
 | **다국어(i18n) 현지화 엔진** | 영어/한국어 내장 지원, `process.env.LANG` / `BRAIN_LOCALE` 기반 자동 로케일 감지, 현지화된 CLI/대시보드 및 프롬프트 언어 지침 자동 주입. |
 
@@ -108,11 +143,14 @@ flowchart TD
         CoreEngine --> MemorySub["메모리 서브시스템 (src/core/memory/, src/modules/chronicle/)"]
         CoreEngine --> SkillsSub["스킬 로더 & 프로파일 (src/core/skills/)"]
         CoreEngine --> TasksSub["24/7 비서 · 레시피 · 웹훅 (src/modules/tasks/, recipes/, webhooks/)"]
+        DollsSub["선택적 장착 Doll — Aria (src/modules/dolls/, dolls.db)"] -.->|Zero-Coupling 훅| TasksSub
     end
 
     subgraph Harness_Layer ["하네스 제어 및 가드레일 (src/harness/, src/guards/, src/models/)"]
         AgentLoop --> HarnessCore["HarnessCore FSM (src/harness/index.ts)"]
         HarnessCore --> PromptBook["PromptBook XML 조립기 (src/prompts/)"]
+        DollsSub -.->|Identity <= 280 tok| PromptBook
+        EventBus -.->|turn:completed| DollsSub
         HarnessCore --> ModelManager["ModelManager 파사드 (src/models/index.ts)"]
         ModelManager --> CircuitBreaker["서킷 브레이커 (src/models/circuit-breaker.ts)"]
         ModelManager --> TpmPacer["TPM 페이서 (src/models/tpm-pacer.ts)"]
@@ -239,6 +277,8 @@ docker-compose up -d
 
 ```text
 brain/
+├── assets/                 # 공식 브랜드 비주얼 에셋
+│   └── dolls/              # 승인된 청룡 엠블럼 (aria-logo.png)
 ├── bin/                    # 독립 실행형 CLI 바이너리
 │   ├── brain.js            # 메인 CLI 엔트리포인트 (dist 감지 및 tsx 폴백)
 │   └── brain-gateway.js    # 텔레그램 인그레스 게이트웨이 바이너리
@@ -253,6 +293,7 @@ brain/
 │   ├── audit.db            # SQLite WAL: 게이트웨이 RBAC & HITL 불변 감사 로그
 │   ├── budget.db           # SQLite WAL: 토큰 비용 원장 및 일/월 예산 상한
 │   ├── chronicle.db        # SQLite WAL: 에이전트 일일 저널
+│   ├── dolls/dolls.db      # SQLite WAL: 장착형 Doll 정체성 게놈·신념·상태·스냅샷
 │   ├── domain_library.db   # SQLite WAL: Harness² 도메인 교훈
 │   ├── gates.db            # SQLite WAL: 배포 승인 및 토큰
 │   ├── profiles.db         # SQLite WAL: 프로파일 에피소드 및 친밀도
@@ -262,7 +303,7 @@ brain/
 │   └── sessions/           # 세션 상태 및 턴 히스토리
 ├── docs/                   # 상세 기술 서브시스템 명세서
 ├── scripts/                # 검증 스크립트, 설치기 및 systemd 유닛
-│   ├── run_all_tests.ts    # 59개 헤르메틱 격리 테스트 통합 실행기
+│   ├── run_all_tests.ts    # 64개 헤르메틱 격리 테스트 통합 실행기
 │   └── brain-gateway.service # Linux systemd 백그라운드 서비스 유닛
 ├── skills/                 # Antigravity/Claude 표준 SKILL.md 패키지 (14종)
 ├── src/                    # 순수 TypeScript 소스 트리 (비코드 자산 배제)
@@ -276,13 +317,13 @@ brain/
 │   ├── infra/              # 경로(PATHS), 부트스트랩, i18n, 감사 로거, 버전 SSOT
 │   ├── kernel/             # ServiceContainer (DI), EventBus, 제네릭 레지스트리
 │   ├── models/             # 멀티 벤더 어댑터 (Google, OpenAI, NVIDIA, Anthropic), 서킷 브레이커
-│   ├── modules/            # 도메인 모듈 (character, chronicle, recipes, tasks, webhooks)
+│   ├── modules/            # 도메인 모듈 (character, chronicle, dolls, recipes, tasks, webhooks)
 │   ├── plugins/            # 동적 플러그인 로더, 매니페스트 검증기 & 네이티브 MCP Client (mcp/)
 │   ├── prompts/            # JIT PromptBook 및 XML 컨텍스트 조립기
 │   ├── protocol/           # XML 파서, 빌더 및 응답 검증기
 │   └── server/             # HTTP REST API, 웹훅, SSE 스트리밍 & 웹 대시보드 SPA
 │       ├── agent-backend/  # 멀티테넌트 인증, 비동기 잡 큐, 웹소켓 게이트웨이
-│       └── web/            # 다크-글래스모피즘 싱글 페이지 애플리케이션
+│       └── web/            # 다크-글래스모피즘 콕핏 SPA (Mission Control, Dolls Aria 뷰, HITL, 태스크)
 ├── tests/                  # 전용 헤르메틱 격리 검증 슈트 (아키텍처 불변 원칙 포함)
 ├── Dockerfile              # 경량 멀티 스테이지 컨테이너 빌드
 ├── docker-compose.yml      # 멀티 서비스 합성 (Web + Gateway)
@@ -299,9 +340,10 @@ brain/
 
 | 도메인 | 명령어 | 인자 | 설명 |
 | :--- | :--- | :--- | :--- |
-| **시스템** | `/help` | — | 범주별 명령어 메뉴 및 현재 환경 상태 출력 |
+| **시스템** | `/help` | `[명령어]` | 범주별 명령어 메뉴 출력 또는 특정 명령어 상세 도움말(`/help doll`) 조회 |
 | | `/setup` | `[1..8 \| gateway]` | API 키, 모델, 프로파일, 게이트웨이(`/setup 8`) 대화형 설정 마법사 |
 | | `/budget` | `[status \| limit <daily\|monthly> <usd\|off> \| action <warn\|downgrade\|pause>]` | API 비용 원장 조회 및 일/월 예산 상한 설정 (별칭: `/cost`, `/usage`) |
+| | `/sandbox` | `[status \| driver <name> \| cloud <url> \| test [cmd]]` | 가상 실행 샌드박스 상태·드라이버 제어 및 격리 명령 테스트 실행 |
 | | `/rewind` | `[list \| diff \| <turn\|id>]` | 체크포인트 변경 Diff 미리보기 및 워크스페이스/세션 롤백 (`/undo`, `/rollback`) |
 | | `/doctor` | — | 시스템, SQLite, 버전 및 API 제공자 무결성 자가 진단 |
 | | `/update` | `[check \| apply \| sync]` | 업데이트 확인, 자가 업데이트(`git`/`npm`) 및 `~/.brain` 설정 안전 병합 |
@@ -312,8 +354,11 @@ brain/
 | | `/pwd` | — | 현재 작업 공간 절대 경로 출력 |
 | | `/workspace` | `[경로]` | 작업 공간 루트 확인 또는 전환 |
 | | `/status` | — | 세션 컨텍스트, 활성 프로파일 및 토큰 예산 점검 |
+| | `/compact` | `[keepTurns] [focus]` | 대화 히스토리를 수동 압축하면서 지정한 핵심 조건/앵커 보존 |
+| | `/scene` | `<설명>` | 현재 페르소나의 동적 장면(Scene) 상태 조회 또는 전환 |
 | | `/profile` | `[list \| show \| create \| forge \| clone \| export \| delete \| <id>]` | 프로파일 전환, AI 캐릭터 생성(`/profile forge`) 및 커스텀 페르소나 관리 |
 | | `/plan` | `[on \| off \| info]` | 자율 다단계 플래닝 모드 토글 |
+| **Dolls 정체성** | `/doll` | `[help \| init \| status \| on \| off \| traits \| beliefs \| drives \| journal \| heartbeat \| evolve \| history \| rollback \| export \| channel]` | 단일 하네스 장착 자아(`Aria`) 초기화, 자율 Heartbeat·드라이브·유계 진화·채널 모드 제어 |
 | **모델 & 설정** | `/model` | `[list \| use \| add \| remove \| default \| info]` | LLM 모델 확인, 전환 및 동적 신규 등록 |
 | | `/preset` | `[아이디 \| 번호]` | 사전 구성된 라우팅 프리셋 적용 (`planner`, `fast`, `pro`) |
 | | `/key` | `<제공자> <키>` | Google, OpenAI, OpenRouter, NVIDIA API 키 등록 |
@@ -349,7 +394,7 @@ brain/
 
 Brain은 `http://localhost:3199`에서 작동하는 Mission Control 웹 콕핏을 내장하고 있습니다:
 
-- **중앙 상태 스토어 · 멀티 뷰 · 실시간 SSE (`미션 컨트롤`, `에이전트 챗`, `RSI 콘솔`)**: `BrainStore`(`store.js`)와 `GET /v1/events/stream` SSE를 통해 모델 서킷 브레이커 메시, SVG 예산 게이지, 실시간 크론 카운트다운/제어, 멀티 세션 전환, 우측 접이식 **실시간 인스펙터(`Ctrl+I`)**, `Ctrl+K` 커맨드 팔레트를 제공합니다.
+- **중앙 상태 스토어 · 멀티 뷰 · 실시간 SSE (`미션 컨트롤`, `Dolls`, `에이전트 챗`, `RSI 콘솔`)**: `BrainStore`(`store.js`)와 `GET /v1/events/stream` SSE를 통해 모델 서킷 브레이커 메시, SVG 예산 게이지, 실시간 크론 카운트다운/제어, 청룡 엠블럼(`aria-logo.png`)이 적용된 **Aria Doll 콕핏(`#/dolls`)**, 멀티 세션 전환, 우측 접이식 **실시간 인스펙터(`Ctrl+I`)**, `Ctrl+K` 커맨드 팔레트를 제공합니다.
 - **실시간 SSE 스트리밍 & 순차 전송 큐**: 실시간 토큰/사고 스트림 렌더링과 응답 대기 중 중복 입력을 순차 처리하는 클라이언트 대기열 제공.
 - **Character & Profile Studio (`➕`)**: **AI 한 줄 캐릭터 자동 생성**, 캐릭터 풀 편집기, **Character Card v2/v3 (`.json` 및 `.png` 드래그앤드롭) 가져오기/내보내기**, 채팅 아바타 표시, **감정·친밀도 배지 스트립**, **Web Speech 음성 모드(TTS/STT)** 지원.
 - **4선택지 HITL 승인 모달 & 모드 전환**: Tier 4 작업 시 **거절 / 1회만 허용 / 세션 동안 허용 / 항상 허용** 4버튼과 `Manual / Auto / Turbo` 모드 셀렉터 제공.
@@ -363,10 +408,12 @@ Brain은 `http://localhost:3199`에서 작동하는 Mission Control 웹 콕핏�
   - `GET/POST/PATCH/DELETE /v1/memory*`: LTM, 연대기, 구조화 `MemoryAtom`, 스냅샷 백업/복원, `memoryPolicy`, 지식 흡수(`/v1/memory/ingest`, `/v1/memory/inbox/scan`) 및 `/v1/memory/impulses/probe`.
   - `GET/POST/DELETE /v1/worktrees*` & `POST /v1/council/run`: 격리 Git Worktree Diff/병합/정리 및 멀티 프로파일 협업 실행.
   - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL 그랜트 및 승인 모드 관리.
-  - `GET /v1/dashboard/overview` & `GET /v1/events/stream`: Mission Control 텔레메트리 스냅샷 및 실시간 SSE 스트림.
+  - `GET /v1/dashboard/overview` & `GET /v1/events/stream`: Mission Control 텔레메트리 스냅샷 및 실시간 SSE 스트림(`doll_activity` 포함).
+  - `GET /v1/dolls/status`, `POST /v1/dolls/{toggle,heartbeat,evolve,rollback}`, `PATCH /v1/dolls/{traits,drives/:id}`: 단일 하네스 Doll 상태 조회, 유계 진화, 드라이브 및 성향 제어.
   - `GET /v1/rsi/status`, `POST /v1/rsi/proposals/:id/{promote,reject}`, `POST /v1/rsi/reconcile`: RSI 경계, 격리 Diff 제안 승격/거절 및 업스트림 정합성.
   - `GET /v1/skills`: 12대 아토믹 도구 카탈로그 및 스키마 조회.
-  - `GET /v1/sessions` & `POST /v1/sessions/:id/chat/stream`: 멀티채널 세션 목록 조회 및 SSE 실시간 대화 실행.
+  - `GET /v1/sessions` & `DELETE /v1/sessions/:id`: 멀티채널 세션 목록(턴·토큰 통계 포함) 조회 및 세션 삭제.
+  - `POST /v1/sessions/:id/chat/stream`: SSE 실시간 대화 실행.
   - `POST /v1/assistant/crons/:id/{trigger,pause,resume}`: 예약 크론 수동 실행 및 일시정지/재개.
   - `POST /v1/sessions/:id/approve` / `POST /v1/sessions/:id/reject`: HITL 승인 브로커.
   - `POST /v1/hooks/:hookId` & `/v1/hooks`: HMAC-SHA256 인증 기반 인바운드 웹훅 트리거 및 관리.
@@ -400,7 +447,7 @@ brain config set system.locale ko
 
 ## 🧪 테스트 및 품질 보증
 
-Brain은 호스트 환경을 일절 오염시키지 않는 **59개 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/security/p0-security-audit.test.ts` 및 실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지하며 100% 통과를 보장합니다:
+Brain은 호스트 환경을 일절 오염시키지 않는 **64개 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/core/p0-security-audit.test.ts`, Dolls 코어·Heartbeat·진화 스위트 `tests/harness/dolls-*.test.ts`, 슬래시 플래그·포커스 컴팩션 회귀 테스트 및 실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지하며 100% 통과를 보장합니다:
 
 ```bash
 # 1. 정적 타입스크립트 무결성 검사 (0 에러)
@@ -412,7 +459,7 @@ pnpm run build && pnpm run test:smoke
 # 3. 환경 진단 및 24시나리오 Golden Eval
 pnpm run doctor && pnpm run eval
 
-# 4. 전체 59개 헤르메틱 격리 테스트 슈트 실행
+# 4. 전체 64개 헤르메틱 격리 테스트 슈트 실행
 pnpm run test:all
 ```
 

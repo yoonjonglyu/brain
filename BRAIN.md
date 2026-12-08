@@ -1,7 +1,11 @@
-# 🧠 BRAIN — Personal AGI (J.A.R.V.I.S.) Runtime & Technical Specification
+<div align="center">
+  <img src="assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="112" />
+</div>
 
-> **Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며, 장기 기억·멀티 페르소나·24/7 자율 비서·안전한 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 런타임**입니다.  
-> 엄격한 XML 네이티브 통신 규약(Brain XML Protocol v2.3.0), 병렬 도구 호출, 실시간 사고 스트리밍(`<thinking>`), 무압축 불변 가드레일, 모델 기반 유동 컴팩션, 스마트 HITL(`Manual` / `Auto` / `Turbo` + Hardline Blocklist), 멀티 모델 라우팅을 제공합니다.
+# 🧠 BRAIN — Personal AGI Harness & Autonomous Doll Runtime Specification
+
+> **Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며, 장기 기억·멀티 페르소나·24/7 자율 비서·안전한 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 하네스**입니다.  
+> 엄격한 XML 네이티브 통신 규약(Brain XML Protocol v2.3.0), 병렬 도구 호출, 실시간 사고 스트리밍(`<thinking>`), 무압축 불변 가드레일, 모델 기반 유동 컴팩션, 스마트 HITL(`Manual` / `Auto` / `Turbo` + Hardline Blocklist), 선택적 장착 자아 **`Dolls` (`Aria · 청룡`)** 및 멀티 모델 라우팅을 제공합니다.
 
 > **[2026-12 Production Release v2.0.6 / Protocol v2.3.0]**: 
 > - **Parallel Tool Calling**: 단일 턴 내 다중 `<tool_call>` 배치 실행 지원 (`Promise.all` 동시성 확보 및 턴 고갈 방지).
@@ -13,7 +17,7 @@
 > - **Character & Profile Studio (v2.0.4)**: AI 한 줄 캐릭터 생성(`/profile forge`, `POST /v1/profiles/generate`), SillyTavern/RisuAI Character Card v2 가져오기/내보내기, 웹 콕핏 풀 페르소나 에디터 및 즉시 첫 인사 시작 지원.
 > - **Remote Desktop Hardening, Windowless Gateway & Security Audit (v2.0.5)**: `DesktopSessionProbe` Session 0 감지, `AppCatalog`(`findAppsAsync`/`openAppAsync`), `/desktop snap` + Telegram `sendPhoto`, 창 없는 `wscript.exe` Interactive Logon Task(`Priority=4`), `SSRF Guard`, `src/infra/defaults.ts` SSOT 및 P0/P1 전수 감사 반영.
 > - **Safe Closed-Loop RSI-1~4, Stateless Crons & Mission Control Web Cockpit (v2.0.6)**: Tier 0–3 불변/가변 경계(`SelfBoundaryGuard`), 12번째 아토믹 도구 `self`, Worktree 격리 수술 + Watchdog 롤백 + Tier 2 `~/.brain/` 오버레이 정합성(`/rsi`), 절전 복귀·Stateless·실시간 날짜 주입 크론 엔진, 중앙 스토어·SSE 텔레메트리·Mission Control·RSI Console·Live Inspector·`Ctrl+K` 팔레트 탑재 웹 콕핏.
-> - **Dolls Autonomous Identity (Aria · 청룡 소녀) & Long-Loop / Telegram Hardening (Post-v2.0.6)**: 단일 하네스 장착형 정체성(`docs/DOLLS_ARCHITECTURE.md`, `/doll`, 웹 `#/dolls` 뷰, `aria-logo.svg`), 장기 루프 컨텍스트 보존(모델별 `keepRecent` 감쇠 · Slot E 요약 투영 · 503 빠른 폴백), 텔레그램 세션 직렬 큐·Safe HTML 포매팅·세션 통계 정합성 보강(**62개 헤르메틱 테스트 스위트**).
+> - **Dolls Autonomous Identity (`Aria · 청룡 소녀`) & E2E Production Hardening (Post-v2.0.6)**: 단일 하네스 장착형 정체성(`docs/DOLLS_ARCHITECTURE.md`, `/doll`, 웹 `#/dolls` 뷰, `assets/dolls/aria-logo.png` + `aria-logo.svg` 폴백), `isDollToolAllowed()` fail-closed Heartbeat 샌드박스 + 경량 `chat` 실행(`~86%` 토큰 절감), 30분 영구 오류 격리·동적 동일 벤더/Ollama 폴백, 슬래시 플래그 포워딩 + `/sandbox test` 원문 보존, 중첩 XML `<args>` 가드레일 보강, 포커스·앵커 보존 `/compact`, 텔레그램 직렬 큐·Safe HTML·메뉴 동기화(**64개 헤르메틱 테스트 스위트**).
 
 ---
 
@@ -44,6 +48,7 @@
    - [3.19 Standalone CLI Binaries & Deployment Entrypoints (`bin/brain.js`, `bin/brain-gateway.js`, `index.js`)](#319-standalone-cli-binaries--deployment-entrypoints-binbrainjs-binbrain-gatewayjs-indexjs) ← NEW
    - [3.21 Self-Update & Safe Home Synchronization (`src/infra/updater.ts`, `src/commands/update.ts`)](#321-self-update--safe-home-synchronization-srcinfraupdaterts-srccommandsupdatets) ← NEW
    - [3.22 App-Agnostic Remote Desktop & Computer Use (`src/modules/desktop/`, `src/server/routes/desktop-routes.ts`)](#322-app-agnostic-remote-desktop--computer-use-srcmodulesdesktop-srcserverroutesdesktop-routests) ← NEW
+   - [3.23 Single-Harness Dolls Autonomous Identity (`src/modules/dolls/`, `src/commands/doll.ts`)](#323-single-harness-dolls-autonomous-identity-srcmodulesdolls-srccommandsdollts) ← NEW
 4. [Brain Agent XML Protocol v2.3.0 규격 및 100% XML 송수신 아키텍처](#4-brain-agent-xml-protocol-v230-규격-및-100-xml-송수신-아키텍처)
 5. [엔드-투-엔드 실행 흐름 (Execution Lifecycle)](#5-엔드-투-엔드-실행-흐름-execution-lifecycle)
 6. [프로젝트의 강점 및 설계적 가치 (Strengths)](#6-프로젝트의-강점-및-설계적-가치-strengths)
@@ -57,7 +62,7 @@
 | 항목 | 세부 내용 |
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
-| **버전** | 2.0.6 (Protocol v2.3.0, Personal AGI, Closed-Loop RSI-1~4, Stateless Crons & Mission Control Cockpit) |
+| **버전** | 2.0.6+ (Harness × Mounted Doll `Aria`, Protocol v2.3.0, Closed-Loop RSI-1~4, Stateless Crons & Mission Control Cockpit) |
 | **런타임 / 언어** | Node.js >= 22.12.0, TypeScript, Fast-XML-Parser, Zod, better-sqlite3 |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
@@ -106,11 +111,14 @@ flowchart TD
         CoreEngine --> MemorySub["src/core/memory/ (LTM, domain-library, artifact)"]
         CoreEngine --> SkillsSub["src/core/skills/ & src/plugins/mcp/"]
         CoreEngine --> TasksSub["src/modules/tasks/, recipes/, webhooks/"]
+        DollsSub["src/modules/dolls/ (Aria Mounted Doll, Zero Core Coupling)"] -.->|Optional Hook| TasksSub
     end
 
     subgraph Harness_Layer ["하네스 통제 & 회복 레이어 (src/harness/, src/models/)"]
         AgentLoop --> HarnessCore["src/harness/index.ts (HarnessCore)"]
         HarnessCore --> PromptBook["src/prompts/ (PromptBook)"]
+        DollsSub -.->|<= 280 tok| PromptBook
+        EventBus -.->|turn:completed| DollsSub
         HarnessCore --> ModelManager["src/models/index.ts (ModelManager Facade)"]
         ModelManager --> CircuitBreaker["src/models/circuit-breaker.ts"]
         ModelManager --> TpmPacer["src/models/tpm-pacer.ts"]
@@ -166,7 +174,7 @@ flowchart TD
   - `src/commands/memory.ts`: 장기 기억, 지식 흡수 및 연대기 커맨드 (`/memory`, `/memories`, `/remember`, `/forget`, `/ingest`, `/chronicle`).
   - `src/commands/skill.ts`: 스킬 에코시스템 커맨드 (`/skills`, `/skill-install`, `/skill-uninstall`).
   - `src/commands/gateway.ts`, `src/commands/desktop.ts`, `src/commands/update.ts`: 게이트웨이·원격 데스크톱·자가 업데이트 커맨드 (`/logs`, `/data`, `/harness2`, `/gate`, `/desktop`, `/update`).
-  - `src/commands/budget.ts`, `src/commands/mcp.ts`, `src/commands/recipe.ts`: 비용 원장(`/budget`), 표준 MCP 클라이언트(`/mcp`), 원클릭 자동화 레시피(`/recipe`).
+  - `src/commands/budget.ts`, `src/commands/mcp.ts`, `src/commands/recipe.ts`, `src/commands/doll.ts`, `src/commands/rsi.ts`, `src/commands/sandbox.ts`: 비용 원장(`/budget`), 표준 MCP 클라이언트(`/mcp`), 원클릭 자동화 레시피(`/recipe`), 단일 하네스 자아(`/doll`), 폐루프 자가개선(`/rsi`), 가상 샌드박스(`/sandbox`).
 
 ---
 
@@ -498,6 +506,15 @@ Brain은 로컬 소스 체크아웃(`git`), npm 전역 패키지(`npm-global`), 
 
 ---
 
+### 3.23 Single-Harness Dolls Autonomous Identity (`src/modules/dolls/`, `src/commands/doll.ts`)
+기존 직무 프로파일(`developer` 등)이나 일회성 역할극 마스크(`character-*`)와 직교하는 **단일 하네스 장착형 자율 자아(`Aria · 청룡`)** 서브시스템입니다 ([`docs/DOLLS_ARCHITECTURE.md`](./docs/DOLLS_ARCHITECTURE.md)):
+* **Zero Core Coupling (미장착 시 비용 0)**: `dolls.db` 미초기화·비활성 상태에서 `0 tokens` · `0 DB writes`를 유지하며 `PromptBook`의 선택적 `IdentityProvider` 훅 1개와 `AssistantEngine` 비동기 훅으로만 연결됩니다.
+* **결정론적 정체성 컴파일 (`identity-compiler.ts`)**: `dolls.db`의 게놈·내적 상태·신념 원자를 프로파일 강도(`low`/`medium`/`full`)에 맞춰 **`<= 280 tokens`** 상한의 `<doll_identity>` XML로 직렬화합니다(`character-*` 페르소나 세션에서는 주입 배제).
+* **Fail-Closed 자율 Heartbeat & 유계 진화 (`heartbeat-engine.ts`, `evolution-engine.ts`)**: `curiosity`/`care`/`craft`/`order` 4종 플러그형 드라이브가 `isDollToolAllowed()` (`dollAllowedTools` 화이트리스트), 경량 `chat` 프로파일(`maxIterations: 4`, 틱당 ~`2.5K` tok), Doll 격리 워크스페이스, Quiet Hours 정책 아래 자율 실행하며, `|delta| <= 0.03` 유계 드리프트 · `evidenceCount >= 3` 신념 승격 · HITL Anchor 잠금 · 스냅샷 롤백을 지원합니다.
+* **비주얼·인터페이스 통합**: 승인된 청룡 엠블럼(`assets/dolls/aria-logo.png` → `src/server/web/aria-logo.png` + `aria-logo.svg` 폴백)을 웹 콕핏 파비콘 및 `#/dolls` 뷰에 적용했고, `/doll help|init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel`과 `/v1/dolls/*` REST 및 `doll_activity` SSE를 제공합니다.
+
+---
+
 ## 4. Brain Agent XML Protocol v2.3.0 규격 및 100% XML 송수신 아키텍처
 
 Brain Harness는 모든 상호작용(시스템 프롬프트, 도구 선언, 유저 요청, 피드백, 자가 교정, 계획 수립)을 **100% 순수 XML 규격**으로 통제합니다.
@@ -750,7 +767,7 @@ Brain은 어떤 OS(Linux/macOS/Windows), 컨테이너(Docker), 또는 개인 서
 ### 8.1 핵심 배포 아키텍처 원칙 (Portability Principles)
 1. **패키지 루트와 사용자 홈 격리 (`PACKAGE_ROOT` vs `USER_HOME`)**:
    - 패키지 바이너리가 전역 npm 디렉터리(`/usr/local/lib/node_modules/brain`)나 읽기 전용 컨테이너 레이어에 설치되어도, 모든 가변 데이터(세션, 장기기억 SQLite DB, 태스크 큐, 환경설정, 로그)는 사용자 홈 디렉터리(`~/.brain` 또는 `%USERPROFILE%\.brain`)에 안전하게 저장됩니다.
-   - 단, 개발 저장소 자체에서 소스 코드를 실행할 때는 기존과 동일하게 `./data`를 우선 사용하여 기존 개발 환경 및 59개 헤르메틱 격리 테스트 스위트와의 100% 호환성을 보장합니다.
+   - 단, 개발 저장소 자체에서 소스 코드를 실행할 때는 기존과 동일하게 `./data`를 우선 사용하여 기존 개발 환경 및 **64개 헤르메틱 격리 테스트 스위트**와의 100% 호환성을 보장합니다.
 2. **최초 실행 시 자동 온보딩 부트스트랩 (`ensureBrainHomeInitialized`)**:
    - `brain` 명령어가 처음 실행될 때 `~/.brain/` 트리가 없으면 필요한 디렉터리(`config/`, `profiles/`, `skills/`, `data/`, `sessions/`, `tasks/`, `logs/`)를 자동 생성하고 기본 정책(`harness-policy.json`), 모델 프로필, `.env` 템플릿을 복사합니다.
 3. **듀얼 런타임 엔트리포인트 (`bin/brain.js` & `dist/`)**:
@@ -865,6 +882,6 @@ journalctl -u brain-gateway -f
 
 ---
 
-*문서 최종 갱신: 2026-12-03*  
-*규격 버전: Brain Agent v2.0.6 / Protocol v2.3.0 (Personal AGI, Closed-Loop RSI-1~4, Stateless Crons & Mission Control Cockpit)*
+*문서 최종 갱신: 2026-12-09*  
+*규격 버전: Brain Agent v2.0.6+ / Protocol v2.3.0 (Harness × Mounted Doll `Aria`, Closed-Loop RSI-1~4, Stateless Crons & Mission Control Cockpit)*
 

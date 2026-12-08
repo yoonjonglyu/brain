@@ -1,4 +1,8 @@
-# 🧠 Brain — Your Personal AGI (J.A.R.V.I.S. Runtime)
+<div align="center">
+  <img src="assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="144" />
+  <h1>Brain — Personal AGI Harness & Autonomous Doll Runtime</h1>
+  <p><strong>One Local-First Execution Harness · Optional Mounted Autonomous Identity (Aria · Azure Dragon)</strong></p>
+</div>
 
 <p align="center">
   <a href="https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml">
@@ -6,8 +10,9 @@
   </a>
   <img src="https://img.shields.io/badge/Language-TypeScript_5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
-  <img src="https://img.shields.io/badge/Concept-Personal_AGI_(J.A.R.V.I.S.)-FF6B6B" alt="Concept">
-  <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-4A90E2" alt="Protocol">
+  <img src="https://img.shields.io/badge/Harness_%C3%97_Doll-Aria_(Azure_Dragon)-0EA5E9" alt="Harness x Doll">
+  <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-0284C7" alt="Protocol">
+  <img src="https://img.shields.io/badge/Tests-64_Hermetic_Suites-10B981" alt="Tests">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
@@ -16,14 +21,15 @@
   <b>Language:</b> English | <a href="README.ko.md">한국어</a>
 </p>
 
-> **Brain** is a **local-first Personal AGI (J.A.R.V.I.S.) runtime** — an always-on autonomous intelligence that lives across your terminal, web cockpit, and personal messengers (Telegram, Slack, Discord).
+> **Brain** is a **local-first Personal AGI (J.A.R.V.I.S.) harness** — an always-on autonomous intelligence living across your terminal, Mission Control web cockpit, and personal messengers (Telegram, Slack, Discord).
 >
-> Rather than acting as a stateless chat window, **Brain** remembers your preferences and past lessons, switches seamlessly across specialist cognitive modes (`developer`, `game-developer`, `architect`, `reviewer`, `chat`, personas), runs 24/7 background routines and briefings, and safely executes real local/remote tools through **XML-native parallel execution (v2.3.0)**, **model-aware elastic context**, and **Smart HITL Guardrails (`Manual` / `Auto` / `Turbo` + unbypassable Hardline Blocklist)**.
+> At its core sits a modular execution harness (XML Protocol v2.3.0, 12 atomic tools, model-aware elastic context, Smart HITL Guardrails, safe closed-loop RSI, and 24/7 background routines). On top of it, you can optionally mount **Dolls** — a single continuous autonomous identity (**Aria · Azure Dragon Guardian**) that stays coherent across coding, daily dialogue, and scheduled quiet-hours heartbeats with **Zero Core Coupling** when unmounted.
 
 ---
 
 ## 📑 Table of Contents
 
+- [Harness × Mounted Doll Identity (Aria)](#-harness--mounted-doll-identity-aria)
 - [Key Features](#-key-features)
 - [System Architecture](#-system-architecture)
 - [Quick Start](#-quick-start)
@@ -38,10 +44,39 @@
 
 ---
 
+## 🐉 Harness × Mounted Doll Identity (Aria)
+
+Brain cleanly separates **Harness** (the execution engine, tools, memory, and safety rails) from **Work Profiles** (task-specific roles), **Character Chat** (isolated roleplay personas), and **Dolls** (a single persistent self mounted onto the harness itself):
+
+| Layer | Work Profiles (`developer`, `architect`) | Character Chat (`character-*`) | **Mounted Doll — Aria (`src/modules/dolls/`)** |
+| :--- | :--- | :--- | :--- |
+| **Metaphor** | Role / job hat | Isolated dialogue mask | **Single living self inhabiting the harness** |
+| **Profile Relation** | Swapping profile swaps role | Profile *is* the character | **Orthogonal to work profiles — continuous across turns & channels** |
+| **Tools & Safety** | Full tools, up to `20` iterations | No tools (`tools: []`), `1` iteration | **Respects active work profile; Heartbeat uses fail-closed `dollAllowedTools` sandbox** |
+| **Autonomy & Time** | Explicit tasks & crons | Reactive to user turns | **Pluggable Drives (`curiosity`, `care`, `craft`, `order`) + Quiet Hours & circadian inner state** |
+| **Core Overhead** | Built-in runtime | Profile-scoped | **Zero Core Coupling (`0` extra tokens & `0` DB writes when unmounted)** |
+
+- **Deterministic `<doll_identity>` Compiler**: Serializes identity genome (`dolls.db`) within a strict **`<= 280` token** ceiling scaled by context intensity (`low` for work, `medium` for chat, `full` for autonomous heartbeats), never touching immutable `<system>` prompts.
+- **Fail-Closed Autonomous Heartbeat**: Enforces `dollAllowedTools` allowlists, lightweight `chat` profile execution (`maxIterations: 4`, `~86%` fewer tokens per tick), isolated Doll workspace (`~/.brain/dolls/<id>/workspace`), Quiet Hours suppression, and daily run/token caps.
+- **Bounded Identity Evolution**: Candidate beliefs promote only with `evidenceCount >= 3`, trait vectors drift within `|delta| <= 0.03` per reflection cycle, Anchor principles remain HITL-locked, and pre-evolution snapshots enable 1-command `/doll rollback`.
+
+```bash
+# Mount & inspect Aria in CLI, Telegram, or Web Cockpit (http://localhost:3199/#/dolls)
+/doll init Aria
+/doll status
+/doll heartbeat --dry-run
+/doll help
+```
+
+> Full specification: [`docs/DOLLS_ARCHITECTURE.md`](./docs/DOLLS_ARCHITECTURE.md)
+
+---
+
 ## ✨ Key Features
 
 | Capability | Description |
 | :--- | :--- |
+| **Single-Harness Dolls Identity (`Aria`)** | Optional mounted self (`src/modules/dolls/`, `dolls.db`) with Zero Core Coupling (`0` tokens unmounted), `<= 280` tok `<doll_identity>`, pluggable drives, fail-closed `dollAllowedTools` Heartbeat sandbox, bounded evolution + rollback, and switchable `shared` / `dedicated` Telegram embodiment. |
 | **Portable Multi-Environment Runtime** | Standalone global binaries (`brain`, `brain-gateway`), cross-platform one-line installers (`install.sh`, `install.ps1`), isolated user home (`~/.brain/`), `brain doctor` self-diagnostics, and Docker/systemd daemon support. |
 | **Kernel & Extension Plugin Core** | Decoupled architecture with IoC `ServiceContainer` (tokens), `EventBus` (lifecycle/tool events), generic `Registry<T>`, and dynamic in-memory/local/npm plugin loader with manifest validation. |
 | **Command Registry & Domain Handlers** | Modular command domains (`system`, `model`, `session`, `approval`, `task`, `memory`, `skill`, `gateway`, `doctor`, `budget`) shared consistently across CLI, Web, and Messengers. |
@@ -52,16 +87,16 @@
 | **Self-Evolving Recursive Memory (Harness²)** | Dual-level recursive execution: Task-level **PPC** (Propose–Probe–Compose) refinement and persistent **Domain Library** experience accumulation (`domain_library.db`). |
 | **Precision Code Editing Engine** | Fuzzy indentation anchoring, targeted line-level patching (`replaceLinesAsync`), automatic pre/post syntax validation (`node -c`, `python -m py_compile`), and scratch script automation. |
 | **Pluggable Virtual Sandbox Isolation** | Multi-driver execution sandbox (`HostJailDriver`, `DockerSandboxDriver`) with environment sanitization (`EnvSanitizer`) to prevent host credential leaks. |
-| **Model-Aware Elastic Context Engine** | Pull-First skill/knowledge loading, dynamic soft-budget scaling from each model's `contextWindow`/`tpmLimit`, observation auto-decay, and user-input-preserving 4-stage compaction. |
-| **Multi-Vendor LLM Mesh & Resilient Routing** | Declarative routing (`config/models.json`) across Google GenAI (Gemma 4, Gemini), Anthropic, OpenRouter, OpenAI, NVIDIA NIM, and local offline **Ollama (auto-detected)** with automatic fallbacks, TPM pacing, and circuit breakers. |
-| **SQLite WAL Multi-Process Concurrency** | Dedicated high-concurrency storage engines (`tasks.db`, `profiles.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) for lock-free simultaneous multi-process operations. |
+| **Model-Aware Elastic Context Engine** | Pull-First skill/knowledge loading, dynamic soft-budget scaling from each model's `contextWindow`/`tpmLimit`, model-aware parallel-read retention (`keepRecent` decay), focus/anchor-preserving `/compact`, and user-input-preserving L1–L4 compaction. |
+| **Multi-Vendor LLM Mesh & Resilient Routing** | Declarative routing (`config/models.json`) across Google GenAI (Gemma 4, Gemini), Anthropic, OpenRouter, OpenAI, NVIDIA NIM, and local offline **Ollama (live-verified)** with dynamic same-vendor fallback, permanent-error quarantine, TPM pacing, and circuit breakers. |
+| **SQLite WAL Multi-Process Concurrency** | Dedicated high-concurrency storage engines (`tasks.db`, `profiles.db`, `dolls.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) for lock-free simultaneous multi-process operations. |
 | **Smart HITL, Hardline Blocklist & Security** | 4-tier risk classification, `Manual` / `Auto` / `Turbo (/yolo)` policy modes, 4-choice Web/CLI & 3-button Messenger HITL scopes (`Once` / `Session` / `Reject`), unbypassable **Hardline Blocklist**, **SSRF Guard**, sender **RBAC**, **Audit Trail**, and **CostLedger** USD caps. |
 | **24/7 Multi-Gateway Daemon** | Always-on presence on **Telegram, Slack (Socket Mode), and Discord (Gateway WS v10)** with isolated per-channel/thread sessions, debounced live progress streaming, multimodal attachments, event deduplication, `brain gateway setup`, and windowless Windows Interactive Logon Task (`brain gateway startup`). |
 | **Native MCP Client & Inbound Webhooks** | Zero-dependency **MCP Client** (`stdio` / `HTTP`) bridging external tools into `kernelToolRegistry`, HMAC-SHA256 **Inbound Webhooks** (`POST /v1/hooks/:id`), and one-click `/recipe` automation templates. |
 | **Modular AI Agent Backend Subsystem** | Multi-tenant auth (`BRAIN_SERVER_TOKEN` / `bk_live_...`) with strict tenant IDOR isolation, token quotas, sliding-window rate limiting, SQLite WAL async job queue (`agent_jobs.db`), real-time SSE event streams, native RFC 6455 WebSocket gateway (`/v1/agent/ws`), and Langfuse/OTel telemetry. |
 | **Safe Closed-Loop RSI (RSI-1~4)** | 4-Tier TCB mutability boundary (`config/rsi-boundary.json` + `SelfBoundaryGuard`), 12th built-in tool `self`, isolated Git worktree patch engine (`/rsi`), HITL `GatewayWatchdog` rollback, WAL `RsiStateMigrator`, Tier 2 `~/.brain/` overlays, and upstream `RsiUpdateReconciler`. |
 | **24/7 Autonomous Secretary & CronScheduler** | Background worker with persistent SQLite priority queue (`tasks.db`), default `run_once` catch-up + sleep/wake recovery, stateless recurring runs, runtime datetime injection (`<runtime_environment now="..." tz="..." />`), and Markdown briefings. |
-| **Mission Control Web Cockpit** | Zero-build SPA (`http://localhost:3199`) powered by `BrainStore` + SSE `/v1/events/stream`, Bento Mission Control (Model Circuit Breaker mesh, SVG budget gauge, Cron controls), RSI Console, right-side Live Inspector (`Ctrl+I`), Multi-Session Switcher, and `Ctrl+K` palette. |
+| **Mission Control Web Cockpit** | Zero-build SPA (`http://localhost:3199`) powered by `BrainStore` + SSE `/v1/events/stream`, Bento Mission Control (Model Circuit Breaker mesh, SVG budget gauge, Cron controls), **Dolls (`#/dolls`) Console** with Azure Dragon emblem (`aria-logo.png`), RSI Console, right-side Live Inspector (`Ctrl+I`), Multi-Session Switcher, and `Ctrl+K` palette. |
 | **App-Agnostic Remote Desktop & Computer Use** | Mobile-first Web Cockpit (`🖥️ Remote`) + Telegram `/desktop snap` + Multimodal VLM vision loop for controlling any desktop GUI app (`Antigravity`, `VS Code`, `Photoshop`, etc.) via `DesktopSessionProbe` Session 0 detection, `AppCatalog` verified launch (`findAppsAsync`/`openAppAsync`), DPI-independent `0..1000` coordinates, Set-of-Mark UIA inspection, Korean/Unicode typing, Window Scope Lock, Tailscale/LAN discovery, and 1-tap `STOP` Kill-Switch. |
 | **Multi-Language (i18n) Engine** | Built-in bilingual support (English and Korean) with automatic locale detection from `process.env.LANG` / `BRAIN_LOCALE`, localized CLI/Dashboard, and prompt language directives. |
 
@@ -108,11 +143,14 @@ flowchart TD
         CoreEngine --> MemorySub["Memory Subsystem (src/core/memory/, src/modules/chronicle/)"]
         CoreEngine --> SkillsSub["Skill Loader & Orchestrator (src/core/skills/)"]
         CoreEngine --> TasksSub["24/7 Secretary, Recipes & Webhooks (src/modules/tasks/, recipes/, webhooks/)"]
+        DollsSub["Optional Mounted Doll — Aria (src/modules/dolls/, dolls.db)"] -.->|Zero-Coupling Hooks| TasksSub
     end
 
     subgraph Harness_Layer ["Harness Control & Guardrails (src/harness/, src/guards/, src/models/)"]
         AgentLoop --> HarnessCore["HarnessCore FSM (src/harness/index.ts)"]
         HarnessCore --> PromptBook["PromptBook XML Assembly (src/prompts/)"]
+        DollsSub -.->|Identity <= 280 tok| PromptBook
+        EventBus -.->|turn:completed| DollsSub
         HarnessCore --> ModelManager["ModelManager Facade (src/models/index.ts)"]
         ModelManager --> CircuitBreaker["CircuitBreaker (src/models/circuit-breaker.ts)"]
         ModelManager --> TpmPacer["TpmPacer (src/models/tpm-pacer.ts)"]
@@ -239,6 +277,8 @@ docker-compose up -d
 
 ```text
 brain/
+├── assets/                 # Canonical Visual Brand Assets
+│   └── dolls/              # Approved Azure Dragon emblem (aria-logo.png)
 ├── bin/                    # Standalone Executable CLI Binaries
 │   ├── brain.js            # Main CLI binary (dist auto-detection & tsx fallback)
 │   └── brain-gateway.js    # Ingress Telegram gateway daemon binary
@@ -253,6 +293,7 @@ brain/
 │   ├── audit.db            # SQLite WAL: Gateway RBAC & HITL immutable audit log
 │   ├── budget.db           # SQLite WAL: Token cost ledger & daily/monthly caps
 │   ├── chronicle.db        # SQLite WAL: Agent thought & action audit journal
+│   ├── dolls/dolls.db      # SQLite WAL: Mounted Doll identity genome, beliefs, state & snapshots
 │   ├── domain_library.db   # SQLite WAL: Harness² lessons & domain rules
 │   ├── gates.db            # SQLite WAL: CI/CD deployment approvals & tokens
 │   ├── profiles.db         # SQLite WAL: Profile episodes & relational affinity
@@ -262,7 +303,7 @@ brain/
 │   └── sessions/           # State sessions & sliding window turn history
 ├── docs/                   # Detailed Technical Subsystem Specifications
 ├── scripts/                # Verification runners, installers & systemd units
-│   ├── run_all_tests.ts    # 59 hermetic test suites orchestrator
+│   ├── run_all_tests.ts    # 64 hermetic test suites orchestrator
 │   └── brain-gateway.service # Linux systemd background service unit
 ├── skills/                 # Pull-First standard SKILL.md packages (14 skills)
 ├── src/                    # Pure TypeScript Source Tree (Zero non-code artifacts)
@@ -276,13 +317,13 @@ brain/
 │   ├── infra/              # Centralized PATHS, bootstrap, i18n, audit-logger, version SSOT & logger
 │   ├── kernel/             # ServiceContainer (TOKENS), EventBus, Generic Registry
 │   ├── models/             # Multi-vendor LLM adapters (Google, OpenAI, NVIDIA, Anthropic), CircuitBreaker, TpmPacer
-│   ├── modules/            # Domain Modules (character + Character Forge, chronicle, recipes, tasks, webhooks)
+│   ├── modules/            # Domain Modules (character, chronicle, dolls, recipes, tasks, webhooks)
 │   ├── plugins/            # Dynamic PluginLoader, Manifest Validators & Native MCP Client (mcp/)
 │   ├── prompts/            # Pull-First PromptBook & immutable <system> XML assembly
 │   ├── protocol/           # XML builder, parser & response validators
 │   └── server/             # HTTP REST API, Webhooks, SSE streaming & Web Cockpit SPA
 │       ├── agent-backend/  # Multi-tenant Auth, Async Job Queue, Telemetry & WebSocket Gateway
-│       └── web/            # Dark-glassmorphic Single Page Application (Character Studio, HITL Modal, Tasks)
+│       └── web/            # Dark-glassmorphic Cockpit SPA (Mission Control, Dolls Aria View, HITL, Tasks)
 ├── tests/                  # Dedicated Hermetic Verification Suites (incl. architectural invariants)
 ├── Dockerfile              # Multi-stage lightweight container build
 ├── docker-compose.yml      # Multi-service composition (Web + Gateway)
@@ -297,9 +338,10 @@ brain/
 
 | Domain | Command | Arguments | Description |
 | :--- | :--- | :--- | :--- |
-| **System** | `/help` | — | Display categorized command menu and active environment status |
+| **System** | `/help` | `[command]` | Display categorized command menu or inspect detailed help for a specific command (e.g. `/help doll`) |
 | | `/setup` | `[1..8 \| gateway]` | Interactive guided wizard for keys, models, profiles, and gateways (`/setup 8`) |
 | | `/budget` | `[status \| limit <daily\|monthly> <usd\|off> \| action <warn\|downgrade\|pause>]` | Inspect USD token cost ledger & set budget caps (aliases: `/cost`, `/usage`) |
+| | `/sandbox` | `[status \| driver <name> \| cloud <url> \| test [cmd]]` | Inspect or switch virtual execution sandbox & run isolated probe commands |
 | | `/rewind` | `[list \| diff \| <turn\|id>]` | Inspect checkpoint diff or roll back workspace & session (aliases: `/undo`, `/rollback`) |
 | | `/doctor` | — | Run system, SQLite, version & API provider diagnostics |
 | | `/update` | `[check \| apply \| sync]` | Check updates, self-update (`git`/`npm`) & safely merge `~/.brain` |
@@ -310,8 +352,11 @@ brain/
 | | `/pwd` | — | Print current workspace directory |
 | | `/workspace` | `[path]` | Inspect or switch workspace root |
 | | `/status` | — | Inspect session context, active profile, and token budget |
+| | `/compact` | `[keepTurns] [focus]` | Manually compact conversation history while preserving focus constraints & key anchors |
+| | `/scene` | `<description>` | View or override the dynamic scene state of the active persona |
 | | `/profile` | `[list \| show \| create \| forge \| clone \| export \| delete \| <id>]` | Switch profiles, forge AI characters, or manage custom personas (alias `/switch`) |
 | | `/plan` | `[on \| off \| info]` | Toggle autonomous multi-step planning mode |
+| **Dolls Identity** | `/doll` | `[help \| init \| status \| on \| off \| traits \| beliefs \| drives \| journal \| heartbeat \| evolve \| history \| rollback \| export \| channel]` | Manage the mounted single-harness Doll identity (`Aria`), autonomous heartbeats, drives & evolution |
 | **Models & Config** | `/model` | `[list \| use \| add \| remove \| default \| info]` | Inspect, switch, or dynamically register LLM models |
 | | `/preset` | `[id \| index]` | Apply pre-configured model routing presets (`planner`, `fast`, `pro`) |
 | | `/key` | `<provider> <key>` | Configure API key for Google, OpenAI, OpenRouter, NVIDIA |
@@ -347,7 +392,7 @@ brain/
 
 Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served at `http://localhost:3199`:
 
-- **Central Store, Multi-View & Live SSE (`Mission Control`, `Agent Chat`, `RSI Console`)**: Powered by `BrainStore` (`store.js`) and `GET /v1/events/stream` SSE telemetry featuring Model Circuit Breaker mesh, SVG budget arc gauge, live Cron countdowns & controls, Multi-Session Switcher, collapsible right-side **Live Agent Inspector (`Ctrl+I`)**, and `Ctrl+K` Command Palette.
+- **Central Store, Multi-View & Live SSE (`Mission Control`, `Dolls`, `Agent Chat`, `RSI Console`)**: Powered by `BrainStore` (`store.js`) and `GET /v1/events/stream` SSE telemetry featuring Model Circuit Breaker mesh, SVG budget arc gauge, live Cron countdowns & controls, **Aria Doll Cockpit (`#/dolls`)** with Azure Dragon emblem (`aria-logo.png`), Multi-Session Switcher, collapsible right-side **Live Agent Inspector (`Ctrl+I`)**, and `Ctrl+K` Command Palette.
 - **Real-Time Streaming & Queued Dispatch**: Live token-by-token response rendering via SSE with client-side message queueing to prevent overlapping turns.
 - **Character & Profile Studio (`➕`)**: Create work modes or rich character personas with **1-line AI Character Forge**, full persona editor, **Character Card v2/v3 (`.json` & `.png` drag-and-drop) Import/Export**, avatar rendering, **Companion Mood/Affinity Strip**, and **Web Speech Voice Mode (TTS/STT)**.
 - **REST API Endpoints**:
@@ -361,10 +406,11 @@ Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served a
   - `GET/POST/DELETE /v1/memory*`: LTM, Chronicle, Profile Memory, Structured `MemoryAtoms`, Snapshots, `memoryPolicy`, Knowledge `/v1/memory/ingest`, `/v1/memory/inbox/scan`, and `/v1/memory/impulses/probe`.
   - `GET/POST/DELETE /v1/worktrees*` & `POST /v1/council/run`: Isolated Git Worktree diff/merge/cleanup and multi-profile collaboration.
   - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL grants & approval mode management.
-  - `GET /v1/dashboard/overview` & `GET /v1/events/stream`: Mission Control live telemetry snapshot & real-time SSE stream.
+  - `GET /v1/dashboard/overview` & `GET /v1/events/stream`: Mission Control live telemetry snapshot & real-time SSE stream (incl. `doll_activity`).
+  - `GET /v1/dolls/status`, `POST /v1/dolls/{toggle,heartbeat,evolve,rollback}`, `PATCH /v1/dolls/{traits,drives/:id}`: Single-harness Doll inspection, bounded evolution, and drive controls.
   - `GET /v1/rsi/status`, `POST /v1/rsi/proposals/:id/{promote,reject}`, `POST /v1/rsi/reconcile`: RSI boundary, isolated diff proposals & update reconciliation.
   - `GET /v1/skills`: Inspect the 12-tool skillbook catalog and parameter schemas.
-  - `GET /v1/sessions`: List multi-channel sessions (`web`, `telegram`, `cron`) with turn counts.
+  - `GET /v1/sessions` & `DELETE /v1/sessions/:id`: List multi-channel sessions (`web`, `telegram`, `cron`) with turn/token metrics or remove old sessions.
   - `POST /v1/sessions/:id/chat`: Execute turn or slash command programmatically.
   - `POST /v1/sessions/:id/chat/stream`: Stream live turn execution via Server-Sent Events (SSE).
   - `POST /v1/sessions/:id/switch`: Dynamically switch session profile.
@@ -431,7 +477,7 @@ The i18n engine dynamically injects language directives into prompt assemblies t
 
 ## 🧪 Testing & Quality Assurance
 
-Brain maintains a 100% test pass rate across all **59 hermetic test suites** (including P0 security regression tests in `tests/security/p0-security-audit.test.ts` and real-config architectural invariants in `tests/core/invariants.test.ts`) with strict sandbox isolation:
+Brain maintains a 100% test pass rate across all **64 hermetic test suites** (including P0 security regression tests in `tests/core/p0-security-audit.test.ts`, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, focus compaction & slash flag suites, and real-config architectural invariants in `tests/core/invariants.test.ts`) with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)
@@ -443,7 +489,7 @@ pnpm run build && pnpm run test:smoke
 # 3. Environment & 24-scenario Golden Eval
 pnpm run doctor && pnpm run eval
 
-# 4. All 59 hermetic integration suites (100% sandbox isolation)
+# 4. All 64 hermetic integration suites (100% sandbox isolation)
 pnpm run test:all
 ```
 

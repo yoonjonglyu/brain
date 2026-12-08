@@ -1,6 +1,10 @@
+<div align="center">
+  <img src="../assets/dolls/aria-logo.png" alt="Aria — Azure Dragon Emblem" width="128" />
+</div>
+
 # Brain Dolls Architecture — Single-Harness Autonomous Identity Subsystem
 
-> **Status**: Architecture Specification (Target Baseline: v2.1.0, built on v2.0.6)  
+> **Status**: Implemented (Doll-1 ~ Doll-4 Complete, Production-Hardened on v2.0.6+)  
 > **Scope**: Singular Harness Identity, Structured Identity Genome, Pluggable Drives, Autonomous Heartbeat Loop, Bounded Evolution, and Switchable Channel Embodiment  
 > **Related Docs**: [`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md) · [`STATE.md`](./STATE.md) · [`SECRETARY.md`](./SECRETARY.md) · [`GUARDS.md`](./GUARDS.md) · [`INTERFACES.md`](./INTERFACES.md) · [`PROMPTS.md`](./PROMPTS.md)
 
@@ -275,8 +279,8 @@ sequenceDiagram
 
 **자율 폭주 방지 5대 안전장치**:
 1. **경로 샌드박스 격리**: 자율 Heartbeat 턴의 `workspaceRoot`는 반드시 `~/.brain/dolls/<doll-id>/workspace/`로 강제 바인딩되어 사용자 소스 코드나 시스템 파일을 수정할 수 없다.
-2. **도구 화이트리스트 + Smart HITL**: `autonomy.allowedTools` 외 도구 호출이나 Tier 3–4 변경이 필요할 때는 자율 실행을 중단하고 기존 HITL 승인 요청 또는 저널 제안으로 전환한다.
-3. **전용 일일 예산 상한**: `dailyRunsUsed >= maxDailyAutonomousRuns` 또는 `dailyTokensUsed >= dailyTokenBudget` 도달 시 그날 남은 Heartbeat는 휴식(`resting`) 상태로 진입한다.
+2. **도구 화이트리스트 + Fail-Closed 샌드박스**: `isDollToolAllowed()`가 `dollAllowedTools` 외 도구 호출을 엔진 디스패치 단계(`DOLL_TOOL_BLOCKED`)에서 fail-closed 차단하고, `PromptBook`은 `unattendedDoll` 모드에서 허용 도구만 `<skill_library>`에 남기며 `<available_skill_index>`를 숨긴다. Tier 3–4 승인/상승이 필요할 때는 자율 실행을 중단하고 저널 제안으로 전환한다.
+3. **경량 프로필 & 전용 일일 예산 상한**: 자율 Heartbeat는 기본적으로 경량 `chat` 프로파일(`maxIterations: 4`)로 실행해 틱당 토큰을 `~2.5K` 수준으로 절감(사전 베이스라인 ~`18K` 대비 `~86%` 절감)하며, `dailyRunsUsed >= maxDailyAutonomousRuns` 또는 `dailyTokensUsed >= dailyTokenBudget` 도달 시 휴식(`resting`) 상태로 진입한다.
 4. **Quiet Hours & 무응답 지수 백오프**: 야간(`quietHours`)에는 자율 내면 일기는 쓸 수 있어도 **선제 발화(`ChannelBridge`)는 절대 금지**하며, 사용자가 연속 응답하지 않으면 `unansweredPingCount`가 증가해 발화 빈도가 자동 감쇠한다.
 5. **무인 루프 방어**: 크론과 동일하게 Stateless 단발 프롬프트 + `<runtime_environment now="..." tz="..." />` 주입으로 매 턴 최신 현실 시각을 인지한다.
 
@@ -312,13 +316,14 @@ sequenceDiagram
 ### 7.2 CLI 커맨드 (`/doll`) & Web API 규격
 
 - **CLI 커맨드 (`src/commands/doll.ts`)**:
-  - `/doll init` (초기 단일 하네스 Doll 생성 마법사 또는 AI Seed 생성)
+  - `/doll help` (전체 하위 명령어 가이드 및 Telegram `setMyCommands` 메뉴 동기화)
+  - `/doll init [name]` (초기 단일 하네스 Doll 생성 및 마운트)
   - `/doll status` (장착 여부, 현재 `activity`/`mood`/`energy`, 오늘 자율 실행/토큰 사용량)
   - `/doll on` | `/doll off` (하네스 정체성 즉시 장착/해제)
   - `/doll traits` / `/doll beliefs` / `/doll drives [id] [on|off|weight]`
   - `/doll journal [limit]` (최근 자율 활동 일기 열람)
   - `/doll heartbeat [--dry-run]` (자율 Life Loop 수동 1회 트리거)
-  - `/doll evolve` / `/doll history` / `/doll rollback <version>`
+  - `/doll evolve [--force]` / `/doll history` / `/doll rollback <version>` (근거 `evidenceCount >= 3` 신념 승격, `--force`는 24h 성찰 쿨다운 우회)
   - `/doll export --md` (현재 게놈 + 활성 신념을 가독성 높은 `SOUL.md` 포맷으로 출력)
   - `/doll channel [shared | dedicated]`
 - **Web Cockpit REST & SSE (`/v1/dolls/*`)**:

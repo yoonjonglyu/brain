@@ -1,15 +1,19 @@
-# Brain System Architecture Specification (v2.0.5)
+<div align="center">
+  <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="96" />
+</div>
 
-> **Document Version**: 2.0.5  
+# Brain System Architecture Specification (v2.0.6+)
+
+> **Document Version**: 2.0.6+  
 > **Protocol Specification**: Brain Agent XML Protocol v2.3.0  
-> **Target Layers**: All Subsystems (`src/core/`, `src/guards/`, `src/infra/`, `src/kernel/`, `src/models/`, `src/server/`)  
-> **Cross-Reference**: [`README.md`](../README.md), [`docs/README.md`](./README.md), [`docs/AGENT_BACKEND.md`](./AGENT_BACKEND.md)
+> **Target Layers**: All Subsystems (`src/core/`, `src/guards/`, `src/infra/`, `src/kernel/`, `src/models/`, `src/modules/`, `src/server/`)  
+> **Cross-Reference**: [`README.md`](../README.md), [`docs/README.md`](./README.md), [`docs/DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md), [`docs/AGENT_BACKEND.md`](./AGENT_BACKEND.md)
 
 ---
 
 ## 1. Executive Summary & Core Philosophy
 
-**Brain** is an enterprise-grade autonomous AI agent harness and recursive execution operating system. Rather than acting as a simple prompt wrapper around Large Language Models (LLMs), Brain provides an execution engine designed for determinism, hermetic isolation, safety guardrails, and autonomous task completion.
+**Brain** is an enterprise-grade autonomous AI agent harness and recursive execution operating system, optionally extensible with a single mounted autonomous Doll identity (**Aria · Azure Dragon**, [`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md)) under strict Zero Core Coupling (`0` extra tokens and `0` DB writes when unmounted). Rather than acting as a simple prompt wrapper around Large Language Models (LLMs), Brain provides an execution engine designed for determinism, hermetic isolation, safety guardrails, and autonomous task completion.
 
 ```mermaid
 graph TD
@@ -23,12 +27,14 @@ graph TD
     Clients["Client Interfaces<br/>(CLI / Web UI / Gateway / REST API)"]:::client
     Server["Server & Backend Subsystem<br/>(Job Queue / Worker Pool / Auth / WebSocket / SSE)"]:::server
     CoreEngine["Core Execution Engine<br/>(BrainEngine / AgentLoop / PlanCoordinator / Dispatcher)"]:::core
+    DollsLayer["Optional Mounted Doll Identity<br/>(Aria · src/modules/dolls/ · Zero Core Coupling)"]:::memory
     MemoryLayer["Memory & Context Layer<br/>(Elastic Budget / Profile / Chronicle / LongTerm)"]:::memory
     Guardrails["Guardrails & Sandbox<br/>(Schema Validator / Path Guard / Shell Guard / Interceptor / Sandbox)"]:::security
     ToolsMesh["Tools & Model Mesh<br/>(Atomic Tools / Middleware Pipeline / Fallback Router / Circuit Breaker)"]:::infra
 
     Clients --> Server
     Server --> CoreEngine
+    CoreEngine -.->|Optional Hook <= 280 tok| DollsLayer
     CoreEngine --> MemoryLayer
     CoreEngine --> Guardrails
     CoreEngine --> ToolsMesh
@@ -86,7 +92,7 @@ flowchart TD
         PIPE["Tool Middleware Pipeline (src/core/middleware/pipeline.ts)"]
         REDIRECT["Redirect Middleware (src/core/middleware/redirect-middleware.ts)"]
         NORM["Normalize Middleware (src/core/middleware/normalize-middleware.ts)"]
-        ATOMIC["11 Atomic Tools (src/agent-tools/)"]
+        ATOMIC["12 Atomic Tools (incl. self) (src/agent-tools/)"]
         SKILLS["Skill & Plugin Loader (src/core/skills/, src/plugins/)"]
     end
 

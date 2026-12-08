@@ -1,15 +1,19 @@
-# Brain 시스템 아키텍처 명세서 (v2.0.5)
+<div align="center">
+  <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="96" />
+</div>
 
-> **문서 버전**: 2.0.5  
+# Brain 시스템 아키텍처 명세서 (v2.0.6+)
+
+> **문서 버전**: 2.0.6+  
 > **프로토콜 규격**: Brain Agent XML Protocol v2.3.0  
-> **대상 레이어**: 전체 서브시스템 (`src/core/`, `src/guards/`, `src/infra/`, `src/kernel/`, `src/models/`, `src/server/`)  
-> **상위 연계**: [`README.ko.md`](../README.ko.md), [`docs/README.ko.md`](./README.ko.md), [`docs/AGENT_BACKEND.md`](./AGENT_BACKEND.md)
+> **대상 레이어**: 전체 서브시스템 (`src/core/`, `src/guards/`, `src/infra/`, `src/kernel/`, `src/models/`, `src/modules/`, `src/server/`)  
+> **상위 연계**: [`README.ko.md`](../README.ko.md), [`docs/README.ko.md`](./README.ko.md), [`docs/DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md), [`docs/AGENT_BACKEND.md`](./AGENT_BACKEND.md)
 
 ---
 
 ## 1. 개요 및 핵심 철학
 
-**Brain**은 대형 언어 모델(LLM)을 엔터프라이즈 환경에서 자율적이고 안정적으로 구동하기 위한 **독립형 에이전트 OS 및 하네스(Harness) 프레임워크**입니다. 단순한 프롬프트 래퍼가 아닌, 비결정적 모델 출력을 안전하고 결정론적인 실행 환경과 연결하는 포괄적인 시스템입니다.
+**Brain**은 대형 언어 모델(LLM)을 자율적이고 안정적으로 구동하기 위한 **독립형 퍼스널 AGI 에이전트 OS 및 하네스(Harness) 프레임워크**이며, Zero Core Coupling 원칙 아래 단일 장착 자율 정체성 **Dolls (`Aria · 청룡`, [`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md))**를 선택적으로 결합할 수 있습니다(미장착 시 토큰·DB 비용 0). 단순한 프롬프트 래퍼가 아닌, 비결정적 모델 출력을 안전하고 결정론적인 실행 환경과 연결하는 포괄적인 시스템입니다.
 
 ```mermaid
 graph TD
@@ -23,12 +27,14 @@ graph TD
     Clients["Client Interfaces<br/>(CLI / Web UI / Gateway / REST API)"]:::client
     Server["Server & Backend Subsystem<br/>(Job Queue / Worker Pool / Auth / WebSocket / SSE)"]:::server
     CoreEngine["Core Execution Engine<br/>(BrainEngine / AgentLoop / PlanCoordinator / Dispatcher)"]:::core
+    DollsLayer["Optional Mounted Doll Identity<br/>(Aria · src/modules/dolls/ · Zero Core Coupling)"]:::memory
     MemoryLayer["Memory & Context Layer<br/>(Elastic Budget / Profile / Chronicle / LongTerm)"]:::memory
     Guardrails["Guardrails & Sandbox<br/>(Schema Validator / Path Guard / Shell Guard / Interceptor / Sandbox)"]:::security
     ToolsMesh["Tools & Model Mesh<br/>(Atomic Tools / Middleware Pipeline / Fallback Router / Circuit Breaker)"]:::infra
 
     Clients --> Server
     Server --> CoreEngine
+    CoreEngine -.->|Optional Hook <= 280 tok| DollsLayer
     CoreEngine --> MemoryLayer
     CoreEngine --> Guardrails
     CoreEngine --> ToolsMesh
@@ -86,7 +92,7 @@ flowchart TD
         PIPE["도구 미들웨어 파이프라인 (src/core/middleware/pipeline.ts)"]
         REDIRECT["도구 별칭 자동 리다이렉션 (src/core/middleware/redirect-middleware.ts)"]
         NORM["인자 자동 정규화 미들웨어 (src/core/middleware/normalize-middleware.ts)"]
-        ATOMIC["11대 아토믹 도구군 (src/agent-tools/)"]
+        ATOMIC["12대 아토믹 도구군 (self 포함) (src/agent-tools/)"]
         SKILLS["스킬 및 플러그인 로더 (src/core/skills/, src/plugins/)"]
     end
 

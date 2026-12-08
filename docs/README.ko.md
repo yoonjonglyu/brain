@@ -1,8 +1,12 @@
-# Brain 시스템 아키텍처 문서 인덱스 (v2.0.6)
+<div align="center">
+  <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="96" />
+</div>
+
+# Brain 시스템 아키텍처 문서 인덱스 (v2.0.6+)
 
 > **언어**: [ [English](./README.md) | 한국어 ]
 
-**Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며 장기 기억·멀티 페르소나·24/7 자율 비서·안전한 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 런타임**입니다.
+**Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며 장기 기억·직무/페르소나 프로파일·선택적 단일 하네스 자아 **Dolls (`Aria · 청룡`)**·24/7 자율 비서·안전 폐루프 RSI·XML 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 하네스**입니다.
 
 ---
 
@@ -85,4 +89,6 @@
     - 크론 기본 `catchUpPolicy: 'run_once'` 및 절전 복귀 시계 점프 감지, TCB 4단계 불변·가변 경계(`config/rsi-boundary.json` + `SelfBoundaryGuard`), 12번째 내장 도구 `self`(`inspectSelfAsync`, `proposePatchAsync`, `promoteProposalAsync`, `migrateStateAsync`), Worktree 격리 수술실 + `/rsi` 커맨드, `GatewayWatchdog` 자동 롤백, `RsiStateMigrator` 온라인 백업/복원, Tier 2 `~/.brain/` 오버레이 분리(`RsiOverlayManager`), `RsiUpdateReconciler` 업스트림 자동 졸업(`superseded`)/재적응(`needs_readapt`) 및 **59개 헤르메틱 테스트 스위트** 달성.
 19. **Phase 19: Stateless · 시각 인지 크론 및 Mission Control 웹 콕핏 고도화 (v2.0.6, Completed ✅)**
     - `<runtime_environment>` 내 `now`/`tz`/`default_deliver` 실시간 주입 및 반복 크론 기본 Stateless 실행 전환(`metadata.retainHistory: true` 옵트인), Zero-build 중앙 `BrainStore`, `/v1/events/stream` SSE 텔레메트리, Mission Control Bento 오버뷰(서킷 브레이커 메시·SVG 예산 게이지·크론 제어), `RSI Console`, 우측 `Live Agent Inspector`(`Ctrl+I`), 멀티 세션 전환기 및 `Ctrl+K` 커맨드 팔레트 탑재.
+20. **Phase 20: 단일 하네스 Dolls (`Aria`), 라이브 E2E 안정화 및 포커스 보존 컴팩션 (Post-v2.0.6, Completed ✅)**
+    - 선택적 단일 하네스 자율 정체성 `Dolls`(`docs/DOLLS_ARCHITECTURE.md`, `dolls.db`, `/doll`, 웹 `#/dolls`, 승인된 청룡 엠블럼 `assets/dolls/aria-logo.png`), fail-closed `dollAllowedTools` Heartbeat 샌드박스 + 경량 `chat` 실행(`~86%` 토큰 절감), 텔레그램 직렬 큐·Safe HTML·명령어 메뉴 동기화, 30분 영구 오류 모델 격리 & 동적 폴백, 슬래시 플래그 포워딩 & 중첩 XML `<args>` 보안 수정, 병렬 읽기 관찰 보존, 포커스·앵커 보존 `/compact` 및 **64개 헤르메틱 테스트 스위트** 달성.
 
