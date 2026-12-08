@@ -2984,6 +2984,8 @@ body.dark-theme {
   border-radius: 10px;
   border: 1px solid rgba(45, 212, 191, 0.35);
   box-shadow: 0 0 14px rgba(45, 212, 191, 0.16);
+  object-fit: cover;
+  background: #090b10;
   flex-shrink: 0;
 }
 .doll-init-grid {

@@ -34,6 +34,7 @@ const BUILT_WEB_ASSETS = [
   'index.html',
   'style.css',
   'aria-logo.svg',
+  'aria-logo.png',
   'store.js',
   'app.js',
   'modals.js',
@@ -61,7 +62,7 @@ function main() {
     const assetRel = path.join('dist', 'src', 'server', 'web', assetName);
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, assetRel)), `Missing web UI asset: ${assetRel}`);
   }
-  console.log('  ✅ 1. Built entrypoints, 12 tool manifests & 11 web UI assets verified');
+  console.log('  ✅ 1. Built entrypoints, 12 tool manifests & 12 web UI assets verified');
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-dist-smoke-'));
   const tmpHome = path.join(tmpRoot, 'home');

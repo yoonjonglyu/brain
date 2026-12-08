@@ -152,6 +152,17 @@ async function runWebUiParityTests() {
     );
     assert.ok(logoRes.body.includes('<svg'), 'aria-logo.svg must contain <svg markup');
 
+    const pngRes = await fetchUrl(port, '/aria-logo.png');
+    assert.strictEqual(pngRes.statusCode, 200, 'GET /aria-logo.png must return 200');
+    assert.ok(
+      String(pngRes.headers['content-type'] || '').includes('image/png'),
+      'GET /aria-logo.png must serve image/png'
+    );
+    assert.ok(
+      Number(pngRes.headers['content-length'] || pngRes.body.length) > 1000,
+      'aria-logo.png must be non-empty (> 1000 bytes)'
+    );
+
     for (const jsFile of WEB_JS_FILES) {
       const jsRes = await fetchUrl(port, `/${jsFile}`);
       assert.strictEqual(jsRes.statusCode, 200, `GET /${jsFile} must return 200`);
@@ -225,7 +236,7 @@ async function runWebUiParityTests() {
       });
     });
 
-    console.log(`    ✅ Live BrainServer served 11 Web UI assets, 18/18 bootstrap APIs & SSE snapshot stream cleanly`);
+    console.log(`    ✅ Live BrainServer served 12 Web UI assets, 18/18 bootstrap APIs & SSE snapshot stream cleanly`);
   } finally {
     server.stop();
   }

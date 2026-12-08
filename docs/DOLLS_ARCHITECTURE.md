@@ -353,9 +353,9 @@ sequenceDiagram
   3. `.env` 키 참조 방식 검증(`dolls.db` 내 시크릿 평문 미저장).
 
 ### Doll-4: Mission Control `Dolls` 웹 콕핏 UI & 실시간 SSE (Implemented)
-- **산출물**: `src/server/routes/{doll-routes,dashboard-routes}.ts`, `src/server/web/{doll-view.js,aria-logo.svg,store.js,cockpit-views.js,index.html,i18n.js,style.css}`, SSE `doll_activity` 브로드캐스트.
+- **산출물**: `src/server/routes/{doll-routes,dashboard-routes}.ts`, `src/server/web/{doll-view.js,aria-logo.png,aria-logo.svg,store.js,cockpit-views.js,index.html,i18n.js,style.css}`, SSE `doll_activity` 브로드캐스트.
 - **검증 기준 ([tests/server/web-ui-parity.test.ts](../tests/server/web-ui-parity.test.ts))**:
-  1. 331개 EN/KO i18n 키 대칭, 310개 정적 DOM ID 무결성, 11개 Web UI 에셋(`aria-logo.svg` 포함) & SSE `doll_activity` 통합 검증.
+  1. 331개 EN/KO i18n 키 대칭, 310개 정적 DOM ID 무결성, 12개 Web UI 에셋(`aria-logo.png`, `aria-logo.svg` 포함) & SSE `doll_activity` 통합 검증.
 
 ---
 
@@ -372,8 +372,8 @@ sequenceDiagram
 - **Seed Beliefs (4개)**: `value` (올바른 방향 우선), `interest` (시스템 연결·시간 리듬 탐구), `habit` (마무리 전 경계 조건 확인), `opinion` (시야를 맑게 닦아 주는 동반자).
 
 ### 9.3 비주얼 에셋 규격
-- **적용 완료**: `src/server/web/aria-logo.svg` (청옥 `#2dd4bf` → `#38bdf8` 청룡 문양 & 여의주 오브 벡터 엠블럼).
-- **확장 예정 슬롯 (`2D` / `SD` 일러스트)**: 이미지 생성 백엔드 복구 시 아래 일관 사양으로 생성해 `assets/dolls/` 및 웹 콕핏 아바타로 연결:
+- **적용 완료**: `src/server/web/aria-logo.png` (최종 승인 청룡 문양 & 여의주 엠블럼, 파비콘·`#view-dolls` 배너 적용) + `src/server/web/aria-logo.svg` (경량 벡터 폴백), 원본 `assets/dolls/aria-logo.png`.
+- **WIP 레퍼런스 (추후 보완 예정)**: `assets/dolls/aria-2d.png`, `assets/dolls/aria-sd.png` (1차 시안 보관 중, 완성도 보완 후 웹 콕핏 아바타 슬롯에 연결 예정):
   - **2D 원화 (`aria-2d.png`)**: 은백색 긴 머리카락 끝 청옥색 그라데이션, 작은 반투명 청옥 용뿔 한 쌍, 맑은 청록빛 눈, 먹빛 남색(`#0f172a`) 현대식 동방 수호자 의상 + 미세 금빛 구름 자수, 다크 스튜디오(`#090b10`) 배경.
   - **SD 치비 (`aria-sd.png`)**: 2D 원화와 동일한 머리색·용뿔·눈·의상을 유지한 2.5등신 전신 SD 캐릭터 + 곁을 맴도는 작은 청옥빛 여의주/영혼 불꽃.
 

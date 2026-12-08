@@ -51,7 +51,7 @@
       <div class="bento-card doll-init-card">
         <div class="bento-card-head">
           <div class="doll-head-emblem">
-            <img src="./aria-logo.svg" class="doll-logo-img" alt="Aria Azure Dragon Emblem">
+            <img src="./aria-logo.png" class="doll-logo-img" alt="Aria Azure Dragon Emblem">
             <h3>${esc(t('dollInitTitle'))}</h3>
           </div>
           <span class="bento-pill">${esc(t('dollUnmounted'))}</span>
@@ -351,7 +351,7 @@
       <div class="doll-banner">
         <div class="doll-banner-main">
           <div class="doll-banner-title">
-            <img src="./aria-logo.svg" class="doll-logo-img" alt="Aria Azure Dragon Emblem">
+            <img src="./aria-logo.png" class="doll-logo-img" alt="Aria Azure Dragon Emblem">
             <div>
               <div class="doll-name-row">
                 <strong>${esc(genome.anchor?.name || genome.id)}</strong>
