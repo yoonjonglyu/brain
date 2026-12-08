@@ -10,8 +10,16 @@ export const councilHandler: SlashCommandHandler = {
   description: 'Run multi-profile engineering handoff or character roundtable (/council [--profiles=a,b,c] [--rounds=1..3] [--wt] <topic>)',
   category: 'task',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
-    let profiles: string[] | undefined;
-    let rounds = 1;
+    let profiles: string[] | undefined =
+      typeof ctx.flags?.profiles === 'string' && ctx.flags.profiles.trim()
+        ? ctx.flags.profiles.split(',').map((s: string) => s.trim()).filter(Boolean)
+        : Array.isArray(ctx.flags?.profiles)
+          ? ctx.flags.profiles.map((s: any) => String(s).trim()).filter(Boolean)
+          : undefined;
+    let rounds =
+      ctx.flags?.rounds !== undefined && Number.isFinite(Number(ctx.flags.rounds))
+        ? Number(ctx.flags.rounds)
+        : 1;
     let isolateWorktree = Boolean(ctx.flags?.worktree || ctx.flags?.wt);
     const topicTokens: string[] = [];
 

@@ -11,8 +11,14 @@ export const ingestHandler: SlashCommandHandler = {
   category: 'memory',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || '').toLowerCase();
-    let scopeId = ctx?.session?.profile?.profileId || 'developer';
-    let domain: string | undefined;
+    let scopeId =
+      typeof ctx?.flags?.scope === 'string' && ctx.flags.scope.trim()
+        ? ctx.flags.scope.trim()
+        : (ctx?.session?.profile?.profileId || 'developer');
+    let domain: string | undefined =
+      typeof ctx?.flags?.domain === 'string' && ctx.flags.domain.trim()
+        ? ctx.flags.domain.trim()
+        : undefined;
     const targets: string[] = [];
 
     for (let i = 0; i < args.length; i++) {

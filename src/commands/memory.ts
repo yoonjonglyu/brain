@@ -42,9 +42,14 @@ export const memoryHandler: SlashCommandHandler = {
           kind = rest[0].toLowerCase() as MemoryAtomKind;
           idxStart = 1;
         }
-        let slotKey: string | undefined;
-        let dueAt: string | undefined;
-        let importance = 3;
+        let slotKey: string | undefined =
+          typeof ctx?.flags?.slot === 'string' && ctx.flags.slot.trim() ? ctx.flags.slot.trim() : undefined;
+        let dueAt: string | undefined =
+          typeof ctx?.flags?.due === 'string' && ctx.flags.due.trim() ? ctx.flags.due.trim() : undefined;
+        let importance =
+          ctx?.flags?.imp !== undefined && Number.isFinite(Number(ctx.flags.imp))
+            ? Number(ctx.flags.imp)
+            : 3;
         const contentParts: string[] = [];
 
         for (let i = idxStart; i < rest.length; i++) {

@@ -44,10 +44,10 @@ export const dollHandler: SlashCommandHandler = {
   description:
     'Manage mounted single-harness Doll identity (/doll [init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel])',
   category: 'session',
-  async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
+  async execute(args: string[], ctx?: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
 
-    if (sub === 'help' || sub === '?' || sub === '-h' || sub === '--help') {
+    if (Boolean(ctx?.flags?.help || ctx?.flags?.h) || sub === 'help' || sub === '?' || sub === '-h' || sub === '--help') {
       return {
         output: buildDollHelpText(),
         stats: { apiCalls: 0, tokens: 0 },
@@ -201,7 +201,7 @@ export const dollHandler: SlashCommandHandler = {
     }
 
     if (sub === 'heartbeat') {
-      const dryRun = args.includes('--dry-run');
+      const dryRun = Boolean(args.includes('--dry-run') || ctx?.flags?.['dry-run'] || ctx?.flags?.dryRun);
       const res = await dollManager.tickHeartbeatIfDueAsync({ force: true, dryRun });
       if (res.dryRun) {
         return {
@@ -222,7 +222,7 @@ export const dollHandler: SlashCommandHandler = {
     }
 
     if (sub === 'evolve') {
-      const force = args.includes('--force');
+      const force = Boolean(args.includes('--force') || ctx?.flags?.force || ctx?.flags?.f);
       try {
         const res = dollManager.runEvolutionCycle(undefined, { force });
         if (!res.evolved) {

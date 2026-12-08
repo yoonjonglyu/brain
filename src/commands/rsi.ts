@@ -24,7 +24,7 @@ export const rsiHandler: SlashCommandHandler = {
   aliases: [],
   description: 'Inspect self-diagnostics, boundaries, and RSI proposals (/rsi [status|list|show|promote|reject|reconcile|boundary])',
   category: 'tools',
-  async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
+  async execute(args: string[], ctx?: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
 
     if (sub === 'status' || sub === 'inspect') {
@@ -126,7 +126,7 @@ export const rsiHandler: SlashCommandHandler = {
 
     if (sub === 'reconcile' || sub === 'sync') {
       const rest = args.slice(1);
-      const apply = rest.includes('--apply');
+      const apply = Boolean(rest.includes('--apply') || ctx?.flags?.apply);
       const upstreamRef = rest.find((a) => !a.startsWith('--')) || 'origin/main';
       const res = await rsiUpdateReconciler.reconcileWithUpstream({
         upstreamRef,

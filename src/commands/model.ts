@@ -14,11 +14,23 @@ function parseSettingValue(raw: string): any {
   return trimmed;
 }
 
-function parseAddArgs(restArgs: string[]) {
+function parseAddArgs(restArgs: string[], flags: Record<string, any> = {}) {
   const positionals: string[] = [];
   const capabilities: Record<string, any> = {};
   const pricing: Record<string, any> = {};
   const spec: Record<string, any> = {};
+
+  if (flags['no-sys'] || flags.noSys) capabilities.supportsSystemInstruction = false;
+  if (flags.sys) capabilities.supportsSystemInstruction = true;
+  if (flags.local) spec.isLocal = true;
+  if (flags.compact) capabilities.capacityClass = 'compact';
+  if (flags.tier !== undefined && Number.isFinite(Number(flags.tier))) spec.tier = Number(flags.tier);
+  if (flags.tpm !== undefined && Number.isFinite(Number(flags.tpm))) capabilities.tpmLimit = Number(flags.tpm);
+  if (flags.timeout !== undefined && Number.isFinite(Number(flags.timeout))) capabilities.timeoutMs = Number(flags.timeout);
+  if (flags.retries !== undefined && Number.isFinite(Number(flags.retries))) capabilities.maxRetries = Number(flags.retries);
+  if (typeof flags.class === 'string' && flags.class.trim()) capabilities.capacityClass = flags.class.trim();
+  if (flags['input-cost'] !== undefined && Number.isFinite(Number(flags['input-cost']))) pricing.inputPer1M = Number(flags['input-cost']);
+  if (flags['output-cost'] !== undefined && Number.isFinite(Number(flags['output-cost']))) pricing.outputPer1M = Number(flags['output-cost']);
 
   for (let i = 0; i < restArgs.length; i++) {
     const token = restArgs[i];
@@ -284,7 +296,7 @@ export const modelHandler: SlashCommandHandler = {
     }
 
     if (sub === 'add') {
-      const { positionals, spec, capabilities, pricing } = parseAddArgs(args.slice(1));
+      const { positionals, spec, capabilities, pricing } = parseAddArgs(args.slice(1), ctx.flags);
       const [id, endpoint, modelName, ctxWin, fallback] = positionals;
       if (!id || !endpoint || !modelName) {
         return {
