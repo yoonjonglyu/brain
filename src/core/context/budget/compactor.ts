@@ -190,7 +190,7 @@ export class BudgetCompactor {
       if (modelManager && typeof (modelManager as any).generate === 'function') {
         const prompt = `Summarize the following past conversation turns into a dense, factual summary (1-2 paragraphs) preserving key technical decisions, user requests/preferences, and intermediate results:\n\n${oldTurnTexts.slice(0, summaryInputCap)}`;
 
-        const timeoutMs = (configManager as any)?.get ? (configManager as any).get('budget.summaryTimeoutMs', 3000) : 3000;
+        const timeoutMs = (configManager as any)?.get ? (configManager as any).get('budget.summaryTimeoutMs', 20000) : 20000;
         const res = await runWithAbortTimeout(
           (signal) => modelManager.generate(prompt, {
             system: 'You are an expert context summarizer. Be extremely factual and concise.',
@@ -399,16 +399,129 @@ export class BudgetCompactor {
 
     lines.push(cleanNew);
 
+    const isPinned = (line: string) => line.startsWith('[Pinned Focus]');
+    const pinnedLines = lines.filter(isPinned);
+    const rollingLines = lines.filter((l) => !isPinned(l)).slice(-12);
+
     const cap = Math.max(300, maxChars || 1600);
-    let merged = lines.slice(-12).join('\n');
-    if (merged.length > cap) {
-      merged = merged.slice(merged.length - cap);
-      const firstNewline = merged.indexOf('\n');
-      if (firstNewline > 0 && firstNewline < 150) {
-        merged = merged.slice(firstNewline + 1);
+    const pinnedBlock = pinnedLines.join('\n');
+    const rollingBudget = Math.max(0, cap - (pinnedBlock ? pinnedBlock.length + 1 : 0));
+
+    let rollingMerged = rollingLines.join('\n');
+    if (rollingMerged.length > rollingBudget) {
+      if (rollingBudget <= 0) {
+        rollingMerged = '';
+      } else {
+        rollingMerged = rollingMerged.slice(rollingMerged.length - rollingBudget);
+        const firstNewline = rollingMerged.indexOf('\n');
+        if (firstNewline > 0 && firstNewline < 150) {
+          rollingMerged = rollingMerged.slice(firstNewline + 1);
+        }
       }
     }
+
+    let merged = [pinnedBlock, rollingMerged].filter(Boolean).join('\n');
+    if (merged.length > cap) {
+      merged = merged.slice(0, cap);
+    }
     session.context.layer.chat_summary = merged;
+  }
+
+  private _buildDeterministicCompactSummary(
+    existingSummary: string,
+    turnDigestLines: string[],
+    focusInstruction?: string,
+    maxChars: number = 1200
+  ): string {
+    const cleanExistingLines = existingSummary
+      ? existingSummary
+          .replace(/\[Notice: Context window exceeded;[^\]]+\]/g, '')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+      : [];
+
+    const uniqueLines: string[] = [];
+    const seen = new Set<string>();
+    for (const rawLine of [...cleanExistingLines, ...turnDigestLines]) {
+      const line = rawLine.trim();
+      if (!line || seen.has(line)) continue;
+      seen.add(line);
+      uniqueLines.push(line);
+    }
+
+    const focusClean = String(focusInstruction || '').trim();
+    const rawFocusTokens = focusClean.match(/[a-z0-9_=-]{2,}|[\uAC00-\uD7A3]{2,}/gi) || [];
+    const stopWords = new Set(['must', 'keep', 'always', 'never', 'with', 'from', 'that', 'this', '반드시', '요약', '보존', '보존해줘', '유지', '유지해줘', '해줘', '조건']);
+    const focusTokens = Array.from(
+      new Set(
+        rawFocusTokens
+          .map((t) => t.toLowerCase())
+          .filter((t) => !stopWords.has(t))
+      )
+    );
+    // Include numeric substrings embedded in compound tokens like API_PORT=4919 or 300초
+    const numericTokens = focusClean.match(/\d{2,}/g) || [];
+    for (const num of numericTokens) {
+      if (!focusTokens.includes(num)) focusTokens.push(num);
+    }
+
+    const decisionPattern = /(?:=|\d{2,}|결정|합의|고정|정책|규칙|필수|타임아웃|포트|\b(?:must|always|never|rule|policy|port|timeout|decision|agreed)\b)/i;
+
+    const scored = uniqueLines.map((line, idx) => {
+      const lower = line.toLowerCase();
+      const isPinned = line.startsWith('[Pinned Focus]');
+      let focusHits = 0;
+      for (const tok of focusTokens) {
+        if (lower.includes(tok)) focusHits++;
+      }
+      const isDecisionOrAnchor = idx <= 1 || decisionPattern.test(line);
+      const isRecent = idx >= Math.max(0, uniqueLines.length - 4);
+      const priority =
+        (isPinned ? 1000 : 0) +
+        focusHits * 100 +
+        (isDecisionOrAnchor ? 15 : 0) +
+        (isRecent ? 10 : 0);
+      return { idx, line, priority, focusHits };
+    });
+
+    const chosenIndices = new Set<number>();
+    let usedChars = 0;
+
+    // Select highest-priority lines first (focus/pinned -> decisions/anchors -> recent), keeping chronological order when emitting
+    const ranked = [...scored].sort((a, b) => (b.priority - a.priority) || (b.idx - a.idx));
+    for (const item of ranked) {
+      if (usedChars > 0 && item.priority === 0 && chosenIndices.size >= 4) continue;
+      const needed = item.line.length + (chosenIndices.size > 0 ? 1 : 0);
+      if (usedChars + needed <= maxChars) {
+        chosenIndices.add(item.idx);
+        usedChars += needed;
+      }
+    }
+
+    const assembledLines = scored
+      .filter((s) => chosenIndices.has(s.idx))
+      .map((s) => s.line);
+
+    let assembled = assembledLines.join('\n');
+
+    if (focusClean) {
+      const assembledLower = assembled.toLowerCase();
+      const matchedCount = focusTokens.filter((t) => assembledLower.includes(t)).length;
+      const enoughCovered = focusTokens.length > 0 && matchedCount >= Math.ceil(focusTokens.length * 0.5);
+      const hasPinnedAlready = assembledLines.some((l) => l.startsWith('[Pinned Focus]'));
+      if (!enoughCovered && !hasPinnedAlready) {
+        const pinnedLine = `[Pinned Focus] ${focusClean.slice(0, 200)}`;
+        const candidate = assembled ? `${pinnedLine}\n${assembled}` : pinnedLine;
+        assembled = candidate.slice(0, maxChars);
+      }
+    }
+
+    if (!assembled && uniqueLines.length > 0) {
+      assembled = uniqueLines.slice(-4).join('\n').slice(0, maxChars);
+    }
+
+    return assembled;
   }
 
   /**
@@ -519,13 +632,18 @@ export class BudgetCompactor {
           typeof (modelManager as any).generate === 'function'
         ) {
           const focusHint = options.focusInstruction
-            ? `\nSpecial preservation instruction: ${options.focusInstruction}`
+            ? `\nSpecial preservation instruction (MUST preserve all named values, ports, timeouts, identifiers, and constraints verbatim): ${options.focusInstruction}`
             : '';
-          const prompt = `Compress the following past conversation history and summary into a dense, concise summary of at most 5 lines focusing on key decisions, user preferences, and ongoing task state.${focusHint}\n\n${combinedRaw.slice(0, 3500)}`;
-          const compactTimeoutMs = (configManager as any)?.get ? (configManager as any).get('budget.summaryTimeoutMs', 3000) : 3000;
+          const prompt = `Compress the following past conversation history and summary into a dense, concise summary of at most 6 lines focusing on key decisions, exact numbers/ports/identifiers, user preferences, and ongoing task state.${focusHint}\n\n${combinedRaw.slice(0, 6000)}`;
+          const compactTimeoutMs = (configManager as any)?.get
+            ? (configManager as any).get(
+                'budget.compactTimeoutMs',
+                (configManager as any).get('budget.summaryTimeoutMs', 25000)
+              )
+            : 25000;
           const res = await runWithAbortTimeout(
             (signal) => modelManager.generate(prompt, {
-              system: 'You are a context compaction specialist. Remove unnecessary greetings and redundancy, and summarize only the core facts concisely.',
+              system: 'You are a context compaction specialist. Remove unnecessary greetings and redundancy, and preserve all core facts, exact numbers, identifiers, and decisions verbatim.',
               modelOverride: options.modelId || session.context?.model,
               sessionId: (session as any)?.sessionId || 'budget-compactor',
               signal,
@@ -535,7 +653,7 @@ export class BudgetCompactor {
           );
           const text = (res as any)?.text || (typeof res === 'string' ? res : '');
           if (text && text.trim().length > 10) {
-            newSummary = text.trim().slice(0, 650);
+            newSummary = text.trim().slice(0, 1200);
             llmSucceeded = true;
           }
         }
@@ -544,18 +662,12 @@ export class BudgetCompactor {
       }
 
       if (!llmSucceeded) {
-        const mergedLines = [
-          ...(existingSummary
-            ? existingSummary
-                .replace(/\[Notice: Context window exceeded;[^\]]+\]/g, '')
-                .split('\n')
-                .map((l) => l.trim())
-                .filter(Boolean)
-            : []),
-          ...turnDigestLines,
-        ];
-        const uniqueLines = Array.from(new Set(mergedLines)).slice(-6);
-        newSummary = uniqueLines.join('\n').slice(-600);
+        newSummary = this._buildDeterministicCompactSummary(
+          existingSummary,
+          turnDigestLines,
+          options.focusInstruction,
+          1200
+        );
       }
     }
 
