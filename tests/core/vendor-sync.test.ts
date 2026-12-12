@@ -493,3 +493,16 @@ test('FlagParser + /model sync + /model endpoint + Web API routes work cohesivel
     globalThis.fetch = origFetch;
   }
 });
+
+test('/help, /help model, and /model help include vendor sync and endpoint commands', async () => {
+  const helpOverview = await executeSlashCommand(runner, session, '/help');
+  assert.ok(helpOverview?.output?.includes('/model sync'), helpOverview?.output);
+  assert.ok(helpOverview?.output?.includes('/model endpoint'), helpOverview?.output);
+
+  const helpModel = await executeSlashCommand(runner, session, '/help model');
+  assert.ok(helpModel?.output?.includes('/model sync [vendor]'), helpModel?.output);
+  assert.ok(helpModel?.output?.includes('/model endpoint list'), helpModel?.output);
+
+  const modelHelp = await executeSlashCommand(runner, session, '/model help');
+  assert.strictEqual(modelHelp?.output, helpModel?.output);
+});

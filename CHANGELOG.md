@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+- **Protocol-Driven Vendor Model Catalog Sync & Endpoint Management (`src/models/vendor-sync.ts`, `src/models/index.ts`, `src/models/fallback-router.ts`, `src/commands/model.ts`, `src/commands/system.ts`, `src/server/routes/system-routes.ts`)**:
+  - Added pluggable `VendorDiscoveryRegistry` supporting 5 protocols (`google`, `openrouter`, `anthropic`, `ollama`, `openai-compatible`) with chat-capable filtering (`isChatCapableModelId`), SSRF URL validation (loopback permitted for local endpoints), and non-destructive merge (`mergeVendorDiscoveryIntoRegistry`).
+  - Protected `origin: 'custom'` models, `userOverrides` from `/model set`, and `default`/`stages`/`specialized` references; soft-deprecated missing vendor models (`vendorStatus: 'deprecated'`) and automatically skipped them in `FallbackRouter` and `_buildDynamicFallbackHops`, while keeping offline/unreachable/unconfigured endpoints untouched.
+  - Added `/model sync [vendor] [--dry-run] [--no-add-new] [--prune] [--limit N] [--filter text] [--all]`, `/model endpoint [list|add|remove]`, `/model help`, `/help model`, CLI `brain model sync|endpoint`, REST endpoints (`POST /v1/models/sync`, `GET/POST/DELETE /v1/models/endpoints`), and hermetic test suite (`tests/core/vendor-sync.test.ts`).
+
+---
+
 ## [2.0.7] - 2026-12-09 (Single-Harness Dolls 'Aria', Resilience Routing, Security & Focus Compaction Hardening)
 
 ### Added

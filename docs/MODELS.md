@@ -1,10 +1,10 @@
 # Brain Model Subsystem Specification (Production Major Version)
 
 ---
-- **문서 버전**: 2.1.0 (Enterprise Model Gateway & CostLedger)
+- **문서 버전**: 2.2.0 (Enterprise Model Gateway, CostLedger & Live Vendor Catalog Sync)
 - **대상 레이어**: `src/models/`, `src/core/budget/cost-ledger.ts`, `config/models.json`
 - **상위 연계**: [`docs/HARNESS.md`](./HARNESS.md)
-- **핵심 목표**: 다중 LLM 프로바이더 추상화(`google`, `openai`, `nvidia`, `anthropic`, 로컬 `Ollama` 자동 탐지), 지능형 라우팅, 무중단 장애 폴백, `CostLedger` 실시간 비용 계량 및 하드 예산 상한, 스트리밍 및 취소 신호 전파
+- **핵심 목표**: 다중 LLM 프로바이더 추상화(`google`, `openai`, `nvidia`, `anthropic`, 로컬 `Ollama` 자동 탐지), 프로토콜 기반 실시간 벤더 카탈로그 동기화(`vendor-sync.ts`), 지능형 라우팅, 무중단 장애 폴백, `CostLedger` 실시간 비용 계량 및 하드 예산 상한, 스트리밍 및 취소 신호 전파
 ---
 
 ## 1. 개요 및 설계 철학 (Overview & Foundational Paradigm)
@@ -188,3 +188,35 @@ export interface IModelProvider {
 
 1. **취소 전파 (Cancellation Propagation)**: 사용자가 터미널에서 `Ctrl+C`를 누르거나 웹에서 [중단]을 클릭하면, `AbortController.abort()`가 즉시 하네스 $\rightarrow$ 모델 어댑터 $\rightarrow$ 원격 HTTP 커넥션까지 도달하여 불필요한 토큰 낭비를 원천 차단.
 2. **청크 버퍼링**: 가드레일 실시간 인터셉터([`docs/HARNESS.md`](./HARNESS.md#5))가 청크를 가로채어 검증할 수 있도록 `onChunk` 콜백 파이프라인 제공.
+
+---
+
+## 7. 벤더 모델 카탈로그 실시간 동기화 & 엔드포인트 관리 (`src/models/vendor-sync.ts`)
+
+Brain은 모델명을 코드에 하드코딩하지 않고, 엔드포인트 프로토콜 어댑터(`VendorDiscoveryRegistry`)를 통해 실제 벤더 API에서 모델 목록과 스펙을 조회하여 사용자 레지스트리(`~/.brain/config/models.json`)를 **비파괴적으로 동기화**합니다.
+
+### 7.1 프로토콜별 디스커버리 어댑터
+| 어댑터 | 대상 엔드포인트 | 조회 엔드포인트 및 추출 메타 |
+| :--- | :--- | :--- |
+| **`google`** | `type: "google"` | `GET /v1beta/models` (페이지네이션 + `generateContent` 필터) → `inputTokenLimit`, `outputTokenLimit` |
+| **`openrouter`** | `openrouter` / `openrouter.ai` | `GET /api/v1/models` → `context_length`, `pricing` (`inputPer1M`/`outputPer1M`), `supportsVision`, `supportsTools` |
+| **`anthropic`** | `type: "anthropic"` | `GET /v1/models` → 활성 모델 목록, `display_name`, 토큰 제한 |
+| **`ollama`** | `ollama` / `:11434` | `GET /api/tags` + `POST /api/show` → 로컬 설치 모델, `context_length`, `vision` 감지 |
+| **`openai-compatible`** | `openai`, `nvidia`, 커스텀 OpenAI 호환 | `GET <baseURL>/models` → 활성 모델 및 선택적 컨텍스트/단가 메타 (vLLM/LM Studio/Groq/사내 게이트웨이 자동 지원) |
+
+- **SSRF 방어 & 로컬 허용**: 원격 `discoveryUrl`은 `assertSafePublicUrl()`로 검증하며, 로컬 루프백(`localhost`/`127.0.0.1`)은 `ollama`·`isLocal` 엔드포인트에 한해 허용합니다.
+- **비채팅 유틸리티 필터 (`isChatCapableModelId`)**: 임베딩(`embed*`), 리랭커(`rerank*`), 음성/이미지 생성 전용(`whisper`, `tts`, `dall-e`, `imagen`, `nvclip`) 모델은 신규 자동 등록 대상에서 제외합니다.
+
+### 7.2 비파괴 머지 & 커스텀 보호 원칙
+1. **커스텀 & 오버라이드 보존**: `/model add`로 추가한 모델(`origin: "custom"`)과 `/model set`으로 수정한 필드(`userOverrides`)는 벤더 동기화 시 덮어쓰지 않으며 `--prune`에서도 보호됩니다.
+2. **라우팅 구조 불변**: `default`, `stages`, `specialized`, `presets`, `pipelinePresets`는 동기화 과정에서 임의로 덮어쓰지 않으며, 이를 참조하는 모델은 `--prune` 시에도 삭제되지 않습니다.
+3. **안전한 장애·오프라인 처리**: API 키 미설정(`skipped`), 로컬 서버 미실행(`unreachable`), HTTP 오류(`error`), 빈 목록 반환 시에는 기존 모델을 절대 `deprecated` 처리하지 않습니다.
+4. **소프트 비활성화 & 폴백 자동 제외**: 정상 응답(`status === "ok"`)에서 더 이상 제공되지 않는 모델은 `vendorStatus: "deprecated"`로 마킹되어 `FallbackRouter` 및 `_buildDynamicFallbackHops()`에서 자동 제외됩니다(벤더가 다시 제공하면 `available`로 자동 복구).
+
+### 7.3 명령어 및 REST API
+- **슬래시 / CLI**:
+  - `/model sync [vendor] [--dry-run] [--no-add-new] [--prune] [--limit N] [--filter text] [--all]` (CLI: `brain model sync ...`)
+  - `/model endpoint [list | add <name> <type> [baseURL] ... | remove <name> [--force]]` (CLI: `brain model endpoint ...`)
+- **REST API**:
+  - `POST /v1/models/sync`: 벤더 동기화 실행 (`dryRun`, `endpoints`/`endpoint`, `addNew`, `prune`, `filter`, `limit`)
+  - `GET /v1/models/endpoints`, `POST /v1/models/endpoints`, `DELETE /v1/models/endpoints/:name`: 벤더 엔드포인트 조회·추가·수정·삭제 (`?force=true`)

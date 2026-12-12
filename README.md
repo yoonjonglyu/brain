@@ -88,7 +88,7 @@ Brain cleanly separates **Harness** (the execution engine, tools, memory, and sa
 | **Precision Code Editing Engine** | Fuzzy indentation anchoring, targeted line-level patching (`replaceLinesAsync`), automatic pre/post syntax validation (`node -c`, `python -m py_compile`), and scratch script automation. |
 | **Pluggable Virtual Sandbox Isolation** | Multi-driver execution sandbox (`HostJailDriver`, `DockerSandboxDriver`) with environment sanitization (`EnvSanitizer`) to prevent host credential leaks. |
 | **Model-Aware Elastic Context Engine** | Pull-First skill/knowledge loading, dynamic soft-budget scaling from each model's `contextWindow`/`tpmLimit`, model-aware parallel-read retention (`keepRecent` decay), focus/anchor-preserving `/compact`, and user-input-preserving L1–L4 compaction. |
-| **Multi-Vendor LLM Mesh & Resilient Routing** | Declarative routing (`config/models.json`) across Google GenAI (Gemma 4, Gemini), Anthropic, OpenRouter, OpenAI, NVIDIA NIM, and local offline **Ollama (live-verified)** with dynamic same-vendor fallback, permanent-error quarantine, TPM pacing, and circuit breakers. |
+| **Multi-Vendor LLM Mesh & Resilient Routing** | Declarative routing (`config/models.json`) across Google GenAI (Gemma 4, Gemini), Anthropic, OpenRouter, OpenAI, NVIDIA NIM, and local offline **Ollama (live-verified)** with protocol-driven live vendor catalog sync (`/model sync`), dynamic same-vendor fallback, permanent-error quarantine, TPM pacing, and circuit breakers. |
 | **SQLite WAL Multi-Process Concurrency** | Dedicated high-concurrency storage engines (`tasks.db`, `profiles.db`, `dolls.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) for lock-free simultaneous multi-process operations. |
 | **Smart HITL, Hardline Blocklist & Security** | 4-tier risk classification, `Manual` / `Auto` / `Turbo (/yolo)` policy modes, 4-choice Web/CLI & 3-button Messenger HITL scopes (`Once` / `Session` / `Reject`), unbypassable **Hardline Blocklist**, **SSRF Guard**, sender **RBAC**, **Audit Trail**, and **CostLedger** USD caps. |
 | **24/7 Multi-Gateway Daemon** | Always-on presence on **Telegram, Slack (Socket Mode), and Discord (Gateway WS v10)** with isolated per-channel/thread sessions, debounced live progress streaming, multimodal attachments, event deduplication, `brain gateway setup`, and windowless Windows Interactive Logon Task (`brain gateway startup`). |
@@ -357,7 +357,7 @@ brain/
 | | `/profile` | `[list \| show \| create \| forge \| clone \| export \| delete \| <id>]` | Switch profiles, forge AI characters, or manage custom personas (alias `/switch`) |
 | | `/plan` | `[on \| off \| info]` | Toggle autonomous multi-step planning mode |
 | **Dolls Identity** | `/doll` | `[help \| init \| status \| on \| off \| traits \| beliefs \| drives \| journal \| heartbeat \| evolve \| history \| rollback \| export \| channel]` | Manage the mounted single-harness Doll identity (`Aria`), autonomous heartbeats, drives & evolution |
-| **Models & Config** | `/model` | `[list \| use \| add \| remove \| default \| info]` | Inspect, switch, or dynamically register LLM models |
+| **Models & Config** | `/model` | `[list \| help \| sync \| endpoint \| use \| add \| set \| remove \| default \| info]` | Inspect, switch, dynamically register models, manage vendor endpoints, and sync live vendor catalogs (preserving custom models/overrides) |
 | | `/preset` | `[id \| index]` | Apply pre-configured model routing presets (`planner`, `fast`, `pro`) |
 | | `/key` | `<provider> <key>` | Configure API key for Google, OpenAI, OpenRouter, NVIDIA |
 | | `/env` | `[list \| set \| unset \| init \| path \| wizard]` | Manage `.env` environment variables and run onboarding wizard |
@@ -399,7 +399,7 @@ Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served a
   - `GET /v1/health`: System health, `version`, `installMode`, active model, and registered profiles.
   - `GET /v1/system/update`, `POST /v1/system/update/check`, `POST /v1/system/update/sync`, `POST /v1/system/update/apply`: Check updates, safely sync `~/.brain` config/profiles, and trigger self-update.
   - `GET /v1/desktop/status|windows|frame|policy`, `POST /v1/desktop/focus|input|stop|resume`, `PATCH /v1/desktop/policy`: Remote Desktop streaming frames, touch/keyboard/hotkey injection, Scope Lock, and Kill-Switch control.
-  - `GET /v1/models`, `POST /v1/models`, `DELETE /v1/models/:id`, `POST /v1/models/active`: Runtime model registry & hot-swap.
+  - `GET /v1/models`, `POST /v1/models`, `DELETE /v1/models/:id`, `POST /v1/models/active`, `POST /v1/models/sync`, `GET/POST/DELETE /v1/models/endpoints`: Runtime model registry, hot-swap, live vendor catalog sync, and vendor endpoint CRUD.
   - `GET /v1/config`, `POST /v1/config/key`, `GET/POST /v1/env`, `DELETE /v1/env/:key`: Live `.env` and provider configuration.
   - `GET/POST /v1/profiles`, `GET/DELETE /v1/profiles/:id`, `GET /v1/profiles/:id/avatar`: Profile CRUD and PNG avatar serving.
   - `POST /v1/profiles/generate` & `POST /v1/profiles/import`: AI Character Forge & Character Card v2/v3 JSON/PNG import.

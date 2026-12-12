@@ -88,7 +88,7 @@ Brain은 **하네스(실행 엔진·도구·기억·가드레일)**와 그 위�
 | **정밀 코드 패칭 엔진** | 퍼지 들여쓰기 앵커링, 라인 단위 정밀 패처(`replaceLinesAsync`), 자동 구문 사후 검증(`node -c`, `python -m py_compile`) 및 스크래치 스크립트 자동화. |
 | **가상 샌드박스 격리 체계** | 플러그형 다중 드라이버 샌드박스(`HostJailDriver`, `DockerSandboxDriver`) 및 호스트 자격증명 유출을 방어하는 환경변수 정화기(`EnvSanitizer`). |
 | **모델 기반 유동 컨텍스트 엔진** | Pull-First 스킬/지식 로딩, 각 모델의 `contextWindow`·`tpmLimit` 기반 동적 예산 산출, 모델 용량별 병렬 읽기 관찰 유지(`keepRecent`), 포커스·앵커 보존 `/compact` 및 사용자 입력을 끝까지 보존하는 L1~L4 컴팩션. |
-| **멀티 벤더 LLM 메시 & 회복력 라우터** | `config/models.json` 기반 Google GenAI(Gemma 4, Gemini), Anthropic, OpenRouter, OpenAI, NVIDIA NIM, 로컬 **Ollama(실시간 태그 검증)** 동적 동일 벤더 폴백, 30분 영구 오류 격리, 서킷 브레이커, TPM 페이서 지원. |
+| **멀티 벤더 LLM 메시 & 회복력 라우터** | `config/models.json` 기반 Google GenAI(Gemma 4, Gemini), Anthropic, OpenRouter, OpenAI, NVIDIA NIM, 로컬 **Ollama(실시간 태그 검증)** 라우팅과 프로토콜 기반 실시간 벤더 카탈로그 동기화(`/model sync`), 동적 동일 벤더 폴백, 30분 영구 오류 격리, 서킷 브레이커, TPM 페이서 지원. |
 | **SQLite WAL 멀티 프로세스 동시성** | 락 경합 없는 다중 고성능 스토리지 엔진(`tasks.db`, `profiles.db`, `dolls.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) 기반 안정적 동시성 보장. |
 | **스마트 HITL · Hardline Blocklist · 보안 가드** | 4단계 위험도 분류, `Manual` / `Auto` / `Turbo (/yolo)` 모드, 웹/CLI `[1회 / 세션 / 항상 / 거절]` 및 메신저 `[Once / Session / Reject]` 3버튼 승인 범위, 절대 우회 불가 **Hardline Blocklist**, **SSRF Guard**, 발신자 **RBAC**, 감사 로그, **CostLedger** 예산 상한 지원. |
 | **24/7 멀티 게이트웨이 데몬** | **Telegram · Slack(Socket Mode) · Discord(Gateway WS v10)** 상시 양방향 연동, 채널/스레드별 세션 격리, 이벤트 중복 제거(dedup), 실시간 진행률 스트리밍, 멀티모달 첨부파일, `brain gateway setup`, 창 없는 Windows Interactive Logon Task(`brain gateway startup`) 제공. |
@@ -359,7 +359,7 @@ brain/
 | | `/profile` | `[list \| show \| create \| forge \| clone \| export \| delete \| <id>]` | 프로파일 전환, AI 캐릭터 생성(`/profile forge`) 및 커스텀 페르소나 관리 |
 | | `/plan` | `[on \| off \| info]` | 자율 다단계 플래닝 모드 토글 |
 | **Dolls 정체성** | `/doll` | `[help \| init \| status \| on \| off \| traits \| beliefs \| drives \| journal \| heartbeat \| evolve \| history \| rollback \| export \| channel]` | 단일 하네스 장착 자아(`Aria`) 초기화, 자율 Heartbeat·드라이브·유계 진화·채널 모드 제어 |
-| **모델 & 설정** | `/model` | `[list \| use \| add \| remove \| default \| info]` | LLM 모델 확인, 전환 및 동적 신규 등록 |
+| **모델 & 설정** | `/model` | `[list \| help \| sync \| endpoint \| use \| add \| set \| remove \| default \| info]` | LLM 모델 확인, 전환, 커스텀 등록, 벤더 엔드포인트 관리 및 실시간 벤더 카탈로그 동기화 (커스텀·오버라이드 보존) |
 | | `/preset` | `[아이디 \| 번호]` | 사전 구성된 라우팅 프리셋 적용 (`planner`, `fast`, `pro`) |
 | | `/key` | `<제공자> <키>` | Google, OpenAI, OpenRouter, NVIDIA API 키 등록 |
 | | `/env` | `[list \| set \| unset \| init \| path \| wizard]` | `.env` 환경 변수 관리 및 대화형 온보딩 마법사 |
@@ -399,7 +399,7 @@ Brain은 `http://localhost:3199`에서 작동하는 Mission Control 웹 콕핏�
 - **Character & Profile Studio (`➕`)**: **AI 한 줄 캐릭터 자동 생성**, 캐릭터 풀 편집기, **Character Card v2/v3 (`.json` 및 `.png` 드래그앤드롭) 가져오기/내보내기**, 채팅 아바타 표시, **감정·친밀도 배지 스트립**, **Web Speech 음성 모드(TTS/STT)** 지원.
 - **4선택지 HITL 승인 모달 & 모드 전환**: Tier 4 작업 시 **거절 / 1회만 허용 / 세션 동안 허용 / 항상 허용** 4버튼과 `Manual / Auto / Turbo` 모드 셀렉터 제공.
 - **주요 REST API 엔드포인트**:
-  - `GET /v1/health`, `GET/POST/DELETE /v1/models*`, `POST /v1/models/active`: 헬스체크(`version`/`installMode`) 및 모델 핫스왑.
+  - `GET /v1/health`, `GET/POST/DELETE /v1/models*`, `POST /v1/models/active`, `POST /v1/models/sync`, `GET/POST/DELETE /v1/models/endpoints`: 헬스체크(`version`/`installMode`), 모델 핫스왑, 실시간 벤더 카탈로그 동기화 및 엔드포인트 CRUD.
   - `GET/POST /v1/system/update*`: 업데이트 확인, `~/.brain` 안전 동기화(`sync`) 및 자가 업데이트(`apply`).
   - `GET/POST/PATCH /v1/desktop/*`: 원격 화면 JPEG/PNG 스트림, 터치/드래그/스크롤/유니코드/단축키 제어, 창 포커스, Scope Lock 및 긴급 정지(`stop`/`resume`).
   - `GET/POST/DELETE /v1/env*`, `GET /v1/config`: `.env` 환경변수 및 API 키 실시간 반영.

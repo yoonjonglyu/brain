@@ -153,6 +153,8 @@ export const setupHandler: SlashCommandHandler = {
       return {
         output: `=== 🛠️ Advanced Developer Settings (Custom Options) ===\n` +
           `Commands for developers to customize beyond the default presets:\n\n` +
+          `• Sync vendor specs:/model sync [vendor] [--dry-run] [--no-add-new] [--prune]\n` +
+          `• Manage endpoints: /model endpoint [list|add <name> <type> [baseURL]|remove <name>]\n` +
           `• Register model:   /model add <id> <endpoint> <modelName> [contextWindow]\n` +
           `• Remove model:     /model remove <id>\n` +
           `• Model info:       /model info <id>\n` +
@@ -422,7 +424,7 @@ export const helpHandler: SlashCommandHandler = {
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      if (handler.name === 'doll') {
+      if (handler.name === 'doll' || handler.name === 'model') {
         return handler.execute(['help'], ctx);
       }
       const aliasText = handler.aliases?.length ? ` (aliases: ${handler.aliases.map((a: string) => `/${a}`).join(', ')})` : '';
@@ -451,9 +453,11 @@ export const helpHandler: SlashCommandHandler = {
         `  • /clear              - Clear conversation history and active context\n` +
         `  • /help [command]     - Display full command guide or command details (/help doll)\n\n` +
         `[2. 🛠️ Advanced Developer Settings (Custom)]\n` +
+        `  • /model sync [vendor] [--dry-run|--no-add-new|--prune|--limit N|--filter q] - Sync live vendor specs (preserves custom models)\n` +
+        `  • /model endpoint [list|add|remove] - Manage built-in & custom OpenAI-compatible vendor endpoints\n` +
         `  • /model role <p|w|v> <id> - Configure individual stage model manually (plan|work|verify)\n` +
         `  • /model preset [<no>]- Apply recommended AI model preset\n` +
-        `  • /model add|remove|default|info - Dynamic custom endpoints & specs\n` +
+        `  • /model add|set|remove|default|info - Dynamic custom models & capability overrides\n` +
         `  • /config [list|get|set]- View and mutate runtime configuration directly\n` +
         `  • /doctor | /sandbox | /budget | /mcp - Runtime health, sandbox, USD budget & MCP tools\n` +
         `  • /update [check|apply|sync] - Check for Brain updates, self-update & sync ~/.brain\n\n` +
@@ -479,7 +483,7 @@ export const helpHandler: SlashCommandHandler = {
         `  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² recursive knowledge\n` +
         `  • /desktop [status|windows|focus|allow|stop|resume] - Remote Desktop Cockpit & Kill-Switch\n` +
         `  • /approve [once|session|always|mode|list|revoke|clear] | /reject | /yolo - Smart HITL controls\n\n` +
-        `💡 Tip: Run /help <command> (e.g., /help doll) for detailed usage.`,
+        `💡 Tip: Run /help <command> (e.g., /help model or /help doll) for detailed usage.`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

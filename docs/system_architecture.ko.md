@@ -155,7 +155,8 @@ flowchart TD
 
 ### 3.7 모델 메시 & 인프라 SSOT (`src/models/`, `src/infra/`)
 - **선언적 모델 설정 (`config/models.json`)**: 엔드포인트, 단가, 파이프라인 프리셋(`planner`, `fast`, `pro`), 안전 폴백 체인 중앙 관리.
-- **폴백 라우터 (`fallback-router.ts`)**: API 장애 또는 정책 거절 시 선언된 대체 체인을 따라 무중단 실시간 핫스왑.
+- **폴백 라우터 (`fallback-router.ts`)**: API 장애, 정책 거절 또는 `vendorStatus: 'deprecated'` 제외 시 선언된 대체 체인을 따라 무중단 실시간 핫스왑.
+- **벤더 카탈로그 동기화 (`vendor-sync.ts`)**: `google`, `openrouter`, `anthropic`, `ollama` 및 커스텀 `openai` 호환 엔드포인트의 실시간 모델 목록·스펙을 조회하여 커스텀 모델 및 `userOverrides`를 보존한 채 비파괴 동기화 (`/model sync`, `/model endpoint`).
 - **서킷 브레이커 (`circuit-breaker.ts`)**: 특정 엔드포인트 3회 연속 실패 시 60초 쿨다운을 적용하여 전체 지연 방지.
 - **TPM 페이서 (`tpm-pacer.ts`)**: 슬라이딩 윈도우 토큰 페이싱으로 HTTP 429 레이트 리밋 방지.
 - **인프라 SSOT (`src/infra/version.ts`, `src/infra/paths.ts`, `src/infra/i18n/`)**: 다국어 번역, 버전 및 경로 상수 단일화.
@@ -231,7 +232,7 @@ sequenceDiagram
 | [`src/guards/`](../src/guards) | XML Zod 스키마, 경로 트래버설 및 파괴적 쉘 가드 | `agent-schema.ts`, `output-interceptor.ts`, `path-guard.ts`, `shell-guard.ts` |
 | [`src/infra/`](../src/infra) | 버전, 경로, 원자적 I/O, i18n, 로깅 및 SQLite 세션 상태 | `version.ts`, `paths.ts`, `i18n/`, `config/`, `state/` |
 | [`src/kernel/`](../src/kernel) | 커널 IoC 컨테이너, 이벤트 버스 및 확장 계약(Contracts) | `container.ts`, `event-bus.ts`, `registry.ts` |
-| [`src/models/`](../src/models) | 다중 벤더 모델 어댑터, 서킷 브레이커, 폴백 라우터 | `index.ts`, `fallback-router.ts`, `circuit-breaker.ts` |
+| [`src/models/`](../src/models) | 다중 벤더 모델 어댑터, 서킷 브레이커, 폴백 라우터, 벤더 동기화 | `index.ts`, `fallback-router.ts`, `circuit-breaker.ts`, `vendor-sync.ts` |
 | [`src/protocol/`](../src/protocol) | XML 프로토콜 파서, 빌더 및 스키마 검증기 | `builder.ts`, `parser.ts`, `schema.ts`, `validator.ts` |
 | [`src/server/agent-backend/`](../src/server/agent-backend) | 상용 백엔드 (잡 큐, 워커 풀, 멀티테넌트 인증, WS) | `backend-router.ts`, `queue/`, `tenant/`, `websocket/` |
 | [`src/server/web/`](../src/server/web) | 다크-글래스모피즘 SPA 웹 대시보드 에셋 | `index.html`, `app.js`, `style.css` |

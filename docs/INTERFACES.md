@@ -75,7 +75,7 @@ Tier 4 고위험 도구 실행 감지 시 콘솔 입력을 일시 정지하고 �
 - `/briefing`: 최근 비서 업무 완료 브리핑 목록 조회.
 - `/harness2 [status|domains|guidance|reflect]`: Google Research Harness² 8대 컴포넌트 및 도메인 라이브러리 조회.
 - `/profile [list|<id>]`: 에이전트 프로파일 전환.
-- `/model [list|<id>]`: 활성 LLM 모델 변경.
+- `/model [list|help|sync|endpoint|<id>]`: 활성 LLM 모델 조회·변경, 실시간 벤더 카탈로그 동기화 및 엔드포인트 관리.
 - `/status`: 현재 세션, 메모리, 토큰 상태 출력.
 - `/approve [사유]` & `/reject [사유]`: Tier 4 HITL 인터럽트 승인/거절.
 

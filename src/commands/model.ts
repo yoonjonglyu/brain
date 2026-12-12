@@ -116,7 +116,7 @@ export const keyHandler: SlashCommandHandler = {
 export const modelHandler: SlashCommandHandler = {
   name: 'model',
   aliases: ['preset'],
-  description: 'List AI models, switch models immediately, and manage the 3-stage pipeline',
+  description: 'Manage AI models, 3-stage pipelines, vendor endpoints, and live vendor catalog sync (/model help)',
   category: 'model',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const rawCmd = (ctx.rawInput.trim().split(/\s+/)[0] || '').toLowerCase();
@@ -131,6 +131,36 @@ export const modelHandler: SlashCommandHandler = {
     const allModelIds = Array.from(modelManager.models.keys());
     const active = modelManager.activeModelId;
     const defaultId = modelManager.defaultModelId;
+
+    if (sub === 'help' || sub === '?' || Boolean(ctx.flags?.help || ctx.flags?.h)) {
+      return {
+        output: `=== 🤖 /model Command & Vendor Sync Guide ===\n\n` +
+          `1) List & Switch:\n` +
+          `• /model [list]                        - List registered models with origin & vendor status\n` +
+          `• /model <no|id> | /model use <id>     - Switch active model immediately\n` +
+          `• /model default <id>                  - Set permanent default model\n` +
+          `• /model info [id]                     - Inspect model specs, vendorStatus & userOverrides\n\n` +
+          `2) Live Vendor Catalog Sync (Preserves Custom Models & Overrides):\n` +
+          `• /model sync [vendor] [flags]         - Fetch live specs & availability from vendor APIs\n` +
+          `    --dry-run                          - Preview changes without saving\n` +
+          `    --no-add-new                       - Update existing models only (skip adding new ones)\n` +
+          `    --prune                            - Remove deprecated non-custom/unreferenced models\n` +
+          `    --limit <N>                        - Max new models per vendor (default: 25, 0 = unlimited)\n` +
+          `    --filter <text>                    - Filter new vendor models by substring\n` +
+          `    --all                              - Also probe endpoints without configured API keys\n\n` +
+          `3) Vendor Endpoints:\n` +
+          `• /model endpoint list                 - Show configured endpoints & key/sync status\n` +
+          `• /model endpoint add <name> <type> [baseURL] [--api-key-config <k>] [--discovery-url <u>] [--limit N] [--filter q] [--local] [--no-sync]\n` +
+          `• /model endpoint remove <name> [--force]\n\n` +
+          `4) Custom Models & Pipeline Routing:\n` +
+          `• /model add <id> <ep> <modelName> [ctx] [fb] [--tier N --tpm N --no-sys --local]\n` +
+          `• /model set <id> <key> <value>        - Override specs/capabilities (protected from sync)\n` +
+          `• /model remove <id>                   - Delete registered model\n` +
+          `• /model pipeline [<n>] | /model role <plan|work|verify> <id> | /model specialize <task> <id> | /model preset [<n>]\n\n` +
+          `💡 Tip: Equivalent CLI usage -> brain model sync [vendor] [--dry-run]`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
 
     if (sub === 'preset') {
       return runner.handleSlashCommand(session, `/setup 1 ${args.slice(1).join(' ')}`);

@@ -155,7 +155,8 @@ flowchart TD
 
 ### 3.7 Model Mesh & Infrastructure SSOT (`src/models/`, `src/infra/`)
 - **Declarative Configuration (`config/models.json`)**: Externalizes provider endpoints, model costs, specialized pipeline presets (`planner`, `fast`, `pro`), and safety fallback mesh.
-- **Fallback Router (`fallback-router.ts`)**: Seamless hot-swapping across alternative model hops when an API outage or safety refusal occurs.
+- **Fallback Router (`fallback-router.ts`)**: Seamless hot-swapping across alternative model hops when an API outage, safety refusal, or `vendorStatus: 'deprecated'` exclusion occurs.
+- **Vendor Catalog Sync (`vendor-sync.ts`)**: Protocol-driven live catalog & spec discovery across `google`, `openrouter`, `anthropic`, `ollama`, and custom `openai`-compatible endpoints (`/model sync`, `/model endpoint`), preserving custom models and `userOverrides` non-destructively.
 - **Circuit Breaker (`circuit-breaker.ts`)**: 3-strike failure threshold tripping a 60-second cooldown per endpoint to maintain system responsiveness.
 - **TPM Pacer (`tpm-pacer.ts`)**: Sliding-window rate-limiter pacing token ingestion to prevent HTTP 429 errors.
 - **Infrastructure SSOT (`src/infra/version.ts`, `src/infra/paths.ts`)**: Unified constants preventing configuration drift.
@@ -231,7 +232,7 @@ sequenceDiagram
 | [`src/guards/`](../src/guards) | XML protocol Zod validator, path traversal & shell mutation guards | `agent-schema.ts`, `output-interceptor.ts`, `path-guard.ts`, `shell-guard.ts` |
 | [`src/infra/`](../src/infra) | Version, paths, atomic I/O, i18n, logging, and SQLite state | `version.ts`, `paths.ts`, `i18n/`, `config/`, `state/` |
 | [`src/kernel/`](../src/kernel) | IoC service container, event bus, and extension contracts | `container.ts`, `event-bus.ts`, `registry.ts` |
-| [`src/models/`](../src/models) | Multi-vendor model adapters, circuit breaker, fallback router | `index.ts`, `fallback-router.ts`, `circuit-breaker.ts` |
+| [`src/models/`](../src/models) | Multi-vendor model adapters, circuit breaker, fallback router, vendor sync | `index.ts`, `fallback-router.ts`, `circuit-breaker.ts`, `vendor-sync.ts` |
 | [`src/protocol/`](../src/protocol) | XML protocol parser, builder, and schema validators | `builder.ts`, `parser.ts`, `schema.ts`, `validator.ts` |
 | [`src/server/agent-backend/`](../src/server/agent-backend) | Production backend (job queue, workers, multi-tenant auth, WS) | `backend-router.ts`, `queue/`, `tenant/`, `websocket/` |
 | [`src/server/web/`](../src/server/web) | Dark-glassmorphic SPA web dashboard | `index.html`, `app.js`, `style.css` |

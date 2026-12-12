@@ -166,7 +166,7 @@ flowchart TD
   - 기존 1,683라인의 모놀리식 if-else 슬래시 커맨드 분기(`slash-commands.ts`)를 선언적 라우팅 레지스트리로 완전 리팩토링.
 * **도메인별 분할 핸들러**:
   - `src/commands/system.ts`: 시스템 제어 커맨드 (`/setup` 1~8 포함, `/config`, `/env`, `/clear`, `/help`).
-  - `src/commands/model.ts`: AI 모델 및 API 키 커맨드 (`/key`, `/model`, `/preset`).
+  - `src/commands/model.ts`: AI 모델, 3단계 파이프라인, 엔드포인트 CRUD 및 실시간 벤더 동기화 커맨드 (`/key`, `/model`, `/model sync`, `/model endpoint`, `/preset`).
   - `src/commands/session.ts`: 세션, 프로파일, 플랜 및 체크포인트 커맨드 (`/profile`, `/switch`, `/status`, `/plan`, `/rewind` / `/undo diff`, `/session`).
   - `src/commands/approval.ts`: HITL 승인 및 모드 제어 커맨드 (`/approve`, `/reject`, `/yolo`).
   - `src/commands/task.ts`: 24/7 태스크 및 크론 커맨드 (`/tasks`, `/task`, `/briefing`, `/cron`, `/goal`, `/project`).
@@ -289,7 +289,10 @@ flowchart TD
 * **`src/models/tpm-pacer.ts` (`TpmPacer`)**:
   - 60초 슬라이딩 윈도우 기반 실시간 분당 토큰 소비율(TPM) 추적 및 초과 시 조기 대기/서킷 제어로 429 Quota Exhaustion 원천 차단.
 * **`src/models/fallback-router.ts` (`FallbackRouter`)**:
-  - Gemini ➔ Gemma ➔ NVIDIA NIM ➔ OpenRouter 간 다단계 폴백 체인 조정 및 회복 가능 오류(429, 503, 모델 과부하) 자동 우회.
+  - Gemini ➔ Gemma ➔ NVIDIA NIM ➔ OpenRouter 간 다단계 폴백 체인 조정 및 회복 가능 오류(429, 503, 모델 과부하) 자동 우회. `isModelAvailable` 훅으로 `vendorStatus === 'deprecated'` 모델 자동 스킵.
+* **`src/models/vendor-sync.ts` (`VendorDiscoveryRegistry`)**:
+  - 모델명 하드코딩 없이 `google`, `openrouter`, `anthropic`, `ollama`, `openai-compatible`(NVIDIA/커스텀 포함) 프로토콜 어댑터로 실시간 모델 목록·스펙 조회.
+  - `origin: 'custom'`, `userOverrides`, `default`/`stages`/`specialized`를 비파괴 보존하며, `/model sync`·`brain model sync`·`POST /v1/models/sync` 및 `/model endpoint` CRUD 지원.
 * **`config/models.json`**:
   - `default`: 기본 모델 ID (`gemma-4-26b`)
   - `stages`: 단계별 모델 매핑 (`planner`, `worker`, `verifier`)
