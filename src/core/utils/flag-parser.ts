@@ -177,6 +177,14 @@ export class FlagParser {
       'telegram',
       'slack',
       'discord',
+      'prune',
+      'add-new',
+      'addNew',
+      'no-add-new',
+      'noAddNew',
+      'all',
+      'include-unconfigured',
+      'includeUnconfigured',
       ...(schema.booleanFlags || []),
     ]);
 

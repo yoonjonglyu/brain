@@ -33,6 +33,7 @@ export class FallbackRouter {
     requiresVision?: boolean;
     supportsVision?: (modelId: string) => boolean;
     getContextWindow?: (modelId: string) => number;
+    isModelAvailable?: (modelId: string) => boolean;
   }): string[] {
     const {
       requestedId,
@@ -47,6 +48,7 @@ export class FallbackRouter {
       requiresVision = false,
       supportsVision,
       getContextWindow,
+      isModelAvailable,
     } = params;
 
     const isTpmAvailable = (id: string): boolean => {
@@ -56,6 +58,9 @@ export class FallbackRouter {
     };
 
     const isCapable = (id: string): boolean => {
+      if (isModelAvailable && !isModelAvailable(id)) {
+        return false;
+      }
       if (requiresVision && supportsVision && supportsVision(id) === false) {
         return false;
       }

@@ -48,6 +48,8 @@ export async function handleSystemRoutes(
   if (pathname === '/v1/models' && method === 'GET') {
     sendJson(res, 200, {
       models: Array.from(modelManager.models.keys()),
+      modelDetails: modelManager.listModels(),
+      endpoints: modelManager.listEndpoints(),
       activeModel: modelManager.getActiveModelId(),
       defaultModel: modelManager.defaultModelId,
     });
@@ -60,6 +62,71 @@ export async function handleSystemRoutes(
     try {
       const added = modelManager.addModel(body.id, body);
       sendJson(res, 201, { success: true, model: added });
+    } catch (err: any) {
+      sendJson(res, 400, { error: err.message });
+    }
+    return true;
+  }
+
+  // POST /v1/models/sync (Vendor catalog discovery & live spec sync)
+  if (pathname === '/v1/models/sync' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    try {
+      const endpoints = Array.isArray(body.endpoints)
+        ? body.endpoints.map((e: any) => String(e).trim()).filter(Boolean)
+        : typeof body.endpoint === 'string' && body.endpoint.trim()
+        ? [body.endpoint.trim()]
+        : undefined;
+
+      const report = await modelManager.syncVendorCatalog({
+        ...(endpoints && endpoints.length > 0 ? { endpoints } : {}),
+        dryRun: Boolean(body.dryRun),
+        addNew: body.addNew !== undefined ? Boolean(body.addNew) : true,
+        prune: Boolean(body.prune),
+        filter: typeof body.filter === 'string' && body.filter.trim() ? body.filter.trim() : undefined,
+        limit: body.limit !== undefined && Number.isFinite(Number(body.limit)) ? Number(body.limit) : undefined,
+        includeUnconfigured: Boolean(body.includeUnconfigured),
+      });
+      sendJson(res, 200, { success: true, report });
+    } catch (err: any) {
+      sendJson(res, 400, { error: err.message });
+    }
+    return true;
+  }
+
+  // GET /v1/models/endpoints
+  if (pathname === '/v1/models/endpoints' && method === 'GET') {
+    sendJson(res, 200, {
+      success: true,
+      endpoints: modelManager.listEndpoints(),
+    });
+    return true;
+  }
+
+  // POST /v1/models/endpoints
+  if (pathname === '/v1/models/endpoints' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    try {
+      if (!body.name || typeof body.name !== 'string') {
+        sendJson(res, 400, { error: 'Field "name" is required.' });
+        return true;
+      }
+      const saved = modelManager.upsertEndpoint(body.name, body);
+      sendJson(res, 201, { success: true, name: body.name.trim(), endpoint: saved });
+    } catch (err: any) {
+      sendJson(res, 400, { error: err.message });
+    }
+    return true;
+  }
+
+  // DELETE /v1/models/endpoints/:name
+  const endpointDeleteMatch = pathname.match(/^\/v1\/models\/endpoints\/([^/]+)$/);
+  if (endpointDeleteMatch && method === 'DELETE') {
+    const targetName = decodeURIComponent(endpointDeleteMatch[1]);
+    const force = parsedUrl.query?.force === 'true' || parsedUrl.query?.force === '1';
+    try {
+      const result = modelManager.removeEndpoint(targetName, { force });
+      sendJson(res, 200, { success: true, ...result });
     } catch (err: any) {
       sendJson(res, 400, { error: err.message });
     }

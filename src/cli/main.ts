@@ -118,7 +118,7 @@ Management & Services:
   brain gateway <cmd>          Control 24/7 gateway daemon (setup|start|stop|status|restart)
 
 Subcommands:
-  brain model [list|add|use]   Model management and switching
+  brain model [list|add|use|sync|endpoint] Model management, switching, and vendor sync
   brain profile [list|<name>]  Switch agent profile (developer, architect, chat, etc.)
   brain status                 Display session, token, and pipeline status
   brain tasks                  24/7 background task queue
@@ -246,7 +246,8 @@ Subcommands:
 
     // 4. One-shot CLI mapped to slash commands (model, config, status, tasks, profile, etc.)
     const session = await runner.initialize();
-    const slashInput = subCmd.startsWith('/') ? args.join(' ') : `/${args.join(' ')}`;
+    const quotedArgs = args.map((a) => (/\s/.test(a) && !/^["'].*["']$/.test(a) ? JSON.stringify(a) : a));
+    const slashInput = subCmd.startsWith('/') ? quotedArgs.join(' ') : `/${quotedArgs.join(' ')}`;
     const result = await runner.handleSlashCommand(session, slashInput);
     if (result && result.output) {
       console.log(result.output);

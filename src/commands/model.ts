@@ -2,7 +2,7 @@
 // Model & API Key Slash Commands: /key, /model, /preset
 
 import config from '../infra/config/index.js';
-import modelManager from '../models/index.js';
+import modelManager, { formatVendorSyncReport } from '../models/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 function parseSettingValue(raw: string): any {
@@ -142,14 +142,143 @@ export const modelHandler: SlashCommandHandler = {
         const isDef = m === defaultId ? ' [Default]' : '';
         const meta = (modelManager.modelSettings as any)[m];
         const ep = meta?.endpoint ? `[${meta.endpoint}]` : '[custom]';
-        return `[${idx + 1}] ${m.padEnd(28)} ${ep.padEnd(12)} (Ctx: ${meta?.contextWindow || 32768})${isDef}${isAct}`;
+        const statusTag = meta?.vendorStatus === 'deprecated' ? ' ⚠️ [Deprecated]' : '';
+        const originTag =
+          meta?.origin === 'custom'
+            ? ' [custom]'
+            : meta?.origin === 'vendor-sync'
+            ? ' [synced]'
+            : '';
+        return `[${idx + 1}] ${m.padEnd(28)} ${ep.padEnd(12)} (Ctx: ${meta?.contextWindow || 32768})${originTag}${statusTag}${isDef}${isAct}`;
       }).join('\n');
       return {
         output: `=== 🤖 AI Model List (Switch quickly by number) ===\n${listText}\n\n` +
           `👉 Switch by number: /model <number> (e.g., /model 2)\n` +
           `👉 Add recommended presets: /model preset (or /setup 1)\n` +
+          `👉 Sync live vendor catalogs: /model sync [vendor] [--dry-run] [--no-add-new] [--prune] [--limit N] [--filter text]\n` +
+          `👉 Manage vendor endpoints: /model endpoint [list|add <name> <type> [baseURL]|remove <name>]\n` +
           `👉 Register custom model: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tpm N --timeout MS --no-sys]\n` +
           `👉 Update model settings/capabilities: /model set <id> <key> <value> (e.g., /model set gemma-4-26b capabilities.tpmLimit 20000)`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'sync') {
+      const flags = ctx.flags || {};
+      const endpointPos = args.slice(1).filter((a) => !a.startsWith('-'));
+      const endpointFlag = typeof flags.endpoint === 'string' && flags.endpoint.trim()
+        ? [flags.endpoint.trim()]
+        : [];
+      const endpoints = Array.from(new Set([...endpointPos, ...endpointFlag]));
+
+      const dryRun = Boolean(flags['dry-run'] || flags.dryRun);
+      const prune = Boolean(flags.prune);
+      const addNew = flags['no-add-new'] || flags.noAddNew || flags.addNew === false ? false : true;
+      const includeUnconfigured = Boolean(flags.all || flags['include-unconfigured'] || flags.includeUnconfigured);
+      const filter = typeof flags.filter === 'string' && flags.filter.trim() ? flags.filter.trim() : undefined;
+      const limit = flags.limit !== undefined && Number.isFinite(Number(flags.limit)) ? Number(flags.limit) : undefined;
+
+      try {
+        const report = await modelManager.syncVendorCatalog({
+          ...(endpoints.length > 0 ? { endpoints } : {}),
+          dryRun,
+          addNew,
+          prune,
+          filter,
+          limit,
+          includeUnconfigured,
+        });
+        return {
+          output: formatVendorSyncReport(report),
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } catch (err: any) {
+        return {
+          output: `❌ Vendor sync failed: ${err?.message || err}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+    }
+
+    if (sub === 'endpoint' || sub === 'endpoints' || sub === 'vendor' || sub === 'vendors') {
+      const action = (args[1] || 'list').toLowerCase();
+      const flags = ctx.flags || {};
+
+      if (action === 'list') {
+        const endpoints = modelManager.listEndpoints();
+        if (endpoints.length === 0) {
+          return { output: 'No model endpoints configured.', stats: { apiCalls: 0, tokens: 0 } };
+        }
+        const rows = endpoints.map((ep) => {
+          const keyBadge = ep.apiKeyConfig
+            ? (ep.apiKeyConfigured ? '🔑 OK' : `❌ Missing (${ep.apiKeyConfig})`)
+            : '🔓 No key required';
+          const syncBadge = ep.syncEnabled === false ? 'sync:off' : 'sync:on';
+          const modelStats = `${ep.availableCount} active${ep.deprecatedCount > 0 ? `, ${ep.deprecatedCount} deprecated` : ''}`;
+          return `• ${ep.id.padEnd(14)} [${ep.type}] ${ep.baseURL || '(default SDK)'} | ${keyBadge} | ${syncBadge} | ${modelStats}`;
+        }).join('\n');
+
+        return {
+          output: `=== 🌐 Model Vendor Endpoints ===\n${rows}\n\n` +
+            `👉 Add/update endpoint: /model endpoint add <name> <type> [baseURL] [--api-key-config <key>] [--discovery-url <url>] [--limit N] [--filter <text>] [--local] [--no-sync]\n` +
+            `👉 Remove endpoint: /model endpoint remove <name> [--force]`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      if (action === 'add' || action === 'upsert' || action === 'set') {
+        const name = args[2];
+        const type = args[3];
+        const baseURL = args[4];
+        if (!name || !type) {
+          return {
+            output: `Usage: /model endpoint add <name> <type> [baseURL] [--api-key-config <key>] [--discovery-url <url>] [--limit N] [--filter <text>] [--local] [--no-sync] [--description <text>]`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        try {
+          const epConfig: Record<string, any> = {
+            type,
+            ...(baseURL ? { baseURL } : {}),
+            ...(typeof flags['api-key-config'] === 'string' ? { apiKeyConfig: flags['api-key-config'] } : {}),
+            ...(typeof flags.apiKeyConfig === 'string' ? { apiKeyConfig: flags.apiKeyConfig } : {}),
+            ...(typeof flags['discovery-url'] === 'string' ? { discoveryUrl: flags['discovery-url'] } : {}),
+            ...(typeof flags.discoveryUrl === 'string' ? { discoveryUrl: flags.discoveryUrl } : {}),
+            ...(flags.local ? { isLocal: true } : {}),
+            ...(flags['no-sync'] || flags.noSync ? { syncEnabled: false } : {}),
+            ...(flags.limit !== undefined && Number.isFinite(Number(flags.limit)) ? { syncLimit: Number(flags.limit) } : {}),
+            ...(typeof flags.filter === 'string' && flags.filter.trim() ? { syncFilter: flags.filter.trim() } : {}),
+            ...(typeof flags.description === 'string' && flags.description.trim() ? { description: flags.description.trim() } : {}),
+          };
+          const saved = modelManager.upsertEndpoint(name, epConfig);
+          return {
+            output: `✅ Endpoint [${name}] saved (${saved.type}${saved.baseURL ? ` -> ${saved.baseURL}` : ''}). Run \`/model sync ${name}\` to fetch models.`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        } catch (err: any) {
+          return { output: `❌ Failed to save endpoint: ${err?.message || err}`, stats: { apiCalls: 0, tokens: 0 } };
+        }
+      }
+
+      if (action === 'remove' || action === 'rm' || action === 'delete' || action === 'del') {
+        const name = args[2];
+        if (!name) {
+          return { output: 'Usage: /model endpoint remove <name> [--force]', stats: { apiCalls: 0, tokens: 0 } };
+        }
+        try {
+          const force = Boolean(flags.force || flags.f);
+          const res = modelManager.removeEndpoint(name, { force });
+          return {
+            output: `🗑️ Endpoint [${res.removed}] removed${res.removedModels.length > 0 ? ` along with ${res.removedModels.length} model(s)` : ''}.`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        } catch (err: any) {
+          return { output: `❌ Failed to remove endpoint: ${err?.message || err}`, stats: { apiCalls: 0, tokens: 0 } };
+        }
+      }
+
+      return {
+        output: `Unknown endpoint action '${action}'. Use: /model endpoint [list|add|remove]`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -373,16 +502,25 @@ export const modelHandler: SlashCommandHandler = {
       const info = modelManager.getModelInfo(target);
       if (!info) return { output: `❌ Model [${target}] not found.`, stats: { apiCalls: 0, tokens: 0 } };
       const caps = modelManager.getModelCapabilities(target);
+      const metaLines: string[] = [
+        `=== Model Info: [${target}] ===`,
+        `• Endpoint: ${info.endpoint || 'N/A'}`,
+        `• ModelName: ${info.modelName || target}`,
+        `• Origin: ${info.origin || 'builtin'}`,
+        `• VendorStatus: ${info.vendorStatus || 'unverified'}${info.deprecatedAt ? ` (since ${info.deprecatedAt})` : ''}`,
+        ...(info.lastSyncedAt ? [`• LastSyncedAt: ${info.lastSyncedAt}`] : []),
+        ...(Array.isArray(info.userOverrides) && info.userOverrides.length > 0
+          ? [`• UserOverrides: ${info.userOverrides.join(', ')}`]
+          : []),
+        `• Tier: ${info.tier ?? 2}`,
+        `• Temperature: ${info.temperature ?? 0.7}`,
+        `• ContextWindow: ${info.contextWindow || 32768}`,
+        `• Fallback: ${info.fallback || 'none'}`,
+        `• Capabilities: class=${caps.capacityClass}, compactPrompt=${caps.compactPromptMode}, sysInstr=${caps.supportsSystemInstruction}, tpm=${caps.tpmLimit ?? 'unlimited'}, timeout=${caps.timeoutMs}ms, retries=${caps.maxRetries}, historyFloor=${caps.historyBudgetFloor}`,
+        ...(info.pricing ? [`• Pricing: Input $${info.pricing.inputPer1M}/1M, Output $${info.pricing.outputPer1M}/1M`] : []),
+      ];
       return {
-        output: `=== Model Info: [${target}] ===\n` +
-          `• Endpoint: ${info.endpoint || 'N/A'}\n` +
-          `• ModelName: ${info.modelName || target}\n` +
-          `• Tier: ${info.tier ?? 2}\n` +
-          `• Temperature: ${info.temperature ?? 0.7}\n` +
-          `• ContextWindow: ${info.contextWindow || 32768}\n` +
-          `• Fallback: ${info.fallback || 'none'}\n` +
-          `• Capabilities: class=${caps.capacityClass}, compactPrompt=${caps.compactPromptMode}, sysInstr=${caps.supportsSystemInstruction}, tpm=${caps.tpmLimit ?? 'unlimited'}, timeout=${caps.timeoutMs}ms, retries=${caps.maxRetries}, historyFloor=${caps.historyBudgetFloor}\n` +
-          (info.pricing ? `• Pricing: Input $${info.pricing.inputPer1M}/1M, Output $${info.pricing.outputPer1M}/1M` : ''),
+        output: metaLines.join('\n'),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

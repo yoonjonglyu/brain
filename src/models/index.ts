@@ -35,10 +35,17 @@ import {
   parseRateLimitRetryMs,
 } from './providers/base.js';
 import costLedger, { resolveModelPricingRates, setModelMetadataProvider } from '../core/budget/cost-ledger.js';
+import {
+  syncVendorCatalogEngine,
+  type VendorEndpointConfig,
+  type VendorSyncOptions,
+  type VendorSyncReport,
+} from './vendor-sync.js';
 
 export * from './defaults.js';
 export * from './provider-registry.js';
 export * from './capabilities.js';
+export * from './vendor-sync.js';
 
 export class ModelManager {
   private static instance: ModelManager | null = null;
@@ -235,10 +242,15 @@ export class ModelManager {
     const settings: Record<string, any> = {
       endpoint,
       modelName: spec.modelName || id,
+      origin: spec.origin || 'custom',
       tier: spec.tier ?? 2,
       temperature: spec.temperature ?? 0.7,
       contextWindow: spec.contextWindow || 128000,
       fallback: spec.fallback || this.defaultModelId,
+      ...(spec.vendorStatus ? { vendorStatus: spec.vendorStatus } : {}),
+      ...(spec.lastSyncedAt ? { lastSyncedAt: spec.lastSyncedAt } : {}),
+      ...(Array.isArray(spec.userOverrides) ? { userOverrides: [...spec.userOverrides] } : {}),
+      ...(typeof spec.maxOutputTokens === 'number' && spec.maxOutputTokens > 0 ? { maxOutputTokens: spec.maxOutputTokens } : {}),
       ...(typeof spec.isLocal === 'boolean' ? { isLocal: spec.isLocal } : {}),
       ...(typeof spec.tpmLimit === 'number' && spec.tpmLimit > 0 ? { tpmLimit: spec.tpmLimit } : {}),
       ...(typeof spec.timeoutMs === 'number' && spec.timeoutMs >= 5000 ? { timeoutMs: spec.timeoutMs } : {}),
@@ -268,6 +280,7 @@ export class ModelManager {
       throw new Error(`Model '${id}' not found in registry.`);
     }
 
+    const overrides = new Set<string>(Array.isArray(current.userOverrides) ? current.userOverrides : []);
     const updated: Record<string, any> = {
       ...current,
       ...(current.capabilities ? { capabilities: { ...current.capabilities } } : {}),
@@ -284,13 +297,17 @@ export class ModelManager {
         }
         if (val === undefined || val === null || val === '') {
           delete updated[group][sub];
+          overrides.delete(cleanKey);
         } else {
           updated[group][sub] = val;
+          overrides.add(cleanKey);
         }
       } else if (val === undefined || val === null || val === '') {
         delete updated[cleanKey];
+        overrides.delete(cleanKey);
       } else {
         updated[cleanKey] = val;
+        overrides.add(cleanKey);
       }
     };
 
@@ -300,10 +317,19 @@ export class ModelManager {
       for (const [k, v] of Object.entries(patchOrKey)) {
         if ((k === 'capabilities' || k === 'pricing') && v && typeof v === 'object') {
           updated[k] = { ...(updated[k] || {}), ...v };
+          for (const subKey of Object.keys(v)) {
+            overrides.add(`${k}.${subKey}`);
+          }
         } else {
           applyKeyVal(k, v);
         }
       }
+    }
+
+    if (overrides.size > 0) {
+      updated.userOverrides = Array.from(overrides);
+    } else {
+      delete updated.userOverrides;
     }
 
     if (updated.endpoint || updated.provider) {
@@ -510,17 +536,166 @@ export class ModelManager {
     return classifySpecializedTaskAsync(userInput, (task) => this.getSpecializedModel(task));
   }
 
-  upsertEndpoint(name: string, epConfig: any = {}) {
-    if (!name) throw new Error('Endpoint name is required.');
+  upsertEndpoint(name: string, epConfig: Partial<VendorEndpointConfig> = {}) {
+    if (!name || typeof name !== 'string') throw new Error('Endpoint name is required.');
+    const cleanName = name.trim();
     if (!this.endpoints) this.endpoints = {};
-    this.endpoints[name] = {
-      type: epConfig.type || 'openai',
-      description: epConfig.description || `Custom endpoint ${name}`,
-      baseURL: epConfig.baseURL || undefined,
-      apiKeyConfig: epConfig.apiKeyConfig || null,
+    const existing = this.endpoints[cleanName] || {};
+    const merged: VendorEndpointConfig = {
+      ...existing,
+      type: epConfig.type || existing.type || 'openai',
+      description: epConfig.description ?? existing.description ?? `Custom endpoint ${cleanName}`,
+      ...(epConfig.baseURL !== undefined
+        ? (epConfig.baseURL ? { baseURL: epConfig.baseURL } : {})
+        : (existing.baseURL ? { baseURL: existing.baseURL } : {})),
+      apiKeyConfig:
+        epConfig.apiKeyConfig !== undefined
+          ? (epConfig.apiKeyConfig || null)
+          : (existing.apiKeyConfig !== undefined ? existing.apiKeyConfig : null),
+      ...(epConfig.discoveryUrl !== undefined
+        ? (epConfig.discoveryUrl ? { discoveryUrl: epConfig.discoveryUrl } : {})
+        : (existing.discoveryUrl ? { discoveryUrl: existing.discoveryUrl } : {})),
+      ...(typeof epConfig.syncEnabled === 'boolean'
+        ? { syncEnabled: epConfig.syncEnabled }
+        : (typeof existing.syncEnabled === 'boolean' ? { syncEnabled: existing.syncEnabled } : {})),
+      ...(typeof epConfig.syncLimit === 'number' && epConfig.syncLimit >= 0
+        ? { syncLimit: epConfig.syncLimit }
+        : (typeof existing.syncLimit === 'number' ? { syncLimit: existing.syncLimit } : {})),
+      ...(epConfig.syncFilter !== undefined
+        ? (epConfig.syncFilter ? { syncFilter: epConfig.syncFilter } : {})
+        : (existing.syncFilter ? { syncFilter: existing.syncFilter } : {})),
+      ...(typeof epConfig.isLocal === 'boolean'
+        ? { isLocal: epConfig.isLocal }
+        : (typeof existing.isLocal === 'boolean' ? { isLocal: existing.isLocal } : {})),
     };
+    this.endpoints[cleanName] = merged;
     this.saveRegistry();
-    return this.endpoints[name];
+    return this.endpoints[cleanName];
+  }
+
+  private _resolveEndpointApiKey(ep?: VendorEndpointConfig): string | undefined {
+    if (!ep?.apiKeyConfig) return undefined;
+    const fromConfig = config.get(ep.apiKeyConfig);
+    if (typeof fromConfig === 'string' && fromConfig.trim() && fromConfig.trim() !== 'EMPTY') {
+      return fromConfig.trim();
+    }
+    const envVal = process.env[ep.apiKeyConfig];
+    if (typeof envVal === 'string' && envVal.trim() && envVal.trim() !== 'EMPTY') {
+      return envVal.trim();
+    }
+    return undefined;
+  }
+
+  removeEndpoint(name: string, opts: { force?: boolean } = {}) {
+    const cleanName = String(name || '').trim();
+    if (!cleanName || !this.endpoints?.[cleanName]) {
+      throw new Error(`Endpoint '${name}' not found.`);
+    }
+
+    const referencing = Object.entries(this.modelSettings)
+      .filter(([, s]) => s?.endpoint === cleanName)
+      .map(([id]) => id);
+
+    if (referencing.length > 0 && !opts.force) {
+      throw new Error(
+        `Endpoint '${cleanName}' is referenced by ${referencing.length} model(s): [${referencing.slice(0, 8).join(', ')}]. Pass force=true (--force) to remove both endpoint and dependent models.`
+      );
+    }
+
+    if (referencing.includes(this.defaultModelId)) {
+      throw new Error(
+        `Cannot remove endpoint '${cleanName}': default model '${this.defaultModelId}' uses it. Change default model first.`
+      );
+    }
+
+    for (const modelId of referencing) {
+      this.models.delete(modelId);
+      delete this.modelSettings[modelId];
+      if (this.activeModelId === modelId) {
+        this.activeModelId = this.defaultModelId;
+      }
+    }
+
+    delete this.endpoints[cleanName];
+    this.saveRegistry();
+    return { removed: cleanName, removedModels: referencing };
+  }
+
+  listEndpoints() {
+    return Object.entries(this.endpoints || {}).map(([id, ep]) => {
+      let modelCount = 0;
+      let availableCount = 0;
+      let deprecatedCount = 0;
+      for (const settings of Object.values(this.modelSettings)) {
+        if (settings?.endpoint !== id) continue;
+        modelCount++;
+        if (settings.vendorStatus === 'deprecated') {
+          deprecatedCount++;
+        } else {
+          availableCount++;
+        }
+      }
+      const apiKeyConfigured = !ep.apiKeyConfig || Boolean(this._resolveEndpointApiKey(ep));
+      return {
+        id,
+        ...ep,
+        apiKeyConfigured,
+        modelCount,
+        availableCount,
+        deprecatedCount,
+      };
+    });
+  }
+
+  async syncVendorCatalog(options: VendorSyncOptions = {}): Promise<VendorSyncReport> {
+    const { nextState, report } = await syncVendorCatalogEngine(
+      {
+        defaultModelId: this.defaultModelId,
+        stages: this.stages,
+        specialized: this.specialized,
+        endpoints: this.endpoints || {},
+        modelSettings: this.modelSettings,
+      },
+      (ep) => this._resolveEndpointApiKey(ep),
+      options
+    );
+
+    if (!options.dryRun) {
+      const nextSettings = nextState.modelSettings;
+
+      for (const pruned of report.pruned) {
+        this.models.delete(pruned.id);
+        delete this.modelSettings[pruned.id];
+        if (this.activeModelId === pruned.id) {
+          this.activeModelId = this.defaultModelId;
+        }
+      }
+
+      for (const [id, settings] of Object.entries(nextSettings)) {
+        this.modelSettings[id] = settings;
+        if (!this.models.has(id) || report.updated.some((u) => u.id === id) || report.added.some((a) => a.id === id)) {
+          try {
+            const { instance } = this._instantiateProvider(settings);
+            if (instance) {
+              this.models.set(id, instance);
+            }
+          } catch (err: any) {
+            logger.warn(`[ModelManager] Provider instantiation failed during sync for '${id}': ${err?.message || err}`);
+          }
+        }
+      }
+
+      const ollamaResult = report.endpoints.find((e) => e.endpointId === 'ollama' && e.status === 'ok');
+      if (ollamaResult) {
+        this.setVerifiedLocalModels(ollamaResult.models.map((m) => m.modelName));
+      }
+
+      if (report.changed || report.endpoints.some((e) => e.status === 'ok')) {
+        this.saveRegistry();
+      }
+    }
+
+    return report;
   }
 
   registerModel(id: string, provider: any, settings: any = {}) {
@@ -630,6 +805,12 @@ export class ModelManager {
     return this._verifiedLocalModels.has(target) || this._verifiedLocalModels.has(`${target}:latest`);
   }
 
+  isModelVendorAvailable(id: string): boolean {
+    const settings = this.modelSettings[id];
+    if (!settings) return true;
+    return settings.vendorStatus !== 'deprecated';
+  }
+
   private _buildDynamicFallbackHops(requestedId: string): string[] {
     const reqEndpoint = String(this.modelSettings[requestedId]?.endpoint || '').toLowerCase();
     const sameEndpointHops: Array<{ id: string; combinedCost: number }> = [];
@@ -638,6 +819,7 @@ export class ModelManager {
 
     for (const [id, settings] of Object.entries(this.modelSettings)) {
       if (!this.models.has(id) || id === requestedId) continue;
+      if (settings?.vendorStatus === 'deprecated') continue;
       if (this.circuitBreaker.isOpen(id)) continue;
       const epName = String(settings?.endpoint || '').toLowerCase();
       if (!epName) continue;
@@ -682,6 +864,7 @@ export class ModelManager {
       extraFallbackHops: this._buildDynamicFallbackHops(requestedId),
       getTpmLimit: (id) => this.getModelCapabilities(id).tpmLimit || 0,
       getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
+      isModelAvailable: (id) => this.isModelVendorAvailable(id),
     });
   }
 
@@ -703,6 +886,7 @@ export class ModelManager {
       requiresVision: Boolean(opts.requiresVision),
       supportsVision: (id) => this.getModelCapabilities(id).supportsVision,
       getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
+      isModelAvailable: (id) => this.isModelVendorAvailable(id),
     });
     return chain[0] || normId;
   }
@@ -710,7 +894,7 @@ export class ModelManager {
   private _prepareExecution(prompt: string, options: any): string[] {
     let requestedId = this.normalizeModelId(options?.modelOverride || options?.model || this.activeModelId);
     const configuredAvailable = Array.from(this.models.keys()).filter((id) =>
-      this._isModelEndpointConfigured(id, false)
+      this._isModelEndpointConfigured(id, false) && this.isModelVendorAvailable(id)
     );
     const guardCandidates = configuredAvailable.length > 0 ? configuredAvailable : Array.from(this.models.keys());
     const guard = costLedger.checkBudgetGuard(requestedId, guardCandidates);
@@ -734,6 +918,7 @@ export class ModelManager {
       requiresVision: Array.isArray(options?.images) && options.images.length > 0,
       supportsVision: (id) => this.getModelCapabilities(id).supportsVision,
       getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
+      isModelAvailable: (id) => this.isModelVendorAvailable(id),
     });
   }
 
