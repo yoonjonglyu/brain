@@ -3,6 +3,15 @@ import logger from '../log/index.js';
 import { escapeXml, safeCDATA, unwrapCDATA } from '../../protocol/parser.js';
 import type { Session } from 'types';
 
+export {
+  TtlLruCache,
+  apiResponseCache,
+  buildApiCacheKey,
+  type TtlLruCacheOptions,
+  type CacheStats,
+  type CachedApiResponse,
+} from './lru-cache.js';
+
 export interface TaskContextCache {
   taskGoal: string;
   discoveredAssets: string[];
@@ -12,7 +21,8 @@ export interface TaskContextCache {
 }
 
 /**
- * CacheManager manages working memory, asset tracking, and findings cache.
+ * @deprecated Working-memory cache superseded by ContextManager (`context.layer`) and `FactLedger`.
+ * Retained for backward compatibility with existing protocol/memory tests; new runtime caching should use `TtlLruCache` / `apiResponseCache`.
  */
 export class CacheManager {
   /**

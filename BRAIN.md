@@ -309,9 +309,10 @@ flowchart TD
 ---
 
 ### 3.8 State Management & SQLite WAL Multi-Process Concurrency Engines (`src/infra/state/`, `src/core/memory/`)
-* **세션 스토어 (`src/infra/state/`)**:
-  - SQLite WAL 영속 세션 데이터베이스(`data/sessions.db`) 기반 저장 및 레거시 JSON 세션(`data/sessions/*.json`) 자동 마이그레이션 지원.
-  - 사용자 및 AI 상호작용 이력(최신 슬라이딩 윈도우)과 동적 컨텍스트 레이어(`context_layer`) 실시간 동기화.
+* **세션 스토어 & TTL+LRU 캐시 (`src/infra/state/`, `src/infra/cache/`)**:
+  - SQLite WAL 영속 세션 데이터베이스(`data/sessions.db`) 기반 저장 및 레거시 JSON/필드(`context_layer`/`taskContext`) 1회 자동 마이그레이션 지원.
+  - 경량 인덱싱 메타 컬럼(`channel`, `tenant_id`, `active_model`, `turn_count`, `total_tokens`, `total_api_calls`, `last_input`) 기반 `listSessionSummaries()`로 전체 히스토리 파싱 없이 세션 목록·테넌트 필터 조회 (`GET /v1/sessions`).
+  - `TtlLruCache` 기반 **Session Hot LRU 캐시**(64개/60s, 스냅샷 `cloneDeep` 격리)와 **`apiResponseCache`**(`/v1/chat/completions` `direct` 모드 테넌트 격리 응답 캐시 + `GET/DELETE /v1/system/cache`), 서버 종료 시 `flushPending()` 안전 플러시 보장.
 * **전용 SQLite WAL 동시성 엔진 (`better-sqlite3`)**:
   - **`tasks.db` (`TaskStore`)**: 24/7 비서 백그라운드 태스크 큐 및 브리핑 트랜잭션 관리.
   - **`profiles.db` (`ProfileMemoryEngine`, `UnifiedTimelineStore`)**: 프로파일별 에피소드 기억, 현재 집중 분야(Current Focus), 관계 친밀도(Relational Affinity), `memory_atoms` (FTS5), `memory_atom_vectors` (Float32 RRF), 및 크로스 채널 연속성 `timeline_events` 영속화. `PreTurnMemoryRouter`가 페르소나/참여형 프로파일의 턴 전 자동 회상을 수행하며(개발자 프로파일 Pull-First 유지), `CognitiveExtractor v2`(`cognitive-extractor.ts`) 및 `ProactiveSynthesizer`(`proactive-synthesizer.ts`)와 연동.

@@ -18,6 +18,7 @@ import PATHS from '../../infra/paths.js';
 import { PACKAGE_VERSION } from '../../infra/version.js';
 import brainUpdater from '../../infra/updater.js';
 import stateManager from '../../infra/state/index.js';
+import { apiResponseCache } from '../../infra/cache/index.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 
 export async function handleSystemRoutes(
@@ -656,6 +657,33 @@ export async function handleSystemRoutes(
       ? 409
       : 400;
     sendJson(res, statusCode, result);
+    return true;
+  }
+
+  // GET /v1/system/cache
+  if (pathname === '/v1/system/cache' && method === 'GET') {
+    sendJson(res, 200, {
+      success: true,
+      stats: {
+        apiResponse: apiResponseCache.getStats(),
+        sessionHot: stateManager.getHotCacheStats(),
+      },
+    });
+    return true;
+  }
+
+  // DELETE /v1/system/cache
+  if (pathname === '/v1/system/cache' && method === 'DELETE') {
+    apiResponseCache.clear();
+    stateManager.clearHotCache();
+    sendJson(res, 200, {
+      success: true,
+      cleared: true,
+      stats: {
+        apiResponse: apiResponseCache.getStats(),
+        sessionHot: stateManager.getHotCacheStats(),
+      },
+    });
     return true;
   }
 

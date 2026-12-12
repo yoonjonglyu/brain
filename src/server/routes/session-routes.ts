@@ -36,54 +36,20 @@ export async function handleSessionRoutes(
   res: http.ServerResponse,
   pathname: string,
   method: string,
-  _parsedUrl: url.UrlWithParsedQuery
+  parsedUrl: url.UrlWithParsedQuery
 ): Promise<boolean> {
   // GET /v1/sessions
   if (pathname === '/v1/sessions' && method === 'GET') {
-    const sessions = stateManager
-      .viewSessions()
-      .slice(0, 30)
-      .map((sid) => {
-        try {
-          const s = stateManager.loadSession(sid);
-          const hist = Array.isArray(s.history) ? s.history : [];
-          const lastItem = hist.length > 0 ? hist[hist.length - 1] : null;
-          const channel = sid.startsWith('telegram-')
-            ? 'telegram'
-            : sid.startsWith('slack-')
-              ? 'slack'
-              : sid.startsWith('discord-')
-                ? 'discord'
-                : sid.startsWith('assistant-')
-                  ? 'cron'
-                  : 'web';
-          return {
-            sessionId: s.sessionId || sid,
-            channel,
-            profileId: s.profile?.profileId || 'developer',
-            activeModel: s.context?.model || (s.context as any)?.activeModel || modelManager.getActiveModelId(),
-            turnCount: hist.length,
-            totalTokensUsed: s.metadata?.totalTokensUsed || 0,
-            totalApiCalls: s.metadata?.totalApiCalls || 0,
-            updatedAt: s.lastUpdated || (s as any).updatedAt || null,
-            hasInterrupt: Boolean(s.interrupted?.interruptId),
-            lastInput: lastItem?.input ? String(lastItem.input).slice(0, 80) : '',
-          };
-        } catch {
-          return {
-            sessionId: sid,
-            channel: 'web',
-            profileId: 'developer',
-            activeModel: modelManager.getActiveModelId(),
-            turnCount: 0,
-            totalTokensUsed: 0,
-            totalApiCalls: 0,
-            updatedAt: null,
-            hasInterrupt: false,
-            lastInput: '',
-          };
-        }
-      });
+    const q = parsedUrl?.query || {};
+    const tenantId = typeof q.tenantId === 'string' && q.tenantId.trim() ? q.tenantId.trim() : undefined;
+    const channel = typeof q.channel === 'string' && q.channel.trim() ? q.channel.trim() : undefined;
+    const limit = q.limit !== undefined && Number.isFinite(Number(q.limit)) ? Number(q.limit) : 30;
+    const sessions = stateManager.listSessionSummaries({
+      limit,
+      tenantId,
+      channel,
+      fallbackModelId: modelManager.getActiveModelId(),
+    });
     sendJson(res, 200, { success: true, sessions });
     return true;
   }

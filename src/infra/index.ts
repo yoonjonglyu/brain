@@ -3,7 +3,13 @@
 
 export { default as config, ConfigManager } from './config/index.js';
 export { default as stateManager, StateManager } from './state/index.js';
-export { default as cacheManager, CacheManager } from './cache/index.js';
+export {
+  default as cacheManager,
+  CacheManager,
+  TtlLruCache,
+  apiResponseCache,
+  buildApiCacheKey,
+} from './cache/index.js';
 export { default as logger, ObservabilityLogger } from './log/index.js';
 export { default as paths, PATHS, PROJECT_ROOT, findProjectRoot } from './paths.js';
 export { PACKAGE_VERSION, PROTOCOL_VERSION } from './version.js';

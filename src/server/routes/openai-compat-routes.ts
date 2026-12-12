@@ -11,6 +11,8 @@ import { resolveHistoryLimit } from '../../core/profile/profile-utils.js';
 import modelManager from '../../models/index.js';
 import { generateImage } from '../../models/image-gen.js';
 import { PACKAGE_VERSION } from '../../infra/version.js';
+import config from '../../infra/config/index.js';
+import { apiResponseCache, buildApiCacheKey } from '../../infra/cache/index.js';
 import agentBackend from '../agent-backend/index.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 import { normalizeInboundImages, extractOpenAiChatMessages } from '../middleware/vision-input.js';
@@ -259,6 +261,60 @@ export async function handleOpenAiCompatRoutes(
         return true;
       }
 
+      const cacheHeader = String(req.headers['x-brain-cache'] || '').toLowerCase().trim();
+      const cacheEnabled =
+        config.get('cache.apiResponseEnabled', true) !== false && body.brain_cache !== false;
+      const cacheTtlMs = Math.max(0, Number(config.get('cache.apiResponseTtlMs', 300_000)) || 300_000);
+      const tempVal = typeof body.temperature === 'number' ? body.temperature : undefined;
+      const deterministicTemp = tempVal === undefined || tempVal <= 0.3;
+      const canReadCache = cacheEnabled && deterministicTemp && cacheHeader !== 'bypass' && cacheHeader !== 'no-cache';
+      const canWriteCache = cacheEnabled && deterministicTemp && cacheTtlMs > 0;
+      const imageHashes = normalizedImages.map((img) =>
+        crypto.createHash('sha256').update(img.base64).digest('hex').slice(0, 16)
+      );
+      const cacheKeyModel = modelOverride || modelManager.getActiveModelId();
+      const responseCacheKey = buildApiCacheKey({
+        tenantId: tenant.tenantId,
+        model: cacheKeyModel,
+        system: effectiveSystem,
+        prompt: effectivePrompt,
+        responseFormat: respFmt ? String(respFmt) : '',
+        temperature: tempVal,
+        imageHashes,
+      });
+
+      if (canReadCache) {
+        const cached = apiResponseCache.get(responseCacheKey);
+        if (cached) {
+          res.setHeader('X-Brain-Cache', 'HIT');
+          sendJson(res, 200, {
+            id: completionId,
+            object: 'chat.completion',
+            created: createdSec,
+            model: cached.model,
+            choices: [
+              {
+                index: 0,
+                message: { role: 'assistant', content: cached.text },
+                finish_reason: 'stop',
+              },
+            ],
+            usage: {
+              prompt_tokens: cached.usage.prompt || 0,
+              completion_tokens: cached.usage.completion || 0,
+              total_tokens: cached.usage.total || 0,
+            },
+            brain: {
+              mode: 'direct',
+              tenantId: tenant.tenantId,
+              cacheHit: true,
+              cachedAt: cached.cachedAt,
+            },
+          });
+          return true;
+        }
+      }
+
       const text = await modelManager.generate(effectivePrompt, callOpts);
       const usedModel = callMeta.modelId || modelOverride || modelManager.getActiveModelId();
       const usage = callMeta.usage || modelManager.getLastUsage() || { prompt: 0, completion: 0, total: 0 };
@@ -266,6 +322,24 @@ export async function handleOpenAiCompatRoutes(
         agentBackend.tenantStore.updateTenantQuotas(tenant.tenantId, usage.total);
       }
 
+      if (canWriteCache) {
+        apiResponseCache.set(
+          responseCacheKey,
+          {
+            model: usedModel,
+            text,
+            usage: {
+              prompt: usage.prompt || 0,
+              completion: usage.completion || 0,
+              total: usage.total || 0,
+            },
+            cachedAt: new Date().toISOString(),
+          },
+          cacheTtlMs
+        );
+      }
+
+      res.setHeader('X-Brain-Cache', 'MISS');
       sendJson(res, 200, {
         id: completionId,
         object: 'chat.completion',
@@ -286,6 +360,7 @@ export async function handleOpenAiCompatRoutes(
         brain: {
           mode: 'direct',
           tenantId: tenant.tenantId,
+          cacheHit: false,
         },
       });
       return true;

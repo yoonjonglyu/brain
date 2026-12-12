@@ -27,6 +27,7 @@ import { handleRsiRoutes } from './routes/rsi-routes.js';
 import { handleDollRoutes } from './routes/doll-routes.js';
 import { handleOpenAiCompatRoutes } from './routes/openai-compat-routes.js';
 import { desktopDriver } from '../modules/desktop/index.js';
+import stateManager from '../infra/state/index.js';
 import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from '../infra/sqlite.js';
 
 export class BrainServer {
@@ -133,6 +134,10 @@ export class BrainServer {
       clearInterval(this._walCheckpointTimer);
       this._walCheckpointTimer = null;
     }
+    try {
+      stateManager.flushPending();
+      checkpointAllSqliteDatabases();
+    } catch {}
     closeDashboardStreams();
     assistant.stopWorker();
     agentBackend.stop();
