@@ -87,6 +87,36 @@ async function runUpdaterTests() {
     assert.deepStrictEqual(modelMerge.endpointsAdded, ['newEp']);
     assert.deepStrictEqual(modelMerge.presetsUpdated, ['presets:new-preset']);
 
+    // Dynamic routing & legacy built-in preset migration
+    const migratedMerge = mergeModelsJson(
+      {
+        default: 'gemma-4-26b',
+        routing: { strategy: 'balanced', autoSpecialized: true },
+        endpoints: { google: { type: 'google' } },
+        models: { 'gemma-4-26b': { endpoint: 'google' } },
+      },
+      {
+        default: 'gemma-4-26b',
+        endpoints: { google: { type: 'google' } },
+        models: { 'gemma-4-26b': { endpoint: 'google' } },
+        presets: [{ id: 'gemma-4-26b' }, { id: 'user-custom-preset', name: 'My Custom Preset' }],
+        pipelinePresets: [{ id: 'balanced' }, { id: 'speed' }],
+      }
+    );
+    assert.strictEqual(migratedMerge.changed, true);
+    assert.deepStrictEqual(migratedMerge.merged.routing, { strategy: 'balanced', autoSpecialized: true });
+    assert.deepStrictEqual(migratedMerge.merged.presets, [{ id: 'user-custom-preset', name: 'My Custom Preset' }]);
+    assert.strictEqual(migratedMerge.merged.pipelinePresets, undefined);
+    assert.ok(migratedMerge.presetsUpdated.includes('migrated:presets'));
+    assert.ok(migratedMerge.presetsUpdated.includes('migrated:pipelinePresets'));
+
+    // Preserve user custom routing if already present
+    const customRoutingMerge = mergeModelsJson(
+      { routing: { strategy: 'balanced', autoSpecialized: true } },
+      { routing: { strategy: 'flagship', autoSpecialized: false } }
+    );
+    assert.deepStrictEqual(customRoutingMerge.merged.routing, { strategy: 'flagship', autoSpecialized: false });
+
     const policyMerge = mergePolicyJson(
       {
         version: '2.1.0',

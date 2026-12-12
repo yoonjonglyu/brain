@@ -6,6 +6,7 @@ import path from 'path';
 import PATHS from './paths.js';
 import { readJson, cloneDeep } from './fs-utils.js';
 import { PACKAGE_VERSION } from './version.js';
+import { DEFAULT_MODEL_PRESETS, DEFAULT_PIPELINE_PRESETS } from '../models/presets.js';
 
 export type InstallMode = 'git' | 'npm-global' | 'git-global' | 'unknown';
 
@@ -126,7 +127,7 @@ export function mergeModelsJson(
   const presetsUpdated: string[] = [];
   let changed = false;
 
-  for (const scalarKey of ['default', 'defaults', 'stages', 'specialized', 'safetyFallbackChain']) {
+  for (const scalarKey of ['default', 'defaults', 'routing', 'stages', 'specialized', 'safetyFallbackChain']) {
     if (merged[scalarKey] === undefined && pkgData?.[scalarKey] !== undefined) {
       merged[scalarKey] = cloneDeep(pkgData[scalarKey]);
       changed = true;
@@ -171,6 +172,21 @@ export function mergeModelsJson(
           presetsUpdated.push(`${listKey}:${pkgItem.id}`);
           changed = true;
         }
+      }
+    } else if (pkgData && Array.isArray(merged[listKey])) {
+      // Dynamic preset mode: prune only legacy built-in preset copies while preserving user-custom presets
+      const legacyBuiltinIds = new Set(
+        (listKey === 'presets' ? DEFAULT_MODEL_PRESETS : DEFAULT_PIPELINE_PRESETS).map((p) => p.id)
+      );
+      const kept = merged[listKey].filter((item: any) => !item?.id || !legacyBuiltinIds.has(item.id));
+      if (kept.length !== merged[listKey].length) {
+        if (kept.length === 0) {
+          delete merged[listKey];
+        } else {
+          merged[listKey] = kept;
+        }
+        presetsUpdated.push(`migrated:${listKey}`);
+        changed = true;
       }
     }
   }
