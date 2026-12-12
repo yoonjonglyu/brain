@@ -14,7 +14,17 @@ import {
 import {
   detectSpecializedTask as classifySpecializedTask,
   detectSpecializedTaskAsync as classifySpecializedTaskAsync,
+  SPECIALIZED_TASK_CRITERIA,
+  type DetectSpecializedTaskOptions,
 } from './task-classifier.js';
+import {
+  buildDynamicModelPresets,
+  buildDynamicRoutingProfiles,
+  normalizeRoutingStrategy,
+  type DynamicRoutingProfile,
+  type RoutingConfig,
+  type RoutingResolverInput,
+} from './routing-profiles.js';
 import circuitBreaker, { CircuitBreaker } from './circuit-breaker.js';
 import tpmPacer, { TpmPacer } from './tpm-pacer.js';
 import fallbackRouter, { FallbackRouter } from './fallback-router.js';
@@ -46,6 +56,8 @@ export * from './defaults.js';
 export * from './provider-registry.js';
 export * from './capabilities.js';
 export * from './vendor-sync.js';
+export * from './routing-profiles.js';
+export * from './task-classifier.js';
 
 export class ModelManager {
   private static instance: ModelManager | null = null;
@@ -69,6 +81,7 @@ export class ModelManager {
   public pipelinePresets: any[];
   public safetyFallbackChain: string[];
   public modelDefaults: Record<string, any>;
+  public routing: RoutingConfig;
   public lastUsage: any;
   public lastSucceededModelId: string | null = null;
   public circuitBreaker: CircuitBreaker;
@@ -102,6 +115,7 @@ export class ModelManager {
     this.pipelinePresets = [];
     this.safetyFallbackChain = [];
     this.modelDefaults = {};
+    this.routing = { strategy: 'balanced', autoSpecialized: true };
     setModelMetadataProvider((id: string) => this.modelSettings[this.normalizeModelId(id)] || null);
     config.onReload(() => {
       this.init();
@@ -144,6 +158,13 @@ export class ModelManager {
       this.presets = Array.isArray(registry.presets) && registry.presets.length > 0 ? registry.presets : [];
       this.pipelinePresets = Array.isArray(registry.pipelinePresets) && registry.pipelinePresets.length > 0 ? registry.pipelinePresets : [];
       this.safetyFallbackChain = Array.isArray(registry.safetyFallbackChain) && registry.safetyFallbackChain.length > 0 ? registry.safetyFallbackChain : [...DEFAULT_SAFETY_FALLBACK_CHAIN];
+      this.routing =
+        registry.routing && typeof registry.routing === 'object'
+          ? {
+              strategy: registry.routing.strategy || 'balanced',
+              autoSpecialized: registry.routing.autoSpecialized !== false,
+            }
+          : { strategy: 'balanced', autoSpecialized: true };
       const cfgDefaults = config.get('models.defaults', {});
       this.modelDefaults = {
         ...(cfgDefaults && typeof cfgDefaults === 'object' ? cfgDefaults : {}),
@@ -211,8 +232,9 @@ export class ModelManager {
         specialized: this.specialized || { ...DEFAULT_SPECIALIZED_MODELS },
         endpoints: this.endpoints || {},
         safetyFallbackChain: this.safetyFallbackChain,
-        presets: this.presets,
-        pipelinePresets: this.pipelinePresets,
+        routing: this.routing || { strategy: 'balanced', autoSpecialized: true },
+        ...(Array.isArray(this.presets) && this.presets.length > 0 ? { presets: this.presets } : {}),
+        ...(Array.isArray(this.pipelinePresets) && this.pipelinePresets.length > 0 ? { pipelinePresets: this.pipelinePresets } : {}),
         models: persistentModels,
       };
 
@@ -379,11 +401,117 @@ export class ModelManager {
     return id;
   }
 
+  private _buildRoutingResolverInput(): RoutingResolverInput {
+    return {
+      modelSettings: this.modelSettings,
+      endpoints: this.endpoints || {},
+      defaultModelId: this.defaultModelId,
+      isEndpointConfigured: (id, includeLocal) => this._isModelEndpointConfigured(id, includeLocal),
+      isLocalInstalled: (modelName) => this._isLocalModelInstalled(modelName),
+      getCapabilities: (id) => this.getModelCapabilities(id),
+      getCombinedCost: (id) => {
+        const rates = resolveModelPricingRates(id, this.modelSettings[id]?.pricing || null);
+        return rates.input + rates.output;
+      },
+    };
+  }
+
+  getDynamicRoutingProfiles(): DynamicRoutingProfile[] {
+    return buildDynamicRoutingProfiles(this._buildRoutingResolverInput());
+  }
+
+  isAutoSpecializedEnabled(): boolean {
+    return this.routing?.autoSpecialized !== false;
+  }
+
+  setAutoSpecialized(enabled: boolean): RoutingConfig {
+    this.routing = {
+      ...(this.routing || { strategy: 'balanced' }),
+      autoSpecialized: Boolean(enabled),
+    };
+    this.saveRegistry();
+    return this.routing;
+  }
+
+  applyRoutingStrategy(
+    strategyOrIndex: string | number = 'balanced',
+    opts: { dryRun?: boolean; updateDefault?: boolean; updateSpecialized?: boolean } = {}
+  ) {
+    const strategyId = normalizeRoutingStrategy(strategyOrIndex);
+    const profiles = this.getDynamicRoutingProfiles();
+    const target =
+      (strategyId ? profiles.find((p) => p.id === strategyId) : null) ||
+      findPresetByIndexOrQuery(profiles, strategyOrIndex);
+
+    if (!target) {
+      throw new Error(
+        `Routing strategy '${strategyOrIndex}' not found. Available: [balanced, economy, flagship, local]`
+      );
+    }
+
+    const dryRun = Boolean(opts.dryRun);
+    const updateDefault = opts.updateDefault !== false;
+    const updateSpecialized = opts.updateSpecialized !== false;
+
+    const previous = {
+      strategy: this.routing?.strategy || 'balanced',
+      defaultModel: this.defaultModelId,
+      stages: { ...this.stages },
+      specialized: { ...this.specialized },
+    };
+
+    if (!dryRun) {
+      this.stages = { ...target.stages };
+      if (updateSpecialized) {
+        this.specialized = { ...target.specialized };
+      }
+      if (updateDefault && this.models.has(target.defaultModel)) {
+        this.defaultModelId = target.defaultModel;
+        this.activeModelId = target.defaultModel;
+      } else if (this.models.has(target.stages.worker)) {
+        this.activeModelId = target.stages.worker;
+      }
+      this.routing = {
+        ...(this.routing || {}),
+        strategy: target.id,
+        autoSpecialized: this.isAutoSpecializedEnabled(),
+      };
+      this.saveRegistry();
+    }
+
+    return {
+      dryRun,
+      profile: target,
+      previous,
+      next: {
+        strategy: target.id,
+        defaultModel: updateDefault ? target.defaultModel : this.defaultModelId,
+        stages: { ...target.stages },
+        specialized: updateSpecialized ? { ...target.specialized } : { ...this.specialized },
+      },
+    };
+  }
+
+  getRoutingSummary() {
+    return {
+      strategy: this.routing?.strategy || 'balanced',
+      autoSpecialized: this.isAutoSpecializedEnabled(),
+      defaultModel: this.defaultModelId,
+      activeModel: this.activeModelId,
+      stages: this.getStageModels(),
+      specialized: this.getSpecializedModels(),
+      fallbackPreview: this.getFallbackChainPreview(this.activeModelId),
+      profiles: this.getDynamicRoutingProfiles(),
+      criteria: SPECIALIZED_TASK_CRITERIA,
+    };
+  }
+
   getPresets() {
     if (Array.isArray(this.presets) && this.presets.length > 0) {
       return this.presets;
     }
-    return DEFAULT_MODEL_PRESETS;
+    const dynamicPresets = buildDynamicModelPresets(this._buildRoutingResolverInput());
+    return dynamicPresets.length > 0 ? dynamicPresets : DEFAULT_MODEL_PRESETS;
   }
 
   applyPreset(presetIndexOrId: string | number) {
@@ -426,7 +554,10 @@ export class ModelManager {
 
     const assigned = this.stages?.[key];
     if (assigned && this.models.has(assigned)) {
-      return assigned;
+      if (this.isModelVendorAvailable(assigned)) {
+        return assigned;
+      }
+      return this.resolveHealthyModelId(this.activeModelId || this.defaultModelId);
     }
     return this.activeModelId || this.defaultModelId;
   }
@@ -456,6 +587,7 @@ export class ModelManager {
 
     if (!this.stages) this.stages = {};
     this.stages[key] = modelId;
+    this.routing = { ...(this.routing || {}), strategy: 'custom', autoSpecialized: this.isAutoSpecializedEnabled() };
     this.saveRegistry();
     return { stage: key, modelId };
   }
@@ -464,7 +596,7 @@ export class ModelManager {
     if (Array.isArray(this.pipelinePresets) && this.pipelinePresets.length > 0) {
       return this.pipelinePresets;
     }
-    return DEFAULT_PIPELINE_PRESETS;
+    return this.getDynamicRoutingProfiles();
   }
 
   applyPipelinePreset(presetNoOrId: string | number) {
@@ -476,15 +608,20 @@ export class ModelManager {
     }
 
     if (!this.stages) this.stages = {};
-    for (const [stg, mdl] of Object.entries(target.stages)) {
+    for (const [stg, mdl] of Object.entries(target.stages || {})) {
       if (this.models.has(mdl as string)) {
         this.stages[stg] = mdl as string;
       }
     }
 
     // Sync Worker model to active default model as well
-    if (target.stages.worker && this.models.has(target.stages.worker)) {
+    if (target.stages?.worker && this.models.has(target.stages.worker)) {
       this.setActiveModel(target.stages.worker);
+    }
+
+    const strat = normalizeRoutingStrategy(target.id);
+    if (strat) {
+      this.routing = { ...(this.routing || {}), strategy: strat, autoSpecialized: this.isAutoSpecializedEnabled() };
     }
 
     this.saveRegistry();
@@ -496,7 +633,12 @@ export class ModelManager {
     const key = SPECIALIZED_ALIAS_MAP[raw] || raw;
     const assigned = this.specialized?.[key];
     if (assigned && this.models.has(assigned)) {
-      return assigned;
+      if (this.isModelVendorAvailable(assigned)) {
+        return assigned;
+      }
+      return this.resolveHealthyModelId(this.activeModelId || this.defaultModelId, {
+        requiresVision: key === 'image',
+      });
     }
     return this.activeModelId || this.defaultModelId;
   }
@@ -524,16 +666,23 @@ export class ModelManager {
 
     if (!this.specialized) this.specialized = {};
     this.specialized[key] = modelId;
+    this.routing = { ...(this.routing || {}), strategy: 'custom', autoSpecialized: this.isAutoSpecializedEnabled() };
     this.saveRegistry();
     return { category: key, modelId };
   }
 
-  detectSpecializedTask(input: string) {
-    return classifySpecializedTask(input, (task) => this.getSpecializedModel(task));
+  detectSpecializedTask(input: string, options: DetectSpecializedTaskOptions = {}) {
+    return classifySpecializedTask(input, (task) => this.getSpecializedModel(task), {
+      allowAuto: this.isAutoSpecializedEnabled(),
+      ...options,
+    });
   }
 
-  async detectSpecializedTaskAsync(userInput: string) {
-    return classifySpecializedTaskAsync(userInput, (task) => this.getSpecializedModel(task));
+  async detectSpecializedTaskAsync(userInput: string, options: DetectSpecializedTaskOptions = {}) {
+    return classifySpecializedTaskAsync(userInput, (task) => this.getSpecializedModel(task), {
+      allowAuto: this.isAutoSpecializedEnabled(),
+      ...options,
+    });
   }
 
   upsertEndpoint(name: string, epConfig: Partial<VendorEndpointConfig> = {}) {

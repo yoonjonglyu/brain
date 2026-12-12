@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Capability-Driven Dynamic Model Routing & Transparent Specialized Classification (`src/models/routing-profiles.ts`, `src/models/task-classifier.ts`, `src/models/index.ts`, `config/models.json`)**:
+  - Replaced duplicated static `presets`/`pipelinePresets` in `config/models.json` with dynamic capability-driven strategy profiles (`balanced`, `economy`, `flagship`, `local`) derived live from non-deprecated configured/local models (`/model routing`, `/model auto [strategy] [--dry-run]`, `GET/POST /v1/models/routing`).
+  - Unified `specialized` selection criteria across all 5 slots (`image`, `blender`, `reasoning`, `coding`, `fast`) via `SPECIALIZED_TASK_CRITERIA`, added `source`/`reason` telemetry and `routing.autoSpecialized` toggle (`/model routing auto <on|off>`), and updated `getStageModel()`/`getSpecializedModel()` to bypass `vendorStatus: 'deprecated'` models.
 - **Protocol-Driven Vendor Model Catalog Sync & Endpoint Management (`src/models/vendor-sync.ts`, `src/models/index.ts`, `src/models/fallback-router.ts`, `src/commands/model.ts`, `src/commands/system.ts`, `src/server/routes/system-routes.ts`)**:
   - Added pluggable `VendorDiscoveryRegistry` supporting 5 protocols (`google`, `openrouter`, `anthropic`, `ollama`, `openai-compatible`) with chat-capable filtering (`isChatCapableModelId`), SSRF URL validation (loopback permitted for local endpoints), and non-destructive merge (`mergeVendorDiscoveryIntoRegistry`).
   - Protected `origin: 'custom'` models, `userOverrides` from `/model set`, and `default`/`stages`/`specialized` references; soft-deprecated missing vendor models (`vendorStatus: 'deprecated'`) and automatically skipped them in `FallbackRouter` and `_buildDynamicFallbackHops`, while keeping offline/unreachable/unconfigured endpoints untouched.

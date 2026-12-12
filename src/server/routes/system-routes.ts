@@ -133,6 +133,41 @@ export async function handleSystemRoutes(
     return true;
   }
 
+  // GET /v1/models/routing
+  if (pathname === '/v1/models/routing' && method === 'GET') {
+    sendJson(res, 200, {
+      success: true,
+      routing: modelManager.getRoutingSummary(),
+    });
+    return true;
+  }
+
+  // POST /v1/models/routing (Apply dynamic routing strategy or toggle autoSpecialized)
+  if (pathname === '/v1/models/routing' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    try {
+      let applied: any = null;
+      if (typeof body.autoSpecialized === 'boolean') {
+        modelManager.setAutoSpecialized(body.autoSpecialized);
+      }
+      if (body.strategy !== undefined && body.strategy !== null && String(body.strategy).trim() !== '') {
+        applied = modelManager.applyRoutingStrategy(body.strategy, {
+          dryRun: Boolean(body.dryRun),
+          updateDefault: body.updateDefault !== undefined ? Boolean(body.updateDefault) : true,
+          updateSpecialized: body.updateSpecialized !== undefined ? Boolean(body.updateSpecialized) : true,
+        });
+      }
+      sendJson(res, 200, {
+        success: true,
+        ...(applied ? { applied } : {}),
+        routing: modelManager.getRoutingSummary(),
+      });
+    } catch (err: any) {
+      sendJson(res, 400, { error: err.message });
+    }
+    return true;
+  }
+
   // DELETE /v1/models/:id (Remove model)
   const modelDeleteMatch = pathname.match(/^\/v1\/models\/([^/]+)$/);
   if (modelDeleteMatch && method === 'DELETE') {

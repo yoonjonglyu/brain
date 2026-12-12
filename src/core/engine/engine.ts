@@ -88,7 +88,11 @@ export class BrainEngine {
     if (parsedInput.flags.task) {
       taskModelOverride = modelManager.getSpecializedModel(parsedInput.flags.task);
     } else {
-      const specializedMatch = modelManager.detectSpecializedTask ? modelManager.detectSpecializedTask(effectiveInput) : null;
+      const specializedMatch = modelManager.detectSpecializedTask
+        ? modelManager.detectSpecializedTask(effectiveInput, {
+            allowAuto: modelManager.isAutoSpecializedEnabled ? modelManager.isAutoSpecializedEnabled() : true,
+          })
+        : null;
       if (specializedMatch) {
         taskModelOverride = taskModelOverride || specializedMatch.modelId;
         effectiveInput = specializedMatch.cleanInput || effectiveInput;
@@ -97,7 +101,9 @@ export class BrainEngine {
             type: 'specialized_routing',
             task: specializedMatch.task,
             model: taskModelOverride,
-            message: `🎯 Specialized task [${specializedMatch.task}] detected: applying model [${taskModelOverride}]`,
+            source: specializedMatch.source,
+            reason: specializedMatch.reason,
+            message: `🎯 Specialized task [${specializedMatch.task}] (${specializedMatch.reason}): applying model [${taskModelOverride}]`,
           });
         }
       }

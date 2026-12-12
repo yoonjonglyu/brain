@@ -1,5 +1,9 @@
 {
   "default": "gemma-4-26b",
+  "routing": {
+    "strategy": "balanced",
+    "autoSpecialized": true
+  },
   "defaults": {
     "compactTimeoutMs": 75000,
     "standardTimeoutMs": 90000,
@@ -55,127 +59,6 @@
     "gemini-flash-lite",
     "gemini-3.8-flash",
     "gemma-4-31b"
-  ],
-  "presets": [
-    {
-      "id": "gemma-4-26b",
-      "name": "Google Gemma 4 26B MoE (Recommended Default)",
-      "desc": "Ultra-lightweight, ultra-low-cost test-optimized (token-saving default model)",
-      "endpoint": "google",
-      "modelName": "gemma-4-26b-a4b-it",
-      "tier": 2,
-      "contextWindow": 262144,
-      "apiKeyProvider": "gemini",
-      "apiKeyEnv": "GEMINI_API_KEY"
-    },
-    {
-      "id": "gemma-4-31b",
-      "name": "Google Gemma 4 31B Dense",
-      "desc": "Top-tier open-weights flagship for deep architecture, coding, and verification (Google AI Studio)",
-      "endpoint": "google",
-      "modelName": "gemma-4-31b-it",
-      "tier": 1,
-      "contextWindow": 262144,
-      "apiKeyProvider": "gemini",
-      "apiKeyEnv": "GEMINI_API_KEY"
-    },
-    {
-      "id": "gemini-4-argon",
-      "name": "Google Gemini 4 Argon (Antigravity Flagship)",
-      "desc": "Google Antigravity official ultra-intelligent autonomous coding & complex reasoning model (Google AI Studio)",
-      "endpoint": "google",
-      "modelName": "gemini-4-argon",
-      "tier": 1,
-      "contextWindow": 1048576,
-      "apiKeyProvider": "gemini",
-      "apiKeyEnv": "GEMINI_API_KEY"
-    },
-    {
-      "id": "gemini-3.8-flash",
-      "name": "Google Gemini 3.8 Flash",
-      "desc": "Ultra-fast response, 1M context window, autonomous agent flagship",
-      "endpoint": "google",
-      "modelName": "gemini-3.8-flash",
-      "tier": 2,
-      "contextWindow": 1048576,
-      "apiKeyProvider": "gemini",
-      "apiKeyEnv": "GEMINI_API_KEY"
-    },
-    {
-      "id": "openrouter/claude-sonnet-5.5",
-      "name": "Anthropic Claude Sonnet 5.5",
-      "desc": "Top-tier for long-horizon agentic coding and high-intelligence system refactoring (OpenRouter)",
-      "endpoint": "openrouter",
-      "modelName": "anthropic/claude-sonnet-5-5",
-      "tier": 1,
-      "contextWindow": 1000000,
-      "apiKeyProvider": "openrouter",
-      "apiKeyEnv": "OPENROUTER_API_KEY"
-    },
-    {
-      "id": "gpt-6-astra",
-      "name": "OpenAI GPT-6 Astra",
-      "desc": "OpenAI next-generation autonomous agentic complex reasoning flagship",
-      "endpoint": "openai",
-      "modelName": "gpt-6-astra",
-      "tier": 1,
-      "contextWindow": 256000,
-      "apiKeyProvider": "openai",
-      "apiKeyEnv": "OPENAI_API_KEY"
-    },
-    {
-      "id": "ollama/gemma4",
-      "name": "Ollama Gemma 4 (Local)",
-      "desc": "100% free local offline execution (no API key required, zero token cost)",
-      "endpoint": "ollama",
-      "modelName": "gemma4:26b",
-      "tier": 2,
-      "contextWindow": 65536,
-      "apiKeyProvider": null,
-      "apiKeyEnv": "None (Local)"
-    }
-  ],
-  "pipelinePresets": [
-    {
-      "id": "balanced",
-      "name": "Gemma Economy Pipeline (Recommended Default)",
-      "desc": "Gemma 31B (Plan) + Gemma 26B (Work) + Gemma 31B (Verify) - Minimizes test token cost",
-      "stages": {
-        "planner": "gemma-4-31b",
-        "worker": "gemma-4-26b",
-        "verifier": "gemma-4-31b"
-      }
-    },
-    {
-      "id": "speed",
-      "name": "Ultra-Fast / Lowest Cost Gemma",
-      "desc": "Gemma 26B + Gemma 26B + Gemma 26B - Fastest response speed and lowest cost",
-      "stages": {
-        "planner": "gemma-4-26b",
-        "worker": "gemma-4-26b",
-        "verifier": "gemma-4-26b"
-      }
-    },
-    {
-      "id": "premium",
-      "name": "Premium Intelligence (Production)",
-      "desc": "Claude Opus 5.5 (Plan) + GPT-6 Astra (Work) + Claude Sonnet 5.5 (Verify)",
-      "stages": {
-        "planner": "openrouter/claude-opus-5.5",
-        "worker": "gpt-6-astra",
-        "verifier": "openrouter/claude-sonnet-5.5"
-      }
-    },
-    {
-      "id": "local",
-      "name": "Local Offline",
-      "desc": "Ollama Gemma 4 - 100% free local pipeline with zero external data exposure",
-      "stages": {
-        "planner": "ollama/gemma4",
-        "worker": "ollama/gemma4",
-        "verifier": "ollama/gemma4"
-      }
-    }
   ],
   "models": {
     "gemma-4-26b": {

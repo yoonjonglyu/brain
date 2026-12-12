@@ -293,8 +293,12 @@ flowchart TD
 * **`src/models/vendor-sync.ts` (`VendorDiscoveryRegistry`)**:
   - 모델명 하드코딩 없이 `google`, `openrouter`, `anthropic`, `ollama`, `openai-compatible`(NVIDIA/커스텀 포함) 프로토콜 어댑터로 실시간 모델 목록·스펙 조회.
   - `origin: 'custom'`, `userOverrides`, `default`/`stages`/`specialized`를 비파괴 보존하며, `/model sync`·`brain model sync`·`POST /v1/models/sync` 및 `/model endpoint` CRUD 지원.
+* **`src/models/routing-profiles.ts` & `src/models/task-classifier.ts`**:
+  - 정적 프리셋 하드코딩 없이 가용 모델 스펙(`tier`, `pricing`, `contextWindow`, `supportsVision`) 기반으로 `balanced`/`economy`/`flagship`/`local` 전략과 4역할(`strong`/`work`/`fast`/`vision`) 동적 계산(`/model routing`, `/model auto`).
+  - `SPECIALIZED_TASK_CRITERIA` 5슬롯(`image`, `coding`, `reasoning`, `fast`, `blender`) 명시 기준 및 `routing.autoSpecialized` 토글(`/model routing auto on|off`) 제공.
 * **`config/models.json`**:
   - `default`: 기본 모델 ID (`gemma-4-26b`)
+  - `routing`: 동적 라우팅 전략(`balanced`) 및 `autoSpecialized` 토글
   - `stages`: 단계별 모델 매핑 (`planner`, `worker`, `verifier`)
   - `specialized`: 작업 특화 라우팅 (`image`, `coding`, `reasoning`, `fast`, `blender`)
   - `endpoints`: Google GenAI, OpenRouter, OpenAI, NVIDIA NIM, Ollama API 설정

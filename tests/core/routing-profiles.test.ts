@@ -1,0 +1,303 @@
+// tests/core/routing-profiles.test.ts
+// Hermetic tests for Capability-Driven Dynamic Routing Profiles, Transparent Specialized Classification & /model routing/auto
+
+import assert from 'assert';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { PassThrough } from 'stream';
+import test, { after, before } from 'node:test';
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-routing-profiles-'));
+const prevTestRun = process.env.BRAIN_TEST_RUN;
+const prevDataDir = process.env.BRAIN_DATA_DIR;
+
+process.env.BRAIN_TEST_RUN = '1';
+process.env.BRAIN_DATA_DIR = tmpDir;
+
+const { buildDynamicRoutingProfiles, buildDynamicModelPresets } = await import('../../src/models/routing-profiles.js');
+const { detectSpecializedTask, SPECIALIZED_TASK_CRITERIA } = await import('../../src/models/task-classifier.js');
+const { resolveModelCapabilities } = await import('../../src/models/capabilities.js');
+const { default: modelManager } = await import('../../src/models/index.js');
+const { default: runner } = await import('../../src/core/engine/runner.js');
+const { executeSlashCommand } = await import('../../src/core/engine/slash-commands.js');
+const { default: stateManager } = await import('../../src/infra/state/index.js');
+const { handleSystemRoutes } = await import('../../src/server/routes/system-routes.js');
+const { closeAllSqliteDatabases } = await import('../../src/infra/sqlite.js');
+
+let session: any;
+
+function makeMockReq(method: string, reqUrl: string, body?: any): any {
+  const stream = new PassThrough();
+  (stream as any).method = method;
+  (stream as any).url = reqUrl;
+  (stream as any).headers = { 'content-type': 'application/json' };
+  if (body !== undefined) stream.end(JSON.stringify(body));
+  else stream.end();
+  return stream;
+}
+
+function makeMockRes() {
+  let statusCode = 200;
+  let rawBody = '';
+  return {
+    writeHead(code: number) {
+      statusCode = code;
+    },
+    end(chunk?: any) {
+      if (chunk) rawBody += String(chunk);
+    },
+    getStatus: () => statusCode,
+    getJson: () => (rawBody ? JSON.parse(rawBody) : null),
+  } as any;
+}
+
+before(async () => {
+  await runner.initialize();
+  session = stateManager.initSession('test-routing-profiles');
+});
+
+after(() => {
+  try {
+    closeAllSqliteDatabases();
+  } catch {}
+  if (prevTestRun === undefined) delete process.env.BRAIN_TEST_RUN;
+  else process.env.BRAIN_TEST_RUN = prevTestRun;
+  if (prevDataDir === undefined) delete process.env.BRAIN_DATA_DIR;
+  else process.env.BRAIN_DATA_DIR = prevDataDir;
+  try {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  } catch {}
+});
+
+test('buildDynamicRoutingProfiles & buildDynamicModelPresets compute strategies from active models and skip deprecated ones', () => {
+  const settings: Record<string, any> = {
+    'cheap-work': {
+      endpoint: 'google',
+      modelName: 'cheap-work',
+      tier: 2,
+      contextWindow: 128000,
+      pricing: { inputPer1M: 0.03, outputPer1M: 0.08 },
+    },
+    'strong-tier1': {
+      endpoint: 'google',
+      modelName: 'strong-tier1',
+      tier: 1,
+      contextWindow: 262144,
+      pricing: { inputPer1M: 0.04, outputPer1M: 0.1 },
+    },
+    'dead-flagship': {
+      endpoint: 'google',
+      modelName: 'dead-flagship',
+      tier: 1,
+      contextWindow: 1000000,
+      vendorStatus: 'deprecated',
+      capabilities: { capacityClass: 'flagship' },
+      pricing: { inputPer1M: 5, outputPer1M: 20 },
+    },
+    'live-flagship': {
+      endpoint: 'openrouter',
+      modelName: 'org/live-flagship',
+      tier: 1,
+      contextWindow: 1000000,
+      capabilities: { capacityClass: 'flagship', supportsVision: true },
+      pricing: { inputPer1M: 2, outputPer1M: 10 },
+    },
+    'coder-text-only': {
+      endpoint: 'openrouter',
+      modelName: 'deepseek-coder',
+      tier: 1,
+      contextWindow: 128000,
+      capabilities: { capacityClass: 'standard', supportsVision: false },
+      pricing: { inputPer1M: 0.2, outputPer1M: 0.6 },
+    },
+    'local-qwen': {
+      endpoint: 'ollama',
+      modelName: 'qwen2.5:14b',
+      tier: 2,
+      contextWindow: 32768,
+      isLocal: true,
+    },
+  };
+
+  const input = {
+    modelSettings: settings,
+    endpoints: {
+      google: { type: 'google', apiKeyConfig: 'keys.gemini' },
+      openrouter: { type: 'openai', apiKeyConfig: 'keys.openrouter' },
+      ollama: { type: 'openai', apiKeyConfig: null },
+    },
+    defaultModelId: 'cheap-work',
+    isEndpointConfigured: (id: string, includeLocal: boolean) => {
+      const ep = settings[id]?.endpoint;
+      if (ep === 'ollama') return includeLocal;
+      return ep === 'google' || ep === 'openrouter';
+    },
+    isLocalInstalled: () => true,
+    getCapabilities: (id: string) => resolveModelCapabilities(settings[id]),
+    getCombinedCost: (id: string) => {
+      const p = settings[id]?.pricing;
+      return p ? Number(p.inputPer1M || 0) + Number(p.outputPer1M || 0) : 0;
+    },
+  };
+
+  const profiles = buildDynamicRoutingProfiles(input);
+  assert.strictEqual(profiles.length, 4);
+
+  const balanced = profiles.find((p) => p.id === 'balanced')!;
+  const economy = profiles.find((p) => p.id === 'economy')!;
+  const flagship = profiles.find((p) => p.id === 'flagship')!;
+  const local = profiles.find((p) => p.id === 'local')!;
+
+  assert.strictEqual(balanced.stages.worker, 'cheap-work');
+  assert.strictEqual(balanced.stages.planner, 'strong-tier1');
+  assert.strictEqual(economy.stages.planner, 'cheap-work');
+  assert.strictEqual(economy.stages.worker, 'cheap-work');
+  assert.strictEqual(flagship.stages.planner, 'live-flagship');
+  assert.strictEqual(flagship.stages.verifier, 'live-flagship');
+  assert.strictEqual(local.stages.worker, 'local-qwen');
+
+  // Ensure deprecated flagship was never selected
+  for (const p of profiles) {
+    assert.notStrictEqual(p.stages.planner, 'dead-flagship');
+    assert.notStrictEqual(p.defaultModel, 'dead-flagship');
+  }
+
+  const dynPresets = buildDynamicModelPresets(input, 6);
+  assert.ok(dynPresets.some((p) => p.id === 'cheap-work'));
+  assert.ok(dynPresets.some((p) => p.id === 'live-flagship'));
+  assert.ok(dynPresets.some((p) => p.id === 'local-qwen'));
+  assert.strictEqual(dynPresets.some((p) => p.id === 'dead-flagship'), false);
+});
+
+test('detectSpecializedTask covers all 5 slots with source/reason, attachment routing, and allowAuto=false', () => {
+  assert.strictEqual(SPECIALIZED_TASK_CRITERIA.length, 5);
+  const resolveModel = (t: string) => `model-for-${t}`;
+
+  const coding = detectSpecializedTask('Please refactor this service architecture cleanly', resolveModel);
+  assert.ok(coding);
+  assert.strictEqual(coding.task, 'coding');
+  assert.strictEqual(coding.source, 'heuristic');
+  assert.ok(coding.reason.includes('Coding/Arch'));
+
+  const fast = detectSpecializedTask('Summarize this design document briefly', resolveModel);
+  assert.ok(fast);
+  assert.strictEqual(fast.task, 'fast');
+  assert.strictEqual(fast.source, 'heuristic');
+
+  const blender = detectSpecializedTask('Create a Blender Python mesh script', resolveModel);
+  assert.ok(blender);
+  assert.strictEqual(blender.task, 'blender');
+
+  // With allowAuto: false, heuristic prompts return null, while [tag] and image attachments still route
+  const skipped = detectSpecializedTask('Please refactor this service architecture cleanly', resolveModel, {
+    allowAuto: false,
+  });
+  assert.strictEqual(skipped, null);
+
+  const explicitTag = detectSpecializedTask('[coding] fix this bug', resolveModel, { allowAuto: false });
+  assert.ok(explicitTag);
+  assert.strictEqual(explicitTag.task, 'coding');
+  assert.strictEqual(explicitTag.source, 'explicit-tag');
+
+  const attachment = detectSpecializedTask('What is wrong here?', resolveModel, {
+    allowAuto: false,
+    hasImages: true,
+  });
+  assert.ok(attachment);
+  assert.strictEqual(attachment.task, 'image');
+  assert.strictEqual(attachment.source, 'attachment');
+});
+
+test('ModelManager.getStageModel/getSpecializedModel bypass deprecated models', () => {
+  const prevStages = { ...modelManager.stages };
+  const prevSpec = { ...modelManager.specialized };
+
+  modelManager.upsertEndpoint('test-route-ep', {
+    type: 'openai',
+    baseURL: 'http://127.0.0.1:18111/v1',
+    apiKeyConfig: null,
+  });
+  modelManager.addModel('test-route-dead', {
+    endpoint: 'test-route-ep',
+    modelName: 'dead/model',
+    vendorStatus: 'deprecated',
+    contextWindow: 128000,
+  });
+  modelManager.stages.planner = 'test-route-dead';
+  modelManager.specialized.image = 'test-route-dead';
+
+  try {
+    const planner = modelManager.getStageModel('planner');
+    assert.notStrictEqual(planner, 'test-route-dead');
+    const imgModel = modelManager.getSpecializedModel('image');
+    assert.notStrictEqual(imgModel, 'test-route-dead');
+  } finally {
+    modelManager.stages = prevStages;
+    modelManager.specialized = prevSpec;
+    modelManager.removeEndpoint('test-route-ep', { force: true });
+  }
+});
+
+test('/model routing, /model auto, and GET/POST /v1/models/routing work end-to-end', async () => {
+  const prevDefault = modelManager.defaultModelId;
+  const prevStages = { ...modelManager.stages };
+  const prevSpec = { ...modelManager.specialized };
+  const prevRouting = { ...modelManager.routing };
+
+  try {
+    const overview = await executeSlashCommand(runner, session, '/model routing');
+    assert.ok(overview?.output?.includes('Model Routing & Dynamic Profiles'), overview?.output);
+    assert.ok(overview?.output?.includes('Specialized Task Slots & Selection Criteria'), overview?.output);
+
+    const toggleOff = await executeSlashCommand(runner, session, '/model routing auto off');
+    assert.ok(toggleOff?.output?.includes('OFF'), toggleOff?.output);
+    assert.strictEqual(modelManager.isAutoSpecializedEnabled(), false);
+    assert.strictEqual(modelManager.detectSpecializedTask('Analyze this screenshot'), null);
+
+    const toggleOn = await executeSlashCommand(runner, session, '/model routing auto on');
+    assert.ok(toggleOn?.output?.includes('ON'), toggleOn?.output);
+    assert.strictEqual(modelManager.isAutoSpecializedEnabled(), true);
+
+    const dryAuto = await executeSlashCommand(runner, session, '/model auto economy --dry-run');
+    assert.ok(dryAuto?.output?.includes('[DRY RUN]'), dryAuto?.output);
+    assert.ok(dryAuto?.output?.includes("Strategy: 'economy'"), dryAuto?.output);
+
+    const applyAuto = await executeSlashCommand(runner, session, '/model auto balanced');
+    assert.ok(applyAuto?.output?.includes("Strategy: 'balanced'"), applyAuto?.output);
+
+    // Web API GET /v1/models/routing
+    const getRes = makeMockRes();
+    const handledGet = await handleSystemRoutes(
+      makeMockReq('GET', '/v1/models/routing'),
+      getRes,
+      '/v1/models/routing',
+      'GET',
+      { query: {} } as any
+    );
+    assert.strictEqual(handledGet, true);
+    assert.strictEqual(getRes.getStatus(), 200);
+    assert.strictEqual(getRes.getJson().routing.strategy, 'balanced');
+
+    // Web API POST /v1/models/routing
+    const postRes = makeMockRes();
+    const handledPost = await handleSystemRoutes(
+      makeMockReq('POST', '/v1/models/routing', { strategy: 'economy', autoSpecialized: false, dryRun: true }),
+      postRes,
+      '/v1/models/routing',
+      'POST',
+      { query: {} } as any
+    );
+    assert.strictEqual(handledPost, true);
+    assert.strictEqual(postRes.getStatus(), 200);
+    assert.strictEqual(postRes.getJson().applied.profile.id, 'economy');
+    assert.strictEqual(postRes.getJson().routing.autoSpecialized, false);
+  } finally {
+    modelManager.defaultModelId = prevDefault;
+    modelManager.activeModelId = prevDefault;
+    modelManager.stages = prevStages;
+    modelManager.specialized = prevSpec;
+    modelManager.routing = prevRouting;
+    modelManager.saveRegistry();
+  }
+});

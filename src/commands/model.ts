@@ -2,7 +2,12 @@
 // Model & API Key Slash Commands: /key, /model, /preset
 
 import config from '../infra/config/index.js';
-import modelManager, { formatVendorSyncReport } from '../models/index.js';
+import modelManager, {
+  formatVendorSyncReport,
+  formatRoutingOverview,
+  formatAutoAssignResult,
+  SPECIALIZED_TASK_CRITERIA,
+} from '../models/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 function parseSettingValue(raw: string): any {
@@ -140,7 +145,11 @@ export const modelHandler: SlashCommandHandler = {
           `• /model <no|id> | /model use <id>     - Switch active model immediately\n` +
           `• /model default <id>                  - Set permanent default model\n` +
           `• /model info [id]                     - Inspect model specs, vendorStatus & userOverrides\n\n` +
-          `2) Live Vendor Catalog Sync (Preserves Custom Models & Overrides):\n` +
+          `2) Dynamic Routing & Auto-Assignment (Zero Hardcoded Presets):\n` +
+          `• /model routing                       - Inspect active strategy, 3-stage pipeline, specialized slots & triggers\n` +
+          `• /model routing auto <on|off>         - Toggle heuristic auto-routing for specialized tasks\n` +
+          `• /model auto [balanced|economy|flagship|local] [--dry-run] - Auto-assign roles from live available models\n\n` +
+          `3) Live Vendor Catalog Sync (Preserves Custom Models & Overrides):\n` +
           `• /model sync [vendor] [flags]         - Fetch live specs & availability from vendor APIs\n` +
           `    --dry-run                          - Preview changes without saving\n` +
           `    --no-add-new                       - Update existing models only (skip adding new ones)\n` +
@@ -148,16 +157,16 @@ export const modelHandler: SlashCommandHandler = {
           `    --limit <N>                        - Max new models per vendor (default: 25, 0 = unlimited)\n` +
           `    --filter <text>                    - Filter new vendor models by substring\n` +
           `    --all                              - Also probe endpoints without configured API keys\n\n` +
-          `3) Vendor Endpoints:\n` +
+          `4) Vendor Endpoints:\n` +
           `• /model endpoint list                 - Show configured endpoints & key/sync status\n` +
           `• /model endpoint add <name> <type> [baseURL] [--api-key-config <k>] [--discovery-url <u>] [--limit N] [--filter q] [--local] [--no-sync]\n` +
           `• /model endpoint remove <name> [--force]\n\n` +
-          `4) Custom Models & Pipeline Routing:\n` +
+          `5) Custom Models & Manual Pipeline Overrides:\n` +
           `• /model add <id> <ep> <modelName> [ctx] [fb] [--tier N --tpm N --no-sys --local]\n` +
           `• /model set <id> <key> <value>        - Override specs/capabilities (protected from sync)\n` +
           `• /model remove <id>                   - Delete registered model\n` +
           `• /model pipeline [<n>] | /model role <plan|work|verify> <id> | /model specialize <task> <id> | /model preset [<n>]\n\n` +
-          `💡 Tip: Equivalent CLI usage -> brain model sync [vendor] [--dry-run]`,
+          `💡 Tip: Equivalent CLI usage -> brain model routing | brain model auto balanced | brain model sync --dry-run`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -184,13 +193,61 @@ export const modelHandler: SlashCommandHandler = {
       return {
         output: `=== 🤖 AI Model List (Switch quickly by number) ===\n${listText}\n\n` +
           `👉 Switch by number: /model <number> (e.g., /model 2)\n` +
-          `👉 Add recommended presets: /model preset (or /setup 1)\n` +
+          `👉 Inspect routing & auto-assign: /model routing | /model auto [balanced|economy|flagship|local]\n` +
           `👉 Sync live vendor catalogs: /model sync [vendor] [--dry-run] [--no-add-new] [--prune] [--limit N] [--filter text]\n` +
           `👉 Manage vendor endpoints: /model endpoint [list|add <name> <type> [baseURL]|remove <name>]\n` +
           `👉 Register custom model: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tpm N --timeout MS --no-sys]\n` +
           `👉 Update model settings/capabilities: /model set <id> <key> <value> (e.g., /model set gemma-4-26b capabilities.tpmLimit 20000)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
+    }
+
+    if (sub === 'routing' || sub === 'route' || sub === 'routes') {
+      const action = (args[1] || '').toLowerCase();
+      if (action === 'auto') {
+        const toggle = (args[2] || '').toLowerCase();
+        if (toggle !== 'on' && toggle !== 'off') {
+          return {
+            output: `Usage: /model routing auto <on|off>\nCurrent auto-specialized routing: ${modelManager.isAutoSpecializedEnabled() ? 'ON' : 'OFF'}`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        const cfg = modelManager.setAutoSpecialized(toggle === 'on');
+        return {
+          output: `✅ Auto specialized task routing is now ${cfg.autoSpecialized ? 'ON (tags + intent/keyword cues)' : 'OFF (explicit [tag] & image attachment only)'}.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      return {
+        output: formatRoutingOverview(modelManager.getRoutingSummary()),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'auto' || sub === 'strategy') {
+      const strategyArg = args.slice(1).find((a) => !a.startsWith('-')) || 'balanced';
+      const flags = ctx.flags || {};
+      const dryRun = Boolean(flags['dry-run'] || flags.dryRun);
+      try {
+        const res = modelManager.applyRoutingStrategy(strategyArg, {
+          dryRun,
+          updateDefault: true,
+          updateSpecialized: true,
+        });
+        if (!dryRun && session?.context) {
+          session.context.model = res.next.defaultModel;
+          session.context.activeModel = res.next.defaultModel;
+        }
+        return {
+          output: formatAutoAssignResult(res),
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } catch (err: any) {
+        return {
+          output: `❌ Auto routing failed: ${err?.message || err}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
     }
 
     if (sub === 'sync') {
@@ -334,15 +391,16 @@ export const modelHandler: SlashCommandHandler = {
 
       if (!pipelineArg) {
         const presets = modelManager.getPipelinePresets ? modelManager.getPipelinePresets() : [];
-        const presetRows = presets.map((p, idx) => `  [${idx + 1}] ${p.name.padEnd(16)}: ${p.desc}`).join('\n');
+        const presetRows = presets.map((p: any, idx: number) => `  [${idx + 1}] ${p.name.padEnd(28)}: ${p.desc}`).join('\n');
 
         return {
           output: `=== 🏗️ 3-Stage Model Pipeline (Plan ➡️ Work ➡️ Verify) ===\n` +
-            `Current Stage Configuration:\n` +
+            `Current Stage Configuration (strategy: ${modelManager.routing?.strategy || 'balanced'}):\n` +
             `• 📋 [Stage 1] Plan (Planner):    ${stages.planner} (Requirements analysis, milestone planning)\n` +
             `• 🔨 [Stage 2] Work (Worker):     ${stages.worker}  (Tool calls, file edits, code implementation)\n` +
             `• 🔍 [Stage 3] Verify (Verifier): ${stages.verifier} (Quality assurance & regression tests)\n\n` +
-            `👉 Apply Pipeline Preset: /model pipeline <1..${presets.length}>\n${presetRows}\n\n` +
+            `👉 Apply Dynamic Strategy / Pipeline Preset: /model pipeline <1..${presets.length}|balanced|economy|flagship|local>\n${presetRows}\n\n` +
+            `👉 Auto-assign default + stages + specialized together: /model auto [balanced|economy|flagship|local]\n` +
             `👉 Configure Individual Roles:\n` +
             `• /model role plan <modelId>\n` +
             `• /model role work <modelId>\n` +
@@ -397,17 +455,19 @@ export const modelHandler: SlashCommandHandler = {
       const spec: any = modelManager.getSpecializedModels ? modelManager.getSpecializedModels() : {};
 
       if (!category) {
+        const autoEnabled = modelManager.isAutoSpecializedEnabled();
+        const rows = SPECIALIZED_TASK_CRITERIA.map((c) => {
+          const cur = spec[c.slot] || '(Default Model)';
+          return `• ${c.label.padEnd(15)} (${c.slot.padEnd(9)}): ${String(cur).padEnd(24)} | ${c.autoRuleSummary}`;
+        }).join('\n');
         return {
           output: `=== 🎯 Specialized Task Models ===\n` +
-            `• 🖼️ Vision/Image (image)    : ${spec.image || '(Default Model)'} (Multimodal image & screenshot analysis)\n` +
-            `• 💻 Coding       (coding)   : ${spec.coding || '(Default Model)'} (Large-scale refactoring & architecture coding)\n` +
-            `• 🧠 Reasoning    (reasoning): ${spec.reasoning || '(Default Model)'} (Algorithms, complex logic/math reasoning)\n` +
-            `• ⚡ Fast Summary (fast)     : ${spec.fast || '(Default Model)'} (Lightweight responses, summaries, ultra-fast processing)\n` +
-            `• 🎨 3D/Blender   (blender)  : ${spec.blender || '(Default Model)'} (3D asset generation & Python scripting)\n\n` +
-            `👉 Configure: /model specialize <task> <modelId>\n` +
+            `Auto Heuristic Detection: ${autoEnabled ? 'ON (/model routing auto off to use explicit [tag] & image attachments only)' : 'OFF (explicit [tag] & image attachments only)'}\n\n` +
+            `${rows}\n\n` +
+            `👉 Configure manually: /model specialize <task> <modelId>\n` +
+            `👉 Auto-assign all roles by capability: /model auto [balanced|economy|flagship|local]\n` +
             `Example: /model specialize image gemini-2.5-flash\n` +
-            `Example: /model specialize coding claude-3-7-sonnet\n\n` +
-            `💡 Normally runs on the default model, and automatically routes to the specialized model for image queries or [image], [coding], [reasoning] tags.`,
+            `Example: /model specialize coding claude-3-7-sonnet`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }

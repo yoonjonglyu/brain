@@ -357,7 +357,7 @@ brain/
 | | `/profile` | `[list \| show \| create \| forge \| clone \| export \| delete \| <id>]` | Switch profiles, forge AI characters, or manage custom personas (alias `/switch`) |
 | | `/plan` | `[on \| off \| info]` | Toggle autonomous multi-step planning mode |
 | **Dolls Identity** | `/doll` | `[help \| init \| status \| on \| off \| traits \| beliefs \| drives \| journal \| heartbeat \| evolve \| history \| rollback \| export \| channel]` | Manage the mounted single-harness Doll identity (`Aria`), autonomous heartbeats, drives & evolution |
-| **Models & Config** | `/model` | `[list \| help \| sync \| endpoint \| use \| add \| set \| remove \| default \| info]` | Inspect, switch, dynamically register models, manage vendor endpoints, and sync live vendor catalogs (preserving custom models/overrides) |
+| **Models & Config** | `/model` | `[list \| help \| routing \| auto \| sync \| endpoint \| use \| add \| set \| remove \| default \| info]` | Inspect, switch, dynamically auto-route models, register custom models, manage vendor endpoints, and sync live vendor catalogs |
 | | `/preset` | `[id \| index]` | Apply pre-configured model routing presets (`planner`, `fast`, `pro`) |
 | | `/key` | `<provider> <key>` | Configure API key for Google, OpenAI, OpenRouter, NVIDIA |
 | | `/env` | `[list \| set \| unset \| init \| path \| wizard]` | Manage `.env` environment variables and run onboarding wizard |
@@ -399,7 +399,7 @@ Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served a
   - `GET /v1/health`: System health, `version`, `installMode`, active model, and registered profiles.
   - `GET /v1/system/update`, `POST /v1/system/update/check`, `POST /v1/system/update/sync`, `POST /v1/system/update/apply`: Check updates, safely sync `~/.brain` config/profiles, and trigger self-update.
   - `GET /v1/desktop/status|windows|frame|policy`, `POST /v1/desktop/focus|input|stop|resume`, `PATCH /v1/desktop/policy`: Remote Desktop streaming frames, touch/keyboard/hotkey injection, Scope Lock, and Kill-Switch control.
-  - `GET /v1/models`, `POST /v1/models`, `DELETE /v1/models/:id`, `POST /v1/models/active`, `POST /v1/models/sync`, `GET/POST/DELETE /v1/models/endpoints`: Runtime model registry, hot-swap, live vendor catalog sync, and vendor endpoint CRUD.
+  - `GET /v1/models`, `POST /v1/models`, `DELETE /v1/models/:id`, `POST /v1/models/active`, `GET/POST /v1/models/routing`, `POST /v1/models/sync`, `GET/POST/DELETE /v1/models/endpoints`: Runtime model registry, hot-swap, capability-driven dynamic routing strategies, live vendor catalog sync, and vendor endpoint CRUD.
   - `GET /v1/config`, `POST /v1/config/key`, `GET/POST /v1/env`, `DELETE /v1/env/:key`: Live `.env` and provider configuration.
   - `GET/POST /v1/profiles`, `GET/DELETE /v1/profiles/:id`, `GET /v1/profiles/:id/avatar`: Profile CRUD and PNG avatar serving.
   - `POST /v1/profiles/generate` & `POST /v1/profiles/import`: AI Character Forge & Character Card v2/v3 JSON/PNG import.

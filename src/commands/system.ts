@@ -453,10 +453,11 @@ export const helpHandler: SlashCommandHandler = {
         `  • /clear              - Clear conversation history and active context\n` +
         `  • /help [command]     - Display full command guide or command details (/help doll)\n\n` +
         `[2. 🛠️ Advanced Developer Settings (Custom)]\n` +
+        `  • /model routing [auto on|off] | /model auto [balanced|economy|flagship|local] - Inspect & auto-assign dynamic routing roles\n` +
         `  • /model sync [vendor] [--dry-run|--no-add-new|--prune|--limit N|--filter q] - Sync live vendor specs (preserves custom models)\n` +
         `  • /model endpoint [list|add|remove] - Manage built-in & custom OpenAI-compatible vendor endpoints\n` +
         `  • /model role <p|w|v> <id> - Configure individual stage model manually (plan|work|verify)\n` +
-        `  • /model preset [<no>]- Apply recommended AI model preset\n` +
+        `  • /model preset [<no>]- Apply recommended dynamic AI model preset\n` +
         `  • /model add|set|remove|default|info - Dynamic custom models & capability overrides\n` +
         `  • /config [list|get|set]- View and mutate runtime configuration directly\n` +
         `  • /doctor | /sandbox | /budget | /mcp - Runtime health, sandbox, USD budget & MCP tools\n` +

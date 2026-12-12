@@ -359,7 +359,7 @@ brain/
 | | `/profile` | `[list \| show \| create \| forge \| clone \| export \| delete \| <id>]` | 프로파일 전환, AI 캐릭터 생성(`/profile forge`) 및 커스텀 페르소나 관리 |
 | | `/plan` | `[on \| off \| info]` | 자율 다단계 플래닝 모드 토글 |
 | **Dolls 정체성** | `/doll` | `[help \| init \| status \| on \| off \| traits \| beliefs \| drives \| journal \| heartbeat \| evolve \| history \| rollback \| export \| channel]` | 단일 하네스 장착 자아(`Aria`) 초기화, 자율 Heartbeat·드라이브·유계 진화·채널 모드 제어 |
-| **모델 & 설정** | `/model` | `[list \| help \| sync \| endpoint \| use \| add \| set \| remove \| default \| info]` | LLM 모델 확인, 전환, 커스텀 등록, 벤더 엔드포인트 관리 및 실시간 벤더 카탈로그 동기화 (커스텀·오버라이드 보존) |
+| **모델 & 설정** | `/model` | `[list \| help \| routing \| auto \| sync \| endpoint \| use \| add \| set \| remove \| default \| info]` | LLM 모델 확인, 전환, 역량 기반 동적 라우팅 자동 배정(`/model auto`), 커스텀 등록, 벤더 엔드포인트 관리 및 실시간 벤더 카탈로그 동기화 |
 | | `/preset` | `[아이디 \| 번호]` | 사전 구성된 라우팅 프리셋 적용 (`planner`, `fast`, `pro`) |
 | | `/key` | `<제공자> <키>` | Google, OpenAI, OpenRouter, NVIDIA API 키 등록 |
 | | `/env` | `[list \| set \| unset \| init \| path \| wizard]` | `.env` 환경 변수 관리 및 대화형 온보딩 마법사 |
@@ -399,7 +399,7 @@ Brain은 `http://localhost:3199`에서 작동하는 Mission Control 웹 콕핏�
 - **Character & Profile Studio (`➕`)**: **AI 한 줄 캐릭터 자동 생성**, 캐릭터 풀 편집기, **Character Card v2/v3 (`.json` 및 `.png` 드래그앤드롭) 가져오기/내보내기**, 채팅 아바타 표시, **감정·친밀도 배지 스트립**, **Web Speech 음성 모드(TTS/STT)** 지원.
 - **4선택지 HITL 승인 모달 & 모드 전환**: Tier 4 작업 시 **거절 / 1회만 허용 / 세션 동안 허용 / 항상 허용** 4버튼과 `Manual / Auto / Turbo` 모드 셀렉터 제공.
 - **주요 REST API 엔드포인트**:
-  - `GET /v1/health`, `GET/POST/DELETE /v1/models*`, `POST /v1/models/active`, `POST /v1/models/sync`, `GET/POST/DELETE /v1/models/endpoints`: 헬스체크(`version`/`installMode`), 모델 핫스왑, 실시간 벤더 카탈로그 동기화 및 엔드포인트 CRUD.
+  - `GET /v1/health`, `GET/POST/DELETE /v1/models*`, `POST /v1/models/active`, `GET/POST /v1/models/routing`, `POST /v1/models/sync`, `GET/POST/DELETE /v1/models/endpoints`: 헬스체크(`version`/`installMode`), 모델 핫스왑, 역량 기반 동적 라우팅 전략 제어, 실시간 벤더 카탈로그 동기화 및 엔드포인트 CRUD.
   - `GET/POST /v1/system/update*`: 업데이트 확인, `~/.brain` 안전 동기화(`sync`) 및 자가 업데이트(`apply`).
   - `GET/POST/PATCH /v1/desktop/*`: 원격 화면 JPEG/PNG 스트림, 터치/드래그/스크롤/유니코드/단축키 제어, 창 포커스, Scope Lock 및 긴급 정지(`stop`/`resume`).
   - `GET/POST/DELETE /v1/env*`, `GET /v1/config`: `.env` 환경변수 및 API 키 실시간 반영.

@@ -211,7 +211,7 @@ export const MODEL_ID_ALIAS_MAP: Record<string, string> = {
 /**
  * Find a preset entry by 1-based index or partial ID/name match.
  */
-export function findPresetByIndexOrQuery<T extends { id: string; name: string }>(
+export function findPresetByIndexOrQuery<T extends { id: string; name: string; aliases?: string[] }>(
   presets: T[],
   presetIndexOrId: string | number
 ): T | null {
@@ -221,5 +221,12 @@ export function findPresetByIndexOrQuery<T extends { id: string; name: string }>
     return presets[idx] || null;
   }
   const q = raw.toLowerCase();
-  return presets.find((p) => p.id === q || p.name.toLowerCase().includes(q)) || null;
+  return (
+    presets.find(
+      (p) =>
+        p.id.toLowerCase() === q ||
+        (Array.isArray(p.aliases) && p.aliases.some((a) => a.toLowerCase() === q)) ||
+        p.name.toLowerCase().includes(q)
+    ) || null
+  );
 }

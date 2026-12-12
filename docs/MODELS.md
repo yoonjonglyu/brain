@@ -218,5 +218,19 @@ Brain은 모델명을 코드에 하드코딩하지 않고, 엔드포인트 프�
   - `/model sync [vendor] [--dry-run] [--no-add-new] [--prune] [--limit N] [--filter text] [--all]` (CLI: `brain model sync ...`)
   - `/model endpoint [list | add <name> <type> [baseURL] ... | remove <name> [--force]]` (CLI: `brain model endpoint ...`)
 - **REST API**:
+  - `GET /v1/models/routing`, `POST /v1/models/routing`: 현재 라우팅 요약 조회, 동적 전략 자동 배정(`balanced`/`economy`/`flagship`/`local`) 및 `autoSpecialized` 토글
   - `POST /v1/models/sync`: 벤더 동기화 실행 (`dryRun`, `endpoints`/`endpoint`, `addNew`, `prune`, `filter`, `limit`)
   - `GET /v1/models/endpoints`, `POST /v1/models/endpoints`, `DELETE /v1/models/endpoints/:name`: 벤더 엔드포인트 조회·추가·수정·삭제 (`?force=true`)
+
+---
+
+## 8. 역량 기반 동적 라우팅 프로필 & 투명 특화 분류 (`src/models/routing-profiles.ts`, `src/models/task-classifier.ts`)
+
+1. **정적 프리셋 제거 & 동적 전략 (`balanced` / `economy` / `flagship` / `local`)**:
+   - `config/models.json`의 중복 정적 `presets`/`pipelinePresets` 없이, 현재 API 키가 설정되고 `vendorStatus !== 'deprecated'`인 활성 모델 풀에서 `tier`, `pricing`, `contextWindow`, `supportsVision` 스펙 기준으로 `strong`·`work`·`fast`·`vision` 4역할을 자동 산출합니다(`/model auto [strategy] [--dry-run]`).
+   - 사용자가 직접 `presets`/`pipelinePresets`를 넣은 경우에는 기존 커스텀 프리셋을 그대로 우선 사용합니다.
+2. **특화 모델(`specialized`) 선택 기준 명시 및 토글 (`routing.autoSpecialized`)**:
+   - **1순위**: 명시적 `[image]`, `[coding]`, `[reasoning]`, `[fast]`, `[blender]` 태그 / `--task` 플래그
+   - **2순위**: 멀티모달 이미지 첨부 시 자동 `image` 슬롯 라우팅
+   - **3순위 (`autoSpecialized: true`일 때만)**: `IntentDictionary` 및 `SPECIALIZED_TASK_CRITERIA` 5개 슬롯 휴리스틱 매칭 (`/model routing auto off`로 수동 태그·이미지만 사용하도록 전환 가능)
+   - `getStageModel()` 및 `getSpecializedModel()`도 `vendorStatus === 'deprecated'` 모델을 자동 우회합니다.
