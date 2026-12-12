@@ -11,6 +11,7 @@ import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import pathGuard from '../../guards/path-guard.js';
 import dataManager from '../../infra/data-manager.js';
 import { desktopDriver, computerUseGuard, appCatalog } from '../../modules/desktop/index.js';
+import { generateImage } from '../../models/image-gen.js';
 
 const WORKSPACE_ROOT = PATHS.root;
 
@@ -255,6 +256,31 @@ export async function mouseMoveAsync(x: number | string, y: number | string): Pr
   return { success: true, x: targetX, y: targetY, physical: res.physical, normalized: res.normalized };
 }
 
+async function runOptionallyVerifiedDesktopAction(
+  verifyChange: boolean | undefined,
+  actionFn: () => Promise<any>,
+  label: string
+): Promise<any> {
+  if (!verifyChange) {
+    return actionFn();
+  }
+  const verifiedRes = await desktopDriver.executeVerifiedAction(actionFn, {
+    includeAfterFrame: true,
+  });
+  if (verifiedRes?.afterFrame?.base64) {
+    const { afterFrame, ...rest } = verifiedRes;
+    return {
+      ...rest,
+      _visionImage: {
+        mimeType: afterFrame.mimeType,
+        base64: afterFrame.base64,
+        label: `After ${label} (changed=${Boolean(verifiedRes.verification?.changed)})`,
+      },
+    };
+  }
+  return verifiedRes;
+}
+
 /**
  * 6. Mouse Click (left / right / middle, single or double)
  */
@@ -262,7 +288,8 @@ export async function mouseClickAsync(
   x: number | string,
   y: number | string,
   button: string = 'left',
-  doubleClick: boolean = false
+  doubleClick: boolean = false,
+  verifyChange: boolean = false
 ): Promise<any> {
   const targetX = Math.round(Number(x) || 0);
   const targetY = Math.round(Number(y) || 0);
@@ -272,7 +299,11 @@ export async function mouseClickAsync(
   const isDouble = Boolean(doubleClick);
   const space = targetX > 1000 || targetY > 1000 ? 'physical' : 'normalized';
 
-  const res = await desktopDriver.click(targetX, targetY, normalizedBtn, isDouble, space);
+  const res = await runOptionallyVerifiedDesktopAction(
+    Boolean(verifyChange),
+    () => desktopDriver.click(targetX, targetY, normalizedBtn, isDouble, space),
+    `click (${targetX},${targetY})`
+  );
   if (!res.success) {
     return {
       success: false,
@@ -283,6 +314,7 @@ export async function mouseClickAsync(
       blocked: res.blocked,
       code: res.code,
       error: res.error,
+      ...(res.verification ? { verification: res.verification } : {}),
     };
   }
 
@@ -294,6 +326,8 @@ export async function mouseClickAsync(
     doubleClick: isDouble,
     physical: res.physical,
     normalized: res.normalized,
+    ...(res.verification ? { verification: res.verification } : {}),
+    ...(res._visionImage ? { _visionImage: res._visionImage } : {}),
   };
 }
 
@@ -321,26 +355,58 @@ function translateLegacySendKeys(hotkey: string): string {
 /**
  * 7. Type Unicode Keys (Korean, English, symbols, newlines via Win32 SendInput)
  */
-export async function typeKeysAsync(text: string): Promise<any> {
+export async function typeKeysAsync(text: string, verifyChange: boolean = false): Promise<any> {
   const str = String(text ?? '');
-  const res = await desktopDriver.typeText(str);
+  const res = await runOptionallyVerifiedDesktopAction(
+    Boolean(verifyChange),
+    () => desktopDriver.typeText(str),
+    'typeText'
+  );
   if (!res.success) {
-    return { success: false, blocked: res.blocked, code: res.code, error: res.error };
+    return {
+      success: false,
+      blocked: res.blocked,
+      code: res.code,
+      error: res.error,
+      ...(res.verification ? { verification: res.verification } : {}),
+    };
   }
-  return { success: true, text: str, length: str.length };
+  return {
+    success: true,
+    text: str,
+    length: str.length,
+    ...(res.verification ? { verification: res.verification } : {}),
+    ...(res._visionImage ? { _visionImage: res._visionImage } : {}),
+  };
 }
 
 /**
  * 8. Send Hotkey (supports "ctrl+s", "alt+tab", or legacy "^c" / "%{TAB}")
  */
-export async function sendHotkeyAsync(hotkey: string): Promise<any> {
+export async function sendHotkeyAsync(hotkey: string, verifyChange: boolean = false): Promise<any> {
   const raw = String(hotkey || '').trim();
   const translated = translateLegacySendKeys(raw);
-  const res = await desktopDriver.sendHotkey(translated);
+  const res = await runOptionallyVerifiedDesktopAction(
+    Boolean(verifyChange),
+    () => desktopDriver.sendHotkey(translated),
+    `hotkey ${translated}`
+  );
   if (!res.success) {
-    return { success: false, hotkey: raw, blocked: res.blocked, code: res.code, error: res.error };
+    return {
+      success: false,
+      hotkey: raw,
+      blocked: res.blocked,
+      code: res.code,
+      error: res.error,
+      ...(res.verification ? { verification: res.verification } : {}),
+    };
   }
-  return { success: true, hotkey: translated };
+  return {
+    success: true,
+    hotkey: translated,
+    ...(res.verification ? { verification: res.verification } : {}),
+    ...(res._visionImage ? { _visionImage: res._visionImage } : {}),
+  };
 }
 
 /**
@@ -806,12 +872,17 @@ export async function focusWindowAsync(target: string): Promise<any> {
 export async function clickElementAsync(
   markId: number,
   button: string = 'left',
-  doubleClick: boolean = false
+  doubleClick: boolean = false,
+  verifyChange: boolean = false
 ): Promise<any> {
   const btnRaw = String(button || 'left').toLowerCase();
   const normalizedBtn: 'left' | 'right' | 'middle' =
     btnRaw === 'right' ? 'right' : btnRaw === 'middle' ? 'middle' : 'left';
-  return desktopDriver.clickElement(Number(markId), normalizedBtn, Boolean(doubleClick));
+  return runOptionallyVerifiedDesktopAction(
+    Boolean(verifyChange),
+    () => desktopDriver.clickElement(Number(markId), normalizedBtn, Boolean(doubleClick)),
+    `clickElement #${markId}`
+  );
 }
 
 /**
@@ -822,12 +893,17 @@ export async function mouseDragAsync(
   fromY: number,
   toX: number,
   toY: number,
-  button: string = 'left'
+  button: string = 'left',
+  verifyChange: boolean = false
 ): Promise<any> {
   const btnRaw = String(button || 'left').toLowerCase();
   const normalizedBtn: 'left' | 'right' | 'middle' =
     btnRaw === 'right' ? 'right' : btnRaw === 'middle' ? 'middle' : 'left';
-  return desktopDriver.drag(Number(fromX), Number(fromY), Number(toX), Number(toY), normalizedBtn, 'normalized');
+  return runOptionallyVerifiedDesktopAction(
+    Boolean(verifyChange),
+    () => desktopDriver.drag(Number(fromX), Number(fromY), Number(toX), Number(toY), normalizedBtn, 'normalized'),
+    `drag (${fromX},${fromY})->(${toX},${toY})`
+  );
 }
 
 /**
@@ -837,9 +913,55 @@ export async function mouseScrollAsync(
   x: number,
   y: number,
   deltaY: number,
-  deltaX: number = 0
+  deltaX: number = 0,
+  verifyChange: boolean = false
 ): Promise<any> {
-  return desktopDriver.scroll(Number(x), Number(y), Number(deltaY), Number(deltaX), 'normalized');
+  return runOptionallyVerifiedDesktopAction(
+    Boolean(verifyChange),
+    () => desktopDriver.scroll(Number(x), Number(y), Number(deltaY), Number(deltaX), 'normalized'),
+    `scroll (${x},${y})`
+  );
+}
+
+/**
+ * 24. Generate an image using configured Google Gemini/Imagen or OpenAI-compatible endpoints
+ */
+export async function generateImageAsync(
+  prompt: string,
+  model?: string,
+  endpoint?: string,
+  size?: string,
+  savePath?: string
+): Promise<any> {
+  const res = await generateImage({
+    prompt,
+    ...(model ? { model } : {}),
+    ...(endpoint ? { endpoint } : {}),
+    ...(size ? { size } : {}),
+    savePath: savePath || 'auto',
+  });
+  if (!res.success) {
+    return {
+      success: false,
+      provider: res.provider,
+      model: res.model,
+      error: res.error || 'Image generation failed.',
+    };
+  }
+  return {
+    success: true,
+    provider: res.provider,
+    model: res.model,
+    mimeType: res.mimeType,
+    ...(res.filePath ? { filePath: res.filePath } : {}),
+    sizeBytes: res.sizeBytes,
+    ...(res.revisedPrompt ? { revisedPrompt: res.revisedPrompt } : {}),
+    _visionImage: {
+      mimeType: res.mimeType,
+      base64: res.base64,
+      label: prompt.slice(0, 60),
+    },
+  };
 }
 
 const systemSkill = {
@@ -868,6 +990,7 @@ const systemSkill = {
   clickElementAsync,
   mouseDragAsync,
   mouseScrollAsync,
+  generateImageAsync,
 };
 
 export default systemSkill;

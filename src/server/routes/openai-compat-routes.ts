@@ -1,0 +1,451 @@
+// src/server/routes/openai-compat-routes.ts
+// Business AI Service Gateway: OpenAI-Compatible Completions, Image Generation & OpenAPI 3.1 Spec
+
+import crypto from 'crypto';
+import http from 'http';
+import url from 'url';
+import runner from '../../core/engine/runner.js';
+import stateManager from '../../infra/state/index.js';
+import orchestrator from '../../core/skills/orchestrator.js';
+import { resolveHistoryLimit } from '../../core/profile/profile-utils.js';
+import modelManager from '../../models/index.js';
+import { generateImage } from '../../models/image-gen.js';
+import { PACKAGE_VERSION } from '../../infra/version.js';
+import agentBackend from '../agent-backend/index.js';
+import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
+import { normalizeInboundImages, extractOpenAiChatMessages } from '../middleware/vision-input.js';
+
+export function buildOpenAiServiceSpec() {
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'Brain Agent & AI Service Gateway API',
+      version: PACKAGE_VERSION,
+      description:
+        'OpenAI-compatible LLM & multimodal API backed by Brain Multi-Vendor Mesh, Profiles, Memory, Computer Use, and Tenant Quotas.',
+    },
+    components: {
+      securitySchemes: {
+        BearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          description: 'Use BRAIN_SERVER_TOKEN (admin) or a multi-tenant API key (bk_live_...).',
+        },
+      },
+    },
+    security: [{ BearerAuth: [] }],
+    paths: {
+      '/v1/health': { get: { summary: 'Health & runtime metadata' } },
+      '/v1/openapi.json': { get: { summary: 'OpenAPI 3.1 service specification' } },
+      '/v1/chat/completions': {
+        post: {
+          summary: 'OpenAI-compatible chat completions (sync & SSE stream, multimodal image_url, agent or direct mode)',
+        },
+      },
+      '/v1/images/generations': {
+        post: { summary: 'OpenAI-compatible image generation via Google Gemini/Imagen or OpenAI endpoints' },
+      },
+      '/v1/models': { get: { summary: 'List registered models and vendor endpoints' }, post: { summary: 'Register custom model' } },
+      '/v1/models/routing': { get: { summary: 'Inspect dynamic routing profiles' }, post: { summary: 'Apply routing strategy or autoSpecialized toggle' } },
+      '/v1/models/sync': { post: { summary: 'Sync live vendor model catalogs & specs' } },
+      '/v1/models/endpoints': { get: { summary: 'List vendor endpoints' }, post: { summary: 'Add/update vendor endpoint' } },
+      '/v1/sessions/{id}/chat': { post: { summary: 'Stateful interactive session chat (supports images[])' } },
+      '/v1/sessions/{id}/chat/stream': { post: { summary: 'Stateful interactive session SSE stream (supports images[])' } },
+      '/v1/agent/jobs': { post: { summary: 'Submit async tenant-isolated background job (supports images[])' }, get: { summary: 'List jobs' } },
+      '/v1/desktop/input': { post: { summary: 'Execute desktop action with optional verifyChange before/after frame diff' } },
+    },
+  };
+}
+
+function sendOpenAiError(
+  res: http.ServerResponse,
+  status: number,
+  message: string,
+  code: string = 'invalid_request_error',
+  type: string = 'invalid_request_error'
+) {
+  sendJson(res, status, {
+    error: {
+      message,
+      type,
+      code,
+    },
+  });
+}
+
+function sanitizeSessionSegment(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .slice(0, 64);
+}
+
+export async function handleOpenAiCompatRoutes(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  pathname: string,
+  method: string,
+  _parsedUrl: url.UrlWithParsedQuery
+): Promise<boolean> {
+  // GET /v1/openapi.json
+  if (pathname === '/v1/openapi.json' && method === 'GET') {
+    sendJson(res, 200, buildOpenAiServiceSpec());
+    return true;
+  }
+
+  // POST /v1/images/generations
+  if (pathname === '/v1/images/generations' && method === 'POST') {
+    const authResult = await agentBackend.authMiddleware.authenticate(req);
+    if (authResult.status !== 200 || !authResult.context) {
+      if (authResult.retryAfter) res.setHeader('Retry-After', String(authResult.retryAfter));
+      sendOpenAiError(res, authResult.status, authResult.error || 'Unauthorized', 'unauthorized', 'authentication_error');
+      return true;
+    }
+    const { tenant } = authResult.context;
+    if (tenant.quotas.monthlyTokens > 0 && tenant.quotas.usedTokens >= tenant.quotas.monthlyTokens) {
+      sendOpenAiError(res, 429, 'Monthly token quota exceeded.', 'quota_exceeded', 'insufficient_quota');
+      return true;
+    }
+
+    const body = await parseJsonBody(req, { maxBytes: 2 * 1024 * 1024, requireContentType: false });
+    const prompt = String(body?.prompt || '').trim();
+    if (!prompt) {
+      sendOpenAiError(res, 400, 'Missing required "prompt" field.');
+      return true;
+    }
+
+    const genRes = await generateImage({
+      prompt,
+      ...(typeof body.model === 'string' && body.model.trim() ? { model: body.model.trim() } : {}),
+      ...(typeof body.endpoint === 'string' && body.endpoint.trim() ? { endpoint: body.endpoint.trim() } : {}),
+      ...(typeof body.size === 'string' && body.size.trim() ? { size: body.size.trim() } : {}),
+      ...(typeof body.aspectRatio === 'string' && body.aspectRatio.trim() ? { aspectRatio: body.aspectRatio.trim() } : {}),
+      ...(typeof body.savePath === 'string' && body.savePath.trim() ? { savePath: body.savePath.trim() } : {}),
+    });
+
+    if (!genRes.success) {
+      sendOpenAiError(res, 502, genRes.error || 'Image generation failed.', 'image_generation_failed', 'api_error');
+      return true;
+    }
+
+    agentBackend.tenantStore.updateTenantQuotas(tenant.tenantId, 1000);
+    sendJson(res, 200, {
+      created: Math.floor(Date.now() / 1000),
+      provider: genRes.provider,
+      model: genRes.model,
+      data: [
+        {
+          b64_json: genRes.base64,
+          mime_type: genRes.mimeType,
+          ...(genRes.revisedPrompt ? { revised_prompt: genRes.revisedPrompt } : {}),
+          ...(genRes.filePath ? { file_path: genRes.filePath } : {}),
+        },
+      ],
+    });
+    return true;
+  }
+
+  // POST /v1/chat/completions
+  if (pathname === '/v1/chat/completions' && method === 'POST') {
+    const authResult = await agentBackend.authMiddleware.authenticate(req);
+    if (authResult.status !== 200 || !authResult.context) {
+      if (authResult.retryAfter) res.setHeader('Retry-After', String(authResult.retryAfter));
+      sendOpenAiError(res, authResult.status, authResult.error || 'Unauthorized', 'unauthorized', 'authentication_error');
+      return true;
+    }
+    const { tenant } = authResult.context;
+    if (tenant.quotas.monthlyTokens > 0 && tenant.quotas.usedTokens >= tenant.quotas.monthlyTokens) {
+      sendOpenAiError(res, 429, 'Monthly token quota exceeded.', 'quota_exceeded', 'insufficient_quota');
+      return true;
+    }
+
+    const body = await parseJsonBody(req, { maxBytes: 12 * 1024 * 1024, requireContentType: false });
+    const messages = Array.isArray(body?.messages) ? body.messages : null;
+    if (!messages || messages.length === 0) {
+      sendOpenAiError(res, 400, 'Missing or empty "messages" array.');
+      return true;
+    }
+
+    const extracted = extractOpenAiChatMessages(messages);
+    const normalizedImages = await normalizeInboundImages(
+      [...extracted.rawImages, ...(Array.isArray(body?.images) ? body.images : [])],
+      { maxImages: 4, maxBytesPerImage: 6 * 1024 * 1024 }
+    );
+
+    const rawModel = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : '';
+    let profileId =
+      typeof body.brain_profile === 'string' && body.brain_profile.trim()
+        ? body.brain_profile.trim()
+        : typeof body.profile === 'string' && body.profile.trim()
+        ? body.profile.trim()
+        : '';
+    let modelOverride: string | undefined;
+
+    if (rawModel.toLowerCase().startsWith('brain:')) {
+      profileId = rawModel.slice('brain:'.length).trim() || profileId || 'developer';
+    } else if (rawModel && rawModel.toLowerCase() !== 'default' && rawModel.toLowerCase() !== 'brain') {
+      modelOverride = rawModel;
+    }
+
+    const mode = String(body.brain_mode || 'agent').toLowerCase() === 'direct' ? 'direct' : 'agent';
+    const wantStream = Boolean(body.stream);
+    const completionId = `chatcmpl-${crypto.randomUUID()}`;
+    const createdSec = Math.floor(Date.now() / 1000);
+
+    let effectivePrompt = extracted.promptText;
+    let effectiveSystem = extracted.systemPrompt;
+    const respFmt = body.response_format?.type;
+    if (respFmt === 'json_object' || respFmt === 'json_schema') {
+      const jsonDirective = 'IMPORTANT: Respond ONLY with valid JSON matching the requested schema, with no markdown fences.';
+      effectiveSystem = effectiveSystem ? `${effectiveSystem}\n\n${jsonDirective}` : jsonDirective;
+      if (mode === 'agent') {
+        effectivePrompt = `${effectivePrompt}\n\n[Output Format Requirement: Respond ONLY with valid JSON.]`;
+      }
+    }
+
+    // 1. Direct LLM Mesh mode (bypasses tool loop; fast stateless/gateway completions)
+    if (mode === 'direct') {
+      const callMeta: { modelId?: string; usage?: { prompt: number; completion: number; total: number } } = {};
+      const callOpts = {
+        system: effectiveSystem,
+        ...(modelOverride ? { modelOverride } : {}),
+        ...(normalizedImages.length > 0 ? { images: normalizedImages } : {}),
+        config: {
+          ...(typeof body.temperature === 'number' ? { temperature: body.temperature } : {}),
+          ...(typeof body.max_tokens === 'number' ? { maxTokens: body.max_tokens } : {}),
+        },
+        _callMeta: callMeta,
+      };
+
+      if (wantStream) {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        });
+
+        const sendChunk = (delta: Record<string, any>, finishReason: string | null = null, usedModel?: string) => {
+          if (res.writableEnded || res.destroyed) return;
+          res.write(
+            `data: ${JSON.stringify({
+              id: completionId,
+              object: 'chat.completion.chunk',
+              created: createdSec,
+              model: usedModel || callMeta.modelId || modelOverride || modelManager.getActiveModelId(),
+              choices: [{ index: 0, delta, finish_reason: finishReason }],
+            })}\n\n`
+          );
+        };
+
+        try {
+          sendChunk({ role: 'assistant' }, null);
+          const streamRes = await modelManager.generateStream(effectivePrompt, callOpts, (chunk: string) => {
+            if (chunk) sendChunk({ content: chunk }, null);
+          });
+          const usedModel = callMeta.modelId || streamRes?.modelId || modelOverride || modelManager.getActiveModelId();
+          const usage = callMeta.usage || modelManager.getLastUsage() || { prompt: 0, completion: 0, total: 0 };
+          if (usage.total > 0) {
+            agentBackend.tenantStore.updateTenantQuotas(tenant.tenantId, usage.total);
+          }
+          sendChunk({}, 'stop', usedModel);
+          res.write('data: [DONE]\n\n');
+        } catch (err: any) {
+          res.write(`data: ${JSON.stringify({ error: { message: err?.message || 'Stream failed' } })}\n\n`);
+          res.write('data: [DONE]\n\n');
+        } finally {
+          if (!res.writableEnded) res.end();
+        }
+        return true;
+      }
+
+      const text = await modelManager.generate(effectivePrompt, callOpts);
+      const usedModel = callMeta.modelId || modelOverride || modelManager.getActiveModelId();
+      const usage = callMeta.usage || modelManager.getLastUsage() || { prompt: 0, completion: 0, total: 0 };
+      if (usage.total > 0) {
+        agentBackend.tenantStore.updateTenantQuotas(tenant.tenantId, usage.total);
+      }
+
+      sendJson(res, 200, {
+        id: completionId,
+        object: 'chat.completion',
+        created: createdSec,
+        model: usedModel,
+        choices: [
+          {
+            index: 0,
+            message: { role: 'assistant', content: text },
+            finish_reason: 'stop',
+          },
+        ],
+        usage: {
+          prompt_tokens: usage.prompt || 0,
+          completion_tokens: usage.completion || 0,
+          total_tokens: usage.total || 0,
+        },
+        brain: {
+          mode: 'direct',
+          tenantId: tenant.tenantId,
+        },
+      });
+      return true;
+    }
+
+    // 2. Full Agent Harness mode (tenant-namespaced session isolation)
+    const rawStickyId =
+      typeof body.brain_session_id === 'string' && body.brain_session_id.trim()
+        ? body.brain_session_id.trim()
+        : typeof body.user === 'string' && body.user.trim()
+        ? body.user.trim()
+        : '';
+    const isStateless = !rawStickyId;
+    const scopedSessionId = rawStickyId
+      ? `api-${sanitizeSessionSegment(tenant.tenantId)}-${sanitizeSessionSegment(rawStickyId)}`
+      : `api-${sanitizeSessionSegment(tenant.tenantId)}-ephem-${crypto.randomUUID().slice(0, 8)}`;
+
+    const session = stateManager.loadSession(scopedSessionId);
+    if (!session.context) session.context = {};
+    session.context.channel = 'api';
+    session.context.tenantId = tenant.tenantId;
+
+    const prevModel = session.context.model;
+    const prevActiveModel = session.context.activeModel;
+    const prevManagerActive = modelManager.getActiveModelId();
+
+    if (profileId && session.profile?.profileId !== profileId) {
+      orchestrator.switchProfile(session, profileId);
+    }
+    if (modelOverride) {
+      modelManager.setActiveModel(modelOverride);
+      session.context.model = modelOverride;
+      session.context.activeModel = modelOverride;
+    }
+    if (effectiveSystem) {
+      effectivePrompt = `[API System Instruction]\n${effectiveSystem}\n\n[User Request]\n${effectivePrompt}`;
+    }
+    if (normalizedImages.length > 0) {
+      session.context._pendingVisionImages = normalizedImages;
+    }
+
+    const WINDOW_SIZE = resolveHistoryLimit(session.profile);
+    const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
+
+    if (wantStream) {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+
+      const sendChunk = (delta: Record<string, any>, finishReason: string | null = null, extra: Record<string, any> = {}) => {
+        if (res.writableEnded || res.destroyed) return;
+        res.write(
+          `data: ${JSON.stringify({
+            id: completionId,
+            object: 'chat.completion.chunk',
+            created: createdSec,
+            model: modelOverride || modelManager.getActiveModelId(),
+            choices: [{ index: 0, delta, finish_reason: finishReason }],
+            ...extra,
+          })}\n\n`
+        );
+      };
+
+      try {
+        sendChunk({ role: 'assistant' }, null);
+        const result = await runner.run(session, effectivePrompt, prevHistory);
+        const outputText = String(result.output || '');
+        const totalTokens = Number(result.stats?.tokens || 0);
+        if (totalTokens > 0) {
+          agentBackend.tenantStore.updateTenantQuotas(tenant.tenantId, totalTokens);
+        }
+        sendChunk({ content: outputText }, null);
+        sendChunk({}, result.interrupted ? 'tool_calls' : 'stop', {
+          brain: {
+            mode: 'agent',
+            sessionId: scopedSessionId,
+            profileId: session.profile?.profileId || 'developer',
+            interrupted: Boolean(result.interrupted),
+            interruptId: result.interruptId || null,
+            ...(Array.isArray((result as any).attachments) ? { attachments: (result as any).attachments } : {}),
+            stats: result.stats || {},
+          },
+        });
+        res.write('data: [DONE]\n\n');
+      } catch (err: any) {
+        res.write(`data: ${JSON.stringify({ error: { message: err?.message || 'Agent stream failed' } })}\n\n`);
+        res.write('data: [DONE]\n\n');
+      } finally {
+        delete session.context._pendingVisionImages;
+        if (modelOverride) {
+          session.context.model = prevModel;
+          session.context.activeModel = prevActiveModel;
+          modelManager.setActiveModel(prevManagerActive);
+        }
+        if (isStateless) {
+          try {
+            stateManager.deleteSession(scopedSessionId);
+          } catch {}
+        }
+        if (!res.writableEnded) res.end();
+      }
+      return true;
+    }
+
+    try {
+      const result = await runner.run(session, effectivePrompt, prevHistory);
+      const totalTokens = Number(result.stats?.tokens || 0);
+      if (totalTokens > 0) {
+        agentBackend.tenantStore.updateTenantQuotas(tenant.tenantId, totalTokens);
+      }
+      const lastUsage = modelManager.getLastUsage() || { prompt: 0, completion: 0, total: totalTokens };
+      sendJson(res, 200, {
+        id: completionId,
+        object: 'chat.completion',
+        created: createdSec,
+        model: modelOverride || session.context?.activeModel || modelManager.getActiveModelId(),
+        choices: [
+          {
+            index: 0,
+            message: {
+              role: 'assistant',
+              content: result.output || '',
+            },
+            finish_reason: result.interrupted ? 'tool_calls' : 'stop',
+          },
+        ],
+        usage: {
+          prompt_tokens: lastUsage.prompt || 0,
+          completion_tokens: lastUsage.completion || Math.max(0, totalTokens - (lastUsage.prompt || 0)),
+          total_tokens: totalTokens || lastUsage.total || 0,
+        },
+        brain: {
+          mode: 'agent',
+          tenantId: tenant.tenantId,
+          sessionId: scopedSessionId,
+          profileId: session.profile?.profileId || 'developer',
+          interrupted: Boolean(result.interrupted),
+          interruptId: result.interruptId || null,
+          ...(Array.isArray((result as any).attachments) ? { attachments: (result as any).attachments } : {}),
+          stats: result.stats || {},
+        },
+      });
+      return true;
+    } finally {
+      delete session.context._pendingVisionImages;
+      if (modelOverride) {
+        session.context.model = prevModel;
+        session.context.activeModel = prevActiveModel;
+        modelManager.setActiveModel(prevManagerActive);
+      }
+      if (isStateless) {
+        try {
+          stateManager.deleteSession(scopedSessionId);
+        } catch {}
+      }
+    }
+  }
+
+  return false;
+}

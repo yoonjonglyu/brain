@@ -141,66 +141,72 @@ export async function handleDesktopRoutes(
     const body = await parseJsonBody(req);
     const action = String(body?.action || '').toLowerCase().trim();
     const space = body?.space === 'physical' ? 'physical' : 'normalized';
-    let result: any;
+    const verifyChange = Boolean(body?.verifyChange);
+    const execAction = async () => {
+      switch (action) {
+        case 'move':
+          return desktopDriver.move(Number(body.x || 0), Number(body.y || 0), space);
+        case 'click':
+          return desktopDriver.click(
+            Number(body.x || 0),
+            Number(body.y || 0),
+            body.button === 'right' ? 'right' : body.button === 'middle' ? 'middle' : 'left',
+            Boolean(body.doubleClick),
+            space
+          );
+        case 'dblclick':
+          return desktopDriver.click(Number(body.x || 0), Number(body.y || 0), 'left', true, space);
+        case 'rclick':
+          return desktopDriver.click(Number(body.x || 0), Number(body.y || 0), 'right', false, space);
+        case 'drag':
+          return desktopDriver.drag(
+            Number(body.fromX || 0),
+            Number(body.fromY || 0),
+            Number(body.toX || 0),
+            Number(body.toY || 0),
+            body.button === 'right' ? 'right' : body.button === 'middle' ? 'middle' : 'left',
+            space
+          );
+        case 'scroll':
+          return desktopDriver.scroll(
+            Number(body.x ?? 500),
+            Number(body.y ?? 500),
+            Number(body.deltaY ?? -120),
+            Number(body.deltaX ?? 0),
+            space
+          );
+        case 'type':
+          return desktopDriver.typeText(String(body.text ?? ''));
+        case 'hotkey':
+          return desktopDriver.sendHotkey(String(body.keys || body.hotkey || ''), Boolean(body.allowRisky));
+        case 'clickelement':
+        case 'click_element':
+          return desktopDriver.clickElement(
+            Number(body.markId),
+            body.button === 'right' ? 'right' : body.button === 'middle' ? 'middle' : 'left',
+            Boolean(body.doubleClick)
+          );
+        default:
+          return null;
+      }
+    };
 
-    switch (action) {
-      case 'move':
-        result = await desktopDriver.move(Number(body.x || 0), Number(body.y || 0), space);
-        break;
-      case 'click':
-        result = await desktopDriver.click(
-          Number(body.x || 0),
-          Number(body.y || 0),
-          body.button === 'right' ? 'right' : body.button === 'middle' ? 'middle' : 'left',
-          Boolean(body.doubleClick),
-          space
-        );
-        break;
-      case 'dblclick':
-        result = await desktopDriver.click(Number(body.x || 0), Number(body.y || 0), 'left', true, space);
-        break;
-      case 'rclick':
-        result = await desktopDriver.click(Number(body.x || 0), Number(body.y || 0), 'right', false, space);
-        break;
-      case 'drag':
-        result = await desktopDriver.drag(
-          Number(body.fromX || 0),
-          Number(body.fromY || 0),
-          Number(body.toX || 0),
-          Number(body.toY || 0),
-          body.button === 'right' ? 'right' : body.button === 'middle' ? 'middle' : 'left',
-          space
-        );
-        break;
-      case 'scroll':
-        result = await desktopDriver.scroll(
-          Number(body.x ?? 500),
-          Number(body.y ?? 500),
-          Number(body.deltaY ?? -120),
-          Number(body.deltaX ?? 0),
-          space
-        );
-        break;
-      case 'type':
-        result = await desktopDriver.typeText(String(body.text ?? ''));
-        break;
-      case 'hotkey':
-        result = await desktopDriver.sendHotkey(String(body.keys || body.hotkey || ''), Boolean(body.allowRisky));
-        break;
-      case 'clickelement':
-      case 'click_element':
-        result = await desktopDriver.clickElement(
-          Number(body.markId),
-          body.button === 'right' ? 'right' : body.button === 'middle' ? 'middle' : 'left',
-          Boolean(body.doubleClick)
-        );
-        break;
-      default:
-        sendJson(res, 400, {
-          success: false,
-          error: `Unsupported desktop input action "${action}". Allowed: move, click, dblclick, rclick, drag, scroll, type, hotkey, clickElement.`,
-        });
-        return true;
+    const result = verifyChange
+      ? await desktopDriver.executeVerifiedAction(
+          async () => (await execAction()) || { success: false, unsupported: true },
+          {
+            settleMs: Number(body?.settleMs ?? 250),
+            includeAfterFrame: Boolean(body?.includeAfterFrame),
+          }
+        )
+      : await execAction();
+
+    if (result === null || (result as any)?.unsupported) {
+      sendJson(res, 400, {
+        success: false,
+        error: `Unsupported desktop input action "${action}". Allowed: move, click, dblclick, rclick, drag, scroll, type, hotkey, clickElement.`,
+      });
+      return true;
     }
 
     const status = result?.blocked ? 403 : result?.success ? 200 : 400;

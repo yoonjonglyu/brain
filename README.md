@@ -398,7 +398,8 @@ Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served a
 - **REST API Endpoints**:
   - `GET /v1/health`: System health, `version`, `installMode`, active model, and registered profiles.
   - `GET /v1/system/update`, `POST /v1/system/update/check`, `POST /v1/system/update/sync`, `POST /v1/system/update/apply`: Check updates, safely sync `~/.brain` config/profiles, and trigger self-update.
-  - `GET /v1/desktop/status|windows|frame|policy`, `POST /v1/desktop/focus|input|stop|resume`, `PATCH /v1/desktop/policy`: Remote Desktop streaming frames, touch/keyboard/hotkey injection, Scope Lock, and Kill-Switch control.
+  - `GET /v1/desktop/status|windows|frame|policy`, `POST /v1/desktop/focus|input|stop|resume`, `PATCH /v1/desktop/policy`: Remote Desktop streaming frames, touch/keyboard/hotkey injection with optional `verifyChange` before/after frame diff, Scope Lock, and Kill-Switch control.
+  - `GET /v1/openapi.json`, `POST /v1/chat/completions` (sync & SSE streaming, multimodal `image_url`, `agent` or `direct` mode), `POST /v1/images/generations`: Drop-in OpenAI-compatible AI Service API Gateway with multi-tenant `bk_live_...` auth & token quota metering.
   - `GET /v1/models`, `POST /v1/models`, `DELETE /v1/models/:id`, `POST /v1/models/active`, `GET/POST /v1/models/routing`, `POST /v1/models/sync`, `GET/POST/DELETE /v1/models/endpoints`: Runtime model registry, hot-swap, capability-driven dynamic routing strategies, live vendor catalog sync, and vendor endpoint CRUD.
   - `GET /v1/config`, `POST /v1/config/key`, `GET/POST /v1/env`, `DELETE /v1/env/:key`: Live `.env` and provider configuration.
   - `GET/POST /v1/profiles`, `GET/DELETE /v1/profiles/:id`, `GET /v1/profiles/:id/avatar`: Profile CRUD and PNG avatar serving.
@@ -411,8 +412,8 @@ Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served a
   - `GET /v1/rsi/status`, `POST /v1/rsi/proposals/:id/{promote,reject}`, `POST /v1/rsi/reconcile`: RSI boundary, isolated diff proposals & update reconciliation.
   - `GET /v1/skills`: Inspect the 12-tool skillbook catalog and parameter schemas.
   - `GET /v1/sessions` & `DELETE /v1/sessions/:id`: List multi-channel sessions (`web`, `telegram`, `cron`) with turn/token metrics or remove old sessions.
-  - `POST /v1/sessions/:id/chat`: Execute turn or slash command programmatically.
-  - `POST /v1/sessions/:id/chat/stream`: Stream live turn execution via Server-Sent Events (SSE).
+  - `POST /v1/sessions/:id/chat`: Execute turn or slash command programmatically (supports multimodal `images[]`, `model`, `profile`).
+  - `POST /v1/sessions/:id/chat/stream`: Stream live turn execution via Server-Sent Events (SSE, supports `images[]`).
   - `POST /v1/sessions/:id/switch`: Dynamically switch session profile.
   - `POST /v1/sessions/:id/reset`: Reset conversation history and working memory.
   - `POST /v1/sessions/:id/approve` / `POST /v1/sessions/:id/reject`: HITL approval broker.

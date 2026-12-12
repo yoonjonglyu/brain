@@ -376,10 +376,56 @@ export function inspectDirectoryOverview(
   });
 }
 
+const IMAGE_MIME_MAP: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+};
+
+const MAX_READ_IMAGE_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Read a local image file within workspace bounds and attach it to the current multimodal vision turn.
+ */
+export async function readImageAsync(filePath: string): Promise<any> {
+  const safePath = assertSafePath(filePath);
+  if (!fs.existsSync(safePath)) {
+    throw new Error(`Image file not found: ${filePath}`);
+  }
+  const ext = path.extname(safePath).toLowerCase();
+  const mimeType = IMAGE_MIME_MAP[ext];
+  if (!mimeType) {
+    throw new Error(`Unsupported image extension '${ext}'. Allowed: [${Object.keys(IMAGE_MIME_MAP).join(', ')}]`);
+  }
+  const stat = fs.statSync(safePath);
+  if (!stat.isFile()) {
+    throw new Error(`Target is not a file: ${filePath}`);
+  }
+  if (stat.size > MAX_READ_IMAGE_BYTES) {
+    throw new Error(`Image file exceeds 8MB limit (${stat.size} bytes).`);
+  }
+  const buf = fs.readFileSync(safePath);
+  const base64 = buf.toString('base64');
+  return {
+    success: true,
+    filePath: safePath,
+    mimeType,
+    sizeBytes: stat.size,
+    _visionImage: {
+      mimeType,
+      base64,
+      label: path.basename(safePath),
+    },
+  };
+}
+
 const fileSkill = {
   assertSafePath,
   assertSafeWritePath,
   readFileAsync,
+  readImageAsync,
   writeFileAsync,
   appendFileAsync,
   fileExistsAsync,

@@ -539,18 +539,131 @@ btnSend.addEventListener('click', sendMessage);
 
 let isSendingMessage = false;
 const pendingMessageQueue = [];
+let pendingChatImages = [];
+const MAX_CHAT_IMAGES = 4;
+const MAX_CHAT_IMAGE_BYTES = 6 * 1024 * 1024;
+
+const btnAttachImage = document.getElementById('btn-attach-image');
+const chatImageInput = document.getElementById('chat-image-input');
+const chatImagePreview = document.getElementById('chat-image-preview');
+const promptDockEl = document.getElementById('prompt-dock');
+
+function renderChatImagePreview() {
+  if (!chatImagePreview) return;
+  if (!pendingChatImages.length) {
+    chatImagePreview.style.display = 'none';
+    chatImagePreview.innerHTML = '';
+    return;
+  }
+  chatImagePreview.style.display = 'flex';
+  chatImagePreview.innerHTML = pendingChatImages
+    .map(
+      (img, idx) => `
+      <div class="chat-image-chip">
+        <img src="${img.dataUrl}" alt="${escapeHtml(img.label || 'image')}">
+        <span>${escapeHtml((img.label || 'image').slice(0, 18))}</span>
+        <button type="button" class="chat-image-remove" data-img-idx="${idx}" aria-label="Remove image">×</button>
+      </div>`
+    )
+    .join('');
+
+  chatImagePreview.querySelectorAll('.chat-image-remove').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.getAttribute('data-img-idx') || '-1', 10);
+      if (idx >= 0 && idx < pendingChatImages.length) {
+        pendingChatImages.splice(idx, 1);
+        renderChatImagePreview();
+      }
+    });
+  });
+}
+
+function enqueueChatImageFiles(fileList) {
+  if (!fileList || !fileList.length) return;
+  for (const file of Array.from(fileList)) {
+    if (pendingChatImages.length >= MAX_CHAT_IMAGES) {
+      appendSystemMessage(`⚠️ Maximum ${MAX_CHAT_IMAGES} images per message.`);
+      break;
+    }
+    if (!String(file.type || '').startsWith('image/')) continue;
+    if (file.size > MAX_CHAT_IMAGE_BYTES) {
+      appendSystemMessage(`⚠️ Image '${file.name || 'clipboard'}' exceeds 6MB limit.`);
+      continue;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl.startsWith('data:image/')) return;
+      const commaIdx = dataUrl.indexOf(',');
+      const base64 = commaIdx !== -1 ? dataUrl.slice(commaIdx + 1) : '';
+      if (!base64 || pendingChatImages.length >= MAX_CHAT_IMAGES) return;
+      pendingChatImages.push({
+        mimeType: file.type || 'image/png',
+        base64,
+        dataUrl,
+        label: file.name || `image_${pendingChatImages.length + 1}.png`,
+      });
+      renderChatImagePreview();
+    };
+    reader.readAsDataURL(file);
+  }
+}
+
+if (btnAttachImage && chatImageInput) {
+  btnAttachImage.addEventListener('click', () => chatImageInput.click());
+  chatImageInput.addEventListener('change', () => {
+    enqueueChatImageFiles(chatImageInput.files);
+    chatImageInput.value = '';
+  });
+}
+
+if (userInput) {
+  userInput.addEventListener('paste', (e) => {
+    const items = e.clipboardData?.items ? Array.from(e.clipboardData.items) : [];
+    const imageFiles = items
+      .filter((it) => it.kind === 'file' && String(it.type || '').startsWith('image/'))
+      .map((it) => it.getAsFile())
+      .filter(Boolean);
+    if (imageFiles.length > 0) {
+      enqueueChatImageFiles(imageFiles);
+    }
+  });
+}
+
+if (promptDockEl) {
+  promptDockEl.addEventListener('dragover', (e) => {
+    e.preventDefault();
+  });
+  promptDockEl.addEventListener('drop', (e) => {
+    if (e.dataTransfer?.files?.length) {
+      const hasImages = Array.from(e.dataTransfer.files).some((f) => String(f.type || '').startsWith('image/'));
+      if (hasImages) {
+        e.preventDefault();
+        enqueueChatImageFiles(e.dataTransfer.files);
+      }
+    }
+  });
+}
 
 async function sendMessage() {
   const text = userInput.value.trim();
-  if (!text) return;
+  const attachedImages = pendingChatImages.map((img) => ({
+    mimeType: img.mimeType,
+    base64: img.base64,
+    dataUrl: img.dataUrl,
+    label: img.label,
+  }));
+  if (!text && attachedImages.length === 0) return;
 
   userInput.value = '';
   userInput.style.height = 'auto';
+  pendingChatImages = [];
+  renderChatImagePreview();
 
-  // Append user bubble immediately; serialize network dispatch to prevent overlapping session turns
-  appendUserMessage(text);
-  window.BrainStore?.pushTraceStep({ kind: 'USER', label: text.slice(0, 120), status: 'info' });
-  pendingMessageQueue.push(text);
+  const displayLabel = text || '[Attached image(s)]';
+  appendUserMessage(text, attachedImages);
+  window.BrainStore?.pushTraceStep({ kind: 'USER', label: displayLabel.slice(0, 120), status: 'info' });
+  pendingMessageQueue.push({ text, images: attachedImages });
   if (isSendingMessage) {
     showStatus(`${t('statusReasoning')} (Queued: ${pendingMessageQueue.length})`);
     return;
@@ -560,7 +673,13 @@ async function sendMessage() {
   if (btnSend) btnSend.disabled = true;
   try {
     while (pendingMessageQueue.length > 0) {
-      const nextText = pendingMessageQueue.shift();
+      const nextItem = pendingMessageQueue.shift();
+      const nextText = typeof nextItem === 'string' ? nextItem : nextItem.text;
+      const nextImages = typeof nextItem === 'string' ? [] : (nextItem.images || []).map((img) => ({
+        mimeType: img.mimeType,
+        base64: img.base64,
+        label: img.label,
+      }));
       showStatus(
         pendingMessageQueue.length > 0
           ? `${t('statusReasoning')} (Queued: ${pendingMessageQueue.length})`
@@ -571,7 +690,10 @@ async function sendMessage() {
         const response = await fetch(`/v1/sessions/${currentSessionId}/chat/stream`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: nextText }),
+          body: JSON.stringify({
+            message: nextText,
+            ...(nextImages.length > 0 ? { images: nextImages } : {}),
+          }),
         });
 
         let data = null;
@@ -647,7 +769,7 @@ async function sendMessage() {
             detail: data.stats?.tokens ? `${data.stats.tokens} tokens` : '',
             status: 'ok',
           });
-          appendAgentResponse(data.output, { stats: data.stats });
+          appendAgentResponse(data.output, { stats: data.stats, attachments: data.attachments });
           if (window.BrainStore) {
             window.BrainStore.refreshSessions();
             if (window.BrainStore.getState().inspectorOpen) {
@@ -748,13 +870,24 @@ function hideWelcomeCard() {
   if (welcomeCard) welcomeCard.style.display = 'none';
 }
 
-function appendUserMessage(text) {
+function appendUserMessage(text, images = []) {
   hideWelcomeCard();
   const row = document.createElement('div');
   row.className = 'message-row message-row-user';
+  const imgHtml =
+    Array.isArray(images) && images.length > 0
+      ? `<div class="message-attachments">${images
+          .filter((img) => img && (img.dataUrl || img.base64))
+          .map((img) => {
+            const src = img.dataUrl || `data:${escapeHtml(img.mimeType || 'image/png')};base64,${img.base64}`;
+            return `<img src="${src}" alt="${escapeHtml(img.label || 'image')}">`;
+          })
+          .join('')}</div>`
+      : '';
+  const textHtml = text ? `<div>${escapeHtml(text)}</div>` : '';
   row.innerHTML = `
     <div class="message-content">
-      <div class="message-bubble user-bubble">${escapeHtml(text)}</div>
+      <div class="message-bubble user-bubble">${imgHtml}${textHtml}</div>
     </div>
   `;
   chatStream.appendChild(row);
@@ -788,6 +921,20 @@ function appendAgentResponse(rawText, options = {}) {
 
   const content = renderFormattedAgentXml(bodyText);
 
+  let attachmentsHtml = '';
+  if (Array.isArray(options.attachments) && options.attachments.length > 0) {
+    const photos = options.attachments.filter((a) => a && a.type === 'photo' && a.base64);
+    if (photos.length > 0) {
+      attachmentsHtml = `<div class="message-attachments">${photos
+        .map((a) => {
+          const mime = escapeHtml(a.mimeType || 'image/png');
+          const cap = escapeHtml(a.caption || a.filename || 'Generated Image');
+          return `<img src="data:${mime};base64,${a.base64}" alt="${cap}" title="${cap}">`;
+        })
+        .join('')}</div>`;
+    }
+  }
+
   let metaHtml = '';
   if (stats && (stats.tokens || stats.apiCalls)) {
     const tokensFormatted = (stats.tokens || 0).toLocaleString();
@@ -806,6 +953,7 @@ function appendAgentResponse(rawText, options = {}) {
     <div class="message-content">
       <div class="message-bubble agent-bubble">
         ${content}
+        ${attachmentsHtml}
         ${metaHtml}
       </div>
     </div>

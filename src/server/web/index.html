@@ -404,7 +404,11 @@
             </div>
           </div>
 
+          <div class="chat-image-preview" id="chat-image-preview" style="display: none;"></div>
+
           <div class="dock-container">
+            <button id="btn-attach-image" class="btn-attach-image" type="button" title="Attach image (or Ctrl+V paste)" aria-label="Attach image">📎</button>
+            <input type="file" id="chat-image-input" accept="image/*" multiple style="display: none;">
             <textarea
               id="user-input"
               placeholder="Message Brain or type a slash command (/profile, /memory, /help)..."

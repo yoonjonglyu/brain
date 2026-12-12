@@ -11,6 +11,7 @@ import orchestrator from '../../core/skills/orchestrator.js';
 import profileMemory from '../../core/memory/profile-memory.js';
 import modelManager from '../../models/index.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
+import { normalizeInboundImages } from '../middleware/vision-input.js';
 
 function buildCompanionState(session: any) {
   const profileId = session?.profile?.profileId || session?.context?.role || 'developer';
@@ -150,8 +151,10 @@ export async function handleSessionRoutes(
   const chatMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/chat$/);
   if (chatMatch && method === 'POST') {
     const sessionId = chatMatch[1];
-    const body = await parseJsonBody(req);
-    const message = body.message || body.input || '';
+    const body = await parseJsonBody(req, { maxBytes: 12 * 1024 * 1024 });
+    const rawMsg = String(body.message || body.input || '');
+    const normalizedImages = await normalizeInboundImages(body.images, { maxImages: 4, maxBytesPerImage: 6 * 1024 * 1024 });
+    const message = rawMsg.trim() ? rawMsg : (normalizedImages.length > 0 ? 'Analyze the attached image(s).' : '');
 
     const session = stateManager.loadSession(sessionId);
     if (!session.context) session.context = {};
@@ -177,21 +180,49 @@ export async function handleSessionRoutes(
       }
     }
 
+    const prevProfile = session.profile?.profileId;
+    const prevModel = session.context.model;
+    const prevActiveModel = session.context.activeModel;
+    const prevMgrActive = modelManager.getActiveModelId();
+    const overrideProfile = typeof body.profile === 'string' && body.profile.trim() ? body.profile.trim() : '';
+    const overrideModel = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : '';
+
+    if (overrideProfile && prevProfile !== overrideProfile) {
+      orchestrator.switchProfile(session, overrideProfile);
+    }
+    if (overrideModel && modelManager.models.has(overrideModel)) {
+      modelManager.setActiveModel(overrideModel);
+      session.context.model = overrideModel;
+      session.context.activeModel = overrideModel;
+    }
+    if (normalizedImages.length > 0) {
+      session.context._pendingVisionImages = normalizedImages;
+    }
+
     const WINDOW_SIZE = resolveHistoryLimit(session.profile);
     const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
 
-    const result = await runner.run(session, message, prevHistory);
+    try {
+      const result = await runner.run(session, message, prevHistory);
 
-    sendJson(res, 200, {
-      success: true,
-      output: result.output,
-      ...(Array.isArray((result as any).attachments) ? { attachments: (result as any).attachments } : {}),
-      interrupted: !!result.interrupted,
-      interruptId: result.interruptId || null,
-      interruptPayload: result.interruptPayload || null,
-      stats: result.stats || {},
-      companionState: buildCompanionState(session),
-    });
+      sendJson(res, 200, {
+        success: true,
+        output: result.output,
+        ...(Array.isArray((result as any).attachments) ? { attachments: (result as any).attachments } : {}),
+        interrupted: !!result.interrupted,
+        interruptId: result.interruptId || null,
+        interruptPayload: result.interruptPayload || null,
+        stats: result.stats || {},
+        companionState: buildCompanionState(session),
+      });
+    } finally {
+      delete session.context._pendingVisionImages;
+      if (overrideModel && modelManager.models.has(overrideModel)) {
+        session.context.model = prevModel;
+        session.context.activeModel = prevActiveModel;
+        modelManager.setActiveModel(prevMgrActive);
+      }
+    }
     return true;
   }
 
@@ -199,8 +230,10 @@ export async function handleSessionRoutes(
   const streamMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/chat\/stream$/);
   if (streamMatch && method === 'POST') {
     const sessionId = streamMatch[1];
-    const body = await parseJsonBody(req);
-    const message = String(body.message || body.input || '');
+    const body = await parseJsonBody(req, { maxBytes: 12 * 1024 * 1024 });
+    const rawMsg = String(body.message || body.input || '');
+    const normalizedImages = await normalizeInboundImages(body.images, { maxImages: 4, maxBytesPerImage: 6 * 1024 * 1024 });
+    const message = rawMsg.trim() ? rawMsg : (normalizedImages.length > 0 ? 'Analyze the attached image(s).' : '');
 
     const session = stateManager.loadSession(sessionId);
     if (!session.context) session.context = {};
@@ -229,6 +262,12 @@ export async function handleSessionRoutes(
       return true;
     }
 
+    const prevModel = session.context.model;
+    const prevActiveModel = session.context.activeModel;
+    const prevMgrActive = modelManager.getActiveModelId();
+    const overrideProfile = typeof body.profile === 'string' && body.profile.trim() ? body.profile.trim() : '';
+    const overrideModel = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : '';
+
     try {
       if (trimmed.startsWith('/')) {
         const cmdRes = await runner.handleSlashCommand(session, trimmed);
@@ -245,6 +284,18 @@ export async function handleSessionRoutes(
           res.end();
           return true;
         }
+      }
+
+      if (overrideProfile && session.profile?.profileId !== overrideProfile) {
+        orchestrator.switchProfile(session, overrideProfile);
+      }
+      if (overrideModel && modelManager.models.has(overrideModel)) {
+        modelManager.setActiveModel(overrideModel);
+        session.context.model = overrideModel;
+        session.context.activeModel = overrideModel;
+      }
+      if (normalizedImages.length > 0) {
+        session.context._pendingVisionImages = normalizedImages;
       }
 
       const WINDOW_SIZE = resolveHistoryLimit(session.profile);
@@ -266,6 +317,12 @@ export async function handleSessionRoutes(
     } catch (err: any) {
       sendEvent('error', { success: false, error: err?.message || 'Stream execution failed' });
     } finally {
+      delete session.context._pendingVisionImages;
+      if (overrideModel && modelManager.models.has(overrideModel)) {
+        session.context.model = prevModel;
+        session.context.activeModel = prevActiveModel;
+        modelManager.setActiveModel(prevMgrActive);
+      }
       if (!res.writableEnded) res.end();
     }
     return true;

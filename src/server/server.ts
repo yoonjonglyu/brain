@@ -25,6 +25,7 @@ import { handlePublicWebhookTrigger, handleWebhookAdminRoutes } from './routes/w
 import { handleDashboardRoutes, closeDashboardStreams } from './routes/dashboard-routes.js';
 import { handleRsiRoutes } from './routes/rsi-routes.js';
 import { handleDollRoutes } from './routes/doll-routes.js';
+import { handleOpenAiCompatRoutes } from './routes/openai-compat-routes.js';
 import { desktopDriver } from '../modules/desktop/index.js';
 import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from '../infra/sqlite.js';
 
@@ -166,14 +167,18 @@ export class BrainServer {
           }
         }
 
-        // Agent backend routes (/v1/agent/*) enforce unified tenant/server-token auth inside AgentBackendRouter
-        if (pathname.startsWith('/v1/agent/')) {
+        // Agent backend & OpenAI-compatible AI service endpoints enforce unified tenant/server-token auth inside their routers
+        if (
+          pathname.startsWith('/v1/agent/') ||
+          pathname === '/v1/chat/completions' ||
+          pathname === '/v1/images/generations'
+        ) {
           await this.handleApi(req, res, pathname, method, parsedUrl);
           return;
         }
 
-        // Allow public monitoring on GET /v1/health; require remote token auth for all other /v1/* routes
-        if (pathname !== '/v1/health' && !this.verifyAuth(req, parsedUrl)) {
+        // Allow public monitoring/docs on GET /v1/health and /v1/openapi.json; require token auth for all other /v1/* routes
+        if (pathname !== '/v1/health' && pathname !== '/v1/openapi.json' && !this.verifyAuth(req, parsedUrl)) {
           this.sendJson(res, 401, {
             error: 'Unauthorized: Valid server token required for remote API access',
             code: 'UNAUTHORIZED',
@@ -211,7 +216,11 @@ export class BrainServer {
     method: string,
     parsedUrl: url.UrlWithParsedQuery
   ): Promise<void> {
-    // 1. AI Agent Backend Modular Subsystem (/v1/agent/*)
+    // 1. AI Agent Backend & OpenAI-Compatible AI Service Gateway (/v1/agent/*, /v1/chat/completions, /v1/images/generations, /v1/openapi.json)
+    if (await handleOpenAiCompatRoutes(req, res, pathname, method, parsedUrl)) {
+      return;
+    }
+
     if (pathname.startsWith('/v1/agent/')) {
       const handled = await agentBackend.handleHttp(req, res, pathname, method, parsedUrl);
       if (handled) return;

@@ -108,11 +108,38 @@ export interface GuardDecision {
   code?: GuardDenyCode;
 }
 
+export interface FrameDiffResult {
+  changed: boolean;
+  exactMatch: boolean;
+  changeRatio: number;
+  beforeHash: string;
+  afterHash: string;
+  sizeDeltaBytes: number;
+}
+
+export interface ActionVerificationResult {
+  verified: boolean;
+  changed: boolean;
+  changeRatio: number;
+  beforeHash: string;
+  afterHash: string;
+  sizeDeltaBytes: number;
+  settleMs: number;
+  error?: string;
+}
+
 export interface DesktopActionResult {
   success: boolean;
   blocked?: boolean;
   code?: GuardDenyCode;
   error?: string;
+  verification?: ActionVerificationResult;
+  afterFrame?: {
+    mimeType: string;
+    base64: string;
+    width: number;
+    height: number;
+  };
   [key: string]: any;
 }
 

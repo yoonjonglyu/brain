@@ -9,6 +9,7 @@ import { JobQueue } from './queue/job-queue.js';
 import { JobWorkerPool } from './queue/job-worker.js';
 import { AgentTracer } from './telemetry/tracer.js';
 import { resolveCorsOrigin, parseJsonBody as parseHttpJsonBody } from '../middleware/http-utils.js';
+import { normalizeInboundImages } from '../middleware/vision-input.js';
 import type { JobEvent, JobStatus, TenantContext } from './types.js';
 
 export class AgentBackendRouter {
@@ -58,8 +59,8 @@ export class AgentBackendRouter {
     res.end(JSON.stringify(data));
   }
 
-  public async parseJsonBody(req: http.IncomingMessage): Promise<any> {
-    return parseHttpJsonBody(req, { maxBytes: 2 * 1024 * 1024, requireContentType: false });
+  public async parseJsonBody(req: http.IncomingMessage, maxBytes: number = 2 * 1024 * 1024): Promise<any> {
+    return parseHttpJsonBody(req, { maxBytes, requireContentType: false });
   }
 
   private canAccess(ctx: TenantContext, resourceTenantId: string): boolean {
@@ -122,7 +123,9 @@ export class AgentBackendRouter {
     // ── POST /v1/agent/jobs (Submit async agent job) ─────────────────────────
     if (pathname === '/v1/agent/jobs' && method === 'POST') {
       const body = await this.parseJsonBody(req);
-      const prompt = body.prompt || body.message || body.input;
+      const normalizedImages = await normalizeInboundImages(body.images, { maxImages: 4, maxBytesPerImage: 6 * 1024 * 1024 });
+      const rawPrompt = body.prompt || body.message || body.input;
+      const prompt = rawPrompt || (normalizedImages.length > 0 ? 'Analyze the attached image(s).' : '');
       if (!prompt) {
         this.sendJson(res, 400, { error: 'Prompt is required' });
         return true;
@@ -133,7 +136,11 @@ export class AgentBackendRouter {
         sessionId: body.sessionId,
         profileId: body.profileId || 'developer',
         prompt,
-        metadata: body.metadata || {},
+        metadata: {
+          ...(body.metadata || {}),
+          ...(normalizedImages.length > 0 ? { images: normalizedImages } : {}),
+          ...(typeof body.model === 'string' && body.model.trim() ? { model: body.model.trim() } : {}),
+        },
       });
 
       this.sendJson(res, 202, {

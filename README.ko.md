@@ -399,9 +399,10 @@ Brain은 `http://localhost:3199`에서 작동하는 Mission Control 웹 콕핏�
 - **Character & Profile Studio (`➕`)**: **AI 한 줄 캐릭터 자동 생성**, 캐릭터 풀 편집기, **Character Card v2/v3 (`.json` 및 `.png` 드래그앤드롭) 가져오기/내보내기**, 채팅 아바타 표시, **감정·친밀도 배지 스트립**, **Web Speech 음성 모드(TTS/STT)** 지원.
 - **4선택지 HITL 승인 모달 & 모드 전환**: Tier 4 작업 시 **거절 / 1회만 허용 / 세션 동안 허용 / 항상 허용** 4버튼과 `Manual / Auto / Turbo` 모드 셀렉터 제공.
 - **주요 REST API 엔드포인트**:
-  - `GET /v1/health`, `GET/POST/DELETE /v1/models*`, `POST /v1/models/active`, `GET/POST /v1/models/routing`, `POST /v1/models/sync`, `GET/POST/DELETE /v1/models/endpoints`: 헬스체크(`version`/`installMode`), 모델 핫스왑, 역량 기반 동적 라우팅 전략 제어, 실시간 벤더 카탈로그 동기화 및 엔드포인트 CRUD.
+  - `GET /v1/openapi.json`, `POST /v1/chat/completions`(동기/SSE 스트리밍, 멀티모달 `image_url`, `agent`/`direct` 모드), `POST /v1/images/generations`: 멀티테넌트 `bk_live_...` 인증·토큰 쿼터 연동 OpenAI 호환 비즈니스 AI 서비스 API 게이트웨이.
+  - `GET /v1/health`, `GET/POST/DELETE /v1/models*`, `POST /v1/models/active`, `GET/POST/DELETE /v1/models/endpoints`, `GET/POST /v1/models/routing`, `POST /v1/models/sync`: 헬스체크(`version`/`installMode`), 모델 핫스왑, 역량 기반 동적 라우팅 전략 제어, 실시간 벤더 카탈로그 동기화 및 엔드포인트 CRUD.
   - `GET/POST /v1/system/update*`: 업데이트 확인, `~/.brain` 안전 동기화(`sync`) 및 자가 업데이트(`apply`).
-  - `GET/POST/PATCH /v1/desktop/*`: 원격 화면 JPEG/PNG 스트림, 터치/드래그/스크롤/유니코드/단축키 제어, 창 포커스, Scope Lock 및 긴급 정지(`stop`/`resume`).
+  - `GET/POST/PATCH /v1/desktop/*`: 원격 화면 JPEG/PNG 스트림, 터치/드래그/스크롤/유니코드/단축키 제어(`verifyChange` 전후 화면 변화 검증 포함), 창 포커스, Scope Lock 및 긴급 정지(`stop`/`resume`).
   - `GET/POST/DELETE /v1/env*`, `GET /v1/config`: `.env` 환경변수 및 API 키 실시간 반영.
   - `GET/POST/DELETE /v1/profiles*`, `GET /v1/profiles/:id/avatar`: 프로파일/페르소나 CRUD 및 PNG 아바타 서빙.
   - `POST /v1/profiles/generate` & `POST /v1/profiles/import`: AI 캐릭터 자동 생성 및 Character Card v2/v3 JSON/PNG 가져오기.
@@ -413,7 +414,7 @@ Brain은 `http://localhost:3199`에서 작동하는 Mission Control 웹 콕핏�
   - `GET /v1/rsi/status`, `POST /v1/rsi/proposals/:id/{promote,reject}`, `POST /v1/rsi/reconcile`: RSI 경계, 격리 Diff 제안 승격/거절 및 업스트림 정합성.
   - `GET /v1/skills`: 12대 아토믹 도구 카탈로그 및 스키마 조회.
   - `GET /v1/sessions` & `DELETE /v1/sessions/:id`: 멀티채널 세션 목록(턴·토큰 통계 포함) 조회 및 세션 삭제.
-  - `POST /v1/sessions/:id/chat/stream`: SSE 실시간 대화 실행.
+  - `POST /v1/sessions/:id/chat` & `/v1/sessions/:id/chat/stream`: 일반 및 SSE 실시간 대화 실행 (멀티모달 `images[]`, `model`, `profile` 및 웹 콕핏 업로드/붙여넣기 지원).
   - `POST /v1/assistant/crons/:id/{trigger,pause,resume}`: 예약 크론 수동 실행 및 일시정지/재개.
   - `POST /v1/sessions/:id/approve` / `POST /v1/sessions/:id/reject`: HITL 승인 브로커.
   - `POST /v1/hooks/:hookId` & `/v1/hooks`: HMAC-SHA256 인증 기반 인바운드 웹훅 트리거 및 관리.

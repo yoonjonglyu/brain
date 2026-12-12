@@ -8,6 +8,7 @@ import computerUseGuard from './computer-use-guard.js';
 import desktopSessionProbe, { type DesktopSessionHealth } from './session-probe.js';
 import { WindowsBridgeExecutor, toArray } from './windows-bridge-executor.js';
 import { PosixFallbackExecutor } from './posix-executor.js';
+import { compareBase64Frames } from './frame-diff.js';
 import type {
   CaptureOptions,
   CaptureResult,
@@ -466,6 +467,86 @@ export class DesktopDriver {
     if (blocked) return blocked;
     await this.exec.sendHotkey(keys);
     return { success: true, keys };
+  }
+
+  /**
+   * Capture a lightweight before/after frame around an input action and compute binary visual change verification.
+   */
+  public async executeVerifiedAction(
+    actionFn: () => Promise<DesktopActionResult>,
+    opts: { settleMs?: number; includeAfterFrame?: boolean; changeThreshold?: number } = {}
+  ): Promise<DesktopActionResult> {
+    const settleMs = Math.max(0, Math.min(3000, Number(opts.settleMs ?? 250)));
+    const changeThreshold = Number.isFinite(Number(opts.changeThreshold)) ? Number(opts.changeThreshold) : 0.005;
+
+    const beforeCap = await this.capture({
+      format: 'jpeg',
+      quality: 55,
+      maxWidth: 640,
+      drawGrid: false,
+      drawSoM: false,
+      includeUiTree: false,
+      includeBase64: true,
+    }).catch(() => null);
+
+    const res = await actionFn();
+    if (!res?.success || res?.blocked) {
+      return res;
+    }
+
+    if (settleMs > 0) {
+      await new Promise((r) => setTimeout(r, settleMs));
+    }
+
+    const afterCap = await this.capture({
+      format: 'jpeg',
+      quality: 55,
+      maxWidth: 640,
+      drawGrid: false,
+      drawSoM: false,
+      includeUiTree: false,
+      includeBase64: true,
+    }).catch(() => null);
+
+    if (!beforeCap?.success || !beforeCap?.base64 || !afterCap?.success || !afterCap?.base64) {
+      return {
+        ...res,
+        verification: {
+          verified: false,
+          changed: false,
+          changeRatio: 0,
+          beforeHash: '',
+          afterHash: '',
+          sizeDeltaBytes: 0,
+          settleMs,
+          error: beforeCap?.error || afterCap?.error || 'Could not capture before/after verification frames.',
+        },
+      };
+    }
+
+    const diff = compareBase64Frames(beforeCap.base64, afterCap.base64, changeThreshold);
+    return {
+      ...res,
+      verification: {
+        verified: true,
+        changed: diff.changed,
+        changeRatio: diff.changeRatio,
+        beforeHash: diff.beforeHash,
+        afterHash: diff.afterHash,
+        sizeDeltaBytes: diff.sizeDeltaBytes,
+        settleMs,
+      },
+      ...(opts.includeAfterFrame
+        ? {
+            afterFrame: {
+              mimeType: afterCap.mimeType,
+              base64: afterCap.base64,
+              width: afterCap.width,
+              height: afterCap.height,
+            },
+          }
+        : {}),
+    };
   }
 
   public async dispose(): Promise<void> {

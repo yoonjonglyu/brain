@@ -8,6 +8,7 @@ import stateManager from '../../../infra/state/index.js';
 import budgetManager from '../../../core/context/budget.js';
 import config from '../../../infra/config/index.js';
 import logger from '../../../infra/log/index.js';
+import modelManager from '../../../models/index.js';
 import { resolveHistoryLimit } from '../../../modules/character/index.js';
 import type { AgentJob } from '../types.js';
 
@@ -102,8 +103,22 @@ export class JobWorkerPool {
 
     try {
       const session = stateManager.loadSession(job.sessionId);
+      if (!session.context) session.context = {};
       if (job.profileId && session.profile?.profileId !== job.profileId) {
         runner.switchProfile(session, job.profileId);
+      }
+
+      const prevModel = session.context.model;
+      const prevActiveModel = session.context.activeModel;
+      const prevMgrActive = modelManager.getActiveModelId();
+      const jobModel = typeof job.metadata?.model === 'string' ? job.metadata.model.trim() : '';
+      if (jobModel && modelManager.models.has(jobModel)) {
+        modelManager.setActiveModel(jobModel);
+        session.context.model = jobModel;
+        session.context.activeModel = jobModel;
+      }
+      if (Array.isArray(job.metadata?.images) && job.metadata.images.length > 0) {
+        session.context._pendingVisionImages = job.metadata.images;
       }
 
       // Compact context budget before turn
@@ -148,15 +163,25 @@ export class JobWorkerPool {
       }
 
       // Execute or resume through standard BrainRunner
-      const result = pendingResume
-        ? await runner.resume(
-            session,
-            pendingResume.interruptId,
-            pendingResume.approved,
-            pendingResume.feedback || '',
-            pendingResume.scope
-          )
-        : await runner.run(session, job.prompt, prevHistory, onProgress);
+      let result: any;
+      try {
+        result = pendingResume
+          ? await runner.resume(
+              session,
+              pendingResume.interruptId,
+              pendingResume.approved,
+              pendingResume.feedback || '',
+              pendingResume.scope
+            )
+          : await runner.run(session, job.prompt, prevHistory, onProgress);
+      } finally {
+        delete session.context._pendingVisionImages;
+        if (jobModel && modelManager.models.has(jobModel)) {
+          session.context.model = prevModel;
+          session.context.activeModel = prevActiveModel;
+          modelManager.setActiveModel(prevMgrActive);
+        }
+      }
       stateManager.saveSession(session);
 
       // Preserve cancelled state if cancelJob() was called during execution, preventing completion/interrupt overwrite races

@@ -4,7 +4,7 @@
   "description": "File system operations with path isolation, line-range reading, glob searching, and risk tiering.",
   "intentPatterns": [
     "(?:[a-z]:[\\\\/]|\\./|/)[^\\s]+",
-    "\\b[\\w-]+\\.(?:ts|tsx|js|jsx|json|md|py|txt|yml|yaml|sql|log)\\b"
+    "\\b[\\w-]+\\.(?:ts|tsx|js|jsx|json|md|py|txt|yml|yaml|sql|log|png|jpg|jpeg|webp|gif)\\b"
   ],
   "functions": [
     {
@@ -18,6 +18,19 @@
           "filePath": { "type": "string", "description": "Relative or absolute path within project root" },
           "startLine": { "type": "number", "description": "1-based starting line number (optional)" },
           "endLine": { "type": "number", "description": "1-based ending line number (optional)" }
+        },
+        "required": ["filePath"]
+      }
+    },
+    {
+      "name": "readImageAsync",
+      "description": "Read a local image file (.png, .jpg, .jpeg, .webp, .gif) within workspace root and attach it to your multimodal vision context for inspection.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filePath": { "type": "string", "description": "Relative or absolute path to the image file within project root" }
         },
         "required": ["filePath"]
       }

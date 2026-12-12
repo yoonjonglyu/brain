@@ -122,8 +122,11 @@ export function extractAndStripVisionImages(
     session.context._pendingVisionImages = pending.slice(-2);
   }
 
-  // Track latest desktop screenshot/inspection frame for automatic messenger outbound photo delivery
-  if (tc?.skill === 'system' && (tc.skillName === 'captureScreenAsync' || tc.skillName === 'inspectDesktopAsync')) {
+  // Track latest desktop screenshot/inspection or generated image for automatic outbound delivery
+  if (
+    tc?.skill === 'system' &&
+    (tc.skillName === 'captureScreenAsync' || tc.skillName === 'inspectDesktopAsync' || tc.skillName === 'generateImageAsync')
+  ) {
     const latestImg = pending[pending.length - 1];
     if (latestImg && latestImg.base64) {
       let filePath: string | undefined;

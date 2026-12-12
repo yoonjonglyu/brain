@@ -234,3 +234,15 @@ Brain은 모델명을 코드에 하드코딩하지 않고, 엔드포인트 프�
    - **2순위**: 멀티모달 이미지 첨부 시 자동 `image` 슬롯 라우팅
    - **3순위 (`autoSpecialized: true`일 때만)**: `IntentDictionary` 및 `SPECIALIZED_TASK_CRITERIA` 5개 슬롯 휴리스틱 매칭 (`/model routing auto off`로 수동 태그·이미지만 사용하도록 전환 가능)
    - `getStageModel()` 및 `getSpecializedModel()`도 `vendorStatus === 'deprecated'` 모델을 자동 우회합니다.
+
+---
+
+## 9. 멀티모달 이미지 도구 & OpenAI 호환 비즈니스 AI 서비스 API (`src/models/image-gen.ts`, `src/server/routes/openai-compat-routes.ts`)
+
+1. **로컬 이미지 읽기 & 프로토콜 기반 이미지 생성**:
+   - `file.readImageAsync(filePath)`: 워크스페이스 내 `.png/.jpg/.jpeg/.webp/.gif` 파일을 안전하게 읽어 `_visionImage`로 VLM 컨텍스트에 첨부.
+   - `system.generateImageAsync(prompt, ...)`: 설정된 Google Gemini/Imagen 또는 OpenAI 호환 엔드포인트로 이미지를 생성·저장하고 `_turnOutboundAttachments`로 API/웹/메신저에 자동 첨부.
+2. **비즈니스 AI 서비스 API (`OpenAI` 호환 + 멀티테넌트 인증/쿼터)**:
+   - `POST /v1/chat/completions`: `brain_mode: "agent"`(하네스 풀 루프) 및 `"direct"`(직접 LLM 메시 호출) 모두 지원하며, `stream: true` SSE·멀티모달 `image_url`·`response_format`·테넌트 격리 세션(`api-<tenantId>-<sessionId>`)·토큰 쿼터 차감을 제공.
+   - `POST /v1/images/generations`, `GET /v1/openapi.json`: 이미지 생성 및 OpenAPI 3.1 스펙 엔드포인트 제공.
+   - `POST /v1/sessions/:id/chat*` 및 `POST /v1/agent/jobs`도 `images[]`와 `model` 파라미터를 지원하며 웹 콕핏 채팅창 파일 첨부·`Ctrl+V` 붙여넣기·드래그앤드롭과 연동됩니다.

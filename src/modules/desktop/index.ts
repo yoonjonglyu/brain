@@ -27,3 +27,4 @@ export {
   type InstalledAppEntry,
   type AppMatchResult,
 } from './app-catalog.js';
+export { computeBufferSha256, compareFrameBuffers, compareBase64Frames } from './frame-diff.js';

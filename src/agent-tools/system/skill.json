@@ -85,7 +85,8 @@
           "x": { "type": "number", "description": "X screen coordinate" },
           "y": { "type": "number", "description": "Y screen coordinate" },
           "button": { "type": "string", "enum": ["left", "right"], "description": "Mouse button to click" },
-          "doubleClick": { "type": "boolean", "description": "Whether to perform a double-click" }
+          "doubleClick": { "type": "boolean", "description": "Whether to perform a double-click" },
+          "verifyChange": { "type": "boolean", "description": "Capture before/after frames to verify screen state changed", "default": false }
         },
         "required": ["x", "y"]
       }
@@ -98,7 +99,8 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "text": { "type": "string", "description": "The string or keystrokes to type" }
+          "text": { "type": "string", "description": "The string or keystrokes to type" },
+          "verifyChange": { "type": "boolean", "description": "Capture before/after frames to verify screen state changed", "default": false }
         },
         "required": ["text"]
       }
@@ -111,7 +113,8 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "hotkey": { "type": "string", "description": "Hotkey string representation" }
+          "hotkey": { "type": "string", "description": "Hotkey string representation" },
+          "verifyChange": { "type": "boolean", "description": "Capture before/after frames to verify screen state changed", "default": false }
         },
         "required": ["hotkey"]
       }
@@ -286,7 +289,8 @@
         "properties": {
           "markId": { "type": "number", "description": "Numeric Set-of-Mark ID badge shown in inspectDesktopAsync" },
           "button": { "type": "string", "enum": ["left", "right", "middle"], "default": "left" },
-          "doubleClick": { "type": "boolean", "default": false }
+          "doubleClick": { "type": "boolean", "default": false },
+          "verifyChange": { "type": "boolean", "description": "Capture before/after frames to verify screen state changed", "default": false }
         },
         "required": ["markId"]
       }
@@ -303,7 +307,8 @@
           "fromY": { "type": "number", "description": "Start Y coordinate (0..1000)" },
           "toX": { "type": "number", "description": "End X coordinate (0..1000)" },
           "toY": { "type": "number", "description": "End Y coordinate (0..1000)" },
-          "button": { "type": "string", "enum": ["left", "right", "middle"], "default": "left" }
+          "button": { "type": "string", "enum": ["left", "right", "middle"], "default": "left" },
+          "verifyChange": { "type": "boolean", "description": "Capture before/after frames to verify screen state changed", "default": false }
         },
         "required": ["fromX", "fromY", "toX", "toY"]
       }
@@ -319,9 +324,27 @@
           "x": { "type": "number", "description": "Target X coordinate (0..1000)" },
           "y": { "type": "number", "description": "Target Y coordinate (0..1000)" },
           "deltaY": { "type": "number", "description": "Vertical wheel delta (negative scrolls down, positive scrolls up)" },
-          "deltaX": { "type": "number", "description": "Horizontal wheel delta", "default": 0 }
+          "deltaX": { "type": "number", "description": "Horizontal wheel delta", "default": 0 },
+          "verifyChange": { "type": "boolean", "description": "Capture before/after frames to verify screen state changed", "default": false }
         },
         "required": ["x", "y", "deltaY"]
+      }
+    },
+    {
+      "name": "generateImageAsync",
+      "description": "Generate an image from a text prompt using configured Google Gemini/Imagen or OpenAI-compatible image models and save/attach the result.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "prompt": { "type": "string", "description": "Detailed visual description of the image to generate" },
+          "model": { "type": "string", "description": "Optional image model override (uses configured/discovered default if omitted)" },
+          "endpoint": { "type": "string", "description": "Optional endpoint override (e.g. google, openai)" },
+          "size": { "type": "string", "description": "Optional dimensions (e.g. 1024x1024) for OpenAI-compatible generators" },
+          "savePath": { "type": "string", "description": "Optional workspace path to save the image (defaults to auto inside data dir)" }
+        },
+        "required": ["prompt"]
       }
     }
   ]
