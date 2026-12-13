@@ -28,6 +28,34 @@ export function isOverlayEligibleFile(relPath: string): boolean {
   return /^skills\/.+/i.test(norm) || /^config\/profiles\/.+/i.test(norm);
 }
 
+function copyMissingSkillSiblings(
+  srcSkillDir: string,
+  targetSkillDir: string,
+  userHome: string,
+  overlayPaths: string[]
+): void {
+  if (!fs.existsSync(srcSkillDir)) return;
+  const walk = (srcCurr: string, dstCurr: string) => {
+    const entries = fs.readdirSync(srcCurr, { withFileTypes: true });
+    for (const entry of entries) {
+      const srcPath = path.join(srcCurr, entry.name);
+      const dstPath = path.join(dstCurr, entry.name);
+      if (entry.isDirectory()) {
+        fs.mkdirSync(dstPath, { recursive: true });
+        walk(srcPath, dstPath);
+      } else if (entry.isFile() && !fs.existsSync(dstPath)) {
+        const relCheck = path.relative(userHome, dstPath).replace(/\\/g, '/');
+        if (!relCheck || relCheck === '..' || relCheck.startsWith('../') || path.isAbsolute(relCheck)) continue;
+        fs.mkdirSync(path.dirname(dstPath), { recursive: true });
+        const tmpTarget = `${dstPath}.tmp-${Date.now()}`;
+        fs.copyFileSync(srcPath, tmpTarget);
+        fs.renameSync(tmpTarget, dstPath);
+        overlayPaths.push(dstPath);
+      }
+    }
+  };
+  walk(srcSkillDir, targetSkillDir);
+}
 export function mapRepoPathToOverlayTarget(relPath: string, userHome: string): string | null {
   const norm = String(relPath || '').replace(/\\/g, '/').replace(/^\.\//, '');
   if (/^skills\/(.+)$/i.test(norm)) {
@@ -66,7 +94,7 @@ export class RsiOverlayManager {
     );
     const overlayPaths: string[] = [];
     const backups: string[] = [];
-    let touchedSkills = false;
+    const touchedSkillSlugs = new Set<string>();
 
     try {
       for (const rel of changedFiles) {
@@ -120,10 +148,22 @@ export class RsiOverlayManager {
         fs.renameSync(tmpTarget, targetAbs);
         overlayPaths.push(targetAbs);
 
-        if (/^skills\//i.test(normRel)) touchedSkills = true;
+        if (/^skills\/([^/]+)\//i.test(normRel)) {
+          const slugMatch = normRel.match(/^skills\/([^/]+)\//i);
+          if (slugMatch?.[1]) touchedSkillSlugs.add(slugMatch[1]);
+        }
       }
 
-      if (touchedSkills) {
+      // Preserve sibling scripts/, references/, and SKILL.md for any shadowed skill directory
+      for (const slug of touchedSkillSlugs) {
+        const srcSkillDir = path.resolve(worktreePath, 'skills', slug);
+        const dstSkillDir = path.resolve(userHome, 'skills', slug);
+        if (fs.existsSync(dstSkillDir)) {
+          copyMissingSkillSiblings(srcSkillDir, dstSkillDir, userHome, overlayPaths);
+        }
+      }
+
+      if (touchedSkillSlugs.size > 0) {
         try {
           const { default: skillLoader } = await import('../../core/skills/skill-loader.js');
           if (typeof skillLoader?.reload === 'function') {

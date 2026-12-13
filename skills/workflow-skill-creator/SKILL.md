@@ -16,8 +16,9 @@ Turns a completed multi-step workflow, data pipeline, or repetitive task into a 
    - Use for single-use data transformations, bulk codebase verification, log parsing, or throwaway experiments.
    - Writes cleanly into `.brain/scratch/<filename>` (never clutters project root) and runs in the sandbox.
    - Clean up afterward via `editor.cleanScratchAsync`.
-2. **Reusable Bundled Skill (`skill.createSkillAsync` + `skill.writeSkillScriptAsync`)**:
-   - Use when the user asks to save/package a workflow ("make this a skill", "turn this into a skill", "create an automation skill"), or when a workflow will be repeated across sessions or projects.
+2. **Reusable Bundled Skill (`skill.createSkillAsync` / `skill.patchSkillAsync` + `skill.writeSkillScriptAsync` / `skill.writeSkillReferenceAsync`)**:
+   - Use when the user asks to save/package or refine a workflow ("make this a skill", "turn this into a skill", "update that skill"), or when a workflow will be repeated across sessions or projects.
+   - Use `skill.patchSkillAsync` for targeted edits without rewriting the entire file, `skill.writeSkillReferenceAsync` / `skill.readSkillReferenceAsync` for reference guides, and `skill.validateSkillAsync` to check schema and tool alignment.
 
 ## 4-Phase Workflow
 
@@ -26,7 +27,7 @@ If requirements are ambiguous, ask 2-3 concise questions using `clarify.askQuest
 1. Expected inputs, outputs, and frequency (recurring vs. one-off).
 2. Strict steps vs. flexible fallback behavior when an API/command fails.
 3. Whether programmatic execution (Python/Node CLI script) is required or pure Markdown instructions suffice.
-4. Target scope (`local` for current workspace, `global` for `~/.brain/skills/` across all projects).
+4. Target scope (`local` or `global` — both write into `~/.brain/skills/` at runtime, while built-in `project` skills under `skills/` are shadowed cleanly into `~/.brain/skills/` with bundled assets preserved when customized).
 
 ### Phase 2: Propose Design
 Summarize before writing:

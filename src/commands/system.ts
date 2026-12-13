@@ -461,6 +461,7 @@ export const helpHandler: SlashCommandHandler = {
         `  • /model add|set|remove|default|info - Dynamic custom models & capability overrides\n` +
         `  • /config [list|get|set]- View and mutate runtime configuration directly\n` +
         `  • /doctor | /sandbox | /budget | /mcp - Runtime health, sandbox, USD budget & MCP tools\n` +
+        `  • /plugin [list|create|load|reload|unload] - Manage & scaffold runtime plugins\n` +
         `  • /update [check|apply|sync] - Check for Brain updates, self-update & sync ~/.brain\n\n` +
         `[3. Session & Memory Management]\n` +
         `  • /session [list|<id>|delete <id>] | /rewind [diff|<id>] - Sessions & git checkpoints\n` +
@@ -470,7 +471,7 @@ export const helpHandler: SlashCommandHandler = {
         `  • /remember <rule> | /forget <kw>  - Add or remove persistent long-term rules\n` +
         `  • /ingest [status|scan|<file|url>] - Absorb files, URLs, or .brain/inbox into MemoryAtoms\n` +
         `  • /chronicle [reflect]             - Agent autobiographical chronicle and reflections\n` +
-        `  • /skills [install|uninstall]      - Explore skill catalog & download remote skills\n\n` +
+        `  • /skills [show|create|validate|install|uninstall] - Explore, author, validate & install skills\n\n` +
         `[4. 24/7 Autonomous Assistant & Advanced Controls]\n` +
         `  • /tasks              - Inspect 24/7 background task queue\n` +
         `  • /task <title> | <prompt> [--wt]  - Submit background task (optional isolated worktree)\n` +

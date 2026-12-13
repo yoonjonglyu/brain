@@ -7,9 +7,24 @@ export class ToolPipeline {
   private _middlewares: ToolMiddleware[] = [];
 
   use(middleware: ToolMiddleware): this {
+    this._middlewares = this._middlewares.filter(
+      (mw) => mw !== middleware && (!middleware.name || mw.name !== middleware.name)
+    );
     this._middlewares.push(middleware);
     this._middlewares.sort((a, b) => a.order - b.order);
     return this;
+  }
+
+  remove(middlewareOrName: ToolMiddleware | string): boolean {
+    const before = this._middlewares.length;
+    if (typeof middlewareOrName === 'string') {
+      this._middlewares = this._middlewares.filter((mw) => mw.name !== middlewareOrName);
+    } else if (middlewareOrName) {
+      this._middlewares = this._middlewares.filter(
+        (mw) => mw !== middlewareOrName && (!middlewareOrName.name || mw.name !== middlewareOrName.name)
+      );
+    }
+    return this._middlewares.length < before;
   }
 
   get middlewares(): ToolMiddleware[] {

@@ -72,7 +72,7 @@ function resolveArgValue(
  * Registers a single tool module in the registry and facade.
  */
 export function registerToolModule(module: ToolModule): void {
-  const { name, manifest, execute, argAliases, aliases, invocationMode } = module;
+  const { name, manifest, execute, argAliases, aliases, invocationMode, isDynamic, source } = module;
   const rawExec = (execute && execute.default) ? execute.default : execute;
   const execObject = rawExec && rawExec[Symbol.toStringTag] === 'Module' ? { ...rawExec } : rawExec;
   const resolvedMode = invocationMode || manifest.invocationMode;
@@ -81,6 +81,8 @@ export function registerToolModule(module: ToolModule): void {
     ...manifest,
     execute: execObject,
     argAliases,
+    ...(isDynamic !== undefined ? { isDynamic } : {}),
+    ...(source ? { source } : {}),
     ...(resolvedMode ? { invocationMode: resolvedMode } : {}),
   };
 
@@ -128,7 +130,7 @@ export function unregisterToolModule(name: string): boolean {
 
 // ── Built-in Tools Modular Registration ──────────────────────────────────────
 for (const mod of createBuiltInToolModules()) {
-  registerToolModule(mod);
+  registerToolModule({ ...mod, isDynamic: false, source: 'builtin' });
 }
 
 // ── Public Invocation API ────────────────────────────────────────────────────

@@ -5,12 +5,13 @@ import FlagParser from '../core/utils/flag-parser.js';
 import skillLoader from '../core/skills/skill-loader.js';
 import skillInstaller from '../core/skills/skill-installer.js';
 import skillbook from '../agent-tools/index.js';
+import { createSkillAsync, validateSkillAsync } from '../agent-tools/skill/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const skillsHandler: SlashCommandHandler = {
   name: 'skills',
   aliases: ['skill-install', 'skill-uninstall'],
-  description: 'Explore standard skill ecosystem and install/uninstall remote skills (/skills [install|uninstall])',
+  description: 'Explore, create, validate, show, and install/uninstall skills (/skills [show|create|validate|install|uninstall])',
   category: 'tools',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const rawCmd = (ctx.rawInput.trim().split(/\s+/)[0] || '').toLowerCase();
@@ -31,9 +32,9 @@ export const skillsHandler: SlashCommandHandler = {
             `Usage: /skills install <URL or path> [options]\n` +
             `       /skill-install <URL or path> [-g|--global]\n\n` +
             `Options:\n` +
-            `  -g, --global   Install globally to user home directory (~/.brain/skills/) (default)\n` +
+            `  -g, --global   Install to user home (~/.brain/skills/) (default)\n` +
             `  -p, --project  Install to project built-in directory (skills/)\n` +
-            `  -l, --local    Install to current global runtime scope (~/.brain/skills/)\n` +
+            `  -l, --local    Install to current runtime ~/.brain/skills/\n` +
             `  --name <name>  Override skill name\n\n` +
             `Examples:\n` +
             `  /skills install https://raw.githubusercontent.com/owner/repo/main/skills/docker/SKILL.md\n` +
@@ -94,6 +95,84 @@ export const skillsHandler: SlashCommandHandler = {
       }
     }
 
+    const subCmd = args[0]?.toLowerCase();
+    if (rawCmd === '/skills' && subCmd === 'show') {
+      const targetName = args[1];
+      if (!targetName) {
+        return { output: 'Usage: /skills show <skill-name>', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      skillLoader.ensureFresh();
+      const skill = skillLoader.getSkill(targetName);
+      if (!skill) {
+        return { output: `❌ Skill '${targetName}' not found.`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      return {
+        output:
+          `=== 📦 Skill: ${skill.name} (v${skill.version}) ===\n` +
+          `• Description: ${skill.description}\n` +
+          `• Tools: [${(skill.tools || []).join(', ')}]\n` +
+          `• Tags: [${(skill.tags || []).join(', ')}]\n` +
+          `• Scripts: [${(skill.scripts || []).join(', ') || 'none'}]\n` +
+          `• References: [${(skill.references || []).join(', ') || 'none'}]\n` +
+          `• File: ${skill.filePath}\n\n` +
+          `${skill.instructions}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (rawCmd === '/skills' && subCmd === 'validate') {
+      const targetName = args[1];
+      if (targetName) {
+        const vRes = await validateSkillAsync(targetName);
+        if (!vRes.skillName) {
+          return { output: `❌ ${vRes.error}`, stats: { apiCalls: 0, tokens: 0 } };
+        }
+        return {
+          output:
+            `${vRes.success ? '✅' : '❌'} [Skill Validation] '${vRes.skillName}' (${vRes.filePath})\n` +
+            `• Errors: ${vRes.errors?.length ? vRes.errors.join('; ') : 'None'}\n` +
+            `• Warnings: ${vRes.warnings?.length ? vRes.warnings.join('; ') : 'None'}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      skillLoader.ensureFresh();
+      const all = skillLoader.listSkills();
+      let passed = 0;
+      const lines: string[] = [];
+      for (const s of all) {
+        const vRes = await validateSkillAsync(s.name);
+        if (vRes.success) passed++;
+        const warnText = vRes.warnings?.length ? ` (warnings: ${vRes.warnings.join('; ')})` : '';
+        const errText = vRes.errors?.length ? ` (errors: ${vRes.errors.join('; ')})` : '';
+        lines.push(`  ${vRes.success ? '✅' : '❌'} ${s.name} v${s.version}${errText}${warnText}`);
+      }
+      return {
+        output: `=== 🔍 Skill Validation Summary (${passed}/${all.length} passed) ===\n${lines.join('\n')}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (rawCmd === '/skills' && subCmd === 'create') {
+      const rawSpec = ctx.rawInput.replace(/^\/skills\s+create\b/i, '').trim();
+      const parts = rawSpec.split('|').map((p) => p.trim());
+      if (parts.length < 3 || !parts[0] || !parts[2]) {
+        return {
+          output: 'Usage: /skills create <name> | <description> | <instructions>',
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const [name, description, ...instrParts] = parts;
+      const created = await createSkillAsync(name, description, instrParts.join(' | '), ['file', 'shell', 'editor'], [name], 'local', false);
+      return {
+        output: created.success
+          ? `🎉 [Skill Created] '${created.skillName}' at ${created.filePath}`
+          : `❌ Skill creation failed: ${created.error}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    skillLoader.ensureFresh();
     const standardSkills = skillLoader.listSkills();
     const standardSkillList = standardSkills.map((s: any) => {
       const tools = s.tools?.length > 0 ? ` [Required Tools: ${s.tools.join(', ')}]` : '';
@@ -117,6 +196,8 @@ export const skillsHandler: SlashCommandHandler = {
         `Active profile [${session.profile?.profileId || 'developer'}] bound tools: [${activeSkills.join(', ')}]\n\n` +
         `${toolList}\n\n` +
         `💡 Tips:\n` +
+        `  • Inspect / validate: /skills show <name> | /skills validate [name]\n` +
+        `  • Create skill: /skills create <name> | <description> | <instructions>\n` +
         `  • Download/install skill: /skills install <url> (e.g., /skill-install <url> [-g])\n` +
         `  • Uninstall skill: /skills uninstall <name>\n` +
         `  • Invoke any skill on demand with [skill:name] or let the model load it via skill.getSkillAsync.`,

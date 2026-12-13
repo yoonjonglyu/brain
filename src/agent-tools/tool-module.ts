@@ -30,6 +30,8 @@ export interface ToolModule {
   execute: any;
   aliases?: string[];
   invocationMode?: ToolInvocationMode;
+  isDynamic?: boolean;
+  source?: 'builtin' | 'plugin' | 'mcp';
   /**
    * Tool-specific argument alias rules.
    * Per-function aliases: { fetchUrlContentAsync: { url: ['targetUrl', 'link'] } }
@@ -42,5 +44,7 @@ export interface RegisteredTool extends SkillManifest {
   execute: any;
   argAliases?: Record<string, ArgAliasMap | string[]>;
   invocationMode?: ToolInvocationMode;
+  isDynamic?: boolean;
+  source?: 'builtin' | 'plugin' | 'mcp';
   contract?: ToolContract;
 }

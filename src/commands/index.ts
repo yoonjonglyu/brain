@@ -19,6 +19,7 @@ import { logsHandler, harness2Handler, gateHandler } from './gateway.js';
 import { sandboxHandler } from './sandbox.js';
 import { budgetHandler } from './budget.js';
 import { mcpHandler } from './mcp.js';
+import { pluginHandler } from './plugin.js';
 import { recipeHandler } from './recipe.js';
 import { rsiHandler } from './rsi.js';
 import { dollHandler } from './doll.js';
@@ -68,6 +69,7 @@ const builtInCommands = [
   gateHandler,
   budgetHandler,
   mcpHandler,
+  pluginHandler,
   recipeHandler,
   rsiHandler,
   dollHandler,
@@ -95,6 +97,7 @@ export * from './gateway.js';
 export * from './sandbox.js';
 export * from './budget.js';
 export * from './mcp.js';
+export * from './plugin.js';
 export * from './recipe.js';
 export * from './rsi.js';
 export * from './doll.js';

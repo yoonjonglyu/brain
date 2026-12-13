@@ -355,8 +355,13 @@ export class BrainEngine {
         : [];
       const fullToolKey = `${toolCall.skill}.${toolCall.skillName}`;
       const toolModuleMeta = (skillRegistry as any)[toolCall.skill];
-      const isDynamicExtension =
-        toolModuleMeta?.category === 'plugin' || toolModuleMeta?.category === 'mcp';
+      const isDynamicExtension = Boolean(
+        toolModuleMeta?.isDynamic ||
+        toolModuleMeta?.source === 'plugin' ||
+        toolModuleMeta?.source === 'mcp' ||
+        toolModuleMeta?.category === 'plugin' ||
+        toolModuleMeta?.category === 'mcp'
+      );
       const isPullReadAllowed = READONLY_PULL_TOOLS.has(fullToolKey);
 
       if (

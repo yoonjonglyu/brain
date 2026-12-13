@@ -17,7 +17,8 @@
           "instructions": { "type": "string", "description": "Detailed step-by-step Markdown instructions for the workflow" },
           "tools": { "type": "array", "items": { "type": "string" }, "description": "Required agent tools (e.g. ['file', 'shell'])" },
           "tags": { "type": "array", "items": { "type": "string" }, "description": "Trigger keywords/tags for auto-matching" },
-          "scope": { "type": "string", "enum": ["local", "global", "project"], "default": "local" }
+          "scope": { "type": "string", "enum": ["local", "global", "project"], "default": "local" },
+          "overwrite": { "type": "boolean", "default": false, "description": "Explicitly allow overwriting an existing skill SKILL.md" }
         },
         "required": ["name", "description", "instructions"]
       }
@@ -37,6 +38,22 @@
           "tags": { "type": "array", "items": { "type": "string" } }
         },
         "required": ["name", "instructions"]
+      }
+    },
+    {
+      "name": "patchSkillAsync",
+      "description": "Partially edit a registered SKILL.md instruction body (replace exact text, append, or prepend) without rewriting the whole file.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Target skill name" },
+          "targetText": { "type": "string", "description": "Exact existing snippet to replace (used in 'replace' mode)" },
+          "replacementText": { "type": "string", "description": "Replacement or added Markdown content" },
+          "mode": { "type": "string", "enum": ["replace", "append", "prepend"], "default": "replace" }
+        },
+        "required": ["name", "targetText", "replacementText"]
       }
     },
     {
@@ -60,6 +77,19 @@
       "parameters": {
         "type": "object",
         "properties": {}
+      }
+    },
+    {
+      "name": "validateSkillAsync",
+      "description": "Validate a registered skill's SKILL.md frontmatter, body, and declared tools.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Registered skill name to validate" }
+        },
+        "required": ["name"]
       }
     },
     {
@@ -121,6 +151,51 @@
           "scope": { "type": "string", "enum": ["local", "global", "project"], "default": "local" }
         },
         "required": ["skillName", "scriptName", "code"]
+      }
+    },
+    {
+      "name": "writeSkillReferenceAsync",
+      "description": "Save a reference guide or schema file (.md, .txt, .json, .yaml, .yml) inside a skill's references/ directory.",
+      "riskTier": 2,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "skillName": { "type": "string", "description": "Target skill name" },
+          "refName": { "type": "string", "description": "Reference filename (e.g. guide.md, schema.json)" },
+          "content": { "type": "string", "description": "Text content of the reference file" },
+          "scope": { "type": "string", "enum": ["local", "global", "project"], "default": "local" }
+        },
+        "required": ["skillName", "refName", "content"]
+      }
+    },
+    {
+      "name": "readSkillReferenceAsync",
+      "description": "Read a bundled reference file from a registered skill's references/ directory.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "skillName": { "type": "string", "description": "Registered skill name" },
+          "refName": { "type": "string", "description": "Reference filename inside references/" }
+        },
+        "required": ["skillName", "refName"]
+      }
+    },
+    {
+      "name": "deleteSkillAssetAsync",
+      "description": "Delete a bundled script or reference file from a writable skill package.",
+      "riskTier": 3,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "skillName": { "type": "string", "description": "Target skill name" },
+          "assetType": { "type": "string", "enum": ["script", "reference"], "description": "Asset subdirectory type" },
+          "fileName": { "type": "string", "description": "Filename inside scripts/ or references/" }
+        },
+        "required": ["skillName", "assetType", "fileName"]
       }
     },
     {

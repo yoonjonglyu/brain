@@ -21,6 +21,7 @@ export interface StandardSkill {
   filePath: string;
   scripts?: string[];
   references?: string[];
+  extraMetadata?: Record<string, any>;
 }
 
 export interface CoreToolParameterProperty {

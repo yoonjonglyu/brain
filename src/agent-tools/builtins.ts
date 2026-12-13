@@ -143,6 +143,11 @@ export function createBuiltInToolModules(): ToolModule[] {
       skillName: ['name', 'id', 'skill'],
       name: ['skillName', 'id', 'keyword', 'query'],
       names: ['skills', 'tools', 'toolNames', 'skillNames', 'name'],
+      targetText: ['oldText', 'oldContent', 'search', 'target'],
+      replacementText: ['newText', 'newContent', 'replacement', 'content'],
+      refName: ['fileName', 'ref', 'file'],
+      fileName: ['name', 'refName', 'scriptName', 'file'],
+      assetType: ['type', 'kind'],
     },
   },
   {

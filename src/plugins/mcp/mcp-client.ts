@@ -149,12 +149,15 @@ export class McpClientManager {
       manifest: {
         name: moduleName,
         version: '1.0.0',
+        category: 'mcp',
         description: `Connected MCP server: ${serverName}`,
         invocationMode: 'object',
         functions: manifestFunctions,
       } as any,
       execute: executeMap,
       invocationMode: 'object',
+      isDynamic: true,
+      source: 'mcp',
     });
   }
 

@@ -15,6 +15,78 @@ export interface ParseSkillResult {
   body: string;
 }
 
+export interface ValidateSkillDefinitionResult {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+  metadata: StandardSkillMetadata;
+  body: string;
+}
+
+function unescapeDoubleQuotedYaml(inner: string): string {
+  let out = '';
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i];
+    if (ch === '\\' && i + 1 < inner.length) {
+      const next = inner[i + 1];
+      if (next === '"' || next === '\\' || next === '/') {
+        out += next;
+        i++;
+        continue;
+      }
+      if (next === 'n') {
+        out += '\n';
+        i++;
+        continue;
+      }
+      if (next === 'r') {
+        out += '\r';
+        i++;
+        continue;
+      }
+      if (next === 't') {
+        out += '\t';
+        i++;
+        continue;
+      }
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function splitInlineYamlArray(inner: string): string[] {
+  const items: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i];
+    if (quote) {
+      if (ch === '\\' && quote === '"' && i + 1 < inner.length) {
+        current += ch + inner[i + 1];
+        i++;
+        continue;
+      }
+      if (ch === quote) {
+        quote = null;
+      }
+      current += ch;
+    } else {
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        current += ch;
+      } else if (ch === ',') {
+        if (current.trim()) items.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+  }
+  if (current.trim()) items.push(current.trim());
+  return items;
+}
+
 export class SkillLoader {
   public skills: Map<string, StandardSkill>;
   private _customDiscoveryPaths: string[] | null = null;
@@ -71,13 +143,25 @@ export class SkillLoader {
     const metadata: Record<string, any> = {};
 
     const parseInlineValue = (rawVal: string): any => {
-      let val: any = rawVal.trim();
-      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-        val = val.substring(1, val.length - 1);
-      } else if (val.startsWith('[') && val.endsWith(']')) {
-        val = val.substring(1, val.length - 1)
-          .split(',')
-          .map((item: string) => item.trim().replace(/^['"]|['"]$/g, ''))
+      const val = rawVal.trim();
+      if (val.startsWith('"') && val.endsWith('"') && val.length >= 2) {
+        return unescapeDoubleQuotedYaml(val.slice(1, -1));
+      }
+      if (val.startsWith("'") && val.endsWith("'") && val.length >= 2) {
+        return val.slice(1, -1).replace(/''/g, "'");
+      }
+      if (val.startsWith('[') && val.endsWith(']')) {
+        return splitInlineYamlArray(val.slice(1, -1))
+          .map((item) => {
+            const trimmedItem = item.trim();
+            if (trimmedItem.startsWith('"') && trimmedItem.endsWith('"') && trimmedItem.length >= 2) {
+              return unescapeDoubleQuotedYaml(trimmedItem.slice(1, -1));
+            }
+            if (trimmedItem.startsWith("'") && trimmedItem.endsWith("'") && trimmedItem.length >= 2) {
+              return trimmedItem.slice(1, -1).replace(/''/g, "'");
+            }
+            return trimmedItem;
+          })
           .filter(Boolean);
       }
       return val;
@@ -196,6 +280,20 @@ export class SkillLoader {
     return { metadata: metadata as StandardSkillMetadata, body };
   }
 
+  private _collectSubdirFingerprint(parts: string[], baseDir: string, prefix: string): void {
+    if (!fs.existsSync(baseDir)) return;
+    try {
+      const dirStat = fs.statSync(baseDir);
+      parts.push(`${prefix}:${dirStat.mtimeMs}`);
+      const subEntries = fs.readdirSync(baseDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+      for (const sub of subEntries) {
+        if (!sub.isFile()) continue;
+        const fStat = fs.statSync(path.join(baseDir, sub.name));
+        parts.push(`${prefix}/${sub.name}:${fStat.mtimeMs}`);
+      }
+    } catch (_) {}
+  }
+
   private _computeDiscoveryFingerprint(): string {
     const parts: string[] = [];
     for (const basePath of this.discoveryPaths) {
@@ -203,17 +301,88 @@ export class SkillLoader {
       try {
         const stat = fs.statSync(basePath);
         parts.push(`${path.resolve(basePath)}:${stat.mtimeMs}`);
-        const entries = fs.readdirSync(basePath, { withFileTypes: true });
+        const entries = fs.readdirSync(basePath, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
         for (const entry of entries) {
           if (!entry.isDirectory()) continue;
-          const skillFile = path.join(basePath, entry.name, 'SKILL.md');
+          const skillDir = path.join(basePath, entry.name);
+          const skillFile = path.join(skillDir, 'SKILL.md');
           if (fs.existsSync(skillFile)) {
             parts.push(`${entry.name}:${fs.statSync(skillFile).mtimeMs}`);
+            this._collectSubdirFingerprint(parts, path.join(skillDir, 'scripts'), `${entry.name}/scripts`);
+            this._collectSubdirFingerprint(parts, path.join(skillDir, 'references'), `${entry.name}/references`);
           }
         }
       } catch (_) {}
     }
     return parts.join('|');
+  }
+
+  /**
+   * Validate a raw SKILL.md document (YAML frontmatter + markdown body + optional tool alignment)
+   */
+  validateSkillDefinition(rawMarkdown: string, knownTools?: Set<string>): ValidateSkillDefinitionResult {
+    const errors: string[] = [];
+    const warnings: string[] = [];
+
+    if (!rawMarkdown || typeof rawMarkdown !== 'string' || !rawMarkdown.trim()) {
+      return { valid: false, errors: ['SKILL.md content is empty.'], warnings, metadata: {}, body: '' };
+    }
+
+    const trimmed = rawMarkdown.trim();
+    if (!trimmed.startsWith('---')) {
+      return {
+        valid: false,
+        errors: ['Standard YAML Frontmatter (starting with ---) is missing.'],
+        warnings,
+        metadata: {},
+        body: trimmed,
+      };
+    }
+
+    const match = trimmed.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+    if (!match) {
+      return {
+        valid: false,
+        errors: ['Closing YAML Frontmatter delimiter (---) is missing or malformed.'],
+        warnings,
+        metadata: {},
+        body: trimmed,
+      };
+    }
+
+    const { metadata, body } = this.parseSkillMarkdown(rawMarkdown);
+    const name = String(metadata.name || '').trim();
+    if (!name) {
+      errors.push('Frontmatter "name" is required.');
+    } else if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(name)) {
+      errors.push(`Frontmatter "name" ('${name}') must match ^[a-z0-9][a-z0-9._-]{0,63}$`);
+    }
+
+    const description = String(metadata.description || '').trim();
+    if (!description) {
+      warnings.push('Frontmatter "description" is empty.');
+    }
+
+    if (!body || !body.trim()) {
+      errors.push('Skill Markdown body (instructions) is empty.');
+    }
+
+    const tools = Array.isArray(metadata.tools) ? metadata.tools : [];
+    if (knownTools && knownTools.size > 0 && tools.length > 0) {
+      for (const toolName of tools) {
+        if (!knownTools.has(toolName)) {
+          warnings.push(`Declared tool '${toolName}' is not currently registered.`);
+        }
+      }
+    }
+
+    return {
+      valid: errors.length === 0,
+      errors,
+      warnings,
+      metadata,
+      body,
+    };
   }
 
   /**
@@ -263,6 +432,14 @@ export class SkillLoader {
                   ? fs.readdirSync(refsDir, { withFileTypes: true }).filter((d) => d.isFile()).map((d) => d.name)
                   : [];
 
+                const CORE_META_KEYS = new Set(['name', 'description', 'version', 'tools', 'tags']);
+                const extraMetadata: Record<string, any> = {};
+                for (const [k, v] of Object.entries(metadata)) {
+                  if (!CORE_META_KEYS.has(k) && v !== undefined) {
+                    extraMetadata[k] = v;
+                  }
+                }
+
                 this.skills.set(skillName, {
                   name: skillName,
                   description: metadata.description || '',
@@ -274,6 +451,7 @@ export class SkillLoader {
                   filePath: skillFile,
                   scripts,
                   references,
+                  ...(Object.keys(extraMetadata).length > 0 ? { extraMetadata } : {}),
                 });
               }
             } catch (err: any) {
@@ -350,6 +528,7 @@ export class SkillLoader {
       filePath: s.filePath,
       scripts: s.scripts || [],
       references: s.references || [],
+      ...(s.extraMetadata ? { extraMetadata: { ...s.extraMetadata } } : {}),
     }));
   }
 

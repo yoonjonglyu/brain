@@ -29,6 +29,8 @@ import { handleOpenAiCompatRoutes } from './routes/openai-compat-routes.js';
 import { desktopDriver } from '../modules/desktop/index.js';
 import stateManager from '../infra/state/index.js';
 import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from '../infra/sqlite.js';
+import { pluginLoader } from '../plugins/index.js';
+import { mcpClientManager } from '../plugins/mcp/mcp-client.js';
 
 export class BrainServer {
   public port: number;
@@ -141,6 +143,8 @@ export class BrainServer {
     closeDashboardStreams();
     assistant.stopWorker();
     agentBackend.stop();
+    void mcpClientManager.closeAll().catch(() => {});
+    void pluginLoader.unloadAll().catch(() => {});
     void desktopDriver.dispose().catch(() => {});
     if (this.server) {
       this.server.close();

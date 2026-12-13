@@ -6,16 +6,70 @@ import path from 'path';
 import skillLoader from '../../core/skills/skill-loader.js';
 import skillInstaller, { SkillScope } from '../../core/skills/skill-installer.js';
 import PATHS from '../../infra/paths.js';
+import { ensureDir, writeTextAtomic } from '../../infra/fs-utils.js';
 import sandboxManager from '../../core/sandbox/index.js';
 import { validateScriptContent, buildScriptCommand } from '../../core/sandbox/drivers/host-jail-driver.js';
 import { ALLOWED_SKILL_SCRIPT_EXTS } from '../../core/seeds/index.js';
+import type { StandardSkill } from 'types';
+
+const SKILL_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const ALLOWED_SKILL_REF_EXTS = new Set(['.md', '.txt', '.json', '.yaml', '.yml']);
 
 function sanitizeSkillName(name: string): string {
   return (name || '')
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^[._-]+|[._-]+$/g, '')
+    .slice(0, 64);
+}
+
+function escapeYamlDoubleQuoted(value: string): string {
+  return String(value ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r\n/g, '\\n')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r')
+    .replace(/\t/g, '\\t');
+}
+
+function formatYamlList(items: string[]): string {
+  const formatted = items.map((item) => {
+    const clean = String(item ?? '').trim();
+    if (!clean) return '';
+    if (/[,[\]{}'":#\r\n\t\\]|^\s|\s$/.test(clean)) {
+      return `"${escapeYamlDoubleQuoted(clean)}"`;
+    }
+    return clean;
+  }).filter(Boolean);
+  return `[${formatted.join(', ')}]`;
+}
+
+function normalizeStringList(raw: unknown, fallback: string[] = []): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((item) => String(item ?? '').trim()).filter(Boolean);
+  }
+  if (typeof raw === 'string') {
+    return raw.split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  return [...fallback];
+}
+
+function serializeExtraMetadataLines(extra?: Record<string, any>): string[] {
+  if (!extra || typeof extra !== 'object') return [];
+  const lines: string[] = [];
+  for (const [key, val] of Object.entries(extra)) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(key) || val === undefined || val === null) continue;
+    if (Array.isArray(val)) {
+      lines.push(`${key}: ${formatYamlList(val.map((v) => String(v)))}`);
+    } else if (typeof val === 'number' || typeof val === 'boolean') {
+      lines.push(`${key}: ${val}`);
+    } else if (typeof val === 'string') {
+      lines.push(`${key}: "${escapeYamlDoubleQuoted(val)}"`);
+    }
+  }
+  return lines;
 }
 
 function buildSkillMarkdown(params: {
@@ -24,23 +78,26 @@ function buildSkillMarkdown(params: {
   version?: string;
   tools?: string[];
   tags?: string[];
+  extraMetadata?: Record<string, any>;
   instructions: string;
 }): string {
   const toolsList = Array.isArray(params.tools) && params.tools.length > 0
-    ? `[${params.tools.join(', ')}]`
+    ? formatYamlList(params.tools)
     : '[file, shell, editor]';
   const tagsList = Array.isArray(params.tags) && params.tags.length > 0
-    ? `[${params.tags.join(', ')}]`
+    ? formatYamlList(params.tags)
     : `[${params.name}]`;
   const version = params.version || '1.0.0';
+  const extraLines = serializeExtraMetadataLines(params.extraMetadata);
 
   return [
     '---',
     `name: ${params.name}`,
-    `description: "${(params.description || '').replace(/"/g, '\\"')}"`,
+    `description: "${escapeYamlDoubleQuoted(params.description || '')}"`,
     `version: ${version}`,
     `tools: ${toolsList}`,
     `tags: ${tagsList}`,
+    ...extraLines,
     '---',
     '',
     params.instructions.trim(),
@@ -49,12 +106,132 @@ function buildSkillMarkdown(params: {
 }
 
 function bumpPatchVersion(ver: string = '1.0.0'): string {
-  const parts = ver.split('.').map((n) => parseInt(n, 10));
+  const parts = String(ver || '1.0.0').split('.').map((n) => parseInt(n, 10));
   if (parts.length === 3 && parts.every((n) => !isNaN(n))) {
     parts[2] += 1;
     return parts.join('.');
   }
   return '1.0.1';
+}
+
+function resolveScopeDir(scope: SkillScope = 'local'): string {
+  if (scope === 'global') return PATHS.skills.global;
+  if (scope === 'project') return PATHS.skills.project;
+  return PATHS.skills.local;
+}
+
+function isInsideProjectSkills(targetPath: string): boolean {
+  const resolvedProject = path.resolve(PATHS.skills.project);
+  const resolvedTarget = path.resolve(targetPath);
+  return resolvedTarget === resolvedProject || resolvedTarget.startsWith(resolvedProject + path.sep);
+}
+
+/**
+ * Resolve writable skill directory, shadowing read-only built-in project skills into PATHS.skills.local.
+ */
+function resolveWritableSkillDir(existing: StandardSkill, requestedScope: SkillScope = 'local'): {
+  skillDir: string;
+  skillFile: string;
+  shadowedFromProject: boolean;
+} {
+  const currentFile = existing.filePath || path.join(resolveScopeDir(requestedScope), existing.name, 'SKILL.md');
+  const currentDir = existing.skillDir || path.dirname(currentFile);
+  if (isInsideProjectSkills(currentDir)) {
+    const shadowDir = path.join(PATHS.skills.local, existing.name);
+    return {
+      skillDir: shadowDir,
+      skillFile: path.join(shadowDir, 'SKILL.md'),
+      shadowedFromProject: path.resolve(shadowDir) !== path.resolve(currentDir),
+    };
+  }
+  return {
+    skillDir: currentDir,
+    skillFile: currentFile,
+    shadowedFromProject: false,
+  };
+}
+
+/**
+ * Copy scripts/, references/, and sibling assets when shadowing a project skill into local overlay
+ * so bundled helpers are never lost under local > project precedence.
+ */
+function cloneOverlayAssetsIfShadowing(srcSkillDir: string, targetSkillDir: string, includeSkillMd: boolean = false): string[] {
+  const copied: string[] = [];
+  if (!srcSkillDir || !fs.existsSync(srcSkillDir)) return copied;
+  if (path.resolve(srcSkillDir) === path.resolve(targetSkillDir)) return copied;
+
+  ensureDir(targetSkillDir);
+  const entries = fs.readdirSync(srcSkillDir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (!includeSkillMd && entry.name === 'SKILL.md') continue;
+    const srcEntry = path.join(srcSkillDir, entry.name);
+    const dstEntry = path.join(targetSkillDir, entry.name);
+    if (entry.isDirectory()) {
+      ensureDir(dstEntry);
+      const subCopied = copyMissingRecursive(srcEntry, dstEntry);
+      copied.push(...subCopied);
+    } else if (!fs.existsSync(dstEntry)) {
+      fs.copyFileSync(srcEntry, dstEntry);
+      copied.push(entry.name);
+    }
+  }
+  return copied;
+}
+
+function copyMissingRecursive(srcDir: string, dstDir: string): string[] {
+  const copied: string[] = [];
+  const entries = fs.readdirSync(srcDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const srcPath = path.join(srcDir, entry.name);
+    const dstPath = path.join(dstDir, entry.name);
+    if (entry.isDirectory()) {
+      ensureDir(dstPath);
+      copied.push(...copyMissingRecursive(srcPath, dstPath));
+    } else if (!fs.existsSync(dstPath)) {
+      fs.copyFileSync(srcPath, dstPath);
+      copied.push(entry.name);
+    }
+  }
+  return copied;
+}
+
+function backupExistingSkillFile(skillName: string, existingFilePath: string): string | null {
+  try {
+    if (!existingFilePath || !fs.existsSync(existingFilePath)) return null;
+    const backupDir = path.join(PATHS.data, 'backups', 'skills', skillName);
+    ensureDir(backupDir);
+    const backupFile = path.join(backupDir, `SKILL.${Date.now()}.md.bak`);
+    fs.copyFileSync(existingFilePath, backupFile);
+    return backupFile;
+  } catch {
+    return null;
+  }
+}
+
+async function getRegisteredToolNames(): Promise<Set<string>> {
+  try {
+    const { default: skillbook } = await import('../index.js');
+    if (typeof skillbook.listSkills === 'function') {
+      return new Set<string>(skillbook.listSkills().map((s: any) => s.name).filter(Boolean));
+    }
+  } catch {}
+  return new Set<string>();
+}
+
+function validateSafeFileName(rawName: string, allowedExts: Set<string>, label: string): { ok: true; fileName: string; ext: string } | { ok: false; error: string } {
+  const trimmed = String(rawName || '').trim();
+  const base = path.basename(trimmed);
+  if (!base || base !== trimmed || base === '.' || base === '..' || trimmed.includes('..') || trimmed.includes('\0')) {
+    return { ok: false, error: `Valid ${label} without path traversal is required.` };
+  }
+  const ext = path.extname(base).toLowerCase();
+  if (!allowedExts.has(ext)) {
+    return {
+      ok: false,
+      error: `Unsupported ${label} extension '${ext}'. Allowed: ${Array.from(allowedExts).join(', ')}`,
+    };
+  }
+  return { ok: true, fileName: base, ext };
 }
 
 /**
@@ -66,55 +243,72 @@ export async function createSkillAsync(
   instructions: string,
   tools: string[] = ['file', 'shell', 'editor'],
   tags: string[] = [],
-  scope: SkillScope = 'local'
+  scope: SkillScope = 'local',
+  overwrite: boolean = false
 ): Promise<any> {
   const cleanName = sanitizeSkillName(name);
-  if (!cleanName) {
-    return { success: false, error: 'Valid skill name is required.' };
+  if (!cleanName || !SKILL_NAME_RE.test(cleanName)) {
+    return { success: false, error: 'Valid skill name (kebab/snake case, 1-64 chars) is required.' };
   }
-  if (!instructions || !instructions.trim()) {
+  if (!instructions || !String(instructions).trim()) {
     return { success: false, error: 'Skill instructions are required.' };
   }
+  if (scope === 'project') {
+    return {
+      success: false,
+      error: "Built-in 'project' skill directory is read-only at runtime. Use scope 'local' or 'global'.",
+    };
+  }
 
-  const targetBase = scope === 'global'
-    ? PATHS.skills.global
-    : scope === 'project'
-      ? PATHS.skills.project
-      : PATHS.skills.local;
+  skillLoader.ensureFresh();
 
+  const targetBase = resolveScopeDir(scope);
   const skillDir = path.join(targetBase, cleanName);
   const skillFile = path.join(skillDir, 'SKILL.md');
 
-  const parsedTools = Array.isArray(tools)
-    ? tools
-    : typeof tools === 'string'
-      ? (tools as string).split(',').map((s) => s.trim()).filter(Boolean)
-      : ['file', 'shell', 'editor'];
+  if (fs.existsSync(skillFile) && overwrite !== true) {
+    return {
+      success: false,
+      error: `Skill '${cleanName}' already exists at '${skillFile}'. Pass overwrite: true or use updateSkillAsync / patchSkillAsync to edit it.`,
+      filePath: skillFile,
+    };
+  }
 
-  const parsedTags = Array.isArray(tags)
-    ? tags
-    : typeof tags === 'string'
-      ? (tags as string).split(',').map((s) => s.trim()).filter(Boolean)
-      : [cleanName];
-
+  const parsedTools = normalizeStringList(tools, ['file', 'shell', 'editor']);
+  const parsedTags = normalizeStringList(tags, [cleanName]);
   const markdown = buildSkillMarkdown({
     name: cleanName,
     description: description || `${cleanName} procedural workflow skill`,
     version: '1.0.0',
-    tools: parsedTools,
+    tools: parsedTools.length > 0 ? parsedTools : ['file', 'shell', 'editor'],
     tags: parsedTags.length > 0 ? parsedTags : [cleanName],
-    instructions,
+    instructions: String(instructions),
   });
 
-  fs.mkdirSync(skillDir, { recursive: true });
-  fs.writeFileSync(skillFile, markdown, 'utf8');
+  const knownTools = await getRegisteredToolNames();
+  const validation = skillLoader.validateSkillDefinition(markdown, knownTools);
+  if (!validation.valid) {
+    return {
+      success: false,
+      error: `Generated SKILL.md failed validation: ${validation.errors.join('; ')}`,
+      warnings: validation.warnings,
+    };
+  }
+
+  const backupPath = fs.existsSync(skillFile) ? backupExistingSkillFile(cleanName, skillFile) : null;
+  if (!writeTextAtomic(skillFile, markdown)) {
+    return { success: false, error: `Failed to write SKILL.md atomically to '${skillFile}'.` };
+  }
   skillLoader.reload();
 
   return {
     success: true,
     skillName: cleanName,
+    version: '1.0.0',
     scope,
     filePath: skillFile,
+    ...(backupPath ? { backupPath } : {}),
+    ...(validation.warnings.length > 0 ? { warnings: validation.warnings } : {}),
     message: `Skill '${cleanName}' created and hot-reloaded successfully.`,
   };
 }
@@ -129,16 +323,29 @@ export async function updateSkillAsync(
   tools?: string[],
   tags?: string[]
 ): Promise<any> {
+  skillLoader.ensureFresh();
   const cleanName = sanitizeSkillName(name);
-  const existing = skillLoader.getSkill(cleanName) || skillLoader.getSkill(name);
+  const existing = skillLoader.getSkill(name) || skillLoader.getSkill(cleanName);
   if (!existing) {
-    return createSkillAsync(cleanName || name, description || `${name} workflow`, instructions, tools, tags, 'local');
+    return createSkillAsync(
+      cleanName || name,
+      description || `${name} workflow`,
+      instructions,
+      normalizeStringList(tools, ['file', 'shell', 'editor']),
+      normalizeStringList(tags, [cleanName || name]),
+      'local',
+      false
+    );
   }
 
   const nextVersion = bumpPatchVersion(existing.version);
-  const nextDesc = description || existing.description || `${existing.name} workflow`;
-  const nextTools = Array.isArray(tools) && tools.length > 0 ? tools : existing.tools;
-  const nextTags = Array.isArray(tags) && tags.length > 0 ? tags : existing.tags;
+  const nextDesc = description !== undefined && String(description).trim()
+    ? String(description).trim()
+    : existing.description || `${existing.name} workflow`;
+  const parsedTools = tools !== undefined ? normalizeStringList(tools) : [];
+  const parsedTags = tags !== undefined ? normalizeStringList(tags) : [];
+  const nextTools = parsedTools.length > 0 ? parsedTools : existing.tools;
+  const nextTags = parsedTags.length > 0 ? parsedTags : existing.tags;
 
   const markdown = buildSkillMarkdown({
     name: existing.name,
@@ -146,25 +353,85 @@ export async function updateSkillAsync(
     version: nextVersion,
     tools: nextTools,
     tags: nextTags,
-    instructions: instructions || existing.instructions,
+    extraMetadata: existing.extraMetadata,
+    instructions: (instructions && String(instructions).trim()) ? String(instructions) : existing.instructions,
   });
 
-  let targetFile = existing.filePath || path.join(PATHS.skills.local, existing.name, 'SKILL.md');
-  const resolvedProject = path.resolve(PATHS.skills.project);
-  if (path.resolve(targetFile).startsWith(resolvedProject + path.sep)) {
-    targetFile = path.join(PATHS.skills.local, existing.name, 'SKILL.md');
+  const knownTools = await getRegisteredToolNames();
+  const validation = skillLoader.validateSkillDefinition(markdown, knownTools);
+  if (!validation.valid) {
+    return {
+      success: false,
+      error: `Updated SKILL.md failed validation: ${validation.errors.join('; ')}`,
+      warnings: validation.warnings,
+    };
   }
-  fs.mkdirSync(path.dirname(targetFile), { recursive: true });
-  fs.writeFileSync(targetFile, markdown, 'utf8');
+
+  const target = resolveWritableSkillDir(existing, 'local');
+  const copiedAssets = target.shadowedFromProject
+    ? cloneOverlayAssetsIfShadowing(existing.skillDir, target.skillDir, false)
+    : [];
+
+  const backupPath = backupExistingSkillFile(existing.name, target.skillFile);
+  if (!writeTextAtomic(target.skillFile, markdown)) {
+    return { success: false, error: `Failed to write updated SKILL.md to '${target.skillFile}'.` };
+  }
   skillLoader.reload();
 
   return {
     success: true,
     skillName: existing.name,
     version: nextVersion,
-    filePath: targetFile,
+    filePath: target.skillFile,
+    shadowedFromProject: target.shadowedFromProject,
+    ...(copiedAssets.length > 0 ? { preservedAssets: copiedAssets } : {}),
+    ...(backupPath ? { backupPath } : {}),
+    ...(validation.warnings.length > 0 ? { warnings: validation.warnings } : {}),
     message: `Skill '${existing.name}' updated to v${nextVersion} and hot-reloaded.`,
   };
+}
+
+/**
+ * Partially patches a registered skill's Markdown instructions (replace exact snippet, append, or prepend).
+ */
+export async function patchSkillAsync(
+  name: string,
+  targetText: string,
+  replacementText: string,
+  mode: 'replace' | 'append' | 'prepend' = 'replace'
+): Promise<any> {
+  skillLoader.ensureFresh();
+  const cleanName = sanitizeSkillName(name);
+  const existing = skillLoader.getSkill(name) || skillLoader.getSkill(cleanName);
+  if (!existing) {
+    return { success: false, error: `Skill '${name}' not found.` };
+  }
+
+  const opMode = (mode || 'replace').toLowerCase();
+  const currentBody = existing.instructions || '';
+  let nextBody = currentBody;
+
+  if (opMode === 'replace') {
+    if (!targetText || !currentBody.includes(targetText)) {
+      return {
+        success: false,
+        error: `Target text was not found in skill '${existing.name}' instructions.`,
+      };
+    }
+    nextBody = currentBody.replace(targetText, String(replacementText ?? ''));
+  } else if (opMode === 'append') {
+    const addition = String(replacementText ?? '').trim();
+    if (!addition) return { success: false, error: 'replacementText is required for append mode.' };
+    nextBody = `${currentBody.trim()}\n\n${addition}`;
+  } else if (opMode === 'prepend') {
+    const addition = String(replacementText ?? '').trim();
+    if (!addition) return { success: false, error: 'replacementText is required for prepend mode.' };
+    nextBody = `${addition}\n\n${currentBody.trim()}`;
+  } else {
+    return { success: false, error: `Unsupported patch mode '${mode}'. Use 'replace', 'append', or 'prepend'.` };
+  }
+
+  return updateSkillAsync(existing.name, nextBody);
 }
 
 /**
@@ -197,12 +464,42 @@ export async function listSkillsAsync(): Promise<any> {
     version: s.version,
     tools: s.tools,
     tags: s.tags,
+    scripts: s.scripts || [],
+    references: s.references || [],
     filePath: s.filePath,
   }));
   return {
     success: true,
     total: list.length,
     skills: list,
+  };
+}
+
+/**
+ * Validates a registered skill's SKILL.md metadata, body, and bundled assets.
+ */
+export async function validateSkillAsync(name: string): Promise<any> {
+  skillLoader.ensureFresh();
+  const existing = skillLoader.getSkill(name) || skillLoader.getSkill(sanitizeSkillName(name));
+  if (!existing) {
+    return {
+      success: false,
+      error: `Skill '${name}' not found.`,
+    };
+  }
+
+  const raw = fs.readFileSync(existing.filePath, 'utf8');
+  const knownTools = await getRegisteredToolNames();
+  const res = skillLoader.validateSkillDefinition(raw, knownTools);
+
+  return {
+    success: res.valid,
+    skillName: existing.name,
+    filePath: existing.filePath,
+    errors: res.errors,
+    warnings: res.warnings,
+    scripts: existing.scripts || [],
+    references: existing.references || [],
   };
 }
 
@@ -249,18 +546,9 @@ export async function writeSkillScriptAsync(
     return { success: false, error: 'Valid skillName is required.' };
   }
 
-  const rawScript = String(scriptName || '').trim();
-  const safeScript = path.basename(rawScript);
-  if (!safeScript || safeScript !== rawScript || safeScript === '.' || safeScript === '..') {
-    return { success: false, error: 'Valid scriptName without path traversal is required.' };
-  }
-
-  const ext = path.extname(safeScript).toLowerCase();
-  if (!ALLOWED_SKILL_SCRIPT_EXTS.has(ext)) {
-    return {
-      success: false,
-      error: `Unsupported script extension '${ext}'. Allowed: ${Array.from(ALLOWED_SKILL_SCRIPT_EXTS).join(', ')}`,
-    };
+  const fileCheck = validateSafeFileName(scriptName, ALLOWED_SKILL_SCRIPT_EXTS, 'scriptName');
+  if (!fileCheck.ok) {
+    return { success: false, error: fileCheck.error };
   }
 
   if (!code || typeof code !== 'string' || !code.trim()) {
@@ -272,26 +560,178 @@ export async function writeSkillScriptAsync(
     return { success: false, error: securityCheck.reason };
   }
 
-  const existing = skillLoader.getSkill(cleanSkillName) || skillLoader.getSkill(skillName);
-  const targetBase = scope === 'global'
-    ? PATHS.skills.global
-    : scope === 'project'
-      ? PATHS.skills.project
-      : PATHS.skills.local;
-  const skillDir = existing?.skillDir || path.join(targetBase, cleanSkillName);
-  const scriptsDir = path.join(skillDir, 'scripts');
-  const scriptPath = path.join(scriptsDir, safeScript);
+  skillLoader.ensureFresh();
+  const existing = skillLoader.getSkill(skillName) || skillLoader.getSkill(cleanSkillName);
+  if (!existing) {
+    return {
+      success: false,
+      error: `Skill '${skillName}' must be created with createSkillAsync before attaching script '${fileCheck.fileName}'.`,
+    };
+  }
 
-  fs.mkdirSync(scriptsDir, { recursive: true });
-  fs.writeFileSync(scriptPath, code, 'utf8');
+  const target = resolveWritableSkillDir(existing, scope === 'project' ? 'local' : scope);
+  const copiedAssets = target.shadowedFromProject
+    ? cloneOverlayAssetsIfShadowing(existing.skillDir, target.skillDir, true)
+    : [];
+
+  const scriptsDir = path.join(target.skillDir, 'scripts');
+  const scriptPath = path.join(scriptsDir, fileCheck.fileName);
+
+  if (!writeTextAtomic(scriptPath, code)) {
+    return { success: false, error: `Failed to write script atomically to '${scriptPath}'.` };
+  }
   skillLoader.reload();
 
   return {
     success: true,
-    skillName: existing?.name || cleanSkillName,
-    scriptName: safeScript,
+    skillName: existing.name,
+    scriptName: fileCheck.fileName,
     scriptPath,
-    message: `Bundled script '${safeScript}' saved into skill '${existing?.name || cleanSkillName}' and hot-reloaded.`,
+    shadowedFromProject: target.shadowedFromProject,
+    ...(copiedAssets.length > 0 ? { preservedAssets: copiedAssets } : {}),
+    message: `Bundled script '${fileCheck.fileName}' saved into skill '${existing.name}' and hot-reloaded.`,
+  };
+}
+
+/**
+ * Saves a documentation/reference file inside a registered skill's references/ directory.
+ */
+export async function writeSkillReferenceAsync(
+  skillName: string,
+  refName: string,
+  content: string,
+  scope: SkillScope = 'local'
+): Promise<any> {
+  const cleanSkillName = sanitizeSkillName(skillName);
+  if (!cleanSkillName) {
+    return { success: false, error: 'Valid skillName is required.' };
+  }
+
+  const fileCheck = validateSafeFileName(refName, ALLOWED_SKILL_REF_EXTS, 'refName');
+  if (!fileCheck.ok) {
+    return { success: false, error: fileCheck.error };
+  }
+
+  if (!content || typeof content !== 'string' || !content.trim()) {
+    return { success: false, error: 'Reference content is required.' };
+  }
+
+  skillLoader.ensureFresh();
+  const existing = skillLoader.getSkill(skillName) || skillLoader.getSkill(cleanSkillName);
+  if (!existing) {
+    return {
+      success: false,
+      error: `Skill '${skillName}' must be created before attaching reference '${fileCheck.fileName}'.`,
+    };
+  }
+
+  const target = resolveWritableSkillDir(existing, scope === 'project' ? 'local' : scope);
+  const copiedAssets = target.shadowedFromProject
+    ? cloneOverlayAssetsIfShadowing(existing.skillDir, target.skillDir, true)
+    : [];
+
+  const refsDir = path.join(target.skillDir, 'references');
+  const refPath = path.join(refsDir, fileCheck.fileName);
+  if (!writeTextAtomic(refPath, content)) {
+    return { success: false, error: `Failed to write reference atomically to '${refPath}'.` };
+  }
+  skillLoader.reload();
+
+  return {
+    success: true,
+    skillName: existing.name,
+    refName: fileCheck.fileName,
+    refPath,
+    shadowedFromProject: target.shadowedFromProject,
+    ...(copiedAssets.length > 0 ? { preservedAssets: copiedAssets } : {}),
+    message: `Reference '${fileCheck.fileName}' saved into skill '${existing.name}' and hot-reloaded.`,
+  };
+}
+
+/**
+ * Reads a bundled reference file from a registered skill's references/ directory.
+ */
+export async function readSkillReferenceAsync(skillName: string, refName: string): Promise<any> {
+  const fileCheck = validateSafeFileName(refName, ALLOWED_SKILL_REF_EXTS, 'refName');
+  if (!fileCheck.ok) {
+    return { success: false, error: fileCheck.error };
+  }
+
+  skillLoader.ensureFresh();
+  const existing = skillLoader.getSkill(skillName) || skillLoader.getSkill(sanitizeSkillName(skillName));
+  if (!existing) {
+    return { success: false, error: `Skill '${skillName}' not found.` };
+  }
+
+  const refPath = path.join(existing.skillDir, 'references', fileCheck.fileName);
+  if (!fs.existsSync(refPath)) {
+    return {
+      success: false,
+      skillName: existing.name,
+      refName: fileCheck.fileName,
+      error: `Reference '${fileCheck.fileName}' not found in skill '${existing.name}'.`,
+      availableReferences: existing.references || [],
+    };
+  }
+
+  return {
+    success: true,
+    skillName: existing.name,
+    refName: fileCheck.fileName,
+    refPath,
+    content: fs.readFileSync(refPath, 'utf8'),
+  };
+}
+
+/**
+ * Removes a bundled script or reference file from a writable (local/global) skill package.
+ */
+export async function deleteSkillAssetAsync(
+  skillName: string,
+  assetType: 'script' | 'reference',
+  fileName: string
+): Promise<any> {
+  if (assetType !== 'script' && assetType !== 'reference') {
+    return { success: false, error: "assetType must be 'script' or 'reference'." };
+  }
+
+  const allowed = assetType === 'script' ? ALLOWED_SKILL_SCRIPT_EXTS : ALLOWED_SKILL_REF_EXTS;
+  const fileCheck = validateSafeFileName(fileName, allowed, 'fileName');
+  if (!fileCheck.ok) {
+    return { success: false, error: fileCheck.error };
+  }
+
+  skillLoader.ensureFresh();
+  const existing = skillLoader.getSkill(skillName) || skillLoader.getSkill(sanitizeSkillName(skillName));
+  if (!existing) {
+    return { success: false, error: `Skill '${skillName}' not found.` };
+  }
+
+  if (isInsideProjectSkills(existing.skillDir)) {
+    return {
+      success: false,
+      error: `Cannot delete bundled ${assetType} from read-only built-in project skill '${existing.name}'.`,
+    };
+  }
+
+  const subdir = assetType === 'script' ? 'scripts' : 'references';
+  const targetPath = path.join(existing.skillDir, subdir, fileCheck.fileName);
+  if (!fs.existsSync(targetPath)) {
+    return {
+      success: false,
+      error: `${assetType} '${fileCheck.fileName}' not found in skill '${existing.name}'.`,
+    };
+  }
+
+  fs.unlinkSync(targetPath);
+  skillLoader.reload();
+
+  return {
+    success: true,
+    skillName: existing.name,
+    assetType,
+    fileName: fileCheck.fileName,
+    message: `Removed ${assetType} '${fileCheck.fileName}' from skill '${existing.name}' cleanly.`,
   };
 }
 
@@ -409,11 +849,16 @@ export async function hydrateToolsAsync(names: string[] | string): Promise<any> 
 export default {
   createSkillAsync,
   updateSkillAsync,
+  patchSkillAsync,
   getSkillAsync,
   listSkillsAsync,
+  validateSkillAsync,
   hydrateToolsAsync,
   installSkillAsync,
   removeSkillAsync,
   writeSkillScriptAsync,
+  writeSkillReferenceAsync,
+  readSkillReferenceAsync,
+  deleteSkillAssetAsync,
   runSkillScriptAsync,
 };
