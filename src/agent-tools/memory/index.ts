@@ -343,13 +343,17 @@ export async function upsertAtomAsync(
   }
   const cleanContent = content.trim();
   const resolvedKind: MemoryAtomKind = VALID_ATOM_KINDS.has(kind) ? kind : 'fact';
+  const rawImportance = Number(importance);
+  const clampedImportance = Number.isFinite(rawImportance)
+    ? Math.max(1, Math.min(5, Math.round(rawImportance)))
+    : 3;
   const atom = profileMemory.upsertAtom({
     scopeId: (profileId || 'developer').trim() || 'developer',
     kind: resolvedKind,
     slotKey: typeof slotKey === 'string' && slotKey.trim() ? slotKey.trim() : undefined,
     content: cleanContent,
     dueAt: typeof dueAt === 'string' && dueAt.trim() ? dueAt.trim() : undefined,
-    importance: typeof importance === 'number' && Number.isFinite(importance) ? importance : 3,
+    importance: clampedImportance,
   });
 
   return {

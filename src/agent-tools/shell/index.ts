@@ -31,6 +31,22 @@ export interface TaskEntry {
 // Global registry for running and recent background tasks
 const taskRegistry = new Map<string, TaskEntry>();
 
+export function pruneFinishedTasks(maxFinished: number = 100): number {
+  const finished: TaskEntry[] = [];
+  for (const entry of taskRegistry.values()) {
+    if (entry.status !== 'running') {
+      finished.push(entry);
+    }
+  }
+  if (finished.length <= maxFinished) return 0;
+  finished.sort((a, b) => a.startTime - b.startTime);
+  const toRemove = finished.length - maxFinished;
+  for (let i = 0; i < toRemove; i++) {
+    taskRegistry.delete(finished[i].taskId);
+  }
+  return toRemove;
+}
+
 function decodeProcessChunk(chunk: any): string {
   if (!chunk) return '';
   if (!Buffer.isBuffer(chunk)) return String(chunk);
@@ -107,6 +123,7 @@ export const shell = {
         };
 
         taskRegistry.set(taskId, taskEntry);
+        pruneFinishedTasks();
 
         const appendLog = (type: 'stdout' | 'stderr', chunk: any) => {
           const text = decodeProcessChunk(chunk);
@@ -131,6 +148,7 @@ export const shell = {
           isDone = true;
           taskEntry.status = code === 0 ? 'completed' : 'failed';
           taskEntry.exitCode = code;
+          pruneFinishedTasks();
 
           if (!timedOut) {
             if (code !== 0) {
@@ -146,6 +164,7 @@ export const shell = {
           isDone = true;
           taskEntry.status = 'error';
           taskEntry.error = err.message;
+          pruneFinishedTasks();
           if (!timedOut) {
             resolve(`Execution Error: ${err.message}`);
           }

@@ -263,9 +263,16 @@ export async function downloadFileAsync(fileUrl: string, targetPath: string, red
     return { success: false, status: 403, error: ssrfErr.message };
   }
 
-  const fullPath = pathGuard.assertSafePath(targetPath);
+  const fullPath = pathGuard.assertSafeWritePath(targetPath);
   const dir = path.dirname(fullPath);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+
+  const tempPath = `${fullPath}.download.${process.pid}_${Date.now()}.tmp`;
+  const cleanupTemp = () => {
+    try {
+      if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+    } catch {}
+  };
 
   const maxDownloadBytes = 50 * 1024 * 1024; // 50MB cap
   logger.info(`[WebSkill] Downloading ${fileUrl} to ${fullPath}`);
@@ -291,7 +298,7 @@ export async function downloadFileAsync(fileUrl: string, targetPath: string, red
 
         let downloaded = 0;
         let aborted = false;
-        const fileStream = fs.createWriteStream(fullPath);
+        const fileStream = fs.createWriteStream(tempPath);
 
         res.on('data', (chunk: Buffer) => {
           downloaded += chunk.length;
@@ -299,7 +306,7 @@ export async function downloadFileAsync(fileUrl: string, targetPath: string, red
             aborted = true;
             req.destroy();
             fileStream.destroy();
-            try { if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath); } catch {}
+            cleanupTemp();
             resolve({ success: false, error: `Download aborted: file exceeds ${maxDownloadBytes} bytes limit` });
           }
         });
@@ -308,32 +315,49 @@ export async function downloadFileAsync(fileUrl: string, targetPath: string, red
 
         fileStream.on('finish', () => {
           if (aborted) return;
-          fileStream.close();
-          const stats = fs.statSync(fullPath);
-          resolve({
-            success: true,
-            path: fullPath,
-            sizeBytes: stats.size,
+          fileStream.close(() => {
+            try {
+              if (process.platform === 'win32' && fs.existsSync(fullPath)) {
+                try {
+                  fs.renameSync(tempPath, fullPath);
+                } catch {
+                  fs.unlinkSync(fullPath);
+                  fs.renameSync(tempPath, fullPath);
+                }
+              } else {
+                fs.renameSync(tempPath, fullPath);
+              }
+              const stats = fs.statSync(fullPath);
+              resolve({
+                success: true,
+                path: fullPath,
+                sizeBytes: stats.size,
+              });
+            } catch (renameErr: any) {
+              cleanupTemp();
+              resolve({ success: false, error: renameErr?.message || String(renameErr) });
+            }
           });
         });
 
         fileStream.on('error', (err) => {
-          try { if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath); } catch {}
+          cleanupTemp();
           if (!aborted) resolve({ success: false, error: err.message });
         });
       });
 
       req.on('timeout', () => {
         req.destroy();
-        try { if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath); } catch {}
+        cleanupTemp();
         resolve({ success: false, error: 'Download timed out after 30s' });
       });
 
       req.on('error', (err) => {
-        try { if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath); } catch {}
+        cleanupTemp();
         resolve({ success: false, error: err.message });
       });
     } catch (err: any) {
+      cleanupTemp();
       resolve({ success: false, error: err.message });
     }
   });

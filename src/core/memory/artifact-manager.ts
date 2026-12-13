@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import logger from '../../infra/log/index.js';
 import PATHS from '../../infra/paths.js';
+import { writeTextAtomic } from '../../infra/fs-utils.js';
 
 export interface PlanStepItem {
   id: string;
@@ -80,7 +81,7 @@ export class ArtifactManager {
     lines.push('---');
     lines.push('*(This file is dynamically tracked by Brain Agent and will be cleaned up upon completion)*');
 
-    fs.writeFileSync(fullPath, lines.join('\n'), 'utf8');
+    writeTextAtomic(fullPath, lines.join('\n'));
     logger.info(`[ArtifactManager] Plan file created: ${path.relative(PATHS.root, fullPath)}`);
     return fullPath;
   }
@@ -100,14 +101,15 @@ export class ArtifactManager {
     const regex = new RegExp(`- \\[ \\] \\*\\*Step ${safeStepId}\\*\\*:`, 'g');
 
     if (regex.test(content)) {
-      content = content.replace(regex, `- ${mark} **Step ${stepId}**:`);
+      content = content.replace(regex, () => `- ${mark} **Step ${stepId}**:`);
       if (resultSummary) {
+        const cleanSummary = String(resultSummary).replace(/\r?\n/g, ' ');
         content = content.replace(
           new RegExp(`(- ${safeMark} \\*\\*Step ${safeStepId}\\*\\*:[^\\n]+)`),
-          `$1\n  - Outcome: ${resultSummary.replace(/\n/g, ' ')}`
+          (_match, linePrefix: string) => `${linePrefix}\n  - Outcome: ${cleanSummary}`
         );
       }
-      fs.writeFileSync(fullPath, content, 'utf8');
+      writeTextAtomic(fullPath, content);
       return true;
     }
 
@@ -159,9 +161,13 @@ export class ArtifactManager {
    */
   createScratchFile(filename: string, content: string): string {
     this.ensureDirs();
-    const safeName = path.basename(filename);
+    const rawName = String(filename || '').trim();
+    const safeName = path.basename(rawName);
+    if (!safeName || safeName !== rawName || safeName === '.' || safeName === '..' || rawName.includes('\0')) {
+      throw new Error(`Invalid scratch filename: '${filename}'`);
+    }
     const fullPath = path.join(this.scratchDir, safeName);
-    fs.writeFileSync(fullPath, content, 'utf8');
+    writeTextAtomic(fullPath, content);
     logger.info(`[ArtifactManager] Scratch file created: ${fullPath}`);
     return fullPath;
   }

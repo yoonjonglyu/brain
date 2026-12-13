@@ -4,6 +4,7 @@
 import fs from 'fs';
 import path from 'path';
 import pathGuard from '../../guards/path-guard.js';
+import { ensureDir, writeTextAtomic } from '../../infra/fs-utils.js';
 
 /**
  * Blocks access outside the project root (Path Traversal) and returns a safe absolute path.
@@ -31,8 +32,10 @@ export function readFileAsync(filePath: string, startLine?: number | string | nu
 
         if (startLine !== undefined && startLine !== null) {
           const lines = data.split(/\r?\n/);
-          const start = Math.max(1, parseInt(String(startLine), 10) || 1);
-          const end = endLine !== undefined && endLine !== null ? Math.min(lines.length, parseInt(String(endLine), 10)) : lines.length;
+          const parsedStart = parseInt(String(startLine), 10);
+          const start = Number.isFinite(parsedStart) ? Math.max(1, parsedStart) : 1;
+          const parsedEnd = endLine !== undefined && endLine !== null ? parseInt(String(endLine), 10) : lines.length;
+          const end = Number.isFinite(parsedEnd) ? Math.min(lines.length, Math.max(0, parsedEnd)) : lines.length;
           const sliced = lines.slice(start - 1, end).join('\n');
           return resolve(sliced);
         }
@@ -52,10 +55,11 @@ export function writeFileAsync(filePath: string, data: string): Promise<void> {
         return reject(new Error("Missing required string argument 'data' for file.writeFileAsync(filePath, data)."));
       }
       const safePath = assertSafeWritePath(filePath);
-      fs.writeFile(safePath, data, 'utf8', (err) => {
-        if (err) reject(err);
-        else resolve();
-      });
+      ensureDir(path.dirname(safePath));
+      if (!writeTextAtomic(safePath, data)) {
+        return reject(new Error(`Failed to write file atomically: ${filePath}`));
+      }
+      resolve();
     } catch (err) {
       reject(err);
     }
@@ -69,6 +73,7 @@ export function appendFileAsync(filePath: string, data: string): Promise<void> {
         return reject(new Error("Missing required string argument 'data' for file.appendFileAsync(filePath, data)."));
       }
       const safePath = assertSafeWritePath(filePath);
+      ensureDir(path.dirname(safePath));
       fs.appendFile(safePath, data, 'utf8', (err) => {
         if (err) reject(err);
         else resolve();
@@ -138,6 +143,10 @@ export function deleteDirAsync(dirPath: string): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
       const safePath = assertSafeWritePath(dirPath);
+      const wsRoot = path.resolve(pathGuard.getWorkspaceRoot());
+      if (path.resolve(safePath) === wsRoot) {
+        return reject(new Error('Security Violation: Refusing to recursively delete the active workspace root directory.'));
+      }
       fs.rm(safePath, { recursive: true, force: true }, (err) => {
         if (err) reject(err);
         else resolve();
@@ -167,6 +176,7 @@ export function copyFileAsync(src: string, dest: string): Promise<void> {
     try {
       const safeSrc = assertSafePath(src);
       const safeDest = assertSafeWritePath(dest);
+      ensureDir(path.dirname(safeDest));
       fs.copyFile(safeSrc, safeDest, (err) => {
         if (err) reject(err);
         else resolve();
@@ -178,17 +188,28 @@ export function copyFileAsync(src: string, dest: string): Promise<void> {
 }
 
 /**
- * Move or rename a file safely within workspace root.
+ * Move or rename a file safely within workspace root (with EXDEV cross-device fallback).
  */
 export function moveFileAsync(src: string, dest: string): Promise<{ success: boolean; src: string; dest: string }> {
   return new Promise((resolve, reject) => {
     try {
       const safeSrc = assertSafeWritePath(src);
       const safeDest = assertSafeWritePath(dest);
-      fs.mkdirSync(path.dirname(safeDest), { recursive: true });
-      fs.rename(safeSrc, safeDest, (err) => {
-        if (err) reject(err);
-        else resolve({ success: true, src, dest });
+      ensureDir(path.dirname(safeDest));
+      fs.rename(safeSrc, safeDest, (err: any) => {
+        if (!err) {
+          return resolve({ success: true, src, dest });
+        }
+        if (err.code === 'EXDEV') {
+          try {
+            fs.copyFileSync(safeSrc, safeDest);
+            fs.unlinkSync(safeSrc);
+            return resolve({ success: true, src, dest });
+          } catch (exErr) {
+            return reject(exErr);
+          }
+        }
+        reject(err);
       });
     } catch (err) {
       reject(err);

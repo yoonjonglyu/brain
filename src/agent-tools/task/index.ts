@@ -17,12 +17,20 @@ export async function enqueueTaskAsync(
     normalizedMeta.isolateWorktree = true;
   }
 
+  let parsedSchedule: Date | null = null;
+  if (scheduledAt !== undefined && scheduledAt !== null && String(scheduledAt).trim() !== '') {
+    parsedSchedule = new Date(scheduledAt);
+    if (Number.isNaN(parsedSchedule.getTime())) {
+      throw new Error(`Invalid scheduledAt date string: '${scheduledAt}'. Expected ISO-8601 date/time.`);
+    }
+  }
+
   const task = assistant.enqueueTask({
     title,
     prompt,
     profileId,
     priority,
-    scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
+    scheduledAt: parsedSchedule,
     deliver: deliver || null,
     metadata: normalizedMeta,
   });
@@ -112,11 +120,17 @@ export async function deleteTaskAsync(taskId: string) {
 }
 
 export async function clearTasksAsync(statuses: TaskStatus[] = ['completed', 'cancelled', 'failed']) {
-  const clearedCount = assistant.clearTasks(statuses);
+  const normalizedStatuses: TaskStatus[] = Array.isArray(statuses)
+    ? (statuses.map((s) => String(s || '').trim()).filter(Boolean) as TaskStatus[])
+    : typeof statuses === 'string'
+      ? ((statuses as string).split(',').map((s) => s.trim()).filter(Boolean) as TaskStatus[])
+      : ['completed', 'cancelled', 'failed'];
+  const effectiveStatuses = normalizedStatuses.length > 0 ? normalizedStatuses : (['completed', 'cancelled', 'failed'] as TaskStatus[]);
+  const clearedCount = assistant.clearTasks(effectiveStatuses);
   return {
     success: true,
     clearedCount,
-    message: `Cleared ${clearedCount} tasks matching statuses: ${statuses.join(', ')}.`,
+    message: `Cleared ${clearedCount} tasks matching statuses: ${effectiveStatuses.join(', ')}.`,
   };
 }
 

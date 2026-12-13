@@ -51,12 +51,25 @@ export async function getStatusAsync(): Promise<any> {
  * 2. git commit (with automatic --no-gpg-sign)
  */
 export async function commitAsync(message: string, files: string[] = ['-A']): Promise<any> {
-  logger.info(`[GitSkill] Committing changes with message: "${message}"`);
+  const cleanMessage = String(message ?? '').trim();
+  if (!cleanMessage) {
+    return {
+      success: false,
+      error: 'Commit message is required.',
+    };
+  }
+  logger.info(`[GitSkill] Committing changes with message: "${cleanMessage}"`);
+
+  const normalizedFiles = Array.isArray(files)
+    ? files.map((f) => String(f ?? '').trim()).filter(Boolean)
+    : typeof files === 'string'
+      ? (files as string).split(',').map((f) => f.trim()).filter(Boolean)
+      : ['-A'];
 
   // 1. Stage files
   const stageArgs = ['add'];
-  if (Array.isArray(files) && files.length > 0 && files[0] !== '-A') {
-    stageArgs.push('--', ...files);
+  if (normalizedFiles.length > 0 && normalizedFiles[0] !== '-A') {
+    stageArgs.push('--', ...normalizedFiles);
   } else {
     stageArgs.push('-A');
   }
@@ -70,7 +83,7 @@ export async function commitAsync(message: string, files: string[] = ['-A']): Pr
   }
 
   // 2. Commit with --no-gpg-sign to avoid Windows pin prompt blocking
-  const commitRes = await runGit(['commit', '--no-gpg-sign', '-m', message]);
+  const commitRes = await runGit(['commit', '--no-gpg-sign', '-m', cleanMessage]);
   if (!commitRes.success) {
     if (commitRes.stdout.includes('nothing to commit') || commitRes.stderr.includes('nothing to commit')) {
       return {
@@ -136,11 +149,25 @@ export async function getLogAsync(limit: number = 5): Promise<any> {
  * 5. git branch
  */
 export async function createBranchAsync(branchName: string): Promise<any> {
-  logger.info(`[GitSkill] Creating new branch: ${branchName}`);
-  const res = await runGit(['checkout', '-b', branchName]);
+  const cleanBranch = String(branchName ?? '').trim();
+  if (
+    !cleanBranch ||
+    cleanBranch.startsWith('-') ||
+    cleanBranch.endsWith('.') ||
+    cleanBranch.endsWith('.lock') ||
+    /[\s~^:?*[\]\\\0]|\.\.|@\{/.test(cleanBranch)
+  ) {
+    return {
+      success: false,
+      branch: cleanBranch,
+      error: `Invalid git branch name '${branchName}'.`,
+    };
+  }
+  logger.info(`[GitSkill] Creating new branch: ${cleanBranch}`);
+  const res = await runGit(['checkout', '-b', cleanBranch]);
   return {
     success: res.success,
-    branch: branchName,
+    branch: cleanBranch,
     output: res.stdout || res.stderr,
   };
 }

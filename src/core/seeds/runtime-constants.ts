@@ -178,10 +178,15 @@ export const MUTATING_TOOL_OPERATIONS = new Set([
   'file.writeFileAsync',
   'file.appendFileAsync',
   'file.deleteFileAsync',
+  'file.deleteDirAsync',
+  'file.copyFileAsync',
   'file.moveFileAsync',
   'editor.replaceInFileAsync',
   'editor.replaceLinesAsync',
   'editor.writeScratchAsync',
+  'web.downloadFileAsync',
+  'skill.updateSkillAsync',
+  'skill.patchSkillAsync',
 ]);
 
 export const RBAC_ADMIN_ONLY_COMMANDS = new Set([

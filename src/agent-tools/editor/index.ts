@@ -9,10 +9,25 @@ import pathGuard from '../../guards/path-guard.js';
 import PATHS from '../../infra/paths.js';
 import sandboxManager from '../../core/sandbox/index.js';
 import artifactManager from '../../core/memory/artifact-manager.js';
+import { writeTextAtomic } from '../../infra/fs-utils.js';
 import { resolvePythonCommand, validateScriptContent, buildScriptCommand } from '../../core/sandbox/drivers/host-jail-driver.js';
 
+const SKIP_GREP_DIRS = new Set(['node_modules', '.git', 'data', 'dist', '.gemini']);
+const SKIP_GREP_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.zip', '.tar', '.obj', '.exe', '.dll', '.pdf']);
+
+function runSyntaxCheckIfApplicable(fullPath: string): { valid: boolean; error?: string } {
+  const ext = path.extname(fullPath).toLowerCase();
+  if (ext === '.js' || ext === '.mjs' || ext === '.cjs') {
+    return verifyJsSyntax(fullPath);
+  }
+  if (ext === '.py') {
+    return verifyPythonSyntax(fullPath);
+  }
+  return { valid: true };
+}
+
 /**
- * 1. Precision grep code search within workspace
+ * 1. Precision grep code search within workspace (supports file or directory target)
  */
 export async function grepSearchAsync(
   query: string,
@@ -21,15 +36,55 @@ export async function grepSearchAsync(
   caseInsensitive: boolean = true,
   maxMatches: number = 30
 ): Promise<any> {
-  const targetDir = pathGuard.assertSafePath(searchPath || '.');
-  logger.info(`[EditorSkill] Grepping for "${query}" in ${targetDir}`);
+  const targetPath = pathGuard.assertSafePath(searchPath || '.');
+  logger.info(`[EditorSkill] Grepping for "${query}" in ${targetPath}`);
+
+  if (typeof query !== 'string' || query.length === 0) {
+    return { success: false, query: String(query ?? ''), count: 0, matches: [], error: 'Non-empty search query is required.' };
+  }
+
+  let regex: RegExp;
+  const flags = caseInsensitive ? 'i' : '';
+  try {
+    regex = isRegex
+      ? new RegExp(query, flags)
+      : new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
+  } catch (regexErr: any) {
+    return {
+      success: false,
+      query,
+      count: 0,
+      matches: [],
+      error: `Invalid regex pattern: ${regexErr.message}`,
+    };
+  }
 
   const matches: Array<{ file: string; lineNumber: number; lineContent: string }> = [];
-  const flags = caseInsensitive ? 'i' : '';
-  const regex = isRegex ? new RegExp(query, flags) : new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
+  const cap = Math.max(1, Number(maxMatches) || 30);
+
+  const scanFile = (fullPath: string) => {
+    if (matches.length >= cap) return;
+    const ext = path.extname(fullPath).toLowerCase();
+    if (SKIP_GREP_EXTS.has(ext)) return;
+    try {
+      const content = fs.readFileSync(fullPath, 'utf8');
+      const lines = content.split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        if (regex.test(lines[i])) {
+          const relPath = path.relative(pathGuard.getWorkspaceRoot(), fullPath);
+          matches.push({
+            file: relPath,
+            lineNumber: i + 1,
+            lineContent: lines[i].trim(),
+          });
+          if (matches.length >= cap) break;
+        }
+      }
+    } catch (_) {}
+  };
 
   function walkDir(dir: string) {
-    if (matches.length >= maxMatches) return;
+    if (matches.length >= cap) return;
     let list: string[];
     try {
       list = fs.readdirSync(dir);
@@ -38,10 +93,8 @@ export async function grepSearchAsync(
     }
 
     for (const item of list) {
-      if (matches.length >= maxMatches) break;
-      if (item === 'node_modules' || item === '.git' || item === 'data' || item === 'dist' || item === '.gemini') {
-        continue;
-      }
+      if (matches.length >= cap) break;
+      if (SKIP_GREP_DIRS.has(item)) continue;
 
       const fullPath = path.join(dir, item);
       let stat: fs.Stats;
@@ -54,34 +107,30 @@ export async function grepSearchAsync(
       if (stat.isDirectory()) {
         walkDir(fullPath);
       } else if (stat.isFile()) {
-        const ext = path.extname(fullPath).toLowerCase();
-        // Skip binary and image files
-        if (['.png', '.jpg', '.jpeg', '.gif', '.zip', '.tar', '.obj', '.exe'].includes(ext)) {
-          continue;
-        }
-
-        try {
-          const content = fs.readFileSync(fullPath, 'utf8');
-          const lines = content.split('\n');
-          for (let i = 0; i < lines.length; i++) {
-            if (regex.test(lines[i])) {
-              const relPath = path.relative(pathGuard.getWorkspaceRoot(), fullPath);
-              matches.push({
-                file: relPath,
-                lineNumber: i + 1,
-                lineContent: lines[i].trim(),
-              });
-              if (matches.length >= maxMatches) break;
-            }
-          }
-        } catch (_) {}
+        scanFile(fullPath);
       }
     }
   }
 
-  walkDir(targetDir);
+  try {
+    const targetStat = fs.statSync(targetPath);
+    if (targetStat.isFile()) {
+      scanFile(targetPath);
+    } else if (targetStat.isDirectory()) {
+      walkDir(targetPath);
+    }
+  } catch (err: any) {
+    return {
+      success: false,
+      query,
+      count: 0,
+      matches: [],
+      error: `Search target not accessible: ${err.message}`,
+    };
+  }
 
   return {
+    success: true,
     query,
     count: matches.length,
     matches,
@@ -95,11 +144,25 @@ export async function replaceInFileAsync(
   filePath: string,
   targetContent: string,
   replacementContent: string,
-  options: { startLine?: number; endLine?: number } = {}
+  options: { startLine?: number; endLine?: number; replaceAll?: boolean } = {}
 ): Promise<any> {
   const fullPath = pathGuard.assertSafeWritePath(filePath);
   if (!fs.existsSync(fullPath)) {
     throw new Error(`File not found: ${filePath}`);
+  }
+  if (typeof targetContent !== 'string' || targetContent.length === 0) {
+    return {
+      success: false,
+      errorType: 'InvalidPatchTarget',
+      error: 'targetContent must be a non-empty string.',
+    };
+  }
+  if (typeof replacementContent !== 'string') {
+    return {
+      success: false,
+      errorType: 'InvalidPatchTarget',
+      error: 'replacementContent must be a string.',
+    };
   }
 
   logger.info(`[EditorSkill] Patching file: ${path.relative(pathGuard.getWorkspaceRoot(), fullPath)}`);
@@ -108,37 +171,77 @@ export async function replaceInFileAsync(
   const normOriginal = original.replace(/\r\n/g, '\n');
   const normTarget = targetContent.replace(/\r\n/g, '\n');
   const normReplacement = replacementContent.replace(/\r\n/g, '\n');
+  const opts = options && typeof options === 'object' ? options : {};
+  const allowReplaceAll = opts.replaceAll === true;
+  const hasLineRange = opts.startLine !== undefined && opts.endLine !== undefined;
 
   let patchedNorm: string | null = null;
   let matchType = 'exact';
 
   // 1) When line range anchor options (startLine, endLine) are specified
-  if (options.startLine !== undefined && options.endLine !== undefined) {
+  if (hasLineRange) {
+    const startNum = Number(opts.startLine);
+    const endNum = Number(opts.endLine);
+    if (!Number.isInteger(startNum) || !Number.isInteger(endNum) || startNum < 1 || endNum < startNum) {
+      return {
+        success: false,
+        errorType: 'InvalidLineRange',
+        error: `Invalid anchor line range: ${opts.startLine}-${opts.endLine}.`,
+      };
+    }
     const lines = normOriginal.split('\n');
-    const startIdx = Math.max(0, options.startLine - 1);
-    const endIdx = Math.min(lines.length, options.endLine);
+    const startIdx = Math.max(0, startNum - 1);
+    const endIdx = Math.min(lines.length, endNum);
     const sliceStr = lines.slice(startIdx, endIdx).join('\n');
 
     if (sliceStr.includes(normTarget)) {
-      const patchedSlice = sliceStr.replace(normTarget, () => normReplacement);
+      const patchedSlice = allowReplaceAll
+        ? sliceStr.split(normTarget).join(normReplacement)
+        : sliceStr.replace(normTarget, () => normReplacement);
       lines.splice(startIdx, endIdx - startIdx, patchedSlice);
       patchedNorm = lines.join('\n');
       matchType = 'line_range_anchor';
     }
   }
 
-  // 2) Standard exact match
-  if (!patchedNorm && normOriginal.includes(normTarget)) {
-    patchedNorm = normOriginal.replace(normTarget, () => normReplacement);
-    matchType = 'exact';
+  // 2) Standard exact match (with ambiguity guard unless replaceAll or line-range anchor is specified)
+  if (patchedNorm === null && normOriginal.includes(normTarget)) {
+    if (allowReplaceAll) {
+      patchedNorm = normOriginal.split(normTarget).join(normReplacement);
+      matchType = 'exact_all';
+    } else {
+      const matchLines: number[] = [];
+      let pos = 0;
+      let count = 0;
+      while ((pos = normOriginal.indexOf(normTarget, pos)) !== -1) {
+        count++;
+        if (matchLines.length < 10) {
+          matchLines.push(normOriginal.slice(0, pos).split('\n').length);
+        }
+        pos += Math.max(1, normTarget.length);
+      }
+      if (count > 1) {
+        return {
+          success: false,
+          errorType: 'AmbiguousPatchTarget',
+          matchCount: count,
+          matchLines,
+          error: `Ambiguous patch target: found ${count} matching occurrences (lines ${matchLines.join(', ')}).`,
+          hint: 'Include surrounding context lines, pass options.startLine/endLine, or set options.replaceAll: true.',
+        };
+      }
+      patchedNorm = normOriginal.replace(normTarget, () => normReplacement);
+      matchType = 'exact';
+    }
   }
 
   // 3) Trim / Indent-Fuzzy match (tolerates indentation differences)
-  if (!patchedNorm) {
+  if (patchedNorm === null) {
     const origLines = normOriginal.split('\n');
     const targetLines = normTarget.trim().split('\n').map((l) => l.trim());
 
     if (targetLines.length > 0 && targetLines[0].length > 0) {
+      const fuzzyMatches: number[] = [];
       for (let i = 0; i <= origLines.length - targetLines.length; i++) {
         let matched = true;
         for (let j = 0; j < targetLines.length; j++) {
@@ -148,18 +251,34 @@ export async function replaceInFileAsync(
           }
         }
         if (matched) {
-          // Replace the matching original index range
-          origLines.splice(i, targetLines.length, normReplacement);
-          patchedNorm = origLines.join('\n');
-          matchType = 'fuzzy_indent_anchor';
-          break;
+          fuzzyMatches.push(i);
         }
+      }
+
+      if (fuzzyMatches.length > 1 && !allowReplaceAll) {
+        const matchLines = fuzzyMatches.slice(0, 10).map((idx) => idx + 1);
+        return {
+          success: false,
+          errorType: 'AmbiguousPatchTarget',
+          matchCount: fuzzyMatches.length,
+          matchLines,
+          error: `Ambiguous fuzzy patch target: found ${fuzzyMatches.length} matching blocks (lines ${matchLines.join(', ')}).`,
+          hint: 'Include surrounding context lines, pass options.startLine/endLine, or set options.replaceAll: true.',
+        };
+      }
+
+      if (fuzzyMatches.length >= 1) {
+        for (let k = fuzzyMatches.length - 1; k >= 0; k--) {
+          origLines.splice(fuzzyMatches[k], targetLines.length, normReplacement);
+        }
+        patchedNorm = origLines.join('\n');
+        matchType = fuzzyMatches.length > 1 ? 'fuzzy_indent_all' : 'fuzzy_indent_anchor';
       }
     }
   }
 
   // 4) Generate rich error diagnostics when matching fails
-  if (!patchedNorm) {
+  if (patchedNorm === null) {
     const origLines = normOriginal.split('\n');
     const firstTargetLine = normTarget.trim().split('\n')[0].trim();
     const candidateLines: Array<{ lineNumber: number; snippet: string }> = [];
@@ -179,23 +298,19 @@ export async function replaceInFileAsync(
       errorType: 'PatchTargetNotFound',
       error: 'Target content not found in file. Ensure exact matching of target lines.',
       hint: candidateLines.length > 0
-        ? `Closest matching syntax was found near ${candidateLines.map(c => `line ${c.lineNumber}`).join(', ')}:\n${candidateLines[0].snippet}`
+        ? `Closest matching syntax was found near ${candidateLines.map((c) => `line ${c.lineNumber}`).join(', ')}:\n${candidateLines[0].snippet}`
         : `Total line count is ${origLines.length}. Verify whitespace, indentation, and newlines in your target query.`,
     };
   }
 
-  // Restore original line ending format and save
+  // Restore original line ending format and save atomically
   const finalContent = isCrlf ? patchedNorm.replace(/\n/g, '\r\n') : patchedNorm;
-  fs.writeFileSync(fullPath, finalContent, 'utf8');
+  if (!writeTextAtomic(fullPath, finalContent)) {
+    throw new Error(`Failed to write patched file atomically: ${filePath}`);
+  }
 
   // Post-edit syntax integrity check (Syntax Check)
-  let syntaxCheck: { valid: boolean; error?: string } = { valid: true };
-  const ext = path.extname(fullPath).toLowerCase();
-  if (ext === '.js' || ext === '.mjs' || ext === '.cjs') {
-    syntaxCheck = verifyJsSyntax(fullPath);
-  } else if (ext === '.py') {
-    syntaxCheck = verifyPythonSyntax(fullPath);
-  }
+  const syntaxCheck = runSyntaxCheckIfApplicable(fullPath);
 
   return {
     success: true,
@@ -220,15 +335,27 @@ export async function replaceLinesAsync(
   if (!fs.existsSync(fullPath)) {
     throw new Error(`File not found: ${filePath}`);
   }
+  if (typeof replacementContent !== 'string') {
+    return {
+      success: false,
+      errorType: 'InvalidPatchTarget',
+      error: 'replacementContent must be a string.',
+    };
+  }
 
   const original = fs.readFileSync(fullPath, 'utf8');
   const isCrlf = original.includes('\r\n');
   const lines = original.replace(/\r\n/g, '\n').split('\n');
 
-  const s = Math.max(1, parseInt(String(startLine), 10));
-  const e = Math.min(lines.length, parseInt(String(endLine), 10));
-
-  if (s > e || s > lines.length) {
+  const rawStart = Number(startLine);
+  const rawEnd = Number(endLine);
+  if (
+    !Number.isInteger(rawStart) ||
+    !Number.isInteger(rawEnd) ||
+    rawStart < 1 ||
+    rawEnd < rawStart ||
+    rawStart > lines.length
+  ) {
     return {
       success: false,
       errorType: 'InvalidLineRange',
@@ -236,15 +363,24 @@ export async function replaceLinesAsync(
     };
   }
 
+  const s = rawStart;
+  const e = Math.min(lines.length, rawEnd);
+
   lines.splice(s - 1, e - s + 1, replacementContent.replace(/\r\n/g, '\n'));
   const patched = lines.join(isCrlf ? '\r\n' : '\n');
-  fs.writeFileSync(fullPath, patched, 'utf8');
+  if (!writeTextAtomic(fullPath, patched)) {
+    throw new Error(`Failed to write patched lines atomically: ${filePath}`);
+  }
+
+  const syntaxCheck = runSyntaxCheckIfApplicable(fullPath);
 
   return {
     success: true,
     filePath: path.relative(pathGuard.getWorkspaceRoot(), fullPath),
     replacedLines: `${s}-${e}`,
     fileSizeBytes: fs.statSync(fullPath).size,
+    syntaxVerified: syntaxCheck.valid,
+    syntaxError: syntaxCheck.valid ? undefined : syntaxCheck.error,
   };
 }
 
@@ -307,7 +443,15 @@ export async function executeSnippetAsync(language: string, code: string, timeou
  * 5. Create a static scratch file (Antigravity Scratchpad)
  */
 export async function writeScratchAsync(filename: string, content: string): Promise<any> {
-  const fullPath = artifactManager.createScratchFile(filename, content);
+  const rawName = String(filename || '').trim();
+  const safeName = path.basename(rawName);
+  if (!safeName || safeName !== rawName || safeName === '.' || safeName === '..' || rawName.includes('\0')) {
+    return { success: false, error: 'Valid scratch filename without path traversal is required.' };
+  }
+  if (typeof content !== 'string') {
+    return { success: false, error: 'Scratch content must be a string.' };
+  }
+  const fullPath = artifactManager.createScratchFile(safeName, content);
   return {
     success: true,
     file: fullPath.replace(/\\/g, '/'),

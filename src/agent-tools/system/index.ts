@@ -163,7 +163,8 @@ export async function checkDependenciesAsync(): Promise<any> {
  * 4. Screen Capture / Desktop Screenshot
  */
 export async function captureScreenAsync(targetPath?: string): Promise<any> {
-  let dest = typeof targetPath === 'string' && targetPath.trim() ? targetPath.trim() : null;
+  const hasExplicitTarget = typeof targetPath === 'string' && targetPath.trim().length > 0;
+  let dest = hasExplicitTarget ? targetPath!.trim() : null;
   if (!dest) {
     // Store screenshots globally in Brain data (~/.brain/data/screenshots) instead of workspace folders
     dest = path.join(PATHS.screenshots, `screenshot_${Date.now()}.png`);
@@ -172,7 +173,7 @@ export async function captureScreenAsync(targetPath?: string): Promise<any> {
     dest = path.join(PATHS.screenshots, path.basename(dest));
   }
 
-  dest = pathGuard.assertPathSafe(dest);
+  dest = hasExplicitTarget ? pathGuard.assertSafeWritePath(dest) : pathGuard.assertPathSafe(dest);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const wantPng = path.extname(dest).toLowerCase() !== '.jpg' && path.extname(dest).toLowerCase() !== '.jpeg';
 

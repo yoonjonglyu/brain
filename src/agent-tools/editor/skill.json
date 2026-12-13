@@ -34,10 +34,11 @@
           "replacementContent": { "type": "string", "description": "New replacement content" },
           "options": {
             "type": "object",
-            "description": "Optional anchoring options: { startLine, endLine }",
+            "description": "Optional anchoring options: { startLine, endLine, replaceAll }",
             "properties": {
               "startLine": { "type": "number", "description": "1-indexed start line anchor" },
-              "endLine": { "type": "number", "description": "1-indexed end line anchor" }
+              "endLine": { "type": "number", "description": "1-indexed end line anchor" },
+              "replaceAll": { "type": "boolean", "description": "Replace all matching occurrences instead of failing on ambiguous matches (default: false)" }
             }
           }
         },
