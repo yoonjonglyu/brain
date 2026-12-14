@@ -207,93 +207,122 @@ export async function main(): Promise<void> {
           return { success: true, duplicate: true };
         }
 
-        // 1. Search the gateway session holding this interrupt ID first, then search all sessions
-        let targetSession = stateManager.loadSession(resolveGatewaySessionId(platform, targetId));
-        if (targetSession.interrupted?.interruptId !== interruptId) {
-          const found = stateManager.findSessionByInterruptId(interruptId);
-          if (found) {
-            targetSession = found;
-            console.log(`[Gateway Runner] HITL interrupt resolved to session: ${targetSession.sessionId}`);
+        // 1. Serialize HITL lookup & resume on the session queue so stale DB snapshots cannot race with an active turn
+        const executeSerializedResume = async (targetSession: any) => {
+          processedInterrupts.set(interruptId, { approved, userName, at: Date.now() });
+          if (processedInterrupts.size > 200) {
+            const oldestKey = processedInterrupts.keys().next().value;
+            if (oldestKey) processedInterrupts.delete(oldestKey);
           }
+
+          try {
+            const scopeLabel = scope ? ` (${scope})` : '';
+            const resumeResult = await runner.resume(
+              targetSession,
+              interruptId,
+              approved,
+              `${platform} user @${userName} marked action as ${approved ? 'Approved' : 'Rejected'}${scopeLabel}`,
+              scope,
+            );
+
+            // 2. For background assistant task (assistant-task-*) sessions, synced via syncHitlDecision() inside runner.resume()
+            if (targetSession.sessionId.startsWith('assistant-')) {
+              const taskId = targetSession.sessionId.replace(/^assistant-/, '');
+              const syncedTask = assistant.getTask(taskId);
+              if (syncedTask) {
+                console.log(
+                  `[Gateway Runner] Background task [${taskId}] synced with HITL decision (Status: ${syncedTask.status})`
+                );
+              }
+            }
+
+            // Send new approval buttons if another Tier 4 HITL interrupt occurs during resumed execution
+            if (approved && resumeResult.interrupted && resumeResult.interruptId) {
+              const nextHitlMsg = buildHitlPromptMessage(
+                resumeResult.output || '',
+                resumeResult.interruptId,
+                (resumeResult as any).interruptPayload,
+                'Consecutive Action'
+              );
+              await gateway.sendHitlToPlatform(platform, targetId, resumeResult.interruptId, nextHitlMsg);
+              return { success: true, interrupted: true, interruptId: resumeResult.interruptId };
+            }
+
+            let reply = approved
+              ? `✅ [Action Approved] Execution resumed successfully.\n\n${resumeResult.output || ''}`
+              : `🛑 [Action Rejected] Execution was safely cancelled.`;
+            if (resumeResult.stats && resumeResult.stats.tokens) {
+              reply += `\n\n---\n⚡ API Calls: ${resumeResult.stats.apiCalls || 1} | 🪙 Tokens: ${resumeResult.stats.tokens.toLocaleString()}`;
+            }
+
+            await gateway.sendToPlatform(platform, targetId, reply);
+            if (approved && Array.isArray((resumeResult as any)?.attachments)) {
+              const activeProv: any = gateway.getProvider(platform);
+              for (const att of (resumeResult as any).attachments) {
+                if (att?.type === 'photo' && (att.base64 || att.filePath) && typeof activeProv?.sendPhoto === 'function') {
+                  await activeProv.sendPhoto(
+                    att.base64
+                      ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename }
+                      : att.filePath,
+                    att.caption || '',
+                    { chat_id: targetId, channelId: targetId }
+                  );
+                }
+              }
+            }
+            return { success: true };
+          } catch (err: any) {
+            console.error(`[Gateway Runner] HITL resume failed:`, err);
+            await gateway.sendToPlatform(platform, targetId, `❌ Resume error: ${err.message}`).catch(() => {});
+            return { success: false, error: err.message };
+          }
+        };
+
+        const channelSessionId = resolveGatewaySessionId(platform, targetId);
+        const channelOutcome: any = await enqueueSessionTask(channelSessionId, async () => {
+          const channelSession = stateManager.loadSession(channelSessionId);
+          if (channelSession.interrupted?.interruptId === interruptId) {
+            return executeSerializedResume(channelSession);
+          }
+
+          const found = stateManager.findSessionByInterruptId(interruptId);
+          if (!found) {
+            return { notFound: true };
+          }
+          if (found.sessionId !== channelSessionId) {
+            return { delegateSessionId: found.sessionId };
+          }
+          return executeSerializedResume(found);
+        });
+
+        if (channelOutcome?.delegateSessionId) {
+          return enqueueSessionTask(channelOutcome.delegateSessionId, async () => {
+            const delegatedSession = stateManager.loadSession(channelOutcome.delegateSessionId);
+            if (delegatedSession.interrupted?.interruptId !== interruptId) {
+              console.log(`[Gateway Runner] Interrupt ${interruptId} no longer active on [${channelOutcome.delegateSessionId}]. Ignoring.`);
+              await gateway.sendToPlatform(
+                platform,
+                targetId,
+                `ℹ️ This approval request is already completed, superseded, or expired.`
+              );
+              return { success: true, duplicate: true };
+            }
+            console.log(`[Gateway Runner] HITL interrupt resolved to session: ${delegatedSession.sessionId}`);
+            return executeSerializedResume(delegatedSession);
+          });
         }
 
-        if (!targetSession.interrupted || targetSession.interrupted.interruptId !== interruptId) {
-          console.log(`[Gateway Runner] No active interrupt found for ${interruptId}. Ignoring duplicate.`);
+        if (channelOutcome?.notFound) {
+          console.log(`[Gateway Runner] No active interrupt found for ${interruptId}. Ignoring duplicate/superseded click.`);
           await gateway.sendToPlatform(
             platform,
             targetId,
-            `ℹ️ This approval request is already completed or expired.`
+            `ℹ️ This approval request is already completed, superseded, or expired.`
           );
           return { success: true, duplicate: true };
         }
 
-        processedInterrupts.set(interruptId, { approved, userName, at: Date.now() });
-        if (processedInterrupts.size > 200) {
-          const oldestKey = processedInterrupts.keys().next().value;
-          if (oldestKey) processedInterrupts.delete(oldestKey);
-        }
-
-        try {
-          const scopeLabel = scope ? ` (${scope})` : '';
-          const resumeResult = await runner.resume(
-            targetSession,
-            interruptId,
-            approved,
-            `${platform} user @${userName} marked action as ${approved ? 'Approved' : 'Rejected'}${scopeLabel}`,
-            scope,
-          );
-
-          // 2. For background assistant task (assistant-task-*) sessions, synced via syncHitlDecision() inside runner.resume()
-          if (targetSession.sessionId.startsWith('assistant-')) {
-            const taskId = targetSession.sessionId.replace(/^assistant-/, '');
-            const syncedTask = assistant.getTask(taskId);
-            if (syncedTask) {
-              console.log(
-                `[Gateway Runner] Background task [${taskId}] synced with HITL decision (Status: ${syncedTask.status})`
-              );
-            }
-          }
-
-          // Send new approval buttons if another Tier 4 HITL interrupt occurs during resumed execution
-          if (approved && resumeResult.interrupted && resumeResult.interruptId) {
-            const nextHitlMsg = buildHitlPromptMessage(
-              resumeResult.output || '',
-              resumeResult.interruptId,
-              (resumeResult as any).interruptPayload,
-              'Consecutive Action'
-            );
-            await gateway.sendHitlToPlatform(platform, targetId, resumeResult.interruptId, nextHitlMsg);
-            return { success: true, interrupted: true, interruptId: resumeResult.interruptId };
-          }
-
-          let reply = approved
-            ? `✅ [Action Approved] Execution resumed successfully.\n\n${resumeResult.output || ''}`
-            : `🛑 [Action Rejected] Execution was safely cancelled.`;
-          if (resumeResult.stats && resumeResult.stats.tokens) {
-            reply += `\n\n---\n⚡ API Calls: ${resumeResult.stats.apiCalls || 1} | 🪙 Tokens: ${resumeResult.stats.tokens.toLocaleString()}`;
-          }
-
-          await gateway.sendToPlatform(platform, targetId, reply);
-          if (approved && Array.isArray((resumeResult as any)?.attachments)) {
-            const activeProv: any = gateway.getProvider(platform);
-            for (const att of (resumeResult as any).attachments) {
-              if (att?.type === 'photo' && (att.base64 || att.filePath) && typeof activeProv?.sendPhoto === 'function') {
-                await activeProv.sendPhoto(
-                  att.base64
-                    ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename }
-                    : att.filePath,
-                  att.caption || '',
-                  { chat_id: targetId, channelId: targetId }
-                );
-              }
-            }
-          }
-          return { success: true };
-        } catch (err: any) {
-          console.error(`[Gateway Runner] HITL resume failed:`, err);
-          await gateway.sendToPlatform(platform, targetId, `❌ Resume error: ${err.message}`).catch(() => {});
-          return { success: false, error: err.message };
-        }
+        return channelOutcome;
       }
     );
 

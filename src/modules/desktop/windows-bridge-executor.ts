@@ -60,6 +60,8 @@ public static class BrainDesktopBridge {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
   [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
   [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+  [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+  [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
   [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc enumProc, IntPtr lParam);
   [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT lpPoint);
@@ -212,12 +214,38 @@ public static class BrainDesktopBridge {
       return new Dictionary<string, object> { { "success", false }, { "error", "No matching visible window found" } };
     }
     if (IsIconic(targetHwnd)) ShowWindow(targetHwnd, 9);
-    BringWindowToTop(targetHwnd);
-    SetForegroundWindow(targetHwnd);
-    Thread.Sleep(60);
+    IntPtr fgBefore = GetForegroundWindow();
+    uint curThread = GetCurrentThreadId();
+    uint fgPid = 0;
+    uint targetPid = 0;
+    uint fgThread = fgBefore != IntPtr.Zero ? GetWindowThreadProcessId(fgBefore, out fgPid) : 0;
+    uint targetThread = GetWindowThreadProcessId(targetHwnd, out targetPid);
+    bool attachedFg = false;
+    bool attachedTarget = false;
+    try {
+      if (fgThread != 0 && fgThread != curThread) attachedFg = AttachThreadInput(curThread, fgThread, true);
+      if (targetThread != 0 && targetThread != curThread && targetThread != fgThread) attachedTarget = AttachThreadInput(curThread, targetThread, true);
+      BringWindowToTop(targetHwnd);
+      SetForegroundWindow(targetHwnd);
+    } finally {
+      if (attachedTarget) AttachThreadInput(curThread, targetThread, false);
+      if (attachedFg) AttachThreadInput(curThread, fgThread, false);
+    }
+    Thread.Sleep(70);
+    IntPtr fgAfter = GetForegroundWindow();
+    if (fgAfter != targetHwnd) {
+      BringWindowToTop(targetHwnd);
+      SetForegroundWindow(targetHwnd);
+      Thread.Sleep(50);
+      fgAfter = GetForegroundWindow();
+    }
+    var winDict = BuildWindowDict(targetHwnd, fgAfter);
+    bool isActive = fgAfter == targetHwnd;
     return new Dictionary<string, object> {
-      { "success", true },
-      { "window", BuildWindowDict(targetHwnd, GetForegroundWindow()) }
+      { "success", isActive },
+      { "activated", isActive },
+      { "window", winDict },
+      { "error", isActive ? null : "Window matched but could not acquire foreground focus lock." }
     };
   }
 
@@ -380,7 +408,12 @@ public static class BrainDesktopBridge {
 
     using (Bitmap raw = new Bitmap(captureRect.Width, captureRect.Height, PixelFormat.Format24bppRgb)) {
       using (Graphics g = Graphics.FromImage(raw)) {
-        g.CopyFromScreen(captureRect.Left, captureRect.Top, 0, 0, captureRect.Size, CopyPixelOperation.SourceCopy);
+        try {
+          g.CopyFromScreen(captureRect.Left, captureRect.Top, 0, 0, captureRect.Size, CopyPixelOperation.SourceCopy);
+        } catch (Exception) {
+          Thread.Sleep(90);
+          g.CopyFromScreen(captureRect.Left, captureRect.Top, 0, 0, captureRect.Size, CopyPixelOperation.SourceCopy);
+        }
       }
 
       int outW = raw.Width;
@@ -574,6 +607,22 @@ function Get-UiTreeElements($hwndStr, [int]$maxElements) {
   return ,$result
 }
 
+function Normalize-UiList($raw) {
+  $flat = New-Object System.Collections.ArrayList
+  if ($null -eq $raw) { return ,$flat }
+  foreach ($item in $raw) {
+    if ($null -eq $item) { continue }
+    if ($item -is [System.Collections.IDictionary]) {
+      [void]$flat.Add($item)
+    } elseif ($item -is [System.Collections.IEnumerable] -and -not ($item -is [string])) {
+      foreach ($sub in $item) {
+        if ($sub -is [System.Collections.IDictionary]) { [void]$flat.Add($sub) }
+      }
+    }
+  }
+  return ,$flat
+}
+
 [Console]::Out.WriteLine('{"ready":true}')
 [Console]::Out.Flush()
 
@@ -633,27 +682,32 @@ while ($true) {
       "getUiTree" {
         $hwndVal = if ($null -ne $p -and $null -ne $p.hwnd) { "$($p.hwnd)" } else { "" }
         $maxEl = if ($null -ne $p -and $null -ne $p.maxElements) { [int]$p.maxElements } else { 60 }
-        $data = @(Get-UiTreeElements $hwndVal $maxEl)
+        $uiNorm = Normalize-UiList (Get-UiTreeElements $hwndVal $maxEl)
+        $data = @($uiNorm.ToArray())
       }
       "capture" {
         $screen = [BrainDesktopBridge]::GetScreenInfo()
         $activeWin = [BrainDesktopBridge]::GetActiveWindow()
         $hwndVal = if ($null -ne $p -and $null -ne $p.hwnd) { "$($p.hwnd)" } else { "" }
         $needTree = [bool]$p.includeUiTree -or [bool]$p.drawSoM
-        $uiList = @()
+        $uiArr = @()
         $somMarks = New-Object 'System.Collections.Generic.List[System.Collections.Generic.Dictionary[string,object]]'
         if ($needTree) {
-          $uiList = @(Get-UiTreeElements $hwndVal 55)
+          $uiNorm = Normalize-UiList (Get-UiTreeElements $hwndVal 55)
+          $uiArr = @($uiNorm.ToArray())
           $idx = 1
-          foreach ($el in $uiList) {
-            if ([bool]$p.drawSoM) {
-              $d = New-Object 'System.Collections.Generic.Dictionary[string,object]'
-              $d["id"] = $idx
-              $d["x"] = [int]$el.boundsPhysical.x
-              $d["y"] = [int]$el.boundsPhysical.y
-              $d["w"] = [int]$el.boundsPhysical.width
-              $d["h"] = [int]$el.boundsPhysical.height
-              $somMarks.Add($d)
+          foreach ($el in $uiArr) {
+            if ([bool]$p.drawSoM -and ($el -is [System.Collections.IDictionary])) {
+              $bp = $el["boundsPhysical"]
+              if ($bp -is [System.Collections.IDictionary]) {
+                $d = New-Object 'System.Collections.Generic.Dictionary[string,object]'
+                $d["id"] = $idx
+                $d["x"] = [int]$bp["x"]
+                $d["y"] = [int]$bp["y"]
+                $d["w"] = [int]$bp["width"]
+                $d["h"] = [int]$bp["height"]
+                $somMarks.Add($d)
+              }
             }
             $idx++
           }
@@ -665,7 +719,7 @@ while ($true) {
         )
         $cap["screen"] = $screen
         $cap["activeWindow"] = $activeWin
-        $cap["uiElements"] = @($uiList)
+        $cap["uiElements"] = @($uiArr)
         $data = $cap
       }
       default {

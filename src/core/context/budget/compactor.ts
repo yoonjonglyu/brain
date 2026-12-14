@@ -313,14 +313,7 @@ export class BudgetCompactor {
             return `[Turn ${t.turn || 'past'}] Q: ${inSnip} -> A: ${outSnip}`;
           })
           .join('; ');
-        this.mergeIntoChatSummary(session, evictedDigest, 1600);
-      } else if (keptTurns.length > 0) {
-        const last = keptTurns[keptTurns.length - 1];
-        const inSnip = String(last.input || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-        const outSnip = String(last.output || '').replace(/\s+/g, ' ').trim().slice(0, 90);
-        if (inSnip || outSnip) {
-          this.mergeIntoChatSummary(session, `[Turn ${last.turn || 'last'}] Q: ${inSnip} -> A: ${outSnip}`, 1600);
-        }
+        this.mergeIntoChatSummary(session, evictedDigest, 1200);
       }
 
       options.history.length = 0;
@@ -338,12 +331,13 @@ export class BudgetCompactor {
     }
 
     const currentSummary = String(session.context.layer.chat_summary || '').trim();
+    const maxSummaryLen = policy?.l4MaxOutputChars ? Math.max(800, Math.min(1400, policy.l4MaxOutputChars * 3)) : 1200;
     if (!currentSummary.includes(EMERGENCY_NOTICE_MARKER)) {
       session.context.layer.chat_summary = currentSummary
-        ? `${currentSummary.slice(-1400)} ${EMERGENCY_NOTICE}`
+        ? `${currentSummary.slice(-maxSummaryLen)} ${EMERGENCY_NOTICE}`
         : EMERGENCY_NOTICE;
-    } else if (currentSummary.length > 1600) {
-      session.context.layer.chat_summary = `${currentSummary.replace(EMERGENCY_NOTICE, '').trim().slice(-1350)} ${EMERGENCY_NOTICE}`;
+    } else if (currentSummary.length > maxSummaryLen + 160) {
+      session.context.layer.chat_summary = `${currentSummary.replace(EMERGENCY_NOTICE, '').trim().slice(-maxSummaryLen)} ${EMERGENCY_NOTICE}`;
     }
   }
 

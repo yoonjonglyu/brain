@@ -7,7 +7,13 @@ import type { DriveCandidate, DriveContext, DrivePlugin } from '../types.js';
 export const craftDrive: DrivePlugin = {
   id: 'craft',
   label: 'Craft & Journal',
-  allowedTools: ['file.writeFileAsync', 'file.listDirectoryAsync', 'memory.recallAsync'],
+  allowedTools: [
+    'file.writeFileAsync',
+    'file.readFileAsync',
+    'file.listDirectoryAsync',
+    'file.inspectDirectoryOverview',
+    'memory.recallAsync',
+  ],
 
   evaluate(ctx: DriveContext): DriveCandidate | null {
     if (ctx.state.energy < 0.35) return null;

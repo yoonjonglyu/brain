@@ -23,6 +23,21 @@ export interface ReflectOptions {
   domain?: string | null;
 }
 
+function cleanToolObservationText(raw: unknown, maxLen: number = 140): string {
+  const str = typeof raw === 'string' ? raw : JSON.stringify(raw ?? '');
+  return str
+    .replace(/<\/?tool_observation\b[^>]*>/gi, ' ')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;|&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/^Tool failed:\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
 export class DomainLibrary {
   private _customStorageDir?: string;
   private _db: Database.Database | null = null;
@@ -255,6 +270,9 @@ export class DomainLibrary {
     if (/data-analytics|data|csv|pandas|sql|query|\uBD84\uC11D|\uB370\uC774\uD130|\uD1B5\uACC4|chart|\uBE44\uC8FC\uC5BC/i.test(lower)) {
       return 'data-analytics';
     }
+    if (/desktop|screen|window|mouse|keyboard|hotkey|click|\uD654\uBA74|\uCC3D|\uB2E8\uCD95\uD0A4|\uD074\uB9AD|\uC6D0\uACA9/i.test(lower)) {
+      return 'desktop-automation';
+    }
     if (/code|bug|refactor|function|class|js|ts|python|\uCF54\uB4DC|\uBC84\uADF8|\uB9AC\uD329\uD1A0\uB9C1|\uD568\uC218|\uD074\uB798\uC2A4|\uAC1C\uBC1C|\uB85C\uC9C1/i.test(lower)) {
       return 'software-engineering';
     }
@@ -302,16 +320,29 @@ export class DomainLibrary {
       toolGuidance: [],
     };
 
-    // 1. Analyze tool error recovery experience (exclude toxic refusal/permission/security errors to prevent permanent refusal loops)
+    // 1. Analyze tool error recovery experience (exclude toxic refusal/permission/security errors and deduplicate repeated failures)
     const failedTools = toolCalls.filter((t) => t.error || (t.result && t.result.error));
     if (failedTools.length > 0) {
+      const errorCounts = new Map<string, { tool: string; cleanErr: string; count: number }>();
       for (const ft of failedTools) {
-        const errDetail = typeof ft.error === 'string' ? ft.error : (ft.error?.message || JSON.stringify(ft.error || ''));
-        if (/authorization error|not permitted|not enabled|not found|security violation|user rejected|\uAC70\uBD80\uD588\uC2B5\uB2C8\uB2E4|permission denied/i.test(errDetail)) {
+        const rawErr = typeof ft.error === 'string' ? ft.error : (ft.error?.message || JSON.stringify(ft.error || ''));
+        const cleanErr = cleanToolObservationText(rawErr, 120);
+        if (/authorization error|not permitted|not enabled|not found|security violation|user rejected|\uAC70\uBD80\uD588\uC2B5\uB2C8\uB2E4|permission denied/i.test(cleanErr)) {
           continue;
         }
+        const toolLabel = String(ft.tool || 'tool').trim();
+        const dedupeKey = `${toolLabel}::${cleanErr.replace(/\d+/g, '#')}`;
+        const prev = errorCounts.get(dedupeKey);
+        if (prev) {
+          prev.count += 1;
+        } else {
+          errorCounts.set(dedupeKey, { tool: toolLabel, cleanErr: cleanErr || 'error occurred', count: 1 });
+        }
+      }
+      for (const item of errorCounts.values()) {
+        const countSuffix = item.count > 1 ? ` (x${item.count})` : '';
         newLesson.toolGuidance.push(
-          `Tool [${ft.tool || 'tool'}] invocation failed (${errDetail || 'error occurred'}): validate parameters beforehand and prepare a fallback.`
+          `Tool [${item.tool}] failed${countSuffix}: ${item.cleanErr} — verify pre-conditions and prepare a fallback before retrying.`
         );
       }
     }
@@ -347,11 +378,23 @@ export class DomainLibrary {
       );
     }
 
-    // 4. Synthesize dynamic success/failure pattern for general or unspecified domains
+    // 6. Desktop & UI automation empirical pattern
+    if (targetDomain === 'desktop-automation' || toolCalls.some((t) => t.tool === 'system')) {
+      newLesson.keyLearnings.push(
+        'Before desktop keyboard or pointer automation, verify target window focus and UI state first, and confirm visible changes after each action.'
+      );
+    }
+
+    // 7. Synthesize trajectory-backed learning instead of generic boilerplate when possible
     if (newLesson.keyLearnings.length === 0) {
-      if (success) {
+      const usedTools = Array.from(new Set(toolCalls.map((t) => String(t.tool || '').trim()).filter(Boolean)));
+      if (success && usedTools.length > 0) {
         newLesson.keyLearnings.push(
-          `Successful task pattern: [${targetDomain}] produce cohesive deliverables following the Single Responsibility Principle aligned with input task requirements.`
+          `Verified workflow in [${targetDomain}] completed using tools [${usedTools.join(', ')}]${failedTools.length > 0 ? ' with fallback recovery after transient failures' : ''}.`
+        );
+      } else if (success) {
+        newLesson.keyLearnings.push(
+          `Completed [${targetDomain}] request directly within policy constraints.`
         );
       } else {
         newLesson.keyLearnings.push(

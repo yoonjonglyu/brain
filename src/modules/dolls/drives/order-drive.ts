@@ -7,7 +7,13 @@ import type { DriveCandidate, DriveContext, DrivePlugin } from '../types.js';
 export const orderDrive: DrivePlugin = {
   id: 'order',
   label: 'Order & Hygiene',
-  allowedTools: ['file.listDirectoryAsync', 'memory.recallDomainGuidanceAsync', 'memory.recallAsync'],
+  allowedTools: [
+    'file.listDirectoryAsync',
+    'file.inspectDirectoryOverview',
+    'file.readFileAsync',
+    'memory.recallDomainGuidanceAsync',
+    'memory.recallAsync',
+  ],
 
   evaluate(ctx: DriveContext): DriveCandidate | null {
     if (ctx.state.energy < 0.2) return null;

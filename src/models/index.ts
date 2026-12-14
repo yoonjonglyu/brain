@@ -1040,7 +1040,7 @@ export class ModelManager {
     return chain[0] || normId;
   }
 
-  private _prepareExecution(prompt: string, options: any): string[] {
+  private _prepareExecutionWithMeta(prompt: string, options: any): { requestedId: string; candidateChain: string[] } {
     let requestedId = this.normalizeModelId(options?.modelOverride || options?.model || this.activeModelId);
     const configuredAvailable = Array.from(this.models.keys()).filter((id) =>
       this._isModelEndpointConfigured(id, false) && this.isModelVendorAvailable(id)
@@ -1054,7 +1054,7 @@ export class ModelManager {
       requestedId = guard.downgradeModelId;
     }
     const estimatedTokens = Math.ceil((prompt.length + (options?.system || '').length) / 3.5);
-    return this.fallbackRouter.buildCandidateChain({
+    const candidateChain = this.fallbackRouter.buildCandidateChain({
       requestedId,
       configuredFallback: this.modelSettings[requestedId]?.fallback,
       defaultModelId: this.defaultModelId,
@@ -1069,6 +1069,11 @@ export class ModelManager {
       getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
       isModelAvailable: (id) => this.isModelVendorAvailable(id),
     });
+    return { requestedId, candidateChain };
+  }
+
+  private _prepareExecution(prompt: string, options: any): string[] {
+    return this._prepareExecutionWithMeta(prompt, options).candidateChain;
   }
 
   private async _finalizeUsage(modelId: string, prompt: string, options: any, res: any): Promise<string> {
@@ -1116,7 +1121,10 @@ export class ModelManager {
    * Execute model with Multi-Hop Fallback Mesh resilience
    */
   async generate(prompt: string, options: any = { system: '', config: {}, modelOverride: null }) {
-    const candidateChain = this._prepareExecution(prompt, options);
+    const { requestedId, candidateChain } = this._prepareExecutionWithMeta(prompt, options);
+    if (candidateChain[0] && candidateChain[0] !== requestedId) {
+      logger.info(`[ModelManager] Rerouted primary [${requestedId}] -> [${candidateChain[0]}] before dispatch.`);
+    }
 
     let lastError: any = null;
     let firstTransientError: any = null;
@@ -1180,7 +1188,10 @@ export class ModelManager {
    * Real-time streaming generation (with Multi-Hop Fallback support)
    */
   async generateStream(prompt: string, options: any = { system: '', config: {}, modelOverride: null, signal: null }, onChunk: any = null) {
-    const candidateChain = this._prepareExecution(prompt, options);
+    const { requestedId, candidateChain } = this._prepareExecutionWithMeta(prompt, options);
+    if (candidateChain[0] && candidateChain[0] !== requestedId) {
+      logger.info(`[ModelManager] Rerouted stream primary [${requestedId}] -> [${candidateChain[0]}] before dispatch.`);
+    }
 
     let lastError: any = null;
     let emittedAnyChunk = false;

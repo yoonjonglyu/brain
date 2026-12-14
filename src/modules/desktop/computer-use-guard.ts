@@ -359,7 +359,10 @@ export class ComputerUseGuard {
     };
   }
 
-  public checkHumanTakeover(currentCursor: { x: number; y: number } | null): GuardDecision {
+  public checkHumanTakeover(
+    currentCursor: { x: number; y: number } | null,
+    opts?: { mode?: 'pointer' | 'keyboard' }
+  ): GuardDecision {
     if (this.policy.killSwitchEngaged) {
       return {
         allowed: false,
@@ -376,6 +379,12 @@ export class ComputerUseGuard {
         code: 'HUMAN_TAKEOVER_DETECTED',
         reason: `Human mouse takeover detected; automation paused for ${waitSec}s (or call resume).`,
       };
+    }
+
+    // Keyboard input (typeText / sendHotkey) does not depend on cursor coordinates; avoid dual-monitor false lockouts
+    // while keeping active takeover cooldown & window checks enforced above.
+    if (opts?.mode === 'keyboard') {
+      return { allowed: true };
     }
 
     if (isTestEnvironment() && !this.forceTakeoverCheckForTests) {

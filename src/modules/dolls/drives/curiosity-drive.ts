@@ -7,7 +7,15 @@ import type { DriveCandidate, DriveContext, DrivePlugin } from '../types.js';
 export const curiosityDrive: DrivePlugin = {
   id: 'curiosity',
   label: 'Curiosity & Exploration',
-  allowedTools: ['web.searchAsync', 'web.fetchPageAsync', 'memory.recallAsync', 'file.writeFileAsync'],
+  allowedTools: [
+    'web.searchWebAsync',
+    'web.fetchPageAsync',
+    'memory.recallAsync',
+    'file.readFileAsync',
+    'file.listDirectoryAsync',
+    'file.inspectDirectoryOverview',
+    'file.writeFileAsync',
+  ],
 
   evaluate(ctx: DriveContext): DriveCandidate | null {
     if (ctx.state.energy < 0.25) return null;

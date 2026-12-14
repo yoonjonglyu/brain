@@ -8,7 +8,7 @@ import stateManager from '../../infra/state/index.js';
 import orchestrator from '../../core/skills/orchestrator.js';
 import { resolveCronTimezone } from '../../infra/cron-utils.js';
 import pathGuard from '../../guards/path-guard.js';
-import type { DollStore } from './doll-store.js';
+import { normalizeDollAllowedTools, type DollStore } from './doll-store.js';
 import type { DollStateMachine } from './state-machine.js';
 import type { DriveRegistry } from './drives/drive-registry.js';
 import type { DollChannelBridge, ProactiveDispatcherFn } from './channel-bridge.js';
@@ -179,10 +179,36 @@ export class DollHeartbeatEngine {
       if (session.profile?.profileId !== 'chat' || !session.context?.runtime) {
         orchestrator.bindProfile(session, 'chat');
       }
-      const allowedTools = Array.from(
-        new Set((selection.plugin.allowedTools || []).map((t) => String(t || '').trim()).filter(Boolean))
+      const allowedTools = normalizeDollAllowedTools(
+        selection.plugin.allowedTools && selection.plugin.allowedTools.length > 0
+          ? selection.plugin.allowedTools
+          : policy.allowedTools
       );
+      const allowedSkillPrefixes = Array.from(
+        new Set(
+          allowedTools
+            .map((entry) => {
+              const dot = entry.indexOf('.');
+              return dot > 0 ? entry.slice(0, dot).trim() : entry.trim();
+            })
+            .filter(Boolean)
+        )
+      );
+      const baseProfileSkills = Array.isArray(session.context?.skills)
+        ? session.context.skills
+        : Array.isArray(session.profile?.skills)
+          ? session.profile.skills
+          : [];
+      const effectiveDollSkills = Array.from(new Set([...baseProfileSkills, ...allowedSkillPrefixes]));
+
       session.history = [];
+      if (session.profile) {
+        session.profile = {
+          ...session.profile,
+          tools: [...effectiveDollSkills],
+          skills: [...effectiveDollSkills],
+        };
+      }
       session.context = {
         ...(session.context || {}),
         role: 'chat',
@@ -191,6 +217,8 @@ export class DollHeartbeatEngine {
         unattendedDoll: true,
         workspaceRoot: workspaceDir,
         timezone: resolveCronTimezone(policy.timezone),
+        skills: effectiveDollSkills,
+        tools: effectiveDollSkills,
         dollAllowedTools: allowedTools,
         runtime: {
           ...(session.context?.runtime || {}),
@@ -218,10 +246,22 @@ export class DollHeartbeatEngine {
         currentState.unansweredPingCount < policy.maxUnansweredPings;
 
       let dispatched = false;
-      if (canPing) {
+      let shareDecisionReason = 'dispatched';
+      if (quiet) {
+        shareDecisionReason = 'quiet_hours';
+      } else if (!parsed.shareWithUser) {
+        shareDecisionReason = 'model_share_false';
+      } else if (!parsed.shareMessage) {
+        shareDecisionReason = 'empty_share_message';
+      } else if (currentState.unansweredPingCount >= policy.maxUnansweredPings) {
+        shareDecisionReason = 'unanswered_ping_cap';
+      } else if (canPing) {
         dispatched = await this.channelBridge.dispatchProactiveMessage(genome, parsed.shareMessage, {
           dispatcher: opts.dispatcher,
         });
+        if (!dispatched) {
+          shareDecisionReason = 'dispatch_failed';
+        }
       }
 
       const journalEntry = this.store.addJournalEntry({
@@ -263,7 +303,7 @@ export class DollHeartbeatEngine {
       });
 
       logger.info(
-        `[Dolls] Heartbeat completed for [${genome.id}] drive=${selection.plugin.id}, tokens=${tokensUsed}, shared=${dispatched}`
+        `[Dolls] Heartbeat completed for [${genome.id}] drive=${selection.plugin.id}, tokens=${tokensUsed}, shared=${dispatched}, reason=${shareDecisionReason}`
       );
 
       return {

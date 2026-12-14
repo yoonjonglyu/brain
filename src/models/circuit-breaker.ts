@@ -12,6 +12,8 @@ export interface CircuitBreakerConfig {
 export class CircuitBreaker {
   private _failureCounts = new Map<string, number>();
   private _circuitCooldowns = new Map<string, number>();
+  private _overloadCounts = new Map<string, number>();
+  private _avgLatencyMs = new Map<string, number>();
   private _maxFailures: number;
   private _cooldownMs: number;
 
@@ -51,8 +53,12 @@ export class CircuitBreaker {
 
   recordSuccess(modelId: string, durationMs?: number): void {
     this._failureCounts.set(modelId, 0);
+    this._overloadCounts.delete(modelId);
     this._circuitCooldowns.delete(modelId);
-    if (durationMs !== undefined) {
+    if (durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 0) {
+      const prev = this._avgLatencyMs.get(modelId);
+      const next = prev === undefined ? durationMs : Math.round(prev * 0.7 + durationMs * 0.3);
+      this._avgLatencyMs.set(modelId, next);
       logger.recordMetrics('turn_duration', durationMs);
     }
   }
@@ -84,11 +90,24 @@ export class CircuitBreaker {
 
   recordOverload(modelId: string, cooldownMs: number = 30000): void {
     const safeMs = Math.min(Math.max(cooldownMs, 5000), 120000);
+    this._overloadCounts.set(modelId, (this._overloadCounts.get(modelId) || 0) + 1);
     this._circuitCooldowns.set(modelId, Date.now() + safeMs);
     logger.warn(
       `[CircuitBreaker] OVERLOADED: Model [${modelId}] experiencing upstream demand/timeout. Cooldown for ${Math.ceil(safeMs / 1000)}s.`
     );
     logger.recordMetrics('circuit_breaker', 'OVERLOADED');
+  }
+
+  /**
+   * Returns a dynamic penalty score combining recent overload/failure instability and observed latency.
+   * Lower score means healthier & faster model; >= 1000 indicates currently open circuit.
+   */
+  getHealthPenalty(modelId: string): number {
+    if (this.isOpen(modelId)) return 10000;
+    const overloads = this._overloadCounts.get(modelId) || 0;
+    const failures = this._failureCounts.get(modelId) || 0;
+    const avgMs = this._avgLatencyMs.get(modelId) || 0;
+    return overloads * 100 + failures * 25 + Math.round(avgMs / 1000);
   }
 
   /**
@@ -112,6 +131,8 @@ export class CircuitBreaker {
   reset(): void {
     this._failureCounts.clear();
     this._circuitCooldowns.clear();
+    this._overloadCounts.clear();
+    this._avgLatencyMs.clear();
   }
 }
 

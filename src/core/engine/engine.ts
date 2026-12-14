@@ -55,6 +55,11 @@ export class BrainEngine {
     if (session.interrupted) {
       logger.info(`[Engine] Clearing superseded HITL interrupt [${session.interrupted.interruptId || 'unknown'}] on new turn.`);
       session.interrupted = null;
+      try {
+        stateManager.saveSessionSync(session);
+      } catch (saveErr: any) {
+        logger.debug(`[Engine] Session save skipped clearing superseded HITL interrupt: ${saveErr?.message || saveErr}`);
+      }
     }
 
     logger.info(

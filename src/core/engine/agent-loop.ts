@@ -135,26 +135,38 @@ export class AgentLoop {
 
       // [In-Turn Sticky Model & Stuck-Loop Escalator] Keep a healthy fallback model for remaining iterations of this turn
       let activeStepModel = modelOverride || stickyTurnModel;
-      if ((toolGuardrailTracker.failureStreak >= 1 || toolGuardrailTracker.toolNameFailureStreak >= 2) && !activeStepModel) {
+      if ((toolGuardrailTracker.failureStreak >= 2 || toolGuardrailTracker.toolNameFailureStreak >= 2) && !activeStepModel) {
         const fallbackEscalator = modelManager.defaultModelId || cfgGet('default.model', '') || null;
         const primaryEscalator = modelManager.getStageModel ? modelManager.getStageModel('verifier') : fallbackEscalator;
         const baselineModel = modelManager.activeModelId || modelManager.defaultModelId;
         const isModelBlocked = (id?: string | null) =>
           Boolean(id && (modelManager.isCircuitOpen?.(id) || modelManager.circuitBreaker?.isOpen(id)));
+        const healthPenalty = (id: string) =>
+          typeof modelManager.circuitBreaker?.getHealthPenalty === 'function'
+            ? modelManager.circuitBreaker.getHealthPenalty(id)
+            : 0;
 
         if (primaryEscalator && primaryEscalator !== baselineModel) {
-          if (!isModelBlocked(primaryEscalator)) {
-            logger.info(`[Engine] Stuck-Loop Escalation: Tool failure detected (streak=${toolGuardrailTracker.failureStreak}). Escalating turn ${iteration + 1} to [${primaryEscalator}]`);
+          const escalatorPenalty = healthPenalty(primaryEscalator);
+          if (!isModelBlocked(primaryEscalator) && escalatorPenalty < 100) {
+            logger.info(`[Engine] Stuck-Loop Escalation: Repeated tool failure detected (streak=${toolGuardrailTracker.failureStreak}, toolStreak=${toolGuardrailTracker.toolNameFailureStreak}). Escalating turn ${iteration + 1} to [${primaryEscalator}]`);
             activeStepModel = primaryEscalator;
           } else {
             const healthyCandidate = [
               modelManager.modelSettings?.[primaryEscalator]?.fallback,
               ...(modelManager.safetyFallbackChain || []),
-            ].find((cand) => cand && cand !== baselineModel && modelManager.models?.has(cand) && !isModelBlocked(cand));
+            ]
+              .filter((cand): cand is string =>
+                Boolean(cand && cand !== baselineModel && modelManager.models?.has(cand) && !isModelBlocked(cand))
+              )
+              .sort((a, b) => healthPenalty(a) - healthPenalty(b))[0];
 
             if (healthyCandidate) {
-              logger.info(`[Engine] Stuck-Loop Escalation: [${primaryEscalator}] circuit breaker open; escalating turn ${iteration + 1} to [${healthyCandidate}]`);
+              logger.info(`[Engine] Stuck-Loop Escalation: [${primaryEscalator}] unavailable/penalized (${escalatorPenalty}); escalating turn ${iteration + 1} to [${healthyCandidate}]`);
               activeStepModel = healthyCandidate;
+            } else if (!isModelBlocked(primaryEscalator)) {
+              logger.info(`[Engine] Stuck-Loop Escalation: Escalating turn ${iteration + 1} to [${primaryEscalator}]`);
+              activeStepModel = primaryEscalator;
             } else {
               logger.info(`[Engine] Stuck-Loop Escalation skipped: [${primaryEscalator}] circuit breaker is open.`);
             }

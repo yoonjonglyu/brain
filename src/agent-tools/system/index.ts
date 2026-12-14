@@ -177,8 +177,8 @@ export async function captureScreenAsync(targetPath?: string): Promise<any> {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const wantPng = path.extname(dest).toLowerCase() !== '.jpg' && path.extname(dest).toLowerCase() !== '.jpeg';
 
-  try {
-    const cap = await desktopDriver.capture({
+  const captureOnce = () =>
+    desktopDriver.capture({
       savePath: dest,
       format: wantPng ? 'png' : 'jpeg',
       drawGrid: false,
@@ -186,6 +186,20 @@ export async function captureScreenAsync(targetPath?: string): Promise<any> {
       includeUiTree: false,
       includeBase64: true,
     });
+
+  try {
+    let cap;
+    try {
+      cap = await captureOnce();
+    } catch (firstErr: any) {
+      const msg = String(firstErr?.message || firstErr);
+      if (!isTestEnvironment() && /handle is invalid|copyfromscreen/i.test(msg)) {
+        await new Promise((r) => setTimeout(r, 100));
+        cap = await captureOnce();
+      } else {
+        throw firstErr;
+      }
+    }
     if (!cap.success) {
       return {
         success: false,
@@ -786,14 +800,46 @@ export async function inspectDesktopAsync(
     };
   }
 
-  const cap = await desktopDriver.capture({
-    format: 'jpeg',
-    drawSoM: Boolean(drawSoM),
-    drawGrid: Boolean(drawGrid),
-    includeUiTree: true,
-    includeBase64: true,
-    windowQuery: windowQuery || undefined,
-  });
+  let cap;
+  try {
+    try {
+      cap = await desktopDriver.capture({
+        format: 'jpeg',
+        drawSoM: Boolean(drawSoM),
+        drawGrid: Boolean(drawGrid),
+        includeUiTree: true,
+        includeBase64: true,
+        windowQuery: windowQuery || undefined,
+      });
+    } catch (firstErr: any) {
+      const msg = String(firstErr?.message || firstErr);
+      if (!isTestEnvironment() && /handle is invalid|copyfromscreen/i.test(msg)) {
+        await new Promise((r) => setTimeout(r, 100));
+        cap = await desktopDriver.capture({
+          format: 'jpeg',
+          drawSoM: Boolean(drawSoM),
+          drawGrid: Boolean(drawGrid),
+          includeUiTree: true,
+          includeBase64: true,
+          windowQuery: windowQuery || undefined,
+        });
+      } else {
+        throw firstErr;
+      }
+    }
+  } catch (err: any) {
+    const errMsg = String(err?.message || err);
+    return {
+      success: false,
+      error: `Desktop inspection failed: ${errMsg}`,
+      ...(process.platform === 'win32' && /handle is invalid|copyfromscreen/i.test(errMsg)
+        ? {
+            code: 'DESKTOP_CAPTURE_UNAVAILABLE',
+            remediation: 'Screen capture requires an unlocked interactive desktop session.',
+          }
+        : {}),
+    };
+  }
 
   if (!cap.success) {
     return {

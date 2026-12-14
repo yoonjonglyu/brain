@@ -51,10 +51,15 @@ export class FallbackRouter {
       isModelAvailable,
     } = params;
 
+    const tpmCheckCache = new Map<string, boolean>();
     const isTpmAvailable = (id: string): boolean => {
+      if (tpmCheckCache.has(id)) {
+        return tpmCheckCache.get(id)!;
+      }
       const limit = getTpmLimit ? getTpmLimit(id) : 0;
-      if (!limit || limit <= 0) return true;
-      return !this._pacer.isQuotaExceeded(id, estimatedTokens, limit);
+      const available = !limit || limit <= 0 ? true : !this._pacer.isQuotaExceeded(id, estimatedTokens, limit);
+      tpmCheckCache.set(id, available);
+      return available;
     };
 
     const isCapable = (id: string): boolean => {
@@ -72,8 +77,10 @@ export class FallbackRouter {
     };
 
     const candidateChain: string[] = [];
+    const evaluatedIds = new Set<string>();
 
     // 1st candidate (circuit breaker & proactive TPM quota check)
+    evaluatedIds.add(requestedId);
     if (!this._cb.isOpen(requestedId) && isTpmAvailable(requestedId) && isCapable(requestedId)) {
       candidateChain.push(requestedId);
     } else {
@@ -83,14 +90,17 @@ export class FallbackRouter {
     // Build 2nd/3rd fallback chain
     if (configuredFallback) {
       const normFb = normalizeModelId(configuredFallback);
-      if (
-        !candidateChain.includes(normFb) &&
-        !this._cb.isOpen(normFb) &&
-        registeredModelIds.includes(normFb) &&
-        isTpmAvailable(normFb) &&
-        isCapable(normFb)
-      ) {
-        candidateChain.push(normFb);
+      if (!evaluatedIds.has(normFb)) {
+        evaluatedIds.add(normFb);
+        if (
+          !candidateChain.includes(normFb) &&
+          !this._cb.isOpen(normFb) &&
+          registeredModelIds.includes(normFb) &&
+          isTpmAvailable(normFb) &&
+          isCapable(normFb)
+        ) {
+          candidateChain.push(normFb);
+        }
       }
     }
 
@@ -103,6 +113,8 @@ export class FallbackRouter {
 
     for (const hop of safetyHops) {
       const normHop = normalizeModelId(hop);
+      if (evaluatedIds.has(normHop)) continue;
+      evaluatedIds.add(normHop);
       if (
         !candidateChain.includes(normHop) &&
         !this._cb.isOpen(normHop) &&

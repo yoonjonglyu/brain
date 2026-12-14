@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Telegram Runtime Loop, Desktop Bridge, Routing, Doll & Reflection Systemic Fixes (`src/gateway.ts`, `src/core/engine/`, `src/modules/desktop/`, `src/models/`, `src/core/context/`, `src/modules/dolls/`, `src/core/memory/domain-library.ts`)**:
+  - **HITL Concurrency & Persistence**: Persisted cleared superseded `session.interrupted` immediately in `BrainEngine.run()`, and serialized gateway `setHitlHandler` lookup/resumption onto `enqueueSessionTask()` so stale SQLite snapshots cannot trigger late approvals or overwrite newer conversation turns.
+  - **Windows Desktop Bridge & Guardrails**: Fixed PowerShell `Get-UiTreeElements` array double-wrapping (`Normalize-UiList`) that caused `System.Object[] -> System.Int32` errors in `inspectDesktopAsync`; added Win32 `AttachThreadInput` foreground focus activation with honest `isActive` reporting; added transient GDI `"handle is invalid"` retry in `Capture()`/`captureScreenAsync`; serialized desktop GUI tool batches with immediate short-circuit on guardrail blocks in `ResponseDispatcher`; and scoped `ComputerUseGuard` cursor-jump takeover checks to pointer actions unless an active cooldown is engaged.
+  - **Model Routing & Compact Budget**: Eliminated duplicate candidate TPM checks in `FallbackRouter`, added dynamic latency/overload health penalties to `CircuitBreaker.getHealthPenalty()`, raised `AgentLoop` stuck-loop escalation threshold to `>= 2` consecutive failures with health-ranked candidate selection, logged pre-dispatch primary reroutes in `ModelManager`, and stopped L4 `BudgetCompactor` duplicate turn merges into `chat_summary`.
+  - **DOLL Tool SSOT & Profile Alignment**: Fixed `curiosity-drive` & `DollStore` tool typo (`web.searchAsync` → `web.searchWebAsync`) with live `SkillRegistry` normalization on genome load, added missing read-only file permissions to drives, derived Doll session `context.skills`/`profile.skills` dynamically from drive allowlists inside isolated workspaces, and logged explicit `shareDecisionReason` on heartbeat ticks.
+  - **DomainLibrary Reflection Hygiene**: Added `<tool_observation>` stripping, XML/HTML entity decoding, `desktop-automation` domain detection, and `(xN)` error deduplication in `DomainLibrary.reflect()`.
+  - **Verification**: Added regression suite `tests/harness/telegram-loop-hardening.test.ts`.
+
 ### Added
 - **Cross-Tool Authoring, Patching & Execution Hardening (`src/agent-tools/editor/`, `file/`, `web/`, `git/`, `task/`, `shell/`, `memory/`, `system/`, `src/core/memory/artifact-manager.ts`, `src/core/seeds/runtime-constants.ts`)**:
   - Hardened `editor` (`replaceInFileAsync` empty-string replacement & ambiguity guard with `options.replaceAll`, `replaceLinesAsync` strict integer range validation & JS/Python syntax verification, `grepSearchAsync` single-file target support & safe regex error return, atomic writes, scratch filename validation) and `ArtifactManager` (`$&`/`$1`-safe `updatePlanStep()` callback & atomic writes).

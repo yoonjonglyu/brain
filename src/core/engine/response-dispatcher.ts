@@ -33,6 +33,7 @@ const DESKTOP_GUI_TOOL_NAMES = new Set([
   'typeKeysAsync',
   'sendHotkeyAsync',
   'focusWindowAsync',
+  'setClipboardAsync',
 ]);
 
 function isMutatingToolCall(tc?: { skill?: string; skillName?: string }): boolean {
@@ -357,7 +358,12 @@ export class ResponseDispatcher {
       }
     }
 
-    logger.info(`[Engine] Executing ${toolCalls.length} tool call(s) in parallel (iter ${ctx.iteration + 1})`);
+    const hasDesktopGuiBatch =
+      toolCalls.length > 1 &&
+      toolCalls.some((tc) => tc.skill === 'system' && DESKTOP_GUI_TOOL_NAMES.has(tc.skillName));
+    logger.info(
+      `[Engine] Executing ${toolCalls.length} tool call(s) ${hasDesktopGuiBatch ? 'sequentially (desktop order preserved)' : 'in parallel'} (iter ${ctx.iteration + 1})`
+    );
     for (const tc of toolCalls) {
       if (ctx.onProgress) {
         ctx.onProgress({
@@ -370,13 +376,45 @@ export class ResponseDispatcher {
       }
     }
 
-    // 2. Parallel execution (Promise.all)
-    const executed = await Promise.all(
-      toolCalls.map(async (tc) => {
+    // 2. Execute sequentially when desktop GUI ordering matters (short-circuit on desktop policy block),
+    // otherwise execute independent tool calls in parallel.
+    let executed: Array<{ tc: ToolCallParsed; toolResult: any }>;
+    if (hasDesktopGuiBatch) {
+      executed = [];
+      let blockedDesktopReason: string | null = null;
+      for (const tc of toolCalls) {
+        const isDesktopGui = tc.skill === 'system' && DESKTOP_GUI_TOOL_NAMES.has(tc.skillName);
+        if (blockedDesktopReason && isDesktopGui) {
+          executed.push({
+            tc,
+            toolResult: {
+              request_id: tc.request_id,
+              skill: tc.skill,
+              skillName: tc.skillName,
+              success: false,
+              blocked: true,
+              skipped: true,
+              error: `Skipped because preceding desktop action was blocked: ${blockedDesktopReason}`,
+              summary: `Skipped ${tc.skill}.${tc.skillName} after desktop guardrail halt.`,
+            },
+          });
+          continue;
+        }
         const execRes = await executeToolFn(tc, ctx.session, ctx.iteration);
-        return { tc, toolResult: execRes.toolResult };
-      })
-    );
+        const tr = execRes.toolResult;
+        executed.push({ tc, toolResult: tr });
+        if (isDesktopGui && !tr?.success && tr?.blocked) {
+          blockedDesktopReason = String(tr.error || tr.code || 'blocked');
+        }
+      }
+    } else {
+      executed = await Promise.all(
+        toolCalls.map(async (tc) => {
+          const execRes = await executeToolFn(tc, ctx.session, ctx.iteration);
+          return { tc, toolResult: execRes.toolResult };
+        })
+      );
+    }
 
     // 3. Aggregate results and check guardrails / circuit breaker
     const allToolResults: any[] = [];
@@ -403,17 +441,19 @@ export class ResponseDispatcher {
         logger.warn(`[Engine] Tool execution failed: ${tc.skill}.${tc.skillName} -> ${toolResult.error || toolResult.output || 'Unknown error'}`);
         ctx.toolGuardrailTracker.lastSuccessSignature = '';
         ctx.toolGuardrailTracker.identicalSuccessStreak = 0;
-        if (ctx.toolGuardrailTracker.lastSignature === currentSig) {
-          ctx.toolGuardrailTracker.failureStreak++;
-        } else {
-          ctx.toolGuardrailTracker.lastSignature = currentSig;
-          ctx.toolGuardrailTracker.failureStreak = 1;
-        }
-        if (ctx.toolGuardrailTracker.lastToolName === toolKey) {
-          ctx.toolGuardrailTracker.toolNameFailureStreak = (ctx.toolGuardrailTracker.toolNameFailureStreak || 0) + 1;
-        } else {
-          ctx.toolGuardrailTracker.lastToolName = toolKey;
-          ctx.toolGuardrailTracker.toolNameFailureStreak = 1;
+        if (!toolResult.skipped) {
+          if (ctx.toolGuardrailTracker.lastSignature === currentSig) {
+            ctx.toolGuardrailTracker.failureStreak++;
+          } else {
+            ctx.toolGuardrailTracker.lastSignature = currentSig;
+            ctx.toolGuardrailTracker.failureStreak = 1;
+          }
+          if (ctx.toolGuardrailTracker.lastToolName === toolKey) {
+            ctx.toolGuardrailTracker.toolNameFailureStreak = (ctx.toolGuardrailTracker.toolNameFailureStreak || 0) + 1;
+          } else {
+            ctx.toolGuardrailTracker.lastToolName = toolKey;
+            ctx.toolGuardrailTracker.toolNameFailureStreak = 1;
+          }
         }
       } else {
         logger.info(`[Engine] Tool execution succeeded: ${tc.skill}.${tc.skillName}`);

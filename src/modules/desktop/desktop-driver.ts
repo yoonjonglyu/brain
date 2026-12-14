@@ -312,7 +312,7 @@ export class DesktopDriver {
     };
   }
 
-  private async ensureSafeToMutate(): Promise<DesktopActionResult | null> {
+  private async ensureSafeToMutate(mode: 'pointer' | 'keyboard' = 'pointer'): Promise<DesktopActionResult | null> {
     const sessCheck = await this.ensureInteractiveSession();
     if (!sessCheck.ok) {
       return {
@@ -335,8 +335,8 @@ export class DesktopDriver {
       return { success: false, blocked: true, code: winCheck.code, error: winCheck.reason };
     }
 
-    const cursor = await this.exec.getCursorPosition();
-    const takeover = computerUseGuard.checkHumanTakeover(cursor);
+    const cursor = mode === 'keyboard' ? null : await this.exec.getCursorPosition();
+    const takeover = computerUseGuard.checkHumanTakeover(cursor, { mode });
     if (!takeover.allowed) {
       return { success: false, blocked: true, code: takeover.code, error: takeover.reason };
     }
@@ -451,7 +451,7 @@ export class DesktopDriver {
   }
 
   public async typeText(text: string): Promise<DesktopActionResult> {
-    const blocked = await this.ensureSafeToMutate();
+    const blocked = await this.ensureSafeToMutate('keyboard');
     if (blocked) return blocked;
     if (!text) return { success: false, error: 'Text cannot be empty.' };
     await this.exec.typeText(String(text));
@@ -463,7 +463,7 @@ export class DesktopDriver {
     if (!hkDecision.allowed) {
       return { success: false, blocked: true, code: hkDecision.code, error: hkDecision.reason };
     }
-    const blocked = await this.ensureSafeToMutate();
+    const blocked = await this.ensureSafeToMutate('keyboard');
     if (blocked) return blocked;
     await this.exec.sendHotkey(keys);
     return { success: true, keys };

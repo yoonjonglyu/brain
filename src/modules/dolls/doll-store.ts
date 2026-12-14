@@ -8,6 +8,7 @@ import Database from 'better-sqlite3';
 import PATHS from '../../infra/paths.js';
 import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite.js';
 import { resolveCronTimezone } from '../../infra/cron-utils.js';
+import skillRegistry from '../../agent-tools/index.js';
 import type {
   BeliefAtom,
   BeliefCategory,
@@ -91,6 +92,58 @@ export const DEFAULT_ARIA_SEED_BELIEFS: ReadonlyArray<{
   },
 ];
 
+function normalizeDollToolEntry(rawEntry: string): string {
+  const entry = String(rawEntry || '').trim();
+  if (!entry) return '';
+  const dotIdx = entry.indexOf('.');
+  if (dotIdx <= 0) return entry;
+  const skill = entry.slice(0, dotIdx).trim();
+  const fnName = entry.slice(dotIdx + 1).trim();
+  if (!skill || !fnName || fnName === '*') return entry;
+
+  if (typeof skillRegistry.getFunctionMetadata === 'function' && skillRegistry.getFunctionMetadata(skill, fnName)) {
+    return `${skill}.${fnName}`;
+  }
+
+  // Dynamically resolve legacy/renamed tool function names against the live skill registry SSOT
+  const mod: any = (skillRegistry as any)[skill];
+  const fnList: string[] = Array.isArray(mod?.functions)
+    ? mod.functions.map((f: any) => String(f?.name || '')).filter(Boolean)
+    : [];
+  if (fnList.length > 0) {
+    const reqWords = fnName
+      .replace(/Async$/i, '')
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+    const matched = fnList.find((candidate) => {
+      const lower = candidate.toLowerCase();
+      return reqWords.length > 0 && reqWords.every((w) => lower.includes(w));
+    });
+    if (matched) return `${skill}.${matched}`;
+  }
+
+  return `${skill}.${fnName}`;
+}
+
+export function normalizeDollAllowedTools(tools: unknown): string[] {
+  if (!Array.isArray(tools)) return [];
+  const out = new Set<string>();
+  for (const item of tools) {
+    const norm = normalizeDollToolEntry(String(item || ''));
+    if (norm) out.add(norm);
+  }
+  return Array.from(out);
+}
+
+function normalizeLoadedGenome(raw: DollIdentityGenome): DollIdentityGenome {
+  if (raw?.autonomy && Array.isArray(raw.autonomy.allowedTools)) {
+    raw.autonomy.allowedTools = normalizeDollAllowedTools(raw.autonomy.allowedTools);
+  }
+  return raw;
+}
+
 export function createDefaultDollGenome(opts: CreateDefaultDollOptions = {}): DollIdentityGenome {
   const nowIso = new Date().toISOString();
   const name = (opts.name || 'Aria').trim() || 'Aria';
@@ -140,7 +193,15 @@ export function createDefaultDollGenome(opts: CreateDefaultDollOptions = {}): Do
       dailyTokenBudget: 25000,
       maxUnansweredPings: 2,
       timezone: null,
-      allowedTools: ['web.searchAsync', 'web.fetchPageAsync', 'memory.recallAsync', 'file.writeFileAsync'],
+      allowedTools: normalizeDollAllowedTools([
+        'web.searchWebAsync',
+        'web.fetchPageAsync',
+        'memory.recallAsync',
+        'file.readFileAsync',
+        'file.listDirectoryAsync',
+        'file.inspectDirectoryOverview',
+        'file.writeFileAsync',
+      ]),
     },
     channel: {
       mode: 'shared',
@@ -281,7 +342,7 @@ export class DollStore {
       .get() as { genome_json: string } | undefined;
     if (!row?.genome_json) return null;
     try {
-      return JSON.parse(row.genome_json) as DollIdentityGenome;
+      return normalizeLoadedGenome(JSON.parse(row.genome_json) as DollIdentityGenome);
     } catch {
       return null;
     }
@@ -295,7 +356,7 @@ export class DollStore {
       : (db.prepare('SELECT genome_json FROM dolls ORDER BY enabled DESC, updated_at DESC LIMIT 1').get() as { genome_json: string } | undefined);
     if (!row?.genome_json) return null;
     try {
-      return JSON.parse(row.genome_json) as DollIdentityGenome;
+      return normalizeLoadedGenome(JSON.parse(row.genome_json) as DollIdentityGenome);
     } catch {
       return null;
     }
@@ -308,7 +369,7 @@ export class DollStore {
     const out: DollIdentityGenome[] = [];
     for (const r of rows) {
       try {
-        out.push(JSON.parse(r.genome_json) as DollIdentityGenome);
+        out.push(normalizeLoadedGenome(JSON.parse(r.genome_json) as DollIdentityGenome));
       } catch {}
     }
     return out;
