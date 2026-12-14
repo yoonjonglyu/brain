@@ -63,8 +63,12 @@
     if (dockEl) dockEl.style.display = view === 'chat' ? 'block' : 'none';
     if (compStrip && view !== 'chat') {
       compStrip.style.display = 'none';
-    } else if (compStrip && view === 'chat' && window._brainCompanionState && window.BrainCompanion?.updateFromState) {
-      window.BrainCompanion.updateFromState(window._brainCompanionState);
+    } else if (compStrip && view === 'chat') {
+      if (window._brainCompanionState && window.BrainCompanion?.updateFromState) {
+        window.BrainCompanion.updateFromState(window._brainCompanionState);
+      } else if (window._brainDollSnapshot && window.BrainCompanion?.syncDollIdle) {
+        window.BrainCompanion.syncDollIdle(window._brainDollSnapshot);
+      }
     }
 
     const navMap = {

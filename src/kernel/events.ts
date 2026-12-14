@@ -33,3 +33,16 @@ export interface DollActivityPayload {
   summary: string;
   timestamp: string;
 }
+
+export interface AgentActivityPayload {
+  sessionId: string;
+  dollId?: string;
+  state: 'idle' | 'working' | 'observing' | 'awaiting' | 'sweating' | 'success' | 'resting';
+  moodLabel: string;
+  badgeEmoji: string;
+  statusText: string;
+  avatarUrl?: string;
+  isMilestone: boolean;
+  isCritical: boolean;
+  timestamp: string;
+}

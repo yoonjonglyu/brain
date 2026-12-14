@@ -158,7 +158,7 @@ async function runWebUiParityTests() {
     );
     assert.ok(logoRes.body.includes('<svg'), 'aria-logo.svg must contain <svg markup');
 
-    for (const pngAsset of ['aria-logo.png', 'aria-2d.png', 'aria-sd.png']) {
+    for (const pngAsset of ['aria-logo.png', 'aria-2d.png', 'aria-sd.png', 'stickers/idle.png', 'stickers/working.png', 'stickers/sweating.png']) {
       const pngRes = await fetchUrl(port, `/${pngAsset}`);
       assert.strictEqual(pngRes.statusCode, 200, `GET /${pngAsset} must return 200`);
       assert.ok(
@@ -170,6 +170,17 @@ async function runWebUiParityTests() {
         `${pngAsset} must be non-empty (> 1000 bytes)`
       );
     }
+
+    const webpRes = await fetchUrl(port, '/stickers/working.webp');
+    assert.strictEqual(webpRes.statusCode, 200, 'GET /stickers/working.webp must return 200');
+    assert.ok(
+      String(webpRes.headers['content-type'] || '').includes('image/webp'),
+      'GET /stickers/working.webp must serve image/webp'
+    );
+
+    const manifestRes = await fetchUrl(port, '/stickers/manifest.json');
+    assert.strictEqual(manifestRes.statusCode, 200, 'GET /stickers/manifest.json must return 200');
+    assert.strictEqual(manifestRes.json?.transparent, true, 'Sticker manifest must mark transparent=true');
 
     for (const jsFile of WEB_JS_FILES) {
       const jsRes = await fetchUrl(port, `/${jsFile}`);
@@ -199,6 +210,7 @@ async function runWebUiParityTests() {
       '/v1/rsi/status',
       '/v1/sessions',
       '/v1/dolls/status',
+      '/v1/dolls/stickers',
       '/v1/dolls/export',
     ];
 

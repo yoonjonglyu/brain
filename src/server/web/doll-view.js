@@ -255,18 +255,63 @@
     `;
   }
 
+  function renderStickerGalleryCard(genome) {
+    const manifest = window.BrainStore?.getState?.()?.overview?.doll?.stickerManifest;
+    const states = ['idle', 'working', 'observing', 'awaiting', 'sweating', 'success', 'resting'];
+    const base = String(manifest?.webBasePath || './stickers').replace(/\/+$/, '');
+    const curDensity = genome.channel?.interactionDensity || 'expressive';
+    const sendStickers = genome.channel?.sendStickers !== false;
+
+    return `
+      <div class="bento-card bento-span-2">
+        <div class="bento-card-head">
+          <h3>${esc(t('dollStickerGallery'))}</h3>
+          <span class="bento-pill">${esc(curDensity)} · ${sendStickers ? 'WebP ON' : 'WebP OFF'}</span>
+        </div>
+        <div class="doll-sticker-strip">
+          ${states.map((st) => {
+            const entry = manifest?.stickers?.[st];
+            const label = entry?.label || st;
+            const emoji = entry?.emoji || '✨';
+            const file = entry?.png || `${st}.png`;
+            return `
+              <div class="doll-sticker-chip" title="${esc(label)}">
+                <img src="${esc(`${base}/${file}`)}" alt="${esc(label)}" loading="lazy">
+                <span class="doll-sticker-lbl">${esc(emoji)} ${esc(label)}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
   function renderChannelSnapshotsCard(genome, snapshots) {
-    const ch = genome.channel || { mode: 'shared', botTokenEnvKey: '', allowedChatIds: [] };
+    const ch = genome.channel || { mode: 'shared', botTokenEnvKey: '', allowedChatIds: [], interactionDensity: 'expressive', sendStickers: true };
     const snapList = Array.isArray(snapshots) ? snapshots : [];
+    const curDensity = ch.interactionDensity || 'expressive';
+    const stickersEnabled = ch.sendStickers !== false;
 
     return `
       <div class="bento-card">
         <div class="bento-card-head">
           <h3>${esc(t('dollChannelTitle'))}</h3>
-          <span class="bento-pill">${esc(ch.mode || 'shared')}</span>
+          <span class="bento-pill">${esc(ch.mode || 'shared')} · ${esc(curDensity)}</span>
         </div>
 
         <div class="doll-channel-form">
+          <div class="field-block">
+            <label for="doll-interaction-density" class="field-label">${esc(t('dollDensityLabel'))}</label>
+            <select id="doll-interaction-density" class="select-input">
+              <option value="expressive" ${curDensity === 'expressive' ? 'selected' : ''}>${esc(t('dollDensityExpressive'))}</option>
+              <option value="milestone" ${curDensity === 'milestone' ? 'selected' : ''}>${esc(t('dollDensityMilestone'))}</option>
+              <option value="quiet" ${curDensity === 'quiet' ? 'selected' : ''}>${esc(t('dollDensityQuiet'))}</option>
+            </select>
+          </div>
+          <label class="doll-sticker-toggle-row">
+            <input type="checkbox" id="doll-send-stickers" ${stickersEnabled ? 'checked' : ''}>
+            <span>${esc(t('dollStickersEnabled'))}</span>
+          </label>
           <div class="field-block">
             <select id="doll-channel-mode" class="select-input">
               <option value="shared" ${ch.mode === 'shared' ? 'selected' : ''}>${esc(t('dollChannelShared'))}</option>
@@ -370,6 +415,7 @@
       <div class="bento-grid">
         ${renderVitalsCard(genome, dollData.state)}
         ${renderTraitsCard(genome)}
+        ${renderStickerGalleryCard(genome)}
         ${renderDrivesCard(genome)}
         ${renderBeliefsCard(genome, dollData.beliefs)}
         ${renderChannelSnapshotsCard(genome, dollData.snapshots)}
@@ -531,22 +577,30 @@
       const mode = document.getElementById('doll-channel-mode')?.value || 'shared';
       const botTokenEnvKey = document.getElementById('doll-channel-envkey')?.value?.trim() || null;
       const rawChats = document.getElementById('doll-channel-chats')?.value || '';
+      const interactionDensity = document.getElementById('doll-interaction-density')?.value || 'expressive';
+      const sendStickers = Boolean(document.getElementById('doll-send-stickers')?.checked ?? true);
       const allowedChatIds = rawChats
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
       btn.disabled = true;
       try {
-        const { res, data } = await postJson('/v1/dolls/channel', {
-          mode,
-          botTokenEnvKey,
-          allowedChatIds,
-        });
-        if (res.ok && data.success) {
-          store.toast(tt('dollChannelSaved', { mode }), 'info');
+        const [{ res, data }, { res: intRes, data: intData }] = await Promise.all([
+          postJson('/v1/dolls/channel', {
+            mode,
+            botTokenEnvKey,
+            allowedChatIds,
+          }),
+          postJson('/v1/dolls/interaction', {
+            interactionDensity,
+            sendStickers,
+          }),
+        ]);
+        if (res.ok && data.success && intRes.ok && intData.success) {
+          store.toast(tt('dollChannelSaved', { mode: `${mode} · ${interactionDensity}` }), 'info');
           await refreshAllDollTelemetry();
         } else {
-          store.toast(data.error || tt('toastActionFailed'), 'error');
+          store.toast(data.error || intData.error || tt('toastActionFailed'), 'error');
         }
       } finally {
         btn.disabled = false;

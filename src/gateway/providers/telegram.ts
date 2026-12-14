@@ -355,6 +355,35 @@ export class TelegramBotProvider implements GatewayProvider {
     return this.sendMessage(message, { chat_id: chatId || this.chatId, reply_markup: replyMarkup });
   }
 
+  private _resolveMediaPayload(
+    media: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    defaultMime: string,
+    defaultFilename: string
+  ): { buf: Buffer; mimeType: string; filename: string } {
+    let mimeType = defaultMime;
+    let filename = defaultFilename;
+    let buf: Buffer;
+
+    if (typeof media === 'string') {
+      buf = fs.readFileSync(media);
+      const ext = path.extname(media).toLowerCase();
+      if (ext === '.png') mimeType = 'image/png';
+      else if (ext === '.webp') mimeType = 'image/webp';
+      else if (ext === '.gif') mimeType = 'image/gif';
+      else if (ext === '.jpg' || ext === '.jpeg') mimeType = 'image/jpeg';
+      filename = path.basename(media) || filename;
+    } else if (Buffer.isBuffer(media)) {
+      buf = media;
+    } else if (media && typeof media === 'object' && media.base64) {
+      buf = Buffer.from(media.base64, 'base64');
+      mimeType = media.mimeType || mimeType;
+      filename = media.filename || filename;
+    } else {
+      throw new Error('Invalid media payload');
+    }
+    return { buf, mimeType, filename };
+  }
+
   async sendPhoto(
     photo: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
     caption: string = '',
@@ -362,39 +391,18 @@ export class TelegramBotProvider implements GatewayProvider {
   ): Promise<any> {
     try {
       const targetChatId = options.chat_id || options.chatId || this.chatId;
-      let buf: Buffer;
-      let mimeType = 'image/jpeg';
-      let filename = 'snapshot.jpg';
-
-      if (typeof photo === 'string') {
-        buf = fs.readFileSync(photo);
-        const ext = path.extname(photo).toLowerCase();
-        if (ext === '.png') {
-          mimeType = 'image/png';
-        } else if (ext === '.webp') {
-          mimeType = 'image/webp';
-        } else if (ext === '.gif') {
-          mimeType = 'image/gif';
-        }
-        filename = path.basename(photo) || filename;
-      } else if (Buffer.isBuffer(photo)) {
-        buf = photo;
-        mimeType = options.mimeType || mimeType;
-        filename = options.filename || filename;
-      } else if (photo && typeof photo === 'object' && photo.base64) {
-        buf = Buffer.from(photo.base64, 'base64');
-        mimeType = photo.mimeType || mimeType;
-        filename = photo.filename || (mimeType === 'image/png' ? 'snapshot.png' : 'snapshot.jpg');
-      } else {
-        throw new Error('Invalid photo payload');
-      }
+      const resolved = this._resolveMediaPayload(
+        photo,
+        options.mimeType || 'image/jpeg',
+        options.filename || (options.mimeType === 'image/png' ? 'snapshot.png' : 'snapshot.jpg')
+      );
 
       const form = new FormData();
       form.append('chat_id', String(targetChatId));
       if (caption) {
         form.append('caption', String(caption).slice(0, 1024));
       }
-      form.append('photo', new Blob([new Uint8Array(buf)], { type: mimeType }), filename);
+      form.append('photo', new Blob([new Uint8Array(resolved.buf)], { type: resolved.mimeType }), resolved.filename);
 
       const res = await fetch(`${this.baseUrl}/sendPhoto`, {
         method: 'POST',
@@ -408,6 +416,46 @@ export class TelegramBotProvider implements GatewayProvider {
       return data;
     } catch (error: any) {
       throw new Error(`Telegram sendPhoto failed: ${error.message}`);
+    }
+  }
+
+  async sendSticker(
+    sticker: Buffer | { base64: string; mimeType?: string; filename?: string } | string,
+    options: Record<string, any> = {}
+  ): Promise<any> {
+    try {
+      const targetChatId = options.chat_id || options.chatId || this.chatId;
+      const resolved = this._resolveMediaPayload(
+        sticker,
+        options.mimeType || 'image/webp',
+        options.filename || 'sticker.webp'
+      );
+
+      const form = new FormData();
+      form.append('chat_id', String(targetChatId));
+      if (options.disable_notification) {
+        form.append('disable_notification', 'true');
+      }
+      if (options.reply_markup) {
+        form.append(
+          'reply_markup',
+          typeof options.reply_markup === 'string' ? options.reply_markup : JSON.stringify(options.reply_markup)
+        );
+      }
+      form.append('sticker', new Blob([new Uint8Array(resolved.buf)], { type: resolved.mimeType }), resolved.filename);
+
+      const res = await fetch(`${this.baseUrl}/sendSticker`, {
+        method: 'POST',
+        body: form,
+        signal: AbortSignal.timeout(20000),
+      });
+      const data: any = await res.json();
+      if (!res.ok || data?.ok === false) {
+        throw new Error(data?.description || `HTTP ${res.status}`);
+      }
+      return data;
+    } catch (error: any) {
+      throw new Error(`Telegram sendSticker failed: ${error.message}`);
     }
   }
 

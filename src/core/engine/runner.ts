@@ -30,6 +30,7 @@ import { stripXmlAndCdata } from '../../protocol/parser.js';
 import { registerChronicleListeners } from '../../modules/chronicle/index.js';
 import { registerCharacterListeners } from '../../modules/character/index.js';
 import { registerDollListeners } from '../../modules/dolls/index.js';
+import { emitAgentActivityFromSignal } from '../../gateway/doll-companion-hook.js';
 import type { Session, EngineResult, ConversationHistoryItem } from 'types';
 import type { ProgressCallback } from './engine.js';
 
@@ -322,10 +323,29 @@ export class BrainRunner {
         session.context._turnCrossChannelLines = turnRecall.crossChannelLines;
       }
 
+      const runSessionId = session?.sessionId || (session as any)?.id || 'default';
+      emitAgentActivityFromSignal(runSessionId, { type: 'thinking', iteration: 1 });
+      const wrappedProgress: ProgressCallback = (evt: any) => {
+        if (evt) {
+          emitAgentActivityFromSignal(runSessionId, evt);
+        }
+        if (onProgress) {
+          onProgress(evt);
+        }
+      };
+
       try {
-        const result = await engine.run(session, userInput, history, onProgress);
+        const result = await engine.run(session, userInput, history, wrappedProgress);
+        if (result?.interrupted) {
+          emitAgentActivityFromSignal(runSessionId, { type: 'interrupt' });
+        } else if (result?.error) {
+          emitAgentActivityFromSignal(runSessionId, { type: 'error', isError: true });
+        } else {
+          emitAgentActivityFromSignal(runSessionId, { type: 'final_response' });
+        }
         return this._finalizeRunResult(session, userInput, result, activeWindow);
       } catch (error: any) {
+        emitAgentActivityFromSignal(runSessionId, { type: 'error', isError: true, message: error?.message });
         return this._handleExecutionError(session, error);
       } finally {
         if (session.context) {

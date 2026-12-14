@@ -23,6 +23,7 @@ import {
   formatAttachmentPromptContext,
 } from './gateway/media-handler.js';
 import { GatewayProgressStreamer } from './gateway/progress-updater.js';
+import { createGatewayDollCompanionHook } from './gateway/doll-companion-hook.js';
 import { canApproveGate, canRunSlashCommand, resolveSenderRole } from './guards/rbac.js';
 import auditLogger from './infra/audit-logger.js';
 import config from './infra/config/index.js';
@@ -429,22 +430,34 @@ export async function main(): Promise<void> {
               progressStreamer.startTyping();
             }
 
-            const onProgress = progressStreamer
-              ? (evt: any) => {
-                  if (!evt || !evt.message) return;
-                  if (evt.type === 'tool_call' || evt.type === 'thinking' || evt.type === 'interrupt') {
-                    void progressStreamer.start().then(() => progressStreamer.pushStep(String(evt.message).slice(0, 100)));
-                  }
-                }
-              : null;
+            const companionHook = createGatewayDollCompanionHook({
+              provider: activeProvider,
+              targetId,
+              sessionId,
+              isBackground: false,
+            });
+
+            const onProgress = (evt: any) => {
+              if (!evt) return;
+              companionHook.onProgress(evt);
+              if (
+                progressStreamer &&
+                evt.message &&
+                (evt.type === 'tool_call' || evt.type === 'thinking' || evt.type === 'interrupt')
+              ) {
+                void progressStreamer.start().then(() => progressStreamer.pushStep(String(evt.message).slice(0, 100)));
+              }
+            };
 
             try {
               const runRes = await runner.run(session, finalInput, prevHistory, onProgress);
+              companionHook.onFinal(runRes);
               if (progressStreamer) {
                 await progressStreamer.finish(runRes?.interrupted ? '⏸️ Awaiting HITL approval...' : undefined);
               }
               return runRes;
             } catch (runErr) {
+              companionHook.onError(runErr);
               if (progressStreamer) {
                 await progressStreamer.finish('❌ Execution failed.');
               }

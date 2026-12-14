@@ -18,7 +18,9 @@
   let voiceEnabled = localStorage.getItem('brain_voice_enabled') === 'true';
   let recognition = null;
   let isRecording = false;
+  let activeResetTimer = null;
   window._brainCompanionState = null;
+  window._brainDollSnapshot = null;
   window._brainProfileAvatars = window._brainProfileAvatars || {};
 
   const stripEl = document.getElementById('companion-strip');
@@ -172,8 +174,107 @@
     }
   }
 
+  function resolveDollStickerUrl(stateKey) {
+    const manifest = window._brainDollSnapshot?.stickerManifest;
+    const entry = manifest?.stickers?.[stateKey] || manifest?.stickers?.idle;
+    const base = String(manifest?.webBasePath || './stickers').replace(/\/+$/, '');
+    const file = entry?.png || `${stateKey || 'idle'}.png`;
+    return `${base}/${file}`;
+  }
+
+  function applyStickerAvatar(imgUrl, altText, isLive) {
+    if (!avatarWrap) return;
+    const img = document.createElement('img');
+    img.src = window.withServerAuthToken ? window.withServerAuthToken(imgUrl) : imgUrl;
+    img.alt = altText || 'Aria';
+    img.className = isLive ? 'companion-avatar-img is-sticker is-live' : 'companion-avatar-img is-sticker';
+    avatarWrap.replaceChildren(img);
+  }
+
+  function syncDollIdle(dollSnap) {
+    if (!dollSnap || !dollSnap.mounted) return;
+    window._brainDollSnapshot = dollSnap;
+    const curState = window._brainCompanionState;
+    if (curState && curState.isPersona) return;
+    if (!stripEl) return;
+
+    const chatEl = document.getElementById('chat-workspace');
+    if (chatEl && chatEl.style.display === 'none') return;
+
+    stripEl.style.display = 'flex';
+    applyStickerAvatar(resolveDollStickerUrl('idle'), dollSnap.name || 'Aria', false);
+    if (nameEl) nameEl.textContent = dollSnap.name || 'Aria';
+    if (moodBadgeEl) {
+      moodBadgeEl.className = 'mood-pill mood-calm';
+      moodBadgeEl.textContent = `🐉 ${dollSnap.mood || '대기 중'}`;
+    }
+    if (tierTextEl) {
+      const energyPct = Math.round(Number(dollSnap.energy ?? 0.85) * 100);
+      tierTextEl.textContent = `Doll · Energy ${energyPct}% · ${dollSnap.interactionDensity || 'expressive'}`;
+    }
+    if (affinityFillEl) {
+      affinityFillEl.style.width = `${Math.round(Number(dollSnap.energy ?? 0.85) * 100)}%`;
+    }
+  }
+
+  function updateFromActivity(activity) {
+    if (!activity || !activity.state) return;
+    const activeSessionId = window.BrainStore?.getState?.().currentSessionId;
+    if (activity.sessionId && activeSessionId && activity.sessionId !== activeSessionId && activity.sessionId.startsWith('telegram:')) {
+      // Still reflect Gateway background companion activity softly if user is watching dashboard
+    }
+
+    if (activeResetTimer) {
+      clearTimeout(activeResetTimer);
+      activeResetTimer = null;
+    }
+
+    if (!stripEl) return;
+    const chatEl = document.getElementById('chat-workspace');
+    if (!chatEl || chatEl.style.display !== 'none') {
+      stripEl.style.display = 'flex';
+    }
+
+    const avatarSrc = activity.avatarUrl || resolveDollStickerUrl(activity.state);
+    applyStickerAvatar(avatarSrc, window._brainDollSnapshot?.name || 'Aria', true);
+
+    if (nameEl && window._brainDollSnapshot?.name) {
+      nameEl.textContent = window._brainDollSnapshot.name;
+    }
+    if (moodBadgeEl) {
+      const tone = activity.state === 'sweating' || activity.state === 'awaiting'
+        ? 'mood-concerned'
+        : activity.state === 'success'
+          ? 'mood-excited'
+          : 'mood-playful';
+      moodBadgeEl.className = `mood-pill ${tone}`;
+      moodBadgeEl.textContent = `${activity.badgeEmoji || '⚡'} ${activity.moodLabel || activity.state}`;
+    }
+    if (sceneTextEl) {
+      const txt = String(activity.statusText || '').trim();
+      sceneTextEl.textContent = txt;
+      sceneTextEl.style.display = txt ? 'inline-flex' : 'none';
+    }
+
+    if (activity.state === 'success') {
+      activeResetTimer = setTimeout(() => {
+        activeResetTimer = null;
+        if (window.BrainStore?.getState?.().overview?.doll?.mounted) {
+          window.BrainStore.setState('agentActivity', null);
+          syncDollIdle(window.BrainStore.getState().overview.doll);
+          if (sceneTextEl) {
+            sceneTextEl.textContent = '';
+            sceneTextEl.style.display = 'none';
+          }
+        }
+      }, 4500);
+    }
+  }
+
   window.BrainCompanion = {
     updateFromState,
+    updateFromActivity,
+    syncDollIdle,
     speakResponse,
     syncVoiceButton,
     getAvatarUrl: function getAvatarUrl(profileId) {

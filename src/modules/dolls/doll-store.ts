@@ -141,6 +141,14 @@ function normalizeLoadedGenome(raw: DollIdentityGenome): DollIdentityGenome {
   if (raw?.autonomy && Array.isArray(raw.autonomy.allowedTools)) {
     raw.autonomy.allowedTools = normalizeDollAllowedTools(raw.autonomy.allowedTools);
   }
+  if (raw?.channel) {
+    if (!raw.channel.interactionDensity) {
+      raw.channel.interactionDensity = 'expressive';
+    }
+    if (typeof raw.channel.sendStickers !== 'boolean') {
+      raw.channel.sendStickers = true;
+    }
+  }
   return raw;
 }
 
@@ -208,6 +216,8 @@ export function createDefaultDollGenome(opts: CreateDefaultDollOptions = {}): Do
       dedicatedPlatform: null,
       botTokenEnvKey: null,
       allowedChatIds: [],
+      interactionDensity: 'expressive',
+      sendStickers: true,
     },
     createdAt: nowIso,
     updatedAt: nowIso,

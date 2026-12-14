@@ -68,11 +68,54 @@ export interface DollAutonomyPolicy {
   allowedTools: string[];
 }
 
+export type DollExpressionState =
+  | 'idle'
+  | 'working'
+  | 'observing'
+  | 'awaiting'
+  | 'sweating'
+  | 'success'
+  | 'resting';
+
+export type DollInteractionDensity = 'quiet' | 'milestone' | 'expressive';
+
+export interface DollStickerEntry {
+  state: DollExpressionState;
+  label: string;
+  emoji: string;
+  png: string;
+  webp: string;
+  fallbackState?: DollExpressionState;
+}
+
+export interface DollStickerManifest {
+  packId: string;
+  dollId: string;
+  version: number;
+  transparent: boolean;
+  size: number;
+  webBasePath: string;
+  stickers: Record<DollExpressionState, DollStickerEntry>;
+}
+
+export interface DollExpressionResolution {
+  state: DollExpressionState;
+  moodLabel: string;
+  badgeEmoji: string;
+  statusText: string;
+  isMilestone: boolean;
+  isCritical: boolean;
+  priority: number;
+}
+
 export interface DollChannelConfig {
   mode: 'shared' | 'dedicated';
   dedicatedPlatform?: 'telegram' | null;
   botTokenEnvKey?: string | null;
   allowedChatIds?: string[];
+  interactionDensity?: DollInteractionDensity;
+  stickerCooldownMs?: number;
+  sendStickers?: boolean;
 }
 
 export interface DollIdentityGenome {

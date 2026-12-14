@@ -25,6 +25,7 @@
     overview: null,
     rsi: null,
     doll: null,
+    agentActivity: null,
     rsiFilter: 'all',
     selectedProposalId: null,
     sessions: [],
@@ -200,6 +201,9 @@
         if (Array.isArray(snap.sessions)) {
           setState('sessions', snap.sessions);
         }
+        if (snap.doll && snap.doll.mounted && !state.agentActivity && window.BrainCompanion?.syncDollIdle) {
+          window.BrainCompanion.syncDollIdle(snap.doll);
+        }
       } catch (_) {}
     });
 
@@ -221,6 +225,18 @@
         }
         if (state.activeView === 'dolls' || state.doll !== null) {
           refreshDoll();
+        }
+      } catch (_) {}
+    });
+
+    eventSource.addEventListener('agent_activity', function (evt) {
+      try {
+        const payload = JSON.parse(evt.data);
+        if (payload && payload.state) {
+          setState('agentActivity', payload);
+          if (window.BrainCompanion?.updateFromActivity) {
+            window.BrainCompanion.updateFromActivity(payload);
+          }
         }
       } catch (_) {}
     });

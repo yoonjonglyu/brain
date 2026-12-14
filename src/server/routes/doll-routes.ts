@@ -1,10 +1,17 @@
 // src/server/routes/doll-routes.ts
 // REST API for Single-Harness Doll Identity, Drives, Heartbeat, Evolution & Switchable Channel (/v1/dolls/*)
 
+import fs from 'fs';
 import http from 'http';
+import path from 'path';
 import url from 'url';
 import dollManager from '../../modules/dolls/index.js';
-import type { BeliefCategory, DriveId } from '../../modules/dolls/types.js';
+import type {
+  BeliefCategory,
+  DollExpressionState,
+  DollInteractionDensity,
+  DriveId,
+} from '../../modules/dolls/types.js';
 import { globalEventBus } from '../../kernel/event-bus.js';
 import type { DollActivityPayload } from '../../kernel/events.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
@@ -14,6 +21,12 @@ const VALID_BELIEF_CATEGORIES: ReadonlySet<string> = new Set([
   'interest',
   'habit',
   'opinion',
+]);
+
+const VALID_INTERACTION_DENSITIES: ReadonlySet<DollInteractionDensity> = new Set([
+  'quiet',
+  'milestone',
+  'expressive',
 ]);
 
 function emitDollActivity(payload: Omit<DollActivityPayload, 'timestamp'>): void {
@@ -38,6 +51,41 @@ export async function handleDollRoutes(
   if (pathname === '/v1/dolls/status' && method === 'GET') {
     const snap = dollManager.getStatusSnapshot();
     sendJson(res, 200, { success: true, ...snap });
+    return true;
+  }
+
+  // GET /v1/dolls/stickers
+  if (pathname === '/v1/dolls/stickers' && method === 'GET') {
+    const requestedId = typeof _parsedUrl.query?.dollId === 'string' ? _parsedUrl.query.dollId : undefined;
+    const manifest = dollManager.getStickerManifest(requestedId);
+    const snap = dollManager.getStatusSnapshot(requestedId);
+    sendJson(res, 200, {
+      success: true,
+      manifest,
+      interactionDensity: snap.genome?.channel?.interactionDensity || 'expressive',
+      sendStickers: snap.genome?.channel?.sendStickers !== false,
+    });
+    return true;
+  }
+
+  // GET /v1/dolls/stickers/file/:dollId/:filename
+  if (pathname.startsWith('/v1/dolls/stickers/file/') && method === 'GET') {
+    const relParts = pathname.slice('/v1/dolls/stickers/file/'.length).split('/').filter(Boolean);
+    const dollId = decodeURIComponent(relParts[0] || 'aria');
+    const filename = path.basename(decodeURIComponent(relParts[1] || 'idle.png'));
+    const ext = path.extname(filename).toLowerCase();
+    const state = (path.basename(filename, ext) || 'idle') as DollExpressionState;
+    const fmt: 'webp' | 'png' = ext === '.webp' ? 'webp' : 'png';
+    const resolved = dollManager.resolveStickerAsset(state, fmt, dollId);
+    if (!resolved || !fs.existsSync(resolved.filePath)) {
+      sendJson(res, 404, { success: false, error: 'Sticker asset not found.' });
+      return true;
+    }
+    res.writeHead(200, {
+      'Content-Type': fmt === 'webp' ? 'image/webp' : 'image/png',
+      'Cache-Control': 'public, max-age=300',
+    });
+    fs.createReadStream(resolved.filePath).pipe(res);
     return true;
   }
 
@@ -234,6 +282,35 @@ export async function handleDollRoutes(
       sendJson(res, 200, { success: true, genome: updated });
     } catch (err: any) {
       sendJson(res, 400, { success: false, code: err.code, error: err.message });
+    }
+    return true;
+  }
+
+  // POST /v1/dolls/interaction
+  if (pathname === '/v1/dolls/interaction' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const snap = dollManager.getStatusSnapshot(body?.dollId);
+    if (!snap.genome) {
+      sendJson(res, 404, { success: false, error: 'No Doll initialized.' });
+      return true;
+    }
+    const density = (body?.interactionDensity || snap.genome.channel?.interactionDensity || 'expressive') as DollInteractionDensity;
+    if (!VALID_INTERACTION_DENSITIES.has(density)) {
+      sendJson(res, 400, {
+        success: false,
+        error: 'interactionDensity must be "quiet", "milestone", or "expressive".',
+      });
+      return true;
+    }
+    try {
+      const updated = dollManager.setInteractionDensity(density, {
+        dollId: snap.genome.id,
+        ...(typeof body?.sendStickers === 'boolean' ? { sendStickers: body.sendStickers } : {}),
+        ...(typeof body?.stickerCooldownMs === 'number' ? { stickerCooldownMs: body.stickerCooldownMs } : {}),
+      });
+      sendJson(res, 200, { success: true, genome: updated });
+    } catch (err: any) {
+      sendJson(res, 400, { success: false, error: err.message });
     }
     return true;
   }

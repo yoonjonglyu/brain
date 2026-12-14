@@ -1,0 +1,66 @@
+{
+  "packId": "aria-sd-default",
+  "dollId": "aria",
+  "version": 1,
+  "transparent": true,
+  "size": 512,
+  "webBasePath": "./stickers",
+  "stickers": {
+    "idle": {
+      "state": "idle",
+      "label": "대기 중",
+      "emoji": "🐉",
+      "png": "idle.png",
+      "webp": "idle.webp",
+      "fallbackState": "idle"
+    },
+    "working": {
+      "state": "working",
+      "label": "작업 처리 중",
+      "emoji": "⚡",
+      "png": "working.png",
+      "webp": "working.webp",
+      "fallbackState": "observing"
+    },
+    "observing": {
+      "state": "observing",
+      "label": "살펴보는 중",
+      "emoji": "🔍",
+      "png": "observing.png",
+      "webp": "observing.webp",
+      "fallbackState": "working"
+    },
+    "awaiting": {
+      "state": "awaiting",
+      "label": "확인 기다리는 중",
+      "emoji": "🙏",
+      "png": "awaiting.png",
+      "webp": "awaiting.webp",
+      "fallbackState": "observing"
+    },
+    "sweating": {
+      "state": "sweating",
+      "label": "복구/재시도 중",
+      "emoji": "💧",
+      "png": "sweating.png",
+      "webp": "sweating.webp",
+      "fallbackState": "awaiting"
+    },
+    "success": {
+      "state": "success",
+      "label": "완료!",
+      "emoji": "✨",
+      "png": "success.png",
+      "webp": "success.webp",
+      "fallbackState": "idle"
+    },
+    "resting": {
+      "state": "resting",
+      "label": "휴식 시간",
+      "emoji": "🌙",
+      "png": "resting.png",
+      "webp": "resting.webp",
+      "fallbackState": "idle"
+    }
+  }
+}

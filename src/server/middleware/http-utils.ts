@@ -141,6 +141,7 @@ export function serveStaticFile(
     '.json': 'application/json',
     '.obj': 'text/plain; charset=utf-8',
     '.png': 'image/png',
+    '.webp': 'image/webp',
     '.svg': 'image/svg+xml',
   };
 

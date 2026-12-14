@@ -2,11 +2,12 @@
 // Single-Harness Autonomous Identity Slash Command: /doll
 
 import dollManager from '../modules/dolls/index.js';
-import type { BeliefCategory, DriveId } from '../modules/dolls/types.js';
+import type { BeliefCategory, DollInteractionDensity, DriveId } from '../modules/dolls/types.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 const VALID_DRIVES = new Set<DriveId>(['curiosity', 'care', 'craft', 'order']);
 const VALID_BELIEF_CATEGORIES = new Set<BeliefCategory>(['value', 'interest', 'habit', 'opinion']);
+const VALID_DENSITIES = new Set<DollInteractionDensity>(['quiet', 'milestone', 'expressive']);
 
 export function buildDollHelpText(): string {
   return [
@@ -34,6 +35,7 @@ export function buildDollHelpText(): string {
     '  • /doll rollback <version>       - Restore traits & genome to a saved snapshot version',
     '  • /doll export [--md]            - Export full identity, beliefs & journal as SOUL.md Markdown',
     '  • /doll channel [shared|dedicated] [ENV_KEY] - View or switch proactive channel mode',
+    '  • /doll density [quiet|milestone|expressive] [stickers:on|off] - Configure live SD sticker reaction density',
     '  • /doll help                     - Display this command guide',
   ].join('\n');
 }
@@ -42,7 +44,7 @@ export const dollHandler: SlashCommandHandler = {
   name: 'doll',
   aliases: ['dolls'],
   description:
-    'Manage mounted single-harness Doll identity (/doll [init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel])',
+    'Manage mounted single-harness Doll identity (/doll [init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density])',
   category: 'session',
   async execute(args: string[], ctx?: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
@@ -237,6 +239,42 @@ export const dollHandler: SlashCommandHandler = {
       }
     }
 
+    if (sub === 'density' || sub === 'stickers') {
+      const snap = dollManager.getStatusSnapshot();
+      if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };
+      const rawDensity = (args[1] || '').toLowerCase() as DollInteractionDensity;
+      const stickerArg = (args.find((a) => /^stickers:(on|off)$/i.test(a)) || '').toLowerCase();
+      const sendStickers = stickerArg ? stickerArg.endsWith(':on') : undefined;
+      if (!rawDensity) {
+        const curDensity = snap.genome.channel.interactionDensity || 'expressive';
+        const curStickers = snap.genome.channel.sendStickers !== false;
+        const manifest = dollManager.getStickerManifest(snap.genome.id);
+        return {
+          output:
+            `🎭 Doll Interaction Density: \`${curDensity}\` | Telegram Stickers: \`${curStickers ? 'on' : 'off'}\`\n` +
+            `• Sticker Pack: \`${manifest.packId}\` (${Object.keys(manifest.stickers).length} states, ${manifest.transparent ? 'transparent' : 'opaque'} ${manifest.size}px)\n` +
+            `Usage: /doll density <quiet|milestone|expressive> [stickers:on|off]`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      if (!VALID_DENSITIES.has(rawDensity)) {
+        return {
+          output: `❌ Invalid density '${args[1]}'. Choose one of: quiet, milestone, expressive.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const updated = dollManager.setInteractionDensity(rawDensity, {
+        dollId: snap.genome.id,
+        ...(typeof sendStickers === 'boolean' ? { sendStickers } : {}),
+      });
+      return {
+        output:
+          `🎭 Interaction density updated -> \`${updated.channel.interactionDensity}\` ` +
+          `(Telegram stickers: \`${updated.channel.sendStickers !== false ? 'on' : 'off'}\`)`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
     if (sub === 'history') {
       const snap = dollManager.getStatusSnapshot();
       if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };
@@ -284,6 +322,42 @@ export const dollHandler: SlashCommandHandler = {
       } catch (err: any) {
         return { output: `❌ ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
+    }
+
+    if (sub === 'density' || sub === 'stickers') {
+      const snap = dollManager.getStatusSnapshot();
+      if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };
+      const rawDensity = (args[1] || '').toLowerCase() as DollInteractionDensity;
+      const stickerArg = (args.find((a) => /^stickers:(on|off)$/i.test(a)) || '').toLowerCase();
+      const sendStickers = stickerArg ? stickerArg.endsWith(':on') : undefined;
+      if (!rawDensity) {
+        const curDensity = snap.genome.channel.interactionDensity || 'expressive';
+        const curStickers = snap.genome.channel.sendStickers !== false;
+        const manifest = dollManager.getStickerManifest(snap.genome.id);
+        return {
+          output:
+            `🎭 Doll Interaction Density: \`${curDensity}\` | Telegram Stickers: \`${curStickers ? 'on' : 'off'}\`\n` +
+            `• Sticker Pack: \`${manifest.packId}\` (${Object.keys(manifest.stickers).length} states, ${manifest.transparent ? 'transparent' : 'opaque'} ${manifest.size}px)\n` +
+            `Usage: /doll density <quiet|milestone|expressive> [stickers:on|off]`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      if (!VALID_DENSITIES.has(rawDensity)) {
+        return {
+          output: `❌ Invalid density '${args[1]}'. Choose one of: quiet, milestone, expressive.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const updated = dollManager.setInteractionDensity(rawDensity, {
+        dollId: snap.genome.id,
+        ...(typeof sendStickers === 'boolean' ? { sendStickers } : {}),
+      });
+      return {
+        output:
+          `🎭 Interaction density updated -> \`${updated.channel.interactionDensity}\` ` +
+          `(Telegram stickers: \`${updated.channel.sendStickers !== false ? 'on' : 'off'}\`)`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
     }
 
     return {

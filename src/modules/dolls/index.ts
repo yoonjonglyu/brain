@@ -18,16 +18,30 @@ import { careDrive } from './drives/care-drive.js';
 import { craftDrive } from './drives/craft-drive.js';
 import { orderDrive } from './drives/order-drive.js';
 import { DollChannelBridge } from './channel-bridge.js';
-import { DollHeartbeatEngine, type HeartbeatTickOptions } from './heartbeat-engine.js';
+import { DollHeartbeatEngine, isInQuietHours, type HeartbeatTickOptions } from './heartbeat-engine.js';
 import { DollEvolutionEngine } from './evolution-engine.js';
+import {
+  StickerPackManager,
+  defaultStickerPackManager,
+} from './sticker-pack.js';
+import {
+  resolveDollExpression,
+  type ExpressionContext,
+  type ProgressSignal,
+} from './expression-mapper.js';
 import type {
   BeliefAtom,
   BeliefCategory,
+  DollExpressionResolution,
+  DollExpressionState,
   DollIdentityGenome,
   DollIdentityProjectionContext,
   DollInnerState,
+  DollInteractionDensity,
   DollJournalEntry,
   DollIdentitySnapshot,
+  DollStickerEntry,
+  DollStickerManifest,
   DriveId,
   EvolutionCycleResult,
   HeartbeatResult,
@@ -42,6 +56,9 @@ export * from './drives/drive-registry.js';
 export * from './channel-bridge.js';
 export * from './heartbeat-engine.js';
 export * from './evolution-engine.js';
+export * from './sticker-pack.js';
+export * from './expression-mapper.js';
+export * from './interaction-policy.js';
 
 export class DollManager {
   public readonly store: DollStore;
@@ -51,6 +68,7 @@ export class DollManager {
   public readonly channelBridge: DollChannelBridge;
   public readonly heartbeat: DollHeartbeatEngine;
   public readonly evolution: DollEvolutionEngine;
+  public readonly stickers: StickerPackManager;
 
   constructor(customDbPath?: string) {
     this.store = new DollStore(customDbPath);
@@ -69,6 +87,7 @@ export class DollManager {
       this.channelBridge
     );
     this.evolution = new DollEvolutionEngine(this.store);
+    this.stickers = customDbPath ? new StickerPackManager() : defaultStickerPackManager;
   }
 
   public initDefaultDoll(opts: CreateDefaultDollOptions = {}): DollIdentityGenome {
@@ -179,6 +198,60 @@ export class DollManager {
     const target = dollId ? this.store.getDoll(dollId) : (this.store.getMountedDoll() || this.store.getDoll());
     if (!target) throw new Error('No Doll initialized.');
     return this.evolution.recordEvidence(target.id, { category, statement });
+  }
+
+  public resolveExpression(signal: ProgressSignal, ctx: ExpressionContext = {}): DollExpressionResolution {
+    const mounted = this.store.getMountedDoll() || this.store.getDoll();
+    return resolveDollExpression(signal, {
+      dollName: mounted?.anchor.name,
+      inQuietHours: mounted
+        ? isInQuietHours(new Date(), mounted.autonomy.quietHours, mounted.autonomy.timezone)
+        : false,
+      ...ctx,
+    });
+  }
+
+  public getStickerManifest(dollId?: string): DollStickerManifest {
+    const targetId = dollId || this.store.getMountedDoll()?.id || this.store.getDoll()?.id || 'aria';
+    return this.stickers.getManifest(targetId);
+  }
+
+  public resolveStickerAsset(
+    state: DollExpressionState,
+    format: 'webp' | 'png' = 'webp',
+    dollId?: string
+  ): { filePath: string; resolvedState: DollExpressionState; entry: DollStickerEntry; webUrl: string } | null {
+    const targetId = dollId || this.store.getMountedDoll()?.id || this.store.getDoll()?.id || 'aria';
+    const found = this.stickers.resolveStickerFile(targetId, state, format);
+    if (!found) return null;
+    return {
+      ...found,
+      webUrl: this.stickers.resolvePublicWebUrl(targetId, found.resolvedState),
+    };
+  }
+
+  public setInteractionDensity(
+    density: DollInteractionDensity,
+    opts: { dollId?: string; sendStickers?: boolean; stickerCooldownMs?: number } = {}
+  ): DollIdentityGenome {
+    const target = opts.dollId ? this.store.getDoll(opts.dollId) : (this.store.getMountedDoll() || this.store.getDoll());
+    if (!target) throw new Error('No Doll initialized.');
+    target.channel = {
+      ...target.channel,
+      interactionDensity: density,
+      ...(typeof opts.sendStickers === 'boolean' ? { sendStickers: opts.sendStickers } : {}),
+      ...(typeof opts.stickerCooldownMs === 'number' && Number.isFinite(opts.stickerCooldownMs)
+        ? { stickerCooldownMs: Math.max(0, Math.floor(opts.stickerCooldownMs)) }
+        : {}),
+    };
+    const saved = this.store.saveDoll(target);
+    globalEventBus.emit('doll:activity', {
+      dollId: saved.id,
+      event: 'channel_updated',
+      summary: `Interaction density set to '${density}' (stickers=${saved.channel.sendStickers !== false})`,
+      timestamp: new Date().toISOString(),
+    });
+    return saved;
   }
 }
 

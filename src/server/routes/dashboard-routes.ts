@@ -226,6 +226,9 @@ export function buildDashboardOverview() {
         dailyRunsUsed: snap.state?.dailyRunsUsed ?? 0,
         maxDailyAutonomousRuns: snap.genome.autonomy.maxDailyAutonomousRuns,
         channelMode: snap.genome.channel.mode,
+        interactionDensity: snap.genome.channel.interactionDensity || 'expressive',
+        sendStickers: snap.genome.channel.sendStickers !== false,
+        stickerManifest: dollManager.getStickerManifest(snap.genome.id),
         pendingAnchors: snap.beliefs.filter((b) => b.status === 'pending_hitl').length,
       };
     }
@@ -321,6 +324,12 @@ export async function handleDashboardRoutes(
     };
     globalEventBus.on('doll:activity', onDollActivity);
 
+    const onAgentActivity = (payload: any) => {
+      if (!payload) return;
+      writeEvent('agent_activity', payload);
+    };
+    globalEventBus.on('agent:activity', onAgentActivity);
+
     let cleaned = false;
     const cleanup = () => {
       if (cleaned) return;
@@ -328,6 +337,7 @@ export async function handleDashboardRoutes(
       clearInterval(timer);
       globalEventBus.off('turn:completed', onTurnCompleted);
       globalEventBus.off('doll:activity', onDollActivity);
+      globalEventBus.off('agent:activity', onAgentActivity);
       activeSseClients.delete(clientEntry);
     };
     const clientEntry = { res, cleanup };
