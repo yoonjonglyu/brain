@@ -57,11 +57,13 @@ export class StickerPackManager {
   private _getSearchDirs(dollId: string): Array<{ dir: string; webBasePath: string }> {
     const cleanId = String(dollId || 'aria').trim().toLowerCase() || 'aria';
     const userDir = this._opts.userDollsDir || path.join(PATHS.brain, 'dolls', cleanId, 'stickers');
+    const distWebDir = path.join(PATHS.packageRoot, 'dist', 'src', 'server', 'web', 'stickers');
     const webDir = this._opts.webStickersDir || path.join(PATHS.packageRoot, 'src', 'server', 'web', 'stickers');
     const pkgDir = this._opts.packageAssetsDir || path.join(PATHS.packageRoot, 'assets', 'dolls', 'stickers');
 
     return [
       { dir: userDir, webBasePath: `/v1/dolls/stickers/file/${cleanId}` },
+      { dir: distWebDir, webBasePath: './stickers' },
       { dir: webDir, webBasePath: './stickers' },
       { dir: pkgDir, webBasePath: `/v1/dolls/stickers/file/${cleanId}` },
     ];

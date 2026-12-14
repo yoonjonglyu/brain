@@ -33,14 +33,14 @@ async function testPathGuardUnit() {
   console.log('  ✔ Blocked: /etc/passwd & /root (POSIX System Folders)');
 
   // Case 4: Block sensitive user credential directories (.ssh, .aws, etc.)
-  const r6 = pathGuard.isPathSafe('C:\\Users\\withc\\.ssh\\id_rsa');
+  const r6 = pathGuard.isPathSafe('C:\\Users\\demo\\.ssh\\id_rsa');
   assert.strictEqual(r6.isSafe, false, 'Should block .ssh directory');
   const r7 = pathGuard.isPathSafe('D:\\my_folder\\.aws\\credentials');
   assert.strictEqual(r7.isSafe, false, 'Should block .aws directory');
   console.log('  ✔ Blocked: Sensitive credential vaults (.ssh, .aws)');
 
   // Case 5: Allow normal dev/workspace folders across other working drives (C:, D:, E:)
-  const r8 = pathGuard.isPathSafe('C:\\Users\\withc\\Documents\\coding\\projectB\\index.js');
+  const r8 = pathGuard.isPathSafe('C:\\Users\\demo\\Documents\\coding\\projectB\\index.js');
   assert.strictEqual(r8.isSafe, true, 'Should allow other developer workspaces on C: drive');
   const r9 = pathGuard.isPathSafe('D:\\workspace\\game\\main.py');
   assert.strictEqual(r9.isSafe, true, 'Should allow developer workspaces on D: drive');
@@ -71,7 +71,7 @@ async function testPathGuardUnit() {
   assert.strictEqual(pathGuard.isShellCommandPathSafe('copy .env leaked.txt').isSafe, false);
   assert.strictEqual(pathGuard.isShellCommandPathSafe('grep -i key .env').isSafe, false);
   // Normal workspace drive navigation and commands are allowed
-  assert.strictEqual(pathGuard.isShellCommandPathSafe('cd C:\\Users\\withc\\Documents\\coding').isSafe, true);
+  assert.strictEqual(pathGuard.isShellCommandPathSafe('cd C:\\Users\\demo\\Documents\\coding').isSafe, true);
   assert.strictEqual(pathGuard.isShellCommandPathSafe('git status').isSafe, true);
   console.log('  ✔ Shell command system folder & .env secret dump detection verified');
 

@@ -1,7 +1,7 @@
 param(
   [string]$SourceJsonPath = "",
-  [string]$AssetsDir = "e:\withc\Documents\coding\brain\assets\dolls\stickers",
-  [string]$WebDir = "e:\withc\Documents\coding\brain\src\server\web\stickers",
+  [string]$AssetsDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "..")) "assets\dolls\stickers"),
+  [string]$WebDir = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot "..")) "src\server\web\stickers"),
   [int]$TargetSize = 512
 )
 
@@ -155,22 +155,12 @@ public static class StickerCutout {
 "@
 Add-Type -TypeDefinition $cs -ReferencedAssemblies @("System.Drawing.dll")
 
-$art = "C:\Users\withc\.gemini\antigravity\brain\8b5cf0d4-9530-49ef-9553-df0ad33caa08"
-if ($SourceJsonPath -and (Test-Path $SourceJsonPath)) {
-  $sourcesObj = Get-Content $SourceJsonPath -Raw | ConvertFrom-Json
-  $sources = @{}
-  foreach ($prop in $sourcesObj.PSObject.Properties) { $sources[$prop.Name] = $prop.Value }
-} else {
-  $sources = @{
-    "idle"      = "e:\withc\Documents\coding\brain\assets\dolls\aria-sd.png"
-    "working"   = "$art\aria_sd_working_v2_1797248319075.jpg"
-    "observing" = "$art\aria_sd_observing_v2_1797248319781.jpg"
-    "awaiting"  = "$art\aria_sd_awaiting_v2_1797248327240.jpg"
-    "sweating"  = "$art\aria_sd_sweating_1797248298930.jpg"
-    "success"   = "$art\aria_sd_success_sticker_1797248298865.jpg"
-    "resting"   = "$art\aria_sd_resting_1797248297496.jpg"
-  }
+if (-not $SourceJsonPath -or -not (Test-Path $SourceJsonPath)) {
+  throw "Usage: prepare_stickers.ps1 -SourceJsonPath <mapping.json> (JSON mapping state names like idle/working/observing/awaiting/sweating/success/resting to source PNG/JPG paths)"
 }
+$sourcesObj = Get-Content $SourceJsonPath -Raw | ConvertFrom-Json
+$sources = @{}
+foreach ($prop in $sourcesObj.PSObject.Properties) { $sources[$prop.Name] = $prop.Value }
 
 foreach ($st in $sources.Keys) {
   $src = $sources[$st]
