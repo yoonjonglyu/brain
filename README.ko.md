@@ -278,7 +278,7 @@ docker-compose up -d
 ```text
 brain/
 ├── assets/                 # 공식 브랜드 비주얼 에셋
-│   └── dolls/              # 승인된 청룡 엠블럼 (aria-logo.png)
+│   └── dolls/              # 승인된 청룡 원화(aria-logo, aria-2d, aria-sd) & 512px 투명 스티커 팩(stickers/)
 ├── bin/                    # 독립 실행형 CLI 바이너리
 │   ├── brain.js            # 메인 CLI 엔트리포인트 (dist 감지 및 tsx 폴백)
 │   └── brain-gateway.js    # 텔레그램 인그레스 게이트웨이 바이너리
@@ -358,7 +358,7 @@ brain/
 | | `/scene` | `<설명>` | 현재 페르소나의 동적 장면(Scene) 상태 조회 또는 전환 |
 | | `/profile` | `[list \| show \| create \| forge \| clone \| export \| delete \| <id>]` | 프로파일 전환, AI 캐릭터 생성(`/profile forge`) 및 커스텀 페르소나 관리 |
 | | `/plan` | `[on \| off \| info]` | 자율 다단계 플래닝 모드 토글 |
-| **Dolls 정체성** | `/doll` | `[help \| init \| status \| on \| off \| traits \| beliefs \| drives \| journal \| heartbeat \| evolve \| history \| rollback \| export \| channel]` | 단일 하네스 장착 자아(`Aria`) 초기화, 자율 Heartbeat·드라이브·유계 진화·채널 모드 제어 |
+| **Dolls 정체성** | `/doll` | `[help \| init \| status \| on \| off \| traits \| beliefs \| drives \| journal \| heartbeat \| evolve \| history \| rollback \| export \| channel \| density]` | 단일 하네스 자아(`Aria`) 초기화, 자율 Heartbeat·유계 진화·채널 및 작업 중 SD 스티커 리액션 밀도 제어 |
 | **모델 & 설정** | `/model` | `[list \| help \| routing \| auto \| sync \| endpoint \| use \| add \| set \| remove \| default \| info]` | LLM 모델 확인, 전환, 역량 기반 동적 라우팅 자동 배정(`/model auto`), 커스텀 등록, 벤더 엔드포인트 관리 및 실시간 벤더 카탈로그 동기화 |
 | | `/preset` | `[아이디 \| 번호]` | 사전 구성된 라우팅 프리셋 적용 (`planner`, `fast`, `pro`) |
 | | `/key` | `<제공자> <키>` | Google, OpenAI, OpenRouter, NVIDIA API 키 등록 |
@@ -409,8 +409,8 @@ Brain은 `http://localhost:3199`에서 작동하는 Mission Control 웹 콕핏�
   - `GET/POST/PATCH/DELETE /v1/memory*`: LTM, 연대기, 구조화 `MemoryAtom`, 스냅샷 백업/복원, `memoryPolicy`, 지식 흡수(`/v1/memory/ingest`, `/v1/memory/inbox/scan`) 및 `/v1/memory/impulses/probe`.
   - `GET/POST/DELETE /v1/worktrees*` & `POST /v1/council/run`: 격리 Git Worktree Diff/병합/정리 및 멀티 프로파일 협업 실행.
   - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL 그랜트 및 승인 모드 관리.
-  - `GET /v1/dashboard/overview` & `GET /v1/events/stream`: Mission Control 텔레메트리 스냅샷 및 실시간 SSE 스트림(`doll_activity` 포함).
-  - `GET /v1/dolls/status`, `POST /v1/dolls/{toggle,heartbeat,evolve,rollback}`, `PATCH /v1/dolls/{traits,drives/:id}`: 단일 하네스 Doll 상태 조회, 유계 진화, 드라이브 및 성향 제어.
+  - `GET /v1/dashboard/overview` & `GET /v1/events/stream`: Mission Control 텔레메트리 스냅샷 및 실시간 SSE 스트림(`doll_activity`, `agent_activity` 포함).
+  - `GET /v1/dolls/status`, `GET /v1/dolls/stickers`, `GET /v1/dolls/stickers/file/:dollId/:filename`, `POST /v1/dolls/{toggle,heartbeat,evolve,rollback,interaction}`, `PATCH /v1/dolls/{traits,drives/:id}`: 단일 하네스 Doll 상태, 투명 SD 스티커 팩 서빙, 리액션 밀도 제어, 유계 진화·드라이브·성향 제어.
   - `GET /v1/rsi/status`, `POST /v1/rsi/proposals/:id/{promote,reject}`, `POST /v1/rsi/reconcile`: RSI 경계, 격리 Diff 제안 승격/거절 및 업스트림 정합성.
   - `GET /v1/skills`: 12대 아토믹 도구 카탈로그 및 스키마 조회.
   - `GET /v1/sessions` & `DELETE /v1/sessions/:id`: 멀티채널 세션 목록(턴·토큰 통계 포함) 조회 및 세션 삭제.

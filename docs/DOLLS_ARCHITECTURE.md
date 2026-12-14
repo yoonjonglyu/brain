@@ -53,6 +53,9 @@ src/modules/dolls/
 ├── evolution-engine.ts      # 경험 성찰 → 유계 성향 드리프트(Trait Drift) & 신념(Belief) 형성/승인
 ├── heartbeat-engine.ts      # 자율 Life Loop (Perceive → Drive 평가 → Safe Act → Journal → Ping)
 ├── channel-bridge.ts        # 전환 가능한 채널 어댑터 (shared 게이트웨이 ↔ dedicated 봇 모드)
+├── sticker-pack.ts          # 투명 512px SD 스티커 팩 매니페스트 & 다중 경로 리졸버
+├── expression-mapper.ts     # 진행 이벤트 → 7종 감정 상태 결정론적 매퍼 (0 LLM 토큰)
+├── interaction-policy.ts    # expressive/milestone/quiet 밀도·쿨다운·상한 게이트키퍼
 └── drives/                  # 플러그형 자율 동기 레지스트리 & 드라이브 모듈
     ├── drive-registry.ts    # DrivePlugin 등록, 가중치/쿨다운 스코어링
     ├── curiosity-drive.ts   # 관심사 탐구, 웹 리서치, 학습 노트 기록
@@ -160,6 +163,9 @@ export interface DollChannelConfig {
   dedicatedPlatform?: 'telegram' | null;
   botTokenEnvKey?: string | null; // 평문 토큰 저장 금지, ~/.brain/.env 키 이름만 참조
   allowedChatIds?: string[];
+  interactionDensity?: 'quiet' | 'milestone' | 'expressive';
+  stickerCooldownMs?: number;
+  sendStickers?: boolean;
 }
 
 export interface DollIdentityGenome {
@@ -326,11 +332,14 @@ sequenceDiagram
   - `/doll evolve [--force]` / `/doll history` / `/doll rollback <version>` (근거 `evidenceCount >= 3` 신념 승격, `--force`는 24h 성찰 쿨다운 우회)
   - `/doll export --md` (현재 게놈 + 활성 신념을 가독성 높은 `SOUL.md` 포맷으로 출력)
   - `/doll channel [shared | dedicated]`
+  - `/doll density [quiet | milestone | expressive] [stickers:on|off]` (작업 중 실시간 리액션 밀도 및 Telegram WebP 스티커 자동 전송 설정)
 - **Web Cockpit REST & SSE (`/v1/dolls/*`)**:
   - `GET /v1/dolls/status` (게놈, 실시간 `innerState`, `drives`, 최근 저널, 스냅샷 목록)
+  - `GET /v1/dolls/stickers` / `GET /v1/dolls/stickers/file/:dollId/:filename` (선언적 스티커 매니페스트 및 512px 투명 PNG/WebP 서빙)
+  - `POST /v1/dolls/interaction` (리액션 밀도 `expressive|milestone|quiet` · `sendStickers` · `stickerCooldownMs` 갱신)
   - `POST /v1/dolls/toggle`, `PATCH /v1/dolls/traits`, `PATCH /v1/dolls/drives/:id`
   - `POST /v1/dolls/heartbeat`, `POST /v1/dolls/evolve`, `POST /v1/dolls/rollback`
-  - `GET /v1/events/stream` SSE 이벤트 확장 (`event: doll_activity`)
+  - `GET /v1/events/stream` SSE 이벤트 확장 (`event: doll_activity`, `event: agent_activity`)
 
 ---
 
@@ -358,9 +367,16 @@ sequenceDiagram
   3. `.env` 키 참조 방식 검증(`dolls.db` 내 시크릿 평문 미저장).
 
 ### Doll-4: Mission Control `Dolls` 웹 콕핏 UI & 실시간 SSE (Implemented)
-- **산출물**: `src/server/routes/{doll-routes,dashboard-routes}.ts`, `src/server/web/{doll-view.js,aria-logo.png,aria-logo.svg,store.js,cockpit-views.js,index.html,i18n.js,style.css}`, SSE `doll_activity` 브로드캐스트.
+- **산출물**: `src/server/routes/{doll-routes,dashboard-routes}.ts`, `src/server/web/{doll-view.js,companion-ui.js,aria-logo.png,aria-logo.svg,store.js,cockpit-views.js,index.html,i18n.js,style.css}`, SSE `doll_activity` / `agent_activity` 브로드캐스트.
 - **검증 기준 ([tests/server/web-ui-parity.test.ts](../tests/server/web-ui-parity.test.ts))**:
-  1. 331개 EN/KO i18n 키 대칭, 310개 정적 DOM ID 무결성, 12개 Web UI 에셋(`aria-logo.png`, `aria-logo.svg` 포함) & SSE `doll_activity` 통합 검증.
+  1. 337개 EN/KO i18n 키 대칭, 313개 정적 DOM ID 무결성, Web UI 정적 에셋(`aria-logo.png`, `aria-2d.png`, `aria-sd.png`, `stickers/*.png|webp|json` 포함 29개 빌드 에셋) & SSE 통합 검증.
+
+### Doll-5: 작업 중 실시간 SD 스티커 인터랙션 & 투명 스티커 팩 (Implemented)
+- **산출물**: `assets/dolls/stickers/*`, `src/server/web/stickers/*`, `scripts/prepare_stickers.ps1`, `src/modules/dolls/{sticker-pack,expression-mapper,interaction-policy}.ts`, `src/gateway/doll-companion-hook.ts`, `src/gateway/providers/telegram.ts` (`sendSticker`).
+- **검증 기준 ([tests/harness/doll-work-interaction.test.ts](../tests/harness/doll-work-interaction.test.ts))**:
+  1. `512×512` 투명 RGBA PNG & `libwebp`(`yuva420p`) 7종 감정 스티커(`idle`, `working`, `observing`, `awaiting`, `sweating`, `success`, `resting`) 및 `manifest.json` 무결성 검증.
+  2. `resolveDollExpression()` 0-토큰 상태 매핑 및 `expressive`(기본값)/`milestone`/`quiet` 쿨다운·중요 인터럽트 우회 정책 검증.
+  3. `/doll density` 명령어, `agent:activity` SSE 브로드캐스트 및 `TelegramBotProvider.sendSticker()` 멀티파트 전송 검증.
 
 ---
 
@@ -374,13 +390,15 @@ sequenceDiagram
 - **Anchor**: `archetype`: `"Azure Dragon guardian spirit & calm autonomous co-explorer"`, `userRelation`: `"sworn companion & guardian partner"`.
 - **Traits**: `warmth=0.74`, `directness=0.78`, `curiosity=0.86`, `playfulness=0.38`, `initiative=0.68`.
 - **Drives**: `curiosity=0.85` (180m), `care=0.80` (240m), `craft=0.68` (240m), `order=0.62` (360m).
+- **Channel Interaction**: `interactionDensity="expressive"`, `sendStickers=true`.
 - **Seed Beliefs (4개)**: `value` (올바른 방향 우선), `interest` (시스템 연결·시간 리듬 탐구), `habit` (마무리 전 경계 조건 확인), `opinion` (시야를 맑게 닦아 주는 동반자).
 
 ### 9.3 비주얼 에셋 규격
-- **적용 완료 (`1024×1024` PNG, 웹 콕핏 연동 완료)**:
+- **적용 완료 (`1024×1024` 원화 + `512×512` 투명 SD 스티커 팩, 웹 콕핏 & 텔레그램 연동 완료)**:
   - **로고 엠블럼 (`aria-logo.png` / `aria-logo.svg`)**: 청룡 문양 & 여의주 엠블럼 — 파비콘(`index.html`) 및 브랜드 아이콘 적용. 원본 `assets/dolls/aria-logo.png`.
   - **2D 마스코트 원화 (`aria-2d.png`)**: 은발→민트·시안 그라데이션 헤어, 반투명 청옥 용뿔, 인디고 틴트 선화 + 글로시 셀/엔젤링 채색, 금장 네이비 테크-아카데미 재킷 + 여의주 브로치 — `#view-dolls` 메인 배너 초상화(`src/server/web/aria-2d.png`) 적용.
   - **SD 치비 (`aria-sd.png`)**: 2등신 한국 서브컬처 아카콘 감성(모찌 볼살 + `ω` 미소 + 별빛 보석 눈 + 스티커 외곽 할로 + 청룡 꼬리) — `#view-dolls` 온보딩 카드 아바타(`src/server/web/aria-sd.png`) 적용.
+  - **7종 투명 SD 감정 스티커 팩 (`assets/dolls/stickers/`, `src/server/web/stickers/`)**: `manifest.json` 기반 `idle` · `working` · `observing` · `awaiting` · `sweating` · `success` · `resting` 512px 투명 RGBA PNG(Web Cockpit `#companion-strip` & `#view-dolls` 갤러리) 및 투명 WebP(Telegram `sendSticker`).
 
 ---
 

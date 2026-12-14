@@ -239,42 +239,6 @@ export const dollHandler: SlashCommandHandler = {
       }
     }
 
-    if (sub === 'density' || sub === 'stickers') {
-      const snap = dollManager.getStatusSnapshot();
-      if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };
-      const rawDensity = (args[1] || '').toLowerCase() as DollInteractionDensity;
-      const stickerArg = (args.find((a) => /^stickers:(on|off)$/i.test(a)) || '').toLowerCase();
-      const sendStickers = stickerArg ? stickerArg.endsWith(':on') : undefined;
-      if (!rawDensity) {
-        const curDensity = snap.genome.channel.interactionDensity || 'expressive';
-        const curStickers = snap.genome.channel.sendStickers !== false;
-        const manifest = dollManager.getStickerManifest(snap.genome.id);
-        return {
-          output:
-            `🎭 Doll Interaction Density: \`${curDensity}\` | Telegram Stickers: \`${curStickers ? 'on' : 'off'}\`\n` +
-            `• Sticker Pack: \`${manifest.packId}\` (${Object.keys(manifest.stickers).length} states, ${manifest.transparent ? 'transparent' : 'opaque'} ${manifest.size}px)\n` +
-            `Usage: /doll density <quiet|milestone|expressive> [stickers:on|off]`,
-          stats: { apiCalls: 0, tokens: 0 },
-        };
-      }
-      if (!VALID_DENSITIES.has(rawDensity)) {
-        return {
-          output: `❌ Invalid density '${args[1]}'. Choose one of: quiet, milestone, expressive.`,
-          stats: { apiCalls: 0, tokens: 0 },
-        };
-      }
-      const updated = dollManager.setInteractionDensity(rawDensity, {
-        dollId: snap.genome.id,
-        ...(typeof sendStickers === 'boolean' ? { sendStickers } : {}),
-      });
-      return {
-        output:
-          `🎭 Interaction density updated -> \`${updated.channel.interactionDensity}\` ` +
-          `(Telegram stickers: \`${updated.channel.sendStickers !== false ? 'on' : 'off'}\`)`,
-        stats: { apiCalls: 0, tokens: 0 },
-      };
-    }
-
     if (sub === 'history') {
       const snap = dollManager.getStatusSnapshot();
       if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };

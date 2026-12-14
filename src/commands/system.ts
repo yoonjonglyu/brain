@@ -465,7 +465,7 @@ export const helpHandler: SlashCommandHandler = {
         `  • /update [check|apply|sync] - Check for Brain updates, self-update & sync ~/.brain\n\n` +
         `[3. Session & Memory Management]\n` +
         `  • /session [list|<id>|delete <id>] | /rewind [diff|<id>] - Sessions & git checkpoints\n` +
-        `  • /doll [help|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel] - Autonomous Doll identity (Aria)\n` +
+        `  • /doll [help|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density] - Autonomous Doll identity (Aria)\n` +
         `  • /scene <text> | /persona [...]   - Dynamic character scene & companion controls\n` +
         `  • /memory [atoms|policy|probe|snapshot] - Inspect/edit LTM, MemoryAtoms, policy & backups\n` +
         `  • /remember <rule> | /forget <kw>  - Add or remove persistent long-term rules\n` +

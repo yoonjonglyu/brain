@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Transparent Aria SD Sticker Pack & Work-Time Companion UX (`assets/dolls/stickers/`, `src/server/web/stickers/`, `src/modules/dolls/`, `src/gateway/doll-companion-hook.ts`, `src/gateway/providers/telegram.ts`, `src/server/web/`)**:
+  - Generated 7-state `512×512` transparent RGBA PNG and `libwebp` (`yuva420p`) Aria SD expression stickers (`idle`, `working`, `observing`, `awaiting`, `sweating`, `success`, `resting`) with `scripts/prepare_stickers.ps1`, declarative `manifest.json`, and `StickerPackManager` fallback resolution.
+  - Added pure zero-token progress mapper `resolveDollExpression()` (`expression-mapper.ts`) and modular density/anti-spam gatekeeper `shouldDispatchSticker()` (`interaction-policy.ts`, defaulting to high-density `expressive` mode alongside `milestone` and `quiet` modes).
+  - Added `TelegramBotProvider.sendSticker()` multipart WebP upload, non-blocking `createGatewayDollCompanionHook()` (`src/gateway.ts`), `AgentActivityPayload` SSE streaming (`agent_activity` via `BrainRunner` & `/v1/events/stream`), `/doll density <quiet|milestone|expressive> [stickers:on|off]`, REST routes (`GET /v1/dolls/stickers`, `GET /v1/dolls/stickers/file/:dollId/:filename`, `POST /v1/dolls/interaction`), live Web Cockpit `#companion-strip` SD reaction updates, `#view-dolls` transparent sticker gallery + density selector, `.webp` static MIME support, recursive `stickers/` build sync, and `tests/harness/doll-work-interaction.test.ts`.
+
 ### Fixed
 - **Telegram Runtime Loop, Desktop Bridge, Routing, Doll & Reflection Systemic Fixes (`src/gateway.ts`, `src/core/engine/`, `src/modules/desktop/`, `src/models/`, `src/core/context/`, `src/modules/dolls/`, `src/core/memory/domain-library.ts`)**:
   - **HITL Concurrency & Persistence**: Persisted cleared superseded `session.interrupted` immediately in `BrainEngine.run()`, and serialized gateway `setHitlHandler` lookup/resumption onto `enqueueSessionTask()` so stale SQLite snapshots cannot trigger late approvals or overwrite newer conversation turns.

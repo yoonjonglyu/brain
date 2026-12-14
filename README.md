@@ -278,7 +278,7 @@ docker-compose up -d
 ```text
 brain/
 ├── assets/                 # Canonical Visual Brand Assets
-│   └── dolls/              # Approved Azure Dragon emblem (aria-logo.png)
+│   └── dolls/              # Approved Azure Dragon artwork (aria-logo, aria-2d, aria-sd) & 512px transparent stickers/
 ├── bin/                    # Standalone Executable CLI Binaries
 │   ├── brain.js            # Main CLI binary (dist auto-detection & tsx fallback)
 │   └── brain-gateway.js    # Ingress Telegram gateway daemon binary
@@ -356,7 +356,7 @@ brain/
 | | `/scene` | `<description>` | View or override the dynamic scene state of the active persona |
 | | `/profile` | `[list \| show \| create \| forge \| clone \| export \| delete \| <id>]` | Switch profiles, forge AI characters, or manage custom personas (alias `/switch`) |
 | | `/plan` | `[on \| off \| info]` | Toggle autonomous multi-step planning mode |
-| **Dolls Identity** | `/doll` | `[help \| init \| status \| on \| off \| traits \| beliefs \| drives \| journal \| heartbeat \| evolve \| history \| rollback \| export \| channel]` | Manage the mounted single-harness Doll identity (`Aria`), autonomous heartbeats, drives & evolution |
+| **Dolls Identity** | `/doll` | `[help \| init \| status \| on \| off \| traits \| beliefs \| drives \| journal \| heartbeat \| evolve \| history \| rollback \| export \| channel \| density]` | Manage mounted single-harness Doll (`Aria`), drives, evolution & SD sticker reaction density |
 | **Models & Config** | `/model` | `[list \| help \| routing \| auto \| sync \| endpoint \| use \| add \| set \| remove \| default \| info]` | Inspect, switch, dynamically auto-route models, register custom models, manage vendor endpoints, and sync live vendor catalogs |
 | | `/preset` | `[id \| index]` | Apply pre-configured model routing presets (`planner`, `fast`, `pro`) |
 | | `/key` | `<provider> <key>` | Configure API key for Google, OpenAI, OpenRouter, NVIDIA |
@@ -407,8 +407,8 @@ Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served a
   - `GET/POST/DELETE /v1/memory*`: LTM, Chronicle, Profile Memory, Structured `MemoryAtoms`, Snapshots, `memoryPolicy`, Knowledge `/v1/memory/ingest`, `/v1/memory/inbox/scan`, and `/v1/memory/impulses/probe`.
   - `GET/POST/DELETE /v1/worktrees*` & `POST /v1/council/run`: Isolated Git Worktree diff/merge/cleanup and multi-profile collaboration.
   - `GET /v1/approvals/grants`, `POST /v1/approvals/grants/revoke`, `DELETE /v1/approvals/grants`, `POST /v1/approvals/mode`: HITL grants & approval mode management.
-  - `GET /v1/dashboard/overview` & `GET /v1/events/stream`: Mission Control live telemetry snapshot & real-time SSE stream (incl. `doll_activity`).
-  - `GET /v1/dolls/status`, `POST /v1/dolls/{toggle,heartbeat,evolve,rollback}`, `PATCH /v1/dolls/{traits,drives/:id}`: Single-harness Doll inspection, bounded evolution, and drive controls.
+  - `GET /v1/dashboard/overview` & `GET /v1/events/stream`: Mission Control live telemetry snapshot & real-time SSE stream (`doll_activity`, `agent_activity`).
+  - `GET /v1/dolls/status`, `GET /v1/dolls/stickers`, `GET /v1/dolls/stickers/file/:dollId/:filename`, `POST /v1/dolls/{toggle,heartbeat,evolve,rollback,interaction}`, `PATCH /v1/dolls/{traits,drives/:id}`: Single-harness Doll inspection, transparent SD sticker pack serving, reaction density controls, bounded evolution & drive settings.
   - `GET /v1/rsi/status`, `POST /v1/rsi/proposals/:id/{promote,reject}`, `POST /v1/rsi/reconcile`: RSI boundary, isolated diff proposals & update reconciliation.
   - `GET /v1/skills`: Inspect the 12-tool skillbook catalog and parameter schemas.
   - `GET /v1/sessions` & `DELETE /v1/sessions/:id`: List multi-channel sessions (`web`, `telegram`, `cron`) with turn/token metrics or remove old sessions.
