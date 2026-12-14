@@ -158,16 +158,18 @@ async function runWebUiParityTests() {
     );
     assert.ok(logoRes.body.includes('<svg'), 'aria-logo.svg must contain <svg markup');
 
-    const pngRes = await fetchUrl(port, '/aria-logo.png');
-    assert.strictEqual(pngRes.statusCode, 200, 'GET /aria-logo.png must return 200');
-    assert.ok(
-      String(pngRes.headers['content-type'] || '').includes('image/png'),
-      'GET /aria-logo.png must serve image/png'
-    );
-    assert.ok(
-      Number(pngRes.headers['content-length'] || pngRes.body.length) > 1000,
-      'aria-logo.png must be non-empty (> 1000 bytes)'
-    );
+    for (const pngAsset of ['aria-logo.png', 'aria-2d.png', 'aria-sd.png']) {
+      const pngRes = await fetchUrl(port, `/${pngAsset}`);
+      assert.strictEqual(pngRes.statusCode, 200, `GET /${pngAsset} must return 200`);
+      assert.ok(
+        String(pngRes.headers['content-type'] || '').includes('image/png'),
+        `GET /${pngAsset} must serve image/png`
+      );
+      assert.ok(
+        Number(pngRes.headers['content-length'] || pngRes.body.length) > 1000,
+        `${pngAsset} must be non-empty (> 1000 bytes)`
+      );
+    }
 
     for (const jsFile of WEB_JS_FILES) {
       const jsRes = await fetchUrl(port, `/${jsFile}`);

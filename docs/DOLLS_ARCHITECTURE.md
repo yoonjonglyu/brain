@@ -377,10 +377,10 @@ sequenceDiagram
 - **Seed Beliefs (4개)**: `value` (올바른 방향 우선), `interest` (시스템 연결·시간 리듬 탐구), `habit` (마무리 전 경계 조건 확인), `opinion` (시야를 맑게 닦아 주는 동반자).
 
 ### 9.3 비주얼 에셋 규격
-- **적용 완료**: `src/server/web/aria-logo.png` (최종 승인 청룡 문양 & 여의주 엠블럼, 파비콘·`#view-dolls` 배너 적용) + `src/server/web/aria-logo.svg` (경량 벡터 폴백), 원본 `assets/dolls/aria-logo.png`.
-- **WIP 레퍼런스 (추후 보완 예정)**: `assets/dolls/aria-2d.png`, `assets/dolls/aria-sd.png` (1차 시안 보관 중, 완성도 보완 후 웹 콕핏 아바타 슬롯에 연결 예정):
-  - **2D 원화 (`aria-2d.png`)**: 은백색 긴 머리카락 끝 청옥색 그라데이션, 작은 반투명 청옥 용뿔 한 쌍, 맑은 청록빛 눈, 먹빛 남색(`#0f172a`) 현대식 동방 수호자 의상 + 미세 금빛 구름 자수, 다크 스튜디오(`#090b10`) 배경.
-  - **SD 치비 (`aria-sd.png`)**: 2D 원화와 동일한 머리색·용뿔·눈·의상을 유지한 2.5등신 전신 SD 캐릭터 + 곁을 맴도는 작은 청옥빛 여의주/영혼 불꽃.
+- **적용 완료 (`1024×1024` PNG, 웹 콕핏 연동 완료)**:
+  - **로고 엠블럼 (`aria-logo.png` / `aria-logo.svg`)**: 청룡 문양 & 여의주 엠블럼 — 파비콘(`index.html`) 및 브랜드 아이콘 적용. 원본 `assets/dolls/aria-logo.png`.
+  - **2D 마스코트 원화 (`aria-2d.png`)**: 은발→민트·시안 그라데이션 헤어, 반투명 청옥 용뿔, 인디고 틴트 선화 + 글로시 셀/엔젤링 채색, 금장 네이비 테크-아카데미 재킷 + 여의주 브로치 — `#view-dolls` 메인 배너 초상화(`src/server/web/aria-2d.png`) 적용.
+  - **SD 치비 (`aria-sd.png`)**: 2등신 한국 서브컬처 아카콘 감성(모찌 볼살 + `ω` 미소 + 별빛 보석 눈 + 스티커 외곽 할로 + 청룡 꼬리) — `#view-dolls` 온보딩 카드 아바타(`src/server/web/aria-sd.png`) 적용.
 
 ---
 
