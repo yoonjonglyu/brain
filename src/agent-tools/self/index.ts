@@ -6,6 +6,8 @@ import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
 import PATHS from '../../infra/paths.js';
+import { PACKAGE_VERSION } from '../../infra/version.js';
+import pathGuard from '../../guards/path-guard.js';
 import selfBoundaryGuard, { type RsiPatchEdit, type RsiTier } from '../../guards/rsi-boundary.js';
 import incidentManager from '../../modules/tasks/incident-manager.js';
 import rsiProposalEngine, { type RsiGateMode } from '../../modules/rsi/propose-engine.js';
@@ -13,18 +15,18 @@ import type { RsiProposalStatus } from '../../modules/rsi/proposal-store.js';
 import rsiPromotionEngine from '../../modules/rsi/promoter.js';
 import rsiStateMigrator from '../../modules/rsi/state-migrator.js';
 
-export type InspectScope = 'all' | 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary';
+export type InspectScope = 'all' | 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary' | 'architecture';
 
 export interface SelfFinding {
   code: string;
   severity: 'info' | 'warn' | 'critical';
-  component: 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary';
+  component: 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary' | 'architecture';
   suggestedTier: RsiTier;
   summary: string;
   details?: Record<string, any>;
 }
 
-const VALID_SCOPES = new Set<InspectScope>(['all', 'cron', 'gateway', 'eval', 'incidents', 'boundary']);
+const VALID_SCOPES = new Set<InspectScope>(['all', 'cron', 'gateway', 'eval', 'incidents', 'boundary', 'architecture']);
 
 function readTailLines(filePath: string, maxLines: number = 200): string[] {
   if (!fs.existsSync(filePath)) return [];
@@ -179,16 +181,140 @@ function collectCronDiagnostics(lookbackHours: number, findings: SelfFinding[]) 
   }
 }
 
-function collectGatewayDiagnostics(findings: SelfFinding[]) {
-  const logPath = path.join(PATHS.gateway, 'gateway.log');
-  if (!fs.existsSync(logPath)) {
-    return { present: false, logPath, lineCount: 0, skippedCronCount: 0, errorLineCount: 0, networkErrorCount: 0 };
-  }
+function collectRecentAppLogs(lookbackHours: number) {
+  const logsRoot = PATHS.logs;
+  const result = {
+    present: false,
+    filesScanned: 0,
+    warnCount: 0,
+    errorCount: 0,
+    overload503Count: 0,
+    overloadedModels: [] as string[],
+    toolFailureCount: 0,
+    budgetWarningCount: 0,
+    recentSamples: [] as string[],
+  };
+  if (!fs.existsSync(logsRoot)) return result;
 
-  const tail = readTailLines(logPath, 200);
-  const skippedLines = tail.filter((l) => /catchUpPolicy=skip|advanced to next cycle/i.test(l));
-  const errorLines = tail.filter((l) => /\b(ERROR|FATAL)\b|⚠️|❌/i.test(l));
-  const networkErrors = tail.filter((l) => /fetch failed|ETIMEDOUT|ECONNRESET|ENOTFOUND|ECONNREFUSED/i.test(l));
+  const cutoffMs = Date.now() - lookbackHours * 3600 * 1000;
+  try {
+    const dateDirs = fs
+      .readdirSync(logsRoot, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && /^\d{4}-\d{2}-\d{2}$/.test(d.name))
+      .map((d) => d.name)
+      .sort()
+      .slice(-3);
+
+    const modelSet = new Set<string>();
+    const ndjsonFiles: Array<{ full: string; mtimeMs: number }> = [];
+    for (const dir of dateDirs) {
+      const fullDir = path.join(logsRoot, dir);
+      for (const entry of fs.readdirSync(fullDir, { withFileTypes: true })) {
+        if (!entry.isFile() || !/^app_.*\.ndjson$/i.test(entry.name)) continue;
+        const full = path.join(fullDir, entry.name);
+        const stat = fs.statSync(full);
+        if (stat.mtimeMs >= cutoffMs) {
+          ndjsonFiles.push({ full, mtimeMs: stat.mtimeMs });
+        }
+      }
+    }
+
+    ndjsonFiles.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    for (const fileInfo of ndjsonFiles.slice(0, 6)) {
+      result.present = true;
+      result.filesScanned += 1;
+      const lines = readTailLines(fileInfo.full, 250);
+      for (const line of lines) {
+        try {
+          const parsed = JSON.parse(line);
+          const lvl = String(parsed.level || '').toLowerCase();
+          const msg = String(parsed.message || '');
+          const tsMs = parsed.timestamp ? Date.parse(parsed.timestamp) : NaN;
+          if (Number.isFinite(tsMs) && tsMs < cutoffMs) continue;
+
+          if (lvl === 'warn') result.warnCount += 1;
+          if (lvl === 'error') result.errorCount += 1;
+
+          if (/\[CircuitBreaker\]\s+OVERLOADED|503\b|UNAVAILABLE/i.test(msg)) {
+            result.overload503Count += 1;
+            const m = msg.match(/Model \[([^\]]+)\]/);
+            if (m?.[1]) modelSet.add(m[1]);
+          }
+          if (/Tool execution failed:/i.test(msg)) {
+            result.toolFailureCount += 1;
+            if (result.recentSamples.length < 5) result.recentSamples.push(msg.slice(0, 180));
+          } else if (/\[ContextBudget\]\s+Budget exceeded/i.test(msg)) {
+            result.budgetWarningCount += 1;
+          }
+        } catch {}
+      }
+    }
+    result.overloadedModels = Array.from(modelSet);
+  } catch {}
+  return result;
+}
+
+function collectArchitectureDiagnostics() {
+  const pkgRoot = PATHS.packageRoot;
+  const srcRoot = path.join(pkgRoot, 'src');
+  const readSubdirs = (dirPath: string) => {
+    try {
+      if (!fs.existsSync(dirPath)) return [];
+      return fs
+        .readdirSync(dirPath, { withFileTypes: true })
+        .filter((d) => d.isDirectory())
+        .map((d) => d.name)
+        .sort();
+    } catch {
+      return [];
+    }
+  };
+
+  let updateStatus: Record<string, any> | null = null;
+  try {
+    const cacheFile = path.join(PATHS.data, 'update-check.json');
+    if (fs.existsSync(cacheFile)) {
+      updateStatus = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+    }
+  } catch {}
+
+  return {
+    version: PACKAGE_VERSION,
+    packageRoot: pkgRoot,
+    workspaceRoot: pathGuard.getWorkspaceRoot(),
+    brainHome: PATHS.brain,
+    srcModules: readSubdirs(srcRoot),
+    dollsModules: readSubdirs(path.join(srcRoot, 'modules')),
+    agentTools: readSubdirs(path.join(srcRoot, 'agent-tools')),
+    updateStatus: updateStatus
+      ? {
+          installMode: updateStatus.installMode,
+          currentVersion: updateStatus.currentVersion,
+          latestVersion: updateStatus.latestVersion,
+          updateAvailable: Boolean(updateStatus.updateAvailable),
+          aheadCount: updateStatus.aheadCount ?? 0,
+          behindCount: updateStatus.behindCount ?? 0,
+          checkedAt: updateStatus.checkedAt,
+        }
+      : null,
+  };
+}
+
+function collectGatewayDiagnostics(findings: SelfFinding[], lookbackHours: number = 72) {
+  const logPath = path.join(PATHS.gateway, 'gateway.log');
+  const errLogPath = path.join(PATHS.gateway, 'gateway-error.log');
+  const appLogs = collectRecentAppLogs(lookbackHours);
+
+  const gwTail = fs.existsSync(logPath) ? readTailLines(logPath, 200) : [];
+  const errTail = fs.existsSync(errLogPath) ? readTailLines(errLogPath, 200) : [];
+  const skippedLines = gwTail.filter((l) => /catchUpPolicy=skip|advanced to next cycle/i.test(l));
+  const errorLines = [
+    ...gwTail.filter((l) => /\b(ERROR|FATAL)\b|⚠️|❌/i.test(l)),
+    ...errTail.filter((l) => /\b(ERROR|FATAL|Bad Request|Unhandled Rejection|warning)\b/i.test(l)),
+  ];
+  const networkErrors = [...gwTail, ...errTail].filter((l) =>
+    /fetch failed|ETIMEDOUT|ECONNRESET|ENOTFOUND|ECONNREFUSED|502 Bad Gateway/i.test(l)
+  );
 
   if (skippedLines.length > 0) {
     findings.push({
@@ -207,18 +333,43 @@ function collectGatewayDiagnostics(findings: SelfFinding[]) {
       severity: errorLines.length >= 5 ? 'warn' : 'info',
       component: 'gateway',
       suggestedTier: 1,
-      summary: `Gateway log tail contains ${errorLines.length} error/warning line(s) and ${networkErrors.length} network error line(s).`,
-      details: { recentErrors: errorLines.slice(-3) },
+      summary: `Gateway logs contain ${errorLines.length} error/warning line(s) and ${networkErrors.length} network error line(s).`,
+      details: { recentErrors: errorLines.slice(-4) },
+    });
+  }
+
+  if (appLogs.overload503Count >= 3) {
+    findings.push({
+      code: 'MODEL_503_STORM',
+      severity: 'warn',
+      component: 'gateway',
+      suggestedTier: 2,
+      summary: `Detected ${appLogs.overload503Count} model overload/503 events in runtime logs (${appLogs.overloadedModels.join(', ') || 'unknown'}).`,
+      details: { models: appLogs.overloadedModels, count: appLogs.overload503Count },
+    });
+  }
+
+  if (appLogs.toolFailureCount >= 3) {
+    findings.push({
+      code: 'RUNTIME_TOOL_ERRORS',
+      severity: 'warn',
+      component: 'gateway',
+      suggestedTier: 1,
+      summary: `Detected ${appLogs.toolFailureCount} runtime tool failure(s) in recent app logs.`,
+      details: { samples: appLogs.recentSamples },
     });
   }
 
   return {
-    present: true,
+    present: fs.existsSync(logPath) || fs.existsSync(errLogPath) || appLogs.present,
     logPath,
-    lineCount: tail.length,
+    errLogPath,
+    lineCount: gwTail.length,
+    errLineCount: errTail.length,
     skippedCronCount: skippedLines.length,
     errorLineCount: errorLines.length,
     networkErrorCount: networkErrors.length,
+    appLogs,
   };
 }
 
@@ -321,7 +472,7 @@ export async function inspectSelfAsync(scope: InspectScope = 'all', lookbackHour
     sections.cron = collectCronDiagnostics(clampedHours, findings);
   }
   if (include('gateway')) {
-    sections.gateway = collectGatewayDiagnostics(findings);
+    sections.gateway = collectGatewayDiagnostics(findings, clampedHours);
   }
   if (include('eval')) {
     sections.eval = collectEvalDiagnostics(findings);
@@ -331,6 +482,9 @@ export async function inspectSelfAsync(scope: InspectScope = 'all', lookbackHour
   }
   if (include('boundary')) {
     sections.boundary = selfBoundaryGuard.getSummary();
+  }
+  if (include('architecture')) {
+    sections.architecture = collectArchitectureDiagnostics();
   }
 
   const hasCritical = findings.some((f) => f.severity === 'critical');

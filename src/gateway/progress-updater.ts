@@ -22,6 +22,7 @@ export class GatewayProgressStreamer {
   private typingTimer: NodeJS.Timeout | null = null;
   private closed: boolean = false;
   private startPromise: Promise<void> | null = null;
+  private lastSentBody: string = '';
 
   constructor(options: ProgressUpdaterOptions) {
     this.minIntervalMs = Math.max(200, options.minIntervalMs ?? 1200);
@@ -71,12 +72,14 @@ export class GatewayProgressStreamer {
     if (this.closed || !label) return;
     const clean = label.trim();
     if (!clean) return;
-    if (this.steps[this.steps.length - 1] !== clean) {
+    const changed = this.steps[this.steps.length - 1] !== clean;
+    if (changed) {
       this.steps.push(clean);
       if (this.steps.length > 6) {
         this.steps = this.steps.slice(-6);
       }
     }
+    if (!changed && this.lastSentBody) return;
 
     const now = Date.now();
     const elapsed = now - this.lastFlushAt;
@@ -93,8 +96,10 @@ export class GatewayProgressStreamer {
   public async flush(): Promise<void> {
     if (this.closed || this.messageId === null || this.steps.length === 0) return;
     const body = `⏳ In Progress...\n${this.steps.map((s, i) => `${i === this.steps.length - 1 ? '▶️' : '✅'} ${s}`).join('\n')}`;
+    if (body === this.lastSentBody) return;
     try {
       await this.updateMessage(this.messageId, body);
+      this.lastSentBody = body;
       this.lastFlushAt = Date.now();
     } catch {}
   }
@@ -106,12 +111,16 @@ export class GatewayProgressStreamer {
       clearTimeout(this.timer);
       this.timer = null;
     }
+    if (this.startPromise) {
+      await this.startPromise.catch(() => {});
+    }
     if (this.messageId !== null) {
-      if (summaryText) {
+      if (summaryText && summaryText !== this.lastSentBody) {
         try {
           await this.updateMessage(this.messageId, summaryText);
+          this.lastSentBody = summaryText;
         } catch {}
-      } else if (this.deleteMessage) {
+      } else if (!summaryText && this.deleteMessage) {
         try {
           await this.deleteMessage(this.messageId);
         } catch {}

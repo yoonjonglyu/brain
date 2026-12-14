@@ -2,7 +2,7 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="96" />
 </div>
 
-# Brain 시스템 아키텍처 문서 인덱스 (v2.0.7)
+# Brain 시스템 아키텍처 문서 인덱스 (v2.0.8)
 
 > **언어**: [ [English](./README.md) | 한국어 ]
 
@@ -91,4 +91,6 @@
     - `<runtime_environment>` 내 `now`/`tz`/`default_deliver` 실시간 주입 및 반복 크론 기본 Stateless 실행 전환(`metadata.retainHistory: true` 옵트인), Zero-build 중앙 `BrainStore`, `/v1/events/stream` SSE 텔레메트리, Mission Control Bento 오버뷰(서킷 브레이커 메시·SVG 예산 게이지·크론 제어), `RSI Console`, 우측 `Live Agent Inspector`(`Ctrl+I`), 멀티 세션 전환기 및 `Ctrl+K` 커맨드 팔레트 탑재.
 20. **Phase 20: 단일 하네스 Dolls (`Aria`), 라이브 E2E 안정화 및 포커스 보존 컴팩션 (v2.0.7, Completed ✅)**
     - 선택적 단일 하네스 자율 정체성 `Dolls`(`docs/DOLLS_ARCHITECTURE.md`, `dolls.db`, `/doll`, 웹 `#/dolls`, 승인된 청룡 엠블럼 `assets/dolls/aria-logo.png`), fail-closed `dollAllowedTools` Heartbeat 샌드박스 + 경량 `chat` 실행(`~86%` 토큰 절감), 텔레그램 직렬 큐·Safe HTML·명령어 메뉴 동기화, 30분 영구 오류 모델 격리 & 동적 폴백, 슬래시 플래그 포워딩 & 중첩 XML `<args>` 보안 수정, 병렬 읽기 관찰 보존, 포커스·앵커 보존 `/compact` 및 **64개 헤르메틱 테스트 스위트** 달성.
+21. **Phase 21: 아리아 SD 비주얼 컴패니언, AI 서비스 API, 벤더 동기화 및 RSI 런타임 진단 (v2.0.8, Completed ✅)**
+    - 7종 `512×512` 투명 아리아 SD 스티커 팩(`assets/dolls/stickers/`, `src/server/web/stickers/`), 0-토큰 표정 매핑 + 일상 0-도구 억제·`90s` 턴간 쿨다운 정책(`expressive`/`milestone`/`quiet`, `/doll density`, Telegram `sendSticker`, SSE `agent_activity`), OpenAI 호환 멀티모달 AI 서비스 API(`POST /v1/chat/completions`, `POST /v1/images/generations`) + `TtlLruCache`, 역량 기반 동적 라우팅 · `/model sync` 벤더 카탈로그 동기화, 스킬·플러그인/MCP 거버넌스, `GatewayProgressStreamer` 중복 edit 억제, `CircuitBreaker` 503 지수 백오프 및 `self.inspectSelfAsync()` 런타임 로그·아키텍처 인트로스펙션 탑재.
 

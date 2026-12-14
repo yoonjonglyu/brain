@@ -2,11 +2,11 @@
   "name": "self",
   "version": "1.0.0",
   "category": "diagnostics",
-  "description": "Read-only RSI self-diagnostics (cron, gateway, eval, incidents) and Tier 0-3 boundary checks.",
+  "description": "Read-only RSI self-diagnostics (cron, gateway/app logs, eval, incidents, architecture) and Tier 0-3 boundary checks.",
   "functions": [
     {
       "name": "inspectSelfAsync",
-      "description": "Inspect Brain cronjobs, gateway logs, latest evals, open incidents, and RSI boundary status (read-only).",
+      "description": "Inspect Brain cronjobs, gateway/runtime logs, latest evals, open incidents, architecture layout, and RSI boundary status (read-only).",
       "riskTier": 1,
       "idempotent": true,
       "parameters": {
@@ -14,7 +14,7 @@
         "properties": {
           "scope": {
             "type": "string",
-            "enum": ["all", "cron", "gateway", "eval", "incidents", "boundary"],
+            "enum": ["all", "cron", "gateway", "eval", "incidents", "boundary", "architecture"],
             "default": "all",
             "description": "Diagnostic scope to inspect."
           },

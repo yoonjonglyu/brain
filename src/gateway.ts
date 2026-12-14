@@ -439,13 +439,18 @@ export async function main(): Promise<void> {
 
             const onProgress = (evt: any) => {
               if (!evt) return;
-              companionHook.onProgress(evt);
+              const resolution = companionHook.onProgress(evt);
               if (
                 progressStreamer &&
-                evt.message &&
-                (evt.type === 'tool_call' || evt.type === 'thinking' || evt.type === 'interrupt')
+                (evt.type === 'tool_call' || evt.type === 'thinking' || evt.type === 'interrupt' || evt.type === 'fallback')
               ) {
-                void progressStreamer.start().then(() => progressStreamer.pushStep(String(evt.message).slice(0, 100)));
+                const label =
+                  resolution?.statusText
+                    ? `${resolution.badgeEmoji} ${resolution.statusText}`
+                    : String(evt.message || '');
+                if (label) {
+                  void progressStreamer.start().then(() => progressStreamer.pushStep(label.slice(0, 100)));
+                }
               }
             };
 

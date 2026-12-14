@@ -4,7 +4,7 @@
 
 # Brain Dolls Architecture — Single-Harness Autonomous Identity Subsystem
 
-> **Status**: Implemented (Doll-1 ~ Doll-4 Complete, Production-Hardened in v2.0.7)  
+> **Status**: Implemented (Doll-1 ~ Doll-5 Complete, Production-Hardened in v2.0.8)  
 > **Scope**: Singular Harness Identity, Structured Identity Genome, Pluggable Drives, Autonomous Heartbeat Loop, Bounded Evolution, and Switchable Channel Embodiment  
 > **Related Docs**: [`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md) · [`STATE.md`](./STATE.md) · [`SECRETARY.md`](./SECRETARY.md) · [`GUARDS.md`](./GUARDS.md) · [`INTERFACES.md`](./INTERFACES.md) · [`PROMPTS.md`](./PROMPTS.md)
 
@@ -375,7 +375,7 @@ sequenceDiagram
 - **산출물**: `assets/dolls/stickers/*`, `src/server/web/stickers/*`, `scripts/prepare_stickers.ps1`, `src/modules/dolls/{sticker-pack,expression-mapper,interaction-policy}.ts`, `src/gateway/doll-companion-hook.ts`, `src/gateway/providers/telegram.ts` (`sendSticker`).
 - **검증 기준 ([tests/harness/doll-work-interaction.test.ts](../tests/harness/doll-work-interaction.test.ts))**:
   1. `512×512` 투명 RGBA PNG & `libwebp`(`yuva420p`) 7종 감정 스티커(`idle`, `working`, `observing`, `awaiting`, `sweating`, `success`, `resting`) 및 `manifest.json` 무결성 검증.
-  2. `resolveDollExpression()` 0-토큰 상태 매핑 및 `expressive`(기본값)/`milestone`/`quiet` 쿨다운·중요 인터럽트 우회 정책 검증.
+  2. `resolveDollExpression()` 0-토큰 상태 매핑 및 `expressive`(기본값, 일상 0-도구 스킵 · 턴간 `90s`/턴내 `25s` 쿨다운)/`milestone`/`quiet` 중요 인터럽트 우회 정책 검증.
   3. `/doll density` 명령어, `agent:activity` SSE 브로드캐스트 및 `TelegramBotProvider.sendSticker()` 멀티파트 전송 검증.
 
 ---
@@ -402,4 +402,4 @@ sequenceDiagram
 
 ---
 
-*Architecture Version: Dolls Spec v1.1 (Implemented on Brain v2.0.7)*
+*Architecture Version: Dolls Spec v1.2 (Implemented on Brain v2.0.8)*

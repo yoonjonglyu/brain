@@ -4,6 +4,7 @@
 import { globalEventBus } from '../kernel/event-bus.js';
 import type { AgentActivityPayload } from '../kernel/events.js';
 import dollManager, {
+  beginTurnOnTracker,
   createTurnStickerTracker,
   recordStickerDispatched,
   shouldDispatchSticker,
@@ -12,6 +13,26 @@ import dollManager, {
   type TurnStickerTracker,
 } from '../modules/dolls/index.js';
 import logger from '../infra/log/index.js';
+
+const sessionStickerTrackers = new Map<string, TurnStickerTracker>();
+
+function getOrCreateSessionTracker(sessionId: string): TurnStickerTracker {
+  const key = String(sessionId || 'default');
+  let tracker = sessionStickerTrackers.get(key);
+  if (!tracker) {
+    tracker = createTurnStickerTracker();
+    if (sessionStickerTrackers.size > 100) {
+      const oldest = sessionStickerTrackers.keys().next().value;
+      if (oldest) sessionStickerTrackers.delete(oldest);
+    }
+    sessionStickerTrackers.set(key, tracker);
+  }
+  return tracker;
+}
+
+export function resetSessionStickerTrackers(): void {
+  sessionStickerTrackers.clear();
+}
 
 export interface StickerProviderLike {
   sendSticker?: (sticker: Buffer | string, options?: Record<string, any>) => Promise<any>;
@@ -25,7 +46,7 @@ export interface GatewayCompanionHookOptions {
 }
 
 export interface GatewayCompanionHook {
-  onProgress: (evt: ProgressSignal) => void;
+  onProgress: (evt: ProgressSignal) => DollExpressionResolution | null;
   onFinal: (result: { interrupted?: boolean; error?: any; stats?: any } | null | undefined) => void;
   onError: (err: unknown) => void;
 }
@@ -66,21 +87,26 @@ export function emitAgentActivityFromSignal(
 }
 
 export function createGatewayDollCompanionHook(opts: GatewayCompanionHookOptions): GatewayCompanionHook {
-  const tracker: TurnStickerTracker = createTurnStickerTracker();
+  const tracker: TurnStickerTracker = getOrCreateSessionTracker(opts.sessionId);
+  beginTurnOnTracker(tracker);
   let maxIteration = 1;
+  let toolsUsedInTurn = 0;
   let settled = false;
 
-  const tryDispatch = (signal: ProgressSignal) => {
+  const tryDispatch = (signal: ProgressSignal): DollExpressionResolution | null => {
     try {
       const mounted = dollManager.getMountedDoll();
-      if (!mounted || !mounted.enabled) return;
+      if (!mounted || !mounted.enabled) return null;
 
       if (typeof signal.iteration === 'number' && signal.iteration > maxIteration) {
         maxIteration = signal.iteration;
       }
+      if (signal.type === 'tool_call') {
+        toolsUsedInTurn += 1;
+      }
 
       const resolution = emitAgentActivityFromSignal(opts.sessionId, signal);
-      if (!resolution) return;
+      if (!resolution) return null;
 
       const decision = shouldDispatchSticker(resolution, tracker, {
         sessionId: opts.sessionId,
@@ -88,16 +114,18 @@ export function createGatewayDollCompanionHook(opts: GatewayCompanionHookOptions
         cooldownOverrideMs: mounted.channel?.stickerCooldownMs,
         sendStickers: mounted.channel?.sendStickers !== false,
         iterationCount: maxIteration,
+        toolsUsedInTurn,
+        signalType: signal.type,
         isBackground: opts.isBackground,
       });
 
-      if (!decision.dispatch) return;
+      if (!decision.dispatch) return resolution;
       if (!opts.provider || typeof opts.provider.sendSticker !== 'function' || opts.targetId == null) {
-        return;
+        return resolution;
       }
 
       const asset = dollManager.resolveStickerAsset(resolution.state, 'webp', mounted.id);
-      if (!asset?.filePath) return;
+      if (!asset?.filePath) return resolution;
 
       recordStickerDispatched(tracker, resolution.state);
       void opts.provider
@@ -108,13 +136,16 @@ export function createGatewayDollCompanionHook(opts: GatewayCompanionHookOptions
         .catch((err: any) => {
           logger.debug(`[DollCompanion] Sticker dispatch skipped: ${err?.message || err}`);
         });
-    } catch {}
+      return resolution;
+    } catch {
+      return null;
+    }
   };
 
   return {
-    onProgress(evt: ProgressSignal) {
-      if (!evt || settled) return;
-      tryDispatch(evt);
+    onProgress(evt: ProgressSignal): DollExpressionResolution | null {
+      if (!evt || settled) return null;
+      return tryDispatch(evt);
     },
     onFinal(result) {
       if (settled) return;

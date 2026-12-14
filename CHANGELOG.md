@@ -9,13 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [2.0.8] - 2026-12-14 (Aria SD Companion UX, Multimodal AI Service API, Vendor Catalog Sync, RSI Diagnostics & Runtime Hardening)
+
 ### Added
 - **Transparent Aria SD Sticker Pack & Work-Time Companion UX (`assets/dolls/stickers/`, `src/server/web/stickers/`, `src/modules/dolls/`, `src/gateway/doll-companion-hook.ts`, `src/gateway/providers/telegram.ts`, `src/server/web/`)**:
-  - Generated 7-state `512×512` transparent RGBA PNG and `libwebp` (`yuva420p`) Aria SD expression stickers (`idle`, `working`, `observing`, `awaiting`, `sweating`, `success`, `resting`) with `scripts/prepare_stickers.ps1`, declarative `manifest.json`, and `StickerPackManager` fallback resolution.
-  - Added pure zero-token progress mapper `resolveDollExpression()` (`expression-mapper.ts`) and modular density/anti-spam gatekeeper `shouldDispatchSticker()` (`interaction-policy.ts`, defaulting to high-density `expressive` mode alongside `milestone` and `quiet` modes).
-  - Added `TelegramBotProvider.sendSticker()` multipart WebP upload, non-blocking `createGatewayDollCompanionHook()` (`src/gateway.ts`), `AgentActivityPayload` SSE streaming (`agent_activity` via `BrainRunner` & `/v1/events/stream`), `/doll density <quiet|milestone|expressive> [stickers:on|off]`, REST routes (`GET /v1/dolls/stickers`, `GET /v1/dolls/stickers/file/:dollId/:filename`, `POST /v1/dolls/interaction`), live Web Cockpit `#companion-strip` SD reaction updates, `#view-dolls` transparent sticker gallery + density selector, `.webp` static MIME support, recursive `stickers/` build sync, and `tests/harness/doll-work-interaction.test.ts`.
+  - Generated 7-state `512×512` transparent RGBA PNG and `libwebp` (`yuva420p`) Aria SD expression stickers (`idle`, `working`, `observing`, `awaiting`, `sweating`, `success`, `resting`) with parameterized `scripts/prepare_stickers.ps1`, declarative `manifest.json`, and `StickerPackManager` fallback resolution (including packaged `dist/src/server/web/stickers`).
+  - Added pure zero-token progress mapper `resolveDollExpression()` (`expression-mapper.ts`) and anti-spam density policy `shouldDispatchSticker()` (`interaction-policy.ts`) with casual 0-tool turn suppression, cross-turn cooldown (`90s`), same-turn spacing (`25s`), duplicate consecutive state prevention, and critical HITL/takeover bypass.
+  - Added `TelegramBotProvider.sendSticker()` multipart WebP upload, non-blocking `createGatewayDollCompanionHook()` (`src/gateway.ts`) with varied context-aware progress status labels, `AgentActivityPayload` SSE streaming (`agent_activity` via `BrainRunner` & `/v1/events/stream`), `/doll density <quiet|milestone|expressive> [stickers:on|off]`, REST routes (`GET /v1/dolls/stickers`, `GET /v1/dolls/stickers/file/:dollId/:filename`, `POST /v1/dolls/interaction`), live Web Cockpit `#companion-strip` SD reaction updates, `#view-dolls` transparent sticker gallery + density selector, `.webp` static MIME support, recursive `stickers/` build sync, and `tests/harness/doll-work-interaction.test.ts`.
+- **RSI Runtime Log & Architecture Visibility (`src/agent-tools/self/index.ts`, `src/agent-tools/self/skill.json`)**:
+  - Extended `inspectSelfAsync()` (`collectGatewayDiagnostics`) to scan `gateway-error.log` and recent `data/logs/YYYY-MM-DD/app_*.ndjson` for upstream `503` bursts, runtime tool failures, and budget warnings (`MODEL_503_STORM`, `RUNTIME_TOOL_ERRORS`).
+  - Added read-only `architecture` diagnostic scope reporting `PACKAGE_VERSION`, `packageRoot` (`src/` modules, `modules/`, `agent-tools/`), active `workspaceRoot`, and cached `update-check.json` metadata cleanly across isolated Gateway sessions.
 
-### Fixed
+### Changed & Fixed
+- **Gateway Progress Streamer, CircuitBreaker 503 Backoff & Repo Hygiene (`src/gateway/progress-updater.ts`, `src/models/circuit-breaker.ts`, `scripts/prepare_stickers.ps1`, `tests/core/path-security.test.ts`)**:
+  - Added `lastSentBody` deduplication and in-flight `startPromise` synchronization on `GatewayProgressStreamer.finish()` to eliminate Telegram `Bad Request: message is not modified` and `message to edit not found` warnings.
+  - Added exponential overload backoff (`30s -> 60s -> 120s`, capped at `180s`) in `CircuitBreaker.recordOverload()` to reduce repeated `503` probe latency bursts across `gemma-4` / upstream demand spikes.
+  - Sanitized hardcoded local user path literals in `scripts/prepare_stickers.ps1` and `tests/core/path-security.test.ts`, and removed duplicate `/doll density` dispatch branch in `src/commands/doll.ts`.
 - **Telegram Runtime Loop, Desktop Bridge, Routing, Doll & Reflection Systemic Fixes (`src/gateway.ts`, `src/core/engine/`, `src/modules/desktop/`, `src/models/`, `src/core/context/`, `src/modules/dolls/`, `src/core/memory/domain-library.ts`)**:
   - **HITL Concurrency & Persistence**: Persisted cleared superseded `session.interrupted` immediately in `BrainEngine.run()`, and serialized gateway `setHitlHandler` lookup/resumption onto `enqueueSessionTask()` so stale SQLite snapshots cannot trigger late approvals or overwrite newer conversation turns.
   - **Windows Desktop Bridge & Guardrails**: Fixed PowerShell `Get-UiTreeElements` array double-wrapping (`Normalize-UiList`) that caused `System.Object[] -> System.Int32` errors in `inspectDesktopAsync`; added Win32 `AttachThreadInput` foreground focus activation with honest `isActive` reporting; added transient GDI `"handle is invalid"` retry in `Capture()`/`captureScreenAsync`; serialized desktop GUI tool batches with immediate short-circuit on guardrail blocks in `ResponseDispatcher`; and scoped `ComputerUseGuard` cursor-jump takeover checks to pointer actions unless an active cooldown is engaged.
@@ -24,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **DomainLibrary Reflection Hygiene**: Added `<tool_observation>` stripping, XML/HTML entity decoding, `desktop-automation` domain detection, and `(xN)` error deduplication in `DomainLibrary.reflect()`.
   - **Verification**: Added regression suite `tests/harness/telegram-loop-hardening.test.ts`.
 
-### Added
+### Additional 2.0.8 Features & Hardening
 - **Cross-Tool Authoring, Patching & Execution Hardening (`src/agent-tools/editor/`, `file/`, `web/`, `git/`, `task/`, `shell/`, `memory/`, `system/`, `src/core/memory/artifact-manager.ts`, `src/core/seeds/runtime-constants.ts`)**:
   - Hardened `editor` (`replaceInFileAsync` empty-string replacement & ambiguity guard with `options.replaceAll`, `replaceLinesAsync` strict integer range validation & JS/Python syntax verification, `grepSearchAsync` single-file target support & safe regex error return, atomic writes, scratch filename validation) and `ArtifactManager` (`$&`/`$1`-safe `updatePlanStep()` callback & atomic writes).
   - Hardened `file` (`readFileAsync` `NaN` `endLine` guard, atomic `writeFileAsync` + auto `ensureDir` on `write`/`append`/`copy`, `EXDEV` cross-device fallback on `moveFileAsync`, workspace root `deleteDirAsync` guard) and expanded `MUTATING_TOOL_OPERATIONS` pre-mutation shadow checkpoint coverage.

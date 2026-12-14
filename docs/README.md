@@ -2,7 +2,7 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="96" />
 </div>
 
-# Brain System Architecture Documentation (v2.0.7)
+# Brain System Architecture Documentation (v2.0.8)
 
 > **Language**: [ English | [한국어](./README.ko.md) ]
 
@@ -91,3 +91,5 @@ Historical implementation roadmaps kept for design traceability:
     - Injected local `now`/`tz`/`default_deliver` attributes into `<runtime_environment>` and defaulted recurring cron executions to stateless mode (`metadata.retainHistory: true` opt-in); upgraded Web Cockpit with zero-build central `BrainStore`, live `/v1/events/stream` SSE telemetry, Mission Control Bento overview, `RSI Console` (`GET/POST /v1/rsi/*`), collapsible right-side `Live Agent Inspector` (`Ctrl+I`), Multi-Session Switcher, and `Ctrl+K` Command Palette.
 20. **Phase 20: Single-Harness Dolls (`Aria`), Live E2E Hardening & Focus-Preserving Compaction (v2.0.7, Completed ✅)**
     - Added optional single-harness autonomous identity `Dolls` (`docs/DOLLS_ARCHITECTURE.md`, `dolls.db`, `/doll`, Web Cockpit `#/dolls`, approved Azure Dragon emblem `assets/dolls/aria-logo.png`), fail-closed `dollAllowedTools` Heartbeat sandbox + lightweight `chat` execution (`~86%` token reduction), Telegram polling watchdog + Safe HTML + menu sync, permanent-error model quarantine & dynamic fallback, slash-command `ctx.flags` forwarding + nested XML `<args>` security fix, parallel-read context retention, focus/anchor-preserving `/compact`, and **64 hermetic test suites**.
+21. **Phase 21: Aria SD Visual Companion, AI Service API, Vendor Catalog Sync & RSI Diagnostics (v2.0.8, Completed ✅)**
+    - Added 7-state `512×512` transparent Aria SD sticker pack (`assets/dolls/stickers/`, `src/server/web/stickers/`), zero-token expression mapping & anti-spam density policy (`expressive`/`milestone`/`quiet`, casual 0-tool suppression, `90s` cross-turn cooldown, `/doll density`, Telegram `sendSticker`, SSE `agent_activity`), OpenAI-compatible multimodal AI Service API (`POST /v1/chat/completions`, `POST /v1/images/generations`) + `TtlLruCache`, capability-driven dynamic routing & `/model sync` vendor catalog discovery, skill/plugin/MCP hardening, `GatewayProgressStreamer` duplicate-edit suppression, `CircuitBreaker` 503 exponential backoff, and `self.inspectSelfAsync()` runtime log + architecture diagnostics.
