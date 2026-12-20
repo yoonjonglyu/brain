@@ -4,7 +4,7 @@
 export interface ProgressUpdaterOptions {
   minIntervalMs?: number;
   sendMessage: (text: string) => Promise<string | number | null>;
-  updateMessage: (messageId: string | number, text: string) => Promise<void>;
+  updateMessage: (messageId: string | number, text: string) => Promise<any>;
   deleteMessage?: (messageId: string | number) => Promise<void>;
   sendTyping?: () => Promise<void>;
 }
@@ -12,7 +12,7 @@ export interface ProgressUpdaterOptions {
 export class GatewayProgressStreamer {
   private minIntervalMs: number;
   private sendMessage: (text: string) => Promise<string | number | null>;
-  private updateMessage: (messageId: string | number, text: string) => Promise<void>;
+  private updateMessage: (messageId: string | number, text: string) => Promise<any>;
   private deleteMessage?: (messageId: string | number) => Promise<void>;
   private sendTyping?: () => Promise<void>;
   private messageId: string | number | null = null;
@@ -98,7 +98,19 @@ export class GatewayProgressStreamer {
     const body = `⏳ In Progress...\n${this.steps.map((s, i) => `${i === this.steps.length - 1 ? '▶️' : '✅'} ${s}`).join('\n')}`;
     if (body === this.lastSentBody) return;
     try {
-      await this.updateMessage(this.messageId, body);
+      const res = await this.updateMessage(this.messageId, body);
+      if (
+        res &&
+        res.ok === false &&
+        /message to edit not found|MESSAGE_ID_INVALID|not Found/i.test(String(res.description || ''))
+      ) {
+        this.messageId = null;
+        if (this.timer) {
+          clearTimeout(this.timer);
+          this.timer = null;
+        }
+        return;
+      }
       this.lastSentBody = body;
       this.lastFlushAt = Date.now();
     } catch {}

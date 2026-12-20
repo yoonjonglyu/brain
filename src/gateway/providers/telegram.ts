@@ -335,7 +335,10 @@ export class TelegramBotProvider implements GatewayProvider {
       });
       const data: any = await res.json();
       if (!res.ok || data?.ok === false) {
-        console.warn(`[TelegramProvider] editMessageText warning: ${data?.description || `HTTP ${res.status}`}`);
+        const desc = String(data?.description || `HTTP ${res.status}`);
+        if (!/message is not modified/i.test(desc)) {
+          console.warn(`[TelegramProvider] editMessageText warning: ${desc}`);
+        }
       }
       return data;
     } catch (error: any) {

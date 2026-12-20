@@ -510,6 +510,19 @@ export class ProfileOrchestrator {
     if (profile.constraints) session.profile.constraints = profile.constraints;
 
     if (!session.context) session.context = {};
+    // Preserve Doll Heartbeat sandbox drive tool prefixes (still fail-closed by isDollToolAllowed)
+    if (session.context.unattendedDoll && Array.isArray(session.context.dollAllowedTools)) {
+      const dollPrefixes = session.context.dollAllowedTools
+        .map((entry: unknown) => {
+          const s = String(entry || '').trim();
+          const dot = s.indexOf('.');
+          return dot > 0 ? s.slice(0, dot).trim() : s;
+        })
+        .filter(Boolean);
+      const mergedSkills = Array.from(new Set([...(session.profile.skills || []), ...dollPrefixes]));
+      session.profile.skills = mergedSkills;
+      session.profile.tools = mergedSkills;
+    }
     session.context.tools = session.profile.tools;
     session.context.skills = session.profile.skills;
     session.context.standardSkills = session.profile.standardSkills;

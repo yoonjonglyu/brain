@@ -129,6 +129,15 @@ export class FallbackRouter {
     if (candidateChain.length === 0) {
       // Force default or requested model as a last resort if all circuits are open
       candidateChain.push(registeredModelIds.includes(defaultModelId) ? defaultModelId : requestedId);
+    } else if (candidateChain.length > 1) {
+      // Health-sticky ordering: if primary has active overload penalty (>=100), prefer healthier candidates first
+      const primaryPenalty = this._cb.getHealthPenalty(candidateChain[0]);
+      if (primaryPenalty >= 100) {
+        candidateChain.sort((a, b) => this._cb.getHealthPenalty(a) - this._cb.getHealthPenalty(b));
+        logger.info(
+          `[FallbackRouter] Health-sticky reroute: favoring [${candidateChain[0]}] over penalized primary (penalty=${primaryPenalty}).`
+        );
+      }
     }
 
     return candidateChain;

@@ -17,14 +17,23 @@ export const desktopHandler: SlashCommandHandler = {
     const port = Number(process.env.PORT) || Number(config.get('server.port', DEFAULT_SERVER_PORT)) || DEFAULT_SERVER_PORT;
 
     if (sub === 'snap' || sub === 'screenshot' || sub === 'capture') {
-      const cap = await desktopDriver.capture({
-        format: 'jpeg',
-        drawSoM: false,
-        drawGrid: false,
-        includeUiTree: false,
-        includeBase64: true,
-        windowQuery: rest || undefined,
-      });
+      let cap: any;
+      try {
+        cap = await desktopDriver.capture({
+          format: 'jpeg',
+          drawSoM: false,
+          drawGrid: false,
+          includeUiTree: false,
+          includeBase64: true,
+          windowQuery: rest || undefined,
+        });
+      } catch (err: any) {
+        return {
+          handled: true,
+          output: `❌ **화면 캡처 실패**\n${err?.message || String(err)}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
       if (!cap.success) {
         const hint = cap.remediation ? `\n• **Fix:** \`${cap.remediation}\`` : '';
         return {

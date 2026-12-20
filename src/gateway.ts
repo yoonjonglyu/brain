@@ -404,10 +404,11 @@ export async function main(): Promise<void> {
                   },
                   updateMessage: async (messageId, text) => {
                     if (typeof activeProvider.editMessageText === 'function') {
-                      await activeProvider.editMessageText(targetId, messageId, text);
+                      return await activeProvider.editMessageText(targetId, messageId, text);
                     } else if (typeof activeProvider.updateMessage === 'function') {
-                      await activeProvider.updateMessage(String(targetId), String(messageId), text);
+                      return await activeProvider.updateMessage(String(targetId), String(messageId), text);
                     }
+                    return null;
                   },
                   ...(typeof activeProvider.deleteMessage === 'function'
                     ? {
