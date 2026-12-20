@@ -196,3 +196,15 @@ export interface IStateStorageAdapter {
   listSessions(): Promise<Array<{ sessionId: string; lastActiveAt: string }>>;
 }
 ```
+
+---
+
+## 6. 백업, 이전, 초기화 및 안전 제거 (`src/infra/backup/`)
+
+외부 npm 의존성 없이 OS 내장 `tar`와 `better-sqlite3` 온라인 스냅샷(`srcDb.backup()`)을 사용해 단일 `.tar.gz` 아카이브 기반의 데이터 관리 수명주기를 제공합니다.
+
+- **보안 정책**: `.env*`, `*.token`, `*.pid`, `*-wal`, `*-shm`, `*.key`, `*.pem`, `..` 및 절대 경로는 백업 대상에서 항상 제외(`isForbiddenBackupPath()`). 압축 해제 시 Zip-Slip 차단.
+- **권한 분리**: 파괴적 작업(`restore`, `reset`, `uninstall`)은 로컬 **CLI 전용**으로만 허용하며, 슬래시(`/backup`)·Telegram·REST(`/v1/system/*`)는 안전한 `create`, `list`, `verify`, `storage`, `clean`만 노출합니다.
+- **CLI 명령**: `brain backup <create|list|verify|restore|storage|clean>`, `brain data reset <scope>`, `brain uninstall [--purge-data]`.
+  - `restore`: 검증(`verifyBackupArchive`) + `pre-restore-*.tar.gz` 자동 안전 백업 + WAL/SHM 정리 후 원자적 교체 + 홈 경로 JSON 이스케이프 재매핑.
+  - `uninstall`: 게이트웨이 중지 및 등록된 스케줄 작업 제거 후 기본값으로 `~/.brain` 데이터를 보존(`--purge-data` + `DELETE` 확인 시에만 영구 삭제).

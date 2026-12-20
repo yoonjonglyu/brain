@@ -462,7 +462,8 @@ export const helpHandler: SlashCommandHandler = {
         `  • /config [list|get|set]- View and mutate runtime configuration directly\n` +
         `  • /doctor | /sandbox | /budget | /mcp - Runtime health, sandbox, USD budget & MCP tools\n` +
         `  • /plugin [list|create|load|reload|unload] - Manage & scaffold runtime plugins\n` +
-        `  • /update [check|apply|sync] - Check for Brain updates, self-update & sync ~/.brain\n\n` +
+        `  • /update [check|apply|sync] - Check for Brain updates, self-update & sync ~/.brain\n` +
+        `  • /backup [create|list|verify|storage|clean] - Single .tar.gz backups (.env excluded)\n\n` +
         `[3. Session & Memory Management]\n` +
         `  • /session [list|<id>|delete <id>] | /rewind [diff|<id>] - Sessions & git checkpoints\n` +
         `  • /doll [help|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density] - Autonomous Doll identity (Aria)\n` +

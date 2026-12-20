@@ -181,6 +181,23 @@ Subcommands:
       return;
     }
 
+    // 2-b. brain backup | brain data | brain uninstall (CLI-only restore/reset/uninstall)
+    if (subCmd === 'backup' || subCmd === 'backups') {
+      const { runBackupCli } = await import('./data-cli.js');
+      await runBackupCli(args.slice(1));
+      process.exit(0);
+    }
+    if (subCmd === 'data') {
+      const { runDataCli } = await import('./data-cli.js');
+      await runDataCli(args.slice(1));
+      process.exit(0);
+    }
+    if (subCmd === 'uninstall') {
+      const { runUninstallCli } = await import('./data-cli.js');
+      await runUninstallCli(args.slice(1));
+      process.exit(0);
+    }
+
     // 3. One-shot prompt execution: brain "prompt" or brain -p "prompt"
     let promptText: string | null = null;
     if (args[0] === '-p' || args[0] === '--prompt') {
@@ -189,6 +206,7 @@ Subcommands:
       const knownSubcommands = new Set([
         'init', 'env', 'dotenv',
         'serve', 'web', 'gateway', 'setup', 'doctor', 'diagnostics', 'update', 'upgrade',
+        'backup', 'backups', 'data', 'uninstall',
         'help', '--help', '-h', 'version', '--version', '-v',
       ]);
       for (const cmd of commandRegistry.list()) {

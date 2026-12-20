@@ -18,6 +18,12 @@ import PATHS from '../../infra/paths.js';
 import { PACKAGE_VERSION } from '../../infra/version.js';
 import brainUpdater from '../../infra/updater.js';
 import stateManager from '../../infra/state/index.js';
+import dataManager from '../../infra/data-manager.js';
+import {
+  createBackupArchive,
+  listBackupArchives,
+  verifyBackupArchive,
+} from '../../infra/backup/index.js';
 import { apiResponseCache } from '../../infra/cache/index.js';
 import skillLoader from '../../core/skills/skill-loader.js';
 import skillTool from '../../agent-tools/skill/index.js';
@@ -829,6 +835,46 @@ export async function handleSystemRoutes(
         sessionHot: stateManager.getHotCacheStats(),
       },
     });
+    return true;
+  }
+
+  // GET /v1/system/storage
+  if (pathname === '/v1/system/storage' && method === 'GET') {
+    sendJson(res, 200, { success: true, storage: dataManager.getStorageStats() });
+    return true;
+  }
+
+  // GET /v1/system/backups
+  if (pathname === '/v1/system/backups' && method === 'GET') {
+    sendJson(res, 200, { success: true, backups: listBackupArchives() });
+    return true;
+  }
+
+  // POST /v1/system/backup (safe single .tar.gz creation; .env secrets always excluded)
+  if (pathname === '/v1/system/backup' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    try {
+      const result = await createBackupArchive({
+        includeWorkspace: Boolean(body?.includeWorkspace),
+        scopes: Array.isArray(body?.scopes) ? body.scopes : undefined,
+      });
+      sendJson(res, 200, result);
+    } catch (err: any) {
+      sendJson(res, 400, { success: false, error: err?.message || String(err) });
+    }
+    return true;
+  }
+
+  // POST /v1/system/backup/verify
+  if (pathname === '/v1/system/backup/verify' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const archivePath = String(body?.archivePath || '').trim();
+    if (!archivePath) {
+      sendJson(res, 400, { success: false, error: 'archivePath is required.' });
+      return true;
+    }
+    const result = verifyBackupArchive(archivePath);
+    sendJson(res, result.valid ? 200 : 400, result);
     return true;
   }
 

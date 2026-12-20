@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Single `.tar.gz` Backup, Verify, Migration Restore, Scoped Reset & Safe Uninstall (`src/infra/backup/`, `src/commands/backup.ts`, `src/cli/data-cli.ts`, `src/server/routes/system-routes.ts`, `tests/core/backup-and-uninstall.test.ts`)**:
+  - Added modular `src/infra/backup/` subsystem using OS-builtin `tar` (zero extra npm dependencies) and `better-sqlite3` online `srcDb.backup()` snapshots with `PRAGMA integrity_check` verification:
+    - `scope-catalog.ts`: SSOT `BACKUP_SCOPE_CATALOG` (`config`, `skills`, `dolls`, `memory`, `tasks`, `history`, `workspace`) and `isForbiddenBackupPath()` strictly excluding `.env*`, `*.token`, `*.pid`, `*-wal`, `*-shm`, `*.key`, `*.pem`, `..`, and absolute paths.
+    - `archive-service.ts`: Single `.tar.gz` archive creation (`tar -czf`), entry listing, Zip-Slip extraction guard, archive enumeration, and SHA-256 + SQLite integrity verification.
+    - `restore-service.ts`: CLI-only safe restore & cross-PC migration with `verifyBackupArchive()`, `dryRun`, automatic `pre-restore-*.tar.gz` safety backup, WAL/SHM cleanup before atomic rename, and JSON-escaped home path remapping.
+    - `uninstall-service.ts`: Scoped `resetBrainScope()` (`dryRun`, optional backup before reset) and `uninstallBrain()` (stops gateway, removes Windows `BrainHarnessGatewayInteractive` scheduled task if registered, preserves `~/.brain` by default unless `purgeData: true`).
+  - Wired `/backup [create|list|verify|storage|clean]` slash command (explicitly blocking `restore`/`reset`/`uninstall` to local CLI), `brain backup|backups|data|uninstall` CLI commands (interactive `DELETE` confirmation unless `--yes`), and safe REST endpoints (`GET /v1/system/storage`, `GET /v1/system/backups`, `POST /v1/system/backup`, `POST /v1/system/backup/verify` — no REST `restore`/`uninstall`).
+  - Added hermetic verification suite `tests/core/backup-and-uninstall.test.ts` (7/7 checks passing).
+
 ---
 
 ## [2.0.8] - 2026-12-14 (Aria SD Companion UX, Multimodal AI Service API, Vendor Catalog Sync, RSI Diagnostics & Runtime Hardening)

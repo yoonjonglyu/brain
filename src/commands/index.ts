@@ -23,6 +23,7 @@ import { pluginHandler } from './plugin.js';
 import { recipeHandler } from './recipe.js';
 import { rsiHandler } from './rsi.js';
 import { dollHandler } from './doll.js';
+import { backupHandler } from './backup.js';
 
 // Register built-in commands into CommandRegistry
 const builtInCommands = [
@@ -73,6 +74,7 @@ const builtInCommands = [
   recipeHandler,
   rsiHandler,
   dollHandler,
+  backupHandler,
 ];
 
 for (const cmd of builtInCommands) {
@@ -101,4 +103,5 @@ export * from './plugin.js';
 export * from './recipe.js';
 export * from './rsi.js';
 export * from './doll.js';
+export * from './backup.js';
 export default commandRegistry;
