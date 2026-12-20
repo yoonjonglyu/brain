@@ -263,6 +263,13 @@ brain serve 3199
 brain gateway setup
 brain gateway start
 brain gateway startup
+
+# 7. 백업, 교차 PC 이전, 스코프 초기화 및 안전 제거 (파괴적 작업은 CLI 전용, .env 항상 제외)
+brain backup create [--workspace]
+brain backup verify <archive.tar.gz>
+brain backup restore <archive.tar.gz> [--dry-run] [--remap-paths]
+brain data reset <scope> [--backup] [--dry-run]
+brain uninstall [--purge-data]
 ```
 
 #### Docker & Docker Compose
@@ -347,6 +354,7 @@ brain/
 | | `/rewind` | `[list \| diff \| <turn\|id>]` | 체크포인트 변경 Diff 미리보기 및 워크스페이스/세션 롤백 (`/undo`, `/rollback`) |
 | | `/doctor` | — | 시스템, SQLite, 버전 및 API 제공자 무결성 자가 진단 |
 | | `/update` | `[check \| apply \| sync]` | 업데이트 확인, 자가 업데이트(`git`/`npm`) 및 `~/.brain` 설정 안전 병합 |
+| | `/backup` | `[create \| list \| verify \| storage \| clean]` | 단일 `.tar.gz` 백업(`.env` 제외)·검증·용량 확인 및 임시 정리 (`restore`/`reset`/`uninstall`은 CLI 전용) |
 | | `/desktop` | `[status \| snap \| windows \| focus \| allow \| stop \| resume]` | 원격 데스크톱 조종석, 텔레그램 스냅샷, 앱 범위 잠금(Scope Lock) 및 긴급 정지 제어 (`/cu`, `/remote`) |
 | | `/clear` | — | 현재 세션 기록 초기화 및 작업 기억 정리 |
 | | `/exit` | — | 세션 정상 종료 및 상태 영구 저장 |
@@ -402,6 +410,7 @@ Brain은 `http://localhost:3199`에서 작동하는 Mission Control 웹 콕핏�
   - `GET /v1/openapi.json`, `POST /v1/chat/completions`(동기/SSE 스트리밍, 멀티모달 `image_url`, `agent`/`direct` 모드), `POST /v1/images/generations`: 멀티테넌트 `bk_live_...` 인증·토큰 쿼터 연동 OpenAI 호환 비즈니스 AI 서비스 API 게이트웨이.
   - `GET /v1/health`, `GET/POST/DELETE /v1/models*`, `POST /v1/models/active`, `GET/POST/DELETE /v1/models/endpoints`, `GET/POST /v1/models/routing`, `POST /v1/models/sync`: 헬스체크(`version`/`installMode`), 모델 핫스왑, 역량 기반 동적 라우팅 전략 제어, 실시간 벤더 카탈로그 동기화 및 엔드포인트 CRUD.
   - `GET/POST /v1/system/update*`: 업데이트 확인, `~/.brain` 안전 동기화(`sync`) 및 자가 업데이트(`apply`).
+  - `GET /v1/system/storage`, `GET /v1/system/backups`, `POST /v1/system/backup`, `POST /v1/system/backup/verify`: 용량 점검 및 안전한 단일 `.tar.gz` 백업/검증 (`.env` 항상 제외, REST `restore`/`uninstall` 미제공).
   - `GET/POST/PATCH /v1/desktop/*`: 원격 화면 JPEG/PNG 스트림, 터치/드래그/스크롤/유니코드/단축키 제어(`verifyChange` 전후 화면 변화 검증 포함), 창 포커스, Scope Lock 및 긴급 정지(`stop`/`resume`).
   - `GET/POST/DELETE /v1/env*`, `GET /v1/config`: `.env` 환경변수 및 API 키 실시간 반영.
   - `GET/POST/DELETE /v1/profiles*`, `GET /v1/profiles/:id/avatar`: 프로파일/페르소나 CRUD 및 PNG 아바타 서빙.

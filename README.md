@@ -263,6 +263,13 @@ brain serve 3199
 brain gateway setup
 brain gateway start
 brain gateway startup
+
+# 7. Backup, Cross-PC Migration, Scoped Reset & Safe Uninstall (CLI-only for destructive ops; .env always excluded)
+brain backup create [--workspace]
+brain backup verify <archive.tar.gz>
+brain backup restore <archive.tar.gz> [--dry-run] [--remap-paths]
+brain data reset <scope> [--backup] [--dry-run]
+brain uninstall [--purge-data]
 ```
 
 #### Docker & Docker Compose
@@ -345,6 +352,7 @@ brain/
 | | `/rewind` | `[list \| diff \| <turn\|id>]` | Inspect checkpoint diff or roll back workspace & session (aliases: `/undo`, `/rollback`) |
 | | `/doctor` | — | Run system, SQLite, version & API provider diagnostics |
 | | `/update` | `[check \| apply \| sync]` | Check updates, self-update (`git`/`npm`) & safely merge `~/.brain` |
+| | `/backup` | `[create \| list \| verify \| storage \| clean]` | Single `.tar.gz` backups (`.env` excluded), SHA-256/SQLite verification & cleanup (`restore`/`reset`/`uninstall` CLI-only) |
 | | `/desktop` | `[status \| snap \| windows \| focus \| allow \| stop \| resume]` | Remote Desktop Cockpit, Telegram Snapshot, Window Scope Lock & Kill-Switch (`/cu`, `/remote`) |
 | | `/clear` | — | Clear active session history and reset working memory |
 | | `/exit` | — | Gracefully terminate session and persist state |
@@ -398,6 +406,7 @@ Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served a
 - **REST API Endpoints**:
   - `GET /v1/health`: System health, `version`, `installMode`, active model, and registered profiles.
   - `GET /v1/system/update`, `POST /v1/system/update/check`, `POST /v1/system/update/sync`, `POST /v1/system/update/apply`: Check updates, safely sync `~/.brain` config/profiles, and trigger self-update.
+  - `GET /v1/system/storage`, `GET /v1/system/backups`, `POST /v1/system/backup`, `POST /v1/system/backup/verify`: Storage breakdown and safe single `.tar.gz` backup/verify (`.env` excluded; no REST `restore`/`uninstall`).
   - `GET /v1/desktop/status|windows|frame|policy`, `POST /v1/desktop/focus|input|stop|resume`, `PATCH /v1/desktop/policy`: Remote Desktop streaming frames, touch/keyboard/hotkey injection with optional `verifyChange` before/after frame diff, Scope Lock, and Kill-Switch control.
   - `GET /v1/openapi.json`, `POST /v1/chat/completions` (sync & SSE streaming, multimodal `image_url`, `agent` or `direct` mode), `POST /v1/images/generations`: Drop-in OpenAI-compatible AI Service API Gateway with multi-tenant `bk_live_...` auth & token quota metering.
   - `GET /v1/models`, `POST /v1/models`, `DELETE /v1/models/:id`, `POST /v1/models/active`, `GET/POST /v1/models/routing`, `POST /v1/models/sync`, `GET/POST/DELETE /v1/models/endpoints`: Runtime model registry, hot-swap, capability-driven dynamic routing strategies, live vendor catalog sync, and vendor endpoint CRUD.

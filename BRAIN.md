@@ -50,6 +50,7 @@
    - [3.21 Self-Update & Safe Home Synchronization (`src/infra/updater.ts`, `src/commands/update.ts`)](#321-self-update--safe-home-synchronization-srcinfraupdaterts-srccommandsupdatets) ← NEW
    - [3.22 App-Agnostic Remote Desktop & Computer Use (`src/modules/desktop/`, `src/server/routes/desktop-routes.ts`)](#322-app-agnostic-remote-desktop--computer-use-srcmodulesdesktop-srcserverroutesdesktop-routests) ← NEW
    - [3.23 Single-Harness Dolls Autonomous Identity (`src/modules/dolls/`, `src/commands/doll.ts`)](#323-single-harness-dolls-autonomous-identity-srcmodulesdolls-srccommandsdollts) ← NEW
+   - [3.24 Backup, Migration, Scoped Reset & Safe Uninstall (`src/infra/backup/`, `src/commands/backup.ts`, `src/cli/data-cli.ts`)](#324-backup-migration-scoped-reset--safe-uninstall-srcinfrabackup-srccommandsbackupts-srcclidata-clits) ← NEW
 4. [Brain Agent XML Protocol v2.3.0 규격 및 100% XML 송수신 아키텍처](#4-brain-agent-xml-protocol-v230-규격-및-100-xml-송수신-아키텍처)
 5. [엔드-투-엔드 실행 흐름 (Execution Lifecycle)](#5-엔드-투-엔드-실행-흐름-execution-lifecycle)
 6. [프로젝트의 강점 및 설계적 가치 (Strengths)](#6-프로젝트의-강점-및-설계적-가치-strengths)
@@ -174,7 +175,7 @@ flowchart TD
   - `src/commands/worktree.ts`: 격리 Git Worktree 및 멀티 프로파일 협업 커맨드 (`/worktree`, `/council`).
   - `src/commands/memory.ts`: 장기 기억, 지식 흡수 및 연대기 커맨드 (`/memory`, `/memories`, `/remember`, `/forget`, `/ingest`, `/chronicle`).
   - `src/commands/skill.ts`: 스킬 에코시스템 커맨드 (`/skills`, `/skill-install`, `/skill-uninstall`).
-  - `src/commands/gateway.ts`, `src/commands/desktop.ts`, `src/commands/update.ts`: 게이트웨이·원격 데스크톱·자가 업데이트 커맨드 (`/logs`, `/data`, `/harness2`, `/gate`, `/desktop`, `/update`).
+  - `src/commands/gateway.ts`, `src/commands/desktop.ts`, `src/commands/update.ts`, `src/commands/backup.ts`: 게이트웨이·원격 데스크톱·자가 업데이트·백업 커맨드 (`/logs`, `/data`, `/harness2`, `/gate`, `/desktop`, `/update`, `/backup`).
   - `src/commands/budget.ts`, `src/commands/mcp.ts`, `src/commands/recipe.ts`, `src/commands/doll.ts`, `src/commands/rsi.ts`, `src/commands/sandbox.ts`: 비용 원장(`/budget`), 표준 MCP 클라이언트(`/mcp`), 원클릭 자동화 레시피(`/recipe`), 단일 하네스 자아(`/doll`), 폐루프 자가개선(`/rsi`), 가상 샌드박스(`/sandbox`).
 
 ---
@@ -521,6 +522,13 @@ Brain은 로컬 소스 체크아웃(`git`), npm 전역 패키지(`npm-global`), 
 * **결정론적 정체성 컴파일 (`identity-compiler.ts`)**: `dolls.db`의 게놈·내적 상태·신념 원자를 프로파일 강도(`low`/`medium`/`full`)에 맞춰 **`<= 280 tokens`** 상한의 `<doll_identity>` XML로 직렬화합니다(`character-*` 페르소나 세션에서는 주입 배제).
 * **Fail-Closed 자율 Heartbeat & 유계 진화 (`heartbeat-engine.ts`, `evolution-engine.ts`)**: `curiosity`/`care`/`craft`/`order` 4종 플러그형 드라이브가 `isDollToolAllowed()` (`dollAllowedTools` 화이트리스트), 경량 `chat` 프로파일(`maxIterations: 4`, 틱당 ~`2.5K` tok), Doll 격리 워크스페이스, Quiet Hours 정책 아래 자율 실행하며, `|delta| <= 0.03` 유계 드리프트 · `evidenceCount >= 3` 신념 승격 · HITL Anchor 잠금 · 스냅샷 롤백을 지원합니다.
 * **비주얼·인터페이스 통합**: 승인된 청룡 엠블럼(`assets/dolls/aria-logo.png` → `src/server/web/aria-logo.png` + `aria-logo.svg` 폴백)을 웹 콕핏 파비콘 및 `#/dolls` 뷰에 적용했고, `/doll help|init|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel`과 `/v1/dolls/*` REST 및 `doll_activity` SSE를 제공합니다.
+
+### 3.24 Backup, Migration, Scoped Reset & Safe Uninstall (`src/infra/backup/`, `src/commands/backup.ts`, `src/cli/data-cli.ts`)
+외부 npm 의존성 없이 OS 내장 `tar`와 `better-sqlite3` 온라인 스냅샷(`srcDb.backup()`)을 결합한 단일 `.tar.gz` 데이터 수명주기 관리 서브시스템입니다:
+* **보안 정책 & 단일 진실원 (`scope-catalog.ts`)**: `BACKUP_SCOPE_CATALOG` (`config`, `skills`, `dolls`, `memory`, `tasks`, `history`, `workspace`) SSOT와 `isForbiddenBackupPath()`를 통해 `.env*`, `*.token`, `*.pid`, `*-wal`, `*-shm`, `*.key`, `*.pem`, `..`, 절대 경로를 백업에서 항상 제외하고 해제 시 Zip-Slip을 차단합니다.
+* **무결성 검증 & 교차 PC 이전 (`sqlite-snapshot.ts`, `archive-service.ts`, `restore-service.ts`)**: SHA-256 체크섬 및 `PRAGMA integrity_check` 검증, `dryRun`, 자동 `pre-restore-*.tar.gz` 안전 백업, WAL/SHM 정리 후 원자적 교체, JSON 이스케이프 홈 경로 재매핑(`--remap-paths`)을 제공합니다.
+* **스코프 초기화 & 안전 제거 (`uninstall-service.ts`)**: `resetBrainScope()`(`--backup`, `--dry-run`)와 `uninstallBrain()`(게이트웨이 중지 및 등록된 스케줄 작업 제거, 기본값으로 `~/.brain` 보존, `--purge-data` + `DELETE` 확인 시에만 영구 삭제)을 제공합니다.
+* **권한 분리 인터페이스**: 파괴적 작업(`restore`, `reset`, `uninstall`)은 로컬 **CLI 전용**(`brain backup restore`, `brain data reset`, `brain uninstall`)으로 제한하고, 슬래시(`/backup`)·Telegram·REST(`GET /v1/system/storage`, `GET /v1/system/backups`, `POST /v1/system/backup`, `POST /v1/system/backup/verify`)는 안전한 작업만 노출합니다.
 
 ---
 
