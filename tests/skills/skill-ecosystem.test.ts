@@ -2,6 +2,8 @@
 // Antigravity & Claude Code compatible standard Skill ecosystem and JIT prompt assembly integration tests
 
 import assert from 'assert';
+import fs from 'fs';
+import path from 'path';
 import skillLoader from '../../src/core/skills/skill-loader.js';
 import contextRouter from '../../src/core/context/context-router.js';
 import promptBook from '../../src/prompts/index.js';
@@ -111,10 +113,12 @@ async function runTests() {
   // ── 6. Exhaustive SKILL.md Schema & Tool Alignment Audit ───────────────────
   console.log('\n▶ 6. Validating All Registered SKILL.md Manifests & Brain Tool Alignment...');
   {
-    const VALID_TOOLS = new Set([
-      'file', 'editor', 'shell', 'git', 'system',
-      'web', 'memory', 'task', 'cron', 'skill', 'clarify',
-    ]);
+    const VALID_TOOLS = new Set(
+      fs
+        .readdirSync(path.join(process.cwd(), 'src', 'agent-tools'), { withFileTypes: true })
+        .filter((d) => d.isDirectory() && fs.existsSync(path.join(process.cwd(), 'src', 'agent-tools', d.name, 'skill.json')))
+        .map((d) => d.name)
+    );
     const FORBIDDEN_PATTERNS = [
       'sidecar://',
       'write_to_file',
