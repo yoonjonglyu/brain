@@ -8,6 +8,7 @@ import brainUpdater, {
 } from '../infra/updater.js';
 import modelManager from '../models/index.js';
 import orchestrator from '../core/skills/orchestrator.js';
+import { buildUpdatePlan, formatUpdatePlan } from '../infra/build-stamp.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 function formatCheckResult(res: UpdateCheckResult): string {
@@ -143,11 +144,20 @@ export const updateHandler: SlashCommandHandler = {
         output:
           `=== 🔄 Brain Update & Sync Guide ===\n` +
           `  • /update [status]               - View cached update status\n` +
+          `  • /update plan                   - Read-only plan showing running gateway & stale build check\n` +
           `  • /update check [--force]        - Force live check against git/npm/GitHub\n` +
           `  • /update sync [--overwrite-builtins] [--no-backup]\n` +
           `                                   - Safely merge package models/policy/profiles into ~/.brain\n` +
           `  • /update apply [--stash] [--no-sync] [--overwrite-builtins] [--restart-gateway] [--dry-run]\n` +
           `                                   - Pull/install latest Brain, build, and sync ~/.brain`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'plan' || hasOpt('plan')) {
+      const plan = buildUpdatePlan();
+      return {
+        output: formatUpdatePlan(plan),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

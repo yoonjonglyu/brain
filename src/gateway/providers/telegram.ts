@@ -2,6 +2,7 @@
  * TelegramBotProvider - Thin wrapper around the Telegram Bot API.
  */
 
+import dns from 'dns';
 import fs from 'fs';
 import path from 'path';
 import TelegramBot from 'node-telegram-bot-api';
@@ -83,9 +84,24 @@ export class TelegramBotProvider implements GatewayProvider {
   }
 
   initialize(): void {
+    // Prefer IPv4 first to avoid dual-stack IPv6 stalls & transient 502/fetch failures against api.telegram.org
+    try {
+      dns.setDefaultResultOrder?.('ipv4first');
+    } catch {}
     console.log('[Telegram] Bot initialized with chatId:', this.chatId);
     const BotClass: any = (TelegramBot as any).TelegramBot || (TelegramBot as any).default || TelegramBot;
-    this.bot = new BotClass(this.botToken, { polling: true });
+    this.bot = new BotClass(this.botToken, {
+      polling: {
+        autoStart: true,
+        params: { timeout: 30 },
+      },
+      request: {
+        agentOptions: {
+          keepAlive: true,
+          family: 4,
+        },
+      },
+    });
     if (typeof this.bot?.on === 'function') {
       const lastLoggedByCode = new Map<string, number>();
       const logThrottled = (kind: string, err: any) => {
@@ -219,7 +235,8 @@ export class TelegramBotProvider implements GatewayProvider {
         const status = Number(data?.error_code || res.status || 0);
         const isTransientHttp = status === 429 || status === 502 || status === 503 || status === 504;
         if ((!res.ok || data?.ok === false) && isTransientHttp && attempt < maxAttempts) {
-          await new Promise((r) => setTimeout(r, attempt * 600));
+          const backoffMs = Math.min(attempt * 800, 3000) + Math.floor(Math.random() * 250);
+          await new Promise((r) => setTimeout(r, backoffMs));
           continue;
         }
 
@@ -235,7 +252,8 @@ export class TelegramBotProvider implements GatewayProvider {
           !/HTTP 40[0134]|Forbidden|Bad Request|Unauthorized/i.test(msg) &&
           (err?.name === 'AbortError' || /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|socket hang up|502|503|504|429/i.test(msg));
         if (isTransientNet) {
-          await new Promise((r) => setTimeout(r, attempt * 600));
+          const backoffMs = Math.min(attempt * 800, 3000) + Math.floor(Math.random() * 250);
+          await new Promise((r) => setTimeout(r, backoffMs));
           continue;
         }
         throw err;

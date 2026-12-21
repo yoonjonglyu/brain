@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Runtime Hygiene: Build Stamp, Stale Gateway Detection, `/update plan`, `doctor --fix` Scratch Reaper & IPv4-First Telegram (`src/infra/build-stamp.ts`, `src/infra/scratch-reaper.ts`, `src/gateway.ts`, `src/commands/update.ts`, `src/commands/doctor.ts`, `src/gateway/providers/telegram.ts`, `tests/core/runtime-hygiene.test.ts`)**:
+  - Added `src/infra/build-stamp.ts` recording `buildStamp` (`version`, `commit`, `installMode`, `distMtimeMs`) into `heartbeat.json` and checking PID liveness strictly by numeric PID signal (no argv substring matching).
+  - Added read-only `/update plan` (`brain update plan` / `--plan`) showing install mode, current build stamp, running gateway PID/staleness, and exact restart command; `brain doctor` now warns when a running gateway serves a stale build.
+  - Added `src/infra/scratch-reaper.ts` (24h idle TTL reaper with 24h clock-skew guard, `.lock`/`.keep` protection, and symlink safety) and `brain doctor --fix` (prunes idle scratch items, removes dead `gateway.pid`, ensures required directories).
+  - Hardened `TelegramBotProvider` with `ipv4first` DNS ordering, `keepAlive`/`family: 4` polling agent options, and jittered exponential backoff on transient HTTP/network failures.
+  - Added `tests/core/runtime-hygiene.test.ts` including a prompt-surface snapshot gate for core tool manifests and `<runtime_environment>` attributes.
 - **Single `.tar.gz` Backup, Verify, Migration Restore, Scoped Reset & Safe Uninstall (`src/infra/backup/`, `src/commands/backup.ts`, `src/cli/data-cli.ts`, `src/server/routes/system-routes.ts`, `tests/core/backup-and-uninstall.test.ts`)**:
   - Added modular `src/infra/backup/` subsystem using OS-builtin `tar` (zero extra npm dependencies) and `better-sqlite3` online `srcDb.backup()` snapshots with `PRAGMA integrity_check` verification:
     - `scope-catalog.ts`: SSOT `BACKUP_SCOPE_CATALOG` (`config`, `skills`, `dolls`, `memory`, `tasks`, `history`, `workspace`) and `isForbiddenBackupPath()` strictly excluding `.env*`, `*.token`, `*.pid`, `*-wal`, `*-shm`, `*.key`, `*.pem`, `..`, and absolute paths.

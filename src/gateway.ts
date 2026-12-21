@@ -33,6 +33,7 @@ import logger from './infra/log/index.js';
 import assistant from './modules/tasks/index.js';
 import PATHS from './infra/paths.js';
 import { PACKAGE_VERSION } from './infra/version.js';
+import { getBuildStamp } from './infra/build-stamp.js';
 import { desktopDriver } from './modules/desktop/index.js';
 import { resolveHistoryLimit } from './modules/character/index.js';
 import commandRegistry from './commands/index.js';
@@ -548,6 +549,7 @@ export async function main(): Promise<void> {
   logger.info(`[Gateway Runner] Gateway ready (pid=${process.pid}, platforms=${enabledPlatforms.join(',') || 'ipc-only'})`);
 
   const daemonStartedAt = Date.now();
+  const daemonBuildStamp = getBuildStamp({ refresh: true });
   const controlFile = path.join(PATHS.gateway, 'control.json');
   const heartbeatFile = path.join(PATHS.gateway, 'heartbeat.json');
 
@@ -560,6 +562,7 @@ export async function main(): Promise<void> {
           pid: process.pid,
           startedAt: new Date(daemonStartedAt).toISOString(),
           updatedAt: new Date().toISOString(),
+          buildStamp: daemonBuildStamp,
           telegram: gateway.hasTelegram(),
           slack: gateway.hasSlack(),
           discord: gateway.hasDiscord(),

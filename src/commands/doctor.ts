@@ -13,22 +13,26 @@ import orchestrator from '../core/skills/orchestrator.js';
 import skillbookManager from '../agent-tools/index.js';
 import { PACKAGE_VERSION } from '../infra/version.js';
 import brainUpdater from '../infra/updater.js';
+import { getBuildStamp, inspectRunningGatewayStamp } from '../infra/build-stamp.js';
+import { cleanStaleGatewayPid, reapScratchDirectory } from '../infra/scratch-reaper.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const doctorHandler: SlashCommandHandler = {
   name: 'doctor',
   aliases: ['diagnostics'],
-  description: 'Diagnose environment settings, runtime dependencies, API keys, and SQLite storage status',
+  description: 'Diagnose environment settings, runtime dependencies, API keys, and SQLite storage status (/doctor [--fix])',
   category: 'system',
-  async execute(_args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
+  async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
+    const fixMode = args.some((a) => a.toLowerCase() === '--fix' || a.toLowerCase() === 'fix');
     const lines: string[] = [];
-    lines.push('🩺 [Brain Diagnostics & Doctor Report]\n');
+    lines.push(`🩺 [Brain Diagnostics & Doctor Report${fixMode ? ' — Auto-Fix Mode' : ''}]\n`);
 
     // 1. Runtime & OS
     const nodeVer = process.version;
     const isNodeOk = parseInt(nodeVer.slice(1).split('.')[0], 10) >= 22;
+    const buildStamp = getBuildStamp({ refresh: true });
     lines.push(`• Runtime Environment:`);
-    lines.push(`  🧠 Brain Version: v${PACKAGE_VERSION} (${brainUpdater.detectInstallMode()})`);
+    lines.push(`  🧠 Brain Version: v${PACKAGE_VERSION} (${buildStamp.installMode}${buildStamp.commit ? ` @ ${buildStamp.commit}` : ''})`);
     const cachedUpdate = brainUpdater.getStartupNoticeSync();
     if (cachedUpdate?.updateAvailable) {
       lines.push(
@@ -108,7 +112,8 @@ export const doctorHandler: SlashCommandHandler = {
     lines.push(`  👤 Available Profiles: ${profiles.length} ([${profiles.map(p => p.profileId).slice(0, 5).join(', ')}...])`);
     lines.push(`  🛠️ Loaded Tools: ${skills.length} ([${skills.join(', ')}])`);
 
-    // 6. Messaging Gateways (Telegram, Slack, Discord)
+    // 6. Messaging Gateways (Telegram, Slack, Discord) & Live Stale-Build Check
+    const gwStamp = inspectRunningGatewayStamp({ currentStamp: buildStamp });
     const botToken = process.env.TELEGRAM_BOT_TOKEN || config.get('gateway.telegram.botToken');
     const chatId = process.env.TELEGRAM_CHAT_ID || config.get('gateway.telegram.chatId');
     const slackBotToken = process.env.SLACK_BOT_TOKEN || config.get('gateway.slack.botToken');
@@ -116,8 +121,16 @@ export const doctorHandler: SlashCommandHandler = {
     const discordBotToken = process.env.DISCORD_BOT_TOKEN || config.get('gateway.discord.botToken');
     const discordChannelId = process.env.DISCORD_CHANNEL_ID || config.get('gateway.discord.channelId');
 
-    if ((botToken && chatId) || slackBotToken || discordBotToken) {
+    if ((botToken && chatId) || slackBotToken || discordBotToken || gwStamp.running) {
       lines.push(`\n• 24/7 Messaging Gateways:`);
+      if (gwStamp.running) {
+        if (gwStamp.stale) {
+          lines.push(`  ⚠️ Running Gateway (PID ${gwStamp.pid}) is STALE: ${gwStamp.reasons.join('; ')}`);
+          lines.push(`     👉 Run 'brain gateway restart' to load the latest build.`);
+        } else {
+          lines.push(`  ✅ Running Gateway (PID ${gwStamp.pid}) matches current build.`);
+        }
+      }
       if (botToken && chatId) {
         lines.push(`  ✅ Telegram active (Chat ID: ${chatId}, Session: telegram-${chatId})`);
       }
@@ -129,11 +142,52 @@ export const doctorHandler: SlashCommandHandler = {
       }
     }
 
+    // 7. Scratch Retention & Safe Auto-Fix (--fix)
+    const scratchRes = reapScratchDirectory({ dryRun: !fixMode });
+    const fixedItems: string[] = [];
+    if (fixMode) {
+      if (cleanStaleGatewayPid()) {
+        fixedItems.push('Removed stale dead gateway.pid');
+      }
+      if (scratchRes.removed.length > 0) {
+        fixedItems.push(
+          `Pruned ${scratchRes.removed.length} idle scratch item(s) (${(scratchRes.freedBytes / 1024).toFixed(1)} KB)`
+        );
+      }
+      for (const reqDir of [path.join(PATHS.userHome, 'backups'), PATHS.scratch]) {
+        try {
+          if (!fs.existsSync(reqDir)) {
+            fs.mkdirSync(reqDir, { recursive: true });
+            fixedItems.push(`Created missing directory: ${reqDir}`);
+          }
+        } catch {}
+      }
+    }
+
+    lines.push(`\n• Maintenance & Hygiene:`);
+    if (fixMode) {
+      if (fixedItems.length === 0) {
+        lines.push(`  ✅ Nothing needed fixing (scratch & gateway PID clean).`);
+      } else {
+        for (const item of fixedItems) {
+          lines.push(`  🛠️ ${item}`);
+        }
+      }
+    } else if (scratchRes.removed.length > 0) {
+      lines.push(
+        `  ⚠️ ${scratchRes.removed.length} idle scratch item(s) older than 24h (${(scratchRes.freedBytes / 1024).toFixed(1)} KB) — run 'brain doctor --fix' to prune.`
+      );
+    } else {
+      lines.push(`  ✅ Scratch directory clean (${scratchRes.scanned} item(s) checked).`);
+    }
+
     // Recommendations
     lines.push(`\n• Diagnostic Summary:`);
     if (!hasAnyKey) {
       lines.push(`  ⚠️ Warning: No AI provider API keys configured.`);
       lines.push(`  👉 Resolution: Run 'brain init' or enter API keys in ~/.brain/.env`);
+    } else if (gwStamp.running && gwStamp.stale) {
+      lines.push(`  ⚠️ Core ready, but live gateway should be restarted ('brain gateway restart').`);
     } else {
       lines.push(`  🎉 Essential dependencies and AI providers are in good standing! Ready for execution.`);
     }
