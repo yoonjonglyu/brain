@@ -16,9 +16,32 @@ const USER_HOME = process.env.BRAIN_HOME
   ? path.resolve(process.env.BRAIN_HOME)
   : path.join(os.homedir(), '.brain');
 
+function readDotEnvKey(key) {
+  try {
+    const envPath = path.join(USER_HOME, '.env');
+    if (fs.existsSync(envPath)) {
+      const re = new RegExp(`^\\s*${key}\\s*=\\s*(.+?)\\s*$`);
+      const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+      for (const line of lines) {
+        const m = line.match(re);
+        if (m && m[1]) {
+          return m[1].replace(/^['"]|['"]$/g, '').trim();
+        }
+      }
+    }
+  } catch {}
+  return '';
+}
+
+function resolveConfiguredDataDir() {
+  const candidate = (process.env.BRAIN_DATA_DIR || '').trim() || readDotEnvKey('BRAIN_DATA_DIR');
+  return candidate ? path.resolve(candidate) : '';
+}
+
 function resolveGatewayDataDir() {
-  if (process.env.BRAIN_DATA_DIR) {
-    return path.join(path.resolve(process.env.BRAIN_DATA_DIR), 'gateway');
+  const customDataDir = resolveConfiguredDataDir();
+  if (customDataDir) {
+    return path.join(customDataDir, 'gateway');
   }
   return path.join(USER_HOME, 'data', 'gateway');
 }
@@ -26,19 +49,7 @@ function resolveGatewayDataDir() {
 function resolveDefaultWorkspace() {
   let candidate = process.env.BRAIN_WORKSPACE || process.env.WORKSPACE_ROOT || '';
   if (!candidate) {
-    try {
-      const envPath = path.join(USER_HOME, '.env');
-      if (fs.existsSync(envPath)) {
-        const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
-        for (const line of lines) {
-          const m = line.match(/^\s*BRAIN_WORKSPACE\s*=\s*(.+?)\s*$/);
-          if (m && m[1]) {
-            candidate = m[1].replace(/^['"]|['"]$/g, '').trim();
-            break;
-          }
-        }
-      }
-    } catch {}
+    candidate = readDotEnvKey('BRAIN_WORKSPACE');
   }
   const resolved = candidate ? path.resolve(candidate) : path.join(USER_HOME, 'workspace');
   if (resolved === path.join(USER_HOME, 'workspace') || !fs.existsSync(resolved)) {
@@ -300,12 +311,14 @@ function ensureInteractiveLauncherScript() {
   const vbsEsc = (s) => String(s).replace(/"/g, '""');
   const runGatewayScript = import.meta.filename;
   const defaultWorkspace = resolveDefaultWorkspace();
-  const vbsContent = [
+  const customDataDir = resolveConfiguredDataDir();
+  const vbsLines = [
     'Option Explicit',
     'Dim sh, env, cmd, exitCode',
     'Set sh = CreateObject("WScript.Shell")',
     'Set env = sh.Environment("PROCESS")',
     `env.Item("BRAIN_HOME") = "${vbsEsc(USER_HOME)}"`,
+    ...(customDataDir ? [`env.Item("BRAIN_DATA_DIR") = "${vbsEsc(customDataDir)}"`] : []),
     `env.Item("BRAIN_WORKSPACE") = "${vbsEsc(defaultWorkspace)}"`,
     'env.Item("NODE_ENV") = "production"',
     `sh.CurrentDirectory = "${vbsEsc(defaultWorkspace)}"`,
@@ -313,7 +326,8 @@ function ensureInteractiveLauncherScript() {
     'exitCode = sh.Run(cmd, 0, True)',
     'WScript.Quit exitCode',
     '',
-  ].join('\r\n');
+  ];
+  const vbsContent = vbsLines.join('\r\n');
   fs.writeFileSync(INTERACTIVE_LAUNCHER, vbsContent, 'utf8');
   return INTERACTIVE_LAUNCHER;
 }
@@ -1033,7 +1047,7 @@ RestartSec=5
 StandardOutput=append:${LOG_FILE}
 StandardError=append:${ERROR_LOG_FILE}
 Environment=NODE_ENV=production
-Environment=BRAIN_HOME=${USER_HOME}
+Environment=BRAIN_HOME=${USER_HOME}${resolveConfiguredDataDir() ? `\nEnvironment=BRAIN_DATA_DIR=${resolveConfiguredDataDir()}` : ''}
 Environment=BRAIN_WORKSPACE=${resolveDefaultWorkspace()}
 
 [Install]
@@ -1095,8 +1109,13 @@ async function installNSSMService() {
       `"${nssmPath}" set ${SERVICE_NAME} AppDirectory "${resolveDefaultWorkspace()}"`,
       { stdio: 'inherit' },
     );
+    const extraEnv = [
+      `"BRAIN_HOME=${USER_HOME}"`,
+      ...(resolveConfiguredDataDir() ? [`"BRAIN_DATA_DIR=${resolveConfiguredDataDir()}"`] : []),
+      `"BRAIN_WORKSPACE=${resolveDefaultWorkspace()}"`,
+    ].join(' ');
     execSync(
-      `"${nssmPath}" set ${SERVICE_NAME} AppEnvironmentExtra "BRAIN_HOME=${USER_HOME}" "BRAIN_WORKSPACE=${resolveDefaultWorkspace()}"`,
+      `"${nssmPath}" set ${SERVICE_NAME} AppEnvironmentExtra ${extraEnv}`,
       { stdio: 'inherit' },
     );
     execSync(

@@ -33,10 +33,11 @@ export const USER_HOME = process.env.BRAIN_HOME
 
 /**
  * Determine whether the current process is running in a test environment.
- * Returns true if NODE_ENV='test', BRAIN_DATA_DIR, or BRAIN_TEST_RUN is set, or if a test script under tests/ is executed directly.
+ * Returns true if NODE_ENV='test' or BRAIN_TEST_RUN='true' is set, or if a test script under tests/ is executed directly.
+ * Note: BRAIN_DATA_DIR alone does NOT imply test mode, so production users can relocate data/ to another drive.
  */
 export function isTestEnvironment(): boolean {
-  if (process.env.BRAIN_DATA_DIR || process.env.NODE_ENV === 'test' || process.env.BRAIN_TEST_RUN === 'true') {
+  if (process.env.NODE_ENV === 'test' || process.env.BRAIN_TEST_RUN === 'true') {
     return true;
   }
   if (process.argv.some((arg) => /(?:^|[\\/])tests[\\/](?:.*[\\/])?(?:test_[^\\/]+|[^\\/]+\.test)\.[tj]s$/i.test(arg))) {
@@ -46,13 +47,25 @@ export function isTestEnvironment(): boolean {
 }
 
 /**
+ * Whether BRAIN_HOME or BRAIN_DATA_DIR is explicitly overridden via environment variables.
+ */
+export function isBrainHomeOverridden(): boolean {
+  return Boolean(process.env.BRAIN_HOME && process.env.BRAIN_HOME.trim());
+}
+
+export function isDataDirOverridden(): boolean {
+  return Boolean(process.env.BRAIN_DATA_DIR && process.env.BRAIN_DATA_DIR.trim());
+}
+
+/**
  * Dynamically resolve the data root directory.
- * 1. Test environment: isolated sandbox (BRAIN_DATA_DIR or os.tmpdir)
- * 2. Normal/dev/global execution: ~/.brain/data (USER_HOME/data)
+ * 1. Explicit BRAIN_DATA_DIR override (production or test)
+ * 2. Test environment without override: os.tmpdir()/brain-test-sandbox
+ * 3. Normal/dev/global execution: ~/.brain/data (USER_HOME/data)
  */
 export function getDataRoot(): string {
-  if (process.env.BRAIN_DATA_DIR) {
-    return path.resolve(process.env.BRAIN_DATA_DIR);
+  if (process.env.BRAIN_DATA_DIR && process.env.BRAIN_DATA_DIR.trim()) {
+    return path.resolve(process.env.BRAIN_DATA_DIR.trim());
   }
   if (isTestEnvironment()) {
     return path.join(os.tmpdir(), 'brain-test-sandbox');

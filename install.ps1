@@ -1,10 +1,18 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Brain Agent — Unified Windows PowerShell Installer
 # Usage:
 #   irm https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.ps1 | iex
 #   or from Git main: $env:BRAIN_INSTALL_FROM='git'; irm ... | iex
-#   or locally: .\install.ps1
+#   or custom drive:  .\install.ps1 -BrainHome "E:\.brain"
+#   or env override:  $env:BRAIN_HOME='E:\.brain'; irm ... | iex
 # ==============================================================================
+
+param(
+    [string]$BrainHome = '',
+    [string]$BrainDataDir = '',
+    [string]$BrainWorkspace = '',
+    [switch]$NonInteractive
+)
 
 $ErrorActionPreference = 'Stop'
 $NpmPackage = 'ryuis-brain'
@@ -34,7 +42,7 @@ Write-Host "                                  |___/                " -Foreground
 Write-Host "🚀 Brain Agent Harness ${bannerVersion}Windows Installer`n" -ForegroundColor Green
 
 # 1. Check Node.js (>= 22.12.0)
-Write-Host "🔍 [1/4] Checking Node.js environment..."
+Write-Host "🔍 [1/5] Checking Node.js environment..."
 try {
     $nodeVer = (node -v).TrimStart('v')
     $parts = $nodeVer.Split('.')
@@ -53,7 +61,7 @@ try {
 }
 
 # 2. Check Package Manager
-Write-Host "📦 [2/4] Detecting package manager..."
+Write-Host "📦 [2/5] Detecting package manager..."
 $pkgMgr = "npm"
 if (Get-Command pnpm -ErrorAction SilentlyContinue) {
     $pkgMgr = "pnpm"
@@ -61,7 +69,7 @@ if (Get-Command pnpm -ErrorAction SilentlyContinue) {
 Write-Host "  ✅ Using package manager: $pkgMgr" -ForegroundColor Green
 
 # 3. Installation
-Write-Host "⚙️  [3/4] Installing Brain Agent globally..."
+Write-Host "⚙️  [3/5] Installing Brain Agent globally..."
 if (Test-Path $localPkgJson) {
     Write-Host "  📁 Installing from local repository ($scriptDir)..."
     Write-Host "  💡 Tip: If a live Brain gateway is running, stop it first ('brain gateway stop') to avoid native addon locks." -ForegroundColor DarkGray
@@ -90,8 +98,49 @@ if (Test-Path $localPkgJson) {
     }
 }
 
-# 4. Verify & Run Diagnostics
-Write-Host "🩺 [4/4] Verifying installation & running diagnostics..."
+# 4. Configure Storage Paths (Optional custom drive/home)
+Write-Host "💾 [4/5] Configuring Brain home & storage paths..."
+$defaultHome = Join-Path $env:USERPROFILE '.brain'
+$effectiveHome = if ($BrainHome) { $BrainHome } elseif ($env:BRAIN_HOME) { $env:BRAIN_HOME } else { '' }
+$isInteractive = (-not $NonInteractive) -and [Environment]::UserInteractive -and (-not [Console]::IsInputRedirected)
+
+if (-not $effectiveHome -and $isInteractive) {
+    $homePrompt = Read-Host "  Brain home directory (default: $defaultHome, Enter to keep)"
+    if ($homePrompt -and $homePrompt.Trim()) {
+        $effectiveHome = $homePrompt.Trim()
+    }
+}
+
+if ($effectiveHome) {
+    $resolvedHome = [System.IO.Path]::GetFullPath($effectiveHome)
+    New-Item -ItemType Directory -Force -Path $resolvedHome | Out-Null
+    [Environment]::SetEnvironmentVariable('BRAIN_HOME', $resolvedHome, 'User')
+    $env:BRAIN_HOME = $resolvedHome
+    Write-Host "  ✅ BRAIN_HOME set to '$resolvedHome' (User env var)." -ForegroundColor Green
+} else {
+    Write-Host "  ✅ Using default BRAIN_HOME: $defaultHome" -ForegroundColor Green
+}
+
+$effectiveDataDir = if ($BrainDataDir) { $BrainDataDir } elseif ($env:BRAIN_DATA_DIR) { $env:BRAIN_DATA_DIR } else { '' }
+if ($effectiveDataDir) {
+    $resolvedData = [System.IO.Path]::GetFullPath($effectiveDataDir)
+    New-Item -ItemType Directory -Force -Path $resolvedData | Out-Null
+    [Environment]::SetEnvironmentVariable('BRAIN_DATA_DIR', $resolvedData, 'User')
+    $env:BRAIN_DATA_DIR = $resolvedData
+    Write-Host "  ✅ BRAIN_DATA_DIR set to '$resolvedData' (User env var)." -ForegroundColor Green
+}
+
+$effectiveWorkspace = if ($BrainWorkspace) { $BrainWorkspace } elseif ($env:BRAIN_WORKSPACE) { $env:BRAIN_WORKSPACE } else { '' }
+if ($effectiveWorkspace) {
+    $resolvedWs = [System.IO.Path]::GetFullPath($effectiveWorkspace)
+    New-Item -ItemType Directory -Force -Path $resolvedWs | Out-Null
+    [Environment]::SetEnvironmentVariable('BRAIN_WORKSPACE', $resolvedWs, 'User')
+    $env:BRAIN_WORKSPACE = $resolvedWs
+    Write-Host "  ✅ BRAIN_WORKSPACE set to '$resolvedWs' (User env var)." -ForegroundColor Green
+}
+
+# 5. Verify & Run Diagnostics
+Write-Host "🩺 [5/5] Verifying installation & running diagnostics..."
 try {
     brain doctor
 } catch {

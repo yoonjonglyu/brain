@@ -239,7 +239,7 @@ export class ModelManager {
       };
 
       let targetPath = this.registryPath;
-      if (process.env.BRAIN_DATA_DIR || process.env.NODE_ENV === 'test') {
+      if (isTestEnvironment()) {
         targetPath = path.join(PATHS.data, 'models.json');
       } else {
         targetPath = path.join(PATHS.userHome, 'config', 'models.json');

@@ -1,7 +1,9 @@
 // src/commands/system.ts
 // System & Configuration Slash Commands: /setup, /config, /clear, /help
 
+import os from 'os';
 import config from '../infra/config/index.js';
+import PATHS, { isBrainHomeOverridden, isDataDirOverridden } from '../infra/paths.js';
 import {
   applySelfSetting,
   getSelfConfigHistory,
@@ -37,7 +39,8 @@ export const setupHandler: SlashCommandHandler = {
           `[5] 🎯 Task-Specialized Models (Coding/Vision/Reasoning)\n` +
           `[6] 🛠️ Advanced Developer Settings\n` +
           `[7] 📄 .env Environment Variables & Onboarding (/env)\n` +
-          `[8] 🤖 24/7 Messaging Gateway Wizard (Telegram / Slack / Discord)\n\n` +
+          `[8] 🤖 24/7 Messaging Gateway Wizard (Telegram / Slack / Discord)\n` +
+          `[9] 💾 Storage & Drive Paths (BRAIN_HOME / BRAIN_DATA_DIR / BRAIN_WORKSPACE)\n\n` +
           `👉 Usage: /setup <number> (e.g. /setup 1) | Interactive onboarding: brain init | Gateway wizard: brain gateway setup`,
         stats: { apiCalls: 0, tokens: 0 },
       };
@@ -211,6 +214,26 @@ export const setupHandler: SlashCommandHandler = {
         '  • /env set DISCORD_BOT_TOKEN=<token> DISCORD_CHANNEL_ID=<id>',
         '  • /setup 8 verify                      (Verify currently configured bot tokens)'
       );
+      return {
+        output: lines.join('\n'),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (step === '9' || step === 'storage' || step === 'paths' || step === 'path') {
+      const lines = [
+        '=== 💾 Storage & Drive Paths ===',
+        `• BRAIN_HOME      : ${PATHS.userHome} (${isBrainHomeOverridden() ? 'OS env override' : 'default ~/.brain'})`,
+        `• BRAIN_DATA_DIR  : ${PATHS.data} (${isDataDirOverridden() ? 'override' : 'default <home>/data'})`,
+        `• BRAIN_WORKSPACE : ${config.get('paths.workspace', PATHS.workspace)}`,
+        `• Temp (TMP/TEMP) : ${os.tmpdir()}`,
+        '',
+        '👉 How to customize (any drive, e.g. E:\\.brain):',
+        '  • Relocate data/ only     : /env set BRAIN_DATA_DIR=E:\\brain-data   (restart to apply)',
+        '  • Relocate workspace only : /env set BRAIN_WORKSPACE=E:\\workspace',
+        '  • Relocate entire home    : Set OS env BRAIN_HOME=E:\\.brain (or installer -BrainHome / --brain-home)',
+        '  • Interactive wizard      : brain init',
+      ];
       return {
         output: lines.join('\n'),
         stats: { apiCalls: 0, tokens: 0 },

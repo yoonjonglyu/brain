@@ -198,6 +198,15 @@ export const ENV_DEFINITIONS: EnvVarDefinition[] = [
     configPath: 'paths.workspace',
   },
   {
+    key: 'BRAIN_DATA_DIR',
+    label: 'Data Storage Directory',
+    category: 'server',
+    description: 'Relocate SQLite DBs, sessions, logs, and gateway state to another drive/path (defaults to ~/.brain/data)',
+    secret: false,
+    defaultValue: PATHS.data,
+    configPath: 'paths.data',
+  },
+  {
     key: 'BRAIN_REQUIRE_AUTH',
     label: 'Require Backend API Auth',
     category: 'server',

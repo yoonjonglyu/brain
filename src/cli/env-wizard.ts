@@ -1,8 +1,12 @@
 // src/cli/env-wizard.ts
 // Interactive CLI Onboarding & .env Setup Wizard (brain init / brain env wizard)
 
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import readline from 'readline';
 import config from '../infra/config/index.js';
+import PATHS, { isBrainHomeOverridden, isDataDirOverridden } from '../infra/paths.js';
 import modelManager from '../models/index.js';
 
 function askQuestion(rl: readline.Interface, prompt: string): Promise<string> {
@@ -33,7 +37,7 @@ export async function runInteractiveEnvWizard(existingRl?: readline.Interface): 
     console.log('========================================================\n');
 
     // ── Step 1: Configure AI Model Provider API Keys ───────────────────────
-    console.log('▶ [Step 1/4] 🔑 Configure AI Model Provider API Keys');
+    console.log('▶ [Step 1/5] 🔑 Configure AI Model Provider API Keys');
 
     const providerItems = [
       { no: '1', id: 'gemini', env: 'GEMINI_API_KEY', name: 'Google Gemini / Gemma 4 (Recommended - High Perf)' },
@@ -78,7 +82,7 @@ export async function runInteractiveEnvWizard(existingRl?: readline.Interface): 
         `🦙 Local Ollama detected (${localOllamaModels.slice(0, 4).join(', ')}) — ready for zero-key local execution!`
       );
     }
-    console.log('▶ [Step 2/4] 🤖 Default AI Model & 3-Stage Pipeline Selection');
+    console.log('▶ [Step 2/5] 🤖 Default AI Model & 3-Stage Pipeline Selection');
 
     const availablePresets = modelManager.getPresets();
     const p1 = availablePresets[0] || { id: 'gemma-4-26b', name: 'Google Gemma 4 26B (Default Recommended)' };
@@ -115,7 +119,7 @@ export async function runInteractiveEnvWizard(existingRl?: readline.Interface): 
     }
 
     // ── Step 3: 24/7 Messaging Gateway Integration (Telegram / Slack / Discord, Optional) ──
-    console.log('▶ [Step 3/4] 🤖 24/7 Messaging Gateway Integration (Telegram / Slack / Discord, Optional)');
+    console.log('▶ [Step 3/5] 🤖 24/7 Messaging Gateway Integration (Telegram / Slack / Discord, Optional)');
     console.log("   (💡 Tip: Run 'brain gateway setup' anytime to configure or verify Telegram/Slack/Discord)");
 
     const tgSetup = await askQuestion(
@@ -173,8 +177,42 @@ export async function runInteractiveEnvWizard(existingRl?: readline.Interface): 
       }
     }
 
-    // ── Step 4: Web Dashboard & REST API Port Configuration (Optional) ─────
-    console.log('▶ [Step 4/4] 🌐 Web Dashboard & REST API Port Configuration');
+    // ── Step 4: Storage & Drive Paths (Optional) ───────────────────────────
+    console.log('▶ [Step 4/5] 💾 Storage & Drive Paths (Optional)');
+    console.log(`  • BRAIN_HOME      : ${PATHS.userHome}${isBrainHomeOverridden() ? ' (env override)' : ' (default)'}`);
+    console.log(`  • BRAIN_DATA_DIR  : ${PATHS.data}${isDataDirOverridden() ? ' (override)' : ' (default)'}`);
+    console.log(`  • BRAIN_WORKSPACE : ${process.env.BRAIN_WORKSPACE || PATHS.workspace}`);
+    console.log(`  • Temp (TMP/TEMP) : ${os.tmpdir()}`);
+    console.log('  💡 Tip: To relocate the entire home directory (BRAIN_HOME), set the OS env var or re-run the installer with --brain-home / -BrainHome.\n');
+
+    const dataDirInput = await askQuestion(
+      rl,
+      `👉 Custom BRAIN_DATA_DIR path (SQLite/sessions/logs, Enter to keep current): `
+    );
+    if (dataDirInput) {
+      const resolvedData = path.resolve(dataDirInput);
+      fs.mkdirSync(resolvedData, { recursive: true });
+      config.setEnvVariable('BRAIN_DATA_DIR', resolvedData);
+      console.log(`✅ BRAIN_DATA_DIR saved as ${resolvedData} (restart Brain/gateway to apply).\n`);
+    } else {
+      console.log('⚪ Kept current BRAIN_DATA_DIR.\n');
+    }
+
+    const wsInput = await askQuestion(
+      rl,
+      `👉 Custom BRAIN_WORKSPACE path (default workspace for Gateway/Server, Enter to keep current): `
+    );
+    if (wsInput) {
+      const resolvedWs = path.resolve(wsInput);
+      fs.mkdirSync(resolvedWs, { recursive: true });
+      config.setEnvVariable('BRAIN_WORKSPACE', resolvedWs);
+      console.log(`✅ BRAIN_WORKSPACE saved as ${resolvedWs}!\n`);
+    } else {
+      console.log('⚪ Kept current BRAIN_WORKSPACE.\n');
+    }
+
+    // ── Step 5: Web Dashboard & REST API Port Configuration (Optional) ─────
+    console.log('▶ [Step 5/5] 🌐 Web Dashboard & REST API Port Configuration');
 
     const currentPort = process.env.PORT || '3199';
     const portInput = await askQuestion(

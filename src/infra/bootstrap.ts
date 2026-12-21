@@ -10,6 +10,7 @@ export function ensureBrainHomeInitialized(): void {
   if (isTestEnvironment()) return;
 
   const home = PATHS.userHome;
+  const dataRoot = PATHS.data;
   const dirs = [
     home,
     path.join(home, 'workspace'),
@@ -17,13 +18,13 @@ export function ensureBrainHomeInitialized(): void {
     path.join(home, 'profiles'),
     path.join(home, 'skills'),
     path.join(home, 'backups'),
-    path.join(home, 'data'),
-    path.join(home, 'data', 'sessions'),
-    path.join(home, 'data', 'tasks'),
-    path.join(home, 'data', 'logs'),
-    path.join(home, 'data', 'gateway'),
-    path.join(home, 'data', 'domain_library'),
-    path.join(home, 'data', 'dolls'),
+    dataRoot,
+    path.join(dataRoot, 'sessions'),
+    path.join(dataRoot, 'tasks'),
+    path.join(dataRoot, 'logs'),
+    path.join(dataRoot, 'gateway'),
+    path.join(dataRoot, 'domain_library'),
+    path.join(dataRoot, 'dolls'),
   ];
 
   for (const dir of dirs) {
@@ -109,6 +110,8 @@ LOG_LEVEL=info
 # BRAIN_MONTHLY_BUDGET_USD=50   # Optional monthly USD cap
 # BRAIN_BUDGET_ACTION=warn      # warn | downgrade | pause
 # BRAIN_WORKSPACE=              # Optional global default workspace for Gateway/Server (defaults to ~/.brain/workspace)
+# BRAIN_DATA_DIR=               # Optional custom data directory on another drive (defaults to ~/.brain/data)
+# Note: To relocate the entire home directory, set OS environment variable BRAIN_HOME (e.g. E:\.brain).
 `;
     try {
       fs.writeFileSync(envPath, envTemplate, 'utf8');

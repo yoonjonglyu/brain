@@ -4,10 +4,31 @@
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.sh | bash
 #   or from Git main: BRAIN_INSTALL_FROM=git curl -fsSL ... | bash
-#   or locally: ./install.sh
+#   or custom path:   ./install.sh --brain-home /data/.brain
+#   or env override:  BRAIN_HOME=/data/.brain curl -fsSL ... | bash
 # ==============================================================================
 
 set -e
+
+BRAIN_HOME_ARG="${BRAIN_HOME:-}"
+BRAIN_DATA_DIR_ARG="${BRAIN_DATA_DIR:-}"
+BRAIN_WORKSPACE_ARG="${BRAIN_WORKSPACE:-}"
+NON_INTERACTIVE=0
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --brain-home)
+            BRAIN_HOME_ARG="$2"; shift 2 ;;
+        --brain-data-dir)
+            BRAIN_DATA_DIR_ARG="$2"; shift 2 ;;
+        --brain-workspace)
+            BRAIN_WORKSPACE_ARG="$2"; shift 2 ;;
+        --non-interactive|-y)
+            NON_INTERACTIVE=1; shift ;;
+        *)
+            shift ;;
+    esac
+done
 
 COLOR_RESET="\033[0m"
 COLOR_CYAN="\033[1;36m"
@@ -40,7 +61,7 @@ else
 fi
 
 # 1. Check Node.js runtime (>= 22.12.0)
-echo -e "🔍 [1/4] Checking Node.js environment..."
+echo -e "🔍 [1/5] Checking Node.js environment..."
 if ! command -v node >/dev/null 2>&1; then
     echo -e "${COLOR_RED}❌ Node.js is not installed.${COLOR_RESET}"
     echo "Please install Node.js >= 22.12.0 via:"
@@ -61,7 +82,7 @@ fi
 echo -e "${COLOR_GREEN}  ✅ Node.js v$NODE_VERSION detected.${COLOR_RESET}"
 
 # 2. Check Package Manager
-echo -e "📦 [2/4] Detecting package manager..."
+echo -e "📦 [2/5] Detecting package manager..."
 if command -v pnpm >/dev/null 2>&1; then
     PKG_MGR="pnpm"
 elif command -v npm >/dev/null 2>&1; then
@@ -73,7 +94,7 @@ fi
 echo -e "${COLOR_GREEN}  ✅ Using package manager: $PKG_MGR${COLOR_RESET}"
 
 # 3. Installation
-echo -e "⚙️  [3/4] Installing Brain Agent globally..."
+echo -e "⚙️  [3/5] Installing Brain Agent globally..."
 if [ -f "$SCRIPT_DIR/package.json" ]; then
     echo "  📁 Installing from local repository ($SCRIPT_DIR)..."
     cd "$SCRIPT_DIR"
@@ -91,8 +112,62 @@ else
     fi
 fi
 
-# 4. Initialize ~/.brain and run diagnostics
-echo -e "🩺 [4/4] Verifying installation & running diagnostics..."
+# 4. Configure Storage Paths (Optional custom drive/mount)
+echo -e "💾 [4/5] Configuring Brain home & storage paths..."
+DEFAULT_HOME="$HOME/.brain"
+if [ -z "$BRAIN_HOME_ARG" ] && [ "$NON_INTERACTIVE" -eq 0 ] && [ -t 0 ]; then
+    read -r -p "  Brain home directory (default: $DEFAULT_HOME, Enter to keep): " HOME_INPUT || true
+    if [ -n "$HOME_INPUT" ]; then
+        BRAIN_HOME_ARG="$HOME_INPUT"
+    fi
+fi
+
+persist_shell_env() {
+    local key="$1"
+    local val="$2"
+    local rc_file=""
+    if [ -n "${ZSH_VERSION:-}" ] || [ "${SHELL:-}" = "/bin/zsh" ] || [ -f "$HOME/.zshrc" ]; then
+        rc_file="$HOME/.zshrc"
+    elif [ -f "$HOME/.bashrc" ]; then
+        rc_file="$HOME/.bashrc"
+    else
+        rc_file="$HOME/.profile"
+    fi
+    touch "$rc_file"
+    if grep -q "^export ${key}=" "$rc_file" 2>/dev/null; then
+        local tmp_rc="${rc_file}.brain.tmp"
+        grep -v "^export ${key}=" "$rc_file" > "$tmp_rc" || true
+        mv "$tmp_rc" "$rc_file"
+    fi
+    printf '\nexport %s="%s"\n' "$key" "$val" >> "$rc_file"
+    echo -e "${COLOR_GREEN}  ✅ ${key}='${val}' exported & saved to ${rc_file}${COLOR_RESET}"
+}
+
+if [ -n "$BRAIN_HOME_ARG" ]; then
+    mkdir -p "$BRAIN_HOME_ARG"
+    RESOLVED_HOME="$(cd "$BRAIN_HOME_ARG" && pwd)"
+    export BRAIN_HOME="$RESOLVED_HOME"
+    persist_shell_env "BRAIN_HOME" "$RESOLVED_HOME"
+else
+    echo -e "${COLOR_GREEN}  ✅ Using default BRAIN_HOME: $DEFAULT_HOME${COLOR_RESET}"
+fi
+
+if [ -n "$BRAIN_DATA_DIR_ARG" ]; then
+    mkdir -p "$BRAIN_DATA_DIR_ARG"
+    RESOLVED_DATA="$(cd "$BRAIN_DATA_DIR_ARG" && pwd)"
+    export BRAIN_DATA_DIR="$RESOLVED_DATA"
+    persist_shell_env "BRAIN_DATA_DIR" "$RESOLVED_DATA"
+fi
+
+if [ -n "$BRAIN_WORKSPACE_ARG" ]; then
+    mkdir -p "$BRAIN_WORKSPACE_ARG"
+    RESOLVED_WS="$(cd "$BRAIN_WORKSPACE_ARG" && pwd)"
+    export BRAIN_WORKSPACE="$RESOLVED_WS"
+    persist_shell_env "BRAIN_WORKSPACE" "$RESOLVED_WS"
+fi
+
+# 5. Initialize ~/.brain and run diagnostics
+echo -e "🩺 [5/5] Verifying installation & running diagnostics..."
 if command -v brain >/dev/null 2>&1; then
     echo -e "${COLOR_GREEN}  ✅ 'brain' binary registered in PATH successfully!${COLOR_RESET}\n"
     brain doctor || true
