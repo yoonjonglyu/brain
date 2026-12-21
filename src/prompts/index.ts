@@ -3,6 +3,7 @@ import path from 'path';
 import { escapeXml, safeCDATA } from '../protocol/parser.js';
 import type { ContextPlan } from '../core/context/context-router.js';
 import { PACKAGE_VERSION, PROTOCOL_VERSION } from '../infra/version.js';
+import PATHS from '../infra/paths.js';
 import orchestrator from '../core/skills/orchestrator.js';
 import guardManager from '../guards/index.js';
 import approvalGrantManager from '../guards/approval-grants.js';
@@ -562,7 +563,9 @@ export class PromptBook {
         dollIdentityXml ||
         (loadedDollMgr && typeof loadedDollMgr.getStatusSnapshot === 'function' && loadedDollMgr.getStatusSnapshot()?.genome?.enabled)
       );
-      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}" workspace_root="${escapeXml(wsRoot)}" now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}" version="${escapeXml(PACKAGE_VERSION)}" protocol="${escapeXml(PROTOCOL_VERSION)}" profile="${escapeXml(roleName)}" active_model="${escapeXml(activeModel)}" approval_mode="${escapeXml(approvalMode)}" sandbox="${escapeXml(sandboxDriver)}" doll="${dollMounted ? 'mounted' : 'off'}"${channelCaps} />`;
+      const homeDir = String(PATHS.brain || '');
+      const scratchDir = String(PATHS.scratch || '');
+      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}" home_dir="${escapeXml(homeDir)}" workspace_root="${escapeXml(wsRoot)}" scratch_dir="${escapeXml(scratchDir)}" now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}" version="${escapeXml(PACKAGE_VERSION)}" protocol="${escapeXml(PROTOCOL_VERSION)}" profile="${escapeXml(roleName)}" active_model="${escapeXml(activeModel)}" approval_mode="${escapeXml(approvalMode)}" sandbox="${escapeXml(sandboxDriver)}" doll="${dollMounted ? 'mounted' : 'off'}"${channelCaps} />`;
     }
 
     // 4.11 Deterministic Verified State Ledger (Plane 1 SSOT — zero narrative drift; omit on fresh Tier 0 greetings)

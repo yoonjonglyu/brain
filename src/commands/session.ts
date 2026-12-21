@@ -3,6 +3,7 @@
 
 import orchestrator from '../core/skills/orchestrator.js';
 import modelManager from '../models/index.js';
+import approvalGrantManager from '../guards/approval-grants.js';
 import profileMemory from '../core/memory/profile-memory.js';
 import stateManager from '../infra/state/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
@@ -265,6 +266,15 @@ export const statusHandler: SlashCommandHandler = {
     const standardSkills = stdSkills.length > 0 ? stdSkills.join(', ') : 'Ecosystem-wide JIT matching';
     const tools = rawTools.length > 0 ? rawTools.join(', ') : 'All';
     const model = session.context?.model || modelManager.activeModelId;
+    const modelHealth = modelManager.getModelRuntimeStatus ? modelManager.getModelRuntimeStatus(model) : 'verified';
+    const approvalMode = approvalGrantManager.getMode(session);
+    const approvalBadge =
+      approvalMode === 'turbo'
+        ? '⚡ turbo (critical delete/download still confirmed)'
+        : approvalMode === 'auto'
+        ? '🛡️ auto'
+        : '🔒 manual';
+    const grantCount = approvalGrantManager.listGrants().length;
     const profile = session.profile?.profileId || 'developer';
     const historyLen = session.history ? session.history.length : 0;
     const memItems = session.context?.layer?.working_memory?.item || [];
@@ -282,7 +292,8 @@ export const statusHandler: SlashCommandHandler = {
         `• Default Skill: ${defaultSkill}\n` +
         `• Standard Skills: [${standardSkills}]\n` +
         `• Core Tools: [${tools}]\n` +
-        `• Active Model: ${model}\n` +
+        `• Active Model: ${model} (${modelHealth})\n` +
+        `• Approval Mode: ${approvalBadge} (${grantCount} saved grants)\n` +
         `• 3-Stage Pipeline: ${pipelineSummary}\n` +
         `• Plan Mode: ${planMode}\n` +
         `• History Length: ${historyLen} turns\n` +

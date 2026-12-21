@@ -270,21 +270,24 @@ function attachUtf8FileLogging() {
   const errFd = fs.openSync(ERROR_LOG_FILE, 'a');
   fs.writeFileSync(PID_FILE, String(process.pid), 'utf8');
 
-  const wrapStream = (stream, fd) => {
+  const wrapStream = (stream, fd, addTimestamp = false) => {
     const origWrite = stream.write.bind(stream);
     stream.write = (chunk, encoding, callback) => {
       try {
-        const buf = Buffer.isBuffer(chunk)
-          ? chunk
-          : Buffer.from(String(chunk), typeof encoding === 'string' ? encoding : 'utf8');
+        const raw = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+        let out = raw;
+        if (addTimestamp && raw.trim() && !/^\[\d{4}-\d{2}-\d{2}T/.test(raw) && !/^\s+at\s/.test(raw)) {
+          out = `[${timestamp()}] ${raw}`;
+        }
+        const buf = Buffer.from(out, typeof encoding === 'string' && !addTimestamp ? encoding : 'utf8');
         fs.writeSync(fd, buf);
       } catch {}
       return origWrite(chunk, encoding, callback);
     };
   };
 
-  wrapStream(process.stdout, outFd);
-  wrapStream(process.stderr, errFd);
+  wrapStream(process.stdout, outFd, false);
+  wrapStream(process.stderr, errFd, true);
 
   const cleanupLogging = () => {
     try {

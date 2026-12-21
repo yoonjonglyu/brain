@@ -5,105 +5,10 @@ import path from 'path';
 import PATHS from '../infra/paths.js';
 import logger from '../infra/log/index.js';
 import { readJson, writeJsonAtomic } from '../infra/fs-utils.js';
-import { defaultShellSecurityPolicy } from './policies/shell-policy.js';
-
-const SAFE_DEV_SHELL_BINARIES = new Set([
-  'node',
-  'npm',
-  'pnpm',
-  'npx',
-  'tsx',
-  'tsc',
-  'python',
-  'python3',
-  'pytest',
-  'pip',
-  'uv',
-  'cargo',
-  'go',
-  'git',
-  'rg',
-  'get-childitem',
-  'select-object',
-  'test-path',
-  'write-output',
-  'tasklist',
-  'where',
-  'which',
-  'ps',
-  'hostname',
-]);
-
-const INTERPRETER_BINARIES = new Set(['node', 'python', 'python3', 'npx', 'tsx']);
-const SAFE_INTERPRETER_ARGS = /^(?:--?v(?:ersion)?|--?h(?:elp)?|--check)$/i;
-
-const SAFE_PIPE_FILTER_BINARIES = new Set([
-  'grep',
-  'findstr',
-  'head',
-  'tail',
-  'wc',
-  'sort',
-  'uniq',
-  'find',
-  'cat',
-  'type',
-  'more',
-  'select-string',
-  'select-object',
-  'measure-object',
-  'format-table',
-  'format-list',
-]);
-
-const DESTRUCTIVE_SHELL_PATTERN =
-  /(?:rm\s+-r[f]?|del\s+\/f|remove-item\s+.*-recurse|format\s+|mkfs\b|shutdown\b|reboot\b|&&|\|\||[;&`]|\$\(|>>?)/i;
-
-function extractShellBinName(stage: string): string {
-  const firstToken = stage.trim().split(/\s+/)[0] || '';
-  return path
-    .basename(firstToken.replace(/^["']|["']$/g, ''))
-    .replace(/\.(exe|cmd|bat)$/i, '')
-    .toLowerCase();
-}
+import { classifyShellCommand } from './command-classifier.js';
 
 export type ApprovalMode = 'manual' | 'auto' | 'turbo';
 export type ApprovalScope = 'once' | 'session' | 'always';
-
-const HARDLINE_SHELL_BLOCKLIST: Array<{ pattern: RegExp; reason: string }> = [
-  {
-    pattern: /(?:^|[;&|]\s*)rm\s+-[a-z]*r[a-z]*f[a-z]*\s+(?:\/(?:\*|\s|$)|~\/?(?:\s|$)|\$HOME\/?(?:\s|$)|[a-z]:[\\/]{1,2}(?:\*|\s|$))/i,
-    reason: 'Catastrophic recursive root/home deletion (rm -rf)',
-  },
-  {
-    pattern: /(?:^|[;&|]\s*)(?:rd|rmdir)\s+\/s\s+\/q\s+[a-z]:[\\/]{1,2}(?:\s|$)/i,
-    reason: 'Catastrophic recursive drive deletion (rd /s /q)',
-  },
-  {
-    pattern: /(?:^|[;&|]\s*)remove-item\s+.*-recurse.*(?:[a-z]:[\\/]{1,2}(?:["'\s]|$)|\$env:userprofile)/i,
-    reason: 'Catastrophic PowerShell recursive root/profile deletion',
-  },
-  {
-    pattern: /(?:^|[;&|]\s*)(?:mkfs(?:\.[a-z0-9]+)?|format\s+[a-z]:|dd\s+if=.*\bof=\/dev\/(?:sd|nvme|hd|disk))/i,
-    reason: 'Raw disk formatting or block device overwrite',
-  },
-  {
-    pattern: /:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:/,
-    reason: 'Shell fork bomb',
-  },
-  {
-    pattern: /(?:^|[;&|]\s*)(?:shutdown|reboot|poweroff|halt)\b/i,
-    reason: 'Host system shutdown or reboot',
-  },
-  {
-    pattern: /(?:curl|wget)\s+[^|]+\|\s*(?:sudo\s+)?(?:sh|bash|zsh|pwsh|powershell)\b/i,
-    reason: 'Unverified remote script pipe-to-shell execution',
-  },
-  {
-    pattern: /\b(?:iex|invoke-expression)\s*\(\s*(?:irm|iwr|invoke-restmethod|invoke-webrequest)\b/i,
-    reason: 'Unverified remote PowerShell script execution (iex/irm)',
-  },
-];
 
 export interface GrantSignatures {
   exactSig: string;
@@ -260,10 +165,9 @@ export class ApprovalGrantManager {
     if (tc.skill === 'shell' && tc.skillName === 'executeCommandAsync') {
       const rawCmd = String(tc.args?.command || tc.args?.cmd || '').trim();
       if (!rawCmd) return { blocked: false };
-      for (const rule of HARDLINE_SHELL_BLOCKLIST) {
-        if (rule.pattern.test(rawCmd)) {
-          return { blocked: true, reason: rule.reason };
-        }
+      const cls = classifyShellCommand(rawCmd);
+      if (cls.risk === 'hardline_blocked') {
+        return { blocked: true, reason: cls.reason };
       }
     }
     return { blocked: false };
@@ -271,6 +175,8 @@ export class ApprovalGrantManager {
 
   /**
    * Computes deterministic exact, pattern, and tool-level signatures for HITL matching.
+   * Uses the shared quote-aware command classifier so wrapped PowerShell read-only commands
+   * (e.g. `powershell -Command "Get-ChildItem ..."`) reuse session grants safely.
    */
   public normalizeGrantSignature(tc: { skill: string; skillName: string; args?: any }): GrantSignatures {
     const skill = String(tc?.skill || '').trim();
@@ -283,24 +189,12 @@ export class ApprovalGrantManager {
       const exactSig = `${toolSig}:${rawCmd}`;
       let patternSig = exactSig;
 
-      if (rawCmd && !DESTRUCTIVE_SHELL_PATTERN.test(rawCmd)) {
-        const stages = rawCmd.split('|').map((s) => s.trim()).filter(Boolean);
-        if (stages.length > 0) {
-          const firstBin = extractShellBinName(stages[0]);
-          const tailSafe = stages.slice(1).every((stage) => {
-            const bin = extractShellBinName(stage);
-            return Boolean(bin) && (SAFE_DEV_SHELL_BINARIES.has(bin) || SAFE_PIPE_FILTER_BINARIES.has(bin));
-          });
-          if (firstBin && SAFE_DEV_SHELL_BINARIES.has(firstBin) && tailSafe) {
-            const firstStageTokens = stages[0].trim().split(/\s+/).slice(1);
-            const gitSafe = firstBin !== 'git' || !defaultShellSecurityPolicy.disallowedGitArgs.test(rawCmd);
-            const interpSafe =
-              !INTERPRETER_BINARIES.has(firstBin) ||
-              (firstStageTokens.length > 0 && firstStageTokens.every((tok) => SAFE_INTERPRETER_ARGS.test(tok)));
-            if (gitSafe && interpSafe) {
-              patternSig = `${toolSig}:bin:${firstBin}`;
-            }
-          }
+      if (rawCmd) {
+        const cls = classifyShellCommand(rawCmd);
+        if (cls.risk === 'read_only' && cls.primaryExecutable) {
+          patternSig = `${toolSig}:read_only:${cls.primaryExecutable}`;
+        } else if (cls.risk === 'safe_dev' && cls.primaryExecutable) {
+          patternSig = `${toolSig}:bin:${cls.primaryExecutable}`;
         }
       }
 
@@ -347,6 +241,16 @@ export class ApprovalGrantManager {
 
     const mode = this.getMode(session);
     if (mode === 'turbo' && ctx?.requireHitl !== true) {
+      // Turbo mode still requires explicit confirmation for destructive/download/encoded-exec commands
+      if (tc.skill === 'shell' && tc.skillName === 'executeCommandAsync') {
+        const rawCmd = String(tc.args?.command || tc.args?.cmd || '').trim();
+        const cls = classifyShellCommand(rawCmd);
+        if (cls.risk === 'critical') {
+          return { authorized: false, reason: 'turbo_requires_confirm_critical' };
+        }
+      } else if (tc.skill === 'file' && (tc.skillName === 'deleteFileAsync' || tc.skillName === 'deleteDirAsync')) {
+        return { authorized: false, reason: 'turbo_requires_confirm_delete' };
+      }
       return { authorized: true, reason: 'turbo_mode' };
     }
 

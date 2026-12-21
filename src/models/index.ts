@@ -54,9 +54,16 @@ import costLedger, { resolveModelPricingRates, setModelMetadataProvider } from '
 import {
   syncVendorCatalogEngine,
   type VendorEndpointConfig,
+  type VendorProbeResult,
   type VendorSyncOptions,
   type VendorSyncReport,
 } from './vendor-sync.js';
+import modelHealthStore, {
+  extractHttpStatusCode,
+  isAccountUnavailableError,
+  isNonChatModelError,
+  type RuntimeModelStatus,
+} from './model-health.js';
 
 export * from './defaults.js';
 export * from './provider-registry.js';
@@ -64,6 +71,7 @@ export * from './capabilities.js';
 export * from './vendor-sync.js';
 export * from './routing-profiles.js';
 export * from './task-classifier.js';
+export * from './model-health.js';
 
 export class ModelManager {
   private static instance: ModelManager | null = null;
@@ -126,6 +134,9 @@ export class ModelManager {
     this.safetyFallbackChain = [];
     this.modelDefaults = {};
     this.routing = { strategy: 'balanced', autoSpecialized: true };
+    this.circuitBreaker.setStateChangeListener((modelId, snapshot, meta) => {
+      modelHealthStore.updateBreakerSnapshot(modelId, snapshot, meta);
+    });
     setModelMetadataProvider((id: string) => this.modelSettings[this.normalizeModelId(id)] || null);
     config.onReload(() => {
       this.init();
@@ -202,6 +213,10 @@ export class ModelManager {
           if (providerInstance) {
             this.models.set(id, providerInstance);
             this.modelSettings[id] = settings;
+            const healthRec = modelHealthStore.getRecord(id);
+            if (healthRec?.breaker) {
+              this.circuitBreaker.loadSnapshot(id, healthRec.breaker);
+            }
           } else {
             logger.warn(`[ModelManager] Provider implementation not found for type [${providerType}] (model: ${id})`);
           }
@@ -545,9 +560,18 @@ export class ModelManager {
       isLocalInstalled: (modelName) => this._isLocalModelInstalled(modelName),
       getCapabilities: (id) => this.getModelCapabilities(id),
       getCombinedCost: (id) => {
-        const rates = resolveModelPricingRates(id, this.modelSettings[id]?.pricing || null);
+        const s = this.modelSettings[id];
+        const hasKnownPricing = Boolean(
+          s?.pricing &&
+            (Number.isFinite(Number(s.pricing.inputPer1M)) ||
+              Number.isFinite(Number(s.pricing.outputPer1M)))
+        );
+        if (!hasKnownPricing) return Number.POSITIVE_INFINITY;
+        const rates = resolveModelPricingRates(id, s.pricing);
         return rates.input + rates.output;
       },
+      isModelEligible: (id) => this.isModelAutoRoutingEligible(id),
+      getTrustTier: (id) => this.getModelTrustTier(id),
     };
   }
 
@@ -950,6 +974,8 @@ export class ModelManager {
       for (const pruned of report.pruned) {
         this.models.delete(pruned.id);
         delete this.modelSettings[pruned.id];
+        modelHealthStore.resetModel(pruned.id);
+        this.circuitBreaker.reset(pruned.id);
         if (this.activeModelId === pruned.id) {
           this.activeModelId = this.defaultModelId;
         }
@@ -966,6 +992,42 @@ export class ModelManager {
           } catch (err: any) {
             logger.warn(`[ModelManager] Provider instantiation failed during sync for '${id}': ${err?.message || err}`);
           }
+        }
+      }
+
+      for (const added of report.added) {
+        if (!modelHealthStore.getRecord(added.id)?.runtimeStatus) {
+          modelHealthStore.markStatus(added.id, 'unverified', undefined, false);
+        }
+      }
+
+      const probeLimit =
+        typeof options.probeLimit === 'number' && Number.isFinite(options.probeLimit)
+          ? Math.max(0, Math.floor(options.probeLimit))
+          : options.probe === true
+          ? 3
+          : 0;
+      if (probeLimit > 0) {
+        const toProbeIds = Array.from(
+          new Set([
+            ...report.added.map((m) => m.id),
+            ...(options.probe === true
+              ? Object.keys(this.modelSettings).filter(
+                  (id) =>
+                    this.modelSettings[id]?.vendorStatus !== 'deprecated' &&
+                    modelHealthStore.getRuntimeStatus(id, this.modelSettings[id]?.origin) === 'unverified'
+                )
+              : []),
+          ])
+        ).slice(0, probeLimit);
+
+        if (toProbeIds.length > 0) {
+          const probeResults: VendorProbeResult[] = [];
+          const probeTimeoutMs = options.probeTimeoutMs ?? 8000;
+          for (const modelId of toProbeIds) {
+            probeResults.push(await this.probeModel(modelId, { timeoutMs: probeTimeoutMs }));
+          }
+          report.probed = probeResults;
         }
       }
 
@@ -1092,19 +1154,157 @@ export class ModelManager {
   isModelVendorAvailable(id: string): boolean {
     const settings = this.modelSettings[id];
     if (!settings) return true;
-    return settings.vendorStatus !== 'deprecated';
+    if (settings.vendorStatus === 'deprecated' || settings.vendorStatus === 'removed') return false;
+    const rt = modelHealthStore.getRuntimeStatus(id, settings.origin);
+    if (rt === 'account_unavailable' || rt === 'non_chat') return false;
+    return true;
+  }
+
+  isModelAutoRoutingEligible(id: string): boolean {
+    const settings = this.modelSettings[id];
+    if (!settings) return false;
+    return modelHealthStore.isAutoRoutingEligible(id, settings);
+  }
+
+  getModelTrustTier(id: string): number {
+    return modelHealthStore.getTrustTier(id, this.modelSettings[id]);
+  }
+
+  getModelRuntimeStatus(id: string): RuntimeModelStatus {
+    return modelHealthStore.getRuntimeStatus(id, this.modelSettings[id]?.origin);
+  }
+
+  recordModelSchemaBreach(id: string, reason: string): { streak: number; becameIncompatible: boolean } {
+    return modelHealthStore.recordSchemaBreach(this.normalizeModelId(id), reason);
+  }
+
+  recordModelToolSuccess(id: string): void {
+    modelHealthStore.recordToolComplianceSuccess(this.normalizeModelId(id));
+  }
+
+  getHealthSummary(): Array<{
+    id: string;
+    origin: string;
+    vendorStatus: string;
+    runtimeStatus: RuntimeModelStatus;
+    circuitState: string;
+    penalty: number;
+    schemaBreachStreak: number;
+    lastErrorSummary?: string;
+  }> {
+    return Object.entries(this.modelSettings || {}).map(([id, s]) => {
+      const rec = modelHealthStore.getRecord(id);
+      return {
+        id,
+        origin: String(s?.origin || 'builtin'),
+        vendorStatus: String(s?.vendorStatus || 'available'),
+        runtimeStatus: modelHealthStore.getRuntimeStatus(id, s?.origin),
+        circuitState: this.circuitBreaker.getState(id),
+        penalty: this.circuitBreaker.getHealthPenalty(id),
+        schemaBreachStreak: rec?.toolCompliance?.schemaBreachStreak || 0,
+        ...(rec?.lastErrorSummary ? { lastErrorSummary: rec.lastErrorSummary } : {}),
+      };
+    });
+  }
+
+  resetModelHealth(modelId?: string): number {
+    if (modelId) {
+      const norm = this.normalizeModelId(modelId);
+      this.circuitBreaker.reset(norm);
+      return modelHealthStore.resetModel(norm);
+    }
+    this.circuitBreaker.reset();
+    return modelHealthStore.resetModel();
+  }
+
+  /**
+   * Lightweight capability probe: verifies chat completion works before promoting a vendor-sync model to 'verified'.
+   */
+  async probeModel(
+    modelId: string,
+    opts: { timeoutMs?: number } = {}
+  ): Promise<VendorProbeResult> {
+    const id = this.normalizeModelId(modelId);
+    const settings = this.modelSettings[id];
+    const endpoint = String(settings?.endpoint || 'unknown');
+    const provider = this.models.get(id);
+    if (!provider) {
+      modelHealthStore.markStatus(id, 'non_chat', 'Provider not instantiated', true);
+      return { id, endpoint, status: 'non_chat', durationMs: 0, reason: 'Provider not instantiated' };
+    }
+
+    const timeoutMs = opts.timeoutMs ?? 8000;
+    const start = Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await provider.generate('Reply with OK only.', {
+        system: '',
+        config: { maxOutputTokens: 16, maxTokens: 16, temperature: 0 },
+        signal: controller.signal,
+        timeoutMs,
+      });
+      const text = typeof res === 'string' ? res : String(res?.text || '');
+      const durationMs = Date.now() - start;
+      if (!text.trim()) {
+        modelHealthStore.markStatus(id, 'non_chat', 'Empty probe response', true);
+        return { id, endpoint, status: 'non_chat', durationMs, reason: 'Empty probe response' };
+      }
+      this._recordSuccess(id, durationMs);
+      modelHealthStore.markStatus(id, 'verified', undefined, true);
+      return { id, endpoint, status: 'verified', durationMs };
+    } catch (err: any) {
+      const durationMs = Date.now() - start;
+      const msg = String(err?.message || err || 'probe error').slice(0, 140);
+      const status = extractHttpStatusCode(err);
+      if (isAccountUnavailableError(err) || status === 404 || status === 410) {
+        modelHealthStore.markStatus(id, 'account_unavailable', msg, true);
+        this.circuitBreaker.recordPermanentFailure(id, msg, undefined, status);
+        return { id, endpoint, status: 'account_unavailable', durationMs, reason: msg };
+      }
+      if (isNonChatModelError(err) || status === 400) {
+        modelHealthStore.markStatus(id, 'non_chat', msg, true);
+        this.circuitBreaker.recordPermanentFailure(id, msg, undefined, status);
+        return { id, endpoint, status: 'non_chat', durationMs, reason: msg };
+      }
+      modelHealthStore.markStatus(id, 'unverified', msg, false);
+      return { id, endpoint, status: 'unverified', durationMs, reason: msg };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Self-heals a session's pinned active_model if it became deprecated, account_unavailable, or non_chat.
+   */
+  resolveActiveSessionModel(session: any): { modelId: string; healedFrom?: string } {
+    const pinned = session?.context?.activeModel || session?.context?.model;
+    if (!pinned || typeof pinned !== 'string') {
+      return { modelId: this.defaultModelId };
+    }
+    const norm = this.normalizeModelId(pinned);
+    if (this.models.has(norm) && this.isModelVendorAvailable(norm)) {
+      return { modelId: norm };
+    }
+    const replacement = this.resolveHealthyModelId(this.defaultModelId);
+    if (session?.context) {
+      session.context.activeModel = replacement;
+      session.context.model = replacement;
+    }
+    logger.warn(`[ModelManager] Self-healed dead session model pin [${norm}] -> [${replacement}].`);
+    return { modelId: replacement, healedFrom: norm };
   }
 
   private _buildDynamicFallbackHops(requestedId: string): string[] {
     const reqEndpoint = String(this.modelSettings[requestedId]?.endpoint || '').toLowerCase();
-    const sameEndpointHops: Array<{ id: string; combinedCost: number }> = [];
-    const remoteHops: Array<{ id: string; combinedCost: number }> = [];
+    const sameEndpointHops: Array<{ id: string; trustTier: number; combinedCost: number }> = [];
+    const remoteHops: Array<{ id: string; trustTier: number; combinedCost: number }> = [];
     const localHops: string[] = [];
 
     for (const [id, settings] of Object.entries(this.modelSettings)) {
       if (!this.models.has(id) || id === requestedId) continue;
-      if (settings?.vendorStatus === 'deprecated') continue;
-      if (this.circuitBreaker.isOpen(id)) continue;
+      if (!this.isModelAutoRoutingEligible(id)) continue;
+      if (this.circuitBreaker.isOpen(id) || this.circuitBreaker.isHalfOpen(id)) continue;
       const epName = String(settings?.endpoint || '').toLowerCase();
       if (!epName) continue;
       if (!this._isModelEndpointConfigured(id, true)) continue;
@@ -1116,8 +1316,15 @@ export class ModelManager {
         continue;
       }
 
-      const rates = resolveModelPricingRates(id, settings?.pricing || null);
-      const entry = { id, combinedCost: rates.input + rates.output };
+      const trustTier = this.getModelTrustTier(id);
+      const hasKnownPricing = Boolean(
+        settings?.pricing &&
+          (Number.isFinite(Number(settings.pricing.inputPer1M)) ||
+            Number.isFinite(Number(settings.pricing.outputPer1M)))
+      );
+      const rates = hasKnownPricing ? resolveModelPricingRates(id, settings.pricing) : null;
+      const combinedCost = rates ? rates.input + rates.output : Number.POSITIVE_INFINITY;
+      const entry = { id, trustTier, combinedCost };
       if (epName === reqEndpoint) {
         sameEndpointHops.push(entry);
       } else {
@@ -1125,9 +1332,16 @@ export class ModelManager {
       }
     }
 
-    // Order hops from cheapest to most expensive within same-endpoint and cross-vendor tiers
-    sameEndpointHops.sort((a, b) => a.combinedCost - b.combinedCost);
-    remoteHops.sort((a, b) => a.combinedCost - b.combinedCost);
+    const compareHop = (
+      a: { id: string; trustTier: number; combinedCost: number },
+      b: { id: string; trustTier: number; combinedCost: number }
+    ) => {
+      if (a.trustTier !== b.trustTier) return a.trustTier - b.trustTier;
+      if (a.combinedCost !== b.combinedCost) return a.combinedCost - b.combinedCost;
+      return a.id.localeCompare(b.id);
+    };
+    sameEndpointHops.sort(compareHop);
+    remoteHops.sort(compareHop);
     return [
       ...sameEndpointHops.slice(0, 4).map((h) => h.id),
       ...remoteHops.slice(0, 6).map((h) => h.id),
@@ -1149,6 +1363,8 @@ export class ModelManager {
       getTpmLimit: (id) => this.getModelCapabilities(id).tpmLimit || 0,
       getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
       isModelAvailable: (id) => this.isModelVendorAvailable(id),
+      isFallbackEligible: (id) => this.isModelAutoRoutingEligible(id),
+      getTrustTier: (id) => this.getModelTrustTier(id),
     });
   }
 
@@ -1171,14 +1387,19 @@ export class ModelManager {
       supportsVision: (id) => this.getModelCapabilities(id).supportsVision,
       getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
       isModelAvailable: (id) => this.isModelVendorAvailable(id),
+      isFallbackEligible: (id) => this.isModelAutoRoutingEligible(id),
+      getTrustTier: (id) => this.getModelTrustTier(id),
     });
     return chain[0] || normId;
   }
 
   private _prepareExecutionWithMeta(prompt: string, options: any): { requestedId: string; candidateChain: string[] } {
     let requestedId = this.normalizeModelId(options?.modelOverride || options?.model || this.activeModelId);
+    const excludedIds = Array.isArray(options?.excludeModelIds) ? new Set<string>(options.excludeModelIds.map(String)) : null;
     const configuredAvailable = Array.from(this.models.keys()).filter((id) =>
-      this._isModelEndpointConfigured(id, false) && this.isModelVendorAvailable(id)
+      this._isModelEndpointConfigured(id, false) &&
+      this.isModelAutoRoutingEligible(id) &&
+      (!excludedIds || !excludedIds.has(id))
     );
     const guardCandidates = configuredAvailable.length > 0 ? configuredAvailable : Array.from(this.models.keys());
     const guard = costLedger.checkBudgetGuard(requestedId, guardCandidates);
@@ -1202,7 +1423,9 @@ export class ModelManager {
       requiresVision: Array.isArray(options?.images) && options.images.length > 0,
       supportsVision: (id) => this.getModelCapabilities(id).supportsVision,
       getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
-      isModelAvailable: (id) => this.isModelVendorAvailable(id),
+      isModelAvailable: (id) => this.isModelVendorAvailable(id) && (!excludedIds || !excludedIds.has(id)),
+      isFallbackEligible: (id) => this.isModelAutoRoutingEligible(id) && (!excludedIds || !excludedIds.has(id)),
+      getTrustTier: (id) => this.getModelTrustTier(id),
     });
     return { requestedId, candidateChain };
   }
@@ -1252,14 +1475,26 @@ export class ModelManager {
     return text;
   }
 
+  getEffectiveTimeoutMs(modelId: string, isFallbackHop: boolean, remainingBudgetMs: number): number {
+    const baseCap = this.getModelCapabilities(modelId).timeoutMs || 45000;
+    const hopCap = isFallbackHop ? Math.min(baseCap, 25000) : baseCap;
+    return Math.max(5000, Math.min(hopCap, Math.floor(remainingBudgetMs)));
+  }
+
   /**
-   * Execute model with Multi-Hop Fallback Mesh resilience
+   * Execute model with Multi-Hop Fallback Mesh resilience & shared turn timeout budget
    */
   async generate(prompt: string, options: any = { system: '', config: {}, modelOverride: null }) {
     const { requestedId, candidateChain } = this._prepareExecutionWithMeta(prompt, options);
     if (candidateChain[0] && candidateChain[0] !== requestedId) {
       logger.info(`[ModelManager] Rerouted primary [${requestedId}] -> [${candidateChain[0]}] before dispatch.`);
     }
+
+    const turnBudgetMs =
+      typeof options?.turnTimeoutMs === 'number' && Number.isFinite(options.turnTimeoutMs) && options.turnTimeoutMs > 0
+        ? options.turnTimeoutMs
+        : Number(config.get('harness.turnTimeoutMs', 90000) || 90000);
+    const turnDeadline = Date.now() + turnBudgetMs;
 
     let lastError: any = null;
     let firstTransientError: any = null;
@@ -1269,14 +1504,24 @@ export class ModelManager {
       if (options?.signal?.aborted) {
         throw firstTransientError || lastError || new Error('Inference aborted by caller signal');
       }
+      const remainingMs = turnDeadline - Date.now();
+      if (i > 0 && remainingMs < 5000) {
+        logger.warn(`[ModelManager] Turn timeout budget exhausted (${turnBudgetMs}ms). Stopping fallback chain at hop ${i}/${candidateChain.length - 1}.`);
+        break;
+      }
       const currentModelId = candidateChain[i];
+      const hopTimeoutMs = this.getEffectiveTimeoutMs(currentModelId, i > 0, remainingMs);
+      const hopOptions = {
+        ...options,
+        timeoutMs: Math.min(options?.timeoutMs || hopTimeoutMs, hopTimeoutMs),
+      };
       const startTime = Date.now();
       try {
         if (i > 0) {
-          logger.info(`[ModelManager] Fallback hop ${i}/${candidateChain.length - 1} calling model: [${currentModelId}]`);
+          logger.info(`[ModelManager] Fallback hop ${i}/${candidateChain.length - 1} calling model: [${currentModelId}] (budget=${hopOptions.timeoutMs}ms)`);
           logger.recordMetrics('model_fallback');
         }
-        const result = await this._invokeModel(currentModelId, prompt, options);
+        const result = await this._invokeModel(currentModelId, prompt, hopOptions);
         this._recordSuccess(currentModelId, Date.now() - startTime);
         if (i > 0) {
           logger.info(`[ModelManager] Fallback hop ${i} succeeded using model: [${currentModelId}]`);
@@ -1296,14 +1541,17 @@ export class ModelManager {
       }
     }
 
-    if (!isTestEnvironment() && !options?.signal?.aborted && transientCandidates.length > 0) {
+    if (!isTestEnvironment() && !options?.signal?.aborted && transientCandidates.length > 0 && turnDeadline - Date.now() >= 8000) {
       await new Promise((resolve) => setTimeout(resolve, 2500));
       if (!options?.signal?.aborted) {
         const retryModelId = transientCandidates[0];
         const retryStart = Date.now();
         try {
           logger.info(`[ModelManager] Transient recovery retry calling [${retryModelId}] after 2500ms backoff...`);
-          const recoveryResult = await this._invokeModel(retryModelId, prompt, options);
+          const recoveryResult = await this._invokeModel(retryModelId, prompt, {
+            ...options,
+            timeoutMs: this.getEffectiveTimeoutMs(retryModelId, true, Math.max(5000, turnDeadline - Date.now())),
+          });
           this._recordSuccess(retryModelId, Date.now() - retryStart);
           return recoveryResult;
         } catch (retryErr: any) {
@@ -1426,12 +1674,26 @@ export class ModelManager {
   _recordSuccess(modelId: string, durationMs: number) {
     this.lastSucceededModelId = modelId;
     this.circuitBreaker.recordSuccess(modelId, durationMs);
+    if (modelHealthStore.getRuntimeStatus(modelId, this.modelSettings[modelId]?.origin) === 'unverified') {
+      modelHealthStore.markStatus(modelId, 'verified', undefined, false);
+    }
   }
 
   _recordFailure(modelId: string, err?: any) {
     const msg = String(err?.message || err || '');
+    const status = extractHttpStatusCode(err);
+    if (isAccountUnavailableError(err)) {
+      modelHealthStore.markStatus(modelId, 'account_unavailable', msg.slice(0, 160), true);
+      this.circuitBreaker.recordPermanentFailure(modelId, msg.slice(0, 80), 24 * 60 * 60 * 1000, status);
+      return;
+    }
+    if (isNonChatModelError(err)) {
+      modelHealthStore.markStatus(modelId, 'non_chat', msg.slice(0, 160), true);
+      this.circuitBreaker.recordPermanentFailure(modelId, msg.slice(0, 80), 24 * 60 * 60 * 1000, status);
+      return;
+    }
     if (isPermanentModelError(err)) {
-      this.circuitBreaker.recordPermanentFailure(modelId, msg.slice(0, 80));
+      this.circuitBreaker.recordPermanentFailure(modelId, msg.slice(0, 80), undefined, status);
       return;
     }
     const isRateLimit = msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('ResourceExhausted');
@@ -1445,11 +1707,11 @@ export class ModelManager {
       return;
     }
     if (isTimeoutOrAbortError(err)) {
-      this.circuitBreaker.recordFailure(modelId);
+      this.circuitBreaker.recordFailure(modelId, status);
       this.circuitBreaker.recordOverload(modelId, 20000);
       return;
     }
-    this.circuitBreaker.recordFailure(modelId);
+    this.circuitBreaker.recordFailure(modelId, status);
   }
 }
 

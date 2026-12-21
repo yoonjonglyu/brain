@@ -42,6 +42,8 @@ export interface RoutingResolverInput {
   isLocalInstalled: (modelName?: string) => boolean;
   getCapabilities: (modelId: string) => ModelCapabilities;
   getCombinedCost: (modelId: string) => number;
+  isModelEligible?: (modelId: string) => boolean;
+  getTrustTier?: (modelId: string) => number;
 }
 
 interface CandidateEntry {
@@ -109,6 +111,7 @@ function buildCandidates(input: RoutingResolverInput): CandidateEntry[] {
       ? settings.contextWindow
       : 128000;
     const cost = input.getCombinedCost(id);
+    if (input.isModelEligible && !input.isModelEligible(id)) continue;
 
     entries.push({
       id,
@@ -117,7 +120,7 @@ function buildCandidates(input: RoutingResolverInput): CandidateEntry[] {
       isLocal,
       tier,
       contextWindow,
-      cost: Number.isFinite(cost) ? cost : 1,
+      cost: Number.isFinite(cost) && cost >= 0 ? cost : Number.POSITIVE_INFINITY,
       caps,
     });
   }

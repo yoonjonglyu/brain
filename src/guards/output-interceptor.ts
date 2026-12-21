@@ -90,6 +90,13 @@ export class OutputInterceptor {
       return formatCheck;
     }
 
+    // 4. Raw pseudo-tool-call leak guard (blocks bare `writeFileAsync { "filePath": ... }` inside <final_response>)
+    const leakCheck = this._checkRawToolCallLeak(schemaCheck.parsed);
+    if (!leakCheck.isValid) {
+      logger.audit('SCHEMA_BREACH', { reason: leakCheck.reason, roleId });
+      return leakCheck;
+    }
+
     return { 
       isValid: true, 
       reason: null,
@@ -203,9 +210,15 @@ export class OutputInterceptor {
       const errors = issues.length
         ? issues.map((e: any) => `${(e.path || []).join('.')}: ${e.message}`).join('; ')
         : (result.error?.message || 'Invalid schema');
+      let hint = '';
+      if (/expected object, received array/i.test(errors)) {
+        hint = ' (Hint: wrap the response in a single <agent_response> XML object, not a JSON array)';
+      } else if (/skillName.*required/i.test(errors)) {
+        hint = ' (Hint: every <tool_call> requires both skill="..." and skillName="...")';
+      }
       return { 
         isValid: false, 
-        reason: `Schema Violation: ${errors}` 
+        reason: `Schema Violation: ${errors}${hint}` 
       };
     }
     // Validate direction-specific rules
@@ -250,6 +263,42 @@ export class OutputInterceptor {
     }
 
     return { isValid: true };
+  }
+
+  /**
+   * Detects raw pseudo-tool-call payloads leaked into <final_response> text
+   * (e.g. `writeFileAsync\n{\n "filePath": ... }` without valid <tool_call> XML).
+   */
+  _checkRawToolCallLeak(parsed: any): InterceptResult {
+    const finalText = typeof parsed?.final_response === 'string' ? parsed.final_response : '';
+    if (!finalText) return { isValid: true };
+    const hasToolCall = Boolean(
+      parsed.tool_call || (Array.isArray(parsed.tool_calls) && parsed.tool_calls.length > 0)
+    );
+    if (hasToolCall) return { isValid: true };
+
+    const stripped = finalText.trim();
+    // Only flag responses that look like a leaked tool invocation (outside explicit explanatory prose/code fences)
+    if (stripped.includes('```')) return { isValid: true };
+    const leakRe = /(?:^|\n)\s*(?:[a-z_][a-z0-9_]*\.)?([a-z][a-zA-Z0-9]*Async)\s*\{\s*"[a-zA-Z_][a-zA-Z0-9_]*"\s*:/;
+    const m = stripped.match(leakRe);
+    if (!m) return { isValid: true };
+
+    const toolFn = m[1];
+    const isKnownTool = Object.values(skillbookManager || {}).some(
+      (mod: any) =>
+        mod &&
+        typeof mod === 'object' &&
+        (typeof mod.execute?.[toolFn] === 'function' ||
+          typeof mod[toolFn] === 'function' ||
+          (Array.isArray(mod.functions) && mod.functions.some((f: any) => f?.name === toolFn)))
+    );
+    if (!isKnownTool) return { isValid: true };
+
+    return {
+      isValid: false,
+      reason: `Schema Violation: Raw tool call '${toolFn}' leaked inside <final_response>. Emit a <tool_call> XML element instead of plain text JSON.`,
+    };
   }
 
   /**

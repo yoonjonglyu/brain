@@ -29,12 +29,14 @@ export function classifyGuardrailReason(reason: string = ''): GuardrailErrorCate
 export class HarnessGuardrailError extends Error {
   public feedbackXml: string;
   public category: GuardrailErrorCategory;
+  public modelId?: string;
 
-  constructor(reason: string, feedbackXml: string, category?: GuardrailErrorCategory) {
+  constructor(reason: string, feedbackXml: string, category?: GuardrailErrorCategory, modelId?: string) {
     super(reason);
     this.name = 'HarnessGuardrailError';
     this.feedbackXml = feedbackXml;
     this.category = category || classifyGuardrailReason(reason);
+    this.modelId = modelId;
   }
 }
 
@@ -69,10 +71,14 @@ export class Harness {
 
     const session: Session = options.session || { context: { layer: options.contextLayer, cache: null } };
 
-    // Support per-session model selection (while respecting runtime mock/override active models)
+    // Support per-session model selection with dead-pin self-healing
     const activeGlobal = modelManager.getActiveModelId ? modelManager.getActiveModelId() : null;
-    const sessionModel = session?.context?.model || session?.context?.activeModel || null;
     const isCustomActive = activeGlobal && !modelManager.modelSettings?.[activeGlobal]?.endpoint;
+    let sessionModel: string | null = session?.context?.model || session?.context?.activeModel || null;
+    if (!isCustomActive && sessionModel && typeof (modelManager as any).resolveActiveSessionModel === 'function') {
+      const healed = (modelManager as any).resolveActiveSessionModel(session);
+      sessionModel = healed.modelId;
+    }
     let modelOverride =
       !isCustomActive && sessionModel && modelManager.models?.has(sessionModel)
         ? sessionModel
@@ -105,16 +111,29 @@ export class Harness {
       system: prompt.system,
       modelOverride,
       sessionId: (session as any)?.sessionId || (session as any)?.id || '',
+      ...(Array.isArray(options.excludeModelIds) && options.excludeModelIds.length > 0
+        ? { excludeModelIds: options.excludeModelIds }
+        : {}),
       ...(options._callMeta ? { _callMeta: options._callMeta } : {}),
       ...(Array.isArray(options.images) && options.images.length > 0 ? { images: options.images } : {}),
     });
+
+    const usedModelId = options._callMeta?.modelId || modelOverride || undefined;
 
     // Single guardrail check
     const check = outputInterceptor.intercept(rawOutput, roleId);
     if (!check.isValid) {
       logger.warn(`[Harness] Guardrail breached: ${check.reason}`);
+      const category = classifyGuardrailReason(check.reason || '');
+      if (category === 'xml_format' && usedModelId && typeof (modelManager as any).recordModelSchemaBreach === 'function') {
+        (modelManager as any).recordModelSchemaBreach(usedModelId, check.reason || 'Schema violation');
+      }
       const feedbackXml = buildHarnessInterceptionXml(check.reason || 'Guardrail breached', rawOutput);
-      throw new HarnessGuardrailError(check.reason || 'Guardrail breached', feedbackXml);
+      throw new HarnessGuardrailError(check.reason || 'Guardrail breached', feedbackXml, category, usedModelId);
+    }
+
+    if (usedModelId && typeof (modelManager as any).recordModelToolSuccess === 'function') {
+      (modelManager as any).recordModelToolSuccess(usedModelId);
     }
 
     if (check.parsed) {

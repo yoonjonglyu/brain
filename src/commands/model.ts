@@ -182,22 +182,64 @@ export const modelHandler: SlashCommandHandler = {
         const meta = (modelManager.modelSettings as any)[m];
         const ep = meta?.endpoint ? `[${meta.endpoint}]` : '[custom]';
         const statusTag = meta?.vendorStatus === 'deprecated' ? ' ⚠️ [Deprecated]' : '';
+        const rt = modelManager.getModelRuntimeStatus(m);
+        const cbState = modelManager.circuitBreaker.getState(m);
+        const rtTag =
+          rt === 'unverified'
+            ? ' [unverified]'
+            : rt === 'account_unavailable'
+            ? ' 🚫 [unavail]'
+            : rt === 'non_chat'
+            ? ' 🚫 [non-chat]'
+            : rt === 'incompatible'
+            ? ' ⚠️ [incompat]'
+            : '';
+        const cbTag = cbState !== 'CLOSED' ? ` [${cbState}]` : '';
         const originTag =
           meta?.origin === 'custom'
             ? ' [custom]'
             : meta?.origin === 'vendor-sync'
             ? ' [synced]'
             : '';
-        return `[${idx + 1}] ${m.padEnd(28)} ${ep.padEnd(12)} (Ctx: ${meta?.contextWindow || 32768})${originTag}${statusTag}${isDef}${isAct}`;
+        return `[${idx + 1}] ${m.padEnd(28)} ${ep.padEnd(12)} (Ctx: ${meta?.contextWindow || 32768})${originTag}${rtTag}${cbTag}${statusTag}${isDef}${isAct}`;
       }).join('\n');
       return {
         output: `=== 🤖 AI Model List (Switch quickly by number) ===\n${listText}\n\n` +
           `👉 Switch by number: /model <number> (e.g., /model 2)\n` +
           `👉 Inspect routing & auto-assign: /model routing | /model auto [balanced|economy|flagship|local]\n` +
-          `👉 Sync live vendor catalogs: /model sync [vendor] [--dry-run] [--no-add-new] [--prune] [--limit N] [--filter text]\n` +
+          `👉 Inspect/reset runtime health: /model health [reset [id]]\n` +
+          `👉 Sync live vendor catalogs: /model sync [vendor] [--dry-run] [--no-probe] [--probe-limit N] [--no-add-new] [--prune] [--limit N] [--filter text]\n` +
           `👉 Manage vendor endpoints: /model endpoint [list|add <name> <type> [baseURL]|remove <name>]\n` +
           `👉 Register custom model: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tpm N --timeout MS --no-sys]\n` +
           `👉 Update model settings/capabilities: /model set <id> <key> <value> (e.g., /model set gemma-4-26b capabilities.tpmLimit 20000)`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'health') {
+      const action = (args[1] || 'list').toLowerCase();
+      if (action === 'reset' || action === 'clear') {
+        const targetId = args[2];
+        const count = modelManager.resetModelHealth(targetId);
+        return {
+          output: targetId
+            ? `✅ Reset runtime health for '${targetId}' (${count} record cleared).`
+            : `✅ Reset runtime health for all models (${count} records cleared).`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const rows = modelManager.getHealthSummary();
+      const interesting = rows.filter(
+        (r) => r.runtimeStatus !== 'verified' || r.circuitState !== 'CLOSED' || r.schemaBreachStreak > 0
+      );
+      const body = (interesting.length > 0 ? interesting : rows.slice(0, 15))
+        .map(
+          (r) =>
+            `• ${r.id.padEnd(32)} status=${r.runtimeStatus.padEnd(19)} cb=${r.circuitState.padEnd(11)} pen=${String(r.penalty).padEnd(5)} xmlErr=${r.schemaBreachStreak}${r.lastErrorSummary ? ` | ${r.lastErrorSummary.slice(0, 60)}` : ''}`
+        )
+        .join('\n');
+      return {
+        output: `=== 🩺 Model Runtime Health (${interesting.length} flagged / ${rows.length} total) ===\n${body}\n\n👉 Reset: /model health reset [modelId]`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -264,6 +306,14 @@ export const modelHandler: SlashCommandHandler = {
       const includeUnconfigured = Boolean(flags.all || flags['include-unconfigured'] || flags.includeUnconfigured);
       const filter = typeof flags.filter === 'string' && flags.filter.trim() ? flags.filter.trim() : undefined;
       const limit = flags.limit !== undefined && Number.isFinite(Number(flags.limit)) ? Number(flags.limit) : undefined;
+      const disableProbe = Boolean(flags['no-probe'] || flags.noProbe || flags.probe === false);
+      const explicitProbeLimit =
+        flags['probe-limit'] !== undefined && Number.isFinite(Number(flags['probe-limit']))
+          ? Number(flags['probe-limit'])
+          : flags.probeLimit !== undefined && Number.isFinite(Number(flags.probeLimit))
+          ? Number(flags.probeLimit)
+          : undefined;
+      const probeLimit = dryRun || disableProbe ? 0 : (explicitProbeLimit ?? 3);
 
       try {
         const report = await modelManager.syncVendorCatalog({
@@ -274,6 +324,8 @@ export const modelHandler: SlashCommandHandler = {
           filter,
           limit,
           includeUnconfigured,
+          probe: Boolean(flags.probe) && !disableProbe && !dryRun,
+          probeLimit,
         });
         return {
           output: formatVendorSyncReport(report),

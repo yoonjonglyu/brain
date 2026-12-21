@@ -59,6 +59,7 @@ export class TelegramBotProvider implements GatewayProvider {
   public allowedChatIds: Set<string>;
   public baseUrl: string;
   public bot: any = null;
+  private _deadEditMessageIds: Set<string> = new Set<string>();
   public onMessage?: (text: string, msg: any) => Promise<any>;
   public onCommand?: (command: string, msg: any) => Promise<any>;
   public onCallback?: (action: string, gateId: string, user: any) => Promise<any>;
@@ -338,6 +339,13 @@ export class TelegramBotProvider implements GatewayProvider {
   }
 
   async editMessageText(chatId: string | number, messageId: number, text: string, options: Record<string, any> = {}): Promise<any> {
+    const deadKey = `${chatId}:${messageId}`;
+    if (!this._deadEditMessageIds) {
+      this._deadEditMessageIds = new Set<string>();
+    }
+    if (this._deadEditMessageIds.has(deadKey)) {
+      return { ok: false, skipped: true, description: 'Skipped known uneditable messageId' };
+    }
     try {
       const safeText = String(text || '').length > 4096 ? `${String(text).slice(0, 4090)}...` : String(text || '');
       const res = await fetch(`${this.baseUrl}/editMessageText`, {
@@ -349,18 +357,27 @@ export class TelegramBotProvider implements GatewayProvider {
           text: safeText,
           ...options,
         }),
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(5000),
       });
       const data: any = await res.json();
       if (!res.ok || data?.ok === false) {
         const desc = String(data?.description || `HTTP ${res.status}`);
-        if (!/message is not modified/i.test(desc)) {
+        if (/MESSAGE_ID_INVALID|message to edit not found|\bnot found\b/i.test(desc)) {
+          if (this._deadEditMessageIds.size >= 256) {
+            const oldest = this._deadEditMessageIds.values().next().value;
+            if (oldest !== undefined) this._deadEditMessageIds.delete(oldest);
+          }
+          this._deadEditMessageIds.add(deadKey);
+        } else if (!/message is not modified/i.test(desc)) {
           console.warn(`[TelegramProvider] editMessageText warning: ${desc}`);
         }
       }
       return data;
     } catch (error: any) {
-      console.warn(`[TelegramProvider] editMessageText failed: ${error.message}`);
+      const msg = String(error?.message || error || '');
+      if (!/aborted|timeout/i.test(msg)) {
+        console.warn(`[TelegramProvider] editMessageText failed: ${msg}`);
+      }
     }
   }
 

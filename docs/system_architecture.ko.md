@@ -155,9 +155,10 @@ flowchart TD
 
 ### 3.7 모델 메시 & 인프라 SSOT (`src/models/`, `src/infra/`)
 - **선언적 모델 설정 (`config/models.json`)**: 엔드포인트, 단가, 파이프라인 프리셋(`planner`, `fast`, `pro`), 안전 폴백 체인 중앙 관리.
-- **폴백 라우터 (`fallback-router.ts`)**: API 장애, 정책 거절 또는 `vendorStatus: 'deprecated'` 제외 시 선언된 대체 체인을 따라 무중단 실시간 핫스왑.
-- **벤더 카탈로그 동기화 (`vendor-sync.ts`)**: `google`, `openrouter`, `anthropic`, `ollama` 및 커스텀 `openai` 호환 엔드포인트의 실시간 모델 목록·스펙을 조회하여 커스텀 모델 및 `userOverrides`를 보존한 채 비파괴 동기화 (`/model sync`, `/model endpoint`).
-- **서킷 브레이커 (`circuit-breaker.ts`)**: 특정 엔드포인트 3회 연속 실패 시 60초 쿨다운을 적용하여 전체 지연 방지.
+- **폴백 라우터 (`fallback-router.ts`)**: API 장애, 정책 거절 또는 `vendorStatus: 'deprecated'` 제외 시 검증된 적격 후보 체인을 따라 무중단 핫스왑. `HALF_OPEN` 프로브는 정상/과부하 `CLOSED` 모델을 역전하지 못하며 가격 미상 모델은 후순위(`Infinity`)로 정렬.
+- **모델 헬스 스토어 (`model-health.ts`)**: 정적 선언(`config/models.json`)과 동적 런타임 상태(`data/model-health.json`)를 분리하여 `runtimeStatus`(`unverified | verified | account_unavailable | incompatible | non_chat`), 브레이커 스냅샷, XML `toolCompliance`를 영속 관리.
+- **벤더 카탈로그 동기화 (`vendor-sync.ts`)**: `google`, `openrouter`, `anthropic`, `ollama` 및 커스텀 `openai` 호환 엔드포인트의 실시간 모델 목록·스펙을 조회하여 커스텀 모델 및 `userOverrides`를 보존한 채 비파괴 동기화 (`/model sync [--probe|--no-probe|--probe-limit N]`, `/model endpoint`). 신규 모델은 `unverified`로 격리되며 경량 프로브 또는 수동 호출 성공 시 `verified`로 승격.
+- **서킷 브레이커 (`circuit-breaker.ts`)**: 4상태 FSM(`CLOSED | OPEN | HALF_OPEN | QUARANTINED`)으로 페널티 계층(`CLOSED 정상 < 과부하 < HALF_OPEN >= 1000 < OPEN/QUARANTINED >= 10000`)과 지수 격리(`30m → 6h → 24h`), 공유 턴 타임아웃 예산을 강제.
 - **TPM 페이서 (`tpm-pacer.ts`)**: 슬라이딩 윈도우 토큰 페이싱으로 HTTP 429 레이트 리밋 방지.
 - **인프라 SSOT (`src/infra/version.ts`, `src/infra/paths.ts`, `src/infra/i18n/`)**: 다국어 번역, 버전 및 경로 상수 단일화.
 

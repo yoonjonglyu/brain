@@ -108,6 +108,8 @@ export class AgentLoop {
     };
     let consecutiveSecurityBreaches = 0;
     let consecutiveXmlFailures = 0;
+    const excludedSchemaModels = new Set<string>();
+    const modelXmlBreachCounts = new Map<string, number>();
     let loopCompactedSummary: string | null = null;
 
     try {
@@ -223,6 +225,7 @@ export class AgentLoop {
             cacheXml: cacheManager.buildXmlContext(session),
             session,
             modelOverride: activeStepModel,
+            ...(excludedSchemaModels.size > 0 ? { excludeModelIds: Array.from(excludedSchemaModels) } : {}),
             iteration,
             _callMeta: callMeta,
             ...(pendingImages.length > 0 ? { images: pendingImages } : {}),
@@ -250,6 +253,17 @@ export class AgentLoop {
           logger.warn(`[Engine] Guardrail violation caught (iter ${iteration}, category=${err.category}): ${err.message}`);
           if (err.category === 'xml_format') {
             consecutiveXmlFailures++;
+            if (err.modelId) {
+              const nextCount = (modelXmlBreachCounts.get(err.modelId) || 0) + 1;
+              modelXmlBreachCounts.set(err.modelId, nextCount);
+              if (nextCount >= 2 && !excludedSchemaModels.has(err.modelId)) {
+                excludedSchemaModels.add(err.modelId);
+                if (stickyTurnModel === err.modelId) stickyTurnModel = null;
+                logger.warn(
+                  `[Engine] XML-format escalation: excluding [${err.modelId}] for remainder of turn after ${nextCount} schema breaches.`
+                );
+              }
+            }
             if (consecutiveXmlFailures >= maxXmlRetries) {
               return this._buildLoopBreakerResult(
                 'xml_format',

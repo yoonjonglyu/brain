@@ -2,12 +2,14 @@
 // Guardrail: Inspection & Authorization for Read-Only vs. Mutating Shell Commands
 
 import { ShellSecurityPolicy, defaultShellSecurityPolicy } from './policies/shell-policy.js';
+import { classifyShellCommand } from './command-classifier.js';
 
 export * from './policies/shell-policy.js';
+export * from './command-classifier.js';
 
 /**
  * Identify unattended cron and read-only shell commands (auto-approved via Tier 2 downgrade)
- * e.g., git log, git status, git diff, ls, dir, cat, grep, etc.
+ * e.g., git log, git status, git diff, ls, dir, cat, grep, wrapped PowerShell Get-ChildItem, etc.
  */
 export function isReadOnlyShellCommand(
   command: string,
@@ -17,7 +19,14 @@ export function isReadOnlyShellCommand(
   const trimmed = command.trim();
   if (!trimmed) return false;
 
-  // Syntax rule check (prevent file redirection writes and arbitrary subshell execution)
+  // Shared quote-aware classifier handles wrapped PowerShell/cmd read-only pipelines safely
+  if (policy === defaultShellSecurityPolicy) {
+    const cls = classifyShellCommand(trimmed);
+    if (cls.risk === 'read_only') return true;
+    if (cls.risk === 'critical' || cls.risk === 'hardline_blocked') return false;
+  }
+
+  // Fallback for custom policies (strict syntax + prefix checks)
   for (const syntaxRegex of policy.disallowedSyntax) {
     if (syntaxRegex.test(trimmed)) {
       return false;

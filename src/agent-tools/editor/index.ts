@@ -471,7 +471,11 @@ export async function runScratchScriptAsync(
   const rawName = String(filename || '').trim();
   const safeFilename = path.basename(rawName);
   if (!safeFilename || safeFilename !== rawName || safeFilename === '.' || safeFilename === '..') {
-    return { success: false, error: 'Valid scratch filename without path traversal is required.', durationMs: 0 };
+    return {
+      success: false,
+      error: `Valid scratch filename without path traversal is required. Pass filename only (relative to scratchDir: ${artifactManager.scratchDir.replace(/\\/g, '/')}).`,
+      durationMs: 0,
+    };
   }
 
   let fullPath = path.join(artifactManager.scratchDir, safeFilename);
@@ -492,15 +496,20 @@ export async function runScratchScriptAsync(
     const { command, language } = buildScriptCommand(fullPath, args);
     logger.info(`[EditorSkill] Running scratch script (${language}): ${safeFilename}`);
     const res = await sandboxManager.execute(command, { timeoutMs });
+    const rawStderr = String(res.stderr || '');
+    const syntaxHint =
+      !res.success && language === 'python' && /SyntaxError|IndentationError/i.test(rawStderr)
+        ? 'Check Python escaping/quotes (e.g., use raw strings r"F:\\" instead of "F:\\").'
+        : undefined;
     return {
       success: res.success,
       file: fullPath.replace(/\\/g, '/'),
       language,
       exitCode: res.exitCode,
       stdout: res.stdout,
-      stderr: res.stderr,
+      stderr: rawStderr,
       durationMs: res.durationMs,
-      error: res.error,
+      error: res.error || syntaxHint,
     };
   } catch (err: any) {
     return {

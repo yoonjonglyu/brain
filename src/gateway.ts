@@ -25,6 +25,7 @@ import {
 import { GatewayProgressStreamer } from './gateway/progress-updater.js';
 import { createGatewayDollCompanionHook } from './gateway/doll-companion-hook.js';
 import { canApproveGate, canRunSlashCommand, resolveSenderRole } from './guards/rbac.js';
+import approvalGrantManager from './guards/approval-grants.js';
 import auditLogger from './infra/audit-logger.js';
 import config from './infra/config/index.js';
 import stateManager from './infra/state/index.js';
@@ -99,6 +100,12 @@ export async function main(): Promise<void> {
     }
   } catch {}
   console.log(`[Gateway Runner] Global Workspace Root: ${resolvedGlobalWorkspace}`);
+  const bootApprovalMode = approvalGrantManager.getMode();
+  const bootApprovalDetail =
+    bootApprovalMode === 'turbo'
+      ? 'turbo (critical delete/download still confirmed)'
+      : bootApprovalMode;
+  console.log(`[Gateway Runner] Approval Mode: ${bootApprovalDetail} (${approvalGrantManager.listGrants().length} persistent grants)`);
 
   // 1. Initialize harness runtime and start 24/7 assistant background worker
   await runner.initialize();

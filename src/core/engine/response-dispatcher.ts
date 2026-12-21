@@ -4,6 +4,7 @@
 
 import { randomUUID as uuidv4 } from 'crypto';
 import path from 'path';
+import PATHS from '../../infra/paths.js';
 import logger from '../../infra/log/index.js';
 import stateManager from '../../infra/state/index.js';
 import contextManager from '../context/context.js';
@@ -512,6 +513,19 @@ export class ResponseDispatcher {
 
       // [Shell Polling Circuit Breaker]
       const maxPollingStreak = (configManager as any)?.get ? (configManager as any).get('harness.maxPollingStreak', 3) : 3;
+      if (
+        tc.skill === 'file' &&
+        (tc.skillName === 'readFileAsync' || tc.skillName === 'readDirAsync') &&
+        !toolResult?.success &&
+        typeof toolResult?.error === 'string' &&
+        /ENOENT/i.test(toolResult.error)
+      ) {
+        const requestedPath = String(tc.args?.filePath || tc.args?.dirPath || tc.args?.path || '');
+        if (requestedPath && /[/\\]\.brain(?:[/\\]|$)/i.test(requestedPath)) {
+          toolResult.error = `${toolResult.error} (Hint: active Brain home is '${String(PATHS.brain).replace(/\\/g, '/')}', scratchDir is '${String(PATHS.scratch).replace(/\\/g, '/')}')`;
+        }
+      }
+
       if (isPollingCall) {
         const isStillRunning =
           toolResult.output &&
@@ -563,7 +577,7 @@ export class ResponseDispatcher {
       return {
         action: 'return',
         result: {
-          output: `⏳ Task continuing in background (Task ID: ${pollingTaskId}).\nAsynchronous execution active. Use task tools or slash commands to inspect status.`,
+          output: `⏳ Task continuing in background (Task ID: ${pollingTaskId}).\nTip: Avoid blind recursive scans or repeated status polling; cancel via shell.cancelTaskAsync if stalled, or narrow the search directory.`,
           stats: ctx.stats,
           history: ctx.currentHistory,
         },

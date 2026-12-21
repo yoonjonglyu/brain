@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Structural Reliability Hardening (No Version Bump Yet)**:
+  - **Model Health & Trust-Tier Separation (`src/models/model-health.ts`, `src/models/vendor-sync.ts`, `src/models/routing-profiles.ts`, `src/models/index.ts`, `src/commands/model.ts`)**:
+    - Separated static catalog declarations (`config/models.json`) from persistent dynamic runtime state (`data/model-health.json`): `runtimeStatus` (`unverified | verified | account_unavailable | incompatible | non_chat`), `toolCompliance`, and breaker snapshots.
+    - New `vendor-sync` models default to `unverified` (excluded from auto-routing and dynamic fallbacks until verified), with optional lightweight auto-probing (`--probe`, `--probe-limit N`, `--no-probe`) on `/model sync` (defaulting to top 3 newly added models) and automatic promotion upon first real success.
+    - Expanded `NON_CHAT_MODEL_RE` as a secondary pre-probe filter (`detector`, `gliner`, `pii`, `calibration`, `nemoguard`, `starcoder`, `cosmos-reason`, `decision`, etc.).
+    - Fixed missing-pricing sort (`Infinity` instead of `$0`) so unpriced catalog entries never beat verified builtin/custom models.
+    - Added `/model health [reset [id]]` and runtime status/circuit badges in `/model list`.
+  - **4-State CircuitBreaker FSM, Fallback Invariants & Turn Timeout Budget (`src/models/circuit-breaker.ts`, `src/models/fallback-router.ts`, `src/models/index.ts`)**:
+    - Upgraded `CircuitBreaker` to explicit `CLOSED | OPEN | HALF_OPEN | QUARANTINED` FSM preserving failure/overload/quarantine streaks during `HALF_OPEN` (strict penalty invariant: `CLOSED healthy < CLOSED degraded < HALF_OPEN >= 1000 < OPEN/QUARANTINED >= 10000`).
+    - Added exponential permanent-failure quarantine (`30m -> 6h -> 24h`) and persistent `account_unavailable` detection for explicit account/lifecycle 404/410 errors, plus session `active_model` self-healing.
+    - Added shared turn deadline budget (`harness.turnTimeoutMs`, default `90s`) and per-fallback-hop cap (`25s`) to prevent chained timeout stalls.
+  - **Protocol Compliance Escalation & Raw Tool-Call Leak Guard (`src/harness/index.ts`, `src/core/engine/agent-loop.ts`, `src/guards/output-interceptor.ts`)**:
+    - Tracks per-model `SCHEMA_BREACH` streaks (`incompatible` after 5 consecutive breaches) and excludes a breaching model after 2 failures within a turn so retries escalate to the next verified fallback model.
+    - Blocks raw pseudo-tool-call JSON leaked inside `<final_response>` (e.g. bare `writeFileAsync { "filePath": ... }`) and adds targeted XML hints for common Zod violations.
+  - **Composable Shell Classifier & Turbo Critical Confirmation (`src/guards/command-classifier.ts`, `src/guards/approval-grants.ts`, `src/guards/shell-guard.ts`, `src/commands/session.ts`, `src/gateway.ts`)**:
+    - Unified quote-aware shell wrapper unwrapping (`powershell -Command`, `pwsh -c`, `cmd /c`) and Fail-Closed stage composition across `approval-grants.ts` and `shell-guard.ts`, enabling session grant reuse for read-only PowerShell inspection (e.g. `Get-ChildItem`).
+    - Strengthened `turbo` mode so destructive deletions (`rm`, `del`, `Remove-Item`, `file.deleteFileAsync`), downloads (`curl`, `wget`, `Invoke-WebRequest`/`iwr`, `Invoke-RestMethod`/`irm`, `Start-BitsTransfer`), and `-EncodedCommand` still require explicit HITL confirmation (Hardline Blocklist remains unconditionally blocked).
+    - Surfaced active `approvalMode` and persistent grant count in `/status` and gateway startup logs.
+  - **Path Contract, Scratch Diagnostics & Gateway/Bridge Observability (`src/prompts/index.ts`, `src/core/engine/response-dispatcher.ts`, `src/agent-tools/editor/index.ts`, `scripts/run_gateway.js`, `src/gateway/providers/telegram.ts`, `src/modules/desktop/windows-bridge-executor.ts`)**:
+    - Exposed authoritative `home_dir` and `scratch_dir` in `<runtime_environment>` and added active-home `ENOENT` hints, scratch filename-only hints, Python `SyntaxError` escaping hints, and polling-breaker cancellation guidance.
+    - Added ISO-8601 timestamps to `gateway-error.log`, bounded `deadEditMessageIds` suppression and `5s` timeout on Telegram `editMessageText`, and `IsWindow`/rectangle validation + error wrapping on Windows desktop `Capture`.
+  - Added regression test suite `tests/core/structural-reliability.test.ts`.
+
 ### Planned (v2.1.0 Roadmap)
 - **Voice-Driven Control & Skydive-style Live Operation**: STT/TTS voice loop deepening for hands-free Computer Use and interactive task control.
 - **Computer Use Deepening**: Stronger desktop perception, multi-step UI automation reliability, and remote cockpit ergonomics.

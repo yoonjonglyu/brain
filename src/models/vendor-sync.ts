@@ -45,6 +45,14 @@ export interface VendorDiscoveryResult {
   durationMs: number;
 }
 
+export interface VendorProbeResult {
+  id: string;
+  endpoint: string;
+  status: 'verified' | 'account_unavailable' | 'non_chat' | 'unverified';
+  durationMs: number;
+  reason?: string;
+}
+
 export interface VendorSyncOptions {
   endpoints?: string[];
   dryRun?: boolean;
@@ -54,6 +62,9 @@ export interface VendorSyncOptions {
   limit?: number;
   includeUnconfigured?: boolean;
   timeoutMs?: number;
+  probe?: boolean;
+  probeLimit?: number;
+  probeTimeoutMs?: number;
   fetchFn?: typeof fetch;
 }
 
@@ -67,6 +78,7 @@ export interface VendorSyncReport {
   restored: Array<{ id: string; endpoint: string; modelName: string }>;
   pruned: Array<{ id: string; endpoint: string; modelName: string }>;
   protectedFromPrune: Array<{ id: string; reason: string }>;
+  probed?: VendorProbeResult[];
   omittedNewByEndpoint: Record<string, number>;
   changed: boolean;
 }
@@ -97,7 +109,7 @@ export interface RegistrySyncState {
 const DEFAULT_SYNC_NEW_LIMIT = 25;
 
 const NON_CHAT_MODEL_RE =
-  /(?:^|[-_/.:])(?:embed[a-z0-9]*|text-embedding|bge-(?:large|base|small|m3)|rerank[a-z0-9]*|whisper|tts|dall-e|moderation|transcribe|speech|realtime|audio-preview|image-gen|imagen|veo|babbage|davinci|curie|ada|nvclip|clip|ocr|nemoretriever|retriever|reward|guard|shield|deplot|kosmos|paligemma|grounding|robotics|sdxl|stable-diffusion|flux)(?:$|[-_/.:\d])/i;
+  /(?:^|[-_/.:])(?:embed[a-z0-9]*|text-embedding|bge-(?:large|base|small|m3)|rerank[a-z0-9]*|whisper|tts|dall-e|moderation|transcribe|speech|realtime|audio-preview|image-gen|imagen|veo|babbage|davinci|curie|ada|nvclip|clip|ocr|nemoretriever|retriever|reward|guard|nemoguard|shield|deplot|kosmos|paligemma|grounding|robotics|sdxl|stable-diffusion|flux|detector|gliner|pii|calibration|starcoder|synthetic-video|cosmos-reason|decision|classify|classifier|segment[a-z0-9]*|safety)(?:$|[-_/.:\d])/i;
 
 function isLoopbackHost(hostname: string): boolean {
   const clean = String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
@@ -1107,6 +1119,24 @@ export function formatVendorSyncReport(report: VendorSyncReport): string {
     lines.push('Protected from Prune:');
     lines.push(
       ...formatBoundedList(report.protectedFromPrune.map((p) => `  🛡️ ${p.id} (${p.reason})`))
+    );
+  }
+
+  if (report.probed && report.probed.length > 0) {
+    lines.push('');
+    lines.push('Auto-Probed Models:');
+    lines.push(
+      ...formatBoundedList(
+        report.probed.map((p) => {
+          const icon =
+            p.status === 'verified'
+              ? '✅'
+              : p.status === 'account_unavailable' || p.status === 'non_chat'
+              ? '🚫'
+              : '⚠️';
+          return `  ${icon} ${p.id} [${p.endpoint}] -> ${p.status} (${p.durationMs}ms${p.reason ? `: ${p.reason}` : ''})`;
+        })
+      )
     );
   }
 

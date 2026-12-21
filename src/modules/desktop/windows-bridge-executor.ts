@@ -55,6 +55,7 @@ public static class BrainDesktopBridge {
   [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
   [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
   [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hWnd);
+  [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
   [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
   [DllImport("user32.dll")] private static extern int GetWindowTextLength(IntPtr hWnd);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
@@ -399,20 +400,28 @@ public static class BrainDesktopBridge {
     if (!string.IsNullOrEmpty(hwndStr)) {
       long hwndVal;
       if (long.TryParse(hwndStr, out hwndVal)) {
+        IntPtr hwnd = new IntPtr(hwndVal);
         RECT r;
-        if (GetWindowRect(new IntPtr(hwndVal), out r) && (r.Right - r.Left) > 10 && (r.Bottom - r.Top) > 10) {
+        if (IsWindow(hwnd) && GetWindowRect(hwnd, out r) && (r.Right - r.Left) > 10 && (r.Bottom - r.Top) > 10) {
           captureRect = new Rectangle(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
         }
       }
+    }
+    if (captureRect.Width <= 0 || captureRect.Height <= 0) {
+      throw new InvalidOperationException("Capture target rectangle is invalid or empty (desktop handle unavailable).");
     }
 
     using (Bitmap raw = new Bitmap(captureRect.Width, captureRect.Height, PixelFormat.Format24bppRgb)) {
       using (Graphics g = Graphics.FromImage(raw)) {
         try {
           g.CopyFromScreen(captureRect.Left, captureRect.Top, 0, 0, captureRect.Size, CopyPixelOperation.SourceCopy);
-        } catch (Exception) {
+        } catch (Exception ex) {
           Thread.Sleep(90);
-          g.CopyFromScreen(captureRect.Left, captureRect.Top, 0, 0, captureRect.Size, CopyPixelOperation.SourceCopy);
+          try {
+            g.CopyFromScreen(captureRect.Left, captureRect.Top, 0, 0, captureRect.Size, CopyPixelOperation.SourceCopy);
+          } catch (Exception retryEx) {
+            throw new InvalidOperationException("Desktop screen capture failed (invalid display handle or locked session): " + retryEx.Message, ex);
+          }
         }
       }
 

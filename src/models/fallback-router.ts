@@ -1,5 +1,9 @@
 // src/models/fallback-router.ts
 // Single Responsibility: Multi-Hop Fallback Mesh Routing for Model Resilience
+// Enforces invariants:
+// 1. CLOSED healthy models strictly outrank degraded CLOSED models and HALF_OPEN probes.
+// 2. HALF_OPEN probes are NEVER health-sticky promoted over any healthy/degraded CLOSED candidate.
+// 3. Fallback pool eligibility (isFallbackEligible) separates unverified catalog entries from active fallbacks.
 
 import logger from '../infra/log/index.js';
 import circuitBreaker, { CircuitBreaker } from './circuit-breaker.js';
@@ -34,6 +38,8 @@ export class FallbackRouter {
     supportsVision?: (modelId: string) => boolean;
     getContextWindow?: (modelId: string) => number;
     isModelAvailable?: (modelId: string) => boolean;
+    isFallbackEligible?: (modelId: string) => boolean;
+    getTrustTier?: (modelId: string) => number;
   }): string[] {
     const {
       requestedId,
@@ -49,6 +55,8 @@ export class FallbackRouter {
       supportsVision,
       getContextWindow,
       isModelAvailable,
+      isFallbackEligible,
+      getTrustTier,
     } = params;
 
     const tpmCheckCache = new Map<string, boolean>();
@@ -62,8 +70,11 @@ export class FallbackRouter {
       return available;
     };
 
-    const isCapable = (id: string): boolean => {
+    const isCapable = (id: string, isPrimaryRequest: boolean): boolean => {
       if (isModelAvailable && !isModelAvailable(id)) {
+        return false;
+      }
+      if (!isPrimaryRequest && isFallbackEligible && !isFallbackEligible(id)) {
         return false;
       }
       if (requiresVision && supportsVision && supportsVision(id) === false) {
@@ -79,12 +90,14 @@ export class FallbackRouter {
     const candidateChain: string[] = [];
     const evaluatedIds = new Set<string>();
 
-    // 1st candidate (circuit breaker & proactive TPM quota check)
+    // 1st candidate: explicit requested model (allowed even if unverified, unless unavailable/open/TPM exceeded)
     evaluatedIds.add(requestedId);
-    if (!this._cb.isOpen(requestedId) && isTpmAvailable(requestedId) && isCapable(requestedId)) {
+    if (!this._cb.isOpen(requestedId) && isTpmAvailable(requestedId) && isCapable(requestedId, true)) {
       candidateChain.push(requestedId);
     } else {
-      logger.warn(`[FallbackRouter] Primary model [${requestedId}] is cooled down, at TPM limit, or ineligible for request constraints. Skipping to fallbacks.`);
+      logger.warn(
+        `[FallbackRouter] Primary model [${requestedId}] is cooled down, at TPM limit, or ineligible for request constraints. Skipping to fallbacks.`
+      );
     }
 
     // Build 2nd/3rd fallback chain
@@ -97,7 +110,7 @@ export class FallbackRouter {
           !this._cb.isOpen(normFb) &&
           registeredModelIds.includes(normFb) &&
           isTpmAvailable(normFb) &&
-          isCapable(normFb)
+          isCapable(normFb, false)
         ) {
           candidateChain.push(normFb);
         }
@@ -120,23 +133,49 @@ export class FallbackRouter {
         !this._cb.isOpen(normHop) &&
         registeredModelIds.includes(normHop) &&
         isTpmAvailable(normHop) &&
-        isCapable(normHop)
+        isCapable(normHop, false)
       ) {
         candidateChain.push(normHop);
       }
     }
 
     if (candidateChain.length === 0) {
-      // Force default or requested model as a last resort if all circuits are open
-      candidateChain.push(registeredModelIds.includes(defaultModelId) ? defaultModelId : requestedId);
+      // Force default (if available) or requested model as a last resort
+      const fallbackLastResort =
+        registeredModelIds.includes(defaultModelId) && (!isModelAvailable || isModelAvailable(defaultModelId))
+          ? defaultModelId
+          : requestedId;
+      candidateChain.push(fallbackLastResort);
     } else if (candidateChain.length > 1) {
-      // Health-sticky ordering: if primary has active overload penalty (>=100), prefer healthier candidates first
-      const primaryPenalty = this._cb.getHealthPenalty(candidateChain[0]);
-      if (primaryPenalty >= 100) {
-        candidateChain.sort((a, b) => this._cb.getHealthPenalty(a) - this._cb.getHealthPenalty(b));
-        logger.info(
-          `[FallbackRouter] Health-sticky reroute: favoring [${candidateChain[0]}] over penalized primary (penalty=${primaryPenalty}).`
-        );
+      const firstPenalty = this._cb.getHealthPenalty(candidateChain[0]);
+      const firstIsHalfOpen = this._cb.isHalfOpen(candidateChain[0]);
+      const hasClosedCandidate = candidateChain.some((id) => !this._cb.isHalfOpen(id) && !this._cb.isOpen(id));
+
+      // Reroute if primary has degraded penalty (>=100) OR is a HALF_OPEN probe while a CLOSED candidate exists.
+      if (firstPenalty >= 100 || (firstIsHalfOpen && hasClosedCandidate)) {
+        const originalFirst = candidateChain[0];
+        const originalIndex = new Map(candidateChain.map((id, i) => [id, i]));
+        candidateChain.sort((a, b) => {
+          const aHalf = this._cb.isHalfOpen(a) ? 1 : 0;
+          const bHalf = this._cb.isHalfOpen(b) ? 1 : 0;
+          if (aHalf !== bHalf) return aHalf - bHalf;
+
+          const pDiff = this._cb.getHealthPenalty(a) - this._cb.getHealthPenalty(b);
+          if (pDiff !== 0) return pDiff;
+
+          if (getTrustTier) {
+            const tDiff = getTrustTier(a) - getTrustTier(b);
+            if (tDiff !== 0) return tDiff;
+          }
+
+          return (originalIndex.get(a) ?? 0) - (originalIndex.get(b) ?? 0);
+        });
+
+        if (candidateChain[0] !== originalFirst) {
+          logger.info(
+            `[FallbackRouter] Health-sticky reroute: favoring [${candidateChain[0]}] over penalized primary [${originalFirst}] (penalty=${firstPenalty}).`
+          );
+        }
       }
     }
 

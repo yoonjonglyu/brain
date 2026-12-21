@@ -155,9 +155,10 @@ flowchart TD
 
 ### 3.7 Model Mesh & Infrastructure SSOT (`src/models/`, `src/infra/`)
 - **Declarative Configuration (`config/models.json`)**: Externalizes provider endpoints, model costs, specialized pipeline presets (`planner`, `fast`, `pro`), and safety fallback mesh.
-- **Fallback Router (`fallback-router.ts`)**: Seamless hot-swapping across alternative model hops when an API outage, safety refusal, or `vendorStatus: 'deprecated'` exclusion occurs.
-- **Vendor Catalog Sync (`vendor-sync.ts`)**: Protocol-driven live catalog & spec discovery across `google`, `openrouter`, `anthropic`, `ollama`, and custom `openai`-compatible endpoints (`/model sync`, `/model endpoint`), preserving custom models and `userOverrides` non-destructively.
-- **Circuit Breaker (`circuit-breaker.ts`)**: 3-strike failure threshold tripping a 60-second cooldown per endpoint to maintain system responsiveness.
+- **Fallback Router (`fallback-router.ts`)**: Seamless hot-swapping across verified eligible model hops when an API outage, safety refusal, or `vendorStatus: 'deprecated'` exclusion occurs. `HALF_OPEN` probes never outrank healthy/degraded `CLOSED` candidates, and missing pricing sorts last (`Infinity`).
+- **Model Health Store (`model-health.ts`)**: Persists dynamic runtime health (`data/model-health.json`) separately from declarative `config/models.json` — tracking `runtimeStatus` (`unverified | verified | account_unavailable | incompatible | non_chat`), breaker snapshots, and XML `toolCompliance`.
+- **Vendor Catalog Sync (`vendor-sync.ts`)**: Protocol-driven live catalog & spec discovery across `google`, `openrouter`, `anthropic`, `ollama`, and custom `openai`-compatible endpoints (`/model sync [--probe|--no-probe|--probe-limit N]`, `/model endpoint`), preserving custom models and `userOverrides` non-destructively. Newly discovered models default to `unverified` until probed or manually verified.
+- **Circuit Breaker (`circuit-breaker.ts`)**: Explicit 4-state FSM (`CLOSED | OPEN | HALF_OPEN | QUARANTINED`) with preserved penalty tiers (`CLOSED healthy < degraded < HALF_OPEN >= 1000 < OPEN/QUARANTINED >= 10000`), exponential quarantine (`30m → 6h → 24h`), and shared turn timeout budget.
 - **TPM Pacer (`tpm-pacer.ts`)**: Sliding-window rate-limiter pacing token ingestion to prevent HTTP 429 errors.
 - **Infrastructure SSOT (`src/infra/version.ts`, `src/infra/paths.ts`)**: Unified constants preventing configuration drift.
 
