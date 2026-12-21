@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Harness_%C3%97_Doll-Aria_(Azure_Dragon)-0EA5E9" alt="Harness x Doll">
   <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-0284C7" alt="Protocol">
-  <img src="https://img.shields.io/badge/Tests-64_Hermetic_Suites-10B981" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-75_Hermetic_Suites-10B981" alt="Tests">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
@@ -310,7 +310,7 @@ brain/
 │   └── sessions/           # State sessions & sliding window turn history
 ├── docs/                   # Detailed Technical Subsystem Specifications
 ├── scripts/                # Verification runners, installers & systemd units
-│   ├── run_all_tests.ts    # 64 hermetic test suites orchestrator
+│   ├── run_all_tests.ts    # 75 hermetic test suites orchestrator
 │   └── brain-gateway.service # Linux systemd background service unit
 ├── skills/                 # Pull-First standard SKILL.md packages (14 skills)
 ├── src/                    # Pure TypeScript Source Tree (Zero non-code artifacts)

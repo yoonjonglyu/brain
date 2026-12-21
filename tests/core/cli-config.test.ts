@@ -176,10 +176,14 @@ async function testCliAndConfig() {
   assert.ok(configList.output.includes('=== Brain System & User Configuration ==='));
   assert.ok(configList.output.includes('/setup'));
 
-  // 6-B: /config set & get
-  const setRes = await runCmd('/config set test.runtime.key "hello-world"');
-  assert.ok(setRes.output.includes('applied at runtime'));
-  const getRes = await runCmd('/config get test.runtime.key');
+  // 6-B: /config set (--temp runtime & default persistent) & get
+  const setTempRes = await runCmd('/config set test.runtime.key "hello-temp" --temp');
+  assert.ok(setTempRes.output.includes('temporarily at runtime'));
+  const getTempRes = await runCmd('/config get test.runtime.key');
+  assert.ok(getTempRes.output.includes('hello-temp'));
+  const setRes = await runCmd('/config set test.persisted.key "hello-world"');
+  assert.ok(setRes.output.includes('persisted to'));
+  const getRes = await runCmd('/config get test.persisted.key');
   assert.ok(getRes.output.includes('hello-world'));
 
   // 6-C: /config key provider update

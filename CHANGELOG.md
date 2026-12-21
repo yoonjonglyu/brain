@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `"docs"`, `"CHANGELOG.md"`, `"README.ko.md"`, and `"assets/dolls"` to `package.json` `"files"` and enforced them in `scripts/verify_dist_smoke.js` so npm global installs ship complete self-knowledge docs and Aria sticker assets.
   - Updated `bootstrap.ts` to seed `backups/` & `data/dolls/` and modern `.env` template hints (`ANTHROPIC_API_KEY`, `BRAIN_LOCALE`, `BRAIN_TIMEZONE`, `BRAIN_DAILY_BUDGET_USD`, `BRAIN_MONTHLY_BUDGET_USD`, `BRAIN_BUDGET_ACTION`).
   - Updated `BrainUpdater` to preserve/report `settings.json`, ensure `backups/` & `data/dolls/`, reload `configManager.reloadSettings()` on hot-reload, and surface actionable Windows native-addon lock hints (`brain gateway stop`) on `EPERM`/`EBUSY`/`ERR_PNPM_PACKAGE_MANAGER_REMOVE_MODULES_DIR`.
+- **RSI Tier 0 Hardening, Backup Catalog & Docs Test-Count Parity (`config/rsi-boundary.json`, `src/guards/rsi-boundary.ts`, `src/infra/backup/scope-catalog.ts`, `README.md`, `README.ko.md`, `BRAIN.md`)**:
+  - Added `src/infra/config/self-registry.ts`, `src/infra/config/settings-store.ts`, and `src/infra/backup/**` to Tier 0 `immutablePaths` (both manifest and `FALLBACK_MANIFEST`).
+  - Added sanitized `data/config-history.json` to `config` backup scope (keeping secret-bearing `webhooks.db` and `approval_grants.json` intentionally excluded).
+  - Updated test suite count badges/docs from `64` to `75`.
 
 ---
 

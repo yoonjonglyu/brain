@@ -14,11 +14,12 @@ export const BACKUP_SCOPE_CATALOG: readonly ScopeDefinition[] = [
   {
     id: 'config',
     label: 'Configuration & Custom Profiles',
-    description: 'models.json, harness-policy.json, user profiles (excludes .env secrets)',
+    description: 'models.json, harness-policy.json, settings.json, config-history.json, user profiles (excludes .env secrets, approval_grants.json, webhooks.db)',
     defaultBackup: true,
     targets: [
       { root: 'home', relPath: 'config', kind: 'dir' },
       { root: 'home', relPath: 'profiles', kind: 'dir' },
+      { root: 'data', relPath: 'config-history.json', kind: 'file' },
     ],
   },
   {
