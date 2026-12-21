@@ -72,6 +72,9 @@ function formatSyncResult(sync: HomeSyncResult): string {
   lines.push(
     `• Custom Preserved  : ${sync.profilesSkippedCustom.length > 0 ? sync.profilesSkippedCustom.join(', ') : 'None'}`
   );
+  if (sync.settingsPreserved) {
+    lines.push('• Settings Overlay  : settings.json preserved');
+  }
   if (sync.backups.length > 0) {
     lines.push(`• Backups (.bak)    : ${sync.backups.length} created`);
   }

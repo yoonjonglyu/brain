@@ -25,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `describeCapabilitiesAsync`, `readHarnessDocAsync` (allowlisted `PATHS.packageRoot` docs reader blocking path traversal), `getSettingAsync`, `applySettingAsync`, and `revertSettingAsync` to `self`; enriched `<runtime_environment>` in `PromptBook` with live `version`, `protocol`, `profile`, `active_model`, `approval_mode`, `sandbox`, `doll`.
   - Enabled `self` + `brain-self-guide` across all 5 operational profiles (`developer`, `architect`, `chat`, `reviewer`, `game-developer`), refreshed `skills/system-diagnostics/SKILL.md` & `skills/xml-native-agent-loop/SKILL.md`, and added `skills/brain-self-guide/SKILL.md` + `tests/core/self-config-control.test.ts`.
 
+### Changed & Fixed
+- **Installers, Updater, Bootstrap & Package Manifest Refresh (`install.sh`, `install.ps1`, `package.json`, `src/infra/updater.ts`, `src/infra/bootstrap.ts`, `scripts/verify_dist_smoke.js`)**:
+  - Removed stale hardcoded `v2.0.5` banner from `install.sh` & `install.ps1` (reads local `package.json` version dynamically), enforced Node.js `>= 22.12.0` (matching `engines`), switched remote install to `ryuis-brain@latest` with `BRAIN_INSTALL_FROM=git` / automatic Git fallback, checked `$LASTEXITCODE` on Windows, and updated Quick Start commands (`gateway setup/startup`, `backup create`, `update check`, `uninstall`).
+  - Added `"docs"`, `"CHANGELOG.md"`, `"README.ko.md"`, and `"assets/dolls"` to `package.json` `"files"` and enforced them in `scripts/verify_dist_smoke.js` so npm global installs ship complete self-knowledge docs and Aria sticker assets.
+  - Updated `bootstrap.ts` to seed `backups/` & `data/dolls/` and modern `.env` template hints (`ANTHROPIC_API_KEY`, `BRAIN_LOCALE`, `BRAIN_TIMEZONE`, `BRAIN_DAILY_BUDGET_USD`, `BRAIN_MONTHLY_BUDGET_USD`, `BRAIN_BUDGET_ACTION`).
+  - Updated `BrainUpdater` to preserve/report `settings.json`, ensure `backups/` & `data/dolls/`, reload `configManager.reloadSettings()` on hot-reload, and surface actionable Windows native-addon lock hints (`brain gateway stop`) on `EPERM`/`EBUSY`/`ERR_PNPM_PACKAGE_MANAGER_REMOVE_MODULES_DIR`.
+
 ---
 
 ## [2.0.8] - 2026-12-14 (Aria SD Companion UX, Multimodal AI Service API, Vendor Catalog Sync, RSI Diagnostics & Runtime Hardening)

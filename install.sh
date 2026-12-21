@@ -3,6 +3,7 @@
 # Brain Agent — Unified Cross-Platform Installer (Linux / macOS / WSL)
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.sh | bash
+#   or from Git main: BRAIN_INSTALL_FROM=git curl -fsSL ... | bash
 #   or locally: ./install.sh
 # ==============================================================================
 
@@ -14,6 +15,15 @@ COLOR_GREEN="\033[1;32m"
 COLOR_YELLOW="\033[1;33m"
 COLOR_RED="\033[1;31m"
 
+NPM_PACKAGE="ryuis-brain"
+GIT_REPO_URL="git+https://github.com/yoonjonglyu/brain.git"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" >/dev/null 2>&1 && pwd)"
+
+BANNER_VERSION=""
+if [ -f "$SCRIPT_DIR/package.json" ] && command -v node >/dev/null 2>&1; then
+    BANNER_VERSION="v$(node -p "require('$SCRIPT_DIR/package.json').version" 2>/dev/null || echo '')"
+fi
+
 echo -e "${COLOR_CYAN}"
 cat << 'EOF'
   ____             _          _                    _   
@@ -23,13 +33,17 @@ cat << 'EOF'
  |____/|_|  \__,_|/_|_| |_/_/   \_\__, |\___|_| |_|\__|
                                   |___/                
 EOF
-echo -e "🚀 Brain Agent Harness v2.0.5 Global Installer${COLOR_RESET}\n"
+if [ -n "$BANNER_VERSION" ] && [ "$BANNER_VERSION" != "v" ]; then
+    echo -e "🚀 Brain Agent Harness ${BANNER_VERSION} Global Installer${COLOR_RESET}\n"
+else
+    echo -e "🚀 Brain Agent Harness Global Installer${COLOR_RESET}\n"
+fi
 
-# 1. Check Node.js runtime
+# 1. Check Node.js runtime (>= 22.12.0)
 echo -e "🔍 [1/4] Checking Node.js environment..."
 if ! command -v node >/dev/null 2>&1; then
     echo -e "${COLOR_RED}❌ Node.js is not installed.${COLOR_RESET}"
-    echo "Please install Node.js 22 or higher via:"
+    echo "Please install Node.js >= 22.12.0 via:"
     echo "  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs"
     echo "  or using nvm: nvm install 22 && nvm use 22"
     exit 1
@@ -37,8 +51,9 @@ fi
 
 NODE_VERSION=$(node -v | cut -d'v' -f2)
 NODE_MAJOR=$(echo "$NODE_VERSION" | cut -d'.' -f1)
+NODE_MINOR=$(echo "$NODE_VERSION" | cut -d'.' -f2)
 
-if [ "$NODE_MAJOR" -lt 22 ]; then
+if [ "$NODE_MAJOR" -lt 22 ] || { [ "$NODE_MAJOR" -eq 22 ] && [ "$NODE_MINOR" -lt 12 ]; }; then
     echo -e "${COLOR_RED}❌ Node.js $NODE_VERSION detected. Node.js >= 22.12.0 is required.${COLOR_RESET}"
     echo "Please upgrade Node.js and run this script again."
     exit 1
@@ -59,17 +74,21 @@ echo -e "${COLOR_GREEN}  ✅ Using package manager: $PKG_MGR${COLOR_RESET}"
 
 # 3. Installation
 echo -e "⚙️  [3/4] Installing Brain Agent globally..."
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
-
 if [ -f "$SCRIPT_DIR/package.json" ]; then
     echo "  📁 Installing from local repository ($SCRIPT_DIR)..."
     cd "$SCRIPT_DIR"
     $PKG_MGR install
     $PKG_MGR run build
     npm link
+elif [ "${BRAIN_INSTALL_FROM:-npm}" = "git" ]; then
+    echo "  🌐 Installing from Git repository ($GIT_REPO_URL)..."
+    npm install -g "$GIT_REPO_URL"
 else
-    echo "  🌐 Installing from Git repository..."
-    npm install -g git+https://github.com/yoonjonglyu/brain.git
+    echo "  🌐 Installing '$NPM_PACKAGE@latest' from npm registry..."
+    if ! npm install -g "${NPM_PACKAGE}@latest"; then
+        echo -e "${COLOR_YELLOW}  ⚠️ npm registry install failed. Falling back to Git repository...${COLOR_RESET}"
+        npm install -g "$GIT_REPO_URL"
+    fi
 fi
 
 # 4. Initialize ~/.brain and run diagnostics
@@ -89,7 +108,10 @@ echo -e "  • ${COLOR_YELLOW}brain${COLOR_RESET}                     - Start in
 echo -e "  • ${COLOR_YELLOW}brain \"<prompt>\"${COLOR_RESET}           - One-shot autonomous execution"
 echo -e "  • ${COLOR_YELLOW}brain setup${COLOR_RESET}               - Interactive setup wizard (API keys & models)"
 echo -e "  • ${COLOR_YELLOW}brain doctor${COLOR_RESET}              - System environment & API diagnostics"
-echo -e "  • ${COLOR_YELLOW}brain serve 3199${COLOR_RESET}          - Start Web UI dashboard on port 3199"
-echo -e "  • ${COLOR_YELLOW}brain gateway start${COLOR_RESET}       - Run 24/7 autonomous Telegram gateway"
+echo -e "  • ${COLOR_YELLOW}brain serve 3199${COLOR_RESET}          - Start Web Cockpit on port 3199"
+echo -e "  • ${COLOR_YELLOW}brain gateway setup${COLOR_RESET}       - Configure Telegram / Slack / Discord gateway"
+echo -e "  • ${COLOR_YELLOW}brain gateway start${COLOR_RESET}       - Run 24/7 autonomous gateway daemon"
+echo -e "  • ${COLOR_YELLOW}brain backup create${COLOR_RESET}       - Create single .tar.gz backup (.env excluded)"
+echo -e "  • ${COLOR_YELLOW}brain update check${COLOR_RESET}        - Check for updates & safely sync ~/.brain"
+echo -e "  • ${COLOR_YELLOW}brain uninstall${COLOR_RESET}           - Stop gateway (preserves ~/.brain by default)"
 echo -e "${COLOR_GREEN}================================================================${COLOR_RESET}\n"
-

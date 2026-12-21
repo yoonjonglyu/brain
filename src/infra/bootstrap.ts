@@ -16,12 +16,14 @@ export function ensureBrainHomeInitialized(): void {
     path.join(home, 'config'),
     path.join(home, 'profiles'),
     path.join(home, 'skills'),
+    path.join(home, 'backups'),
     path.join(home, 'data'),
     path.join(home, 'data', 'sessions'),
     path.join(home, 'data', 'tasks'),
     path.join(home, 'data', 'logs'),
     path.join(home, 'data', 'gateway'),
     path.join(home, 'data', 'domain_library'),
+    path.join(home, 'data', 'dolls'),
   ];
 
   for (const dir of dirs) {
@@ -78,6 +80,9 @@ OPENAI_API_KEY=
 # OpenRouter Multi-Vendor API Key (Anthropic, DeepSeek, Meta, OpenAI)
 OPENROUTER_API_KEY=
 
+# Anthropic Official API Key (Optional)
+ANTHROPIC_API_KEY=
+
 # NVIDIA NIM API Key
 NVIDIA_API_KEY=
 NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
@@ -98,7 +103,12 @@ DISCORD_CHANNEL_ID=
 # System Settings
 NODE_ENV=production
 LOG_LEVEL=info
-# BRAIN_WORKSPACE=   # Optional global default workspace for Gateway/Server (defaults to ~/.brain/workspace)
+# BRAIN_LOCALE=ko               # Optional UI/prompt locale (en | ko)
+# BRAIN_TIMEZONE=Asia/Seoul     # Optional IANA timezone for clocks & cron
+# BRAIN_DAILY_BUDGET_USD=5      # Optional daily USD cap
+# BRAIN_MONTHLY_BUDGET_USD=50   # Optional monthly USD cap
+# BRAIN_BUDGET_ACTION=warn      # warn | downgrade | pause
+# BRAIN_WORKSPACE=              # Optional global default workspace for Gateway/Server (defaults to ~/.brain/workspace)
 `;
     try {
       fs.writeFileSync(envPath, envTemplate, 'utf8');

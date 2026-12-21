@@ -80,6 +80,7 @@ export interface HomeSyncResult {
   profilesAdded: string[];
   profilesUpdated: string[];
   profilesSkippedCustom: string[];
+  settingsPreserved: boolean;
   backups: string[];
   summary: string;
 }
@@ -568,6 +569,10 @@ export class BrainUpdater {
     ensureDir(userHome);
     ensureDir(userConfigDir);
     ensureDir(userProfilesDir);
+    ensureDir(path.join(userHome, 'backups'));
+    ensureDir(path.join(userHome, 'data', 'dolls'));
+
+    const settingsPreserved = fs.existsSync(path.join(userConfigDir, 'settings.json'));
 
     const modelsAdded: string[] = [];
     const endpointsAdded: string[] = [];
@@ -689,6 +694,7 @@ export class BrainUpdater {
     if (profilesAdded.length > 0) parts.push(`profiles +${profilesAdded.length}`);
     if (profilesUpdated.length > 0) parts.push(`profiles updated ${profilesUpdated.length}`);
     if (profilesSkippedCustom.length > 0) parts.push(`custom preserved ${profilesSkippedCustom.length}`);
+    if (settingsPreserved) parts.push('settings.json preserved');
     const summary =
       parts.length > 0
         ? `Synced ${userHome}: ${parts.join(', ')} (${backups.length} backup(s))`
@@ -703,6 +709,7 @@ export class BrainUpdater {
       profilesAdded,
       profilesUpdated,
       profilesSkippedCustom,
+      settingsPreserved,
       backups,
       summary,
     };
@@ -724,10 +731,12 @@ export class BrainUpdater {
   private async hotReloadRuntime(): Promise<void> {
     if (this.deps.packageRoot) return; // Avoid mutating global singleton state during isolated unit tests
     try {
-      const [{ default: modelManager }, { default: orchestrator }] = await Promise.all([
+      const [{ default: modelManager }, { default: orchestrator }, { default: configManager }] = await Promise.all([
         import('../models/index.js'),
         import('../core/skills/orchestrator.js'),
+        import('./config/index.js'),
       ]);
+      configManager.reloadSettings();
       orchestrator.reloadProfiles();
       modelManager.init();
     } catch (err: any) {
@@ -958,6 +967,9 @@ export class BrainUpdater {
         });
         if (installRes.exitCode !== 0) {
           const detail = installRes.stderr.trim() || installRes.stdout.trim();
+          const lockHint = /ERR_PNPM_PACKAGE_MANAGER_REMOVE_MODULES_DIR|EPERM|EBUSY|unlink/i.test(detail)
+            ? ' (Tip: stop the live gateway first with `brain gateway stop` to release native addon locks on Windows.)'
+            : '';
           steps.push({ step: 'install-deps', status: 'failed', detail });
           return {
             success: false,
@@ -968,7 +980,7 @@ export class BrainUpdater {
             steps,
             gatewayRestarted: false,
             restartRequired: false,
-            error: `${pm} install failed: ${detail}`,
+            error: `${pm} install failed: ${detail}${lockHint}`,
           };
         }
         steps.push({ step: 'install-deps', status: 'ok', detail: `${pm} install` });
@@ -1043,6 +1055,9 @@ export class BrainUpdater {
         });
         if (npmRes.exitCode !== 0) {
           const detail = npmRes.stderr.trim() || npmRes.stdout.trim();
+          const lockHint = /ERR_PNPM_PACKAGE_MANAGER_REMOVE_MODULES_DIR|EPERM|EBUSY|unlink/i.test(detail)
+            ? ' (Tip: stop the live gateway first with `brain gateway stop` to release native addon locks on Windows.)'
+            : '';
           steps.push({ step: 'npm-global-install', status: 'failed', detail });
           return {
             success: false,
@@ -1053,7 +1068,7 @@ export class BrainUpdater {
             steps,
             gatewayRestarted: false,
             restartRequired: false,
-            error: `npm install -g ${target} failed: ${detail}`,
+            error: `npm install -g ${target} failed: ${detail}${lockHint}`,
           };
         }
         steps.push({ step: 'npm-global-install', status: 'ok', detail: target });
@@ -1067,7 +1082,7 @@ export class BrainUpdater {
           steps,
           gatewayRestarted: false,
           restartRequired: false,
-          error: `Unable to determine automated update method for current installation. Reinstall manually with: npm install -g ${GIT_REPO_URL}`,
+          error: `Unable to determine automated update method for current installation. Reinstall manually with: npm install -g ${NPM_PACKAGE_NAME} (or ${GIT_REPO_URL})`,
         };
       }
 

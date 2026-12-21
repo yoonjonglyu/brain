@@ -186,6 +186,9 @@ async function runUpdaterTests() {
       profileId: 'chat',
       instruction: 'Old built-in chat prompt',
     });
+    writeJsonAtomic(path.join(fakeUserHome, 'config', 'settings.json'), {
+      system: { locale: 'ko' },
+    });
 
     const syncUpdater = new BrainUpdater({ packageRoot: fakePkgRoot, userHome: fakeUserHome });
     const syncRes = syncUpdater.syncUserHomeAssets();
@@ -193,6 +196,12 @@ async function runUpdaterTests() {
     assert.deepStrictEqual(syncRes.profilesAdded, ['reviewer']);
     assert.ok(syncRes.profilesUpdated.includes('chat'));
     assert.ok(syncRes.profilesUpdated.includes('developer')); // memoryPolicy backfilled without overwriting instruction!
+    assert.strictEqual(syncRes.settingsPreserved, true);
+    assert.deepStrictEqual(readJson<any>(path.join(fakeUserHome, 'config', 'settings.json')), {
+      system: { locale: 'ko' },
+    });
+    assert.ok(fs.existsSync(path.join(fakeUserHome, 'backups')));
+    assert.ok(fs.existsSync(path.join(fakeUserHome, 'data', 'dolls')));
 
     const afterDev = readJson<any>(path.join(fakeUserHome, 'profiles', 'developer.json'));
     assert.strictEqual(afterDev.instruction, 'My custom developer prompt must survive!');
