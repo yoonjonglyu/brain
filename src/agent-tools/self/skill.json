@@ -2,11 +2,15 @@
   "name": "self",
   "version": "1.0.0",
   "category": "diagnostics",
-  "description": "Read-only RSI self-diagnostics (cron, gateway/app logs, eval, incidents, architecture) and Tier 0-3 boundary checks.",
+  "description": "Live Brain self-awareness (state, models, config, security, capabilities, doll, storage, docs), safe reversible settings control, RSI diagnostics, and Tier 0-3 boundary checks.",
+  "keywords": [
+    "자기", "자신", "설정", "하네스", "모델", "명령어", "도구", "스킬", "백업", "상태", "버전", "문서", "로그", "진단",
+    "self", "config", "setting", "harness", "capabilities", "version", "commands", "models", "routing", "docs", "changelog", "rsi", "doll", "storage"
+  ],
   "functions": [
     {
       "name": "inspectSelfAsync",
-      "description": "Inspect Brain cronjobs, gateway/runtime logs, latest evals, open incidents, architecture layout, and RSI boundary status (read-only).",
+      "description": "Inspect live Brain state across cron, gateway/app logs, evals, incidents, boundary, architecture, models, config, security, capabilities, doll, and storage (read-only, secrets masked).",
       "riskTier": 1,
       "idempotent": true,
       "parameters": {
@@ -14,7 +18,7 @@
         "properties": {
           "scope": {
             "type": "string",
-            "enum": ["all", "cron", "gateway", "eval", "incidents", "boundary", "architecture", "models"],
+            "enum": ["all", "cron", "gateway", "eval", "incidents", "boundary", "architecture", "models", "config", "security", "capabilities", "doll", "storage"],
             "default": "all",
             "description": "Diagnostic scope to inspect."
           },
@@ -23,6 +27,92 @@
             "default": 72,
             "description": "Lookback window in hours for logs and briefings."
           }
+        }
+      }
+    },
+    {
+      "name": "describeCapabilitiesAsync",
+      "description": "Return live version, XML protocol version, registered tools, loaded skills, slash commands, controllable setting schemas, plugins, MCP servers, and harness docs.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": ["all", "tools", "skills", "commands", "config", "plugins", "mcp", "docs"],
+            "default": "all",
+            "description": "Capability category to inspect."
+          }
+        }
+      }
+    },
+    {
+      "name": "readHarnessDocAsync",
+      "description": "Safely read allowlisted Brain documentation (README, BRAIN, CHANGELOG, docs/*.md) from the installed package root even when inside an external workspace.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string",
+            "default": "list",
+            "description": "Doc name (e.g. 'changelog', 'brain', 'readme.ko', 'docs/DOLLS_ARCHITECTURE') or 'list'."
+          },
+          "sectionQuery": {
+            "type": "string",
+            "description": "Optional heading or keyword to jump to."
+          },
+          "maxChars": {
+            "type": "number",
+            "default": 6000,
+            "description": "Maximum characters to return (500..20000)."
+          }
+        }
+      }
+    },
+    {
+      "name": "getSettingAsync",
+      "description": "Read a controllable harness setting (or list all setting schemas and recent change history).",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Optional setting key (e.g. 'system.locale', 'models.routing.strategy', 'doll.interactionDensity')."
+          }
+        }
+      }
+    },
+    {
+      "name": "applySettingAsync",
+      "description": "Safely change a Zod-validated harness setting with persistence (~/.brain/config/settings.json or owning SSOT DB), audit logging, and rollback ID. Risk Tier is enforced dynamically per key via HITL/YOLO mode; secrets/.env/RSI boundaries are always blocked.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "key": { "type": "string", "description": "Setting key from SelfConfigRegistry (inspect via getSettingAsync)." },
+          "value": { "description": "New value matching the key's schema." },
+          "dryRun": { "type": "boolean", "default": false, "description": "Preview the change without applying." },
+          "persist": { "type": "boolean", "default": true, "description": "Persist across restarts (false for runtime-only)." },
+          "reason": { "type": "string", "description": "Optional brief reason recorded in audit history." }
+        },
+        "required": ["key", "value"]
+      }
+    },
+    {
+      "name": "revertSettingAsync",
+      "description": "Roll back the latest (or specified changeId) self-config change to its previous value.",
+      "riskTier": 2,
+      "idempotent": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "changeId": { "type": "string", "description": "Optional changeId from applySettingAsync / config history." }
         }
       }
     },

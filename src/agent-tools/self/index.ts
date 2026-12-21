@@ -14,19 +14,65 @@ import rsiProposalEngine, { type RsiGateMode } from '../../modules/rsi/propose-e
 import type { RsiProposalStatus } from '../../modules/rsi/proposal-store.js';
 import rsiPromotionEngine from '../../modules/rsi/promoter.js';
 import rsiStateMigrator from '../../modules/rsi/state-migrator.js';
+import {
+  applySelfSetting,
+  getSelfConfigHistory,
+  getSelfSetting,
+  listSettingSchemas,
+  revertSelfSetting,
+} from '../../infra/config/self-registry.js';
+import {
+  collectCapabilitiesDiagnostics,
+  collectConfigDiagnostics,
+  collectDollDiagnostics,
+  collectModelsDiagnostics,
+  collectSecurityDiagnostics,
+  collectStorageDiagnostics,
+  readHarnessDoc,
+  type CapabilityCategory,
+} from './inspect-scopes.js';
 
-export type InspectScope = 'all' | 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary' | 'architecture';
+export type InspectScope =
+  | 'all'
+  | 'cron'
+  | 'gateway'
+  | 'eval'
+  | 'incidents'
+  | 'boundary'
+  | 'architecture'
+  | 'models'
+  | 'config'
+  | 'security'
+  | 'capabilities'
+  | 'doll'
+  | 'storage';
 
 export interface SelfFinding {
   code: string;
   severity: 'info' | 'warn' | 'critical';
-  component: 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary' | 'architecture';
+  component: 'cron' | 'gateway' | 'eval' | 'incidents' | 'boundary' | 'architecture' | 'models' | 'config' | 'security' | 'capabilities' | 'doll' | 'storage';
   suggestedTier: RsiTier;
   summary: string;
   details?: Record<string, any>;
 }
 
-const VALID_SCOPES = new Set<InspectScope>(['all', 'cron', 'gateway', 'eval', 'incidents', 'boundary', 'architecture']);
+export const VALID_INSPECT_SCOPES: ReadonlyArray<InspectScope> = [
+  'all',
+  'cron',
+  'gateway',
+  'eval',
+  'incidents',
+  'boundary',
+  'architecture',
+  'models',
+  'config',
+  'security',
+  'capabilities',
+  'doll',
+  'storage',
+];
+
+const VALID_SCOPES = new Set<InspectScope>(VALID_INSPECT_SCOPES);
 
 function readTailLines(filePath: string, maxLines: number = 200): string[] {
   if (!fs.existsSync(filePath)) return [];
@@ -486,6 +532,24 @@ export async function inspectSelfAsync(scope: InspectScope = 'all', lookbackHour
   if (include('architecture')) {
     sections.architecture = collectArchitectureDiagnostics();
   }
+  if (include('models')) {
+    sections.models = await collectModelsDiagnostics();
+  }
+  if (include('config')) {
+    sections.config = await collectConfigDiagnostics();
+  }
+  if (include('security')) {
+    sections.security = await collectSecurityDiagnostics();
+  }
+  if (include('capabilities')) {
+    sections.capabilities = await collectCapabilitiesDiagnostics('all');
+  }
+  if (include('doll')) {
+    sections.doll = await collectDollDiagnostics();
+  }
+  if (include('storage')) {
+    sections.storage = await collectStorageDiagnostics();
+  }
 
   const hasCritical = findings.some((f) => f.severity === 'critical');
   const hasWarn = findings.some((f) => f.severity === 'warn');
@@ -625,8 +689,71 @@ export async function migrateStateAsync(
   });
 }
 
+/**
+ * Returns live harness capabilities (tools, skills, slash commands, controllable settings, plugins, MCP, docs).
+ */
+export async function describeCapabilitiesAsync(category: CapabilityCategory = 'all') {
+  return await collectCapabilitiesDiagnostics(category);
+}
+
+/**
+ * Safely reads allowlisted harness documentation from PATHS.packageRoot even when operating in an external workspace.
+ */
+export async function readHarnessDocAsync(topic: string = 'list', sectionQuery?: string, maxChars: number = 6000) {
+  return readHarnessDoc(topic, sectionQuery, maxChars);
+}
+
+/**
+ * Reads a controllable self-config setting (or lists all setting schemas if key omitted).
+ */
+export async function getSettingAsync(key?: string) {
+  if (key && key.trim()) {
+    const item = await getSelfSetting(key.trim());
+    if (!item) {
+      return { found: false, key: key.trim(), availableKeys: (await listSettingSchemas()).map((s) => s.key) };
+    }
+    return { found: true, setting: item };
+  }
+  return {
+    settings: await listSettingSchemas(),
+    recentHistory: getSelfConfigHistory(10),
+  };
+}
+
+/**
+ * Applies a validated, audited, reversible harness setting (Tier 3/4 enforced dynamically via approvalGrantManager).
+ */
+export async function applySettingAsync(
+  key: string,
+  value: any,
+  dryRun: boolean = false,
+  persist: boolean = true,
+  reason?: string
+) {
+  return await applySelfSetting({
+    key,
+    value,
+    dryRun: Boolean(dryRun),
+    persist: persist !== false,
+    actor: 'agent',
+    reason,
+  });
+}
+
+/**
+ * Reverts the latest (or specified) self-config change back to its previous value.
+ */
+export async function revertSettingAsync(changeId?: string) {
+  return await revertSelfSetting(changeId, { actor: 'agent-revert' });
+}
+
 const selfSkill = {
   inspectSelfAsync,
+  describeCapabilitiesAsync,
+  readHarnessDocAsync,
+  getSettingAsync,
+  applySettingAsync,
+  revertSettingAsync,
   checkBoundaryAsync,
   proposePatchAsync,
   listProposalsAsync,

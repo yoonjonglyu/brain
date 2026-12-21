@@ -2,6 +2,13 @@
 // System & Configuration Slash Commands: /setup, /config, /clear, /help
 
 import config from '../infra/config/index.js';
+import {
+  applySelfSetting,
+  getSelfConfigHistory,
+  getSettingDescriptor,
+  listSettingSchemas,
+  revertSelfSetting,
+} from '../infra/config/self-registry.js';
 import modelManager from '../models/index.js';
 import contextManager from '../core/context/context.js';
 import stateManager from '../infra/state/index.js';
@@ -323,9 +330,9 @@ export const envHandler: SlashCommandHandler = {
 
 export const configHandler: SlashCommandHandler = {
   name: 'config',
-  description: 'View and modify runtime and system configuration (/config list|get|set|key)',
+  description: 'View and persist harness configuration (/config list|get|set|schema|history|revert|key)',
   category: 'system',
-  async execute(args: string[]): Promise<CommandExecutionResult> {
+  async execute(args: string[], ctx?: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'list').toLowerCase();
 
     if (sub === 'list') {
@@ -335,14 +342,65 @@ export const configHandler: SlashCommandHandler = {
         .join('\n');
       return {
         output: `=== Brain System & User Configuration ===\n` +
-          `💡 Type '/setup' for a guided numbered setup menu.\n\n` +
+          `💡 Type '/setup' for a guided numbered setup menu.\n` +
+          `• Settings Overlay: ${config.getSettingsFilePath()}\n\n` +
           `[Default Runtime Settings]\n` +
-          `• Default Profile: ${masked.default?.profile || 'developer'}\n` +
-          `• Default Model:   ${masked.default?.model || modelManager.defaultModelId}\n` +
-          `• Default Role:    ${masked.default?.role || masked.default?.profile || 'developer'}\n` +
-          `• Default Template:${masked.default?.template || 'code-edit'}\n\n` +
+          `• Default Profile:  ${masked.default?.profile || 'developer'} (${config.getValueSource('default.profile')})\n` +
+          `• Default Model:    ${masked.default?.model || modelManager.defaultModelId} (${config.getValueSource('default.model')})\n` +
+          `• Default Role:     ${masked.default?.role || masked.default?.profile || 'developer'}\n` +
+          `• Default Template: ${masked.default?.template || 'code-edit'} (${config.getValueSource('default.template')})\n` +
+          `• Locale / LogLevel:${masked.system?.locale || 'en'} / ${masked.system?.logLevel || 'info'}\n\n` +
           `[API Key Status (.env)]\n${keysSummary}\n\n` +
-          `Usage:\n• Setup wizard: /setup\n• Set API key:  /key <number|name> <apiKey>\n• Get value:    /config get <key>\n• Set value:    /config set <key> <value>`,
+          `Usage:\n` +
+          `• Schema list:  /config schema [prefix]\n` +
+          `• Get value:    /config get <key>\n` +
+          `• Set (saved):  /config set <key> <value> [--temp] [--dry-run]\n` +
+          `• History:      /config history [limit]\n` +
+          `• Revert:       /config revert [changeId]\n` +
+          `• Set API key:  /key <number|name> <apiKey>`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'schema') {
+      const prefix = args[1];
+      const schemas = await listSettingSchemas(prefix);
+      if (schemas.length === 0) {
+        return { output: `ℹ️ No controllable settings matching '${prefix || ''}'.`, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const rows = schemas.map(
+        (s) => `• \`${s.key}\` = ${JSON.stringify(s.currentValue)} (${s.source}, Tier ${s.riskTier}, ${s.valueType}${s.allowedValues ? ` [${s.allowedValues.join('|')}]` : ''})\n   └ ${s.description}`
+      );
+      return {
+        output: `=== 🎛️ Controllable Settings (${schemas.length}) ===\n${rows.join('\n')}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'history') {
+      const limit = Number(args[1]) || 10;
+      const items = getSelfConfigHistory(limit);
+      if (items.length === 0) {
+        return { output: 'ℹ️ No configuration changes recorded yet.', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      const rows = items.map(
+        (e) => `• [${e.changeId}]${e.reverted ? ' (reverted)' : ''} ${e.key}: ${JSON.stringify(e.oldValue)} -> ${JSON.stringify(e.newValue)} (${e.persistence}, ${e.timestamp.slice(0, 19)})`
+      );
+      return {
+        output: `=== 🕘 Config Change History (${items.length}) ===\n${rows.join('\n')}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'revert') {
+      const changeId = args[1]?.trim() || undefined;
+      const res = await revertSelfSetting(changeId, {
+        actor: 'user',
+        session: ctx?.session,
+        sessionId: ctx?.session?.sessionId,
+      });
+      return {
+        output: res.success ? `↩️ ${res.message}` : `❌ ${res.message}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -351,24 +409,66 @@ export const configHandler: SlashCommandHandler = {
       const key = args[1];
       if (!key) return { output: 'Usage: /config get <key>', stats: { apiCalls: 0, tokens: 0 } };
       const val = config.get(key);
+      const source = config.getValueSource(key);
       return {
-        output: `• [Config] ${key} = ${val !== undefined ? (typeof val === 'object' ? JSON.stringify(val) : String(val)) : '(undefined)'}`,
+        output: `• [Config] ${key} = ${val !== undefined ? (typeof val === 'object' ? JSON.stringify(val) : String(val)) : '(undefined)'} (source: ${source})`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     if (sub === 'set') {
       const key = args[1];
-      const val = args.slice(2).join(' ');
-      if (!key || val === undefined) return { output: 'Usage: /config set <key> <value>', stats: { apiCalls: 0, tokens: 0 } };
-      let parsed = val;
-      try { parsed = JSON.parse(val); } catch (_) {}
-      config.set(key, parsed);
+      const tempFlag = args.includes('--temp') || Boolean(ctx?.flags?.temp);
+      const dryRun = args.includes('--dry-run') || Boolean(ctx?.flags?.dryRun);
+      const filteredValArgs = args.slice(2).filter((a) => a !== '--temp' && a !== '--dry-run');
+      const valRaw = filteredValArgs.join(' ');
+      if (!key || filteredValArgs.length === 0) {
+        return { output: 'Usage: /config set <key> <value> [--temp] [--dry-run]', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      let parsed: any = valRaw;
+      try { parsed = JSON.parse(valRaw); } catch (_) {}
+
+      // Route known controllable keys through SelfConfigRegistry (Zod validation + audit + rollback ID + persistence).
+      if (getSettingDescriptor(key)) {
+        const res = await applySelfSetting({
+          key,
+          value: parsed,
+          dryRun,
+          persist: !tempFlag,
+          actor: 'user',
+          session: ctx?.session,
+          sessionId: ctx?.session?.sessionId,
+        });
+        return {
+          output: res.success ? `✅ ${res.message}` : `❌ ${res.message}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      if (tempFlag) {
+        config.set(key, parsed);
+        if (key === 'default.model') {
+          try { modelManager.setDefaultModel(String(parsed)); } catch (_) {}
+        }
+        return {
+          output: `✅ Config [${key}] applied temporarily at runtime as '${valRaw}' (--temp).`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      if (dryRun) {
+        return {
+          output: `🔍 [Dry-Run] Would persist '${key}' = ${JSON.stringify(parsed)} to ${config.getSettingsFilePath()}.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+
+      const saved = config.setPersistent(key, parsed);
       if (key === 'default.model') {
         try { modelManager.setDefaultModel(String(parsed)); } catch (_) {}
       }
       return {
-        output: `✅ Config [${key}] applied at runtime as '${val}'.`,
+        output: `✅ Config [${key}] persisted to ${saved.filePath} as '${valRaw}'.`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -392,6 +492,11 @@ export const configHandler: SlashCommandHandler = {
         return { output: `❌ Failed to set API key: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
+
+    return {
+      output: `Unknown /config subcommand '${sub}'. Usage: /config [list|get|set|schema|history|revert|key]`,
+      stats: { apiCalls: 0, tokens: 0 },
+    };
   },
 };
 

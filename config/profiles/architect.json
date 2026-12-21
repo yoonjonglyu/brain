@@ -9,7 +9,7 @@
   "context": "Focus on software architecture principles, agile milestones, risk mitigation, and dependency resolution.",
   "tools": ["file", "shell", "editor", "web", "git", "system", "memory", "task", "cron", "skill", "self", "clarify"],
   "skills": ["file", "shell", "editor", "web", "git", "system", "memory", "task", "cron", "skill", "self", "clarify"],
-  "standardSkills": ["task-planner", "code-review", "systematic-debugging", "web-research", "grounded-citations", "git-workflow", "system-diagnostics", "workflow-skill-creator", "xml-native-agent-loop"],
+  "standardSkills": ["task-planner", "code-review", "systematic-debugging", "web-research", "grounded-citations", "git-workflow", "brain-self-guide", "system-diagnostics", "workflow-skill-creator", "xml-native-agent-loop"],
   "defaultSkill": "task-planner",
   "defaultTemplate": "task-planner",
   "guards": ["agent"],

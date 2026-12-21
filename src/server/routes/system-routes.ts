@@ -24,6 +24,14 @@ import {
   listBackupArchives,
   verifyBackupArchive,
 } from '../../infra/backup/index.js';
+import {
+  applySelfSetting,
+  getSelfConfigHistory,
+  listSettingSchemas,
+  resolveSelfConfigRiskTier,
+  revertSelfSetting,
+} from '../../infra/config/self-registry.js';
+import { inspectSelfAsync } from '../../agent-tools/self/index.js';
 import { apiResponseCache } from '../../infra/cache/index.js';
 import skillLoader from '../../core/skills/skill-loader.js';
 import skillTool from '../../agent-tools/skill/index.js';
@@ -875,6 +883,71 @@ export async function handleSystemRoutes(
     }
     const result = verifyBackupArchive(archivePath);
     sendJson(res, result.valid ? 200 : 400, result);
+    return true;
+  }
+
+  // GET /v1/system/self/snapshot (read-only live self-awareness snapshot; secrets always masked)
+  if (pathname === '/v1/system/self/snapshot' && method === 'GET') {
+    const scope = String(parsedUrl.query.scope || 'all') as any;
+    const lookback = Number(parsedUrl.query.lookbackHours) || 72;
+    const snapshot = await inspectSelfAsync(scope, lookback);
+    sendJson(res, 200, { success: true, snapshot });
+    return true;
+  }
+
+  // GET /v1/system/config/schema
+  if (pathname === '/v1/system/config/schema' && method === 'GET') {
+    const prefix = parsedUrl.query.prefix ? String(parsedUrl.query.prefix) : undefined;
+    const settings = await listSettingSchemas(prefix);
+    sendJson(res, 200, { success: true, settings });
+    return true;
+  }
+
+  // GET /v1/system/config/history
+  if (pathname === '/v1/system/config/history' && method === 'GET') {
+    const limit = Number(parsedUrl.query.limit) || 20;
+    sendJson(res, 200, { success: true, history: getSelfConfigHistory(limit) });
+    return true;
+  }
+
+  // POST /v1/system/config/apply (Tier 2/3 via SSOT registry; Tier 4 requires explicit confirm:true)
+  if (pathname === '/v1/system/config/apply' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const key = String(body?.key || '').trim();
+    if (!key) {
+      sendJson(res, 400, { success: false, error: 'key is required.' });
+      return true;
+    }
+    const tier = resolveSelfConfigRiskTier(key, body?.value);
+    if (tier >= 4 && !body?.dryRun && body?.confirm !== true) {
+      sendJson(res, 403, {
+        success: false,
+        code: 'ERR_HITL_CONFIRM_REQUIRED',
+        error: `Setting '${key}' is Tier 4 and requires explicit confirm: true.`,
+      });
+      return true;
+    }
+    const result = await applySelfSetting({
+      key,
+      value: body?.value,
+      dryRun: Boolean(body?.dryRun),
+      persist: body?.persist !== false,
+      actor: 'web-api',
+      reason: body?.reason ? String(body.reason) : undefined,
+      platform: 'web',
+    });
+    sendJson(res, result.success ? 200 : 400, result);
+    return true;
+  }
+
+  // POST /v1/system/config/revert
+  if (pathname === '/v1/system/config/revert' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const result = await revertSelfSetting(body?.changeId ? String(body.changeId) : undefined, {
+      actor: 'web-api',
+      platform: 'web',
+    });
+    sendJson(res, result.success ? 200 : 400, result);
     return true;
   }
 

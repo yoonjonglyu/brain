@@ -5,6 +5,13 @@ import { AppConfigSchema, AppConfigData } from './schema.js';
 import baseConfig from './harness-config.js';
 import { DEFAULT_SERVER_PORT } from '../defaults.js';
 import PATHS, { isTestEnvironment } from '../paths.js';
+import {
+  deleteOverlayValue,
+  getNestedDotValue,
+  getSettingsFilePath,
+  loadSettingsOverlay,
+  setOverlayValue,
+} from './settings-store.js';
 
 export interface EnvVarDefinition {
   key: string;
@@ -225,6 +232,7 @@ export class ConfigManager {
   }
 
   public config: Record<string, any>;
+  public settingsOverlay: Record<string, any>;
   public runtimeOverrides: Record<string, any>;
   public policyWatchers: Array<(policy: any) => void>;
   private _reloadListeners: Array<() => void>;
@@ -233,6 +241,7 @@ export class ConfigManager {
 
   constructor() {
     this.config = {};
+    this.settingsOverlay = {};
     this.runtimeOverrides = {};
     this.policyWatchers = [];
     this._reloadListeners = [];
@@ -257,11 +266,78 @@ export class ConfigManager {
       this.config.paths.sessions = PATHS.sessions;
     }
 
-    // 2. Validate configuration via Zod
+    // 2. Load persistent user settings overlay (~/.brain/config/settings.json)
+    this.settingsOverlay = loadSettingsOverlay();
+
+    // 3. Validate configuration via Zod
     this.validate();
 
-    // 3. Setup policy file watcher (Hot-reloading)
+    // 4. Setup policy file watcher (Hot-reloading)
     this._setupPolicyWatcher();
+  }
+
+  reloadSettings(): void {
+    this.settingsOverlay = loadSettingsOverlay();
+    this._notifyReloadListeners();
+  }
+
+  private _notifyReloadListeners(): void {
+    for (const listener of this._reloadListeners) {
+      try {
+        listener();
+      } catch (_) {}
+    }
+  }
+
+  getSettingsFilePath(): string {
+    return getSettingsFilePath();
+  }
+
+  getValueSource(key: string): 'paths' | 'runtime' | 'settings.json' | 'default' | 'unset' {
+    if (
+      key === 'paths.data' ||
+      key === 'paths.sessions' ||
+      key === 'paths.logs' ||
+      key === 'paths.tasks' ||
+      key === 'paths.domainLibrary' ||
+      key === 'paths.gateway' ||
+      key === 'paths.profileMemory'
+    ) {
+      return 'paths';
+    }
+    if (this._getNestedValue(this.runtimeOverrides, key) !== undefined) return 'runtime';
+    if (getNestedDotValue(this.settingsOverlay, key) !== undefined) return 'settings.json';
+    if (this._getNestedValue(this.config, key) !== undefined) return 'default';
+    return 'unset';
+  }
+
+  setPersistent(key: string, value: any): { filePath: string } {
+    const res = setOverlayValue(key, value);
+    this.settingsOverlay = res.overlay;
+    // Clear any stale runtime override so the newly persisted setting takes immediate effect.
+    this.unsetRuntime(key);
+    this._notifyReloadListeners();
+    return { filePath: res.filePath };
+  }
+
+  unsetPersistent(key: string): { filePath: string; deleted: boolean } {
+    const res = deleteOverlayValue(key);
+    this.settingsOverlay = res.overlay;
+    this._notifyReloadListeners();
+    return { filePath: res.filePath, deleted: res.deleted };
+  }
+
+  unsetRuntime(key: string): void {
+    const keys = key.split('.');
+    if (keys.some((k) => k === '__proto__' || k === 'constructor' || k === 'prototype')) return;
+    let current: any = this.runtimeOverrides;
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (!current || typeof current !== 'object') return;
+      current = current[keys[i]];
+    }
+    if (current && typeof current === 'object') {
+      delete current[keys[keys.length - 1]];
+    }
   }
 
   validate(): void {
@@ -288,13 +364,19 @@ export class ConfigManager {
     if (key === 'paths.gateway') return PATHS.gateway;
     if (key === 'paths.profileMemory') return PATHS.profileMemory;
 
-    // 1. Check runtime overrides
+    // 1. Check runtime overrides (highest precedence)
     const overrideVal = this._getNestedValue(this.runtimeOverrides, key);
     if (overrideVal !== undefined) {
       return overrideVal;
     }
 
-    // 2. Check main config
+    // 2. Check persistent user settings overlay (~/.brain/config/settings.json)
+    const overlayVal = getNestedDotValue(this.settingsOverlay, key);
+    if (overlayVal !== undefined) {
+      return overlayVal;
+    }
+
+    // 3. Check main config
     const mainVal = this._getNestedValue(this.config, key);
     if (mainVal !== undefined) {
       return mainVal;
@@ -656,7 +738,8 @@ BRAIN_REQUIRE_AUTH="false"
    */
   getAll(maskSecrets: boolean = true): Record<string, any> {
     const baseCopy = JSON.parse(JSON.stringify(this.config));
-    const merged = this._deepMerge(baseCopy, this.runtimeOverrides);
+    const withOverlay = this._deepMerge(baseCopy, this.settingsOverlay);
+    const merged = this._deepMerge(withOverlay, this.runtimeOverrides);
     if (!merged.paths) merged.paths = {};
     merged.paths.root = PATHS.root;
     merged.paths.data = PATHS.data;

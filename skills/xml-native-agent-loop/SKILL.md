@@ -1,8 +1,8 @@
 ---
 name: xml-native-agent-loop
-version: 2.0.0
-description: Validate, inspect, and maintain the Brain Agent v2.0 XML-Native protocol, schema, output interceptor, and harness loop
-tools: [file, editor, shell]
+version: 2.0.8
+description: Validate, inspect, and maintain the Brain XML-Native Protocol v2.3.0, schema, output interceptor, and harness loop (check live runtime via self.describeCapabilitiesAsync).
+tools: [self, file, editor, shell]
 tags: [xml-protocol, agent-loop, harness, schema, interceptor, protocol]
 ---
 
@@ -72,8 +72,10 @@ src/
 └── agent-tools/
     ├── index.ts                 # Built-in & dynamic tool registry
     ├── builtins.ts              # Tool parameter schemas & alias normalization
-    └── <tool>/skill.json        # Manifests for file, editor, shell, git, system, web, memory, task, cron, skill, clarify
+    └── <tool>/skill.json        # Built-in atomic tool manifests (query live list via self.describeCapabilitiesAsync('tools'))
 ```
+
+> **Freshness note**: Always call `self.describeCapabilitiesAsync()` or `self.readHarnessDocAsync({"topic": "brain"})` for the live version, tool count, slash commands, Dolls, RSI, Backup, and OpenAI API gateway architecture rather than assuming static text is current.
 
 ## Verification Workflow
 Run the TypeScript build and full hermetic test suite using `shell.executeCommandAsync`:

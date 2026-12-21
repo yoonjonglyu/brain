@@ -2,9 +2,12 @@ import fs from 'fs';
 import path from 'path';
 import { escapeXml, safeCDATA } from '../protocol/parser.js';
 import type { ContextPlan } from '../core/context/context-router.js';
-import { PROTOCOL_VERSION } from '../infra/version.js';
+import { PACKAGE_VERSION, PROTOCOL_VERSION } from '../infra/version.js';
 import orchestrator from '../core/skills/orchestrator.js';
 import guardManager from '../guards/index.js';
+import approvalGrantManager from '../guards/approval-grants.js';
+import modelManager from '../models/index.js';
+import { sandboxManager } from '../core/sandbox/index.js';
 import skillbookManager from '../agent-tools/index.js';
 import pathGuard from '../guards/path-guard.js';
 import skillLoader from '../core/skills/skill-loader.js';
@@ -507,6 +510,20 @@ export class PromptBook {
       ? `  ${agentChronicle.getSelfAwarenessAnchor()}`
       : '';
 
+    let dollIdentityXml = '';
+    const identityProvider = !isPersona ? getIdentityProvider() : null;
+    if (identityProvider) {
+      try {
+        dollIdentityXml = identityProvider({
+          session: options.session,
+          roleName,
+          iteration: options.iteration || 0,
+        }) || '';
+      } catch {
+        dollIdentityXml = '';
+      }
+    }
+
     // 4.10 Hermes runtime channel and environment awareness metadata (emitted on all iterations for stateless calls)
     let runtimeEnvXml = '';
     if (!isChar) {
@@ -531,7 +548,21 @@ export class PromptBook {
       const channelCaps = channel === 'telegram'
         ? ' auto_photo_delivery="true" snapshot_cmd="/desktop snap"'
         : '';
-      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}" workspace_root="${escapeXml(wsRoot)}" now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}"${channelCaps} />`;
+      const activeModel = String(options.session?.context?.activeModel || options.session?.context?.model || modelManager.getActiveModelId?.() || 'unknown');
+      let approvalMode = 'auto';
+      try {
+        approvalMode = approvalGrantManager.getMode(options.session);
+      } catch {}
+      let sandboxDriver = 'host-jail';
+      try {
+        sandboxDriver = sandboxManager.getActiveDriverName();
+      } catch {}
+      const loadedDollMgr = (globalThis as any)[Symbol.for('brain.dolls.manager')];
+      const dollMounted = Boolean(
+        dollIdentityXml ||
+        (loadedDollMgr && typeof loadedDollMgr.getStatusSnapshot === 'function' && loadedDollMgr.getStatusSnapshot()?.genome?.enabled)
+      );
+      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}" workspace_root="${escapeXml(wsRoot)}" now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}" version="${escapeXml(PACKAGE_VERSION)}" protocol="${escapeXml(PROTOCOL_VERSION)}" profile="${escapeXml(roleName)}" active_model="${escapeXml(activeModel)}" approval_mode="${escapeXml(approvalMode)}" sandbox="${escapeXml(sandboxDriver)}" doll="${dollMounted ? 'mounted' : 'off'}"${channelCaps} />`;
     }
 
     // 4.11 Deterministic Verified State Ledger (Plane 1 SSOT — zero narrative drift; omit on fresh Tier 0 greetings)
@@ -542,20 +573,6 @@ export class PromptBook {
     const harnessGuidanceXml = !isChar && (options.iteration || 0) === 0 && options.session?.context?.guidance
       ? String(options.session.context.guidance).trim()
       : '';
-
-    let dollIdentityXml = '';
-    const identityProvider = !isPersona ? getIdentityProvider() : null;
-    if (identityProvider) {
-      try {
-        dollIdentityXml = identityProvider({
-          session: options.session,
-          roleName,
-          iteration: options.iteration || 0,
-        }) || '';
-      } catch {
-        dollIdentityXml = '';
-      }
-    }
 
     // 5. Build immutable <system> prefix (protocol + guardrails + role) vs dynamic <user_request> context
     // Keeping <system> byte-stable across turns and iterations enables prefix caching & prevents schema drift.

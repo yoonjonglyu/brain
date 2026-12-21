@@ -9,6 +9,7 @@ import stateManager from '../../infra/state/index.js';
 import contextManager from '../context/context.js';
 import factLedger from '../context/fact-ledger.js';
 import configManager from '../../infra/config/index.js';
+import { resolveSelfConfigRiskTier, checkBlockedSelfConfigKey } from '../../infra/config/self-registry.js';
 import skillRegistry from '../../agent-tools/index.js';
 import approvalGrantManager, { isDollToolAllowed } from '../../guards/approval-grants.js';
 import { redirectMiddleware, normalizeMiddleware } from '../middleware/index.js';
@@ -282,6 +283,35 @@ export class ResponseDispatcher {
         if (isReadOnlyShellCommandFn(tc.args.command)) {
           riskTier = 2;
           logger.info(`[Engine] Read-only shell command "${tc.args.command}" downgraded to Tier 2 (auto-approved).`);
+        }
+      }
+
+      if (tc.skill === 'self' && tc.skillName === 'applySettingAsync') {
+        const settingKey = String(tc.args?.key || '');
+        const blockedCheck = checkBlockedSelfConfigKey(settingKey);
+        if (!blockedCheck.blocked) {
+          riskTier = resolveSelfConfigRiskTier(settingKey, tc.args?.value);
+          // Unattended autonomous runs (Doll heartbeat / background cron) must never mutate Tier 3/4 settings.
+          const isUnattended = Boolean(ctx.session?.context?.unattendedDoll || ctx.session?.context?.unattended);
+          if (isUnattended && riskTier >= 3 && !tc.args?.dryRun) {
+            const blockedFeedback = buildToolFeedbackXml(
+              {
+                request_id: tc.request_id || uuidv4(),
+                skill: tc.skill,
+                skillName: tc.skillName,
+                success: false,
+                error: `Unattended session cannot modify Tier ${riskTier} setting '${settingKey}'.`,
+                summary: `Blocked unattended config mutation: ${settingKey}`,
+              },
+              undefined,
+              ctx.session.context?.layer?.user_answer
+            );
+            return { action: 'continue', nextInput: blockedFeedback };
+          }
+          // Reuse existing HITL approval mode: in 'manual' mode Tier 3 settings require approval (auto/turbo proceed with audit).
+          if (riskTier === 3 && !tc.args?.dryRun && approvalGrantManager.getMode(ctx.session) === 'manual' && !(tc as any).isApproved) {
+            riskTier = 4;
+          }
         }
       }
 
