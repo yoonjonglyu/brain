@@ -40,14 +40,19 @@ export async function runInteractiveEnvWizard(existingRl?: readline.Interface): 
     console.log('▶ [Step 1/5] 🔑 Configure AI Model Provider API Keys');
 
     const providerItems = [
-      { no: '1', id: 'gemini', env: 'GEMINI_API_KEY', name: 'Google Gemini / Gemma 4 (Recommended - High Perf)' },
-      { no: '2', id: 'openrouter', env: 'OPENROUTER_API_KEY', name: 'OpenRouter (Claude, DeepSeek, Llama)' },
-      { no: '3', id: 'openai', env: 'OPENAI_API_KEY', name: 'OpenAI (GPT-4o, o3)' },
-      { no: '4', id: 'nvidia', env: 'NVIDIA_API_KEY', name: 'NVIDIA NIM (High-speed open models)' },
-      { no: '5', id: 'anthropic', env: 'ANTHROPIC_API_KEY', name: 'Anthropic Claude Official' },
+      { no: '1', id: 'openrouter', endpoint: 'openrouter', env: 'OPENROUTER_API_KEY', name: 'OpenRouter (Claude, DeepSeek, GPT, Llama)' },
+      { no: '2', id: 'openai', endpoint: 'openai', env: 'OPENAI_API_KEY', name: 'OpenAI Official API (GPT series)' },
+      { no: '3', id: 'anthropic', endpoint: 'anthropic', env: 'ANTHROPIC_API_KEY', name: 'Anthropic Claude Official API' },
+      { no: '4', id: 'gemini', endpoint: 'google', env: 'GEMINI_API_KEY', name: 'Google Gemini / Gemma 4 (Google AI Studio)' },
+      { no: '5', id: 'nvidia', endpoint: 'nvidia', env: 'NVIDIA_API_KEY', name: 'NVIDIA NIM (High-speed open models)' },
+      { no: '6', id: 'ollama', endpoint: 'ollama', env: '', name: 'Ollama Local Offline (Zero API key)' },
     ];
 
     for (const p of providerItems) {
+      if (!p.env) {
+        console.log(`  [${p.no}] ${p.name.padEnd(46)} : 🦙 Local endpoint`);
+        continue;
+      }
       const found = envStatus.variables.find((v) => v.key === p.env);
       const badge = found?.isSet ? `✅ Configured (${found.value})` : '❌ Not set';
       console.log(`  [${p.no}] ${p.name.padEnd(46)} : ${badge}`);
@@ -56,41 +61,48 @@ export async function runInteractiveEnvWizard(existingRl?: readline.Interface): 
 
     const providerChoice = await askQuestion(
       rl,
-      '\n👉 Select provider number to configure (1~5, Enter to skip): '
+      '\n👉 Select provider number to configure (1~6, Enter to skip): '
     );
     const selectedProvider = providerItems.find((p) => p.no === providerChoice || p.id === providerChoice.toLowerCase());
+    let chosenEndpoint = '';
 
     if (selectedProvider) {
-      const apiKeyInput = await askQuestion(
-        rl,
-        `🔑 Enter ${selectedProvider.name} API Key (${selectedProvider.env}): `
-      );
-      if (apiKeyInput) {
-        config.setApiKey(selectedProvider.id, apiKeyInput);
-        console.log(`✅ ${selectedProvider.env} has been securely saved to .env!\n`);
+      chosenEndpoint = selectedProvider.endpoint;
+      if (selectedProvider.env) {
+        const apiKeyInput = await askQuestion(
+          rl,
+          `🔑 Enter ${selectedProvider.name} API Key (${selectedProvider.env}): `
+        );
+        if (apiKeyInput) {
+          config.setApiKey(selectedProvider.id, apiKeyInput);
+          modelManager.reloadProviders();
+          console.log(`✅ ${selectedProvider.env} has been securely saved to .env!\n`);
+        } else {
+          console.log('⚪ Input was empty, skipped.\n');
+        }
       } else {
-        console.log('⚪ Input was empty, skipped.\n');
+        console.log('🦙 Selected local Ollama endpoint (no API key required).\n');
       }
     } else {
       console.log('⚪ Skipped API key configuration.\n');
     }
 
-    // ── Step 2: Default AI Model & 3-Stage Pipeline Selection ──────────────
+    // ── Step 2: Default AI Model & 3-Stage Pipeline Selection (Provider-Agnostic) ──
     const localOllamaModels = await modelManager.discoverLocalOllamaModels().catch(() => []);
     if (localOllamaModels.length > 0) {
       console.log(
         `🦙 Local Ollama detected (${localOllamaModels.slice(0, 4).join(', ')}) — ready for zero-key local execution!`
       );
     }
-    console.log('▶ [Step 2/5] 🤖 Default AI Model & 3-Stage Pipeline Selection');
+    const effectiveEndpoint = chosenEndpoint || modelManager.resolveConfiguredProvider();
+    const epDefaults = modelManager.getProviderDefaults(effectiveEndpoint);
+    console.log(`▶ [Step 2/5] 🤖 Default AI Model & 3-Stage Pipeline Selection (detected: ${effectiveEndpoint})`);
 
-    const availablePresets = modelManager.getPresets();
-    const p1 = availablePresets[0] || { id: 'gemma-4-26b', name: 'Google Gemma 4 26B (Default Recommended)' };
-    const p2 = availablePresets[1] || { id: 'gemma-4-31b', name: 'Google Gemma 4 31B Dense' };
-
-    console.log('  [1] 🏗️ 3-Stage Collaborative Pipeline (Plan ➡️ Work ➡️ Verify) [Recommended]');
-    console.log(`  [2] ⚡ ${p1.name}`);
-    console.log(`  [3] 🧠 ${p2.name}`);
+    console.log(
+      `  [1] 🏗️ Auto-matched 3-Stage Pipeline for '${effectiveEndpoint}' (${epDefaults.planner} → ${epDefaults.worker} → ${epDefaults.verifier}) [Recommended]`
+    );
+    console.log(`  [2] ⚡ Single default model for '${effectiveEndpoint}' (${epDefaults.default})`);
+    console.log(`  [3] 🦙 Local Offline Ollama pipeline (ollama/gemma4, zero key)`);
     console.log(`  [s] Keep current default (${modelManager.defaultModelId}) (Enter)`);
 
     const modelChoice = await askQuestion(
@@ -99,20 +111,19 @@ export async function runInteractiveEnvWizard(existingRl?: readline.Interface): 
     );
     if (modelChoice === '1') {
       try {
-        modelManager.applyPipelinePreset(1);
-        console.log('✅ 3-Stage collaborative pipeline is now active!\n');
+        const applied = modelManager.applyProviderDefaults(effectiveEndpoint);
+        console.log(`✅ 3-Stage pipeline matched to '${applied.endpoint}': ${applied.stages.planner} → ${applied.stages.worker} → ${applied.stages.verifier}\n`);
       } catch (_) {}
     } else if (modelChoice === '2') {
       try {
-        modelManager.setDefaultModel(p1.id);
-        modelManager.setActiveModel(p1.id);
-        console.log(`✅ Default model set to ${p1.id}!\n`);
+        modelManager.setDefaultModel(epDefaults.default);
+        modelManager.setActiveModel(epDefaults.default);
+        console.log(`✅ Default model set to ${epDefaults.default}!\n`);
       } catch (_) {}
     } else if (modelChoice === '3') {
       try {
-        modelManager.setDefaultModel(p2.id);
-        modelManager.setActiveModel(p2.id);
-        console.log(`✅ Default model set to ${p2.id}!\n`);
+        modelManager.applyProviderDefaults('ollama');
+        console.log('✅ Local Ollama pipeline activated (no API key required)!\n');
       } catch (_) {}
     } else {
       console.log('⚪ Kept default model configuration.\n');

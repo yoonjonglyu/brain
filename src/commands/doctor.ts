@@ -84,20 +84,25 @@ export const doctorHandler: SlashCommandHandler = {
     const geminiKey = process.env.GEMINI_API_KEY || config.get('keys.gemini');
     const openaiKey = process.env.OPENAI_API_KEY || config.get('keys.openai');
     const openrouterKey = process.env.OPENROUTER_API_KEY || config.get('keys.openrouter');
+    const anthropicKey = process.env.ANTHROPIC_API_KEY || config.get('keys.anthropic');
     const nvidiaKey = process.env.NVIDIA_API_KEY || config.get('nvidiaModel.apiKey');
 
-    lines.push(`  ${geminiKey ? '✅' : '⚪'} Google Gemini API: ${geminiKey ? 'Configured (' + geminiKey.slice(0, 6) + '...)' : 'Unset (GEMINI_API_KEY)'}`);
-    lines.push(`  ${openaiKey ? '✅' : '⚪'} OpenAI API: ${openaiKey ? 'Configured (' + openaiKey.slice(0, 6) + '...)' : 'Unset (OPENAI_API_KEY)'}`);
     lines.push(`  ${openrouterKey ? '✅' : '⚪'} OpenRouter API: ${openrouterKey ? 'Configured (' + openrouterKey.slice(0, 6) + '...)' : 'Unset (OPENROUTER_API_KEY)'}`);
+    lines.push(`  ${openaiKey ? '✅' : '⚪'} OpenAI API: ${openaiKey ? 'Configured (' + openaiKey.slice(0, 6) + '...)' : 'Unset (OPENAI_API_KEY)'}`);
+    lines.push(`  ${anthropicKey ? '✅' : '⚪'} Anthropic API: ${anthropicKey ? 'Configured (' + anthropicKey.slice(0, 6) + '...)' : 'Unset (ANTHROPIC_API_KEY)'}`);
+    lines.push(`  ${geminiKey ? '✅' : '⚪'} Google Gemini API: ${geminiKey ? 'Configured (' + geminiKey.slice(0, 6) + '...)' : 'Unset (GEMINI_API_KEY)'}`);
     lines.push(`  ${nvidiaKey ? '✅' : '⚪'} NVIDIA NIM API: ${nvidiaKey ? 'Configured (' + nvidiaKey.slice(0, 6) + '...)' : 'Unset (NVIDIA_API_KEY)'}`);
 
-    const hasAnyKey = !!(geminiKey || openaiKey || openrouterKey || nvidiaKey);
+    const hasAnyKey = !!(geminiKey || openaiKey || openrouterKey || anthropicKey || nvidiaKey);
 
     // 4. Model & Pipeline
     lines.push(`\n• Models & Pipeline:`);
     const activeModel = modelManager.activeModelId;
     const stages: any = modelManager.getStageModels ? modelManager.getStageModels() : {};
-    lines.push(`  🤖 Active Model: ${activeModel}`);
+    const detectedProvider = typeof modelManager.resolveConfiguredProvider === 'function'
+      ? modelManager.resolveConfiguredProvider()
+      : 'unknown';
+    lines.push(`  🤖 Active Model: ${activeModel} (detected provider: ${detectedProvider})`);
     if (stages.planner) {
       lines.push(`  🏗️ 3-Stage Pipeline: [Plan] ${stages.planner} ➔ [Work] ${stages.worker} ➔ [Verify] ${stages.verifier}`);
     }

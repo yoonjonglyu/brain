@@ -36,6 +36,12 @@ import {
 } from './defaults.js';
 import { DEFAULT_OLLAMA_BASE_URL } from '../infra/defaults.js';
 import { createModelProvider, modelProviderRegistry } from './provider-registry.js';
+import {
+  DEFAULT_PROVIDER_DEFAULTS,
+  MODELS_REGISTRY_MIGRATIONS,
+  MODELS_REGISTRY_SCHEMA_VERSION,
+  runSchemaMigrations,
+} from '../infra/config/migrations.js';
 import { resolveModelCapabilities, type ModelCapabilities } from './capabilities.js';
 import {
   isOverloadedProviderError,
@@ -77,6 +83,8 @@ export class ModelManager {
   public stages: Record<string, string>;
   public specialized: Record<string, string>;
   public endpoints: Record<string, any>;
+  public providerDefaults: Record<string, Record<string, string>>;
+  public schemaVersion: number;
   public presets: any[];
   public pipelinePresets: any[];
   public safetyFallbackChain: string[];
@@ -111,6 +119,8 @@ export class ModelManager {
     this.stages = {};
     this.specialized = {};
     this.endpoints = {};
+    this.providerDefaults = JSON.parse(JSON.stringify(DEFAULT_PROVIDER_DEFAULTS));
+    this.schemaVersion = MODELS_REGISTRY_SCHEMA_VERSION;
     this.presets = [];
     this.pipelinePresets = [];
     this.safetyFallbackChain = [];
@@ -150,11 +160,25 @@ export class ModelManager {
 
   init() {
     try {
-      const registry = readJson<any>(this.registryPath) || {};
-      this.defaultModelId = registry.default || DEFAULT_MODEL_ID;
-      this.stages = registry.stages || { ...DEFAULT_MODEL_STAGES };
-      this.specialized = registry.specialized || { ...DEFAULT_SPECIALIZED_MODELS };
+      const rawRegistry = readJson<any>(this.registryPath) || {};
+      const mig = runSchemaMigrations(rawRegistry, MODELS_REGISTRY_MIGRATIONS, MODELS_REGISTRY_SCHEMA_VERSION);
+      const registry = mig.doc;
+      this.schemaVersion = mig.toVersion;
+      if (
+        mig.changed &&
+        !isTestEnvironment() &&
+        path.resolve(this.registryPath) !== path.resolve(path.join(PATHS.packageRoot, 'config', 'models.json'))
+      ) {
+        try {
+          writeJsonAtomic(this.registryPath, registry);
+        } catch {}
+      }
+
       this.endpoints = registry.endpoints || {};
+      this.providerDefaults =
+        registry.providerDefaults && typeof registry.providerDefaults === 'object'
+          ? registry.providerDefaults
+          : JSON.parse(JSON.stringify(DEFAULT_PROVIDER_DEFAULTS));
       this.presets = Array.isArray(registry.presets) && registry.presets.length > 0 ? registry.presets : [];
       this.pipelinePresets = Array.isArray(registry.pipelinePresets) && registry.pipelinePresets.length > 0 ? registry.pipelinePresets : [];
       this.safetyFallbackChain = Array.isArray(registry.safetyFallbackChain) && registry.safetyFallbackChain.length > 0 ? registry.safetyFallbackChain : [...DEFAULT_SAFETY_FALLBACK_CHAIN];
@@ -186,6 +210,47 @@ export class ModelManager {
         }
       });
 
+      const autoProvider = this.resolveConfiguredProvider();
+      const autoDefaults = this.getProviderDefaults(autoProvider);
+
+      const rawDefault = registry.default;
+      this.defaultModelId =
+        !rawDefault || rawDefault === 'auto'
+          ? this._pickExistingModel(autoDefaults.default, DEFAULT_MODEL_ID)
+          : rawDefault;
+
+      const rawStages = registry.stages && typeof registry.stages === 'object' ? registry.stages : {};
+      this.stages = {
+        planner: !rawStages.planner || rawStages.planner === 'auto'
+          ? this._pickExistingModel(autoDefaults.planner, DEFAULT_MODEL_STAGES.planner)
+          : rawStages.planner,
+        worker: !rawStages.worker || rawStages.worker === 'auto'
+          ? this._pickExistingModel(autoDefaults.worker, DEFAULT_MODEL_STAGES.worker)
+          : rawStages.worker,
+        verifier: !rawStages.verifier || rawStages.verifier === 'auto'
+          ? this._pickExistingModel(autoDefaults.verifier, DEFAULT_MODEL_STAGES.verifier)
+          : rawStages.verifier,
+      };
+
+      const rawSpec = registry.specialized && typeof registry.specialized === 'object' ? registry.specialized : {};
+      this.specialized = {
+        image: !rawSpec.image || rawSpec.image === 'auto'
+          ? this._pickExistingModel(autoDefaults.image, DEFAULT_SPECIALIZED_MODELS.image)
+          : rawSpec.image,
+        coding: !rawSpec.coding || rawSpec.coding === 'auto'
+          ? this._pickExistingModel(autoDefaults.coding, DEFAULT_SPECIALIZED_MODELS.coding)
+          : rawSpec.coding,
+        reasoning: !rawSpec.reasoning || rawSpec.reasoning === 'auto'
+          ? this._pickExistingModel(autoDefaults.reasoning, DEFAULT_SPECIALIZED_MODELS.reasoning)
+          : rawSpec.reasoning,
+        fast: !rawSpec.fast || rawSpec.fast === 'auto'
+          ? this._pickExistingModel(autoDefaults.fast, DEFAULT_SPECIALIZED_MODELS.fast)
+          : rawSpec.fast,
+        blender: !rawSpec.blender || rawSpec.blender === 'auto'
+          ? this._pickExistingModel(autoDefaults.blender, DEFAULT_SPECIALIZED_MODELS.blender)
+          : rawSpec.blender,
+      };
+
       this.activeModelId = this.defaultModelId;
       if (!isTestEnvironment()) {
         this._refreshLocalOllamaCache();
@@ -193,6 +258,74 @@ export class ModelManager {
     } catch (err: any) {
       logger.error(`[ModelManager] Registry load error: ${err.message}`);
     }
+  }
+
+  private _pickExistingModel(candidate: string | undefined, fallbackId: string): string {
+    if (candidate && (this.models.has(candidate) || this.modelSettings[candidate])) return candidate;
+    if (fallbackId && (this.models.has(fallbackId) || this.modelSettings[fallbackId])) return fallbackId;
+    const first = Object.keys(this.modelSettings)[0];
+    return first || candidate || fallbackId;
+  }
+
+  /**
+   * Detect the first configured AI provider endpoint based on live env/config API keys (provider-agnostic).
+   * Falls back to 'ollama' when no cloud API key is configured.
+   */
+  resolveConfiguredProvider(): string {
+    const priority = ['openrouter', 'openai', 'anthropic', 'google', 'nvidia'];
+    for (const epName of priority) {
+      const ep = this.endpoints[epName];
+      if (!ep?.apiKeyConfig) continue;
+      const key = config.get(ep.apiKeyConfig);
+      if (key && String(key).trim()) {
+        return epName;
+      }
+    }
+    if (process.env.OPENROUTER_API_KEY?.trim()) return 'openrouter';
+    if (process.env.OPENAI_API_KEY?.trim()) return 'openai';
+    if (process.env.ANTHROPIC_API_KEY?.trim()) return 'anthropic';
+    if (process.env.GEMINI_API_KEY?.trim()) return 'google';
+    if (process.env.NVIDIA_API_KEY?.trim()) return 'nvidia';
+    return 'ollama';
+  }
+
+  getProviderDefaults(endpoint?: string): Record<string, string> {
+    const target = endpoint || this.resolveConfiguredProvider();
+    return (
+      this.providerDefaults[target] ||
+      DEFAULT_PROVIDER_DEFAULTS[target] ||
+      DEFAULT_PROVIDER_DEFAULTS.ollama
+    );
+  }
+
+  applyProviderDefaults(endpoint: string): {
+    endpoint: string;
+    defaultModel: string;
+    stages: Record<string, string>;
+    specialized: Record<string, string>;
+  } {
+    const ep = String(endpoint || '').toLowerCase();
+    const mapped = this.getProviderDefaults(ep);
+    const defaultModel = this._pickExistingModel(mapped.default, this.defaultModelId);
+    const stages = {
+      planner: this._pickExistingModel(mapped.planner, defaultModel),
+      worker: this._pickExistingModel(mapped.worker, defaultModel),
+      verifier: this._pickExistingModel(mapped.verifier, defaultModel),
+    };
+    const specialized = {
+      image: this._pickExistingModel(mapped.image, defaultModel),
+      coding: this._pickExistingModel(mapped.coding, defaultModel),
+      reasoning: this._pickExistingModel(mapped.reasoning, defaultModel),
+      fast: this._pickExistingModel(mapped.fast, defaultModel),
+      blender: this._pickExistingModel(mapped.blender, defaultModel),
+    };
+
+    this.defaultModelId = defaultModel;
+    this.activeModelId = defaultModel;
+    this.stages = stages;
+    this.specialized = specialized;
+    this.saveRegistry();
+    return { endpoint: ep, defaultModel, stages, specialized };
   }
 
   /**
@@ -226,8 +359,10 @@ export class ModelManager {
       }
 
       const payload = {
+        schemaVersion: MODELS_REGISTRY_SCHEMA_VERSION,
         default: this.defaultModelId,
         ...(Object.keys(this.modelDefaults || {}).length > 0 ? { defaults: this.modelDefaults } : {}),
+        providerDefaults: this.providerDefaults || DEFAULT_PROVIDER_DEFAULTS,
         stages: this.stages || { ...DEFAULT_MODEL_STAGES },
         specialized: this.specialized || { ...DEFAULT_SPECIALIZED_MODELS },
         endpoints: this.endpoints || {},

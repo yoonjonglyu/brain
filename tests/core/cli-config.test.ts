@@ -43,13 +43,15 @@ async function testCliAndConfig() {
   assert.ok(setupModels.output.includes('3-Stage Collaborative Pipeline'));
   assert.ok(setupModels.output.includes('Gemma'));
 
-  // 2-C: /setup 1 1 (Apply 3-stage balanced pipeline preset)
+  // 2-C: /setup 1 1 (Apply 1st 3-stage pipeline preset dynamically — provider-agnostic)
+  const firstPipePreset = modelManager.getPipelinePresets()[0];
+  assert.ok(firstPipePreset && firstPipePreset.stages, 'Expected at least 1 pipeline preset');
   const applyPreset = await runCmd('/setup 1 1');
   assert.ok(applyPreset.output.includes('3-Stage Pipeline Configured'));
   const stages = modelManager.getStageModels();
-  assert.strictEqual(stages.planner, 'gemma-4-31b');
-  assert.strictEqual(stages.worker, 'gemma-4-26b');
-  assert.strictEqual(stages.verifier, 'gemma-4-31b');
+  assert.strictEqual(stages.planner, firstPipePreset.stages.planner);
+  assert.strictEqual(stages.worker, firstPipePreset.stages.worker);
+  assert.strictEqual(stages.verifier, firstPipePreset.stages.verifier);
 
   // 2-C-2: /model pipeline and /model role
   const pipeInfo = await runCmd('/model pipeline');

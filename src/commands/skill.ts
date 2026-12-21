@@ -4,6 +4,7 @@
 import FlagParser from '../core/utils/flag-parser.js';
 import skillLoader from '../core/skills/skill-loader.js';
 import skillInstaller from '../core/skills/skill-installer.js';
+import { listModifiedBundledSkills } from '../core/skills/skill-diff.js';
 import skillbook from '../agent-tools/index.js';
 import { createSkillAsync, validateSkillAsync } from '../agent-tools/skill/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
@@ -96,6 +97,38 @@ export const skillsHandler: SlashCommandHandler = {
     }
 
     const subCmd = args[0]?.toLowerCase();
+    if (rawCmd === '/skills' && (subCmd === 'list-modified' || subCmd === 'modified' || subCmd === 'diff')) {
+      const diffs = listModifiedBundledSkills();
+      if (diffs.length === 0) {
+        return {
+          output: 'ℹ️ No user-level skills found in ~/.brain/skills/.',
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const modified = diffs.filter((d) => d.status === 'modified');
+      const userOnly = diffs.filter((d) => d.status === 'user-only');
+      const identical = diffs.filter((d) => d.status === 'identical');
+      const lines = [
+        `=== 🧩 User Skill Diff Summary (${diffs.length} total) ===`,
+        `• Modified bundled : ${modified.length}`,
+        `• User-only custom : ${userOnly.length}`,
+        `• Identical bundled: ${identical.length}`,
+      ];
+      if (modified.length > 0) {
+        lines.push('', 'Modified (preserved on update):');
+        for (const d of modified) {
+          lines.push(`  ~ ${d.name} (user ${d.userHash} vs bundled ${d.bundledHash})`);
+        }
+      }
+      if (userOnly.length > 0) {
+        lines.push('', 'User-only custom:');
+        for (const d of userOnly) {
+          lines.push(`  + ${d.name} (${d.userHash})`);
+        }
+      }
+      return { output: lines.join('\n'), stats: { apiCalls: 0, tokens: 0 } };
+    }
+
     if (rawCmd === '/skills' && subCmd === 'show') {
       const targetName = args[1];
       if (!targetName) {
@@ -196,7 +229,7 @@ export const skillsHandler: SlashCommandHandler = {
         `Active profile [${session.profile?.profileId || 'developer'}] bound tools: [${activeSkills.join(', ')}]\n\n` +
         `${toolList}\n\n` +
         `💡 Tips:\n` +
-        `  • Inspect / validate: /skills show <name> | /skills validate [name]\n` +
+        `  • Inspect / validate / diff: /skills show <name> | /skills validate [name] | /skills list-modified\n` +
         `  • Create skill: /skills create <name> | <description> | <instructions>\n` +
         `  • Download/install skill: /skills install <url> (e.g., /skill-install <url> [-g])\n` +
         `  • Uninstall skill: /skills uninstall <name>\n` +

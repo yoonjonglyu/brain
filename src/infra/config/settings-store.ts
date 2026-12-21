@@ -5,6 +5,11 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import PATHS from '../paths.js';
 import { readJson, writeJsonAtomic } from '../fs-utils.js';
+import {
+  SETTINGS_MIGRATIONS,
+  SETTINGS_SCHEMA_VERSION,
+  runSchemaMigrations,
+} from './migrations.js';
 
 export interface ConfigChangeEntry {
   changeId: string;
@@ -39,7 +44,13 @@ export function loadSettingsOverlay(): Record<string, any> {
   const filePath = getSettingsFilePath();
   const data = readJson<Record<string, any>>(filePath);
   if (data && typeof data === 'object' && !Array.isArray(data)) {
-    return data;
+    const mig = runSchemaMigrations(data, SETTINGS_MIGRATIONS, SETTINGS_SCHEMA_VERSION);
+    if (mig.changed) {
+      try {
+        writeJsonAtomic(filePath, mig.doc);
+      } catch {}
+    }
+    return mig.doc;
   }
   return {};
 }
