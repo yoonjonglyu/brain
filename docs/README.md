@@ -2,7 +2,7 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="96" />
 </div>
 
-# Brain System Architecture Documentation (v2.0.8)
+# Brain System Architecture Documentation (v2.0.9)
 
 > **Language**: [ English | [한국어](./README.ko.md) ]
 
@@ -93,3 +93,6 @@ Historical implementation roadmaps kept for design traceability:
     - Added optional single-harness autonomous identity `Dolls` (`docs/DOLLS_ARCHITECTURE.md`, `dolls.db`, `/doll`, Web Cockpit `#/dolls`, approved Azure Dragon emblem `assets/dolls/aria-logo.png`), fail-closed `dollAllowedTools` Heartbeat sandbox + lightweight `chat` execution (`~86%` token reduction), Telegram polling watchdog + Safe HTML + menu sync, permanent-error model quarantine & dynamic fallback, slash-command `ctx.flags` forwarding + nested XML `<args>` security fix, parallel-read context retention, focus/anchor-preserving `/compact`, and **64 hermetic test suites**.
 21. **Phase 21: Aria SD Visual Companion, AI Service API, Vendor Catalog Sync & RSI Diagnostics (v2.0.8, Completed ✅)**
     - Added 7-state `512×512` transparent Aria SD sticker pack (`assets/dolls/stickers/`, `src/server/web/stickers/`), zero-token expression mapping & anti-spam density policy (`expressive`/`milestone`/`quiet`, casual 0-tool suppression, `90s` cross-turn cooldown, `/doll density`, Telegram `sendSticker`, SSE `agent_activity`), OpenAI-compatible multimodal AI Service API (`POST /v1/chat/completions`, `POST /v1/images/generations`) + `TtlLruCache`, capability-driven dynamic routing & `/model sync` vendor catalog discovery, skill/plugin/MCP hardening, `GatewayProgressStreamer` duplicate-edit suppression, `CircuitBreaker` 503 exponential backoff, and `self.inspectSelfAsync()` runtime log + architecture diagnostics.
+22. **Phase 22: Backup/Migration, Self-Awareness, Selectable Storage Paths, Runtime Hygiene & Provider-Agnostic Onboarding (v2.0.9, Completed ✅)**
+    - Added single `.tar.gz` backup/verify/migration/reset/uninstall (`src/infra/backup/`), `SelfConfigRegistry` + `settings.json` persistent overlay + `self` access across all operational profiles + `brain-self-guide`, decoupled `BRAIN_DATA_DIR` + selectable installer/setup paths (`install.ps1`/`install.sh`/`brain init`/`/setup 9`), `buildStamp` stale-gateway detection + `/update plan` + `doctor --fix` scratch TTL reaper + IPv4-first Telegram backoff, table-driven `schemaVersion` migrations (`anthropic` endpoint + `providerDefaults` + `"auto"` resolution), `/skills list-modified`, and **78 hermetic test suites**.
+    - **Next Roadmap (v2.1.0+)**: Voice-driven control (Skydive-style live STT/TTS operation), Computer Use deepening, and DOLL system enhancements.

@@ -1,6 +1,6 @@
 ---
 name: brain-self-guide
-version: 2.0.8
+version: 2.0.9
 description: Query Brain's live runtime state, latest docs/changelog, commands, tools, and safely inspect or update harness settings with rollback support.
 tools: [self]
 tags: [self, brain, harness, config, settings, version, commands, routing, doll, backup, rsi, docs]

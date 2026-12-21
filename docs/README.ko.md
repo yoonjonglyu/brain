@@ -2,7 +2,7 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="96" />
 </div>
 
-# Brain 시스템 아키텍처 문서 인덱스 (v2.0.8)
+# Brain 시스템 아키텍처 문서 인덱스 (v2.0.9)
 
 > **언어**: [ [English](./README.md) | 한국어 ]
 
@@ -93,4 +93,7 @@
     - 선택적 단일 하네스 자율 정체성 `Dolls`(`docs/DOLLS_ARCHITECTURE.md`, `dolls.db`, `/doll`, 웹 `#/dolls`, 승인된 청룡 엠블럼 `assets/dolls/aria-logo.png`), fail-closed `dollAllowedTools` Heartbeat 샌드박스 + 경량 `chat` 실행(`~86%` 토큰 절감), 텔레그램 직렬 큐·Safe HTML·명령어 메뉴 동기화, 30분 영구 오류 모델 격리 & 동적 폴백, 슬래시 플래그 포워딩 & 중첩 XML `<args>` 보안 수정, 병렬 읽기 관찰 보존, 포커스·앵커 보존 `/compact` 및 **64개 헤르메틱 테스트 스위트** 달성.
 21. **Phase 21: 아리아 SD 비주얼 컴패니언, AI 서비스 API, 벤더 동기화 및 RSI 런타임 진단 (v2.0.8, Completed ✅)**
     - 7종 `512×512` 투명 아리아 SD 스티커 팩(`assets/dolls/stickers/`, `src/server/web/stickers/`), 0-토큰 표정 매핑 + 일상 0-도구 억제·`90s` 턴간 쿨다운 정책(`expressive`/`milestone`/`quiet`, `/doll density`, Telegram `sendSticker`, SSE `agent_activity`), OpenAI 호환 멀티모달 AI 서비스 API(`POST /v1/chat/completions`, `POST /v1/images/generations`) + `TtlLruCache`, 역량 기반 동적 라우팅 · `/model sync` 벤더 카탈로그 동기화, 스킬·플러그인/MCP 거버넌스, `GatewayProgressStreamer` 중복 edit 억제, `CircuitBreaker` 503 지수 백오프 및 `self.inspectSelfAsync()` 런타임 로그·아키텍처 인트로스펙션 탑재.
+22. **Phase 22: 백업·이관 · 자가인식 · 경로 선택 · 런타임 위생 · 프로바이더 중립 온보딩 (v2.0.9, Completed ✅)**
+    - 단일 `.tar.gz` 백업/검증/이관/리셋/안전 제거(`src/infra/backup/`), `SelfConfigRegistry` + `settings.json` 영구 오버레이 + 전 운영 프로필 `self` 개방 + `brain-self-guide`, `BRAIN_DATA_DIR` 테스트 모드 분리 및 설치/설정 경로 선택(`install.ps1`/`install.sh`/`brain init`/`/setup 9`), `buildStamp` 구 빌드 게이트웨이 감지 · `/update plan` · `doctor --fix` 스크래치 24h TTL 회수기 · IPv4 우선 Telegram 백오프, 테이블 기반 `schemaVersion` 마이그레이션(`anthropic` 엔드포인트 + `providerDefaults` + `"auto"` 자동 매칭), `/skills list-modified` 및 **78개 헤르메틱 테스트 스위트** 달성.
+    - **다음 로드맵 (v2.1.0+)**: Skydive 스타일 실시간 음성인식 조작 고도화(STT/TTS), Computer Use 심화, DOLL 시스템 개선.
 

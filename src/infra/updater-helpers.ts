@@ -174,10 +174,13 @@ export function mergeModelsJson(
         }
       }
     } else if (pkgData && Array.isArray(merged[listKey])) {
-      // Dynamic preset mode: prune only legacy built-in preset copies while preserving user-custom presets
-      const legacyBuiltinIds = new Set(
-        (listKey === 'presets' ? DEFAULT_MODEL_PRESETS : DEFAULT_PIPELINE_PRESETS).map((p) => p.id)
-      );
+      // Dynamic preset mode: prune legacy built-in preset copies (current + historical IDs) while preserving user-custom presets
+      const HISTORICAL_BUILTIN_PIPELINE_IDS = ['balanced', 'speed', 'premium', 'local'];
+      const HISTORICAL_BUILTIN_MODEL_IDS = ['gemma-4-26b', 'gemma-4-31b', 'gemini-4-argon', 'gemini-3.8-flash', 'openrouter/claude-sonnet-5.5', 'gpt-6-astra', 'ollama/gemma4'];
+      const legacyBuiltinIds = new Set([
+        ...(listKey === 'presets' ? DEFAULT_MODEL_PRESETS : DEFAULT_PIPELINE_PRESETS).map((p) => p.id),
+        ...(listKey === 'presets' ? HISTORICAL_BUILTIN_MODEL_IDS : HISTORICAL_BUILTIN_PIPELINE_IDS),
+      ]);
       const kept = merged[listKey].filter((item: any) => !item?.id || !legacyBuiltinIds.has(item.id));
       if (kept.length !== merged[listKey].length) {
         if (kept.length === 0) {

@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Harness_%C3%97_Doll-Aria_(%EC%B2%AD%EB%A3%A1)-0EA5E9" alt="Harness x Doll">
   <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-0284C7" alt="Protocol">
-  <img src="https://img.shields.io/badge/Tests-75_Hermetic_Suites-10B981" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-78_Hermetic_Suites-10B981" alt="Tests">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
@@ -310,7 +310,7 @@ brain/
 │   └── sessions/           # 세션 상태 및 턴 히스토리
 ├── docs/                   # 상세 기술 서브시스템 명세서
 ├── scripts/                # 검증 스크립트, 설치기 및 systemd 유닛
-│   ├── run_all_tests.ts    # 75개 헤르메틱 격리 테스트 통합 실행기
+│   ├── run_all_tests.ts    # 78개 헤르메틱 격리 테스트 통합 실행기
 │   └── brain-gateway.service # Linux systemd 백그라운드 서비스 유닛
 ├── skills/                 # Antigravity/Claude 표준 SKILL.md 패키지 (14종)
 ├── src/                    # 순수 TypeScript 소스 트리 (비코드 자산 배제)
@@ -457,7 +457,7 @@ brain config set system.locale ko
 
 ## 🧪 테스트 및 품질 보증
 
-Brain은 호스트 환경을 일절 오염시키지 않는 **75개 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/core/p0-security-audit.test.ts`, Dolls 코어·Heartbeat·진화 스위트 `tests/harness/dolls-*.test.ts`, 슬래시 플래그·포커스 컴팩션 회귀 테스트 및 실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지하며 100% 통과를 보장합니다:
+Brain은 호스트 환경을 일절 오염시키지 않는 **78개 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/core/p0-security-audit.test.ts`, Dolls 코어·Heartbeat·진화 스위트 `tests/harness/dolls-*.test.ts`, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지하며 100% 통과를 보장합니다:
 
 ```bash
 # 1. 정적 타입스크립트 무결성 검사 (0 에러)

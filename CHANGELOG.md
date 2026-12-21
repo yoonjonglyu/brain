@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Planned (v2.1.0 Roadmap)
+- **Voice-Driven Control & Skydive-style Live Operation**: STT/TTS voice loop deepening for hands-free Computer Use and interactive task control.
+- **Computer Use Deepening**: Stronger desktop perception, multi-step UI automation reliability, and remote cockpit ergonomics.
+- **DOLL System Enhancements**: Deeper autonomous identity workflows, companion feedback, and persona continuity.
+
+---
+
+## [2.0.9] - 2026-12-22
+
 ### Added
 - **Runtime Hygiene: Build Stamp, Stale Gateway Detection, `/update plan`, `doctor --fix` Scratch Reaper & IPv4-First Telegram (`src/infra/build-stamp.ts`, `src/infra/scratch-reaper.ts`, `src/gateway.ts`, `src/commands/update.ts`, `src/commands/doctor.ts`, `src/gateway/providers/telegram.ts`, `tests/core/runtime-hygiene.test.ts`)**:
   - Added `src/infra/build-stamp.ts` recording `buildStamp` (`version`, `commit`, `installMode`, `distMtimeMs`) into `heartbeat.json` and checking PID liveness strictly by numeric PID signal (no argv substring matching).

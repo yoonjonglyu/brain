@@ -1,6 +1,6 @@
 ---
 name: xml-native-agent-loop
-version: 2.0.8
+version: 2.0.9
 description: Validate, inspect, and maintain the Brain XML-Native Protocol v2.3.0, schema, output interceptor, and harness loop (check live runtime via self.describeCapabilitiesAsync).
 tools: [self, file, editor, shell]
 tags: [xml-protocol, agent-loop, harness, schema, interceptor, protocol]
