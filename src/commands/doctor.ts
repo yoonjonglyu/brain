@@ -22,8 +22,13 @@ export const doctorHandler: SlashCommandHandler = {
   aliases: ['diagnostics'],
   description: 'Diagnose environment settings, runtime dependencies, API keys, and SQLite storage status (/doctor [--fix])',
   category: 'system',
-  async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
-    const fixMode = args.some((a) => a.toLowerCase() === '--fix' || a.toLowerCase() === 'fix');
+  async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    const flags: Record<string, any> = (ctx as any)?.flags || {};
+    const rawTokens = String(ctx?.rawInput || '').trim().split(/\s+/).filter(Boolean);
+    const fixMode =
+      Boolean(flags.fix) ||
+      args.some((a) => a.toLowerCase() === '--fix' || a.toLowerCase() === 'fix') ||
+      rawTokens.some((t) => t.toLowerCase() === '--fix');
     const lines: string[] = [];
     lines.push(`🩺 [Brain Diagnostics & Doctor Report${fixMode ? ' — Auto-Fix Mode' : ''}]\n`);
 
