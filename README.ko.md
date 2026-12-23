@@ -469,7 +469,7 @@ pnpm run build && pnpm run test:smoke
 # 3. 환경 진단 및 24시나리오 Golden Eval
 pnpm run doctor && pnpm run eval
 
-# 4. 전체 64개 헤르메틱 격리 테스트 슈트 실행
+# 4. 전체 79개 헤르메틱 격리 테스트 슈트 실행 (소유한 테스트 샌드박스만 정리)
 pnpm run test:all
 ```
 
