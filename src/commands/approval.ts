@@ -53,13 +53,17 @@ export const approveHandler: SlashCommandHandler = {
       const lines = persistent.length > 0
         ? persistent.map((g, i) => `  ${i + 1}. ${g}`).join('\n')
         : '  (No persistent approval grants recorded.)';
+      const sessionGrantLines = sessionGrants.length > 0
+        ? sessionGrants.map((g, i) => `  • ${g}`).join('\n')
+        : '  (No session grants recorded.)';
       return {
         output:
           `=== 🛡️ HITL Approval Grants ===\n` +
           `• Approval Mode: ${mode.toUpperCase()}\n` +
-          `• Persistent Grants (${persistent.length}):\n${lines}\n` +
-          `• Session Grants: ${sessionGrants.length}\n\n` +
-          `Commands: /approve mode <manual|auto|turbo> | /approve list | /approve revoke <index|pattern> | /approve clear`,
+          `• Persistent Grants (${persistent.length}, always scope):\n${lines}\n` +
+          `• Session Grants (${sessionGrants.length}, current session only):\n${sessionGrantLines}\n\n` +
+          `Scopes: once=single request | session=until session reset | always=persisted across sessions\n` +
+          `Commands: /approve mode <manual|auto|turbo> | /approve list | /approve revoke <persistent-index|pattern> | /approve clear`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -76,7 +80,7 @@ export const approveHandler: SlashCommandHandler = {
       const target = args.slice(1).join(' ').trim();
       if (!target) {
         return {
-          output: 'Usage: /approve revoke <index|pattern> (inspect with /approve list)',
+          output: 'Usage: /approve revoke <persistent-index|pattern> (inspect with /approve list)',
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -90,7 +94,14 @@ export const approveHandler: SlashCommandHandler = {
     }
 
     if (!session.interrupted || !session.interrupted.interruptId) {
-      return { output: 'No pending Tier 4 approval requests.', stats: { apiCalls: 0, tokens: 0 } };
+      const mode = approvalGrantManager.getMode(session);
+      return {
+        output:
+          `No pending Tier 4 approval requests.\n` +
+          `• Current Approval Mode: ${mode.toUpperCase()}\n` +
+          `👉 Manage policy: /approve mode <manual|auto|turbo> | /approve list | /yolo [on|off]`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
     }
     const isApproved = rawCmd === '/approve';
     let scope: 'once' | 'session' | 'always' | undefined;

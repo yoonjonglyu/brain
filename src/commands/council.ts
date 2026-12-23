@@ -47,6 +47,7 @@ export const councilHandler: SlashCommandHandler = {
       return {
         output:
           `=== 🏛️ Multi-Profile Council Orchestrator ===\n` +
+          `Aliases: /roundtable, /collab | Available profiles: /profile list\n` +
           `Usage:\n` +
           `  • Engineering Handoff (architect → developer → reviewer):\n` +
           `      /council Implement rate-limit backoff helper --worktree\n` +

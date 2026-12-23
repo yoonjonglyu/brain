@@ -33,9 +33,9 @@ export function buildDollHelpText(): string {
     '  • /doll evolve [--force]         - Run bounded reflection cycle (+/-0.03 max) & snapshot',
     '  • /doll history                  - List evolution snapshots & version history',
     '  • /doll rollback <version>       - Restore traits & genome to a saved snapshot version',
-    '  • /doll export [--md]            - Export full identity, beliefs & journal as SOUL.md Markdown',
+    '  • /doll export                     - Export full identity, beliefs & journal as SOUL.md Markdown',
     '  • /doll channel [shared|dedicated] [ENV_KEY] - View or switch proactive channel mode',
-    '  • /doll density [quiet|milestone|expressive] [stickers:on|off] - Configure live SD sticker reaction density',
+    '  • /doll density [quiet|milestone|expressive] [stickers:on|off] - Configure reaction density (alias: /doll stickers)',
     '  • /doll help                     - Display this command guide',
   ].join('\n');
 }
@@ -177,6 +177,15 @@ export const dollHandler: SlashCommandHandler = {
             stats: { apiCalls: 0, tokens: 0 },
           };
         }
+        return {
+          output: `❌ Unknown action '${args[2] || ''}' for drive '${targetDrive}'.\nUsage: /doll drives <curiosity|care|craft|order> <on|off|weight <0~1>>`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      } else if (args[1]) {
+        return {
+          output: `❌ Unknown drive '${args[1]}'. Valid drives: curiosity, care, craft, order.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
       }
       return {
         output:

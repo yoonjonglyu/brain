@@ -35,7 +35,7 @@ export const skillsHandler: SlashCommandHandler = {
             `Options:\n` +
             `  -g, --global   Install to user home (~/.brain/skills/) (default)\n` +
             `  -p, --project  Install to project built-in directory (skills/)\n` +
-            `  -l, --local    Install to current runtime ~/.brain/skills/\n` +
+            `  -l, --local    Same as --global in normal runs (~/.brain/skills/; sandboxed in tests)\n` +
             `  --name <name>  Override skill name\n\n` +
             `Examples:\n` +
             `  /skills install https://raw.githubusercontent.com/owner/repo/main/skills/docker/SKILL.md\n` +

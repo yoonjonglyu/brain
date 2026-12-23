@@ -96,10 +96,12 @@ export const pluginHandler: SlashCommandHandler = {
       }
 
       const res = await pluginLoader.reloadAllFromDirectory(pluginsRoot);
+      const errDetails = res.failed.length > 0
+        ? `\n⚠️ Failed: [${res.failed.join(', ')}]\n` +
+          pluginLoader.getLastErrors().slice(-res.failed.length).map((e) => `  • ${e.source}: ${e.error}`).join('\n')
+        : '';
       return {
-        output:
-          `🔄 [Plugins Reloaded] Loaded ${res.loaded.length} plugin(s) from ${pluginsRoot}` +
-          (res.failed.length > 0 ? `\n⚠️ Failed: [${res.failed.join(', ')}]` : ''),
+        output: `🔄 [Plugins Reloaded] Loaded ${res.loaded.length} plugin(s) from ${pluginsRoot}${errDetails}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

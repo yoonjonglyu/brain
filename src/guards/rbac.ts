@@ -68,12 +68,21 @@ export function canRunSlashCommand(role: GatewayRole, cmdInput: string): boolean
     return false;
   }
   if (role === 'viewer') {
+    const subCmd = String(cmdInput || '').trim().split(/\s+/)[1]?.toLowerCase() || '';
     if (cmdName === '/profile') {
-      const subCmd = String(cmdInput || '').trim().split(/\s+/)[1]?.toLowerCase() || '';
       return !subCmd || ['list', 'ls', 'info', 'show', 'status', 'current'].includes(subCmd);
     }
-    // Viewers are only allowed read-only commands such as status, help, and logs
-    return ['/status', '/help', '/skills', '/tasks', '/logs'].includes(cmdName);
+    if (cmdName === '/logs') {
+      return !subCmd || ['stats', 'tail', 'errors', 'error', 'sensor', 'probe', 'audit'].includes(subCmd);
+    }
+    if (cmdName === '/skills') {
+      return !subCmd || ['list', 'ls', 'show', 'validate', 'list-modified', 'modified', 'diff'].includes(subCmd);
+    }
+    if (cmdName === '/budget') {
+      return !subCmd || subCmd === 'status';
+    }
+    // Viewers are only allowed read-only inspection commands
+    return ['/status', '/help', '/tasks', '/briefing'].includes(cmdName);
   }
   return true;
 }

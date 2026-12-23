@@ -9,7 +9,7 @@ import type { SandboxDriverType } from 'types';
 export const sandboxHandler: SlashCommandHandler = {
   name: 'sandbox',
   description: 'Manage sandbox isolation and Cloud MicroVM (/sandbox status|driver|cloud|test)',
-  usage: '[status|driver <name>|cloud <url> [key]|test [command]]',
+  usage: '[status|driver <host-jail|docker|cloud>|cloud <url> [apiKey] [custom|e2b|modal]|test [command]]',
   category: 'system',
   async execute(args: string[], ctx?: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
@@ -46,9 +46,10 @@ export const sandboxHandler: SlashCommandHandler = {
           `• Network:     ${status.policy?.allow_network ? 'Allowed' : 'Blocked'}\n` +
           `• Max Memory:  ${status.policy?.max_memory_mb ?? 512}MB\n\n` +
           `Usage:\n` +
-          `• Switch driver:  /sandbox driver <host-jail|docker|cloud>\n` +
-          `• Configure cloud: /sandbox cloud <url> [apiKey]\n` +
-          `• Test execution: /sandbox test [command]`,
+          `• Switch driver:   /sandbox driver <host-jail|docker|cloud>\n` +
+          `    (host-jail=local path/process guard, docker=container isolation, cloud=remote MicroVM)\n` +
+          `• Configure cloud: /sandbox cloud <url> [apiKey] [provider: custom|e2b|modal]\n` +
+          `• Test execution:  /sandbox test [command]`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

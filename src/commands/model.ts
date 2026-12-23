@@ -168,8 +168,12 @@ export const modelHandler: SlashCommandHandler = {
           `5) Custom Models & Manual Pipeline Overrides:\n` +
           `• /model add <id> <ep> <modelName> [ctx] [fb] [--tier N --tpm N --no-sys --local]\n` +
           `• /model set <id> <key> <value>        - Override specs/capabilities (protected from sync)\n` +
+          `    Common keys: capabilities.tpmLimit, capabilities.supportsSystemInstruction, capabilities.timeoutMs, capabilities.capacityClass, pricing.inputPer1M, tier, temperature, contextWindow\n` +
           `• /model remove <id>                   - Delete registered model\n` +
-          `• /model pipeline [<n>] | /model role <plan|work|verify> <id> | /model specialize <task> <id> | /model preset [<n>]\n\n` +
+          `• /model pipeline [<n>]                - 3-stage Plan→Work→Verify pipeline only\n` +
+          `• /model role <plan|work|verify> <id> | /model specialize <task> <id>\n` +
+          `• /model preset [<n>]                  - Same quick preset menu as /setup 1\n\n` +
+          `💡 Distinction: /model auto assigns default+stages+specialized from live models; /model pipeline updates only the 3-stage pipeline; /model preset & /setup 1 open the same preset menu.\n` +
           `💡 Tip: Equivalent CLI usage -> brain model routing | brain model auto balanced | brain model sync --dry-run`,
         stats: { apiCalls: 0, tokens: 0 },
       };
@@ -209,13 +213,14 @@ export const modelHandler: SlashCommandHandler = {
       }).join('\n');
       return {
         output: `=== 🤖 AI Model List (Switch quickly by number) ===\n${listText}\n\n` +
+          `Tags: [custom]=user-added | [synced]=vendor-sync | [unverified]=not probed yet | [unavail]=account/key unavailable | [non-chat]=not chat-capable | [incompat]=probe/schema error | [OPEN]/[HALF_OPEN]=circuit breaker\n\n` +
           `👉 Switch by number: /model <number> (e.g., /model 2)\n` +
           `👉 Inspect routing & auto-assign: /model routing | /model auto [balanced|economy|flagship|local]\n` +
           `👉 Inspect/reset runtime health: /model health [reset [id]]\n` +
           `👉 Sync live vendor catalogs: /model sync [vendor] [--dry-run] [--no-probe] [--probe-limit N] [--no-add-new] [--prune] [--limit N] [--filter text]\n` +
           `👉 Manage vendor endpoints: /model endpoint [list|add <name> <type> [baseURL]|remove <name>]\n` +
           `👉 Register custom model: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tpm N --timeout MS --no-sys]\n` +
-          `👉 Update model settings/capabilities: /model set <id> <key> <value> (e.g., /model set gemma-4-26b capabilities.tpmLimit 20000)`,
+          `👉 Update model settings/capabilities: /model set <id> <key> <value> (keys: capabilities.tpmLimit, capabilities.timeoutMs, capabilities.supportsSystemInstruction, pricing.inputPer1M, tier, temperature)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

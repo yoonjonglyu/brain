@@ -77,7 +77,9 @@ export const mcpHandler: SlashCommandHandler = {
       (s) => `  • ${s.name} [${s.transport}] — ${s.connected ? `🟢 Connected (${s.toolCount} tools)` : '⚪ Idle'}`
     );
     return {
-      output: `=== 🔌 MCP Server List (${servers.length}) ===\n${rows.join('\n')}`,
+      output:
+        `=== 🔌 MCP Server List (${servers.length}) ===\n${rows.join('\n')}\n\n` +
+        `Commands: /mcp add <name> <url|cmd> [args...] | /mcp remove|rm <name> | /mcp reload`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

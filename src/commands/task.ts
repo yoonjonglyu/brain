@@ -11,11 +11,18 @@ export { approveHandler, yoloHandler } from './approval.js';
 
 export const tasksHandler: SlashCommandHandler = {
   name: 'tasks',
-  description: 'Inspect 24/7 assistant background task queue (/tasks [all|pending|running|completed|failed])',
+  description: 'Inspect 24/7 assistant background task queue (/tasks [all|pending|running|completed|failed|cancelled])',
   category: 'task',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const status = assistant.getStatus();
+    const validStatuses = new Set(['all', 'pending', 'running', 'completed', 'failed', 'cancelled']);
     const filterStatus = args[0] ? args[0].toLowerCase() : null;
+    if (filterStatus && !validStatuses.has(filterStatus)) {
+      return {
+        output: `❌ Unknown task status filter '${args[0]}'. Valid filters: all, pending, running, completed, failed, cancelled.`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
     const allTasks = assistant.listTasks(filterStatus && filterStatus !== 'all' ? { status: filterStatus as any } : {});
     const list = allTasks.slice(0, 15);
     const rows = list.map((t: any) => `• [${t.status.toUpperCase()}] (${t.priority}) ${t.title}\n   └ ID: ${t.id}`).join('\n');
@@ -24,7 +31,7 @@ export const tasksHandler: SlashCommandHandler = {
         `• Worker Status: ${status.workerRunning ? '🟢 Running' : '⚪ Idle'}\n` +
         `• Pending: ${status.pending} | Running: ${status.running} | Completed: ${status.completed} | Failed: ${status.failed}\n\n` +
         `[Task List (${list.length} of ${allTasks.length} shown)]\n${rows || 'No tasks in this status.'}\n\n` +
-        `Commands: /task <title> | <prompt> (enqueue) | /task cancel <id> | /task delete <id> | /task clear`,
+        `Commands: /task <title> | <prompt> [--wt] | /task status <id> | /task run <id> | /task cancel <id> | /task delete <id> | /task clear`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
@@ -32,7 +39,7 @@ export const tasksHandler: SlashCommandHandler = {
 
 export const taskHandler: SlashCommandHandler = {
   name: 'task',
-  description: 'Register, inspect, stop, and manage 24/7 assistant background tasks (/task [add|status|run|cancel|delete|clear])',
+  description: 'Register, inspect, stop, and manage 24/7 background tasks (/task [add|list|status|run|cancel|delete|clear|worktrees|merge])',
   category: 'task',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;
@@ -70,7 +77,11 @@ export const taskHandler: SlashCommandHandler = {
         `• Prompt: ${task.prompt}`,
       ];
       if (task.error) lines.push(`• Error: ${task.error}`);
-      if (task.result) lines.push(`\n[Latest Execution Result]\n${String(task.result).slice(0, 600)}`);
+      if (task.result) {
+        const resStr = String(task.result);
+        const truncated = resStr.length > 600 ? `\n... (truncated at 600 of ${resStr.length} chars)` : '';
+        lines.push(`\n[Latest Execution Result]\n${resStr.slice(0, 600)}${truncated}`);
+      }
       return {
         output: lines.join('\n'),
         stats: { apiCalls: 0, tokens: 0 },
@@ -202,14 +213,14 @@ export const taskHandler: SlashCommandHandler = {
     if (!rest) {
       return {
         output: `=== 24/7 Assistant Task Commands ===\n` +
-          `• Enqueue:    /task <task title> | <prompt> (or /task add ...)\n` +
+          `• Enqueue:    /task <task title> | <prompt> [--wt] (or /task add ...)\n` +
           `• Inspect:    /task status <taskId>\n` +
           `• Run now:    /task run <taskId>\n` +
           `• Stop/Cancel:/task cancel <taskId> or /task stop <taskId>\n` +
           `• Delete:     /task delete <taskId>\n` +
-          `• Bulk clear: /task clear (remove completed/cancelled items)\n` +
-          `• Worktrees:  /task worktrees | /task merge <branch>\n` +
-          `• View queue: /tasks`,
+          `• Bulk clear: /task clear (removes completed/cancelled/failed items)\n` +
+          `• Worktrees:  /task worktrees | /task merge <branch> (diff/prune: /worktree)\n` +
+          `• View queue: /tasks [all|pending|running|completed|failed|cancelled]`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -317,7 +328,7 @@ export const briefingHandler: SlashCommandHandler = {
 
 export const cronHandler: SlashCommandHandler = {
   name: 'cron',
-  description: 'Manage 24/7 recurring cronjob scheduling (/cron [list|add|remove|pause|resume|run])',
+  description: 'Manage 24/7 recurring cronjobs (/cron [list|add|remove|pause|resume|run]; flags: --deliver, --tz, --catch-up, --no-agent, --script)',
   category: 'task',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || '').toLowerCase();

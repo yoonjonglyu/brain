@@ -7,7 +7,7 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 export const budgetHandler: SlashCommandHandler = {
   name: 'budget',
   aliases: ['cost', 'usage'],
-  description: 'View token cost ledger and configure daily/monthly budget caps (/budget [status|limit <daily|monthly> <usd|off>|action <warn|downgrade|pause>])',
+  description: 'View token cost ledger and configure daily/monthly USD budget caps (/budget [status|limit|set <daily|monthly> <usd|off>|action <warn|downgrade|pause>])',
   category: 'system',
   async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'status').toLowerCase();
@@ -76,10 +76,16 @@ export const budgetHandler: SlashCommandHandler = {
 
     lines.push(
       '',
+      'Over-budget actions:',
+      '  • warn      : Log warning and continue normally',
+      '  • downgrade : Auto-switch to low-cost/local model when cap is exceeded',
+      '  • pause     : Block further paid LLM calls until next reset or cap raise',
+      '',
       '👉 Examples:',
       '  • /budget limit daily 2.0        (Daily cap $2)',
       '  • /budget limit monthly 30.0     (Monthly cap $30)',
-      '  • /budget action downgrade       (Auto-switch to low-cost/local model when limit exceeded)'
+      '  • /budget limit daily off        (Remove daily cap)',
+      '  • /budget action downgrade       (Set exceed policy)'
     );
 
     return {

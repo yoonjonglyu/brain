@@ -556,10 +556,11 @@ export const helpHandler: SlashCommandHandler = {
         return handler.execute(['help'], ctx);
       }
       const aliasText = handler.aliases?.length ? ` (aliases: ${handler.aliases.map((a: string) => `/${a}`).join(', ')})` : '';
+      const usageText = handler.usage ? `\n• Usage: /${handler.name} ${handler.usage}` : '';
       return {
         output:
           `=== 📘 Command: /${handler.name}${aliasText} ===\n` +
-          `• Category: ${handler.category || 'general'}\n` +
+          `• Category: ${handler.category || 'general'}${usageText}\n` +
           `• Description: ${handler.description}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
@@ -593,32 +594,32 @@ export const helpHandler: SlashCommandHandler = {
         `  • /config [list|get|set]- View and mutate runtime configuration directly\n` +
         `  • /doctor [--fix] | /sandbox | /budget | /mcp - Diagnostics (+ auto-fix), sandbox, USD budget & MCP tools\n` +
         `  • /plugin [list|create|load|reload|unload] - Manage & scaffold runtime plugins\n` +
-        `  • /update [status|plan|check|apply|sync] - Check updates, stale gateway plan, self-update & sync ~/.brain\n` +
+        `  • /update [status|plan|check|apply|sync] - Check updates, upgrade runtime (apply), or merge ~/.brain only (sync)\n` +
         `  • /backup [create|list|verify|storage|clean] - Single .tar.gz backups (.env excluded)\n\n` +
         `[3. Session & Memory Management]\n` +
         `  • /session [list|<id>|delete <id>] | /rewind [diff|<id>] - Sessions & git checkpoints\n` +
         `  • /doll [help|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density] - Autonomous Doll identity (Aria)\n` +
         `  • /scene <text> | /persona [...]   - Dynamic character scene & companion controls\n` +
-        `  • /memory [atoms|policy|probe|snapshot] - Inspect/edit LTM, MemoryAtoms, policy & backups\n` +
+        `  • /memory [atoms|policy|timeline|probe|snapshot] - Inspect/edit LTM, MemoryAtoms, policy & backups\n` +
         `  • /remember <rule> | /forget <kw>  - Add or remove persistent long-term rules\n` +
         `  • /ingest [status|scan|<file|url>] - Absorb files, URLs, or .brain/inbox into MemoryAtoms\n` +
-        `  • /chronicle [reflect]             - Agent autobiographical chronicle and reflections\n` +
+        `  • /chronicle [list|add|reflect]    - Agent autobiographical chronicle and reflections\n` +
         `  • /skills [show|create|validate|install|uninstall|list-modified] - Explore, author, diff & install skills\n\n` +
         `[4. 24/7 Autonomous Assistant & Advanced Controls]\n` +
-        `  • /tasks              - Inspect 24/7 background task queue\n` +
+        `  • /tasks [all|pending|running|completed|failed|cancelled] - Inspect 24/7 background task queue\n` +
         `  • /task <title> | <prompt> [--wt]  - Submit background task (optional isolated worktree)\n` +
         `  • /worktree [list|diff|merge|prune]- Manage isolated git worktrees (/wt)\n` +
         `  • /council [--profiles=a,b] [--rounds=n] [--wt] <topic> - Multi-profile handoff or roundtable\n` +
-        `  • /cron [list|add|remove|run]      - Schedule recurring cronjobs (--deliver telegram|slack|discord)\n` +
+        `  • /cron [list|add|remove|pause|resume|run] - Schedule recurring cronjobs (--deliver telegram|slack|discord)\n` +
         `  • /recipe [list|run <name>]        - Execute built-in automation recipes\n` +
-        `  • /logs [stats|tail|errors|clean|sensor] - Inspect telemetry, audit logs & proactive sensor\n` +
+        `  • /logs [stats|tail|errors|clean|sensor|audit] - Inspect telemetry, audit logs & proactive sensor\n` +
         `  • /rsi [status|list [all]|show <no|id>|promote|reject|reconcile|help] - Self-diagnostics & numbered proposals\n` +
         `  • /briefing | /goal <objective>    - View briefings or kick off 5-stage project goals\n` +
         `  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² recursive knowledge\n` +
-        `  • /gate [list|status|approve|reject|delete] - Manage Harness deployment approval gates\n` +
+        `  • /gate [list [status]|status|delete] - Inspect or delete Harness deployment gates\n` +
         `  • /desktop [status|snap|windows|focus|allow|stop|resume] - Remote Desktop Cockpit & Kill-Switch\n` +
         `  • /approve [once|session|always|mode|list|revoke|clear] | /reject | /yolo - Smart HITL controls\n\n` +
-        `💡 Tip: Run /help <command> (e.g., /help model, /help doll, /help update, /help backup) for detailed usage.`,
+        `💡 Tip: Run /help <command> (e.g., /help model, /help doll, /help update, /help backup, /help rsi) for detailed usage.`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

@@ -42,13 +42,13 @@ function formatCheckResult(res: UpdateCheckResult): string {
   lines.push('');
   if (res.updateAvailable) {
     lines.push('⬆️  A new Brain update is available!');
-    lines.push('👉 Run `/update apply` (or `brain update apply`) to update and safely merge `~/.brain`.');
+    lines.push('👉 Run `/update apply` (or `brain update apply`) to upgrade runtime + sync `~/.brain`.');
     if (res.dirtyWorkingTree) {
       lines.push('💡 Uncommitted git changes detected — pass `/update apply --stash` to stash/pop automatically.');
     }
   } else {
     lines.push('✅ Brain is up to date.');
-    lines.push('👉 Run `/update sync` anytime to safely merge new built-in models/policies/profiles into `~/.brain`.');
+    lines.push('👉 Run `/update sync` anytime to merge built-in models/policies/profiles into `~/.brain` without upgrading runtime.');
   }
 
   return lines.join('\n');
@@ -120,7 +120,7 @@ function formatApplyResult(res: ApplyUpdateResult): string {
 export const updateHandler: SlashCommandHandler = {
   name: 'update',
   aliases: ['upgrade'],
-  description: 'Check for Brain updates, inspect stale gateway plan, self-update runtime, and sync ~/.brain (/update [status|plan|check|apply|sync])',
+  description: 'Check updates, inspect stale gateway plan, upgrade runtime (apply), or merge ~/.brain configs only (sync) (/update [status|plan|check|apply|sync])',
   category: 'system',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const flags: Record<string, any> = (ctx as any).flags || {};
@@ -147,9 +147,9 @@ export const updateHandler: SlashCommandHandler = {
           `  • /update plan                   - Read-only plan showing running gateway & stale build check\n` +
           `  • /update check [--force]        - Force live check against git/npm/GitHub\n` +
           `  • /update sync [--overwrite-builtins] [--no-backup]\n` +
-          `                                   - Safely merge package models/policy/profiles into ~/.brain\n` +
+          `                                   - Config/asset merge ONLY: sync built-in models/policy/profiles into ~/.brain (no pull/build)\n` +
           `  • /update apply [--stash] [--no-sync] [--overwrite-builtins] [--restart-gateway] [--dry-run]\n` +
-          `                                   - Pull/install latest Brain, build, and sync ~/.brain`,
+          `                                   - Full upgrade: pull/install latest Brain, rebuild runtime, then run sync`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

@@ -19,7 +19,7 @@ function parseBoolFlag(raw?: string): boolean | null {
 export const memoryHandler: SlashCommandHandler = {
   name: 'memory',
   aliases: ['memories'],
-  description: 'Inspect/control LTM, MemoryAtoms (/memory atoms [add|resolve|delete|q]), memoryPolicy (/memory policy ...), proactive probe (/memory probe), or snapshot',
+  description: 'Inspect/control LTM, MemoryAtoms (/memory atoms [add|resolve|done|supersede|delete|q]), memoryPolicy, timeline, proactive probe, or snapshot',
   category: 'memory',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || '').toLowerCase();
@@ -125,8 +125,11 @@ export const memoryHandler: SlashCommandHandler = {
       const rows = atoms.length > 0
         ? atoms.map((a, idx) => `[${idx + 1}] ${a.id} (${a.kind}${a.slotKey ? `:${a.slotKey}` : ''} ★${a.importance}) ${a.content}${a.dueAt ? ` [due: ${a.dueAt.slice(0, 10)}]` : ''}`).join('\n')
         : '  (No structured MemoryAtoms matched in this profile scope.)';
+      const typoHint = atoms.length === 0 && /^(ad|upser|resolv|don|supersed|delet|remov|rmv)\b/i.test(action)
+        ? `\n⚠️ Did you mean a subcommand? Valid actions: add | upsert | resolve | done | supersede | delete`
+        : '';
       return {
-        output: `=== 🧬 Structured MemoryAtoms [${activeProfileId}]${q ? ` (q="${q}")` : ''} ===\n\n${rows}\n\nCommands: /memory atoms add [kind] <text> [--slot=k] [--due=ISO] | /memory atoms resolve <id> | /memory atoms delete <id>`,
+        output: `=== 🧬 Structured MemoryAtoms [${activeProfileId}]${q ? ` (q="${q}")` : ''} ===\n\n${rows}${typoHint}\n\nCommands: /memory atoms add [kind] <text> [--slot=k] [--due=ISO] [--imp=1..5] | /memory atoms resolve|done|supersede <id> | /memory atoms delete <id>`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -260,11 +263,15 @@ export const memoryHandler: SlashCommandHandler = {
       const targetId = args[1]?.trim() || activeProfileId;
       const snapshot = profileMemory.exportSnapshot(targetId);
       const factCount = Object.keys(snapshot.memoryRecord.userFacts || {}).length;
+      const rawJson = JSON.stringify(snapshot, null, 2);
+      const preview = rawJson.length > 3500
+        ? `${rawJson.slice(0, 3500)}\n... (truncated at 3500 of ${rawJson.length} chars; preview only)`
+        : rawJson;
       return {
         output: `=== 📦 Self-State Memory Snapshot [${targetId}] ===\n` +
           `• Exported: ${snapshot.exportedAt}\n` +
           `• Episodes: ${snapshot.memoryRecord.episodes.length} | User Facts: ${factCount} | MemoryAtoms: ${snapshot.atoms.length}\n\n` +
-          JSON.stringify(snapshot, null, 2).slice(0, 3500),
+          preview,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -329,7 +336,7 @@ export const forgetHandler: SlashCommandHandler = {
 
 export const chronicleHandler: SlashCommandHandler = {
   name: 'chronicle',
-  description: 'View or record autobiographical agent chronicle and event journal (/chronicle [list|add <event> | <outcome>])',
+  description: 'View or record autobiographical agent chronicle and event journal (/chronicle [list|add|reflect <event> | <outcome>])',
   category: 'memory',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const session = ctx.session;

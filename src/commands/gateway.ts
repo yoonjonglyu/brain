@@ -12,7 +12,7 @@ import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from
 export const logsHandler: SlashCommandHandler = {
   name: 'logs',
   aliases: ['data'],
-  description: 'Inspect logs, data directory status, and run sensor diagnostics (/logs [stats|tail|errors|clean|sensor])',
+  description: 'Inspect logs, audit trail, data directory status, and run sensor diagnostics (/logs [stats|tail|errors|clean|sensor|audit])',
   category: 'tools',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'stats').toLowerCase();
@@ -111,7 +111,8 @@ export const logsHandler: SlashCommandHandler = {
         `  └ 📚 Knowledge (domain_library): ${stats.categories.domainLibrary.formatted} (${stats.categories.domainLibrary.fileCount} files)\n\n` +
         `👉 View latest logs: /logs tail [count]\n` +
         `👉 View recent errors: /logs errors [minutes]\n` +
-        `👉 Clean old data: /logs clean [days (default 7)]\n` +
+        `👉 View audit trail: /logs audit [count]\n` +
+        `👉 Clean old data: /logs clean [days=7] (removes logs > days & sessions > days*2)\n` +
         `👉 Proactive diagnostics: /logs sensor`,
       stats: { apiCalls: 0, tokens: 0 },
     };
@@ -188,7 +189,7 @@ export const harness2Handler: SlashCommandHandler = {
 
 export const gateHandler: SlashCommandHandler = {
   name: 'gate',
-  description: 'Control deployment gates and gateway pipelines (/gate [list|status <id>|delete <id>])',
+  description: 'Inspect or delete Harness deployment gates (/gate [list [status]|status <id>|delete <id>])',
   category: 'system',
   async execute(args: string[]): Promise<CommandExecutionResult> {
     const store = new GateStore({ dataDir: PATHS.gateway });
@@ -212,7 +213,7 @@ export const gateHandler: SlashCommandHandler = {
       if (sub === 'status' || sub === 'info') {
         const gateId = args[1];
         if (!gateId) {
-          return { output: 'Usage: /gate status <gateId>', stats: { apiCalls: 0, tokens: 0 } };
+          return { output: 'Usage: /gate status <gateId> (inspect with /gate list)', stats: { apiCalls: 0, tokens: 0 } };
         }
         try {
           const gate = store.read(gateId);
@@ -221,24 +222,24 @@ export const gateHandler: SlashCommandHandler = {
             stats: { apiCalls: 0, tokens: 0 },
           };
         } catch {
-          return { output: `Gate ${gateId} not found.`, stats: { apiCalls: 0, tokens: 0 } };
+          return { output: `Gate ${gateId} not found. (Check with /gate list)`, stats: { apiCalls: 0, tokens: 0 } };
         }
       }
 
       if (sub === 'delete' || sub === 'del') {
         const gateId = args[1];
         if (!gateId) {
-          return { output: 'Usage: /gate delete <gateId>', stats: { apiCalls: 0, tokens: 0 } };
+          return { output: 'Usage: /gate delete <gateId> (inspect with /gate list)', stats: { apiCalls: 0, tokens: 0 } };
         }
         const deleted = store.delete(gateId);
         return {
-          output: deleted ? `🗑️ Gate [${gateId}] deleted.` : `Gate ${gateId} not found.`,
+          output: deleted ? `🗑️ Gate [${gateId}] deleted.` : `Gate ${gateId} not found. (Check with /gate list)`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
 
       return {
-        output: 'Usage: /gate [list|status <id>|delete <id>]',
+        output: 'Usage: /gate [list [status]|status <id>|delete <id>]',
         stats: { apiCalls: 0, tokens: 0 },
       };
     } finally {
