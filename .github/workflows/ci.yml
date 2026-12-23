@@ -36,7 +36,7 @@ jobs:
         run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
 
       - name: Setup environment file
-        run: node -e "const fs = require('fs'); if (!fs.existsSync('.env')) fs.copyFileSync('.env.example', '.env');"
+        run: node -e "const fs = require('fs'); if (!fs.existsSync('harness/brain/.env')) fs.copyFileSync('harness/brain/.env.example', 'harness/brain/.env');"
 
       - name: Run TypeScript typecheck
         run: pnpm run typecheck
@@ -70,13 +70,16 @@ jobs:
         run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
 
       - name: Rebuild native addons for current Node runtime
-        run: pnpm rebuild better-sqlite3
+        run: pnpm --filter ryuis-brain rebuild better-sqlite3
 
       - name: Setup environment file
-        run: node -e "const fs = require('fs'); if (!fs.existsSync('.env')) fs.copyFileSync('.env.example', '.env');"
+        run: node -e "const fs = require('fs'); if (!fs.existsSync('harness/brain/.env')) fs.copyFileSync('harness/brain/.env.example', 'harness/brain/.env');"
 
       - name: Run Comprehensive Test Suite (All Hermetic Suites)
         run: pnpm run test:all
+
+      - name: Test workspace plugins
+        run: pnpm run test:plugins
 
       - name: Build production bundle
         run: pnpm run build

@@ -18,3 +18,14 @@ docker-compose.yml
 install.sh
 install.ps1
 tsconfig.build.json
+
+**/node_modules/
+**/dist/
+**/.brain/
+**/data/
+**/.env
+**/.env.local
+
+**/tests/
+**/scratch/
+**/.env.*.local

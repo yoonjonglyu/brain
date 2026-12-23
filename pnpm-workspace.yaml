@@ -1,0 +1,5 @@
+packages:
+  - 'harness/*'
+  - 'plugins/*'
+  - 'apps/*'
+linkWorkspacePackages: true

@@ -1,0 +1,52 @@
+name: CD - Plugin release
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: Plugin directory under plugins/ (e.g. sdk)
+        required: true
+        type: string
+      publish:
+        description: Publish after successful tests and pack inspection
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - name: Validate selected public plugin
+        env:
+          PLUGIN: ${{ inputs.plugin }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const dir = process.env.PLUGIN;
+          if (!/^[a-z0-9][a-z0-9-]*$/.test(dir)) throw new Error('Invalid plugin directory');
+          const pkg = JSON.parse(fs.readFileSync('plugins/' + dir + '/package.json', 'utf8'));
+          if (pkg.private || !pkg.name || !pkg.version) throw new Error('Plugin is private or invalid');
+          fs.appendFileSync(process.env.GITHUB_ENV, 'PLUGIN_PACKAGE=' + pkg.name + '\n');
+          NODE
+      - run: pnpm install --frozen-lockfile
+      - name: Test selected plugin
+        run: npm --workspace="$PLUGIN_PACKAGE" run test
+      - name: Inspect package
+        run: npm pack --workspace="$PLUGIN_PACKAGE" --dry-run
+      - name: Publish selected plugin
+        if: inputs.publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --workspace="$PLUGIN_PACKAGE" --access public

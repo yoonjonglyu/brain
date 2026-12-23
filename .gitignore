@@ -20,3 +20,8 @@ Thumbs.db
 
 
 .worktrees/
+
+# Workspace-local runtime artifacts
+**/.brain/scratch/
+**/.brain/plans/
+**/.brain/server.token

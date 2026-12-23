@@ -1,105 +1,45 @@
 {
-  "name": "ryuis-brain",
+  "name": "ryuis-brain-workspace",
   "version": "2.0.9",
-  "description": "Brain — Your Personal AGI (J.A.R.V.I.S.) Runtime: Always-on local-first autonomous assistant with persistent memory, multi-channel presence, XML tool execution, and smart HITL guardrails",
-  "homepage": "https://github.com/yoonjonglyu/brain#readme",
-  "bugs": {
-    "url": "https://github.com/yoonjonglyu/brain/issues"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/yoonjonglyu/brain.git"
-  },
-  "license": "GPL-3.0-or-later",
-  "author": "Yoonjong Ryu (@yoonjonglyu) <https://github.com/yoonjonglyu>",
-  "keywords": [
-    "personal-agi",
-    "jarvis",
-    "ai-assistant",
-    "autonomous-agent",
-    "local-first",
-    "agent-harness",
-    "typescript",
-    "xml-protocol",
-    "hitl"
-  ],
-  "type": "module",
-  "engines": {
-    "node": ">=22.12.0"
-  },
-  "main": "index.js",
-  "directories": {
-    "doc": "docs"
-  },
-  "bin": {
-    "brain": "bin/brain.js",
-    "brain-gateway": "bin/brain-gateway.js"
-  },
-  "files": [
-    "dist",
-    "!dist/**/*.js.map",
-    "!dist/**/*.d.ts.map",
-    "!dist/src/server/web/*.d.ts",
-    "assets/dolls",
-    "bin",
-    "config",
-    "docs",
-    "skills",
-    "scripts/run_gateway.js",
-    "scripts/install_skill.js",
-    "scripts/brain-gateway.service",
-    "index.js",
-    "README.md",
-    "README.ko.md",
-    "CHANGELOG.md",
-    "LICENSE",
-    "BRAIN.md"
+  "private": true,
+  "description": "Brain harness and independently released plugin workspace",
+  "workspaces": [
+    "harness/*",
+    "plugins/*",
+    "apps/*"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node scripts/post_build.js",
-    "prepare": "node -e \"const fs=require('fs'); if (!fs.existsSync('dist/src/main.js') && fs.existsSync('src/main.ts')) { require('child_process').execSync('npm run build', {stdio:'inherit'}); }\"",
-    "prepack": "tsc -p tsconfig.build.json && node scripts/post_build.js",
-    "doctor": "tsx bin/brain.js doctor",
-    "start": "tsx index.ts",
-    "serve": "tsx src/server.ts",
-    "web": "tsx src/server.ts",
-    "test": "tsx scripts/run_all_tests.ts",
-    "test:core": "tsx scripts/run_all_tests.ts core",
-    "test:protocol": "tsx scripts/run_all_tests.ts protocol",
-    "test:context": "tsx scripts/run_all_tests.ts context",
-    "test:memory": "tsx scripts/run_all_tests.ts memory",
-    "test:skills": "tsx scripts/run_all_tests.ts skills",
-    "test:harness": "tsx scripts/run_all_tests.ts harness",
-    "test:server": "tsx scripts/run_all_tests.ts server",
-    "test:e2e": "tsx scripts/run_all_tests.ts e2e",
-    "gateway": "tsx src/gateway.ts",
-    "gateway:start": "tsx scripts/run_gateway.js start",
-    "gateway:stop": "tsx scripts/run_gateway.js stop",
-    "gateway:status": "tsx scripts/run_gateway.js status",
-    "gateway:restart": "tsx scripts/run_gateway.js restart",
-    "gateway:reload": "tsx scripts/run_gateway.js restart",
-    "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit",
-    "test:ts": "tsx tests/core/ts-execution.test.ts",
-    "test:sandbox": "tsx tests/core/sandbox.test.ts",
-    "test:smoke": "node scripts/verify_dist_smoke.js",
-    "test:all": "tsx scripts/run_all_tests.ts",
-    "eval": "tsx scripts/run_golden_eval.ts",
-    "eval:live": "tsx scripts/run_golden_eval.ts --live"
+    "build": "npm --workspace=ryuis-brain run build --",
+    "doctor": "npm --workspace=ryuis-brain run doctor --",
+    "start": "npm --workspace=ryuis-brain run start --",
+    "serve": "npm --workspace=ryuis-brain run serve --",
+    "web": "npm --workspace=ryuis-brain run web --",
+    "test": "npm --workspace=ryuis-brain run test --",
+    "test:core": "npm --workspace=ryuis-brain run test:core --",
+    "test:protocol": "npm --workspace=ryuis-brain run test:protocol --",
+    "test:context": "npm --workspace=ryuis-brain run test:context --",
+    "test:memory": "npm --workspace=ryuis-brain run test:memory --",
+    "test:skills": "npm --workspace=ryuis-brain run test:skills --",
+    "test:harness": "npm --workspace=ryuis-brain run test:harness --",
+    "test:server": "npm --workspace=ryuis-brain run test:server --",
+    "test:e2e": "npm --workspace=ryuis-brain run test:e2e --",
+    "gateway": "npm --workspace=ryuis-brain run gateway --",
+    "gateway:start": "npm --workspace=ryuis-brain run gateway:start --",
+    "gateway:stop": "npm --workspace=ryuis-brain run gateway:stop --",
+    "gateway:status": "npm --workspace=ryuis-brain run gateway:status --",
+    "gateway:restart": "npm --workspace=ryuis-brain run gateway:restart --",
+    "gateway:reload": "npm --workspace=ryuis-brain run gateway:reload --",
+    "typecheck": "npm --workspace=ryuis-brain run typecheck --",
+    "lint": "npm --workspace=ryuis-brain run lint --",
+    "test:ts": "npm --workspace=ryuis-brain run test:ts --",
+    "test:sandbox": "npm --workspace=ryuis-brain run test:sandbox --",
+    "test:smoke": "npm --workspace=ryuis-brain run test:smoke --",
+    "test:all": "npm --workspace=ryuis-brain run test:all --",
+    "eval": "npm --workspace=ryuis-brain run eval --",
+    "eval:live": "npm --workspace=ryuis-brain run eval:live --",
+    "test:plugins": "pnpm --filter \"./plugins/**\" --if-present run test"
   },
-  "devDependencies": {
-    "@types/better-sqlite3": "^9.6.0",
-    "@types/node": "^22.10.0",
-    "typescript": "^5.7.0"
-  },
-  "dependencies": {
-    "@google/genai": "^2.9.0",
-    "better-sqlite3": "^13.0.3",
-    "dotenv": "^17.4.2",
-    "fast-xml-parser": "^5.10.1",
-    "node-telegram-bot-api": "^1.1.2",
-    "openai": "^6.45.0",
-    "tsx": "^4.23.15",
-    "zod": "^4.4.3"
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

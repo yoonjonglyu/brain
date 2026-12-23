@@ -6,7 +6,9 @@ settings:
 
 importers:
 
-  .:
+  .: {}
+
+  harness/brain:
     dependencies:
       '@google/genai':
         specifier: ^2.9.0
@@ -42,6 +44,14 @@ importers:
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
+
+  plugins/sdk: {}
+
+  plugins/example:
+    dependencies:
+      '@ryuislabs/brain-plugin-sdk':
+        specifier: 0.1.0
+        version: link:../sdk
 
 packages:
 

@@ -37,12 +37,23 @@ COLOR_YELLOW="\033[1;33m"
 COLOR_RED="\033[1;31m"
 
 NPM_PACKAGE="ryuis-brain"
-GIT_REPO_URL="git+https://github.com/yoonjonglyu/brain.git"
+GIT_REPO_URL="https://github.com/yoonjonglyu/brain.git"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" >/dev/null 2>&1 && pwd)"
 
+brain_package_root() {
+    local root="$1" candidate
+    for candidate in "$root/harness/brain" "$root"; do
+        if [ -f "$candidate/package.json" ] && command -v node >/dev/null 2>&1 && [ "$(node -p 'require(process.argv[1]).name' "$candidate/package.json" 2>/dev/null)" = "$NPM_PACKAGE" ]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+LOCAL_PACKAGE_ROOT="$(brain_package_root "$SCRIPT_DIR" || true)"
 BANNER_VERSION=""
-if [ -f "$SCRIPT_DIR/package.json" ] && command -v node >/dev/null 2>&1; then
-    BANNER_VERSION="v$(node -p "require('$SCRIPT_DIR/package.json').version" 2>/dev/null || echo '')"
+if [ -n "$LOCAL_PACKAGE_ROOT" ]; then
+    BANNER_VERSION="v$(node -p 'require(process.argv[1]).version' "$LOCAL_PACKAGE_ROOT/package.json" 2>/dev/null || echo '')"
 fi
 
 echo -e "${COLOR_CYAN}"
@@ -94,21 +105,41 @@ fi
 echo -e "${COLOR_GREEN}  ✅ Using package manager: $PKG_MGR${COLOR_RESET}"
 
 # 3. Installation
-echo -e "⚙️  [3/5] Installing Brain Agent globally..."
-if [ -f "$SCRIPT_DIR/package.json" ]; then
-    echo "  📁 Installing from local repository ($SCRIPT_DIR)..."
-    cd "$SCRIPT_DIR"
-    $PKG_MGR install
-    $PKG_MGR run build
-    npm link
+install_brain_source() {
+    local root="$1" package_root
+    package_root="$(brain_package_root "$root")" || { echo "No ryuis-brain package found at $root"; return 1; }
+    echo "Installing Brain from local source: $package_root"
+    (
+        cd "$root"
+        "$PKG_MGR" install
+        "$PKG_MGR" run build
+        if [ "$package_root" != "$root" ]; then
+            npm link --workspace=ryuis-brain
+        else
+            npm link
+        fi
+    )
+}
+install_brain_from_git() {
+    command -v git >/dev/null 2>&1 || { echo 'Git is required for source installation.'; return 1; }
+    local source_root="${BRAIN_SOURCE_DIR:-$HOME/.brain-source/brain}"
+    if [ -e "$source_root" ]; then
+        echo "Source checkout exists at $source_root. Run install.sh from that checkout; it will not be overwritten."
+        return 1
+    fi
+    mkdir -p "$(dirname "$source_root")"
+    git clone -- "$GIT_REPO_URL" "$source_root"
+    install_brain_source "$(cd "$source_root" && pwd)"
+}
+echo "[3/5] Installing Brain Agent globally..."
+if [ -n "$LOCAL_PACKAGE_ROOT" ]; then
+    install_brain_source "$SCRIPT_DIR"
 elif [ "${BRAIN_INSTALL_FROM:-npm}" = "git" ]; then
-    echo "  🌐 Installing from Git repository ($GIT_REPO_URL)..."
-    npm install -g "$GIT_REPO_URL"
+    install_brain_from_git
 else
-    echo "  🌐 Installing '$NPM_PACKAGE@latest' from npm registry..."
     if ! npm install -g "${NPM_PACKAGE}@latest"; then
-        echo -e "${COLOR_YELLOW}  ⚠️ npm registry install failed. Falling back to Git repository...${COLOR_RESET}"
-        npm install -g "$GIT_REPO_URL"
+        echo "npm registry install failed. Falling back to retained Git source..."
+        install_brain_from_git
     fi
 fi
 

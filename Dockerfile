@@ -17,11 +17,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN npm install -g pnpm
 
-COPY package.json pnpm-lock.yaml* ./
-RUN pnpm install --frozen-lockfile || npm install
-
 COPY . .
-RUN pnpm run build
+RUN pnpm install --frozen-lockfile
+RUN pnpm --filter ryuis-brain run build
 
 # --- Stage 2: Runtime Container ---
 FROM node:22-bookworm-slim AS runner
@@ -43,9 +41,9 @@ RUN groupadd -r brain && useradd -r -g brain -m -d /home/brain brain
 COPY --from=builder --chown=brain:brain /app /app
 
 # Ensure bin is executable
-RUN chmod +x /app/bin/brain.js /app/bin/brain-gateway.js && \
-    ln -s /app/bin/brain.js /usr/local/bin/brain && \
-    ln -s /app/bin/brain-gateway.js /usr/local/bin/brain-gateway
+RUN chmod +x /app/harness/brain/bin/brain.js /app/harness/brain/bin/brain-gateway.js && \
+    ln -s /app/harness/brain/bin/brain.js /usr/local/bin/brain && \
+    ln -s /app/harness/brain/bin/brain-gateway.js /usr/local/bin/brain-gateway
 
 # Setup working directory, persistent home, and runtime data directory
 RUN mkdir -p /workspace /home/brain/.brain /app/data && chown -R brain:brain /workspace /home/brain /app/data

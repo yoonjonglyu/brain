@@ -16,7 +16,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $NpmPackage = 'ryuis-brain'
-$GitRepoUrl = 'git+https://github.com/yoonjonglyu/brain.git'
+$GitRepoUrl = 'https://github.com/yoonjonglyu/brain.git'
 
 $scriptDir = $PSScriptRoot
 if (-not $scriptDir) {
@@ -24,8 +24,20 @@ if (-not $scriptDir) {
 }
 
 $bannerVersion = ''
-$localPkgJson = Join-Path $scriptDir 'package.json'
-if (Test-Path $localPkgJson) {
+function Get-BrainPackageRoot([string]$Root) {
+    foreach ($candidate in @((Join-Path $Root 'harness/brain'), $Root)) {
+        $manifest = Join-Path $candidate 'package.json'
+        if (Test-Path -LiteralPath $manifest) {
+            try {
+                if ((Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json).name -eq 'ryuis-brain') { return $candidate }
+            } catch {}
+        }
+    }
+    return $null
+}
+$localPackageRoot = Get-BrainPackageRoot $scriptDir
+$localPkgJson = if ($localPackageRoot) { Join-Path $localPackageRoot 'package.json' } else { '' }
+if ($localPkgJson -and (Test-Path -LiteralPath $localPkgJson)) {
     try {
         $pkgObj = Get-Content $localPkgJson -Raw | ConvertFrom-Json
         if ($pkgObj.version) { $bannerVersion = "v$($pkgObj.version) " }
@@ -69,32 +81,45 @@ if (Get-Command pnpm -ErrorAction SilentlyContinue) {
 Write-Host "  ✅ Using package manager: $pkgMgr" -ForegroundColor Green
 
 # 3. Installation
-Write-Host "⚙️  [3/5] Installing Brain Agent globally..."
-if (Test-Path $localPkgJson) {
-    Write-Host "  📁 Installing from local repository ($scriptDir)..."
-    Write-Host "  💡 Tip: If a live Brain gateway is running, stop it first ('brain gateway stop') to avoid native addon locks." -ForegroundColor DarkGray
-    Push-Location $scriptDir
+function Install-BrainSource([string]$SourceRoot) {
+    $packageRoot = Get-BrainPackageRoot $SourceRoot
+    if (-not $packageRoot) { throw "No ryuis-brain package found at $SourceRoot" }
+    $isWorkspace = $packageRoot -ne $SourceRoot
+    Write-Host "  Installing Brain from local source: $packageRoot"
+    Write-Host "  Stop a live gateway first if native addon files are locked." -ForegroundColor DarkGray
+    Push-Location $SourceRoot
     try {
         & $pkgMgr install
         if ($LASTEXITCODE -ne 0) { throw "$pkgMgr install failed (exit $LASTEXITCODE)" }
         & $pkgMgr run build
-        if ($LASTEXITCODE -ne 0) { throw "$pkgMgr run build failed (exit $LASTEXITCODE)" }
-        npm link
+        if ($LASTEXITCODE -ne 0) { throw "$pkgMgr build failed (exit $LASTEXITCODE)" }
+        if ($isWorkspace) { npm link --workspace=ryuis-brain } else { npm link }
         if ($LASTEXITCODE -ne 0) { throw "npm link failed (exit $LASTEXITCODE)" }
-    } finally {
-        Pop-Location
+    } finally { Pop-Location }
+}
+
+function Install-BrainFromGit {
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw 'Git is required for source installation.' }
+    $sourceRoot = if ($env:BRAIN_SOURCE_DIR) { [System.IO.Path]::GetFullPath($env:BRAIN_SOURCE_DIR) } else {
+        Join-Path $env:USERPROFILE '.brain-source/brain'
     }
+    if (Test-Path -LiteralPath $sourceRoot) { throw "Source checkout already exists at $sourceRoot. Run install.ps1 from that checkout; it will not be overwritten." }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $sourceRoot) | Out-Null
+    git clone -- $GitRepoUrl $sourceRoot
+    if ($LASTEXITCODE -ne 0) { throw 'Git clone failed; no global install attempted.' }
+    Install-BrainSource $sourceRoot
+}
+
+Write-Host "[3/5] Installing Brain Agent globally..."
+if ($localPackageRoot) {
+    Install-BrainSource $scriptDir
 } elseif ($env:BRAIN_INSTALL_FROM -eq 'git') {
-    Write-Host "  🌐 Installing from Git repository ($GitRepoUrl)..."
-    npm install -g $GitRepoUrl
-    if ($LASTEXITCODE -ne 0) { throw "npm install -g $GitRepoUrl failed" }
+    Install-BrainFromGit
 } else {
-    Write-Host "  🌐 Installing '$NpmPackage@latest' from npm registry..."
     npm install -g "$NpmPackage@latest"
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "  ⚠️ npm registry install failed. Falling back to Git repository..." -ForegroundColor Yellow
-        npm install -g $GitRepoUrl
-        if ($LASTEXITCODE -ne 0) { throw "Fallback Git install failed" }
+        Write-Host "  npm registry install failed. Falling back to retained Git source..." -ForegroundColor Yellow
+        Install-BrainFromGit
     }
 }
 

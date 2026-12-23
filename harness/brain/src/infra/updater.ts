@@ -1,0 +1,1206 @@
+// src/infra/updater.ts
+// Brain Self-Update & Safe ~/.brain Config/Profile Sync Engine (Zero External Dependencies)
+
+import fs from 'fs';
+import path from 'path';
+import os from 'node:os';
+import { resolveBrainWorkspaceLayout, HARNESS_WORKSPACE_PATH } from './workspace-layout.js';
+import { execFile } from 'child_process';
+import PATHS, { isTestEnvironment } from './paths.js';
+import { readJson, writeJsonAtomic, ensureDir, cloneDeep } from './fs-utils.js';
+import { PACKAGE_VERSION } from './version.js';
+import logger from './log/index.js';
+
+export const UPDATE_CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+export const GITHUB_REPO = 'yoonjonglyu/brain';
+export const NPM_PACKAGE_NAME = 'ryuis-brain';
+export const GIT_REPO_URL = 'git+https://github.com/yoonjonglyu/brain.git';
+
+import {
+  type InstallMode,
+  compareSemver,
+  readPackageVersion,
+  detectInstallMode,
+  mergeModelsJson,
+  mergePolicyJson,
+} from './updater-helpers.js';
+
+export {
+  type InstallMode,
+  compareSemver,
+  readPackageVersion,
+  detectInstallMode,
+  mergeModelsJson,
+  mergePolicyJson,
+};
+export type UpdateSource =
+  | 'git-remote'
+  | 'npm-registry'
+  | 'github-release'
+  | 'github-raw'
+  | 'cache'
+  | 'none';
+
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  installMode: InstallMode;
+  source: UpdateSource;
+  checkedAt: string;
+  fromCache: boolean;
+  releaseUrl?: string;
+  releaseNotes?: string;
+  gitBranch?: string;
+  localCommit?: string;
+  remoteCommit?: string;
+  behindCount?: number;
+  aheadCount?: number;
+  dirtyWorkingTree?: boolean;
+  error?: string;
+}
+
+export interface CheckUpdateOptions {
+  force?: boolean;
+  ttlMs?: number;
+  allowNetworkInTest?: boolean;
+}
+
+export interface HomeSyncOptions {
+  packageRoot?: string;
+  userHome?: string;
+  overwriteBuiltins?: boolean;
+  createBackup?: boolean;
+}
+
+export interface HomeSyncResult {
+  userHome: string;
+  modelsAdded: string[];
+  endpointsAdded: string[];
+  presetsUpdated: string[];
+  policyFieldsAdded: string[];
+  profilesAdded: string[];
+  profilesUpdated: string[];
+  profilesSkippedCustom: string[];
+  settingsPreserved: boolean;
+  backups: string[];
+  summary: string;
+}
+
+export interface ApplyUpdateOptions {
+  stash?: boolean;
+  syncHome?: boolean;
+  overwriteBuiltins?: boolean;
+  restartGateway?: boolean;
+  dryRun?: boolean;
+}
+
+export type UpdateStepStatus = 'ok' | 'skipped' | 'failed';
+
+export interface UpdateStep {
+  step: string;
+  status: UpdateStepStatus;
+  detail?: string;
+}
+
+export interface ApplyUpdateResult {
+  success: boolean;
+  installMode: InstallMode;
+  previousVersion: string;
+  newVersion: string;
+  dryRun: boolean;
+  steps: UpdateStep[];
+  homeSync?: HomeSyncResult;
+  gatewayRestarted: boolean;
+  restartRequired: boolean;
+  error?: string;
+}
+
+export interface ExecResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+}
+
+export interface JsonFetchResult {
+  ok: boolean;
+  status: number;
+  data: any;
+}
+
+export interface UpdaterDeps {
+  packageRoot?: string;
+  userHome?: string;
+  dataDir?: string;
+  gitSourceRoot?: string;
+  exec?: (
+    cmd: string,
+    args: string[],
+    opts?: { cwd?: string; timeoutMs?: number }
+  ) => Promise<ExecResult>;
+  fetchJson?: (url: string, timeoutMs?: number) => Promise<JsonFetchResult>;
+  now?: () => number;
+  allowNetworkInTest?: boolean;
+}
+
+
+function defaultExec(
+  cmd: string,
+  args: string[],
+  opts: { cwd?: string; timeoutMs?: number } = {}
+): Promise<ExecResult> {
+  return new Promise((resolve) => {
+    const isWin = process.platform === 'win32';
+    const isPackageMgr = cmd === 'npm' || cmd === 'pnpm';
+    const file = isWin && isPackageMgr ? process.env.ComSpec || 'cmd.exe' : cmd;
+    const finalArgs = isWin && isPackageMgr ? ['/d', '/s', '/c', cmd, ...args] : args;
+
+    execFile(
+      file,
+      finalArgs,
+      {
+        cwd: opts.cwd,
+        timeout: opts.timeoutMs ?? 60_000,
+        windowsHide: true,
+        maxBuffer: 10 * 1024 * 1024,
+      },
+      (error, stdout, stderr) => {
+        const exitCode =
+          error === null
+            ? 0
+            : typeof (error as any).code === 'number'
+            ? (error as any).code
+            : 1;
+        resolve({
+          stdout: String(stdout || ''),
+          stderr: String(stderr || (error && error.message) || ''),
+          exitCode,
+        });
+      }
+    );
+  });
+}
+
+async function defaultFetchJson(
+  targetUrl: string,
+  timeoutMs: number = 4500
+): Promise<JsonFetchResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(targetUrl, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': `ryuis-brain/${PACKAGE_VERSION}`,
+      },
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    let data: any = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = null;
+    }
+    return { ok: res.ok, status: res.status, data };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export class BrainUpdater {
+  private deps: UpdaterDeps;
+  private _applying: boolean = false;
+
+  constructor(deps: UpdaterDeps = {}) {
+    this.deps = deps;
+  }
+
+  private get hasCustomDeps(): boolean {
+    return Boolean(this.deps.exec || this.deps.fetchJson || this.deps.packageRoot);
+  }
+
+  private resolvePackageRoot(): string {
+    return resolveBrainWorkspaceLayout(this.deps.packageRoot || PATHS.packageRoot).packageRoot;
+  }
+
+  private resolveUserHome(override?: string): string {
+    if (override) return path.resolve(override);
+    if (this.deps.userHome) return path.resolve(this.deps.userHome);
+    if (isTestEnvironment()) return PATHS.brain;
+    return PATHS.userHome;
+  }
+
+  private resolveDataDir(): string {
+    if (this.deps.dataDir) return path.resolve(this.deps.dataDir);
+    if (this.deps.userHome) return path.join(path.resolve(this.deps.userHome), 'data');
+    return PATHS.data;
+  }
+
+  private getCachePath(): string {
+    return path.join(this.resolveDataDir(), 'update-check.json');
+  }
+
+  private nowMs(): number {
+    return this.deps.now ? this.deps.now() : Date.now();
+  }
+
+  private async runCmd(
+    cmd: string,
+    args: string[],
+    opts?: { cwd?: string; timeoutMs?: number }
+  ): Promise<ExecResult> {
+    const fn = this.deps.exec || defaultExec;
+    return fn(cmd, args, opts);
+  }
+
+  private async getJson(url: string, timeoutMs?: number): Promise<JsonFetchResult> {
+    const fn = this.deps.fetchJson || defaultFetchJson;
+    return fn(url, timeoutMs);
+  }
+
+  public isApplying(): boolean {
+    return this._applying;
+  }
+
+  public getCurrentVersion(): string {
+    return readPackageVersion(this.resolvePackageRoot());
+  }
+
+  public detectInstallMode(): InstallMode {
+    return detectInstallMode(this.resolvePackageRoot());
+  }
+
+  public isUpdateCheckDisabled(allowNetworkInTest?: boolean): boolean {
+    const disabledFlag = String(process.env.BRAIN_DISABLE_UPDATE_CHECK || '').toLowerCase();
+    if (disabledFlag === '1' || disabledFlag === 'true') return true;
+    const allowInTest = allowNetworkInTest ?? this.deps.allowNetworkInTest ?? false;
+    if (isTestEnvironment() && !this.hasCustomDeps && !allowInTest) {
+      return true;
+    }
+    return false;
+  }
+
+  public readCachedCheck(ttlMs: number = UPDATE_CACHE_TTL_MS): UpdateCheckResult | null {
+    const cachePath = this.getCachePath();
+    const cached = readJson<UpdateCheckResult>(cachePath);
+    if (!cached || typeof cached.checkedAt !== 'string') return null;
+
+    if (cached.currentVersion !== this.getCurrentVersion()) {
+      return null;
+    }
+
+    const checkedTs = Date.parse(cached.checkedAt);
+    if (!Number.isFinite(checkedTs)) return null;
+    if (this.nowMs() - checkedTs >= ttlMs) {
+      return null;
+    }
+
+    return cached;
+  }
+
+  /**
+   * 0ms synchronous startup check reading the cached update status.
+   */
+  public getStartupNoticeSync(): UpdateCheckResult | null {
+    if (this.isUpdateCheckDisabled()) return null;
+    const cached = this.readCachedCheck();
+    if (!cached || !cached.updateAvailable) return null;
+    return { ...cached, fromCache: true };
+  }
+
+  /**
+   * Fire-and-forget cache refresh if stale or missing.
+   */
+  public triggerBackgroundCheck(): void {
+    if (this.isUpdateCheckDisabled()) return;
+    if (this.readCachedCheck()) return;
+    void this.checkForUpdateAsync().catch((err: any) => {
+      logger.debug(`[Updater] Background check failed: ${err?.message || err}`);
+    });
+  }
+
+  private writeCache(result: UpdateCheckResult): void {
+    if (result.error || result.source === 'none') return;
+    try {
+      writeJsonAtomic(this.getCachePath(), { ...result, fromCache: false });
+    } catch (_) {}
+  }
+
+  private async checkGithubHttp(currentVersion: string, installMode: InstallMode): Promise<UpdateCheckResult> {
+    const nowIso = new Date(this.nowMs()).toISOString();
+    const base: UpdateCheckResult = {
+      currentVersion,
+      latestVersion: null,
+      updateAvailable: false,
+      installMode,
+      source: 'github-release',
+      checkedAt: nowIso,
+      fromCache: false,
+    };
+
+    try {
+      const rel = await this.getJson(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, 4500);
+      if (rel.ok && rel.data?.tag_name) {
+        const latestVersion = String(rel.data.tag_name).replace(/^v/i, '').trim();
+        return {
+          ...base,
+          latestVersion,
+          updateAvailable: compareSemver(latestVersion, currentVersion) > 0,
+          source: 'github-release',
+          releaseUrl: rel.data.html_url,
+          releaseNotes:
+            typeof rel.data.body === 'string' ? rel.data.body.slice(0, 400) : undefined,
+        };
+      }
+    } catch (_) {}
+
+    try {
+      let rawPkg = await this.getJson(
+        `https://raw.githubusercontent.com/${GITHUB_REPO}/main/${HARNESS_WORKSPACE_PATH}/package.json`, 4500
+      );
+      if (!rawPkg.ok || typeof rawPkg.data?.version !== 'string') {
+        rawPkg = await this.getJson(`https://raw.githubusercontent.com/${GITHUB_REPO}/main/package.json`, 4500);
+      }
+      if (rawPkg.ok && typeof rawPkg.data?.version === 'string') {
+        const latestVersion = rawPkg.data.version.trim();
+        return {
+          ...base,
+          latestVersion,
+          updateAvailable: compareSemver(latestVersion, currentVersion) > 0,
+          source: 'github-raw',
+          releaseUrl: `https://github.com/${GITHUB_REPO}`,
+        };
+      }
+      return {
+        ...base,
+        source: 'github-raw',
+        error: `Remote lookup returned HTTP ${rawPkg.status}`,
+      };
+    } catch (err: any) {
+      return {
+        ...base,
+        source: 'github-raw',
+        error: err?.message || 'Failed to reach GitHub',
+      };
+    }
+  }
+
+  public async checkForUpdateAsync(opts: CheckUpdateOptions = {}): Promise<UpdateCheckResult> {
+    const ttlMs = opts.ttlMs ?? UPDATE_CACHE_TTL_MS;
+    if (!opts.force) {
+      const cached = this.readCachedCheck(ttlMs);
+      if (cached) {
+        return { ...cached, fromCache: true };
+      }
+    }
+
+    const pkgRoot = this.resolvePackageRoot();
+    const currentVersion = this.getCurrentVersion();
+    const installMode = detectInstallMode(pkgRoot);
+    const nowIso = new Date(this.nowMs()).toISOString();
+
+    if (this.isUpdateCheckDisabled(opts.allowNetworkInTest)) {
+      return {
+        currentVersion,
+        latestVersion: currentVersion,
+        updateAvailable: false,
+        installMode,
+        source: 'none',
+        checkedAt: nowIso,
+        fromCache: false,
+      };
+    }
+
+    if (installMode === 'git') {
+      const branchRes = await this.runCmd('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+        cwd: pkgRoot,
+        timeoutMs: 4000,
+      });
+      const gitBranch =
+        branchRes.exitCode === 0 && branchRes.stdout.trim() && branchRes.stdout.trim() !== 'HEAD'
+          ? branchRes.stdout.trim()
+          : 'main';
+
+      const localShaRes = await this.runCmd('git', ['rev-parse', '--short', 'HEAD'], {
+        cwd: pkgRoot,
+        timeoutMs: 4000,
+      });
+      const localCommit = localShaRes.exitCode === 0 ? localShaRes.stdout.trim() : undefined;
+
+      const statusRes = await this.runCmd('git', ['status', '--porcelain'], {
+        cwd: pkgRoot,
+        timeoutMs: 4000,
+      });
+      const dirtyWorkingTree = statusRes.exitCode === 0 ? statusRes.stdout.trim().length > 0 : false;
+
+      const fetchRes = await this.runCmd('git', ['fetch', '--quiet', 'origin'], {
+        cwd: pkgRoot,
+        timeoutMs: 8000,
+      });
+
+      if (fetchRes.exitCode === 0) {
+        const candidates = [`origin/${gitBranch}`, 'origin/main', 'origin/master'];
+        let remoteRef: string | null = null;
+        for (const candidate of candidates) {
+          const verifyRes = await this.runCmd('git', ['rev-parse', '--verify', candidate], {
+            cwd: pkgRoot,
+            timeoutMs: 4000,
+          });
+          if (verifyRes.exitCode === 0) {
+            remoteRef = candidate;
+            break;
+          }
+        }
+
+        if (remoteRef) {
+          const remoteShaRes = await this.runCmd('git', ['rev-parse', '--short', remoteRef], {
+            cwd: pkgRoot,
+            timeoutMs: 4000,
+          });
+          const remoteCommit =
+            remoteShaRes.exitCode === 0 ? remoteShaRes.stdout.trim() : undefined;
+
+          const countRes = await this.runCmd(
+            'git',
+            ['rev-list', '--left-right', '--count', `HEAD...${remoteRef}`],
+            { cwd: pkgRoot, timeoutMs: 4000 }
+          );
+          let aheadCount = 0;
+          let behindCount = 0;
+          if (countRes.exitCode === 0) {
+            const parts = countRes.stdout.trim().split(/\s+/);
+            aheadCount = parseInt(parts[0] || '0', 10) || 0;
+            behindCount = parseInt(parts[1] || '0', 10) || 0;
+          }
+
+          let latestVersion: string | null = currentVersion;
+          let showPkgRes = await this.runCmd('git', ['show', `${remoteRef}:${HARNESS_WORKSPACE_PATH}/package.json`], {
+            cwd: pkgRoot, timeoutMs: 4000,
+          });
+          if (showPkgRes.exitCode !== 0 || !showPkgRes.stdout) {
+            showPkgRes = await this.runCmd('git', ['show', `${remoteRef}:package.json`], { cwd: pkgRoot, timeoutMs: 4000 });
+          }
+          if (showPkgRes.exitCode === 0 && showPkgRes.stdout) {
+            try {
+              const remotePkg = JSON.parse(showPkgRes.stdout);
+              if (typeof remotePkg?.version === 'string' && remotePkg.version.trim()) {
+                latestVersion = remotePkg.version.trim();
+              }
+            } catch (_) {}
+          }
+
+          const updateAvailable =
+            behindCount > 0 ||
+            Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0);
+
+          const res: UpdateCheckResult = {
+            currentVersion,
+            latestVersion,
+            updateAvailable,
+            installMode,
+            source: 'git-remote',
+            checkedAt: nowIso,
+            fromCache: false,
+            releaseUrl: `https://github.com/${GITHUB_REPO}`,
+            gitBranch,
+            localCommit,
+            remoteCommit,
+            aheadCount,
+            behindCount,
+            dirtyWorkingTree,
+          };
+          this.writeCache(res);
+          return res;
+        }
+      }
+
+      // Fallback when git fetch fails (offline or no remote tracking ref)
+      const ghFallback = await this.checkGithubHttp(currentVersion, installMode);
+      const mergedFallback: UpdateCheckResult = {
+        ...ghFallback,
+        gitBranch,
+        localCommit,
+        dirtyWorkingTree,
+        error:
+          ghFallback.error && fetchRes.stderr
+            ? `git fetch: ${fetchRes.stderr.trim()} | ${ghFallback.error}`
+            : ghFallback.error,
+      };
+      this.writeCache(mergedFallback);
+      return mergedFallback;
+    }
+
+    if (installMode === 'npm-global') {
+      try {
+        const npmRes = await this.getJson(
+          `https://registry.npmjs.org/${NPM_PACKAGE_NAME}/latest`,
+          4500
+        );
+        if (npmRes.ok && typeof npmRes.data?.version === 'string') {
+          const latestVersion = npmRes.data.version.trim();
+          const res: UpdateCheckResult = {
+            currentVersion,
+            latestVersion,
+            updateAvailable: compareSemver(latestVersion, currentVersion) > 0,
+            installMode,
+            source: 'npm-registry',
+            checkedAt: nowIso,
+            fromCache: false,
+            releaseUrl: `https://www.npmjs.com/package/${NPM_PACKAGE_NAME}`,
+          };
+          this.writeCache(res);
+          return res;
+        }
+      } catch (_) {}
+    }
+
+    const ghRes = await this.checkGithubHttp(currentVersion, installMode);
+    this.writeCache(ghRes);
+    return ghRes;
+  }
+
+  /**
+   * Safely synchronize ~/.brain/config and ~/.brain/profiles from the package defaults
+   * without overwriting user customizations or .env secrets.
+   */
+  public syncUserHomeAssets(opts: HomeSyncOptions = {}): HomeSyncResult {
+    const pkgRoot = path.resolve(opts.packageRoot || this.resolvePackageRoot());
+    const userHome = this.resolveUserHome(opts.userHome);
+    const createBackup = opts.createBackup !== false;
+    const overwriteBuiltins = opts.overwriteBuiltins === true;
+
+    const userConfigDir = path.join(userHome, 'config');
+    const userProfilesDir = path.join(userHome, 'profiles');
+    ensureDir(userHome);
+    ensureDir(userConfigDir);
+    ensureDir(userProfilesDir);
+    ensureDir(path.join(userHome, 'backups'));
+    ensureDir(path.join(userHome, 'data', 'dolls'));
+
+    const settingsPreserved = fs.existsSync(path.join(userConfigDir, 'settings.json'));
+
+    const modelsAdded: string[] = [];
+    const endpointsAdded: string[] = [];
+    const presetsUpdated: string[] = [];
+    const policyFieldsAdded: string[] = [];
+    const profilesAdded: string[] = [];
+    const profilesUpdated: string[] = [];
+    const profilesSkippedCustom: string[] = [];
+    const backups: string[] = [];
+
+    const backupFile = (targetPath: string) => {
+      if (!createBackup || !fs.existsSync(targetPath)) return;
+      const bakPath = `${targetPath}.bak`;
+      fs.copyFileSync(targetPath, bakPath);
+      backups.push(bakPath);
+    };
+
+    // 1. config/models.json
+    const pkgModelsPath = path.join(pkgRoot, 'config', 'models.json');
+    const userModelsPath = path.join(userConfigDir, 'models.json');
+    if (fs.existsSync(pkgModelsPath)) {
+      const pkgModels = readJson<Record<string, any>>(pkgModelsPath);
+      if (pkgModels) {
+        if (!fs.existsSync(userModelsPath)) {
+          fs.copyFileSync(pkgModelsPath, userModelsPath);
+          modelsAdded.push(...Object.keys(pkgModels.models || {}));
+          endpointsAdded.push(...Object.keys(pkgModels.endpoints || {}));
+        } else {
+          const userModels = readJson<Record<string, any>>(userModelsPath);
+          if (userModels) {
+            const mergedRes = mergeModelsJson(pkgModels, userModels);
+            if (mergedRes.changed) {
+              backupFile(userModelsPath);
+              writeJsonAtomic(userModelsPath, mergedRes.merged);
+              modelsAdded.push(...mergedRes.modelsAdded);
+              endpointsAdded.push(...mergedRes.endpointsAdded);
+              presetsUpdated.push(...mergedRes.presetsUpdated);
+            }
+          }
+        }
+      }
+    }
+
+    // 2. config/harness-policy.json
+    const pkgPolicyPath = path.join(pkgRoot, 'config', 'harness-policy.json');
+    const userPolicyPath = path.join(userConfigDir, 'harness-policy.json');
+    if (fs.existsSync(pkgPolicyPath)) {
+      const pkgPolicy = readJson<Record<string, any>>(pkgPolicyPath);
+      if (pkgPolicy) {
+        if (!fs.existsSync(userPolicyPath)) {
+          fs.copyFileSync(pkgPolicyPath, userPolicyPath);
+          policyFieldsAdded.push(...Object.keys(pkgPolicy));
+        } else {
+          const userPolicy = readJson<Record<string, any>>(userPolicyPath);
+          if (userPolicy) {
+            const mergedRes = mergePolicyJson(pkgPolicy, userPolicy);
+            if (mergedRes.changed) {
+              backupFile(userPolicyPath);
+              writeJsonAtomic(userPolicyPath, mergedRes.merged);
+              policyFieldsAdded.push(...mergedRes.policyFieldsAdded);
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Built-in profiles (preserve isUserCustom: true unless overwriteBuiltins=true)
+    const pkgProfilesDir = path.join(pkgRoot, 'config', 'profiles');
+    if (fs.existsSync(pkgProfilesDir)) {
+      const files = fs.readdirSync(pkgProfilesDir).filter((f) => f.endsWith('.json'));
+      for (const file of files) {
+        const pkgFile = path.join(pkgProfilesDir, file);
+        const userFile = path.join(userProfilesDir, file);
+        const pkgRaw = fs.readFileSync(pkgFile, 'utf8');
+        const pkgProfile = readJson<Record<string, any>>(pkgFile);
+        if (!pkgProfile) continue;
+        const profileId = String(pkgProfile.profileId || file.replace(/\.json$/, ''));
+
+        if (!fs.existsSync(userFile)) {
+          fs.writeFileSync(userFile, pkgRaw, 'utf8');
+          profilesAdded.push(profileId);
+          continue;
+        }
+
+        const userProfile = readJson<Record<string, any>>(userFile);
+        if (!userProfile) {
+          backupFile(userFile);
+          fs.writeFileSync(userFile, pkgRaw, 'utf8');
+          profilesUpdated.push(profileId);
+          continue;
+        }
+
+        if (userProfile.isUserCustom === true && !overwriteBuiltins) {
+          if (pkgProfile.memoryPolicy && !userProfile.memoryPolicy) {
+            backupFile(userFile);
+            const updatedCustom = cloneDeep(userProfile);
+            updatedCustom.memoryPolicy = cloneDeep(pkgProfile.memoryPolicy);
+            writeJsonAtomic(userFile, updatedCustom);
+            profilesUpdated.push(profileId);
+          } else {
+            profilesSkippedCustom.push(profileId);
+          }
+          continue;
+        }
+
+        if (overwriteBuiltins || JSON.stringify(userProfile) !== JSON.stringify(pkgProfile)) {
+          backupFile(userFile);
+          fs.writeFileSync(userFile, pkgRaw, 'utf8');
+          profilesUpdated.push(profileId);
+        }
+      }
+    }
+
+    const parts: string[] = [];
+    if (modelsAdded.length > 0) parts.push(`models +${modelsAdded.length}`);
+    if (endpointsAdded.length > 0) parts.push(`endpoints +${endpointsAdded.length}`);
+    if (presetsUpdated.length > 0) parts.push(`presets +${presetsUpdated.length}`);
+    if (policyFieldsAdded.length > 0) parts.push(`policy +${policyFieldsAdded.length}`);
+    if (profilesAdded.length > 0) parts.push(`profiles +${profilesAdded.length}`);
+    if (profilesUpdated.length > 0) parts.push(`profiles updated ${profilesUpdated.length}`);
+    if (profilesSkippedCustom.length > 0) parts.push(`custom preserved ${profilesSkippedCustom.length}`);
+    if (settingsPreserved) parts.push('settings.json preserved');
+    const summary =
+      parts.length > 0
+        ? `Synced ${userHome}: ${parts.join(', ')} (${backups.length} backup(s))`
+        : `Home assets already up to date (${userHome})`;
+
+    return {
+      userHome,
+      modelsAdded,
+      endpointsAdded,
+      presetsUpdated,
+      policyFieldsAdded,
+      profilesAdded,
+      profilesUpdated,
+      profilesSkippedCustom,
+      settingsPreserved,
+      backups,
+      summary,
+    };
+  }
+
+  public isGatewayRunning(): boolean {
+    try {
+      const pidFile = path.join(PATHS.gateway, 'gateway.pid');
+      if (!fs.existsSync(pidFile)) return false;
+      const pid = parseInt(fs.readFileSync(pidFile, 'utf8').trim(), 10);
+      if (!Number.isFinite(pid) || pid <= 0) return false;
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async hotReloadRuntime(): Promise<void> {
+    if (this.deps.packageRoot) return; // Avoid mutating global singleton state during isolated unit tests
+    try {
+      const [{ default: modelManager }, { default: orchestrator }, { default: configManager }] = await Promise.all([
+        import('../models/index.js'),
+        import('../core/skills/orchestrator.js'),
+        import('./config/index.js'),
+      ]);
+      configManager.reloadSettings();
+      orchestrator.reloadProfiles();
+      modelManager.init();
+    } catch (err: any) {
+      logger.debug(`[Updater] In-process hot-reload skipped: ${err?.message || err}`);
+    }
+  }
+
+  public async applyUpdateAsync(opts: ApplyUpdateOptions = {}): Promise<ApplyUpdateResult> {
+    let pkgRoot = this.resolvePackageRoot();
+    const layout = resolveBrainWorkspaceLayout(pkgRoot);
+    const repoRoot = layout.repoRoot;
+    const installMode = detectInstallMode(pkgRoot);
+    const previousVersion = readPackageVersion(pkgRoot);
+    const dryRun = opts.dryRun === true;
+    const steps: UpdateStep[] = [];
+
+    if (this._applying) {
+      return {
+        success: false,
+        installMode,
+        previousVersion,
+        newVersion: previousVersion,
+        dryRun,
+        steps,
+        gatewayRestarted: false,
+        restartRequired: false,
+        error: 'An update is already in progress.',
+      };
+    }
+
+    this._applying = true;
+    let stashed = false;
+
+    try {
+      if (installMode === 'git') {
+        const statusRes = await this.runCmd('git', ['status', '--porcelain'], {
+          cwd: repoRoot,
+          timeoutMs: 5000,
+        });
+        const dirty = statusRes.exitCode === 0 && statusRes.stdout.trim().length > 0;
+
+        if (dirty && !opts.stash && !dryRun) {
+          steps.push({
+            step: 'git-status',
+            status: 'failed',
+            detail: 'Working tree has uncommitted changes.',
+          });
+          return {
+            success: false,
+            installMode,
+            previousVersion,
+            newVersion: previousVersion,
+            dryRun,
+            steps,
+            gatewayRestarted: false,
+            restartRequired: false,
+            error: 'Uncommitted local changes detected. Commit/stash them first or pass --stash.',
+          };
+        }
+
+        const branchRes = await this.runCmd('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+          cwd: repoRoot,
+          timeoutMs: 4000,
+        });
+        const branch =
+          branchRes.exitCode === 0 && branchRes.stdout.trim() && branchRes.stdout.trim() !== 'HEAD'
+            ? branchRes.stdout.trim()
+            : 'main';
+
+        const hasPnpmLock = fs.existsSync(path.join(repoRoot, 'pnpm-lock.yaml'));
+        let pm: 'pnpm' | 'npm' = 'npm';
+        if (hasPnpmLock) {
+          const pnpmCheck = await this.runCmd('pnpm', ['--version'], {
+            cwd: repoRoot,
+            timeoutMs: 5000,
+          });
+          if (pnpmCheck.exitCode === 0) pm = 'pnpm';
+        }
+
+        if (dryRun) {
+          steps.push({
+            step: 'git-status',
+            status: 'skipped',
+            detail: dirty ? 'Dirty working tree detected (dry-run)' : 'Clean working tree',
+          });
+          if (dirty && opts.stash) {
+            steps.push({ step: 'git-stash', status: 'skipped', detail: 'Would stash local edits' });
+          }
+          steps.push({
+            step: 'git-pull',
+            status: 'skipped',
+            detail: `Would run: git pull --ff-only origin ${branch}`,
+          });
+          steps.push({
+            step: 'install-deps',
+            status: 'skipped',
+            detail: `Would run: ${pm} install`,
+          });
+          steps.push({
+            step: 'build',
+            status: 'skipped',
+            detail: `Would run: ${pm} run build`,
+          });
+          if (opts.syncHome !== false) {
+            steps.push({
+              step: 'sync-home',
+              status: 'skipped',
+              detail: `Would merge config/models.json, harness-policy.json & profiles into ${this.resolveUserHome()}`,
+            });
+          }
+          return {
+            success: true,
+            installMode,
+            previousVersion,
+            newVersion: previousVersion,
+            dryRun: true,
+            steps,
+            gatewayRestarted: false,
+            restartRequired: false,
+          };
+        }
+
+        if (dirty && opts.stash) {
+          const stashMsg = `brain-update-${this.nowMs()}`;
+          const stashRes = await this.runCmd('git', ['stash', 'push', '-u', '-m', stashMsg], {
+            cwd: repoRoot,
+            timeoutMs: 15_000,
+          });
+          if (stashRes.exitCode !== 0) {
+            steps.push({
+              step: 'git-stash',
+              status: 'failed',
+              detail: stashRes.stderr.trim() || stashRes.stdout.trim(),
+            });
+            return {
+              success: false,
+              installMode,
+              previousVersion,
+              newVersion: previousVersion,
+              dryRun,
+              steps,
+              gatewayRestarted: false,
+              restartRequired: false,
+              error: `git stash failed: ${stashRes.stderr.trim() || stashRes.stdout.trim()}`,
+            };
+          }
+          stashed = true;
+          steps.push({ step: 'git-stash', status: 'ok', detail: stashMsg });
+        }
+
+        const pullRes = await this.runCmd('git', ['pull', '--ff-only', 'origin', branch], {
+          cwd: repoRoot,
+          timeoutMs: 60_000,
+        });
+        if (pullRes.exitCode !== 0) {
+          let reconciledOk = false;
+          if (!this.deps.exec && !isTestEnvironment()) {
+            try {
+              const { RsiProposalStore } = await import('../modules/rsi/proposal-store.js');
+              const { RsiUpdateReconciler } = await import('../modules/rsi/update-reconciler.js');
+              const rsiStore = new RsiProposalStore();
+              const promotedRsi = rsiStore.listPromotedForRepo(pkgRoot);
+              if (promotedRsi.length > 0) {
+                const fetchRes = await this.runCmd('git', ['fetch', 'origin', branch], {
+                  cwd: repoRoot,
+                  timeoutMs: 60_000,
+                });
+                if (fetchRes.exitCode === 0) {
+                  const reconciler = new RsiUpdateReconciler(rsiStore);
+                  const recRes = await reconciler.reconcileWithUpstream({
+                    repoRoot: pkgRoot,
+                    upstreamRef: `origin/${branch}`,
+                    dryRun: false,
+                  });
+                  if (recRes.success) {
+                    reconciledOk = true;
+                    steps.push({
+                      step: 'rsi-reconcile',
+                      status: 'ok',
+                      detail: recRes.message,
+                    });
+                  } else {
+                    steps.push({
+                      step: 'rsi-reconcile',
+                      status: 'failed',
+                      detail: recRes.message,
+                    });
+                  }
+                }
+              }
+              rsiStore.close();
+            } catch (recErr: any) {
+              steps.push({
+                step: 'rsi-reconcile',
+                status: 'failed',
+                detail: recErr?.message || String(recErr),
+              });
+            }
+          }
+
+          if (!reconciledOk) {
+            const detail = pullRes.stderr.trim() || pullRes.stdout.trim();
+            steps.push({ step: 'git-pull', status: 'failed', detail });
+            if (stashed) {
+              await this.runCmd('git', ['stash', 'pop'], { cwd: repoRoot, timeoutMs: 10_000 });
+            }
+            return {
+              success: false,
+              installMode,
+              previousVersion,
+              newVersion: previousVersion,
+              dryRun,
+              steps,
+              gatewayRestarted: false,
+              restartRequired: false,
+              error: `git pull failed: ${detail}`,
+            };
+          }
+        } else {
+          steps.push({
+            step: 'git-pull',
+            status: 'ok',
+            detail: pullRes.stdout.trim().split('\n').slice(-1)[0] || `origin/${branch}`,
+          });
+        }
+
+        // A fast-forward may move the harness from the legacy root into the workspace.
+        pkgRoot = resolveBrainWorkspaceLayout(repoRoot).packageRoot;
+        const installRes = await this.runCmd(pm, ['install'], {
+          cwd: repoRoot,
+          timeoutMs: 180_000,
+        });
+        if (installRes.exitCode !== 0) {
+          const detail = installRes.stderr.trim() || installRes.stdout.trim();
+          const lockHint = /ERR_PNPM_PACKAGE_MANAGER_REMOVE_MODULES_DIR|EPERM|EBUSY|unlink/i.test(detail)
+            ? ' (Tip: stop the live gateway first with `brain gateway stop` to release native addon locks on Windows.)'
+            : '';
+          steps.push({ step: 'install-deps', status: 'failed', detail });
+          return {
+            success: false,
+            installMode,
+            previousVersion,
+            newVersion: previousVersion,
+            dryRun,
+            steps,
+            gatewayRestarted: false,
+            restartRequired: false,
+            error: `${pm} install failed: ${detail}${lockHint}`,
+          };
+        }
+        steps.push({ step: 'install-deps', status: 'ok', detail: `${pm} install` });
+
+        const buildRes = await this.runCmd(pm, ['run', 'build'], {
+          cwd: repoRoot,
+          timeoutMs: 180_000,
+        });
+        if (buildRes.exitCode !== 0) {
+          const detail = buildRes.stderr.trim() || buildRes.stdout.trim();
+          steps.push({ step: 'build', status: 'failed', detail });
+          return {
+            success: false,
+            installMode,
+            previousVersion,
+            newVersion: previousVersion,
+            dryRun,
+            steps,
+            gatewayRestarted: false,
+            restartRequired: false,
+            error: `${pm} run build failed: ${detail}`,
+          };
+        }
+        steps.push({ step: 'build', status: 'ok', detail: `${pm} run build` });
+
+        if (stashed) {
+          const popRes = await this.runCmd('git', ['stash', 'pop'], {
+            cwd: repoRoot,
+            timeoutMs: 15_000,
+          });
+          if (popRes.exitCode !== 0) {
+            steps.push({
+              step: 'git-stash-pop',
+              status: 'failed',
+              detail: `Conflict while restoring stash; inspect with 'git stash list' (${popRes.stderr.trim()})`,
+            });
+          } else {
+            steps.push({ step: 'git-stash-pop', status: 'ok', detail: 'Restored local stash' });
+          }
+        }
+      } else if (installMode === 'git-global') {
+        // npm cannot install a nested workspace package directly from a Git URL.
+        // Migrate legacy Git-global installs to a retained source checkout, never overwrite one.
+        const sourceRoot = path.resolve(this.deps.gitSourceRoot || process.env.BRAIN_SOURCE_DIR ||
+          path.join(os.homedir(), '.brain-source', 'brain'));
+        const failure = (error: string): ApplyUpdateResult => ({
+          success: false, installMode, previousVersion, newVersion: previousVersion, dryRun,
+          steps, gatewayRestarted: false, restartRequired: false, error,
+        });
+        if (dryRun) {
+          steps.push({ step: 'git-source-migration', status: 'skipped',
+            detail: `Would clone Brain into ${sourceRoot}, build and link only ryuis-brain; existing data stays unchanged.` });
+          return { success: true, installMode, previousVersion, newVersion: previousVersion,
+            dryRun, steps, gatewayRestarted: false, restartRequired: false };
+        }
+        if (fs.existsSync(sourceRoot)) {
+          return failure(`Git source checkout already exists at ${sourceRoot}. Update it manually with the source installer; it will not be overwritten.`);
+        }
+        ensureDir(path.dirname(sourceRoot));
+        const clone = await this.runCmd('git', ['clone', GIT_REPO_URL.replace(/^git\+/, ''), sourceRoot],
+          { cwd: path.dirname(sourceRoot), timeoutMs: 120_000 });
+        if (clone.exitCode !== 0) return failure(`Git source clone failed: ${clone.stderr || clone.stdout}`);
+        const sourceLayout = resolveBrainWorkspaceLayout(sourceRoot);
+        pkgRoot = sourceLayout.packageRoot;
+        if (!fs.existsSync(path.join(pkgRoot, 'package.json'))) return failure('Cloned Brain package was not found.');
+        steps.push({ step: 'git-source-migration', status: 'ok', detail: sourceRoot });
+        const pmCheck = await this.runCmd('pnpm', ['--version'], { cwd: sourceRoot, timeoutMs: 5000 });
+        const pm = pmCheck.exitCode === 0 ? 'pnpm' : 'npm';
+        for (const [name, cmd, args, cwd] of [
+          ['install-deps', pm, ['install'], sourceRoot],
+          ['build', pm, ['run', 'build'], sourceRoot],
+          ['link-harness', 'npm', sourceLayout.isWorkspace ? ['link', '--workspace=ryuis-brain'] : ['link'], sourceRoot],
+        ] as Array<[string, string, string[], string]>) {
+          const result = await this.runCmd(cmd, args, { cwd, timeoutMs: 240_000 });
+          if (result.exitCode !== 0) {
+            steps.push({ step: name, status: 'failed', detail: result.stderr || result.stdout });
+            return failure(`${cmd} ${args.join(' ')} failed; source checkout preserved at ${sourceRoot}.`);
+          }
+          steps.push({ step: name, status: 'ok', detail: `${cmd} ${args.join(' ')}` });
+        }
+      } else if (installMode === 'npm-global') {
+        const target = `${NPM_PACKAGE_NAME}@latest`;
+        if (dryRun) {
+          steps.push({
+            step: 'npm-global-install',
+            status: 'skipped',
+            detail: `Would run: npm install -g ${target}`,
+          });
+          if (opts.syncHome !== false) {
+            steps.push({
+              step: 'sync-home',
+              status: 'skipped',
+              detail: `Would merge config & profiles into ${this.resolveUserHome()}`,
+            });
+          }
+          return {
+            success: true,
+            installMode,
+            previousVersion,
+            newVersion: previousVersion,
+            dryRun: true,
+            steps,
+            gatewayRestarted: false,
+            restartRequired: false,
+          };
+        }
+
+        const npmRes = await this.runCmd('npm', ['install', '-g', target], {
+          cwd: pkgRoot,
+          timeoutMs: 240_000,
+        });
+        if (npmRes.exitCode !== 0) {
+          const detail = npmRes.stderr.trim() || npmRes.stdout.trim();
+          const lockHint = /ERR_PNPM_PACKAGE_MANAGER_REMOVE_MODULES_DIR|EPERM|EBUSY|unlink/i.test(detail)
+            ? ' (Tip: stop the live gateway first with `brain gateway stop` to release native addon locks on Windows.)'
+            : '';
+          steps.push({ step: 'npm-global-install', status: 'failed', detail });
+          return {
+            success: false,
+            installMode,
+            previousVersion,
+            newVersion: previousVersion,
+            dryRun,
+            steps,
+            gatewayRestarted: false,
+            restartRequired: false,
+            error: `npm install -g ${target} failed: ${detail}${lockHint}`,
+          };
+        }
+        steps.push({ step: 'npm-global-install', status: 'ok', detail: target });
+      } else {
+        return {
+          success: false,
+          installMode,
+          previousVersion,
+          newVersion: previousVersion,
+          dryRun,
+          steps,
+          gatewayRestarted: false,
+          restartRequired: false,
+          error: `Unable to determine automated update method for current installation. Reinstall with npm install -g ${NPM_PACKAGE_NAME} or the Git source installer.`,
+        };
+      }
+
+      let homeSync: HomeSyncResult | undefined;
+      if (opts.syncHome !== false) {
+        homeSync = this.syncUserHomeAssets({
+          packageRoot: pkgRoot,
+          overwriteBuiltins: opts.overwriteBuiltins,
+        });
+        steps.push({ step: 'sync-home', status: 'ok', detail: homeSync.summary });
+        await this.hotReloadRuntime();
+      } else {
+        steps.push({ step: 'sync-home', status: 'skipped', detail: 'Disabled via --no-sync' });
+      }
+
+      const newVersion = readPackageVersion(pkgRoot);
+      this.writeCache({
+        currentVersion: newVersion,
+        latestVersion: newVersion,
+        updateAvailable: false,
+        installMode,
+        source: installMode === 'git' ? 'git-remote' : 'npm-registry',
+        checkedAt: new Date(this.nowMs()).toISOString(),
+        fromCache: false,
+      });
+
+      let gatewayRestarted = false;
+      if (opts.restartGateway) {
+        if (this.isGatewayRunning()) {
+          const gwScript = path.join(pkgRoot, 'scripts', 'run_gateway.js');
+          if (fs.existsSync(gwScript)) {
+            const gwRes = await this.runCmd(process.execPath, [gwScript, 'restart'], {
+              cwd: pkgRoot,
+              timeoutMs: 20_000,
+            });
+            gatewayRestarted = gwRes.exitCode === 0;
+            steps.push({
+              step: 'restart-gateway',
+              status: gatewayRestarted ? 'ok' : 'failed',
+              detail: gatewayRestarted ? 'Gateway restarted' : gwRes.stderr.trim(),
+            });
+          }
+        } else {
+          steps.push({
+            step: 'restart-gateway',
+            status: 'skipped',
+            detail: 'Gateway daemon is not currently running',
+          });
+        }
+      }
+
+      return {
+        success: true,
+        installMode,
+        previousVersion,
+        newVersion,
+        dryRun: false,
+        steps,
+        homeSync,
+        gatewayRestarted,
+        restartRequired: true,
+      };
+    } finally {
+      this._applying = false;
+    }
+  }
+}
+
+export const brainUpdater = new BrainUpdater();
+export default brainUpdater;
+
