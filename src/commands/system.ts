@@ -552,7 +552,7 @@ export const helpHandler: SlashCommandHandler = {
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      if (handler.name === 'doll' || handler.name === 'model' || handler.name === 'update' || handler.name === 'backup') {
+      if (handler.name === 'doll' || handler.name === 'model' || handler.name === 'update' || handler.name === 'backup' || handler.name === 'rsi') {
         return handler.execute(['help'], ctx);
       }
       const aliasText = handler.aliases?.length ? ` (aliases: ${handler.aliases.map((a: string) => `/${a}`).join(', ')})` : '';
@@ -612,7 +612,7 @@ export const helpHandler: SlashCommandHandler = {
         `  • /cron [list|add|remove|run]      - Schedule recurring cronjobs (--deliver telegram|slack|discord)\n` +
         `  • /recipe [list|run <name>]        - Execute built-in automation recipes\n` +
         `  • /logs [stats|tail|errors|clean|sensor] - Inspect telemetry, audit logs & proactive sensor\n` +
-        `  • /rsi [status|list|show|promote|reject|reconcile] - Self-diagnostics & RSI patch proposals\n` +
+        `  • /rsi [status|list [all]|show <no|id>|promote|reject|reconcile|help] - Self-diagnostics & numbered proposals\n` +
         `  • /briefing | /goal <objective>    - View briefings or kick off 5-stage project goals\n` +
         `  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² recursive knowledge\n` +
         `  • /gate [list|status|approve|reject|delete] - Manage Harness deployment approval gates\n` +

@@ -5,7 +5,7 @@ import selfBoundaryGuard from '../guards/rsi-boundary.js';
 import rsiProposalEngine from '../modules/rsi/propose-engine.js';
 import rsiPromotionEngine from '../modules/rsi/promoter.js';
 import rsiUpdateReconciler from '../modules/rsi/update-reconciler.js';
-import type { RsiProposalStatus } from '../modules/rsi/proposal-store.js';
+import type { RsiProposalRecord, RsiProposalStatus } from '../modules/rsi/proposal-store.js';
 import { inspectSelfAsync } from '../agent-tools/self/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
@@ -19,88 +19,241 @@ const VALID_STATUSES = new Set<RsiProposalStatus>([
   'needs_readapt',
 ]);
 
+const ACTIONABLE_STATUSES = new Set<RsiProposalStatus>(['pending_review', 'needs_readapt']);
+
+function getActionableProposals(limit: number = 25): RsiProposalRecord[] {
+  return rsiProposalEngine
+    .listProposals({ limit: 100 })
+    .filter((p) => ACTIONABLE_STATUSES.has(p.status))
+    .slice(0, limit);
+}
+
+function resolveProposalRef(
+  rawRef: string
+): { proposal?: RsiProposalRecord; error?: string } {
+  const ref = rawRef.trim();
+  if (!ref) return { error: 'Proposal number or ID is required.' };
+
+  // 1. Numeric shortcut matching the numbering in `/rsi status` & `/rsi list`
+  if (/^\d+$/.test(ref)) {
+    const idx = parseInt(ref, 10) - 1;
+    const actionable = getActionableProposals(50);
+    if (idx >= 0 && idx < actionable.length) {
+      return { proposal: actionable[idx] };
+    }
+    const all = rsiProposalEngine.listProposals({ limit: 50 });
+    if (idx >= 0 && idx < all.length) {
+      return { proposal: all[idx] };
+    }
+    return {
+      error: `Proposal #${ref} not found (${actionable.length} actionable, ${all.length} total). Run /rsi list all.`,
+    };
+  }
+
+  // 2. Exact ID match
+  const exact = rsiProposalEngine.getProposal(ref);
+  if (exact) return { proposal: exact };
+
+  // 3. Unique prefix match (short ID convenience)
+  const lower = ref.toLowerCase();
+  const matches = rsiProposalEngine
+    .listProposals({ limit: 100 })
+    .filter((p) => p.id.toLowerCase().startsWith(lower));
+  if (matches.length === 1) {
+    return { proposal: matches[0] };
+  }
+  if (matches.length > 1) {
+    return {
+      error: `Ambiguous proposal prefix '${ref}' matches ${matches.length} items: ${matches
+        .slice(0, 5)
+        .map((m) => m.id)
+        .join(', ')}`,
+    };
+  }
+
+  return { error: `RSI proposal '${ref}' not found.` };
+}
+
+function formatProposalRow(p: RsiProposalRecord, index: number): string {
+  const shortFiles = p.changedFiles.length;
+  const branch = p.branchName || 'pruned';
+  return `[${index + 1}] [${p.id}] (${p.status}) Tier ${p.effectiveTier} — "${p.title}"\n    └ Ref: ${p.diagnosisRef} | Files: ${shortFiles} | Branch: ${branch}`;
+}
+
+function truncateAtLineBoundary(text: string, maxChars: number): { text: string; truncated: boolean } {
+  if (text.length <= maxChars) return { text, truncated: false };
+  const slice = text.slice(0, maxChars);
+  const lastNewline = slice.lastIndexOf('\n');
+  const clean = lastNewline > maxChars * 0.5 ? slice.slice(0, lastNewline) : slice;
+  return { text: clean, truncated: true };
+}
+
+function buildRsiHelpText(): string {
+  return (
+    `=== 🧬 Brain RSI Command Guide ===\n` +
+    `Tip: Use list numbers (e.g., 1) or short ID prefixes instead of typing full proposal IDs.\n\n` +
+    `• /rsi [status|inspect]                 - Self-diagnostics + numbered actionable proposals\n` +
+    `• /rsi list [all|<status>]              - Actionable proposals by default (or 'all' / specific status)\n` +
+    `• /rsi <no> | /rsi show <no|id> [--full]- Review card & diff preview (add --full for complete diff)\n` +
+    `• /rsi promote <no|id>                  - Promote approved proposal through safety gates\n` +
+    `• /rsi reject <no|id> [reason]          - Reject proposal with optional reason\n` +
+    `• /rsi reconcile [ref] [--apply]        - Preview or apply upstream reconciliation (default: dry-run)\n` +
+    `• /rsi boundary <path>                  - Classify RSI mutability tier for a file path\n` +
+    `• /rsi help                             - Show this guide\n\n` +
+    `Examples:\n` +
+    `  /rsi show 1 --full\n` +
+    `  /rsi promote 1\n` +
+    `  /rsi reject 2 not needed right now\n` +
+    `  /rsi list all`
+  );
+}
+
 export const rsiHandler: SlashCommandHandler = {
   name: 'rsi',
   aliases: [],
-  description: 'Inspect self-diagnostics, boundaries, and RSI proposals (/rsi [status|list|show|promote|reject|reconcile|boundary])',
+  description: 'Inspect self-diagnostics, boundaries, and RSI proposals (/rsi [status|list|show|promote|reject|reconcile|boundary|help])',
   category: 'tools',
   async execute(args: string[], ctx?: CommandContext): Promise<CommandExecutionResult> {
-    const sub = (args[0] || 'status').toLowerCase();
+    const rawSub = (args[0] || 'status').trim();
+    const sub = rawSub.toLowerCase();
+
+    if (sub === 'help' || sub === '?' || sub === '-h' || sub === '--help' || Boolean(ctx?.flags?.help || ctx?.flags?.h)) {
+      return {
+        output: buildRsiHelpText(),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    // Numeric shorthand: `/rsi 1` -> `/rsi show 1`
+    if (/^\d+$/.test(sub)) {
+      return rsiHandler.execute(['show', sub, ...args.slice(1)], ctx);
+    }
 
     if (sub === 'status' || sub === 'inspect') {
       const report = await inspectSelfAsync('all', 72);
-      const pending = rsiProposalEngine.listProposals({ status: 'pending_review', limit: 10 });
+      const actionable = getActionableProposals(5);
+      const pendingCount = rsiProposalEngine.listProposals({ status: 'pending_review', limit: 50 }).length;
       const findingsText =
         report.findings.length > 0
           ? report.findings.map((f) => `• [${f.severity.toUpperCase()}] ${f.code} (Tier ${f.suggestedTier}): ${f.summary}`).join('\n')
           : '• No active anomalies detected.';
 
+      const actionableBlock =
+        actionable.length > 0
+          ? `\n\nActionable Proposals (${actionable.length}):\n` +
+            actionable.map((p, i) => formatProposalRow(p, i)).join('\n\n')
+          : '';
+
       return {
         output:
           `=== 🧬 Brain RSI Self-Diagnostics (${report.status.toUpperCase()}) ===\n` +
-          `• Findings: ${report.findingCount} | Pending Proposals: ${pending.length}\n\n` +
-          `${findingsText}\n\n` +
-          `👉 Commands: /rsi list | /rsi show <id> | /rsi promote <id> | /rsi reject <id> [reason] | /rsi reconcile [ref] | /rsi boundary <path>`,
+          `• Findings: ${report.findingCount} | Pending Proposals: ${pendingCount}\n\n` +
+          `${findingsText}${actionableBlock}\n\n` +
+          (actionable.length > 0
+            ? `👉 Next: /rsi show 1 | /rsi promote 1 | /rsi reject 1 [reason] | /rsi list all | /rsi help`
+            : `👉 Commands: /rsi list all | /rsi reconcile [ref] | /rsi boundary <path> | /rsi help`),
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     if (sub === 'list') {
-      const rawStatus = (args[1] || '').toLowerCase() as RsiProposalStatus;
-      const status = VALID_STATUSES.has(rawStatus) ? rawStatus : undefined;
-      const items = rsiProposalEngine.listProposals({ status, limit: 15 });
+      const filterArg = (args[1] || '').toLowerCase();
+      let items: RsiProposalRecord[];
+      let headerLabel: string;
+      let footerHint = '';
+
+      if (filterArg === 'all') {
+        items = rsiProposalEngine.listProposals({ limit: 25 });
+        headerLabel = `RSI Patch Proposals — All (${items.length})`;
+      } else if (VALID_STATUSES.has(filterArg as RsiProposalStatus)) {
+        const status = filterArg as RsiProposalStatus;
+        items = rsiProposalEngine.listProposals({ status, limit: 25 });
+        headerLabel = `RSI Patch Proposals — ${status} (${items.length})`;
+      } else {
+        const allRecent = rsiProposalEngine.listProposals({ limit: 100 });
+        items = allRecent.filter((p) => ACTIONABLE_STATUSES.has(p.status)).slice(0, 25);
+        const hiddenCount = allRecent.length - items.length;
+        headerLabel = `RSI Actionable Proposals (${items.length})`;
+        if (hiddenCount > 0) {
+          footerHint = `\nℹ️ ${hiddenCount} historical proposal(s) hidden — run '/rsi list all' to view.`;
+        }
+      }
+
       if (items.length === 0) {
+        const emptySuffix =
+          filterArg && filterArg !== 'all' && VALID_STATUSES.has(filterArg as RsiProposalStatus)
+            ? ` with status '${filterArg}'`
+            : filterArg === 'all'
+            ? ''
+            : ' requiring action';
         return {
-          output: `=== 🧬 RSI Patch Proposals ===\nNo proposals found${status ? ` with status '${status}'` : ''}.`,
+          output: `=== 🧬 ${headerLabel} ===\nNo proposals found${emptySuffix}.${footerHint}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
 
-      const rows = items
-        .map(
-          (p) =>
-            `• [${p.id}] (${p.status}) Tier ${p.effectiveTier} — "${p.title}"\n   └ Ref: ${p.diagnosisRef} | Files: ${p.changedFiles.length} | Branch: ${p.branchName || 'pruned'}`
-        )
-        .join('\n\n');
+      const rows = items.map((p, i) => formatProposalRow(p, i)).join('\n\n');
       return {
-        output: `=== 🧬 RSI Patch Proposals (${items.length}) ===\n\n${rows}\n\n👉 Inspect: /rsi show <id> | Reject: /rsi reject <id> [reason]`,
+        output:
+          `=== 🧬 ${headerLabel} ===\n\n${rows}${footerHint}\n\n` +
+          `👉 Inspect: /rsi show 1 | Promote: /rsi promote 1 | Reject: /rsi reject 1 [reason]`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     if (sub === 'show' || sub === 'info') {
-      const id = (args[1] || '').trim();
-      if (!id) {
+      const rest = args.slice(1);
+      const showFull = Boolean(rest.includes('--full') || ctx?.flags?.full);
+      const ref = rest.find((a) => !a.startsWith('--')) || '';
+      if (!ref) {
         return {
-          output: 'Usage: /rsi show <proposalId>',
+          output: 'Usage: /rsi show <no|proposalId> [--full]',
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      const proposal = rsiProposalEngine.getProposal(id);
-      if (!proposal) {
+      const resolved = resolveProposalRef(ref);
+      if (!resolved.proposal) {
         return {
-          output: `❌ RSI proposal '${id}' not found.`,
+          output: `❌ ${resolved.error}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      const diffBlock = proposal.diffPreview
-        ? `\n\n--- Diff Preview ---\n${proposal.diffPreview.slice(0, 2000)}`
-        : '';
+      const proposal = resolved.proposal;
+      let diffBlock = '';
+      if (proposal.diffPreview) {
+        if (showFull) {
+          diffBlock = `\n\n--- Diff Preview (full) ---\n${proposal.diffPreview}`;
+        } else {
+          const { text, truncated } = truncateAtLineBoundary(proposal.diffPreview, 2000);
+          diffBlock =
+            `\n\n--- Diff Preview ---\n${text}` +
+            (truncated ? `\n... (truncated — run '/rsi show ${ref} --full' for complete diff)` : '');
+        }
+      }
       return {
-        output: `${proposal.reviewCard}${diffBlock}`,
+        output:
+          `${proposal.reviewCard}${diffBlock}\n\n` +
+          `👉 Actions: /rsi promote ${ref} | /rsi reject ${ref} [reason]`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     if (sub === 'promote' || sub === 'apply') {
-      const id = (args[1] || '').trim();
-      if (!id) {
+      const ref = (args[1] || '').trim();
+      if (!ref) {
         return {
-          output: 'Usage: /rsi promote <proposalId>',
+          output: 'Usage: /rsi promote <no|proposalId>',
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      const res = await rsiPromotionEngine.promoteProposal(id, { approvedByHuman: true });
+      const resolved = resolveProposalRef(ref);
+      if (!resolved.proposal) {
+        return {
+          output: `❌ ${resolved.error}`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const res = await rsiPromotionEngine.promoteProposal(resolved.proposal.id, { approvedByHuman: true });
       const icon = res.success ? '🚀' : res.rolledBack ? '⏪' : '❌';
       return {
         output: `${icon} ${res.message}`,
@@ -109,15 +262,22 @@ export const rsiHandler: SlashCommandHandler = {
     }
 
     if (sub === 'reject' || sub === 'discard') {
-      const id = (args[1] || '').trim();
-      if (!id) {
+      const ref = (args[1] || '').trim();
+      if (!ref) {
         return {
-          output: 'Usage: /rsi reject <proposalId> [reason]',
+          output: 'Usage: /rsi reject <no|proposalId> [reason]',
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const resolved = resolveProposalRef(ref);
+      if (!resolved.proposal) {
+        return {
+          output: `❌ ${resolved.error}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       const reason = args.slice(2).join(' ').trim() || 'Rejected by user via /rsi reject';
-      const res = await rsiProposalEngine.rejectProposal(id, reason);
+      const res = await rsiProposalEngine.rejectProposal(resolved.proposal.id, reason);
       return {
         output: res.success ? `🗑️ ${res.message}` : `❌ ${res.message}`,
         stats: { apiCalls: 0, tokens: 0 },
@@ -139,6 +299,10 @@ export const rsiHandler: SlashCommandHandler = {
         `• Reapplied: ${res.reapplied.length} | Superseded (Auto-Graduated): ${res.superseded.length} | Needs Re-Adapt: ${res.needsReadapt.length}`,
         `• Summary: ${res.message}`,
       ];
+      const totalChanges = res.reapplied.length + res.superseded.length + res.needsReadapt.length;
+      if (!apply && totalChanges > 0) {
+        lines.push(`👉 Apply: /rsi reconcile ${upstreamRef} --apply`);
+      }
       return {
         output: lines.join('\n'),
         stats: { apiCalls: 0, tokens: 0 },
@@ -168,7 +332,7 @@ export const rsiHandler: SlashCommandHandler = {
     }
 
     return {
-      output: 'Usage: /rsi [status|list [status]|show <id>|promote <id>|reject <id> [reason]|reconcile [ref] [--apply]|boundary <path>]',
+      output: buildRsiHelpText(),
       stats: { apiCalls: 0, tokens: 0 },
     };
   },
