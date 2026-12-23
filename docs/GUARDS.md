@@ -93,7 +93,9 @@ Deterministic schema validation:
 When an action in `tier_4_critical` is requested by an agent:
 1. The execution loop halts immediately without executing the command.
 2. An interactive approval prompt is presented via CLI or Web UI (`/approve` or `/reject`).
-3. If approved, the operation proceeds; if rejected or timed out (default: 30s), a correction feedback XML is returned to the model.
+3. Approval is only accepted against the persisted interrupt. Before executing, the engine records an `executionPhase: executing` claim in SQLite in an immediate transaction; a stale duplicate approval cannot claim it again.
+4. Once the tool result is recorded, the engine clears the matching interrupt and phase. If the process stops before confirmation, a recovered execution marker blocks automatic retry and new tool execution. Inspect the actual external state before using `/reject` to clear that marker without replay. A stale reject or new turn cannot clear a different phase.
+5. A normal rejection clears a still-pending request and returns correction feedback XML. This is a conservative recovery boundary for explicit approvals, not an exactly-once guarantee for arbitrary external services.
 
 ---
 

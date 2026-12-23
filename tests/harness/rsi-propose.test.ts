@@ -217,6 +217,9 @@ async function run() {
 
     const showOut = await runner.handleSlashCommand(mockSession, `/rsi show ${validRes.proposal!.id}`);
     assert(showOut?.output?.includes('Default cron catchUpPolicy to run_once'));
+    const shorthandOut = await runner.handleSlashCommand(mockSession, '/rsi 1 --full');
+    assert(shorthandOut?.output?.includes('Default cron catchUpPolicy to run_once'), 'Numeric shorthand resolves the same proposal');
+    assert(shorthandOut?.output?.includes('Diff Preview (full)'), 'Numeric shorthand preserves --full');
 
     const boundaryOut = await runner.handleSlashCommand(mockSession, '/rsi boundary src/guards/path-guard.ts');
     assert(boundaryOut?.output?.includes('Tier 0 (IMMUTABLE_CORE)'));

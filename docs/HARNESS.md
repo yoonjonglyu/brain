@@ -368,3 +368,9 @@ export interface IHarnessCore {
   ): Promise<HarnessExecuteResult>;
 }
 ```
+
+## HITL 실행 복구 경계 (Unreleased)
+
+- 승인 대기 상태를 SQLite에 엄격하게 저장한 뒤 승인 요청을 노출합니다. 승인 시 `claimInterruptForExecution`이 즉시 트랜잭션으로 `executionPhase: executing`을 기록하고 도구를 실행합니다.
+- 결과 기록 뒤 `clearInterruptIfCurrent`가 동일한 인터럽트 ID와 실행 단계를 확인하여 제거합니다. 오래된 승인/거절은 다른 실행 상태를 덮어쓰지 않습니다.
+- 프로세스 장애 후 실행 결과를 확인할 수 없는 표식은 자동 재실행 및 새 실행을 차단합니다. 외부 상태를 확인한 뒤 `/reject`로 표식만 정리합니다. 모든 외부 서비스에 대해 exactly-once 실행을 보장하는 것은 아닙니다.

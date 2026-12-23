@@ -97,3 +97,6 @@
     - 단일 `.tar.gz` 백업/검증/이관/리셋/안전 제거(`src/infra/backup/`), `SelfConfigRegistry` + `settings.json` 영구 오버레이 + 전 운영 프로필 `self` 개방 + `brain-self-guide`, `BRAIN_DATA_DIR` 테스트 모드 분리 및 설치/설정 경로 선택(`install.ps1`/`install.sh`/`brain init`/`/setup 9`), `buildStamp` 구 빌드 게이트웨이 감지 · `/update plan` · `doctor --fix` 스크래치 24h TTL 회수기 · IPv4 우선 Telegram 백오프, 테이블 기반 `schemaVersion` 마이그레이션(`anthropic` 엔드포인트 + `providerDefaults` + `"auto"` 자동 매칭), `/skills list-modified` 및 **78개 헤르메틱 테스트 스위트** 달성.
     - **다음 로드맵 (v2.1.0+)**: Skydive 스타일 실시간 음성인식 조작 고도화(STT/TTS), Computer Use 심화, DOLL 시스템 개선.
 
+### 미출시 안정성 보완
+
+도구 하이드레이션과 실행 권한 분리, TTL 만료, HITL 실행 복구 표식 및 RSI 단축 명령의 최신 동작은 [Elastic Context](ELASTIC_CONTEXT.md), [보안](GUARDS.md), [상태](STATE.md), CHANGELOG를 참고하십시오.

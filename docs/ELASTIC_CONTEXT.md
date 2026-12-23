@@ -1,4 +1,4 @@
-# Elastic Context Engine & Local Model Optimization (v2.0.0)
+# Elastic Context Engine & Local Model Optimization (v2.0.9 + Unreleased)
 
 This document specifies Brain Harness's **Elastic Context Engine** and **Context Governance Architecture**.
 
@@ -42,12 +42,18 @@ flowchart TD
 | :--- | :--- | :--- | :---: | :---: |
 | **Tier 0 (Micro)** | Conversational greetings, help, casual/character chat | Minimal protocol + Profile core + Scenario/Examples (No LTM) | **8 turns (chat)** / 2 turns (base) | **~700 - 950** |
 | **Tier 1 (Focused)** | Single file ops, terminal command, quick edit | Compact protocol + **Keyword-matched active skills** | 3 turns | **~2,300** |
-| **Tier 2 (Agentic)** | Multi-step plan (`[plan]`), active tasks, complex refactor | Compact protocol + All skills + Active Plan + LTM + Cache | 5 turns | **~3,400** |
+| **Tier 2 (Agentic)** | Multi-step plan (`[plan]`), active tasks, complex refactor | Compact protocol + allowed core and matched/hydrated tools + Active Plan + LTM + Cache | 5 turns | **~3,400** |
 
 ### 2. Dynamic Skill Routing & JIT Mounting
 - Instead of serializing all tool specifications (`file`, `shell`, `editor`, `git`, `system`, `web`, `memory`) on every call, the router injects `<fn .../>` definitions only for skills matching user intent.
 - Inactive skills are summarized in a one-line index (`<available_skill_index>`), allowing the model to mount them on demand without wasting token budget.
 - The `memory` atomic tool provides on-demand recall (`recallAsync`), episode recording (`rememberAsync`), and context updates (`updateFocusAsync`, `updateRelationalAsync`) so the full memory database never clutters the initial prompt.
+
+#### Partial hydration and schema lifetime (Unreleased)
+
+- `skill.hydrateToolsAsync(names)` accepts a namespace or canonical `namespace.function` (e.g. `web.searchWebAsync` or `cron.scheduleCronAsync`). It returns compact status and function names only; `<skill_library>` is the single source of mounted schemas. Unknown functions report `missing` rather than mounting arbitrary names.
+- The router preserves allowed mounted functions, with full / params / signature schema density driven by the context budget. Up to four hydration entries are kept; unused entries expire after two user turns. Expiration applies to every iteration, not only the initial prompt. The turn boundary and task/reset paths clean the entries and metadata.
+- Hydration changes prompt visibility, **not authorization**. The execution engine still enforces the active profile and existing explicit pull-read/dynamic extension rules, path and risk guards. An absent or expired schema is not a permission revocation for an otherwise authorized tool.
 
 ### 3. Iteration-Aware Delta Prompting & Profile Micro-Header
 - **`iteration === 0` (Initial Request)**: Transmits full task instructions, query-relevant long-term memory (`longTermMemory.buildXmlContext(query)`), and profile episodic micro-header (`<profile_context>`).

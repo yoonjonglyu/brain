@@ -105,6 +105,31 @@ async function runTests() {
     const promptPullDefault = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'edit the code', { iteration: 0 });
     assert.ok(!promptPullDefault.user.includes('<long_term_memory>'), 'Default Pull-First operational prompt must NOT eagerly push full LTM');
     assert.ok(promptPullDefault.user.includes('<available_knowledge'), 'Default Pull-First prompt must expose <available_knowledge> index for LLM decision');
+
+    const expired: any = {
+      context: { skills: ['web'], _userTurnIndex: 5, hydratedTools: ['web.searchWebAsync'],
+        hydratedToolMeta: { 'web.searchWebAsync': { lastUsedTurn: 3, useCount: 1 } } },
+    };
+    for (const iteration of [0, 1, 3, 20, 49]) {
+      const plan = contextRouter.route('continue', expired, { iteration });
+      assert.ok(!plan.activeSkills.includes('web.searchWebAsync'), 'Expired schema must never reappear in a later iteration');
+    }
+    expired.context.hydratedToolMeta['web.searchWebAsync'].lastUsedTurn = 5;
+    assert.ok(contextRouter.route('continue', expired, { iteration: 1 }).activeSkills.includes('web.searchWebAsync'),
+      'Fresh partial hydration must remain available within the turn');
+    expired.context.hydratedToolMeta['web.searchWebAsync'].lastUsedTurn = 3;
+    const { default: contextManager } = await import('../../src/core/context/context.js');
+    contextManager.pruneExpiredHydratedTools(expired);
+    assert.deepStrictEqual(expired.context.hydratedTools, [], 'Expired entries must leave persistent hydration state');
+    assert.deepStrictEqual(expired.context.hydratedToolMeta, {}, 'Expired hydration metadata must be removed');
+
+    const { default: engine } = await import('../../src/core/engine/engine.js');
+    for (const hydration of [['file'], ['file.statAsync']]) {
+      const restricted: any = { context: { skills: ['memory'], hydratedTools: hydration } };
+      const denied = await engine._executeTool({ skill: 'file', skillName: 'statAsync', args: { targetPath: 'package.json' } }, restricted);
+      assert.strictEqual(denied.toolResult.errorType, 'SkillNotAuthorizedError',
+        'Hydrating a dormant tool must not grant profile execution permission');
+    }
     console.log('  ✅ Iteration delta optimization & Pull-First knowledge index verified');
   }
 

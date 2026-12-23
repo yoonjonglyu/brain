@@ -50,7 +50,8 @@ skills/
 
 ### JIT Skill Mounting in Prompts
 - Prompts automatically mount relevant active skills in `<active_skill>` when natural language query matches or `[skill:name]` tags are detected.
-- Inactive skills are indexed in a lightweight `<available_skills_catalog>` summary, allowing the LLM to request them on demand without wasting tokens.
+- Inactive workflow skills are indexed in `<available_skills_catalog>`, and dormant atomic tools in `<available_skill_index>`. Request a namespace or a canonical function through `skill.hydrateToolsAsync`, such as `web.searchWebAsync`. The result contains compact names/status; the mounted schema lives only in `<skill_library>`.
+- Partial hydration is a prompt optimization, not a grant. Profile permissions and risk/path guards still apply at execution. Unused mounted tools expire after two user turns and do not reappear in subsequent iterations without fresh hydration.
 
 ---
 
@@ -69,11 +70,11 @@ Tool invocations are categorized into 4 risk tiers (`config/harness-policy.json`
 All atomic tools and workflow skills are continuously verified:
 ```bash
 # Verify atomic agent tools and Hermes editor patcher
-pnpm exec tsx tests/test_hermes_e2e.js
+pnpm exec tsx tests/e2e/hermes-e2e.test.ts
 
 # Verify skill ecosystem, YAML parsing & JIT prompt assembly
-pnpm exec tsx tests/test_skill_ecosystem.js
+pnpm exec tsx tests/skills/skill-ecosystem.test.ts
 
 # Verify skill package remote downloader & installer
-pnpm exec tsx tests/test_skill_installer.js
+pnpm exec tsx tests/skills/skill-installer.test.ts
 ```

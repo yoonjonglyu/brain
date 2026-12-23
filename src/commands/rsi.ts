@@ -115,18 +115,17 @@ export const rsiHandler: SlashCommandHandler = {
   category: 'tools',
   async execute(args: string[], ctx?: CommandContext): Promise<CommandExecutionResult> {
     const rawSub = (args[0] || 'status').trim();
-    const sub = rawSub.toLowerCase();
+    // Normalize numeric shorthand without recursively calling the required-context handler.
+    if (/^\d+$/.test(rawSub)) {
+      args = ['show', rawSub, ...args.slice(1)];
+    }
+    const sub = (args[0] || 'status').trim().toLowerCase();
 
     if (sub === 'help' || sub === '?' || sub === '-h' || sub === '--help' || Boolean(ctx?.flags?.help || ctx?.flags?.h)) {
       return {
         output: buildRsiHelpText(),
         stats: { apiCalls: 0, tokens: 0 },
       };
-    }
-
-    // Numeric shorthand: `/rsi 1` -> `/rsi show 1`
-    if (/^\d+$/.test(sub)) {
-      return rsiHandler.execute(['show', sub, ...args.slice(1)], ctx);
     }
 
     if (sub === 'status' || sub === 'inspect') {

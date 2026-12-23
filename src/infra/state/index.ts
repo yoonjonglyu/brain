@@ -503,7 +503,7 @@ export class StateManager {
   /**
    * Atomic synchronous save (SQLite WAL)
    */
-  saveSessionSync(session: Session): void {
+  saveSessionSync(session: Session, strict = false): void {
     const existingTimer = this._flushTimers.get(session.sessionId);
     if (existingTimer) {
       clearTimeout(existingTimer);
@@ -541,7 +541,7 @@ export class StateManager {
     }
     const persistSession = rawContext ? { ...session, context: rawContext } : cloneDeep(session);
     const meta = extractSessionMeta(persistSession);
-    this._sessionCache.set(session.sessionId, persistSession);
+    if (!strict) this._sessionCache.set(session.sessionId, persistSession);
 
     try {
       this.db.prepare(`
@@ -579,6 +579,63 @@ export class StateManager {
       );
     } catch (err: any) {
       logger.error(`[StateManager] SQLite save failed for session ${session.sessionId}: ${err.message}`);
+      if (strict) {
+        this._sessionCache.delete(session.sessionId);
+        throw err;
+      }
+      return;
+    }
+    if (strict) this._sessionCache.set(session.sessionId, persistSession);
+  }
+
+  /**
+   * Durably claim a pending approval before executing its side effect.
+   * Read the SQLite row directly under a write transaction, not a stale session cache.
+   */
+  claimInterruptForExecution(session: Session, interruptId: string): void {
+    const previous = session.interrupted;
+    try {
+      this.db.transaction(() => {
+        const row = this.db.prepare('SELECT data FROM sessions WHERE session_id = ? AND interrupt_id = ?')
+          .get(session.sessionId, interruptId) as { data: string } | undefined;
+        const persisted = row ? JSON.parse(row.data).interrupted : null;
+        if (!persisted || persisted.interruptId !== interruptId || persisted.executionPhase === 'executing') {
+          throw new Error('This approval is no longer pending; do not retry the tool without checking its outcome.');
+        }
+        session.interrupted = { ...persisted, executionPhase: 'executing', executionStartedAt: new Date().toISOString() };
+        this.saveSessionSync(session, true);
+      }).immediate();
+    } catch (error) {
+      session.interrupted = previous;
+      this._sessionCache.delete(session.sessionId);
+      throw error;
+    }
+  }
+
+  /**
+   * Clear only the specific interrupt and phase observed by the caller.
+   * A stale rejection or new turn cannot erase another process's execution claim.
+   */
+  clearInterruptIfCurrent(session: Session, interruptId: string): void {
+    const previous = session.interrupted;
+    const expectedExecuting = previous?.executionPhase === 'executing';
+    let latest = previous;
+    try {
+      this.db.transaction(() => {
+        const row = this.db.prepare('SELECT data FROM sessions WHERE session_id = ?')
+          .get(session.sessionId) as { data: string } | undefined;
+        latest = row ? JSON.parse(row.data).interrupted || null : null;
+        if (!latest || latest.interruptId !== interruptId ||
+            (latest.executionPhase === 'executing') !== expectedExecuting) {
+          throw new Error('The persisted approval changed; reload the session before continuing.');
+        }
+        session.interrupted = null;
+        this.saveSessionSync(session, true);
+      }).immediate();
+    } catch (error) {
+      session.interrupted = latest;
+      this._sessionCache.delete(session.sessionId);
+      throw error;
     }
   }
 

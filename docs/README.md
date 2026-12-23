@@ -96,3 +96,7 @@ Historical implementation roadmaps kept for design traceability:
 22. **Phase 22: Backup/Migration, Self-Awareness, Selectable Storage Paths, Runtime Hygiene & Provider-Agnostic Onboarding (v2.0.9, Completed ✅)**
     - Added single `.tar.gz` backup/verify/migration/reset/uninstall (`src/infra/backup/`), `SelfConfigRegistry` + `settings.json` persistent overlay + `self` access across all operational profiles + `brain-self-guide`, decoupled `BRAIN_DATA_DIR` + selectable installer/setup paths (`install.ps1`/`install.sh`/`brain init`/`/setup 9`), `buildStamp` stale-gateway detection + `/update plan` + `doctor --fix` scratch TTL reaper + IPv4-first Telegram backoff, table-driven `schemaVersion` migrations (`anthropic` endpoint + `providerDefaults` + `"auto"` resolution), `/skills list-modified`, and **78 hermetic test suites**.
     - **Next Roadmap (v2.1.0+)**: Voice-driven control (Skydive-style live STT/TTS operation), Computer Use deepening, and DOLL system enhancements.
+
+### Unreleased reliability maintenance
+
+See [Elastic Context](ELASTIC_CONTEXT.md), [Guards](GUARDS.md) and [State](STATE.md) for schema hydration/authorization separation, TTL, and durable HITL execution claims. RSI numeric shorthand is supported; see the CLI README and changelog for the latest behavior.

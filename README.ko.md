@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Harness_%C3%97_Doll-Aria_(%EC%B2%AD%EB%A3%A1)-0EA5E9" alt="Harness x Doll">
   <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-0284C7" alt="Protocol">
-  <img src="https://img.shields.io/badge/Tests-78_Hermetic_Suites-10B981" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-79_Hermetic_Suites-10B981" alt="Tests">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
@@ -310,7 +310,7 @@ brain/
 │   └── sessions/           # 세션 상태 및 턴 히스토리
 ├── docs/                   # 상세 기술 서브시스템 명세서
 ├── scripts/                # 검증 스크립트, 설치기 및 systemd 유닛
-│   ├── run_all_tests.ts    # 78개 헤르메틱 격리 테스트 통합 실행기
+│   ├── run_all_tests.ts    # 79개 헤르메틱 격리 테스트 통합 실행기
 │   └── brain-gateway.service # Linux systemd 백그라운드 서비스 유닛
 ├── skills/                 # Antigravity/Claude 표준 SKILL.md 패키지 (14종)
 ├── src/                    # 순수 TypeScript 소스 트리 (비코드 자산 배제)
@@ -378,7 +378,7 @@ brain/
 | | `/council` | `[--profiles=a,b] [--rounds=n] [--wt] <주제>` | 멀티 프로파일 협업(`architect→developer→reviewer`) 또는 원탁 토론 |
 | | `/briefing` | `[개수]` | 최신 경영/업무 브리핑 원장 확인 |
 | | `/cron` | `[list \| pause \| resume \| delete]` | 주기적 예약 크론 작업 관리 |
-| | `/rsi` | `[status \| inspect \| proposals \| reject \| promote \| reconcile]` | RSI 경계 점검, 격리 패치 제안 관리 및 업스트림 정합성 조정 |
+| | `/rsi` | `[status \| list \| show <no\|id> [--full] \| promote \| reject \| reconcile \| boundary \| help]` | RSI 경계 점검, 격리 패치 제안 관리 및 업스트림 정합성 조정 |
 | | `/goal` | `<목표>` | 고수준 목표를 마일스톤 단위로 분해 |
 | | `/approve` | `[once \| session \| always \| mode <manual\|auto\|turbo> \| list \| revoke \| clear]` | Tier 4 승인 범위 지정, 그랜트 관리 및 승인 정책 모드 전환 |
 | | `/reject` | `[사유]` | 고위험 작업 거절 및 루프 재개 |
@@ -457,7 +457,7 @@ brain config set system.locale ko
 
 ## 🧪 테스트 및 품질 보증
 
-Brain은 호스트 환경을 일절 오염시키지 않는 **78개 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/core/p0-security-audit.test.ts`, Dolls 코어·Heartbeat·진화 스위트 `tests/harness/dolls-*.test.ts`, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지하며 100% 통과를 보장합니다:
+Brain은 별도 데이터 디렉터리를 사용하는 **79개 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/core/p0-security-audit.test.ts`, Dolls 코어·Heartbeat·진화 스위트 `tests/harness/dolls-*.test.ts`, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지합니다. 실제 결과는 CI 및 로컬 테스트로 확인합니다:
 
 ```bash
 # 1. 정적 타입스크립트 무결성 검사 (0 에러)
@@ -504,3 +504,6 @@ Copyright (C) 2026 **Yoonjong Ryu** ([@yoonjonglyu](https://github.com/yoonjongl
 
 상세 법률 전문은 [LICENSE](./LICENSE) 파일을 참고하세요.
 
+### 실행 안정성 (미출시 변경)
+
+도구 하이드레이션은 스키마 노출만 제어하며 실행 권한을 부여하지 않습니다. 미사용 하이드레이션은 사용자 턴 2회 후 만료됩니다. 명시적 HITL 승인은 실행 전에 SQLite에 기록되며, 장애로 결과를 확인할 수 없으면 자동 재실행을 차단합니다. 실제 외부 상태를 확인한 뒤 `/reject`로 복구 표식을 정리할 수 있습니다. [Elastic Context](docs/ELASTIC_CONTEXT.md), [보안 가이드](docs/GUARDS.md)를 참고하세요.

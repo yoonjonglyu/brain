@@ -8,6 +8,7 @@ import config from '../../infra/config/index.js';
 import modelManager from '../../models/index.js';
 import orchestrator from '../skills/orchestrator.js';
 import factLedger from './fact-ledger.js';
+import { HYDRATED_TOOL_TTL_TURNS } from '../seeds/index.js';
 import type { Session, SessionContext, ContextLayer } from 'types';
 
 export interface ContextCache {
@@ -182,6 +183,24 @@ export class ContextManager {
     return false;
   }
 
+  /** Retire expired hydration state at the new user-turn boundary. */
+  pruneExpiredHydratedTools(session: Session): void {
+    const ctx = session.context as any;
+    if (!ctx || !Array.isArray(ctx.hydratedTools)) return;
+    const turn = Number(ctx._userTurnIndex || 0);
+    const previous = ctx.hydratedToolMeta && typeof ctx.hydratedToolMeta === 'object' ? ctx.hydratedToolMeta : {};
+    const freshMeta: Record<string, any> = {};
+    const active = ctx.hydratedTools.filter((name: string) => {
+      const meta = previous[name] || {};
+      const lastUsedTurn = typeof meta.lastUsedTurn === 'number' ? meta.lastUsedTurn : turn;
+      if (turn - lastUsedTurn >= HYDRATED_TOOL_TTL_TURNS) return false;
+      freshMeta[name] = { useCount: 0, lastUsedAt: 0, hydratedAt: Date.now(), ...meta, lastUsedTurn };
+      return true;
+    });
+    ctx.hydratedTools = active;
+    ctx.hydratedToolMeta = freshMeta;
+  }
+
   /**
    * Clears plan/memory after task completion (final_response).
    * Preserves chat_summary (retains conversation context).
@@ -198,6 +217,7 @@ export class ContextManager {
     delete ctx.workingMemory;
     ctx.hydratedSkills = [];
     ctx.hydratedTools = [];
+    ctx.hydratedToolMeta = {};
     // Also reset cache (prepare for new task)
     (session.context as any).cache = {
       taskGoal: '',
@@ -237,6 +257,7 @@ export class ContextManager {
     delete ctx.chatSummary;
     ctx.hydratedSkills = [];
     ctx.hydratedTools = [];
+    ctx.hydratedToolMeta = {};
     ctx.activeTask = false;
   }
 

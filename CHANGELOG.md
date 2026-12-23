@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Corrected RSI numeric shorthand (`/rsi 1`, including `--full`) without recursively passing an optional command context to a required-context handler.
+- Separated tool-schema hydration from profile authorization. Expired hydration state is pruned after two unused user turns and stays expired across subsequent iterations; task/reset clears hydration metadata.
+- Persisted HITL execution claims before side effects and compare-and-clear the stored approval phase. A partially executed approval is never automatically retried; verify the external outcome and explicitly clear the recovery marker before continuing.
+- Aligned partial hydration examples with the actual tool names (`web.searchWebAsync`, `cron.scheduleCronAsync`) and added regressions for unknown tools, permission boundaries, TTL and HITL recovery.
+
 ### Added
 - **Structural Reliability Hardening (No Version Bump Yet)**:
   - **Model Health & Trust-Tier Separation (`src/models/model-health.ts`, `src/models/vendor-sync.ts`, `src/models/routing-profiles.ts`, `src/models/index.ts`, `src/commands/model.ts`)**:

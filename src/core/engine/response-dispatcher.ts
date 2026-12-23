@@ -351,9 +351,10 @@ export class ResponseDispatcher {
 
         ctx.session.interrupted = interruptPayload;
         try {
-          stateManager.saveSessionSync(ctx.session);
+          stateManager.saveSessionSync(ctx.session, true);
         } catch (saveErr: any) {
-          logger.debug(`[ResponseDispatcher] Session freeze save skipped: ${saveErr?.message || saveErr}`);
+          ctx.session.interrupted = null;
+          throw new Error(`Cannot persist the approval request; no tool executed: ${saveErr?.message || saveErr}`);
         }
 
         logger.audit({

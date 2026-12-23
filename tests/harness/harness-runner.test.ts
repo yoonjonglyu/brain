@@ -137,6 +137,29 @@ async function runTests() {
     );
     console.log('  ✅ HITL approval processed cleanly with verified tool execution, clean history & FactLedger sync.\n');
 
+    // Test 5b: durable claim prevents duplicate approval and crash-recovery replay.
+    const recovery = stateManager.initSession('test-harness-recovery');
+    recovery.interrupted = {
+      interruptId: 'test-recovery-interrupt', status: 'interrupted',
+      toolCall: { skill: 'file', skillName: 'statAsync', args: { targetPath: 'package.json' } },
+      state: { currentHistory: [], stats: { apiCalls: 0, tokens: 0 }, iteration: 0 },
+    };
+    stateManager.saveSessionSync(recovery, true);
+    const stale = JSON.parse(JSON.stringify(recovery));
+    stateManager.claimInterruptForExecution(recovery, 'test-recovery-interrupt');
+    assert.strictEqual(recovery.interrupted.executionPhase, 'executing');
+    assert.throws(() => stateManager.claimInterruptForExecution(stale, 'test-recovery-interrupt'), /no longer pending/);
+    await assert.rejects(() => engine.resume(stale, 'test-recovery-interrupt', false), /persisted approval changed/);
+    assert.strictEqual(stale.interrupted.executionPhase, 'executing', 'Stale rejection must not erase another claim');
+    const restored = stateManager.loadSession(recovery.sessionId);
+    assert.strictEqual(restored.interrupted.executionPhase, 'executing', 'Claim must be persisted before the action');
+    await assert.rejects(() => engine.resume(restored, 'test-recovery-interrupt', true), /automatic retry is blocked/);
+    const blockedFresh = await engine.run(restored, 'please continue');
+    assert.strictEqual(blockedFresh.interrupted, true, 'New turn must not silently discard uncertain operation');
+    const cleared = await engine.resume(restored, 'test-recovery-interrupt', false, 'Checked the result');
+    assert.ok(cleared.output.includes('without re-executing'), 'Explicit rejection clears marker without model/tool replay');
+    assert.strictEqual(restored.interrupted, null);
+
     // Test 6: Smart HITL Repeat Grant Reuse, /approve Management & Unattended Cron Pre-Authorization
     console.log('▶ Test 6: Smart HITL Grant Reuse, /approve Management & Unattended Cron Pre-Authorization');
     const listGrantsRes = await runner.handleSlashCommand(session, '/approve list');

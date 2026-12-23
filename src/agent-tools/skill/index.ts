@@ -794,7 +794,7 @@ export async function runSkillScriptAsync(
 }
 
 /**
- * Hydrates one or more dormant tool namespaces or specific functions (e.g. "web.searchAsync")
+ * Hydrates one or more dormant tool namespaces or specific functions (e.g. "web.searchWebAsync")
  * from <available_skill_index> on demand.
  * Returns a compact 1-line status + function list; full schemas are injected solely via <skill_library> (SSOT).
  */

@@ -7,7 +7,7 @@ import skillLoader from '../skills/skill-loader.js';
 import logger from '../../infra/log/index.js';
 import { FlagParser } from '../utils/flag-parser.js';
 import { isPersonaProfile } from '../profile/profile-utils.js';
-import { INITIAL_SKILL_SEEDS, INITIAL_CONVERSATIONAL_PATTERNS } from '../seeds/index.js';
+import { INITIAL_SKILL_SEEDS, INITIAL_CONVERSATIONAL_PATTERNS, HYDRATED_TOOL_TTL_TURNS } from '../seeds/index.js';
 import intentDict from '../intent/intent-dictionary.js';
 import semanticMatcher from '../intent/semantic-matcher.js';
 import skillbookManager from '../../agent-tools/index.js';
@@ -81,7 +81,6 @@ export class ContextRouter {
       .filter((s: any) => s?.name && (s?.category === 'plugin' || s?.category === 'mcp' || !builtInSkillNames.has(s.name)))
       .map((s: any) => s.name);
 
-    const HYDRATED_TOOL_TTL_TURNS = 2;
     const getSkillNamespace = (entry: string): string => {
       const dotIdx = entry.indexOf('.');
       return dotIdx === -1 ? entry : entry.slice(0, dotIdx);
@@ -100,9 +99,9 @@ export class ContextRouter {
       if (hasExplicitProfileSkills && !baseSkills.includes(ns) && !dynamicExtSkills.includes(ns)) {
         return false;
       }
-      // On new user turns (iteration === 0), demote hydrated tools unused for >= 2 turns back to Stub (<available_skill_index>)
+      // Expiration is for the entire user turn, including every subsequent model iteration.
       const lastUsedTurn = typeof hydratedToolMeta[t]?.lastUsedTurn === 'number' ? hydratedToolMeta[t].lastUsedTurn : undefined;
-      if (iteration === 0 && lastUsedTurn !== undefined && currentUserTurn - lastUsedTurn >= HYDRATED_TOOL_TTL_TURNS) {
+      if (lastUsedTurn !== undefined && currentUserTurn - lastUsedTurn >= HYDRATED_TOOL_TTL_TURNS) {
         return false;
       }
       return true;

@@ -51,15 +51,21 @@ export class BrainEngine {
     // Normalize session context (including legacy path migration)
     contextManager.normalize(session);
 
+    // A process may have stopped after the approved action began. Never silently discard or replay an uncertain outcome.
+    if (session.interrupted?.executionPhase === 'executing') {
+      return {
+        output: 'An approved tool may already have executed, but its outcome could not be confirmed. Verify the external state before using /reject to clear the recovery marker. No tool was retried.',
+        stats: { apiCalls: 0, tokens: 0 },
+        interrupted: true,
+        interruptId: session.interrupted.interruptId,
+        interruptPayload: session.interrupted,
+      };
+    }
+
     // Clear abandoned HITL interrupt state when a fresh user turn starts instead of /approve or /reject
     if (session.interrupted) {
       logger.info(`[Engine] Clearing superseded HITL interrupt [${session.interrupted.interruptId || 'unknown'}] on new turn.`);
-      session.interrupted = null;
-      try {
-        stateManager.saveSessionSync(session);
-      } catch (saveErr: any) {
-        logger.debug(`[Engine] Session save skipped clearing superseded HITL interrupt: ${saveErr?.message || saveErr}`);
-      }
+      stateManager.clearInterruptIfCurrent(session, session.interrupted.interruptId);
     }
 
     logger.info(
@@ -118,6 +124,7 @@ export class BrainEngine {
     if (!session.context.layer) session.context.layer = {};
     if (effectiveInput && !effectiveInput.trim().startsWith('<')) {
       (session.context as any)._userTurnIndex = Number((session.context as any)._userTurnIndex || 0) + 1;
+      contextManager.pruneExpiredHydratedTools(session);
       session.context.layer.user_answer = effectiveInput;
       if (session.context.cache && !session.context.cache.taskGoal) {
         session.context.cache.taskGoal = effectiveInput.slice(0, 200);
@@ -156,15 +163,21 @@ export class BrainEngine {
     let nextInput = '';
     const nextIteration = (state.iteration || 0) + 1;
 
-    // Clear frozen state from session and persist
-    session.interrupted = null;
-    try {
-      stateManager.saveSessionSync(session);
-    } catch (saveErr: any) {
-      logger.debug(`[Engine] Session save skipped during HITL resume: ${saveErr?.message || saveErr}`);
+    const clearInterrupt = () => stateManager.clearInterruptIfCurrent(session, interruptId);
+
+    if (savedState.executionPhase === 'executing') {
+      if (approved) {
+        throw new Error('The approved tool may already have executed. Verify the outcome before clearing the recovery marker; automatic retry is blocked.');
+      }
+      clearInterrupt();
+      return {
+        output: 'Recovery marker cleared without re-executing the approved tool. The prior outcome is unknown; verify the external state before repeating the operation.',
+        stats,
+      };
     }
 
     if (!approved) {
+      clearInterrupt();
       logger.audit({
         type: 'HITL_REJECTED',
         sessionId: session.sessionId,
@@ -190,6 +203,8 @@ export class BrainEngine {
         error: `Action denied by user: ${feedback || 'Rejected'}`,
       }, undefined, savedState.state?.originalUserInput);
     } else {
+      // Claim the persisted interrupt before recording grants or invoking the tool.
+      stateManager.claimInterruptForExecution(session, interruptId);
       logger.audit({
         type: 'HITL_APPROVED',
         sessionId: session.sessionId,
@@ -249,6 +264,9 @@ export class BrainEngine {
         undefined,
         savedState.state?.originalUserInput
       );
+      // Record the outcome in the session before clearing the claim. If writing fails,
+      // retain the executing marker and require reconciliation rather than replay.
+      clearInterrupt();
     }
 
     const stepRes = await this._runStep(session, nextInput, currentHistory, stats, nextIteration, onProgress);
@@ -356,9 +374,6 @@ export class BrainEngine {
 
       // ── Profile Skill Authorization Check ────────────────────────────────
       const allowedSkills = session?.context?.skills;
-      const hydratedTools: string[] = Array.isArray((session?.context as any)?.hydratedTools)
-        ? (session?.context as any).hydratedTools
-        : [];
       const fullToolKey = `${toolCall.skill}.${toolCall.skillName}`;
       const toolModuleMeta = (skillRegistry as any)[toolCall.skill];
       const isDynamicExtension = Boolean(
@@ -370,11 +385,10 @@ export class BrainEngine {
       );
       const isPullReadAllowed = READONLY_PULL_TOOLS.has(fullToolKey);
 
-      const isHydrated = hydratedTools.some((entry) => entry === toolCall.skill || entry === fullToolKey);
+      // Hydration only changes prompt visibility, never the profile permission boundary.
       if (
         Array.isArray(allowedSkills) &&
         !allowedSkills.includes(toolCall.skill) &&
-        !isHydrated &&
         !isDynamicExtension &&
         !isPullReadAllowed
       ) {

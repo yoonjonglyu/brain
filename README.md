@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Harness_%C3%97_Doll-Aria_(Azure_Dragon)-0EA5E9" alt="Harness x Doll">
   <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-0284C7" alt="Protocol">
-  <img src="https://img.shields.io/badge/Tests-78_Hermetic_Suites-10B981" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-79_Hermetic_Suites-10B981" alt="Tests">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
@@ -310,7 +310,7 @@ brain/
 │   └── sessions/           # State sessions & sliding window turn history
 ├── docs/                   # Detailed Technical Subsystem Specifications
 ├── scripts/                # Verification runners, installers & systemd units
-│   ├── run_all_tests.ts    # 78 hermetic test suites orchestrator
+│   ├── run_all_tests.ts    # 79 hermetic test suites orchestrator
 │   └── brain-gateway.service # Linux systemd background service unit
 ├── skills/                 # Pull-First standard SKILL.md packages (14 skills)
 ├── src/                    # Pure TypeScript Source Tree (Zero non-code artifacts)
@@ -376,7 +376,7 @@ brain/
 | | `/council` | `[--profiles=a,b] [--rounds=n] [--wt] <topic>` | Multi-profile collaboration handoff (`architect→developer→reviewer`) or roundtable |
 | | `/briefing` | `[limit]` | Review the latest executive task briefing ledger |
 | | `/cron` | `[list \| pause \| resume \| delete]` | Manage recurring scheduled background jobs |
-| | `/rsi` | `[status \| inspect \| proposals \| reject \| promote \| reconcile]` | Inspect RSI boundary, manage isolated patch proposals & reconcile updates |
+| | `/rsi` | `[status \| list \| show <no\|id> [--full] \| promote \| reject \| reconcile \| boundary \| help]` | Inspect RSI boundary, manage isolated patch proposals & reconcile updates |
 | | `/goal` | `<objective>` (alias `/project`) | Decompose a high-level goal into actionable milestones |
 | | `/approve` | `[once \| session \| always \| mode <manual\|auto\|turbo> \| list \| revoke \| clear]` | Authorize Tier 4 operations, manage grants & switch HITL policy mode |
 | | `/reject` | `[reason]` | Reject a high-risk operation and resume loop |
@@ -487,7 +487,7 @@ The i18n engine dynamically injects language directives into prompt assemblies t
 
 ## 🧪 Testing & Quality Assurance
 
-Brain maintains a 100% test pass rate across all **64 hermetic test suites** (including P0 security regression tests in `tests/core/p0-security-audit.test.ts`, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, focus compaction & slash flag suites, and real-config architectural invariants in `tests/core/invariants.test.ts`) with strict sandbox isolation:
+Brain includes **79 hermetic test suites** (including P0 security regression tests in `tests/core/p0-security-audit.test.ts`, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, focus compaction & slash flag suites, and real-config architectural invariants in `tests/core/invariants.test.ts`) with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)
@@ -499,7 +499,7 @@ pnpm run build && pnpm run test:smoke
 # 3. Environment & 24-scenario Golden Eval
 pnpm run doctor && pnpm run eval
 
-# 4. All 64 hermetic integration suites (100% sandbox isolation)
+# 4. All 79 hermetic integration suites (100% sandbox isolation)
 pnpm run test:all
 ```
 
@@ -533,3 +533,7 @@ This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)**
 - **Trademark & Name Protection (Section 7e)**: Prohibits the use of the author's name ("Yoonjong Ryu (@yoonjonglyu)") or project name ("Brain") for publicity, commercial endorsement, or advertising without express written permission.
 
 See the [LICENSE](./LICENSE) file for complete legal text and terms.
+
+### Runtime reliability (Unreleased)
+
+Tool hydration mounts schemas on demand without granting execution permission. Unused hydration expires after two user turns. Explicit HITL approvals are durably claimed before execution; if a crash leaves the outcome uncertain, verify the external state and use `/reject` to clear the recovery marker without automatic replay. See [Elastic Context](docs/ELASTIC_CONTEXT.md) and [Guards](docs/GUARDS.md).

@@ -96,10 +96,13 @@ async function runTests() {
     assert.ok(Array.isArray(hydRes.functions) && hydRes.functions.length >= 2, 'hydrateToolsAsync must return compact function name list');
     assert.ok(typeof hydRes.message === 'string' && !hydRes.message.includes('\n'), 'hydrateToolsAsync message must be a 1-line summary');
 
-    const partialRes = await hydrateToolsAsync(['web.searchAsync', 'cron.createJobAsync']);
+    const partialRes = await hydrateToolsAsync(['web.searchWebAsync', 'cron.scheduleCronAsync']);
     assert.strictEqual(partialRes.success, true);
-    assert.deepStrictEqual(partialRes.hydrated, ['web.searchAsync', 'cron.createJobAsync']);
-    assert.deepStrictEqual(partialRes.functions, ['web.searchAsync', 'cron.createJobAsync']);
+    assert.deepStrictEqual(partialRes.hydrated, ['web.searchWebAsync', 'cron.scheduleCronAsync']);
+    assert.deepStrictEqual(partialRes.functions, ['web.searchWebAsync', 'cron.scheduleCronAsync']);
+    const missingRes = await hydrateToolsAsync(['web.nonexistentTool']);
+    assert.strictEqual(missingRes.success, false, 'Unknown function must not be mounted');
+    assert.deepStrictEqual(missingRes.missing, ['web.nonexistentTool']);
 
     console.log('  ✅ Pull-First skill catalog, explicit/hydrated SKILL.md injection & hydrateToolsAsync verified');
   }

@@ -208,3 +208,10 @@ export interface IStateStorageAdapter {
 - **CLI 명령**: `brain backup <create|list|verify|restore|storage|clean>`, `brain data reset <scope>`, `brain uninstall [--purge-data]`.
   - `restore`: 검증(`verifyBackupArchive`) + `pre-restore-*.tar.gz` 자동 안전 백업 + WAL/SHM 정리 후 원자적 교체 + 홈 경로 JSON 이스케이프 재매핑.
   - `uninstall`: 게이트웨이 중지 및 등록된 스케줄 작업 제거 후 기본값으로 `~/.brain` 데이터를 보존(`--purge-data` + `DELETE` 확인 시에만 영구 삭제).
+
+## HITL approval persistence (Unreleased)
+
+- `StateManager.saveSessionSync(session, true)` fails closed on persistence errors at the approval boundary.
+- `claimInterruptForExecution` reads the persisted interrupt inside an immediate SQLite transaction and records `executionPhase: executing` before side effects.
+- `clearInterruptIfCurrent` compares the stored interrupt ID and phase; stale rejection or a superseding turn cannot discard another execution claim.
+- A recovered `executing` marker means the external outcome is unknown. The engine blocks approval replay and new automated work until an operator checks the external result and explicitly clears the marker. This is not an exactly-once guarantee for every external action.
