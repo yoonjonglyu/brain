@@ -8,7 +8,7 @@
 > 엄격한 XML 네이티브 통신 규약(Brain XML Protocol v2.3.0), 병렬 도구 호출, 실시간 사고 스트리밍(`<thinking>`), 무압축 불변 가드레일, 모델 기반 유동 컴팩션, 스마트 HITL(`Manual` / `Auto` / `Turbo` + Hardline Blocklist), 선택적 장착 자아 **`Dolls` (`Aria · 청룡`)** 및 멀티 모델 라우팅을 제공합니다.
 
 > **[2026-12 Production Release v2.0.9 / Protocol v2.3.0]**: 
-> - **Parallel Tool Calling**: 단일 턴 내 다중 `<tool_call>` 배치 실행 지원 (`Promise.all` 동시성 확보 및 턴 고갈 방지).
+> - **Parallel Tool Calling**: 단일 턴 내 다중 `<tool_call>` 배치 실행 지원 (독립적 읽기 도구만 병렬 실행하고, 변경·미확인 효과는 순차 실행하여 경합을 방지).
 > - **Transparent Thinking**: 중간 진행 상황과 계획을 `<thinking>` 태그로 분리하여 CLI/UI 및 메신저에 실시간 브로드캐스팅.
 > - **Single-Shot Directory Overview**: `file.inspectDirectoryOverview`를 통한 프로젝트 트리 및 핵심 파일 프리뷰 원샷 분석.
 > - **Dynamic Workspace Binding**: `-C` / `--workspace` CLI 플래그 및 `/cd`, `/pwd`, `/workspace` 슬래시 커맨드로 자유로운 멀티 프로젝트 전환.
@@ -687,7 +687,7 @@ v2.3.0부터는 **단일/다중 도구 병렬 호출(Parallel Tool Calling)**과
 ```
 
 ### 4.5 엔진 $\rightarrow$ 모델 피드백 루프 (Turn 2, 배치 결과 집약)
-엔진은 병렬 실행된 모든 도구의 결과를 `Promise.all`로 취합하여 **단 1회의 턴 소비**로 피드백을 전달합니다:
+엔진은 검증된 독립적 읽기 도구의 결과를 `Promise.all`로 취합합니다. 쓰기 또는 효과 미확인 도구가 포함되면 선언 순서에 따라 실행하고, 두 경우 모두 단일 배치 피드백을 모델에 전달합니다:
 ```xml
 <agent_response>
   <tool_result>

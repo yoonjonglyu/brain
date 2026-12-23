@@ -80,7 +80,7 @@ Brain은 **하네스(실행 엔진·도구·기억·가드레일)**와 그 위�
 | **포터블 다중 환경 런타임** | 전역 실행 바이너리(`brain`, `brain-gateway`), 크로스 플랫폼 원라인 설치기(`install.sh`, `install.ps1`), 격리된 개인 홈(`~/.brain/`), `brain doctor` 자가 진단, Docker/systemd 데몬 완벽 지원. |
 | **마이크로커널 및 확장 플러그인 코어** | IoC `ServiceContainer`(토큰 기반 DI), `EventBus`(라이프사이클/도구 이벤트), 제네릭 `Registry<T>`, 매니페스트 검증 기반 동적 플러그인 로더 지원. |
 | **커맨드 레지스트리 및 도메인 핸들러** | 모듈화된 도메인 명령어 핸들러(`system`, `model`, `session`, `approval`, `task`, `memory`, `skill`, `gateway`, `doctor`, `budget`)를 CLI·웹·메신저에서 일관되게 실행. |
-| **XML 프로토콜 v2.3.0 및 병렬 도구 호출** | 구조화된 XML 태그로 JSON 이스케이프 환각을 차단하고, 단일 턴 내 다중 도구 동시 실행(`Promise.all`) 및 실시간 `<thinking>` 진행 상황 방송 지원. |
+| **XML 프로토콜 v2.3.0 및 병렬 도구 호출** | 구조화된 XML 태그로 JSON 이스케이프 환각을 차단하고, 단일 턴 내 독립적 읽기 도구 병렬 실행 및 쓰기·미확인 효과가 포함된 배치의 순차 실행, 실시간 `<thinking>` 진행 상황 방송 지원. |
 | **고수준 디렉터리 통합 개요** | `file.inspectDirectoryOverview`로 폴더 계층과 핵심 파일 프리뷰를 단 1회 호출로 파악해 지루한 다중 턴 탐색 루프 제거. |
 | **동적 워크스페이스 바인딩** | `-C` / `--workspace` 플래그 및 `/cd`, `/pwd`, `/workspace` 슬래시 명령어로 작업공간 경계를 지키며 여러 프로젝트를 자유롭게 전환. |
 | **무압축 코딩·지식 아카이빙 가드레일** | 시스템 프롬프트 원문을 보존하며 프로젝트 루트 `BRAIN.md` 유지, Conventional Commits Git 규율 및 TDD 검증 원칙 준수. |

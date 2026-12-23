@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Ordered mixed tool batches containing mutations or unknown effects so a subsequent read observes prior writes; independent read-only batches remain parallel.
 - Removed repository-wide test cleanup of generic subagent worktrees/branches and unrelated scratch directories. Tests now tear down only their own unique sandbox/fixture.
 - Removed filesystem path attributes from pure conversational Tier 0 prompts while retaining them for tool-enabled/continuation requests, preventing long checkout paths from inflating micro context.
 - Corrected RSI numeric shorthand (`/rsi 1`, including `--full`) without recursively passing an optional command context to a required-context handler.

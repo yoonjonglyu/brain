@@ -79,6 +79,7 @@ src/
 
 ## Runtime invariants
 - Hydration is schema visibility, not execution authorization. Canonical names such as `web.searchWebAsync` can be mounted; use the live tool catalog rather than inventing aliases. Expired hydration stays absent across all iterations.
+- Only independent read-only calls run in parallel. Mixed/unknown effects execute in declared order; do not assume a subsequent mutation can safely depend on an unverified result.
 - Pure greeting prompts omit filesystem paths; tool-enabled prompts retain authoritative runtime paths.
 - Explicit HITL claims are persisted before the tool runs. An uncertain execution marker requires external outcome verification, not an automatic repeat.
 

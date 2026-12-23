@@ -3,6 +3,7 @@ import { parseAgentXml } from '../../src/protocol/parser.js';
 import { validate } from '../../src/protocol/validator.js';
 import { buildToolFeedbackXml } from '../../src/protocol/builder.js';
 import { inspectDirectoryOverview } from '../../src/agent-tools/file/index.js';
+import responseDispatcher from '../../src/core/engine/response-dispatcher.js';
 
 async function runTests() {
   console.log('🧪 Starting Parallel Tool Calling & Inspect Directory Tests...\n');
@@ -62,6 +63,45 @@ async function runTests() {
   const countOfToolResult = (feedbackXml.match(/<tool_result>/g) || []).length;
   assert.strictEqual(countOfToolResult, 2, 'Should contain two <tool_result> blocks');
   console.log('  ✅ Batch tool feedback XML built correctly with 2 <tool_result> blocks.\n');
+
+  // Test dispatcher ordering with a controlled asynchronous executor (no filesystem mutation).
+  const fixtureContext = () => ({
+    session: { sessionId: 'parallel-order-test', context: { layer: {} }, history: [] },
+    currentInput: 'test', currentHistory: [], stats: { apiCalls: 0, tokens: 0 },
+    iteration: 0, maxIterations: 5, onProgress: null, modelOverride: null,
+    toolGuardrailTracker: { failureStreak: 0, toolNameFailureStreak: 0, identicalSuccessStreak: 0, pollingCount: 0 },
+  });
+  const writeThenRead = [
+    { request_id: 'write', skill: 'file', skillName: 'writeFileAsync', args: { filePath: 'fixture.txt', data: 'new' } },
+    { request_id: 'read', skill: 'file', skillName: 'readFileAsync', args: { filePath: 'fixture.txt' } },
+  ];
+  const order: string[] = [];
+  let value = 'old';
+  let observed = '';
+  await responseDispatcher.handleToolCall({ tool_calls: writeThenRead }, '', fixtureContext() as any, async (tc) => {
+    order.push(tc.request_id + ':start');
+    if (tc.request_id === 'write') {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      value = 'new';
+    } else observed = value;
+    order.push(tc.request_id + ':end');
+    return { toolResult: { request_id: tc.request_id, skill: tc.skill, skillName: tc.skillName, success: true, output: value } };
+  }, () => false, (s) => s);
+  assert.deepStrictEqual(order, ['write:start', 'write:end', 'read:start', 'read:end']);
+  assert.strictEqual(observed, 'new', 'Read dependent on a prior write must observe the new value');
+
+  let activeReads = 0;
+  let peakReads = 0;
+  await responseDispatcher.handleToolCall({ tool_calls: [
+    { request_id: 'r1', skill: 'file', skillName: 'readFileAsync', args: { filePath: 'a.txt' } },
+    { request_id: 'r2', skill: 'file', skillName: 'readFileAsync', args: { filePath: 'b.txt' } },
+  ] }, '', fixtureContext() as any, async (tc) => {
+    activeReads++; peakReads = Math.max(peakReads, activeReads);
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    activeReads--;
+    return { toolResult: { request_id: tc.request_id, skill: tc.skill, skillName: tc.skillName, success: true, output: 'fixture' } };
+  }, () => false, (s) => s);
+  assert.strictEqual(peakReads, 2, 'Independent read-only calls must retain parallelism');
 
   // Test 3: inspectDirectoryOverview tool execution
   console.log('▶ Test 3: inspectDirectoryOverview execution');

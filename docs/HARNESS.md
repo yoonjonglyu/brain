@@ -369,7 +369,9 @@ export interface IHarnessCore {
 }
 ```
 
-## HITL 실행 복구 경계 (Unreleased)
+## 배치 실행 순서 및 HITL 실행 복구 경계 (Unreleased)
+
+독립적인 읽기 전용 도구는 기존 병렬 처리를 유지합니다. 쓰기 또는 효과 미확인 도구가 포함된 배치는 선언 순서대로 실행하여 이전 변경을 후속 읽기가 관측하지 못하는 경합을 방지합니다.
 
 - 승인 대기 상태를 SQLite에 엄격하게 저장한 뒤 승인 요청을 노출합니다. 승인 시 `claimInterruptForExecution`이 즉시 트랜잭션으로 `executionPhase: executing`을 기록하고 도구를 실행합니다.
 - 결과 기록 뒤 `clearInterruptIfCurrent`가 동일한 인터럽트 ID와 실행 단계를 확인하여 제거합니다. 오래된 승인/거절은 다른 실행 상태를 덮어쓰지 않습니다.

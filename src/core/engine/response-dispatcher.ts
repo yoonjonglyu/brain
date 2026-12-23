@@ -38,6 +38,15 @@ const DESKTOP_GUI_TOOL_NAMES = new Set([
   'setClipboardAsync',
 ]);
 
+function canRunReadOnlyInParallel(tc: ToolCallParsed, isReadOnlyShellCommandFn: (command: string) => boolean): boolean {
+  if (tc.skill === 'shell' && tc.skillName === 'executeCommandAsync') {
+    return typeof tc.args?.command === 'string' && isReadOnlyShellCommandFn(tc.args.command);
+  }
+  const meta = skillRegistry.getFunctionMetadata(tc.skill, tc.skillName);
+  // Missing metadata is not evidence that an action is a safe independent read.
+  return Boolean(meta && (meta.riskTier ?? meta.tier) === 1 && meta.idempotent === true && !isMutatingToolCall(tc));
+}
+
 function isMutatingToolCall(tc?: { skill?: string; skillName?: string }): boolean {
   const fn = String(tc?.skillName || '');
   return /(?:write|replace|append|delete|create|remove|rename|move|execute|patch|apply|set|update|run|install|commit|push|click|type|hotkey|drag)/i.test(
@@ -393,8 +402,10 @@ export class ResponseDispatcher {
     const hasDesktopGuiBatch =
       toolCalls.length > 1 &&
       toolCalls.some((tc) => tc.skill === 'system' && DESKTOP_GUI_TOOL_NAMES.has(tc.skillName));
+    const hasOrderedBatch = hasDesktopGuiBatch || (toolCalls.length > 1 &&
+      toolCalls.some((tc) => !canRunReadOnlyInParallel(tc, isReadOnlyShellCommandFn)));
     logger.info(
-      `[Engine] Executing ${toolCalls.length} tool call(s) ${hasDesktopGuiBatch ? 'sequentially (desktop order preserved)' : 'in parallel'} (iter ${ctx.iteration + 1})`
+      `[Engine] Executing ${toolCalls.length} tool call(s) ${hasOrderedBatch ? 'sequentially (side-effect order preserved)' : 'in parallel (independent reads)'} (iter ${ctx.iteration + 1})`
     );
     for (const tc of toolCalls) {
       if (ctx.onProgress) {
@@ -408,10 +419,10 @@ export class ResponseDispatcher {
       }
     }
 
-    // 2. Execute sequentially when desktop GUI ordering matters (short-circuit on desktop policy block),
-    // otherwise execute independent tool calls in parallel.
+    // 2. Preserve model order for mutations and unknown effects (including reads that may depend on previous writes).
+    // Retain parallelism only for demonstrably independent read-only tools.
     let executed: Array<{ tc: ToolCallParsed; toolResult: any }>;
-    if (hasDesktopGuiBatch) {
+    if (hasOrderedBatch) {
       executed = [];
       let blockedDesktopReason: string | null = null;
       for (const tc of toolCalls) {
