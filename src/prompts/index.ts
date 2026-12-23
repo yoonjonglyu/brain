@@ -563,9 +563,11 @@ export class PromptBook {
         dollIdentityXml ||
         (loadedDollMgr && typeof loadedDollMgr.getStatusSnapshot === 'function' && loadedDollMgr.getStatusSnapshot()?.genome?.enabled)
       );
-      const homeDir = String(PATHS.brain || '');
-      const scratchDir = String(PATHS.scratch || '');
-      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}" home_dir="${escapeXml(homeDir)}" workspace_root="${escapeXml(wsRoot)}" scratch_dir="${escapeXml(scratchDir)}" now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}" version="${escapeXml(PACKAGE_VERSION)}" protocol="${escapeXml(PROTOCOL_VERSION)}" profile="${escapeXml(roleName)}" active_model="${escapeXml(activeModel)}" approval_mode="${escapeXml(approvalMode)}" sandbox="${escapeXml(sandboxDriver)}" doll="${dollMounted ? 'mounted' : 'off'}"${channelCaps} />`;
+      const includeDirs = plan.tier > 0 || (options.iteration || 0) > 0;
+      const dirAttrs = includeDirs
+        ? ` home_dir="${escapeXml(String(PATHS.brain || ''))}" workspace_root="${escapeXml(wsRoot)}" scratch_dir="${escapeXml(String(PATHS.scratch || ''))}"`
+        : ` workspace_root="${escapeXml(wsRoot)}"`;
+      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}"${dirAttrs} now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}" version="${escapeXml(PACKAGE_VERSION)}" protocol="${escapeXml(PROTOCOL_VERSION)}" profile="${escapeXml(roleName)}" active_model="${escapeXml(activeModel)}" approval_mode="${escapeXml(approvalMode)}" sandbox="${escapeXml(sandboxDriver)}" doll="${dollMounted ? 'mounted' : 'off'}"${channelCaps} />`;
     }
 
     // 4.11 Deterministic Verified State Ledger (Plane 1 SSOT — zero narrative drift; omit on fresh Tier 0 greetings)

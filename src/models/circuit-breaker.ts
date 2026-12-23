@@ -60,7 +60,7 @@ export class CircuitBreaker {
     const state = this._states.get(modelId) || 'CLOSED';
     const cooldownUntil = this._circuitCooldowns.get(modelId);
 
-    if ((state === 'OPEN' || state === 'QUARANTINED') && cooldownUntil && Date.now() > cooldownUntil) {
+    if ((state === 'OPEN' || state === 'QUARANTINED') && (!cooldownUntil || Date.now() > cooldownUntil)) {
       // Transition to HALF_OPEN while PRESERVING failure/quarantine/overload streaks!
       // Only recordSuccess() clears penalty and returns to CLOSED.
       this._circuitCooldowns.delete(modelId);

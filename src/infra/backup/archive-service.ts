@@ -39,8 +39,38 @@ export function formatBackupTimestamp(date: Date = new Date()): string {
   return date.toISOString().replace(/[:.]/g, '-').slice(0, 19);
 }
 
+let cachedTarConfig: { bin: string; forceLocal: boolean } | null = null;
+
+function resolveTarConfig(): { bin: string; forceLocal: boolean } {
+  if (cachedTarConfig) return cachedTarConfig;
+  if (process.platform === 'win32') {
+    const winTar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+    if (fs.existsSync(winTar)) {
+      cachedTarConfig = { bin: winTar, forceLocal: false };
+      return cachedTarConfig;
+    }
+    try {
+      const ver = execFileSync('tar', ['--version'], {
+        encoding: 'utf8',
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      if (/GNU tar/i.test(ver)) {
+        cachedTarConfig = { bin: 'tar', forceLocal: true };
+        return cachedTarConfig;
+      }
+    } catch {
+      // Fall through to default tar binary
+    }
+  }
+  cachedTarConfig = { bin: 'tar', forceLocal: false };
+  return cachedTarConfig;
+}
+
 function runTar(args: string[]): string {
-  return execFileSync('tar', args, {
+  const { bin, forceLocal } = resolveTarConfig();
+  const finalArgs = forceLocal ? ['--force-local', ...args] : args;
+  return execFileSync(bin, finalArgs, {
     encoding: 'utf8',
     windowsHide: true,
     maxBuffer: 20 * 1024 * 1024,
