@@ -10,6 +10,7 @@ import {
 } from '../../src/infra/build-stamp.js';
 import { cleanStaleGatewayPid, reapScratchDirectory } from '../../src/infra/scratch-reaper.js';
 import { updateHandler } from '../../src/commands/update.js';
+import { createTestSandbox } from '../helpers/test-sandbox.js';
 
 async function run(): Promise<void> {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-hygiene-'));
@@ -112,6 +113,24 @@ async function run(): Promise<void> {
     assert.strictEqual(fs.existsSync(freshFile), true);
     assert.strictEqual(fs.existsSync(lockedDir), true);
     assert.strictEqual(fs.existsSync(skewFile), true);
+
+    // Test sandbox teardown must preserve sibling running jobs and user worktrees.
+    const fixtureRepo = path.join(tmpRoot, 'fixture-repo');
+    const sentinelWorktree = path.join(fixtureRepo, '.worktrees', 'subagent-real-user-work');
+    const siblingScratch = path.join(fixtureRepo, '.brain', 'scratch', 'test_in_progress');
+    for (const dir of [sentinelWorktree, siblingScratch]) {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'keep.txt'), 'must survive');
+    }
+    const sandboxA = createTestSandbox('parallel', fixtureRepo);
+    const sandboxB = createTestSandbox('parallel', fixtureRepo);
+    assert.notStrictEqual(sandboxA.sandboxDir, sandboxB.sandboxDir);
+    sandboxA.cleanup();
+    assert.ok(!fs.existsSync(sandboxA.sandboxDir));
+    assert.ok(fs.existsSync(sandboxB.sandboxDir), 'Concurrent suite sandbox must survive');
+    assert.ok(fs.existsSync(path.join(sentinelWorktree, 'keep.txt')), 'User worktree must survive');
+    assert.ok(fs.existsSync(path.join(siblingScratch, 'keep.txt')), 'Unowned scratch must survive');
+    sandboxB.cleanup();
 
     // 3. /update plan read-only output
     const planText = formatUpdatePlan({

@@ -499,7 +499,7 @@ pnpm run build && pnpm run test:smoke
 # 3. Environment & 24-scenario Golden Eval
 pnpm run doctor && pnpm run eval
 
-# 4. All 79 hermetic integration suites (100% sandbox isolation)
+# 4. All 79 hermetic integration suites (owned test-sandbox teardown)
 pnpm run test:all
 ```
 

@@ -224,7 +224,6 @@ async function testPriority3SubagentWorktreeIsolation() {
 }
 
 async function run() {
-  const root = path.resolve(import.meta.dirname, '../..');
   try {
     await testPriority1CheckpointsAndRewind();
     await testPriority2ClarificationTool();
@@ -233,27 +232,6 @@ async function run() {
   } catch (err: any) {
     console.error('\n❌ [Test Failure]:', err.stack || err.message);
     process.exit(1);
-  } finally {
-    try {
-      const scratchSandbox = path.join(root, '.brain', 'scratch', 'test_sandbox_data');
-      if (fs.existsSync(scratchSandbox)) {
-        fs.rmSync(scratchSandbox, { recursive: true, force: true });
-      }
-      const wtDir = path.join(root, '.worktrees');
-      if (fs.existsSync(wtDir)) {
-        try {
-          const entries = fs.readdirSync(wtDir);
-          for (const entry of entries) {
-            if (entry.startsWith('subagent-test-') || entry.startsWith('test-')) {
-              try { fs.rmSync(path.join(wtDir, entry), { recursive: true, force: true }); } catch (_) {}
-            }
-          }
-          if (fs.readdirSync(wtDir).length === 0) {
-            try { fs.rmdirSync(wtDir); } catch (_) {}
-          }
-        } catch (_) {}
-      }
-    } catch (_) {}
   }
 }
 

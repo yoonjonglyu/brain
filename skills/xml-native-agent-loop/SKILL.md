@@ -77,6 +77,11 @@ src/
 
 > **Freshness note**: Always call `self.describeCapabilitiesAsync()` or `self.readHarnessDocAsync({"topic": "brain"})` for the live version, tool count, slash commands, Dolls, RSI, Backup, and OpenAI API gateway architecture rather than assuming static text is current.
 
+## Runtime invariants
+- Hydration is schema visibility, not execution authorization. Canonical names such as `web.searchWebAsync` can be mounted; use the live tool catalog rather than inventing aliases. Expired hydration stays absent across all iterations.
+- Pure greeting prompts omit filesystem paths; tool-enabled prompts retain authoritative runtime paths.
+- Explicit HITL claims are persisted before the tool runs. An uncertain execution marker requires external outcome verification, not an automatic repeat.
+
 ## Verification Workflow
 Run the TypeScript build and full hermetic test suite using `shell.executeCommandAsync`:
 ```bash

@@ -53,6 +53,7 @@ flowchart TD
 
 - `skill.hydrateToolsAsync(names)` accepts a namespace or canonical `namespace.function` (e.g. `web.searchWebAsync` or `cron.scheduleCronAsync`). It returns compact status and function names only; `<skill_library>` is the single source of mounted schemas. Unknown functions report `missing` rather than mounting arbitrary names.
 - The router preserves allowed mounted functions, with full / params / signature schema density driven by the context budget. Up to four hydration entries are kept; unused entries expire after two user turns. Expiration applies to every iteration, not only the initial prompt. The turn boundary and task/reset paths clean the entries and metadata.
+- Pure conversational Tier 0 omits filesystem path attributes from the dynamic runtime metadata. Operational requests, tool pull-catalog requests, and follow-up iterations retain home/workspace/scratch paths so long checkout paths do not consume the greeting budget.
 - Hydration changes prompt visibility, **not authorization**. The execution engine still enforces the active profile and existing explicit pull-read/dynamic extension rules, path and risk guards. An absent or expired schema is not a permission revocation for an otherwise authorized tool.
 
 ### 3. Iteration-Aware Delta Prompting & Profile Micro-Header

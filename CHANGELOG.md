@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Removed repository-wide test cleanup of generic subagent worktrees/branches and unrelated scratch directories. Tests now tear down only their own unique sandbox/fixture.
+- Removed filesystem path attributes from pure conversational Tier 0 prompts while retaining them for tool-enabled/continuation requests, preventing long checkout paths from inflating micro context.
 - Corrected RSI numeric shorthand (`/rsi 1`, including `--full`) without recursively passing an optional command context to a required-context handler.
 - Separated tool-schema hydration from profile authorization. Expired hydration state is pruned after two unused user turns and stays expired across subsequent iterations; task/reset clears hydration metadata.
 - Persisted HITL execution claims before side effects and compare-and-clear the stored approval phase. A partially executed approval is never automatically retried; verify the external outcome and explicitly clear the recovery marker before continuing.

@@ -177,6 +177,9 @@ async function runTests() {
 
     assert.ok(!guardManager.getGuard('agent').includes('\r'), 'Guardrail text must normalize CRLF to LF for cross-platform token stability');
     assert.ok(tMicro < 1200, 'Micro context must be under 1,200 tokens');
+    assert.ok(!pMicro.user.includes('workspace_root='), 'Pure greetings must not include potentially long workspace paths');
+    assert.ok(pFocused.user.includes('workspace_root=') && pFocused.user.includes('scratch_dir='),
+      'Operational requests must retain filesystem context');
     assert.ok(tFocused < 3500, 'Focused context must be under 3,500 tokens (within Soft-Budget)');
     assert.ok(tAgentic < 4800, 'Agentic context must be under 4,800 tokens (within Soft-Budget)');
 

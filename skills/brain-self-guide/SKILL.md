@@ -31,6 +31,7 @@ Use the `self` tool instead of guessing:
    - `self.revertSettingAsync({"changeId": "<id>"})` (omit `changeId` to undo the latest change)
 
 ## 3. Approval / Security Rules
+- For an approval left in an uncertain executing state, verify the external outcome before clearing the marker with `/reject`; never repeat the approved action automatically.
 - Settings reuse the active HITL / YOLO policy (`approval_mode` in `<runtime_environment>`): `manual` | `auto` | `turbo`.
 - **Tier 2** (safe reversible: `system.locale`, `system.logLevel`, `default.*`, `harness.*`, `models.*`, `doll.*`) apply cleanly with audit trail & rollback ID.
 - **Tier 3** (`budget.*`, `sandbox.driver`) ask for approval in `manual` mode; proceed with audit trail in `auto`/`turbo` mode (blocked in unattended runs).

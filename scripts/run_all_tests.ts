@@ -1,7 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import { spawnSync } from 'child_process';
-import { createTestSandbox, cleanupGlobalTestArtifacts } from '../tests/helpers/test-sandbox.js';
+import { createTestSandbox } from '../tests/helpers/test-sandbox.js';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -69,10 +69,7 @@ function discoverTestSuites(): DiscoveredSuite[] {
   return suites;
 }
 
-// 1. Initial hygiene sweep before running tests
-cleanupGlobalTestArtifacts(PROJECT_ROOT);
-
-// 2. Initialize Hermetic Test Sandbox
+// Initialize a unique owned sandbox. Do not sweep the host's worktrees or branches.
 const sandbox = createTestSandbox('runner');
 console.log('========================================================');
 console.log('🧪 [Test Harness] Initializing Hermetic Test Sandbox...');
@@ -81,12 +78,10 @@ console.log('========================================================\n');
 
 process.on('SIGINT', () => {
   sandbox.cleanup();
-  cleanupGlobalTestArtifacts(PROJECT_ROOT);
   process.exit(1);
 });
 process.on('SIGTERM', () => {
   sandbox.cleanup();
-  cleanupGlobalTestArtifacts(PROJECT_ROOT);
   process.exit(1);
 });
 
@@ -174,7 +169,6 @@ for (let i = 0; i < allSuites.length; i++) {
 
 // 4. Final Sandbox & Artifact Teardown
 sandbox.cleanup();
-cleanupGlobalTestArtifacts(PROJECT_ROOT);
 
 console.log('\n========================================================================');
 console.log('📊 HERMETIC TEST EXECUTION SUMMARY');

@@ -82,9 +82,9 @@ async function runE2ETests() {
     blender: 'mock-fast-e2e',
   };
 
-  const testDir = path.join(import.meta.dirname, '../..', 'data', 'test_e2e');
-  if (fs.existsSync(testDir)) fs.rmSync(testDir, { recursive: true, force: true });
-  fs.mkdirSync(testDir, { recursive: true });
+  const fixtureRoot = path.join(import.meta.dirname, '../..', 'data');
+  fs.mkdirSync(fixtureRoot, { recursive: true });
+  const testDir = fs.mkdtempSync(path.join(fixtureRoot, 'test_e2e_'));
 
   const targetCodeFile = path.join(testDir, 'calculator.js');
   const relPath = path.relative(path.resolve(import.meta.dirname, '../..'), targetCodeFile);

@@ -613,10 +613,11 @@ export class PromptBook {
         dollIdentityXml ||
         (loadedDollMgr && typeof loadedDollMgr.getStatusSnapshot === 'function' && loadedDollMgr.getStatusSnapshot()?.genome?.enabled)
       );
-      const includeDirs = plan.tier > 0 || (options.iteration || 0) > 0;
+      // Pure greetings do not need filesystem details; long workspace paths otherwise inflate Tier 0.
+      const includeDirs = plan.tier > 0 || (options.iteration || 0) > 0 || showPullCatalog;
       const dirAttrs = includeDirs
         ? ` home_dir="${escapeXml(String(PATHS.brain || ''))}" workspace_root="${escapeXml(wsRoot)}" scratch_dir="${escapeXml(String(PATHS.scratch || ''))}"`
-        : ` workspace_root="${escapeXml(wsRoot)}"`;
+        : '';
       runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}"${dirAttrs} now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}" version="${escapeXml(PACKAGE_VERSION)}" protocol="${escapeXml(PROTOCOL_VERSION)}" profile="${escapeXml(roleName)}" active_model="${escapeXml(activeModel)}" approval_mode="${escapeXml(approvalMode)}" sandbox="${escapeXml(sandboxDriver)}" doll="${dollMounted ? 'mounted' : 'off'}"${channelCaps} />`;
     }
 
