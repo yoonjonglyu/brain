@@ -17,6 +17,7 @@
 | 문서 | 레이어 / 도메인 | 핵심 내용 |
 | :--- | :--- | :--- |
 | **[`system_architecture.ko.md`](./system_architecture.ko.md)** | **시스템 아키텍처** | 7대 계층 아키텍처 다이어그램, 서브시스템 분석, 엔드-투-엔드 시퀀스 및 디렉터리 맵 |
+| **[`ADAPTIVE_CONTEXT_POLICY.md`](./ADAPTIVE_CONTEXT_POLICY.md)** | **설계 제안** | 실행 한계, 정보 보존 하한, 비용 예산 분리 및 검증·모노레포 전환 단계 |
 | **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **상용 에이전트 백엔드** | 멀티테넌트 SaaS 인증(`bk_live_...`), 내구성 비동기 큐(`agent_jobs.db`), 분산 텔레메트리, 네이티브 RFC 6455 웹소켓 |
 | **[`HARNESS.md`](./HARNESS.md)** | **하네스 코어** | 단일 턴 실행 통제, 3단계 파이프라인, 토큰 버짓, 에러 규약 (**핵심 기준 문서**) |
 | **[`GUARDS.md`](./GUARDS.md)** | **가드레일** | 보안 정책, Zero-Trust 필터링, Path Traversal 격리, 프롬프트 인젝션 방어 |

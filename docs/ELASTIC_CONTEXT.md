@@ -2,6 +2,8 @@
 
 This document specifies Brain Harness's **Elastic Context Engine** and **Context Governance Architecture**.
 
+For the proposed next policy and its calibration plan, see [Adaptive Context Policy and Monorepo Boundaries](ADAPTIVE_CONTEXT_POLICY.md). The proposal does not change current runtime behavior.
+
 ---
 
 ## 🎯 Motivation & Goals
