@@ -552,7 +552,7 @@ export const helpHandler: SlashCommandHandler = {
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      if (handler.name === 'doll' || handler.name === 'model') {
+      if (handler.name === 'doll' || handler.name === 'model' || handler.name === 'update' || handler.name === 'backup') {
         return handler.execute(['help'], ctx);
       }
       const aliasText = handler.aliases?.length ? ` (aliases: ${handler.aliases.map((a: string) => `/${a}`).join(', ')})` : '';
@@ -569,8 +569,10 @@ export const helpHandler: SlashCommandHandler = {
       output: `=== 🧠 Brain Agent CLI Commands & Guide (v${PACKAGE_VERSION}) ===\n\n` +
         `[1. ⚙️ Quick Setup & Modes (Recommended)]\n` +
         `  • /setup              - Quick setup wizard: 3-stage pipeline, models, keys, gateways\n` +
+        `  • /init               - Re-initialize session state and context cache\n` +
         `  • /model [list|<no>]  - List registered AI models & switch active model (/model 1)\n` +
-        `  • /model pipeline [<n>] - Inspect 3-stage pipeline (Plan ➡️ Work ➡️ Verify) & apply presets\n` +
+        `  • /pipeline [<no>] | /model pipeline [<n>] - Inspect 3-stage pipeline (Plan ➡️ Work ➡️ Verify) & apply presets\n` +
+        `  • /specialize [task] [id] - View or assign specialized task models (coding, fast, image, blender)\n` +
         `  • /profile [list|show|create|forge|clone|export|delete|<id>] - Manage or forge profiles/personas\n` +
         `  • /cd <dir> | /pwd | /workspace - Switch or inspect workspace root cleanly\n` +
         `  • /key [provider] [k] - Configure API key credentials (/key 1 <my-key>)\n` +
@@ -579,18 +581,19 @@ export const helpHandler: SlashCommandHandler = {
         `  • /compact [n|prompt] - Compact prior dialogue history to conserve token budget (/compact 2)\n` +
         `  • /status             - Inspect active session, 3-stage pipeline, active model, and memory\n` +
         `  • /clear              - Clear conversation history and active context\n` +
-        `  • /help [command]     - Display full command guide or command details (/help doll)\n\n` +
+        `  • /help [command]     - Display full command guide or command details (/help model, /help doll)\n\n` +
         `[2. 🛠️ Advanced Developer Settings (Custom)]\n` +
         `  • /model routing [auto on|off] | /model auto [balanced|economy|flagship|local] - Inspect & auto-assign dynamic routing roles\n` +
-        `  • /model sync [vendor] [--dry-run|--no-add-new|--prune|--limit N|--filter q] - Sync live vendor specs (preserves custom models)\n` +
+        `  • /model health [reset [id]] - Inspect or reset runtime model health & circuit breaker state\n` +
+        `  • /model sync [vendor] [--dry-run|--no-probe|--probe-limit N|--no-add-new|--prune|--limit N|--filter q] - Sync live vendor specs\n` +
         `  • /model endpoint [list|add|remove] - Manage built-in & custom OpenAI-compatible vendor endpoints\n` +
         `  • /model role <p|w|v> <id> - Configure individual stage model manually (plan|work|verify)\n` +
         `  • /model preset [<no>]- Apply recommended dynamic AI model preset\n` +
         `  • /model add|set|remove|default|info - Dynamic custom models & capability overrides\n` +
         `  • /config [list|get|set]- View and mutate runtime configuration directly\n` +
-        `  • /doctor | /sandbox | /budget | /mcp - Runtime health, sandbox, USD budget & MCP tools\n` +
+        `  • /doctor [--fix] | /sandbox | /budget | /mcp - Diagnostics (+ auto-fix), sandbox, USD budget & MCP tools\n` +
         `  • /plugin [list|create|load|reload|unload] - Manage & scaffold runtime plugins\n` +
-        `  • /update [check|apply|sync] - Check for Brain updates, self-update & sync ~/.brain\n` +
+        `  • /update [status|plan|check|apply|sync] - Check updates, stale gateway plan, self-update & sync ~/.brain\n` +
         `  • /backup [create|list|verify|storage|clean] - Single .tar.gz backups (.env excluded)\n\n` +
         `[3. Session & Memory Management]\n` +
         `  • /session [list|<id>|delete <id>] | /rewind [diff|<id>] - Sessions & git checkpoints\n` +
@@ -600,7 +603,7 @@ export const helpHandler: SlashCommandHandler = {
         `  • /remember <rule> | /forget <kw>  - Add or remove persistent long-term rules\n` +
         `  • /ingest [status|scan|<file|url>] - Absorb files, URLs, or .brain/inbox into MemoryAtoms\n` +
         `  • /chronicle [reflect]             - Agent autobiographical chronicle and reflections\n` +
-        `  • /skills [show|create|validate|install|uninstall] - Explore, author, validate & install skills\n\n` +
+        `  • /skills [show|create|validate|install|uninstall|list-modified] - Explore, author, diff & install skills\n\n` +
         `[4. 24/7 Autonomous Assistant & Advanced Controls]\n` +
         `  • /tasks              - Inspect 24/7 background task queue\n` +
         `  • /task <title> | <prompt> [--wt]  - Submit background task (optional isolated worktree)\n` +
@@ -612,9 +615,10 @@ export const helpHandler: SlashCommandHandler = {
         `  • /rsi [status|list|show|promote|reject|reconcile] - Self-diagnostics & RSI patch proposals\n` +
         `  • /briefing | /goal <objective>    - View briefings or kick off 5-stage project goals\n` +
         `  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² recursive knowledge\n` +
-        `  • /desktop [status|windows|focus|allow|stop|resume] - Remote Desktop Cockpit & Kill-Switch\n` +
+        `  • /gate [list|status|approve|reject|delete] - Manage Harness deployment approval gates\n` +
+        `  • /desktop [status|snap|windows|focus|allow|stop|resume] - Remote Desktop Cockpit & Kill-Switch\n` +
         `  • /approve [once|session|always|mode|list|revoke|clear] | /reject | /yolo - Smart HITL controls\n\n` +
-        `💡 Tip: Run /help <command> (e.g., /help model or /help doll) for detailed usage.`,
+        `💡 Tip: Run /help <command> (e.g., /help model, /help doll, /help update, /help backup) for detailed usage.`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

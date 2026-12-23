@@ -149,9 +149,13 @@ export const modelHandler: SlashCommandHandler = {
           `• /model routing                       - Inspect active strategy, 3-stage pipeline, specialized slots & triggers\n` +
           `• /model routing auto <on|off>         - Toggle heuristic auto-routing for specialized tasks\n` +
           `• /model auto [balanced|economy|flagship|local] [--dry-run] - Auto-assign roles from live available models\n\n` +
-          `3) Live Vendor Catalog Sync (Preserves Custom Models & Overrides):\n` +
+          `3) Runtime Health & Live Vendor Catalog Sync (Preserves Custom Models & Overrides):\n` +
+          `• /model health [reset [id]]           - Inspect or reset runtime model health & circuit breaker state\n` +
           `• /model sync [vendor] [flags]         - Fetch live specs & availability from vendor APIs\n` +
           `    --dry-run                          - Preview changes without saving\n` +
+          `    --probe                            - Probe newly discovered/unverified models before promoting\n` +
+          `    --no-probe                         - Skip automatic probe checks\n` +
+          `    --probe-limit <N>                  - Max models to auto-probe (default: 3)\n` +
           `    --no-add-new                       - Update existing models only (skip adding new ones)\n` +
           `    --prune                            - Remove deprecated non-custom/unreferenced models\n` +
           `    --limit <N>                        - Max new models per vendor (default: 25, 0 = unlimited)\n` +

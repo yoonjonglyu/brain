@@ -120,7 +120,7 @@ function formatApplyResult(res: ApplyUpdateResult): string {
 export const updateHandler: SlashCommandHandler = {
   name: 'update',
   aliases: ['upgrade'],
-  description: 'Check for Brain updates, self-update runtime, and safely sync ~/.brain config/profiles (/update [check|apply|sync])',
+  description: 'Check for Brain updates, inspect stale gateway plan, self-update runtime, and sync ~/.brain (/update [status|plan|check|apply|sync])',
   category: 'system',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
     const flags: Record<string, any> = (ctx as any).flags || {};
