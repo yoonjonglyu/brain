@@ -114,9 +114,16 @@ export class PromptBook {
   }
 
   /**
-   * Convert the skill library into pure XML format (compact format optimized for local/lightweight models).
+   * Convert the skill library into pure XML format with 3-level density scaling:
+   * - full: name + params + desc
+   * - params: name + params
+   * - signature: single-line fn(required*) signature per skill
    */
-  public _formatSkillsToXml(skills?: any[], compactMode: boolean = false): string {
+  public _formatSkillsToXml(
+    skills?: any[],
+    compactMode: boolean = false,
+    density: 'full' | 'params' | 'signature' = 'full'
+  ): string {
     if (!skills || skills.length === 0) return '<skill_library />\n';
     const typeAbbrev: Record<string, string> = {
       string: 'str',
@@ -129,8 +136,22 @@ export class PromptBook {
     const descCap = compactMode ? 32 : 47;
     const lines = ['<skill_library>'];
     for (const skill of skills) {
+      if (density === 'signature') {
+        const sigs = (skill.functions || [])
+          .map((fn: any) => {
+            const required: string[] = Array.isArray(fn.parameters?.required) ? fn.parameters.required : [];
+            const paramNames = Object.keys(fn.parameters?.properties || {})
+              .map((k) => `${k}${required.includes(k) ? '*' : ''}`)
+              .join(', ');
+            return `${fn.name}(${paramNames})`;
+          })
+          .join(', ');
+        lines.push(`  <skill name="${escapeXml(skill.name)}">${escapeXml(sigs)}</skill>`);
+        continue;
+      }
+
       lines.push(
-        compactMode
+        compactMode || density === 'params'
           ? `  <skill name="${escapeXml(skill.name)}">`
           : `  <skill name="${escapeXml(skill.name)}" desc="${escapeXml(skill.description)}">`
       );
@@ -139,13 +160,17 @@ export class PromptBook {
         const paramList = Object.entries(fn.parameters?.properties || {})
           .map(([k, v]: [string, any]) => {
             const rawType = v.type || 'str';
-            const shortType = compactMode ? (typeAbbrev[rawType] || rawType) : rawType;
+            const shortType = compactMode || density === 'params' ? (typeAbbrev[rawType] || rawType) : rawType;
             return `${k}${required.includes(k) ? '*' : ''}:${shortType}`;
           })
           .join(', ');
-        const rawFnDesc = fn.description || '';
-        const fnDesc = rawFnDesc.length > descCap + 3 ? rawFnDesc.slice(0, descCap) + '...' : rawFnDesc;
-        lines.push(`    <fn name="${escapeXml(fn.name)}" params="(${escapeXml(paramList)})" desc="${escapeXml(fnDesc)}" />`);
+        if (density === 'params') {
+          lines.push(`    <fn name="${escapeXml(fn.name)}" params="(${escapeXml(paramList)})" />`);
+        } else {
+          const rawFnDesc = fn.description || '';
+          const fnDesc = rawFnDesc.length > descCap + 3 ? rawFnDesc.slice(0, descCap) + '...' : rawFnDesc;
+          lines.push(`    <fn name="${escapeXml(fn.name)}" params="(${escapeXml(paramList)})" desc="${escapeXml(fnDesc)}" />`);
+        }
       }
       lines.push('  </skill>');
     }
@@ -327,13 +352,33 @@ export class PromptBook {
         .filter(Boolean);
     } else {
       const activeSkillNames = Array.isArray(plan.activeSkills) ? plan.activeSkills : (role.skills || []);
-      availableSkills = activeSkillNames
-        .map((skillName: string) => {
-          if (skillbookManager[skillName]) {
-            const { name, description, functions } = skillbookManager[skillName];
-            return { name, description, functions };
+      const activeSkillMap = new Map<string, Set<string> | null>();
+      for (const rawEntry of activeSkillNames) {
+        const entry = String(rawEntry || '').trim();
+        if (!entry) continue;
+        const dotIdx = entry.indexOf('.');
+        const skillName = dotIdx === -1 ? entry : entry.slice(0, dotIdx);
+        const fnName = dotIdx === -1 ? '*' : entry.slice(dotIdx + 1);
+        if (!skillName) continue;
+        if (fnName === '*') {
+          activeSkillMap.set(skillName, null);
+        } else {
+          const existing = activeSkillMap.get(skillName);
+          if (existing !== null) {
+            const set = existing || new Set<string>();
+            set.add(fnName);
+            activeSkillMap.set(skillName, set);
           }
-          return null;
+        }
+      }
+      availableSkills = Array.from(activeSkillMap.entries())
+        .map(([skillName, fnSet]) => {
+          const skillObj = skillbookManager[skillName];
+          if (!skillObj) return null;
+          const allFns = Array.isArray(skillObj.functions) ? skillObj.functions : [];
+          const filteredFns = fnSet === null ? allFns : allFns.filter((fn: any) => fnSet.has(fn.name));
+          if (filteredFns.length === 0) return null;
+          return { name: skillObj.name, description: skillObj.description, functions: filteredFns };
         })
         .filter(Boolean);
       inactiveIndexXml = Array.isArray(plan.inactiveSkills) && plan.inactiveSkills.length > 0
@@ -343,8 +388,13 @@ export class PromptBook {
         : '';
     }
 
-    // 2. Build skill definitions
-    const skillLibraryXml = this._formatSkillsToXml(availableSkills, compactMode);
+    // 2. Build skill definitions (3-level density scaling from budget slotAlloc)
+    let schemaDensity: 'full' | 'params' | 'signature' = options.schemaDensity || 'full';
+    if (!options.schemaDensity && options.slotAlloc && typeof options.targetBudget === 'number' && options.targetBudget > 0) {
+      const availableRatio = Number(options.slotAlloc.available ?? 0) / options.targetBudget;
+      schemaDensity = availableRatio >= 0.45 ? 'full' : availableRatio >= 0.25 ? 'params' : 'signature';
+    }
+    const skillLibraryXml = this._formatSkillsToXml(availableSkills, compactMode, schemaDensity);
 
     // 3. Slice history (respecting BudgetManager pre-allocation when skipHistorySlice is true)
     const historyLimit = plan.historyLimit || 5;

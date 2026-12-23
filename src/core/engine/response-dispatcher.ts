@@ -810,18 +810,54 @@ export class ResponseDispatcher {
       if (!parsedOut || !parsedOut.success) return;
       if (!session.context) session.context = {};
 
+      const MAX_HYDRATED_TOOLS = 4;
+      const recordHydratedTools = (incoming: string[]) => {
+        const prevTools: string[] = Array.isArray(session.context.hydratedTools) ? session.context.hydratedTools : [];
+        const meta: Record<string, { useCount: number; lastUsedAt: number; lastUsedTurn?: number; hydratedAt: number }> =
+          session.context.hydratedToolMeta && typeof session.context.hydratedToolMeta === 'object'
+            ? session.context.hydratedToolMeta
+            : {};
+        const now = Date.now();
+        const currentTurn = Number(session.context._userTurnIndex || 0);
+        const merged = Array.from(new Set([...prevTools, ...incoming]));
+        for (const name of incoming) {
+          if (!meta[name]) {
+            meta[name] = { useCount: 0, lastUsedAt: 0, lastUsedTurn: currentTurn, hydratedAt: now };
+          } else {
+            meta[name].hydratedAt = now;
+            meta[name].lastUsedTurn = currentTurn;
+          }
+        }
+        // Evict unused/least-recently-used hydrated tools first when exceeding cap
+        while (merged.length > MAX_HYDRATED_TOOLS) {
+          const evictCandidates = merged.filter((name) => !incoming.includes(name));
+          const pool = evictCandidates.length > 0 ? evictCandidates : merged;
+          pool.sort((a, b) => {
+            const ma = meta[a] || { useCount: 0, lastUsedAt: 0, lastUsedTurn: 0, hydratedAt: 0 };
+            const mb = meta[b] || { useCount: 0, lastUsedAt: 0, lastUsedTurn: 0, hydratedAt: 0 };
+            if (ma.useCount !== mb.useCount) return ma.useCount - mb.useCount;
+            if (ma.lastUsedAt !== mb.lastUsedAt) return ma.lastUsedAt - mb.lastUsedAt;
+            return ma.hydratedAt - mb.hydratedAt;
+          });
+          const drop = pool[0];
+          const idx = merged.indexOf(drop);
+          if (idx >= 0) merged.splice(idx, 1);
+          delete meta[drop];
+        }
+        session.context.hydratedTools = merged;
+        session.context.hydratedToolMeta = meta;
+      };
+
       if (tc.skillName === 'getSkillAsync' && parsedOut.skill?.name) {
         const prevSkills: string[] = Array.isArray(session.context.hydratedSkills) ? session.context.hydratedSkills : [];
         if (!prevSkills.includes(parsedOut.skill.name)) {
           session.context.hydratedSkills = [...prevSkills, parsedOut.skill.name].slice(-4);
         }
         if (Array.isArray(parsedOut.skill.tools) && parsedOut.skill.tools.length > 0) {
-          const prevTools: string[] = Array.isArray(session.context.hydratedTools) ? session.context.hydratedTools : [];
-          session.context.hydratedTools = Array.from(new Set([...prevTools, ...parsedOut.skill.tools]));
+          recordHydratedTools(parsedOut.skill.tools);
         }
       } else if (tc.skillName === 'hydrateToolsAsync' && Array.isArray(parsedOut.hydrated)) {
-        const prevTools: string[] = Array.isArray(session.context.hydratedTools) ? session.context.hydratedTools : [];
-        session.context.hydratedTools = Array.from(new Set([...prevTools, ...parsedOut.hydrated]));
+        recordHydratedTools(parsedOut.hydrated);
       }
     } catch (ledgerErr: any) {
       logger.debug(`[ResponseDispatcher] FactLedger record skipped: ${ledgerErr?.message || ledgerErr}`);

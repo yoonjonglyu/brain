@@ -93,13 +93,19 @@ export class Harness {
       });
     }
 
-    // 1. Validate context budget and trigger 4-stage compaction (reflecting selected model capabilities/contextWindow)
+    // 1. Validate context budget and trigger 4-stage compaction (reflecting routed/healthy model capabilities/contextWindow)
     const targetModelSettings = modelManager.getModelSettings ? modelManager.getModelSettings(modelOverride) : null;
     const targetLimit = targetModelSettings?.contextWindow || null;
-    options.modelCapabilities = modelManager.getModelCapabilities
+    const resolvedCapabilities = modelManager.getModelCapabilities
       ? modelManager.getModelCapabilities(modelOverride || undefined)
       : resolveModelCapabilities(targetModelSettings || undefined, modelManager.modelDefaults);
-    const budgetCheck = await budgetManager.enforceBudgetAsync(session, promptBook, roleId, templateId, userInput, options, targetLimit);
+    options.modelCapabilities = resolvedCapabilities;
+    const budgetOptions = {
+      ...options,
+      modelOverride,
+      modelCapabilities: resolvedCapabilities,
+    };
+    const budgetCheck = await budgetManager.enforceBudgetAsync(session, promptBook, roleId, templateId, userInput, budgetOptions, targetLimit);
     if (budgetCheck.compacted && typeof options.onCompacted === 'function') {
       options.onCompacted(budgetCheck);
     }

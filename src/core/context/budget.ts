@@ -176,6 +176,12 @@ export class ContextBudgetManager {
       ...session,
       context: {
         ...(session?.context || {}),
+        ...(Array.isArray((session?.context as any)?.hydratedTools)
+          ? { hydratedTools: [...(session?.context as any).hydratedTools] }
+          : {}),
+        ...((session?.context as any)?.hydratedToolMeta && typeof (session?.context as any).hydratedToolMeta === 'object'
+          ? { hydratedToolMeta: { ...(session?.context as any).hydratedToolMeta } }
+          : {}),
         layer: rawLayer ? { ...rawLayer } : {},
         ...(rawCache
           ? {
@@ -213,11 +219,20 @@ export class ContextBudgetManager {
     const parsedInput = FlagParser.extractTagsAndFlags(userInput, { promptMode: !String(userInput || '').trimStart().startsWith('/') });
     const flags = { ...(workingOptions.flags || {}), ...parsedInput.flags };
 
-    const activeModelId =
+    const rawActiveModelId =
       workingOptions.modelOverride ||
       workingSession?.context?.model ||
       workingSession?.context?.activeModel ||
       ((modelManager as any).getActiveModelId ? (modelManager as any).getActiveModelId() : null);
+
+    const activeGlobal = (modelManager as any).getActiveModelId ? (modelManager as any).getActiveModelId() : null;
+    const isCustomActive = activeGlobal && !(modelManager as any).modelSettings?.[activeGlobal]?.endpoint;
+    const activeModelId =
+      !isCustomActive && rawActiveModelId && typeof (modelManager as any).resolveHealthyModelId === 'function'
+        ? (modelManager as any).resolveHealthyModelId(rawActiveModelId, {
+            requiresVision: Array.isArray(workingOptions.images) && workingOptions.images.length > 0,
+          })
+        : rawActiveModelId;
 
     const activeSettings = (modelManager as any).getModelSettings
       ? (modelManager as any).getModelSettings(activeModelId) || {}
@@ -240,8 +255,9 @@ export class ContextBudgetManager {
       this.autoDecayObservations(workingOptions.history, keepRecentObs);
     }
 
+    const effectiveSettings = activeSettings.capabilities ? activeSettings : { ...activeSettings, capabilities };
     const maxWindow = targetLimitOverride || activeSettings.contextWindow || this.config.defaultContextWindow;
-    const targetSoftBudget = this.resolveSoftBudget(activeSettings, workingOptions, flags);
+    const targetSoftBudget = this.resolveSoftBudget(effectiveSettings, workingOptions, flags);
     const hardwareLimit = Math.floor(maxWindow * this.config.hardwareBudgetRatio);
     let targetBudget = Math.min(hardwareLimit, targetSoftBudget);
 
@@ -269,6 +285,11 @@ export class ContextBudgetManager {
     }
     if (workingOptions.maxLtmChars === undefined) {
       workingOptions.maxLtmChars = Math.max(250, Math.min(2000, Math.floor(slotAlloc.memory * 3)));
+    }
+    if (workingOptions.schemaDensity === undefined) {
+      const availableRatio = targetBudget > 0 ? slotAlloc.available / targetBudget : 1;
+      workingOptions.schemaDensity =
+        availableRatio >= 0.45 ? 'full' : availableRatio >= 0.25 ? 'params' : 'signature';
     }
 
     // Project history newest-first inside Slot E's token allowance and summarize dropped turns instead of silent eviction
@@ -345,11 +366,12 @@ export class ContextBudgetManager {
     let totalTokens = initialTokens;
     let compactedLevel = currentLevel;
 
-    // Level 3: Dynamic Knowledge Cache Eviction & model-aware LTM cap
+    // Level 3: Dynamic Knowledge Cache Eviction, unused hydrated tool eviction & model-aware LTM cap
     const policy = resolveModelCompactionPolicy(this.config, workingOptions.modelCapabilities, targetBudget);
     if (totalTokens > targetBudget) {
       compactedLevel = 3;
       this._applyLevel3CacheEviction(workingSession);
+      this.compactor.evictUnusedHydratedTools(workingSession, 2);
       workingOptions.cacheXml = cacheManager.buildXmlContext(workingSession);
       workingOptions.maxLtmChars = policy.l3LtmCapChars;
       if (typeof workingOptions.longTermMemoryXml === 'string' && workingOptions.longTermMemoryXml.length > policy.l3LtmCapChars) {
@@ -359,7 +381,7 @@ export class ContextBudgetManager {
       totalTokens = prompt.tokens;
     }
 
-    // Level 4: Emergency Semantic Compaction (preserves recent user inputs verbatim; non-destructive on caller objects)
+    // Level 4: Emergency Semantic Compaction (evict unused schemas first, protect in-turn tool paths/results)
     if (totalTokens > targetBudget) {
       compactedLevel = 4;
       this._applyLevel4Emergency(workingSession, workingOptions, policy);

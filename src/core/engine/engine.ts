@@ -117,6 +117,7 @@ export class BrainEngine {
     // 0.5 Deterministic user_answer & taskGoal binding (preserves original goal 100% even if SLM omits <context_layer>)
     if (!session.context.layer) session.context.layer = {};
     if (effectiveInput && !effectiveInput.trim().startsWith('<')) {
+      (session.context as any)._userTurnIndex = Number((session.context as any)._userTurnIndex || 0) + 1;
       session.context.layer.user_answer = effectiveInput;
       if (session.context.cache && !session.context.cache.taskGoal) {
         session.context.cache.taskGoal = effectiveInput.slice(0, 200);
@@ -369,10 +370,11 @@ export class BrainEngine {
       );
       const isPullReadAllowed = READONLY_PULL_TOOLS.has(fullToolKey);
 
+      const isHydrated = hydratedTools.some((entry) => entry === toolCall.skill || entry === fullToolKey);
       if (
         Array.isArray(allowedSkills) &&
         !allowedSkills.includes(toolCall.skill) &&
-        !hydratedTools.includes(toolCall.skill) &&
+        !isHydrated &&
         !isDynamicExtension &&
         !isPullReadAllowed
       ) {
@@ -430,6 +432,26 @@ export class BrainEngine {
         }
       }
       const executionMs = Date.now() - startTime;
+      const hydTools: string[] = Array.isArray((session?.context as any)?.hydratedTools)
+        ? (session!.context as any).hydratedTools
+        : [];
+      const matchedHydKeys = hydTools.filter((entry) => entry === toolCall.skill || entry === fullToolKey);
+      if (matchedHydKeys.length > 0) {
+        const ctxAny = session!.context as any;
+        if (!ctxAny.hydratedToolMeta || typeof ctxAny.hydratedToolMeta !== 'object') {
+          ctxAny.hydratedToolMeta = {};
+        }
+        const currentTurn = Number(ctxAny._userTurnIndex || 0);
+        for (const key of matchedHydKeys) {
+          const prev = ctxAny.hydratedToolMeta[key] || { useCount: 0, lastUsedAt: 0, lastUsedTurn: currentTurn, hydratedAt: Date.now() };
+          ctxAny.hydratedToolMeta[key] = {
+            ...prev,
+            useCount: (prev.useCount || 0) + 1,
+            lastUsedAt: Date.now(),
+            lastUsedTurn: currentTurn,
+          };
+        }
+      }
       const outputStr = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
       const summaryStr = this._truncateForHistory(outputStr);
 

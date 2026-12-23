@@ -81,17 +81,38 @@ export class ContextRouter {
       .filter((s: any) => s?.name && (s?.category === 'plugin' || s?.category === 'mcp' || !builtInSkillNames.has(s.name)))
       .map((s: any) => s.name);
 
+    const HYDRATED_TOOL_TTL_TURNS = 2;
+    const getSkillNamespace = (entry: string): string => {
+      const dotIdx = entry.indexOf('.');
+      return dotIdx === -1 ? entry : entry.slice(0, dotIdx);
+    };
+    const currentUserTurn = Number((session?.context as any)?._userTurnIndex || 0);
+    const hydratedToolMeta: Record<string, { useCount?: number; lastUsedAt?: number; lastUsedTurn?: number; hydratedAt?: number }> =
+      (session?.context as any)?.hydratedToolMeta && typeof (session?.context as any).hydratedToolMeta === 'object'
+        ? (session?.context as any).hydratedToolMeta
+        : {};
+
     const hydratedToolsRaw: string[] = Array.isArray((session?.context as any)?.hydratedTools)
       ? (session?.context as any).hydratedTools
       : [];
-    const allowedHydratedTools = hydratedToolsRaw.filter((t: string) =>
-      !hasExplicitProfileSkills || baseSkills.includes(t) || dynamicExtSkills.includes(t)
-    );
+    const allowedHydratedTools = hydratedToolsRaw.filter((t: string) => {
+      const ns = getSkillNamespace(t);
+      if (hasExplicitProfileSkills && !baseSkills.includes(ns) && !dynamicExtSkills.includes(ns)) {
+        return false;
+      }
+      // On new user turns (iteration === 0), demote hydrated tools unused for >= 2 turns back to Stub (<available_skill_index>)
+      const lastUsedTurn = typeof hydratedToolMeta[t]?.lastUsedTurn === 'number' ? hydratedToolMeta[t].lastUsedTurn : undefined;
+      if (iteration === 0 && lastUsedTurn !== undefined && currentUserTurn - lastUsedTurn >= HYDRATED_TOOL_TTL_TURNS) {
+        return false;
+      }
+      return true;
+    });
+    const allowedHydratedNamespaces = Array.from(new Set(allowedHydratedTools.map(getSkillNamespace)));
 
     const candidateSkills = hasExplicitZeroSkills || (isCharOrChat && !profileHasTools)
       ? []
       : hasExplicitProfileSkills
-        ? Array.from(new Set([...baseSkills, ...dynamicExtSkills, ...allowedHydratedTools]))
+        ? Array.from(new Set([...baseSkills, ...dynamicExtSkills, ...allowedHydratedNamespaces]))
         : Array.from(new Set([...baseSkills, ...(registeredSkills.length > 0 ? registeredSkills : Object.keys(this.skillKeywords))]));
 
     // 0. Pull-First standard SKILL.md matching: inject automatically only on explicit invocation or LLM-hydrated session skill
@@ -104,7 +125,29 @@ export class ContextRouter {
     const hydratedSkill = lastHydratedSkillName ? skillLoader.getSkill(lastHydratedSkillName) : null;
     const matchedSkill: StandardSkill | null = explicitSkill || hydratedSkill || null;
 
-    const hydratedTools: string[] = allowedHydratedTools.filter((t: string) => candidateSkills.includes(t));
+    const hydratedTools: string[] = allowedHydratedTools.filter((t: string) =>
+      candidateSkills.includes(getSkillNamespace(t))
+    );
+    const mergeActiveSkills = (base: string[], hydrated: string[]): string[] => {
+      const result = new Set<string>(base);
+      const fullNamespaces = new Set<string>(base.filter((s) => !s.includes('.')));
+      for (const h of hydrated) {
+        if (!h.includes('.')) {
+          result.add(h);
+          fullNamespaces.add(h);
+        }
+      }
+      for (const h of hydrated) {
+        if (h.includes('.') && !fullNamespaces.has(getSkillNamespace(h))) {
+          result.add(h);
+        }
+      }
+      return Array.from(result);
+    };
+    const buildInactiveSkills = (candidates: string[], active: string[]): string[] => {
+      const fullActive = new Set<string>(active.filter((s) => !s.includes('.')));
+      return candidates.filter((s) => !fullActive.has(s));
+    };
 
     const parsed = FlagParser.extractTagsAndFlags(text, { promptMode: !text.startsWith('/') });
     const flags = { ...(options.flags || {}), ...parsed.flags };
@@ -126,12 +169,13 @@ export class ContextRouter {
       const coreAgenticSkills = candidateSkills.filter((s) => baseAgenticSet.includes(s));
       const matchedExtra = this._selectSkillsByKeywords(text, candidateSkills, session);
       const tier2Active = Array.from(new Set([...coreAgenticSkills, ...matchedExtra]));
+      const activeSkills = mergeActiveSkills(tier2Active, hydratedTools);
       return {
         tier: 2,
         name: 'agentic',
         activeSkill: matchedSkill || null,
-        activeSkills: Array.from(new Set([...tier2Active, ...hydratedTools])),
-        inactiveSkills: candidateSkills.filter((s) => !tier2Active.includes(s) && !hydratedTools.includes(s)),
+        activeSkills,
+        inactiveSkills: buildInactiveSkills(candidateSkills, activeSkills),
         includeTemplate: Boolean(matchedSkill),
         includeLtm: iteration === 0,
         includeCache: true,
@@ -190,12 +234,10 @@ export class ContextRouter {
         if (candidateSkills.includes(t) && !matchedTools.includes(t)) matchedTools.push(t);
       });
     }
-    for (const ht of hydratedTools) {
-      if (!matchedTools.includes(ht)) matchedTools.push(ht);
-    }
+    const activeSkills = mergeActiveSkills(matchedTools, hydratedTools);
 
     // Strict on-demand policy: if zero tools matched, stay in Tier 0 (micro) so LLM decides whether to answer directly or pull tools
-    if (matchedTools.length === 0) {
+    if (activeSkills.length === 0) {
       return {
         tier: 0,
         name: 'micro',
@@ -212,8 +254,7 @@ export class ContextRouter {
       };
     }
 
-    const activeSkills = Array.from(new Set(matchedTools));
-    const inactiveSkills = candidateSkills.filter((s) => !activeSkills.includes(s));
+    const inactiveSkills = buildInactiveSkills(candidateSkills, activeSkills);
 
     return {
       tier: 1,

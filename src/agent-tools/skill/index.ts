@@ -794,8 +794,9 @@ export async function runSkillScriptAsync(
 }
 
 /**
- * Hydrates one or more dormant tool namespaces from <available_skill_index> on demand.
- * Returns compact function schemas immediately and signals ResponseDispatcher to mount them in session.
+ * Hydrates one or more dormant tool namespaces or specific functions (e.g. "web.searchAsync")
+ * from <available_skill_index> on demand.
+ * Returns a compact 1-line status + function list; full schemas are injected solely via <skill_library> (SSOT).
  */
 export async function hydrateToolsAsync(names: string[] | string): Promise<any> {
   const requested = Array.isArray(names)
@@ -806,32 +807,41 @@ export async function hydrateToolsAsync(names: string[] | string): Promise<any> 
         .filter(Boolean);
 
   if (requested.length === 0) {
-    return { success: false, error: 'At least one tool namespace name is required.' };
+    return { success: false, error: 'At least one tool namespace or namespace.fn name is required.' };
   }
 
   const { default: skillbook } = await import('../index.js');
   const hydrated: string[] = [];
   const missing: string[] = [];
-  const schemas: Array<{ name: string; description: string; functions: any[] }> = [];
+  const functionNames: string[] = [];
 
-  for (const name of requested) {
-    const toolMod = skillbook[name];
-    if (toolMod && Array.isArray(toolMod.functions)) {
-      hydrated.push(name);
-      schemas.push({
-        name,
-        description: toolMod.description || '',
-        functions: toolMod.functions.map((f: any) => ({
-          name: f.name,
-          description: f.description || '',
-          required: f.parameters?.required || [],
-          params: Object.entries(f.parameters?.properties || {}).map(
-            ([k, v]: [string, any]) => `${k}:${v?.type || 'str'}`
-          ),
-        })),
-      });
+  for (const rawEntry of requested) {
+    const dotIdx = rawEntry.indexOf('.');
+    const ns = dotIdx === -1 ? rawEntry : rawEntry.slice(0, dotIdx).trim();
+    const fnFilter = dotIdx === -1 ? null : rawEntry.slice(dotIdx + 1).trim();
+    const toolMod = ns ? skillbook[ns] : null;
+
+    if (!toolMod || !Array.isArray(toolMod.functions)) {
+      missing.push(rawEntry);
+      continue;
+    }
+
+    if (fnFilter) {
+      const matchedFn = toolMod.functions.find((f: any) => f?.name === fnFilter);
+      if (!matchedFn) {
+        missing.push(rawEntry);
+        continue;
+      }
+      const key = `${ns}.${matchedFn.name}`;
+      if (!hydrated.includes(key)) hydrated.push(key);
+      if (!functionNames.includes(key)) functionNames.push(key);
     } else {
-      missing.push(name);
+      if (!hydrated.includes(ns)) hydrated.push(ns);
+      for (const f of toolMod.functions) {
+        if (!f?.name) continue;
+        const key = `${ns}.${f.name}`;
+        if (!functionNames.includes(key)) functionNames.push(key);
+      }
     }
   }
 
@@ -839,10 +849,10 @@ export async function hydrateToolsAsync(names: string[] | string): Promise<any> 
     success: hydrated.length > 0,
     hydrated,
     missing,
-    schemas,
+    functions: functionNames,
     message: hydrated.length > 0
-      ? `Hydrated tool namespace(s): [${hydrated.join(', ')}]. You may call them immediately.`
-      : `No matching tool namespaces found for [${requested.join(', ')}].`,
+      ? `Hydrated [${hydrated.join(', ')}] -> ${functionNames.join(', ')} (active in <skill_library>).`
+      : `Not found: [${requested.join(', ')}].`,
   };
 }
 

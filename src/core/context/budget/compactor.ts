@@ -71,6 +71,19 @@ function extractToolObservationSummary(attrs: string, body: string): string {
   return rawSummary.replace(/[\r\n<>]+/g, ' ').trim();
 }
 
+function extractFilePaths(text: string, maxPaths: number = 4): string[] {
+  if (!text) return [];
+  const matches = text.match(/(?:[A-Za-z]:[\\/][^\s'"<>|,;()]+|(?<=\s|^|['"`])(?:\.{1,2}[\\/])?(?:src|tests|config|scripts|skills|scratch|workspace|docs)[\\/][^\s'"<>|,;()]+|[\w.-]+\.(?:ts|tsx|js|mjs|cjs|py|json|md|ndjson|yml|yaml|ps1|sh))/g) || [];
+  const unique: string[] = [];
+  for (const m of matches) {
+    const clean = m.replace(/[.,:;]+$/, '').trim();
+    if (clean.length < 3 || clean.length > 140) continue;
+    if (!unique.includes(clean)) unique.push(clean);
+    if (unique.length >= maxPaths) break;
+  }
+  return unique;
+}
+
 export class BudgetCompactor {
   constructor(
     private readonly getConfig: () => BudgetConfig,
@@ -94,6 +107,7 @@ export class BudgetCompactor {
             if (
               trimmedBody.startsWith('[Delta Offloaded:') ||
               trimmedBody.startsWith('[Decayed Observation:') ||
+              trimmedBody.startsWith('[Hydrated ->') ||
               String(attrs).includes('artifact_ref=')
             ) {
               return match;
@@ -137,9 +151,14 @@ export class BudgetCompactor {
 
     const oldSummary = olderTurns
       .map((t) => {
-        const inputSnippet = (t.input || '').substring(0, 80).replace(/\s+/g, ' ').trim();
-        const outputSnippet = (t.output || '').substring(0, 100).replace(/\s+/g, ' ').trim();
-        return `[Turn ${t.turn || 'past'}]: User asked '${inputSnippet}' -> Result: '${outputSnippet}'`;
+        const rawIn = String(t.input || '').replace(/\s+/g, ' ').trim();
+        const rawOut = String(t.output || '').replace(/\s+/g, ' ').trim();
+        const inputSnippet = rawIn.substring(0, 140);
+        const outputSnippet = rawOut.substring(0, 200);
+        const paths = extractFilePaths(`${rawIn} ${rawOut}`, 3)
+          .filter((p) => !inputSnippet.includes(p) && !outputSnippet.includes(p));
+        const pathTag = paths.length > 0 ? ` [Paths: ${paths.join(', ')}]` : '';
+        return `[Turn ${t.turn || 'past'}]: User asked '${inputSnippet}' -> Result: '${outputSnippet}'${pathTag}`;
       })
       .join('; ');
 
@@ -254,8 +273,43 @@ export class BudgetCompactor {
   }
 
   /**
-   * L4: Emergency compaction — evict older turns and compress bloated outputs while ALWAYS preserving
-   * recent user inputs intact so user intent is never lost mid-loop.
+   * Evict unused hydrated tool namespaces first (preserving actively used ones).
+   */
+  evictUnusedHydratedTools(session: any, keepMax: number = 2): number {
+    const hydrated: string[] = Array.isArray(session?.context?.hydratedTools)
+      ? session.context.hydratedTools
+      : [];
+    if (hydrated.length === 0) return 0;
+    const meta: Record<string, { useCount?: number; lastUsedAt?: number; hydratedAt?: number }> =
+      session?.context?.hydratedToolMeta && typeof session.context.hydratedToolMeta === 'object'
+        ? session.context.hydratedToolMeta
+        : {};
+
+    // Remove completely unused tools first, then trim oldest least-used above keepMax
+    const used = hydrated.filter((name) => (meta[name]?.useCount || 0) > 0);
+    let next: string[];
+    if (used.length > 0) {
+      used.sort((a, b) => (meta[b]?.lastUsedAt || 0) - (meta[a]?.lastUsedAt || 0));
+      next = used.slice(0, keepMax);
+    } else {
+      // Keep the most recently hydrated tool so an immediate follow-up call still works
+      next = hydrated.slice(-Math.max(0, Math.min(keepMax, 1)));
+    }
+    const removed = hydrated.length - next.length;
+    if (removed > 0) {
+      session.context.hydratedTools = next;
+      for (const name of hydrated) {
+        if (!next.includes(name) && meta[name]) delete meta[name];
+      }
+    }
+    return removed;
+  }
+
+  /**
+   * L4: Emergency compaction — priority order:
+   *   1. Oldest turns (evicted into chat_summary with paths preserved)
+   *   2. Unused hydrated tool schemas
+   *   3. Long outputs (in-turn tool results & file paths protected last)
    */
   applyLevel4Emergency(
     session: any,
@@ -265,16 +319,29 @@ export class BudgetCompactor {
     if (!session.context) session.context = {};
     if (!session.context.layer) session.context.layer = {};
 
+    // 2. Evict unused hydrated tool schemas before truncating in-turn tool outputs
+    this.evictUnusedHydratedTools(session, 2);
+
     const keepUserTurns = policy?.l4PreserveUserTurns ?? 1;
     const maxOutChars = policy?.l4MaxOutputChars ?? 360;
+    const inTurnToolOutChars = Math.max(maxOutChars, 560);
 
     if (Array.isArray(options.history) && options.history.length > 0) {
       const nonSummaryTurns = options.history.filter((t) => t && t.turn !== ('summary-past' as any));
       const isToolTurn = (t: any) => String(t?.input || '').trimStart().startsWith('<tool_call');
       const toolTurns = nonSummaryTurns.filter(isToolTurn);
 
+      let lastUserIdx = -1;
+      for (let i = nonSummaryTurns.length - 1; i >= 0; i--) {
+        if (!isToolTurn(nonSummaryTurns[i])) {
+          lastUserIdx = i;
+          break;
+        }
+      }
+
       let evictedTurns: ConversationHistoryItem[];
       let keptSource: ConversationHistoryItem[];
+      const inTurnToolSet = new Set<ConversationHistoryItem>();
 
       if (toolTurns.length === 0) {
         evictedTurns = nonSummaryTurns.slice(0, Math.max(0, nonSummaryTurns.length - keepUserTurns));
@@ -283,7 +350,13 @@ export class BudgetCompactor {
         const userTurns = nonSummaryTurns.filter((t) => !isToolTurn(t));
         const keptSet = new Set<ConversationHistoryItem>();
         for (const ut of userTurns.slice(-keepUserTurns)) keptSet.add(ut);
-        for (const tt of toolTurns.slice(-2)) keptSet.add(tt);
+        // Prefer keeping the latest 2 tool turns (in-turn tool turns after lastUserIdx are prioritized)
+        const inTurnTools = nonSummaryTurns.slice(lastUserIdx + 1).filter(isToolTurn);
+        const prioritizedTools = inTurnTools.length > 0 ? inTurnTools : toolTurns;
+        for (const tt of prioritizedTools.slice(-2)) {
+          keptSet.add(tt);
+          if (inTurnTools.includes(tt)) inTurnToolSet.add(tt);
+        }
         evictedTurns = [];
         keptSource = [];
         for (const t of nonSummaryTurns) {
@@ -294,10 +367,18 @@ export class BudgetCompactor {
 
       const keptTurns = keptSource.map((t) => {
         const rawOut = String(t.output || '');
-        const compactedOut =
-          rawOut.length > maxOutChars
-            ? `${rawOut.slice(0, Math.floor(maxOutChars * 0.65))}\n...[Compacted]...\n${rawOut.slice(-Math.floor(maxOutChars * 0.25))}`
-            : rawOut;
+        const isProtectedInTurnTool = inTurnToolSet.has(t);
+        const effectiveCap = isProtectedInTurnTool ? inTurnToolOutChars : maxOutChars;
+        let compactedOut = rawOut;
+        if (rawOut.length > effectiveCap) {
+          const head = rawOut.slice(0, Math.floor(effectiveCap * 0.65));
+          const tail = rawOut.slice(-Math.floor(effectiveCap * 0.25));
+          const missingPaths = isProtectedInTurnTool
+            ? extractFilePaths(rawOut, 4).filter((p) => !head.includes(p) && !tail.includes(p))
+            : [];
+          const pathHint = missingPaths.length > 0 ? ` [Paths: ${missingPaths.join(', ')}]` : '';
+          compactedOut = `${head}\n...[Compacted${pathHint}]...\n${tail}`;
+        }
         return {
           ...t,
           input: t.input, // Preserve user input verbatim
@@ -308,9 +389,14 @@ export class BudgetCompactor {
       if (evictedTurns.length > 0) {
         const evictedDigest = evictedTurns
           .map((t) => {
-            const inSnip = String(t.input || '').replace(/\s+/g, ' ').trim().slice(0, 100);
-            const outSnip = String(t.output || '').replace(/\s+/g, ' ').trim().slice(0, 100);
-            return `[Turn ${t.turn || 'past'}] Q: ${inSnip} -> A: ${outSnip}`;
+            const rawIn = String(t.input || '').replace(/\s+/g, ' ').trim();
+            const rawOut = String(t.output || '').replace(/\s+/g, ' ').trim();
+            const inSnip = rawIn.slice(0, 120);
+            const outSnip = rawOut.slice(0, 160);
+            const paths = extractFilePaths(`${rawIn} ${rawOut}`, 3)
+              .filter((p) => !inSnip.includes(p) && !outSnip.includes(p));
+            const pathTag = paths.length > 0 ? ` [Paths: ${paths.join(', ')}]` : '';
+            return `[Turn ${t.turn || 'past'}] Q: ${inSnip} -> A: ${outSnip}${pathTag}`;
           })
           .join('; ');
         this.mergeIntoChatSummary(session, evictedDigest, 1200);
@@ -345,20 +431,48 @@ export class BudgetCompactor {
    * Automatic time-based decay of past tool observations (Observation Auto-Decay)
    */
   autoDecayObservations(history: ConversationHistoryItem[] = [], keepRecent: number = 1): void {
+    if (!Array.isArray(history) || history.length === 0) return;
     const keep = Math.max(1, Math.floor(Number(keepRecent) || 1));
-    if (!Array.isArray(history) || history.length <= keep) return;
     const minLen = this.getConfig().limits.autoDecayMinLength;
-    const olderTurns = history.slice(0, -keep);
+    const decayBoundary = Math.max(0, history.length - keep);
 
-    for (const h of olderTurns) {
-      if (typeof h.output === 'string' && h.output.length > minLen && h.output.includes('<tool_observation')) {
+    for (let i = 0; i < history.length; i++) {
+      const h = history[i];
+      if (typeof h?.output !== 'string' || !h.output.includes('<tool_observation')) continue;
+
+      const isHydrateCall =
+        typeof h.input === 'string' &&
+        /skill=['"]skill['"]/i.test(h.input) &&
+        /skillName=['"]hydrateToolsAsync['"]/i.test(h.input);
+
+      // Immediately fold hydrateToolsAsync observations on the very next iteration (schemas live in <skill_library>)
+      if (isHydrateCall) {
+        h.output = h.output.replace(
+          /<tool_observation\b([^>]*)>([\s\S]*?)<\/tool_observation>/gi,
+          (match, attrs, body) => {
+            const trimmedBody = (body || '').trim();
+            if (
+              trimmedBody.startsWith('[Hydrated ->') ||
+              trimmedBody.startsWith('[Decayed Observation:') ||
+              trimmedBody.startsWith('[Delta Offloaded:')
+            ) {
+              return match;
+            }
+            return `<tool_observation ${attrs}>[Hydrated -> mounted in <skill_library>]</tool_observation>`;
+          }
+        );
+        continue;
+      }
+
+      if (i < decayBoundary && h.output.length > minLen) {
         h.output = h.output.replace(
           /<tool_observation\b([^>]*)>([\s\S]*?)<\/tool_observation>/gi,
           (match, attrs, body) => {
             const trimmedBody = (body || '').trim();
             if (
               trimmedBody.startsWith('[Decayed Observation:') ||
-              trimmedBody.startsWith('[Delta Offloaded:')
+              trimmedBody.startsWith('[Delta Offloaded:') ||
+              trimmedBody.startsWith('[Hydrated ->')
             ) {
               return match;
             }

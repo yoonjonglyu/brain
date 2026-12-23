@@ -87,12 +87,19 @@ async function runTests() {
     console.log(`     • Assembled Prompt Tokens: ${tokenCount} (Soft-Budget: 3,500)`);
     assert.ok(tokenCount < 3500, 'Assembled prompt must remain within Soft-Budget');
 
-    // Verify hydrateToolsAsync + SKILL.md tool hydration works seamlessly
+    // Verify hydrateToolsAsync + SSOT compact response + namespace.fn partial hydration
     const { hydrateToolsAsync } = await import('../../src/agent-tools/skill/index.js');
     const hydRes = await hydrateToolsAsync(['cron', 'web']);
     assert.strictEqual(hydRes.success, true);
     assert.ok(hydRes.hydrated.includes('cron') && hydRes.hydrated.includes('web'));
-    assert.ok(hydRes.schemas.length === 2);
+    assert.strictEqual(hydRes.schemas, undefined, 'hydrateToolsAsync must NOT duplicate full schemas (SSOT is <skill_library>)');
+    assert.ok(Array.isArray(hydRes.functions) && hydRes.functions.length >= 2, 'hydrateToolsAsync must return compact function name list');
+    assert.ok(typeof hydRes.message === 'string' && !hydRes.message.includes('\n'), 'hydrateToolsAsync message must be a 1-line summary');
+
+    const partialRes = await hydrateToolsAsync(['web.searchAsync', 'cron.createJobAsync']);
+    assert.strictEqual(partialRes.success, true);
+    assert.deepStrictEqual(partialRes.hydrated, ['web.searchAsync', 'cron.createJobAsync']);
+    assert.deepStrictEqual(partialRes.functions, ['web.searchAsync', 'cron.createJobAsync']);
 
     console.log('  ✅ Pull-First skill catalog, explicit/hydrated SKILL.md injection & hydrateToolsAsync verified');
   }

@@ -61,9 +61,10 @@ export class SlotInspector {
     // 4. Dynamically resolve from model capabilities (contextWindow, TPM limit, capacityClass)
     const contextWindow = Number(modelSettings?.contextWindow ?? 0);
     const hasContextWindow = Number.isFinite(contextWindow) && contextWindow > 0;
-    const tpmLimit = Number(modelSettings?.capabilities?.tpmLimit ?? modelSettings?.tpmLimit ?? 0);
+    const optCaps = (options as any)?.modelCapabilities;
+    const tpmLimit = Number(modelSettings?.capabilities?.tpmLimit ?? optCaps?.tpmLimit ?? modelSettings?.tpmLimit ?? 0);
     const hasTpmLimit = Number.isFinite(tpmLimit) && tpmLimit > 0;
-    const capacityClass = modelSettings?.capabilities?.capacityClass;
+    const capacityClass = modelSettings?.capabilities?.capacityClass ?? optCaps?.capacityClass;
 
     const isLocalEndpoint =
       modelSettings?.endpoint === 'ollama' ||
