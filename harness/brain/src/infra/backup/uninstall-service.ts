@@ -175,54 +175,27 @@ export async function uninstallBrain(options: UninstallOptions = {}): Promise<Un
     };
   }
 
-  // 1. Stop gateway daemon
+  // CLI-only OS lifecycle; explicit test/custom home overrides never target machine-wide registration.
   const gwScript = path.join(PATHS.packageRoot, 'scripts', 'run_gateway.js');
-  if (options.stopGateway !== false && fs.existsSync(gwScript)) {
-    if (dryRun) {
-      steps.push({ step: 'stop-gateway', status: 'skipped', detail: 'Would stop running gateway daemon' });
-    } else {
-      try {
-        execFileSync(process.execPath, [gwScript, 'stop'], {
-          stdio: 'pipe',
-          windowsHide: true,
-          timeout: 15_000,
-        });
-        steps.push({ step: 'stop-gateway', status: 'ok', detail: 'Stopped gateway daemon' });
-      } catch (err: any) {
-        steps.push({
-          step: 'stop-gateway',
-          status: 'skipped',
-          detail: `Gateway not running or stop skipped (${err?.message || 'unknown'})`,
-        });
-      }
+  const manageGateway = options.stopGateway !== false && !options.brainHome;
+  for (const [step, command, detail] of [
+    ['stop-gateway', 'stop', 'Stop gateway daemon'],
+    ['unregister-startup', 'shutdown', 'Unregister Interactive Task, NSSM or systemd service'],
+  ] as const) {
+    if (!manageGateway || dryRun) {
+      steps.push({ step, status: 'skipped', detail: dryRun && manageGateway ? 'Would ' + detail.toLowerCase() : 'Skipped by option or isolated home' });
+      continue;
     }
-  } else {
-    steps.push({ step: 'stop-gateway', status: 'skipped', detail: 'Skipped by option' });
-  }
-
-  // 2. Unregister Windows Interactive Logon Task if present (only when not isolated test brainHome)
-  if (!options.brainHome && process.platform === 'win32') {
-    const taskName = 'BrainHarnessGatewayInteractive';
-    if (dryRun) {
-      steps.push({
-        step: 'unregister-startup',
-        status: 'skipped',
-        detail: `Would remove Scheduled Task '${taskName}' if registered`,
+    try {
+      if (!fs.existsSync(gwScript)) throw new Error('Gateway lifecycle runner is missing.');
+      execFileSync(process.execPath, [gwScript, command, '--no-elevate'], {
+        stdio: 'pipe', windowsHide: true, timeout: 30000,
       });
-    } else {
-      try {
-        execFileSync('schtasks.exe', ['/Delete', '/TN', taskName, '/F'], {
-          stdio: 'pipe',
-          windowsHide: true,
-          timeout: 10_000,
-        });
-        steps.push({ step: 'unregister-startup', status: 'ok', detail: `Removed '${taskName}'` });
-      } catch {
-        steps.push({ step: 'unregister-startup', status: 'skipped', detail: `Task '${taskName}' not registered` });
-      }
+      steps.push({ step, status: 'ok', detail });
+    } catch (err: any) {
+      steps.push({ step, status: 'failed', detail: String(err?.stderr || err?.message || err).trim() });
+      return { success: false, dryRun, purgedData: false, brainHome, steps };
     }
-  } else {
-    steps.push({ step: 'unregister-startup', status: 'skipped', detail: 'No startup registration removed' });
   }
 
   // 3. Purge or preserve ~/.brain data

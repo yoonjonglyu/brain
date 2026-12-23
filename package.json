@@ -37,7 +37,11 @@
     "test:all": "npm --workspace=ryuis-brain run test:all --",
     "eval": "npm --workspace=ryuis-brain run eval --",
     "eval:live": "npm --workspace=ryuis-brain run eval:live --",
-    "test:plugins": "pnpm --filter \"./plugins/**\" --if-present run test"
+    "test:plugins": "pnpm --filter \"./plugins/**\" --if-present run test",
+    "gateway:plan": "npm --workspace=ryuis-brain run gateway:plan --",
+    "gateway:setup": "npm --workspace=ryuis-brain run gateway:setup --",
+    "gateway:startup": "npm --workspace=ryuis-brain run gateway:startup --",
+    "gateway:shutdown": "npm --workspace=ryuis-brain run gateway:shutdown --"
   },
   "engines": {
     "node": ">=22.12.0"

@@ -150,6 +150,9 @@ async function runTests() {
     const guardedPurge = await uninstallBrain({ brainHome: sourceRoot, purgeData: true, stopGateway: false, dryRun: true });
     assert.strictEqual(guardedPurge.success, false, 'Uninstall must not purge the source checkout');
     assert.ok(fs.existsSync(path.join(sourceRoot, 'package.json')));
+    const dryLifecycle = await uninstallBrain({ dryRun: true });
+    assert.ok(dryLifecycle.steps.some(s => s.step === 'unregister-startup' && s.status === 'skipped' && s.detail.includes('systemd')));
+    assert.strictEqual(dryLifecycle.purgedData, false);
     const uninstKeep = await uninstallBrain({
       brainHome: dstHome,
       purgeData: false,

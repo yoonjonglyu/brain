@@ -1,12 +1,14 @@
+# Example only. Use brain gateway startup to generate a unit for your own user and paths.
 [Unit]
 Description=Brain Agent 24/7 Autonomous Secretary & Telegram Gateway
-After=network.target
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
 User=brain
 WorkingDirectory=/home/brain
-ExecStart=/usr/local/bin/brain gateway foreground
+ExecStart=/usr/local/bin/brain gateway foreground --log-file
 Restart=always
 RestartSec=10
 Environment=NODE_ENV=production

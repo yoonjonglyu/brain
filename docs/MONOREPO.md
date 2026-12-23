@@ -29,3 +29,7 @@ Use Node 22.12+ and pnpm at the repository root. Run `pnpm install --frozen-lock
 Harness releases use the existing tags and npm workflow. Check `npm pack --workspace=ryuis-brain --dry-run` before release. Plugin packages can be tested and packed independently (e.g. `npm pack --workspace=@ryuislabs/brain-plugin-sdk --dry-run`); no plugin is published automatically by a harness tag. The manual Plugin release workflow defaults to packing only; explicit publish selection is required. The example is private. Docker builds from the workspace root and runs the harness binary.
 
 See [harness documentation](../harness/brain/docs/) for runtime architecture and operational guidance.
+
+## Gateway services
+
+Source services register the stable root launcher `scripts/run_gateway.js foreground`. Registry installs use the equivalent package launcher. Re-register existing task/NSSM/systemd services that point to a legacy compiled entry point, preserving the configured Brain home. Inspect with `brain gateway plan` before registration. See [gateway operations](../harness/brain/docs/GATEWAY_OPERATIONS.md) and [한국어](../harness/brain/docs/GATEWAY_OPERATIONS.ko.md).

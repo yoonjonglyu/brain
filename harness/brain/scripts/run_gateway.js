@@ -7,17 +7,26 @@
 import fs from 'fs';
 import path from 'path';
 import net from 'net';
-import { spawn, execSync } from 'child_process';
+import { spawn, execSync, execFileSync } from 'child_process';
 import os from 'os';
 import { pathToFileURL } from 'url';
+import { buildServicePlan, isCurrentServiceCommand, serviceLauncher } from './gateway-service-config.js';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
 const WORKSPACE_ROOT = path.resolve(PROJECT_ROOT, '..', '..');
 const SOURCE_ROOT = fs.existsSync(path.join(WORKSPACE_ROOT, 'pnpm-workspace.yaml')) &&
   path.resolve(WORKSPACE_ROOT, 'harness', 'brain') === PROJECT_ROOT ? WORKSPACE_ROOT : PROJECT_ROOT;
+function resolveServiceUserHome() {
+  if (process.platform === 'linux' && process.env.SUDO_USER && process.getuid?.() === 0) {
+    try {
+      return execFileSync('getent', ['passwd', process.env.SUDO_USER], { encoding: 'utf8', timeout: 3000 }).trim().split(':')[5] || os.homedir();
+    } catch { throw new Error('Cannot resolve the invoking user home; set BRAIN_HOME explicitly.'); }
+  }
+  return os.homedir();
+}
 const USER_HOME = process.env.BRAIN_HOME
   ? path.resolve(process.env.BRAIN_HOME)
-  : path.join(os.homedir(), '.brain');
+  : path.join(resolveServiceUserHome(), '.brain');
 
 function readDotEnvKey(key) {
   try {
@@ -49,7 +58,7 @@ function resolveGatewayDataDir() {
   return path.join(USER_HOME, 'data', 'gateway');
 }
 
-function resolveDefaultWorkspace() {
+function resolveDefaultWorkspace(create = true) {
   let candidate = process.env.BRAIN_WORKSPACE || process.env.WORKSPACE_ROOT || '';
   if (!candidate) {
     candidate = readDotEnvKey('BRAIN_WORKSPACE');
@@ -58,7 +67,7 @@ function resolveDefaultWorkspace() {
   if (resolved === path.join(USER_HOME, 'workspace') || !fs.existsSync(resolved)) {
     const target = fs.existsSync(resolved) ? resolved : path.join(USER_HOME, 'workspace');
     try {
-      if (!fs.existsSync(target)) fs.mkdirSync(target, { recursive: true });
+      if (create && !fs.existsSync(target)) fs.mkdirSync(target, { recursive: true });
     } catch {}
     return target;
   }
@@ -134,6 +143,8 @@ const LOG_FILE = path.join(GATEWAY_DATA_DIR, 'gateway.log');
 const ERROR_LOG_FILE = path.join(GATEWAY_DATA_DIR, 'gateway-error.log');
 const LEGACY_SERVICE_LOG = path.join(os.homedir(), '.brain-harness-gateway', 'logs', 'gateway.log');
 const GATEWAY_ENTRY = resolveGatewayEntry();
+const SERVICE_RUNNER = serviceLauncher(PROJECT_ROOT, SOURCE_ROOT);
+const NSSM_PATH = path.join(PROJECT_ROOT, 'tools', 'nssm.exe');
 const SERVICE_NAME = 'brain-harness-gateway';
 const INTERACTIVE_TASK_NAME = 'BrainHarnessGatewayInteractive';
 const INTERACTIVE_LAUNCHER = path.join(GATEWAY_DATA_DIR, 'launch-interactive.vbs');
@@ -146,11 +157,6 @@ const IPC_SOCKET_PATH = isWindows
 const timestamp = () => new Date().toISOString();
 
 function cleanupAndExit(code, logStream) {
-  if (fs.existsSync(PID_FILE)) {
-    try {
-      fs.unlinkSync(PID_FILE);
-    } catch {}
-  }
   if (logStream && !logStream.destroyed) {
     logStream.end();
   }
@@ -179,21 +185,32 @@ function sendIpcRequest(action, payload = {}, timeoutMs = 1500) {
       client.write(JSON.stringify({ action, payload }) + '\n');
     });
 
+    let buffer = '';
     client.on('data', (data) => {
-      clearTimeout(timer);
-      try {
-        done(JSON.parse(data.toString().trim()));
-      } catch {
-        done({ raw: data.toString().trim() });
+      buffer += data.toString('utf8');
+      if (Buffer.byteLength(buffer) > 1024 * 1024) {
+        clearTimeout(timer); client.destroy(); done(null); return;
       }
+      const newline = buffer.indexOf('\n');
+      if (newline < 0) return;
+      clearTimeout(timer);
+      try { done(JSON.parse(buffer.slice(0, newline).trim())); } catch { done(null); }
       client.end();
     });
+    client.on('end', () => { clearTimeout(timer); done(null); });
 
     client.on('error', () => {
       clearTimeout(timer);
       done(null);
     });
   });
+}
+
+async function queryGatewayIdentity(timeoutMs = 1000) {
+  const ping = await sendIpcRequest('ping', {}, timeoutMs);
+  if (ping?.ipcAddress && ping?.pid) return ping;
+  // Supports pre-migration daemons, which did not implement ping.
+  return ping ? await sendIpcRequest('status', {}, timeoutMs) : null;
 }
 
 function runPowershellEncoded(script, opts = {}) {
@@ -210,15 +227,15 @@ function runPowershellEncoded(script, opts = {}) {
 function getWindowsServiceStatus() {
   if (!isWindows) return { exists: false, running: false, paused: false };
   try {
-    const query = execSync(`sc query ${SERVICE_NAME}`, {
+    const query = execFileSync('sc.exe', ['query', SERVICE_NAME], {
       stdio: ['ignore', 'pipe', 'ignore'],
       encoding: 'utf8',
       windowsHide: true,
     });
     return {
       exists: true,
-      running: query.includes('RUNNING'),
-      paused: query.includes('PAUSED'),
+      running: /STATE\s*:\s*(?:2|4)\b/.test(query) || query.includes('RUNNING'),
+      paused: /STATE\s*:\s*7\b/.test(query) || query.includes('PAUSED'),
     };
   } catch {
     return { exists: false, running: false, paused: false };
@@ -233,6 +250,88 @@ function getWindowsInteractiveTaskStatus() {
     if (out) return JSON.parse(out);
   } catch {}
   return { exists: false, running: false, state: 'none' };
+}
+
+function servicePlan(mode) {
+  const plan = buildServicePlan({
+    platform: process.platform, mode, packageRoot: PROJECT_ROOT, sourceRoot: SOURCE_ROOT,
+    nodePath: process.execPath, home: USER_HOME, dataDir: resolveConfiguredDataDir(),
+    workspace: resolveDefaultWorkspace(false), logFile: LOG_FILE, errorLogFile: ERROR_LOG_FILE,
+    user: process.env.SUDO_USER || os.userInfo().username,
+  });
+  if (mode === 'interactive-task') {
+    plan.taskName = INTERACTIVE_TASK_NAME;
+    plan.launcher = INTERACTIVE_LAUNCHER;
+    plan.args.push('--log-file');
+  }
+  return plan;
+}
+
+function getLinuxServiceStatus() {
+  try {
+    const out = execFileSync('systemctl', ['show', SERVICE_NAME + '.service',
+      '--property=LoadState', '--property=ActiveState', '--property=ExecStart'], { encoding: 'utf8', stdio: ['ignore','pipe','ignore'] });
+    return { exists: /LoadState=(?!not-found\b)\S+/.test(out), running: /ActiveState=(?:active|activating|reloading)\b/.test(out), command: out };
+  } catch { return { exists: false, running: false, command: '' }; }
+}
+
+function assertServiceRegistrationCurrent() {
+  let command = '';
+  if (isWindows) {
+    try {
+      command = runPowershellEncoded("$p=Get-ItemProperty -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\brain-harness-gateway\\Parameters' -ErrorAction Stop; [string]$p.AppParameters");
+    } catch {}
+  } else if (process.platform === 'linux') {
+    command = getLinuxServiceStatus().command;
+  }
+  if (!isCurrentServiceCommand(command, SERVICE_RUNNER, import.meta.filename, process.platform)) {
+    throw new Error('Gateway service uses a legacy or unverifiable entry point. Re-register it from this checkout: ' +
+      (isWindows ? 'brain gateway startup --service' : 'sudo brain gateway startup') + '. Existing data is retained.');
+  }
+}
+
+function nssm(args) {
+  if (!fs.existsSync(NSSM_PATH)) throw new Error('NSSM not found in Brain package. Reinstall the package.');
+  return execFileSync(NSSM_PATH, args, { stdio: 'inherit', windowsHide: true });
+}
+
+function runSystemctl(args) {
+  return execFileSync('systemctl', args, { stdio: 'inherit' });
+}
+
+function readGatewayPid() {
+  try {
+    const pid = Number(fs.readFileSync(PID_FILE, 'utf8').trim());
+    return Number.isSafeInteger(pid) && pid > 0 ? pid : null;
+  } catch { return null; }
+}
+
+function isPidAlive(pid) {
+  if (!pid) return false;
+  try { process.kill(pid, 0); return true; } catch (error) { return error?.code === 'EPERM'; }
+}
+function clearDeadGatewayPid(pid) {
+  if (pid && readGatewayPid() === pid && !isPidAlive(pid)) {
+    try { fs.unlinkSync(PID_FILE); } catch {}
+  }
+}
+async function requestOwnedStop(pid, status, action = 'stop') {
+  if (!pid || !isPidAlive(pid)) throw new Error('Gateway PID is not live.');
+  if (status?.pid === pid) {
+    const reply = await sendIpcRequest('stop', {}, 1500);
+    if (!reply?.success) throw new Error('Gateway did not acknowledge graceful stop.');
+    return;
+  }
+  if (status?.pid) throw new Error('IPC belongs to another gateway; refusing to signal it.');
+  // Older daemons do not identify their PID in IPC. Use their data-local control file only
+  // when the heartbeat identifies the tracked PID, rather than issuing a global pipe command.
+  let heartbeat;
+  try { heartbeat = JSON.parse(fs.readFileSync(path.join(GATEWAY_DATA_DIR, 'heartbeat.json'), 'utf8')); } catch {}
+  if (heartbeat?.pid !== pid) throw new Error('Cannot identify legacy gateway from its heartbeat; stop it using its original service.');
+  fs.writeFileSync(path.join(GATEWAY_DATA_DIR, 'control.json'), JSON.stringify({ action, requestedAt: Date.now() }), 'utf8');
+}
+function requireNoElevation() {
+  if (extraArgs.includes('--no-elevate')) throw new Error('Administrator privileges are required. Run the command in an elevated terminal.');
 }
 
 function sanitizeCorruptLogFile(filePath) {
@@ -304,7 +403,7 @@ function attachUtf8FileLogging() {
   process.once('exit', cleanupLogging);
   fs.writeSync(
     outFd,
-    `\n[${timestamp()}] Starting Brain Harness Gateway (Interactive Supervised, PID ${process.pid})...\n`
+    `\n[${timestamp()}] Starting Brain Harness Gateway (Supervised, PID ${process.pid})...\n`
   );
 }
 
@@ -315,7 +414,7 @@ function ensureInteractiveLauncherScript() {
     try { fs.unlinkSync(legacyPsLauncher); } catch {}
   }
   const vbsEsc = (s) => String(s).replace(/"/g, '""');
-  const runGatewayScript = import.meta.filename;
+  const runGatewayScript = SERVICE_RUNNER;
   const defaultWorkspace = resolveDefaultWorkspace();
   const customDataDir = resolveConfiguredDataDir();
   const vbsLines = [
@@ -338,11 +437,12 @@ function ensureInteractiveLauncherScript() {
   return INTERACTIVE_LAUNCHER;
 }
 
-async function waitForGatewayIpcReady(timeoutMs = 15000) {
+async function waitForGatewayIpcReady(timeoutMs = 15000, previousPid = null) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const res = await sendIpcRequest('status', {}, 800);
-    if (res && typeof res === 'object') {
+    const res = await queryGatewayIdentity(1000);
+    const pid = res?.pid || readGatewayPid();
+    if (res?.ipcAddress && pid && pid === readGatewayPid() && (!previousPid || pid !== previousPid)) {
       return res;
     }
     await new Promise((r) => setTimeout(r, 400));
@@ -357,23 +457,20 @@ async function startGateway() {
   let hasService = false;
   let interactiveTask = { exists: false, running: false, state: 'none' };
   if (platform === 'linux') {
-    try {
-      const list = execSync(
-        `systemctl list-unit-files ${SERVICE_NAME}.service`,
-        { stdio: 'pipe' },
-      ).toString();
-      if (list.includes(SERVICE_NAME)) hasService = true;
-    } catch {}
+    hasService = getLinuxServiceStatus().exists;
   } else if (platform === 'win32') {
     interactiveTask = getWindowsInteractiveTaskStatus();
     hasService = getWindowsServiceStatus().exists;
+  }
+  if (interactiveTask.exists && hasService) {
+    throw new Error('Both Interactive Task and NSSM service are registered. Run brain gateway shutdown before selecting one startup mode.');
   }
 
   // 2a. Prefer Windows Interactive Logon Scheduled Task (Session 1+ desktop access, no Admin needed)
   if (platform === 'win32' && interactiveTask.exists) {
     if (interactiveTask.running) {
-      const alive = await sendIpcRequest('status', {}, 1000);
-      if (alive && typeof alive === 'object') {
+      const alive = await queryGatewayIdentity(1000);
+      if (alive?.ipcAddress && (alive.pid || readGatewayPid()) === readGatewayPid() && readGatewayPid()) {
         console.log(`🟢 Interactive desktop gateway is already running (${INTERACTIVE_TASK_NAME}).`);
         return;
       }
@@ -400,7 +497,12 @@ async function startGateway() {
 
   // 2b. If the OS service exists, start the service instead of spawning directly
   if (hasService) {
+    assertServiceRegistrationCurrent();
+    const running = platform === 'linux' ? getLinuxServiceStatus().running : getWindowsServiceStatus().running;
+    if (running && await waitForGatewayIpcReady(2000)) { console.log('Gateway service is already running.'); return; }
+    if (!running && await queryGatewayIdentity(1000)) throw new Error('Another gateway is active; stop it before starting the service.');
     if (!isAdmin()) {
+      requireNoElevation();
       if (platform === 'win32') {
         console.log('🔄 Administrator privileges are required to start the OS service...');
         elevateWindows(['start']);
@@ -416,40 +518,25 @@ async function startGateway() {
       `[OS Service] Starting existing registered service: ${SERVICE_NAME}`,
     );
     if (platform === 'linux') {
-      execSync(`systemctl start ${SERVICE_NAME}`, { stdio: 'inherit' });
+      runSystemctl(['start', SERVICE_NAME]);
     } else if (platform === 'win32') {
-      const nssmPath = path.resolve(PROJECT_ROOT, 'tools', 'nssm.exe');
-      if (fs.existsSync(nssmPath)) {
-        execSync(`"${nssmPath}" restart ${SERVICE_NAME}`, { stdio: 'inherit' });
-      } else {
-        execSync(`net start ${SERVICE_NAME}`, { stdio: 'inherit' });
-      }
+      execFileSync('net.exe', ['start', SERVICE_NAME], { stdio: 'inherit', windowsHide: true });
     }
-    console.log('🟢 Service started successfully.');
+    if (!await waitForGatewayIpcReady(15000)) throw new Error('Service start requested, but gateway IPC did not become ready.');
+    console.log('Gateway service started and IPC is ready.');
     return;
   }
 
+  if (await queryGatewayIdentity(1000)) throw new Error('A gateway is already active on the IPC endpoint. Stop it before starting another instance.');
   if (!fs.existsSync(GATEWAY_DATA_DIR)) {
     fs.mkdirSync(GATEWAY_DATA_DIR, { recursive: true });
   }
 
-  if (fs.existsSync(PID_FILE)) {
-    try {
-      const existingPid = parseInt(
-        fs.readFileSync(PID_FILE, 'utf-8').trim(),
-        10,
-      );
-      if (!isNaN(existingPid)) {
-        process.kill(existingPid, 0);
-        console.error(`Gateway already running with PID ${existingPid}`);
-        process.exit(1);
-      }
-    } catch {
-      try {
-        fs.unlinkSync(PID_FILE);
-      } catch {}
-    }
+  const existingPid = readGatewayPid();
+  if (existingPid && isPidAlive(existingPid)) {
+    throw new Error('Tracked gateway PID is already alive: ' + existingPid);
   }
+  clearDeadGatewayPid(existingPid);
 
   const logStream = fs.createWriteStream(LOG_FILE, { flags: 'a' });
   logStream.write(`\n[${timestamp()}] Starting Brain Harness Gateway...\n`);
@@ -473,7 +560,6 @@ async function startGateway() {
 
   console.log('Spawning gateway process...');
 
-  const initialLogSize = fs.existsSync(LOG_FILE) ? fs.statSync(LOG_FILE).size : 0;
   const outFd = fs.openSync(LOG_FILE, 'a');
   const spawnOptions = {
     cwd: resolveDefaultWorkspace(),
@@ -483,7 +569,7 @@ async function startGateway() {
     ...(isWindows ? { windowsHide: true } : {}),
   };
 
-  const spawnArgs = [GATEWAY_ENTRY];
+  const spawnArgs = [SERVICE_RUNNER, 'foreground'];
   const child = spawn(process.execPath, spawnArgs, spawnOptions);
   try { fs.closeSync(outFd); } catch {}
 
@@ -492,80 +578,26 @@ async function startGateway() {
     cleanupAndExit(1, logStream);
   }
 
-  fs.writeFileSync(PID_FILE, String(child.pid));
+  // The actual gateway writes its PID only after successfully reserving the IPC endpoint.
   console.log(`Gateway spawned with PID ${child.pid}`);
   logStream.write(`[${timestamp()}] Gateway spawned with PID ${child.pid}\n`);
 
-  if (!isWindows) {
-    console.log('Waiting for gateway to be ready...');
-
-    let startupConfirmed = false;
-    let pollTimer = null;
-    let startupTimeout = null;
-
-    const finishSuccess = () => {
-      if (startupConfirmed) return;
-      startupConfirmed = true;
-      if (pollTimer) clearInterval(pollTimer);
-      if (startupTimeout) clearTimeout(startupTimeout);
-      console.log('Gateway startup confirmed!');
-      child.unref();
-      logStream.end();
-      process.exit(0);
-    };
-
-    const failStartup = (reason) => {
-      if (startupConfirmed) return;
-      if (pollTimer) clearInterval(pollTimer);
-      if (startupTimeout) clearTimeout(startupTimeout);
-      console.error(reason);
-      cleanupAndExit(1, logStream);
-    };
-
-    child.on('error', (err) => {
-      failStartup(`Child process error: ${err.message}`);
-    });
-
-    child.on('exit', (code) => {
-      if (!startupConfirmed) {
-        failStartup(`Gateway process exited unexpectedly during startup (code: ${code})`);
-      }
-    });
-
-    startupTimeout = setTimeout(() => {
-      failStartup('Gateway startup timeout - child may have failed silently');
-    }, 15000);
-
-    pollTimer = setInterval(() => {
-      try {
-        if (fs.existsSync(LOG_FILE)) {
-          const stat = fs.statSync(LOG_FILE);
-          if (stat.size > initialLogSize) {
-            const fd = fs.openSync(LOG_FILE, 'r');
-            const len = stat.size - initialLogSize;
-            const buf = Buffer.alloc(len);
-            fs.readSync(fd, buf, 0, len, initialLogSize);
-            fs.closeSync(fd);
-            const msg = buf.toString('utf8');
-            if (
-              msg.includes('Telegram callback query handler registered') ||
-              msg.includes('IPC server listening') ||
-              msg.includes('Ready for traffic')
-            ) {
-              finishSuccess();
-            }
-          }
-        }
-      } catch {}
-    }, 150);
-  } else {
-    child.unref();
-    console.log('Windows Background Mode initialized.');
-    setTimeout(() => {
-      logStream.end();
-      process.exit(0);
-    }, 1500);
+  let exited = false;
+  child.once('exit', () => { exited = true; });
+  child.once('error', () => { exited = true; });
+  const deadline = Date.now() + 15000;
+  while (!exited && Date.now() < deadline) {
+    const ipc = await queryGatewayIdentity(1000);
+    if (ipc?.ipcAddress && ipc.pid === child.pid && readGatewayPid() === child.pid) {
+      console.log('Gateway startup confirmed via IPC.');
+      child.unref(); logStream.end(); return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 350));
   }
+  // Do not discard another process's PID or report a false success.
+  if (!exited) child.unref();
+  logStream.end();
+  throw new Error('Gateway did not become ready. Check gateway status and logs before retrying.');
 }
 
 /**
@@ -576,6 +608,7 @@ async function restartGateway() {
   if (platform === 'win32') {
     const interactiveTask = getWindowsInteractiveTaskStatus();
     if (interactiveTask.exists) {
+      if (getWindowsServiceStatus().exists) throw new Error('Both startup modes are registered. Resolve the duplicate registration before restart.');
       console.log(`🔄 Restarting interactive logon task (${INTERACTIVE_TASK_NAME})...`);
       await stopGateway();
       await new Promise((r) => setTimeout(r, 800));
@@ -585,30 +618,17 @@ async function restartGateway() {
     }
   }
 
-  let hasService = false;
-  if (platform === 'win32') {
-    hasService = getWindowsServiceStatus().running;
-  } else if (platform === 'linux') {
-    try {
-      const isActive = execSync(`systemctl is-active ${SERVICE_NAME}`, { stdio: 'pipe' }).toString().trim();
-      if (isActive === 'active') hasService = true;
-    } catch {}
-  }
-
-  if (hasService && !isAdmin()) {
+  const svc = platform === 'win32' ? getWindowsServiceStatus() : platform === 'linux' ? getLinuxServiceStatus() : { exists: false, running: false };
+  if (svc.exists) assertServiceRegistrationCurrent();
+  if (svc.running && !isAdmin()) {
+    const previousPid = readGatewayPid();
+    if (!previousPid) throw new Error('Cannot verify service restart: no active gateway PID. Restart it as administrator.');
+    const current = await queryGatewayIdentity(1200);
+    if (current?.pid && current.pid !== previousPid) throw new Error('IPC belongs to a different gateway; refusing reload.');
     console.log('🔄 Sending reload signal to active gateway service (NSSM/systemd auto-restart)...');
-    try {
-      const controlFile = path.join(GATEWAY_DATA_DIR, 'control.json');
-      fs.mkdirSync(GATEWAY_DATA_DIR, { recursive: true });
-      fs.writeFileSync(
-        controlFile,
-        JSON.stringify({ action: 'reload', requestedAt: Date.now() }),
-        'utf8'
-      );
-    } catch {}
-    await sendIpcRequest('stop', {}, 1500);
-    console.log('⏳ Waiting for service supervisor to respawn gateway daemon...');
-    await new Promise((r) => setTimeout(r, 3500));
+    await requestOwnedStop(previousPid, current, 'reload');
+    console.log('Waiting for service supervisor to respawn gateway daemon...');
+    if (!await waitForGatewayIpcReady(15000, previousPid)) throw new Error('Service supervisor did not confirm a new gateway process.');
     await statusGateway();
     return;
   }
@@ -628,40 +648,24 @@ async function stopGateway() {
     const interactiveTask = getWindowsInteractiveTaskStatus();
     if (interactiveTask.running) {
       console.log(`Stopping interactive logon task (${INTERACTIVE_TASK_NAME})...`);
-      let trackedPid = null;
-      if (fs.existsSync(PID_FILE)) {
-        const parsedPid = parseInt(fs.readFileSync(PID_FILE, 'utf-8').trim(), 10);
-        if (!isNaN(parsedPid)) trackedPid = parsedPid;
+      const pid = readGatewayPid();
+      if (pid) {
+        const active = await queryGatewayIdentity(1000);
+        if (active?.pid && active.pid !== pid) throw new Error('IPC belongs to another gateway; refusing to stop it.');
+        if (isPidAlive(pid)) await requestOwnedStop(pid, active);
       }
-
-      await sendIpcRequest('stop', {}, 1500);
-      const stopDeadline = Date.now() + 4000;
-      while (Date.now() < stopDeadline) {
-        const stillRunningTask = getWindowsInteractiveTaskStatus().running;
-        let pidAlive = false;
-        if (trackedPid) {
-          try { process.kill(trackedPid, 0); pidAlive = true; } catch {}
-        }
-        if (!stillRunningTask && !pidAlive) break;
+      const deadline = Date.now() + 4000;
+      while (getWindowsInteractiveTaskStatus().running && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 350));
       }
-
-      if (trackedPid) {
-        try {
-          process.kill(trackedPid, 0);
-          try { execSync(`taskkill /F /T /PID ${trackedPid}`, { stdio: 'ignore', windowsHide: true }); } catch {}
-        } catch {}
-      }
-
       if (getWindowsInteractiveTaskStatus().running) {
-        try {
-          runPowershellEncoded(`Stop-ScheduledTask -TaskName '${INTERACTIVE_TASK_NAME}' -ErrorAction SilentlyContinue`);
-        } catch {}
+        runPowershellEncoded("$ErrorActionPreference='Stop'; Stop-ScheduledTask -TaskName '" + INTERACTIVE_TASK_NAME + "'");
       }
-      if (fs.existsSync(PID_FILE)) {
-        try { fs.unlinkSync(PID_FILE); } catch {}
+      if (getWindowsInteractiveTaskStatus().running || (pid && isPidAlive(pid))) {
+        throw new Error('Interactive gateway stop could not be confirmed. Check the scheduled task and gateway PID.');
       }
-      console.log('✅ [Interactive Task] Gateway stopped cleanly.');
+      clearDeadGatewayPid(pid);
+      console.log('Interactive task gateway stopped.');
       return;
     }
   }
@@ -684,6 +688,7 @@ async function stopGateway() {
 
   // 2. If the OS service is running without admin privileges, attempt elevation
   if (hasService && !isAdmin()) {
+    requireNoElevation();
     if (platform === 'win32') {
       console.log(
         '🔄 Administrator privileges are required to stop the service. Attempting elevation...',
@@ -703,83 +708,33 @@ async function stopGateway() {
   if (hasService) {
     console.log('Stopping active gateway OS service...');
     if (platform === 'linux') {
-      execSync(`systemctl stop ${SERVICE_NAME}`, { stdio: 'inherit' });
+      runSystemctl(['stop', SERVICE_NAME]);
       console.log('✅ [systemd] Service stopped successfully.');
       return;
     } else if (platform === 'win32') {
-      const nssmPath = path.resolve(PROJECT_ROOT, 'tools', 'nssm.exe');
-      if (fs.existsSync(nssmPath)) {
-        execSync(`"${nssmPath}" stop ${SERVICE_NAME}`, { stdio: 'inherit' });
-      } else {
-        execSync(`net stop ${SERVICE_NAME}`, { stdio: 'inherit' });
-      }
+      execFileSync('net.exe', ['stop', SERVICE_NAME], { stdio: 'inherit', windowsHide: true });
       console.log('✅ [Windows Service] Service stopped successfully.');
       return;
     }
   }
 
-  // 4. Stop standalone daemon: first send IPC 'stop' command for clean SQLite/Telegram shutdown
-  const ipcStopRes = await sendIpcRequest('stop', {}, 1200);
-  if (ipcStopRes && ipcStopRes.success) {
-    console.log('Sent graceful stop signal via IPC.');
-  }
-
-  if (!fs.existsSync(PID_FILE)) {
-    if (ipcStopRes && ipcStopRes.success) {
-      console.log('✅ Independent gateway process stopped via IPC.');
-    } else {
-      console.log('Gateway not running (No active OS service or PID file found)');
-    }
+  // Standalone: only signal the process that identifies itself via IPC; never kill a stale/reused PID.
+  const pid = readGatewayPid();
+  const status = await queryGatewayIdentity(1200);
+  if (!status) {
+    if (pid && isPidAlive(pid)) throw new Error('Gateway PID is alive but IPC cannot identify it. Inspect the process manually; no signal sent.');
+    clearDeadGatewayPid(pid);
+    console.log('Gateway not running.');
     return;
   }
+  if (!pid || (status.pid && status.pid !== pid)) throw new Error('Gateway IPC does not match the tracked PID. Refusing to stop another process.');
+  await requestOwnedStop(pid, status);
+  const deadline = Date.now() + 10000;
+  while (isPidAlive(pid) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 300));
+  if (isPidAlive(pid)) throw new Error('Gateway did not exit after graceful stop. No force kill was attempted.');
+  clearDeadGatewayPid(pid);
+  console.log('Standalone gateway stopped.');
 
-  const pid = parseInt(fs.readFileSync(PID_FILE, 'utf-8').trim(), 10);
-  if (isNaN(pid)) {
-    if (fs.existsSync(PID_FILE)) fs.unlinkSync(PID_FILE);
-    return;
-  }
-
-  try {
-    process.kill(pid, 0);
-  } catch {
-    if (fs.existsSync(PID_FILE)) fs.unlinkSync(PID_FILE);
-    console.log('✅ Independent gateway process stopped successfully.');
-    return;
-  }
-
-  try {
-    process.kill(pid, 'SIGTERM');
-    console.log(`Sent terminate signal to independent gateway process (PID ${pid})`);
-  } catch (e) {
-    if (fs.existsSync(PID_FILE)) fs.unlinkSync(PID_FILE);
-    return;
-  }
-
-  await new Promise((resolve) => {
-    let attempts = 0;
-    const checkInterval = setInterval(() => {
-      try {
-        process.kill(pid, 0);
-        attempts++;
-        if (attempts > 10) {
-          clearInterval(checkInterval);
-          try { process.kill(pid, 'SIGKILL'); } catch {}
-          console.log('Gateway force killed');
-          if (fs.existsSync(PID_FILE)) {
-            try { fs.unlinkSync(PID_FILE); } catch {}
-          }
-          resolve();
-        }
-      } catch {
-        clearInterval(checkInterval);
-        if (fs.existsSync(PID_FILE)) {
-          try { fs.unlinkSync(PID_FILE); } catch {}
-        }
-        console.log('✅ Independent gateway process stopped successfully.');
-        resolve();
-      }
-    }, 300);
-  });
 }
 
 /**
@@ -822,17 +777,19 @@ async function statusGateway() {
       process.kill(pid, 0);
       runningMode = `Independent Daemon, PID ${pid}`;
     } catch {
-      console.log('Gateway Status: 🔴 STOPPED (stale PID file cleared)');
-      try {
-        fs.unlinkSync(PID_FILE);
-      } catch {}
+      console.log('Gateway Status: STOPPED (stale PID file; not modified)');
       return;
     }
   }
 
   // 3. Verify real-time IPC response
-  const ipcStatus = await sendIpcRequest('status', {}, 1000);
-  if (runningMode || ipcStatus) {
+  const ipcStatus = await sendIpcRequest('status', {}, 3500) || await queryGatewayIdentity(1000);
+  if (runningMode && !ipcStatus) {
+    console.log('Gateway Status: NOT READY (' + runningMode + '; IPC unavailable)');
+    showRecentLogs();
+    return;
+  }
+  if (ipcStatus) {
     console.log(`Gateway Status: 🟢 RUNNING (${runningMode || 'Active via IPC'})`);
     if (session0Warning) {
       console.log(
@@ -881,8 +838,8 @@ function showRecentLogs() {
 
 async function installWindowsInteractiveTask() {
   const svc = getWindowsServiceStatus();
-  if (svc.exists && svc.running) {
-    console.error(`⚠️  Legacy Session 0 NSSM service (${SERVICE_NAME}) is still running.`);
+  if (svc.exists) {
+    console.error(`⚠️  Legacy Session 0 NSSM service (${SERVICE_NAME}) is still registered.`);
     console.error('   Two gateway instances polling the same Telegram bot will conflict.');
     console.error("   First run 'brain gateway shutdown' to remove the Session 0 service, then re-run 'brain gateway startup'.");
     process.exit(1);
@@ -929,11 +886,16 @@ async function cmdStartup(args) {
   const forceService = args.includes('--service') || args.includes('--headless');
 
   if (platform === 'win32' && !forceService) {
+    if (getWindowsServiceStatus().exists) throw new Error('NSSM is registered. Run brain gateway shutdown before switching startup modes.');
+    const task = getWindowsInteractiveTaskStatus();
+    if (task.running) await stopGateway();
+    else if (!task.exists && await queryGatewayIdentity(1000)) throw new Error('Stop the standalone gateway before registering startup.');
     await installWindowsInteractiveTask();
     return;
   }
 
   if (!isAdmin()) {
+    requireNoElevation();
     if (platform === 'win32') {
       console.log('🔄 Administrator privileges are required for headless NSSM service installation. Attempting elevation...');
       elevateWindows(['startup', ...args]);
@@ -946,6 +908,9 @@ async function cmdStartup(args) {
     }
   }
 
+  if (platform === 'win32' && getWindowsInteractiveTaskStatus().exists) throw new Error('Interactive startup is registered. Run brain gateway shutdown before switching to NSSM.');
+  const registered = platform === 'linux' ? getLinuxServiceStatus().exists : getWindowsServiceStatus().exists;
+  if (!registered && await queryGatewayIdentity(1000)) throw new Error('Stop the standalone gateway before registering startup.');
   if (platform === 'linux') {
     await installSystemdService();
   } else if (platform === 'win32') {
@@ -962,193 +927,80 @@ async function cmdStartup(args) {
  */
 async function cmdShutdown() {
   const platform = os.platform();
-  if (platform === 'win32') {
-    const interactiveTask = getWindowsInteractiveTaskStatus();
-    const svc = getWindowsServiceStatus();
-
-    if (interactiveTask.exists) {
-      console.log(`Uninstalling interactive logon task (${INTERACTIVE_TASK_NAME})...`);
-      await sendIpcRequest('stop', {}, 1200);
-      try {
-        runPowershellEncoded(
-          `Stop-ScheduledTask -TaskName '${INTERACTIVE_TASK_NAME}' -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName '${INTERACTIVE_TASK_NAME}' -Confirm:$false`
-        );
-        console.log(`✅ Interactive logon task uninstalled: ${INTERACTIVE_TASK_NAME}`);
-      } catch (e) {
-        console.error('❌ Failed to uninstall interactive logon task:', e.message);
-      }
-      if (!svc.exists) return;
-    }
-
-    if (!svc.exists) {
-      console.log('No registered Brain gateway service or interactive task found.');
-      return;
-    }
+  if (platform !== 'win32' && platform !== 'linux') return;
+  const task = platform === 'win32' ? getWindowsInteractiveTaskStatus() : { exists: false };
+  const svc = platform === 'win32' ? getWindowsServiceStatus() : getLinuxServiceStatus();
+  if (svc.exists && !isAdmin()) {
+    requireNoElevation();
+    if (platform === 'win32') { elevateWindows(['shutdown']); return; }
+    throw new Error('Root privileges required: sudo brain gateway shutdown');
   }
-
-  if (!isAdmin()) {
-    if (platform === 'win32') {
-      console.log('🔄 Administrator privileges are required. Attempting elevation...');
-      elevateWindows(['shutdown']);
-      return;
-    } else if (platform === 'linux') {
-      console.error('❌ This command requires root privileges.');
-      console.log('💡 Please run with sudo before the command:');
-      console.log(`   sudo node ${path.basename(process.argv[1])} shutdown`);
-      process.exit(1);
-    }
+  if (task.exists) {
+    if (task.running) await stopGateway();
+    runPowershellEncoded("$ErrorActionPreference='Stop'; Unregister-ScheduledTask -TaskName '" + INTERACTIVE_TASK_NAME + "' -Confirm:$false");
+    if (getWindowsInteractiveTaskStatus().exists) throw new Error('Scheduled task is still registered.');
+    console.log('Interactive logon task unregistered.');
   }
-  console.log(`Uninstalling ${SERVICE_NAME} service...`);
-
+  if (!svc.exists) {
+    console.log('No registered Brain gateway OS service.');
+    return;
+  }
   if (platform === 'linux') {
-    try {
-      execSync(`sudo systemctl stop ${SERVICE_NAME}`, { stdio: 'inherit' });
-      execSync(`sudo systemctl disable ${SERVICE_NAME}`, { stdio: 'inherit' });
-      execSync(`sudo rm -f /etc/systemd/system/${SERVICE_NAME}.service`, {
-        stdio: 'inherit',
-      });
-      execSync(`sudo systemctl daemon-reload`, { stdio: 'inherit' });
-      console.log('✅ systemd service uninstalled successfully.');
-    } catch (e) {
-      console.error('❌ Failed to uninstall systemd service:', e.message);
-    }
-  } else if (platform === 'win32') {
-    const nssmPath = path.resolve(PROJECT_ROOT, 'tools', 'nssm.exe');
-    if (!fs.existsSync(nssmPath)) {
-      console.error('❌ NSSM not found. Cannot automatically remove service.');
-      process.exit(1);
-    }
-    try {
-      execSync(`"${nssmPath}" stop ${SERVICE_NAME}`, { stdio: 'inherit' });
-      execSync(`"${nssmPath}" remove ${SERVICE_NAME} confirm`, {
-        stdio: 'inherit',
-      });
-      console.log('✅ NSSM service uninstalled successfully.');
-    } catch (e) {
-      console.error('❌ Failed to uninstall NSSM service:', e.message);
-    }
+    runSystemctl(['disable', '--now', SERVICE_NAME]);
+    const serviceFile = '/etc/systemd/system/' + SERVICE_NAME + '.service';
+    fs.rmSync(serviceFile, { force: true });
+    runSystemctl(['daemon-reload']);
+    if (getLinuxServiceStatus().exists) throw new Error('systemd service remains registered. Inspect its unit location.');
+  } else {
+    if (svc.running || svc.paused) execFileSync('net.exe', ['stop', SERVICE_NAME], { stdio: 'inherit', windowsHide: true });
+    execFileSync('sc.exe', ['delete', SERVICE_NAME], { stdio: 'inherit', windowsHide: true });
+    const deadline = Date.now() + 5000;
+    while (getWindowsServiceStatus().exists && Date.now() < deadline) await new Promise((r) => setTimeout(r, 250));
+    if (getWindowsServiceStatus().exists) throw new Error('Service deletion is pending. Close service handles and retry before purging data.');
   }
+  console.log('Gateway service unregistered; user data preserved.');
 }
 
 async function installSystemdService() {
-  const servicePath = `/etc/systemd/system/${SERVICE_NAME}.service`;
-  const user = process.env.SUDO_USER || process.env.USER;
-  const nodePath = process.execPath;
-  const targetScript = GATEWAY_ENTRY;
-
-  fs.mkdirSync(GATEWAY_DATA_DIR, { recursive: true });
-
-  const execStart = `"${nodePath}" "${targetScript}"`;
-
-  const serviceContent = `[Unit]
-Description=Brain Harness Gateway
-After=network.target
-
-[Service]
-Type=simple
-User=${user}
-WorkingDirectory=${resolveDefaultWorkspace()}
-ExecStart=${execStart}
-Restart=always
-RestartSec=5
-StandardOutput=append:${LOG_FILE}
-StandardError=append:${ERROR_LOG_FILE}
-Environment=NODE_ENV=production
-Environment=BRAIN_HOME=${USER_HOME}${resolveConfiguredDataDir() ? `\nEnvironment=BRAIN_DATA_DIR=${resolveConfiguredDataDir()}` : ''}
-Environment=BRAIN_WORKSPACE=${resolveDefaultWorkspace()}
-
-[Install]
-WantedBy=multi-user.target
-`;
-
-  const tmpPath = path.join(os.tmpdir(), `${SERVICE_NAME}_${Date.now()}.service`);
-  try {
-    fs.writeFileSync(tmpPath, serviceContent);
-
-    execSync(`sudo cp "${tmpPath}" "${servicePath}"`, { stdio: 'inherit' });
-    execSync(`sudo systemctl daemon-reload`, { stdio: 'inherit' });
-    execSync(`sudo systemctl enable ${SERVICE_NAME}`, { stdio: 'inherit' });
-    execSync(`sudo systemctl start ${SERVICE_NAME}`, { stdio: 'inherit' });
-
-    console.log(`✅ systemd service installed: ${SERVICE_NAME}`);
-  } catch (e) {
-    console.error('❌ Failed:', e.message);
-    process.exit(1);
-  } finally {
-    try {
-      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
-    } catch (_) {}
+  const plan = servicePlan('systemd');
+  const user = process.env.SUDO_USER || os.userInfo().username;
+  if (user === 'root') throw new Error('Register systemd from the non-root Brain account using sudo.');
+  const servicePath = '/etc/systemd/system/' + SERVICE_NAME + '.service';
+  // Create missing directories as the target account, never recursively chown a user's existing data.
+  for (const dir of [GATEWAY_DATA_DIR, plan.workingDirectory]) {
+    if (!fs.existsSync(dir)) {
+      if (user === os.userInfo().username) fs.mkdirSync(dir, { recursive: true });
+      else execFileSync('runuser', ['-u', user, '--', 'mkdir', '-p', dir], { stdio: 'inherit' });
+    }
   }
+  if (getLinuxServiceStatus().running) runSystemctl(['stop', SERVICE_NAME]);
+  fs.writeFileSync(servicePath, plan.unit, { mode: 0o644 });
+  runSystemctl(['daemon-reload']);
+  runSystemctl(['enable', '--now', SERVICE_NAME]);
+  if (!await waitForGatewayIpcReady(15000)) throw new Error('systemd registered the gateway, but IPC is not ready. Inspect journalctl and gateway logs.');
+  console.log('systemd gateway registered and ready.');
 }
 
 async function installNSSMService() {
-  const nssmPath = path.resolve(PROJECT_ROOT, 'tools', 'nssm.exe');
-  const nodePath = process.execPath;
-  const targetScript = GATEWAY_ENTRY;
-
+  const plan = servicePlan('nssm');
+  if (!fs.existsSync(NSSM_PATH)) throw new Error('NSSM not found in package tools/nssm.exe.');
   fs.mkdirSync(GATEWAY_DATA_DIR, { recursive: true });
-
-  if (!fs.existsSync(nssmPath)) {
-    console.error('❌ NSSM not found. Place at: tools/nssm.exe');
-    process.exit(1);
-  }
-
-  try {
-    const appParams = `"${targetScript}"`;
-
-    let serviceAlreadyInstalled = false;
-    try {
-      execSync(`sc query ${SERVICE_NAME}`, { stdio: 'ignore' });
-      serviceAlreadyInstalled = true;
-    } catch {}
-
-    if (serviceAlreadyInstalled) {
-      console.log(`[OS Service] Updating existing service (${SERVICE_NAME}) configuration to latest ${targetScript}...`);
-      execSync(`"${nssmPath}" set ${SERVICE_NAME} Application "${nodePath}"`, { stdio: 'inherit' });
-      execSync(`"${nssmPath}" set ${SERVICE_NAME} AppParameters ${appParams}`, { stdio: 'inherit' });
-    } else {
-      execSync(
-        `"${nssmPath}" install ${SERVICE_NAME} "${nodePath}" ${appParams}`,
-        { stdio: 'inherit' },
-      );
-    }
-    execSync(
-      `"${nssmPath}" set ${SERVICE_NAME} AppDirectory "${resolveDefaultWorkspace()}"`,
-      { stdio: 'inherit' },
-    );
-    const extraEnv = [
-      `"BRAIN_HOME=${USER_HOME}"`,
-      ...(resolveConfiguredDataDir() ? [`"BRAIN_DATA_DIR=${resolveConfiguredDataDir()}"`] : []),
-      `"BRAIN_WORKSPACE=${resolveDefaultWorkspace()}"`,
-    ].join(' ');
-    execSync(
-      `"${nssmPath}" set ${SERVICE_NAME} AppEnvironmentExtra ${extraEnv}`,
-      { stdio: 'inherit' },
-    );
-    execSync(
-      `"${nssmPath}" set ${SERVICE_NAME} AppStdout "${LOG_FILE}"`,
-      { stdio: 'inherit' },
-    );
-    execSync(
-      `"${nssmPath}" set ${SERVICE_NAME} AppStderr "${ERROR_LOG_FILE}"`,
-      { stdio: 'inherit' },
-    );
-    execSync(`"${nssmPath}" set ${SERVICE_NAME} AppRotateFiles 1`, {
-      stdio: 'inherit',
-    });
-    execSync(`"${nssmPath}" set ${SERVICE_NAME} AppRotateBytes 10485760`, {
-      stdio: 'inherit',
-    });
-    execSync(`"${nssmPath}" set ${SERVICE_NAME} Start SERVICE_AUTO_START`, {
-      stdio: 'inherit',
-    });
-    execSync(`"${nssmPath}" restart ${SERVICE_NAME}`, { stdio: 'inherit' });
-
-    console.log(`✅ NSSM service configured & started: ${SERVICE_NAME}`);
-  } catch (e) {
-    console.error('❌ Failed:', e.message);
-    process.exit(1);
-  }
+  fs.mkdirSync(plan.workingDirectory, { recursive: true });
+  const svc = getWindowsServiceStatus();
+  if (svc.running || svc.paused) nssm(['stop', SERVICE_NAME]);
+  if (!svc.exists) nssm(['install', SERVICE_NAME, plan.application]);
+  nssm(['set', SERVICE_NAME, 'Application', plan.application]);
+  nssm(['set', SERVICE_NAME, 'AppParameters', plan.appParameters]);
+  nssm(['set', SERVICE_NAME, 'AppDirectory', plan.workingDirectory]);
+  nssm(['set', SERVICE_NAME, 'AppEnvironmentExtra', ...plan.environmentEntries]);
+  nssm(['set', SERVICE_NAME, 'AppStdout', plan.logFile]);
+  nssm(['set', SERVICE_NAME, 'AppStderr', plan.errorLogFile]);
+  nssm(['set', SERVICE_NAME, 'AppRotateFiles', '1']);
+  nssm(['set', SERVICE_NAME, 'AppRotateBytes', '10485760']);
+  nssm(['set', SERVICE_NAME, 'Start', 'SERVICE_AUTO_START']);
+  nssm(['start', SERVICE_NAME]);
+  if (!await waitForGatewayIpcReady(15000)) throw new Error('NSSM registered the gateway, but IPC is not ready. Inspect gateway logs.');
+  console.log('NSSM gateway registered and ready.');
 }
 
 /**
@@ -1176,14 +1028,16 @@ function elevateWindows(args) {
   const nodePath = process.execPath;
   const scriptPath = import.meta.filename;
   const allArgs = [scriptPath, ...args];
-  const psArgsArray = `@(${allArgs.map((arg) => `'${String(arg).replace(/'/g, "''")}'`).join(', ')})`;
-  const psCommand = `Start-Process -FilePath '${String(nodePath).replace(/'/g, "''")}' -ArgumentList ${psArgsArray} -Verb RunAs`;
-
+  if (allArgs.some((arg) => /["\r\n\0]/.test(String(arg)))) throw new Error('Invalid elevation argument.');
+  const commandLine = allArgs.map((arg) => '"' + String(arg) + '"').join(' ');
+  const esc = (value) => String(value).replace(/'/g, "''");
+  const psCommand = "$ErrorActionPreference='Stop'; $p=Start-Process -FilePath '" + esc(nodePath) +
+    "' -ArgumentList '" + esc(commandLine) + "' -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode";
   try {
     runPowershellEncoded(psCommand, { stdio: 'inherit' });
     process.exit(0);
   } catch {
-    console.error('❌ Administrator elevation was denied or failed.');
+    console.error('Administrator elevation was denied or the elevated gateway command failed.');
     process.exit(1);
   }
 }
@@ -1194,40 +1048,36 @@ const isCliSubcommand = rawArg2 === 'gateway';
 const command = ((isCliSubcommand ? process.argv[3] : process.argv[2]) || 'start').toLowerCase();
 const extraArgs = isCliSubcommand ? process.argv.slice(4) : process.argv.slice(3);
 
-switch (command) {
-  case 'foreground':
-  case 'run': {
-    if (extraArgs.includes('--log-file')) {
-      attachUtf8FileLogging();
-    }
-    if (GATEWAY_ENTRY.endsWith('.ts')) {
-      const { register } = await import('tsx/esm/api');
-      register();
-    }
-    const mod = await import(pathToFileURL(GATEWAY_ENTRY).href);
-    const fn = mod.main || (mod.default && mod.default.main);
-    if (typeof fn === 'function') {
-      fn().catch((err) => {
-        console.error('Gateway foreground error:', err);
-        process.exit(1);
-      });
-    }
-    break;
+async function runForeground() {
+  process.env.BRAIN_HOME ||= USER_HOME;
+  const dataDir = resolveConfiguredDataDir();
+  if (dataDir) process.env.BRAIN_DATA_DIR ||= dataDir;
+  process.env.BRAIN_WORKSPACE ||= resolveDefaultWorkspace();
+  process.env.NODE_ENV ||= 'production';
+  if (extraArgs.includes('--log-file')) attachUtf8FileLogging();
+  if (GATEWAY_ENTRY.endsWith('.ts')) {
+    const { register } = await import('tsx/esm/api');
+    register();
   }
+  const mod = await import(pathToFileURL(GATEWAY_ENTRY).href);
+  const fn = mod.main || mod.default?.main;
+  if (typeof fn !== 'function') throw new Error('Gateway entry point is missing main().');
+  await fn();
+}
+
+switch (command) {
+  case 'plan':
+    console.log(JSON.stringify(servicePlan(process.platform === 'win32' ?
+      (extraArgs.includes('--service') ? 'nssm' : 'interactive-task') :
+      process.platform === 'linux' ? 'systemd' : 'standalone'), null, 2));
+    break;
+  case 'foreground':
+  case 'run':
+    await runForeground().catch((err) => { console.error("Gateway foreground error:", err); process.exit(1); });
+    break;
   case 'start':
     if (extraArgs.includes('--foreground') || extraArgs.includes('-f')) {
-      if (GATEWAY_ENTRY.endsWith('.ts')) {
-        const { register } = await import('tsx/esm/api');
-        register();
-      }
-      const mod = await import(pathToFileURL(GATEWAY_ENTRY).href);
-      const fn = mod.main || (mod.default && mod.default.main);
-      if (typeof fn === 'function') {
-        fn().catch((err) => {
-          console.error('Gateway foreground error:', err);
-          process.exit(1);
-        });
-      }
+      await runForeground().catch((err) => { console.error("Gateway foreground error:", err); process.exit(1); });
       break;
     }
     startGateway().catch((err) => {
@@ -1255,7 +1105,7 @@ switch (command) {
     });
     break;
   case 'startup':
-    cmdStartup(extraArgs).catch(() => process.exit(1));
+    cmdStartup(extraArgs).catch((err) => { console.error('Gateway startup:', err.message); process.exit(1); });
     break;
   case 'setup':
   case 'wizard':
@@ -1265,11 +1115,11 @@ switch (command) {
     });
     break;
   case 'shutdown':
-    cmdShutdown().catch(() => process.exit(1));
+    cmdShutdown().catch((err) => { console.error('Gateway shutdown:', err.message); process.exit(1); });
     break;
   default:
     console.log(
-      'Usage: brain gateway [setup|start|stop|restart|status|startup|shutdown]',
+      'Usage: brain gateway [setup|plan|start|stop|restart|status|startup|shutdown]',
     );
     process.exit(1);
 }

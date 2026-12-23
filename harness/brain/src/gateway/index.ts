@@ -196,18 +196,31 @@ export class HarnessGateway {
   /**
    * Unified IPC server with Windows Named Pipe support
    */
-  startIpcServer(): void {
+  async startIpcServer(): Promise<void> {
+    if (this._ipcServer?.listening) return;
     if (process.platform !== 'win32' && fs.existsSync(this._ipcSocketPath)) {
-      try {
+      const original = fs.lstatSync(this._ipcSocketPath);
+      if (!original.isSocket()) throw new Error('Gateway IPC path is not a socket; refusing to remove it.');
+      // A live listener is never unlinked. Remove only the same stale socket after ECONNREFUSED.
+      await new Promise<void>((resolve, reject) => {
+        const client = net.connect(this._ipcSocketPath);
+        const timer = setTimeout(() => { client.destroy(); reject(new Error('Gateway IPC socket probe timed out.')); }, 1000);
+        client.once('connect', () => { clearTimeout(timer); client.destroy(); reject(new Error('Gateway IPC endpoint already has a live listener.')); });
+        client.once('error', (err: NodeJS.ErrnoException) => {
+          clearTimeout(timer);
+          if (err.code === 'ECONNREFUSED' || err.code === 'ENOENT') resolve(); else reject(err);
+        });
+      });
+      if (fs.existsSync(this._ipcSocketPath)) {
+        const current = fs.lstatSync(this._ipcSocketPath);
+        if (!current.isSocket() || original.ino !== current.ino || original.dev !== current.dev) {
+          throw new Error('Gateway IPC socket changed while checking it.');
+        }
         fs.unlinkSync(this._ipcSocketPath);
-      } catch (sockErr: any) {
-        logger.debug(`[Gateway] IPC error response write skipped: ${sockErr?.message || sockErr}`);
       }
     }
-
-    try {
-      const MAX_IPC_BUFFER_BYTES = 1024 * 1024;
-      this._ipcServer = net.createServer((socket) => {
+    const MAX_IPC_BUFFER_BYTES = 1024 * 1024;
+    const server = net.createServer((socket) => {
         let buffer = '';
 
         socket.on('data', (data) => {
@@ -232,17 +245,16 @@ export class HarnessGateway {
         });
       });
 
-      this._ipcServer.listen(this._ipcSocketPath, () => {
-        console.log(`IPC server listening on ${this._ipcSocketPath}`);
-      });
-
-      this._ipcServer.on('error', (err) => {
-        console.error('IPC server crash error:', err.message);
-      });
-    } catch (err: any) {
-      console.error('IPC server creation failed:', err.message);
-    }
-    console.log('[Gateway] IPC Address:', this._ipcSocketPath);
+    await new Promise<void>((resolve, reject) => {
+      const fail = (err: Error) => { server.removeListener('listening', ready); reject(err); };
+      const ready = () => { server.removeListener('error', fail); resolve(); };
+      server.once('error', fail);
+      server.once('listening', ready);
+      server.listen(this._ipcSocketPath);
+    });
+    this._ipcServer = server;
+    server.on('error', (err) => logger.error('Gateway IPC server error: ' + err.message));
+    console.log('IPC server listening on ' + this._ipcSocketPath);
   }
 
   sendIpcCommand = (action: string, payload: any = {}): Promise<any> => {
@@ -296,6 +308,9 @@ export class HarnessGateway {
       let response: any;
 
       switch (command.action) {
+        case 'ping':
+          response = { success: true, pid: process.pid, ipcAddress: this._ipcSocketPath };
+          break;
         case 'status':
           response = await this.getStatus();
           break;
@@ -735,6 +750,7 @@ Awaiting approval...`;
 
   async getStatus(): Promise<any> {
     const status: any = {
+      pid: process.pid,
       telegram: this.hasProviders.telegram ? 'connected' : 'not_configured',
       slack: this.hasProviders.slack ? 'connected' : 'not_configured',
       discord: this.hasProviders.discord ? 'connected' : 'not_configured',

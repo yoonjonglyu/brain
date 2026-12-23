@@ -34,6 +34,7 @@ async function run() {
     assert.strictEqual(clsManifest.mutableInRsi, false);
 
     assert.strictEqual(guard.classifyPath('src/guards/path-guard.ts', repoRoot).tier, 0);
+    assert.strictEqual(guard.classifyPath('scripts/gateway-service-config.js', repoRoot).tier, 0);
     assert.strictEqual(guard.classifyPath('src/modules/tasks/lifecycle-guard.ts', repoRoot).tier, 0);
     assert.strictEqual(guard.classifyPath('src/agent-tools/self/index.ts', repoRoot).tier, 0);
     assert.strictEqual(guard.classifyPath('src/modules/rsi/propose-engine.ts', repoRoot).tier, 0);

@@ -22,6 +22,7 @@ pnpm run test:smoke
 For standalone npm installation: `npm install -g ryuis-brain`. For a source checkout use [install.sh](install.sh) or [install.ps1](install.ps1); these link the harness package, not the private workspace root. Persistent Brain home/data are not moved by this repository migration.
 
 - [Full Brain README](harness/brain/README.md) / [Korean README](harness/brain/README.ko.md)
+- [Gateway operations](harness/brain/docs/GATEWAY_OPERATIONS.md) / [한국어](harness/brain/docs/GATEWAY_OPERATIONS.ko.md)
 - [Architecture](harness/brain/BRAIN.md) / [Changelog](harness/brain/CHANGELOG.md)
 - [Adaptive context policy proposal](harness/brain/docs/ADAPTIVE_CONTEXT_POLICY.md)
 

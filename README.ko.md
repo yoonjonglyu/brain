@@ -8,3 +8,5 @@
 - [아키텍처 및 전환 문서](docs/README.md)
 
 `pnpm install --frozen-lockfile`, `pnpm run typecheck`, `pnpm run test:all`, `pnpm run build` 명령은 저장소 루트에서 실행할 수 있습니다. 기존 사용자 데이터는 이동하지 않습니다.
+
+- [게이트웨이 및 서비스 운영](harness/brain/docs/GATEWAY_OPERATIONS.ko.md)

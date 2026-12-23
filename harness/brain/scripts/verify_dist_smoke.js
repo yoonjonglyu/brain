@@ -80,10 +80,10 @@ function main() {
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, assetRel)), `Missing web UI asset: ${assetRel}`);
   }
   const pkgFiles = Array.isArray(pkg.files) ? pkg.files : [];
-  for (const reqFile of ['docs', 'CHANGELOG.md', 'README.ko.md', 'assets/dolls', 'skills']) {
+  for (const reqFile of ['docs', 'CHANGELOG.md', 'README.ko.md', 'assets/dolls', 'skills', 'scripts/gateway-service-config.js', 'tools/nssm.exe']) {
     assert.ok(pkgFiles.includes(reqFile), `package.json "files" must include '${reqFile}'`);
   }
-  for (const reqRel of ['CHANGELOG.md', 'README.ko.md', 'docs/STATE.md', 'skills/brain-self-guide/SKILL.md', 'assets/dolls/stickers/manifest.json']) {
+  for (const reqRel of ['CHANGELOG.md', 'README.ko.md', 'docs/STATE.md', 'docs/GATEWAY_OPERATIONS.md', 'scripts/gateway-service-config.js', 'tools/nssm.exe', 'skills/brain-self-guide/SKILL.md', 'assets/dolls/stickers/manifest.json']) {
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, reqRel)), `Missing required release/self-knowledge asset: ${reqRel}`);
   }
   console.log(`  ✅ 1. Built entrypoints, ${BUILT_AGENT_TOOLS.length} tool manifests, ${BUILT_WEB_ASSETS.length} web UI assets & self-knowledge package files verified`);

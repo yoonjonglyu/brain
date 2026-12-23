@@ -198,7 +198,7 @@ export async function runUninstallCli(args: string[]): Promise<void> {
 
   if (purgeData && !dryRun && !skipConfirm) {
     const ans = await promptLine(
-      '⚠️ This will stop the gateway, unregister startup task, and PERMANENTLY DELETE ~/.brain/. Type DELETE to confirm: '
+      '⚠️ This will stop the gateway, unregister startup service/task, and PERMANENTLY DELETE ~/.brain/. Type DELETE to confirm: '
     );
     if (ans !== 'DELETE') {
       console.log('Cancelled.');

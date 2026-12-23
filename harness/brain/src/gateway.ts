@@ -109,8 +109,7 @@ export async function main(): Promise<void> {
 
   // 1. Initialize harness runtime and start 24/7 assistant background worker
   await runner.initialize();
-  assistant.startWorker(runner);
-  console.log('[Gateway Runner] Harness Runtime & Models initialized. 24/7 Assistant Worker running.');
+  console.log('[Gateway Runner] Harness Runtime & Models initialized.');
 
   // 2. Helper to safely extract optional config values
   const getConfig = (key: string, defaultValue: any = undefined): any => {
@@ -148,6 +147,11 @@ export async function main(): Promise<void> {
     apiUrl: getConfig('harness.apiUrl'),
     apiKey: getConfig('harness.apiKey'),
   });
+  fs.mkdirSync(PATHS.gateway, { recursive: true });
+  await gateway.startIpcServer();
+  assistant.startWorker(runner);
+  console.log('[Gateway Runner] 24/7 Assistant Worker running.');
+
 
   // 3. Bind event handlers for active messaging providers (Telegram / Slack / Discord)
   if (gateway.hasAnyMessagingProvider()) {
@@ -540,8 +544,7 @@ export async function main(): Promise<void> {
     );
   }
 
-  // 4. Start local IPC server (Windows Named Pipe / Unix Socket)
-  gateway.startIpcServer();
+  // IPC was reserved before registering provider handlers.
 
   const pidFile = path.join(PATHS.gateway, 'gateway.pid');
   try {

@@ -4,6 +4,8 @@
 
 # Brain 시스템 아키텍처 문서 인덱스 (v2.0.9)
 
+> [게이트웨이 운영 가이드](./GATEWAY_OPERATIONS.ko.md) | 아키텍처 문서의 경로는 하네스 패키지를 기준으로 한다. 소스 레포에서는 `harness/brain`에 위치한다.
+
 > **언어**: [ [English](./README.md) | 한국어 ]
 
 **Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며 장기 기억·직무/페르소나 프로파일·선택적 단일 하네스 자아 **Dolls (`Aria · 청룡`)**·24/7 자율 비서·안전 폐루프 RSI·XML 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 하네스**입니다.

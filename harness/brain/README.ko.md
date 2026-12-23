@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Harness_%C3%97_Doll-Aria_(%EC%B2%AD%EB%A3%A1)-0EA5E9" alt="Harness x Doll">
   <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-0284C7" alt="Protocol">
-  <img src="https://img.shields.io/badge/Tests-79_Hermetic_Suites-10B981" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-80_Hermetic_Suites-10B981" alt="Tests">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
@@ -24,6 +24,8 @@
 > **Brain**은 내 PC와 메신저(CLI · Mission Control 웹 콕핏 · 텔레그램/슬랙/디스코드)에 상시 상주하며 생각하고 실행하는 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 하네스**입니다.
 >
 > 코어 실행 엔진(XML 프로토콜 v2.3.0, 12대 아토믹 도구, 모델 기반 유동 컴팩션, 스마트 HITL, 안전 폐루프 RSI, 24/7 자율 비서) 위에 **선택적 단일 자아 `Dolls` (`아리아 · 청룡 수호자`)**를 장착할 수 있으며, 미장착 시 **Zero Core Coupling(추가 토큰·DB I/O 0)**을 보장합니다.
+
+> 소스 개발: 이 패키지는 Brain 워크스페이스의 `harness/brain`에 있으며 아래 디렉터리 설명은 패키지 기준이다. [게이트웨이 운영 가이드](docs/GATEWAY_OPERATIONS.ko.md)
 
 ---
 
@@ -310,7 +312,7 @@ brain/
 │   └── sessions/           # 세션 상태 및 턴 히스토리
 ├── docs/                   # 상세 기술 서브시스템 명세서
 ├── scripts/                # 검증 스크립트, 설치기 및 systemd 유닛
-│   ├── run_all_tests.ts    # 79개 헤르메틱 격리 테스트 통합 실행기
+│   ├── run_all_tests.ts    # 80개 헤르메틱 격리 테스트 통합 실행기
 │   └── brain-gateway.service # Linux systemd 백그라운드 서비스 유닛
 ├── skills/                 # Antigravity/Claude 표준 SKILL.md 패키지 (14종)
 ├── src/                    # 순수 TypeScript 소스 트리 (비코드 자산 배제)
@@ -457,7 +459,7 @@ brain config set system.locale ko
 
 ## 🧪 테스트 및 품질 보증
 
-Brain은 별도 데이터 디렉터리를 사용하는 **79개 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/core/p0-security-audit.test.ts`, Dolls 코어·Heartbeat·진화 스위트 `tests/harness/dolls-*.test.ts`, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지합니다. 실제 결과는 CI 및 로컬 테스트로 확인합니다:
+Brain은 별도 데이터 디렉터리를 사용하는 **80개 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/core/p0-security-audit.test.ts`, Dolls 코어·Heartbeat·진화 스위트 `tests/harness/dolls-*.test.ts`, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지합니다. 실제 결과는 CI 및 로컬 테스트로 확인합니다:
 
 ```bash
 # 1. 정적 타입스크립트 무결성 검사 (0 에러)
@@ -469,7 +471,7 @@ pnpm run build && pnpm run test:smoke
 # 3. 환경 진단 및 24시나리오 Golden Eval
 pnpm run doctor && pnpm run eval
 
-# 4. 전체 79개 헤르메틱 격리 테스트 슈트 실행 (소유한 테스트 샌드박스만 정리)
+# 4. 전체 80개 헤르메틱 격리 테스트 슈트 실행 (소유한 테스트 샌드박스만 정리)
 pnpm run test:all
 ```
 

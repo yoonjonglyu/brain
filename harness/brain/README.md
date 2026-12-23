@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.12-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/Harness_%C3%97_Doll-Aria_(Azure_Dragon)-0EA5E9" alt="Harness x Doll">
   <img src="https://img.shields.io/badge/Protocol-Brain_XML_v2.3.0-0284C7" alt="Protocol">
-  <img src="https://img.shields.io/badge/Tests-79_Hermetic_Suites-10B981" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-80_Hermetic_Suites-10B981" alt="Tests">
   <img src="https://img.shields.io/badge/i18n-English_%7C_한국어-2ECC71" alt="i18n">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
@@ -24,6 +24,8 @@
 > **Brain** is a **local-first Personal AGI (J.A.R.V.I.S.) harness** — an always-on autonomous intelligence living across your terminal, Mission Control web cockpit, and personal messengers (Telegram, Slack, Discord).
 >
 > At its core sits a modular execution harness (XML Protocol v2.3.0, 12 atomic tools, model-aware elastic context, Smart HITL Guardrails, safe closed-loop RSI, and 24/7 background routines). On top of it, you can optionally mount **Dolls** — a single continuous autonomous identity (**Aria · Azure Dragon Guardian**) that stays coherent across coding, daily dialogue, and scheduled quiet-hours heartbeats with **Zero Core Coupling** when unmounted.
+
+> Source development: this package lives at `harness/brain` in the Brain workspace. The directory map below is package-relative. [Gateway operations](docs/GATEWAY_OPERATIONS.md)
 
 ---
 
@@ -310,7 +312,7 @@ brain/
 │   └── sessions/           # State sessions & sliding window turn history
 ├── docs/                   # Detailed Technical Subsystem Specifications
 ├── scripts/                # Verification runners, installers & systemd units
-│   ├── run_all_tests.ts    # 79 hermetic test suites orchestrator
+│   ├── run_all_tests.ts    # 80 hermetic test suites orchestrator
 │   └── brain-gateway.service # Linux systemd background service unit
 ├── skills/                 # Pull-First standard SKILL.md packages (14 skills)
 ├── src/                    # Pure TypeScript Source Tree (Zero non-code artifacts)
@@ -487,7 +489,7 @@ The i18n engine dynamically injects language directives into prompt assemblies t
 
 ## 🧪 Testing & Quality Assurance
 
-Brain includes **79 hermetic test suites** (including P0 security regression tests in `tests/core/p0-security-audit.test.ts`, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, focus compaction & slash flag suites, and real-config architectural invariants in `tests/core/invariants.test.ts`) with strict sandbox isolation:
+Brain includes **80 hermetic test suites** (including P0 security regression tests in `tests/core/p0-security-audit.test.ts`, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, focus compaction & slash flag suites, and real-config architectural invariants in `tests/core/invariants.test.ts`) with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)
@@ -499,7 +501,7 @@ pnpm run build && pnpm run test:smoke
 # 3. Environment & 24-scenario Golden Eval
 pnpm run doctor && pnpm run eval
 
-# 4. All 79 hermetic integration suites (owned test-sandbox teardown)
+# 4. All 80 hermetic integration suites (owned test-sandbox teardown)
 pnpm run test:all
 ```
 

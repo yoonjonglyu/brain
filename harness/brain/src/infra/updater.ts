@@ -1164,15 +1164,15 @@ export class BrainUpdater {
         if (this.isGatewayRunning()) {
           const gwScript = path.join(pkgRoot, 'scripts', 'run_gateway.js');
           if (fs.existsSync(gwScript)) {
-            const gwRes = await this.runCmd(process.execPath, [gwScript, 'restart'], {
+            const gwRes = await this.runCmd(process.execPath, [gwScript, 'restart', '--no-elevate'], {
               cwd: pkgRoot,
-              timeoutMs: 20_000,
+              timeoutMs: 45_000,
             });
             gatewayRestarted = gwRes.exitCode === 0;
             steps.push({
               step: 'restart-gateway',
               status: gatewayRestarted ? 'ok' : 'failed',
-              detail: gatewayRestarted ? 'Gateway restarted' : gwRes.stderr.trim(),
+              detail: gatewayRestarted ? 'Gateway restarted' : (gwRes.stderr.trim() || gwRes.stdout.trim() || 'Restart was not confirmed.'),
             });
           }
         } else {

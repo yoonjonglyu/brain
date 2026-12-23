@@ -1,5 +1,7 @@
 # Brain Ingress Gateway Specification (Production Major Version)
 
+> 운영 및 서비스 등록·업데이트·삭제: [게이트웨이 운영 가이드](GATEWAY_OPERATIONS.ko.md) / [English](GATEWAY_OPERATIONS.md).
+
 ---
 - **문서 버전**: 2.1.0 (Multi-Gateway & Webhook Ingress)
 - **대상 레이어**: `src/server/` (REST/SSE Web Server & Dashboard) & `src/gateway/` (`telegram.ts`, `slack.ts`, `discord.ts`, `media-handler.ts`, `progress-updater.ts`)

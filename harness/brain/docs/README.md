@@ -4,6 +4,8 @@
 
 # Brain System Architecture Documentation (v2.0.9)
 
+> [Gateway operations](./GATEWAY_OPERATIONS.md) | All paths in architecture documentation are relative to the harness package. The source repository stores it at `harness/brain`.
+
 > **Language**: [ English | [한국어](./README.ko.md) ]
 
 **Brain** is a **local-first Personal AGI (J.A.R.V.I.S.) harness** combining persistent memory, work & persona profiles, optional single-harness **Dolls (`Aria · Azure Dragon`)**, 24/7 background routines, safe closed-loop RSI, and XML-native tool execution across CLI, Web Cockpit, and Messengers.

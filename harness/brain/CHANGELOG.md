@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Lifecycle: refuse legacy direct-build service paths, protect data when unregistering fails, and preserve existing npm entry points.
 - Ordered mixed tool batches containing mutations or unknown effects so a subsequent read observes prior writes; independent read-only batches remain parallel.
 - Removed repository-wide test cleanup of generic subagent worktrees/branches and unrelated scratch directories. Tests now tear down only their own unique sandbox/fixture.
 - Removed filesystem path attributes from pure conversational Tier 0 prompts while retaining them for tool-enabled/continuation requests, preventing long checkout paths from inflating micro context.
@@ -19,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Aligned partial hydration examples with the actual tool names (`web.searchWebAsync`, `cron.scheduleCronAsync`) and added regressions for unknown tools, permission boundaries, TTL and HITL recovery.
 
 ### Added
+- Source workspace: retain the complete Brain harness under `harness/brain` and add independently releasable plugins.
+- Gateway: shared launcher across daemon, Windows task/NSSM, systemd and Docker; read-only service plan, verified IPC readiness and duplicate protection.
+- Document current source layout and bilingual gateway operations.
 - **Structural Reliability Hardening (No Version Bump Yet)**:
   - **Model Health & Trust-Tier Separation (`src/models/model-health.ts`, `src/models/vendor-sync.ts`, `src/models/routing-profiles.ts`, `src/models/index.ts`, `src/commands/model.ts`)**:
     - Separated static catalog declarations (`config/models.json`) from persistent dynamic runtime state (`data/model-health.json`): `runtimeStatus` (`unverified | verified | account_unavailable | incompatible | non_chat`), `toolCompliance`, and breaker snapshots.
