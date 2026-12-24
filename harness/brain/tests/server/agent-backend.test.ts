@@ -11,6 +11,9 @@ import { JobStore } from '../../src/server/agent-backend/queue/job-store.js';
 import { JobQueue } from '../../src/server/agent-backend/queue/job-queue.js';
 import { AgentTracer } from '../../src/server/agent-backend/telemetry/tracer.js';
 import { BrainServer } from '../../src/server/server.js';
+import agentBackend from '../../src/server/agent-backend/index.js';
+import { isExplicitModelOverride } from '../../src/core/engine/adaptive-execution.js';
+import modelManager from '../../src/models/index.js';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 const SANDBOX_DIR = path.resolve(PROJECT_ROOT, '.brain', 'scratch', `test_backend_${Date.now()}`);
@@ -164,6 +167,9 @@ async function run() {
   const testPort = 3198;
   const brainServer = new BrainServer(testPort);
   await brainServer.start();
+  // HTTP queued cancellation is tested separately from mid-flight cancellation below.
+  // Hold the singleton worker stopped so the fixture cannot complete before the cancel request or call a real model.
+  agentBackend.workerPool.stop();
 
   try {
     // 4.1 GET /v1/health
@@ -401,10 +407,12 @@ async function run() {
       sessionId: 'sess_step7_race',
       prompt: 'Run long job then cancel mid-flight',
       profileId: 'developer',
+      metadata: { model: modelManager.getActiveModelId() },
     });
     const origRunnerRun = runnerInst.run;
     try {
       runnerInst.run = async () => {
+        assert.equal(isExplicitModelOverride(), true, 'Explicit async job model must remain pinned during its runner call');
         jobQueue.cancelJob(raceJob.id, 'Cancelled mid-flight by user');
         return { output: 'late result that must not overwrite cancelled', stats: { tokens: 777, apiCalls: 1 } };
       };

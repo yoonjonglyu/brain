@@ -4,6 +4,7 @@
 import { JobQueue } from './job-queue.js';
 import { TenantStore } from '../tenant/tenant-store.js';
 import runner from '../../../core/engine/runner.js';
+import { withExplicitModelOverride } from '../../../core/engine/adaptive-execution.js';
 import stateManager from '../../../infra/state/index.js';
 import budgetManager from '../../../core/context/budget.js';
 import config from '../../../infra/config/index.js';
@@ -165,15 +166,15 @@ export class JobWorkerPool {
       // Execute or resume through standard BrainRunner
       let result: any;
       try {
-        result = pendingResume
-          ? await runner.resume(
+        result = await withExplicitModelOverride(Boolean(jobModel && modelManager.models.has(jobModel)), () => pendingResume
+          ? runner.resume(
               session,
               pendingResume.interruptId,
               pendingResume.approved,
               pendingResume.feedback || '',
               pendingResume.scope
             )
-          : await runner.run(session, job.prompt, prevHistory, onProgress);
+          : runner.run(session, job.prompt, prevHistory, onProgress));
       } finally {
         delete session.context._pendingVisionImages;
         if (jobModel && modelManager.models.has(jobModel)) {
