@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Aligned partial hydration examples with the actual tool names (`web.searchWebAsync`, `cron.scheduleCronAsync`) and added regressions for unknown tools, permission boundaries, TTL and HITL recovery.
 
 ### Added
+- **Default Official Plugin Suite (8 New Zero-Dependency Plugins + One-Command Installer)**:
+  - Added 8 workspace plugins under `plugins/`: `markdown-vault`, `rss-briefing`, `env-doctor`, `sqlite-explorer`, `git-insights`, `api-inspector`, `clipboard-tools`, and `data-table` (9 official plugins total including `code-graph`).
+  - Added `src/plugins/catalog.ts` (`OFFICIAL_PLUGIN_CATALOG`, `listOfficialPluginCatalog`, `installBundledPlugin`, `uninstallBundledPlugin`) with self-contained SDK vendoring, `/plugin catalog`, `/plugin install <name|all>`, `/plugin uninstall <name>`, REST endpoints (`GET /v1/plugins/catalog`, `POST /v1/plugins/install`), and unit tests (`tests/skills/plugin-catalog.test.ts`).
 - **Voice Control Phase 1 & Live Control Phase 2 Prototype (`src/agent-tools/voice/`, `skills/voice-control/SKILL.md`, `src/models/live-session-client.ts`, `src/modules/live-control/`, `docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md`)**:
   - Added built-in `voice` agent tool (`speakAsync`, `listenOnceAsync`, `triggerKillSwitchAsync`, `getVoiceStatusAsync`), `voice-control` standard skill, intent seeds, and `BrainRunner.abortSession()` Barge-in / emergency kill-switch cancellation.
   - Added Phase 2 `live-control` prototype module (`LiveSessionClient` Gemini Live WebSocket adapter, `frame-diff`-backed `ScreenStreamer`, `LiveSafetyGate`, `OverlayBridge`, `LiveControlOrchestrator`) with architecture documentation and unit tests (`tests/skills/voice-and-live-control.test.ts`).
