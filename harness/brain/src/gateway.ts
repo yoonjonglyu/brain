@@ -44,6 +44,45 @@ import { desktopDriver } from './modules/desktop/index.js';
 import { resolveHistoryLimit } from './modules/character/index.js';
 import commandRegistry from './commands/index.js';
 
+export interface GatewayWebOptions {
+  enableApi: boolean;
+  enableCockpit: boolean;
+  port?: number;
+  host?: string;
+}
+
+function parseOptionalBool(val: unknown): boolean | undefined {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'number') return val !== 0;
+  if (typeof val === 'string') {
+    const norm = val.trim().toLowerCase();
+    if (norm === 'true' || norm === '1' || norm === 'yes' || norm === 'on') return true;
+    if (norm === 'false' || norm === '0' || norm === 'no' || norm === 'off') return false;
+  }
+  return undefined;
+}
+
+/**
+ * Resolve whether the gateway daemon should also host the embedded HTTP API and/or Web Cockpit.
+ * Defaults to both false (messenger bots only).
+ */
+export function resolveGatewayWebOptions(
+  env: NodeJS.ProcessEnv = process.env,
+  cfgGet: (key: string) => any = (k) => config.get(k)
+): GatewayWebOptions {
+  const enableApi = parseOptionalBool(env.BRAIN_GATEWAY_API) ?? parseOptionalBool(cfgGet('gateway.web.enableApi')) ?? false;
+  const enableCockpit = parseOptionalBool(env.BRAIN_GATEWAY_COCKPIT) ?? parseOptionalBool(cfgGet('gateway.web.enableCockpit')) ?? false;
+  const rawPort = env.BRAIN_GATEWAY_PORT || cfgGet('gateway.web.port');
+  const parsedPort = rawPort !== undefined && rawPort !== '' ? Number(rawPort) : undefined;
+  const host = (env.BRAIN_GATEWAY_HOST || cfgGet('gateway.web.host') || '').toString().trim() || undefined;
+  return {
+    enableApi,
+    enableCockpit,
+    ...(typeof parsedPort === 'number' && Number.isFinite(parsedPort) && parsedPort > 0 ? { port: parsedPort } : {}),
+    ...(host ? { host } : {}),
+  };
+}
+
 const sessionRunQueues = new Map<string, Promise<any>>();
 const sessionCancelEpochs = new Map<string, number>();
 
@@ -729,6 +768,28 @@ export async function main(): Promise<void> {
 
   // IPC was reserved before registering provider handlers.
 
+  // Optional embedded HTTP API & Web Cockpit (default: both false — messenger bots only)
+  const gatewayWebOpts = resolveGatewayWebOptions();
+  let embeddedWebServer: any = null;
+  if (gatewayWebOpts.enableApi || gatewayWebOpts.enableCockpit) {
+    try {
+      const serverMod = await import('./server/server.js');
+      const BrainServerCtor: any = serverMod.BrainServer || serverMod.default;
+      embeddedWebServer = new BrainServerCtor(gatewayWebOpts.port, gatewayWebOpts.host, {
+        enableApi: gatewayWebOpts.enableApi,
+        enableCockpit: gatewayWebOpts.enableCockpit,
+        skipRuntimeInit: true,
+      });
+      await embeddedWebServer.start();
+      logger.info(
+        `[Gateway Runner] Embedded HTTP server started (port=${embeddedWebServer.port}, api=${gatewayWebOpts.enableApi}, cockpit=${gatewayWebOpts.enableCockpit})`
+      );
+    } catch (err: any) {
+      logger.warn(`[Gateway Runner] Failed to start embedded HTTP server: ${err?.message || err}`);
+      embeddedWebServer = null;
+    }
+  }
+
   const pidFile = path.join(PATHS.gateway, 'gateway.pid');
   try {
     fs.mkdirSync(PATHS.gateway, { recursive: true });
@@ -737,7 +798,8 @@ export async function main(): Promise<void> {
 
   const enabledPlatforms = gateway.getEnabledPlatforms();
   console.log(
-    `[Gateway Runner] Status: ${enabledPlatforms.length > 0 ? `${enabledPlatforms.join(', ')} connected` : 'Local IPC only'}. Ready for traffic.`,
+    `[Gateway Runner] Status: ${enabledPlatforms.length > 0 ? `${enabledPlatforms.join(', ')} connected` : 'Local IPC only'}` +
+      `${embeddedWebServer ? ` | HTTP(:${embeddedWebServer.port} api=${gatewayWebOpts.enableApi ? 'on' : 'off'} cockpit=${gatewayWebOpts.enableCockpit ? 'on' : 'off'})` : ''}. Ready for traffic.`,
   );
   logger.info(`[Gateway Runner] Gateway ready (pid=${process.pid}, platforms=${enabledPlatforms.join(',') || 'ipc-only'})`);
 
@@ -760,6 +822,12 @@ export async function main(): Promise<void> {
           slack: gateway.hasSlack(),
           discord: gateway.hasDiscord(),
           platforms: gateway.getEnabledPlatforms(),
+          web: {
+            enabled: Boolean(embeddedWebServer),
+            enableApi: gatewayWebOpts.enableApi,
+            enableCockpit: gatewayWebOpts.enableCockpit,
+            port: embeddedWebServer?.port ?? null,
+          },
         }),
         'utf8'
       );
@@ -770,6 +838,7 @@ export async function main(): Promise<void> {
   // 5. Keep-alive and graceful shutdown handlers
   const cleanupResources = async () => {
     try {
+      embeddedWebServer?.stop();
       assistant.stopWorker();
       assistant.close();
       await desktopDriver.dispose();

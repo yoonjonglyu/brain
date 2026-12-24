@@ -34,6 +34,22 @@ import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from '../infra/
 import { pluginLoader } from '../plugins/index.js';
 import { mcpClientManager } from '../plugins/mcp/mcp-client.js';
 
+export interface BrainServerOptions {
+  enableApi?: boolean;
+  enableCockpit?: boolean;
+  skipRuntimeInit?: boolean;
+}
+
+function isExternalApiPath(pathname: string): boolean {
+  return (
+    pathname === '/v1/chat/completions' ||
+    pathname === '/v1/images/generations' ||
+    pathname === '/v1/openapi.json' ||
+    pathname.startsWith('/v1/agent/') ||
+    pathname.startsWith('/v1/hooks')
+  );
+}
+
 export class BrainServer {
   public port: number;
   public host: string;
@@ -41,9 +57,12 @@ export class BrainServer {
   public server: http.Server | null;
   public serverToken: string;
   public authRequired: boolean;
+  public enableApi: boolean;
+  public enableCockpit: boolean;
+  public skipRuntimeInit: boolean;
   private _walCheckpointTimer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(port?: number, host?: string) {
+  constructor(port?: number, host?: string, options: BrainServerOptions = {}) {
     this.port = typeof port === 'number'
       ? port
       : Number(process.env.PORT) || config.get('server.port', DEFAULT_SERVER_PORT) || DEFAULT_SERVER_PORT;
@@ -52,6 +71,9 @@ export class BrainServer {
     this.server = null;
     this.authRequired = resolveAuthRequired();
     this.serverToken = resolveServerToken();
+    this.enableApi = options.enableApi !== false;
+    this.enableCockpit = options.enableCockpit !== false;
+    this.skipRuntimeInit = Boolean(options.skipRuntimeInit);
   }
 
   public verifyAuth(req: http.IncomingMessage, parsedUrl: url.UrlWithParsedQuery): boolean {
@@ -60,31 +82,37 @@ export class BrainServer {
 
   async start(): Promise<http.Server> {
     process.env.BRAIN_SERVER_MODE = 'true';
-    if (!isTestEnvironment() && !pathGuard.getExplicitWorkspaceRoot()) {
-      const explicitEnvWs = process.env.BRAIN_WORKSPACE || process.env.WORKSPACE_ROOT;
-      const inPackageRoot = path.resolve(process.cwd()) === path.resolve(PATHS.packageRoot);
-      if (explicitEnvWs || inPackageRoot) {
-        const ws = resolveDefaultGlobalWorkspace();
-        pathGuard.setWorkspaceRoot(ws);
-        logger.info(`[BrainServer] Global Workspace Root: ${ws}`);
+    if (!this.skipRuntimeInit) {
+      if (!isTestEnvironment() && !pathGuard.getExplicitWorkspaceRoot()) {
+        const explicitEnvWs = process.env.BRAIN_WORKSPACE || process.env.WORKSPACE_ROOT;
+        const inPackageRoot = path.resolve(process.cwd()) === path.resolve(PATHS.packageRoot);
+        if (explicitEnvWs || inPackageRoot) {
+          const ws = resolveDefaultGlobalWorkspace();
+          pathGuard.setWorkspaceRoot(ws);
+          logger.info(`[BrainServer] Global Workspace Root: ${ws}`);
+        }
+      }
+      await runner.initialize();
+      logger.info(`[BrainServer] Runtime initialized.`);
+
+      // Start 24/7 autonomous assistant task worker (delegate to gateway when BRAIN_DISABLE_WORKER=true)
+      const disableWorker = process.env.BRAIN_DISABLE_WORKER === 'true' || process.env.BRAIN_DISABLE_WORKER === '1';
+      if (!disableWorker) {
+        assistant.startWorker(runner);
+      } else {
+        logger.info(`[BrainServer] Background assistant worker disabled (BRAIN_DISABLE_WORKER=${process.env.BRAIN_DISABLE_WORKER}).`);
       }
     }
-    await runner.initialize();
-    logger.info(`[BrainServer] Runtime initialized.`);
 
-    // Start 24/7 autonomous assistant task worker (delegate to gateway when BRAIN_DISABLE_WORKER=true)
-    const disableWorker = process.env.BRAIN_DISABLE_WORKER === 'true' || process.env.BRAIN_DISABLE_WORKER === '1';
-    if (!disableWorker) {
-      assistant.startWorker(runner);
-    } else {
-      logger.info(`[BrainServer] Background assistant worker disabled (BRAIN_DISABLE_WORKER=${process.env.BRAIN_DISABLE_WORKER}).`);
+    // Start AI agent backend subsystem only when external API is enabled
+    if (this.enableApi) {
+      await agentBackend.start();
     }
 
-    // Start AI agent backend subsystem (async job queue worker pool)
-    await agentBackend.start();
-
     this.server = http.createServer((req, res) => this.handleRequest(req, res));
-    agentBackend.attachWebSocket(this.server);
+    if (this.enableApi) {
+      agentBackend.attachWebSocket(this.server);
+    }
 
     if (this._walCheckpointTimer) {
       clearInterval(this._walCheckpointTimer);
@@ -138,17 +166,21 @@ export class BrainServer {
       clearInterval(this._walCheckpointTimer);
       this._walCheckpointTimer = null;
     }
-    try {
-      stateManager.flushPending();
-      checkpointAllSqliteDatabases();
-    } catch {}
     closeDashboardStreams();
     liveStreamBridge.stopAll();
-    assistant.stopWorker();
-    agentBackend.stop();
-    void mcpClientManager.closeAll().catch(() => {});
-    void pluginLoader.unloadAll().catch(() => {});
-    void desktopDriver.dispose().catch(() => {});
+    if (this.enableApi) {
+      agentBackend.stop();
+    }
+    if (!this.skipRuntimeInit) {
+      try {
+        stateManager.flushPending();
+        checkpointAllSqliteDatabases();
+      } catch {}
+      assistant.stopWorker();
+      void mcpClientManager.closeAll().catch(() => {});
+      void pluginLoader.unloadAll().catch(() => {});
+      void desktopDriver.dispose().catch(() => {});
+    }
     if (this.server) {
       this.server.close();
       logger.info(`[BrainServer] Server stopped.`);
@@ -172,6 +204,16 @@ export class BrainServer {
     try {
       // ── 1. API Routes ──────────────────────────────────────────────────────
       if (pathname.startsWith('/v1/')) {
+        if (!this.enableApi && (!this.enableCockpit || isExternalApiPath(pathname))) {
+          this.sendJson(res, 404, {
+            error: this.enableCockpit
+              ? 'External REST API is disabled (Cockpit-only mode)'
+              : 'REST API is disabled on this server instance',
+            code: 'API_DISABLED',
+          });
+          return;
+        }
+
         // Inbound webhook trigger (POST /v1/hooks/:id) authenticates via per-webhook HMAC/Secret signature
         if (method === 'POST' && /^\/v1\/hooks\/[^/]+$/.test(pathname)) {
           if (await handlePublicWebhookTrigger(req, res, pathname, method)) {
@@ -203,6 +245,13 @@ export class BrainServer {
       }
 
       // ── 2. Static Web Dashboard Routes ─────────────────────────────────────
+      if (!this.enableCockpit) {
+        this.sendJson(res, 404, {
+          error: 'Web Cockpit UI is disabled on this server instance',
+          code: 'COCKPIT_DISABLED',
+        });
+        return;
+      }
       serveStaticFile(res, this.staticDir, pathname);
     } catch (err: any) {
       const msg = String(err?.message || 'Internal Server Error');
