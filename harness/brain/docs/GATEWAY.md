@@ -138,3 +138,10 @@ Brain Gateway는 시스템의 **외부 접점(Ingress Perimeter)**을 총괄하�
    - `max_body_size = 2MB` 초과 시 게이트웨이 단에서 413 Payload Too Large로 조기 차단.
 3. **CORS & Origin 통제**:
    - 화이트리스트에 등록된 프론트엔드 도메인만 웹소켓 및 SSE 접속 인가.
+
+## Current desktop and voice operation (Unreleased)
+
+- Inspect first with `inspectDesktopAsync`; mark IDs are tied to the latest session-owned observation (20s mark TTL, 60s coordinate observation TTL). Pass `observationId` and `expectedName` to `clickElementAsync` when available. Missing, stale, off-screen, disabled or mismatched targets are blocked; re-inspect after input. Window identity and geometry must still match. Windows eligible single left-clicks use native UIA InvokePattern; only unsupported invocation permits guarded coordinate fallback. Explicit `space: physical` is required for raw screen coordinates; default is normalized 0..1000 capture coordinates.
+- Web Cockpit includes the displayed frame ID with pointer input, rejects stale frames and refreshes without auto-retrying. Verification reports `change_observed`, `no_change_observed` or `inconclusive`; dispatch and screen change do not prove the intended task outcome. BASIC can use the configured verifier for evidence interpretation; no blind retry.
+- Telegram, Slack and Discord support voice-note/audio transcription through configured `BRAIN_STT_CMD`/`BRAIN_WHISPER_CMD`, and RBAC-checked remote kill-switch controls for active tasks. See [Voice architecture](LIVE_VOICE_CONTROL_ARCHITECTURE.md); Phase 2 live control remains prototype.
+- A reboot can launch a gateway whose heartbeat commit reflects current Git HEAD but whose compiled bundle is older. Verify actual build artifacts and restart after a build when source has changed; see [Gateway operations](GATEWAY_OPERATIONS.md).

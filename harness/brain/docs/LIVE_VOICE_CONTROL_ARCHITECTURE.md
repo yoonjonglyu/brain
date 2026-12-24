@@ -1,5 +1,8 @@
 # Live Voice & Realtime Desktop Control Architecture (Skydive-Style Roadmap)
 
+> **Current implementation status (Unreleased):** Phase 1 is available as explicit `voice` tools and `voice-control` skill: local OS TTS, one-shot STT via `BRAIN_STT_CMD` or supported Windows recognition, voice status and session/desktop kill-switch. Work profiles allow the skill; character personas remain text-only. Multi-channel voice-note STT and RBAC-checked remote stop are implemented in gateway channels. Phase 2 is a prototype (`live-session-client.ts`, `live-orchestrator.ts`, `screen-streamer.ts`, `live-safety-gate.ts`, `overlay-bridge.ts`): WebSocket session, screen frame streaming, caller-provided PCM chunks, steering, idle/pause, safety checks and in-memory annotation state. `audio-stream.ts` native capture/playback, global PTT and double-Esc hotkeys, native click-through HUD and end-to-end real microphone/speaker operation are **planned, not implemented or verified**. The sections below describe the target architecture/phase roadmap, not a claim that all components ship. No automatic microphone activation.
+> **현재 구현 범위:** 1단계는 명시적 음성 도구·스킬과 단발 STT/TTS, 상태 확인 및 중단 기능입니다. 2단계는 Live 연결·화면 스트리밍·호출자가 전달한 PCM·안전 게이트·주석 상태의 프로토타입입니다. 전역 PTT, Esc 두 번 입력 훅, 실제 마이크 연속 캡처 및 재생, 네이티브 오버레이는 예정 기능이며 실기기 통합 검증이 완료되지 않았습니다. 아래 내용은 목표 설계입니다. See [Roles](ROLES.md) and [Gateway](GATEWAY.md).
+
 ## 1. 개요 및 설계 원칙
 
 본 문서는 `ryuis-brain`에 OpenAI Skydive / Gemini Live 기반 실시간 음성·화면 제어 경험을 단계적으로 도입하기 위한 아키텍처 설계서입니다.

@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Current implementation (v2.0.9 source checkout; not an npm release)
+- **Adaptive BASIC execution**: `harness.adaptiveExecution` (default true) selects configured planner/verifier or vision model for the next existing reasoning step on complex-entry, fresh visual evidence, uncertain outcome, high-risk result or repeated no-progress signals; at most four quality decisions per execution segment. Return to baseline after evidence is consumed; availability fallback remains separate. Explicit inline/API/queued-job/manual session model pins, PLAN and unattended Doll behavior are preserved. Original goal stays bound across tool observations. See [Models](docs/MODELS.md) and [Configuration](docs/CONFIG.md).
+- **Observation-bound Computer Use**: transient inspection IDs and exact `expectedName`, session ownership, foreground identity and geometry checks, stale/empty/failed capture invalidation, explicit physical versus normalized coordinates, Windows UIA InvokePattern with guarded coordinate fallback only when unsupported, and pixel/window outcome observation distinct from dispatch. Web Cockpit binds pointer input to the displayed frame; uncertain or duplicate input requires re-inspection, never blind retry. See [Gateway](docs/GATEWAY.md).
+- **Voice and profiles**: five operational profiles include optional `voice` and `voice-control`; local one-shot STT/TTS/status/kill-switch Phase 1 plus multi-channel voice-note STT and RBAC-checked remote stop. Phase 2 Live session/screen-stream/safety/annotation state is a prototype, not a delivered native PTT, double-Esc hook, microphone stream, OS overlay or live audio playback. Three new original and four Taego character defaults remain isolated text-only personas. See [Roles](docs/ROLES.md) and [Voice architecture](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md).
+- **Plugin ecosystem**: nine official bundled plugins, explicit catalog/install/uninstall and REST endpoints; SDK and example excluded from the nine. See [Plugins](../../plugins/README.md).
+- **Verification snapshot**: 87 discovered hermetic suites. [CI #113](https://github.com/yoonjonglyu/brain/actions/runs/51637231973) passed the complete suite, workspace plugin tests, production build, dist CLI smoke and deterministic Golden Eval on Windows and Ubuntu (Node 22), plus static typecheck, at `d7635c7`. Live model interpretation and native real-time audio/overlay remain unverified.
+
 ### Doll v2
 - Persist intentions, checkpoints and retry state across processes and restarts; bound goal steps and suppress unchanged completed goals.
 - Add coalesced task-event wakeups, DB heartbeat leases, and side-effect-free dry runs.
@@ -43,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed repository-wide test cleanup of generic subagent worktrees/branches and unrelated scratch directories. Tests now tear down only their own unique sandbox/fixture.
 - Removed filesystem path attributes from pure conversational Tier 0 prompts while retaining them for tool-enabled/continuation requests, preventing long checkout paths from inflating micro context.
 - Corrected RSI numeric shorthand (`/rsi 1`, including `--full`) without recursively passing an optional command context to a required-context handler.
-- Separated tool-schema hydration from profile authorization. Expired hydration state is pruned after two unused user turns and stays expired across subsequent iterations; task/reset clears hydration metadata.
+- Separated tool-schema hydration from profile authorization. Expired hydration state is pruned after five unused user turns and stays expired across subsequent iterations; task completion prunes expired entries; explicit /clear or /init resets all hydration metadata.
 - Persisted HITL execution claims before side effects and compare-and-clear the stored approval phase. A partially executed approval is never automatically retried; verify the external outcome and explicitly clear the recovery marker before continuing.
 - Aligned partial hydration examples with the actual tool names (`web.searchWebAsync`, `cron.scheduleCronAsync`) and added regressions for unknown tools, permission boundaries, TTL and HITL recovery.
 

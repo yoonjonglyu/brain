@@ -544,7 +544,7 @@ See the [LICENSE](./LICENSE) file for complete legal text and terms.
 
 ### Runtime reliability (Unreleased)
 
-Tool hydration mounts schemas on demand without granting execution permission. Unused hydration expires after two user turns. Explicit HITL approvals are durably claimed before execution; if a crash leaves the outcome uncertain, verify the external state and use `/reject` to clear the recovery marker without automatic replay. See [Elastic Context](docs/ELASTIC_CONTEXT.md) and [Guards](docs/GUARDS.md).
+Tool hydration mounts schemas on demand without granting execution permission. Unused hydration expires after five unused user turns. Explicit HITL approvals are durably claimed before execution; if a crash leaves the outcome uncertain, verify the external state and use `/reject` to clear the recovery marker without automatic replay. See [Elastic Context](docs/ELASTIC_CONTEXT.md) and [Guards](docs/GUARDS.md).
 
 ### Desktop interaction reliability
 
@@ -557,3 +557,7 @@ Tool hydration mounts schemas on demand without granting execution permission. U
 BASIC mode (`harness.adaptiveExecution`, enabled by default) normally uses the existing worker/default or specialized model. It uses configured planner/verifier (or an available vision model) for the next existing reasoning call when deterministic task structure, a fresh visual observation, uncertain desktop outcome, a higher-risk tool result, or repeated no-progress evidence warrants it. At most four quality-routing decisions per execution segment; it does not add a separate model call, plan pipeline, or provider. Normal successful tasks return to the baseline. Model/provider availability fallback is still a separate mechanism.
 
 The original user goal is retained across tool observations. Pre-input desktop screenshots are retired after an action that may have changed the screen; user-provided images are preserved. Desktop dispatch is not proof of the goal; uncertain or duplicate inputs require a fresh inspection before additional input, and unresolved outcomes are explicitly reported. Inline `[model:...]` or `[task]` model selections, explicit API model overrides, and a manually pinned session model (or legacy non-default session pin different from the configured worker) are not replaced by quality routing. Default/profile-derived session models and pipeline presets remain eligible for BASIC quality routing; explicit model selection stays pinned (select a pipeline preset to return to its worker). Explicit PLAN mode and unattended Dolls keep their existing routing, approval/allowlist and token budget behavior. Disable quality routing with `harness.adaptiveExecution: false`; safety gates remain active. No live model-quality improvement is guaranteed by routing alone.
+
+### Current source reference / 현재 소스 기준
+
+See [Unreleased changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](../../plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).

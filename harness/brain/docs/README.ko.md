@@ -104,3 +104,9 @@
 ### 미출시 안정성 보완
 
 도구 하이드레이션과 실행 권한 분리, TTL 만료, HITL 실행 복구 표식 및 RSI 단축 명령의 최신 동작은 [Elastic Context](ELASTIC_CONTEXT.md), [보안](GUARDS.md), [상태](STATE.md), CHANGELOG를 참고하십시오.
+
+### Current Unreleased source / 현재 미배포 소스
+
+- [Adaptive BASIC model routing / 기본 적응 실행](MODELS.md), [runtime setting](CONFIG.md), [desktop observation and gateway](GATEWAY.md).
+- [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [nine official plugins](../../../plugins/README.md).
+- [Unreleased changelog and verification scope](../CHANGELOG.md). Current source has 87 discovered hermetic suites; historical phase counts above are release-specific. [Adaptive context policy](ADAPTIVE_CONTEXT_POLICY.md) is a design proposal, not the implemented BASIC routing.

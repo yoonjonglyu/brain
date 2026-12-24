@@ -1,6 +1,6 @@
 # Adaptive Context Policy and Monorepo Boundaries (Proposal)
 
-Status: design proposal; the current runtime remains unchanged. Baseline: v2.0.9, commit `b36e655`.
+Status: design proposal; these context budget/density contracts are not implemented. The separate adaptive BASIC model selection is implemented and documented in [Models](MODELS.md); it does not implement this context policy. Proposal baseline: v2.0.9, commit `b36e655`.
 
 ## 1. Why change the decision model?
 

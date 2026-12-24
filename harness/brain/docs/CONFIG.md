@@ -127,3 +127,7 @@ export const AppConfigSchema = z.object({
    - 값을 입력하고 **`💾 변경사항 .env 저장 및 즉시 반영`**을 누르면 `POST /v1/env`를 통해 `.env` 파일에 영구 저장되며 서버 재시작 없이 즉시 모델과 런타임에 반영됩니다.
    - 개별 항목 우측의 **`삭제`** 버튼을 통해 `DELETE /v1/env/:key`로 특정 변수를 제거할 수 있습니다.
 
+
+## BASIC adaptive execution setting
+
+`harness.adaptiveExecution` is a boolean, default `true`, registered in the configuration schema and `SelfConfigRegistry` (tier 2, persisted through `settings.json`). Example overlay: `{"harness":{"adaptiveExecution":false}}`. This disables evidence-driven BASIC quality selection, not safety gates or existing provider availability fallback. Model stages and explicit model pins are configured through the existing model subsystem; see [Models](MODELS.md). No new provider credentials are required.

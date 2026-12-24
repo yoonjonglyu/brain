@@ -37,6 +37,8 @@ src/core/skills/orchestrator.ts # ProfileOrchestrator: profile loader & runtime 
 
 ## Built-in voice and character seeds
 
+Current shipped seeds: 5 operational profiles and 10 character profiles (3 initial original personas, 3 additional originals, 4 Taego). See [Voice architecture](LIVE_VOICE_CONTROL_ARCHITECTURE.md) for Phase 1 versus Phase 2 status.
+
 Work profiles (developer, chat, architect, reviewer, game-developer) include the optional `voice` tool and `voice-control` standard skill. Voice input and spoken output remain explicitly requested/opt-in, and desktop permissions are unchanged (chat does not gain the system tool). Character defaults are text-only and do not run proactive tasks.
 
 New character defaults: `character-seorin` (reflective mountain archivist), `character-iris` (playful floating-city inventor), and `character-mira` (coastal travel writer). Use `/profile list` to list available profiles or `/profile character-seorin` (or the other ID) to switch.

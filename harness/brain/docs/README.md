@@ -105,3 +105,9 @@ Historical implementation roadmaps kept for design traceability:
 ### Unreleased reliability maintenance
 
 See [Elastic Context](ELASTIC_CONTEXT.md), [Guards](GUARDS.md) and [State](STATE.md) for schema hydration/authorization separation, TTL, and durable HITL execution claims. RSI numeric shorthand is supported; see the CLI README and changelog for the latest behavior.
+
+### Current Unreleased source / 현재 미배포 소스
+
+- [Adaptive BASIC model routing / 기본 적응 실행](MODELS.md), [runtime setting](CONFIG.md), [desktop observation and gateway](GATEWAY.md).
+- [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [nine official plugins](../../../plugins/README.md).
+- [Unreleased changelog and verification scope](../CHANGELOG.md). Current source has 87 discovered hermetic suites; historical phase counts above are release-specific. [Adaptive context policy](ADAPTIVE_CONTEXT_POLICY.md) is a design proposal, not the implemented BASIC routing.

@@ -51,7 +51,7 @@ skills/
 ### JIT Skill Mounting in Prompts
 - Prompts automatically mount relevant active skills in `<active_skill>` when natural language query matches or `[skill:name]` tags are detected.
 - Inactive workflow skills are indexed in `<available_skills_catalog>`, and dormant atomic tools in `<available_skill_index>`. Request a namespace or a canonical function through `skill.hydrateToolsAsync`, such as `web.searchWebAsync`. The result contains compact names/status; the mounted schema lives only in `<skill_library>`.
-- Partial hydration is a prompt optimization, not a grant. Profile permissions and risk/path guards still apply at execution. Unused mounted tools expire after two user turns and do not reappear in subsequent iterations without fresh hydration.
+- Partial hydration is a prompt optimization, not a grant. Profile permissions and risk/path guards still apply at execution. Unused mounted tools expire after five unused user turns and do not reappear in subsequent iterations without fresh hydration.
 
 ---
 

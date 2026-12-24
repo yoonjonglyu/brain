@@ -921,3 +921,7 @@ journalctl -u brain-gateway -f
 ### BASIC adaptive execution
 
 Preserve the original user objective. Adaptive BASIC uses existing planner/verifier assignments on evidence (complex entry, fresh vision, uncertain desktop outcome, high-risk completion or repeated no progress), at most four decisions per segment, never a separate inference call. It does not grant permission or replace explicit model pins/PLAN/Doll policy. Desktop input dispatch is not task completion: obtain fresh external evidence before repeating uncertain input, and report unresolved outcomes.
+
+### Current source reference / 현재 소스 기준
+
+See [Unreleased changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](../../plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).
