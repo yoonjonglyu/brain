@@ -375,6 +375,12 @@ export class DollStore {
     return rows.map(row => JSON.parse(row.intention_json) as DollIntention);
   }
 
+  public getIntention(dollId: string, intentionId: string): DollIntention | null {
+    if (!this._hasExistingDb()) return null;
+    const row = this._ensureOpen().prepare('SELECT intention_json FROM doll_intentions WHERE doll_id = ? AND id = ?').get(sanitizeDollId(dollId), intentionId) as { intention_json: string } | undefined;
+    return row ? JSON.parse(row.intention_json) as DollIntention : null;
+  }
+
   public getOpenIntention(dollId: string, driveId: DriveId): DollIntention | null {
     if (!this._hasExistingDb()) return null;
     const row = this._ensureOpen().prepare("SELECT intention_json FROM doll_intentions WHERE doll_id = ? AND drive_id = ? AND status IN ('active', 'blocked') ORDER BY updated_at DESC LIMIT 1").get(sanitizeDollId(dollId), driveId) as { intention_json: string } | undefined;

@@ -88,6 +88,7 @@
     "test:all": "tsx scripts/run_all_tests.ts",
     "eval": "tsx scripts/run_golden_eval.ts",
     "eval:live": "tsx scripts/run_golden_eval.ts --live",
+    "eval:doll:live": "tsx scripts/run_doll_live_eval.ts",
     "gateway:plan": "node scripts/run_gateway.js plan",
     "gateway:setup": "node scripts/run_gateway.js setup",
     "gateway:startup": "node scripts/run_gateway.js startup",

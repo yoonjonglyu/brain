@@ -67,10 +67,23 @@ the existing BrainRunner, tools, workspace guard and CostLedger.
   GET /v1/dolls/status includes intentions; POST /v1/dolls/intentions/cancel
   accepts an ID. Dry run does not create an intention or workspace.
 
+### Live model verification and embodiment
+
+Source-checkout command: pnpm eval:doll:live --model gemini-flash-lite --env-file <configured-env> --pause-ms 10000 --exercise-blocked.
+The optional script uses one explicit Google model and an isolated temporary home/data directory, never sends
+messages or grants tools, runs three actual model calls over simulated days, and reopens the goal database at
+every checkpoint. The optional --exercise-blocked injects a synthetic 503 between actual model ticks to verify recovery. Provider failures preserve the last successful checkpoint and separately record the latest
+attempt summary. Provider availability is distinct from a local regression.
+Use only your existing credential and low-cost model; no credentials or personal data are written to the report.
+This is a bounded integration check, not proof of several real days of unattended operation.
+
+Web embodiment now supports opt-in motion for the existing seven Aria expression stickers and optional
+device-local speech for direct chat responses. See [DOLL_EMBODIMENT.md](./DOLL_EMBODIMENT.md).
+
 Future work: extend signal sources (calendar, explicitly authorized connectors),
 add a richer user-confirmed intention planner and evidence attribution from verified
-tool outcomes, and extend the existing sticker/expression adapter with optional
-animated sprite packs and speech. These are not part of the v2 runtime patch;
+tool outcomes, and extend the existing expression adapter with custom frame-by-frame animated sprite packs.
+These are not part of the current runtime patch;
 existing sticker packs and channels remain compatible.
 
 > The original v1 sections below describe the retained architecture. Where the v1

@@ -311,8 +311,16 @@ export class DollHeartbeatEngine {
         res = { error, stats: { tokens: 0 } };
       }
       const failed = Boolean(res?.error || res?.interrupted || res?.isAborted || res?.isSafetyRefusal || res?.isLoopBreaker);
+      const failureText = String(res?.output || res?.error?.message || '');
+      const failureSummary = /503|UNAVAILABLE|high demand|overload/i.test(failureText)
+        ? 'Provider temporarily unavailable; previous checkpoint preserved.'
+        : /429|RESOURCE_EXHAUSTED|rate.limit|quota/i.test(failureText)
+          ? 'Provider rate limited; previous checkpoint preserved.'
+          : /token budget/i.test(failureText)
+            ? 'Token budget prevented inference; previous checkpoint preserved.'
+            : 'Autonomous run did not complete; previous checkpoint preserved.';
       const tokensUsed = Number.isFinite(res?.stats?.tokens) ? Math.max(0, Number(res.stats!.tokens)) : 0;
-      const parsed = failed ? { summary: 'Autonomous run did not complete; no result shared.', shareWithUser: false, shareMessage: '', artifacts: [], outcome: 'blocked' as const, nextAction: intention.nextAction } : parseAutonomousResponse(res?.output);
+      const parsed = failed ? { summary: failureSummary, shareWithUser: false, shareMessage: '', artifacts: [], outcome: 'blocked' as const, nextAction: intention.nextAction } : parseAutonomousResponse(res?.output);
       const finishedAt = opts.now ? now : new Date();
       const latest = this.store.getDoll(genome.id);
       if (!latest) return { executed: true, failed, dollId: genome.id, tokensUsed, sharedWithUser: false };

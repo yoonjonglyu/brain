@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enforce drive/user tool intersection and bounded model admission; suppress failed-run pings.
 - Record deduplicated user feedback provenance, verify artifacts, and adapt optional identity projection to routed model capacity while preserving locked principles.
 - Add CLI and bilingual Web Cockpit intention inspection/cancellation plus regression coverage.
+- Preserve durable checkpoints on provider failure; expose the latest attempt summary separately. Add opt-in isolated actual-model goal-continuity evaluation.
+- Add browser opt-in expression motion and local-only foreground reply speech without changing existing Aria stickers.
 
 ### Fixed
 - Lifecycle: refuse legacy direct-build service paths, protect data when unregistering fails, and preserve existing npm entry points.

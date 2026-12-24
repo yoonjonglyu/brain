@@ -140,6 +140,7 @@ export interface DollIntention {
   status: DollIntentionStatus;
   checkpoint: string;
   nextAction: string;
+  lastAttemptSummary?: string;
   attempts: number;
   steps?: number;
   nextEligibleAt: string;

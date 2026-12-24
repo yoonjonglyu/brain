@@ -132,7 +132,7 @@ export class DollManager {
     if (!genome) {
       return { mounted: false, genome: null, state: null, beliefs: [], recentJournal: [], snapshots: [], intentions: [] };
     }
-    const state = this.stateMachine.applyCircadianDecay(this.store.getState(genome.id));
+    const state = this.stateMachine.applyCircadianDecay(this.store.getState(genome.id, new Date(), genome.autonomy.timezone, true));
     return {
       mounted: genome.enabled,
       genome,
@@ -147,7 +147,7 @@ export class DollManager {
   public compileActiveIdentityXml(ctx: DollIdentityProjectionContext = {}): string {
     const genome = this.store.getMountedDoll();
     if (!genome || !genome.enabled) return '';
-    const state = this.stateMachine.applyCircadianDecay(this.store.getState(genome.id));
+    const state = this.stateMachine.applyCircadianDecay(this.store.getState(genome.id, new Date(), genome.autonomy.timezone, true));
     const beliefs = this.store.listBeliefs(genome.id, 'active');
     const recentJournal = this.store.listJournal(genome.id, 4);
     return this.compiler.compileXml(genome, state, beliefs, recentJournal, ctx);

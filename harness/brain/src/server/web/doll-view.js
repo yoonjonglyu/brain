@@ -354,6 +354,7 @@
         esc(i.driveId) + '</span><span class="mini-badge">' + esc(i.status) + '</span></div>' +
         ((i.status === 'active' || i.status === 'blocked') ? '<button type="button" class="btn-pill btn-xs" data-doll-action="cancel-intention" data-intention-id="' + esc(i.id) + '">' + esc(t('dollIntentionCancel')) + '</button>' : '') +
         '</div><div class="doll-journal-sum"><strong>' + esc(i.focus) + '</strong><br>' + esc(i.checkpoint || '') +
+        (i.lastAttemptSummary && i.lastAttemptSummary !== i.checkpoint ? '<br>' + esc(i.lastAttemptSummary) : '') +
         (i.nextAction ? '<br><span class="mini-section-lbl">' + esc(t('dollIntentionNext')) + '</span> ' + esc(i.nextAction) : '') +
         (i.status === 'blocked' ? '<br>' + esc(t('dollIntentionRetry')) + ': ' + esc(formatTs(i.nextEligibleAt)) : '') +
         '</div></div>').join('') : '<div class="empty-hint">' + esc(t('dollIntentionsEmpty')) + '</div>') + '</div></div>';

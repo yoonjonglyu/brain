@@ -50,7 +50,18 @@ async function main() {
     const tooEarly = await m.tickHeartbeatIfDueAsync({ now: t(4), runner: { run: async () => { throw Error('unexpected'); }}});
     assert.equal(tooEarly.skippedReason, 'interval_not_due');
     m.store.signal(g.id, 'task_completed', t(5));
-    const second = await m.tickHeartbeatIfDueAsync({ now: t(6), runner: { run: async (_sess, prompt) => {
+    const temporaryFailure = await m.tickHeartbeatIfDueAsync({ now: t(6), runner: { run: async () => ({
+      error: new Error('503 high demand'), stats: { tokens: 23 },
+    }) }});
+    assert.equal(temporaryFailure.failed, true);
+    assert.equal(temporaryFailure.intention?.id, goalId);
+    assert.equal(temporaryFailure.intention?.checkpoint, 'Verified first source');
+    assert.equal(temporaryFailure.intention?.nextAction, 'Compare second source');
+    assert.match(temporaryFailure.intention?.lastAttemptSummary || '', /temporarily unavailable/);
+    const blocked = await m.tickHeartbeatIfDueAsync({ force: true, now: t(7) });
+    assert.equal(blocked.skippedReason, 'no_eligible_drive');
+    m.store.signal(g.id, 'task_completed', t(66));
+    const second = await m.tickHeartbeatIfDueAsync({ now: t(67), runner: { run: async (_sess, prompt) => {
       runs++;
       assert.ok(prompt.includes('Compare second source'));
       assert.ok(prompt.includes('task_completed'));
@@ -60,7 +71,7 @@ async function main() {
     assert.equal(second.intention?.status, 'completed');
     assert.equal(runs, 2);
     assert.equal(m.store.getSignal(g.id), null);
-    const repeated = await m.tickHeartbeatIfDueAsync({ now: t(36), runner: { run: async () => { throw Error('unnecessary repeat'); }}});
+    const repeated = await m.tickHeartbeatIfDueAsync({ now: t(97), runner: { run: async () => { throw Error('unnecessary repeat'); }}});
     assert.equal(repeated.skippedReason, 'no_eligible_drive');
     assert.equal(resolveIdentityTokenBudget('compact'), 160);
     assert.equal(resolveIdentityTokenBudget('standard'), 220);
@@ -69,25 +80,25 @@ async function main() {
     const lease = m.store.claimHeartbeat(g.id);
     assert.ok(lease);
     const competing = new DollManager(db);
-    try { assert.equal((await competing.tickHeartbeatIfDueAsync({ force: true, now: t(40) })).skippedReason, 'heartbeat_already_running'); }
+    try { assert.equal((await competing.tickHeartbeatIfDueAsync({ force: true, now: t(101) })).skippedReason, 'heartbeat_already_running'); }
     finally { competing.store.close(); m.store.releaseHeartbeat(g.id, lease!); }
-    const fail = await m.tickHeartbeatIfDueAsync({ force: true, now: t(40), runner: { run: async () => ({
+    const fail = await m.tickHeartbeatIfDueAsync({ force: true, now: t(101), runner: { run: async () => ({
       error: new Error('provider failure'), output: JSON.stringify({ shareWithUser: true, shareMessage: 'fake success' }), stats: { tokens: 23 }
     })}, dispatcher: async () => { throw Error('must not dispatch'); } });
     assert.equal(fail.failed, true);
     assert.equal(fail.sharedWithUser, false);
     assert.equal(fail.intention?.status, 'blocked');
-    assert.equal(m.store.getState(g.id, t(40)).dailyTokensUsed, 223);
-    assert.equal((await m.tickHeartbeatIfDueAsync({ force: true, now: t(41) })).skippedReason, 'no_eligible_drive');
+    assert.equal(m.store.getState(g.id, t(101)).dailyTokensUsed, 246);
+    assert.equal((await m.tickHeartbeatIfDueAsync({ force: true, now: t(102) })).skippedReason, 'no_eligible_drive');
     const atom = m.recordBeliefEvidence('interest', 'Distinct feedback', g.id, 'msg-1');
     assert.equal(m.recordBeliefEvidence('interest', 'Distinct feedback', g.id, 'msg-1').evidenceCount, 1);
     assert.equal(m.recordBeliefEvidence('interest', 'Distinct feedback', g.id, 'msg-2').evidenceCount, 2);
     assert.equal(m.store.listEvidenceSources(g.id, atom.id).length, 2);
     const xml = m.compiler.compileXml(g, null, [], [], { profileId: 'developer', identityTokenBudget: 64 });
     for (const a of g.anchor.nonNegotiablePrinciples) assert.ok(xml.includes(a.statement));
-    const s = m.store.getState(g.id, t(40));
-    const a = m.stateMachine.applyCircadianDecay(s, t(45));
-    const b = m.stateMachine.applyCircadianDecay(a, t(45));
+    const s = m.store.getState(g.id, t(101));
+    const a = m.stateMachine.applyCircadianDecay(s, t(106));
+    const b = m.stateMachine.applyCircadianDecay(a, t(106));
     assert.equal(a.energy, b.energy, 'same timestamp cannot repeatedly recover energy');
     const oldBudget = budget.enforceBudget;
     const oldGenerate = models.generate;

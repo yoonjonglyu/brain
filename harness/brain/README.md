@@ -73,6 +73,8 @@ Brain cleanly separates **Harness** (the execution engine, tools, memory, and sa
 
 - **Persistent Intentions (Doll v2)**: goal/checkpoint continuation across restarts, event-aware heartbeats, failure backoff, source-deduplicated belief evidence, tool-policy intersection and pre-call token-budget admission. Inspect or cancel goals in CLI or web.
 
+- **Web embodiment**: opt-in state-aware motion of existing Aria stickers and on-device voice for direct foreground chat responses. See [embodiment controls](./docs/DOLL_EMBODIMENT.md).
+
 > Full specification: [`docs/DOLLS_ARCHITECTURE.md`](./docs/DOLLS_ARCHITECTURE.md)
 
 ---
