@@ -37,7 +37,8 @@ export function buildDollHelpText(): string {
     '  • /doll rollback <version>       - Restore traits & genome to a saved snapshot version',
     '  • /doll export                     - Export full identity, beliefs & journal as SOUL.md Markdown',
     '  • /doll channel [shared|dedicated] [ENV_KEY] - View or switch proactive channel mode',
-    '  • /doll density [quiet|milestone|expressive] [stickers:on|off] - Configure reaction density (alias: /doll stickers)',
+    '  • /doll channel target <telegram|slack|discord|all|platform:id> - Route proactive heartbeat messages',
+    '  • /doll density [telegram|slack|discord] [quiet|milestone|expressive] [stickers:on|off] [quiet:HH-HH] - Configure reaction density & quiet hours',
     '  • /doll help                     - Display this command guide',
   ].join('\n');
 }
@@ -292,9 +293,31 @@ export const dollHandler: SlashCommandHandler = {
       const snap = dollManager.getStatusSnapshot();
       if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };
       const mode = (args[1] || '').toLowerCase();
+      if (mode === 'target') {
+        const targetArg = (args[2] || '').trim();
+        if (!targetArg) {
+          return {
+            output: `Current proactive heartbeat target: \`${snap.genome.channel.proactiveTarget || 'telegram (default)'}\`\nUsage: /doll channel target <telegram|slack|discord|all|platform:channelId|reset>`,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        }
+        try {
+          const nextTarget = targetArg.toLowerCase() === 'reset' ? null : targetArg;
+          const updated = dollManager.setProactiveTarget(nextTarget, snap.genome.id);
+          return {
+            output: `📡 Proactive heartbeat target updated -> \`${updated.channel.proactiveTarget || 'telegram (default)'}\``,
+            stats: { apiCalls: 0, tokens: 0 },
+          };
+        } catch (err: any) {
+          return { output: `❌ ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        }
+      }
       if (mode !== 'shared' && mode !== 'dedicated') {
         return {
-          output: `Current channel mode: \`${snap.genome.channel.mode}\`${snap.genome.channel.botTokenEnvKey ? ` (env=${snap.genome.channel.botTokenEnvKey})` : ''}\nUsage: /doll channel <shared|dedicated> [ENV_KEY]`,
+          output:
+            `Current channel mode: \`${snap.genome.channel.mode}\`${snap.genome.channel.botTokenEnvKey ? ` (env=${snap.genome.channel.botTokenEnvKey})` : ''}\n` +
+            `Proactive heartbeat target: \`${snap.genome.channel.proactiveTarget || 'telegram (default)'}\`\n` +
+            `Usage: /doll channel <shared|dedicated> [ENV_KEY] | /doll channel target <telegram|slack|discord|all|platform:id>`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -314,35 +337,83 @@ export const dollHandler: SlashCommandHandler = {
     if (sub === 'density' || sub === 'stickers') {
       const snap = dollManager.getStatusSnapshot();
       if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };
-      const rawDensity = (args[1] || '').toLowerCase() as DollInteractionDensity;
+
+      const platformArg = args.find((a) => /^(telegram|slack|discord)$/i.test(a) || /^platform:(telegram|slack|discord)$/i.test(a));
+      const targetPlatform = platformArg
+        ? (platformArg.replace(/^platform:/i, '').toLowerCase() as 'telegram' | 'slack' | 'discord')
+        : undefined;
+      const densityArg = args
+        .slice(1)
+        .find((a) => VALID_DENSITIES.has(a.toLowerCase() as DollInteractionDensity))
+        ?.toLowerCase() as DollInteractionDensity | undefined;
       const stickerArg = (args.find((a) => /^stickers:(on|off)$/i.test(a)) || '').toLowerCase();
       const sendStickers = stickerArg ? stickerArg.endsWith(':on') : undefined;
-      if (!rawDensity) {
+      const quietArg = args.find((a) => /^quiet:(\d{1,2}-\d{1,2}|off)$/i.test(a));
+      let quietHours: { start: number; end: number } | null | undefined = undefined;
+      if (quietArg) {
+        const val = quietArg.split(':')[1].toLowerCase();
+        if (val === 'off') {
+          quietHours = null;
+        } else {
+          const [s, e] = val.split('-').map((n) => parseInt(n, 10));
+          if (Number.isFinite(s) && Number.isFinite(e) && s >= 0 && s <= 23 && e >= 0 && e <= 23) {
+            quietHours = { start: s, end: e };
+          }
+        }
+      }
+
+      if (!densityArg && !targetPlatform && sendStickers === undefined && quietHours === undefined) {
         const curDensity = snap.genome.channel.interactionDensity || 'expressive';
         const curStickers = snap.genome.channel.sendStickers !== false;
         const manifest = dollManager.getStickerManifest(snap.genome.id);
+        const overrides = snap.genome.channel.perPlatform || {};
+        const overrideLines = Object.entries(overrides).map(([plat, pol]) => {
+          const qh = pol?.quietHours ? `, quiet=${pol.quietHours.start}:00-${pol.quietHours.end}:00` : '';
+          return `  • ${plat}: density=${pol?.density || 'inherit'}, stickers=${pol?.sendStickers === undefined ? 'inherit' : pol.sendStickers ? 'on' : 'off'}${qh}`;
+        });
         return {
           output:
-            `🎭 Doll Interaction Density: \`${curDensity}\` | Telegram Stickers: \`${curStickers ? 'on' : 'off'}\`\n` +
+            `🎭 Doll Interaction Density: \`${curDensity}\` | Stickers/Cards: \`${curStickers ? 'on' : 'off'}\`\n` +
             `• Sticker Pack: \`${manifest.packId}\` (${Object.keys(manifest.stickers).length} states, ${manifest.transparent ? 'transparent' : 'opaque'} ${manifest.size}px)\n` +
-            `Usage: /doll density <quiet|milestone|expressive> [stickers:on|off]`,
+            (overrideLines.length > 0 ? `• Per-Channel Overrides:\n${overrideLines.join('\n')}\n` : '') +
+            `Usage: /doll density [telegram|slack|discord] <quiet|milestone|expressive> [stickers:on|off] [quiet:HH-HH|off]`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      if (!VALID_DENSITIES.has(rawDensity)) {
+
+      if (targetPlatform) {
+        const updated = dollManager.setPlatformChannelPolicy(
+          targetPlatform,
+          {
+            ...(densityArg ? { density: densityArg } : {}),
+            ...(typeof sendStickers === 'boolean' ? { sendStickers } : {}),
+            ...(quietHours !== undefined ? { quietHours } : {}),
+          },
+          snap.genome.id
+        );
+        const pol = dollManager.resolveChannelPolicy(updated, targetPlatform);
         return {
-          output: `❌ Invalid density '${args[1]}'. Choose one of: quiet, milestone, expressive.`,
+          output:
+            `🎭 [${targetPlatform}] Doll policy updated -> density=\`${pol.density}\`, stickers/cards=\`${pol.sendStickers ? 'on' : 'off'}\`, ` +
+            `quietHours=\`${pol.quietHours.start}:00-${pol.quietHours.end}:00\``,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
-      const updated = dollManager.setInteractionDensity(rawDensity, {
+
+      if (!densityArg) {
+        return {
+          output: `❌ Invalid density '${args[1] || ''}'. Choose one of: quiet, milestone, expressive.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const updated = dollManager.setInteractionDensity(densityArg, {
         dollId: snap.genome.id,
         ...(typeof sendStickers === 'boolean' ? { sendStickers } : {}),
       });
       return {
         output:
           `🎭 Interaction density updated -> \`${updated.channel.interactionDensity}\` ` +
-          `(Telegram stickers: \`${updated.channel.sendStickers !== false ? 'on' : 'off'}\`)`,
+          `(Stickers/Cards: \`${updated.channel.sendStickers !== false ? 'on' : 'off'}\`)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

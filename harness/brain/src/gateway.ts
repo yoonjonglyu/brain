@@ -21,9 +21,11 @@ import {
   extractAttachmentsFromMessage,
   extractVisionImagesFromAttachments,
   formatAttachmentPromptContext,
+  transcribeAudioAttachmentsAsync,
 } from './gateway/media-handler.js';
 import { GatewayProgressStreamer } from './gateway/progress-updater.js';
 import { createGatewayDollCompanionHook } from './gateway/doll-companion-hook.js';
+import { triggerKillSwitchAsync } from './agent-tools/voice/index.js';
 import { canApproveGate, canRunSlashCommand, resolveSenderRole } from './guards/rbac.js';
 import approvalGrantManager from './guards/approval-grants.js';
 import auditLogger from './infra/audit-logger.js';
@@ -141,6 +143,8 @@ export async function main(): Promise<void> {
     discord: {
       botToken: getConfig('gateway.discord.botToken'),
       channelId: defaultTargets.discord ? String(defaultTargets.discord) : undefined,
+      applicationId: getConfig('gateway.discord.applicationId'),
+      guildId: getConfig('gateway.discord.guildId'),
       allowedChannelIds: getConfig('gateway.discord.allowedChannelIds'),
     },
     dataDir: PATHS.gateway,
@@ -339,13 +343,70 @@ export async function main(): Promise<void> {
       }
     );
 
+    // Remote kill-switch callback handler (aborts active session + live-control hooks)
+    gateway.setKillSwitchHandler(
+      async (
+        targetSessionId: string,
+        userName: string,
+        targetId: string | number,
+        platform: GatewayPlatform,
+        actor?: { userId?: string; userName?: string; platform?: GatewayPlatform }
+      ) => {
+        const senderId = actor?.userId || userName;
+        const senderRole = resolveSenderRole(senderId, actor?.platform || platform);
+        if (!canApproveGate(senderRole)) {
+          auditLogger.log({
+            platform,
+            userId: String(senderId || ''),
+            userName: String(userName || ''),
+            role: senderRole,
+            sessionId: targetSessionId || resolveGatewaySessionId(platform, targetId),
+            actionType: 'kill_switch',
+            actionName: targetSessionId || 'all',
+            decision: 'deny',
+            detail: `RBAC denied remote kill-switch (role=${senderRole})`,
+          });
+          await gateway.sendToPlatform(
+            platform,
+            targetId,
+            `⛔ Unauthorized: Remote stop requires admin role (current role: ${senderRole}).`
+          ).catch(() => {});
+          return { success: false, error: 'Unauthorized: admin role required for remote kill-switch' };
+        }
+
+        const res = await triggerKillSwitchAsync(
+          targetSessionId || undefined,
+          `${platform}-remote-kill-switch:@${userName}`
+        );
+        auditLogger.log({
+          platform,
+          userId: String(senderId || ''),
+          userName: String(userName || ''),
+          role: senderRole,
+          sessionId: targetSessionId || resolveGatewaySessionId(platform, targetId),
+          actionType: 'kill_switch',
+          actionName: targetSessionId || 'all',
+          decision: 'allow',
+          detail: `Aborted ${res.abortedSessions.length} session(s), liveHooks=${res.liveHooksNotified}`,
+        });
+        await gateway.sendToPlatform(
+          platform,
+          targetId,
+          res.abortedSessions.length > 0 || res.liveHooksNotified > 0
+            ? `🛑 [Remote Kill-Switch] 실행을 중단했습니다 (중단된 세션: ${res.abortedSessions.length}, Live 훅: ${res.liveHooksNotified}).`
+            : `ℹ️ 현재 진행 중인 실행이 없거나 이미 종료되었습니다.`
+        ).catch(() => {});
+        return res;
+      }
+    );
+
     // Watch multi-gateway message streams and dispatch with serialized per-session isolation
     gateway.watchMessage(
       // [General inference request handler — isolated & serialized per gateway platform+channel]
       async (input: string, msg: any) => {
         const incomingSessionId = resolveIncomingSessionKey(msg, defaultTargets);
         return enqueueSessionTask(incomingSessionId, async () => {
-          const { session, sessionId, platform, targetId } = loadGatewaySession(msg, defaultTargets);
+          const { session, sessionId, platform, targetId, threadId } = loadGatewaySession(msg, defaultTargets);
           const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? '';
           const senderName = msg?.from?.username ?? msg?.author?.username ?? msg?.userName ?? '';
           const role = resolveSenderRole(senderId, platform);
@@ -370,14 +431,24 @@ export async function main(): Promise<void> {
               if (platform === 'slack' && getConfig('gateway.slack.botToken')) {
                 authHeaders.Authorization = `Bearer ${getConfig('gateway.slack.botToken')}`;
               }
-              const resolvedAtts = await Promise.all(
+              const downloadedAtts = await Promise.all(
                 rawAttachments.map((a) =>
                   downloadGatewayAttachment(a, sessionId, authHeaders, {
                     telegramBotToken: getConfig('gateway.telegram.botToken'),
                   })
                 )
               );
-              finalInput = `${input}${formatAttachmentPromptContext(resolvedAtts)}`;
+              const { attachments: resolvedAtts, combinedTranscript } =
+                await transcribeAudioAttachmentsAsync(downloadedAtts);
+              const isPlaceholderInput =
+                finalInput.trim() === '[Attached media]' || finalInput.trim() === '[Attached file]';
+              if (combinedTranscript) {
+                finalInput = isPlaceholderInput
+                  ? `${combinedTranscript}${formatAttachmentPromptContext(resolvedAtts)}`
+                  : `${finalInput}\n[Voice Note Transcript]\n${combinedTranscript}${formatAttachmentPromptContext(resolvedAtts)}`;
+              } else {
+                finalInput = `${finalInput}${formatAttachmentPromptContext(resolvedAtts)}`;
+              }
               const visionImgs = extractVisionImagesFromAttachments(resolvedAtts, 2);
               if (visionImgs.length > 0) {
                 session.context._pendingVisionImages = visionImgs;
@@ -405,19 +476,55 @@ export async function main(): Promise<void> {
             const progressStreamer = canStreamProgress
               ? new GatewayProgressStreamer({
                   minIntervalMs: 1500,
-                  sendMessage: async (text: string) => {
-                    const sent = await activeProvider.sendMessage(text, {
+                  killSwitchSessionId: sessionId,
+                  sendMessage: async (text: string, meta) => {
+                    const sendOpts: Record<string, any> = {
                       chat_id: targetId,
                       channel: targetId,
                       channel_id: targetId,
+                      ...(platform === 'slack' && threadId ? { thread_ts: threadId } : {}),
                       rawText: true,
-                    });
+                    };
+                    if (meta?.showKillSwitch && meta.sessionId) {
+                      if (platform === 'telegram' && typeof activeProvider.buildKillSwitchReplyMarkup === 'function') {
+                        sendOpts.reply_markup = activeProvider.buildKillSwitchReplyMarkup(meta.sessionId);
+                      } else if (platform === 'discord' && typeof activeProvider.buildKillSwitchComponents === 'function') {
+                        sendOpts.components = activeProvider.buildKillSwitchComponents(meta.sessionId);
+                      } else if (platform === 'slack' && typeof activeProvider.buildKillSwitchBlocks === 'function') {
+                        sendOpts.blocks = activeProvider.buildKillSwitchBlocks(text, meta.sessionId);
+                      }
+                    }
+                    const sent = await activeProvider.sendMessage(text, sendOpts);
                     return sent?.result?.message_id ?? sent?.message_id ?? sent?.ts ?? sent?.id ?? null;
                   },
-                  updateMessage: async (messageId, text) => {
+                  updateMessage: async (messageId, text, meta) => {
                     if (typeof activeProvider.editMessageText === 'function') {
-                      return await activeProvider.editMessageText(targetId, messageId, text);
+                      const editOpts: Record<string, any> = {};
+                      if (meta?.sessionId && typeof activeProvider.buildKillSwitchReplyMarkup === 'function') {
+                        editOpts.reply_markup = meta.showKillSwitch
+                          ? activeProvider.buildKillSwitchReplyMarkup(meta.sessionId)
+                          : { inline_keyboard: [] };
+                      }
+                      return await activeProvider.editMessageText(targetId, messageId, text, editOpts);
                     } else if (typeof activeProvider.updateMessage === 'function') {
+                      if (platform === 'discord') {
+                        const components =
+                          meta?.sessionId && typeof activeProvider.buildKillSwitchComponents === 'function'
+                            ? meta.showKillSwitch
+                              ? activeProvider.buildKillSwitchComponents(meta.sessionId)
+                              : []
+                            : undefined;
+                        return await activeProvider.updateMessage(String(targetId), String(messageId), text, components);
+                      }
+                      if (platform === 'slack') {
+                        const blocks =
+                          meta?.showKillSwitch &&
+                          meta.sessionId &&
+                          typeof activeProvider.buildKillSwitchBlocks === 'function'
+                            ? activeProvider.buildKillSwitchBlocks(text, meta.sessionId)
+                            : [];
+                        return await activeProvider.updateMessage(String(targetId), String(messageId), text, blocks);
+                      }
                       return await activeProvider.updateMessage(String(targetId), String(messageId), text);
                     }
                     return null;
@@ -425,7 +532,11 @@ export async function main(): Promise<void> {
                   ...(typeof activeProvider.deleteMessage === 'function'
                     ? {
                         deleteMessage: async (messageId) => {
-                          await activeProvider.deleteMessage(targetId, Number(messageId));
+                          if (platform === 'telegram') {
+                            await activeProvider.deleteMessage(targetId, Number(messageId));
+                          } else {
+                            await activeProvider.deleteMessage(String(targetId), String(messageId));
+                          }
                         },
                       }
                     : {}),
@@ -435,7 +546,13 @@ export async function main(): Promise<void> {
                           await activeProvider.sendChatAction(targetId, 'typing');
                         },
                       }
-                    : {}),
+                    : typeof activeProvider.sendTyping === 'function'
+                      ? {
+                          sendTyping: async () => {
+                            await activeProvider.sendTyping(String(targetId));
+                          },
+                        }
+                      : {}),
                 })
               : null;
 
@@ -443,9 +560,13 @@ export async function main(): Promise<void> {
               progressStreamer.startTyping();
             }
 
+            const sourceMessageId = msg?.message_id ?? msg?.id ?? msg?.ts ?? null;
             const companionHook = createGatewayDollCompanionHook({
               provider: activeProvider,
+              platform,
               targetId,
+              sourceMessageId,
+              threadId: threadId ? String(threadId) : null,
               sessionId,
               isBackground: false,
             });

@@ -126,7 +126,8 @@ export function normalizeAllowedIds(
 }
 
 /**
- * Splits text into chunks fitting platform maximum message length, preferring newline boundaries.
+ * Splits text into chunks fitting platform maximum message length, preferring newline boundaries
+ * and preserving open Markdown triple-backtick code fences across chunk boundaries.
  */
 export function splitMessageChunks(text: string, maxLength: number): string[] {
   const str = String(text ?? '');
@@ -134,17 +135,53 @@ export function splitMessageChunks(text: string, maxLength: number): string[] {
 
   const chunks: string[] = [];
   let remaining = str;
-  while (remaining.length > maxLength) {
-    let cutIdx = remaining.lastIndexOf('\n', maxLength);
-    if (cutIdx < Math.floor(maxLength * 0.4)) {
-      cutIdx = maxLength;
+  let openFenceLang: string | null = null;
+
+  while (remaining.length > 0) {
+    const prefix = openFenceLang !== null ? `\`\`\`${openFenceLang}\n` : '';
+    // Reserve space for a closing "\n```" if we end up splitting inside a code fence
+    const closingReserve = 4;
+    const budget = Math.max(32, maxLength - prefix.length);
+
+    if (prefix.length + remaining.length <= maxLength) {
+      chunks.push(prefix + remaining);
+      break;
     }
-    chunks.push(remaining.slice(0, cutIdx));
+
+    const effectiveMax = Math.max(32, budget - closingReserve);
+    let cutIdx = remaining.lastIndexOf('\n', effectiveMax);
+    if (cutIdx < Math.floor(effectiveMax * 0.4)) {
+      cutIdx = effectiveMax;
+    }
+
+    const slice = remaining.slice(0, cutIdx);
+    const fullSlice = prefix + slice;
+
+    // Track whether a triple-backtick code fence is still open at the end of fullSlice
+    let fenceState: string | null = null;
+    const lines = fullSlice.split(/\r?\n/);
+    for (const line of lines) {
+      const m = line.match(/^\s*```([a-zA-Z0-9_+-]*)/);
+      if (m) {
+        if (fenceState === null) {
+          fenceState = m[1] || '';
+        } else {
+          fenceState = null;
+        }
+      }
+    }
+
+    if (fenceState !== null) {
+      chunks.push(`${fullSlice}\n\`\`\``);
+      openFenceLang = fenceState;
+    } else {
+      chunks.push(fullSlice);
+      openFenceLang = null;
+    }
+
     remaining = remaining.slice(cutIdx).replace(/^\n/, '');
   }
-  if (remaining.length > 0) {
-    chunks.push(remaining);
-  }
+
   return chunks;
 }
 

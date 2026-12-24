@@ -10,9 +10,43 @@ import {
   type GatewayProvider,
 } from './types.js';
 
+export interface DiscordSlashCommandSpec {
+  name: string;
+  description: string;
+  options?: Array<{
+    type: number;
+    name: string;
+    description: string;
+    required?: boolean;
+  }>;
+}
+
+export const DEFAULT_DISCORD_SLASH_COMMANDS: DiscordSlashCommandSpec[] = [
+  { name: 'help', description: 'Show all Brain commands', options: [{ type: 3, name: 'args', description: 'Optional topic (e.g. doll, model)', required: false }] },
+  { name: 'doll', description: 'Doll identity, density, channel & autonomy', options: [{ type: 3, name: 'args', description: 'Subcommand (status, density, channel, heartbeat)', required: false }] },
+  { name: 'status', description: 'Active session, model & pipeline status' },
+  { name: 'profile', description: 'Switch or manage agent profiles', options: [{ type: 3, name: 'args', description: 'Profile name or subcommand', required: false }] },
+  { name: 'model', description: 'List, switch & check AI model health', options: [{ type: 3, name: 'args', description: 'Model name or subcommand', required: false }] },
+  { name: 'plan', description: 'Run 3-stage Plan-Work-Verify pipeline', options: [{ type: 3, name: 'args', description: 'Task objective', required: true }] },
+  { name: 'tasks', description: 'Inspect 24/7 background tasks', options: [{ type: 3, name: 'args', description: 'Task subcommand', required: false }] },
+  { name: 'cron', description: 'Manage scheduled cron jobs', options: [{ type: 3, name: 'args', description: 'Cron subcommand', required: false }] },
+  { name: 'desktop', description: 'Desktop snapshot & remote control', options: [{ type: 3, name: 'args', description: 'Subcommand (e.g. snap)', required: false }] },
+  { name: 'memory', description: 'Inspect memory atoms & rules', options: [{ type: 3, name: 'args', description: 'Memory subcommand', required: false }] },
+  { name: 'skills', description: 'Explore, validate & install skills', options: [{ type: 3, name: 'args', description: 'Skills subcommand', required: false }] },
+  { name: 'plugin', description: 'Explore & install official plugins', options: [{ type: 3, name: 'args', description: 'catalog | install <name|all> | list', required: false }] },
+  { name: 'approve', description: 'Manage HITL approval modes & grants', options: [{ type: 3, name: 'args', description: 'Approval subcommand', required: false }] },
+  { name: 'budget', description: 'Inspect USD token budget & cost' },
+  { name: 'doctor', description: 'Run runtime diagnostics', options: [{ type: 3, name: 'args', description: 'Optional flags (e.g. --fix)', required: false }] },
+  { name: 'compact', description: 'Compact conversation history' },
+  { name: 'clear', description: 'Clear active session context' },
+];
+
 export interface DiscordOptions {
   botToken?: string;
   channelId?: string;
+  applicationId?: string;
+  guildId?: string;
+  autoSyncSlashCommands?: boolean;
   allowedChannelIds?: (string | number)[] | string;
   intents?: number;
   apiBaseUrl?: string;
@@ -28,6 +62,9 @@ export class DiscordBotProvider implements GatewayProvider {
   public readonly platform = 'discord' as const;
   public botToken: string;
   public channelId?: string;
+  public applicationId?: string;
+  public guildId?: string;
+  public autoSyncSlashCommands: boolean;
   public allowedChannelIds: Set<string>;
   public intents: number;
   public apiBaseUrl: string;
@@ -54,6 +91,9 @@ export class DiscordBotProvider implements GatewayProvider {
 
     this.botToken = options.botToken;
     this.channelId = options.channelId ? String(options.channelId) : undefined;
+    this.applicationId = options.applicationId ? String(options.applicationId) : undefined;
+    this.guildId = options.guildId ? String(options.guildId) : undefined;
+    this.autoSyncSlashCommands = options.autoSyncSlashCommands !== false;
     this.allowedChannelIds = normalizeAllowedIds(options.allowedChannelIds, this.channelId);
     this.intents = typeof options.intents === 'number' ? options.intents : DEFAULT_DISCORD_INTENTS;
     this.apiBaseUrl = (options.apiBaseUrl || 'https://discord.com/api/v10').replace(/\/+$/, '');
@@ -66,7 +106,11 @@ export class DiscordBotProvider implements GatewayProvider {
     return this.allowedChannelIds.has(String(channelId));
   }
 
-  private async _callApi(method: 'GET' | 'POST' | 'PATCH', endpoint: string, body?: Record<string, any>): Promise<any> {
+  private async _callApi(
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+    endpoint: string,
+    body?: Record<string, any> | any[]
+  ): Promise<any> {
     const res = await fetch(`${this.apiBaseUrl}${endpoint}`, {
       method,
       headers: {
@@ -246,6 +290,18 @@ export class DiscordBotProvider implements GatewayProvider {
     if (payload.t === 'READY' && payload.d?.user) {
       this.botUserId = payload.d.user.id;
       this.botUsername = payload.d.user.username;
+      if (payload.d.application?.id) {
+        this.applicationId = String(payload.d.application.id);
+      }
+      if (
+        this.autoSyncSlashCommands &&
+        process.env.NODE_ENV !== 'test' &&
+        process.env.BRAIN_TEST_RUN !== '1'
+      ) {
+        void this.syncSlashCommands().catch((err: any) => {
+          console.warn(`[Discord] Slash command sync warning: ${err?.message || err}`);
+        });
+      }
       return;
     }
 
@@ -348,7 +404,124 @@ export class DiscordBotProvider implements GatewayProvider {
     }
   }
 
+  async syncSlashCommands(
+    commands: DiscordSlashCommandSpec[] = DEFAULT_DISCORD_SLASH_COMMANDS,
+    opts: { applicationId?: string; guildId?: string } = {}
+  ): Promise<any> {
+    let appId = opts.applicationId || this.applicationId || this.botUserId;
+    if (!appId) {
+      const me = await this.getMe();
+      appId = me?.id;
+      if (appId) this.applicationId = String(appId);
+    }
+    if (!appId) {
+      throw new Error('Discord applicationId is required to sync slash commands');
+    }
+    const targetGuild = opts.guildId || this.guildId;
+    const endpoint = targetGuild
+      ? `/applications/${appId}/guilds/${targetGuild}/commands`
+      : `/applications/${appId}/commands`;
+    return this._callApi('PUT', endpoint, commands);
+  }
+
+  private async _handleSlashCommandInteraction(interaction: any): Promise<void> {
+    const channelId = String(interaction.channel_id || this.channelId || '');
+    const actor = interaction.member?.user || interaction.user;
+    const userId = String(actor?.id || 'unknown');
+    const userName = String(actor?.username || `User#${userId}`);
+    const cmdName = String(interaction.data?.name || '').trim();
+    if (!cmdName) return;
+
+    if (!this.isChannelAllowed(channelId)) {
+      try {
+        await this._callApi('POST', `/interactions/${interaction.id}/${interaction.token}/callback`, {
+          type: 4,
+          data: { content: '⛔ Access Denied: Unauthorized Discord channel.', flags: 64 },
+        });
+      } catch (_) {}
+      return;
+    }
+
+    const optionParts: string[] = [];
+    if (Array.isArray(interaction.data?.options)) {
+      for (const opt of interaction.data.options) {
+        if (opt?.value !== undefined && opt?.value !== null && String(opt.value).trim()) {
+          optionParts.push(String(opt.value).trim());
+        }
+      }
+    }
+    const cmdText = optionParts.length > 0 ? `/${cmdName} ${optionParts.join(' ')}` : `/${cmdName}`;
+
+    // Acknowledge immediately with DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE (type 5)
+    try {
+      await this._callApi('POST', `/interactions/${interaction.id}/${interaction.token}/callback`, {
+        type: 5,
+      });
+    } catch (_) {}
+
+    const appId = String(interaction.application_id || this.applicationId || this.botUserId || '');
+    const cmdFn = this._commandHandler || this.onCommand;
+    const msgCtx = {
+      ...interaction,
+      platform: 'discord' as const,
+      targetId: channelId,
+      userId,
+      userName,
+      author: actor,
+      channel_id: channelId,
+    };
+
+    try {
+      const cmdRes = cmdFn ? await cmdFn(cmdText, msgCtx) : `Command '${cmdText}' not bound.`;
+      const replyText =
+        typeof cmdRes === 'string'
+          ? cmdRes
+          : (cmdRes?.output || cmdRes?.message || JSON.stringify(cmdRes));
+      const chunks = splitMessageChunks(replyText || '✅ Done.', 1950);
+
+      if (appId && interaction.token) {
+        await this._callApi('PATCH', `/webhooks/${appId}/${interaction.token}/messages/@original`, {
+          content: chunks[0],
+        });
+        for (let i = 1; i < chunks.length; i++) {
+          await this._callApi('POST', `/webhooks/${appId}/${interaction.token}`, {
+            content: chunks[i],
+          });
+        }
+      } else if (channelId) {
+        await this.sendMessage(replyText, { channel_id: channelId });
+      }
+
+      if (cmdRes && typeof cmdRes === 'object' && Array.isArray(cmdRes.attachments) && channelId) {
+        for (const att of cmdRes.attachments) {
+          if (att?.type === 'photo' && (att.base64 || att.filePath)) {
+            await this.sendPhoto(
+              att.base64 ? { base64: att.base64, mimeType: att.mimeType, filename: att.filename } : att.filePath,
+              att.caption || '',
+              { channel_id: channelId }
+            ).catch(() => {});
+          }
+        }
+      }
+    } catch (err: any) {
+      const errMsg = `❌ Command error: ${err?.message || err}`;
+      if (appId && interaction.token) {
+        await this._callApi('PATCH', `/webhooks/${appId}/${interaction.token}/messages/@original`, {
+          content: errMsg.slice(0, 1950),
+        }).catch(() => {});
+      } else if (channelId) {
+        await this.sendMessage(errMsg, { channel_id: channelId }).catch(() => {});
+      }
+    }
+  }
+
   private async _handleInteractionCreate(interaction: any): Promise<void> {
+    // Type 2 = APPLICATION_COMMAND (Native Discord Slash Command)
+    if (interaction.type === 2 && interaction.data?.name) {
+      await this._handleSlashCommandInteraction(interaction);
+      return;
+    }
+
     // Type 3 = MESSAGE_COMPONENT (Button)
     if (interaction.type !== 3 || !interaction.data?.custom_id) return;
 
@@ -398,6 +571,22 @@ export class DiscordBotProvider implements GatewayProvider {
     }
   }
 
+  public buildKillSwitchComponents(sessionId: string): any[] {
+    return [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 4,
+            label: '🛑 중단',
+            custom_id: `kill_switch:${sessionId}`,
+          },
+        ],
+      },
+    ];
+  }
+
   async sendMessage(message: any, options: Record<string, any> = {}): Promise<any> {
     const targetChannel = String(options.channel_id || options.channelId || options.chat_id || this.channelId || '');
     if (!targetChannel) {
@@ -417,14 +606,98 @@ export class DiscordBotProvider implements GatewayProvider {
       if (isLast && Array.isArray(options.components)) {
         body.components = options.components;
       }
+      if (isLast && Array.isArray(options.embeds)) {
+        body.embeds = options.embeds;
+      }
       lastRes = await this._callApi('POST', `/channels/${targetChannel}/messages`, body);
     }
     return lastRes;
   }
 
-  async updateMessage(channelId: string, messageId: string, text: string): Promise<any> {
-    return this._callApi('PATCH', `/channels/${channelId}/messages/${messageId}`, {
+  async updateMessage(
+    channelId: string,
+    messageId: string,
+    text: string,
+    components?: any[]
+  ): Promise<any> {
+    const body: Record<string, any> = {
       content: String(text || '').slice(0, 1950),
+    };
+    if (Array.isArray(components)) {
+      body.components = components;
+    }
+    return this._callApi('PATCH', `/channels/${channelId}/messages/${messageId}`, body);
+  }
+
+  async deleteMessage(channelId: string, messageId: string): Promise<any> {
+    return this._callApi('DELETE', `/channels/${channelId}/messages/${messageId}`);
+  }
+
+  async sendTyping(channelId?: string): Promise<any> {
+    const targetChannel = String(channelId || this.channelId || '');
+    if (!targetChannel) return null;
+    return this._callApi('POST', `/channels/${targetChannel}/typing`);
+  }
+
+  async addReaction(channelId: string, messageId: string, emoji: string): Promise<any> {
+    const encoded = encodeURIComponent(String(emoji || '').trim());
+    if (!encoded) return null;
+    return this._callApi('PUT', `/channels/${channelId}/messages/${messageId}/reactions/${encoded}/@me`);
+  }
+
+  updatePresence(
+    statusText: string,
+    status: 'online' | 'idle' | 'dnd' = 'online',
+    activityType: number = 3
+  ): void {
+    if (!this.ws || typeof this.ws.send !== 'function') return;
+    this._sendWs(3, {
+      since: null,
+      activities: [
+        {
+          name: String(statusText || 'Brain').slice(0, 128),
+          type: activityType,
+        },
+      ],
+      status,
+      afk: status === 'idle',
+    });
+  }
+
+  async sendEmbed(embed: Record<string, any>, options: Record<string, any> = {}): Promise<any> {
+    const targetChannel = String(options.channel_id || options.channelId || options.chat_id || this.channelId || '');
+    if (!targetChannel) {
+      throw new Error('Discord target channelId is required');
+    }
+
+    const thumbnailPath = typeof options.thumbnailFilePath === 'string' ? options.thumbnailFilePath : '';
+    if (thumbnailPath) {
+      try {
+        const fs = await import('fs');
+        const path = await import('path');
+        if (fs.existsSync(thumbnailPath)) {
+          const buf = fs.readFileSync(thumbnailPath);
+          const filename = path.basename(thumbnailPath).replace(/[^a-zA-Z0-9_.-]/g, '_') || 'doll.png';
+          const embedWithThumb = {
+            ...embed,
+            thumbnail: { url: `attachment://${filename}` },
+          };
+          const form = new FormData();
+          form.append('payload_json', JSON.stringify({ embeds: [embedWithThumb] }));
+          form.append('files[0]', new Blob([new Uint8Array(buf)], { type: 'image/png' }), filename);
+          const res = await fetch(`${this.apiBaseUrl}/channels/${targetChannel}/messages`, {
+            method: 'POST',
+            headers: { Authorization: `Bot ${this.botToken}` },
+            body: form,
+            signal: AbortSignal.timeout(20000),
+          });
+          if (res.ok) return res.json().catch(() => ({ ok: true }));
+        }
+      } catch (_) {}
+    }
+
+    return this._callApi('POST', `/channels/${targetChannel}/messages`, {
+      embeds: [embed],
     });
   }
 

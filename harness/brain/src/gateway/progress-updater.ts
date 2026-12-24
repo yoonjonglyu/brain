@@ -1,18 +1,25 @@
 // src/gateway/progress-updater.ts
-// Debounced Live Progress Message Updater for Gateway Channels
+// Debounced Live Progress Message Updater with Remote Kill-Switch Support for Gateway Channels
+
+export interface ProgressMessageMeta {
+  showKillSwitch?: boolean;
+  sessionId?: string;
+}
 
 export interface ProgressUpdaterOptions {
   minIntervalMs?: number;
-  sendMessage: (text: string) => Promise<string | number | null>;
-  updateMessage: (messageId: string | number, text: string) => Promise<any>;
+  killSwitchSessionId?: string;
+  sendMessage: (text: string, meta?: ProgressMessageMeta) => Promise<string | number | null>;
+  updateMessage: (messageId: string | number, text: string, meta?: ProgressMessageMeta) => Promise<any>;
   deleteMessage?: (messageId: string | number) => Promise<void>;
   sendTyping?: () => Promise<void>;
 }
 
 export class GatewayProgressStreamer {
   private minIntervalMs: number;
-  private sendMessage: (text: string) => Promise<string | number | null>;
-  private updateMessage: (messageId: string | number, text: string) => Promise<any>;
+  private killSwitchSessionId?: string;
+  private sendMessage: (text: string, meta?: ProgressMessageMeta) => Promise<string | number | null>;
+  private updateMessage: (messageId: string | number, text: string, meta?: ProgressMessageMeta) => Promise<any>;
   private deleteMessage?: (messageId: string | number) => Promise<void>;
   private sendTyping?: () => Promise<void>;
   private messageId: string | number | null = null;
@@ -26,10 +33,16 @@ export class GatewayProgressStreamer {
 
   constructor(options: ProgressUpdaterOptions) {
     this.minIntervalMs = Math.max(200, options.minIntervalMs ?? 1200);
+    this.killSwitchSessionId = options.killSwitchSessionId;
     this.sendMessage = options.sendMessage;
     this.updateMessage = options.updateMessage;
     this.deleteMessage = options.deleteMessage;
     this.sendTyping = options.sendTyping;
+  }
+
+  private _activeMeta(): ProgressMessageMeta | undefined {
+    if (!this.killSwitchSessionId) return undefined;
+    return { showKillSwitch: true, sessionId: this.killSwitchSessionId };
   }
 
   public startTyping(): void {
@@ -57,7 +70,7 @@ export class GatewayProgressStreamer {
     if (this.startPromise) return this.startPromise;
     this.startPromise = (async () => {
       try {
-        this.messageId = await this.sendMessage(initialText);
+        this.messageId = await this.sendMessage(initialText, this._activeMeta());
         this.lastFlushAt = Date.now();
       } catch {
         this.messageId = null;
@@ -98,7 +111,7 @@ export class GatewayProgressStreamer {
     const body = `⏳ In Progress...\n${this.steps.map((s, i) => `${i === this.steps.length - 1 ? '▶️' : '✅'} ${s}`).join('\n')}`;
     if (body === this.lastSentBody) return;
     try {
-      const res = await this.updateMessage(this.messageId, body);
+      const res = await this.updateMessage(this.messageId, body, this._activeMeta());
       if (
         res &&
         res.ok === false &&
@@ -129,7 +142,11 @@ export class GatewayProgressStreamer {
     if (this.messageId !== null) {
       if (summaryText && summaryText !== this.lastSentBody) {
         try {
-          await this.updateMessage(this.messageId, summaryText);
+          await this.updateMessage(
+            this.messageId,
+            summaryText,
+            this.killSwitchSessionId ? { showKillSwitch: false, sessionId: this.killSwitchSessionId } : undefined
+          );
           this.lastSentBody = summaryText;
         } catch {}
       } else if (!summaryText && this.deleteMessage) {

@@ -659,10 +659,43 @@ Awaiting approval...`;
     this._stopHandler = handler;
   }
 
+  private _killSwitchHandler?: (
+    sessionId: string,
+    userName: string,
+    targetId: string | number,
+    platform: GatewayPlatform,
+    actor?: { userId?: string; userName?: string; platform?: GatewayPlatform }
+  ) => Promise<any>;
+
+  setKillSwitchHandler(
+    handler: (
+      sessionId: string,
+      userName: string,
+      targetId: string | number,
+      platform: GatewayPlatform,
+      actor?: { userId?: string; userName?: string; platform?: GatewayPlatform }
+    ) => Promise<any>
+  ): void {
+    this._killSwitchHandler = handler;
+  }
+
   async handleCallbackEvent(event: GatewayCallbackEvent): Promise<any> {
     const { action, gateId, userId, userName, targetId, platform } = event;
     if (action === 'approve') return this.approveGate(gateId, userName);
     if (action === 'reject') return this.rejectGate(gateId, userName);
+
+    if (action === 'kill_switch') {
+      if (this._killSwitchHandler) {
+        return await this._killSwitchHandler(gateId, userName, targetId, platform, {
+          userId,
+          userName,
+          platform,
+        });
+      }
+      const { triggerKillSwitchAsync } = await import('../agent-tools/voice/index.js');
+      const res = await triggerKillSwitchAsync(gateId || undefined, `${platform}-remote-kill-switch:@${userName}`);
+      return { success: true, action: 'kill_switch', sessionId: gateId, ...res, platform };
+    }
 
     if (
       action === 'hitl_approve' ||
@@ -718,11 +751,12 @@ Awaiting approval...`;
     if (callback.id) {
       await this.Providers.telegram.answerCallbackQuery(
         callback.id,
-        `Action ${action} processing...`,
+        action === 'kill_switch' ? '🛑 Stopping active session...' : `Action ${action} processing...`,
       );
     }
 
     if (
+      action === 'kill_switch' ||
       action === 'hitl_approve' ||
       action === 'hitl_approve_once' ||
       action === 'hitl_approve_session' ||

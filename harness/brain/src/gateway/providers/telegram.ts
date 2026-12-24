@@ -132,6 +132,7 @@ export class TelegramBotProvider implements GatewayProvider {
         { command: 'desktop', description: 'Desktop snapshot & remote control' },
         { command: 'memory', description: 'Inspect memory atoms & rules' },
         { command: 'skills', description: 'Explore, validate & install skills' },
+        { command: 'plugin', description: 'Explore & install official plugins' },
         { command: 'approve', description: 'Manage HITL approval modes & grants' },
         { command: 'budget', description: 'Inspect USD token budget & cost' },
         { command: 'doctor', description: 'Run runtime diagnostics (/doctor --fix)' },
@@ -501,6 +502,14 @@ export class TelegramBotProvider implements GatewayProvider {
     } catch (error: any) {
       throw new Error(`Telegram sendSticker failed: ${error.message}`);
     }
+  }
+
+  public buildKillSwitchReplyMarkup(sessionId: string): { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> } {
+    return {
+      inline_keyboard: [
+        [{ text: '🛑 중단', callback_data: `kill_switch:${sessionId}` }],
+      ],
+    };
   }
 
   async sendHitlKeyboard(interruptId: string, message: string, chatId: string | number | null = null): Promise<any> {

@@ -258,6 +258,83 @@ export class DollManager {
     });
     return saved;
   }
+
+  public resolveChannelPolicy(
+    genome: DollIdentityGenome,
+    platform?: 'telegram' | 'slack' | 'discord'
+  ): {
+    density: DollInteractionDensity;
+    sendStickers: boolean;
+    quietHours: { start: number; end: number };
+    stickerCooldownMs?: number;
+  } {
+    const override = platform ? genome.channel.perPlatform?.[platform] : undefined;
+    return {
+      density: override?.density || genome.channel.interactionDensity || 'expressive',
+      sendStickers:
+        typeof override?.sendStickers === 'boolean'
+          ? override.sendStickers
+          : genome.channel.sendStickers !== false,
+      quietHours:
+        override?.quietHours && typeof override.quietHours.start === 'number' && typeof override.quietHours.end === 'number'
+          ? override.quietHours
+          : genome.autonomy.quietHours,
+      stickerCooldownMs: genome.channel.stickerCooldownMs,
+    };
+  }
+
+  public setPlatformChannelPolicy(
+    platform: 'telegram' | 'slack' | 'discord',
+    policy: { density?: DollInteractionDensity; sendStickers?: boolean; quietHours?: { start: number; end: number } | null },
+    dollId?: string
+  ): DollIdentityGenome {
+    const target = dollId ? this.store.getDoll(dollId) : (this.store.getMountedDoll() || this.store.getDoll());
+    if (!target) throw new Error('No Doll initialized.');
+    const existing = target.channel.perPlatform || {};
+    const prevPlatform = existing[platform] || {};
+    const nextPlatform = {
+      ...prevPlatform,
+      ...(policy.density ? { density: policy.density } : {}),
+      ...(typeof policy.sendStickers === 'boolean' ? { sendStickers: policy.sendStickers } : {}),
+      ...(policy.quietHours !== undefined ? { quietHours: policy.quietHours } : {}),
+    };
+    target.channel = {
+      ...target.channel,
+      perPlatform: {
+        ...existing,
+        [platform]: nextPlatform,
+      },
+    };
+    const saved = this.store.saveDoll(target);
+    globalEventBus.emit('doll:activity', {
+      dollId: saved.id,
+      event: 'channel_updated',
+      summary: `Platform '${platform}' policy updated (density=${nextPlatform.density || 'inherit'})`,
+      timestamp: new Date().toISOString(),
+    });
+    return saved;
+  }
+
+  public setProactiveTarget(targetStr: string | null, dollId?: string): DollIdentityGenome {
+    const target = dollId ? this.store.getDoll(dollId) : (this.store.getMountedDoll() || this.store.getDoll());
+    if (!target) throw new Error('No Doll initialized.');
+    const clean = targetStr ? String(targetStr).trim() : null;
+    if (clean && !/^(telegram|slack|discord|all)(:[\w.-]+)?$/i.test(clean)) {
+      throw new Error(`Invalid proactive target '${clean}'. Use telegram, slack, discord, all, or <platform>:<channelId>.`);
+    }
+    target.channel = {
+      ...target.channel,
+      proactiveTarget: clean,
+    };
+    const saved = this.store.saveDoll(target);
+    globalEventBus.emit('doll:activity', {
+      dollId: saved.id,
+      event: 'channel_updated',
+      summary: `Proactive heartbeat target set to '${clean || 'default (telegram)'}'`,
+      timestamp: new Date().toISOString(),
+    });
+    return saved;
+  }
 }
 
 export function getDollManager(): DollManager {

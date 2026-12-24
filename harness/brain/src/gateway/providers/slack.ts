@@ -383,11 +383,84 @@ export class SlackBotProvider implements GatewayProvider {
     return lastRes;
   }
 
+  public buildKillSwitchBlocks(text: string, sessionId: string): any[] {
+    return [
+      {
+        type: 'section',
+        text: { type: 'mrkdwn', text: String(text || '').slice(0, 2900) },
+      },
+      {
+        type: 'actions',
+        elements: [
+          {
+            type: 'button',
+            style: 'danger',
+            text: { type: 'plain_text', text: '🛑 중단' },
+            action_id: `kill_switch:${sessionId}`,
+            value: `kill_switch:${sessionId}`,
+          },
+        ],
+      },
+    ];
+  }
+
   async updateMessage(channel: string, ts: string, text: string, blocks: any[] = []): Promise<any> {
     return this._callApi('chat.update', {
       channel,
       ts,
       text,
+      blocks,
+    });
+  }
+
+  async deleteMessage(channel: string, ts: string): Promise<any> {
+    return this._callApi('chat.delete', {
+      channel,
+      ts,
+    });
+  }
+
+  async addReaction(channel: string, timestamp: string, emojiName: string): Promise<any> {
+    const cleanEmoji = String(emojiName || '').replace(/^:|:$/g, '').trim();
+    if (!cleanEmoji || !timestamp) return null;
+    return this._callApi('reactions.add', {
+      channel,
+      timestamp,
+      name: cleanEmoji,
+    });
+  }
+
+  async sendDollCard(
+    card: {
+      dollName: string;
+      state: string;
+      moodLabel: string;
+      badgeEmoji: string;
+      statusText: string;
+    },
+    options: Record<string, any> = {}
+  ): Promise<any> {
+    const fallbackText = `${card.badgeEmoji} ${card.dollName} (${card.moodLabel}): ${card.statusText}`;
+    const blocks = [
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `${card.badgeEmoji} *${card.dollName}* · _${card.moodLabel}_\n${card.statusText}`,
+        },
+      },
+      {
+        type: 'context',
+        elements: [
+          {
+            type: 'mrkdwn',
+            text: `Doll State: \`${card.state}\``,
+          },
+        ],
+      },
+    ];
+    return this.sendMessage(fallbackText, {
+      ...options,
       blocks,
     });
   }

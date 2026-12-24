@@ -108,6 +108,14 @@ export interface DollExpressionResolution {
   priority: number;
 }
 
+export type DollPlatform = 'telegram' | 'slack' | 'discord';
+
+export interface DollPlatformChannelPolicy {
+  density?: DollInteractionDensity;
+  sendStickers?: boolean;
+  quietHours?: { start: number; end: number } | null;
+}
+
 export interface DollChannelConfig {
   mode: 'shared' | 'dedicated';
   dedicatedPlatform?: 'telegram' | null;
@@ -116,6 +124,10 @@ export interface DollChannelConfig {
   interactionDensity?: DollInteractionDensity;
   stickerCooldownMs?: number;
   sendStickers?: boolean;
+  /** Optional proactive heartbeat delivery target (e.g. 'telegram', 'discord', 'slack:C123', 'all'). */
+  proactiveTarget?: string | null;
+  /** Optional per-platform overrides for density, sticker/card dispatch, and quiet hours. */
+  perPlatform?: Partial<Record<DollPlatform, DollPlatformChannelPolicy>>;
 }
 
 export interface DollIdentityGenome {

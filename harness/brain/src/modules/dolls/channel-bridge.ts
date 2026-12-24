@@ -101,12 +101,29 @@ export class DollChannelBridge {
       }
     }
 
+    const rawTarget = String(genome.channel.proactiveTarget || 'telegram').trim();
+    if (rawTarget.toLowerCase() === 'all') {
+      const targets: Array<'telegram' | 'slack' | 'discord'> = ['telegram', 'slack', 'discord'];
+      const results = await Promise.allSettled(
+        targets.map((platform) => {
+          const syntheticTask: any = {
+            id: `doll-${genome.id}`,
+            title: genome.anchor.name,
+            deliver: platform,
+            metadata: { deliver: platform },
+          };
+          return dispatchDelivery(platform, syntheticTask, cleanMsg);
+        })
+      );
+      return results.some((r) => r.status === 'fulfilled' && r.value === true);
+    }
+
     const syntheticTask: any = {
       id: `doll-${genome.id}`,
       title: genome.anchor.name,
-      deliver: 'telegram',
-      metadata: { deliver: 'telegram' },
+      deliver: rawTarget,
+      metadata: { deliver: rawTarget },
     };
-    return dispatchDelivery('telegram', syntheticTask, cleanMsg);
+    return dispatchDelivery(rawTarget, syntheticTask, cleanMsg);
   }
 }

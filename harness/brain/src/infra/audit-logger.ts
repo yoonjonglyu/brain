@@ -12,7 +12,7 @@ export interface AuditEventInput {
   userName?: string;
   role?: string;
   sessionId?: string;
-  actionType: 'message' | 'command' | 'hitl' | 'tool' | 'webhook';
+  actionType: 'message' | 'command' | 'hitl' | 'tool' | 'webhook' | 'kill_switch';
   actionName: string;
   decision: 'allow' | 'deny' | 'approved' | 'rejected' | 'error';
   detail?: string;
