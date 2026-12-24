@@ -118,8 +118,30 @@ export class AgentLoop {
     const modelXmlBreachCounts = new Map<string, number>();
     let loopCompactedSummary: string | null = null;
 
+    const isSessionAborted = (): boolean => Boolean((session?.context as any)?._activeAbortSignal?.aborted);
+    const buildSessionAbortResult = (): EngineResult => {
+      const reason = (session?.context as any)?._activeAbortSignal?.reason;
+      const detail = reason instanceof Error ? reason.message : (typeof reason === 'string' ? reason : '');
+      logger.warn(`[Engine] Session AbortSignal triggered mid-loop (iter=${iteration})${detail ? `: ${detail}` : ''}.`);
+      if (onProgress) {
+        onProgress({
+          type: 'error',
+          message: 'Execution aborted by kill-switch.',
+        });
+      }
+      return {
+        output: '🛑 [Execution Aborted] 사용자 요청(중단 버튼/Kill-Switch)으로 실행이 즉시 중단되었습니다.',
+        stats,
+        history: currentHistory,
+        isAborted: true,
+      };
+    };
+
     try {
       while (iteration < maxIterations) {
+        if (isSessionAborted()) {
+          return buildSessionAbortResult();
+        }
         if (computerUseGuard.isKillSwitchEngaged() && session.context?._desktopActive) {
           logger.warn('[Engine] Desktop Kill-Switch engaged mid-loop; aborting desktop automation cleanly.');
           if (onProgress) {
@@ -271,6 +293,9 @@ export class AgentLoop {
         // Reset security breach tracker on successful harness execution
         consecutiveSecurityBreaches = 0;
       } catch (err: any) {
+        if (isSessionAborted()) {
+          return buildSessionAbortResult();
+        }
         if (dollRemaining !== undefined && callMeta.usage) {
           stats.apiCalls++;
           stats.tokens += callMeta.usage.total || 0;
@@ -334,6 +359,9 @@ export class AgentLoop {
       stats.tokens += (usage.total || 0);
       stats.promptTokens = (stats.promptTokens || 0) + (usage.prompt || 0);
       stats.completionTokens = (stats.completionTokens || 0) + (usage.completion || 0);
+      if (isSessionAborted()) {
+        return buildSessionAbortResult();
+      }
       if (dollRemaining !== undefined && stats.tokens > dollBudget) {
         return { output: 'Doll token budget exceeded; no further tools or model calls.', stats,
           history: currentHistory, isAborted: true };
@@ -430,6 +458,9 @@ export class AgentLoop {
           helpers.truncateForHistory
         );
         adaptive?.observe(dispatchRes.adaptiveEvidence);
+        if (isSessionAborted()) {
+          return buildSessionAbortResult();
+        }
         if (dispatchRes.action === 'return' && dispatchRes.result) {
           return dispatchRes.result;
         }

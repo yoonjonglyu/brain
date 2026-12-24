@@ -461,6 +461,21 @@ export class ResponseDispatcher {
           executed.push({ tc, toolResult: { request_id: tc.request_id, skill: tc.skill, skillName: tc.skillName, success: false, skipped: true, doNotRetry: true, requiresObservation: true, error: 'Desktop input not dispatched: inspect the current state before repeating an input or acting on an uncertain prior outcome.', summary: 'Fresh desktop observation required.' } });
           continue;
         }
+        if ((ctx.session?.context as any)?._activeAbortSignal?.aborted) {
+          executed.push({
+            tc,
+            toolResult: {
+              request_id: tc.request_id,
+              skill: tc.skill,
+              skillName: tc.skillName,
+              success: false,
+              skipped: true,
+              error: 'Skipped because execution was aborted by kill-switch.',
+              summary: `Skipped ${tc.skill}.${tc.skillName} (session aborted).`,
+            },
+          });
+          break;
+        }
         const execRes = await executeToolFn(tc, ctx.session, ctx.iteration);
         const tr = execRes.toolResult;
         const observation = desktopObservationEvidence(tc, tr);
@@ -481,6 +496,20 @@ export class ResponseDispatcher {
     } else {
       executed = await Promise.all(
         toolCalls.map(async (tc) => {
+          if ((ctx.session?.context as any)?._activeAbortSignal?.aborted) {
+            return {
+              tc,
+              toolResult: {
+                request_id: tc.request_id,
+                skill: tc.skill,
+                skillName: tc.skillName,
+                success: false,
+                skipped: true,
+                error: 'Skipped because execution was aborted by kill-switch.',
+                summary: `Skipped ${tc.skill}.${tc.skillName} (session aborted).`,
+              },
+            };
+          }
           const execRes = await executeToolFn(tc, ctx.session, ctx.iteration);
           return { tc, toolResult: execRes.toolResult };
         })

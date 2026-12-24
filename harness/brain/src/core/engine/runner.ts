@@ -82,8 +82,9 @@ export class BrainRunner {
     await prev;
     const nextHeld = new Set<string>(held || []);
     nextHeld.add(key);
+    const parentSessionIds = Array.from(held || []);
     const abortController = new AbortController();
-    registerSessionAbortController(key, abortController);
+    registerSessionAbortController(key, abortController, parentSessionIds);
     if (session?.context) {
       (session.context as any)._activeAbortSignal = abortController.signal;
     }
@@ -539,7 +540,8 @@ export class BrainRunner {
           !isTestSession &&
           typeof domainLibrary.reflectGenerativeAsync === 'function' &&
           !result.isLoopBreaker &&
-          !result.interrupted
+          !result.interrupted &&
+          !result.isAborted
         ) {
           // Run generative reflection once; it falls back to deterministic reflect() internally on failure/timeout
           void domainLibrary.reflectGenerativeAsync({

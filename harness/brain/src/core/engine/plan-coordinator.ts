@@ -63,7 +63,18 @@ export class PlanCoordinator {
     const workerModel = modelManager.getStageModel ? modelManager.getStageModel('worker') : null;
     const verifierModel = modelManager.getStageModel ? modelManager.getStageModel('verifier') : null;
 
+    const isAborted = () => Boolean((session?.context as any)?._activeAbortSignal?.aborted);
+    const buildPlanAbortResult = (hist: any[]): EngineResult => ({
+      output: '🛑 [Execution Aborted] 사용자 요청(중단 버튼/Kill-Switch)으로 플랜 실행이 즉시 중단되었습니다.',
+      stats,
+      history: hist,
+      isAborted: true,
+    });
+
     try {
+      if (isAborted()) {
+        return buildPlanAbortResult(history);
+      }
       // ── Stage 1: Planning & Architecture ─────────────────────────
       if (onProgress) {
         onProgress({
@@ -91,6 +102,10 @@ export class PlanCoordinator {
       stats.tokens += (planUsage.total || 0);
       stats.promptTokens = (stats.promptTokens || 0) + (planUsage.prompt || 0);
       stats.completionTokens = (stats.completionTokens || 0) + (planUsage.completion || 0);
+
+      if (isAborted()) {
+        return buildPlanAbortResult(history);
+      }
 
       const plan = this.parsePlan(planOutput);
       const stepsToExecute: PlanStepParsed[] =
@@ -122,6 +137,9 @@ export class PlanCoordinator {
         verifierModel,
       });
     } catch (err: any) {
+      if (isAborted()) {
+        return buildPlanAbortResult(history);
+      }
       if (err && typeof err === 'object') {
         err.partialStats = { ...stats };
       }
@@ -167,8 +185,18 @@ export class PlanCoordinator {
     let stepResult: EngineResult | null = null;
     let latestAttachments: any[] = [];
     let stepIdx = 1;
+    const isAborted = () => Boolean((session?.context as any)?._activeAbortSignal?.aborted);
+    const buildPlanAbortResult = (): EngineResult => ({
+      output: '🛑 [Execution Aborted] 사용자 요청(중단 버튼/Kill-Switch)으로 플랜 실행이 즉시 중단되었습니다.',
+      stats,
+      history: currentHistory,
+      isAborted: true,
+    });
 
     for (const step of steps) {
+      if (isAborted()) {
+        return buildPlanAbortResult();
+      }
       if (onProgress) {
         onProgress({
           type: 'pipeline_stage',
@@ -182,6 +210,10 @@ export class PlanCoordinator {
       stepResult = await runStepFn(session, stepInput, currentHistory, stats, 0, onProgress, workerModel);
       if (Array.isArray((stepResult as any)?.attachments) && (stepResult as any).attachments.length > 0) {
         latestAttachments = [...(stepResult as any).attachments];
+      }
+
+      if (stepResult.isAborted || isAborted()) {
+        return stepResult.isAborted ? stepResult : buildPlanAbortResult();
       }
 
       if (stepResult.interrupted) {
@@ -205,6 +237,10 @@ export class PlanCoordinator {
         currentHistory = stepResult.history;
       }
       stepIdx++;
+    }
+
+    if (isAborted()) {
+      return buildPlanAbortResult();
     }
 
     // ── Stage 3: Verification & QA ───────────────────
@@ -243,6 +279,10 @@ export class PlanCoordinator {
       stats.promptTokens = (stats.promptTokens || 0) + (verifyUsage.prompt || 0);
       stats.completionTokens = (stats.completionTokens || 0) + (verifyUsage.completion || 0);
 
+      if (isAborted()) {
+        return buildPlanAbortResult();
+      }
+
       const summaryMatch = verifyOutput.match(/<summary>([\s\S]*?)<\/summary>/i);
       const scoreMatch = verifyOutput.match(/score=["']?(\d+)["']?/i);
       const statusMatch = verifyOutput.match(/status=["']?(PASS|REWORK)["']?/i);
@@ -251,7 +291,7 @@ export class PlanCoordinator {
       const score = scoreMatch ? scoreMatch[1] : 'N/A';
       const summary = summaryMatch ? unwrapCDATA(summaryMatch[1]) : 'Verification report did not include explicit status/summary tags';
 
-      if (status === 'REWORK' && steps.length > 0) {
+      if (status === 'REWORK' && steps.length > 0 && !isAborted()) {
         if (onProgress) {
           onProgress({
             type: 'pipeline_stage',
@@ -266,6 +306,9 @@ export class PlanCoordinator {
           goal: userInput,
         });
         const reworkRes = await runStepFn(session, reworkInput, currentHistory, stats, 0, onProgress, workerModel);
+        if (reworkRes.isAborted || isAborted()) {
+          return reworkRes.isAborted ? reworkRes : buildPlanAbortResult();
+        }
         if (reworkRes.interrupted) {
           return reworkRes;
         }
@@ -287,6 +330,9 @@ export class PlanCoordinator {
         `• 🔍 Verify : ${verifierModel} (Status: ${statusBadge}, Score: ${score}${score === 'N/A' ? '' : '/100'})\n` +
         `• 📝 Findings: ${summary}`;
     } catch (err: any) {
+      if (isAborted()) {
+        return buildPlanAbortResult();
+      }
       logger.warn(`[Engine] Verification stage skipped: ${err.message}`);
       verificationReport = `\n\n🛡️ [3-Stage Pipeline] Plan(${plannerModel}) ➡️ Work(${workerModel}) ➡️ Verify(${verifierModel || 'PASS'})`;
     }

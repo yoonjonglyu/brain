@@ -45,18 +45,40 @@ export interface KillSwitchRecord {
 }
 
 const activeSessionControllers = new Map<string, AbortController>();
+const sessionChildrenMap = new Map<string, Set<string>>();
 const liveStopCallbacks = new Set<(reason: string) => void | Promise<void>>();
 let lastKillSwitch: KillSwitchRecord | null = null;
 
-export function registerSessionAbortController(sessionId: string, controller: AbortController): void {
+export function registerSessionAbortController(
+  sessionId: string,
+  controller: AbortController,
+  parentSessionIds: string[] = []
+): void {
   if (!sessionId) return;
   activeSessionControllers.set(sessionId, controller);
+  for (const parentId of parentSessionIds) {
+    if (!parentId || parentId === sessionId) continue;
+    let children = sessionChildrenMap.get(parentId);
+    if (!children) {
+      children = new Set<string>();
+      sessionChildrenMap.set(parentId, children);
+    }
+    children.add(sessionId);
+    const parentCtrl = activeSessionControllers.get(parentId);
+    if (parentCtrl?.signal.aborted && !controller.signal.aborted) {
+      controller.abort(parentCtrl.signal.reason || new Error(`Parent session aborted: ${parentId}`));
+    }
+  }
 }
 
 export function unregisterSessionAbortController(sessionId: string, controller?: AbortController): void {
   if (!sessionId) return;
   if (!controller || activeSessionControllers.get(sessionId) === controller) {
     activeSessionControllers.delete(sessionId);
+    sessionChildrenMap.delete(sessionId);
+    for (const children of sessionChildrenMap.values()) {
+      children.delete(sessionId);
+    }
   }
 }
 
@@ -68,10 +90,23 @@ export function registerLiveKillSwitchHook(cb: (reason: string) => void | Promis
 export function abortActiveSession(sessionId?: string, reason: string = 'barge-in'): string[] {
   const aborted: string[] = [];
   if (sessionId) {
-    const ctrl = activeSessionControllers.get(sessionId);
-    if (ctrl && !ctrl.signal.aborted) {
-      ctrl.abort(new Error(`Session aborted: ${reason}`));
-      aborted.push(sessionId);
+    const queue = [sessionId];
+    const visited = new Set<string>();
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      const ctrl = activeSessionControllers.get(current);
+      if (ctrl && !ctrl.signal.aborted) {
+        ctrl.abort(new Error(`Session aborted: ${reason}`));
+        aborted.push(current);
+      }
+      const children = sessionChildrenMap.get(current);
+      if (children) {
+        for (const childId of children) {
+          if (!visited.has(childId)) queue.push(childId);
+        }
+      }
     }
     return aborted;
   }

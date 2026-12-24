@@ -42,10 +42,31 @@ import { resolveHistoryLimit } from './modules/character/index.js';
 import commandRegistry from './commands/index.js';
 
 const sessionRunQueues = new Map<string, Promise<any>>();
+const sessionCancelEpochs = new Map<string, number>();
+
+function bumpSessionCancelEpoch(sessionId?: string): void {
+  if (sessionId) {
+    sessionCancelEpochs.set(sessionId, (sessionCancelEpochs.get(sessionId) || 0) + 1);
+    return;
+  }
+  for (const key of sessionRunQueues.keys()) {
+    sessionCancelEpochs.set(key, (sessionCancelEpochs.get(key) || 0) + 1);
+  }
+}
 
 function enqueueSessionTask<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
+  const enqueuedEpoch = sessionCancelEpochs.get(sessionId) || 0;
   const prev = sessionRunQueues.get(sessionId) || Promise.resolve();
-  const next = prev.catch(() => {}).then(fn);
+  const next = prev.catch(() => {}).then(() => {
+    if ((sessionCancelEpochs.get(sessionId) || 0) !== enqueuedEpoch) {
+      return {
+        output: '🛑 [Execution Aborted] 대기 중이던 요청이 중단 버튼으로 취소되었습니다.',
+        isAborted: true,
+        stats: { apiCalls: 0, tokens: 0 },
+      } as unknown as T;
+    }
+    return fn();
+  });
   const tail = next.finally(() => {
     if (sessionRunQueues.get(sessionId) === tail) {
       sessionRunQueues.delete(sessionId);
@@ -374,6 +395,7 @@ export async function main(): Promise<void> {
           return { success: false, error: 'Unauthorized: admin role required for remote kill-switch' };
         }
 
+        bumpSessionCancelEpoch(targetSessionId || undefined);
         const res = await triggerKillSwitchAsync(
           targetSessionId || undefined,
           `${platform}-remote-kill-switch:@${userName}`
@@ -592,7 +614,12 @@ export async function main(): Promise<void> {
               const runRes = await runner.run(session, finalInput, prevHistory, onProgress);
               companionHook.onFinal(runRes);
               if (progressStreamer) {
-                await progressStreamer.finish(runRes?.interrupted ? '⏸️ Awaiting HITL approval...' : undefined);
+                const finishLabel = runRes?.interrupted
+                  ? '⏸️ Awaiting HITL approval...'
+                  : runRes?.isAborted
+                    ? '🛑 실행이 중단되었습니다.'
+                    : undefined;
+                await progressStreamer.finish(finishLabel);
               }
               return runRes;
             } catch (runErr) {

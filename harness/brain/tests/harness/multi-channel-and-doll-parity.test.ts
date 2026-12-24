@@ -337,3 +337,72 @@ test('DollManager per-platform policy, proactive target, and Discord/Slack compa
     resetSessionStickerTrackers();
   }
 });
+
+// ── Kill-Switch Full Loop Propagation (Cascade, AgentLoop, PlanCoordinator) ──
+test('abortActiveSession cascades to child sessions and aborts AgentLoop + PlanCoordinator immediately', async () => {
+  const parentCtrl = new AbortController();
+  const childCtrl = new AbortController();
+  const parentId = `parent-ks-${Date.now()}`;
+  const childId = `child-ks-${Date.now()}`;
+
+  registerSessionAbortController(parentId, parentCtrl);
+  registerSessionAbortController(childId, childCtrl, [parentId]);
+
+  try {
+    const { abortActiveSession } = await import('../../src/agent-tools/voice/index.js');
+    const aborted = abortActiveSession(parentId, 'inline-stop-test');
+    assert.ok(aborted.includes(parentId));
+    assert.ok(aborted.includes(childId));
+    assert.strictEqual(parentCtrl.signal.aborted, true);
+    assert.strictEqual(childCtrl.signal.aborted, true);
+
+    // AgentLoop.runStep must exit immediately with isAborted: true without invoking model/tools
+    const { default: agentLoop } = await import('../../src/core/engine/agent-loop.js');
+    const abortedSession: any = {
+      sessionId: parentId,
+      context: { _activeAbortSignal: parentCtrl.signal, layer: {}, cache: {} },
+      profile: { profileId: 'developer' },
+      history: [],
+    };
+    const loopRes = await agentLoop.runStep(
+      abortedSession,
+      'run long task',
+      [],
+      { apiCalls: 0, tokens: 0 },
+      0,
+      null,
+      null,
+      {
+        executeTool: async () => { throw new Error('Should not execute tool after abort'); },
+        isReadOnlyShellCommand: () => true,
+        formatOutput: (t) => t,
+        truncateForHistory: (t) => t,
+      }
+    );
+    assert.strictEqual(loopRes.isAborted, true);
+    assert.strictEqual(loopRes.stats.apiCalls, 0);
+
+    // PlanCoordinator.executeStepsAndVerify must stop before executing remaining steps or verifier
+    const { default: planCoordinator } = await import('../../src/core/engine/plan-coordinator.js');
+    let stepCalls = 0;
+    const planRes = await planCoordinator.executeStepsAndVerify({
+      session: abortedSession,
+      userInput: 'plan task',
+      steps: [
+        { id: '1', description: 'Step 1', goal: 'g1' },
+        { id: '2', description: 'Step 2', goal: 'g2' },
+      ],
+      history: [],
+      stats: { apiCalls: 0, tokens: 0 },
+      runStepFn: async () => {
+        stepCalls++;
+        return { output: 'ok', stats: { apiCalls: 0, tokens: 0 } };
+      },
+    });
+    assert.strictEqual(planRes.isAborted, true);
+    assert.strictEqual(stepCalls, 0);
+  } finally {
+    unregisterSessionAbortController(childId, childCtrl);
+    unregisterSessionAbortController(parentId, parentCtrl);
+  }
+});

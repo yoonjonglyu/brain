@@ -122,9 +122,18 @@ export class Harness {
 
     logger.info(`[Harness] Calling model for role: ${roleId}, template: ${templateId || '(on-demand)'} (Model: ${modelOverride}, Estimated tokens: ${budgetCheck.totalTokens}/${budgetCheck.targetBudget})`);
 
+    const activeSignal: AbortSignal | undefined =
+      options.signal || (session?.context as any)?._activeAbortSignal || undefined;
+    if (activeSignal?.aborted) {
+      const abortErr: any = new Error('Execution aborted by kill-switch');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }
+
     const rawOutput = await modelManager.generate(prompt.user, {
       system: prompt.system,
       modelOverride,
+      ...(activeSignal ? { signal: activeSignal } : {}),
       ...(dollOutputCap !== undefined ? { dollOutputCap } : {}),
       sessionId: (session as any)?.sessionId || (session as any)?.id || '',
       ...(Array.isArray(options.excludeModelIds) && options.excludeModelIds.length > 0
