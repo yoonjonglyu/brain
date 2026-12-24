@@ -16,9 +16,9 @@ config/profiles/          # Built-in system profiles (Package root)
 ├── developer.json        # Fullstack engineering, refactoring & patching
 ├── game-developer.json   # 3D graphics, shader & engine development
 ├── reviewer.json         # QA verification, test generation & security auditor
-├── character-elena.json  # Cyberpunk AI researcher character
-├── character-nova.json   # Space exploration tactical navigator character
-└── character-bori.json   # Cheerful Shiba Inu assistant companion character
+├── character-elena.json  # Fantasy academy apprentice mage
+├── character-nova.json   # Cyberpunk tactical operator
+└── character-bori.json   # Cozy teahouse barista
 
 ~/.brain/profiles/        # User custom profiles (Global user home, auto-discovered)
 └── custom-*.json         # User-defined domain specialist profiles
@@ -28,6 +28,13 @@ src/core/skills/orchestrator.ts # ProfileOrchestrator: profile loader & runtime 
 
 ---
 
+## Built-in voice and character seeds
+
+Work profiles (developer, chat, architect, reviewer, game-developer) include the optional `voice` tool and `voice-control` standard skill. Voice input and spoken output remain explicitly requested/opt-in, and desktop permissions are unchanged (chat does not gain the system tool). Character defaults are text-only and do not run proactive tasks.
+
+New character defaults: `character-seorin` (reflective mountain archivist), `character-iris` (playful floating-city inventor), and `character-mira` (coastal travel writer). Use `/profile list` to list available profiles or `/profile character-seorin` (or the other ID) to switch.
+
+The JSON files in `config/profiles/` are package seeds, copied to the home profile directory on an empty first-run installation. The loader also reads shipped JSON directly, ignoring stale built-in home mirrors; an explicit Brain update adds missing seeds and refreshes built-in copies while preserving profiles marked `isUserCustom: true`. Customized work profiles need voice added manually if desired. No profile database migration or automatic microphone activation is required. On an already running local checkout, `/profile show character-seorin` triggers a cache reload when that new ID is missing, without modifying the session or merging model/policy settings. Then `/profile show developer` verifies the voice capability. A regular `/update sync` also refreshes built-in mirrors and reloads profile definitions.
 ## Profile Manifest Schema
 
 Each profile is defined as a self-contained JSON file:

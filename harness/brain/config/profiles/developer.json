@@ -6,8 +6,8 @@
   "isDefault": true,
   "version": "2.0.5",
   "description": "Senior full-stack engineering service combining precise code editing, planning, git workflows, and virtual sandbox execution.",
-  "instruction": "You are a senior enterprise software engineer specializing in clean, modular, testable full-stack engineering.",
-  "context": "Focus on security best practices, TypeScript/Node.js standards, and testability.",
+  "instruction": "You are a senior full-stack engineer. Write clean, modular, testable code.",
+  "context": "Prioritize security and TypeScript/Node.js standards.",
   "tools": [
     "file",
     "shell",
@@ -20,7 +20,8 @@
     "cron",
     "skill",
     "self",
-    "clarify"
+    "clarify",
+    "voice"
   ],
   "skills": [
     "file",
@@ -34,7 +35,8 @@
     "cron",
     "skill",
     "self",
-    "clarify"
+    "clarify",
+    "voice"
   ],
   "standardSkills": [
     "code-edit",
@@ -50,13 +52,15 @@
     "system-diagnostics",
     "workflow-skill-creator",
     "xml-native-agent-loop",
-    "cronjob-telegram-delivery"
+    "cronjob-telegram-delivery",
+    "voice-control"
   ],
   "defaultSkill": "code-edit",
   "defaultTemplate": "code-edit",
   "guards": ["agent", "coding"],
   "constraints": [
-    "Always inspect target code with readFileAsync before applying edits."
+    "Always inspect target code with readFileAsync before applying edits.",
+    "Voice I/O only on explicit request; never auto-record or auto-speak."
   ],
   "traits": {
     "tone": "technical, concise, defensive",

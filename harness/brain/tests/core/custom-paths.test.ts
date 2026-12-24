@@ -87,6 +87,26 @@ async function run(): Promise<void> {
     assert.ok(fs.existsSync(path.join(customData, 'dolls')), 'Expected dolls under BRAIN_DATA_DIR');
     assert.strictEqual(fs.existsSync(path.join(customHome, 'data')), false, 'Should not create BRAIN_HOME/data when BRAIN_DATA_DIR overrides it');
 
+    // The real production bootstrap seeds current profile manifests in a fresh installation.
+    const profilesDir = path.join(customHome, 'profiles');
+    for (const id of ['developer', 'chat', 'character-seorin', 'character-iris', 'character-mira']) {
+      const seed = fs.readFileSync(path.resolve('config', 'profiles', id + '.json'), 'utf8');
+      assert.strictEqual(fs.readFileSync(path.join(profilesDir, id + '.json'), 'utf8'), seed);
+    }
+    // Repeated first-run initialization must not overwrite custom edits or add a duplicate.
+    const customized = JSON.parse(fs.readFileSync(path.join(profilesDir, 'chat.json'), 'utf8'));
+    customized.isUserCustom = true;
+    customized.instruction = 'My custom chat';
+    const customText = JSON.stringify(customized);
+    fs.writeFileSync(path.join(profilesDir, 'chat.json'), customText, 'utf8');
+    const originalList = fs.readdirSync(profilesDir).sort();
+    runProbe({ NODE_ENV: 'production', BRAIN_HOME: customHome, BRAIN_DATA_DIR: customData }, `
+      import { ensureBrainHomeInitialized } from '${bootstrapModuleUrl}';
+      ensureBrainHomeInitialized();
+      console.log(JSON.stringify({ ok: true }));
+    `);
+    assert.strictEqual(fs.readFileSync(path.join(profilesDir, 'chat.json'), 'utf8'), customText);
+    assert.deepStrictEqual(fs.readdirSync(profilesDir).sort(), originalList);
     // 2. Test mode still isolates PATHS.brain under BRAIN_DATA_DIR/brain
     const testData = path.join(rootTmp, 'test-data');
     const testResult = runProbe(

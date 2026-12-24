@@ -310,7 +310,7 @@ export class ContextRouter {
       'file', 'dir', 'code', 'exec', 'run', 'test', 'patch', 'git', 'search', 'grep',
       'task', 'cron', 'schedule', 'remind', 'memory', 'remember', 'recall', 'forget', 'skill',
       'desktop', 'screen', 'screenshot', 'capture', 'click', 'mouse', 'drag', 'window', 'focus', 'hotkey', 'photoshop',
-      'chrome', 'browser', 'vscode', 'open', 'launch', 'computer use'
+      'chrome', 'browser', 'vscode', 'open', 'launch', 'computer use', 'voice-control', 'tts', 'stt', 'speak aloud', 'read aloud', 'microphone', '음성 제어', '음성으로', '마이크', '읽어줘', '받아쓰기'
     ];
     return strongHints.some((h) => lower.includes(h));
   }
