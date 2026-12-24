@@ -141,6 +141,7 @@ export interface DollIntention {
   checkpoint: string;
   nextAction: string;
   attempts: number;
+  steps?: number;
   nextEligibleAt: string;
   createdAt: string;
   updatedAt: string;
@@ -226,7 +227,7 @@ export interface HeartbeatRunnerLike {
     session: any,
     input: string,
     history?: any[]
-  ) => Promise<{ output?: string; stats?: { tokens?: number; apiCalls?: number }; error?: any; interrupted?: boolean; isAborted?: boolean; isSafetyRefusal?: boolean }>;
+  ) => Promise<{ output?: string; stats?: { tokens?: number; apiCalls?: number }; error?: any; interrupted?: boolean; isAborted?: boolean; isSafetyRefusal?: boolean; isLoopBreaker?: boolean }>;
 }
 
 export interface HeartbeatResult {

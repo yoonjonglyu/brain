@@ -71,6 +71,7 @@ export type IdentityProviderFn = (ctx: {
   session?: any;
   roleName: string;
   iteration: number;
+  capacityClass?: 'compact' | 'standard' | 'flagship';
 }) => string;
 
 export function registerIdentityProvider(fn: IdentityProviderFn | null): void {
@@ -569,6 +570,7 @@ export class PromptBook {
           session: options.session,
           roleName,
           iteration: options.iteration || 0,
+          capacityClass: options.modelCapabilities?.capacityClass,
         }) || '';
       } catch {
         dollIdentityXml = '';

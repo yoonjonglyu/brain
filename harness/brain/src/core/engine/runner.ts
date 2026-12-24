@@ -507,7 +507,7 @@ export class BrainRunner {
         isGreeting ||
         taskPrompt.trim().length < 5 ||
         /^(?:ok|okay|sure|yes|no|yep|nope|thanks|thx|\uC751|\uC5B4|\uB124|\uC608|\u3147\u3147|\u314B\u314B+|\u314E\u314E+|\uC54C\uACA0\uC5B4|\uACE0\uB9C8\uC6CC|\uC798\uC790)[!?.~\s]*$/i.test(taskPrompt.trim());
-      const isSuccess = !result.error && !result.interrupted && !result.isAborted;
+      const isSuccess = !result.error && !result.interrupted && !result.isAborted && !result.isLoopBreaker;
       const sessionIdVal = session?.sessionId || (session as any)?.id || '';
       const isTestSession =
         process.env.NODE_ENV === 'test' ||

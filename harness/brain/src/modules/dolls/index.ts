@@ -10,7 +10,7 @@ import {
   createDefaultDollGenome,
   type CreateDefaultDollOptions,
 } from './doll-store.js';
-import { DollIdentityCompiler } from './identity-compiler.js';
+import { DollIdentityCompiler, resolveIdentityTokenBudget } from './identity-compiler.js';
 import { DollStateMachine } from './state-machine.js';
 import { DriveRegistry } from './drives/drive-registry.js';
 import { curiosityDrive } from './drives/curiosity-drive.js';
@@ -277,7 +277,7 @@ export function registerDollListeners(): void {
   if (g[flagKey]) return;
   g[flagKey] = true;
 
-  registerIdentityProvider(({ session, roleName, iteration }) => {
+  registerIdentityProvider(({ session, roleName, iteration, capacityClass }) => {
     const mgr = getDollManager();
     const mounted = mgr.getMountedDoll();
     if (!mounted || !mounted.enabled) return '';
@@ -285,7 +285,7 @@ export function registerDollListeners(): void {
       profileId: session?.profile?.profileId || roleName,
       isAutonomousDoll: Boolean(session?.context?.unattendedDoll),
       iteration,
-      identityTokenBudget: session?.context?.identityTokenBudget,
+      identityTokenBudget: resolveIdentityTokenBudget(capacityClass, session?.context?.identityTokenBudget),
     });
   });
 

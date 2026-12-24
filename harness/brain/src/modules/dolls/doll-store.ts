@@ -336,6 +336,16 @@ export class DollStore {
     `);
   }
 
+  public touchDriveTriggered(dollId: string, driveId: DriveId, triggeredAt: string): DollIdentityGenome | null {
+    return this.transaction(() => {
+      const genome = this.getDoll(dollId);
+      if (!genome) return null;
+      genome.drives[driveId] = { ...genome.drives[driveId], lastTriggeredAt: triggeredAt };
+      this._ensureOpen().prepare('UPDATE dolls SET genome_json = ? WHERE id = ?').run(JSON.stringify(genome), genome.id);
+      return genome;
+    });
+  }
+
   public claimHeartbeat(dollId: string, nowMs = Date.now()): string | null {
     const id = randomUUID();
     const result = this._ensureOpen().prepare('INSERT INTO doll_heartbeat_leases (doll_id, lease_id, expires_at) VALUES (?, ?, ?) ON CONFLICT(doll_id) DO UPDATE SET lease_id=excluded.lease_id, expires_at=excluded.expires_at WHERE doll_heartbeat_leases.expires_at <= ?')

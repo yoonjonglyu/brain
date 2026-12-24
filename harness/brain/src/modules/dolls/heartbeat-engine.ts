@@ -1,6 +1,8 @@
 // src/modules/dolls/heartbeat-engine.ts
 // Autonomous Life Loop: Perceive -> Score Drives -> Safe Isolated Act -> Reflect Journal -> Quiet-Hours-Safe Ping
 
+import fs from 'node:fs';
+import path from 'node:path';
 import logger from '../../infra/log/index.js';
 import { globalEventBus } from '../../kernel/event-bus.js';
 import type { DollActivityPayload } from '../../kernel/events.js';
@@ -68,6 +70,22 @@ export function intersectDollAllowedTools(policy: unknown, drive: unknown): stri
     else if (matches(d, p)) result.add(p);
   }
   return [...result];
+}
+
+function verifiedArtifacts(workspaceDir: string, artifacts: string[]): string[] {
+  try {
+    const root = fs.realpathSync(workspaceDir);
+    const accepted = new Set<string>();
+    for (const entry of artifacts) {
+      try {
+        const target = fs.realpathSync(path.resolve(root, entry));
+        const relative = path.relative(root, target);
+        if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) continue;
+        if (fs.statSync(target).isFile()) accepted.add(relative);
+      } catch {}
+    }
+    return [...accepted];
+  } catch { return []; }
 }
 
 function parseAutonomousResponse(raw: unknown): {
@@ -183,8 +201,16 @@ export class DollHeartbeatEngine {
     }
     let selection = this.driveRegistry.evaluateBest(driveCtx, configs);
     const recentIntentions = this.store.listIntentions(genome.id, 30);
-    while (selection && !opts.force && recentIntentions.some(i => i.driveId === selection!.plugin.id &&
-        i.focus === selection!.candidate.focus && i.status === 'cancelled' && i.nextEligibleAt > now.toISOString())) {
+    const suppressRepeat = (id: keyof typeof configs, focus: string) => {
+      if (this.store.getOpenIntention(genome.id, id)) return false;
+      const prior = recentIntentions.find(i => i.driveId === id && i.focus === focus);
+      if (!prior) return false;
+      if (prior.status === 'cancelled') return prior.nextEligibleAt > now.toISOString();
+      if (prior.status !== 'completed') return false;
+      const changed = (signal?.occurredAt || '') > prior.updatedAt || (currentState.lastInteractionAt || '') > prior.updatedAt;
+      return !changed && now.getTime() - Date.parse(prior.updatedAt) < 24 * 60 * 60_000;
+    };
+    while (selection && !opts.force && suppressRepeat(selection.plugin.id, selection.candidate.focus)) {
       configs[selection.plugin.id] = { ...configs[selection.plugin.id], enabled: false };
       selection = this.driveRegistry.evaluateBest(driveCtx, configs);
     }
@@ -216,6 +242,13 @@ export class DollHeartbeatEngine {
     if (!lease) return { executed: false, dollId: genome.id, skippedReason: 'heartbeat_already_running' };
     this._isRunning = true;
     try {
+      const fresh = this.store.getMountedDoll();
+      const freshState = this.store.getState(genome.id, now, policy.timezone, true);
+      if (!fresh || fresh.id !== genome.id || fresh.updatedAt !== genome.updatedAt ||
+          freshState.lastHeartbeatAt !== currentState.lastHeartbeatAt ||
+          freshState.dailyRunsUsed !== currentState.dailyRunsUsed || freshState.dailyTokensUsed !== currentState.dailyTokensUsed) {
+        return { executed: false, dollId: genome.id, skippedReason: 'heartbeat_state_changed' };
+      }
       this.store.saveIntention(intention);
       if (signal) this.store.consumeSignal(genome.id, signal.occurredAt);
       const session = stateManager.loadSession(`doll-heartbeat-${genome.id}`);
@@ -277,7 +310,7 @@ export class DollHeartbeatEngine {
         logger.warn('[Dolls] Autonomous run failed: ' + String(error));
         res = { error, stats: { tokens: 0 } };
       }
-      const failed = Boolean(res?.error || res?.interrupted || res?.isAborted || res?.isSafetyRefusal);
+      const failed = Boolean(res?.error || res?.interrupted || res?.isAborted || res?.isSafetyRefusal || res?.isLoopBreaker);
       const tokensUsed = Number.isFinite(res?.stats?.tokens) ? Math.max(0, Number(res.stats!.tokens)) : 0;
       const parsed = failed ? { summary: 'Autonomous run did not complete; no result shared.', shareWithUser: false, shareMessage: '', artifacts: [], outcome: 'blocked' as const, nextAction: intention.nextAction } : parseAutonomousResponse(res?.output);
       const finishedAt = opts.now ? now : new Date();
@@ -286,15 +319,16 @@ export class DollHeartbeatEngine {
       const livePolicy = latest.autonomy;
       const liveState = this.store.getState(genome.id, finishedAt, livePolicy.timezone);
       const quiet = isInQuietHours(finishedAt, livePolicy.quietHours, livePolicy.timezone);
+      const stillMounted = this.store.getMountedDoll()?.id === genome.id;
       const canPing =
-        latest.enabled && Boolean(this.store.getOpenIntention(genome.id, selection.plugin.id)?.id === intention.id) && !failed && !quiet &&
+        stillMounted && latest.enabled && Boolean(this.store.getOpenIntention(genome.id, selection.plugin.id)?.id === intention.id) && !failed && !quiet &&
         parsed.shareWithUser &&
         Boolean(parsed.shareMessage) &&
         liveState.unansweredPingCount < livePolicy.maxUnansweredPings;
 
       let dispatched = false;
       let shareDecisionReason = 'dispatched';
-      if (!latest.enabled || failed) {
+      if (!stillMounted || !latest.enabled || failed) {
         shareDecisionReason = failed ? 'run_failed' : 'doll_disabled';
       } else if (quiet) {
         shareDecisionReason = 'quiet_hours';
@@ -323,19 +357,14 @@ export class DollHeartbeatEngine {
         driveId: selection.plugin.id,
         kind: selection.candidate.journalKind,
         summary: parsed.summary,
-        artifacts: parsed.artifacts,
+        artifacts: verifiedArtifacts(workspaceDir, parsed.artifacts),
         sharedWithUser: dispatched,
         createdAt: now.toISOString(),
       });
 
       // Re-read mutable configuration and counters after awaiting model and delivery.
-      const currentGenome = this.store.getDoll(genome.id);
+      const currentGenome = this.store.touchDriveTriggered(genome.id, selection.plugin.id, finishedAt.toISOString());
       if (!currentGenome) return { executed: true, failed, dollId: genome.id, tokensUsed, sharedWithUser: dispatched };
-      currentGenome.drives[selection.plugin.id] = {
-        ...currentGenome.drives[selection.plugin.id],
-        lastTriggeredAt: finishedAt.toISOString(),
-      };
-      this.store.saveDoll(currentGenome);
       const finalIntention = finishIntention(this.store, intention, parsed, finishedAt);
 
       const updatedState = this.stateMachine.applyAutonomousRun(

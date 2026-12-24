@@ -10,10 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Doll v2
-- Persist intentions, checkpoints and retry state across processes and restarts.
+- Persist intentions, checkpoints and retry state across processes and restarts; bound goal steps and suppress unchanged completed goals.
 - Add coalesced task-event wakeups, DB heartbeat leases, and side-effect-free dry runs.
 - Enforce drive/user tool intersection and bounded model admission; suppress failed-run pings.
-- Record deduplicated user feedback provenance and preserve locked identity principles.
+- Record deduplicated user feedback provenance, verify artifacts, and adapt optional identity projection to routed model capacity while preserving locked principles.
 - Add CLI and bilingual Web Cockpit intention inspection/cancellation plus regression coverage.
 
 ### Fixed

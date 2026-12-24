@@ -23,6 +23,9 @@ the existing BrainRunner, tools, workspace guard and CostLedger.
   summary JSON. Progress requires a changed checkpoint and concrete next action.
   Blocked/no-change runs back off from one hour; three attempts without progress
   cancel the goal, suppressing automatic recurrence of that focus for 24 hours.
+  Each goal is capped at 16 steps; a completed focus does not repeat within 24 hours
+  absent a newer verified event or user interaction. Artifacts must exist inside the
+  isolated workspace; symlink escapes and nonexistent files are rejected.
   A user can inspect or cancel goals in CLI and Web Cockpit; manual force still respects
   drive eligibility, configured caps and blocked retry times.
 - **Event-aware heartbeat**: verified non-conversational turn completion or failure
@@ -43,7 +46,9 @@ the existing BrainRunner, tools, workspace guard and CostLedger.
   guard. Failed/aborted turns do not send proactive messages. Quiet-hour and unanswered
   limits are checked again after execution; concurrent user configuration is re-read.
 - **Identity & evidence**: existing Anchor/Trait/Belief schema stays compatible.
-  The compiler has an optional identityTokenBudget (context field) for optional
+  The compiler adapts the nominal optional budget to the routed model capacity
+  (compact: 160, standard: 220, flagship: 280). An optional identityTokenBudget
+  context field can reduce that budget further for optional
   belief/journal projection; locked principles are always retained, even if their
   minimum representation exceeds the nominal 280-token target. Evidence source IDs
   are persisted, duplicate source replays do not increase confidence, and the old

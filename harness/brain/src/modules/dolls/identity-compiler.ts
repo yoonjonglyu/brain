@@ -21,6 +21,11 @@ export function estimateApproxTokens(text: string): number {
   return Math.ceil(text.length / 3.8);
 }
 
+export function resolveIdentityTokenBudget(capacityClass?: 'compact' | 'standard' | 'flagship', override?: number): number {
+  const target = capacityClass === 'compact' ? 160 : capacityClass === 'standard' ? 220 : MAX_DOLL_IDENTITY_TOKENS;
+  return Number.isFinite(override) ? Math.max(64, Math.min(target, override!)) : target;
+}
+
 export class DollIdentityCompiler {
   public classifyIntensity(ctx: DollIdentityProjectionContext = {}): ExpressionIntensity {
     if (ctx.isAutonomousDoll) return 'full';

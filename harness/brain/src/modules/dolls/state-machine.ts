@@ -41,7 +41,7 @@ export class DollStateMachine {
       dailyRunsUsed: rolledOver ? 0 : state.dailyRunsUsed,
       dailyTokensUsed: rolledOver ? 0 : state.dailyTokensUsed,
       usageDateKey: todayKey,
-      lastStateUpdateAt: now.toISOString(),
+      lastStateUpdateAt: lastUpdate && Number.isFinite(Date.parse(lastUpdate)) && Date.parse(lastUpdate) > now.getTime() ? lastUpdate : now.toISOString(),
     };
   }
 
