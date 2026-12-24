@@ -81,9 +81,14 @@ export class StateManager {
     this._stateDir = dir;
   }
 
+  private static readonly MAX_PROFILE_HISTORY_TURNS = 60;
+  private static readonly TRIMMED_PROFILE_HISTORY_TURNS = 40;
+  private static readonly WAL_CHECKPOINT_WRITE_INTERVAL = 25;
+
   public pendingFlushes: Map<string, Session>;
   private _flushTimers: Map<string, NodeJS.Timeout>;
   private _sessionCache: TtlLruCache<string, Session>;
+  private _writesSinceCheckpoint = 0;
   public flushTimeout: number;
 
   constructor(stateDir?: string) {
@@ -290,6 +295,18 @@ export class StateManager {
 
   public clearHotCache(): void {
     this._sessionCache.clear();
+  }
+
+  public checkpointWal(mode: 'PASSIVE' | 'TRUNCATE' = 'TRUNCATE'): boolean {
+    if (!this._db || (this._db as any).open === false) return false;
+    try {
+      this._db.pragma(`wal_checkpoint(${mode})`);
+      this._writesSinceCheckpoint = 0;
+      return true;
+    } catch (err: any) {
+      logger.debug(`[StateManager] WAL checkpoint(${mode}) skipped: ${err?.message || err}`);
+      return false;
+    }
   }
 
   public flushAndClose(): void {
@@ -521,6 +538,15 @@ export class StateManager {
     if (Array.isArray(session.history) && session.history.length > 100) {
       session.history = session.history.slice(-60);
     }
+    // Cap inactive per-profile histories so serialized session JSON and WAL size remain bounded
+    if (session.profileHistories && typeof session.profileHistories === 'object') {
+      for (const pid of Object.keys(session.profileHistories)) {
+        const hist = session.profileHistories[pid];
+        if (Array.isArray(hist) && hist.length > StateManager.MAX_PROFILE_HISTORY_TURNS) {
+          session.profileHistories[pid] = hist.slice(-StateManager.TRIMMED_PROFILE_HISTORY_TURNS);
+        }
+      }
+    }
 
     const interruptId = session.interrupted?.interruptId || null;
     const profileId = session.profile?.profileId || null;
@@ -577,6 +603,10 @@ export class StateManager {
         createdAt,
         session.lastUpdated
       );
+      this._writesSinceCheckpoint++;
+      if (this._writesSinceCheckpoint >= StateManager.WAL_CHECKPOINT_WRITE_INTERVAL) {
+        this.checkpointWal('TRUNCATE');
+      }
     } catch (err: any) {
       logger.error(`[StateManager] SQLite save failed for session ${session.sessionId}: ${err.message}`);
       if (strict) {

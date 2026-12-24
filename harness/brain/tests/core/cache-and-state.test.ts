@@ -286,3 +286,45 @@ test('Business API direct mode caches tenant-isolated responses and exposes GET/
     delete modelManager.modelSettings['mock-cache-model'];
   }
 });
+
+test('StateManager caps profileHistories, supports WAL checkpointing, and orchestrator hands off non-persona profile switches', async () => {
+  const { default: orchestrator } = await import('../../src/core/skills/orchestrator.js');
+  const sessDir = path.join(tmpDir, 'sessions-wal-handoff');
+  const sm = new StateManager(sessDir);
+
+  try {
+    const sess = sm.initSession('telegram-handoff-test', 'chat');
+    sess.profileHistories = {
+      developer: Array.from({ length: 75 }, (_, idx) => ({
+        turn: idx + 1,
+        input: `old dev turn ${idx + 1}`,
+        output: `old dev reply ${idx + 1}`,
+      })),
+    };
+    sess.history = [
+      {
+        turn: 1,
+        input: '안티그래비티 IDE와 지미니 PC앱을 실행해줘',
+        output: '<agent_response><final_response>chat 프로필에서는 실행 도구가 없어 developer로 전환이 필요합니다.</final_response></agent_response>',
+      },
+    ];
+
+    sm.saveSessionSync(sess);
+    const reloaded = sm.loadSession('telegram-handoff-test');
+    assert.strictEqual(reloaded.profileHistories?.developer?.length, 40, 'Inactive profileHistories over 60 turns must trim to 40');
+    assert.strictEqual(sm.checkpointWal('TRUNCATE'), true, 'Manual WAL TRUNCATE checkpoint must succeed');
+
+    // Operational switch (chat -> developer) should inject [SYSTEM HANDOFF] with immediate user request
+    orchestrator.switchProfile(reloaded, 'developer');
+    const lastDevTurn = reloaded.history[reloaded.history.length - 1];
+    assert.ok(lastDevTurn.input.includes('[SYSTEM HANDOFF from \'chat\' to \'developer\''), 'Operational profile switch must include handoff header');
+    assert.ok(lastDevTurn.input.includes('안티그래비티 IDE와 지미니 PC앱을 실행해줘'), 'Handoff must carry over immediate user request');
+
+    // Switching to persona profile (developer -> character-elena) must remain strictly isolated (no handoff leakage)
+    orchestrator.switchProfile(reloaded, 'character-elena');
+    const firstPersonaTurn = reloaded.history[reloaded.history.length - 1];
+    assert.ok(!firstPersonaTurn.input.includes('[SYSTEM HANDOFF'), 'Persona profile switch must not leak operational handoff');
+  } finally {
+    sm.close();
+  }
+});

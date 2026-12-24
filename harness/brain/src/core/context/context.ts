@@ -216,8 +216,8 @@ export class ContextManager {
     delete ctx.activePlan;
     delete ctx.workingMemory;
     ctx.hydratedSkills = [];
-    ctx.hydratedTools = [];
-    ctx.hydratedToolMeta = {};
+    // Keep recently hydrated tool schemas warm across turns until HYDRATED_TOOL_TTL_TURNS expires
+    this.pruneExpiredHydratedTools(session);
     // Also reset cache (prepare for new task)
     (session.context as any).cache = {
       taskGoal: '',

@@ -6,6 +6,7 @@ import path from 'path';
 import logger from '../../infra/log/index.js';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import { writeJsonAtomic, ensureDir } from '../../infra/fs-utils.js';
+import { isPersonaProfile } from '../profile/profile-utils.js';
 import type { AgentProfile, MemoryPolicy, Session } from 'types';
 
 export interface CreateProfileInput {
@@ -542,6 +543,54 @@ export class ProfileOrchestrator {
   }
 
   /**
+   * Build a compact handoff summary of recent non-system turns when switching between
+   * non-persona operational profiles (e.g., chat -> developer) so immediate intent is not lost.
+   */
+  private _buildProfileHandoffSummary(
+    oldProfileId: string,
+    oldHistory: any[],
+    newProfileId: string,
+    maxTurns: number = 3
+  ): string {
+    if (!Array.isArray(oldHistory) || oldHistory.length === 0) return '';
+    const meaningful = oldHistory
+      .filter((entry) => {
+        const rawInput = typeof entry?.input === 'string' ? entry.input.trim() : '';
+        return rawInput.length > 0 && !rawInput.startsWith('[SYSTEM:');
+      })
+      .slice(-maxTurns);
+    if (meaningful.length === 0) return '';
+
+    const cleanOutput = (raw: unknown): string => {
+      const str = typeof raw === 'string' ? raw : '';
+      const finalMatch = str.match(/<final_response>([\s\S]*?)<\/final_response>/i);
+      const extracted = (finalMatch ? finalMatch[1] : str)
+        .replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return extracted.length > 220 ? `${extracted.slice(0, 217)}...` : extracted;
+    };
+
+    const lines: string[] = [];
+    for (const turn of meaningful) {
+      const userText = String(turn.input || '').replace(/\s+/g, ' ').trim();
+      const truncatedUser = userText.length > 240 ? `${userText.slice(0, 237)}...` : userText;
+      const assistantText = cleanOutput(turn.output);
+      lines.push(`- User: ${truncatedUser}`);
+      if (assistantText) {
+        lines.push(`  Assistant: ${assistantText}`);
+      }
+    }
+    if (lines.length === 0) return '';
+
+    return [
+      `[SYSTEM HANDOFF from '${oldProfileId}' to '${newProfileId}': Carry over this immediate context and prioritize it over older '${newProfileId}' history:]`,
+      ...lines,
+    ].join('\n');
+  }
+
+  /**
    * Dynamically switch runtime profile (preserving context)
    */
   switchProfile(session: Session, newProfileId: string): Session {
@@ -563,10 +612,20 @@ export class ProfileOrchestrator {
       sessAny.profileContexts = {};
     }
 
+    const oldHistorySnapshot = Array.isArray(session.history) ? [...session.history] : [];
+    const oldProfile = oldProfileId ? this.getProfile(oldProfileId) : null;
+    const prevHydratedTools: string[] = Array.isArray((session.context as any)?.hydratedTools)
+      ? [...(session.context as any).hydratedTools]
+      : [];
+    const prevHydratedMeta: Record<string, any> =
+      (session.context as any)?.hydratedToolMeta && typeof (session.context as any).hydratedToolMeta === 'object'
+        ? { ...(session.context as any).hydratedToolMeta }
+        : {};
+
     // 1. Preserve the previous active profile's history and context layer/cache in isolated storage
     if (oldProfileId) {
-      if (Array.isArray(session.history) && session.history.length > 0) {
-        session.profileHistories[oldProfileId] = [...session.history];
+      if (oldHistorySnapshot.length > 0) {
+        session.profileHistories[oldProfileId] = oldHistorySnapshot;
       }
       sessAny.profileContexts[oldProfileId] = {
         layer: session.context?.layer ? JSON.parse(JSON.stringify(session.context.layer)) : undefined,
@@ -577,9 +636,35 @@ export class ProfileOrchestrator {
 
     // 2. Bind new profile
     this.bindProfile(session, newProfileId);
+    const boundProfile = this.getProfile(newProfileId);
+    const allowCrossProfileCarryover = Boolean(
+      oldProfileId &&
+      !isPersonaProfile(oldProfile, oldProfileId) &&
+      !isPersonaProfile(boundProfile, newProfileId)
+    );
+
     if (session.context) {
       (session.context as any).hydratedSkills = [];
-      (session.context as any).hydratedTools = [];
+      if (allowCrossProfileCarryover && prevHydratedTools.length > 0) {
+        const allowedNamespaces = new Set<string>([
+          ...(Array.isArray(session.profile?.skills) ? session.profile.skills : []),
+          ...(Array.isArray(session.profile?.tools) ? session.profile.tools : []),
+        ]);
+        const carriedTools = prevHydratedTools.filter((entry) => {
+          const dot = entry.indexOf('.');
+          const ns = dot === -1 ? entry : entry.slice(0, dot);
+          return allowedNamespaces.size === 0 || allowedNamespaces.has(ns);
+        });
+        const carriedMeta: Record<string, any> = {};
+        for (const t of carriedTools) {
+          if (prevHydratedMeta[t]) carriedMeta[t] = prevHydratedMeta[t];
+        }
+        (session.context as any).hydratedTools = carriedTools;
+        (session.context as any).hydratedToolMeta = carriedMeta;
+      } else {
+        (session.context as any).hydratedTools = [];
+        (session.context as any).hydratedToolMeta = {};
+      }
       session.context.activeTask = false;
     }
 
@@ -596,16 +681,21 @@ export class ProfileOrchestrator {
     }
 
     // 4. Determine whether to restore previous history for the new profile
-    const boundProfile = this.getProfile(newProfileId);
     const existingHistory = session.profileHistories[newProfileId];
+    const handoffSummary = allowCrossProfileCarryover
+      ? this._buildProfileHandoffSummary(oldProfileId!, oldHistorySnapshot, newProfileId)
+      : '';
 
     if (Array.isArray(existingHistory) && existingHistory.length > 0) {
       // If conversation/story was already in progress with this profile: restore previous history & insert resume marker
       session.history = [...existingHistory];
       const resumeMsg = `*(Switched profile to '${newProfileId}'. Continuing from where you left off.)*`;
+      const resumeInput = handoffSummary
+        ? `[SYSTEM: Profile switched back to '${newProfileId}']\n${handoffSummary}`
+        : `[SYSTEM: Profile switched back to '${newProfileId}']`;
       session.history.push({
         turn: session.history.length + 1,
-        input: `[SYSTEM: Profile switched back to '${newProfileId}']`,
+        input: resumeInput,
         output: `<agent_response><final_response>${resumeMsg}</final_response></agent_response>`,
         timestamp: new Date().toISOString(),
       });
@@ -616,10 +706,13 @@ export class ProfileOrchestrator {
       const switchMsg = greeting
         ? `${greeting}\n\n*(Switched profile to '${newProfileId}'.)*`
         : `Switched profile to '${newProfileId}'.`;
+      const switchInput = handoffSummary
+        ? `[SYSTEM: Profile switched to '${newProfileId}']\n${handoffSummary}`
+        : `[SYSTEM: Profile switched to '${newProfileId}']`;
 
       session.history.push({
         turn: 1,
-        input: `[SYSTEM: Profile switched to '${newProfileId}']`,
+        input: switchInput,
         output: `<agent_response><final_response>${switchMsg}</final_response></agent_response>`,
         timestamp: new Date().toISOString(),
       });

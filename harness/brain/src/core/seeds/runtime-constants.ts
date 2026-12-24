@@ -159,7 +159,7 @@ export const RESERVED_FACADE_KEYS = new Set([
   'run', 'register', 'unregister', 'getFunctionMetadata', 'listSkills',
 ]);
 
-export const HYDRATED_TOOL_TTL_TURNS = 2;
+export const HYDRATED_TOOL_TTL_TURNS = 5;
 
 export const READONLY_PULL_TOOLS = new Set([
   'skill.getSkillAsync',

@@ -12,6 +12,7 @@ import agentTools from '../../src/agent-tools/index.js';
 import artifactManager from '../../src/core/memory/artifact-manager.js';
 import { ProfileMemoryManager } from '../../src/core/memory/profile-memory.js';
 import guardManager from '../../src/guards/index.js';
+import { HYDRATED_TOOL_TTL_TURNS } from '../../src/core/seeds/index.js';
 
 async function runTests() {
   console.log('🧪 [Test Suite] Starting Elastic Context Engine Verification...\n');
@@ -106,19 +107,24 @@ async function runTests() {
     assert.ok(!promptPullDefault.user.includes('<long_term_memory>'), 'Default Pull-First operational prompt must NOT eagerly push full LTM');
     assert.ok(promptPullDefault.user.includes('<available_knowledge'), 'Default Pull-First prompt must expose <available_knowledge> index for LLM decision');
 
+    const expiredTurn = 10;
+    const staleLastUsedTurn = expiredTurn - HYDRATED_TOOL_TTL_TURNS;
     const expired: any = {
-      context: { skills: ['web'], _userTurnIndex: 5, hydratedTools: ['web.searchWebAsync'],
-        hydratedToolMeta: { 'web.searchWebAsync': { lastUsedTurn: 3, useCount: 1 } } },
+      context: { skills: ['web'], _userTurnIndex: expiredTurn, hydratedTools: ['web.searchWebAsync'],
+        hydratedToolMeta: { 'web.searchWebAsync': { lastUsedTurn: staleLastUsedTurn, useCount: 1 } } },
     };
     for (const iteration of [0, 1, 3, 20, 49]) {
       const plan = contextRouter.route('continue', expired, { iteration });
       assert.ok(!plan.activeSkills.includes('web.searchWebAsync'), 'Expired schema must never reappear in a later iteration');
     }
-    expired.context.hydratedToolMeta['web.searchWebAsync'].lastUsedTurn = 5;
+    expired.context.hydratedToolMeta['web.searchWebAsync'].lastUsedTurn = expiredTurn;
     assert.ok(contextRouter.route('continue', expired, { iteration: 1 }).activeSkills.includes('web.searchWebAsync'),
       'Fresh partial hydration must remain available within the turn');
-    expired.context.hydratedToolMeta['web.searchWebAsync'].lastUsedTurn = 3;
     const { default: contextManager } = await import('../../src/core/context/context.js');
+    contextManager.clearTask(expired);
+    assert.deepStrictEqual(expired.context.hydratedTools, ['web.searchWebAsync'],
+      'clearTask must keep fresh hydrated tools warm until HYDRATED_TOOL_TTL_TURNS expires');
+    expired.context.hydratedToolMeta['web.searchWebAsync'].lastUsedTurn = staleLastUsedTurn;
     contextManager.pruneExpiredHydratedTools(expired);
     assert.deepStrictEqual(expired.context.hydratedTools, [], 'Expired entries must leave persistent hydration state');
     assert.deepStrictEqual(expired.context.hydratedToolMeta, {}, 'Expired hydration metadata must be removed');

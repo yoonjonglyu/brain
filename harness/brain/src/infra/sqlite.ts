@@ -55,9 +55,9 @@ export function createSqliteDatabase(
 }
 
 /**
- * Runs a non-blocking passive WAL checkpoint across all active writable databases to prevent -wal growth.
+ * Runs a WAL checkpoint across all active writable databases to prevent -wal growth.
  */
-export function checkpointAllSqliteDatabases(): number {
+export function checkpointAllSqliteDatabases(mode: 'PASSIVE' | 'TRUNCATE' = 'PASSIVE'): number {
   let checkpointed = 0;
   for (const db of openWritableDatabases) {
     if (!db || (db as any).open === false) {
@@ -65,7 +65,7 @@ export function checkpointAllSqliteDatabases(): number {
       continue;
     }
     try {
-      db.pragma('wal_checkpoint(PASSIVE)');
+      db.pragma(`wal_checkpoint(${mode})`);
       checkpointed++;
     } catch {}
   }
