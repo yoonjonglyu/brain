@@ -1,3 +1,4 @@
+import { runDesktopOperation } from '../../src/modules/desktop/operation-context.js';
 // tests/skills/desktop-computer-use.test.ts
 // Comprehensive verification suite for App-Agnostic Multimodal Vision Pipeline,
 // DesktopDriver, ComputerUseGuard, Upgraded System Tools, and /desktop CLI commands.
@@ -205,6 +206,10 @@ async function runDesktopComputerUseSuite() {
 
     const events: any[] = [];
     let currentCursor = { x: 0, y: 0 };
+    let showMarks = true;
+    let failCapture = false;
+    let unknownWindow = false;
+    let nativeStatus: "invoked" | "unsupported" | "stale" | "failed" | undefined;
     let activeWin = {
       handle: '1001',
       pid: 4242,
@@ -226,7 +231,7 @@ async function runDesktopComputerUseSuite() {
         ];
         return filter ? list.filter((w) => w.processName.toLowerCase().includes(filter.toLowerCase())) : list;
       },
-      async getActiveWindow() { return activeWin; },
+      async getActiveWindow() { return unknownWindow ? null : activeWin; },
       async focusWindow(target) {
         events.push({ op: 'focus', target });
         if (target.toLowerCase().includes('photoshop') || target === '2002') {
@@ -236,6 +241,7 @@ async function runDesktopComputerUseSuite() {
       },
       async capture(opts) {
         events.push({ op: 'capture', opts });
+        if (failCapture) throw new Error('fixture capture failure');
         return {
           format: opts.format,
           width: 1280,
@@ -246,8 +252,8 @@ async function runDesktopComputerUseSuite() {
           activeWindow: activeWin,
           base64: Buffer.from('mock-frame-bytes').toString('base64'),
           sizeBytes: 16,
-          uiElements: opts.includeUiTree
-            ? [{ name: 'Run Build', controlType: 'Button', automationId: 'btnBuild', isEnabled: true, isOffscreen: false, boundsPhysical: { x: 900, y: 100, width: 120, height: 40 } }]
+          uiElements: opts.includeUiTree && showMarks
+            ? [{ name: 'Run Build', controlType: 'Button', automationId: 'btnBuild', runtimeId: nativeStatus ? '1:2:3' : undefined, isEnabled: true, isOffscreen: false, boundsPhysical: { x: 900, y: 100, width: 120, height: 40 } }]
             : [],
         };
       },
@@ -258,6 +264,7 @@ async function runDesktopComputerUseSuite() {
       async typeText(text) { events.push({ op: 'type', text }); },
       async sendHotkey(keys) { events.push({ op: 'hotkey', keys }); },
       async getUiTree() { return []; },
+      async invokeElement() { events.push({ op: "native-invoke" }); return {status: nativeStatus || "unsupported"}; },
     };
 
     desktopDriver.setCustomExecutor(mockExec);
@@ -270,7 +277,9 @@ async function runDesktopComputerUseSuite() {
     const somClickRes = await systemSkill.clickElementAsync(1);
     assert.strictEqual(somClickRes.success, true);
     assert.strictEqual(somClickRes.elementName, 'Run Build');
-    assert.strictEqual(somClickRes.verification?.verified, true, 'Mid-action verification must run by default');
+    assert.strictEqual(somClickRes.verification?.verified, false, 'Unchanged frame must not falsely verify the outcome');
+    assert.strictEqual(somClickRes.verification?.outcome, 'no_change_observed');
+    assert.strictEqual(somClickRes.dispatched, true);
     assert.ok(somClickRes.verification?.driftWarning, 'Unchanged mock frame must surface driftWarning');
 
     // Reusing the same SoM markId after a mutating action must be blocked as stale
@@ -285,6 +294,54 @@ async function runDesktopComputerUseSuite() {
     assert.strictEqual(driftRes.success, false);
     assert.strictEqual(driftRes.code, 'WINDOW_DRIFT_DETECTED');
     activeWin = { handle: '1001', pid: 4242, processName: 'Code', title: 'Visual Studio Code', bounds: { x: 0, y: 0, width: 1200, height: 900 }, isActive: true, isMinimized: false, isMaximized: false };
+
+    // Empty/failed capture, geometry drift and cross-session marks must not dispatch input.
+    await systemSkill.inspectDesktopAsync('', true, true);
+    let clickCount = events.filter(e => e.op === 'click').length;
+    showMarks = false;
+    assert.strictEqual((await systemSkill.inspectDesktopAsync('', true, true)).elementCount, 0);
+    assert.strictEqual((await desktopDriver.clickElement(1)).success, false);
+    showMarks = true;
+    await systemSkill.inspectDesktopAsync('', true, true);
+    failCapture = true;
+    await assert.rejects(() => desktopDriver.capture({includeUiTree: true}));
+    failCapture = false;
+    assert.strictEqual((await desktopDriver.clickElement(1)).success, false);
+    await systemSkill.inspectDesktopAsync('', true, true);
+    activeWin = {...activeWin, bounds: {...activeWin.bounds, x: 5}};
+    assert.strictEqual((await desktopDriver.clickElement(1)).code, 'WINDOW_DRIFT_DETECTED');
+    assert.strictEqual((await desktopDriver.click(500,500)).code, 'WINDOW_DRIFT_DETECTED');
+    activeWin = {...activeWin, bounds: {...activeWin.bounds, x: 0}};
+    await systemSkill.inspectDesktopAsync('', true, true);
+    unknownWindow = true;
+    assert.strictEqual((await desktopDriver.clickElement(1)).success, false);
+    unknownWindow = false;
+    await runDesktopOperation('fixture:A','inspect',()=>desktopDriver.capture({includeUiTree: true}));
+    assert.strictEqual((await runDesktopOperation('fixture:B','click',()=>desktopDriver.clickElement(1))).code, 'STALE_SOM_CACHE');
+    assert.strictEqual(events.filter(e => e.op === 'click').length, clickCount);
+    const oldObservation = await systemSkill.inspectDesktopAsync('', true, true);
+    const latestObservation = await systemSkill.inspectDesktopAsync('', true, true);
+    assert.notStrictEqual(oldObservation.observationId, latestObservation.observationId);
+    assert.strictEqual((await desktopDriver.clickElement(1, 'left', false, 'Run Build', oldObservation.observationId)).code, 'STALE_SOM_CACHE');
+    assert.strictEqual((await desktopDriver.clickElement(999)).success, false);
+    assert.strictEqual((await systemSkill.mouseClickAsync(1200,100)).code, 'INVALID_COORDINATES');
+    assert.strictEqual((await desktopDriver.click(Number.NaN,100)).code, 'INVALID_COORDINATES');
+    assert.strictEqual((await desktopDriver.clickElement(1, 'left', false, 'Wrong Target')).code, 'MARK_TARGET_MISMATCH');
+    assert.strictEqual(events.filter(e => e.op === 'click').length, clickCount);
+    nativeStatus = 'invoked';
+    await systemSkill.inspectDesktopAsync('', true, true);
+    assert.strictEqual((await desktopDriver.clickElement(1)).dispatchMethod, 'uia_invoke');
+    assert.strictEqual(events.filter(e => e.op === 'click').length, clickCount);
+    nativeStatus = 'failed';
+    await systemSkill.inspectDesktopAsync('', true, true);
+    assert.strictEqual((await desktopDriver.clickElement(1)).success, false);
+    assert.strictEqual(events.filter(e => e.op === 'click').length, clickCount);
+    nativeStatus = 'unsupported';
+    await systemSkill.inspectDesktopAsync('', true, true);
+    assert.strictEqual((await desktopDriver.clickElement(1)).success, true);
+    assert.strictEqual(events.filter(e => e.op === 'click').length, clickCount+1);
+    nativeStatus = undefined;
+    await systemSkill.inspectDesktopAsync('', true, true);
 
     const typeRes = await systemSkill.typeKeysAsync('안녕하세요 Brain Desktop!');
     assert.strictEqual(typeRes.success, true);

@@ -515,3 +515,9 @@ Copyright (C) 2026 **Yoonjong Ryu** ([@yoonjonglyu](https://github.com/yoonjongl
 ### 실행 안정성 (미출시 변경)
 
 도구 하이드레이션은 스키마 노출만 제어하며 실행 권한을 부여하지 않습니다. 미사용 하이드레이션은 사용자 턴 2회 후 만료됩니다. 명시적 HITL 승인은 실행 전에 SQLite에 기록되며, 장애로 결과를 확인할 수 없으면 자동 재실행을 차단합니다. 실제 외부 상태를 확인한 뒤 `/reject`로 복구 표식을 정리할 수 있습니다. [Elastic Context](docs/ELASTIC_CONTEXT.md), [보안 가이드](docs/GUARDS.md)를 참고하세요.
+
+### 데스크톱 조작 안정성
+
+- 대상 창을 먼저 활성화하고 검사합니다. 마크 번호와 0..1000 좌표는 최신 캡처 기준이며 크기 조정된 이미지의 픽셀이 아닙니다. 실제 화면 픽셀은 `space: physical`로 명시해야 합니다. 비어 있거나 실패한 검사 이후에는 이전 마크를 사용할 수 없으며, 세션과 웹 콕핏 사이에도 마크가 공유되지 않습니다.
+- UIA 이름과 유형을 확인하고 `clickElementAsync`에 동일 검사의 `expectedName`과 `observationId`를 전달할 수 있습니다. Windows의 지원되는 단일 좌클릭은 UIA InvokePattern을 사용하고 미지원인 경우에만 좌표로 대체합니다. 실패하거나 오래된 호출은 자동 재시도하지 않습니다.
+- `success` / `dispatched`는 입력 전달 여부이며 앱에서 의도한 결과가 발생했다는 뜻이 아닙니다. `verification.outcome`은 `change_observed`, `no_change_observed`, `inconclusive`로 나뉩니다. 인코딩된 프레임만 변화한 경우에는 결과를 확정하지 않으며 다시 검사합니다. 잠금 상태와 민감 창 보호는 그대로 적용됩니다.

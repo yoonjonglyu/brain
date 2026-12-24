@@ -4,6 +4,7 @@
 import assert from 'assert';
 import path from 'path';
 import fs from 'fs';
+import { isTestEnvironment } from '../../src/infra/paths.js';
 import skills from '../../src/agent-tools/index.js';
 import { desktopDriver, type DesktopExecutor } from '../../src/modules/desktop/index.js';
 
@@ -92,7 +93,7 @@ async function runComputerUseSuite() {
   const system = skills.system.execute;
 
   const sessionHealth = await desktopDriver.getSessionHealth();
-  if (!sessionHealth.interactive) {
+  if (isTestEnvironment() || !sessionHealth.interactive) {
     console.log(`    ℹ️ Headless/non-interactive session detected (${sessionHealth.reason || 'no display'}); installing mock DesktopExecutor.`);
     const headlessScreen = {
       virtualLeft: 0,

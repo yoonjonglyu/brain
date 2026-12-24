@@ -258,12 +258,11 @@ export async function captureScreenAsync(targetPath?: string): Promise<any> {
 }
 
 /**
- * 5. Mouse Move (Normalized 0..1000 default; auto-detects >1000 physical pixels)
+ * 5. Mouse Move (Normalized 0..1000 default; physical must be explicit)
  */
-export async function mouseMoveAsync(x: number | string, y: number | string): Promise<any> {
-  const targetX = Math.round(Number(x) || 0);
-  const targetY = Math.round(Number(y) || 0);
-  const space = targetX > 1000 || targetY > 1000 ? 'physical' : 'normalized';
+export async function mouseMoveAsync(x: number | string, y: number | string, space: 'normalized' | 'physical' = 'normalized'): Promise<any> {
+  const targetX = Number(x);
+  const targetY = Number(y);
   const res = await desktopDriver.move(targetX, targetY, space);
   if (!res.success) {
     return { success: false, x: targetX, y: targetY, blocked: res.blocked, code: res.code, error: res.error };
@@ -293,7 +292,7 @@ async function runOptionallyVerifiedDesktopAction(
       _visionImage: {
         mimeType: afterFrame.mimeType,
         base64: afterFrame.base64,
-        label: `After ${label} (changed=${Boolean(verifiedRes.verification?.changed)})`,
+        label: `After ${label} (outcome=${verifiedRes.verification?.outcome || "inconclusive"}; observe before another action)`,
       },
     };
   }
@@ -308,15 +307,15 @@ export async function mouseClickAsync(
   y: number | string,
   button: string = 'left',
   doubleClick: boolean = false,
-  verifyChange?: boolean
+  verifyChange?: boolean,
+  space: 'normalized' | 'physical' = 'normalized'
 ): Promise<any> {
-  const targetX = Math.round(Number(x) || 0);
-  const targetY = Math.round(Number(y) || 0);
+  const targetX = Number(x);
+  const targetY = Number(y);
   const btnRaw = String(button || 'left').toLowerCase();
   const normalizedBtn: 'left' | 'right' | 'middle' =
     btnRaw === 'right' ? 'right' : btnRaw === 'middle' ? 'middle' : 'left';
   const isDouble = Boolean(doubleClick);
-  const space = targetX > 1000 || targetY > 1000 ? 'physical' : 'normalized';
 
   const res = await runOptionallyVerifiedDesktopAction(
     verifyChange,
@@ -345,6 +344,7 @@ export async function mouseClickAsync(
     y: targetY,
     button: normalizedBtn,
     doubleClick: isDouble,
+    dispatched: true,
     physical: res.physical,
     normalized: res.normalized,
     ...(res.verification ? { verification: res.verification } : {}),
@@ -528,7 +528,7 @@ let memoryClipboard = '';
  */
 export async function getClipboardAsync(): Promise<any> {
   let content = '';
-  if (process.platform === 'win32') {
+  if (!isTestEnvironment() && process.platform === 'win32') {
     try {
       content = runPowershell(`Get-Clipboard`).trim();
     } catch (_) {
@@ -546,7 +546,7 @@ export async function getClipboardAsync(): Promise<any> {
 export async function setClipboardAsync(text: string): Promise<any> {
   const content = String(text ?? '');
   memoryClipboard = content;
-  if (process.platform === 'win32') {
+  if (!isTestEnvironment() && process.platform === 'win32') {
     try {
       const escaped = content.replace(/'/g, "''");
       runPowershell(`Set-Clipboard -Value '${escaped}'`);
@@ -872,6 +872,9 @@ export async function inspectDesktopAsync(
     id: el.id,
     type: el.controlType,
     name: el.name,
+    automationId: el.automationId,
+    enabled: el.isEnabled,
+    offscreen: el.isOffscreen,
     x: el.centerNorm.x,
     y: el.centerNorm.y,
     w: el.boundsNorm.width,
@@ -885,6 +888,8 @@ export async function inspectDesktopAsync(
     originalWidth: cap.originalWidth,
     originalHeight: cap.originalHeight,
     coordinateSpace: 'normalized_0_to_1000',
+    observationId: cap.observationId,
+    coordinateReference: 'Coordinates are relative to the displayed capture (not image pixels); x/y on an element are its center. Marks are valid only for this observation and foreground window. Re-inspect after input.',
     activeWindow: cap.activeWindow || null,
     elementCount: uiSummary.length,
     uiElements: uiSummary,
@@ -938,14 +943,16 @@ export async function clickElementAsync(
   markId: number,
   button: string = 'left',
   doubleClick: boolean = false,
-  verifyChange?: boolean
+  verifyChange?: boolean,
+  expectedName?: string,
+  observationId?: string
 ): Promise<any> {
   const btnRaw = String(button || 'left').toLowerCase();
   const normalizedBtn: 'left' | 'right' | 'middle' =
     btnRaw === 'right' ? 'right' : btnRaw === 'middle' ? 'middle' : 'left';
   return runOptionallyVerifiedDesktopAction(
     verifyChange,
-    () => desktopDriver.clickElement(Number(markId), normalizedBtn, Boolean(doubleClick)),
+    () => desktopDriver.clickElement(Number(markId), normalizedBtn, Boolean(doubleClick), expectedName, observationId),
     `clickElement #${markId}`
   );
 }
@@ -979,10 +986,10 @@ export async function mouseScrollAsync(
   y: number,
   deltaY: number,
   deltaX: number = 0,
-  verifyChange: boolean = false
+  verifyChange?: boolean
 ): Promise<any> {
   return runOptionallyVerifiedDesktopAction(
-    Boolean(verifyChange),
+    verifyChange,
     () => desktopDriver.scroll(Number(x), Number(y), Number(deltaY), Number(deltaX), 'normalized'),
     `scroll (${x},${y})`
   );

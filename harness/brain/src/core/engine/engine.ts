@@ -5,6 +5,7 @@
 // Context management: delegated to core/context.js
 // Tool execution: delegated to skills/index.js
 
+import { isDesktopTool, runDesktopOperation } from '../../modules/desktop/operation-context.js';
 import { randomUUID as uuidv4 } from 'crypto';
 import logger from '../../infra/log/index.js';
 import contextManager from '../context/context.js';
@@ -444,7 +445,9 @@ export class BrainEngine {
 
       let result: any;
       try {
-        result = await skillRegistry.run(toolCall.skill, toolCall.skillName, args);
+        result = toolCall.skill === 'system' && isDesktopTool(toolCall.skillName)
+          ? await runDesktopOperation(session ? 'session:' + session.sessionId : 'engine:direct', toolCall.skillName, () => skillRegistry.run(toolCall.skill, toolCall.skillName, args))
+          : await skillRegistry.run(toolCall.skill, toolCall.skillName, args);
       } catch (runErr: any) {
         // [EISDIR Auto-Correction] Automatically redirect readFileAsync to readDirAsync when called on a directory
         if (toolCall.skill === 'file' && toolCall.skillName === 'readFileAsync' && runErr.code === 'EISDIR') {

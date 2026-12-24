@@ -3,12 +3,14 @@
 // Coordinates default to normalized 0..1000 space (independent of physical DPI/resolution).
 
 import path from 'path';
+import { randomUUID } from 'node:crypto';
 import pathGuard from '../../guards/path-guard.js';
 import computerUseGuard from './computer-use-guard.js';
 import desktopSessionProbe, { type DesktopSessionHealth } from './session-probe.js';
 import { WindowsBridgeExecutor, toArray } from './windows-bridge-executor.js';
 import { PosixFallbackExecutor } from './posix-executor.js';
-import { compareBase64Frames } from './frame-diff.js';
+import { compareBase64Frames, comparePixelSamples } from './frame-diff.js';
+import { currentDesktopOwner } from './operation-context.js';
 import type {
   CaptureOptions,
   CaptureResult,
@@ -66,10 +68,11 @@ export class DesktopDriver {
   private cachedScreen: { info: ScreenInfo; at: number } | null = null;
   private lastUiElements: UiElementMark[] = [];
   private lastCaptureBounds: DesktopRect | null = null;
-  private lastCaptureHwnd: string | null = null;
-  private lastCaptureTitle: string | null = null;
   private lastCaptureAt: number = 0;
   private uiElementsStale: boolean = false;
+  private lastCaptureOwner: string | null = null;
+  private observationId: string | null = null;
+  private lastCaptureWindow: WindowInfo | null = null;
 
   private constructor() {
     this.defaultExecutor = process.platform === 'win32'
@@ -93,14 +96,15 @@ export class DesktopDriver {
     this.cachedScreen = null;
     this.lastUiElements = [];
     this.lastCaptureBounds = null;
-    this.lastCaptureHwnd = null;
-    this.lastCaptureTitle = null;
     this.lastCaptureAt = 0;
     this.uiElementsStale = false;
+    this.lastCaptureOwner = null;
+    this.observationId = null;
+    this.lastCaptureWindow = null;
   }
 
   public getLastUiElements(): UiElementMark[] {
-    return [...this.lastUiElements];
+    return this.lastCaptureOwner === currentDesktopOwner() && !this.uiElementsStale ? [...this.lastUiElements] : [];
   }
 
   private invalidateUiCache(): void {
@@ -198,6 +202,13 @@ export class DesktopDriver {
   }
 
   public async capture(options: CaptureOptions = {}): Promise<CaptureResult> {
+    const recordObservation = options.recordObservation !== false;
+    // Empty or failed observations invalidate previous marks and geometry immediately.
+    if (recordObservation) {
+      this.lastUiElements = []; this.uiElementsStale = true; this.lastCaptureAt = 0;
+      this.lastCaptureBounds = null;
+      this.lastCaptureWindow = null; this.lastCaptureOwner = currentDesktopOwner(); this.observationId = null;
+    }
     const policy = computerUseGuard.getPolicy();
     let format: 'jpeg' | 'png' = options.format || 'jpeg';
     let resolvedSavePath: string | undefined;
@@ -251,6 +262,14 @@ export class DesktopDriver {
       }
     }
 
+    if ((options.hwnd || options.windowQuery) && !targetWin) {
+      return { success: false, code: 'WINDOW_DRIFT_DETECTED', format,
+        mimeType: format === 'png' ? 'image/png' : 'image/jpeg',
+        width: 0, height: 0, originalWidth: 0, originalHeight: 0,
+        screen: await this.getScreenInfo(), activeWindow: activeWin,
+        error: 'Requested window was not found; no fallback capture was taken.',
+        remediation: 'List windows or refocus the target before inspecting again.' };
+    }
     if (targetWin) {
       const targetCheck = computerUseGuard.checkWindowAllowed(targetWin);
       if (!targetCheck.allowed) {
@@ -303,6 +322,10 @@ export class DesktopDriver {
 
     this.cachedScreen = { info: raw.screen, at: Date.now() };
     const effectiveWin = targetWin ?? raw.activeWindow ?? activeWin;
+    if (recordObservation && !targetWin && activeWin && raw.activeWindow &&
+        (String(activeWin.handle) !== String(raw.activeWindow.handle) || activeWin.title !== raw.activeWindow.title || activeWin.pid !== raw.activeWindow.pid)) {
+      return { success: false, code: 'WINDOW_DRIFT_DETECTED', format, mimeType: format === 'png' ? 'image/png' : 'image/jpeg', width: 0, height: 0, originalWidth: 0, originalHeight: 0, screen: raw.screen, activeWindow: raw.activeWindow, error: 'Foreground changed while observing. Inspect again before using coordinates or marks.' };
+    }
     const captureRect: DesktopRect | null =
       raw.captureBounds && raw.captureBounds.width > 0 && raw.captureBounds.height > 0
         ? raw.captureBounds
@@ -319,10 +342,10 @@ export class DesktopDriver {
         }
       : raw.screen;
 
-    if (options.includeUiTree || options.drawSoM || options.drawGrid) {
+    if (recordObservation) {
+      this.observationId = randomUUID();
       this.lastCaptureBounds = captureRect;
-      this.lastCaptureHwnd = effectiveWin?.handle ? String(effectiveWin.handle) : null;
-      this.lastCaptureTitle = effectiveWin?.title || null;
+      this.lastCaptureWindow = effectiveWin ? { ...effectiveWin, bounds: { ...effectiveWin.bounds } } : null;
       this.lastCaptureAt = Date.now();
     }
 
@@ -341,6 +364,7 @@ export class DesktopDriver {
           name: el.name || '',
           controlType: el.controlType || 'Control',
           automationId: el.automationId || undefined,
+          runtimeId: el.runtimeId || undefined,
           isEnabled: Boolean(el.isEnabled),
           isOffscreen: Boolean(el.isOffscreen),
           centerNorm,
@@ -348,6 +372,8 @@ export class DesktopDriver {
           boundsPhysical: bPhys,
         });
       });
+    }
+    if (recordObservation) {
       this.lastUiElements = uiMarks;
       this.uiElementsStale = false;
     }
@@ -363,13 +389,34 @@ export class DesktopDriver {
       originalWidth: raw.originalWidth,
       originalHeight: raw.originalHeight,
       screen: raw.screen,
-      activeWindow: raw.activeWindow ?? activeWin,
+      activeWindow: effectiveWin,
+      ...(recordObservation && this.observationId ? { observationId: this.observationId } : {}),
       uiElements: uiMarks,
+      ...(options.recordObservation === false && raw.pixelSample ? { pixelSample: raw.pixelSample } : {}),
       sizeBytes: raw.sizeBytes,
     };
   }
 
-  private async ensureSafeToMutate(mode: 'pointer' | 'keyboard' = 'pointer'): Promise<DesktopActionResult | null> {
+  private observationBlocked(activeWin: WindowInfo | null, mark = false): DesktopActionResult | null {
+    if (this.lastCaptureOwner === null && !mark) return null; // legacy raw coordinates without a prior observation
+    if (this.lastCaptureOwner !== currentDesktopOwner()) {
+      return { success: false, blocked: true, code: 'STALE_SOM_CACHE', error: 'Desktop observation belongs to another operation/session. Re-inspect in this session before interacting.' };
+    }
+    if (!this.lastCaptureAt || Date.now() - this.lastCaptureAt > (mark ? SOM_CACHE_TTL_MS : CAPTURE_BOUNDS_TTL_MS) || (mark && this.uiElementsStale)) {
+      return { success: false, blocked: true, code: 'STALE_SOM_CACHE', error: 'Desktop observation is stale or unavailable. Run inspectDesktopAsync again.' };
+    }
+    const prior = this.lastCaptureWindow;
+    const sameBounds = prior && activeWin && ['x', 'y', 'width', 'height'].every(k =>
+      prior.bounds[k as keyof DesktopRect] === activeWin.bounds[k as keyof DesktopRect]);
+    if (!prior || !activeWin || !prior.handle || String(activeWin.handle) !== String(prior.handle) ||
+        prior.pid !== activeWin.pid || prior.processName !== activeWin.processName || prior.title !== activeWin.title ||
+        !sameBounds || activeWin.isMinimized) {
+      return { success: false, blocked: true, code: 'WINDOW_DRIFT_DETECTED', error: 'Foreground window identity, geometry, or title changed or is unknown. Refocus and re-inspect before interacting.' };
+    }
+    return null;
+  }
+
+  private async ensureSafeToMutate(mode: 'pointer' | 'keyboard' = 'pointer', bindObservation = false): Promise<DesktopActionResult | null> {
     const sessCheck = await this.ensureInteractiveSession();
     if (!sessCheck.ok) {
       return {
@@ -386,7 +433,14 @@ export class DesktopDriver {
       return { success: false, blocked: true, code: dec.code, error: dec.reason };
     }
 
-    const activeWin = await this.exec.getActiveWindow();
+    const activeWin = await this.exec.getActiveWindow().catch(() => null);
+    if (!activeWin || !activeWin.handle || activeWin.isMinimized) {
+      return { success: false, blocked: true, code: 'WINDOW_DRIFT_DETECTED', error: 'Active window could not be verified. No input was dispatched.', remediation: 'Refocus and inspect the desktop.' };
+    }
+    if (bindObservation) {
+      const drift = this.observationBlocked(activeWin);
+      if (drift) return drift;
+    }
     const winCheck = computerUseGuard.checkWindowAllowed(activeWin);
     if (!winCheck.allowed) {
       return {
@@ -411,6 +465,13 @@ export class DesktopDriver {
     return null;
   }
 
+  private validateCoordinates(space: 'normalized' | 'physical', ...values: number[]): DesktopActionResult | null {
+    if (!values.every(v => Number.isFinite(v) && (space === 'physical' || (v >= 0 && v <= 1000)))) {
+      return { success: false, blocked: true, code: 'INVALID_COORDINATES', error: 'Invalid coordinates for selected space. Normalized input must be within 0..1000; do not substitute image pixels.' };
+    }
+    return null;
+  }
+
   private async resolveTargetPoint(
     x: number,
     y: number,
@@ -429,8 +490,7 @@ export class DesktopDriver {
       this.lastCaptureBounds.height > 0 &&
       Date.now() - this.lastCaptureAt < CAPTURE_BOUNDS_TTL_MS
     ) {
-      const activeWin = await this.exec.getActiveWindow().catch(() => null);
-      if (!this.lastCaptureHwnd || !activeWin || String(activeWin.handle) === this.lastCaptureHwnd) {
+      if (this.lastCaptureOwner === currentDesktopOwner()) {
         effectiveScreen = {
           ...screen,
           virtualLeft: this.lastCaptureBounds.x,
@@ -446,7 +506,9 @@ export class DesktopDriver {
   }
 
   public async move(x: number, y: number, space: 'normalized' | 'physical' = 'normalized'): Promise<DesktopActionResult> {
-    const blocked = await this.ensureSafeToMutate();
+    const invalid = this.validateCoordinates(space, x, y);
+    if (invalid) return invalid;
+    const blocked = await this.ensureSafeToMutate('pointer', space === 'normalized');
     if (blocked) return blocked;
     const target = await this.resolveTargetPoint(x, y, space);
     await this.exec.move(target.px.x, target.px.y);
@@ -461,7 +523,9 @@ export class DesktopDriver {
     doubleClick: boolean = false,
     space: 'normalized' | 'physical' = 'normalized'
   ): Promise<DesktopActionResult> {
-    const blocked = await this.ensureSafeToMutate();
+    const invalid = this.validateCoordinates(space, x, y);
+    if (invalid) return invalid;
+    const blocked = await this.ensureSafeToMutate('pointer', space === 'normalized');
     if (blocked) return blocked;
     const target = await this.resolveTargetPoint(x, y, space);
     await this.exec.click(target.px.x, target.px.y, button, doubleClick);
@@ -473,50 +537,51 @@ export class DesktopDriver {
   public async clickElement(
     markId: number,
     button: 'left' | 'right' | 'middle' = 'left',
-    doubleClick: boolean = false
+    doubleClick: boolean = false,
+    expectedName?: string,
+    observationId?: string
   ): Promise<DesktopActionResult> {
+    const currentWin = await this.exec.getActiveWindow().catch(() => null);
+    const drift = this.observationBlocked(currentWin, true);
+    if (drift) return drift;
+    if (observationId !== undefined && observationId !== this.observationId) {
+      return { success: false, blocked: true, code: 'STALE_SOM_CACHE', error: 'Observation ID no longer matches the latest capture. Re-inspect before using a mark.' };
+    }
     const mark = this.lastUiElements.find((el) => el.id === markId);
-    if (!mark) {
-      return {
-        success: false,
-        code: 'STALE_SOM_CACHE',
-        error: `SoM element [${markId}] not found in last inspection cache. Run inspectDesktopAsync first.`,
-      };
+    if (!mark || !mark.isEnabled || mark.isOffscreen || !mark.boundsPhysical || mark.boundsPhysical.width <= 0 || mark.boundsPhysical.height <= 0) {
+      return { success: false, blocked: true, code: 'STALE_SOM_CACHE', error: 'The requested mark is missing, disabled, offscreen, or lacks reliable geometry. Re-inspect before clicking.' };
     }
-    if (this.uiElementsStale || (this.lastCaptureAt > 0 && Date.now() - this.lastCaptureAt > SOM_CACHE_TTL_MS)) {
-      return {
-        success: false,
-        blocked: true,
-        code: 'STALE_SOM_CACHE',
-        error: `SoM element cache is stale (screen changed or >${SOM_CACHE_TTL_MS / 1000}s elapsed). Run inspectDesktopAsync again before clicking [${markId}].`,
-      };
+    if (expectedName !== undefined && expectedName !== mark.name) {
+      return { success: false, blocked: true, code: 'MARK_TARGET_MISMATCH', error: 'Requested element name does not match the mark in the current observation. Re-inspect and select the intended target.' };
     }
-    if (this.lastCaptureHwnd) {
-      const currentWin = await this.exec.getActiveWindow().catch(() => null);
-      if (currentWin && String(currentWin.handle) !== this.lastCaptureHwnd) {
-        return {
-          success: false,
-          blocked: true,
-          code: 'WINDOW_DRIFT_DETECTED',
-          error: `Active window drifted since last inspectDesktopAsync (expected "${this.lastCaptureTitle || this.lastCaptureHwnd}", now "${currentWin.title}" [${currentWin.processName}]). Refocus or re-inspect before clicking.`,
-        };
+    const centerX = mark.boundsPhysical.x + mark.boundsPhysical.width / 2;
+    const centerY = mark.boundsPhysical.y + mark.boundsPhysical.height / 2;
+    const winBounds = currentWin!.bounds;
+    if (centerX < winBounds.x || centerY < winBounds.y || centerX >= winBounds.x + winBounds.width || centerY >= winBounds.y + winBounds.height) {
+      return { success: false, blocked: true, code: 'MARK_TARGET_MISMATCH', error: 'Element center lies outside its foreground window. Re-inspect the intended window.' };
+    }
+    const blocked = await this.ensureSafeToMutate('pointer', true);
+    if (blocked) return blocked;
+    if (button === 'left' && !doubleClick && mark.runtimeId && this.exec.invokeElement) {
+      const native = await this.exec.invokeElement(String(currentWin!.handle), mark).catch(() => ({ status: 'failed' as const }));
+      if (native.status === 'invoked') {
+        this.invalidateUiCache();
+        return { success: true, dispatched: true, dispatchMethod: 'uia_invoke', markId, elementName: mark.name, controlType: mark.controlType };
+      }
+      if (native.status !== 'unsupported') {
+        this.invalidateUiCache();
+        return { success: false, blocked: native.status === 'stale', doNotRetry: true, code: 'STALE_SOM_CACHE', error: 'UI Automation target changed or invocation failed; do not retry the same action automatically. Re-inspect the result.' };
       }
     }
-    const hasPhysical =
-      mark.boundsPhysical &&
-      mark.boundsPhysical.width > 0 &&
-      mark.boundsPhysical.height > 0;
-    const res = hasPhysical
-      ? await this.click(
-          Math.round(mark.boundsPhysical.x + mark.boundsPhysical.width / 2),
-          Math.round(mark.boundsPhysical.y + mark.boundsPhysical.height / 2),
-          button,
-          doubleClick,
-          'physical'
-        )
-      : await this.click(mark.centerNorm.x, mark.centerNorm.y, button, doubleClick, 'normalized');
+    const bound = this.observationBlocked(await this.exec.getActiveWindow().catch(() => null), true);
+    if (bound) return bound;
+    const res = await this.click(
+      Math.round(mark.boundsPhysical.x + mark.boundsPhysical.width / 2),
+      Math.round(mark.boundsPhysical.y + mark.boundsPhysical.height / 2),
+      button, doubleClick, 'physical'
+    );
     if (!res.success) return res;
-    return { ...res, markId, elementName: mark.name, controlType: mark.controlType };
+    return { ...res, dispatchMethod: 'coordinate', markId, elementName: mark.name, controlType: mark.controlType };
   }
 
   public async drag(
@@ -527,7 +592,9 @@ export class DesktopDriver {
     button: 'left' | 'right' | 'middle' = 'left',
     space: 'normalized' | 'physical' = 'normalized'
   ): Promise<DesktopActionResult> {
-    const blocked = await this.ensureSafeToMutate();
+    const invalid = this.validateCoordinates(space, fromX, fromY, toX, toY);
+    if (invalid) return invalid;
+    const blocked = await this.ensureSafeToMutate('pointer', space === 'normalized');
     if (blocked) return blocked;
     const fromTarget = await this.resolveTargetPoint(fromX, fromY, space);
     const toTarget = await this.resolveTargetPoint(toX, toY, space);
@@ -551,7 +618,9 @@ export class DesktopDriver {
     deltaX: number = 0,
     space: 'normalized' | 'physical' = 'normalized'
   ): Promise<DesktopActionResult> {
-    const blocked = await this.ensureSafeToMutate();
+    const invalid = this.validateCoordinates(space, x, y);
+    if (invalid) return invalid;
+    const blocked = await this.ensureSafeToMutate('pointer', space === 'normalized');
     if (blocked) return blocked;
     const target = await this.resolveTargetPoint(x, y, space);
     await this.exec.scroll(target.px.x, target.px.y, deltaX, deltaY);
@@ -603,6 +672,7 @@ export class DesktopDriver {
       drawSoM: false,
       includeUiTree: false,
       includeBase64: true,
+      recordObservation: false,
     }).catch(() => null);
 
     const res = await actionFn();
@@ -614,35 +684,39 @@ export class DesktopDriver {
       await new Promise((r) => setTimeout(r, settleMs));
     }
 
-    const afterWin = toWinRef(await this.exec.getActiveWindow().catch(() => null));
-    const windowChanged =
-      Boolean(beforeWin && afterWin) &&
-      (beforeWin!.handle !== afterWin!.handle || beforeWin!.title !== afterWin!.title);
-    const processSwitched =
-      Boolean(beforeWin && afterWin) &&
-      beforeWin!.processName.toLowerCase() !== afterWin!.processName.toLowerCase();
-
-    const afterCap = await this.capture({
-      format: 'jpeg',
-      quality: 55,
-      maxWidth: 640,
-      drawGrid: false,
-      drawSoM: false,
-      includeUiTree: false,
-      includeBase64: true,
-    }).catch(() => null);
+    const readAfter = async () => ({
+      win: toWinRef(await this.exec.getActiveWindow().catch(() => null)),
+      cap: await this.capture({ format: 'jpeg', quality: 55, maxWidth: 640, drawGrid: false, drawSoM: false, includeUiTree: false, includeBase64: true, recordObservation: false }).catch(() => null),
+    });
+    const hasWindowChange = (win: ReturnType<typeof toWinRef>) => Boolean(beforeWin && win) && (beforeWin!.handle !== win!.handle || beforeWin!.title !== win!.title);
+    let after = await readAfter();
+    let totalSettleMs = settleMs;
+    // For slow-rendering apps, take one bounded additional observation, never repeat the input.
+    if (settleMs > 0 && settleMs < 3000 && beforeCap?.success && after.cap?.success && beforeWin && after.win &&
+        !hasWindowChange(after.win) && !comparePixelSamples(beforeCap.pixelSample, after.cap.pixelSample, changeThreshold)?.changed) {
+      const extra = Math.min(350, 3000 - settleMs);
+      await new Promise(r => setTimeout(r, extra));
+      totalSettleMs += extra;
+      after = await readAfter();
+    }
+    const afterWin = after.win;
+    const afterCap = after.cap;
+    const windowChanged = hasWindowChange(afterWin);
+    const processSwitched = Boolean(beforeWin && afterWin) && beforeWin!.processName.toLowerCase() !== afterWin!.processName.toLowerCase();
 
     if (!beforeCap?.success || !beforeCap?.base64 || !afterCap?.success || !afterCap?.base64) {
       return {
         ...res,
+        dispatched: true,
         verification: {
           verified: false,
+          outcome: 'inconclusive', method: 'unavailable',
           changed: windowChanged,
           changeRatio: 0,
           beforeHash: '',
           afterHash: '',
           sizeDeltaBytes: 0,
-          settleMs,
+          settleMs: totalSettleMs,
           windowChanged,
           beforeWindow: beforeWin,
           afterWindow: afterWin,
@@ -651,11 +725,15 @@ export class DesktopDriver {
       };
     }
 
-    const diff = compareBase64Frames(beforeCap.base64, afterCap.base64, changeThreshold);
+    const binaryDiff = compareBase64Frames(beforeCap.base64, afterCap.base64, changeThreshold);
+    const pixelDiff = comparePixelSamples(beforeCap.pixelSample, afterCap.pixelSample, changeThreshold);
+    const diff = pixelDiff || binaryDiff;
+    const observed = Boolean(windowChanged || pixelDiff?.changed);
+    const outcome = observed ? 'change_observed' : pixelDiff || !binaryDiff.changed ? 'no_change_observed' : 'inconclusive';
     let driftWarning: string | undefined;
-    if (!diff.changed && !windowChanged) {
+    if (!observed) {
       driftWarning =
-        'Action executed, but neither the screen nor the active window changed. Target may have missed or lacked focus; re-inspect before continuing.';
+        outcome === 'inconclusive' ? 'Input dispatched, but encoded-frame change alone does not verify the outcome. Re-inspect before continuing.' : 'Input dispatched, but no screen or active-window change was observed. Re-inspect before continuing; do not blindly repeat the input.';
     } else if (processSwitched && beforeWin && afterWin) {
       driftWarning = `Foreground app switched from "${beforeWin.processName}" to "${afterWin.processName}" ("${afterWin.title}"). Verify target before the next action.`;
     }
@@ -663,14 +741,17 @@ export class DesktopDriver {
     const attachAfterFrame = Boolean(opts.includeAfterFrame || driftWarning);
     return {
       ...res,
+      dispatched: true,
       verification: {
-        verified: true,
+        verified: observed,
+        outcome,
+        method: pixelDiff ? 'sampled_pixels' : windowChanged ? 'window' : 'encoded_frame_hint',
         changed: diff.changed || windowChanged,
         changeRatio: diff.changeRatio,
         beforeHash: diff.beforeHash,
         afterHash: diff.afterHash,
         sizeDeltaBytes: diff.sizeDeltaBytes,
-        settleMs,
+        settleMs: totalSettleMs,
         windowChanged,
         beforeWindow: beforeWin,
         afterWindow: afterWin,

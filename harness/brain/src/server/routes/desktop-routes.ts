@@ -4,6 +4,7 @@
 import http from 'http';
 import url from 'url';
 import { desktopDriver, computerUseGuard, remoteTunnel } from '../../modules/desktop/index.js';
+import { runDesktopOperation } from '../../modules/desktop/operation-context.js';
 import config from '../../infra/config/index.js';
 import { DEFAULT_SERVER_PORT } from '../../infra/defaults.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
@@ -71,7 +72,7 @@ export async function handleDesktopRoutes(
     const hwnd = typeof q.hwnd === 'string' && q.hwnd.trim() ? q.hwnd.trim() : undefined;
     const wantsJson = q.encoding === 'json';
 
-    const cap = await desktopDriver.capture({
+    const cap = await runDesktopOperation('web-cockpit', 'frame', () => desktopDriver.capture({
       format,
       quality,
       maxWidth,
@@ -81,7 +82,7 @@ export async function handleDesktopRoutes(
       includeBase64: true,
       windowQuery,
       hwnd,
-    });
+    }));
 
     if (!cap.success) {
       sendJson(res, 403, {
@@ -104,6 +105,7 @@ export async function handleDesktopRoutes(
         screen: cap.screen,
         activeWindow: cap.activeWindow || null,
         uiElements: cap.uiElements || [],
+        observationId: cap.observationId,
         base64: cap.base64 || '',
       });
       return true;
@@ -130,7 +132,7 @@ export async function handleDesktopRoutes(
       sendJson(res, 400, { success: false, error: 'Missing required "target" string.' });
       return true;
     }
-    const result = await desktopDriver.focusWindow(target);
+    const result = await runDesktopOperation('web-cockpit', 'focus', () => desktopDriver.focusWindow(target));
     const status = result.blocked ? 403 : result.success ? 200 : 404;
     sendJson(res, status, result);
     return true;
@@ -184,14 +186,16 @@ export async function handleDesktopRoutes(
           return desktopDriver.clickElement(
             Number(body.markId),
             body.button === 'right' ? 'right' : body.button === 'middle' ? 'middle' : 'left',
-            Boolean(body.doubleClick)
+            Boolean(body.doubleClick),
+            typeof body.expectedName === 'string' ? body.expectedName : undefined,
+            typeof body.observationId === 'string' ? body.observationId : undefined
           );
         default:
           return null;
       }
     };
 
-    const result = verifyChange
+    const result = await runDesktopOperation('web-cockpit', 'input', async () => verifyChange
       ? await desktopDriver.executeVerifiedAction(
           async () => (await execAction()) || { success: false, unsupported: true },
           {
@@ -199,7 +203,7 @@ export async function handleDesktopRoutes(
             includeAfterFrame: Boolean(body?.includeAfterFrame),
           }
         )
-      : await execAction();
+      : await execAction());
 
     if (result === null || (result as any)?.unsupported) {
       sendJson(res, 400, {

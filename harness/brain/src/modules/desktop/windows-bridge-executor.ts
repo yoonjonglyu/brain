@@ -512,6 +512,12 @@ public static class BrainDesktopBridge {
           }
         }
 
+        byte[] pixels = new byte[32 * 32 * 3];
+        using (Bitmap sample = new Bitmap(raw, new Size(32, 32))) {
+          for (int y=0; y<32; y++) for (int x=0; x<32; x++) {
+            Color c = sample.GetPixel(x,y); int i=(y*32+x)*3; pixels[i]=c.R; pixels[i+1]=c.G; pixels[i+2]=c.B;
+          }
+        }
         byte[] encodedBytes;
         using (var ms = new MemoryStream()) {
           if (format == "png") {
@@ -548,6 +554,7 @@ public static class BrainDesktopBridge {
             { "height", captureRect.Height }
           }},
           { "sizeBytes", encodedBytes.Length },
+          { "pixelSample", Convert.ToBase64String(pixels) },
           { "base64", includeBase64 ? Convert.ToBase64String(encodedBytes) : "" }
         };
       }
@@ -614,6 +621,7 @@ function Get-UiTreeElements($hwndStr, [int]$maxElements) {
               name = $shortName
               controlType = $shortType
               automationId = $autoId
+              runtimeId = ($node.GetRuntimeId() -join ":")
               isEnabled = [bool]$cur.IsEnabled
               isOffscreen = [bool]$isOff
               boundsPhysical = @{
@@ -640,6 +648,37 @@ function Get-UiTreeElements($hwndStr, [int]$maxElements) {
     }
   } catch {}
   return ,$result
+}
+
+function Invoke-UiElement($p) {
+  if (-not $hasUia -or -not $p.runtimeId) { return @{status="unsupported"} }
+  try {
+    $fg = [BrainDesktopBridge]::GetActiveWindow()
+    if ($null -eq $fg -or [string]$fg["handle"] -ne [string]$p.hwnd) { return @{status="stale"} }
+    $rect = $p.bounds
+    $point = [System.Windows.Point]::new(([double]$rect.x + [double]$rect.width / 2), ([double]$rect.y + [double]$rect.height / 2))
+    $node = [System.Windows.Automation.AutomationElement]::FromPoint($point)
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $matched = $null
+    for ($i=0; $i -lt 8 -and $null -ne $node; $i++) {
+      if (($node.GetRuntimeId() -join ":") -eq [string]$p.runtimeId) { $matched=$node; break }
+      $node=$walker.GetParent($node)
+    }
+    if ($null -eq $matched) { return @{status="stale"} }
+    $cur=$matched.Current
+    $now=$cur.BoundingRectangle
+    if (-not $cur.IsEnabled -or $cur.IsOffscreen -or $cur.ProcessId -ne [int]$fg["pid"] -or
+        [Math]::Abs($now.Left-[double]$rect.x) -gt 2 -or [Math]::Abs($now.Top-[double]$rect.y) -gt 2 -or
+        [Math]::Abs($now.Width-[double]$rect.width) -gt 2 -or [Math]::Abs($now.Height-[double]$rect.height) -gt 2) { return @{status="stale"} }
+    $pattern=$null
+    if (-not $matched.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)) { return @{status="unsupported"} }
+    $fgNow=[BrainDesktopBridge]::GetActiveWindow()
+    if ($null -eq $fgNow -or [string]$fgNow["handle"] -ne [string]$p.hwnd) { return @{status="stale"} }
+    ([System.Windows.Automation.InvokePattern]$pattern).Invoke()
+    return @{status="invoked"}
+  } catch {
+    return @{status="failed"}
+  }
 }
 
 function Normalize-UiList($raw) {
@@ -697,6 +736,9 @@ while ($true) {
       "click" {
         [BrainDesktopBridge]::Click([int]$p.x, [int]$p.y, "$($p.button)", [bool]$p.doubleClick)
         $data = @{ clicked = $true }
+      }
+      "invokeElement" {
+        $data = Invoke-UiElement $p
       }
       "drag" {
         [BrainDesktopBridge]::Drag([int]$p.x1, [int]$p.y1, [int]$p.x2, [int]$p.y2, "$($p.button)")
@@ -984,6 +1026,10 @@ export class WindowsBridgeExecutor implements DesktopExecutor {
 
   async click(pxX: number, pxY: number, button: 'left' | 'right' | 'middle', doubleClick: boolean): Promise<void> {
     await this.rpc('click', { x: Math.round(pxX), y: Math.round(pxY), button, doubleClick });
+  }
+
+  async invokeElement(hwnd: string, mark: import('./types.js').UiElementMark): Promise<{ status: 'invoked' | 'unsupported' | 'stale' | 'failed' }> {
+    return this.rpc('invokeElement', { hwnd, runtimeId: mark.runtimeId, bounds: mark.boundsPhysical });
   }
 
   async drag(fromPxX: number, fromPxY: number, toPxX: number, toPxY: number, button: 'left' | 'right' | 'middle'): Promise<void> {

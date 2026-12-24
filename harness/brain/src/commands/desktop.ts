@@ -2,6 +2,7 @@
 // /desktop — Remote Desktop & App-Agnostic Computer Use Control Command
 
 import { desktopDriver, computerUseGuard, remoteTunnel } from '../modules/desktop/index.js';
+import { runDesktopOperation } from '../modules/desktop/operation-context.js';
 import config from '../infra/config/index.js';
 import { DEFAULT_SERVER_PORT } from '../infra/defaults.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
@@ -12,6 +13,7 @@ export const desktopHandler: SlashCommandHandler = {
   description: 'Remote Desktop & Computer Use control (/desktop [status|snap|windows|focus|stop|resume|allow|hotkey|type])',
   category: 'system',
   async execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult> {
+    const owner = `session:${ctx.session?.sessionId || "desktop-cli"}`;
     const sub = (args[0] || 'status').toLowerCase();
     const rest = args.slice(1).join(' ').trim();
     const port = Number(process.env.PORT) || Number(config.get('server.port', DEFAULT_SERVER_PORT)) || DEFAULT_SERVER_PORT;
@@ -19,14 +21,14 @@ export const desktopHandler: SlashCommandHandler = {
     if (sub === 'snap' || sub === 'screenshot' || sub === 'capture') {
       let cap: any;
       try {
-        cap = await desktopDriver.capture({
+        cap = await runDesktopOperation(owner, 'frame', () => desktopDriver.capture({
           format: 'jpeg',
           drawSoM: false,
           drawGrid: false,
           includeUiTree: false,
           includeBase64: true,
           windowQuery: rest || undefined,
-        });
+        }));
       } catch (err: any) {
         return {
           handled: true,
@@ -117,7 +119,7 @@ export const desktopHandler: SlashCommandHandler = {
       if (!rest) {
         return { handled: true, output: 'Usage: `/desktop focus <title|process|handle>`', stats: { apiCalls: 0, tokens: 0 } };
       }
-      const res = await desktopDriver.focusWindow(rest);
+      const res = await runDesktopOperation(owner, 'focus', () => desktopDriver.focusWindow(rest));
       return {
         handled: true,
         output: res.success
@@ -131,7 +133,7 @@ export const desktopHandler: SlashCommandHandler = {
       if (!rest) {
         return { handled: true, output: 'Usage: `/desktop hotkey ctrl+s`', stats: { apiCalls: 0, tokens: 0 } };
       }
-      const res = await desktopDriver.sendHotkey(rest);
+      const res = await runDesktopOperation(owner, 'hotkey', () => desktopDriver.sendHotkey(rest));
       return {
         handled: true,
         output: res.success ? `⌨️ Sent hotkey: \`${rest}\`` : `❌ Blocked/Failed: ${res.error}`,
@@ -143,7 +145,7 @@ export const desktopHandler: SlashCommandHandler = {
       if (!rest) {
         return { handled: true, output: 'Usage: `/desktop type <text>`', stats: { apiCalls: 0, tokens: 0 } };
       }
-      const res = await desktopDriver.typeText(rest);
+      const res = await runDesktopOperation(owner, 'type', () => desktopDriver.typeText(rest));
       return {
         handled: true,
         output: res.success ? `⌨️ Typed ${rest.length} character(s).` : `❌ Blocked/Failed: ${res.error}`,

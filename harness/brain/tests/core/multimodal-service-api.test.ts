@@ -226,6 +226,7 @@ test('compareFrameBuffers & DesktopDriver.executeVerifiedAction detect identical
 
   // Mocked DesktopExecutor round-trip
   let frameIdx = 0;
+  let realPixels = true;
   desktopDriver.setCustomExecutor({
     getScreenInfo: async () => ({
       virtualLeft: 0,
@@ -253,6 +254,7 @@ test('compareFrameBuffers & DesktopDriver.executeVerifiedAction detect identical
       const b64 = frameIdx++ % 2 === 0 ? TINY_PNG_B64 : TINY_PNG_B64_2;
       return {
         base64: b64,
+        pixelSample: realPixels ? Buffer.alloc(3072, frameIdx % 2 ? 0 : 255).toString('base64') : undefined,
         format: 'jpeg',
         width: 640,
         height: 360,
@@ -289,6 +291,11 @@ test('compareFrameBuffers & DesktopDriver.executeVerifiedAction detect identical
     assert.ok((verified.verification?.changeRatio || 0) > 0);
     assert.strictEqual(verified.afterFrame?.base64, TINY_PNG_B64_2);
 
+    realPixels = false;
+    const encodedOnly = await desktopDriver.executeVerifiedAction(async () => ({success: true}), {settleMs: 0});
+    assert.strictEqual(encodedOnly.verification?.verified, false);
+    assert.strictEqual(encodedOnly.verification?.outcome, 'inconclusive');
+    realPixels = true;
     // Also verify POST /v1/desktop/input with verifyChange: true
     const desktopApiRes = makeMockRes();
     const handledDesktop = await handleDesktopRoutes(

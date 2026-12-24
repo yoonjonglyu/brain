@@ -415,7 +415,7 @@ Brain includes a built-in dark-glassmorphic Mission Control Web Cockpit served a
   - `GET /v1/health`: System health, `version`, `installMode`, active model, and registered profiles.
   - `GET /v1/system/update`, `POST /v1/system/update/check`, `POST /v1/system/update/sync`, `POST /v1/system/update/apply`: Check updates, safely sync `~/.brain` config/profiles, and trigger self-update.
   - `GET /v1/system/storage`, `GET /v1/system/backups`, `POST /v1/system/backup`, `POST /v1/system/backup/verify`: Storage breakdown and safe single `.tar.gz` backup/verify (`.env` excluded; no REST `restore`/`uninstall`).
-  - `GET /v1/desktop/status|windows|frame|policy`, `POST /v1/desktop/focus|input|stop|resume`, `PATCH /v1/desktop/policy`: Remote Desktop streaming frames, touch/keyboard/hotkey injection with optional `verifyChange` before/after frame diff, Scope Lock, and Kill-Switch control.
+  - `GET /v1/desktop/status|windows|frame|policy`, `POST /v1/desktop/focus|input|stop|resume`, `PATCH /v1/desktop/policy`: Remote Desktop streaming frames, touch/keyboard/hotkey injection with optional `verifyChange` before/after sampled-pixel or window observation, Scope Lock, and Kill-Switch control.
   - `GET /v1/openapi.json`, `POST /v1/chat/completions` (sync & SSE streaming, multimodal `image_url`, `agent` or `direct` mode), `POST /v1/images/generations`: Drop-in OpenAI-compatible AI Service API Gateway with multi-tenant `bk_live_...` auth & token quota metering.
   - `GET /v1/models`, `POST /v1/models`, `DELETE /v1/models/:id`, `POST /v1/models/active`, `GET/POST /v1/models/routing`, `POST /v1/models/sync`, `GET/POST/DELETE /v1/models/endpoints`: Runtime model registry, hot-swap, capability-driven dynamic routing strategies, live vendor catalog sync, and vendor endpoint CRUD.
   - `GET /v1/config`, `POST /v1/config/key`, `GET/POST /v1/env`, `DELETE /v1/env/:key`: Live `.env` and provider configuration.
@@ -545,3 +545,9 @@ See the [LICENSE](./LICENSE) file for complete legal text and terms.
 ### Runtime reliability (Unreleased)
 
 Tool hydration mounts schemas on demand without granting execution permission. Unused hydration expires after two user turns. Explicit HITL approvals are durably claimed before execution; if a crash leaves the outcome uncertain, verify the external state and use `/reject` to clear the recovery marker without automatic replay. See [Elastic Context](docs/ELASTIC_CONTEXT.md) and [Guards](docs/GUARDS.md).
+
+### Desktop interaction reliability
+
+- Inspect the intended foreground window first. Set-of-Mark IDs and normalized coordinates belong to the latest capture, not the resized image pixels; system mouse tools require explicit `space: physical` for raw pixels; empty/failed inspections invalidate prior marks. Agent sessions and the web cockpit cannot reuse each other’s marks.
+- Cross-check the UIA name/type and pass `expectedName` and `observationId` from that observation to `clickElementAsync`. Windows uses UIA InvokePattern for eligible single left clicks; unsupported controls use guarded coordinates. Stale or failed native invocation is never automatically retried.
+- `success` / `dispatched` means input was sent, not that the intended application outcome occurred. `verification.outcome` is `change_observed`, `no_change_observed`, or `inconclusive`; encoded-frame changes alone do not verify success. Re-inspect rather than repeating uncertain inputs. Locked/non-interactive desktops and sensitive-window guards remain enforced.

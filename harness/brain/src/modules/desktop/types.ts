@@ -41,6 +41,7 @@ export interface UiElementMark {
   name: string;
   controlType: string;
   automationId?: string;
+  runtimeId?: string;
   isEnabled: boolean;
   isOffscreen: boolean;
   centerNorm: DesktopPoint;
@@ -60,6 +61,8 @@ export interface CaptureOptions {
   hwnd?: string;
   savePath?: string;
   cursorNorm?: DesktopPoint | null;
+  /** Internal verification captures must not replace the user observation. */
+  recordObservation?: boolean;
 }
 
 export interface CaptureResult {
@@ -77,7 +80,10 @@ export interface CaptureResult {
   screen: ScreenInfo;
   activeWindow?: WindowInfo | null;
   uiElements?: UiElementMark[];
+  observationId?: string;
   sizeBytes?: number;
+  /** Internal sampled RGB pixels; never attached to tool output. */
+  pixelSample?: string;
   error?: string;
 }
 
@@ -103,6 +109,8 @@ export type GuardDenyCode =
   | 'SESSION_NOT_INTERACTIVE'
   | 'DESKTOP_LOCKED'
   | 'WINDOW_DRIFT_DETECTED'
+  | 'INVALID_COORDINATES'
+  | 'MARK_TARGET_MISMATCH'
   | 'STALE_SOM_CACHE'
   | 'LIVE_HIGH_RISK_TOOL_BLOCKED'
   | 'LIVE_SENSITIVE_TEXT_BLOCKED';
@@ -130,6 +138,8 @@ export interface ActionVerificationWindowRef {
 
 export interface ActionVerificationResult {
   verified: boolean;
+  outcome?: 'change_observed' | 'no_change_observed' | 'inconclusive';
+  method?: 'sampled_pixels' | 'encoded_frame_hint' | 'window' | 'unavailable';
   changed: boolean;
   changeRatio: number;
   beforeHash: string;
@@ -168,11 +178,13 @@ export interface RawCapturePayload {
   captureBounds?: DesktopRect;
   screen: ScreenInfo;
   activeWindow?: WindowInfo | null;
+  pixelSample?: string;
   uiElements?: Array<{
     id?: number;
     name: string;
     controlType: string;
     automationId?: string;
+    runtimeId?: string;
     isEnabled: boolean;
     isOffscreen: boolean;
     boundsPhysical: DesktopRect;
@@ -199,6 +211,7 @@ export interface DesktopExecutor {
   }): Promise<RawCapturePayload>;
   move(pxX: number, pxY: number): Promise<void>;
   click(pxX: number, pxY: number, button: 'left' | 'right' | 'middle', doubleClick: boolean): Promise<void>;
+  invokeElement?(hwnd: string, mark: UiElementMark): Promise<{ status: 'invoked' | 'unsupported' | 'stale' | 'failed' }>;
   drag(fromPxX: number, fromPxY: number, toPxX: number, toPxY: number, button: 'left' | 'right' | 'middle'): Promise<void>;
   scroll(pxX: number, pxY: number, deltaX: number, deltaY: number): Promise<void>;
   typeText(text: string): Promise<void>;
@@ -208,6 +221,7 @@ export interface DesktopExecutor {
       name: string;
       controlType: string;
       automationId?: string;
+    runtimeId?: string;
       isEnabled: boolean;
       isOffscreen: boolean;
       boundsPhysical: DesktopRect;

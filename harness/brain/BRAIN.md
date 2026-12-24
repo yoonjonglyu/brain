@@ -268,6 +268,7 @@ flowchart TD
   - **`editor`**: `grepSearchAsync`, `replaceInFileAsync`, `replaceLinesAsync`, `executeSnippetAsync` (정밀 정규식 검색, 퍼지 들여쓰기 앵커링 치환, 라인 교체, 구문 사후 검증 `node -c`, `python -m py_compile`).
   - **`git`**: `getStatusAsync`, `commitAsync` (`--no-gpg-sign` 비대화형 원자적 커밋), `getDiffAsync`, `getLogAsync`, `createBranchAsync`.
   - **`web`**: `searchWebAsync`, `fetchUrlContentAsync`, `downloadFileAsync` (실시간 검색 및 SSRF 보호 웹 스크래핑).
+  - Desktop: inspect the intended foreground, cross-check mark name/type and screenshot, pass expectedName where known; use normalized capture coordinates, not pixels. After input, change_observed is evidence of change only, not proof of the intended outcome. Re-inspect any uncertain result; never blindly retry.
   - **`system`**: `getDiagnosticsAsync`, `checkPortAsync`, `checkDependenciesAsync`, `inspectDesktopAsync`, `listWindowsAsync`, `focusWindowAsync`, `clickElementAsync`, `mouseDragAsync`, `mouseScrollAsync`, `findAppsAsync`, `openAppAsync` (호스트 진단 및 Computer Use / AppCatalog 제어).
   - **`memory`**: `rememberAsync`, `recallAsync`, `recallDomainGuidanceAsync`, `searchHistoryAsync`, `recordChronicleAsync`, `recallChronicleAsync`, `forgetAsync`, `listAsync` (장기 기억·도메인 교훈·연대기 Pull/Push 관리).
   - **`cron`**: `scheduleCronAsync`, `listCronJobsAsync`, `updateCronJobAsync`, `removeCronJobAsync`, `triggerCronJobAsync`, `pauseCronJobAsync`, `resumeCronJobAsync` (24/7 스케줄러 제어).

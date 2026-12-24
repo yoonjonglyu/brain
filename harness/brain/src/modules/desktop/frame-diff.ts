@@ -86,3 +86,16 @@ export function compareBase64Frames(
   const b2 = Buffer.from(String(afterBase64 || '').replace(/^data:[^;]+;base64,/, ''), 'base64');
   return compareFrameBuffers(b1, b2, changeThreshold);
 }
+
+/** Fixed-size RGB screenshot samples, captured before image encoding. Encoded bytes are not pixel evidence. */
+export function comparePixelSamples(before?: string, after?: string, changeThreshold = 0.005): FrameDiffResult | null {
+  if (!before || !after) return null;
+  const a=Buffer.from(before,'base64'), b=Buffer.from(after,'base64');
+  if (a.length !== 32*32*3 || b.length !== a.length) return null;
+  let different=0;
+  for (let i=0; i<a.length; i+=3) {
+    if (Math.max(Math.abs(a[i]-b[i]), Math.abs(a[i+1]-b[i+1]), Math.abs(a[i+2]-b[i+2])) >= 12) different++;
+  }
+  const changeRatio=different/(a.length/3);
+  return {changed:changeRatio>=changeThreshold, exactMatch:a.equals(b), changeRatio, beforeHash:computeBufferSha256(a), afterHash:computeBufferSha256(b), sizeDeltaBytes:0};
+}
