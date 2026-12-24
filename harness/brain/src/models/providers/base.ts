@@ -24,6 +24,7 @@ export interface ProviderOptions {
   config?: Record<string, any>;
   signal?: AbortSignal | null;
   images?: ProviderImageInput[];
+  disableRetries?: boolean;
 }
 
 export interface ProviderResponse {
@@ -161,7 +162,7 @@ export async function executeWithRetry<T>(
   onError?: (err: any, attempt: number, maxRetries: number) => 'retry' | void
 ): Promise<T> {
   let lastError: any = null;
-  const maxRetries = Math.max(0, Number(capabilities.maxRetries ?? 1));
+  const maxRetries = options.disableRetries ? 0 : Math.max(0, Number(capabilities.maxRetries ?? 1));
   const customTimeoutMs = Number(options.config?.timeoutMs || capabilities.timeoutMs);
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {

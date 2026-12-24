@@ -4,9 +4,72 @@
 
 # Brain Dolls Architecture — Single-Harness Autonomous Identity Subsystem
 
-> **Status**: Implemented (Doll-1 ~ Doll-5 Complete, Production-Hardened in v2.0.8)  
+> **Status**: Implemented (Dolls Spec v2, unreleased; v1 foundations retained)
 > **Scope**: Singular Harness Identity, Structured Identity Genome, Pluggable Drives, Autonomous Heartbeat Loop, Bounded Evolution, and Switchable Channel Embodiment  
 > **Related Docs**: [`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md) · [`STATE.md`](./STATE.md) · [`SECRETARY.md`](./SECRETARY.md) · [`GUARDS.md`](./GUARDS.md) · [`INTERFACES.md`](./INTERFACES.md) · [`PROMPTS.md`](./PROMPTS.md)
+
+---
+
+## 0. Dolls Spec v2: Persistent Intentions & Bounded Autonomy
+
+The Doll remains a single mounted identity, not another task scheduler or a separate agent
+framework. The existing Assistant worker polls the heartbeat; execution delegates to
+the existing BrainRunner, tools, workspace guard and CostLedger.
+
+- **Intention Engine**: a selected drive creates a persisted intention, with focus,
+  checkpoint, next action, status, attempt count and next eligible time. A subsequent
+  eligible tick resumes the same goal even after restart. The model returns
+  outcome (continue, complete, blocked, no_change) and nextAction in its existing
+  summary JSON. Progress requires a changed checkpoint and concrete next action.
+  Blocked/no-change runs back off from one hour; three attempts without progress
+  cancel the goal, suppressing automatic recurrence of that focus for 24 hours.
+  A user can inspect or cancel goals in CLI and Web Cockpit; manual force still respects
+  drive eligibility, configured caps and blocked retry times.
+- **Event-aware heartbeat**: verified non-conversational turn completion or failure
+  records a coalesced signal (event kind and time only, no raw conversation text).
+  The existing worker can wake early after a five-minute minimum interval if an eligible
+  drive exists. Idle fallback remains periodic; no eligible drive means no LLM call.
+  A signal does not expand permissions or bypass budgets. A DB lease prevents simultaneous
+  execution by CLI/gateway processes, with a 30-minute crash-recovery expiry.
+- **Safety and cost**: user policy intersected with each drive's requested tools; empty
+  policy denies all. No fuzzy permission expansion. The Doll's prompt is data, not
+  slash commands, profile flags or plan-mode switches. Autonomous turns skip paid
+  pre-turn recall and semantic compaction, admit each model call against the estimated
+  remaining budget and cap completion to at most 1,024 tokens, with no automatic
+  provider fallback or retries for that bounded call. Actual reported usage is charged,
+  including guardrail-rejected output; next model/tool execution stops after the cap.
+  Token estimates and provider-reported usage cannot guarantee a strict invoice ceiling
+  (unknown failed-provider usage remains unobservable); CostLedger remains the monetary
+  guard. Failed/aborted turns do not send proactive messages. Quiet-hour and unanswered
+  limits are checked again after execution; concurrent user configuration is re-read.
+- **Identity & evidence**: existing Anchor/Trait/Belief schema stays compatible.
+  The compiler has an optional identityTokenBudget (context field) for optional
+  belief/journal projection; locked principles are always retained, even if their
+  minimum representation exceeds the nominal 280-token target. Evidence source IDs
+  are persisted, duplicate source replays do not increase confidence, and the old
+  manual CLI still records separate explicit feedback. Existing v1 belief counts
+  remain, rather than inventing historical provenance. Journal text alone does not
+  promote a belief.
+- **Data migration**: existing dolls.db is upgraded additively with CREATE TABLE IF
+  NOT EXISTS for doll_intentions, doll_signals, doll_heartbeat_leases,
+  doll_belief_evidence, and doll_state_clock. No changes to existing user
+  data paths or channel settings. State recovery is elapsed-time based instead of
+  repeatedly charging the same time since last heartbeat.
+  Existing user tool policies are unchanged: a read-only tool requested by a drive
+  must be explicitly permitted by the user policy.
+- **Inspection**: /doll intentions, /doll intentions cancel <id>, and the bilingual
+  Web Cockpit goal card display status/checkpoint/next step/retry time.
+  GET /v1/dolls/status includes intentions; POST /v1/dolls/intentions/cancel
+  accepts an ID. Dry run does not create an intention or workspace.
+
+Future work: extend signal sources (calendar, explicitly authorized connectors),
+add a richer user-confirmed intention planner and evidence attribution from verified
+tool outcomes, and extend the existing sticker/expression adapter with optional
+animated sprite packs and speech. These are not part of the v2 runtime patch;
+existing sticker packs and channels remain compatible.
+
+> The original v1 sections below describe the retained architecture. Where the v1
+> descriptions differ, the v2 rules above take precedence.
 
 ---
 
@@ -402,4 +465,4 @@ sequenceDiagram
 
 ---
 
-*Architecture Version: Dolls Spec v1.2 (Implemented on Brain v2.0.8)*
+*Architecture Version: Dolls Spec v2 (unreleased; supersedes v1.2)*

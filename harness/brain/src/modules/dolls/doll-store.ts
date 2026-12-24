@@ -8,12 +8,13 @@ import Database from 'better-sqlite3';
 import PATHS from '../../infra/paths.js';
 import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite.js';
 import { resolveCronTimezone } from '../../infra/cron-utils.js';
-import skillRegistry from '../../agent-tools/index.js';
 import type {
   BeliefAtom,
   BeliefCategory,
   BeliefStatus,
   DollIdentityGenome,
+  DollIntention,
+  DriveId,
   DollIdentitySnapshot,
   DollInnerState,
   DollJournalEntry,
@@ -101,28 +102,8 @@ function normalizeDollToolEntry(rawEntry: string): string {
   const fnName = entry.slice(dotIdx + 1).trim();
   if (!skill || !fnName || fnName === '*') return entry;
 
-  if (typeof skillRegistry.getFunctionMetadata === 'function' && skillRegistry.getFunctionMetadata(skill, fnName)) {
-    return `${skill}.${fnName}`;
-  }
-
-  // Dynamically resolve legacy/renamed tool function names against the live skill registry SSOT
-  const mod: any = (skillRegistry as any)[skill];
-  const fnList: string[] = Array.isArray(mod?.functions)
-    ? mod.functions.map((f: any) => String(f?.name || '')).filter(Boolean)
-    : [];
-  if (fnList.length > 0) {
-    const reqWords = fnName
-      .replace(/Async$/i, '')
-      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean);
-    const matched = fnList.find((candidate) => {
-      const lower = candidate.toLowerCase();
-      return reqWords.length > 0 && reqWords.every((w) => lower.includes(w));
-    });
-    if (matched) return `${skill}.${matched}`;
-  }
+  // Security: resolve only known historical aliases, never fuzzy-match permissions.
+  if (skill === 'web' && fnName === 'searchAsync') return 'web.searchWebAsync';
 
   return `${skill}.${fnName}`;
 }
@@ -205,6 +186,8 @@ export function createDefaultDollGenome(opts: CreateDefaultDollOptions = {}): Do
         'web.searchWebAsync',
         'web.fetchPageAsync',
         'memory.recallAsync',
+        'cron.listCronJobsAsync',
+        'memory.recallDomainGuidanceAsync',
         'file.readFileAsync',
         'file.listDirectoryAsync',
         'file.inspectDirectoryOverview',
@@ -309,6 +292,37 @@ export class DollStore {
       );
       CREATE INDEX IF NOT EXISTS idx_doll_journal_doll_time ON doll_journal (doll_id, created_at DESC);
 
+      CREATE TABLE IF NOT EXISTS doll_intentions (
+        id TEXT PRIMARY KEY,
+        doll_id TEXT NOT NULL,
+        drive_id TEXT NOT NULL,
+        intention_json TEXT NOT NULL,
+        status TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_doll_intentions ON doll_intentions (doll_id, drive_id, status, updated_at DESC);
+      CREATE TABLE IF NOT EXISTS doll_heartbeat_leases (
+        doll_id TEXT PRIMARY KEY,
+        lease_id TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS doll_belief_evidence (
+        doll_id TEXT NOT NULL,
+        belief_id TEXT NOT NULL,
+        source_id TEXT NOT NULL,
+        source_kind TEXT NOT NULL,
+        recorded_at TEXT NOT NULL,
+        PRIMARY KEY (doll_id, belief_id, source_id)
+      );
+      CREATE TABLE IF NOT EXISTS doll_signals (
+        doll_id TEXT PRIMARY KEY,
+        occurred_at TEXT NOT NULL,
+        kind TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS doll_state_clock (
+        doll_id TEXT PRIMARY KEY,
+        updated_at TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS doll_snapshots (
         id TEXT PRIMARY KEY,
         doll_id TEXT NOT NULL,
@@ -322,6 +336,63 @@ export class DollStore {
     `);
   }
 
+  public claimHeartbeat(dollId: string, nowMs = Date.now()): string | null {
+    const id = randomUUID();
+    const result = this._ensureOpen().prepare('INSERT INTO doll_heartbeat_leases (doll_id, lease_id, expires_at) VALUES (?, ?, ?) ON CONFLICT(doll_id) DO UPDATE SET lease_id=excluded.lease_id, expires_at=excluded.expires_at WHERE doll_heartbeat_leases.expires_at <= ?')
+      .run(sanitizeDollId(dollId), id, nowMs + 30 * 60_000, nowMs);
+    return result.changes ? id : null;
+  }
+
+  public releaseHeartbeat(dollId: string, leaseId: string): void {
+    this._ensureOpen().prepare('DELETE FROM doll_heartbeat_leases WHERE doll_id = ? AND lease_id = ?').run(sanitizeDollId(dollId), leaseId);
+  }
+
+  public transaction<T>(fn: () => T): T { return this._ensureOpen().transaction(fn).immediate(); }
+
+  public recordEvidenceSource(dollId: string, beliefId: string, sourceId: string): boolean {
+    return this._ensureOpen().prepare('INSERT OR IGNORE INTO doll_belief_evidence (doll_id, belief_id, source_id, source_kind, recorded_at) VALUES (?, ?, ?, ?, ?)')
+      .run(sanitizeDollId(dollId), beliefId, sourceId, 'user_feedback', new Date().toISOString()).changes > 0;
+  }
+
+  public listEvidenceSources(dollId: string, beliefId: string): Array<{ source_id: string; source_kind: string; recorded_at: string }> {
+    if (!this._hasExistingDb()) return [];
+    return this._ensureOpen().prepare('SELECT source_id, source_kind, recorded_at FROM doll_belief_evidence WHERE doll_id = ? AND belief_id = ? ORDER BY recorded_at DESC').all(sanitizeDollId(dollId), beliefId) as Array<{ source_id: string; source_kind: string; recorded_at: string }>;
+  }
+
+  public listIntentions(dollId: string, limit = 20): DollIntention[] {
+    if (!this._hasExistingDb()) return [];
+    const rows = this._ensureOpen().prepare('SELECT intention_json FROM doll_intentions WHERE doll_id = ? ORDER BY updated_at DESC LIMIT ?').all(sanitizeDollId(dollId), Math.max(1, Math.min(100, limit))) as { intention_json: string }[];
+    return rows.map(row => JSON.parse(row.intention_json) as DollIntention);
+  }
+
+  public getOpenIntention(dollId: string, driveId: DriveId): DollIntention | null {
+    if (!this._hasExistingDb()) return null;
+    const row = this._ensureOpen().prepare("SELECT intention_json FROM doll_intentions WHERE doll_id = ? AND drive_id = ? AND status IN ('active', 'blocked') ORDER BY updated_at DESC LIMIT 1").get(sanitizeDollId(dollId), driveId) as { intention_json: string } | undefined;
+    return row ? JSON.parse(row.intention_json) as DollIntention : null;
+  }
+
+  public saveIntention(intention: DollIntention): DollIntention {
+    const db = this._ensureOpen();
+    db.prepare('INSERT INTO doll_intentions (id, doll_id, drive_id, intention_json, status, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET intention_json=excluded.intention_json, status=excluded.status, updated_at=excluded.updated_at')
+      .run(intention.id, sanitizeDollId(intention.dollId), intention.driveId, JSON.stringify(intention), intention.status, intention.updatedAt);
+    return intention;
+  }
+
+  public signal(dollId: string, kind: string, now = new Date()): void {
+    this._ensureOpen().prepare('INSERT INTO doll_signals (doll_id, occurred_at, kind) VALUES (?, ?, ?) ON CONFLICT(doll_id) DO UPDATE SET occurred_at=excluded.occurred_at, kind=excluded.kind WHERE excluded.occurred_at >= doll_signals.occurred_at')
+      .run(sanitizeDollId(dollId), now.toISOString(), kind);
+  }
+
+  public getSignal(dollId: string): { occurredAt: string; kind: string } | null {
+    if (!this._hasExistingDb()) return null;
+    const row = this._ensureOpen().prepare('SELECT occurred_at, kind FROM doll_signals WHERE doll_id = ?').get(sanitizeDollId(dollId)) as { occurred_at: string; kind: string } | undefined;
+    return row ? { occurredAt: row.occurred_at, kind: row.kind } : null;
+  }
+
+  public consumeSignal(dollId: string, occurredAt: string): void {
+    this._ensureOpen().prepare('DELETE FROM doll_signals WHERE doll_id = ? AND occurred_at = ?').run(sanitizeDollId(dollId), occurredAt);
+  }
+
   public close(): void {
     if (this.db) {
       safeCloseDatabase(this.db);
@@ -330,10 +401,10 @@ export class DollStore {
     this.activeDbPath = '';
   }
 
-  public resolveWorkspaceDir(dollId: string): string {
+  public resolveWorkspaceDir(dollId: string, create = true): string {
     const safeId = sanitizeDollId(dollId);
     const dir = path.resolve(PATHS.brain, 'dolls', safeId, 'workspace');
-    if (!fs.existsSync(dir)) {
+    if (create && !fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
     return dir;
@@ -424,6 +495,11 @@ export class DollStore {
     const db = this._ensureOpen();
     const cleanId = sanitizeDollId(id);
     const tx = db.transaction(() => {
+      db.prepare('DELETE FROM doll_intentions WHERE doll_id = ?').run(cleanId);
+      db.prepare('DELETE FROM doll_heartbeat_leases WHERE doll_id = ?').run(cleanId);
+      db.prepare('DELETE FROM doll_belief_evidence WHERE doll_id = ?').run(cleanId);
+      db.prepare('DELETE FROM doll_signals WHERE doll_id = ?').run(cleanId);
+      db.prepare('DELETE FROM doll_state_clock WHERE doll_id = ?').run(cleanId);
       db.prepare('DELETE FROM doll_beliefs WHERE doll_id = ?').run(cleanId);
       db.prepare('DELETE FROM doll_state WHERE doll_id = ?').run(cleanId);
       db.prepare('DELETE FROM doll_journal WHERE doll_id = ?').run(cleanId);
@@ -434,7 +510,7 @@ export class DollStore {
     return (res.changes || 0) > 0;
   }
 
-  public getState(dollId: string, now: Date = new Date(), timeZone?: string | null): DollInnerState {
+  public getState(dollId: string, now: Date = new Date(), timeZone?: string | null, readOnly = false): DollInnerState {
     const db = this._ensureOpen();
     const cleanId = sanitizeDollId(dollId);
     let resolvedTz = timeZone;
@@ -461,7 +537,7 @@ export class DollStore {
         dailyTokensUsed: 0,
         usageDateKey: todayKey,
       };
-      this.saveState(initial);
+      if (!readOnly) this.saveState(initial);
       return initial;
     }
 
@@ -476,13 +552,14 @@ export class DollStore {
       currentFocus: row.current_focus || null,
       lastInteractionAt: row.last_interaction_at || null,
       lastHeartbeatAt: row.last_heartbeat_at || null,
+      lastStateUpdateAt: (db.prepare('SELECT updated_at FROM doll_state_clock WHERE doll_id = ?').get(cleanId) as { updated_at: string } | undefined)?.updated_at || null,
       lastEvolutionAt: row.last_evolution_at || null,
       unansweredPingCount: Number(row.unanswered_ping_count) || 0,
       dailyRunsUsed: rolledOver ? 0 : Number(row.daily_runs_used) || 0,
       dailyTokensUsed: rolledOver ? 0 : Number(row.daily_tokens_used) || 0,
       usageDateKey: todayKey,
     };
-    if (rolledOver) {
+    if (rolledOver && !readOnly) {
       this.saveState(state);
     }
     return state;
@@ -537,6 +614,9 @@ export class DollStore {
       clean.dailyTokensUsed,
       clean.usageDateKey
     );
+    if (clean.lastStateUpdateAt) {
+      db.prepare('INSERT INTO doll_state_clock (doll_id, updated_at) VALUES (?, ?) ON CONFLICT(doll_id) DO UPDATE SET updated_at = excluded.updated_at').run(cleanId, clean.lastStateUpdateAt);
+    }
     return clean;
   }
 

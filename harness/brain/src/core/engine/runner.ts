@@ -274,7 +274,7 @@ export class BrainRunner {
       }
 
       // 1. Global parsing of slash commands and inline flags (shared across CLI, Web, API)
-      const parsedInput = FlagParser.parse(userInput, { promptMode: !userInput.trimStart().startsWith('/') });
+      const parsedInput = FlagParser.parse(session.context?.unattendedDoll === true ? '' : userInput, { promptMode: session.context?.unattendedDoll === true || !userInput.trimStart().startsWith('/') });
 
       if (parsedInput.command) {
         // Direct /plan <task> execution goes straight to the plan pipeline
@@ -316,7 +316,7 @@ export class BrainRunner {
       }
 
       // 4. Phase A Pre-Turn Adaptive Memory Recall & Cross-Channel Continuity Projection
-      const turnRecall = await preturnMemoryRouter.prepareAsync(session, userInput).catch(() => null);
+      const turnRecall = session.context?.unattendedDoll === true ? null : await preturnMemoryRouter.prepareAsync(session, userInput).catch(() => null);
       if (!session.context) session.context = {};
       if (turnRecall) {
         session.context._turnMemoryRecall = turnRecall.atoms;
@@ -469,7 +469,8 @@ export class BrainRunner {
    * Analyzes tool execution and success/failure trajectories after task completion and automatically records empirical lessons in DomainLibrary (Google Research Harness² autonomous learning)
    */
   _autoReflectExperience(taskPrompt: string, result: EngineResult | any, session?: Session): void {
-    if (!taskPrompt || !result) return;
+    // The Doll journal owns autonomous reflections; do not learn user preferences or spend extra tokens from them.
+    if (!taskPrompt || !result || session?.context?.unattendedDoll === true) return;
     try {
       const toolCalls = [];
 
@@ -506,7 +507,7 @@ export class BrainRunner {
         isGreeting ||
         taskPrompt.trim().length < 5 ||
         /^(?:ok|okay|sure|yes|no|yep|nope|thanks|thx|\uC751|\uC5B4|\uB124|\uC608|\u3147\u3147|\u314B\u314B+|\u314E\u314E+|\uC54C\uACA0\uC5B4|\uACE0\uB9C8\uC6CC|\uC798\uC790)[!?.~\s]*$/i.test(taskPrompt.trim());
-      const isSuccess = !result.error && !result.interrupted;
+      const isSuccess = !result.error && !result.interrupted && !result.isAborted;
       const sessionIdVal = session?.sessionId || (session as any)?.id || '';
       const isTestSession =
         process.env.NODE_ENV === 'test' ||

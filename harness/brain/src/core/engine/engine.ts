@@ -75,6 +75,16 @@ export class BrainEngine {
 
     const stats: ExecutionStats = { apiCalls: 0, tokens: 0 };
 
+    // Autonomous Doll checkpoints are data, not user slash commands or profile/model flags.
+    if (session.context?.unattendedDoll === true) {
+      if (!Number.isFinite(session.context.dollRunTokenBudget) || session.context.dollRunTokenBudget < 64) {
+        return { output: 'Doll run has no valid token budget.', stats, isAborted: true };
+      }
+      if (!session.context.layer) session.context.layer = {};
+      session.context.layer.user_answer = userInput;
+      return this._runStep(session, userInput, history, stats, 0, onProgress, null);
+    }
+
     // 0. Systematic parsing of inline flags (--plan, --model, [plan], [model:xxx], etc.) via universal FlagParser
     const parsedInput = FlagParser.parse(userInput, { promptMode: !userInput.trimStart().startsWith('/') });
     let effectiveInput = parsedInput.cleanInput || userInput;

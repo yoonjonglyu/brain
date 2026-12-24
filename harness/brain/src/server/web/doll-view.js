@@ -346,6 +346,19 @@
     `;
   }
 
+  function renderIntentionsCard(intentions) {
+    const items = Array.isArray(intentions) ? intentions : [];
+    return '<div class="bento-card bento-span-2"><div class="bento-card-head"><h3>' +
+      esc(t('dollIntentionsTitle')) + '</h3><span class="bento-pill">' + items.length + '</span></div><div class="doll-journal-list">' +
+      (items.length ? items.map(i => '<div class="doll-journal-entry"><div class="doll-journal-top"><div class="inline-controls"><span class="mini-badge">' +
+        esc(i.driveId) + '</span><span class="mini-badge">' + esc(i.status) + '</span></div>' +
+        ((i.status === 'active' || i.status === 'blocked') ? '<button type="button" class="btn-pill btn-xs" data-doll-action="cancel-intention" data-intention-id="' + esc(i.id) + '">' + esc(t('dollIntentionCancel')) + '</button>' : '') +
+        '</div><div class="doll-journal-sum"><strong>' + esc(i.focus) + '</strong><br>' + esc(i.checkpoint || '') +
+        (i.nextAction ? '<br><span class="mini-section-lbl">' + esc(t('dollIntentionNext')) + '</span> ' + esc(i.nextAction) : '') +
+        (i.status === 'blocked' ? '<br>' + esc(t('dollIntentionRetry')) + ': ' + esc(formatTs(i.nextEligibleAt)) : '') +
+        '</div></div>').join('') : '<div class="empty-hint">' + esc(t('dollIntentionsEmpty')) + '</div>') + '</div></div>';
+  }
+
   function renderJournalCard(journal) {
     const items = Array.isArray(journal) ? journal : [];
     return `
@@ -419,6 +432,7 @@
         ${renderDrivesCard(genome)}
         ${renderBeliefsCard(genome, dollData.beliefs)}
         ${renderChannelSnapshotsCard(genome, dollData.snapshots)}
+        ${renderIntentionsCard(dollData.intentions)}
         ${renderJournalCard(dollData.recentJournal)}
       </div>
     `;
@@ -474,6 +488,16 @@
         await navigator.clipboard.writeText(pre.textContent || '');
         store.toast(tt('dollCopiedToast'), 'info');
       }
+      return;
+    }
+
+    if (action === 'cancel-intention') {
+      btn.disabled = true;
+      try {
+        const { res, data } = await postJson('/v1/dolls/intentions/cancel', { id: btn.getAttribute('data-intention-id') });
+        if (res.ok && data.success) await refreshAllDollTelemetry();
+        else store.toast(data.error || tt('toastActionFailed'), 'error');
+      } finally { btn.disabled = false; }
       return;
     }
 

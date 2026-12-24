@@ -58,7 +58,7 @@ Brain cleanly separates **Harness** (the execution engine, tools, memory, and sa
 | **Autonomy & Time** | Explicit tasks & crons | Reactive to user turns | **Pluggable Drives (`curiosity`, `care`, `craft`, `order`) + Quiet Hours & circadian inner state** |
 | **Core Overhead** | Built-in runtime | Profile-scoped | **Zero Core Coupling (`0` extra tokens & `0` DB writes when unmounted)** |
 
-- **Deterministic `<doll_identity>` Compiler**: Serializes identity genome (`dolls.db`) within a strict **`<= 280` token** ceiling scaled by context intensity (`low` for work, `medium` for chat, `full` for autonomous heartbeats), never touching immutable `<system>` prompts.
+- **Deterministic `<doll_identity>` Compiler**: Serializes identity genome (`dolls.db`) within a nominal **280-token** optional-content target (locked Anchor principles are retained) scaled by context intensity (`low` for work, `medium` for chat, `full` for autonomous heartbeats), never touching immutable `<system>` prompts.
 - **Fail-Closed Autonomous Heartbeat**: Enforces `dollAllowedTools` allowlists, lightweight `chat` profile execution (`maxIterations: 4`, `~86%` fewer tokens per tick), isolated Doll workspace (`~/.brain/dolls/<id>/workspace`), Quiet Hours suppression, and daily run/token caps.
 - **Bounded Identity Evolution**: Candidate beliefs promote only with `evidenceCount >= 3`, trait vectors drift within `|delta| <= 0.03` per reflection cycle, Anchor principles remain HITL-locked, and pre-evolution snapshots enable 1-command `/doll rollback`.
 
@@ -67,8 +67,11 @@ Brain cleanly separates **Harness** (the execution engine, tools, memory, and sa
 /doll init Aria
 /doll status
 /doll heartbeat --dry-run
+/doll intentions
 /doll help
 ```
+
+- **Persistent Intentions (Doll v2)**: goal/checkpoint continuation across restarts, event-aware heartbeats, failure backoff, source-deduplicated belief evidence, tool-policy intersection and pre-call token-budget admission. Inspect or cancel goals in CLI or web.
 
 > Full specification: [`docs/DOLLS_ARCHITECTURE.md`](./docs/DOLLS_ARCHITECTURE.md)
 

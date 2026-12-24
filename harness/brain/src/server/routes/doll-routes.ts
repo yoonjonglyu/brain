@@ -54,6 +54,18 @@ export async function handleDollRoutes(
     return true;
   }
 
+  // POST /v1/dolls/intentions/cancel
+  if (pathname === '/v1/dolls/intentions/cancel' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const snap = dollManager.getStatusSnapshot();
+    const goal = snap.intentions.find(i => i.id === body?.id && (i.status === 'active' || i.status === 'blocked'));
+    if (!goal) { sendJson(res, 404, { success: false, error: 'Open intention not found.' }); return true; }
+    const intention = dollManager.store.saveIntention({ ...goal, status: 'cancelled',
+      updatedAt: new Date().toISOString(), nextEligibleAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString() });
+    sendJson(res, 200, { success: true, intention });
+    return true;
+  }
+
   // GET /v1/dolls/stickers
   if (pathname === '/v1/dolls/stickers' && method === 'GET') {
     const requestedId = typeof _parsedUrl.query?.dollId === 'string' ? _parsedUrl.query.dollId : undefined;
@@ -180,7 +192,7 @@ export async function handleDollRoutes(
       return true;
     }
     try {
-      const belief = dollManager.recordBeliefEvidence(category as BeliefCategory, statement, body?.dollId);
+      const belief = dollManager.recordBeliefEvidence(category as BeliefCategory, statement, body?.dollId, typeof body?.sourceId === 'string' ? body.sourceId : undefined);
       emitDollActivity({
         dollId: belief.dollId,
         event: 'belief_recorded',

@@ -41,6 +41,8 @@ export class DollIdentityCompiler {
     }
 
     const intensity = this.classifyIntensity(ctx);
+    const maxTokens = Number.isFinite(ctx.identityTokenBudget) ? Math.max(64, Math.min(MAX_DOLL_IDENTITY_TOKENS, ctx.identityTokenBudget!)) : MAX_DOLL_IDENTITY_TOKENS;
+    const maxChars = Math.min(MAX_DOLL_IDENTITY_CHARS, Math.floor(maxTokens * 3.8));
     const activeBeliefs = (beliefs || []).filter((b) => b.status === 'active');
     const activity = state?.activity || 'observing';
     const mood = state?.mood || 'calm';
@@ -56,7 +58,7 @@ export class DollIdentityCompiler {
       );
 
       if (intensity === 'low') {
-        const corePrinciple = genome.anchor.nonNegotiablePrinciples[0]?.statement || '';
+        const corePrinciple = genome.anchor.nonNegotiablePrinciples.map(p => p.statement).join(' ');
         const principleNote = includePrinciples && corePrinciple ? ` ${corePrinciple}` : '';
         lines.push(
           `  <anchor name="${escapeXml(genome.anchor.name)}" relation="${escapeXml(genome.anchor.userRelation)}">${escapeXml(
@@ -115,20 +117,21 @@ export class DollIdentityCompiler {
 
     // Step down optional beliefs/journal cleanly so XML tags remain balanced under token budget
     let candidate = buildEnvelope(initialBeliefMax, initialJournalMax, true);
-    if (candidate.length <= MAX_DOLL_IDENTITY_CHARS && estimateApproxTokens(candidate) <= MAX_DOLL_IDENTITY_TOKENS) {
+    if (candidate.length <= maxChars && estimateApproxTokens(candidate) <= maxTokens) {
       return candidate;
     }
 
     for (let j = initialJournalMax; j >= 0; j--) {
       for (let b = initialBeliefMax; b >= 0; b--) {
         candidate = buildEnvelope(b, j, true);
-        if (candidate.length <= MAX_DOLL_IDENTITY_CHARS && estimateApproxTokens(candidate) <= MAX_DOLL_IDENTITY_TOKENS) {
+        if (candidate.length <= maxChars && estimateApproxTokens(candidate) <= maxTokens) {
           return candidate;
         }
       }
     }
 
-    candidate = buildEnvelope(0, 0, false);
+    // Locked principles are an information floor, not an optional token-budget sacrifice.
+    candidate = buildEnvelope(0, 0, true);
     return candidate;
   }
 

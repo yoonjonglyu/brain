@@ -1,6 +1,7 @@
 // src/modules/dolls/evolution-engine.ts
 // Bounded Identity Evolution Engine: Anchor HITL lock, Bounded Trait Drift (<= 0.03), Evidence-Gated Beliefs & Snapshot Rollback
 
+import { randomUUID } from 'crypto';
 import { globalEventBus } from '../../kernel/event-bus.js';
 import type { DollActivityPayload } from '../../kernel/events.js';
 import type { DollStore } from './doll-store.js';
@@ -27,37 +28,43 @@ export class DollEvolutionEngine {
 
   public recordEvidence(
     dollId: string,
-    input: { category: BeliefCategory; statement: string; confidence?: number }
+    input: { category: BeliefCategory; statement: string; confidence?: number; sourceId?: string }
   ): BeliefAtom {
     const cleanStmt = String(input.statement || '').trim();
     if (!cleanStmt) {
       throw new Error('Belief evidence statement cannot be empty.');
     }
 
-    const existingList = this.store.listBeliefs(dollId);
-    const norm = cleanStmt.toLowerCase();
-    const matched = existingList.find(
-      (b) => b.category === input.category && b.status !== 'superseded' && b.statement.trim().toLowerCase() === norm
-    );
+    const sourceId = input.sourceId?.trim().slice(0, 200) || randomUUID();
+    return this.store.transaction(() => {
+      const existingList = this.store.listBeliefs(dollId);
+      const norm = cleanStmt.toLowerCase();
+      const matched = existingList.find(
+        (b) => b.category === input.category && b.status !== 'superseded' && b.statement.trim().toLowerCase() === norm
+      );
 
-    if (matched) {
-      const nextCount = matched.evidenceCount + 1;
-      const nextConf = Math.min(0.98, Math.max(matched.confidence, input.confidence ?? 0.65) + 0.06);
-      return this.store.upsertBelief({
-        ...matched,
-        evidenceCount: nextCount,
-        confidence: Number(nextConf.toFixed(3)),
+      if (matched) {
+        if (!this.store.recordEvidenceSource(dollId, matched.id, sourceId)) return matched;
+        const nextCount = matched.evidenceCount + 1;
+        const nextConf = Math.min(0.98, Math.max(matched.confidence, input.confidence ?? 0.65) + 0.06);
+        return this.store.upsertBelief({
+          ...matched,
+          evidenceCount: nextCount,
+          confidence: Number(nextConf.toFixed(3)),
+        });
+      }
+
+      const created = this.store.upsertBelief({
+        dollId,
+        category: input.category,
+        statement: cleanStmt,
+        confidence: clamp(input.confidence ?? 0.55, 0.1, 0.95),
+        evidenceCount: 1,
+        origin: 'evolved',
+        status: 'candidate',
       });
-    }
-
-    return this.store.upsertBelief({
-      dollId,
-      category: input.category,
-      statement: cleanStmt,
-      confidence: clamp(input.confidence ?? 0.55, 0.1, 0.95),
-      evidenceCount: 1,
-      origin: 'evolved',
-      status: 'candidate',
+      this.store.recordEvidenceSource(dollId, created.id, sourceId);
+      return created;
     });
   }
 

@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Doll v2
+- Persist intentions, checkpoints and retry state across processes and restarts.
+- Add coalesced task-event wakeups, DB heartbeat leases, and side-effect-free dry runs.
+- Enforce drive/user tool intersection and bounded model admission; suppress failed-run pings.
+- Record deduplicated user feedback provenance and preserve locked identity principles.
+- Add CLI and bilingual Web Cockpit intention inspection/cancellation plus regression coverage.
+
 ### Fixed
 - Lifecycle: refuse legacy direct-build service paths, protect data when unregistering fails, and preserve existing npm entry points.
 - Ordered mixed tool batches containing mutations or unknown effects so a subsequent read observes prior writes; independent read-only batches remain parallel.

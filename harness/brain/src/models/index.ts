@@ -1485,7 +1485,10 @@ export class ModelManager {
    * Execute model with Multi-Hop Fallback Mesh resilience & shared turn timeout budget
    */
   async generate(prompt: string, options: any = { system: '', config: {}, modelOverride: null }) {
-    const { requestedId, candidateChain } = this._prepareExecutionWithMeta(prompt, options);
+    const prepared = this._prepareExecutionWithMeta(prompt, options);
+    const requestedId = prepared.requestedId;
+    const boundedDoll = Number.isFinite(options?.dollOutputCap);
+    const candidateChain = boundedDoll ? prepared.candidateChain.slice(0, 1) : prepared.candidateChain;
     if (candidateChain[0] && candidateChain[0] !== requestedId) {
       logger.info(`[ModelManager] Rerouted primary [${requestedId}] -> [${candidateChain[0]}] before dispatch.`);
     }
@@ -1541,7 +1544,7 @@ export class ModelManager {
       }
     }
 
-    if (!isTestEnvironment() && !options?.signal?.aborted && transientCandidates.length > 0 && turnDeadline - Date.now() >= 8000) {
+    if (!boundedDoll && !isTestEnvironment() && !options?.signal?.aborted && transientCandidates.length > 0 && turnDeadline - Date.now() >= 8000) {
       await new Promise((resolve) => setTimeout(resolve, 2500));
       if (!options?.signal?.aborted) {
         const retryModelId = transientCandidates[0];
@@ -1643,6 +1646,21 @@ export class ModelManager {
       throw new Error(`Model [${modelId}] not registered or provider missing.`);
     }
 
+    const cap = Number(options?.dollOutputCap);
+    const boundedDoll = Number.isFinite(cap) && cap > 0;
+    if (boundedDoll) {
+      const spec = this.modelSettings[modelId];
+      const kind = String(this.endpoints[spec?.endpoint]?.type || spec?.provider || spec?.type || '').toLowerCase();
+      const existing = options.config || {};
+      // Built-in providers use different output-cap spellings. Never increase a configured cap.
+      const key = kind === 'google' || kind === 'gemini' ? 'maxOutputTokens'
+        : kind === 'anthropic' || kind === 'claude' ? 'maxTokens'
+          : kind === 'openai' && (!spec?.endpoint || spec?.endpoint === 'openai') && /^(?:o\d|gpt-[56])/.test(String(spec?.modelName || modelId))
+            ? 'max_completion_tokens' : 'max_tokens';
+      options = { ...options, disableRetries: true, config: {
+        ...existing, [key]: Math.min(cap, Number(existing[key]) > 0 ? Number(existing[key]) : cap),
+      }};
+    }
     const res = await provider.generate(prompt, options);
     return this._finalizeUsage(modelId, prompt, options, res);
   }

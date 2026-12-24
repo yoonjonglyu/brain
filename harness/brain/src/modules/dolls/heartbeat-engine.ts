@@ -12,6 +12,7 @@ import { normalizeDollAllowedTools, type DollStore } from './doll-store.js';
 import type { DollStateMachine } from './state-machine.js';
 import type { DriveRegistry } from './drives/drive-registry.js';
 import type { DollChannelBridge, ProactiveDispatcherFn } from './channel-bridge.js';
+import { newIntention, intentionPrompt, finishIntention, type IntentionOutcome } from './intention-engine.js';
 import type { DriveContext, HeartbeatResult, HeartbeatRunnerLike } from './types.js';
 
 export interface HeartbeatTickOptions {
@@ -55,15 +56,31 @@ export function isInQuietHours(
   return hour >= start && hour < end;
 }
 
+/** Intersect policy and drive scopes; a wildcard never expands the other side. */
+export function intersectDollAllowedTools(policy: unknown, drive: unknown): string[] {
+  const a = normalizeDollAllowedTools(policy), b = normalizeDollAllowedTools(drive);
+  const matches = (scope: string, key: string) => scope === key ||
+    (!scope.includes('.') && key.startsWith(scope + '.')) ||
+    (scope.endsWith('.*') && key.startsWith(scope.slice(0, -1)));
+  const result = new Set<string>();
+  for (const p of a) for (const d of b) {
+    if (matches(p, d)) result.add(d);
+    else if (matches(d, p)) result.add(p);
+  }
+  return [...result];
+}
+
 function parseAutonomousResponse(raw: unknown): {
   summary: string;
   shareWithUser: boolean;
   shareMessage: string;
   artifacts: string[];
+  outcome: IntentionOutcome;
+  nextAction: string;
 } {
   const text = typeof raw === 'string' ? raw.trim() : String(raw || '').trim();
   if (!text) {
-    return { summary: 'Quiet autonomous reflection completed.', shareWithUser: false, shareMessage: '', artifacts: [] };
+    return { summary: 'Quiet autonomous reflection completed.', shareWithUser: false, shareMessage: '', artifacts: [], outcome: 'no_change', nextAction: '' };
   }
 
   const jsonMatch = text.match(/\{[\s\S]*\}/);
@@ -72,10 +89,12 @@ function parseAutonomousResponse(raw: unknown): {
       const parsed = JSON.parse(jsonMatch[0]);
       if (parsed && typeof parsed === 'object') {
         return {
-          summary: String(parsed.summary || text.slice(0, 220)).trim(),
-          shareWithUser: Boolean(parsed.shareWithUser),
-          shareMessage: parsed.shareMessage ? String(parsed.shareMessage).trim() : '',
-          artifacts: Array.isArray(parsed.artifacts) ? parsed.artifacts.map(String) : [],
+          summary: typeof parsed.summary === 'string' ? parsed.summary.trim().slice(0, 1200) : text.slice(0, 220),
+          shareWithUser: parsed.shareWithUser === true,
+          shareMessage: typeof parsed.shareMessage === 'string' ? parsed.shareMessage.trim().slice(0, 2000) : '',
+          artifacts: Array.isArray(parsed.artifacts) ? parsed.artifacts.filter((a: unknown): a is string => typeof a === 'string').slice(0, 20) : [],
+          outcome: ['continue', 'complete', 'blocked', 'no_change'].includes(parsed.outcome) ? parsed.outcome as IntentionOutcome : 'complete',
+          nextAction: typeof parsed.nextAction === 'string' ? parsed.nextAction.trim().slice(0, 500) : '',
         };
       }
     } catch {}
@@ -86,6 +105,8 @@ function parseAutonomousResponse(raw: unknown): {
     shareWithUser: false,
     shareMessage: '',
     artifacts: [],
+    outcome: 'no_change',
+    nextAction: '',
   };
 }
 
@@ -112,16 +133,18 @@ export class DollHeartbeatEngine {
     const now = opts.now instanceof Date ? opts.now : new Date();
     const policy = genome.autonomy;
     const currentState = this.stateMachine.applyCircadianDecay(
-      this.store.getState(genome.id, now, policy.timezone),
+      this.store.getState(genome.id, now, policy.timezone, Boolean(opts.dryRun)),
       now,
       policy.timezone
     );
-    this.store.saveState(currentState);
+    if (!opts.dryRun) this.store.saveState(currentState);
+    const signal = this.store.getSignal(genome.id);
 
     if (!opts.force && currentState.lastHeartbeatAt) {
       const intervalMs = Math.max(1, Number(policy.heartbeatIntervalMinutes || 30)) * 60 * 1000;
       const elapsedMs = now.getTime() - new Date(currentState.lastHeartbeatAt).getTime();
-      if (elapsedMs < intervalMs) {
+      const eventDue = signal && signal.occurredAt > currentState.lastHeartbeatAt && elapsedMs >= 5 * 60_000;
+      if (elapsedMs < intervalMs && !eventDue) {
         return { executed: false, dollId: genome.id, skippedReason: 'interval_not_due' };
       }
     }
@@ -129,14 +152,14 @@ export class DollHeartbeatEngine {
     if (currentState.dailyRunsUsed >= policy.maxDailyAutonomousRuns) {
       return { executed: false, dollId: genome.id, skippedReason: 'daily_run_cap_reached' };
     }
-    if (currentState.dailyTokensUsed >= policy.dailyTokenBudget) {
+    if (!Number.isFinite(policy.dailyTokenBudget) || policy.dailyTokenBudget - currentState.dailyTokensUsed < 64) {
       return { executed: false, dollId: genome.id, skippedReason: 'daily_token_budget_exhausted' };
     }
     if (currentState.energy < 0.15) {
       return { executed: false, dollId: genome.id, skippedReason: 'low_energy_resting' };
     }
 
-    const workspaceDir = this.store.resolveWorkspaceDir(genome.id);
+    const workspaceDir = this.store.resolveWorkspaceDir(genome.id, !opts.dryRun);
     const beliefs = this.store.listBeliefs(genome.id, 'active');
     const recentJournal = this.store.listJournal(genome.id, 6);
     const idleHours = currentState.lastInteractionAt
@@ -153,12 +176,27 @@ export class DollHeartbeatEngine {
       idleHours,
     };
 
-    const selection = this.driveRegistry.evaluateBest(driveCtx, genome.drives);
+    const configs = { ...genome.drives };
+    for (const id of Object.keys(configs) as Array<keyof typeof configs>) {
+      const active = this.store.getOpenIntention(genome.id, id);
+      if (active && active.nextEligibleAt > now.toISOString()) configs[id] = { ...configs[id], enabled: false };
+    }
+    let selection = this.driveRegistry.evaluateBest(driveCtx, configs);
+    const recentIntentions = this.store.listIntentions(genome.id, 30);
+    while (selection && !opts.force && recentIntentions.some(i => i.driveId === selection!.plugin.id &&
+        i.focus === selection!.candidate.focus && i.status === 'cancelled' && i.nextEligibleAt > now.toISOString())) {
+      configs[selection.plugin.id] = { ...configs[selection.plugin.id], enabled: false };
+      selection = this.driveRegistry.evaluateBest(driveCtx, configs);
+    }
     if (!selection) {
       return { executed: false, dollId: genome.id, skippedReason: 'no_eligible_drive' };
     }
 
-    const prompt = selection.plugin.buildPrompt(selection.candidate, driveCtx);
+    const intention = this.store.getOpenIntention(genome.id, selection.plugin.id) ??
+      newIntention(genome.id, selection.candidate, now);
+    const candidate = { ...selection.candidate, focus: intention.focus };
+    const prompt = selection.plugin.buildPrompt(candidate, driveCtx) + intentionPrompt(intention) +
+      (signal ? '\nRecent verified harness event: ' + signal.kind + '. Consider whether it changes this goal.' : '');
     if (opts.dryRun) {
       return {
         executed: false,
@@ -167,23 +205,24 @@ export class DollHeartbeatEngine {
         selectedDrive: selection.plugin.id,
         urgency: selection.candidate.urgency,
         score: selection.score,
-        focus: selection.candidate.focus,
+        focus: intention.focus,
+        intention,
         prompt,
         workspaceDir,
       };
     }
 
+    const lease = this.store.claimHeartbeat(genome.id);
+    if (!lease) return { executed: false, dollId: genome.id, skippedReason: 'heartbeat_already_running' };
     this._isRunning = true;
     try {
+      this.store.saveIntention(intention);
+      if (signal) this.store.consumeSignal(genome.id, signal.occurredAt);
       const session = stateManager.loadSession(`doll-heartbeat-${genome.id}`);
       if (session.profile?.profileId !== 'chat' || !session.context?.runtime) {
         orchestrator.bindProfile(session, 'chat');
       }
-      const allowedTools = normalizeDollAllowedTools(
-        selection.plugin.allowedTools && selection.plugin.allowedTools.length > 0
-          ? selection.plugin.allowedTools
-          : policy.allowedTools
-      );
+      const allowedTools = intersectDollAllowedTools(policy.allowedTools, selection.plugin.allowedTools);
       const allowedSkillPrefixes = Array.from(
         new Set(
           allowedTools
@@ -194,12 +233,7 @@ export class DollHeartbeatEngine {
             .filter(Boolean)
         )
       );
-      const baseProfileSkills = Array.isArray(session.context?.skills)
-        ? session.context.skills
-        : Array.isArray(session.profile?.skills)
-          ? session.profile.skills
-          : [];
-      const effectiveDollSkills = Array.from(new Set([...baseProfileSkills, ...allowedSkillPrefixes]));
+      const effectiveDollSkills = allowedSkillPrefixes;
 
       session.history = [];
       if (session.profile) {
@@ -213,13 +247,17 @@ export class DollHeartbeatEngine {
         ...(session.context || {}),
         role: 'chat',
         currentRole: 'chat',
+        template: '',
+        _pendingVisionImages: [],
         unattended: true,
         unattendedDoll: true,
+        dollId: genome.id,
         workspaceRoot: workspaceDir,
         timezone: resolveCronTimezone(policy.timezone),
         skills: effectiveDollSkills,
         tools: effectiveDollSkills,
         dollAllowedTools: allowedTools,
+        dollRunTokenBudget: Math.max(0, policy.dailyTokenBudget - currentState.dailyTokensUsed),
         runtime: {
           ...(session.context?.runtime || {}),
           maxIterations: 4,
@@ -232,38 +270,54 @@ export class DollHeartbeatEngine {
       const activeRunner: HeartbeatRunnerLike =
         opts.runner || ((await import('../../core/engine/runner.js')).default as HeartbeatRunnerLike);
 
-      const res = await pathGuard.runWithWorkspaceRoot(workspaceDir, () =>
-        activeRunner.run(session, prompt, [])
-      );
-
-      const parsed = parseAutonomousResponse(res?.output);
-      const tokensUsed = Math.max(0, Number(res?.stats?.tokens || 0));
-      const quiet = isInQuietHours(now, policy.quietHours, policy.timezone);
+      let res: Awaited<ReturnType<HeartbeatRunnerLike['run']>>;
+      try {
+        res = await pathGuard.runWithWorkspaceRoot(workspaceDir, () => activeRunner.run(session, prompt, []));
+      } catch (error) {
+        logger.warn('[Dolls] Autonomous run failed: ' + String(error));
+        res = { error, stats: { tokens: 0 } };
+      }
+      const failed = Boolean(res?.error || res?.interrupted || res?.isAborted || res?.isSafetyRefusal);
+      const tokensUsed = Number.isFinite(res?.stats?.tokens) ? Math.max(0, Number(res.stats!.tokens)) : 0;
+      const parsed = failed ? { summary: 'Autonomous run did not complete; no result shared.', shareWithUser: false, shareMessage: '', artifacts: [], outcome: 'blocked' as const, nextAction: intention.nextAction } : parseAutonomousResponse(res?.output);
+      const finishedAt = opts.now ? now : new Date();
+      const latest = this.store.getDoll(genome.id);
+      if (!latest) return { executed: true, failed, dollId: genome.id, tokensUsed, sharedWithUser: false };
+      const livePolicy = latest.autonomy;
+      const liveState = this.store.getState(genome.id, finishedAt, livePolicy.timezone);
+      const quiet = isInQuietHours(finishedAt, livePolicy.quietHours, livePolicy.timezone);
       const canPing =
-        !quiet &&
+        latest.enabled && Boolean(this.store.getOpenIntention(genome.id, selection.plugin.id)?.id === intention.id) && !failed && !quiet &&
         parsed.shareWithUser &&
         Boolean(parsed.shareMessage) &&
-        currentState.unansweredPingCount < policy.maxUnansweredPings;
+        liveState.unansweredPingCount < livePolicy.maxUnansweredPings;
 
       let dispatched = false;
       let shareDecisionReason = 'dispatched';
-      if (quiet) {
+      if (!latest.enabled || failed) {
+        shareDecisionReason = failed ? 'run_failed' : 'doll_disabled';
+      } else if (quiet) {
         shareDecisionReason = 'quiet_hours';
       } else if (!parsed.shareWithUser) {
         shareDecisionReason = 'model_share_false';
       } else if (!parsed.shareMessage) {
         shareDecisionReason = 'empty_share_message';
-      } else if (currentState.unansweredPingCount >= policy.maxUnansweredPings) {
+      } else if (liveState.unansweredPingCount >= livePolicy.maxUnansweredPings) {
         shareDecisionReason = 'unanswered_ping_cap';
       } else if (canPing) {
-        dispatched = await this.channelBridge.dispatchProactiveMessage(genome, parsed.shareMessage, {
-          dispatcher: opts.dispatcher,
-        });
+        try {
+          dispatched = await this.channelBridge.dispatchProactiveMessage(latest, parsed.shareMessage, {
+            dispatcher: opts.dispatcher,
+          });
+        } catch (error) {
+          logger.warn('[Dolls] Dispatch failed: ' + String(error));
+        }
         if (!dispatched) {
           shareDecisionReason = 'dispatch_failed';
         }
       }
 
+      if (!this.store.getDoll(genome.id)) return { executed: true, failed, dollId: genome.id, tokensUsed, sharedWithUser: dispatched };
       const journalEntry = this.store.addJournalEntry({
         dollId: genome.id,
         driveId: selection.plugin.id,
@@ -274,26 +328,31 @@ export class DollHeartbeatEngine {
         createdAt: now.toISOString(),
       });
 
-      genome.drives[selection.plugin.id] = {
-        ...genome.drives[selection.plugin.id],
-        lastTriggeredAt: now.toISOString(),
+      // Re-read mutable configuration and counters after awaiting model and delivery.
+      const currentGenome = this.store.getDoll(genome.id);
+      if (!currentGenome) return { executed: true, failed, dollId: genome.id, tokensUsed, sharedWithUser: dispatched };
+      currentGenome.drives[selection.plugin.id] = {
+        ...currentGenome.drives[selection.plugin.id],
+        lastTriggeredAt: finishedAt.toISOString(),
       };
-      this.store.saveDoll(genome);
+      this.store.saveDoll(currentGenome);
+      const finalIntention = finishIntention(this.store, intention, parsed, finishedAt);
 
       const updatedState = this.stateMachine.applyAutonomousRun(
-        currentState,
+        this.store.getState(genome.id, finishedAt, currentGenome.autonomy.timezone),
         selection.plugin.id,
         tokensUsed,
         dispatched,
-        selection.candidate.focus,
-        now,
-        policy.timezone
+        intention.focus,
+        finishedAt,
+        currentGenome.autonomy.timezone
       );
+      if (failed) { updatedState.activity = 'resting'; updatedState.mood = 'thoughtful'; }
       this.store.saveState(updatedState);
 
       globalEventBus.emit<DollActivityPayload>('doll:activity', {
         dollId: genome.id,
-        event: 'heartbeat_completed',
+        event: failed ? 'heartbeat_failed' : 'heartbeat_completed',
         activity: updatedState.activity,
         mood: updatedState.mood,
         driveId: selection.plugin.id,
@@ -312,7 +371,9 @@ export class DollHeartbeatEngine {
         selectedDrive: selection.plugin.id,
         urgency: selection.candidate.urgency,
         score: selection.score,
-        focus: selection.candidate.focus,
+        focus: intention.focus,
+        intention: finalIntention,
+        failed,
         workspaceDir,
         tokensUsed,
         journalEntry,
@@ -320,7 +381,8 @@ export class DollHeartbeatEngine {
         output: typeof res?.output === 'string' ? res.output : '',
       };
     } finally {
-      this._isRunning = false;
+      try { this.store.releaseHeartbeat(genome.id, lease); }
+      finally { this._isRunning = false; }
     }
   }
 }

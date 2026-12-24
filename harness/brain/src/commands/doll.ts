@@ -28,6 +28,8 @@ export function buildDollHelpText(): string {
     '  • /doll drives <id> weight <0~1> - Tune drive selection weight (e.g. /doll drives curiosity weight 0.9)',
     '',
     '[Autonomy, Evolution & Channel]',
+    '  /doll intentions                 - List persistent Doll goals and checkpoints',
+    '  /doll intentions cancel <id>     - Cancel an open intention',
     '  • /doll journal [n]              - View recent autonomous journal entries (default: 10)',
     '  • /doll heartbeat [--dry-run]    - Run autonomous Life Loop once (--dry-run previews score & focus)',
     '  • /doll evolve [--force]         - Run bounded reflection cycle (+/-0.03 max) & snapshot',
@@ -107,6 +109,18 @@ export const dollHandler: SlashCommandHandler = {
           `👉 Help: \`/doll help\` (or \`/help doll\`)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
+    }
+
+    if (sub === 'intentions') {
+      const snap = dollManager.getStatusSnapshot();
+      if (!snap.genome) return { output: 'No Doll initialized.', stats: { apiCalls: 0, tokens: 0 } };
+      if (args[1] === 'cancel') {
+        const goal = snap.intentions.find(i => i.id === args[2] && (i.status === 'active' || i.status === 'blocked'));
+        if (!goal) return { output: 'Open intention not found.', stats: { apiCalls: 0, tokens: 0 } };
+        dollManager.store.saveIntention({ ...goal, status: 'cancelled', updatedAt: new Date().toISOString(), nextEligibleAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString() });
+        return { output: 'Intention cancelled: ' + goal.focus, stats: { apiCalls: 0, tokens: 0 } };
+      }
+      return { output: snap.intentions.map(i => '[' + i.status + '] ' + i.id + ' / ' + i.focus + '\n  ' + i.checkpoint + (i.nextAction ? '\n  Next: ' + i.nextAction : '')).join('\n') || 'No intentions yet.', stats: { apiCalls: 0, tokens: 0 } };
     }
 
     if (sub === 'traits') {

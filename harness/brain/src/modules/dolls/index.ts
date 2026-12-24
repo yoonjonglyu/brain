@@ -37,6 +37,7 @@ import type {
   DollIdentityGenome,
   DollIdentityProjectionContext,
   DollInnerState,
+  DollIntention,
   DollInteractionDensity,
   DollJournalEntry,
   DollIdentitySnapshot,
@@ -56,6 +57,7 @@ export * from './drives/drive-registry.js';
 export * from './channel-bridge.js';
 export * from './heartbeat-engine.js';
 export * from './evolution-engine.js';
+export * from './intention-engine.js';
 export * from './sticker-pack.js';
 export * from './expression-mapper.js';
 export * from './interaction-policy.js';
@@ -124,10 +126,11 @@ export class DollManager {
     beliefs: BeliefAtom[];
     recentJournal: DollJournalEntry[];
     snapshots: DollIdentitySnapshot[];
+    intentions: DollIntention[];
   } {
     const genome = dollId ? this.store.getDoll(dollId) : (this.store.getMountedDoll() || this.store.getDoll());
     if (!genome) {
-      return { mounted: false, genome: null, state: null, beliefs: [], recentJournal: [], snapshots: [] };
+      return { mounted: false, genome: null, state: null, beliefs: [], recentJournal: [], snapshots: [], intentions: [] };
     }
     const state = this.stateMachine.applyCircadianDecay(this.store.getState(genome.id));
     return {
@@ -137,6 +140,7 @@ export class DollManager {
       beliefs: this.store.listBeliefs(genome.id),
       recentJournal: this.store.listJournal(genome.id, 10),
       snapshots: this.store.listSnapshots(genome.id, 10),
+      intentions: this.store.listIntentions(genome.id),
     };
   }
 
@@ -193,11 +197,12 @@ export class DollManager {
   public recordBeliefEvidence(
     category: BeliefCategory,
     statement: string,
-    dollId?: string
+    dollId?: string,
+    sourceId?: string
   ): BeliefAtom {
     const target = dollId ? this.store.getDoll(dollId) : (this.store.getMountedDoll() || this.store.getDoll());
     if (!target) throw new Error('No Doll initialized.');
-    return this.evolution.recordEvidence(target.id, { category, statement });
+    return this.evolution.recordEvidence(target.id, { category, statement, sourceId });
   }
 
   public resolveExpression(signal: ProgressSignal, ctx: ExpressionContext = {}): DollExpressionResolution {
@@ -280,6 +285,7 @@ export function registerDollListeners(): void {
       profileId: session?.profile?.profileId || roleName,
       isAutonomousDoll: Boolean(session?.context?.unattendedDoll),
       iteration,
+      identityTokenBudget: session?.context?.identityTokenBudget,
     });
   });
 
@@ -293,6 +299,9 @@ export function registerDollListeners(): void {
       const state = mgr.store.getState(mounted.id);
       const next = mgr.stateMachine.applyUserInteraction(state, Boolean(payload.isSuccess));
       mgr.store.saveState(next);
+      if (!payload.isConversational && !payload.isSafetyRefusal) {
+        mgr.store.signal(mounted.id, payload.isSuccess ? 'task_completed' : 'task_failed');
+      }
     } catch {}
   });
 }

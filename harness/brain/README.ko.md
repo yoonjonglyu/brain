@@ -58,7 +58,7 @@ Brain은 **하네스(실행 엔진·도구·기억·가드레일)**와 그 위�
 | **자율성·시간** | 명시적 크론/태스크만 실행 | 사용자 입력 대기(수동적) | **플러그형 Drives(`curiosity`, `care`, `craft`, `order`) + Quiet Hours · 생체 상태 전이** |
 | **코어 결합도** | 코어 런타임 기본 | 프로파일 격리 | **Zero Core Coupling (미장착 시 토큰 0 · DB I/O 0)** |
 
-- **결정론적 `<doll_identity>` 컴파일러**: `dolls.db`의 게놈·내적 상태를 **상한 `<= 280` tokens** XML로 컴파일해 work(`low`)·일상(`medium`)·자율(`full`) 강도를 자동 조절하며 불변 `<system>`을 훼손하지 않습니다.
+- **결정론적 `<doll_identity>` 컴파일러**: `dolls.db`의 게놈·내적 상태를 **280-token 목표(핵심 Anchor 원칙 보존)** XML로 컴파일해 work(`low`)·일상(`medium`)·자율(`full`) 강도를 자동 조절하며 불변 `<system>`을 훼손하지 않습니다.
 - **Fail-Closed 자율 Heartbeat**: `dollAllowedTools` 화이트리스트 강제, 경량 `chat` 프로파일(`maxIterations: 4`, 틱당 토큰 `~86%` 절감), Doll 전용 워크스페이스(`~/.brain/dolls/<id>/workspace`), 야간 Quiet Hours 발화 억제 및 일일 상한 적용.
 - **경계 기반 진화 & 즉시 롤백**: `evidenceCount >= 3` 근거 누적 신념 승격, 성찰 사이클당 성향 드리프트 `|delta| <= 0.03` 제한, Anchor 원칙 HITL 잠금, 매 진화 직전 스냅샷 백업 및 `/doll rollback` 복원 지원.
 
@@ -67,8 +67,11 @@ Brain은 **하네스(실행 엔진·도구·기억·가드레일)**와 그 위�
 /doll init Aria
 /doll status
 /doll heartbeat --dry-run
+/doll intentions
 /doll help
 ```
+
+- **Doll v2 지속 목표**: 재시작 후에도 목표와 체크포인트를 이어가며, 이벤트 기반 Heartbeat, 실패 백오프, 근거 중복 방지, 사용자 정책과 Drive 도구의 교집합, 호출 전 토큰 예산 검사를 지원합니다. CLI 또는 웹에서 목표 조회/취소 가능.
 
 > 상세 설계 명세: [`docs/DOLLS_ARCHITECTURE.md`](./docs/DOLLS_ARCHITECTURE.md)
 

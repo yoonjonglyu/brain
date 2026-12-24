@@ -105,7 +105,16 @@ export class Harness {
       modelOverride,
       modelCapabilities: resolvedCapabilities,
     };
-    const budgetCheck = await budgetManager.enforceBudgetAsync(session, promptBook, roleId, templateId, userInput, budgetOptions, targetLimit);
+    // Autonomous budget checks must not trigger an extra paid semantic-compaction call.
+    const dollRemaining = session.context?.unattendedDoll === true ? Number(options.dollRemainingTokens) : NaN;
+    const boundedDoll = Number.isFinite(dollRemaining);
+    if (session.context?.unattendedDoll === true && !boundedDoll) throw new Error('Doll run has no valid token budget');
+    const budgetCheck = boundedDoll
+      ? budgetManager.enforceBudget(session, promptBook, roleId, templateId, userInput, budgetOptions, targetLimit)
+      : await budgetManager.enforceBudgetAsync(session, promptBook, roleId, templateId, userInput, budgetOptions, targetLimit);
+    // Input count is estimated; leave headroom and require a small completion allocation.
+    const dollOutputCap = boundedDoll ? Math.min(1024, Math.floor(dollRemaining - Math.ceil(budgetCheck.totalTokens * 1.1))) : undefined;
+    if (dollOutputCap !== undefined && dollOutputCap < 64) throw new Error('Doll token budget cannot fit the assembled prompt');
     if (budgetCheck.compacted && typeof options.onCompacted === 'function') {
       options.onCompacted(budgetCheck);
     }
@@ -116,6 +125,7 @@ export class Harness {
     const rawOutput = await modelManager.generate(prompt.user, {
       system: prompt.system,
       modelOverride,
+      ...(dollOutputCap !== undefined ? { dollOutputCap } : {}),
       sessionId: (session as any)?.sessionId || (session as any)?.id || '',
       ...(Array.isArray(options.excludeModelIds) && options.excludeModelIds.length > 0
         ? { excludeModelIds: options.excludeModelIds }

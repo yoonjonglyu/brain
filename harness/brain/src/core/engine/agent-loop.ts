@@ -186,6 +186,11 @@ export class AgentLoop {
 
       let rawOutput: string;
       const callMeta: { modelId?: string; usage?: { prompt: number; completion: number; total: number } } = {};
+      const dollBudget = session.context?.unattendedDoll === true ? Number(session.context?.dollRunTokenBudget) : NaN;
+      const dollRemaining = Number.isFinite(dollBudget) ? Math.max(0, dollBudget - stats.tokens) : undefined;
+      if (dollRemaining !== undefined && dollRemaining < 64) {
+        return { output: 'Doll token budget exhausted.', stats, history: currentHistory, isAborted: true };
+      }
       try {
         const baseLayer = contextManager.getLayer(session);
         const loopLayer = loopCompactedSummary
@@ -228,6 +233,7 @@ export class AgentLoop {
             ...(excludedSchemaModels.size > 0 ? { excludeModelIds: Array.from(excludedSchemaModels) } : {}),
             iteration,
             _callMeta: callMeta,
+            ...(dollRemaining !== undefined ? { dollRemainingTokens: dollRemaining } : {}),
             ...(pendingImages.length > 0 ? { images: pendingImages } : {}),
             onCompacted: (compactionRes: any) => {
               // Keep full in-turn history non-destructively so fallback to larger-window models restores full context
@@ -249,6 +255,16 @@ export class AgentLoop {
         // Reset security breach tracker on successful harness execution
         consecutiveSecurityBreaches = 0;
       } catch (err: any) {
+        if (dollRemaining !== undefined && callMeta.usage) {
+          stats.apiCalls++;
+          stats.tokens += callMeta.usage.total || 0;
+          stats.promptTokens = (stats.promptTokens || 0) + (callMeta.usage.prompt || 0);
+          stats.completionTokens = (stats.completionTokens || 0) + (callMeta.usage.completion || 0);
+        }
+        if (dollRemaining !== undefined && !(err instanceof HarnessGuardrailError)) {
+          return { output: 'Doll inference stopped: ' + String(err?.message || err).slice(0, 200),
+            stats, history: currentHistory, isAborted: true };
+        }
         if (err instanceof HarnessGuardrailError) {
           logger.warn(`[Engine] Guardrail violation caught (iter ${iteration}, category=${err.category}): ${err.message}`);
           if (err.category === 'xml_format') {
@@ -302,6 +318,10 @@ export class AgentLoop {
       stats.tokens += (usage.total || 0);
       stats.promptTokens = (stats.promptTokens || 0) + (usage.prompt || 0);
       stats.completionTokens = (stats.completionTokens || 0) + (usage.completion || 0);
+      if (dollRemaining !== undefined && stats.tokens > dollBudget) {
+        return { output: 'Doll token budget exceeded; no further tools or model calls.', stats,
+          history: currentHistory, isAborted: true };
+      }
 
       // Detect safety refusal soft-landing for persona and character profiles
       const roleId = session.profile?.profileId || session.context?.role || 'developer';

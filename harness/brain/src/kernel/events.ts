@@ -21,6 +21,7 @@ export interface DollActivityPayload {
     | 'toggled'
     | 'drive_updated'
     | 'heartbeat_completed'
+    | 'heartbeat_failed'
     | 'belief_recorded'
     | 'anchor_approved'
     | 'evolved'

@@ -131,6 +131,21 @@ export interface DollIdentityGenome {
   updatedAt: string;
 }
 
+export type DollIntentionStatus = 'active' | 'completed' | 'blocked' | 'cancelled';
+export interface DollIntention {
+  id: string;
+  dollId: string;
+  driveId: DriveId;
+  focus: string;
+  status: DollIntentionStatus;
+  checkpoint: string;
+  nextAction: string;
+  attempts: number;
+  nextEligibleAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DollInnerState {
   dollId: string;
   activity: DollActivity;
@@ -141,6 +156,7 @@ export interface DollInnerState {
   currentFocus: string | null;
   lastInteractionAt: string | null;
   lastHeartbeatAt: string | null;
+  lastStateUpdateAt?: string | null;
   lastEvolutionAt?: string | null;
   unansweredPingCount: number;
   dailyRunsUsed: number;
@@ -176,6 +192,7 @@ export interface DollIdentityProjectionContext {
   isChar?: boolean;
   isAutonomousDoll?: boolean;
   iteration?: number;
+  identityTokenBudget?: number;
 }
 
 export interface DriveContext {
@@ -209,7 +226,7 @@ export interface HeartbeatRunnerLike {
     session: any,
     input: string,
     history?: any[]
-  ) => Promise<{ output?: string; stats?: { tokens?: number; apiCalls?: number }; error?: any }>;
+  ) => Promise<{ output?: string; stats?: { tokens?: number; apiCalls?: number }; error?: any; interrupted?: boolean; isAborted?: boolean; isSafetyRefusal?: boolean }>;
 }
 
 export interface HeartbeatResult {
@@ -227,6 +244,8 @@ export interface HeartbeatResult {
   journalEntry?: DollJournalEntry;
   sharedWithUser?: boolean;
   output?: string;
+  intention?: DollIntention;
+  failed?: boolean;
 }
 
 export interface EvolutionCycleResult {

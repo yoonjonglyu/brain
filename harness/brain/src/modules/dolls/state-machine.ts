@@ -19,9 +19,10 @@ export class DollStateMachine {
     let nextEnergy = state.energy;
     let nextActivity: DollActivity = state.activity;
 
-    if (state.lastHeartbeatAt) {
-      const elapsedHours = Math.max(0, (now.getTime() - new Date(state.lastHeartbeatAt).getTime()) / (1000 * 60 * 60));
-      if (elapsedHours >= 0.5) {
+    const lastUpdate = state.lastStateUpdateAt || state.lastHeartbeatAt;
+    if (lastUpdate) {
+      const elapsedHours = Math.max(0, (now.getTime() - new Date(lastUpdate).getTime()) / (1000 * 60 * 60));
+      if (elapsedHours > 0) {
         nextEnergy = clamp(nextEnergy + Math.min(0.4, elapsedHours * 0.08), 0.1, 0.95);
       }
     }
@@ -40,6 +41,7 @@ export class DollStateMachine {
       dailyRunsUsed: rolledOver ? 0 : state.dailyRunsUsed,
       dailyTokensUsed: rolledOver ? 0 : state.dailyTokensUsed,
       usageDateKey: todayKey,
+      lastStateUpdateAt: now.toISOString(),
     };
   }
 

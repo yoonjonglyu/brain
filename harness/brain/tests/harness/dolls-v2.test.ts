@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DollManager, intersectDollAllowedTools } from '../../src/modules/dolls/index.js';
+import harness from '../../src/harness/index.js';
+import budget from '../../src/core/context/budget.js';
+import models from '../../src/models/index.js';
+import stateManager from '../../src/infra/state/index.js';
+
+process.env.BRAIN_TEST_RUN = '1';
+async function main() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-doll-v2-'));
+  const prior = process.env.BRAIN_DATA_DIR;
+  process.env.BRAIN_DATA_DIR = dir;
+  const db = path.join(dir, 'dolls.db');
+  let m = new DollManager(db);
+  const t = (mins: number) => new Date(Date.UTC(2026, 11, 24, 12, mins));
+  try {
+    assert.deepEqual(intersectDollAllowedTools(['file.readFileAsync'], ['file.*']), ['file.readFileAsync']);
+    assert.deepEqual(intersectDollAllowedTools(['file.*'], ['file.readFileAsync']), ['file.readFileAsync']);
+    assert.deepEqual(intersectDollAllowedTools([], ['file.writeFileAsync']), []);
+    const g = m.initDefaultDoll({ id: 'v2-' + path.basename(dir) });
+    g.autonomy.timezone = 'UTC';
+    g.autonomy.heartbeatIntervalMinutes = 30;
+    g.autonomy.dailyTokenBudget = 5000;
+    g.autonomy.maxDailyAutonomousRuns = 10;
+    g.autonomy.allowedTools = ['file.readFileAsync'];
+    for (const id of Object.keys(g.drives) as (keyof typeof g.drives)[]) {
+      g.drives[id].enabled = id === 'craft';
+      g.drives[id].cooldownMinutes = 0;
+    }
+    m.store.saveDoll(g);
+    const dry = await m.tickHeartbeatIfDueAsync({ force: true, dryRun: true, now: t(0) });
+    assert.equal(dry.dryRun, true);
+    assert.equal(m.store.listIntentions(g.id).length, 0);
+    assert.equal(fs.existsSync(dry.workspaceDir!), false, 'dry-run does not create workspace');
+    let runs = 0;
+    const first = await m.tickHeartbeatIfDueAsync({ force: true, now: t(0), runner: { run: async (session) => {
+      runs++;
+      assert.deepEqual(session.context.dollAllowedTools, ['file.readFileAsync']);
+      assert.equal(session.context.dollRunTokenBudget, 5000);
+      return { output: JSON.stringify({ outcome: 'continue', summary: 'Verified first source', nextAction: 'Compare second source', shareWithUser: false }), stats: { tokens: 100 }};
+    }}});
+    assert.equal(first.intention?.status, 'active');
+    assert.equal(first.intention?.nextAction, 'Compare second source');
+    const goalId = first.intention!.id;
+    m.store.close();
+    m = new DollManager(db);
+    const tooEarly = await m.tickHeartbeatIfDueAsync({ now: t(4), runner: { run: async () => { throw Error('unexpected'); }}});
+    assert.equal(tooEarly.skippedReason, 'interval_not_due');
+    m.store.signal(g.id, 'task_completed', t(5));
+    const second = await m.tickHeartbeatIfDueAsync({ now: t(6), runner: { run: async (_sess, prompt) => {
+      runs++;
+      assert.ok(prompt.includes('Compare second source'));
+      assert.ok(prompt.includes('task_completed'));
+      return { output: JSON.stringify({ outcome: 'complete', summary: 'Compared sources', shareWithUser: false }), stats: { tokens: 100 }};
+    }}});
+    assert.equal(second.intention?.id, goalId);
+    assert.equal(second.intention?.status, 'completed');
+    assert.equal(runs, 2);
+    assert.equal(m.store.getSignal(g.id), null);
+    const lease = m.store.claimHeartbeat(g.id);
+    assert.ok(lease);
+    const competing = new DollManager(db);
+    try { assert.equal((await competing.tickHeartbeatIfDueAsync({ force: true, now: t(40) })).skippedReason, 'heartbeat_already_running'); }
+    finally { competing.store.close(); m.store.releaseHeartbeat(g.id, lease!); }
+    const fail = await m.tickHeartbeatIfDueAsync({ force: true, now: t(40), runner: { run: async () => ({
+      error: new Error('provider failure'), output: JSON.stringify({ shareWithUser: true, shareMessage: 'fake success' }), stats: { tokens: 23 }
+    })}, dispatcher: async () => { throw Error('must not dispatch'); } });
+    assert.equal(fail.failed, true);
+    assert.equal(fail.sharedWithUser, false);
+    assert.equal(fail.intention?.status, 'blocked');
+    assert.equal(m.store.getState(g.id, t(40)).dailyTokensUsed, 223);
+    assert.equal((await m.tickHeartbeatIfDueAsync({ force: true, now: t(41) })).skippedReason, 'no_eligible_drive');
+    const atom = m.recordBeliefEvidence('interest', 'Distinct feedback', g.id, 'msg-1');
+    assert.equal(m.recordBeliefEvidence('interest', 'Distinct feedback', g.id, 'msg-1').evidenceCount, 1);
+    assert.equal(m.recordBeliefEvidence('interest', 'Distinct feedback', g.id, 'msg-2').evidenceCount, 2);
+    assert.equal(m.store.listEvidenceSources(g.id, atom.id).length, 2);
+    const xml = m.compiler.compileXml(g, null, [], [], { profileId: 'developer', identityTokenBudget: 64 });
+    for (const a of g.anchor.nonNegotiablePrinciples) assert.ok(xml.includes(a.statement));
+    const s = m.store.getState(g.id, t(40));
+    const a = m.stateMachine.applyCircadianDecay(s, t(45));
+    const b = m.stateMachine.applyCircadianDecay(a, t(45));
+    assert.equal(a.energy, b.energy, 'same timestamp cannot repeatedly recover energy');
+    const oldBudget = budget.enforceBudget;
+    const oldGenerate = models.generate;
+    let calls = 0;
+    try {
+      budget.enforceBudget = (() => ({ prompt: { system: '', user: 'test' }, totalTokens: 1000, targetBudget: 1000, compacted: false, level: 0 })) as any;
+      models.generate = (async () => { calls++; return ''; }) as any;
+      await assert.rejects(() => harness.execute('chat', '', 'test', { session: { context: { unattendedDoll: true } }, dollRemainingTokens: 100 }), /Doll token budget/);
+      assert.equal(calls, 0);
+    } finally { budget.enforceBudget = oldBudget; models.generate = oldGenerate; }
+    console.log('Doll v2: persistent goal, event wake, least privilege, lease, failure backoff, dry run, evidence, identity and budget admission passed.');
+  } finally {
+    m.store.close();
+    stateManager.close();
+    if (prior === undefined) delete process.env.BRAIN_DATA_DIR; else process.env.BRAIN_DATA_DIR = prior;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+main().catch(e => { console.error(e); process.exitCode = 1; });
