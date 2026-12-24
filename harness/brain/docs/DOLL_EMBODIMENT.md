@@ -21,9 +21,18 @@ The current animation is lightweight CSS transform motion, not a new frame-by-fr
 sprite pack. A future custom sprite runtime can build on the same seven-state contract.
 The browser preferences do not modify Doll genome, permissions, or saved data.
 
+## Multi-Channel Embodiment (Telegram, Discord, Slack)
+
+- **Telegram**: Native 512×512 transparent WebP stickers (`sendSticker`) driven by the 7-state expression mapper.
+- **Discord**: Color-coded Rich Embeds with optional PNG sticker thumbnails (`sendEmbed`), non-blocking Gateway Presence updates (Opcode 3), and message emoji reactions (`addReaction`).
+- **Slack**: Block Kit Doll status cards (`sendDollCard`) and Slack shortcode reactions (`reactions.add`) with thread preservation.
+- **Per-Channel Policies & Routing**: Override interaction density, sticker/card dispatch, and Quiet Hours per platform via `/doll density <telegram|slack|discord> <quiet|milestone|expressive> [stickers:on|off] [quiet:HH-HH]`, and route autonomous Heartbeat proactive pings via `/doll channel target <telegram|slack|discord|all|platform:channelId>`. Critical HITL/error states bypass Quiet Hours.
+
 Validation: tests/server/doll-embodiment.test.ts executes the actual companion UI script
 with mocked DOM and Web Speech APIs, covering disabled defaults, state isolation,
 repeated-event continuity, local voice selection, Korean detection, callback races,
 foreground gating and silence when no local voice exists. The Web UI parity suite
-checks DOM ids, localization and static server assets. Hardware voice output depends
-on installed local voices, and automated tests do not play sound.
+checks DOM ids, localization and static server assets. Multi-channel Doll parity,
+per-platform policies, remote kill-switch, voice note STT, and Discord slash commands
+are covered by tests/harness/multi-channel-and-doll-parity.test.ts. Hardware voice
+output depends on installed local voices, and automated tests do not play sound.
