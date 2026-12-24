@@ -50,30 +50,28 @@ Brain Gateway는 시스템의 **외부 접점(Ingress Perimeter)**을 총괄하�
     ```json
     {
       "sessionId": "sess-user-01",
-      "profile": "senior-fullstack-coder",
+      "model": "brain:developer",
       "messages": [{ "role": "user", "content": "auth.ts 리팩토링해줘" }],
       "stream": true
     }
     ```
-  - Response (SSE):
-    - `event: thinking` $\rightarrow$ 모델 내부 사고 청크 전달
-    - `event: tool_call` $\rightarrow$ 호출된 도구 정보
-    - `event: content` $\rightarrow$ 사용자 최종 응답 토큰 스트림
-    - `event: interrupted` $\rightarrow$ Tier 4 작업 승인 대기 이벤트
-    - `event: done` $\rightarrow$ 턴 완료 및 메트릭스(토큰, 소요시간)
+  - Response (SSE): OpenAI 호환 `data: {...}` 청크 및 `data: [DONE]` 종결자. CLI·Web Cockpit 전용 진행/승인 이벤트와 동일한 포맷으로 가정하지 않습니다.
 
 ### 2.2 2) 세션 제어 엔드포인트
-- **`POST /v1/sessions`**: 신규 세션 생성 및 프로파일 지정.
-- **`GET /v1/sessions/:id`**: 세션 상태, 워킹 메모리, 활성 플랜 조회.
-- **`DELETE /v1/sessions/:id`**: 세션 아카이브 및 삭제.
+- **`GET /v1/sessions`**: 세션 요약 목록.
+- **`POST /v1/sessions/:id/switch`**: 해당 세션 프로파일 변경.
+- **`GET /v1/sessions/:id`**: 세션 히스토리, 활성 모델, 현재 프로파일, 실행 원장 및 승인 대기 상태 조회.
+- **`DELETE /v1/sessions/:id`**: 세션 삭제.
+- **`GET /v1/health`**: 서버 기본 표시 언어 `locale` 포함.
+- **`POST /v1/sessions/:id/chat`**, **`POST /v1/sessions/:id/chat/stream`**: 선택적 `locale: "en" | "ko"`는 해당 요청의 표시 언어만 지정합니다. 세션 선호나 모델 응답 언어를 바꾸지 않습니다. 스트림 이벤트는 `progress`, `done`, `error`입니다.
 
 ### 2.3 3) 인간 개입(HITL) 승인 엔드포인트
 - **`POST /v1/sessions/:id/approve`**
-  - Body: `{ "interruptId": "int-1234", "approved": true, "feedback": "사용자 승인 완료" }`
-  - 게이트웨이가 하네스의 `runner.resume(session, interruptId, approved, feedback)` 메서드로 즉시 신호 전달.
+  - Body: `{ "interruptId": "int-1234", "approved": true, "feedback": "사용자 승인 완료", "scope": "once", "locale": "ko" }`
+  - 게이트웨이가 하네스의 `runner.resume(session, interruptId, approved, feedback, scope)` 메서드로 즉시 신호 전달.
 
 ### 2.4 4) 도구 생태계 엔드포인트
-- **`GET /v1/skills`**: 현재 시스템에 로드된 11대 아토믹 도구 모듈(`clarify`, `cron`, `editor`, `file`, `git`, `memory`, `shell`, `skill`, `system`, `task`, `web`) 및 연결된 MCP 서버(`mcp_*`)의 메타데이터 반환.
+- **`GET /v1/skills`**: 현재 시스템에 로드된 13대 내장 도구 모듈(`clarify`, `cron`, `editor`, `file`, `git`, `memory`, `self`, `shell`, `skill`, `system`, `task`, `voice`, `web`) 및 동적으로 등록된 플러그인·MCP 도구의 메타데이터 반환. 서버 연결·필터·리소스/프롬프트 사용은 [MCP 운영 가이드](MCP.md) 참고.
 
 ### 2.5 5) Google Research Harness² 재귀 하네싱 엔드포인트
 - **`GET /v1/harness2/status`**: 8대 수정 가능 컴포넌트(c1..c8) 및 도메인 라이브러리 상태 반환.
@@ -143,5 +141,5 @@ Brain Gateway는 시스템의 **외부 접점(Ingress Perimeter)**을 총괄하�
 
 - Inspect first with `inspectDesktopAsync`; mark IDs are tied to the latest session-owned observation (20s mark TTL, 60s coordinate observation TTL). Pass `observationId` and `expectedName` to `clickElementAsync` when available. Missing, stale, off-screen, disabled or mismatched targets are blocked; re-inspect after input. Window identity and geometry must still match. Windows eligible single left-clicks use native UIA InvokePattern; only unsupported invocation permits guarded coordinate fallback. Explicit `space: physical` is required for raw screen coordinates; default is normalized 0..1000 capture coordinates.
 - Web Cockpit includes the displayed frame ID with pointer input, rejects stale frames and refreshes without auto-retrying. Verification reports `change_observed`, `no_change_observed` or `inconclusive`; dispatch and screen change do not prove the intended task outcome. BASIC can use the configured verifier for evidence interpretation; no blind retry.
-- Telegram, Slack and Discord support voice-note/audio transcription through configured `BRAIN_STT_CMD`/`BRAIN_WHISPER_CMD`, and RBAC-checked remote kill-switch controls for active tasks. See [Voice architecture](LIVE_VOICE_CONTROL_ARCHITECTURE.md); Phase 2 live control remains prototype.
+- Telegram, Slack and Discord support voice-note/audio transcription through configured `BRAIN_STT_CMD`/`BRAIN_WHISPER_CMD`, and RBAC-checked remote kill-switch controls for active tasks. See [Voice architecture](LIVE_VOICE_CONTROL_ARCHITECTURE.md); Phase 2 live control remains prototype. Cancellation propagates through active runner/plan/child loops and supported model/tool transports, including MCP; queued gateway turns identified before the stop are cancelled. Stop is cooperative, not a rollback of completed effects or a guarantee that every external server/tool terminates immediately. UI and approval/progress/stop messages resolve per-request/session/channel locale; [language settings](I18N.md) are separate from model response preferences.
 - A reboot can launch a gateway whose heartbeat commit reflects current Git HEAD but whose compiled bundle is older. Verify actual build artifacts and restart after a build when source has changed; see [Gateway operations](GATEWAY_OPERATIONS.md).

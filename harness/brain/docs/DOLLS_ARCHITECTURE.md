@@ -450,7 +450,7 @@ sequenceDiagram
 ### Doll-4: Mission Control `Dolls` 웹 콕핏 UI & 실시간 SSE (Implemented)
 - **산출물**: `src/server/routes/{doll-routes,dashboard-routes}.ts`, `src/server/web/{doll-view.js,companion-ui.js,aria-logo.png,aria-logo.svg,store.js,cockpit-views.js,index.html,i18n.js,style.css}`, SSE `doll_activity` / `agent_activity` 브로드캐스트.
 - **검증 기준 ([tests/server/web-ui-parity.test.ts](../tests/server/web-ui-parity.test.ts))**:
-  1. 337개 EN/KO i18n 키 대칭, 313개 정적 DOM ID 무결성, Web UI 정적 에셋(`aria-logo.png`, `aria-2d.png`, `aria-sd.png`, `stickers/*.png|webp|json` 포함 29개 빌드 에셋) & SSE 통합 검증.
+  1. 현재 미출시 소스 기준 478개 EN/KO i18n 키 대칭, 325개 참조 키 및 314개 정적 DOM ID 무결성, Web UI 정적 에셋(`aria-logo.png`, `aria-2d.png`, `aria-sd.png`, `stickers/*.png|webp|json` 포함 29개 빌드 에셋) & SSE 통합 검증.
 
 ### Doll-5: 작업 중 실시간 SD 스티커 인터랙션 & 투명 스티커 팩 (Implemented)
 - **산출물**: `assets/dolls/stickers/*`, `src/server/web/stickers/*`, `scripts/prepare_stickers.ps1`, `src/modules/dolls/{sticker-pack,expression-mapper,interaction-policy}.ts`, `src/gateway/doll-companion-hook.ts`, `src/gateway/providers/telegram.ts` (`sendSticker`).

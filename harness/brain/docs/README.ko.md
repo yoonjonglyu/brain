@@ -27,8 +27,8 @@
 | **[`COMPONENTS.md`](./COMPONENTS.md)** | **컴포넌트 아키텍처** | 페르소나(Persona), 스킬(Skills), 템플릿(Templates), 지식(Knowledge) 표준화 |
 | **[`PROMPTS.md`](./PROMPTS.md)** | **프롬프트 엔지니어링** | XML 프로토콜 v2.3.0 조립기, 템플릿, 컨텍스트 주입 |
 | **[`ROLES.md`](./ROLES.md)** | **페르소나 시스템** | 역할별 권한, 허용 도구 선언, 특화 지침 |
-| **[`I18N.md`](./I18N.md)** | **i18n** | UI locale resolution, per-session language, explicit response preference and coverage |
-| **[`MCP.md`](./MCP.md)** | **MCP** | Catalog, transport, tools, resources/prompts, configuration and diagnostics |
+| **[`I18N.md`](./I18N.md)** | **i18n** | UI 언어 결정, 세션별 설정, 독립 응답 언어 선호 및 적용 범위 |
+| **[`MCP.md`](./MCP.md)** | **MCP** | 프리셋, 전송 방식, 도구·리소스·프롬프트, 설정 및 진단 |
 | **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **도구 실행 생태계** | 13대 아토믹 도구 라이브러리(`self`, `voice` 포함) 및 런타임 가상 샌드박스 |
 | **[`INTERFACES.md`](./INTERFACES.md)** | **사용자 인터페이스** | CLI 터미널(TTY/인터랙티브), Mission Control 웹 콕핏(Bento 뷰, RSI 콘솔, Live Inspector, 실시간 SSE), REST/WS UX |
 | **[`MODELS.md`](./MODELS.md)** | **모델 게이트웨이** | 다중 LLM 프로바이더 추상화, 지능형 라우팅, 장애 폴백 메쉬, 토큰/비용 계량 |
@@ -111,4 +111,5 @@
 
 - [Adaptive BASIC model routing / 기본 적응 실행](MODELS.md), [runtime setting](CONFIG.md), [desktop observation and gateway](GATEWAY.md).
 - [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [nine official plugins](../../../plugins/README.md).
-- [Unreleased changelog and verification scope](../CHANGELOG.md). Current source has 87 discovered hermetic suites; historical phase counts above are release-specific. [Adaptive context policy](ADAPTIVE_CONTEXT_POLICY.md) is a design proposal, not the implemented BASIC routing.
+- [MCP 설치·운영](MCP.md), [UI와 응답 언어 설정](I18N.md), [게이트웨이 중단 범위](GATEWAY.md).
+- [미출시 변경 내역과 검증 범위](../CHANGELOG.md). 현재 소스 `3447aa1`에서 헤르메틱 테스트 91/91 통과; 위 단계별 테스트 수는 각 릴리스 당시의 기록입니다. [적응형 컨텍스트 정책](ADAPTIVE_CONTEXT_POLICY.md)은 설계 제안이며 구현된 BASIC 라우팅과 구분됩니다.

@@ -24,6 +24,7 @@ For standalone npm installation: `npm install -g ryuis-brain`. For a source chec
 - [Full Brain README](harness/brain/README.md) / [Korean README](harness/brain/README.ko.md)
 - [Gateway operations](harness/brain/docs/GATEWAY_OPERATIONS.md) / [한국어](harness/brain/docs/GATEWAY_OPERATIONS.ko.md)
 - [Architecture](harness/brain/BRAIN.md) / [Changelog](harness/brain/CHANGELOG.md)
+- [MCP setup and operations](harness/brain/docs/MCP.md) / [Interface and response languages](harness/brain/docs/I18N.md)
 - [Adaptive context policy proposal](harness/brain/docs/ADAPTIVE_CONTEXT_POLICY.md)
 
 Each plugin publishes independently. The workspace root is private; do not publish it.

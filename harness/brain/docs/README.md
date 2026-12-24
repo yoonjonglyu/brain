@@ -83,7 +83,7 @@ Historical implementation roadmaps kept for design traceability:
 12. **Phase 12: Production AI Agent Backend Subsystem (Completed ✅)**
     - Multi-tenant auth (`bk_live_...`), async job queue, worker pool, native RFC 6455 WebSocket gateway, and distributed telemetry.
 13. **Phase 13: SSOT Hardcoding Cleanup & Multi-Language Support (Completed ✅)**
-    - Declarative `config/models.json` presets, dynamic safety fallback mesh, SSOT versions, and complete i18n localization engine.
+    - Declarative `config/models.json` presets, dynamic safety fallback mesh, SSOT versions, and initial i18n infrastructure.
 14. **Phase 14: Multi-Gateway, Setup Wizard & Demand Expansion Modules (Completed ✅)**
     - Telegram, Slack (Socket Mode), and Discord (Gateway WS v10) with per-channel/thread session isolation, interactive `brain gateway setup` wizard, CostLedger (`budget.db`) + `/budget`, native Anthropic `/v1/messages`, Ollama auto-detection, Checkpoint Diff (`/rewind diff`), Sender RBAC + `audit.db`, zero-dependency MCP Client (`/mcp`), and HMAC Inbound Webhooks + `/recipe`.
 15. **Phase 15: Smart HITL, Uncompressed Guardrails, Model-Aware Compaction & Architectural Invariants (v2.0.2–2.0.3, Completed ✅)**
@@ -112,4 +112,5 @@ See [Elastic Context](ELASTIC_CONTEXT.md), [Guards](GUARDS.md) and [State](STATE
 
 - [Adaptive BASIC model routing / 기본 적응 실행](MODELS.md), [runtime setting](CONFIG.md), [desktop observation and gateway](GATEWAY.md).
 - [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [nine official plugins](../../../plugins/README.md).
-- [Unreleased changelog and verification scope](../CHANGELOG.md). Current source has 87 discovered hermetic suites; historical phase counts above are release-specific. [Adaptive context policy](ADAPTIVE_CONTEXT_POLICY.md) is a design proposal, not the implemented BASIC routing.
+- [MCP setup and operations](MCP.md), [interface and reply language preferences](I18N.md), and [gateway cancellation boundaries](GATEWAY.md).
+- [Unreleased changelog and verification scope](../CHANGELOG.md). Current source passed all 91 hermetic suites at `3447aa1`; earlier phase counts above are release-specific. [Adaptive context policy](ADAPTIVE_CONTEXT_POLICY.md) is a design proposal, not the implemented BASIC routing.

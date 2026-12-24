@@ -25,7 +25,7 @@ Brain 인터페이스 계층은 **"동일한 두뇌, 다양한 얼굴(One Brain,
       ┌─────────────────┼─────────────────┐                           │
       ▼                 ▼                 ▼                           ▼
 [CLI Terminal]     [Web Client]     [REST/WS API]               [Interaction Broker]
- • ANSI TTY         • React / SPA    • SSE & WebSocket           • CLI Prompt (Y/n)
+ • ANSI TTY         • Browser SPA    • SSE & WebSocket           • CLI Approval Commands
  • Thinking Accord  • Diff Viewer    • OpenAI-compatible         • Web Modal Popup
  • Stdout Flush     • Approval Modal • JSON EventStream          • API Approval Event
 ```
@@ -49,26 +49,24 @@ CLI 인터페이스는 로컬 개발자가 터미널 환경에서 가장 직관�
 4. **Final Response Phase**: 마크다운 신택스 하이라이팅이 적용된 텍스트 스트리밍 출력.
 
 ### 2.2 터미널 키보드 인터럽트 제어
-- **`Ctrl+C` (Single Press)**: 현재 모델 스트리밍 또는 도구 실행 즉시 취소(`AbortController.abort()`).
-- **`Ctrl+C` (Double Press)**: CLI 세션 즉시 완전 종료.
-- **`Ctrl+L`**: 터미널 화면 클리어 (세션 히스토리는 유지).
+- 현재 CLI는 대화형 readline 입력과 명시적인 `exit` 종료를 제공합니다. 단일/이중 Ctrl+C를 서로 다른 실행 중단 동작으로 매핑하는 전용 훅은 구현되어 있지 않습니다.
+- 활성 세션 실행 취소는 런타임 AbortSignal과 [게이트웨이 중단 기능](GATEWAY.md)을 참조하십시오.
 
 ### 2.3 CLI 전용 HITL 승인 인터랙션 (Interactive Prompt)
-Tier 4 고위험 도구 실행 감지 시 콘솔 입력을 일시 정지하고 경고 프롬프트를 출력합니다:
+Tier 4 고위험 도구 실행 감지 시 콘솔에 HITL 승인 배너와 대기 중인 작업을 표시합니다:
 ```text
 ⚠️  [SECURITY WARNING] High-Risk Action Detected (Tier 4)
 도구: file.deleteFileAsync
 대상: src/legacy/auth-v1.ts
 위험: 복구 불가능한 영구 파일 삭제
 
-작업을 승인하시겠습니까? (y/N): 
+/approve [once|session|always]  |  /reject [reason]
 ```
-- `y` / `yes` 입력 시: 하네스에 승인 신호 전달 후 파일 삭제 진행.
-- `n` / `Enter` (기본값) / 30초 무응답: 거절 신호 전달 및 피드백 주입.
+- 사용자 승인 범위를 명시하거나 `/reject`로 거절합니다. 기본 readline 입력에 Y/N 전용 승인 및 30초 자동 거절 규칙이 구현되어 있다고 가정하지 마십시오.
 
 ### 2.4 CLI 슬래시 커맨드 생태계
 - `[<model> | <profile>]: Brain > ` 프롬프트 실시간 동적 표시.
-- `/skills`: 7대 통합 스킬북(`file`, `shell`, `blender`, `web`, `git`, `editor`, `system`) 카탈로그 및 활성 도구 출력.
+- `/skills`: 13개 내장 도구군과 로드된 동적 도구/스킬 카탈로그를 조회합니다.
 - `/goal <설명>`: 장기 자율 프로젝트를 5단계 마일스톤으로 분해하여 24/7 비서 큐에 자동 등록.
 - `/tasks`: 24시간 비서 워커 가동 상태 및 태스크 큐 현황 조회.
 - `/task <제목> | <내용>`: 백그라운드 태스크 수동 등록.
@@ -77,7 +75,9 @@ Tier 4 고위험 도구 실행 감지 시 콘솔 입력을 일시 정지하고 �
 - `/profile [list|<id>]`: 에이전트 프로파일 전환.
 - `/model [list|help|sync|endpoint|<id>]`: 활성 LLM 모델 조회·변경, 실시간 벤더 카탈로그 동기화 및 엔드포인트 관리.
 - `/status`: 현재 세션, 메모리, 토큰 상태 출력.
-- `/approve [사유]` & `/reject [사유]`: Tier 4 HITL 인터럽트 승인/거절.
+- `/mcp catalog|install|list|tools|ping`: [외부 MCP 서버 연결 및 진단](MCP.md).
+- `/locale en|ko|auto` 및 `/locale response en|ko|auto`: [표시·응답 언어의 독립 설정](I18N.md).
+- `/approve [once|session|always]` & `/reject [사유]`: Tier 4 HITL 인터럽트 승인/거절.
 
 ---
 
@@ -93,7 +93,7 @@ Web UI는 일반 사용자 및 협업 환경을 위한 모던 SPA(Single Page Ap
 │   ├── <ProfileSelector> (developer, game-developer, chat, reviewer)
 │   ├── <ModelSelector> (gemini-3.8-flash, gemma4-26b)
 │   ├── <HeaderButtons>
-│   │   ├── <BtnSkillsModal> (🛠️ 7대 스킬북 카탈로그 모달)
+│   │   ├── <BtnSkillsModal> (🛠️ 도구 및 스킬 카탈로그 모달)
 │   │   ├── <BtnTasksModal> (📋 24/7 비서 업무 큐 및 브리핑 모달)
 │   │   └── <BtnHarness2Modal> (🧠 Harness² 도메인 라이브러리 모달)
 │   ├── <SessionBadge> & <LiveTokenBadge> (실시간 누적 토큰 계량)

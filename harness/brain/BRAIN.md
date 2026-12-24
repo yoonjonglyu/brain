@@ -7,6 +7,8 @@
 > **Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며, 장기 기억·멀티 페르소나·24/7 자율 비서·안전한 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 하네스**입니다.
 > 엄격한 XML 네이티브 통신 규약(Brain XML Protocol v2.3.0), 병렬 도구 호출, 실시간 사고 스트리밍(`<thinking>`), 무압축 불변 가드레일, 모델 기반 유동 컴팩션, 스마트 HITL(`Manual` / `Auto` / `Turbo` + Hardline Blocklist), 선택적 장착 자아 **`Dolls` (`Aria · 청룡`)** 및 멀티 모델 라우팅을 제공합니다.
 
+> **현재 미출시 소스 (v2.0.9 패키지, Protocol v2.3.0)**: 기존 릴리스 기록은 아래에 보존합니다. [MCP](docs/MCP.md) 프리셋·스트림 응답·리소스/프롬프트, [i18n](docs/I18N.md) 요청/세션별 UI와 별도 응답 언어, [게이트웨이 중단](docs/GATEWAY.md) 신호 전파, 적응형 BASIC 실행 및 관측 기반 데스크톱 입력은 미출시 변경입니다. 로컬 `3447aa1`에서 91/91 격리 테스트, Golden 24/24, 타입 검사 및 빌드/스모크 통과. [변경 내역](CHANGELOG.md).
+
 > **[2026-12 Production Release v2.0.9 / Protocol v2.3.0]**:
 > - **Parallel Tool Calling**: 단일 턴 내 다중 `<tool_call>` 배치 실행 지원 (독립적 읽기 도구만 병렬 실행하고, 변경·미확인 효과는 순차 실행하여 경합을 방지).
 > - **Transparent Thinking**: 중간 진행 상황과 계획을 `<thinking>` 태그로 분리하여 CLI/UI 및 메신저에 실시간 브로드캐스팅.
@@ -794,7 +796,7 @@ Brain은 어떤 OS(Linux/macOS/Windows), 컨테이너(Docker), 또는 개인 서
 ### 8.1 핵심 배포 아키텍처 원칙 (Portability Principles)
 1. **패키지 루트와 사용자 홈 격리 (`PACKAGE_ROOT` vs `USER_HOME`)**:
    - 패키지 바이너리가 전역 npm 디렉터리(`/usr/local/lib/node_modules/brain`)나 읽기 전용 컨테이너 레이어에 설치되어도, 모든 가변 데이터(세션, 장기기억 SQLite DB, 태스크 큐, 환경설정, 로그)는 사용자 홈 디렉터리(`~/.brain` 또는 `%USERPROFILE%\.brain`)에 안전하게 저장됩니다.
-   - 단, 개발 저장소 자체에서 소스 코드를 실행할 때는 기존과 동일하게 `./data`를 우선 사용하여 기존 개발 환경 및 **78개 헤르메틱 격리 테스트 스위트**와의 100% 호환성을 보장합니다.
+   - 개발 저장소에서 실행하더라도 운영 데이터 경로는 `BRAIN_DATA_DIR` 우선, 그렇지 않으면 `BRAIN_HOME/data`(기본 `~/.brain/data`)입니다. 개발 저장소에서도 자동으로 `./data`에 쓰지 않습니다. 테스트는 별도 샌드박스를 사용합니다.
 2. **최초 실행 시 자동 온보딩 부트스트랩 (`ensureBrainHomeInitialized`)**:
    - `brain` 명령어가 처음 실행될 때 `~/.brain/` 트리가 없으면 필요한 디렉터리(`config/`, `profiles/`, `skills/`, `data/`, `sessions/`, `tasks/`, `logs/`)를 자동 생성하고 기본 정책(`harness-policy.json`), 모델 프로필, `.env` 템플릿을 복사합니다.
 3. **듀얼 런타임 엔트리포인트 (`bin/brain.js` & `dist/`)**:

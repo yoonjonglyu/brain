@@ -100,7 +100,7 @@ Brain cleanly separates **Harness** (the execution engine, tools, memory, and sa
 | **SQLite WAL Multi-Process Concurrency** | Dedicated high-concurrency storage engines (`tasks.db`, `profiles.db`, `dolls.db`, `chronicle.db`, `domain_library.db`, `gates.db`, `budget.db`, `audit.db`, `webhooks.db`) for lock-free simultaneous multi-process operations. |
 | **Smart HITL, Hardline Blocklist & Security** | 4-tier risk classification, `Manual` / `Auto` / `Turbo (/yolo)` policy modes, 4-choice Web/CLI & 3-button Messenger HITL scopes (`Once` / `Session` / `Reject`), unbypassable **Hardline Blocklist**, **SSRF Guard**, sender **RBAC**, **Audit Trail**, and **CostLedger** USD caps. |
 | **24/7 Multi-Gateway Daemon** | Always-on presence on **Telegram, Slack (Socket Mode), and Discord (Gateway WS v10)** with isolated per-channel/thread sessions, debounced live progress streaming, multimodal attachments, event deduplication, `brain gateway setup`, and windowless Windows Interactive Logon Task (`brain gateway startup`). |
-| **Native MCP Client & Inbound Webhooks** | Zero-dependency **MCP Client** (`stdio` / `HTTP`) bridging external tools into `kernelToolRegistry`, HMAC-SHA256 **Inbound Webhooks** (`POST /v1/hooks/:id`), and one-click `/recipe` automation templates. |
+| **Native MCP Client & Inbound Webhooks** | Zero-dependency **MCP Client** (`stdio` / `HTTP`) bridging external tools into `kernelToolRegistry`, HMAC-SHA256 **Inbound Webhooks** (`POST /v1/hooks/:id`), and one-click `/recipe` automation templates. [MCP operations](docs/MCP.md) |
 | **Modular AI Agent Backend Subsystem** | Multi-tenant auth (`BRAIN_SERVER_TOKEN` / `bk_live_...`) with strict tenant IDOR isolation, token quotas, sliding-window rate limiting, SQLite WAL async job queue (`agent_jobs.db`), real-time SSE event streams, native RFC 6455 WebSocket gateway (`/v1/agent/ws`), and Langfuse/OTel telemetry. |
 | **Safe Closed-Loop RSI (RSI-1~4)** | 4-Tier TCB mutability boundary (`config/rsi-boundary.json` + `SelfBoundaryGuard`), 12th built-in tool `self`, isolated Git worktree patch engine (`/rsi`), HITL `GatewayWatchdog` rollback, WAL `RsiStateMigrator`, Tier 2 `~/.brain/` overlays, and upstream `RsiUpdateReconciler`. |
 | **24/7 Autonomous Secretary & CronScheduler** | Background worker with persistent SQLite priority queue (`tasks.db`), default `run_once` catch-up + sleep/wake recovery, stateless recurring runs, runtime datetime injection (`<runtime_environment now="..." tz="..." />`), and Markdown briefings. |
@@ -318,7 +318,7 @@ brain/
 │   └── sessions/           # State sessions & sliding window turn history
 ├── docs/                   # Detailed Technical Subsystem Specifications
 ├── scripts/                # Verification runners, installers & systemd units
-│   ├── run_all_tests.ts    # 80 hermetic test suites orchestrator
+│   ├── run_all_tests.ts    # 91 hermetic test suites orchestrator
 │   └── brain-gateway.service # Linux systemd background service unit
 ├── skills/                 # Pull-First standard SKILL.md packages (14 skills)
 ├── src/                    # Pure TypeScript Source Tree (Zero non-code artifacts)
@@ -368,6 +368,7 @@ brain/
 | | `/pwd` | — | Print current workspace directory |
 | | `/workspace` | `[path]` | Inspect or switch workspace root |
 | | `/status` | — | Inspect session context, active profile, and token budget |
+| | `/locale` | `[en\|ko\|auto\|response en\|ko\|auto]` | Set the session interface language or separate response preference ([guide](docs/I18N.md)) |
 | | `/compact` | `[keepTurns] [focus]` | Manually compact conversation history while preserving focus constraints & key anchors |
 | | `/scene` | `<description>` | View or override the dynamic scene state of the active persona |
 | | `/profile` | `[list \| show \| create \| forge \| clone \| export \| delete \| <id>]` | Switch profiles, forge AI characters, or manage custom personas (alias `/switch`) |
@@ -395,7 +396,7 @@ brain/
 | | `/ingest` | `[status \| scan \| <file\|url>]` | Absorb files, URLs, or `~/.brain/inbox/` into `MemoryAtoms` & `DomainLibrary` |
 | | `/chronicle` | `[limit]` | Audit agent thought and decision journal |
 | **Skills & Extensions** | `/skills` | — | Inspect loaded atomic tools and workflow skills |
-| | `/mcp` | `[catalog \| install \| list \| add \| tools \| ping \| reload \| enable/disable \| env \| remove]` | Connect external MCP servers (`stdio` / `HTTP`) into `kernelToolRegistry` |
+| | `/mcp` | `[catalog \| install \| list \| add \| tools \| ping \| reload \| enable/disable \| env \| remove]` | Connect external MCP servers (`stdio` / `HTTP`) into `kernelToolRegistry` ([guide](docs/MCP.md)) |
 | | `/recipe` | `[list \| install <id> [platform] [channelId]]` | Install one-click automation workflows & webhook recipes |
 | | `/logs` | `[stats \| tail \| errors \| audit \| clean]` | Inspect system logs and gateway RBAC/HITL audit trail (`audit.db`) |
 | | `/skill-install` | `<path \| package>` | Dynamically install and verify a SKILL.md package |
@@ -507,7 +508,7 @@ pnpm run build && pnpm run test:smoke
 # 3. Environment & 24-scenario Golden Eval
 pnpm run doctor && pnpm run eval
 
-# 4. All 80 hermetic integration suites (owned test-sandbox teardown)
+# 4. All 91 hermetic integration suites (owned test-sandbox teardown)
 pnpm run test:all
 ```
 
@@ -516,7 +517,7 @@ pnpm run test:all
 ## 🤝 Contributing
 
 We welcome community contributions, bug reports, and suggestions!
-Please read our [Contributing Guide](./CONTRIBUTING.md) and [Code of Conduct](./CODE_OF_CONDUCT.md) before submitting pull requests.
+Please read our [Contributing Guide](https://github.com/yoonjonglyu/brain/blob/main/CONTRIBUTING.md) and [Code of Conduct](https://github.com/yoonjonglyu/brain/blob/main/CODE_OF_CONDUCT.md) before submitting pull requests.
 
 ```bash
 # Branch naming convention
@@ -561,5 +562,3 @@ The original user goal is retained across tool observations. Pre-input desktop s
 ### Current source reference / 현재 소스 기준
 
 See [Unreleased changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](../../plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).
-
-See [MCP operations](docs/MCP.md) for preset installation, secret references, filtering and transport limits.
