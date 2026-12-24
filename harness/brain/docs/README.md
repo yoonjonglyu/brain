@@ -27,7 +27,7 @@ The architecture and technical specifications across all subsystems are cataloge
 | **[`COMPONENTS.md`](./COMPONENTS.md)** | **Component Architecture** | Standardization of personas, skills, templates, and knowledge bases |
 | **[`PROMPTS.md`](./PROMPTS.md)** | **Prompt Engineering** | XML Protocol v2.3.0 assembly, templates, context layer injection |
 | **[`ROLES.md`](./ROLES.md)** | **Persona System** | Role permissions, allowed tools, domain-specific instructions |
-| **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **Tool Execution** | 12 atomic tools library (including `self`) and virtual sandbox environments |
+| **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **Tool Execution** | 13 atomic tools library (including `self` and `voice`) and virtual sandbox environments |
 | **[`INTERFACES.md`](./INTERFACES.md)** | **User Interfaces** | CLI terminal (TTY/interactive), Mission Control Web Cockpit (Bento Overview, RSI Console, Live Inspector, SSE telemetry), REST/WS UX |
 | **[`MODELS.md`](./MODELS.md)** | **Model Gateway** | Multi-vendor LLM abstraction, intelligent routing, fallback mesh, token/cost tracking |
 | **[`STATE.md`](./STATE.md)** | **State & Session** | 3-tier memory, atomic persistence, concurrency locks, session lifecycle |
@@ -39,6 +39,7 @@ The architecture and technical specifications across all subsystems are cataloge
 | **[`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md)** | **RSI Self-Improvement** | Tier 0–3 mutability boundary, 5 RSI-native tools (`self.inspect`/`proposePatch`/`promote`), Watchdog rollback & roadmap |
 | **[`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md)** | **Dolls Autonomous Identity** | Single-harness mounted identity (`dolls.db`), deterministic `IdentityCompiler`, pluggable drives, persistent intentions, event-aware heartbeat, bounded evolution & switchable channels |
 | **[DOLL_EMBODIMENT.md](./DOLL_EMBODIMENT.md)** | **Doll Web Embodiment** | Opt-in state-driven motion and local-only foreground speech |
+| **[`LIVE_VOICE_CONTROL_ARCHITECTURE.md`](./LIVE_VOICE_CONTROL_ARCHITECTURE.md)** | **Voice & Live Control** | Phase 1 local voice/kill-switch tool & skill and Phase 2 Gemini Live real-time desktop control prototype |
 | **[`google-harness2.md`](./google-harness2.md)** | **Research Reference** | Google Research Harness² analysis and deep comparison with Brain |
 | **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **Elastic Context Engine** | Pull-First catalogs, model-aware dynamic budgets, observation decay & user-input-preserving L1–L4 compaction |
 | **[`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)** | **Precision Code Engine** | Fuzzy indentation code patching (`replaceLinesAsync`), pre/post syntax verification |

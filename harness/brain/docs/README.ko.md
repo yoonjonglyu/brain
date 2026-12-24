@@ -27,7 +27,7 @@
 | **[`COMPONENTS.md`](./COMPONENTS.md)** | **컴포넌트 아키텍처** | 페르소나(Persona), 스킬(Skills), 템플릿(Templates), 지식(Knowledge) 표준화 |
 | **[`PROMPTS.md`](./PROMPTS.md)** | **프롬프트 엔지니어링** | XML 프로토콜 v2.3.0 조립기, 템플릿, 컨텍스트 주입 |
 | **[`ROLES.md`](./ROLES.md)** | **페르소나 시스템** | 역할별 권한, 허용 도구 선언, 특화 지침 |
-| **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **도구 실행 생태계** | 12대 아토믹 도구 라이브러리(`self` 포함) 및 런타임 가상 샌드박스 |
+| **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **도구 실행 생태계** | 13대 아토믹 도구 라이브러리(`self`, `voice` 포함) 및 런타임 가상 샌드박스 |
 | **[`INTERFACES.md`](./INTERFACES.md)** | **사용자 인터페이스** | CLI 터미널(TTY/인터랙티브), Mission Control 웹 콕핏(Bento 뷰, RSI 콘솔, Live Inspector, 실시간 SSE), REST/WS UX |
 | **[`MODELS.md`](./MODELS.md)** | **모델 게이트웨이** | 다중 LLM 프로바이더 추상화, 지능형 라우팅, 장애 폴백 메쉬, 토큰/비용 계량 |
 | **[`STATE.md`](./STATE.md)** | **상태 및 세션** | 3계층 메모리, 원자적(Atomic) 영속화, 동시성 락, 세션 수명주기 |
@@ -38,6 +38,7 @@
 | **[`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md)** | **Harness² 아키텍처** | 8대 컴포넌트(c1..c8), PPC(Propose-Probe-Compose), Domain Library 구현 명세 |
 | **[`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md)** | **RSI 자가개선 아키텍처** | Tier 0~3 불변/가변 경계, 5대 RSI 전용 도구(`self.inspect`/`proposePatch`/`promote`), Watchdog 롤백 및 로드맵 |
 | **[`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md)** | **Dolls 자율 정체성 아키텍처** | 단일 하네스 자아(`dolls.db`), 결정론적 `IdentityCompiler`, 플러그형 드라이브, 유계 진화 엔진 및 전환형 채널 브리지 |
+| **[`LIVE_VOICE_CONTROL_ARCHITECTURE.md`](./LIVE_VOICE_CONTROL_ARCHITECTURE.md)** | **음성 & 실시간 데스크톱 제어** | 1단계 로컬 음성/킬스위치 도구·스킬 및 2단계 Gemini Live 실시간 화면·음성 제어 프로토타입 |
 | **[`google-harness2.md`](./google-harness2.md)** | **연구 레퍼런스** | Google Research Harness²(재귀적 에이전트 하네싱) 심층 분석 및 Brain 비교 |
 | **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **엘라스틱 컨텍스트 엔진** | Pull-First 카탈로그, 모델 기반 유동 예산, 관찰 자동 감쇠 및 사용자 입력 보존형 L1~L4 컴팩션 |
 | **[`HERMES_INTEGRATION.md`](./HERMES_INTEGRATION.md)** | **정밀 코드 패칭 엔진** | 퍼지 들여쓰기 앵커링 치환, 라인 단위 고속 패처(`replaceLinesAsync`), 구문 사후 검증 |

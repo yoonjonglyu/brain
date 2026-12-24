@@ -26,6 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added `PrintWindow(PW_RENDERFULLCONTENT)` fallback on `CopyFromScreen` failure for targeted window captures and `OpenInputDesktop` check to report `DESKTOP_LOCKED` clearly.
   - Exempted webmail subject keywords (`결제`, `payment`) in browser webmail titles (`Gmail`, `Outlook Mail`, `Naver Mail`) to prevent false-positive sensitive window blocks while preserving checkout/payment/password protection.
 - **Self-Diagnostics Log Window (`src/agent-tools/self/index.ts`)**: Filtered timestamped lines in `gateway.log` and `gateway-error.log` by `lookbackHours` so stale historical errors no longer keep `inspectSelfAsync` permanently `degraded`.
+- **Session Continuity, Hydration Retention & SQLite WAL Hygiene (`src/core/skills/orchestrator.ts`, `src/core/context/context.ts`, `src/core/seeds/runtime-constants.ts`, `src/infra/state/index.ts`, `src/infra/sqlite.ts`)**:
+  - Added `[SYSTEM HANDOFF]` recent-turn summaries on non-persona profile switches (`chat` ↔ `developer`) while preserving strict isolation for character persona profiles, and retained compatible `hydratedTools` across operational profile switches.
+  - Increased `HYDRATED_TOOL_TTL_TURNS` from `2` to `5` and updated `clearTask()` to prune only expired hydrated tools instead of wiping active schemas every turn.
+  - Capped inactive `profileHistories` (trimming >60 turns to 40) and added periodic `PRAGMA wal_checkpoint(TRUNCATE)` in `StateManager` (every 25 writes) as well as 5-minute `TRUNCATE` checkpoints in `src/gateway.ts` and `src/server/server.ts`.
+- **Routing Recovery, Compaction Cooldown & Workspace Config (`src/models/fallback-router.ts`, `src/models/circuit-breaker.ts`, `src/core/memory/profile-memory.ts`, `pnpm-workspace.yaml`)**:
+  - Added periodic recovery probes (`halfOpenProbeIntervalMs`, default 10m) for transient-overload `HALF_OPEN` primary models so models recover back to `CLOSED` instead of starving permanently while keeping healthy `CLOSED` models preferred right after cooldown.
+  - Added an in-flight lock, 5-minute cooldown, and post-await episode merge in `ProfileMemory.autoCompactAsync` to prevent redundant concurrent LLM compaction bursts.
+  - Replaced invalid pnpm v10 `allowBuilds` placeholders in `pnpm-workspace.yaml` with explicit boolean flags.
 - Lifecycle: refuse legacy direct-build service paths, protect data when unregistering fails, and preserve existing npm entry points.
 - Ordered mixed tool batches containing mutations or unknown effects so a subsequent read observes prior writes; independent read-only batches remain parallel.
 - Removed repository-wide test cleanup of generic subagent worktrees/branches and unrelated scratch directories. Tests now tear down only their own unique sandbox/fixture.
@@ -36,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Aligned partial hydration examples with the actual tool names (`web.searchWebAsync`, `cron.scheduleCronAsync`) and added regressions for unknown tools, permission boundaries, TTL and HITL recovery.
 
 ### Added
+- **Voice Control Phase 1 & Live Control Phase 2 Prototype (`src/agent-tools/voice/`, `skills/voice-control/SKILL.md`, `src/models/live-session-client.ts`, `src/modules/live-control/`, `docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md`)**:
+  - Added built-in `voice` agent tool (`speakAsync`, `listenOnceAsync`, `triggerKillSwitchAsync`, `getVoiceStatusAsync`), `voice-control` standard skill, intent seeds, and `BrainRunner.abortSession()` Barge-in / emergency kill-switch cancellation.
+  - Added Phase 2 `live-control` prototype module (`LiveSessionClient` Gemini Live WebSocket adapter, `frame-diff`-backed `ScreenStreamer`, `LiveSafetyGate`, `OverlayBridge`, `LiveControlOrchestrator`) with architecture documentation and unit tests (`tests/skills/voice-and-live-control.test.ts`).
 - **Workspace Plugin `@ryuislabs/brain-plugin-code-graph` (`plugins/code-graph`)**: Zero-dependency static CodeGraph analyzer providing `code_graph` tools (`indexRepositoryAsync`, `searchSymbolsAsync`, `getDependenciesAsync`, `analyzeImpactAsync`, `getCallGraphAsync`, `getArchitectureSummaryAsync`, `exportDotAsync`) for JS/TS/Python/Go/Rust repositories.
 - Source workspace: retain the complete Brain harness under `harness/brain` and add independently releasable plugins.
 - Gateway: shared launcher across daemon, Windows task/NSSM, systemd and Docker; read-only service plan, verified IPC readiness and duplicate protection.
