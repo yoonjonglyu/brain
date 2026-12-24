@@ -29,6 +29,7 @@
 
   const screenWrap = document.getElementById('desk-screen-wrap');
   const screenImg = document.getElementById('desk-screen-img');
+  let displayedObservationId = null;
   const screenOverlay = document.getElementById('desk-screen-overlay');
   const somInfoBar = document.getElementById('desk-som-info');
 
@@ -165,7 +166,7 @@
     screenOverlay.querySelectorAll('.desk-som-badge').forEach((el) => el.remove());
   }
 
-  function renderSomOverlayBadges(uiElements) {
+  function renderSomOverlayBadges(uiElements, observationId) {
     clearSomOverlayBadges();
     if (!screenOverlay || !Array.isArray(uiElements) || uiElements.length === 0) return;
     for (const el of uiElements.slice(0, 50)) {
@@ -187,6 +188,8 @@
         sendDesktopInput({
           action: 'clickElement',
           markId: el.id,
+          expectedName: el.name,
+          observationId,
           button: pointerMode === 'rclick' ? 'right' : 'left',
           doubleClick: pointerMode === 'dblclick',
         });
@@ -212,6 +215,8 @@
 
       const res = await fetch(`/v1/desktop/frame?${params.toString()}`);
       if (!res.ok) {
+        displayedObservationId = null;
+        clearSomOverlayBadges();
         const errJson = await res.json().catch(() => ({}));
         showFeedback(errJson.error || `Frame HTTP ${res.status}`, true);
         return;
@@ -227,8 +232,10 @@
         }
         if (data.base64) {
           screenImg.src = `data:${data.mimeType || 'image/jpeg'};base64,${data.base64}`;
+          if (typeof screenImg.decode === 'function') await screenImg.decode();
         }
-        renderSomOverlayBadges(data.uiElements || []);
+        displayedObservationId = data.observationId || null;
+        renderSomOverlayBadges(data.uiElements || [], displayedObservationId);
         if (somInfoBar) {
           const cnt = Array.isArray(data.uiElements) ? data.uiElements.length : 0;
           somInfoBar.textContent = `${data.width || '?'}×${data.height || '?'} · SoM ${cnt} · ${new Date().toLocaleTimeString()}`;
@@ -254,6 +261,8 @@
       const prevUrl = lastBlobUrl;
       lastBlobUrl = nextUrl;
       screenImg.src = nextUrl;
+      if (typeof screenImg.decode === 'function') await screenImg.decode();
+      displayedObservationId = res.headers.get('X-Desktop-Observation-Id') || null;
       if (prevUrl) {
         setTimeout(() => URL.revokeObjectURL(prevUrl), 150);
       }
@@ -298,6 +307,12 @@
   }
 
   async function sendDesktopInput(payload) {
+    const pointerInput = !['type', 'hotkey'].includes(payload.action);
+    if (pointerInput) {
+      const observationId = payload.observationId || displayedObservationId;
+      if (!observationId) { showFeedback('Refresh the desktop before interacting.', true); refreshFrame(); return false; }
+      payload = {...payload, observationId};
+    }
     try {
       const res = await fetch('/v1/desktop/input', {
         method: 'POST',
@@ -308,8 +323,14 @@
       if (!res.ok || !data.success) {
         showFeedback(data.error || 'Input rejected', true);
         if (data.code === 'KILL_SWITCH_ENGAGED') updateKillSwitchUi(true);
+        if (['STALE_SOM_CACHE','WINDOW_DRIFT_DETECTED','MARK_TARGET_MISMATCH'].includes(data.code)) {
+          displayedObservationId = null;
+          clearSomOverlayBadges();
+          setTimeout(refreshFrame, 100);
+        }
         return false;
       }
+      if (payload.action !== 'move') { displayedObservationId = null; clearSomOverlayBadges(); }
       if (navigator.vibrate) {
         try { navigator.vibrate(12); } catch {}
       }
@@ -415,6 +436,8 @@
       if (!res.ok || !data.success) {
         showFeedback(data.error || 'Focus failed', true);
       } else {
+        displayedObservationId = null;
+        clearSomOverlayBadges();
         await refreshStatus();
         setTimeout(refreshFrame, 250);
       }

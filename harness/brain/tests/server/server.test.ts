@@ -483,8 +483,23 @@ async function runTests() {
 
       const dResume = await makeRequest(testPort, '/v1/desktop/resume', 'POST', {});
       assert.strictEqual(dResume.statusCode, 200);
-      const dClickOk = await makeRequest(testPort, '/v1/desktop/input', 'POST', { action: 'click', x: 500, y: 500 });
+      const dStaleClick = await makeRequest(testPort, '/v1/desktop/input', 'POST', { action: 'click', x: 500, y: 500 });
+      assert.strictEqual(dStaleClick.statusCode, 403);
+      assert.strictEqual(dStaleClick.json?.code, 'WINDOW_DRIFT_DETECTED');
+      const refreshed = await makeRequest(testPort, '/v1/desktop/frame?encoding=json&som=1', 'GET');
+      assert.strictEqual(refreshed.statusCode, 200);
+      assert.notStrictEqual(refreshed.json?.observationId, dFrameJson.json?.observationId);
+      const staleMark = await makeRequest(testPort, '/v1/desktop/input', 'POST', { action: 'clickElement', markId: 1, expectedName: 'Save', observationId: dFrameJson.json?.observationId });
+      assert.strictEqual(staleMark.statusCode, 403);
+      assert.strictEqual(staleMark.json?.code, 'STALE_SOM_CACHE');
+      const dClickOk = await makeRequest(testPort, '/v1/desktop/input', 'POST', { action: 'clickElement', markId: 1, expectedName: 'Save', observationId: refreshed.json?.observationId });
       assert.strictEqual(dClickOk.statusCode, 200);
+      const duplicateObservation = await makeRequest(testPort, '/v1/desktop/input', 'POST', { action: 'click', x: 500, y: 500, observationId: refreshed.json?.observationId });
+      assert.strictEqual(duplicateObservation.statusCode, 403);
+      assert.strictEqual(duplicateObservation.json?.code, 'STALE_SOM_CACHE');
+      const freshBinary = await makeRequest(testPort, '/v1/desktop/frame', 'GET');
+      assert.strictEqual(freshBinary.statusCode, 200);
+      assert.ok(freshBinary.headers['x-desktop-observation-id']);
       console.log('  ✅ Remote Desktop REST API (/v1/desktop/*) verified.');
     } finally {
       desktopDriver.setCustomExecutor(null);

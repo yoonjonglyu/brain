@@ -118,6 +118,7 @@ export async function handleDesktopRoutes(
       'Cache-Control': 'no-store, no-cache, must-revalidate',
       'X-Desktop-Width': String(cap.width),
       'X-Desktop-Height': String(cap.height),
+      'X-Desktop-Observation-Id': cap.observationId || '',
       'X-Desktop-Active-Window': encodeURIComponent(cap.activeWindow?.title || ''),
     });
     res.end(buf);
@@ -145,6 +146,10 @@ export async function handleDesktopRoutes(
     const space = body?.space === 'physical' ? 'physical' : 'normalized';
     const verifyChange = Boolean(body?.verifyChange);
     const execAction = async () => {
+      if (typeof body?.observationId === 'string' && !['type', 'hotkey'].includes(action)) {
+        const stale = desktopDriver.checkObservationId(body.observationId);
+        if (stale) return stale;
+      }
       switch (action) {
         case 'move':
           return desktopDriver.move(Number(body.x || 0), Number(body.y || 0), space);

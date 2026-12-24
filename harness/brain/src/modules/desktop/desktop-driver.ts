@@ -397,6 +397,13 @@ export class DesktopDriver {
     };
   }
 
+  public checkObservationId(observationId: string): DesktopActionResult | null {
+    if (!observationId || this.uiElementsStale || observationId !== this.observationId || this.lastCaptureOwner !== currentDesktopOwner() || !this.lastCaptureAt || Date.now() - this.lastCaptureAt > CAPTURE_BOUNDS_TTL_MS) {
+      return { success: false, blocked: true, code: 'STALE_SOM_CACHE', error: 'The displayed observation is no longer current. Refresh the screen before interacting.' };
+    }
+    return null;
+  }
+
   private observationBlocked(activeWin: WindowInfo | null, mark = false): DesktopActionResult | null {
     if (this.lastCaptureOwner === null && !mark) return null; // legacy raw coordinates without a prior observation
     if (this.lastCaptureOwner !== currentDesktopOwner()) {
