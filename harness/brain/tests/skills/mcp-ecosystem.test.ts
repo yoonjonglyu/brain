@@ -89,7 +89,7 @@ test('McpClientManager bridges Resources & Prompts, propagates AbortSignal, hand
     { name: 'search_docs', description: 'Search docs', inputSchema: { type: 'object', properties: { q: { type: 'string' } } } },
     { name: 'drop_table', description: 'Dangerous tool', inputSchema: { type: 'object', properties: {} } },
   ];
-  let notifyCb: ((method: string, params: any) => void) | null = null;
+  const notifications: { callback?: (method: string, params: any) => void } = {};
   let capturedSignal: AbortSignal | undefined;
 
   const mockTransport: McpTransport = {
@@ -138,7 +138,7 @@ test('McpClientManager bridges Resources & Prompts, propagates AbortSignal, hand
       return ['[server] ready'];
     },
     onNotification(handler) {
-      notifyCb = handler;
+      notifications.callback = handler;
     },
   };
 
@@ -192,7 +192,8 @@ test('McpClientManager bridges Resources & Prompts, propagates AbortSignal, hand
       ...currentTools,
       { name: 'get_page', description: 'Get page', inputSchema: { type: 'object', properties: {} } },
     ];
-    notifyCb?.('notifications/tools/list_changed', {});
+    assert.ok(notifications.callback);
+    notifications.callback('notifications/tools/list_changed', {});
     await new Promise((r) => setTimeout(r, 20));
     assert.deepStrictEqual(
       manager.getServerTools('docsrv').map((t) => t.name),
@@ -214,7 +215,7 @@ test('HttpMcpTransport preserves Mcp-Session-Id header and honors caller AbortSi
     seenSessionHeaders.push(hdrs['mcp-session-id'] || null);
     if (init?.method === 'DELETE') {
       deleteCalled = true;
-      return new Response('', { status: 204 });
+      return new Response(null, { status: 204 });
     }
     const body = JSON.parse(String(init?.body || '{}'));
     return new Response(
@@ -255,8 +256,42 @@ test('HttpMcpTransport preserves Mcp-Session-Id header and honors caller AbortSi
 
 test('/mcp catalog slash command renders curated presets cleanly', async () => {
   const res = await mcpHandler.execute(['catalog'], {} as any);
+  assert.ok(res);
   assert.match(res.output, /Official & Popular MCP Server Catalog/);
   assert.match(res.output, /context7/);
   assert.match(res.output, /playwright/);
   assert.match(res.output, /github/);
+});
+
+
+test('Streamable HTTP consumes only the correlated SSE response without waiting for stream close', async () => {
+  const originalFetch = globalThis.fetch;
+  const encoder = new TextEncoder();
+  let cancelled = false;
+  let notified = false;
+  globalThis.fetch = (async (_url: any, init: any) => {
+    const { id } = JSON.parse(String(init.body));
+    const chunks = [
+      'data: ' + JSON.stringify({ id: id + 1, result: 'unrelated' }) + '\n\n',
+      'data: ' + JSON.stringify({ method: 'notifications/tools/list_changed', params: {} }) + '\n\n',
+      'data: ' + JSON.stringify({ id, result: { ok: true } }) + '\n\n',
+    ];
+    return new Response(new ReadableStream({
+      start(controller) { for (const chunk of chunks) controller.enqueue(encoder.encode(chunk)); },
+      cancel() { cancelled = true; },
+    }), { headers: { 'content-type': 'text/event-stream' } });
+  }) as any;
+  try {
+    const transport = new HttpMcpTransport('https://example.test/mcp');
+    transport.onNotification(() => { notified = true; });
+    assert.deepStrictEqual(await transport.request('tools/list'), { ok: true });
+    assert.ok(notified);
+    assert.ok(cancelled);
+    globalThis.fetch = (async () => new Response('data: {"id":99,"result":"unrelated"}\n\n', {
+      headers: { 'content-type': 'text/event-stream' },
+    })) as any;
+    await assert.rejects(() => transport.request('tools/list'), /without matching request id/);
+    globalThis.fetch = (async () => new Response('{"id":99,"result":"unrelated"}')) as any;
+    await assert.rejects(() => transport.request('tools/list'), /does not match request/);
+  } finally { globalThis.fetch = originalFetch; }
 });

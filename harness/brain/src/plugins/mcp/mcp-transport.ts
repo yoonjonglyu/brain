@@ -289,46 +289,61 @@ export class HttpMcpTransport implements McpTransport {
     }
 
     const contentType = res.headers.get('content-type') || '';
-    if (contentType.includes('text/event-stream')) {
-      const raw = await res.text();
-      const lines = raw.split(/\r?\n/).filter((l) => l.startsWith('data:'));
-      let fallbackResult: any = undefined;
-      for (const line of lines) {
-        const dataStr = line.slice(5).trim();
-        if (!dataStr || dataStr === '[DONE]') continue;
+    try {
+      if (contentType.includes('text/event-stream')) {
+        if (!res.body) throw new Error('MCP SSE response has no body');
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
         try {
-          const parsed = JSON.parse(dataStr);
-          if (typeof parsed.method === 'string' && parsed.id === undefined) {
-            for (const handler of this.notificationHandlers) {
-              try {
-                handler(parsed.method, parsed.params);
-              } catch {}
+          for (;;) {
+            const { done, value } = await reader.read();
+            buffer += decoder.decode(value, { stream: !done });
+            // SSE data frames are separated by an empty line; keep partial chunks.
+            const frames = buffer.split(/\r?\n\r?\n/);
+            buffer = frames.pop() ?? '';
+            if (done && buffer.trim()) frames.push(buffer);
+            for (const frame of frames) {
+              const data = frame.split(/\r?\n/)
+                .filter(line => line.startsWith('data:'))
+                .map(line => line.slice(5).replace(/^ /, ''))
+                .join('\n');
+              if (!data || data === '[DONE]') continue;
+              let parsed: any;
+              try { parsed = JSON.parse(data); } catch { continue; }
+              if (typeof parsed.method === 'string' && parsed.id === undefined) {
+                for (const handler of this.notificationHandlers) {
+                  try { handler(parsed.method, parsed.params); } catch {}
+                }
+                continue;
+              }
+              if (parsed.id !== id) continue;
+              if (parsed.error) throw new Error(parsed.error.message || JSON.stringify(parsed.error));
+              if ('result' in parsed) return parsed.result;
             }
-            continue;
+            if (done) break;
           }
-          if (parsed.error && (parsed.id === id || parsed.id === undefined)) {
-            throw new Error(parsed.error.message || JSON.stringify(parsed.error));
-          }
-          if (parsed.id === id && parsed.result !== undefined) {
-            return parsed.result;
-          }
-          if (parsed.result !== undefined) {
-            fallbackResult = parsed.result;
-          }
-        } catch (err: any) {
-          if (err?.message && !err.message.includes('JSON')) throw err;
+          throw new Error(`MCP SSE response ended without matching request id ${id}`);
+        } finally {
+          // Do not wait for a server to finish a potentially persistent event stream.
+          void reader.cancel().catch(() => {});
         }
       }
-      return fallbackResult !== undefined ? fallbackResult : null;
-    }
 
-    const text = await res.text();
-    if (!text.trim()) return null;
-    const data: any = JSON.parse(text);
-    if (data?.error) {
-      throw new Error(data.error.message || JSON.stringify(data.error));
+      const text = await res.text();
+      if (!text.trim()) throw new Error('Empty MCP HTTP response');
+      const data: any = JSON.parse(text);
+      if (data?.id !== id) throw new Error(`MCP HTTP response id does not match request ${id}`);
+      if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
+      if (!('result' in data)) throw new Error('MCP HTTP response has no result');
+      return data.result;
+    } catch (err) {
+      if (options?.signal?.aborted) {
+        void this.notify('notifications/cancelled', { requestId: id, reason: 'Client cancelled' }).catch(() => {});
+        throw createAbortError(`MCP HTTP request aborted (${method})`);
+      }
+      throw err;
     }
-    return data?.result;
   }
 
   async notify(method: string, params: Record<string, any> = {}): Promise<void> {

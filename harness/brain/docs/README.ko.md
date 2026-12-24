@@ -27,6 +27,7 @@
 | **[`COMPONENTS.md`](./COMPONENTS.md)** | **컴포넌트 아키텍처** | 페르소나(Persona), 스킬(Skills), 템플릿(Templates), 지식(Knowledge) 표준화 |
 | **[`PROMPTS.md`](./PROMPTS.md)** | **프롬프트 엔지니어링** | XML 프로토콜 v2.3.0 조립기, 템플릿, 컨텍스트 주입 |
 | **[`ROLES.md`](./ROLES.md)** | **페르소나 시스템** | 역할별 권한, 허용 도구 선언, 특화 지침 |
+| **[`MCP.md`](./MCP.md)** | **MCP** | Catalog, transport, tools, resources/prompts, configuration and diagnostics |
 | **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **도구 실행 생태계** | 13대 아토믹 도구 라이브러리(`self`, `voice` 포함) 및 런타임 가상 샌드박스 |
 | **[`INTERFACES.md`](./INTERFACES.md)** | **사용자 인터페이스** | CLI 터미널(TTY/인터랙티브), Mission Control 웹 콕핏(Bento 뷰, RSI 콘솔, Live Inspector, 실시간 SSE), REST/WS UX |
 | **[`MODELS.md`](./MODELS.md)** | **모델 게이트웨이** | 다중 LLM 프로바이더 추상화, 지능형 라우팅, 장애 폴백 메쉬, 토큰/비용 계량 |

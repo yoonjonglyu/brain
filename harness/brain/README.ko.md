@@ -397,7 +397,7 @@ brain/
 | | `/ingest` | `[status \| scan \| <파일\|URL>]` | 파일, URL 또는 `~/.brain/inbox/` 문서를 `MemoryAtom` 및 `DomainLibrary`에 흡수 |
 | | `/chronicle` | `[개수]` | 에이전트 사고 및 의사결정 일일 저널 열람 |
 | **스킬 & 확장** | `/skills` | — | 로드된 아토믹 도구 및 워크플로우 스킬셋 점검 |
-| | `/mcp` | `[list \| add <name> <url\|cmd> \| remove \| reload]` | 표준 MCP 서버(`stdio`/`HTTP`) 연결 및 `kernelToolRegistry` 등록 |
+| | `/mcp` | `[catalog \| install \| list \| add \| tools \| ping \| reload \| enable/disable \| env \| remove]` | 표준 MCP 서버(`stdio`/`HTTP`) 연결 및 `kernelToolRegistry` 등록 |
 | | `/recipe` | `[list \| install <id> [platform] [channelId]]` | 원클릭 실무 자동화 및 웹훅 레시피 설치 |
 | | `/logs` | `[stats \| tail \| errors \| audit \| clean]` | 시스템 로그 및 게이트웨이 RBAC/HITL 감사 로그(`audit.db`) 조회 |
 | | `/skill-install` | `<경로 \| 패키지>` | `SKILL.md` 패키지 동적 설치 및 검증 |
@@ -531,3 +531,5 @@ Copyright (C) 2026 **Yoonjong Ryu** ([@yoonjonglyu](https://github.com/yoonjongl
 ### Current source reference / 현재 소스 기준
 
 See [Unreleased changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](../../plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).
+
+See [MCP operations](docs/MCP.md) for preset installation, secret references, filtering and transport limits.

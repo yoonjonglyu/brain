@@ -395,7 +395,7 @@ brain/
 | | `/ingest` | `[status \| scan \| <file\|url>]` | Absorb files, URLs, or `~/.brain/inbox/` into `MemoryAtoms` & `DomainLibrary` |
 | | `/chronicle` | `[limit]` | Audit agent thought and decision journal |
 | **Skills & Extensions** | `/skills` | — | Inspect loaded atomic tools and workflow skills |
-| | `/mcp` | `[list \| add <name> <url\|cmd> \| remove \| reload]` | Connect external MCP servers (`stdio` / `HTTP`) into `kernelToolRegistry` |
+| | `/mcp` | `[catalog \| install \| list \| add \| tools \| ping \| reload \| enable/disable \| env \| remove]` | Connect external MCP servers (`stdio` / `HTTP`) into `kernelToolRegistry` |
 | | `/recipe` | `[list \| install <id> [platform] [channelId]]` | Install one-click automation workflows & webhook recipes |
 | | `/logs` | `[stats \| tail \| errors \| audit \| clean]` | Inspect system logs and gateway RBAC/HITL audit trail (`audit.db`) |
 | | `/skill-install` | `<path \| package>` | Dynamically install and verify a SKILL.md package |
@@ -561,3 +561,5 @@ The original user goal is retained across tool observations. Pre-input desktop s
 ### Current source reference / 현재 소스 기준
 
 See [Unreleased changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](../../plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).
+
+See [MCP operations](docs/MCP.md) for preset installation, secret references, filtering and transport limits.
