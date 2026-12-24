@@ -157,6 +157,7 @@ export class LiveStreamBridge {
 
     try {
       await client.connect();
+      if (!this.sessions.has(sessionId)) throw new Error('Live session cancelled');
     } catch (err) {
       this.cleanupSession(sessionId);
       throw err;
@@ -207,6 +208,7 @@ export class LiveStreamBridge {
     if (!session || session.state === 'closed') {
       return { ok: false, error: `Live session not found or closed: ${sessionId}` };
     }
+    if (session.state !== 'ready') return { ok: false, error: 'Live session is not ready.' };
     if (!payload || typeof payload.data !== 'string' || !payload.data) {
       return { ok: false, error: 'Missing media data payload.' };
     }

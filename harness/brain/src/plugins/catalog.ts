@@ -87,6 +87,7 @@ export const OFFICIAL_PLUGIN_CATALOG: OfficialPluginEntry[] = [
 export function resolveBundledPluginsRoot(): string | null {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const candidates = [
+    path.resolve(here, '../../bundled-plugins'),
     path.resolve(here, '../../../../plugins'),
     path.resolve(here, '../../../../../plugins'),
     path.resolve(PATHS.root, '../../plugins'),

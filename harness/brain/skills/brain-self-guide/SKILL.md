@@ -1,6 +1,6 @@
 ---
 name: brain-self-guide
-version: 2.0.9
+version: 2.0.10
 description: Query Brain's live runtime state, latest docs/changelog, commands, tools, and safely inspect or update harness settings with rollback support.
 tools: [self]
 tags: [self, brain, harness, config, settings, version, commands, routing, doll, backup, rsi, docs]
@@ -18,7 +18,7 @@ Use the `self` tool instead of guessing:
   - `self.describeCapabilitiesAsync({"category": "all|tools|skills|commands|config|plugins|mcp|docs"})`
 - **Latest bundled documentation / changelog** (works even inside an external `-C` project workspace):
   - `self.readHarnessDocAsync({"topic": "list"})`
-  - `self.readHarnessDocAsync({"topic": "changelog", "sectionQuery": "Unreleased"})`
+  - `self.readHarnessDocAsync({"topic": "changelog", "sectionQuery": "2.0.10"})`
   - `self.readHarnessDocAsync({"topic": "docs/DOLLS_ARCHITECTURE", "sectionQuery": "heartbeat"})`
 
 ## 2. Inspecting & Safely Updating Settings

@@ -2,7 +2,7 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="96" />
 </div>
 
-# Brain 시스템 아키텍처 문서 인덱스 (v2.0.9)
+# Brain 시스템 아키텍처 문서 인덱스 (v2.0.10)
 
 > [게이트웨이 운영 가이드](./GATEWAY_OPERATIONS.ko.md) | 아키텍처 문서의 경로는 하네스 패키지를 기준으로 한다. 소스 레포에서는 `harness/brain`에 위치한다.
 
@@ -107,9 +107,9 @@
 
 도구 하이드레이션과 실행 권한 분리, TTL 만료, HITL 실행 복구 표식 및 RSI 단축 명령의 최신 동작은 [Elastic Context](ELASTIC_CONTEXT.md), [보안](GUARDS.md), [상태](STATE.md), CHANGELOG를 참고하십시오.
 
-### Current Unreleased source / 현재 미배포 소스
+### Current release / 현재 릴리스
 
 - [Adaptive BASIC model routing / 기본 적응 실행](MODELS.md), [runtime setting](CONFIG.md), [desktop observation and gateway](GATEWAY.md).
-- [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [nine official plugins](../../../plugins/README.md).
+- [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [nine official plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md).
 - [MCP 설치·운영](MCP.md), [UI와 응답 언어 설정](I18N.md), [게이트웨이 중단 범위](GATEWAY.md).
-- [미출시 변경 내역과 검증 범위](../CHANGELOG.md). 현재 소스 `3447aa1`에서 헤르메틱 테스트 91/91 통과; 위 단계별 테스트 수는 각 릴리스 당시의 기록입니다. [적응형 컨텍스트 정책](ADAPTIVE_CONTEXT_POLICY.md)은 설계 제안이며 구현된 BASIC 라우팅과 구분됩니다.
+- [v2.0.10 changelog and verification scope](../CHANGELOG.md). v2.0.10 격리 테스트 94개는 버전 메타데이터 수정 및 재검증 후 모두 통과했습니다. 실제 외부 모델 호출은 검증하지 않았으며, 적응형 컨텍스트 정책은 구현된 BASIC 라우팅과 별도의 설계 제안입니다.

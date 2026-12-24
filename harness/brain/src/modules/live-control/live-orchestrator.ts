@@ -133,7 +133,14 @@ export class LiveControlOrchestrator {
       void this._handleToolCall(call);
     });
 
-    await client.connect();
+    this._unregisterKillSwitch = registerLiveKillSwitchHook((reason) => this.stop(`kill-switch:${reason}`));
+    try {
+      await client.connect();
+      if (this._state !== 'connecting') throw new Error('Live session cancelled');
+    } catch (err) {
+      this.stop('connection-failed');
+      throw err;
+    }
     this._state = 'active';
     this._startedAt = new Date().toISOString();
     this._touchActivity();
@@ -153,10 +160,6 @@ export class LiveControlOrchestrator {
       });
       this._streamer.start();
     }
-
-    this._unregisterKillSwitch = registerLiveKillSwitchHook((reason) => {
-      this.stop(`kill-switch:${reason}`);
-    });
 
     if (this._config.idlePauseMs > 0) {
       this._idleTimer = setInterval(() => {

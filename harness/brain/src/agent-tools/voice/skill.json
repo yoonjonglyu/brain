@@ -68,8 +68,8 @@
     {
       "name": "transcribeAudioFileAsync",
       "description": "Transcribe or analyze a local audio, voice note, or music file (.ogg, .mp3, .wav, .m4a, .flac, .aac, .webm) using configured local STT or Gemini/OpenAI/Groq multimodal audio.",
-      "riskTier": 1,
-      "idempotent": true,
+      "riskTier": 4,
+      "idempotent": false,
       "parameters": {
         "type": "object",
         "properties": {
@@ -92,8 +92,8 @@
     {
       "name": "analyzeVideoFileAsync",
       "description": "Analyze and transcribe a local video file (.mp4, .webm, .mov, <= 15MB) using Gemini multimodal video understanding (speech transcript + visual summary).",
-      "riskTier": 1,
-      "idempotent": true,
+      "riskTier": 4,
+      "idempotent": false,
       "parameters": {
         "type": "object",
         "properties": {

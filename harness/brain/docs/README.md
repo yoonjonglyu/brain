@@ -2,7 +2,7 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="96" />
 </div>
 
-# Brain System Architecture Documentation (v2.0.9)
+# Brain System Architecture Documentation (v2.0.10)
 
 > [Gateway operations](./GATEWAY_OPERATIONS.md) | All paths in architecture documentation are relative to the harness package. The source repository stores it at `harness/brain`.
 
@@ -104,13 +104,13 @@ Historical implementation roadmaps kept for design traceability:
     - Added single `.tar.gz` backup/verify/migration/reset/uninstall (`src/infra/backup/`), `SelfConfigRegistry` + `settings.json` persistent overlay + `self` access across all operational profiles + `brain-self-guide`, decoupled `BRAIN_DATA_DIR` + selectable installer/setup paths (`install.ps1`/`install.sh`/`brain init`/`/setup 9`), `buildStamp` stale-gateway detection + `/update plan` + `doctor --fix` scratch TTL reaper + IPv4-first Telegram backoff, table-driven `schemaVersion` migrations (`anthropic` endpoint + `providerDefaults` + `"auto"` resolution), `/skills list-modified`, and **78 hermetic test suites**.
     - **Next Roadmap (v2.1.0+)**: Voice-driven control (Skydive-style live STT/TTS operation), Computer Use deepening, and DOLL system enhancements.
 
-### Unreleased reliability maintenance
+### v2.0.10 reliability maintenance
 
 See [Elastic Context](ELASTIC_CONTEXT.md), [Guards](GUARDS.md) and [State](STATE.md) for schema hydration/authorization separation, TTL, and durable HITL execution claims. RSI numeric shorthand is supported; see the CLI README and changelog for the latest behavior.
 
-### Current Unreleased source / 현재 미배포 소스
+### Current release / 현재 릴리스
 
 - [Adaptive BASIC model routing / 기본 적응 실행](MODELS.md), [runtime setting](CONFIG.md), [desktop observation and gateway](GATEWAY.md).
-- [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [nine official plugins](../../../plugins/README.md).
+- [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [nine official plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md).
 - [MCP setup and operations](MCP.md), [interface and reply language preferences](I18N.md), and [gateway cancellation boundaries](GATEWAY.md).
-- [Unreleased changelog and verification scope](../CHANGELOG.md). Current source passed all 91 hermetic suites at `3447aa1`; earlier phase counts above are release-specific. [Adaptive context policy](ADAPTIVE_CONTEXT_POLICY.md) is a design proposal, not the implemented BASIC routing.
+- [v2.0.10 changelog and verification scope](../CHANGELOG.md). All 94 discovered suites passed across the local full run and the corrected version-metadata suite rerun. Live providers were not exercised. The adaptive context policy is a design proposal, not the implemented BASIC routing.

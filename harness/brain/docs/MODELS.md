@@ -246,7 +246,7 @@ Brain은 모델명을 코드에 하드코딩하지 않고, 엔드포인트 프�
    - `POST /v1/chat/completions`: `brain_mode: "agent"`(하네스 풀 루프) 및 `"direct"`(직접 LLM 메시 호출) 모두 지원하며, `stream: true` SSE·멀티모달 `image_url`·`response_format`·테넌트 격리 세션(`api-<tenantId>-<sessionId>`)·토큰 쿼터 차감을 제공.
    - `POST /v1/images/generations`, `GET /v1/openapi.json`: 이미지 생성 및 OpenAPI 3.1 스펙 엔드포인트 제공.
    - `POST /v1/sessions/:id/chat*` 및 `POST /v1/agent/jobs`도 `images[]`와 `model` 파라미터를 지원하며 웹 콕핏 채팅창 파일 첨부·`Ctrl+V` 붙여넣기·드래그앤드롭과 연동됩니다.
-## Current BASIC quality routing (Unreleased)
+## Current BASIC quality routing (v2.0.10)
 
 `harness.adaptiveExecution` defaults to `true`. BASIC normally uses the configured worker/default or specialized baseline model. Complex multi-step entry can select the planner; fresh screen/image evidence, uncertain desktop outcomes, higher-risk tool completions, repeated failures or repeated read/no-progress observations can select the verifier (or configured available vision model). Each choice uses the next existing reasoning call, not a separate inference or mandatory PLAN pipeline, and is bounded to four quality decisions per segment. The normal baseline resumes after the evidence is consumed. Health/circuit fallback is separate from quality routing.
 

@@ -30,7 +30,20 @@ export async function handleLiveRoutes(
 
   // POST /v1/live/sessions — start a new bidirectional Live session
   if (pathname === '/v1/live/sessions' && method === 'POST') {
-    const body = await parseJsonBody(req, 256 * 1024).catch(() => ({}));
+    let body: any;
+    try {
+      body = await parseJsonBody(req, 256 * 1024);
+    } catch {
+      sendJson(res, 400, { error: 'Invalid Live session request.' });
+      return true;
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        (body.apiKey !== undefined && typeof body.apiKey !== 'string') ||
+        (body.modalities !== undefined && (!Array.isArray(body.modalities) || body.modalities.length !== 1 ||
+          !['TEXT', 'AUDIO'].includes(body.modalities[0])))) {
+      sendJson(res, 400, { error: 'Invalid Live session options.' });
+      return true;
+    }
     if (!bridge.isGeminiConfigured() && !body?.apiKey) {
       sendJson(res, 400, {
         error: 'GEMINI_API_KEY is not configured. Set keys.gemini or GEMINI_API_KEY to use Live Streaming.',

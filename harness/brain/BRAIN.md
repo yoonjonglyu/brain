@@ -7,7 +7,7 @@
 > **Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며, 장기 기억·멀티 페르소나·24/7 자율 비서·안전한 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 하네스**입니다.
 > 엄격한 XML 네이티브 통신 규약(Brain XML Protocol v2.3.0), 병렬 도구 호출, 실시간 사고 스트리밍(`<thinking>`), 무압축 불변 가드레일, 모델 기반 유동 컴팩션, 스마트 HITL(`Manual` / `Auto` / `Turbo` + Hardline Blocklist), 선택적 장착 자아 **`Dolls` (`Aria · 청룡`)** 및 멀티 모델 라우팅을 제공합니다.
 
-> **현재 미출시 소스 (v2.0.9 패키지, Protocol v2.3.0)**: 기존 릴리스 기록은 아래에 보존합니다. [MCP](docs/MCP.md) 프리셋·스트림 응답·리소스/프롬프트, [i18n](docs/I18N.md) 요청/세션별 UI와 별도 응답 언어, [게이트웨이 중단](docs/GATEWAY.md) 신호 전파, 적응형 BASIC 실행 및 관측 기반 데스크톱 입력은 미출시 변경입니다. 로컬 `3447aa1`에서 91/91 격리 테스트, Golden 24/24, 타입 검사 및 빌드/스모크 통과. [변경 내역](CHANGELOG.md).
+> **v2.0.10 / Protocol v2.3.0**: 이전 릴리스 기록은 아래에 보존합니다. MCP·i18n·적응형 BASIC·관찰 기반 데스크톱·Doll·Live Studio·공식 플러그인 배포 개선 사항은 변경 이력을 참조하십시오. 격리 테스트 94개 중 버전 메타데이터 1개 수정 및 재검증 후 모두 통과, Golden 24/24, 플러그인 12/12, 타입검사·빌드·CLI 스모크 통과. 실제 외부 모델·마이크·카메라·게이트웨이 재시작은 검증 범위에 포함되지 않습니다. [CHANGELOG](CHANGELOG.md).
 
 > **[2026-12 Production Release v2.0.9 / Protocol v2.3.0]**:
 > - **Parallel Tool Calling**: 단일 턴 내 다중 `<tool_call>` 배치 실행 지원 (독립적 읽기 도구만 병렬 실행하고, 변경·미확인 효과는 순차 실행하여 경합을 방지).
@@ -67,7 +67,7 @@
 | 항목 | 세부 내용 |
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
-| **버전** | 2.0.9 (Harness × Mounted Doll `Aria`, Protocol v2.3.0, Backup/Self-Control/Hygiene & Provider-Agnostic Onboarding) |
+| **버전** | 2.0.10 (Harness × Mounted Doll `Aria`, Protocol v2.3.0, MCP/i18n, Adaptive BASIC, Live Studio & Plugin Distribution) |
 | **런타임 / 언어** | Node.js >= 22.12.0, TypeScript, Fast-XML-Parser, Zod, better-sqlite3 |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
@@ -911,10 +911,10 @@ journalctl -u brain-gateway -f
 
 ---
 
-*문서 최종 갱신: 2026-12-22*
-*규격 버전: Brain Agent v2.0.9 / Protocol v2.3.0 (Backup/Migration, Self-Awareness, Selectable Storage Paths, Runtime Hygiene & Provider-Agnostic Onboarding)*
+*문서 최종 갱신: 2026-12-25*
+*규격 버전: Brain Agent v2.0.10 / Protocol v2.3.0 (Backup/Migration, Self-Awareness, Selectable Storage Paths, Runtime Hygiene & Provider-Agnostic Onboarding)*
 
-## 미출시 안정성 보완 (v2.0.9 이후)
+## v2.0.10 안정성 보완
 
 - `skill.hydrateToolsAsync`는 네임스페이스 또는 정식 함수명 단위의 스키마 로딩만 담당합니다. 프로파일 실행 권한은 별도 정책으로 검증하고 미사용 도구는 사용자 턴 2회 뒤 메타데이터와 함께 만료합니다.
 - HITL 승인 시 SQLite 트랜잭션으로 실행 시작 상태를 먼저 기록합니다. 결과가 확인되지 않은 실행을 자동으로 반복하지 않으며 현재 인터럽트 ID와 실행 단계를 비교한 뒤 제거합니다.
@@ -926,4 +926,4 @@ Preserve the original user objective. Adaptive BASIC uses existing planner/verif
 
 ### Current source reference / 현재 소스 기준
 
-See [Unreleased changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](../../plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).
+See [2.0.10 changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).

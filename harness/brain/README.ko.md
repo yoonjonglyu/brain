@@ -192,6 +192,8 @@ flowchart TD
 npm install -g ryuis-brain
 ```
 
+Windows에서는 Node.js 22+와 함께 제공되는 최신 npm을 권장합니다. 구형 npm 8에서 SQLite 사전 빌드 바이너리가 포함되어 있음에도 `node-gyp` 빌드 오류가 발생하면 npm을 업데이트하거나 배포 패키지에 한해 `npm install -g --ignore-scripts ryuis-brain@2.0.10` 이후 `brain doctor`로 확인하세요. Git 소스 설치에는 이 우회 방법을 적용하지 않습니다.
+
 #### Docker 컨테이너 실행 (로컬 빌드)
 ```bash
 # 로컬 Dockerfile로 빌드하여 Web UI + 24/7 Telegram Gateway 동시 실행:
@@ -531,4 +533,4 @@ Copyright (C) 2026 **Yoonjong Ryu** ([@yoonjonglyu](https://github.com/yoonjongl
 
 ### Current source reference / 현재 소스 기준
 
-See [Unreleased changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](../../plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).
+See [2.0.10 changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).

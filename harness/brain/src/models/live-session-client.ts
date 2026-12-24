@@ -54,18 +54,27 @@ class NativeWebSocketTransport implements LiveTransport {
     await new Promise<void>((resolve, reject) => {
       const ws = new WsCtor(url);
       this._ws = ws;
-      ws.addEventListener('open', () => resolve());
+      ws.binaryType = 'arraybuffer';
+      const timer = setTimeout(() => {
+        reject(new Error('Live WebSocket connection timed out'));
+        if (this._ws === ws) this.close();
+      }, 15_000);
+      ws.addEventListener('open', () => { clearTimeout(timer); resolve(); });
       ws.addEventListener('error', (ev: any) => {
         const err = new Error(ev?.message || 'Live WebSocket connection error');
-        if (this._onError) this._onError(err);
+        clearTimeout(timer);
         reject(err);
+        if (this._ws === ws && this._onError) this._onError(err);
       });
       ws.addEventListener('message', (ev: any) => {
-        const raw = typeof ev?.data === 'string' ? ev.data : String(ev?.data || '');
+        if (this._ws !== ws) return;
+        const raw = typeof ev?.data === 'string' ? ev.data : Buffer.from(ev.data).toString('utf8');
         if (this._onMessage) this._onMessage(raw);
       });
       ws.addEventListener('close', (ev: any) => {
-        if (this._onClose) this._onClose(ev?.code, ev?.reason);
+        clearTimeout(timer);
+        reject(new Error('Live WebSocket closed before connection completed'));
+        if (this._ws === ws && this._onClose) this._onClose(ev?.code, ev?.reason);
       });
     });
   }
@@ -99,6 +108,8 @@ export class LiveSessionClient extends EventEmitter {
   private _config: LiveSessionClientConfig;
   private _transport: LiveTransport;
   private _connected = false;
+  private _connecting = false;
+  private _cancelled = false;
   private _sentChunks = 0;
 
   constructor(config: LiveSessionClientConfig = {}) {
@@ -129,41 +140,53 @@ export class LiveSessionClient extends EventEmitter {
 
   public async connect(): Promise<void> {
     if (this._connected) return;
+    if (this._connecting) throw new Error('Live connection already pending');
+    this._connecting = true;
+    this._cancelled = false;
     const url = this._resolveUrl();
 
-    this._transport.onMessage((raw) => this._handleIncomingMessage(raw));
+    this._transport.onMessage((raw) => { if (!this._cancelled) this._handleIncomingMessage(raw); });
     this._transport.onClose((code, reason) => {
       this._connected = false;
       this.emit('close', { code, reason });
     });
     this._transport.onError((err) => {
-      this.emit('error', err);
+      if (this.listenerCount('error') > 0) this.emit('error', err);
     });
 
-    await this._transport.connect(url);
-    this._connected = true;
+    try {
+      await this._transport.connect(url);
+      if (this._cancelled) throw new Error('Live connection cancelled');
+      this._connected = true;
 
-    const model = this._config.model || 'models/gemini-2.5-flash-native-audio-preview';
-    const modalities =
-      Array.isArray(this._config.responseModalities) && this._config.responseModalities.length > 0
-        ? this._config.responseModalities
-        : ['TEXT'];
-    const setupPayload: Record<string, any> = {
-      setup: {
-        model,
-        generationConfig: {
-          responseModalities: modalities,
+      const model = this._config.model || 'models/gemini-2.5-flash-native-audio-preview';
+      const modalities =
+        Array.isArray(this._config.responseModalities) && this._config.responseModalities.length > 0
+          ? this._config.responseModalities
+          : ['TEXT'];
+      const setupPayload: Record<string, any> = {
+        setup: {
+          model,
+          generationConfig: {
+            responseModalities: modalities,
+          },
+          ...(this._config.systemInstruction
+            ? { systemInstruction: { parts: [{ text: this._config.systemInstruction }] } }
+            : {}),
+          ...(Array.isArray(this._config.tools) && this._config.tools.length > 0
+            ? { tools: [{ functionDeclarations: this._config.tools }] }
+            : {}),
         },
-        ...(this._config.systemInstruction
-          ? { systemInstruction: { parts: [{ text: this._config.systemInstruction }] } }
-          : {}),
-        ...(Array.isArray(this._config.tools) && this._config.tools.length > 0
-          ? { tools: [{ functionDeclarations: this._config.tools }] }
-          : {}),
-      },
-    };
-    this._transport.send(JSON.stringify(setupPayload));
-    this.emit('connected', { model, modalities });
+      };
+      this._transport.send(JSON.stringify(setupPayload));
+      this.emit('connected', { model, modalities });
+    } catch (err) {
+      this._connected = false;
+      this._transport.close();
+      throw err;
+    } finally {
+      this._connecting = false;
+    }
   }
 
   /**
@@ -226,7 +249,8 @@ export class LiveSessionClient extends EventEmitter {
   }
 
   public disconnect(reason: string = 'client-stop'): void {
-    if (!this._connected) return;
+    if (!this._connected && !this._connecting) return;
+    this._cancelled = true;
     this._connected = false;
     this._transport.close(1000, reason);
   }
@@ -239,9 +263,6 @@ export class LiveSessionClient extends EventEmitter {
       }
       if (msg.serverContent?.interrupted) {
         this.emit('interrupted');
-      }
-      if (msg.serverContent?.turnComplete) {
-        this.emit('turnComplete');
       }
       if (typeof msg.serverContent?.inputTranscription?.text === 'string' && msg.serverContent.inputTranscription.text) {
         this.emit('transcript', { role: 'user', text: msg.serverContent.inputTranscription.text });
@@ -263,6 +284,7 @@ export class LiveSessionClient extends EventEmitter {
           }
         }
       }
+      if (msg.serverContent?.turnComplete) this.emit('turnComplete');
       const calls = msg.toolCall?.functionCalls;
       if (Array.isArray(calls)) {
         for (const call of calls) {

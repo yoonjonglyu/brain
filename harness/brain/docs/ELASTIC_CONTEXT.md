@@ -1,4 +1,4 @@
-# Elastic Context Engine & Local Model Optimization (v2.0.9 + Unreleased)
+# Elastic Context Engine & Local Model Optimization (v2.0.10)
 
 This document specifies Brain Harness's **Elastic Context Engine** and **Context Governance Architecture**.
 
@@ -51,7 +51,7 @@ flowchart TD
 - Inactive skills are summarized in a one-line index (`<available_skill_index>`), allowing the model to mount them on demand without wasting token budget.
 - The `memory` atomic tool provides on-demand recall (`recallAsync`), episode recording (`rememberAsync`), and context updates (`updateFocusAsync`, `updateRelationalAsync`) so the full memory database never clutters the initial prompt.
 
-#### Partial hydration and schema lifetime (Unreleased)
+#### Partial hydration and schema lifetime (v2.0.10)
 
 - `skill.hydrateToolsAsync(names)` accepts a namespace or canonical `namespace.function` (e.g. `web.searchWebAsync` or `cron.scheduleCronAsync`). It returns compact status and function names only; `<skill_library>` is the single source of mounted schemas. Unknown functions report `missing` rather than mounting arbitrary names.
 - The router preserves allowed mounted functions, with full / params / signature schema density driven by the context budget. Up to four hydration entries are kept; unused entries expire after five unused user turns. Expiration applies to every iteration, not only the initial prompt. The turn boundary and task completion prune expired entries and associated metadata; recent entries remain warm. Explicit /clear or /init resets hydration entirely.

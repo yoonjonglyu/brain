@@ -16,6 +16,7 @@ import {
   setMediaSttRunnerForTest,
   type GatewayAttachment,
 } from '../../src/gateway/media-handler.js';
+import pathGuard from '../../src/guards/path-guard.js';
 import { analyzeVideoFileAsync, transcribeAudioFileAsync } from '../../src/agent-tools/voice/index.js';
 
 test('inferAudioMimeType normalizes Telegram voice (.ogg/.opus) and music (.mp3/.m4a/.flac/.wav) extensions', () => {
@@ -128,7 +129,9 @@ test('voice.transcribeAudioFileAsync reads local audio files using injected audi
   setMediaSttRunnerForTest(null);
 
   try {
-    const res = await transcribeAudioFileAsync(wavPath, 'ko-KR', '음성 내용을 요약해줘');
+    const isolatedWorkspace = fs.mkdtempSync(path.join(tmpDir, 'workspace-'));
+    await assert.rejects(pathGuard.runWithWorkspaceRoot(isolatedWorkspace, () => transcribeAudioFileAsync(wavPath)), /inside the active workspace/);
+    const res = await pathGuard.runWithWorkspaceRoot(tmpDir, () => transcribeAudioFileAsync(wavPath, 'ko-KR', '음성 내용을 요약해줘'));
     assert.strictEqual(res.success, true);
     assert.strictEqual(res.provider, 'gemini-audio');
     assert.strictEqual(res.transcript, '로컬 음성 파일 분석 완료');
@@ -179,7 +182,7 @@ test('Telegram video & video_note extraction and Gemini multimodal video analysi
     assert.match(attRes.combinedSummary, /코드 에디터 화면/);
     assert.match(formatAttachmentPromptContext(attRes.attachments), /video_summary:/);
 
-    const toolRes = await analyzeVideoFileAsync(mp4Path, 'ko-KR');
+    const toolRes = await pathGuard.runWithWorkspaceRoot(tmpDir, () => analyzeVideoFileAsync(mp4Path, 'ko-KR'));
     assert.strictEqual(toolRes.success, true);
     assert.strictEqual(toolRes.provider, 'gemini-video');
     assert.match(toolRes.summary, /화면 확인해줘/);

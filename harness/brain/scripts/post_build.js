@@ -40,3 +40,20 @@ if (fs.existsSync(srcWeb)) {
   const copiedWeb = syncWebDir(srcWeb, distWeb);
   console.log(`✅ [Build] Successfully synced ${copiedWeb} web UI asset(s) to dist/src/server/web.`);
 }
+
+ // 3. Stage official runtime-only plugin assets in dist for installed npm consumers.
+const workspacePlugins = path.resolve(import.meta.dirname, '../../../plugins');
+const bundledPlugins = path.resolve(import.meta.dirname, '../dist/bundled-plugins');
+const official = ['sdk', 'code-graph', 'markdown-vault', 'rss-briefing', 'env-doctor',
+  'sqlite-explorer', 'git-insights', 'api-inspector', 'clipboard-tools', 'data-table'];
+for (const name of official) {
+  const files = ['package.json', 'index.js', 'index.d.ts', 'README.md'];
+  if (name === 'sdk') files.push('LICENSE');
+  if (name === 'code-graph') files.push('src/graph.js', 'src/parser.js');
+  for (const file of files) {
+    const target = path.join(bundledPlugins, name, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(path.join(workspacePlugins, name, file), target);
+  }
+}
+fs.copyFileSync(path.join(workspacePlugins, 'README.md'), path.join(bundledPlugins, 'README.md'));

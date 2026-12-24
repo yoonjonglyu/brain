@@ -146,7 +146,7 @@ Brain Gateway는 시스템의 **외부 접점(Ingress Perimeter)**을 총괄하�
 3. **CORS & Origin 통제**:
    - 화이트리스트에 등록된 프론트엔드 도메인만 웹소켓 및 SSE 접속 인가.
 
-## Current desktop and voice operation (Unreleased)
+## Current desktop and voice operation (v2.0.10)
 
 - Inspect first with `inspectDesktopAsync`; mark IDs are tied to the latest session-owned observation (20s mark TTL, 60s coordinate observation TTL). Pass `observationId` and `expectedName` to `clickElementAsync` when available. Missing, stale, off-screen, disabled or mismatched targets are blocked; re-inspect after input. Window identity and geometry must still match. Windows eligible single left-clicks use native UIA InvokePattern; only unsupported invocation permits guarded coordinate fallback. Explicit `space: physical` is required for raw screen coordinates; default is normalized 0..1000 capture coordinates.
 - Web Cockpit includes the displayed frame ID with pointer input, rejects stale frames and refreshes without auto-retrying. Verification reports `change_observed`, `no_change_observed` or `inconclusive`; dispatch and screen change do not prove the intended task outcome. BASIC can use the configured verifier for evidence interpretation; no blind retry.

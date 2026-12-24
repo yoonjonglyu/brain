@@ -5,6 +5,9 @@ import { AsyncLocalStorage } from 'async_hooks';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import os from 'os';
+import fs from 'fs';
+import path from 'path';
+import pathGuard from '../../guards/path-guard.js';
 import logger from '../../infra/log/index.js';
 import { isTestEnvironment } from '../../infra/paths.js';
 import {
@@ -339,6 +342,20 @@ export async function triggerKillSwitchAsync(
   };
 }
 
+function authorizeMediaPath(filePath: string, extensions: RegExp): string {
+  if (!filePath) throw new Error('Media file path is required');
+  const target = fs.realpathSync(pathGuard.assertSafePath(filePath));
+  const workspace = fs.realpathSync(pathGuard.getWorkspaceRoot());
+  const relative = path.relative(workspace, target);
+  if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+    throw new Error('Media file must be inside the active workspace');
+  }
+  if (!extensions.test(path.extname(target)) || !fs.statSync(target).isFile()) {
+    throw new Error('Expected a supported regular media file');
+  }
+  return target;
+}
+
 /**
  * Transcribe or analyze an audio/voice/music file on disk (.ogg, .mp3, .wav, .m4a, .flac, .aac, .webm).
  * Uses local STT CLI if configured, otherwise falls back automatically to Gemini Audio / OpenAI Whisper / Groq Whisper.
@@ -354,7 +371,7 @@ export async function transcribeAudioFileAsync(
   filePath: string;
   error?: string;
 }> {
-  const res = await transcribeAudioFilePathAsync(filePath, {
+  const res = await transcribeAudioFilePathAsync(authorizeMediaPath(filePath, /^\.(ogg|mp3|wav|m4a|flac|aac|webm|opus)$/i), {
     language,
     prompt,
   });
@@ -378,7 +395,7 @@ export async function analyzeVideoFileAsync(
   filePath: string;
   error?: string;
 }> {
-  const res = await analyzeVideoFilePathAsync(filePath, {
+  const res = await analyzeVideoFilePathAsync(authorizeMediaPath(filePath, /^\.(mp4|webm|mov|mkv|avi|mpeg|mpg|3gp)$/i), {
     language,
     prompt,
   });

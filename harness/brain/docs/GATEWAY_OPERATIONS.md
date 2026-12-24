@@ -56,3 +56,10 @@ Docker Compose runs the web server and gateway as separate containers from the s
 - Service registered but the old path is reported: re-run startup for the chosen supervisor.
 - Startup registration cannot be removed or is pending deletion: resolve the OS supervisor first, then retry; do not purge the home while the service may still run.
 - No IPC or messenger connection: verify the configured home/data paths, then run the setup wizard to test the provider.
+
+### v2.0.10 update notes
+
+- Existing package name and CLI entrypoints are unchanged. Retain `BRAIN_HOME` and `BRAIN_DATA_DIR`, and stop the gateway before upgrading.
+- Existing marked custom profiles are preserved; built-in seed profiles and bundled skills are refreshed.
+- HTTP API and Web Cockpit are independently disabled by default; explicitly enable the corresponding `BRAIN_GATEWAY_API` / `BRAIN_GATEWAY_COCKPIT` setting if needed.
+- If Windows npm 8 invokes a native SQLite rebuild despite the supplied prebuild, upgrade npm or use `npm install -g --ignore-scripts ryuis-brain@2.0.10` for the compiled npm distribution and verify with `brain doctor` before restarting the gateway.

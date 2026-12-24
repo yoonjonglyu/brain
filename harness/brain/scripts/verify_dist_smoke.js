@@ -33,6 +33,7 @@ const BUILT_AGENT_TOOLS = [
 
 const BUILT_WEB_ASSETS = [
   'index.html',
+  'live-stream.js',
   'style.css',
   'aria-logo.svg',
   'aria-logo.png',
@@ -79,6 +80,9 @@ function main() {
   for (const assetName of BUILT_WEB_ASSETS) {
     const assetRel = path.join('dist', 'src', 'server', 'web', assetName);
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, assetRel)), `Missing web UI asset: ${assetRel}`);
+  }
+  for (const name of ['sdk', 'code-graph', 'markdown-vault', 'rss-briefing', 'env-doctor', 'sqlite-explorer', 'git-insights', 'api-inspector', 'clipboard-tools', 'data-table']) {
+    assert.ok(fs.existsSync(path.join(PROJECT_ROOT, 'dist', 'bundled-plugins', name, 'index.js')), 'Missing bundled plugin: ' + name);
   }
   const pkgFiles = Array.isArray(pkg.files) ? pkg.files : [];
   for (const reqFile of ['docs', 'CHANGELOG.md', 'README.ko.md', 'assets/dolls', 'skills', 'scripts/gateway-service-config.js', 'tools/nssm.exe']) {

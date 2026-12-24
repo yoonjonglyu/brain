@@ -192,6 +192,8 @@ Install `brain` globally with a single command:
 npm install -g ryuis-brain
 ```
 
+On Windows, use the current npm supplied with Node.js 22+. If an older npm 8 installation unnecessarily invokes `node-gyp` for the bundled SQLite prebuild despite using a compatible Node version, update npm or use `npm install -g --ignore-scripts ryuis-brain@2.0.10` for the published package, then run `brain doctor`. The published package is already compiled; this workaround is not for Git source installs.
+
 #### Docker Container (Local Build)
 ```bash
 # Build locally and run Web UI + 24/7 Telegram Gateway:
@@ -543,7 +545,7 @@ This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)**
 
 See the [LICENSE](./LICENSE) file for complete legal text and terms.
 
-### Runtime reliability (Unreleased)
+### Runtime reliability (v2.0.10)
 
 Tool hydration mounts schemas on demand without granting execution permission. Unused hydration expires after five unused user turns. Explicit HITL approvals are durably claimed before execution; if a crash leaves the outcome uncertain, verify the external state and use `/reject` to clear the recovery marker without automatic replay. See [Elastic Context](docs/ELASTIC_CONTEXT.md) and [Guards](docs/GUARDS.md).
 
@@ -561,4 +563,4 @@ The original user goal is retained across tool observations. Pre-input desktop s
 
 ### Current source reference / 현재 소스 기준
 
-See [Unreleased changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](../../plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).
+See [2.0.10 changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).
