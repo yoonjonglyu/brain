@@ -4,7 +4,7 @@
 
 import assert from 'assert';
 import test from 'node:test';
-import { createBuiltInToolModules } from '../../src/agent-tools/builtins.js';
+import { createBuiltInToolModules } from '../../src/agent-tools/index.js';
 import {
   speakAsync,
   listenOnceAsync,
@@ -57,7 +57,7 @@ test('Phase 1: voice tool is registered in builtins and voice-control SKILL.md l
   const voiceMod = modules.find((m) => m.name === 'voice');
   assert.ok(voiceMod, 'voice tool module must be registered in builtInToolModules');
   assert.ok(
-    voiceMod.manifest.functions.some((f: any) => f.name === 'triggerKillSwitchAsync'),
+    voiceMod.manifest.functions?.some((f: any) => f.name === 'triggerKillSwitchAsync'),
     'voice manifest must declare triggerKillSwitchAsync'
   );
 

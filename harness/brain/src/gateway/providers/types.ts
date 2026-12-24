@@ -138,7 +138,7 @@ export function splitMessageChunks(text: string, maxLength: number): string[] {
   let openFenceLang: string | null = null;
 
   while (remaining.length > 0) {
-    const prefix = openFenceLang !== null ? `\`\`\`${openFenceLang}\n` : '';
+    const prefix: string = openFenceLang !== null ? `\`\`\`${openFenceLang}\n` : '';
     // Reserve space for a closing "\n```" if we end up splitting inside a code fence
     const closingReserve = 4;
     const budget = Math.max(32, maxLength - prefix.length);

@@ -103,7 +103,9 @@ export type GuardDenyCode =
   | 'SESSION_NOT_INTERACTIVE'
   | 'DESKTOP_LOCKED'
   | 'WINDOW_DRIFT_DETECTED'
-  | 'STALE_SOM_CACHE';
+  | 'STALE_SOM_CACHE'
+  | 'LIVE_HIGH_RISK_TOOL_BLOCKED'
+  | 'LIVE_SENSITIVE_TEXT_BLOCKED';
 
 export interface GuardDecision {
   allowed: boolean;

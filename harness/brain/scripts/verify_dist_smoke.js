@@ -27,6 +27,7 @@ const BUILT_AGENT_TOOLS = [
   'skill',
   'system',
   'task',
+  'voice',
   'web',
 ];
 
@@ -132,7 +133,7 @@ function main() {
     assert.ok(out.includes('Brain Diagnostics & Doctor Report'), 'Doctor output header missing');
     assert.ok(out.includes('SQLite (better-sqlite3) functional'), 'Doctor SQLite check failed');
     assert.ok(out.includes('Workspace Root:'), 'Doctor output missing Workspace Root');
-    assert.ok(out.includes('Loaded Tools: 12'), `Expected Loaded Tools: 12, got:\n${out}`);
+    assert.ok(out.includes('Loaded Tools: 13'), `Expected Loaded Tools: 13, got:\n${out}`);
     assert.ok(
       !out.includes('register, unregister, listSkills'),
       'Doctor output must NOT leak facade methods in Loaded Tools'

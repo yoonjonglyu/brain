@@ -317,13 +317,13 @@ test('StateManager caps profileHistories, supports WAL checkpointing, and orches
     // Operational switch (chat -> developer) should inject [SYSTEM HANDOFF] with immediate user request
     orchestrator.switchProfile(reloaded, 'developer');
     const lastDevTurn = reloaded.history[reloaded.history.length - 1];
-    assert.ok(lastDevTurn.input.includes('[SYSTEM HANDOFF from \'chat\' to \'developer\''), 'Operational profile switch must include handoff header');
-    assert.ok(lastDevTurn.input.includes('안티그래비티 IDE와 지미니 PC앱을 실행해줘'), 'Handoff must carry over immediate user request');
+    assert.ok(lastDevTurn.input?.includes('[SYSTEM HANDOFF from \'chat\' to \'developer\''), 'Operational profile switch must include handoff header');
+    assert.ok(lastDevTurn.input?.includes('안티그래비티 IDE와 지미니 PC앱을 실행해줘'), 'Handoff must carry over immediate user request');
 
     // Switching to persona profile (developer -> character-elena) must remain strictly isolated (no handoff leakage)
     orchestrator.switchProfile(reloaded, 'character-elena');
     const firstPersonaTurn = reloaded.history[reloaded.history.length - 1];
-    assert.ok(!firstPersonaTurn.input.includes('[SYSTEM HANDOFF'), 'Persona profile switch must not leak operational handoff');
+    assert.ok(firstPersonaTurn.input !== undefined && !firstPersonaTurn.input.includes('[SYSTEM HANDOFF'), 'Persona profile switch must not leak operational handoff');
   } finally {
     sm.close();
   }

@@ -45,9 +45,63 @@ importers:
         specifier: ^5.7.0
         version: 5.9.3
 
-  plugins/sdk: {}
+  plugins/api-inspector:
+    dependencies:
+      '@ryuislabs/brain-plugin-sdk':
+        specifier: 0.1.0
+        version: link:../sdk
+
+  plugins/clipboard-tools:
+    dependencies:
+      '@ryuislabs/brain-plugin-sdk':
+        specifier: 0.1.0
+        version: link:../sdk
+
+  plugins/code-graph:
+    dependencies:
+      '@ryuislabs/brain-plugin-sdk':
+        specifier: 0.1.0
+        version: link:../sdk
+
+  plugins/data-table:
+    dependencies:
+      '@ryuislabs/brain-plugin-sdk':
+        specifier: 0.1.0
+        version: link:../sdk
+
+  plugins/env-doctor:
+    dependencies:
+      '@ryuislabs/brain-plugin-sdk':
+        specifier: 0.1.0
+        version: link:../sdk
 
   plugins/example:
+    dependencies:
+      '@ryuislabs/brain-plugin-sdk':
+        specifier: 0.1.0
+        version: link:../sdk
+
+  plugins/git-insights:
+    dependencies:
+      '@ryuislabs/brain-plugin-sdk':
+        specifier: 0.1.0
+        version: link:../sdk
+
+  plugins/markdown-vault:
+    dependencies:
+      '@ryuislabs/brain-plugin-sdk':
+        specifier: 0.1.0
+        version: link:../sdk
+
+  plugins/rss-briefing:
+    dependencies:
+      '@ryuislabs/brain-plugin-sdk':
+        specifier: 0.1.0
+        version: link:../sdk
+
+  plugins/sdk: {}
+
+  plugins/sqlite-explorer:
     dependencies:
       '@ryuislabs/brain-plugin-sdk':
         specifier: 0.1.0

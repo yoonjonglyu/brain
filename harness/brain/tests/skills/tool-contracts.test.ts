@@ -59,13 +59,13 @@ function extractImplementedParamCounts(indexPath: string): Record<string, string
 }
 
 async function run() {
-  console.log('🧪 [Tool Contracts Test Suite] Auditing all 12 built-in tools, plugins & MCP...');
+  console.log('🧪 [Tool Contracts Test Suite] Auditing all 13 built-in tools, plugins & MCP...');
 
   // Internal helper parameters intentionally omitted from public LLM schemas
   const ALLOWED_INTERNAL_TAIL_PARAMS = new Set(['redirectCount', 'legacyLimit']);
 
   // 1. Static 3-way contract parity across all built-in modules
-  assert.strictEqual(builtInToolModules.length, 12, 'Expected 12 built-in agent tool modules');
+  assert.strictEqual(builtInToolModules.length, 13, 'Expected 13 built-in agent tool modules');
   for (const mod of builtInToolModules) {
     const dir = path.join(process.cwd(), 'src', 'agent-tools', mod.name);
     const implParams = extractImplementedParamCounts(path.join(dir, 'index.ts'));
@@ -109,7 +109,7 @@ async function run() {
       }
     }
   }
-  console.log('  ✅ 1. All 12 built-in tools pass 3-way schema/AST/alias parity check');
+  console.log('  ✅ 1. All 13 built-in tools pass 3-way schema/AST/alias parity check');
 
   // 2. memory.recallChronicleAsync positional parity (no significance/limit shift)
   const origRecallChronicle = agentChronicle.recallChronicle.bind(agentChronicle);

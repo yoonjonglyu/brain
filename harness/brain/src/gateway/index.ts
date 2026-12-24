@@ -694,7 +694,7 @@ Awaiting approval...`;
       }
       const { triggerKillSwitchAsync } = await import('../agent-tools/voice/index.js');
       const res = await triggerKillSwitchAsync(gateId || undefined, `${platform}-remote-kill-switch:@${userName}`);
-      return { success: true, action: 'kill_switch', sessionId: gateId, ...res, platform };
+      return { action: 'kill_switch', sessionId: gateId, ...res, platform };
     }
 
     if (

@@ -255,6 +255,7 @@ test('DollManager per-platform policy, proactive target, and Discord/Slack compa
     // Verify invalid proactive target is rejected
     assert.throws(() => isolated.setProactiveTarget('invalid-target', genome.id));
   } finally {
+    isolated.store.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
@@ -291,7 +292,7 @@ test('DollManager per-platform policy, proactive target, and Discord/Slack compa
         addReaction: async () => { discordEvents.push('reaction'); return { ok: true }; },
       },
     });
-    discordHook.onProgress({ type: 'tool_call', toolName: 'git_status', iteration: 1 });
+    discordHook.onProgress({ type: 'tool_call', skillName: 'git_status', iteration: 1 });
     assert.ok(discordEvents.includes('presence'));
     assert.ok(discordEvents.includes('embed'));
     assert.ok(discordEvents.includes('reaction'));
@@ -310,16 +311,16 @@ test('DollManager per-platform policy, proactive target, and Discord/Slack compa
         addReaction: async (_c, _ts, emoji) => { slackEvents.push(`react:${emoji}`); return { ok: true }; },
       },
     });
-    slackHook.onProgress({ type: 'tool_call', toolName: 'read_file', iteration: 1 });
+    slackHook.onProgress({ type: 'tool_call', skillName: 'read_file', iteration: 1 });
     assert.strictEqual(slackEvents.length, 0, 'routine dispatch should be suppressed during quiet hours');
     slackHook.onFinal({ interrupted: true });
     assert.ok(slackEvents.some((e) => e.startsWith('card:awaiting')), 'critical HITL must bypass quiet hours');
 
     // Verify /doll command subcommands for channel target & per-platform density
-    const cmdRes = await dollHandler.execute(['density', 'slack', 'milestone', 'quiet:22-8']);
-    assert.ok(cmdRes.output.includes('[slack]') && cmdRes.output.includes('milestone'));
-    const targetRes = await dollHandler.execute(['channel', 'target', 'discord']);
-    assert.ok(targetRes.output.includes('discord'));
+    const cmdRes = await dollHandler.execute(['density', 'slack', 'milestone', 'quiet:22-8'], {} as any);
+    assert.ok(cmdRes?.output.includes('[slack]') && cmdRes.output.includes('milestone'));
+    const targetRes = await dollHandler.execute(['channel', 'target', 'discord'], {} as any);
+    assert.ok(targetRes?.output.includes('discord'));
   } finally {
     const latest = dollManager.store.getDoll(activeDoll.id);
     if (latest) {
