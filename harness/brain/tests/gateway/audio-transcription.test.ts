@@ -5,7 +5,10 @@ import os from 'os';
 import path from 'path';
 import { test } from 'node:test';
 import {
+  analyzeVideoAttachmentsAsync,
+  extractAttachmentsFromMessage,
   inferAudioMimeType,
+  inferVideoMimeType,
   transcribeAudioAttachmentsAsync,
   transcribeAudioFilePathAsync,
   formatAttachmentPromptContext,
@@ -13,7 +16,7 @@ import {
   setMediaSttRunnerForTest,
   type GatewayAttachment,
 } from '../../src/gateway/media-handler.js';
-import { transcribeAudioFileAsync } from '../../src/agent-tools/voice/index.js';
+import { analyzeVideoFileAsync, transcribeAudioFileAsync } from '../../src/agent-tools/voice/index.js';
 
 test('inferAudioMimeType normalizes Telegram voice (.ogg/.opus) and music (.mp3/.m4a/.flac/.wav) extensions', () => {
   assert.strictEqual(inferAudioMimeType('voice.ogg'), 'audio/ogg');
@@ -129,6 +132,57 @@ test('voice.transcribeAudioFileAsync reads local audio files using injected audi
     assert.strictEqual(res.success, true);
     assert.strictEqual(res.provider, 'gemini-audio');
     assert.strictEqual(res.transcript, '로컬 음성 파일 분석 완료');
+  } finally {
+    setAudioFetchForTest(null);
+    if (prevGem === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prevGem;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Telegram video & video_note extraction and Gemini multimodal video analysis work end-to-end', async () => {
+  assert.strictEqual(inferVideoMimeType('clip.mp4'), 'video/mp4');
+  assert.strictEqual(inferVideoMimeType('screen.webm'), 'video/webm');
+
+  const extracted = extractAttachmentsFromMessage('telegram', {
+    video: { file_id: 'vid-1', file_unique_id: 'u1', mime_type: 'video/mp4', duration: 6 },
+    video_note: { file_id: 'vnote-2', file_unique_id: 'u2', duration: 3 },
+  });
+  assert.strictEqual(extracted.length, 2);
+  assert.strictEqual(extracted[0].isVideo, true);
+  assert.strictEqual(extracted[1].isVideo, true);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-video-gem-'));
+  const mp4Path = path.join(tmpDir, 'telegram-videonote-u2.mp4');
+  fs.writeFileSync(mp4Path, Buffer.from('ftypmp42-fake-video-bytes'));
+
+  const mockFetch = (async (_url: any, init: any) => {
+    const body = JSON.parse(String(init?.body || '{}'));
+    const inlinePart = body?.contents?.[0]?.parts?.find((p: any) => p.inlineData);
+    assert.strictEqual(inlinePart?.inlineData?.mimeType, 'video/mp4');
+    return new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: '발화: 화면 확인해줘 / 장면: 코드 에디터 화면' }] } }],
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  }) as any;
+
+  const prevGem = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'test-gem-vid';
+  setAudioFetchForTest(mockFetch);
+  try {
+    const attRes = await analyzeVideoAttachmentsAsync(
+      [{ ...extracted[1], localPath: mp4Path }],
+      { geminiApiKey: 'test-gem-vid', fetchFn: mockFetch }
+    );
+    assert.match(attRes.combinedSummary, /코드 에디터 화면/);
+    assert.match(formatAttachmentPromptContext(attRes.attachments), /video_summary:/);
+
+    const toolRes = await analyzeVideoFileAsync(mp4Path, 'ko-KR');
+    assert.strictEqual(toolRes.success, true);
+    assert.strictEqual(toolRes.provider, 'gemini-video');
+    assert.match(toolRes.summary, /화면 확인해줘/);
   } finally {
     setAudioFetchForTest(null);
     if (prevGem === undefined) delete process.env.GEMINI_API_KEY;

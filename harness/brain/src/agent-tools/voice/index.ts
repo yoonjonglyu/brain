@@ -8,6 +8,7 @@ import os from 'os';
 import logger from '../../infra/log/index.js';
 import { isTestEnvironment } from '../../infra/paths.js';
 import {
+  analyzeVideoFilePathAsync,
   detectConfiguredCloudSttProvider,
   transcribeAudioFilePathAsync,
 } from '../../gateway/media-handler.js';
@@ -364,6 +365,30 @@ export async function transcribeAudioFileAsync(
 }
 
 /**
+ * Analyze and transcribe a local video file (.mp4, .webm, .mov, etc., <= 15MB) via Gemini multimodal video.
+ */
+export async function analyzeVideoFileAsync(
+  filePath: string,
+  language: string = 'ko-KR',
+  prompt?: string
+): Promise<{
+  success: boolean;
+  summary: string;
+  provider: string;
+  filePath: string;
+  error?: string;
+}> {
+  const res = await analyzeVideoFilePathAsync(filePath, {
+    language,
+    prompt,
+  });
+  return {
+    ...res,
+    filePath,
+  };
+}
+
+/**
  * Report local voice capabilities and kill-switch state.
  */
 export async function getVoiceStatusAsync(): Promise<{
@@ -400,6 +425,7 @@ export default {
   speakAsync,
   listenOnceAsync,
   transcribeAudioFileAsync,
+  analyzeVideoFileAsync,
   triggerKillSwitchAsync,
   getVoiceStatusAsync,
 };

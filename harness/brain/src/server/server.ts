@@ -26,6 +26,8 @@ import { handleDashboardRoutes, closeDashboardStreams } from './routes/dashboard
 import { handleRsiRoutes } from './routes/rsi-routes.js';
 import { handleDollRoutes } from './routes/doll-routes.js';
 import { handleOpenAiCompatRoutes } from './routes/openai-compat-routes.js';
+import { handleLiveRoutes } from './routes/live-routes.js';
+import liveStreamBridge from '../modules/live-control/live-bridge.js';
 import { desktopDriver } from '../modules/desktop/index.js';
 import stateManager from '../infra/state/index.js';
 import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from '../infra/sqlite.js';
@@ -141,6 +143,7 @@ export class BrainServer {
       checkpointAllSqliteDatabases();
     } catch {}
     closeDashboardStreams();
+    liveStreamBridge.stopAll();
     assistant.stopWorker();
     agentBackend.stop();
     void mcpClientManager.closeAll().catch(() => {});
@@ -277,6 +280,11 @@ export class BrainServer {
 
     // 10. Dolls Autonomous Identity Routes (/v1/dolls/*)
     if (await handleDollRoutes(req, res, pathname, method, parsedUrl)) {
+      return;
+    }
+
+    // 11. Real-Time Multimodal Live Streaming Routes (/v1/live/*)
+    if (await handleLiveRoutes(req, res, pathname, method, parsedUrl)) {
       return;
     }
 

@@ -563,7 +563,7 @@ export class TelegramBotProvider implements GatewayProvider {
       throw new Error('Telegram bot is not initialized. Call initialize() first.');
     }
     this.bot.on('message', async (msg: any) => {
-      const hasMedia = Boolean(msg?.photo || msg?.document || msg?.audio || msg?.voice);
+      const hasMedia = Boolean(msg?.photo || msg?.document || msg?.audio || msg?.voice || msg?.video || msg?.video_note);
       const rawText = String(msg?.text || msg?.caption || (hasMedia ? '[Attached media]' : '')).trim();
       if (!rawText) return;
       const chatId = msg.chat.id;

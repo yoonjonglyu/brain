@@ -3,6 +3,7 @@
 // Supports audio PCM chunks, JPEG video frames, text barge-in, and real-time function calling.
 
 import { EventEmitter } from 'events';
+import config from '../infra/config/index.js';
 import logger from '../infra/log/index.js';
 
 export interface LiveTransport {
@@ -25,6 +26,7 @@ export interface LiveSessionClientConfig {
   apiKey?: string;
   endpointUrl?: string;
   systemInstruction?: string;
+  responseModalities?: Array<'TEXT' | 'AUDIO'>;
   tools?: LiveToolDeclaration[];
   transport?: LiveTransport;
 }
@@ -115,7 +117,12 @@ export class LiveSessionClient extends EventEmitter {
 
   private _resolveUrl(): string {
     if (this._config.endpointUrl) return this._config.endpointUrl;
-    const apiKey = this._config.apiKey || process.env.GEMINI_API_KEY || '';
+    const cfgKey = config.get('keys.gemini');
+    const apiKey =
+      this._config.apiKey ||
+      (typeof cfgKey === 'string' && cfgKey.trim() && cfgKey.trim() !== 'EMPTY' ? cfgKey.trim() : '') ||
+      process.env.GEMINI_API_KEY ||
+      '';
     const base = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
     return apiKey ? `${base}?key=${encodeURIComponent(apiKey)}` : base;
   }
@@ -137,11 +144,15 @@ export class LiveSessionClient extends EventEmitter {
     this._connected = true;
 
     const model = this._config.model || 'models/gemini-2.5-flash-native-audio-preview';
+    const modalities =
+      Array.isArray(this._config.responseModalities) && this._config.responseModalities.length > 0
+        ? this._config.responseModalities
+        : ['TEXT'];
     const setupPayload: Record<string, any> = {
       setup: {
         model,
         generationConfig: {
-          responseModalities: ['TEXT'],
+          responseModalities: modalities,
         },
         ...(this._config.systemInstruction
           ? { systemInstruction: { parts: [{ text: this._config.systemInstruction }] } }
@@ -152,7 +163,7 @@ export class LiveSessionClient extends EventEmitter {
       },
     };
     this._transport.send(JSON.stringify(setupPayload));
-    this.emit('connected', { model });
+    this.emit('connected', { model, modalities });
   }
 
   /**
@@ -229,11 +240,26 @@ export class LiveSessionClient extends EventEmitter {
       if (msg.serverContent?.interrupted) {
         this.emit('interrupted');
       }
+      if (msg.serverContent?.turnComplete) {
+        this.emit('turnComplete');
+      }
+      if (typeof msg.serverContent?.inputTranscription?.text === 'string' && msg.serverContent.inputTranscription.text) {
+        this.emit('transcript', { role: 'user', text: msg.serverContent.inputTranscription.text });
+      }
+      if (typeof msg.serverContent?.outputTranscription?.text === 'string' && msg.serverContent.outputTranscription.text) {
+        this.emit('transcript', { role: 'model', text: msg.serverContent.outputTranscription.text });
+      }
       const parts = msg.serverContent?.modelTurn?.parts;
       if (Array.isArray(parts)) {
         for (const p of parts) {
           if (typeof p?.text === 'string' && p.text.length > 0) {
             this.emit('text', p.text);
+          }
+          if (p?.inlineData?.data && typeof p.inlineData.mimeType === 'string' && p.inlineData.mimeType.startsWith('audio/')) {
+            this.emit('audio', {
+              data: p.inlineData.data,
+              mimeType: p.inlineData.mimeType,
+            });
           }
         }
       }

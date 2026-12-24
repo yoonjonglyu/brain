@@ -17,6 +17,7 @@ import {
   type GatewaySessionScope,
 } from './gateway/providers/types.js';
 import {
+  analyzeVideoAttachmentsAsync,
   downloadGatewayAttachment,
   extractAttachmentsFromMessage,
   extractVisionImagesFromAttachments,
@@ -483,14 +484,23 @@ export async function main(): Promise<void> {
                   })
                 )
               );
-              const { attachments: resolvedAtts, combinedTranscript } =
+              const { attachments: audioResolvedAtts, combinedTranscript } =
                 await transcribeAudioAttachmentsAsync(downloadedAtts);
+              const { attachments: resolvedAtts, combinedSummary: combinedVideoSummary } =
+                await analyzeVideoAttachmentsAsync(audioResolvedAtts);
               const isPlaceholderInput =
                 finalInput.trim() === '[Attached media]' || finalInput.trim() === '[Attached file]';
+              const mediaSections: string[] = [];
               if (combinedTranscript) {
+                mediaSections.push(isPlaceholderInput ? combinedTranscript : `[Voice Note Transcript]\n${combinedTranscript}`);
+              }
+              if (combinedVideoSummary) {
+                mediaSections.push(isPlaceholderInput && !combinedTranscript ? combinedVideoSummary : `[Video Analysis & Transcript]\n${combinedVideoSummary}`);
+              }
+              if (mediaSections.length > 0) {
                 finalInput = isPlaceholderInput
-                  ? `${combinedTranscript}${formatAttachmentPromptContext(resolvedAtts)}`
-                  : `${finalInput}\n[Voice Note Transcript]\n${combinedTranscript}${formatAttachmentPromptContext(resolvedAtts)}`;
+                  ? `${mediaSections.join('\n\n')}${formatAttachmentPromptContext(resolvedAtts)}`
+                  : `${finalInput}\n${mediaSections.join('\n')}${formatAttachmentPromptContext(resolvedAtts)}`;
               } else {
                 finalInput = `${finalInput}${formatAttachmentPromptContext(resolvedAtts)}`;
               }

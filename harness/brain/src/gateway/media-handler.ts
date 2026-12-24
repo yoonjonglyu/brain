@@ -21,14 +21,38 @@ export interface GatewayAttachment {
   sizeBytes?: number;
   localPath?: string;
   isAudio?: boolean;
+  isVideo?: boolean;
   durationSeconds?: number;
   transcript?: string;
   transcriptionError?: string;
+  mediaSummary?: string;
+  mediaAnalysisError?: string;
 }
 
 const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024; // 15MB
 const MAX_INLINE_AUDIO_BYTES = 15 * 1024 * 1024; // 15MB (Gemini inlineData safe cap)
 const AUDIO_EXT_RE = /\.(ogg|oga|opus|mp3|wav|m4a|aac|flac|webm)$/i;
+const VIDEO_EXT_RE = /\.(mp4|webm|mov|mkv|avi|m4v|3gp)$/i;
+
+export function inferVideoMimeType(filePathOrName: string, fallbackMime?: string): string {
+  const ext = path.extname(String(filePathOrName || '')).toLowerCase();
+  if (ext === '.mp4' || ext === '.m4v') return 'video/mp4';
+  if (ext === '.webm') return 'video/webm';
+  if (ext === '.mov') return 'video/quicktime';
+  if (ext === '.mkv') return 'video/x-matroska';
+  if (ext === '.avi') return 'video/x-msvideo';
+  if (ext === '.3gp') return 'video/3gpp';
+  const raw = String(fallbackMime || '').trim().toLowerCase();
+  if (raw.startsWith('video/')) return raw;
+  return 'video/mp4';
+}
+
+export function isVideoAttachment(att: Pick<GatewayAttachment, 'mimeType' | 'name' | 'isVideo'>): boolean {
+  if (att.isVideo) return true;
+  const mime = String(att.mimeType || '').toLowerCase();
+  if (mime.startsWith('video/')) return true;
+  return VIDEO_EXT_RE.test(String(att.name || ''));
+}
 
 export function inferAudioMimeType(filePathOrName: string, fallbackMime?: string): string {
   const ext = path.extname(String(filePathOrName || '')).toLowerCase();
@@ -67,13 +91,15 @@ export function extractAttachmentsFromMessage(
     if (msg.document) {
       const name = msg.document.file_name || `telegram-doc-${msg.document.file_id || Date.now()}`;
       const mimeType = msg.document.mime_type || 'application/octet-stream';
+      const isVid = isVideoAttachment({ name, mimeType });
       results.push({
         platform,
         name,
         mimeType,
         fileId: msg.document.file_id,
         sizeBytes: msg.document.file_size,
-        isAudio: isAudioAttachment({ name, mimeType }),
+        isAudio: !isVid && isAudioAttachment({ name, mimeType }),
+        isVideo: isVid,
       });
     }
     if (Array.isArray(msg.photo) && msg.photo.length > 0) {
@@ -110,12 +136,37 @@ export function extractAttachmentsFromMessage(
         isAudio: true,
       });
     }
+    if (msg.video) {
+      const mimeType = msg.video.mime_type || 'video/mp4';
+      const name = msg.video.file_name || `telegram-video-${msg.video.file_unique_id || msg.video.file_id || Date.now()}.mp4`;
+      results.push({
+        platform,
+        name,
+        mimeType,
+        fileId: msg.video.file_id,
+        sizeBytes: msg.video.file_size,
+        durationSeconds: msg.video.duration,
+        isVideo: true,
+      });
+    }
+    if (msg.video_note) {
+      results.push({
+        platform,
+        name: `telegram-videonote-${msg.video_note.file_unique_id || msg.video_note.file_id || Date.now()}.mp4`,
+        mimeType: 'video/mp4',
+        fileId: msg.video_note.file_id,
+        sizeBytes: msg.video_note.file_size,
+        durationSeconds: msg.video_note.duration,
+        isVideo: true,
+      });
+    }
   } else if (platform === 'slack') {
     if (Array.isArray(msg.files)) {
       for (const f of msg.files) {
         if (!f) continue;
         const name = f.name || f.title || `slack-file-${f.id || Date.now()}`;
         const mimeType = f.mimetype || 'application/octet-stream';
+        const isVid = isVideoAttachment({ name, mimeType });
         results.push({
           platform,
           name,
@@ -123,7 +174,8 @@ export function extractAttachmentsFromMessage(
           url: f.url_private_download || f.url_private,
           fileId: f.id,
           sizeBytes: f.size,
-          isAudio: isAudioAttachment({ name, mimeType }),
+          isAudio: !isVid && isAudioAttachment({ name, mimeType }),
+          isVideo: isVid,
         });
       }
     }
@@ -134,6 +186,7 @@ export function extractAttachmentsFromMessage(
         if (!a) continue;
         const name = a.filename || `discord-attachment-${a.id || Date.now()}`;
         const mimeType = a.content_type || (isDiscordVoiceFlag ? 'audio/ogg' : 'application/octet-stream');
+        const isVid = !isDiscordVoiceFlag && isVideoAttachment({ name, mimeType });
         results.push({
           platform,
           name,
@@ -142,7 +195,8 @@ export function extractAttachmentsFromMessage(
           fileId: a.id,
           sizeBytes: a.size,
           durationSeconds: typeof a.duration_secs === 'number' ? a.duration_secs : undefined,
-          isAudio: isDiscordVoiceFlag || isAudioAttachment({ name, mimeType }),
+          isAudio: isDiscordVoiceFlag || (!isVid && isAudioAttachment({ name, mimeType })),
+          isVideo: isVid,
         });
       }
     }
@@ -604,6 +658,92 @@ export function extractVisionImagesFromAttachments(
   return images;
 }
 
+export interface VideoAnalysisResult {
+  success: boolean;
+  summary: string;
+  provider: string;
+  error?: string;
+}
+
+/**
+ * Analyzes a local video file (.mp4, .webm, .mov, etc., <= 15MB) via Gemini multimodal inlineData,
+ * returning both spoken transcript and visual scene summary.
+ */
+export async function analyzeVideoFilePathAsync(
+  filePath: string,
+  options: AudioTranscriptionOptions & { mimeType?: string } = {}
+): Promise<VideoAnalysisResult> {
+  if (!filePath || !fs.existsSync(filePath)) {
+    return { success: false, summary: '', provider: 'skipped', error: `Video file not found: ${filePath}` };
+  }
+  const fetchFn = options.fetchFn || customAudioFetch || fetch;
+  const hasTestInjection = Boolean(options.fetchFn || customAudioFetch);
+  if (isTestEnvironment() && !hasTestInjection) {
+    return { success: false, summary: '', provider: 'test-disabled', error: 'Video analysis disabled in test mode without mock fetchFn.' };
+  }
+  const geminiKey = resolveApiKey(options.geminiApiKey, 'keys.gemini', 'GEMINI_API_KEY');
+  if (!geminiKey) {
+    return {
+      success: false,
+      summary: '',
+      provider: 'unconfigured',
+      error: 'GEMINI_API_KEY is required to analyze video files.',
+    };
+  }
+  const safeLang = String(options.language || process.env.BRAIN_STT_LANG || 'ko-KR').replace(/[^a-zA-Z0-9-]/g, '') || 'ko-KR';
+  const timeoutMs = Math.max(10_000, Math.min(120_000, options.timeoutMs ?? 60_000));
+  const mimeType = inferVideoMimeType(filePath, options.mimeType);
+  const instruction =
+    options.prompt?.trim() ||
+    `Analyze this video concisely in ${safeLang}: 1) Transcribe any spoken audio/dialogue accurately, and 2) Briefly describe the key visual content and actions shown.`;
+
+  const res = await transcribeViaGeminiAsync(filePath, mimeType, geminiKey, {
+    language: safeLang,
+    prompt: instruction,
+    timeoutMs,
+    fetchFn,
+  });
+  return {
+    success: res.success,
+    summary: res.transcript,
+    provider: res.success ? 'gemini-video' : res.provider,
+    ...(res.error ? { error: res.error } : {}),
+  };
+}
+
+export async function analyzeVideoAttachmentsAsync(
+  attachments: GatewayAttachment[],
+  options: AudioTranscriptionOptions = {}
+): Promise<{ attachments: GatewayAttachment[]; combinedSummary: string }> {
+  if (!Array.isArray(attachments) || attachments.length === 0) {
+    return { attachments: [], combinedSummary: '' };
+  }
+  const updated: GatewayAttachment[] = [];
+  const summaries: string[] = [];
+
+  for (const att of attachments) {
+    if (isVideoAttachment(att) && att.localPath) {
+      const res = await analyzeVideoFilePathAsync(att.localPath, {
+        ...options,
+        mimeType: att.mimeType,
+      });
+      if (res.success && res.summary) {
+        updated.push({ ...att, mediaSummary: res.summary });
+        summaries.push(res.summary);
+        continue;
+      }
+      updated.push({ ...att, mediaAnalysisError: res.error || 'Video analysis failed.' });
+      continue;
+    }
+    updated.push(att);
+  }
+
+  return {
+    attachments: updated,
+    combinedSummary: summaries.join('\n').trim(),
+  };
+}
+
 export function formatAttachmentPromptContext(attachments: GatewayAttachment[]): string {
   if (!attachments || attachments.length === 0) return '';
   const lines = attachments.map((a, idx) => {
@@ -614,7 +754,12 @@ export function formatAttachmentPromptContext(attachments: GatewayAttachment[]):
       : a.transcriptionError
         ? `\n     transcription_error: "${a.transcriptionError}"`
         : '';
-    return `  ${idx + 1}. ${a.name} (${a.mimeType}${a.sizeBytes ? `, ${a.sizeBytes}B` : ''}${dur}) [${loc}]${transcriptNote}`;
+    const videoNote = a.mediaSummary
+      ? `\n     video_summary: "${a.mediaSummary}"`
+      : a.mediaAnalysisError
+        ? `\n     video_error: "${a.mediaAnalysisError}"`
+        : '';
+    return `  ${idx + 1}. ${a.name} (${a.mimeType}${a.sizeBytes ? `, ${a.sizeBytes}B` : ''}${dur}) [${loc}]${transcriptNote}${videoNote}`;
   });
   return `\n[Attached Files from User]\n${lines.join('\n')}`;
 }
