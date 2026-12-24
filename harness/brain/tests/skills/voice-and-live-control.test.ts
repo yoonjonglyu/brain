@@ -4,6 +4,7 @@
 
 import assert from 'assert';
 import test from 'node:test';
+import os from 'node:os';
 import { createBuiltInToolModules } from '../../src/agent-tools/index.js';
 import {
   speakAsync,
@@ -68,6 +69,8 @@ test('Phase 1: voice tool is registered in builtins and voice-control SKILL.md l
 
 test('Phase 1: speakAsync, listenOnceAsync, getVoiceStatusAsync, and kill-switch session abort work', async () => {
   const invoked: Array<{ cmd: string; args: string[] }> = [];
+  const previousSttCommand = process.env.BRAIN_STT_CMD;
+  process.env.BRAIN_STT_CMD = 'mock-stt --fixture';
   setVoiceCommandRunnerForTest(async (cmd, args) => {
     invoked.push({ cmd, args });
     return { stdout: '안티그래비티 열어줘', stderr: '' };
@@ -81,7 +84,18 @@ test('Phase 1: speakAsync, listenOnceAsync, getVoiceStatusAsync, and kill-switch
     const listenRes = await listenOnceAsync(5, 'ko-KR');
     assert.strictEqual(listenRes.success, true);
     assert.strictEqual(listenRes.transcript, '안티그래비티 열어줘');
-    assert.ok(invoked.length >= 2);
+    assert.strictEqual(listenRes.provider, 'custom-stt');
+    assert.deepStrictEqual(invoked[1], { cmd: 'mock-stt', args: ['--fixture', '--timeout', '5', '--language', 'ko-KR'] });
+    delete process.env.BRAIN_STT_CMD;
+    const unconfigured = await listenOnceAsync(5, 'ko-KR');
+    if (os.platform() === 'win32') {
+      assert.strictEqual(unconfigured.success, true);
+      assert.strictEqual(unconfigured.provider, 'windows-sapi-stt');
+    } else {
+      assert.strictEqual(unconfigured.success, false);
+      assert.strictEqual(unconfigured.provider, 'unconfigured');
+      assert.ok(unconfigured.error?.includes('BRAIN_STT_CMD'));
+    }
 
     const ctrl = new AbortController();
     registerSessionAbortController('sess-voice-test', ctrl);
@@ -96,6 +110,8 @@ test('Phase 1: speakAsync, listenOnceAsync, getVoiceStatusAsync, and kill-switch
     const status = await getVoiceStatusAsync();
     assert.strictEqual(status.lastKillSwitch?.reason, 'esc-double-tap');
   } finally {
+    if (previousSttCommand === undefined) delete process.env.BRAIN_STT_CMD;
+    else process.env.BRAIN_STT_CMD = previousSttCommand;
     setVoiceCommandRunnerForTest(null);
   }
 });

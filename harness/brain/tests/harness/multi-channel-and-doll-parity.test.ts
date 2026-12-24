@@ -265,6 +265,9 @@ test('DollManager per-platform policy, proactive target, and Discord/Slack compa
   const createdTemp = !prevMounted;
   const activeDoll = prevMounted || dollManager.initDefaultDoll({ name: 'Aria' });
   const origChannel = { ...activeDoll.channel };
+  const origAutonomy = { ...activeDoll.autonomy };
+  activeDoll.autonomy.timezone = 'UTC';
+  dollManager.store.saveDoll(activeDoll);
 
   try {
     dollManager.setPlatformChannelPolicy(
@@ -304,7 +307,7 @@ test('DollManager per-platform policy, proactive target, and Discord/Slack compa
       targetId: 'C-slack-1',
       sourceMessageId: '1700000000.000100',
       sessionId: `slack-hook-${Date.now()}`,
-      now: new Date(2026, 11, 24, 2, 30, 0),
+      now: new Date('2026-12-24T02:30:00Z'),
       provider: {
         platform: 'slack',
         sendDollCard: async (card) => { slackEvents.push(`card:${card.state}`); return { ok: true }; },
@@ -325,6 +328,7 @@ test('DollManager per-platform policy, proactive target, and Discord/Slack compa
     const latest = dollManager.store.getDoll(activeDoll.id);
     if (latest) {
       latest.channel = origChannel;
+      latest.autonomy = origAutonomy;
       dollManager.store.saveDoll(latest);
       if (createdTemp) {
         dollManager.store.setEnabled(activeDoll.id, false);

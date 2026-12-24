@@ -191,7 +191,11 @@ async function runTests() {
     assert.strictEqual(genome.channel.sendStickers, true, 'Default sendStickers must be true');
 
     // Use global dollManager for /doll density CLI test + SSE hook test
-    dollManager.initDefaultDoll({ name: 'Aria' });
+    const mounted = dollManager.initDefaultDoll({ name: 'Aria' });
+    // Fixed policy clock: CI and developers may run in any timezone or quiet hour.
+    mounted.autonomy.timezone = 'UTC';
+    mounted.autonomy.quietHours = { start: 23, end: 8 };
+    dollManager.store.saveDoll(mounted);
     const densityRes = await dollHandler.execute(['density', 'milestone', 'stickers:off'], {} as any);
     assert.ok(densityRes && densityRes.output.includes('milestone'), '/doll density should update density');
     assert.strictEqual(dollManager.getMountedDoll()?.channel.sendStickers, false);
@@ -215,6 +219,7 @@ async function runTests() {
       provider: mockProvider,
       targetId: 999998,
       sessionId: 'telegram:casual-only',
+      now: new Date('2026-12-24T12:00:00Z'),
     });
     hookCasual.onProgress({ type: 'thinking', iteration: 1 });
     hookCasual.onFinal({ interrupted: false });
@@ -224,6 +229,7 @@ async function runTests() {
       provider: mockProvider,
       targetId: 999999,
       sessionId: 'telegram:999999',
+      now: new Date('2026-12-24T12:00:00Z'),
     });
 
     emitAgentActivityFromSignal('telegram:999999', { type: 'thinking', iteration: 1 });
