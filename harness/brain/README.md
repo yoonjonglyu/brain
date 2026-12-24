@@ -495,7 +495,7 @@ The Web language toggle is a local browser preference; request scope prevents ch
 
 ## 🧪 Testing & Quality Assurance
 
-Brain includes **80 hermetic test suites** (including P0 security regression tests in `tests/core/p0-security-audit.test.ts`, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, focus compaction & slash flag suites, and real-config architectural invariants in `tests/core/invariants.test.ts`) with strict sandbox isolation:
+Brain includes **91 hermetic test suites** (including P0 security regression tests in `tests/core/p0-security-audit.test.ts`, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, focus compaction & slash flag suites, and real-config architectural invariants in `tests/core/invariants.test.ts`) with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)

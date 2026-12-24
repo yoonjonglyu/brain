@@ -465,7 +465,7 @@ export BRAIN_LOCALE=ko
 
 ## 🧪 테스트 및 품질 보증
 
-Brain은 별도 데이터 디렉터리를 사용하는 **80개 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/core/p0-security-audit.test.ts`, Dolls 코어·Heartbeat·진화 스위트 `tests/harness/dolls-*.test.ts`, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지합니다. 실제 결과는 CI 및 로컬 테스트로 확인합니다:
+Brain은 별도 데이터 디렉터리를 사용하는 **91개 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/core/p0-security-audit.test.ts`, Dolls 코어·Heartbeat·진화 스위트 `tests/harness/dolls-*.test.ts`, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지합니다. 실제 결과는 CI 및 로컬 테스트로 확인합니다:
 
 ```bash
 # 1. 정적 타입스크립트 무결성 검사 (0 에러)
