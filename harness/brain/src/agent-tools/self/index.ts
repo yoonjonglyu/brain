@@ -346,13 +346,26 @@ function collectArchitectureDiagnostics() {
   };
 }
 
+function isGatewayLineWithinLookback(line: string, cutoffMs: number): boolean {
+  const m = line.match(/^\s*\[?(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\]?/);
+  if (!m) return true;
+  const tsMs = Date.parse(m[1]);
+  if (!Number.isFinite(tsMs)) return true;
+  return tsMs >= cutoffMs;
+}
+
 function collectGatewayDiagnostics(findings: SelfFinding[], lookbackHours: number = 72) {
   const logPath = path.join(PATHS.gateway, 'gateway.log');
   const errLogPath = path.join(PATHS.gateway, 'gateway-error.log');
   const appLogs = collectRecentAppLogs(lookbackHours);
+  const cutoffMs = Date.now() - Math.max(1, lookbackHours) * 60 * 60 * 1000;
 
-  const gwTail = fs.existsSync(logPath) ? readTailLines(logPath, 200) : [];
-  const errTail = fs.existsSync(errLogPath) ? readTailLines(errLogPath, 200) : [];
+  const gwTail = fs.existsSync(logPath)
+    ? readTailLines(logPath, 200).filter((l) => isGatewayLineWithinLookback(l, cutoffMs))
+    : [];
+  const errTail = fs.existsSync(errLogPath)
+    ? readTailLines(errLogPath, 200).filter((l) => isGatewayLineWithinLookback(l, cutoffMs))
+    : [];
   const skippedLines = gwTail.filter((l) => /catchUpPolicy=skip|advanced to next cycle/i.test(l));
   const errorLines = [
     ...gwTail.filter((l) => /\b(ERROR|FATAL)\b|⚠️|❌/i.test(l)),

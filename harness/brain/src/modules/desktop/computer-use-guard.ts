@@ -276,8 +276,13 @@ export class ComputerUseGuard {
       }
     }
 
+    const isBrowser = /(chrome|msedge|edge|firefox|brave|whale|opera|vivaldi|chromium)/.test(proc);
+    const isWebmailTitle = isBrowser && /(?:-\s*gmail\s*-\s*|\boutlook\b.*\bmail\b|\bnaver\s*mail\b|받은편지함)/i.test(title);
+    const webmailSubjectExempt = new Set(['결제', 'payment']);
+
     for (const pattern of this.policy.blockedTitlePatterns) {
       if (!pattern) continue;
+      if (isWebmailTitle && webmailSubjectExempt.has(pattern)) continue;
       if (title.includes(pattern)) {
         return {
           allowed: false,
