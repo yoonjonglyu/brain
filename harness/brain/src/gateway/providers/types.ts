@@ -2,6 +2,8 @@
 // Multi-gateway provider common specification, session ID resolver, and message chunking utilities
 
 import { createRequire } from 'module';
+import type { SupportedLocale } from '../../infra/i18n/index.js';
+import { gatewayLocale } from '../locale.js';
 import { formatHitlRequestMessage } from '../../modules/tasks/assistant.js';
 
 const _cjsRequire = createRequire(import.meta.url);
@@ -31,14 +33,15 @@ export interface GatewayCallbackEvent {
   threadId?: string;
   interactionId?: string;
   interactionToken?: string;
+  locale?: SupportedLocale;
 }
 
 export interface GatewayProvider {
   readonly platform: GatewayPlatform;
   initialize(): void | Promise<void>;
   sendMessage(message: any, options?: Record<string, any>): Promise<any>;
-  sendApprovalKeyboard(gateId: string, message: string, targetId?: string | number | null): Promise<any>;
-  sendHitlKeyboard(interruptId: string, message: string, targetId?: string | number | null): Promise<any>;
+  sendApprovalKeyboard(gateId: string, message: string, targetId?: string | number | null, locale?: SupportedLocale): Promise<any>;
+  sendHitlKeyboard(interruptId: string, message: string, targetId?: string | number | null, locale?: SupportedLocale): Promise<any>;
   webhook(
     run: (text: string, msg: any) => Promise<any>,
     command: (cmdText: string, msg: any) => Promise<any>
@@ -192,8 +195,21 @@ export function buildHitlPromptMessage(
   fallbackOutput: string,
   interruptId: string,
   interruptPayload?: any,
-  contextLabel: string = 'Interactive Session'
+  contextLabel: string = 'Interactive Session',
+  locale: SupportedLocale = gatewayLocale()
 ): string {
+  if (locale === 'ko') {
+    const call = interruptPayload?.toolCall || {};
+    const args = call.args || {};
+    const details = args.command ? `💻 명령:\n   ▶ \`${args.command}\``
+      : args.filePath || args.dirPath ? `📁 대상 경로:\n   ▶ \`${args.filePath || args.dirPath}\``
+      : Object.keys(args).length ? `⚙️ 인자:\n   \`${JSON.stringify(args)}\`` : '';
+    const label = contextLabel === 'Interactive Session' ? '대화 세션'
+      : contextLabel === 'Consecutive Action' ? '연속 작업' : contextLabel;
+    const risk = interruptPayload?.securityAssessment?.potentialRisk || '데이터 변경 또는 위험한 명령 실행 가능성.';
+    return `🚨 [사용자 승인 필요 (HITL)]\n\n• 작업 / 목표: "${label}"\n• 요청 도구: ${call.skill || 'system'}.${call.skillName || 'execute'} (위험 등급: Tier 4)\n` +
+      (details ? `${details}\n` : '') + `• 보안 평가: ${risk}\n• 인터럽트 ID: \`${interruptId?.slice(0, 8) || 'N/A'}\`\n\n이 작업을 실행하시겠습니까? 아래 승인 또는 거절 버튼을 선택하세요.`;
+  }
   try {
     if (typeof formatHitlRequestMessage === 'function') {
       return formatHitlRequestMessage(contextLabel, interruptId, interruptPayload);

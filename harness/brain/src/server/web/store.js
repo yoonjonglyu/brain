@@ -29,10 +29,10 @@
     rsiFilter: 'all',
     selectedProposalId: null,
     sessions: [],
-    currentSessionId: localStorage.getItem('brain_active_session') || 'default-session',
+    currentSessionId: readBrowserPreference('brain_active_session') || 'default-session',
     currentLedger: null,
     currentTokens: 0,
-    inspectorOpen: localStorage.getItem('brain_inspector_open') === '1',
+    inspectorOpen: readBrowserPreference('brain_inspector_open') === '1',
     inspectorTab: 'trace',
     traceSteps: [],
     checkpoints: [],
@@ -288,7 +288,7 @@
 
   function setInspectorOpen(open) {
     const val = Boolean(open);
-    localStorage.setItem('brain_inspector_open', val ? '1' : '0');
+    writeBrowserPreference('brain_inspector_open', val ? '1' : '0');
     setState('inspectorOpen', val);
     if (val && state.inspectorTab === 'checkpoints') {
       refreshCheckpoints();

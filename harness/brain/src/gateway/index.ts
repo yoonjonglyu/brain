@@ -1,3 +1,5 @@
+import type { SupportedLocale } from '../infra/i18n/index.js';
+import { gatewayChannelLocale, gatewayLabel, gatewayLocale } from './locale.js';
 /**
  * Harness Gateway - Deployment Gate Approval Workflow
  * Hybrid IPC / Daemon architecture supporting both Windows and POSIX environments
@@ -59,7 +61,7 @@ export class HarnessGateway {
     chatId: string | number,
     platform?: GatewayPlatform,
     scope?: 'once' | 'session' | 'always',
-    actor?: { userId?: string; userName?: string; platform?: GatewayPlatform }
+    actor?: { userId?: string; userName?: string; platform?: GatewayPlatform; locale?: SupportedLocale }
   ) => Promise<any>;
   private _stopHandler?: () => Promise<void> | void;
 
@@ -632,13 +634,14 @@ Awaiting approval...`;
     platform: GatewayPlatform,
     targetId: string | number,
     interruptId: string,
-    message: string
+    message: string,
+    locale?: SupportedLocale
   ): Promise<any> {
     const provider = this.getProvider(platform);
     if (!provider) {
       throw new Error(`Gateway provider '${platform}' is not configured`);
     }
-    return provider.sendHitlKeyboard(interruptId, message, targetId);
+    return provider.sendHitlKeyboard(interruptId, message, targetId, locale);
   }
 
   setHitlHandler(
@@ -649,7 +652,7 @@ Awaiting approval...`;
       chatId: string | number,
       platform?: GatewayPlatform,
       scope?: 'once' | 'session' | 'always',
-      actor?: { userId?: string; userName?: string; platform?: GatewayPlatform }
+      actor?: { userId?: string; userName?: string; platform?: GatewayPlatform; locale?: SupportedLocale }
     ) => Promise<any>
   ): void {
     this._hitlHandler = handler;
@@ -664,7 +667,7 @@ Awaiting approval...`;
     userName: string,
     targetId: string | number,
     platform: GatewayPlatform,
-    actor?: { userId?: string; userName?: string; platform?: GatewayPlatform }
+    actor?: { userId?: string; userName?: string; platform?: GatewayPlatform; locale?: SupportedLocale }
   ) => Promise<any>;
 
   setKillSwitchHandler(
@@ -673,7 +676,7 @@ Awaiting approval...`;
       userName: string,
       targetId: string | number,
       platform: GatewayPlatform,
-      actor?: { userId?: string; userName?: string; platform?: GatewayPlatform }
+      actor?: { userId?: string; userName?: string; platform?: GatewayPlatform; locale?: SupportedLocale }
     ) => Promise<any>
   ): void {
     this._killSwitchHandler = handler;
@@ -690,6 +693,7 @@ Awaiting approval...`;
           userId,
           userName,
           platform,
+          locale: event.locale,
         });
       }
       const { triggerKillSwitchAsync } = await import('../agent-tools/voice/index.js');
@@ -716,6 +720,7 @@ Awaiting approval...`;
           userId,
           userName,
           platform,
+          locale: event.locale,
         });
       }
       return { success: true, interruptId: gateId, approved: isApproved, scope: resolvedScope, platform };
@@ -730,6 +735,7 @@ Awaiting approval...`;
 
     const { action, gateId, userName, chatId } =
       this.Providers.telegram.parseCallback(callback);
+    const locale = gatewayLocale(undefined, gatewayChannelLocale('telegram', callback));
 
     // Verify callback sender authorization
     if (!this.Providers.telegram.isChatAllowed(chatId)) {
@@ -751,7 +757,7 @@ Awaiting approval...`;
     if (callback.id) {
       await this.Providers.telegram.answerCallbackQuery(
         callback.id,
-        action === 'kill_switch' ? '🛑 Stopping active session...' : `Action ${action} processing...`,
+        action === 'kill_switch' ? gatewayLabel(locale, '🛑 Stopping active session...', '🛑 실행을 중단하고 있습니다...') : gatewayLabel(locale, 'Processing action...', '요청을 처리하고 있습니다...'),
       );
     }
 
@@ -779,6 +785,7 @@ Awaiting approval...`;
       userId: String(callback.from?.id || 'unknown'),
       userName,
       targetId: String(chatId),
+      locale: gatewayChannelLocale('telegram', callback),
     });
   }
 

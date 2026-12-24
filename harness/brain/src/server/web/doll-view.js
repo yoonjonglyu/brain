@@ -97,11 +97,11 @@
       <div class="bento-card">
         <div class="bento-card-head">
           <h3>${esc(t('dollVitalsTitle'))}</h3>
-          <span class="bento-pill tabular-nums">${esc(st.activity || 'idle')} · ${esc(st.mood || 'calm')}</span>
+          <span class="bento-pill tabular-nums">${esc(uiEnumLabel('activity', st.activity || 'idle'))} · ${esc(uiEnumLabel('mood', st.mood || 'calm'))}</span>
         </div>
         <div class="doll-vitals-grid tabular-nums">
-          <div class="kpi-box"><span>${esc(t('dollActivity'))}</span><strong>${esc(st.activity || 'idle')}</strong></div>
-          <div class="kpi-box"><span>${esc(t('dollMood'))}</span><strong>${esc(st.mood || 'calm')}</strong></div>
+          <div class="kpi-box"><span>${esc(t('dollActivity'))}</span><strong>${esc(uiEnumLabel('activity', st.activity || 'idle'))}</strong></div>
+          <div class="kpi-box"><span>${esc(t('dollMood'))}</span><strong>${esc(uiEnumLabel('mood', st.mood || 'calm'))}</strong></div>
           <div class="kpi-box"><span>${esc(t('dollUnansweredPings'))}</span><strong>${esc(st.unansweredPingCount || 0)} / ${esc(genome.autonomy?.maxUnansweredPings ?? 2)}</strong></div>
         </div>
         <div class="doll-meters-wrap">
@@ -149,7 +149,7 @@
             const p = pct(val, 1);
             return `
               <div class="doll-meter-row tabular-nums">
-                <span>${esc(k)}</span>
+                <span>${esc(uiEnumLabel('trait', k))}</span>
                 <div class="doll-meter-track"><div class="doll-meter-fill meter-sky" style="width:${p}%"></div></div>
                 <strong>${val.toFixed(2)}</strong>
               </div>
@@ -177,7 +177,7 @@
               <div class="doll-drive-row">
                 <label class="doll-drive-toggle-wrap">
                   <input type="checkbox" data-doll-drive-toggle="${esc(id)}" ${cfg.enabled ? 'checked' : ''}>
-                  <strong class="doll-drive-name">${esc(id)}</strong>
+                  <strong class="doll-drive-name">${esc(uiEnumLabel('drive', id))}</strong>
                 </label>
                 <input type="range" class="doll-drive-slider" min="0" max="1" step="0.05" value="${w.toFixed(2)}" data-doll-drive-weight="${esc(id)}" aria-label="${esc(id)} weight">
                 <span class="doll-drive-val tabular-nums">${w.toFixed(2)}</span>
@@ -233,7 +233,7 @@
             <div class="doll-belief-item">
               <div class="doll-belief-meta">
                 <span class="mini-badge">${esc(b.category)}</span>
-                <span class="mini-badge">${esc(b.status)}</span>
+                <span class="mini-badge">${esc(uiEnumLabel('status', b.status))}</span>
                 <span class="mini-badge tabular-nums">${esc(b.evidenceCount)}/3</span>
               </div>
               <div class="doll-belief-text">${esc(b.statement)}</div>
@@ -351,7 +351,7 @@
     return '<div class="bento-card bento-span-2"><div class="bento-card-head"><h3>' +
       esc(t('dollIntentionsTitle')) + '</h3><span class="bento-pill">' + items.length + '</span></div><div class="doll-journal-list">' +
       (items.length ? items.map(i => '<div class="doll-journal-entry"><div class="doll-journal-top"><div class="inline-controls"><span class="mini-badge">' +
-        esc(i.driveId) + '</span><span class="mini-badge">' + esc(i.status) + '</span></div>' +
+        esc(uiEnumLabel('drive', i.driveId)) + '</span><span class="mini-badge">' + esc(uiEnumLabel('status', i.status)) + '</span></div>' +
         ((i.status === 'active' || i.status === 'blocked') ? '<button type="button" class="btn-pill btn-xs" data-doll-action="cancel-intention" data-intention-id="' + esc(i.id) + '">' + esc(t('dollIntentionCancel')) + '</button>' : '') +
         '</div><div class="doll-journal-sum"><strong>' + esc(i.focus) + '</strong><br>' + esc(i.checkpoint || '') +
         (i.lastAttemptSummary && i.lastAttemptSummary !== i.checkpoint ? '<br>' + esc(i.lastAttemptSummary) : '') +

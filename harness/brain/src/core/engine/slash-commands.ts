@@ -1,6 +1,8 @@
 // src/core/engine/slash-commands.ts
 // Modular Slash Command Dispatcher for Brain CLI, Web Gateway, and Telegram Channels
 
+import { withLocale } from '../../infra/i18n/index.js';
+import { resolveSessionLocale } from '../../infra/i18n/session-locale.js';
 import FlagParser from '../utils/flag-parser.js';
 import commandRegistry from '../../commands/index.js';
 import type { Session, EngineResult } from 'types';
@@ -25,12 +27,12 @@ export async function executeSlashCommand(
   const cleanCmdName = cmd.startsWith('/') ? cmd.slice(1) : cmd;
   const registered = commandRegistry.get(cleanCmdName);
   if (registered) {
-    const res = await registered.execute(args, {
+    const res = await withLocale(resolveSessionLocale(session), () => registered.execute(args, {
       runner,
       session,
       rawInput: input,
       flags,
-    });
+    }));
     if (res) return res as EngineResult;
   }
 

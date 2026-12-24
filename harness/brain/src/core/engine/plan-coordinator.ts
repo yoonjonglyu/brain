@@ -1,6 +1,7 @@
 // src/core/engine/plan-coordinator.ts
 // Single Responsibility: 3-Stage Pipeline (Planner ➡️ Worker ➡️ Verifier) Coordinator
 
+import { resolveSessionLocale } from '../../infra/i18n/session-locale.js';
 import logger from '../../infra/log/index.js';
 import stateManager from '../../infra/state/index.js';
 import harness from '../../harness/index.js';
@@ -65,7 +66,9 @@ export class PlanCoordinator {
 
     const isAborted = () => Boolean((session?.context as any)?._activeAbortSignal?.aborted);
     const buildPlanAbortResult = (hist: any[]): EngineResult => ({
-      output: '🛑 [Execution Aborted] 사용자 요청(중단 버튼/Kill-Switch)으로 플랜 실행이 즉시 중단되었습니다.',
+      output: resolveSessionLocale(session) === 'ko'
+        ? '🛑 [Execution Aborted] 사용자 요청(중단 버튼/Kill-Switch)으로 플랜 실행이 즉시 중단되었습니다.'
+        : '🛑 [Execution Aborted] Plan execution stopped immediately at the user’s request (stop button/kill-switch).',
       stats,
       history: hist,
       isAborted: true,
@@ -187,7 +190,9 @@ export class PlanCoordinator {
     let stepIdx = 1;
     const isAborted = () => Boolean((session?.context as any)?._activeAbortSignal?.aborted);
     const buildPlanAbortResult = (): EngineResult => ({
-      output: '🛑 [Execution Aborted] 사용자 요청(중단 버튼/Kill-Switch)으로 플랜 실행이 즉시 중단되었습니다.',
+      output: resolveSessionLocale(session) === 'ko'
+        ? '🛑 [Execution Aborted] 사용자 요청(중단 버튼/Kill-Switch)으로 플랜 실행이 즉시 중단되었습니다.'
+        : '🛑 [Execution Aborted] Plan execution stopped immediately at the user’s request (stop button/kill-switch).',
       stats,
       history: currentHistory,
       isAborted: true,

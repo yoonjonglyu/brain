@@ -104,7 +104,7 @@ if (approvalModeSelect) {
 
 if (btnClearGrants) {
   btnClearGrants.addEventListener('click', async () => {
-    if (!confirm('Clear all persistent HITL approval grants?')) return;
+    if (!confirm(t('clearGrantsConfirm'))) return;
     await fetch('/v1/approvals/grants', { method: 'DELETE' });
     loadApprovalGrants();
   });
@@ -1552,18 +1552,18 @@ async function loadProfilesManager() {
     profilesManagerList.querySelectorAll('.btn-prof-del').forEach((btn) => {
       btn.addEventListener('click', async (e) => {
         const id = e.currentTarget.getAttribute('data-id');
-        if (!id || !confirm(`Delete custom profile '${id}'?`)) return;
+        if (!id || !confirm(t('profileDeleteConfirm', { id }))) return;
         const delRes = await fetch(`/v1/profiles/${encodeURIComponent(id)}`, { method: 'DELETE' });
         const delData = await delRes.json();
         if (!delData.success) {
-          alert(delData.error || 'Failed to delete profile');
+          alert(delData.error || t('profileDeleteFailed'));
           return;
         }
         await loadProfilesManager();
       });
     });
   } catch (err) {
-    profilesManagerList.innerHTML = `<div style="color: #f43f5e;">Error loading profiles: ${escapeHtml(err.message)}</div>`;
+    profilesManagerList.innerHTML = `<div style="color: #f43f5e;">${escapeHtml(t('profileLoadError', { error: err.message }))}</div>`;
   }
 }
 
@@ -1577,11 +1577,11 @@ if (btnForgeCharacter) {
   btnForgeCharacter.addEventListener('click', async () => {
     const concept = (profForgeConcept?.value || '').trim();
     if (!concept) {
-      if (profSaveFeedback) profSaveFeedback.textContent = '❌ 캐릭터 한 줄 컨셉을 입력해 주세요.';
+      if (profSaveFeedback) profSaveFeedback.textContent = t('forgeConceptRequired');
       return;
     }
     btnForgeCharacter.disabled = true;
-    if (profSaveFeedback) profSaveFeedback.textContent = '✨ AI가 캐릭터 설정·인사말·예시 대화를 생성 중입니다...';
+    if (profSaveFeedback) profSaveFeedback.textContent = t('forgeGenerating');
     try {
       const res = await fetch('/v1/profiles/generate', {
         method: 'POST',
@@ -1590,13 +1590,13 @@ if (btnForgeCharacter) {
       });
       const data = await res.json();
       if (!data.success || !data.draft) {
-        if (profSaveFeedback) profSaveFeedback.textContent = `❌ ${data.error || '생성 실패'}`;
+        if (profSaveFeedback) profSaveFeedback.textContent = `❌ ${data.error || t('forgeFailed')}`;
         return;
       }
       populateProfileForm(data.draft);
-      if (profSaveFeedback) profSaveFeedback.textContent = '✅ 캐릭터 초안이 채워졌습니다! 검토 후 [💾 저장 & 대화 시작]을 누르세요.';
+      if (profSaveFeedback) profSaveFeedback.textContent = t('forgeDone');
     } catch (err) {
-      if (profSaveFeedback) profSaveFeedback.textContent = `❌ Error: ${err.message}`;
+      if (profSaveFeedback) profSaveFeedback.textContent = `❌ ${t('errorDetail', { error: err.message })}`;
     } finally {
       btnForgeCharacter.disabled = false;
     }
@@ -1741,7 +1741,7 @@ if (btnSaveProfile) {
       await loadProfilesManager();
       profilesModal.style.display = 'none';
     } catch (err) {
-      if (profSaveFeedback) profSaveFeedback.textContent = `❌ Error: ${err.message}`;
+      if (profSaveFeedback) profSaveFeedback.textContent = `❌ ${t('errorDetail', { error: err.message })}`;
     }
   });
 }

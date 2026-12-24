@@ -1,6 +1,7 @@
 // src/core/engine/agent-loop.ts
 // Single Responsibility: Agent Reasoning -> Action -> Observation Loop Controller
 
+import { resolveSessionLocale } from '../../infra/i18n/session-locale.js';
 import { AdaptiveExecutionPolicy, type BasicExecutionConfig } from './adaptive-execution.js';
 import logger from '../../infra/log/index.js';
 import harness, { HarnessGuardrailError } from '../../harness/index.js';
@@ -126,11 +127,13 @@ export class AgentLoop {
       if (onProgress) {
         onProgress({
           type: 'error',
-          message: 'Execution aborted by kill-switch.',
+          message: resolveSessionLocale(session) === 'ko' ? '중단 버튼으로 실행을 중단했습니다.' : 'Execution aborted by kill-switch.',
         });
       }
       return {
-        output: '🛑 [Execution Aborted] 사용자 요청(중단 버튼/Kill-Switch)으로 실행이 즉시 중단되었습니다.',
+        output: resolveSessionLocale(session) === 'ko'
+          ? '🛑 [Execution Aborted] 사용자 요청(중단 버튼/Kill-Switch)으로 실행이 즉시 중단되었습니다.'
+          : '🛑 [Execution Aborted] Execution stopped immediately at the user’s request (stop button/kill-switch).',
         stats,
         history: currentHistory,
         isAborted: true,

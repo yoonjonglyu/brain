@@ -23,11 +23,13 @@ import { pluginHandler } from './plugin.js';
 import { recipeHandler } from './recipe.js';
 import { rsiHandler } from './rsi.js';
 import { dollHandler } from './doll.js';
+import { localeHandler } from './locale.js';
 import { backupHandler } from './backup.js';
 
 // Register built-in commands into CommandRegistry
 const builtInCommands = [
   workspaceCommand,
+  localeHandler,
   compactCommand,
   setupHandler,
   initHandler,

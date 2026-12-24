@@ -33,8 +33,8 @@ const speech = { getVoices: () => voices, addEventListener() {}, speak(u: any) {
 function Utterance(this: any, text: string) { this.text = text; }
 const w: any = { SpeechSynthesisUtterance: Utterance, speechSynthesis: speech, BrainStore: { getState: () => state, setState() {} } };
 const timers = new Map<number, Function>(); let serial = 0;
-vm.runInNewContext(source, { window: w, document: doc, localStorage: { getItem: (k: string) => settings.get(k), setItem: (k: string, v: string) => settings.set(k, v) },
-  t: (k: string) => k, setTimeout: (fn: Function) => { timers.set(++serial, fn); return serial; }, clearTimeout: (id: number) => timers.delete(id) });
+vm.runInNewContext(fs.readFileSync(path.join(dir, 'i18n.js'), 'utf8') + '\n' + source, { window: w, document: doc, localStorage: { getItem: (k: string) => settings.get(k), setItem: (k: string, v: string) => settings.set(k, v) },
+  setTimeout: (fn: Function) => { timers.set(++serial, fn); return serial; }, clearTimeout: (id: number) => timers.delete(id) });
 const ui = w.BrainCompanion;
 const wrap = ids.get('comp-avatar-wrap');
 const voiceBtn = ids.get('btn-voice-toggle');

@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { explicitResponseLanguageDirective } from '../infra/i18n/index.js';
 import path from 'path';
 import { escapeXml, safeCDATA } from '../protocol/parser.js';
 import type { ContextPlan } from '../core/context/context-router.js';
@@ -663,6 +664,7 @@ export class PromptBook {
       harnessGuidanceXml ? `  ${harnessGuidanceXml}` : '',
       !isPersona && typeof options.adaptiveInstruction === 'string' ? `  <execution_policy>${escapeXml(options.adaptiveInstruction)}</execution_policy>` : '',
       profileContextXml,
+      options.session?.context?.responseLocale ? `  <response_language>${escapeXml(explicitResponseLanguageDirective(options.session.context.responseLocale))}</response_language>` : '',
       selfAwarenessXml,
       skillCatalogXml,
       inactiveIndexXml,

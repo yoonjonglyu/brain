@@ -1,12 +1,16 @@
 // src/gateway/progress-updater.ts
 // Debounced Live Progress Message Updater with Remote Kill-Switch Support for Gateway Channels
 
+import { gatewayLabel, gatewayLocale } from './locale.js';
+import type { SupportedLocale } from '../infra/i18n/index.js';
+
 export interface ProgressMessageMeta {
   showKillSwitch?: boolean;
   sessionId?: string;
 }
 
 export interface ProgressUpdaterOptions {
+  locale?: SupportedLocale;
   minIntervalMs?: number;
   killSwitchSessionId?: string;
   sendMessage: (text: string, meta?: ProgressMessageMeta) => Promise<string | number | null>;
@@ -16,6 +20,7 @@ export interface ProgressUpdaterOptions {
 }
 
 export class GatewayProgressStreamer {
+  private locale: SupportedLocale;
   private minIntervalMs: number;
   private killSwitchSessionId?: string;
   private sendMessage: (text: string, meta?: ProgressMessageMeta) => Promise<string | number | null>;
@@ -32,6 +37,7 @@ export class GatewayProgressStreamer {
   private lastSentBody: string = '';
 
   constructor(options: ProgressUpdaterOptions) {
+    this.locale = options.locale ?? gatewayLocale();
     this.minIntervalMs = Math.max(200, options.minIntervalMs ?? 1200);
     this.killSwitchSessionId = options.killSwitchSessionId;
     this.sendMessage = options.sendMessage;
@@ -65,12 +71,12 @@ export class GatewayProgressStreamer {
     }
   }
 
-  public async start(initialText: string = '⏳ Analyzing your request...'): Promise<void> {
+  public async start(initialText?: string): Promise<void> {
     if (this.closed || this.messageId !== null) return;
     if (this.startPromise) return this.startPromise;
     this.startPromise = (async () => {
       try {
-        this.messageId = await this.sendMessage(initialText, this._activeMeta());
+        this.messageId = await this.sendMessage(initialText ?? gatewayLabel(this.locale, '⏳ Analyzing your request...', '⏳ 요청을 분석하고 있습니다...'), this._activeMeta());
         this.lastFlushAt = Date.now();
       } catch {
         this.messageId = null;
@@ -108,7 +114,7 @@ export class GatewayProgressStreamer {
 
   public async flush(): Promise<void> {
     if (this.closed || this.messageId === null || this.steps.length === 0) return;
-    const body = `⏳ In Progress...\n${this.steps.map((s, i) => `${i === this.steps.length - 1 ? '▶️' : '✅'} ${s}`).join('\n')}`;
+    const body = `${gatewayLabel(this.locale, '⏳ In Progress...', '⏳ 진행 중...')}\n${this.steps.map((s, i) => `${i === this.steps.length - 1 ? '▶️' : '✅'} ${s}`).join('\n')}`;
     if (body === this.lastSentBody) return;
     try {
       const res = await this.updateMessage(this.messageId, body, this._activeMeta());

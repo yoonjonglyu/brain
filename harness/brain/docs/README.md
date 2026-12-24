@@ -27,6 +27,7 @@ The architecture and technical specifications across all subsystems are cataloge
 | **[`COMPONENTS.md`](./COMPONENTS.md)** | **Component Architecture** | Standardization of personas, skills, templates, and knowledge bases |
 | **[`PROMPTS.md`](./PROMPTS.md)** | **Prompt Engineering** | XML Protocol v2.3.0 assembly, templates, context layer injection |
 | **[`ROLES.md`](./ROLES.md)** | **Persona System** | Role permissions, allowed tools, domain-specific instructions |
+| **[`I18N.md`](./I18N.md)** | **i18n** | UI locale resolution, per-session language, explicit response preference and coverage |
 | **[`MCP.md`](./MCP.md)** | **MCP** | Catalog, transport, tools, resources/prompts, configuration and diagnostics |
 | **[`SKILLBOOK.md`](./SKILLBOOK.md)** | **Tool Execution** | 13 atomic tools library (including `self` and `voice`) and virtual sandbox environments |
 | **[`INTERFACES.md`](./INTERFACES.md)** | **User Interfaces** | CLI terminal (TTY/interactive), Mission Control Web Cockpit (Bento Overview, RSI Console, Live Inspector, SSE telemetry), REST/WS UX |

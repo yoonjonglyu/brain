@@ -121,6 +121,57 @@ async function runWebUiParityTests() {
   assert.deepStrictEqual(enOnly, [], `i18n keys missing in ko: ${enOnly.join(', ')}`);
   assert.deepStrictEqual(koOnly, [], `i18n keys missing in en: ${koOnly.join(', ')}`);
 
+  // Verify placeholder sets and replacement values remain correct across both locales.
+  const placeholders = (value: string) => [...value.matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map(m => m[1]).sort();
+  for (const key of enKeys) {
+    assert.deepStrictEqual(placeholders(enDict[key]), placeholders(koDict[key]), 'Placeholder mismatch: ' + key);
+  }
+
+  // Execute actual locale runtime in fresh VM contexts, including denied storage.
+  const localeRuntime = fs.readFileSync(path.join(WEB_DIR, 'i18n.js'), 'utf8');
+  const persisted = new Map<string, string>();
+  function bootLocale(blocked = false) {
+    const document = { documentElement: { lang: 'en' } };
+    const context = vm.createContext({
+      document,
+      localStorage: {
+        getItem: (key: string) => {
+          if (blocked) throw new Error('Storage denied');
+          return persisted.get(key) ?? null;
+        },
+        setItem: (key: string, value: string) => {
+          if (blocked) throw new Error('Storage denied');
+          persisted.set(key, value);
+        },
+      },
+    });
+    vm.runInContext(localeRuntime, context);
+    return { document, run: (script: string) => vm.runInContext(script, context) };
+  }
+  let boot = bootLocale();
+  assert.strictEqual(boot.document.documentElement.lang, 'en');
+  assert.strictEqual(boot.run("adoptDefaultUiLocale('ko-KR')"), true);
+  assert.strictEqual(boot.document.documentElement.lang, 'ko');
+  assert.strictEqual(persisted.has('brain_locale'), false, 'server default is not a saved explicit choice');
+  assert.strictEqual(boot.run("setUiLocale('en')"), true);
+  assert.strictEqual(persisted.get('brain_locale'), 'en');
+  assert.strictEqual(boot.run("adoptDefaultUiLocale('ko')"), false, 'server must not replace an explicit browser preference');
+  boot.run("setUiLocale('ko')");
+  boot = bootLocale();
+  assert.strictEqual(boot.document.documentElement.lang, 'ko', 'reload restores saved document language immediately');
+  assert.strictEqual(boot.run("t('tokenCount', { count: '$&' })"), '토큰 $&개', 'interpolation preserves dollar literals');
+  assert.strictEqual(boot.run("uiEnumLabel('status', 'future_value')"), 'future_value', 'unknown protocol values are preserved');
+  persisted.set('brain_locale', '__proto__');
+  boot = bootLocale();
+  assert.strictEqual(boot.document.documentElement.lang, 'en');
+  assert.strictEqual(boot.run("adoptDefaultUiLocale('ko')"), true);
+  boot = bootLocale(true);
+  assert.strictEqual(boot.run("setUiLocale('ko')"), true, 'storage failure still changes this page');
+  assert.strictEqual(boot.document.documentElement.lang, 'ko');
+  assert.strictEqual(boot.run("t('deskRefreshRequired')"), koDict.deskRefreshRequired);
+  const appJs = fs.readFileSync(path.join(WEB_DIR, 'app.js'), 'utf8');
+  assert.match(appJs, /\/chat\/stream[\s\S]*?locale: currentLocale/);
+  assert.match(appJs, /\/approve[\s\S]*?locale: currentLocale/);
   const usedKeys = new Set([...html.matchAll(/data-i18n(?:-[a-z]+)?=["']([^"']+)["']/g)].map((m) => m[1]));
   for (const txt of allJsContent) {
     for (const m of txt.matchAll(/\bt\(\s*['"]([a-zA-Z0-9_.-]+)['"]/g)) {

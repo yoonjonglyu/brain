@@ -1,3 +1,4 @@
+import { resolveSessionLocale } from '../infra/i18n/session-locale.js';
 // src/main.ts
 // Brain Harness CLI — Main Loop
 // runner.run() returns { output, stats } (result nesting removed).
@@ -225,18 +226,19 @@ Subcommands:
 
     if (promptText) {
       const session = await runner.initialize();
-      ui.startSpinner('Reasoning & processing...');
+      ui.presentationLocale = resolveSessionLocale(session);
+      ui.startSpinner(ui.presentationLocale === 'ko' ? '추론 및 처리 중...' : 'Reasoning & processing...');
       const onProgress = (event: any) => {
         if (!event) return;
         if (event.type === 'thinking' && event.message) {
           ui.printThinking(event.message);
-          ui.startSpinner('Executing planned actions...');
+          ui.startSpinner(ui.presentationLocale === 'ko' ? '계획된 작업 실행 중...' : 'Executing planned actions...');
         } else if (event.type === 'tool_call') {
           ui.printToolCall(event.skill, event.skillName, event.args);
           ui.startSpinner(`Running ${event.skill}.${event.skillName}...`);
         } else if (event.type === 'tool_result') {
           ui.printToolResult(event.skill, event.skillName, event.success, event.summary);
-          ui.startSpinner('Synthesizing & reasoning...');
+          ui.startSpinner(ui.presentationLocale === 'ko' ? '결과 종합 및 추론 중...' : 'Synthesizing & reasoning...');
         } else if (event.message) {
           ui.updateSpinner(event.message);
         }
@@ -296,6 +298,7 @@ Subcommands:
     model: ctx.session?.context?.model || (ctx.session?.context as any)?.activeModel || config.get('default.model', DEFAULT_MODEL_ID),
     profile: ctx.session?.profile?.profileId || config.get('default.profile', 'chat'),
   };
+  ui.presentationLocale = resolveSessionLocale(ctx.session);
   ui.printWelcome(sessionInfo, handlers.commands);
 
   try {
@@ -322,6 +325,7 @@ Subcommands:
 
   rl.on('line', async (line: string) => {
     const input = line.trim();
+    ui.presentationLocale = resolveSessionLocale(ctx.session);
 
     if (!input) {
       rl.prompt();
@@ -351,7 +355,7 @@ Subcommands:
       await command(input, ctx);
       rl.setPrompt(ui.formatPrompt(ctx.session));
     } else {
-      ui.startSpinner('Reasoning & processing...');
+      ui.startSpinner(ui.presentationLocale === 'ko' ? '추론 및 처리 중...' : 'Reasoning & processing...');
 
       // Sliding window history (extract max window according to profile settings)
       const WINDOW_SIZE = resolveHistoryLimit(ctx.session?.profile);
@@ -368,13 +372,13 @@ Subcommands:
         if (!event) return;
         if (event.type === 'thinking' && event.message) {
           ui.printThinking(event.message);
-          ui.startSpinner('Executing planned actions...');
+          ui.startSpinner(ui.presentationLocale === 'ko' ? '계획된 작업 실행 중...' : 'Executing planned actions...');
         } else if (event.type === 'tool_call') {
           ui.printToolCall(event.skill, event.skillName, event.args);
           ui.startSpinner(`Running ${event.skill}.${event.skillName}...`);
         } else if (event.type === 'tool_result') {
           ui.printToolResult(event.skill, event.skillName, event.success, event.summary);
-          ui.startSpinner('Synthesizing & reasoning...');
+          ui.startSpinner(ui.presentationLocale === 'ko' ? '결과 종합 및 추론 중...' : 'Synthesizing & reasoning...');
         } else if (event.message) {
           ui.updateSpinner(event.message);
         }

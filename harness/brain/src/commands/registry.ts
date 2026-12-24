@@ -1,3 +1,4 @@
+import { cliLabel } from './locale-messages.js';
 // src/commands/registry.ts
 
 import { Registry } from '../kernel/registry.js';
@@ -25,16 +26,16 @@ export class CommandRegistry extends Registry<SlashCommandHandler> {
       categories[cat].push(cmd);
     }
 
-    const lines: string[] = ['=== Brain Agent Commands ===\n'];
+    const lines: string[] = [cliLabel('=== Brain Agent Commands ===\n', '=== Brain 에이전트 명령 ===\n')];
 
     const catLabels: Record<string, string> = {
-      system: '⚙️ System & Environment',
-      model: '🧠 Model & Presets',
-      task: '📋 Tasks & Automation',
-      memory: '💾 Memory & Chronicle',
-      session: '📂 Workspace & Session',
-      tools: '🛠️ Skills & Ecosystem',
-      plugin: '🔌 Plugins',
+      system: cliLabel('⚙️ System & Environment', '⚙️ 시스템 및 환경'),
+      model: cliLabel('🧠 Model & Presets', '🧠 모델 및 프리셋'),
+      task: cliLabel('📋 Tasks & Automation', '📋 작업 및 자동화'),
+      memory: cliLabel('💾 Memory & Chronicle', '💾 메모리 및 기록'),
+      session: cliLabel('📂 Workspace & Session', '📂 작업 영역 및 세션'),
+      tools: cliLabel('🛠️ Skills & Ecosystem', '🛠️ 스킬 및 생태계'),
+      plugin: cliLabel('🔌 Plugins', '🔌 플러그인'),
     };
 
     for (const [cat, label] of Object.entries(catLabels)) {

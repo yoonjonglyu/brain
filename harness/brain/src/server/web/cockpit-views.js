@@ -111,7 +111,7 @@
       const tgOn = Boolean(ov.gateway?.telegramConnected);
       const installMode = ov.runtime?.installMode || 'git';
       const dollChipText = ov.doll?.mounted
-        ? `🐉 ${ov.doll.name} (${ov.doll.mood}/${ov.doll.activity})`
+        ? `🐉 ${ov.doll.name} (${uiEnumLabel('mood', ov.doll.mood)}/${uiEnumLabel('activity', ov.doll.activity)})`
         : `🐉 ${tr('ovDollUnmounted')}`;
       pulseStrip.innerHTML = `
         <div class="pulse-chip ${gwOn ? 'chip-ok' : 'chip-warn'}">
@@ -267,7 +267,7 @@
              <div class="mini-section-lbl">${esc(tr('ovBriefingsRecent'))}</div>
              ${briefings.map((b) => `
                <div class="briefing-mini-row">
-                 <span class="bento-pill">${esc(b.status)}</span>
+                 <span class="bento-pill">${esc(uiEnumLabel('status', b.status))}</span>
                  <span class="briefing-mini-title">${esc(b.title)}</span>
                  <span class="briefing-mini-sum">${esc(String(b.summary || '').slice(0, 72))}</span>
                </div>
@@ -381,7 +381,7 @@
           <button type="button" class="rsi-proposal-item ${p.id === st.selectedProposalId ? 'is-selected' : ''}" data-action="rsi-select" data-id="${esc(p.id)}">
             <div class="rsi-item-top">
               <span class="tier-pill tier-${esc(p.effectiveTier)}">T${esc(p.effectiveTier)}</span>
-              <span class="rsi-status-pill status-${esc(p.status)}">${esc(p.status)}</span>
+              <span class="rsi-status-pill status-${esc(p.status)}">${esc(uiEnumLabel('status', p.status))}</span>
             </div>
             <div class="rsi-item-title">${esc(p.title)}</div>
             <div class="rsi-item-meta tabular-nums">${esc((p.changedFiles || []).length)} files · ${esc(p.estimatedLoc || 0)} LOC</div>
@@ -403,7 +403,7 @@
           <div>
             <div class="rsi-detail-badges">
               <span class="tier-pill tier-${esc(selected.effectiveTier)}">Tier ${esc(selected.effectiveTier)}</span>
-              <span class="rsi-status-pill status-${esc(selected.status)}">${esc(selected.status)}</span>
+              <span class="rsi-status-pill status-${esc(selected.status)}">${esc(uiEnumLabel('status', selected.status))}</span>
               ${selected.gateReport?.antiGamingSafe ? '<span class="gate-pass-pill">anti-gaming PASS</span>' : ''}
             </div>
             <h3>${esc(selected.title)}</h3>
@@ -778,10 +778,10 @@
         return;
       }
       pre.style.display = 'block';
-      pre.textContent = 'Loading diff...';
+      pre.textContent = tr('loadingDiff');
       const res = await fetch(`/v1/checkpoints/${encodeURIComponent(cid)}/diff`);
       const data = await res.json().catch(() => ({}));
-      pre.textContent = data.diff || data.message || data.error || '(Empty diff)';
+      pre.textContent = data.diff || data.message || data.error || tr('emptyDiff');
       return;
     }
     if (action === 'cp-rollback') {

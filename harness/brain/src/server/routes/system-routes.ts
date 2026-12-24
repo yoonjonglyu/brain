@@ -3,6 +3,7 @@
 
 import http from 'http';
 import url from 'url';
+import { configuredLocale } from '../../infra/i18n/session-locale.js';
 import config from '../../infra/config/index.js';
 import runner from '../../core/engine/runner.js';
 import modelManager from '../../models/index.js';
@@ -51,6 +52,7 @@ export async function handleSystemRoutes(
     const envStatus = config.getEnvStatus(true);
     sendJson(res, 200, {
       status: 'healthy',
+      locale: configuredLocale(),
       version: PACKAGE_VERSION,
       installMode: brainUpdater.detectInstallMode(),
       activeModel: modelManager.getActiveModelId(),

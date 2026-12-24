@@ -2,12 +2,12 @@
 'use strict';
 
 // ── Server Remote Access & Auth Token Manager ────────────────────────────────
-let serverToken = localStorage.getItem('brain_server_token') || '';
+let serverToken = readBrowserPreference('brain_server_token') || '';
 try {
   const urlParams = new URLSearchParams(window.location.search);
   if (urlParams.has('token')) {
     serverToken = urlParams.get('token');
-    localStorage.setItem('brain_server_token', serverToken);
+    writeBrowserPreference('brain_server_token', serverToken);
     urlParams.delete('token');
     const cleanSearch = urlParams.toString();
     const cleanUrl = window.location.pathname + (cleanSearch ? `?${cleanSearch}` : '') + window.location.hash;
@@ -39,10 +39,10 @@ window.fetch = async function (input, init = {}) {
   if (response.status === 401 && url.includes('/v1/')) {
     if (!authPromptPromise) {
       authPromptPromise = Promise.resolve().then(() => {
-        const inputToken = prompt('🔑 [Brain Server Authentication]\nEnter the server auth token displayed in your Brain server console for remote access:');
+        const inputToken = prompt(t('authPrompt'));
         if (inputToken && inputToken.trim()) {
           serverToken = inputToken.trim();
-          localStorage.setItem('brain_server_token', serverToken);
+          writeBrowserPreference('brain_server_token', serverToken);
           return serverToken;
         }
         return null;
@@ -60,7 +60,7 @@ window.fetch = async function (input, init = {}) {
   return response;
 };
 
-let currentSessionId = localStorage.getItem('brain_active_session') || 'default-session';
+let currentSessionId = readBrowserPreference('brain_active_session') || 'default-session';
 let currentInterrupt = null;
 let currentProfileId = 'developer';
 // (I18N dictionary, currentLocale, and t() are loaded from ./i18n.js)
@@ -95,6 +95,15 @@ function setNavBtnLabel(btnEl, text) {
 }
 
 function applyStaticTranslations() {
+  syncDocumentLocale();
+  for (const [dataset, attr] of [['title', 'title'], ['aria', 'aria-label'], ['placeholder', 'placeholder']]) {
+    document.querySelectorAll('[data-i18n-' + dataset + ']').forEach(el => {
+      const key = el.getAttribute('data-i18n-' + dataset);
+      if (key) el.setAttribute(attr, t(key));
+    });
+  }
+  const totalLabel = document.getElementById('session-tokens-label');
+  if (totalLabel) totalLabel.textContent = t('tokenCount', { count: totalSessionTokens.toLocaleString(currentLocale) });
   if (btnLangToggle) btnLangToggle.textContent = t('langToggle');
   const lblProf = document.getElementById('lbl-profile');
   if (lblProf) lblProf.textContent = t('lblProfile');
@@ -231,9 +240,7 @@ function applyStaticTranslations() {
 
 if (btnLangToggle) {
   btnLangToggle.addEventListener('click', () => {
-    currentLocale = currentLocale === 'en' ? 'ko' : 'en';
-    localStorage.setItem('brain_locale', currentLocale);
-    document.documentElement.lang = currentLocale;
+    setUiLocale(currentLocale === 'en' ? 'ko' : 'en');
     applyStaticTranslations();
     // Refresh modals if visible
     if (tasksModal && tasksModal.style.display === 'flex') loadTasksData();
@@ -333,6 +340,7 @@ async function initDashboard() {
   try {
     const res = await fetch('/v1/health');
     const data = await res.json();
+    if (adoptDefaultUiLocale(data.locale)) applyStaticTranslations();
 
     if (Array.isArray(data.models) && modelSelect) {
       modelSelect.innerHTML = data.models.map(m =>
@@ -387,7 +395,7 @@ async function loadSessionIntoChat(sessionId) {
   const nextId = String(sessionId || 'default-session').trim() || 'default-session';
   window.BrainCompanion?.resetForSession?.();
   currentSessionId = nextId;
-  localStorage.setItem('brain_active_session', nextId);
+  writeBrowserPreference('brain_active_session', nextId);
   const sessLabel = document.getElementById('session-id-label');
   if (sessLabel) sessLabel.textContent = nextId;
   if (window.BrainStore) {
@@ -403,7 +411,7 @@ async function loadSessionIntoChat(sessionId) {
   }
   totalSessionTokens = 0;
   const tokenLabel = document.getElementById('session-tokens-label');
-  if (tokenLabel) tokenLabel.textContent = '0 tokens';
+  if (tokenLabel) tokenLabel.textContent = t('tokenCount', { count: '0' });
   if (window.BrainStore) window.BrainStore.setState('currentTokens', 0);
 
   try {
@@ -520,7 +528,7 @@ btnReset.addEventListener('click', async () => {
     if (welcomeCard) welcomeCard.style.display = '';
     totalSessionTokens = 0;
     const tokenLabel = document.getElementById('session-tokens-label');
-    if (tokenLabel) tokenLabel.textContent = '0 tokens';
+    if (tokenLabel) tokenLabel.textContent = t('tokenCount', { count: '0' });
     appendSystemMessage(t('resetDone'));
     if (isMobileViewport()) closeMobileDrawer();
   } catch (err) {
@@ -666,7 +674,7 @@ async function sendMessage() {
   window.BrainStore?.pushTraceStep({ kind: 'USER', label: displayLabel.slice(0, 120), status: 'info' });
   pendingMessageQueue.push({ text, images: attachedImages });
   if (isSendingMessage) {
-    showStatus(`${t('statusReasoning')} (Queued: ${pendingMessageQueue.length})`);
+    showStatus(t('queueCount', { message: t('statusReasoning'), count: pendingMessageQueue.length }));
     return;
   }
 
@@ -683,7 +691,7 @@ async function sendMessage() {
       }));
       showStatus(
         pendingMessageQueue.length > 0
-          ? `${t('statusReasoning')} (Queued: ${pendingMessageQueue.length})`
+          ? t('queueCount', { message: t('statusReasoning'), count: pendingMessageQueue.length })
           : t('statusReasoning')
       );
 
@@ -694,6 +702,7 @@ async function sendMessage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             message: nextText,
+            locale: currentLocale,
             ...(nextImages.length > 0 ? { images: nextImages } : {}),
           }),
         });
@@ -729,7 +738,7 @@ async function sendMessage() {
               } else if (evtName === 'done') {
                 doneData = payload;
               } else if (evtName === 'error') {
-                streamErr = new Error(payload?.error || 'Stream error');
+                streamErr = new Error(payload?.error || t('streamError'));
               }
             } catch {}
           };
@@ -755,7 +764,7 @@ async function sendMessage() {
         if (data.stats && data.stats.tokens) {
           totalSessionTokens += data.stats.tokens;
           const tokenLabel = document.getElementById('session-tokens-label');
-          if (tokenLabel) tokenLabel.textContent = `${totalSessionTokens.toLocaleString()} tokens`;
+          if (tokenLabel) tokenLabel.textContent = t('tokenCount', { count: totalSessionTokens.toLocaleString(currentLocale) });
           window.BrainStore?.setState('currentTokens', totalSessionTokens);
         }
 
@@ -831,6 +840,7 @@ async function handleHitlDecision(approved, scope) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         interruptId,
+        locale: currentLocale,
         approved,
         scope: approved ? (scope || 'always') : undefined,
         feedback: feedback || (approved ? t('hitlApprovedNote') : t('hitlRejectedNote')),
@@ -840,13 +850,13 @@ async function handleHitlDecision(approved, scope) {
     const data = await res.json();
     hideStatus();
     if (!res.ok || (data && data.error && !data.output)) {
-      throw new Error(data?.error || `Resume failed (HTTP ${res.status})`);
+      throw new Error(data?.error || t('resumeHttpError', { status: res.status }));
     }
 
     if (data.stats && data.stats.tokens) {
       totalSessionTokens += data.stats.tokens;
       const tokenLabel = document.getElementById('session-tokens-label');
-      if (tokenLabel) tokenLabel.textContent = `${totalSessionTokens.toLocaleString()} tokens`;
+      if (tokenLabel) tokenLabel.textContent = t('tokenCount', { count: totalSessionTokens.toLocaleString(currentLocale) });
     }
 
     if (data.interrupted) {
@@ -974,7 +984,7 @@ function bindCodeCopyButtons(container) {
       try {
         await navigator.clipboard.writeText(codeEl.textContent || '');
         const prev = btn.textContent;
-        btn.textContent = 'Copied!';
+        btn.textContent = t('copied');
         setTimeout(() => { btn.textContent = prev; }, 1400);
       } catch (_) {}
     });
@@ -1133,6 +1143,8 @@ function updateHeroDescription(profileId) {
   if (!profileDesc) return;
   if (profileId === 'chat') {
     profileDesc.innerHTML = t('profileDescChat');
+  } else if (profileId === 'architect') {
+    profileDesc.innerHTML = t('profileDescArchitect');
   } else if (profileId === 'reviewer') {
     profileDesc.innerHTML = t('profileDescReviewer');
   } else if (profileId === 'game-developer') {

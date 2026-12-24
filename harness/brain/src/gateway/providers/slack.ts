@@ -1,3 +1,5 @@
+import { gatewayLabel, gatewayReplyLocale } from '../locale.js';
+import type { SupportedLocale } from '../../infra/i18n/index.js';
 // src/gateway/providers/slack.ts
 // SlackBotProvider - Slack Web API + Socket Mode WebSocket provider (Zero external SDK dependency)
 
@@ -290,13 +292,14 @@ export class SlackBotProvider implements GatewayProvider {
           res.output,
           res.interruptId,
           res.interruptPayload,
-          'Interactive Session'
+          'Interactive Session',
+          gatewayReplyLocale('slack', msgCtx)
         );
-        await this.sendHitlKeyboard(res.interruptId, hitlMsg, channelId);
+        await this.sendHitlKeyboard(res.interruptId, hitlMsg, channelId, gatewayReplyLocale('slack', msgCtx), event.thread_ts);
         return;
       }
 
-      const outputText = res?.output || res?.error || 'No response generated.';
+      const outputText = res?.output || res?.error || gatewayLabel(gatewayReplyLocale('slack', msgCtx), 'No response generated.', '응답을 생성하지 못했습니다.');
       await this.sendMessage(outputText, { channel: channelId, thread_ts: event.thread_ts });
       if (Array.isArray(res?.attachments)) {
         for (const att of res.attachments) {
@@ -311,7 +314,7 @@ export class SlackBotProvider implements GatewayProvider {
       }
     } catch (err: any) {
       console.error('[Slack] Message handling failed:', err);
-      await this.sendMessage(`❌ Execution error: ${err.message}`, {
+      await this.sendMessage(gatewayLabel(gatewayReplyLocale('slack', msgCtx), `❌ Execution error: ${err.message}`, `❌ 실행 오류: ${err.message}`), {
         channel: channelId,
         thread_ts: event.thread_ts,
       }).catch(() => {});
@@ -383,7 +386,7 @@ export class SlackBotProvider implements GatewayProvider {
     return lastRes;
   }
 
-  public buildKillSwitchBlocks(text: string, sessionId: string): any[] {
+  public buildKillSwitchBlocks(text: string, sessionId: string, locale?: SupportedLocale): any[] {
     return [
       {
         type: 'section',
@@ -395,7 +398,7 @@ export class SlackBotProvider implements GatewayProvider {
           {
             type: 'button',
             style: 'danger',
-            text: { type: 'plain_text', text: '🛑 중단' },
+            text: { type: 'plain_text', text: gatewayLabel(locale, '🛑 Stop', '🛑 중단') },
             action_id: `kill_switch:${sessionId}`,
             value: `kill_switch:${sessionId}`,
           },
@@ -437,6 +440,7 @@ export class SlackBotProvider implements GatewayProvider {
       moodLabel: string;
       badgeEmoji: string;
       statusText: string;
+      locale?: SupportedLocale;
     },
     options: Record<string, any> = {}
   ): Promise<any> {
@@ -454,7 +458,7 @@ export class SlackBotProvider implements GatewayProvider {
         elements: [
           {
             type: 'mrkdwn',
-            text: `Doll State: \`${card.state}\``,
+            text: `${gatewayLabel(card.locale, 'Doll State', 'Doll 상태')}: \`${card.state}\``,
           },
         ],
       },
@@ -521,7 +525,7 @@ export class SlackBotProvider implements GatewayProvider {
     });
   }
 
-  async sendApprovalKeyboard(gateId: string, message: string, channelId: string | number | null = null): Promise<any> {
+  async sendApprovalKeyboard(gateId: string, message: string, channelId: string | number | null = null, locale?: SupportedLocale): Promise<any> {
     const sectionText = String(message || '').slice(0, 2900);
     const blocks = [
       {
@@ -534,14 +538,14 @@ export class SlackBotProvider implements GatewayProvider {
           {
             type: 'button',
             style: 'primary',
-            text: { type: 'plain_text', text: '✅ Approve' },
+            text: { type: 'plain_text', text: gatewayLabel(locale, '✅ Approve', '✅ 승인') },
             action_id: `approve:${gateId}`,
             value: `approve:${gateId}`,
           },
           {
             type: 'button',
             style: 'danger',
-            text: { type: 'plain_text', text: '❌ Reject' },
+            text: { type: 'plain_text', text: gatewayLabel(locale, '❌ Reject', '❌ 거절') },
             action_id: `reject:${gateId}`,
             value: `reject:${gateId}`,
           },
@@ -558,8 +562,12 @@ export class SlackBotProvider implements GatewayProvider {
     interruptId: string,
     message: string,
     channelId: string | number | null = null,
+    localeOrThread?: string,
     threadTs?: string
   ): Promise<any> {
+    // Preserve previous callers that passed a thread timestamp as the fourth argument.
+    const locale = localeOrThread === 'en' || localeOrThread === 'ko' ? localeOrThread : undefined;
+    threadTs = threadTs ?? (locale === undefined ? localeOrThread : undefined);
     const sectionText = String(message || '').slice(0, 2900);
     const blocks = [
       {
@@ -572,21 +580,21 @@ export class SlackBotProvider implements GatewayProvider {
           {
             type: 'button',
             style: 'primary',
-            text: { type: 'plain_text', text: '✅ 1회 승인' },
+            text: { type: 'plain_text', text: gatewayLabel(locale, '✅ Approve once', '✅ 1회 승인') },
             action_id: `hitl_approve_once:${interruptId}`,
             value: `hitl_approve_once:${interruptId}`,
           },
           {
             type: 'button',
             style: 'primary',
-            text: { type: 'plain_text', text: '🔓 세션 승인' },
+            text: { type: 'plain_text', text: gatewayLabel(locale, '🔓 Approve session', '🔓 세션 승인') },
             action_id: `hitl_approve_session:${interruptId}`,
             value: `hitl_approve_session:${interruptId}`,
           },
           {
             type: 'button',
             style: 'danger',
-            text: { type: 'plain_text', text: '❌ 거절' },
+            text: { type: 'plain_text', text: gatewayLabel(locale, '❌ Reject', '❌ 거절') },
             action_id: `hitl_reject:${interruptId}`,
             value: `hitl_reject:${interruptId}`,
           },

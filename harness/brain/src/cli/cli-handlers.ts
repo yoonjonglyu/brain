@@ -1,3 +1,4 @@
+import { resolveSessionLocale } from '../infra/i18n/session-locale.js';
 // src/cli/cli-handlers.ts
 // CommandHandler manages CLI command dispatching, session switching, and UI feedback.
 // Dynamically synchronized with CommandRegistry (Single Source of Truth).
@@ -95,7 +96,9 @@ export class CommandHandler {
       return await customDef.handler(args, context);
     }
 
-    const notFoundMsg = `Unknown command: ${cmdName}. Type /help for a list of commands.`;
+    const notFoundMsg = resolveSessionLocale(context.session) === 'ko'
+      ? `알 수 없는 명령: ${cmdName}. 전체 명령은 /help에서 확인하세요.`
+      : `Unknown command: ${cmdName}. Type /help for a list of commands.`;
     context.ui?.printMessage(notFoundMsg, 'error');
     return { message: notFoundMsg };
   }

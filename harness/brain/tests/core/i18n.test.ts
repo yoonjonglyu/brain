@@ -2,7 +2,7 @@
 // Verification Suite for Brain i18n Localization Engine
 
 import assert from 'assert';
-import { i18n, t, getLocale, setLocale, getLanguageDirective } from '../../src/infra/i18n/index.js';
+import { i18n, t, getLocale, setLocale, getLanguageDirective, normalizeLocale, resolveLocale, translate, withLocale, explicitResponseLanguageDirective } from '../../src/infra/i18n/index.js';
 
 console.log('🧪 Starting i18n Localization Engine Tests...\n');
 
@@ -37,6 +37,26 @@ async function runTests() {
   const koDirective = getLanguageDirective('ko');
   assert.ok(koDirective.includes('한국어'));
   console.log('   ✅ Language directives verified.');
+
+  // Request scope must not leak across asynchronous sessions.
+  assert.strictEqual(normalizeLocale('ko-KR'), 'ko');
+  assert.strictEqual(normalizeLocale('en_US.UTF-8'), 'en');
+  assert.strictEqual(normalizeLocale('korean'), undefined);
+  assert.strictEqual(resolveLocale({ explicit: 'invalid', session: 'ko', channel: 'en', configured: 'en', environment: {} }), 'ko');
+  assert.strictEqual(resolveLocale({ explicit: 'en', session: 'ko', configured: 'ko', environment: {} }), 'en');
+  assert.strictEqual(resolveLocale({ channel: 'ko-KR', configured: 'en', environment: {} }), 'ko');
+  assert.strictEqual(resolveLocale({ configured: 'ko', environment: { BRAIN_LOCALE: 'en' } }), 'ko');
+  assert.strictEqual(resolveLocale({ environment: { LC_ALL: 'ko_KR.UTF-8', LANG: 'en_US' } }), 'ko');
+  setLocale('en');
+  const parallel = await Promise.all([
+    withLocale('ko', async () => { await new Promise(r => setTimeout(r, 10)); return getLocale(); }),
+    withLocale('en', async () => { await new Promise(r => setTimeout(r, 1)); return getLocale(); }),
+  ]);
+  assert.deepStrictEqual(parallel, ['ko', 'en']);
+  assert.strictEqual(getLocale(), 'en');
+  assert.strictEqual(translate('en', 'cli.session.switched', { profile: '$&' }), 'Switched profile to: $&');
+  assert.strictEqual(explicitResponseLanguageDirective(undefined), '');
+  assert.match(explicitResponseLanguageDirective('ko'), /Korean.*XML protocol unchanged/);
 
   // 4. Fallback for Unknown Keys
   console.log('▶ 4. Testing Unknown Key Fallback...');

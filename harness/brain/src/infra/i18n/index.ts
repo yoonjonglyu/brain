@@ -1,6 +1,8 @@
 // src/infra/i18n/index.ts
 // Brain Internationalization (i18n) Engine — Multi-language localization for CLI, Prompts, and Dashboard
 
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 export type SupportedLocale = 'en' | 'ko';
 
 export const SUPPORTED_LOCALES: SupportedLocale[] = ['en', 'ko'];
@@ -73,54 +75,58 @@ const translations: Record<SupportedLocale, Record<string, string>> = {
   },
 };
 
+export function normalizeLocale(value: unknown): SupportedLocale | undefined {
+  if (typeof value !== 'string') return undefined;
+  const match = /^(en|ko)(?:[-_][a-z0-9]+)*(?:\.[a-z0-9-]+)?$/i.exec(value.trim());
+  return match ? match[1].toLowerCase() as SupportedLocale : undefined;
+}
+
+export interface LocaleResolution {
+  explicit?: unknown;
+  session?: unknown;
+  channel?: unknown;
+  configured?: unknown;
+  environment?: NodeJS.ProcessEnv;
+}
+
+/** No mutable global state: resolve independently for each presentation context. */
+export function resolveLocale(options: LocaleResolution = {}): SupportedLocale {
+  const env = options.environment ?? process.env;
+  return normalizeLocale(options.explicit) ?? normalizeLocale(options.session)
+    ?? normalizeLocale(options.channel) ?? normalizeLocale(options.configured)
+    ?? normalizeLocale(env.BRAIN_LOCALE) ?? normalizeLocale(env.LC_ALL)
+    ?? normalizeLocale(env.LANG) ?? DEFAULT_LOCALE;
+}
+
+const localeScope = new AsyncLocalStorage<SupportedLocale>();
+export const getScopedLocale = () => localeScope.getStore();
+export function withLocale<T>(locale: SupportedLocale, operation: () => T): T {
+  return localeScope.run(locale, operation);
+}
+
+export function translate(locale: SupportedLocale, key: string, params?: Record<string, unknown>): string {
+  const template = translations[locale]?.[key] ?? translations[DEFAULT_LOCALE][key] ?? key;
+  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
+    params && Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match
+  );
+}
+
+/** Legacy process-local preference only. Request handlers should use withLocale. */
 class I18nManager {
-  private currentLocale: SupportedLocale = DEFAULT_LOCALE;
-
-  constructor() {
-    this.detectInitialLocale();
-  }
-
-  private detectInitialLocale(): void {
-    const envLocale = process.env.BRAIN_LOCALE || process.env.LANG || process.env.LC_ALL || '';
-    if (envLocale.toLowerCase().startsWith('ko')) {
-      this.currentLocale = 'ko';
-    } else {
-      this.currentLocale = 'en';
-    }
-  }
-
-  public getLocale(): SupportedLocale {
-    return this.currentLocale;
-  }
-
-  public setLocale(locale: string): void {
-    const normalized = (locale || '').toLowerCase().trim();
-    if (normalized.startsWith('ko')) {
-      this.currentLocale = 'ko';
-    } else {
-      this.currentLocale = 'en';
-    }
-  }
-
-  public t(key: string, params?: Record<string, any>): string {
-    const dict = translations[this.currentLocale] || translations[DEFAULT_LOCALE];
-    let template = dict[key] || translations[DEFAULT_LOCALE][key] || key;
-
-    if (params) {
-      for (const [k, v] of Object.entries(params)) {
-        template = template.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
-      }
-    }
-
-    return template;
-  }
-
+  private currentLocale: SupportedLocale = resolveLocale();
+  public getLocale(): SupportedLocale { return getScopedLocale() ?? this.currentLocale; }
+  public setLocale(locale: string): void { this.currentLocale = normalizeLocale(locale) ?? DEFAULT_LOCALE; }
+  public t(key: string, params?: Record<string, unknown>): string { return translate(this.getLocale(), key, params); }
   public getLanguageDirective(targetLocale?: string): string {
-    const loc = targetLocale
-      ? (targetLocale.toLowerCase().startsWith('ko') ? 'ko' : 'en')
-      : this.currentLocale;
-    return translations[loc]['prompt.directive.language'];
+    return translate(normalizeLocale(targetLocale) ?? this.getLocale(), 'prompt.directive.language');
   }
+}
+
+export function explicitResponseLanguageDirective(value: unknown): string {
+  const locale = normalizeLocale(value);
+  return locale
+    ? `Preferred conversational response language: ${locale === 'ko' ? 'Korean' : 'English'}. Respect any language explicitly requested in the current turn. Keep the persona voice, source quotations, code, tool names/arguments and XML protocol unchanged.`
+    : '';
 }
 
 export const i18n = new I18nManager();
@@ -128,5 +134,4 @@ export const t = i18n.t.bind(i18n);
 export const getLocale = i18n.getLocale.bind(i18n);
 export const setLocale = i18n.setLocale.bind(i18n);
 export const getLanguageDirective = i18n.getLanguageDirective.bind(i18n);
-
 export default i18n;

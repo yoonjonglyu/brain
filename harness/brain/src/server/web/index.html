@@ -20,7 +20,7 @@
 
   <div class="app-shell" id="app-shell">
     <!-- Left Navigation Sidebar (Desktop Rail / Mobile Slide-Over Drawer) -->
-    <aside class="app-sidebar" id="app-sidebar" aria-label="Workspace Navigation">
+    <aside class="app-sidebar" id="app-sidebar" aria-label="Workspace Navigation" data-i18n-aria="workspaceNavigation">
       <div class="sidebar-header">
         <div class="header-brand">
           <div class="brand-icon" aria-hidden="true">
@@ -36,7 +36,7 @@
             <p class="brand-sub">J.A.R.V.I.S. Cockpit</p>
           </div>
         </div>
-        <button class="btn-icon sidebar-close-mobile" id="btn-sidebar-close" aria-label="Close menu">
+        <button class="btn-icon sidebar-close-mobile" id="btn-sidebar-close" aria-label="Close menu" data-i18n-aria="closeMenu">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"/>
             <line x1="6" y1="6" x2="18" y2="18"/>
@@ -86,7 +86,7 @@
           <div class="field-block">
             <div class="field-label-row">
               <label for="profile-select" id="lbl-profile">Profile</label>
-              <button id="btn-open-profiles" class="btn-micro-accent" title="Create or manage custom profiles">
+              <button id="btn-open-profiles" class="btn-micro-accent" title="Create or manage custom profiles" data-i18n-title="manageProfiles">
                 <span>＋</span> Studio
               </button>
             </div>
@@ -114,23 +114,23 @@
         <div class="sidebar-section">
           <div class="sidebar-section-label">Cockpit Modules</div>
           <nav class="sidebar-nav">
-            <button id="btn-open-harness2" class="nav-item" title="Memory Hub & Domain Library">
+            <button id="btn-open-harness2" class="nav-item" title="Memory Hub & Domain Library" data-i18n-title="memoryHubTitle">
               <span class="nav-icon">🧠</span>
               <span class="nav-label" data-i18n-target="btnHarness2">Memory Hub</span>
             </button>
-            <button id="btn-open-tasks" class="nav-item" title="24/7 Background Assistant & HITL">
+            <button id="btn-open-tasks" class="nav-item" title="24/7 Background Assistant & HITL" data-i18n-title="assistantTitle">
               <span class="nav-icon">📋</span>
               <span class="nav-label" data-i18n-target="btnTasks">Assistant &amp; HITL</span>
             </button>
-            <button id="btn-open-skills" class="nav-item" title="Explore Integrated Agent Tools">
+            <button id="btn-open-skills" class="nav-item" title="Explore Integrated Agent Tools" data-i18n-title="skillbookTitle">
               <span class="nav-icon">🛠️</span>
               <span class="nav-label" data-i18n-target="btnSkills">Skillbook</span>
             </button>
-            <button id="btn-open-desktop" class="nav-item" title="Remote Desktop Cockpit & Computer Use">
+            <button id="btn-open-desktop" class="nav-item" title="Remote Desktop Cockpit & Computer Use" data-i18n-title="desktopTitle">
               <span class="nav-icon">🖥️</span>
               <span class="nav-label" data-i18n-target="btnDesktop">Remote Desktop</span>
             </button>
-            <button id="btn-open-env" class="nav-item" title="Configure .env Environment & API Keys">
+            <button id="btn-open-env" class="nav-item" title="Configure .env Environment & API Keys" data-i18n-title="settingsTitle">
               <span class="nav-icon">⚙️</span>
               <span class="nav-label" data-i18n-target="btnEnv">Settings (.env)</span>
             </button>
@@ -141,20 +141,20 @@
       <!-- Sidebar Footer: Session Telemetry & Utilities -->
       <div class="sidebar-footer">
         <div class="telemetry-card">
-          <div class="telemetry-row" id="session-badge" title="Active Session">
+          <div class="telemetry-row" id="session-badge" title="Active Session" data-i18n-title="sessionBadge">
             <span class="telemetry-left">
               <span class="status-dot"></span>
               <span id="session-id-label" class="truncate">default-session</span>
             </span>
             <span class="telemetry-tag">LIVE</span>
           </div>
-          <div class="telemetry-row" id="token-badge" title="Accumulated Tokens Used">
+          <div class="telemetry-row" id="token-badge" title="Accumulated Tokens Used" data-i18n-title="tokenBadge">
             <span class="telemetry-left">
               <span>🪙</span>
               <span id="session-tokens-label">0 tokens</span>
             </span>
           </div>
-          <div class="telemetry-row telemetry-row-clickable" id="update-telemetry-row" title="Check Brain Version & System Updates">
+          <div class="telemetry-row telemetry-row-clickable" id="update-telemetry-row" title="Check Brain Version & System Updates" data-i18n-title="checkUpdatesTitle">
             <span class="telemetry-left">
               <span>🔄</span>
               <span id="app-version-label">v...</span>
@@ -164,8 +164,8 @@
         </div>
 
         <div class="sidebar-footer-actions">
-          <button id="btn-lang-toggle" class="btn-utility" title="Switch Language (EN | KO)">🌐 EN</button>
-          <button id="btn-reset" class="btn-utility btn-utility-danger" title="Reset Session History">
+          <button id="btn-lang-toggle" class="btn-utility" title="Switch Language (EN | KO)" data-i18n-title="switchLanguageTitle">🌐 EN</button>
+          <button id="btn-reset" class="btn-utility btn-utility-danger" title="Reset Session History" data-i18n-title="btnResetTitle">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
               <path d="M3 3v5h5"/>
@@ -181,36 +181,36 @@
       <!-- Clean Minimal Topbar -->
       <header class="topbar">
         <div class="topbar-left">
-          <button class="btn-icon" id="btn-sidebar-toggle" title="Toggle sidebar" aria-label="Toggle sidebar">
+          <button class="btn-icon" id="btn-sidebar-toggle" title="Toggle sidebar" data-i18n-title="toggleSidebar" aria-label="Toggle sidebar" data-i18n-aria="toggleSidebar">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <rect x="3" y="3" width="18" height="18" rx="2"/>
               <line x1="9" y1="3" x2="9" y2="21"/>
             </svg>
           </button>
           <div class="topbar-context">
-            <span class="context-chip context-chip-profile" id="topbar-profile-pill" title="Active Profile">developer</span>
+            <span class="context-chip context-chip-profile" id="topbar-profile-pill" title="Active Profile" data-i18n-title="activeProfileTitle">developer</span>
             <span class="context-divider">/</span>
-            <span class="context-chip context-chip-model" id="topbar-model-pill" title="Active Model">model</span>
+            <span class="context-chip context-chip-model" id="topbar-model-pill" title="Active Model" data-i18n-title="activeModelTitle">model</span>
           </div>
         </div>
         <div class="topbar-right">
           <span id="sse-status-pill" class="sse-pill sse-connecting">Connecting</span>
-          <button class="btn-topbar-ghost" id="btn-topbar-cmd" type="button" title="Command Palette (Ctrl+K)">
+          <button class="btn-topbar-ghost" id="btn-topbar-cmd" type="button" title="Command Palette (Ctrl+K)" data-i18n-title="commandPaletteTitle">
             <span>⌘</span><span class="hide-xs" data-i18n-target="btnCmdLabel">Ctrl+K</span>
           </button>
-          <button class="btn-topbar-ghost" id="btn-topbar-inspector" type="button" title="Live Agent Inspector (Ctrl+I)">
+          <button class="btn-topbar-ghost" id="btn-topbar-inspector" type="button" title="Live Agent Inspector (Ctrl+I)" data-i18n-title="liveInspectorTitle">
             <span>🔬</span><span class="hide-xs" data-i18n-target="btnInspectorLabel">Inspector</span>
           </button>
-          <button class="btn-topbar-ghost" id="btn-topbar-desktop" title="Remote Desktop Cockpit">
+          <button class="btn-topbar-ghost" id="btn-topbar-desktop" title="Remote Desktop Cockpit" data-i18n-title="deskModalTitle">
             <span>🖥️</span><span id="btn-topbar-desktop-label" class="hide-xs">Remote</span>
           </button>
-          <button class="btn-topbar-ghost" id="btn-voice-toggle" title="Toggle Web Speech Voice Mode">
+          <button class="btn-topbar-ghost" id="btn-voice-toggle" title="Toggle Web Speech Voice Mode" data-i18n-title="voiceLocalOnly">
             <span class="voice-icon">🔇</span><span class="hide-xs voice-label">Voice</span>
           </button>
-          <button class="btn-topbar-ghost" id="btn-topbar-studio" title="Character & Profile Studio">
+          <button class="btn-topbar-ghost" id="btn-topbar-studio" title="Character & Profile Studio" data-i18n-title="profileStudioTitle">
             <span>🎭</span><span class="hide-xs">Studio</span>
           </button>
-          <button class="btn-topbar-ghost" id="btn-topbar-memory" title="Memory Hub">
+          <button class="btn-topbar-ghost" id="btn-topbar-memory" title="Memory Hub" data-i18n-title="btnHarness2">
             <span>🧠</span><span class="hide-xs">Memory</span>
           </button>
         </div>
@@ -329,7 +329,7 @@
               </div>
               <div class="inline-controls">
                 <button id="btn-update-banner-open" class="btn btn-primary btn-compact" type="button">⬆️ Review &amp; Update</button>
-                <button id="btn-update-banner-dismiss" class="btn-icon" type="button" aria-label="Dismiss">&times;</button>
+                <button id="btn-update-banner-dismiss" class="btn-icon" type="button" aria-label="Dismiss" data-i18n-aria="dismiss">&times;</button>
               </div>
             </div>
 
@@ -370,10 +370,10 @@
         </div><!-- /.workspace-primary -->
 
         <!-- Right-Side Live Agent Inspector Drawer -->
-        <aside class="agent-inspector" id="agent-inspector" aria-label="Live Agent Inspector">
+        <aside class="agent-inspector" id="agent-inspector" aria-label="Live Agent Inspector" data-i18n-aria="liveInspector">
           <div class="inspector-header">
             <strong data-i18n-target="inspTitle">Live Agent Inspector</strong>
-            <button type="button" class="btn-icon" id="btn-inspector-close" aria-label="Close inspector">&times;</button>
+            <button type="button" class="btn-icon" id="btn-inspector-close" aria-label="Close inspector" data-i18n-aria="closeInspector">&times;</button>
           </div>
           <div class="inspector-tabs">
             <button type="button" class="inspector-tab is-active" id="inspector-tab-trace" data-i18n-target="inspTabTrace">Trace</button>
@@ -408,15 +408,15 @@
           <div class="chat-image-preview" id="chat-image-preview" style="display: none;"></div>
 
           <div class="dock-container">
-            <button id="btn-attach-image" class="btn-attach-image" type="button" title="Attach image (or Ctrl+V paste)" aria-label="Attach image">📎</button>
+            <button id="btn-attach-image" class="btn-attach-image" type="button" title="Attach image (or Ctrl+V paste)" data-i18n-title="attachImageTitle" aria-label="Attach image" data-i18n-aria="attachImage">📎</button>
             <input type="file" id="chat-image-input" accept="image/*" multiple style="display: none;">
             <textarea
               id="user-input"
               placeholder="Message Brain or type a slash command (/profile, /memory, /help)..."
               rows="1"
             ></textarea>
-            <button id="btn-voice-mic" class="btn-voice-mic" type="button" title="Voice Dictation" aria-label="Voice Dictation" style="display: none;">🎙️</button>
-            <button id="btn-send" class="btn-send" aria-label="Send message">
+            <button id="btn-voice-mic" class="btn-voice-mic" type="button" title="Voice Dictation" data-i18n-title="voiceDictation" aria-label="Voice Dictation" data-i18n-aria="voiceDictation" style="display: none;">🎙️</button>
+            <button id="btn-send" class="btn-send" aria-label="Send message" data-i18n-aria="sendMessage">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="22" y1="2" x2="11" y2="13"/>
                 <polygon points="22 2 15 22 11 13 2 9 22 2"/>
@@ -503,7 +503,7 @@
           <h3 id="skills-modal-title">Brain Capabilities &amp; Agent Tools</h3>
           <p class="modal-sub" id="skills-modal-sub">Unified autonomous toolset &amp; Pull-First SKILL.md ecosystem</p>
         </div>
-        <button class="btn-close-modal" id="btn-close-skills" aria-label="Close">&times;</button>
+        <button class="btn-close-modal" id="btn-close-skills" aria-label="Close" data-i18n-aria="closeLabel">&times;</button>
       </div>
       <div class="modal-body">
         <div class="skills-grid" id="skills-catalog-list">
@@ -522,7 +522,7 @@
           <h3 id="tasks-modal-title">24/7 Autonomous Assistant &amp; HITL Policy</h3>
           <p class="modal-sub" id="tasks-modal-sub">Background task queue, executive briefings, and approval grants</p>
         </div>
-        <button class="btn-close-modal" id="btn-close-tasks" aria-label="Close">&times;</button>
+        <button class="btn-close-modal" id="btn-close-tasks" aria-label="Close" data-i18n-aria="closeLabel">&times;</button>
       </div>
       <div class="modal-body">
         <div class="assistant-stats-bar" id="assistant-stats-bar"></div>
@@ -530,7 +530,7 @@
           <input type="text" id="new-task-title" class="form-input" placeholder="Task title (e.g. Run overnight codebase audit)">
           <input type="text" id="new-task-prompt" class="form-input" placeholder="Detailed instructions and constraints">
           <button id="btn-enqueue-task" class="btn btn-primary btn-compact">Enqueue Task</button>
-          <label class="inline-check-label" title="Run inside an isolated Git Worktree branch">
+          <label class="inline-check-label" title="Run inside an isolated Git Worktree branch" data-i18n-title="isolatedWorktreeTitle">
             <input type="checkbox" id="new-task-worktree">
             <span id="tasks-worktree-label">🌿 Isolate Git Worktree</span>
           </label>
@@ -560,7 +560,7 @@
               <option value="auto">Auto (Default)</option>
               <option value="turbo">Turbo / YOLO</option>
             </select>
-            <button id="btn-clear-grants" class="btn-action-task" title="Clear all persistent approval grants">Clear All</button>
+            <button id="btn-clear-grants" class="btn-action-task" title="Clear all persistent approval grants" data-i18n-title="clearGrantsTitle">Clear All</button>
           </div>
         </div>
         <div class="briefings-list" id="approval-grants-list">
@@ -586,7 +586,7 @@
             <option value="roundtable">💬 Roundtable Debate</option>
           </select>
           <button id="btn-run-council" class="btn btn-primary btn-compact" type="button">🚀 Run Council</button>
-          <label class="inline-check-label" title="Run developer stage inside an isolated Git Worktree">
+          <label class="inline-check-label" title="Run developer stage inside an isolated Git Worktree" data-i18n-title="isolatedDevStageTitle">
             <input type="checkbox" id="council-worktree">
             <span>🌿 Worktree</span>
           </label>
@@ -604,7 +604,7 @@
           <h3 id="harness2-modal-title">Brain Memory Hub &amp; Domain Library</h3>
           <p class="modal-sub" id="harness2-modal-sub">Inspect &amp; manage Long-Term Rules, Profile/Character Memory, Chronicle, and Harness² Lessons</p>
         </div>
-        <button class="btn-close-modal" id="btn-close-harness2" aria-label="Close">&times;</button>
+        <button class="btn-close-modal" id="btn-close-harness2" aria-label="Close" data-i18n-aria="closeLabel">&times;</button>
       </div>
       <div class="modal-body">
         <!-- Segmented Tabs -->
@@ -633,8 +633,8 @@
             <label for="mem-profile-select" class="inline-label">Profile</label>
             <select id="mem-profile-select" class="select-input flex-grow"></select>
             <button id="btn-mem-profile-refresh" class="btn-pill">🔄 새로고침</button>
-            <button id="btn-mem-snapshot-export" class="btn-pill" title="Self-state 스냅샷 백업 다운로드">📤 백업</button>
-            <label for="mem-snapshot-import-file" class="btn-pill" style="cursor: pointer;" title="스냅샷 JSON 복원">📥 복원</label>
+            <button id="btn-mem-snapshot-export" class="btn-pill" title="Self-state 스냅샷 백업 다운로드" data-i18n-title="snapshotExportTitle">📤 백업</button>
+            <label for="mem-snapshot-import-file" class="btn-pill" style="cursor: pointer;" title="스냅샷 JSON 복원" data-i18n-title="snapshotImportTitle">📥 복원</label>
             <input type="file" id="mem-snapshot-import-file" accept=".json,application/json" style="display: none;">
           </div>
 
@@ -729,7 +729,7 @@
               <input type="text" id="mem-ingest-input" placeholder="https://..., docs/guide.md, 또는 기억할 핵심 내용..." class="select-input flex-grow">
               <input type="text" id="mem-ingest-domain" placeholder="domain (선택)" class="select-input input-sm">
               <button id="btn-mem-ingest-run" class="btn btn-primary btn-compact" type="button">Absorb</button>
-              <button id="btn-mem-inbox-scan" class="btn-pill" type="button" title="Scan ~/.brain/inbox directory">📂 Scan Inbox</button>
+              <button id="btn-mem-inbox-scan" class="btn-pill" type="button" title="Scan ~/.brain/inbox directory" data-i18n-title="scanInboxTitle">📂 Scan Inbox</button>
             </div>
             <div id="mem-ingest-feedback" class="feedback-text" style="margin-top: 4px;"></div>
           </div>
@@ -779,7 +779,7 @@
           <h3 id="env-modal-title">.env Environment &amp; API Key Configuration</h3>
           <p class="modal-sub" id="env-modal-sub">Changes are permanently saved to <code>.env</code> and hot-reloaded without restart.</p>
         </div>
-        <button class="btn-close-modal" id="btn-close-env" aria-label="Close">&times;</button>
+        <button class="btn-close-modal" id="btn-close-env" aria-label="Close" data-i18n-aria="closeLabel">&times;</button>
       </div>
       <div class="modal-body">
         <div id="system-update-panel" class="subpanel update-panel">
@@ -836,7 +836,7 @@
       <div class="modal-footer modal-footer-between">
         <span id="env-save-feedback" class="feedback-text"></span>
         <div class="inline-controls">
-          <button id="btn-init-env-template" class="btn-pill" title="Initialize default .env template">📄 Reset Template</button>
+          <button id="btn-init-env-template" class="btn-pill" title="Initialize default .env template" data-i18n-title="resetEnvTemplateTitle">📄 Reset Template</button>
           <button id="btn-save-env" class="btn btn-primary btn-compact">💾 Save &amp; Hot-Reload</button>
         </div>
       </div>
@@ -849,19 +849,19 @@
       <div class="modal-header">
         <div class="modal-icon">🎭</div>
         <div class="modal-title-wrap">
-          <h3>Character &amp; Profile Studio</h3>
-          <p class="modal-sub">Forge rich character chat personas, import Character Card v2 JSON, or build custom AGI modes</p>
+          <h3 data-i18n-target="profileStudioHeading">Character &amp; Profile Studio</h3>
+          <p class="modal-sub" data-i18n-target="profileStudioSub">Forge rich character chat personas, import Character Card v2 JSON, or build custom AGI modes</p>
         </div>
-        <button class="btn-close-modal" id="btn-close-profiles" aria-label="Close">&times;</button>
+        <button class="btn-close-modal" id="btn-close-profiles" aria-label="Close" data-i18n-aria="closeLabel">&times;</button>
       </div>
       <div class="modal-body">
         <!-- AI Character Forge Bar & JSON/PNG Card Import -->
         <div class="forge-banner" id="prof-forge-banner">
           <img id="prof-avatar-preview" class="prof-avatar-preview" alt="Character Avatar" style="display: none;">
-          <input type="text" id="prof-forge-concept" placeholder="✨ AI 캐릭터 한 줄 컨셉 (예: 비 오는 밤 골목 서점 주인 서연, 차분하고 따뜻한 누나 말투)" class="select-input flex-grow">
+          <input type="text" id="prof-forge-concept" data-i18n-placeholder="forgePlaceholder" placeholder="✨ AI 캐릭터 한 줄 컨셉 (예: 비 오는 밤 골목 서점 주인 서연, 차분하고 따뜻한 누나 말투)" class="select-input flex-grow">
           <div class="forge-actions">
-            <button id="btn-forge-character" class="btn btn-primary btn-compact">✨ AI 자동 채우기</button>
-            <label for="prof-import-file" class="btn-pill" style="cursor: pointer;" title="Brain JSON 또는 SillyTavern/RisuAI Character Card v2 (.json / .png) 가져오기/드롭">📥 카드 가져오기 (.json/.png)</label>
+            <button id="btn-forge-character" data-i18n-target="forgeButton" class="btn btn-primary btn-compact">✨ AI 자동 채우기</button>
+            <label for="prof-import-file" class="btn-pill" style="cursor: pointer;" title="Brain JSON 또는 SillyTavern/RisuAI Character Card v2 (.json / .png) 가져오기/드롭" data-i18n-title="importCardTitle" data-i18n-target="profileImportButton">📥 카드 가져오기 (.json/.png)</label>
             <input type="file" id="prof-import-file" accept=".json,.png,application/json,image/png" style="display: none;">
           </div>
         </div>
@@ -875,34 +875,34 @@
             <option value="game-developer">🎮 Game Developer (3D / Blender)</option>
             <option value="reviewer">🔍 Reviewer (Audit / QA)</option>
           </select>
-          <input type="text" id="prof-input-id" placeholder="Profile ID (예: character-seoyeon)" class="select-input">
-          <input type="text" id="prof-input-name" placeholder="표시 이름 (예: 서연)" class="select-input">
+          <input type="text" id="prof-input-id" data-i18n-placeholder="profileIdPlaceholder" placeholder="Profile ID (예: character-seoyeon)" class="select-input">
+          <input type="text" id="prof-input-name" data-i18n-placeholder="profileNamePlaceholder" placeholder="표시 이름 (예: 서연)" class="select-input">
         </div>
 
         <!-- Personality & World -->
-        <textarea id="prof-input-instruction" rows="3" class="form-textarea" placeholder="성격 · 정체성 · 호칭 · 말투 지시문 (Instruction): 캐릭터가 누구이며 사용자를 어떻게 부르고 반응할지..."></textarea>
+        <textarea id="prof-input-instruction" data-i18n-placeholder="profileInstructionPlaceholder" rows="3" class="form-textarea" placeholder="성격 · 정체성 · 호칭 · 말투 지시문 (Instruction): 캐릭터가 누구이며 사용자를 어떻게 부르고 반응할지..."></textarea>
 
         <div class="grid-2">
-          <input type="text" id="prof-input-context" placeholder="세계관 / 배경 설정 (Setting / Context)" class="select-input">
-          <input type="text" id="prof-input-tone" placeholder="어조 / 분위기 태그 (예: warm, gentle, witty)" class="select-input">
+          <input type="text" id="prof-input-context" data-i18n-placeholder="profileContextPlaceholder" placeholder="세계관 / 배경 설정 (Setting / Context)" class="select-input">
+          <input type="text" id="prof-input-tone" data-i18n-placeholder="profileTonePlaceholder" placeholder="어조 / 분위기 태그 (예: warm, gentle, witty)" class="select-input">
         </div>
 
         <!-- Character-Chat Specific Fields -->
         <div id="prof-persona-fields" class="subpanel">
           <div class="grid-persona-top">
-            <input type="text" id="prof-input-scenario" placeholder="첫 장면 시나리오 (Scenario — /scene으로 대화 중 변경 가능)" class="select-input">
-            <select id="prof-input-lang" class="select-input" title="기본 언어">
+            <input type="text" id="prof-input-scenario" data-i18n-placeholder="profileScenarioPlaceholder" placeholder="첫 장면 시나리오 (Scenario — /scene으로 대화 중 변경 가능)" class="select-input">
+            <select id="prof-input-lang" class="select-input" title="기본 언어" data-i18n-title="personaLanguageTitle">
               <option value="ko">🇰🇷 한국어</option>
               <option value="en">🇺🇸 English</option>
             </select>
-            <input type="number" id="prof-input-temp" value="0.85" min="0.1" max="1.2" step="0.05" title="Temperature (창의성)" class="select-input">
+            <input type="number" id="prof-input-temp" value="0.85" min="0.1" max="1.2" step="0.05" title="Temperature (창의성)" data-i18n-title="temperatureTitle" class="select-input">
           </div>
-          <textarea id="prof-input-greeting" rows="2" class="form-textarea" placeholder="첫 인사말 (Greeting — *행동 묘사*와 대사를 섞으면 첫 전환 시 바로 출력됩니다)"></textarea>
-          <textarea id="prof-input-examples" rows="3" class="form-textarea form-textarea-sm" placeholder="예시 대화 (Dialogue Examples — 빈 줄로 구분)&#10;User: 오늘 많이 피곤해&#10;서연: *따뜻한 차를 건네며* 오늘도 수고 많았어요. 잠시 숨 좀 돌려요."></textarea>
+          <textarea id="prof-input-greeting" data-i18n-placeholder="profileGreetingPlaceholder" rows="2" class="form-textarea" placeholder="첫 인사말 (Greeting — *행동 묘사*와 대사를 섞으면 첫 전환 시 바로 출력됩니다)"></textarea>
+          <textarea id="prof-input-examples" data-i18n-placeholder="profileExamplesPlaceholder" rows="3" class="form-textarea form-textarea-sm" placeholder="예시 대화 (Dialogue Examples — 빈 줄로 구분)&#10;User: 오늘 많이 피곤해&#10;서연: *따뜻한 차를 건네며* 오늘도 수고 많았어요. 잠시 숨 좀 돌려요."></textarea>
           <div class="grid-persona-bottom">
-            <textarea id="prof-input-constraints" rows="2" class="form-textarea form-textarea-sm" placeholder="연기 규칙 / 금기 (한 줄에 1개, 비워두면 캐릭터 몰입 기본 규칙 자동 적용)"></textarea>
+            <textarea id="prof-input-constraints" data-i18n-placeholder="profileConstraintsPlaceholder" rows="2" class="form-textarea form-textarea-sm" placeholder="연기 규칙 / 금기 (한 줄에 1개, 비워두면 캐릭터 몰입 기본 규칙 자동 적용)"></textarea>
             <div>
-              <label for="prof-input-history" class="field-mini-label">기억 턴 수 (History)</label>
+              <label for="prof-input-history" class="field-mini-label" data-i18n-target="profileHistoryLabel">기억 턴 수 (History)</label>
               <input type="number" id="prof-input-history" value="10" min="4" max="30" class="select-input full-width">
             </div>
           </div>
@@ -911,8 +911,8 @@
         <div class="section-head-row">
           <span id="prof-save-feedback" class="feedback-text"></span>
           <div class="inline-controls">
-            <button id="btn-reset-profile-form" class="btn-pill" type="button">🧹 폼 비우기</button>
-            <button id="btn-save-profile" class="btn btn-primary btn-compact" type="button">💾 저장 &amp; 대화 시작</button>
+            <button id="btn-reset-profile-form" data-i18n-target="profileResetForm" class="btn-pill" type="button">🧹 폼 비우기</button>
+            <button id="btn-save-profile" data-i18n-target="profileSaveStart" class="btn btn-primary btn-compact" type="button">💾 저장 &amp; 대화 시작</button>
           </div>
         </div>
 
@@ -936,7 +936,7 @@
           <p class="modal-sub" id="desk-modal-sub">Live OS screen viewer, touch pointer, Unicode typing &amp; Kill-Switch for any app</p>
         </div>
         <button id="desk-btn-kill" class="btn-danger-kill" type="button">🛑 STOP</button>
-        <button class="btn-close-modal" id="btn-close-desktop" aria-label="Close">&times;</button>
+        <button class="btn-close-modal" id="btn-close-desktop" aria-label="Close" data-i18n-aria="closeLabel">&times;</button>
       </div>
       <div class="modal-body desktop-modal-body">
         <div class="desktop-status-bar">
@@ -947,33 +947,33 @@
 
         <div class="desktop-toolbar">
           <button id="desk-btn-live" class="btn-pill" type="button">▶️ Live</button>
-          <button id="desk-btn-snap" class="btn-pill" type="button">📸 Snap</button>
-          <select id="desk-select-fps" class="select-input desk-select-mini" title="Refresh Interval">
+          <button id="desk-btn-snap" data-i18n-target="deskSnap" class="btn-pill" type="button">📸 Snap</button>
+          <select id="desk-select-fps" class="select-input desk-select-mini" title="Refresh Interval" data-i18n-title="deskRefreshInterval">
             <option value="1000">1.0s</option>
             <option value="1800" selected>1.8s</option>
             <option value="3500">3.5s</option>
           </select>
-          <select id="desk-select-quality" class="select-input desk-select-mini" title="JPEG Quality">
+          <select id="desk-select-quality" class="select-input desk-select-mini" title="JPEG Quality" data-i18n-title="deskJpegQuality">
             <option value="55">Q55</option>
             <option value="70" selected>Q70</option>
             <option value="88">Q88</option>
           </select>
-          <select id="desk-select-width" class="select-input desk-select-mini" title="Max Width">
+          <select id="desk-select-width" class="select-input desk-select-mini" title="Max Width" data-i18n-title="deskMaxWidth">
             <option value="960">960px</option>
             <option value="1280" selected>1280px</option>
             <option value="1920">1920px</option>
           </select>
-          <label class="desk-chk-label"><input type="checkbox" id="desk-chk-grid"> <span>Grid</span></label>
+          <label class="desk-chk-label"><input type="checkbox" id="desk-chk-grid"> <span data-i18n-target="deskGrid">Grid</span></label>
           <label class="desk-chk-label"><input type="checkbox" id="desk-chk-som"> <span>SoM</span></label>
         </div>
 
         <div class="desktop-toolbar desktop-window-row">
-          <select id="desk-window-select" class="select-input flex-grow" title="Visible Windows">
-            <option value="">(Loading windows...)</option>
+          <select id="desk-window-select" class="select-input flex-grow" title="Visible Windows" data-i18n-title="deskVisibleWindows">
+            <option value="" data-i18n-target="deskLoadingWindows">(Loading windows...)</option>
           </select>
-          <button id="desk-btn-refresh-wins" class="btn-pill" type="button" title="Refresh Windows">↻</button>
-          <button id="desk-btn-focus-win" class="btn-pill" type="button">🎯 Focus</button>
-          <input type="text" id="desk-scope-input" class="select-input desk-scope-input" placeholder="Scope Lock (e.g. Code,Photoshop)">
+          <button id="desk-btn-refresh-wins" class="btn-pill" type="button" title="Refresh Windows" data-i18n-title="deskRefreshWindows">↻</button>
+          <button id="desk-btn-focus-win" data-i18n-target="deskFocus" class="btn-pill" type="button">🎯 Focus</button>
+          <input type="text" id="desk-scope-input" data-i18n-placeholder="deskScopePlaceholder" class="select-input desk-scope-input" placeholder="Scope Lock (e.g. Code,Photoshop)">
           <button id="desk-btn-scope-apply" class="btn-pill" type="button">🛡️</button>
         </div>
 
@@ -987,12 +987,12 @@
         </div>
 
         <div class="desktop-mode-bar">
-          <button type="button" class="btn-pill desk-mode-btn is-active" data-mode="click">👆 Click</button>
-          <button type="button" class="btn-pill desk-mode-btn" data-mode="rclick">🖱️ R-Click</button>
-          <button type="button" class="btn-pill desk-mode-btn" data-mode="dblclick">⚡ DblClick</button>
-          <button type="button" class="btn-pill desk-mode-btn" data-mode="drag">✋ Drag</button>
-          <button type="button" class="btn-pill desk-mode-btn" data-mode="scroll">📜 Scroll</button>
-          <button type="button" id="desk-btn-ask-brain" class="btn btn-primary btn-compact">🤖 Ask Brain</button>
+          <button type="button" class="btn-pill desk-mode-btn is-active" data-mode="click" data-i18n-target="deskClick">👆 Click</button>
+          <button type="button" class="btn-pill desk-mode-btn" data-mode="rclick" data-i18n-target="deskRClick">🖱️ R-Click</button>
+          <button type="button" class="btn-pill desk-mode-btn" data-mode="dblclick" data-i18n-target="deskDblClick">⚡ DblClick</button>
+          <button type="button" class="btn-pill desk-mode-btn" data-mode="drag" data-i18n-target="deskDrag">✋ Drag</button>
+          <button type="button" class="btn-pill desk-mode-btn" data-mode="scroll" data-i18n-target="deskScroll">📜 Scroll</button>
+          <button type="button" id="desk-btn-ask-brain" data-i18n-target="deskAskBrain" class="btn btn-primary btn-compact">🤖 Ask Brain</button>
         </div>
 
         <div class="desktop-hotkey-strip">
@@ -1010,9 +1010,9 @@
         </div>
 
         <div class="desktop-input-row">
-          <input type="text" id="desk-type-input" class="select-input flex-grow" placeholder="Type Unicode text (Korean / English / symbols) and press Send...">
-          <button id="desk-btn-send-type" class="btn btn-primary btn-compact" type="button">⌨️ Type</button>
-          <input type="text" id="desk-hotkey-input" class="select-input desk-hotkey-custom" placeholder="Hotkey (ctrl+shift+p)">
+          <input type="text" id="desk-type-input" data-i18n-placeholder="deskTypePlaceholder" class="select-input flex-grow" placeholder="Type Unicode text (Korean / English / symbols) and press Send...">
+          <button id="desk-btn-send-type" data-i18n-target="deskType" class="btn btn-primary btn-compact" type="button">⌨️ Type</button>
+          <input type="text" id="desk-hotkey-input" data-i18n-placeholder="deskHotkeyPlaceholder" class="select-input desk-hotkey-custom" placeholder="Hotkey (ctrl+shift+p)">
           <button id="desk-btn-send-hotkey" class="btn-pill" type="button">⚡</button>
         </div>
       </div>
@@ -1021,11 +1021,11 @@
 
   <!-- Command Palette Modal (Ctrl+K) -->
   <div class="modal-backdrop" id="cmd-palette-modal" style="display: none;">
-    <div class="cmd-palette-dialog" role="dialog" aria-label="Command Palette">
+    <div class="cmd-palette-dialog" role="dialog" aria-label="Command Palette" data-i18n-aria="commandPalette">
       <div class="cmd-palette-head">
         <span class="cmd-icon">⌘</span>
         <input type="text" id="cmd-palette-input" class="cmd-palette-input" placeholder="Jump to view, session, model, profile, or action...">
-        <button type="button" class="btn-close-modal" id="btn-close-cmd-palette" aria-label="Close">&times;</button>
+        <button type="button" class="btn-close-modal" id="btn-close-cmd-palette" aria-label="Close" data-i18n-aria="closeLabel">&times;</button>
       </div>
       <div class="cmd-palette-list" id="cmd-palette-list"></div>
     </div>

@@ -36,7 +36,7 @@
   if (screenImg) {
     screenImg.addEventListener('error', () => {
       if (screenImg.getAttribute('src')) {
-        showFeedback('Failed to decode screen frame image.', true);
+        showFeedback(t('deskDecodeFailed'), true);
       }
     });
   }
@@ -218,7 +218,7 @@
         displayedObservationId = null;
         clearSomOverlayBadges();
         const errJson = await res.json().catch(() => ({}));
-        showFeedback(errJson.error || `Frame HTTP ${res.status}`, true);
+        showFeedback(errJson.error || t('deskFrameHttp', { status: res.status }), true);
         return;
       }
 
@@ -310,7 +310,7 @@
     const pointerInput = !['type', 'hotkey'].includes(payload.action);
     if (pointerInput) {
       const observationId = payload.observationId || displayedObservationId;
-      if (!observationId) { showFeedback('Refresh the desktop before interacting.', true); refreshFrame(); return false; }
+      if (!observationId) { showFeedback(t('deskRefreshRequired'), true); refreshFrame(); return false; }
       payload = {...payload, observationId};
     }
     try {
@@ -321,7 +321,7 @@
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        showFeedback(data.error || 'Input rejected', true);
+        showFeedback(data.error || t('deskInputRejected'), true);
         if (data.code === 'KILL_SWITCH_ENGAGED') updateKillSwitchUi(true);
         if (['STALE_SOM_CACHE','WINDOW_DRIFT_DETECTED','MARK_TARGET_MISMATCH'].includes(data.code)) {
           displayedObservationId = null;

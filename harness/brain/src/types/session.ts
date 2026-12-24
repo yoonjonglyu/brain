@@ -68,6 +68,10 @@ export interface SessionLedger {
 }
 
 export interface SessionContext {
+  /** Session UI language; unset inherits channel or configured default. */
+  locale?: 'en' | 'ko';
+  /** Explicit conversational response preference; never inferred from UI locale. */
+  responseLocale?: 'en' | 'ko';
   role?: string;
   template?: string;
   defaultSkill?: string;

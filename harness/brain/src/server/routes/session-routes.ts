@@ -2,6 +2,8 @@
 // Interactive Session, Chat Execution & HITL Decision REST API Routes
 
 import { withExplicitModelOverride } from '../../core/engine/adaptive-execution.js';
+import { withLocale } from '../../infra/i18n/index.js';
+import { resolveSessionLocale } from '../../infra/i18n/session-locale.js';
 import http from 'http';
 import url from 'url';
 import runner from '../../core/engine/runner.js';
@@ -132,7 +134,7 @@ export async function handleSessionRoutes(
 
     // Dedicated slash command handling (/skills, /tasks, /goal, /status, /model, /harness2, etc.)
     if (trimmed.startsWith('/')) {
-      const cmdRes = await runner.handleSlashCommand(session, trimmed);
+      const cmdRes = await withLocale(resolveSessionLocale(session, body.locale), () => runner.handleSlashCommand(session, trimmed));
       if (cmdRes) {
         stateManager.saveSession(session);
         sendJson(res, 200, {
@@ -170,7 +172,7 @@ export async function handleSessionRoutes(
     const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
 
     try {
-      const result = await withExplicitModelOverride(Boolean(overrideModel && modelManager.models.has(overrideModel)), () => runner.run(session, message, prevHistory));
+      const result = await withExplicitModelOverride(Boolean(overrideModel && modelManager.models.has(overrideModel)), () => withLocale(resolveSessionLocale(session, body.locale), () => runner.run(session, message, prevHistory)));
 
       sendJson(res, 200, {
         success: true,
@@ -224,7 +226,7 @@ export async function handleSessionRoutes(
 
     const trimmed = message.trim();
     if (!trimmed) {
-      sendEvent('error', { success: false, error: 'Message cannot be empty.' });
+      sendEvent('error', { success: false, error: resolveSessionLocale(session, body.locale) === 'ko' ? '메시지를 입력해주세요.' : 'Message cannot be empty.' });
       res.end();
       return true;
     }
@@ -237,7 +239,7 @@ export async function handleSessionRoutes(
 
     try {
       if (trimmed.startsWith('/')) {
-        const cmdRes = await runner.handleSlashCommand(session, trimmed);
+        const cmdRes = await withLocale(resolveSessionLocale(session, body.locale), () => runner.handleSlashCommand(session, trimmed));
         if (cmdRes) {
           stateManager.saveSession(session);
           sendEvent('done', {
@@ -267,9 +269,9 @@ export async function handleSessionRoutes(
 
       const WINDOW_SIZE = resolveHistoryLimit(session.profile);
       const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
-      const result = await withExplicitModelOverride(Boolean(overrideModel && modelManager.models.has(overrideModel)), () => runner.run(session, message, prevHistory, (evt: any) => {
+      const result = await withExplicitModelOverride(Boolean(overrideModel && modelManager.models.has(overrideModel)), () => withLocale(resolveSessionLocale(session, body.locale), () => runner.run(session, message, prevHistory, (evt: any) => {
         sendEvent('progress', evt);
-      }));
+      })));
 
       sendEvent('done', {
         success: true,
@@ -304,7 +306,7 @@ export async function handleSessionRoutes(
 
     const session = stateManager.loadSession(sessionId);
     const validScope = scope === 'once' || scope === 'session' || scope === 'always' ? scope : undefined;
-    const result = await runner.resume(session, interruptId, approved, feedback, validScope);
+    const result = await withLocale(resolveSessionLocale(session, body.locale), () => runner.resume(session, interruptId, approved, feedback, validScope));
 
     sendJson(res, 200, {
       success: true,

@@ -23,6 +23,8 @@ import {
   formatAttachmentPromptContext,
   transcribeAudioAttachmentsAsync,
 } from './gateway/media-handler.js';
+import type { SupportedLocale } from './infra/i18n/index.js';
+import { gatewayChannelLocale, gatewayLabel, gatewayLocale } from './gateway/locale.js';
 import { GatewayProgressStreamer } from './gateway/progress-updater.js';
 import { createGatewayDollCompanionHook } from './gateway/doll-companion-hook.js';
 import { triggerKillSwitchAsync } from './agent-tools/voice/index.js';
@@ -54,13 +56,13 @@ function bumpSessionCancelEpoch(sessionId?: string): void {
   }
 }
 
-function enqueueSessionTask<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
+function enqueueSessionTask<T>(sessionId: string, fn: () => Promise<T>, cancelledLocale: () => SupportedLocale = () => gatewayLocale()): Promise<T> {
   const enqueuedEpoch = sessionCancelEpochs.get(sessionId) || 0;
   const prev = sessionRunQueues.get(sessionId) || Promise.resolve();
   const next = prev.catch(() => {}).then(() => {
     if ((sessionCancelEpochs.get(sessionId) || 0) !== enqueuedEpoch) {
       return {
-        output: '🛑 [Execution Aborted] 대기 중이던 요청이 중단 버튼으로 취소되었습니다.',
+        output: gatewayLabel(cancelledLocale(), '🛑 [Execution Aborted] The queued request was cancelled by the stop button.', '🛑 [Execution Aborted] 대기 중이던 요청이 중단 버튼으로 취소되었습니다.'),
         isAborted: true,
         stats: { apiCalls: 0, tokens: 0 },
       } as unknown as T;
@@ -87,6 +89,21 @@ function resolveIncomingSessionKey(
   return resolveGatewaySessionId(platform, targetId, threadId, scope);
 }
 
+function cancelledGatewayLocale(sessionId: string, message: any): SupportedLocale {
+  const { platform } = extractPlatformAndTarget(message);
+  const channelLocale = gatewayChannelLocale(platform, message);
+  let explicit: unknown;
+  try {
+    // The cancelled request must not initialize a session or execute any tools.
+    if (stateManager.viewSessions().includes(sessionId)) {
+      explicit = stateManager.loadSession(sessionId).context?.locale;
+    }
+  } catch {}
+  const locale = gatewayLocale(explicit, channelLocale);
+  if (message && typeof message === 'object') message._brainGatewayLocale = locale;
+  return locale;
+}
+
 export function loadGatewaySession(
   msg: any,
   defaultTargets: Partial<Record<GatewayPlatform, string | number>> = {}
@@ -98,11 +115,14 @@ export function loadGatewaySession(
   const sessionId = resolveGatewaySessionId(platform, targetId, threadId, scope);
   const session = stateManager.loadSession(sessionId);
   if (!session.context) session.context = {};
-  (session.context as any).gateway =
-    scope === 'thread' || threadId
-      ? { platform, targetId, threadId, scope }
-      : { platform, targetId };
-  return { session, sessionId, platform, targetId, threadId };
+  const channelLocale = gatewayChannelLocale(platform, msg);
+  (session.context as any).gateway = {
+    ...(scope === 'thread' || threadId ? { platform, targetId, threadId, scope } : { platform, targetId }),
+    ...(channelLocale ? { locale: channelLocale } : {}),
+  };
+  const locale = gatewayLocale(session.context.locale, channelLocale);
+  if (msg && typeof msg === 'object') msg._brainGatewayLocale = locale;
+  return { session, sessionId, platform, targetId, threadId, locale };
 }
 
 export async function main(): Promise<void> {
@@ -193,7 +213,7 @@ export async function main(): Promise<void> {
         targetId: string | number,
         platform: GatewayPlatform = 'telegram',
         scope?: 'once' | 'session' | 'always',
-        actor?: { userId?: string; userName?: string; platform?: GatewayPlatform }
+        actor?: { userId?: string; userName?: string; platform?: GatewayPlatform; locale?: SupportedLocale }
       ) => {
         const senderId = actor?.userId || userName;
         const senderRole = resolveSenderRole(senderId, actor?.platform || platform);
@@ -212,7 +232,7 @@ export async function main(): Promise<void> {
           await gateway.sendToPlatform(
             platform,
             targetId,
-            `⛔ Unauthorized: HITL approval requires admin role (current role: ${senderRole}).`
+            gatewayLabel(gatewayLocale(undefined, actor?.locale), `⛔ Unauthorized: HITL approval requires admin role (current role: ${senderRole}).`, `⛔ 권한 부족: 사용자 승인은 관리자 역할이 필요합니다 (현재 역할: ${senderRole}).`)
           );
           return { success: false, error: 'Unauthorized: admin role required for HITL approval' };
         }
@@ -253,6 +273,7 @@ export async function main(): Promise<void> {
             if (oldestKey) processedInterrupts.delete(oldestKey);
           }
 
+          const locale = gatewayLocale(targetSession.context?.locale, targetSession.context?.gateway?.locale ?? actor?.locale);
           try {
             const scopeLabel = scope ? ` (${scope})` : '';
             const resumeResult = await runner.resume(
@@ -280,17 +301,18 @@ export async function main(): Promise<void> {
                 resumeResult.output || '',
                 resumeResult.interruptId,
                 (resumeResult as any).interruptPayload,
-                'Consecutive Action'
+                'Consecutive Action',
+                locale
               );
-              await gateway.sendHitlToPlatform(platform, targetId, resumeResult.interruptId, nextHitlMsg);
+              await gateway.sendHitlToPlatform(platform, targetId, resumeResult.interruptId, nextHitlMsg, locale);
               return { success: true, interrupted: true, interruptId: resumeResult.interruptId };
             }
 
             let reply = approved
-              ? `✅ [Action Approved] Execution resumed successfully.\n\n${resumeResult.output || ''}`
-              : `🛑 [Action Rejected] Execution was safely cancelled.`;
+              ? gatewayLabel(locale, `✅ [Action Approved] Execution resumed successfully.\n\n${resumeResult.output || ''}`, `✅ [작업 승인] 실행을 재개했습니다.\n\n${resumeResult.output || ''}`)
+              : gatewayLabel(locale, '🛑 [Action Rejected] Execution was safely cancelled.', '🛑 [작업 거절] 실행을 안전하게 취소했습니다.');
             if (resumeResult.stats && resumeResult.stats.tokens) {
-              reply += `\n\n---\n⚡ API Calls: ${resumeResult.stats.apiCalls || 1} | 🪙 Tokens: ${resumeResult.stats.tokens.toLocaleString()}`;
+              reply += `\n\n---\n⚡ ${gatewayLabel(locale, 'API Calls', 'API 호출')}: ${resumeResult.stats.apiCalls || 1} | 🪙 ${gatewayLabel(locale, 'Tokens', '토큰')}: ${resumeResult.stats.tokens.toLocaleString(locale)}`;
             }
 
             await gateway.sendToPlatform(platform, targetId, reply);
@@ -311,7 +333,7 @@ export async function main(): Promise<void> {
             return { success: true };
           } catch (err: any) {
             console.error(`[Gateway Runner] HITL resume failed:`, err);
-            await gateway.sendToPlatform(platform, targetId, `❌ Resume error: ${err.message}`).catch(() => {});
+            await gateway.sendToPlatform(platform, targetId, gatewayLabel(locale, `❌ Resume error: ${err.message}`, `❌ 재개 오류: ${err.message}`)).catch(() => {});
             return { success: false, error: err.message };
           }
         };
@@ -371,7 +393,7 @@ export async function main(): Promise<void> {
         userName: string,
         targetId: string | number,
         platform: GatewayPlatform,
-        actor?: { userId?: string; userName?: string; platform?: GatewayPlatform }
+        actor?: { userId?: string; userName?: string; platform?: GatewayPlatform; locale?: SupportedLocale }
       ) => {
         const senderId = actor?.userId || userName;
         const senderRole = resolveSenderRole(senderId, actor?.platform || platform);
@@ -390,11 +412,12 @@ export async function main(): Promise<void> {
           await gateway.sendToPlatform(
             platform,
             targetId,
-            `⛔ Unauthorized: Remote stop requires admin role (current role: ${senderRole}).`
+            gatewayLabel(gatewayLocale(undefined, actor?.locale), `⛔ Unauthorized: Remote stop requires admin role (current role: ${senderRole}).`, `⛔ 권한 부족: 원격 중단은 관리자 역할이 필요합니다 (현재 역할: ${senderRole}).`)
           ).catch(() => {});
           return { success: false, error: 'Unauthorized: admin role required for remote kill-switch' };
         }
 
+        const locale = gatewayLocale(undefined, actor?.locale);
         bumpSessionCancelEpoch(targetSessionId || undefined);
         const res = await triggerKillSwitchAsync(
           targetSessionId || undefined,
@@ -415,8 +438,8 @@ export async function main(): Promise<void> {
           platform,
           targetId,
           res.abortedSessions.length > 0 || res.liveHooksNotified > 0
-            ? `🛑 [Remote Kill-Switch] 실행을 중단했습니다 (중단된 세션: ${res.abortedSessions.length}, Live 훅: ${res.liveHooksNotified}).`
-            : `ℹ️ 현재 진행 중인 실행이 없거나 이미 종료되었습니다.`
+            ? gatewayLabel(locale, `🛑 [Remote Kill-Switch] Execution stopped (sessions: ${res.abortedSessions.length}, live hooks: ${res.liveHooksNotified}).`, `🛑 [원격 중단] 실행을 중단했습니다 (중단된 세션: ${res.abortedSessions.length}, Live 훅: ${res.liveHooksNotified}).`)
+            : gatewayLabel(locale, 'ℹ️ No execution is active, or it has already completed.', 'ℹ️ 현재 진행 중인 실행이 없거나 이미 종료되었습니다.')
         ).catch(() => {});
         return res;
       }
@@ -428,7 +451,7 @@ export async function main(): Promise<void> {
       async (input: string, msg: any) => {
         const incomingSessionId = resolveIncomingSessionKey(msg, defaultTargets);
         return enqueueSessionTask(incomingSessionId, async () => {
-          const { session, sessionId, platform, targetId, threadId } = loadGatewaySession(msg, defaultTargets);
+          const { session, sessionId, platform, targetId, threadId, locale } = loadGatewaySession(msg, defaultTargets);
           const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? '';
           const senderName = msg?.from?.username ?? msg?.author?.username ?? msg?.userName ?? '';
           const role = resolveSenderRole(senderId, platform);
@@ -498,6 +521,7 @@ export async function main(): Promise<void> {
             const progressStreamer = canStreamProgress
               ? new GatewayProgressStreamer({
                   minIntervalMs: 1500,
+                  locale,
                   killSwitchSessionId: sessionId,
                   sendMessage: async (text: string, meta) => {
                     const sendOpts: Record<string, any> = {
@@ -509,11 +533,11 @@ export async function main(): Promise<void> {
                     };
                     if (meta?.showKillSwitch && meta.sessionId) {
                       if (platform === 'telegram' && typeof activeProvider.buildKillSwitchReplyMarkup === 'function') {
-                        sendOpts.reply_markup = activeProvider.buildKillSwitchReplyMarkup(meta.sessionId);
+                        sendOpts.reply_markup = activeProvider.buildKillSwitchReplyMarkup(meta.sessionId, locale);
                       } else if (platform === 'discord' && typeof activeProvider.buildKillSwitchComponents === 'function') {
-                        sendOpts.components = activeProvider.buildKillSwitchComponents(meta.sessionId);
+                        sendOpts.components = activeProvider.buildKillSwitchComponents(meta.sessionId, locale);
                       } else if (platform === 'slack' && typeof activeProvider.buildKillSwitchBlocks === 'function') {
-                        sendOpts.blocks = activeProvider.buildKillSwitchBlocks(text, meta.sessionId);
+                        sendOpts.blocks = activeProvider.buildKillSwitchBlocks(text, meta.sessionId, locale);
                       }
                     }
                     const sent = await activeProvider.sendMessage(text, sendOpts);
@@ -524,7 +548,7 @@ export async function main(): Promise<void> {
                       const editOpts: Record<string, any> = {};
                       if (meta?.sessionId && typeof activeProvider.buildKillSwitchReplyMarkup === 'function') {
                         editOpts.reply_markup = meta.showKillSwitch
-                          ? activeProvider.buildKillSwitchReplyMarkup(meta.sessionId)
+                          ? activeProvider.buildKillSwitchReplyMarkup(meta.sessionId, locale)
                           : { inline_keyboard: [] };
                       }
                       return await activeProvider.editMessageText(targetId, messageId, text, editOpts);
@@ -533,7 +557,7 @@ export async function main(): Promise<void> {
                         const components =
                           meta?.sessionId && typeof activeProvider.buildKillSwitchComponents === 'function'
                             ? meta.showKillSwitch
-                              ? activeProvider.buildKillSwitchComponents(meta.sessionId)
+                              ? activeProvider.buildKillSwitchComponents(meta.sessionId, locale)
                               : []
                             : undefined;
                         return await activeProvider.updateMessage(String(targetId), String(messageId), text, components);
@@ -543,7 +567,7 @@ export async function main(): Promise<void> {
                           meta?.showKillSwitch &&
                           meta.sessionId &&
                           typeof activeProvider.buildKillSwitchBlocks === 'function'
-                            ? activeProvider.buildKillSwitchBlocks(text, meta.sessionId)
+                            ? activeProvider.buildKillSwitchBlocks(text, meta.sessionId, locale)
                             : [];
                         return await activeProvider.updateMessage(String(targetId), String(messageId), text, blocks);
                       }
@@ -591,6 +615,7 @@ export async function main(): Promise<void> {
               threadId: threadId ? String(threadId) : null,
               sessionId,
               isBackground: false,
+              locale,
             });
 
             const onProgress = (evt: any) => {
@@ -615,9 +640,9 @@ export async function main(): Promise<void> {
               companionHook.onFinal(runRes);
               if (progressStreamer) {
                 const finishLabel = runRes?.interrupted
-                  ? '⏸️ Awaiting HITL approval...'
+                  ? gatewayLabel(locale, '⏸️ Awaiting HITL approval...', '⏸️ 사용자 승인 대기 중...')
                   : runRes?.isAborted
-                    ? '🛑 실행이 중단되었습니다.'
+                    ? gatewayLabel(locale, '🛑 Execution stopped.', '🛑 실행이 중단되었습니다.')
                     : undefined;
                 await progressStreamer.finish(finishLabel);
               }
@@ -625,7 +650,7 @@ export async function main(): Promise<void> {
             } catch (runErr) {
               companionHook.onError(runErr);
               if (progressStreamer) {
-                await progressStreamer.finish('❌ Execution failed.');
+                await progressStreamer.finish(gatewayLabel(locale, '❌ Execution failed.', '❌ 실행 중 오류가 발생했습니다.'));
               }
               throw runErr;
             }
@@ -634,13 +659,13 @@ export async function main(): Promise<void> {
               delete session.context._pendingVisionImages;
             }
           }
-        });
+        }, () => cancelledGatewayLocale(incomingSessionId, msg));
       },
       // [Slash command handler — isolated & serialized per gateway platform+channel]
       async (cmdInput: string, msg: any) => {
         const incomingSessionId = resolveIncomingSessionKey(msg, defaultTargets);
         return enqueueSessionTask(incomingSessionId, async () => {
-          const { session, sessionId, platform, targetId } = loadGatewaySession(msg, defaultTargets);
+          const { session, sessionId, platform, targetId, locale } = loadGatewaySession(msg, defaultTargets);
           const senderId = msg?.from?.id ?? msg?.author?.id ?? msg?.user ?? '';
           const senderName = msg?.from?.username ?? msg?.author?.username ?? msg?.userName ?? '';
           const role = resolveSenderRole(senderId, platform);
@@ -657,7 +682,7 @@ export async function main(): Promise<void> {
               decision: 'deny',
               detail: 'Insufficient RBAC role for slash command',
             });
-            return `⛔ [RBAC] Insufficient permissions: Role '${role}' cannot execute the '${cmdInput.split(/\s+/)[0]}' command.`;
+            return gatewayLabel(locale, `⛔ [RBAC] Insufficient permissions: Role '${role}' cannot execute the '${cmdInput.split(/\s+/)[0]}' command.`, `⛔ [RBAC] 권한 부족: '${role}' 역할은 '${cmdInput.split(/\s+/)[0]}' 명령을 실행할 수 없습니다.`);
           }
 
           auditLogger.log({
@@ -686,8 +711,8 @@ export async function main(): Promise<void> {
             .list()
             .map((c) => `/${c.name}`)
             .join(', ');
-          return `❓ Unknown command: ${cmdInput}\nAvailable commands: ${availableCmds}`;
-        });
+          return gatewayLabel(locale, `❓ Unknown command: ${cmdInput}\nAvailable commands: ${availableCmds}`, `❓ 알 수 없는 명령: ${cmdInput}\n사용 가능한 명령: ${availableCmds}`);
+        }, () => cancelledGatewayLocale(incomingSessionId, msg));
       },
     );
   }

@@ -21,8 +21,8 @@
     awaiting: [0.94, 0.98], sweating: [0.93, 0.96],
     success: [1.06, 1.06], resting: [0.90, 0.96],
   };
-  let voiceEnabled = localStorage.getItem('brain_voice_enabled') === 'true';
-  let motionEnabled = localStorage.getItem('brain_doll_motion') === 'true';
+  let voiceEnabled = readBrowserPreference('brain_voice_enabled') === 'true';
+  let motionEnabled = readBrowserPreference('brain_doll_motion') === 'true';
   let expression = 'idle';
   let spokenUtterance = null;
   let recognition = null;
@@ -58,7 +58,7 @@
   }
   if (btnMotion) btnMotion.addEventListener('click', () => {
     motionEnabled = !motionEnabled;
-    localStorage.setItem('brain_doll_motion', String(motionEnabled));
+    writeBrowserPreference('brain_doll_motion', String(motionEnabled));
     syncMotionButton();
   });
   syncMotionButton();
@@ -178,7 +178,7 @@
 
     if (moodBadgeEl) {
       moodBadgeEl.className = `mood-pill ${meta.cls}`;
-      moodBadgeEl.textContent = `${meta.icon} ${meta.label}`;
+      moodBadgeEl.textContent = `${meta.icon} ${uiEnumLabel('mood', MOOD_META[moodKey] ? moodKey : 'neutral')}`;
     }
 
     const aff = Math.max(0, Math.min(100, Number(state.affinity || 0)));
@@ -199,7 +199,7 @@
     syncVoiceButton();
     btnVoiceToggle.addEventListener('click', () => {
       voiceEnabled = !voiceEnabled;
-      localStorage.setItem('brain_voice_enabled', String(voiceEnabled));
+      writeBrowserPreference('brain_voice_enabled', String(voiceEnabled));
       syncVoiceButton();
       if (!voiceEnabled) stopVoice();
     });

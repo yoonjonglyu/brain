@@ -17,6 +17,8 @@ import dollManager, {
 } from '../modules/dolls/index.js';
 import type { GatewayPlatform } from './providers/types.js';
 import logger from '../infra/log/index.js';
+import type { SupportedLocale } from '../infra/i18n/index.js';
+import { gatewayLabel, gatewayLocale } from './locale.js';
 
 const sessionStickerTrackers = new Map<string, TurnStickerTracker>();
 
@@ -70,6 +72,7 @@ export interface DollChannelProviderLike {
       moodLabel: string;
       badgeEmoji: string;
       statusText: string;
+      locale?: SupportedLocale;
     },
     options?: Record<string, any>
   ) => Promise<any>;
@@ -85,6 +88,7 @@ export interface GatewayCompanionHookOptions {
   sessionId: string;
   isBackground?: boolean;
   now?: Date;
+  locale?: SupportedLocale;
 }
 
 export interface GatewayCompanionHook {
@@ -128,6 +132,46 @@ export function emitAgentActivityFromSignal(
   }
 }
 
+// Translate only presentation labels; keep tool identifiers, raw progress messages,
+ // expression state, sticker decisions, and event-bus payload unchanged.
+export function localizeGatewayDollExpression(
+  resolution: DollExpressionResolution, signal: ProgressSignal, locale: SupportedLocale
+): DollExpressionResolution {
+  if (locale === 'ko') return resolution;
+  const tool = signal.skillName ? `${signal.skill}.${signal.skillName}` : undefined;
+  let moodLabel: string;
+  let statusText: string;
+  switch (resolution.state) {
+    case 'awaiting':
+      moodLabel = 'Awaiting approval';
+      statusText = tool ? `Waiting for confirmation: ${tool}` : signal.message || 'Waiting for confirmation...';
+      break;
+    case 'sweating':
+      moodLabel = resolution.isCritical ? 'Paused' : 'Recovering';
+      statusText = signal.type === 'fallback' ? 'Switching to a fallback model...'
+        : signal.code === 'HUMAN_TAKEOVER_DETECTED' ? 'Paused after manual control was detected.'
+        : signal.message || (resolution.isCritical ? 'Paused by a safety guard.' : tool ? `Recovering from ${tool} error...` : 'Checking the issue again...');
+      break;
+    case 'success':
+      moodLabel = 'Completed'; statusText = 'The task is complete!'; break;
+    case 'observing':
+      moodLabel = 'Exploring';
+      statusText = tool ? `Inspecting ${tool}...` : 'Inspecting the situation...';
+      break;
+    case 'working':
+      moodLabel = signal.type === 'thinking' ? 'Thinking' : 'Working';
+      statusText = tool ? `Running ${tool}...` : signal.type === 'thinking'
+        ? (Number(signal.iteration || 0) > 0 ? `Preparing next step (iteration ${Number(signal.iteration) + 1})...` : 'Reviewing your request...')
+        : signal.message || 'Working on the task...';
+      break;
+    case 'resting':
+      moodLabel = 'Resting'; statusText = 'Resting during quiet hours.'; break;
+    default:
+      moodLabel = 'Idle'; statusText = 'Waiting for your next instruction.';
+  }
+  return { ...resolution, moodLabel, statusText: statusText.slice(0, 140) };
+}
+
 export function createGatewayDollCompanionHook(opts: GatewayCompanionHookOptions): GatewayCompanionHook {
   const tracker: TurnStickerTracker = getOrCreateSessionTracker(opts.sessionId);
   beginTurnOnTracker(tracker);
@@ -136,6 +180,7 @@ export function createGatewayDollCompanionHook(opts: GatewayCompanionHookOptions
   let settled = false;
 
   const platform: GatewayPlatform | undefined = opts.platform || opts.provider?.platform;
+  const locale = opts.locale ?? gatewayLocale();
 
   const tryDispatch = (signal: ProgressSignal): DollExpressionResolution | null => {
     try {
@@ -149,8 +194,9 @@ export function createGatewayDollCompanionHook(opts: GatewayCompanionHookOptions
         toolsUsedInTurn += 1;
       }
 
-      const resolution = emitAgentActivityFromSignal(opts.sessionId, signal);
-      if (!resolution) return null;
+      const original = emitAgentActivityFromSignal(opts.sessionId, signal);
+      if (!original) return null;
+      const resolution = localizeGatewayDollExpression(original, signal, locale);
 
       const channelPolicy = dollManager.resolveChannelPolicy(mounted, platform);
 
@@ -217,7 +263,7 @@ export function createGatewayDollCompanionHook(opts: GatewayCompanionHookOptions
           title: `${resolution.badgeEmoji} ${mounted.anchor.name} — ${resolution.moodLabel}`,
           description: resolution.statusText,
           color: DISCORD_STATE_COLORS[resolution.state] ?? 0x3b82f6,
-          footer: { text: `Doll State: ${resolution.state}` },
+          footer: { text: `${gatewayLabel(locale, 'Doll State', 'Doll 상태')}: ${resolution.state}` },
         };
         void opts.provider
           .sendEmbed(embed, {
@@ -247,6 +293,7 @@ export function createGatewayDollCompanionHook(opts: GatewayCompanionHookOptions
               moodLabel: resolution.moodLabel,
               badgeEmoji: resolution.badgeEmoji,
               statusText: resolution.statusText,
+              locale,
             },
             {
               channel: String(opts.targetId),

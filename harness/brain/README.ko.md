@@ -106,7 +106,7 @@ Brain은 **하네스(실행 엔진·도구·기억·가드레일)**와 그 위�
 | **24/7 상시 자율 비서 및 크론 스케줄러** | SQLite 우선순위 큐(`tasks.db`), 기본 `run_once` 미실행 보완 및 절전 복귀 복구, 반복 크론 기본 Stateless 실행, `<runtime_environment now="..." tz="..." />` 시각 주입 및 브리핑 자동 생성. |
 | **Mission Control 웹 콕핏** | Zero-build SPA(`http://localhost:3199`), 중앙 `BrainStore` + 실시간 SSE(`/v1/events/stream`), Bento 미션 컨트롤(모델 서킷 브레이커, SVG 예산 게이지, 크론 제어), 청룡 엠블럼(`aria-logo.png`) 탑재 **Dolls(`#/dolls`) 콘솔**, RSI 콘솔, 우측 Live Inspector(`Ctrl+I`), 멀티 세션 전환 및 `Ctrl+K` 커맨드 팔레트. |
 | **범용 원격 데스크톱 · Computer Use** | 특정 앱에 국한되지 않고 모든 OS 앱(Antigravity, VS Code, Photoshop 등)을 폰 웹 조종석(`🖥️ 원격`), Telegram `/desktop snap` 및 멀티모달 VLM 비전 루프로 제어. `DesktopSessionProbe` Session 0 감지, `AppCatalog` 검증 앱 탐색/실행(`findAppsAsync`/`openAppAsync`), DPI 독립 `0..1000` 좌표, UIA Set-of-Mark 탐색, 한글/유니코드 `SendInput`, Window Scope Lock, Tailscale/LAN 안내 및 1탭 `긴급 정지` 지원. |
-| **다국어(i18n) 현지화 엔진** | 영어/한국어 내장 지원, `process.env.LANG` / `BRAIN_LOCALE` 기반 자동 로케일 감지, 현지화된 CLI/대시보드 및 프롬프트 언어 지침 자동 주입. |
+| **다국어(i18n) 현지화 엔진** | 영어/한국어 UI, 세션별 언어 설정, 명시적 응답 언어 선호 및 요청 단위 격리. [적용 범위](docs/I18N.md) |
 
 ---
 
@@ -448,18 +448,18 @@ Brain은 `http://localhost:3199`에서 작동하는 Mission Control 웹 콕핏�
 
 ## 🌐 다국어 지원 (i18n)
 
-Brain은 영어와 한국어를 완벽하게 지원하는 다국어 현지화 엔진(`src/infra/i18n/`)을 내장하고 있습니다:
+웹 Cockpit과 일부 CLI·게이트웨이 표시에 한국어·영어를 지원합니다. 인터페이스 언어와 모델 응답 언어는 별도로 설정합니다.
 
 ```bash
-# 1. 환경 변수로 언어 강제 지정
-export BRAIN_LOCALE=ko  # 한국어 UI 및 응답 지침 강제
-export BRAIN_LOCALE=en  # 영어 UI 및 응답 지침 강제
-
-# 2. 또는 CLI 명령어로 설정
-brain config set system.locale ko
+export BRAIN_LOCALE=ko
+# Brain 대화형 세션에서:
+/config set system.locale ko
+/locale ko
+/locale response ko  # 응답 언어 선호를 명시적으로 설정 (선택)
+/locale response auto
 ```
 
-설정된 언어에 따라 시스템 메시지, CLI 프롬프트뿐만 아니라 LLM 시스템 프롬프트에 알맞은 언어 지침이 자동으로 주입되어 자연스러운 현지어 응답을 유도합니다.
+웹의 언어 선택은 브라우저에 저장되며 요청 단위로 처리됩니다. 다른 세션의 언어를 바꾸지 않습니다. [i18n 운영 및 적용 범위](docs/I18N.md)를 참고하세요.
 
 ---
 

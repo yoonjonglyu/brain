@@ -1,3 +1,4 @@
+import { cliLabel, cliMessage } from './locale-messages.js';
 // src/commands/system.ts
 // System & Configuration Slash Commands: /setup, /config, /clear, /help
 
@@ -551,78 +552,79 @@ export const helpHandler: SlashCommandHandler = {
       const handler = commandRegistry.get(rawTarget);
       if (!handler) {
         return {
-          output: `❓ Unknown command: /${rawTarget}\nType /help to view all available commands.`,
+          output: cliMessage("❓ 알 수 없는 명령: /{0}\n전체 명령은 /help에서 확인하세요.")`❓ Unknown command: /${rawTarget}\nType /help to view all available commands.`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
       if (handler.name === 'doll' || handler.name === 'model' || handler.name === 'update' || handler.name === 'backup' || handler.name === 'rsi') {
         return handler.execute(['help'], ctx);
       }
-      const aliasText = handler.aliases?.length ? ` (aliases: ${handler.aliases.map((a: string) => `/${a}`).join(', ')})` : '';
-      const usageText = handler.usage ? `\n• Usage: /${handler.name} ${handler.usage}` : '';
+      const aliasText = handler.aliases?.length ? ` (${cliLabel("aliases", "별칭")}: ${handler.aliases.map((a: string) => `/${a}`).join(', ')})` : '';
+      const usageText = handler.usage ? `\n• ${cliLabel("Usage", "사용법")}: /${handler.name} ${handler.usage}` : '';
       return {
         output:
-          `=== 📘 Command: /${handler.name}${aliasText} ===\n` +
-          `• Category: ${handler.category || 'general'}${usageText}\n` +
-          `• Description: ${handler.description}`,
+          cliMessage("=== 📘 명령: /{0}{1} ===\n")`=== 📘 Command: /${handler.name}${aliasText} ===\n` +
+          cliMessage("• 분류: {0}{1}\n")`• Category: ${handler.category || 'general'}${usageText}\n` +
+          cliMessage("• 설명: {0}")`• Description: ${handler.description}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     return {
-      output: `=== 🧠 Brain Agent CLI Commands & Guide (v${PACKAGE_VERSION}) ===\n\n` +
-        `[1. ⚙️ Quick Setup & Modes (Recommended)]\n` +
-        `  • /setup              - Quick setup wizard: 3-stage pipeline, models, keys, gateways\n` +
-        `  • /init               - Re-initialize session state and context cache\n` +
-        `  • /model [list|<no>]  - List registered AI models & switch active model (/model 1)\n` +
-        `  • /pipeline [<no>] | /model pipeline [<n>] - Inspect 3-stage pipeline (Plan ➡️ Work ➡️ Verify) & apply presets\n` +
-        `  • /specialize [task] [id] - View or assign specialized task models (coding, fast, image, blender)\n` +
-        `  • /profile [list|show|create|forge|clone|export|delete|<id>] - Manage or forge profiles/personas\n` +
-        `  • /cd <dir> | /pwd | /workspace - Switch or inspect workspace root cleanly\n` +
-        `  • /key [provider] [k] - Configure API key credentials (/key 1 <my-key>)\n` +
-        `  • /env [list|set|init]- Inspect and configure .env variables (/env set <KEY> <VAL>)\n` +
-        `  • /plan <objective>   - Execute 3-stage autonomous pipeline ([Plan] <task>)\n` +
-        `  • /compact [n|prompt] - Compact prior dialogue history to conserve token budget (/compact 2)\n` +
-        `  • /status             - Inspect active session, 3-stage pipeline, active model, and memory\n` +
-        `  • /clear              - Clear conversation history and active context\n` +
-        `  • /help [command]     - Display full command guide or command details (/help model, /help doll)\n\n` +
-        `[2. 🛠️ Advanced Developer Settings (Custom)]\n` +
-        `  • /model routing [auto on|off] | /model auto [balanced|economy|flagship|local] - Inspect & auto-assign dynamic routing roles\n` +
-        `  • /model health [reset [id]] - Inspect or reset runtime model health & circuit breaker state\n` +
-        `  • /model sync [vendor] [--dry-run|--no-probe|--probe-limit N|--no-add-new|--prune|--limit N|--filter q] - Sync live vendor specs\n` +
-        `  • /model endpoint [list|add|remove] - Manage built-in & custom OpenAI-compatible vendor endpoints\n` +
-        `  • /model role <p|w|v> <id> - Configure individual stage model manually (plan|work|verify)\n` +
-        `  • /model preset [<no>]- Apply recommended dynamic AI model preset\n` +
-        `  • /model add|set|remove|default|info - Dynamic custom models & capability overrides\n` +
-        `  • /config [list|get|set]- View and mutate runtime configuration directly\n` +
-        `  • /doctor [--fix] | /sandbox | /budget | /mcp - Diagnostics (+ auto-fix), sandbox, USD budget & MCP tools\n` +
-        `  • /plugin [list|create|load|reload|unload] - Manage & scaffold runtime plugins\n` +
-        `  • /update [status|plan|check|apply|sync] - Check updates, upgrade runtime (apply), or merge ~/.brain only (sync)\n` +
-        `  • /backup [create|list|verify|storage|clean] - Single .tar.gz backups (.env excluded)\n\n` +
-        `[3. Session & Memory Management]\n` +
-        `  • /session [list|<id>|delete <id>] | /rewind [diff|<id>] - Sessions & git checkpoints\n` +
-        `  • /doll [help|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density] - Autonomous Doll identity (Aria)\n` +
-        `  • /scene <text> | /persona [...]   - Dynamic character scene & companion controls\n` +
-        `  • /memory [atoms|policy|timeline|probe|snapshot] - Inspect/edit LTM, MemoryAtoms, policy & backups\n` +
-        `  • /remember <rule> | /forget <kw>  - Add or remove persistent long-term rules\n` +
-        `  • /ingest [status|scan|<file|url>] - Absorb files, URLs, or .brain/inbox into MemoryAtoms\n` +
-        `  • /chronicle [list|add|reflect]    - Agent autobiographical chronicle and reflections\n` +
-        `  • /skills [show|create|validate|install|uninstall|list-modified] - Explore, author, diff & install skills\n\n` +
-        `[4. 24/7 Autonomous Assistant & Advanced Controls]\n` +
-        `  • /tasks [all|pending|running|completed|failed|cancelled] - Inspect 24/7 background task queue\n` +
-        `  • /task <title> | <prompt> [--wt]  - Submit background task (optional isolated worktree)\n` +
-        `  • /worktree [list|diff|merge|prune]- Manage isolated git worktrees (/wt)\n` +
-        `  • /council [--profiles=a,b] [--rounds=n] [--wt] <topic> - Multi-profile handoff or roundtable\n` +
-        `  • /cron [list|add|remove|pause|resume|run] - Schedule recurring cronjobs (--deliver telegram|slack|discord)\n` +
-        `  • /recipe [list|run <name>]        - Execute built-in automation recipes\n` +
-        `  • /logs [stats|tail|errors|clean|sensor|audit] - Inspect telemetry, audit logs & proactive sensor\n` +
-        `  • /rsi [status|list [all]|show <no|id>|promote|reject|reconcile|help] - Self-diagnostics & numbered proposals\n` +
-        `  • /briefing | /goal <objective>    - View briefings or kick off 5-stage project goals\n` +
-        `  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² recursive knowledge\n` +
-        `  • /gate [list [status]|status|delete] - Inspect or delete Harness deployment gates\n` +
-        `  • /desktop [status|snap|windows|focus|allow|stop|resume] - Remote Desktop Cockpit & Kill-Switch\n` +
-        `  • /approve [once|session|always|mode|list|revoke|clear] | /reject | /yolo - Smart HITL controls\n\n` +
-        `💡 Tip: Run /help <command> (e.g., /help model, /help doll, /help update, /help backup, /help rsi) for detailed usage.`,
+      output: cliMessage("=== 🧠 Brain 에이전트 CLI 명령 및 안내 (v{0}) ===\n\n")`=== 🧠 Brain Agent CLI Commands & Guide (v${PACKAGE_VERSION}) ===\n\n` +
+        cliMessage("[1. ⚙️ 빠른 설정 및 모드 (권장)]\n")`[1. ⚙️ Quick Setup & Modes (Recommended)]\n` +
+        cliMessage("  • /setup              - 빠른 설정 마법사: 3단계 파이프라인, 모델, 키, 게이트웨이\n")`  • /setup              - Quick setup wizard: 3-stage pipeline, models, keys, gateways\n` +
+        cliMessage("  • /init               - 세션 상태 및 컨텍스트 캐시 초기화\n")`  • /init               - Re-initialize session state and context cache\n` +
+        cliMessage("  • /model [list|<no>]  - 등록된 AI 모델 목록 및 활성 모델 전환 (/model 1)\n")`  • /model [list|<no>]  - List registered AI models & switch active model (/model 1)\n` +
+        cliMessage("  • /pipeline [<no>] | /model pipeline [<n>] - 3단계 파이프라인(계획 → 실행 → 검증) 확인 및 프리셋 적용\n")`  • /pipeline [<no>] | /model pipeline [<n>] - Inspect 3-stage pipeline (Plan ➡️ Work ➡️ Verify) & apply presets\n` +
+        cliMessage("  • /specialize [task] [id] - 특화 작업 모델 확인 또는 지정 (coding, fast, image, blender)\n")`  • /specialize [task] [id] - View or assign specialized task models (coding, fast, image, blender)\n` +
+        cliMessage("  • /profile [list|show|create|forge|clone|export|delete|<id>] - 프로필 및 페르소나 관리·생성\n")`  • /profile [list|show|create|forge|clone|export|delete|<id>] - Manage or forge profiles/personas\n` +
+        cliMessage("  • /cd <dir> | /pwd | /workspace - 작업 영역 확인 또는 전환\n")`  • /cd <dir> | /pwd | /workspace - Switch or inspect workspace root cleanly\n` +
+        cliMessage("  • /key [provider] [k] - API 키 등록 (/key 1 <my-key>)\n")`  • /key [provider] [k] - Configure API key credentials (/key 1 <my-key>)\n` +
+        cliMessage("  • /env [list|set|init]- .env 변수 확인 및 설정 (/env set <KEY> <VAL>)\n")`  • /env [list|set|init]- Inspect and configure .env variables (/env set <KEY> <VAL>)\n` +
+        cliMessage("  • /plan <objective>   - 3단계 자율 파이프라인 실행 ([Plan] <task>)\n")`  • /plan <objective>   - Execute 3-stage autonomous pipeline ([Plan] <task>)\n` +
+        cliMessage("  • /compact [n|prompt] - 이전 대화를 압축하여 토큰 절약 (/compact 2)\n")`  • /compact [n|prompt] - Compact prior dialogue history to conserve token budget (/compact 2)\n` +
+        cliMessage("  • /status             - 활성 세션, 3단계 파이프라인, 모델, 메모리 확인\n")`  • /status             - Inspect active session, 3-stage pipeline, active model, and memory\n` +
+        cliMessage("  • /clear              - 대화 기록 및 활성 컨텍스트 지우기\n")`  • /clear              - Clear conversation history and active context\n` +
+        cliMessage("  • /locale [response] en|ko|auto - 세션 인터페이스 또는 응답 언어 설정\n")`  • /locale [response] en|ko|auto - Set session interface or response language\n` +
+        cliMessage("  • /help [command]     - 전체 명령 안내 또는 특정 명령 상세 보기 (/help model, /help doll)\n\n")`  • /help [command]     - Display full command guide or command details (/help model, /help doll)\n\n` +
+        cliMessage("[2. 🛠️ 고급 개발자 설정 (사용자 지정)]\n")`[2. 🛠️ Advanced Developer Settings (Custom)]\n` +
+        cliMessage("  • /model routing [auto on|off] | /model auto [balanced|economy|flagship|local] - 동적 라우팅 역할 확인 및 자동 배정\n")`  • /model routing [auto on|off] | /model auto [balanced|economy|flagship|local] - Inspect & auto-assign dynamic routing roles\n` +
+        cliMessage("  • /model health [reset [id]] - 모델 런타임 상태 및 회로 차단기 확인·초기화\n")`  • /model health [reset [id]] - Inspect or reset runtime model health & circuit breaker state\n` +
+        cliMessage("  • /model sync [vendor] [--dry-run|--no-probe|--probe-limit N|--no-add-new|--prune|--limit N|--filter q] - 공급자 모델 사양 동기화\n")`  • /model sync [vendor] [--dry-run|--no-probe|--probe-limit N|--no-add-new|--prune|--limit N|--filter q] - Sync live vendor specs\n` +
+        cliMessage("  • /model endpoint [list|add|remove] - 내장 및 사용자 지정 OpenAI 호환 엔드포인트 관리\n")`  • /model endpoint [list|add|remove] - Manage built-in & custom OpenAI-compatible vendor endpoints\n` +
+        cliMessage("  • /model role <p|w|v> <id> - 단계별 모델 직접 설정 (plan|work|verify)\n")`  • /model role <p|w|v> <id> - Configure individual stage model manually (plan|work|verify)\n` +
+        cliMessage("  • /model preset [<no>]- 권장 AI 모델 프리셋 적용\n")`  • /model preset [<no>]- Apply recommended dynamic AI model preset\n` +
+        cliMessage("  • /model add|set|remove|default|info - 사용자 지정 모델 및 성능 설정 관리\n")`  • /model add|set|remove|default|info - Dynamic custom models & capability overrides\n` +
+        cliMessage("  • /config [list|get|set]- 런타임 설정 확인 및 변경\n")`  • /config [list|get|set]- View and mutate runtime configuration directly\n` +
+        cliMessage("  • /doctor [--fix] | /sandbox | /budget | /mcp - 진단(자동 수정), 샌드박스, USD 예산 및 MCP 도구\n")`  • /doctor [--fix] | /sandbox | /budget | /mcp - Diagnostics (+ auto-fix), sandbox, USD budget & MCP tools\n` +
+        cliMessage("  • /plugin [list|create|load|reload|unload] - 런타임 플러그인 관리 및 생성\n")`  • /plugin [list|create|load|reload|unload] - Manage & scaffold runtime plugins\n` +
+        cliMessage("  • /update [status|plan|check|apply|sync] - 업데이트 확인, 런타임 업그레이드(apply), ~/.brain 병합(sync)\n")`  • /update [status|plan|check|apply|sync] - Check updates, upgrade runtime (apply), or merge ~/.brain only (sync)\n` +
+        cliMessage("  • /backup [create|list|verify|storage|clean] - 단일 .tar.gz 백업 (.env 제외)\n\n")`  • /backup [create|list|verify|storage|clean] - Single .tar.gz backups (.env excluded)\n\n` +
+        cliMessage("[3. 세션 및 메모리 관리]\n")`[3. Session & Memory Management]\n` +
+        cliMessage("  • /session [list|<id>|delete <id>] | /rewind [diff|<id>] - 세션 및 git 체크포인트\n")`  • /session [list|<id>|delete <id>] | /rewind [diff|<id>] - Sessions & git checkpoints\n` +
+        cliMessage("  • /doll [help|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density] - 자율 Doll 정체성 (Aria)\n")`  • /doll [help|status|on|off|traits|beliefs|drives|journal|heartbeat|evolve|history|rollback|export|channel|density] - Autonomous Doll identity (Aria)\n` +
+        cliMessage("  • /scene <text> | /persona [...]   - 캐릭터 장면 및 동반자 설정\n")`  • /scene <text> | /persona [...]   - Dynamic character scene & companion controls\n` +
+        cliMessage("  • /memory [atoms|policy|timeline|probe|snapshot] - 장기 메모리, MemoryAtoms, 정책 및 백업 확인·편집\n")`  • /memory [atoms|policy|timeline|probe|snapshot] - Inspect/edit LTM, MemoryAtoms, policy & backups\n` +
+        cliMessage("  • /remember <rule> | /forget <kw>  - 장기 규칙 추가·제거\n")`  • /remember <rule> | /forget <kw>  - Add or remove persistent long-term rules\n` +
+        cliMessage("  • /ingest [status|scan|<file|url>] - 파일, URL 또는 .brain/inbox를 MemoryAtoms에 수집\n")`  • /ingest [status|scan|<file|url>] - Absorb files, URLs, or .brain/inbox into MemoryAtoms\n` +
+        cliMessage("  • /chronicle [list|add|reflect]    - 에이전트 기록 및 성찰\n")`  • /chronicle [list|add|reflect]    - Agent autobiographical chronicle and reflections\n` +
+        cliMessage("  • /skills [show|create|validate|install|uninstall|list-modified] - 스킬 탐색, 작성, 비교, 설치\n\n")`  • /skills [show|create|validate|install|uninstall|list-modified] - Explore, author, diff & install skills\n\n` +
+        cliMessage("[4. 24/7 자율 비서 및 고급 제어]\n")`[4. 24/7 Autonomous Assistant & Advanced Controls]\n` +
+        cliMessage("  • /tasks [all|pending|running|completed|failed|cancelled] - 백그라운드 작업 대기열 확인\n")`  • /tasks [all|pending|running|completed|failed|cancelled] - Inspect 24/7 background task queue\n` +
+        cliMessage("  • /task <title> | <prompt> [--wt]  - 백그라운드 작업 제출 (격리된 worktree 선택 가능)\n")`  • /task <title> | <prompt> [--wt]  - Submit background task (optional isolated worktree)\n` +
+        cliMessage("  • /worktree [list|diff|merge|prune]- 격리된 git worktree 관리 (/wt)\n")`  • /worktree [list|diff|merge|prune]- Manage isolated git worktrees (/wt)\n` +
+        cliMessage("  • /council [--profiles=a,b] [--rounds=n] [--wt] <topic> - 다중 프로필 인계 또는 토론\n")`  • /council [--profiles=a,b] [--rounds=n] [--wt] <topic> - Multi-profile handoff or roundtable\n` +
+        cliMessage("  • /cron [list|add|remove|pause|resume|run] - 반복 작업 예약 (--deliver telegram|slack|discord)\n")`  • /cron [list|add|remove|pause|resume|run] - Schedule recurring cronjobs (--deliver telegram|slack|discord)\n` +
+        cliMessage("  • /recipe [list|run <name>]        - 내장 자동화 레시피 실행\n")`  • /recipe [list|run <name>]        - Execute built-in automation recipes\n` +
+        cliMessage("  • /logs [stats|tail|errors|clean|sensor|audit] - 텔레메트리, 감사 로그, 능동 센서 확인\n")`  • /logs [stats|tail|errors|clean|sensor|audit] - Inspect telemetry, audit logs & proactive sensor\n` +
+        cliMessage("  • /rsi [status|list [all]|show <no|id>|promote|reject|reconcile|help] - 자체 진단 및 번호별 제안\n")`  • /rsi [status|list [all]|show <no|id>|promote|reject|reconcile|help] - Self-diagnostics & numbered proposals\n` +
+        cliMessage("  • /briefing | /goal <objective>    - 브리핑 확인 또는 5단계 프로젝트 목표 실행\n")`  • /briefing | /goal <objective>    - View briefings or kick off 5-stage project goals\n` +
+        cliMessage("  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² 재귀 지식\n")`  • /harness2 [status|domains|guidance|reflect] - Google Research Harness² recursive knowledge\n` +
+        cliMessage("  • /gate [list [status]|status|delete] - Harness 배포 게이트 확인·삭제\n")`  • /gate [list [status]|status|delete] - Inspect or delete Harness deployment gates\n` +
+        cliMessage("  • /desktop [status|snap|windows|focus|allow|stop|resume] - 원격 데스크톱 제어 및 긴급 중단\n")`  • /desktop [status|snap|windows|focus|allow|stop|resume] - Remote Desktop Cockpit & Kill-Switch\n` +
+        cliMessage("  • /approve [once|session|always|mode|list|revoke|clear] | /reject | /yolo - 사용자 승인 제어\n\n")`  • /approve [once|session|always|mode|list|revoke|clear] | /reject | /yolo - Smart HITL controls\n\n` +
+        cliMessage("💡 자세한 사용법은 /help <command> (예: /help model, /help doll, /help update, /help backup, /help rsi)에서 확인하세요.")`💡 Tip: Run /help <command> (e.g., /help model, /help doll, /help update, /help backup, /help rsi) for detailed usage.`,
       stats: { apiCalls: 0, tokens: 0 },
     };
   },

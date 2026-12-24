@@ -1,5 +1,6 @@
 // config/harness-config.ts
 import fs from 'fs';
+import { resolveLocale } from '../i18n/index.js';
 import path from 'path';
 import dotenv from 'dotenv';
 import PATHS, { isTestEnvironment } from '../paths.js';
@@ -19,7 +20,7 @@ const config = {
   system: {
     env: process.env.NODE_ENV || 'development',
     logLevel: process.env.LOG_LEVEL || 'info',
-    locale: (process.env.BRAIN_LOCALE || (process.env.LANG?.startsWith('ko') ? 'ko' : 'en')) as 'en' | 'ko',
+    locale: resolveLocale(),
   },
   // Security credentials such as API keys
   keys: {

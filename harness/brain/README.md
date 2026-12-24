@@ -106,7 +106,7 @@ Brain cleanly separates **Harness** (the execution engine, tools, memory, and sa
 | **24/7 Autonomous Secretary & CronScheduler** | Background worker with persistent SQLite priority queue (`tasks.db`), default `run_once` catch-up + sleep/wake recovery, stateless recurring runs, runtime datetime injection (`<runtime_environment now="..." tz="..." />`), and Markdown briefings. |
 | **Mission Control Web Cockpit** | Zero-build SPA (`http://localhost:3199`) powered by `BrainStore` + SSE `/v1/events/stream`, Bento Mission Control (Model Circuit Breaker mesh, SVG budget gauge, Cron controls), **Dolls (`#/dolls`) Console** with Azure Dragon emblem (`aria-logo.png`), RSI Console, right-side Live Inspector (`Ctrl+I`), Multi-Session Switcher, and `Ctrl+K` palette. |
 | **App-Agnostic Remote Desktop & Computer Use** | Mobile-first Web Cockpit (`🖥️ Remote`) + Telegram `/desktop snap` + Multimodal VLM vision loop for controlling any desktop GUI app (`Antigravity`, `VS Code`, `Photoshop`, etc.) via `DesktopSessionProbe` Session 0 detection, `AppCatalog` verified launch (`findAppsAsync`/`openAppAsync`), DPI-independent `0..1000` coordinates, Set-of-Mark UIA inspection, Korean/Unicode typing, Window Scope Lock, Tailscale/LAN discovery, and 1-tap `STOP` Kill-Switch. |
-| **Multi-Language (i18n) Engine** | Built-in bilingual support (English and Korean) with automatic locale detection from `process.env.LANG` / `BRAIN_LOCALE`, localized CLI/Dashboard, and prompt language directives. |
+| **Multi-Language (i18n) Engine** | English/Korean UI, per-session preference and request-scoped localization with optional response language. [Coverage](docs/I18N.md) |
 
 ---
 
@@ -478,18 +478,18 @@ All system configurations follow a multi-stage override ladder:
 
 ## 🌐 Internationalization (i18n)
 
-Brain provides native internationalization with built-in English and Korean support:
+English and Korean are supported for the Web Cockpit and selected CLI/gateway surfaces. The default UI locale is configured independently from the assistant's response language.
 
 ```bash
-# 1. Environment variable override
-export BRAIN_LOCALE=en  # Force English UI & prompting
-export BRAIN_LOCALE=ko  # Force Korean UI & prompting
-
-# 2. Or configure via CLI
-brain config set system.locale en
+export BRAIN_LOCALE=ko
+# In an interactive Brain session:
+/config set system.locale ko
+/locale ko
+/locale response ko  # explicit conversational preference, optional
+/locale response auto
 ```
 
-The i18n engine dynamically injects language directives into prompt assemblies to guide the LLM's response language without manual prompt crafting.
+The Web language toggle is a local browser preference; request scope prevents changing other sessions. See [i18n operations and coverage](docs/I18N.md).
 
 ---
 

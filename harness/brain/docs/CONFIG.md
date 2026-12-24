@@ -131,3 +131,7 @@ export const AppConfigSchema = z.object({
 ## BASIC adaptive execution setting
 
 `harness.adaptiveExecution` is a boolean, default `true`, registered in the configuration schema and `SelfConfigRegistry` (tier 2, persisted through `settings.json`). Example overlay: `{"harness":{"adaptiveExecution":false}}`. This disables evidence-driven BASIC quality selection, not safety gates or existing provider availability fallback. Model stages and explicit model pins are configured through the existing model subsystem; see [Models](MODELS.md). No new provider credentials are required.
+
+### Interface locale
+
+`system.locale` (`en` or `ko`) is the default interface locale. `BRAIN_LOCALE`, `LC_ALL`, and `LANG` are normalized for initial environment-based defaults. Browser request locale, explicit session locale, and channel hint can override the default without mutating configuration. Response language is separate; see [I18N](I18N.md).

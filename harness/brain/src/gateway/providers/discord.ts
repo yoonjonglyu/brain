@@ -1,3 +1,5 @@
+import { gatewayChannelLocale, gatewayLabel, gatewayReplyLocale } from '../locale.js';
+import type { SupportedLocale } from '../../infra/i18n/index.js';
 // src/gateway/providers/discord.ts
 // DiscordBotProvider - Discord REST API v10 + Gateway WebSocket v10 provider (Zero external SDK dependency)
 
@@ -379,13 +381,14 @@ export class DiscordBotProvider implements GatewayProvider {
           res.output,
           res.interruptId,
           res.interruptPayload,
-          'Interactive Session'
+          'Interactive Session',
+          gatewayReplyLocale('discord', msgCtx)
         );
-        await this.sendHitlKeyboard(res.interruptId, hitlMsg, channelId);
+        await this.sendHitlKeyboard(res.interruptId, hitlMsg, channelId, gatewayReplyLocale('discord', msgCtx));
         return;
       }
 
-      const outputText = res?.output || res?.error || 'No response generated.';
+      const outputText = res?.output || res?.error || gatewayLabel(gatewayReplyLocale('discord', msgCtx), 'No response generated.', '응답을 생성하지 못했습니다.');
       await this.sendMessage(outputText, { channel_id: channelId });
       if (Array.isArray(res?.attachments)) {
         for (const att of res.attachments) {
@@ -400,7 +403,7 @@ export class DiscordBotProvider implements GatewayProvider {
       }
     } catch (err: any) {
       console.error('[Discord] Message handling failed:', err);
-      await this.sendMessage(`❌ Execution error: ${err.message}`, { channel_id: channelId }).catch(() => {});
+      await this.sendMessage(gatewayLabel(gatewayReplyLocale('discord', msgCtx), `❌ Execution error: ${err.message}`, `❌ 실행 오류: ${err.message}`), { channel_id: channelId }).catch(() => {});
     }
   }
 
@@ -567,11 +570,12 @@ export class DiscordBotProvider implements GatewayProvider {
         messageId: interaction.message?.id,
         interactionId: interaction.id,
         interactionToken: interaction.token,
+        locale: gatewayChannelLocale('discord', interaction),
       });
     }
   }
 
-  public buildKillSwitchComponents(sessionId: string): any[] {
+  public buildKillSwitchComponents(sessionId: string, locale?: SupportedLocale): any[] {
     return [
       {
         type: 1,
@@ -579,7 +583,7 @@ export class DiscordBotProvider implements GatewayProvider {
           {
             type: 2,
             style: 4,
-            label: '🛑 중단',
+            label: gatewayLabel(locale, '🛑 Stop', '🛑 중단'),
             custom_id: `kill_switch:${sessionId}`,
           },
         ],
@@ -753,7 +757,7 @@ export class DiscordBotProvider implements GatewayProvider {
     return res.json().catch(() => ({ ok: true }));
   }
 
-  async sendApprovalKeyboard(gateId: string, message: string, channelId: string | number | null = null): Promise<any> {
+  async sendApprovalKeyboard(gateId: string, message: string, channelId: string | number | null = null, locale?: SupportedLocale): Promise<any> {
     const components = [
       {
         type: 1,
@@ -761,13 +765,13 @@ export class DiscordBotProvider implements GatewayProvider {
           {
             type: 2,
             style: 3, // Success (Green)
-            label: '✅ Approve',
+            label: gatewayLabel(locale, '✅ Approve', '✅ 승인'),
             custom_id: `approve:${gateId}`,
           },
           {
             type: 2,
             style: 4, // Danger (Red)
-            label: '❌ Reject',
+            label: gatewayLabel(locale, '❌ Reject', '❌ 거절'),
             custom_id: `reject:${gateId}`,
           },
         ],
@@ -779,7 +783,7 @@ export class DiscordBotProvider implements GatewayProvider {
     });
   }
 
-  async sendHitlKeyboard(interruptId: string, message: string, channelId: string | number | null = null): Promise<any> {
+  async sendHitlKeyboard(interruptId: string, message: string, channelId: string | number | null = null, locale?: SupportedLocale): Promise<any> {
     const components = [
       {
         type: 1,
@@ -787,19 +791,19 @@ export class DiscordBotProvider implements GatewayProvider {
           {
             type: 2,
             style: 3,
-            label: '✅ 1회 승인',
+            label: gatewayLabel(locale, '✅ Approve once', '✅ 1회 승인'),
             custom_id: `hitl_approve_once:${interruptId}`,
           },
           {
             type: 2,
             style: 1,
-            label: '🔓 세션 승인',
+            label: gatewayLabel(locale, '🔓 Approve session', '🔓 세션 승인'),
             custom_id: `hitl_approve_session:${interruptId}`,
           },
           {
             type: 2,
             style: 4,
-            label: '❌ 거절',
+            label: gatewayLabel(locale, '❌ Reject', '❌ 거절'),
             custom_id: `hitl_reject:${interruptId}`,
           },
         ],

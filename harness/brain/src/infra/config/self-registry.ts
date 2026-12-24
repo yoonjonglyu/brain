@@ -129,7 +129,7 @@ const STATIC_SETTINGS: SettingDescriptor[] = [
   {
     key: 'system.locale',
     category: 'system',
-    description: 'Interface and prompt response locale (en | ko).',
+    description: 'Default interface locale (en | ko); conversational response language is set separately per session.',
     valueType: 'enum',
     allowedValues: ['en', 'ko'],
     riskTier: 2,

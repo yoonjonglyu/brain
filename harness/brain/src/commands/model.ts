@@ -1,3 +1,4 @@
+import { cliLabel, cliMessage } from './locale-messages.js';
 // src/commands/model.ts
 // Model & API Key Slash Commands: /key, /model, /preset
 
@@ -86,22 +87,22 @@ export const keyHandler: SlashCommandHandler = {
     if (!provider) {
       const rows = providers.map((p) => {
         const val = process.env[p.env];
-        const status = val ? `✅ Configured (${val.slice(0, 4)}...${val.slice(-3)})` : '❌ Not set';
+        const status = val ? cliMessage("✅ 등록됨 ({0}...{1})")`✅ Configured (${val.slice(0, 4)}...${val.slice(-3)})` : cliLabel('❌ Not set', "❌ 미등록");
         return `[${p.no}] ${p.name.padEnd(14)} (${p.env.padEnd(20)}): ${status}`;
       }).join('\n');
 
       return {
-        output: `=== 🔑 API Key Status & Setup ===\n${rows}\n\n` +
-          `👉 Registration: /key <number|provider> <API_KEY>\n` +
-          `Example: /key 1 AIzaSy... (Register Gemini)\n` +
-          `Example: /key 3 sk-or-... (Register OpenRouter)`,
+        output: cliMessage("=== 🔑 API 키 상태 및 설정 ===\n{0}\n\n")`=== 🔑 API Key Status & Setup ===\n${rows}\n\n` +
+          cliMessage("👉 등록: /key <number|provider> <API_KEY>\n")`👉 Registration: /key <number|provider> <API_KEY>\n` +
+          cliMessage("예시: /key 1 AIzaSy... (Gemini 등록)\n")`Example: /key 1 AIzaSy... (Register Gemini)\n` +
+          cliMessage("예시: /key 3 sk-or-... (OpenRouter 등록)")`Example: /key 3 sk-or-... (Register OpenRouter)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
 
     if (!keyVal) {
       return {
-        output: `Usage: /key <number|provider> <API_KEY>\nExample: /key 1 AIzaSy...\nStatus: /key`,
+        output: cliMessage("사용법: /key <number|provider> <API_KEY>\n예시: /key 1 AIzaSy...\n상태 조회: /key")`Usage: /key <number|provider> <API_KEY>\nExample: /key 1 AIzaSy...\nStatus: /key`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -109,11 +110,11 @@ export const keyHandler: SlashCommandHandler = {
     try {
       const res = config.setApiKey(provider, keyVal);
       return {
-        output: `✅ [API Key Saved] Key for provider '${res.provider}' saved to .env (${res.envKey})!`,
+        output: cliMessage("✅ [API 키 저장됨] Key for provider '{0}' saved to .env ({1})!")`✅ [API Key Saved] Key for provider '${res.provider}' saved to .env (${res.envKey})!`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     } catch (err: any) {
-      return { output: `❌ Failed to set API key: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+      return { output: cliMessage("❌ API 키 등록 실패: {0}")`❌ Failed to set API key: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
     }
   },
 };
@@ -139,42 +140,42 @@ export const modelHandler: SlashCommandHandler = {
 
     if (sub === 'help' || sub === '?' || Boolean(ctx.flags?.help || ctx.flags?.h)) {
       return {
-        output: `=== 🤖 /model Command & Vendor Sync Guide ===\n\n` +
-          `1) List & Switch:\n` +
-          `• /model [list]                        - List registered models with origin & vendor status\n` +
-          `• /model <no|id> | /model use <id>     - Switch active model immediately\n` +
-          `• /model default <id>                  - Set permanent default model\n` +
-          `• /model info [id]                     - Inspect model specs, vendorStatus & userOverrides\n\n` +
-          `2) Dynamic Routing & Auto-Assignment (Zero Hardcoded Presets):\n` +
-          `• /model routing                       - Inspect active strategy, 3-stage pipeline, specialized slots & triggers\n` +
-          `• /model routing auto <on|off>         - Toggle heuristic auto-routing for specialized tasks\n` +
-          `• /model auto [balanced|economy|flagship|local] [--dry-run] - Auto-assign roles from live available models\n\n` +
-          `3) Runtime Health & Live Vendor Catalog Sync (Preserves Custom Models & Overrides):\n` +
-          `• /model health [reset [id]]           - Inspect or reset runtime model health & circuit breaker state\n` +
-          `• /model sync [vendor] [flags]         - Fetch live specs & availability from vendor APIs\n` +
-          `    --dry-run                          - Preview changes without saving\n` +
-          `    --probe                            - Probe newly discovered/unverified models before promoting\n` +
-          `    --no-probe                         - Skip automatic probe checks\n` +
-          `    --probe-limit <N>                  - Max models to auto-probe (default: 3)\n` +
-          `    --no-add-new                       - Update existing models only (skip adding new ones)\n` +
-          `    --prune                            - Remove deprecated non-custom/unreferenced models\n` +
-          `    --limit <N>                        - Max new models per vendor (default: 25, 0 = unlimited)\n` +
-          `    --filter <text>                    - Filter new vendor models by substring\n` +
-          `    --all                              - Also probe endpoints without configured API keys\n\n` +
-          `4) Vendor Endpoints:\n` +
-          `• /model endpoint list                 - Show configured endpoints & key/sync status\n` +
+        output: cliMessage("=== 🤖 /model 명령 및 공급자 동기화 안내 ===\n\n")`=== 🤖 /model Command & Vendor Sync Guide ===\n\n` +
+          cliMessage("1) 목록 및 전환:\n")`1) List & Switch:\n` +
+          cliMessage("• /model [list]                        - 등록 모델 및 출처·공급자 상태 확인\n")`• /model [list]                        - List registered models with origin & vendor status\n` +
+          cliMessage("• /model <no|id> | /model use <id>     - 활성 모델 즉시 전환\n")`• /model <no|id> | /model use <id>     - Switch active model immediately\n` +
+          cliMessage("• /model default <id>                  - 영구 기본 모델 지정\n")`• /model default <id>                  - Set permanent default model\n` +
+          cliMessage("• /model info [id]                     - 모델 사양, vendorStatus 및 userOverrides 확인\n\n")`• /model info [id]                     - Inspect model specs, vendorStatus & userOverrides\n\n` +
+          cliMessage("2) 동적 라우팅 및 자동 배정 (고정 프리셋 없음):\n")`2) Dynamic Routing & Auto-Assignment (Zero Hardcoded Presets):\n` +
+          cliMessage("• /model routing                       - 활성 전략, 3단계 파이프라인, 특화 슬롯 및 트리거 확인\n")`• /model routing                       - Inspect active strategy, 3-stage pipeline, specialized slots & triggers\n` +
+          cliMessage("• /model routing auto <on|off>         - 특화 작업 자동 라우팅 전환\n")`• /model routing auto <on|off>         - Toggle heuristic auto-routing for specialized tasks\n` +
+          cliMessage("• /model auto [balanced|economy|flagship|local] [--dry-run] - 현재 사용 가능한 모델에서 역할 자동 배정\n\n")`• /model auto [balanced|economy|flagship|local] [--dry-run] - Auto-assign roles from live available models\n\n` +
+          cliMessage("3) 런타임 상태 및 공급자 카탈로그 동기화 (사용자 모델·설정 유지):\n")`3) Runtime Health & Live Vendor Catalog Sync (Preserves Custom Models & Overrides):\n` +
+          cliMessage("• /model health [reset [id]]           - 모델 런타임 상태 및 회로 차단기 확인·초기화\n")`• /model health [reset [id]]           - Inspect or reset runtime model health & circuit breaker state\n` +
+          cliMessage("• /model sync [vendor] [flags]         - 공급자 API에서 실제 사양과 사용 가능 상태 가져오기\n")`• /model sync [vendor] [flags]         - Fetch live specs & availability from vendor APIs\n` +
+          cliMessage("    --dry-run                          - 저장 없이 변경 사항 미리 보기\n")`    --dry-run                          - Preview changes without saving\n` +
+          cliMessage("    --probe                            - 새 모델 또는 미검증 모델을 활성화하기 전에 검사\n")`    --probe                            - Probe newly discovered/unverified models before promoting\n` +
+          cliMessage("    --no-probe                         - 자동 검사 생략\n")`    --no-probe                         - Skip automatic probe checks\n` +
+          cliMessage("    --probe-limit <N>                  - 자동 검사할 최대 모델 수 (기본값: 3)\n")`    --probe-limit <N>                  - Max models to auto-probe (default: 3)\n` +
+          cliMessage("    --no-add-new                       - 기존 모델만 갱신 (신규 추가 생략)\n")`    --no-add-new                       - Update existing models only (skip adding new ones)\n` +
+          cliMessage("    --prune                            - 사용자 모델이 아니고 참조되지 않는 폐기 모델 제거\n")`    --prune                            - Remove deprecated non-custom/unreferenced models\n` +
+          cliMessage("    --limit <N>                        - 공급자별 최대 신규 모델 수 (기본값: 25, 0 = 무제한)\n")`    --limit <N>                        - Max new models per vendor (default: 25, 0 = unlimited)\n` +
+          cliMessage("    --filter <text>                    - 문자열로 신규 공급자 모델 필터링\n")`    --filter <text>                    - Filter new vendor models by substring\n` +
+          cliMessage("    --all                              - API 키가 등록되지 않은 엔드포인트도 검사\n\n")`    --all                              - Also probe endpoints without configured API keys\n\n` +
+          cliMessage("4) 공급자 엔드포인트:\n")`4) Vendor Endpoints:\n` +
+          cliMessage("• /model endpoint list                 - 등록된 엔드포인트 및 키·동기화 상태 조회\n")`• /model endpoint list                 - Show configured endpoints & key/sync status\n` +
           `• /model endpoint add <name> <type> [baseURL] [--api-key-config <k>] [--discovery-url <u>] [--limit N] [--filter q] [--local] [--no-sync]\n` +
           `• /model endpoint remove <name> [--force]\n\n` +
-          `5) Custom Models & Manual Pipeline Overrides:\n` +
+          cliMessage("5) 사용자 지정 모델 및 수동 파이프라인 설정:\n")`5) Custom Models & Manual Pipeline Overrides:\n` +
           `• /model add <id> <ep> <modelName> [ctx] [fb] [--tier N --tpm N --no-sys --local]\n` +
-          `• /model set <id> <key> <value>        - Override specs/capabilities (protected from sync)\n` +
-          `    Common keys: capabilities.tpmLimit, capabilities.supportsSystemInstruction, capabilities.timeoutMs, capabilities.capacityClass, pricing.inputPer1M, tier, temperature, contextWindow\n` +
-          `• /model remove <id>                   - Delete registered model\n` +
-          `• /model pipeline [<n>]                - 3-stage Plan→Work→Verify pipeline only\n` +
+          cliMessage("• /model set <id> <key> <value>        - 사양 및 기능 재정의 (동기화 시 유지)\n")`• /model set <id> <key> <value>        - Override specs/capabilities (protected from sync)\n` +
+          cliMessage("    주요 키: capabilities.tpmLimit, capabilities.supportsSystemInstruction, capabilities.timeoutMs, capabilities.capacityClass, pricing.inputPer1M, tier, temperature, contextWindow\n")`    Common keys: capabilities.tpmLimit, capabilities.supportsSystemInstruction, capabilities.timeoutMs, capabilities.capacityClass, pricing.inputPer1M, tier, temperature, contextWindow\n` +
+          cliMessage("• /model remove <id>                   - 등록된 모델 제거\n")`• /model remove <id>                   - Delete registered model\n` +
+          cliMessage("• /model pipeline [<n>]                - 3단계 계획→실행→검증 파이프라인만 변경\n")`• /model pipeline [<n>]                - 3-stage Plan→Work→Verify pipeline only\n` +
           `• /model role <plan|work|verify> <id> | /model specialize <task> <id>\n` +
-          `• /model preset [<n>]                  - Same quick preset menu as /setup 1\n\n` +
-          `💡 Distinction: /model auto assigns default+stages+specialized from live models; /model pipeline updates only the 3-stage pipeline; /model preset & /setup 1 open the same preset menu.\n` +
-          `💡 Tip: Equivalent CLI usage -> brain model routing | brain model auto balanced | brain model sync --dry-run`,
+          cliMessage("• /model preset [<n>]                  - /setup 1과 동일한 프리셋 메뉴\n\n")`• /model preset [<n>]                  - Same quick preset menu as /setup 1\n\n` +
+          cliMessage("💡 차이점: /model auto는 현재 모델로 기본·단계·특화 역할을 배정합니다. /model pipeline은 3단계 파이프라인만 변경하며 /model preset과 /setup 1은 같은 메뉴를 엽니다.\n")`💡 Distinction: /model auto assigns default+stages+specialized from live models; /model pipeline updates only the 3-stage pipeline; /model preset & /setup 1 open the same preset menu.\n` +
+          cliMessage("💡 팁: 동일한 CLI 사용법 → brain model routing | brain model auto balanced | brain model sync --dry-run")`💡 Tip: Equivalent CLI usage -> brain model routing | brain model auto balanced | brain model sync --dry-run`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -212,15 +213,15 @@ export const modelHandler: SlashCommandHandler = {
         return `[${idx + 1}] ${m.padEnd(28)} ${ep.padEnd(12)} (Ctx: ${meta?.contextWindow || 32768})${originTag}${rtTag}${cbTag}${statusTag}${isDef}${isAct}`;
       }).join('\n');
       return {
-        output: `=== 🤖 AI Model List (Switch quickly by number) ===\n${listText}\n\n` +
-          `Tags: [custom]=user-added | [synced]=vendor-sync | [unverified]=not probed yet | [unavail]=account/key unavailable | [non-chat]=not chat-capable | [incompat]=probe/schema error | [OPEN]/[HALF_OPEN]=circuit breaker\n\n` +
-          `👉 Switch by number: /model <number> (e.g., /model 2)\n` +
-          `👉 Inspect routing & auto-assign: /model routing | /model auto [balanced|economy|flagship|local]\n` +
-          `👉 Inspect/reset runtime health: /model health [reset [id]]\n` +
-          `👉 Sync live vendor catalogs: /model sync [vendor] [--dry-run] [--no-probe] [--probe-limit N] [--no-add-new] [--prune] [--limit N] [--filter text]\n` +
-          `👉 Manage vendor endpoints: /model endpoint [list|add <name> <type> [baseURL]|remove <name>]\n` +
-          `👉 Register custom model: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tpm N --timeout MS --no-sys]\n` +
-          `👉 Update model settings/capabilities: /model set <id> <key> <value> (keys: capabilities.tpmLimit, capabilities.timeoutMs, capabilities.supportsSystemInstruction, pricing.inputPer1M, tier, temperature)`,
+        output: cliMessage("=== 🤖 AI 모델 목록 (번호로 빠르게 전환) ===\n{0}\n\n")`=== 🤖 AI Model List (Switch quickly by number) ===\n${listText}\n\n` +
+          cliMessage("태그: [custom]=사용자 추가 | [synced]=공급자 동기화 | [unverified]=미검사 | [unavail]=계정/키 사용 불가 | [non-chat]=채팅 미지원 | [incompat]=검사/스키마 오류 | [OPEN]/[HALF_OPEN]=회로 차단기\n\n")`Tags: [custom]=user-added | [synced]=vendor-sync | [unverified]=not probed yet | [unavail]=account/key unavailable | [non-chat]=not chat-capable | [incompat]=probe/schema error | [OPEN]/[HALF_OPEN]=circuit breaker\n\n` +
+          cliMessage("👉 번호로 전환: /model <number> (예: /model 2)\n")`👉 Switch by number: /model <number> (e.g., /model 2)\n` +
+          cliMessage("👉 라우팅 확인 및 자동 배정: /model routing | /model auto [balanced|economy|flagship|local]\n")`👉 Inspect routing & auto-assign: /model routing | /model auto [balanced|economy|flagship|local]\n` +
+          cliMessage("👉 런타임 상태 확인·초기화: /model health [reset [id]]\n")`👉 Inspect/reset runtime health: /model health [reset [id]]\n` +
+          cliMessage("👉 공급자 카탈로그 동기화: /model sync [vendor] [--dry-run] [--no-probe] [--probe-limit N] [--no-add-new] [--prune] [--limit N] [--filter text]\n")`👉 Sync live vendor catalogs: /model sync [vendor] [--dry-run] [--no-probe] [--probe-limit N] [--no-add-new] [--prune] [--limit N] [--filter text]\n` +
+          cliMessage("👉 공급자 엔드포인트 관리: /model endpoint [list|add <name> <type> [baseURL]|remove <name>]\n")`👉 Manage vendor endpoints: /model endpoint [list|add <name> <type> [baseURL]|remove <name>]\n` +
+          cliMessage("👉 사용자 모델 등록: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tpm N --timeout MS --no-sys]\n")`👉 Register custom model: /model add <id> <endpoint> <modelName> [contextWindow] [fallback] [--tpm N --timeout MS --no-sys]\n` +
+          cliMessage("👉 모델 설정·기능 변경: /model set <id> <key> <value> (keys: capabilities.tpmLimit, capabilities.timeoutMs, capabilities.supportsSystemInstruction, pricing.inputPer1M, tier, temperature)")`👉 Update model settings/capabilities: /model set <id> <key> <value> (keys: capabilities.tpmLimit, capabilities.timeoutMs, capabilities.supportsSystemInstruction, pricing.inputPer1M, tier, temperature)`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -248,7 +249,7 @@ export const modelHandler: SlashCommandHandler = {
         )
         .join('\n');
       return {
-        output: `=== 🩺 Model Runtime Health (${interesting.length} flagged / ${rows.length} total) ===\n${body}\n\n👉 Reset: /model health reset [modelId]`,
+        output: cliMessage("=== 🩺 모델 런타임 상태 ({0} 문제 / {1} 전체) ===\n{2}\n\n👉 초기화: /model health reset [modelId]")`=== 🩺 Model Runtime Health (${interesting.length} flagged / ${rows.length} total) ===\n${body}\n\n👉 Reset: /model health reset [modelId]`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -259,7 +260,7 @@ export const modelHandler: SlashCommandHandler = {
         const toggle = (args[2] || '').toLowerCase();
         if (toggle !== 'on' && toggle !== 'off') {
           return {
-            output: `Usage: /model routing auto <on|off>\nCurrent auto-specialized routing: ${modelManager.isAutoSpecializedEnabled() ? 'ON' : 'OFF'}`,
+            output: cliMessage("사용법: /model routing auto <on|off>\nCurrent auto-specialized routing: {0}")`Usage: /model routing auto <on|off>\nCurrent auto-specialized routing: ${modelManager.isAutoSpecializedEnabled() ? 'ON' : 'OFF'}`,
             stats: { apiCalls: 0, tokens: 0 },
           };
         }
@@ -296,7 +297,7 @@ export const modelHandler: SlashCommandHandler = {
         };
       } catch (err: any) {
         return {
-          output: `❌ Auto routing failed: ${err?.message || err}`,
+          output: cliMessage("❌ 자동 라우팅 실패: {0}")`❌ Auto routing failed: ${err?.message || err}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -343,7 +344,7 @@ export const modelHandler: SlashCommandHandler = {
         };
       } catch (err: any) {
         return {
-          output: `❌ Vendor sync failed: ${err?.message || err}`,
+          output: cliMessage("❌ 공급자 동기화 실패: {0}")`❌ Vendor sync failed: ${err?.message || err}`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -356,7 +357,7 @@ export const modelHandler: SlashCommandHandler = {
       if (action === 'list') {
         const endpoints = modelManager.listEndpoints();
         if (endpoints.length === 0) {
-          return { output: 'No model endpoints configured.', stats: { apiCalls: 0, tokens: 0 } };
+          return { output: cliLabel('No model endpoints configured.', "등록된 모델 엔드포인트가 없습니다."), stats: { apiCalls: 0, tokens: 0 } };
         }
         const rows = endpoints.map((ep) => {
           const keyBadge = ep.apiKeyConfig
@@ -368,7 +369,7 @@ export const modelHandler: SlashCommandHandler = {
         }).join('\n');
 
         return {
-          output: `=== 🌐 Model Vendor Endpoints ===\n${rows}\n\n` +
+          output: cliMessage("=== 🌐 모델 공급자 엔드포인트 ===\n{0}\n\n")`=== 🌐 Model Vendor Endpoints ===\n${rows}\n\n` +
             `👉 Add/update endpoint: /model endpoint add <name> <type> [baseURL] [--api-key-config <key>] [--discovery-url <url>] [--limit N] [--filter <text>] [--local] [--no-sync]\n` +
             `👉 Remove endpoint: /model endpoint remove <name> [--force]`,
           stats: { apiCalls: 0, tokens: 0 },
@@ -381,7 +382,7 @@ export const modelHandler: SlashCommandHandler = {
         const baseURL = args[4];
         if (!name || !type) {
           return {
-            output: `Usage: /model endpoint add <name> <type> [baseURL] [--api-key-config <key>] [--discovery-url <url>] [--limit N] [--filter <text>] [--local] [--no-sync] [--description <text>]`,
+            output: cliMessage("사용법: /model endpoint add <name> <type> [baseURL] [--api-key-config <key>] [--discovery-url <url>] [--limit N] [--filter <text>] [--local] [--no-sync] [--description <text>]")`Usage: /model endpoint add <name> <type> [baseURL] [--api-key-config <key>] [--discovery-url <url>] [--limit N] [--filter <text>] [--local] [--no-sync] [--description <text>]`,
             stats: { apiCalls: 0, tokens: 0 },
           };
         }
@@ -405,14 +406,14 @@ export const modelHandler: SlashCommandHandler = {
             stats: { apiCalls: 0, tokens: 0 },
           };
         } catch (err: any) {
-          return { output: `❌ Failed to save endpoint: ${err?.message || err}`, stats: { apiCalls: 0, tokens: 0 } };
+          return { output: cliMessage("❌ 엔드포인트 저장 실패: {0}")`❌ Failed to save endpoint: ${err?.message || err}`, stats: { apiCalls: 0, tokens: 0 } };
         }
       }
 
       if (action === 'remove' || action === 'rm' || action === 'delete' || action === 'del') {
         const name = args[2];
         if (!name) {
-          return { output: 'Usage: /model endpoint remove <name> [--force]', stats: { apiCalls: 0, tokens: 0 } };
+          return { output: cliLabel('Usage: /model endpoint remove <name> [--force]', "사용법: /model endpoint remove <name> [--force]"), stats: { apiCalls: 0, tokens: 0 } };
         }
         try {
           const force = Boolean(flags.force || flags.f);
@@ -422,12 +423,12 @@ export const modelHandler: SlashCommandHandler = {
             stats: { apiCalls: 0, tokens: 0 },
           };
         } catch (err: any) {
-          return { output: `❌ Failed to remove endpoint: ${err?.message || err}`, stats: { apiCalls: 0, tokens: 0 } };
+          return { output: cliMessage("❌ 엔드포인트 제거 실패: {0}")`❌ Failed to remove endpoint: ${err?.message || err}`, stats: { apiCalls: 0, tokens: 0 } };
         }
       }
 
       return {
-        output: `Unknown endpoint action '${action}'. Use: /model endpoint [list|add|remove]`,
+        output: cliMessage("알 수 없는 엔드포인트 작업 '{0}'. 사용법: /model endpoint [list|add|remove]")`Unknown endpoint action '${action}'. Use: /model endpoint [list|add|remove]`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }
@@ -442,9 +443,9 @@ export const modelHandler: SlashCommandHandler = {
         session.context.model = target;
         session.context.activeModel = target;
         session.context.modelPinExplicit = true;
-        return { output: `✅ Active model switched to [${idx + 1}] '${target}'.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: cliMessage("✅ 활성 모델 전환: [{0}] '{1}'.")`✅ Active model switched to [${idx + 1}] '${target}'.`, stats: { apiCalls: 0, tokens: 0 } };
       } else {
-        return { output: `❌ Invalid model number: ${sub} (choose 1..${allModelIds.length})`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: cliMessage("❌ 잘못된 모델 번호: {0} (선택 범위 1..{1})")`❌ Invalid model number: ${sub} (choose 1..${allModelIds.length})`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -488,7 +489,7 @@ export const modelHandler: SlashCommandHandler = {
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
-        return { output: `❌ Pipeline configuration failed: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: cliMessage("❌ 파이프라인 설정 실패: {0}")`❌ Pipeline configuration failed: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -497,7 +498,7 @@ export const modelHandler: SlashCommandHandler = {
       const targetModel = args[2];
       if (!roleTarget || !targetModel) {
         return {
-          output: `Usage: /model role <plan|work|verify> <modelId>\nExample: /model role plan gemini-2.5-pro\nCurrent Pipeline: /model pipeline`,
+          output: cliMessage("사용법: /model role <plan|work|verify> <modelId>\n예시: /model role plan gemini-2.5-pro\nCurrent Pipeline: /model pipeline")`Usage: /model role <plan|work|verify> <modelId>\nExample: /model role plan gemini-2.5-pro\nCurrent Pipeline: /model pipeline`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -505,11 +506,11 @@ export const modelHandler: SlashCommandHandler = {
       try {
         const res = modelManager.setStageModel(roleTarget, targetModel);
         return {
-          output: `✅ [Role Model Updated] Role '${res.stage}' assigned model '${res.modelId}'.`,
+          output: cliMessage("✅ [역할 모델 변경됨] Role '{0}' assigned model '{1}'.")`✅ [Role Model Updated] Role '${res.stage}' assigned model '${res.modelId}'.`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
-        return { output: `❌ Role model assignment failed: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: cliMessage("❌ 역할 모델 배정 실패: {0}")`❌ Role model assignment failed: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -525,20 +526,20 @@ export const modelHandler: SlashCommandHandler = {
           return `• ${c.label.padEnd(15)} (${c.slot.padEnd(9)}): ${String(cur).padEnd(24)} | ${c.autoRuleSummary}`;
         }).join('\n');
         return {
-          output: `=== 🎯 Specialized Task Models ===\n` +
+          output: cliMessage("=== 🎯 특화 작업 모델 ===\n")`=== 🎯 Specialized Task Models ===\n` +
             `Auto Heuristic Detection: ${autoEnabled ? 'ON (/model routing auto off to use explicit [tag] & image attachments only)' : 'OFF (explicit [tag] & image attachments only)'}\n\n` +
             `${rows}\n\n` +
             `👉 Configure manually: /model specialize <task> <modelId>\n` +
             `👉 Auto-assign all roles by capability: /model auto [balanced|economy|flagship|local]\n` +
-            `Example: /model specialize image gemini-2.5-flash\n` +
-            `Example: /model specialize coding claude-3-7-sonnet`,
+            cliMessage("예시: /model specialize image gemini-2.5-flash\n")`Example: /model specialize image gemini-2.5-flash\n` +
+            cliMessage("예시: /model specialize coding claude-3-7-sonnet")`Example: /model specialize coding claude-3-7-sonnet`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
 
       if (!targetModel) {
         return {
-          output: `Usage: /model specialize <image|coding|reasoning|fast|blender> <modelId>\nCheck current specialized models: /model specialize`,
+          output: cliMessage("사용법: /model specialize <image|coding|reasoning|fast|blender> <modelId>\n현재 특화 모델 확인: /model specialize")`Usage: /model specialize <image|coding|reasoning|fast|blender> <modelId>\nCheck current specialized models: /model specialize`,
           stats: { apiCalls: 0, tokens: 0 },
         };
       }
@@ -550,32 +551,32 @@ export const modelHandler: SlashCommandHandler = {
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
-        return { output: `❌ Failed to set specialized model: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: cliMessage("❌ 특화 모델 설정 실패: {0}")`❌ Failed to set specialized model: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
     if (sub === 'use') {
       const target = args[1];
-      if (!target) return { output: 'Usage: /model use <modelId>', stats: { apiCalls: 0, tokens: 0 } };
+      if (!target) return { output: cliLabel('Usage: /model use <modelId>', "사용법: /model use <modelId>"), stats: { apiCalls: 0, tokens: 0 } };
       if (!allModelIds.includes(target)) {
-        return { output: `❌ Unregistered model: ${target}\nAvailable models: [${allModelIds.join(', ')}]`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: cliMessage("❌ 등록되지 않은 모델: {0}\n사용 가능한 모델: [{1}]")`❌ Unregistered model: ${target}\nAvailable models: [${allModelIds.join(', ')}]`, stats: { apiCalls: 0, tokens: 0 } };
       }
       modelManager.setActiveModel(target);
       if (!session.context) session.context = {};
       session.context.model = target;
       session.context.activeModel = target;
       session.context.modelPinExplicit = true;
-      return { output: `✅ Active model switched to '${target}'.`, stats: { apiCalls: 0, tokens: 0 } };
+      return { output: cliMessage("✅ 활성 모델 전환: '{0}'.")`✅ Active model switched to '${target}'.`, stats: { apiCalls: 0, tokens: 0 } };
     }
 
     if (sub === 'default') {
       const target = args[1];
-      if (!target) return { output: `Current default model: [${defaultId}]\nUsage: /model default <modelId>`, stats: { apiCalls: 0, tokens: 0 } };
+      if (!target) return { output: cliMessage("현재 기본 모델: [{0}]\n사용법: /model default <modelId>")`Current default model: [${defaultId}]\nUsage: /model default <modelId>`, stats: { apiCalls: 0, tokens: 0 } };
       try {
         modelManager.setDefaultModel(target);
-        return { output: `✅ System default model permanently set to '${target}'.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: cliMessage("✅ 시스템 기본 모델 지정: '{0}'.")`✅ System default model permanently set to '${target}'.`, stats: { apiCalls: 0, tokens: 0 } };
       } catch (err: any) {
-        return { output: `❌ Failed to set default model: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: cliMessage("❌ 기본 모델 설정 실패: {0}")`❌ Failed to set default model: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -609,7 +610,7 @@ export const modelHandler: SlashCommandHandler = {
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
-        return { output: `❌ Failed to register model: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: cliMessage("❌ 모델 등록 실패: {0}")`❌ Failed to register model: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -619,8 +620,8 @@ export const modelHandler: SlashCommandHandler = {
       const rawVal = args.slice(3).join(' ');
       if (!target || !key || !rawVal) {
         return {
-          output: `Usage: /model set <modelId> <key> <value>\n` +
-            `Example: /model set gemma-4-26b capabilities.tpmLimit 20000\n` +
+          output: cliMessage("사용법: /model set <modelId> <key> <value>\n")`Usage: /model set <modelId> <key> <value>\n` +
+            cliMessage("예시: /model set gemma-4-26b capabilities.tpmLimit 20000\n")`Example: /model set gemma-4-26b capabilities.tpmLimit 20000\n` +
             `         /model set custom-1 capabilities.supportsSystemInstruction false\n` +
             `         /model set custom-1 pricing.inputPer1M 0.15\n` +
             `         /model set custom-1 tier 1`,
@@ -637,18 +638,18 @@ export const modelHandler: SlashCommandHandler = {
           stats: { apiCalls: 0, tokens: 0 },
         };
       } catch (err: any) {
-        return { output: `❌ Failed to update model settings: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: cliMessage("❌ 모델 설정 변경 실패: {0}")`❌ Failed to update model settings: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
     if (sub === 'remove' || sub === 'rm' || sub === 'delete' || sub === 'del') {
       const target = args[1];
-      if (!target) return { output: 'Usage: /model remove <modelId>', stats: { apiCalls: 0, tokens: 0 } };
+      if (!target) return { output: cliLabel('Usage: /model remove <modelId>', "사용법: /model remove <modelId>"), stats: { apiCalls: 0, tokens: 0 } };
       try {
         modelManager.removeModel(target);
-        return { output: `🗑️ Model [${target}] permanently removed from the registry.`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: cliMessage("🗑️ Model [{0}] 레지스트리에서 영구 제거되었습니다.")`🗑️ Model [${target}] permanently removed from the registry.`, stats: { apiCalls: 0, tokens: 0 } };
       } catch (err: any) {
-        return { output: `❌ Failed to remove model: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
+        return { output: cliMessage("❌ 모델 제거 실패: {0}")`❌ Failed to remove model: ${err.message}`, stats: { apiCalls: 0, tokens: 0 } };
       }
     }
 
@@ -689,12 +690,12 @@ export const modelHandler: SlashCommandHandler = {
       session.context.activeModel = target;
       session.context.modelPinExplicit = true;
       return {
-        output: `✅ Active model switched to '${target}'.`,
+        output: cliMessage("✅ 활성 모델 전환: '{0}'.")`✅ Active model switched to '${target}'.`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     } else {
       return {
-        output: `❌ Unregistered model: ${target}\nAvailable models: [${allModelIds.join(', ')}]`,
+        output: cliMessage("❌ 등록되지 않은 모델: {0}\n사용 가능한 모델: [{1}]")`❌ Unregistered model: ${target}\nAvailable models: [${allModelIds.join(', ')}]`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

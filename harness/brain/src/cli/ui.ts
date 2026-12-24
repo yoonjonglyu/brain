@@ -1,10 +1,15 @@
 // src/cli/ui.ts
 // Brain Personal AGI (J.A.R.V.I.S.) Modern Terminal UI Engine
 
+import { configuredLocale } from '../infra/i18n/session-locale.js';
+import type { SupportedLocale } from '../infra/i18n/index.js';
 import { PACKAGE_VERSION } from '../infra/version.js';
 import { DEFAULT_MODEL_ID } from '../core/seeds/index.js';
 
 export class ModernUI {
+  public presentationLocale: SupportedLocale = configuredLocale();
+  private label(en: string, ko: string): string { return this.presentationLocale === 'ko' ? ko : en; }
+
   // ANSI 256-Color & Style Tokens (Brain J.A.R.V.I.S. Palette)
   public colors: Record<string, string> = {
     reset: '\x1b[0m',
@@ -54,15 +59,15 @@ export class ModernUI {
     );
     console.log(
       this.color('│ ', 'darkSlate') +
-      this.color(`Model: ${model}`, 'amber') +
+      this.color(`${this.label('Model', '모델')}: ${model}`, 'amber') +
       this.color(' │ ', 'darkSlate') +
-      this.color(`Profile: ${profile}`, 'cyan') +
+      this.color(`${this.label('Profile', '프로필')}: ${profile}`, 'cyan') +
       ' '.repeat(Math.max(1, width - 16 - model.length - profile.length)) +
       this.color('│', 'darkSlate')
     );
     console.log(
       this.color('│ ', 'darkSlate') +
-      this.color('Type /help for slash commands, exit to quit', 'slate') +
+      this.color(this.label('Type /help for slash commands, exit to quit', '명령어 /help · 종료 exit'), 'slate') +
       ' '.repeat(Math.max(1, width - 46)) +
       this.color('│', 'darkSlate')
     );
@@ -249,15 +254,15 @@ export class ModernUI {
       // HITL pause banner (interactive approval modal)
       console.log('');
       console.log(this.color('╭── ⏸️ Human-In-The-Loop Approval Required ─────────────────────╮', 'amber'));
-      console.log(this.color('│ ', 'amber') + this.color('Tier 4 Critical Action was paused for user verification.', 'bold'));
-      console.log(this.color('│ ', 'amber') + this.color(result.output || 'Review the action before proceeding.', 'slate'));
-      console.log(this.color('│ ', 'amber') + this.color('Commands: /approve [once|session|always]  |  /reject [reason]  |  /yolo', 'cyan'));
+      console.log(this.color('│ ', 'amber') + this.color(this.label('Tier 4 Critical Action was paused for user verification.', 'Tier 4 중요 작업은 사용자 확인을 위해 중단되었습니다.'), 'bold'));
+      console.log(this.color('│ ', 'amber') + this.color(result.output || this.label('Review the action before proceeding.', '진행 전에 작업을 확인하세요.'), 'slate'));
+      console.log(this.color('│ ', 'amber') + this.color(this.label('Commands: /approve [once|session|always]  |  /reject [reason]  |  /yolo', '명령: /approve [once|session|always]  |  /reject [reason]  |  /yolo'), 'cyan'));
       console.log(this.color('╰───────────────────────────────────────────────────────────────╯', 'amber'));
     } else {
       console.log('');
       console.log(
-        this.color('✖ Error: ', 'rose') +
-        this.color(result.error || result.output || 'Unknown execution failure', 'rose')
+        this.color(this.label('✖ Error: ', '✖ 오류: '), 'rose') +
+        this.color(result.error || result.output || this.label('Unknown execution failure', '알 수 없는 실행 오류'), 'rose')
       );
     }
     console.log('');
@@ -268,10 +273,10 @@ export class ModernUI {
    */
   printSessions(sessions: any): void {
     if (!sessions || (Array.isArray(sessions) && sessions.length === 0)) {
-      console.log(this.color('No available sessions.', 'slate'));
+      console.log(this.color(this.label('No available sessions.', '사용 가능한 세션이 없습니다.'), 'slate'));
       return;
     }
-    console.log(this.color('📂 Available Sessions:', 'coral'));
+    console.log(this.color(this.label('📂 Available Sessions:', '📂 사용 가능한 세션:'), 'coral'));
     const sessionList = Array.isArray(sessions) ? sessions : [sessions];
     sessionList.forEach((s, i) => {
       console.log(`  ${this.color(String(i + 1) + '.', 'cyan')} ${s}`);
