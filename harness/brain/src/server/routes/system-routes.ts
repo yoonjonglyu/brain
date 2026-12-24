@@ -211,6 +211,7 @@ export async function handleSystemRoutes(
           const sess = stateManager.loadSession(body.sessionId.trim());
           if (!sess.context) sess.context = {};
           sess.context.model = targetModel;
+          sess.context.modelPinExplicit = true;
           (sess.context as any).activeModel = targetModel;
           stateManager.saveSession(sess);
         } catch {}

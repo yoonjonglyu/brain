@@ -287,6 +287,7 @@ export const modelHandler: SlashCommandHandler = {
         });
         if (!dryRun && session?.context) {
           session.context.model = res.next.defaultModel;
+        delete session.context.modelPinExplicit;
           session.context.activeModel = res.next.defaultModel;
         }
         return {
@@ -440,6 +441,7 @@ export const modelHandler: SlashCommandHandler = {
         if (!session.context) session.context = {};
         session.context.model = target;
         session.context.activeModel = target;
+        session.context.modelPinExplicit = true;
         return { output: `✅ Active model switched to [${idx + 1}] '${target}'.`, stats: { apiCalls: 0, tokens: 0 } };
       } else {
         return { output: `❌ Invalid model number: ${sub} (choose 1..${allModelIds.length})`, stats: { apiCalls: 0, tokens: 0 } };
@@ -475,6 +477,7 @@ export const modelHandler: SlashCommandHandler = {
         const newStages = modelManager.getStageModels();
         if (!session.context) session.context = {};
         session.context.model = newStages.worker;
+        delete session.context.modelPinExplicit;
         session.context.activeModel = newStages.worker;
 
         return {
@@ -561,6 +564,7 @@ export const modelHandler: SlashCommandHandler = {
       if (!session.context) session.context = {};
       session.context.model = target;
       session.context.activeModel = target;
+      session.context.modelPinExplicit = true;
       return { output: `✅ Active model switched to '${target}'.`, stats: { apiCalls: 0, tokens: 0 } };
     }
 
@@ -683,6 +687,7 @@ export const modelHandler: SlashCommandHandler = {
       if (!session.context) session.context = {};
       session.context.model = target;
       session.context.activeModel = target;
+      session.context.modelPinExplicit = true;
       return {
         output: `✅ Active model switched to '${target}'.`,
         stats: { apiCalls: 0, tokens: 0 },

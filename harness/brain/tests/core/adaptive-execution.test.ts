@@ -27,11 +27,12 @@ const originalDetect = manager.detectSpecializedTask;
 const originalCapabilities = manager.getModelCapabilities;
 const originals = new Map([WORKER,PLANNER,VERIFIER].map(id=>[id,manager.models.get(id)]));
 
-async function run(goal: string, responses: string[], options: {uncertain?:boolean, factsFail?:boolean, images?:boolean, explicit?:boolean} = {}) {
+async function run(goal: string, responses: string[], options: {uncertain?:boolean, factsFail?:boolean, images?:boolean, explicit?:boolean, manualPin?:boolean} = {}) {
   const calls: any[] = [];
   const executed: string[] = [];
   const sess = session();
   if(options.images) sess.context._pendingVisionImages = [observationImage];
+  if(options.manualPin) sess.context.modelPinExplicit = true;
   harness.execute = (async (_role: string,_template: string,input:string,opts:any) => {
     const idx = calls.length;
     assert.ok(idx < responses.length, 'No extra inference call');
@@ -101,6 +102,8 @@ async function main(){
     assert.ok(textOnly.calls[0].instruction.includes('cannot accept'));
     assert.ok(String(textOnly.result.output).includes('Visual input not analyzed'));
     manager.getModelCapabilities=()=>({supportsVision:true});
+    const manualPin=await run('Fix the code then test and verify', [FINAL], {manualPin:true});
+    assert.deepEqual(manualPin.calls.map(x=>x.model),[WORKER]);
     const explicitFlag=await run(`[model:${WORKER}] Fix the code then test and verify`, [FINAL]);
     assert.deepEqual(explicitFlag.calls.map(x=>x.model),[WORKER]);
     const repeat=await run('Read a local reference', [READ,READ,FINAL],{factsFail:true});

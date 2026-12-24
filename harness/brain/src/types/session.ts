@@ -76,6 +76,8 @@ export interface SessionContext {
   skills?: string[];
   model?: string;
   activeModel?: string;
+  /** Explicit manual model selection; default/profile and pipeline worker assignments are not pins. */
+  modelPinExplicit?: boolean;
   activeTask?: boolean;
   guidance?: string;
   runtime?: RuntimeOptions;

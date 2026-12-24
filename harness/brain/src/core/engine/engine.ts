@@ -107,9 +107,13 @@ export class BrainEngine {
       session.context.template = parsedInput.flags.template;
     }
 
-    const workerModel = modelManager.getStageModel?.('worker') || modelManager.getActiveModelId?.();
+    const activeGlobal = modelManager.getActiveModelId?.();
+    const workerModel = modelManager.getStageModel?.('worker') || activeGlobal;
     const pinnedModel = session.context.model || session.context.activeModel;
-    const explicitSession = Boolean(isExplicitModelOverride() || (pinnedModel && pinnedModel !== workerModel));
+    // Default/profile-derived pins are baseline routing, not explicit overrides. A registered custom active provider has precedence as in Harness.execute.
+    const customActive = Boolean(activeGlobal && !modelManager.modelSettings?.[activeGlobal]?.endpoint);
+    const legacyNonDefaultPin = Boolean(!customActive && pinnedModel && pinnedModel !== workerModel && pinnedModel !== modelManager.defaultModelId);
+    const explicitSession = Boolean(isExplicitModelOverride() || session.context.modelPinExplicit === true || legacyNonDefaultPin);
     if (!taskModelOverride && explicitSession && pinnedModel) taskModelOverride = pinnedModel;
 
     // Task-specialized model routing (tag or auto-detection for [image], [coding], [reasoning], etc.)

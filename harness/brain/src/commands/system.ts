@@ -72,6 +72,7 @@ export const setupHandler: SlashCommandHandler = {
         const newStages = modelManager.getStageModels();
         if (!session.context) session.context = {};
         session.context.model = newStages.worker;
+        delete session.context.modelPinExplicit;
         session.context.activeModel = newStages.worker;
 
         return {
@@ -90,6 +91,7 @@ export const setupHandler: SlashCommandHandler = {
         const res = modelManager.applyPreset(singleIdx);
         if (!session.context) session.context = {};
         session.context.model = res.preset.id;
+        delete session.context.modelPinExplicit;
         session.context.activeModel = res.preset.id;
 
         let keyNotice = '';
@@ -116,6 +118,7 @@ export const setupHandler: SlashCommandHandler = {
         const res = modelManager.applyPreset(choice);
         if (!session.context) session.context = {};
         session.context.model = res.preset.id;
+        delete session.context.modelPinExplicit;
         session.context.activeModel = res.preset.id;
         return {
           output: `✅ [Setup Complete] Model '${res.preset.name}' activated!`,

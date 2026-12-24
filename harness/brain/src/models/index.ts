@@ -1290,6 +1290,7 @@ export class ModelManager {
     if (session?.context) {
       session.context.activeModel = replacement;
       session.context.model = replacement;
+      delete session.context.modelPinExplicit;
     }
     logger.warn(`[ModelManager] Self-healed dead session model pin [${norm}] -> [${replacement}].`);
     return { modelId: replacement, healedFrom: norm };

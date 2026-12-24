@@ -69,6 +69,12 @@ async function runE2ETests() {
   // Register E2E fast provider (ensures instant test execution even when external API hits 429 rate limits)
   modelManager.registerModel('mock-fast-e2e', new FastE2EProvider(), { fallback: null });
   modelManager.setActiveModel('mock-fast-e2e');
+  // Fail closed if a regression would route this hermetic E2E fixture to any real provider.
+  const originalGenerate = modelManager.generate.bind(modelManager);
+  modelManager.generate = (async (prompt: string, options: any = {}) => {
+    assert.strictEqual(options.modelOverride || modelManager.getActiveModelId(), 'mock-fast-e2e', 'E2E must never call a real model');
+    return originalGenerate(prompt, options);
+  }) as any;
   modelManager.stages = {
     planner: 'mock-fast-e2e',
     worker: 'mock-fast-e2e',
