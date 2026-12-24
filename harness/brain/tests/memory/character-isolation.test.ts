@@ -37,6 +37,23 @@ async function main() {
   });
   assert.strictEqual(session.history.length, 3);
 
+  // Distinct Taego personas keep their own conversation history and canonical greetings.
+  const taegoSession = stateManager.initSession(testSessionId + '-taego', 'developer');
+  const taegoIds = ['character-taego-cheonga', 'character-taego-unhyeon', 'character-taego-namyeon', 'character-taego-hyewol'];
+  for (const id of taegoIds) {
+    orchestrator.switchProfile(taegoSession, id);
+    assert.strictEqual(taegoSession.profile?.profileId, id);
+    assert.deepStrictEqual(taegoSession.profile?.tools, []);
+    assert.strictEqual(taegoSession.history.length, 1);
+    assert.ok(taegoSession.history[0].output?.includes(orchestrator.getProfile(id)?.character?.greeting || 'missing-greeting'));
+    taegoSession.history.push({ turn: 2, input: 'isolated-' + id, output: 'reply-' + id });
+  }
+  for (const id of taegoIds) {
+    orchestrator.switchProfile(taegoSession, id);
+    assert.ok(taegoSession.history.some((t) => t.input === 'isolated-' + id));
+    assert.ok(!taegoSession.history.some((t) => taegoIds.filter((other) => other !== id).some((other) => t.input === 'isolated-' + other)));
+  }
+
   // 1-B. Switch away to developer mode
   orchestrator.switchProfile(session, 'developer');
   assert.strictEqual(session.profile?.profileId, 'developer');

@@ -9,7 +9,13 @@ import skillLoader from '../../src/core/skills/skill-loader.js';
 import { BrainUpdater } from '../../src/infra/updater.js';
 
 const workIds = ['developer', 'chat', 'architect', 'reviewer', 'game-developer'];
-const personaIds = ['character-seorin', 'character-iris', 'character-mira'];
+const taego = [
+  ['character-taego-cheonga', '청아', '24세', '화산파'],
+  ['character-taego-unhyeon', '운현', '25세', '무당파'],
+  ['character-taego-namyeon', '남연', '28세', '마교'],
+  ['character-taego-hyewol', '혜월', '26세', '아미파'],
+] as const;
+const personaIds = ['character-seorin', 'character-iris', 'character-mira', ...taego.map(([id]) => id)];
 
 test('voice is discoverable on work profiles without granting chat desktop control', () => {
   skillLoader.ensureFresh();
@@ -44,6 +50,18 @@ test('new personas are registered with isolated conversation-only profile policy
     assert.equal(profile.runtime?.maxIterations, 1);
     const route = contextRouter.route('[skill:voice-control] Read aloud using TTS', {}, { roleId: id });
     assert.deepEqual(route.activeSkills, []);
+  }
+});
+
+test('Taego character seeds preserve the adult canonical stage and Korean independent dialogue', () => {
+  for (const [id, name, age, faction] of taego) {
+    const profile = orchestrator.getProfile(id);
+    assert.ok(profile, id);
+    assert.ok(profile.name?.includes(name));
+    assert.ok(profile.instruction?.includes(age) && profile.instruction.includes(faction));
+    assert.equal(profile.traits?.language, 'ko');
+    assert.ok(profile.context?.includes('현이 15세'));
+    assert.ok(profile.constraints?.some((c) => c.includes('연애 상대라고 단정하지 않으며')));
   }
 });
 

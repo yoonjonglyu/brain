@@ -58,6 +58,7 @@ Brain은 **하네스(실행 엔진·도구·기억·가드레일)**와 그 위�
 | **자율성·시간** | 명시적 크론/태스크만 실행 | 사용자 입력 대기(수동적) | **플러그형 Drives(`curiosity`, `care`, `craft`, `order`) + Quiet Hours · 생체 상태 전이** |
 | **코어 결합도** | 코어 런타임 기본 | 프로파일 격리 | **Zero Core Coupling (미장착 시 토큰 0 · DB I/O 0)** |
 
+- **기본 캐릭터 챗 시드**: 창작 캐릭터 Seorin·Iris·Mira와 태고선맥 성인 시점 캐릭터 4종, `character-taego-cheonga`(청아·24세), `character-taego-unhyeon`(운현·25세), `character-taego-namyeon`(남연·28세), `character-taego-hyewol`(혜월·26세)을 제공합니다. `/profile <id>`로 전환하며, 첫 설치 또는 업데이트 시드를 통해 등록됩니다. 커스텀 표시된 프로필은 유지됩니다. [프로필 구조](docs/ROLES.md)
 - **결정론적 `<doll_identity>` 컴파일러**: `dolls.db`의 게놈·내적 상태를 **280-token 목표(핵심 Anchor 원칙 보존)** XML로 컴파일해 work(`low`)·일상(`medium`)·자율(`full`) 강도를 자동 조절하며 불변 `<system>`을 훼손하지 않습니다.
 - **Fail-Closed 자율 Heartbeat**: `dollAllowedTools` 화이트리스트 강제, 경량 `chat` 프로파일(`maxIterations: 4`, 틱당 토큰 `~86%` 절감), Doll 전용 워크스페이스(`~/.brain/dolls/<id>/workspace`), 야간 Quiet Hours 발화 억제 및 일일 상한 적용.
 - **경계 기반 진화 & 즉시 롤백**: `evidenceCount >= 3` 근거 누적 신념 승격, 성찰 사이클당 성향 드리프트 `|delta| <= 0.03` 제한, Anchor 원칙 HITL 잠금, 매 진화 직전 스냅샷 백업 및 `/doll rollback` 복원 지원.

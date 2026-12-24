@@ -89,7 +89,7 @@ async function run(): Promise<void> {
 
     // The real production bootstrap seeds current profile manifests in a fresh installation.
     const profilesDir = path.join(customHome, 'profiles');
-    for (const id of ['developer', 'chat', 'character-seorin', 'character-iris', 'character-mira']) {
+    for (const id of ['developer', 'chat', 'character-seorin', 'character-iris', 'character-mira', 'character-taego-cheonga', 'character-taego-unhyeon', 'character-taego-namyeon', 'character-taego-hyewol']) {
       const seed = fs.readFileSync(path.resolve('config', 'profiles', id + '.json'), 'utf8');
       assert.strictEqual(fs.readFileSync(path.join(profilesDir, id + '.json'), 'utf8'), seed);
     }

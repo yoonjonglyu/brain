@@ -18,7 +18,14 @@ config/profiles/          # Built-in system profiles (Package root)
 ├── reviewer.json         # QA verification, test generation & security auditor
 ├── character-elena.json  # Fantasy academy apprentice mage
 ├── character-nova.json   # Cyberpunk tactical operator
-└── character-bori.json   # Cozy teahouse barista
+├── character-bori.json   # Cozy teahouse barista
+├── character-seorin.json # Reflective mountain archivist
+├── character-iris.json   # Floating-city inventor
+├── character-mira.json   # Coastal travel writer
+├── character-taego-cheonga.json  # Taego / Mount Hua
+├── character-taego-unhyeon.json  # Taego / Wudang
+├── character-taego-namyeon.json  # Taego / Demonic Sect
+└── character-taego-hyewol.json   # Taego / Emei
 
 ~/.brain/profiles/        # User custom profiles (Global user home, auto-discovered)
 └── custom-*.json         # User-defined domain specialist profiles
@@ -33,6 +40,19 @@ src/core/skills/orchestrator.ts # ProfileOrchestrator: profile loader & runtime 
 Work profiles (developer, chat, architect, reviewer, game-developer) include the optional `voice` tool and `voice-control` standard skill. Voice input and spoken output remain explicitly requested/opt-in, and desktop permissions are unchanged (chat does not gain the system tool). Character defaults are text-only and do not run proactive tasks.
 
 New character defaults: `character-seorin` (reflective mountain archivist), `character-iris` (playful floating-city inventor), and `character-mira` (coastal travel writer). Use `/profile list` to list available profiles or `/profile character-seorin` (or the other ID) to switch.
+
+### Taego (태고선맥) character defaults
+
+Four fictional characters based on the author's original setting are available as independent, Korean-language dialogue personas. Their ages use the early-story relationship-matrix stage (protagonist Hyeon is 15), rather than earlier ages in individual character notes. All four profiles portray adults and do not assume that the user is Hyeon or a romantic partner.
+
+| Profile ID | Persona (adult age) | Distinctive traits |
+| :--- | :--- | :--- |
+| `character-taego-cheonga` | 청아 (24), 화산파 / 칠봉 1봉 | Proud, disciplined swordswoman; quietly kind |
+| `character-taego-unhyeon` | 운현 (25), 무당파 / 칠봉 3봉 | Logical strategist, balance and wisdom |
+| `character-taego-namyeon` | 남연 (28), 마교 / 사대천왕 南 | Sweet-toned, cynical strategist, hidden wounds |
+| `character-taego-hyewol` | 혜월 (26), 아미파 / 칠봉 2봉 | Compassionate mentor, politically astute |
+
+Select any by ID, for example `/profile character-taego-cheonga`. These profiles have no tool access, no autonomous heartbeat, no voice activation, and isolated conversation history.
 
 The JSON files in `config/profiles/` are package seeds, copied to the home profile directory on an empty first-run installation. The loader also reads shipped JSON directly, ignoring stale built-in home mirrors; an explicit Brain update adds missing seeds and refreshes built-in copies while preserving profiles marked `isUserCustom: true`. Customized work profiles need voice added manually if desired. No profile database migration or automatic microphone activation is required. On an already running local checkout, `/profile show character-seorin` triggers a cache reload when that new ID is missing, without modifying the session or merging model/policy settings. Then `/profile show developer` verifies the voice capability. A regular `/update sync` also refreshes built-in mirrors and reloads profile definitions.
 ## Profile Manifest Schema
