@@ -5,6 +5,7 @@
 // Context management: delegated to core/context.js
 // Tool execution: delegated to skills/index.js
 
+import { isExplicitModelOverride, type BasicExecutionConfig } from './adaptive-execution.js';
 import { isDesktopTool, runDesktopOperation } from '../../modules/desktop/operation-context.js';
 import { randomUUID as uuidv4 } from 'crypto';
 import logger from '../../infra/log/index.js';
@@ -106,9 +107,14 @@ export class BrainEngine {
       session.context.template = parsedInput.flags.template;
     }
 
+    const workerModel = modelManager.getStageModel?.('worker') || modelManager.getActiveModelId?.();
+    const pinnedModel = session.context.model || session.context.activeModel;
+    const explicitSession = Boolean(isExplicitModelOverride() || (pinnedModel && pinnedModel !== workerModel));
+    if (!taskModelOverride && explicitSession && pinnedModel) taskModelOverride = pinnedModel;
+
     // Task-specialized model routing (tag or auto-detection for [image], [coding], [reasoning], etc.)
     if (parsedInput.flags.task) {
-      taskModelOverride = modelManager.getSpecializedModel(parsedInput.flags.task);
+      taskModelOverride = taskModelOverride || modelManager.getSpecializedModel(parsedInput.flags.task);
     } else {
       const specializedMatch = modelManager.detectSpecializedTask
         ? modelManager.detectSpecializedTask(effectiveInput, {
@@ -149,7 +155,14 @@ export class BrainEngine {
     }
 
     // 2. Normal single-loop execution
-    return this._runStep(session, effectiveInput, history, stats, 0, onProgress, taskModelOverride);
+    const explicitModel = Boolean(parsedInput.flags.model || parsedInput.flags.task || explicitSession);
+    const basicExecution: BasicExecutionConfig = {
+      enabled: config.get('harness.adaptiveExecution', true) !== false && session.profile?.category !== 'persona',
+      originalGoal: effectiveInput,
+      explicitModel,
+    };
+    if (explicitModel && !taskModelOverride && pinnedModel) taskModelOverride = pinnedModel;
+    return this._runStep(session, effectiveInput, history, stats, 0, onProgress, taskModelOverride, basicExecution);
   }
 
   /**
@@ -280,7 +293,7 @@ export class BrainEngine {
       clearInterrupt();
     }
 
-    const stepRes = await this._runStep(session, nextInput, currentHistory, stats, nextIteration, onProgress);
+    const stepRes = await this._runStep(session, nextInput, currentHistory, stats, nextIteration, onProgress, state.modelOverride || null, state.basicExecution);
     const planCont = savedState.planContinuation;
     if (!stepRes.interrupted && planCont) {
       if (planCont.currentStepId) {
@@ -332,7 +345,8 @@ export class BrainEngine {
     stats: ExecutionStats,
     startIteration: number = 0,
     onProgress: ProgressCallback | null = null,
-    modelOverride: string | null = null
+    modelOverride: string | null = null,
+    basicExecution?: BasicExecutionConfig
   ): Promise<EngineResult> {
     return agentLoop.runStep(
       session,
@@ -347,7 +361,8 @@ export class BrainEngine {
         isReadOnlyShellCommand: (cmd) => isReadOnlyShellCommand(cmd),
         formatOutput: (raw) => this._formatOutput(raw),
         truncateForHistory: (text: string, maxLen?: number) => this._truncateForHistory(text, maxLen),
-      }
+      },
+      basicExecution
     );
   }
 

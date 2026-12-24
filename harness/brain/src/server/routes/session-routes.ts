@@ -1,6 +1,7 @@
 // src/server/routes/session-routes.ts
 // Interactive Session, Chat Execution & HITL Decision REST API Routes
 
+import { withExplicitModelOverride } from '../../core/engine/adaptive-execution.js';
 import http from 'http';
 import url from 'url';
 import runner from '../../core/engine/runner.js';
@@ -169,7 +170,7 @@ export async function handleSessionRoutes(
     const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
 
     try {
-      const result = await runner.run(session, message, prevHistory);
+      const result = await withExplicitModelOverride(Boolean(overrideModel && modelManager.models.has(overrideModel)), () => runner.run(session, message, prevHistory));
 
       sendJson(res, 200, {
         success: true,
@@ -266,9 +267,9 @@ export async function handleSessionRoutes(
 
       const WINDOW_SIZE = resolveHistoryLimit(session.profile);
       const prevHistory = (session.history || []).slice(-WINDOW_SIZE);
-      const result = await runner.run(session, message, prevHistory, (evt: any) => {
+      const result = await withExplicitModelOverride(Boolean(overrideModel && modelManager.models.has(overrideModel)), () => runner.run(session, message, prevHistory, (evt: any) => {
         sendEvent('progress', evt);
-      });
+      }));
 
       sendEvent('done', {
         success: true,

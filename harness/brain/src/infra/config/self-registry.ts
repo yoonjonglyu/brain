@@ -218,6 +218,20 @@ const STATIC_SETTINGS: SettingDescriptor[] = [
     },
   },
   {
+    key: 'harness.adaptiveExecution',
+    category: 'harness',
+    description: 'Enable bounded BASIC-mode evidence-based quality model routing (separate from explicit PLAN mode and fallback).',
+    valueType: 'boolean',
+    riskTier: 2,
+    persistence: 'settings.json',
+    schema: z.boolean(),
+    get: async () => ({ value: config.get('harness.adaptiveExecution', true), source: config.getValueSource('harness.adaptiveExecution') }),
+    apply: async (v, ctx) => {
+      if (ctx.persist) config.setPersistent('harness.adaptiveExecution', v);
+      else config.set('harness.adaptiveExecution', v);
+    },
+  },
+  {
     key: 'harness.maxIterations',
     category: 'harness',
     description: 'Maximum agent loop iterations per turn (1..50).',

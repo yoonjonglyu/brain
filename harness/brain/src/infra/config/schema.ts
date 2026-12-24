@@ -56,6 +56,7 @@ export const AppConfigSchema = z.object({
   }).passthrough().default({} as any),
 
   harness: z.object({
+    adaptiveExecution: z.boolean().default(true),
     maxIterations: z.number().int().min(1).max(50).default(20),
     circuitBreakerThreshold: z.number().int().min(1).max(10).default(3),
     timeoutMs: z.number().int().default(60000),

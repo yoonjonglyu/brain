@@ -162,8 +162,11 @@ export function buildToolFeedbackXml(
 
   const anyFailed = results.some((r) => r && !r.success);
   const anySyntaxError = results.some((r) => r && r.syntaxError);
+  const requiresObservation = results.some((r) => r && (r.requiresObservation === true || r.doNotRetry === true));
 
-  if (anyFailed) {
+  if (requiresObservation) {
+    parts.push('  <instruction>Prior input may have produced an unverified outcome or is blocked. Do not repeat it blindly. Inspect current external state using allowed read-only tools, or report the uncertainty and stop.</instruction>');
+  } else if (anyFailed) {
     parts.push('  <instruction>⚠️ TOOL EXECUTION FAILED: Review the &lt;error&gt; and &lt;self_correction_hint&gt; above. Modify your parameters or approach, and retry with corrected &lt;tool_call&gt;s immediately.</instruction>');
   } else if (anySyntaxError) {
     parts.push('  <instruction>⚠️ SYNTAX WARNING: A patched file has a syntax error (&lt;syntax_verification_failed&gt;). Fix the code syntax immediately before proceeding.</instruction>');

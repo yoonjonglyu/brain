@@ -22,6 +22,7 @@ import {
   buildNoActionPromptXml,
   formatCompactToolArgs,
 } from '../../protocol/builder.js';
+import { desktopObservationEvidence, isDesktopInput, structuredOutcome, uncertainDesktopInput, type AdaptiveEvidence } from './adaptive-execution.js';
 import type { StepContext, ActionDispatchResult } from './types.js';
 
 const DESKTOP_GUI_TOOL_NAMES = new Set([
@@ -35,6 +36,7 @@ const DESKTOP_GUI_TOOL_NAMES = new Set([
   'typeKeysAsync',
   'sendHotkeyAsync',
   'focusWindowAsync',
+  'openAppAsync',
   'setClipboardAsync',
 ]);
 
@@ -70,15 +72,24 @@ export function extractAndStripVisionImages(
     session.context._desktopActive = true;
   }
 
-  const pending: Array<{ mimeType: string; base64: string; label?: string }> = Array.isArray(
+  let pending: Array<{ mimeType: string; base64: string; label?: string; desktopObservation?: boolean }> = Array.isArray(
     session.context._pendingVisionImages
   )
     ? [...session.context._pendingVisionImages]
     : [];
 
+  const desktop = tc?.skill === 'system' && !!tc.skillName && DESKTOP_GUI_TOOL_NAMES.has(tc.skillName);
+  const mayHaveChanged = Boolean(desktop && (isDesktopInput(tc) || tc?.skillName === 'focusWindowAsync' || tc?.skillName === 'openAppAsync') && (toolResult.success || uncertainDesktopInput(tc, toolResult)));
+  // Do not ask a model to interpret a pre-input screenshot as the current desktop. User-supplied images remain available.
+  if (mayHaveChanged) pending = pending.filter(img => !img.desktopObservation);
+  const appended: typeof pending = [];
+  const appendImage = (img: any) => {
+    const entry = desktop ? {...img, desktopObservation: true} : img;
+    pending.push(entry); appended.push(entry);
+  };
   let modified = false;
   if (toolResult._visionImage && typeof toolResult._visionImage === 'object' && toolResult._visionImage.base64) {
-    pending.push(toolResult._visionImage);
+    appendImage(toolResult._visionImage);
     delete toolResult._visionImage;
     modified = true;
   }
@@ -88,14 +99,14 @@ export function extractAndStripVisionImages(
       const parsed = JSON.parse(toolResult.output);
       if (parsed && typeof parsed === 'object') {
         if (parsed._visionImage && typeof parsed._visionImage === 'object' && parsed._visionImage.base64) {
-          pending.push(parsed._visionImage);
+          appendImage(parsed._visionImage);
           delete parsed._visionImage;
           modified = true;
         }
         if (Array.isArray(parsed._visionImages)) {
           for (const img of parsed._visionImages) {
             if (img && typeof img === 'object' && img.base64) {
-              pending.push(img);
+              appendImage(img);
             }
           }
           delete parsed._visionImages;
@@ -111,14 +122,14 @@ export function extractAndStripVisionImages(
   } else if (toolResult.output && typeof toolResult.output === 'object') {
     const cloned = { ...toolResult.output };
     if (cloned._visionImage && typeof cloned._visionImage === 'object' && cloned._visionImage.base64) {
-      pending.push(cloned._visionImage);
+      appendImage(cloned._visionImage);
       delete cloned._visionImage;
       modified = true;
     }
     if (Array.isArray(cloned._visionImages)) {
       for (const img of cloned._visionImages) {
         if (img && typeof img === 'object' && img.base64) {
-          pending.push(img);
+          appendImage(img);
         }
       }
       delete cloned._visionImages;
@@ -129,17 +140,18 @@ export function extractAndStripVisionImages(
     }
   }
 
-  if (pending.length > 0) {
-    // Image Observation Decay: retain only the 2 most recent frames
+  if (pending.length > 0 || mayHaveChanged) {
+    // Image Observation Decay: retain only the 2 most recent frames.
     session.context._pendingVisionImages = pending.slice(-2);
   }
+  if (desktop && appended.length > 0) toolResult.freshDesktopFrame = true;
 
   // Track latest desktop screenshot/inspection or generated image for automatic outbound delivery
   if (
     tc?.skill === 'system' &&
     (tc.skillName === 'captureScreenAsync' || tc.skillName === 'inspectDesktopAsync' || tc.skillName === 'generateImageAsync')
   ) {
-    const latestImg = pending[pending.length - 1];
+    const latestImg = appended[appended.length - 1];
     if (latestImg && latestImg.base64) {
       let filePath: string | undefined;
       try {
@@ -228,7 +240,7 @@ export class ResponseDispatcher {
             summary: 'shell.executeCommandAsync rejected due to empty command argument.',
           },
           undefined,
-          ctx.session.context?.layer?.user_answer
+          (ctx.originalGoal || ctx.session.context?.layer?.user_answer)
         );
         return { action: 'continue', nextInput: missingArgFeedback };
       }
@@ -254,7 +266,7 @@ export class ResponseDispatcher {
             summary: `Blocked by Hardline Security Blocklist: ${hardline.reason}`,
           },
           undefined,
-          ctx.session.context?.layer?.user_answer
+          (ctx.originalGoal || ctx.session.context?.layer?.user_answer)
         );
         return { action: 'continue', nextInput: blockedFeedback };
       }
@@ -281,7 +293,7 @@ export class ResponseDispatcher {
             summary: `Blocked by Doll Autonomous Sandbox: ${tc.skill}.${tc.skillName}`,
           },
           undefined,
-          ctx.session.context?.layer?.user_answer
+          (ctx.originalGoal || ctx.session.context?.layer?.user_answer)
         );
         return { action: 'continue', nextInput: dollBlockedFeedback };
       }
@@ -314,7 +326,7 @@ export class ResponseDispatcher {
                 summary: `Blocked unattended config mutation: ${settingKey}`,
               },
               undefined,
-              ctx.session.context?.layer?.user_answer
+              (ctx.originalGoal || ctx.session.context?.layer?.user_answer)
             );
             return { action: 'continue', nextInput: blockedFeedback };
           }
@@ -351,7 +363,9 @@ export class ResponseDispatcher {
           state: {
             iteration: ctx.iteration,
             currentInput: ctx.currentInput,
-            originalUserInput: ctx.session.context?.layer?.user_answer || ctx.currentInput,
+            originalUserInput: (ctx.originalGoal || ctx.session.context?.layer?.user_answer) || ctx.currentInput,
+            modelOverride: ctx.modelOverride,
+            basicExecution: ctx.basicExecution,
             currentHistory: ctx.currentHistory,
             stats: ctx.stats,
             rawOutput,
@@ -400,7 +414,6 @@ export class ResponseDispatcher {
     }
 
     const hasDesktopGuiBatch =
-      toolCalls.length > 1 &&
       toolCalls.some((tc) => tc.skill === 'system' && DESKTOP_GUI_TOOL_NAMES.has(tc.skillName));
     const hasOrderedBatch = hasDesktopGuiBatch || (toolCalls.length > 1 &&
       toolCalls.some((tc) => !canRunReadOnlyInParallel(tc, isReadOnlyShellCommandFn)));
@@ -443,10 +456,25 @@ export class ResponseDispatcher {
           });
           continue;
         }
+        const inputSignature = isDesktopInput(tc) ? tc.skillName + ':' + JSON.stringify(Object.keys(tc.args || {}).filter(k => !['verifyChange','observationId'].includes(k)).sort().map(k => [k,tc.args[k]])) : '';
+        if (inputSignature && (ctx.toolGuardrailTracker.pendingDesktopObservation || ctx.toolGuardrailTracker.lastDesktopMutationSignature === inputSignature)) {
+          executed.push({ tc, toolResult: { request_id: tc.request_id, skill: tc.skill, skillName: tc.skillName, success: false, skipped: true, doNotRetry: true, requiresObservation: true, error: 'Desktop input not dispatched: inspect the current state before repeating an input or acting on an uncertain prior outcome.', summary: 'Fresh desktop observation required.' } });
+          continue;
+        }
         const execRes = await executeToolFn(tc, ctx.session, ctx.iteration);
         const tr = execRes.toolResult;
+        const observation = desktopObservationEvidence(tc, tr);
+        if (observation.freshDesktopObservation) {
+          ctx.toolGuardrailTracker.pendingDesktopObservation = false;
+          ctx.toolGuardrailTracker.lastDesktopMutationSignature = '';
+        }
+        if (inputSignature && tr?.success) ctx.toolGuardrailTracker.lastDesktopMutationSignature = inputSignature;
+        if (observation.uncertainDesktop) {
+          ctx.toolGuardrailTracker.pendingDesktopObservation = true;
+          tr.requiresObservation = true;
+        }
         executed.push({ tc, toolResult: tr });
-        if (isDesktopGui && !tr?.success && tr?.blocked) {
+        if (isDesktopGui && !tr?.success && (tr?.blocked || structuredOutcome(tr)?.blocked)) {
           blockedDesktopReason = String(tr.error || tr.code || 'blocked');
         }
       }
@@ -461,6 +489,7 @@ export class ResponseDispatcher {
 
     // 3. Aggregate results and check guardrails / circuit breaker
     const allToolResults: any[] = [];
+    let adaptiveEvidence: AdaptiveEvidence = {};
     let pollingCircuitTriggered = false;
     let pollingTaskId = 'unknown';
     let duplicateWarningNote = '';
@@ -472,6 +501,12 @@ export class ResponseDispatcher {
     for (const { tc, toolResult } of executed) {
       extractAndStripVisionImages(ctx.session, toolResult, tc);
       allToolResults.push(toolResult);
+      const evidence = desktopObservationEvidence(tc, toolResult);
+      if (evidence.visual) adaptiveEvidence.visual = true;
+      if (evidence.freshDesktopObservation) adaptiveEvidence = {...adaptiveEvidence, visual: true, freshDesktopObservation: true, uncertainDesktop: false};
+      if (evidence.uncertainDesktop || (isDesktopInput(tc) && toolResult.requiresObservation)) adaptiveEvidence = {...adaptiveEvidence, uncertainDesktop: true, freshDesktopObservation: false};
+      const risk = skillRegistry.getFunctionMetadata(tc.skill, tc.skillName)?.riskTier ?? 1;
+      if (toolResult.success && risk >= 3 && !(tc.skill === "shell" && isReadOnlyShellCommandFn(tc.args?.command || ""))) adaptiveEvidence.highRisk = true;
 
       const currentSig = `${tc.skill}.${tc.skillName}:${JSON.stringify(tc.args || {})}`;
       const toolKey = `${tc.skill}.${tc.skillName}`;
@@ -685,12 +720,13 @@ export class ResponseDispatcher {
     const nextInput = buildToolFeedbackXml(
       allToolResults,
       undefined,
-      ctx.session.context?.layer?.user_answer,
-      duplicateWarningNote || undefined
+      (ctx.originalGoal || ctx.session.context?.layer?.user_answer),
+      [duplicateWarningNote, ctx.toolGuardrailTracker.pendingDesktopObservation ? "Input outcome is uncertain: inspect external state before any further desktop input. Do not blindly retry or claim completion." : ""].filter(Boolean).join(" ") || undefined
     );
     return {
       action: 'continue',
       nextInput,
+      adaptiveEvidence,
     };
   }
 

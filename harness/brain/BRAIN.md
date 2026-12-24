@@ -917,3 +917,7 @@ journalctl -u brain-gateway -f
 - `skill.hydrateToolsAsync`는 네임스페이스 또는 정식 함수명 단위의 스키마 로딩만 담당합니다. 프로파일 실행 권한은 별도 정책으로 검증하고 미사용 도구는 사용자 턴 2회 뒤 메타데이터와 함께 만료합니다.
 - HITL 승인 시 SQLite 트랜잭션으로 실행 시작 상태를 먼저 기록합니다. 결과가 확인되지 않은 실행을 자동으로 반복하지 않으며 현재 인터럽트 ID와 실행 단계를 비교한 뒤 제거합니다.
 - RSI 숫자 단축 명령(`/rsi 1 --full`)은 `show`로 정규화합니다. 상세 동작은 `docs/ELASTIC_CONTEXT.md`, `docs/GUARDS.md`, `docs/STATE.md`를 참고하십시오.
+
+### BASIC adaptive execution
+
+Preserve the original user objective. Adaptive BASIC uses existing planner/verifier assignments on evidence (complex entry, fresh vision, uncertain desktop outcome, high-risk completion or repeated no progress), at most four decisions per segment, never a separate inference call. It does not grant permission or replace explicit model pins/PLAN/Doll policy. Desktop input dispatch is not task completion: obtain fresh external evidence before repeating uncertain input, and report unresolved outcomes.

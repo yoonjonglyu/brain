@@ -661,6 +661,7 @@ export class PromptBook {
       activeSkillXml,
       domainLessonsXml,
       harnessGuidanceXml ? `  ${harnessGuidanceXml}` : '',
+      !isPersona && typeof options.adaptiveInstruction === 'string' ? `  <execution_policy>${escapeXml(options.adaptiveInstruction)}</execution_policy>` : '',
       profileContextXml,
       selfAwarenessXml,
       skillCatalogXml,

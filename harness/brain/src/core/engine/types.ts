@@ -2,6 +2,7 @@
 // Engine & Loop abstractions for Brain Agent Execution
 
 import type { Session, ExecutionStats, EngineResult } from 'types';
+import type { AdaptiveEvidence, BasicExecutionConfig } from './adaptive-execution.js';
 import type { ToolCallParsed } from '../../protocol/parser.js';
 
 export type ProgressCallback = (evt: {
@@ -26,6 +27,8 @@ export interface StepContext {
   maxIterations: number;
   onProgress: ProgressCallback | null;
   modelOverride: string | null;
+  basicExecution?: BasicExecutionConfig;
+  originalGoal?: string;
   toolGuardrailTracker: {
     lastSignature: string;
     failureStreak: number;
@@ -37,12 +40,15 @@ export interface StepContext {
     batchSuccessStreak?: number;
     successSignatureCounts?: Record<string, number>;
     pollingCount?: number;
+    pendingDesktopObservation?: boolean;
+    lastDesktopMutationSignature?: string;
   };
 }
 
 export interface ActionDispatchResult {
   action: 'continue' | 'return' | 'break';
   nextInput?: string;
+  adaptiveEvidence?: AdaptiveEvidence;
   result?: EngineResult;
 }
 

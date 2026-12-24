@@ -1,6 +1,7 @@
 // src/core/engine/agent-loop.ts
 // Single Responsibility: Agent Reasoning -> Action -> Observation Loop Controller
 
+import { AdaptiveExecutionPolicy, type BasicExecutionConfig } from './adaptive-execution.js';
 import logger from '../../infra/log/index.js';
 import harness, { HarnessGuardrailError } from '../../harness/index.js';
 import cacheManager from '../../infra/cache/index.js';
@@ -79,17 +80,21 @@ export class AgentLoop {
       isReadOnlyShellCommand: (cmd: string) => boolean;
       formatOutput: (text: string) => string;
       truncateForHistory: (text: string, maxLen?: number) => string;
-    }
+    },
+    basicExecution?: BasicExecutionConfig
   ): Promise<EngineResult> {
     const cfgGet = (configManager as any)?.get ? (k: string, d: any) => (configManager as any).get(k, d) : (_k: string, d: any) => d;
     const maxIterations = (session.context?.runtime as any)?.maxIterations || cfgGet('harness.maxIterations', DEFAULT_MAX_ITERATIONS);
     const maxSecurityBreaches = cfgGet('harness.maxGuardrailBreaches', DEFAULT_MAX_SECURITY_BREACHES);
     const maxXmlRetries = cfgGet('harness.maxXmlRetries', DEFAULT_MAX_XML_RETRIES);
 
+    const adaptive = basicExecution ? new AdaptiveExecutionPolicy(basicExecution) : null;
+    const originalGoal = basicExecution?.originalGoal;
     let iteration = startIteration;
     let currentInput = input;
     const currentHistory = [...history];
     let stickyTurnModel: string | null = null;
+    let visionOmitted = false;
     const lastApprovedSig =
       typeof (session.context as any)?._lastApprovedToolSig === 'string'
         ? (session.context as any)._lastApprovedToolSig
@@ -105,6 +110,7 @@ export class AgentLoop {
       lastSuccessSignature: lastApprovedSig,
       identicalSuccessStreak: lastApprovedSig ? 1 : 0,
       pollingCount: 0,
+      pendingDesktopObservation: false,
     };
     let consecutiveSecurityBreaches = 0;
     let consecutiveXmlFailures = 0;
@@ -137,7 +143,7 @@ export class AgentLoop {
 
       // [In-Turn Sticky Model & Stuck-Loop Escalator] Keep a healthy fallback model for remaining iterations of this turn
       let activeStepModel = modelOverride || stickyTurnModel;
-      if ((toolGuardrailTracker.failureStreak >= 2 || toolGuardrailTracker.toolNameFailureStreak >= 2) && !activeStepModel) {
+      if (!adaptive && (toolGuardrailTracker.failureStreak >= 2 || toolGuardrailTracker.toolNameFailureStreak >= 2) && !activeStepModel) {
         const fallbackEscalator = modelManager.defaultModelId || cfgGet('default.model', '') || null;
         const primaryEscalator = modelManager.getStageModel ? modelManager.getStageModel('verifier') : fallbackEscalator;
         const baselineModel = modelManager.activeModelId || modelManager.defaultModelId;
@@ -192,13 +198,19 @@ export class AgentLoop {
         return { output: 'Doll token budget exhausted.', stats, history: currentHistory, isAborted: true };
       }
       try {
+        if (originalGoal && session.context?.cache) session.context.cache.taskGoal = originalGoal.slice(0, 200);
         const baseLayer = contextManager.getLayer(session);
-        const loopLayer = loopCompactedSummary
-          ? { ...baseLayer, chat_summary: loopCompactedSummary }
-          : baseLayer;
+        const loopLayer = { ...baseLayer, ...(loopCompactedSummary ? {chat_summary: loopCompactedSummary} : {}), ...(originalGoal ? {user_answer: originalGoal} : {}) };
         const rawPendingImages = Array.isArray(session.context?._pendingVisionImages)
           ? session.context._pendingVisionImages.slice(-2)
           : [];
+        const baseModel = activeStepModel || session.context?.model || modelManager.getActiveModelId?.() || null;
+        const quality = adaptive?.select({ iteration, hasImages: rawPendingImages.length > 0, repeatedFailure: toolGuardrailTracker.failureStreak >= 2 || toolGuardrailTracker.toolNameFailureStreak >= 2, repeatedSuccess: toolGuardrailTracker.identicalSuccessStreak >= 2 || ((toolGuardrailTracker as any).batchSuccessStreak || 0) >= 2 || Object.values((toolGuardrailTracker as any).successSignatureCounts || {}).some(n => Number(n) >= 2), baseline: baseModel, manager: modelManager, excluded: excludedSchemaModels });
+        if (quality) {
+          if (quality.modelId) activeStepModel = quality.modelId;
+          logger.info('[Engine] Adaptive BASIC quality decision', {stage: quality.stage, reason: quality.reason, model: quality.modelId || baseModel, switched: Boolean(quality.modelId)});
+          onProgress?.({type: 'adaptive_routing', stage: quality.stage, reason: quality.reason, model: quality.modelId || baseModel, message: 'Adaptive BASIC: ' + quality.reason});
+        }
         let pendingImages = rawPendingImages;
         if (pendingImages.length > 0) {
           const targetModelId = activeStepModel || session.context?.model || modelManager.getActiveModelId?.() || '';
@@ -206,7 +218,7 @@ export class AgentLoop {
           if (caps && caps.supportsVision === false) {
             const visionModel = modelManager.getSpecializedModel ? modelManager.getSpecializedModel('image') : null;
             if (
-              visionModel &&
+              !basicExecution?.explicitModel && visionModel &&
               visionModel !== targetModelId &&
               modelManager.models?.has(visionModel) &&
               modelManager.getModelCapabilities?.(visionModel)?.supportsVision !== false
@@ -216,9 +228,12 @@ export class AgentLoop {
             } else {
               logger.warn(`[Engine] Active model [${targetModelId}] does not support vision inputs and no vision fallback is registered; omitting frame attachments.`);
               pendingImages = [];
+              visionOmitted = true;
             }
           }
         }
+        if (pendingImages.length > 0) visionOmitted = false;
+        const adaptiveInstruction = [quality?.instruction, adaptive?.hasUnresolvedDesktopOutcome() ? 'Desktop outcome is unverified. Inspect latest state before more input, or report uncertainty.' : '', visionOmitted ? 'The selected model cannot accept the latest image. Do not infer unseen visual content; report that the image was not analyzed.' : ''].filter(Boolean).join(' ');
         const requestedStepModel = activeStepModel || session.context?.model || modelManager.getActiveModelId?.() || null;
         rawOutput = await harness.execute(
           session.profile?.profileId || session.context?.role || 'developer',
@@ -230,6 +245,7 @@ export class AgentLoop {
             cacheXml: cacheManager.buildXmlContext(session),
             session,
             modelOverride: activeStepModel,
+            ...(adaptiveInstruction ? {adaptiveInstruction} : {}),
             ...(excludedSchemaModels.size > 0 ? { excludeModelIds: Array.from(excludedSchemaModels) } : {}),
             iteration,
             _callMeta: callMeta,
@@ -249,7 +265,7 @@ export class AgentLoop {
         const succeededModel = callMeta.modelId || (typeof (harness as any).getLastModelId === 'function'
           ? (harness as any).getLastModelId()
           : null);
-        if (succeededModel && !modelOverride && succeededModel !== requestedStepModel) {
+        if (succeededModel && !modelOverride && !quality && succeededModel !== requestedStepModel) {
           stickyTurnModel = succeededModel;
         }
         // Reset security breach tracker on successful harness execution
@@ -377,6 +393,7 @@ export class AgentLoop {
       const parsed: any = validation.data || {};
       const actionType = detectActionType(rawOutput);
       contextManager.update(session, parsed.context_layer);
+      if (originalGoal && session.context?.layer) session.context.layer.user_answer = originalGoal;
 
       if (parsed.thinking) {
         logger.info(`[Engine][Thinking] ${parsed.thinking.substring(0, 300)}`);
@@ -397,6 +414,8 @@ export class AgentLoop {
         maxIterations,
         onProgress,
         modelOverride,
+        basicExecution,
+        originalGoal,
         toolGuardrailTracker,
       };
 
@@ -410,6 +429,7 @@ export class AgentLoop {
           helpers.isReadOnlyShellCommand,
           helpers.truncateForHistory
         );
+        adaptive?.observe(dispatchRes.adaptiveEvidence);
         if (dispatchRes.action === 'return' && dispatchRes.result) {
           return dispatchRes.result;
         }
@@ -429,7 +449,13 @@ export class AgentLoop {
 
       if (actionType === 'final_response' && parsed.final_response) {
         const dispatchRes = responseDispatcher.handleFinalResponse(parsed, ctx, helpers.formatOutput);
-        if (dispatchRes.result) return dispatchRes.result;
+        if (dispatchRes.result) {
+          if (adaptive?.hasUnresolvedDesktopOutcome()) {
+            dispatchRes.result.output = String(dispatchRes.result.output || '') + '\n\n[Unverified desktop outcome] Input result was not independently confirmed. Inspect the external state before repeating it.';
+          }
+          if (adaptive && visionOmitted) dispatchRes.result.output = String(dispatchRes.result.output || '') + '\n\n[Visual input not analyzed] The selected model could not accept the image.';
+          return dispatchRes.result;
+        }
       }
 
       if (actionType === 'error_response' && parsed.error_response) {

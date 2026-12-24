@@ -1,6 +1,7 @@
 // src/server/routes/openai-compat-routes.ts
 // Business AI Service Gateway: OpenAI-Compatible Completions, Image Generation & OpenAPI 3.1 Spec
 
+import { withExplicitModelOverride } from '../../core/engine/adaptive-execution.js';
 import crypto from 'crypto';
 import http from 'http';
 import url from 'url';
@@ -429,7 +430,7 @@ export async function handleOpenAiCompatRoutes(
 
       try {
         sendChunk({ role: 'assistant' }, null);
-        const result = await runner.run(session, effectivePrompt, prevHistory);
+        const result = await withExplicitModelOverride(Boolean(modelOverride), () => runner.run(session, effectivePrompt, prevHistory));
         const outputText = String(result.output || '');
         const totalTokens = Number(result.stats?.tokens || 0);
         if (totalTokens > 0) {
@@ -469,7 +470,7 @@ export async function handleOpenAiCompatRoutes(
     }
 
     try {
-      const result = await runner.run(session, effectivePrompt, prevHistory);
+      const result = await withExplicitModelOverride(Boolean(modelOverride), () => runner.run(session, effectivePrompt, prevHistory));
       const totalTokens = Number(result.stats?.tokens || 0);
       if (totalTokens > 0) {
         agentBackend.tenantStore.updateTenantQuotas(tenant.tenantId, totalTokens);
