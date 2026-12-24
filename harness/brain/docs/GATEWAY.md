@@ -93,6 +93,13 @@ Brain Gateway는 시스템의 **외부 접점(Ingress Perimeter)**을 총괄하�
 - **`GET /v1/checkpoints`**, **`GET /v1/checkpoints/:id/diff`**, **`POST /v1/checkpoints/rollback`**: 섀도우 깃 체크포인트 Diff 미리보기 및 롤백.
 - **`GET /v1/budget`**: 일일/월간 API 비용 원장(`budget.db`) 및 예산 한도 조회.
 
+### 2.8 8) 실시간 멀티모달 라이브 스트리밍 API (Web Cockpit Live Studio)
+- **`GET /v1/live/sessions`**: Gemini Live 설정 여부(`geminiConfigured`), 기본 모델 및 활성 라이브 세션 목록 조회.
+- **`POST /v1/live/sessions`**: 양방향 Gemini Live 세션 생성 (`{ model?, modalities?: ['AUDIO' | 'TEXT'], systemInstruction? }`).
+- **`GET /v1/live/sessions/:id/stream`**: SSE 다운스트림 (`connected`, `ready`, `text`, `audio` 24kHz PCM16, `transcript`, `interrupted`, `turnComplete`, `error`, `closed`).
+- **`POST /v1/live/sessions/:id/media`**: 실시간 업스트림 청크 주입 (`kind: 'audio'` 16kHz PCM16 | `'video'` 1fps JPEG | `'text'`).
+- **`DELETE /v1/live/sessions/:id`**: 라이브 세션 종료 및 리소스 정리 (전역/원격 킬스위치와도 연동됨). 상세 구조는 [Live Voice Architecture](LIVE_VOICE_CONTROL_ARCHITECTURE.md) 참고.
+
 ---
 
 ## 4. 메신저 연동 및 승인 워크플로우 (Telegram · Slack · Discord Gateway)
@@ -100,8 +107,9 @@ Brain Gateway는 시스템의 **외부 접점(Ingress Perimeter)**을 총괄하�
 터미널이나 웹 화면을 보고 있지 않더라도, 모바일/데스크톱 메신저로 대화·파일 첨부·원격 화면 스냅샷·진행률 확인 및 고위험 작업 승인을 처리할 수 있는 멀티 게이트웨이 파이프라인입니다:
 - **대화형 설정 마법사 & 창 없는 Windows 대화형 태스크**: `brain gateway setup` (또는 `/setup 8`)으로 Telegram / Slack / Discord 토큰 설정 및 라이브 봇 검증을 수행하며, Windows에서는 `brain gateway startup`으로 `wscript.exe` 기반 창 없는 Interactive Logon Task(`Priority=4`, Session 1 GUI 접근 가능)를 등록해 콜드 부팅 시에도 상시 구동됩니다.
 - **세션 격리**: 기본 채널 단위(`telegram-<chatId>`, `slack-<channelId>`, `discord-<channelId>`) 및 `GATEWAY_SESSION_SCOPE=thread` 기반 스레드 단위 격리를 지원합니다.
-- **멀티모달 첨부 · `/desktop snap` · 실시간 진행률**: `media-handler.ts`(Telegram/Slack/Discord 최대 15MB 첨부 다운로드), 플랫폼별 이벤트 중복 제거(dedup), Telegram `sendPhoto` 기반 `/desktop snap` 스크린샷 전송, 디바운스 기반 실시간 진행률 편집(`progress-updater.ts`)을 제공합니다.
-- **3버튼 HITL 범위 · 발신자 RBAC · 감사 로그**: Telegram/Slack/Discord에서 `[1회 승인 (Once) / 세션 허용 (Session) / 거절 (Reject)]` 3버튼 HITL 승인 범위와 콜백 단계의 `src/guards/rbac.ts`(`admin`/`operator`/`viewer`) 검증, `audit.db` 불변 감사 로그(`/logs audit`)를 지원합니다.
+- **멀티모달 첨부 · 음성 STT · 영상 분석 · `/desktop snap`**: `media-handler.ts`가 Telegram(`photo`, `document`, `voice`, `audio`, `video`, `video_note`)·Slack·Discord 첨부(최대 15MB)를 다운로드합니다. 오디오는 **로컬 CLI(`BRAIN_STT_CMD`/`BRAIN_WHISPER_CMD`) → Gemini 멀티모달(`inlineData`) → OpenAI Whisper → Groq Whisper** 순으로 자동 전사하며, 영상은 Gemini 멀티모달로 음성 전사 및 화면 요약을 함께 추출합니다. 에이전트는 `voice.transcribeAudioFileAsync` / `voice.analyzeVideoFileAsync` 도구로 로컬 오디오·영상 파일도 직접 읽을 수 있습니다.
+- **인라인 원격 중단 (`🛑 중단`)**: Telegram/Slack/Discord 진행률 메시지에 `kill_switch:<sessionId>` 버튼을 부착하며, RBAC 검증 후 `AbortSignal`을 LLM 호출·에이전트 루프·도구 배치·플랜·중첩 자식 세션·MCP 요청·게이트웨이 대기열 및 활성 Live 세션까지 전파합니다.
+- **3버튼 HITL 범위 · 발신자 RBAC · 감사 로그 · Doll 패리티**: Telegram/Slack/Discord에서 `[1회 승인 (Once) / 세션 허용 (Session) / 거절 (Reject)]` 3버튼 HITL 승인 범위, Discord 네이티브 슬래시 커맨드 자동 동기화, `src/guards/rbac.ts`(`admin`/`operator`/`viewer`) 검증, `audit.db` 불변 감사 로그(`/logs audit`), 멀티채널 Doll 페르소나 표현([Doll Embodiment](DOLL_EMBODIMENT.md))을 지원합니다.
 
 ```
  [Harness: Tier 4 Tool Call Detected]

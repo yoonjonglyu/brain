@@ -1,7 +1,7 @@
 # Live Voice & Realtime Desktop Control Architecture (Skydive-Style Roadmap)
 
-> **Current implementation status (Unreleased):** Phase 1 is available as explicit `voice` tools and `voice-control` skill: local OS TTS, one-shot STT via `BRAIN_STT_CMD` or supported Windows recognition, voice status and session/desktop kill-switch. Work profiles allow the skill; character personas remain text-only. Multi-channel voice-note STT and RBAC-checked remote stop are implemented in gateway channels. Phase 2 is a prototype (`live-session-client.ts`, `live-orchestrator.ts`, `screen-streamer.ts`, `live-safety-gate.ts`, `overlay-bridge.ts`): WebSocket session, screen frame streaming, caller-provided PCM chunks, steering, idle/pause, safety checks and in-memory annotation state. `audio-stream.ts` native capture/playback, global PTT and double-Esc hotkeys, native click-through HUD and end-to-end real microphone/speaker operation are **planned, not implemented or verified**. The sections below describe the target architecture/phase roadmap, not a claim that all components ship. No automatic microphone activation. The current stop implementation propagates cancellation through active session/plan/child loops and supported request/tool transports, including MCP; queued gateway turns also respect the stop epoch. Completed external effects are not undone, and uncooperative tools cannot be guaranteed to stop immediately. See [Gateway](GATEWAY.md) and [MCP](MCP.md).
-> **현재 구현 범위:** 1단계는 명시적 음성 도구·스킬과 단발 STT/TTS, 상태 확인 및 중단 기능입니다. 2단계는 Live 연결·화면 스트리밍·호출자가 전달한 PCM·안전 게이트·주석 상태의 프로토타입입니다. 전역 PTT, Esc 두 번 입력 훅, 실제 마이크 연속 캡처 및 재생, 네이티브 오버레이는 예정 기능이며 실기기 통합 검증이 완료되지 않았습니다. 아래 내용은 목표 설계입니다. See [Roles](ROLES.md) and [Gateway](GATEWAY.md).
+> **Current implementation status (Unreleased):** Phase 1 ships explicit `voice` tools (`speakAsync`, `listenOnceAsync`, `transcribeAudioFileAsync`, `analyzeVideoFileAsync`, `triggerKillSwitchAsync`, `getVoiceStatusAsync`) and the `voice-control` skill. Gateway channels automatically transcribe voice/audio (`BRAIN_STT_CMD`/`BRAIN_WHISPER_CMD` → Gemini multimodal `inlineData` → OpenAI Whisper → Groq Whisper) and analyze video/`video_note` attachments via Gemini multimodal, alongside RBAC-checked inline remote stop (`🛑 중단`). Phase 2 includes the Gemini Live WebSocket client (`live-session-client.ts`), desktop orchestrator prototype (`live-orchestrator.ts`, `screen-streamer.ts`, `live-safety-gate.ts`, `overlay-bridge.ts`), and the modular **Web Cockpit Live Studio** (`src/modules/live-control/live-bridge.ts`, `src/server/routes/live-routes.ts`, `src/server/web/live-stream.js`) for browser-based 16kHz PCM mic, 1fps camera/screen JPEG frames, barge-in text, and 24kHz PCM audio playback via `/v1/live/*`. Native OS global PTT / double-Esc hotkeys, native OS click-through HUD overlay, and non-browser native Node audio capture remain **planned**. Stop cancellation propagates through active session/plan/child loops, MCP requests, queued gateway turns, and active Live Studio sessions. See [Gateway](GATEWAY.md) and [MCP](MCP.md).
+> **현재 구현 범위:** 1단계 음성/오디오/영상 파일 분석 도구(`transcribeAudioFileAsync`, `analyzeVideoFileAsync` 포함)와 멀티채널 자동 STT·영상 분석·인라인 원격 중단이 구현되어 있습니다. 2단계에서는 Gemini Live 클라이언트와 **Web Cockpit Live Studio**(`/v1/live/*` + `live-stream.js`: 브라우저 마이크 16kHz PCM, 카메라/화면 1fps JPEG, 24kHz PCM 오디오 재생)까지 모듈화되어 있으며, OS 전역 PTT/더블-Esc 훅과 네이티브 투명 오버레이는 향후 과제입니다. See [Roles](ROLES.md) and [Gateway](GATEWAY.md).
 
 ## 1. 개요 및 설계 원칙
 
@@ -25,12 +25,12 @@
 1단계는 별도 대형 런타임 모듈을 만들지 않고 **에이전트 툴 + 표준 스킬 + 경량 호스트 훅**으로 구성합니다.
 
 ### 2.1 구성 요소
-| 구분 | 위치 (예정) | 역할 |
+| 구분 | 위치 | 역할 |
 | --- | --- | --- |
-| **Agent Tool** | `src/agent-tools/voice/` (`index.ts`, `skill.json`) | `voice.listenOnceAsync` (로컬 STT / 마이크 녹음 변환), `voice.speakAsync` (로컬 TTS 출력), `voice.getStatusAsync` |
+| **Agent Tool** | `src/agent-tools/voice/` (`index.ts`, `skill.json`) | `speakAsync`, `listenOnceAsync`, `transcribeAudioFileAsync`(오디오/음악 파일 전사·분석), `analyzeVideoFileAsync`(영상 음성+화면 분석), `triggerKillSwitchAsync`, `getVoiceStatusAsync` |
 | **Standard Skill** | `skills/voice-control/SKILL.md` | 음성 명령 해석 규칙(짧은 구어체 확인, 파괴적 작업 전 음성 확인, 실행 중 중단 대응 지침) |
-| **전역 훅 & 킬스위치** | `src/modules/desktop/windows-bridge-executor.ts` 확장 | 전역 PTT 단축키(예: `Alt+Space`) 및 비상 정지(`Esc` 2회 연타) 이벤트 브리지 |
-| **실행 중 Barge-in** | `src/core/engine/runner.ts` (`AbortController` 연동) | 작업 실행 중 새 PTT 입력 수신 시 진행 중인 루프를 즉시 `abort()`하고 새 지시로 전환 |
+| **Web Cockpit Live Studio** | `src/modules/live-control/live-bridge.ts`, `src/server/routes/live-routes.ts`, `src/server/web/live-stream.js` | 브라우저 마이크(16kHz PCM) + 카메라/화면(1fps JPEG) 업스트림 및 SSE 24kHz PCM 오디오 재생 브릿지 |
+| **실행 중 Barge-in & 중단** | `src/core/engine/runner.ts`, `agent-loop.ts`, `plan-coordinator.ts`, `response-dispatcher.ts` | `AbortSignal`을 LLM·에이전트/플랜/도구 루프·자식 세션·MCP·게이트웨이 큐·Live 세션까지 연쇄 전파 |
 
 ### 2.2 1단계 데이터 흐름
 1. 사용자가 전역 PTT 단축키(`Alt+Space`)를 누르고 말함 → 로컬 STT(Whisper 로컬 바이너리 또는 OS/브라우저 Speech API)로 텍스트 변환.

@@ -2,6 +2,8 @@
 
 Brain loads external MCP servers into the dynamic tool registry over stdio or HTTP. The curated 12-preset catalog is a convenience, not a guarantee that third-party packages are installed, trusted, or compatible. Inspect the preset and permissions before connecting.
 
+> **Plugin vs. MCP boundary**: Use **Plugins** (`plugins/*`, `/plugin`) for in-process zero-dependency local extensions that need slash commands, tool middleware, or direct kernel hooks. Use **MCP** (`/mcp`) for out-of-process standard protocol servers (external SaaS, multi-language runtimes, process/env isolation) — both register into the same unified tool registry for the model.
+
 ## Quick start / 빠른 시작
 
 메신저나 CLI에서 `/mcp catalog`로 프리셋을 확인하고, 서버의 권한과 필요 환경 변수를 검토한 뒤 `/mcp install <preset> --no-connect`로 연결 없이 등록할 수 있습니다. 설정 완료 후 `/mcp reload <name>`으로 접속하고 `/mcp tools <name>` 및 `/mcp ping <name>`으로 진단합니다.
