@@ -270,6 +270,21 @@ async function runDesktopComputerUseSuite() {
     const somClickRes = await systemSkill.clickElementAsync(1);
     assert.strictEqual(somClickRes.success, true);
     assert.strictEqual(somClickRes.elementName, 'Run Build');
+    assert.strictEqual(somClickRes.verification?.verified, true, 'Mid-action verification must run by default');
+    assert.ok(somClickRes.verification?.driftWarning, 'Unchanged mock frame must surface driftWarning');
+
+    // Reusing the same SoM markId after a mutating action must be blocked as stale
+    const staleSomRes = await systemSkill.clickElementAsync(1);
+    assert.strictEqual(staleSomRes.success, false);
+    assert.strictEqual(staleSomRes.code, 'STALE_SOM_CACHE');
+
+    // Re-inspecting then switching active window must trigger WINDOW_DRIFT_DETECTED
+    await systemSkill.inspectDesktopAsync('', true, true);
+    activeWin = { handle: '2002', pid: 5555, processName: 'Photoshop', title: 'banner.psd', bounds: { x: -1920, y: 0, width: 1920, height: 1080 }, isActive: true, isMinimized: false, isMaximized: true };
+    const driftRes = await systemSkill.clickElementAsync(1);
+    assert.strictEqual(driftRes.success, false);
+    assert.strictEqual(driftRes.code, 'WINDOW_DRIFT_DETECTED');
+    activeWin = { handle: '1001', pid: 4242, processName: 'Code', title: 'Visual Studio Code', bounds: { x: 0, y: 0, width: 1200, height: 900 }, isActive: true, isMinimized: false, isMaximized: false };
 
     const typeRes = await systemSkill.typeKeysAsync('안녕하세요 Brain Desktop!');
     assert.strictEqual(typeRes.success, true);
@@ -298,7 +313,7 @@ async function runDesktopComputerUseSuite() {
     assert.strictEqual(blockedClick.blocked, true);
     assert.strictEqual(blockedClick.code, 'KILL_SWITCH_ENGAGED');
     computerUseGuard.resumeKillSwitch();
-    console.log('    ✅ System tools (inspect/clickElement/drag/scroll/Unicode/hotkey/focus) verified');
+    console.log('    ✅ System tools (inspect/clickElement/drift/stale-SoM/drag/scroll/Unicode/hotkey/focus) verified');
 
     // ── 5. /desktop CLI Slash Command ────────────────────────────────────────
     console.log('  ▶ 5. Verifying /desktop (/cu, /remote) slash commands...');

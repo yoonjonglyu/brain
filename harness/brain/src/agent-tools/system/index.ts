@@ -276,11 +276,15 @@ async function runOptionallyVerifiedDesktopAction(
   actionFn: () => Promise<any>,
   label: string
 ): Promise<any> {
-  if (!verifyChange) {
+  // Always run lightweight mid-action verification (window + frame diff) unless explicitly disabled (false).
+  // Attach after-frame image only when explicitly requested or when driftWarning triggers.
+  if (verifyChange === false) {
     return actionFn();
   }
+  const explicitFrame = verifyChange === true;
   const verifiedRes = await desktopDriver.executeVerifiedAction(actionFn, {
-    includeAfterFrame: true,
+    settleMs: isTestEnvironment() ? 0 : 220,
+    includeAfterFrame: explicitFrame,
   });
   if (verifiedRes?.afterFrame?.base64) {
     const { afterFrame, ...rest } = verifiedRes;
@@ -304,7 +308,7 @@ export async function mouseClickAsync(
   y: number | string,
   button: string = 'left',
   doubleClick: boolean = false,
-  verifyChange: boolean = false
+  verifyChange?: boolean
 ): Promise<any> {
   const targetX = Math.round(Number(x) || 0);
   const targetY = Math.round(Number(y) || 0);
@@ -315,7 +319,7 @@ export async function mouseClickAsync(
   const space = targetX > 1000 || targetY > 1000 ? 'physical' : 'normalized';
 
   const res = await runOptionallyVerifiedDesktopAction(
-    Boolean(verifyChange),
+    verifyChange,
     () => desktopDriver.click(targetX, targetY, normalizedBtn, isDouble, space),
     `click (${targetX},${targetY})`
   );
@@ -327,6 +331,8 @@ export async function mouseClickAsync(
       button: normalizedBtn,
       doubleClick: isDouble,
       blocked: res.blocked,
+      ...(res.doNotRetry ? { doNotRetry: true } : {}),
+      ...(res.remediation ? { remediation: res.remediation } : {}),
       code: res.code,
       error: res.error,
       ...(res.verification ? { verification: res.verification } : {}),
@@ -370,10 +376,10 @@ function translateLegacySendKeys(hotkey: string): string {
 /**
  * 7. Type Unicode Keys (Korean, English, symbols, newlines via Win32 SendInput)
  */
-export async function typeKeysAsync(text: string, verifyChange: boolean = false): Promise<any> {
+export async function typeKeysAsync(text: string, verifyChange?: boolean): Promise<any> {
   const str = String(text ?? '');
   const res = await runOptionallyVerifiedDesktopAction(
-    Boolean(verifyChange),
+    verifyChange,
     () => desktopDriver.typeText(str),
     'typeText'
   );
@@ -381,6 +387,8 @@ export async function typeKeysAsync(text: string, verifyChange: boolean = false)
     return {
       success: false,
       blocked: res.blocked,
+      ...(res.doNotRetry ? { doNotRetry: true } : {}),
+      ...(res.remediation ? { remediation: res.remediation } : {}),
       code: res.code,
       error: res.error,
       ...(res.verification ? { verification: res.verification } : {}),
@@ -398,11 +406,11 @@ export async function typeKeysAsync(text: string, verifyChange: boolean = false)
 /**
  * 8. Send Hotkey (supports "ctrl+s", "alt+tab", or legacy "^c" / "%{TAB}")
  */
-export async function sendHotkeyAsync(hotkey: string, verifyChange: boolean = false): Promise<any> {
+export async function sendHotkeyAsync(hotkey: string, verifyChange?: boolean): Promise<any> {
   const raw = String(hotkey || '').trim();
   const translated = translateLegacySendKeys(raw);
   const res = await runOptionallyVerifiedDesktopAction(
-    Boolean(verifyChange),
+    verifyChange,
     () => desktopDriver.sendHotkey(translated),
     `hotkey ${translated}`
   );
@@ -411,6 +419,8 @@ export async function sendHotkeyAsync(hotkey: string, verifyChange: boolean = fa
       success: false,
       hotkey: raw,
       blocked: res.blocked,
+      ...(res.doNotRetry ? { doNotRetry: true } : {}),
+      ...(res.remediation ? { remediation: res.remediation } : {}),
       code: res.code,
       error: res.error,
       ...(res.verification ? { verification: res.verification } : {}),
@@ -829,15 +839,23 @@ export async function inspectDesktopAsync(
     }
   } catch (err: any) {
     const errMsg = String(err?.message || err);
+    const isLocked = /DESKTOP_LOCKED/i.test(errMsg);
     return {
       success: false,
+      ...(isLocked ? { blocked: true, doNotRetry: true } : {}),
       error: `Desktop inspection failed: ${errMsg}`,
-      ...(process.platform === 'win32' && /handle is invalid|copyfromscreen/i.test(errMsg)
+      ...(isLocked
         ? {
-            code: 'DESKTOP_CAPTURE_UNAVAILABLE',
-            remediation: 'Screen capture requires an unlocked interactive desktop session.',
+            code: 'DESKTOP_LOCKED',
+            remediation: 'Windows workstation is locked or disconnected. Unlock the desktop before running Computer Use.',
           }
-        : {}),
+        : process.platform === 'win32' && /handle is invalid|copyfromscreen/i.test(errMsg)
+          ? {
+              code: 'DESKTOP_CAPTURE_UNAVAILABLE',
+              doNotRetry: true,
+              remediation: 'Screen capture requires an unlocked interactive desktop session.',
+            }
+          : {}),
     };
   }
 
@@ -920,13 +938,13 @@ export async function clickElementAsync(
   markId: number,
   button: string = 'left',
   doubleClick: boolean = false,
-  verifyChange: boolean = false
+  verifyChange?: boolean
 ): Promise<any> {
   const btnRaw = String(button || 'left').toLowerCase();
   const normalizedBtn: 'left' | 'right' | 'middle' =
     btnRaw === 'right' ? 'right' : btnRaw === 'middle' ? 'middle' : 'left';
   return runOptionallyVerifiedDesktopAction(
-    Boolean(verifyChange),
+    verifyChange,
     () => desktopDriver.clickElement(Number(markId), normalizedBtn, Boolean(doubleClick)),
     `clickElement #${markId}`
   );
@@ -941,13 +959,13 @@ export async function mouseDragAsync(
   toX: number,
   toY: number,
   button: string = 'left',
-  verifyChange: boolean = false
+  verifyChange?: boolean
 ): Promise<any> {
   const btnRaw = String(button || 'left').toLowerCase();
   const normalizedBtn: 'left' | 'right' | 'middle' =
     btnRaw === 'right' ? 'right' : btnRaw === 'middle' ? 'middle' : 'left';
   return runOptionallyVerifiedDesktopAction(
-    Boolean(verifyChange),
+    verifyChange,
     () => desktopDriver.drag(Number(fromX), Number(fromY), Number(toX), Number(toY), normalizedBtn, 'normalized'),
     `drag (${fromX},${fromY})->(${toX},${toY})`
   );

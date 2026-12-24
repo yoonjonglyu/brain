@@ -56,12 +56,20 @@ export function rectPhysicalToNorm(rect: DesktopRect, screen: ScreenInfo): Deskt
   };
 }
 
+const SOM_CACHE_TTL_MS = 20_000;
+const CAPTURE_BOUNDS_TTL_MS = 60_000;
+
 export class DesktopDriver {
   private static instance: DesktopDriver | null = null;
   private defaultExecutor: DesktopExecutor;
   private customExecutor: DesktopExecutor | null = null;
   private cachedScreen: { info: ScreenInfo; at: number } | null = null;
   private lastUiElements: UiElementMark[] = [];
+  private lastCaptureBounds: DesktopRect | null = null;
+  private lastCaptureHwnd: string | null = null;
+  private lastCaptureTitle: string | null = null;
+  private lastCaptureAt: number = 0;
+  private uiElementsStale: boolean = false;
 
   private constructor() {
     this.defaultExecutor = process.platform === 'win32'
@@ -84,10 +92,19 @@ export class DesktopDriver {
     this.customExecutor = executor;
     this.cachedScreen = null;
     this.lastUiElements = [];
+    this.lastCaptureBounds = null;
+    this.lastCaptureHwnd = null;
+    this.lastCaptureTitle = null;
+    this.lastCaptureAt = 0;
+    this.uiElementsStale = false;
   }
 
   public getLastUiElements(): UiElementMark[] {
     return [...this.lastUiElements];
+  }
+
+  private invalidateUiCache(): void {
+    this.uiElementsStale = true;
   }
 
   public async getSessionHealth(refresh: boolean = false): Promise<DesktopSessionHealth> {
@@ -161,10 +178,20 @@ export class DesktopDriver {
     }
 
     const res = await this.exec.focusWindow(target);
+    if (res.success) {
+      this.invalidateUiCache();
+    }
     if (res.success && res.window) {
       const postCheck = computerUseGuard.checkWindowAllowed(res.window);
       if (!postCheck.allowed) {
-        return { success: false, blocked: true, code: postCheck.code, error: postCheck.reason };
+        return {
+          success: false,
+          blocked: true,
+          doNotRetry: true,
+          code: postCheck.code,
+          error: postCheck.reason,
+          remediation: 'Do not retry desktop actions on a blocked window. Inform the user or switch to an allowed window.',
+        };
       }
     }
     return res;
@@ -210,21 +237,6 @@ export class DesktopDriver {
     }
 
     const activeWin = await this.exec.getActiveWindow();
-    const sensitiveDecision = computerUseGuard.checkSensitiveWindow(activeWin);
-    if (!sensitiveDecision.allowed) {
-      return {
-        success: false,
-        format,
-        mimeType: format === 'png' ? 'image/png' : 'image/jpeg',
-        width: 0,
-        height: 0,
-        originalWidth: 0,
-        originalHeight: 0,
-        screen: await this.getScreenInfo(),
-        activeWindow: activeWin,
-        error: sensitiveDecision.reason,
-      };
-    }
 
     let targetHwnd = options.hwnd;
     let targetWin: WindowInfo | null = null;
@@ -238,11 +250,14 @@ export class DesktopDriver {
         targetWin = wins[0];
       }
     }
+
     if (targetWin) {
       const targetCheck = computerUseGuard.checkWindowAllowed(targetWin);
       if (!targetCheck.allowed) {
         return {
           success: false,
+          code: targetCheck.code,
+          remediation: 'Do not retry capturing a blocked sensitive window. Switch to an allowed window or ask the user.',
           format,
           mimeType: format === 'png' ? 'image/png' : 'image/jpeg',
           width: 0,
@@ -252,6 +267,24 @@ export class DesktopDriver {
           screen: await this.getScreenInfo(),
           activeWindow: targetWin,
           error: targetCheck.reason,
+        };
+      }
+    } else {
+      const sensitiveDecision = computerUseGuard.checkSensitiveWindow(activeWin);
+      if (!sensitiveDecision.allowed) {
+        return {
+          success: false,
+          code: sensitiveDecision.code,
+          remediation: 'Do not retry capturing a blocked sensitive window. Switch to an allowed window or ask the user.',
+          format,
+          mimeType: format === 'png' ? 'image/png' : 'image/jpeg',
+          width: 0,
+          height: 0,
+          originalWidth: 0,
+          originalHeight: 0,
+          screen: await this.getScreenInfo(),
+          activeWindow: activeWin,
+          error: sensitiveDecision.reason,
         };
       }
     }
@@ -269,13 +302,36 @@ export class DesktopDriver {
     });
 
     this.cachedScreen = { info: raw.screen, at: Date.now() };
+    const effectiveWin = targetWin ?? raw.activeWindow ?? activeWin;
+    const captureRect: DesktopRect | null =
+      raw.captureBounds && raw.captureBounds.width > 0 && raw.captureBounds.height > 0
+        ? raw.captureBounds
+        : targetWin && targetWin.bounds.width > 0 && targetWin.bounds.height > 0
+          ? targetWin.bounds
+          : null;
+    const normRefScreen: ScreenInfo = captureRect
+      ? {
+          ...raw.screen,
+          virtualLeft: captureRect.x,
+          virtualTop: captureRect.y,
+          virtualWidth: captureRect.width,
+          virtualHeight: captureRect.height,
+        }
+      : raw.screen;
+
+    if (options.includeUiTree || options.drawSoM || options.drawGrid) {
+      this.lastCaptureBounds = captureRect;
+      this.lastCaptureHwnd = effectiveWin?.handle ? String(effectiveWin.handle) : null;
+      this.lastCaptureTitle = effectiveWin?.title || null;
+      this.lastCaptureAt = Date.now();
+    }
 
     const uiMarks: UiElementMark[] = [];
     const rawUiElements = toArray<any>(raw.uiElements);
     if (rawUiElements.length > 0) {
       rawUiElements.forEach((el, idx) => {
         const bPhys = el.boundsPhysical;
-        const bNorm = rectPhysicalToNorm(bPhys, raw.screen);
+        const bNorm = rectPhysicalToNorm(bPhys, normRefScreen);
         const centerNorm = {
           x: Math.round(clampNorm(bNorm.x + bNorm.width / 2)),
           y: Math.round(clampNorm(bNorm.y + bNorm.height / 2)),
@@ -293,6 +349,7 @@ export class DesktopDriver {
         });
       });
       this.lastUiElements = uiMarks;
+      this.uiElementsStale = false;
     }
 
     return {
@@ -332,7 +389,17 @@ export class DesktopDriver {
     const activeWin = await this.exec.getActiveWindow();
     const winCheck = computerUseGuard.checkWindowAllowed(activeWin);
     if (!winCheck.allowed) {
-      return { success: false, blocked: true, code: winCheck.code, error: winCheck.reason };
+      return {
+        success: false,
+        blocked: true,
+        doNotRetry: winCheck.code === 'SENSITIVE_APP_BLOCKED' || winCheck.code === 'KILL_SWITCH_ENGAGED',
+        code: winCheck.code,
+        error: winCheck.reason,
+        remediation:
+          winCheck.code === 'SENSITIVE_APP_BLOCKED'
+            ? 'Stop retrying clicks on this blocked window. Switch to an allowed window or ask the user.'
+            : undefined,
+      };
     }
 
     const cursor = mode === 'keyboard' ? null : await this.exec.getCursorPosition();
@@ -354,8 +421,28 @@ export class DesktopDriver {
       const px = { x: Math.round(x), y: Math.round(y) };
       return { px, norm: physicalToNorm(px.x, px.y, screen), screen };
     }
-    const px = normToPhysical(x, y, screen);
-    return { px, norm: { x: clampNorm(x), y: clampNorm(y) }, screen };
+
+    let effectiveScreen = screen;
+    if (
+      this.lastCaptureBounds &&
+      this.lastCaptureBounds.width > 0 &&
+      this.lastCaptureBounds.height > 0 &&
+      Date.now() - this.lastCaptureAt < CAPTURE_BOUNDS_TTL_MS
+    ) {
+      const activeWin = await this.exec.getActiveWindow().catch(() => null);
+      if (!this.lastCaptureHwnd || !activeWin || String(activeWin.handle) === this.lastCaptureHwnd) {
+        effectiveScreen = {
+          ...screen,
+          virtualLeft: this.lastCaptureBounds.x,
+          virtualTop: this.lastCaptureBounds.y,
+          virtualWidth: this.lastCaptureBounds.width,
+          virtualHeight: this.lastCaptureBounds.height,
+        };
+      }
+    }
+
+    const px = normToPhysical(x, y, effectiveScreen);
+    return { px, norm: { x: clampNorm(x), y: clampNorm(y) }, screen: effectiveScreen };
   }
 
   public async move(x: number, y: number, space: 'normalized' | 'physical' = 'normalized'): Promise<DesktopActionResult> {
@@ -379,6 +466,7 @@ export class DesktopDriver {
     const target = await this.resolveTargetPoint(x, y, space);
     await this.exec.click(target.px.x, target.px.y, button, doubleClick);
     computerUseGuard.recordAgentCursorMove(target.px.x, target.px.y);
+    this.invalidateUiCache();
     return { success: true, x, y, button, doubleClick, physical: target.px, normalized: target.norm };
   }
 
@@ -391,8 +479,28 @@ export class DesktopDriver {
     if (!mark) {
       return {
         success: false,
-        error: `SoM element [${markId}] not found in last inspection cache. Run inspectDesktop first.`,
+        code: 'STALE_SOM_CACHE',
+        error: `SoM element [${markId}] not found in last inspection cache. Run inspectDesktopAsync first.`,
       };
+    }
+    if (this.uiElementsStale || (this.lastCaptureAt > 0 && Date.now() - this.lastCaptureAt > SOM_CACHE_TTL_MS)) {
+      return {
+        success: false,
+        blocked: true,
+        code: 'STALE_SOM_CACHE',
+        error: `SoM element cache is stale (screen changed or >${SOM_CACHE_TTL_MS / 1000}s elapsed). Run inspectDesktopAsync again before clicking [${markId}].`,
+      };
+    }
+    if (this.lastCaptureHwnd) {
+      const currentWin = await this.exec.getActiveWindow().catch(() => null);
+      if (currentWin && String(currentWin.handle) !== this.lastCaptureHwnd) {
+        return {
+          success: false,
+          blocked: true,
+          code: 'WINDOW_DRIFT_DETECTED',
+          error: `Active window drifted since last inspectDesktopAsync (expected "${this.lastCaptureTitle || this.lastCaptureHwnd}", now "${currentWin.title}" [${currentWin.processName}]). Refocus or re-inspect before clicking.`,
+        };
+      }
     }
     const hasPhysical =
       mark.boundsPhysical &&
@@ -425,6 +533,7 @@ export class DesktopDriver {
     const toTarget = await this.resolveTargetPoint(toX, toY, space);
     await this.exec.drag(fromTarget.px.x, fromTarget.px.y, toTarget.px.x, toTarget.px.y, button);
     computerUseGuard.recordAgentCursorMove(toTarget.px.x, toTarget.px.y);
+    this.invalidateUiCache();
     return {
       success: true,
       from: fromTarget.norm,
@@ -447,6 +556,7 @@ export class DesktopDriver {
     const target = await this.resolveTargetPoint(x, y, space);
     await this.exec.scroll(target.px.x, target.px.y, deltaX, deltaY);
     computerUseGuard.recordAgentCursorMove(target.px.x, target.px.y);
+    this.invalidateUiCache();
     return { success: true, deltaX, deltaY, normalized: target.norm, physical: target.px };
   }
 
@@ -455,22 +565,25 @@ export class DesktopDriver {
     if (blocked) return blocked;
     if (!text) return { success: false, error: 'Text cannot be empty.' };
     await this.exec.typeText(String(text));
+    this.invalidateUiCache();
     return { success: true, typedLength: text.length };
   }
 
   public async sendHotkey(keys: string, allowRisky: boolean = false): Promise<DesktopActionResult> {
     const hkDecision = computerUseGuard.checkHotkeyAllowed(keys, allowRisky);
     if (!hkDecision.allowed) {
-      return { success: false, blocked: true, code: hkDecision.code, error: hkDecision.reason };
+      return { success: false, blocked: true, doNotRetry: true, code: hkDecision.code, error: hkDecision.reason };
     }
     const blocked = await this.ensureSafeToMutate('keyboard');
     if (blocked) return blocked;
     await this.exec.sendHotkey(keys);
+    this.invalidateUiCache();
     return { success: true, keys };
   }
 
   /**
-   * Capture a lightweight before/after frame around an input action and compute binary visual change verification.
+   * Capture a lightweight before/after frame and active-window snapshot around an input action
+   * to detect missed clicks, silent no-ops, or unexpected foreground window drift.
    */
   public async executeVerifiedAction(
     actionFn: () => Promise<DesktopActionResult>,
@@ -478,7 +591,10 @@ export class DesktopDriver {
   ): Promise<DesktopActionResult> {
     const settleMs = Math.max(0, Math.min(3000, Number(opts.settleMs ?? 250)));
     const changeThreshold = Number.isFinite(Number(opts.changeThreshold)) ? Number(opts.changeThreshold) : 0.005;
+    const toWinRef = (w: WindowInfo | null | undefined) =>
+      w ? { handle: String(w.handle || ''), processName: w.processName || '', title: w.title || '' } : null;
 
+    const beforeWin = toWinRef(await this.exec.getActiveWindow().catch(() => null));
     const beforeCap = await this.capture({
       format: 'jpeg',
       quality: 55,
@@ -498,6 +614,14 @@ export class DesktopDriver {
       await new Promise((r) => setTimeout(r, settleMs));
     }
 
+    const afterWin = toWinRef(await this.exec.getActiveWindow().catch(() => null));
+    const windowChanged =
+      Boolean(beforeWin && afterWin) &&
+      (beforeWin!.handle !== afterWin!.handle || beforeWin!.title !== afterWin!.title);
+    const processSwitched =
+      Boolean(beforeWin && afterWin) &&
+      beforeWin!.processName.toLowerCase() !== afterWin!.processName.toLowerCase();
+
     const afterCap = await this.capture({
       format: 'jpeg',
       quality: 55,
@@ -513,30 +637,46 @@ export class DesktopDriver {
         ...res,
         verification: {
           verified: false,
-          changed: false,
+          changed: windowChanged,
           changeRatio: 0,
           beforeHash: '',
           afterHash: '',
           sizeDeltaBytes: 0,
           settleMs,
+          windowChanged,
+          beforeWindow: beforeWin,
+          afterWindow: afterWin,
           error: beforeCap?.error || afterCap?.error || 'Could not capture before/after verification frames.',
         },
       };
     }
 
     const diff = compareBase64Frames(beforeCap.base64, afterCap.base64, changeThreshold);
+    let driftWarning: string | undefined;
+    if (!diff.changed && !windowChanged) {
+      driftWarning =
+        'Action executed, but neither the screen nor the active window changed. Target may have missed or lacked focus; re-inspect before continuing.';
+    } else if (processSwitched && beforeWin && afterWin) {
+      driftWarning = `Foreground app switched from "${beforeWin.processName}" to "${afterWin.processName}" ("${afterWin.title}"). Verify target before the next action.`;
+    }
+
+    const attachAfterFrame = Boolean(opts.includeAfterFrame || driftWarning);
     return {
       ...res,
       verification: {
         verified: true,
-        changed: diff.changed,
+        changed: diff.changed || windowChanged,
         changeRatio: diff.changeRatio,
         beforeHash: diff.beforeHash,
         afterHash: diff.afterHash,
         sizeDeltaBytes: diff.sizeDeltaBytes,
         settleMs,
+        windowChanged,
+        beforeWindow: beforeWin,
+        afterWindow: afterWin,
+        ...(driftWarning ? { driftWarning } : {}),
       },
-      ...(opts.includeAfterFrame
+      ...(attachAfterFrame
         ? {
             afterFrame: {
               mimeType: afterCap.mimeType,

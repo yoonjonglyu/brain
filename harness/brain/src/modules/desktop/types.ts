@@ -100,7 +100,10 @@ export type GuardDenyCode =
   | 'SENSITIVE_APP_BLOCKED'
   | 'RISKY_HOTKEY_BLOCKED'
   | 'HUMAN_TAKEOVER_DETECTED'
-  | 'SESSION_NOT_INTERACTIVE';
+  | 'SESSION_NOT_INTERACTIVE'
+  | 'DESKTOP_LOCKED'
+  | 'WINDOW_DRIFT_DETECTED'
+  | 'STALE_SOM_CACHE';
 
 export interface GuardDecision {
   allowed: boolean;
@@ -117,6 +120,12 @@ export interface FrameDiffResult {
   sizeDeltaBytes: number;
 }
 
+export interface ActionVerificationWindowRef {
+  handle: string;
+  processName: string;
+  title: string;
+}
+
 export interface ActionVerificationResult {
   verified: boolean;
   changed: boolean;
@@ -125,6 +134,10 @@ export interface ActionVerificationResult {
   afterHash: string;
   sizeDeltaBytes: number;
   settleMs: number;
+  windowChanged?: boolean;
+  beforeWindow?: ActionVerificationWindowRef | null;
+  afterWindow?: ActionVerificationWindowRef | null;
+  driftWarning?: string;
   error?: string;
 }
 

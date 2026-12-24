@@ -70,6 +70,16 @@ public static class BrainDesktopBridge {
   [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
   [DllImport("user32.dll")] private static extern short VkKeyScanEx(char ch, IntPtr dwhkl);
   [DllImport("user32.dll")] private static extern IntPtr GetKeyboardLayout(uint idThread);
+  [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
+  [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr OpenInputDesktop(uint dwFlags, bool fInherit, uint dwDesiredAccess);
+  [DllImport("user32.dll", SetLastError = true)] private static extern bool CloseDesktop(IntPtr hDesktop);
+
+  private static bool IsInputDesktopAccessible() {
+    IntPtr hDesk = OpenInputDesktop(0, false, 0x0001);
+    if (hDesk == IntPtr.Zero) return false;
+    CloseDesktop(hDesk);
+    return true;
+  }
 
   private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
@@ -397,6 +407,7 @@ public static class BrainDesktopBridge {
     List<Dictionary<string, object>> somMarks
   ) {
     Rectangle captureRect = SystemInformation.VirtualScreen;
+    IntPtr targetHwnd = IntPtr.Zero;
     if (!string.IsNullOrEmpty(hwndStr)) {
       long hwndVal;
       if (long.TryParse(hwndStr, out hwndVal)) {
@@ -404,6 +415,7 @@ public static class BrainDesktopBridge {
         RECT r;
         if (IsWindow(hwnd) && GetWindowRect(hwnd, out r) && (r.Right - r.Left) > 10 && (r.Bottom - r.Top) > 10) {
           captureRect = new Rectangle(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+          targetHwnd = hwnd;
         }
       }
     }
@@ -416,11 +428,25 @@ public static class BrainDesktopBridge {
         try {
           g.CopyFromScreen(captureRect.Left, captureRect.Top, 0, 0, captureRect.Size, CopyPixelOperation.SourceCopy);
         } catch (Exception ex) {
-          Thread.Sleep(90);
-          try {
-            g.CopyFromScreen(captureRect.Left, captureRect.Top, 0, 0, captureRect.Size, CopyPixelOperation.SourceCopy);
-          } catch (Exception retryEx) {
-            throw new InvalidOperationException("Desktop screen capture failed (invalid display handle or locked session): " + retryEx.Message, ex);
+          bool capturedFallback = false;
+          if (targetHwnd != IntPtr.Zero && IsWindow(targetHwnd)) {
+            IntPtr hdc = g.GetHdc();
+            try {
+              capturedFallback = PrintWindow(targetHwnd, hdc, 2);
+            } finally {
+              g.ReleaseHdc(hdc);
+            }
+          }
+          if (!capturedFallback) {
+            Thread.Sleep(90);
+            try {
+              g.CopyFromScreen(captureRect.Left, captureRect.Top, 0, 0, captureRect.Size, CopyPixelOperation.SourceCopy);
+            } catch (Exception retryEx) {
+              if (!IsInputDesktopAccessible()) {
+                throw new InvalidOperationException("DESKTOP_LOCKED: Windows workstation is locked or display session is disconnected. Unlock the desktop before capturing.", retryEx);
+              }
+              throw new InvalidOperationException("Desktop screen capture failed (invalid display handle or locked session): " + retryEx.Message, ex);
+            }
           }
         }
       }
