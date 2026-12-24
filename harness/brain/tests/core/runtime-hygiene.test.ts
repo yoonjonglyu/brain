@@ -163,7 +163,7 @@ async function run(): Promise<void> {
       .sort();
     assert.deepStrictEqual(
       toolDirs,
-      ['clarify', 'cron', 'editor', 'file', 'git', 'memory', 'self', 'shell', 'skill', 'system', 'task', 'web'],
+      ['clarify', 'cron', 'editor', 'file', 'git', 'memory', 'self', 'shell', 'skill', 'system', 'task', 'voice', 'web'],
       `Core tool surface changed unexpectedly: ${toolDirs.join(', ')}`
     );
 
