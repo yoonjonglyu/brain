@@ -7,6 +7,7 @@
 
 import { isExplicitModelOverride, type BasicExecutionConfig } from './adaptive-execution.js';
 import { isDesktopTool, runDesktopOperation } from '../../modules/desktop/operation-context.js';
+import { runWithActiveAbortSignal } from '../../agent-tools/voice/index.js';
 import { randomUUID as uuidv4 } from 'crypto';
 import logger from '../../infra/log/index.js';
 import contextManager from '../context/context.js';
@@ -463,10 +464,13 @@ export class BrainEngine {
       }
 
       let result: any;
+      const activeSignal: AbortSignal | undefined = (session?.context as any)?._activeAbortSignal;
       try {
-        result = toolCall.skill === 'system' && isDesktopTool(toolCall.skillName)
-          ? await runDesktopOperation(session ? 'session:' + session.sessionId : 'engine:direct', toolCall.skillName, () => skillRegistry.run(toolCall.skill, toolCall.skillName, args))
-          : await skillRegistry.run(toolCall.skill, toolCall.skillName, args);
+        result = await runWithActiveAbortSignal(activeSignal, () =>
+          toolCall.skill === 'system' && isDesktopTool(toolCall.skillName)
+            ? runDesktopOperation(session ? 'session:' + session.sessionId : 'engine:direct', toolCall.skillName, () => skillRegistry.run(toolCall.skill, toolCall.skillName, args))
+            : skillRegistry.run(toolCall.skill, toolCall.skillName, args)
+        );
       } catch (runErr: any) {
         // [EISDIR Auto-Correction] Automatically redirect readFileAsync to readDirAsync when called on a directory
         if (toolCall.skill === 'file' && toolCall.skillName === 'readFileAsync' && runErr.code === 'EISDIR') {

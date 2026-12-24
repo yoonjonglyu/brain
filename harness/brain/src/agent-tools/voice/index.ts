@@ -1,6 +1,7 @@
 // src/agent-tools/voice/index.ts
 // Phase 1 Local Voice I/O (TTS/STT) + Session Barge-In / Kill-Switch Registry
 
+import { AsyncLocalStorage } from 'async_hooks';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import os from 'os';
@@ -8,6 +9,15 @@ import logger from '../../infra/log/index.js';
 import { isTestEnvironment } from '../../infra/paths.js';
 
 const execFileAsync = promisify(execFile);
+const activeAbortSignalStorage = new AsyncLocalStorage<AbortSignal | undefined>();
+
+export function runWithActiveAbortSignal<T>(signal: AbortSignal | undefined, fn: () => Promise<T>): Promise<T> {
+  return activeAbortSignalStorage.run(signal, fn);
+}
+
+export function getActiveAbortSignal(): AbortSignal | undefined {
+  return activeAbortSignalStorage.getStore();
+}
 
 export type VoiceCommandRunner = (
   command: string,

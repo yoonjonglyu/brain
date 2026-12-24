@@ -1,28 +1,84 @@
 // src/plugins/mcp/mcp-transport.ts
-// Zero-Dependency Stdio & HTTP JSON-RPC 2.0 Transports for MCP Servers
+// Zero-Dependency Stdio & Streamable HTTP JSON-RPC 2.0 Transports for MCP Servers
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
-import type { McpTransport } from './mcp-types.js';
+import type { McpRequestOptions, McpTransport } from './mcp-types.js';
+
+const MAX_STDERR_LINES = 25;
+
+function createAbortError(message: string): Error {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
+}
+
+function combineAbortSignals(timeoutMs: number, externalSignal?: AbortSignal): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  if (!externalSignal) return timeoutSignal;
+  if (typeof (AbortSignal as any).any === 'function') {
+    return (AbortSignal as any).any([timeoutSignal, externalSignal]);
+  }
+  const controller = new AbortController();
+  const onAbort = (src: AbortSignal) => {
+    if (!controller.signal.aborted) {
+      controller.abort(src.reason || createAbortError('MCP request aborted'));
+    }
+  };
+  if (externalSignal.aborted) {
+    onAbort(externalSignal);
+  } else {
+    externalSignal.addEventListener('abort', () => onAbort(externalSignal), { once: true });
+    timeoutSignal.addEventListener('abort', () => onAbort(timeoutSignal), { once: true });
+  }
+  return controller.signal;
+}
 
 export class StdioMcpTransport implements McpTransport {
   private proc: ChildProcessWithoutNullStreams | null = null;
   private nextId = 1;
   private buffer = '';
-  private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
+  private stderrBuffer = '';
+  private recentStderr: string[] = [];
+  private notificationHandlers = new Set<(method: string, params: any) => void>();
+  private pending = new Map<
+    number,
+    { resolve: (v: any) => void; reject: (e: Error) => void; timer: NodeJS.Timeout; cleanupAbort?: () => void }
+  >();
   private command: string;
   private args: string[];
   private env: Record<string, string>;
   private timeoutMs: number;
 
-  constructor(command: string, args: string[] = [], env: Record<string, string> = {}, timeoutMs: number = 15000) {
+  constructor(command: string, args: string[] = [], env: Record<string, string> = {}, timeoutMs: number = 20000) {
     this.command = command;
     this.args = args;
     this.env = env;
     this.timeoutMs = timeoutMs;
   }
 
+  public getRecentStderr(): string[] {
+    return [...this.recentStderr];
+  }
+
+  public isAlive(): boolean {
+    return Boolean(this.proc && !this.proc.killed && this.proc.exitCode === null);
+  }
+
+  public onNotification(handler: (method: string, params: any) => void): void {
+    this.notificationHandlers.add(handler);
+  }
+
+  private pushStderrLine(line: string): void {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    this.recentStderr.push(trimmed);
+    if (this.recentStderr.length > MAX_STDERR_LINES) {
+      this.recentStderr.shift();
+    }
+  }
+
   private ensureProcess(): ChildProcessWithoutNullStreams {
-    if (this.proc && !this.proc.killed) return this.proc;
+    if (this.proc && !this.proc.killed && this.proc.exitCode === null) return this.proc;
 
     const sanitizedParentEnv: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) {
@@ -37,7 +93,16 @@ export class StdioMcpTransport implements McpTransport {
       windowsHide: true,
     });
 
-    this.proc.stderr.resume();
+    this.proc.stderr.setEncoding('utf8');
+    this.proc.stderr.on('data', (chunk: string) => {
+      this.stderrBuffer += chunk;
+      const lines = this.stderrBuffer.split(/\r?\n/);
+      this.stderrBuffer = lines.pop() || '';
+      for (const line of lines) {
+        this.pushStderrLine(line);
+      }
+    });
+
     this.proc.stdout.setEncoding('utf8');
     this.proc.stdout.on('data', (chunk: string) => {
       this.buffer += chunk;
@@ -52,10 +117,17 @@ export class StdioMcpTransport implements McpTransport {
             const entry = this.pending.get(msg.id)!;
             this.pending.delete(msg.id);
             clearTimeout(entry.timer);
+            entry.cleanupAbort?.();
             if (msg.error) {
               entry.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
             } else {
               entry.resolve(msg.result);
+            }
+          } else if (typeof msg.method === 'string' && msg.id === undefined) {
+            for (const handler of this.notificationHandlers) {
+              try {
+                handler(msg.method, msg.params);
+              } catch {}
             }
           }
         } catch {}
@@ -65,6 +137,7 @@ export class StdioMcpTransport implements McpTransport {
     const failPending = (reason: string) => {
       for (const [, entry] of this.pending.entries()) {
         clearTimeout(entry.timer);
+        entry.cleanupAbort?.();
         entry.reject(new Error(reason));
       }
       this.pending.clear();
@@ -75,22 +148,45 @@ export class StdioMcpTransport implements McpTransport {
       failPending(`MCP stdio process error (${this.command}): ${err.message}`);
     });
 
-    this.proc.on('exit', () => {
-      failPending(`MCP stdio process exited (${this.command})`);
+    this.proc.on('exit', (code, signal) => {
+      const detail = this.recentStderr.length > 0 ? ` — stderr: ${this.recentStderr.slice(-2).join(' | ')}` : '';
+      failPending(`MCP stdio process exited (${this.command}, code=${code ?? 'null'}, signal=${signal ?? 'none'})${detail}`);
     });
 
     return this.proc;
   }
 
-  async request(method: string, params: Record<string, any> = {}): Promise<any> {
+  async request(method: string, params: Record<string, any> = {}, options?: McpRequestOptions): Promise<any> {
+    if (options?.signal?.aborted) {
+      throw createAbortError(`MCP stdio request aborted before start (${method})`);
+    }
     const proc = this.ensureProcess();
     const id = this.nextId++;
+    const effectiveTimeout = options?.timeoutMs ?? this.timeoutMs;
+
     return new Promise((resolve, reject) => {
+      let cleanupAbort: (() => void) | undefined;
+
       const timer = setTimeout(() => {
         this.pending.delete(id);
+        cleanupAbort?.();
+        void this.notify('notifications/cancelled', { requestId: id, reason: 'Request timeout' }).catch(() => {});
         reject(new Error(`MCP stdio request timeout (${method})`));
-      }, this.timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
+      }, effectiveTimeout);
+
+      if (options?.signal) {
+        const onAbort = () => {
+          if (!this.pending.has(id)) return;
+          this.pending.delete(id);
+          clearTimeout(timer);
+          void this.notify('notifications/cancelled', { requestId: id, reason: 'Client cancelled' }).catch(() => {});
+          reject(createAbortError(`MCP stdio request aborted (${method})`));
+        };
+        options.signal.addEventListener('abort', onAbort, { once: true });
+        cleanupAbort = () => options.signal?.removeEventListener('abort', onAbort);
+      }
+
+      this.pending.set(id, { resolve, reject, timer, cleanupAbort });
       const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n';
       proc.stdin.write(payload);
     });
@@ -105,6 +201,7 @@ export class StdioMcpTransport implements McpTransport {
   async close(): Promise<void> {
     for (const [, entry] of this.pending.entries()) {
       clearTimeout(entry.timer);
+      entry.cleanupAbort?.();
       entry.reject(new Error(`MCP stdio transport closed (${this.command})`));
     }
     this.pending.clear();
@@ -118,47 +215,116 @@ export class StdioMcpTransport implements McpTransport {
 export class HttpMcpTransport implements McpTransport {
   private url: string;
   private headers: Record<string, string>;
+  private timeoutMs: number;
   private nextId = 1;
+  private sessionId: string | null = null;
+  private notificationHandlers = new Set<(method: string, params: any) => void>();
 
-  constructor(url: string, headers: Record<string, string> = {}) {
+  constructor(url: string, headers: Record<string, string> = {}, timeoutMs: number = 20000) {
     this.url = url;
     this.headers = headers;
+    this.timeoutMs = timeoutMs;
   }
 
-  async request(method: string, params: Record<string, any> = {}): Promise<any> {
+  public getSessionId(): string | null {
+    return this.sessionId;
+  }
+
+  public isAlive(): boolean {
+    return true;
+  }
+
+  public onNotification(handler: (method: string, params: any) => void): void {
+    this.notificationHandlers.add(handler);
+  }
+
+  private buildHeaders(extra: Record<string, string> = {}): Record<string, string> {
+    return {
+      'content-type': 'application/json',
+      ...(this.sessionId ? { 'mcp-session-id': this.sessionId } : {}),
+      ...this.headers,
+      ...extra,
+    };
+  }
+
+  async request(method: string, params: Record<string, any> = {}, options?: McpRequestOptions): Promise<any> {
+    if (options?.signal?.aborted) {
+      throw createAbortError(`MCP HTTP request aborted before start (${method})`);
+    }
     const id = this.nextId++;
-    const res = await fetch(this.url, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-        ...this.headers,
-      },
-      body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
-      signal: AbortSignal.timeout(15000),
-    });
+    const effectiveTimeout = options?.timeoutMs ?? this.timeoutMs;
+    const signal = combineAbortSignals(effectiveTimeout, options?.signal);
+
+    let res: Response;
+    try {
+      res = await fetch(this.url, {
+        method: 'POST',
+        headers: this.buildHeaders({
+          accept: 'application/json, text/event-stream',
+        }),
+        body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+        signal,
+      });
+    } catch (err: any) {
+      if (options?.signal?.aborted) {
+        void this.notify('notifications/cancelled', { requestId: id, reason: 'Client cancelled' }).catch(() => {});
+        throw createAbortError(`MCP HTTP request aborted (${method})`);
+      }
+      throw err;
+    }
+
+    const incomingSessionId = res.headers.get('mcp-session-id');
+    if (incomingSessionId) {
+      this.sessionId = incomingSessionId;
+    }
 
     if (!res.ok) {
-      throw new Error(`MCP HTTP ${res.status} from ${this.url}`);
+      const bodyPreview = await res.text().catch(() => '');
+      const suffix = bodyPreview ? ` — ${bodyPreview.slice(0, 200)}` : '';
+      throw new Error(`MCP HTTP ${res.status} from ${this.url}${suffix}`);
+    }
+
+    if (res.status === 202 || res.status === 204) {
+      return null;
     }
 
     const contentType = res.headers.get('content-type') || '';
     if (contentType.includes('text/event-stream')) {
       const raw = await res.text();
       const lines = raw.split(/\r?\n/).filter((l) => l.startsWith('data:'));
-      for (const line of lines.reverse()) {
+      let fallbackResult: any = undefined;
+      for (const line of lines) {
+        const dataStr = line.slice(5).trim();
+        if (!dataStr || dataStr === '[DONE]') continue;
         try {
-          const parsed = JSON.parse(line.slice(5).trim());
-          if (parsed.error) throw new Error(parsed.error.message || 'MCP error');
-          if (parsed.result !== undefined) return parsed.result;
+          const parsed = JSON.parse(dataStr);
+          if (typeof parsed.method === 'string' && parsed.id === undefined) {
+            for (const handler of this.notificationHandlers) {
+              try {
+                handler(parsed.method, parsed.params);
+              } catch {}
+            }
+            continue;
+          }
+          if (parsed.error && (parsed.id === id || parsed.id === undefined)) {
+            throw new Error(parsed.error.message || JSON.stringify(parsed.error));
+          }
+          if (parsed.id === id && parsed.result !== undefined) {
+            return parsed.result;
+          }
+          if (parsed.result !== undefined) {
+            fallbackResult = parsed.result;
+          }
         } catch (err: any) {
           if (err?.message && !err.message.includes('JSON')) throw err;
         }
       }
-      return null;
+      return fallbackResult !== undefined ? fallbackResult : null;
     }
 
-    const data: any = await res.json();
+    const text = await res.text();
+    if (!text.trim()) return null;
+    const data: any = JSON.parse(text);
     if (data?.error) {
       throw new Error(data.error.message || JSON.stringify(data.error));
     }
@@ -168,16 +334,24 @@ export class HttpMcpTransport implements McpTransport {
   async notify(method: string, params: Record<string, any> = {}): Promise<void> {
     await fetch(this.url, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...this.headers,
-      },
+      headers: this.buildHeaders(),
       body: JSON.stringify({ jsonrpc: '2.0', method, params }),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(Math.min(this.timeoutMs, 10000)),
     }).catch(() => {});
   }
 
   async close(): Promise<void> {
-    // Stateless HTTP transport
+    if (this.sessionId) {
+      const sid = this.sessionId;
+      this.sessionId = null;
+      await fetch(this.url, {
+        method: 'DELETE',
+        headers: {
+          ...this.headers,
+          'mcp-session-id': sid,
+        },
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => {});
+    }
   }
 }

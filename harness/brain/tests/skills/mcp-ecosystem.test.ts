@@ -1,0 +1,262 @@
+// tests/skills/mcp-ecosystem.test.ts
+import assert from 'assert';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { test } from 'node:test';
+import {
+  McpClientManager,
+  resolveEnvTemplates,
+  filterMcpTools,
+} from '../../src/plugins/mcp/mcp-client.js';
+import {
+  OFFICIAL_MCP_CATALOG,
+  findMcpPreset,
+  buildServerConfigFromPreset,
+} from '../../src/plugins/mcp/catalog.js';
+import { HttpMcpTransport } from '../../src/plugins/mcp/mcp-transport.js';
+import { runWithActiveAbortSignal } from '../../src/agent-tools/voice/index.js';
+import skillRegistry from '../../src/agent-tools/index.js';
+import { mcpHandler } from '../../src/commands/mcp.js';
+import type { McpTransport } from '../../src/plugins/mcp/mcp-types.js';
+
+test('MCP catalog resolves presets, builds configs with ${ENV_VAR} placeholders, and flags missing env vars', () => {
+  assert.ok(OFFICIAL_MCP_CATALOG.length >= 10, 'Catalog should include curated official/popular presets');
+  assert.ok(findMcpPreset('github'));
+  assert.ok(findMcpPreset('context7'));
+  assert.ok(findMcpPreset('playwright'));
+
+  const ghMissing = buildServerConfigFromPreset('github', [], {}, {});
+  assert.ok(ghMissing);
+  assert.deepStrictEqual(ghMissing.missingEnv, ['GITHUB_PERSONAL_ACCESS_TOKEN']);
+  assert.strictEqual(ghMissing.config.env?.GITHUB_PERSONAL_ACCESS_TOKEN, '${GITHUB_PERSONAL_ACCESS_TOKEN}');
+
+  const ghPresent = buildServerConfigFromPreset(
+    'github',
+    [],
+    {},
+    { GITHUB_PERSONAL_ACCESS_TOKEN: 'ghp_secret_123' }
+  );
+  assert.ok(ghPresent);
+  assert.deepStrictEqual(ghPresent.missingEnv, []);
+  // Still stored as template reference, never plaintext
+  assert.strictEqual(ghPresent.config.env?.GITHUB_PERSONAL_ACCESS_TOKEN, '${GITHUB_PERSONAL_ACCESS_TOKEN}');
+
+  const fsCustom = buildServerConfigFromPreset('filesystem', ['/workspace/a', '/workspace/b'], {}, {});
+  assert.ok(fsCustom);
+  assert.deepStrictEqual(fsCustom.config.args, [
+    '-y',
+    '@modelcontextprotocol/server-filesystem',
+    '/workspace/a',
+    '/workspace/b',
+  ]);
+});
+
+test('resolveEnvTemplates and filterMcpTools handle interpolation and glob allow/deny filters', () => {
+  const resolved = resolveEnvTemplates(
+    {
+      TOKEN: '${MY_SECRET}',
+      FALLBACK: '${UNSET_VAR:-default-val}',
+      MIXED: 'Bearer ${MY_SECRET}',
+    },
+    { MY_SECRET: 'xyz987' }
+  );
+  assert.strictEqual(resolved.TOKEN, 'xyz987');
+  assert.strictEqual(resolved.FALLBACK, 'default-val');
+  assert.strictEqual(resolved.MIXED, 'Bearer xyz987');
+
+  const tools = [
+    { name: 'read_file' },
+    { name: 'write_file' },
+    { name: 'delete_file' },
+    { name: 'list_dir' },
+  ];
+  assert.deepStrictEqual(
+    filterMcpTools(tools, ['read_*', 'list_*']).map((t) => t.name),
+    ['read_file', 'list_dir']
+  );
+  assert.deepStrictEqual(
+    filterMcpTools(tools, undefined, ['delete_*', 'write_*']).map((t) => t.name),
+    ['read_file', 'list_dir']
+  );
+});
+
+test('McpClientManager bridges Resources & Prompts, propagates AbortSignal, handles live tool refresh, and pings', async () => {
+  const tmpCfg = path.join(os.tmpdir(), `mcp-eco-${Date.now()}.json`);
+  const manager = new McpClientManager(tmpCfg);
+
+  let currentTools = [
+    { name: 'search_docs', description: 'Search docs', inputSchema: { type: 'object', properties: { q: { type: 'string' } } } },
+    { name: 'drop_table', description: 'Dangerous tool', inputSchema: { type: 'object', properties: {} } },
+  ];
+  let notifyCb: ((method: string, params: any) => void) | null = null;
+  let capturedSignal: AbortSignal | undefined;
+
+  const mockTransport: McpTransport = {
+    async request(method, params, options) {
+      if (method === 'initialize') {
+        return {
+          protocolVersion: '2024-11-05',
+          capabilities: { tools: { listChanged: true }, resources: {}, prompts: {} },
+        };
+      }
+      if (method === 'tools/list') {
+        return { tools: currentTools };
+      }
+      if (method === 'resources/list') {
+        return { resources: [{ uri: 'memo://welcome', name: 'Welcome', mimeType: 'text/plain' }] };
+      }
+      if (method === 'resources/read') {
+        return { contents: [{ uri: params?.uri, text: 'Hello from MCP resource!' }] };
+      }
+      if (method === 'prompts/list') {
+        return { prompts: [{ name: 'summarize', description: 'Summarize input' }] };
+      }
+      if (method === 'prompts/get') {
+        return { messages: [{ role: 'user', content: { type: 'text', text: `Prompt:${params?.name}` } }] };
+      }
+      if (method === 'ping') {
+        return {};
+      }
+      if (method === 'tools/call') {
+        capturedSignal = options?.signal;
+        if (options?.signal?.aborted) {
+          const e = new Error('Aborted');
+          e.name = 'AbortError';
+          throw e;
+        }
+        return { content: [{ type: 'text', text: `FOUND:${params?.arguments?.q}` }] };
+      }
+      return {};
+    },
+    async notify() {},
+    async close() {},
+    isAlive() {
+      return true;
+    },
+    getRecentStderr() {
+      return ['[server] ready'];
+    },
+    onNotification(handler) {
+      notifyCb = handler;
+    },
+  };
+
+  try {
+    const tools = await manager.connectServer(
+      'docsrv',
+      { command: 'node', args: [], denyTools: ['drop_*'] },
+      mockTransport
+    );
+    assert.deepStrictEqual(
+      tools.map((t) => t.name),
+      ['search_docs'],
+      'denyTools must filter out drop_table'
+    );
+
+    // Execute regular MCP tool with AbortSignal propagated via AsyncLocalStorage
+    const ac = new AbortController();
+    const out = await runWithActiveAbortSignal(ac.signal, () =>
+      skillRegistry.run('mcp_docsrv', 'search_docs', { q: 'mcp' })
+    );
+    assert.strictEqual(out, 'FOUND:mcp');
+    assert.strictEqual(capturedSignal, ac.signal);
+
+    // Aborted signal must fail immediately inside tools/call
+    ac.abort(new Error('kill-switch'));
+    await assert.rejects(
+      () => runWithActiveAbortSignal(ac.signal, () => skillRegistry.run('mcp_docsrv', 'search_docs', { q: 'late' })),
+      /Aborted/
+    );
+
+    // Resources & Prompts bridge tools
+    const resList = await skillRegistry.run('mcp_docsrv', 'mcp_list_resources', {});
+    assert.strictEqual(resList.length, 1);
+    const resContent = await skillRegistry.run('mcp_docsrv', 'mcp_read_resource', { uri: 'memo://welcome' });
+    assert.strictEqual(resContent, 'Hello from MCP resource!');
+
+    const promptList = await skillRegistry.run('mcp_docsrv', 'mcp_list_prompts', {});
+    assert.strictEqual(promptList.length, 1);
+    const promptRendered = await skillRegistry.run('mcp_docsrv', 'mcp_get_prompt', { name: 'summarize' });
+    assert.match(JSON.stringify(promptRendered), /Prompt:summarize/);
+
+    // Health ping & details
+    const health = await manager.pingServer('docsrv');
+    assert.strictEqual(health.ok, true);
+    assert.strictEqual(health.toolCount, 1);
+    assert.strictEqual(health.resourceCount, 1);
+    assert.strictEqual(health.promptCount, 1);
+
+    // Live notifications/tools/list_changed refresh
+    currentTools = [
+      ...currentTools,
+      { name: 'get_page', description: 'Get page', inputSchema: { type: 'object', properties: {} } },
+    ];
+    notifyCb?.('notifications/tools/list_changed', {});
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepStrictEqual(
+      manager.getServerTools('docsrv').map((t) => t.name),
+      ['search_docs', 'get_page']
+    );
+  } finally {
+    await manager.closeAll();
+    fs.rmSync(tmpCfg, { force: true });
+  }
+});
+
+test('HttpMcpTransport preserves Mcp-Session-Id header and honors caller AbortSignal', async () => {
+  const originalFetch = globalThis.fetch;
+  const seenSessionHeaders: Array<string | null> = [];
+  let deleteCalled = false;
+
+  globalThis.fetch = (async (_url: any, init: any) => {
+    const hdrs = init?.headers || {};
+    seenSessionHeaders.push(hdrs['mcp-session-id'] || null);
+    if (init?.method === 'DELETE') {
+      deleteCalled = true;
+      return new Response('', { status: 204 });
+    }
+    const body = JSON.parse(String(init?.body || '{}'));
+    return new Response(
+      JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { ok: true, method: body.method } }),
+      {
+        status: 200,
+        headers: {
+          'content-type': 'application/json',
+          'mcp-session-id': 'sess-abc-123',
+        },
+      }
+    );
+  }) as any;
+
+  try {
+    const transport = new HttpMcpTransport('https://example.test/mcp');
+    const first = await transport.request('initialize', {});
+    assert.strictEqual(first.ok, true);
+    assert.strictEqual(transport.getSessionId(), 'sess-abc-123');
+
+    await transport.request('tools/list', {});
+    assert.strictEqual(seenSessionHeaders[0], null);
+    assert.strictEqual(seenSessionHeaders[1], 'sess-abc-123');
+
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await assert.rejects(
+      () => transport.request('tools/call', {}, { signal: preAborted.signal }),
+      (err: any) => err?.name === 'AbortError'
+    );
+
+    await transport.close();
+    assert.strictEqual(deleteCalled, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('/mcp catalog slash command renders curated presets cleanly', async () => {
+  const res = await mcpHandler.execute(['catalog'], {} as any);
+  assert.match(res.output, /Official & Popular MCP Server Catalog/);
+  assert.match(res.output, /context7/);
+  assert.match(res.output, /playwright/);
+  assert.match(res.output, /github/);
+});
