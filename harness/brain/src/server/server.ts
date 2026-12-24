@@ -89,7 +89,7 @@ export class BrainServer {
     }
     this._walCheckpointTimer = setInterval(() => {
       try {
-        checkpointAllSqliteDatabases();
+        checkpointAllSqliteDatabases('TRUNCATE');
       } catch {}
     }, 5 * 60 * 1000);
     if (typeof this._walCheckpointTimer.unref === 'function') {

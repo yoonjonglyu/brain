@@ -2,4 +2,8 @@ packages:
   - 'harness/*'
   - 'plugins/*'
   - 'apps/*'
+allowBuilds:
+  '@google/genai': false
+  esbuild: true
+  protobufjs: false
 linkWorkspacePackages: true

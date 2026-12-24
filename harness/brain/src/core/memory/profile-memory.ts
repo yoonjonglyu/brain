@@ -94,11 +94,14 @@ export interface ProfileMemoryRecord {
 const getModelManager = () => modelManager;
 
 export class ProfileMemoryManager {
+  private static readonly AUTO_COMPACT_COOLDOWN_MS = 5 * 60 * 1000;
   private _storageDir?: string;
   private _db?: Database.Database;
   private _ftsEnabled: boolean = false;
   private _lastAtomTsMs: number = 0;
   private _cachedUpdatedAt = new Map<string, string>();
+  private _compactingProfiles = new Set<string>();
+  private _lastCompactedAt = new Map<string, number>();
   get storageDir(): string { return this._storageDir || PATHS.profileMemory; }
   set storageDir(dir: string) {
     if (this._db) {
@@ -1388,12 +1391,23 @@ export class ProfileMemoryManager {
   }
 
   /**
-   * Episode async semantic compaction: compress older episodes into a milestone summary via LLM
+   * Episode async semantic compaction: compress older episodes into a milestone summary via LLM.
+   * Guarded by an in-flight lock and a cooldown window to prevent redundant concurrent/rapid LLM bursts.
    */
-  async autoCompactAsync(profileId: string, maxEpisodes: number = 15): Promise<void> {
+  async autoCompactAsync(profileId: string, maxEpisodes: number = 15, options?: { force?: boolean }): Promise<void> {
+    if (this._compactingProfiles.has(profileId)) return;
+
     const record = this.load(profileId);
     if (record.episodes.length <= maxEpisodes) return;
 
+    const now = Date.now();
+    const lastCompacted = this._lastCompactedAt.get(profileId) || 0;
+    const isBurstBacklog = record.episodes.length > maxEpisodes + 10;
+    if (!options?.force && !isBurstBacklog && lastCompacted > 0 && now - lastCompacted < ProfileMemoryManager.AUTO_COMPACT_COOLDOWN_MS) {
+      return;
+    }
+
+    this._compactingProfiles.add(profileId);
     const keptEpisodes = record.episodes.slice(0, maxEpisodes);
     const olderEpisodes = record.episodes.slice(maxEpisodes);
 
@@ -1418,23 +1432,33 @@ export class ProfileMemoryManager {
 
         const summaryText = (res as any)?.text || (typeof res === 'string' ? res : '');
         if (summaryText && summaryText.trim().length > 5) {
+          // Reload latest record in case new episodes arrived while LLM compaction was awaiting
+          const latest = this.load(profileId);
+          const newlyAddedCount = Math.max(0, latest.episodes.length - record.episodes.length);
+          const preservedEpisodes = newlyAddedCount > 0
+            ? [...latest.episodes.slice(0, newlyAddedCount), ...keptEpisodes].slice(0, maxEpisodes + newlyAddedCount)
+            : keptEpisodes;
           const rollupSummary = `[Milestone Rollup ${olderEpisodes.length} tasks]: ${summaryText.trim().slice(0, 150)}`;
-          if (!Array.isArray(record.archivedRollups)) record.archivedRollups = [];
-          record.archivedRollups.unshift(rollupSummary);
-          if (record.archivedRollups.length > 5) record.archivedRollups.pop();
+          if (!Array.isArray(latest.archivedRollups)) latest.archivedRollups = [];
+          latest.archivedRollups.unshift(rollupSummary);
+          if (latest.archivedRollups.length > 5) latest.archivedRollups.pop();
 
-          record.episodes = keptEpisodes;
-          this.save(profileId, record);
+          latest.episodes = preservedEpisodes;
+          this.save(profileId, latest);
+          this._lastCompactedAt.set(profileId, Date.now());
           logger.info(`[ProfileMemory] Generatively auto-compacted ${olderEpisodes.length} older episodes for '${profileId}'.`);
           return;
         }
       }
     } catch (err: any) {
       logger.debug(`[ProfileMemory] Generative autoCompact notice: ${err.message}. Using deterministic fallback.`);
+    } finally {
+      this._compactingProfiles.delete(profileId);
     }
 
     // Fallback: deterministic slicing rollup
     this.autoCompact(profileId, maxEpisodes);
+    this._lastCompactedAt.set(profileId, Date.now());
   }
 
   /**

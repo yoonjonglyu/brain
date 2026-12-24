@@ -54,6 +54,32 @@ async function run() {
         normalizeModelId: (id) => id,
       });
       assert.equal(chain[0], 'fresh-closed', 'HALF_OPEN probe must NOT outrank healthy CLOSED model');
+
+      // Transient overload (non-quarantined) HALF_OPEN primary should receive 1 periodic recovery probe after probe interval
+      const cb3 = new CircuitBreaker({ maxFailures: 2, cooldownMs: 60_000 });
+      cb3.recordOverload('transient-primary', 5_000);
+      fakeNow += 6_000;
+      assert.equal(cb3.getState('transient-primary'), 'HALF_OPEN');
+      const probeRouter = new FallbackRouter({ circuitBreaker: cb3, halfOpenProbeIntervalMs: 60_000 });
+      const beforeProbe = probeRouter.buildCandidateChain({
+        requestedId: 'transient-primary',
+        configuredFallback: 'fresh-closed',
+        defaultModelId: 'fresh-closed',
+        registeredModelIds: ['transient-primary', 'fresh-closed'],
+        estimatedTokens: 1000,
+        normalizeModelId: (id) => id,
+      });
+      assert.equal(beforeProbe[0], 'fresh-closed', 'Immediately after cooldown, CLOSED still outranks HALF_OPEN');
+      fakeNow += 61_000;
+      const periodicProbe = probeRouter.buildCandidateChain({
+        requestedId: 'transient-primary',
+        configuredFallback: 'fresh-closed',
+        defaultModelId: 'fresh-closed',
+        registeredModelIds: ['transient-primary', 'fresh-closed'],
+        estimatedTokens: 1000,
+        normalizeModelId: (id) => id,
+      });
+      assert.equal(periodicProbe[0], 'transient-primary', 'After halfOpenProbeIntervalMs, transient HALF_OPEN primary gets 1 recovery probe');
     }),
 
     test('CircuitBreaker exponential quarantine escalates 30m -> 6h -> 24h', () => {

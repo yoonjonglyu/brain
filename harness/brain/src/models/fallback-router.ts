@@ -13,15 +13,21 @@ import { DEFAULT_SAFETY_FALLBACK_CHAIN } from './defaults.js';
 export interface FallbackRouterOptions {
   circuitBreaker?: CircuitBreaker;
   tpmPacer?: TpmPacer;
+  halfOpenProbeIntervalMs?: number;
 }
+
+const DEFAULT_HALF_OPEN_PROBE_INTERVAL_MS = 10 * 60 * 1000;
 
 export class FallbackRouter {
   private _cb: CircuitBreaker;
   private _pacer: TpmPacer;
+  private _halfOpenProbeIntervalMs: number;
+  private _halfOpenLastSeenAt = new Map<string, number>();
 
   constructor(options?: FallbackRouterOptions) {
     this._cb = options?.circuitBreaker || circuitBreaker;
     this._pacer = options?.tpmPacer || tpmPacer;
+    this._halfOpenProbeIntervalMs = options?.halfOpenProbeIntervalMs ?? DEFAULT_HALF_OPEN_PROBE_INTERVAL_MS;
   }
 
   buildCandidateChain(params: {
@@ -147,13 +153,37 @@ export class FallbackRouter {
           : requestedId;
       candidateChain.push(fallbackLastResort);
     } else if (candidateChain.length > 1) {
-      const firstPenalty = this._cb.getHealthPenalty(candidateChain[0]);
-      const firstIsHalfOpen = this._cb.isHalfOpen(candidateChain[0]);
+      const originalFirst = candidateChain[0];
+      const firstPenalty = this._cb.getHealthPenalty(originalFirst);
+      const firstIsHalfOpen = this._cb.isHalfOpen(originalFirst);
       const hasClosedCandidate = candidateChain.some((id) => !this._cb.isHalfOpen(id) && !this._cb.isOpen(id));
 
-      // Reroute if primary has degraded penalty (>=100) OR is a HALF_OPEN probe while a CLOSED candidate exists.
-      if (firstPenalty >= 100 || (firstIsHalfOpen && hasClosedCandidate)) {
-        const originalFirst = candidateChain[0];
+      // Prevent permanent HALF_OPEN starvation for transient-overload primaries:
+      // Keep CLOSED ahead immediately after cooldown, but allow 1 periodic recovery probe after halfOpenProbeIntervalMs.
+      let grantHalfOpenProbe = false;
+      if (firstIsHalfOpen && originalFirst === requestedId) {
+        const hasQuarantine = typeof (this._cb as any).hasQuarantineStreak === 'function'
+          ? (this._cb as any).hasQuarantineStreak(originalFirst)
+          : false;
+        if (!hasQuarantine && this._halfOpenProbeIntervalMs > 0) {
+          const now = Date.now();
+          const lastSeen = this._halfOpenLastSeenAt.get(originalFirst);
+          if (lastSeen === undefined) {
+            this._halfOpenLastSeenAt.set(originalFirst, now);
+          } else if (now - lastSeen >= this._halfOpenProbeIntervalMs) {
+            this._halfOpenLastSeenAt.set(originalFirst, now);
+            grantHalfOpenProbe = true;
+            logger.info(
+              `[FallbackRouter] Granting periodic HALF_OPEN recovery probe to primary [${originalFirst}] after ${Math.round((now - lastSeen) / 1000)}s.`
+            );
+          }
+        }
+      } else if (!firstIsHalfOpen) {
+        this._halfOpenLastSeenAt.delete(originalFirst);
+      }
+
+      // Reroute if primary has degraded penalty (>=100) OR is a HALF_OPEN probe while a CLOSED candidate exists (unless periodic probe granted).
+      if (!grantHalfOpenProbe && (firstPenalty >= 100 || (firstIsHalfOpen && hasClosedCandidate))) {
         const originalIndex = new Map(candidateChain.map((id, i) => [id, i]));
         candidateChain.sort((a, b) => {
           const aHalf = this._cb.isHalfOpen(a) ? 1 : 0;

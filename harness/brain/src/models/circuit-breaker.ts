@@ -81,6 +81,10 @@ export class CircuitBreaker {
     return this.getState(modelId) === 'HALF_OPEN';
   }
 
+  hasQuarantineStreak(modelId: string): boolean {
+    return (this._quarantineStreaks.get(modelId) || 0) > 0;
+  }
+
   recordSuccess(modelId: string, durationMs?: number): void {
     const prevState = this._states.get(modelId) || 'CLOSED';
     const hadPenalty =

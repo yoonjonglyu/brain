@@ -634,7 +634,7 @@ export async function main(): Promise<void> {
       setInterval(async () => {
         try {
           await gateway.Providers.telegram?.ensurePollingHealthy?.();
-          checkpointAllSqliteDatabases();
+          checkpointAllSqliteDatabases('TRUNCATE');
           writeHeartbeat();
           const status = await gateway.getStatus();
           logger.debug(`[Gateway Daemon] Heartbeat: ${JSON.stringify(status)}`);
