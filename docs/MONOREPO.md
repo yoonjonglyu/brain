@@ -7,6 +7,7 @@ Brain remains a single runtime harness. The workspace separates independently sh
 | `harness/brain` | Existing runtime, CLI, gateway, web UI, bundled skills, tests and canonical docs. npm package: `ryuis-brain`. |
 | `plugins/sdk` | Minimal standalone plugin contract, independent version, no harness dependency. |
 | `plugins/example` | Private example plugin; never published. |
+| `plugins/code-graph` | Zero-dependency static CodeGraph plugin (`code_graph` tool for symbols, dependencies, impact, call graph, cycles, DOT). |
 | `apps/` | Future separately deployed applications. |
 | `tooling/` | Workspace-only tooling. |
 | `docs/` | Cross-workspace documentation. |

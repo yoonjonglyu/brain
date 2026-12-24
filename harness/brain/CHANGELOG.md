@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add browser opt-in expression motion and local-only foreground reply speech without changing existing Aria stickers.
 
 ### Fixed
+- **Computer Use Mid-Action Verification & Drift Hardening (`src/modules/desktop/desktop-driver.ts`, `src/modules/desktop/windows-bridge-executor.ts`, `src/modules/desktop/computer-use-guard.ts`, `src/agent-tools/system/index.ts`)**:
+  - Enabled lightweight before/after active-window & frame-diff verification by default on mutating desktop actions (`mouseClickAsync`, `clickElementAsync`, `mouseDragAsync`, `typeKeysAsync`, `sendHotkeyAsync`), surfacing `driftWarning` and attaching a 640px after-frame automatically when no change occurs or the foreground process switches unexpectedly.
+  - Added pre-click `STALE_SOM_CACHE` (automatic invalidation on mutation + 20s TTL) and `WINDOW_DRIFT_DETECTED` (active HWND mismatch) guards in `clickElement`, plus `doNotRetry: true` remediation on hard blocks (`SENSITIVE_APP_BLOCKED`, `DESKTOP_LOCKED`, `KILL_SWITCH_ENGAGED`).
+  - Aligned normalized `0..1000` click coordinates with `lastCaptureBounds` for targeted window captures (`windowQuery`/`hwnd`) and checked sensitivity against the requested target window rather than an unrelated foreground window.
+  - Added `PrintWindow(PW_RENDERFULLCONTENT)` fallback on `CopyFromScreen` failure for targeted window captures and `OpenInputDesktop` check to report `DESKTOP_LOCKED` clearly.
+  - Exempted webmail subject keywords (`결제`, `payment`) in browser webmail titles (`Gmail`, `Outlook Mail`, `Naver Mail`) to prevent false-positive sensitive window blocks while preserving checkout/payment/password protection.
+- **Self-Diagnostics Log Window (`src/agent-tools/self/index.ts`)**: Filtered timestamped lines in `gateway.log` and `gateway-error.log` by `lookbackHours` so stale historical errors no longer keep `inspectSelfAsync` permanently `degraded`.
 - Lifecycle: refuse legacy direct-build service paths, protect data when unregistering fails, and preserve existing npm entry points.
 - Ordered mixed tool batches containing mutations or unknown effects so a subsequent read observes prior writes; independent read-only batches remain parallel.
 - Removed repository-wide test cleanup of generic subagent worktrees/branches and unrelated scratch directories. Tests now tear down only their own unique sandbox/fixture.
@@ -29,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Aligned partial hydration examples with the actual tool names (`web.searchWebAsync`, `cron.scheduleCronAsync`) and added regressions for unknown tools, permission boundaries, TTL and HITL recovery.
 
 ### Added
+- **Workspace Plugin `@ryuislabs/brain-plugin-code-graph` (`plugins/code-graph`)**: Zero-dependency static CodeGraph analyzer providing `code_graph` tools (`indexRepositoryAsync`, `searchSymbolsAsync`, `getDependenciesAsync`, `analyzeImpactAsync`, `getCallGraphAsync`, `getArchitectureSummaryAsync`, `exportDotAsync`) for JS/TS/Python/Go/Rust repositories.
 - Source workspace: retain the complete Brain harness under `harness/brain` and add independently releasable plugins.
 - Gateway: shared launcher across daemon, Windows task/NSSM, systemd and Docker; read-only service plan, verified IPC readiness and duplicate protection.
 - Document current source layout and bilingual gateway operations.
