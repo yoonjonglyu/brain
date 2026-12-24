@@ -51,6 +51,10 @@ export const INITIAL_SKILL_SEEDS: Record<string, string[]> = {
     '되물어', '선택해', '질문해', '골라', '명확히', '모호',
     'clarify', 'question', 'confirm', 'choice', 'choose',
   ],
+  voice: [
+    '음성', '말해', '읽어줘', '듣기', '마이크', '보이스', '킬스위치', '비상정지', '스카이다이브',
+    'voice', 'speak', 'tts', 'stt', 'listen', 'microphone', 'killswitch', 'barge-in', 'hands-free',
+  ],
 };
 
 export const INITIAL_DOMAIN_SEEDS: Record<string, string[]> = {

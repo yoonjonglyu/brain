@@ -1,0 +1,326 @@
+// src/agent-tools/voice/index.ts
+// Phase 1 Local Voice I/O (TTS/STT) + Session Barge-In / Kill-Switch Registry
+
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+import os from 'os';
+import logger from '../../infra/log/index.js';
+import { isTestEnvironment } from '../../infra/paths.js';
+
+const execFileAsync = promisify(execFile);
+
+export type VoiceCommandRunner = (
+  command: string,
+  args: string[],
+  options?: { timeout?: number }
+) => Promise<{ stdout: string; stderr: string }>;
+
+let customCommandRunner: VoiceCommandRunner | null = null;
+
+export function setVoiceCommandRunnerForTest(runner: VoiceCommandRunner | null): void {
+  customCommandRunner = runner;
+}
+
+async function runVoiceCommand(
+  command: string,
+  args: string[],
+  timeoutMs: number = 15_000
+): Promise<{ stdout: string; stderr: string }> {
+  if (customCommandRunner) {
+    return customCommandRunner(command, args, { timeout: timeoutMs });
+  }
+  const { stdout, stderr } = await execFileAsync(command, args, {
+    timeout: timeoutMs,
+    windowsHide: true,
+    maxBuffer: 2 * 1024 * 1024,
+  });
+  return { stdout: String(stdout || ''), stderr: String(stderr || '') };
+}
+
+// ── Shared Session Abort / Kill-Switch Registry ──────────────────────────────
+export interface KillSwitchRecord {
+  triggeredAt: string;
+  reason: string;
+  abortedSessions: string[];
+}
+
+const activeSessionControllers = new Map<string, AbortController>();
+const liveStopCallbacks = new Set<(reason: string) => void | Promise<void>>();
+let lastKillSwitch: KillSwitchRecord | null = null;
+
+export function registerSessionAbortController(sessionId: string, controller: AbortController): void {
+  if (!sessionId) return;
+  activeSessionControllers.set(sessionId, controller);
+}
+
+export function unregisterSessionAbortController(sessionId: string, controller?: AbortController): void {
+  if (!sessionId) return;
+  if (!controller || activeSessionControllers.get(sessionId) === controller) {
+    activeSessionControllers.delete(sessionId);
+  }
+}
+
+export function registerLiveKillSwitchHook(cb: (reason: string) => void | Promise<void>): () => void {
+  liveStopCallbacks.add(cb);
+  return () => liveStopCallbacks.delete(cb);
+}
+
+export function abortActiveSession(sessionId?: string, reason: string = 'barge-in'): string[] {
+  const aborted: string[] = [];
+  if (sessionId) {
+    const ctrl = activeSessionControllers.get(sessionId);
+    if (ctrl && !ctrl.signal.aborted) {
+      ctrl.abort(new Error(`Session aborted: ${reason}`));
+      aborted.push(sessionId);
+    }
+    return aborted;
+  }
+
+  for (const [sid, ctrl] of activeSessionControllers.entries()) {
+    if (!ctrl.signal.aborted) {
+      ctrl.abort(new Error(`Kill-switch triggered: ${reason}`));
+      aborted.push(sid);
+    }
+  }
+  return aborted;
+}
+
+function sanitizeSpokenText(raw: string): string {
+  return String(raw || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[*_`#~|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 600);
+}
+
+function encodePowerShell(script: string): string {
+  return Buffer.from(script, 'utf16le').toString('base64');
+}
+
+/**
+ * Speak a short confirmation or response using local OS TTS (no cloud audio API required).
+ */
+export async function speakAsync(
+  text: string,
+  rate: number = 0,
+  language?: string
+): Promise<{ success: boolean; provider: string; spokenChars: number; skipped?: boolean; error?: string }> {
+  const clean = sanitizeSpokenText(text);
+  if (!clean) {
+    return { success: false, provider: 'none', spokenChars: 0, error: 'Empty text provided.' };
+  }
+
+  const clampedRate = Math.max(-5, Math.min(5, Math.round(Number(rate) || 0)));
+  const platform = os.platform();
+
+  // Avoid playing audio on CI/test runs unless a mock runner is explicitly injected
+  if (isTestEnvironment() && !customCommandRunner) {
+    return { success: true, provider: `mock-${platform}`, spokenChars: clean.length, skipped: true };
+  }
+
+  try {
+    if (platform === 'win32') {
+      const safeText = clean.replace(/'/g, "''");
+      const langHint = language ? String(language).replace(/[^a-zA-Z0-9-]/g, '') : '';
+      const psScript = [
+        'Add-Type -AssemblyName System.Speech;',
+        '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;',
+        `$s.Rate = ${clampedRate};`,
+        langHint
+          ? `$v = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like '${langHint}*' } | Select-Object -First 1; if ($v) { $s.SelectVoice($v.VoiceInfo.Name) };`
+          : '',
+        `$s.Speak('${safeText}');`,
+        '$s.Dispose();',
+      ].filter(Boolean).join(' ');
+
+      await runVoiceCommand(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePowerShell(psScript)],
+        30_000
+      );
+      return { success: true, provider: 'windows-sapi', spokenChars: clean.length };
+    }
+
+    if (platform === 'darwin') {
+      const wpm = Math.max(120, Math.min(280, 180 + clampedRate * 15));
+      await runVoiceCommand('say', ['-r', String(wpm), clean], 30_000);
+      return { success: true, provider: 'macos-say', spokenChars: clean.length };
+    }
+
+    await runVoiceCommand('espeak', [clean], 30_000);
+    return { success: true, provider: 'linux-espeak', spokenChars: clean.length };
+  } catch (err: any) {
+    logger.warn(`[VoiceTool] speakAsync failed: ${err?.message || err}`);
+    return {
+      success: false,
+      provider: platform === 'win32' ? 'windows-sapi' : platform,
+      spokenChars: 0,
+      error: err?.message || String(err),
+    };
+  }
+}
+
+/**
+ * Capture a single spoken utterance via configured local STT command (BRAIN_STT_CMD)
+ * or Windows System.Speech.Recognition.SpeechRecognitionEngine.
+ */
+export async function listenOnceAsync(
+  timeoutSeconds: number = 8,
+  language: string = 'ko-KR'
+): Promise<{
+  success: boolean;
+  transcript: string;
+  provider: string;
+  durationMs: number;
+  error?: string;
+}> {
+  const startedAt = Date.now();
+  const clampedTimeoutSec = Math.max(2, Math.min(30, Math.round(Number(timeoutSeconds) || 8)));
+  const safeLang = String(language || 'ko-KR').replace(/[^a-zA-Z0-9-]/g, '') || 'ko-KR';
+  const customSttCmd = process.env.BRAIN_STT_CMD?.trim();
+
+  if (isTestEnvironment() && !customCommandRunner) {
+    return {
+      success: false,
+      transcript: '',
+      provider: 'test-disabled',
+      durationMs: Date.now() - startedAt,
+      error: 'Microphone capture is disabled in test mode without a mock runner.',
+    };
+  }
+
+  try {
+    if (customSttCmd) {
+      const parts = customSttCmd.split(/\s+/).filter(Boolean);
+      const bin = parts[0];
+      const args = [...parts.slice(1), '--timeout', String(clampedTimeoutSec), '--language', safeLang];
+      const res = await runVoiceCommand(bin, args, (clampedTimeoutSec + 10) * 1000);
+      const transcript = res.stdout.trim();
+      return {
+        success: transcript.length > 0,
+        transcript,
+        provider: 'custom-stt',
+        durationMs: Date.now() - startedAt,
+        ...(transcript.length === 0 ? { error: 'No speech detected.' } : {}),
+      };
+    }
+
+    if (os.platform() === 'win32') {
+      const psScript = [
+        'Add-Type -AssemblyName System.Speech;',
+        `$culture = New-Object System.Globalization.CultureInfo('${safeLang}');`,
+        'try { $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine($culture) } catch { $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine };',
+        '$rec.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar));',
+        '$rec.SetInputToDefaultAudioDevice();',
+        `$res = $rec.Recognize([TimeSpan]::FromSeconds(${clampedTimeoutSec}));`,
+        '$rec.Dispose();',
+        'if ($res -and $res.Text) { [Console]::Out.Write($res.Text) }',
+      ].join(' ');
+
+      const res = await runVoiceCommand(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePowerShell(psScript)],
+        (clampedTimeoutSec + 10) * 1000
+      );
+      const transcript = res.stdout.trim();
+      return {
+        success: transcript.length > 0,
+        transcript,
+        provider: 'windows-sapi-stt',
+        durationMs: Date.now() - startedAt,
+        ...(transcript.length === 0 ? { error: 'No speech recognized within timeout.' } : {}),
+      };
+    }
+
+    return {
+      success: false,
+      transcript: '',
+      provider: 'unconfigured',
+      durationMs: Date.now() - startedAt,
+      error: 'Set BRAIN_STT_CMD (e.g. local whisper CLI wrapper) to enable STT on this OS.',
+    };
+  } catch (err: any) {
+    logger.warn(`[VoiceTool] listenOnceAsync failed: ${err?.message || err}`);
+    return {
+      success: false,
+      transcript: '',
+      provider: customSttCmd ? 'custom-stt' : os.platform(),
+      durationMs: Date.now() - startedAt,
+      error: err?.message || String(err),
+    };
+  }
+}
+
+/**
+ * Emergency stop / Barge-in kill-switch: aborts active agent loops and stops any live-control session.
+ */
+export async function triggerKillSwitchAsync(
+  sessionId?: string,
+  reason: string = 'user-kill-switch'
+): Promise<{
+  success: boolean;
+  abortedSessions: string[];
+  liveHooksNotified: number;
+  triggeredAt: string;
+}> {
+  const abortedSessions = abortActiveSession(sessionId, reason);
+  let liveHooksNotified = 0;
+
+  for (const hook of Array.from(liveStopCallbacks)) {
+    try {
+      await hook(reason);
+      liveHooksNotified++;
+    } catch (err: any) {
+      logger.debug(`[VoiceTool] Live kill-switch hook error: ${err?.message || err}`);
+    }
+  }
+
+  const triggeredAt = new Date().toISOString();
+  lastKillSwitch = { triggeredAt, reason, abortedSessions };
+  logger.warn(`[VoiceTool] Kill-switch triggered (${reason}). Aborted sessions: ${abortedSessions.length}, live hooks: ${liveHooksNotified}.`);
+
+  return {
+    success: true,
+    abortedSessions,
+    liveHooksNotified,
+    triggeredAt,
+  };
+}
+
+/**
+ * Report local voice capabilities and kill-switch state.
+ */
+export async function getVoiceStatusAsync(): Promise<{
+  platform: string;
+  ttsProvider: string;
+  sttProvider: string;
+  activeTrackedSessions: number;
+  liveHooksRegistered: number;
+  lastKillSwitch: KillSwitchRecord | null;
+}> {
+  const platform = os.platform();
+  const ttsProvider = platform === 'win32' ? 'windows-sapi' : platform === 'darwin' ? 'macos-say' : 'linux-espeak';
+  const sttProvider = process.env.BRAIN_STT_CMD?.trim()
+    ? 'custom-stt'
+    : platform === 'win32'
+      ? 'windows-sapi-stt'
+      : 'unconfigured';
+
+  return {
+    platform,
+    ttsProvider,
+    sttProvider,
+    activeTrackedSessions: activeSessionControllers.size,
+    liveHooksRegistered: liveStopCallbacks.size,
+    lastKillSwitch,
+  };
+}
+
+export default {
+  speakAsync,
+  listenOnceAsync,
+  triggerKillSwitchAsync,
+  getVoiceStatusAsync,
+};

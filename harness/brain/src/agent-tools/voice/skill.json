@@ -1,0 +1,79 @@
+{
+  "name": "voice",
+  "version": "1.0.0",
+  "description": "Local voice I/O (TTS/STT) and immediate session/desktop kill-switch controls for hands-free interaction.",
+  "functions": [
+    {
+      "name": "speakAsync",
+      "description": "Speak a short confirmation or response aloud using the local OS text-to-speech engine (Windows SAPI, macOS say, or Linux espeak). Keeps responses concise.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Plain text to speak aloud (XML/markdown will be stripped automatically)."
+          },
+          "rate": {
+            "type": "number",
+            "description": "Optional speech rate adjustment (-5 to 5 on Windows SAPI; default 0)."
+          },
+          "language": {
+            "type": "string",
+            "description": "Optional BCP-47 language hint such as 'ko-KR' or 'en-US'."
+          }
+        },
+        "required": ["text"]
+      }
+    },
+    {
+      "name": "listenOnceAsync",
+      "description": "Capture a single spoken utterance from the local microphone via configured local STT (BRAIN_STT_CMD / whisper) or OS speech recognition.",
+      "riskTier": 2,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "timeoutSeconds": {
+            "type": "number",
+            "description": "Maximum seconds to listen before timing out (default: 8, max: 30)."
+          },
+          "language": {
+            "type": "string",
+            "description": "Optional BCP-47 language code such as 'ko-KR' or 'en-US'."
+          }
+        }
+      }
+    },
+    {
+      "name": "triggerKillSwitchAsync",
+      "description": "Immediately abort any active desktop/agent execution loop and live-control session (equivalent to double-Esc emergency stop).",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "Optional target sessionId to abort. Omit to abort all active sessions."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Short reason for the emergency stop."
+          }
+        }
+      }
+    },
+    {
+      "name": "getVoiceStatusAsync",
+      "description": "Inspect available local TTS/STT providers, active kill-switch status, and Phase 2 live-control prototype state.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ]
+}

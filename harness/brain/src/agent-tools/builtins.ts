@@ -14,6 +14,7 @@ import shellManifest from './shell/skill.json' with { type: 'json' };
 import skillManifest from './skill/skill.json' with { type: 'json' };
 import systemManifest from './system/skill.json' with { type: 'json' };
 import taskManifest from './task/skill.json' with { type: 'json' };
+import voiceManifest from './voice/skill.json' with { type: 'json' };
 import webManifest from './web/skill.json' with { type: 'json' };
 import clarifyManifest from './clarify/skill.json' with { type: 'json' };
 
@@ -28,6 +29,7 @@ import * as shellExecute from './shell/index.js';
 import * as skillExecute from './skill/index.js';
 import * as systemExecute from './system/index.js';
 import * as taskExecute from './task/index.js';
+import * as voiceExecute from './voice/index.js';
 import * as webExecute from './web/index.js';
 import * as clarifyExecute from './clarify/index.js';
 
@@ -172,6 +174,17 @@ export function createBuiltInToolModules(): ToolModule[] {
       taskId: ['id', 'jobId'],
       status: ['state'],
       statuses: ['status', 'states'],
+    },
+  },
+  {
+    name: 'voice',
+    manifest: voiceManifest,
+    execute: voiceExecute,
+    argAliases: {
+      text: ['message', 'utterance', 'speech', 'content'],
+      timeoutSeconds: ['timeout', 'seconds', 'duration'],
+      language: ['lang', 'locale'],
+      sessionId: ['session', 'id'],
     },
   },
   {

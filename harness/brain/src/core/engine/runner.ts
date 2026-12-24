@@ -31,6 +31,7 @@ import { registerChronicleListeners } from '../../modules/chronicle/index.js';
 import { registerCharacterListeners } from '../../modules/character/index.js';
 import { registerDollListeners } from '../../modules/dolls/index.js';
 import { emitAgentActivityFromSignal } from '../../gateway/doll-companion-hook.js';
+import { registerSessionAbortController, unregisterSessionAbortController, abortActiveSession } from '../../agent-tools/voice/index.js';
 import type { Session, EngineResult, ConversationHistoryItem } from 'types';
 import type { ProgressCallback } from './engine.js';
 
@@ -49,6 +50,13 @@ export class BrainRunner {
       BrainRunner.instance = new BrainRunner();
     }
     return BrainRunner.instance;
+  }
+
+  /**
+   * Abort an active session turn immediately (used by voice Barge-in and emergency kill-switch).
+   */
+  public abortSession(sessionId?: string, reason: string = 'barge-in'): string[] {
+    return abortActiveSession(sessionId, reason);
   }
 
   /**
@@ -74,9 +82,18 @@ export class BrainRunner {
     await prev;
     const nextHeld = new Set<string>(held || []);
     nextHeld.add(key);
+    const abortController = new AbortController();
+    registerSessionAbortController(key, abortController);
+    if (session?.context) {
+      (session.context as any)._activeAbortSignal = abortController.signal;
+    }
     try {
       return await this._heldSessionLocks.run(nextHeld, fn);
     } finally {
+      unregisterSessionAbortController(key, abortController);
+      if (session?.context && (session.context as any)._activeAbortSignal === abortController.signal) {
+        delete (session.context as any)._activeAbortSignal;
+      }
       release();
       if (this._sessionQueues.get(key) === tail) {
         this._sessionQueues.delete(key);
