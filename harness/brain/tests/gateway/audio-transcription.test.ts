@@ -1,0 +1,138 @@
+// tests/gateway/audio-transcription.test.ts
+import assert from 'assert';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { test } from 'node:test';
+import {
+  inferAudioMimeType,
+  transcribeAudioAttachmentsAsync,
+  transcribeAudioFilePathAsync,
+  formatAttachmentPromptContext,
+  setAudioFetchForTest,
+  setMediaSttRunnerForTest,
+  type GatewayAttachment,
+} from '../../src/gateway/media-handler.js';
+import { transcribeAudioFileAsync } from '../../src/agent-tools/voice/index.js';
+
+test('inferAudioMimeType normalizes Telegram voice (.ogg/.opus) and music (.mp3/.m4a/.flac/.wav) extensions', () => {
+  assert.strictEqual(inferAudioMimeType('voice.ogg'), 'audio/ogg');
+  assert.strictEqual(inferAudioMimeType('voice.oga'), 'audio/ogg');
+  assert.strictEqual(inferAudioMimeType('song.mp3'), 'audio/mpeg');
+  assert.strictEqual(inferAudioMimeType('memo.m4a'), 'audio/mp4');
+  assert.strictEqual(inferAudioMimeType('track.flac'), 'audio/flac');
+  assert.strictEqual(inferAudioMimeType('clip.wav'), 'audio/wav');
+  assert.strictEqual(inferAudioMimeType('unknown', 'audio/x-opus+ogg'), 'audio/ogg');
+});
+
+test('transcribeAudioAttachmentsAsync transcribes Telegram .ogg voice note via Gemini multimodal audio when no local CLI is set', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-audio-gem-'));
+  const oggPath = path.join(tmpDir, 'telegram-voice-123.ogg');
+  fs.writeFileSync(oggPath, Buffer.from('OggS-fake-opus-audio-bytes'));
+
+  let calledUrl = '';
+  let capturedMime = '';
+  let capturedBase64 = '';
+
+  const mockFetch = (async (url: any, init: any) => {
+    calledUrl = String(url);
+    const body = JSON.parse(String(init?.body || '{}'));
+    const inlinePart = body?.contents?.[0]?.parts?.find((p: any) => p.inlineData);
+    capturedMime = inlinePart?.inlineData?.mimeType || '';
+    capturedBase64 = inlinePart?.inlineData?.data || '';
+    return new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: '오늘 오후 3시에 회의 잡아줘' }] } }],
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  }) as any;
+
+  try {
+    const att: GatewayAttachment = {
+      platform: 'telegram',
+      name: 'telegram-voice-123.ogg',
+      mimeType: 'audio/ogg',
+      localPath: oggPath,
+      isAudio: true,
+      durationSeconds: 4,
+    };
+    const res = await transcribeAudioAttachmentsAsync([att], {
+      sttCmd: '',
+      geminiApiKey: 'test-gemini-key',
+      openaiApiKey: '',
+      groqApiKey: '',
+      fetchFn: mockFetch,
+    });
+
+    assert.match(calledUrl, /generativelanguage\.googleapis\.com\/v1beta\/models\/.*:generateContent/);
+    assert.strictEqual(capturedMime, 'audio/ogg');
+    assert.strictEqual(Buffer.from(capturedBase64, 'base64').toString('utf8'), 'OggS-fake-opus-audio-bytes');
+    assert.strictEqual(res.combinedTranscript, '오늘 오후 3시에 회의 잡아줘');
+    assert.strictEqual(res.attachments[0].transcript, '오늘 오후 3시에 회의 잡아줘');
+    assert.match(formatAttachmentPromptContext(res.attachments), /transcript: "오늘 오후 3시에 회의 잡아줘"/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('transcribeAudioFilePathAsync falls back to OpenAI Whisper API when Gemini fails or is absent', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-audio-oai-'));
+  const mp3Path = path.join(tmpDir, 'sample-song.mp3');
+  fs.writeFileSync(mp3Path, Buffer.from('ID3-fake-mp3-data'));
+
+  let calledUrl = '';
+  let authHeader = '';
+  const mockFetch = (async (url: any, init: any) => {
+    calledUrl = String(url);
+    authHeader = String(init?.headers?.Authorization || '');
+    return new Response(JSON.stringify({ text: 'Hello from OpenAI Whisper' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as any;
+
+  try {
+    const res = await transcribeAudioFilePathAsync(mp3Path, {
+      sttCmd: '',
+      geminiApiKey: '',
+      openaiApiKey: 'sk-test-openai',
+      groqApiKey: '',
+      fetchFn: mockFetch,
+    });
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.provider, 'openai-whisper');
+    assert.strictEqual(res.transcript, 'Hello from OpenAI Whisper');
+    assert.strictEqual(calledUrl, 'https://api.openai.com/v1/audio/transcriptions');
+    assert.strictEqual(authHeader, 'Bearer sk-test-openai');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('voice.transcribeAudioFileAsync reads local audio files using injected audio transport', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-voice-tool-'));
+  const wavPath = path.join(tmpDir, 'note.wav');
+  fs.writeFileSync(wavPath, Buffer.from('RIFF-fake-wav'));
+
+  const prevGem = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = 'test-gem-env';
+  setAudioFetchForTest((async () =>
+    new Response(
+      JSON.stringify({ candidates: [{ content: { parts: [{ text: '로컬 음성 파일 분석 완료' }] } }] }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    )) as any);
+  setMediaSttRunnerForTest(null);
+
+  try {
+    const res = await transcribeAudioFileAsync(wavPath, 'ko-KR', '음성 내용을 요약해줘');
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.provider, 'gemini-audio');
+    assert.strictEqual(res.transcript, '로컬 음성 파일 분석 완료');
+  } finally {
+    setAudioFetchForTest(null);
+    if (prevGem === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prevGem;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

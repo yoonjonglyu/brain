@@ -7,6 +7,10 @@ import { promisify } from 'util';
 import os from 'os';
 import logger from '../../infra/log/index.js';
 import { isTestEnvironment } from '../../infra/paths.js';
+import {
+  detectConfiguredCloudSttProvider,
+  transcribeAudioFilePathAsync,
+} from '../../gateway/media-handler.js';
 
 const execFileAsync = promisify(execFile);
 const activeAbortSignalStorage = new AsyncLocalStorage<AbortSignal | undefined>();
@@ -335,28 +339,57 @@ export async function triggerKillSwitchAsync(
 }
 
 /**
+ * Transcribe or analyze an audio/voice/music file on disk (.ogg, .mp3, .wav, .m4a, .flac, .aac, .webm).
+ * Uses local STT CLI if configured, otherwise falls back automatically to Gemini Audio / OpenAI Whisper / Groq Whisper.
+ */
+export async function transcribeAudioFileAsync(
+  filePath: string,
+  language: string = 'ko-KR',
+  prompt?: string
+): Promise<{
+  success: boolean;
+  transcript: string;
+  provider: string;
+  filePath: string;
+  error?: string;
+}> {
+  const res = await transcribeAudioFilePathAsync(filePath, {
+    language,
+    prompt,
+  });
+  return {
+    ...res,
+    filePath,
+  };
+}
+
+/**
  * Report local voice capabilities and kill-switch state.
  */
 export async function getVoiceStatusAsync(): Promise<{
   platform: string;
   ttsProvider: string;
   sttProvider: string;
+  fileSttProvider: string;
   activeTrackedSessions: number;
   liveHooksRegistered: number;
   lastKillSwitch: KillSwitchRecord | null;
 }> {
   const platform = os.platform();
   const ttsProvider = platform === 'win32' ? 'windows-sapi' : platform === 'darwin' ? 'macos-say' : 'linux-espeak';
+  const cloudStt = detectConfiguredCloudSttProvider();
   const sttProvider = process.env.BRAIN_STT_CMD?.trim()
     ? 'custom-stt'
-    : platform === 'win32'
-      ? 'windows-sapi-stt'
-      : 'unconfigured';
+    : cloudStt || (platform === 'win32' ? 'windows-sapi-stt' : 'unconfigured');
+  const fileSttProvider = process.env.BRAIN_STT_CMD?.trim() || process.env.BRAIN_WHISPER_CMD?.trim()
+    ? 'local-stt'
+    : cloudStt || 'unconfigured';
 
   return {
     platform,
     ttsProvider,
     sttProvider,
+    fileSttProvider,
     activeTrackedSessions: activeSessionControllers.size,
     liveHooksRegistered: liveStopCallbacks.size,
     lastKillSwitch,
@@ -366,6 +399,7 @@ export async function getVoiceStatusAsync(): Promise<{
 export default {
   speakAsync,
   listenOnceAsync,
+  transcribeAudioFileAsync,
   triggerKillSwitchAsync,
   getVoiceStatusAsync,
 };

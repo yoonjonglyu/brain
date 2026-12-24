@@ -1,11 +1,12 @@
 // src/gateway/media-handler.ts
-// Multi-Platform Gateway Attachment Extraction, Scratch Download & Voice Note STT Pipeline
+// Multi-Platform Gateway Attachment Extraction, Scratch Download & Voice Note / Audio STT Pipeline
 
 import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import PATHS, { isTestEnvironment } from '../infra/paths.js';
+import config from '../infra/config/index.js';
 import logger from '../infra/log/index.js';
 import type { GatewayPlatform } from './providers/types.js';
 
@@ -22,10 +23,31 @@ export interface GatewayAttachment {
   isAudio?: boolean;
   durationSeconds?: number;
   transcript?: string;
+  transcriptionError?: string;
 }
 
 const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024; // 15MB
+const MAX_INLINE_AUDIO_BYTES = 15 * 1024 * 1024; // 15MB (Gemini inlineData safe cap)
 const AUDIO_EXT_RE = /\.(ogg|oga|opus|mp3|wav|m4a|aac|flac|webm)$/i;
+
+export function inferAudioMimeType(filePathOrName: string, fallbackMime?: string): string {
+  const ext = path.extname(String(filePathOrName || '')).toLowerCase();
+  if (ext === '.ogg' || ext === '.oga' || ext === '.opus') return 'audio/ogg';
+  if (ext === '.mp3') return 'audio/mpeg';
+  if (ext === '.wav') return 'audio/wav';
+  if (ext === '.m4a' || ext === '.mp4') return 'audio/mp4';
+  if (ext === '.aac') return 'audio/aac';
+  if (ext === '.flac') return 'audio/flac';
+  if (ext === '.webm') return 'audio/webm';
+  const raw = String(fallbackMime || '').trim().toLowerCase();
+  if (raw.startsWith('audio/')) {
+    if (raw === 'audio/opus' || raw === 'audio/x-opus+ogg') return 'audio/ogg';
+    if (raw === 'audio/mp3') return 'audio/mpeg';
+    if (raw === 'audio/x-m4a') return 'audio/mp4';
+    return raw;
+  }
+  return 'audio/ogg';
+}
 
 export function isAudioAttachment(att: Pick<GatewayAttachment, 'mimeType' | 'name' | 'isAudio'>): boolean {
   if (att.isAudio) return true;
@@ -136,6 +158,7 @@ export async function downloadGatewayAttachment(
   options: { telegramBotToken?: string } = {}
 ): Promise<GatewayAttachment> {
   let downloadUrl = att.url;
+  let resolvedName = att.name;
   if (!downloadUrl && att.platform === 'telegram' && att.fileId && options.telegramBotToken) {
     try {
       const getFileUrl = `https://api.telegram.org/bot${options.telegramBotToken}/getFile?file_id=${encodeURIComponent(att.fileId)}`;
@@ -144,7 +167,11 @@ export async function downloadGatewayAttachment(
         const metaJson: any = await metaRes.json();
         const filePath = metaJson?.result?.file_path;
         if (typeof filePath === 'string' && filePath.trim()) {
-          downloadUrl = `https://api.telegram.org/file/bot${options.telegramBotToken}/${filePath.trim()}`;
+          const cleanFilePath = filePath.trim();
+          downloadUrl = `https://api.telegram.org/file/bot${options.telegramBotToken}/${cleanFilePath}`;
+          if (!path.extname(resolvedName) && path.extname(cleanFilePath)) {
+            resolvedName = `${resolvedName}${path.extname(cleanFilePath)}`;
+          }
         }
       }
     } catch (err: any) {
@@ -159,7 +186,7 @@ export async function downloadGatewayAttachment(
   }
 
   try {
-    const res = await fetch(downloadUrl, { headers: authHeaders, signal: AbortSignal.timeout(12000) });
+    const res = await fetch(downloadUrl, { headers: authHeaders, signal: AbortSignal.timeout(15000) });
     if (!res.ok) {
       logger.warn(`[MediaHandler] Failed to download ${att.name}: HTTP ${res.status}`);
       return att;
@@ -172,7 +199,7 @@ export async function downloadGatewayAttachment(
     }
 
     const safeSession = String(sessionId || 'default').replace(/[^a-zA-Z0-9_.-]/g, '_');
-    const safeName = path.basename(att.name || `file-${Date.now()}`).replace(/[^a-zA-Z0-9_.-]/g, '_');
+    const safeName = path.basename(resolvedName || `file-${Date.now()}`).replace(/[^a-zA-Z0-9_.-]/g, '_');
     const dir = path.join(PATHS.scratch, 'gateway_media', safeSession);
     fs.mkdirSync(dir, { recursive: true });
     const destPath = path.join(dir, `${Date.now()}_${safeName}`);
@@ -180,6 +207,7 @@ export async function downloadGatewayAttachment(
 
     return {
       ...att,
+      name: resolvedName,
       sizeBytes: buf.length,
       localPath: destPath,
     };
@@ -189,7 +217,7 @@ export async function downloadGatewayAttachment(
   }
 }
 
-// ── Audio Attachment / Voice Note Local STT Pipeline ─────────────────────────
+// ── Audio Attachment / Voice Note Multi-Tier STT Pipeline ────────────────────
 export type MediaSttCommandRunner = (
   command: string,
   args: string[],
@@ -197,9 +225,14 @@ export type MediaSttCommandRunner = (
 ) => Promise<{ stdout: string; stderr: string }>;
 
 let customSttRunner: MediaSttCommandRunner | null = null;
+let customAudioFetch: typeof fetch | null = null;
 
 export function setMediaSttRunnerForTest(runner: MediaSttCommandRunner | null): void {
   customSttRunner = runner;
+}
+
+export function setAudioFetchForTest(fetchFn: typeof fetch | null): void {
+  customAudioFetch = fetchFn;
 }
 
 export interface AudioTranscriptionResult {
@@ -209,56 +242,317 @@ export interface AudioTranscriptionResult {
   error?: string;
 }
 
+export interface AudioTranscriptionOptions {
+  language?: string;
+  sttCmd?: string;
+  timeoutMs?: number;
+  prompt?: string;
+  geminiApiKey?: string;
+  openaiApiKey?: string;
+  groqApiKey?: string;
+  fetchFn?: typeof fetch;
+}
+
+function resolveApiKey(explicit: string | undefined, configKey: string, envVar: string): string {
+  if (typeof explicit === 'string' && explicit.trim()) return explicit.trim();
+  const cfgVal = config.get(configKey);
+  if (typeof cfgVal === 'string' && cfgVal.trim() && cfgVal.trim() !== 'EMPTY') return cfgVal.trim();
+  const envVal = process.env[envVar];
+  if (typeof envVal === 'string' && envVal.trim() && envVal.trim() !== 'EMPTY') return envVal.trim();
+  return '';
+}
+
+export function detectConfiguredCloudSttProvider(): string | null {
+  if (resolveApiKey(undefined, 'keys.gemini', 'GEMINI_API_KEY')) return 'gemini-audio';
+  if (resolveApiKey(undefined, 'keys.openai', 'OPENAI_API_KEY')) return 'openai-whisper';
+  if (resolveApiKey(undefined, 'keys.groq', 'GROQ_API_KEY')) return 'groq-whisper';
+  return null;
+}
+
+async function transcribeViaGeminiAsync(
+  filePath: string,
+  mimeType: string,
+  apiKey: string,
+  options: { language: string; prompt?: string; timeoutMs: number; fetchFn: typeof fetch }
+): Promise<AudioTranscriptionResult> {
+  const buf = fs.readFileSync(filePath);
+  if (buf.length === 0) {
+    return { success: false, transcript: '', provider: 'gemini-audio', error: 'Audio file is empty.' };
+  }
+  if (buf.length > MAX_INLINE_AUDIO_BYTES) {
+    return {
+      success: false,
+      transcript: '',
+      provider: 'gemini-audio',
+      error: `Audio file exceeds 15MB inline limit (${buf.length} bytes).`,
+    };
+  }
+
+  const model = (process.env.BRAIN_AUDIO_MODEL || 'gemini-2.5-flash').trim();
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const instruction =
+    options.prompt?.trim() ||
+    `Transcribe the spoken audio accurately in its original language (hint: ${options.language}). If it is music or contains non-speech audio without clear speech, briefly describe what is heard and transcribe any lyrics. Return only the transcription/description without extra preamble.`;
+
+  const res = await options.fetchFn(endpoint, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: instruction },
+            {
+              inlineData: {
+                mimeType,
+                data: buf.toString('base64'),
+              },
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.1,
+      },
+    }),
+    signal: AbortSignal.timeout(options.timeoutMs),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    return {
+      success: false,
+      transcript: '',
+      provider: 'gemini-audio',
+      error: `Gemini audio HTTP ${res.status}${errText ? `: ${errText.slice(0, 200)}` : ''}`,
+    };
+  }
+
+  const data: any = await res.json();
+  const parts = data?.candidates?.[0]?.content?.parts;
+  const transcript = Array.isArray(parts)
+    ? parts
+        .map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
+        .join('\n')
+        .trim()
+    : '';
+  if (!transcript) {
+    return { success: false, transcript: '', provider: 'gemini-audio', error: 'Empty Gemini audio transcription.' };
+  }
+  return { success: true, transcript, provider: 'gemini-audio' };
+}
+
+async function transcribeViaWhisperApiAsync(
+  filePath: string,
+  mimeType: string,
+  apiKey: string,
+  endpointUrl: string,
+  model: string,
+  providerLabel: string,
+  options: { language: string; prompt?: string; timeoutMs: number; fetchFn: typeof fetch }
+): Promise<AudioTranscriptionResult> {
+  const buf = fs.readFileSync(filePath);
+  if (buf.length === 0) {
+    return { success: false, transcript: '', provider: providerLabel, error: 'Audio file is empty.' };
+  }
+
+  const form = new FormData();
+  const filename = path.basename(filePath) || 'audio.ogg';
+  form.append('file', new Blob([new Uint8Array(buf)], { type: mimeType }), filename);
+  form.append('model', model);
+  const isoLang = options.language.split('-')[0]?.toLowerCase();
+  if (isoLang && isoLang.length === 2) {
+    form.append('language', isoLang);
+  }
+  if (options.prompt?.trim()) {
+    form.append('prompt', options.prompt.trim().slice(0, 500));
+  }
+
+  const res = await options.fetchFn(endpointUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: form,
+    signal: AbortSignal.timeout(options.timeoutMs),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    return {
+      success: false,
+      transcript: '',
+      provider: providerLabel,
+      error: `${providerLabel} HTTP ${res.status}${errText ? `: ${errText.slice(0, 200)}` : ''}`,
+    };
+  }
+
+  const data: any = await res.json();
+  const transcript = String(data?.text || '').trim();
+  if (!transcript) {
+    return { success: false, transcript: '', provider: providerLabel, error: `Empty ${providerLabel} transcription.` };
+  }
+  return { success: true, transcript, provider: providerLabel };
+}
+
 /**
- * Transcribes a downloaded audio/voice note file using configured local STT CLI
- * (`BRAIN_STT_CMD` or `BRAIN_WHISPER_CMD`). Returns gracefully if unconfigured.
+ * Transcribes any local audio/voice/music file using:
+ * 1) Explicit local STT CLI (`BRAIN_STT_CMD` or `BRAIN_WHISPER_CMD`)
+ * 2) Google Gemini multimodal audio (`GEMINI_API_KEY` / `keys.gemini`)
+ * 3) OpenAI Whisper API (`OPENAI_API_KEY` / `keys.openai`)
+ * 4) Groq Whisper API (`GROQ_API_KEY` / `keys.groq`)
+ */
+export async function transcribeAudioFilePathAsync(
+  filePath: string,
+  options: AudioTranscriptionOptions & { mimeType?: string; displayName?: string } = {}
+): Promise<AudioTranscriptionResult> {
+  if (!filePath || !fs.existsSync(filePath)) {
+    return { success: false, transcript: '', provider: 'skipped', error: `Audio file not found: ${filePath}` };
+  }
+
+  const safeLang = String(options.language || process.env.BRAIN_STT_LANG || 'ko-KR').replace(/[^a-zA-Z0-9-]/g, '') || 'ko-KR';
+  const timeoutMs = Math.max(5000, Math.min(120_000, options.timeoutMs ?? 45_000));
+  const rawCmd = (options.sttCmd ?? process.env.BRAIN_STT_CMD ?? process.env.BRAIN_WHISPER_CMD ?? '').trim();
+  const fetchFn = options.fetchFn || customAudioFetch || fetch;
+  const hasTestInjection = Boolean(customSttRunner || options.fetchFn || customAudioFetch);
+  const errors: string[] = [];
+
+  // 1. Local STT CLI (when configured)
+  if (rawCmd) {
+    if (isTestEnvironment() && !customSttRunner) {
+      return { success: false, transcript: '', provider: 'test-disabled', error: 'STT disabled in test mode without mock runner.' };
+    }
+    const parts = rawCmd.split(/\s+/).filter(Boolean);
+    const bin = parts[0];
+    const args = [...parts.slice(1), '--file', filePath, '--language', safeLang];
+    try {
+      const res = customSttRunner
+        ? await customSttRunner(bin, args, { timeout: timeoutMs })
+        : await execFileAsync(bin, args, { timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024 });
+      const transcript = String(res.stdout || '').trim();
+      if (transcript) {
+        return { success: true, transcript, provider: 'local-stt' };
+      }
+      errors.push('local-stt: Empty transcription result.');
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      logger.warn(`[MediaHandler] Local STT failed for ${options.displayName || path.basename(filePath)}: ${msg}`);
+      errors.push(`local-stt: ${msg}`);
+    }
+  }
+
+  if (isTestEnvironment() && !hasTestInjection) {
+    return {
+      success: false,
+      transcript: '',
+      provider: 'test-disabled',
+      error: 'Cloud audio STT disabled in test mode without mock fetchFn.',
+    };
+  }
+
+  const mimeType = inferAudioMimeType(filePath, options.mimeType);
+
+  // 2. Gemini Multimodal Audio API (natively handles ogg/opus/mp3/wav/m4a/flac/aac/webm)
+  const geminiKey = resolveApiKey(options.geminiApiKey, 'keys.gemini', 'GEMINI_API_KEY');
+  if (geminiKey) {
+    try {
+      const gemRes = await transcribeViaGeminiAsync(filePath, mimeType, geminiKey, {
+        language: safeLang,
+        prompt: options.prompt,
+        timeoutMs,
+        fetchFn,
+      });
+      if (gemRes.success) return gemRes;
+      if (gemRes.error) errors.push(gemRes.error);
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      logger.warn(`[MediaHandler] Gemini audio STT failed: ${msg}`);
+      errors.push(`gemini-audio: ${msg}`);
+    }
+  }
+
+  // 3. OpenAI Whisper API
+  const openaiKey = resolveApiKey(options.openaiApiKey, 'keys.openai', 'OPENAI_API_KEY');
+  if (openaiKey) {
+    try {
+      const oaiRes = await transcribeViaWhisperApiAsync(
+        filePath,
+        mimeType,
+        openaiKey,
+        'https://api.openai.com/v1/audio/transcriptions',
+        (process.env.BRAIN_OPENAI_STT_MODEL || 'whisper-1').trim(),
+        'openai-whisper',
+        { language: safeLang, prompt: options.prompt, timeoutMs, fetchFn }
+      );
+      if (oaiRes.success) return oaiRes;
+      if (oaiRes.error) errors.push(oaiRes.error);
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      logger.warn(`[MediaHandler] OpenAI Whisper STT failed: ${msg}`);
+      errors.push(`openai-whisper: ${msg}`);
+    }
+  }
+
+  // 4. Groq Whisper API
+  const groqKey = resolveApiKey(options.groqApiKey, 'keys.groq', 'GROQ_API_KEY');
+  if (groqKey) {
+    try {
+      const groqRes = await transcribeViaWhisperApiAsync(
+        filePath,
+        mimeType,
+        groqKey,
+        'https://api.groq.com/openai/v1/audio/transcriptions',
+        (process.env.BRAIN_GROQ_STT_MODEL || 'whisper-large-v3-turbo').trim(),
+        'groq-whisper',
+        { language: safeLang, prompt: options.prompt, timeoutMs, fetchFn }
+      );
+      if (groqRes.success) return groqRes;
+      if (groqRes.error) errors.push(groqRes.error);
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      logger.warn(`[MediaHandler] Groq Whisper STT failed: ${msg}`);
+      errors.push(`groq-whisper: ${msg}`);
+    }
+  }
+
+  if (errors.length > 0) {
+    return {
+      success: false,
+      transcript: '',
+      provider: 'failed',
+      error: errors.join(' | '),
+    };
+  }
+
+  return {
+    success: false,
+    transcript: '',
+    provider: 'unconfigured',
+    error: 'No audio STT provider configured. Set GEMINI_API_KEY, OPENAI_API_KEY, GROQ_API_KEY, or BRAIN_STT_CMD.',
+  };
+}
+
+/**
+ * Transcribes a downloaded gateway audio/voice note attachment.
  */
 export async function transcribeAudioAttachmentAsync(
   att: GatewayAttachment,
-  options: { language?: string; sttCmd?: string; timeoutMs?: number } = {}
+  options: AudioTranscriptionOptions = {}
 ): Promise<AudioTranscriptionResult> {
   if (!isAudioAttachment(att) || !att.localPath) {
     return { success: false, transcript: '', provider: 'skipped', error: 'Not a downloaded audio attachment.' };
   }
-
-  const rawCmd = (options.sttCmd ?? process.env.BRAIN_STT_CMD ?? process.env.BRAIN_WHISPER_CMD ?? '').trim();
-  if (!rawCmd) {
-    return {
-      success: false,
-      transcript: '',
-      provider: 'unconfigured',
-      error: 'Set BRAIN_STT_CMD or BRAIN_WHISPER_CMD to enable voice note transcription.',
-    };
-  }
-
-  if (isTestEnvironment() && !customSttRunner) {
-    return { success: false, transcript: '', provider: 'test-disabled', error: 'STT disabled in test mode without mock runner.' };
-  }
-
-  const safeLang = String(options.language || process.env.BRAIN_STT_LANG || 'ko-KR').replace(/[^a-zA-Z0-9-]/g, '') || 'ko-KR';
-  const parts = rawCmd.split(/\s+/).filter(Boolean);
-  const bin = parts[0];
-  const args = [...parts.slice(1), '--file', att.localPath, '--language', safeLang];
-  const timeoutMs = Math.max(5000, Math.min(120_000, options.timeoutMs ?? 45_000));
-
-  try {
-    const res = customSttRunner
-      ? await customSttRunner(bin, args, { timeout: timeoutMs })
-      : await execFileAsync(bin, args, { timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024 });
-    const transcript = String(res.stdout || '').trim();
-    if (!transcript) {
-      return { success: false, transcript: '', provider: 'local-stt', error: 'Empty transcription result.' };
-    }
-    return { success: true, transcript, provider: 'local-stt' };
-  } catch (err: any) {
-    logger.warn(`[MediaHandler] Audio transcription failed for ${att.name}: ${err?.message || err}`);
-    return { success: false, transcript: '', provider: 'local-stt', error: err?.message || String(err) };
-  }
+  return transcribeAudioFilePathAsync(att.localPath, {
+    ...options,
+    mimeType: att.mimeType,
+    displayName: att.name,
+  });
 }
 
 export async function transcribeAudioAttachmentsAsync(
   attachments: GatewayAttachment[],
-  options: { language?: string; sttCmd?: string; timeoutMs?: number } = {}
+  options: AudioTranscriptionOptions = {}
 ): Promise<{ attachments: GatewayAttachment[]; combinedTranscript: string }> {
   if (!Array.isArray(attachments) || attachments.length === 0) {
     return { attachments: [], combinedTranscript: '' };
@@ -275,6 +569,8 @@ export async function transcribeAudioAttachmentsAsync(
         transcripts.push(res.transcript);
         continue;
       }
+      updated.push({ ...att, transcriptionError: res.error || 'Audio transcription failed.' });
+      continue;
     }
     updated.push(att);
   }
@@ -313,7 +609,11 @@ export function formatAttachmentPromptContext(attachments: GatewayAttachment[]):
   const lines = attachments.map((a, idx) => {
     const loc = a.localPath ? `saved=${a.localPath}` : a.url ? `url=${a.url}` : `fileId=${a.fileId || 'unknown'}`;
     const dur = typeof a.durationSeconds === 'number' ? `, ${a.durationSeconds}s` : '';
-    const transcriptNote = a.transcript ? `\n     transcript: "${a.transcript}"` : '';
+    const transcriptNote = a.transcript
+      ? `\n     transcript: "${a.transcript}"`
+      : a.transcriptionError
+        ? `\n     transcription_error: "${a.transcriptionError}"`
+        : '';
     return `  ${idx + 1}. ${a.name} (${a.mimeType}${a.sizeBytes ? `, ${a.sizeBytes}B` : ''}${dur}) [${loc}]${transcriptNote}`;
   });
   return `\n[Attached Files from User]\n${lines.join('\n')}`;

@@ -66,6 +66,30 @@
       }
     },
     {
+      "name": "transcribeAudioFileAsync",
+      "description": "Transcribe or analyze a local audio, voice note, or music file (.ogg, .mp3, .wav, .m4a, .flac, .aac, .webm) using configured local STT or Gemini/OpenAI/Groq multimodal audio.",
+      "riskTier": 1,
+      "idempotent": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filePath": {
+            "type": "string",
+            "description": "Absolute or workspace path to the audio/voice/music file."
+          },
+          "language": {
+            "type": "string",
+            "description": "Optional BCP-47 language hint such as 'ko-KR' or 'en-US' (default: 'ko-KR')."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Optional custom instruction (e.g., summarize audio, identify mood/lyrics, or transcribe verbatim)."
+          }
+        },
+        "required": ["filePath"]
+      }
+    },
+    {
       "name": "getVoiceStatusAsync",
       "description": "Inspect available local TTS/STT providers, active kill-switch status, and Phase 2 live-control prototype state.",
       "riskTier": 1,
