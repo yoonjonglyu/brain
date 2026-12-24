@@ -96,12 +96,20 @@
     }
   }
 
+  function refreshDollSnapshot(doll) {
+    const changed = window._brainDollSnapshot?.id !== doll?.id;
+    if (!doll?.mounted || changed) setState('agentActivity', null);
+    if (!doll?.mounted || changed || !state.agentActivity) window.BrainCompanion?.syncDollIdle?.(doll);
+    else window._brainDollSnapshot = doll;
+  }
+
   async function refreshOverview() {
     try {
       const res = await fetch('/v1/dashboard/overview');
       if (!res.ok) return null;
       const data = await res.json();
       setState('overview', data);
+      refreshDollSnapshot(data.doll);
       if (Array.isArray(data.sessions)) {
         setState('sessions', data.sessions);
       }
@@ -201,9 +209,7 @@
         if (Array.isArray(snap.sessions)) {
           setState('sessions', snap.sessions);
         }
-        if (snap.doll && snap.doll.mounted && !state.agentActivity && window.BrainCompanion?.syncDollIdle) {
-          window.BrainCompanion.syncDollIdle(snap.doll);
-        }
+        refreshDollSnapshot(snap.doll);
       } catch (_) {}
     });
 
@@ -232,7 +238,7 @@
     eventSource.addEventListener('agent_activity', function (evt) {
       try {
         const payload = JSON.parse(evt.data);
-        if (payload && payload.state) {
+        if (payload && payload.state && (!payload.sessionId || payload.sessionId === state.currentSessionId)) {
           setState('agentActivity', payload);
           if (window.BrainCompanion?.updateFromActivity) {
             window.BrainCompanion.updateFromActivity(payload);

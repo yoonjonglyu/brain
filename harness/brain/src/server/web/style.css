@@ -3403,3 +3403,29 @@ body.dark-theme {
 @media (prefers-reduced-motion: reduce) {
   .model-node, .agent-inspector, .toast-item, .doll-meter-fill { transition: none !important; }
 }
+
+/* Doll motion: opt-in animation of existing expression stickers, never new asset dependencies. */
+.comp-avatar-wrap[data-motion="true"] { overflow: visible; }
+.comp-avatar-wrap[data-motion="true"] .is-sticker {
+  transform-origin: center 85%;
+  animation: doll-breathe 3.2s ease-in-out infinite;
+  will-change: transform;
+}
+.comp-avatar-wrap[data-motion="true"][data-expression="working"] .is-sticker { animation: doll-work 1.15s ease-in-out infinite; }
+.comp-avatar-wrap[data-motion="true"][data-expression="observing"] .is-sticker { animation: doll-look 2.8s ease-in-out infinite; }
+.comp-avatar-wrap[data-motion="true"][data-expression="awaiting"] .is-sticker { animation: doll-await 2s ease-in-out infinite; }
+.comp-avatar-wrap[data-motion="true"][data-expression="sweating"] .is-sticker { animation: doll-work .75s ease-in-out 3; }
+.comp-avatar-wrap[data-motion="true"][data-expression="success"] .is-sticker { animation: doll-celebrate .65s ease-out 2; }
+.comp-avatar-wrap[data-motion="true"][data-expression="resting"] .is-sticker { animation: doll-breathe 5s ease-in-out infinite; }
+.comp-avatar-wrap[data-motion="true"][data-speaking="true"] .is-sticker { animation: doll-speak .8s ease-in-out infinite; }
+@keyframes doll-breathe { 0%, 100% { transform: scale(1); } 50% { transform: translateY(-1px) scale(1.035); } }
+@keyframes doll-work { 0%, 100% { transform: rotate(-3deg); } 50% { transform: translateY(-2px) rotate(3deg); } }
+@keyframes doll-look { 0%, 100% { transform: rotate(0); } 45% { transform: rotate(-5deg); } 70% { transform: rotate(4deg); } }
+@keyframes doll-await { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes doll-celebrate { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-4px) scale(1.08); } }
+@keyframes doll-speak { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045, .97); } }
+@media (prefers-reduced-motion: reduce) {
+  .comp-avatar-wrap[data-motion="true"] .is-sticker,
+  .comp-avatar-wrap[data-motion="true"][data-expression] .is-sticker,
+  .comp-avatar-wrap[data-motion="true"][data-speaking] .is-sticker { animation: none !important; transform: none; transition: none; }
+}

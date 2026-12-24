@@ -61,6 +61,7 @@
     if (dollsEl) dollsEl.style.display = view === 'dolls' ? 'block' : 'none';
     if (chatEl) chatEl.style.display = view === 'chat' ? 'flex' : 'none';
     if (dockEl) dockEl.style.display = view === 'chat' ? 'block' : 'none';
+    if (view !== 'chat') window.BrainCompanion?.stopVoice?.();
     if (compStrip && view !== 'chat') {
       compStrip.style.display = 'none';
     } else if (compStrip && view === 'chat') {

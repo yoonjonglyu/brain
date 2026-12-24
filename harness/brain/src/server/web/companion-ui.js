@@ -15,7 +15,16 @@
     neutral: { icon: '💬', label: 'Neutral', cls: 'mood-neutral' },
   };
 
+  const STATES = new Set(['idle', 'working', 'observing', 'awaiting', 'sweating', 'success', 'resting']);
+  const VOICE_PROSODY = {
+    idle: [1.0, 1.0], working: [1.03, 1.0], observing: [0.98, 1.0],
+    awaiting: [0.94, 0.98], sweating: [0.93, 0.96],
+    success: [1.06, 1.06], resting: [0.90, 0.96],
+  };
   let voiceEnabled = localStorage.getItem('brain_voice_enabled') === 'true';
+  let motionEnabled = localStorage.getItem('brain_doll_motion') === 'true';
+  let expression = 'idle';
+  let spokenUtterance = null;
   let recognition = null;
   let isRecording = false;
   let activeResetTimer = null;
@@ -32,11 +41,58 @@
   const sceneTextEl = document.getElementById('comp-scene-text');
   const btnVoiceToggle = document.getElementById('btn-voice-toggle');
   const btnVoiceMic = document.getElementById('btn-voice-mic');
+  const btnMotion = document.getElementById('btn-doll-motion');
+
+  function setExpression(state) {
+    expression = STATES.has(state) ? state : 'idle';
+    if (avatarWrap) avatarWrap.dataset.expression = expression;
+  }
+
+  function syncMotionButton() {
+    if (avatarWrap) avatarWrap.dataset.motion = motionEnabled ? 'true' : 'false';
+    if (!btnMotion) return;
+    btnMotion.style.display = window._brainDollSnapshot?.mounted && !window._brainCompanionState?.isPersona ? '' : 'none';
+    btnMotion.setAttribute('aria-pressed', String(motionEnabled));
+    const key = motionEnabled ? 'dollMotionOn' : 'dollMotionOff';
+    btnMotion.textContent = typeof t === 'function' ? t(key) : (motionEnabled ? 'Motion On' : 'Motion');
+  }
+  if (btnMotion) btnMotion.addEventListener('click', () => {
+    motionEnabled = !motionEnabled;
+    localStorage.setItem('brain_doll_motion', String(motionEnabled));
+    syncMotionButton();
+  });
+  syncMotionButton();
+
+  function stopVoice() {
+    if (!spokenUtterance) return;
+    spokenUtterance = null;
+    if (avatarWrap) avatarWrap.dataset.speaking = 'false';
+    try { window.speechSynthesis.cancel(); } catch (_) {}
+  }
+
+  function localVoices() {
+    try { return (window.speechSynthesis?.getVoices() || []).filter(v => v.localService === true); }
+    catch (_) { return []; }
+  }
+
+  function isForegroundChat(sessionId) {
+    if (document.hidden) return false;
+    const state = window.BrainStore?.getState?.();
+    return (!state?.activeView || state.activeView === 'chat') &&
+      (!sessionId || !state?.currentSessionId || sessionId === state.currentSessionId);
+  }
+
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopVoice(); });
   const userInputEl = document.getElementById('user-input');
 
   function syncVoiceButton() {
     if (!btnVoiceToggle) return;
     btnVoiceToggle.classList.toggle('active', voiceEnabled);
+    btnVoiceToggle.setAttribute('aria-pressed', String(voiceEnabled));
+    const supported = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
+    btnVoiceToggle.disabled = !supported;
+    btnVoiceToggle.title = typeof t === 'function' ? t(!supported || !localVoices().length ? 'voiceLocalUnavailable' : 'voiceLocalOnly') : 'Local device speech';
+    syncMotionButton();
     const icon = btnVoiceToggle.querySelector('.voice-icon');
     const lbl = btnVoiceToggle.querySelector('.voice-label');
     if (icon) icon.textContent = voiceEnabled ? '🔊' : '🔇';
@@ -58,22 +114,42 @@
       .slice(0, 600);
   }
 
-  function speakResponse(rawText) {
-    if (!voiceEnabled || !('speechSynthesis' in window)) return;
+  // Only direct, foreground chat responses are eligible; activity/SSE never calls this.
+  function speakResponse(rawText, sessionId) {
+    if (!voiceEnabled || !isForegroundChat(sessionId) || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     const clean = stripTextForSpeech(rawText);
     if (!clean) return;
+    // Use OS-local voices only. Never send response text to a remote speech service.
+    const lang = /[\uac00-\ud7a3]/.test(clean) ? 'ko-KR' : 'en-US';
+    const voices = localVoices().filter(v => String(v.lang || '').toLowerCase().startsWith(lang.slice(0, 2)));
+    const voice = voices.find(v => v.default) || voices[0];
+    if (!voice) return;
     try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(clean);
-      utter.lang = /[가-힣]/.test(clean) ? 'ko-KR' : 'en-US';
-      utter.rate = 1.02;
+      stopVoice();
+      const utter = new window.SpeechSynthesisUtterance(clean);
+      utter.voice = voice;
+      utter.lang = voice.lang;
+      [utter.rate, utter.pitch] = VOICE_PROSODY[expression] || VOICE_PROSODY.idle;
+      spokenUtterance = utter;
+      const finish = () => {
+        if (spokenUtterance !== utter) return;
+        spokenUtterance = null;
+        if (avatarWrap) avatarWrap.dataset.speaking = 'false';
+      };
+      utter.onstart = () => {
+        if (spokenUtterance === utter && avatarWrap) avatarWrap.dataset.speaking = 'true';
+      };
+      utter.onend = finish;
+      utter.onerror = finish;
       window.speechSynthesis.speak(utter);
-    } catch (_) {}
+    } catch (_) { stopVoice(); }
   }
 
   function updateFromState(state) {
     if (!state || typeof state !== 'object') return;
     window._brainCompanionState = state;
+    syncMotionButton();
+    if (state.isPersona) { setExpression('idle'); if (activeResetTimer) clearTimeout(activeResetTimer); activeResetTimer = null; }
     if (state.profileId && state.avatar) {
       window._brainProfileAvatars[state.profileId] = state.avatar;
     }
@@ -81,7 +157,7 @@
     if (!stripEl) return;
     const showStrip = Boolean(state.isPersona || state.avatar || (typeof state.affinity === 'number' && state.affinity > 0));
     stripEl.style.display = showStrip ? 'flex' : 'none';
-    if (!showStrip) return;
+    if (!showStrip) { syncDollIdle(window._brainDollSnapshot); return; }
 
     const moodKey = String(state.mood || 'neutral').toLowerCase();
     const meta = MOOD_META[moodKey] || MOOD_META.neutral;
@@ -119,14 +195,13 @@
   }
 
   if (btnVoiceToggle) {
+    window.speechSynthesis?.addEventListener?.('voiceschanged', syncVoiceButton);
     syncVoiceButton();
     btnVoiceToggle.addEventListener('click', () => {
       voiceEnabled = !voiceEnabled;
       localStorage.setItem('brain_voice_enabled', String(voiceEnabled));
       syncVoiceButton();
-      if (!voiceEnabled && 'speechSynthesis' in window) {
-        try { window.speechSynthesis.cancel(); } catch (_) {}
-      }
+      if (!voiceEnabled) stopVoice();
     });
   }
 
@@ -174,6 +249,15 @@
     }
   }
 
+  function resetForSession() {
+    stopVoice();
+    if (activeResetTimer) clearTimeout(activeResetTimer);
+    activeResetTimer = null;
+    window._brainCompanionState = null;
+    window.BrainStore?.setState?.('agentActivity', null);
+    syncDollIdle(window._brainDollSnapshot);
+  }
+
   function resolveDollStickerUrl(stateKey) {
     const manifest = window._brainDollSnapshot?.stickerManifest;
     const entry = manifest?.stickers?.[stateKey] || manifest?.stickers?.idle;
@@ -182,18 +266,38 @@
     return `${base}/${file}`;
   }
 
-  function applyStickerAvatar(imgUrl, altText, isLive) {
+  function applyStickerAvatar(imgUrl, altText, isLive, state) {
     if (!avatarWrap) return;
+    setExpression(state);
+    const imgSrc = window.withServerAuthToken ? window.withServerAuthToken(imgUrl) : imgUrl;
+    const existing = avatarWrap.querySelector('img.is-sticker');
+    // Preserve the animation timeline on repeated identical activity updates.
+    if (existing?.getAttribute('src') === imgSrc) {
+      existing.alt = altText || 'Aria';
+      existing.classList.toggle('is-live', Boolean(isLive));
+      return;
+    }
     const img = document.createElement('img');
-    img.src = window.withServerAuthToken ? window.withServerAuthToken(imgUrl) : imgUrl;
+    img.src = imgSrc;
     img.alt = altText || 'Aria';
     img.className = isLive ? 'companion-avatar-img is-sticker is-live' : 'companion-avatar-img is-sticker';
     avatarWrap.replaceChildren(img);
   }
 
   function syncDollIdle(dollSnap) {
-    if (!dollSnap || !dollSnap.mounted) return;
-    window._brainDollSnapshot = dollSnap;
+    const changed = window._brainDollSnapshot?.id !== dollSnap?.id;
+    window._brainDollSnapshot = dollSnap || null;
+    if (changed && activeResetTimer) { clearTimeout(activeResetTimer); activeResetTimer = null; }
+    syncMotionButton();
+    if (!dollSnap?.mounted) {
+      if (activeResetTimer) clearTimeout(activeResetTimer);
+      activeResetTimer = null;
+      const profile = window._brainCompanionState;
+      if (profile?.isPersona || profile?.avatar || (typeof profile?.affinity === 'number' && profile.affinity > 0)) {
+        if (isForegroundChat()) updateFromState(profile);
+      } else if (stripEl) stripEl.style.display = 'none';
+      return;
+    }
     const curState = window._brainCompanionState;
     if (curState && curState.isPersona) return;
     if (!stripEl) return;
@@ -202,7 +306,7 @@
     if (chatEl && chatEl.style.display === 'none') return;
 
     stripEl.style.display = 'flex';
-    applyStickerAvatar(resolveDollStickerUrl('idle'), dollSnap.name || 'Aria', false);
+    applyStickerAvatar(resolveDollStickerUrl('idle'), dollSnap.name || 'Aria', false, 'idle');
     if (nameEl) nameEl.textContent = dollSnap.name || 'Aria';
     if (moodBadgeEl) {
       moodBadgeEl.className = 'mood-pill mood-calm';
@@ -218,11 +322,11 @@
   }
 
   function updateFromActivity(activity) {
-    if (!activity || !activity.state) return;
+    if (!activity || !STATES.has(activity.state) || !window._brainDollSnapshot?.mounted ||
+        window._brainCompanionState?.isPersona) return;
     const activeSessionId = window.BrainStore?.getState?.().currentSessionId;
-    if (activity.sessionId && activeSessionId && activity.sessionId !== activeSessionId && activity.sessionId.startsWith('telegram:')) {
-      // Still reflect Gateway background companion activity softly if user is watching dashboard
-    }
+    if (activity.sessionId && activeSessionId && activity.sessionId !== activeSessionId) return;
+    if (activity.dollId && window._brainDollSnapshot.id && activity.dollId !== window._brainDollSnapshot.id) return;
 
     if (activeResetTimer) {
       clearTimeout(activeResetTimer);
@@ -236,7 +340,7 @@
     }
 
     const avatarSrc = activity.avatarUrl || resolveDollStickerUrl(activity.state);
-    applyStickerAvatar(avatarSrc, window._brainDollSnapshot?.name || 'Aria', true);
+    applyStickerAvatar(avatarSrc, window._brainDollSnapshot?.name || 'Aria', true, activity.state);
 
     if (nameEl && window._brainDollSnapshot?.name) {
       nameEl.textContent = window._brainDollSnapshot.name;
@@ -277,6 +381,9 @@
     syncDollIdle,
     speakResponse,
     syncVoiceButton,
+    stopVoice,
+    syncMotionButton,
+    resetForSession,
     getAvatarUrl: function getAvatarUrl(profileId) {
       const id = profileId || window._brainCompanionState?.profileId || '';
       return window._brainProfileAvatars[id] || (window._brainCompanionState?.profileId === id ? window._brainCompanionState?.avatar : null) || null;

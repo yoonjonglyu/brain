@@ -385,6 +385,7 @@ async function initDashboard() {
 
 async function loadSessionIntoChat(sessionId) {
   const nextId = String(sessionId || 'default-session').trim() || 'default-session';
+  window.BrainCompanion?.resetForSession?.();
   currentSessionId = nextId;
   localStorage.setItem('brain_active_session', nextId);
   const sessLabel = document.getElementById('session-id-label');
@@ -686,6 +687,7 @@ async function sendMessage() {
           : t('statusReasoning')
       );
 
+      const replySessionId = currentSessionId;
       try {
         const response = await fetch(`/v1/sessions/${currentSessionId}/chat/stream`, {
           method: 'POST',
@@ -782,8 +784,8 @@ async function sendMessage() {
           if (data.companionState && window.BrainCompanion?.updateFromState) {
             window.BrainCompanion.updateFromState(data.companionState);
           }
-          if (window.BrainCompanion?.speakResponse) {
-            window.BrainCompanion.speakResponse(data.output);
+          if (!data.error && window.BrainCompanion?.speakResponse) {
+            window.BrainCompanion.speakResponse(data.output, replySessionId);
           }
         }
       } catch (err) {
@@ -818,6 +820,7 @@ async function handleHitlDecision(approved, scope) {
   hitlModal.style.display = 'none';
 
   const interruptId = currentInterrupt.interruptId;
+  const replySessionId = currentSessionId;
   currentInterrupt = null;
   const feedback = hitlFeedback.value.trim();
   showStatus(approved ? t('hitlResumeApproved') : t('hitlResumeRejected'));
@@ -854,8 +857,8 @@ async function handleHitlDecision(approved, scope) {
       if (data.companionState && window.BrainCompanion?.updateFromState) {
         window.BrainCompanion.updateFromState(data.companionState);
       }
-      if (window.BrainCompanion?.speakResponse) {
-        window.BrainCompanion.speakResponse(data.output);
+      if (!data.error && window.BrainCompanion?.speakResponse) {
+        window.BrainCompanion.speakResponse(data.output, replySessionId);
       }
     }
   } catch (err) {
