@@ -35,7 +35,7 @@ import { inspectSelfAsync } from '../../agent-tools/self/index.js';
 import { apiResponseCache } from '../../infra/cache/index.js';
 import skillLoader from '../../core/skills/skill-loader.js';
 import skillTool from '../../agent-tools/skill/index.js';
-import pluginLoader from '../../plugins/index.js';
+import pluginLoader, { listOfficialPluginCatalog, installBundledPlugin, OFFICIAL_PLUGIN_CATALOG } from '../../plugins/index.js';
 import mcpClientManager from '../../plugins/mcp/mcp-client.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 
@@ -549,6 +549,44 @@ export async function handleSystemRoutes(
       errors: pluginLoader.getLastErrors(),
       mcpServers: mcpClientManager.listServers(),
     });
+    return true;
+  }
+
+  // GET /v1/plugins/catalog
+  if (pathname === '/v1/plugins/catalog' && method === 'GET') {
+    const loadedNames = new Set(pluginLoader.getPluginDetails().map((p) => p.name));
+    const catalog = listOfficialPluginCatalog().map((item) => ({
+      ...item,
+      loaded: loadedNames.has(item.name),
+    }));
+    sendJson(res, 200, { success: true, catalog });
+    return true;
+  }
+
+  // POST /v1/plugins/install
+  if (pathname === '/v1/plugins/install' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const rawName = String(body?.name || '').trim().toLowerCase();
+    if (!rawName) {
+      sendJson(res, 400, { success: false, error: 'Plugin name (or "all") is required.' });
+      return true;
+    }
+    const targets = rawName === 'all' ? OFFICIAL_PLUGIN_CATALOG.map((p) => p.name) : [rawName];
+    const results = [];
+    for (const name of targets) {
+      const resInstall = installBundledPlugin(name, { force: Boolean(body?.force) });
+      let loadedPlugin = null;
+      if (resInstall.success && resInstall.installDir && body?.autoLoad !== false) {
+        loadedPlugin = await pluginLoader.loadFromDirectory(resInstall.installDir);
+      }
+      results.push({
+        ...resInstall,
+        loaded: Boolean(loadedPlugin),
+        tools: loadedPlugin ? (loadedPlugin.tools || []).map((t) => t.name) : [],
+      });
+    }
+    const allOk = results.every((r) => r.success);
+    sendJson(res, allOk ? 200 : 400, { success: allOk, results });
     return true;
   }
 

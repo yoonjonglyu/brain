@@ -1,21 +1,87 @@
 // src/commands/plugin.ts
-// Runtime Plugin Management & Scaffolding Slash Command: /plugin [list|create|load|reload|unload]
+// Runtime Plugin Management, Official Catalog Installer & Scaffolding Slash Command
 
 import fs from 'fs';
 import path from 'path';
 import PATHS from '../infra/paths.js';
 import pathGuard from '../guards/path-guard.js';
-import pluginLoader from '../plugins/index.js';
+import pluginLoader, {
+  OFFICIAL_PLUGIN_CATALOG,
+  listOfficialPluginCatalog,
+  installBundledPlugin,
+  uninstallBundledPlugin,
+} from '../plugins/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const pluginHandler: SlashCommandHandler = {
   name: 'plugin',
   aliases: ['plugins'],
-  description: 'Manage runtime plugins and scaffold new plugins (/plugin [list|create|load|reload|unload])',
+  description: 'Manage, install official, and scaffold runtime plugins (/plugin [list|catalog|install|uninstall|create|load|reload|unload])',
   category: 'plugin',
   async execute(args: string[], _ctx: CommandContext): Promise<CommandExecutionResult> {
     const sub = (args[0] || 'list').toLowerCase();
     const pluginsRoot = path.join(PATHS.userHome, 'plugins');
+
+    if (sub === 'catalog' || sub === 'available' || sub === 'store') {
+      const loadedNames = new Set(pluginLoader.getPluginDetails().map((p) => p.name));
+      const catalog = listOfficialPluginCatalog(pluginsRoot);
+      const lines = [`=== 📦 Official Brain Plugin Catalog (${catalog.length} plugins) ===`];
+      for (const item of catalog) {
+        const badge = loadedNames.has(item.name) ? '🟢 loaded' : item.installed ? '🟡 installed' : item.available ? '⚪ available' : '🔴 missing-src';
+        lines.push(`  • ${item.name} [${item.category}] (${badge}) — ${item.description}`);
+      }
+      lines.push('\n💡 Install one: /plugin install <name>  |  Install all: /plugin install all');
+      return { output: lines.join('\n'), stats: { apiCalls: 0, tokens: 0 } };
+    }
+
+    if (sub === 'install' || sub === 'add') {
+      const target = (args[1] || '').trim().toLowerCase();
+      const force = args.includes('--force') || args.includes('-f');
+      if (!target) {
+        return {
+          output: 'Usage: /plugin install <plugin-name | all> [--force]\nRun /plugin catalog to view official plugins.',
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const targets = target === 'all' ? OFFICIAL_PLUGIN_CATALOG.map((p) => p.name) : [target];
+      const lines: string[] = [];
+      let okCount = 0;
+      for (const name of targets) {
+        const res = installBundledPlugin(name, { targetRoot: pluginsRoot, force });
+        if (!res.success || !res.installDir) {
+          lines.push(`  • ❌ ${name}: ${res.error}`);
+          continue;
+        }
+        const loaded = await pluginLoader.loadFromDirectory(res.installDir);
+        if (loaded) {
+          okCount++;
+          const statusNote = res.alreadyInstalled ? 'already installed, reloaded' : 'installed & loaded';
+          lines.push(`  • ✅ ${loaded.name} (v${loaded.version}) — ${statusNote} (tools: [${(loaded.tools || []).map((t) => t.name).join(', ')}])`);
+        } else {
+          const err = pluginLoader.getLastErrors().slice(-1)[0]?.error || 'Load failed';
+          lines.push(`  • ⚠️ ${name}: installed at ${res.installDir} but failed to load (${err})`);
+        }
+      }
+      return {
+        output: `📦 [Plugin Installer] ${okCount}/${targets.length} plugin(s) ready:\n${lines.join('\n')}`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'uninstall' || sub === 'delete') {
+      const target = (args[1] || '').trim();
+      if (!target) {
+        return { output: 'Usage: /plugin uninstall <plugin-name>', stats: { apiCalls: 0, tokens: 0 } };
+      }
+      await pluginLoader.unloadPlugin(target);
+      const removed = uninstallBundledPlugin(target, pluginsRoot);
+      return {
+        output: removed.removed
+          ? `🗑️ [Plugin Uninstalled] '${target}' unloaded and removed from ${removed.dir}.`
+          : `❌ Plugin directory '${target}' was not found under ${pluginsRoot}.`,
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
 
     if (sub === 'create' || sub === 'scaffold' || sub === 'new') {
       const name = args[1];
@@ -151,7 +217,7 @@ export const pluginHandler: SlashCommandHandler = {
         lines.push(`  • ${e.source}: ${e.error}`);
       }
     }
-    lines.push('\n💡 Usage: /plugin [list | create <name> [desc] | load <name|dir> | reload [name] | unload <name>]');
+    lines.push('\n💡 Usage: /plugin [list | catalog | install <name|all> | uninstall <name> | create <name> [desc] | load <name|dir> | reload [name] | unload <name>]');
 
     return {
       output: lines.join('\n'),

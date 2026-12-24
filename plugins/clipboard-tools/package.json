@@ -1,0 +1,24 @@
+{
+  "name": "@ryuislabs/brain-plugin-clipboard-tools",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zero-dependency OS clipboard read/write plugin for Brain with automatic secret and API-key masking.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "types": "./index.d.ts",
+  "dependencies": {
+    "@ryuislabs/brain-plugin-sdk": "0.1.0"
+  },
+  "scripts": {
+    "test": "node --test test.mjs"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
