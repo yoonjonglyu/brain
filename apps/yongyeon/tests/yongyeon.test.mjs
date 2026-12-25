@@ -974,3 +974,140 @@ test('simulateRollout populates rubricScores, confidence, and gateDecision witho
     kernel.close();
   }
 });
+
+test('parseAriaChoreography strips tags, validates enums, builds multi-step actions, and falls back cleanly', async () => {
+  const { parseAriaChoreography } = await import('../src/embodiment/choreography.js');
+  const { inferSanctuaryAction } = await import('../src/bridge/brain-bridge.js');
+
+  const res = parseAriaChoreography(
+    '연못을 돌보고 인사할게요! <aria_act zone="pond" object="pond_lotus" verb="tend" emote="wave" motion="emote_greeting_bow" expr="success" />',
+    '안녕',
+    inferSanctuaryAction
+  );
+  assert.equal(res.hasTag, true);
+  assert.equal(res.cleanReply, '연못을 돌보고 인사할게요!');
+  assert.equal(res.cleanReply.includes('<aria_act'), false);
+  assert.equal(res.expression, 'success');
+  assert.equal(res.motionClip, 'emote_greeting_bow');
+  assert.equal(res.actions.length, 2);
+  assert.equal(res.actions[0].objectId, 'pond_lotus');
+  assert.equal(res.actions[1].emote, 'wave');
+
+  // Invalid enums are ignored safely
+  const bad = parseAriaChoreography(
+    '테스트입니다. <aria_act zone="hell" object="secret_db" verb="delete" emote="explode" expr="evil" />',
+    '',
+    inferSanctuaryAction
+  );
+  assert.equal(bad.hasTag, true);
+  assert.equal(bad.cleanReply, '테스트입니다.');
+  assert.equal(bad.actions.length, 0);
+  assert.equal(bad.expression, 'idle');
+
+  // Fallback when no tag is present
+  const fb = parseAriaChoreography('비취 연꽃을 돌봐드릴게요.', '연못 돌봐줘', inferSanctuaryAction);
+  assert.equal(fb.hasTag, false);
+  assert.equal(fb.actions[0]?.verb, 'tend');
+  assert.equal(fb.motionClip, 'idle_orb_communion');
+});
+
+test('chooseAmbientStep selects rest/tend based on needs and cycles healthy zones', async () => {
+  const { chooseAmbientStep } = await import('../src/embodiment/ambient-life.js');
+  const kernel = new YongyeonKernel({ dbPath: ':memory:' });
+  try {
+    const lowEnergyState = structuredClone(kernel.getState());
+    lowEnergyState.entities.find((e) => e.id === 'aria').state.energy = 30;
+    const restStep = chooseAmbientStep(lowEnergyState);
+    assert.equal(restStep.reason, 'low_energy_rest');
+    assert.equal(restStep.actions[0].verb, 'rest');
+
+    const murkyState = structuredClone(kernel.getState());
+    murkyState.entities.find((e) => e.id === 'aria').state.energy = 90;
+    murkyState.atmosphere.pondClarity = 0.7;
+    const careStep = chooseAmbientStep(murkyState);
+    assert.equal(careStep.reason, 'pond_care');
+    assert.equal(careStep.actions[0].verb, 'tend');
+
+    const healthyState = structuredClone(kernel.getState());
+    healthyState.entities.find((e) => e.id === 'aria').state.energy = 90;
+    healthyState.atmosphere.pondClarity = 0.95;
+    const s1 = chooseAmbientStep(healthyState, { stepIndex: 0 });
+    healthyState.entities.find((e) => e.id === 'aria').zoneId = s1.actions[0].toZoneId;
+    const s2 = chooseAmbientStep(healthyState, { stepIndex: 1 });
+    assert.equal(s1.reason, 'sanctuary_stroll');
+    assert.notEqual(s1.actions[0].toZoneId, s2.actions[0].toZoneId);
+  } finally {
+    kernel.close();
+  }
+});
+
+test('buildWorldObservationDigest includes recent sanctuary memory and stays <= 200 tokens', async () => {
+  const { buildWorldObservationDigest, estimateApproxTokens } = await import('../src/embodiment/mapper.js');
+  const kernel = new YongyeonKernel({ dbPath: ':memory:' });
+  try {
+    const digest = buildWorldObservationDigest(kernel.getState(), {
+      recentEvents: [
+        { actionType: 'interact', summary: '공방에서 청옥 인장을 빚었습니다.' },
+        { actionType: 'emote', summary: '반갑게 손인사했습니다.' },
+      ],
+    });
+    assert.ok(digest.includes('recent:'), 'Digest should include recent sanctuary context');
+    assert.ok(digest.includes('청옥 인장'));
+    assert.ok(digest.length <= 720);
+    assert.ok(estimateApproxTokens(digest) <= 206);
+  } finally {
+    kernel.close();
+  }
+});
+
+test('POST /api/world/chat strips <aria_act> tags, returns choreography, and serves /soundscape.js', async () => {
+  const http = await import('node:http');
+  const mockBrain = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      if (req.url?.includes('/chat')) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            reply: '공방으로 가서 반갑게 인사할게요! <aria_act zone="craft" emote="wave" motion="emote_greeting_bow" expr="success" />',
+          })
+        );
+      } else {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ assistant: { crons: [], tasks: [] } }));
+      }
+    });
+  });
+  await new Promise((r) => mockBrain.listen(0, '127.0.0.1', r));
+  const bPort = mockBrain.address().port;
+
+  const srv = createYongyeonServer({
+    dbPath: ':memory:',
+    port: 0,
+    enableBrainBridge: true,
+    syncIntervalMs: 0,
+    bridgeOptions: { apiUrl: `http://127.0.0.1:${bPort}`, token: '', enableLocalMirror: false },
+  });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    const soundRes = await fetch(`${baseUrl}/soundscape.js`);
+    assert.equal(soundRes.status, 200);
+    assert.match(soundRes.headers.get('content-type') || '', /text\/javascript/);
+    assert.match(await soundRes.text(), /createSanctuarySoundscape/);
+
+    const chatRes = await (await fetch(`${baseUrl}/api/world/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: '공방 가서 인사해줘' }),
+    })).json();
+    assert.equal(chatRes.ok, true);
+    assert.equal(chatRes.reply.includes('<aria_act'), false);
+    assert.equal(chatRes.choreography?.hasTag, true);
+    assert.equal(chatRes.choreography?.motionClip, 'emote_greeting_bow');
+    assert.equal(chatRes.world.entities.find((e) => e.id === 'aria').zoneId, 'craft');
+  } finally {
+    await srv.close();
+    await new Promise((r) => mockBrain.close(r));
+  }
+});

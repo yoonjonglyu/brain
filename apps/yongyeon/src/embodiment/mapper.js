@@ -191,7 +191,7 @@ export function projectBrainSnapshotToActions(currentState, { overview, dollStat
 /**
  * Bounded pure-data observation digest for Brain DOLL / Agent prompts (<= 720 chars / ~200 tokens).
  */
-export function buildWorldObservationDigest(state, { actorId = 'aria', maxChars = 720 } = {}) {
+export function buildWorldObservationDigest(state, { actorId = 'aria', maxChars = 720, recentEvents = [] } = {}) {
   const actor = getEntity(state, actorId) || getEntity(state, 'aria');
   const zone = actor ? getZone(state, actor.zoneId) : getZone(state, 'pond');
   const objects = state.objects
@@ -207,6 +207,24 @@ export function buildWorldObservationDigest(state, { actorId = 'aria', maxChars 
     .slice(0, 3)
     .map((e) => e.name);
 
+  const recentPool = [];
+  if (Array.isArray(recentEvents)) {
+    for (const ev of recentEvents) {
+      if (ev?.summary && ev.actionType !== 'tick' && ev.actionType !== 'sync_doll') {
+        recentPool.push(sanitizePublicText(ev.summary, 64));
+      }
+      if (recentPool.length >= 2) break;
+    }
+  }
+  if (recentPool.length === 0 && Array.isArray(state.feedCards)) {
+    for (const card of state.feedCards.slice(0, 4)) {
+      if (card?.title && card.kind !== 'brief') {
+        recentPool.push(sanitizePublicText(card.title, 48));
+      }
+      if (recentPool.length >= 2) break;
+    }
+  }
+
   const header = `<world_observation tick="${state.clock.tickSeq}" zone="${zone?.id || 'pond'}" lighting="${state.atmosphere.lighting}" weather="${state.atmosphere.weather}" clarity="${state.atmosphere.pondClarity}">`;
   const lines = [
     `actor: ${actor?.name || 'Aria'} | energy=${actor?.state?.energy ?? '?'} | mood=${actor?.state?.mood || 'calm'} | expr=${actor?.state?.expression || 'idle'}`,
@@ -215,6 +233,9 @@ export function buildWorldObservationDigest(state, { actorId = 'aria', maxChars 
     `spirits: ${spirits.join(', ') || 'none'}`,
     `visitors: ${visitors.join(', ') || 'none'}`,
   ];
+  if (recentPool.length > 0) {
+    lines.push(`recent: ${recentPool.join('; ')}`);
+  }
   const footer = '</world_observation>';
   const bodyBudget = Math.max(80, maxChars - header.length - footer.length - 4);
   let body = lines.join('\n');

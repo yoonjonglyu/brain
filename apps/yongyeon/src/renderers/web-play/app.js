@@ -2,6 +2,9 @@
 // Claude Duet-inspired 3-tab controller uniting the Proactive Feed, 3D Ink-Wash Sansa Stage, and Make/World-Model Lab.
 
 import { createCanvasStage } from './canvas-stage.js';
+import { createSanctuarySoundscape } from './soundscape.js';
+
+const soundscape = createSanctuarySoundscape();
 
 let world = null;
 let bridge = null;
@@ -145,6 +148,15 @@ async function ensureStageInitialized() {
           onZoneHover: handleHover,
           onWalkZoneChange: handleWalkZoneChange,
           onProximityPrompt: handleProximityPrompt,
+          onAriaApproach: () => {
+            const aria = world?.entities?.find((e) => e.id === 'aria');
+            const zone = world?.zones?.find((z) => z.id === aria?.zoneId);
+            stage?.playMotionClip?.('emote_greeting_bow', { once: true });
+            soundscape.playChime('greet');
+            showSpeech(`용연까지 걸어와 주셔서 반가워요! 지금 '${zone?.name || '연못'}'에 있어요.`);
+          },
+          onFootstep: () => soundscape.playFootstep(),
+          onBellRing: () => soundscape.playBell(),
           theme,
         });
       } catch (err) {
@@ -639,6 +651,14 @@ async function runRollout(goalText) {
   lastSim.evaluations.forEach((ev, idx) => {
     const energyPct = Math.max(0, Math.min(100, 50 + ev.energyDelta * 2.5));
     const clarityPct = Math.max(0, Math.min(100, 50 + ev.pondClarityDelta * 250));
+    const confPct = typeof ev.confidence === 'number' ? Math.round(ev.confidence * 100) : null;
+    const gateLabel =
+      ev.gateDecision === 'execute' ? '자동 실행 가능' :
+      ev.gateDecision === 'escalate' ? '검증 권장' :
+      ev.gateDecision === 'hitl' ? '승인 필요' : null;
+    const gateClass =
+      ev.gateDecision === 'execute' ? 'badge-ready' :
+      ev.gateDecision === 'escalate' ? 'badge-working' : 'badge-needs-input';
     const card = document.createElement('div');
     card.className = `sim-card ${idx === 0 ? 'best' : ''}`;
     card.innerHTML = `
@@ -646,7 +666,8 @@ async function runRollout(goalText) {
         <span>${idx === 0 ? '★ ' : ''}${escapeHtml(ev.label)}</span>
         <span class="status-badge ${ev.valid ? 'badge-ready' : 'badge-rejected'}">점수 ${ev.driveUtilityScore}</span>
       </div>
-      <div>${escapeHtml(ev.predictedSummary)} · 리스크 ${ev.riskScore}</div>
+      <div>${escapeHtml(ev.predictedSummary)} · 리스크 ${ev.riskScore}${confPct !== null ? ` · 신뢰도 ${confPct}%` : ''}</div>
+      ${gateLabel ? `<div><span class="status-badge ${gateClass}">${gateLabel}</span></div>` : ''}
       <div class="delta-bar-wrap">
         <span>에너지 변화 (${ev.energyDelta >= 0 ? '+' : ''}${ev.energyDelta})</span>
         <div class="delta-bar"><i style="width:${energyPct}%"></i></div>
@@ -707,6 +728,14 @@ document.querySelectorAll('.cam-btn[data-cam]').forEach((btn) => {
 document.getElementById('btn-toggle-render').addEventListener('click', async () => {
   preferredRenderer = preferredRenderer === '3d' ? '2d' : '3d';
   await ensureStageInitialized();
+});
+
+document.getElementById('btn-sound-toggle')?.addEventListener('click', (ev) => {
+  const on = soundscape.toggle();
+  const btn = ev.currentTarget;
+  btn.textContent = on ? '🔊' : '🔇';
+  btn.setAttribute('aria-pressed', String(on));
+  showSpeech(on ? '산사 환경음과 효과음이 켜졌어요.' : '성역 사운드를 껐어요.');
 });
 
 document.getElementById('btn-theme').addEventListener('click', () => {
@@ -1202,6 +1231,20 @@ async function boot() {
       if (stage?.mode === '3d') applyAvatarToStage(data.avatar || null).catch(() => {});
     } catch {}
   });
+  es.addEventListener('choreography', (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      if (data?.motionClip && stage?.mode === '3d') {
+        stage.playMotionClip?.(data.motionClip, { once: data.motionClip.startsWith('emote_') });
+      }
+      if (data?.emote === 'celebrate' || data?.emote === 'sparkle') {
+        soundscape.playChime('celebrate');
+      } else if (data?.emote === 'wave' || data?.emote === 'tea') {
+        soundscape.playChime('greet');
+      }
+    } catch {}
+  });
+  window.addEventListener('beforeunload', () => soundscape.dispose());
 }
 
 boot();

@@ -302,7 +302,11 @@ plugins/yongyeon-bridge/
   - **VRM 1.0 모션 클립 플레이어 & 오프라인 `GNM Body` 리타게터**: 순수 ESM `motion-player.js`(`R_y(π)` 켤레 변환으로 VRM 0.x/1.0 동등성 `maxErr = 1.24e-16`), 기본 큐레이션 6종 `.vrma.json` + `motions/manifest.json`, `#motion-clip-select` 프리뷰 UI, `apps/yongyeon/scripts/retarget_gnm_motion.py`(Python 3.9+/3.12 `uv` 지원, `dist/bundled-apps/yongyeon/scripts/` 스테이징).
   - **옵트인 실시간 표정 미러링 (`plugins/gnm-perception`)**: npm 번들에서 제외된 비번들 선택형 플러그인과 `127.0.0.1:3399` 로컬 사이드카(기본 OFF, 원본 영상 미저장)를 `openxr-vrm-mapper.js`로 연결해 VRM 표정/고개 미러링을 지원한다.
   - **System 1 보정 롤아웃 & `DryRunWorldModel`**: 용연 `simulateRollout()`이 `rubricScores`(`goalFit`/`driveAlignment`/`safety`)·`confidence`·`gateDecision`(`execute`/`escalate`/`hitl`)과 옵트인 `decisionScorer`를 계산하며, Brain `harness/brain/src/models/decision/`에 벤더 중립 `DecisionModelAdapter`(`jev` → `small-llm` → `heuristic`), `CalibrationLedger`(Brier/ECE), `DryRunWorldModel`이 추가되었다([`WORLD_MODEL_DECISION_PLAN.md`](WORLD_MODEL_DECISION_PLAN.md)).
-- **다음 마일스톤**: MVP-4(`metaverse/` Ed25519 서명 초대장·연합 객청 피어 동기화), 3D 상호작용 고도화(구조화 행동 안무·실시간 `/v1/events/stream` 정령 투영·음성 립싱크), Phase 4 잠재/시각 월드 모델.
+  - **v0.5 살아 있는 상호작용 고도화 (Zero Core Impact — `apps/yongyeon/` 전용)**:
+    - **구조화 행동 안무 (`src/embodiment/choreography.js`)**: 용연 대화 응답의 `<aria_act zone object verb emote motion expr />` 태그를 파싱·화이트리스트 검증·숨김 처리해 다단계 이동/상호작용/모션/표정 연쇄 실행(미포함 시 `inferSanctuaryAction` 폴백).
+    - **자율 생활 루틴 & 실시간 Brain SSE (`src/embodiment/ambient-life.js`, `brain-bridge.js`, `http-server.js`)**: 비활성 시 에너지/맑기 기반 자율 휴식·돌봄·순찰, `/v1/events/stream` 라이브 구독(`agent:activity` / `doll:activity` 즉시 투영), `<world_observation>`에 최근 성역 기억(`recent:`) 압축 주입(`<= 200 tokens`).
+    - **근접 인사 · 감정 조명 · 옵트인 산사 사운드 (`stage-3d.js`, `soundscape.js`, `app.js`)**: 3.4m 접근 시 45s 쿨다운 자동 인사, `expression` 기반 연못 발광/조명 틴트, 기본 OFF 절차적 Web Audio 환경음·범종·발소리(`#btn-sound-toggle`), 롤아웃 신뢰도/게이트 배지 표시.
+- **다음 마일스톤**: MVP-4(`metaverse/` Ed25519 서명 초대장·연합 객청 피어 동기화), 구역 오브젝트(서고·공방·관측대) 실제 Brain 패널 직결, Web Audio FFT 립싱크, Phase 4 잠재/시각 월드 모델.
 
 ## Local trust boundary and rollout consistency
 

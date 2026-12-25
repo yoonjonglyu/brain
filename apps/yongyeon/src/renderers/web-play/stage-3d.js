@@ -682,7 +682,7 @@ function buildParchmentLanterns(lanternPaperMat, woodMat, glowTex) {
 
 export async function createStage3D(
   canvas,
-  { onZoneClick, onZoneHover, onWalkZoneChange, onProximityPrompt, theme = 'light' } = {}
+  { onZoneClick, onZoneHover, onWalkZoneChange, onProximityPrompt, onAriaApproach, onFootstep, onBellRing, theme = 'light' } = {}
 ) {
   const isCompact =
     window.innerWidth <= 920 ||
@@ -1162,6 +1162,9 @@ export async function createStage3D(
   let targetYaw = yaw;
   let targetPitch = pitch;
   let bobPhase = 0;
+  let lastStepHalfCycle = 0;
+  let wasNearAria = false;
+  let lastApproachAtMs = 0;
   let lastWalkZoneId = 'courtyard';
   let lastProximityKey = '';
   let walkGlide = null; // { x, z, lookX, lookZ }
@@ -1277,6 +1280,21 @@ export async function createStage3D(
 
     const aria = world.entities.find((e) => e.id === 'aria');
     if (aria) {
+      // Mood-driven subtle atmosphere tinting (pond luminescence & lantern warmth)
+      const expr = aria.state?.expression || 'idle';
+      const baseJade = new THREE.Color(pal.waterJadeGlow);
+      if (expr === 'working') {
+        baseJade.lerp(new THREE.Color(0x3ad6e8), 0.35);
+      } else if (expr === 'success') {
+        baseJade.lerp(new THREE.Color(0x9ee08e), 0.32);
+      } else if (expr === 'resting') {
+        baseJade.lerp(new THREE.Color(0x1f6b73), 0.4);
+      } else if (expr === 'sweating') {
+        baseJade.lerp(new THREE.Color(0xd6a656), 0.35);
+      }
+      waterMat.uniforms.uJadeGlow.value.copy(baseJade);
+      pondGlowLight.color.copy(baseJade);
+      pondGlowLight.intensity = (curTheme === 'night' ? 3.2 : 1.6) * (expr === 'success' ? 1.25 : expr === 'resting' ? 0.72 : 1.0);
       selectedZoneId = aria.zoneId;
       const zp = ZONE_POS_3D[aria.zoneId] || ZONE_POS_3D.pond;
       const baseH = aria.zoneId === 'pond' ? 0.24 : zp.y + 0.08;
@@ -1306,6 +1324,7 @@ export async function createStage3D(
     if (bellCount > lastBellCount) {
       lastBellCount = bellCount;
       bellSwingEnergy = 0.55;
+      onBellRing?.(bellCount);
     }
 
     const crafted = world.objects.filter((o) => o.kind === 'relic' && o.id.startsWith('relic_')).length;
@@ -1632,6 +1651,11 @@ export async function createStage3D(
         bobPhase += dt * WALK_CONSTANTS.bobFreq * (0.65 + 0.35 * ratio);
         bobY = Math.sin(bobPhase * 2) * WALK_CONSTANTS.bobVertAmp * ratio;
         bobLat = Math.cos(bobPhase) * WALK_CONSTANTS.bobLatAmp * ratio;
+        const stepHalf = Math.floor(bobPhase / Math.PI);
+        if (stepHalf !== lastStepHalfCycle) {
+          lastStepHalfCycle = stepHalf;
+          onFootstep?.();
+        }
       }
 
       camera.position.set(
@@ -1653,6 +1677,22 @@ export async function createStage3D(
       if (proxKey !== lastProximityKey) {
         lastProximityKey = proxKey;
         onProximityPrompt?.(prox);
+      }
+
+      // Warm contextual proximity greeting when player walks up to Aria (45s cooldown)
+      const distAria = Math.hypot(
+        walkPos.x - activeAvatar.group.position.x,
+        walkPos.z - activeAvatar.group.position.z
+      );
+      if (distAria < 3.4 && !wasNearAria) {
+        wasNearAria = true;
+        const nowMs = Date.now();
+        if (nowMs - lastApproachAtMs >= 45_000) {
+          lastApproachAtMs = nowMs;
+          onAriaApproach?.({ zoneId: lastWalkZoneId, dist: Number(distAria.toFixed(2)) });
+        }
+      } else if (distAria > 4.2 && wasNearAria) {
+        wasNearAria = false;
       }
     } else {
       if (lastProximityKey !== '') {

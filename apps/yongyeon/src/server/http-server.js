@@ -12,6 +12,7 @@ import { BrainBridgeClient, resolveAriaStickerPath } from '../bridge/brain-bridg
 import { buildWorldObservationDigest, estimateApproxTokens } from '../embodiment/mapper.js';
 import { sanitizePublicText } from '../kernel/rules.js';
 import { buildSanctuaryBrief, executeRoutine, SANCTUARY_ROUTINES } from '../embodiment/brief-and-routines.js';
+import { chooseAmbientStep } from '../embodiment/ambient-life.js';
 import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -235,8 +236,12 @@ export function createYongyeonServer({
   host = '127.0.0.1',
   enableBrainBridge = true,
   syncIntervalMs = 10_000,
+  ambientIntervalMs = syncIntervalMs > 0 ? 55_000 : 0,
+  enableEventStream = syncIntervalMs > 0,
   bridgeOptions = {},
 } = {}) {
+  let lastUserActivityAt = Date.now();
+  let ambientStepIndex = 0;
   if (!['127.0.0.1', '::1', 'localhost'].includes(host)) {
     throw new Error('Yongyeon must bind to a loopback address; remote access is not supported.');
   }
@@ -355,6 +360,7 @@ export function createYongyeonServer({
       }
 
       if (pathname === '/api/world/act' && method === 'POST') {
+        lastUserActivityAt = Date.now();
         const body = await readJsonBody(req);
         const action = body?.action || body;
         const result = kernel.act(action);
@@ -398,6 +404,7 @@ export function createYongyeonServer({
       }
 
       if (pathname === '/api/world/commit-plan' && method === 'POST') {
+        lastUserActivityAt = Date.now();
         const body = await readJsonBody(req);
         const outcome = kernel.commitRolloutPlan(body?.traceId, body?.evaluation, body?.actions);
         if (outcome.ok) {
@@ -416,6 +423,7 @@ export function createYongyeonServer({
       }
 
       if (pathname === '/api/world/chat' && method === 'POST') {
+        lastUserActivityAt = Date.now();
         const body = await readJsonBody(req);
         const message = String(body?.message || '').trim();
         if (!message) {
@@ -423,14 +431,22 @@ export function createYongyeonServer({
           return;
         }
         kernel.act({ type: 'speak', actorId: 'user', text: message });
-        const observation = buildWorldObservationDigest(kernel.getState(), { actorId: 'aria' });
+        const observation = buildWorldObservationDigest(kernel.getState(), {
+          actorId: 'aria',
+          recentEvents: kernel.listEvents(6),
+        });
         const replyInfo = await bridge.chatWithAria(message, {
           sessionId: body?.sessionId || 'yongyeon-sanctuary',
           worldObservation: observation,
           worldState: kernel.getState(),
         });
-        if (replyInfo.suggestedAction) {
-          kernel.act(replyInfo.suggestedAction);
+        const replyActions = Array.isArray(replyInfo.actions) && replyInfo.actions.length > 0
+          ? replyInfo.actions.slice(0, 3)
+          : replyInfo.suggestedAction
+          ? [replyInfo.suggestedAction]
+          : [];
+        for (const act of replyActions) {
+          kernel.act(act);
         }
         kernel.act({
           type: 'speak',
@@ -438,6 +454,14 @@ export function createYongyeonServer({
           text: replyInfo.reply,
           expression: replyInfo.expression || 'idle',
         });
+        if (replyInfo.motionClip || replyInfo.choreography?.emote) {
+          broadcast('choreography', {
+            motionClip: replyInfo.motionClip || null,
+            expression: replyInfo.expression || 'idle',
+            emote: replyInfo.choreography?.emote || null,
+            zoneId: replyInfo.choreography?.zoneId || null,
+          });
+        }
         bridge.reportSanctuaryInteraction({
           event: 'sanctuary_chat',
           sourceId: `yy-chat-${kernel.getState().clock.tickSeq}`,
@@ -448,6 +472,7 @@ export function createYongyeonServer({
           source: replyInfo.source,
           reply: replyInfo.reply,
           suggestedAction: replyInfo.suggestedAction || null,
+          choreography: replyInfo.choreography || null,
           world: kernel.getViewModel(),
           bridge: bridge.getStatus(),
         });
@@ -475,6 +500,7 @@ export function createYongyeonServer({
       }
 
       if (pathname === '/api/world/emote' && method === 'POST') {
+        lastUserActivityAt = Date.now();
         const body = await readJsonBody(req);
         const emote = String(body?.emote || 'wave').toLowerCase();
         const actRes = kernel.act({
@@ -541,6 +567,7 @@ export function createYongyeonServer({
 
       const routineRunMatch = pathname.match(/^\/api\/world\/routines\/([^/]+)\/run$/);
       if (routineRunMatch && method === 'POST') {
+        lastUserActivityAt = Date.now();
         const routineId = decodeURIComponent(routineRunMatch[1]);
         const result = await executeRoutine(kernel, bridge, routineId);
         sendJson(res, result.ok ? 200 : 404, result);
@@ -690,16 +717,58 @@ export function createYongyeonServer({
   });
 
   let syncTimer = null;
+  let ambientTimer = null;
   let avatarSetupInFlight = null;
+
+  const handleLiveBrainEvent = (eventName, payload) => {
+    if (!payload || typeof payload !== 'object') return;
+    if (eventName === 'agent:activity' || payload.type === 'agent:activity') {
+      const st = String(payload.state || '').toLowerCase();
+      if (st === 'working') {
+        kernel.act({ type: 'move', actorId: 'aria', toZoneId: 'craft', direct: true });
+        broadcast('choreography', { motionClip: 'idle_breathe_sway', expression: 'working', emote: 'focus', zoneId: 'craft' });
+      } else if (st === 'success') {
+        kernel.act({ type: 'emote', actorId: 'aria', emote: 'celebrate' });
+        broadcast('choreography', { motionClip: 'emote_celebrate_twirl', expression: 'success', emote: 'celebrate', zoneId: null });
+      } else if (st === 'awaiting') {
+        kernel.act({ type: 'emote', actorId: 'aria', emote: 'observe' });
+        broadcast('choreography', { motionClip: 'idle_sanctuary_look', expression: 'awaiting', emote: null, zoneId: null });
+      }
+    } else if (eventName === 'doll:activity' || payload.type === 'doll:activity') {
+      bridge.syncIntoKernel(kernel).catch(() => {});
+    }
+  };
+
   const start = async () => {
     if (enableBrainBridge) {
       await bridge.syncIntoKernel(kernel).catch(() => {});
+      if (enableEventStream && bridge.mode === 'brain-api') {
+        bridge.startEventStream(handleLiveBrainEvent);
+      }
       if (syncIntervalMs > 0) {
         syncTimer = setInterval(() => {
           bridge.syncIntoKernel(kernel).catch(() => {});
         }, syncIntervalMs);
         if (typeof syncTimer.unref === 'function') syncTimer.unref();
       }
+    }
+    if (ambientIntervalMs > 0) {
+      ambientTimer = setInterval(() => {
+        if (Date.now() - lastUserActivityAt < 45_000) return;
+        const step = chooseAmbientStep(kernel.getState(), { stepIndex: ambientStepIndex++ });
+        for (const act of step.actions) {
+          kernel.act(act);
+        }
+        if (step.motionClip) {
+          broadcast('choreography', {
+            motionClip: step.motionClip,
+            expression: step.reason === 'low_energy_rest' ? 'resting' : 'idle',
+            emote: null,
+            zoneId: step.actions[0]?.toZoneId || null,
+          });
+        }
+      }, ambientIntervalMs);
+      if (typeof ambientTimer.unref === 'function') ambientTimer.unref();
     }
     await new Promise((resolve) => server.listen(port, bindHost, resolve));
     const addr = server.address();
@@ -711,6 +780,11 @@ export function createYongyeonServer({
       clearInterval(syncTimer);
       syncTimer = null;
     }
+    if (ambientTimer) {
+      clearInterval(ambientTimer);
+      ambientTimer = null;
+    }
+    bridge.stopEventStream();
     unsub();
     for (const res of sseClients) {
       try { res.end(); } catch {}

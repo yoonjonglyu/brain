@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { resolveBrainDataDir } from '../store/sqlite-store.js';
 import { getEntity, getZone, sanitizePublicText } from '../kernel/rules.js';
 import { projectBrainSnapshotToActions } from '../embodiment/mapper.js';
+import { SANCTUARY_ACTION_GUIDE, parseAriaChoreography } from '../embodiment/choreography.js';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const VALID_STICKERS = new Set(['idle', 'working', 'observing', 'awaiting', 'sweating', 'success', 'resting']);
@@ -558,7 +559,7 @@ export class BrainBridgeClient {
     const cleanMsg = sanitizePublicText(message, 400);
     if (this.enableApi && (this.mode === 'brain-api' || !this.lastError)) {
       try {
-        const prompt = `${worldObservation || ''}\n\n[용연 성역 대화]\n${cleanMsg}`.trim();
+        const prompt = `${worldObservation || ''}\n${SANCTUARY_ACTION_GUIDE}\n\n[용연 성역 대화]\n${cleanMsg}`.trim();
         const res = await fetch(`${this.apiUrl}/v1/sessions/${encodeURIComponent(sessionId)}/chat`, {
           method: 'POST',
           headers: this._headers(),
@@ -568,15 +569,18 @@ export class BrainBridgeClient {
         });
         if (res.ok) {
           const data = await res.json();
-          const reply = sanitizePublicText(data?.output || data?.response || data?.reply || '', 600);
-          if (reply) {
+          const rawReply = sanitizePublicText(data?.output || data?.response || data?.reply || '', 720);
+          if (rawReply) {
             this.mode = 'brain-api';
-            const inferred = inferSanctuaryAction(cleanMsg, reply);
+            const parsed = parseAriaChoreography(rawReply, cleanMsg, inferSanctuaryAction);
             return {
               source: 'brain-api',
-              reply,
-              expression: inferred.expression,
-              suggestedAction: inferred.suggestedAction,
+              reply: parsed.cleanReply || rawReply,
+              expression: parsed.expression,
+              suggestedAction: parsed.actions[0] || null,
+              actions: parsed.actions,
+              motionClip: parsed.motionClip,
+              choreography: parsed,
             };
           }
         }
@@ -585,7 +589,70 @@ export class BrainBridgeClient {
       }
     }
 
-    return buildLocalAriaReply(cleanMsg, worldState, this.lastDollProfile);
+    const local = buildLocalAriaReply(cleanMsg, worldState, this.lastDollProfile);
+    const parsed = parseAriaChoreography(local.reply, cleanMsg, () => local);
+    return {
+      ...local,
+      reply: parsed.cleanReply,
+      motionClip: parsed.motionClip,
+      actions: local.suggestedAction ? [local.suggestedAction] : [],
+      choreography: parsed,
+    };
+  }
+
+  startEventStream(onEvent) {
+    if (!this.enableApi || this.mode !== 'brain-api' || typeof onEvent !== 'function') return false;
+    this.stopEventStream();
+    const ac = new AbortController();
+    this._sseAbort = ac;
+
+    (async () => {
+      try {
+        const res = await fetch(`${this.apiUrl}/v1/events/stream`, {
+          headers: { ...this._headers(), Accept: 'text/event-stream' },
+          redirect: 'error',
+          signal: ac.signal,
+        });
+        if (!res.ok || !res.body) return;
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let currentEvent = 'message';
+        while (!ac.signal.aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            if (!line) {
+              currentEvent = 'message';
+              continue;
+            }
+            if (line.startsWith('event:')) {
+              currentEvent = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+              const raw = line.slice(5).trim();
+              if (!raw) continue;
+              try {
+                onEvent(currentEvent, JSON.parse(raw));
+              } catch {}
+            }
+          }
+        }
+      } catch {
+        // Gracefully ignore offline / disconnected streams
+      }
+    })();
+
+    return true;
+  }
+
+  stopEventStream() {
+    if (this._sseAbort) {
+      try { this._sseAbort.abort(); } catch {}
+      this._sseAbort = null;
+    }
   }
 
   getSetupSnapshot() {
