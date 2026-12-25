@@ -194,11 +194,11 @@ test('v0.2 API serves brief, routines, approval gates, rollout routine, and 3D/2
     assert.equal(listJson.routines.length, 5);
 
     // Unknown routine returns 404
-    const missingRes = await fetch(`${baseUrl}/api/world/routines/nonexistent/run`, { method: 'POST' });
+    const missingRes = await fetch(`${baseUrl}/api/world/routines/nonexistent/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
     assert.equal(missingRes.status, 404);
 
     // visitor_tea routine -> Amber needs_input approval gate -> approve signs guestbook & flips to ready
-    const tea1Res = await fetch(`${baseUrl}/api/world/routines/visitor_tea/run`, { method: 'POST' });
+    const tea1Res = await fetch(`${baseUrl}/api/world/routines/visitor_tea/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
     assert.equal(tea1Res.status, 200);
     const tea1Json = await tea1Res.json();
     assert.equal(tea1Json.ok, true);
@@ -225,7 +225,7 @@ test('v0.2 API serves brief, routines, approval gates, rollout routine, and 3D/2
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type: 'tick' }),
     });
-    const tea2Res = await fetch(`${baseUrl}/api/world/routines/visitor_tea/run`, { method: 'POST' });
+    const tea2Res = await fetch(`${baseUrl}/api/world/routines/visitor_tea/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
     const tea2Json = await tea2Res.json();
     assert.equal(tea2Json.ok, true);
     const gate2Id = tea2Json.gate.id;
@@ -243,7 +243,7 @@ test('v0.2 API serves brief, routines, approval gates, rollout routine, and 3D/2
     assert.ok(!rejectJson.world.entities.some((e) => e.id === visitor2Id));
 
     // sanctuary_care routine -> runs rollout, commits best plan, records prediction error trace
-    const careRes = await fetch(`${baseUrl}/api/world/routines/sanctuary_care/run`, { method: 'POST' });
+    const careRes = await fetch(`${baseUrl}/api/world/routines/sanctuary_care/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
     assert.equal(careRes.status, 200);
     const careJson = await careRes.json();
     assert.equal(careJson.ok, true);
@@ -408,14 +408,14 @@ test('v0.3 deep Brain DOLL mirror normalizes energy/schema, deduplicates feed ca
     port: 0,
     enableBrainBridge: true,
     syncIntervalMs: 0,
-    bridgeOptions: { apiUrl: 'http://127.0.0.1:1', dataDir: tmpDir },
+    bridgeOptions: { apiUrl: 'http://127.0.0.1:1', dataDir: tmpDir, token: '' },
   });
   const { port } = await srv.start();
   const baseUrl = `http://127.0.0.1:${port}`;
 
   try {
     // Sync twice and verify intention & journal cards are deduplicated
-    await fetch(`${baseUrl}/api/world/sync`, { method: 'POST' });
+    await fetch(`${baseUrl}/api/world/sync`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
     const dollRes = await fetch(`${baseUrl}/api/world/doll`);
     assert.equal(dollRes.status, 200);
     const dollJson = await dollRes.json();
@@ -445,7 +445,7 @@ test('v0.3 deep Brain DOLL mirror normalizes energy/schema, deduplicates feed ca
     assert.ok(ariaEnt.state.lastEmoteAt);
 
     // Heartbeat gracefully falls back to sanctuary care when Brain HTTP API is offline
-    const hbRes = await fetch(`${baseUrl}/api/world/doll/heartbeat`, { method: 'POST', body: '{}' });
+    const hbRes = await fetch(`${baseUrl}/api/world/doll/heartbeat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     assert.equal(hbRes.status, 200);
     const hbJson = await hbRes.json();
     assert.equal(hbJson.ok, true);
@@ -527,7 +527,7 @@ test('v0.4 VRM/GLB avatar store validates magic header, persists/serves/deletes 
     assert.deepEqual(downloaded, fakeGlb);
 
     // Delete restores default
-    const delRes = await (await fetch(`${baseUrl}/api/world/avatar`, { method: 'DELETE' })).json();
+    const delRes = await (await fetch(`${baseUrl}/api/world/avatar`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } })).json();
     assert.equal(delRes.ok, true);
     assert.equal(delRes.hasCustomAvatar, false);
     assert.equal((await fetch(`${baseUrl}/api/assets/avatar/current`)).status, 404);
@@ -581,6 +581,101 @@ test('avatar-status and avatar-reset CLI subcommands work cleanly and forge scri
     assert.match(resetOut, /Removed custom avatar/i);
     assert.equal(fs.existsSync(path.join(avatarsDir, 'aria.vrm')), false);
   } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('rollout commits a matching trace once and rejects stale or changed candidates', () => {
+  const kernel = new YongyeonKernel({ dbPath: ':memory:' });
+  try {
+    const sim = kernel.simulate({
+      candidatePlans: [[{ type: 'tick' }, { type: 'tick' }], [{ type: 'tick' }]],
+    });
+    const plan = sim.evaluations[0];
+    assert.ok(plan.traceId);
+    assert.notEqual(plan.traceId, sim.evaluations[1].traceId);
+    const before = structuredClone(kernel.getState());
+    assert.equal(kernel.commitRolloutPlan(plan.traceId, null, [{ type: 'tick' }]).ok, false);
+    assert.deepEqual(kernel.getState(), before);
+    assert.equal(kernel.commitRolloutPlan('missing').ok, false);
+    const outcome = kernel.commitRolloutPlan(plan.traceId);
+    assert.equal(outcome.ok, true);
+    assert.equal(kernel.getState().clock.tickSeq, before.clock.tickSeq + plan.actions.length);
+    assert.equal(kernel.commitRolloutPlan(plan.traceId).ok, false);
+    assert.equal(kernel.commitRolloutPlan(sim.evaluations[1].traceId).ok, false);
+    const next = kernel.simulate({ candidatePlans: [[{ type: 'tick' }]] });
+    kernel.act({ type: 'tick' });
+    assert.equal(kernel.commitRolloutPlan(next.traceId).ok, false);
+  } finally { kernel.close(); }
+});
+
+test('rollout transaction rolls back state, snapshot, trace and events on a persistence failure', () => {
+  const kernel = new YongyeonKernel({ dbPath: ':memory:' });
+  try {
+    const sim = kernel.simulate({ candidatePlans: [[{ type: 'tick' }, { type: 'tick' }]] });
+    const before = structuredClone(kernel.getState());
+    const beforeEvents = kernel.listEvents();
+    const persist = kernel.store._persistTransition.bind(kernel.store);
+    let steps = 0;
+    kernel.store._persistTransition = (...args) => {
+      if (++steps === 2) throw new Error('synthetic persistence failure');
+      return persist(...args);
+    };
+    let broadcasts = 0;
+    kernel.onDelta(() => broadcasts++);
+    assert.equal(kernel.commitRolloutPlan(sim.traceId).ok, false);
+    assert.deepEqual(kernel.getState(), before);
+    assert.deepEqual(kernel.store.loadOrInit(), before);
+    assert.deepEqual(kernel.listEvents(), beforeEvents);
+    assert.equal(kernel.store.getRolloutTrace(sim.traceId).actualOutcome, null);
+    assert.equal(broadcasts, 0);
+    kernel.store._persistTransition = persist;
+    assert.equal(kernel.commitRolloutPlan(sim.traceId).ok, true);
+    assert.equal(broadcasts, 1);
+  } finally { kernel.close(); }
+});
+
+test('Yongyeon accepts only loopback HTTP origins and explicit mutation content types', async () => {
+  assert.throws(() => createYongyeonServer({ dbPath: ':memory:', host: '0.0.0.0' }), /loopback/);
+  const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false });
+  const { port } = await srv.start();
+  const url = `http://127.0.0.1:${port}`;
+  const before = structuredClone(srv.kernel.getState());
+  try {
+    const http = await import('node:http');
+    const status = await new Promise((resolve, reject) => {
+      const r = http.get(url + '/api/health', { headers: { Host: `untrusted.example:${port}` } }, (res) => {
+        res.resume(); resolve(res.statusCode);
+      });
+      r.on('error', reject);
+    });
+    assert.equal(status, 403);
+    assert.equal((await fetch(url + '/api/world/state', { headers: { Origin: 'https://untrusted.example' } })).status, 403);
+    const body = JSON.stringify({ type: 'tick' });
+    assert.equal((await fetch(url + '/api/world/act', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body })).status, 415);
+    assert.equal((await fetch(url + '/api/world/act', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://untrusted.example' }, body })).status, 403);
+    assert.deepEqual(srv.kernel.getState(), before);
+    assert.equal((await fetch(url + '/api/world/doll/heartbeat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"dryRun":true}' })).status, 200);
+    assert.deepEqual(srv.kernel.getState(), before, 'Dry run must not mutate local fallback');
+    assert.equal((await fetch(url + '/api/world/act', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: url }, body })).status, 200);
+  } finally { await srv.close(); }
+});
+
+test('rollout detects a persisted revision changed by another kernel', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yongyeon-rollout-stale-'));
+  const dbPath = path.join(tmpDir, 'world.db');
+  const first = new YongyeonKernel({ dbPath });
+  const second = new YongyeonKernel({ dbPath });
+  try {
+    const sim = first.simulate({ candidatePlans: [[{ type: 'tick' }]] });
+    assert.equal(second.act({ type: 'tick' }).ok, true);
+    const before = structuredClone(first.getState());
+    assert.equal(first.commitRolloutPlan(sim.traceId).ok, false);
+    assert.deepEqual(first.getState(), before);
+    assert.deepEqual(first.store.loadOrInit(), second.getState());
+    assert.equal(first.store.getRolloutTrace(sim.traceId).actualOutcome, null);
+  } finally {
+    second.close(); first.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

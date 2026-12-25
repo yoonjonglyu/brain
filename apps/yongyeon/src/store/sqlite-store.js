@@ -155,8 +155,36 @@ export class SqliteWorldStore {
 
   commitTransition(action, result) {
     if (!result.ok) return;
-    this.db.exec('BEGIN');
+    return this.commitTransitions([{ action, result }], { expectedSeq: result.nextState.clock.tickSeq - 1 });
+  }
+
+  // Persist every transition, snapshot and trace status as a single transaction.
+  commitTransitions(transitions, { expectedSeq, trace } = {}) {
+    this.db.exec('BEGIN IMMEDIATE');
     try {
+      if (expectedSeq !== undefined) {
+        const row = this.db.prepare("SELECT value FROM world_meta WHERE key = 'tick_seq'").get();
+        if (Number(row?.value) !== expectedSeq) throw new Error('World changed; simulate again');
+      }
+      if (trace) {
+        const stored = this.getRolloutTrace(trace.id);
+        if (!stored || stored.actualOutcome !== null || stored.baseSeq !== expectedSeq) {
+          throw new Error('Rollout trace is no longer executable');
+        }
+      }
+      for (const { action, result } of transitions) {
+        if (!result.ok) throw new Error('Cannot persist a failed transition');
+        this._persistTransition(action, result);
+      }
+      if (trace) this.saveRolloutTrace(trace);
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  _persistTransition(action, result) {
       this._persistState(result.nextState);
       const insEv = this.db.prepare(
         'INSERT OR REPLACE INTO world_events (seq, ts, actor_id, action_type, summary, payload_json, delta_json) VALUES (?, ?, ?, ?, ?, ?, ?)'
@@ -175,11 +203,6 @@ export class SqliteWorldStore {
       if (result.nextState.clock.tickSeq % 10 === 0) {
         this._saveSnapshot(result.nextState);
       }
-      this.db.exec('COMMIT');
-    } catch (err) {
-      this.db.exec('ROLLBACK');
-      throw err;
-    }
   }
 
   listEvents(limit = 40) {
@@ -224,6 +247,15 @@ export class SqliteWorldStore {
         'INSERT INTO rollout_traces (id, base_seq, goal, actions_json, predicted_score, actual_outcome, prediction_error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET actual_outcome = excluded.actual_outcome, prediction_error = excluded.prediction_error'
       )
       .run(id, baseSeq, goal, JSON.stringify(actions), predictedScore, actualOutcome, predictionError, createdAt);
+  }
+
+  getRolloutTrace(id) {
+    const r = this.db.prepare('SELECT * FROM rollout_traces WHERE id = ?').get(id);
+    return r ? {
+      id: r.id, baseSeq: r.base_seq, goal: r.goal,
+      actions: JSON.parse(r.actions_json), predictedScore: r.predicted_score,
+      actualOutcome: r.actual_outcome, predictionError: r.prediction_error, createdAt: r.created_at,
+    } : null;
   }
 
   listRolloutTraces(limit = 20) {

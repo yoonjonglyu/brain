@@ -2,6 +2,7 @@
 // Orchestrates SqliteWorldStore, pure causal transitions, What-if rollout, and delta subscribers.
 
 import crypto from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { transition } from './rules.js';
 import { ZONE_MAP } from './seed.js';
 import { SqliteWorldStore } from '../store/sqlite-store.js';
@@ -62,42 +63,63 @@ export class YongyeonKernel {
 
   simulate(request = {}) {
     const sim = simulateRollout(this.state, request);
-    const best = sim.evaluations[0];
-    if (request.saveTrace !== false && best) {
-      const traceId = `ro_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
-      this.store.saveRolloutTrace({
-        id: traceId,
-        baseSeq: sim.baseSeq,
-        goal: sim.goal,
-        actions: best.actions,
-        predictedScore: best.driveUtilityScore,
-      });
-      return { ...sim, traceId };
+    if (request.saveTrace !== false) {
+      // Every executable candidate gets its own immutable trace.
+      for (const evaluation of sim.evaluations) {
+        if (!evaluation.valid || !evaluation.actions.length) continue;
+        const traceId = `ro_${crypto.randomUUID()}`;
+        this.store.saveRolloutTrace({
+          id: traceId,
+          baseSeq: sim.baseSeq,
+          goal: sim.goal,
+          actions: evaluation.actions,
+          predictedScore: evaluation.driveUtilityScore,
+        });
+        evaluation.traceId = traceId;
+      }
+      return { ...sim, traceId: sim.evaluations[0]?.traceId };
     }
     return sim;
   }
 
-  commitRolloutPlan(traceId, evaluation, actions = evaluation?.actions || []) {
+  commitRolloutPlan(traceId, evaluation, actions = evaluation?.actions) {
     const before = this.state;
-    const results = [];
-    for (const act of actions) {
-      const res = this.act(act);
-      results.push(res);
-      if (!res.ok) break;
+    const fail = (error) => ({ ok: false, error, results: [], errorCheck: null });
+    if (typeof traceId !== 'string') return fail('A saved rollout trace is required');
+    const trace = this.store.getRolloutTrace(traceId);
+    if (!trace || trace.actualOutcome !== null) return fail('Unknown or already committed rollout trace');
+    if (trace.baseSeq !== before.clock.tickSeq) return fail('World changed; simulate again');
+    if (actions !== undefined && !isDeepStrictEqual(actions, trace.actions)) return fail('Rollout actions do not match saved trace');
+    if (!Array.isArray(trace.actions) || !trace.actions.length || trace.actions.length > 12) return fail('Invalid trace actions');
+
+    // Validate all steps against an isolated state; never call act() part way through.
+    let next = before;
+    const transitions = [];
+    for (const action of trace.actions) {
+      const result = transition(next, action);
+      if (!result.ok) return fail(result.violations.join('; '));
+      transitions.push({ action, result });
+      next = result.nextState;
     }
-    const errInfo = evaluation ? computePredictionError(evaluation, before, this.state) : null;
-    if (traceId && errInfo) {
-      this.store.saveRolloutTrace({
-        id: traceId,
-        baseSeq: before.clock.tickSeq,
-        goal: evaluation.label || 'committed plan',
-        actions,
-        predictedScore: evaluation.driveUtilityScore,
-        actualOutcome: results.every((r) => r.ok) ? 'ok' : 'violation',
-        predictionError: errInfo.predictionError,
+    const actorId = trace.actions[0]?.actorId || 'aria';
+    const prediction = simulateRollout(before, { actorId, candidatePlans: [trace.actions], maxSteps: trace.actions.length }).evaluations[0];
+    const errInfo = computePredictionError(prediction, before, next, actorId);
+    try {
+      this.store.commitTransitions(transitions, {
+        expectedSeq: trace.baseSeq,
+        trace: { ...trace, actualOutcome: 'ok', predictionError: errInfo.predictionError },
       });
+    } catch (err) {
+      return fail(err.message);
     }
-    return { ok: results.every((r) => r.ok), results, errorCheck: errInfo };
+    this.state = next;
+    const last = transitions.at(-1).result;
+    this._broadcast({
+      type: 'delta', delta: last.delta,
+      events: transitions.flatMap(({ result }) => result.events),
+      state: this.getViewModel(),
+    });
+    return { ok: true, results: transitions.map(({ result }) => result), errorCheck: errInfo };
   }
 
   listEvents(limit = 40) {

@@ -657,15 +657,20 @@ async function runRollout(goalText) {
     const btn = document.createElement('button');
     btn.className = idx === 0 ? 'btn btn-primary btn-sm' : 'btn btn-sm';
     btn.textContent = '이 계획 실행 (Commit)';
+    btn.disabled = !ev.traceId;
     btn.onclick = async () => {
+      btn.disabled = true;
       const c = await api('/api/world/commit-plan', {
         method: 'POST',
-        body: JSON.stringify({ traceId: lastSim.traceId, evaluation: ev, actions: ev.actions }),
+        body: JSON.stringify({ traceId: ev.traceId }),
       });
       if (c.ok) {
         applyWorld(c.world);
         await refreshBrief();
         showSpeech(`계획 실행 완료 (예측 오차 ${c.errorCheck?.predictionError ?? 0})`);
+      } else {
+        if (c.world) applyWorld(c.world);
+        showSpeech(c.error || "Plan is no longer executable. Simulate again.");
       }
     };
     card.appendChild(btn);
@@ -1017,7 +1022,7 @@ async function uploadAvatarFile(file) {
     btnPreset.textContent = '⏳ VRM 적용 중...';
     showSpeech('CC0 아리아 VRM을 준비하고 있어요...');
     try {
-      const res = await fetch('/api/world/avatar/setup', { method: 'POST' });
+      const res = await fetch('/api/world/avatar/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
       const data = await res.json().catch(() => ({}));
       if (!data?.ok) {
         showSpeech(`아리아 VRM 적용 실패: ${data?.error || res.status}`);
@@ -1043,7 +1048,7 @@ async function uploadAvatarFile(file) {
     ev.target.value = '';
   });
   btnReset?.addEventListener('click', async () => {
-    const res = await fetch('/api/world/avatar', { method: 'DELETE' });
+    const res = await fetch('/api/world/avatar', { method: 'DELETE', headers: { 'Content-Type': 'application/json' } });
     const data = await res.json().catch(() => ({}));
     if (data?.ok) {
       renderAvatarStatus(null);

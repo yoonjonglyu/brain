@@ -82,16 +82,16 @@ export function simulateRollout(baseState, {
   const weights = driveWeights || actorBase?.state?.drives || { care: 0.25, craft: 0.3, curiosity: 0.25, order: 0.2 };
 
   const normalizedPlans = Array.isArray(candidatePlans) && candidatePlans.length > 0
-    ? candidatePlans.map((p, idx) =>
+    ? candidatePlans.slice(0, 16).map((p, idx) =>
         Array.isArray(p)
           ? { label: `Plan #${idx + 1}`, actions: p }
-          : { label: p.label || `Plan #${idx + 1}`, actions: Array.isArray(p.actions) ? p.actions : [] }
+          : { label: p?.label || `Plan #${idx + 1}`, actions: Array.isArray(p?.actions) ? p.actions : [] }
       )
     : defaultPresetCandidatePlans(actorId);
 
   const evaluations = normalizedPlans.map((plan, planIndex) => {
     const branch = new WorldBranch(baseState);
-    const bounded = plan.actions.slice(0, Math.max(1, Math.min(12, maxSteps)));
+    const bounded = plan.actions.slice(0, Math.max(1, Math.min(12, Number(maxSteps) || 8))).map((act) => ({ actorId, ...act }));
     let stepOffset = 0;
     const baseMs = Date.parse(nowIso || baseState.clock.nowIso) || Date.now();
 

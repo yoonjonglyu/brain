@@ -373,10 +373,12 @@ export class BrainBridgeClient {
     dataDir = resolveBrainDataDir(),
     token,
     enableLocalMirror = true,
+    enableApi = true,
   } = {}) {
     this.apiUrl = apiUrl.replace(/\/+$/, '');
     this.dataDir = dataDir;
-    this.token = token ?? readServerToken();
+    this.enableApi = enableApi;
+    this.token = enableApi ? (token ?? readServerToken()) : null;
     this.enableLocalMirror = enableLocalMirror;
     this.mode = 'standalone'; // 'brain-api' | 'local-db-mirror' | 'standalone'
     this.lastSyncedAt = null;
@@ -394,6 +396,7 @@ export class BrainBridgeClient {
     const res = await fetch(`${this.apiUrl}${pathname}`, {
       ...options,
       headers: { ...this._headers(), ...(options.headers || {}) },
+      redirect: 'error',
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -402,6 +405,7 @@ export class BrainBridgeClient {
 
   async fetchSnapshot() {
     try {
+      if (!this.enableApi) throw new Error('Brain API bridge disabled');
       const [overviewRes, dollRes] = await Promise.all([
         this._fetchJson('/v1/dashboard/overview'),
         this._fetchJson('/v1/dolls/status').catch(() => null),
@@ -454,7 +458,7 @@ export class BrainBridgeClient {
   }
 
   async triggerDollHeartbeat({ dryRun = false } = {}) {
-    if (this.mode !== 'brain-api') {
+    if (!this.enableApi || this.mode !== 'brain-api') {
       return { ok: false, mode: this.mode, reason: 'read-only-mirror' };
     }
     try {
@@ -474,13 +478,14 @@ export class BrainBridgeClient {
 
   async chatWithAria(message, { sessionId = 'yongyeon-sanctuary', worldObservation, worldState } = {}) {
     const cleanMsg = sanitizePublicText(message, 400);
-    if (this.mode === 'brain-api' || !this.lastError) {
+    if (this.enableApi && (this.mode === 'brain-api' || !this.lastError)) {
       try {
         const prompt = `${worldObservation || ''}\n\n[용연 성역 대화]\n${cleanMsg}`.trim();
         const res = await fetch(`${this.apiUrl}/v1/sessions/${encodeURIComponent(sessionId)}/chat`, {
           method: 'POST',
           headers: this._headers(),
           body: JSON.stringify({ message: prompt, input: prompt }),
+          redirect: 'error',
           signal: AbortSignal.timeout(45_000),
         });
         if (res.ok) {
@@ -505,7 +510,7 @@ export class BrainBridgeClient {
   }
 
   getSetupSnapshot() {
-    const meta = readLocalSetupMetadata(this.dataDir, resolveBrainHome());
+    const meta = this.enableApi || this.enableLocalMirror ? readLocalSetupMetadata(this.dataDir, resolveBrainHome()) : {};
     return {
       mode: this.mode,
       ...meta,

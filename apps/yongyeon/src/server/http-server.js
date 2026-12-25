@@ -236,11 +236,16 @@ export function createYongyeonServer({
   syncIntervalMs = 10_000,
   bridgeOptions = {},
 } = {}) {
+  if (!['127.0.0.1', '::1', 'localhost'].includes(host)) {
+    throw new Error('Yongyeon must bind to a loopback address; remote access is not supported.');
+  }
+  const bindHost = host === 'localhost' ? '127.0.0.1' : host;
   const kernel = new YongyeonKernel({ dbPath });
   const avatarStore = createAvatarStore(dbPath);
   const bridge = new BrainBridgeClient({
     ...bridgeOptions,
     enableLocalMirror: enableBrainBridge,
+    enableApi: enableBrainBridge,
   });
 
   const sseClients = new Set();
@@ -267,11 +272,28 @@ export function createYongyeonServer({
   });
 
   const server = http.createServer(async (req, res) => {
-    const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
-    const pathname = parsedUrl.pathname;
     const method = req.method || 'GET';
-
     try {
+      const authority = String(req.headers.host || '').toLowerCase();
+      const actualPort = server.address()?.port;
+      const allowedHosts = (bindHost === '::1' ? ['[::1]', 'localhost'] : ['127.0.0.1', 'localhost'])
+        .map((h) => actualPort === 80 ? h : `${h}:${actualPort}`);
+      if (!allowedHosts.includes(authority)
+        || (req.headers.origin !== undefined && req.headers.origin !== `http://${authority}`)
+        || req.headers['sec-fetch-site'] === 'cross-site') {
+        return sendJson(res, 403, { ok: false, error: 'Untrusted local HTTP request' });
+      }
+      const parsedUrl = new URL(req.url || '/', `http://${authority}`);
+      if (parsedUrl.origin !== new URL(`http://${authority}`).origin) return sendJson(res, 403, { ok: false, error: 'Invalid request target' });
+      const pathname = parsedUrl.pathname;
+      if (method !== 'GET' && method !== 'HEAD') {
+        const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+        const expectedType = pathname === '/api/world/avatar' && method === 'POST'
+          ? 'application/octet-stream' : 'application/json';
+        if (contentType !== expectedType) {
+          return sendJson(res, 415, { ok: false, error: `Content-Type must be ${expectedType}` });
+        }
+      }
       if (pathname === '/api/health' && method === 'GET') {
         sendJson(res, 200, {
           ok: true,
@@ -445,7 +467,7 @@ export function createYongyeonServer({
       }
 
       if (pathname === '/api/world/doll/heartbeat' && method === 'POST') {
-        const body = await readJsonBody(req).catch(() => ({}));
+        const body = await readJsonBody(req);
         const hb = await bridge.triggerDollHeartbeat({ dryRun: Boolean(body?.dryRun) });
         if (hb.ok) {
           await bridge.syncIntoKernel(kernel).catch(() => {});
@@ -457,6 +479,7 @@ export function createYongyeonServer({
           });
           return;
         }
+        if (body?.dryRun) return sendJson(res, 200, { ok: false, source: 'sanctuary-fallback', reason: hb.reason, dryRun: true });
         // Read-only mirror fallback: re-sync local dolls.db + run sanctuary_care
         const syncRes = await bridge.syncIntoKernel(kernel).catch(() => ({ mode: 'standalone', applied: 0 }));
         const care = await executeRoutine(kernel, bridge, 'sanctuary_care');
@@ -495,7 +518,8 @@ export function createYongyeonServer({
       if (approvalMatch && method === 'POST') {
         const gateId = decodeURIComponent(approvalMatch[1]);
         const body = await readJsonBody(req);
-        const decision = body?.decision === 'reject' ? 'reject' : 'approve';
+        if (!['approve', 'reject'].includes(body?.decision)) return sendJson(res, 400, { ok: false, error: 'Explicit approval decision required' });
+        const decision = body.decision;
         const resAct = kernel.act({
           type: 'resolve_approval',
           actorId: 'user',
@@ -611,7 +635,7 @@ export function createYongyeonServer({
       if (method === 'GET' || method === 'HEAD') {
         const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
         const resolved = path.resolve(WEB_DIR, rel);
-        if (resolved.startsWith(WEB_DIR) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+        if (resolved.startsWith(WEB_DIR + path.sep) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
           const ext = path.extname(resolved).toLowerCase();
           res.writeHead(200, {
             'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
@@ -644,7 +668,7 @@ export function createYongyeonServer({
         if (typeof syncTimer.unref === 'function') syncTimer.unref();
       }
     }
-    await new Promise((resolve) => server.listen(port, host, resolve));
+    await new Promise((resolve) => server.listen(port, bindHost, resolve));
     const addr = server.address();
     return { port: typeof addr === 'object' && addr ? addr.port : port, host };
   };

@@ -188,6 +188,7 @@ export async function executeRoutine(kernel, bridge, routineId) {
     const sim = kernel.simulate({ goal: '성역 자동 돌봄 최적 계획' });
     const best = sim.evaluations[0];
     const committed = kernel.commitRolloutPlan(sim.traceId, best, best?.actions || []);
+    if (!committed.ok) return { ok: false, routine, error: committed.error, world: kernel.getViewModel() };
     const errVal = round2(committed.errorCheck?.predictionError ?? 0);
     const cardRes = kernel.act({
       type: 'record_card',

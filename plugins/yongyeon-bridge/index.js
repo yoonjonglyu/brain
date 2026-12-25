@@ -4,8 +4,15 @@
 
 const { definePlugin } = await import('@ryuislabs/brain-plugin-sdk').catch(() => import('../sdk/index.js'));
 
-function resolveBaseUrl(overrideUrl) {
-  return String(overrideUrl || process.env.YONGYEON_URL || 'http://127.0.0.1:3299').replace(/\/+$/, '');
+function resolveBaseUrl() {
+  const url = new URL(process.env.YONGYEON_URL || 'http://127.0.0.1:3299');
+  // Only the operator's configuration may choose a local endpoint. No model-provided routing.
+  if (url.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
+    || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('YONGYEON_URL must be a loopback HTTP origin');
+  }
+  if (url.hostname === 'localhost') url.hostname = '127.0.0.1';
+  return url.origin;
 }
 
 async function callYongyeon(baseUrl, pathname, { method = 'GET', body, timeoutMs = 4000 } = {}) {
@@ -14,6 +21,7 @@ async function callYongyeon(baseUrl, pathname, { method = 'GET', body, timeoutMs
       method,
       headers: { 'Content-Type': 'application/json' },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      redirect: 'error',
       signal: AbortSignal.timeout(timeoutMs),
     });
     const data = await res.json().catch(() => ({}));
@@ -51,7 +59,6 @@ export default definePlugin({
             properties: {
               actorId: { type: 'string' },
               includeState: { type: 'boolean' },
-              baseUrl: { type: 'string' },
             },
           },
         },
@@ -63,7 +70,6 @@ export default definePlugin({
             type: 'object',
             properties: {
               action: { type: 'object' },
-              baseUrl: { type: 'string' },
             },
             required: ['action'],
           },
@@ -80,14 +86,15 @@ export default definePlugin({
               actorId: { type: 'string' },
               candidatePlans: { type: 'array' },
               maxSteps: { type: 'number' },
-              baseUrl: { type: 'string' },
             },
           },
         },
       ],
       execute: {
         async observeAsync({ actorId = 'aria', includeState = false, baseUrl } = {}) {
-          const url = resolveBaseUrl(baseUrl);
+          if (baseUrl !== undefined) return { success: false, online: false, error: 'Model-provided baseUrl is not allowed; configure YONGYEON_URL.' };
+          let url;
+          try { url = resolveBaseUrl(); } catch (err) { return { success: false, online: false, error: err.message }; }
           const obs = await callYongyeon(url, `/api/world/observation?actorId=${encodeURIComponent(actorId)}`);
           if (!obs.online) {
             return { success: true, online: false, error: obs.error, hint: obs.hint };
@@ -100,8 +107,14 @@ export default definePlugin({
         },
 
         async actAsync({ action, baseUrl } = {}) {
-          const url = resolveBaseUrl(baseUrl);
-          const res = await callYongyeon(url, '/api/world/act', { method: 'POST', body: { action } });
+          if (baseUrl !== undefined) return { success: false, online: false, error: 'Model-provided baseUrl is not allowed; configure YONGYEON_URL.' };
+          let url;
+          try { url = resolveBaseUrl(); } catch (err) { return { success: false, online: false, error: err.message }; }
+          const allowed = ['move', 'interact', 'speak', 'spawn_spirit', 'despawn_spirit', 'tick'];
+          if (!action || !allowed.includes(action.type) || (action.actorId && action.actorId !== 'aria')) {
+            return { success: false, online: false, error: 'Agent actions must use an allowed world action as Aria; approval decisions are user-only.' };
+          }
+          const res = await callYongyeon(url, '/api/world/act', { method: 'POST', body: { action: { ...action, actorId: 'aria' } } });
           if (!res.online) {
             return { success: false, online: false, error: res.error, hint: res.hint };
           }
@@ -109,10 +122,12 @@ export default definePlugin({
         },
 
         async simulateRolloutAsync({ goal, actorId = 'aria', candidatePlans, maxSteps = 8, baseUrl } = {}) {
-          const url = resolveBaseUrl(baseUrl);
+          if (baseUrl !== undefined) return { success: false, online: false, error: 'Model-provided baseUrl is not allowed; configure YONGYEON_URL.' };
+          let url;
+          try { url = resolveBaseUrl(); } catch (err) { return { success: false, online: false, error: err.message }; }
           const res = await callYongyeon(url, '/api/world/simulate', {
             method: 'POST',
-            body: { goal, actorId, candidatePlans, maxSteps },
+            body: { goal, actorId, candidatePlans, maxSteps, saveTrace: false },
           });
           if (!res.online) {
             return { success: false, online: false, error: res.error, hint: res.hint };
