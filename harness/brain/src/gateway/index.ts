@@ -131,7 +131,9 @@ export class HarnessGateway {
           await this.Providers.telegram!.answerCallbackQuery(
             callback.id,
             'Error processing request',
-          );
+          ).catch((ackErr: any) => {
+            logger.debug(`[Gateway] Callback error ack failed: ${ackErr?.message || ackErr}`);
+          });
         }
       }
     });
@@ -259,7 +261,7 @@ export class HarnessGateway {
     console.log('IPC server listening on ' + this._ipcSocketPath);
   }
 
-  sendIpcCommand = (action: string, payload: any = {}): Promise<any> => {
+  sendIpcCommand = (action: string, payload: any = {}, timeoutMs: number = 10000): Promise<any> => {
     return new Promise((resolve, reject) => {
       let settled = false;
       let buffer = '';
@@ -267,15 +269,34 @@ export class HarnessGateway {
         client.write(JSON.stringify({ action, payload }) + '\n');
       });
 
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        client.destroy();
+        reject(new Error(`Gateway IPC request '${action}' timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+      if (typeof timer.unref === 'function') timer.unref();
+
+      const clearTimer = () => clearTimeout(timer);
+
       const finish = (val: any) => {
         if (settled) return;
         settled = true;
+        clearTimer();
         try {
           resolve(JSON.parse(val));
         } catch {
           resolve(val);
         }
         client.end();
+      };
+
+      const fail = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimer();
+        client.destroy();
+        reject(err);
       };
 
       client.on('data', (data) => {
@@ -287,15 +308,25 @@ export class HarnessGateway {
       });
 
       client.on('end', () => {
-        if (!settled && buffer.trim()) {
+        if (settled) return;
+        if (buffer.trim()) {
           finish(buffer.trim());
+        } else {
+          fail(new Error('Gateway IPC connection closed without response'));
+        }
+      });
+
+      client.on('close', () => {
+        if (settled) return;
+        if (buffer.trim()) {
+          finish(buffer.trim());
+        } else {
+          fail(new Error('Gateway IPC connection closed without response'));
         }
       });
 
       client.on('error', (err) => {
-        if (settled) return;
-        settled = true;
-        reject(
+        fail(
           new Error(
             `Gateway daemon is not responding (Verify daemon status): ${err.message}`,
           ),

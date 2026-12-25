@@ -5,6 +5,21 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import type { McpRequestOptions, McpTransport } from './mcp-types.js';
 
 const MAX_STDERR_LINES = 25;
+const WINDOWS_CMD_SHIM_RE = /^(?:npx|npm|pnpm|yarn|uvx)$/i;
+
+export function resolveWindowsSpawnCommand(
+  command: string,
+  args: string[] = [],
+  platform: NodeJS.Platform = process.platform
+): { command: string; args: string[] } {
+  if (platform === 'win32' && (WINDOWS_CMD_SHIM_RE.test(command) || /\.(?:cmd|bat)$/i.test(command))) {
+    return {
+      command: process.env.ComSpec || 'cmd.exe',
+      args: ['/d', '/c', command, ...args],
+    };
+  }
+  return { command, args };
+}
 
 function createAbortError(message: string): Error {
   const err = new Error(message);
@@ -87,10 +102,15 @@ export class StdioMcpTransport implements McpTransport {
       sanitizedParentEnv[k] = v;
     }
 
-    this.proc = spawn(this.command, this.args, {
+    const resolved = resolveWindowsSpawnCommand(this.command, this.args);
+    this.proc = spawn(resolved.command, resolved.args, {
       env: { ...sanitizedParentEnv, ...this.env },
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
+    });
+
+    this.proc.stdin.on('error', (err) => {
+      failPending(`MCP stdio stdin error (${this.command}): ${err.message}`);
     });
 
     this.proc.stderr.setEncoding('utf8');
@@ -188,14 +208,27 @@ export class StdioMcpTransport implements McpTransport {
 
       this.pending.set(id, { resolve, reject, timer, cleanupAbort });
       const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n';
-      proc.stdin.write(payload);
+      try {
+        if (!proc.stdin || proc.stdin.destroyed || !proc.stdin.writable) {
+          throw new Error(`MCP stdio stdin is not writable (${this.command})`);
+        }
+        proc.stdin.write(payload);
+      } catch (err: any) {
+        this.pending.delete(id);
+        clearTimeout(timer);
+        cleanupAbort?.();
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
     });
   }
 
   async notify(method: string, params: Record<string, any> = {}): Promise<void> {
     const proc = this.ensureProcess();
     const payload = JSON.stringify({ jsonrpc: '2.0', method, params }) + '\n';
-    proc.stdin.write(payload);
+    try {
+      if (!proc.stdin || proc.stdin.destroyed || !proc.stdin.writable) return;
+      proc.stdin.write(payload);
+    } catch {}
   }
 
   async close(): Promise<void> {

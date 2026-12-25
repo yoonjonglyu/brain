@@ -74,6 +74,30 @@ function resolveDefaultWorkspace(create = true) {
   return resolved;
 }
 
+function getNewestSrcMtimeMs(dir) {
+  let newest = 0;
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === 'web' && path.basename(dir) === 'server') continue;
+      const sub = getNewestSrcMtimeMs(full);
+      if (sub > newest) newest = sub;
+    } else if (entry.name.endsWith('.ts')) {
+      try {
+        const mtime = fs.statSync(full).mtimeMs;
+        if (mtime > newest) newest = mtime;
+      } catch {}
+    }
+  }
+  return newest;
+}
+
 function resolveGatewayEntry() {
   const distGateway = path.join(PROJECT_ROOT, 'dist', 'src', 'gateway.js');
   const tsGateway = path.join(PROJECT_ROOT, 'src', 'gateway.ts');
@@ -85,7 +109,11 @@ function resolveGatewayEntry() {
       useTs = true;
     } else {
       try {
-        if (fs.statSync(tsGateway).mtimeMs > fs.statSync(distGateway).mtimeMs || process.env.BRAIN_DEV === '1') {
+        const newestSrc = Math.max(
+          fs.statSync(tsGateway).mtimeMs,
+          getNewestSrcMtimeMs(path.join(PROJECT_ROOT, 'src'))
+        );
+        if (newestSrc > fs.statSync(distGateway).mtimeMs || process.env.BRAIN_DEV === '1') {
           useTs = true;
         }
       } catch {}

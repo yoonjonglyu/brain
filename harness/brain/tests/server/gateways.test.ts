@@ -3,6 +3,7 @@
 
 import assert from 'assert';
 import http from 'http';
+import net from 'net';
 import { BrainServer } from '../../src/server/server.js';
 import handlers from '../../src/cli/cli-handlers.js';
 import runner from '../../src/core/engine/runner.js';
@@ -635,6 +636,43 @@ async function run() {
       else process.env[k] = v;
     }
     try { fs.rmSync(tempWizardEnv, { force: true }); } catch (_) {}
+  }
+
+  // 4. IPC sendIpcCommand empty-EOF & timeout rejection safety
+  {
+    const ipcSock = process.platform === 'win32'
+      ? `\\\\.\\pipe\\brain-ipc-test-${Date.now()}-${Math.floor(Math.random() * 10000)}`
+      : path.join(os.tmpdir(), `brain-ipc-test-${Date.now()}.sock`);
+    const eofSockets: net.Socket[] = [];
+    const eofServer = net.createServer((sock) => {
+      eofSockets.push(sock);
+      sock.end();
+    });
+    await new Promise<void>((res) => eofServer.listen(ipcSock, res));
+    const gw = new HarnessGateway({ ipcSocket: ipcSock });
+    try {
+      await assert.rejects(() => gw.sendIpcCommand('ping', {}, 1500), /closed without response/i);
+    } finally {
+      for (const s of eofSockets) s.destroy();
+      await new Promise<void>((res) => eofServer.close(() => res()));
+      await gw.close();
+    }
+
+    const hangSock = process.platform === 'win32'
+      ? `\\\\.\\pipe\\brain-ipc-hang-${Date.now()}-${Math.floor(Math.random() * 10000)}`
+      : path.join(os.tmpdir(), `brain-ipc-hang-${Date.now()}.sock`);
+    const sockets: net.Socket[] = [];
+    const hangServer = net.createServer((sock) => { sockets.push(sock); });
+    await new Promise<void>((res) => hangServer.listen(hangSock, res));
+    const gwHang = new HarnessGateway({ ipcSocket: hangSock });
+    try {
+      await assert.rejects(() => gwHang.sendIpcCommand('ping', {}, 150), /timed out/i);
+    } finally {
+      for (const s of sockets) s.destroy();
+      await new Promise<void>((res) => hangServer.close(() => res()));
+      await gwHang.close();
+    }
+    console.log('    ✅ IPC sendIpcCommand empty-EOF & timeout handling verified');
   }
 
   console.log('\n🎉 [Success] All Web and CLI Gateway tests passed cleanly!');

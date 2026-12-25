@@ -14,7 +14,11 @@ import {
   findMcpPreset,
   buildServerConfigFromPreset,
 } from '../../src/plugins/mcp/catalog.js';
-import { HttpMcpTransport } from '../../src/plugins/mcp/mcp-transport.js';
+import {
+  HttpMcpTransport,
+  StdioMcpTransport,
+  resolveWindowsSpawnCommand,
+} from '../../src/plugins/mcp/mcp-transport.js';
 import { runWithActiveAbortSignal } from '../../src/agent-tools/voice/index.js';
 import skillRegistry from '../../src/agent-tools/index.js';
 import { mcpHandler } from '../../src/commands/mcp.js';
@@ -294,4 +298,32 @@ test('Streamable HTTP consumes only the correlated SSE response without waiting 
     globalThis.fetch = (async () => new Response('{"id":99,"result":"unrelated"}')) as any;
     await assert.rejects(() => transport.request('tools/list'), /does not match request/);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test('resolveWindowsSpawnCommand wraps cmd shims on win32 and StdioMcpTransport handles closed stdin safely', async () => {
+  const winNpx = resolveWindowsSpawnCommand('npx', ['-y', '@modelcontextprotocol/server-github'], 'win32');
+  assert.match(winNpx.command, /cmd(?:\.exe)?$/i);
+  assert.deepStrictEqual(winNpx.args.slice(0, 3), ['/d', '/c', 'npx']);
+  assert.strictEqual(winNpx.args[3], '-y');
+
+  const linuxNpx = resolveWindowsSpawnCommand('npx', ['-y', 'pkg'], 'linux');
+  assert.deepStrictEqual(linuxNpx, { command: 'npx', args: ['-y', 'pkg'] });
+
+  const winNode = resolveWindowsSpawnCommand('node', ['server.js'], 'win32');
+  assert.deepStrictEqual(winNode, { command: 'node', args: ['server.js'] });
+
+  const stdio = new StdioMcpTransport('node', ['-e', 'process.exit(0)'], {}, 2000);
+  (stdio as any).proc = {
+    killed: false,
+    exitCode: null,
+    kill: () => {},
+    stdin: {
+      destroyed: true,
+      writable: false,
+      write: () => { throw new Error('EPIPE'); },
+    },
+  };
+  await assert.rejects(() => stdio.request('tools/list'), /not writable|EPIPE/i);
+  await stdio.notify('notifications/initialized', {});
+  await stdio.close();
 });
