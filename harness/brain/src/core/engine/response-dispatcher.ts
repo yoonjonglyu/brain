@@ -23,6 +23,14 @@ import {
   formatCompactToolArgs,
 } from '../../protocol/builder.js';
 import { desktopObservationEvidence, isDesktopInput, structuredOutcome, uncertainDesktopInput, type AdaptiveEvidence } from './adaptive-execution.js';
+import {
+  getOutboundAttachments,
+  getPendingVisionImages,
+  setDesktopActive,
+  setOutboundAttachments,
+  setPendingVisionImages,
+  snapshotInterruptState,
+} from '../session/turn-scope.js';
 import type { StepContext, ActionDispatchResult } from './types.js';
 
 const DESKTOP_GUI_TOOL_NAMES = new Set([
@@ -69,14 +77,12 @@ export function extractAndStripVisionImages(
   if (!session.context) session.context = {};
 
   if (tc?.skill === 'system' && tc?.skillName && DESKTOP_GUI_TOOL_NAMES.has(tc.skillName)) {
-    session.context._desktopActive = true;
+    setDesktopActive(session, true);
   }
 
-  let pending: Array<{ mimeType: string; base64: string; label?: string; desktopObservation?: boolean }> = Array.isArray(
-    session.context._pendingVisionImages
-  )
-    ? [...session.context._pendingVisionImages]
-    : [];
+  let pending: Array<{ mimeType: string; base64: string; label?: string; desktopObservation?: boolean }> = [
+    ...getPendingVisionImages(session),
+  ];
 
   const desktop = tc?.skill === 'system' && !!tc.skillName && DESKTOP_GUI_TOOL_NAMES.has(tc.skillName);
   const mayHaveChanged = Boolean(desktop && (isDesktopInput(tc) || tc?.skillName === 'focusWindowAsync' || tc?.skillName === 'openAppAsync') && (toolResult.success || uncertainDesktopInput(tc, toolResult)));
@@ -142,7 +148,7 @@ export function extractAndStripVisionImages(
 
   if (pending.length > 0 || mayHaveChanged) {
     // Image Observation Decay: retain only the 2 most recent frames.
-    session.context._pendingVisionImages = pending.slice(-2);
+    setPendingVisionImages(session, pending.slice(-2));
   }
   if (desktop && appended.length > 0) toolResult.freshDesktopFrame = true;
 
@@ -163,7 +169,7 @@ export function extractAndStripVisionImages(
         }
       } catch {}
       const ext = String(latestImg.mimeType || '').includes('png') ? 'png' : 'jpg';
-      session.context._turnOutboundAttachments = [
+      setOutboundAttachments(session, [
         {
           type: 'photo',
           base64: latestImg.base64,
@@ -172,7 +178,7 @@ export function extractAndStripVisionImages(
           filename: filePath ? path.basename(filePath) : `desktop_${Date.now()}.${ext}`,
           caption: latestImg.label || 'Desktop Screenshot',
         },
-      ];
+      ]);
     }
   }
 }
@@ -369,6 +375,7 @@ export class ResponseDispatcher {
             currentHistory: ctx.currentHistory,
             stats: ctx.stats,
             rawOutput,
+            ...snapshotInterruptState(ctx.session),
           },
         };
 
@@ -703,9 +710,7 @@ export class ResponseDispatcher {
       const summaryText = lastSuccessSummaries.join('\n') || 'Action already completed successfully.';
       if (batchHasMutation && (ctx.toolGuardrailTracker.identicalSuccessStreak || 0) >= 3) {
         logger.warn(`[Engine] Identical-success repeat guardrail triggered for [${loopSig}]. Returning completed summary.`);
-        const outboundAtts = Array.isArray((ctx.session.context as any)?._turnOutboundAttachments)
-          ? [...(ctx.session.context as any)._turnOutboundAttachments]
-          : [];
+        const outboundAtts = [...getOutboundAttachments(ctx.session)];
         return {
           action: 'return',
           result: {
@@ -787,9 +792,8 @@ export class ResponseDispatcher {
       ctx.onProgress({ type: 'final_response', message: 'Finalizing response...' });
     }
     const output = formatOutputFn(parsed.final_response);
-    const outboundAtts = Array.isArray((ctx.session?.context as any)?._turnOutboundAttachments)
-      ? [...(ctx.session.context as any)._turnOutboundAttachments]
-      : undefined;
+    const rawOutboundAtts = getOutboundAttachments(ctx.session);
+    const outboundAtts = rawOutboundAtts.length > 0 ? [...rawOutboundAtts] : undefined;
     logger.info(`[Engine] Final response received after ${ctx.iteration + 1} iteration(s).`);
     return {
       action: 'return',

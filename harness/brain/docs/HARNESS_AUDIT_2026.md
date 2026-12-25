@@ -233,7 +233,7 @@ flowchart LR
 
 ### Wave 3 — P2 복원력/관측성 보강
 - [ ] `fallback-router.ts` / `model-health.ts`: `HALF_OPEN` 복구 프로브 타임스탬프 영속화
-- [ ] `agent-loop.ts` / `engine.ts`: HITL `interrupt`→`resume` 간 `_desktopActive` 상태 보존
+- [x] `agent-loop.ts` / `engine.ts` / `core/session/turn-scope.ts`: HITL `interrupt`→`resume` 간 `_desktopActive` 상태 보존 (Phase 2 `TurnScope`에서 구조적 해결, `session-runtime.test.ts` 회귀 검증)
 - [ ] `base-driver.ts` / `docker-driver.ts` / `script-runner.ts`: `windowsHide: true` 추가
 - [ ] 검증: `npm.cmd --prefix harness/brain test` (전체 스위트 96/96 PASS)
 

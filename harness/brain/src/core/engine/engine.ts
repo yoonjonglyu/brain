@@ -27,6 +27,11 @@ import { defaultToolPipeline } from '../middleware/index.js';
 import approvalGrantManager from '../../guards/approval-grants.js';
 import responseDispatcher from './response-dispatcher.js';
 import { READONLY_PULL_TOOLS } from '../seeds/index.js';
+import {
+  getActiveAbortSignal,
+  restoreInterruptState,
+  setLastApprovedToolSig,
+} from '../session/turn-scope.js';
 import type { Session, EngineResult, ExecutionStats } from 'types';
 import type { PlanStepParsed, ProgressCallback } from './types.js';
 
@@ -187,6 +192,7 @@ export class BrainEngine {
 
     const savedState = session.interrupted;
     const { toolCall, state } = savedState;
+    restoreInterruptState(session, state);
     const currentHistory = [...(state.currentHistory || [])];
     const stats: ExecutionStats = state.stats || { apiCalls: 0, tokens: 0 };
     let nextInput = '';
@@ -284,8 +290,8 @@ export class BrainEngine {
         output: `<tool_observation skill="${escapeXml(toolCall.skill)}" status="${toolResult.success ? 'success' : 'error'}">${escapeXml(summary)}</tool_observation>`,
       });
 
-      if (toolResult.success && session.context) {
-        (session.context as any)._lastApprovedToolSig = `${toolCall.skill}.${toolCall.skillName}:${JSON.stringify(toolCall.args || {})}`;
+      if (toolResult.success) {
+        setLastApprovedToolSig(session, `${toolCall.skill}.${toolCall.skillName}:${JSON.stringify(toolCall.args || {})}`);
       }
 
       nextInput = buildToolFeedbackXml(
@@ -464,7 +470,7 @@ export class BrainEngine {
       }
 
       let result: any;
-      const activeSignal: AbortSignal | undefined = (session?.context as any)?._activeAbortSignal;
+      const activeSignal: AbortSignal | undefined = getActiveAbortSignal(session);
       try {
         result = await runWithActiveAbortSignal(activeSignal, () =>
           toolCall.skill === 'system' && isDesktopTool(toolCall.skillName)

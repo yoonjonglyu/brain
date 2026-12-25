@@ -4,7 +4,6 @@
 
 import fs from 'fs';
 import path from 'path';
-import { AsyncLocalStorage } from 'async_hooks';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import config from '../../infra/config/index.js';
 import logger from '../../infra/log/index.js';
@@ -32,19 +31,33 @@ import { registerCharacterListeners } from '../../modules/character/index.js';
 import { registerDollListeners } from '../../modules/dolls/index.js';
 import { startRsiDiagnosisObserver } from '../../modules/rsi/diagnosis-observer.js';
 import { emitAgentActivityFromSignal } from '../../gateway/doll-companion-hook.js';
-import { registerSessionAbortController, unregisterSessionAbortController, abortActiveSession } from '../../agent-tools/voice/index.js';
+import {
+  defaultSessionRuntime,
+  setLastTurnFailed,
+  wasLastTurnFailed,
+  setTurnMemoryContext,
+  clearTurnMemoryContext,
+} from '../session/index.js';
+import {
+  registerSessionAbortController,
+  unregisterSessionAbortController,
+  abortActiveSession,
+} from '../../agent-tools/voice/index.js';
 import type { Session, EngineResult, ConversationHistoryItem } from 'types';
 import type { ProgressCallback } from './engine.js';
 
-// Ensure turn:completed listeners are registered regardless of CLI vs Gateway entry point
+// Ensure turn:completed listeners & session abort hooks are registered regardless of CLI vs Gateway entry point
 registerChronicleListeners();
 registerCharacterListeners();
 registerDollListeners();
+defaultSessionRuntime.setAbortHooks({
+  register: registerSessionAbortController,
+  unregister: unregisterSessionAbortController,
+  abort: abortActiveSession,
+});
 
 export class BrainRunner {
   private static instance: BrainRunner | null = null;
-  private _sessionQueues = new Map<string, Promise<unknown>>();
-  private _heldSessionLocks = new AsyncLocalStorage<Set<string>>();
 
   public static getInstance(): BrainRunner {
     if (!BrainRunner.instance) {
@@ -57,50 +70,14 @@ export class BrainRunner {
    * Abort an active session turn immediately (used by voice Barge-in and emergency kill-switch).
    */
   public abortSession(sessionId?: string, reason: string = 'barge-in'): string[] {
-    return abortActiveSession(sessionId, reason);
+    return defaultSessionRuntime.abortSession(sessionId, reason);
   }
 
   /**
-   * Serializes concurrent run()/resume() calls on the same session so overlapping
-   * agent loops cannot race on session.interrupted or session.history.
-   * Re-entrant within the same async call chain (e.g. /approve inside run() -> resume()).
+   * Serializes concurrent run()/resume() calls on the same session (delegated to SessionRuntime).
    */
-  private async _withSessionLock<T>(session: Session, fn: () => Promise<T>): Promise<T> {
-    const key = session?.sessionId || (session as any)?.id || 'default';
-    const held = this._heldSessionLocks.getStore();
-    if (held && held.has(key)) {
-      return fn();
-    }
-
-    const prev = this._sessionQueues.get(key) || Promise.resolve();
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const tail = prev.then(() => gate);
-    this._sessionQueues.set(key, tail);
-
-    await prev;
-    const nextHeld = new Set<string>(held || []);
-    nextHeld.add(key);
-    const parentSessionIds = Array.from(held || []);
-    const abortController = new AbortController();
-    registerSessionAbortController(key, abortController, parentSessionIds);
-    if (session?.context) {
-      (session.context as any)._activeAbortSignal = abortController.signal;
-    }
-    try {
-      return await this._heldSessionLocks.run(nextHeld, fn);
-    } finally {
-      unregisterSessionAbortController(key, abortController);
-      if (session?.context && (session.context as any)._activeAbortSignal === abortController.signal) {
-        delete (session.context as any)._activeAbortSignal;
-      }
-      release();
-      if (this._sessionQueues.get(key) === tail) {
-        this._sessionQueues.delete(key);
-      }
-    }
+  private _withSessionLock<T>(session: Session, fn: () => Promise<T>): Promise<T> {
+    return defaultSessionRuntime.withSessionLock(session, fn);
   }
   /**
    * Initializes the lifecycle of all modular systems comprising the harness.
@@ -180,34 +157,15 @@ export class BrainRunner {
   }
 
   private _nextHistoryTurn(history: ConversationHistoryItem[]): number {
-    let maxTurn = history.length;
-    for (const h of history) {
-      if (typeof h?.turn === 'number' && Number.isFinite(h.turn) && h.turn > maxTurn) {
-        maxTurn = h.turn;
-      }
-    }
-    return maxTurn + 1;
+    return defaultSessionRuntime.nextHistoryTurn(history);
   }
 
   private _capHistoryOutput(output: unknown, maxChars: number = 16000): string {
-    const str = typeof output === 'string' ? output : String(output ?? '');
-    if (str.length <= maxChars) return str;
-    return `${str.slice(0, maxChars)}\n... [Truncated ${str.length - maxChars} chars for session history]`;
+    return defaultSessionRuntime.capHistoryOutput(output, maxChars);
   }
 
   private _accumulateSessionStats(session: Session, stats?: { apiCalls?: number; tokens?: number } | null): void {
-    if (!session || !stats) return;
-    if (!session.metadata) {
-      session.metadata = { createdAt: new Date().toISOString(), lastActiveAt: new Date().toISOString() };
-    }
-    const apiCalls = Number(stats.apiCalls || 0);
-    const tokens = Number(stats.tokens || 0);
-    if (apiCalls > 0) {
-      session.metadata.totalApiCalls = (session.metadata.totalApiCalls || 0) + apiCalls;
-    }
-    if (tokens > 0) {
-      session.metadata.totalTokensUsed = (session.metadata.totalTokensUsed || 0) + tokens;
-    }
+    defaultSessionRuntime.accumulateSessionStats(session, stats);
   }
 
   private _finalizeRunResult(
@@ -218,11 +176,8 @@ export class BrainRunner {
   ): EngineResult {
     if (!session.history) session.history = [];
     // Clear ephemeral per-turn context flags before saving session
-    if (session.context) {
-      delete session.context._turnMemoryRecall;
-      delete session.context._turnCrossChannelLines;
-      session.context._lastTurnFailed = Boolean(result?.error || result?.isLoopBreaker);
-    }
+    clearTurnMemoryContext(session);
+    setLastTurnFailed(session, Boolean(result?.error || result?.isLoopBreaker));
     // Do not pollute conversation history with interim HITL pause prompts; the pending
     // turn is frozen in session.interrupted and will be recorded once resumed to completion.
     if (!result.interrupted) {
@@ -340,8 +295,7 @@ export class BrainRunner {
       const turnRecall = session.context?.unattendedDoll === true ? null : await preturnMemoryRouter.prepareAsync(session, userInput).catch(() => null);
       if (!session.context) session.context = {};
       if (turnRecall) {
-        session.context._turnMemoryRecall = turnRecall.atoms;
-        session.context._turnCrossChannelLines = turnRecall.crossChannelLines;
+        setTurnMemoryContext(session, turnRecall.atoms, turnRecall.crossChannelLines);
       }
 
       const runSessionId = session?.sessionId || (session as any)?.id || 'default';
@@ -388,10 +342,7 @@ export class BrainRunner {
         emitAgentActivityFromSignal(runSessionId, { type: 'error', isError: true, message: error?.message });
         return this._handleExecutionError(session, error);
       } finally {
-        if (session.context) {
-          delete session.context._turnMemoryRecall;
-          delete session.context._turnCrossChannelLines;
-        }
+        clearTurnMemoryContext(session);
       }
     }));
   }
@@ -417,7 +368,7 @@ export class BrainRunner {
       isPersonaProfile(session.profile, profileId);
     if (isConversational) return false;
 
-    if (session.context?._lastTurnFailed === true) return true;
+    if (wasLastTurnFailed(session)) return true;
 
     const trimmed = String(userInput).trim();
     if (trimmed.length < 40) return false;

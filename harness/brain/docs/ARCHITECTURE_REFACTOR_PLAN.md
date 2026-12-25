@@ -58,7 +58,7 @@ flowchart TD
 - [x] **0.3** 베이스라인 통과 검증 (`architecture-fitness.test.ts`, `tsc --noEmit`)
 - [x] **0.4** Phase 0 로컬 커밋
 
-### Phase 1 — Layer 0 Kernel 순수화 (`kernel -> upper: 0`) & Layer 5 Composition Root (완료)
+### Phase 1 — Layer 0 Kernel 순수화 (`kernel -> upper: 0`) & Layer 5 Composition Root (`f467306` 완료)
 - [x] **1.1** `src/kernel/contracts/command.ts` 순수 계약화 및 `src/commands/types.ts` 재수출 전환
 - [x] **1.2** `src/kernel/contracts/middleware.ts`의 `protocol/parser.ts` 역방향 타입 의존 제거
 - [x] **1.3** `src/kernel/contracts/lifecycle.ts` 신설 (`Disposable`, `LifecycleService`, `PromptSectionContribution`, `TurnHook`, `SelfConfigContributor`)
@@ -66,14 +66,14 @@ flowchart TD
 - [x] **1.5** `src/composition/{container,brain-runtime,index}.ts` 신설 (`wireDefaultServices`, `BrainRuntime` 생명주기 오케스트레이터) 및 `tests/core/kernel.test.ts` 연동
 - [x] **1.6** `architecture-fitness.test.ts` 래칫 하향(`MAX_KERNEL_UPWARD = 0`, `MAX_INFRA_UPWARD = 31`), 검증 및 로컬 커밋
 
-### Phase 2 — 완결형 세션 런타임 & 타입 `TurnScope` (`src/core/session/`)
-- [ ] **2.1** `src/core/session/turn-scope.ts` 신설 (`TurnEphemeralState`, `WeakMap` 저장소, `stripEphemeralContextKeys`, HITL 스냅샷/복원 헬퍼)
-- [ ] **2.2** `src/core/session/session-runtime.ts` 및 `index.ts` 신설 (`withSessionLock`, `abortSession`, 히스토리/통계 회계)
-- [ ] **2.3** `core/engine/runner.ts`에서 세션 락·임시 플래그 접근을 `SessionRuntime` / `TurnScope`로 위임
-- [ ] **2.4** `core/engine/agent-loop.ts` 및 `response-dispatcher.ts`에 `TurnScope` 적용 및 HITL `interrupted` 시 `desktopActive` 보존(Audit **P2-2** 구조적 해결)
-- [ ] **2.5** `core/engine/engine.ts` `resume()`에서 `desktopActive` 복원
-- [ ] **2.6** `infra/state/index.ts` 영속화 직렬화 시 임시 키(`_activeAbortSignal`, `_pendingVisionImages` 등) 제거로 `sessions.db` 비대화 차단
-- [ ] **2.7** `tests/core/session-runtime.test.ts` 회귀 테스트 작성, 전체 검증(`eval`, `test:core`, `test:harness`, `tsc --noEmit`) 및 로컬 커밋
+### Phase 2 — 완결형 세션 런타임 & 타입 `TurnScope` (`src/core/session/`) (완료)
+- [x] **2.1** `src/core/session/turn-scope.ts` 신설 (`TurnEphemeralState`, `WeakMap` 저장소, `stripEphemeralContextKeys`, HITL 스냅샷/복원 헬퍼)
+- [x] **2.2** `src/core/session/session-runtime.ts` 및 `index.ts` 신설 (`withSessionLock`, `abortSession`, 히스토리/통계 회계)
+- [x] **2.3** `core/engine/runner.ts`에서 세션 락·임시 플래그 접근을 `SessionRuntime` / `TurnScope`로 위임
+- [x] **2.4** `core/engine/agent-loop.ts` 및 `response-dispatcher.ts`에 `TurnScope` 적용 및 HITL `interrupted` 시 `desktopActive` 보존(Audit **P2-2** 구조적 해결)
+- [x] **2.5** `core/engine/engine.ts` `resume()`에서 `desktopActive` 복원
+- [x] **2.6** `infra/state/index.ts` 영속화 직렬화 시 임시 키(`_activeAbortSignal`, `_pendingVisionImages` 등) 제거로 `sessions.db` 비대화 차단
+- [x] **2.7** `tests/core/session-runtime.test.ts` 회귀 테스트 작성, 전체 검증(`eval`, `test:core`, `test:harness`, `tsc --noEmit`) 및 로컬 커밋
 
 ### Phase 3 — 순수 `infra/` · `guards/` 계층 분리 (`infra->upper: 0`, `guards->upper: 0`)
 - [ ] **3.1** `infra/config/self-registry.ts`의 `models`/`core`/`modules`/`guards` 직접 의존을 `SelfConfigContributor` 레지스트리로 역전

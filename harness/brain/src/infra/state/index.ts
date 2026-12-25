@@ -561,6 +561,7 @@ export class StateManager {
       delete (rawContext as any)._turnCrossChannelLines;
       delete (rawContext as any)._desktopActive;
       delete (rawContext as any)._lastApprovedToolSig;
+      delete (rawContext as any)._activeAbortSignal;
       delete (rawContext as any)._turnSystem;
       delete (rawContext as any).context_layer;
       delete (rawContext as any).taskContext;

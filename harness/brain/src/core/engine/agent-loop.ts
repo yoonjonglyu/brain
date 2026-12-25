@@ -16,6 +16,14 @@ import responseDispatcher from './response-dispatcher.js';
 import configManager from '../../infra/config/index.js';
 import { ENGINE_LOOP_DEFAULTS } from '../seeds/index.js';
 import computerUseGuard from '../../modules/desktop/computer-use-guard.js';
+import {
+  consumeLastApprovedToolSig,
+  getActiveAbortSignal,
+  getOutboundAttachments,
+  getPendingVisionImages,
+  isDesktopActive,
+  resetTurnEphemeral,
+} from '../session/turn-scope.js';
 import type { Session, ExecutionStats, EngineResult } from 'types';
 import type { ProgressCallback, StepContext } from './types.js';
 
@@ -96,13 +104,7 @@ export class AgentLoop {
     const currentHistory = [...history];
     let stickyTurnModel: string | null = null;
     let visionOmitted = false;
-    const lastApprovedSig =
-      typeof (session.context as any)?._lastApprovedToolSig === 'string'
-        ? (session.context as any)._lastApprovedToolSig
-        : '';
-    if (session?.context && '_lastApprovedToolSig' in session.context) {
-      delete (session.context as any)._lastApprovedToolSig;
-    }
+    const lastApprovedSig = consumeLastApprovedToolSig(session);
     const toolGuardrailTracker = {
       lastSignature: '',
       failureStreak: 0,
@@ -119,9 +121,9 @@ export class AgentLoop {
     const modelXmlBreachCounts = new Map<string, number>();
     let loopCompactedSummary: string | null = null;
 
-    const isSessionAborted = (): boolean => Boolean((session?.context as any)?._activeAbortSignal?.aborted);
+    const isSessionAborted = (): boolean => Boolean(getActiveAbortSignal(session)?.aborted);
     const buildSessionAbortResult = (): EngineResult => {
-      const reason = (session?.context as any)?._activeAbortSignal?.reason;
+      const reason = getActiveAbortSignal(session)?.reason;
       const detail = reason instanceof Error ? reason.message : (typeof reason === 'string' ? reason : '');
       logger.warn(`[Engine] Session AbortSignal triggered mid-loop (iter=${iteration})${detail ? `: ${detail}` : ''}.`);
       if (onProgress) {
@@ -140,12 +142,13 @@ export class AgentLoop {
       };
     };
 
+    let preservedForInterrupt = false;
     try {
       while (iteration < maxIterations) {
         if (isSessionAborted()) {
           return buildSessionAbortResult();
         }
-        if (computerUseGuard.isKillSwitchEngaged() && session.context?._desktopActive) {
+        if (computerUseGuard.isKillSwitchEngaged() && isDesktopActive(session)) {
           logger.warn('[Engine] Desktop Kill-Switch engaged mid-loop; aborting desktop automation cleanly.');
           if (onProgress) {
             onProgress({
@@ -226,9 +229,7 @@ export class AgentLoop {
         if (originalGoal && session.context?.cache) session.context.cache.taskGoal = originalGoal.slice(0, 200);
         const baseLayer = contextManager.getLayer(session);
         const loopLayer = { ...baseLayer, ...(loopCompactedSummary ? {chat_summary: loopCompactedSummary} : {}), ...(originalGoal ? {user_answer: originalGoal} : {}) };
-        const rawPendingImages = Array.isArray(session.context?._pendingVisionImages)
-          ? session.context._pendingVisionImages.slice(-2)
-          : [];
+        const rawPendingImages = getPendingVisionImages(session).slice(-2);
         const baseModel = activeStepModel || session.context?.model || modelManager.getActiveModelId?.() || null;
         const quality = adaptive?.select({ iteration, hasImages: rawPendingImages.length > 0, repeatedFailure: toolGuardrailTracker.failureStreak >= 2 || toolGuardrailTracker.toolNameFailureStreak >= 2, repeatedSuccess: toolGuardrailTracker.identicalSuccessStreak >= 2 || ((toolGuardrailTracker as any).batchSuccessStreak || 0) >= 2 || Object.values((toolGuardrailTracker as any).successSignatureCounts || {}).some(n => Number(n) >= 2), baseline: baseModel, manager: modelManager, excluded: excludedSchemaModels });
         if (quality) {
@@ -465,6 +466,9 @@ export class AgentLoop {
           return buildSessionAbortResult();
         }
         if (dispatchRes.action === 'return' && dispatchRes.result) {
+          if (dispatchRes.result.interrupted) {
+            preservedForInterrupt = true;
+          }
           return dispatchRes.result;
         }
         if (dispatchRes.nextInput) {
@@ -506,8 +510,7 @@ export class AgentLoop {
       }
 
       // Preserve any outbound screenshot attachments generated during iterations before finally clears them
-      const rawAtts = (session?.context as any)?._turnOutboundAttachments;
-      const fallbackAtts = Array.isArray(rawAtts) ? [...rawAtts] : [];
+      const fallbackAtts = [...getOutboundAttachments(session)];
       const lastObservation = currentHistory.slice().reverse().find((h) => h.output && h.output.includes('tool_observation'));
       if (lastObservation) {
         logger.warn(`[Engine] Max iterations (${maxIterations}) reached. Gracefully returning last observation.`);
@@ -532,12 +535,10 @@ export class AgentLoop {
       }
       throw err;
     } finally {
-      if (session?.context) {
-        delete session.context._pendingVisionImages;
-        delete session.context._desktopActive;
-        delete session.context._turnOutboundAttachments;
-        delete (session.context as any)._lastApprovedToolSig;
-      }
+      resetTurnEphemeral(session, {
+        preserveForInterrupt: preservedForInterrupt,
+        preserveLastTurnFailed: true,
+      });
     }
 
     throw new Error(
