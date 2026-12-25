@@ -353,6 +353,94 @@ export function createYongyeonServer({
         return;
       }
 
+      if (pathname === '/api/world/replay' && method === 'GET') {
+        const maxSeq = kernel.getState().clock.tickSeq;
+        const rawSeq = parsedUrl.searchParams.get('seq');
+        const targetSeq = rawSeq === null ? maxSeq : Math.max(0, Math.min(maxSeq, Number(rawSeq) || 0));
+        const replayed = kernel.replay(targetSeq);
+        if (!replayed) {
+          sendJson(res, 404, { ok: false, error: 'No snapshot available for replay' });
+          return;
+        }
+        const aria = replayed.entities.find((e) => e.id === 'aria');
+        sendJson(res, 200, {
+          ok: true,
+          seq: targetSeq,
+          maxSeq,
+          snapshot: {
+            tickSeq: replayed.clock.tickSeq,
+            nowIso: replayed.clock.nowIso,
+            lighting: replayed.atmosphere.lighting,
+            weather: replayed.atmosphere.weather,
+            pondClarity: replayed.atmosphere.pondClarity,
+            ariaZoneId: aria?.zoneId || 'pond',
+            ariaEnergy: aria?.state?.energy ?? null,
+            entitiesCount: replayed.entities.length,
+            relicsCount: replayed.objects.filter((o) => o.kind === 'relic').length,
+            questsCount: Array.isArray(replayed.quests) ? replayed.quests.length : 0,
+          },
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/rollouts/analytics' && method === 'GET') {
+        const traces = kernel.listRolloutTraces(50);
+        const committed = traces.filter((t) => t.actualOutcome !== null);
+        const errors = committed
+          .map((t) => Number(t.predictionError))
+          .filter((n) => Number.isFinite(n));
+        const avgPredictionError = errors.length
+          ? Number((errors.reduce((a, b) => a + b, 0) / errors.length).toFixed(4))
+          : null;
+        const bestPredictedScore = traces.length
+          ? Number(Math.max(...traces.map((t) => Number(t.predictedScore || 0))).toFixed(2))
+          : null;
+        const trend = committed
+          .slice(0, 20)
+          .reverse()
+          .map((t) => ({
+            id: t.id,
+            baseSeq: t.baseSeq,
+            predictedScore: Number(t.predictedScore || 0),
+            predictionError: Number(t.predictionError || 0),
+            createdAt: t.createdAt,
+          }));
+        sendJson(res, 200, {
+          ok: true,
+          totalTraces: traces.length,
+          committedCount: committed.length,
+          avgPredictionError,
+          bestPredictedScore,
+          trend,
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/backup' && method === 'GET') {
+        const st = kernel.getState();
+        // Strictly sanitized portable backup: NO Ed25519 private keys, NO peer token hashes, NO env secrets
+        const backup = {
+          schema: 'yongyeon.backup.v1',
+          exportedAt: new Date().toISOString(),
+          worldId: st.worldId,
+          tickSeq: st.clock.tickSeq,
+          atmosphere: st.atmosphere,
+          entities: st.entities.map((e) => ({
+            id: e.id,
+            kind: e.kind,
+            name: e.name,
+            zoneId: e.zoneId,
+            provenance: e.provenance || null,
+          })),
+          relics: st.objects.filter((o) => o.kind === 'relic'),
+          quests: st.quests || [],
+          collabLog: st.collabLog || [],
+          rolloutTraces: kernel.listRolloutTraces(50),
+        };
+        sendJson(res, 200, { ok: true, backup });
+        return;
+      }
+
       if (pathname === '/api/world/stream' && method === 'GET') {
         res.writeHead(200, {
           'Content-Type': 'text/event-stream; charset=utf-8',

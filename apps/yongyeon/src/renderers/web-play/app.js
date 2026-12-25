@@ -1385,6 +1385,73 @@ async function boot() {
   document.querySelector('.obs-details')?.addEventListener('toggle', (ev) => {
     if (ev.currentTarget?.open) fetchObservationDigest();
   });
+
+  // ── Cycle 5: Time-Machine Replay, Rollout Analytics SVG & Portable Backup ──
+  const replaySlider = document.getElementById('replay-slider');
+  const replaySeqLabel = document.getElementById('replay-seq-label');
+  const replayPreview = document.getElementById('replay-preview');
+  const analyticsKpis = document.getElementById('analytics-kpis');
+  const analyticsSpark = document.getElementById('analytics-sparkline');
+
+  async function refreshRolloutAnalytics() {
+    const maxSeq = world?.clock?.tickSeq || 0;
+    if (replaySlider) {
+      replaySlider.max = String(maxSeq);
+      replaySlider.value = String(maxSeq);
+    }
+    if (replaySeqLabel) replaySeqLabel.textContent = `#${maxSeq}`;
+
+    const res = await api('/api/world/rollouts/analytics').catch(() => null);
+    if (!res?.ok) return;
+    if (analyticsKpis) {
+      analyticsKpis.innerHTML = [
+        `총 트레이스 ${res.totalTraces}`,
+        `실행 커밋 ${res.committedCount}`,
+        `평균 예측 오차 ${res.avgPredictionError !== null ? res.avgPredictionError : '-'}`,
+        `최고 예상 점수 ${res.bestPredictedScore !== null ? res.bestPredictedScore : '-'}`,
+      ].map((t) => `<span class="mini-chip">${escapeHtml(t)}</span>`).join('');
+    }
+    if (analyticsSpark) {
+      const pts = res.trend || [];
+      if (pts.length === 0) {
+        analyticsSpark.innerHTML = '<p class="panel-note">롤아웃 계획을 실행하면 예측 오차 추이가 여기에 그려져요.</p>';
+      } else {
+        const w = 360;
+        const h = 48;
+        const maxE = Math.max(0.1, ...pts.map((p) => Number(p.predictionError || 0)));
+        const poly = pts.map((p, i) => {
+          const x = pts.length === 1 ? w / 2 : (i / (pts.length - 1)) * (w - 12) + 6;
+          const y = h - 6 - (Number(p.predictionError || 0) / maxE) * (h - 14);
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(' ');
+        analyticsSpark.innerHTML = `<svg width="100%" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="예측 오차 추이"><polyline fill="none" stroke="var(--celadon)" stroke-width="2.2" points="${poly}" /></svg>`;
+      }
+    }
+  }
+
+  replaySlider?.addEventListener('input', async (ev) => {
+    const seq = Number(ev.target.value) || 0;
+    if (replaySeqLabel) replaySeqLabel.textContent = `#${seq}`;
+    const res = await api(`/api/world/replay?seq=${seq}`).catch(() => null);
+    if (res?.ok && replayPreview) {
+      const s = res.snapshot;
+      replayPreview.textContent = `tick #${s.tickSeq} (${s.lighting}/${s.weather}) · Aria: ${s.ariaZoneId} (에너지 ${s.ariaEnergy ?? '-'}%) · 연못 맑기 ${Math.round((s.pondClarity ?? 0) * 100)}% · 존재 ${s.entitiesCount} · 유물 ${s.relicsCount} · 퀘스트 ${s.questsCount}`;
+    }
+  });
+  document.getElementById('btn-refresh-analytics')?.addEventListener('click', refreshRolloutAnalytics);
+  document.getElementById('btn-export-backup')?.addEventListener('click', async () => {
+    const res = await api('/api/world/backup').catch(() => null);
+    if (!res?.ok) return;
+    const blob = new Blob([JSON.stringify(res.backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `yongyeon-backup-${res.backup.tickSeq}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showSpeech('성역 백업 JSON을 저장했어요! (비밀/토큰/개인키 제외)');
+  });
+  refreshRolloutAnalytics();
   document.getElementById('btn-hideout-seed')?.addEventListener('click', async () => {
     const res = await api('/api/world/hideout/seed', { method: 'POST', body: '{}' });
     if (res?.ok) {

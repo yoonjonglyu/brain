@@ -1764,3 +1764,38 @@ test('Cycle 4 Jade Orb Hunt mini-game (5/5 reward) & atmosphere weather/lighting
     await srv.close();
   }
 });
+
+test('Cycle 5 time-machine replay, rollout analytics, and sanitized portable backup exclude all secrets/keys', async () => {
+  const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false, syncIntervalMs: 0 });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    // Advance state & run/commit a rollout trace
+    await fetch(`${baseUrl}/api/world/act`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'tick' }) });
+    const sim = await (await fetch(`${baseUrl}/api/world/simulate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal: '분석 테스트' }) })).json();
+    await fetch(`${baseUrl}/api/world/commit-plan`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ traceId: sim.simulation.traceId }) });
+
+    // Register a peer so we can prove token/hash is never leaked in backup
+    const reg = await (await fetch(`${baseUrl}/api/world/peers/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ botId: 'bk_bot', name: 'Backup Test' }) })).json();
+
+    const rep = await (await fetch(`${baseUrl}/api/world/replay?seq=0`)).json();
+    assert.equal(rep.ok, true);
+    assert.equal(rep.snapshot.tickSeq, 0);
+
+    const ana = await (await fetch(`${baseUrl}/api/world/rollouts/analytics`)).json();
+    assert.equal(ana.ok, true);
+    assert.ok(ana.totalTraces >= 1);
+    assert.equal(ana.committedCount, 1);
+    assert.ok(typeof ana.avgPredictionError === 'number');
+
+    const bk = await (await fetch(`${baseUrl}/api/world/backup`)).json();
+    assert.equal(bk.ok, true);
+    assert.equal(bk.backup.schema, 'yongyeon.backup.v1');
+    const serialized = JSON.stringify(bk.backup);
+    assert.ok(!serialized.includes(reg.token), 'Backup must NEVER leak peer tokens');
+    assert.ok(!serialized.includes('PRIVATE KEY'), 'Backup must NEVER leak Ed25519 private keys');
+    assert.ok(!serialized.includes('tokenHash'), 'Backup must NEVER leak token hashes');
+  } finally {
+    await srv.close();
+  }
+});

@@ -263,6 +263,27 @@
             <div class="sim-results" id="sim-results"></div>
           </article>
 
+          <article class="card make-wide" id="timemachine-card">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Event Sourcing · Analytics</p>
+                <h3>🕰️ 월드 모델 타임머신 & 예측 오차 분석</h3>
+              </div>
+              <div class="sim-bar">
+                <button type="button" class="btn btn-sm" id="btn-refresh-analytics">분석 새로고침</button>
+                <button type="button" class="btn btn-sm btn-primary" id="btn-export-backup">💾 성역 백업 JSON 저장</button>
+              </div>
+            </div>
+            <div class="doll-meta-row" id="analytics-kpis"></div>
+            <div id="analytics-sparkline" style="min-height:48px;"></div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <label for="replay-slider" style="font-size:12px;">리플레이 tick:</label>
+              <input type="range" id="replay-slider" min="0" max="0" value="0" style="flex:1;min-width:140px;" />
+              <span class="mini-chip" id="replay-seq-label">#0</span>
+            </div>
+            <pre class="drawer-pre" id="replay-preview">슬라이더를 움직여 과거 성역 상태를 부작용 없이 미리 확인해 보세요.</pre>
+          </article>
+
           <details class="card make-wide obs-details">
             <summary><strong>&lt;world_observation&gt;</strong> 경량 다이제스트 & 인과 로그</summary>
             <div class="obs-inner">
