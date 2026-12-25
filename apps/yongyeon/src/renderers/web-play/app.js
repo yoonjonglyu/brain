@@ -1135,6 +1135,43 @@ async function uploadAvatarFile(file) {
     }
   });
   window.addEventListener('beforeunload', () => stopMirror(true));
+
+  // VRM motion clip preview selector (loads curated /motions/manifest.json)
+  const motionSelect = document.getElementById('motion-clip-select');
+  const btnMotionPlay = document.getElementById('btn-motion-play');
+  const motionMeta = new Map();
+
+  if (motionSelect) {
+    fetch('/motions/manifest.json')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((manifest) => {
+        const list = Array.isArray(manifest?.clips) ? manifest.clips : [];
+        for (const clip of list) {
+          motionMeta.set(clip.id, clip);
+          const opt = document.createElement('option');
+          opt.value = clip.id;
+          const badge = clip.category === 'idle' ? '대기' : '감정';
+          opt.textContent = `[${badge}] ${clip.name || clip.id}`;
+          motionSelect.appendChild(opt);
+        }
+      })
+      .catch(() => {});
+
+    const triggerSelectedMotion = () => {
+      const clipId = motionSelect.value;
+      if (!clipId) return;
+      const meta = motionMeta.get(clipId);
+      const ok = stage?.playMotionClip?.(clipId, { once: meta?.category === 'emote' });
+      if (ok) {
+        showSpeech(`'${meta?.name || clipId}' 모션을 재생할게요.`);
+      } else {
+        showSpeech('아리아 VRM을 적용하면 리타게팅 모션 클립을 재생할 수 있어요.');
+      }
+    };
+
+    motionSelect.addEventListener('change', triggerSelectedMotion);
+    btnMotionPlay?.addEventListener('click', triggerSelectedMotion);
+  }
 })();
 
 // Boot

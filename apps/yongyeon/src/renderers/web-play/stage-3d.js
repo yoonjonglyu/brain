@@ -1796,6 +1796,14 @@ export async function createStage3D(
     liveFaceTracking = frame || null;
   }
 
+  function playMotionClip(clipId, opts = {}) {
+    return Boolean(activeAvatar?.playMotionClip?.(clipId, opts));
+  }
+
+  function getMotionState() {
+    return activeAvatar?.getMotionState?.() || null;
+  }
+
   const getWalkState = () => ({
     preset: activePreset,
     x: Number(walkPos.x.toFixed(2)),
@@ -1820,6 +1828,8 @@ export async function createStage3D(
     loadCustomAvatar,
     resetDefaultAvatar,
     setFaceTrackingFrame,
+    playMotionClip,
+    getMotionState,
   };
 
   return {
@@ -1834,6 +1844,8 @@ export async function createStage3D(
     loadCustomAvatar,
     resetDefaultAvatar,
     setFaceTrackingFrame,
+    playMotionClip,
+    getMotionState,
     destroy() {
       renderer.setAnimationLoop(null);
       timer.dispose();

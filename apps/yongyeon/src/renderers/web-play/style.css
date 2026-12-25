@@ -646,6 +646,8 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
   color: var(--muted);
 }
 .avatar-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.motion-row { display: flex; gap: 6px; align-items: center; }
+.motion-select { flex: 1; min-width: 0; text-align: left; }
 .roster-go-btn { align-self: flex-start; margin-top: 2px; padding: 3px 8px; font-size: 11px; }
 
 .doll-memory-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

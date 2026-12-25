@@ -62,8 +62,9 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
 - **자동 생성 파이프라인 (`scripts/build_aria_vrm.py`)**:
   - 기반 출처: pixiv VRoid Studio **CC0 1.0 Public Domain** 샘플 `Sendagaya_Shibu.vrm` (16개 `VRMSpringBone`, 표정·립싱크 블렌드셰이프, `MToon` 셰이더 보존).
   - 은백색→민트 시안 단발 옴브레, 사파이어→시안 눈동자, 화이트 셔츠 플라켓 + 옵시디언 네이비·골드 트리밍 의상, 비취 청록 리본, 은은한 복숭아빛 볼터치, 기존 주황색 `"P"` 헤어핀 투명 제거.
-- **54본 동적 대기 모션 & 청룡 파츠 (`vrm-avatar.js`)**:
+- **54본 동적 대기 모션 & 청룡 파츠 (`vrm-avatar.js`, `motion-player.js`)**:
   - VRM 0.x / 1.0 로컬 본 좌표계 자동 판별(`armSign` / `fwdZ` / `leftX`), `rotation.y` 기반 자연스러운 팔꿈치 굽힘, 30본 손가락 그라데이션 굽힘, 콘트라포스토 체중 이동, 4단계 크로스페이드 동적 대기 모션(`relaxed_sway` → `orb_cradle` 여의주 받치기 → `hands_front` → `sanctuary_gaze`) 및 대화 제스처.
+  - **경량 VRM 1.0 모션 클립 엔진 & 오프라인 `GNM Body` 리타게터 (`scripts/retarget_gnm_motion.py`)**: 순수 ESM `motion-player.js`(R_y(π) 켤레 변환으로 VRM 0.x/1.0 완벽 호환)로 기본 큐레이션 6종(`motions/*.vrma.json` + `manifest.json`)을 크로스페이드 재생하며, 우측 `#motion-clip-select`에서 대기/감정 모션을 즉시 미리볼 수 있습니다. Python 3.9+에서 `--generate-defaults` 또는 `--input <gnm.json|.npz> --output <clip.vrma.json>`으로 `google/GNM` 64관절 모션을 변환합니다.
   - 본 장착형 청룡 장식: 플루팅 클리어코트 **청옥 산호 용 뿔**(내부 발광 코어·골드 칼라), **비취 구름 머리핀**, **은백 사이드 번 + 네이비 리본**, `512×512` 절차적 비늘·배판 텍스처 **S자 청록 용 꼬리**(반투명 물결 등지느러미 리본·끝 지느러미), 이중 링·별빛 **여의주**.
 
 ## v0.3 주요 기능

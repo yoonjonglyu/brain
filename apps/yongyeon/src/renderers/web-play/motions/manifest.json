@@ -1,0 +1,62 @@
+{
+  "schema": "yongyeon.vrma.v1",
+  "version": 1,
+  "coordinateSpace": "vrm1.0-normalized",
+  "gnmBodyJointCount": 64,
+  "clips": [
+    {
+      "id": "idle_breathe_sway",
+      "name": "고요한 호흡 대기",
+      "category": "idle",
+      "loop": true,
+      "durationSec": 6.0,
+      "source": "curated-vrm1",
+      "file": "idle_breathe_sway.vrma.json"
+    },
+    {
+      "id": "idle_orb_communion",
+      "name": "여의주 교감 대기",
+      "category": "idle",
+      "loop": true,
+      "durationSec": 7.2,
+      "source": "curated-vrm1",
+      "file": "idle_orb_communion.vrma.json"
+    },
+    {
+      "id": "idle_sanctuary_look",
+      "name": "성역 둘러보기 대기",
+      "category": "idle",
+      "loop": true,
+      "durationSec": 6.8,
+      "source": "curated-vrm1",
+      "file": "idle_sanctuary_look.vrma.json"
+    },
+    {
+      "id": "emote_greeting_bow",
+      "name": "인사 및 손인사",
+      "category": "emote",
+      "loop": false,
+      "durationSec": 2.6,
+      "source": "curated-vrm1",
+      "file": "emote_greeting_bow.vrma.json"
+    },
+    {
+      "id": "emote_tea_ceremony",
+      "name": "차 올리기 예절",
+      "category": "emote",
+      "loop": false,
+      "durationSec": 3.0,
+      "source": "curated-vrm1",
+      "file": "emote_tea_ceremony.vrma.json"
+    },
+    {
+      "id": "emote_celebrate_twirl",
+      "name": "기쁜 환호 도약",
+      "category": "emote",
+      "loop": false,
+      "durationSec": 2.4,
+      "source": "curated-vrm1",
+      "file": "emote_celebrate_twirl.vrma.json"
+    }
+  ]
+}

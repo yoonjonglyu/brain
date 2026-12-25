@@ -700,3 +700,179 @@ test('rollout detects a persisted revision changed by another kernel', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('motion-player supports VRM1->VRM0 basis conversion, interpolation, playlist rotation, crossfade, and paused mode', async () => {
+  const {
+    MOTION_SCHEMA,
+    convertVrm1RotToBasis,
+    convertVrm1PosToBasis,
+    sampleClipPose,
+    createMotionPlayer,
+  } = await import('../src/renderers/web-play/motion-player.js');
+
+  assert.deepEqual(convertVrm1RotToBasis([0.2, 0.3, -0.4], false), [0.2, 0.3, -0.4]);
+  assert.deepEqual(convertVrm1RotToBasis([0.2, 0.3, -0.4], true), [-0.2, 0.3, 0.4]);
+  assert.deepEqual(convertVrm1PosToBasis([0.1, -0.02, 0.3], true), [-0.1, -0.02, -0.3]);
+
+  const idleA = {
+    schema: MOTION_SCHEMA,
+    id: 'idle_a',
+    name: 'Idle A',
+    category: 'idle',
+    loop: true,
+    durationSec: 1.0,
+    tracks: {
+      leftUpperArm: [{ t: 0, r: [0, 0, -1.2] }, { t: 1.0, r: [0, 0, -1.0] }],
+    },
+    hipsPos: [{ t: 0, p: [0, 0, 0] }, { t: 1.0, p: [0.1, 0, 0] }],
+    fingerCurl: [{ t: 0, l: 0.2, r: 0.4 }, { t: 1.0, l: 0.6, r: 0.4 }],
+    orbFocus: [{ t: 0, v: 0 }, { t: 1.0, v: 1 }],
+  };
+  const idleB = {
+    schema: MOTION_SCHEMA,
+    id: 'idle_b',
+    name: 'Idle B',
+    category: 'idle',
+    loop: true,
+    durationSec: 1.0,
+    tracks: {
+      leftUpperArm: [{ t: 0, r: [0.2, 0, -0.8] }, { t: 1.0, r: [0.2, 0, -0.8] }],
+    },
+  };
+  const emoteWave = {
+    schema: MOTION_SCHEMA,
+    id: 'emote_wave',
+    name: 'Wave',
+    category: 'emote',
+    loop: false,
+    durationSec: 0.5,
+    tracks: {
+      rightUpperArm: [{ t: 0, r: [0, 0, 1.2] }, { t: 0.5, r: [0, 0, -0.4] }],
+    },
+    expressionHint: 'success',
+  };
+
+  // Smoothstep midpoint check (0.5 -> exact midpoint 0.5)
+  const mid1 = sampleClipPose(idleA, 0.5, { isVrm0: false });
+  const mid0 = sampleClipPose(idleA, 0.5, { isVrm0: true });
+  assert.ok(Math.abs(mid1.bones.leftUpperArm[2] - (-1.1)) < 1e-6);
+  assert.ok(Math.abs(mid0.bones.leftUpperArm[2] - 1.1) < 1e-6);
+  assert.ok(Math.abs(mid0.hipsPos[0] - (-0.05)) < 1e-6);
+  assert.ok(Math.abs(mid1.fingerCurl.left - 0.4) < 1e-6);
+  assert.ok(Math.abs(mid1.orbFocus - 0.5) < 1e-6);
+
+  const player = createMotionPlayer({ clips: [idleA, idleB, emoteWave], crossfadeSec: 0.2 });
+  assert.equal(player.getState().activeClipId, 'idle_a');
+
+  // Initial sample, then verify paused=true does not advance time
+  const s0 = player.sample(0, { isVrm0: false });
+  assert.equal(s0.activeClipId, 'idle_a');
+  const sPaused = player.sample(0.25, { isVrm0: false }, { paused: true });
+  assert.equal(sPaused.clipTime, 0);
+
+  // Advance across full idle_a cycle (5 x 0.2s = 1.0s) -> rotates to idle_b and starts crossfade
+  for (let i = 0; i < 5; i++) player.sample(0.2, { isVrm0: false });
+  assert.equal(player.getState().activeClipId, 'idle_b');
+  assert.equal(player.getState().isCrossfading, true);
+
+  // Next 0.2s completes the crossfade cleanly
+  player.sample(0.2, { isVrm0: false });
+  assert.equal(player.getState().isCrossfading, false);
+
+  // Play one-shot emote and verify auto-return to idle after duration
+  assert.equal(player.play('emote_wave', { once: true }), true);
+  assert.equal(player.getState().activeClipId, 'emote_wave');
+  const midEmote = player.sample(0.2, { isVrm0: false });
+  assert.equal(midEmote.expressionHint, 'success');
+  for (let i = 0; i < 3; i++) player.sample(0.2, { isVrm0: false });
+  assert.equal(player.getState().activeCategory, 'idle');
+});
+
+test('Yongyeon serves motion-player.js, motions/manifest.json, and all curated vrma.json clips', async () => {
+  const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    const modRes = await fetch(`${baseUrl}/motion-player.js`);
+    assert.equal(modRes.status, 200);
+    assert.match(modRes.headers.get('content-type') || '', /text\/javascript/);
+    assert.match(await modRes.text(), /createMotionPlayer/);
+
+    const mRes = await fetch(`${baseUrl}/motions/manifest.json`);
+    assert.equal(mRes.status, 200);
+    assert.match(mRes.headers.get('content-type') || '', /application\/json/);
+    const manifest = await mRes.json();
+    assert.equal(manifest.schema, 'yongyeon.vrma.v1');
+    assert.equal(manifest.clips.length, 6);
+
+    for (const entry of manifest.clips) {
+      const cRes = await fetch(`${baseUrl}/motions/${entry.file}`);
+      assert.equal(cRes.status, 200, `Clip ${entry.file} should return 200`);
+      const clip = await cRes.json();
+      assert.equal(clip.schema, 'yongyeon.vrma.v1');
+      assert.equal(clip.id, entry.id);
+      assert.ok(clip.tracks && Object.keys(clip.tracks).length >= 10);
+    }
+  } finally {
+    await srv.close();
+  }
+});
+
+test('retarget_gnm_motion.py retargets a synthetic GNM 64-joint JSON sequence with foot-grounding clamp', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const scriptPath = path.resolve(import.meta.dirname, '../scripts/retarget_gnm_motion.py');
+  assert.ok(fs.existsSync(scriptPath));
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yongyeon-gnm-retarget-'));
+  const inFile = path.join(tmpDir, 'synthetic_gnm.json');
+  const outFile = path.join(tmpDir, 'out.vrma.json');
+  try {
+    fs.writeFileSync(
+      inFile,
+      JSON.stringify({
+        fps: 10,
+        frames: [
+          {
+            joints: {
+              pelvis: [0, 0, 0],
+              spine1: [0.1, 0, 0],
+              l_shoulder: [-0.05, -0.05, -1.2],
+              r_shoulder: [-0.05, 0.05, 1.2],
+              l_elbow: [0, -0.35, 0],
+              r_elbow: [0, 0.35, 0],
+            },
+            pelvis_offset: [0.02, -0.25, 0.01], // below floor clamp -0.06
+            finger_curl: { left: 0.3, right: 0.2 },
+          },
+          {
+            joints: {
+              pelvis: [0, 0.05, 0],
+              spine1: [0.15, 0, 0],
+              l_shoulder: [-0.1, -0.05, -1.1],
+              r_shoulder: [-0.1, 0.05, 1.1],
+              l_elbow: [0, -0.45, 0],
+              r_elbow: [0, 0.45, 0],
+            },
+            pelvis_offset: [0.0, 0.03, 0.0],
+            finger_curl: { left: 0.35, right: 0.15 },
+          },
+        ],
+      }),
+      'utf8'
+    );
+    const res = spawnSync(
+      'python',
+      [scriptPath, '--input', inFile, '--output', outFile, '--id', 'gnm_test', '--category', 'emote'],
+      { encoding: 'utf8' }
+    );
+    assert.equal(res.status, 0, `stderr: ${res.stderr}`);
+    const clip = JSON.parse(fs.readFileSync(outFile, 'utf8'));
+    assert.equal(clip.schema, 'yongyeon.vrma.v1');
+    assert.equal(clip.id, 'gnm_test');
+    assert.ok(clip.tracks.hips && clip.tracks.spine && clip.tracks.leftUpperArm && clip.tracks.rightLowerArm);
+    assert.equal(clip.hipsPos[0].p[1], -0.06, 'pelvis_offset.y should clamp at -0.06');
+    assert.equal(clip.hipsPos[1].p[1], 0.03);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

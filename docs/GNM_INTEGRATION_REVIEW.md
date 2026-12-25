@@ -1,6 +1,6 @@
 # `google/GNM` 연동 기술 검토 (모션 리타게팅 · 표정 사이드카)
 
-> **Status**: Track B MVP Implemented (`plugins/gnm-perception` + `apps/yongyeon` OpenXR→VRM live mirror); Track A Planned  
+> **Status**: Track A + Track B MVP Implemented (`apps/yongyeon` VRM motion player + `GNM Body` retargeter + `plugins/gnm-perception` OpenXR→VRM live mirror)  
 > **Upstream**: [`google/GNM`](https://github.com/google/GNM) (Apache 2.0, Python 3.12+)  
 > **Related Docs**: [`MONOREPO.md`](./MONOREPO.md) · [`YONGYEON_ARCHITECTURE.md`](./YONGYEON_ARCHITECTURE.md) · [`WORLD_MODEL_DECISION_PLAN.md`](./WORLD_MODEL_DECISION_PLAN.md)
 
@@ -122,5 +122,5 @@ plugins/gnm-perception/sidecar/server.py  (127.0.0.1:3399, edge_xxs, 10~15fps)
 
 ## 5. 추천 도입 순서
 
-1. **1단계 (트랙 A · `#3`)**: `apps/yongyeon`에 `motion-player.js`를 추가하고 `retarget_gnm_motion.py`로 자연스러운 대기·인사 `.vrma` 클립 3~5종을 생성해 적용 (런타임 의존성 0, 즉시 품질 향상).
-2. **2단계 (트랙 B · `#2`)**: [`WORLD_MODEL_DECISION_PLAN.md`](./WORLD_MODEL_DECISION_PLAN.md)의 `POST /v1/dolls/interact`와 System 1 게이트 구현 이후, 비번들 플러그인 `plugins/gnm-perception/`으로 옵트인 표정 사이드카를 연결.
+1. **1단계 (트랙 A · `#3` — 구현 완료)**: `apps/yongyeon/src/renderers/web-play/motion-player.js`, `apps/yongyeon/scripts/retarget_gnm_motion.py`, `apps/yongyeon/src/renderers/web-play/motions/`(기본 6종 `yongyeon.vrma.v1` 클립 + `manifest.json`)를 추가해 VRM 0.x/1.0 공통 모션 재생·크로스페이드·이모트 연동·UI 프리뷰(`#motion-clip-select`)를 완료했다.
+2. **2단계 (트랙 B · `#2` — MVP 구현 완료)**: 비번들 플러그인 `plugins/gnm-perception/`(루프백 전용 Python 사이드카 `127.0.0.1:3399`, 기본 OFF)과 `apps/yongyeon/src/renderers/web-play/openxr-vrm-mapper.js` 라이브 표정 미러링을 연결했다. 향후 [`WORLD_MODEL_DECISION_PLAN.md`](./WORLD_MODEL_DECISION_PLAN.md)의 `POST /v1/dolls/interact`와 System 1 게이트가 추가되면 저빈도 감정 요약 전송까지 확장한다.

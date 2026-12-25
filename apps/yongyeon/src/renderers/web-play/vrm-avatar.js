@@ -7,6 +7,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { createFaceTrackingSmoother, mapOpenXrToVrm } from './openxr-vrm-mapper.js';
+import { createMotionPlayer, fetchMotionLibrary } from './motion-player.js';
+
+const EMOTE_CLIP_MAP = {
+  wave: 'emote_greeting_bow',
+  tea: 'emote_tea_ceremony',
+  celebrate: 'emote_celebrate_twirl',
+  sparkle: 'emote_celebrate_twirl',
+};
 
 const TARGET_HEIGHT = 1.62;
 
@@ -1000,6 +1008,14 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
   let walkCycle = 0;
   const faceSmoother = createFaceTrackingSmoother(14);
   const headWorldTmp = new THREE.Vector3();
+  const motionPlayer = createMotionPlayer({ crossfadeSec: 0.45 });
+  if (vrm) {
+    fetchMotionLibrary('/motions')
+      .then(({ clips }) => {
+        if (clips.length > 0) motionPlayer.loadClips(clips);
+      })
+      .catch(() => {});
+  }
 
   // Gentle shadow/MToon adaptation on night/light toggle
   function setTheme(nextTheme) {
@@ -1037,6 +1053,12 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
       lastEmoteAt = incomingEmoteAt;
       activeEmote = lastEmote || 'wave';
       emoteTimer = 1.9;
+      const mappedClipId = vrm ? EMOTE_CLIP_MAP[activeEmote] : null;
+      if (mappedClipId && motionPlayer.hasClip(mappedClipId)) {
+        const meta = motionPlayer.listClips().find((c) => c.id === mappedClipId);
+        motionPlayer.play(mappedClipId, { once: true });
+        if (meta?.durationSec > 0) emoteTimer = meta.durationSec;
+      }
     }
     if (incomingSpeechAt && incomingSpeechAt !== lastSpeechAt) {
       lastSpeechAt = incomingSpeechAt;
@@ -1180,9 +1202,93 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
         }
       }
 
-      // ── 2) 54-Bone Dynamic Living Idle, Walk & Emotes (verified via Three.js matrixWorld check) ──
+      // ── 2) 54-Bone Dynamic Living Idle, Motion Clips, Walk & Emotes (verified via Three.js matrixWorld check) ──
       const { armSign, fwdZ } = basis;
       const speechFactor = speechTimer > 0 ? Math.min(1, speechTimer * 1.4) : 0;
+      const useProceduralEmote = Boolean(activeEmote && !EMOTE_CLIP_MAP[activeEmote]);
+      const useMotionClip = !isWalking && !useProceduralEmote && motionPlayer.hasAnyClips();
+      const clipSample = useMotionClip
+        ? motionPlayer.sample(dt, basis, { paused: reducedMotion })
+        : null;
+
+      if (clipSample) {
+        const poseAlpha = smoothFactor(clipSample.activeCategory === 'emote' ? 11.0 : 8.5, dt);
+        const br = motion ? Math.sin(elapsed * 1.95) : 0;
+        const b = clipSample.bones;
+
+        if (hipsNodeForBase && baseHipsPos) {
+          hipsNodeForBase.position.x = THREE.MathUtils.lerp(hipsNodeForBase.position.x, baseHipsPos.x + clipSample.hipsPos[0], poseAlpha);
+          hipsNodeForBase.position.y = THREE.MathUtils.lerp(hipsNodeForBase.position.y, baseHipsPos.y + clipSample.hipsPos[1] + br * 0.004, poseAlpha);
+          hipsNodeForBase.position.z = THREE.MathUtils.lerp(hipsNodeForBase.position.z, baseHipsPos.z + clipSample.hipsPos[2], poseAlpha);
+        }
+
+        const rotOrZero = (name) => b[name] || [0, 0, 0];
+        const spineR = rotOrZero('spine');
+        const chestR = rotOrZero('chest');
+        const upperChestR = rotOrZero('upperChest');
+        const neckR = rotOrZero('neck');
+        const headR = rotOrZero('head');
+
+        setBoneRot(vrm, 'hips', ...rotOrZero('hips'), poseAlpha);
+        setBoneRot(vrm, 'spine', spineR[0] + br * 0.012 * fwdZ, spineR[1], spineR[2], poseAlpha);
+        setBoneRot(vrm, 'chest', chestR[0] - br * 0.012 * fwdZ, chestR[1], chestR[2], poseAlpha);
+        setBoneRot(vrm, 'upperChest', upperChestR[0] - br * 0.008 * fwdZ, upperChestR[1], upperChestR[2], poseAlpha);
+
+        if (mappedFace && clipSample.activeCategory !== 'emote') {
+          const hx = mappedFace.headPose.pitch * fwdZ;
+          const hy = mappedFace.headPose.yaw * armSign;
+          const hz = mappedFace.headPose.roll * armSign;
+          setBoneRot(vrm, 'neck', 0, hy * 0.35, 0, poseAlpha);
+          setBoneRot(vrm, 'head', hx, hy, hz, poseAlpha);
+        } else {
+          const speechHeadX = motion && speechFactor > 0.01 ? Math.sin(elapsed * 3.2) * 0.03 * speechFactor * fwdZ : 0;
+          setBoneRot(vrm, 'neck', neckR[0], neckR[1], neckR[2], poseAlpha);
+          setBoneRot(vrm, 'head', headR[0] + speechHeadX, headR[1], headR[2], poseAlpha);
+        }
+
+        const sp = motion && speechFactor > 0.01 ? Math.sin(elapsed * 4.4) : 0;
+        const sp2 = motion && speechFactor > 0.01 ? Math.cos(elapsed * 3.1) : 0;
+        const lUA = rotOrZero('leftUpperArm');
+        const lLA = rotOrZero('leftLowerArm');
+        const rUA = rotOrZero('rightUpperArm');
+        const rLA = rotOrZero('rightLowerArm');
+
+        setBoneRot(vrm, 'leftShoulder', ...rotOrZero('leftShoulder'), poseAlpha);
+        setBoneRot(vrm, 'leftUpperArm', lUA[0], lUA[1], lUA[2], poseAlpha);
+        setBoneRot(vrm, 'leftLowerArm', lLA[0], lLA[1] - (0.12 - sp2 * 0.08) * speechFactor * armSign, lLA[2], poseAlpha);
+        setBoneRot(vrm, 'leftHand', ...rotOrZero('leftHand'), poseAlpha);
+
+        setBoneRot(vrm, 'rightShoulder', ...rotOrZero('rightShoulder'), poseAlpha);
+        setBoneRot(vrm, 'rightUpperArm', rUA[0] + (0.1 + sp2 * 0.06) * speechFactor * armSign, rUA[1], rUA[2], poseAlpha);
+        setBoneRot(vrm, 'rightLowerArm', rLA[0], rLA[1] + (0.22 + sp * 0.14) * speechFactor * armSign, rLA[2], poseAlpha);
+        setBoneRot(vrm, 'rightHand', ...rotOrZero('rightHand'), poseAlpha);
+
+        const rightCurl = speechFactor > 0.01
+          ? THREE.MathUtils.lerp(clipSample.fingerCurl.right, 0.18 + Math.abs(sp) * 0.1, speechFactor)
+          : clipSample.fingerCurl.right;
+        applyFingerCurl(vrm, 'left', clipSample.fingerCurl.left, armSign, poseAlpha);
+        applyFingerCurl(vrm, 'right', rightCurl, armSign, poseAlpha);
+
+        setBoneRot(vrm, 'leftUpperLeg', ...rotOrZero('leftUpperLeg'), poseAlpha);
+        setBoneRot(vrm, 'leftLowerLeg', ...rotOrZero('leftLowerLeg'), poseAlpha);
+        setBoneRot(vrm, 'rightUpperLeg', ...rotOrZero('rightUpperLeg'), poseAlpha);
+        setBoneRot(vrm, 'rightLowerLeg', ...rotOrZero('rightLowerLeg'), poseAlpha);
+
+        modelRoot.position.y = THREE.MathUtils.lerp(
+          modelRoot.position.y,
+          finalBox.min.y !== undefined ? -finalBox.min.y : 0,
+          poseAlpha
+        );
+
+        // Update VRM SpringBone physics, LookAt, ExpressionManager & Humanoid
+        vrm.update(dt);
+        dragonAcc?.update(dt, elapsed, {
+          isWalking: false,
+          activeEmote: clipSample.activeCategory === 'emote' ? (activeEmote || clipSample.activeClipId) : activeEmote,
+          reducedMotion,
+          orbFocus: clipSample.orbFocus,
+        });
+      } else {
       const idle = computeDynamicIdlePose(elapsed, motion, armSign, fwdZ, speechFactor);
       const poseAlpha = smoothFactor(activeEmote || isWalking ? 9.5 : 6.2, dt);
 
@@ -1347,6 +1453,7 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
       // Update VRM SpringBone physics, LookAt, ExpressionManager & Humanoid
       vrm.update(dt);
       dragonAcc?.update(dt, elapsed, { isWalking, activeEmote, reducedMotion, orbFocus });
+      }
     } else {
       // Standard GLB fallback animation
       if (mixer) mixer.update(reducedMotion ? 0 : dt);
@@ -1386,7 +1493,18 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
       height: Number(avatarHeight.toFixed(2)),
       hasSpringBones: Boolean(vrm?.springBoneManager),
       hasExpressions: Boolean(vrm?.expressionManager),
+      motionClipCount: motionPlayer.listClips().length,
+      activeMotionClip: motionPlayer.getState().activeClipId,
     };
+  }
+
+  function playMotionClip(clipId, opts = {}) {
+    if (!vrm) return false;
+    return motionPlayer.play(clipId, opts);
+  }
+
+  function getMotionState() {
+    return motionPlayer.getState();
   }
 
   function dispose() {
@@ -1407,5 +1525,17 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
     });
   }
 
-  return { group, kind: vrm ? 'vrm' : 'glb', getHeadWorldPosition, setTheme, update, dispose, getStats, _debugRefs: dragonAcc?.refs || null, _basis: basis };
+  return {
+    group,
+    kind: vrm ? 'vrm' : 'glb',
+    getHeadWorldPosition,
+    setTheme,
+    update,
+    dispose,
+    getStats,
+    playMotionClip,
+    getMotionState,
+    _debugRefs: dragonAcc?.refs || null,
+    _basis: basis,
+  };
 }
