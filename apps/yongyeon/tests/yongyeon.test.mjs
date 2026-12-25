@@ -860,8 +860,9 @@ test('retarget_gnm_motion.py retargets a synthetic GNM 64-joint JSON sequence wi
       }),
       'utf8'
     );
+    const pyBin = process.platform === 'win32' ? 'python' : 'python3';
     const res = spawnSync(
-      'python',
+      pyBin,
       [scriptPath, '--input', inFile, '--output', outFile, '--id', 'gnm_test', '--category', 'emote'],
       { encoding: 'utf8' }
     );
