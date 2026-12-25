@@ -461,6 +461,11 @@ test('v0.3 deep Brain DOLL mirror normalizes energy/schema, deduplicates feed ca
     assert.match(stage3d, /walkToZone/);
     assert.match(stage3d, /walkToAria/);
     assert.match(stage3d, /setVirtualMove/);
+    assert.match(stage3d, /\.\/aria-avatar\.js/);
+    const avatarRes = await fetch(`${baseUrl}/aria-avatar.js`);
+    assert.equal(avatarRes.status, 200);
+    assert.match(avatarRes.headers.get('content-type') || '', /text\/javascript/);
+    assert.match(await avatarRes.text(), /export function createAriaAvatar/);
     const styleCss = await (await fetch(`${baseUrl}/style.css`)).text();
     assert.match(styleCss, /touch-action:\s*none/);
   } finally {

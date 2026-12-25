@@ -84,7 +84,7 @@ function main() {
   for (const name of ['sdk', 'code-graph', 'markdown-vault', 'rss-briefing', 'env-doctor', 'sqlite-explorer', 'git-insights', 'api-inspector', 'clipboard-tools', 'data-table', 'yongyeon-bridge']) {
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, 'dist', 'bundled-plugins', name, 'index.js')), 'Missing bundled plugin: ' + name);
   }
-  for (const yyRel of ['dist/bundled-apps/yongyeon/src/cli.js', 'dist/bundled-apps/yongyeon/src/renderers/web-play/stage-3d.js', 'scripts/run_yongyeon.js']) {
+  for (const yyRel of ['dist/bundled-apps/yongyeon/src/cli.js', 'dist/bundled-apps/yongyeon/src/renderers/web-play/stage-3d.js', 'dist/bundled-apps/yongyeon/src/renderers/web-play/aria-avatar.js', 'scripts/run_yongyeon.js']) {
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, yyRel)), `Missing bundled Yongyeon asset: ${yyRel}`);
   }
   const pkgFiles = Array.isArray(pkg.files) ? pkg.files : [];
