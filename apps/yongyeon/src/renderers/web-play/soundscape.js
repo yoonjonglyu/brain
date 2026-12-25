@@ -7,6 +7,7 @@ const PENTATONIC_HZ = [523.25, 587.33, 659.25, 783.99, 880.0];
 export function createSanctuarySoundscape() {
   let ctx = null;
   let masterGain = null;
+  let bedGainNode = null;
   let ambientSource = null;
   let enabled = false;
   let lastFootstepMs = 0;
@@ -44,6 +45,7 @@ export function createSanctuarySoundscape() {
 
     const bedGain = ctx.createGain();
     bedGain.gain.value = 0.14;
+    bedGainNode = bedGain;
 
     ambientSource.connect(filter);
     filter.connect(bedGain);
@@ -152,6 +154,15 @@ export function createSanctuarySoundscape() {
     osc.stop(now + 0.1);
   }
 
+  function setWeather(weather) {
+    if (!ctx || !bedGainNode) return;
+    const w = String(weather || 'clear').toLowerCase();
+    const target = w === 'storm' ? 0.34 : w === 'rain' ? 0.28 : w === 'mist' ? 0.18 : 0.12;
+    try {
+      bedGainNode.gain.setTargetAtTime(target, ctx.currentTime, 0.4);
+    } catch {}
+  }
+
   function dispose() {
     enabled = false;
     try {
@@ -162,6 +173,7 @@ export function createSanctuarySoundscape() {
     } catch {}
     ctx = null;
     masterGain = null;
+    bedGainNode = null;
     ambientSource = null;
   }
 
@@ -169,6 +181,7 @@ export function createSanctuarySoundscape() {
     isEnabled: () => enabled,
     setEnabled,
     toggle,
+    setWeather,
     playBell,
     playChime,
     playFootstep,

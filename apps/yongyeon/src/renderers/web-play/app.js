@@ -174,7 +174,7 @@ async function ensureStageInitialized() {
       }
     } else {
       const canvas2d = replaceWorldCanvas();
-      stage = createCanvasStage(canvas2d, { onZoneClick: handleClick, theme });
+      stage = createCanvasStage(canvas2d, { onZoneClick: handleClick, onOrbClick: collectOrb, theme });
     }
 
     document.getElementById('stage-mode-badge').textContent = stage.mode === '3d' ? '3D 수묵' : '2D 수묵';
@@ -251,6 +251,18 @@ function renderTopHud() {
   const badge = document.getElementById('badge-pending');
   badge.textContent = String(pendingCount);
   badge.hidden = pendingCount === 0;
+
+  const orbScore = document.getElementById('orb-hunt-score');
+  if (orbScore) {
+    const mg = world.miniGame;
+    if (mg?.kind === 'orb_hunt' && (mg.active || mg.score > 0)) {
+      orbScore.textContent = `${mg.score}/${mg.total}`;
+      orbScore.hidden = false;
+    } else {
+      orbScore.hidden = true;
+    }
+  }
+  soundscape.setWeather?.(world.atmosphere?.weather);
 
   document.getElementById('stage-tick-badge').textContent = `tick #${world.clock.tickSeq} · ${world.atmosphere.lighting}`;
   document.getElementById('stage-weather-badge').textContent = world.atmosphere.weather;
@@ -853,6 +865,14 @@ document.getElementById('btn-spawn-spirit').addEventListener('click', async () =
   });
   if (res.ok) applyWorld(res.world);
 });
+document.getElementById('btn-orb-hunt')?.addEventListener('click', async () => {
+  const res = await api('/api/world/minigame/orb-hunt/start', { method: 'POST', body: '{}' });
+  if (res?.ok) {
+    applyWorld(res.world);
+    soundscape.playChime('greet');
+    showSpeech('✨ 여의주 빛 모으기 시작! 5개 구역의 빛을 모아보세요 ([E] 또는 2D 클릭).');
+  }
+});
 document.getElementById('btn-invite-visitor').addEventListener('click', () => runRoutine('visitor_tea'));
 document.getElementById('btn-run-sim').addEventListener('click', () => runRollout(document.getElementById('sim-goal').value));
 
@@ -865,8 +885,26 @@ async function triggerEmote(emote, text) {
   }
 }
 
+async function collectOrb(orbId) {
+  const res = await api('/api/world/minigame/orb-hunt/collect', {
+    method: 'POST',
+    body: JSON.stringify({ orbId }),
+  });
+  if (res?.ok) {
+    applyWorld(res.world);
+    soundscape.playChime(res.completed ? 'celebrate' : 'jade');
+    showSpeech(res.completed
+      ? '🎉 여의주 빛 5/5를 모두 모았어요! 에너지 +10 & 결정 유물 획득!'
+      : `✨ 여의주 조각 수집! (${res.miniGame.score}/${res.miniGame.total})`);
+  }
+}
+
 async function triggerProximityInteraction() {
   if (!currentProximity) return;
+  if (currentProximity.kind === 'orb' && currentProximity.orbId) {
+    await collectOrb(currentProximity.orbId);
+    return;
+  }
   if (currentProximity.kind === 'aria') {
     await triggerEmote(currentProximity.emote || 'wave', '용연까지 걸어와 주셔서 반가워요!');
     return;
@@ -1508,6 +1546,15 @@ async function boot() {
           </div>
         </div>
         <div class="drawer-section">
+          <h4>날씨 · 조명 분위기</h4>
+          <div class="avatar-actions">
+            <button type="button" class="btn btn-sm drawer-wx-btn" data-wx="clear">☀️ 맑음</button>
+            <button type="button" class="btn btn-sm drawer-wx-btn" data-wx="mist">🌫️ 안개</button>
+            <button type="button" class="btn btn-sm drawer-wx-btn" data-wx="rain">🌧️ 비</button>
+            <button type="button" class="btn btn-sm drawer-wx-btn" data-wx="starlight">✨ 별빛</button>
+          </div>
+        </div>
+        <div class="drawer-section">
           <h4>System 1 판단 모델 지표</h4>
           ${dec ? `
             <div class="drawer-kv">
@@ -1524,6 +1571,16 @@ async function boot() {
             ? o.drives.map((d) => `<div class="drive-row"><span>${escapeHtml(d.id)}</span><div class="drive-bar"><i style="width:${Math.round((d.weight || 0) * 100)}%"></i></div><span>${Math.round((d.weight || 0) * 100)}%</span></div>`).join('')
             : '<p class="panel-note">연결된 DOLL 드라이브 정보가 없어요.</p>'}
         </div>`;
+      drawerBody.querySelectorAll('.drawer-wx-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const w = btn.dataset.wx;
+          const r = await api('/api/world/atmosphere', {
+            method: 'POST',
+            body: JSON.stringify({ weather: w }),
+          });
+          if (r?.ok) { applyWorld(r.world); refreshZoneDrawer(); showSpeech(`용연 날씨를 '${w}'(으)로 바꿨어요.`); }
+        });
+      });
     } else if (drawerZoneId === 'nest') {
       const aria = world?.entities?.find((e) => e.id === 'aria');
       drawerBody.innerHTML = `

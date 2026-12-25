@@ -1173,6 +1173,11 @@ export async function createStage3D(
   const entityGroup = new THREE.Group();
   scene.add(entityGroup);
 
+  // Collectible Jade Orbs for the Orb Hunt mini-game
+  const orbMeshes = new Map();
+  const orbGroup = new THREE.Group();
+  scene.add(orbGroup);
+
   // Luminous 3D collaboration arcs between bots / Aria
   const collabBeams = [];
   const beamGroup = new THREE.Group();
@@ -1555,6 +1560,45 @@ export async function createStage3D(
         entityMeshes.delete(id);
       }
     }
+
+    // Sync collectible Jade Orbs (Orb Hunt mini-game)
+    const activeOrbs = world.miniGame?.kind === 'orb_hunt' && world.miniGame.active
+      ? (world.miniGame.orbs || []).filter((o) => !o.collected)
+      : [];
+    const aliveOrbIds = new Set();
+    for (const orb of activeOrbs) {
+      aliveOrbIds.add(orb.id);
+      if (!orbMeshes.has(orb.id)) {
+        const zp = ZONE_POS_3D[orb.zoneId] || ZONE_POS_3D.pond;
+        const m = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.42, 1),
+          new THREE.MeshBasicMaterial({ color: 0xa6ffe8, transparent: true, opacity: 0.92 })
+        );
+        const halo = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: glowTex,
+            color: 0x62f2d2,
+            transparent: true,
+            opacity: 0.85,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        );
+        halo.scale.set(2.2, 2.2, 1);
+        m.add(halo);
+        m.position.set(zp.x + 1.8, (orb.zoneId === 'pond' ? 0.24 : zp.y + 0.08) + 1.3, zp.z + 1.6);
+        m.userData = { orbId: orb.id, zoneId: orb.zoneId, baseY: m.position.y };
+        orbMeshes.set(orb.id, m);
+        orbGroup.add(m);
+      }
+    }
+    for (const [id, mesh] of Array.from(orbMeshes.entries())) {
+      if (!aliveOrbIds.has(id)) {
+        orbGroup.remove(mesh);
+        disposeObjectTree(mesh);
+        orbMeshes.delete(id);
+      }
+    }
   }
 
   function computeLookYaw(fromX, fromZ, toX, toZ) {
@@ -1628,6 +1672,11 @@ export async function createStage3D(
 
   function computeProximityPrompt() {
     if (activePreset !== 'walk') return null;
+    for (const [orbId, mesh] of orbMeshes.entries()) {
+      if (Math.hypot(walkPos.x - mesh.position.x, walkPos.z - mesh.position.z) < 3.4) {
+        return { kind: 'orb', orbId, label: '[E] 여의주 빛 모으기 ✨' };
+      }
+    }
     const dAria = Math.hypot(walkPos.x - activeAvatar.group.position.x, walkPos.z - activeAvatar.group.position.z);
     if (dAria < 3.6) {
       return { kind: 'aria', label: '[E] Aria에게 인사하기', emote: 'wave' };
@@ -2078,6 +2127,12 @@ export async function createStage3D(
       }
       ffGeo.attributes.position.needsUpdate = true;
       ffMat.opacity = (curTheme === 'night' ? 0.85 : 0.42) * (0.78 + 0.22 * Math.sin(elapsed * 2.1));
+
+      // Animate collectible Jade Orbs
+      for (const mesh of orbMeshes.values()) {
+        mesh.rotation.y += dt * 1.8;
+        mesh.position.y = mesh.userData.baseY + Math.sin(elapsed * 2.8 + mesh.position.x) * 0.22;
+      }
     }
 
     renderer.render(scene, camera);

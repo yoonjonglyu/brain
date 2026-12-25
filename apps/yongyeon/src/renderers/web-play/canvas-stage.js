@@ -2,7 +2,7 @@
 // Clean 2D East Asian ink-wash fallback renderer aligned with the obsidian cliff & jade pond vision
 // when WebGL or Three.js CDN is unavailable.
 
-export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {}) {
+export function createCanvasStage(canvas, { onZoneClick, onOrbClick, theme = 'light' } = {}) {
   const ctx = canvas.getContext('2d');
   let world = null;
   let curTheme = theme === 'night' ? 'night' : 'light';
@@ -286,6 +286,28 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
       ctx.restore();
     }
 
+    // Collectible Jade Orbs (Orb Hunt mini-game)
+    if (world.miniGame?.kind === 'orb_hunt' && world.miniGame.active) {
+      for (const orb of world.miniGame.orbs || []) {
+        if (orb.collected) continue;
+        const z = world.zones.find((x) => x.id === orb.zoneId);
+        if (!z) continue;
+        const ox = z.layout.x + Math.cos(t * 1.4 + z.layout.y) * 28;
+        const oy = z.layout.y - 34 + Math.sin(t * 2.6 + z.layout.x) * 8;
+        const og = ctx.createRadialGradient(ox, oy, 2, ox, oy, 22);
+        og.addColorStop(0, 'rgba(167, 255, 229, 0.95)');
+        og.addColorStop(1, 'rgba(66, 232, 200, 0)');
+        ctx.fillStyle = og;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#d9fff6';
+        ctx.beginPath();
+        ctx.arc(ox, oy, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     // Drifting golden parchment lantern motes
     for (const m of lanternMotes) {
       const mx = m.x + Math.sin(t * 0.45 + m.phase) * 14;
@@ -319,6 +341,20 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
     const cssY = ev.clientY - rect.top;
     const x = (cssX - fitOffsetX) / Math.max(0.01, fitScale);
     const y = (cssY - fitOffsetY) / Math.max(0.01, fitScale);
+    if (world.miniGame?.kind === 'orb_hunt' && world.miniGame.active && onOrbClick) {
+      const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) * 0.001;
+      for (const orb of world.miniGame.orbs || []) {
+        if (orb.collected) continue;
+        const z = world.zones.find((zn) => zn.id === orb.zoneId);
+        if (!z) continue;
+        const ox = z.layout.x + Math.cos(t * 1.4 + z.layout.y) * 28;
+        const oy = z.layout.y - 34 + Math.sin(t * 2.6 + z.layout.x) * 8;
+        if (Math.hypot(x - ox, y - oy) <= 24) {
+          onOrbClick(orb.id);
+          return;
+        }
+      }
+    }
     for (const z of world.zones) {
       if (Math.hypot(x - z.layout.x, y - z.layout.y) <= z.layout.radius + 10) {
         onZoneClick?.(z.id);

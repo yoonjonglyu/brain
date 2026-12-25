@@ -118,7 +118,9 @@ export function transition(state, action, ctx = {}) {
     tickSeq: nextSeq,
     nowIso,
   };
-  next.atmosphere.lighting = computeLightingFromIso(nowIso);
+  next.atmosphere.lighting = next.atmosphere.lightingOverride && next.atmosphere.lightingOverride !== 'auto'
+    ? next.atmosphere.lightingOverride
+    : computeLightingFromIso(nowIso);
 
   const events = [];
   const effects = [];
@@ -1041,6 +1043,128 @@ export function transition(state, action, ctx = {}) {
       ].slice(0, 40);
 
       emit('complete_quest', `퀘스트 '${q.title}' 완료!`, { questId: q.id, rewardRelic: q.rewardRelic });
+      break;
+    }
+
+    case 'start_orb_hunt': {
+      const orbZones = ['pond', 'nest', 'archive', 'craft', 'observatory'];
+      const orbs = orbZones.map((zoneId, idx) => ({
+        id: `orb_${idx + 1}`,
+        zoneId,
+        label: `여의주 조각 #${idx + 1}`,
+        collected: false,
+      }));
+      next.miniGame = {
+        kind: 'orb_hunt',
+        active: true,
+        startedAt: nowIso,
+        completedAt: null,
+        score: 0,
+        total: orbs.length,
+        orbs,
+      };
+      emit('start_orb_hunt', '여의주 빛 모으기 미니게임 시작! (5개 구역 탐색)', { total: orbs.length });
+      break;
+    }
+
+    case 'collect_orb': {
+      if (!next.miniGame || next.miniGame.kind !== 'orb_hunt' || !next.miniGame.active) {
+        violations.push('No active orb_hunt mini-game');
+        break;
+      }
+      const orbId = String(action.orbId || '');
+      const orb = next.miniGame.orbs.find((o) => o.id === orbId);
+      if (!orb) {
+        violations.push(`Orb '${orbId}' not found`);
+        break;
+      }
+      if (orb.collected) {
+        violations.push(`Orb '${orbId}' already collected`);
+        break;
+      }
+      orb.collected = true;
+      next.miniGame.score = next.miniGame.orbs.filter((o) => o.collected).length;
+
+      const aria = getEntity(next, 'aria');
+      if (next.miniGame.score >= next.miniGame.total) {
+        next.miniGame.active = false;
+        next.miniGame.completedAt = nowIso;
+        if (aria) {
+          aria.state.energy = round2(clamp((aria.state.energy ?? 70) + 10, 0, 100));
+          aria.state.expression = 'success';
+          aria.state.mood = '찬란함';
+          aria.state.lastEmote = 'sparkle';
+          aria.state.lastEmoteAt = nowIso;
+        }
+        next.objects.push({
+          id: `relic_${nextSeq}`,
+          zoneId: 'craft',
+          kind: 'relic',
+          title: '여의주 빛의 결정',
+          affordances: ['inspect'],
+          state: { summary: '여의주 빛 모으기(5/5) 완주 기념 유물', craftedSeq: nextSeq },
+          provenance: { origin: actorId, createdAt: nowIso },
+        });
+        const relics = next.objects.filter((o) => o.kind === 'relic' && o.id.startsWith('relic_'));
+        if (relics.length > 18) next.objects = next.objects.filter((o) => o.id !== relics[0].id);
+        next.collabLog = Array.isArray(next.collabLog) ? [...next.collabLog] : [];
+        next.collabLog = [
+          {
+            id: `orb_hunt_win_${nextSeq}`,
+            kind: 'result_reported',
+            fromId: actorId,
+            toId: 'all',
+            zoneId: orb.zoneId,
+            summary: '여의주 빛 모으기 5/5 완주! 에너지 +10 & 결정 유물 제작',
+            taskRef: null,
+            correlationId: null,
+            worldLocal: true,
+            at: nowIso,
+          },
+          ...next.collabLog,
+        ].slice(0, 40);
+        emit('collect_orb', '여의주 빛 5/5 모두 모았어요! 결정 유물 획득', { orbId, score: next.miniGame.score, completed: true });
+      } else {
+        if (aria) {
+          aria.state.expression = 'success';
+          aria.state.lastEmote = 'sparkle';
+          aria.state.lastEmoteAt = nowIso;
+        }
+        emit('collect_orb', `${orb.label} 획득 (${next.miniGame.score}/${next.miniGame.total})`, { orbId, score: next.miniGame.score, completed: false });
+      }
+      break;
+    }
+
+    case 'set_atmosphere': {
+      const VALID_LIGHTINGS = new Set(['auto', 'dawn', 'day', 'dusk', 'night']);
+      if (action.weather !== undefined) {
+        const w = String(action.weather).toLowerCase();
+        if (!VALID_WEATHERS.has(w)) {
+          violations.push(`Unsupported weather '${w}'`);
+          break;
+        }
+        next.atmosphere.weather = w;
+        if (w === 'rain' || w === 'storm') {
+          next.atmosphere.rippleIntensity = round2(clamp(Math.max(next.atmosphere.rippleIntensity, 0.62), 0, 1));
+        } else if (w === 'clear' || w === 'starlight') {
+          next.atmosphere.rippleIntensity = 0.18;
+          next.atmosphere.pondClarity = round2(clamp(Math.max(next.atmosphere.pondClarity, 0.88), 0, 1));
+        }
+      }
+      if (action.lightingOverride !== undefined) {
+        const lo = String(action.lightingOverride).toLowerCase();
+        if (!VALID_LIGHTINGS.has(lo)) {
+          violations.push(`Unsupported lightingOverride '${lo}'`);
+          break;
+        }
+        next.atmosphere.lightingOverride = lo;
+        next.atmosphere.lighting = lo === 'auto' ? computeLightingFromIso(nowIso) : lo;
+      }
+      emit('set_atmosphere', `분위기 전환: ${next.atmosphere.lighting} / ${next.atmosphere.weather}`, {
+        weather: next.atmosphere.weather,
+        lighting: next.atmosphere.lighting,
+        lightingOverride: next.atmosphere.lightingOverride || 'auto',
+      });
       break;
     }
 

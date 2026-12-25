@@ -265,6 +265,7 @@ export function createInitialWorldState({
     pendingApprovals: [],
     collabLog: [],
     quests: [],
+    miniGame: null,
     dollProfile: null,
   };
 }

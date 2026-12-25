@@ -1718,3 +1718,49 @@ test('Cycle 2 persists Peer Gateway tokens in SQLite across restart and validate
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Cycle 4 Jade Orb Hunt mini-game (5/5 reward) & atmosphere weather/lighting controls work deterministically', async () => {
+  const s0 = createInitialWorldState();
+  s0.entities.find((e) => e.id === 'aria').state.energy = 70;
+  const st = transition(s0, { type: 'start_orb_hunt', actorId: 'user' });
+  assert.equal(st.ok, true);
+  assert.equal(st.nextState.miniGame.total, 5);
+
+  let cur = st.nextState;
+  for (let i = 1; i <= 5; i++) {
+    const col = transition(cur, { type: 'collect_orb', actorId: 'user', orbId: `orb_${i}` });
+    assert.equal(col.ok, true);
+    cur = col.nextState;
+  }
+  assert.equal(cur.miniGame.active, false);
+  assert.equal(cur.miniGame.score, 5);
+  assert.equal(cur.entities.find((e) => e.id === 'aria').state.energy, 80);
+  assert.ok(cur.objects.some((o) => o.kind === 'relic' && o.title === '여의주 빛의 결정'));
+
+  const wx = transition(cur, { type: 'set_atmosphere', actorId: 'user', weather: 'starlight', lightingOverride: 'night' });
+  assert.equal(wx.ok, true);
+  assert.equal(wx.nextState.atmosphere.weather, 'starlight');
+  assert.equal(wx.nextState.atmosphere.lighting, 'night');
+
+  // Verify lightingOverride holds across subsequent tick
+  const afterTick = transition(wx.nextState, { type: 'tick', nowIso: '2026-12-26T03:00:00.000Z' });
+  assert.equal(afterTick.nextState.atmosphere.lighting, 'night');
+
+  const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false, syncIntervalMs: 0 });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    const startRes = await (await fetch(`${baseUrl}/api/world/minigame/orb-hunt/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+    assert.equal(startRes.ok, true);
+    const colRes = await (await fetch(`${baseUrl}/api/world/minigame/orb-hunt/collect`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orbId: 'orb_1' }) })).json();
+    assert.equal(colRes.ok, true);
+    assert.equal(colRes.miniGame.score, 1);
+
+    const atmRes = await (await fetch(`${baseUrl}/api/world/atmosphere`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ weather: 'rain', lightingOverride: 'dusk' }) })).json();
+    assert.equal(atmRes.ok, true);
+    assert.equal(atmRes.atmosphere.weather, 'rain');
+    assert.equal(atmRes.atmosphere.lighting, 'dusk');
+  } finally {
+    await srv.close();
+  }
+});

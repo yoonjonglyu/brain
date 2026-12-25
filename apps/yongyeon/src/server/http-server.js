@@ -736,6 +736,51 @@ export function createYongyeonServer({
         return;
       }
 
+      // ── Jade Orb Hunt Mini-Game & Atmosphere Controls ──
+      if (pathname === '/api/world/minigame/orb-hunt/start' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const actRes = kernel.act({ type: 'start_orb_hunt', actorId: 'user' });
+        if (!actRes.ok) {
+          sendJson(res, 400, { ok: false, error: actRes.violations.join('; ') });
+          return;
+        }
+        sendJson(res, 200, { ok: true, miniGame: actRes.nextState.miniGame, world: kernel.getViewModel() });
+        return;
+      }
+
+      if (pathname === '/api/world/minigame/orb-hunt/collect' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const actRes = kernel.act({ type: 'collect_orb', actorId: 'user', orbId: body?.orbId });
+        if (!actRes.ok) {
+          sendJson(res, 400, { ok: false, error: actRes.violations.join('; '), world: kernel.getViewModel() });
+          return;
+        }
+        const completed = !actRes.nextState.miniGame.active;
+        if (completed) {
+          broadcast('choreography', { motionClip: 'emote_celebrate_twirl', expression: 'success', emote: 'sparkle', zoneId: null });
+        }
+        sendJson(res, 200, { ok: true, completed, miniGame: actRes.nextState.miniGame, world: kernel.getViewModel() });
+        return;
+      }
+
+      if (pathname === '/api/world/atmosphere' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const actRes = kernel.act({
+          type: 'set_atmosphere',
+          actorId: 'user',
+          weather: body?.weather,
+          lightingOverride: body?.lightingOverride,
+        });
+        if (!actRes.ok) {
+          sendJson(res, 400, { ok: false, error: actRes.violations.join('; '), world: kernel.getViewModel() });
+          return;
+        }
+        sendJson(res, 200, { ok: true, atmosphere: actRes.nextState.atmosphere, world: kernel.getViewModel() });
+        return;
+      }
+
       if (pathname === '/api/world/hideout/collab' && method === 'POST') {
         lastUserActivityAt = Date.now();
         const body = await readJsonBody(req);
