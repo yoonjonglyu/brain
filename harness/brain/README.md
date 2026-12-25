@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="144" />
+  <img src="https://raw.githubusercontent.com/yoonjonglyu/brain/main/harness/brain/assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="144" />
   <h1>Brain — Personal AGI Harness & Autonomous Doll Runtime</h1>
   <p><strong>One Local-First Execution Harness · Optional Mounted Autonomous Identity (Aria · Azure Dragon)</strong></p>
 </div>
@@ -76,7 +76,7 @@ Brain cleanly separates **Harness** (the execution engine, tools, memory, and sa
 
 - **Web embodiment**: opt-in state-aware motion of existing Aria stickers and on-device voice for direct foreground chat responses. See [embodiment controls](./docs/DOLL_EMBODIMENT.md).
 
-> Full specification: [`docs/DOLLS_ARCHITECTURE.md`](./docs/DOLLS_ARCHITECTURE.md)
+> Full specification: [`docs/DOLLS_ARCHITECTURE.md`](./docs/DOLLS_ARCHITECTURE.md) · 3D Sanctuary & World Model: [`apps/yongyeon`](../../apps/yongyeon/README.md)
 
 ---
 

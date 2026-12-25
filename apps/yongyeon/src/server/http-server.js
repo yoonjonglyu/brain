@@ -247,6 +247,60 @@ export function createYongyeonServer({
         return;
       }
 
+      if (pathname === '/api/world/doll' && method === 'GET') {
+        sendJson(res, 200, {
+          ok: true,
+          mode: bridge.getStatus().mode,
+          doll: kernel.getState().dollProfile || bridge.getDollProfile(),
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/emote' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const emote = String(body?.emote || 'wave').toLowerCase();
+        const actRes = kernel.act({
+          type: 'emote',
+          actorId: 'aria',
+          emote,
+          text: body?.text || undefined,
+        });
+        sendJson(res, actRes.ok ? 200 : 400, {
+          ok: actRes.ok,
+          emote,
+          delta: actRes.delta,
+          world: kernel.getViewModel(),
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/doll/heartbeat' && method === 'POST') {
+        const body = await readJsonBody(req).catch(() => ({}));
+        const hb = await bridge.triggerDollHeartbeat({ dryRun: Boolean(body?.dryRun) });
+        if (hb.ok) {
+          await bridge.syncIntoKernel(kernel).catch(() => {});
+          sendJson(res, 200, {
+            ok: true,
+            source: 'brain-api',
+            result: hb.result,
+            world: kernel.getViewModel(),
+          });
+          return;
+        }
+        // Read-only mirror fallback: re-sync local dolls.db + run sanctuary_care
+        const syncRes = await bridge.syncIntoKernel(kernel).catch(() => ({ mode: 'standalone', applied: 0 }));
+        const care = await executeRoutine(kernel, bridge, 'sanctuary_care');
+        sendJson(res, 200, {
+          ok: true,
+          source: 'sanctuary-fallback',
+          reason: hb.reason,
+          sync: syncRes,
+          result: care.card || null,
+          world: kernel.getViewModel(),
+        });
+        return;
+      }
+
       if (pathname === '/api/world/brief' && method === 'GET') {
         const setup = bridge.getSetupSnapshot();
         const brief = buildSanctuaryBrief(kernel.getState(), bridge.getStatus(), setup);

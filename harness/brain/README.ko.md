@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="144" />
+  <img src="https://raw.githubusercontent.com/yoonjonglyu/brain/main/harness/brain/assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="144" />
   <h1>Brain — 퍼스널 AGI 하네스 & 자율 Doll 런타임</h1>
   <p><strong>단일 로컬-퍼스트 실행 하네스 · 선택적 장착형 자율 정체성 (Aria · 청룡 소녀)</strong></p>
 </div>
@@ -76,7 +76,7 @@ Brain은 **하네스(실행 엔진·도구·기억·가드레일)**와 그 위�
 
 - **웹 표현**: 기존 Aria 스티커의 상태별 움직임과 직접 채팅 응답을 위한 기기 내장 음성 기능은 사용자 선택 시에만 활성화됩니다. [상세 사용법](./docs/DOLL_EMBODIMENT.md).
 
-> 상세 설계 명세: [`docs/DOLLS_ARCHITECTURE.md`](./docs/DOLLS_ARCHITECTURE.md)
+> 상세 설계 명세: [`docs/DOLLS_ARCHITECTURE.md`](./docs/DOLLS_ARCHITECTURE.md) · 3D 산사 성역 & 월드모델: [`apps/yongyeon`](../../apps/yongyeon/README.md)
 
 ---
 

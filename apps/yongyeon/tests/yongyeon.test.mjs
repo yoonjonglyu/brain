@@ -326,3 +326,141 @@ test('YongyeonKernel backward-compatibly hydrates legacy snapshots missing feedC
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('v0.3 deep Brain DOLL mirror normalizes energy/schema, deduplicates feed cards, and exposes emote/doll/heartbeat & VRChat hooks', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { normalizeDollEnergy, readLocalBrainMirror, normalizeDollSnapshot } = await import('../src/bridge/brain-bridge.js');
+
+  // Energy normalization (0..1 float -> 0..100, integer stays 0..100)
+  assert.equal(normalizeDollEnergy(0.95), 95);
+  assert.equal(normalizeDollEnergy(80), 80);
+  assert.equal(normalizeDollEnergy(120), 100);
+
+  // Build synthetic dolls.db matching real Brain v2 schema (intention_json, 0..1 energy)
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yongyeon-doll-mirror-'));
+  const dollsDir = path.join(tmpDir, 'dolls');
+  fs.mkdirSync(dollsDir, { recursive: true });
+  const dollsDb = new DatabaseSync(path.join(dollsDir, 'dolls.db'));
+  try {
+    dollsDb.exec(`
+      CREATE TABLE dolls (id TEXT, version INTEGER, enabled INTEGER, genome_json TEXT, updated_at TEXT);
+      CREATE TABLE doll_state (doll_id TEXT, activity TEXT, mood TEXT, energy REAL, curiosity_level REAL, attachment REAL, current_focus TEXT, last_interaction_at TEXT, last_heartbeat_at TEXT, unanswered_ping_count INTEGER, daily_runs_used INTEGER, daily_tokens_used INTEGER);
+      CREATE TABLE doll_beliefs (id TEXT, doll_id TEXT, category TEXT, statement TEXT, confidence REAL, evidence_count INTEGER, origin TEXT, status TEXT);
+      CREATE TABLE doll_intentions (id TEXT, doll_id TEXT, drive_id TEXT, intention_json TEXT, status TEXT, updated_at TEXT);
+      CREATE TABLE doll_journal (id TEXT, doll_id TEXT, drive_id TEXT, kind TEXT, summary TEXT, shared_with_user INTEGER, created_at TEXT);
+    `);
+    dollsDb.prepare('INSERT INTO dolls VALUES (?, ?, ?, ?, ?)').run(
+      'aria',
+      2,
+      1,
+      JSON.stringify({
+        id: 'aria',
+        version: 2,
+        anchor: { name: 'Aria', archetype: 'Azure Dragon Guardian', userRelation: 'companion' },
+        traits: { warmth: 0.74, curiosity: 0.86 },
+        drives: { curiosity: { enabled: true, weight: 0.85 }, care: { enabled: true, weight: 0.8 } },
+        autonomy: { maxDailyAutonomousRuns: 6, dailyTokenBudget: 25000, heartbeatIntervalMinutes: 30 },
+      }),
+      '2026-12-25T00:00:00.000Z'
+    );
+    dollsDb.prepare('INSERT INTO doll_state VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      'aria',
+      'conversing',
+      'thoughtful',
+      0.95,
+      1.0,
+      100,
+      'Structural clarity',
+      '2026-12-25T01:00:00.000Z',
+      '2026-12-25T00:30:00.000Z',
+      0,
+      3,
+      12500
+    );
+    dollsDb.prepare('INSERT INTO doll_beliefs VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+      'b1', 'aria', 'value', 'Clear direction outlasts rushed answers.', 0.9, 3, 'seed', 'active'
+    );
+    dollsDb.prepare('INSERT INTO doll_intentions VALUES (?, ?, ?, ?, ?, ?)').run(
+      'i1',
+      'aria',
+      'order',
+      JSON.stringify({ focus: 'Organize sanctuary notes', checkpoint: 'step 2 complete', attempts: 1 }),
+      'active',
+      '2026-12-25T01:00:00.000Z'
+    );
+    dollsDb.prepare('INSERT INTO doll_journal VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      'j1', 'aria', 'craft', 'craft', 'Composed a reflective synthesis note.', 0, '2026-12-25T00:45:00.000Z'
+    );
+  } finally {
+    dollsDb.close();
+  }
+
+  const mirror = readLocalBrainMirror(tmpDir);
+  assert.equal(mirror.foundAny, true);
+  const profile = normalizeDollSnapshot(mirror.dollStatus);
+  assert.equal(profile.state.energy, 95);
+  assert.equal(profile.beliefs.length, 1);
+  assert.equal(profile.intentions[0].focus, 'Organize sanctuary notes');
+  assert.equal(profile.recentJournal[0].summary, 'Composed a reflective synthesis note.');
+
+  const srv = createYongyeonServer({
+    dbPath: ':memory:',
+    port: 0,
+    enableBrainBridge: true,
+    syncIntervalMs: 0,
+    bridgeOptions: { apiUrl: 'http://127.0.0.1:1', dataDir: tmpDir },
+  });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    // Sync twice and verify intention & journal cards are deduplicated
+    await fetch(`${baseUrl}/api/world/sync`, { method: 'POST' });
+    const dollRes = await fetch(`${baseUrl}/api/world/doll`);
+    assert.equal(dollRes.status, 200);
+    const dollJson = await dollRes.json();
+    assert.equal(dollJson.ok, true);
+    assert.equal(dollJson.doll.state.energy, 95);
+    assert.equal(dollJson.doll.beliefs.length, 1);
+
+    const stRes = await fetch(`${baseUrl}/api/world/state`);
+    const stJson = await stRes.json();
+    const intentCards = stJson.world.feedCards.filter((c) => c.meta?.sourceId === 'doll_intention:i1');
+    const journalCards = stJson.world.feedCards.filter((c) => c.meta?.sourceId === 'doll_journal:j1');
+    assert.equal(intentCards.length, 1);
+    assert.equal(journalCards.length, 1);
+    assert.equal(intentCards[0].status, 'working');
+
+    // Emote endpoint updates Aria mood/lastEmote
+    const emoteRes = await fetch(`${baseUrl}/api/world/emote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ emote: 'wave', text: '반가워요!' }),
+    });
+    assert.equal(emoteRes.status, 200);
+    const emoteJson = await emoteRes.json();
+    assert.equal(emoteJson.ok, true);
+    const ariaEnt = emoteJson.world.entities.find((e) => e.id === 'aria');
+    assert.equal(ariaEnt.state.lastEmote, 'wave');
+    assert.ok(ariaEnt.state.lastEmoteAt);
+
+    // Heartbeat gracefully falls back to sanctuary care when Brain HTTP API is offline
+    const hbRes = await fetch(`${baseUrl}/api/world/doll/heartbeat`, { method: 'POST', body: '{}' });
+    assert.equal(hbRes.status, 200);
+    const hbJson = await hbRes.json();
+    assert.equal(hbJson.ok, true);
+    assert.equal(hbJson.source, 'sanctuary-fallback');
+
+    // Check VRChat × Duet UI hooks
+    const html = await (await fetch(`${baseUrl}/`)).text();
+    for (const id of ['emote-bar', 'stage-chat-form', 'proximity-prompt', 'doll-soul-card', 'doll-memory-card']) {
+      assert.match(html, new RegExp(`id="${id}"`), `Missing UI element #${id}`);
+    }
+    const stage3d = await (await fetch(`${baseUrl}/stage-3d.js`)).text();
+    assert.match(stage3d, /walkToZone/);
+    assert.match(stage3d, /walkToAria/);
+  } finally {
+    await srv.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

@@ -1,6 +1,10 @@
-# Brain
+<div align="center">
+  <img src="harness/brain/assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="144" />
+  <h1>Brain</h1>
+  <p><strong>A local-first, self-hosted AI agent harness for developers and personal assistants.</strong></p>
+</div>
 
-**A local-first, self-hosted AI agent harness for developers and personal assistants.** Brain connects language models to tools, persistent memory, a terminal, an optional web cockpit, and messaging channels.
+Brain connects language models to tools, persistent memory, a terminal, an optional web cockpit, messaging channels, and the optional **Yongyeon (龍淵)** 3D sanctuary.
 
 [![CI](https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml/badge.svg)](https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml)
 [**npm**](https://www.npmjs.com/package/ryuis-brain) |
@@ -40,9 +44,16 @@ Brain is a local-first autonomous agent harness and plugin ecosystem. The existi
 | Group | Purpose |
 | --- | --- |
 | [harness/brain](harness/brain/README.md) | Complete harness, CLI, gateway, web cockpit, built-in tools and runtime |
-| [plugins](plugins/README.md) | Independently versioned extension packages and plugin SDK |
-| [apps](apps/README.md) | Future applications built on the harness (no additional apps yet) |
-| [docs](docs/README.md) | Workspace and migration guidance |
+| [plugins](plugins/README.md) | Independently versioned extension packages (12 packages including SDK and `yongyeon-bridge`) |
+| [apps](apps/README.md) | [Yongyeon (`apps/yongyeon`)](apps/yongyeon/README.md) — First-person 3D ink-wash sanctuary & deterministic world model for Aria |
+| [docs](docs/README.md) | Workspace, migration, and [Yongyeon architecture](docs/YONGYEON_ARCHITECTURE.md) guidance |
+
+To launch the playable Yongyeon sanctuary from the workspace root:
+
+```sh
+npm run yongyeon:serve
+# Open http://127.0.0.1:3299
+```
 
 ## Local development
 

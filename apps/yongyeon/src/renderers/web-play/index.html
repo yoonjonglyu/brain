@@ -102,8 +102,22 @@
               </div>
               <div class="hover-label" id="hover-label" hidden></div>
               <div class="aria-speech" id="aria-speech" hidden></div>
+              <button type="button" class="proximity-prompt" id="proximity-prompt" hidden>[E] 상호작용</button>
+              <div class="stage-overlay-bottom">
+                <div class="emote-bar" id="emote-bar" role="group" aria-label="Aria 감정 표현">
+                  <button type="button" class="emote-btn" data-emote="wave" title="인사">👋 인사</button>
+                  <button type="button" class="emote-btn" data-emote="focus" title="집중">✨ 집중</button>
+                  <button type="button" class="emote-btn" data-emote="tea" title="차 권하기">🍵 차</button>
+                  <button type="button" class="emote-btn" data-emote="rest" title="휴식">🌙 휴식</button>
+                  <button type="button" class="emote-btn" data-emote="celebrate" title="축하">🎉 축하</button>
+                </div>
+                <form class="stage-chat-form" id="stage-chat-form">
+                  <input id="stage-chat-input" type="text" autocomplete="off" placeholder="3D 용연에서 Aria에게 바로 말 걸기..." />
+                  <button type="submit" class="btn btn-primary btn-sm">전송</button>
+                </form>
+              </div>
               <div class="walk-location" id="walk-location">용연 연못가 디딤돌</div>
-              <div class="stage-hint" id="stage-hint">WASD 천천히 걷기 · 드래그 시선 · 정자 클릭 Aria 이동</div>
+              <div class="stage-hint" id="stage-hint">WASD 천천히 걷기 · 드래그 시선 · E 상호작용 · 정자 클릭</div>
             </div>
 
             <div class="zone-dock">
@@ -125,8 +139,19 @@
           </div>
 
           <aside class="spirits-rail">
+            <div class="doll-soul-card" id="doll-soul-card">
+              <div class="rail-head">
+                <h3>Brain DOLL · Aria</h3>
+                <span class="status-badge badge-ready" id="doll-mount-badge">대기</span>
+              </div>
+              <p class="doll-archetype" id="doll-archetype">청룡 수호 정령 · 자율 동행 자아</p>
+              <div class="doll-drives" id="doll-drives"></div>
+              <div class="doll-meta-row" id="doll-meta-row"></div>
+              <div class="doll-intention-pill" id="doll-intention-pill" hidden></div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-walk-to-aria">3D에서 Aria에게 다가가기</button>
+            </div>
             <div class="rail-head">
-              <h3>활성 정령 & 백그라운드</h3>
+              <h3>이 성역에 함께 있는 존재</h3>
               <span class="status-badge badge-working" id="spirits-count-badge">0 활성</span>
             </div>
             <div class="spirits-list" id="spirits-list"></div>
@@ -156,6 +181,26 @@
               </div>
             </div>
             <div class="routine-list" id="routine-list"></div>
+          </article>
+
+          <article class="card make-wide" id="doll-memory-card">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Brain dolls.db 미러 (읽기 전용)</p>
+                <h3>Aria 신념 & 최근 저널</h3>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-doll-heartbeat">하트비트 / 동기화</button>
+            </div>
+            <div class="doll-memory-grid">
+              <div>
+                <h4 class="subhead">활성 신념 (Beliefs)</h4>
+                <div class="memory-list" id="doll-beliefs-list"></div>
+              </div>
+              <div>
+                <h4 class="subhead">최근 저널 (Journal)</h4>
+                <div class="memory-list" id="doll-journal-list"></div>
+              </div>
+            </div>
           </article>
 
           <article class="card make-wide">

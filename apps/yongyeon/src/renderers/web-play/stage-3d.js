@@ -680,7 +680,7 @@ function buildParchmentLanterns(lanternPaperMat, woodMat, glowTex) {
 
 export async function createStage3D(
   canvas,
-  { onZoneClick, onZoneHover, onWalkZoneChange, theme = 'light' } = {}
+  { onZoneClick, onZoneHover, onWalkZoneChange, onProximityPrompt, theme = 'light' } = {}
 ) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'default' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -988,9 +988,64 @@ export async function createStage3D(
   const particles = new THREE.Points(pGeo, pMat);
   scene.add(particles);
 
-  // Aria 3D sprite (sRGB texture + soft jade halo)
+  // Aria 3D sprite (sRGB texture + soft jade halo + floating VRChat-style spatial nameplate)
   const texLoader = new THREE.TextureLoader();
   const spriteTextures = new Map();
+  const nameplateTextures = new Set();
+
+  function drawNameplateCanvas(canvasEl, title, subtitle, accentColor = '#62d8b4') {
+    const ctx = canvasEl.getContext('2d');
+    const w = canvasEl.width;
+    const h = canvasEl.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Rounded translucent ink pill
+    const padX = 14;
+    const padY = 12;
+    const rx = 20;
+    ctx.fillStyle = 'rgba(10, 20, 24, 0.78)';
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(padX, padY, w - padX * 2, h - padY * 2, rx);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f2faf7';
+    ctx.font = '700 26px "Malgun Gothic", sans-serif';
+    ctx.fillText(String(title || '').slice(0, 22), w / 2, subtitle ? h * 0.39 : h * 0.5);
+    if (subtitle) {
+      ctx.fillStyle = accentColor;
+      ctx.font = '500 18px "Malgun Gothic", sans-serif';
+      ctx.fillText(String(subtitle || '').slice(0, 28), w / 2, h * 0.68);
+    }
+  }
+
+  function createNameplateSprite(title, subtitle, accentColor = '#62d8b4', scaleX = 2.9, scaleY = 0.76) {
+    const c = document.createElement('canvas');
+    c.width = 420;
+    c.height = 110;
+    drawNameplateCanvas(c, title, subtitle, accentColor);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    nameplateTextures.add(tex);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(scaleX, scaleY, 1);
+    sp.userData = { canvas: c, tex, lastKey: `${title}|${subtitle}|${accentColor}` };
+    return sp;
+  }
+
+  function updateNameplateSprite(sp, title, subtitle, accentColor = '#62d8b4') {
+    const key = `${title}|${subtitle}|${accentColor}`;
+    if (!sp?.userData?.canvas || sp.userData.lastKey === key) return;
+    drawNameplateCanvas(sp.userData.canvas, title, subtitle, accentColor);
+    sp.userData.tex.needsUpdate = true;
+    sp.userData.lastKey = key;
+  }
+
   const loadAriaTex = (expr) => {
     const key = expr || 'idle';
     if (!spriteTextures.has(key)) {
@@ -1005,6 +1060,26 @@ export async function createStage3D(
   ariaSprite.scale.set(3.0, 3.0, 1);
   ariaSprite.position.set(0, 1.85, 0);
   scene.add(ariaSprite);
+
+  const ariaNameplate = createNameplateSprite('Aria (청룡)', '평온함 · idle', '#62d8b4', 3.4, 0.88);
+  ariaNameplate.position.set(0, 3.65, 0);
+  scene.add(ariaNameplate);
+
+  // Expanding sparkle ring for VRChat-style emote feedback around Aria
+  const emoteRingMat = new THREE.MeshBasicMaterial({
+    color: 0xf3c96b,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const emoteRing = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.2, 32), emoteRingMat);
+  emoteRing.rotation.x = -Math.PI / 2;
+  scene.add(emoteRing);
+
+  let activeEmote = null;
+  let emoteTimer = 0;
+  let lastEmoteAt = null;
 
   const ariaTarget = new THREE.Vector3(0, 1.85, 0);
   const ariaHalo = new THREE.Mesh(
@@ -1039,6 +1114,8 @@ export async function createStage3D(
   let targetPitch = pitch;
   let bobPhase = 0;
   let lastWalkZoneId = 'courtyard';
+  let lastProximityKey = '';
+  let walkGlide = null; // { x, z, lookX, lookZ }
   const keysPressed = new Set();
 
   // Apply initial first-person camera orientation immediately
@@ -1150,6 +1227,18 @@ export async function createStage3D(
         ariaMat.map = nextTex;
         ariaMat.needsUpdate = true;
       }
+      const focusShort = aria.state?.currentFocus ? aria.state.currentFocus.slice(0, 18) : aria.state?.expression || 'idle';
+      updateNameplateSprite(
+        ariaNameplate,
+        aria.name || 'Aria (청룡)',
+        `${aria.state?.mood || '평온함'} · ${focusShort}`,
+        aria.state?.expression === 'awaiting' ? '#f3c96b' : '#62d8b4'
+      );
+      if (aria.state?.lastEmoteAt && aria.state.lastEmoteAt !== lastEmoteAt) {
+        lastEmoteAt = aria.state.lastEmoteAt;
+        activeEmote = aria.state.lastEmote || 'wave';
+        emoteTimer = 1.4;
+      }
     }
 
     const bellObj = world.objects.find((o) => o.id === 'obs_cron_bell');
@@ -1184,6 +1273,9 @@ export async function createStage3D(
           );
           halo.scale.set(1.85, 1.85, 1);
           mesh.add(halo);
+          const spPlate = createNameplateSprite(e.name, e.state?.role || 'spirit', '#f3c96b', 2.0, 0.54);
+          spPlate.position.y = 0.95;
+          mesh.add(spPlate);
         } else {
           const isPending = Boolean(e.state?.pendingApproval);
           mesh = new THREE.Mesh(
@@ -1194,11 +1286,23 @@ export async function createStage3D(
               emissiveIntensity: 0.45,
             })
           );
+          const vPlate = createNameplateSprite(
+            e.name,
+            isPending ? '승인 대기' : '방문 중',
+            isPending ? '#e5a13b' : '#3ea67d',
+            2.1,
+            0.56
+          );
+          vPlate.position.y = 1.25;
+          mesh.add(vPlate);
         }
         entityMeshes.set(e.id, mesh);
         entityGroup.add(mesh);
       } else if (e.kind === 'visitor' && mesh.material?.color) {
-        mesh.material.color.setHex(e.state?.pendingApproval ? 0xe5a13b : 0x3ea67d);
+        const isPending = Boolean(e.state?.pendingApproval);
+        mesh.material.color.setHex(isPending ? 0xe5a13b : 0x3ea67d);
+        const plate = mesh.children.find((c) => c.isSprite && c.userData?.canvas);
+        if (plate) updateNameplateSprite(plate, e.name, isPending ? '승인 대기' : '방문 중', isPending ? '#e5a13b' : '#3ea67d');
       }
       mesh.userData = { entity: e, zoneId: e.zoneId };
     }
@@ -1209,6 +1313,77 @@ export async function createStage3D(
         entityMeshes.delete(id);
       }
     }
+  }
+
+  function computeLookYaw(fromX, fromZ, toX, toZ) {
+    return Math.atan2(-(toX - fromX), -(toZ - fromZ));
+  }
+
+  function walkToZone(zoneId) {
+    const zp = ZONE_POS_3D[zoneId] || ZONE_POS_3D.pond;
+    const len = Math.hypot(zp.x, zp.z);
+    // Stand comfortably on the pond-facing approach edge of the target platform
+    const offsetDist = zoneId === 'pond' ? 3.5 : 3.2;
+    const dirX = len > 0.1 ? -zp.x / len : 0;
+    const dirZ = len > 0.1 ? -zp.z / len : 1;
+    let gx = zp.x + dirX * offsetDist;
+    let gz = zp.z + dirZ * offsetDist;
+    const gRad = Math.hypot(gx, gz);
+    if (gRad > WALK_CONSTANTS.maxRadius - 0.5) {
+      gx *= (WALK_CONSTANTS.maxRadius - 0.5) / gRad;
+      gz *= (WALK_CONSTANTS.maxRadius - 0.5) / gRad;
+    }
+    setCameraPreset('walk');
+    walkGlide = { x: gx, z: gz, lookX: zp.x, lookZ: zp.z };
+    targetYaw = computeLookYaw(gx, gz, zp.x, zp.z);
+    targetPitch = -0.06;
+  }
+
+  function walkToAria() {
+    const ax = ariaTarget.x;
+    const az = ariaTarget.z;
+    const len = Math.hypot(walkPos.x - ax, walkPos.z - az);
+    const dirX = len > 0.2 ? (walkPos.x - ax) / len : 0;
+    const dirZ = len > 0.2 ? (walkPos.z - az) / len : 1;
+    let gx = ax + dirX * 3.1;
+    let gz = az + dirZ * 3.1;
+    const gRad = Math.hypot(gx, gz);
+    if (gRad > WALK_CONSTANTS.maxRadius - 0.5) {
+      gx *= (WALK_CONSTANTS.maxRadius - 0.5) / gRad;
+      gz *= (WALK_CONSTANTS.maxRadius - 0.5) / gRad;
+    }
+    setCameraPreset('walk');
+    walkGlide = { x: gx, z: gz, lookX: ax, lookZ: az };
+    targetYaw = computeLookYaw(gx, gz, ax, az);
+    targetPitch = -0.04;
+  }
+
+  function computeProximityPrompt() {
+    if (activePreset !== 'walk') return null;
+    const dAria = Math.hypot(walkPos.x - ariaSprite.position.x, walkPos.z - ariaSprite.position.z);
+    if (dAria < 3.9) {
+      return { kind: 'aria', label: '[E] Aria에게 인사하기', emote: 'wave' };
+    }
+    if (currentWorld?.zones) {
+      for (const z of currentWorld.zones) {
+        const zp = ZONE_POS_3D[z.id];
+        if (!zp) continue;
+        if (Math.hypot(walkPos.x - zp.x, walkPos.z - zp.z) < 4.2) {
+          const obj = currentWorld.objects?.find((o) => o.zoneId === z.id && Array.isArray(o.affordances) && o.affordances.length > 0);
+          if (obj) {
+            const verb = obj.affordances[0];
+            return {
+              kind: 'object',
+              zoneId: z.id,
+              objectId: obj.id,
+              verb,
+              label: `[E] ${obj.title} (${verb})`,
+            };
+          }
+        }
+      }
+    }
+    return null;
   }
 
   function setCameraPreset(preset) {
@@ -1224,6 +1399,7 @@ export async function createStage3D(
       return;
     }
 
+    walkGlide = null;
     controls.enabled = true;
     if (preset === 'follow') {
       cameraGoal = {
@@ -1260,6 +1436,7 @@ export async function createStage3D(
   };
   const onPointerMove = (ev) => {
     if (activePreset === 'walk' && pointerDown) {
+      walkGlide = null;
       const dx = ev.clientX - lastPointerPos.x;
       const dy = ev.clientY - lastPointerPos.y;
       lastPointerPos = { x: ev.clientX, y: ev.clientY };
@@ -1344,7 +1521,17 @@ export async function createStage3D(
       rightVec.set(Math.cos(yaw), 0, -Math.sin(yaw));
       moveInput.set(0, 0, 0);
       if (f !== 0 || r !== 0) {
+        walkGlide = null;
         moveInput.addScaledVector(forwardVec, f).addScaledVector(rightVec, r).normalize();
+      }
+
+      if (walkGlide) {
+        const gAlpha = smoothFactor(4.5, dt);
+        walkPos.x = THREE.MathUtils.lerp(walkPos.x, walkGlide.x, gAlpha);
+        walkPos.z = THREE.MathUtils.lerp(walkPos.z, walkGlide.z, gAlpha);
+        if (Math.hypot(walkPos.x - walkGlide.x, walkPos.z - walkGlide.z) < 0.14) {
+          walkGlide = null;
+        }
       }
 
       const speed = keysPressed.has('ShiftLeft') || keysPressed.has('ShiftRight')
@@ -1391,7 +1578,18 @@ export async function createStage3D(
         lastWalkZoneId = nearest;
         onWalkZoneChange?.(nearest);
       }
+
+      const prox = computeProximityPrompt();
+      const proxKey = prox ? `${prox.kind}:${prox.objectId || prox.emote}` : '';
+      if (proxKey !== lastProximityKey) {
+        lastProximityKey = proxKey;
+        onProximityPrompt?.(prox);
+      }
     } else {
+      if (lastProximityKey !== '') {
+        lastProximityKey = '';
+        onProximityPrompt?.(null);
+      }
       if (cameraGoal) {
         const camAlpha = smoothFactor(5, dt);
         camera.position.lerp(cameraGoal.pos, camAlpha);
@@ -1401,12 +1599,50 @@ export async function createStage3D(
       controls.update();
     }
 
-    // Smooth Aria glide & breathing motion
+    // Smooth Aria glide, breathing motion & VRChat-style emote animations
     const ariaAlpha = smoothFactor(4.2, dt);
     ariaSprite.position.lerp(ariaTarget, ariaAlpha);
+    let emoteHop = 0;
+    let emoteScale = 1;
+    let emoteSway = 0;
+    if (emoteTimer > 0) {
+      emoteTimer = Math.max(0, emoteTimer - dt);
+      const p = 1 - emoteTimer / 1.4; // 0..1
+      if (!REDUCED_MOTION) {
+        if (activeEmote === 'wave' || activeEmote === 'celebrate') {
+          emoteHop = Math.abs(Math.sin(p * Math.PI * 3)) * (1 - p * 0.5) * 0.42;
+          emoteScale = 1 + Math.sin(p * Math.PI) * 0.1;
+        } else if (activeEmote === 'focus' || activeEmote === 'observe') {
+          emoteScale = 1 + Math.sin(p * Math.PI * 2) * 0.06;
+        } else {
+          emoteSway = Math.sin(p * Math.PI * 2) * 0.16;
+        }
+        emoteRing.position.set(ariaSprite.position.x, ariaTarget.y - 1.42, ariaSprite.position.z);
+        emoteRing.scale.setScalar(1 + p * 2.2);
+        emoteRingMat.opacity = (1 - p) * 0.68;
+        emoteRingMat.color.setHex(
+          activeEmote === 'focus' ? 0x62d8b4 : activeEmote === 'rest' ? 0x9ab8f5 : 0xf3c96b
+        );
+      } else {
+        emoteRingMat.opacity = 0;
+      }
+    } else {
+      emoteRingMat.opacity = 0;
+    }
+
     const bob = REDUCED_MOTION ? 0 : Math.sin(elapsed * 2.0) * 0.11;
-    ariaSprite.position.y = THREE.MathUtils.lerp(ariaSprite.position.y, ariaTarget.y + bob, smoothFactor(8, dt));
-    ariaHalo.position.set(ariaSprite.position.x, ariaSprite.position.y - 1.48 - bob, ariaSprite.position.z);
+    ariaSprite.position.y = THREE.MathUtils.lerp(ariaSprite.position.y, ariaTarget.y + bob + emoteHop, smoothFactor(8, dt));
+    ariaSprite.scale.set(3.0 * emoteScale, 3.0 * emoteScale, 1);
+    ariaSprite.material.rotation = emoteSway;
+    ariaNameplate.position.set(ariaSprite.position.x, ariaSprite.position.y + 1.82 * emoteScale, ariaSprite.position.z);
+
+    const dToPlayer = Math.hypot(walkPos.x - ariaSprite.position.x, walkPos.z - ariaSprite.position.z);
+    ariaHalo.position.set(ariaSprite.position.x, ariaTarget.y - 1.48, ariaSprite.position.z);
+    ariaHalo.material.opacity = THREE.MathUtils.lerp(
+      ariaHalo.material.opacity,
+      dToPlayer < 4.5 ? 0.85 : 0.44,
+      smoothFactor(6, dt)
+    );
 
     // Zone ring highlight
     const ringAlpha = smoothFactor(7, dt);
@@ -1502,7 +1738,7 @@ export async function createStage3D(
   });
 
   // Expose handle for debugging / Playwright smoke checks
-  window.__yongyeon3d = { renderer, scene, camera, controls, getWalkState };
+  window.__yongyeon3d = { renderer, scene, camera, controls, getWalkState, walkToZone, walkToAria };
 
   return {
     mode: '3d',
@@ -1510,6 +1746,8 @@ export async function createStage3D(
     resize,
     setTheme: applyTheme,
     setCameraPreset,
+    walkToZone,
+    walkToAria,
     destroy() {
       renderer.setAnimationLoop(null);
       timer.dispose();
@@ -1526,6 +1764,7 @@ export async function createStage3D(
       mistTex.dispose();
       glowTex.dispose();
       for (const tex of spriteTextures.values()) tex.dispose();
+      for (const tex of nameplateTextures) tex.dispose();
       scene.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();
         if (obj.material) {

@@ -16,6 +16,7 @@ let stage = null;
 let preferredRenderer = '3d';
 let activeCamPreset = 'walk';
 let voiceReplyEnabled = false;
+let currentProximity = null;
 let theme = localStorage.getItem('yongyeon-theme') === 'night' ? 'night' : 'light';
 
 document.documentElement.dataset.theme = theme;
@@ -101,6 +102,17 @@ async function ensureStageInitialized() {
     const z = world?.zones?.find((x) => x.id === zoneId);
     locEl.textContent = z ? `산책 위치: ${z.name} (${z.trustTier})` : `산책 위치: ${zoneId}`;
   };
+  const handleProximityPrompt = (prox) => {
+    currentProximity = prox;
+    const btn = document.getElementById('proximity-prompt');
+    if (!btn) return;
+    if (!prox) {
+      btn.hidden = true;
+      return;
+    }
+    btn.textContent = prox.label;
+    btn.hidden = false;
+  };
 
   if (preferredRenderer === '3d') {
     try {
@@ -109,6 +121,7 @@ async function ensureStageInitialized() {
         onZoneClick: handleClick,
         onZoneHover: handleHover,
         onWalkZoneChange: handleWalkZoneChange,
+        onProximityPrompt: handleProximityPrompt,
         theme,
       });
     } catch (err) {
@@ -157,7 +170,9 @@ function applyWorld(nextWorld, nextBridge) {
   renderTopHud();
   renderFeed();
   renderSanctuaryDock();
+  renderDollSoulPanel();
   renderSpiritsRail();
+  renderDollMemoryCard();
   renderEventsAndObs();
   stage?.update(world);
 }
@@ -210,9 +225,16 @@ function renderBrief() {
     pri.appendChild(btn);
   }
   const jumpBtn = document.createElement('button');
-  jumpBtn.className = 'btn btn-sm btn-ghost';
-  jumpBtn.textContent = '3D 용연 열기 →';
-  jumpBtn.onclick = () => switchTab('sanctuary');
+  jumpBtn.className = 'btn btn-sm btn-primary';
+  jumpBtn.textContent = '3D에서 Aria 만나기 →';
+  jumpBtn.onclick = async () => {
+    switchTab('sanctuary');
+    await ensureStageInitialized();
+    activeCamPreset = 'walk';
+    document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => b.classList.toggle('active', b.dataset.cam === 'walk'));
+    stage?.walkToAria?.();
+    updateCameraHud();
+  };
   pri.appendChild(jumpBtn);
 
   renderSetupCard();
@@ -363,29 +385,133 @@ function renderSanctuaryDock() {
   }
 }
 
-function renderSpiritsRail() {
-  if (!world) return;
-  const others = world.entities.filter((e) => e.id !== 'aria');
-  document.getElementById('spirits-count-badge').textContent = `${others.length} 활성`;
-  const list = document.getElementById('spirits-list');
-  list.innerHTML = '';
-  if (others.length === 0) {
-    list.innerHTML = '<p class="panel-note">현재 활동 중인 정령이나 방문객이 없습니다. 아래 "정령 소환" 또는 "객청 초대"로 시험해 보세요.</p>';
+function renderDollSoulPanel() {
+  const dp = world?.dollProfile || null;
+  const badge = document.getElementById('doll-mount-badge');
+  const arch = document.getElementById('doll-archetype');
+  const drivesBox = document.getElementById('doll-drives');
+  const metaRow = document.getElementById('doll-meta-row');
+  const intentPill = document.getElementById('doll-intention-pill');
+  if (!badge || !arch || !drivesBox || !metaRow || !intentPill) return;
+
+  if (!dp) {
+    badge.textContent = '독립 모드';
+    badge.className = 'status-badge badge-needs-input';
+    arch.textContent = 'Brain dolls.db 미연결 — 독립 청룡 페르소나';
+    drivesBox.innerHTML = '';
+    metaRow.innerHTML = '';
+    intentPill.hidden = true;
     return;
   }
-  for (const e of others) {
+
+  badge.textContent = dp.mounted ? `장착 v${dp.version || 1}` : '해제됨';
+  badge.className = `status-badge ${dp.mounted ? 'badge-ready' : 'badge-rejected'}`;
+  arch.textContent = dp.archetype || 'Azure Dragon guardian spirit';
+
+  const driveLabels = { curiosity: '호기심', care: '돌봄', craft: '장인', order: '질서' };
+  drivesBox.innerHTML = (dp.drives || [])
+    .map((d) => {
+      const pct = Math.round((d.weight || 0) * 100);
+      return `<div class="drive-row"><span>${escapeHtml(driveLabels[d.id] || d.id)}</span><div class="drive-bar"><i style="width:${pct}%"></i></div><span>${pct}%</span></div>`;
+    })
+    .join('');
+
+  const runsMax = dp.autonomy?.maxDailyAutonomousRuns ? `/${dp.autonomy.maxDailyAutonomousRuns}` : '';
+  const tokMax = dp.autonomy?.dailyTokenBudget ? `/${Math.round(dp.autonomy.dailyTokenBudget / 1000)}k` : '';
+  metaRow.innerHTML = [
+    `에너지 ${dp.state?.energy ?? 0}%`,
+    `애착 ${dp.state?.attachment ?? 0}%`,
+    `자율 ${dp.state?.dailyRunsUsed ?? 0}${runsMax}`,
+    `토큰 ${Math.round((dp.state?.dailyTokensUsed ?? 0) / 1000)}k${tokMax}`,
+  ].map((t) => `<span class="mini-chip">${escapeHtml(t)}</span>`).join('');
+
+  const openIntent = (dp.intentions || []).find((i) => i.status === 'active' || i.status === 'blocked');
+  if (openIntent) {
+    intentPill.textContent = `[${openIntent.status === 'blocked' ? '확인 대기' : '진행'}] ${openIntent.focus}`;
+    intentPill.hidden = false;
+  } else {
+    intentPill.hidden = true;
+  }
+}
+
+function renderDollMemoryCard() {
+  const bBox = document.getElementById('doll-beliefs-list');
+  const jBox = document.getElementById('doll-journal-list');
+  if (!bBox || !jBox) return;
+  const dp = world?.dollProfile || null;
+  if (!dp) {
+    bBox.innerHTML = '<p class="panel-note">연결된 Brain dolls.db가 없습니다.</p>';
+    jBox.innerHTML = '<p class="panel-note">최근 저널이 없습니다.</p>';
+    return;
+  }
+  const beliefs = dp.beliefs || [];
+  bBox.innerHTML = beliefs.length
+    ? beliefs.map((b) => `<div class="memory-item"><strong>${escapeHtml(b.category)} · ${Math.round((b.confidence || 0) * 100)}%</strong><p>${escapeHtml(b.statement)}</p></div>`).join('')
+    : '<p class="panel-note">등록된 신념이 없습니다.</p>';
+
+  const journal = dp.recentJournal || [];
+  jBox.innerHTML = journal.length
+    ? journal.map((j) => `<div class="memory-item"><strong>${escapeHtml(j.driveId || j.kind)}</strong><p>${escapeHtml(j.summary)}</p></div>`).join('')
+    : '<p class="panel-note">최근 저널이 없습니다.</p>';
+}
+
+function renderSpiritsRail() {
+  if (!world) return;
+  const aria = world.entities.find((e) => e.id === 'aria');
+  const others = world.entities.filter((e) => e.id !== 'aria');
+  document.getElementById('spirits-count-badge').textContent = `${others.length + 2} 존재`;
+  const list = document.getElementById('spirits-list');
+  list.innerHTML = '';
+
+  const rosterRows = [
+    { name: '나 (산책자)', zoneId: 'pond', badge: '접속 중', badgeClass: 'badge-ready', desc: '1인칭 디딤돌 탐방', canWalk: false },
+    ...(aria ? [{
+      name: aria.name || 'Aria (청룡)',
+      zoneId: aria.zoneId,
+      badge: aria.state?.mood || '평온함',
+      badgeClass: aria.state?.expression === 'awaiting' ? 'badge-needs-input' : 'badge-working',
+      desc: aria.state?.currentFocus || aria.state?.activity || '',
+      canWalk: true,
+      isAria: true,
+    }] : []),
+    ...others.map((e) => {
+      const isPending = Boolean(e.state?.pendingApproval);
+      return {
+        name: e.name,
+        zoneId: e.zoneId,
+        badge: isPending ? '승인 대기' : e.kind === 'spirit' ? e.state?.role || '작업 중' : '방문 중',
+        badgeClass: isPending ? 'badge-needs-input' : e.kind === 'spirit' ? 'badge-working' : 'badge-ready',
+        desc: e.state?.summary || e.state?.mood || '',
+        canWalk: true,
+      };
+    }),
+  ];
+
+  for (const r of rosterRows) {
     const card = document.createElement('div');
     card.className = 'spirit-card';
-    const isPending = Boolean(e.state?.pendingApproval);
-    const badgeClass = isPending ? 'badge-needs-input' : e.kind === 'spirit' ? 'badge-working' : 'badge-ready';
-    const badgeText = isPending ? '승인 대기' : e.kind === 'spirit' ? e.state?.role || '작업 중' : '방문 중';
     card.innerHTML = `
       <div class="spirit-card-head">
-        <strong>${escapeHtml(e.name)}</strong>
-        <span class="status-badge ${badgeClass}">${escapeHtml(badgeText)}</span>
+        <strong>${escapeHtml(r.name)}</strong>
+        <span class="status-badge ${r.badgeClass}">${escapeHtml(r.badge)}</span>
       </div>
-      <div class="feed-card-meta">구역: ${escapeHtml(e.zoneId)} · ${escapeHtml(e.state?.summary || e.state?.mood || '')}</div>
+      <div class="feed-card-meta">구역: ${escapeHtml(r.zoneId)}${r.desc ? ` · ${escapeHtml(r.desc.slice(0, 48))}` : ''}</div>
     `;
+    if (r.canWalk) {
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'btn btn-sm btn-ghost roster-go-btn';
+      go.textContent = '다가가기';
+      go.onclick = async () => {
+        await ensureStageInitialized();
+        activeCamPreset = 'walk';
+        document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => b.classList.toggle('active', b.dataset.cam === 'walk'));
+        if (r.isAria) stage?.walkToAria?.();
+        else stage?.walkToZone?.(r.zoneId);
+        updateCameraHud();
+      };
+      card.appendChild(go);
+    }
     list.appendChild(card);
   }
 }
@@ -573,6 +699,87 @@ document.getElementById('btn-spawn-spirit').addEventListener('click', async () =
 });
 document.getElementById('btn-invite-visitor').addEventListener('click', () => runRoutine('visitor_tea'));
 document.getElementById('btn-run-sim').addEventListener('click', () => runRollout(document.getElementById('sim-goal').value));
+
+async function triggerEmote(emote, text) {
+  const res = await api('/api/world/emote', { method: 'POST', body: JSON.stringify({ emote, text }) });
+  if (res?.ok) {
+    applyWorld(res.world);
+    const labelMap = { wave: '반갑게 손을 흔들어요!', focus: '청옥빛으로 마음을 모았어요.', tea: '따뜻한 차를 권해 드려요.', rest: '잠시 숨을 고르며 쉬어요.', celebrate: '축하하며 반짝여요!' };
+    showSpeech(text || labelMap[emote] || 'Aria가 반응했어요.');
+  }
+}
+
+async function triggerProximityInteraction() {
+  if (!currentProximity) return;
+  if (currentProximity.kind === 'aria') {
+    await triggerEmote(currentProximity.emote || 'wave', '용연까지 걸어와 주셔서 반가워요!');
+    return;
+  }
+  if (currentProximity.kind === 'object' && currentProximity.objectId) {
+    const res = await api('/api/world/act', {
+      method: 'POST',
+      body: JSON.stringify({
+        type: 'interact',
+        actorId: 'aria',
+        objectId: currentProximity.objectId,
+        verb: currentProximity.verb,
+        autoMove: true,
+      }),
+    });
+    if (res?.ok) {
+      applyWorld(res.world);
+      if (res.delta?.effects?.[0]) showSpeech(res.delta.effects[0]);
+      refreshBrief();
+    }
+  }
+}
+
+document.querySelectorAll('.emote-btn').forEach((btn) => {
+  btn.addEventListener('click', () => triggerEmote(btn.dataset.emote));
+});
+
+document.getElementById('proximity-prompt')?.addEventListener('click', triggerProximityInteraction);
+window.addEventListener('keydown', (ev) => {
+  if (ev.code !== 'KeyE' || activeTab !== 'sanctuary') return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return;
+  if (currentProximity) {
+    ev.preventDefault();
+    triggerProximityInteraction();
+  }
+});
+
+document.getElementById('btn-walk-to-aria')?.addEventListener('click', async () => {
+  await ensureStageInitialized();
+  activeCamPreset = 'walk';
+  document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => b.classList.toggle('active', b.dataset.cam === 'walk'));
+  stage?.walkToAria?.();
+  updateCameraHud();
+});
+
+document.getElementById('btn-doll-heartbeat')?.addEventListener('click', async () => {
+  const res = await api('/api/world/doll/heartbeat', { method: 'POST', body: JSON.stringify({}) });
+  if (res?.ok) {
+    applyWorld(res.world);
+    await refreshBrief();
+    showSpeech(res.source === 'brain-api' ? 'Brain DOLL 하트비트 완료!' : '로컬 미러 동기화 및 성역 돌봄 완료!');
+  }
+});
+
+document.getElementById('stage-chat-form')?.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const input = document.getElementById('stage-chat-input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  const res = await api('/api/world/chat', { method: 'POST', body: JSON.stringify({ message: text }) });
+  if (res?.ok) {
+    applyWorld(res.world, res.bridge);
+    await refreshBrief();
+    showSpeech(res.reply);
+    speakLocalIfEnabled(res.reply);
+  }
+});
 
 document.getElementById('composer-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();

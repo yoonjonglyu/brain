@@ -106,10 +106,34 @@ export function buildSanctuaryBrief(state, bridgeStatus = {}, setupInfo = {}) {
     });
   }
 
+  const dp = state.dollProfile || null;
+  const openIntention = dp?.intentions?.find((i) => i.status === 'active' || i.status === 'blocked') || null;
+  const dollSummary = dp
+    ? {
+        name: dp.name,
+        archetype: dp.archetype,
+        mounted: dp.mounted,
+        energy: dp.state?.energy ?? energy,
+        curiosity: dp.state?.curiosity ?? 50,
+        attachment: dp.state?.attachment ?? 50,
+        currentFocus: dp.state?.currentFocus || null,
+        dailyRunsUsed: dp.state?.dailyRunsUsed ?? 0,
+        maxDailyAutonomousRuns: dp.autonomy?.maxDailyAutonomousRuns ?? null,
+        dailyTokensUsed: dp.state?.dailyTokensUsed ?? 0,
+        dailyTokenBudget: dp.autonomy?.dailyTokenBudget ?? null,
+        drives: dp.drives || [],
+        beliefsCount: dp.beliefs?.length || 0,
+        openIntention: openIntention
+          ? { id: openIntention.id, driveId: openIntention.driveId, status: openIntention.status, focus: openIntention.focus }
+          : null,
+      }
+    : null;
+
   return {
     greeting,
     headline: `${zone?.name || '용연 연못'}에서 ${aria?.name || 'Aria'}가 기다리고 있어요`,
     summary: `에너지 ${energy}% · 연못 맑기 ${clarity}% · 정령 ${spirits.length}마리 · 방문객 ${visitors.length}명 · 유물 ${relics.length}개`,
+    dollSummary,
     stats: {
       energy,
       clarity,

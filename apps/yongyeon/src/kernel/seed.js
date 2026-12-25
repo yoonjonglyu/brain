@@ -236,5 +236,6 @@ export function createInitialWorldState({
     recentMessages: [],
     feedCards: [],
     pendingApprovals: [],
+    dollProfile: null,
   };
 }

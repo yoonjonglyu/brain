@@ -1,5 +1,5 @@
 // apps/yongyeon/src/bridge/brain-bridge.js
-// Connects Yongyeon to Brain HTTP API (with read-only local SQLite mirror fallback & offline sanctuary replies).
+// Connects Yongyeon to Brain HTTP API (with deep read-only local SQLite mirror fallback & offline sanctuary replies).
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -24,6 +24,135 @@ export function resolveAriaStickerPath(stateName) {
     if (fs.existsSync(p)) return p;
   }
   return null;
+}
+
+/**
+ * Normalize DOLL energy across live dolls.db (0..1 float, e.g. 0.95 -> 95) and API/UI (0..100).
+ */
+export function normalizeDollEnergy(raw) {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 80;
+  if (raw >= 0 && raw <= 1) return Math.round(raw * 100);
+  return Math.max(0, Math.min(100, Math.round(raw)));
+}
+
+function normalizeUnitPercent(raw, fallback = 50) {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+  if (raw >= 0 && raw <= 1) return Math.round(raw * 100);
+  return Math.max(0, Math.min(100, Math.round(raw)));
+}
+
+function safeJsonParse(raw, fallback = null) {
+  if (typeof raw !== 'string') return fallback;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Produce a strictly sanitized, uniform dollProfile from either live /v1/dolls/status
+ * or read-only dolls.db mirror snapshots. Never exposes secrets, tokens, or local paths.
+ */
+export function normalizeDollSnapshot(dollStatus) {
+  if (!dollStatus || (!dollStatus.state && !dollStatus.genome)) return null;
+  const genome = dollStatus.genome || null;
+  const st = dollStatus.state || {};
+  const anchor = genome?.anchor || {};
+  const traits = genome?.traits && typeof genome.traits === 'object' ? genome.traits : null;
+  const rawDrives = genome?.drives && typeof genome.drives === 'object' ? genome.drives : null;
+  const autonomy = genome?.autonomy && typeof genome.autonomy === 'object' ? genome.autonomy : null;
+
+  const drives = rawDrives
+    ? Object.entries(rawDrives).map(([id, cfg]) => ({
+        id: sanitizePublicText(id, 24),
+        enabled: cfg?.enabled !== false,
+        weight: typeof cfg?.weight === 'number' && Number.isFinite(cfg.weight) ? Number(cfg.weight.toFixed(2)) : 0.5,
+        cooldownMinutes: typeof cfg?.cooldownMinutes === 'number' ? cfg.cooldownMinutes : null,
+        lastTriggeredAt: cfg?.lastTriggeredAt || null,
+      }))
+    : [];
+
+  const beliefs = Array.isArray(dollStatus.beliefs)
+    ? dollStatus.beliefs.slice(0, 8).map((b) => ({
+        id: sanitizePublicText(String(b.id || ''), 48),
+        category: sanitizePublicText(String(b.category || 'value'), 24),
+        statement: sanitizePublicText(String(b.statement || ''), 180),
+        confidence: typeof b.confidence === 'number' && Number.isFinite(b.confidence) ? Number(b.confidence.toFixed(2)) : 0.5,
+        evidenceCount: typeof b.evidenceCount === 'number' ? b.evidenceCount : (typeof b.evidence_count === 'number' ? b.evidence_count : 1),
+        origin: sanitizePublicText(String(b.origin || 'seed'), 16),
+        status: sanitizePublicText(String(b.status || 'active'), 24),
+      }))
+    : [];
+
+  const intentions = Array.isArray(dollStatus.intentions)
+    ? dollStatus.intentions.slice(0, 8).map((i) => ({
+        id: sanitizePublicText(String(i.id || ''), 64),
+        driveId: sanitizePublicText(String(i.driveId || i.drive_id || 'curiosity'), 24),
+        status: sanitizePublicText(String(i.status || 'active'), 24),
+        focus: sanitizePublicText(String(i.focus || ''), 140),
+        checkpoint: sanitizePublicText(String(i.checkpoint || ''), 200),
+        nextAction: sanitizePublicText(String(i.nextAction || ''), 140),
+        lastAttemptSummary: sanitizePublicText(String(i.lastAttemptSummary || ''), 140),
+        attempts: typeof i.attempts === 'number' ? i.attempts : 0,
+        updatedAt: i.updatedAt || i.updated_at || null,
+      }))
+    : [];
+
+  const recentJournal = Array.isArray(dollStatus.recentJournal)
+    ? dollStatus.recentJournal.slice(0, 8).map((j) => ({
+        id: sanitizePublicText(String(j.id || ''), 64),
+        driveId: sanitizePublicText(String(j.driveId || j.drive_id || ''), 24),
+        kind: sanitizePublicText(String(j.kind || 'reflection'), 24),
+        summary: sanitizePublicText(String(j.summary || ''), 220),
+        sharedWithUser: Boolean(j.sharedWithUser ?? j.shared_with_user),
+        createdAt: j.createdAt || j.created_at || null,
+      }))
+    : [];
+
+  const energy = normalizeDollEnergy(st.energy);
+  const curiosity = normalizeUnitPercent(st.curiosityLevel ?? st.curiosity_level, 50);
+  const attachment = normalizeUnitPercent(st.attachment, 50);
+
+  return {
+    id: sanitizePublicText(String(genome?.id || st.dollId || st.doll_id || 'aria'), 32),
+    version: typeof genome?.version === 'number' ? genome.version : 1,
+    mounted: dollStatus.mounted !== false && genome?.enabled !== false,
+    name: sanitizePublicText(String(anchor.name || 'Aria'), 40),
+    archetype: sanitizePublicText(String(anchor.archetype || 'Azure Dragon guardian spirit'), 120),
+    userRelation: sanitizePublicText(String(anchor.userRelation || 'companion'), 80),
+    traits: traits
+      ? Object.fromEntries(
+          Object.entries(traits)
+            .filter(([, v]) => typeof v === 'number' && Number.isFinite(v))
+            .map(([k, v]) => [sanitizePublicText(k, 24), Number(v.toFixed(2))])
+        )
+      : null,
+    drives,
+    state: {
+      activity: sanitizePublicText(String(st.activity || 'observing'), 32),
+      mood: sanitizePublicText(String(st.mood || '평온함'), 40),
+      energy,
+      curiosity,
+      attachment,
+      currentFocus: st.currentFocus || st.current_focus
+        ? sanitizePublicText(String(st.currentFocus || st.current_focus), 140)
+        : null,
+      unansweredPingCount: Number(st.unansweredPingCount ?? st.unanswered_ping_count ?? 0),
+      dailyRunsUsed: Number(st.dailyRunsUsed ?? st.daily_runs_used ?? 0),
+      dailyTokensUsed: Number(st.dailyTokensUsed ?? st.daily_tokens_used ?? 0),
+      lastHeartbeatAt: st.lastHeartbeatAt || st.last_heartbeat_at || null,
+      lastInteractionAt: st.lastInteractionAt || st.last_interaction_at || null,
+    },
+    autonomy: {
+      maxDailyAutonomousRuns: typeof autonomy?.maxDailyAutonomousRuns === 'number' ? autonomy.maxDailyAutonomousRuns : null,
+      dailyTokenBudget: typeof autonomy?.dailyTokenBudget === 'number' ? autonomy.dailyTokenBudget : null,
+      heartbeatIntervalMinutes: typeof autonomy?.heartbeatIntervalMinutes === 'number' ? autonomy.heartbeatIntervalMinutes : null,
+    },
+    beliefs,
+    intentions,
+    recentJournal,
+  };
 }
 
 function resolveBrainHome() {
@@ -94,7 +223,7 @@ function readLocalSetupMetadata(dataDir = resolveBrainDataDir(), homeDir = resol
   return meta;
 }
 
-function readLocalBrainMirror(dataDir = resolveBrainDataDir()) {
+export function readLocalBrainMirror(dataDir = resolveBrainDataDir()) {
   const result = { overview: { assistant: { crons: [], tasks: [] } }, dollStatus: null, foundAny: false };
 
   const dollsDbPath = path.join(dataDir, 'dolls', 'dolls.db');
@@ -102,26 +231,100 @@ function readLocalBrainMirror(dataDir = resolveBrainDataDir()) {
     let db;
     try {
       db = new DatabaseSync(dollsDbPath, { readOnly: true });
-      const stateRow = db.prepare('SELECT * FROM doll_state LIMIT 1').get();
+      const tables = new Set(
+        db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name)
+      );
+
+      let genome = null;
+      if (tables.has('dolls')) {
+        const dollRow = db.prepare('SELECT id, version, enabled, genome_json FROM dolls LIMIT 1').get();
+        if (dollRow) {
+          const parsed = safeJsonParse(dollRow.genome_json, {});
+          genome = {
+            ...parsed,
+            id: dollRow.id || parsed?.id || 'aria',
+            version: dollRow.version ?? parsed?.version ?? 1,
+            enabled: dollRow.enabled !== 0,
+          };
+        }
+      }
+
+      const stateRow = tables.has('doll_state')
+        ? db.prepare('SELECT * FROM doll_state LIMIT 1').get()
+        : null;
+
       let intentions = [];
-      try {
-        intentions = db
-          .prepare("SELECT id, drive_id AS driveId, focus, status, checkpoint, next_action AS nextAction FROM doll_intentions WHERE status IN ('active','blocked') ORDER BY updated_at DESC LIMIT 6")
-          .all();
-      } catch {}
-      if (stateRow) {
+      if (tables.has('doll_intentions')) {
+        try {
+          const cols = new Set(db.prepare('PRAGMA table_info("doll_intentions")').all().map((c) => c.name));
+          if (cols.has('intention_json')) {
+            const rows = db
+              .prepare('SELECT id, drive_id, status, intention_json, updated_at FROM doll_intentions ORDER BY updated_at DESC LIMIT 8')
+              .all();
+            intentions = rows.map((r) => {
+              const p = safeJsonParse(r.intention_json, {}) || {};
+              return {
+                id: r.id,
+                driveId: r.drive_id || p.driveId || 'curiosity',
+                status: r.status || p.status || 'active',
+                focus: p.focus || '',
+                checkpoint: p.checkpoint || '',
+                nextAction: p.nextAction || '',
+                attempts: typeof p.attempts === 'number' ? p.attempts : 0,
+                lastAttemptSummary: p.lastAttemptSummary || '',
+                updatedAt: r.updated_at || p.updatedAt || null,
+              };
+            });
+          } else {
+            intentions = db
+              .prepare("SELECT id, drive_id AS driveId, focus, status, checkpoint, next_action AS nextAction, updated_at AS updatedAt FROM doll_intentions WHERE status IN ('active','blocked') ORDER BY updated_at DESC LIMIT 8")
+              .all();
+          }
+        } catch {}
+      }
+
+      let beliefs = [];
+      if (tables.has('doll_beliefs')) {
+        try {
+          beliefs = db
+            .prepare('SELECT id, category, statement, confidence, evidence_count AS evidenceCount, origin, status FROM doll_beliefs ORDER BY confidence DESC LIMIT 8')
+            .all();
+        } catch {}
+      }
+
+      let recentJournal = [];
+      if (tables.has('doll_journal')) {
+        try {
+          recentJournal = db
+            .prepare('SELECT id, drive_id AS driveId, kind, summary, shared_with_user AS sharedWithUser, created_at AS createdAt FROM doll_journal ORDER BY created_at DESC LIMIT 8')
+            .all();
+        } catch {}
+      }
+
+      if (stateRow || genome) {
         result.foundAny = true;
         result.dollStatus = {
-          state: {
-            dollId: stateRow.doll_id || 'aria',
-            activity: stateRow.activity || 'observing',
-            mood: stateRow.mood || '평온함',
-            energy: typeof stateRow.energy === 'number' ? stateRow.energy : 80,
-            curiosityLevel: stateRow.curiosity_level ?? 0.5,
-            currentFocus: stateRow.current_focus || null,
-            unansweredPingCount: stateRow.unanswered_ping_count || 0,
-          },
+          mounted: genome ? genome.enabled !== false : true,
+          genome,
+          state: stateRow
+            ? {
+                dollId: stateRow.doll_id || genome?.id || 'aria',
+                activity: stateRow.activity || 'observing',
+                mood: stateRow.mood || '평온함',
+                energy: typeof stateRow.energy === 'number' ? stateRow.energy : 0.8,
+                curiosityLevel: stateRow.curiosity_level ?? 0.5,
+                attachment: stateRow.attachment ?? 50,
+                currentFocus: stateRow.current_focus || null,
+                unansweredPingCount: stateRow.unanswered_ping_count || 0,
+                dailyRunsUsed: stateRow.daily_runs_used || 0,
+                dailyTokensUsed: stateRow.daily_tokens_used || 0,
+                lastHeartbeatAt: stateRow.last_heartbeat_at || null,
+                lastInteractionAt: stateRow.last_interaction_at || null,
+              }
+            : null,
+          beliefs,
           intentions,
+          recentJournal,
         };
       }
     } catch {
@@ -175,6 +378,7 @@ export class BrainBridgeClient {
     this.mode = 'standalone'; // 'brain-api' | 'local-db-mirror' | 'standalone'
     this.lastSyncedAt = null;
     this.lastError = null;
+    this.lastDollProfile = null;
   }
 
   _headers() {
@@ -183,9 +387,10 @@ export class BrainBridgeClient {
     return h;
   }
 
-  async _fetchJson(pathname, timeoutMs = 2500) {
+  async _fetchJson(pathname, timeoutMs = 2500, options = {}) {
     const res = await fetch(`${this.apiUrl}${pathname}`, {
-      headers: this._headers(),
+      ...options,
+      headers: { ...this._headers(), ...(options.headers || {}) },
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -201,10 +406,12 @@ export class BrainBridgeClient {
       this.mode = 'brain-api';
       this.lastSyncedAt = new Date().toISOString();
       this.lastError = null;
+      this.lastDollProfile = normalizeDollSnapshot(dollRes);
       return {
         mode: this.mode,
         overview: overviewRes,
         dollStatus: dollRes,
+        dollProfile: this.lastDollProfile,
       };
     } catch (err) {
       this.lastError = err?.message || 'Brain HTTP API unreachable';
@@ -215,16 +422,18 @@ export class BrainBridgeClient {
       if (mirror.foundAny) {
         this.mode = 'local-db-mirror';
         this.lastSyncedAt = new Date().toISOString();
+        this.lastDollProfile = normalizeDollSnapshot(mirror.dollStatus);
         return {
           mode: this.mode,
           overview: mirror.overview,
           dollStatus: mirror.dollStatus,
+          dollProfile: this.lastDollProfile,
         };
       }
     }
 
     this.mode = 'standalone';
-    return { mode: this.mode, overview: null, dollStatus: null };
+    return { mode: this.mode, overview: null, dollStatus: null, dollProfile: null };
   }
 
   async syncIntoKernel(kernel) {
@@ -238,7 +447,26 @@ export class BrainBridgeClient {
       const res = kernel.act(act);
       if (res.ok) applied++;
     }
-    return { mode: snap.mode, applied, syncedAt: this.lastSyncedAt };
+    return { mode: snap.mode, applied, syncedAt: this.lastSyncedAt, dollProfile: this.lastDollProfile };
+  }
+
+  async triggerDollHeartbeat({ dryRun = false } = {}) {
+    if (this.mode !== 'brain-api') {
+      return { ok: false, mode: this.mode, reason: 'read-only-mirror' };
+    }
+    try {
+      const data = await this._fetchJson('/v1/dolls/heartbeat', 25_000, {
+        method: 'POST',
+        body: JSON.stringify({ dryRun: Boolean(dryRun) }),
+      });
+      return { ok: true, mode: 'brain-api', result: data };
+    } catch (err) {
+      return { ok: false, mode: this.mode, reason: err?.message || 'heartbeat-failed' };
+    }
+  }
+
+  getDollProfile() {
+    return this.lastDollProfile;
   }
 
   async chatWithAria(message, { sessionId = 'yongyeon-sanctuary', worldObservation, worldState } = {}) {
@@ -270,7 +498,7 @@ export class BrainBridgeClient {
       }
     }
 
-    return buildLocalAriaReply(cleanMsg, worldState);
+    return buildLocalAriaReply(cleanMsg, worldState, this.lastDollProfile);
   }
 
   getSetupSnapshot() {
@@ -288,22 +516,29 @@ export class BrainBridgeClient {
       hasToken: Boolean(this.token),
       lastSyncedAt: this.lastSyncedAt,
       lastError: this.lastError,
+      dollMounted: Boolean(this.lastDollProfile?.mounted),
     };
   }
 }
 
-function buildLocalAriaReply(message, state) {
+function buildLocalAriaReply(message, state, dollProfile = null) {
   const aria = state ? getEntity(state, 'aria') : null;
   const zone = state && aria ? getZone(state, aria.zoneId) : null;
-  const energy = aria?.state?.energy ?? 80;
+  const profile = state?.dollProfile || dollProfile || null;
+  const energy = aria?.state?.energy ?? profile?.state?.energy ?? 80;
   const clarity = state?.atmosphere?.pondClarity ?? 0.9;
   const spirits = state ? state.entities.filter((e) => e.kind === 'spirit') : [];
   const lower = message.toLowerCase();
 
+  const openIntention = profile?.intentions?.find((i) => i.status === 'active' || i.status === 'blocked') || null;
+  const topDrive = profile?.drives?.slice().sort((a, b) => b.weight - a.weight)[0] || null;
+  const latestJournal = profile?.recentJournal?.[0] || null;
+  const firstBelief = profile?.beliefs?.[0] || null;
+
   if (/쉬어|휴식|잠|피곤|nest|둥지/.test(lower)) {
     return {
       source: 'sanctuary-local',
-      reply: `알겠어요! 지금 에너지가 ${energy}%인데, 청룡의 둥지로 가서 잠깐 숨을 고를게요. (연결 모드: 로컬 미러 — Brain HTTP API를 켜면 실시간 LLM 대화가 연결됩니다: brain serve 3199)`,
+      reply: `알겠어요! 지금 에너지가 ${energy}%인데, 청룡의 둥지로 가서 잠깐 숨을 고를게요.${openIntention ? ` 진행 중이던 '${openIntention.focus.slice(0, 32)}'은 체크포인트에 잘 담아둘게요.` : ''}`,
       expression: 'resting',
       suggestedAction: { type: 'interact', actorId: 'aria', objectId: 'nest_cushion', verb: 'rest', autoMove: true },
     };
@@ -311,7 +546,7 @@ function buildLocalAriaReply(message, state) {
   if (/유물|만들|제작|공방|craft|relic/.test(lower)) {
     return {
       source: 'sanctuary-local',
-      reply: `장인의 공방 작업대에서 작은 기념 유물을 빚어볼게요! 완성되면 공방 선반에 남겨둘게요.`,
+      reply: `장인의 공방 작업대에서 작은 기념 유물을 빚어볼게요!${topDrive ? ` (${topDrive.id} 드라이브 ${Math.round(topDrive.weight * 100)}% 흐름)` : ''}`,
       expression: 'success',
       suggestedAction: { type: 'interact', actorId: 'aria', objectId: 'craft_workbench', verb: 'craft', autoMove: true, title: '용연의 청옥 쪽지', note: message.slice(0, 60) },
     };
@@ -327,15 +562,37 @@ function buildLocalAriaReply(message, state) {
   if (/종|크론|별|관측|bell|ring|시뮬/.test(lower)) {
     return {
       source: 'sanctuary-local',
-      reply: `별빛 관측대에서 크론 알림 종을 울려볼게요. 오른쪽 롤아웃 패널에서 다음 행동의 What-if 예측도 바로 비교해볼 수 있어요!`,
+      reply: `별빛 관측대에서 크론 알림 종을 울려볼게요. '만들기 · 예측' 탭에서 What-if 롤아웃도 바로 비교할 수 있어요!`,
       expression: 'observing',
       suggestedAction: { type: 'interact', actorId: 'aria', objectId: 'obs_cron_bell', verb: 'ring', autoMove: true },
+    };
+  }
+  if (/목표|신념|저널|기억|생각|focus|intention|journal/.test(lower) && profile) {
+    const parts = [];
+    if (openIntention) parts.push(`현재 목표(${openIntention.status}): "${openIntention.focus.slice(0, 52)}"`);
+    if (firstBelief) parts.push(`소중한 신념: "${firstBelief.statement.slice(0, 60)}"`);
+    if (latestJournal) parts.push(`최근 기록: "${latestJournal.summary.slice(0, 64)}"`);
+    if (parts.length > 0) {
+      return {
+        source: 'sanctuary-local',
+        reply: `${parts.join(' · ')} — 늘 여기서 이어가고 있어요.`,
+        expression: 'observing',
+        suggestedAction: null,
+      };
+    }
+  }
+  if (/안녕|반가|인사|hi|hello/.test(lower)) {
+    return {
+      source: 'sanctuary-local',
+      reply: `어서 오세요! '${zone?.name || '용연 연못'}'의 물빛이 고요하네요. 에너지 ${energy}%${profile?.state?.currentFocus ? `, 지금 마음속 주제는 '${profile.state.currentFocus.slice(0, 34)}'` : ''}이에요.`,
+      expression: 'idle',
+      suggestedAction: { type: 'emote', actorId: 'aria', emote: 'wave' },
     };
   }
 
   return {
     source: 'sanctuary-local',
-    reply: `지금 '${zone?.name || '용연 연못'}'에 있어요 (에너지 ${energy}%, 맑기 ${(clarity * 100).toFixed(0)}%, 활동 중인 정령 ${spirits.length}마리). "${message.slice(0, 40)}" 기억해둘게요! [로컬 성역 모드 — LLM 연동은 brain serve 3199 또는 BRAIN_GATEWAY_API=true]`,
+    reply: `지금 '${zone?.name || '용연 연못'}'에 있어요 (에너지 ${energy}%, 맑기 ${(clarity * 100).toFixed(0)}%, 정령 ${spirits.length}마리${openIntention ? `, 목표 '${openIntention.focus.slice(0, 28)}'` : ''}). "${message.slice(0, 40)}" 마음속에 잘 담아둘게요!`,
     expression: 'observing',
     suggestedAction: null,
   };

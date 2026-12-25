@@ -23,27 +23,34 @@ const ACTIVITY_EXPRESSION_MAP = {
   conversing: 'idle',
 };
 
-export function projectBrainSnapshotToActions(currentState, { overview, dollStatus } = {}) {
+export function projectBrainSnapshotToActions(currentState, { overview, dollStatus, dollProfile } = {}) {
   const actions = [];
   const inner = dollStatus?.state || overview?.doll?.state || null;
-  const intentions = Array.isArray(dollStatus?.intentions) ? dollStatus.intentions : [];
+  const profile = dollProfile || null;
+  const intentions = Array.isArray(profile?.intentions)
+    ? profile.intentions
+    : Array.isArray(dollStatus?.intentions)
+    ? dollStatus.intentions
+    : [];
   const activeIntention = intentions.find((i) => i.status === 'active') || null;
+  const blockedIntention = intentions.find((i) => i.status === 'blocked') || null;
   const activeAria = getEntity(currentState, 'aria');
 
-  if (inner) {
-    const activity = String(inner.activity || 'observing');
-    const targetZoneId = activeIntention
-      ? activeIntention.driveId === 'craft'
+  if (inner || profile) {
+    const activity = String(inner?.activity || profile?.state?.activity || 'observing');
+    const chosenGoal = activeIntention || blockedIntention;
+    const targetZoneId = chosenGoal
+      ? chosenGoal.driveId === 'craft'
         ? 'craft'
-        : activeIntention.driveId === 'curiosity'
+        : chosenGoal.driveId === 'curiosity'
         ? 'archive'
-        : activeIntention.driveId === 'order'
+        : chosenGoal.driveId === 'order'
         ? 'observatory'
         : 'pond'
       : ACTIVITY_ZONE_MAP[activity] || 'pond';
 
     let expression = ACTIVITY_EXPRESSION_MAP[activity] || 'idle';
-    if (inner.unansweredPingCount > 0) expression = 'awaiting';
+    if ((inner?.unansweredPingCount ?? profile?.state?.unansweredPingCount ?? 0) > 0) expression = 'awaiting';
 
     // Detect upstream model degradation from dashboard overview
     let weatherHint = 'clear';
@@ -57,17 +64,69 @@ export function projectBrainSnapshotToActions(currentState, { overview, dollStat
       weatherHint = 'starlight';
     }
 
-    const focus = activeIntention?.focus || inner.currentFocus || activeAria?.state?.currentFocus || null;
+    const rawEnergy = inner?.energy ?? profile?.state?.energy;
+    const normalizedEnergy =
+      typeof rawEnergy === 'number' && Number.isFinite(rawEnergy)
+        ? rawEnergy >= 0 && rawEnergy <= 1
+          ? Math.round(rawEnergy * 100)
+          : Math.max(0, Math.min(100, Math.round(rawEnergy)))
+        : undefined;
+
+    const focus = chosenGoal?.focus || inner?.currentFocus || profile?.state?.currentFocus || activeAria?.state?.currentFocus || null;
     actions.push({
       type: 'sync_doll',
       actorId: 'aria',
       activity,
       expression,
-      energy: typeof inner.energy === 'number' ? inner.energy : undefined,
-      mood: inner.mood || undefined,
+      energy: normalizedEnergy,
+      mood: inner?.mood || profile?.state?.mood || undefined,
       currentFocus: focus,
       targetZoneId,
       weatherHint,
+      dollProfile: profile,
+    });
+  }
+
+  // Deduplicated intention & journal cards in the proactive Duet feed
+  const existingCards = Array.isArray(currentState.feedCards) ? currentState.feedCards : [];
+  for (const intent of intentions.filter((i) => i.status === 'active' || i.status === 'blocked').slice(0, 3)) {
+    const sourceId = `doll_intention:${intent.id}`;
+    const status = intent.status === 'blocked' ? 'needs_input' : 'working';
+    const title = `${intent.status === 'blocked' ? '확인 필요 목표' : '진행 중인 목표'} (${intent.driveId || 'doll'})`;
+    const body = sanitizePublicText(
+      [intent.focus, intent.checkpoint ? `체크포인트: ${intent.checkpoint}` : ''].filter(Boolean).join(' — '),
+      320
+    );
+    const prev = existingCards.find((c) => c.meta?.sourceId === sourceId);
+    if (prev && prev.status === status && prev.body === body) continue;
+    actions.push({
+      type: 'record_card',
+      actorId: 'aria',
+      kind: 'intention',
+      status,
+      title,
+      body,
+      meta: { sourceId, driveId: intent.driveId, intentionId: intent.id },
+    });
+  }
+
+  const journal = Array.isArray(profile?.recentJournal)
+    ? profile.recentJournal
+    : Array.isArray(dollStatus?.recentJournal)
+    ? dollStatus.recentJournal
+    : [];
+  for (const entry of journal.slice(0, 2)) {
+    if (!entry?.id || !entry?.summary) continue;
+    const sourceId = `doll_journal:${entry.id}`;
+    if (existingCards.some((c) => c.meta?.sourceId === sourceId)) continue;
+    actions.push({
+      type: 'record_card',
+      actorId: 'aria',
+      kind: 'journal',
+      status: 'ready',
+      title: `Aria 저널 (${entry.driveId || entry.kind || 'reflection'})`,
+      body: sanitizePublicText(entry.summary, 260),
+      meta: { sourceId, driveId: entry.driveId || null, createdAt: entry.createdAt || null },
     });
   }
 

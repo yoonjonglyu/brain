@@ -14,6 +14,7 @@ export class YongyeonKernel {
     // Backward-compatible hydration for older yongyeon.db snapshots
     if (!Array.isArray(loaded.feedCards)) loaded.feedCards = [];
     if (!Array.isArray(loaded.pendingApprovals)) loaded.pendingApprovals = [];
+    if (!('dollProfile' in loaded)) loaded.dollProfile = null;
     if (Array.isArray(loaded.zones)) {
       for (const z of loaded.zones) {
         if (!z.pos3d && ZONE_MAP[z.id]?.pos3d) {
@@ -123,6 +124,7 @@ export class YongyeonKernel {
       recentMessages: this.state.recentMessages || [],
       feedCards: this.state.feedCards || [],
       pendingApprovals: this.state.pendingApprovals || [],
+      dollProfile: this.state.dollProfile || null,
       recentEvents: this.listEvents(25),
       rolloutTraces: this.listRolloutTraces(10),
     };

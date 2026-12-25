@@ -413,18 +413,70 @@ export function transition(state, action, ctx = {}) {
 
     case 'record_card': {
       next.feedCards = Array.isArray(next.feedCards) ? [...next.feedCards] : [];
+      const meta = action.meta && typeof action.meta === 'object' ? action.meta : {};
+      const sourceId = typeof meta.sourceId === 'string' && meta.sourceId.trim() ? meta.sourceId.trim() : null;
+      const existingBySource = sourceId ? next.feedCards.find((c) => c.meta?.sourceId === sourceId) : null;
       const card = {
-        id: String(action.cardId || `card_${nextSeq}`),
+        id: String(action.cardId || existingBySource?.id || `card_${nextSeq}`),
         kind: sanitizePublicText(action.kind || 'update', 32),
         status: ['working', 'needs_input', 'ready', 'rejected'].includes(action.status) ? action.status : 'ready',
         title: sanitizePublicText(action.title || '성역 알림', 80),
         body: sanitizePublicText(action.body || '', 360),
-        meta: action.meta && typeof action.meta === 'object' ? action.meta : {},
-        at: nowIso,
-        seq: nextSeq,
+        meta,
+        at: existingBySource && existingBySource.status === action.status && existingBySource.body === sanitizePublicText(action.body || '', 360)
+          ? existingBySource.at
+          : nowIso,
+        seq: existingBySource && existingBySource.status === action.status && existingBySource.title === sanitizePublicText(action.title || '성역 알림', 80) && existingBySource.body === sanitizePublicText(action.body || '', 360)
+          ? existingBySource.seq
+          : nextSeq,
       };
-      next.feedCards = [card, ...next.feedCards.filter((c) => c.id !== card.id)].slice(0, 40);
-      emit('record_card', `카드 [${card.status}] ${card.title}`, { cardId: card.id, status: card.status });
+      next.feedCards = [
+        card,
+        ...next.feedCards.filter((c) => c.id !== card.id && !(sourceId && c.meta?.sourceId === sourceId)),
+      ].slice(0, 40);
+      if (!existingBySource || existingBySource.status !== card.status || existingBySource.body !== card.body) {
+        emit('record_card', `카드 [${card.status}] ${card.title}`, { cardId: card.id, status: card.status });
+      }
+      break;
+    }
+
+    case 'emote': {
+      const EMOTE_MAP = {
+        wave: { expression: 'idle', mood: '반가움', label: '손 흔들며 인사' },
+        focus: { expression: 'working', mood: '깊은 집중', label: '청옥빛 집중' },
+        rest: { expression: 'resting', mood: '평온한 휴식', label: '고요히 숨 고름' },
+        sparkle: { expression: 'success', mood: '기쁨', label: '별빛 반짝임' },
+        tea: { expression: 'idle', mood: '다정함', label: '따뜻한 차 권함' },
+        observe: { expression: 'observing', mood: '사려 깊음', label: '수면 관찰' },
+        celebrate: { expression: 'success', mood: '뿌듯함', label: '축하 인사' },
+      };
+      const rawEmote = String(action.emote || 'wave').toLowerCase();
+      const spec = EMOTE_MAP[rawEmote] || EMOTE_MAP.wave;
+      const aria = getEntity(next, actorId) || getEntity(next, 'aria');
+      if (aria) {
+        aria.state.expression = spec.expression;
+        aria.state.mood = spec.mood;
+        aria.state.lastEmote = EMOTE_MAP[rawEmote] ? rawEmote : 'wave';
+        aria.state.lastEmoteAt = nowIso;
+      }
+      if (rawEmote === 'tea') {
+        const table = getObject(next, 'courtyard_tea_table');
+        if (table) table.state.teaServings = (table.state.teaServings || 0) + 1;
+      }
+      if (action.text) {
+        const text = sanitizePublicText(action.text, 220);
+        if (text) {
+          next.recentMessages = [
+            ...(Array.isArray(next.recentMessages) ? next.recentMessages : []),
+            { seq: nextSeq, actorId: aria?.id || 'aria', name: aria?.name || 'Aria', text, at: nowIso },
+          ].slice(-24);
+          if (aria) {
+            aria.state.lastSpeech = text;
+            aria.state.lastSpeechAt = nowIso;
+          }
+        }
+      }
+      emit('emote', `${aria?.name || 'Aria'} — ${spec.label}`, { emote: EMOTE_MAP[rawEmote] ? rawEmote : 'wave' });
       break;
     }
 
@@ -528,6 +580,22 @@ export function transition(state, action, ctx = {}) {
           const tz = getZone(next, action.targetZoneId);
           aria.zoneId = tz.id;
           aria.pos = computeZonePos(next, tz, 'aria', nextSeq);
+        }
+      }
+      if (action.dollProfile && typeof action.dollProfile === 'object') {
+        next.dollProfile = structuredClone(action.dollProfile);
+        if (aria && Array.isArray(action.dollProfile.drives) && action.dollProfile.drives.length > 0) {
+          aria.state.drives = Object.fromEntries(
+            action.dollProfile.drives.map((d) => [d.id, d.weight])
+          );
+        }
+        const beliefs = Array.isArray(action.dollProfile.beliefs) ? action.dollProfile.beliefs : [];
+        if (beliefs.length > 0) {
+          const scrolls = getObject(next, 'archive_scrolls');
+          if (scrolls) {
+            scrolls.state.count = beliefs.length;
+            scrolls.state.beliefsPreview = beliefs.slice(0, 4).map((b) => sanitizePublicText(b.statement, 100));
+          }
         }
       }
       if (action.weatherHint && VALID_WEATHERS.has(action.weatherHint)) {

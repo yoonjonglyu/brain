@@ -1,6 +1,6 @@
 # 용연(龍淵 · Yongyeon) 아키텍처 설계서
 
-> **상태**: v0.2 구현 완료 (Claude Duet 3탭 동행 셸 + Three.js r187 3D 수묵화 산사 성역 + 로컬 DB 미러 & `yongyeon-bridge` 연동)  
+> **상태**: v0.3 구현 완료 (Brain DOLL 심층 미러 + Claude Duet × VRChat 3D 동행 UI + Three.js r187 1인칭 흑요석 절벽 & 수묵화 산사 성역 + `yongyeon-bridge` 연동)  
 > **개념**: 청룡 `Aria`(Brain DOLL)의 보금자리(용의 둥지·연못), 결정론적·예측형 **월드모델(World Model)**, 그리고 초대된 DOLL들이 교류하는 **연합 메타버스(Federated Sanctuary Metaverse)**  
 > **모노레포 위치**: `apps/yongyeon` (독립 워크스페이스 앱) + `plugins/yongyeon-bridge` (`plugins/sdk` 기반 선택적 브리지 플러그인)  
 > **설계 기준**: Brain `v2.0.10` (`harness/brain` 단일 런타임 비오염 원칙, [`DOLLS_ARCHITECTURE.md`](../harness/brain/docs/DOLLS_ARCHITECTURE.md) v2 및 [`MONOREPO.md`](MONOREPO.md) 준수)
@@ -272,17 +272,17 @@ plugins/yongyeon-bridge/
 
 ---
 
-## 9. 구현 현황 (v0.2)
+## 9. 구현 현황 (v0.3)
 
 - **`apps/yongyeon`** (`@ryuislabs/yongyeon`):
-  - 결정론적 6구역 커널(`src/kernel/seed.js`, `rules.js`, `world-kernel.js`): `pos3d` 좌표, `feedCards`(최대 40), `pendingApprovals`(최대 12), `despawn_visitor` / `record_card` / `create_approval` / `resolve_approval` 액션 및 구버전 `yongyeon.db` 스냅샷 하위 호환 하이드레이션 포함.
+  - 결정론적 6구역 커널(`src/kernel/seed.js`, `rules.js`, `world-kernel.js`): `pos3d` 좌표, `dollProfile`, `feedCards`(최대 40, `meta.sourceId` 기반 중복 갱신), `pendingApprovals`(최대 12), `despawn_visitor` / `record_card` / `emote` / `create_approval` / `resolve_approval` 액션 및 구버전 `yongyeon.db` 스냅샷 하위 호환 하이드레이션 포함.
   - `node:sqlite` 기반 WAL 이벤트 스토어(`src/store/sqlite-store.js`, 기본 `<BRAIN_DATA_DIR>/yongyeon/yongyeon.db`).
   - `WorldBranch` What-if 롤아웃 샌드박스(`src/world-model/rollout.js`) 및 예측 오차 기록(`rollout_traces`).
-  - 브리핑·루틴 엔진(`src/embodiment/brief-and-routines.js`): KST 시간대 인사 브리핑(`buildSanctuaryBrief`) 및 실행 가능한 5종 루틴(`morning_brief`, `sanctuary_care`, `craft_milestone`, `spirit_patrol`, `visitor_tea`).
-  - Brain HTTP API 브리지 + 읽기 전용 로컬 SQLite/설정 미러(`dolls.db`, `tasks.db`, `gateway/heartbeat.json`, `config/models.json`, 비밀 제외 `getSetupSnapshot()`) + 독립 성역 대화 폴백(`src/bridge/brain-bridge.js`, `src/embodiment/mapper.js`).
-  - 로컬 HTTP/SSE 서버(`src/server/http-server.js`, 기본 `127.0.0.1:3299`): 기존 엔드포인트(`/api/health`, `/api/world/state`, `/api/world/observation`, `/api/world/events`, `/api/world/stream`, `/api/world/act`, `/api/world/simulate`, `/api/world/commit-plan`, `/api/world/chat`, `/api/world/sync`, `/api/assets/aria/:state.png`) + v0.2 엔드포인트(`GET /api/world/brief`, `GET /api/world/routines`, `POST /api/world/routines/:id/run`, `POST /api/world/approvals/:id`).
-  - **Claude Duet 3탭 동행 웹 UI**(`src/renderers/web-play/{index.html,style.css,app.js}`): `동행 피드` / `3D 용연 · 작업` / `만들기 · 예측` 탭, `월백 청자` 라이트 기본 + `밤빛 수묵` 다크 테마 전환, 인라인 호박색 HITL 승인 게이트, 이중 입력 컴포저(`대화 | 행동 | 예측` + 옵트인 로컬 Web Speech 입력/TTS), `prefers-reduced-motion` 존중.
-  - **Three.js r187 1인칭 흑요석 절벽 & 수묵화 산사 스테이지**(`src/renderers/web-play/stage-3d.js`) + **2D 수묵 캔버스 자동 폴백**(`src/renderers/web-play/canvas-stage.js`): 안개 낀 검은 흑요석 절벽 협곡(북동쪽 달빛 틈), 아래에서 은은하게 빛나는 거울 옥빛 연못(GLSL Fresnel 반사 + 심층 발광), 디딤돌 길·높이 추적(`getWalkGroundHeight`), 피어오르는 수묵 운무, 굽이진 노송, 고요히 떠오르는 금빛 한지 등롱, `WASD`/드래그 기반 느린 접지 1인칭 산책(`walk` 기본 프리셋) + `overview | follow | pond | courtyard` 오빗 프리셋 전환, 기와지붕 정자 6곳·혼천의·범종·공전 유물·`일주문` 객청 다리, 호흡하는 Aria 3D 스프라이트(`SRGBColorSpace`).
+  - 브리핑·루틴 엔진(`src/embodiment/brief-and-routines.js`): KST 시간대 인사 브리핑(`buildSanctuaryBrief`, `dollSummary` 포함) 및 실행 가능한 5종 루틴(`morning_brief`, `sanctuary_care`, `craft_milestone`, `spirit_patrol`, `visitor_tea`).
+  - 심층 Brain DOLL 브리지(`src/bridge/brain-bridge.js`, `src/embodiment/mapper.js`): `dolls.db` 실 스키마(`dolls`, `doll_state` 에너지 `0..1 -> 0..100%` 정규화, `doll_beliefs`, `doll_intentions.intention_json`, `doll_journal`)를 읽기 전용으로 안전하게 정규화(`normalizeDollSnapshot`, 비밀 제외)하고, 진행/차단 목표·최근 저널을 중복 없는 피드 카드로 투영하며 오프라인 성역 대화와 연동.
+  - 로컬 HTTP/SSE 서버(`src/server/http-server.js`, 기본 `127.0.0.1:3299`): 기존 엔드포인트 + v0.2(`/api/world/brief`, `/api/world/routines`, `/api/world/routines/:id/run`, `/api/world/approvals/:id`) + v0.3(`GET /api/world/doll`, `POST /api/world/emote`, `POST /api/world/doll/heartbeat`).
+  - **Claude Duet × VRChat 3탭 동행 웹 UI**(`src/renderers/web-play/{index.html,style.css,app.js}`): `동행 피드` / `3D 용연 · 작업` / `만들기 · 예측` 탭, `월백 청자` 라이트 기본 + `밤빛 수묵` 다크 테마 전환, 인라인 호박색 HITL 승인 게이트, **VRChat 스타일 3D 감정 표현(`#emote-bar`)·근접 상호작용(`[E]`)·인월드 빠른 채팅(`#stage-chat-form`)·인스턴스 로스터(`다가가기`)·Brain DOLL 소울 카드(4대 드라이브·예산·목표)** 및 신념/저널 아카이브, `prefers-reduced-motion` 존중.
+  - **Three.js r187 1인칭 흑요석 절벽 & 수묵화 산사 스테이지**(`src/renderers/web-play/stage-3d.js`) + **2D 수묵 캔버스 자동 폴백**(`src/renderers/web-play/canvas-stage.js`): 안개 낀 검은 흑요석 절벽 협곡(북동쪽 달빛 틈), 아래에서 은은하게 빛나는 거울 옥빛 연못(GLSL Fresnel 반사 + 심층 발광), 디딤돌 길·높이 추적(`getWalkGroundHeight`), 피어오르는 수묵 운무, 굽이진 노송, 고요히 떠오르는 금빛 한지 등롱, 동적 3D 네임플레이트·감정 표현 애니메이션·자동 보행 이동(`walkToZone`/`walkToAria`), `WASD`/드래그 기반 느린 접지 1인칭 산책(`walk` 기본 프리셋) + `overview | follow | pond | courtyard` 오빗 프리셋 전환.
   - 헤드리스 CLI(`src/cli.js`: `inspect | tick | act | sim | replay | serve`).
 - **`plugins/yongyeon-bridge`** (`@ryuislabs/brain-plugin-yongyeon-bridge`):
   - `yongyeon_world` 도구 3종(`observeAsync`, `actAsync`, `simulateRolloutAsync`), 용연 미실행 시 우아한 `online: false` 응답.
