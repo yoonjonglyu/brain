@@ -252,6 +252,38 @@ async function runTests() {
     assert.strictEqual(dryRunBody.valid, false);
     assert.ok(dryRunBody.violations.includes('hardline_blocked'));
     assert.ok(dryRunBody.riskHints.some((h: string) => h.includes('sensitive_path_write')));
+
+    // Calibration feedback endpoint
+    const rec = defaultDecisionEngine.ledger.recordDecision({
+      task: 'feedback_test',
+      source: 'heuristic',
+      confidence: 0.9,
+      gateTier: 'execute',
+      predictedPositive: true,
+    });
+    const badFb = await fetch(`${base}/v1/models/decision/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decisionId: '', actualPositive: 'yes' }),
+    });
+    assert.strictEqual(badFb.status, 400);
+
+    const missingFb = await fetch(`${base}/v1/models/decision/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decisionId: 'does_not_exist', actualPositive: true }),
+    });
+    assert.strictEqual(missingFb.status, 404);
+
+    const okFb = await fetch(`${base}/v1/models/decision/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decisionId: rec.id, actualPositive: true }),
+    });
+    assert.strictEqual(okFb.status, 200);
+    const okFbBody = await okFb.json() as any;
+    assert.strictEqual(okFbBody.success, true);
+    assert.ok(typeof okFbBody.brierScore === 'number');
   } finally {
     await new Promise<void>((resolve) => srv.close(() => resolve()));
   }

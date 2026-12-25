@@ -312,6 +312,35 @@
         </div>
       `;
     }
+
+    // Card 5: System 1 Decision Metrics & Dry-Run Safety Preview
+    const decisionCard = document.getElementById('ov-decision-card');
+    if (decisionCard) {
+      const dec = ov.decision || { totalDecisions: 0, estimatedTokensSaved: 0, brierScore: null, ece: null, bySource: {} };
+      const srcEntries = Object.entries(dec.bySource || {});
+      const srcSummary = srcEntries.length > 0
+        ? srcEntries.map(([k, v]) => `${k}: ${v}`).join(' · ')
+        : 'heuristic';
+      const brierText = typeof dec.brierScore === 'number' ? dec.brierScore.toFixed(3) : '-';
+      const eceText = typeof dec.ece === 'number' ? dec.ece.toFixed(3) : '-';
+      decisionCard.innerHTML = `
+        <div class="bento-card-head">
+          <h3>${esc(tr('ovDecisionTitle'))}</h3>
+          <span class="bento-pill tabular-nums">${esc(srcSummary)}</span>
+        </div>
+        <div class="rsi-kpi-row tabular-nums">
+          <div class="kpi-box"><span>${esc(tr('ovDecisionTotal'))}</span><strong>${Number(dec.totalDecisions || 0)}</strong></div>
+          <div class="kpi-box"><span>${esc(tr('ovDecisionSaved'))}</span><strong class="text-emerald">${Number(dec.estimatedTokensSaved || 0).toLocaleString()}</strong></div>
+          <div class="kpi-box"><span>${esc(tr('ovDecisionBrier'))}</span><strong>${esc(brierText)}</strong></div>
+          <div class="kpi-box"><span>${esc(tr('ovDecisionEce'))}</span><strong>${esc(eceText)}</strong></div>
+        </div>
+        <div class="inline-controls" style="margin-top:12px;">
+          <input type="text" id="ov-dryrun-input" class="input-compact" style="flex:1;min-width:160px;" value="git status" placeholder="${esc(tr('ovDryRunPlaceholder'))}" />
+          <button type="button" class="btn-pill btn-xs" data-action="ov-dry-run">${esc(tr('ovDryRunBtn'))}</button>
+        </div>
+        <pre id="ov-dryrun-output" class="cron-expr" style="margin-top:8px;white-space:pre-wrap;display:none;"></pre>
+      `;
+    }
   }
 
   // ── 3. RSI Evolution Console Rendering ──────────────────────────────────────
@@ -682,6 +711,29 @@
       if (mId && sel) {
         sel.value = mId;
         sel.dispatchEvent(new Event('change'));
+      }
+      return;
+    }
+    if (action === 'ov-dry-run') {
+      const inp = document.getElementById('ov-dryrun-input');
+      const out = document.getElementById('ov-dryrun-output');
+      const cmd = inp && inp.value ? inp.value.trim() : 'git status';
+      btn.disabled = true;
+      try {
+        const res = await fetch('/v1/world-model/dry-run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ actions: [{ kind: 'shell', command: cmd }] }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (out) {
+          out.style.display = 'block';
+          out.textContent = res.ok
+            ? `valid=${data.valid} | riskHints=${(data.riskHints || []).join(', ') || 'none'} | ${JSON.stringify(data.predictedDeltas || {})}`
+            : `Error: ${data.error || res.status}`;
+        }
+      } finally {
+        btn.disabled = false;
       }
       return;
     }

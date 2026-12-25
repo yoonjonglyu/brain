@@ -481,6 +481,13 @@ const I18N = {
     dollCloseBtn: 'Close',
     dollHeartbeatDone: 'Heartbeat completed ({drive})',
     dollHeartbeatSkipped: 'Heartbeat skipped ({reason})',
+    ovDecisionTitle: 'System 1 Decision & Dry-Run Safety',
+    ovDecisionTotal: 'Decisions',
+    ovDecisionSaved: 'Est. Tokens Saved',
+    ovDecisionBrier: 'Brier Score',
+    ovDecisionEce: 'ECE Error',
+    ovDryRunPlaceholder: 'Shell command to simulate safely (never executed)...',
+    ovDryRunBtn: 'Dry-Run Check',
   },
   ko: {
     "profileStudioHeading": "캐릭터 및 프로필 스튜디오",
@@ -961,6 +968,13 @@ const I18N = {
     dollCloseBtn: '닫기',
     dollHeartbeatDone: '하트비트 완료 ({drive})',
     dollHeartbeatSkipped: '하트비트 건너뜀 ({reason})',
+    ovDecisionTitle: 'System 1 판단 모델 & Dry-Run 안전 미리보기',
+    ovDecisionTotal: '총 판정 수',
+    ovDecisionSaved: '절감 추정 토큰',
+    ovDecisionBrier: 'Brier 점수',
+    ovDecisionEce: 'ECE 오차',
+    ovDryRunPlaceholder: '안전성만 시뮬레이션할 명령 (실행되지 않음)...',
+    ovDryRunBtn: 'Dry-Run 검사',
   },
 };
 

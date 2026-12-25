@@ -288,6 +288,32 @@ export async function handleDashboardRoutes(
     return true;
   }
 
+  if (pathname === '/v1/models/decision/feedback' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const decisionId = typeof body?.decisionId === 'string' ? body.decisionId.trim() : '';
+    if (!decisionId || typeof body?.actualPositive !== 'boolean') {
+      sendJson(res, 400, {
+        success: false,
+        error: 'decisionId (string) and actualPositive (boolean) are required',
+      });
+      return true;
+    }
+    const recorded = defaultDecisionEngine.ledger.recordOutcome(decisionId, body.actualPositive);
+    if (!recorded) {
+      sendJson(res, 404, {
+        success: false,
+        error: `Unknown decisionId: ${decisionId}`,
+      });
+      return true;
+    }
+    sendJson(res, 200, {
+      success: true,
+      decisionId,
+      ...defaultDecisionEngine.ledger.getMetricsSummary(),
+    });
+    return true;
+  }
+
   if (pathname === '/v1/world-model/dry-run' && method === 'POST') {
     const body = await parseJsonBody(req);
     if (!Array.isArray(body?.actions)) {
