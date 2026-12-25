@@ -1,18 +1,25 @@
 // apps/yongyeon/src/renderers/web-play/aria-avatar.js
-// Articulated VRChat-style cel-shaded 3D anime avatar for Aria (청룡 / Azure Dragon Guardian).
-// Faithfully modeled after harness/brain/assets/dolls/aria-2d.png:
-// - Silver-white shoulder-length hair fading to mint-cyan tips, side bun, navy ribbon bow, jade cloud hairpin
-// - Pair of translucent cyan-jade branched coral dragon horns
-// - Dynamic 512x512 anime face CanvasTexture (blinking, pupil look-at, lip-sync, 7 DOLL expressions)
-// - White collared shirt, turquoise-jade neck ribbon + pearl brooch, navy cropped blazer with gold trim
-// - Fluted dark navy pleated skirt with white lace trim, anime legs, navy ankle boots
-// - 6-bone articulated sinuous turquoise-jade dragon tail with dorsal ridges & tuft
-// - Hovering glowing jade spirit orb (여의주) with orbital ring & golden sparkles + optional teacup prop
+// Adorable chibi-anime / Nendoroid-proportioned cel-shaded 3D Aria (청룡 / Azure Dragon Guardian).
+// Built-in zero-download avatar modeled after harness/brain/assets/dolls/aria-2d.png:
+// - Cute ~3.8-head chibi-anime proportions (~1.48m), plump cheeks, soft round silhouette
+// - Dynamic 512x512 sparkling anime face CanvasTexture (bigger sapphire->aqua eyes, star catchlights,
+//   rosy blush, gentle smiling mouth, blinking, look-at, lip-sync, 7 DOLL expressions)
+// - Fluffy 7-strand bangs, bouncy ahoge, layered silver->mint ombre bob, side bun + navy bow, jade cloud hairpin
+// - Fluted clearcoat translucent crystal-jade coral horns with inner glow core & antique-gold collars
+// - Scaled S-curve turquoise-jade dragon tail (512x512 diamond scale + belly plate texture + scalloped fin ribbon)
+// - White collared shirt, turquoise bow + pearl brooch, navy cropped blazer with gold trim,
+//   flared pleated skirt with white lace trim, white knee socks, dainty navy ankle boots
+// - Hovering glowing jade spirit orb (여의주) coupled with living chibi idle (`orb_cradle`) & emotes
 
 import * as THREE from 'three';
 
 function smoothFactor(rate, dt) {
   return 1 - Math.exp(-rate * dt);
+}
+
+function smoothstep01(e0, e1, x) {
+  const t = THREE.MathUtils.clamp((x - e0) / (e1 - e0 || 1), 0, 1);
+  return t * t * (3 - 2 * t);
 }
 
 function clampAngle(a, max) {
@@ -28,9 +35,9 @@ function shortestAngleDiff(current, target) {
 
 function createToonGradientMap() {
   const data = new Uint8Array([
-    132, 136, 148, 255, // cool soft shadow band
-    206, 208, 214, 255, // midtone band
-    255, 255, 255, 255, // lit band
+    144, 148, 162, 255, // soft cool shadow band
+    214, 216, 224, 255, // gentle midtone band
+    255, 255, 255, 255, // bright lit band
   ]);
   const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
   tex.minFilter = THREE.NearestFilter;
@@ -40,7 +47,7 @@ function createToonGradientMap() {
   return tex;
 }
 
-function addAnimeOutline(mesh, thickness = 1.032, mat) {
+function addAnimeOutline(mesh, thickness = 1.028, mat) {
   const outline = new THREE.Mesh(mesh.geometry, mat);
   outline.scale.setScalar(thickness);
   outline.castShadow = false;
@@ -49,7 +56,80 @@ function addAnimeOutline(mesh, thickness = 1.032, mat) {
   return outline;
 }
 
-// Tapered curved hair/tail tube with smooth vertex-color ombre from rootHex -> tipHex
+function createDragonScaleTexture() {
+  if (typeof document === 'undefined') return null;
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const bg = ctx.createLinearGradient(0, 0, size, 0);
+  bg.addColorStop(0.0, '#1f9188');
+  bg.addColorStop(0.24, '#38c8b8');
+  bg.addColorStop(0.5, '#68ece0');
+  bg.addColorStop(0.76, '#38c8b8');
+  bg.addColorStop(1.0, '#1f9188');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+
+  const rows = 20;
+  const cols = 14;
+  const cw = size / cols;
+  const rh = size / rows;
+  for (let r = -1; r <= rows; r++) {
+    const offsetX = r % 2 === 0 ? 0 : cw * 0.5;
+    for (let c = -1; c <= cols; c++) {
+      const cx = c * cw + offsetX + cw * 0.5;
+      const cy = r * rh + rh * 0.5;
+      const grad = ctx.createRadialGradient(cx, cy - rh * 0.16, 2, cx, cy, cw * 0.62);
+      grad.addColorStop(0, 'rgba(176, 255, 246, 0.34)');
+      grad.addColorStop(0.6, 'rgba(34, 152, 142, 0.16)');
+      grad.addColorStop(1, 'rgba(10, 62, 62, 0.42)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - rh * 0.6);
+      ctx.quadraticCurveTo(cx + cw * 0.56, cy - rh * 0.08, cx, cy + rh * 0.64);
+      ctx.quadraticCurveTo(cx - cw * 0.56, cy - rh * 0.08, cx, cy - rh * 0.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(14, 78, 76, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }
+
+  const bellyCenter = size * 0.5;
+  const bellyHalf = size * 0.14;
+  const bellyGrad = ctx.createLinearGradient(bellyCenter - bellyHalf, 0, bellyCenter + bellyHalf, 0);
+  bellyGrad.addColorStop(0, 'rgba(210, 252, 246, 0)');
+  bellyGrad.addColorStop(0.2, 'rgba(214, 252, 246, 0.84)');
+  bellyGrad.addColorStop(0.5, 'rgba(236, 255, 252, 0.96)');
+  bellyGrad.addColorStop(0.8, 'rgba(214, 252, 246, 0.84)');
+  bellyGrad.addColorStop(1, 'rgba(210, 252, 246, 0)');
+  ctx.fillStyle = bellyGrad;
+  ctx.fillRect(bellyCenter - bellyHalf, 0, bellyHalf * 2, size);
+
+  ctx.strokeStyle = 'rgba(62, 168, 158, 0.42)';
+  ctx.lineWidth = 2;
+  for (let y = 0; y < size; y += 22) {
+    ctx.beginPath();
+    ctx.moveTo(bellyCenter - bellyHalf * 0.85, y);
+    ctx.quadraticCurveTo(bellyCenter, y + 6, bellyCenter + bellyHalf * 0.85, y);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 2.4);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// Tapered curved hair tube with smooth vertex-color ombre from rootHex -> tipHex
 function makeOmbreTube(curve, radStart, radEnd, tubularSegs, radialSegs, rootHex, tipHex, flatScaleZ = 1) {
   const frames = curve.computeFrenetFrames(tubularSegs, false);
   const cRoot = new THREE.Color(rootHex);
@@ -67,8 +147,7 @@ function makeOmbreTube(curve, radStart, radEnd, tubularSegs, radialSegs, rootHex
     const t = i / tubularSegs;
     curve.getPointAt(t, p);
     const r = THREE.MathUtils.lerp(radStart, radEnd, Math.pow(t, 0.85));
-    // Smooth ombre holds silver-white through upper 58% of hair, then blooms into mint-cyan
-    const gradT = THREE.MathUtils.smoothstep(t, 0.52, 0.96);
+    const gradT = THREE.MathUtils.smoothstep(t, 0.48, 0.94);
     cMid.copy(cRoot).lerp(cTip, gradT);
 
     const N = frames.normals[i];
@@ -110,72 +189,154 @@ function makeOmbreTube(curve, radStart, radEnd, tubularSegs, radialSegs, rootHex
   return geo;
 }
 
-// Sculpted anime head with UV seam cleanly at -Z and front face squarely on +Z (u = 0.5)
-function createAnimeHeadGeometry(radius = 0.175) {
+function makeSculptedTube(curve, rStart, rEnd, tubularSegs, radialSegs, colStartHex, colEndHex, opts = {}) {
+  const { power = 0.9, scaleX = 1.0, scaleY = 1.0, fluteAmp = 0.0, fluteFreq = 5, tipCap = true } = opts;
+  const geo = new THREE.TubeGeometry(curve, tubularSegs, 1, radialSegs, false);
+  const pos = geo.attributes.position;
+  const ringStride = radialSegs + 1;
+  const c0 = new THREE.Color(colStartHex);
+  const c1 = new THREE.Color(colEndHex);
+  const colors = new Float32Array(pos.count * 3);
+  const center = new THREE.Vector3();
+  const v = new THREE.Vector3();
+
+  for (let i = 0; i <= tubularSegs; i++) {
+    const t = i / tubularSegs;
+    curve.getPointAt(t, center);
+    const baseR = THREE.MathUtils.lerp(rStart, rEnd, Math.pow(t, power));
+    const tipRound = tipCap && t > 0.9 ? Math.cos(((t - 0.9) / 0.1) * Math.PI * 0.48) : 1.0;
+    const c = c0.clone().lerp(c1, t);
+    for (let j = 0; j < ringStride; j++) {
+      const idx = i * ringStride + j;
+      const theta = (j / radialSegs) * Math.PI * 2;
+      const flute = fluteAmp > 0 ? 1 + Math.sin(theta * fluteFreq + t * 2.2) * fluteAmp * (1 - t * 0.55) : 1.0;
+      const rad = baseR * tipRound * flute;
+      v.fromBufferAttribute(pos, idx).sub(center);
+      v.x *= rad * scaleX;
+      v.y *= rad * scaleY;
+      v.z *= rad;
+      v.add(center);
+      pos.setXYZ(idx, v.x, v.y, v.z);
+      colors[idx * 3] = c.r;
+      colors[idx * 3 + 1] = c.g;
+      colors[idx * 3 + 2] = c.b;
+    }
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function makeScallopedFinRibbon(curve, rStart, rEnd, steps = 48, peakCount = 9) {
+  const positions = [];
+  const colors = [];
+  const indices = [];
+  const rootColor = new THREE.Color(0x2fd0be);
+  const edgeColor = new THREE.Color(0xc2fff8);
+  const p = new THREE.Vector3();
+  const tangent = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  const ridgeDir = new THREE.Vector3();
+  const tip = new THREE.Vector3();
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    curve.getPointAt(t, p);
+    curve.getTangentAt(t, tangent).normalize();
+    ridgeDir.copy(up).addScaledVector(tangent, -0.32).normalize();
+    const bodyR = THREE.MathUtils.lerp(rStart, rEnd, Math.pow(t, 0.85));
+    const wave = Math.pow(Math.abs(Math.sin(t * Math.PI * peakCount)), 0.72);
+    const envelope = Math.sin(Math.min(1, t * 1.05) * Math.PI);
+    const finHeight = (0.011 + 0.036 * wave) * (0.28 + 0.9 * envelope);
+
+    const bx = p.x + ridgeDir.x * bodyR * 0.7;
+    const by = p.y + ridgeDir.y * bodyR * 0.7;
+    const bz = p.z + ridgeDir.z * bodyR * 0.7;
+    tip.copy(p).addScaledVector(ridgeDir, bodyR * 0.7 + finHeight);
+
+    positions.push(bx, by, bz, tip.x, tip.y, tip.z);
+    colors.push(rootColor.r, rootColor.g, rootColor.b, edgeColor.r, edgeColor.g, edgeColor.b);
+    if (i < steps) {
+      const a = i * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Cute plump chibi-anime head with UV seam at -Z and front face squarely on +Z (u = 0.5)
+function createAnimeHeadGeometry(radius = 0.215) {
   const geo = new THREE.SphereGeometry(radius, 36, 28);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i);
     let y = pos.getY(i);
     let z = pos.getZ(i);
-    // Gentle anime jaw taper on lower hemisphere + softer cheekbones
     if (y < 0) {
       const t = Math.min(1, -y / radius);
-      const taper = 1 - Math.pow(t, 1.55) * 0.24;
+      // Fuller adorable cheeks with gentle rounded taper to a cute soft chin
+      const cheek = Math.sin(t * Math.PI) * 0.045;
+      const taper = 1 - Math.pow(t, 1.95) * 0.2 + cheek;
       x *= taper;
-      z *= 1 - Math.pow(t, 1.7) * 0.12;
-      if (t > 0.65) y -= (t - 0.65) * 0.032; // delicate chin point
+      z *= 1 - Math.pow(t, 1.85) * 0.09 + cheek * 0.5;
+      if (t > 0.72) y -= (t - 0.72) * 0.022;
     } else {
-      x *= 1.03;
-      z *= 0.96;
+      x *= 1.07;
+      y *= 0.96;
+      z *= 0.98;
     }
     pos.setXYZ(i, x, y, z);
   }
-  geo.rotateY(-Math.PI / 2); // moves u=0.5 (+X) onto +Z front, seam (u=0/1) onto -Z back
+  geo.rotateY(-Math.PI / 2);
   geo.computeVertexNormals();
   return geo;
 }
 
 function drawAnimeFace(ctx, { expression = 'idle', blink = 0, lookX = 0, lookY = 0, mouthOpen = 0 }) {
+  if (!ctx) return;
   const W = 512;
   const H = 512;
   ctx.clearRect(0, 0, W, H);
 
-  // Warm porcelain skin base
-  ctx.fillStyle = '#fdece2';
+  // Soft warm porcelain skin
+  ctx.fillStyle = '#fff0e8';
   ctx.fillRect(0, 0, W, H);
 
-  // Soft vertical chin shading
-  const faceShade = ctx.createLinearGradient(0, 180, 0, 410);
-  faceShade.addColorStop(0, 'rgba(255, 250, 245, 0)');
-  faceShade.addColorStop(1, 'rgba(241, 204, 190, 0.42)');
+  const faceShade = ctx.createLinearGradient(0, 175, 0, 425);
+  faceShade.addColorStop(0, 'rgba(255, 250, 246, 0)');
+  faceShade.addColorStop(1, 'rgba(244, 200, 192, 0.36)');
   ctx.fillStyle = faceShade;
   ctx.fillRect(0, 0, W, H);
 
-  // Soft rose anime blush on cheeks
-  for (const bx of [210, 302]) {
-    const g = ctx.createRadialGradient(bx, 302, 2, bx, 302, 34);
-    g.addColorStop(0, expression === 'sweating' || expression === 'success' ? 'rgba(248, 152, 152, 0.56)' : 'rgba(248, 165, 168, 0.36)');
-    g.addColorStop(1, 'rgba(248, 165, 168, 0)');
+  // Cute rosy peach blush ovals + delicate anime blush lines
+  for (const bx of [200, 312]) {
+    const g = ctx.createRadialGradient(bx, 314, 2, bx, 314, 38);
+    g.addColorStop(0, expression === 'sweating' || expression === 'success' ? 'rgba(255, 148, 152, 0.62)' : 'rgba(255, 168, 170, 0.44)');
+    g.addColorStop(1, 'rgba(255, 168, 170, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.ellipse(bx, 302, 30, 16, 0, 0, Math.PI * 2);
+    ctx.ellipse(bx, 314, 34, 18, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle delicate blush hatch strokes
-    ctx.strokeStyle = 'rgba(232, 128, 134, 0.4)';
-    ctx.lineWidth = 1.6;
-    for (let s = -8; s <= 8; s += 8) {
+    ctx.strokeStyle = 'rgba(235, 126, 134, 0.42)';
+    ctx.lineWidth = 1.9;
+    for (let s = -10; s <= 10; s += 10) {
       ctx.beginPath();
-      ctx.moveTo(bx + s - 2, 306);
-      ctx.lineTo(bx + s + 2, 297);
+      ctx.moveTo(bx + s - 2, 319);
+      ctx.lineTo(bx + s + 3, 309);
       ctx.stroke();
     }
   }
 
-  // Face coordinates centered around (256, 266) — positioned squarely on front +Z hemisphere
-  const eyeY = 266;
-  const eyeXs = [222, 290];
+  // Bigger sparkling chibi-anime eyes centered on +Z face hemisphere
+  const eyeY = 272;
+  const eyeXs = [214, 298];
   const isClosedHappy = expression === 'success' && blink < 0.2;
   const isSleepy = expression === 'resting';
   const effectiveBlink = isSleepy ? 0.92 : blink;
@@ -185,102 +346,100 @@ function drawAnimeFace(ctx, { expression = 'idle', blink = 0, lookX = 0, lookY =
     const dir = side === 0 ? -1 : 1;
 
     if (isClosedHappy) {
-      // Sparkling happy curved eye arcs (^_^)
       ctx.strokeStyle = '#252130';
-      ctx.lineWidth = 5.5;
+      ctx.lineWidth = 6.2;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(ex, eyeY + 8, 22, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.arc(ex, eyeY + 10, 26, Math.PI * 1.1, Math.PI * 1.9);
       ctx.stroke();
       continue;
     }
 
     if (effectiveBlink > 0.78) {
-      // Closed gentle sleeping/blinking eyelash curve
-      ctx.strokeStyle = '#2a2232';
-      ctx.lineWidth = 4.6;
+      ctx.strokeStyle = '#282236';
+      ctx.lineWidth = 5.4;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(ex - 20, eyeY + 2);
-      ctx.quadraticCurveTo(ex, eyeY + 12, ex + 20, eyeY + 2);
+      ctx.moveTo(ex - 25, eyeY + 3);
+      ctx.quadraticCurveTo(ex, eyeY + 15, ex + 25, eyeY + 3);
       ctx.stroke();
       continue;
     }
 
     const openScale = Math.max(0.18, 1 - effectiveBlink);
-    const rx = 21;
-    const ry = 25 * openScale;
+    const rx = 26;
+    const ry = 30 * openScale;
 
     ctx.save();
     ctx.beginPath();
     ctx.ellipse(ex, eyeY, rx, ry, 0, 0, Math.PI * 2);
     ctx.clip();
 
-    // Crisp sclera
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(ex - 26, eyeY - 30, 52, 60);
+    ctx.fillRect(ex - 32, eyeY - 36, 64, 72);
 
-    // Top eyelid cast shadow on sclera
-    ctx.fillStyle = 'rgba(182, 198, 220, 0.45)';
-    ctx.fillRect(ex - 26, eyeY - 30, 52, 16);
+    ctx.fillStyle = 'rgba(176, 198, 224, 0.42)';
+    ctx.fillRect(ex - 32, eyeY - 36, 64, 18);
 
-    // Sapphire-to-cyan gradient iris (Aria canonical eye palette)
-    const ix = ex + lookX * 5.2;
-    const iy = eyeY + 2 + lookY * 3.8;
-    const irisGrad = ctx.createLinearGradient(ix, iy - 22, ix, iy + 22);
-    irisGrad.addColorStop(0, '#0f285e');
-    irisGrad.addColorStop(0.45, '#1e66b8');
-    irisGrad.addColorStop(0.82, '#39c6df');
-    irisGrad.addColorStop(1, '#98f5ee');
+    // Rich sapphire -> azure -> cyan -> aqua jewel gradient iris
+    const ix = ex + lookX * 5.8;
+    const iy = eyeY + 2 + lookY * 4.2;
+    const irisGrad = ctx.createLinearGradient(ix, iy - 27, ix, iy + 27);
+    irisGrad.addColorStop(0, '#0d255c');
+    irisGrad.addColorStop(0.42, '#1d69c2');
+    irisGrad.addColorStop(0.78, '#3bd4ee');
+    irisGrad.addColorStop(1, '#a6fff6');
     ctx.fillStyle = irisGrad;
     ctx.beginPath();
-    ctx.ellipse(ix, iy, 15.5, 19.5 * openScale, 0, 0, Math.PI * 2);
+    ctx.ellipse(ix, iy, 19.5, 24.5 * openScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Soft glowing lower crescent inside iris
-    ctx.fillStyle = 'rgba(164, 252, 245, 0.65)';
+    // Glowing aqua lower crescent
+    ctx.fillStyle = 'rgba(176, 255, 248, 0.78)';
     ctx.beginPath();
-    ctx.ellipse(ix, iy + 9 * openScale, 10, 5.5 * openScale, 0, 0, Math.PI * 2);
+    ctx.ellipse(ix, iy + 11 * openScale, 13, 7 * openScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Deep sapphire pupil
-    ctx.fillStyle = '#0e1d3b';
+    ctx.fillStyle = '#0c1936';
     ctx.beginPath();
-    ctx.ellipse(ix, iy + 1, 6.2, 8.2 * openScale, 0, 0, Math.PI * 2);
+    ctx.ellipse(ix, iy + 1, 7.6, 10.2 * openScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Twin anime white catchlights
+    // Lush sparkling anime catchlights (main oval + lower orb + micro star glint)
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.ellipse(ix - 5.5, iy - 7.5 * openScale, 5.2, 4.4 * openScale, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(ix - 7, iy - 9.5 * openScale, 6.8, 5.6 * openScale, -0.35, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(ix + 6, iy + 5 * openScale, 2.5, 0, Math.PI * 2);
+    ctx.arc(ix + 7.5, iy + 6.5 * openScale, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(ix + 8, iy - 9 * openScale, 2.0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
 
-    // Upper winged anime eyelash
-    ctx.strokeStyle = '#1f1b2b';
-    ctx.lineWidth = 5.4;
+    // Thick adorable curved upper eyelash with soft outer wing
+    ctx.strokeStyle = '#1f1b2e';
+    ctx.lineWidth = 6.2;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(ex - rx - dir * 1.5, eyeY - 2 * openScale);
-    ctx.quadraticCurveTo(ex, eyeY - ry - 5, ex + rx + dir * 4.5, eyeY - 4 * openScale);
+    ctx.quadraticCurveTo(ex, eyeY - ry - 6, ex + rx + dir * 5.2, eyeY - 5 * openScale);
     ctx.stroke();
 
-    // Soft lower lash hint
-    ctx.strokeStyle = 'rgba(42, 34, 52, 0.55)';
-    ctx.lineWidth = 2.0;
+    ctx.strokeStyle = 'rgba(42, 34, 58, 0.48)';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(ex - 11, eyeY + ry + 0.5);
-    ctx.quadraticCurveTo(ex, eyeY + ry + 3, ex + 11, eyeY + ry + 0.5);
+    ctx.moveTo(ex - 13, eyeY + ry + 0.5);
+    ctx.quadraticCurveTo(ex, eyeY + ry + 3.5, ex + 13, eyeY + ry + 0.5);
     ctx.stroke();
   }
 
-  // Expressive eyebrows
-  ctx.strokeStyle = '#5a6875';
-  ctx.lineWidth = 3.0;
+  // Soft expressive eyebrows
+  ctx.strokeStyle = '#627082';
+  ctx.lineWidth = 3.2;
   ctx.lineCap = 'round';
   const browTilt =
     expression === 'working' ? 5 :
@@ -292,71 +451,71 @@ function drawAnimeFace(ctx, { expression = 'idle', blink = 0, lookX = 0, lookY =
     const ex = eyeXs[side];
     const sgn = side === 0 ? 1 : -1;
     ctx.beginPath();
-    ctx.moveTo(ex - 16 * sgn, eyeY - 38 + browDrop - browTilt * 0.5);
-    ctx.quadraticCurveTo(ex, eyeY - 44 + browDrop, ex + 15 * sgn, eyeY - 36 + browDrop + browTilt);
+    ctx.moveTo(ex - 18 * sgn, eyeY - 44 + browDrop - browTilt * 0.5);
+    ctx.quadraticCurveTo(ex, eyeY - 50 + browDrop, ex + 16 * sgn, eyeY - 42 + browDrop + browTilt);
     ctx.stroke();
   }
 
-  // Tiny delicate nose dot
-  ctx.fillStyle = 'rgba(216, 162, 148, 0.72)';
+  // Tiny cute dot nose
+  ctx.fillStyle = 'rgba(218, 160, 148, 0.72)';
   ctx.beginPath();
-  ctx.arc(256, 294, 2.2, 0, Math.PI * 2);
+  ctx.arc(256, 304, 2.3, 0, Math.PI * 2);
   ctx.fill();
 
-  // Dynamic mouth + lip-sync
-  const mouthY = 324;
+  // Dynamic sweet mouth + lip-sync
+  const mouthY = 334;
   ctx.lineCap = 'round';
   if (mouthOpen > 0.22) {
-    ctx.fillStyle = '#cf6f77';
-    ctx.strokeStyle = '#7e3b42';
-    ctx.lineWidth = 2.2;
+    ctx.fillStyle = '#e07a84';
+    ctx.strokeStyle = '#8a3d46';
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.ellipse(256, mouthY, 9.5 + mouthOpen * 4, 4 + mouthOpen * 8.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(256, mouthY, 10.5 + mouthOpen * 4.5, 4.5 + mouthOpen * 9.5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#f2a1a6';
+    ctx.fillStyle = '#f8aab2';
     ctx.beginPath();
-    ctx.ellipse(256, mouthY + 3.5, 6.5, 3.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(256, mouthY + 3.5, 7, 3.6, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (expression === 'sweating') {
     ctx.strokeStyle = '#995358';
-    ctx.lineWidth = 2.8;
+    ctx.lineWidth = 3.0;
     ctx.beginPath();
-    ctx.moveTo(244, mouthY + 2);
-    ctx.quadraticCurveTo(250, mouthY - 3, 256, mouthY + 2);
-    ctx.quadraticCurveTo(262, mouthY + 7, 268, mouthY + 2);
+    ctx.moveTo(242, mouthY + 2);
+    ctx.quadraticCurveTo(249, mouthY - 3, 256, mouthY + 2);
+    ctx.quadraticCurveTo(263, mouthY + 7, 270, mouthY + 2);
     ctx.stroke();
   } else if (expression === 'awaiting' || expression === 'observing') {
-    ctx.strokeStyle = '#9e5c62';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(256, mouthY - 2, 7.5, Math.PI * 0.15, Math.PI * 0.85);
-    ctx.stroke();
-  } else {
-    // Signature gentle Aria smile
-    ctx.strokeStyle = '#9c5860';
+    ctx.strokeStyle = '#a25c64';
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.moveTo(242, mouthY - 2);
-    ctx.quadraticCurveTo(256, mouthY + 9, 270, mouthY - 2);
+    ctx.arc(256, mouthY - 2, 8.2, Math.PI * 0.12, Math.PI * 0.88);
+    ctx.stroke();
+  } else {
+    // Sweet gentle anime cat-hint smile
+    ctx.strokeStyle = '#9f5862';
+    ctx.lineWidth = 3.0;
+    ctx.beginPath();
+    ctx.moveTo(240, mouthY - 2);
+    ctx.quadraticCurveTo(248, mouthY + 8, 256, mouthY + 3);
+    ctx.quadraticCurveTo(264, mouthY + 8, 272, mouthY - 2);
     ctx.stroke();
   }
 
-  // Sweat drop overlay on temple for `sweating` state
   if (expression === 'sweating') {
     ctx.fillStyle = '#80e5ff';
     ctx.strokeStyle = '#2c86b5';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(318, 224);
-    ctx.quadraticCurveTo(331, 244, 318, 252);
-    ctx.quadraticCurveTo(305, 244, 318, 224);
+    ctx.moveTo(328, 224);
+    ctx.quadraticCurveTo(342, 246, 328, 254);
+    ctx.quadraticCurveTo(314, 246, 328, 224);
     ctx.fill();
     ctx.stroke();
   }
 }
 
-function makeFourPointStarGeo(outerR = 0.042, innerR = 0.011) {
+function makeFourPointStarGeo(outerR = 0.04, innerR = 0.01) {
   const s = new THREE.Shape();
   for (let i = 0; i < 8; i++) {
     const r = i % 2 === 0 ? outerR : innerR;
@@ -372,201 +531,258 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
   const group = new THREE.Group();
   group.name = 'aria-avatar-3d';
 
-  const gradMap = createToonGradientMap();
+  const disposables = [];
+  const track = (obj) => {
+    if (obj?.isBufferGeometry || obj?.isMaterial || obj?.isTexture) disposables.push(obj);
+    return obj;
+  };
 
-  const outlineMat = new THREE.MeshBasicMaterial({
-    color: theme === 'night' ? 0x0e1922 : 0x1a2530,
-    side: THREE.BackSide,
-  });
+  const gradMap = track(createToonGradientMap());
+  const outlineMat = track(
+    new THREE.MeshBasicMaterial({
+      color: theme === 'night' ? 0x0e1922 : 0x1a2530,
+      side: THREE.BackSide,
+    })
+  );
 
-  // Dynamic face texture
-  const faceCanvas = document.createElement('canvas');
-  faceCanvas.width = 512;
-  faceCanvas.height = 512;
-  const faceCtx = faceCanvas.getContext('2d');
+  // Dynamic anime face texture (safe in non-DOM Node checks)
+  let faceCanvas = null;
+  let faceCtx = null;
+  let faceTex = null;
   const faceState = { expression: 'idle', blink: 0, lookX: 0, lookY: 0, mouthOpen: 0 };
-  drawAnimeFace(faceCtx, faceState);
-  const faceTex = new THREE.CanvasTexture(faceCanvas);
-  faceTex.colorSpace = THREE.SRGBColorSpace;
-  faceTex.anisotropy = 4;
+  if (typeof document !== 'undefined') {
+    faceCanvas = document.createElement('canvas');
+    faceCanvas.width = 512;
+    faceCanvas.height = 512;
+    faceCtx = faceCanvas.getContext('2d');
+    drawAnimeFace(faceCtx, faceState);
+    faceTex = track(new THREE.CanvasTexture(faceCanvas));
+    faceTex.colorSpace = THREE.SRGBColorSpace;
+    faceTex.anisotropy = 4;
+  }
 
-  // Canonical Aria cel-shaded materials
-  const skinMat = new THREE.MeshToonMaterial({ color: 0xfdece2, gradientMap: gradMap });
-  const faceMat = new THREE.MeshToonMaterial({ map: faceTex, gradientMap: gradMap });
-  const hairMat = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: gradMap });
-  const hairBaseMat = new THREE.MeshToonMaterial({ color: 0xeef3f6, gradientMap: gradMap });
-  const navyMat = new THREE.MeshToonMaterial({ color: 0x20283c, gradientMap: gradMap });
-  const skirtMat = new THREE.MeshToonMaterial({ color: 0x242d46, gradientMap: gradMap });
-  const shirtMat = new THREE.MeshToonMaterial({ color: 0xf4f7fa, gradientMap: gradMap });
-  const laceMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradMap });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9ba74, roughness: 0.34, metalness: 0.72 });
-  const ribbonJadeMat = new THREE.MeshToonMaterial({ color: 0x56d4c2, gradientMap: gradMap });
-  const hornMat = new THREE.MeshStandardMaterial({
-    color: 0x5ce2cf,
-    emissive: 0x25a899,
-    emissiveIntensity: theme === 'night' ? 0.58 : 0.34,
-    roughness: 0.28,
-    metalness: 0.08,
-    transparent: true,
-    opacity: 0.94,
-  });
-  const tailMat = new THREE.MeshToonMaterial({ color: 0x45c8bc, gradientMap: gradMap });
-  const tailBellyMat = new THREE.MeshToonMaterial({ color: 0xc2f2e8, gradientMap: gradMap });
-  const orbCoreMat = new THREE.MeshBasicMaterial({ color: 0x9cfef0, transparent: true, opacity: 0.92 });
-  const orbShellMat = new THREE.MeshBasicMaterial({ color: 0x46e0cc, transparent: true, opacity: 0.34, depthWrite: false });
-  const orbRingMat = new THREE.MeshBasicMaterial({ color: 0xbafef4, transparent: true, opacity: 0.65, side: THREE.DoubleSide });
-  const starMat = new THREE.MeshBasicMaterial({ color: 0xf9e296, side: THREE.DoubleSide });
-  const bootMat = new THREE.MeshToonMaterial({ color: 0x1c2336, gradientMap: gradMap });
-  const cupMat = new THREE.MeshToonMaterial({ color: 0x62c5b6, gradientMap: gradMap });
+  // Canonical Aria cel-shaded & crystal materials
+  const skinMat = track(new THREE.MeshToonMaterial({ color: 0xfff0e8, gradientMap: gradMap }));
+  const faceMat = track(
+    new THREE.MeshToonMaterial({
+      ...(faceTex ? { map: faceTex } : { color: 0xfff0e8 }),
+      gradientMap: gradMap,
+    })
+  );
+  const hairMat = track(new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: gradMap }));
+  const hairBaseMat = track(new THREE.MeshToonMaterial({ color: 0xf0f5f8, gradientMap: gradMap }));
+  const navyMat = track(new THREE.MeshToonMaterial({ color: 0x1f283f, gradientMap: gradMap }));
+  const skirtMat = track(new THREE.MeshToonMaterial({ color: 0x242e48, gradientMap: gradMap }));
+  const shirtMat = track(new THREE.MeshToonMaterial({ color: 0xf7f9fc, gradientMap: gradMap }));
+  const sockMat = track(new THREE.MeshToonMaterial({ color: 0xf2f5fa, gradientMap: gradMap }));
+  const laceMat = track(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: gradMap }));
+  const goldMat = track(new THREE.MeshStandardMaterial({ color: 0xdbb974, roughness: 0.3, metalness: 0.72 }));
+  const ribbonJadeMat = track(new THREE.MeshToonMaterial({ color: 0x4fdac8, gradientMap: gradMap }));
+  const hornMat = track(
+    new THREE.MeshPhysicalMaterial({
+      vertexColors: true,
+      roughness: 0.16,
+      metalness: 0.05,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.12,
+      transparent: true,
+      opacity: 0.9,
+      emissive: new THREE.Color(0x2fd4c0),
+      emissiveIntensity: theme === 'night' ? 0.85 : 0.48,
+    })
+  );
+  const hornCoreMat = track(new THREE.MeshBasicMaterial({ color: 0xccfff8, transparent: true, opacity: 0.65 }));
+  const scaleTex = track(createDragonScaleTexture());
+  const tailMat = track(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      ...(scaleTex ? { map: scaleTex } : { color: 0x44c8ba }),
+      roughness: 0.3,
+      metalness: 0.06,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.28,
+      emissive: new THREE.Color(0x1b8e84),
+      emissiveIntensity: theme === 'night' ? 0.48 : 0.24,
+    })
+  );
+  const crestMat = track(
+    new THREE.MeshPhysicalMaterial({
+      vertexColors: true,
+      roughness: 0.2,
+      metalness: 0.04,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      emissive: new THREE.Color(0x4be6d4),
+      emissiveIntensity: 0.48,
+      depthWrite: false,
+    })
+  );
+  const orbCoreMat = track(new THREE.MeshBasicMaterial({ color: 0xa6fff4, transparent: true, opacity: 0.95 }));
+  const orbShellMat = track(new THREE.MeshBasicMaterial({ color: 0x46e0cc, transparent: true, opacity: 0.34, depthWrite: false }));
+  const orbRingMat = track(new THREE.MeshBasicMaterial({ color: 0xbafef4, transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
+  const starMat = track(new THREE.MeshBasicMaterial({ color: 0xffe89e, side: THREE.DoubleSide }));
+  const bootMat = track(new THREE.MeshToonMaterial({ color: 0x1c2336, gradientMap: gradMap }));
+  const cupMat = track(new THREE.MeshToonMaterial({ color: 0x62c5b6, gradientMap: gradMap }));
 
-  // ── Humanoid Bone Hierarchy (Total height ~1.63m grounded at y=0) ──
+  // ── Cute Chibi-Anime Hierarchy (~3.8-head proportions, grounded at y=0, total ~1.48m) ──
   const hips = new THREE.Group();
-  hips.position.set(0, 0.86, 0);
+  hips.position.set(0, 0.7, 0);
   group.add(hips);
 
   const spine = new THREE.Group();
   hips.add(spine);
 
   const chest = new THREE.Group();
-  chest.position.set(0, 0.16, 0);
+  chest.position.set(0, 0.14, 0);
   spine.add(chest);
 
   const neck = new THREE.Group();
-  neck.position.set(0, 0.22, 0);
+  neck.position.set(0, 0.19, 0);
   chest.add(neck);
 
   const head = new THREE.Group();
-  head.position.set(0, 0.2, 0.01);
+  head.position.set(0, 0.215, 0.01);
   neck.add(head);
 
-  // Pelvis / Waist core
-  const pelvisMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.125, 0.12, 16), skirtMat);
-  pelvisMesh.scale.set(1.08, 1, 0.82);
-  pelvisMesh.position.y = -0.02;
+  // Compact pelvis & fuller bell-flared pleated skirt with scalloped white lace trim
+  const pelvisMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.128, 0.11, 16), skirtMat);
+  pelvisMesh.scale.set(1.08, 1, 0.85);
+  pelvisMesh.position.y = -0.01;
   hips.add(pelvisMesh);
 
-  // Fluted dark navy pleated skirt (18 overlapping pleats + white lace bottom trim)
   const skirtGroup = new THREE.Group();
-  skirtGroup.position.y = 0.02;
+  skirtGroup.position.y = 0.03;
   hips.add(skirtGroup);
-  const skirtBase = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.268, 0.34, 24, 1, false), skirtMat);
-  skirtBase.position.y = -0.17;
-  skirtBase.scale.set(1.05, 1, 0.92);
+  const skirtBase = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.292, 0.3, 24, 1, false), skirtMat);
+  skirtBase.position.y = -0.15;
+  skirtBase.scale.set(1.06, 1, 0.94);
   skirtBase.castShadow = true;
   skirtBase.receiveShadow = true;
-  addAnimeOutline(skirtBase, 1.032, outlineMat);
+  addAnimeOutline(skirtBase, 1.028, outlineMat);
   skirtGroup.add(skirtBase);
 
-  const pleatCount = 16;
-  const pleatGeo = new THREE.BoxGeometry(0.056, 0.33, 0.016);
-  for (let i = 0; i < pleatCount; i++) {
-    const a = (i / pleatCount) * Math.PI * 2;
+  const pleatGeo = new THREE.BoxGeometry(0.058, 0.29, 0.016);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
     const pleat = new THREE.Mesh(pleatGeo, skirtMat);
-    pleat.position.set(Math.sin(a) * 0.195 * 1.05, -0.175, Math.cos(a) * 0.195 * 0.92);
+    pleat.position.set(Math.sin(a) * 0.205 * 1.06, -0.152, Math.cos(a) * 0.205 * 0.94);
     pleat.rotation.y = a;
-    pleat.rotation.x = -0.34;
+    pleat.rotation.x = -0.44;
     pleat.castShadow = true;
     skirtGroup.add(pleat);
   }
-  const laceTrim = new THREE.Mesh(new THREE.TorusGeometry(0.258, 0.016, 8, 28), laceMat);
+  const laceTrim = new THREE.Mesh(new THREE.TorusGeometry(0.282, 0.018, 8, 28), laceMat);
   laceTrim.rotation.x = Math.PI / 2;
-  laceTrim.position.y = -0.335;
-  laceTrim.scale.set(1.06, 0.93, 0.7);
+  laceTrim.position.y = -0.295;
+  laceTrim.scale.set(1.06, 0.94, 0.72);
   skirtGroup.add(laceTrim);
 
-  // Torso: white collared shirt + cropped dark navy blazer with gold trim
-  const waistShirt = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.105, 0.2, 16), shirtMat);
-  waistShirt.scale.set(1.08, 1, 0.76);
-  waistShirt.position.y = 0.09;
+  // Petite torso: crisp white shirt + navy cropped blazer with antique-gold trim
+  const waistShirt = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.1, 0.17, 16), shirtMat);
+  waistShirt.scale.set(1.08, 1, 0.78);
+  waistShirt.position.y = 0.08;
   waistShirt.castShadow = true;
   spine.add(waistShirt);
 
-  const chestShirt = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.118, 0.22, 16), shirtMat);
-  chestShirt.scale.set(1.12, 1, 0.76);
-  chestShirt.position.y = 0.1;
+  const chestShirt = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.112, 0.19, 16), shirtMat);
+  chestShirt.scale.set(1.12, 1, 0.78);
+  chestShirt.position.y = 0.09;
   chestShirt.castShadow = true;
   chest.add(chestShirt);
 
-  // Blazer side panels (cropped open front revealing crisp white shirt)
   for (const side of [-1, 1]) {
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.31, 0.19), navyMat);
-    panel.position.set(side * 0.1, 0.06, -0.005);
-    panel.rotation.z = side * -0.06;
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.27, 0.18), navyMat);
+    panel.position.set(side * 0.095, 0.05, -0.005);
+    panel.rotation.z = side * -0.07;
     panel.castShadow = true;
-    addAnimeOutline(panel, 1.036, outlineMat);
+    addAnimeOutline(panel, 1.034, outlineMat);
     chest.add(panel);
 
-    // Gold lapel trim accent
-    const goldEdge = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.26, 0.018), goldMat);
-    goldEdge.position.set(side * 0.048, 0.08, 0.092);
+    const goldEdge = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.22, 0.016), goldMat);
+    goldEdge.position.set(side * 0.044, 0.068, 0.088);
     goldEdge.rotation.z = side * -0.14;
     chest.add(goldEdge);
 
-    // Gold bottom hem bar
-    const goldHem = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.011, 0.2), goldMat);
-    goldHem.position.set(side * 0.1, -0.09, -0.004);
+    const goldHem = new THREE.Mesh(new THREE.BoxGeometry(0.122, 0.011, 0.19), goldMat);
+    goldHem.position.set(side * 0.095, -0.082, -0.004);
     chest.add(goldHem);
   }
-  const blazerBack = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.31, 0.08), navyMat);
-  blazerBack.position.set(0, 0.06, -0.072);
+  const blazerBack = new THREE.Mesh(new THREE.BoxGeometry(0.258, 0.27, 0.08), navyMat);
+  blazerBack.position.set(0, 0.05, -0.068);
   blazerBack.castShadow = true;
-  addAnimeOutline(blazerBack, 1.034, outlineMat);
+  addAnimeOutline(blazerBack, 1.032, outlineMat);
   chest.add(blazerBack);
 
-  // Shirt collar
   for (const side of [-1, 1]) {
-    const col = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.045, 0.018), shirtMat);
-    col.position.set(side * 0.046, 0.205, 0.072);
-    col.rotation.set(0.32, side * 0.35, side * -0.45);
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.045, 0.018), shirtMat);
+    col.position.set(side * 0.044, 0.18, 0.072);
+    col.rotation.set(0.32, side * 0.35, side * -0.42);
     chest.add(col);
   }
 
-  // Signature turquoise-jade neck ribbon bow + glowing pearl brooch
+  // Fluffy turquoise neck ribbon bow + glowing pearl-jade brooch
   const ribbonGroup = new THREE.Group();
-  ribbonGroup.position.set(0, 0.175, 0.106);
+  ribbonGroup.position.set(0, 0.155, 0.104);
   chest.add(ribbonGroup);
   for (const side of [-1, 1]) {
-    const loop = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), ribbonJadeMat);
-    loop.scale.set(1.35, 0.72, 0.42);
-    loop.position.set(side * 0.04, 0, 0);
-    loop.rotation.z = side * 0.24;
+    const loop = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), ribbonJadeMat);
+    loop.scale.set(1.38, 0.78, 0.44);
+    loop.position.set(side * 0.044, 0, 0);
+    loop.rotation.z = side * 0.22;
     ribbonGroup.add(loop);
 
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.115, 0.012), ribbonJadeMat);
-    tail.position.set(side * 0.024, -0.065, 0);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.11, 0.012), ribbonJadeMat);
+    tail.position.set(side * 0.026, -0.062, 0);
     tail.rotation.z = side * 0.26;
     ribbonGroup.add(tail);
   }
-  const brooch = new THREE.Mesh(new THREE.SphereGeometry(0.02, 12, 12), hornMat);
-  brooch.position.set(0, 0, 0.012);
+  const brooch = new THREE.Mesh(new THREE.SphereGeometry(0.023, 14, 12), hornMat);
+  brooch.position.set(0, 0, 0.014);
   ribbonGroup.add(brooch);
 
-  // Neck
-  const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.048, 0.11, 12), skinMat);
-  neckMesh.position.y = 0.03;
+  // Short dainty neck
+  const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.085, 12), skinMat);
+  neckMesh.position.y = 0.025;
   neck.add(neckMesh);
 
-  // ── Head, Sculpted Anime Face, Hair & Dragon Horns ──
-  const headMesh = new THREE.Mesh(createAnimeHeadGeometry(0.175), faceMat);
+  // ── Adorable Plump Chibi Head, Fluffy Hair, Ahoge & Crystal Horns ──
+  const headMesh = new THREE.Mesh(createAnimeHeadGeometry(0.215), faceMat);
   headMesh.castShadow = true;
-  addAnimeOutline(headMesh, 1.028, outlineMat);
+  headMesh.receiveShadow = false; // prevents shadow-map acne stripes on cute anime face
+  addAnimeOutline(headMesh, 1.024, outlineMat);
   head.add(headMesh);
 
-  // Soft hair crown dome
-  const crownGeo = new THREE.SphereGeometry(0.19, 28, 22, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  // Rounded hair crown dome
+  const crownGeo = new THREE.SphereGeometry(0.232, 30, 22, 0, Math.PI * 2, 0, Math.PI * 0.56);
   const crown = new THREE.Mesh(crownGeo, hairBaseMat);
-  crown.position.set(0, 0.02, -0.012);
-  crown.scale.set(1.03, 1.01, 1.04);
+  crown.position.set(0, 0.02, -0.014);
+  crown.scale.set(1.06, 0.99, 1.05);
   crown.castShadow = true;
-  addAnimeOutline(crown, 1.028, outlineMat);
+  addAnimeOutline(crown, 1.024, outlineMat);
   head.add(crown);
 
-  // Front wispy silver-white bangs framing eyes cleanly
+  // Cute bouncy silver-mint ahoge (바보털) on top of crown!
+  const ahogePivot = new THREE.Group();
+  ahogePivot.position.set(0.01, 0.238, 0.025);
+  head.add(ahogePivot);
+  const ahogeCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.022, 0.068, 0.012),
+    new THREE.Vector3(-0.028, 0.115, 0.024),
+    new THREE.Vector3(-0.056, 0.092, 0.02),
+  ]);
+  ahogePivot.add(new THREE.Mesh(makeOmbreTube(ahogeCurve, 0.019, 0.004, 12, 8, 0xf2f7fa, 0x62e0cf, 0.8), hairMat));
+
+  // Fluffy 7-strand wispy front bangs framing big sparkling eyes
   const bangDefs = [
-    [-0.1, 0.16, 0.11, -0.09, 0.04, 0.195, -0.075, -0.02, 0.185, 0.042, 0.014],
-    [-0.04, 0.17, 0.12, -0.03, 0.05, 0.2, -0.018, -0.005, 0.188, 0.04, 0.012],
-    [0.02, 0.17, 0.12, 0.025, 0.045, 0.2, 0.032, -0.01, 0.188, 0.038, 0.013],
-    [0.08, 0.16, 0.11, 0.09, 0.04, 0.195, 0.098, -0.025, 0.182, 0.04, 0.013],
+    [-0.145, 0.18, 0.12, -0.148, 0.05, 0.23, -0.126, -0.025, 0.215, 0.044, 0.014],
+    [-0.095, 0.2, 0.135, -0.092, 0.06, 0.242, -0.075, -0.01, 0.228, 0.042, 0.013],
+    [-0.046, 0.21, 0.142, -0.044, 0.068, 0.248, -0.032, 0.002, 0.232, 0.04, 0.012],
+    [0.0, 0.212, 0.144, 0.002, 0.072, 0.25, 0.006, 0.008, 0.234, 0.036, 0.012],
+    [0.046, 0.21, 0.142, 0.048, 0.068, 0.248, 0.042, 0.002, 0.232, 0.04, 0.012],
+    [0.096, 0.2, 0.135, 0.102, 0.058, 0.242, 0.09, -0.015, 0.226, 0.042, 0.013],
+    [0.145, 0.18, 0.12, 0.152, 0.045, 0.228, 0.136, -0.03, 0.212, 0.044, 0.014],
   ];
   for (const b of bangDefs) {
     const curve = new THREE.CatmullRomCurve3([
@@ -574,164 +790,168 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
       new THREE.Vector3(b[3], b[4], b[5]),
       new THREE.Vector3(b[6], b[7], b[8]),
     ]);
-    const strand = new THREE.Mesh(makeOmbreTube(curve, b[9], b[10], 10, 6, 0xf2f6f8, 0xd9efee, 0.65), hairMat);
+    const strand = new THREE.Mesh(makeOmbreTube(curve, b[9], b[10], 10, 7, 0xf3f7fa, 0xcff2f0, 0.68), hairMat);
     strand.castShadow = true;
     head.add(strand);
   }
 
-  // Side cheek-framing locks (mint-cyan ombre tips, animated lightly as PhysBones)
+  // Fuller cheek-framing side locks (mint-cyan ombre tips)
   const hairLocks = [];
   for (const side of [-1, 1]) {
     const lockPivot = new THREE.Group();
-    lockPivot.position.set(side * 0.165, 0.08, 0.075);
+    lockPivot.position.set(side * 0.208, 0.08, 0.082);
     head.add(lockPivot);
 
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.03, 0),
-      new THREE.Vector3(side * 0.035, -0.11, 0.035),
-      new THREE.Vector3(side * 0.02, -0.24, 0.01),
-      new THREE.Vector3(side * 0.055, -0.35, 0.025),
+      new THREE.Vector3(0, 0.04, 0),
+      new THREE.Vector3(side * 0.042, -0.1, 0.04),
+      new THREE.Vector3(side * 0.028, -0.23, 0.018),
+      new THREE.Vector3(side * 0.072, -0.32, 0.03),
     ]);
-    const lockMesh = new THREE.Mesh(makeOmbreTube(curve, 0.056, 0.014, 14, 8, 0xeef3f6, 0x5cd8c8, 0.72), hairMat);
+    const lockMesh = new THREE.Mesh(makeOmbreTube(curve, 0.068, 0.016, 14, 9, 0xf0f5f8, 0x56dac9, 0.72), hairMat);
     lockMesh.castShadow = true;
-    addAnimeOutline(lockMesh, 1.032, outlineMat);
+    addAnimeOutline(lockMesh, 1.028, outlineMat);
     lockPivot.add(lockMesh);
     hairLocks.push({ pivot: lockPivot, side });
   }
 
-  // Layered shoulder-length back hair curtain fading to mint-cyan tips
+  // Fluffy flared shoulder-length bob back curtain
   const backHairGroup = new THREE.Group();
-  backHairGroup.position.set(0, 0.06, -0.05);
+  backHairGroup.position.set(0, 0.06, -0.055);
   head.add(backHairGroup);
-  const backAngles = [-0.85, -0.58, -0.32, -0.08, 0.16, 0.42, 0.68, 0.92];
+  const backAngles = [-0.95, -0.7, -0.45, -0.2, 0.05, 0.3, 0.55, 0.8, 1.02];
   for (const ang of backAngles) {
-    const sx = Math.sin(ang) * 0.145;
-    const sz = -Math.cos(ang) * 0.12;
-    const flare = 0.06 + Math.abs(Math.sin(ang)) * 0.05;
+    const sx = Math.sin(ang) * 0.185;
+    const sz = -Math.cos(ang) * 0.155;
+    const flare = 0.12 + Math.abs(Math.sin(ang)) * 0.08;
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(sx * 0.85, 0.09, sz * 0.82),
-      new THREE.Vector3(sx * 1.12, -0.08, sz * 1.14),
-      new THREE.Vector3(sx * 1.24, -0.24, sz * 1.22),
-      new THREE.Vector3(sx * (1.26 + flare), -0.37, sz * 1.32),
+      new THREE.Vector3(sx * 0.86, 0.1, sz * 0.82),
+      new THREE.Vector3(sx * 1.15, -0.08, sz * 1.12),
+      new THREE.Vector3(sx * 1.28, -0.23, sz * 1.2),
+      new THREE.Vector3(sx * (1.34 + flare), -0.33, sz * 1.32),
     ]);
-    const curtain = new THREE.Mesh(makeOmbreTube(curve, 0.068, 0.018, 14, 7, 0xecf2f5, 0x62d9ca, 0.8), hairMat);
+    const curtain = new THREE.Mesh(makeOmbreTube(curve, 0.078, 0.02, 14, 8, 0xeef4f7, 0x5cd8c7, 0.78), hairMat);
     curtain.castShadow = true;
-    addAnimeOutline(curtain, 1.028, outlineMat);
+    addAnimeOutline(curtain, 1.026, outlineMat);
     backHairGroup.add(curtain);
   }
 
-  // Twisted side bun on Aria's left (+X) tied with dark navy ribbon bow & fluttering tails
+  // Fluffy side bun on Aria's left (+X) + dark navy ribbon bow
   const bunGroup = new THREE.Group();
-  bunGroup.position.set(0.195, 0.055, -0.095);
+  bunGroup.position.set(0.24, 0.08, -0.1);
   head.add(bunGroup);
-  const bunMain = new THREE.Mesh(new THREE.SphereGeometry(0.082, 16, 14), hairBaseMat);
-  bunMain.scale.set(0.95, 0.92, 0.98);
+  const bunMain = new THREE.Mesh(new THREE.SphereGeometry(0.098, 18, 14), hairBaseMat);
+  bunMain.scale.set(0.96, 0.94, 0.98);
   bunMain.castShadow = true;
-  addAnimeOutline(bunMain, 1.036, outlineMat);
+  addAnimeOutline(bunMain, 1.032, outlineMat);
   bunGroup.add(bunMain);
-  const bunSwirl = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.02, 8, 18), hairBaseMat);
+  const bunSwirl = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.022, 8, 18), hairBaseMat);
   bunSwirl.rotation.y = Math.PI * 0.45;
   bunGroup.add(bunSwirl);
 
   const bowGroup = new THREE.Group();
-  bowGroup.position.set(0.04, -0.055, 0.03);
+  bowGroup.position.set(0.045, -0.068, 0.032);
   bunGroup.add(bowGroup);
   for (const s of [-1, 1]) {
-    const bowLoop = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), navyMat);
-    bowLoop.scale.set(1.2, 0.65, 0.42);
-    bowLoop.position.set(s * 0.035, 0.006, 0);
-    bowLoop.rotation.z = s * 0.35;
+    const bowLoop = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 10), navyMat);
+    bowLoop.scale.set(1.22, 0.68, 0.42);
+    bowLoop.position.set(s * 0.04, 0.006, 0);
+    bowLoop.rotation.z = s * 0.34;
     bowGroup.add(bowLoop);
   }
   const bowTailPivots = [];
   for (const s of [-1, 1]) {
     const tp = new THREE.Group();
-    tp.position.set(s * 0.015, -0.012, 0);
+    tp.position.set(s * 0.016, -0.014, 0);
     bowGroup.add(tp);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.14, 0.01), navyMat);
-    tail.position.set(s * 0.016, -0.07, 0);
-    tail.rotation.z = s * 0.22;
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.145, 0.01), navyMat);
+    tail.position.set(s * 0.018, -0.072, 0);
+    tail.rotation.z = s * 0.24;
     tp.add(tail);
     bowTailPivots.push({ pivot: tp, s });
   }
 
-  // Canonical jade cloud hairpin on Aria's left fringe (+X front-temple)
+  // Jade cloud hairpin on left fringe (+X front-temple)
   const hairpin = new THREE.Group();
-  hairpin.position.set(0.118, 0.105, 0.168);
+  hairpin.position.set(0.142, 0.118, 0.198);
   hairpin.rotation.set(0.12, 0.56, -0.18);
   head.add(hairpin);
-  for (const [cx, cy, cr] of [[-0.022, -0.006, 0.02], [0, 0.01, 0.025], [0.024, -0.005, 0.019]]) {
+  for (const [cx, cy, cr] of [[-0.024, -0.006, 0.022], [0, 0.012, 0.028], [0.026, -0.006, 0.021]]) {
     const puff = new THREE.Mesh(new THREE.SphereGeometry(cr, 12, 10), ribbonJadeMat);
-    puff.scale.set(1.05, 0.85, 0.48);
+    puff.scale.set(1.08, 0.86, 0.46);
     puff.position.set(cx, cy, 0);
     hairpin.add(puff);
   }
 
-  // Pair of translucent cyan-jade branched coral dragon horns
+  // Fluted clearcoat translucent crystal-jade coral dragon horns + gold root collars
   for (const side of [-1, 1]) {
     const hGroup = new THREE.Group();
-    hGroup.position.set(side * 0.095, 0.15, 0.03);
-    hGroup.rotation.set(-0.22, side * 0.18, side * -0.26);
+    hGroup.position.set(side * 0.105, 0.175, 0.032);
+    hGroup.rotation.set(-0.2, side * 0.14, side * -0.26);
     head.add(hGroup);
+
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.0055, 8, 20), goldMat);
+    collar.rotation.x = Math.PI * 0.5;
+    collar.position.y = 0.008;
+    hGroup.add(collar);
 
     const mainCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(side * 0.025, 0.068, -0.012),
-      new THREE.Vector3(side * 0.052, 0.132, -0.004),
-      new THREE.Vector3(side * 0.036, 0.19, 0.014),
+      new THREE.Vector3(side * 0.022, 0.068, -0.01),
+      new THREE.Vector3(side * 0.052, 0.135, -0.002),
+      new THREE.Vector3(side * 0.038, 0.198, 0.018),
     ]);
-    const mainHorn = new THREE.Mesh(makeOmbreTube(mainCurve, 0.028, 0.008, 12, 8, 0x3ecab8, 0xa8fff0), hornMat);
-    hGroup.add(mainHorn);
+    hGroup.add(new THREE.Mesh(makeSculptedTube(mainCurve, 0.03, 0.006, 20, 12, 0x22ab9b, 0xbafff4, { fluteAmp: 0.07, fluteFreq: 5 }), hornMat));
+    hGroup.add(new THREE.Mesh(makeSculptedTube(mainCurve, 0.009, 0.002, 14, 8, 0xa8fff4, 0xeafffc), hornCoreMat));
 
-    const tine1Curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.02, 0.058, -0.01),
-      new THREE.Vector3(side * 0.064, 0.095, 0.018),
-      new THREE.Vector3(side * 0.082, 0.128, 0.03),
+    const tine1 = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.018, 0.058, -0.008),
+      new THREE.Vector3(side * 0.066, 0.098, 0.018),
+      new THREE.Vector3(side * 0.088, 0.135, 0.03),
     ]);
-    hGroup.add(new THREE.Mesh(makeOmbreTube(tine1Curve, 0.016, 0.006, 8, 6, 0x4ddbc8, 0xb2fff3), hornMat));
+    hGroup.add(new THREE.Mesh(makeSculptedTube(tine1, 0.017, 0.004, 12, 10, 0x3ad0bf, 0xc2fff6, { fluteAmp: 0.05, fluteFreq: 4 }), hornMat));
 
-    const tine2Curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.04, 0.112, -0.006),
-      new THREE.Vector3(side * 0.012, 0.148, -0.032),
-      new THREE.Vector3(side * 0.002, 0.172, -0.042),
+    const tine2 = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.04, 0.114, -0.004),
+      new THREE.Vector3(side * 0.01, 0.15, -0.03),
+      new THREE.Vector3(0, 0.178, -0.038),
     ]);
-    hGroup.add(new THREE.Mesh(makeOmbreTube(tine2Curve, 0.013, 0.005, 7, 6, 0x62e5d4, 0xb8fff5), hornMat));
+    hGroup.add(new THREE.Mesh(makeSculptedTube(tine2, 0.014, 0.0035, 10, 10, 0x52e0cf, 0xd0fff8, { fluteAmp: 0.04, fluteFreq: 4 }), hornMat));
   }
 
-  // ── Articulated Arms (Blazer Sleeves + White Cuffs + Gold Trim + Hands) ──
+  // ── Cute Soft Arms (Blazer Sleeves + White Cuffs + Gold Trim + Rounded Hands) ──
   function makeArm(side) {
     const upperPivot = new THREE.Group();
-    upperPivot.position.set(side * 0.18, 0.165, 0);
+    upperPivot.position.set(side * 0.17, 0.14, 0);
     chest.add(upperPivot);
 
-    const upperMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.04, 0.24, 12), navyMat);
-    upperMesh.position.y = -0.12;
+    const upperMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.2, 14), navyMat);
+    upperMesh.position.y = -0.1;
     upperMesh.castShadow = true;
-    addAnimeOutline(upperMesh, 1.04, outlineMat);
+    addAnimeOutline(upperMesh, 1.036, outlineMat);
     upperPivot.add(upperMesh);
 
     const elbowPivot = new THREE.Group();
-    elbowPivot.position.set(0, -0.24, 0);
+    elbowPivot.position.set(0, -0.2, 0);
     upperPivot.add(elbowPivot);
 
-    const foreMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.034, 0.21, 12), navyMat);
-    foreMesh.position.y = -0.105;
+    const foreMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.038, 0.18, 14), navyMat);
+    foreMesh.position.y = -0.09;
     foreMesh.castShadow = true;
-    addAnimeOutline(foreMesh, 1.04, outlineMat);
+    addAnimeOutline(foreMesh, 1.036, outlineMat);
     elbowPivot.add(foreMesh);
 
-    // White folded cuff + gold band
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.037, 0.042, 12), shirtMat);
-    cuff.position.y = -0.205;
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.04, 0.04, 14), shirtMat);
+    cuff.position.y = -0.175;
     elbowPivot.add(cuff);
-    const cuffGold = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.005, 6, 16), goldMat);
+    const cuffGold = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.005, 6, 16), goldMat);
     cuffGold.rotation.x = Math.PI / 2;
-    cuffGold.position.y = -0.186;
+    cuffGold.position.y = -0.158;
     elbowPivot.add(cuffGold);
 
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), skinMat);
-    hand.scale.set(0.86, 1.15, 0.68);
-    hand.position.y = -0.255;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 12), skinMat);
+    hand.scale.set(0.92, 1.05, 0.78);
+    hand.position.y = -0.22;
     elbowPivot.add(hand);
 
     return { upperPivot, elbowPivot, hand };
@@ -740,47 +960,45 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
   const leftArm = makeArm(1);
   const rightArm = makeArm(-1);
 
-  // Optional celadon teacup prop mounted in right hand during `tea` emote
-  const teacup = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.028, 0.056, 14), cupMat);
-  teacup.position.set(0, -0.28, 0.042);
+  const teacup = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.028, 0.056, 14), cupMat);
+  teacup.position.set(0, -0.24, 0.046);
   teacup.rotation.x = 0.25;
   teacup.visible = false;
   rightArm.elbowPivot.add(teacup);
 
-  // ── Articulated Legs & Dark Navy Ankle Boots ──
+  // ── Cute Chibi Legs, White Knee-High Socks & Rounded Ankle Boots ──
   function makeLeg(side) {
     const thighPivot = new THREE.Group();
     thighPivot.position.set(side * 0.082, -0.02, 0);
     hips.add(thighPivot);
 
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.046, 0.36, 14), skinMat);
-    thigh.position.y = -0.18;
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.048, 0.28, 14), skinMat);
+    thigh.position.y = -0.14;
     thigh.castShadow = true;
-    addAnimeOutline(thigh, 1.032, outlineMat);
+    addAnimeOutline(thigh, 1.03, outlineMat);
     thighPivot.add(thigh);
 
     const kneePivot = new THREE.Group();
-    kneePivot.position.set(0, -0.36, 0);
+    kneePivot.position.set(0, -0.28, 0);
     thighPivot.add(kneePivot);
 
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.036, 0.34, 14), skinMat);
-    shin.position.y = -0.17;
-    shin.castShadow = true;
-    addAnimeOutline(shin, 1.032, outlineMat);
-    kneePivot.add(shin);
+    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.04, 0.24, 14), sockMat);
+    sock.position.y = -0.12;
+    sock.castShadow = true;
+    addAnimeOutline(sock, 1.03, outlineMat);
+    kneePivot.add(sock);
 
-    // Ankle boot
-    const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.042, 0.14, 14), bootMat);
-    bootShaft.position.y = -0.35;
+    const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.14, 14), bootMat);
+    bootShaft.position.y = -0.295;
     bootShaft.castShadow = true;
-    addAnimeOutline(bootShaft, 1.04, outlineMat);
+    addAnimeOutline(bootShaft, 1.036, outlineMat);
     kneePivot.add(bootShaft);
 
-    const bootFoot = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), bootMat);
-    bootFoot.scale.set(0.95, 0.68, 1.65);
-    bootFoot.position.set(0, -0.445, 0.036);
+    const bootFoot = new THREE.Mesh(new THREE.SphereGeometry(0.054, 14, 12), bootMat);
+    bootFoot.scale.set(0.98, 0.72, 1.55);
+    bootFoot.position.set(0, -0.375, 0.032);
     bootFoot.castShadow = true;
-    addAnimeOutline(bootFoot, 1.04, outlineMat);
+    addAnimeOutline(bootFoot, 1.036, outlineMat);
     kneePivot.add(bootFoot);
 
     return { thighPivot, kneePivot };
@@ -789,68 +1007,56 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
   const leftLeg = makeLeg(1);
   const rightLeg = makeLeg(-1);
 
-  // ── 6-Bone Articulated Sinuous Turquoise-Jade Dragon Tail ──
-  const tailBones = [];
-  let parentBone = hips;
-  const segLen = 0.175;
-  for (let i = 0; i < 6; i++) {
-    const b = new THREE.Group();
-    if (i === 0) {
-      b.position.set(0, -0.05, -0.12);
-      b.rotation.x = 0.25;
-    } else {
-      b.position.set(0, 0.035, -segLen);
-    }
-    parentBone.add(b);
+  // ── Scaled S-Curve Turquoise-Jade Dragon Tail + Scalloped Dorsal Fin Ribbon ──
+  const tailRoot = new THREE.Group();
+  tailRoot.name = 'aria-chibi-dragon-tail';
+  tailRoot.position.set(0, -0.02, -0.11);
+  hips.add(tailRoot);
 
-    const r1 = THREE.MathUtils.lerp(0.068, 0.022, i / 6);
-    const r2 = THREE.MathUtils.lerp(0.068, 0.016, (i + 1) / 6);
-    const seg = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, segLen * 1.15, 10), tailMat);
-    seg.rotation.x = -Math.PI / 2;
-    seg.position.set(0, 0.018, -segLen * 0.5);
-    seg.castShadow = true;
-    addAnimeOutline(seg, 1.042, outlineMat);
-    b.add(seg);
+  const tailPts = [
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.1, -0.1, -0.15),
+    new THREE.Vector3(0.26, -0.14, -0.25),
+    new THREE.Vector3(0.41, -0.02, -0.22),
+    new THREE.Vector3(0.46, 0.18, -0.17),
+    new THREE.Vector3(0.4, 0.35, -0.14),
+    new THREE.Vector3(0.48, 0.46, -0.11),
+  ];
+  const tailCurve = new THREE.CatmullRomCurve3(tailPts);
+  const tailMesh = new THREE.Mesh(
+    makeSculptedTube(tailCurve, 0.06, 0.0085, 44, 14, 0x22998e, 0x7af5e4, {
+      power: 0.9,
+      scaleX: 0.95,
+      scaleY: 1.06,
+      tipCap: true,
+    }),
+    tailMat
+  );
+  tailMesh.castShadow = true;
+  tailRoot.add(tailMesh);
 
-    // Pale mint ventral scale strip
-    const belly = new THREE.Mesh(new THREE.CylinderGeometry(r2 * 0.72, r1 * 0.72, segLen * 1.08, 8), tailBellyMat);
-    belly.rotation.x = -Math.PI / 2;
-    belly.position.set(0, 0.002, -segLen * 0.5);
-    b.add(belly);
+  tailRoot.add(new THREE.Mesh(makeScallopedFinRibbon(tailCurve, 0.06, 0.0085, 48, 9), crestMat));
 
-    // Dorsal ridge fin
-    const fin = new THREE.Mesh(new THREE.ConeGeometry(r1 * 0.42, 0.055 + (5 - i) * 0.006, 4), hornMat);
-    fin.position.set(0, r1 * 0.92 + 0.024, -segLen * 0.5);
-    fin.rotation.x = -0.35;
-    b.add(fin);
+  const tipPos = tailPts[tailPts.length - 1];
+  const tipDir = new THREE.Vector3().subVectors(tipPos, tailPts[tailPts.length - 2]).normalize();
+  const tipSpade = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.092, 6), crestMat);
+  tipSpade.position.copy(tipPos).addScaledVector(tipDir, 0.028);
+  tipSpade.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tipDir);
+  tipSpade.scale.set(0.55, 1, 1.25);
+  tailRoot.add(tipSpade);
 
-    // Leafy dragon tail flame tuft on final bone
-    if (i === 5) {
-      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.19, 6), hornMat);
-      tuft.rotation.x = -Math.PI / 2 + 0.25;
-      tuft.scale.set(0.75, 1, 1.25);
-      tuft.position.set(0, 0.04, -segLen - 0.05);
-      b.add(tuft);
-    }
-
-    tailBones.push(b);
-    parentBone = b;
-  }
-
-  // ── Hovering Glowing Jade Spirit Orb (여의주) + Tilted Orbital Ring + 4-Point Stars ──
+  // ── Hovering Glowing Jade Spirit Orb (여의주) + Tilted Orbital Ring + Stars ──
   const orbGroup = new THREE.Group();
-  orbGroup.position.set(-0.34, 1.18, 0.28);
+  orbGroup.position.set(-0.38, 1.02, 0.28);
   group.add(orbGroup);
 
-  const orbCore = new THREE.Mesh(new THREE.SphereGeometry(0.088, 20, 16), orbCoreMat);
-  orbGroup.add(orbCore);
-  const orbShell = new THREE.Mesh(new THREE.SphereGeometry(0.128, 20, 16), orbShellMat);
-  orbGroup.add(orbShell);
-  const orbRing = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.008, 8, 36), orbRingMat);
+  orbGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.072, 20, 16), orbCoreMat));
+  orbGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.106, 20, 16), orbShellMat));
+  const orbRing = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.007, 8, 36), orbRingMat);
   orbRing.rotation.set(Math.PI * 0.42, 0.35, 0);
   orbGroup.add(orbRing);
 
-  const starGeo = makeFourPointStarGeo(0.036, 0.009);
+  const starGeo = makeFourPointStarGeo(0.032, 0.008);
   const stars = [0, 1, 2].map((i) => {
     const st = new THREE.Mesh(starGeo, starMat);
     orbGroup.add(st);
@@ -864,7 +1070,7 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
   let activeEmote = null;
   let emoteTimer = 0;
   let speechTimer = 0;
-  let blinkCooldown = 3.2;
+  let blinkCooldown = 2.8;
   let blinkProgress = -1;
   let lastFaceDrawTime = 0;
   let walkCycle = 0;
@@ -873,7 +1079,8 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
   function setTheme(nextTheme) {
     const isNight = nextTheme === 'night';
     outlineMat.color.setHex(isNight ? 0x0e1922 : 0x1a2530);
-    hornMat.emissiveIntensity = isNight ? 0.62 : 0.34;
+    hornMat.emissiveIntensity = isNight ? 0.9 : 0.48;
+    tailMat.emissiveIntensity = isNight ? 0.48 : 0.24;
   }
 
   function update(dt, elapsed, opts = {}) {
@@ -887,7 +1094,6 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
       reducedMotion = false,
     } = opts;
 
-    // Trigger choreographed emote
     if (incomingEmoteAt && incomingEmoteAt !== lastEmoteAt) {
       lastEmoteAt = incomingEmoteAt;
       activeEmote = lastEmote || 'wave';
@@ -898,7 +1104,6 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
       speechTimer = 3.4;
     }
 
-    // Smooth locomotion along ground toward targetPos
     let moveSpeed = 0;
     if (targetPos) {
       const dx = targetPos.x - group.position.x;
@@ -926,12 +1131,11 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
       group.rotation.y = facingYaw;
     }
 
-    // Natural head & eye look-at toward player
     let lookYaw = 0;
     let lookPitch = 0;
     if (playerPos) {
       const pdx = playerPos.x - group.position.x;
-      const pdy = playerPos.y - (group.position.y + 1.46);
+      const pdy = playerPos.y - (group.position.y + 1.24);
       const pdz = playerPos.z - group.position.z;
       const distXZ = Math.max(0.001, Math.hypot(pdx, pdz));
       if (distXZ < 12) {
@@ -940,7 +1144,6 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
       }
     }
 
-    // Emote & speech timers
     let emotePhase = 0;
     if (emoteTimer > 0) {
       emoteTimer = Math.max(0, emoteTimer - dt);
@@ -949,14 +1152,13 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
     }
     if (speechTimer > 0) speechTimer = Math.max(0, speechTimer - dt);
 
-    // Randomized natural blinking
     let blink = 0;
     if (!reducedMotion) {
       if (blinkProgress >= 0) {
         blinkProgress += dt / 0.16;
         if (blinkProgress >= 1) {
           blinkProgress = -1;
-          blinkCooldown = 2.6 + Math.random() * 2.8;
+          blinkCooldown = 2.4 + Math.random() * 2.6;
         } else {
           blink = Math.sin(blinkProgress * Math.PI);
         }
@@ -966,103 +1168,115 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
       }
     }
 
-    // Mouth lip-sync during active speech
     const mouthOpen = !reducedMotion && speechTimer > 0
       ? Math.max(0, Math.sin(elapsed * 16) * 0.5 + 0.5) * Math.min(1, speechTimer * 1.5)
       : 0;
 
-    // Redraw dynamic face texture cleanly (throttled when idle, responsive on state changes)
     const effectiveExpr =
       activeEmote === 'wave' || activeEmote === 'celebrate' || activeEmote === 'sparkle' ? 'success' :
       activeEmote === 'rest' ? 'resting' :
       activeEmote === 'focus' ? 'working' :
       expression;
 
-    const faceDirty =
-      faceState.expression !== effectiveExpr ||
-      Math.abs(faceState.blink - blink) > 0.08 ||
-      Math.abs(faceState.mouthOpen - mouthOpen) > 0.12 ||
-      Math.abs(faceState.lookX - lookYaw / 0.85) > 0.12 ||
-      Math.abs(faceState.lookY - lookPitch / 0.42) > 0.12;
+    if (faceCtx && faceTex) {
+      const faceDirty =
+        faceState.expression !== effectiveExpr ||
+        Math.abs(faceState.blink - blink) > 0.08 ||
+        Math.abs(faceState.mouthOpen - mouthOpen) > 0.12 ||
+        Math.abs(faceState.lookX - lookYaw / 0.85) > 0.12 ||
+        Math.abs(faceState.lookY - lookPitch / 0.42) > 0.12;
 
-    if (faceDirty && elapsed - lastFaceDrawTime >= 0.03) {
-      faceState.expression = effectiveExpr;
-      faceState.blink = blink;
-      faceState.mouthOpen = mouthOpen;
-      faceState.lookX = clampAngle(lookYaw / 0.85, 1);
-      faceState.lookY = clampAngle(lookPitch / 0.42, 1);
-      drawAnimeFace(faceCtx, faceState);
-      faceTex.needsUpdate = true;
-      lastFaceDrawTime = elapsed;
+      if (faceDirty && elapsed - lastFaceDrawTime >= 0.03) {
+        faceState.expression = effectiveExpr;
+        faceState.blink = blink;
+        faceState.mouthOpen = mouthOpen;
+        faceState.lookX = clampAngle(lookYaw / 0.85, 1);
+        faceState.lookY = clampAngle(lookPitch / 0.42, 1);
+        drawAnimeFace(faceCtx, faceState);
+        faceTex.needsUpdate = true;
+        lastFaceDrawTime = elapsed;
+      }
     }
 
-    // Breathing & locomotion cycles
     const isWalking = moveSpeed > 0.18;
     const motion = reducedMotion ? 0 : 1;
     if (isWalking && motion) walkCycle += dt * Math.min(8.5, 3.2 + moveSpeed * 2.2);
-    const breath = motion ? Math.sin(elapsed * 2.1) : 0;
+    const breath = motion ? Math.sin(elapsed * 2.15) : 0;
+    const sway = motion ? Math.sin(elapsed * 0.85) : 0;
 
-    // Base resting pose targets
-    let hipY = 0.86 + breath * 0.008;
+    // Periodic adorable `orb_cradle` idle gesture (mirrors VRM Aria's signature pose!)
+    const cycleT = elapsed % 16;
+    const wCradle = motion ? smoothstep01(4.5, 6.0, cycleT) * (1 - smoothstep01(10.5, 12.0, cycleT)) : 0;
+
+    let hipY = 0.7 + breath * 0.012;
     let spineX = 0;
-    let chestX = breath * 0.025;
-    let headZ = motion ? Math.sin(elapsed * 0.9) * 0.025 : 0;
-    let lArmX = 0.08, lArmZ = 0.16, lElbowX = -0.18;
-    let rArmX = 0.08, rArmZ = -0.16, rElbowX = -0.18;
+    let chestX = breath * 0.028;
+    let headZ = motion ? Math.sin(elapsed * 0.9) * 0.055 : 0;
+    let lArmX = THREE.MathUtils.lerp(0.06 + sway * 0.08, 0.08, wCradle);
+    let lArmZ = 0.22 + breath * 0.03;
+    let lElbowX = -0.26 - breath * 0.06;
+    let rArmX = THREE.MathUtils.lerp(0.06 - sway * 0.08, -0.82, wCradle);
+    let rArmZ = THREE.MathUtils.lerp(-0.22 - breath * 0.03, -0.34, wCradle);
+    let rElbowX = THREE.MathUtils.lerp(-0.26 - breath * 0.06, -0.78, wCradle);
     let lLegX = 0, lKneeX = 0, rLegX = 0, rKneeX = 0;
-    let orbTargetX = -0.34, orbTargetY = 1.18 + breath * 0.055, orbTargetZ = 0.28;
+    let orbTargetX = THREE.MathUtils.lerp(-0.38 + sway * 0.04, -0.3, wCradle);
+    let orbTargetY = THREE.MathUtils.lerp(1.02 + breath * 0.05, 1.18 + breath * 0.02, wCradle);
+    let orbTargetZ = THREE.MathUtils.lerp(0.28, 0.34, wCradle);
     teacup.visible = false;
 
     if (isWalking && motion) {
       const sw = Math.sin(walkCycle);
-      hipY = 0.86 + Math.abs(Math.cos(walkCycle)) * 0.032;
-      lLegX = sw * 0.42;
-      lKneeX = Math.max(0, -sw) * 0.35;
-      rLegX = -sw * 0.42;
-      rKneeX = Math.max(0, sw) * 0.35;
-      lArmX = -sw * 0.28;
-      rArmX = sw * 0.28;
+      hipY = 0.7 + Math.abs(Math.cos(walkCycle)) * 0.042;
+      lLegX = sw * 0.44;
+      lKneeX = Math.max(0, -sw) * 0.38;
+      rLegX = -sw * 0.44;
+      rKneeX = Math.max(0, sw) * 0.38;
+      lArmX = -sw * 0.32;
+      rArmX = sw * 0.32;
+      lElbowX = -0.3;
+      rElbowX = -0.3;
       spineX = 0.06;
     } else if (activeEmote) {
       if (activeEmote === 'wave') {
-        rArmX = -2.35;
-        rArmZ = -0.55;
-        rElbowX = -0.35 + (motion ? Math.sin(emotePhase * Math.PI * 5) * 0.32 : 0);
-        headZ = 0.12;
-        hipY += motion ? Math.abs(Math.sin(emotePhase * Math.PI * 2)) * 0.04 : 0;
+        rArmX = -2.28;
+        rArmZ = -0.52;
+        rElbowX = -0.32 + (motion ? Math.sin(emotePhase * Math.PI * 5) * 0.32 : 0);
+        headZ = 0.14;
+        hipY += motion ? Math.abs(Math.sin(emotePhase * Math.PI * 2)) * 0.045 : 0;
       } else if (activeEmote === 'celebrate' || activeEmote === 'sparkle') {
-        lArmX = -2.45; lArmZ = 0.38; lElbowX = -0.22;
-        rArmX = -2.45; rArmZ = -0.38; rElbowX = -0.22;
-        hipY += motion ? Math.abs(Math.sin(emotePhase * Math.PI * 3)) * 0.16 * (1 - emotePhase * 0.4) : 0;
-        orbTargetX = 0; orbTargetY = 1.88; orbTargetZ = 0.12;
+        lArmX = -2.35; lArmZ = 0.42; lElbowX = -0.22;
+        rArmX = -2.35; rArmZ = -0.42; rElbowX = -0.22;
+        hipY += motion ? Math.abs(Math.sin(emotePhase * Math.PI * 3)) * 0.15 * (1 - emotePhase * 0.4) : 0;
+        orbTargetX = 0; orbTargetY = 1.66; orbTargetZ = 0.14;
       } else if (activeEmote === 'focus') {
-        lArmX = -1.05; lArmZ = -0.22; lElbowX = -0.65;
-        rArmX = -1.05; rArmZ = 0.22; rElbowX = -0.65;
-        orbTargetX = 0; orbTargetY = 1.12; orbTargetZ = 0.38;
+        lArmX = -1.0; lArmZ = -0.2; lElbowX = -0.62;
+        rArmX = -1.0; rArmZ = 0.2; rElbowX = -0.62;
+        orbTargetX = 0; orbTargetY = 0.96; orbTargetZ = 0.36;
         chestX = 0.08;
       } else if (activeEmote === 'tea') {
         teacup.visible = true;
-        rArmX = -1.15; rArmZ = 0.12; rElbowX = -0.52;
-        spineX = 0.18;
+        rArmX = -1.08; rArmZ = 0.14; rElbowX = -0.5;
+        spineX = 0.16;
       } else if (activeEmote === 'rest') {
-        hipY = 0.8 + breath * 0.015;
+        hipY = 0.65 + breath * 0.015;
         chestX = 0.09;
         headZ = -0.14;
-        lArmX = -0.22; rArmX = -0.22;
+        lArmX = -0.2; rArmX = -0.2;
       } else if (activeEmote === 'observe') {
-        rArmX = -1.42; rArmZ = 0.3; rElbowX = -1.15;
-        headZ = 0.15;
+        rArmX = -1.36; rArmZ = 0.3; rElbowX = -1.1;
+        headZ = 0.16;
       }
     } else if (expression === 'working') {
-      lArmX = -0.68; rArmX = -0.68; lElbowX = -0.7; rElbowX = -0.7;
-      orbTargetX = 0; orbTargetY = 1.16; orbTargetZ = 0.42;
+      lArmX = -0.65; rArmX = -0.65; lElbowX = -0.65; rElbowX = -0.65;
+      orbTargetX = 0; orbTargetY = 1.0; orbTargetZ = 0.4;
     } else if (expression === 'resting') {
-      headZ = -0.09;
+      headZ = -0.1;
       chestX = 0.06;
     }
 
-    const poseAlpha = smoothFactor(9, dt);
+    const poseAlpha = smoothFactor(8, dt);
     hips.position.y = THREE.MathUtils.lerp(hips.position.y, hipY, poseAlpha);
+    hips.rotation.z = THREE.MathUtils.lerp(hips.rotation.z, sway * 0.032, poseAlpha);
     spine.rotation.x = THREE.MathUtils.lerp(spine.rotation.x, spineX, poseAlpha);
     chest.rotation.x = THREE.MathUtils.lerp(chest.rotation.x, chestX, poseAlpha);
 
@@ -1084,32 +1298,28 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
     rightLeg.thighPivot.rotation.x = THREE.MathUtils.lerp(rightLeg.thighPivot.rotation.x, rLegX, poseAlpha);
     rightLeg.kneePivot.rotation.x = THREE.MathUtils.lerp(rightLeg.kneePivot.rotation.x, rKneeX, poseAlpha);
 
-    // PhysBone-like gentle lag on cheek hair locks & bow ribbon tails
     if (motion) {
+      ahogePivot.rotation.z = Math.sin(elapsed * 2.8) * 0.14 + Math.min(0.25, moveSpeed * 0.08);
       for (const hl of hairLocks) {
-        hl.pivot.rotation.z = hl.side * (0.04 + Math.sin(elapsed * 1.9 + hl.side) * 0.035) + moveSpeed * 0.05 * hl.side;
+        hl.pivot.rotation.z = hl.side * (0.04 + Math.sin(elapsed * 1.9 + hl.side) * 0.04) + moveSpeed * 0.05 * hl.side;
         hl.pivot.rotation.x = Math.cos(elapsed * 1.5) * 0.025 + Math.min(0.18, moveSpeed * 0.08);
       }
       for (const bt of bowTailPivots) {
         bt.pivot.rotation.z = bt.s * 0.08 + Math.sin(elapsed * 2.6 + bt.s) * 0.08;
         bt.pivot.rotation.x = Math.sin(elapsed * 1.7) * 0.06 + Math.min(0.25, moveSpeed * 0.12);
       }
-      // Sinuous 6-bone turquoise dragon tail wave
-      tailBones.forEach((b, idx) => {
-        b.rotation.y = Math.sin(elapsed * 1.85 - idx * 0.58) * (0.14 + idx * 0.045);
-        b.rotation.x = (idx === 0 ? 0.25 : 0.08) + Math.cos(elapsed * 1.25 - idx * 0.42) * 0.045;
-      });
+      tailRoot.rotation.y = Math.sin(elapsed * (isWalking ? 3.8 : 1.7)) * (isWalking ? 0.12 : 0.075);
+      tailRoot.rotation.z = Math.cos(elapsed * 1.15) * 0.035;
     }
 
-    // Hovering glowing jade spirit orb & orbiting golden 4-point stars
     orbGroup.position.x = THREE.MathUtils.lerp(orbGroup.position.x, orbTargetX, poseAlpha);
     orbGroup.position.y = THREE.MathUtils.lerp(orbGroup.position.y, orbTargetY, poseAlpha);
     orbGroup.position.z = THREE.MathUtils.lerp(orbGroup.position.z, orbTargetZ, poseAlpha);
     if (motion) {
-      orbRing.rotation.z += dt * (activeEmote === 'focus' || activeEmote === 'celebrate' ? 2.4 : 0.72);
+      orbRing.rotation.z += dt * (activeEmote === 'focus' || activeEmote === 'celebrate' ? 2.4 : 0.8 + wCradle * 0.8);
       for (const s of stars) {
         const a = elapsed * 1.45 + s.phase;
-        s.mesh.position.set(Math.cos(a) * 0.19, Math.sin(a * 1.7) * 0.09, Math.sin(a) * 0.19);
+        s.mesh.position.set(Math.cos(a) * 0.175, Math.sin(a * 1.7) * 0.08, Math.sin(a) * 0.175);
         s.mesh.rotation.z = a;
       }
     }
@@ -1132,18 +1342,13 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
         else if (pos) triangles += pos.count / 3;
       }
     });
-    return { meshes, triangles: Math.round(triangles), tailBones: tailBones.length };
+    return { meshes, triangles: Math.round(triangles), kind: 'builtin-chibi' };
   }
 
   function dispose() {
-    gradMap.dispose();
-    faceTex.dispose();
+    for (const d of disposables) d.dispose?.();
     group.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();
-      if (obj.material) {
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of mats) m.dispose();
-      }
     });
   }
 

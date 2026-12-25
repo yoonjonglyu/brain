@@ -541,6 +541,11 @@ test('v0.4 VRM/GLB avatar store validates magic header, persists/serves/deletes 
     assert.match(html, /@pixiv\/three-vrm/);
     assert.match(html, /id="avatar-dropzone"/);
     assert.match(html, /id="avatar-file-input"/);
+    assert.match(html, /id="btn-avatar-preset"/);
+    assert.match(html, /id="btn-avatar-reset"/);
+
+    const appJs = await (await fetch(`${baseUrl}/app.js`)).text();
+    assert.match(appJs, /\/api\/world\/avatar\/setup/);
   } finally {
     await srv.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -655,6 +655,17 @@ def build_aria_vrm(
     tmp_path.write_bytes(out_bytes)
     os.replace(str(tmp_path), str(output_path))
 
+    # Mirror to shared preset cache so the UI 1-click button switches instantaneously
+    preset_cache = Path.home() / ".cache" / "yongyeon" / "aria-vrm-shibu-v1.1.vrm"
+    try:
+        if output_path.resolve() != preset_cache.resolve():
+            preset_cache.parent.mkdir(parents=True, exist_ok=True)
+            pc_tmp = preset_cache.with_suffix(preset_cache.suffix + ".tmp")
+            pc_tmp.write_bytes(out_bytes)
+            os.replace(str(pc_tmp), str(preset_cache))
+    except OSError:
+        pass
+
     meta = {
         "filename": "aria-yongyeon-vrm.vrm",
         "format": "vrm",

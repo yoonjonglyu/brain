@@ -944,15 +944,20 @@ function renderAvatarStatus(meta) {
   currentAvatarMeta = meta || null;
   const badge = document.getElementById('avatar-status-badge');
   const resetBtn = document.getElementById('btn-avatar-reset');
+  const presetBtn = document.getElementById('btn-avatar-preset');
   if (!badge || !resetBtn) return;
   if (meta?.url) {
     badge.textContent = `${(meta.format || 'vrm').toUpperCase()} 적용됨`;
     badge.className = 'status-badge badge-working';
     resetBtn.hidden = false;
+    if (presetBtn) {
+      presetBtn.hidden = meta.filename === 'aria-yongyeon-vrm.vrm';
+    }
   } else {
-    badge.textContent = '내장 아리아';
+    badge.textContent = '내장 3D';
     badge.className = 'status-badge badge-ready';
     resetBtn.hidden = true;
+    if (presetBtn) presetBtn.hidden = false;
   }
 }
 
@@ -1000,10 +1005,36 @@ async function uploadAvatarFile(file) {
 
 (function initAvatarControls() {
   const btnUpload = document.getElementById('btn-avatar-upload');
+  const btnPreset = document.getElementById('btn-avatar-preset');
   const fileInput = document.getElementById('avatar-file-input');
   const btnReset = document.getElementById('btn-avatar-reset');
   const dropzone = document.getElementById('avatar-dropzone');
   const stageBox = document.getElementById('stage-container');
+
+  btnPreset?.addEventListener('click', async () => {
+    const origText = btnPreset.textContent;
+    btnPreset.disabled = true;
+    btnPreset.textContent = '⏳ VRM 적용 중...';
+    showSpeech('CC0 아리아 VRM을 준비하고 있어요...');
+    try {
+      const res = await fetch('/api/world/avatar/setup', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!data?.ok) {
+        showSpeech(`아리아 VRM 적용 실패: ${data?.error || res.status}`);
+        return;
+      }
+      renderAvatarStatus(data.avatar);
+      if (activeTab !== 'sanctuary') switchTab('sanctuary');
+      await ensureStageInitialized();
+      await applyAvatarToStage(data.avatar);
+      stage?.walkToAria?.();
+    } catch (err) {
+      showSpeech(`아리아 VRM 적용 오류: ${err?.message || err}`);
+    } finally {
+      btnPreset.disabled = false;
+      btnPreset.textContent = origText;
+    }
+  });
 
   btnUpload?.addEventListener('click', () => fileInput?.click());
   fileInput?.addEventListener('change', (ev) => {
@@ -1017,7 +1048,7 @@ async function uploadAvatarFile(file) {
     if (data?.ok) {
       renderAvatarStatus(null);
       stage?.resetDefaultAvatar?.();
-      showSpeech('내장 3D Aria 아바타로 복원했어요.');
+      showSpeech('귀여운 내장 3D Aria 아바타로 복원했어요.');
     }
   });
 

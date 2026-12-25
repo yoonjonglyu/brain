@@ -3,7 +3,9 @@
 
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { YongyeonKernel } from '../kernel/world-kernel.js';
 import { BrainBridgeClient, resolveAriaStickerPath } from '../bridge/brain-bridge.js';
@@ -13,6 +15,54 @@ import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(MODULE_DIR, '..', 'renderers', 'web-play');
+const PRESET_CACHE_PATH = path.join(os.homedir(), '.cache', 'yongyeon', 'aria-vrm-shibu-v1.1.vrm');
+
+function isValidGlbFile(filePath) {
+  try {
+    if (!fs.existsSync(filePath)) return false;
+    const st = fs.statSync(filePath);
+    if (st.size < 16) return false;
+    const fd = fs.openSync(filePath, 'r');
+    const hdr = Buffer.alloc(4);
+    fs.readSync(fd, hdr, 0, 4, 0);
+    fs.closeSync(fd);
+    return hdr.toString('ascii') === 'glTF';
+  } catch {
+    return false;
+  }
+}
+
+async function runAriaForgeToCache(cachePath) {
+  const forgeScript = path.resolve(MODULE_DIR, '..', '..', 'scripts', 'build_aria_vrm.py');
+  if (!fs.existsSync(forgeScript)) {
+    throw new Error('Aria VRM forge script not found.');
+  }
+  const candidates = process.platform === 'win32'
+    ? [['python'], ['py', '-3'], ['python3']]
+    : [['python3'], ['python']];
+  let pyCmd = null;
+  for (const cand of candidates) {
+    const probe = spawnSync(cand[0], [...cand.slice(1), '-c', 'from PIL import Image; print("ok")'], { encoding: 'utf8' });
+    if (probe.status === 0 && (probe.stdout || '').includes('ok')) {
+      pyCmd = cand;
+      break;
+    }
+  }
+  if (!pyCmd) {
+    const err = new Error('Python 3 + Pillow가 필요합니다 (pip install pillow). 또는 .vrm/.glb 파일을 직접 끌어다 놓으세요.');
+    err.statusCode = 422;
+    throw err;
+  }
+  fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+  await new Promise((resolve, reject) => {
+    const child = spawn(pyCmd[0], [...pyCmd.slice(1), forgeScript, '--output', cachePath], { stdio: 'ignore' });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code === 0 && isValidGlbFile(cachePath)) resolve();
+      else reject(new Error(`Aria VRM build failed (exit ${code}).`));
+    });
+  });
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -479,6 +529,46 @@ export function createYongyeonServer({
         return;
       }
 
+      if (pathname === '/api/world/avatar/setup' && method === 'POST') {
+        try {
+          if (!avatarSetupInFlight) {
+            avatarSetupInFlight = (async () => {
+              // Fast path 1: preset cache already exists locally -> instant swap (<100ms)
+              if (isValidGlbFile(PRESET_CACHE_PATH)) {
+                const buf = fs.readFileSync(PRESET_CACHE_PATH);
+                const avatar = avatarStore.save(buf, 'aria-yongyeon-vrm.vrm');
+                return { cached: true, avatar };
+              }
+              // Fast path 2: active store already has canonical aria-yongyeon-vrm.vrm -> seed cache & return
+              const cur = avatarStore.getInfo();
+              const curBin = cur?.hasCustomAvatar && cur.avatar?.filename === 'aria-yongyeon-vrm.vrm'
+                ? avatarStore.getBinary()
+                : null;
+              if (curBin?.buffer?.length > 1_000_000) {
+                try {
+                  fs.mkdirSync(path.dirname(PRESET_CACHE_PATH), { recursive: true });
+                  fs.writeFileSync(PRESET_CACHE_PATH, curBin.buffer);
+                } catch {}
+                return { cached: true, avatar: cur.avatar };
+              }
+              // Cold path: forge canonical CC0 Aria VRM into preset cache via Python 3 + Pillow
+              await runAriaForgeToCache(PRESET_CACHE_PATH);
+              const buf = fs.readFileSync(PRESET_CACHE_PATH);
+              const avatar = avatarStore.save(buf, 'aria-yongyeon-vrm.vrm');
+              return { cached: false, avatar };
+            })().finally(() => {
+              avatarSetupInFlight = null;
+            });
+          }
+          const result = await avatarSetupInFlight;
+          broadcast('avatar', { hasCustomAvatar: true, avatar: result.avatar });
+          sendJson(res, 200, { ok: true, cached: result.cached, hasCustomAvatar: true, avatar: result.avatar });
+        } catch (err) {
+          sendJson(res, err?.statusCode || 500, { ok: false, error: err?.message || 'Avatar setup failed' });
+        }
+        return;
+      }
+
       if (pathname === '/api/world/avatar' && method === 'DELETE') {
         avatarStore.clear();
         broadcast('avatar', { hasCustomAvatar: false, avatar: null });
@@ -543,6 +633,7 @@ export function createYongyeonServer({
   });
 
   let syncTimer = null;
+  let avatarSetupInFlight = null;
   const start = async () => {
     if (enableBrainBridge) {
       await bridge.syncIntoKernel(kernel).catch(() => {});

@@ -56,7 +56,9 @@ npm.cmd --prefix apps/yongyeon run avatar:status
 npm.cmd --prefix apps/yongyeon run avatar:reset
 ```
 
-- **드래그 앤 드롭 커스텀 아바타**: VRoid Studio / Booth에서 받은 임의의 `.vrm` (0.x / 1.0) 또는 `.glb` 파일을 `3D 용연 · 작업` 탭 우측 `#avatar-dropzone`이나 3D 화면에 끌어다 놓으면 즉시 교체·영구 저장됩니다 (`<dirname(dbPath)>/avatars/aria.vrm`, 대용량 바이너리는 git 외부 보관).
+- **UI 원클릭 전환**: `3D 용연 · 작업` 탭 우측 `#avatar-dropzone`에서 **`🐉 아리아 VRM 적용`**(`POST /api/world/avatar/setup`, 로컬 캐시 히트 시 즉시 전환) ↔ **`✨ 기본 3D 복원`**(`DELETE /api/world/avatar`, 귀여운 3.8등신 치비 애니메풍 내장 3D Aria) ↔ **`📁 파일 업로드`**(`.vrm`/`.glb` 드래그 앤 드롭)을 한 번의 클릭으로 전환할 수 있습니다.
+- **내장 기본 3D Aria (`aria-avatar.js`)**: 다운로드·오프라인 없이 즉시 뜨는 **귀여운 3.8등신 치비 애니메풍** 절차적 3D 모델(둥근 볼살·큰 사파이어→아쿠아 별빛 눈동자·7가닥 앞머리·흔들리는 바보털·클리어코트 청옥 용 뿔·`512×512` 비늘 S자 용 꼬리·물결 등지느러미 리본·`orb_cradle` 동적 대기 모션).
+- **드래그 앤 드롭 커스텀 아바타**: VRoid Studio / Booth에서 받은 임의의 `.vrm` (0.x / 1.0) 또는 `.glb` 파일을 끌어다 놓으면 즉시 교체·영구 저장됩니다 (`<dirname(dbPath)>/avatars/aria.vrm`, 대용량 바이너리는 git 외부 보관).
 - **자동 생성 파이프라인 (`scripts/build_aria_vrm.py`)**:
   - 기반 출처: pixiv VRoid Studio **CC0 1.0 Public Domain** 샘플 `Sendagaya_Shibu.vrm` (16개 `VRMSpringBone`, 표정·립싱크 블렌드셰이프, `MToon` 셰이더 보존).
   - 은백색→민트 시안 단발 옴브레, 사파이어→시안 눈동자, 화이트 셔츠 플라켓 + 옵시디언 네이비·골드 트리밍 의상, 비취 청록 리본, 은은한 복숭아빛 볼터치, 기존 주황색 `"P"` 헤어핀 투명 제거.
