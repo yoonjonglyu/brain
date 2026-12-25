@@ -1,9 +1,9 @@
 # 용연(龍淵 · Yongyeon) 아키텍처 설계서
 
-> **상태**: v0.3 구현 완료 (Brain DOLL 심층 미러 + Claude Duet × VRChat 3D 동행 UI + Three.js r187 1인칭 흑요석 절벽 & 수묵화 산사 성역 + `yongyeon-bridge` 연동)  
+> **상태**: v0.4 구현 완료 (Brain DOLL 양방향 `/v1/dolls/interact` · VRM 아바타 & 모션 클립 플레이어 · System 1 보정 롤아웃 · 옵트인 GNM 표정 미러링 포함)  
 > **개념**: 청룡 `Aria`(Brain DOLL)의 보금자리(용의 둥지·연못), 결정론적·예측형 **월드모델(World Model)**, 그리고 초대된 DOLL들이 교류하는 **연합 메타버스(Federated Sanctuary Metaverse)**  
-> **모노레포 위치**: `apps/yongyeon` (독립 워크스페이스 앱) + `plugins/yongyeon-bridge` (`plugins/sdk` 기반 선택적 브리지 플러그인)  
-> **설계 기준**: Brain `v2.0.10` (`harness/brain` 단일 런타임 비오염 원칙, [`DOLLS_ARCHITECTURE.md`](../harness/brain/docs/DOLLS_ARCHITECTURE.md) v2 및 [`MONOREPO.md`](MONOREPO.md) 준수)
+> **모노레포 위치**: `apps/yongyeon` (독립 워크스페이스 앱) + `plugins/yongyeon-bridge` (`plugins/sdk` 기반 공식 번들 브리지 플러그인) + `plugins/gnm-perception` (비번들 선택형 표정 사이드카)  
+> **설계 기준**: Brain `v2.0.10` (`harness/brain` 단일 런타임 비오염 원칙, [`DOLLS_ARCHITECTURE.md`](../harness/brain/docs/DOLLS_ARCHITECTURE.md) v2 · [`MONOREPO.md`](MONOREPO.md) · [`WORLD_MODEL_DECISION_PLAN.md`](WORLD_MODEL_DECISION_PLAN.md) · [`GNM_INTEGRATION_REVIEW.md`](GNM_INTEGRATION_REVIEW.md) 준수)
 
 ---
 
@@ -282,7 +282,7 @@ plugins/yongyeon-bridge/
 
 ---
 
-## 9. 구현 현황 (v0.3)
+## 9. 구현 현황 (v0.4)
 
 - **`apps/yongyeon`** (`@ryuislabs/yongyeon`):
   - 결정론적 6구역 커널(`src/kernel/seed.js`, `rules.js`, `world-kernel.js`): `pos3d` 좌표, `dollProfile`, `feedCards`(최대 40, `meta.sourceId` 기반 중복 갱신), `pendingApprovals`(최대 12), `despawn_visitor` / `record_card` / `emote` / `create_approval` / `resolve_approval` 액션 및 구버전 `yongyeon.db` 스냅샷 하위 호환 하이드레이션 포함.
@@ -297,7 +297,12 @@ plugins/yongyeon-bridge/
 - **`plugins/yongyeon-bridge`** (`@ryuislabs/brain-plugin-yongyeon-bridge`):
   - `yongyeon_world` 도구 3종(`observeAsync`, `actAsync`, `simulateRolloutAsync`), 용연 미실행 시 우아한 `online: false` 응답.
   - **`ryuis-brain` 통합 배포(안 A)**: `harness/brain/scripts/post_build.js`가 `apps/yongyeon`을 `dist/bundled-apps/yongyeon/`으로, `yongyeon-bridge`를 `dist/bundled-plugins/yongyeon-bridge/`(공식 번들 10번째 플러그인)로 함께 스테이징하며 `brain yongyeon` 경량 런처(`scripts/run_yongyeon.js`)로 즉시 실행 가능(`/plugin install yongyeon-bridge` 지원, 추가 의존성 `0`).
-- **다음 마일스톤**: MVP-4(`metaverse/` Ed25519 서명 초대장·연합 객청 피어 동기화) 및 3D 산사 사운드·계절 이펙트 고도화.
+- **v0.4 확장 (양방향 DOLL · 모션 클립 · GNM · World Model Phase 1–3)**:
+  - **양방향 성역 상호작용 (`POST /v1/dolls/interact`)**: `brain-bridge.js`의 `reportSanctuaryInteraction()`과 `inferSanctuaryAction()`으로 채팅·이모트·휴식/돌봄/제작·롤아웃 커밋을 Brain `dolls.db`에 멱등(`sourceId`)·쿨다운(`10s`)·일일 상한(`energyAbs <= 0.12`, `attachmentAbs <= 8`, `curiosityAbs <= 0.1`)·비밀 마스킹 하에 안전하게 반영한다.
+  - **VRM 1.0 모션 클립 플레이어 & 오프라인 `GNM Body` 리타게터**: 순수 ESM `motion-player.js`(`R_y(π)` 켤레 변환으로 VRM 0.x/1.0 동등성 `maxErr = 1.24e-16`), 기본 큐레이션 6종 `.vrma.json` + `motions/manifest.json`, `#motion-clip-select` 프리뷰 UI, `apps/yongyeon/scripts/retarget_gnm_motion.py`(Python 3.9+/3.12 `uv` 지원, `dist/bundled-apps/yongyeon/scripts/` 스테이징).
+  - **옵트인 실시간 표정 미러링 (`plugins/gnm-perception`)**: npm 번들에서 제외된 비번들 선택형 플러그인과 `127.0.0.1:3399` 로컬 사이드카(기본 OFF, 원본 영상 미저장)를 `openxr-vrm-mapper.js`로 연결해 VRM 표정/고개 미러링을 지원한다.
+  - **System 1 보정 롤아웃 & `DryRunWorldModel`**: 용연 `simulateRollout()`이 `rubricScores`(`goalFit`/`driveAlignment`/`safety`)·`confidence`·`gateDecision`(`execute`/`escalate`/`hitl`)과 옵트인 `decisionScorer`를 계산하며, Brain `harness/brain/src/models/decision/`에 벤더 중립 `DecisionModelAdapter`(`jev` → `small-llm` → `heuristic`), `CalibrationLedger`(Brier/ECE), `DryRunWorldModel`이 추가되었다([`WORLD_MODEL_DECISION_PLAN.md`](WORLD_MODEL_DECISION_PLAN.md)).
+- **다음 마일스톤**: MVP-4(`metaverse/` Ed25519 서명 초대장·연합 객청 피어 동기화), 3D 상호작용 고도화(구조화 행동 안무·실시간 `/v1/events/stream` 정령 투영·음성 립싱크), Phase 4 잠재/시각 월드 모델.
 
 ## Local trust boundary and rollout consistency
 

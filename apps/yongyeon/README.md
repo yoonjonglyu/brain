@@ -112,13 +112,14 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
 | `GET` | `/api/assets/aria/:state.png` | Aria 7표정 스티커 에셋 |
 | `GET` | `/api/world/avatar` | 현재 커스텀 `.vrm`/`.glb` 아바타 메타 조회 |
 | `POST` | `/api/world/avatar` | 커스텀 `.vrm`/`.glb` 바이너리 업로드(최대 60MB, `glTF` 매직 헤더 검증) |
+| `POST` | `/api/world/avatar/setup` | CC0 1.0 기반 아리아 VRM 원클릭 생성·캐시 적용 |
 | `DELETE` | `/api/world/avatar` | 커스텀 아바타 삭제 및 내장 3D Aria 복원 |
 | `GET` | `/api/assets/avatar/current` | 저장된 커스텀 `.vrm`/`.glb` 바이너리 다운로드 |
 
 ## Brain 하네스 연동 모드
 
 용연은 아래 3단계로 자동 폴백 연결됩니다:
-1. **`brain-api`**: `BRAIN_API_URL`(기본 `http://127.0.0.1:3199`)이 열려 있을 때 live REST 채팅(`/v1/sessions/:id/chat`), 하트비트(`/v1/dolls/heartbeat`), 상태 동기화.
+1. **`brain-api`**: `BRAIN_API_URL`(기본 `http://127.0.0.1:3199`)이 열려 있을 때 live REST 채팅(`/v1/sessions/:id/chat`), 하트비트(`/v1/dolls/heartbeat`), 상태 동기화, 그리고 **양방향 성역 상호작용 반영(`POST /v1/dolls/interact`: 채팅·이모트·휴식/돌봄/제작·롤아웃 피드백)**.
 2. **`local-db-mirror`**: Brain HTTP API가 꺼져 있어도 `<BRAIN_DATA_DIR>/dolls/dolls.db`, `tasks/tasks.db`, `gateway/heartbeat.json`, `<BRAIN_HOME>/config/models.json`을 **읽기 전용**(비밀 미노출)으로 미러링해 Aria 게놈·드라이브·신념·목표·저널과 크론/태스크 정령을 반영.
 3. **`standalone`**: Brain 데이터 없이 독립 성역으로 즉시 플레이 가능.
 
