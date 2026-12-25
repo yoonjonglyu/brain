@@ -8,6 +8,8 @@ importers:
 
   .: {}
 
+  apps/yongyeon: {}
+
   harness/brain:
     dependencies:
       '@google/genai':
@@ -105,6 +107,12 @@ importers:
     dependencies:
       '@ryuislabs/brain-plugin-sdk':
         specifier: 0.1.0
+        version: link:../sdk
+
+  plugins/yongyeon-bridge:
+    dependencies:
+      '@ryuislabs/brain-plugin-sdk':
+        specifier: workspace:0.1.0
         version: link:../sdk
 
 packages:

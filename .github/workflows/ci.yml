@@ -81,6 +81,9 @@ jobs:
       - name: Test workspace plugins
         run: pnpm run test:plugins
 
+      - name: Test Yongyeon world and HTTP contracts
+        run: pnpm run test:yongyeon
+
       - name: Build production bundle
         run: pnpm run build
 
