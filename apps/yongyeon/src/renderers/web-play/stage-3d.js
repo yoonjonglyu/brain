@@ -1236,7 +1236,7 @@ export async function createStage3D(
     rArm.rotation.z = -0.28;
     g.add(rArm);
 
-    const tag = ent.provenance === 'brain-profile' ? 'brain' : ent.provenance === 'brain-session' ? 'live' : 'local';
+    const tag = ent.provenance === 'brain-profile' ? 'brain' : ent.provenance === 'brain-session' ? 'live' : ent.provenance === 'external-peer' ? 'peer' : 'local';
     const plate = createNameplateSprite(ent.name, `${ent.state?.role || 'bot'} · ${tag}`, colorStr, 2.15, 0.56);
     plate.position.y = 1.92;
     g.add(plate);
@@ -1483,7 +1483,7 @@ export async function createStage3D(
         entityMeshes.set(e.id, mesh);
         entityGroup.add(mesh);
       } else if (e.kind === 'agent_bot') {
-        const tag = e.provenance === 'brain-profile' ? 'brain' : e.provenance === 'brain-session' ? 'live' : 'local';
+        const tag = e.provenance === 'brain-profile' ? 'brain' : e.provenance === 'brain-session' ? 'live' : e.provenance === 'external-peer' ? 'peer' : 'local';
         const plate = mesh.children.find((c) => c.isSprite && c.userData?.canvas);
         if (plate) updateNameplateSprite(plate, e.name, `${e.state?.role || 'bot'} · ${tag}`, e.state?.accentColor || '#7dd3fc');
       } else if (e.kind === 'visitor' && mesh.material?.color) {

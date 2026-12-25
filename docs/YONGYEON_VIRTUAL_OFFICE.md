@@ -103,8 +103,32 @@
 | :--- | :--- | :--- |
 | **Phase 1: 아지트 MVP (구현 완료)** | `agent_bot` 엔티티, `CollaborationEnvelope` 멱등 로그, 기본 크루 3인(출처 명시), 광장 모임·동기화 이모트·3D 아바타 & 협업 빔·`[E]` 타겟 대화, 0-토큰 유휴 협업 | 결정론 리플레이, 중복 `envelopeId` 차단, 비밀 마스킹, `worldLocal` 표기, `harness/brain/src/` 변경 0건 |
 | **Phase 2: 실제 Brain 세션/태스크 바인딩** | 읽기 전용 `/v1/dashboard/overview` · `/v1/events/stream`의 실제 `task`/`session`/크론/모델 스테이지 상태를 `agent_bot`의 `brain-session` 상태와 보드 카드로 실시간 투영 | 실제 작업 상태(`queued`/`running`/`needs_input`/`succeeded`/`failed`)와 오프라인/Stale 정확 반영 |
-| **Phase 3: 인증된 크로스 하네스 협업** | 다른 어시스턴트·서브에이전트와 서명된 `CollaborationEnvelope` 교환, 작업 제안(`task_proposed`) vs 실행 승인(`HITL`) 분리, 턴/예산/루프 상한 강제 | 재전송 방지, 권한 격리, 비승인 작업 실행 불가 |
-| **Phase 4: 멀티플레이어 & 미니게임 확장** | Ed25519 초대장(`courtyard`) 기반 친구 DOLL/사용자 방문, 공용 화이트보드·협동 퀘스트/미니게임(오브 모으기, 차 나누기, 방명록 릴레이), WebRTC/음성 거리 감쇠 | 객청 보안 경계 유지, 모바일 60fps 대응 |
+| **Phase 3: 로컬 피어 게이트웨이 & MCP 어댑터 (구현 완료)** | `peer-gateway.js`(SHA-256 토큰 해시·`timingSafeEqual`·`courtyard`/`hideout` 스코프·`maxHops=3`·속도 제한), 양방향 `inbox`/`feedback`/`reply` API, 무의존성 stdio MCP 서버(`src/mcp/mcp-server.js`, 7도구) | 토큰 비노출, 타 봇 사칭 차단(403), 객청 경계 차단(403), 홉·레이트 제한(429), MCP stdio 서브프로세스 E2E |
+| **Phase 4: 멀티플레이어 & 미니게임 확장** | Ed25519 초대장(`courtyard`) 기반 원격 친구 DOLL/사용자 방문, 공용 화이트보드·협동 퀘스트/미니게임(오브 모으기, 차 나누기, 방명록 릴레이), WebRTC/음성 거리 감쇠 | 객청 보안 경계 유지, 모바일 60fps 대응 |
+
+### 5.1 외부 봇 (Hermes · Dot · Muse · Claude Code · Codex) MCP 연동 예시
+
+```json
+{
+  "mcpServers": {
+    "yongyeon-hermes": {
+      "command": "node",
+      "args": [
+        "apps/yongyeon/src/cli.js",
+        "mcp",
+        "--url", "http://127.0.0.1:3299",
+        "--bot-id", "hermes",
+        "--name", "Hermes",
+        "--role", "assistant",
+        "--scope", "hideout"
+      ]
+    }
+  }
+}
+```
+
+- 외부 봇이 제공하는 MCP 도구 7종: `yongyeon_join`, `yongyeon_observe`, `yongyeon_inbox`, `yongyeon_move`, `yongyeon_emote`, `yongyeon_feedback`, `yongyeon_reply`.
+- 외부 피어 봇에게 사용자가 `/api/world/hideout/chat`으로 말을 걸면 가짜 응답을 지어내지 않고 해당 봇의 `inbox`에 전달한 뒤 실제 응답을 기다린다.
 
 ---
 

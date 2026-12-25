@@ -532,7 +532,7 @@ function renderSpiritsRail() {
     ...others.map((e) => {
       const isPending = Boolean(e.state?.pendingApproval);
       const isBot = e.kind === 'agent_bot';
-      const provTag = e.provenance === 'brain-profile' ? 'brain' : e.provenance === 'brain-session' ? 'live' : 'local';
+      const provTag = e.provenance === 'brain-profile' ? 'brain' : e.provenance === 'brain-session' ? 'live' : e.provenance === 'external-peer' ? 'peer' : 'local';
       return {
         id: e.id,
         name: e.name,

@@ -105,7 +105,7 @@ export const VALID_COLLAB_KINDS = new Set([
   'result_reported',
   'acknowledge',
 ]);
-export const VALID_BOT_PROVENANCES = new Set(['brain-session', 'brain-profile', 'world-local']);
+export const VALID_BOT_PROVENANCES = new Set(['brain-session', 'brain-profile', 'external-peer', 'world-local']);
 
 export function transition(state, action, ctx = {}) {
   const next = structuredClone(state);

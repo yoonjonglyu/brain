@@ -14,6 +14,7 @@ import { sanitizePublicText } from '../kernel/rules.js';
 import { buildSanctuaryBrief, executeRoutine, SANCTUARY_ROUTINES } from '../embodiment/brief-and-routines.js';
 import { chooseAmbientStep } from '../embodiment/ambient-life.js';
 import { buildHideoutCrewActions, generateBotCollabStep, replyAsHideoutBot } from '../embodiment/hideout-crew.js';
+import { createPeerGateway } from '../peers/peer-gateway.js';
 import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -239,8 +240,14 @@ export function createYongyeonServer({
   syncIntervalMs = 10_000,
   ambientIntervalMs = syncIntervalMs > 0 ? 55_000 : 0,
   enableEventStream = syncIntervalMs > 0,
+  peerRateLimitPerMin = 20,
+  peerMaxHops = 3,
   bridgeOptions = {},
 } = {}) {
+  const peerGateway = createPeerGateway({
+    maxMutationsPerMin: peerRateLimitPerMin,
+    maxHops: peerMaxHops,
+  });
   let lastUserActivityAt = Date.now();
   let ambientStepIndex = 0;
   if (!['127.0.0.1', '::1', 'localhost'].includes(host)) {
@@ -700,6 +707,30 @@ export function createYongyeonServer({
           return;
         }
         kernel.act({ type: 'speak', actorId: 'user', text: `@${bot.name} ${message}` });
+        if (peerGateway.hasPeer(bot.id)) {
+          peerGateway.enqueueInbox(bot.id, {
+            fromId: 'user',
+            fromName: '주인님',
+            kind: 'message',
+            summary: message,
+            hopCount: 0,
+          });
+          const online = peerGateway.isPeerOnline(bot.id);
+          const reply = online
+            ? `${bot.name} 수신함에 메시지를 전달했어요. 실시간 응답을 기다리고 있어요.`
+            : `${bot.name}은(는) 현재 오프라인이에요. 메시지는 수신함에 보관해 두었어요.`;
+          sendJson(res, 200, {
+            ok: true,
+            botId: bot.id,
+            botName: bot.name,
+            deliveredToPeerInbox: true,
+            peerOnline: online,
+            pendingPeerReply: online,
+            reply,
+            world: kernel.getViewModel(),
+          });
+          return;
+        }
         const replyInfo = replyAsHideoutBot(bot, message, kernel.getState());
         kernel.act({
           type: 'collab_event',
@@ -727,6 +758,215 @@ export function createYongyeonServer({
           world: kernel.getViewModel(),
         });
         return;
+      }
+
+      // ── External Bot Peer Gateway (Hermes / Dot / Muse / MCP) ──
+      if (pathname === '/api/world/peers' && method === 'GET') {
+        sendJson(res, 200, { ok: true, peers: peerGateway.listPeers() });
+        return;
+      }
+
+      if (pathname === '/api/world/peers/register' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        try {
+          const { peer, token } = peerGateway.registerPeer(body || {});
+          const initialZone = peer.trustScope === 'courtyard' ? 'courtyard' : (body?.zoneId || 'pond');
+          const actRes = kernel.act({
+            type: 'register_bot',
+            actorId: 'system',
+            botId: peer.botId,
+            name: peer.name,
+            zoneId: initialZone,
+            role: peer.role,
+            accentColor: peer.accentColor,
+            bio: peer.bio,
+            provenance: 'external-peer',
+            currentTask: `외부 피어 연결됨 (${peer.adapter})`,
+          });
+          if (!actRes.ok) {
+            peerGateway.removePeer(peer.botId);
+            sendJson(res, 400, { ok: false, error: actRes.violations.join('; ') });
+            return;
+          }
+          sendJson(res, 201, { ok: true, peer, token, world: kernel.getViewModel() });
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err?.message || 'Peer registration failed' });
+        }
+        return;
+      }
+
+      const peerDeleteMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)$/);
+      if (peerDeleteMatch && method === 'DELETE') {
+        const botId = decodeURIComponent(peerDeleteMatch[1]);
+        const removed = peerGateway.removePeer(botId);
+        if (kernel.getState().entities.some((e) => e.id === botId && e.kind === 'agent_bot')) {
+          kernel.act({ type: 'remove_bot', actorId: 'system', botId });
+        }
+        sendJson(res, removed ? 200 : 404, { ok: removed, botId, world: kernel.getViewModel() });
+        return;
+      }
+
+      const peerActionMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)\/(observe|inbox|act|feedback|reply)$/);
+      if (peerActionMatch) {
+        const botId = decodeURIComponent(peerActionMatch[1]);
+        const sub = peerActionMatch[2];
+        const auth = peerGateway.authenticate(botId, req.headers.authorization);
+        if (!auth.ok) {
+          sendJson(res, auth.status, { ok: false, error: auth.error });
+          return;
+        }
+        const peer = auth.peer;
+
+        if (sub === 'observe' && method === 'GET') {
+          const st = kernel.getState();
+          const self = st.entities.find((e) => e.id === botId) || null;
+          const collabLog = (st.collabLog || []).filter((c) =>
+            peer.trustScope === 'hideout'
+              ? true
+              : c.zoneId === 'courtyard' || c.fromId === botId || c.toId === botId
+          );
+          const observation = peer.trustScope === 'courtyard'
+            ? buildWorldObservationDigest(st, { actorId: botId, maxChars: 420 })
+            : buildWorldObservationDigest(st, { actorId: botId, recentEvents: kernel.listEvents(6) });
+          sendJson(res, 200, {
+            ok: true,
+            botId,
+            trustScope: peer.trustScope,
+            observation,
+            self,
+            collabLog: collabLog.slice(0, 16),
+          });
+          return;
+        }
+
+        if (sub === 'inbox' && method === 'GET') {
+          const ack = parsedUrl.searchParams.get('ack') === 'true';
+          const messages = peerGateway.pullInbox(botId, { ack });
+          sendJson(res, 200, { ok: true, botId, messages });
+          return;
+        }
+
+        if (sub === 'act' && method === 'POST') {
+          const rate = peerGateway.checkRateLimit(botId);
+          if (!rate.ok) {
+            sendJson(res, 429, { ok: false, error: rate.error });
+            return;
+          }
+          lastUserActivityAt = Date.now();
+          const body = await readJsonBody(req);
+          const kind = String(body?.action || '').toLowerCase();
+          if (kind === 'move') {
+            const zoneId = String(body?.zoneId || '');
+            if (!peerGateway.isZoneAllowed(peer, zoneId)) {
+              sendJson(res, 403, { ok: false, error: `Peer scope '${peer.trustScope}' cannot enter zone '${zoneId}'` });
+              return;
+            }
+            const resMove = kernel.act({ type: 'move', actorId: botId, toZoneId: zoneId, direct: true });
+            sendJson(res, resMove.ok ? 200 : 400, {
+              ok: resMove.ok,
+              violations: resMove.violations || [],
+              world: kernel.getViewModel(),
+            });
+            return;
+          }
+          if (kind === 'emote') {
+            const emote = String(body?.emote || 'wave').toLowerCase();
+            const resEmote = kernel.act({ type: 'emote', actorId: botId, emote, text: body?.text });
+            sendJson(res, resEmote.ok ? 200 : 400, {
+              ok: resEmote.ok,
+              emote,
+              world: kernel.getViewModel(),
+            });
+            return;
+          }
+          if (kind === 'status') {
+            const cur = kernel.getState().entities.find((e) => e.id === botId);
+            if (!cur) return sendJson(res, 404, { ok: false, error: 'Peer avatar not in world' });
+            const resStatus = kernel.act({
+              type: 'register_bot',
+              actorId: botId,
+              botId,
+              name: cur.name,
+              zoneId: cur.zoneId,
+              role: cur.state?.role || peer.role,
+              accentColor: cur.state?.accentColor || peer.accentColor,
+              bio: cur.state?.bio || peer.bio,
+              provenance: 'external-peer',
+              status: body?.status || cur.state?.status || 'working',
+              mood: body?.mood || cur.state?.mood || '집중',
+              currentTask: body?.currentTask ?? cur.state?.currentTask ?? null,
+            });
+            sendJson(res, resStatus.ok ? 200 : 400, {
+              ok: resStatus.ok,
+              world: kernel.getViewModel(),
+            });
+            return;
+          }
+          sendJson(res, 400, { ok: false, error: `Unsupported peer action '${kind}'` });
+          return;
+        }
+
+        if ((sub === 'feedback' || sub === 'reply') && method === 'POST') {
+          const rate = peerGateway.checkRateLimit(botId);
+          if (!rate.ok) {
+            sendJson(res, 429, { ok: false, error: rate.error });
+            return;
+          }
+          const body = await readJsonBody(req);
+          const hop = peerGateway.checkHopLimit(body?.hopCount);
+          if (!hop.ok) {
+            sendJson(res, 429, { ok: false, error: hop.error });
+            return;
+          }
+          lastUserActivityAt = Date.now();
+          const kind = sub === 'reply' ? 'message' : String(body?.kind || 'message');
+          const toId = String(body?.toId || (sub === 'reply' ? 'user' : 'aria'));
+          const summary = String(body?.summary || '').trim();
+          const resCollab = kernel.act({
+            type: 'collab_event',
+            actorId: botId,
+            envelopeId: body?.envelopeId || `peer_${botId}_${Date.now()}`,
+            kind,
+            fromId: botId,
+            toId,
+            summary,
+            taskRef: body?.taskRef || null,
+            correlationId: body?.correlationId || null,
+            worldLocal: false,
+            gather: Boolean(body?.gather) && peer.trustScope === 'hideout',
+          });
+          if (!resCollab.ok) {
+            sendJson(res, 400, { ok: false, error: resCollab.violations.join('; ') });
+            return;
+          }
+          if (toId !== botId && peerGateway.hasPeer(toId)) {
+            peerGateway.enqueueInbox(toId, {
+              fromId: botId,
+              fromName: peer.name,
+              kind,
+              summary,
+              correlationId: body?.correlationId || null,
+              hopCount: hop.hopCount + 1,
+            });
+          }
+          broadcast('collab', {
+            fromId: botId,
+            toId,
+            kind,
+            summary: sanitizePublicText(summary, 200),
+            worldLocal: false,
+          });
+          sendJson(res, 200, {
+            ok: true,
+            botId,
+            kind,
+            toId,
+            hopCount: hop.hopCount,
+            world: kernel.getViewModel(),
+          });
+          return;
+        }
       }
 
       if (pathname === '/api/world/avatar' && method === 'GET') {

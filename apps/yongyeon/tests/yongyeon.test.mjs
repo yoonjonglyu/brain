@@ -1245,3 +1245,181 @@ test('Hideout HTTP routes seed crew, run huddle/collab/chat, and return provenan
     await srv.close();
   }
 });
+
+test('Peer Gateway enforces scoped tokens, anti-impersonation, courtyard lock, hop/rate limits, and inbox feedback', async () => {
+  const srv = createYongyeonServer({
+    dbPath: ':memory:',
+    port: 0,
+    enableBrainBridge: false,
+    syncIntervalMs: 0,
+    peerRateLimitPerMin: 5,
+    peerMaxHops: 2,
+  });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    // 1. Register courtyard peer (guest) & hideout peer (hermes)
+    const regGuest = await (await fetch(`${baseUrl}/api/world/peers/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ botId: 'guest_muse', name: 'Muse Guest', trustScope: 'courtyard', adapter: 'mcp' }),
+    })).json();
+    assert.equal(regGuest.ok, true);
+    assert.ok(regGuest.token && regGuest.token.length >= 32);
+
+    const regHermes = await (await fetch(`${baseUrl}/api/world/peers/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ botId: 'hermes', name: 'Hermes', trustScope: 'hideout', adapter: 'mcp' }),
+    })).json();
+    assert.equal(regHermes.ok, true);
+    assert.ok(regHermes.token);
+
+    // 2. Listing never leaks tokens or hashes
+    const listRes = await (await fetch(`${baseUrl}/api/world/peers`)).json();
+    assert.equal(listRes.peers.length, 2);
+    assert.equal(JSON.stringify(listRes).includes(regHermes.token), false);
+
+    // 3. Reject missing token (401) & cross-bot impersonation (403)
+    const noAuth = await fetch(`${baseUrl}/api/world/peers/hermes/observe`);
+    assert.equal(noAuth.status, 401);
+    const impersonate = await fetch(`${baseUrl}/api/world/peers/hermes/observe`, {
+      headers: { Authorization: `Bearer ${regGuest.token}` },
+    });
+    assert.equal(impersonate.status, 403);
+
+    // 4. Courtyard peer is blocked from private zones (403)
+    const forbiddenMove = await fetch(`${baseUrl}/api/world/peers/guest_muse/act`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regGuest.token}` },
+      body: JSON.stringify({ action: 'move', zoneId: 'craft' }),
+    });
+    assert.equal(forbiddenMove.status, 403);
+
+    // 5. User chat routes honestly into online Hermes inbox (no fake reply)
+    const chatToPeer = await (await fetch(`${baseUrl}/api/world/hideout/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ botId: 'hermes', message: 'PR 점검 부탁해!' }),
+    })).json();
+    assert.equal(chatToPeer.ok, true);
+    assert.equal(chatToPeer.deliveredToPeerInbox, true);
+    assert.equal(chatToPeer.pendingPeerReply, true);
+
+    const inbox = await (await fetch(`${baseUrl}/api/world/peers/hermes/inbox?ack=true`, {
+      headers: { Authorization: `Bearer ${regHermes.token}` },
+    })).json();
+    assert.equal(inbox.messages.length, 1);
+    assert.equal(inbox.messages[0].summary, 'PR 점검 부탁해!');
+
+    // 6. Hermes moves to craft & sends real feedback (worldLocal: false)
+    const okMove = await fetch(`${baseUrl}/api/world/peers/hermes/act`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regHermes.token}` },
+      body: JSON.stringify({ action: 'move', zoneId: 'craft' }),
+    });
+    assert.equal(okMove.status, 200);
+
+    const fb = await (await fetch(`${baseUrl}/api/world/peers/hermes/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regHermes.token}` },
+      body: JSON.stringify({ kind: 'result_reported', toId: 'aria', summary: 'PR 검토 완료, 이상 없음!', hopCount: 1 }),
+    })).json();
+    assert.equal(fb.ok, true);
+    assert.equal(fb.world.collabLog[0].worldLocal, false);
+    assert.equal(fb.world.collabLog[0].fromId, 'hermes');
+
+    // 7. Hop limit & rate limit return 429
+    const hopBlocked = await fetch(`${baseUrl}/api/world/peers/hermes/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regHermes.token}` },
+      body: JSON.stringify({ kind: 'message', toId: 'aria', summary: 'loop!', hopCount: 3 }),
+    });
+    assert.equal(hopBlocked.status, 429);
+
+    for (let i = 0; i < 4; i++) {
+      await fetch(`${baseUrl}/api/world/peers/hermes/act`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regHermes.token}` },
+        body: JSON.stringify({ action: 'emote', emote: 'wave' }),
+      });
+    }
+    const rateBlocked = await fetch(`${baseUrl}/api/world/peers/hermes/act`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regHermes.token}` },
+      body: JSON.stringify({ action: 'emote', emote: 'wave' }),
+    });
+    assert.equal(rateBlocked.status, 429);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Yongyeon stdio MCP server subprocess executes initialize, tools/list, join, move, and feedback', async () => {
+  const { spawn } = await import('node:child_process');
+  const readline = await import('node:readline');
+  const cliPath = path.resolve(import.meta.dirname, '../src/cli.js');
+
+  const srv = createYongyeonServer({
+    dbPath: ':memory:',
+    port: 0,
+    enableBrainBridge: false,
+    syncIntervalMs: 0,
+  });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const child = spawn(
+    process.execPath,
+    [cliPath, 'mcp', '--url', baseUrl, '--bot-id', 'hermes_mcp', '--name', 'Hermes MCP', '--scope', 'hideout'],
+    { stdio: ['pipe', 'pipe', 'pipe'] }
+  );
+
+  try {
+    const rl = readline.createInterface({ input: child.stdout });
+    const pending = new Map();
+    rl.on('line', (line) => {
+      const msg = JSON.parse(line);
+      if (pending.has(msg.id)) {
+        pending.get(msg.id)(msg);
+        pending.delete(msg.id);
+      }
+    });
+    const send = (id, method, params = {}) =>
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`MCP timeout for ${method}`)), 5000);
+        pending.set(id, (msg) => { clearTimeout(timer); resolve(msg); });
+        child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+      });
+
+    const init = await send(1, 'initialize', { protocolVersion: '2024-11-05' });
+    assert.equal(init.result.serverInfo.name, 'yongyeon-hideout-mcp');
+
+    const tools = await send(2, 'tools/list');
+    assert.equal(tools.result.tools.length, 7);
+
+    const join = await send(3, 'tools/call', { name: 'yongyeon_join', arguments: { role: 'assistant' } });
+    assert.equal(join.result.isError, false);
+    const joinData = JSON.parse(join.result.content[0].text);
+    assert.equal(joinData.ok, true);
+    assert.equal(joinData.peer.botId, 'hermes_mcp');
+
+    const mv = await send(4, 'tools/call', { name: 'yongyeon_move', arguments: { zoneId: 'archive' } });
+    assert.equal(mv.result.isError, false);
+
+    const fb = await send(5, 'tools/call', {
+      name: 'yongyeon_feedback',
+      arguments: { kind: 'artifact_shared', toId: 'aria', summary: 'MCP 경유 서고 노트 공유 완료!' },
+    });
+    assert.equal(fb.result.isError, false);
+
+    const st = srv.kernel.getState();
+    assert.equal(st.entities.find((e) => e.id === 'hermes_mcp')?.zoneId, 'archive');
+    assert.equal(st.entities.find((e) => e.id === 'hermes_mcp')?.provenance, 'external-peer');
+    assert.equal(st.collabLog[0].fromId, 'hermes_mcp');
+    assert.equal(st.collabLog[0].worldLocal, false);
+    rl.close();
+  } finally {
+    child.kill();
+    await srv.close();
+  }
+});

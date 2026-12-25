@@ -1,0 +1,324 @@
+// apps/yongyeon/src/mcp/mcp-server.js
+// Zero-dependency stdio MCP server (JSON-RPC 2.0) letting external bots (Hermes, Dot, Muse,
+// Claude Code, Codex) join Yongyeon Hideout, move, emote, inspect inbox, and post typed feedback.
+
+import readline from 'node:readline';
+
+const PROTOCOL_VERSION = '2024-11-05';
+const SERVER_INFO = { name: 'yongyeon-hideout-mcp', version: '0.5.0' };
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+function assertLoopbackUrl(rawUrl) {
+  const parsed = new URL(String(rawUrl || 'http://127.0.0.1:3299'));
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Unsupported Yongyeon protocol: ${parsed.protocol}`);
+  }
+  if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
+    throw new Error(`Yongyeon MCP allows loopback URLs only (got ${parsed.hostname})`);
+  }
+  return parsed.origin;
+}
+
+export const MCP_TOOLS = [
+  {
+    name: 'yongyeon_join',
+    description: 'Register this bot as an external peer avatar in Yongyeon Hideout and acquire a scoped session token.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Display name in the sanctuary (default: botId)' },
+        role: { type: 'string', description: 'Bot role label (e.g. assistant, architect, reviewer)' },
+        trustScope: { type: 'string', enum: ['courtyard', 'hideout'], description: 'Zone access scope' },
+        zoneId: { type: 'string', description: 'Initial zone for hideout-scoped peers' },
+        bio: { type: 'string', description: 'Short public bio' },
+      },
+    },
+  },
+  {
+    name: 'yongyeon_observe',
+    description: 'Observe the sanitized Yongyeon world state, your avatar position, and scoped collaboration log.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'yongyeon_inbox',
+    description: 'Read incoming messages addressed to this bot from the user, Aria, or other peers.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ack: { type: 'boolean', description: 'Clear inbox messages after reading' },
+      },
+    },
+  },
+  {
+    name: 'yongyeon_move',
+    description: 'Move this bot avatar to a permitted Yongyeon zone (courtyard peers are locked to courtyard).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        zoneId: { type: 'string', enum: ['pond', 'nest', 'archive', 'craft', 'observatory', 'courtyard'] },
+      },
+      required: ['zoneId'],
+    },
+  },
+  {
+    name: 'yongyeon_emote',
+    description: 'Perform a visible VRChat-style emote in the sanctuary (nearby bots react).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        emote: { type: 'string', enum: ['wave', 'focus', 'tea', 'rest', 'celebrate', 'sparkle', 'observe'] },
+        text: { type: 'string', description: 'Optional short caption' },
+      },
+      required: ['emote'],
+    },
+  },
+  {
+    name: 'yongyeon_feedback',
+    description: 'Send a typed CollaborationEnvelope feedback/handoff event and trigger a 3D collaboration beam.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: {
+          type: 'string',
+          enum: ['message', 'help_requested', 'task_proposed', 'task_assigned', 'artifact_shared', 'result_reported', 'acknowledge'],
+        },
+        toId: { type: 'string', description: 'Recipient ID (user, aria, all, or another botId)' },
+        summary: { type: 'string', description: 'Sanitized summary (<= 200 chars)' },
+        taskRef: { type: 'string', description: 'Optional task/ticket reference' },
+        gather: { type: 'boolean', description: 'Walk over to recipient zone (hideout scope only)' },
+        hopCount: { type: 'number', description: 'Chain hop count for loop protection (<= 3)' },
+      },
+      required: ['kind', 'toId', 'summary'],
+    },
+  },
+  {
+    name: 'yongyeon_reply',
+    description: 'Send a direct conversational reply to the user, Aria, or a peer in Yongyeon.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        toId: { type: 'string', description: 'Recipient ID (default: user)' },
+        summary: { type: 'string', description: 'Reply text (<= 200 chars)' },
+        correlationId: { type: 'string', description: 'Optional inbox message correlationId' },
+      },
+      required: ['summary'],
+    },
+  },
+];
+
+export function createYongyeonMcpServer({
+  baseUrl = process.env.YONGYEON_URL || 'http://127.0.0.1:3299',
+  botId = process.env.YONGYEON_BOT_ID || 'external_bot',
+  name,
+  role = 'assistant',
+  trustScope = 'courtyard',
+  token = process.env.YONGYEON_PEER_TOKEN || '',
+  autoJoin = true,
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  const origin = assertLoopbackUrl(baseUrl);
+  let peerToken = String(token || '').trim();
+  const cleanBotId = String(botId || 'external_bot').trim();
+  const defaultName = name || cleanBotId;
+
+  async function requestJson(pathname, { method = 'GET', body, auth = false } = {}) {
+    const headers = {};
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (auth && peerToken) headers.Authorization = `Bearer ${peerToken}`;
+    const res = await fetchImpl(`${origin}${pathname}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || `HTTP ${res.status}`);
+    }
+    return data;
+  }
+
+  async function ensureJoined(args = {}) {
+    if (peerToken) return;
+    if (!autoJoin) throw new Error('Peer token missing; call yongyeon_join first.');
+    const joined = await requestJson('/api/world/peers/register', {
+      method: 'POST',
+      body: {
+        botId: cleanBotId,
+        name: args.name || defaultName,
+        role: args.role || role,
+        adapter: 'mcp',
+        trustScope: args.trustScope || trustScope,
+        zoneId: args.zoneId,
+        bio: args.bio,
+      },
+    });
+    peerToken = joined.token;
+  }
+
+  async function callTool(toolName, args = {}) {
+    switch (toolName) {
+      case 'yongyeon_join': {
+        const joined = await requestJson('/api/world/peers/register', {
+          method: 'POST',
+          body: {
+            botId: cleanBotId,
+            name: args.name || defaultName,
+            role: args.role || role,
+            adapter: 'mcp',
+            trustScope: args.trustScope || trustScope,
+            zoneId: args.zoneId,
+            bio: args.bio,
+          },
+        });
+        peerToken = joined.token;
+        return { ok: true, peer: joined.peer };
+      }
+      case 'yongyeon_observe': {
+        await ensureJoined();
+        return await requestJson(`/api/world/peers/${encodeURIComponent(cleanBotId)}/observe`, { auth: true });
+      }
+      case 'yongyeon_inbox': {
+        await ensureJoined();
+        const qs = args.ack ? '?ack=true' : '';
+        return await requestJson(`/api/world/peers/${encodeURIComponent(cleanBotId)}/inbox${qs}`, { auth: true });
+      }
+      case 'yongyeon_move': {
+        await ensureJoined();
+        return await requestJson(`/api/world/peers/${encodeURIComponent(cleanBotId)}/act`, {
+          method: 'POST',
+          auth: true,
+          body: { action: 'move', zoneId: args.zoneId },
+        });
+      }
+      case 'yongyeon_emote': {
+        await ensureJoined();
+        return await requestJson(`/api/world/peers/${encodeURIComponent(cleanBotId)}/act`, {
+          method: 'POST',
+          auth: true,
+          body: { action: 'emote', emote: args.emote, text: args.text },
+        });
+      }
+      case 'yongyeon_feedback': {
+        await ensureJoined();
+        return await requestJson(`/api/world/peers/${encodeURIComponent(cleanBotId)}/feedback`, {
+          method: 'POST',
+          auth: true,
+          body: {
+            kind: args.kind,
+            toId: args.toId,
+            summary: args.summary,
+            taskRef: args.taskRef,
+            gather: args.gather,
+            hopCount: args.hopCount,
+          },
+        });
+      }
+      case 'yongyeon_reply': {
+        await ensureJoined();
+        return await requestJson(`/api/world/peers/${encodeURIComponent(cleanBotId)}/reply`, {
+          method: 'POST',
+          auth: true,
+          body: {
+            toId: args.toId || 'user',
+            summary: args.summary,
+            correlationId: args.correlationId,
+          },
+        });
+      }
+      default:
+        throw new Error(`Unknown tool: ${toolName}`);
+    }
+  }
+
+  async function handleRpc(msg) {
+    if (!msg || typeof msg !== 'object') return null;
+    const { id, method, params } = msg;
+    const isNotification = id === undefined || id === null;
+
+    if (method === 'notifications/initialized' || method === 'notifications/cancelled') {
+      return null;
+    }
+
+    try {
+      if (method === 'initialize') {
+        return {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            protocolVersion: PROTOCOL_VERSION,
+            capabilities: { tools: {} },
+            serverInfo: SERVER_INFO,
+          },
+        };
+      }
+      if (method === 'ping') {
+        return { jsonrpc: '2.0', id, result: {} };
+      }
+      if (method === 'tools/list') {
+        return { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS } };
+      }
+      if (method === 'tools/call') {
+        const toolName = String(params?.name || '');
+        const args = params?.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+        try {
+          const data = await callTool(toolName, args);
+          return {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [{ type: 'text', text: JSON.stringify(data) }],
+              isError: false,
+            },
+          };
+        } catch (err) {
+          return {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [{ type: 'text', text: JSON.stringify({ ok: false, error: err?.message || String(err) }) }],
+              isError: true,
+            },
+          };
+        }
+      }
+      if (isNotification) return null;
+      return {
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32601, message: `Method not found: ${method}` },
+      };
+    } catch (err) {
+      if (isNotification) return null;
+      return {
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32000, message: err?.message || 'Internal MCP error' },
+      };
+    }
+  }
+
+  function startStdio() {
+    const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+    rl.on('line', async (line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      let parsed;
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        process.stdout.write(
+          `${JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })}\n`
+        );
+        return;
+      }
+      const resp = await handleRpc(parsed);
+      if (resp) {
+        process.stdout.write(`${JSON.stringify(resp)}\n`);
+      }
+    });
+  }
+
+  return { handleRpc, callTool, startStdio, tools: MCP_TOOLS };
+}

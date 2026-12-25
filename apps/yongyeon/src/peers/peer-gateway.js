@@ -1,0 +1,212 @@
+// apps/yongyeon/src/peers/peer-gateway.js
+// Scoped External Peer Gateway & PeerGuard for Yongyeon Hideout.
+// Zero extra dependencies — stores only SHA-256 token hashes with timing-safe verification,
+// enforces self-only scope, courtyard/hideout trust boundaries, hop limits, and rate limits.
+
+import crypto from 'node:crypto';
+import { sanitizePublicText } from '../kernel/rules.js';
+
+const RESERVED_BOT_IDS = new Set(['aria', 'user', 'system', 'all', 'admin', 'host']);
+const VALID_BOT_ID_RE = /^[a-zA-Z0-9_-]{2,48}$/;
+const VALID_SCOPES = new Set(['courtyard', 'hideout']);
+
+function hashToken(rawToken) {
+  return crypto.createHash('sha256').update(String(rawToken || ''), 'utf8').digest();
+}
+
+export function createPeerGateway({
+  maxMutationsPerMin = 20,
+  maxHops = 3,
+  onlineTtlMs = 60_000,
+  maxInboxSize = 40,
+} = {}) {
+  const peers = new Map();
+
+  function toPublicMeta(p, nowMs = Date.now()) {
+    return {
+      botId: p.botId,
+      name: p.name,
+      role: p.role,
+      adapter: p.adapter,
+      trustScope: p.trustScope,
+      accentColor: p.accentColor,
+      bio: p.bio,
+      capabilities: [...p.capabilities],
+      online: nowMs - p.lastSeenAt <= onlineTtlMs,
+      unreadCount: p.inbox.length,
+      lastSeenAt: new Date(p.lastSeenAt).toISOString(),
+      registeredAt: p.registeredAt,
+    };
+  }
+
+  function registerPeer({
+    botId,
+    name,
+    role = 'peer',
+    adapter = 'http',
+    trustScope = 'courtyard',
+    accentColor = '#38bdf8',
+    bio = '',
+    capabilities = [],
+  } = {}) {
+    const cleanId = String(botId || '').trim();
+    if (!VALID_BOT_ID_RE.test(cleanId)) {
+      throw new Error('botId must be 2-48 characters matching [a-zA-Z0-9_-]');
+    }
+    if (RESERVED_BOT_IDS.has(cleanId.toLowerCase())) {
+      throw new Error(`botId '${cleanId}' is reserved`);
+    }
+
+    const cleanScope = VALID_SCOPES.has(trustScope) ? trustScope : 'courtyard';
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const nowMs = Date.now();
+    const record = {
+      botId: cleanId,
+      name: sanitizePublicText(name || cleanId, 40),
+      role: sanitizePublicText(role || 'peer', 24),
+      adapter: sanitizePublicText(adapter || 'http', 24),
+      trustScope: cleanScope,
+      accentColor: /^#[0-9a-fA-F]{6}$/.test(String(accentColor || '')) ? String(accentColor) : '#38bdf8',
+      bio: sanitizePublicText(bio || '', 120),
+      capabilities: Array.isArray(capabilities)
+        ? capabilities.slice(0, 12).map((c) => sanitizePublicText(c, 32)).filter(Boolean)
+        : [],
+      tokenHash: hashToken(rawToken),
+      inbox: [],
+      rateTimestamps: [],
+      lastSeenAt: nowMs,
+      registeredAt: new Date(nowMs).toISOString(),
+    };
+    peers.set(cleanId, record);
+    return {
+      peer: toPublicMeta(record, nowMs),
+      token: rawToken, // returned ONLY once at registration
+    };
+  }
+
+  function removePeer(botId) {
+    return peers.delete(String(botId || '').trim());
+  }
+
+  function hasPeer(botId) {
+    return peers.has(String(botId || '').trim());
+  }
+
+  function getPeer(botId) {
+    const p = peers.get(String(botId || '').trim());
+    return p ? toPublicMeta(p) : null;
+  }
+
+  function listPeers() {
+    const nowMs = Date.now();
+    return Array.from(peers.values()).map((p) => toPublicMeta(p, nowMs));
+  }
+
+  function authenticate(botId, authHeader) {
+    const cleanId = String(botId || '').trim();
+    const match = String(authHeader || '').match(/^Bearer\s+(\S+)$/i);
+    if (!match) {
+      return { ok: false, status: 401, error: 'Missing Bearer peer token' };
+    }
+    const providedHash = hashToken(match[1]);
+
+    const peer = peers.get(cleanId);
+    if (!peer) {
+      // Check if token belongs to another peer -> explicit cross-bot impersonation attempt (403)
+      for (const other of peers.values()) {
+        if (other.tokenHash.length === providedHash.length && crypto.timingSafeEqual(other.tokenHash, providedHash)) {
+          return { ok: false, status: 403, error: 'Peer token cannot impersonate another botId' };
+        }
+      }
+      return { ok: false, status: 401, error: 'Unknown peer botId' };
+    }
+
+    if (peer.tokenHash.length !== providedHash.length || !crypto.timingSafeEqual(peer.tokenHash, providedHash)) {
+      // Distinguish cross-bot token use (403) vs invalid token (401)
+      for (const other of peers.values()) {
+        if (other.botId !== cleanId && other.tokenHash.length === providedHash.length && crypto.timingSafeEqual(other.tokenHash, providedHash)) {
+          return { ok: false, status: 403, error: 'Peer token cannot impersonate another botId' };
+        }
+      }
+      return { ok: false, status: 401, error: 'Invalid peer token' };
+    }
+
+    peer.lastSeenAt = Date.now();
+    return { ok: true, peer: toPublicMeta(peer, peer.lastSeenAt) };
+  }
+
+  function checkRateLimit(botId, nowMs = Date.now()) {
+    const peer = peers.get(String(botId || '').trim());
+    if (!peer) return { ok: false, error: 'unknown_peer' };
+    const cutoff = nowMs - 60_000;
+    peer.rateTimestamps = peer.rateTimestamps.filter((ts) => ts > cutoff);
+    if (peer.rateTimestamps.length >= maxMutationsPerMin) {
+      return { ok: false, error: 'rate_limit_exceeded' };
+    }
+    peer.rateTimestamps.push(nowMs);
+    return { ok: true };
+  }
+
+  function checkHopLimit(hopCount) {
+    const hop = Math.max(0, Math.floor(Number(hopCount) || 0));
+    if (hop > maxHops) {
+      return { ok: false, error: 'loop_hop_limit_exceeded' };
+    }
+    return { ok: true, hopCount: hop };
+  }
+
+  function isZoneAllowed(peerMeta, zoneId) {
+    if (!peerMeta) return false;
+    if (peerMeta.trustScope === 'courtyard') return zoneId === 'courtyard';
+    return true;
+  }
+
+  function enqueueInbox(botId, msg = {}) {
+    const peer = peers.get(String(botId || '').trim());
+    if (!peer) return false;
+    const item = {
+      id: String(msg.id || `msg_${crypto.randomUUID()}`).slice(0, 96),
+      fromId: sanitizePublicText(msg.fromId || 'user', 48),
+      fromName: sanitizePublicText(msg.fromName || msg.fromId || '주인님', 48),
+      kind: sanitizePublicText(msg.kind || 'message', 24),
+      summary: sanitizePublicText(msg.summary || '', 260),
+      correlationId: msg.correlationId ? sanitizePublicText(msg.correlationId, 80) : null,
+      hopCount: Math.max(0, Math.floor(Number(msg.hopCount) || 0)),
+      at: msg.at || new Date().toISOString(),
+    };
+    peer.inbox.push(item);
+    if (peer.inbox.length > maxInboxSize) {
+      peer.inbox.splice(0, peer.inbox.length - maxInboxSize);
+    }
+    return true;
+  }
+
+  function pullInbox(botId, { ack = false } = {}) {
+    const peer = peers.get(String(botId || '').trim());
+    if (!peer) return [];
+    peer.lastSeenAt = Date.now();
+    const out = peer.inbox.slice();
+    if (ack) peer.inbox = [];
+    return out;
+  }
+
+  function isPeerOnline(botId, nowMs = Date.now()) {
+    const peer = peers.get(String(botId || '').trim());
+    return Boolean(peer && nowMs - peer.lastSeenAt <= onlineTtlMs);
+  }
+
+  return {
+    registerPeer,
+    removePeer,
+    hasPeer,
+    getPeer,
+    listPeers,
+    authenticate,
+    checkRateLimit,
+    checkHopLimit,
+    isZoneAllowed,
+    enqueueInbox,
+    pullInbox,
+    isPeerOnline,
+  };
+}

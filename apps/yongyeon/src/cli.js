@@ -10,6 +10,7 @@ import { YongyeonKernel } from './kernel/world-kernel.js';
 import { createYongyeonServer } from './server/http-server.js';
 import { buildWorldObservationDigest, estimateApproxTokens } from './embodiment/mapper.js';
 import { resolveDefaultYongyeonDbPath } from './store/sqlite-store.js';
+import { createYongyeonMcpServer } from './mcp/mcp-server.js';
 
 const CLI_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -168,6 +169,19 @@ async function main() {
     return;
   }
 
+  if (cmd === 'mcp') {
+    const mcp = createYongyeonMcpServer({
+      baseUrl: flags.url ? String(flags.url) : process.env.YONGYEON_URL || 'http://127.0.0.1:3299',
+      botId: flags['bot-id'] ? String(flags['bot-id']) : process.env.YONGYEON_BOT_ID || 'external_bot',
+      name: flags.name ? String(flags.name) : undefined,
+      role: flags.role ? String(flags.role) : 'assistant',
+      trustScope: flags.scope === 'hideout' ? 'hideout' : 'courtyard',
+      token: flags.token ? String(flags.token) : process.env.YONGYEON_PEER_TOKEN || '',
+    });
+    mcp.startStdio();
+    return;
+  }
+
   const kernel = new YongyeonKernel({ dbPath });
   try {
     if (cmd === 'inspect') {
@@ -200,7 +214,7 @@ async function main() {
       console.log(`Replay tick=${replayed?.clock?.tickSeq}, Live tick=${cur.clock.tickSeq}, Match=${match}`);
       if (!match) process.exitCode = 1;
     } else {
-      console.log('Usage: yongyeon <inspect|tick|act <json>|sim [goal]|replay|serve [--port 3299] [--db path]|avatar-setup [--input path]|avatar-status|avatar-reset>');
+      console.log('Usage: yongyeon <inspect|tick|act <json>|sim [goal]|replay|serve [--port 3299] [--db path]|mcp [--url http://127.0.0.1:3299] [--bot-id id] [--name label] [--role role] [--scope courtyard|hideout]|avatar-setup [--input path]|avatar-status|avatar-reset>');
     }
   } finally {
     kernel.close();

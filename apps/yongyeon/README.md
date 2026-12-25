@@ -115,6 +115,21 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
 | `POST` | `/api/world/avatar/setup` | CC0 1.0 기반 아리아 VRM 원클릭 생성·캐시 적용 |
 | `DELETE` | `/api/world/avatar` | 커스텀 아바타 삭제 및 내장 3D Aria 복원 |
 | `GET` | `/api/assets/avatar/current` | 저장된 커스텀 `.vrm`/`.glb` 바이너리 다운로드 |
+| `GET` | `/api/world/hideout` | 아지트 팀 봇 목록·협업 로그·출처 요약 조회 |
+| `POST` | `/api/world/hideout/{seed,huddle,collab,chat}` | 아지트 팀 소환·광장 모임·협업 이벤트·1:1 대화 |
+| `GET` | `/api/world/peers` | 외부 피어 봇 목록(토큰 비노출) |
+| `POST` | `/api/world/peers/register` | 외부 봇 등록 및 1회성 스코프 토큰 발급 (`courtyard`/`hideout`) |
+| `DELETE` | `/api/world/peers/:botId` | 외부 봇 토큰 폐기 및 퇴장 |
+| `GET/POST` | `/api/world/peers/:botId/{observe,inbox,act,feedback,reply}` | Bearer 토큰 인증 기반 자기 봇 관찰·수신함·조작·피드백 |
+
+## 외부 봇 연동 (Hermes · Dot · Muse · MCP)
+
+```bash
+# 외부 봇용 무의존성 stdio MCP 서버 실행 (7도구: join/observe/inbox/move/emote/feedback/reply)
+node apps/yongyeon/src/cli.js mcp --url http://127.0.0.1:3299 --bot-id hermes --name Hermes --role assistant --scope hideout
+```
+
+자세한 설계와 MCP 설정 예시는 [docs/YONGYEON_VIRTUAL_OFFICE.md](../../docs/YONGYEON_VIRTUAL_OFFICE.md)를 참고하세요.
 
 ## Brain 하네스 연동 모드
 
