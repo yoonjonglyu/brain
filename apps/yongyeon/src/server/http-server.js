@@ -362,8 +362,26 @@ export function createYongyeonServer({
           })}\n\n`
         );
         sseClients.add(res);
-        req.on('close', () => sseClients.delete(res));
-        res.on('close', () => sseClients.delete(res));
+        const keepalive = setInterval(() => {
+          if (res.writableEnded || res.destroyed) {
+            clearInterval(keepalive);
+            sseClients.delete(res);
+            return;
+          }
+          try {
+            res.write(': keepalive\n\n');
+          } catch {
+            clearInterval(keepalive);
+            sseClients.delete(res);
+          }
+        }, 25_000);
+        if (typeof keepalive.unref === 'function') keepalive.unref();
+        const cleanupStream = () => {
+          clearInterval(keepalive);
+          sseClients.delete(res);
+        };
+        req.on('close', cleanupStream);
+        res.on('close', cleanupStream);
         return;
       }
 
@@ -1070,9 +1088,10 @@ export function createYongyeonServer({
         const resolved = path.resolve(WEB_DIR, rel);
         if (resolved.startsWith(WEB_DIR + path.sep) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
           const ext = path.extname(resolved).toLowerCase();
+          const cacheHeader = pathname.startsWith('/motions/') ? 'public, max-age=3600' : 'no-cache';
           res.writeHead(200, {
             'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-            'Cache-Control': 'no-cache',
+            'Cache-Control': cacheHeader,
           });
           if (method === 'HEAD') {
             res.end();
@@ -1095,7 +1114,13 @@ export function createYongyeonServer({
 
   const handleLiveBrainEvent = (eventName, payload) => {
     if (!payload || typeof payload !== 'object') return;
-    if (eventName === 'agent:activity' || payload.type === 'agent:activity') {
+    const type = String(eventName || payload.type || '');
+    if (type === 'snapshot') {
+      bridge.setLastOverview?.(payload);
+      broadcast('office', { updatedAt: payload.timestamp || new Date().toISOString() });
+      return;
+    }
+    if (type === 'agent_activity' || type === 'agent:activity' || payload.type === 'agent:activity') {
       const st = String(payload.state || '').toLowerCase();
       if (st === 'working') {
         kernel.act({ type: 'move', actorId: 'aria', toZoneId: 'craft', direct: true });
@@ -1107,7 +1132,13 @@ export function createYongyeonServer({
         kernel.act({ type: 'emote', actorId: 'aria', emote: 'observe' });
         broadcast('choreography', { motionClip: 'idle_sanctuary_look', expression: 'awaiting', emote: null, zoneId: null });
       }
-    } else if (eventName === 'doll:activity' || payload.type === 'doll:activity') {
+    } else if (type === 'doll_activity' || type === 'doll:activity' || payload.type === 'doll:activity') {
+      bridge.syncIntoKernel(kernel).catch(() => {});
+    } else if (type === 'turn_completed') {
+      if (payload.isSuccess) {
+        kernel.act({ type: 'emote', actorId: 'aria', emote: 'sparkle' });
+        broadcast('choreography', { motionClip: 'emote_celebrate_twirl', expression: 'success', emote: 'sparkle', zoneId: null });
+      }
       bridge.syncIntoKernel(kernel).catch(() => {});
     }
   };
@@ -1182,5 +1213,5 @@ export function createYongyeonServer({
     kernel.close();
   };
 
-  return { server, kernel, bridge, start, close };
+  return { server, kernel, bridge, start, close, _handleLiveBrainEvent: handleLiveBrainEvent };
 }

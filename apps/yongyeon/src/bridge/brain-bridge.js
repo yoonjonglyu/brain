@@ -431,6 +431,17 @@ export class BrainBridgeClient {
     this.lastSyncedAt = null;
     this.lastError = null;
     this.lastDollProfile = null;
+    this.lastOverview = null;
+  }
+
+  setLastOverview(overview) {
+    if (overview && typeof overview === 'object') {
+      this.lastOverview = overview;
+    }
+  }
+
+  getLastOverview() {
+    return this.lastOverview;
   }
 
   _headers() {
@@ -460,6 +471,7 @@ export class BrainBridgeClient {
       this.mode = 'brain-api';
       this.lastSyncedAt = new Date().toISOString();
       this.lastError = null;
+      this.lastOverview = overviewRes;
       this.lastDollProfile = normalizeDollSnapshot(dollRes);
       return {
         mode: this.mode,
@@ -476,6 +488,7 @@ export class BrainBridgeClient {
       if (mirror.foundAny) {
         this.mode = 'local-db-mirror';
         this.lastSyncedAt = new Date().toISOString();
+        this.lastOverview = mirror.overview;
         this.lastDollProfile = normalizeDollSnapshot(mirror.dollStatus);
         return {
           mode: this.mode,

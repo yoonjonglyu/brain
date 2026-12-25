@@ -1423,3 +1423,52 @@ test('Yongyeon stdio MCP server subprocess executes initialize, tools/list, join
     await srv.close();
   }
 });
+
+test('SQLite snapshot retention caps at seq=0 plus latest 50 rows and indexes exist', async () => {
+  const { SqliteWorldStore } = await import('../src/store/sqlite-store.js');
+  const store = new SqliteWorldStore(':memory:');
+  try {
+    const base = store.loadOrInit();
+    for (let i = 1; i <= 58; i++) {
+      const snap = structuredClone(base);
+      snap.clock.tickSeq = i * 10;
+      store._saveSnapshot(snap);
+    }
+    const countRow = store.db.prepare('SELECT COUNT(*) AS c FROM world_snapshots').get();
+    const minRow = store.db.prepare('SELECT MIN(seq) AS minSeq, MAX(seq) AS maxSeq FROM world_snapshots').get();
+    assert.equal(countRow.c, 51, 'Should retain seq=0 plus latest 50 snapshots');
+    assert.equal(minRow.minSeq, 0);
+    assert.equal(minRow.maxSeq, 580);
+
+    const idxRows = store.db
+      .prepare("SELECT name FROM sqlite_master WHERE type='index' AND name IN ('idx_world_events_type','idx_rollout_traces_base')")
+      .all();
+    assert.equal(idxRows.length, 2);
+  } finally {
+    store.close();
+  }
+});
+
+test('Brain live SSE handles underscore event names, caches snapshot overview, and caches /motions/', async () => {
+  const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false, syncIntervalMs: 0 });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    // Motions cache header
+    const mRes = await fetch(`${baseUrl}/motions/manifest.json`);
+    assert.equal(mRes.status, 200);
+    assert.equal(mRes.headers.get('cache-control'), 'public, max-age=3600');
+
+    // Underscore SSE event names
+    srv._handleLiveBrainEvent('snapshot', { timestamp: '2026-12-26T00:00:00Z', decision: { totalDecisions: 7 } });
+    assert.equal(srv.bridge.getLastOverview()?.decision?.totalDecisions, 7);
+
+    srv._handleLiveBrainEvent('agent_activity', { state: 'working' });
+    assert.equal(srv.kernel.getState().entities.find((e) => e.id === 'aria')?.zoneId, 'craft');
+
+    srv._handleLiveBrainEvent('turn_completed', { isSuccess: true });
+    assert.equal(srv.kernel.getState().entities.find((e) => e.id === 'aria')?.state?.lastEmote, 'sparkle');
+  } finally {
+    await srv.close();
+  }
+});

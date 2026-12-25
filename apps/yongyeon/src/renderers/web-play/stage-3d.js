@@ -1495,9 +1495,33 @@ export async function createStage3D(
       mesh.userData = { entity: e, zoneId: e.zoneId };
     }
 
+    function disposeObjectTree(root) {
+      if (!root) return;
+      root.traverse((obj) => {
+        if (obj.userData?.tex) {
+          nameplateTextures.delete(obj.userData.tex);
+          try { obj.userData.tex.dispose(); } catch {}
+        }
+        if (obj.geometry) {
+          try { obj.geometry.dispose(); } catch {}
+        }
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) {
+            if (m?.map && nameplateTextures.has(m.map)) {
+              nameplateTextures.delete(m.map);
+              try { m.map.dispose(); } catch {}
+            }
+            try { m?.dispose?.(); } catch {}
+          }
+        }
+      });
+    }
+
     for (const [id, mesh] of Array.from(entityMeshes.entries())) {
       if (!aliveIds.has(id)) {
         entityGroup.remove(mesh);
+        disposeObjectTree(mesh);
         entityMeshes.delete(id);
       }
     }
@@ -1733,6 +1757,7 @@ export async function createStage3D(
 
   renderer.setAnimationLoop(() => {
     timer.update();
+    if (document.hidden) return;
     const dt = Math.min(Math.max(timer.getDelta(), 0), 0.1);
     elapsed += REDUCED_MOTION ? 0 : dt;
 

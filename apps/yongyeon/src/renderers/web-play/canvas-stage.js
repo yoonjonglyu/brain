@@ -8,7 +8,9 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
   let curTheme = theme === 'night' ? 'night' : 'light';
   let ariaPos = { x: 500, y: 315 };
   let rafId = null;
+  let destroyed = false;
   const stickerCache = new Map();
+  const collabBeams = [];
 
   const lanternMotes = Array.from({ length: 14 }, (_, i) => ({
     x: 80 + ((i * 73) % 840),
@@ -53,6 +55,11 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
   resize();
 
   const draw = (nowMs) => {
+    if (destroyed) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      rafId = null;
+      return;
+    }
     const t = nowMs * 0.001;
     const isNight = curTheme === 'night';
     const dpr = canvas.width / Math.max(1, cssW);
@@ -79,7 +86,7 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
       bg.addColorStop(1, '#263136');
     }
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
 
     // Black obsidian cliff silhouettes enclosing the pond
     ctx.fillStyle = isNight ? 'rgba(8, 13, 18, 0.92)' : 'rgba(28, 36, 41, 0.72)';
@@ -205,14 +212,77 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
     for (const e of world.entities) {
       if (e.id === 'aria') continue;
       ctx.save();
-      ctx.fillStyle = e.kind === 'spirit' ? '#f3c96b' : (e.state?.pendingApproval ? '#e5a13b' : '#2d9374');
+      const floatY = e.pos.y + Math.sin(t * 2.2 + e.pos.x) * 3;
+      if (e.kind === 'agent_bot') {
+        const accent = e.state?.accentColor || '#7dd3fc';
+        const provTag = e.provenance === 'brain-profile' ? 'brain' : e.provenance === 'brain-session' ? 'live' : e.provenance === 'external-peer' ? 'peer' : 'local';
+        const halo = ctx.createRadialGradient(e.pos.x, floatY, 3, e.pos.x, floatY, 22);
+        halo.addColorStop(0, `${accent}88`);
+        halo.addColorStop(1, `${accent}00`);
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(e.pos.x, floatY, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#16252f';
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(e.pos.x, floatY, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(e.pos.x, floatY, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = isNight ? '#eefaf6' : '#132229';
+        ctx.font = '600 11px "Malgun Gothic", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${e.name} · ${provTag}`, e.pos.x, floatY - 16);
+      } else {
+        ctx.fillStyle = e.kind === 'spirit' ? '#f3c96b' : (e.state?.pendingApproval ? '#e5a13b' : '#2d9374');
+        ctx.beginPath();
+        ctx.arc(e.pos.x, floatY, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isNight ? '#fff' : '#132229';
+        ctx.font = '11px "Malgun Gothic", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(e.name, e.pos.x, floatY - 14);
+      }
+      ctx.restore();
+    }
+
+    // Collaboration beams parity with 3D stage
+    for (let i = collabBeams.length - 1; i >= 0; i--) {
+      const b = collabBeams[i];
+      const age = (nowMs - b.startMs) / 1000;
+      const frac = age / b.duration;
+      if (frac >= 1) {
+        collabBeams.splice(i, 1);
+        continue;
+      }
+      const p0 = b.fromPos;
+      const p2 = b.toPos;
+      const cx = (p0.x + p2.x) * 0.5;
+      const cy = Math.min(p0.y, p2.y) - 65;
+      ctx.save();
+      ctx.strokeStyle = b.color;
+      ctx.globalAlpha = (1 - frac) * 0.9;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(e.pos.x, e.pos.y + Math.sin(t * 2.2 + e.pos.x) * 3, 9, 0, Math.PI * 2);
+      ctx.moveTo(p0.x, p0.y);
+      ctx.quadraticCurveTo(cx, cy, p2.x, p2.y);
+      ctx.stroke();
+
+      const inv = 1 - frac;
+      const ox = inv * inv * p0.x + 2 * inv * frac * cx + frac * frac * p2.x;
+      const oy = inv * inv * p0.y + 2 * inv * frac * cy + frac * frac * p2.y;
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.arc(ox, oy, 5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = isNight ? '#fff' : '#132229';
-      ctx.font = '11px "Malgun Gothic", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(e.name, e.pos.x, e.pos.y - 14);
       ctx.restore();
     }
 
@@ -256,6 +326,38 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
       }
     }
   };
+  const resolvePos2d = (id) => {
+    if (!world) return { x: 500, y: 315 };
+    if (!id || id === 'aria') return { x: ariaPos.x, y: ariaPos.y };
+    const ent = world.entities.find((e) => e.id === id);
+    return ent ? { x: ent.pos.x, y: ent.pos.y } : { x: ariaPos.x, y: ariaPos.y };
+  };
+
+  const triggerCollabBeam = (fromId, toId, colorHex = 0x62d8b4) => {
+    if (!world) return;
+    const color = typeof colorHex === 'number' ? `#${colorHex.toString(16).padStart(6, '0')}` : String(colorHex || '#62d8b4');
+    const targets = toId === 'all'
+      ? world.entities.filter((e) => e.kind === 'agent_bot').map((e) => e.id)
+      : [toId];
+    const fromPos = resolvePos2d(fromId);
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    for (const tid of targets.slice(0, 4)) {
+      const toPos = resolvePos2d(tid);
+      if (Math.hypot(fromPos.x - toPos.x, fromPos.y - toPos.y) < 8) continue;
+      collabBeams.push({ fromPos, toPos, color, startMs: now, duration: 2.8 });
+    }
+  };
+
+  const onVisibilityChange = () => {
+    if (destroyed) return;
+    if (!document.hidden && !rafId) {
+      rafId = requestAnimationFrame(draw);
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
+
   canvas.addEventListener('click', onClick);
   rafId = requestAnimationFrame(draw);
 
@@ -265,9 +367,14 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
     resize,
     setTheme(next) { curTheme = next === 'night' ? 'night' : 'light'; },
     setCameraPreset() {},
+    triggerCollabBeam,
     destroy() {
+      destroyed = true;
       if (rafId) cancelAnimationFrame(rafId);
       ro?.disconnect();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
       canvas.removeEventListener('click', onClick);
     },
   };

@@ -8,6 +8,7 @@ const soundscape = createSanctuarySoundscape();
 
 let world = null;
 let bridge = null;
+let lastAppliedKey = '';
 let briefData = null;
 let setupData = null;
 let routines = [];
@@ -211,9 +212,16 @@ function updateCameraHud() {
   }
 }
 
-function applyWorld(nextWorld, nextBridge) {
-  world = nextWorld;
+function applyWorld(nextWorld, nextBridge, { force = false } = {}) {
+  if (!nextWorld) return;
   if (nextBridge) bridge = nextBridge;
+  const nextKey = `${nextWorld.clock?.tickSeq ?? -1}|${bridge?.mode || ''}|${bridge?.lastSyncedAt || ''}|${(nextWorld.entities || []).length}|${(nextWorld.pendingApprovals || []).length}`;
+  if (!force && nextKey === lastAppliedKey) {
+    world = nextWorld;
+    return;
+  }
+  lastAppliedKey = nextKey;
+  world = nextWorld;
   const aria = world.entities.find((e) => e.id === 'aria');
   if (aria) {
     selectedZoneId = aria.zoneId;
@@ -661,6 +669,13 @@ function renderEventsAndObs() {
     item.innerHTML = `<strong>#${ev.seq} [${escapeHtml(ev.actionType)}]</strong> ${escapeHtml(ev.summary)}`;
     list.appendChild(item);
   }
+  const obsDetails = document.querySelector('.obs-details');
+  if (obsDetails?.open) {
+    fetchObservationDigest();
+  }
+}
+
+function fetchObservationDigest() {
   api('/api/world/observation').then((d) => {
     if (!d?.ok) return;
     document.getElementById('obs-digest').textContent = d.digest;
@@ -1318,11 +1333,14 @@ async function boot() {
   es.addEventListener('collab', (ev) => {
     try {
       const data = JSON.parse(ev.data);
-      if (data?.fromId && data?.toId && stage?.mode === '3d') {
-        stage.triggerCollabBeam?.(data.fromId, data.toId, data.kind === 'task_assigned' ? 0xfbbf24 : 0x62d8b4);
+      if (data?.fromId && data?.toId) {
+        stage?.triggerCollabBeam?.(data.fromId, data.toId, data.kind === 'task_assigned' ? 0xfbbf24 : 0x62d8b4);
       }
       soundscape.playChime('jade');
     } catch {}
+  });
+  document.querySelector('.obs-details')?.addEventListener('toggle', (ev) => {
+    if (ev.currentTarget?.open) fetchObservationDigest();
   });
   document.getElementById('btn-hideout-seed')?.addEventListener('click', async () => {
     const res = await api('/api/world/hideout/seed', { method: 'POST', body: '{}' });

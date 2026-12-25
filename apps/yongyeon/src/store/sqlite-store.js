@@ -31,9 +31,51 @@ export class SqliteWorldStore {
     this.db = new DatabaseSync(dbPath);
     if (dbPath !== ':memory:') {
       this.db.exec('PRAGMA journal_mode = WAL;');
+      this.db.exec('PRAGMA synchronous = NORMAL;');
     }
+    this.db.exec('PRAGMA busy_timeout = 5000;');
+    this.db.exec('PRAGMA temp_store = MEMORY;');
     this.db.exec('PRAGMA foreign_keys = ON;');
     this._migrate();
+    this._stmts = this._prepareStatements();
+  }
+
+  _prepareStatements() {
+    return {
+      getMeta: this.db.prepare('SELECT value FROM world_meta WHERE key = ?'),
+      upsertMeta: this.db.prepare(
+        'INSERT INTO world_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
+      ),
+      countZones: this.db.prepare('SELECT COUNT(*) AS c FROM zones'),
+      insZone: this.db.prepare(
+        'INSERT INTO zones (id, name, trust_tier, layout_json, ambient_json) VALUES (?, ?, ?, ?, ?)'
+      ),
+      clearEntities: this.db.prepare('DELETE FROM entities'),
+      clearObjects: this.db.prepare('DELETE FROM world_objects'),
+      insEntity: this.db.prepare(
+        'INSERT INTO entities (id, kind, name, zone_id, pos_json, state_json, source_ref, ephemeral) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      ),
+      insObj: this.db.prepare(
+        'INSERT INTO world_objects (id, zone_id, kind, title, affordances_json, state_json, provenance_json) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      ),
+      insEvent: this.db.prepare(
+        'INSERT OR REPLACE INTO world_events (seq, ts, actor_id, action_type, summary, payload_json, delta_json) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      ),
+      upsertSnapshot: this.db.prepare(
+        'INSERT INTO world_snapshots (seq, state_json, created_at) VALUES (?, ?, ?) ON CONFLICT(seq) DO UPDATE SET state_json = excluded.state_json'
+      ),
+      pruneSnapshots: this.db.prepare(
+        'DELETE FROM world_snapshots WHERE seq > 0 AND seq NOT IN (SELECT seq FROM world_snapshots WHERE seq > 0 ORDER BY seq DESC LIMIT 50)'
+      ),
+      listEvents: this.db.prepare(
+        'SELECT seq, ts, actor_id, action_type, summary, payload_json, delta_json FROM world_events ORDER BY seq DESC LIMIT ?'
+      ),
+      upsertTrace: this.db.prepare(
+        'INSERT INTO rollout_traces (id, base_seq, goal, actions_json, predicted_score, actual_outcome, prediction_error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET actual_outcome = excluded.actual_outcome, prediction_error = excluded.prediction_error'
+      ),
+      getTrace: this.db.prepare('SELECT * FROM rollout_traces WHERE id = ?'),
+      listTraces: this.db.prepare('SELECT * FROM rollout_traces ORDER BY created_at DESC LIMIT ?'),
+    };
   }
 
   _migrate() {
@@ -106,11 +148,14 @@ export class SqliteWorldStore {
         expires_at TEXT NOT NULL,
         revoked INTEGER NOT NULL DEFAULT 0
       );
+
+      CREATE INDEX IF NOT EXISTS idx_world_events_type ON world_events (action_type, seq DESC);
+      CREATE INDEX IF NOT EXISTS idx_rollout_traces_base ON rollout_traces (base_seq, created_at DESC);
     `);
   }
 
   loadOrInit(seedOptions = {}) {
-    const metaRow = this.db.prepare("SELECT value FROM world_meta WHERE key = 'state_json'").get();
+    const metaRow = this._stmts.getMeta.get('state_json');
     if (metaRow?.value) {
       return JSON.parse(metaRow.value);
     }
@@ -121,7 +166,7 @@ export class SqliteWorldStore {
   }
 
   _persistState(state) {
-    const upsertMeta = this.db.prepare('INSERT INTO world_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+    const { upsertMeta, countZones, insZone, clearEntities, clearObjects, insEntity, insObj } = this._stmts;
     upsertMeta.run('schema_version', String(state.schemaVersion || 1));
     upsertMeta.run('world_id', String(state.worldId));
     upsertMeta.run('tick_seq', String(state.clock.tickSeq));
@@ -129,28 +174,28 @@ export class SqliteWorldStore {
     upsertMeta.run('updated_at', String(state.clock.nowIso));
     upsertMeta.run('state_json', JSON.stringify(state));
 
-    this.db.exec('DELETE FROM zones; DELETE FROM entities; DELETE FROM world_objects;');
-
-    const insZone = this.db.prepare('INSERT INTO zones (id, name, trust_tier, layout_json, ambient_json) VALUES (?, ?, ?, ?, ?)');
-    for (const z of state.zones) {
-      insZone.run(z.id, z.name, z.trustTier, JSON.stringify({ ...z.layout, enName: z.enName, drive: z.drive, description: z.description, adjacent: z.adjacent }), JSON.stringify(z.ambient || {}));
+    const zoneCount = Number(countZones.get()?.c || 0);
+    if (zoneCount !== state.zones.length) {
+      this.db.exec('DELETE FROM zones;');
+      for (const z of state.zones) {
+        insZone.run(z.id, z.name, z.trustTier, JSON.stringify({ ...z.layout, enName: z.enName, drive: z.drive, description: z.description, adjacent: z.adjacent }), JSON.stringify(z.ambient || {}));
+      }
     }
 
-    const insEntity = this.db.prepare('INSERT INTO entities (id, kind, name, zone_id, pos_json, state_json, source_ref, ephemeral) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    clearEntities.run();
     for (const e of state.entities) {
       insEntity.run(e.id, e.kind, e.name, e.zoneId, JSON.stringify(e.pos), JSON.stringify(e.state), e.sourceRef || null, e.ephemeral ? 1 : 0);
     }
 
-    const insObj = this.db.prepare('INSERT INTO world_objects (id, zone_id, kind, title, affordances_json, state_json, provenance_json) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    clearObjects.run();
     for (const o of state.objects) {
       insObj.run(o.id, o.zoneId, o.kind, o.title, JSON.stringify(o.affordances), JSON.stringify(o.state), JSON.stringify(o.provenance || {}));
     }
   }
 
   _saveSnapshot(state) {
-    this.db
-      .prepare('INSERT INTO world_snapshots (seq, state_json, created_at) VALUES (?, ?, ?) ON CONFLICT(seq) DO UPDATE SET state_json = excluded.state_json')
-      .run(state.clock.tickSeq, JSON.stringify(state), state.clock.nowIso);
+    this._stmts.upsertSnapshot.run(state.clock.tickSeq, JSON.stringify(state), state.clock.nowIso);
+    this._stmts.pruneSnapshots.run();
   }
 
   commitTransition(action, result) {
@@ -163,7 +208,7 @@ export class SqliteWorldStore {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       if (expectedSeq !== undefined) {
-        const row = this.db.prepare("SELECT value FROM world_meta WHERE key = 'tick_seq'").get();
+        const row = this._stmts.getMeta.get('tick_seq');
         if (Number(row?.value) !== expectedSeq) throw new Error('World changed; simulate again');
       }
       if (trace) {
@@ -186,11 +231,8 @@ export class SqliteWorldStore {
 
   _persistTransition(action, result) {
       this._persistState(result.nextState);
-      const insEv = this.db.prepare(
-        'INSERT OR REPLACE INTO world_events (seq, ts, actor_id, action_type, summary, payload_json, delta_json) VALUES (?, ?, ?, ?, ?, ?, ?)'
-      );
       for (const ev of result.events) {
-        insEv.run(
+        this._stmts.insEvent.run(
           ev.seq,
           ev.ts,
           ev.actorId,
@@ -207,9 +249,7 @@ export class SqliteWorldStore {
 
   listEvents(limit = 40) {
     const safeLimit = Math.max(1, Math.min(200, Number(limit) || 40));
-    const rows = this.db
-      .prepare('SELECT seq, ts, actor_id, action_type, summary, payload_json, delta_json FROM world_events ORDER BY seq DESC LIMIT ?')
-      .all(safeLimit);
+    const rows = this._stmts.listEvents.all(safeLimit);
     return rows.map((r) => ({
       seq: r.seq,
       ts: r.ts,
@@ -242,15 +282,11 @@ export class SqliteWorldStore {
   }
 
   saveRolloutTrace({ id, baseSeq, goal, actions, predictedScore, actualOutcome = null, predictionError = null, createdAt = new Date().toISOString() }) {
-    this.db
-      .prepare(
-        'INSERT INTO rollout_traces (id, base_seq, goal, actions_json, predicted_score, actual_outcome, prediction_error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET actual_outcome = excluded.actual_outcome, prediction_error = excluded.prediction_error'
-      )
-      .run(id, baseSeq, goal, JSON.stringify(actions), predictedScore, actualOutcome, predictionError, createdAt);
+    this._stmts.upsertTrace.run(id, baseSeq, goal, JSON.stringify(actions), predictedScore, actualOutcome, predictionError, createdAt);
   }
 
   getRolloutTrace(id) {
-    const r = this.db.prepare('SELECT * FROM rollout_traces WHERE id = ?').get(id);
+    const r = this._stmts.getTrace.get(id);
     return r ? {
       id: r.id, baseSeq: r.base_seq, goal: r.goal,
       actions: JSON.parse(r.actions_json), predictedScore: r.predicted_score,
@@ -260,9 +296,7 @@ export class SqliteWorldStore {
 
   listRolloutTraces(limit = 20) {
     const safeLimit = Math.max(1, Math.min(100, Number(limit) || 20));
-    const rows = this.db
-      .prepare('SELECT * FROM rollout_traces ORDER BY created_at DESC LIMIT ?')
-      .all(safeLimit);
+    const rows = this._stmts.listTraces.all(safeLimit);
     return rows.map((r) => ({
       id: r.id,
       baseSeq: r.base_seq,
