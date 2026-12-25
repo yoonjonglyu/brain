@@ -3,90 +3,190 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>용연(龍淵) — Aria의 보금자리 & 월드모델</title>
+  <title>용연(龍淵) — 3D 수묵 산사 · Aria 동행 공간</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <img class="brand-avatar" src="/api/assets/aria/idle.png" alt="Aria" />
-      <div>
-        <h1>용연 <span class="hanja">龍淵</span></h1>
-        <p class="subtitle">Aria의 보금자리 · 결정론적 월드모델</p>
-      </div>
-    </div>
-    <div class="hud">
-      <span class="pill" id="pill-bridge">연결 확인 중...</span>
-      <span class="pill" id="pill-clock">tick #0</span>
-      <span class="pill" id="pill-weather">clear</span>
-      <span class="pill" id="pill-energy">에너지 82%</span>
-      <span class="pill" id="pill-clarity">맑기 90%</span>
-      <button class="btn btn-ghost" id="btn-sync" title="Brain 하네스 상태 동기화">동기화</button>
-      <button class="btn btn-ghost" id="btn-tick" title="시간 1틱 진행">1틱</button>
-    </div>
-  </header>
-
-  <main class="layout">
-    <section class="stage-panel">
-      <div class="canvas-wrap">
-        <canvas id="world-canvas" width="1000" height="640"></canvas>
-        <div class="aria-speech" id="aria-speech" hidden></div>
-        <div class="stage-hint">구역을 클릭하면 Aria가 이동합니다 · 오브젝트 버튼으로 직접 상호작용하세요</div>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-avatar" id="brand-avatar" src="/api/assets/aria/idle.png" alt="Aria" />
+        <div>
+          <h1>용연 <span class="hanja">龍淵</span></h1>
+          <p class="subtitle">수묵 3D 산사 · Aria 동행 월드모델</p>
+        </div>
       </div>
 
-      <div class="zone-dock">
-        <div class="dock-header">
-          <div>
-            <h2 id="zone-title">용연 연못</h2>
-            <p id="zone-desc">수면 파동과 날씨로 성역의 건강도를 비추는 연못 중심.</p>
+      <nav class="primary-tabs" aria-label="주 탐색">
+        <button class="nav-tab active" data-tab="feed">동행 피드 <span class="nav-badge" id="badge-pending" hidden>0</span></button>
+        <button class="nav-tab" data-tab="sanctuary">3D 용연 · 작업</button>
+        <button class="nav-tab" data-tab="make">만들기 · 예측</button>
+      </nav>
+
+      <div class="hud-actions">
+        <span class="pill" id="pill-bridge">연결 중</span>
+        <button class="btn-icon" id="btn-sync" title="Brain 상태 동기화" aria-label="동기화">↻</button>
+        <button class="btn-icon" id="btn-theme" title="월백/밤빛 수묵 전환" aria-label="테마 전환">🌙</button>
+      </div>
+    </header>
+
+    <main class="main-container">
+      <!-- TAB 1: Claude Duet "Everything" Proactive Feed -->
+      <section class="view active" id="view-feed">
+        <div class="feed-column">
+          <article class="brief-card" id="brief-card">
+            <div class="brief-head">
+              <div>
+                <p class="eyebrow" id="brief-eyebrow">산사 브리핑</p>
+                <h2 class="brief-greeting" id="brief-greeting">용연에 오신 것을 환영합니다</h2>
+                <p class="brief-headline" id="brief-headline">상태를 불러오는 중...</p>
+              </div>
+              <img class="brief-aria" id="brief-aria-img" src="/api/assets/aria/idle.png" alt="Aria" />
+            </div>
+            <div class="brief-metrics" id="brief-metrics"></div>
+            <div class="brief-priorities" id="brief-priorities"></div>
+          </article>
+
+          <div class="feed-section-head">
+            <span>활동 · 승인 · 대화 피드</span>
+            <button class="btn btn-ghost btn-sm" id="btn-brief-refresh">브리핑 갱신</button>
           </div>
-          <span class="trust-badge" id="zone-trust">commons</span>
-        </div>
-        <div class="dock-actions" id="zone-objects"></div>
-        <div class="quick-bar">
-          <input id="custom-note" type="text" maxlength="100" placeholder="유물 이름 / 방명록 / 메모 입력 (선택)" />
-          <button class="btn" id="btn-spawn-spirit">정령 소환 테스트</button>
-          <button class="btn btn-ghost" id="btn-spawn-visitor">방문객 객청 초대</button>
-        </div>
-      </div>
-    </section>
 
-    <aside class="side-panel">
-      <div class="tabs">
-        <button class="tab active" data-tab="chat">Aria 대화</button>
-        <button class="tab" data-tab="sim">What-if 예측</button>
-        <button class="tab" data-tab="log">인과 로그</button>
-      </div>
+          <div class="feed-stream" id="feed-stream"></div>
+        </div>
 
-      <div class="tab-body active" id="tab-chat">
-        <div class="chat-feed" id="chat-feed"></div>
-        <form class="chat-form" id="chat-form">
-          <input id="chat-input" type="text" placeholder="Aria에게 말을 걸거나 행동을 부탁해 보세요... (예: 연못 정화해줘, 유물 만들어줘)" />
-          <button class="btn btn-primary" type="submit">전송</button>
+        <!-- Fluid Dual-Input Composer -->
+        <form class="composer" id="composer-form">
+          <div class="composer-modes" role="radiogroup" aria-label="입력 모드">
+            <button type="button" class="mode-pill active" data-mode="chat">대화</button>
+            <button type="button" class="mode-pill" data-mode="action">행동</button>
+            <button type="button" class="mode-pill" data-mode="sim">예측</button>
+          </div>
+          <div class="composer-row">
+            <input id="composer-input" type="text" autocomplete="off" placeholder="Aria에게 말을 걸거나 성역 행동을 부탁해 보세요..." />
+            <button type="button" class="btn-icon" id="btn-mic" title="로컬 음성 입력" aria-label="음성 입력">🎙️</button>
+            <button type="button" class="btn-icon" id="btn-voice" title="로컬 음성 읽기 (기본 꺼짐)" aria-label="음성 읽기 토글">🔇</button>
+            <button type="submit" class="btn btn-primary" id="btn-send">전송</button>
+          </div>
         </form>
-      </div>
+      </section>
 
-      <div class="tab-body" id="tab-sim">
-        <p class="panel-note"><code>WorldBranch</code> 메모리 분기에서 실제 DB 변경 없이 후보 행동의 미래 상태를 k-스텝 예측합니다.</p>
-        <div class="sim-controls">
-          <input id="sim-goal" type="text" value="다음 최적 행동 탐색" placeholder="시뮬레이션 목표" />
-          <button class="btn btn-primary" id="btn-run-sim">롤아웃 실행</button>
-        </div>
-        <div class="sim-results" id="sim-results"></div>
-      </div>
+      <!-- TAB 2: 3D Ink-Wash Sansa Sanctuary & Live Spirits -->
+      <section class="view" id="view-sanctuary">
+        <div class="sanctuary-grid">
+          <div class="stage-column">
+            <div class="stage-frame" id="stage-container">
+              <canvas id="world-canvas" width="1000" height="640"></canvas>
+              <div class="stage-hud-top">
+                <div class="cam-pills">
+                  <button class="cam-btn active" data-cam="overview">전경</button>
+                  <button class="cam-btn" data-cam="follow">아리아</button>
+                  <button class="cam-btn" data-cam="pond">연못</button>
+                  <button class="cam-btn" data-cam="courtyard">객청</button>
+                </div>
+                <div class="stage-badges">
+                  <span class="status-pill" id="stage-mode-badge">3D 수묵</span>
+                  <span class="status-pill" id="stage-tick-badge">tick #0</span>
+                  <span class="status-pill" id="stage-weather-badge">clear</span>
+                  <button class="cam-btn" id="btn-toggle-render" title="3D/2D 뷰 전환">2D 전환</button>
+                </div>
+              </div>
+              <div class="hover-label" id="hover-label" hidden></div>
+              <div class="aria-speech" id="aria-speech" hidden></div>
+              <div class="stage-hint">드래그 회전 · 휠 확대 · 정자 클릭 이동</div>
+            </div>
 
-      <div class="tab-body" id="tab-log">
-        <div class="obs-box">
-          <div class="obs-head">
-            <strong>&lt;world_observation&gt;</strong>
-            <span id="obs-tokens">~0 tokens</span>
+            <div class="zone-dock">
+              <div class="dock-head">
+                <div>
+                  <h3 id="zone-title">용연 연못</h3>
+                  <p id="zone-desc">수면 파동과 날씨로 성역의 건강도를 비추는 연못 중심.</p>
+                </div>
+                <span class="status-badge badge-ready" id="zone-trust">commons</span>
+              </div>
+              <div class="dock-objects" id="zone-objects"></div>
+              <div class="dock-controls">
+                <input id="custom-note" type="text" maxlength="100" placeholder="유물 이름 · 방명록 · 메모 (선택)" />
+                <button class="btn btn-sm" id="btn-tick">1틱 진행</button>
+                <button class="btn btn-sm" id="btn-spawn-spirit">정령 소환</button>
+                <button class="btn btn-sm btn-amber" id="btn-invite-visitor">객청 초대 (승인)</button>
+              </div>
+            </div>
           </div>
-          <pre id="obs-digest">로딩 중...</pre>
+
+          <aside class="spirits-rail">
+            <div class="rail-head">
+              <h3>활성 정령 & 백그라운드</h3>
+              <span class="status-badge badge-working" id="spirits-count-badge">0 활성</span>
+            </div>
+            <div class="spirits-list" id="spirits-list"></div>
+          </aside>
         </div>
-        <div class="event-list" id="event-list"></div>
-      </div>
-    </aside>
-  </main>
+      </section>
+
+      <!-- TAB 3: Make / Setup Mirror / Routines / What-if Lab -->
+      <section class="view" id="view-make">
+        <div class="make-grid">
+          <article class="card setup-card">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">연결된 하네스</p>
+                <h3>이미 알고 있는 내 환경</h3>
+              </div>
+              <span class="status-badge badge-ready" id="setup-mode-badge">확인 중</span>
+            </div>
+            <div class="setup-grid" id="setup-grid"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">Muse Spaces · 자동화</p>
+                <h3>용연 루틴</h3>
+              </div>
+            </div>
+            <div class="routine-list" id="routine-list"></div>
+          </article>
+
+          <article class="card make-wide">
+            <div class="card-head">
+              <div>
+                <p class="eyebrow">WorldBranch 예측 모델</p>
+                <h3>What-if 롤아웃 실험실</h3>
+              </div>
+              <div class="sim-bar">
+                <input id="sim-goal" type="text" value="다음 최적 행동 탐색" placeholder="시뮬레이션 목표" />
+                <button class="btn btn-primary" id="btn-run-sim">롤아웃 실행</button>
+              </div>
+            </div>
+            <div class="sim-results" id="sim-results"></div>
+          </article>
+
+          <details class="card make-wide obs-details">
+            <summary><strong>&lt;world_observation&gt;</strong> 경량 다이제스트 & 인과 로그</summary>
+            <div class="obs-inner">
+              <div class="obs-box">
+                <div class="obs-head">
+                  <span>에이전트 관찰 스냅샷</span>
+                  <span id="obs-tokens">~0 tokens</span>
+                </div>
+                <pre id="obs-digest">로딩 중...</pre>
+              </div>
+              <div class="event-list" id="event-list"></div>
+            </div>
+          </details>
+        </div>
+      </section>
+    </main>
+  </div>
 
   <script type="module" src="/app.js"></script>
 </body>

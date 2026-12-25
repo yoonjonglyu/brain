@@ -165,3 +165,155 @@ test('HTTP server supports play-test flow: state, act, simulate, chat, and Aria 
     await srv.close();
   }
 });
+
+test('v0.2 API serves brief, routines, approval gates, rollout routine, and 3D/2D stage assets', async () => {
+  const srv = createYongyeonServer({
+    dbPath: ':memory:',
+    port: 0,
+    enableBrainBridge: false,
+  });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    // Brief endpoint (zero secret leakage)
+    const briefRes = await fetch(`${baseUrl}/api/world/brief`);
+    assert.equal(briefRes.status, 200);
+    const briefText = await briefRes.text();
+    const briefJson = JSON.parse(briefText);
+    assert.equal(briefJson.ok, true);
+    assert.ok(typeof briefJson.brief.greeting === 'string' && briefJson.brief.greeting.length > 0);
+    assert.ok(briefJson.brief.alreadyKnowsSetup);
+    assert.doesNotMatch(briefText, /AIzaSy|sk-[A-Za-z0-9]{16,}|\.env\b/i);
+
+    // Routines list
+    const listRes = await fetch(`${baseUrl}/api/world/routines`);
+    assert.equal(listRes.status, 200);
+    const listJson = await listRes.json();
+    assert.equal(listJson.ok, true);
+    assert.equal(listJson.routines.length, 5);
+
+    // Unknown routine returns 404
+    const missingRes = await fetch(`${baseUrl}/api/world/routines/nonexistent/run`, { method: 'POST' });
+    assert.equal(missingRes.status, 404);
+
+    // visitor_tea routine -> Amber needs_input approval gate -> approve signs guestbook & flips to ready
+    const tea1Res = await fetch(`${baseUrl}/api/world/routines/visitor_tea/run`, { method: 'POST' });
+    assert.equal(tea1Res.status, 200);
+    const tea1Json = await tea1Res.json();
+    assert.equal(tea1Json.ok, true);
+    assert.equal(tea1Json.gate.status, 'needs_input');
+    const gate1Id = tea1Json.gate.id;
+    const visitor1Id = tea1Json.gate.payload.visitorId;
+    assert.ok(tea1Json.world.entities.some((e) => e.id === visitor1Id && e.zoneId === 'courtyard'));
+
+    const approveRes = await fetch(`${baseUrl}/api/world/approvals/${encodeURIComponent(gate1Id)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decision: 'approve' }),
+    });
+    assert.equal(approveRes.status, 200);
+    const approveJson = await approveRes.json();
+    assert.equal(approveJson.ok, true);
+    assert.equal(approveJson.gate.status, 'ready');
+    const guestbook = approveJson.world.objects.find((o) => o.id === 'courtyard_guestbook');
+    assert.ok((guestbook?.state?.entries?.length || 0) >= 1);
+
+    // Second visitor_tea run -> reject despawns visitor
+    await fetch(`${baseUrl}/api/world/act`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'tick' }),
+    });
+    const tea2Res = await fetch(`${baseUrl}/api/world/routines/visitor_tea/run`, { method: 'POST' });
+    const tea2Json = await tea2Res.json();
+    assert.equal(tea2Json.ok, true);
+    const gate2Id = tea2Json.gate.id;
+    const visitor2Id = tea2Json.gate.payload.visitorId;
+
+    const rejectRes = await fetch(`${baseUrl}/api/world/approvals/${encodeURIComponent(gate2Id)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decision: 'reject' }),
+    });
+    assert.equal(rejectRes.status, 200);
+    const rejectJson = await rejectRes.json();
+    assert.equal(rejectJson.ok, true);
+    assert.equal(rejectJson.gate.status, 'rejected');
+    assert.ok(!rejectJson.world.entities.some((e) => e.id === visitor2Id));
+
+    // sanctuary_care routine -> runs rollout, commits best plan, records prediction error trace
+    const careRes = await fetch(`${baseUrl}/api/world/routines/sanctuary_care/run`, { method: 'POST' });
+    assert.equal(careRes.status, 200);
+    const careJson = await careRes.json();
+    assert.equal(careJson.ok, true);
+    assert.ok(careJson.simulation.evaluations.length >= 1);
+    assert.ok(careJson.world.rolloutTraces.some((t) => t.id === careJson.simulation.traceId && t.predictionError !== null));
+    assert.ok(careJson.world.feedCards.some((c) => c.kind === 'rollout'));
+
+    // Static serving of 3D and 2D stage modules
+    for (const asset of ['/stage-3d.js', '/canvas-stage.js']) {
+      const res = await fetch(`${baseUrl}${asset}`);
+      assert.equal(res.status, 200);
+      assert.match(res.headers.get('content-type') || '', /text\/javascript/);
+      const body = await res.text();
+      assert.ok(body.length > 200, `${asset} should not be empty`);
+    }
+  } finally {
+    await srv.close();
+  }
+});
+
+test('YongyeonKernel backward-compatibly hydrates legacy snapshots missing feedCards, pendingApprovals, and zone pos3d', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yongyeon-legacy-'));
+  const dbPath = path.join(tmpDir, 'yongyeon.db');
+
+  // Create a valid snapshot first, then strip v0.2 fields from world_snapshots directly
+  const initKernel = new YongyeonKernel({ dbPath, seedOptions: { seed: 7, now: '2026-12-25T00:00:00.000Z' } });
+  const legacyState = JSON.parse(JSON.stringify(initKernel.getState()));
+  initKernel.close();
+
+  delete legacyState.feedCards;
+  delete legacyState.pendingApprovals;
+  for (const z of legacyState.zones) {
+    delete z.pos3d;
+  }
+
+  const rawDb = new DatabaseSync(dbPath);
+  try {
+    rawDb.prepare('DELETE FROM world_snapshots').run();
+    rawDb.prepare('INSERT INTO world_snapshots (seq, state_json, created_at) VALUES (?, ?, ?)').run(
+      legacyState.clock.tickSeq,
+      JSON.stringify(legacyState),
+      '2026-12-25T00:00:00.000Z'
+    );
+  } finally {
+    rawDb.close();
+  }
+
+  const hydratedKernel = new YongyeonKernel({ dbPath });
+  try {
+    const vm = hydratedKernel.getViewModel();
+    assert.deepEqual(vm.feedCards, []);
+    assert.deepEqual(vm.pendingApprovals, []);
+    assert.equal(vm.zones.length, 6);
+    for (const z of vm.zones) {
+      assert.ok(z.pos3d && typeof z.pos3d.x === 'number' && typeof z.pos3d.z === 'number', `Zone ${z.id} should hydrate pos3d`);
+    }
+    // Verify subsequent v0.2 action works cleanly on hydrated legacy DB
+    const cardRes = hydratedKernel.act({
+      type: 'record_card',
+      actorId: 'aria',
+      kind: 'brief',
+      status: 'ready',
+      title: '레거시 호환 확인',
+      body: '구버전 스냅샷에서도 v0.2 카드가 정상 기록됩니다.',
+    });
+    assert.equal(cardRes.ok, true);
+    assert.equal(hydratedKernel.getViewModel().feedCards.length, 1);
+  } finally {
+    hydratedKernel.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

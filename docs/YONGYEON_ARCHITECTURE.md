@@ -1,6 +1,6 @@
 # 용연(龍淵 · Yongyeon) 아키텍처 설계서
 
-> **상태**: MVP-1 & MVP-2 구현 완료 (플레이 가능 · 로컬 DB 미러 & `yongyeon-bridge` 연동)  
+> **상태**: v0.2 구현 완료 (Claude Duet 3탭 동행 셸 + Three.js r187 3D 수묵화 산사 성역 + 로컬 DB 미러 & `yongyeon-bridge` 연동)  
 > **개념**: 청룡 `Aria`(Brain DOLL)의 보금자리(용의 둥지·연못), 결정론적·예측형 **월드모델(World Model)**, 그리고 초대된 DOLL들이 교류하는 **연합 메타버스(Federated Sanctuary Metaverse)**  
 > **모노레포 위치**: `apps/yongyeon` (독립 워크스페이스 앱) + `plugins/yongyeon-bridge` (`plugins/sdk` 기반 선택적 브리지 플러그인)  
 > **설계 기준**: Brain `v2.0.10` (`harness/brain` 단일 런타임 비오염 원칙, [`DOLLS_ARCHITECTURE.md`](../harness/brain/docs/DOLLS_ARCHITECTURE.md) v2 및 [`MONOREPO.md`](MONOREPO.md) 준수)
@@ -257,7 +257,7 @@ plugins/yongyeon-bridge/
 | **1A** | `cli-text` | 헤드리스 검증 및 터미널 즉시 확인 | Node CLI (ASCII / 테이블) |
 | **1B** | `web-graph` | 상태 그래프·인과 전이·이벤트 타임라인·What-if 분기 비교 디버거 | Vanilla HTML/SVG/Canvas (무의존성) |
 | **2** | `iso-25d` | 상시 실행 감성 월드 (Aria 7표정 스프라이트, 수면 파동, 낮/밤/날씨, 클릭 인스펙터) | PixiJS v8 |
-| **3+** | `studio-3d` | 자유 시점 3D 연못·둥지·조명·공간 커스터마이징 | Three.js r187 또는 PlayCanvas |
+| **3+** | `studio-3d` | 자유 시점 3D 연못·둥지·조명·수묵화 산사(山水畵 山寺) 공간 (`canvas-stage.js` 2D 수묵 자동 폴백 포함) | Three.js r187 (CDN ESM import map) + Canvas 2D fallback |
 
 ---
 
@@ -272,14 +272,18 @@ plugins/yongyeon-bridge/
 
 ---
 
-## 9. 구현 현황 (MVP-1 & MVP-2)
+## 9. 구현 현황 (v0.2)
 
 - **`apps/yongyeon`** (`@ryuislabs/yongyeon`):
-  - 결정론적 6구역 커널(`src/kernel/seed.js`, `rules.js`, `world-kernel.js`) + `node:sqlite` 기반 WAL 이벤트 스토어(`src/store/sqlite-store.js`, 기본 `<BRAIN_DATA_DIR>/yongyeon/yongyeon.db`).
+  - 결정론적 6구역 커널(`src/kernel/seed.js`, `rules.js`, `world-kernel.js`): `pos3d` 좌표, `feedCards`(최대 40), `pendingApprovals`(최대 12), `despawn_visitor` / `record_card` / `create_approval` / `resolve_approval` 액션 및 구버전 `yongyeon.db` 스냅샷 하위 호환 하이드레이션 포함.
+  - `node:sqlite` 기반 WAL 이벤트 스토어(`src/store/sqlite-store.js`, 기본 `<BRAIN_DATA_DIR>/yongyeon/yongyeon.db`).
   - `WorldBranch` What-if 롤아웃 샌드박스(`src/world-model/rollout.js`) 및 예측 오차 기록(`rollout_traces`).
-  - Brain HTTP API 브리지 + 읽기 전용 로컬 SQLite 미러(`dolls.db`, `tasks.db`) + 독립 성역 대화 폴백(`src/bridge/brain-bridge.js`, `src/embodiment/mapper.js`).
-  - 로컬 HTTP/SSE 서버(`src/server/http-server.js`, 기본 `127.0.0.1:3299`: `/api/health`, `/api/world/state`, `/api/world/observation`, `/api/world/events`, `/api/world/stream`, `/api/world/act`, `/api/world/simulate`, `/api/world/commit-plan`, `/api/world/chat`, `/api/world/sync`, `/api/assets/aria/:state.png`).
-  - 플레이 가능한 웹 성역 UI(`src/renderers/web-play/`) 및 헤드리스 CLI(`src/cli.js`: `inspect | tick | act | sim | replay | serve`).
+  - 브리핑·루틴 엔진(`src/embodiment/brief-and-routines.js`): KST 시간대 인사 브리핑(`buildSanctuaryBrief`) 및 실행 가능한 5종 루틴(`morning_brief`, `sanctuary_care`, `craft_milestone`, `spirit_patrol`, `visitor_tea`).
+  - Brain HTTP API 브리지 + 읽기 전용 로컬 SQLite/설정 미러(`dolls.db`, `tasks.db`, `gateway/heartbeat.json`, `config/models.json`, 비밀 제외 `getSetupSnapshot()`) + 독립 성역 대화 폴백(`src/bridge/brain-bridge.js`, `src/embodiment/mapper.js`).
+  - 로컬 HTTP/SSE 서버(`src/server/http-server.js`, 기본 `127.0.0.1:3299`): 기존 엔드포인트(`/api/health`, `/api/world/state`, `/api/world/observation`, `/api/world/events`, `/api/world/stream`, `/api/world/act`, `/api/world/simulate`, `/api/world/commit-plan`, `/api/world/chat`, `/api/world/sync`, `/api/assets/aria/:state.png`) + v0.2 엔드포인트(`GET /api/world/brief`, `GET /api/world/routines`, `POST /api/world/routines/:id/run`, `POST /api/world/approvals/:id`).
+  - **Claude Duet 3탭 동행 웹 UI**(`src/renderers/web-play/{index.html,style.css,app.js}`): `동행 피드` / `3D 용연 · 작업` / `만들기 · 예측` 탭, `월백 청자` 라이트 기본 + `밤빛 수묵` 다크 테마 전환, 인라인 호박색 HITL 승인 게이트, 이중 입력 컴포저(`대화 | 행동 | 예측` + 옵트인 로컬 Web Speech 입력/TTS), `prefers-reduced-motion` 존중.
+  - **Three.js r187 3D 수묵화 산사 스테이지**(`src/renderers/web-play/stage-3d.js`) + **2D 수묵 캔버스 자동 폴백**(`src/renderers/web-play/canvas-stage.js`): 기와지붕(`기와`) 정자 6곳 + `EdgesGeometry` 먹선 윤곽, 원경 산맥 3겹, GLSL 수묵 옥빛 연못 셰이더, 소나무·혼천의·범종·공전 유물·`일주문` 객청 다리, 호흡하는 Aria 3D 스프라이트(`SRGBColorSpace`), `overview | follow | pond | courtyard` 카메라 프리셋 및 `3D/2D` 전환.
+  - 헤드리스 CLI(`src/cli.js`: `inspect | tick | act | sim | replay | serve`).
 - **`plugins/yongyeon-bridge`** (`@ryuislabs/brain-plugin-yongyeon-bridge`):
   - `yongyeon_world` 도구 3종(`observeAsync`, `actAsync`, `simulateRolloutAsync`), 용연 미실행 시 우아한 `online: false` 응답.
-- **다음 마일스톤**: MVP-3(`iso-25d` PixiJS v8 타일/수면 셰이더 뷰어) · MVP-4(`metaverse/` Ed25519 초대장·연합 객청 동기화).
+- **다음 마일스톤**: MVP-4(`metaverse/` Ed25519 서명 초대장·연합 객청 피어 동기화) 및 3D 산사 사운드·계절 이펙트 고도화.

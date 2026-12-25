@@ -11,6 +11,7 @@ export const ZONES_SEED = [
     description: '휴식과 에너지 회복, Anchor와 진화 흔적을 품은 아늑한 둥지.',
     adjacent: ['pond', 'craft'],
     layout: { x: 185, y: 185, radius: 74, color: '#2b6cb0', accent: '#7ec8e3' },
+    pos3d: { x: -11, y: 1.4, z: -9 },
   },
   {
     id: 'archive',
@@ -21,6 +22,7 @@ export const ZONES_SEED = [
     description: '신념(Beliefs)·저널·기억 등불과 두루마리가 모이는 고요한 정자.',
     adjacent: ['pond', 'observatory'],
     layout: { x: 815, y: 185, radius: 74, color: '#553c9a', accent: '#c4b5fd' },
+    pos3d: { x: 11, y: 1.6, z: -9 },
   },
   {
     id: 'craft',
@@ -31,6 +33,7 @@ export const ZONES_SEED = [
     description: '의도(Intention)를 빚고 유물(Relic)을 남기는 청룡의 작업실.',
     adjacent: ['pond', 'nest'],
     layout: { x: 185, y: 465, radius: 74, color: '#b7791f', accent: '#fbd38d' },
+    pos3d: { x: -12, y: 0.9, z: 7 },
   },
   {
     id: 'observatory',
@@ -41,6 +44,7 @@ export const ZONES_SEED = [
     description: 'What-if 롤아웃 궤적과 크론 종탑이 자리한 밤하늘 전망대.',
     adjacent: ['pond', 'archive'],
     layout: { x: 815, y: 465, radius: 74, color: '#2c7a7b', accent: '#81e6d9' },
+    pos3d: { x: 12, y: 2.6, z: 7 },
   },
   {
     id: 'pond',
@@ -51,6 +55,7 @@ export const ZONES_SEED = [
     description: '수면 파동과 날씨로 성역의 건강도를 비추는 연못 중심. 정령들이 머문다.',
     adjacent: ['nest', 'archive', 'craft', 'observatory', 'courtyard'],
     layout: { x: 500, y: 315, radius: 118, color: '#0f4c5c', accent: '#56cfe1' },
+    pos3d: { x: 0, y: 0, z: 0 },
   },
   {
     id: 'courtyard',
@@ -61,6 +66,7 @@ export const ZONES_SEED = [
     description: '초대된 외부 DOLL만 머무를 수 있는 격리 교류 공간과 방명록 정자.',
     adjacent: ['pond'],
     layout: { x: 500, y: 545, radius: 66, color: '#2f855a', accent: '#9ae6b4' },
+    pos3d: { x: 0, y: 0.5, z: 14 },
   },
 ];
 
@@ -196,6 +202,7 @@ export function createInitialWorldState({
       ...z,
       adjacent: [...z.adjacent],
       layout: { ...z.layout },
+      pos3d: { ...z.pos3d },
       ambient: { glow: 0.5, serenity: 0.85 },
     })),
     entities: [
@@ -227,5 +234,7 @@ export function createInitialWorldState({
       provenance: structuredClone(o.provenance),
     })),
     recentMessages: [],
+    feedCards: [],
+    pendingApprovals: [],
   };
 }

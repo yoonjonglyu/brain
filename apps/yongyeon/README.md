@@ -1,6 +1,6 @@
 # 용연(龍淵 · Yongyeon) — `apps/yongyeon`
 
-청룡 `Aria`(Brain DOLL)의 보금자리이자 결정론적 **월드모델(World Model)** 및 교체 가능한 하이브리드 뷰어 앱입니다.  
+청룡 `Aria`(Brain DOLL)의 보금자리이자 결정론적 **월드모델(World Model)**, 그리고 **v0.2 Claude Duet 스타일 3탭 동행 셸 + Three.js r187 3D 수묵화 산사(山水畵 山寺)** 웹 성역 앱입니다.  
 아키텍처 상세: [docs/YONGYEON_ARCHITECTURE.md](../../docs/YONGYEON_ARCHITECTURE.md)
 
 ## 빠른 시작 (플레이 테스트)
@@ -18,12 +18,42 @@ npm run yongyeon -- tick
 npm run yongyeon -- replay
 ```
 
+## v0.2 주요 기능
+
+### 1. Claude Duet 영감 3탭 동행 UI
+- **`동행 피드`**: 시간대별 산사 브리핑 카드, 상태 배지(`진행 중` 쉬머 / `확인 필요` 호박색 / `완료`), 인라인 HITL 승인 게이트(`승인` / `거절`), 이중 입력 컴포저(`대화 | 행동 | 예측` + 옵트인 로컬 음성 입력/읽기).
+- **`3D 용연 · 작업`**: Three.js r187 3D 수묵화 산사 성역(`전경` / `아리아` / `연못` / `객청` 카메라 프리셋, `3D/2D 전환`), 정자 클릭 이동, 구역 오브젝트 독, 정령·방문객 레일.
+- **`만들기 · 예측`**: 실행 가능한 5종 루틴(`산사 아침 브리핑`, `성역 자동 돌봄`, `공방 유물 기록`, `정령 순찰`, `객청 손님 초대`), What-if 롤아웃 비교·커밋, 읽기 전용 로컬 설정 미러 카드(비밀 제외), 접이식 `<world_observation>` 다이제스트.
+- **테마**: 기본 라이트 **`월백 청자` (Moonlit Paper & Celadon Ink)** + **`밤빛 수묵`** 다크 전환(`localStorage` 저장), `prefers-reduced-motion` 존중.
+
+### 2. Three.js r187 3D 수묵화 산사 (`stage-3d.js` + `canvas-stage.js`)
+- 기와지붕(`기와`) 곡선 정자 6곳 + 먹선 윤곽(`EdgesGeometry`), 동심원 원경 산맥 3겹, GLSL 수묵 옥빛 연못 파동, 소나무, 회전 혼천의, 흔들리는 범종, 공전 유물, `일주문` 격리 객청 다리, 반딧불 정령·날씨 입자, 호흡하는 Aria 3D 스프라이트(`SRGBColorSpace`).
+- 외부 `npm install` 없이 브라우저 `<script type="importmap">`으로 `three@0.187.0` CDN을 로드하며, 오프라인이거나 WebGL이 없으면 자동으로 **`canvas-stage.js` 2D 수묵 캔버스**로 폴백합니다.
+
+## 주요 HTTP 엔드포인트
+
+| 메서드 | 경로 | 설명 |
+| :--- | :--- | :--- |
+| `GET` | `/api/world/state` | 전체 `WorldViewModel` + 브리지 상태 + 프리셋 계획 |
+| `GET` | `/api/world/brief` | KST 인사 브리핑 및 `alreadyKnowsSetup` (비밀값 미포함) |
+| `GET` | `/api/world/routines` | 실행 가능한 성역 루틴 5종 목록 |
+| `POST` | `/api/world/routines/:id/run` | 루틴 실행 (롤아웃·유물·승인 게이트 등) |
+| `POST` | `/api/world/approvals/:id` | 인라인 승인 게이트 처리 (`{ decision: "approve" \| "reject" }`) |
+| `POST` | `/api/world/act` | 결정론적 월드 액션 실행 |
+| `POST` | `/api/world/simulate` | `WorldBranch` What-if 롤아웃 비교 |
+| `POST` | `/api/world/commit-plan` | 롤아웃 최적 계획 커밋 및 예측 오차 기록 |
+| `POST` | `/api/world/chat` | Aria 대화 (자동 액션 제안 포함) |
+| `POST` | `/api/world/sync` | Brain 상태 수동 동기화 |
+| `GET` | `/api/world/stream` | SSE 실시간 델타 스트림 |
+| `GET` | `/api/world/observation` | `<= 200 tokens` `<world_observation>` 다이제스트 |
+| `GET` | `/api/assets/aria/:state.png` | Aria 7표정 스티커 에셋 |
+
 ## Brain 하네스 연동 모드
 
 용연은 아래 3단계로 자동 폴백 연결됩니다:
 1. **`brain-api`**: `BRAIN_API_URL`(기본 `http://127.0.0.1:3199`)이 열려 있을 때 live REST 채팅(`/v1/sessions/:id/chat`) + 상태 동기화.
    - `brain serve 3199` 또는 게이트웨이 `BRAIN_GATEWAY_API=true`로 활성화.
-2. **`local-db-mirror`**: Brain HTTP API가 꺼져 있어도 `<BRAIN_DATA_DIR>/dolls/dolls.db`, `tasks/tasks.db`를 **읽기 전용**으로 미러링해 Aria 상태·크론/태스크 정령을 반영.
+2. **`local-db-mirror`**: Brain HTTP API가 꺼져 있어도 `<BRAIN_DATA_DIR>/dolls/dolls.db`, `tasks/tasks.db`, `gateway/heartbeat.json`, `<BRAIN_HOME>/config/models.json`을 **읽기 전용**(비밀 미노출)으로 미러링해 Aria 상태·크론/태스크 정령·설정 요약을 반영.
 3. **`standalone`**: Brain 데이터 없이 독립 성역으로 즉시 플레이 가능.
 
 ## 테스트

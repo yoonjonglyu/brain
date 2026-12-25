@@ -387,10 +387,128 @@ export function transition(state, action, ctx = {}) {
           pos: computeZonePos(next, courtyard, id, nextSeq),
           ephemeral: true,
           sourceRef: sanitizePublicText(action.sourceRef || `visitor:${id}`, 80),
-          state: { expression: 'idle', mood: '방문 중', publicBio: sanitizePublicText(action.publicBio || '', 120) },
+          state: {
+            expression: 'idle',
+            mood: action.pendingApproval ? '입장 대기 중' : '방문 중',
+            pendingApproval: Boolean(action.pendingApproval),
+            publicBio: sanitizePublicText(action.publicBio || '', 120),
+          },
         });
       }
-      emit('spawn_visitor', `방문 DOLL '${name}' 객청 도착`, { visitorId: id });
+      emit('spawn_visitor', `방문 DOLL '${name}' 객청 도착${action.pendingApproval ? ' (승인 대기)' : ''}`, { visitorId: id, pendingApproval: Boolean(action.pendingApproval) });
+      break;
+    }
+
+    case 'despawn_visitor': {
+      const id = String(action.visitorId || '');
+      const visitor = getEntity(next, id);
+      if (!visitor || visitor.kind !== 'visitor') {
+        violations.push(`Visitor '${id}' not found`);
+        break;
+      }
+      next.entities = next.entities.filter((e) => e.id !== id);
+      emit('despawn_visitor', `방문 DOLL '${visitor.name}' 객청 배웅${action.reason ? ` (${sanitizePublicText(action.reason, 60)})` : ''}`, { visitorId: id });
+      break;
+    }
+
+    case 'record_card': {
+      next.feedCards = Array.isArray(next.feedCards) ? [...next.feedCards] : [];
+      const card = {
+        id: String(action.cardId || `card_${nextSeq}`),
+        kind: sanitizePublicText(action.kind || 'update', 32),
+        status: ['working', 'needs_input', 'ready', 'rejected'].includes(action.status) ? action.status : 'ready',
+        title: sanitizePublicText(action.title || '성역 알림', 80),
+        body: sanitizePublicText(action.body || '', 360),
+        meta: action.meta && typeof action.meta === 'object' ? action.meta : {},
+        at: nowIso,
+        seq: nextSeq,
+      };
+      next.feedCards = [card, ...next.feedCards.filter((c) => c.id !== card.id)].slice(0, 40);
+      emit('record_card', `카드 [${card.status}] ${card.title}`, { cardId: card.id, status: card.status });
+      break;
+    }
+
+    case 'create_approval': {
+      next.pendingApprovals = Array.isArray(next.pendingApprovals) ? [...next.pendingApprovals] : [];
+      next.feedCards = Array.isArray(next.feedCards) ? [...next.feedCards] : [];
+      const gateId = String(action.gateId || `gate_${nextSeq}`);
+      const gate = {
+        id: gateId,
+        kind: sanitizePublicText(action.kind || 'visitor_entry', 32),
+        title: sanitizePublicText(action.title || '확인이 필요합니다', 90),
+        detail: sanitizePublicText(action.detail || '', 260),
+        status: 'needs_input',
+        payload: action.payload && typeof action.payload === 'object' ? action.payload : {},
+        createdAt: nowIso,
+        resolvedAt: null,
+      };
+      next.pendingApprovals = [gate, ...next.pendingApprovals.filter((g) => g.id !== gateId)].slice(0, 12);
+      const card = {
+        id: `card_${gateId}`,
+        kind: 'approval',
+        status: 'needs_input',
+        title: gate.title,
+        body: gate.detail,
+        meta: { gateId, gateKind: gate.kind },
+        at: nowIso,
+        seq: nextSeq,
+      };
+      next.feedCards = [card, ...next.feedCards.filter((c) => c.id !== card.id)].slice(0, 40);
+      const aria = getEntity(next, 'aria');
+      if (aria) aria.state.expression = 'awaiting';
+      emit('create_approval', `승인 요청: ${gate.title}`, { gateId, kind: gate.kind });
+      break;
+    }
+
+    case 'resolve_approval': {
+      next.pendingApprovals = Array.isArray(next.pendingApprovals) ? [...next.pendingApprovals] : [];
+      next.feedCards = Array.isArray(next.feedCards) ? [...next.feedCards] : [];
+      const gateId = String(action.gateId || '');
+      const gate = next.pendingApprovals.find((g) => g.id === gateId);
+      if (!gate) {
+        violations.push(`Approval gate '${gateId}' not found`);
+        break;
+      }
+      if (gate.status !== 'needs_input') {
+        violations.push(`Approval gate '${gateId}' already resolved (${gate.status})`);
+        break;
+      }
+      const approved = action.decision === 'approve';
+      gate.status = approved ? 'ready' : 'rejected';
+      gate.resolvedAt = nowIso;
+      gate.note = action.note ? sanitizePublicText(action.note, 140) : null;
+
+      // Update paired feed card
+      const card = next.feedCards.find((c) => c.meta?.gateId === gateId || c.id === `card_${gateId}`);
+      if (card) {
+        card.status = approved ? 'ready' : 'rejected';
+        card.body = `${gate.detail}${approved ? ' — 승인됨' : ' — 거절됨'}${gate.note ? ` (${gate.note})` : ''}`;
+        card.at = nowIso;
+      }
+
+      if (gate.kind === 'visitor_entry' && gate.payload?.visitorId) {
+        const visitor = getEntity(next, gate.payload.visitorId);
+        if (approved && visitor) {
+          visitor.state.pendingApproval = false;
+          visitor.state.mood = '차 마시는 중';
+          const gb = getObject(next, 'courtyard_guestbook');
+          if (gb) {
+            const entries = Array.isArray(gb.state.entries) ? [...gb.state.entries] : [];
+            entries.push({ author: visitor.name, text: gate.note || '승인해 주셔서 고마워요! 용연 객청의 물빛이 참 맑네요.', at: nowIso });
+            gb.state.entries = entries.slice(-20);
+          }
+          const table = getObject(next, 'courtyard_tea_table');
+          if (table) {
+            table.state.teaServings = (table.state.teaServings || 0) + 1;
+          }
+        } else if (!approved && visitor) {
+          next.entities = next.entities.filter((e) => e.id !== gate.payload.visitorId);
+        }
+      }
+
+      const aria = getEntity(next, 'aria');
+      if (aria) aria.state.expression = approved ? 'success' : 'idle';
+      emit('resolve_approval', `승인 ${approved ? '완료' : '거절'}: ${gate.title}`, { gateId, decision: action.decision });
       break;
     }
 

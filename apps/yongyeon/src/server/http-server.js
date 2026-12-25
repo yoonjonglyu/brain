@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { YongyeonKernel } from '../kernel/world-kernel.js';
 import { BrainBridgeClient, resolveAriaStickerPath } from '../bridge/brain-bridge.js';
 import { buildWorldObservationDigest, estimateApproxTokens } from '../embodiment/mapper.js';
+import { buildSanctuaryBrief, executeRoutine, SANCTUARY_ROUTINES } from '../embodiment/brief-and-routines.js';
 import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -243,6 +244,47 @@ export function createYongyeonServer({
           world: kernel.getViewModel(),
           bridge: bridge.getStatus(),
         });
+        return;
+      }
+
+      if (pathname === '/api/world/brief' && method === 'GET') {
+        const setup = bridge.getSetupSnapshot();
+        const brief = buildSanctuaryBrief(kernel.getState(), bridge.getStatus(), setup);
+        sendJson(res, 200, { ok: true, brief, setup });
+        return;
+      }
+
+      if (pathname === '/api/world/routines' && method === 'GET') {
+        sendJson(res, 200, { ok: true, routines: SANCTUARY_ROUTINES });
+        return;
+      }
+
+      const routineRunMatch = pathname.match(/^\/api\/world\/routines\/([^/]+)\/run$/);
+      if (routineRunMatch && method === 'POST') {
+        const routineId = decodeURIComponent(routineRunMatch[1]);
+        const result = await executeRoutine(kernel, bridge, routineId);
+        sendJson(res, result.ok ? 200 : 404, result);
+        return;
+      }
+
+      const approvalMatch = pathname.match(/^\/api\/world\/approvals\/([^/]+)$/);
+      if (approvalMatch && method === 'POST') {
+        const gateId = decodeURIComponent(approvalMatch[1]);
+        const body = await readJsonBody(req);
+        const decision = body?.decision === 'reject' ? 'reject' : 'approve';
+        const resAct = kernel.act({
+          type: 'resolve_approval',
+          actorId: 'user',
+          gateId,
+          decision,
+          note: body?.note || undefined,
+        });
+        if (!resAct.ok) {
+          sendJson(res, 400, { ok: false, violations: resAct.violations, world: kernel.getViewModel() });
+          return;
+        }
+        const gate = (resAct.nextState.pendingApprovals || []).find((g) => g.id === gateId) || null;
+        sendJson(res, 200, { ok: true, gate, world: kernel.getViewModel() });
         return;
       }
 

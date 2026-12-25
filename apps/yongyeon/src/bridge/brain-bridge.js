@@ -45,6 +45,55 @@ function readServerToken() {
   return '';
 }
 
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readLocalSetupMetadata(dataDir = resolveBrainDataDir(), homeDir = resolveBrainHome()) {
+  const meta = {
+    gateway: null,
+    models: null,
+    dollsDbPresent: fs.existsSync(path.join(dataDir, 'dolls', 'dolls.db')),
+    tasksDbPresent: fs.existsSync(path.join(dataDir, 'tasks', 'tasks.db')),
+  };
+  try {
+    const hbPath = path.join(dataDir, 'gateway', 'heartbeat.json');
+    if (fs.existsSync(hbPath)) {
+      const hb = JSON.parse(fs.readFileSync(hbPath, 'utf8'));
+      meta.gateway = {
+        pid: typeof hb.pid === 'number' ? hb.pid : null,
+        alive: typeof hb.pid === 'number' ? isPidAlive(hb.pid) : false,
+        version: hb.buildStamp?.version || null,
+        commit: hb.buildStamp?.commit || null,
+        telegram: Boolean(hb.telegram),
+        platforms: Array.isArray(hb.platforms) ? hb.platforms : [],
+      };
+    }
+  } catch {}
+  try {
+    const modelsPath = path.join(homeDir, 'config', 'models.json');
+    if (fs.existsSync(modelsPath)) {
+      const m = JSON.parse(fs.readFileSync(modelsPath, 'utf8'));
+      // Expose strictly non-secret model names only
+      meta.models = {
+        defaultModel: typeof m.default === 'string' ? m.default : null,
+        stages: m.stages && typeof m.stages === 'object' ? {
+          planner: m.stages.planner || null,
+          worker: m.stages.worker || null,
+          verifier: m.stages.verifier || null,
+        } : null,
+      };
+    }
+  } catch {}
+  return meta;
+}
+
 function readLocalBrainMirror(dataDir = resolveBrainDataDir()) {
   const result = { overview: { assistant: { crons: [], tasks: [] } }, dollStatus: null, foundAny: false };
 
@@ -222,6 +271,14 @@ export class BrainBridgeClient {
     }
 
     return buildLocalAriaReply(cleanMsg, worldState);
+  }
+
+  getSetupSnapshot() {
+    const meta = readLocalSetupMetadata(this.dataDir, resolveBrainHome());
+    return {
+      mode: this.mode,
+      ...meta,
+    };
   }
 
   getStatus() {

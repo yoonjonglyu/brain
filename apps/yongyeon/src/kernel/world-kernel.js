@@ -3,13 +3,25 @@
 
 import crypto from 'node:crypto';
 import { transition } from './rules.js';
+import { ZONE_MAP } from './seed.js';
 import { SqliteWorldStore } from '../store/sqlite-store.js';
 import { computePredictionError, simulateRollout } from '../world-model/rollout.js';
 
 export class YongyeonKernel {
   constructor({ dbPath, seedOptions } = {}) {
     this.store = new SqliteWorldStore(dbPath);
-    this.state = this.store.loadOrInit(seedOptions);
+    const loaded = this.store.loadOrInit(seedOptions);
+    // Backward-compatible hydration for older yongyeon.db snapshots
+    if (!Array.isArray(loaded.feedCards)) loaded.feedCards = [];
+    if (!Array.isArray(loaded.pendingApprovals)) loaded.pendingApprovals = [];
+    if (Array.isArray(loaded.zones)) {
+      for (const z of loaded.zones) {
+        if (!z.pos3d && ZONE_MAP[z.id]?.pos3d) {
+          z.pos3d = { ...ZONE_MAP[z.id].pos3d };
+        }
+      }
+    }
+    this.state = loaded;
     this._listeners = new Set();
   }
 
@@ -109,6 +121,8 @@ export class YongyeonKernel {
       entities: this.state.entities,
       objects: this.state.objects,
       recentMessages: this.state.recentMessages || [],
+      feedCards: this.state.feedCards || [],
+      pendingApprovals: this.state.pendingApprovals || [],
       recentEvents: this.listEvents(25),
       rolloutTraces: this.listRolloutTraces(10),
     };

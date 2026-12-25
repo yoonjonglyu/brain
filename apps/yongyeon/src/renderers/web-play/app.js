@@ -1,44 +1,26 @@
 // apps/yongyeon/src/renderers/web-play/app.js
-// Interactive playable Dragon Pond sanctuary client consuming /api/world/* & SSE /api/world/stream.
+// Claude Duet-inspired 3-tab controller uniting the Proactive Feed, 3D Ink-Wash Sansa Stage, and Make/World-Model Lab.
 
-const canvas = document.getElementById('world-canvas');
-const ctx = canvas.getContext('2d');
+import { createCanvasStage } from './canvas-stage.js';
 
 let world = null;
 let bridge = null;
+let briefData = null;
+let setupData = null;
+let routines = [];
 let selectedZoneId = 'pond';
+let composerMode = 'chat';
+let activeTab = 'feed';
 let lastSim = null;
-let ariaVisualPos = { x: 500, y: 315 };
-const stickerCache = new Map();
-const particles = Array.from({ length: 42 }, (_, i) => ({
-  x: (i * 97) % 1000,
-  y: (i * 173) % 640,
-  r: 1 + (i % 3) * 0.7,
-  sp: 0.25 + (i % 5) * 0.14,
-  phase: i * 0.8,
-}));
+let stage = null;
+let preferredRenderer = '3d';
+let voiceReplyEnabled = false;
+let theme = localStorage.getItem('yongyeon-theme') === 'night' ? 'night' : 'light';
 
-function getSticker(expr) {
-  const key = expr || 'idle';
-  if (!stickerCache.has(key)) {
-    const img = new Image();
-    img.src = `/api/assets/aria/${key}.png`;
-    stickerCache.set(key, img);
-  }
-  return stickerCache.get(key);
-}
+document.documentElement.dataset.theme = theme;
 
-function showSpeech(text) {
-  const el = document.getElementById('aria-speech');
-  if (!text) {
-    el.hidden = true;
-    return;
-  }
-  el.textContent = text;
-  el.hidden = false;
-  clearTimeout(showSpeech._t);
-  showSpeech._t = setTimeout(() => { el.hidden = true; }, 7500);
-}
+const escapeHtml = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 async function api(url, opts = {}) {
   const res = await fetch(url, {
@@ -48,37 +30,268 @@ async function api(url, opts = {}) {
   return await res.json();
 }
 
+function showSpeech(text) {
+  const el = document.getElementById('aria-speech');
+  if (!el || !text) return;
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(showSpeech._t);
+  showSpeech._t = setTimeout(() => { el.hidden = true; }, 7500);
+}
+
+function speakLocalIfEnabled(text) {
+  if (!voiceReplyEnabled || !('speechSynthesis' in window) || !text) return;
+  try {
+    const voices = window.speechSynthesis.getVoices();
+    const localKo = voices.find((v) => v.localService && v.lang?.toLowerCase().startsWith('ko'));
+    if (!localKo) return; // strictly local-only voice policy
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.slice(0, 260));
+    u.voice = localKo;
+    u.lang = localKo.lang;
+    window.speechSynthesis.speak(u);
+  } catch {}
+}
+
+function switchTab(tabId) {
+  activeTab = tabId;
+  document.querySelectorAll('.nav-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${tabId}`));
+  if (tabId === 'sanctuary') {
+    ensureStageInitialized().then(() => {
+      stage?.resize();
+      stage?.update(world);
+    });
+  }
+}
+
+async function ensureStageInitialized() {
+  if (stage && stage.mode === preferredRenderer) return stage;
+  if (stage) {
+    stage.destroy();
+    stage = null;
+  }
+  const canvas = document.getElementById('world-canvas');
+  const handleClick = async (zoneId) => {
+    selectedZoneId = zoneId;
+    const res = await api('/api/world/act', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'move', actorId: 'aria', toZoneId: zoneId, direct: true }),
+    });
+    if (res.ok) {
+      applyWorld(res.world);
+      const z = world.zones.find((x) => x.id === zoneId);
+      showSpeech(`'${z?.name || zoneId}'(으)로 이동했어요!`);
+    }
+  };
+  const handleHover = (zoneId) => {
+    const lbl = document.getElementById('hover-label');
+    if (!zoneId || !world) {
+      lbl.hidden = true;
+      return;
+    }
+    const z = world.zones.find((x) => x.id === zoneId);
+    lbl.textContent = z ? `${z.name} (${z.trustTier})` : zoneId;
+    lbl.hidden = false;
+  };
+
+  if (preferredRenderer === '3d') {
+    try {
+      const mod = await import('./stage-3d.js');
+      stage = await mod.createStage3D(canvas, { onZoneClick: handleClick, onZoneHover: handleHover, theme });
+    } catch (err) {
+      console.warn('[Yongyeon] 3D Three.js stage unavailable, falling back to 2D ink-wash canvas:', err?.message || err);
+      stage = createCanvasStage(canvas, { onZoneClick: handleClick, theme });
+      preferredRenderer = '2d';
+    }
+  } else {
+    stage = createCanvasStage(canvas, { onZoneClick: handleClick, theme });
+  }
+
+  document.getElementById('stage-mode-badge').textContent = stage.mode === '3d' ? '3D 수묵' : '2D 수묵';
+  document.getElementById('btn-toggle-render').textContent = stage.mode === '3d' ? '2D 전환' : '3D 전환';
+  if (world) stage.update(world);
+  return stage;
+}
+
 function applyWorld(nextWorld, nextBridge) {
   world = nextWorld;
   if (nextBridge) bridge = nextBridge;
   const aria = world.entities.find((e) => e.id === 'aria');
-  if (aria) selectedZoneId = aria.zoneId;
-  renderHud();
-  renderDock();
-  renderChat();
-  renderEvents();
-  refreshObservation();
+  if (aria) {
+    selectedZoneId = aria.zoneId;
+    const expr = aria.state?.expression || 'idle';
+    document.getElementById('brand-avatar').src = `/api/assets/aria/${expr}.png`;
+    document.getElementById('brief-aria-img').src = `/api/assets/aria/${expr}.png`;
+  }
+
+  renderTopHud();
+  renderFeed();
+  renderSanctuaryDock();
+  renderSpiritsRail();
+  renderEventsAndObs();
+  stage?.update(world);
 }
 
-function renderHud() {
+function renderTopHud() {
   if (!world) return;
-  const aria = world.entities.find((e) => e.id === 'aria');
-  const pb = document.getElementById('pill-bridge');
   const mode = bridge?.mode || 'standalone';
+  const pb = document.getElementById('pill-bridge');
   pb.className = `pill ${mode === 'brain-api' ? 'live' : mode === 'local-db-mirror' ? 'mirror' : ''}`;
-  pb.textContent = mode === 'brain-api'
-    ? 'Brain API 연결됨'
-    : mode === 'local-db-mirror'
-    ? '로컬 DB 미러링'
-    : '독립 성역 모드';
+  pb.textContent = mode === 'brain-api' ? 'Brain API' : mode === 'local-db-mirror' ? '로컬 DB 미러' : '독립 성역';
 
-  document.getElementById('pill-clock').textContent = `tick #${world.clock.tickSeq} · ${world.atmosphere.lighting}`;
-  document.getElementById('pill-weather').textContent = world.atmosphere.weather;
-  document.getElementById('pill-energy').textContent = `에너지 ${Math.round(aria?.state?.energy ?? 0)}%`;
-  document.getElementById('pill-clarity').textContent = `맑기 ${Math.round((world.atmosphere.pondClarity ?? 0) * 100)}%`;
+  const pendingCount = (world.pendingApprovals || []).filter((g) => g.status === 'needs_input').length;
+  const badge = document.getElementById('badge-pending');
+  badge.textContent = String(pendingCount);
+  badge.hidden = pendingCount === 0;
+
+  document.getElementById('stage-tick-badge').textContent = `tick #${world.clock.tickSeq} · ${world.atmosphere.lighting}`;
+  document.getElementById('stage-weather-badge').textContent = world.atmosphere.weather;
+  document.getElementById('btn-theme').textContent = theme === 'night' ? '☀️' : '🌙';
 }
 
-function renderDock() {
+function renderBrief() {
+  if (!briefData) return;
+  document.getElementById('brief-greeting').textContent = briefData.greeting;
+  document.getElementById('brief-headline').textContent = briefData.headline;
+  document.getElementById('brief-eyebrow').textContent = `산사 브리핑 · ${briefData.stats.lighting} / ${briefData.stats.weather}`;
+
+  const metrics = document.getElementById('brief-metrics');
+  metrics.innerHTML = [
+    `에너지 ${briefData.stats.energy}%`,
+    `연못 맑기 ${briefData.stats.clarity}%`,
+    `정령 ${briefData.stats.spiritsCount}`,
+    `유물 ${briefData.stats.relicsCount}`,
+    `방문객 ${briefData.stats.visitorsCount}`,
+  ].map((t) => `<span class="metric-chip">${escapeHtml(t)}</span>`).join('');
+
+  const pri = document.getElementById('brief-priorities');
+  pri.innerHTML = '';
+  for (const p of briefData.priorities || []) {
+    const btn = document.createElement('button');
+    btn.className = `btn btn-sm ${p.level === 'needs_input' ? 'btn-amber' : ''}`;
+    btn.textContent = p.label;
+    btn.onclick = async () => {
+      if (p.actionType === 'routine') await runRoutine(p.target);
+      else if (p.actionType === 'act') {
+        const res = await api('/api/world/act', { method: 'POST', body: JSON.stringify(p.payload) });
+        if (res.ok) { applyWorld(res.world); refreshBrief(); }
+      } else if (p.actionType === 'open_tab') switchTab(p.target);
+    };
+    pri.appendChild(btn);
+  }
+  const jumpBtn = document.createElement('button');
+  jumpBtn.className = 'btn btn-sm btn-ghost';
+  jumpBtn.textContent = '3D 용연 열기 →';
+  jumpBtn.onclick = () => switchTab('sanctuary');
+  pri.appendChild(jumpBtn);
+
+  renderSetupCard();
+}
+
+function renderSetupCard() {
+  const s = setupData || briefData?.alreadyKnowsSetup;
+  if (!s) return;
+  const mb = document.getElementById('setup-mode-badge');
+  mb.textContent = s.bridgeMode || s.mode || 'standalone';
+  mb.className = `status-badge ${mb.textContent === 'standalone' ? 'badge-needs-input' : 'badge-ready'}`;
+
+  const gw = s.gateway || {};
+  const modelName = s.defaultModel || s.models?.defaultModel || '미연결';
+  const stageText = s.stages?.planner || s.models?.stages?.planner || '-';
+  const items = [
+    ['게이트웨이 버전', gw.version || s.gatewayVersion ? `v${gw.version || s.gatewayVersion} (${gw.commit || s.gatewayCommit || ''})` : '미감지'],
+    ['Telegram 연결', gw.telegram || s.telegramConnected ? '연결됨' : '오프라인'],
+    ['기본 모델', modelName],
+    ['Planner 모델', stageText],
+    ['Dolls DB 미러', s.dollsDbPresent ? '읽기 전용 연결됨' : '없음'],
+    ['Tasks DB 미러', s.tasksDbPresent ? '읽기 전용 연결됨' : '없음'],
+  ];
+  document.getElementById('setup-grid').innerHTML = items
+    .map(([k, v]) => `<div class="setup-item"><span>${escapeHtml(k)}</span><strong>${escapeHtml(v)}</strong></div>`)
+    .join('');
+}
+
+function renderFeed() {
+  if (!world) return;
+  const stream = document.getElementById('feed-stream');
+  stream.innerHTML = '';
+
+  // Combine cards & messages sorted newest-first for proactive Duet feed
+  const items = [];
+  for (const c of world.feedCards || []) {
+    items.push({ kind: 'card', seq: c.seq || 0, at: c.at, data: c });
+  }
+  for (const m of (world.recentMessages || []).slice(-16)) {
+    items.push({ kind: 'msg', seq: m.seq || 0, at: m.at, data: m });
+  }
+  items.sort((a, b) => (b.seq - a.seq) || String(b.at).localeCompare(String(a.at)));
+
+  if (items.length === 0) {
+    stream.innerHTML = `
+      <div class="feed-card aria-msg">
+        <div class="feed-card-head">
+          <span class="feed-card-title">Aria가 용연에서 깨어났어요</span>
+          <span class="status-badge badge-ready">준비됨</span>
+        </div>
+        <p class="feed-card-body">아래 입력창에서 말을 걸거나, "만들기 · 예측" 탭에서 산사 루틴을 실행해 보세요.</p>
+      </div>`;
+    return;
+  }
+
+  for (const item of items) {
+    if (item.kind === 'card') {
+      const c = item.data;
+      const div = document.createElement('div');
+      const isPending = c.status === 'needs_input' && c.meta?.gateId;
+      div.className = `feed-card ${isPending ? 'approval' : ''}`;
+      const badgeClass =
+        c.status === 'working' ? 'badge-working' :
+        c.status === 'needs_input' ? 'badge-needs-input' :
+        c.status === 'rejected' ? 'badge-rejected' : 'badge-ready';
+      const badgeLabel =
+        c.status === 'working' ? '진행 중' :
+        c.status === 'needs_input' ? '확인 필요' :
+        c.status === 'rejected' ? '거절됨' : '완료';
+
+      div.innerHTML = `
+        <div class="feed-card-head">
+          <span class="feed-card-title">${escapeHtml(c.title)}</span>
+          <span class="status-badge ${badgeClass}">${badgeLabel}</span>
+        </div>
+        <p class="feed-card-body">${escapeHtml(c.body)}</p>
+        <div class="feed-card-meta">${escapeHtml(c.kind)} · #${c.seq || 0}</div>
+      `;
+
+      if (isPending) {
+        const actions = document.createElement('div');
+        actions.className = 'approval-actions';
+        const btnOk = document.createElement('button');
+        btnOk.className = 'btn btn-primary btn-sm';
+        btnOk.textContent = '승인 (객청 차 대접)';
+        btnOk.onclick = () => resolveGate(c.meta.gateId, 'approve');
+        const btnNo = document.createElement('button');
+        btnNo.className = 'btn btn-danger btn-sm';
+        btnNo.textContent = '거절 (배웅)';
+        btnNo.onclick = () => resolveGate(c.meta.gateId, 'reject');
+        actions.append(btnOk, btnNo);
+        div.appendChild(actions);
+      }
+      stream.appendChild(div);
+    } else {
+      const m = item.data;
+      const div = document.createElement('div');
+      div.className = `feed-card ${m.actorId === 'user' ? 'user-msg' : 'aria-msg'}`;
+      div.innerHTML = `
+        <div class="feed-card-meta">${escapeHtml(m.name)} · #${m.seq}</div>
+        <p class="feed-card-body">${escapeHtml(m.text)}</p>
+      `;
+      stream.appendChild(div);
+    }
+  }
+}
+
+function renderSanctuaryDock() {
   if (!world) return;
   const zone = world.zones.find((z) => z.id === selectedZoneId) || world.zones[0];
   document.getElementById('zone-title').textContent = `${zone.name} (${zone.enName})`;
@@ -87,20 +300,17 @@ function renderDock() {
 
   const container = document.getElementById('zone-objects');
   container.innerHTML = '';
-  const objs = world.objects.filter((o) => o.zoneId === zone.id);
-  for (const obj of objs) {
-    const card = document.createElement('div');
-    card.className = 'obj-card';
-    const title = document.createElement('strong');
-    title.textContent = obj.title;
-    card.appendChild(title);
+  for (const obj of world.objects.filter((o) => o.zoneId === zone.id)) {
+    const chip = document.createElement('div');
+    chip.className = 'obj-chip';
+    chip.innerHTML = `<strong>${escapeHtml(obj.title)}</strong>`;
     for (const verb of obj.affordances) {
-      const btn = document.createElement('button');
-      btn.className = 'btn btn-sm';
-      btn.textContent = verb;
-      btn.onclick = async () => {
+      const b = document.createElement('button');
+      b.className = 'btn btn-sm';
+      b.textContent = verb;
+      b.onclick = async () => {
         const note = document.getElementById('custom-note').value.trim();
-        const data = await api('/api/world/act', {
+        const res = await api('/api/world/act', {
           method: 'POST',
           body: JSON.stringify({
             type: 'interact',
@@ -112,389 +322,300 @@ function renderDock() {
             note: note || undefined,
           }),
         });
-        if (data.ok) {
-          applyWorld(data.world);
-          if (data.delta?.effects?.[0]) showSpeech(data.delta.effects[0]);
-        } else {
-          showSpeech(`차단됨: ${(data.violations || []).join(', ')}`);
+        if (res.ok) {
+          applyWorld(res.world);
+          if (res.delta?.effects?.[0]) showSpeech(res.delta.effects[0]);
+          refreshBrief();
         }
       };
-      card.appendChild(btn);
+      chip.appendChild(b);
     }
-    container.appendChild(card);
+    container.appendChild(chip);
   }
 }
 
-function renderChat() {
+function renderSpiritsRail() {
   if (!world) return;
-  const feed = document.getElementById('chat-feed');
-  feed.innerHTML = '';
-  const msgs = world.recentMessages || [];
-  if (msgs.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'msg aria';
-    empty.innerHTML = '<div class="meta">Aria</div>용연에 오신 걸 환영해요! 왼쪽 지도를 클릭하거나 말을 걸어 보세요.';
-    feed.appendChild(empty);
+  const others = world.entities.filter((e) => e.id !== 'aria');
+  document.getElementById('spirits-count-badge').textContent = `${others.length} 활성`;
+  const list = document.getElementById('spirits-list');
+  list.innerHTML = '';
+  if (others.length === 0) {
+    list.innerHTML = '<p class="panel-note">현재 활동 중인 정령이나 방문객이 없습니다. 아래 "정령 소환" 또는 "객청 초대"로 시험해 보세요.</p>';
     return;
   }
-  for (const m of msgs) {
-    const div = document.createElement('div');
-    div.className = `msg ${m.actorId === 'user' ? 'user' : 'aria'}`;
-    const meta = document.createElement('div');
-    meta.className = 'meta';
-    meta.textContent = `${m.name} · #${m.seq}`;
-    const body = document.createElement('div');
-    body.textContent = m.text;
-    div.appendChild(meta);
-    div.appendChild(body);
-    feed.appendChild(div);
+  for (const e of others) {
+    const card = document.createElement('div');
+    card.className = 'spirit-card';
+    const isPending = Boolean(e.state?.pendingApproval);
+    const badgeClass = isPending ? 'badge-needs-input' : e.kind === 'spirit' ? 'badge-working' : 'badge-ready';
+    const badgeText = isPending ? '승인 대기' : e.kind === 'spirit' ? e.state?.role || '작업 중' : '방문 중';
+    card.innerHTML = `
+      <div class="spirit-card-head">
+        <strong>${escapeHtml(e.name)}</strong>
+        <span class="status-badge ${badgeClass}">${escapeHtml(badgeText)}</span>
+      </div>
+      <div class="feed-card-meta">구역: ${escapeHtml(e.zoneId)} · ${escapeHtml(e.state?.summary || e.state?.mood || '')}</div>
+    `;
+    list.appendChild(card);
   }
-  feed.scrollTop = feed.scrollHeight;
 }
 
-function renderEvents() {
+function renderRoutines() {
+  const list = document.getElementById('routine-list');
+  list.innerHTML = '';
+  for (const r of routines) {
+    const card = document.createElement('div');
+    card.className = 'routine-card';
+    card.innerHTML = `
+      <div>
+        <h4>${escapeHtml(r.title)} ${r.requiresApproval ? '<span class="status-badge badge-needs-input">승인 포함</span>' : ''}</h4>
+        <p>${escapeHtml(r.desc)}</p>
+      </div>
+    `;
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-primary btn-sm';
+    btn.textContent = '실행';
+    btn.onclick = () => runRoutine(r.id);
+    card.appendChild(btn);
+    list.appendChild(card);
+  }
+}
+
+function renderEventsAndObs() {
   if (!world) return;
   const list = document.getElementById('event-list');
   list.innerHTML = '';
   for (const ev of (world.recentEvents || []).slice(0, 18)) {
-    const div = document.createElement('div');
-    div.className = 'event-item';
-    div.innerHTML = `<span class="ev-seq">#${ev.seq} [${ev.actionType}]</span>${escapeHtml(ev.summary)}`;
-    list.appendChild(div);
+    const item = document.createElement('div');
+    item.className = 'event-item';
+    item.innerHTML = `<strong>#${ev.seq} [${escapeHtml(ev.actionType)}]</strong> ${escapeHtml(ev.summary)}`;
+    list.appendChild(item);
+  }
+  api('/api/world/observation').then((d) => {
+    if (!d?.ok) return;
+    document.getElementById('obs-digest').textContent = d.digest;
+    document.getElementById('obs-tokens').textContent = `~${d.approxTokens} tokens`;
+  }).catch(() => {});
+}
+
+async function refreshBrief() {
+  const res = await api('/api/world/brief').catch(() => null);
+  if (res?.ok) {
+    briefData = res.brief;
+    setupData = res.setup;
+    renderBrief();
   }
 }
 
-async function refreshObservation() {
-  const data = await api('/api/world/observation').catch(() => null);
-  if (!data?.ok) return;
-  document.getElementById('obs-digest').textContent = data.digest;
-  document.getElementById('obs-tokens').textContent = `~${data.approxTokens} tokens`;
+async function runRoutine(routineId) {
+  const res = await api(`/api/world/routines/${encodeURIComponent(routineId)}/run`, { method: 'POST' });
+  if (res?.ok) {
+    applyWorld(res.world);
+    await refreshBrief();
+    if (res.card) showSpeech(res.card.title);
+    switchTab('feed');
+  }
 }
 
-function escapeHtml(s) {
-  return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function resolveGate(gateId, decision) {
+  const res = await api(`/api/world/approvals/${encodeURIComponent(gateId)}`, {
+    method: 'POST',
+    body: JSON.stringify({ decision }),
+  });
+  if (res?.ok) {
+    applyWorld(res.world);
+    await refreshBrief();
+  }
 }
 
-function drawFrame(nowMs) {
-  const t = nowMs * 0.001;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  if (!world) {
-    requestAnimationFrame(drawFrame);
-    return;
-  }
-
-  // Sky / water background tinted by KST lighting
-  const lighting = world.atmosphere.lighting;
-  const grad = ctx.createRadialGradient(500, 315, 40, 500, 315, 640);
-  if (lighting === 'day') {
-    grad.addColorStop(0, '#135f73');
-    grad.addColorStop(1, '#092330');
-  } else if (lighting === 'dawn' || lighting === 'dusk') {
-    grad.addColorStop(0, '#2a4d69');
-    grad.addColorStop(0.6, '#1c2b3d');
-    grad.addColorStop(1, '#0d1522');
-  } else {
-    grad.addColorStop(0, '#0f3d4c');
-    grad.addColorStop(0.55, '#071c26');
-    grad.addColorStop(1, '#040c12');
-  }
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  // Ambient starlight / rain particles
-  const isRain = world.atmosphere.weather === 'rain' || world.atmosphere.weather === 'storm';
-  ctx.save();
-  for (const p of particles) {
-    if (isRain) {
-      const py = (p.y + nowMs * 0.4 * p.sp) % canvas.height;
-      ctx.strokeStyle = 'rgba(130, 210, 235, 0.25)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(p.x, py);
-      ctx.lineTo(p.x - 6, py + 16);
-      ctx.stroke();
-    } else {
-      const alpha = 0.18 + Math.sin(t * p.sp * 3 + p.phase) * 0.14;
-      ctx.fillStyle = `rgba(195, 240, 255, ${alpha})`;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  ctx.restore();
-
-  // Draw bridges connecting adjacent zones
-  const drawn = new Set();
-  ctx.save();
-  for (const z of world.zones) {
-    for (const adjId of z.adjacent) {
-      const key = [z.id, adjId].sort().join('|');
-      if (drawn.has(key)) continue;
-      drawn.add(key);
-      const other = world.zones.find((x) => x.id === adjId);
-      if (!other) continue;
-      const isPublicGate = z.trustTier === 'public' || other.trustTier === 'public';
-      ctx.strokeStyle = isPublicGate ? 'rgba(154, 230, 180, 0.42)' : 'rgba(126, 200, 227, 0.26)';
-      ctx.lineWidth = isPublicGate ? 6 : 10;
-      ctx.setLineDash(isPublicGate ? [10, 8] : []);
-      ctx.beginPath();
-      ctx.moveTo(z.layout.x, z.layout.y);
-      ctx.lineTo(other.layout.x, other.layout.y);
-      ctx.stroke();
-    }
-  }
-  ctx.restore();
-
-  // Draw animated pond ripples
-  const pond = world.zones.find((z) => z.id === 'pond');
-  if (pond) {
-    const intensity = world.atmosphere.rippleIntensity ?? 0.2;
-    for (let i = 0; i < 4; i++) {
-      const prog = ((t * (0.28 + intensity * 0.4) + i * 0.25) % 1);
-      const rad = 36 + prog * (pond.layout.radius + 45);
-      ctx.strokeStyle = `rgba(86, 207, 225, ${(1 - prog) * (0.22 + intensity * 0.35)})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(pond.layout.x, pond.layout.y, rad, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  }
-
-  // Draw 6 zones
-  for (const z of world.zones) {
-    const selected = z.id === selectedZoneId;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(z.layout.x, z.layout.y, z.layout.radius, 0, Math.PI * 2);
-    const zg = ctx.createRadialGradient(z.layout.x, z.layout.y - 12, 8, z.layout.x, z.layout.y, z.layout.radius);
-    zg.addColorStop(0, `${z.layout.accent}44`);
-    zg.addColorStop(1, `${z.layout.color}aa`);
-    ctx.fillStyle = zg;
-    ctx.fill();
-    ctx.lineWidth = selected ? 3.5 : 1.5;
-    ctx.strokeStyle = selected ? '#f6c453' : `${z.layout.accent}88`;
-    ctx.stroke();
-
-    // Zone label
-    ctx.fillStyle = '#eef8fa';
-    ctx.font = '600 14px "Malgun Gothic", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(z.name, z.layout.x, z.layout.y + z.layout.radius + 18);
-
-    // Relic / object counter dots inside zone
-    const objCount = world.objects.filter((o) => o.zoneId === z.id).length;
-    ctx.fillStyle = 'rgba(234, 246, 246, 0.72)';
-    ctx.font = '11px sans-serif';
-    ctx.fillText(`${z.trustTier} · 오브젝트 ${objCount}`, z.layout.x, z.layout.y + z.layout.radius + 32);
-    ctx.restore();
-  }
-
-  // Draw spirit & visitor entities
-  for (const e of world.entities) {
-    if (e.id === 'aria') continue;
-    const bob = Math.sin(t * 2.5 + e.pos.x * 0.05) * 4;
-    ctx.save();
-    if (e.kind === 'spirit') {
-      ctx.fillStyle = 'rgba(246, 196, 83, 0.85)';
-      ctx.shadowColor = '#f6c453';
-      ctx.shadowBlur = 14;
-      ctx.beginPath();
-      ctx.arc(e.pos.x, e.pos.y + bob, 9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = '#fff9db';
-      ctx.font = '11px "Malgun Gothic", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`✨ ${e.name}`, e.pos.x, e.pos.y + bob - 14);
-    } else if (e.kind === 'visitor') {
-      ctx.fillStyle = 'rgba(154, 230, 180, 0.9)';
-      ctx.beginPath();
-      ctx.arc(e.pos.x, e.pos.y + bob, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#e6fffa';
-      ctx.font = '11px "Malgun Gothic", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`🍵 ${e.name}`, e.pos.x, e.pos.y + bob - 16);
-    }
-    ctx.restore();
-  }
-
-  // Smoothly glide Aria to her active zone position
-  const aria = world.entities.find((e) => e.id === 'aria');
-  if (aria) {
-    ariaVisualPos.x += (aria.pos.x - ariaVisualPos.x) * 0.1;
-    ariaVisualPos.y += (aria.pos.y - ariaVisualPos.y) * 0.1;
-    const bob = Math.sin(t * 2.2) * 3.5;
-    const img = getSticker(aria.state?.expression);
-    if (img.complete && img.naturalWidth > 0) {
-      ctx.save();
-      ctx.shadowColor = 'rgba(86, 207, 225, 0.45)';
-      ctx.shadowBlur = 18;
-      ctx.drawImage(img, ariaVisualPos.x - 42, ariaVisualPos.y - 54 + bob, 84, 84);
-      ctx.restore();
-    } else {
-      ctx.fillStyle = '#56cfe1';
-      ctx.beginPath();
-      ctx.arc(ariaVisualPos.x, ariaVisualPos.y + bob, 18, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '600 12px "Malgun Gothic", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`Aria · ${aria.state?.expression || 'idle'}`, ariaVisualPos.x, ariaVisualPos.y + 42 + bob);
-  }
-
-  requestAnimationFrame(drawFrame);
-}
-
-// Canvas click -> move Aria to clicked zone
-canvas.addEventListener('click', async (ev) => {
-  if (!world) return;
-  const rect = canvas.getBoundingClientRect();
-  const x = ((ev.clientX - rect.left) / rect.width) * canvas.width;
-  const y = ((ev.clientY - rect.top) / rect.height) * canvas.height;
-  for (const z of world.zones) {
-    const dist = Math.hypot(x - z.layout.x, y - z.layout.y);
-    if (dist <= z.layout.radius + 12) {
-      selectedZoneId = z.id;
-      const res = await api('/api/world/act', {
+async function runRollout(goalText) {
+  const res = await api('/api/world/simulate', {
+    method: 'POST',
+    body: JSON.stringify({ goal: goalText || '다음 최적 행동 탐색' }),
+  });
+  if (!res?.ok) return;
+  lastSim = res.simulation;
+  const box = document.getElementById('sim-results');
+  box.innerHTML = '';
+  lastSim.evaluations.forEach((ev, idx) => {
+    const energyPct = Math.max(0, Math.min(100, 50 + ev.energyDelta * 2.5));
+    const clarityPct = Math.max(0, Math.min(100, 50 + ev.pondClarityDelta * 250));
+    const card = document.createElement('div');
+    card.className = `sim-card ${idx === 0 ? 'best' : ''}`;
+    card.innerHTML = `
+      <div class="sim-card-head">
+        <span>${idx === 0 ? '★ ' : ''}${escapeHtml(ev.label)}</span>
+        <span class="status-badge ${ev.valid ? 'badge-ready' : 'badge-rejected'}">점수 ${ev.driveUtilityScore}</span>
+      </div>
+      <div>${escapeHtml(ev.predictedSummary)} · 리스크 ${ev.riskScore}</div>
+      <div class="delta-bar-wrap">
+        <span>에너지 변화 (${ev.energyDelta >= 0 ? '+' : ''}${ev.energyDelta})</span>
+        <div class="delta-bar"><i style="width:${energyPct}%"></i></div>
+        <span>연못 맑기 변화 (${ev.pondClarityDelta >= 0 ? '+' : ''}${ev.pondClarityDelta})</span>
+        <div class="delta-bar"><i style="width:${clarityPct}%"></i></div>
+      </div>
+    `;
+    const btn = document.createElement('button');
+    btn.className = idx === 0 ? 'btn btn-primary btn-sm' : 'btn btn-sm';
+    btn.textContent = '이 계획 실행 (Commit)';
+    btn.onclick = async () => {
+      const c = await api('/api/world/commit-plan', {
         method: 'POST',
-        body: JSON.stringify({ type: 'move', actorId: 'aria', toZoneId: z.id, direct: true }),
+        body: JSON.stringify({ traceId: lastSim.traceId, evaluation: ev, actions: ev.actions }),
       });
-      if (res.ok) {
-        applyWorld(res.world);
-        showSpeech(`'${z.name}'(으)로 이동했어요!`);
+      if (c.ok) {
+        applyWorld(c.world);
+        await refreshBrief();
+        showSpeech(`계획 실행 완료 (예측 오차 ${c.errorCheck?.predictionError ?? 0})`);
       }
-      return;
-    }
-  }
+    };
+    card.appendChild(btn);
+    box.appendChild(card);
+  });
+}
+
+// Event Wiring
+document.querySelectorAll('.nav-tab').forEach((btn) => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
 
-// Tabs
-document.querySelectorAll('.tab').forEach((btn) => {
+document.querySelectorAll('.mode-pill').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
-    document.querySelectorAll('.tab-body').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+    composerMode = btn.dataset.mode;
+    document.querySelectorAll('.mode-pill').forEach((b) => b.classList.toggle('active', b === btn));
+    const input = document.getElementById('composer-input');
+    input.placeholder =
+      composerMode === 'sim' ? 'What-if 예측 목표를 입력해 보세요...' :
+      composerMode === 'action' ? '예: 공방, 둥지, 연못, 관측대, 객청' :
+      'Aria에게 말을 걸거나 성역 행동을 부탁해 보세요...';
   });
 });
 
-document.getElementById('btn-tick').addEventListener('click', async () => {
-  const res = await api('/api/world/act', { method: 'POST', body: JSON.stringify({ type: 'tick' }) });
-  if (res.ok) applyWorld(res.world);
+document.querySelectorAll('.cam-btn[data-cam]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => b.classList.toggle('active', b === btn));
+    stage?.setCameraPreset(btn.dataset.cam);
+  });
+});
+
+document.getElementById('btn-toggle-render').addEventListener('click', async () => {
+  preferredRenderer = preferredRenderer === '3d' ? '2d' : '3d';
+  await ensureStageInitialized();
+});
+
+document.getElementById('btn-theme').addEventListener('click', () => {
+  theme = theme === 'night' ? 'light' : 'night';
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem('yongyeon-theme', theme);
+  stage?.setTheme(theme);
+  renderTopHud();
 });
 
 document.getElementById('btn-sync').addEventListener('click', async () => {
   const res = await api('/api/world/sync', { method: 'POST' });
   if (res.ok) {
     applyWorld(res.world, res.bridge);
-    showSpeech(`동기화 완료 (${res.sync.mode}, ${res.sync.applied}건 반영)`);
+    await refreshBrief();
+    showSpeech(`동기화 완료 (${res.sync.mode})`);
   }
 });
 
+document.getElementById('btn-brief-refresh').addEventListener('click', refreshBrief);
+document.getElementById('btn-tick').addEventListener('click', async () => {
+  const res = await api('/api/world/act', { method: 'POST', body: JSON.stringify({ type: 'tick' }) });
+  if (res.ok) { applyWorld(res.world); refreshBrief(); }
+});
 document.getElementById('btn-spawn-spirit').addEventListener('click', async () => {
-  const idx = (world?.clock?.tickSeq || 0) + 1;
+  const seq = (world?.clock?.tickSeq || 0) + 1;
   const res = await api('/api/world/act', {
     method: 'POST',
     body: JSON.stringify({
       type: 'spawn_spirit',
-      spiritId: `spirit_demo_${idx}`,
-      name: `연못 불꽃 #${idx}`,
+      spiritId: `spirit_demo_${seq}`,
+      name: `연못 등불 정령 #${seq}`,
       role: 'task',
       zoneId: selectedZoneId === 'courtyard' ? 'pond' : selectedZoneId,
-      sourceRef: `demo:spirit:${idx}`,
     }),
   });
-  if (res.ok) {
-    applyWorld(res.world);
-    showSpeech(`새 정령이 나타났어요!`);
-  }
+  if (res.ok) applyWorld(res.world);
 });
+document.getElementById('btn-invite-visitor').addEventListener('click', () => runRoutine('visitor_tea'));
+document.getElementById('btn-run-sim').addEventListener('click', () => runRollout(document.getElementById('sim-goal').value));
 
-document.getElementById('btn-spawn-visitor').addEventListener('click', async () => {
-  const idx = (world?.clock?.tickSeq || 0) + 1;
-  const res = await api('/api/world/act', {
-    method: 'POST',
-    body: JSON.stringify({
-      type: 'spawn_visitor',
-      visitorId: `visitor_${idx}`,
-      name: `나그네 DOLL #${idx}`,
-      publicBio: '용연 객청 차 한 잔 마시러 왔습니다.',
-    }),
-  });
-  if (res.ok) {
-    applyWorld(res.world);
-    showSpeech('객청(courtyard)에 손님이 도착했어요! (내실 진입 차단됨)');
-  }
-});
-
-document.getElementById('chat-form').addEventListener('submit', async (ev) => {
+document.getElementById('composer-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  const input = document.getElementById('chat-input');
-  const message = input.value.trim();
-  if (!message) return;
+  const input = document.getElementById('composer-input');
+  const text = input.value.trim();
+  if (!text) return;
   input.value = '';
-  showSpeech('생각 중...');
-  const res = await api('/api/world/chat', {
-    method: 'POST',
-    body: JSON.stringify({ message }),
-  });
-  if (res.ok) {
-    applyWorld(res.world, res.bridge);
-    showSpeech(res.reply);
-  }
-});
 
-document.getElementById('btn-run-sim').addEventListener('click', async () => {
-  const goal = document.getElementById('sim-goal').value.trim() || '다음 최적 행동 탐색';
-  const res = await api('/api/world/simulate', {
-    method: 'POST',
-    body: JSON.stringify({ goal }),
-  });
-  if (!res.ok) return;
-  lastSim = res.simulation;
-  const box = document.getElementById('sim-results');
-  box.innerHTML = '';
-  lastSim.evaluations.forEach((ev, idx) => {
-    const card = document.createElement('div');
-    card.className = `sim-card ${idx === 0 ? 'best' : ''}`;
-    const stepsHtml = ev.stepTrace.map((s) => `<li>${escapeHtml(s.action)}: ${escapeHtml((s.effects || []).join(', '))}</li>`).join('');
-    card.innerHTML = `
-      <div class="sim-card-head">
-        <span>${idx === 0 ? '★ ' : ''}${escapeHtml(ev.label)}</span>
-        <span class="sim-score">점수 ${ev.driveUtilityScore}</span>
-      </div>
-      <div>${escapeHtml(ev.predictedSummary)} · 리스크 ${ev.riskScore}</div>
-      <ul class="sim-steps">${stepsHtml}</ul>
-    `;
-    const btn = document.createElement('button');
-    btn.className = idx === 0 ? 'btn btn-primary btn-sm' : 'btn btn-sm';
-    btn.textContent = '이 계획 실행 (Commit)';
-    btn.onclick = async () => {
-      const cRes = await api('/api/world/commit-plan', {
+  if (composerMode === 'sim') {
+    document.getElementById('sim-goal').value = text;
+    await runRollout(text);
+    switchTab('make');
+    return;
+  }
+  if (composerMode === 'action') {
+    const zoneMap = { 둥지: 'nest', 서고: 'archive', 공방: 'craft', 관측대: 'observatory', 연못: 'pond', 객청: 'courtyard' };
+    const matched = Object.entries(zoneMap).find(([k]) => text.includes(k))?.[1];
+    if (matched) {
+      const res = await api('/api/world/act', {
         method: 'POST',
-        body: JSON.stringify({ traceId: lastSim.traceId, evaluation: ev, actions: ev.actions }),
+        body: JSON.stringify({ type: 'move', actorId: 'aria', toZoneId: matched, direct: true }),
       });
-      if (cRes.ok) {
-        applyWorld(cRes.world);
-        showSpeech(`계획 실행 완료! (예측 오차 ${cRes.errorCheck?.predictionError ?? 0})`);
-      }
-    };
-    card.appendChild(btn);
-    box.appendChild(card);
-  });
+      if (res.ok) { applyWorld(res.world); refreshBrief(); }
+      return;
+    }
+  }
+
+  const res = await api('/api/world/chat', { method: 'POST', body: JSON.stringify({ message: text }) });
+  if (res?.ok) {
+    applyWorld(res.world, res.bridge);
+    await refreshBrief();
+    speakLocalIfEnabled(res.reply);
+  }
 });
 
-// Initial load + SSE live updates
-async function boot() {
-  const init = await api('/api/world/state');
-  if (init.ok) {
-    applyWorld(init.world, init.bridge);
-    const aria = init.world.entities.find((e) => e.id === 'aria');
-    if (aria) ariaVisualPos = { x: aria.pos.x, y: aria.pos.y };
+// Opt-in local Voice reply toggle (default OFF)
+document.getElementById('btn-voice').addEventListener('click', (ev) => {
+  voiceReplyEnabled = !voiceReplyEnabled;
+  ev.currentTarget.textContent = voiceReplyEnabled ? '🔊' : '🔇';
+  ev.currentTarget.classList.toggle('active', voiceReplyEnabled);
+});
+
+// Opt-in local Web Speech dictation
+document.getElementById('btn-mic').addEventListener('click', (ev) => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    showSpeech('이 브라우저에서는 음성 인식을 지원하지 않습니다.');
+    return;
   }
+  const btn = ev.currentTarget;
+  const rec = new SR();
+  rec.lang = 'ko-KR';
+  btn.classList.add('active');
+  rec.onresult = (e) => {
+    const transcript = e.results?.[0]?.[0]?.transcript || '';
+    document.getElementById('composer-input').value = transcript;
+  };
+  rec.onend = () => btn.classList.remove('active');
+  rec.onerror = () => btn.classList.remove('active');
+  rec.start();
+});
+
+// Boot
+async function boot() {
+  const [st, br, rt] = await Promise.all([
+    api('/api/world/state'),
+    api('/api/world/brief'),
+    api('/api/world/routines'),
+  ]);
+  if (rt?.ok) { routines = rt.routines; renderRoutines(); }
+  if (br?.ok) { briefData = br.brief; setupData = br.setup; }
+  if (st?.ok) applyWorld(st.world, st.bridge);
+  if (briefData) renderBrief();
+
   const es = new EventSource('/api/world/stream');
   es.addEventListener('delta', (ev) => {
     try {
@@ -502,7 +623,6 @@ async function boot() {
       if (data.state) applyWorld(data.state, data.bridge);
     } catch {}
   });
-  requestAnimationFrame(drawFrame);
 }
 
 boot();
