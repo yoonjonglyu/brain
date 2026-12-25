@@ -451,14 +451,18 @@ test('v0.3 deep Brain DOLL mirror normalizes energy/schema, deduplicates feed ca
     assert.equal(hbJson.ok, true);
     assert.equal(hbJson.source, 'sanctuary-fallback');
 
-    // Check VRChat × Duet UI hooks
+    // Check VRChat × Duet & Mobile responsive/touch hooks
     const html = await (await fetch(`${baseUrl}/`)).text();
-    for (const id of ['emote-bar', 'stage-chat-form', 'proximity-prompt', 'doll-soul-card', 'doll-memory-card']) {
+    assert.match(html, /viewport-fit=cover/);
+    for (const id of ['emote-bar', 'stage-chat-form', 'proximity-prompt', 'doll-soul-card', 'doll-memory-card', 'mobile-walk-pad']) {
       assert.match(html, new RegExp(`id="${id}"`), `Missing UI element #${id}`);
     }
     const stage3d = await (await fetch(`${baseUrl}/stage-3d.js`)).text();
     assert.match(stage3d, /walkToZone/);
     assert.match(stage3d, /walkToAria/);
+    assert.match(stage3d, /setVirtualMove/);
+    const styleCss = await (await fetch(`${baseUrl}/style.css`)).text();
+    assert.match(styleCss, /touch-action:\s*none/);
   } finally {
     await srv.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -144,14 +144,16 @@ async function ensureStageInitialized() {
 function updateCameraHud() {
   const hint = document.getElementById('stage-hint');
   const loc = document.getElementById('walk-location');
+  const pad = document.getElementById('mobile-walk-pad');
   const is3d = stage?.mode === '3d' || preferredRenderer === '3d';
   const isWalk = is3d && activeCamPreset === 'walk';
   if (loc) loc.hidden = !isWalk;
+  if (pad) pad.classList.toggle('pad-hidden', !isWalk);
   if (hint) {
     hint.textContent = !is3d
       ? '구역 클릭 Aria 이동 (2D 수묵 폴백)'
       : isWalk
-        ? 'WASD 천천히 걷기 · 드래그 시선 · 정자 클릭 Aria 이동'
+        ? 'WASD 천천히 걷기 · 드래그 시선 · E 상호작용 · 정자 클릭'
         : '드래그 회전 · 휠 확대 · 정자 클릭 Aria 이동';
   }
 }
@@ -841,6 +843,61 @@ document.getElementById('btn-mic').addEventListener('click', (ev) => {
   rec.onerror = () => btn.classList.remove('active');
   rec.start();
 });
+
+// Mobile analog touch thumbstick (pointer-capture multi-touch safe)
+(function initMobileWalkPad() {
+  const pad = document.getElementById('mobile-walk-pad');
+  const knob = document.getElementById('mobile-walk-knob');
+  if (!pad || !knob) return;
+  let padPointerId = null;
+  const maxRadius = 26;
+
+  const updateKnob = (clientX, clientY) => {
+    const rect = pad.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxRadius) {
+      dx = (dx / dist) * maxRadius;
+      dy = (dy / dist) * maxRadius;
+    }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    stage?.setVirtualMove?.(dx / maxRadius, -dy / maxRadius);
+  };
+
+  const resetKnob = () => {
+    padPointerId = null;
+    knob.style.transform = 'translate(0px, 0px)';
+    stage?.setVirtualMove?.(0, 0);
+  };
+
+  pad.addEventListener('pointerdown', (ev) => {
+    if (padPointerId !== null) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    padPointerId = ev.pointerId;
+    try { pad.setPointerCapture(ev.pointerId); } catch {}
+    updateKnob(ev.clientX, ev.clientY);
+  });
+  pad.addEventListener('pointermove', (ev) => {
+    if (padPointerId !== ev.pointerId) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    updateKnob(ev.clientX, ev.clientY);
+  });
+  pad.addEventListener('pointerup', (ev) => {
+    if (padPointerId !== ev.pointerId) return;
+    ev.stopPropagation();
+    resetKnob();
+  });
+  pad.addEventListener('pointercancel', (ev) => {
+    if (padPointerId !== ev.pointerId) return;
+    resetKnob();
+  });
+  window.addEventListener('blur', resetKnob);
+})();
 
 // Boot
 async function boot() {

@@ -1116,7 +1116,13 @@ export async function createStage3D(
   let lastWalkZoneId = 'courtyard';
   let lastProximityKey = '';
   let walkGlide = null; // { x, z, lookX, lookZ }
+  const virtualMove = { x: 0, z: 0 };
   const keysPressed = new Set();
+
+  function setVirtualMove(rightVal = 0, forwardVal = 0) {
+    virtualMove.x = THREE.MathUtils.clamp(Number(rightVal) || 0, -1, 1);
+    virtualMove.z = THREE.MathUtils.clamp(Number(forwardVal) || 0, -1, 1);
+  }
 
   // Apply initial first-person camera orientation immediately
   camera.position.copy(walkPos);
@@ -1137,7 +1143,10 @@ export async function createStage3D(
     }
   };
   const onKeyUp = (ev) => keysPressed.delete(ev.code);
-  const onWindowBlur = () => keysPressed.clear();
+  const onWindowBlur = () => {
+    keysPressed.clear();
+    setVirtualMove(0, 0);
+  };
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onWindowBlur);
@@ -1399,6 +1408,7 @@ export async function createStage3D(
       return;
     }
 
+    setVirtualMove(0, 0);
     walkGlide = null;
     controls.enabled = true;
     if (preset === 'follow') {
@@ -1414,10 +1424,10 @@ export async function createStage3D(
     }
   }
 
-  // Pointer drag-to-look (in walk mode) + raycast click/hover
+  // Pointer drag-to-look (multi-touch safe in walk mode) + raycast click/hover
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
-  let pointerDown = false;
+  let activeLookPointerId = null;
   let pointerDownPos = { x: 0, y: 0 };
   let lastPointerPos = { x: 0, y: 0 };
 
@@ -1428,26 +1438,28 @@ export async function createStage3D(
   };
 
   const onPointerDown = (ev) => {
-    pointerDown = true;
+    if (activeLookPointerId !== null) return;
+    activeLookPointerId = ev.pointerId;
     pointerDownPos = { x: ev.clientX, y: ev.clientY };
     lastPointerPos = { x: ev.clientX, y: ev.clientY };
     cameraGoal = null;
     if (activePreset === 'walk') canvas.style.cursor = 'grabbing';
   };
   const onPointerMove = (ev) => {
-    if (activePreset === 'walk' && pointerDown) {
+    if (activePreset === 'walk' && activeLookPointerId === ev.pointerId) {
       walkGlide = null;
       const dx = ev.clientX - lastPointerPos.x;
       const dy = ev.clientY - lastPointerPos.y;
       lastPointerPos = { x: ev.clientX, y: ev.clientY };
-      targetYaw -= dx * 0.0042;
+      targetYaw -= dx * 0.0046;
       targetPitch = THREE.MathUtils.clamp(
-        targetPitch - dy * 0.0036,
+        targetPitch - dy * 0.0038,
         WALK_CONSTANTS.minPitch,
         WALK_CONSTANTS.maxPitch
       );
       return;
     }
+    if (activeLookPointerId !== null && activeLookPointerId !== ev.pointerId) return;
 
     getPointerNDC(ev);
     raycaster.setFromCamera(pointer, camera);
@@ -1460,8 +1472,9 @@ export async function createStage3D(
     }
   };
   const onPointerUp = (ev) => {
+    if (activeLookPointerId !== ev.pointerId) return;
     const moved = Math.hypot(ev.clientX - pointerDownPos.x, ev.clientY - pointerDownPos.y);
-    pointerDown = false;
+    activeLookPointerId = null;
     if (activePreset === 'walk') canvas.style.cursor = hoveredZoneId ? 'pointer' : 'grab';
     if (moved > 6) return;
     getPointerNDC(ev);
@@ -1470,7 +1483,9 @@ export async function createStage3D(
     const zoneId = hits[0]?.object?.userData?.zoneId;
     if (zoneId) onZoneClick?.(zoneId);
   };
-  const onPointerCancel = () => { pointerDown = false; };
+  const onPointerCancel = (ev) => {
+    if (!ev || activeLookPointerId === ev.pointerId) activeLookPointerId = null;
+  };
 
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
@@ -1511,18 +1526,21 @@ export async function createStage3D(
       yaw = THREE.MathUtils.lerp(yaw, targetYaw, lookAlpha);
       pitch = THREE.MathUtils.lerp(pitch, targetPitch, lookAlpha);
 
-      // Horizontal WASD / Arrow slow grounded movement
-      const f = (keysPressed.has('KeyW') || keysPressed.has('ArrowUp') ? 1 : 0) -
-                (keysPressed.has('KeyS') || keysPressed.has('ArrowDown') ? 1 : 0);
-      const r = (keysPressed.has('KeyD') || keysPressed.has('ArrowRight') ? 1 : 0) -
-                (keysPressed.has('KeyA') || keysPressed.has('ArrowLeft') ? 1 : 0);
+      // Horizontal WASD / Arrow + mobile touch thumbstick grounded movement
+      const keyF = (keysPressed.has('KeyW') || keysPressed.has('ArrowUp') ? 1 : 0) -
+                   (keysPressed.has('KeyS') || keysPressed.has('ArrowDown') ? 1 : 0);
+      const keyR = (keysPressed.has('KeyD') || keysPressed.has('ArrowRight') ? 1 : 0) -
+                   (keysPressed.has('KeyA') || keysPressed.has('ArrowLeft') ? 1 : 0);
+      const f = THREE.MathUtils.clamp(keyF + virtualMove.z, -1, 1);
+      const r = THREE.MathUtils.clamp(keyR + virtualMove.x, -1, 1);
 
       forwardVec.set(-Math.sin(yaw), 0, -Math.cos(yaw));
       rightVec.set(Math.cos(yaw), 0, -Math.sin(yaw));
       moveInput.set(0, 0, 0);
-      if (f !== 0 || r !== 0) {
+      if (Math.abs(f) > 0.02 || Math.abs(r) > 0.02) {
         walkGlide = null;
-        moveInput.addScaledVector(forwardVec, f).addScaledVector(rightVec, r).normalize();
+        moveInput.addScaledVector(forwardVec, f).addScaledVector(rightVec, r);
+        if (moveInput.lengthSq() > 1) moveInput.normalize();
       }
 
       if (walkGlide) {
@@ -1738,7 +1756,7 @@ export async function createStage3D(
   });
 
   // Expose handle for debugging / Playwright smoke checks
-  window.__yongyeon3d = { renderer, scene, camera, controls, getWalkState, walkToZone, walkToAria };
+  window.__yongyeon3d = { renderer, scene, camera, controls, getWalkState, walkToZone, walkToAria, setVirtualMove };
 
   return {
     mode: '3d',
@@ -1748,6 +1766,7 @@ export async function createStage3D(
     setCameraPreset,
     walkToZone,
     walkToAria,
+    setVirtualMove,
     destroy() {
       renderer.setAnimationLoop(null);
       timer.dispose();
