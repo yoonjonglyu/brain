@@ -50,7 +50,8 @@ import {
   isTimeoutOrAbortError,
   parseRateLimitRetryMs,
 } from './providers/base.js';
-import costLedger, { resolveModelPricingRates, setModelMetadataProvider } from '../core/budget/cost-ledger.js';
+import { resolveModelPricingRates, setModelMetadataProvider } from './pricing.js';
+import { estimateModelTokens, getModelCostHooks } from './runtime-hooks.js';
 import {
   syncVendorCatalogEngine,
   type VendorEndpointConfig,
@@ -1404,12 +1405,15 @@ export class ModelManager {
       (!excludedIds || !excludedIds.has(id))
     );
     const guardCandidates = configuredAvailable.length > 0 ? configuredAvailable : Array.from(this.models.keys());
-    const guard = costLedger.checkBudgetGuard(requestedId, guardCandidates);
-    if (!guard.allowed) {
-      throw new Error(`Budget Guardrail Blocked: ${guard.reason}`);
-    }
-    if (guard.downgradeModelId) {
-      requestedId = guard.downgradeModelId;
+    const costHooks = getModelCostHooks();
+    if (costHooks) {
+      const guard = costHooks.checkBudgetGuard(requestedId, guardCandidates);
+      if (!guard.allowed) {
+        throw new Error(`Budget Guardrail Blocked: ${guard.reason}`);
+      }
+      if (guard.downgradeModelId) {
+        requestedId = guard.downgradeModelId;
+      }
     }
     const estimatedTokens = Math.ceil((prompt.length + (options?.system || '').length) / 3.5);
     const candidateChain = this.fallbackRouter.buildCandidateChain({
@@ -1447,10 +1451,9 @@ export class ModelManager {
       tokens = res.metrics?.tokens || res.tokens || null;
     }
 
-    // Normalize token metrics (use model-provided counts or compute accurate estimates)
-    const { default: budgetManager } = await import('../core/context/budget.js');
-    const promptTokens = (tokens && tokens.prompt) ? tokens.prompt : budgetManager.estimateTokens(prompt + (options?.system || ''));
-    const completionTokens = (tokens && tokens.completion) ? tokens.completion : budgetManager.estimateTokens(text);
+    // Normalize token metrics (use model-provided counts or injected/heuristic estimates)
+    const promptTokens = (tokens && tokens.prompt) ? tokens.prompt : estimateModelTokens(prompt + (options?.system || ''));
+    const completionTokens = (tokens && tokens.completion) ? tokens.completion : estimateModelTokens(text);
     const totalTokens = (tokens && tokens.total) ? tokens.total : (promptTokens + completionTokens);
 
     const normalizedUsage = {
@@ -1464,9 +1467,9 @@ export class ModelManager {
       options._callMeta.usage = normalizedUsage;
     }
 
-    // Record actual consumed tokens in TPM tracker and CostLedger
+    // Record actual consumed tokens in TPM tracker and CostLedger (via injected downward hook)
     this.recordTpmUsage(modelId, promptTokens);
-    costLedger.recordUsage({
+    getModelCostHooks()?.recordUsage({
       modelId,
       sessionId: options?.sessionId || '',
       promptTokens,

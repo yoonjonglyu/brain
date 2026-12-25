@@ -225,6 +225,11 @@ export class SemanticMatcher {
   }
 }
 
+import { registerTaskClassifierHooks } from '../../models/runtime-hooks.js';
+
 export const semanticMatcher = new SemanticMatcher();
+registerTaskClassifierHooks({
+  matchSemanticAsync: (userInput) => semanticMatcher.matchSpecializedModelAsync(userInput),
+});
 
 export default semanticMatcher;

@@ -12,6 +12,14 @@ import approvalGrantManager from '../guards/approval-grants.js';
 import modelManager from '../models/index.js';
 import orchestrator from '../core/skills/orchestrator.js';
 import { costLedger } from '../core/budget/cost-ledger.js';
+import budgetManager from '../core/context/budget.js';
+import { intentDictionary } from '../core/intent/intent-dictionary.js';
+import { semanticMatcher } from '../core/intent/semantic-matcher.js';
+import {
+  registerModelCostHooks,
+  registerTokenEstimator,
+  registerTaskClassifierHooks,
+} from '../models/runtime-hooks.js';
 import { sandboxManager } from '../core/sandbox/index.js';
 import { defaultSessionRuntime } from '../core/session/index.js';
 import skills from '../agent-tools/index.js';
@@ -129,4 +137,15 @@ export function bootstrapBrainComposition(): void {
   registerChronicleListeners();
   registerCharacterListeners();
   registerDollListeners();
+
+  // 6. Models layer downward-inverted runtime hooks (Layer 3)
+  registerModelCostHooks({
+    checkBudgetGuard: (requestedId, candidateIds) => costLedger.checkBudgetGuard(requestedId, candidateIds),
+    recordUsage: (input) => costLedger.recordUsage(input),
+  });
+  registerTokenEstimator((text) => budgetManager.estimateTokens(text));
+  registerTaskClassifierHooks({
+    lookupIntent: (category, text) => intentDictionary.lookup(category, text),
+    matchSemanticAsync: (userInput) => semanticMatcher.matchSpecializedModelAsync(userInput),
+  });
 }

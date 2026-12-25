@@ -646,5 +646,8 @@ export class ContextBudgetManager {
   }
 }
 
+import { registerTokenEstimator } from '../../models/runtime-hooks.js';
+
 const budgetManager = ContextBudgetManager.getInstance();
+registerTokenEstimator((text) => budgetManager.estimateTokens(text));
 export default budgetManager;

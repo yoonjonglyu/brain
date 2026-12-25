@@ -231,11 +231,11 @@ flowchart LR
 - [x] `src/prompts/index.ts`: 순수 Tier-0 인사(`!showPullCatalog`) 시 `memory_sections` 속성 생략으로 타임존 무관 `eval` 24/24 여유 확보
 - [x] 검증: Milestone 3 로컬 전체 검증 (`eval` 24/24, `typecheck`, `test:skills` 14/14, `test:server` 8/8, `test:harness` 21/21, `test:core` 35/35, `test:context` 4/4, `test:memory` 7/7, `build`, `verify_dist_smoke.js` 4/4)
 
-### Wave 3 — P2 복원력/관측성 보강
-- [ ] `fallback-router.ts` / `model-health.ts`: `HALF_OPEN` 복구 프로브 타임스탬프 영속화
+### Wave 3 — P2 복원력/관측성 보강 (로컬 커밋 완료)
+- [x] `fallback-router.ts` / `model-health.ts`: `HALF_OPEN` 복구 프로브 타임스탬프 영속화 (Phase 5, `phase5-domain-purification.test.ts` 검증)
 - [x] `agent-loop.ts` / `engine.ts` / `core/session/turn-scope.ts`: HITL `interrupt`→`resume` 간 `_desktopActive` 상태 보존 (Phase 2 `TurnScope`에서 구조적 해결, `session-runtime.test.ts` 회귀 검증)
-- [ ] `base-driver.ts` / `docker-driver.ts` / `script-runner.ts`: `windowsHide: true` 추가
-- [ ] 검증: `npm.cmd --prefix harness/brain test` (전체 스위트 96/96 PASS)
+- [x] `base-driver.ts` / `docker-driver.ts` / `script-runner.ts`: `windowsHide: true` 추가 (Phase 5, `phase5-domain-purification.test.ts` 검증)
+- [ ] 검증: `npm.cmd --prefix harness/brain test` (전체 스위트 96+ PASS — Phase 7 최종 게이트)
 
 ### Wave 4 — 구조 리팩터링 (선택적 장기 과제)
 - [ ] 1,000 LOC 초과 핵심 파일 모듈 분해 (`models/index.ts`, `profile-memory.ts`, `windows-bridge-executor.ts`, `modals.js`)

@@ -2,8 +2,8 @@
 // Transparent, criteria-driven classification and model routing for specialized tasks
 
 import logger from '../infra/log/index.js';
-import FlagParser from '../core/utils/flag-parser.js';
-import intentDict from '../core/intent/intent-dictionary.js';
+import FlagParser from '../infra/flag-parser.js';
+import { getTaskClassifierHooks } from './runtime-hooks.js';
 import { SPECIALIZED_ALIAS_MAP } from './presets.js';
 
 export type SpecializedRoutingSource = 'explicit-tag' | 'attachment' | 'intent-dict' | 'heuristic';
@@ -138,9 +138,9 @@ export function detectSpecializedTask(
     return null;
   }
 
-  // 3. 0ms fast dictionary lookup via IntentDictionary
+  // 3. 0ms fast dictionary lookup via injected IntentDictionary hook
   try {
-    const dictMatch = intentDict.lookup('specialized_model', text);
+    const dictMatch = getTaskClassifierHooks().lookupIntent?.('specialized_model', text);
     if (dictMatch && dictMatch.matched && dictMatch.targetKey) {
       const slot = SPECIALIZED_ALIAS_MAP[dictMatch.targetKey.toLowerCase()] || dictMatch.targetKey.toLowerCase();
       return {
@@ -187,8 +187,7 @@ export async function detectSpecializedTaskAsync(
   if (options.allowAuto === false) return null;
 
   try {
-    const { default: semanticMatcher } = await import('../core/intent/semantic-matcher.js');
-    const task = await semanticMatcher.matchSpecializedModelAsync(userInput);
+    const task = await getTaskClassifierHooks().matchSemanticAsync?.(userInput);
     if (task) {
       const slot = SPECIALIZED_ALIAS_MAP[task.toLowerCase()] || task.toLowerCase();
       return {

@@ -45,7 +45,7 @@ export class DockerSandboxDriver extends BaseSandboxDriver {
    */
   async checkAvailability(): Promise<boolean> {
     try {
-      execSync('docker info', { stdio: 'ignore', timeout: 3000 });
+      execSync('docker info', { stdio: 'ignore', timeout: 3000, windowsHide: true });
       this.isAvailable = true;
       return true;
     } catch (_) {

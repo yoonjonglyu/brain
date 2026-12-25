@@ -53,7 +53,7 @@ export abstract class BaseSandboxDriver implements ISandboxDriver {
 
     try {
       if (process.platform === 'win32') {
-        execSync(`taskkill /pid ${child.pid} /t /f`, { stdio: 'ignore' });
+        execSync(`taskkill /pid ${child.pid} /t /f`, { stdio: 'ignore', windowsHide: true });
       } else {
         process.kill(-child.pid, 'SIGKILL');
       }

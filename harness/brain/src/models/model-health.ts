@@ -24,6 +24,7 @@ export interface ModelBreakerSnapshot {
   cooldownUntil: number | null;
   lastStatusCode?: number | null;
   avgLatencyMs?: number;
+  lastHalfOpenProbeAt?: number | null;
 }
 
 export interface ModelToolCompliance {
@@ -254,8 +255,19 @@ export class ModelHealthStore {
     opts?: { errorSummary?: string; immediate?: boolean }
   ): void {
     const rec = this._getOrCreate(modelId);
+    const prevProbeAt = rec.breaker?.lastHalfOpenProbeAt;
     const now = new Date().toISOString();
     rec.breaker = { ...snapshot };
+    if (snapshot.state === 'CLOSED') {
+      delete rec.breaker.lastHalfOpenProbeAt;
+    } else if (
+      snapshot.state === 'HALF_OPEN' &&
+      rec.breaker.lastHalfOpenProbeAt === undefined &&
+      typeof prevProbeAt === 'number' &&
+      Number.isFinite(prevProbeAt)
+    ) {
+      rec.breaker.lastHalfOpenProbeAt = prevProbeAt;
+    }
     rec.updatedAt = now;
     if (opts?.errorSummary) {
       rec.lastErrorAt = now;
@@ -268,6 +280,53 @@ export class ModelHealthStore {
       rec.lastVerifiedAt = now;
     }
     this._scheduleSave(Boolean(opts?.immediate));
+  }
+
+  getHalfOpenProbeAt(modelId: string): number | null {
+    const rec = this.getRecord(modelId);
+    const breaker = rec?.breaker;
+    if (!breaker) return null;
+    if (typeof breaker.lastHalfOpenProbeAt === 'number' && Number.isFinite(breaker.lastHalfOpenProbeAt)) {
+      return breaker.lastHalfOpenProbeAt;
+    }
+    if (
+      breaker.state === 'HALF_OPEN' ||
+      (typeof breaker.cooldownUntil === 'number' && Number.isFinite(breaker.cooldownUntil) && breaker.cooldownUntil <= Date.now())
+    ) {
+      return typeof breaker.cooldownUntil === 'number' && Number.isFinite(breaker.cooldownUntil)
+        ? breaker.cooldownUntil
+        : null;
+    }
+    return null;
+  }
+
+  recordHalfOpenProbe(modelId: string, ts: number = Date.now()): void {
+    const rec = this._getOrCreate(modelId);
+    if (!rec.breaker) {
+      rec.breaker = {
+        state: 'HALF_OPEN',
+        failureCount: 0,
+        overloadStreak: 0,
+        quarantineStreak: 0,
+        cooldownUntil: null,
+        lastHalfOpenProbeAt: ts,
+      };
+    } else {
+      rec.breaker = {
+        ...rec.breaker,
+        lastHalfOpenProbeAt: ts,
+      };
+    }
+    rec.updatedAt = new Date().toISOString();
+    this._scheduleSave(false);
+  }
+
+  clearHalfOpenProbe(modelId: string): void {
+    const rec = this.getRecord(modelId);
+    if (!rec?.breaker || rec.breaker.lastHalfOpenProbeAt === undefined) return;
+    delete rec.breaker.lastHalfOpenProbeAt;
+    rec.updatedAt = new Date().toISOString();
+    this._scheduleSave(false);
   }
 
   recordToolComplianceSuccess(modelId: string): void {

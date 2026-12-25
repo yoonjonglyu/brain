@@ -313,6 +313,11 @@ export class IntentDictionary {
   }
 }
 
+import { registerTaskClassifierHooks } from '../../models/runtime-hooks.js';
+
 export const intentDictionary = new IntentDictionary();
+registerTaskClassifierHooks({
+  lookupIntent: (category, text) => intentDictionary.lookup(category, text),
+});
 
 export default intentDictionary;

@@ -24,72 +24,28 @@ import {
   toFloat32Array,
 } from './vector-index.js';
 import modelManager from '../../models/index.js';
+import { tokenizeMemoryQuery, scoreMemoryText } from './profile-memory-scoring.js';
+import type {
+  MemoryAtomKind,
+  MemoryAtomStatus,
+  MemoryAtom,
+  UpsertAtomInput,
+  ProfileSnapshot,
+  ProfileEpisode,
+  ProfileRelationalState,
+  ProfileMemoryRecord,
+} from './profile-memory-types.js';
 
-export type MemoryAtomKind = 'fact' | 'preference' | 'commitment' | 'episode' | 'emotion' | 'person';
-export type MemoryAtomStatus = 'active' | 'resolved' | 'superseded';
-
-export interface MemoryAtom {
-  id: string;
-  scopeId: string;
-  kind: MemoryAtomKind;
-  slotKey?: string;
-  content: string;
-  status: MemoryAtomStatus;
-  supersededBy?: string;
-  importance: number; // 1..5
-  emotionTag?: string;
-  dueAt?: string;
-  createdAt: string;
-  updatedAt: string;
-  lastRecalledAt?: string;
-  recallCount: number;
-}
-
-export interface UpsertAtomInput {
-  scopeId: string;
-  kind: MemoryAtomKind;
-  slotKey?: string;
-  content: string;
-  importance?: number;
-  emotionTag?: string;
-  dueAt?: string;
-  status?: MemoryAtomStatus;
-}
-
-export interface ProfileSnapshot {
-  version: string;
-  profileId: string;
-  exportedAt: string;
-  memoryRecord: ProfileMemoryRecord;
-  atoms: MemoryAtom[];
-}
-
-export interface ProfileEpisode {
-  timestamp: string;
-  summary: string;
-  outcome?: 'success' | 'failure' | 'neutral';
-  meta?: Record<string, any>;
-}
-
-export interface ProfileRelationalState {
-  affinity?: number;
-  mood?: string;
-  sharedMemories?: string[];
-  [key: string]: any;
-}
-
-export interface ProfileMemoryRecord {
-  profileId: string;
-  currentFocus?: string;
-  recentBlocker?: string;
-  lastCompletedTask?: string;
-  currentScene?: string;
-  episodes: ProfileEpisode[];
-  relational?: ProfileRelationalState;
-  userFacts?: Record<string, any>;
-  archivedRollups?: string[];
-  updatedAt: string;
-}
+export type {
+  MemoryAtomKind,
+  MemoryAtomStatus,
+  MemoryAtom,
+  UpsertAtomInput,
+  ProfileSnapshot,
+  ProfileEpisode,
+  ProfileRelationalState,
+  ProfileMemoryRecord,
+};
 
 const getModelManager = () => modelManager;
 
@@ -1120,25 +1076,11 @@ export class ProfileMemoryManager {
   }
 
   private _tokenizeQuery(query: string): string[] {
-    const q = (query || '').toLowerCase().trim();
-    if (!q) return [];
-    const stopWords = new Set([
-      'the', 'and', 'for', 'with', 'this', 'that', 'from', 'what', 'when', 'where', 'have', 'about',
-      '하고', '해서', '해줘', '어떻게', '있는', '대한', '그냥', '오늘', '지금', '정말', '진짜',
-    ]);
-    const raw = q.split(/[\s,.;:!?`'"()[\]{}<>\/\\]+/).filter((t) => t.length >= 2 && !stopWords.has(t));
-    return raw.length > 0 ? Array.from(new Set(raw)) : [q];
+    return tokenizeMemoryQuery(query);
   }
 
   private _scoreText(text: string, fullQuery: string, tokens: string[]): number {
-    if (!fullQuery) return 1;
-    const lower = (text || '').toLowerCase();
-    let score = 0;
-    if (lower.includes(fullQuery)) score += 5;
-    for (const tok of tokens) {
-      if (lower.includes(tok)) score += 2;
-    }
-    return score;
+    return scoreMemoryText(text, fullQuery, tokens);
   }
 
   /**

@@ -94,16 +94,16 @@ flowchart TD
 - [x] **4.6** 순수 Tier-0 인사 초경량 프롬프트 유지 (`f34c3e7` `memory_sections` 생략, `eval` 24/24 · `avgTier0Tokens: 1421`)
 - [x] **4.7** 래칫 하향(`MAX_PROMPTS_TO_MODULES = 0`, `MAX_GLOBAL_SYMBOL_BACKCHANNELS = 0`), `tests/core/composition-integration.test.ts` 검증 및 로컬 커밋
 
-### Phase 5 — 도메인 모듈 완결화 & 핵심 God Files 분해
-- [ ] **5.1** `models/fallback-router.ts` & `model-health.ts`: `HALF_OPEN` 복구 프로브 타임스탬프 영속화(Audit **P2-1**)
-- [ ] **5.2** `models/`의 `core/` 역방향 의존 6건 제거 (`MAX_MODELS_TO_CORE = 0`)
-- [ ] **5.3** `models/index.ts` (1,739L) 분해 (Catalog, Health/Routing Facade, Execution Facade)
-- [ ] **5.4** `core/memory/profile-memory.ts` (1,533L) 분해 (Store, Recall/Scoring, XML Header Builder)
-- [ ] **5.5** `modules/desktop/windows-bridge-executor.ts` (1,068L) 분해 (PS Script Asset, RPC Client, Coordinate Adapter)
-- [ ] **5.6** `modules/dolls/`, `modules/tasks/`, `modules/rsi/`에 `LifecycleService` 계약 일관 적용
-- [ ] **5.7** `base-driver.ts`, `docker-driver.ts`, `script-runner.ts`에 `windowsHide: true` 추가(Audit **P2-3**)
-- [ ] **5.8** `modules/` 단위 계약 테스트 보강
-- [ ] **5.9** Phase 5 검증 및 로컬 커밋
+### Phase 5 — 도메인 모듈 완결화 & 핵심 God Files 분해 (부분 완료 · `modelsToCore=0`, `maxSccSize=54`)
+- [x] **5.1** `models/fallback-router.ts` & `model-health.ts`: `HALF_OPEN` 복구 프로브 타임스탬프 영속화(Audit **P2-1**)
+- [x] **5.2** `models/`의 `core/` 역방향 의존 6건 완전 제거 (`MAX_MODELS_TO_CORE = 0`, `MAX_SCC_SIZE = 54`)
+- [ ] **5.3** `models/index.ts` (1,739L) 잔여 분해 (Catalog, Health/Routing Facade, Execution Facade — `pricing.ts` / `runtime-hooks.ts` 추출 완료, 추가 분해는 Phase 6~7 검토)
+- [x] **5.4** `core/memory/profile-memory.ts` 타입 및 순수 스코어링 분리 (`profile-memory-types.ts`, `profile-memory-scoring.ts`)
+- [x] **5.5** `modules/desktop/windows-bridge-executor.ts` (1,071L → 271L) 분해 (`windows-bridge-script.ts` 801L 분리)
+- [ ] **5.6** `modules/dolls/`, `modules/tasks/`, `modules/rsi/`에 `LifecycleService` 계약 일관 적용 (Phase 6 `BrainRuntime` 통합과 함께 진행)
+- [x] **5.7** `base-driver.ts`, `docker-driver.ts`, `script-runner.ts`에 `windowsHide: true` 추가(Audit **P2-3**)
+- [x] **5.8** `tests/core/phase5-domain-purification.test.ts` 회귀/계약 테스트 보강
+- [x] **5.9** Phase 5 검증 및 로컬 커밋
 
 ### Phase 6 — 전송 계층(Transport) 슬림화 & 관측성 강화
 - [ ] **6.1** `gateway.ts` (922L)에서 플랫폼 라우팅/프로그레스 어댑터 분리

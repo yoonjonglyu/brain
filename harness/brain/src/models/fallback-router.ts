@@ -9,11 +9,16 @@ import logger from '../infra/log/index.js';
 import circuitBreaker, { CircuitBreaker } from './circuit-breaker.js';
 import tpmPacer, { TpmPacer } from './tpm-pacer.js';
 import { DEFAULT_SAFETY_FALLBACK_CHAIN } from './defaults.js';
+import modelHealthStore from './model-health.js';
 
 export interface FallbackRouterOptions {
   circuitBreaker?: CircuitBreaker;
   tpmPacer?: TpmPacer;
   halfOpenProbeIntervalMs?: number;
+  getHalfOpenProbeAt?: (modelId: string) => number | null;
+  recordHalfOpenProbe?: (modelId: string, ts: number) => void;
+  clearHalfOpenProbe?: (modelId: string) => void;
+  persistHalfOpenProbes?: boolean;
 }
 
 const DEFAULT_HALF_OPEN_PROBE_INTERVAL_MS = 10 * 60 * 1000;
@@ -23,11 +28,23 @@ export class FallbackRouter {
   private _pacer: TpmPacer;
   private _halfOpenProbeIntervalMs: number;
   private _halfOpenLastSeenAt = new Map<string, number>();
+  private _getPersistedHalfOpenProbeAt?: (modelId: string) => number | null;
+  private _recordPersistedHalfOpenProbe?: (modelId: string, ts: number) => void;
+  private _clearPersistedHalfOpenProbe?: (modelId: string) => void;
 
   constructor(options?: FallbackRouterOptions) {
     this._cb = options?.circuitBreaker || circuitBreaker;
     this._pacer = options?.tpmPacer || tpmPacer;
     this._halfOpenProbeIntervalMs = options?.halfOpenProbeIntervalMs ?? DEFAULT_HALF_OPEN_PROBE_INTERVAL_MS;
+    const useStore =
+      options?.persistHalfOpenProbes === true ||
+      (options?.persistHalfOpenProbes !== false && !options?.circuitBreaker);
+    this._getPersistedHalfOpenProbeAt = options?.getHalfOpenProbeAt
+      ?? (useStore ? (id) => modelHealthStore.getHalfOpenProbeAt(id) : undefined);
+    this._recordPersistedHalfOpenProbe = options?.recordHalfOpenProbe
+      ?? (useStore ? (id, ts) => modelHealthStore.recordHalfOpenProbe(id, ts) : undefined);
+    this._clearPersistedHalfOpenProbe = options?.clearHalfOpenProbe
+      ?? (useStore ? (id) => modelHealthStore.clearHalfOpenProbe(id) : undefined);
   }
 
   buildCandidateChain(params: {
@@ -167,11 +184,16 @@ export class FallbackRouter {
           : false;
         if (!hasQuarantine && this._halfOpenProbeIntervalMs > 0) {
           const now = Date.now();
-          const lastSeen = this._halfOpenLastSeenAt.get(originalFirst);
+          const lastSeen =
+            this._halfOpenLastSeenAt.get(originalFirst) ??
+            this._getPersistedHalfOpenProbeAt?.(originalFirst) ??
+            undefined;
           if (lastSeen === undefined) {
             this._halfOpenLastSeenAt.set(originalFirst, now);
+            this._recordPersistedHalfOpenProbe?.(originalFirst, now);
           } else if (now - lastSeen >= this._halfOpenProbeIntervalMs) {
             this._halfOpenLastSeenAt.set(originalFirst, now);
+            this._recordPersistedHalfOpenProbe?.(originalFirst, now);
             grantHalfOpenProbe = true;
             logger.info(
               `[FallbackRouter] Granting periodic HALF_OPEN recovery probe to primary [${originalFirst}] after ${Math.round((now - lastSeen) / 1000)}s.`
@@ -180,6 +202,7 @@ export class FallbackRouter {
         }
       } else if (!firstIsHalfOpen) {
         this._halfOpenLastSeenAt.delete(originalFirst);
+        this._clearPersistedHalfOpenProbe?.(originalFirst);
       }
 
       // Reroute if primary has degraded penalty (>=100) OR is a HALF_OPEN probe while a CLOSED candidate exists (unless periodic probe granted).

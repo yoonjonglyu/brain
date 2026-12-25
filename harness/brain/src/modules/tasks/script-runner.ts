@@ -83,6 +83,7 @@ export async function executeScriptTask(task: AssistantTask): Promise<ScriptExec
         cwd: resolvedCwd,
         timeout: scriptTimeoutMs,
         env: envSanitizer.sanitize(),
+        windowsHide: true,
       },
       (err: any, stdout: any, stderr: any) => {
         if (err) {
