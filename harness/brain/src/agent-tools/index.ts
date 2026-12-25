@@ -283,3 +283,18 @@ skills.run = async (skillName: string, functionName: string, args: any = {}) => 
 
 
 export default skills;
+
+import { registerOutputToolLookup } from '../guards/output-interceptor.js';
+
+registerOutputToolLookup({
+  hasSkill: (skillName: string) => Boolean((skills as any)[skillName]),
+  isKnownToolFunction: (toolFn: string) =>
+    Object.values(skills || {}).some(
+      (mod: any) =>
+        mod &&
+        typeof mod === 'object' &&
+        (typeof mod.execute?.[toolFn] === 'function' ||
+          typeof mod[toolFn] === 'function' ||
+          (Array.isArray(mod.functions) && mod.functions.some((f: any) => f?.name === toolFn)))
+    ),
+});

@@ -42,47 +42,9 @@ export interface ParsedAgentResponse {
   [key: string]: any;
 }
 
-/**
- * Escape XML special characters.
- */
-export function escapeXml(str: string): string {
-  if (typeof str !== 'string') return str;
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
+import { escapeXml, safeCDATA, unwrapCDATA } from '../infra/xml-utils.js';
 
-/**
- * Safely wrap text in a CDATA block.
- * Splits internal ']]>' sequences to prevent premature CDATA termination.
- */
-export function safeCDATA(text: any): string {
-  if (typeof text !== 'string') {
-    text = String(text ?? '');
-  }
-  const escapedText = text.replace(/\]\]>/g, ']] ]]><![CDATA[');
-  return `<![CDATA[\n${escapedText}\n]]>`;
-}
-
-/**
- * Extract plain text from a string containing a CDATA wrapper (<![CDATA[ ... ]]>),
- * including tolerating malformed/unclosed CDATA markers from weak models.
- */
-export function unwrapCDATA(text: any): string {
-  if (typeof text !== 'string') return '';
-  let s = text.trim();
-  if (s.startsWith('<![CDATA[')) {
-    s = s.slice(9);
-  }
-  if (s.endsWith(']]>')) {
-    s = s.slice(0, -3);
-  }
-  s = s.replace(/\]\] \]\]><!\[CDATA\[/g, ']]>');
-  return s.trim();
-}
+export { escapeXml, safeCDATA, unwrapCDATA };
 
 /**
  * Strips XML tags and any leftover CDATA wrapper markers into clean single-spaced plain text for summaries/logs.

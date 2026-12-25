@@ -8,8 +8,13 @@ import { formatHitlRequestMessage } from '../../modules/tasks/assistant.js';
 
 const _cjsRequire = createRequire(import.meta.url);
 
-export type GatewayPlatform = 'telegram' | 'slack' | 'discord';
-export type GatewaySessionScope = 'channel' | 'thread';
+import {
+  normalizeAllowedIds,
+  type GatewayPlatform,
+  type GatewaySessionScope,
+} from '../../kernel/contracts/gateway.js';
+
+export { normalizeAllowedIds, type GatewayPlatform, type GatewaySessionScope };
 
 export interface GatewayIncomingContext {
   platform: GatewayPlatform;
@@ -110,24 +115,6 @@ export function extractPlatformAndTarget(
 /**
  * Normalizes an allowed ID list (comma-separated string or array) into a Set<string>.
  */
-export function normalizeAllowedIds(
-  rawAllowed?: (string | number)[] | string,
-  fallbackId?: string | number
-): Set<string> {
-  let list: (string | number)[] = [];
-  if (Array.isArray(rawAllowed)) {
-    list = rawAllowed;
-  } else if (typeof rawAllowed === 'string') {
-    list = rawAllowed
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-  } else if (fallbackId !== undefined && fallbackId !== null && String(fallbackId).trim() !== '') {
-    list = [fallbackId];
-  }
-  return new Set(list.filter((v) => v !== undefined && v !== null && String(v).trim() !== '').map(String));
-}
-
 /**
  * Splits text into chunks fitting platform maximum message length, preferring newline boundaries
  * and preserving open Markdown triple-backtick code fences across chunk boundaries.

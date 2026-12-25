@@ -26,9 +26,6 @@ import preturnMemoryRouter from '../memory/preturn-router.js';
 import pathGuard from '../../guards/path-guard.js';
 import longTermMemory from '../memory/long-term-memory.js';
 import { stripXmlAndCdata } from '../../protocol/parser.js';
-import { registerChronicleListeners } from '../../modules/chronicle/index.js';
-import { registerCharacterListeners } from '../../modules/character/index.js';
-import { registerDollListeners } from '../../modules/dolls/index.js';
 import { startRsiDiagnosisObserver } from '../../modules/rsi/diagnosis-observer.js';
 import { emitAgentActivityFromSignal } from '../../gateway/doll-companion-hook.js';
 import {
@@ -38,23 +35,9 @@ import {
   setTurnMemoryContext,
   clearTurnMemoryContext,
 } from '../session/index.js';
-import {
-  registerSessionAbortController,
-  unregisterSessionAbortController,
-  abortActiveSession,
-} from '../../agent-tools/voice/index.js';
+import { bootstrapBrainComposition } from '../../composition/bootstrap.js';
 import type { Session, EngineResult, ConversationHistoryItem } from 'types';
 import type { ProgressCallback } from './engine.js';
-
-// Ensure turn:completed listeners & session abort hooks are registered regardless of CLI vs Gateway entry point
-registerChronicleListeners();
-registerCharacterListeners();
-registerDollListeners();
-defaultSessionRuntime.setAbortHooks({
-  register: registerSessionAbortController,
-  unregister: unregisterSessionAbortController,
-  abort: abortActiveSession,
-});
 
 export class BrainRunner {
   private static instance: BrainRunner | null = null;
@@ -84,6 +67,7 @@ export class BrainRunner {
    * @returns {Promise<Object>} Initialized session object
    */
   async initialize(): Promise<Session> {
+    bootstrapBrainComposition();
     try {
       // 1. Initialize logger
       const logDir = config.get('paths.logs');
@@ -238,6 +222,7 @@ export class BrainRunner {
     history: ConversationHistoryItem[] = [],
     onProgress: ProgressCallback | null = null
   ): Promise<EngineResult> {
+    bootstrapBrainComposition();
     return this._withSessionLock(session, () => this._withSessionWorkspace(session, async () => {
       // 0. Pre-check user input guardrails
       const inputCheck: any = outputInterceptor.interceptInput(userInput);
@@ -632,6 +617,7 @@ export class BrainRunner {
    * Global slash command handler (delegated to slash-commands.ts module)
    */
   async handleSlashCommand(session: Session, input: string): Promise<EngineResult | null> {
+    bootstrapBrainComposition();
     return executeSlashCommand(this, session, input);
   }
 

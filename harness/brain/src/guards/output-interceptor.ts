@@ -8,8 +8,24 @@ import pathGuard from './path-guard.js';
 import logger from '../infra/log/index.js';
 import config from '../infra/config/index.js';
 import PATHS from '../infra/paths.js';
-import skillbookManager from '../agent-tools/index.js';
-import { generateCharacterSoftLanding as genCharacterSoftLanding } from '../modules/character/soft-landing.js';
+
+export interface OutputToolLookup {
+  hasSkill(skill: string): boolean;
+  isKnownToolFunction(fnName: string): boolean;
+}
+
+export type SoftLandingFn = (profileId: string, profileName?: string) => string;
+
+let _outputToolLookup: OutputToolLookup | null = null;
+let _softLandingProvider: SoftLandingFn | null = null;
+
+export function registerOutputToolLookup(lookup: OutputToolLookup | null): void {
+  _outputToolLookup = lookup;
+}
+
+export function registerSoftLandingProvider(fn: SoftLandingFn | null): void {
+  _softLandingProvider = fn;
+}
 
 export interface InterceptResult {
   isValid: boolean;
@@ -285,14 +301,9 @@ export class OutputInterceptor {
     if (!m) return { isValid: true };
 
     const toolFn = m[1];
-    const isKnownTool = Object.values(skillbookManager || {}).some(
-      (mod: any) =>
-        mod &&
-        typeof mod === 'object' &&
-        (typeof mod.execute?.[toolFn] === 'function' ||
-          typeof mod[toolFn] === 'function' ||
-          (Array.isArray(mod.functions) && mod.functions.some((f: any) => f?.name === toolFn)))
-    );
+    const isKnownTool = _outputToolLookup
+      ? _outputToolLookup.isKnownToolFunction(toolFn)
+      : /^[a-z][a-zA-Z0-9]*Async$/.test(toolFn);
     if (!isKnownTool) return { isValid: true };
 
     return {
@@ -343,7 +354,7 @@ export class OutputInterceptor {
         return { isValid: false, reason: 'Role Requirement: This role must include a <tool_call>.' };
       }
       for (const tc of calls) {
-        if (!skillbookManager[tc.skill]) {
+        if (_outputToolLookup && !_outputToolLookup.hasSkill(tc.skill)) {
           return { isValid: false, reason: `Skill Not Found: '${tc.skill}' is not registered.` };
         }
       }
@@ -379,7 +390,11 @@ export function isSafetyRefusal(text: string): boolean {
  * (Domain separation: logic and templates are encapsulated in src/modules/character/soft-landing)
  */
 export function generateCharacterSoftLanding(profileId: string, profileName?: string): string {
-  return genCharacterSoftLanding(profileId, profileName);
+  if (_softLandingProvider) {
+    return _softLandingProvider(profileId, profileName);
+  }
+  const label = profileName || profileId || 'I';
+  return `${label} pauses gently and cannot fulfill that request as asked.`;
 }
 
 const defaultOutputInterceptor = new OutputInterceptor();

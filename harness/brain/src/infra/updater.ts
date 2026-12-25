@@ -11,6 +11,22 @@ import { readJson, writeJsonAtomic, ensureDir, cloneDeep } from './fs-utils.js';
 import { PACKAGE_VERSION } from './version.js';
 import logger from './log/index.js';
 
+export interface UpdaterRuntimeHooks {
+  reloadRuntime?: () => Promise<void> | void;
+  reconcileRsiAfterPull?: (params: {
+    pkgRoot: string;
+    repoRoot: string;
+    branch: string;
+    runGit: (args: string[], opts: { cwd: string; timeoutMs: number }) => Promise<{ exitCode: number }>;
+  }) => Promise<{ attempted: boolean; success: boolean; detail?: string }>;
+}
+
+const _updaterHooks: UpdaterRuntimeHooks = {};
+
+export function registerUpdaterHooks(hooks: Partial<UpdaterRuntimeHooks>): void {
+  Object.assign(_updaterHooks, hooks);
+}
+
 export const UPDATE_CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 export const GITHUB_REPO = 'yoonjonglyu/brain';
 export const NPM_PACKAGE_NAME = 'ryuis-brain';
@@ -738,14 +754,11 @@ export class BrainUpdater {
   private async hotReloadRuntime(): Promise<void> {
     if (this.deps.packageRoot) return; // Avoid mutating global singleton state during isolated unit tests
     try {
-      const [{ default: modelManager }, { default: orchestrator }, { default: configManager }] = await Promise.all([
-        import('../models/index.js'),
-        import('../core/skills/orchestrator.js'),
-        import('./config/index.js'),
-      ]);
+      const { default: configManager } = await import('./config/index.js');
       configManager.reloadSettings();
-      orchestrator.reloadProfiles();
-      modelManager.init();
+      if (_updaterHooks.reloadRuntime) {
+        await _updaterHooks.reloadRuntime();
+      }
     } catch (err: any) {
       logger.debug(`[Updater] In-process hot-reload skipped: ${err?.message || err}`);
     }
@@ -900,41 +913,22 @@ export class BrainUpdater {
         });
         if (pullRes.exitCode !== 0) {
           let reconciledOk = false;
-          if (!this.deps.exec && !isTestEnvironment()) {
+          if (!this.deps.exec && !isTestEnvironment() && _updaterHooks.reconcileRsiAfterPull) {
             try {
-              const { RsiProposalStore } = await import('../modules/rsi/proposal-store.js');
-              const { RsiUpdateReconciler } = await import('../modules/rsi/update-reconciler.js');
-              const rsiStore = new RsiProposalStore();
-              const promotedRsi = rsiStore.listPromotedForRepo(pkgRoot);
-              if (promotedRsi.length > 0) {
-                const fetchRes = await this.runCmd('git', ['fetch', 'origin', branch], {
-                  cwd: repoRoot,
-                  timeoutMs: 60_000,
+              const recOutcome = await _updaterHooks.reconcileRsiAfterPull({
+                pkgRoot,
+                repoRoot,
+                branch,
+                runGit: (args, opts) => this.runCmd('git', args, opts),
+              });
+              if (recOutcome.attempted) {
+                reconciledOk = recOutcome.success;
+                steps.push({
+                  step: 'rsi-reconcile',
+                  status: recOutcome.success ? 'ok' : 'failed',
+                  detail: recOutcome.detail || '',
                 });
-                if (fetchRes.exitCode === 0) {
-                  const reconciler = new RsiUpdateReconciler(rsiStore);
-                  const recRes = await reconciler.reconcileWithUpstream({
-                    repoRoot: pkgRoot,
-                    upstreamRef: `origin/${branch}`,
-                    dryRun: false,
-                  });
-                  if (recRes.success) {
-                    reconciledOk = true;
-                    steps.push({
-                      step: 'rsi-reconcile',
-                      status: 'ok',
-                      detail: recRes.message,
-                    });
-                  } else {
-                    steps.push({
-                      step: 'rsi-reconcile',
-                      status: 'failed',
-                      detail: recRes.message,
-                    });
-                  }
-                }
               }
-              rsiStore.close();
             } catch (recErr: any) {
               steps.push({
                 step: 'rsi-reconcile',

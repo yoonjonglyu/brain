@@ -75,15 +75,15 @@ flowchart TD
 - [x] **2.6** `infra/state/index.ts` 영속화 직렬화 시 임시 키(`_activeAbortSignal`, `_pendingVisionImages` 등) 제거로 `sessions.db` 비대화 차단
 - [x] **2.7** `tests/core/session-runtime.test.ts` 회귀 테스트 작성, 전체 검증(`eval`, `test:core`, `test:harness`, `tsc --noEmit`) 및 로컬 커밋
 
-### Phase 3 — 순수 `infra/` · `guards/` 계층 분리 (`infra->upper: 0`, `guards->upper: 0`)
-- [ ] **3.1** `infra/config/self-registry.ts`의 `models`/`core`/`modules`/`guards` 직접 의존을 `SelfConfigContributor` 레지스트리로 역전
-- [ ] **3.2** `infra/updater.ts` 및 `infra/updater-helpers.ts`의 `models`/`core`/`modules/rsi` 의존을 Composition Hook으로 역전
-- [ ] **3.3** `infra/cache/index.ts`의 `protocol/parser.ts` 의존 제거
-- [ ] **3.4** `infra/cron-utils.ts` 및 `guards/rbac.ts`의 `core/seeds` 의존을 `kernel` 상수/타입으로 이동
-- [ ] **3.5** `guards/output-interceptor.ts`의 `agent-tools`/`modules/character` 의존을 주입식 레지스트리로 역전
-- [ ] **3.6** `guards/rsi-boundary.ts`의 `modules/tasks/lifecycle-guard.ts` 의존을 `guards/` 공용 규칙으로 이동
-- [ ] **3.7** `guards/rbac.ts`의 `gateway/providers/types.ts` 의존을 `kernel` 타입으로 이동
-- [ ] **3.8** `architecture-fitness.test.ts` 래칫 하향(`MAX_INFRA_UPWARD = 0`, `MAX_GUARDS_UPWARD = 0`), 검증 및 로컬 커밋
+### Phase 3 — 순수 `infra/` · `guards/` 계층 분리 (`infra->upper: 0`, `guards->upper: 0`) (완료)
+- [x] **3.1** `infra/config/self-registry.ts`의 `models`/`core`/`modules`/`guards` 직접 의존을 `SelfConfigContributor` 레지스트리로 역전
+- [x] **3.2** `infra/updater.ts` 및 `infra/updater-helpers.ts`의 `models`/`core`/`modules/rsi` 의존을 Composition Hook으로 역전
+- [x] **3.3** `infra/cache/index.ts`의 `protocol/parser.ts` 의존 제거 (`infra/xml-utils.ts`)
+- [x] **3.4** `infra/cron-utils.ts` 및 `guards/rbac.ts`의 `core/seeds` 의존을 `kernel/constants.ts`로 이동
+- [x] **3.5** `guards/output-interceptor.ts`의 `agent-tools`/`modules/character` 의존을 주입식 레지스트리로 역전
+- [x] **3.6** `guards/rsi-boundary.ts`의 `modules/tasks/lifecycle-guard.ts` 의존을 `guards/lifecycle-guard.ts`로 이동
+- [x] **3.7** `guards/rbac.ts`의 `gateway/providers/types.ts` 의존을 `kernel/contracts/gateway.ts`로 이동
+- [x] **3.8** `architecture-fitness.test.ts` 래칫 하향(`MAX_INFRA_UPWARD = 0`, `MAX_GUARDS_UPWARD = 0`, `MAX_SCC_SIZE = 82`), 검증 및 로컬 커밋
 
 ### Phase 4 — `PromptContributorRegistry`, `TurnInterceptorPipeline` & `runner.ts` 슬림화
 - [ ] **4.1** `prompts/`에 `PromptContributorRegistry` 도입 (`dollIdentity`, `chronicleAnchor`, `harnessGuidance` 등 기여자 등록 방식 전환)

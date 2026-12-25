@@ -3,7 +3,7 @@
 // Format: minute(0-59) hour(0-23) day-of-month(1-31) month(1-12) day-of-week(0-6, Sun=0 or 7=Sun)
 
 import config from './config/index.js';
-import { CRON_ALIASES, CRON_WEEKDAY_MAP as WEEKDAY_MAP } from '../core/seeds/index.js';
+import { CRON_ALIASES, CRON_WEEKDAY_MAP as WEEKDAY_MAP } from '../kernel/constants.js';
 
 export interface CronMatchFields {
   minutes: Set<number>;

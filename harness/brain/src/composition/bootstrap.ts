@@ -1,0 +1,126 @@
+// src/composition/bootstrap.ts
+// Layer-5 Integration Bootstrap: wires all downward-inverted adapters, runtime hooks,
+// prompt contributors, and cross-module event listeners in ONE explicit place.
+
+import { registerSelfConfigAdapters } from '../infra/config/self-registry.js';
+import { registerUpdaterHooks } from '../infra/updater.js';
+import {
+  registerOutputToolLookup,
+  registerSoftLandingProvider,
+} from '../guards/output-interceptor.js';
+import approvalGrantManager from '../guards/approval-grants.js';
+import modelManager from '../models/index.js';
+import orchestrator from '../core/skills/orchestrator.js';
+import { costLedger } from '../core/budget/cost-ledger.js';
+import { sandboxManager } from '../core/sandbox/index.js';
+import { defaultSessionRuntime } from '../core/session/index.js';
+import skills from '../agent-tools/index.js';
+import {
+  registerSessionAbortController,
+  unregisterSessionAbortController,
+  abortActiveSession,
+} from '../agent-tools/voice/index.js';
+import { generateCharacterSoftLanding } from '../modules/character/soft-landing.js';
+import { registerCharacterListeners } from '../modules/character/index.js';
+import { registerChronicleListeners } from '../modules/chronicle/index.js';
+import { dollManager, registerDollListeners } from '../modules/dolls/index.js';
+import { RsiProposalStore } from '../modules/rsi/proposal-store.js';
+import { RsiUpdateReconciler } from '../modules/rsi/update-reconciler.js';
+
+var _bootstrapped = false;
+
+export function bootstrapBrainComposition(): void {
+  if (_bootstrapped) return;
+  _bootstrapped = true;
+
+  // 1. Guards adapters (Layer 2)
+  registerOutputToolLookup({
+    hasSkill: (skillName: string) => Boolean((skills as any)[skillName]),
+    isKnownToolFunction: (toolFn: string) =>
+      Object.values(skills || {}).some(
+        (mod: any) =>
+          mod &&
+          typeof mod === 'object' &&
+          (typeof mod.execute?.[toolFn] === 'function' ||
+            typeof mod[toolFn] === 'function' ||
+            (Array.isArray(mod.functions) && mod.functions.some((f: any) => f?.name === toolFn)))
+      ),
+  });
+  registerSoftLandingProvider(generateCharacterSoftLanding);
+
+  // 2. Infra self-config runtime adapters (Layer 1)
+  registerSelfConfigAdapters({
+    models: {
+      getDefaultModelId: () => modelManager.defaultModelId,
+      setDefaultModel: (modelId) => modelManager.setDefaultModel(modelId),
+      getActiveModelId: () => modelManager.getActiveModelId(),
+      setActiveModel: (modelId) => modelManager.setActiveModel(modelId),
+      getRoutingSummary: () => modelManager.getRoutingSummary(),
+      setAutoSpecialized: (enabled) => modelManager.setAutoSpecialized(enabled),
+      applyRoutingStrategy: (strategy) => modelManager.applyRoutingStrategy(strategy),
+    },
+    costLedger: {
+      getLimits: () => costLedger.getLimits(),
+      setLimit: (period, usd) => costLedger.setLimit(period, usd),
+      setAction: (action) => costLedger.setAction(action as any),
+    },
+    sandbox: {
+      getActiveDriverName: () => sandboxManager.getActiveDriverName(),
+      setActiveDriver: (driver) => sandboxManager.setActiveDriver(driver as any),
+    },
+    dolls: {
+      getStatusSnapshot: () => dollManager.getStatusSnapshot(),
+      setInteractionDensity: (density, opts) => dollManager.setInteractionDensity(density as any, opts),
+      updateDriveConfig: (dollId, driveId, patch) => dollManager.updateDriveConfig(dollId, driveId as any, patch),
+    },
+    approvals: {
+      getMode: () => approvalGrantManager.getMode(),
+      setMode: (mode, session, persist) => approvalGrantManager.setMode(mode as any, session, persist),
+    },
+  });
+
+  // 3. Infra updater hooks (Layer 1)
+  registerUpdaterHooks({
+    reloadRuntime: async () => {
+      orchestrator.reloadProfiles();
+      await modelManager.init();
+    },
+    reconcileRsiAfterPull: async ({ pkgRoot, repoRoot, branch, runGit }) => {
+      const rsiStore = new RsiProposalStore();
+      try {
+        const promotedRsi = rsiStore.listPromotedForRepo(pkgRoot);
+        if (promotedRsi.length === 0) {
+          return { attempted: false, success: false };
+        }
+        const fetchRes = await runGit(['fetch', 'origin', branch], {
+          cwd: repoRoot,
+          timeoutMs: 60_000,
+        });
+        if (fetchRes.exitCode !== 0) {
+          return { attempted: false, success: false };
+        }
+        const reconciler = new RsiUpdateReconciler(rsiStore);
+        const recRes = await reconciler.reconcileWithUpstream({
+          repoRoot: pkgRoot,
+          upstreamRef: `origin/${branch}`,
+          dryRun: false,
+        });
+        return { attempted: true, success: recRes.success, detail: recRes.message };
+      } finally {
+        rsiStore.close();
+      }
+    },
+  });
+
+  // 4. Session runtime abort hooks (Layer 3)
+  defaultSessionRuntime.setAbortHooks({
+    register: registerSessionAbortController,
+    unregister: unregisterSessionAbortController,
+    abort: abortActiveSession,
+  });
+
+  // 5. Event listeners (Layer 3)
+  registerChronicleListeners();
+  registerCharacterListeners();
+  registerDollListeners();
+}

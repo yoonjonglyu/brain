@@ -3,6 +3,7 @@
 
 import orchestrator from '../../core/skills/orchestrator.js';
 import { DEFAULT_SOFT_LANDING_TEMPLATES } from '../../core/seeds/index.js';
+import { registerSoftLandingProvider } from '../../guards/output-interceptor.js';
 
 export { DEFAULT_SOFT_LANDING_TEMPLATES };
 
@@ -30,3 +31,5 @@ export function generateCharacterSoftLanding(profileId: string, profileName?: st
 
   return DEFAULT_SOFT_LANDING_TEMPLATES.generic;
 }
+
+registerSoftLandingProvider(generateCharacterSoftLanding);

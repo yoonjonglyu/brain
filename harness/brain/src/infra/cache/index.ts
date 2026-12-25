@@ -1,6 +1,6 @@
 // cache/index.ts
 import logger from '../log/index.js';
-import { escapeXml, safeCDATA, unwrapCDATA } from '../../protocol/parser.js';
+import { escapeXml, safeCDATA, unwrapCDATA } from '../xml-utils.js';
 import type { Session } from 'types';
 
 export {

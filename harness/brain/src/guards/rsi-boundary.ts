@@ -10,7 +10,7 @@ import { resolveBrainWorkspaceLayout, HARNESS_WORKSPACE_PATH } from '../infra/wo
 import logger from '../infra/log/index.js';
 import { detectInstallMode, type InstallMode } from '../infra/updater-helpers.js';
 import pathGuard from './path-guard.js';
-import { validateLifecycleSafety, LifecycleGuardError } from '../modules/tasks/lifecycle-guard.js';
+import { validateLifecycleSafety, LifecycleGuardError } from './lifecycle-guard.js';
 
 export type RsiTier = 0 | 1 | 2 | 3;
 

@@ -7,7 +7,7 @@ import PATHS from './paths.js';
 import { resolveBrainWorkspaceLayout } from './workspace-layout.js';
 import { readJson, cloneDeep } from './fs-utils.js';
 import { PACKAGE_VERSION } from './version.js';
-import { DEFAULT_MODEL_PRESETS, DEFAULT_PIPELINE_PRESETS } from '../models/presets.js';
+import { DEFAULT_MODEL_PRESETS, DEFAULT_PIPELINE_PRESETS } from '../kernel/presets.js';
 
 export type InstallMode = 'git' | 'npm-global' | 'git-global' | 'unknown';
 

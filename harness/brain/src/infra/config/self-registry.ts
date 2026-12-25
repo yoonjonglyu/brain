@@ -14,6 +14,50 @@ import {
 import { globalEventBus } from '../../kernel/event-bus.js';
 import auditLogger from '../audit-logger.js';
 
+export interface SelfConfigRuntimeAdapters {
+  models: {
+    getDefaultModelId(): string | undefined;
+    setDefaultModel(modelId: string): void;
+    getActiveModelId(): string | undefined;
+    setActiveModel(modelId: string): void;
+    getRoutingSummary(): { autoSpecialized?: boolean; strategy?: string };
+    setAutoSpecialized(enabled: boolean): void;
+    applyRoutingStrategy(strategy: string): void;
+  };
+  costLedger: {
+    getLimits(): { dailyLimitUsd: number | null; monthlyLimitUsd: number | null; action: string };
+    setLimit(period: 'daily' | 'monthly', usd: number | null): void;
+    setAction(action: string): void;
+  };
+  sandbox: {
+    getActiveDriverName(): string;
+    setActiveDriver(driver: string): void;
+  };
+  dolls: {
+    getStatusSnapshot(): { genome?: any };
+    setInteractionDensity(density: string, opts?: { sendStickers?: boolean }): void;
+    updateDriveConfig(dollId: string, driveId: string, patch: Record<string, any>): void;
+  };
+  approvals: {
+    getMode(): string;
+    setMode(mode: string, session?: any, persist?: boolean): void;
+  };
+}
+
+const _adapters: Partial<SelfConfigRuntimeAdapters> = {};
+
+export function registerSelfConfigAdapters(adapters: Partial<SelfConfigRuntimeAdapters>): void {
+  Object.assign(_adapters, adapters);
+}
+
+function requireAdapter<K extends keyof SelfConfigRuntimeAdapters>(name: K): SelfConfigRuntimeAdapters[K] {
+  const adapter = _adapters[name];
+  if (!adapter) {
+    throw new Error(`[SelfConfigRegistry] Runtime adapter '${name}' is not registered (call bootstrapBrainComposition()).`);
+  }
+  return adapter;
+}
+
 export type SettingRiskTier = 2 | 3 | 4;
 export type SettingPersistence =
   | 'settings.json'
@@ -207,12 +251,10 @@ const STATIC_SETTINGS: SettingDescriptor[] = [
     persistence: 'models.json',
     schema: z.string().min(1).max(128),
     get: async () => {
-      const { default: modelManager } = await import('../../models/index.js');
-      return { value: modelManager.defaultModelId || config.get('default.model'), source: 'models.json' };
+      return { value: requireAdapter('models').getDefaultModelId() || config.get('default.model'), source: 'models.json' };
     },
     apply: async (v, ctx) => {
-      const { default: modelManager } = await import('../../models/index.js');
-      modelManager.setDefaultModel(String(v));
+      requireAdapter('models').setDefaultModel(String(v));
       if (ctx.persist) config.setPersistent('default.model', String(v));
       else config.set('default.model', String(v));
     },
@@ -285,12 +327,10 @@ const STATIC_SETTINGS: SettingDescriptor[] = [
     persistence: 'runtime',
     schema: z.string().min(1).max(128),
     get: async () => {
-      const { default: modelManager } = await import('../../models/index.js');
-      return { value: modelManager.getActiveModelId(), source: 'runtime' };
+      return { value: requireAdapter('models').getActiveModelId(), source: 'runtime' };
     },
     apply: async (v) => {
-      const { default: modelManager } = await import('../../models/index.js');
-      modelManager.setActiveModel(String(v));
+      requireAdapter('models').setActiveModel(String(v));
     },
   },
   {
@@ -302,13 +342,11 @@ const STATIC_SETTINGS: SettingDescriptor[] = [
     persistence: 'models.json',
     schema: z.boolean(),
     get: async () => {
-      const { default: modelManager } = await import('../../models/index.js');
-      const summary = modelManager.getRoutingSummary();
+      const summary = requireAdapter('models').getRoutingSummary();
       return { value: Boolean(summary.autoSpecialized), source: 'models.json' };
     },
     apply: async (v) => {
-      const { default: modelManager } = await import('../../models/index.js');
-      modelManager.setAutoSpecialized(Boolean(v));
+      requireAdapter('models').setAutoSpecialized(Boolean(v));
     },
   },
   {
@@ -321,13 +359,11 @@ const STATIC_SETTINGS: SettingDescriptor[] = [
     persistence: 'models.json',
     schema: z.enum(['balanced', 'quality', 'speed', 'cost', 'local']),
     get: async () => {
-      const { default: modelManager } = await import('../../models/index.js');
-      const summary = modelManager.getRoutingSummary();
+      const summary = requireAdapter('models').getRoutingSummary();
       return { value: summary.strategy || 'balanced', source: 'models.json' };
     },
     apply: async (v) => {
-      const { default: modelManager } = await import('../../models/index.js');
-      modelManager.applyRoutingStrategy(v);
+      requireAdapter('models').applyRoutingStrategy(v);
     },
   },
   {
@@ -339,12 +375,10 @@ const STATIC_SETTINGS: SettingDescriptor[] = [
     persistence: 'budget.db',
     schema: z.union([z.number().min(0).max(10000), z.null()]),
     get: async () => {
-      const { costLedger } = await import('../../core/budget/cost-ledger.js');
-      return { value: costLedger.getLimits().dailyLimitUsd, source: 'budget.db' };
+      return { value: requireAdapter('costLedger').getLimits().dailyLimitUsd, source: 'budget.db' };
     },
     apply: async (v) => {
-      const { costLedger } = await import('../../core/budget/cost-ledger.js');
-      costLedger.setLimit('daily', v === null ? null : Number(v));
+      requireAdapter('costLedger').setLimit('daily', v === null ? null : Number(v));
     },
   },
   {
@@ -356,12 +390,10 @@ const STATIC_SETTINGS: SettingDescriptor[] = [
     persistence: 'budget.db',
     schema: z.union([z.number().min(0).max(100000), z.null()]),
     get: async () => {
-      const { costLedger } = await import('../../core/budget/cost-ledger.js');
-      return { value: costLedger.getLimits().monthlyLimitUsd, source: 'budget.db' };
+      return { value: requireAdapter('costLedger').getLimits().monthlyLimitUsd, source: 'budget.db' };
     },
     apply: async (v) => {
-      const { costLedger } = await import('../../core/budget/cost-ledger.js');
-      costLedger.setLimit('monthly', v === null ? null : Number(v));
+      requireAdapter('costLedger').setLimit('monthly', v === null ? null : Number(v));
     },
   },
   {
@@ -374,12 +406,10 @@ const STATIC_SETTINGS: SettingDescriptor[] = [
     persistence: 'budget.db',
     schema: z.enum(['warn', 'downgrade', 'pause']),
     get: async () => {
-      const { costLedger } = await import('../../core/budget/cost-ledger.js');
-      return { value: costLedger.getLimits().action, source: 'budget.db' };
+      return { value: requireAdapter('costLedger').getLimits().action, source: 'budget.db' };
     },
     apply: async (v) => {
-      const { costLedger } = await import('../../core/budget/cost-ledger.js');
-      costLedger.setAction(v);
+      requireAdapter('costLedger').setAction(v);
     },
   },
   {
@@ -392,12 +422,10 @@ const STATIC_SETTINGS: SettingDescriptor[] = [
     persistence: 'sandbox',
     schema: z.enum(['host-jail', 'docker', 'cloud']),
     get: async () => {
-      const { sandboxManager } = await import('../../core/sandbox/index.js');
-      return { value: sandboxManager.getActiveDriverName(), source: config.getValueSource('sandbox.driver') };
+      return { value: requireAdapter('sandbox').getActiveDriverName(), source: config.getValueSource('sandbox.driver') };
     },
     apply: async (v, ctx) => {
-      const { sandboxManager } = await import('../../core/sandbox/index.js');
-      sandboxManager.setActiveDriver(v);
+      requireAdapter('sandbox').setActiveDriver(v);
       if (ctx.persist) config.setPersistent('sandbox.driver', v);
       else config.set('sandbox.driver', v);
     },
@@ -412,13 +440,11 @@ const STATIC_SETTINGS: SettingDescriptor[] = [
     persistence: 'dolls.db',
     schema: z.enum(['quiet', 'milestone', 'expressive']),
     get: async () => {
-      const { dollManager } = await import('../../modules/dolls/index.js');
-      const snap = dollManager.getStatusSnapshot();
+      const snap = requireAdapter('dolls').getStatusSnapshot();
       return { value: snap.genome?.channel?.interactionDensity || 'milestone', source: 'dolls.db' };
     },
     apply: async (v) => {
-      const { dollManager } = await import('../../modules/dolls/index.js');
-      dollManager.setInteractionDensity(v);
+      requireAdapter('dolls').setInteractionDensity(v);
     },
   },
   {
@@ -430,15 +456,14 @@ const STATIC_SETTINGS: SettingDescriptor[] = [
     persistence: 'dolls.db',
     schema: z.boolean(),
     get: async () => {
-      const { dollManager } = await import('../../modules/dolls/index.js');
-      const snap = dollManager.getStatusSnapshot();
+      const snap = requireAdapter('dolls').getStatusSnapshot();
       return { value: snap.genome?.channel?.sendStickers !== false, source: 'dolls.db' };
     },
     apply: async (v) => {
-      const { dollManager } = await import('../../modules/dolls/index.js');
-      const snap = dollManager.getStatusSnapshot();
+      const dolls = requireAdapter('dolls');
+      const snap = dolls.getStatusSnapshot();
       const density = snap.genome?.channel?.interactionDensity || 'milestone';
-      dollManager.setInteractionDensity(density, { sendStickers: Boolean(v) });
+      dolls.setInteractionDensity(density, { sendStickers: Boolean(v) });
     },
   },
   {
@@ -453,12 +478,10 @@ const STATIC_SETTINGS: SettingDescriptor[] = [
     // Downgrading back to stricter manual mode is always safe (Tier 2); escalating to auto/turbo requires HITL (Tier 4).
     resolveRiskTier: (val) => (String(val).toLowerCase() === 'manual' ? 2 : 4),
     get: async () => {
-      const { default: approvalGrantManager } = await import('../../guards/approval-grants.js');
-      return { value: approvalGrantManager.getMode(), source: 'approval-grants' };
+      return { value: requireAdapter('approvals').getMode(), source: 'approval-grants' };
     },
     apply: async (v, ctx) => {
-      const { default: approvalGrantManager } = await import('../../guards/approval-grants.js');
-      approvalGrantManager.setMode(v, ctx.session, ctx.persist);
+      requireAdapter('approvals').setMode(v, ctx.session, ctx.persist);
     },
   },
 ];
@@ -487,15 +510,14 @@ function resolveDynamicDescriptor(key: string): SettingDescriptor | null {
       persistence: 'dolls.db',
       schema,
       get: async () => {
-        const { dollManager } = await import('../../modules/dolls/index.js');
-        const snap = dollManager.getStatusSnapshot();
+        const snap = requireAdapter('dolls').getStatusSnapshot();
         return { value: (snap.genome?.drives?.[driveId] as any)?.[field], source: 'dolls.db' };
       },
       apply: async (v) => {
-        const { dollManager } = await import('../../modules/dolls/index.js');
-        const snap = dollManager.getStatusSnapshot();
+        const dolls = requireAdapter('dolls');
+        const snap = dolls.getStatusSnapshot();
         if (!snap.genome) throw new Error('No Doll initialized. Run `/doll init` first.');
-        dollManager.updateDriveConfig(snap.genome.id, driveId, { [field]: v });
+        dolls.updateDriveConfig(snap.genome.id, driveId, { [field]: v });
       },
     };
   }

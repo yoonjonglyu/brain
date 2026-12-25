@@ -4,4 +4,5 @@ export * from './command.js';
 export * from './tool.js';
 export * from './middleware.js';
 export * from './provider.js';
+export * from './gateway.js';
 export * from './lifecycle.js';

@@ -28,6 +28,8 @@ async function run() {
     applySettingAsync,
     revertSettingAsync,
   } = await import('../../src/agent-tools/self/index.js');
+  const { bootstrapBrainComposition } = await import('../../src/composition/bootstrap.js');
+  bootstrapBrainComposition();
   const { resolveSelfConfigRiskTier, checkBlockedSelfConfigKey } = await import('../../src/infra/config/self-registry.js');
   const { default: promptBook } = await import('../../src/prompts/index.js');
   const { configHandler } = await import('../../src/commands/system.js');
