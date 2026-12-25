@@ -92,5 +92,12 @@ if (fs.existsSync(path.join(workspaceYongyeon, 'src', 'cli.js'))) {
     }
   }
   yyFiles += copyDir(path.join(workspaceYongyeon, 'src'), path.join(bundledYongyeon, 'src'));
+  const forgeScript = path.join(workspaceYongyeon, 'scripts', 'build_aria_vrm.py');
+  if (fs.existsSync(forgeScript)) {
+    const dstScript = path.join(bundledYongyeon, 'scripts', 'build_aria_vrm.py');
+    fs.mkdirSync(path.dirname(dstScript), { recursive: true });
+    fs.copyFileSync(forgeScript, dstScript);
+    yyFiles++;
+  }
   console.log(`✅ [Build] Successfully staged Yongyeon (${yyFiles} file(s)) to dist/bundled-apps/yongyeon.`);
 }

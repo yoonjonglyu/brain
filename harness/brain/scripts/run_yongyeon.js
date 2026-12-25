@@ -6,7 +6,18 @@ import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
 
-const EXPLICIT_SUBCOMMANDS = new Set(['inspect', 'tick', 'act', 'sim', 'replay', 'serve', 'help']);
+const EXPLICIT_SUBCOMMANDS = new Set([
+  'inspect',
+  'tick',
+  'act',
+  'sim',
+  'replay',
+  'serve',
+  'avatar-setup',
+  'avatar-status',
+  'avatar-reset',
+  'help',
+]);
 
 function resolveYongyeonCli() {
   const bundledCli = path.resolve(import.meta.dirname, '../dist/bundled-apps/yongyeon/src/cli.js');

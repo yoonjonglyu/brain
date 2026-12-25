@@ -12,6 +12,9 @@
     "start": "node src/cli.js serve",
     "serve": "node src/cli.js serve",
     "cli": "node src/cli.js",
+    "avatar:setup": "node src/cli.js avatar-setup",
+    "avatar:status": "node src/cli.js avatar-status",
+    "avatar:reset": "node src/cli.js avatar-reset",
     "test": "node --test tests/yongyeon.test.mjs"
   },
   "engines": {

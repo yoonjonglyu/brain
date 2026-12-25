@@ -257,7 +257,17 @@ plugins/yongyeon-bridge/
 | **1A** | `cli-text` | 헤드리스 검증 및 터미널 즉시 확인 | Node CLI (ASCII / 테이블) |
 | **1B** | `web-graph` | 상태 그래프·인과 전이·이벤트 타임라인·What-if 분기 비교 디버거 | Vanilla HTML/SVG/Canvas (무의존성) |
 | **2** | `iso-25d` | 상시 실행 감성 월드 (Aria 7표정 스프라이트, 수면 파동, 낮/밤/날씨, 클릭 인스펙터) | PixiJS v8 |
-| **3+** | `studio-3d` | 자유 시점 3D 연못·둥지·조명·수묵화 산사(山水畵 山寺) 공간 (`canvas-stage.js` 2D 수묵 자동 폴백 포함) | Three.js r187 (CDN ESM import map) + Canvas 2D fallback |
+| **3+** | `studio-3d` | 자유 시점 3D 연못·둥지·조명·수묵화 산사(山水畵 山寺) 공간 (`canvas-stage.js` 2D 수묵 자동 폴백 포함) | Three.js r187 (CDN ESM import map) + `@pixiv/three-vrm@3.7.0` + Canvas 2D fallback |
+
+### 7.1 v0.4 VRM 0.x/1.0 아바타 엔진 & CC0 포지 파이프라인
+- **영구 아바타 저장소 (`http-server.js`)**: `GET/POST/DELETE /api/world/avatar` 및 `GET /api/assets/avatar/current` (`glTF` 매직 헤더 검증, 60 MB 상한, `<dirname(dbPath)>/avatars/` 원자적 저장 및 SSE `avatar` 브로드캐스트). 대용량 `.vrm`/`.glb` 바이너리는 git 외부에 보관한다.
+- **CC0 1.0 자동 포지 스크립트 (`apps/yongyeon/scripts/build_aria_vrm.py`)**: pixiv VRoid Studio **CC0 1.0** 공식 샘플 `Sendagaya_Shibu.vrm`의 원본 메시·16개 `VRMSpringBone`·블렌드셰이프를 유지한 채, 내장 PNG와 MToon 속성을 Aria 정체성(은백→민트 옴브레, 사파이어→시안 눈동자, 화이트 셔츠+네이비·골드 의상, 비취 리본, 볼터치, 기존 헤어핀 투명 제거)으로 변환한다. `post_build.js`가 이 경량 스크립트를 `dist/bundled-apps/yongyeon/scripts/`에 함께 스테이징한다.
+- **1-커맨드 CLI (`brain yongyeon`)**: `avatar-setup [--input <vrm>]`, `avatar-status`, `avatar-reset` 서브커맨드를 제공하며, Python 3 + Pillow 미설치 환경에서도 드래그 앤 드롭 업로드 및 내장 절차적 3D Aria(`aria-avatar.js`) 폴백으로 동작한다.
+- **54본 동적 대기 모션 & 본 장착형 청룡 장식 (`vrm-avatar.js`)**:
+  - `isVrm0` 기반 로컬 본 좌표계 자동 판별(`armSign` / `fwdZ` / `leftX`), `rotation.y` 팔꿈치 굽힘, 30본 손가락 그라데이션 굽힘, 콘트라포스토 체중 이동, 27초 주기 4단계 동적 대기 모션(`relaxed_sway` → `orb_cradle` → `hands_front` → `sanctuary_gaze`) 및 대화 제스처(`prefers-reduced-motion` 존중).
+  - `head` 본: 클리어코트 플루팅 청옥 용 뿔(내부 발광 코어·골드 칼라), 앞왼쪽 비취 구름 머리핀, 왼쪽 뒤 은백 사이드 번 + 네이비 리본.
+  - `hips` 본: `512×512` 절차적 비늘·배판 텍스처(`createDragonScaleTexture`)와 연속 반투명 물결 등지느러미 리본(`makeScallopedFinRibbon`)을 입힌 S자 청록 용 꼬리.
+  - 여의주: `orb_cradle` 자세에서 오른손바닥 위로 부드럽게 이동하는 이중 링·별빛 여의주.
 
 ---
 

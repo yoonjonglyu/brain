@@ -33,6 +33,37 @@ npm run yongyeon -- tick
 npm run yongyeon -- replay
 ```
 
+## Aria 3D VRM 아바타 빠른 설정 (v0.4)
+
+`ryuis-brain`을 설치한 환경에서는 별도 블렌더/모델링 없이 한 줄 명령으로 **CC0 1.0 Public Domain** 기반 아리아 `.vrm` 아바타를 자동 생성·적용할 수 있습니다(필요 패키지: `Python 3.9+`, `pip install pillow`).
+
+```bash
+# CC0 VRoid Studio 공식 샘플(Sendagaya_Shibu.vrm) 기반 아리아 VRM 자동 생성·설치
+brain yongyeon avatar-setup
+# 또는 이미 받아둔 로컬 원본 지정
+brain yongyeon avatar-setup --input /path/to/Sendagaya_Shibu.vrm
+
+# 설치 상태 확인 / 기본 내장 3D 아리아로 복원
+brain yongyeon avatar-status
+brain yongyeon avatar-reset
+```
+
+로컬 워크스페이스(`apps/yongyeon`)에서는 아래 스크립트도 지원합니다:
+
+```bash
+npm.cmd --prefix apps/yongyeon run avatar:setup
+npm.cmd --prefix apps/yongyeon run avatar:status
+npm.cmd --prefix apps/yongyeon run avatar:reset
+```
+
+- **드래그 앤 드롭 커스텀 아바타**: VRoid Studio / Booth에서 받은 임의의 `.vrm` (0.x / 1.0) 또는 `.glb` 파일을 `3D 용연 · 작업` 탭 우측 `#avatar-dropzone`이나 3D 화면에 끌어다 놓으면 즉시 교체·영구 저장됩니다 (`<dirname(dbPath)>/avatars/aria.vrm`, 대용량 바이너리는 git 외부 보관).
+- **자동 생성 파이프라인 (`scripts/build_aria_vrm.py`)**:
+  - 기반 출처: pixiv VRoid Studio **CC0 1.0 Public Domain** 샘플 `Sendagaya_Shibu.vrm` (16개 `VRMSpringBone`, 표정·립싱크 블렌드셰이프, `MToon` 셰이더 보존).
+  - 은백색→민트 시안 단발 옴브레, 사파이어→시안 눈동자, 화이트 셔츠 플라켓 + 옵시디언 네이비·골드 트리밍 의상, 비취 청록 리본, 은은한 복숭아빛 볼터치, 기존 주황색 `"P"` 헤어핀 투명 제거.
+- **54본 동적 대기 모션 & 청룡 파츠 (`vrm-avatar.js`)**:
+  - VRM 0.x / 1.0 로컬 본 좌표계 자동 판별(`armSign` / `fwdZ` / `leftX`), `rotation.y` 기반 자연스러운 팔꿈치 굽힘, 30본 손가락 그라데이션 굽힘, 콘트라포스토 체중 이동, 4단계 크로스페이드 동적 대기 모션(`relaxed_sway` → `orb_cradle` 여의주 받치기 → `hands_front` → `sanctuary_gaze`) 및 대화 제스처.
+  - 본 장착형 청룡 장식: 플루팅 클리어코트 **청옥 산호 용 뿔**(내부 발광 코어·골드 칼라), **비취 구름 머리핀**, **은백 사이드 번 + 네이비 리본**, `512×512` 절차적 비늘·배판 텍스처 **S자 청록 용 꼬리**(반투명 물결 등지느러미 리본·끝 지느러미), 이중 링·별빛 **여의주**.
+
 ## v0.3 주요 기능
 
 ### 1. Brain DOLL 심층 연동 (`dolls.db` 읽기 전용 미러 + Live API)

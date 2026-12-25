@@ -2,10 +2,16 @@
 // apps/yongyeon/src/cli.js
 // Headless CLI inspector & server launcher for Yongyeon (龍淵).
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { YongyeonKernel } from './kernel/world-kernel.js';
 import { createYongyeonServer } from './server/http-server.js';
 import { buildWorldObservationDigest, estimateApproxTokens } from './embodiment/mapper.js';
 import { resolveDefaultYongyeonDbPath } from './store/sqlite-store.js';
+
+const CLI_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 function parseFlags(argv) {
   const flags = {};
@@ -67,6 +73,76 @@ async function main() {
   const { flags, rest } = parseFlags(process.argv.slice(2));
   const cmd = (rest[0] || 'inspect').toLowerCase();
   const dbPath = flags.db ? String(flags.db) : resolveDefaultYongyeonDbPath();
+  const avatarsDir = path.join(path.dirname(path.resolve(dbPath)), 'avatars');
+  const avatarMetaPath = path.join(avatarsDir, 'avatar.meta.json');
+
+  if (cmd === 'avatar-status') {
+    if (fs.existsSync(avatarMetaPath)) {
+      try {
+        const meta = JSON.parse(fs.readFileSync(avatarMetaPath, 'utf8'));
+        const binPath = path.join(avatarsDir, `aria.${meta.format === 'glb' ? 'glb' : 'vrm'}`);
+        if (fs.existsSync(binPath)) {
+          const mb = (meta.size / (1024 * 1024)).toFixed(2);
+          console.log(`✅ Custom avatar installed: ${meta.filename} (${meta.format.toUpperCase()}, ${mb} MB)`);
+          console.log(`   File: ${binPath}`);
+          console.log(`   Updated: ${meta.uploadedAt}`);
+          return;
+        }
+      } catch {}
+    }
+    console.log(`ℹ️  Using built-in procedural 3D Aria (no custom VRM/GLB in ${avatarsDir}).`);
+    console.log(`   Run \`brain yongyeon avatar-setup\` to forge the CC0 anime Aria .vrm automatically.`);
+    return;
+  }
+
+  if (cmd === 'avatar-reset') {
+    let removed = 0;
+    for (const f of ['aria.vrm', 'aria.glb', 'avatar.meta.json']) {
+      const p = path.join(avatarsDir, f);
+      if (fs.existsSync(p)) {
+        fs.rmSync(p, { force: true });
+        removed++;
+      }
+    }
+    console.log(removed > 0 ? `✅ Removed custom avatar (${removed} file(s)). Built-in 3D Aria restored.` : 'ℹ️  No custom avatar to remove.');
+    return;
+  }
+
+  if (cmd === 'avatar-setup') {
+    const forgeScript = path.resolve(CLI_DIR, '..', 'scripts', 'build_aria_vrm.py');
+    if (!fs.existsSync(forgeScript)) {
+      throw new Error(`Aria VRM forge script not found at ${forgeScript}`);
+    }
+    const candidates = process.platform === 'win32'
+      ? [['python'], ['py', '-3'], ['python3']]
+      : [['python3'], ['python']];
+    let pyCmd = null;
+    for (const cand of candidates) {
+      const probe = spawnSync(cand[0], [...cand.slice(1), '-c', 'from PIL import Image; print("ok")'], { encoding: 'utf8' });
+      if (probe.status === 0 && (probe.stdout || '').includes('ok')) {
+        pyCmd = cand;
+        break;
+      }
+    }
+    if (!pyCmd) {
+      console.error('❌ Python 3 + Pillow (PIL) is required to build the Aria VRM avatar.');
+      console.error('   Install Pillow with: pip install pillow');
+      console.error('   Or drag-and-drop any .vrm / .glb directly into the Yongyeon 3D stage.');
+      process.exitCode = 1;
+      return;
+    }
+    const outVrm = path.join(avatarsDir, 'aria.vrm');
+    const args = [...pyCmd.slice(1), forgeScript, '--output', outVrm, '--meta-out', avatarMetaPath];
+    if (flags.input) args.push('--input', String(flags.input));
+    console.log('🐉 Forging canonical Aria .vrm from CC0 1.0 VRoid Studio sample (Sendagaya_Shibu.vrm)...');
+    const res = spawnSync(pyCmd[0], args, { stdio: 'inherit' });
+    if (res.status !== 0) {
+      process.exitCode = res.status || 1;
+      return;
+    }
+    console.log('✨ Done! Refresh Yongyeon (http://127.0.0.1:3299) to meet Aria in 3D.');
+    return;
+  }
 
   if (cmd === 'serve') {
     const port = flags.port !== undefined ? Number(flags.port) : 3299;
@@ -124,7 +200,7 @@ async function main() {
       console.log(`Replay tick=${replayed?.clock?.tickSeq}, Live tick=${cur.clock.tickSeq}, Match=${match}`);
       if (!match) process.exitCode = 1;
     } else {
-      console.log('Usage: yongyeon <inspect|tick|act <json>|sim [goal]|replay|serve [--port 3299] [--db path]>');
+      console.log('Usage: yongyeon <inspect|tick|act <json>|sim [goal]|replay|serve [--port 3299] [--db path]|avatar-setup [--input path]|avatar-status|avatar-reset>');
     }
   } finally {
     kernel.close();

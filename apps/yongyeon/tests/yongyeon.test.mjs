@@ -546,3 +546,36 @@ test('v0.4 VRM/GLB avatar store validates magic header, persists/serves/deletes 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('avatar-status and avatar-reset CLI subcommands work cleanly and forge script is present', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yongyeon-avatar-cli-'));
+  const dbPath = path.join(tmpDir, 'yongyeon.db');
+  const avatarsDir = path.join(tmpDir, 'avatars');
+  const cliPath = path.resolve(import.meta.dirname, '..', 'src', 'cli.js');
+  const forgeScript = path.resolve(import.meta.dirname, '..', 'scripts', 'build_aria_vrm.py');
+
+  try {
+    assert.equal(fs.existsSync(forgeScript), true);
+    assert.match(fs.readFileSync(forgeScript, 'utf8'), /Sendagaya_Shibu\.vrm/);
+
+    const statusEmpty = execFileSync(process.execPath, [cliPath, 'avatar-status', '--db', dbPath], { encoding: 'utf8' });
+    assert.match(statusEmpty, /built-in procedural 3D Aria/i);
+
+    fs.mkdirSync(avatarsDir, { recursive: true });
+    fs.writeFileSync(path.join(avatarsDir, 'aria.vrm'), Buffer.from('glTF\x02\x00\x00\x00'));
+    fs.writeFileSync(
+      path.join(avatarsDir, 'avatar.meta.json'),
+      JSON.stringify({ filename: 'test.vrm', format: 'vrm', size: 8, uploadedAt: '2026-12-25T00:00:00Z' })
+    );
+
+    const statusCustom = execFileSync(process.execPath, [cliPath, 'avatar-status', '--db', dbPath], { encoding: 'utf8' });
+    assert.match(statusCustom, /test\.vrm/);
+
+    const resetOut = execFileSync(process.execPath, [cliPath, 'avatar-reset', '--db', dbPath], { encoding: 'utf8' });
+    assert.match(resetOut, /Removed custom avatar/i);
+    assert.equal(fs.existsSync(path.join(avatarsDir, 'aria.vrm')), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
