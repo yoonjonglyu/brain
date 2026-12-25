@@ -14,6 +14,7 @@ let activeTab = 'feed';
 let lastSim = null;
 let stage = null;
 let preferredRenderer = '3d';
+let activeCamPreset = 'walk';
 let voiceReplyEnabled = false;
 let theme = localStorage.getItem('yongyeon-theme') === 'night' ? 'night' : 'light';
 
@@ -94,11 +95,22 @@ async function ensureStageInitialized() {
     lbl.textContent = z ? `${z.name} (${z.trustTier})` : zoneId;
     lbl.hidden = false;
   };
+  const handleWalkZoneChange = (zoneId) => {
+    const locEl = document.getElementById('walk-location');
+    if (!locEl || !zoneId) return;
+    const z = world?.zones?.find((x) => x.id === zoneId);
+    locEl.textContent = z ? `산책 위치: ${z.name} (${z.trustTier})` : `산책 위치: ${zoneId}`;
+  };
 
   if (preferredRenderer === '3d') {
     try {
       const mod = await import('./stage-3d.js');
-      stage = await mod.createStage3D(canvas, { onZoneClick: handleClick, onZoneHover: handleHover, theme });
+      stage = await mod.createStage3D(canvas, {
+        onZoneClick: handleClick,
+        onZoneHover: handleHover,
+        onWalkZoneChange: handleWalkZoneChange,
+        theme,
+      });
     } catch (err) {
       console.warn('[Yongyeon] 3D Three.js stage unavailable, falling back to 2D ink-wash canvas:', err?.message || err);
       stage = createCanvasStage(canvas, { onZoneClick: handleClick, theme });
@@ -110,8 +122,25 @@ async function ensureStageInitialized() {
 
   document.getElementById('stage-mode-badge').textContent = stage.mode === '3d' ? '3D 수묵' : '2D 수묵';
   document.getElementById('btn-toggle-render').textContent = stage.mode === '3d' ? '2D 전환' : '3D 전환';
+  stage.setCameraPreset(activeCamPreset);
+  updateCameraHud();
   if (world) stage.update(world);
   return stage;
+}
+
+function updateCameraHud() {
+  const hint = document.getElementById('stage-hint');
+  const loc = document.getElementById('walk-location');
+  const is3d = stage?.mode === '3d' || preferredRenderer === '3d';
+  const isWalk = is3d && activeCamPreset === 'walk';
+  if (loc) loc.hidden = !isWalk;
+  if (hint) {
+    hint.textContent = !is3d
+      ? '구역 클릭 Aria 이동 (2D 수묵 폴백)'
+      : isWalk
+        ? 'WASD 천천히 걷기 · 드래그 시선 · 정자 클릭 Aria 이동'
+        : '드래그 회전 · 휠 확대 · 정자 클릭 Aria 이동';
+  }
 }
 
 function applyWorld(nextWorld, nextBridge) {
@@ -494,8 +523,10 @@ document.querySelectorAll('.mode-pill').forEach((btn) => {
 
 document.querySelectorAll('.cam-btn[data-cam]').forEach((btn) => {
   btn.addEventListener('click', () => {
+    activeCamPreset = btn.dataset.cam;
     document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => b.classList.toggle('active', b === btn));
-    stage?.setCameraPreset(btn.dataset.cam);
+    stage?.setCameraPreset(activeCamPreset);
+    updateCameraHud();
   });
 });
 

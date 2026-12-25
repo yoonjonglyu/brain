@@ -87,7 +87,8 @@
               <canvas id="world-canvas" width="1000" height="640"></canvas>
               <div class="stage-hud-top">
                 <div class="cam-pills">
-                  <button class="cam-btn active" data-cam="overview">전경</button>
+                  <button class="cam-btn active" data-cam="walk">1인칭 산책</button>
+                  <button class="cam-btn" data-cam="overview">전경</button>
                   <button class="cam-btn" data-cam="follow">아리아</button>
                   <button class="cam-btn" data-cam="pond">연못</button>
                   <button class="cam-btn" data-cam="courtyard">객청</button>
@@ -101,7 +102,8 @@
               </div>
               <div class="hover-label" id="hover-label" hidden></div>
               <div class="aria-speech" id="aria-speech" hidden></div>
-              <div class="stage-hint">드래그 회전 · 휠 확대 · 정자 클릭 이동</div>
+              <div class="walk-location" id="walk-location">용연 연못가 디딤돌</div>
+              <div class="stage-hint" id="stage-hint">WASD 천천히 걷기 · 드래그 시선 · 정자 클릭 Aria 이동</div>
             </div>
 
             <div class="zone-dock">

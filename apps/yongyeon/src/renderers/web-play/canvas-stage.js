@@ -1,5 +1,6 @@
 // apps/yongyeon/src/renderers/web-play/canvas-stage.js
-// Clean 2D East Asian ink-wash fallback renderer when WebGL or Three.js CDN is unavailable.
+// Clean 2D East Asian ink-wash fallback renderer aligned with the obsidian cliff & jade pond vision
+// when WebGL or Three.js CDN is unavailable.
 
 export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {}) {
   const ctx = canvas.getContext('2d');
@@ -8,6 +9,13 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
   let ariaPos = { x: 500, y: 315 };
   let rafId = null;
   const stickerCache = new Map();
+
+  const lanternMotes = Array.from({ length: 14 }, (_, i) => ({
+    x: 80 + ((i * 73) % 840),
+    y: 90 + ((i * 119) % 460),
+    r: 2.5 + (i % 3) * 1.1,
+    phase: i * 0.9,
+  }));
 
   const getSticker = (expr) => {
     const key = expr || 'idle';
@@ -24,35 +32,80 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
     const isNight = curTheme === 'night';
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Ink-wash paper/night sky backdrop
-    const bg = ctx.createRadialGradient(500, 315, 40, 500, 315, 620);
+    // Misty ink-wash sky & obsidian basin backdrop
+    const bg = ctx.createRadialGradient(500, 315, 36, 500, 315, 620);
     if (isNight) {
-      bg.addColorStop(0, '#163c48');
-      bg.addColorStop(1, '#071319');
+      bg.addColorStop(0, '#134d47');
+      bg.addColorStop(0.45, '#091f22');
+      bg.addColorStop(1, '#060b0f');
     } else {
-      bg.addColorStop(0, '#f4f6f1');
-      bg.addColorStop(1, '#d7e1dc');
+      bg.addColorStop(0, '#d8ece6');
+      bg.addColorStop(0.55, '#c5d4d0');
+      bg.addColorStop(1, '#263136');
     }
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Layered distant ink mountain silhouettes
-    ctx.fillStyle = isNight ? 'rgba(20, 42, 50, 0.7)' : 'rgba(130, 152, 146, 0.28)';
+    // Black obsidian cliff silhouettes enclosing the pond
+    ctx.fillStyle = isNight ? 'rgba(8, 13, 18, 0.92)' : 'rgba(28, 36, 41, 0.72)';
     ctx.beginPath();
-    ctx.moveTo(0, 190);
-    ctx.quadraticCurveTo(220, 60, 460, 155);
-    ctx.quadraticCurveTo(720, 40, 1000, 175);
+    ctx.moveTo(0, 210);
+    ctx.lineTo(110, 62);
+    ctx.lineTo(220, 128);
+    ctx.lineTo(350, 48);
+    ctx.lineTo(485, 132);
+    ctx.lineTo(620, 36);
+    ctx.lineTo(765, 118);
+    ctx.lineTo(890, 54);
+    ctx.lineTo(1000, 190);
     ctx.lineTo(1000, 0);
     ctx.lineTo(0, 0);
     ctx.closePath();
     ctx.fill();
+
+    // Subtle gnarled pine ink strokes on left & right banks
+    ctx.save();
+    ctx.strokeStyle = isNight ? '#111b1e' : '#1b2629';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(76, 560);
+    ctx.quadraticCurveTo(105, 440, 168, 412);
+    ctx.moveTo(920, 548);
+    ctx.quadraticCurveTo(885, 430, 818, 405);
+    ctx.stroke();
+    ctx.fillStyle = isNight ? 'rgba(20, 43, 39, 0.85)' : 'rgba(33, 61, 55, 0.72)';
+    for (const [px, py, rx, ry] of [[168, 405, 58, 18], [130, 438, 46, 15], [818, 398, 56, 18], [855, 432, 42, 14]]) {
+      ctx.beginPath();
+      ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
 
     if (!world) {
       rafId = requestAnimationFrame(draw);
       return;
     }
 
-    // Bridges
+    // Soft glowing jade-green heart beneath the pond
+    const pond = world.zones.find((z) => z.id === 'pond');
+    if (pond) {
+      const jadeGlow = ctx.createRadialGradient(
+        pond.layout.x,
+        pond.layout.y,
+        12,
+        pond.layout.x,
+        pond.layout.y,
+        190
+      );
+      jadeGlow.addColorStop(0, isNight ? 'rgba(63, 224, 173, 0.34)' : 'rgba(98, 216, 180, 0.42)');
+      jadeGlow.addColorStop(1, 'rgba(98, 216, 180, 0)');
+      ctx.fillStyle = jadeGlow;
+      ctx.beginPath();
+      ctx.arc(pond.layout.x, pond.layout.y, 190, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Stone stepping path dots connecting zones
     const drawn = new Set();
     for (const z of world.zones) {
       for (const adjId of z.adjacent) {
@@ -61,27 +114,34 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
         drawn.add(key);
         const o = world.zones.find((x) => x.id === adjId);
         if (!o) continue;
-        ctx.save();
-        ctx.strokeStyle = isNight ? 'rgba(130,196,204,0.32)' : 'rgba(42,68,72,0.3)';
-        ctx.lineWidth = 7;
-        ctx.setLineDash(z.trustTier === 'public' || o.trustTier === 'public' ? [8, 7] : []);
-        ctx.beginPath();
-        ctx.moveTo(z.layout.x, z.layout.y);
-        ctx.lineTo(o.layout.x, o.layout.y);
-        ctx.stroke();
-        ctx.restore();
+        const steps = 7;
+        for (let s = 1; s < steps; s++) {
+          const frac = s / steps;
+          const sx = z.layout.x + (o.layout.x - z.layout.x) * frac;
+          const sy = z.layout.y + (o.layout.y - z.layout.y) * frac;
+          ctx.save();
+          ctx.fillStyle = isNight ? 'rgba(84, 108, 108, 0.68)' : 'rgba(138, 152, 146, 0.85)';
+          ctx.strokeStyle = isNight ? 'rgba(98, 216, 180, 0.25)' : 'rgba(22, 30, 34, 0.4)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy, 8, 5.5, frac * 1.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     }
 
-    // Pond ripples
-    const pond = world.zones.find((z) => z.id === 'pond');
+    // Calm concentric pond ripples
     if (pond) {
       for (let i = 0; i < 3; i++) {
-        const p = ((t * 0.25 + i * 0.33) % 1);
-        ctx.strokeStyle = isNight ? `rgba(120,210,220,${(1 - p) * 0.3})` : `rgba(26,107,120,${(1 - p) * 0.28})`;
-        ctx.lineWidth = 2;
+        const p = (t * 0.18 + i * 0.33) % 1;
+        ctx.strokeStyle = isNight
+          ? `rgba(98, 216, 180, ${(1 - p) * 0.24})`
+          : `rgba(29, 108, 100, ${(1 - p) * 0.22})`;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(pond.layout.x, pond.layout.y, 40 + p * 150, 0, Math.PI * 2);
+        ctx.arc(pond.layout.x, pond.layout.y, 40 + p * 155, 0, Math.PI * 2);
         ctx.stroke();
       }
     }
@@ -93,14 +153,14 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
       ctx.beginPath();
       ctx.arc(z.layout.x, z.layout.y, z.layout.radius, 0, Math.PI * 2);
       ctx.fillStyle = z.id === 'pond'
-        ? (isNight ? 'rgba(20, 80, 92, 0.72)' : 'rgba(42, 122, 130, 0.24)')
-        : (isNight ? 'rgba(24, 48, 56, 0.85)' : 'rgba(255, 255, 255, 0.86)');
+        ? (isNight ? 'rgba(15, 77, 71, 0.62)' : 'rgba(29, 108, 100, 0.28)')
+        : (isNight ? 'rgba(16, 26, 31, 0.86)' : 'rgba(244, 248, 245, 0.88)');
       ctx.fill();
       ctx.lineWidth = sel ? 3 : 1.5;
-      ctx.strokeStyle = sel ? '#c57b1a' : (isNight ? '#56cfe1' : '#3b555a');
+      ctx.strokeStyle = sel ? '#f3c96b' : (isNight ? '#62d8b4' : '#26353a');
       ctx.stroke();
 
-      ctx.fillStyle = isNight ? '#eef6f6' : '#132229';
+      ctx.fillStyle = isNight ? '#edf7f4' : '#132229';
       ctx.font = '600 14px "Malgun Gothic", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(z.name, z.layout.x, z.layout.y + z.layout.radius + 20);
@@ -110,15 +170,28 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
     for (const e of world.entities) {
       if (e.id === 'aria') continue;
       ctx.save();
-      ctx.fillStyle = e.kind === 'spirit' ? '#f5b942' : (e.state?.pendingApproval ? '#e5a13b' : '#217a57');
+      ctx.fillStyle = e.kind === 'spirit' ? '#f3c96b' : (e.state?.pendingApproval ? '#e5a13b' : '#2d9374');
       ctx.beginPath();
-      ctx.arc(e.pos.x, e.pos.y + Math.sin(t * 2.5 + e.pos.x) * 3, 9, 0, Math.PI * 2);
+      ctx.arc(e.pos.x, e.pos.y + Math.sin(t * 2.2 + e.pos.x) * 3, 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = isNight ? '#fff' : '#132229';
       ctx.font = '11px "Malgun Gothic", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(e.name, e.pos.x, e.pos.y - 14);
       ctx.restore();
+    }
+
+    // Drifting golden parchment lantern motes
+    for (const m of lanternMotes) {
+      const mx = m.x + Math.sin(t * 0.45 + m.phase) * 14;
+      const my = ((m.y - t * 6) % 520 + 520) % 520 + 40;
+      const glow = ctx.createRadialGradient(mx, my, 1, mx, my, m.r * 5.2);
+      glow.addColorStop(0, 'rgba(255, 212, 118, 0.85)');
+      glow.addColorStop(1, 'rgba(243, 194, 88, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(mx, my, m.r * 5.2, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     if (aria) {

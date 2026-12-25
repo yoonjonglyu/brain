@@ -416,7 +416,7 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
 
 .aria-speech {
   position: absolute;
-  bottom: 34px;
+  bottom: 40px;
   left: 50%;
   transform: translateX(-50%);
   max-width: 72%;
@@ -425,18 +425,37 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
   background: rgba(14, 30, 38, 0.88);
   color: #f5fbfb;
   font-size: 13px;
-  border: 1px solid rgba(86, 207, 225, 0.45);
+  border: 1px solid rgba(98, 216, 180, 0.45);
+  pointer-events: none;
+}
+
+.walk-location {
+  position: absolute;
+  bottom: 10px;
+  left: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: #eef7f4;
+  background: rgba(11, 22, 26, 0.66);
+  border: 1px solid rgba(98, 216, 180, 0.32);
+  backdrop-filter: blur(6px);
   pointer-events: none;
 }
 
 .stage-hint {
   position: absolute;
-  bottom: 8px;
-  left: 12px;
+  bottom: 10px;
+  right: 12px;
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.82);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  color: rgba(255, 255, 255, 0.84);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.62);
   pointer-events: none;
+}
+
+@media (max-width: 680px) {
+  .walk-location { bottom: 30px; left: 10px; }
+  .stage-hint { left: 10px; right: auto; bottom: 8px; font-size: 10px; }
 }
 
 .zone-dock {

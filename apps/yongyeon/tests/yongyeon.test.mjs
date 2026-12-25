@@ -251,13 +251,22 @@ test('v0.2 API serves brief, routines, approval gates, rollout routine, and 3D/2
     assert.ok(careJson.world.rolloutTraces.some((t) => t.id === careJson.simulation.traceId && t.predictionError !== null));
     assert.ok(careJson.world.feedCards.some((c) => c.kind === 'rollout'));
 
-    // Static serving of 3D and 2D stage modules
+    // Static serving of 3D and 2D stage modules + first-person walk hooks
+    const indexHtml = await (await fetch(`${baseUrl}/`)).text();
+    assert.match(indexHtml, /data-cam="walk"/);
+    assert.match(indexHtml, /1인칭 산책/);
+    assert.match(indexHtml, /id="walk-location"/);
+
     for (const asset of ['/stage-3d.js', '/canvas-stage.js']) {
       const res = await fetch(`${baseUrl}${asset}`);
       assert.equal(res.status, 200);
       assert.match(res.headers.get('content-type') || '', /text\/javascript/);
       const body = await res.text();
       assert.ok(body.length > 200, `${asset} should not be empty`);
+      if (asset === '/stage-3d.js') {
+        assert.match(body, /createStage3D/);
+        assert.match(body, /getWalkState/);
+      }
     }
   } finally {
     await srv.close();
