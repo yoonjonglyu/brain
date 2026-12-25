@@ -11,6 +11,7 @@ import { createYongyeonServer } from './server/http-server.js';
 import { buildWorldObservationDigest, estimateApproxTokens } from './embodiment/mapper.js';
 import { resolveDefaultYongyeonDbPath } from './store/sqlite-store.js';
 import { createYongyeonMcpServer } from './mcp/mcp-server.js';
+import { createPassportAuthority } from './peers/passport.js';
 
 const CLI_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -207,14 +208,88 @@ async function main() {
       for (const ev of sim.evaluations) {
         console.log(`  [${ev.valid ? 'OK' : 'BAD'}] ${ev.label} | score=${ev.driveUtilityScore} | risk=${ev.riskScore} | ${ev.predictedSummary}`);
       }
+    } else if (cmd === 'quests') {
+      if (flags.add) {
+        const res = kernel.act({
+          type: 'create_quest',
+          actorId: 'user',
+          title: String(flags.add),
+          zoneId: flags.zone ? String(flags.zone) : 'craft',
+          rewardRelic: flags.reward ? String(flags.reward) : undefined,
+        });
+        if (!res.ok) {
+          console.error('REJECTED:', res.violations);
+          process.exitCode = 1;
+        } else {
+          const q = res.nextState.quests[0];
+          console.log(`CREATED: ${q.id} [${q.zoneId}] ${q.title}`);
+        }
+      } else {
+        const qs = kernel.getState().quests || [];
+        if (qs.length === 0) {
+          console.log('No quests yet. Use --add "Title" --zone craft [--reward "Relic"].');
+        } else {
+          for (const q of qs) {
+            console.log(`  • ${q.id.padEnd(10)} [${q.status.padEnd(11)}] ${String(q.progress).padStart(3)}% @ ${q.zoneId.padEnd(11)} ${q.title}`);
+          }
+        }
+      }
+    } else if (cmd === 'backup') {
+      const st = kernel.getState();
+      const backup = {
+        schema: 'yongyeon.backup.v1',
+        exportedAt: new Date().toISOString(),
+        worldId: st.worldId,
+        tickSeq: st.clock.tickSeq,
+        atmosphere: st.atmosphere,
+        entities: st.entities.map((e) => ({
+          id: e.id,
+          kind: e.kind,
+          name: e.name,
+          zoneId: e.zoneId,
+          provenance: e.provenance || null,
+        })),
+        relics: st.objects.filter((o) => o.kind === 'relic'),
+        quests: st.quests || [],
+        whiteboard: st.whiteboard || [],
+        collabLog: st.collabLog || [],
+        rolloutTraces: kernel.listRolloutTraces(50),
+      };
+      const serialized = JSON.stringify(backup, null, 2);
+      if (flags.out) {
+        fs.writeFileSync(String(flags.out), serialized, 'utf8');
+        console.log(`✅ Backup written to ${flags.out} (tick #${backup.tickSeq})`);
+      } else {
+        console.log(serialized);
+      }
+    } else if (cmd === 'passport-issue') {
+      const authority = createPassportAuthority({ store: kernel.store });
+      const issued = authority.issuePassport({
+        guestName: flags.guest ? String(flags.guest) : '방문객',
+        note: flags.note ? String(flags.note) : '',
+        ttlMinutes: flags.ttl ? Number(flags.ttl) : 60,
+      });
+      console.log(JSON.stringify(issued.capsule, null, 2));
     } else if (cmd === 'replay') {
-      const replayed = kernel.replay();
-      const cur = kernel.getState();
-      const match = JSON.stringify(replayed?.clock?.tickSeq) === JSON.stringify(cur.clock.tickSeq);
-      console.log(`Replay tick=${replayed?.clock?.tickSeq}, Live tick=${cur.clock.tickSeq}, Match=${match}`);
-      if (!match) process.exitCode = 1;
+      if (flags.seq !== undefined) {
+        const targetSeq = Math.max(0, Number(flags.seq) || 0);
+        const replayed = kernel.replay(targetSeq);
+        if (!replayed) {
+          console.error(`No snapshot available for seq=${targetSeq}`);
+          process.exitCode = 1;
+        } else {
+          console.log(renderAsciiMap(replayed));
+          console.log(`Replayed tick=${replayed.clock.tickSeq} (requested=${targetSeq})`);
+        }
+      } else {
+        const replayed = kernel.replay();
+        const cur = kernel.getState();
+        const match = JSON.stringify(replayed?.clock?.tickSeq) === JSON.stringify(cur.clock.tickSeq);
+        console.log(`Replay tick=${replayed?.clock?.tickSeq}, Live tick=${cur.clock.tickSeq}, Match=${match}`);
+        if (!match) process.exitCode = 1;
+      }
     } else {
-      console.log('Usage: yongyeon <inspect|tick|act <json>|sim [goal]|replay|serve [--port 3299] [--db path]|mcp [--url http://127.0.0.1:3299] [--bot-id id] [--name label] [--role role] [--scope courtyard|hideout]|avatar-setup [--input path]|avatar-status|avatar-reset>');
+      console.log('Usage: yongyeon <inspect|tick|act <json>|sim [goal]|replay [--seq N]|quests [--add title --zone id --reward title]|backup [--out file]|passport-issue [--guest name --ttl min]|serve [--port 3299] [--db path]|mcp [--url http://127.0.0.1:3299] [--bot-id id] [--name label] [--role role] [--scope courtyard|hideout]|avatar-setup [--input path]|avatar-status|avatar-reset>');
     }
   } finally {
     kernel.close();

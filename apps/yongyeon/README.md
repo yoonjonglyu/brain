@@ -26,11 +26,14 @@ brain yongyeon sim "다음 최적 행동 탐색"
 # 플레이 가능한 웹 성역 실행 (기본 http://127.0.0.1:3299)
 npm run yongyeon:serve
 
-# 헤드리스 CLI 인스펙터 / 시뮬레이션 / 리플레이
+# 헤드리스 CLI 인스펙터 / 시뮬레이션 / 리플레이 / 퀘스트 / 초대장 / 백업
 npm run yongyeon -- inspect
 npm run yongyeon -- sim "다음 최적 행동 탐색"
 npm run yongyeon -- tick
-npm run yongyeon -- replay
+npm run yongyeon -- replay --seq 0
+npm run yongyeon -- quests --add "연못 등불 점검" --zone pond --reward "청옥 결정"
+npm run yongyeon -- passport-issue --guest "친구 아리아" --ttl 60
+npm run yongyeon -- backup --out yongyeon-backup.json
 ```
 
 ## Aria 3D VRM 아바타 빠른 설정 (v0.4)

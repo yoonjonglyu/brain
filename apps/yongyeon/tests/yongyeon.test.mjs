@@ -1846,3 +1846,37 @@ test('Cycle 7 shared Whiteboard masks secrets and Hideout supports custom local 
     await srv.close();
   }
 });
+
+test('Cycle 8 Power CLI supports quests --add, replay --seq, passport-issue, and secret-free backup', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const cliPath = path.resolve(import.meta.dirname, '../src/cli.js');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yongyeon-cli-c8-'));
+  const dbPath = path.join(tmpDir, 'yongyeon.db');
+  const backupPath = path.join(tmpDir, 'backup.json');
+  try {
+    const qAdd = spawnSync(process.execPath, [cliPath, 'quests', '--db', dbPath, '--add', 'CLI 퀘스트', '--zone', 'craft', '--reward', '청옥 도장'], { encoding: 'utf8' });
+    assert.equal(qAdd.status, 0, qAdd.stderr);
+    assert.match(qAdd.stdout, /CREATED:/);
+
+    const rep = spawnSync(process.execPath, [cliPath, 'replay', '--db', dbPath, '--seq', '0'], { encoding: 'utf8' });
+    assert.equal(rep.status, 0, rep.stderr);
+    assert.match(rep.stdout, /Replayed tick=0/);
+
+    const pp = spawnSync(process.execPath, [cliPath, 'passport-issue', '--db', dbPath, '--guest', 'CLI 손님', '--ttl', '30'], { encoding: 'utf8' });
+    assert.equal(pp.status, 0, pp.stderr);
+    const capsule = JSON.parse(pp.stdout);
+    assert.equal(capsule.alg, 'Ed25519');
+    assert.equal(capsule.payload.guestName, 'CLI 손님');
+
+    const bk = spawnSync(process.execPath, [cliPath, 'backup', '--db', dbPath, '--out', backupPath], { encoding: 'utf8' });
+    assert.equal(bk.status, 0, bk.stderr);
+    const bkText = fs.readFileSync(backupPath, 'utf8');
+    const bkJson = JSON.parse(bkText);
+    assert.equal(bkJson.schema, 'yongyeon.backup.v1');
+    assert.equal(bkJson.quests.length, 1);
+    assert.ok(!bkText.includes('PRIVATE KEY'));
+    assert.ok(!bkText.includes('tokenHash'));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
