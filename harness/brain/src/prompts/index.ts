@@ -555,7 +555,8 @@ export class PromptBook {
               : []),
           ].join(', ')
         : 'memory.recallAsync(query, scope), memory.listAsync()';
-      availableKnowledgeXml = `  <available_knowledge domains="${escapeXml(domainNames.join(', '))}" memory_sections="${escapeXml(ltmSections.join(', '))}" pull_tools="${pullToolsAttr}" />`;
+      const sectionsAttr = showPullCatalog ? ` memory_sections="${escapeXml(ltmSections.join(', '))}"` : '';
+      availableKnowledgeXml = `  <available_knowledge domains="${escapeXml(domainNames.join(', '))}"${sectionsAttr} pull_tools="${pullToolsAttr}" />`;
     }
 
     // 4.9 Agent self-reflection/chronicle anchor (only on non-micro operational turns to preserve Tier 0 brevity)

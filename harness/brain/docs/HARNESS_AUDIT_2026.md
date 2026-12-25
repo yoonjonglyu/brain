@@ -228,8 +228,8 @@ flowchart LR
 - [x] `scripts/run_golden_eval.ts`: `BRAIN_HOME` / `BRAIN_WORKSPACE` 임시 샌드박스 격리
 - [x] `src/agent-tools/self/skill.json`: `listDiagnosesAsync` 매니페스트 등록
 - [x] `src/server/web/cockpit-views.js`: 1초 카운트다운 인터벌에 `document.hidden` 가드 추가
-- [ ] 후속 검토: 순수 인사(`plan.tier === 0`) 전용 초경량 시스템 프로토콜 축약 모드
-- [ ] 검증: Milestone 3 로컬 전체 검증 (`eval`, `typecheck`, `test:skills`, `test:server`, `test:harness`, `build`, `verify_dist_smoke.js`)
+- [x] `src/prompts/index.ts`: 순수 Tier-0 인사(`!showPullCatalog`) 시 `memory_sections` 속성 생략으로 타임존 무관 `eval` 24/24 여유 확보
+- [x] 검증: Milestone 3 로컬 전체 검증 (`eval` 24/24, `typecheck`, `test:skills` 14/14, `test:server` 8/8, `test:harness` 21/21, `test:core` 35/35, `test:context` 4/4, `test:memory` 7/7, `build`, `verify_dist_smoke.js` 4/4)
 
 ### Wave 3 — P2 복원력/관측성 보강
 - [ ] `fallback-router.ts` / `model-health.ts`: `HALF_OPEN` 복구 프로브 타임스탬프 영속화

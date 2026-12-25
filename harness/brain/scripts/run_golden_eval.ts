@@ -65,11 +65,11 @@ function buildCategorySummary(results: EvalScenarioResult[]): Record<string, { p
 }
 
 async function runDeterministicEval(dataset: any): Promise<EvalReport> {
-  const prevTestRun = process.env.BRAIN_TEST_RUN;
-  const prevNodeEnv = process.env.NODE_ENV;
-  const prevDataDir = process.env.BRAIN_DATA_DIR;
-  const prevBrainHome = process.env.BRAIN_HOME;
-  const prevBrainWs = process.env.BRAIN_WORKSPACE;
+  const prevTestRun: string | undefined = process.env.BRAIN_TEST_RUN;
+  const prevNodeEnv: string | undefined = process.env.NODE_ENV;
+  const prevDataDir: string | undefined = process.env.BRAIN_DATA_DIR;
+  const prevBrainHome: string | undefined = process.env.BRAIN_HOME;
+  const prevBrainWs: string | undefined = process.env.BRAIN_WORKSPACE;
   const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-golden-eval-'));
   const sandboxWorkspace = path.join(sandboxRoot, 'workspace');
   fs.mkdirSync(sandboxWorkspace, { recursive: true });
@@ -116,8 +116,8 @@ async function runDeterministicEval(dataset: any): Promise<EvalReport> {
       const errors: string[] = [];
       let measuredTokens: number | undefined;
 
-      const prevGwMode = process.env.BRAIN_GATEWAY_MODE;
-      const prevBrainWs = process.env.BRAIN_WORKSPACE;
+      const prevGwMode: string | undefined = process.env.BRAIN_GATEWAY_MODE;
+      const prevScenarioBrainWs: string | undefined = process.env.BRAIN_WORKSPACE;
       const prevExplicitWs = pathGuard.getExplicitWorkspaceRoot();
 
       try {
@@ -246,8 +246,8 @@ async function runDeterministicEval(dataset: any): Promise<EvalReport> {
       } finally {
         if (prevGwMode === undefined) delete process.env.BRAIN_GATEWAY_MODE;
         else process.env.BRAIN_GATEWAY_MODE = prevGwMode;
-        if (prevBrainWs === undefined) delete process.env.BRAIN_WORKSPACE;
-        else process.env.BRAIN_WORKSPACE = prevBrainWs;
+        if (prevScenarioBrainWs === undefined) delete process.env.BRAIN_WORKSPACE;
+        else process.env.BRAIN_WORKSPACE = prevScenarioBrainWs;
         pathGuard.setWorkspaceRoot(prevExplicitWs);
       }
 
