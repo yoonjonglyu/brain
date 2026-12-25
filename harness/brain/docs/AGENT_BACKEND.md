@@ -3,7 +3,7 @@
 ---
 - **문서 버전**: 2.4.0 (Enterprise Modular Agent Backend Architecture)
 - **대상 레이어**: `src/server/agent-backend/`, `src/core/sandbox/drivers/cloud-driver.ts`, `src/server/server.ts`
-- **상위 연계**: [`README.md`](../README.md), [`BRAIN.md`](../BRAIN.md), [`docs/HARNESS.md`](./HARNESS.md), [`docs/SECURITY.md`](../SECURITY.md)
+- **상위 연계**: [`README.md`](../README.md), [`BRAIN.md`](../BRAIN.md), [`docs/HARNESS.md`](./HARNESS.md), [`SECURITY.md`](../../../SECURITY.md)
 - **핵심 목표**: 무중단 하위 호환성, 멀티테넌시 인증/쿼터 거버넌스, 내구성 비동기 작업 큐, 분산 텔레메트리 트레이싱, 무의존성 RFC 6455 양방향 WebSocket 게이트웨이
 ---
 

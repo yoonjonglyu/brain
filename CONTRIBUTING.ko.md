@@ -61,16 +61,16 @@ cp .env.example .env
 
 3. **취약한 상대 경로 하드코딩 금지**:
    - `path.resolve(__dirname, '../../../...')`와 같은 깊은 상대 경로를 하드코딩하지 마십시오.
-   - 항상 [`src/infra/paths.ts`](../src/infra/paths.ts)의 `PATHS` 상수를 사용하십시오.
+   - 항상 [`harness/brain/src/infra/paths.ts`](harness/brain/src/infra/paths.ts)의 `PATHS` 상수를 사용하십시오.
 
 4. **원자적이고 안전한 파일 I/O**:
-   - 상태, 세션, 설정 저장 시 Windows 환경의 파일 락(`EPERM`) 방지를 위해 [`src/infra/fs-utils.ts`](../src/infra/fs-utils.ts)의 `writeJsonAtomic` 및 `readJson`을 사용하십시오.
+   - 상태, 세션, 설정 저장 시 Windows 환경의 파일 락(`EPERM`) 방지를 위해 [`harness/brain/src/infra/fs-utils.ts`](harness/brain/src/infra/fs-utils.ts)의 `writeJsonAtomic` 및 `readJson`을 사용하십시오.
 
 5. **보안 가드레일 무결성**:
    - Path Guard, Zero-Trust 필터 또는 Tier 4 HITL 승인 요구사항을 우회하거나 비활성화하지 마십시오.
 
 6. **다국어(i18n) 번역 동기화**:
-   - 사용자 대면 CLI 메시지나 프롬프트 지침을 수정할 경우 [`src/infra/i18n/index.ts`](../src/infra/i18n/index.ts)의 `en` 및 `ko` 사전을 모두 갱신해 주십시오.
+   - 사용자 대면 CLI 메시지나 프롬프트 지침을 수정할 경우 [`harness/brain/src/infra/i18n/index.ts`](harness/brain/src/infra/i18n/index.ts)의 `en` 및 `ko` 사전을 모두 갱신해 주십시오.
 
 ---
 

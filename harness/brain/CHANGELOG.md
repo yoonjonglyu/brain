@@ -467,7 +467,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Eliminated Ineffective Keyword Filters**: Replaced brittle natural language keyword blacklists with deterministic tool-call execution checks and sandboxing, eliminating false positive blocks on benign user requests.
 - **Standardized Guard Frontmatter & Clean Body Extraction**: Added standard YAML frontmatter to all guard definitions (`agent.md`, `coding.md`) while `GuardrailManager` automatically strips metadata headers before LLM injection, reducing Micro tokens further down to 635 tokens.
 - Standardized runtime requirement to **Node.js >= 20.0.0** (Active LTS).
-- Fully decoupled configuration into [`config/`](./config) and global types into [`types/`](./types).
+- Fully decoupled configuration into [`config/`](./config) and global types into `types/`.
 - Centralized path resolution in `src/infra/paths.ts` and atomic file I/O in `src/infra/fs-utils.ts`.
 - Consolidated all test suites into the dedicated `tests/` directory.
 
