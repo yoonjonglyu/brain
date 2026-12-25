@@ -167,4 +167,9 @@ export class CalibrationLedger {
       bySource,
     };
   }
+
+  public listRecent(limit = 20): CalibrationEntry[] {
+    const safeLimit = Math.max(1, Math.min(50, Math.floor(Number(limit) || 20)));
+    return this.entries.slice(-safeLimit).reverse().map((e) => ({ ...e }));
+  }
 }

@@ -488,6 +488,11 @@ const I18N = {
     ovDecisionEce: 'ECE Error',
     ovDryRunPlaceholder: 'Shell command to simulate safely (never executed)...',
     ovDryRunBtn: 'Dry-Run Check',
+    ovDecisionRecent: 'Recent Decisions',
+    ovDecisionApprove: 'Accurate',
+    ovDecisionReject: 'Inaccurate',
+    ovDecisionResolved: 'Rated',
+    ovDecisionEmpty: 'No decisions recorded yet.',
   },
   ko: {
     "profileStudioHeading": "캐릭터 및 프로필 스튜디오",
@@ -975,6 +980,11 @@ const I18N = {
     ovDecisionEce: 'ECE 오차',
     ovDryRunPlaceholder: '안전성만 시뮬레이션할 명령 (실행되지 않음)...',
     ovDryRunBtn: 'Dry-Run 검사',
+    ovDecisionRecent: '최근 판단 기록',
+    ovDecisionApprove: '정확함',
+    ovDecisionReject: '오판',
+    ovDecisionResolved: '평가 완료',
+    ovDecisionEmpty: '아직 기록된 판단이 없습니다.',
   },
 };
 

@@ -339,6 +339,24 @@
           <button type="button" class="btn-pill btn-xs" data-action="ov-dry-run">${esc(tr('ovDryRunBtn'))}</button>
         </div>
         <pre id="ov-dryrun-output" class="cron-expr" style="margin-top:8px;white-space:pre-wrap;display:none;"></pre>
+        <div class="mini-section-lbl" style="margin-top:12px;">${esc(tr('ovDecisionRecent'))}</div>
+        <div class="ov-sessions-mini">
+          ${Array.isArray(dec.recent) && dec.recent.length > 0
+            ? dec.recent.map((e) => {
+                const rated = typeof e.actualPositive === 'boolean';
+                return `
+                  <div class="briefing-mini-row" style="justify-content:space-between;align-items:center;">
+                    <span><code>${esc(e.task)}</code> · ${esc(e.source)} · ${Math.round((Number(e.confidence) || 0) * 100)}%</span>
+                    ${rated
+                      ? `<span class="mini-badge">${esc(tr('ovDecisionResolved'))} (${e.actualPositive ? '👍' : '👎'})</span>`
+                      : `<span class="inline-controls">
+                           <button type="button" class="btn-pill btn-xs" data-action="ov-decision-fb" data-dec-id="${esc(e.id)}" data-val="true" title="${esc(tr('ovDecisionApprove'))}">👍</button>
+                           <button type="button" class="btn-pill btn-xs" data-action="ov-decision-fb" data-dec-id="${esc(e.id)}" data-val="false" title="${esc(tr('ovDecisionReject'))}">👎</button>
+                         </span>`}
+                  </div>`;
+              }).join('')
+            : `<div class="empty-hint">${esc(tr('ovDecisionEmpty'))}</div>`}
+        </div>
       `;
     }
   }
@@ -711,6 +729,27 @@
       if (mId && sel) {
         sel.value = mId;
         sel.dispatchEvent(new Event('change'));
+      }
+      return;
+    }
+    if (action === 'ov-decision-fb') {
+      const decisionId = btn.getAttribute('data-dec-id');
+      const actualPositive = btn.getAttribute('data-val') === 'true';
+      btn.disabled = true;
+      try {
+        const res = await fetch('/v1/models/decision/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ decisionId, actualPositive }),
+        });
+        if (res.ok) {
+          window.BrainStore.toast(tr('ovDecisionResolved'), 'info');
+          window.BrainStore.refreshOverview();
+        } else {
+          window.BrainStore.toast(tr('toastActionFailed'), 'error');
+        }
+      } finally {
+        btn.disabled = false;
       }
       return;
     }

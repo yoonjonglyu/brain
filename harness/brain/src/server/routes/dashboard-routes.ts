@@ -261,7 +261,10 @@ export function buildDashboardOverview() {
     sessions,
     rsi: rsiSummary,
     doll: dollSummary,
-    decision: defaultDecisionEngine.ledger.getMetricsSummary(),
+    decision: {
+      ...defaultDecisionEngine.ledger.getMetricsSummary(),
+      recent: defaultDecisionEngine.ledger.listRecent(6),
+    },
   };
 }
 
@@ -284,6 +287,36 @@ export async function handleDashboardRoutes(
     sendJson(res, 200, {
       success: true,
       ...defaultDecisionEngine.ledger.getMetricsSummary(),
+    });
+    return true;
+  }
+
+  if (pathname === '/v1/models/decision/ledger' && method === 'GET') {
+    const limitParam = _parsedUrl?.query?.limit;
+    const limit = Math.max(1, Math.min(50, Number(limitParam) || 15));
+    sendJson(res, 200, {
+      success: true,
+      entries: defaultDecisionEngine.ledger.listRecent(limit),
+    });
+    return true;
+  }
+
+  if (pathname === '/v1/models/decision/evaluate' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const task = typeof body?.task === 'string' && body.task.trim() ? body.task.trim().slice(0, 64) : 'probe';
+    const statement = typeof body?.statement === 'string' && body.statement.trim() ? body.statement.trim().slice(0, 240) : '';
+    if (!statement) {
+      sendJson(res, 400, { success: false, error: 'statement is required' });
+      return true;
+    }
+    const state = body?.state && typeof body.state === 'object' ? body.state : {};
+    const result = await defaultDecisionEngine.noul({ task, state }, statement);
+    const latest = defaultDecisionEngine.ledger.listRecent(1)[0] || null;
+    sendJson(res, 200, {
+      success: true,
+      decisionId: latest?.id || null,
+      result,
+      metrics: defaultDecisionEngine.ledger.getMetricsSummary(),
     });
     return true;
   }

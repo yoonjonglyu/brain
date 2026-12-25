@@ -284,6 +284,32 @@ async function runTests() {
     const okFbBody = await okFb.json() as any;
     assert.strictEqual(okFbBody.success, true);
     assert.ok(typeof okFbBody.brierScore === 'number');
+
+    // Cycle 9: ledger & evaluate endpoints
+    const badEval = await fetch(`${base}/v1/models/decision/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task: 'probe', statement: '' }),
+    });
+    assert.strictEqual(badEval.status, 400);
+
+    const evalRes = await fetch(`${base}/v1/models/decision/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task: 'goal_progressed', statement: 'Did tests pass?', state: { success: true } }),
+    });
+    assert.strictEqual(evalRes.status, 200);
+    const evalBody = await evalRes.json() as any;
+    assert.strictEqual(evalBody.success, true);
+    assert.ok(evalBody.decisionId);
+    assert.strictEqual(typeof evalBody.result.value, 'boolean');
+
+    const ledgerRes = await fetch(`${base}/v1/models/decision/ledger?limit=5`);
+    assert.strictEqual(ledgerRes.status, 200);
+    const ledgerBody = await ledgerRes.json() as any;
+    assert.strictEqual(ledgerBody.success, true);
+    assert.ok(Array.isArray(ledgerBody.entries) && ledgerBody.entries.length >= 1);
+    assert.strictEqual(ledgerBody.entries[0].id, evalBody.decisionId);
   } finally {
     await new Promise<void>((resolve) => srv.close(() => resolve()));
   }
