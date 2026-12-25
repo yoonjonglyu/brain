@@ -1,0 +1,13 @@
+[project]
+name = "gnm-perception-sidecar"
+version = "0.1.0"
+description = "Isolated Python 3.12 local-only sidecar for google/GNM OpenXR face perception."
+requires-python = ">=3.12"
+dependencies = [
+    "opencv-python>=4.9",
+]
+
+[project.optional-dependencies]
+gnm = [
+    "google-gnm[predict] @ git+https://github.com/google/GNM.git",
+]

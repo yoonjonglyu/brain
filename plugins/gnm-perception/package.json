@@ -1,0 +1,26 @@
+{
+  "name": "@ryuislabs/brain-plugin-gnm-perception",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Optional non-bundled Brain plugin and local-only Python sidecar for google/GNM OpenXR face tracking & affect summaries.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "types": "./index.d.ts",
+  "dependencies": {
+    "@ryuislabs/brain-plugin-sdk": "workspace:0.1.0"
+  },
+  "scripts": {
+    "test": "node --test test.mjs",
+    "sidecar:mock": "python sidecar/server.py --backend mock --port 3399",
+    "sidecar:serve": "python sidecar/server.py --backend auto --port 3399"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

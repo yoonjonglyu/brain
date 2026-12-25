@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { createFaceTrackingSmoother, mapOpenXrToVrm } from './openxr-vrm-mapper.js';
 
 const TARGET_HEIGHT = 1.62;
 
@@ -997,6 +998,7 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
   let blinkCooldown = 3.0;
   let blinkProgress = -1;
   let walkCycle = 0;
+  const faceSmoother = createFaceTrackingSmoother(14);
   const headWorldTmp = new THREE.Vector3();
 
   // Gentle shadow/MToon adaptation on night/light toggle
@@ -1028,6 +1030,7 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
       lastEmoteAt: incomingEmoteAt = null,
       lastSpeechAt: incomingSpeechAt = null,
       reducedMotion = false,
+      faceTracking = null,
     } = opts;
 
     if (incomingEmoteAt && incomingEmoteAt !== lastEmoteAt) {
@@ -1113,44 +1116,67 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
         }
       }
 
+      const mappedFace = !reducedMotion && faceTracking
+        ? faceSmoother.step(mapOpenXrToVrm(faceTracking), dt)
+        : (faceSmoother.reset(), null);
+
       const mgr = vrm.expressionManager;
       if (mgr) {
         // Clear primary emotion channels gently
-        for (const key of ['happy', 'joy', 'relaxed', 'fun', 'sad', 'sorrow', 'surprised', 'angry', 'aa', 'a', 'ih', 'i', 'ou', 'u']) {
+        for (const key of ['happy', 'joy', 'relaxed', 'fun', 'sad', 'sorrow', 'surprised', 'angry', 'blink', 'blinkLeft', 'blinkRight', 'aa', 'a', 'ih', 'i', 'ou', 'u', 'ee', 'e', 'oh', 'o']) {
           setExpr(mgr, [key], 0);
         }
-        const effectiveExpr =
-          activeEmote === 'wave' || activeEmote === 'celebrate' || activeEmote === 'sparkle' ? 'success' :
-          activeEmote === 'rest' ? 'resting' :
-          activeEmote === 'focus' ? 'working' :
-          expression;
 
-        if (effectiveExpr === 'success') {
-          setExpr(mgr, ['happy', 'joy'], 0.85);
-          blink *= 0.2;
-        } else if (effectiveExpr === 'resting') {
-          setExpr(mgr, ['relaxed', 'fun'], 0.72);
-          blink = Math.max(blink, 0.92);
-        } else if (effectiveExpr === 'sweating') {
-          setExpr(mgr, ['sad', 'sorrow'], 0.45);
-          setExpr(mgr, ['surprised'], 0.35);
-        } else if (effectiveExpr === 'awaiting') {
-          setExpr(mgr, ['surprised'], 0.25);
-          setExpr(mgr, ['relaxed', 'fun'], 0.35);
-        } else if (effectiveExpr === 'observing') {
-          setExpr(mgr, ['relaxed', 'fun'], 0.32);
+        if (mappedFace) {
+          const ex = mappedFace.expressions;
+          setExpr(mgr, ['happy', 'joy'], ex.happy);
+          setExpr(mgr, ['sad', 'sorrow'], ex.sad);
+          setExpr(mgr, ['angry'], ex.angry);
+          setExpr(mgr, ['surprised'], ex.surprised);
+          setExpr(mgr, ['relaxed', 'fun'], ex.relaxed);
+          const hasSplitBlink =
+            setExpr(mgr, ['blinkLeft'], ex.blinkLeft) |
+            setExpr(mgr, ['blinkRight'], ex.blinkRight);
+          if (!hasSplitBlink) setExpr(mgr, ['blink'], ex.blink);
+          setExpr(mgr, ['aa', 'a'], ex.aa);
+          setExpr(mgr, ['ih', 'i'], ex.ih);
+          setExpr(mgr, ['ou', 'u'], ex.ou);
+          setExpr(mgr, ['ee', 'e'], ex.ee);
+          setExpr(mgr, ['oh', 'o'], ex.oh);
         } else {
-          // Warm soft idle smile matching aria-2d.png
-          setExpr(mgr, ['fun'], 0.25);
-          setExpr(mgr, ['happy', 'joy'], 0.18);
-        }
+          const effectiveExpr =
+            activeEmote === 'wave' || activeEmote === 'celebrate' || activeEmote === 'sparkle' ? 'success' :
+            activeEmote === 'rest' ? 'resting' :
+            activeEmote === 'focus' ? 'working' :
+            expression;
 
-        setExpr(mgr, ['blink'], blink);
+          if (effectiveExpr === 'success') {
+            setExpr(mgr, ['happy', 'joy'], 0.85);
+            blink *= 0.2;
+          } else if (effectiveExpr === 'resting') {
+            setExpr(mgr, ['relaxed', 'fun'], 0.72);
+            blink = Math.max(blink, 0.92);
+          } else if (effectiveExpr === 'sweating') {
+            setExpr(mgr, ['sad', 'sorrow'], 0.45);
+            setExpr(mgr, ['surprised'], 0.35);
+          } else if (effectiveExpr === 'awaiting') {
+            setExpr(mgr, ['surprised'], 0.25);
+            setExpr(mgr, ['relaxed', 'fun'], 0.35);
+          } else if (effectiveExpr === 'observing') {
+            setExpr(mgr, ['relaxed', 'fun'], 0.32);
+          } else {
+            // Warm soft idle smile matching aria-2d.png
+            setExpr(mgr, ['fun'], 0.25);
+            setExpr(mgr, ['happy', 'joy'], 0.18);
+          }
 
-        if (!reducedMotion && speechTimer > 0) {
-          const mouthWave = Math.max(0, Math.sin(elapsed * 16) * 0.5 + 0.5) * Math.min(1, speechTimer * 1.4);
-          setExpr(mgr, ['aa', 'a'], mouthWave * 0.72);
-          setExpr(mgr, ['ih', 'i'], mouthWave * 0.22);
+          setExpr(mgr, ['blink'], blink);
+
+          if (!reducedMotion && speechTimer > 0) {
+            const mouthWave = Math.max(0, Math.sin(elapsed * 16) * 0.5 + 0.5) * Math.min(1, speechTimer * 1.4);
+            setExpr(mgr, ['aa', 'a'], mouthWave * 0.72);
+            setExpr(mgr, ['ih', 'i'], mouthWave * 0.22);
+          }
         }
       }
 
@@ -1274,6 +1300,13 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
           R = createArmPose(-0.04 * armSign, 0.26 * armSign, 0.72 * armSign, -0.96 * armSign, 0, 1.72 * armSign, 0, 0.18 * armSign, 0.15 * armSign, -0.1 * armSign, 0.3);
           headZ = 0.11 * armSign;
         }
+      }
+
+      if (mappedFace && !activeEmote) {
+        headX = mappedFace.headPose.pitch * fwdZ;
+        headY = mappedFace.headPose.yaw * armSign;
+        headZ = mappedFace.headPose.roll * armSign;
+        neckY = headY * 0.35;
       }
 
       if (hipsNodeForBase && baseHipsPos) {

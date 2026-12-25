@@ -1677,6 +1677,7 @@ export async function createStage3D(
       lastEmoteAt: lastAriaState.lastEmoteAt,
       lastSpeechAt: lastAriaState.lastSpeechAt,
       reducedMotion: REDUCED_MOTION,
+      faceTracking: liveFaceTracking,
     });
 
     if (emoteTimer > 0) {
@@ -1790,6 +1791,11 @@ export async function createStage3D(
     renderer.render(scene, camera);
   });
 
+  let liveFaceTracking = null;
+  function setFaceTrackingFrame(frame) {
+    liveFaceTracking = frame || null;
+  }
+
   const getWalkState = () => ({
     preset: activePreset,
     x: Number(walkPos.x.toFixed(2)),
@@ -1813,6 +1819,7 @@ export async function createStage3D(
     setVirtualMove,
     loadCustomAvatar,
     resetDefaultAvatar,
+    setFaceTrackingFrame,
   };
 
   return {
@@ -1826,6 +1833,7 @@ export async function createStage3D(
     setVirtualMove,
     loadCustomAvatar,
     resetDefaultAvatar,
+    setFaceTrackingFrame,
     destroy() {
       renderer.setAnimationLoop(null);
       timer.dispose();

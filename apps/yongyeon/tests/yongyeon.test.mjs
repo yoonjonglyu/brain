@@ -543,9 +543,30 @@ test('v0.4 VRM/GLB avatar store validates magic header, persists/serves/deletes 
     assert.match(html, /id="avatar-file-input"/);
     assert.match(html, /id="btn-avatar-preset"/);
     assert.match(html, /id="btn-avatar-reset"/);
+    assert.match(html, /id="btn-face-mirror"/);
 
     const appJs = await (await fetch(`${baseUrl}/app.js`)).text();
     assert.match(appJs, /\/api\/world\/avatar\/setup/);
+    assert.match(appJs, /127\.0\.0\.1:3399/);
+    assert.match(appJs, /\/api\/stream/);
+
+    // Static serving & functional check for pure ESM OpenXR->VRM mapper
+    const mapperRes = await fetch(`${baseUrl}/openxr-vrm-mapper.js`);
+    assert.equal(mapperRes.status, 200);
+    const { mapOpenXrToVrm, createFaceTrackingSmoother } = await import('../src/renderers/web-play/openxr-vrm-mapper.js');
+    const mapped = mapOpenXrToVrm({
+      blendshapes: { lipCornerPullerL: 0.8, lipCornerPullerR: 0.8, eyesClosedL: 1.0, eyesClosedR: 0.2, jawDrop: 0.6 },
+      headPose: { pitch: 1.5, yaw: -2.0, roll: 0.1 },
+      confidence: 0.9,
+    });
+    assert.ok(mapped.expressions.happy > 0.8);
+    assert.equal(mapped.expressions.blinkLeft, 1);
+    assert.equal(mapped.expressions.blinkRight, 0.2);
+    assert.ok(mapped.expressions.aa > 0.5);
+    assert.equal(mapped.headPose.pitch, 0.35);
+    assert.equal(mapped.headPose.yaw, -0.48);
+    const smoother = createFaceTrackingSmoother(14);
+    assert.ok(smoother.step(mapped, 0.016).expressions.happy > 0.8);
   } finally {
     await srv.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

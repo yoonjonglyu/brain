@@ -1073,6 +1073,68 @@ async function uploadAvatarFile(file) {
   };
   bindDropTarget(dropzone);
   bindDropTarget(stageBox);
+
+  // Opt-in local-only GNM Perception face mirror (OFF by default, 127.0.0.1:3399)
+  const btnMirror = document.getElementById('btn-face-mirror');
+  const GNM_ORIGIN = 'http://127.0.0.1:3399';
+  let mirrorEs = null;
+
+  const stopMirror = (notify = false) => {
+    if (mirrorEs) {
+      mirrorEs.close();
+      mirrorEs = null;
+    }
+    stage?.setFaceTrackingFrame?.(null);
+    if (btnMirror) {
+      btnMirror.textContent = '🎭 표정 미러 OFF';
+      btnMirror.classList.remove('btn-primary');
+      btnMirror.classList.add('btn-ghost');
+    }
+    if (notify) {
+      fetch(`${GNM_ORIGIN}/api/capture/stop`, { method: 'POST', body: '{}' }).catch(() => {});
+    }
+  };
+
+  btnMirror?.addEventListener('click', async () => {
+    if (mirrorEs) {
+      stopMirror(true);
+      showSpeech('표정 미러링을 종료하고 카메라를 해제했어요.');
+      return;
+    }
+    btnMirror.disabled = true;
+    try {
+      const healthRes = await fetch(`${GNM_ORIGIN}/health`, { signal: AbortSignal.timeout(2000) });
+      if (!healthRes.ok) throw new Error('sidecar unavailable');
+      await fetch(`${GNM_ORIGIN}/api/capture/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'auto', fps: 12 }),
+      });
+      if (activeTab !== 'sanctuary') switchTab('sanctuary');
+      await ensureStageInitialized();
+
+      mirrorEs = new EventSource(`${GNM_ORIGIN}/api/stream`);
+      mirrorEs.addEventListener('frame', (ev) => {
+        try {
+          stage?.setFaceTrackingFrame?.(JSON.parse(ev.data));
+        } catch {}
+      });
+      mirrorEs.onerror = () => {
+        stopMirror(false);
+        showSpeech('GNM 사이드카 연결이 끊겨 표정 미러링을 껐어요.');
+      };
+      btnMirror.textContent = '🎭 표정 미러 ON';
+      btnMirror.classList.remove('btn-ghost');
+      btnMirror.classList.add('btn-primary');
+      showSpeech('로컬 표정 미러링이 켜졌어요! (원본 영상 미저장)');
+    } catch {
+      stopMirror(false);
+      showSpeech('로컬 GNM 사이드카(127.0.0.1:3399)가 꺼져 있어요. plugins/gnm-perception/sidecar/server.py를 실행해 주세요.');
+    } finally {
+      btnMirror.disabled = false;
+    }
+  });
+  window.addEventListener('beforeunload', () => stopMirror(true));
 })();
 
 // Boot

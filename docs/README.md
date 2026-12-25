@@ -8,3 +8,4 @@
 
 - [Yongyeon Virtual Office (design proposal)](YONGYEON_VIRTUAL_OFFICE.md)
 - [월드 모델 × System 1 판단 모델(Jev) 연동 설계 플랜](WORLD_MODEL_DECISION_PLAN.md)
+- [google/GNM 연동 기술 검토 (모션 리타게팅 · 표정 사이드카)](GNM_INTEGRATION_REVIEW.md)
