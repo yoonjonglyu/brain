@@ -13,6 +13,7 @@ import stateManager from '../../infra/state/index.js';
 import runner from '../../core/engine/runner.js';
 import modelManager from '../../models/index.js';
 import { defaultCircuitBreaker } from '../../models/circuit-breaker.js';
+import { defaultDecisionEngine, defaultDryRunWorldModel } from '../../models/decision/index.js';
 import assistant from '../../modules/tasks/index.js';
 import costLedger from '../../core/budget/cost-ledger.js';
 import GateStore from '../../gateway/gateStore.js';
@@ -21,7 +22,7 @@ import selfBoundaryGuard from '../../guards/rsi-boundary.js';
 import rsiProposalEngine from '../../modules/rsi/propose-engine.js';
 import dollManager from '../../modules/dolls/index.js';
 import { globalEventBus } from '../../kernel/event-bus.js';
-import { sendJson } from '../middleware/http-utils.js';
+import { parseJsonBody, sendJson } from '../middleware/http-utils.js';
 
 const activeSseClients = new Set<{ res: http.ServerResponse; cleanup: () => void }>();
 
@@ -260,6 +261,7 @@ export function buildDashboardOverview() {
     sessions,
     rsi: rsiSummary,
     doll: dollSummary,
+    decision: defaultDecisionEngine.ledger.getMetricsSummary(),
   };
 }
 
@@ -274,6 +276,42 @@ export async function handleDashboardRoutes(
     sendJson(res, 200, {
       success: true,
       ...buildDashboardOverview(),
+    });
+    return true;
+  }
+
+  if (pathname === '/v1/models/decision/metrics' && method === 'GET') {
+    sendJson(res, 200, {
+      success: true,
+      ...defaultDecisionEngine.ledger.getMetricsSummary(),
+    });
+    return true;
+  }
+
+  if (pathname === '/v1/world-model/dry-run' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    if (!Array.isArray(body?.actions)) {
+      sendJson(res, 400, {
+        success: false,
+        error: 'actions must be an array',
+      });
+      return true;
+    }
+    const maxActions = Math.min(12, Math.max(1, Number(body?.maxSteps) || 12));
+    const boundedActions = body.actions.slice(0, maxActions);
+    const baseState = {
+      workspaceRoot: pathGuard.getWorkspaceRoot(),
+      filesTouched: Array.isArray(body?.baseState?.filesTouched)
+        ? body.baseState.filesTouched.map((p: unknown) => String(p)).slice(0, 50)
+        : [],
+      estimatedTokens: Number(body?.baseState?.estimatedTokens) || 0,
+    };
+    const simulation = await defaultDryRunWorldModel.simulate(baseState, boundedActions, maxActions);
+    sendJson(res, 200, {
+      success: true,
+      worldModel: defaultDryRunWorldModel.kind,
+      truncated: body.actions.length > maxActions,
+      ...simulation,
     });
     return true;
   }

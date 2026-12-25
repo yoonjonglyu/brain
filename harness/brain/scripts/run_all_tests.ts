@@ -124,13 +124,17 @@ for (let i = 0; i < allSuites.length; i++) {
   const label = `[${i + 1}/${allSuites.length}] [${suite.category}] ${suite.name}`;
   process.stdout.write(`${label}... `);
 
-  const env = {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     NODE_ENV: 'test',
     BRAIN_TEST_RUN: 'true',
     BRAIN_DATA_DIR: sandbox.sandboxDir,
+    BRAIN_WORKSPACE: PROJECT_ROOT,
     FORCE_COLOR: '0',
   };
+  delete env.WORKSPACE_ROOT;
+  delete env.BRAIN_GATEWAY_MODE;
+  delete env.BRAIN_SERVER_MODE;
 
   const result = spawnSync(tsxBin, [suite.file], {
     cwd: PROJECT_ROOT,

@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **World Model × System 1 Decision Model Core (Phase 1–3, `docs/WORLD_MODEL_DECISION_PLAN.md`)**:
     - Bidirectional sanctuary contract `POST /v1/dolls/interact` (`doll_sanctuary_events` idempotency table, per-event cooldowns, daily bounded delta caps, secret redaction, non-autonomous budget isolation, and `craft_relic`/`rollout_feedback` journal logging) paired with `BrainBridgeClient.reportSanctuaryInteraction()` and `inferSanctuaryAction()`.
     - Vendor-neutral System 1 layer under `harness/brain/src/models/decision/` (`DecisionModelAdapter`, `HeuristicDecisionAdapter`, `JevDecisionAdapter`, `SmallLlmDecisionAdapter`, `CompositeDecisionEngine` with turn call cap, `CalibrationLedger` Brier/ECE metrics, and `DryRunWorldModel` reusing `shell-guard.ts` hardline boundaries).
+    - Exposed shared `defaultDecisionEngine`, `GET /v1/models/decision/metrics`, `POST /v1/world-model/dry-run` (bounded to 12 actions, preserving `shell-guard.ts` hardlines), and `decision` telemetry inside `GET /v1/dashboard/overview` (`buildDashboardOverview()`).
     - Opt-in zero-coupling hooks: conservative `decisionEngine` ping suppression in `DollHeartbeatEngine`, `evaluateAdaptiveDecisionAsync()` preserving `explicitModel`, and Yongyeon `simulateRollout()` calibrated `rubricScores` / `confidence` / `gateDecision` (`execute` | `escalate` | `hitl`) with optional `decisionScorer`.
   - **Yongyeon v0.5 Living Interaction Upgrade (`apps/yongyeon`, zero `harness/brain/src/` changes)**:
     - Structured `<aria_act ... />` embodied choreography parser (`src/embodiment/choreography.js`) with whitelist validation, hidden-tag sanitization, SSE `choreography` broadcast, and fallback inference.
@@ -44,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `repository.directory: "harness/brain"` in `harness/brain/package.json` and switched README emblem `<img>` paths to npm-safe raw GitHub URLs alongside root workspace branding.
 
 ### Fixed
+- **Hermetic Test Runner Workspace Isolation (`scripts/run_all_tests.ts`)**: Overrode `BRAIN_WORKSPACE` to `PROJECT_ROOT` and cleared `WORKSPACE_ROOT`, `BRAIN_GATEWAY_MODE`, and `BRAIN_SERVER_MODE` inside the child test environment so path-guard tests no longer leak to the host global workspace (`test:skills` 14/14, `test:protocol` 3/3, `test:e2e` 1/1).
 - Yongyeon release reliability: explicitly linked the workspace SDK, refreshed the lockfile, and added the app/bridge contract suite to CI.
 - Yongyeon local trust boundary: loopback-only HTTP, local Host/Origin checks and mutation content types, operator-configured bridge URLs, Aria-only agent actions, standalone mode without Brain API/mirror access, non-mutating dry-run fallback.
 - Yongyeon rollout consistency: per-candidate saved traces, revision/action/reuse validation, single SQLite transaction and post-commit broadcast, plus recovery regressions. Added the Virtual Office read-only design proposal.

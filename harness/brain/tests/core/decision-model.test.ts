@@ -2,6 +2,8 @@
 // Offline unit tests for System 1 DecisionModelAdapter, CalibrationLedger, DryRunWorldModel & adaptive hook.
 
 import assert from 'assert';
+import http from 'http';
+import url from 'url';
 import {
   CalibrationLedger,
   CompositeDecisionEngine,
@@ -10,8 +12,10 @@ import {
   JevDecisionAdapter,
   SmallLlmDecisionAdapter,
   createDecisionEngine,
+  defaultDecisionEngine,
   evaluateConfidenceGate,
 } from '../../src/models/decision/index.js';
+import { handleDashboardRoutes } from '../../src/server/routes/dashboard-routes.js';
 import {
   AdaptiveExecutionPolicy,
   evaluateAdaptiveDecisionAsync,
@@ -195,7 +199,63 @@ async function runTests() {
     alwaysEscalate
   );
   assert.strictEqual(keptExplicit, null, 'explicitModel must never be overridden by System 1');
-  console.log('  ✅ 7. evaluateAdaptiveDecisionAsync verified\n');
+  console.log('  ✅ 7. evaluateAdaptiveDecisionAsync verified');
+
+  // 8. Dashboard HTTP routes: GET /v1/models/decision/metrics & POST /v1/world-model/dry-run
+  await defaultDecisionEngine.noul({ task: 'probe', state: { success: true } }, 'OK?');
+  const srv = http.createServer(async (req, res) => {
+    const parsedUrl = url.parse(req.url || '', true);
+    const handled = await handleDashboardRoutes(req, res, parsedUrl.pathname || '/', req.method || 'GET', parsedUrl);
+    if (!handled) {
+      res.writeHead(404);
+      res.end('not found');
+    }
+  });
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  try {
+    const addr = srv.address() as { port: number };
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    const metricsRes = await fetch(`${base}/v1/models/decision/metrics`);
+    assert.strictEqual(metricsRes.status, 200);
+    const metricsBody = await metricsRes.json() as any;
+    assert.strictEqual(metricsBody.success, true);
+    assert.ok(metricsBody.totalDecisions >= 1);
+
+    const overviewRes = await fetch(`${base}/v1/dashboard/overview`);
+    assert.strictEqual(overviewRes.status, 200);
+    const overviewBody = await overviewRes.json() as any;
+    assert.ok(overviewBody.decision && overviewBody.decision.totalDecisions >= 1);
+
+    const badDryRun = await fetch(`${base}/v1/world-model/dry-run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ actions: 'nope' }),
+    });
+    assert.strictEqual(badDryRun.status, 400);
+
+    const dryRunRes = await fetch(`${base}/v1/world-model/dry-run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        actions: [
+          { kind: 'shell', command: 'git status' },
+          { kind: 'shell', command: 'rm -rf /' },
+          { kind: 'file_write', path: '.env' },
+        ],
+      }),
+    });
+    assert.strictEqual(dryRunRes.status, 200);
+    const dryRunBody = await dryRunRes.json() as any;
+    assert.strictEqual(dryRunBody.success, true);
+    assert.strictEqual(dryRunBody.worldModel, 'dry-run-harness');
+    assert.strictEqual(dryRunBody.valid, false);
+    assert.ok(dryRunBody.violations.includes('hardline_blocked'));
+    assert.ok(dryRunBody.riskHints.some((h: string) => h.includes('sensitive_path_write')));
+  } finally {
+    await new Promise<void>((resolve) => srv.close(() => resolve()));
+  }
+  console.log('  ✅ 8. Dashboard System 1 metrics & dry-run HTTP routes verified\n');
   console.log('🎉 [Decision Model Suite] All checks passed!');
 }
 

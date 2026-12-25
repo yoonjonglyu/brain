@@ -182,4 +182,5 @@ export function createDecisionEngine(config?: Partial<DecisionModelConfig>): Com
   return new CompositeDecisionEngine(config);
 }
 
+export const defaultDecisionEngine = createDecisionEngine();
 export const defaultDryRunWorldModel = new DryRunWorldModel();

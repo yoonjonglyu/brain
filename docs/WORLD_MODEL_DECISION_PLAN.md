@@ -201,7 +201,7 @@ export interface DollInteractRequest {
 
 - **100% 오프라인 결정론 테스트**: 모든 단위/회귀 테스트는 `HeuristicDecisionAdapter` + `MockDecisionAdapter`로 외부 키 없이 실행
 - **지연·비용 가드**: 판단 모델 호출도 `CostLedger`에 분리 계량하며, 턴당 최대 호출 수·타임아웃(`800ms`) 초과 시 즉시 기존 휴리스틱으로 무중단 폴백
-- **보정 지표 노출**: `/status` 및 웹 콕핏에 `System 1 적중률`, `System 2 에스컬레이션 비율`, `Brier score / ECE`, `예측 오차 추이`, `절감된 LLM 토큰` 노출
+- **보정 지표 노출**: `/status` 및 웹 콕핏(`GET /v1/dashboard/overview`의 `decision` 필드, `GET /v1/models/decision/metrics`), 그리고 `POST /v1/world-model/dry-run`(최대 12스텝 안전 미리보기) API 구현 완료. `System 1 적중률`, `System 2 에스컬레이션 비율`, `Brier score / ECE`, `예측 오차 추이`, `절감된 LLM 토큰` 조회 가능.
 
 ---
 
