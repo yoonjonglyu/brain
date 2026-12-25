@@ -1,0 +1,321 @@
+// apps/yongyeon/src/server/http-server.js
+// Zero-dependency local HTTP + SSE server for Yongyeon Sanctuary (default 127.0.0.1:3299).
+
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { YongyeonKernel } from '../kernel/world-kernel.js';
+import { BrainBridgeClient, resolveAriaStickerPath } from '../bridge/brain-bridge.js';
+import { buildWorldObservationDigest, estimateApproxTokens } from '../embodiment/mapper.js';
+import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
+
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
+const WEB_DIR = path.resolve(MODULE_DIR, '..', 'renderers', 'web-play');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+};
+
+function sendJson(res, status, body) {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(payload);
+}
+
+async function readJsonBody(req, maxBytes = 256 * 1024) {
+  return await new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        reject(new Error('Request body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8').trim();
+      if (!raw) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new Error('Invalid JSON body'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+export function createYongyeonServer({
+  dbPath,
+  port = 3299,
+  host = '127.0.0.1',
+  enableBrainBridge = true,
+  syncIntervalMs = 10_000,
+  bridgeOptions = {},
+} = {}) {
+  const kernel = new YongyeonKernel({ dbPath });
+  const bridge = new BrainBridgeClient({
+    ...bridgeOptions,
+    enableLocalMirror: enableBrainBridge,
+  });
+
+  const sseClients = new Set();
+  const broadcast = (event, data) => {
+    const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    for (const res of Array.from(sseClients)) {
+      if (res.writableEnded || res.destroyed) {
+        sseClients.delete(res);
+        continue;
+      }
+      try {
+        res.write(msg);
+      } catch {
+        sseClients.delete(res);
+      }
+    }
+  };
+
+  const unsub = kernel.onDelta((payload) => {
+    broadcast('delta', {
+      ...payload,
+      bridge: bridge.getStatus(),
+    });
+  });
+
+  const server = http.createServer(async (req, res) => {
+    const parsedUrl = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
+    const pathname = parsedUrl.pathname;
+    const method = req.method || 'GET';
+
+    try {
+      if (pathname === '/api/health' && method === 'GET') {
+        sendJson(res, 200, {
+          ok: true,
+          service: 'yongyeon',
+          tickSeq: kernel.getState().clock.tickSeq,
+          bridge: bridge.getStatus(),
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/state' && method === 'GET') {
+        sendJson(res, 200, {
+          ok: true,
+          world: kernel.getViewModel(),
+          bridge: bridge.getStatus(),
+          presetPlans: defaultPresetCandidatePlans('aria'),
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/observation' && method === 'GET') {
+        const actorId = parsedUrl.searchParams.get('actorId') || 'aria';
+        const digest = buildWorldObservationDigest(kernel.getState(), { actorId });
+        sendJson(res, 200, {
+          ok: true,
+          digest,
+          approxTokens: estimateApproxTokens(digest),
+          tickSeq: kernel.getState().clock.tickSeq,
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/events' && method === 'GET') {
+        const limit = Number(parsedUrl.searchParams.get('limit') || 40);
+        sendJson(res, 200, {
+          ok: true,
+          events: kernel.listEvents(limit),
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/stream' && method === 'GET') {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+        });
+        res.write(
+          `event: state\ndata: ${JSON.stringify({
+            world: kernel.getViewModel(),
+            bridge: bridge.getStatus(),
+          })}\n\n`
+        );
+        sseClients.add(res);
+        req.on('close', () => sseClients.delete(res));
+        res.on('close', () => sseClients.delete(res));
+        return;
+      }
+
+      if (pathname === '/api/world/act' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const action = body?.action || body;
+        const result = kernel.act(action);
+        if (!result.ok) {
+          sendJson(res, 400, { ok: false, violations: result.violations, world: kernel.getViewModel() });
+          return;
+        }
+        sendJson(res, 200, {
+          ok: true,
+          delta: result.delta,
+          events: result.events,
+          world: kernel.getViewModel(),
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/simulate' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const sim = kernel.simulate({
+          goal: body?.goal || '다음 최적 행동 비교',
+          actorId: body?.actorId || 'aria',
+          candidatePlans: body?.candidatePlans,
+          maxSteps: body?.maxSteps,
+          driveWeights: body?.driveWeights,
+          saveTrace: body?.saveTrace !== false,
+        });
+        sendJson(res, 200, { ok: true, simulation: sim });
+        return;
+      }
+
+      if (pathname === '/api/world/commit-plan' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const outcome = kernel.commitRolloutPlan(body?.traceId, body?.evaluation, body?.actions);
+        sendJson(res, outcome.ok ? 200 : 400, {
+          ...outcome,
+          world: kernel.getViewModel(),
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/chat' && method === 'POST') {
+        const body = await readJsonBody(req);
+        const message = String(body?.message || '').trim();
+        if (!message) {
+          sendJson(res, 400, { ok: false, error: 'message is required' });
+          return;
+        }
+        kernel.act({ type: 'speak', actorId: 'user', text: message });
+        const observation = buildWorldObservationDigest(kernel.getState(), { actorId: 'aria' });
+        const replyInfo = await bridge.chatWithAria(message, {
+          sessionId: body?.sessionId || 'yongyeon-sanctuary',
+          worldObservation: observation,
+          worldState: kernel.getState(),
+        });
+        if (replyInfo.suggestedAction) {
+          kernel.act(replyInfo.suggestedAction);
+        }
+        kernel.act({
+          type: 'speak',
+          actorId: 'aria',
+          text: replyInfo.reply,
+          expression: replyInfo.expression || 'idle',
+        });
+        sendJson(res, 200, {
+          ok: true,
+          source: replyInfo.source,
+          reply: replyInfo.reply,
+          suggestedAction: replyInfo.suggestedAction || null,
+          world: kernel.getViewModel(),
+          bridge: bridge.getStatus(),
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/sync' && method === 'POST') {
+        const syncRes = await bridge.syncIntoKernel(kernel);
+        sendJson(res, 200, {
+          ok: true,
+          sync: syncRes,
+          world: kernel.getViewModel(),
+          bridge: bridge.getStatus(),
+        });
+        return;
+      }
+
+      if (pathname.startsWith('/api/assets/aria/') && pathname.endsWith('.png') && method === 'GET') {
+        const stateName = path.basename(pathname, '.png');
+        const assetPath = resolveAriaStickerPath(stateName);
+        if (!assetPath) {
+          sendJson(res, 404, { ok: false, error: 'Sticker not found' });
+          return;
+        }
+        const buf = fs.readFileSync(assetPath);
+        res.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'public, max-age=3600',
+        });
+        res.end(buf);
+        return;
+      }
+
+      // Static web-play assets
+      if (method === 'GET' || method === 'HEAD') {
+        const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+        const resolved = path.resolve(WEB_DIR, rel);
+        if (resolved.startsWith(WEB_DIR) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+          const ext = path.extname(resolved).toLowerCase();
+          res.writeHead(200, {
+            'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+            'Cache-Control': 'no-cache',
+          });
+          if (method === 'HEAD') {
+            res.end();
+          } else {
+            fs.createReadStream(resolved).pipe(res);
+          }
+          return;
+        }
+      }
+
+      sendJson(res, 404, { ok: false, error: `Not found: ${pathname}` });
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: err?.message || 'Internal error' });
+    }
+  });
+
+  let syncTimer = null;
+  const start = async () => {
+    if (enableBrainBridge) {
+      await bridge.syncIntoKernel(kernel).catch(() => {});
+      if (syncIntervalMs > 0) {
+        syncTimer = setInterval(() => {
+          bridge.syncIntoKernel(kernel).catch(() => {});
+        }, syncIntervalMs);
+        if (typeof syncTimer.unref === 'function') syncTimer.unref();
+      }
+    }
+    await new Promise((resolve) => server.listen(port, host, resolve));
+    const addr = server.address();
+    return { port: typeof addr === 'object' && addr ? addr.port : port, host };
+  };
+
+  const close = async () => {
+    if (syncTimer) {
+      clearInterval(syncTimer);
+      syncTimer = null;
+    }
+    unsub();
+    for (const res of sseClients) {
+      try { res.end(); } catch {}
+    }
+    sseClients.clear();
+    await new Promise((resolve) => server.close(() => resolve()));
+    kernel.close();
+  };
+
+  return { server, kernel, bridge, start, close };
+}

@@ -1,0 +1,490 @@
+// apps/yongyeon/src/kernel/rules.js
+// Pure deterministic transition function, secret sanitizer, and world invariants.
+
+import { computeLightingFromIso } from './seed.js';
+
+export const SECRET_PATTERNS = [
+  /AIza[0-9A-Za-z_-]{16,}/g,
+  /AQ\.[0-9A-Za-z._-]{12,}/g,
+  /sk-[0-9A-Za-z_-]{12,}/g,
+  /nvapi-[0-9A-Za-z_-]{12,}/g,
+  /ghp_[0-9A-Za-z]{16,}/g,
+  /Bearer\s+[0-9A-Za-z._-]{16,}/gi,
+];
+
+export function sanitizePublicText(text, maxLen = 240) {
+  let s = String(text ?? '').replace(/\s+/g, ' ').trim();
+  for (const re of SECRET_PATTERNS) {
+    s = s.replace(re, '[REDACTED]');
+  }
+  s = s.replace(/[A-Za-z]:\\[^\s]*\.env\b/gi, '[ENV_PATH]');
+  s = s.replace(/\/[^\s]*\.env\b/gi, '[ENV_PATH]');
+  if (s.length > maxLen) {
+    s = `${s.slice(0, maxLen - 1)}…`;
+  }
+  return s;
+}
+
+export function clamp(val, min, max) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return min;
+  return Math.max(min, Math.min(max, n));
+}
+
+export function round2(val) {
+  return Math.round(val * 100) / 100;
+}
+
+export function getZone(state, zoneId) {
+  return state.zones.find((z) => z.id === zoneId) || null;
+}
+
+export function getEntity(state, entityId) {
+  return state.entities.find((e) => e.id === entityId) || null;
+}
+
+export function getObject(state, objectId) {
+  return state.objects.find((o) => o.id === objectId) || null;
+}
+
+function seededOffset(seed, seq, index, spread = 28) {
+  const h = Math.sin((seed + seq * 131 + index * 977) * 0.137) * 10000;
+  const frac = h - Math.floor(h);
+  return Math.round((frac * 2 - 1) * spread);
+}
+
+function computeZonePos(state, zone, entityId, seq) {
+  const idx = state.entities.findIndex((e) => e.id === entityId);
+  const dx = entityId === 'aria' ? 0 : seededOffset(state.seed, seq, idx + 1, Math.min(62, zone.layout.radius - 18));
+  const dy = entityId === 'aria' ? -6 : seededOffset(state.seed + 7, seq, idx + 3, Math.min(44, zone.layout.radius - 20));
+  return { x: zone.layout.x + dx, y: zone.layout.y + dy, z: 0 };
+}
+
+export function validateInvariants(state) {
+  const violations = [];
+  const zoneIds = new Set(state.zones.map((z) => z.id));
+
+  if (state.atmosphere.pondClarity < 0 || state.atmosphere.pondClarity > 1) {
+    violations.push('pondClarity out of [0,1]');
+  }
+  if (state.atmosphere.rippleIntensity < 0 || state.atmosphere.rippleIntensity > 1) {
+    violations.push('rippleIntensity out of [0,1]');
+  }
+
+  for (const e of state.entities) {
+    if (!zoneIds.has(e.zoneId)) {
+      violations.push(`entity '${e.id}' references missing zone '${e.zoneId}'`);
+    }
+    if (e.kind === 'visitor' && e.zoneId !== 'courtyard') {
+      violations.push(`visitor '${e.id}' violated courtyard boundary (zone='${e.zoneId}')`);
+    }
+    const en = e.state?.energy;
+    if (typeof en === 'number' && (en < 0 || en > 100)) {
+      violations.push(`entity '${e.id}' energy out of [0,100] (${en})`);
+    }
+  }
+
+  for (const o of state.objects) {
+    if (!zoneIds.has(o.zoneId)) {
+      violations.push(`object '${o.id}' references missing zone '${o.zoneId}'`);
+    }
+  }
+
+  return violations;
+}
+
+const VISITOR_ALLOWED_VERBS = new Set(['inspect', 'sign', 'offer']);
+const VALID_WEATHERS = new Set(['clear', 'mist', 'rain', 'starlight', 'storm']);
+const VALID_EXPRESSIONS = new Set(['idle', 'working', 'observing', 'awaiting', 'sweating', 'success', 'resting']);
+
+export function transition(state, action, ctx = {}) {
+  const next = structuredClone(state);
+  const nowIso = ctx.nowIso || action?.nowIso || new Date().toISOString();
+  const nextSeq = (next.clock?.tickSeq || 0) + 1;
+  next.clock = {
+    ...next.clock,
+    tickSeq: nextSeq,
+    nowIso,
+  };
+  next.atmosphere.lighting = computeLightingFromIso(nowIso);
+
+  const events = [];
+  const effects = [];
+  const violations = [];
+  const actorId = action?.actorId || 'aria';
+  const emit = (type, summary, payload = {}) => {
+    events.push({
+      seq: nextSeq,
+      ts: nowIso,
+      actorId,
+      actionType: type,
+      summary: sanitizePublicText(summary, 200),
+      payload,
+    });
+    effects.push(sanitizePublicText(summary, 160));
+  };
+
+  switch (action?.type) {
+    case 'move': {
+      const entity = getEntity(next, actorId);
+      const targetZone = getZone(next, action.toZoneId);
+      if (!entity) {
+        violations.push(`Unknown entity '${actorId}'`);
+        break;
+      }
+      if (!targetZone) {
+        violations.push(`Unknown zone '${action.toZoneId}'`);
+        break;
+      }
+      if (entity.kind === 'visitor' && targetZone.id !== 'courtyard') {
+        violations.push('Visitor entities are restricted to courtyard');
+        break;
+      }
+      const fromZone = getZone(next, entity.zoneId);
+      if (
+        !action.direct &&
+        fromZone &&
+        fromZone.id !== targetZone.id &&
+        !fromZone.adjacent.includes(targetZone.id)
+      ) {
+        violations.push(`Zone '${fromZone.id}' is not adjacent to '${targetZone.id}'`);
+        break;
+      }
+      const prevZoneId = entity.zoneId;
+      entity.zoneId = targetZone.id;
+      entity.pos = computeZonePos(next, targetZone, entity.id, nextSeq);
+      if (typeof entity.state.energy === 'number' && prevZoneId !== targetZone.id) {
+        entity.state.energy = round2(clamp(entity.state.energy - 2, 0, 100));
+      }
+      if (entity.kind === 'doll' && prevZoneId !== targetZone.id) {
+        entity.state.activity = targetZone.id === 'nest' ? 'resting' : targetZone.id === 'craft' ? 'crafting' : 'observing';
+        entity.state.expression = targetZone.id === 'nest' ? 'resting' : 'observing';
+      }
+      emit('move', `${entity.name}: ${prevZoneId} → ${targetZone.name}`, {
+        entityId: entity.id,
+        fromZoneId: prevZoneId,
+        toZoneId: targetZone.id,
+      });
+      break;
+    }
+
+    case 'interact': {
+      const entity = getEntity(next, actorId);
+      const obj = getObject(next, action.objectId);
+      const verb = String(action.verb || 'inspect').toLowerCase();
+      if (!entity) {
+        violations.push(`Unknown entity '${actorId}'`);
+        break;
+      }
+      if (!obj) {
+        violations.push(`Unknown object '${action.objectId}'`);
+        break;
+      }
+      if (entity.kind === 'visitor') {
+        if (obj.zoneId !== 'courtyard') {
+          violations.push('Visitor entities can only interact inside courtyard');
+          break;
+        }
+        if (!VISITOR_ALLOWED_VERBS.has(verb)) {
+          violations.push(`Visitor verb '${verb}' is forbidden in courtyard sandbox`);
+          break;
+        }
+      }
+      if (!obj.affordances.includes(verb)) {
+        violations.push(`Object '${obj.id}' does not support affordance '${verb}'`);
+        break;
+      }
+      if (entity.zoneId !== obj.zoneId) {
+        if (action.autoMove && entity.kind !== 'visitor') {
+          const z = getZone(next, obj.zoneId);
+          if (z) {
+            entity.zoneId = z.id;
+            entity.pos = computeZonePos(next, z, entity.id, nextSeq);
+          }
+        } else {
+          violations.push(`Actor '${entity.id}' is in '${entity.zoneId}' but object '${obj.id}' is in '${obj.zoneId}'`);
+          break;
+        }
+      }
+
+      const note = action.note ? sanitizePublicText(action.note, 140) : '';
+      if (verb === 'rest') {
+        entity.state.energy = round2(clamp((entity.state.energy ?? 50) + 18, 0, 100));
+        entity.state.expression = 'resting';
+        entity.state.activity = 'resting';
+        entity.state.mood = '충전 중';
+        obj.state.restCount = (obj.state.restCount || 0) + 1;
+        emit('interact', `${entity.name}이(가) ${obj.title}에서 휴식 (에너지 +18)`, { objectId: obj.id, verb });
+      } else if (verb === 'tidy') {
+        next.atmosphere.pondClarity = round2(clamp(next.atmosphere.pondClarity + 0.06, 0, 1));
+        next.atmosphere.rippleIntensity = round2(clamp(next.atmosphere.rippleIntensity - 0.03, 0, 1));
+        entity.state.energy = round2(clamp((entity.state.energy ?? 50) - 3, 0, 100));
+        entity.state.expression = 'working';
+        entity.state.activity = 'crafting';
+        obj.state.tidyCount = (obj.state.tidyCount || 0) + 1;
+        emit('interact', `${entity.name}이(가) ${obj.title} 정리 완료 (연못 맑기 +0.06)`, { objectId: obj.id, verb });
+      } else if (verb === 'tend') {
+        next.atmosphere.pondClarity = round2(clamp(next.atmosphere.pondClarity + 0.08, 0, 1));
+        next.atmosphere.rippleIntensity = round2(clamp(next.atmosphere.rippleIntensity - 0.05, 0, 1));
+        entity.state.energy = round2(clamp((entity.state.energy ?? 50) - 2, 0, 100));
+        entity.state.expression = 'observing';
+        entity.state.mood = '차분함';
+        obj.state.tendCount = (obj.state.tendCount || 0) + 1;
+        if (typeof obj.state.bloom === 'number') {
+          obj.state.bloom = round2(clamp(obj.state.bloom + 0.05, 0, 1));
+        }
+        emit('interact', `${entity.name}이(가) ${obj.title} 돌봄 (연못 맑기 +0.08)`, { objectId: obj.id, verb });
+      } else if (verb === 'craft') {
+        const relicTitle = sanitizePublicText(action.title || note || `청룡 공방 유물 #${nextSeq}`, 60);
+        const relicId = `relic_${nextSeq}`;
+        next.objects.push({
+          id: relicId,
+          zoneId: 'craft',
+          kind: 'relic',
+          title: relicTitle,
+          affordances: ['inspect'],
+          state: { summary: note || '용연 공방에서 빚어낸 기념 유물', craftedSeq: nextSeq },
+          provenance: { origin: actorId, createdAt: nowIso },
+        });
+        // Cap relics list gently so UI stays crisp
+        const relics = next.objects.filter((o) => o.kind === 'relic' && o.id.startsWith('relic_'));
+        if (relics.length > 18) {
+          const dropId = relics[0].id;
+          next.objects = next.objects.filter((o) => o.id !== dropId);
+        }
+        entity.state.energy = round2(clamp((entity.state.energy ?? 50) - 6, 0, 100));
+        entity.state.expression = 'success';
+        entity.state.activity = 'crafting';
+        entity.state.relicCount = (entity.state.relicCount || 0) + 1;
+        entity.state.mood = '뿌듯함';
+        obj.state.relicsCrafted = (obj.state.relicsCrafted || 0) + 1;
+        emit('interact', `${entity.name}이(가) 유물 '${relicTitle}' 제작`, { objectId: obj.id, verb, relicId });
+      } else if (verb === 'ring') {
+        next.atmosphere.rippleIntensity = round2(clamp(next.atmosphere.rippleIntensity + 0.15, 0, 1));
+        entity.state.expression = 'observing';
+        obj.state.ringCount = (obj.state.ringCount || 0) + 1;
+        obj.state.lastRungAt = nowIso;
+        emit('interact', `${obj.title} 종소리 울림 — 연못에 파동 확산`, { objectId: obj.id, verb });
+      } else if (verb === 'sign') {
+        const entries = Array.isArray(obj.state.entries) ? [...obj.state.entries] : [];
+        entries.push({
+          author: entity.name,
+          text: note || '용연의 고요한 물빛을 기억하며 다녀갑니다.',
+          at: nowIso,
+        });
+        obj.state.entries = entries.slice(-20);
+        entity.state.expression = 'success';
+        emit('interact', `${entity.name}이(가) 방명록에 글을 남김`, { objectId: obj.id, verb });
+      } else if (verb === 'offer') {
+        const cards = Array.isArray(obj.state.offeredCards) ? [...obj.state.offeredCards] : [];
+        cards.push({
+          from: entity.name,
+          card: note || '작은 청옥 찻잔 카드',
+          at: nowIso,
+        });
+        obj.state.offeredCards = cards.slice(-20);
+        obj.state.teaServings = (obj.state.teaServings || 0) + 1;
+        emit('interact', `${entity.name}이(가) 객청 찻상에 기념 카드를 올림`, { objectId: obj.id, verb });
+      } else {
+        entity.state.expression = 'observing';
+        if (typeof obj.state.reflections === 'number') obj.state.reflections += 1;
+        emit('interact', `${entity.name}이(가) ${obj.title}을(를) 살펴봄`, { objectId: obj.id, verb });
+      }
+      break;
+    }
+
+    case 'speak': {
+      const text = sanitizePublicText(action.text || '', 260);
+      if (!text) {
+        violations.push('Speech text must not be empty');
+        break;
+      }
+      const speaker = getEntity(next, actorId);
+      const speakerName = speaker ? speaker.name : actorId === 'user' ? '주인님' : actorId;
+      if (speaker) {
+        speaker.state.lastSpeech = text;
+        speaker.state.lastSpeechAt = nowIso;
+        if (action.expression && VALID_EXPRESSIONS.has(action.expression)) {
+          speaker.state.expression = action.expression;
+        }
+      }
+      next.recentMessages = [
+        ...(Array.isArray(next.recentMessages) ? next.recentMessages : []),
+        { seq: nextSeq, actorId, name: speakerName, text, at: nowIso },
+      ].slice(-24);
+      emit('speak', `${speakerName}: "${text.slice(0, 90)}"`, { actorId, text });
+      break;
+    }
+
+    case 'spawn_spirit': {
+      const id = String(action.spiritId || `spirit_${nextSeq}`);
+      const targetZone = getZone(next, action.zoneId || 'pond') || getZone(next, 'pond');
+      const existing = getEntity(next, id);
+      const spiritName = sanitizePublicText(action.name || id, 48);
+      const role = sanitizePublicText(action.role || 'task', 24);
+      if (existing) {
+        existing.name = spiritName;
+        existing.zoneId = targetZone.id;
+        existing.state = { ...existing.state, role, summary: sanitizePublicText(action.summary || '', 120), active: true };
+      } else {
+        next.entities.push({
+          id,
+          kind: 'spirit',
+          name: spiritName,
+          zoneId: targetZone.id,
+          pos: computeZonePos(next, targetZone, id, nextSeq),
+          ephemeral: true,
+          sourceRef: sanitizePublicText(action.sourceRef || `spirit:${id}`, 80),
+          state: {
+            role,
+            expression: 'working',
+            summary: sanitizePublicText(action.summary || '', 120),
+            spawnedAt: nowIso,
+            active: true,
+          },
+        });
+      }
+      next.atmosphere.rippleIntensity = round2(clamp(next.atmosphere.rippleIntensity + 0.08, 0, 1));
+      emit('spawn_spirit', `정령 '${spiritName}' [${role}] → ${targetZone.name}`, { spiritId: id, zoneId: targetZone.id, role });
+      break;
+    }
+
+    case 'despawn_spirit': {
+      const id = String(action.spiritId || '');
+      const spirit = getEntity(next, id);
+      if (!spirit || spirit.kind !== 'spirit') {
+        violations.push(`Spirit '${id}' not found`);
+        break;
+      }
+      next.entities = next.entities.filter((e) => e.id !== id);
+      if (action.createRelic) {
+        const relicTitle = sanitizePublicText(action.relicTitle || `${spirit.name}의 흔적`, 60);
+        next.objects.push({
+          id: `relic_${nextSeq}`,
+          zoneId: spirit.zoneId === 'courtyard' ? 'pond' : spirit.zoneId,
+          kind: 'relic',
+          title: relicTitle,
+          affordances: ['inspect'],
+          state: { summary: sanitizePublicText(action.summary || '정령 작업 완료 기념 유물', 140), sourceRef: spirit.sourceRef },
+          provenance: { origin: spirit.sourceRef, createdAt: nowIso },
+        });
+      }
+      emit('despawn_spirit', `정령 '${spirit.name}' 귀환 완료`, { spiritId: id, createRelic: Boolean(action.createRelic) });
+      break;
+    }
+
+    case 'spawn_visitor': {
+      const id = String(action.visitorId || `visitor_${nextSeq}`);
+      const courtyard = getZone(next, 'courtyard');
+      const existing = getEntity(next, id);
+      const name = sanitizePublicText(action.name || id, 48);
+      if (!existing) {
+        next.entities.push({
+          id,
+          kind: 'visitor',
+          name,
+          zoneId: 'courtyard',
+          pos: computeZonePos(next, courtyard, id, nextSeq),
+          ephemeral: true,
+          sourceRef: sanitizePublicText(action.sourceRef || `visitor:${id}`, 80),
+          state: { expression: 'idle', mood: '방문 중', publicBio: sanitizePublicText(action.publicBio || '', 120) },
+        });
+      }
+      emit('spawn_visitor', `방문 DOLL '${name}' 객청 도착`, { visitorId: id });
+      break;
+    }
+
+    case 'sync_doll': {
+      const aria = getEntity(next, 'aria');
+      if (aria) {
+        if (action.expression && VALID_EXPRESSIONS.has(action.expression)) {
+          aria.state.expression = action.expression;
+        }
+        if (action.activity) aria.state.activity = sanitizePublicText(action.activity, 32);
+        if (typeof action.energy === 'number') aria.state.energy = round2(clamp(action.energy, 0, 100));
+        if (action.mood) aria.state.mood = sanitizePublicText(action.mood, 40);
+        if (action.currentFocus !== undefined) {
+          aria.state.currentFocus = action.currentFocus ? sanitizePublicText(action.currentFocus, 140) : null;
+        }
+        if (action.targetZoneId && getZone(next, action.targetZoneId)) {
+          const tz = getZone(next, action.targetZoneId);
+          aria.zoneId = tz.id;
+          aria.pos = computeZonePos(next, tz, 'aria', nextSeq);
+        }
+      }
+      if (action.weatherHint && VALID_WEATHERS.has(action.weatherHint)) {
+        next.atmosphere.weather = action.weatherHint;
+        if (action.weatherHint === 'storm') {
+          next.atmosphere.rippleIntensity = round2(clamp(Math.max(next.atmosphere.rippleIntensity, 0.78), 0, 1));
+          next.atmosphere.pondClarity = round2(clamp(Math.min(next.atmosphere.pondClarity, 0.48), 0, 1));
+        } else if (action.weatherHint === 'mist') {
+          next.atmosphere.rippleIntensity = round2(clamp(Math.max(next.atmosphere.rippleIntensity, 0.45), 0, 1));
+          next.atmosphere.pondClarity = round2(clamp(Math.min(next.atmosphere.pondClarity, 0.68), 0, 1));
+        } else if (action.weatherHint === 'clear' || action.weatherHint === 'starlight') {
+          next.atmosphere.pondClarity = round2(clamp(Math.max(next.atmosphere.pondClarity, 0.85), 0, 1));
+        }
+      }
+      emit('sync_doll', `Aria 상태 동기화 (${aria?.zoneId || 'pond'}, ${next.atmosphere.weather})`, {
+        expression: aria?.state?.expression,
+        zoneId: aria?.zoneId,
+        weather: next.atmosphere.weather,
+      });
+      break;
+    }
+
+    case 'tick': {
+      const aria = getEntity(next, 'aria');
+      if (aria && typeof aria.state.energy === 'number') {
+        if (aria.zoneId === 'nest') {
+          aria.state.energy = round2(clamp(aria.state.energy + 4, 0, 100));
+        } else if (aria.zoneId === 'craft') {
+          aria.state.energy = round2(clamp(aria.state.energy - 1, 0, 100));
+        }
+      }
+      // Gently relax water ripples & clarity toward calm baseline
+      next.atmosphere.rippleIntensity = round2(clamp(next.atmosphere.rippleIntensity + (0.2 - next.atmosphere.rippleIntensity) * 0.25, 0, 1));
+      next.atmosphere.pondClarity = round2(clamp(next.atmosphere.pondClarity + (0.9 - next.atmosphere.pondClarity) * 0.15, 0, 1));
+      // Gently patrol spirits within their assigned zone
+      for (const e of next.entities) {
+        if (e.kind === 'spirit') {
+          const z = getZone(next, e.zoneId);
+          if (z) e.pos = computeZonePos(next, z, e.id, nextSeq);
+        }
+      }
+      emit('tick', `시간 흐름 (tick #${nextSeq}, ${next.atmosphere.lighting}/${next.atmosphere.weather})`, {
+        lighting: next.atmosphere.lighting,
+      });
+      break;
+    }
+
+    default: {
+      violations.push(`Unsupported action type '${String(action?.type || '')}'`);
+      break;
+    }
+  }
+
+  const invViolations = validateInvariants(next);
+  violations.push(...invViolations);
+
+  if (violations.length > 0) {
+    return {
+      ok: false,
+      nextState: state,
+      events: [],
+      delta: { changed: false, effects: [] },
+      violations,
+    };
+  }
+
+  const delta = {
+    changed: true,
+    tickSeq: nextSeq,
+    lighting: next.atmosphere.lighting,
+    weather: next.atmosphere.weather,
+    pondClarity: next.atmosphere.pondClarity,
+    rippleIntensity: next.atmosphere.rippleIntensity,
+    effects,
+  };
+
+  return { ok: true, nextState: next, events, delta, violations: [] };
+}

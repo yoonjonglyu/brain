@@ -8,7 +8,9 @@ Brain remains a single runtime harness. The workspace separates independently sh
 | `plugins/sdk` | Minimal standalone plugin contract, independent version, no harness dependency. |
 | `plugins/example` | Private example plugin; never published. |
 | `plugins/code-graph` | Zero-dependency static CodeGraph plugin (`code_graph` tool for symbols, dependencies, impact, call graph, cycles, DOT). |
-| `apps/` | Future separately deployed applications. |
+| `plugins/yongyeon-bridge` | Optional bridge plugin (`yongyeon_world` tool: `observeAsync`, `actAsync`, `simulateRolloutAsync`) connecting Brain agents to `apps/yongyeon`. |
+| `apps/yongyeon` | **Yongyeon (龍淵)** — Headless World Model, living sanctuary for `Aria`, What-if rollout engine, CLI & playable web UI (`127.0.0.1:3299`). |
+| `apps/` | Separately deployed applications built on the Brain harness. |
 | `tooling/` | Workspace-only tooling. |
 | `docs/` | Cross-workspace documentation. |
 

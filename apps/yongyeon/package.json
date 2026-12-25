@@ -1,0 +1,20 @@
+{
+  "name": "@ryuislabs/yongyeon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Yongyeon (龍淵) — Headless World Model, Living Sanctuary for Brain DOLL (Aria), and Swappable Hybrid Viewer",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/kernel/world-kernel.js"
+  },
+  "scripts": {
+    "start": "node src/cli.js serve",
+    "serve": "node src/cli.js serve",
+    "cli": "node src/cli.js",
+    "test": "node --test tests/yongyeon.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

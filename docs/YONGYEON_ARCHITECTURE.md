@@ -1,6 +1,6 @@
 # 용연(龍淵 · Yongyeon) 아키텍처 설계서
 
-> **상태**: 설계 확정 (코드 미구현 — MVP-1 착수 대기)  
+> **상태**: MVP-1 & MVP-2 구현 완료 (플레이 가능 · 로컬 DB 미러 & `yongyeon-bridge` 연동)  
 > **개념**: 청룡 `Aria`(Brain DOLL)의 보금자리(용의 둥지·연못), 결정론적·예측형 **월드모델(World Model)**, 그리고 초대된 DOLL들이 교류하는 **연합 메타버스(Federated Sanctuary Metaverse)**  
 > **모노레포 위치**: `apps/yongyeon` (독립 워크스페이스 앱) + `plugins/yongyeon-bridge` (`plugins/sdk` 기반 선택적 브리지 플러그인)  
 > **설계 기준**: Brain `v2.0.10` (`harness/brain` 단일 런타임 비오염 원칙, [`DOLLS_ARCHITECTURE.md`](../harness/brain/docs/DOLLS_ARCHITECTURE.md) v2 및 [`MONOREPO.md`](MONOREPO.md) 준수)
@@ -272,7 +272,14 @@ plugins/yongyeon-bridge/
 
 ---
 
-## 9. 구현 착수 전 확인 사항
+## 9. 구현 현황 (MVP-1 & MVP-2)
 
-1. **MVP-1 착수 승인**: 본 설계서를 기준으로 `apps/yongyeon`의 Headless World Kernel + `yongyeon.db` + `WorldBranch` + CLI Inspector + 오프라인 단위 테스트부터 스캐폴딩할지 확인.
-2. **선행 미커밋 파일 처리**: 이전 점검 정리 작업의 미커밋 2파일(`docker-compose.yml`, `harness/brain/config/models.json`)을 MVP-1 전에 먼저 커밋해 깨끗한 베이스에서 시작할지 여부.
+- **`apps/yongyeon`** (`@ryuislabs/yongyeon`):
+  - 결정론적 6구역 커널(`src/kernel/seed.js`, `rules.js`, `world-kernel.js`) + `node:sqlite` 기반 WAL 이벤트 스토어(`src/store/sqlite-store.js`, 기본 `<BRAIN_DATA_DIR>/yongyeon/yongyeon.db`).
+  - `WorldBranch` What-if 롤아웃 샌드박스(`src/world-model/rollout.js`) 및 예측 오차 기록(`rollout_traces`).
+  - Brain HTTP API 브리지 + 읽기 전용 로컬 SQLite 미러(`dolls.db`, `tasks.db`) + 독립 성역 대화 폴백(`src/bridge/brain-bridge.js`, `src/embodiment/mapper.js`).
+  - 로컬 HTTP/SSE 서버(`src/server/http-server.js`, 기본 `127.0.0.1:3299`: `/api/health`, `/api/world/state`, `/api/world/observation`, `/api/world/events`, `/api/world/stream`, `/api/world/act`, `/api/world/simulate`, `/api/world/commit-plan`, `/api/world/chat`, `/api/world/sync`, `/api/assets/aria/:state.png`).
+  - 플레이 가능한 웹 성역 UI(`src/renderers/web-play/`) 및 헤드리스 CLI(`src/cli.js`: `inspect | tick | act | sim | replay | serve`).
+- **`plugins/yongyeon-bridge`** (`@ryuislabs/brain-plugin-yongyeon-bridge`):
+  - `yongyeon_world` 도구 3종(`observeAsync`, `actAsync`, `simulateRolloutAsync`), 용연 미실행 시 우아한 `online: false` 응답.
+- **다음 마일스톤**: MVP-3(`iso-25d` PixiJS v8 타일/수면 셰이더 뷰어) · MVP-4(`metaverse/` Ed25519 초대장·연합 객청 동기화).
