@@ -1395,7 +1395,7 @@ test('Yongyeon stdio MCP server subprocess executes initialize, tools/list, join
     assert.equal(init.result.serverInfo.name, 'yongyeon-hideout-mcp');
 
     const tools = await send(2, 'tools/list');
-    assert.equal(tools.result.tools.length, 9);
+    assert.equal(tools.result.tools.length, 10);
 
     const join = await send(3, 'tools/call', { name: 'yongyeon_join', arguments: { role: 'assistant' } });
     assert.equal(join.result.isError, false);
@@ -1428,6 +1428,14 @@ test('Yongyeon stdio MCP server subprocess executes initialize, tools/list, join
     });
     assert.equal(qUpd.result.isError, false);
     assert.equal(srv.kernel.getState().quests.find((q) => q.id === 'q_mcp').progress, 80);
+
+    // Cycle 7: 10th MCP tool (shared whiteboard)
+    const wbPin = await send(8, 'tools/call', {
+      name: 'yongyeon_pin_note',
+      arguments: { text: 'MCP 메모 테스트!', zoneId: 'archive', color: 'amber' },
+    });
+    assert.equal(wbPin.result.isError, false);
+    assert.equal(srv.kernel.getState().whiteboard[0].text, 'MCP 메모 테스트!');
 
     const st = srv.kernel.getState();
     assert.equal(st.entities.find((e) => e.id === 'hermes_mcp')?.zoneId, 'archive');
@@ -1795,6 +1803,45 @@ test('Cycle 5 time-machine replay, rollout analytics, and sanitized portable bac
     assert.ok(!serialized.includes(reg.token), 'Backup must NEVER leak peer tokens');
     assert.ok(!serialized.includes('PRIVATE KEY'), 'Backup must NEVER leak Ed25519 private keys');
     assert.ok(!serialized.includes('tokenHash'), 'Backup must NEVER leak token hashes');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Cycle 7 shared Whiteboard masks secrets and Hideout supports custom local bot recruit/dismiss', async () => {
+  const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false, syncIntervalMs: 0 });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    const pinned = await (await fetch(`${baseUrl}/api/world/whiteboard`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: '키 노출 금지 sk-1234567890abcdef', zoneId: 'archive', color: 'jade' }),
+    })).json();
+    assert.equal(pinned.ok, true);
+    assert.ok(!pinned.note.text.includes('sk-1234567890abcdef'));
+    assert.ok(pinned.note.text.includes('[REDACTED]'));
+
+    const del = await fetch(`${baseUrl}/api/world/whiteboard/${encodeURIComponent(pinned.note.id)}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    assert.equal(del.status, 200);
+
+    const bot = await (await fetch(`${baseUrl}/api/world/hideout/bots`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ botId: 'luna_custom', name: '루나', role: 'reviewer', zoneId: 'observatory' }),
+    })).json();
+    assert.equal(bot.ok, true);
+    assert.equal(bot.bot.provenance, 'world-local');
+
+    const bye = await fetch(`${baseUrl}/api/world/hideout/bots/luna_custom`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    assert.equal(bye.status, 200);
+    assert.equal(srv.kernel.getState().entities.some((e) => e.id === 'luna_custom'), false);
   } finally {
     await srv.close();
   }

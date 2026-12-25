@@ -1674,12 +1674,37 @@ async function boot() {
         if (r?.ok) { applyWorld(r.world); refreshZoneDrawer(); showSpeech('모두 모여 따뜻한 차를 나눴어요.'); }
       });
     } else if (drawerZoneId === 'archive') {
+      const notes = Array.isArray(world?.whiteboard) ? world.whiteboard : [];
       drawerBody.innerHTML = `
+        <div class="drawer-section">
+          <h4>📌 아지트 공용 화이트보드 (${notes.length})</h4>
+          <form class="drawer-form" id="drawer-wb-form">
+            <input type="text" id="wb-text" placeholder="팀에게 남길 메모 (<= 200자)..." required />
+            <button type="submit" class="btn btn-primary btn-sm">메모 붙이기</button>
+          </form>
+          <div class="drawer-list">
+            ${notes.length
+              ? notes.map((n) => `<div class="drawer-item"><div class="drawer-item-head"><span>${escapeHtml(n.authorName)}</span><button type="button" class="btn btn-sm btn-ghost drawer-wb-del" data-nid="${escapeHtml(n.id)}">✕</button></div><div>${escapeHtml(n.text)}</div></div>`).join('')
+              : '<p class="panel-note">아직 붙어 있는 화이트보드 메모가 없어요.</p>'}
+          </div>
+        </div>
         <div class="drawer-section">
           <h4>신념 & 저널 검색</h4>
           <input type="search" id="drawer-archive-q" placeholder="키워드로 검색..." style="padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--ink);" />
           <div class="drawer-list" id="drawer-archive-list"></div>
         </div>`;
+      drawerBody.querySelector('#drawer-wb-form')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const text = drawerBody.querySelector('#wb-text')?.value?.trim();
+        const r = await api('/api/world/whiteboard', { method: 'POST', body: JSON.stringify({ text, zoneId: 'archive', color: 'jade' }) });
+        if (r?.ok) { applyWorld(r.world); renderZoneDrawerBody(); showSpeech('화이트보드에 메모를 붙였어요.'); }
+      });
+      drawerBody.querySelectorAll('.drawer-wb-del').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const r = await api(`/api/world/whiteboard/${encodeURIComponent(btn.dataset.nid)}`, { method: 'DELETE' });
+          if (r?.ok) { applyWorld(r.world); renderZoneDrawerBody(); }
+        });
+      });
       const drawItems = (q = '') => {
         const term = q.trim().toLowerCase();
         const beliefs = (o.beliefs || []).filter((b) => !term || `${b.category} ${b.statement}`.toLowerCase().includes(term));
@@ -1795,7 +1820,30 @@ async function boot() {
             <button type="submit" class="btn btn-primary btn-sm">안전성 예측</button>
           </form>
           <pre class="drawer-pre" id="drawer-dryrun-out">명령을 입력해 부작용 없이 위험도를 미리 확인해 보세요.</pre>
+        </div>
+        <div class="drawer-section">
+          <h4>🤖 커스텀 동료 봇 영입 (world-local)</h4>
+          <form class="drawer-form" id="drawer-bot-form">
+            <input type="text" id="new-bot-name" placeholder="봇 이름 (예: 리뷰어 루나)" required />
+            <input type="text" id="new-bot-role" value="reviewer" placeholder="역할 (예: reviewer, designer)" />
+            <select id="new-bot-zone">
+              <option value="pond">연못 (pond)</option>
+              <option value="observatory">관측대 (observatory)</option>
+              <option value="craft">공방 (craft)</option>
+              <option value="archive">서고 (archive)</option>
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm">아지트에 영입</button>
+          </form>
         </div>`;
+      drawerBody.querySelector('#drawer-bot-form')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const name = drawerBody.querySelector('#new-bot-name')?.value?.trim();
+        const role = drawerBody.querySelector('#new-bot-role')?.value?.trim() || 'helper';
+        const zoneId = drawerBody.querySelector('#new-bot-zone')?.value || 'pond';
+        const r = await api('/api/world/hideout/bots', { method: 'POST', body: JSON.stringify({ name, role, zoneId }) });
+        if (r?.ok) { applyWorld(r.world); refreshZoneDrawer(); showSpeech(`'${name}' 봇을 아지트에 영입했어요!`); }
+        else if (r?.error) showSpeech(r.error);
+      });
       drawerBody.querySelector('#drawer-dryrun-form')?.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         const cmd = drawerBody.querySelector('#drawer-dryrun-cmd')?.value?.trim() || 'git status';

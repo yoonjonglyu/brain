@@ -1076,6 +1076,125 @@ export function createYongyeonServer({
         return;
       }
 
+      // ── Shared Sanctuary Whiteboard ──
+      if (pathname === '/api/world/whiteboard' && method === 'GET') {
+        sendJson(res, 200, { ok: true, notes: kernel.getState().whiteboard || [] });
+        return;
+      }
+
+      if (pathname === '/api/world/whiteboard' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const resAct = kernel.act({
+          type: 'pin_note',
+          actorId: body?.actorId || 'user',
+          authorName: body?.authorName,
+          zoneId: body?.zoneId,
+          color: body?.color,
+          text: body?.text,
+        });
+        if (!resAct.ok) {
+          sendJson(res, 400, { ok: false, error: resAct.violations.join('; '), world: kernel.getViewModel() });
+          return;
+        }
+        sendJson(res, 201, { ok: true, note: resAct.nextState.whiteboard[0], notes: resAct.nextState.whiteboard, world: kernel.getViewModel() });
+        return;
+      }
+
+      const wbDeleteMatch = pathname.match(/^\/api\/world\/whiteboard\/([^/]+)$/);
+      if (wbDeleteMatch && method === 'DELETE') {
+        const noteId = decodeURIComponent(wbDeleteMatch[1]);
+        const resAct = kernel.act({ type: 'unpin_note', actorId: 'user', noteId });
+        if (!resAct.ok) {
+          sendJson(res, 404, { ok: false, error: resAct.violations.join('; ') });
+          return;
+        }
+        sendJson(res, 200, { ok: true, notes: resAct.nextState.whiteboard, world: kernel.getViewModel() });
+        return;
+      }
+
+      // ── Custom Local Hideout Bot Recruitment / Dismissal ──
+      if (pathname === '/api/world/hideout/bots' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const name = sanitizePublicText(body?.name || '', 40);
+        if (!name) {
+          sendJson(res, 400, { ok: false, error: 'Bot name is required' });
+          return;
+        }
+        const botId = sanitizePublicText(body?.botId || `bot_${Date.now().toString(36)}`, 40).replace(/[^a-zA-Z0-9_-]/g, '_');
+        const resAct = kernel.act({
+          type: 'register_bot',
+          actorId: 'user',
+          botId,
+          name,
+          role: sanitizePublicText(body?.role || 'helper', 24),
+          zoneId: body?.zoneId || 'pond',
+          accentColor: body?.accentColor || '#a78bfa',
+          bio: sanitizePublicText(body?.bio || '아지트에 새로 합류한 동료 봇', 120),
+          provenance: 'world-local',
+          currentTask: sanitizePublicText(body?.currentTask || '대기 중', 80),
+        });
+        if (!resAct.ok) {
+          sendJson(res, 400, { ok: false, error: resAct.violations.join('; ') });
+          return;
+        }
+        sendJson(res, 201, {
+          ok: true,
+          bot: resAct.nextState.entities.find((e) => e.id === botId),
+          world: kernel.getViewModel(),
+        });
+        return;
+      }
+
+      const hideoutBotDelMatch = pathname.match(/^\/api\/world\/hideout\/bots\/([^/]+)$/);
+      if (hideoutBotDelMatch && method === 'DELETE') {
+        const botId = decodeURIComponent(hideoutBotDelMatch[1]);
+        peerGateway.removePeer(botId);
+        const resAct = kernel.act({ type: 'remove_bot', actorId: 'user', botId });
+        if (!resAct.ok) {
+          sendJson(res, 404, { ok: false, error: resAct.violations.join('; ') });
+          return;
+        }
+        sendJson(res, 200, { ok: true, botId, world: kernel.getViewModel() });
+        return;
+      }
+
+      const peerWbMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)\/whiteboard$/);
+      if (peerWbMatch && method === 'POST') {
+        const botId = decodeURIComponent(peerWbMatch[1]);
+        const auth = peerGateway.authenticate(botId, req.headers.authorization);
+        if (!auth.ok) {
+          sendJson(res, auth.status, { ok: false, error: auth.error });
+          return;
+        }
+        if (auth.peer.trustScope !== 'hideout') {
+          sendJson(res, 403, { ok: false, error: 'Whiteboard requires hideout scope' });
+          return;
+        }
+        const rate = peerGateway.checkRateLimit(botId);
+        if (!rate.ok) {
+          sendJson(res, 429, { ok: false, error: rate.error });
+          return;
+        }
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const resAct = kernel.act({
+          type: 'pin_note',
+          actorId: botId,
+          authorName: auth.peer.name,
+          zoneId: body?.zoneId || 'archive',
+          color: body?.color || 'amber',
+          text: body?.text,
+        });
+        if (!resAct.ok) {
+          sendJson(res, 400, { ok: false, error: resAct.violations.join('; ') });
+          return;
+        }
+        sendJson(res, 201, { ok: true, note: resAct.nextState.whiteboard[0], notes: resAct.nextState.whiteboard, world: kernel.getViewModel() });
+        return;
+      }
+
       // ── Shared Hideout Quest / Mission Board ──
       if (pathname === '/api/world/quests' && method === 'GET') {
         sendJson(res, 200, { ok: true, quests: kernel.getState().quests || [] });

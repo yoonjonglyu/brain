@@ -108,6 +108,7 @@ export const VALID_COLLAB_KINDS = new Set([
 export const VALID_BOT_PROVENANCES = new Set(['brain-session', 'brain-profile', 'external-peer', 'world-local']);
 export const VALID_QUEST_STATUSES = new Set(['open', 'in_progress', 'review', 'done']);
 export const VALID_QUEST_PRIORITIES = new Set(['low', 'normal', 'high']);
+export const VALID_NOTE_COLORS = new Set(['jade', 'amber', 'ink', 'rose']);
 
 export function transition(state, action, ctx = {}) {
   const next = structuredClone(state);
@@ -1165,6 +1166,45 @@ export function transition(state, action, ctx = {}) {
         lighting: next.atmosphere.lighting,
         lightingOverride: next.atmosphere.lightingOverride || 'auto',
       });
+      break;
+    }
+
+    case 'pin_note': {
+      next.whiteboard = Array.isArray(next.whiteboard) ? [...next.whiteboard] : [];
+      const text = sanitizePublicText(action.text || '', 200);
+      if (!text) {
+        violations.push('Whiteboard note text is required');
+        break;
+      }
+      const noteId = sanitizePublicText(action.noteId || `note_${nextSeq}`, 48).replace(/[^a-zA-Z0-9_-]/g, '_');
+      const zoneId = getZone(next, action.zoneId) ? action.zoneId : 'archive';
+      const color = VALID_NOTE_COLORS.has(action.color) ? action.color : 'jade';
+      const author = getEntity(next, actorId);
+      const authorName = sanitizePublicText(action.authorName || author?.name || actorId || '주인님', 40);
+      const note = {
+        id: noteId,
+        authorId: actorId,
+        authorName,
+        zoneId,
+        color,
+        text,
+        at: nowIso,
+      };
+      next.whiteboard = [note, ...next.whiteboard.filter((n) => n.id !== noteId)].slice(0, 20);
+      emit('pin_note', `${authorName}이(가) 화이트보드에 메모를 남김`, { noteId, zoneId, color });
+      break;
+    }
+
+    case 'unpin_note': {
+      next.whiteboard = Array.isArray(next.whiteboard) ? [...next.whiteboard] : [];
+      const noteId = String(action.noteId || '');
+      const before = next.whiteboard.length;
+      next.whiteboard = next.whiteboard.filter((n) => n.id !== noteId);
+      if (next.whiteboard.length === before) {
+        violations.push(`Whiteboard note '${noteId}' not found`);
+        break;
+      }
+      emit('unpin_note', `화이트보드 메모(${noteId}) 제거`, { noteId });
       break;
     }
 

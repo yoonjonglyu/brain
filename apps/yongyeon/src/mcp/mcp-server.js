@@ -126,6 +126,19 @@ export const MCP_TOOLS = [
       required: ['questId'],
     },
   },
+  {
+    name: 'yongyeon_pin_note',
+    description: 'Pin a sanitized sticky note on the shared Yongyeon Whiteboard (hideout scope only).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: 'Note content (<= 200 chars)' },
+        zoneId: { type: 'string', enum: ['pond', 'nest', 'archive', 'craft', 'observatory', 'courtyard'] },
+        color: { type: 'string', enum: ['jade', 'amber', 'ink', 'rose'] },
+      },
+      required: ['text'],
+    },
+  },
 ];
 
 export function createYongyeonMcpServer({
@@ -267,6 +280,18 @@ export function createYongyeonMcpServer({
             },
           }
         );
+      }
+      case 'yongyeon_pin_note': {
+        await ensureJoined();
+        return await requestJson(`/api/world/peers/${encodeURIComponent(cleanBotId)}/whiteboard`, {
+          method: 'POST',
+          auth: true,
+          body: {
+            text: args.text,
+            zoneId: args.zoneId,
+            color: args.color,
+          },
+        });
       }
       default:
         throw new Error(`Unknown tool: ${toolName}`);

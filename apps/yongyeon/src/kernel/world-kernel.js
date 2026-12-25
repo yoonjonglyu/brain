@@ -17,6 +17,7 @@ export class YongyeonKernel {
     if (!Array.isArray(loaded.pendingApprovals)) loaded.pendingApprovals = [];
     if (!Array.isArray(loaded.collabLog)) loaded.collabLog = [];
     if (!Array.isArray(loaded.quests)) loaded.quests = [];
+    if (!Array.isArray(loaded.whiteboard)) loaded.whiteboard = [];
     if (!('miniGame' in loaded)) loaded.miniGame = null;
     if (!('dollProfile' in loaded)) loaded.dollProfile = null;
     if (Array.isArray(loaded.zones)) {
@@ -151,6 +152,7 @@ export class YongyeonKernel {
       pendingApprovals: this.state.pendingApprovals || [],
       collabLog: this.state.collabLog || [],
       quests: this.state.quests || [],
+      whiteboard: this.state.whiteboard || [],
       miniGame: this.state.miniGame || null,
       dollProfile: this.state.dollProfile || null,
       recentEvents: this.listEvents(25),
