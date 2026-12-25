@@ -131,6 +131,21 @@ export class HarnessSpec {
     if (this.c4_skills.length > 0) {
       section += `  <available_skills>${escapeXml(this.c4_skills.join(', '))}</available_skills>\n`;
     }
+    const workingMem = Array.isArray(this.c3_memory?.working_memory)
+      ? this.c3_memory.working_memory.filter((m: unknown) => m !== null && m !== undefined && String(m).trim()).slice(0, 4)
+      : [];
+    if (workingMem.length > 0) {
+      section += `  <memory_hints>\n${workingMem.map((m: unknown) => `    - ${escapeXml(String(m).slice(0, 140))}`).join('\n')}\n  </memory_hints>\n`;
+    }
+    if (this.c6_scripts.length > 0) {
+      section += `  <scripts>${escapeXml(this.c6_scripts.join(', '))}</scripts>\n`;
+    }
+    if (this.c7_subagents.length > 0) {
+      section += `  <subagents>${escapeXml(this.c7_subagents.join(', '))}</subagents>\n`;
+    }
+    if (this.c8_plugins.length > 0) {
+      section += `  <plugins>${escapeXml(this.c8_plugins.join(', '))}</plugins>\n`;
+    }
     section += `</harness2_specification>\n`;
     return section;
   }

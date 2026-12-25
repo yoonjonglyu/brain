@@ -8,6 +8,7 @@ import { isTestEnvironment } from '../../infra/paths.js';
 import { runWithAbortTimeout, extractJsonObject } from '../../infra/async-utils.js';
 import HarnessSpec, { HarnessSpecData } from './harness2-spec.js';
 import domainLibrary, { DomainLibrary } from '../memory/domain-library.js';
+import { defaultDecisionEngine } from '../../models/decision/index.js';
 import type { Session, EngineResult } from 'types';
 
 export interface ProposeResult {
@@ -90,6 +91,48 @@ export class Harness2Loop {
    * Evaluates whether the candidate harness fits the user's actual task requirements and collects scores and contrastive evidence.
    */
   async probeAsync(candidate: HarnessSpec, taskPrompt: string): Promise<ProbeResult> {
+    const base = this.probe(candidate, taskPrompt);
+
+    // Fast calibrated System 1 scorer (records into CalibrationLedger with zero heavy LLM latency)
+    let sys1Score: number | null = null;
+    let sys1Source = '';
+    let sys1Conf = 0;
+    try {
+      const scored = await defaultDecisionEngine.score(
+        {
+          task: 'harness2_probe',
+          state: {
+            valid: true,
+            safetyScore: base.safetyScore,
+            specificityScore: base.specificityScore,
+            domain: candidate.metadata?.domain || 'general',
+            candidateType: candidate.metadata?.candidateType || 'custom',
+            promptLength: String(taskPrompt || '').length,
+          },
+        },
+        `Rate fitness of ${candidate.metadata?.candidateType || 'custom'} harness for task`,
+        ['safety', 'specificity', 'domain_fit']
+      );
+      sys1Source = scored.source;
+      sys1Conf = scored.confidence;
+      if (scored.confidence >= 0.7 && typeof scored.value === 'number' && Number.isFinite(scored.value)) {
+        sys1Score = Math.max(0, Math.min(1, scored.value));
+      }
+    } catch (err: any) {
+      logger.debug(`[Harness² Probe] System 1 scorer skipped: ${err?.message || err}`);
+    }
+
+    if (sys1Score !== null) {
+      const totalScore = Number(((base.totalScore * 0.65) + (sys1Score * 0.35)).toFixed(4));
+      return {
+        candidateType: base.candidateType,
+        safetyScore: base.safetyScore,
+        specificityScore: base.specificityScore,
+        totalScore,
+        evidence: `${base.evidence} | system1=${sys1Source}(score=${sys1Score.toFixed(2)}, conf=${sys1Conf.toFixed(2)})`,
+      };
+    }
+
     let modelMgr: any = null;
     try {
       const mod = await import('../../models/index.js');
@@ -152,7 +195,7 @@ export class Harness2Loop {
     }
 
     // Deterministic fallback for offline / test environments
-    return this.probe(candidate, taskPrompt);
+    return base;
   }
 
   probe(candidate: HarnessSpec, _taskPrompt: string): ProbeResult {
@@ -193,26 +236,62 @@ export class Harness2Loop {
     domainCandidate: HarnessSpec,
     probeResults: Record<string, ProbeResult> = {}
   ): HarnessSpec {
-    logger.info(`[Harness² Compose] Performing contrastive synthesis between Invariant and Domain candidates...`);
+    const invScore = Number(probeResults.invariant?.totalScore ?? 0.5);
+    const domScore = Number(probeResults.domain?.totalScore ?? 0.5);
+    const diff = invScore - domScore;
+    const winner: 'invariant' | 'domain' | 'balanced' =
+      diff >= 0.15 ? 'invariant' : diff <= -0.15 ? 'domain' : 'balanced';
+    const strategy =
+      winner === 'invariant'
+        ? 'invariant-led'
+        : winner === 'domain'
+          ? 'domain-led'
+          : 'balanced-synthesis';
+
+    logger.info(`[Harness² Compose] Strategy=${strategy} (inv=${invScore.toFixed(2)}, dom=${domScore.toFixed(2)})`);
+
+    // Guardrails ALWAYS take the union so safety can never be weakened by scoring
+    const mergedGuards = Array.from(new Set([...invariantCandidate.c2_guards, ...domainCandidate.c2_guards]));
+    let selectedPrompt = domainCandidate.c1_prompt;
+    let selectedSkills = Array.from(new Set([...invariantCandidate.c4_skills, ...domainCandidate.c4_skills]));
+    let selectedGuidance = '';
+
+    if (winner === 'invariant') {
+      selectedPrompt = invariantCandidate.c1_prompt;
+      selectedSkills = Array.from(new Set([...baseHarness.c4_skills, ...invariantCandidate.c4_skills]));
+      const domSnippet = domainCandidate.c5_tool_guidance
+        ? `\n\n${domainCandidate.c5_tool_guidance.slice(0, 240)}`
+        : '';
+      selectedGuidance = `${invariantCandidate.c5_tool_guidance}${domSnippet}`.trim();
+    } else if (winner === 'domain') {
+      selectedPrompt = domainCandidate.c1_prompt;
+      selectedSkills = Array.from(new Set([...invariantCandidate.c4_skills, ...domainCandidate.c4_skills]));
+      selectedGuidance = `${domainCandidate.c5_tool_guidance}\n\n${invariantCandidate.c5_tool_guidance}`.trim();
+    } else {
+      selectedPrompt = domainCandidate.c1_prompt;
+      selectedSkills = Array.from(new Set([...invariantCandidate.c4_skills, ...domainCandidate.c4_skills]));
+      selectedGuidance = invScore >= domScore
+        ? `${invariantCandidate.c5_tool_guidance}\n\n${domainCandidate.c5_tool_guidance}`.trim()
+        : `${domainCandidate.c5_tool_guidance}\n\n${invariantCandidate.c5_tool_guidance}`.trim();
+    }
 
     const composedDelta: HarnessSpecData = {
-      // Adopt guardrails from Invariant
-      c2_guards: Array.from(new Set([...invariantCandidate.c2_guards, ...domainCandidate.c2_guards])),
-      // Adopt skills and prompt from Domain
-      c1_prompt: domainCandidate.c1_prompt,
-      c4_skills: Array.from(new Set([...invariantCandidate.c4_skills, ...domainCandidate.c4_skills])),
-      // Combine core tool guidance rules from both candidates
-      c5_tool_guidance: `${invariantCandidate.c5_tool_guidance}\n\n${domainCandidate.c5_tool_guidance}`.trim(),
+      c2_guards: mergedGuards,
+      c1_prompt: selectedPrompt,
+      c4_skills: selectedSkills,
+      c5_tool_guidance: selectedGuidance,
       metadata: {
         scope: 'harness2-composed',
         composedFrom: ['invariant', 'domain'],
+        winner,
+        strategy,
         probeScores: probeResults,
         composedAt: new Date().toISOString(),
       },
     };
 
     const finalHarness = HarnessSpec.inherit(baseHarness, composedDelta);
-    logger.info(`[Harness² Compose] Final refined harness successfully synthesized.`);
+    logger.info(`[Harness² Compose] Final refined harness successfully synthesized (winner=${winner}).`);
     return finalHarness;
   }
 

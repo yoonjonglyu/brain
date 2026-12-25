@@ -219,6 +219,7 @@ export class BrainRunner {
     if (session.context) {
       delete session.context._turnMemoryRecall;
       delete session.context._turnCrossChannelLines;
+      session.context._lastTurnFailed = Boolean(result?.error || result?.isLoopBreaker);
     }
     // Do not pollute conversation history with interim HITL pause prompts; the pending
     // turn is frozen in session.interrupted and will be recorded once resumed to completion.
@@ -353,7 +354,26 @@ export class BrainRunner {
       };
 
       try {
-        const result = await engine.run(session, userInput, history, wrappedProgress);
+        let result: EngineResult;
+        if (this.shouldUseRecursiveHarness(session, userInput)) {
+          const { default: harness2Loop } = await import('./harness2-loop.js');
+          result = await harness2Loop.runWithRefinedHarness(
+            session,
+            userInput,
+            async (sess: Session, refinedHarness: any, prompt: string) => {
+              const prevGuidance = sess.context?.guidance;
+              if (!sess.context) sess.context = {};
+              sess.context.guidance = refinedHarness.toSystemPromptSection();
+              try {
+                return await engine.run(sess, prompt, history, wrappedProgress);
+              } finally {
+                sess.context.guidance = prevGuidance;
+              }
+            }
+          );
+        } else {
+          result = await engine.run(session, userInput, history, wrappedProgress);
+        }
         if (result?.interrupted) {
           emitAgentActivityFromSignal(runSessionId, { type: 'interrupt' });
         } else if (result?.error) {
@@ -372,6 +392,36 @@ export class BrainRunner {
         }
       }
     }));
+  }
+
+  /**
+   * Determines whether a turn should automatically engage Harness² PPC recursion
+   * (e.g., explicit opt-in, failure recovery, or complex domain tasks with learned guidance).
+   */
+  public shouldUseRecursiveHarness(session: Session, userInput: string): boolean {
+    if (!session || !userInput) return false;
+    if (session.context?.forceHarness2 === true) return true;
+    if (session.context?.unattendedDoll === true) return false;
+    if (config.get('harness.autoRecursive', true) === false) return false;
+
+    const isTestRun = process.env.NODE_ENV === 'test' || process.env.BRAIN_TEST_RUN === 'true';
+    if (isTestRun) return false;
+
+    const profileId = session.profile?.profileId || session.context?.role || 'developer';
+    const isConversational =
+      profileId === 'chat' ||
+      Boolean(session.profile?.isConversational) ||
+      session.profile?.category === 'persona' ||
+      isPersonaProfile(session.profile, profileId);
+    if (isConversational) return false;
+
+    if (session.context?._lastTurnFailed === true) return true;
+
+    const trimmed = String(userInput).trim();
+    if (trimmed.length < 40) return false;
+    const domain = domainLibrary.detectDomain(trimmed);
+    if (!domain || domain === 'general') return false;
+    return domainLibrary.getDomainGuidance(domain).length > 0;
   }
 
   /**

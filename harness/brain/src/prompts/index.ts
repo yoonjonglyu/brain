@@ -488,12 +488,13 @@ export class PromptBook {
       ? skillLoader.buildCatalogXml(plan.activeSkill?.name, compactMode ? 28 : 42, profile?.standardSkills, !showPullCatalog)
       : '';
 
-    // 4.6 Domain lessons: push only when caller explicitly requests it; otherwise expose index for LLM pull
+    // 4.6 Domain lessons: push when caller explicitly requests it OR conditionally on failure recovery for non-general domains
     const targetDomain = options.domain || domainLibrary.detectDomain(userInput);
+    const recoverFromFailure = Boolean(options.session?.context?._lastTurnFailed) && targetDomain !== 'general';
     const shouldInjectDomainLessons =
       !isChar &&
       options.includeDomainLessons !== false &&
-      (options.includeDomainLessons === true || options.pullDomainLessons === true) &&
+      (options.includeDomainLessons === true || options.pullDomainLessons === true || recoverFromFailure) &&
       (options.iteration || 0) === 0;
 
     const domainLessonsXml = shouldInjectDomainLessons ? domainLibrary.buildXmlGuidance(targetDomain, compactMode ? 1 : 2) : '';

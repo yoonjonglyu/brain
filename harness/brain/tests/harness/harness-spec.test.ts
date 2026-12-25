@@ -8,6 +8,8 @@ import HarnessSpec from '../../src/core/engine/harness2-spec.js';
 import domainLibraryDefault from '../../src/core/memory/domain-library.js';
 import harness2Loop from '../../src/core/engine/harness2-loop.js';
 import runner from '../../src/core/engine/runner.js';
+import promptBook from '../../src/prompts/index.js';
+import { defaultDecisionEngine } from '../../src/models/decision/index.js';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 
@@ -135,6 +137,68 @@ async function runHarness2Tests() {
   const guidanceRes = await runner.handleSlashCommand(session, '/harness2 guidance software-engineering');
   assert.ok(guidanceRes!.output.includes('Harness² Guidance for [software-engineering]'), 'Must return guidance');
   console.log('    ✅ Runner /harness2 commands (status, reflect, guidance) verified');
+
+  // Test 5: Full c1..c8 serialization, score-driven compose, System 1 probe & auto-trigger
+  console.log('\n  🎯 5. Testing c3/c6/c7/c8 serialization, score-driven compose, System 1 probe & recovery injection...');
+  const fullSpec = new HarnessSpec({
+    c1_prompt: 'Specialist',
+    c2_guards: ['safety'],
+    c3_memory: { working_memory: ['remember-x'] },
+    c4_skills: ['file'],
+    c5_tool_guidance: 'Check params',
+    c6_scripts: ['verify.mjs'],
+    c7_subagents: ['reviewer'],
+    c8_plugins: ['yongyeon-bridge'],
+  });
+  const fullXml = fullSpec.toSystemPromptSection();
+  assert.ok(fullXml.includes('<memory_hints>') && fullXml.includes('remember-x'));
+  assert.ok(fullXml.includes('<scripts>verify.mjs</scripts>'));
+  assert.ok(fullXml.includes('<subagents>reviewer</subagents>'));
+  assert.ok(fullXml.includes('<plugins>yongyeon-bridge</plugins>'));
+
+  const emptyXml = new HarnessSpec({ c1_prompt: 'Minimal' }).toSystemPromptSection();
+  assert.ok(!emptyXml.includes('<memory_hints>') && !emptyXml.includes('<scripts>'));
+
+  // Score-driven compose selects winner properly while keeping guard union
+  const invLed = harness2Loop.compose(baseSpec, invariantCandidate, domainCandidate, {
+    invariant: { candidateType: 'invariant', safetyScore: 1, specificityScore: 0.9, totalScore: 0.95, evidence: 'high' },
+    domain: { candidateType: 'domain', safetyScore: 0.4, specificityScore: 0.3, totalScore: 0.35, evidence: 'low' },
+  });
+  assert.strictEqual(invLed.metadata.winner, 'invariant');
+  assert.strictEqual(invLed.metadata.strategy, 'invariant-led');
+  assert.ok(invLed.c2_guards.includes('coding'), 'Safety guard union must remain intact');
+
+  const domLed = harness2Loop.compose(baseSpec, invariantCandidate, domainCandidate, {
+    invariant: { candidateType: 'invariant', safetyScore: 0.4, specificityScore: 0.2, totalScore: 0.3, evidence: 'low' },
+    domain: { candidateType: 'domain', safetyScore: 0.9, specificityScore: 0.95, totalScore: 0.92, evidence: 'high' },
+  });
+  assert.strictEqual(domLed.metadata.winner, 'domain');
+  assert.strictEqual(domLed.metadata.strategy, 'domain-led');
+
+  // System 1 probeAsync records into defaultDecisionEngine.ledger
+  const beforeDecs = defaultDecisionEngine.ledger.getMetricsSummary().totalDecisions;
+  const asyncProbe = await harness2Loop.probeAsync(invariantCandidate, task);
+  const afterDecs = defaultDecisionEngine.ledger.getMetricsSummary().totalDecisions;
+  assert.ok(afterDecs > beforeDecs, 'probeAsync must record into System 1 CalibrationLedger');
+  assert.ok(asyncProbe.totalScore > 0);
+
+  // shouldUseRecursiveHarness opt-in & safety
+  assert.strictEqual(runner.shouldUseRecursiveHarness({ sessionId: 's', profile: { profileId: 'developer' }, context: { forceHarness2: true } } as any, 'hi'), true);
+  assert.strictEqual(runner.shouldUseRecursiveHarness({ sessionId: 's', profile: { profileId: 'chat', isConversational: true }, context: {} } as any, 'hello'), false);
+
+  // Conditional failure-recovery domain lesson injection
+  const cleanPrompt = promptBook.compose('developer', '', ['agent'], 'hello', {
+    session: { sessionId: 't-clean', profile: { profileId: 'developer', skills: ['file'] }, context: { role: 'developer', _lastTurnFailed: false }, history: [] } as any,
+  });
+  const failPrompt = promptBook.compose('developer', '', ['agent'], 'Fix Docker deployment container crash', {
+    session: { sessionId: 't-fail', profile: { profileId: 'developer', skills: ['file'] }, context: { role: 'developer', _lastTurnFailed: true }, history: [] } as any,
+  });
+  assert.ok(!cleanPrompt.user.includes('<domain_lessons'), 'Clean greeting must not inject domain lessons');
+  assert.ok(
+    failPrompt.user.includes('<domain_lessons') || failPrompt.user.includes('devops') || failPrompt.system.includes('domain'),
+    'Failure recovery turn on known domain should attempt domain lesson injection'
+  );
+  console.log('    ✅ Score-driven PPC, System 1 probe ledger & failure-recovery injection verified');
 
   // Close open SQLite database handle before removing directory
   if (domainLib && typeof domainLib.close === 'function') domainLib.close();
