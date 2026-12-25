@@ -641,5 +641,8 @@ export class BrainRunner {
   }
 }
 
+import { registerRunnerFacade } from '../../kernel/contracts/runner.js';
+
 const defaultRunner = BrainRunner.getInstance();
+registerRunnerFacade(defaultRunner);
 export default defaultRunner;

@@ -29,6 +29,11 @@ import {
   abortActiveSession,
 } from '../agent-tools/voice/index.js';
 import { generateCharacterSoftLanding } from '../modules/character/soft-landing.js';
+import { commandRegistry } from '../commands/index.js';
+import pluginLoader, { mcpClientManager } from '../plugins/index.js';
+import { desktopDriver } from '../modules/desktop/desktop-driver.js';
+import { registerSelfIntrospectionHooks } from '../agent-tools/self/introspection-hooks.js';
+import { defaultBrainRuntime } from './brain-runtime.js';
 import { registerCharacterListeners } from '../modules/character/index.js';
 import { agentChronicle, registerChronicleListeners } from '../modules/chronicle/index.js';
 import { dollManager, registerDollListeners } from '../modules/dolls/index.js';
@@ -147,5 +152,28 @@ export function bootstrapBrainComposition(): void {
   registerTaskClassifierHooks({
     lookupIntent: (category, text) => intentDictionary.lookup(category, text),
     matchSemanticAsync: (userInput) => semanticMatcher.matchSpecializedModelAsync(userInput),
+  });
+
+  // 7. Read-only self-introspection hooks (prevents agent-tools/self -> upper cycles)
+  registerSelfIntrospectionHooks({
+    getToolRegistry: () => skills,
+    getCommandRegistry: () => commandRegistry,
+    getPluginLoader: () => pluginLoader,
+    getMcpClientManager: () => mcpClientManager,
+    getDollManager: () => dollManager,
+  });
+
+  // 8. Unified BrainRuntime disposal services (lazy dispose-only; no eager start side-effects)
+  defaultBrainRuntime.registerService({
+    name: 'mcp-client',
+    dispose: () => mcpClientManager.closeAll(),
+  });
+  defaultBrainRuntime.registerService({
+    name: 'plugin-loader',
+    dispose: async () => { await pluginLoader.unloadAll(); },
+  });
+  defaultBrainRuntime.registerService({
+    name: 'desktop-driver',
+    dispose: () => desktopDriver.dispose(),
   });
 }

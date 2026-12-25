@@ -6,6 +6,7 @@ import http from 'http';
 import path from 'path';
 import url from 'url';
 import PATHS from '../../infra/paths.js';
+import logger from '../../infra/log/index.js';
 import config from '../../infra/config/index.js';
 import { PACKAGE_VERSION } from '../../infra/version.js';
 import brainUpdater from '../../infra/updater.js';
@@ -30,12 +31,16 @@ export function closeDashboardStreams(): void {
   for (const client of Array.from(activeSseClients)) {
     try {
       client.cleanup();
-    } catch {}
+    } catch (err: any) {
+      logger.debug(`[DashboardRoutes] SSE client cleanup skipped: ${err?.message || err}`);
+    }
     try {
       if (!client.res.writableEnded && !client.res.destroyed) {
         client.res.end();
       }
-    } catch {}
+    } catch (err: any) {
+      logger.debug(`[DashboardRoutes] SSE client end skipped: ${err?.message || err}`);
+    }
   }
   activeSseClients.clear();
 }
@@ -74,7 +79,9 @@ function readGatewayStatusSnapshot() {
         daemonRunning = isPidAlive(parsed);
       }
     }
-  } catch {}
+  } catch (err: any) {
+    logger.debug(`[DashboardRoutes] Failed reading gateway.pid: ${err?.message || err}`);
+  }
 
   try {
     const hbFile = path.join(PATHS.gateway, 'heartbeat.json');
@@ -89,7 +96,9 @@ function readGatewayStatusSnapshot() {
         daemonRunning = isPidAlive(hb.pid);
       }
     }
-  } catch {}
+  } catch (err: any) {
+    logger.debug(`[DashboardRoutes] Failed reading heartbeat.json: ${err?.message || err}`);
+  }
 
   let gates = { total: 0, pending: 0 };
   try {
@@ -101,7 +110,9 @@ function readGatewayStatusSnapshot() {
       typeof store.countByStatus === 'function'
         ? store.countByStatus()
         : { total: store.list().length, pending: store.list('pending').length };
-  } catch {}
+  } catch (err: any) {
+    logger.debug(`[DashboardRoutes] Failed reading GateStore counts: ${err?.message || err}`);
+  }
 
   const telegramConfigured = Boolean(config.get('gateway.telegram.botToken'));
   const telegramConnected =
@@ -163,7 +174,9 @@ export function buildDashboardOverview() {
   };
   try {
     budgetSummary = costLedger.getSummary();
-  } catch {}
+  } catch (err: any) {
+    logger.debug(`[DashboardRoutes] Failed reading budget summary: ${err?.message || err}`);
+  }
 
   const sessions = stateManager
     .viewSessions()
@@ -209,7 +222,9 @@ export function buildDashboardOverview() {
         ? manifest.tier0.immutablePaths.length
         : 0,
     };
-  } catch {}
+  } catch (err: any) {
+    logger.debug(`[DashboardRoutes] Failed reading RSI summary: ${err?.message || err}`);
+  }
 
   let dollSummary: any = { initialized: false, mounted: false };
   try {
@@ -233,7 +248,9 @@ export function buildDashboardOverview() {
         pendingAnchors: snap.beliefs.filter((b) => b.status === 'pending_hitl').length,
       };
     }
-  } catch {}
+  } catch (err: any) {
+    logger.debug(`[DashboardRoutes] Failed reading Doll summary: ${err?.message || err}`);
+  }
 
   return {
     timestamp: new Date(nowMs).toISOString(),
@@ -387,13 +404,17 @@ export async function handleDashboardRoutes(
       if (res.writableEnded || res.destroyed) return;
       try {
         res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-      } catch {}
+      } catch (err: any) {
+        logger.debug(`[DashboardRoutes] SSE write skipped: ${err?.message || err}`);
+      }
     };
 
     const sendSnapshot = () => {
       try {
         writeEvent('snapshot', buildDashboardOverview());
-      } catch {}
+      } catch (err: any) {
+        logger.debug(`[DashboardRoutes] SSE snapshot build failed: ${err?.message || err}`);
+      }
     };
 
     sendSnapshot();

@@ -138,7 +138,9 @@ function cancelledGatewayLocale(sessionId: string, message: any): SupportedLocal
     if (stateManager.viewSessions().includes(sessionId)) {
       explicit = stateManager.loadSession(sessionId).context?.locale;
     }
-  } catch {}
+  } catch (err: any) {
+    logger.debug(`[Gateway] Cancelled locale lookup skipped: ${err?.message || err}`);
+  }
   const locale = gatewayLocale(explicit, channelLocale);
   if (message && typeof message === 'object') message._brainGatewayLocale = locale;
   return locale;
@@ -181,7 +183,9 @@ export async function main(): Promise<void> {
     if (path.resolve(process.cwd()) !== resolvedGlobalWorkspace) {
       process.chdir(resolvedGlobalWorkspace);
     }
-  } catch {}
+  } catch (err: any) {
+    logger.debug(`[Gateway] chdir to global workspace skipped: ${err?.message || err}`);
+  }
   console.log(`[Gateway Runner] Global Workspace Root: ${resolvedGlobalWorkspace}`);
   const bootApprovalMode = approvalGrantManager.getMode();
   const bootApprovalDetail =
@@ -794,7 +798,9 @@ export async function main(): Promise<void> {
   try {
     fs.mkdirSync(PATHS.gateway, { recursive: true });
     fs.writeFileSync(pidFile, String(process.pid), 'utf8');
-  } catch (_) {}
+  } catch (err: any) {
+    logger.debug(`[Gateway] Failed writing gateway.pid: ${err?.message || err}`);
+  }
 
   const enabledPlatforms = gateway.getEnabledPlatforms();
   console.log(
@@ -831,7 +837,9 @@ export async function main(): Promise<void> {
         }),
         'utf8'
       );
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[Gateway] Failed writing heartbeat.json: ${err?.message || err}`);
+    }
   };
   writeHeartbeat();
 
@@ -852,7 +860,8 @@ export async function main(): Promise<void> {
       }
       assistant.stopWorker();
       assistant.close();
-      await desktopDriver.dispose();
+      const { defaultBrainRuntime } = await import('./composition/brain-runtime.js');
+      await defaultBrainRuntime.shutdown();
       await gateway.close();
       stateManager.close();
       closeAllSqliteDatabases();
@@ -861,9 +870,13 @@ export async function main(): Promise<void> {
           if (fs.readFileSync(pidFile, 'utf8').trim() === String(process.pid)) {
             fs.unlinkSync(pidFile);
           }
-        } catch (_) {}
+        } catch (err: any) {
+          logger.debug(`[Gateway] Failed removing gateway.pid: ${err?.message || err}`);
+        }
       }
-    } catch (_) {}
+    } catch (err: any) {
+      logger.debug(`[Gateway] cleanupResources error: ${err?.message || err}`);
+    }
   };
 
   gateway.setStopHandler(cleanupResources);
@@ -886,11 +899,17 @@ export async function main(): Promise<void> {
           if (fs.existsSync(controlFile)) {
             const raw = JSON.parse(fs.readFileSync(controlFile, 'utf8'));
             if (raw && (raw.action === 'reload' || raw.action === 'stop') && Number(raw.requestedAt || 0) > daemonStartedAt) {
-              try { fs.unlinkSync(controlFile); } catch (_) {}
+              try {
+                fs.unlinkSync(controlFile);
+              } catch (err: any) {
+                logger.debug(`[Gateway] Failed unlinking control.json: ${err?.message || err}`);
+              }
               await shutdown(`control:${raw.action}`);
             }
           }
-        } catch (_) {}
+        } catch (err: any) {
+          logger.debug(`[Gateway] control.json poll error: ${err?.message || err}`);
+        }
       }, 2000);
       controlTimer.unref();
 
@@ -902,7 +921,9 @@ export async function main(): Promise<void> {
           writeHeartbeat();
           const status = await gateway.getStatus();
           logger.debug(`[Gateway Daemon] Heartbeat: ${JSON.stringify(status)}`);
-        } catch (_) {}
+        } catch (err: any) {
+          logger.debug(`[Gateway] healthTimer tick error: ${err?.message || err}`);
+        }
       }, 300000);
       healthTimer.unref();
 

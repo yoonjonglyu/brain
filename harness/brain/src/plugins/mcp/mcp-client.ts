@@ -701,5 +701,8 @@ export class McpClientManager {
   }
 }
 
+import { registerSelfIntrospectionHooks } from '../../agent-tools/self/introspection-hooks.js';
+
 export const mcpClientManager = McpClientManager.getInstance();
+registerSelfIntrospectionHooks({ getMcpClientManager: () => mcpClientManager });
 export default mcpClientManager;

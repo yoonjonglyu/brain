@@ -10,6 +10,7 @@ import { getSelfConfigHistory, listSettingSchemas } from '../../infra/config/sel
 import { PACKAGE_VERSION, PROTOCOL_VERSION } from '../../infra/version.js';
 import dataManager from '../../infra/data-manager.js';
 import { listBackupArchives } from '../../infra/backup/index.js';
+import { getSelfIntrospectionHooks } from './introspection-hooks.js';
 
 export type CapabilityCategory = 'all' | 'tools' | 'skills' | 'commands' | 'config' | 'plugins' | 'mcp' | 'docs';
 
@@ -131,8 +132,8 @@ export async function collectCapabilitiesDiagnostics(category: CapabilityCategor
   };
 
   if (include('tools')) {
-    const { default: toolRegistry } = await import('../index.js');
-    const skillsMap = (toolRegistry as any).skills as Map<string, any> | undefined;
+    const toolRegistry = getSelfIntrospectionHooks().getToolRegistry?.();
+    const skillsMap = (toolRegistry as any)?.skills as Map<string, any> | undefined;
     const tools: Array<{ name: string; description: string; functions: string[] }> = [];
     if (skillsMap && typeof skillsMap.entries === 'function') {
       for (const [name, entry] of skillsMap.entries()) {
@@ -162,16 +163,15 @@ export async function collectCapabilitiesDiagnostics(category: CapabilityCategor
   }
 
   if (include('commands')) {
-    const { commandRegistry } = await import('../../commands/index.js');
-    out.commands = commandRegistry
-      .list()
-      .map((c) => ({
+    const commandRegistry = getSelfIntrospectionHooks().getCommandRegistry?.();
+    out.commands = (commandRegistry?.list?.() || [])
+      .map((c: any) => ({
         name: `/${c.name}`,
         aliases: c.aliases || [],
         category: c.category || 'system',
         description: c.description,
       }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a: any, b: any) => a.name.localeCompare(b.name));
   }
 
   if (include('config')) {
@@ -179,14 +179,14 @@ export async function collectCapabilitiesDiagnostics(category: CapabilityCategor
   }
 
   if (include('plugins')) {
-    const { default: pluginLoader } = await import('../../plugins/index.js');
-    const list = typeof pluginLoader.getLoadedPlugins === 'function' ? pluginLoader.getLoadedPlugins() : [];
+    const pluginLoader = getSelfIntrospectionHooks().getPluginLoader?.();
+    const list = typeof pluginLoader?.getLoadedPlugins === 'function' ? pluginLoader.getLoadedPlugins() : [];
     out.plugins = list.map((p: any) => ({ id: p.id || p.name, version: p.version || '?', status: 'loaded' }));
   }
 
   if (include('mcp')) {
-    const { default: mcpClientManager } = await import('../../plugins/mcp/mcp-client.js');
-    const servers = typeof mcpClientManager.listServers === 'function' ? mcpClientManager.listServers() : [];
+    const mcpClientManager = getSelfIntrospectionHooks().getMcpClientManager?.();
+    const servers = typeof mcpClientManager?.listServers === 'function' ? mcpClientManager.listServers() : [];
     out.mcpServers = servers.map((s: any) => ({
       name: s.name,
       transport: s.transport,
@@ -203,7 +203,10 @@ export async function collectCapabilitiesDiagnostics(category: CapabilityCategor
 }
 
 export async function collectDollDiagnostics() {
-  const { dollManager } = await import('../../modules/dolls/index.js');
+  const dollManager = getSelfIntrospectionHooks().getDollManager?.();
+  if (!dollManager || typeof dollManager.getStatusSnapshot !== 'function') {
+    return { mounted: false, initialized: false };
+  }
   const snap = dollManager.getStatusSnapshot();
   if (!snap.genome) {
     return { mounted: false, initialized: false };

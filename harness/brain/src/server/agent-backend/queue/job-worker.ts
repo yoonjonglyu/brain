@@ -49,6 +49,7 @@ export class JobWorkerPool {
     this.pollInterval = setInterval(() => {
       this.triggerProcessing();
     }, this.pollIntervalMs);
+    this.pollInterval.unref?.();
     this.triggerProcessing();
   }
 

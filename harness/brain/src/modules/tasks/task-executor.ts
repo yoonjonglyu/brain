@@ -6,6 +6,7 @@ import config from '../../infra/config/index.js';
 import stateManager from '../../infra/state/index.js';
 import { getNextCronOccurrence, resolveCronTimezone } from '../../infra/cron-utils.js';
 import incidentManager from './incident-manager.js';
+import { getRunnerFacade } from '../../kernel/contracts/runner.js';
 import { executeScriptTask } from './script-runner.js';
 import { formatHitlRequestMessage, type DeliveryAttachment } from './delivery.js';
 import pathGuard from '../../guards/path-guard.js';
@@ -152,12 +153,12 @@ export async function executeAssistantTask(
         res = await activeRunner.run(session, executionPrompt, prevHistory);
         handledByRunner = true;
       } else {
-        try {
-          const { default: runnerModule } = await import('../../core/engine/runner.js');
-          res = await runnerModule.run(session, executionPrompt, prevHistory);
+        const fallbackRunner = getRunnerFacade();
+        if (fallbackRunner && typeof fallbackRunner.run === 'function') {
+          res = await fallbackRunner.run(session, executionPrompt, prevHistory);
           handledByRunner = true;
-        } catch (runnerErr: any) {
-          logger.warn(`[Assistant] Runner unavailable, using simulated execution: ${runnerErr.message}`);
+        } else {
+          logger.warn('[Assistant] RunnerFacade unavailable, using simulated execution.');
           res = {
             output: `[Autonomous Worker] Task processed: "${task.title}". Status: OK`,
             stats: { apiCalls: 0, tokens: 120 },

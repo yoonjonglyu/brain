@@ -7,6 +7,7 @@ import path from 'path';
 import crypto from 'crypto';
 import readline from 'readline';
 import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
+import logger from '../../infra/log/index.js';
 import type {
   DesktopExecutor,
   DesktopPoint,
@@ -56,7 +57,9 @@ export class WindowsBridgeExecutor implements DesktopExecutor {
         (child.stdout as any)?.unref?.();
         (child.stderr as any)?.unref?.();
       }
-    } catch {}
+    } catch (err: any) {
+      logger.debug(`[WindowsBridge] syncWorkerRef skipped: ${err?.message || err}`);
+    }
   }
 
   private ensureWorker(): Promise<void> {
@@ -83,7 +86,9 @@ export class WindowsBridgeExecutor implements DesktopExecutor {
           this.isStarting = false;
           try {
             child.kill();
-          } catch {}
+          } catch (err: any) {
+            logger.debug(`[WindowsBridge] kill on boot timeout skipped: ${err?.message || err}`);
+          }
           this.cleanupProcess();
           rejectReady(new Error('Windows desktop bridge startup timed out (15s)'));
         }
@@ -260,10 +265,14 @@ export class WindowsBridgeExecutor implements DesktopExecutor {
     if (this.proc && !this.proc.killed) {
       try {
         this.proc.stdin.end();
-      } catch {}
+      } catch (err: any) {
+        logger.debug(`[WindowsBridge] stdin.end on dispose skipped: ${err?.message || err}`);
+      }
       try {
         this.proc.kill();
-      } catch {}
+      } catch (err: any) {
+        logger.debug(`[WindowsBridge] kill on dispose skipped: ${err?.message || err}`);
+      }
     }
     this.cleanupProcess();
   }

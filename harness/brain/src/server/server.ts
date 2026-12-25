@@ -33,6 +33,7 @@ import stateManager from '../infra/state/index.js';
 import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from '../infra/sqlite.js';
 import { pluginLoader } from '../plugins/index.js';
 import { mcpClientManager } from '../plugins/mcp/mcp-client.js';
+import { defaultBrainRuntime } from '../composition/brain-runtime.js';
 
 export interface BrainServerOptions {
   enableApi?: boolean;
@@ -201,13 +202,20 @@ export class BrainServer {
       try {
         stateManager.flushPending();
         checkpointAllSqliteDatabases();
-      } catch {}
+      } catch (err: any) {
+        logger.debug(`[BrainServer] stopAsync checkpoint skipped: ${err?.message || err}`);
+      }
       assistant.stopWorker();
-      await Promise.allSettled([
-        mcpClientManager.closeAll(),
-        pluginLoader.unloadAll(),
-        desktopDriver.dispose(),
-      ]);
+      const runtimeServices = defaultBrainRuntime.healthSnapshot().services;
+      if (runtimeServices.length > 0) {
+        await defaultBrainRuntime.shutdown();
+      } else {
+        await Promise.allSettled([
+          mcpClientManager.closeAll(),
+          pluginLoader.unloadAll(),
+          desktopDriver.dispose(),
+        ]);
+      }
     }
     if (this.server) {
       const srv = this.server;

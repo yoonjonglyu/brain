@@ -44,8 +44,13 @@ export interface CouncilResult {
   summary: string;
 }
 
+import { getRunnerFacade } from '../../kernel/contracts/runner.js';
+
 async function defaultExecuteTurn(profileId: string, prompt: string, stageLabel: string): Promise<string> {
-  const { default: runner } = await import('../../core/engine/runner.js');
+  const runner = getRunnerFacade();
+  if (!runner) {
+    throw new Error('RunnerFacade is not registered for council execution.');
+  }
   const session: Session = {
     sessionId: `council-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     history: [],

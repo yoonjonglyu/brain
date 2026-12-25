@@ -5,7 +5,7 @@ import fs from 'fs';
 import logger from '../../infra/log/index.js';
 import config from '../../infra/config/index.js';
 import dataManager from '../../infra/data-manager.js';
-import defaultRunner from '../../core/engine/runner.js';
+import { getRunnerFacade } from '../../kernel/contracts/runner.js';
 import { getNextCronOccurrence } from '../../infra/cron-utils.js';
 import type { TaskStore } from './task-store.js';
 import type { AssistantTask } from './types.js';
@@ -38,11 +38,11 @@ export class TaskWorker {
 
     if (typeof runnerOrInterval === 'number') {
       this.pollIntervalMs = runnerOrInterval;
-      this.runner = this.runner || defaultRunner;
+      this.runner = this.runner || getRunnerFacade();
     } else if (runnerOrInterval) {
       this.runner = runnerOrInterval;
     } else {
-      this.runner = this.runner || defaultRunner;
+      this.runner = this.runner || getRunnerFacade();
     }
 
     logger.info(`[TaskWorker] 24/7 Autonomous Worker started (Poll: ${this.pollIntervalMs}ms).`);
@@ -51,6 +51,7 @@ export class TaskWorker {
         logger.warn(`[TaskWorker] Polling iteration error: ${err.message}`);
       });
     }, this.pollIntervalMs);
+    this.timer.unref?.();
 
     // Execute first iteration immediately
     this.onPoll().catch(() => {});

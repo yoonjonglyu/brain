@@ -106,4 +106,6 @@ export * from './recipe.js';
 export * from './rsi.js';
 export * from './doll.js';
 export * from './backup.js';
+import { registerSelfIntrospectionHooks } from '../agent-tools/self/introspection-hooks.js';
+registerSelfIntrospectionHooks({ getCommandRegistry: () => commandRegistry });
 export default commandRegistry;

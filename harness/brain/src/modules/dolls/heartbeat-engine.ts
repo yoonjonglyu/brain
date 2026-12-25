@@ -16,6 +16,7 @@ import type { DriveRegistry } from './drives/drive-registry.js';
 import type { DollChannelBridge, ProactiveDispatcherFn } from './channel-bridge.js';
 import { newIntention, intentionPrompt, finishIntention, type IntentionOutcome } from './intention-engine.js';
 import type { DecisionModelAdapter } from '../../models/decision/types.js';
+import { getRunnerFacade } from '../../kernel/contracts/runner.js';
 import type { DriveContext, HeartbeatResult, HeartbeatRunnerLike } from './types.js';
 
 export interface HeartbeatTickOptions {
@@ -302,8 +303,11 @@ export class DollHeartbeatEngine {
         session.context.layer = { user_answer: null, chat_summary: null, working_memory: undefined, active_plan: undefined };
       }
 
-      const activeRunner: HeartbeatRunnerLike =
-        opts.runner || ((await import('../../core/engine/runner.js')).default as HeartbeatRunnerLike);
+      const activeRunner: HeartbeatRunnerLike | null =
+        opts.runner || (getRunnerFacade() as HeartbeatRunnerLike | null);
+      if (!activeRunner) {
+        throw new Error('RunnerFacade is not registered for doll heartbeat.');
+      }
 
       let res: Awaited<ReturnType<HeartbeatRunnerLike['run']>>;
       try {
