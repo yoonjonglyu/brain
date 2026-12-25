@@ -476,3 +476,73 @@ test('v0.3 deep Brain DOLL mirror normalizes energy/schema, deduplicates feed ca
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('v0.4 VRM/GLB avatar store validates magic header, persists/serves/deletes binary & exposes VRM UI hooks', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yongyeon-avatar-'));
+  const dbPath = path.join(tmpDir, 'yongyeon.db');
+  const srv = createYongyeonServer({
+    dbPath,
+    port: 0,
+    enableBrainBridge: false,
+  });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    // Initially empty
+    const initRes = await (await fetch(`${baseUrl}/api/world/avatar`)).json();
+    assert.equal(initRes.ok, true);
+    assert.equal(initRes.hasCustomAvatar, false);
+
+    // Reject invalid binary payload without glTF magic header
+    const badRes = await fetch(`${baseUrl}/api/world/avatar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Avatar-Filename': 'fake.vrm' },
+      body: Buffer.from('not-a-valid-glb-file'),
+    });
+    assert.equal(badRes.status, 400);
+
+    // Accept minimal valid glTF magic-header binary
+    const fakeGlb = Buffer.alloc(24);
+    fakeGlb.write('glTF', 0, 'ascii');
+    fakeGlb.writeUInt32LE(2, 4);
+    fakeGlb.writeUInt32LE(24, 8);
+    const upRes = await fetch(`${baseUrl}/api/world/avatar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Avatar-Filename': encodeURIComponent('aria-custom.vrm') },
+      body: fakeGlb,
+    });
+    assert.equal(upRes.status, 200);
+    const upJson = await upRes.json();
+    assert.equal(upJson.ok, true);
+    assert.equal(upJson.hasCustomAvatar, true);
+    assert.equal(upJson.avatar.format, 'vrm');
+    assert.ok(upJson.avatar.url.startsWith('/api/assets/avatar/current'));
+
+    // Download binary matches uploaded payload
+    const binRes = await fetch(`${baseUrl}${upJson.avatar.url}`);
+    assert.equal(binRes.status, 200);
+    assert.equal(binRes.headers.get('content-type'), 'model/gltf-binary');
+    const downloaded = Buffer.from(await binRes.arrayBuffer());
+    assert.deepEqual(downloaded, fakeGlb);
+
+    // Delete restores default
+    const delRes = await (await fetch(`${baseUrl}/api/world/avatar`, { method: 'DELETE' })).json();
+    assert.equal(delRes.ok, true);
+    assert.equal(delRes.hasCustomAvatar, false);
+    assert.equal((await fetch(`${baseUrl}/api/assets/avatar/current`)).status, 404);
+
+    // Static serving of vrm-avatar.js & HTML importmap/dropzone hooks
+    const vrmModRes = await fetch(`${baseUrl}/vrm-avatar.js`);
+    assert.equal(vrmModRes.status, 200);
+    assert.match(vrmModRes.headers.get('content-type') || '', /text\/javascript/);
+    assert.match(await vrmModRes.text(), /export async function loadExternalAvatar/);
+    const html = await (await fetch(`${baseUrl}/`)).text();
+    assert.match(html, /@pixiv\/three-vrm/);
+    assert.match(html, /id="avatar-dropzone"/);
+    assert.match(html, /id="avatar-file-input"/);
+  } finally {
+    await srv.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

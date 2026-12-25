@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createAriaAvatar } from './aria-avatar.js';
+import { loadExternalAvatar } from './vrm-avatar.js';
 
 const REDUCED_MOTION =
   typeof window !== 'undefined' &&
@@ -683,18 +684,36 @@ export async function createStage3D(
   canvas,
   { onZoneClick, onZoneHover, onWalkZoneChange, onProximityPrompt, theme = 'light' } = {}
 ) {
-  let renderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'default' });
-  } catch {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'default' });
+  const isCompact =
+    window.innerWidth <= 920 ||
+    Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+
+  const rendererAttempts = [
+    { canvas, antialias: !isCompact, powerPreference: 'default', precision: isCompact ? 'mediump' : 'highp' },
+    { canvas, antialias: false, powerPreference: 'low-power', precision: 'mediump' },
+    { canvas, antialias: false, alpha: false, depth: true, stencil: false },
+  ];
+  let renderer = null;
+  let lastGlErr = null;
+  for (const opts of rendererAttempts) {
+    try {
+      renderer = new THREE.WebGLRenderer(opts);
+      break;
+    } catch (err) {
+      lastGlErr = err;
+    }
+  }
+  if (!renderer) {
+    throw lastGlErr || new Error('WebGLRenderer initialization failed');
   }
   const onContextLost = (ev) => {
     ev.preventDefault();
   };
   canvas.addEventListener('webglcontextlost', onContextLost, false);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-  renderer.shadowMap.enabled = true;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCompact ? 1.25 : 1.5));
+  const maxTexSize = renderer.capabilities?.maxTextureSize ?? 4096;
+  const shadowsSupported = maxTexSize >= 2048;
+  renderer.shadowMap.enabled = shadowsSupported;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
@@ -722,8 +741,7 @@ export async function createStage3D(
 
   const keyLight = new THREE.DirectionalLight(pal.keyColor, pal.keyIntensity);
   keyLight.position.set(16, 28, -22); // spilling through the north-east obsidian cleft
-  keyLight.castShadow = true;
-  const isCompact = window.innerWidth <= 920;
+  keyLight.castShadow = shadowsSupported;
   keyLight.shadow.mapSize.set(isCompact ? 1024 : 2048, isCompact ? 1024 : 2048);
   const sc = keyLight.shadow.camera;
   sc.near = 4; sc.far = 78; sc.left = -26; sc.right = 26; sc.top = 26; sc.bottom = -26;
@@ -1059,9 +1077,37 @@ export async function createStage3D(
     sp.userData.lastKey = key;
   }
 
-  const ariaAvatar = createAriaAvatar({ theme: curTheme });
-  ariaAvatar.group.position.set(0, 0.24, 0);
-  scene.add(ariaAvatar.group);
+  let activeAvatar = createAriaAvatar({ theme: curTheme });
+  activeAvatar.group.position.set(0, 0.24, 0);
+  scene.add(activeAvatar.group);
+  let activeAvatarKind = 'builtin';
+
+  async function loadCustomAvatar(url, format = 'vrm') {
+    const next = await loadExternalAvatar(url, { format, renderer, theme: curTheme });
+    next.group.position.copy(activeAvatar.group.position);
+    next.group.rotation.copy(activeAvatar.group.rotation);
+    scene.remove(activeAvatar.group);
+    activeAvatar.dispose();
+    activeAvatar = next;
+    activeAvatarKind = next.kind || format;
+    scene.add(activeAvatar.group);
+    if (window.__yongyeon3d) window.__yongyeon3d.ariaAvatar = activeAvatar;
+    return activeAvatar.getStats();
+  }
+
+  function resetDefaultAvatar() {
+    if (activeAvatarKind === 'builtin') return activeAvatar.getStats();
+    const next = createAriaAvatar({ theme: curTheme });
+    next.group.position.copy(activeAvatar.group.position);
+    next.group.rotation.copy(activeAvatar.group.rotation);
+    scene.remove(activeAvatar.group);
+    activeAvatar.dispose();
+    activeAvatar = next;
+    activeAvatarKind = 'builtin';
+    scene.add(activeAvatar.group);
+    if (window.__yongyeon3d) window.__yongyeon3d.ariaAvatar = activeAvatar;
+    return activeAvatar.getStats();
+  }
 
   const ariaNameplate = createNameplateSprite('Aria (청룡)', '평온함 · idle', '#62d8b4', 2.35, 0.62);
   ariaNameplate.position.set(0, 2.25, 0);
@@ -1219,7 +1265,7 @@ export async function createStage3D(
       lt.color.setHex(pal.lanternGlow);
       lt.intensity = curTheme === 'night' ? 2.4 : 1.35;
     }
-    ariaAvatar.setTheme(curTheme);
+    activeAvatar.setTheme(curTheme);
   }
 
   function update(world) {
@@ -1374,7 +1420,7 @@ export async function createStage3D(
 
   function computeProximityPrompt() {
     if (activePreset !== 'walk') return null;
-    const dAria = Math.hypot(walkPos.x - ariaAvatar.group.position.x, walkPos.z - ariaAvatar.group.position.z);
+    const dAria = Math.hypot(walkPos.x - activeAvatar.group.position.x, walkPos.z - activeAvatar.group.position.z);
     if (dAria < 3.6) {
       return { kind: 'aria', label: '[E] Aria에게 인사하기', emote: 'wave' };
     }
@@ -1622,8 +1668,8 @@ export async function createStage3D(
       controls.update();
     }
 
-    // Articulated 3D Aria avatar update (locomotion, look-at, blinking, lip-sync, tail, orb & emotes)
-    ariaAvatar.update(dt, elapsed, {
+    // Active Aria avatar update (VRM SpringBone/Expressions/LookAt or GLB mixer or built-in cel-shaded rig)
+    activeAvatar.update(dt, elapsed, {
       targetPos: ariaTarget,
       playerPos: camera.position,
       expression: lastAriaState.expression,
@@ -1637,7 +1683,7 @@ export async function createStage3D(
       emoteTimer = Math.max(0, emoteTimer - dt);
       const p = 1 - emoteTimer / 1.85;
       if (!REDUCED_MOTION) {
-        emoteRing.position.set(ariaAvatar.group.position.x, ariaAvatar.group.position.y + 0.05, ariaAvatar.group.position.z);
+        emoteRing.position.set(activeAvatar.group.position.x, activeAvatar.group.position.y + 0.05, activeAvatar.group.position.z);
         emoteRing.scale.setScalar(1 + p * 2.5);
         emoteRingMat.opacity = (1 - p) * 0.72;
         emoteRingMat.color.setHex(
@@ -1650,11 +1696,11 @@ export async function createStage3D(
       emoteRingMat.opacity = 0;
     }
 
-    const headWorld = ariaAvatar.getHeadWorldPosition();
+    const headWorld = activeAvatar.getHeadWorldPosition();
     ariaNameplate.position.set(headWorld.x, headWorld.y + 0.62, headWorld.z);
 
-    const dToPlayer = Math.hypot(walkPos.x - ariaAvatar.group.position.x, walkPos.z - ariaAvatar.group.position.z);
-    ariaHalo.position.set(ariaAvatar.group.position.x, ariaAvatar.group.position.y + 0.03, ariaAvatar.group.position.z);
+    const dToPlayer = Math.hypot(walkPos.x - activeAvatar.group.position.x, walkPos.z - activeAvatar.group.position.z);
+    ariaHalo.position.set(activeAvatar.group.position.x, activeAvatar.group.position.y + 0.03, activeAvatar.group.position.z);
     ariaHalo.material.opacity = THREE.MathUtils.lerp(
       ariaHalo.material.opacity,
       dToPlayer < 4.5 ? 0.85 : 0.42,
@@ -1755,7 +1801,19 @@ export async function createStage3D(
   });
 
   // Expose handle for debugging / Playwright smoke checks
-  window.__yongyeon3d = { renderer, scene, camera, controls, ariaAvatar, getWalkState, walkToZone, walkToAria, setVirtualMove };
+  window.__yongyeon3d = {
+    renderer,
+    scene,
+    camera,
+    controls,
+    ariaAvatar: activeAvatar,
+    getWalkState,
+    walkToZone,
+    walkToAria,
+    setVirtualMove,
+    loadCustomAvatar,
+    resetDefaultAvatar,
+  };
 
   return {
     mode: '3d',
@@ -1766,6 +1824,8 @@ export async function createStage3D(
     walkToZone,
     walkToAria,
     setVirtualMove,
+    loadCustomAvatar,
+    resetDefaultAvatar,
     destroy() {
       renderer.setAnimationLoop(null);
       timer.dispose();
@@ -1782,7 +1842,7 @@ export async function createStage3D(
       controls.dispose();
       mistTex.dispose();
       glowTex.dispose();
-      ariaAvatar.dispose();
+      activeAvatar.dispose();
       for (const tex of nameplateTextures) tex.dispose();
       scene.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();

@@ -617,6 +617,35 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
   border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent);
   line-height: 1.35;
 }
+.avatar-dropzone {
+  border: 1.5px dashed color-mix(in srgb, var(--celadon) 42%, var(--border));
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.avatar-dropzone.drag-over {
+  border-color: var(--celadon);
+  background: var(--celadon-soft);
+}
+.avatar-dropzone-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.avatar-hint {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.avatar-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .roster-go-btn { align-self: flex-start; margin-top: 2px; padding: 3px 8px; font-size: 11px; }
 
 .doll-memory-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

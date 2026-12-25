@@ -59,6 +59,125 @@ async function readJsonBody(req, maxBytes = 256 * 1024) {
   });
 }
 
+async function readBinaryBody(req, maxBytes = 60 * 1024 * 1024) {
+  return await new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        reject(new Error('Avatar file exceeds 60 MB limit'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+function sanitizeAvatarFilename(rawHeader) {
+  let raw = 'aria.vrm';
+  if (typeof rawHeader === 'string' && rawHeader.trim()) {
+    try {
+      raw = decodeURIComponent(rawHeader.trim());
+    } catch {
+      raw = rawHeader.trim();
+    }
+  }
+  const base = path.basename(raw).replace(/[^a-zA-Z0-9._-]/g, '_');
+  const ext = path.extname(base).toLowerCase() === '.glb' ? 'glb' : 'vrm';
+  return { filename: base || `aria.${ext}`, format: ext };
+}
+
+function createAvatarStore(dbPath) {
+  const isMemory = !dbPath || dbPath === ':memory:';
+  const dir = isMemory ? null : path.join(path.dirname(path.resolve(dbPath)), 'avatars');
+  let mem = null;
+
+  const getMeta = () => {
+    if (isMemory) return mem ? { ...mem.meta } : null;
+    try {
+      const metaPath = path.join(dir, 'avatar.meta.json');
+      if (!fs.existsSync(metaPath)) return null;
+      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      const binPath = path.join(dir, `aria.${meta.format === 'glb' ? 'glb' : 'vrm'}`);
+      if (!fs.existsSync(binPath)) return null;
+      return meta;
+    } catch {
+      return null;
+    }
+  };
+
+  const toPublicMeta = (meta) =>
+    meta
+      ? {
+          ...meta,
+          url: `/api/assets/avatar/current?t=${encodeURIComponent(meta.uploadedAt)}`,
+        }
+      : null;
+
+  return {
+    getInfo() {
+      const meta = getMeta();
+      return { hasCustomAvatar: Boolean(meta), avatar: toPublicMeta(meta) };
+    },
+    getBinary() {
+      if (isMemory) {
+        return mem ? { buffer: mem.buffer, meta: mem.meta } : null;
+      }
+      const meta = getMeta();
+      if (!meta) return null;
+      const binPath = path.join(dir, `aria.${meta.format === 'glb' ? 'glb' : 'vrm'}`);
+      return { buffer: fs.readFileSync(binPath), meta };
+    },
+    save(buffer, rawFilename) {
+      if (!Buffer.isBuffer(buffer) || buffer.length < 12 || buffer.subarray(0, 4).toString('ascii') !== 'glTF') {
+        throw new Error('Invalid VRM/GLB binary (missing glTF magic header)');
+      }
+      const { filename, format } = sanitizeAvatarFilename(rawFilename);
+      const meta = {
+        filename,
+        format,
+        sizeBytes: buffer.length,
+        uploadedAt: new Date().toISOString(),
+      };
+      if (isMemory) {
+        mem = { buffer: Buffer.from(buffer), meta };
+        return toPublicMeta(meta);
+      }
+      fs.mkdirSync(dir, { recursive: true });
+      const targetBin = path.join(dir, `aria.${format}`);
+      const altBin = path.join(dir, `aria.${format === 'glb' ? 'vrm' : 'glb'}`);
+      const tmpBin = `${targetBin}.tmp`;
+      fs.writeFileSync(tmpBin, buffer);
+      fs.renameSync(tmpBin, targetBin);
+      if (fs.existsSync(altBin)) {
+        try { fs.unlinkSync(altBin); } catch {}
+      }
+      const metaPath = path.join(dir, 'avatar.meta.json');
+      const tmpMeta = `${metaPath}.tmp`;
+      fs.writeFileSync(tmpMeta, JSON.stringify(meta, null, 2));
+      fs.renameSync(tmpMeta, metaPath);
+      return toPublicMeta(meta);
+    },
+    clear() {
+      if (isMemory) {
+        mem = null;
+        return;
+      }
+      if (!dir || !fs.existsSync(dir)) return;
+      for (const name of ['aria.vrm', 'aria.glb', 'avatar.meta.json']) {
+        const p = path.join(dir, name);
+        if (fs.existsSync(p)) {
+          try { fs.unlinkSync(p); } catch {}
+        }
+      }
+    },
+  };
+}
+
 export function createYongyeonServer({
   dbPath,
   port = 3299,
@@ -68,6 +187,7 @@ export function createYongyeonServer({
   bridgeOptions = {},
 } = {}) {
   const kernel = new YongyeonKernel({ dbPath });
+  const avatarStore = createAvatarStore(dbPath);
   const bridge = new BrainBridgeClient({
     ...bridgeOptions,
     enableLocalMirror: enableBrainBridge,
@@ -339,6 +459,45 @@ export function createYongyeonServer({
         }
         const gate = (resAct.nextState.pendingApprovals || []).find((g) => g.id === gateId) || null;
         sendJson(res, 200, { ok: true, gate, world: kernel.getViewModel() });
+        return;
+      }
+
+      if (pathname === '/api/world/avatar' && method === 'GET') {
+        sendJson(res, 200, { ok: true, ...avatarStore.getInfo() });
+        return;
+      }
+
+      if (pathname === '/api/world/avatar' && method === 'POST') {
+        const buf = await readBinaryBody(req);
+        try {
+          const avatar = avatarStore.save(buf, req.headers['x-avatar-filename']);
+          broadcast('avatar', { hasCustomAvatar: true, avatar });
+          sendJson(res, 200, { ok: true, hasCustomAvatar: true, avatar });
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: err?.message || 'Invalid avatar file' });
+        }
+        return;
+      }
+
+      if (pathname === '/api/world/avatar' && method === 'DELETE') {
+        avatarStore.clear();
+        broadcast('avatar', { hasCustomAvatar: false, avatar: null });
+        sendJson(res, 200, { ok: true, hasCustomAvatar: false, avatar: null });
+        return;
+      }
+
+      if (pathname === '/api/assets/avatar/current' && method === 'GET') {
+        const bin = avatarStore.getBinary();
+        if (!bin) {
+          sendJson(res, 404, { ok: false, error: 'No custom avatar uploaded' });
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'model/gltf-binary',
+          'Content-Length': String(bin.buffer.length),
+          'Cache-Control': 'no-cache',
+        });
+        res.end(bin.buffer);
         return;
       }
 

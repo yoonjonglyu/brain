@@ -53,7 +53,7 @@ npm run yongyeon -- replay
 ### 3. Three.js r187 1인칭 흑요석 절벽 & 수묵화 산사 (`stage-3d.js` + `canvas-stage.js`)
 - **1인칭 산책 기본 시점 (`1인칭 산책`)**: 남쪽 디딤돌 길에서 출발해 `WASD`/방향키(느린 접지 보행, `Shift` 빠른 산책)와 마우스 드래그 시선 전환(포인터 락 없음)으로 성역을 둘러볼 수 있습니다. **모바일/터치 기기**에서는 좌하단 아날로그 **터치 이동 패드(`#mobile-walk-pad`)**와 멀티터치 시선 드래그, `100dvh`/세이프 에어리어 반응형 하단 탭·가로 스크롤 HUD를 지원합니다. 짧은 클릭은 기존처럼 정자 클릭 Aria 이동으로 동작하며, `전경` / `아리아` / `연못` / `객청` 오빗 프리셋과 자유롭게 전환됩니다.
 - **분위기 및 공간 구성**: 흑요석 절벽 원형 협곡(북동쪽 달빛 협곡 틈), 아래에서 은은하게 빛나는 거울 옥빛 연못(GLSL Fresnel 반사 + 심층 발광 + 잔물결), 물가·구역을 잇는 디딤돌 길(실제 높이 샘플링 `getWalkGroundHeight`), 피어오르는 수묵 운무 레이어, 굽이진 노송 8그루, 연못 위와 협곡 하늘로 고요히 떠오르는 금빛 한지 등롱 20개.
-- 기와지붕(`기와`) 곡선 정자 6곳 + 먹선 윤곽(`EdgesGeometry`), `일주문` 격리 객청 다리, 회전 혼천의, 흔들리는 범종, 공전 유물, **관절형 3D 셀셰이딩 Aria 아바타(`aria-avatar.js` — `aria-2d.png` 원화 기반 은백→민트 그라데이션 헤어·사이드 번·남색 리본·비취 구름 핀·반투명 청옥 용 뿔·동적 눈 깜빡임/시선 추적/립싱크/7표정 페이스·금장 크롭 블레이저/주름 치마/부츠·6관절 청옥 용 꼬리·부유 여의주·감정 표현 전신 모션)**.
+- 기와지붕(`기와`) 곡선 정자 6곳 + 먹선 윤곽(`EdgesGeometry`), `일주문` 격리 객청 다리, 회전 혼천의, 흔들리는 범종, 공전 유물, **VRChat 표준 `.vrm`/`.glb` 아바타 엔진(`vrm-avatar.js` — `@pixiv/three-vrm@3.7.0` MToon 셀셰이딩·SpringBone 물리·LookAt·눈 깜빡임·립싱크·7표정·드래그&드롭 업로드 영구 저장)** 및 내장 관절형 3D Aria 자동 폴백(`aria-avatar.js`).
 - 외부 `npm install` 없이 브라우저 `<script type="importmap">`으로 `three@0.187.0` CDN을 로드하며, 오프라인이거나 WebGL이 없으면 자동으로 **`canvas-stage.js` 2D 수묵 캔버스**로 폴백합니다.
 
 ## 주요 HTTP 엔드포인트
@@ -76,6 +76,10 @@ npm run yongyeon -- replay
 | `GET` | `/api/world/stream` | SSE 실시간 델타 스트림 |
 | `GET` | `/api/world/observation` | `<= 200 tokens` `<world_observation>` 다이제스트 |
 | `GET` | `/api/assets/aria/:state.png` | Aria 7표정 스티커 에셋 |
+| `GET` | `/api/world/avatar` | 현재 커스텀 `.vrm`/`.glb` 아바타 메타 조회 |
+| `POST` | `/api/world/avatar` | 커스텀 `.vrm`/`.glb` 바이너리 업로드(최대 60MB, `glTF` 매직 헤더 검증) |
+| `DELETE` | `/api/world/avatar` | 커스텀 아바타 삭제 및 내장 3D Aria 복원 |
+| `GET` | `/api/assets/avatar/current` | 저장된 커스텀 `.vrm`/`.glb` 바이너리 다운로드 |
 
 ## Brain 하네스 연동 모드
 

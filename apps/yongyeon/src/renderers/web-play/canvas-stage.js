@@ -27,10 +27,45 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
     return stickerCache.get(key);
   };
 
+  const LOGICAL_W = 1000;
+  const LOGICAL_H = 640;
+  let cssW = LOGICAL_W;
+  let cssH = LOGICAL_H;
+  let fitScale = 1;
+  let fitOffsetX = 0;
+  let fitOffsetY = 0;
+
+  const resize = () => {
+    const rect = canvas.parentElement?.getBoundingClientRect();
+    const w = Math.max(200, Math.floor(rect?.width || window.innerWidth || LOGICAL_W));
+    const h = Math.max(200, Math.floor(rect?.height || 460));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cssW = w;
+    cssH = h;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    fitScale = Math.min(w / LOGICAL_W, h / LOGICAL_H);
+    fitOffsetX = (w - LOGICAL_W * fitScale) / 2;
+    fitOffsetY = (h - LOGICAL_H * fitScale) / 2;
+  };
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+  if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
+  resize();
+
   const draw = (nowMs) => {
     const t = nowMs * 0.001;
     const isNight = curTheme === 'night';
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const dpr = canvas.width / Math.max(1, cssW);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    // Fill outer letterbox seamlessly with obsidian/mist backdrop
+    ctx.fillStyle = isNight ? '#060b0f' : '#263136';
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    ctx.save();
+    ctx.translate(fitOffsetX, fitOffsetY);
+    ctx.scale(fitScale, fitScale);
 
     // Misty ink-wash sky & obsidian basin backdrop
     const bg = ctx.createRadialGradient(500, 315, 36, 500, 315, 620);
@@ -203,14 +238,17 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
       }
     }
 
+    ctx.restore();
     rafId = requestAnimationFrame(draw);
   };
 
   const onClick = (ev) => {
     if (!world) return;
     const rect = canvas.getBoundingClientRect();
-    const x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * canvas.width;
-    const y = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * canvas.height;
+    const cssX = ev.clientX - rect.left;
+    const cssY = ev.clientY - rect.top;
+    const x = (cssX - fitOffsetX) / Math.max(0.01, fitScale);
+    const y = (cssY - fitOffsetY) / Math.max(0.01, fitScale);
     for (const z of world.zones) {
       if (Math.hypot(x - z.layout.x, y - z.layout.y) <= z.layout.radius + 10) {
         onZoneClick?.(z.id);
@@ -224,11 +262,12 @@ export function createCanvasStage(canvas, { onZoneClick, theme = 'light' } = {})
   return {
     mode: '2d',
     update(w) { world = w; },
-    resize() {},
+    resize,
     setTheme(next) { curTheme = next === 'night' ? 'night' : 'light'; },
     setCameraPreset() {},
     destroy() {
       if (rafId) cancelAnimationFrame(rafId);
+      ro?.disconnect();
       canvas.removeEventListener('click', onClick);
     },
   };

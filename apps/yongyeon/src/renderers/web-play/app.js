@@ -18,6 +18,7 @@ let preferredRenderer = '3d';
 let activeCamPreset = 'walk';
 let voiceReplyEnabled = false;
 let currentProximity = null;
+let currentAvatarMeta = null;
 let theme = localStorage.getItem('yongyeon-theme') === 'night' ? 'night' : 'light';
 
 document.documentElement.dataset.theme = theme;
@@ -132,6 +133,11 @@ async function ensureStageInitialized() {
 
     if (preferredRenderer === '3d') {
       try {
+        const probe = document.createElement('canvas');
+        const gl = probe.getContext('webgl2') || probe.getContext('webgl') || probe.getContext('experimental-webgl');
+        if (!gl) {
+          throw new Error('WEBGL_UNAVAILABLE');
+        }
         const mod = await import('./stage-3d.js');
         const canvas3d = replaceWorldCanvas();
         stage = await mod.createStage3D(canvas3d, {
@@ -142,11 +148,16 @@ async function ensureStageInitialized() {
           theme,
         });
       } catch (err) {
-        console.warn('[Yongyeon] 3D Three.js stage unavailable, falling back to 2D ink-wash canvas:', err?.message || err);
+        const reason = err?.message || String(err);
+        console.warn('[Yongyeon] 3D Three.js stage unavailable, falling back to 2D ink-wash canvas:', reason);
         const canvas2d = replaceWorldCanvas();
         stage = createCanvasStage(canvas2d, { onZoneClick: handleClick, theme });
         preferredRenderer = '2d';
-        showSpeech('3D WebGL을 열 수 없어 2D 수묵 캔버스로 전환했어요.');
+        if (reason === 'WEBGL_UNAVAILABLE') {
+          showSpeech('이 브라우저/기기에서 WebGL이 비활성화되어 2D 수묵 모드로 표시됩니다.');
+        } else {
+          showSpeech(`3D 로드 오류: ${reason.slice(0, 120)} (2D 수묵 모드로 전환됨)`);
+        }
       }
     } else {
       const canvas2d = replaceWorldCanvas();
@@ -158,6 +169,9 @@ async function ensureStageInitialized() {
     stage.setCameraPreset(activeCamPreset);
     updateCameraHud();
     if (world) stage.update(world);
+    if (stage.mode === '3d' && currentAvatarMeta?.url) {
+      applyAvatarToStage(currentAvatarMeta).catch(() => {});
+    }
     return stage;
   })();
 
@@ -926,13 +940,114 @@ document.getElementById('btn-mic').addEventListener('click', (ev) => {
   window.addEventListener('blur', resetKnob);
 })();
 
+function renderAvatarStatus(meta) {
+  currentAvatarMeta = meta || null;
+  const badge = document.getElementById('avatar-status-badge');
+  const resetBtn = document.getElementById('btn-avatar-reset');
+  if (!badge || !resetBtn) return;
+  if (meta?.url) {
+    badge.textContent = `${(meta.format || 'vrm').toUpperCase()} 적용됨`;
+    badge.className = 'status-badge badge-working';
+    resetBtn.hidden = false;
+  } else {
+    badge.textContent = '내장 아리아';
+    badge.className = 'status-badge badge-ready';
+    resetBtn.hidden = true;
+  }
+}
+
+async function applyAvatarToStage(meta) {
+  if (!stage || stage.mode !== '3d') return;
+  if (!meta?.url) {
+    stage.resetDefaultAvatar?.();
+    return;
+  }
+  const stats = await stage.loadCustomAvatar(meta.url, meta.format || 'vrm');
+  showSpeech(`${stats.kind.toUpperCase()} 아바타 로드 완료! (${Math.round((stats.triangles || 0) / 1000)}k tris${stats.hasSpringBones ? ' · 물리 활성' : ''})`);
+}
+
+async function uploadAvatarFile(file) {
+  if (!file) return;
+  const lower = String(file.name || '').toLowerCase();
+  if (!lower.endsWith('.vrm') && !lower.endsWith('.glb')) {
+    showSpeech('.vrm 또는 .glb 파일만 업로드할 수 있어요.');
+    return;
+  }
+  showSpeech(`'${file.name}' 업로드 중...`);
+  const res = await fetch('/api/world/avatar', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'X-Avatar-Filename': encodeURIComponent(file.name),
+    },
+    body: file,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!data?.ok) {
+    showSpeech(`아바타 업로드 실패: ${data?.error || res.status}`);
+    return;
+  }
+  renderAvatarStatus(data.avatar);
+  if (activeTab !== 'sanctuary') switchTab('sanctuary');
+  await ensureStageInitialized();
+  try {
+    await applyAvatarToStage(data.avatar);
+    stage?.walkToAria?.();
+  } catch (err) {
+    showSpeech(`아바타 로드 오류: ${err?.message || err}`);
+  }
+}
+
+(function initAvatarControls() {
+  const btnUpload = document.getElementById('btn-avatar-upload');
+  const fileInput = document.getElementById('avatar-file-input');
+  const btnReset = document.getElementById('btn-avatar-reset');
+  const dropzone = document.getElementById('avatar-dropzone');
+  const stageBox = document.getElementById('stage-container');
+
+  btnUpload?.addEventListener('click', () => fileInput?.click());
+  fileInput?.addEventListener('change', (ev) => {
+    const f = ev.target?.files?.[0];
+    if (f) uploadAvatarFile(f);
+    ev.target.value = '';
+  });
+  btnReset?.addEventListener('click', async () => {
+    const res = await fetch('/api/world/avatar', { method: 'DELETE' });
+    const data = await res.json().catch(() => ({}));
+    if (data?.ok) {
+      renderAvatarStatus(null);
+      stage?.resetDefaultAvatar?.();
+      showSpeech('내장 3D Aria 아바타로 복원했어요.');
+    }
+  });
+
+  const bindDropTarget = (el) => {
+    if (!el) return;
+    el.addEventListener('dragover', (ev) => {
+      ev.preventDefault();
+      dropzone?.classList.add('drag-over');
+    });
+    el.addEventListener('dragleave', () => dropzone?.classList.remove('drag-over'));
+    el.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      dropzone?.classList.remove('drag-over');
+      const f = ev.dataTransfer?.files?.[0];
+      if (f) uploadAvatarFile(f);
+    });
+  };
+  bindDropTarget(dropzone);
+  bindDropTarget(stageBox);
+})();
+
 // Boot
 async function boot() {
-  const [st, br, rt] = await Promise.all([
+  const [st, br, rt, av] = await Promise.all([
     api('/api/world/state'),
     api('/api/world/brief'),
     api('/api/world/routines'),
+    api('/api/world/avatar').catch(() => null),
   ]);
+  if (av?.ok) renderAvatarStatus(av.avatar);
   if (rt?.ok) { routines = rt.routines; renderRoutines(); }
   if (br?.ok) { briefData = br.brief; setupData = br.setup; }
   if (st?.ok) applyWorld(st.world, st.bridge);
@@ -943,6 +1058,13 @@ async function boot() {
     try {
       const data = JSON.parse(ev.data);
       if (data.state) applyWorld(data.state, data.bridge);
+    } catch {}
+  });
+  es.addEventListener('avatar', (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      renderAvatarStatus(data.avatar || null);
+      if (stage?.mode === '3d') applyAvatarToStage(data.avatar || null).catch(() => {});
     } catch {}
   });
 }
