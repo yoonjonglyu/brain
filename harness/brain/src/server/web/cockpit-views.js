@@ -1023,6 +1023,7 @@
 
     // Live 1-second Cron countdown ticker
     setInterval(() => {
+      if (document.hidden) return;
       if (store.getState().activeView !== 'overview') return;
       document.querySelectorAll('[data-countdown-target]').forEach((el) => {
         const target = el.getAttribute('data-countdown-target');

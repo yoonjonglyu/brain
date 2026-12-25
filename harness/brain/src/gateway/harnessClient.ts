@@ -30,7 +30,11 @@ export class HarnessClient {
     }
 
     try {
-      const res = await fetch(url, { ...options, headers });
+      const res = await fetch(url, {
+        ...options,
+        headers,
+        signal: options.signal || AbortSignal.timeout(15000),
+      });
       if (!res.ok) {
         throw new Error(`Harness API ${res.status}: ${await res.text()}`);
       }

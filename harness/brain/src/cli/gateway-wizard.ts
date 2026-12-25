@@ -45,7 +45,9 @@ export async function verifyGatewayConnection(
       const botToken = readEnvVal('TELEGRAM_BOT_TOKEN') || config.get('gateway.telegram.botToken');
       const chatId = readEnvVal('TELEGRAM_CHAT_ID') || config.get('gateway.telegram.chatId');
       if (!botToken) return { ok: false, detail: 'TELEGRAM_BOT_TOKEN not set' };
-      const res = await fetch(`https://api.telegram.org/bot${botToken}/getMe`);
+      const res = await fetch(`https://api.telegram.org/bot${botToken}/getMe`, {
+        signal: AbortSignal.timeout(10000),
+      });
       const data: any = await res.json();
       if (!data?.ok) {
         return { ok: false, detail: data?.description || `HTTP ${res.status}` };
@@ -69,6 +71,7 @@ export async function verifyGatewayConnection(
           'Content-Type': 'application/json; charset=utf-8',
         },
         body: '{}',
+        signal: AbortSignal.timeout(10000),
       });
       const data: any = await res.json();
       if (!data?.ok) {
@@ -87,6 +90,7 @@ export async function verifyGatewayConnection(
     const res = await fetch('https://discord.com/api/v10/users/@me', {
       method: 'GET',
       headers: { Authorization: `Bot ${botToken}` },
+      signal: AbortSignal.timeout(10000),
     });
     const data: any = await res.json();
     if (!res.ok) {

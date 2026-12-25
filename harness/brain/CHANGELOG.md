@@ -82,6 +82,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `repository.directory: "harness/brain"` in `harness/brain/package.json` and switched README emblem `<img>` paths to npm-safe raw GitHub URLs alongside root workspace branding.
 
 ### Fixed
+- **Harness Audit Wave 1 & Wave 2 Hardening (`docs/HARNESS_AUDIT_2026.md`)**:
+  - Wrapped Windows `.cmd`/shim MCP stdio spawns (`npx`, `npm`, `pnpm`, `yarn`, `uvx`) via `cmd.exe /d /c` (`resolveWindowsSpawnCommand`), registered `stdin.on('error')`, and guarded `stdin.write` against `EPIPE` in `src/plugins/mcp/mcp-transport.ts`.
+  - Guarded Telegram `callback_query` error fallback `answerCallbackQuery` against unhandled rejection and added timeout + empty-EOF rejection handling to `sendIpcCommand` in `src/gateway/index.ts`.
+  - Updated `scripts/run_gateway.js` `resolveGatewayEntry()` to compare the newest `src/**/*.ts` mtime (outside `server/web`) against `dist/src/gateway.js`.
+  - Added `doNotRetry: true` and `remediation` to `HUMAN_TAKEOVER_DETECTED` responses in `desktop-driver.ts`; enforced UTF-8 (no BOM) + `InvariantCulture` and `stdin.on('error')` inside `windows-bridge-executor.ts`.
+  - Added `AbortSignal.timeout` to all 5 previously unbounded `fetch()` calls (`channel-bridge.ts`, `harnessClient.ts`, `gateway-wizard.ts`).
+  - Changed `BrainServer` default host from `0.0.0.0` to `127.0.0.1`, removed plaintext `?token=` from the startup URL banner, added `stopAsync()`, and cleared/unref'd all 3 `gateway.ts` daemon intervals during shutdown.
+  - Isolated `BRAIN_HOME` and `BRAIN_WORKSPACE` inside `scripts/run_golden_eval.ts` deterministic sandboxes, registered `self.listDiagnosesAsync` in `src/agent-tools/self/skill.json`, and paused the `cockpit-views.js` 1-second countdown timer when `document.hidden` is true.
 - **Hermetic Test Runner Workspace Isolation (`scripts/run_all_tests.ts`)**: Overrode `BRAIN_WORKSPACE` to `PROJECT_ROOT` and cleared `WORKSPACE_ROOT`, `BRAIN_GATEWAY_MODE`, and `BRAIN_SERVER_MODE` inside the child test environment so path-guard tests no longer leak to the host global workspace (`test:skills` 14/14, `test:protocol` 3/3, `test:e2e` 1/1).
 - Yongyeon release reliability: explicitly linked the workspace SDK, refreshed the lockfile, and added the app/bridge contract suite to CI.
 - Yongyeon local trust boundary: loopback-only HTTP, local Host/Origin checks and mutation content types, operator-configured bridge URLs, Aria-only agent actions, standalone mode without Brain API/mirror access, non-mutating dry-run fallback.

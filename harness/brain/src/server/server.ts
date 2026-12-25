@@ -66,7 +66,7 @@ export class BrainServer {
     this.port = typeof port === 'number'
       ? port
       : Number(process.env.PORT) || config.get('server.port', DEFAULT_SERVER_PORT) || DEFAULT_SERVER_PORT;
-    this.host = host || process.env.BRAIN_HOST || config.get('server.host', '0.0.0.0');
+    this.host = host || process.env.BRAIN_HOST || config.get('server.host', '127.0.0.1');
     this.staticDir = path.join(import.meta.dirname, 'web');
     this.server = null;
     this.authRequired = resolveAuthRequired();
@@ -144,7 +144,7 @@ export class BrainServer {
         }
         if (this.authRequired) {
           console.log(`🔑 Server Auth Token:        ${this.serverToken}`);
-          console.log(`🔗 Remote Auth URL:          http://${displayHost}:${this.port}/?token=${this.serverToken}`);
+          console.log(`🔗 Web Dashboard URL:        http://${displayHost}:${this.port}/ (authenticate with x-brain-token / Authorization Bearer header)`);
         }
         console.log(`📡 REST API & HITL Broker:    http://${displayHost}:${this.port}/v1/`);
         console.log(`⚡ Agent Async Queue & WS:     http://${displayHost}:${this.port}/v1/agent/`);
@@ -183,6 +183,35 @@ export class BrainServer {
     }
     if (this.server) {
       this.server.close();
+      logger.info(`[BrainServer] Server stopped.`);
+    }
+  }
+
+  async stopAsync(): Promise<void> {
+    if (this._walCheckpointTimer) {
+      clearInterval(this._walCheckpointTimer);
+      this._walCheckpointTimer = null;
+    }
+    closeDashboardStreams();
+    liveStreamBridge.stopAll();
+    if (this.enableApi) {
+      agentBackend.stop();
+    }
+    if (!this.skipRuntimeInit) {
+      try {
+        stateManager.flushPending();
+        checkpointAllSqliteDatabases();
+      } catch {}
+      assistant.stopWorker();
+      await Promise.allSettled([
+        mcpClientManager.closeAll(),
+        pluginLoader.unloadAll(),
+        desktopDriver.dispose(),
+      ]);
+    }
+    if (this.server) {
+      const srv = this.server;
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
       logger.info(`[BrainServer] Server stopped.`);
     }
   }

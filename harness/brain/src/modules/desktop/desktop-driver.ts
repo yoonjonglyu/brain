@@ -466,7 +466,15 @@ export class DesktopDriver {
     const cursor = mode === 'keyboard' ? null : await this.exec.getCursorPosition();
     const takeover = computerUseGuard.checkHumanTakeover(cursor, { mode });
     if (!takeover.allowed) {
-      return { success: false, blocked: true, code: takeover.code, error: takeover.reason };
+      return {
+        success: false,
+        blocked: true,
+        doNotRetry: true,
+        code: takeover.code,
+        error: takeover.reason,
+        remediation:
+          'The user is actively controlling the mouse. Do not retry immediately; wait for the cooldown to finish or confirm with the user before resuming.',
+      };
     }
 
     return null;

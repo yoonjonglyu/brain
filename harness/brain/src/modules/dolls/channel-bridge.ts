@@ -93,6 +93,7 @@ export class DollChannelBridge {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ chat_id: chatId, text: cleanMsg }),
+            signal: AbortSignal.timeout(15000),
           });
           if (resp.ok) return true;
         } catch (err: any) {

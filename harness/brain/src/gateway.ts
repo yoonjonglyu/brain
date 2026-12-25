@@ -836,9 +836,20 @@ export async function main(): Promise<void> {
   writeHeartbeat();
 
   // 5. Keep-alive and graceful shutdown handlers
+  let controlTimer: ReturnType<typeof setInterval> | null = null;
+  let healthTimer: ReturnType<typeof setInterval> | null = null;
+  let keepAliveTimer: ReturnType<typeof setInterval> | null = null;
+
   const cleanupResources = async () => {
     try {
-      embeddedWebServer?.stop();
+      if (controlTimer) { clearInterval(controlTimer); controlTimer = null; }
+      if (healthTimer) { clearInterval(healthTimer); healthTimer = null; }
+      if (keepAliveTimer) { clearInterval(keepAliveTimer); keepAliveTimer = null; }
+      if (typeof embeddedWebServer?.stopAsync === 'function') {
+        await embeddedWebServer.stopAsync();
+      } else {
+        embeddedWebServer?.stop?.();
+      }
       assistant.stopWorker();
       assistant.close();
       await desktopDriver.dispose();
@@ -870,7 +881,7 @@ export async function main(): Promise<void> {
       process.on('SIGINT', () => shutdown('SIGINT'));
 
       // Poll file-based control signals (control.json) every 2s (compatible with non-admin Windows Service LocalSystem reload)
-      setInterval(async () => {
+      controlTimer = setInterval(async () => {
         try {
           if (fs.existsSync(controlFile)) {
             const raw = JSON.parse(fs.readFileSync(controlFile, 'utf8'));
@@ -880,10 +891,11 @@ export async function main(): Promise<void> {
             }
           }
         } catch (_) {}
-      }, 2000).unref();
+      }, 2000);
+      controlTimer.unref();
 
       // Health check log, polling watchdog, passive WAL checkpoint & heartbeat update every 5 minutes
-      setInterval(async () => {
+      healthTimer = setInterval(async () => {
         try {
           await gateway.Providers.telegram?.ensurePollingHealthy?.();
           checkpointAllSqliteDatabases('TRUNCATE');
@@ -892,8 +904,10 @@ export async function main(): Promise<void> {
           logger.debug(`[Gateway Daemon] Heartbeat: ${JSON.stringify(status)}`);
         } catch (_) {}
       }, 300000);
+      healthTimer.unref();
 
-      setInterval(() => {}, 60000).unref();
+      keepAliveTimer = setInterval(() => {}, 60000);
+      keepAliveTimer.unref();
     });
 
   process.on('uncaughtException', (err: any) => {

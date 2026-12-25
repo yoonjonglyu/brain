@@ -17,8 +17,10 @@ import type {
 
 const POWERSHELL_BRIDGE_SCRIPT = `
 $ErrorActionPreference = 'Stop'
-[Console]::InputEncoding = [System.Text.Encoding]::UTF8
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+[System.Threading.Thread]::CurrentThread.CurrentUICulture = [System.Globalization.CultureInfo]::InvariantCulture
 
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Windows.Forms
@@ -872,6 +874,7 @@ export class WindowsBridgeExecutor implements DesktopExecutor {
       );
       this.proc = child;
       this.syncWorkerRef();
+      child.stdin.on('error', () => {});
 
       let readyResolved = false;
       const bootTimer = setTimeout(() => {

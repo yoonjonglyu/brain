@@ -68,10 +68,16 @@ async function runDeterministicEval(dataset: any): Promise<EvalReport> {
   const prevTestRun = process.env.BRAIN_TEST_RUN;
   const prevNodeEnv = process.env.NODE_ENV;
   const prevDataDir = process.env.BRAIN_DATA_DIR;
+  const prevBrainHome = process.env.BRAIN_HOME;
+  const prevBrainWs = process.env.BRAIN_WORKSPACE;
   const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-golden-eval-'));
+  const sandboxWorkspace = path.join(sandboxRoot, 'workspace');
+  fs.mkdirSync(sandboxWorkspace, { recursive: true });
 
   process.env.NODE_ENV = 'test';
   process.env.BRAIN_TEST_RUN = 'true';
+  process.env.BRAIN_HOME = sandboxRoot;
+  process.env.BRAIN_WORKSPACE = sandboxWorkspace;
   process.env.BRAIN_DATA_DIR = path.join(sandboxRoot, 'data');
 
   try {
@@ -287,6 +293,10 @@ async function runDeterministicEval(dataset: any): Promise<EvalReport> {
     else process.env.NODE_ENV = prevNodeEnv;
     if (prevDataDir === undefined) delete process.env.BRAIN_DATA_DIR;
     else process.env.BRAIN_DATA_DIR = prevDataDir;
+    if (prevBrainHome === undefined) delete process.env.BRAIN_HOME;
+    else process.env.BRAIN_HOME = prevBrainHome;
+    if (prevBrainWs === undefined) delete process.env.BRAIN_WORKSPACE;
+    else process.env.BRAIN_WORKSPACE = prevBrainWs;
     try {
       fs.rmSync(sandboxRoot, { recursive: true, force: true });
     } catch {}

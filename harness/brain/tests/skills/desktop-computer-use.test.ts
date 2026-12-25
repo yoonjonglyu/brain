@@ -575,6 +575,48 @@ async function runDesktopComputerUseSuite() {
     assert.strictEqual(d3.action, 'return', '3rd consecutive identical success must gracefully break repeat loop');
     assert.ok(d3.result?.output?.includes('반복 호출'), 'Break result must explain duplicate stop clearly');
 
+    // 7D-2. Verify DesktopDriver HUMAN_TAKEOVER_DETECTED returns doNotRetry: true & remediation
+    {
+      const mockTakeoverExec: DesktopExecutor = {
+        getScreenInfo: async () => virtualScreen,
+        getCursorPosition: async () => ({ x: 900, y: 200 }),
+        listWindows: async () => [],
+        getActiveWindow: async () => ({
+          handle: '100',
+          pid: 100,
+          processName: 'notepad',
+          title: 'Untitled - Notepad',
+          bounds: { x: 0, y: 0, width: 800, height: 600 },
+          isActive: true,
+          isMinimized: false,
+          isMaximized: false,
+        }),
+        focusWindow: async () => ({ success: true }),
+        capture: async () => ({ format: 'jpeg', width: 100, height: 100, originalWidth: 100, originalHeight: 100, sizeBytes: 1, base64: '' }),
+        move: async () => {},
+        click: async () => {},
+        drag: async () => {},
+        scroll: async () => {},
+        typeText: async () => {},
+        sendHotkey: async () => {},
+        getUiTree: async () => [],
+        dispose: async () => {},
+      };
+      desktopDriver.setCustomExecutor(mockTakeoverExec);
+      computerUseGuard.setForceTakeoverCheckForTests(true);
+      computerUseGuard.recordAgentCursorMove(100, 200);
+      try {
+        const blocked = await desktopDriver.click(500, 500, 'left', false, 'normalized');
+        assert.strictEqual(blocked.success, false);
+        assert.strictEqual(blocked.code, 'HUMAN_TAKEOVER_DETECTED');
+        assert.strictEqual(blocked.doNotRetry, true, 'HUMAN_TAKEOVER_DETECTED must set doNotRetry: true');
+        assert.ok(blocked.remediation && blocked.remediation.length > 0, 'HUMAN_TAKEOVER_DETECTED must include remediation guidance');
+      } finally {
+        computerUseGuard.setForceTakeoverCheckForTests(false);
+        computerUseGuard.resumeKillSwitch();
+      }
+    }
+
     // 7E. On Windows desktop hosts with an interactive session, verify live PowerShell -File bridge startup & getScreenInfo without hang
     if (process.platform === 'win32') {
       desktopDriver.setCustomExecutor(null);
