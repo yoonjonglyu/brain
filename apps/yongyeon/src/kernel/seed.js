@@ -167,6 +167,33 @@ export const DEFAULT_OBJECTS_SEED = [
   },
 ];
 
+export const DEFAULT_HIDEOUT_CREW = Object.freeze([
+  {
+    id: 'bot_architect',
+    name: '설계자 노아',
+    role: 'architect',
+    zoneId: 'observatory',
+    accentColor: '#7dd3fc',
+    bio: '구조 설계·롤아웃 검증 담당',
+  },
+  {
+    id: 'bot_builder',
+    name: '장인 카이',
+    role: 'builder',
+    zoneId: 'craft',
+    accentColor: '#fbbf24',
+    bio: '공방 구현·유물 제작 담당',
+  },
+  {
+    id: 'bot_researcher',
+    name: '서기관 미라',
+    role: 'researcher',
+    zoneId: 'archive',
+    accentColor: '#c4b5fd',
+    bio: '서고 리서치·문서 정리 담당',
+  },
+]);
+
 export function computeLightingFromIso(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return 'night';
@@ -236,6 +263,7 @@ export function createInitialWorldState({
     recentMessages: [],
     feedCards: [],
     pendingApprovals: [],
+    collabLog: [],
     dollProfile: null,
   };
 }

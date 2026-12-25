@@ -15,6 +15,7 @@ export class YongyeonKernel {
     // Backward-compatible hydration for older yongyeon.db snapshots
     if (!Array.isArray(loaded.feedCards)) loaded.feedCards = [];
     if (!Array.isArray(loaded.pendingApprovals)) loaded.pendingApprovals = [];
+    if (!Array.isArray(loaded.collabLog)) loaded.collabLog = [];
     if (!('dollProfile' in loaded)) loaded.dollProfile = null;
     if (Array.isArray(loaded.zones)) {
       for (const z of loaded.zones) {
@@ -146,6 +147,7 @@ export class YongyeonKernel {
       recentMessages: this.state.recentMessages || [],
       feedCards: this.state.feedCards || [],
       pendingApprovals: this.state.pendingApprovals || [],
+      collabLog: this.state.collabLog || [],
       dollProfile: this.state.dollProfile || null,
       recentEvents: this.listEvents(25),
       rolloutTraces: this.listRolloutTraces(10),

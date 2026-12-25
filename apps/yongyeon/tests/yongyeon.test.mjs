@@ -1111,3 +1111,137 @@ test('POST /api/world/chat strips <aria_act> tags, returns choreography, and ser
     await new Promise((r) => mockBrain.close(r));
   }
 });
+
+test('Hideout kernel supports register_bot, idempotent collab_event with secret masking, huddle, and zone emote echo', () => {
+  const kernel = new YongyeonKernel({ dbPath: ':memory:' });
+  try {
+    const r1 = kernel.act({
+      type: 'register_bot',
+      botId: 'bot_noah',
+      name: '설계자 노아',
+      zoneId: 'observatory',
+      role: 'architect',
+      provenance: 'world-local',
+    });
+    assert.equal(r1.ok, true);
+    const bot = kernel.getState().entities.find((e) => e.id === 'bot_noah');
+    assert.equal(bot.kind, 'agent_bot');
+    assert.equal(bot.provenance, 'world-local');
+
+    // collab_event gathers agent_bot to aria's zone & masks secrets
+    const c1 = kernel.act({
+      type: 'collab_event',
+      envelopeId: 'env_unique_1',
+      kind: 'artifact_shared',
+      fromId: 'bot_noah',
+      toId: 'aria',
+      summary: '설계서 공유 sk-secret1234567890',
+      gather: true,
+    });
+    assert.equal(c1.ok, true);
+    assert.equal(kernel.getState().collabLog.length, 1);
+    assert.ok(!kernel.getState().collabLog[0].summary.includes('sk-secret1234567890'));
+    assert.equal(kernel.getState().entities.find((e) => e.id === 'bot_noah').zoneId, 'pond');
+
+    // Duplicate envelopeId is idempotently ignored
+    const cDup = kernel.act({
+      type: 'collab_event',
+      envelopeId: 'env_unique_1',
+      kind: 'artifact_shared',
+      fromId: 'bot_noah',
+      toId: 'aria',
+      summary: 'duplicate payload',
+    });
+    assert.equal(cDup.ok, true);
+    assert.equal(kernel.getState().collabLog.length, 1);
+
+    // Same-zone emote echoes onto bot_noah (VRChat synchronized emote circle)
+    const em = kernel.act({ type: 'emote', actorId: 'aria', emote: 'celebrate' });
+    assert.equal(em.ok, true);
+    assert.equal(kernel.getState().entities.find((e) => e.id === 'bot_noah').state.lastEmote, 'celebrate');
+
+    // Huddle gathers everyone to pond
+    const hd = kernel.act({ type: 'huddle', actorId: 'user', zoneId: 'pond', topic: '주간 점검' });
+    assert.equal(hd.ok, true);
+    assert.equal(kernel.getState().collabLog[0].kind, 'task_proposed');
+  } finally {
+    kernel.close();
+  }
+});
+
+test('buildHideoutCrewActions distinguishes brain-profile vs world-local and generateBotCollabStep rotates cleanly', async () => {
+  const { buildHideoutCrewActions, generateBotCollabStep } = await import('../src/embodiment/hideout-crew.js');
+  const kernel = new YongyeonKernel({ dbPath: ':memory:' });
+  try {
+    const localActions = buildHideoutCrewActions(kernel.getState(), null);
+    assert.equal(localActions.length, 3);
+    assert.ok(localActions.every((a) => a.provenance === 'world-local'));
+
+    const profileActions = buildHideoutCrewActions(kernel.getState(), {
+      models: { stages: { planner: 'gemini-pro', worker: 'gemini-flash' } },
+    });
+    assert.equal(profileActions[0].provenance, 'brain-profile');
+    assert.equal(profileActions[1].provenance, 'brain-profile');
+    assert.equal(profileActions[2].provenance, 'world-local');
+
+    for (const a of localActions) kernel.act(a);
+    const s0 = generateBotCollabStep(kernel.getState(), { stepIndex: 0 });
+    const s1 = generateBotCollabStep(kernel.getState(), { stepIndex: 1 });
+    assert.ok(s0 && s1);
+    assert.equal(s0.worldLocal, true);
+    assert.notEqual(s0.kind, s1.kind);
+  } finally {
+    kernel.close();
+  }
+});
+
+test('Hideout HTTP routes seed crew, run huddle/collab/chat, and return provenance summary', async () => {
+  const srv = createYongyeonServer({
+    dbPath: ':memory:',
+    port: 0,
+    enableBrainBridge: false,
+    syncIntervalMs: 0,
+  });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    const seedRes = await (await fetch(`${baseUrl}/api/world/hideout/seed`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    })).json();
+    assert.equal(seedRes.ok, true);
+    assert.equal(seedRes.bots.length, 3);
+
+    const huddleRes = await (await fetch(`${baseUrl}/api/world/hideout/huddle`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ zoneId: 'pond', topic: '스탠드업 테스트' }),
+    })).json();
+    assert.equal(huddleRes.ok, true);
+
+    const collabRes = await (await fetch(`${baseUrl}/api/world/hideout/collab`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    })).json();
+    assert.equal(collabRes.ok, true);
+    assert.ok(collabRes.collab?.summary);
+
+    const chatRes = await (await fetch(`${baseUrl}/api/world/hideout/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ botId: 'bot_architect', message: '설계 도와줘' }),
+    })).json();
+    assert.equal(chatRes.ok, true);
+    assert.match(chatRes.reply, /노아/);
+
+    const status = await (await fetch(`${baseUrl}/api/world/hideout`)).json();
+    assert.equal(status.ok, true);
+    assert.equal(status.bots.length, 3);
+    assert.ok(status.collabLog.length >= 3);
+    assert.equal(status.provenanceSummary.worldLocal, 3);
+  } finally {
+    await srv.close();
+  }
+});

@@ -531,13 +531,19 @@ function renderSpiritsRail() {
     }] : []),
     ...others.map((e) => {
       const isPending = Boolean(e.state?.pendingApproval);
+      const isBot = e.kind === 'agent_bot';
+      const provTag = e.provenance === 'brain-profile' ? 'brain' : e.provenance === 'brain-session' ? 'live' : 'local';
       return {
+        id: e.id,
         name: e.name,
         zoneId: e.zoneId,
-        badge: isPending ? '승인 대기' : e.kind === 'spirit' ? e.state?.role || '작업 중' : '방문 중',
-        badgeClass: isPending ? 'badge-needs-input' : e.kind === 'spirit' ? 'badge-working' : 'badge-ready',
-        desc: e.state?.summary || e.state?.mood || '',
+        badge: isBot
+          ? `${e.state?.role || 'bot'} · ${provTag}`
+          : isPending ? '승인 대기' : e.kind === 'spirit' ? e.state?.role || '작업 중' : '방문 중',
+        badgeClass: isBot ? 'badge-ready' : isPending ? 'badge-needs-input' : e.kind === 'spirit' ? 'badge-working' : 'badge-ready',
+        desc: isBot ? (e.state?.currentTask || e.state?.bio || '') : (e.state?.summary || e.state?.mood || ''),
         canWalk: true,
+        isBot,
       };
     }),
   ];
@@ -553,6 +559,8 @@ function renderSpiritsRail() {
       <div class="feed-card-meta">구역: ${escapeHtml(r.zoneId)}${r.desc ? ` · ${escapeHtml(r.desc.slice(0, 48))}` : ''}</div>
     `;
     if (r.canWalk) {
+      const rowActions = document.createElement('div');
+      rowActions.className = 'avatar-actions';
       const go = document.createElement('button');
       go.type = 'button';
       go.className = 'btn btn-sm btn-ghost roster-go-btn';
@@ -562,13 +570,64 @@ function renderSpiritsRail() {
         activeCamPreset = 'walk';
         document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => b.classList.toggle('active', b.dataset.cam === 'walk'));
         if (r.isAria) stage?.walkToAria?.();
+        else if (r.isBot && r.id) stage?.walkToEntity?.(r.id);
         else stage?.walkToZone?.(r.zoneId);
         updateCameraHud();
       };
-      card.appendChild(go);
+      rowActions.appendChild(go);
+      if (r.isBot && r.id) {
+        const talk = document.createElement('button');
+        talk.type = 'button';
+        talk.className = 'btn btn-sm roster-go-btn';
+        talk.textContent = '말 걸기';
+        talk.onclick = async () => {
+          const res = await api('/api/world/hideout/chat', {
+            method: 'POST',
+            body: JSON.stringify({ botId: r.id, message: '지금 어떤 작업 중이야?' }),
+          });
+          if (res?.ok) {
+            applyWorld(res.world);
+            soundscape.playChime('greet');
+            showSpeech(res.reply);
+          }
+        };
+        rowActions.appendChild(talk);
+      }
+      card.appendChild(rowActions);
     }
     list.appendChild(card);
   }
+  renderHideoutPanel();
+}
+
+function renderHideoutPanel() {
+  if (!world) return;
+  const bots = world.entities.filter((e) => e.kind === 'agent_bot');
+  const countBadge = document.getElementById('hideout-count-badge');
+  if (countBadge) countBadge.textContent = `${bots.length} 봇`;
+  const collabList = document.getElementById('hideout-collab-list');
+  if (!collabList) return;
+  const logs = Array.isArray(world.collabLog) ? world.collabLog.slice(0, 6) : [];
+  if (logs.length === 0) {
+    collabList.innerHTML = '<div class="collab-empty">봇을 소환하고 광장 모임·협업을 시작해 보세요.</div>';
+    return;
+  }
+  const nameOf = (id) => {
+    if (id === 'user') return '나';
+    if (id === 'all') return '전체';
+    return world.entities.find((e) => e.id === id)?.name || id;
+  };
+  collabList.innerHTML = logs
+    .map((c) => `
+      <div class="collab-item">
+        <div class="collab-head">
+          <span>${escapeHtml(nameOf(c.fromId))} → ${escapeHtml(nameOf(c.toId))}</span>
+          <span class="mini-chip">${escapeHtml(c.kind)}${c.worldLocal ? ' · local' : ''}</span>
+        </div>
+        <p>${escapeHtml(c.summary)}</p>
+      </div>
+    `)
+    .join('');
 }
 
 function renderRoutines() {
@@ -790,6 +849,18 @@ async function triggerProximityInteraction() {
   if (!currentProximity) return;
   if (currentProximity.kind === 'aria') {
     await triggerEmote(currentProximity.emote || 'wave', '용연까지 걸어와 주셔서 반가워요!');
+    return;
+  }
+  if (currentProximity.kind === 'bot' && currentProximity.botId) {
+    const res = await api('/api/world/hideout/chat', {
+      method: 'POST',
+      body: JSON.stringify({ botId: currentProximity.botId, message: '지금 어떤 작업 중이야?' }),
+    });
+    if (res?.ok) {
+      applyWorld(res.world);
+      soundscape.playChime('greet');
+      showSpeech(res.reply);
+    }
     return;
   }
   if (currentProximity.kind === 'object' && currentProximity.objectId) {
@@ -1243,6 +1314,43 @@ async function boot() {
         soundscape.playChime('greet');
       }
     } catch {}
+  });
+  es.addEventListener('collab', (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      if (data?.fromId && data?.toId && stage?.mode === '3d') {
+        stage.triggerCollabBeam?.(data.fromId, data.toId, data.kind === 'task_assigned' ? 0xfbbf24 : 0x62d8b4);
+      }
+      soundscape.playChime('jade');
+    } catch {}
+  });
+  document.getElementById('btn-hideout-seed')?.addEventListener('click', async () => {
+    const res = await api('/api/world/hideout/seed', { method: 'POST', body: '{}' });
+    if (res?.ok) {
+      applyWorld(res.world);
+      soundscape.playChime('greet');
+      showSpeech(`아지트 팀 ${res.bots?.length || 0}명이 각 구역에 자리했어요!`);
+    }
+  });
+  document.getElementById('btn-hideout-huddle')?.addEventListener('click', async () => {
+    const res = await api('/api/world/hideout/huddle', {
+      method: 'POST',
+      body: JSON.stringify({ zoneId: 'pond', topic: '용연 광장 스탠드업 모임' }),
+    });
+    if (res?.ok) {
+      applyWorld(res.world);
+      soundscape.playChime('celebrate');
+      showSpeech('전원 용연 중앙 광장에 모였어요!');
+    }
+  });
+  document.getElementById('btn-hideout-collab')?.addEventListener('click', async () => {
+    const res = await api('/api/world/hideout/collab', { method: 'POST', body: '{}' });
+    if (res?.ok) {
+      applyWorld(res.world);
+      if (res.collab?.summary) showSpeech(res.collab.summary);
+    } else if (res?.error) {
+      showSpeech(res.error);
+    }
   });
   window.addEventListener('beforeunload', () => soundscape.dispose());
 }

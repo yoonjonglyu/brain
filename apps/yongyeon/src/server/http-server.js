@@ -13,6 +13,7 @@ import { buildWorldObservationDigest, estimateApproxTokens } from '../embodiment
 import { sanitizePublicText } from '../kernel/rules.js';
 import { buildSanctuaryBrief, executeRoutine, SANCTUARY_ROUTINES } from '../embodiment/brief-and-routines.js';
 import { chooseAmbientStep } from '../embodiment/ambient-life.js';
+import { buildHideoutCrewActions, generateBotCollabStep, replyAsHideoutBot } from '../embodiment/hideout-crew.js';
 import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -596,6 +597,138 @@ export function createYongyeonServer({
         return;
       }
 
+      if (pathname === '/api/world/hideout' && method === 'GET') {
+        const st = kernel.getState();
+        const bots = st.entities.filter((e) => e.kind === 'agent_bot');
+        const provenanceSummary = {
+          brainSession: bots.filter((b) => b.provenance === 'brain-session').length,
+          brainProfile: bots.filter((b) => b.provenance === 'brain-profile').length,
+          worldLocal: bots.filter((b) => b.provenance !== 'brain-session' && b.provenance !== 'brain-profile').length,
+        };
+        sendJson(res, 200, {
+          ok: true,
+          bots,
+          collabLog: st.collabLog || [],
+          provenanceSummary,
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/hideout/seed' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const actions = buildHideoutCrewActions(kernel.getState(), bridge.getSetupSnapshot());
+        for (const act of actions) kernel.act(act);
+        const bots = kernel.getState().entities.filter((e) => e.kind === 'agent_bot');
+        sendJson(res, 200, { ok: true, bots, world: kernel.getViewModel() });
+        return;
+      }
+
+      if (pathname === '/api/world/hideout/huddle' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const actRes = kernel.act({
+          type: 'huddle',
+          actorId: 'user',
+          zoneId: body?.zoneId || 'pond',
+          topic: body?.topic || '용연 광장 스탠드업 모임',
+        });
+        if (!actRes.ok) {
+          sendJson(res, 400, { ok: false, violations: actRes.violations, world: kernel.getViewModel() });
+          return;
+        }
+        broadcast('choreography', {
+          motionClip: 'emote_greeting_bow',
+          expression: 'success',
+          emote: 'wave',
+          zoneId: body?.zoneId || 'pond',
+        });
+        broadcast('collab', {
+          fromId: 'aria',
+          toId: 'all',
+          kind: 'task_proposed',
+          summary: body?.topic || '용연 광장 스탠드업 모임',
+          worldLocal: true,
+        });
+        sendJson(res, 200, { ok: true, world: kernel.getViewModel() });
+        return;
+      }
+
+      if (pathname === '/api/world/hideout/collab' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const step = body?.fromId && body?.toId && body?.summary
+          ? {
+              type: 'collab_event',
+              actorId: body.fromId,
+              envelopeId: body.envelopeId || `collab_${Date.now()}`,
+              kind: body.kind || 'message',
+              fromId: body.fromId,
+              toId: body.toId,
+              summary: body.summary,
+              worldLocal: body.worldLocal !== false,
+              gather: Boolean(body.gather),
+            }
+          : generateBotCollabStep(kernel.getState(), { stepIndex: ambientStepIndex++ });
+        if (!step) {
+          sendJson(res, 400, { ok: false, error: '소환된 아지트 봇이 없어요. 먼저 봇을 소환해 주세요.' });
+          return;
+        }
+        const actRes = kernel.act(step);
+        if (!actRes.ok) {
+          sendJson(res, 400, { ok: false, violations: actRes.violations, world: kernel.getViewModel() });
+          return;
+        }
+        broadcast('collab', {
+          fromId: step.fromId,
+          toId: step.toId,
+          kind: step.kind,
+          summary: step.summary,
+          worldLocal: step.worldLocal !== false,
+        });
+        sendJson(res, 200, { ok: true, collab: step, world: kernel.getViewModel() });
+        return;
+      }
+
+      if (pathname === '/api/world/hideout/chat' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const botId = String(body?.botId || '').trim();
+        const message = String(body?.message || '').trim() || '지금 어떤 작업 중이야?';
+        const bot = kernel.getState().entities.find((e) => e.id === botId && e.kind === 'agent_bot');
+        if (!bot) {
+          sendJson(res, 404, { ok: false, error: `Unknown agent_bot '${botId}'` });
+          return;
+        }
+        kernel.act({ type: 'speak', actorId: 'user', text: `@${bot.name} ${message}` });
+        const replyInfo = replyAsHideoutBot(bot, message, kernel.getState());
+        kernel.act({
+          type: 'collab_event',
+          actorId: bot.id,
+          envelopeId: `chat_${bot.id}_${Date.now()}`,
+          kind: 'message',
+          fromId: bot.id,
+          toId: 'user',
+          summary: replyInfo.reply,
+          worldLocal: bot.provenance !== 'brain-session',
+        });
+        broadcast('collab', {
+          fromId: bot.id,
+          toId: 'aria',
+          kind: 'message',
+          summary: replyInfo.reply,
+          worldLocal: bot.provenance !== 'brain-session',
+        });
+        sendJson(res, 200, {
+          ok: true,
+          botId: bot.id,
+          botName: bot.name,
+          reply: replyInfo.reply,
+          emote: replyInfo.emote,
+          world: kernel.getViewModel(),
+        });
+        return;
+      }
+
       if (pathname === '/api/world/avatar' && method === 'GET') {
         sendJson(res, 200, { ok: true, ...avatarStore.getInfo() });
         return;
@@ -755,7 +888,22 @@ export function createYongyeonServer({
     if (ambientIntervalMs > 0) {
       ambientTimer = setInterval(() => {
         if (Date.now() - lastUserActivityAt < 45_000) return;
-        const step = chooseAmbientStep(kernel.getState(), { stepIndex: ambientStepIndex++ });
+        const stepNum = ambientStepIndex++;
+        const hasBots = kernel.getState().entities.some((e) => e.kind === 'agent_bot');
+        if (hasBots && stepNum % 2 === 1) {
+          const collab = generateBotCollabStep(kernel.getState(), { stepIndex: stepNum });
+          if (collab && kernel.act(collab).ok) {
+            broadcast('collab', {
+              fromId: collab.fromId,
+              toId: collab.toId,
+              kind: collab.kind,
+              summary: collab.summary,
+              worldLocal: true,
+            });
+            return;
+          }
+        }
+        const step = chooseAmbientStep(kernel.getState(), { stepIndex: stepNum });
         for (const act of step.actions) {
           kernel.act(act);
         }

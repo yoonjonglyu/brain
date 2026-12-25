@@ -1,55 +1,116 @@
-# Yongyeon Virtual Office (design proposal)
+# 용연 아지트 (Yongyeon Agent Company / Hideout & VRChat Gameplay)
 
-Status: **proposed, not implemented**. Start with read-only observation, then add real communication and collaboration through existing execution boundaries. Keep Yongyeon a companion and world model rather than creating a second execution engine.
+> **Status**: **Phase 1 Implemented** (Hideout Crew · Typed `CollaborationEnvelope` · 3D Bot Avatars & Collab Beams · VRChat Proximity/Huddle/Emote Gameplay) · Phase 2–4 Planned  
+> **Scope**: `apps/yongyeon` (독립 월드/아지트 레이어 — `harness/brain/src/` 변경 **0건**, 기존 단일 하네스 실행·권한·승인 경계 불변)  
+> **Related Docs**: [`YONGYEON_ARCHITECTURE.md`](./YONGYEON_ARCHITECTURE.md) · [`WORLD_MODEL_DECISION_PLAN.md`](./WORLD_MODEL_DECISION_PLAN.md) · [`GNM_INTEGRATION_REVIEW.md`](./GNM_INTEGRATION_REVIEW.md)
 
-## Goal
+---
 
-Let users see their Brain agents working together in a virtual office, grounded in actual tasks and events. Aria may represent the DOLL companion; desks represent active work, a board represents queued/blocked work, and a quiet room represents idle or resting agents. Appearance and spatial movement are projections, not evidence of progress on their own. An offline or stale source is shown as unknown, not as working.
+## 1. 비전: 에이전트 컴퍼니/아지트 × VRChat 동행 공간
 
-## Authority and data flow
+용연을 단순한 모니터링 대시보드가 아니라 **여러 전문 에이전트 봇들이 각자의 작업 구역을 오가며 협업하고, 사용자가 직접 걸어 다니며(`WASD`/터치/1인칭) 말을 걸고 광장 모임·이모트·게임플레이를 즐기는 VRChat 감성의 아지트(Hideout)**로 진화시킨다.
 
-```text
-Brain runtime (task scheduler, agent sessions, DOLL, HITL, budgets)
-  -> sanitized read-only snapshot/events (existing bridge, extend additively)
-  -> OfficeProjection (pure mapping, bounded and deduplicated)
-  -> virtual office state (Yongyeon renderer, 2D first; 3D optional)
+### 불변 설계 원칙 (Authority & Honesty Invariants)
+1. **단일 실행 권한 (`harness/brain`)**: Brain이 실제 작업 스케줄링·권한·HITL 승인·예산을 소유한다. 용연은 두 번째 실행 엔진이나 우회 스케줄러를 만들지 않는다.
+2. **투명한 출처 표기 (`provenance` / `worldLocal`)**: 모든 `agent_bot`과 `CollaborationEnvelope`는 출처(`'brain-session' | 'brain-profile' | 'world-local'`)와 `worldLocal: boolean`을 명시한다. 월드 내부 연출·롤플레이가 실제 Brain 도구 실행으로 오인되지 않게 표시한다.
+3. **유휴 LLM 비용 0 (`0 tokens when idle`)**: 아지트 순찰, 봇 간 협업 연출, 모임, 동기화 이모트는 결정론적 커널 액션으로 동작하며 유휴 상태에서 모델 API를 호출하지 않는다.
+4. **오프라인·Stale 정직 표기**: Brain API나 외부 봇이 꺼져 있으면 `unknown`/`world-local`로 표시하고, 가짜로 "작업 중"인 것처럼 꾸미지 않는다.
+
+---
+
+## 2. 6구역 아지트 공간 매핑
+
+| 구역 ID | 산사 명칭 | 아지트 / 컴퍼니 역할 | 주 상주 존재 | 신뢰 경계 |
+| :--- | :--- | :--- | :--- | :--- |
+| `pond` | 용연 연못 | **중앙 광장 / 라운지** (스탠드업 모임 · 소셜 이모트 · 상태 거울) | `Aria`, 전체 모임 | Commons |
+| `craft` | 장인의 공방 | **개발·제작 스튜디오** (구현 · 빌드 · 유물 산출물) | `장인 카이` (`builder`) | Private |
+| `archive` | 기억의 서고 | **리서치·문서 서고** (기억 · 신념 · 자료 조사) | `서기관 미라` (`researcher`) | Private |
+| `observatory` | 별빛 관측대 | **전략·관제 데스크** (설계 · 크론 · 롤아웃 검증) | `설계자 노아` (`architect`) | Private |
+| `nest` | 청룡의 둥지 | **휴게 라운지** (에너지 회복 · `Anchor` · 스냅샷) | `Aria` (휴식 시) | Private |
+| `courtyard` | 연못가 객청 | **외부 게스트 객청** (초대된 외부 봇/DOLL 격리 교류 · 방명록) | 인증 방문객 | Public |
+
+---
+
+## 3. 데이터 계약 (Phase 1 구현 완료)
+
+### 3.1 `agent_bot` 엔티티
+```ts
+{
+  id: string;                // 예: 'bot_architect', 'bot_builder', 'bot_researcher'
+  kind: 'agent_bot';
+  name: string;              // 예: '설계자 노아'
+  zoneId: string;            // 유효 구역 (최대 8기)
+  provenance: 'brain-session' | 'brain-profile' | 'world-local';
+  state: {
+    role: string;            // 'architect' | 'builder' | 'researcher' | ...
+    accentColor: string;     // 3D 봇 배지·헤일로·네임플레이트 색상
+    bio: string;
+    status: 'idle' | 'working' | 'collaborating' | 'waiting';
+    expression: string;
+    mood: string;
+    currentTask: string | null;
+    lastEmote: string | null;
+    lastEmoteAt: string | null;
+    lastSpeech: string | null;
+  };
+}
 ```
 
-Brain continues to own assignment, execution, permissions, approval, scheduling and persistence. The projection must not run model calls, dispatch work, approve gates, reserve budgets or create simulated "employees" that imply separate running agents. World simulation and decorative avatars remain explicitly labeled as world-local.
+### 3.2 `CollaborationEnvelope` (`state.collabLog`, 최대 40건 멱등 보관)
+```ts
+{
+  id: string;                // envelopeId (중복 수신 시 멱등 무시)
+  kind:
+    | 'message'
+    | 'help_requested'
+    | 'task_proposed'
+    | 'task_assigned'
+    | 'artifact_shared'
+    | 'result_reported'
+    | 'acknowledge';
+  fromId: string;            // 'user' | 'aria' | agent_bot id
+  toId: string;              // 'user' | 'aria' | agent_bot id | 'all'
+  zoneId: string;
+  summary: string;           // 비밀 마스킹, <= 200 chars
+  taskRef: string | null;
+  correlationId: string | null;
+  worldLocal: boolean;       // true면 아지트 로컬 연출/대화, false면 실제 Brain 세션 근거
+  at: string;                // ISO timestamp
+}
+```
 
-## Phase 1: evidence-backed view
+---
 
-- Start with existing dashboard/task snapshots and DOLL status, and the bridge's read-only mirror when the API is disabled. Add a narrow sanitized read-only projection DTO if the existing snapshots do not carry enough provenance.
-- Represent agents by stable opaque IDs, actual configured profile/role and source session ID if available. Do not invent additional agents from tasks or assign role names that do not exist.
-- Work cards expose bounded sanitized title, actual task status, agent/profile reference when present, timestamps, and approval-needed/error summary without logs, prompts, tokens, paths or private content.
-- Map queued to backlog, running to desk, needs_input to approval board, succeeded to completed, failed to blocked/error, and unknown to unknown. DOLL's own mounted/energy/intention state is independent of task state.
-- Show connection and snapshot time. Deduplicate by ID/revision; reconnect reloads a complete snapshot. A stale source must never imply a freshly running task.
+## 4. VRChat 게임플레이 루프 (Phase 1 구현 완료)
 
-## Phase 2: lightweight activity timeline
+- **1인칭 자유 이동 & 로스터**: `WASD`/터치 패드로 아지트 전역을 걸어 다니고, 우측 로스터에서 각 봇의 **`다가가기`**(1인칭 글라이드) 또는 **`말 걸기`** 실행.
+- **타겟 근접 상호작용 (`[E]`)**: `Aria`뿐 아니라 어떤 `agent_bot`에게든 `3.5m` 안으로 다가가면 `[E] <봇 이름>에게 말 걸기 · 협업` 프롬프트가 뜨고 1:1 대화(`POST /api/world/hideout/chat`)가 실행된다.
+- **광장 스탠드업 모임 (`huddle`)**: 버튼 한 번으로 `Aria`와 모든 `agent_bot`이 중앙 광장(`pond`)에 모여 인사·안건 공유(`task_proposed`) 협업 로그를 생성한다.
+- **동기화 이모트 서클**: `Aria` 또는 사용자가 이모트를 쓰면 같은 구역의 모든 `agent_bot`이 함께 반응해 점프·이모트 호응을 펼친다.
+- **3D 협업 빔 (`triggerCollabBeam`)**: 봇↔봇·봇↔Aria 협업/대화 이벤트가 발생하면 두 아바타 사이에 빛나는 곡선 아크 빔이 3.2초간 그려진다(`prefers-reduced-motion` 존중).
+- **협업 API**:
+  - `GET /api/world/hideout` — 봇 목록·협업 로그·출처 요약
+  - `POST /api/world/hideout/seed` — 팀 소환 (Brain `models.json` 스테이지 모델이 감지되면 `brain-profile`, 없으면 `world-local`)
+  - `POST /api/world/hideout/huddle` — 광장 모임 소집
+  - `POST /api/world/hideout/collab` — 명시적/자동 봇 간 협업 이벤트 + 3D 빔 브로드캐스트
+  - `POST /api/world/hideout/chat` — 특정 봇과 1:1 대화
 
-- Consume existing task transitions, agent/session state and DOLL events as notifications, with stable event ID, source revision and timestamp. Use bounded replay/reconciliation from a fresh snapshot when sequencing gaps occur.
-- Show start, actual tool/result checkpoint when sanitized and supported, waiting for input and finish as events. No raw tool arguments or intermediate model output. Limit event count, rate and payload size.
+---
 
-## Phase 3: authenticated interaction and collaboration (separate implementation milestone)
+## 5. 4단계 로드맵
 
-- Add a typed, persisted collaboration envelope, not a shared system prompt: event ID, kind (message, help_requested, task_proposed, task_assigned, artifact_shared, result_reported, acknowledge), sender identity, recipient/room, task/session reference, timestamp, bounded payload and correlation ID. Use idempotent message delivery and acknowledgments. A proposed assignment is not execution authorization.
-- The actual user, Aria/DOLL and Brain agents can exchange conversations, request help and collaborate around real tasks through the existing Brain session/task machinery. Separate conversational replies from work requests; only the existing scheduler can accept executable tasks. External side effects still require the receiving agent's own permissions and HITL. No user impersonation or approval propagation.
-- Integrate other assistants such as Merry or Gemini only through an authenticated, explicitly configured adapter after capabilities and actual API/tool access are verified. Do not presume external services provide bidirectional messaging, persistent identities, or delegated execution. Unsupported peers are marked unavailable; adapters may offer only the capabilities they actually have.
-- Each participant keeps its own memory, credentials, profile, tool permissions and budgets. Share explicitly authorized bounded context or artifacts through typed messages, never a raw memory database, secret keys or system prompts. Human approval remains local to the action-owning harness; a peer's approval is not a grant of wider access.
-- Derive expressions and animation from actual task state, conversation context and optional self-reported stylistic intent. Treat affect as a presentation choice, not evidence of subjective feelings or independent consciousness. Keep decorative world activity separate from actual task progress.
-- Interaction is event-driven; ordinary messages and assigned work can elicit replies through the receiving harness. Idle presence, movement and animation require no model calls. Apply per-room throttling, per-agent budget and bounded retries/turn counts to avoid loops, unsolicited cross-agent work and token burn.
+| 단계 | 범위 | 핵심 검증 기준 |
+| :--- | :--- | :--- |
+| **Phase 1: 아지트 MVP (구현 완료)** | `agent_bot` 엔티티, `CollaborationEnvelope` 멱등 로그, 기본 크루 3인(출처 명시), 광장 모임·동기화 이모트·3D 아바타 & 협업 빔·`[E]` 타겟 대화, 0-토큰 유휴 협업 | 결정론 리플레이, 중복 `envelopeId` 차단, 비밀 마스킹, `worldLocal` 표기, `harness/brain/src/` 변경 0건 |
+| **Phase 2: 실제 Brain 세션/태스크 바인딩** | 읽기 전용 `/v1/dashboard/overview` · `/v1/events/stream`의 실제 `task`/`session`/크론/모델 스테이지 상태를 `agent_bot`의 `brain-session` 상태와 보드 카드로 실시간 투영 | 실제 작업 상태(`queued`/`running`/`needs_input`/`succeeded`/`failed`)와 오프라인/Stale 정확 반영 |
+| **Phase 3: 인증된 크로스 하네스 협업** | 다른 어시스턴트·서브에이전트와 서명된 `CollaborationEnvelope` 교환, 작업 제안(`task_proposed`) vs 실행 승인(`HITL`) 분리, 턴/예산/루프 상한 강제 | 재전송 방지, 권한 격리, 비승인 작업 실행 불가 |
+| **Phase 4: 멀티플레이어 & 미니게임 확장** | Ed25519 초대장(`courtyard`) 기반 친구 DOLL/사용자 방문, 공용 화이트보드·협동 퀘스트/미니게임(오브 모으기, 차 나누기, 방명록 릴레이), WebRTC/음성 거리 감쇠 | 객청 보안 경계 유지, 모바일 60fps 대응 |
 
-## Phase 4: optional navigation and visual polish
+---
 
-- Clicking a task opens its detail in the existing Brain interface, not a duplicate work scheduler. Existing HITL UI and runtime are authoritative; an office approval control, if ever introduced, must use that exact permission path.
-- Adapt the existing 2D renderer first; 3D avatar motion can be layered without changing semantics. Use real activity events to drive a few animation states. No invented progress percentages; no polling storm or additional idle model usage.
+## 6. 기존 권위 경계 요약 (보존)
 
-## Acceptance and rollout
-
-1. Pure projection tests for stable IDs, real status mapping, missing data, deduplication, stale/disconnected state and redaction.
-2. Integration fixture using synthetic task/session/DOLL events; prove projection never writes to Brain state or sends external messages.
-3. Accessible 2D view on desktop/mobile; optional 3D enhancement degrades to the same data view offline.
-4. Validate no increase in model calls from idle projection; only then consider exposing it as an optional Brain companion feature.
-5. For the interaction milestone, test authenticated identity/capability negotiation, replay protection, duplicate messages, redaction, mutual permission isolation, cancellation, offline delivery status, explicit approval gates and loop/budget limits. Start with synthetic adapters before connecting any actual outside service.
-
-No new service, database, scheduler or agent-token budget is needed for the first phase.
+- Brain continues to own assignment, execution, permissions, approval, scheduling and persistence.
+- Each participant keeps its own memory, credentials, profile, tool permissions and budgets. Share only typed, sanitized, bounded context or artifacts — never raw memory databases, secret keys, or system prompts.
+- Human approval remains local to the action-owning harness; a peer's approval never grants wider access.
+- Affect/animation is a presentation choice, never proof of subjective consciousness or completed tool execution.

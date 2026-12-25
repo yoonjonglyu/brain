@@ -96,6 +96,16 @@ export function validateInvariants(state) {
 const VISITOR_ALLOWED_VERBS = new Set(['inspect', 'sign', 'offer']);
 const VALID_WEATHERS = new Set(['clear', 'mist', 'rain', 'starlight', 'storm']);
 const VALID_EXPRESSIONS = new Set(['idle', 'working', 'observing', 'awaiting', 'sweating', 'success', 'resting']);
+export const VALID_COLLAB_KINDS = new Set([
+  'message',
+  'help_requested',
+  'task_proposed',
+  'task_assigned',
+  'artifact_shared',
+  'result_reported',
+  'acknowledge',
+]);
+export const VALID_BOT_PROVENANCES = new Set(['brain-session', 'brain-profile', 'world-local']);
 
 export function transition(state, action, ctx = {}) {
   const next = structuredClone(state);
@@ -477,6 +487,189 @@ export function transition(state, action, ctx = {}) {
         }
       }
       emit('emote', `${aria?.name || 'Aria'} — ${spec.label}`, { emote: EMOTE_MAP[rawEmote] ? rawEmote : 'wave' });
+      // VRChat synchronized emote circle: nearby agent_bots echo the emote!
+      const echoedEmote = EMOTE_MAP[rawEmote] ? rawEmote : 'wave';
+      const activeZoneId = aria?.zoneId || 'pond';
+      for (const ent of next.entities) {
+        if (ent.kind === 'agent_bot' && ent.zoneId === activeZoneId) {
+          ent.state.lastEmote = echoedEmote;
+          ent.state.lastEmoteAt = nowIso;
+          ent.state.mood = '호응';
+        }
+      }
+      break;
+    }
+
+    case 'register_bot': {
+      const id = String(action.botId || action.id || '').trim();
+      if (!id || !/^[a-zA-Z0-9_-]{2,48}$/.test(id)) {
+        violations.push('Valid botId is required');
+        break;
+      }
+      const targetZone = getZone(next, action.zoneId || 'pond');
+      if (!targetZone) {
+        violations.push(`Unknown zone '${action.zoneId}'`);
+        break;
+      }
+      const provenance = VALID_BOT_PROVENANCES.has(action.provenance) ? action.provenance : 'world-local';
+      const existing = getEntity(next, id);
+      if (!existing && next.entities.filter((e) => e.kind === 'agent_bot').length >= 8) {
+        violations.push('Maximum 8 agent_bot entities reached');
+        break;
+      }
+      const botName = sanitizePublicText(action.name || id, 40);
+      const role = sanitizePublicText(action.role || 'member', 24);
+      const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(action.accentColor || '')) ? String(action.accentColor) : '#7dd3fc';
+      const bio = sanitizePublicText(action.bio || '', 120);
+      const currentTask = action.currentTask ? sanitizePublicText(action.currentTask, 90) : null;
+      const botState = {
+        role,
+        accentColor,
+        bio,
+        status: sanitizePublicText(action.status || 'idle', 24),
+        expression: VALID_EXPRESSIONS.has(action.expression) ? action.expression : 'idle',
+        mood: sanitizePublicText(action.mood || '집중', 24),
+        currentTask,
+        lastEmote: existing?.state?.lastEmote || null,
+        lastEmoteAt: existing?.state?.lastEmoteAt || null,
+        lastSpeech: existing?.state?.lastSpeech || null,
+        lastCollabAt: existing?.state?.lastCollabAt || null,
+      };
+      if (existing) {
+        existing.name = botName;
+        existing.zoneId = targetZone.id;
+        existing.provenance = provenance;
+        existing.state = { ...existing.state, ...botState };
+        existing.pos = computeZonePos(next, targetZone, id, nextSeq);
+      } else {
+        next.entities.push({
+          id,
+          kind: 'agent_bot',
+          name: botName,
+          zoneId: targetZone.id,
+          pos: computeZonePos(next, targetZone, id, nextSeq),
+          ephemeral: true,
+          provenance,
+          sourceRef: sanitizePublicText(action.sourceRef || `hideout:${provenance}:${id}`, 80),
+          state: botState,
+        });
+      }
+      emit('register_bot', `아지트 봇 '${botName}' [${role} · ${provenance}] → ${targetZone.name}`, { botId: id, zoneId: targetZone.id, provenance });
+      break;
+    }
+
+    case 'remove_bot': {
+      const id = String(action.botId || '');
+      const bot = getEntity(next, id);
+      if (!bot || bot.kind !== 'agent_bot') {
+        violations.push(`Agent bot '${id}' not found`);
+        break;
+      }
+      next.entities = next.entities.filter((e) => e.id !== id);
+      emit('remove_bot', `아지트 봇 '${bot.name}' 퇴장`, { botId: id });
+      break;
+    }
+
+    case 'collab_event': {
+      const kind = String(action.kind || 'message');
+      if (!VALID_COLLAB_KINDS.has(kind)) {
+        violations.push(`Unsupported collaboration kind '${kind}'`);
+        break;
+      }
+      const fromId = String(action.fromId || actorId || 'aria');
+      const toId = String(action.toId || 'all');
+      const fromEnt = fromId === 'user' ? null : getEntity(next, fromId);
+      const toEnt = toId === 'user' || toId === 'all' ? null : getEntity(next, toId);
+      if (fromId !== 'user' && !fromEnt) {
+        violations.push(`Unknown collaboration sender '${fromId}'`);
+        break;
+      }
+      if (toId !== 'user' && toId !== 'all' && !toEnt) {
+        violations.push(`Unknown collaboration recipient '${toId}'`);
+        break;
+      }
+      next.collabLog = Array.isArray(next.collabLog) ? [...next.collabLog] : [];
+      const envelopeId = String(action.envelopeId || `env_${nextSeq}`).slice(0, 96);
+      // Idempotent duplicate suppression
+      if (next.collabLog.some((e) => e.id === envelopeId)) {
+        emit('collab_event', `중복 협업 이벤트 무시 (${envelopeId})`, { envelopeId, deduplicated: true });
+        break;
+      }
+      const summary = sanitizePublicText(action.summary || '', 200);
+      if (!summary) {
+        violations.push('Collaboration summary must not be empty');
+        break;
+      }
+      // Optionally gather an agent_bot sender to recipient's zone (never moves visitor out of courtyard)
+      if (action.gather && fromEnt && fromEnt.kind === 'agent_bot' && toEnt) {
+        const tz = getZone(next, toEnt.zoneId);
+        if (tz) {
+          fromEnt.zoneId = tz.id;
+          fromEnt.pos = computeZonePos(next, tz, fromEnt.id, nextSeq);
+        }
+      }
+      const zoneId = toEnt?.zoneId || fromEnt?.zoneId || 'pond';
+      const worldLocal = action.worldLocal !== false;
+      const envelope = {
+        id: envelopeId,
+        kind,
+        fromId,
+        toId,
+        zoneId,
+        summary,
+        taskRef: action.taskRef ? sanitizePublicText(action.taskRef, 80) : null,
+        correlationId: action.correlationId ? sanitizePublicText(action.correlationId, 80) : null,
+        worldLocal,
+        at: nowIso,
+      };
+      next.collabLog = [envelope, ...next.collabLog].slice(0, 40);
+      if (fromEnt) {
+        fromEnt.state.status = 'collaborating';
+        fromEnt.state.lastSpeech = summary;
+        fromEnt.state.lastSpeechAt = nowIso;
+        fromEnt.state.lastCollabAt = nowIso;
+      }
+      if (toEnt) {
+        toEnt.state.status = 'collaborating';
+        toEnt.state.lastCollabAt = nowIso;
+      }
+      const fromName = fromEnt?.name || (fromId === 'user' ? '주인님' : fromId);
+      const toName = toEnt?.name || (toId === 'all' ? '전체' : toId === 'user' ? '주인님' : toId);
+      emit('collab_event', `${fromName} → ${toName} [${kind}]: ${summary.slice(0, 80)}`, { envelopeId, kind, fromId, toId });
+      break;
+    }
+
+    case 'huddle': {
+      const targetZone = getZone(next, action.zoneId || 'pond') || getZone(next, 'pond');
+      const topic = sanitizePublicText(action.topic || '용연 광장 스탠드업 모임', 140);
+      for (const ent of next.entities) {
+        if (ent.kind === 'doll' || ent.kind === 'agent_bot') {
+          ent.zoneId = targetZone.id;
+          ent.pos = computeZonePos(next, targetZone, ent.id, nextSeq);
+          ent.state.status = 'collaborating';
+          ent.state.lastEmote = 'wave';
+          ent.state.lastEmoteAt = nowIso;
+          ent.state.mood = '반가움';
+        }
+      }
+      next.collabLog = Array.isArray(next.collabLog) ? [...next.collabLog] : [];
+      const envelopeId = String(action.envelopeId || `huddle_${nextSeq}`).slice(0, 96);
+      next.collabLog = [
+        {
+          id: envelopeId,
+          kind: 'task_proposed',
+          fromId: actorId === 'user' ? 'user' : 'aria',
+          toId: 'all',
+          zoneId: targetZone.id,
+          summary: topic,
+          taskRef: null,
+          correlationId: null,
+          worldLocal: true,
+          at: nowIso,
+        },
+        ...next.collabLog,
+      ].slice(0, 40);
+      emit('huddle', `'${targetZone.name}'에 아지트 전원 모임: ${topic}`, { zoneId: targetZone.id, topic });
       break;
     }
 

@@ -1138,10 +1138,113 @@ export async function createStage3D(
   ariaHalo.rotation.x = -Math.PI / 2;
   scene.add(ariaHalo);
 
-  // Dynamic spirits & visitors
+  // Dynamic spirits, hideout agent bots & visitors
   const entityMeshes = new Map();
   const entityGroup = new THREE.Group();
   scene.add(entityGroup);
+
+  // Luminous 3D collaboration arcs between bots / Aria
+  const collabBeams = [];
+  const beamGroup = new THREE.Group();
+  scene.add(beamGroup);
+
+  function getEntityWorldPos(id) {
+    if (!id || id === 'aria') {
+      return activeAvatar.group.position.clone().add(new THREE.Vector3(0, 1.15, 0));
+    }
+    const m = entityMeshes.get(id);
+    if (m) return m.position.clone().add(new THREE.Vector3(0, 0.85, 0));
+    return activeAvatar.group.position.clone().add(new THREE.Vector3(0, 1.15, 0));
+  }
+
+  function triggerCollabBeam(fromId, toId, colorHex = 0x62d8b4) {
+    if (REDUCED_MOTION) return;
+    const targets = toId === 'all'
+      ? Array.from(entityMeshes.keys()).filter((id) => entityMeshes.get(id)?.userData?.entity?.kind === 'agent_bot')
+      : [toId];
+    for (const targetId of targets.slice(0, 4)) {
+      const start = getEntityWorldPos(fromId);
+      const end = getEntityWorldPos(targetId);
+      if (start.distanceTo(end) < 0.25) continue;
+      const mid = start.clone().lerp(end, 0.5);
+      mid.y += Math.max(1.2, Math.min(3.4, start.distanceTo(end) * 0.28));
+      const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+      const pts = curve.getPoints(28);
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.9,
+      });
+      const line = new THREE.Line(geo, mat);
+      const orbGeo = new THREE.SphereGeometry(0.14, 10, 10);
+      const orbMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 });
+      const orb = new THREE.Mesh(orbGeo, orbMat);
+      beamGroup.add(line);
+      beamGroup.add(orb);
+      collabBeams.push({ line, orb, curve, geo, mat, orbGeo, orbMat, age: 0, duration: 3.2 });
+    }
+  }
+
+  function createAgentBotMesh(ent) {
+    const g = new THREE.Group();
+    const colorStr = ent.state?.accentColor || '#7dd3fc';
+    const accent = new THREE.Color(colorStr);
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x1c2c38,
+      emissive: accent,
+      emissiveIntensity: 0.22,
+      roughness: 0.52,
+      metalness: 0.22,
+    });
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.27, 0.44, 6, 14), bodyMat);
+    body.position.y = 0.55;
+    body.castShadow = true;
+    g.add(body);
+
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 16, 14),
+      new THREE.MeshStandardMaterial({ color: 0xf4f7f9, roughness: 0.35 })
+    );
+    head.position.y = 1.08;
+    head.castShadow = true;
+    g.add(head);
+
+    const visor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.1, 0.08),
+      new THREE.MeshBasicMaterial({ color: accent })
+    );
+    visor.position.set(0, 1.1, 0.2);
+    g.add(visor);
+
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.2, 0.025, 8, 24),
+      new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.85 })
+    );
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = 1.44;
+    g.add(halo);
+
+    const armGeo = new THREE.CapsuleGeometry(0.065, 0.2, 4, 8);
+    const armMat = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.45 });
+    const lArm = new THREE.Mesh(armGeo, armMat);
+    lArm.position.set(-0.34, 0.62, 0);
+    lArm.rotation.z = 0.28;
+    g.add(lArm);
+    const rArm = new THREE.Mesh(armGeo, armMat);
+    rArm.position.set(0.34, 0.62, 0);
+    rArm.rotation.z = -0.28;
+    g.add(rArm);
+
+    const tag = ent.provenance === 'brain-profile' ? 'brain' : ent.provenance === 'brain-session' ? 'live' : 'local';
+    const plate = createNameplateSprite(ent.name, `${ent.state?.role || 'bot'} · ${tag}`, colorStr, 2.15, 0.56);
+    plate.position.y = 1.92;
+    g.add(plate);
+
+    const zp = ZONE_POS_3D[ent.zoneId] || ZONE_POS_3D.pond;
+    g.position.set(zp.x + 1.4, (ent.zoneId === 'pond' ? 0.24 : zp.y + 0.08), zp.z + 0.8);
+    return g;
+  }
 
   let currentWorld = null;
   let hoveredZoneId = null;
@@ -1355,6 +1458,8 @@ export async function createStage3D(
           const spPlate = createNameplateSprite(e.name, e.state?.role || 'spirit', '#f3c96b', 2.0, 0.54);
           spPlate.position.y = 0.95;
           mesh.add(spPlate);
+        } else if (e.kind === 'agent_bot') {
+          mesh = createAgentBotMesh(e);
         } else {
           const isPending = Boolean(e.state?.pendingApproval);
           mesh = new THREE.Mesh(
@@ -1377,6 +1482,10 @@ export async function createStage3D(
         }
         entityMeshes.set(e.id, mesh);
         entityGroup.add(mesh);
+      } else if (e.kind === 'agent_bot') {
+        const tag = e.provenance === 'brain-profile' ? 'brain' : e.provenance === 'brain-session' ? 'live' : 'local';
+        const plate = mesh.children.find((c) => c.isSprite && c.userData?.canvas);
+        if (plate) updateNameplateSprite(plate, e.name, `${e.state?.role || 'bot'} · ${tag}`, e.state?.accentColor || '#7dd3fc');
       } else if (e.kind === 'visitor' && mesh.material?.color) {
         const isPending = Boolean(e.state?.pendingApproval);
         mesh.material.color.setHex(isPending ? 0xe5a13b : 0x3ea67d);
@@ -1437,11 +1546,50 @@ export async function createStage3D(
     targetPitch = -0.02;
   }
 
+  function walkToEntity(entityId) {
+    if (!entityId || entityId === 'aria') return walkToAria();
+    const m = entityMeshes.get(entityId);
+    if (!m) {
+      const ent = currentWorld?.entities?.find((e) => e.id === entityId);
+      if (ent) return walkToZone(ent.zoneId);
+      return walkToAria();
+    }
+    const tx = m.position.x;
+    const tz = m.position.z;
+    const len = Math.hypot(walkPos.x - tx, walkPos.z - tz);
+    const dirX = len > 0.2 ? (walkPos.x - tx) / len : 0;
+    const dirZ = len > 0.2 ? (walkPos.z - tz) / len : 1;
+    let gx = tx + dirX * 2.1;
+    let gz = tz + dirZ * 2.1;
+    const gRad = Math.hypot(gx, gz);
+    if (gRad > WALK_CONSTANTS.maxRadius - 0.5) {
+      gx *= (WALK_CONSTANTS.maxRadius - 0.5) / gRad;
+      gz *= (WALK_CONSTANTS.maxRadius - 0.5) / gRad;
+    }
+    setCameraPreset('walk');
+    walkGlide = { x: gx, z: gz, lookX: tx, lookZ: tz };
+    targetYaw = computeLookYaw(gx, gz, tx, tz);
+    targetPitch = -0.02;
+  }
+
   function computeProximityPrompt() {
     if (activePreset !== 'walk') return null;
     const dAria = Math.hypot(walkPos.x - activeAvatar.group.position.x, walkPos.z - activeAvatar.group.position.z);
     if (dAria < 3.6) {
       return { kind: 'aria', label: '[E] Aria에게 인사하기', emote: 'wave' };
+    }
+    // Check nearby hideout agent bots for VRChat-style 1:1 chat/collab
+    for (const [id, mesh] of entityMeshes.entries()) {
+      const ent = mesh.userData?.entity;
+      if (ent?.kind !== 'agent_bot') continue;
+      if (Math.hypot(walkPos.x - mesh.position.x, walkPos.z - mesh.position.z) < 3.5) {
+        return {
+          kind: 'bot',
+          botId: id,
+          botName: ent.name,
+          label: `[E] ${ent.name}에게 말 걸기 · 협업`,
+        };
+      }
     }
     if (currentWorld?.zones) {
       for (const z of currentWorld.zones) {
@@ -1794,13 +1942,14 @@ export async function createStage3D(
       l.haloMat.opacity = (l.isRising ? 0.46 : 0.6) * (0.86 + 0.14 * Math.sin(elapsed * 1.4 + l.phase));
     }
 
-    // Spirits & visitors animation
+    // Spirits, hideout agent bots & visitors animation
     let idx = 0;
+    const alphaEnt = smoothFactor(4.5, dt);
     for (const mesh of entityMeshes.values()) {
       idx++;
       const ent = mesh.userData.entity;
       const zp = ZONE_POS_3D[ent?.zoneId] || ZONE_POS_3D.pond;
-      const baseH = ent?.zoneId === 'pond' ? 0.4 : zp.y;
+      const baseH = ent?.zoneId === 'pond' ? 0.24 : zp.y + 0.08;
       if (ent?.kind === 'spirit') {
         const orbitAng = elapsed * 0.72 + idx * 1.9;
         mesh.position.set(
@@ -1808,12 +1957,49 @@ export async function createStage3D(
           baseH + 2.1 + Math.sin(elapsed * 2.2 + idx) * 0.3,
           zp.z + Math.sin(orbitAng) * (ent.zoneId === 'pond' ? 3.2 : 2.3)
         );
+      } else if (ent?.kind === 'agent_bot') {
+        const angle = idx * 2.094;
+        const spread = ent.zoneId === 'pond' ? 2.45 : 1.75;
+        const tx = zp.x + Math.cos(angle) * spread;
+        const tz = zp.z + Math.sin(angle) * spread;
+        const bounce = !REDUCED_MOTION ? Math.sin(elapsed * 2.4 + idx) * 0.04 : 0;
+        const emoteAge = ent.state?.lastEmoteAt ? (Date.now() - Date.parse(ent.state.lastEmoteAt)) / 1000 : 999;
+        const jump = !REDUCED_MOTION && emoteAge >= 0 && emoteAge < 1.6
+          ? Math.abs(Math.sin(emoteAge * Math.PI * 2.5)) * 0.32 * (1 - emoteAge / 1.6)
+          : 0;
+        mesh.position.x = THREE.MathUtils.lerp(mesh.position.x, tx, alphaEnt);
+        mesh.position.z = THREE.MathUtils.lerp(mesh.position.z, tz, alphaEnt);
+        mesh.position.y = THREE.MathUtils.lerp(mesh.position.y, baseH + bounce + jump, alphaEnt);
+        const lookToX = camera.position.x - mesh.position.x;
+        const lookToZ = camera.position.z - mesh.position.z;
+        const targetYawBot = Math.atan2(lookToX, lookToZ);
+        mesh.rotation.y += shortestAngleDiff(mesh.rotation.y, targetYawBot) * smoothFactor(3.5, dt);
       } else {
         mesh.position.set(
           zp.x + Math.sin(idx * 1.4) * 1.35,
-          baseH + 0.85,
+          baseH + 0.77,
           zp.z + Math.cos(idx * 1.4) * 1.05
         );
+      }
+    }
+
+    // Update 3D collaboration beams
+    for (let i = collabBeams.length - 1; i >= 0; i--) {
+      const b = collabBeams[i];
+      b.age += dt;
+      const t = b.age / b.duration;
+      if (t >= 1) {
+        beamGroup.remove(b.line);
+        beamGroup.remove(b.orb);
+        b.geo.dispose();
+        b.mat.dispose();
+        b.orbGeo.dispose();
+        b.orbMat.dispose();
+        collabBeams.splice(i, 1);
+      } else {
+        b.mat.opacity = (1 - t) * 0.92;
+        b.orbMat.opacity = (1 - t * 0.7);
+        b.orb.position.copy(b.curve.getPoint(t));
       }
     }
 
@@ -1864,6 +2050,8 @@ export async function createStage3D(
     getWalkState,
     walkToZone,
     walkToAria,
+    walkToEntity,
+    triggerCollabBeam,
     setVirtualMove,
     loadCustomAvatar,
     resetDefaultAvatar,
@@ -1880,6 +2068,8 @@ export async function createStage3D(
     setCameraPreset,
     walkToZone,
     walkToAria,
+    walkToEntity,
+    triggerCollabBeam,
     setVirtualMove,
     loadCustomAvatar,
     resetDefaultAvatar,
