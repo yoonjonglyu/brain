@@ -12,8 +12,8 @@ const SRC_DIR = path.join(PROJECT_ROOT, 'src');
 // ── Ratcheted Architectural Budgets (Phase 0 Baseline @ f34c3e7) ─────────────
 export const ARCHITECTURE_BUDGETS = {
   MAX_SCC_SIZE: 91,
-  MAX_KERNEL_UPWARD: 14,
-  MAX_INFRA_UPWARD: 33,
+  MAX_KERNEL_UPWARD: 0,
+  MAX_INFRA_UPWARD: 31,
   MAX_GUARDS_UPWARD: 5,
   MAX_MODELS_TO_CORE: 6,
   MAX_PROMPTS_TO_MODULES: 1,

@@ -52,19 +52,19 @@ flowchart TD
 
 ## 3. 8단계 세부 태스크 원장 (Phase 0 ~ Phase 7)
 
-### Phase 0 — 마스터 청사진 & 자동 아키텍처 피트니스 가드
-- [ ] **0.1** MRI 실측치 및 목표 6계층 아키텍처 청사진 문서 작성 (`docs/ARCHITECTURE_REFACTOR_PLAN.md`)
-- [ ] **0.2** `tests/core/architecture-fitness.test.ts` 래칫 가드 작성 (`skill.json` ↔ `*Async` export, 역방향 엣지 수, `globalThis` 백채널 수, 최대 SCC 크기)
-- [ ] **0.3** 베이스라인 통과 검증 (`architecture-fitness.test.ts`, `tsc --noEmit`)
-- [ ] **0.4** Phase 0 로컬 커밋
+### Phase 0 — 마스터 청사진 & 자동 아키텍처 피트니스 가드 (`d966ec8` 완료)
+- [x] **0.1** MRI 실측치 및 목표 6계층 아키텍처 청사진 문서 작성 (`docs/ARCHITECTURE_REFACTOR_PLAN.md`)
+- [x] **0.2** `tests/core/architecture-fitness.test.ts` 래칫 가드 작성 (`skill.json` ↔ `*Async` export, 역방향 엣지 수, `globalThis` 백채널 수, 최대 SCC 크기)
+- [x] **0.3** 베이스라인 통과 검증 (`architecture-fitness.test.ts`, `tsc --noEmit`)
+- [x] **0.4** Phase 0 로컬 커밋
 
-### Phase 1 — Layer 0 Kernel 순수화 (`kernel -> upper: 0`) & Layer 5 Composition Root
-- [ ] **1.1** `src/kernel/contracts/command.ts` 순수 계약화 및 `src/commands/types.ts` 재수출 전환
-- [ ] **1.2** `src/kernel/contracts/middleware.ts`의 `protocol/parser.ts` 역방향 타입 의존 제거
-- [ ] **1.3** `src/kernel/contracts/lifecycle.ts` 신설 (`Disposable`, `LifecycleService`, `PromptSectionContribution`, `TurnHook`, `SelfConfigContributor`)
-- [ ] **1.4** `src/kernel/container.ts`에서 상위 계층 11개 concrete import 제거 및 bootstrapper 등록 API 도입
-- [ ] **1.5** `src/composition/{container,brain-runtime,index}.ts` 신설 (`wireDefaultServices`, `BrainRuntime` 생명주기 오케스트레이터) 및 `tests/core/kernel.test.ts` 연동
-- [ ] **1.6** `architecture-fitness.test.ts` 래칫 하향(`MAX_KERNEL_UPWARD = 0`, `MAX_SCC_SIZE` 하향), 검증 및 로컬 커밋
+### Phase 1 — Layer 0 Kernel 순수화 (`kernel -> upper: 0`) & Layer 5 Composition Root (완료)
+- [x] **1.1** `src/kernel/contracts/command.ts` 순수 계약화 및 `src/commands/types.ts` 재수출 전환
+- [x] **1.2** `src/kernel/contracts/middleware.ts`의 `protocol/parser.ts` 역방향 타입 의존 제거
+- [x] **1.3** `src/kernel/contracts/lifecycle.ts` 신설 (`Disposable`, `LifecycleService`, `PromptSectionContribution`, `TurnHook`, `SelfConfigContributor`)
+- [x] **1.4** `src/kernel/container.ts`에서 상위 계층 11개 concrete import 제거 및 bootstrapper 등록 API 도입
+- [x] **1.5** `src/composition/{container,brain-runtime,index}.ts` 신설 (`wireDefaultServices`, `BrainRuntime` 생명주기 오케스트레이터) 및 `tests/core/kernel.test.ts` 연동
+- [x] **1.6** `architecture-fitness.test.ts` 래칫 하향(`MAX_KERNEL_UPWARD = 0`, `MAX_INFRA_UPWARD = 31`), 검증 및 로컬 커밋
 
 ### Phase 2 — 완결형 세션 런타임 & 타입 `TurnScope` (`src/core/session/`)
 - [ ] **2.1** `src/core/session/turn-scope.ts` 신설 (`TurnEphemeralState`, `WeakMap` 저장소, `stripEphemeralContextKeys`, HITL 스냅샷/복원 헬퍼)

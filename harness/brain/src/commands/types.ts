@@ -1,23 +1,8 @@
 // src/commands/types.ts
+// Re-export pure Layer-0 command contracts from kernel
 
-import type { Session, EngineResult } from 'types';
-
-export interface CommandContext {
-  runner: any;
-  session: Session;
-  rawInput: string;
-  name?: string;
-  commandName?: string;
-  flags?: Record<string, any>;
-}
-
-export type CommandExecutionResult = EngineResult | null | void;
-
-export interface SlashCommandHandler {
-  name: string;
-  aliases?: string[];
-  description: string;
-  usage?: string;
-  category: 'system' | 'model' | 'task' | 'memory' | 'session' | 'tools' | 'plugin';
-  execute(args: string[], ctx: CommandContext): Promise<CommandExecutionResult>;
-}
+export type {
+  CommandContext,
+  CommandExecutionResult,
+  SlashCommandHandler,
+} from '../kernel/contracts/command.js';

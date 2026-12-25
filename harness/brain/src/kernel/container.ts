@@ -1,20 +1,11 @@
 // src/kernel/container.ts
+// Pure Layer-0 ServiceContainer (zero upward layer imports).
+// Default concrete service wiring lives in Layer 5: src/composition/container.ts.
 
-import { PathGuard } from '../guards/path-guard.js';
-import { StateManager } from '../infra/state/index.js';
-import { ModelManager } from '../models/index.js';
-import { ConfigManager } from '../infra/config/index.js';
-import { ContextBudgetManager } from '../core/context/budget.js';
-import { BrainEngine } from '../core/engine/engine.js';
-import { BrainRunner } from '../core/engine/runner.js';
-import defaultAssistant, { AssistantEngine } from '../modules/tasks/index.js';
-import * as CharacterModule from '../modules/character/index.js';
-import * as ChronicleModule from '../modules/chronicle/index.js';
-import commandRegistry from '../commands/registry.js';
-import { globalEventBus } from './event-bus.js';
-import { AgentBackend } from '../server/agent-backend/index.js';
+import type { LifecycleService } from './contracts/lifecycle.js';
 
 export type ServiceFactory<T = any> = (container: ServiceContainer) => T;
+export type ContainerBootstrapper = (container: ServiceContainer) => void;
 
 export const TOKENS = {
   PathGuard: 'PathGuard',
@@ -32,6 +23,12 @@ export const TOKENS = {
   AgentBackend: 'AgentBackend',
 } as const;
 
+let _defaultBootstrapper: ContainerBootstrapper | null = null;
+
+export function registerDefaultContainerBootstrapper(fn: ContainerBootstrapper | null): void {
+  _defaultBootstrapper = fn;
+}
+
 export class ServiceContainer {
   private static instance: ServiceContainer | null = null;
 
@@ -43,26 +40,15 @@ export class ServiceContainer {
     return ServiceContainer.instance;
   }
 
-  private _singletons = new Map<string, any>();
+  private _singletons = new Map<string, boolean>();
   private _factories = new Map<string, ServiceFactory>();
   private _instances = new Map<string, any>();
+  private _lifecycles: LifecycleService[] = [];
 
   initDefaults(): void {
-    this.registerSingleton(TOKENS.PathGuard, () => PathGuard.getInstance());
-    this.registerSingleton(TOKENS.StateManager, () => StateManager.getInstance());
-    this.registerSingleton(TOKENS.ModelManager, () => ModelManager.getInstance());
-    this.registerSingleton(TOKENS.ConfigManager, () => ConfigManager.getInstance());
-    this.registerSingleton(TOKENS.ContextBudgetManager, () => ContextBudgetManager.getInstance());
-    this.registerSingleton(TOKENS.BrainEngine, () => BrainEngine.getInstance());
-    this.registerSingleton(TOKENS.BrainRunner, () => BrainRunner.getInstance());
-    this.registerSingleton(TOKENS.AssistantEngine, () =>
-      AssistantEngine ? AssistantEngine.getInstance() : defaultAssistant
-    );
-    this.registerSingleton(TOKENS.CharacterModule, () => CharacterModule);
-    this.registerSingleton(TOKENS.ChronicleModule, () => ChronicleModule);
-    this.registerSingleton(TOKENS.CommandRegistry, () => commandRegistry);
-    this.registerSingleton(TOKENS.EventBus, () => globalEventBus);
-    this.registerSingleton(TOKENS.AgentBackend, () => AgentBackend.getInstance());
+    if (_defaultBootstrapper) {
+      _defaultBootstrapper(this);
+    }
   }
 
   registerInstance<T>(token: string, instance: T): this {
@@ -80,6 +66,28 @@ export class ServiceContainer {
     this._factories.set(token, factory);
     this._singletons.set(token, false);
     return this;
+  }
+
+  registerLifecycle(service: LifecycleService): this {
+    if (!this._lifecycles.some((s) => s.name === service.name)) {
+      this._lifecycles.push(service);
+    }
+    return this;
+  }
+
+  getLifecycles(): LifecycleService[] {
+    return [...this._lifecycles];
+  }
+
+  async disposeAll(): Promise<void> {
+    const ordered = [...this._lifecycles].reverse();
+    await Promise.allSettled(
+      ordered.map(async (svc) => {
+        if (typeof svc.dispose === 'function') {
+          await svc.dispose();
+        }
+      })
+    );
   }
 
   get<T>(token: string): T {
@@ -110,6 +118,7 @@ export class ServiceContainer {
     this._instances.clear();
     this._factories.clear();
     this._singletons.clear();
+    this._lifecycles = [];
   }
 }
 

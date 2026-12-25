@@ -59,8 +59,8 @@ async function runKernelTests() {
   const r2 = container.get<any>('random');
   assert.notStrictEqual(r1.id, r2.id, 'Transient creates fresh instances');
 
-  // Verify built-in tokens and structural singletons
-  const { TOKENS, defaultContainer } = await import('../../src/kernel/container.js');
+  // Verify built-in tokens and structural singletons via Layer-5 Composition Root
+  const { TOKENS, defaultContainer } = await import('../../src/composition/container.js');
   const pathGuard = defaultContainer.get<any>(TOKENS.PathGuard);
   assert.ok(pathGuard, 'PathGuard should resolve from container');
   const pgModule = await import('../../src/guards/path-guard.js');
