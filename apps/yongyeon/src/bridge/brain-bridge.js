@@ -532,6 +532,89 @@ export class BrainBridgeClient {
     }
   }
 
+  async runDryRunSimulation(actions = [], baseState = {}) {
+    const safeActions = Array.isArray(actions) ? actions.slice(0, 12) : [];
+    if (this.enableApi && this.mode === 'brain-api') {
+      try {
+        const data = await this._fetchJson('/v1/world-model/dry-run', 4000, {
+          method: 'POST',
+          body: JSON.stringify({ actions: safeActions, baseState }),
+        });
+        return { ok: true, source: 'brain-api', ...data };
+      } catch (err) {
+        this.lastError = err?.message || 'dry-run-api-failed';
+      }
+    }
+    // Honest zero-side-effect local fallback when Brain API is offline
+    const violations = [];
+    const riskHints = [];
+    const stepTrace = [];
+    let mutatingSteps = 0;
+    let criticalSteps = 0;
+    let filesTouched = 0;
+    const hardlineRe = /\brm\s+-[rf]{1,2}\s+\/(?:\s|$)|\bmkfs\b|\bdd\s+if=|\bformat\s+[a-z]:/i;
+    const sensitiveRe = /(?:^|[\\/])(?:\.env(?:\.[^\\/]+)?|\.git(?:[\\/]|$)|server\.token|id_rsa|credentials\.json)$/i;
+    safeActions.forEach((act, idx) => {
+      const kind = String(act?.kind || 'shell');
+      const effects = [];
+      let ok = true;
+      if (kind === 'shell') {
+        const cmd = String(act?.command || '');
+        if (hardlineRe.test(cmd)) {
+          ok = false;
+          criticalSteps++;
+          violations.push('hardline_blocked');
+          riskHints.push(`hardline_blocked:${sanitizePublicText(cmd, 60)}`);
+          effects.push('blocked_by_hardline');
+        } else if (/\b(?:rm|del|rmdir|sudo|git\s+push|git\s+reset|curl|wget)\b/i.test(cmd)) {
+          mutatingSteps++;
+          criticalSteps++;
+          riskHints.push('critical_shell_requires_hitl');
+          effects.push('requires_hitl');
+        } else {
+          effects.push('read_only_safe');
+        }
+      } else if (kind === 'file_write') {
+        const p = String(act?.path || '');
+        mutatingSteps++;
+        filesTouched++;
+        if (sensitiveRe.test(p)) {
+          criticalSteps++;
+          riskHints.push(`sensitive_path_write:${sanitizePublicText(p, 60)}`);
+          effects.push('sensitive_path_requires_hitl');
+        } else {
+          effects.push(`write:${sanitizePublicText(p, 60)}`);
+        }
+      } else if (kind === 'file_delete') {
+        mutatingSteps++;
+        criticalSteps++;
+        riskHints.push('file_delete_requires_hitl');
+        effects.push('delete_requires_hitl');
+      } else if (kind === 'git_op') {
+        const op = String(act?.op || '').toLowerCase();
+        if (['push', 'reset', 'clean', 'rebase', 'force-push'].includes(op)) {
+          mutatingSteps++;
+          criticalSteps++;
+          riskHints.push(`git_high_risk:${op}`);
+          effects.push(`git_risky:${op}`);
+        } else {
+          effects.push(`git_${op || 'op'}`);
+        }
+      }
+      stepTrace.push({ step: idx + 1, action: kind, ok, effects });
+    });
+    return {
+      ok: true,
+      source: 'local-fallback',
+      worldModel: 'dry-run-local',
+      valid: violations.length === 0,
+      violations,
+      predictedDeltas: { filesTouched, mutatingSteps, criticalSteps, estimatedTokens: safeActions.length * 120 },
+      riskHints: Array.from(new Set(riskHints)),
+      stepTrace,
+    };
+  }
+
   getDollProfile() {
     return this.lastDollProfile;
   }

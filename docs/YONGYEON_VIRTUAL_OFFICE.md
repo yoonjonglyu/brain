@@ -1,6 +1,6 @@
 # 용연 아지트 (Yongyeon Agent Company / Hideout & VRChat Gameplay)
 
-> **Status**: **Phase 1 Implemented** (Hideout Crew · Typed `CollaborationEnvelope` · 3D Bot Avatars & Collab Beams · VRChat Proximity/Huddle/Emote Gameplay) · Phase 2–4 Planned  
+> **Status**: **Phase 1–3 Implemented** (Hideout Crew · Office Projection & Zone Drawers · External Bot Peer Gateway & Stdio MCP Server) · Phase 4 Planned  
 > **Scope**: `apps/yongyeon` (독립 월드/아지트 레이어 — `harness/brain/src/` 변경 **0건**, 기존 단일 하네스 실행·권한·승인 경계 불변)  
 > **Related Docs**: [`YONGYEON_ARCHITECTURE.md`](./YONGYEON_ARCHITECTURE.md) · [`WORLD_MODEL_DECISION_PLAN.md`](./WORLD_MODEL_DECISION_PLAN.md) · [`GNM_INTEGRATION_REVIEW.md`](./GNM_INTEGRATION_REVIEW.md)
 
@@ -102,7 +102,7 @@
 | 단계 | 범위 | 핵심 검증 기준 |
 | :--- | :--- | :--- |
 | **Phase 1: 아지트 MVP (구현 완료)** | `agent_bot` 엔티티, `CollaborationEnvelope` 멱등 로그, 기본 크루 3인(출처 명시), 광장 모임·동기화 이모트·3D 아바타 & 협업 빔·`[E]` 타겟 대화, 0-토큰 유휴 협업 | 결정론 리플레이, 중복 `envelopeId` 차단, 비밀 마스킹, `worldLocal` 표기, `harness/brain/src/` 변경 0건 |
-| **Phase 2: 실제 Brain 세션/태스크 바인딩** | 읽기 전용 `/v1/dashboard/overview` · `/v1/events/stream`의 실제 `task`/`session`/크론/모델 스테이지 상태를 `agent_bot`의 `brain-session` 상태와 보드 카드로 실시간 투영 | 실제 작업 상태(`queued`/`running`/`needs_input`/`succeeded`/`failed`)와 오프라인/Stale 정확 반영 |
+| **Phase 2: 실제 Brain 세션/태스크 바인딩 (구현 완료)** | `office-projection.js` 순수 프로젝션, `GET /api/world/office`, `POST /api/world/dry-run`, 6구역 `#zone-drawer` 인스펙터(`pond` System 1 지표, `nest` 휴식/차, `archive` 신념·저널 검색, `craft` 작업·유물, `observatory` 크론·Dry-Run, `courtyard` 피어 등록·해제·MCP JSON 복사) | 실제 작업 상태(`queued`/`running`/`needs_input`/`succeeded`/`failed`/`unknown`), `stale > 45s`, 오프라인 허위 작업 0건 |
 | **Phase 3: 로컬 피어 게이트웨이 & MCP 어댑터 (구현 완료)** | `peer-gateway.js`(SHA-256 토큰 해시·`timingSafeEqual`·`courtyard`/`hideout` 스코프·`maxHops=3`·속도 제한), 양방향 `inbox`/`feedback`/`reply` API, 무의존성 stdio MCP 서버(`src/mcp/mcp-server.js`, 7도구) | 토큰 비노출, 타 봇 사칭 차단(403), 객청 경계 차단(403), 홉·레이트 제한(429), MCP stdio 서브프로세스 E2E |
 | **Phase 4: 멀티플레이어 & 미니게임 확장** | Ed25519 초대장(`courtyard`) 기반 원격 친구 DOLL/사용자 방문, 공용 화이트보드·협동 퀘스트/미니게임(오브 모으기, 차 나누기, 방명록 릴레이), WebRTC/음성 거리 감쇠 | 객청 보안 경계 유지, 모바일 60fps 대응 |
 

@@ -1472,3 +1472,68 @@ test('Brain live SSE handles underscore event names, caches snapshot overview, a
     await srv.close();
   }
 });
+
+test('Hideout Phase 2 office projection, GET /api/world/office, and POST /api/world/dry-run work honestly', async () => {
+  const { buildOfficeProjection, normalizeOfficeTaskStatus } = await import('../src/embodiment/office-projection.js');
+  assert.equal(normalizeOfficeTaskStatus('completed'), 'succeeded');
+  assert.equal(normalizeOfficeTaskStatus('in_progress'), 'running');
+  assert.equal(normalizeOfficeTaskStatus('awaiting'), 'needs_input');
+  assert.equal(normalizeOfficeTaskStatus('mystery'), 'unknown');
+
+  const proj = buildOfficeProjection({
+    worldState: createInitialWorldState(),
+    overview: {
+      assistant: {
+        tasks: [{ id: 't1', title: '빌드', status: 'in_progress' }],
+        crons: [{ id: 'c1', title: '일일 점검', cron: '0 9 * * *', status: 'active' }],
+      },
+      decision: { totalDecisions: 12, estimatedTokensSaved: 4200, brierScore: 0.08, ece: 0.04 },
+    },
+    bridgeStatus: { mode: 'brain-api', lastSyncedAt: new Date(Date.now() - 60_000).toISOString() },
+    peers: [{ botId: 'p1', name: 'Dot', adapter: 'mcp', trustScope: 'courtyard', online: true }],
+  });
+  assert.equal(proj.stale, true, 'Sync older than 45s must be flagged stale');
+  assert.equal(proj.tasks[0].status, 'running');
+  assert.equal(proj.decision.totalDecisions, 12);
+  assert.equal(proj.peers[0].name, 'Dot');
+
+  const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false, syncIntervalMs: 0 });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    const officeRes = await fetch(`${baseUrl}/api/world/office`);
+    assert.equal(officeRes.status, 200);
+    const officeBody = await officeRes.json();
+    assert.equal(officeBody.ok, true);
+    assert.equal(officeBody.office.stale, true);
+    assert.equal(officeBody.office.tasks.length, 0, 'Standalone must not fabricate tasks');
+    assert.ok(officeBody.office.zones.pond && officeBody.office.zones.courtyard);
+
+    const badDry = await fetch(`${baseUrl}/api/world/dry-run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ actions: 'invalid' }),
+    });
+    assert.equal(badDry.status, 400);
+
+    const dryRes = await fetch(`${baseUrl}/api/world/dry-run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        actions: [
+          { kind: 'shell', command: 'git status' },
+          { kind: 'shell', command: 'rm -rf /' },
+          { kind: 'file_write', path: '.env' },
+        ],
+      }),
+    });
+    assert.equal(dryRes.status, 200);
+    const dryBody = await dryRes.json();
+    assert.equal(dryBody.ok, true);
+    assert.equal(dryBody.source, 'local-fallback');
+    assert.equal(dryBody.valid, false);
+    assert.ok(dryBody.violations.includes('hardline_blocked'));
+  } finally {
+    await srv.close();
+  }
+});

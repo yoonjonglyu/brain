@@ -14,6 +14,7 @@ import { sanitizePublicText } from '../kernel/rules.js';
 import { buildSanctuaryBrief, executeRoutine, SANCTUARY_ROUTINES } from '../embodiment/brief-and-routines.js';
 import { chooseAmbientStep } from '../embodiment/ambient-life.js';
 import { buildHideoutCrewActions, generateBotCollabStep, replyAsHideoutBot } from '../embodiment/hideout-crew.js';
+import { buildOfficeProjection } from '../embodiment/office-projection.js';
 import { createPeerGateway } from '../peers/peer-gateway.js';
 import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
 
@@ -619,6 +620,28 @@ export function createYongyeonServer({
         }
         const gate = (resAct.nextState.pendingApprovals || []).find((g) => g.id === gateId) || null;
         sendJson(res, 200, { ok: true, gate, world: kernel.getViewModel() });
+        return;
+      }
+
+      if (pathname === '/api/world/office' && method === 'GET') {
+        const projection = buildOfficeProjection({
+          worldState: kernel.getState(),
+          overview: bridge.getLastOverview?.() || null,
+          bridgeStatus: bridge.getStatus(),
+          peers: peerGateway.listPeers(),
+        });
+        sendJson(res, 200, { ok: true, office: projection });
+        return;
+      }
+
+      if (pathname === '/api/world/dry-run' && method === 'POST') {
+        const body = await readJsonBody(req);
+        if (!Array.isArray(body?.actions)) {
+          sendJson(res, 400, { ok: false, error: 'actions must be an array' });
+          return;
+        }
+        const result = await bridge.runDryRunSimulation(body.actions, body?.baseState || {});
+        sendJson(res, 200, result);
         return;
       }
 

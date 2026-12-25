@@ -131,7 +131,10 @@
                   <h3 id="zone-title">용연 연못</h3>
                   <p id="zone-desc">수면 파동과 날씨로 성역의 건강도를 비추는 연못 중심.</p>
                 </div>
-                <span class="status-badge badge-ready" id="zone-trust">commons</span>
+                <div class="dock-head-actions">
+                  <button type="button" class="btn btn-sm btn-ghost" id="btn-open-zone-drawer">🔍 공간 열기</button>
+                  <span class="status-badge badge-ready" id="zone-trust">commons</span>
+                </div>
               </div>
               <div class="dock-objects" id="zone-objects"></div>
               <div class="dock-controls">
@@ -270,6 +273,27 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <div class="drawer-backdrop" id="zone-drawer-backdrop" hidden>
+    <aside class="zone-drawer" id="zone-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+      <div class="drawer-head">
+        <div>
+          <p class="eyebrow" id="drawer-eyebrow">아지트 공간</p>
+          <h3 id="drawer-title">용연 연못</h3>
+        </div>
+        <button type="button" class="btn-icon" id="btn-close-zone-drawer" aria-label="닫기">✕</button>
+      </div>
+      <div class="drawer-tabs" id="drawer-zone-tabs">
+        <button type="button" class="cam-btn" data-dzone="pond">연못</button>
+        <button type="button" class="cam-btn" data-dzone="nest">둥지</button>
+        <button type="button" class="cam-btn" data-dzone="archive">서고</button>
+        <button type="button" class="cam-btn" data-dzone="craft">공방</button>
+        <button type="button" class="cam-btn" data-dzone="observatory">관측대</button>
+        <button type="button" class="cam-btn" data-dzone="courtyard">객청</button>
+      </div>
+      <div class="drawer-body" id="zone-drawer-body"></div>
+    </aside>
   </div>
 
   <script type="module" src="/app.js"></script>
