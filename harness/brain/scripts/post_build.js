@@ -45,7 +45,7 @@ if (fs.existsSync(srcWeb)) {
 const workspacePlugins = path.resolve(import.meta.dirname, '../../../plugins');
 const bundledPlugins = path.resolve(import.meta.dirname, '../dist/bundled-plugins');
 const official = ['sdk', 'code-graph', 'markdown-vault', 'rss-briefing', 'env-doctor',
-  'sqlite-explorer', 'git-insights', 'api-inspector', 'clipboard-tools', 'data-table'];
+  'sqlite-explorer', 'git-insights', 'api-inspector', 'clipboard-tools', 'data-table', 'yongyeon-bridge'];
 for (const name of official) {
   const files = ['package.json', 'index.js', 'index.d.ts', 'README.md'];
   if (name === 'sdk') files.push('LICENSE');
@@ -57,3 +57,40 @@ for (const name of official) {
   }
 }
 fs.copyFileSync(path.join(workspacePlugins, 'README.md'), path.join(bundledPlugins, 'README.md'));
+console.log(`✅ [Build] Successfully staged ${official.length - 1} official bundled plugin(s) + SDK to dist/bundled-plugins.`);
+
+// 4. Stage Yongyeon (龍淵) Sanctuary & World Model app in dist for installed npm consumers.
+const workspaceYongyeon = path.resolve(import.meta.dirname, '../../../apps/yongyeon');
+const bundledYongyeon = path.resolve(import.meta.dirname, '../dist/bundled-apps/yongyeon');
+if (fs.existsSync(path.join(workspaceYongyeon, 'src', 'cli.js'))) {
+  const copyDir = (srcDir, dstDir) => {
+    fs.mkdirSync(dstDir, { recursive: true });
+    let count = 0;
+    for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name === 'tests' || entry.name.startsWith('.')) continue;
+      const sPath = path.join(srcDir, entry.name);
+      const dPath = path.join(dstDir, entry.name);
+      if (entry.isDirectory()) {
+        count += copyDir(sPath, dPath);
+      } else if (entry.isFile()) {
+        fs.copyFileSync(sPath, dPath);
+        count++;
+      }
+    }
+    return count;
+  };
+  if (fs.existsSync(bundledYongyeon)) {
+    fs.rmSync(bundledYongyeon, { recursive: true, force: true });
+  }
+  fs.mkdirSync(bundledYongyeon, { recursive: true });
+  let yyFiles = 0;
+  for (const meta of ['package.json', 'README.md']) {
+    const srcMeta = path.join(workspaceYongyeon, meta);
+    if (fs.existsSync(srcMeta)) {
+      fs.copyFileSync(srcMeta, path.join(bundledYongyeon, meta));
+      yyFiles++;
+    }
+  }
+  yyFiles += copyDir(path.join(workspaceYongyeon, 'src'), path.join(bundledYongyeon, 'src'));
+  console.log(`✅ [Build] Successfully staged Yongyeon (${yyFiles} file(s)) to dist/bundled-apps/yongyeon.`);
+}

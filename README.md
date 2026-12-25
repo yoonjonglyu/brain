@@ -16,7 +16,7 @@ Brain connects language models to tools, persistent memory, a terminal, an optio
 
 - **One execution runtime:** local project work, structured tool calls, persistent sessions, and human-in-the-loop approval controls.
 - **Provider choice:** use configured cloud models (including OpenAI, Gemini and Anthropic) or a local Ollama installation; adaptive routing and fallback support different task demands.
-- **Extensible:** MCP tools, resources and prompts, a plugin SDK, and nine bundled official plugins.
+- **Extensible:** MCP tools, resources and prompts, a plugin SDK, and ten bundled official plugins (including `yongyeon-bridge`).
 - **Optional interfaces:** CLI, web cockpit, Telegram/Slack/Discord gateway, and the Doll runtime for persistent intentions and scheduled routines.
 - **Local data:** the harness runs on your own machine and retains its local state. Cloud providers, remote MCP servers, and messaging integrations may send data outside that machine when configured and used.
 
@@ -48,10 +48,11 @@ Brain is a local-first autonomous agent harness and plugin ecosystem. The existi
 | [apps](apps/README.md) | [Yongyeon (`apps/yongyeon`)](apps/yongyeon/README.md) — First-person 3D ink-wash sanctuary & deterministic world model for Aria |
 | [docs](docs/README.md) | Workspace, migration, and [Yongyeon architecture](docs/YONGYEON_ARCHITECTURE.md) guidance |
 
-To launch the playable Yongyeon sanctuary from the workspace root:
+To launch the playable Yongyeon sanctuary (global npm install or workspace root):
 
 ```sh
-npm run yongyeon:serve
+brain yongyeon            # Global npm install (bundled in ryuis-brain)
+npm run yongyeon:serve    # From workspace source checkout
 # Open http://127.0.0.1:3299
 ```
 

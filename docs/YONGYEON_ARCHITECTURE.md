@@ -286,4 +286,5 @@ plugins/yongyeon-bridge/
   - 헤드리스 CLI(`src/cli.js`: `inspect | tick | act | sim | replay | serve`).
 - **`plugins/yongyeon-bridge`** (`@ryuislabs/brain-plugin-yongyeon-bridge`):
   - `yongyeon_world` 도구 3종(`observeAsync`, `actAsync`, `simulateRolloutAsync`), 용연 미실행 시 우아한 `online: false` 응답.
+  - **`ryuis-brain` 통합 배포(안 A)**: `harness/brain/scripts/post_build.js`가 `apps/yongyeon`을 `dist/bundled-apps/yongyeon/`으로, `yongyeon-bridge`를 `dist/bundled-plugins/yongyeon-bridge/`(공식 번들 10번째 플러그인)로 함께 스테이징하며 `brain yongyeon` 경량 런처(`scripts/run_yongyeon.js`)로 즉시 실행 가능(`/plugin install yongyeon-bridge` 지원, 추가 의존성 `0`).
 - **다음 마일스톤**: MVP-4(`metaverse/` Ed25519 서명 초대장·연합 객청 피어 동기화) 및 3D 산사 사운드·계절 이펙트 고도화.

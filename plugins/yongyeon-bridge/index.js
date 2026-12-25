@@ -2,7 +2,7 @@
 // Optional Brain plugin exposing Yongyeon (龍淵) World Model observation, action, and What-if rollout tools.
 // Gracefully reports offline when apps/yongyeon server is not running.
 
-import { definePlugin } from '../sdk/index.js';
+const { definePlugin } = await import('@ryuislabs/brain-plugin-sdk').catch(() => import('../sdk/index.js'));
 
 function resolveBaseUrl(overrideUrl) {
   return String(overrideUrl || process.env.YONGYEON_URL || 'http://127.0.0.1:3299').replace(/\/+$/, '');
@@ -24,7 +24,7 @@ async function callYongyeon(baseUrl, pathname, { method = 'GET', body, timeoutMs
       ok: false,
       status: 0,
       error: err?.message || 'Yongyeon server unreachable',
-      hint: 'Start Yongyeon via `npm run yongyeon:serve` (default http://127.0.0.1:3299).',
+      hint: 'Start Yongyeon via `brain yongyeon` (or `npm run yongyeon:serve` in the monorepo, default http://127.0.0.1:3299).',
     };
   }
 }

@@ -19,6 +19,9 @@ export function resolveAriaStickerPath(stateName) {
   const candidates = [
     path.join(repoRoot, 'harness', 'brain', 'assets', 'dolls', 'stickers', `${clean}.png`),
     path.join(repoRoot, 'harness', 'brain', 'src', 'server', 'web', 'stickers', `${clean}.png`),
+    // Bundled inside ryuis-brain dist/bundled-apps/yongyeon/src/bridge/
+    path.resolve(MODULE_DIR, '..', '..', '..', '..', '..', 'assets', 'dolls', 'stickers', `${clean}.png`),
+    path.resolve(MODULE_DIR, '..', '..', '..', '..', '..', 'dist', 'src', 'server', 'web', 'stickers', `${clean}.png`),
   ];
   for (const p of candidates) {
     if (fs.existsSync(p)) return p;

@@ -79,6 +79,13 @@ export const OFFICIAL_PLUGIN_CATALOG: OfficialPluginEntry[] = [
     category: 'data',
     description: 'Zero-dependency CSV/TSV/JSONL table parser, summary preview, and group-by aggregator',
   },
+  {
+    name: 'yongyeon-bridge',
+    packageName: '@ryuislabs/brain-plugin-yongyeon-bridge',
+    toolName: 'yongyeon_world',
+    category: 'utility',
+    description: 'Optional bridge toolset connecting Brain agents/DOLL to the Yongyeon (龍淵) 3D sanctuary & world model',
+  },
 ];
 
 /**

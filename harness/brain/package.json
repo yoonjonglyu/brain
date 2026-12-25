@@ -47,6 +47,7 @@
     "docs",
     "skills",
     "scripts/run_gateway.js",
+    "scripts/run_yongyeon.js",
     "scripts/gateway-service-config.js",
     "tools/nssm.exe",
     "scripts/install_skill.js",

@@ -12,6 +12,8 @@ import { pathToFileURL } from 'url';
 // Gateway management uses the lightweight runner, including the read-only plan.
 if (process.argv[2]?.toLowerCase() === 'gateway') {
   await import('../scripts/run_gateway.js');
+} else if (process.argv[2]?.toLowerCase() === 'yongyeon') {
+  await import('../scripts/run_yongyeon.js');
 } else {
 // 1. Check whether to run TypeScript source (live dev) or compiled dist (production)
 const distMain = path.join(import.meta.dirname, '..', 'dist', 'src', 'main.js');

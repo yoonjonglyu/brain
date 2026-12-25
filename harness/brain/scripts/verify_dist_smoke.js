@@ -81,11 +81,14 @@ function main() {
     const assetRel = path.join('dist', 'src', 'server', 'web', assetName);
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, assetRel)), `Missing web UI asset: ${assetRel}`);
   }
-  for (const name of ['sdk', 'code-graph', 'markdown-vault', 'rss-briefing', 'env-doctor', 'sqlite-explorer', 'git-insights', 'api-inspector', 'clipboard-tools', 'data-table']) {
+  for (const name of ['sdk', 'code-graph', 'markdown-vault', 'rss-briefing', 'env-doctor', 'sqlite-explorer', 'git-insights', 'api-inspector', 'clipboard-tools', 'data-table', 'yongyeon-bridge']) {
     assert.ok(fs.existsSync(path.join(PROJECT_ROOT, 'dist', 'bundled-plugins', name, 'index.js')), 'Missing bundled plugin: ' + name);
   }
+  for (const yyRel of ['dist/bundled-apps/yongyeon/src/cli.js', 'dist/bundled-apps/yongyeon/src/renderers/web-play/stage-3d.js', 'scripts/run_yongyeon.js']) {
+    assert.ok(fs.existsSync(path.join(PROJECT_ROOT, yyRel)), `Missing bundled Yongyeon asset: ${yyRel}`);
+  }
   const pkgFiles = Array.isArray(pkg.files) ? pkg.files : [];
-  for (const reqFile of ['docs', 'CHANGELOG.md', 'README.ko.md', 'assets/dolls', 'skills', 'scripts/gateway-service-config.js', 'tools/nssm.exe']) {
+  for (const reqFile of ['docs', 'CHANGELOG.md', 'README.ko.md', 'assets/dolls', 'skills', 'scripts/gateway-service-config.js', 'scripts/run_yongyeon.js', 'tools/nssm.exe']) {
     assert.ok(pkgFiles.includes(reqFile), `package.json "files" must include '${reqFile}'`);
   }
   for (const reqRel of ['CHANGELOG.md', 'README.ko.md', 'docs/STATE.md', 'docs/GATEWAY_OPERATIONS.md', 'scripts/gateway-service-config.js', 'tools/nssm.exe', 'skills/brain-self-guide/SKILL.md', 'assets/dolls/stickers/manifest.json']) {
@@ -143,6 +146,22 @@ function main() {
       'Doctor output must NOT leak facade methods in Loaded Tools'
     );
     console.log('  ✅ 3. bin/brain.js doctor in clean production BRAIN_HOME verified');
+
+    const yyDbPath = path.join(tmpData, 'yongyeon', 'yongyeon.db');
+    const yyRes = spawnSync(
+      process.execPath,
+      [path.join(PROJECT_ROOT, 'bin', 'brain.js'), 'yongyeon', 'inspect', '--db', yyDbPath],
+      { cwd: PROJECT_ROOT, env: smokeEnv, encoding: 'utf8' }
+    );
+    assert.strictEqual(
+      yyRes.status,
+      0,
+      `brain yongyeon inspect failed (status=${yyRes.status}): ${yyRes.stderr || yyRes.stdout}`
+    );
+    const yyOut = String(yyRes.stdout || '');
+    assert.ok(yyOut.includes('용연(龍淵)'), `Expected Yongyeon banner, got:\n${yyOut}`);
+    assert.ok(yyOut.includes('<world_observation'), `Expected <world_observation digest, got:\n${yyOut}`);
+    console.log('  ✅ 4. bin/brain.js yongyeon inspect (bundled dist) verified');
   } finally {
     try {
       fs.rmSync(tmpRoot, { recursive: true, force: true });

@@ -8,7 +8,19 @@
 
 ## 빠른 시작 (플레이 테스트)
 
-루트 워크스페이스(`E:\withc\Documents\coding\brain`)에서 실행:
+전역 npm 설치(`npm install -g ryuis-brain`) 환경에서는 별도 설치 없이 바로 실행됩니다:
+
+```bash
+# ryuis-brain 통합 실행 (기본 http://127.0.0.1:3299)
+brain yongyeon
+brain yongyeon inspect
+brain yongyeon sim "다음 최적 행동 탐색"
+
+# Brain CLI / 웹 / 메신저에서 브리지 플러그인(10번째 공식 번들) 설치
+/plugin install yongyeon-bridge
+```
+
+로컬 워크스페이스(`E:\withc\Documents\coding\brain`)에서 실행:
 
 ```bash
 # 플레이 가능한 웹 성역 실행 (기본 http://127.0.0.1:3299)
