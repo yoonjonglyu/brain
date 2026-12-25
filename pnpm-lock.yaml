@@ -89,6 +89,12 @@ importers:
         specifier: 0.1.0
         version: link:../sdk
 
+  plugins/gnm-perception:
+    dependencies:
+      '@ryuislabs/brain-plugin-sdk':
+        specifier: workspace:0.1.0
+        version: link:../sdk
+
   plugins/markdown-vault:
     dependencies:
       '@ryuislabs/brain-plugin-sdk':
