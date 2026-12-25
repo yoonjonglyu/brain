@@ -1642,3 +1642,79 @@ test('Cycle 1 Hideout Quest Board supports create, claim, update, complete rewar
     await srv.close();
   }
 });
+
+test('Cycle 2 persists Peer Gateway tokens in SQLite across restart and validates Ed25519 Courtyard Passports', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yongyeon-persist-peer-'));
+  const dbPath = path.join(tmpDir, 'yongyeon.db');
+  try {
+    // Server #1: register peer + issue Ed25519 passport
+    const srv1 = createYongyeonServer({ dbPath, port: 0, enableBrainBridge: false, syncIntervalMs: 0 });
+    const { port: p1 } = await srv1.start();
+    const base1 = `http://127.0.0.1:${p1}`;
+
+    const reg = await (await fetch(`${base1}/api/world/peers/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ botId: 'persist_bot', name: 'Persist Bot', trustScope: 'hideout' }),
+    })).json();
+    assert.equal(reg.ok, true);
+
+    const issued = await (await fetch(`${base1}/api/world/passports/issue`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guestName: '청옥 손님', note: '차 한 잔', ttlMinutes: 30 }),
+    })).json();
+    assert.equal(issued.ok, true);
+    assert.equal(issued.capsule.alg, 'Ed25519');
+    await srv1.close();
+
+    // Server #2 (same SQLite file): peer token & passport MUST still verify
+    const srv2 = createYongyeonServer({ dbPath, port: 0, enableBrainBridge: false, syncIntervalMs: 0 });
+    const { port: p2 } = await srv2.start();
+    const base2 = `http://127.0.0.1:${p2}`;
+    try {
+      const obs = await fetch(`${base2}/api/world/peers/persist_bot/observe`, {
+        headers: { Authorization: `Bearer ${reg.token}` },
+      });
+      assert.equal(obs.status, 200, 'Persisted peer token should remain valid after server restart');
+
+      // Tampered passport must be rejected (403)
+      const tampered = structuredClone(issued.capsule);
+      tampered.payload.guestName = '사칭 손님';
+      const badRes = await fetch(`${base2}/api/world/passports/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ capsule: tampered }),
+      });
+      assert.equal(badRes.status, 403);
+
+      // Valid passport admits visitor strictly to courtyard
+      const okRes = await fetch(`${base2}/api/world/passports/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ capsule: issued.capsule }),
+      });
+      assert.equal(okRes.status, 200);
+      const okBody = await okRes.json();
+      const guest = okBody.world.entities.find((e) => e.id === `visitor_${issued.passportId}`);
+      assert.ok(guest && guest.zoneId === 'courtyard');
+
+      // Revoked passport must be rejected (403)
+      const rev = await fetch(`${base2}/api/world/passports/${encodeURIComponent(issued.passportId)}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      assert.equal(rev.status, 200);
+      const afterRev = await fetch(`${base2}/api/world/passports/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ capsule: issued.capsule }),
+      });
+      assert.equal(afterRev.status, 403);
+    } finally {
+      await srv2.close();
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

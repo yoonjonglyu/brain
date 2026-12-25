@@ -1445,6 +1445,8 @@ async function boot() {
   let drawerZoneId = 'pond';
   let lastOffice = null;
   let lastCreatedPeerInfo = null;
+  let lastIssuedPassport = null;
+  let lastPassports = [];
 
   const ZONE_LABELS = {
     pond: ['용연 연못', 'System 1 · 드라이브 · 상태'],
@@ -1477,6 +1479,10 @@ async function boot() {
     });
     const res = await api('/api/world/office').catch(() => null);
     if (res?.ok) lastOffice = res.office;
+    if (drawerZoneId === 'courtyard') {
+      const pr = await api('/api/world/passports').catch(() => null);
+      if (pr?.ok) lastPassports = pr.passports || [];
+    }
     renderZoneDrawerBody();
   }
 
@@ -1714,6 +1720,24 @@ async function boot() {
             </select>
             <button type="submit" class="btn btn-primary btn-sm">피어 등록 & 토큰 발급</button>
           </form>
+        </div>
+        <div class="drawer-section">
+          <h4>🎟️ 객청 초대장 (Ed25519)</h4>
+          ${lastIssuedPassport ? `
+            <div class="drawer-token-box">
+              <strong>초대장 발급됨 (${escapeHtml(lastIssuedPassport.passportId)})</strong>
+              <pre class="drawer-pre">${escapeHtml(JSON.stringify(lastIssuedPassport.capsule, null, 2))}</pre>
+            </div>` : ''}
+          <form class="drawer-form" id="drawer-passport-form">
+            <input type="text" id="passport-guest" placeholder="손님 이름 (예: 친구 아리아)" required />
+            <input type="text" id="passport-note" placeholder="환영 메모 (선택)" />
+            <button type="submit" class="btn btn-sm btn-primary">서명된 객청 초대장 발급</button>
+          </form>
+          <div class="drawer-list">
+            ${lastPassports.length
+              ? lastPassports.map((p) => `<div class="drawer-item"><div class="drawer-item-head"><span>${escapeHtml(p.guestName)}</span><span class="mini-chip">${p.revoked ? '폐기됨' : '유효'}</span></div>${!p.revoked ? `<button type="button" class="btn btn-sm btn-danger drawer-passport-revoke" data-ppid="${escapeHtml(p.passportId)}" style="margin-top:4px;">폐기</button>` : ''}</div>`).join('')
+              : '<p class="panel-note">발급된 Ed25519 객청 초대장이 없어요.</p>'}
+          </div>
         </div>`;
       drawerBody.querySelector('#drawer-copy-mcp')?.addEventListener('click', async () => {
         if (!lastCreatedPeerInfo?.mcpJson) return;
@@ -1756,6 +1780,32 @@ async function boot() {
         } else {
           showSpeech(r?.error || '피어 등록에 실패했어요.');
         }
+      });
+      drawerBody.querySelector('#drawer-passport-form')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const guestName = drawerBody.querySelector('#passport-guest')?.value?.trim();
+        const note = drawerBody.querySelector('#passport-note')?.value?.trim() || '';
+        const r = await api('/api/world/passports/issue', {
+          method: 'POST',
+          body: JSON.stringify({ guestName, note, ttlMinutes: 60 }),
+        });
+        if (r?.ok) {
+          lastIssuedPassport = r;
+          lastPassports = r.passports || [];
+          renderZoneDrawerBody();
+          showSpeech(`'${guestName}'님의 Ed25519 객청 초대장을 발급했어요.`);
+        }
+      });
+      drawerBody.querySelectorAll('.drawer-passport-revoke').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const ppid = btn.dataset.ppid;
+          const r = await api(`/api/world/passports/${encodeURIComponent(ppid)}`, { method: 'DELETE' });
+          if (r?.ok) {
+            lastPassports = r.passports || [];
+            renderZoneDrawerBody();
+            showSpeech('초대장을 폐기했어요.');
+          }
+        });
       });
     }
   }

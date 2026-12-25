@@ -15,12 +15,37 @@ function hashToken(rawToken) {
 }
 
 export function createPeerGateway({
+  store = null,
   maxMutationsPerMin = 20,
   maxHops = 3,
   onlineTtlMs = 60_000,
   maxInboxSize = 40,
 } = {}) {
   const peers = new Map();
+
+  // Hydrate persisted peer registrations (hashed tokens only — plaintext tokens are never stored)
+  if (store?.listPeerRecords) {
+    try {
+      for (const r of store.listPeerRecords()) {
+        if (!r?.botId || !r?.tokenHashHex) continue;
+        peers.set(r.botId, {
+          botId: r.botId,
+          name: r.name,
+          role: r.role,
+          adapter: r.adapter,
+          trustScope: VALID_SCOPES.has(r.trustScope) ? r.trustScope : 'courtyard',
+          accentColor: r.accentColor || '#38bdf8',
+          bio: r.bio || '',
+          capabilities: Array.isArray(r.capabilities) ? r.capabilities : [],
+          tokenHash: Buffer.from(r.tokenHashHex, 'hex'),
+          inbox: [],
+          rateTimestamps: [],
+          lastSeenAt: Date.parse(r.lastSeenAt) || 0,
+          registeredAt: r.registeredAt || new Date().toISOString(),
+        });
+      }
+    } catch {}
+  }
 
   function toPublicMeta(p, nowMs = Date.now()) {
     return {
@@ -78,6 +103,23 @@ export function createPeerGateway({
       registeredAt: new Date(nowMs).toISOString(),
     };
     peers.set(cleanId, record);
+    if (store?.savePeerRecord) {
+      try {
+        store.savePeerRecord({
+          botId: record.botId,
+          name: record.name,
+          role: record.role,
+          adapter: record.adapter,
+          trustScope: record.trustScope,
+          accentColor: record.accentColor,
+          bio: record.bio,
+          capabilities: record.capabilities,
+          tokenHashHex: record.tokenHash.toString('hex'),
+          registeredAt: record.registeredAt,
+          lastSeenAt: new Date(nowMs).toISOString(),
+        });
+      } catch {}
+    }
     return {
       peer: toPublicMeta(record, nowMs),
       token: rawToken, // returned ONLY once at registration
@@ -85,7 +127,12 @@ export function createPeerGateway({
   }
 
   function removePeer(botId) {
-    return peers.delete(String(botId || '').trim());
+    const clean = String(botId || '').trim();
+    const deleted = peers.delete(clean);
+    if (deleted && store?.deletePeerRecord) {
+      try { store.deletePeerRecord(clean); } catch {}
+    }
+    return deleted;
   }
 
   function hasPeer(botId) {
@@ -132,6 +179,9 @@ export function createPeerGateway({
     }
 
     peer.lastSeenAt = Date.now();
+    if (store?.touchPeerLastSeen) {
+      try { store.touchPeerLastSeen(peer.botId, new Date(peer.lastSeenAt).toISOString()); } catch {}
+    }
     return { ok: true, peer: toPublicMeta(peer, peer.lastSeenAt) };
   }
 

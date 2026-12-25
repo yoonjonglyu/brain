@@ -16,6 +16,7 @@ import { chooseAmbientStep } from '../embodiment/ambient-life.js';
 import { buildHideoutCrewActions, generateBotCollabStep, replyAsHideoutBot } from '../embodiment/hideout-crew.js';
 import { buildOfficeProjection } from '../embodiment/office-projection.js';
 import { createPeerGateway } from '../peers/peer-gateway.js';
+import { createPassportAuthority } from '../peers/passport.js';
 import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -245,10 +246,6 @@ export function createYongyeonServer({
   peerMaxHops = 3,
   bridgeOptions = {},
 } = {}) {
-  const peerGateway = createPeerGateway({
-    maxMutationsPerMin: peerRateLimitPerMin,
-    maxHops: peerMaxHops,
-  });
   let lastUserActivityAt = Date.now();
   let ambientStepIndex = 0;
   if (!['127.0.0.1', '::1', 'localhost'].includes(host)) {
@@ -256,6 +253,12 @@ export function createYongyeonServer({
   }
   const bindHost = host === 'localhost' ? '127.0.0.1' : host;
   const kernel = new YongyeonKernel({ dbPath });
+  const peerGateway = createPeerGateway({
+    store: kernel.store,
+    maxMutationsPerMin: peerRateLimitPerMin,
+    maxHops: peerMaxHops,
+  });
+  const passportAuthority = createPassportAuthority({ store: kernel.store });
   const avatarStore = createAvatarStore(dbPath);
   const bridge = new BrainBridgeClient({
     ...bridgeOptions,
@@ -834,6 +837,66 @@ export function createYongyeonServer({
       }
 
       // ── External Bot Peer Gateway (Hermes / Dot / Muse / MCP) ──
+      if (pathname === '/api/world/passports' && method === 'GET') {
+        sendJson(res, 200, { ok: true, passports: passportAuthority.listPassports() });
+        return;
+      }
+
+      if (pathname === '/api/world/passports/issue' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const issued = passportAuthority.issuePassport({
+          guestName: body?.guestName,
+          note: body?.note,
+          ttlMinutes: body?.ttlMinutes,
+        });
+        sendJson(res, 201, {
+          ok: true,
+          passportId: issued.passportId,
+          expiresAt: issued.expiresAt,
+          capsule: issued.capsule,
+          passports: passportAuthority.listPassports(),
+        });
+        return;
+      }
+
+      if (pathname === '/api/world/passports/verify' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const check = passportAuthority.verifyPassport(body?.capsule || body);
+        if (!check.ok) {
+          sendJson(res, check.status || 403, { ok: false, error: check.error });
+          return;
+        }
+        kernel.act({
+          type: 'spawn_visitor',
+          actorId: 'system',
+          visitorId: `visitor_${check.passportId}`,
+          name: check.guestName,
+          pendingApproval: false,
+          publicBio: check.note || 'Ed25519 서명 초대장 인증 손님',
+          sourceRef: `passport:${check.passportId}`,
+        });
+        sendJson(res, 200, {
+          ok: true,
+          passport: check,
+          world: kernel.getViewModel(),
+        });
+        return;
+      }
+
+      const passportDeleteMatch = pathname.match(/^\/api\/world\/passports\/([^/]+)$/);
+      if (passportDeleteMatch && method === 'DELETE') {
+        const passportId = decodeURIComponent(passportDeleteMatch[1]);
+        const revoked = passportAuthority.revokePassport(passportId);
+        sendJson(res, revoked ? 200 : 404, {
+          ok: revoked,
+          passportId,
+          passports: passportAuthority.listPassports(),
+        });
+        return;
+      }
+
       if (pathname === '/api/world/peers' && method === 'GET') {
         sendJson(res, 200, { ok: true, peers: peerGateway.listPeers() });
         return;

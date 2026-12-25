@@ -75,6 +75,18 @@ export class SqliteWorldStore {
       ),
       getTrace: this.db.prepare('SELECT * FROM rollout_traces WHERE id = ?'),
       listTraces: this.db.prepare('SELECT * FROM rollout_traces ORDER BY created_at DESC LIMIT ?'),
+      upsertPeer: this.db.prepare(
+        'INSERT INTO registered_peers (bot_id, name, role, adapter, trust_scope, accent_color, bio, capabilities_json, token_hash_hex, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(bot_id) DO UPDATE SET name = excluded.name, role = excluded.role, adapter = excluded.adapter, trust_scope = excluded.trust_scope, accent_color = excluded.accent_color, bio = excluded.bio, capabilities_json = excluded.capabilities_json, token_hash_hex = excluded.token_hash_hex, last_seen_at = excluded.last_seen_at'
+      ),
+      deletePeer: this.db.prepare('DELETE FROM registered_peers WHERE bot_id = ?'),
+      listPeers: this.db.prepare('SELECT * FROM registered_peers ORDER BY registered_at ASC'),
+      touchPeer: this.db.prepare('UPDATE registered_peers SET last_seen_at = ? WHERE bot_id = ?'),
+      upsertPassport: this.db.prepare(
+        'INSERT INTO visitor_passports (passport_id, issuer_pubkey, capsule_json, expires_at, revoked) VALUES (?, ?, ?, ?, ?) ON CONFLICT(passport_id) DO UPDATE SET revoked = excluded.revoked'
+      ),
+      getPassport: this.db.prepare('SELECT * FROM visitor_passports WHERE passport_id = ?'),
+      listPassports: this.db.prepare('SELECT * FROM visitor_passports ORDER BY expires_at DESC LIMIT 50'),
+      revokePassport: this.db.prepare('UPDATE visitor_passports SET revoked = 1 WHERE passport_id = ?'),
     };
   }
 
@@ -147,6 +159,20 @@ export class SqliteWorldStore {
         capsule_json TEXT NOT NULL,
         expires_at TEXT NOT NULL,
         revoked INTEGER NOT NULL DEFAULT 0
+      );
+
+      CREATE TABLE IF NOT EXISTS registered_peers (
+        bot_id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        role TEXT NOT NULL,
+        adapter TEXT NOT NULL,
+        trust_scope TEXT NOT NULL,
+        accent_color TEXT NOT NULL,
+        bio TEXT NOT NULL,
+        capabilities_json TEXT NOT NULL,
+        token_hash_hex TEXT NOT NULL,
+        registered_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL
       );
 
       CREATE INDEX IF NOT EXISTS idx_world_events_type ON world_events (action_type, seq DESC);
@@ -307,6 +333,85 @@ export class SqliteWorldStore {
       predictionError: r.prediction_error,
       createdAt: r.created_at,
     }));
+  }
+
+  savePeerRecord(record) {
+    this._stmts.upsertPeer.run(
+      record.botId,
+      record.name,
+      record.role,
+      record.adapter,
+      record.trustScope,
+      record.accentColor,
+      record.bio,
+      JSON.stringify(record.capabilities || []),
+      record.tokenHashHex,
+      record.registeredAt,
+      record.lastSeenAt
+    );
+  }
+
+  deletePeerRecord(botId) {
+    this._stmts.deletePeer.run(botId);
+  }
+
+  listPeerRecords() {
+    return this._stmts.listPeers.all().map((r) => ({
+      botId: r.bot_id,
+      name: r.name,
+      role: r.role,
+      adapter: r.adapter,
+      trustScope: r.trust_scope,
+      accentColor: r.accent_color,
+      bio: r.bio,
+      capabilities: JSON.parse(r.capabilities_json || '[]'),
+      tokenHashHex: r.token_hash_hex,
+      registeredAt: r.registered_at,
+      lastSeenAt: r.last_seen_at,
+    }));
+  }
+
+  touchPeerLastSeen(botId, iso) {
+    this._stmts.touchPeer.run(iso, botId);
+  }
+
+  savePassport({ passportId, issuerPubKey, capsule, expiresAt, revoked = false }) {
+    this._stmts.upsertPassport.run(passportId, issuerPubKey, JSON.stringify(capsule), expiresAt, revoked ? 1 : 0);
+  }
+
+  getPassport(passportId) {
+    const r = this._stmts.getPassport.get(passportId);
+    return r ? {
+      passportId: r.passport_id,
+      issuerPubKey: r.issuer_pubkey,
+      capsule: JSON.parse(r.capsule_json),
+      expiresAt: r.expires_at,
+      revoked: r.revoked === 1,
+    } : null;
+  }
+
+  listPassports() {
+    return this._stmts.listPassports.all().map((r) => ({
+      passportId: r.passport_id,
+      issuerPubKey: r.issuer_pubkey,
+      capsule: JSON.parse(r.capsule_json),
+      expiresAt: r.expires_at,
+      revoked: r.revoked === 1,
+    }));
+  }
+
+  revokePassport(passportId) {
+    const info = this._stmts.revokePassport.run(passportId);
+    return (info?.changes || 0) > 0;
+  }
+
+  getMeta(key) {
+    const row = this._stmts.getMeta.get(key);
+    return row?.value ?? null;
+  }
+
+  setMeta(key, value) {
+    this._stmts.upsertMeta.run(key, String(value));
   }
 
   close() {
