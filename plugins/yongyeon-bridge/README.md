@@ -7,4 +7,4 @@ Optional Brain agent tool plugin connecting `harness/brain` to the standalone `a
 - `actAsync`: Commits a deterministic action (`move`, `interact`, `speak`, `spawn_spirit`, `despawn_spirit`, `tick`) to Yongyeon.
 - `simulateRolloutAsync`: Runs a zero-side-effect k-step What-if rollout over `WorldBranch` to compare candidate plans before acting.
 
-Configure endpoint with `YONGYEON_URL` (default: `http://127.0.0.1:3299`).
+Configure the operator-owned endpoint with `YONGYEON_URL` (default: `http://127.0.0.1:3299`). Only a loopback HTTP origin is accepted; tool arguments cannot override it and redirects are not followed. The bridge acts as Aria only (no user approval decisions), and its simulation calls do not save rollout traces. The local HTTP server remains a trusted-local-user surface, not a remotely exposed API.

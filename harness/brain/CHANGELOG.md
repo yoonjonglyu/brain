@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `repository.directory: "harness/brain"` in `harness/brain/package.json` and switched README emblem `<img>` paths to npm-safe raw GitHub URLs alongside root workspace branding.
 
 ### Fixed
+- Yongyeon release reliability: explicitly linked the workspace SDK, refreshed the lockfile, and added the app/bridge contract suite to CI.
+- Yongyeon local trust boundary: loopback-only HTTP, local Host/Origin checks and mutation content types, operator-configured bridge URLs, Aria-only agent actions, standalone mode without Brain API/mirror access, non-mutating dry-run fallback.
+- Yongyeon rollout consistency: per-candidate saved traces, revision/action/reuse validation, single SQLite transaction and post-commit broadcast, plus recovery regressions. Added the Virtual Office read-only design proposal.
+
 - Structural reliability hardening (`tests/core/structural-reliability.test.ts`): preserved `HALF_OPEN` CircuitBreaker penalty & exponential quarantine (`30m -> 6h -> 24h`), filtered unverified `FallbackRouter` candidates, persisted `ModelHealthStore` snapshots, filtered non-chat models via `NON_CHAT_MODEL_RE`, blocked leaked pseudo-tool-call JSON in `OutputInterceptor`, unwrapped PowerShell read-only commands while keeping `rm`/download critical even in `turbo`, and stopped Telegram `editMessageText` retries on dead `MESSAGE_ID_INVALID`.
 - Resolved all remaining broken monorepo Markdown links across `CONTRIBUTING.md`, `CONTRIBUTING.ko.md`, `CHANGELOG.md`, and `docs/AGENT_BACKEND.md`.
 

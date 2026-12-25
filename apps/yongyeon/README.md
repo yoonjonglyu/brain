@@ -126,3 +126,14 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
 ```bash
 npm run test:yongyeon
 ```
+
+## Local access, rollout safety, and offline operation
+
+- The HTTP viewer accepts loopback connections only (127.0.0.1, localhost, or ::1). Do not forward this port or publish the local server. Non-loopback binding is rejected. Host and browser Origin must match the local origin; mutation requests require JSON (binary avatar upload requires application/octet-stream). These are local-browser protections, not multi-user authentication.
+- Use `brain yongyeon serve --no-bridge` to disable both the Brain API and local database mirror. This still supports standalone world interactions and does not send Brain chat or heartbeat requests.
+- Agent tools use only the operator's `YONGYEON_URL` loopback HTTP origin; the model cannot supply an endpoint or follow redirects. Tool-based world actions execute only as Aria, never as the human approver. Tool What-if calls do not write traces.
+- Each valid browser simulation candidate receives its own trace ID, tied to the current world revision. Commit uses the saved action list, verifies freshness and commits all steps and the trace result together. Unknown, stale, modified, failed or reused traces do not change world state. If the world changes, simulate again.
+- The 3D viewer currently imports pinned Three.js and VRM packages from a CDN. The local 2D canvas is the fallback when WebGL or CDN loading fails. Offline 3D is not yet guaranteed; packaging verified local vendor modules is a separate follow-up.
+- Run `pnpm run test:yongyeon` from the workspace root for the app and bridge contracts (also run in CI).
+
+See [Virtual Office design](../../docs/YONGYEON_VIRTUAL_OFFICE.md) for the proposed read-only work visualization; it is not an implemented workflow engine.

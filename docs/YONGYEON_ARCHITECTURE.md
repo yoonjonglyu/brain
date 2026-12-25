@@ -298,3 +298,11 @@ plugins/yongyeon-bridge/
   - `yongyeon_world` 도구 3종(`observeAsync`, `actAsync`, `simulateRolloutAsync`), 용연 미실행 시 우아한 `online: false` 응답.
   - **`ryuis-brain` 통합 배포(안 A)**: `harness/brain/scripts/post_build.js`가 `apps/yongyeon`을 `dist/bundled-apps/yongyeon/`으로, `yongyeon-bridge`를 `dist/bundled-plugins/yongyeon-bridge/`(공식 번들 10번째 플러그인)로 함께 스테이징하며 `brain yongyeon` 경량 런처(`scripts/run_yongyeon.js`)로 즉시 실행 가능(`/plugin install yongyeon-bridge` 지원, 추가 의존성 `0`).
 - **다음 마일스톤**: MVP-4(`metaverse/` Ed25519 서명 초대장·연합 객청 피어 동기화) 및 3D 산사 사운드·계절 이펙트 고도화.
+
+## Local trust boundary and rollout consistency
+
+The viewer is deliberately loopback-only. The HTTP boundary rejects unexpected Host/Origin and cross-site browser requests, and mutations require an explicit non-simple content type. The optional tool bridge uses an operator-configured loopback origin, never model-selected routing. `--no-bridge` disables both Brain API calls and its local DB mirror. These controls do not authenticate mutually untrusted local OS processes.
+
+World simulation remains side-effect free in the agent plugin. Browser simulations may persist a distinct trace for each valid candidate. A commit checks the stored revision and exact actions, validates every step against an isolated state, persists transitions and trace outcome in a single SQLite transaction, then broadcasts the resulting state. A stale/reused trace or failed transaction has no partial state effect. The existing Brain scheduler, HITL, profiles and budgets remain the sole authorities for external execution.
+
+The 3D runtime uses CDN imports and a local 2D fallback; offline 3D vendoring is future work. See [Virtual Office design](YONGYEON_VIRTUAL_OFFICE.md) for a proposed read-only projection of actual Brain work.
