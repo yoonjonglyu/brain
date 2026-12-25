@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Yongyeon (龍淵) 3D Sanctuary & World Model (`apps/yongyeon`)**:
+  - Deterministic headless 6-zone world kernel (`pond`, `nest`, `archive`, `craft`, `observatory`, `courtyard`) with `node:sqlite` WAL event sourcing, invariant checks, replay, and zero-side-effect `WorldBranch` What-if rollout sandbox with prediction-error tracking.
+  - Three.js r187 first-person East Asian ink-wash sanctuary inside misty black obsidian cliffs with mirror-like subsurface-glowing jade-green water (GLSL Fresnel shader), stone stepping path & height sampler (`getWalkGroundHeight`), curling ink-wash mist, gnarled pine trees, drifting golden parchment lanterns, curved Giwa pavilions, rotating armillary, swinging cron bell, `일주문` public courtyard gate, and automatic 2D ink-wash canvas fallback (`canvas-stage.js`).
+  - Claude Duet × VRChat 3-tab companion UI (`동행 피드` / `3D 용연 · 작업` / `만들기 · 예측`): moonlit paper (`월백 청자`) light & `밤빛 수묵` dark themes, sanctuary brief, 5 executable routines, inline amber HITL approval gates, floating 3D spatial nameplates, VRChat-style emotes (`#emote-bar` + animations), `[E]` proximity interactions, in-world quick chat, `walkToAria()`/`walkToZone()` gliding, Brain DOLL soul card (4 drives, budget, open intention), and instance roster.
+  - Mobile responsive overhaul: `100dvh` + `viewport-fit=cover` safe-area layout, `touch-action: none`, multi-touch drag-to-look, pointer-capture analog touch thumbstick (`#mobile-walk-pad`), horizontally scrollable HUD bars, and 16px mobile inputs.
+  - Deep read-only `dolls.db` mirror (`dolls`, `doll_state` with `0..1 -> 0..100%` energy normalization, `doll_beliefs`, `doll_intentions.intention_json`, `doll_journal`) with deduplicated intention/journal feed cards, setup mirror (`heartbeat.json`, `models.json`, zero secrets), `GET /api/world/doll`, `POST /api/world/emote`, and `POST /api/world/doll/heartbeat`.
+- **Integrated `ryuis-brain` Distribution (Option A)**:
+  - Registered `yongyeon-bridge` (`@ryuislabs/brain-plugin-yongyeon-bridge`, tool `yongyeon_world`) as the **10th official bundled plugin** (`OFFICIAL_PLUGIN_CATALOG`, `/plugin install yongyeon-bridge`) with standalone SDK fallback loading and `index.d.ts`.
+  - Updated `scripts/post_build.js` to stage `apps/yongyeon` into `dist/bundled-apps/yongyeon/` (17 runtime files, zero extra npm deps) and added the lightweight `brain yongyeon` CLI launcher (`scripts/run_yongyeon.js`, `bin/brain.js`).
+
+### Changed
+- Updated `scripts/verify_dist_smoke.js` (4th smoke check running `bin/brain.js yongyeon inspect` in clean production mode) and `tests/skills/plugin-catalog.test.ts` (10 bundled plugins + isolated install/load of `yongyeon-bridge`).
+- Added `repository.directory: "harness/brain"` in `harness/brain/package.json` and switched README emblem `<img>` paths to npm-safe raw GitHub URLs alongside root workspace branding.
+
+### Fixed
+- Structural reliability hardening (`tests/core/structural-reliability.test.ts`): preserved `HALF_OPEN` CircuitBreaker penalty & exponential quarantine (`30m -> 6h -> 24h`), filtered unverified `FallbackRouter` candidates, persisted `ModelHealthStore` snapshots, filtered non-chat models via `NON_CHAT_MODEL_RE`, blocked leaked pseudo-tool-call JSON in `OutputInterceptor`, unwrapped PowerShell read-only commands while keeping `rm`/download critical even in `turbo`, and stopped Telegram `editMessageText` retries on dead `MESSAGE_ID_INVALID`.
+- Resolved all remaining broken monorepo Markdown links across `CONTRIBUTING.md`, `CONTRIBUTING.ko.md`, `CHANGELOG.md`, and `docs/AGENT_BACKEND.md`.
+
 ## [2.0.10] - 2026-12-25
 
 ### Current implementation

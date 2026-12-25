@@ -924,6 +924,10 @@ journalctl -u brain-gateway -f
 
 Preserve the original user objective. Adaptive BASIC uses existing planner/verifier assignments on evidence (complex entry, fresh vision, uncertain desktop outcome, high-risk completion or repeated no progress), at most four decisions per segment, never a separate inference call. It does not grant permission or replace explicit model pins/PLAN/Doll policy. Desktop input dispatch is not task completion: obtain fresh external evidence before repeating uncertain input, and report unresolved outcomes.
 
+### Yongyeon (龍淵) & 10 Official Bundled Plugins
+
+`ryuis-brain` bundles 10 official zero-dependency plugins (including `yongyeon-bridge`, tool `yongyeon_world`) under `dist/bundled-plugins/` and the optional **Yongyeon (`apps/yongyeon`)** headless world model & first-person 3D ink-wash sanctuary under `dist/bundled-apps/yongyeon/`. Launch it independently with `brain yongyeon` (default `serve` at `http://127.0.0.1:3299`) and install the bridge explicitly via `/plugin install yongyeon-bridge` (**Zero Core Pollution** when unused).
+
 ### Current source reference / 현재 소스 기준
 
 See [2.0.10 changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).

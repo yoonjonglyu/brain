@@ -70,13 +70,17 @@ Brain cleanly separates **Harness** (the execution engine, tools, memory, and sa
 /doll heartbeat --dry-run
 /doll intentions
 /doll help
+
+# Optional bundled 3D Sanctuary & bridge plugin (10 official bundled plugins)
+brain yongyeon
+/plugin install yongyeon-bridge
 ```
 
 - **Persistent Intentions (Doll v2)**: goal/checkpoint continuation across restarts, event-aware heartbeats, failure backoff, source-deduplicated belief evidence, tool-policy intersection and pre-call token-budget admission. Inspect or cancel goals in CLI or web.
 
 - **Web embodiment**: opt-in state-aware motion of existing Aria stickers and on-device voice for direct foreground chat responses. See [embodiment controls](./docs/DOLL_EMBODIMENT.md).
 
-> Full specification: [`docs/DOLLS_ARCHITECTURE.md`](./docs/DOLLS_ARCHITECTURE.md) · 3D Sanctuary & World Model: [`apps/yongyeon`](../../apps/yongyeon/README.md)
+> Full specification: [`docs/DOLLS_ARCHITECTURE.md`](./docs/DOLLS_ARCHITECTURE.md) · 3D Sanctuary & World Model: [`apps/yongyeon`](https://github.com/yoonjonglyu/brain/blob/main/apps/yongyeon/README.md)
 
 ---
 

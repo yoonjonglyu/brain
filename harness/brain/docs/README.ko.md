@@ -40,6 +40,8 @@
 | **[`HARNESS2_IMPLEMENTATION.md`](./HARNESS2_IMPLEMENTATION.md)** | **Harness² 아키텍처** | 8대 컴포넌트(c1..c8), PPC(Propose-Probe-Compose), Domain Library 구현 명세 |
 | **[`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md)** | **RSI 자가개선 아키텍처** | Tier 0~3 불변/가변 경계, 5대 RSI 전용 도구(`self.inspect`/`proposePatch`/`promote`), Watchdog 롤백 및 로드맵 |
 | **[`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md)** | **Dolls 자율 정체성 아키텍처** | 단일 하네스 자아(`dolls.db`), 결정론적 `IdentityCompiler`, 플러그형 드라이브, 유계 진화 엔진 및 전환형 채널 브리지 |
+| **[`DOLL_EMBODIMENT.md`](./DOLL_EMBODIMENT.md)** | **Doll 웹 표현** | 상태 기반 모션 및 옵트인 로컬 음성 출력 |
+| **[`YONGYEON_ARCHITECTURE.md`](https://github.com/yoonjonglyu/brain/blob/main/docs/YONGYEON_ARCHITECTURE.md)** | **용연 성역 & 월드모델** | 헤드리스 6구역 월드모델(`apps/yongyeon`), 1인칭 3D 수묵화 산사, `dolls.db` 심층 미러, `brain yongyeon` CLI 및 `yongyeon-bridge` 플러그인 |
 | **[`LIVE_VOICE_CONTROL_ARCHITECTURE.md`](./LIVE_VOICE_CONTROL_ARCHITECTURE.md)** | **음성 & 실시간 데스크톱 제어** | 1단계 로컬 음성/킬스위치 도구·스킬 및 2단계 Gemini Live 실시간 화면·음성 제어 프로토타입 |
 | **[`google-harness2.md`](./google-harness2.md)** | **연구 레퍼런스** | Google Research Harness²(재귀적 에이전트 하네싱) 심층 분석 및 Brain 비교 |
 | **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **엘라스틱 컨텍스트 엔진** | Pull-First 카탈로그, 모델 기반 유동 예산, 관찰 자동 감쇠 및 사용자 입력 보존형 L1~L4 컴팩션 |

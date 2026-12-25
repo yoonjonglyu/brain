@@ -3,7 +3,7 @@ name: brain-self-guide
 version: 2.0.10
 description: Query Brain's live runtime state, latest docs/changelog, commands, tools, and safely inspect or update harness settings with rollback support.
 tools: [self]
-tags: [self, brain, harness, config, settings, version, commands, routing, doll, backup, rsi, docs]
+tags: [self, brain, harness, config, settings, version, commands, routing, doll, yongyeon, backup, rsi, docs]
 ---
 
 # Brain Live Self-Knowledge & Configuration Guide
@@ -20,6 +20,7 @@ Use the `self` tool instead of guessing:
   - `self.readHarnessDocAsync({"topic": "list"})`
   - `self.readHarnessDocAsync({"topic": "changelog", "sectionQuery": "2.0.10"})`
   - `self.readHarnessDocAsync({"topic": "docs/DOLLS_ARCHITECTURE", "sectionQuery": "heartbeat"})`
+- **Bundled Yongyeon Sanctuary & plugins**: launch the optional 3D ink-wash sanctuary/world model via `brain yongyeon` (`http://127.0.0.1:3299`, zero core overhead when stopped), and install any of the 10 official bundled plugins (including `yongyeon-bridge`) via `/plugin install <name>` or `/plugin install all`.
 
 ## 2. Inspecting & Safely Updating Settings
 1. Inspect available keys, current values, persistence stores, and Risk Tiers:
