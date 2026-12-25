@@ -468,6 +468,9 @@ test('v0.3 deep Brain DOLL mirror normalizes energy/schema, deduplicates feed ca
     assert.match(await avatarRes.text(), /export function createAriaAvatar/);
     const styleCss = await (await fetch(`${baseUrl}/style.css`)).text();
     assert.match(styleCss, /touch-action:\s*none/);
+    assert.match(styleCss, /backdrop-filter:\s*none/);
+    const appJs = await (await fetch(`${baseUrl}/app.js`)).text();
+    assert.match(appJs, /replaceWorldCanvas/);
   } finally {
     await srv.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -13,6 +13,7 @@ let composerMode = 'chat';
 let activeTab = 'feed';
 let lastSim = null;
 let stage = null;
+let stageInitPromise = null;
 let preferredRenderer = '3d';
 let activeCamPreset = 'walk';
 let voiceReplyEnabled = false;
@@ -55,90 +56,116 @@ function speakLocalIfEnabled(text) {
   } catch {}
 }
 
+function replaceWorldCanvas() {
+  const prev = document.getElementById('world-canvas');
+  if (!prev) return null;
+  const fresh = document.createElement('canvas');
+  fresh.id = 'world-canvas';
+  fresh.width = 1000;
+  fresh.height = 640;
+  prev.replaceWith(fresh);
+  return fresh;
+}
+
 function switchTab(tabId) {
   activeTab = tabId;
   document.querySelectorAll('.nav-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${tabId}`));
   if (tabId === 'sanctuary') {
     ensureStageInitialized().then(() => {
-      stage?.resize();
-      stage?.update(world);
+      requestAnimationFrame(() => {
+        stage?.resize();
+        stage?.update(world);
+      });
     });
   }
 }
 
 async function ensureStageInitialized() {
   if (stage && stage.mode === preferredRenderer) return stage;
-  if (stage) {
-    stage.destroy();
-    stage = null;
-  }
-  const canvas = document.getElementById('world-canvas');
-  const handleClick = async (zoneId) => {
-    selectedZoneId = zoneId;
-    const res = await api('/api/world/act', {
-      method: 'POST',
-      body: JSON.stringify({ type: 'move', actorId: 'aria', toZoneId: zoneId, direct: true }),
-    });
-    if (res.ok) {
-      applyWorld(res.world);
-      const z = world.zones.find((x) => x.id === zoneId);
-      showSpeech(`'${z?.name || zoneId}'(으)로 이동했어요!`);
-    }
-  };
-  const handleHover = (zoneId) => {
-    const lbl = document.getElementById('hover-label');
-    if (!zoneId || !world) {
-      lbl.hidden = true;
-      return;
-    }
-    const z = world.zones.find((x) => x.id === zoneId);
-    lbl.textContent = z ? `${z.name} (${z.trustTier})` : zoneId;
-    lbl.hidden = false;
-  };
-  const handleWalkZoneChange = (zoneId) => {
-    const locEl = document.getElementById('walk-location');
-    if (!locEl || !zoneId) return;
-    const z = world?.zones?.find((x) => x.id === zoneId);
-    locEl.textContent = z ? `산책 위치: ${z.name} (${z.trustTier})` : `산책 위치: ${zoneId}`;
-  };
-  const handleProximityPrompt = (prox) => {
-    currentProximity = prox;
-    const btn = document.getElementById('proximity-prompt');
-    if (!btn) return;
-    if (!prox) {
-      btn.hidden = true;
-      return;
-    }
-    btn.textContent = prox.label;
-    btn.hidden = false;
-  };
+  if (stageInitPromise) return stageInitPromise;
 
-  if (preferredRenderer === '3d') {
-    try {
-      const mod = await import('./stage-3d.js');
-      stage = await mod.createStage3D(canvas, {
-        onZoneClick: handleClick,
-        onZoneHover: handleHover,
-        onWalkZoneChange: handleWalkZoneChange,
-        onProximityPrompt: handleProximityPrompt,
-        theme,
+  stageInitPromise = (async () => {
+    if (stage) {
+      stage.destroy();
+      stage = null;
+    }
+    const handleClick = async (zoneId) => {
+      selectedZoneId = zoneId;
+      const res = await api('/api/world/act', {
+        method: 'POST',
+        body: JSON.stringify({ type: 'move', actorId: 'aria', toZoneId: zoneId, direct: true }),
       });
-    } catch (err) {
-      console.warn('[Yongyeon] 3D Three.js stage unavailable, falling back to 2D ink-wash canvas:', err?.message || err);
-      stage = createCanvasStage(canvas, { onZoneClick: handleClick, theme });
-      preferredRenderer = '2d';
-    }
-  } else {
-    stage = createCanvasStage(canvas, { onZoneClick: handleClick, theme });
-  }
+      if (res.ok) {
+        applyWorld(res.world);
+        const z = world.zones.find((x) => x.id === zoneId);
+        showSpeech(`'${z?.name || zoneId}'(으)로 이동했어요!`);
+      }
+    };
+    const handleHover = (zoneId) => {
+      const lbl = document.getElementById('hover-label');
+      if (!zoneId || !world) {
+        lbl.hidden = true;
+        return;
+      }
+      const z = world.zones.find((x) => x.id === zoneId);
+      lbl.textContent = z ? `${z.name} (${z.trustTier})` : zoneId;
+      lbl.hidden = false;
+    };
+    const handleWalkZoneChange = (zoneId) => {
+      const locEl = document.getElementById('walk-location');
+      if (!locEl || !zoneId) return;
+      const z = world?.zones?.find((x) => x.id === zoneId);
+      locEl.textContent = z ? `산책 위치: ${z.name} (${z.trustTier})` : `산책 위치: ${zoneId}`;
+    };
+    const handleProximityPrompt = (prox) => {
+      currentProximity = prox;
+      const btn = document.getElementById('proximity-prompt');
+      if (!btn) return;
+      if (!prox) {
+        btn.hidden = true;
+        return;
+      }
+      btn.textContent = prox.label;
+      btn.hidden = false;
+    };
 
-  document.getElementById('stage-mode-badge').textContent = stage.mode === '3d' ? '3D 수묵' : '2D 수묵';
-  document.getElementById('btn-toggle-render').textContent = stage.mode === '3d' ? '2D 전환' : '3D 전환';
-  stage.setCameraPreset(activeCamPreset);
-  updateCameraHud();
-  if (world) stage.update(world);
-  return stage;
+    if (preferredRenderer === '3d') {
+      try {
+        const mod = await import('./stage-3d.js');
+        const canvas3d = replaceWorldCanvas();
+        stage = await mod.createStage3D(canvas3d, {
+          onZoneClick: handleClick,
+          onZoneHover: handleHover,
+          onWalkZoneChange: handleWalkZoneChange,
+          onProximityPrompt: handleProximityPrompt,
+          theme,
+        });
+      } catch (err) {
+        console.warn('[Yongyeon] 3D Three.js stage unavailable, falling back to 2D ink-wash canvas:', err?.message || err);
+        const canvas2d = replaceWorldCanvas();
+        stage = createCanvasStage(canvas2d, { onZoneClick: handleClick, theme });
+        preferredRenderer = '2d';
+        showSpeech('3D WebGL을 열 수 없어 2D 수묵 캔버스로 전환했어요.');
+      }
+    } else {
+      const canvas2d = replaceWorldCanvas();
+      stage = createCanvasStage(canvas2d, { onZoneClick: handleClick, theme });
+    }
+
+    document.getElementById('stage-mode-badge').textContent = stage.mode === '3d' ? '3D 수묵' : '2D 수묵';
+    document.getElementById('btn-toggle-render').textContent = stage.mode === '3d' ? '2D 전환' : '3D 전환';
+    stage.setCameraPreset(activeCamPreset);
+    updateCameraHud();
+    if (world) stage.update(world);
+    return stage;
+  })();
+
+  try {
+    return await stageInitPromise;
+  } finally {
+    stageInitPromise = null;
+  }
 }
 
 function updateCameraHud() {

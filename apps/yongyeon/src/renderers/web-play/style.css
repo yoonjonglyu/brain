@@ -370,6 +370,8 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
 }
 [data-theme="night"] .stage-frame { background: #0c1d24; }
 #world-canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
@@ -729,6 +731,9 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
   .topbar {
     padding: 8px 12px;
     gap: 8px;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--surface);
   }
   .brand-avatar { width: 32px; height: 32px; }
   .brand h1 { font-size: 16.5px; }
@@ -746,11 +751,15 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
     height: auto;
     gap: 12px;
   }
+  .stage-column {
+    width: 100%;
+  }
   .stage-frame {
+    width: 100%;
     flex: none;
-    height: 58dvh;
+    height: 56dvh;
     min-height: 360px;
-    max-height: 540px;
+    max-height: 520px;
     border-radius: 14px;
   }
   .spirits-rail {
@@ -816,6 +825,10 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
     scrollbar-width: none;
     max-width: 100%;
     justify-content: flex-start;
+  }
+  .cam-pills {
+    min-width: 0;
+    flex: 1;
   }
   .cam-pills::-webkit-scrollbar, .emote-bar::-webkit-scrollbar { display: none; }
   .cam-btn, .emote-btn { flex: 0 0 auto; white-space: nowrap; }

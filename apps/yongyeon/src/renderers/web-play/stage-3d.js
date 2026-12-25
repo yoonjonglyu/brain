@@ -683,7 +683,16 @@ export async function createStage3D(
   canvas,
   { onZoneClick, onZoneHover, onWalkZoneChange, onProximityPrompt, theme = 'light' } = {}
 ) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'default' });
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'default' });
+  } catch {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'default' });
+  }
+  const onContextLost = (ev) => {
+    ev.preventDefault();
+  };
+  canvas.addEventListener('webglcontextlost', onContextLost, false);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -714,7 +723,8 @@ export async function createStage3D(
   const keyLight = new THREE.DirectionalLight(pal.keyColor, pal.keyIntensity);
   keyLight.position.set(16, 28, -22); // spilling through the north-east obsidian cleft
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(2048, 2048);
+  const isCompact = window.innerWidth <= 920;
+  keyLight.shadow.mapSize.set(isCompact ? 1024 : 2048, isCompact ? 1024 : 2048);
   const sc = keyLight.shadow.camera;
   sc.near = 4; sc.far = 78; sc.left = -26; sc.right = 26; sc.top = 26; sc.bottom = -26;
   keyLight.shadow.bias = -0.0004;
@@ -1006,7 +1016,11 @@ export async function createStage3D(
     ctx.strokeStyle = accentColor;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(padX, padY, w - padX * 2, h - padY * 2, rx);
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(padX, padY, w - padX * 2, h - padY * 2, rx);
+    } else {
+      ctx.rect(padX, padY, w - padX * 2, h - padY * 2);
+    }
     ctx.fill();
     ctx.stroke();
 
@@ -1764,6 +1778,7 @@ export async function createStage3D(
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerCancel);
       canvas.removeEventListener('pointerleave', onPointerCancel);
+      canvas.removeEventListener('webglcontextlost', onContextLost, false);
       controls.dispose();
       mistTex.dispose();
       glowTex.dispose();
