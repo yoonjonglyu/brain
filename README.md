@@ -1,4 +1,39 @@
-# Brain workspace
+# Brain
+
+**A local-first, self-hosted AI agent harness for developers and personal assistants.** Brain connects language models to tools, persistent memory, a terminal, an optional web cockpit, and messaging channels.
+
+[![CI](https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml/badge.svg)](https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml)
+[**npm**](https://www.npmjs.com/package/ryuis-brain) |
+[**v2.0.10 release**](https://github.com/yoonjonglyu/brain/releases/tag/v2.0.10) |
+[**GPL-3.0-or-later**](LICENSE) |
+[**Korean README**](harness/brain/README.ko.md)
+
+## Why Brain?
+
+- **One execution runtime:** local project work, structured tool calls, persistent sessions, and human-in-the-loop approval controls.
+- **Provider choice:** use configured cloud models (including OpenAI, Gemini and Anthropic) or a local Ollama installation; adaptive routing and fallback support different task demands.
+- **Extensible:** MCP tools, resources and prompts, a plugin SDK, and nine bundled official plugins.
+- **Optional interfaces:** CLI, web cockpit, Telegram/Slack/Discord gateway, and the Doll runtime for persistent intentions and scheduled routines.
+- **Local data:** the harness runs on your own machine and retains its local state. Cloud providers, remote MCP servers, and messaging integrations may send data outside that machine when configured and used.
+
+## Quick start
+
+Requires Node.js **22.12+** and npm. Install the tested v2.0.10 release:
+
+```sh
+npm install -g ryuis-brain@2.0.10
+brain init
+brain doctor
+brain
+```
+
+The setup wizard lets you configure a model provider; Brain does not include model weights or API keys. For a specific project, run `brain -C /path/to/project`. The optional web cockpit can be started explicitly with `brain serve 3199`; gateway HTTP API and cockpit features are disabled by default.
+
+Read the [full setup guide](harness/brain/README.md#-quick-start), [gateway operations](harness/brain/docs/GATEWAY_OPERATIONS.md), and [MCP guide](harness/brain/docs/MCP.md). Please use [GitHub Issues](https://github.com/yoonjonglyu/brain/issues) for reproducible bugs or feature suggestions. Include the Brain version, OS, and steps to reproduce, without API keys or private logs.
+
+Brain is under active development. The release is covered by [CI](https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml), but model behavior and computer-use results still depend on the configured provider and local environment.
+
+## Workspace structure
 
 Brain is a local-first autonomous agent harness and plugin ecosystem. The existing public npm distribution remains [`ryuis-brain`](https://www.npmjs.com/package/ryuis-brain).
 
@@ -27,4 +62,4 @@ For standalone npm installation: `npm install -g ryuis-brain`. For a source chec
 - [MCP setup and operations](harness/brain/docs/MCP.md) / [Interface and response languages](harness/brain/docs/I18N.md)
 - [Adaptive context policy proposal](harness/brain/docs/ADAPTIVE_CONTEXT_POLICY.md)
 
-Each plugin publishes independently. The workspace root is private; do not publish it.
+Each plugin publishes independently. The workspace root npm package is marked private; publish the standalone harness or individual plugins instead.
