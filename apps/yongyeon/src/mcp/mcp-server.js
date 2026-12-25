@@ -104,6 +104,28 @@ export const MCP_TOOLS = [
       required: ['summary'],
     },
   },
+  {
+    name: 'yongyeon_list_quests',
+    description: 'List shared Hideout quests/missions (open, in_progress, review, done). Hideout scope only.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+    },
+  },
+  {
+    name: 'yongyeon_update_quest',
+    description: 'Update progress/status/note on a shared Hideout quest (hideout scope only).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        questId: { type: 'string', description: 'Quest ID to update' },
+        progress: { type: 'number', description: 'Progress percent (0..100)' },
+        status: { type: 'string', enum: ['open', 'in_progress', 'review', 'done'] },
+        note: { type: 'string', description: 'Short status note' },
+      },
+      required: ['questId'],
+    },
+  },
 ];
 
 export function createYongyeonMcpServer({
@@ -226,6 +248,25 @@ export function createYongyeonMcpServer({
             correlationId: args.correlationId,
           },
         });
+      }
+      case 'yongyeon_list_quests': {
+        await ensureJoined();
+        return await requestJson(`/api/world/peers/${encodeURIComponent(cleanBotId)}/quests`, { auth: true });
+      }
+      case 'yongyeon_update_quest': {
+        await ensureJoined();
+        return await requestJson(
+          `/api/world/peers/${encodeURIComponent(cleanBotId)}/quests/${encodeURIComponent(String(args.questId || ''))}`,
+          {
+            method: 'POST',
+            auth: true,
+            body: {
+              progress: args.progress,
+              status: args.status,
+              note: args.note,
+            },
+          }
+        );
       }
       default:
         throw new Error(`Unknown tool: ${toolName}`);

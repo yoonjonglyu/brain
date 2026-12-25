@@ -1395,7 +1395,7 @@ test('Yongyeon stdio MCP server subprocess executes initialize, tools/list, join
     assert.equal(init.result.serverInfo.name, 'yongyeon-hideout-mcp');
 
     const tools = await send(2, 'tools/list');
-    assert.equal(tools.result.tools.length, 7);
+    assert.equal(tools.result.tools.length, 9);
 
     const join = await send(3, 'tools/call', { name: 'yongyeon_join', arguments: { role: 'assistant' } });
     assert.equal(join.result.isError, false);
@@ -1411,6 +1411,23 @@ test('Yongyeon stdio MCP server subprocess executes initialize, tools/list, join
       arguments: { kind: 'artifact_shared', toId: 'aria', summary: 'MCP 경유 서고 노트 공유 완료!' },
     });
     assert.equal(fb.result.isError, false);
+
+    // Cycle 1: MCP quest board tools
+    await fetch(`${baseUrl}/api/world/quests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ questId: 'q_mcp', title: 'MCP 점검 임무', zoneId: 'archive' }),
+    });
+    const qList = await send(6, 'tools/call', { name: 'yongyeon_list_quests', arguments: {} });
+    assert.equal(qList.result.isError, false);
+    assert.equal(JSON.parse(qList.result.content[0].text).quests[0].id, 'q_mcp');
+
+    const qUpd = await send(7, 'tools/call', {
+      name: 'yongyeon_update_quest',
+      arguments: { questId: 'q_mcp', progress: 80, status: 'review', note: '검토 준비 완료' },
+    });
+    assert.equal(qUpd.result.isError, false);
+    assert.equal(srv.kernel.getState().quests.find((q) => q.id === 'q_mcp').progress, 80);
 
     const st = srv.kernel.getState();
     assert.equal(st.entities.find((e) => e.id === 'hermes_mcp')?.zoneId, 'archive');
@@ -1564,6 +1581,63 @@ test('VRChat polish tea_round kernel action & POST /api/world/hideout/tea-round 
     const bots = teaBody.world.entities.filter((e) => e.kind === 'agent_bot');
     assert.ok(bots.length >= 1);
     assert.ok(bots.every((b) => b.zoneId === 'pond' && b.state.lastEmote === 'tea'));
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Cycle 1 Hideout Quest Board supports create, claim, update, complete reward relic, and peer scope checks', async () => {
+  const s0 = createInitialWorldState();
+  const c = transition(s0, { type: 'create_quest', actorId: 'user', questId: 'q1', title: '청옥 등불 보수', zoneId: 'craft', rewardRelic: '수호 등불 조각' });
+  assert.equal(c.ok, true);
+  assert.equal(c.nextState.quests[0].status, 'open');
+
+  const cl = transition(c.nextState, { type: 'claim_quest', actorId: 'user', questId: 'q1', assigneeId: 'aria' });
+  assert.equal(cl.ok, true);
+  assert.equal(cl.nextState.quests[0].status, 'in_progress');
+  assert.equal(cl.nextState.entities.find((e) => e.id === 'aria').zoneId, 'craft');
+
+  const up = transition(cl.nextState, { type: 'update_quest', actorId: 'aria', questId: 'q1', progress: 60 });
+  assert.equal(up.ok, true);
+  assert.equal(up.nextState.quests[0].progress, 60);
+
+  const dn = transition(up.nextState, { type: 'complete_quest', actorId: 'aria', questId: 'q1' });
+  assert.equal(dn.ok, true);
+  assert.equal(dn.nextState.quests[0].status, 'done');
+  assert.equal(dn.nextState.quests[0].progress, 100);
+  assert.ok(dn.nextState.objects.some((o) => o.kind === 'relic' && o.title === '수호 등불 조각'));
+  assert.equal(dn.nextState.collabLog[0].kind, 'result_reported');
+
+  const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false, syncIntervalMs: 0 });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    const qCreate = await (await fetch(`${baseUrl}/api/world/quests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'API 퀘스트', zoneId: 'observatory', rewardRelic: '별빛 인장' }),
+    })).json();
+    assert.equal(qCreate.ok, true);
+    const qid = qCreate.quest.id;
+
+    // Courtyard peer must be denied quest board access (403)
+    const regGuest = await (await fetch(`${baseUrl}/api/world/peers/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ botId: 'guest_q', name: 'Guest', trustScope: 'courtyard' }),
+    })).json();
+    const denied = await fetch(`${baseUrl}/api/world/peers/guest_q/quests`, {
+      headers: { Authorization: `Bearer ${regGuest.token}` },
+    });
+    assert.equal(denied.status, 403);
+
+    const comp = await (await fetch(`${baseUrl}/api/world/quests/${encodeURIComponent(qid)}/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ actorId: 'aria' }),
+    })).json();
+    assert.equal(comp.ok, true);
+    assert.equal(comp.quests[0].status, 'done');
   } finally {
     await srv.close();
   }

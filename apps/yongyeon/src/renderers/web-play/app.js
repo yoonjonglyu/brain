@@ -613,6 +613,11 @@ function renderHideoutPanel() {
   const bots = world.entities.filter((e) => e.kind === 'agent_bot');
   const countBadge = document.getElementById('hideout-count-badge');
   if (countBadge) countBadge.textContent = `${bots.length} 봇`;
+  const questPill = document.getElementById('hideout-quest-pill');
+  if (questPill) {
+    const activeQuests = (world.quests || []).filter((q) => q.status !== 'done').length;
+    questPill.textContent = `퀘스트 ${activeQuests}`;
+  }
   const collabList = document.getElementById('hideout-collab-list');
   if (!collabList) return;
   const logs = Array.isArray(world.collabLog) ? world.collabLog.slice(0, 6) : [];
@@ -1560,7 +1565,41 @@ async function boot() {
       drawItems();
       drawerBody.querySelector('#drawer-archive-q')?.addEventListener('input', (ev) => drawItems(ev.target.value));
     } else if (drawerZoneId === 'craft') {
+      const quests = Array.isArray(world?.quests) ? world.quests : [];
+      const botOptions = (world?.entities || []).filter((e) => e.id === 'aria' || e.kind === 'agent_bot');
       drawerBody.innerHTML = `
+        <div class="drawer-section">
+          <h4>아지트 공용 퀘스트 보드 (${quests.filter((q) => q.status !== 'done').length} 진행)</h4>
+          <form class="drawer-form" id="drawer-quest-form">
+            <input type="text" id="quest-title" placeholder="새 퀘스트 제목 (예: 연못 등불 점검)" required />
+            <select id="quest-zone">
+              <option value="craft">공방 (craft)</option>
+              <option value="pond">연못 (pond)</option>
+              <option value="archive">서고 (archive)</option>
+              <option value="observatory">관측대 (observatory)</option>
+              <option value="nest">둥지 (nest)</option>
+            </select>
+            <input type="text" id="quest-reward" placeholder="완료 보상 유물 이름 (선택)" />
+            <button type="submit" class="btn btn-primary btn-sm">퀘스트 등록</button>
+          </form>
+          <div class="drawer-list" id="drawer-quest-list">
+            ${quests.length
+              ? quests.map((q) => `
+                <div class="drawer-item">
+                  <div class="drawer-item-head">
+                    <span>${escapeHtml(q.title)}</span>
+                    <span class="mini-chip">${escapeHtml(q.status)} · ${q.progress}%</span>
+                  </div>
+                  <div style="font-size:11px;color:var(--muted);">구역: ${escapeHtml(q.zoneId)}${q.assigneeId ? ` · 담당: ${escapeHtml(q.assigneeId)}` : ''}${q.rewardRelic ? ` · 보상: ${escapeHtml(q.rewardRelic)}` : ''}</div>
+                  ${q.status !== 'done' ? `
+                    <div class="avatar-actions" style="margin-top:5px;">
+                      <button type="button" class="btn btn-sm drawer-quest-claim" data-qid="${escapeHtml(q.id)}">수락(${escapeHtml(botOptions[0]?.name || 'Aria')})</button>
+                      <button type="button" class="btn btn-sm btn-primary drawer-quest-done" data-qid="${escapeHtml(q.id)}">완료</button>
+                    </div>` : ''}
+                </div>`).join('')
+              : '<p class="panel-note">등록된 아지트 퀘스트가 없어요.</p>'}
+          </div>
+        </div>
         <div class="drawer-section">
           <div class="drawer-item-head"><h4>실시간 Brain 작업</h4>${staleTag}</div>
           <div class="drawer-list">
@@ -1577,6 +1616,38 @@ async function boot() {
               : '<p class="panel-note">아직 제작된 유물이 없어요.</p>'}
           </div>
         </div>`;
+      drawerBody.querySelector('#drawer-quest-form')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const title = drawerBody.querySelector('#quest-title')?.value?.trim();
+        const zoneId = drawerBody.querySelector('#quest-zone')?.value || 'craft';
+        const rewardRelic = drawerBody.querySelector('#quest-reward')?.value?.trim() || undefined;
+        const r = await api('/api/world/quests', {
+          method: 'POST',
+          body: JSON.stringify({ title, zoneId, rewardRelic }),
+        });
+        if (r?.ok) { applyWorld(r.world); refreshZoneDrawer(); showSpeech(`퀘스트 '${title}'을(를) 보드에 올렸어요.`); }
+      });
+      drawerBody.querySelectorAll('.drawer-quest-claim').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const qid = btn.dataset.qid;
+          const assigneeId = botOptions[0]?.id || 'aria';
+          const r = await api(`/api/world/quests/${encodeURIComponent(qid)}/claim`, {
+            method: 'POST',
+            body: JSON.stringify({ assigneeId }),
+          });
+          if (r?.ok) { applyWorld(r.world); refreshZoneDrawer(); }
+        });
+      });
+      drawerBody.querySelectorAll('.drawer-quest-done').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const qid = btn.dataset.qid;
+          const r = await api(`/api/world/quests/${encodeURIComponent(qid)}/complete`, {
+            method: 'POST',
+            body: JSON.stringify({ actorId: 'aria' }),
+          });
+          if (r?.ok) { applyWorld(r.world); refreshZoneDrawer(); soundscape.playChime('celebrate'); showSpeech('퀘스트를 완료하고 성역 보상을 남겼어요!'); }
+        });
+      });
     } else if (drawerZoneId === 'observatory') {
       drawerBody.innerHTML = `
         <div class="drawer-section">

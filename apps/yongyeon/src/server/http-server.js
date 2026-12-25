@@ -880,6 +880,112 @@ export function createYongyeonServer({
         return;
       }
 
+      // ── Shared Hideout Quest / Mission Board ──
+      if (pathname === '/api/world/quests' && method === 'GET') {
+        sendJson(res, 200, { ok: true, quests: kernel.getState().quests || [] });
+        return;
+      }
+
+      if (pathname === '/api/world/quests' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const resAct = kernel.act({
+          type: 'create_quest',
+          actorId: 'user',
+          questId: body?.questId,
+          title: body?.title,
+          description: body?.description,
+          zoneId: body?.zoneId,
+          assigneeId: body?.assigneeId,
+          priority: body?.priority,
+          rewardRelic: body?.rewardRelic,
+          worldLocal: body?.worldLocal !== false,
+        });
+        if (!resAct.ok) {
+          sendJson(res, 400, { ok: false, error: resAct.violations.join('; '), world: kernel.getViewModel() });
+          return;
+        }
+        sendJson(res, 201, {
+          ok: true,
+          quest: resAct.nextState.quests[0],
+          quests: resAct.nextState.quests,
+          world: kernel.getViewModel(),
+        });
+        return;
+      }
+
+      const questActionMatch = pathname.match(/^\/api\/world\/quests\/([^/]+)\/(claim|update|complete)$/);
+      if (questActionMatch && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const questId = decodeURIComponent(questActionMatch[1]);
+        const op = questActionMatch[2];
+        const body = await readJsonBody(req);
+        const actionType = op === 'claim' ? 'claim_quest' : op === 'complete' ? 'complete_quest' : 'update_quest';
+        const resAct = kernel.act({
+          type: actionType,
+          actorId: body?.actorId || 'user',
+          questId,
+          assigneeId: body?.assigneeId,
+          progress: body?.progress,
+          status: body?.status,
+          note: body?.note,
+        });
+        if (!resAct.ok) {
+          sendJson(res, 400, { ok: false, error: resAct.violations.join('; '), world: kernel.getViewModel() });
+          return;
+        }
+        if (op === 'complete') {
+          broadcast('choreography', { motionClip: 'emote_celebrate_twirl', expression: 'success', emote: 'celebrate', zoneId: null });
+          broadcast('collab', { fromId: body?.actorId || 'aria', toId: 'aria', kind: 'result_reported', summary: `퀘스트 완료: ${questId}`, worldLocal: true });
+        }
+        sendJson(res, 200, {
+          ok: true,
+          quests: kernel.getState().quests || [],
+          world: kernel.getViewModel(),
+        });
+        return;
+      }
+
+      const peerQuestMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)\/quests(?:\/([^/]+))?$/);
+      if (peerQuestMatch) {
+        const botId = decodeURIComponent(peerQuestMatch[1]);
+        const questId = peerQuestMatch[2] ? decodeURIComponent(peerQuestMatch[2]) : null;
+        const auth = peerGateway.authenticate(botId, req.headers.authorization);
+        if (!auth.ok) {
+          sendJson(res, auth.status, { ok: false, error: auth.error });
+          return;
+        }
+        if (auth.peer.trustScope !== 'hideout') {
+          sendJson(res, 403, { ok: false, error: 'Quest board requires hideout scope' });
+          return;
+        }
+        if (!questId && method === 'GET') {
+          sendJson(res, 200, { ok: true, botId, quests: kernel.getState().quests || [] });
+          return;
+        }
+        if (questId && method === 'POST') {
+          const rate = peerGateway.checkRateLimit(botId);
+          if (!rate.ok) {
+            sendJson(res, 429, { ok: false, error: rate.error });
+            return;
+          }
+          lastUserActivityAt = Date.now();
+          const body = await readJsonBody(req);
+          const isComplete = body?.status === 'done';
+          const resAct = kernel.act(
+            isComplete
+              ? { type: 'complete_quest', actorId: botId, questId, note: body?.note }
+              : { type: 'update_quest', actorId: botId, questId, progress: body?.progress, status: body?.status, note: body?.note, assigneeId: body?.claim ? botId : undefined }
+          );
+          if (!resAct.ok) {
+            sendJson(res, 400, { ok: false, error: resAct.violations.join('; ') });
+            return;
+          }
+          sendJson(res, 200, { ok: true, botId, quests: kernel.getState().quests || [], world: kernel.getViewModel() });
+          return;
+        }
+      }
+
       const peerActionMatch = pathname.match(/^\/api\/world\/peers\/([^/]+)\/(observe|inbox|act|feedback|reply)$/);
       if (peerActionMatch) {
         const botId = decodeURIComponent(peerActionMatch[1]);
