@@ -25,6 +25,7 @@ export async function handleRsiRoutes(
   if (pathname === '/v1/rsi/status' && method === 'GET') {
     const manifest = selfBoundaryGuard.getManifest();
     const proposals = rsiProposalEngine.listProposals({ limit: 50 });
+    const openDiagnoses = rsiProposalEngine.listDiagnoses({ status: 'open', limit: 50 }).length;
     const counts = {
       total: proposals.length,
       pending_review: proposals.filter((p) => p.status === 'pending_review').length,
@@ -34,6 +35,7 @@ export async function handleRsiRoutes(
       rolled_back: proposals.filter((p) => p.status === 'rolled_back').length,
       superseded: proposals.filter((p) => p.status === 'superseded').length,
       needs_readapt: proposals.filter((p) => p.status === 'needs_readapt').length,
+      openDiagnoses,
     };
 
     sendJson(res, 200, {
@@ -81,6 +83,35 @@ export async function handleRsiRoutes(
       skipRuntimeRestart: body?.skipRestart !== false,
     });
     sendJson(res, result.success ? 200 : 400, result);
+    return true;
+  }
+
+  // GET /v1/rsi/diagnoses
+  if (pathname === '/v1/rsi/diagnoses' && method === 'GET') {
+    const rawStatus = typeof _parsedUrl.query?.status === 'string' ? _parsedUrl.query.status.trim() : '';
+    const allowed = new Set(['watching', 'open', 'proposed', 'dismissed']);
+    const status = allowed.has(rawStatus) ? (rawStatus as 'watching' | 'open' | 'proposed' | 'dismissed') : undefined;
+    const limitRaw = typeof _parsedUrl.query?.limit === 'string' ? parseInt(_parsedUrl.query.limit, 10) : 25;
+    const limit = Number.isFinite(limitRaw) ? limitRaw : 25;
+    const diagnoses = rsiProposalEngine.listDiagnoses({ status, limit });
+    sendJson(res, 200, {
+      success: true,
+      total: diagnoses.length,
+      diagnoses,
+    });
+    return true;
+  }
+
+  // POST /v1/rsi/diagnoses/:id/dismiss
+  const dismissMatch = pathname.match(/^\/v1\/rsi\/diagnoses\/([^/]+)\/dismiss$/);
+  if (dismissMatch && method === 'POST') {
+    const id = decodeURIComponent(dismissMatch[1]);
+    const updated = rsiProposalEngine.dismissDiagnosis(id);
+    if (!updated) {
+      sendJson(res, 404, { success: false, error: `Diagnosis '${id}' not found.` });
+      return true;
+    }
+    sendJson(res, 200, { success: true, diagnosis: updated });
     return true;
   }
 

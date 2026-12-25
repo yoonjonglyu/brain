@@ -30,6 +30,7 @@ import { stripXmlAndCdata } from '../../protocol/parser.js';
 import { registerChronicleListeners } from '../../modules/chronicle/index.js';
 import { registerCharacterListeners } from '../../modules/character/index.js';
 import { registerDollListeners } from '../../modules/dolls/index.js';
+import { startRsiDiagnosisObserver } from '../../modules/rsi/diagnosis-observer.js';
 import { emitAgentActivityFromSignal } from '../../gateway/doll-companion-hook.js';
 import { registerSessionAbortController, unregisterSessionAbortController, abortActiveSession } from '../../agent-tools/voice/index.js';
 import type { Session, EngineResult, ConversationHistoryItem } from 'types';
@@ -129,6 +130,7 @@ export class BrainRunner {
 
       // 4. Auto-load configured MCP servers and user plugins (outside test sandbox)
       if (!isTestEnvironment()) {
+        startRsiDiagnosisObserver();
         await this._loadExternalExtensions();
       }
 

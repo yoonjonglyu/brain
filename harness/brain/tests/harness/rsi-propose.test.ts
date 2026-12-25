@@ -8,7 +8,17 @@ import os from 'os';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import { RsiProposalStore } from '../../src/modules/rsi/proposal-store.js';
-import { RsiProposalEngine } from '../../src/modules/rsi/propose-engine.js';
+import {
+  RsiProposalEngine,
+  linkNodeModulesJunction,
+  unlinkNodeModulesJunction,
+  resolvePackageBin,
+} from '../../src/modules/rsi/propose-engine.js';
+import {
+  buildFailureSignature,
+  startRsiDiagnosisObserver,
+} from '../../src/modules/rsi/diagnosis-observer.js';
+import { globalEventBus } from '../../src/kernel/event-bus.js';
 import runner from '../../src/core/engine/runner.js';
 
 function gitSync(args: string[], cwd: string): string {
@@ -266,6 +276,91 @@ async function run() {
     assert.strictEqual(gitSync(['worktree', 'list'], monoRepo).split(/\r?\n/).length, 1);
     console.log('  Workspace proposal scope, verification and cleanup verified');
 
+    // 8. Autonomous failure-cluster diagnosis queue, threshold, /rsi diagnoses & monorepo junction helpers
+    const sigA = buildFailureSignature('shell', [{ name: 'shell_exec' }], 'Timeout after 5000ms at E:\\tmp\\a.ts 2026-12-26T01:02:03Z');
+    const sigB = buildFailureSignature('shell', [{ name: 'shell_exec' }], 'Timeout after 9999ms at E:\\other\\b.ts 2026-12-26T09:10:11Z');
+    assert.strictEqual(sigA, sigB, 'Normalized failure signatures must cluster identical error classes');
+
+    const unsubObserver = startRsiDiagnosisObserver(store, { threshold: 3 });
+    try {
+      // Ignored outcomes must never create diagnosis records
+      globalEventBus.emit('turn:completed', { taskPrompt: 'ok', output: 'done', toolCalls: [], isSuccess: true, isConversational: false, isSafetyRefusal: false });
+      globalEventBus.emit('turn:completed', { taskPrompt: 'hi', output: 'hey', toolCalls: [], isSuccess: false, isConversational: true, isSafetyRefusal: false });
+      globalEventBus.emit('turn:completed', { taskPrompt: 'stop', output: 'aborted', toolCalls: [], isSuccess: false, isConversational: false, isSafetyRefusal: false, interrupted: true });
+      globalEventBus.emit('turn:completed', { taskPrompt: 'bad', output: 'refused', toolCalls: [], isSuccess: false, isConversational: false, isSafetyRefusal: true });
+      assert.strictEqual(store.listDiagnoses({ limit: 10 }).length, 0);
+
+      // 3 repeated failures promote cluster from watching -> open
+      for (let i = 1; i <= 2; i++) {
+        globalEventBus.emit('turn:completed', {
+          taskPrompt: `run build ${i}`,
+          output: `Timeout after ${i * 1000}ms at C:\\proj\\x.ts`,
+          toolCalls: [{ name: 'shell_exec' }],
+          isSuccess: false,
+          isConversational: false,
+          isSafetyRefusal: false,
+        });
+      }
+      assert.strictEqual(store.listDiagnoses({ status: 'watching' }).length, 1);
+      assert.strictEqual(store.listDiagnoses({ status: 'open' }).length, 0);
+
+      globalEventBus.emit('turn:completed', {
+        taskPrompt: 'run build 3',
+        output: 'Timeout after 7777ms at D:\\proj\\y.ts',
+        toolCalls: [{ name: 'shell_exec' }],
+        isSuccess: false,
+        isConversational: false,
+        isSafetyRefusal: false,
+      });
+      const openDiags = store.listDiagnoses({ status: 'open' });
+      assert.strictEqual(openDiags.length, 1);
+      assert.strictEqual(openDiags[0].occurrences, 3);
+      assert.strictEqual(openDiags[0].domain, 'shell');
+
+      const diagCmdOut = await runner.handleSlashCommand(mockSession, '/rsi diagnoses');
+      assert(diagCmdOut?.output?.includes(openDiags[0].id), '/rsi diagnoses should list open cluster');
+
+      const dismissed = store.dismissDiagnosis(openDiags[0].id);
+      assert.strictEqual(dismissed?.status, 'dismissed');
+      assert.strictEqual(store.listDiagnoses({ status: 'open' }).length, 0);
+
+      // Mark proposed link helper
+      const secondHit = store.recordDiagnosisHit({
+        signature: 'sqlite:abcdef123456',
+        domain: 'sqlite',
+        samplePrompt: 'query db',
+        sampleError: 'SQLITE_BUSY: database is locked',
+        threshold: 1,
+      });
+      assert.strictEqual(secondHit.promotedToOpen, true);
+      const linked = store.markDiagnosisProposed(secondHit.record.id, 'rsi-test-prop-1');
+      assert.strictEqual(linked?.status, 'proposed');
+      assert.strictEqual(linked?.linkedProposalId, 'rsi-test-prop-1');
+    } finally {
+      unsubObserver();
+    }
+
+    // Monorepo junction helper + hoisted package bin resolution
+    const juncSrcRepo = path.join(tmpRoot, 'junc-src');
+    const juncWtRepo = path.join(tmpRoot, 'junc-wt');
+    const monoSrcMods = path.join(juncSrcRepo, 'harness', 'brain', 'node_modules');
+    const monoWtPkg = path.join(juncWtRepo, 'harness', 'brain');
+    fs.mkdirSync(path.join(juncSrcRepo, 'node_modules', 'typescript', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(juncSrcRepo, 'node_modules', 'typescript', 'bin', 'tsc'), '');
+    fs.writeFileSync(path.join(juncSrcRepo, 'pnpm-workspace.yaml'), 'packages: ["harness/*"]');
+    fs.mkdirSync(monoSrcMods, { recursive: true });
+    fs.writeFileSync(
+      path.join(juncSrcRepo, 'harness', 'brain', 'package.json'),
+      JSON.stringify({ name: 'ryuis-brain', type: 'module' })
+    );
+    fs.mkdirSync(monoWtPkg, { recursive: true });
+    assert.strictEqual(linkNodeModulesJunction(juncSrcRepo, juncWtRepo), true);
+    assert.strictEqual(fs.lstatSync(path.join(monoWtPkg, 'node_modules')).isSymbolicLink(), true);
+    assert.strictEqual(resolvePackageBin(path.join(juncSrcRepo, 'harness', 'brain'), 'typescript/bin/tsc'), '../../node_modules/typescript/bin/tsc');
+    unlinkNodeModulesJunction(juncWtRepo);
+    assert.strictEqual(fs.existsSync(path.join(monoWtPkg, 'node_modules')), false);
+    assert.strictEqual(fs.existsSync(monoSrcMods), true, 'Unlinking junction must never delete source node_modules');
+    console.log('  ✅ 8. Failure-cluster diagnosis queue, /rsi diagnoses & monorepo junction helpers verified');
 
     console.log('\n🎉 [Success] All RSI-2 isolated proposal & review tests passed cleanly!');
   } finally {

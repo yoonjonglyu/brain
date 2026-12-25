@@ -5,7 +5,7 @@ import selfBoundaryGuard from '../guards/rsi-boundary.js';
 import rsiProposalEngine from '../modules/rsi/propose-engine.js';
 import rsiPromotionEngine from '../modules/rsi/promoter.js';
 import rsiUpdateReconciler from '../modules/rsi/update-reconciler.js';
-import type { RsiProposalRecord, RsiProposalStatus } from '../modules/rsi/proposal-store.js';
+import type { RsiDiagnosisStatus, RsiProposalRecord, RsiProposalStatus } from '../modules/rsi/proposal-store.js';
 import { inspectSelfAsync } from '../agent-tools/self/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
@@ -94,6 +94,7 @@ function buildRsiHelpText(): string {
     `Tip: Use list numbers (e.g., 1) or short ID prefixes instead of typing full proposal IDs.\n\n` +
     `• /rsi [status|inspect]                 - Self-diagnostics + numbered actionable proposals\n` +
     `• /rsi list [all|<status>]              - Actionable proposals by default (or 'all' / specific status)\n` +
+    `• /rsi diagnoses [open|all|<status>]    - Queued failure-cluster diagnoses awaiting review\n` +
     `• /rsi <no> | /rsi show <no|id> [--full]- Review card & diff preview (add --full for complete diff)\n` +
     `• /rsi promote <no|id>                  - Promote approved proposal through safety gates\n` +
     `• /rsi reject <no|id> [reason]          - Reject proposal with optional reason\n` +
@@ -111,7 +112,7 @@ function buildRsiHelpText(): string {
 export const rsiHandler: SlashCommandHandler = {
   name: 'rsi',
   aliases: [],
-  description: 'Inspect self-diagnostics, boundaries, and RSI proposals (/rsi [status|list|show|promote|reject|reconcile|boundary|help])',
+  description: 'Inspect self-diagnostics, boundaries, diagnoses, and RSI proposals (/rsi [status|diagnoses|list|show|promote|reject|reconcile|boundary|help])',
   category: 'tools',
   async execute(args: string[], ctx?: CommandContext): Promise<CommandExecutionResult> {
     const rawSub = (args[0] || 'status').trim();
@@ -151,6 +152,33 @@ export const rsiHandler: SlashCommandHandler = {
           (actionable.length > 0
             ? `👉 Next: /rsi show 1 | /rsi promote 1 | /rsi reject 1 [reason] | /rsi list all | /rsi help`
             : `👉 Commands: /rsi list all | /rsi reconcile [ref] | /rsi boundary <path> | /rsi help`),
+        stats: { apiCalls: 0, tokens: 0 },
+      };
+    }
+
+    if (sub === 'diagnoses' || sub === 'diag' || sub === 'clusters') {
+      const filterArg = (args[1] || 'open').toLowerCase();
+      const allowed = new Set<RsiDiagnosisStatus>(['watching', 'open', 'proposed', 'dismissed']);
+      const status = filterArg === 'all'
+        ? undefined
+        : allowed.has(filterArg as RsiDiagnosisStatus)
+          ? (filterArg as RsiDiagnosisStatus)
+          : 'open';
+      const items = rsiProposalEngine.listDiagnoses({ status, limit: 25 });
+      const label = status ? status : 'all';
+      if (items.length === 0) {
+        return {
+          output: `=== 🧬 RSI Failure-Cluster Diagnoses (${label}) ===\nNo diagnosis items found.`,
+          stats: { apiCalls: 0, tokens: 0 },
+        };
+      }
+      const rows = items.map(
+        (d, i) =>
+          `[${i + 1}] [${d.id}] (${d.status}) ${d.domain} ×${d.occurrences}\n` +
+          `    └ Error: ${d.sampleError.replace(/\r?\n/g, ' ').slice(0, 120)}`
+      );
+      return {
+        output: `=== 🧬 RSI Failure-Cluster Diagnoses (${label}: ${items.length}) ===\n\n${rows.join('\n\n')}`,
         stats: { apiCalls: 0, tokens: 0 },
       };
     }

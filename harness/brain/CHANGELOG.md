@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Harness² Live Score-Driven PPC Loop (`harness/brain/src/core/engine/`)**:
+  - Extended `Harness2Spec.toSystemPromptSection()` to serialize non-empty `c3_memory.working_memory` (`<memory_hints>`), `c6_scripts`, `c7_subagents`, and `c8_plugins` with XML escaping.
+  - Wired System 1 `defaultDecisionEngine.score()` inside `Harness2Loop.probeAsync()` (blending `0.65 * base + 0.35 * sys1Score` when `conf >= 0.7`) and score-driven `compose()` (`metadata.winner`: `'invariant' | 'domain' | 'balanced'`) while preserving the `c2_guards` safety union.
+  - Added `runner.shouldUseRecursiveHarness()` auto-trigger on failure recovery / complex learned domains and conditional failure-recovery domain lesson injection in `prompts/index.ts` (0 extra Tier-0 tokens on normal turns).
+- **RSI Autonomous Failure-Cluster Diagnosis Queue & Monorepo Worktree Resolution (`harness/brain/src/modules/rsi/`)**:
+  - Added `rsi_diagnoses` table and CRUD (`recordDiagnosisHit`, `getDiagnosis`, `listDiagnoses`, `dismissDiagnosis`, `markDiagnosisProposed`) in `RsiProposalStore`.
+  - Added `diagnosis-observer.ts` (`buildFailureSignature`, `startRsiDiagnosisObserver`, `stopRsiDiagnosisObserver`) listening to `globalEventBus` `turn:completed` events (threshold 3; ignores success/interrupted/safety-refusal/conversational; strictly queues for review without auto-editing code), wired in `runner.initialize()` outside tests.
+  - Added `GET /v1/rsi/diagnoses`, `POST /v1/rsi/diagnoses/:id/dismiss`, `openDiagnoses` in `/v1/rsi/status`, `/rsi diagnoses [open|all|<status>]`, and `self.listDiagnosesAsync()`.
+  - Upgraded `linkNodeModulesJunction`/`unlinkNodeModulesJunction` for pnpm monorepo `harness/brain/node_modules` layouts and added `resolvePackageBin()` for hoisted/local `tsx` and `tsc` verification commands.
 - **Yongyeon (龍淵) 3D Sanctuary & World Model (`apps/yongyeon`)**:
   - Deterministic headless 6-zone world kernel (`pond`, `nest`, `archive`, `craft`, `observatory`, `courtyard`) with `node:sqlite` WAL event sourcing, invariant checks, replay, and zero-side-effect `WorldBranch` What-if rollout sandbox with prediction-error tracking.
   - Three.js r187 first-person East Asian ink-wash sanctuary inside misty black obsidian cliffs with mirror-like subsurface-glowing jade-green water (GLSL Fresnel shader), stone stepping path & height sampler (`getWalkGroundHeight`), curling ink-wash mist, gnarled pine trees, drifting golden parchment lanterns, curved Giwa pavilions, rotating armillary, swinging cron bell, `일주문` public courtyard gate, and automatic 2D ink-wash canvas fallback (`canvas-stage.js`).

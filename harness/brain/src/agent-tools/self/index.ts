@@ -11,7 +11,7 @@ import pathGuard from '../../guards/path-guard.js';
 import selfBoundaryGuard, { type RsiPatchEdit, type RsiTier } from '../../guards/rsi-boundary.js';
 import incidentManager from '../../modules/tasks/incident-manager.js';
 import rsiProposalEngine, { type RsiGateMode } from '../../modules/rsi/propose-engine.js';
-import type { RsiProposalStatus } from '../../modules/rsi/proposal-store.js';
+import type { RsiDiagnosisStatus, RsiProposalStatus } from '../../modules/rsi/proposal-store.js';
 import rsiPromotionEngine from '../../modules/rsi/promoter.js';
 import rsiStateMigrator from '../../modules/rsi/state-migrator.js';
 import {
@@ -646,6 +646,17 @@ export async function listProposalsAsync(status?: RsiProposalStatus, limit: numb
 }
 
 /**
+ * Lists queued RSI failure-cluster diagnoses observed from repeated failed turns.
+ */
+export async function listDiagnosesAsync(status?: RsiDiagnosisStatus, limit: number = 20) {
+  const diagnoses = rsiProposalEngine.listDiagnoses({ status, limit });
+  return {
+    total: diagnoses.length,
+    diagnoses,
+  };
+}
+
+/**
  * Rejects an RSI proposal and cleans up its isolated worktree and branch.
  */
 export async function rejectProposalAsync(proposalId: string, reason?: string) {
@@ -770,6 +781,7 @@ const selfSkill = {
   checkBoundaryAsync,
   proposePatchAsync,
   listProposalsAsync,
+  listDiagnosesAsync,
   rejectProposalAsync,
   promoteProposalAsync,
   migrateStateAsync,

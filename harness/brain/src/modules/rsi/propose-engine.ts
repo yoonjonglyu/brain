@@ -17,6 +17,8 @@ import selfBoundaryGuard, {
 import defaultWorktreeManager, { type WorktreeInfo } from '../../core/sandbox/worktree.js';
 import {
   RsiProposalStore,
+  type RsiDiagnosisRecord,
+  type RsiDiagnosisStatus,
   type RsiGateCheckResult,
   type RsiGateReport,
   type RsiProposalRecord,
@@ -75,9 +77,7 @@ async function runGitInDir(
   }
 }
 
-function linkNodeModulesJunction(repoRoot: string, wtPath: string): boolean {
-  const src = path.join(repoRoot, 'node_modules');
-  const dst = path.join(wtPath, 'node_modules');
+function createJunctionIfMissing(src: string, dst: string): boolean {
   if (!fs.existsSync(src)) return false;
 
   try {
@@ -86,17 +86,28 @@ function linkNodeModulesJunction(repoRoot: string, wtPath: string): boolean {
   } catch {}
 
   try {
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.symlinkSync(src, dst, process.platform === 'win32' ? 'junction' : 'dir');
     return true;
   } catch (err: any) {
-    logger.debug(`[RsiProposalEngine] Failed to link node_modules junction into ${wtPath}: ${err?.message || err}`);
+    logger.debug(`[RsiProposalEngine] Failed to link node_modules junction into ${dst}: ${err?.message || err}`);
     return false;
   }
 }
 
-export function unlinkNodeModulesJunction(wtPath: string | null | undefined): void {
-  if (!wtPath) return;
-  const dst = path.join(wtPath, 'node_modules');
+export function linkNodeModulesJunction(repoRoot: string, wtPath: string): boolean {
+  const rootLinked = createJunctionIfMissing(
+    path.join(repoRoot, 'node_modules'),
+    path.join(wtPath, 'node_modules')
+  );
+  const monoLinked = createJunctionIfMissing(
+    path.join(repoRoot, 'harness', 'brain', 'node_modules'),
+    path.join(wtPath, 'harness', 'brain', 'node_modules')
+  );
+  return rootLinked || monoLinked;
+}
+
+function removeJunctionIfSymlink(dst: string): void {
   try {
     const stat = fs.lstatSync(dst);
     if (!stat.isSymbolicLink()) return;
@@ -106,6 +117,27 @@ export function unlinkNodeModulesJunction(wtPath: string | null | undefined): vo
       fs.rmdirSync(dst);
     }
   } catch {}
+}
+
+export function unlinkNodeModulesJunction(wtPath: string | null | undefined): void {
+  if (!wtPath) return;
+  removeJunctionIfSymlink(path.join(wtPath, 'node_modules'));
+  removeJunctionIfSymlink(path.join(wtPath, 'harness', 'brain', 'node_modules'));
+}
+
+export function resolvePackageBin(baseDir: string, relBin: string): string {
+  const localCandidate = path.join(baseDir, 'node_modules', relBin);
+  if (fs.existsSync(localCandidate)) {
+    return path.posix.join('node_modules', relBin.replace(/\\/g, '/'));
+  }
+  const layout = resolveBrainWorkspaceLayout(baseDir);
+  if (layout.isWorkspace && path.resolve(layout.repoRoot) !== path.resolve(baseDir)) {
+    const hoistedCandidate = path.join(layout.repoRoot, 'node_modules', relBin);
+    if (fs.existsSync(hoistedCandidate)) {
+      return path.relative(baseDir, hoistedCandidate).replace(/\\/g, '/');
+    }
+  }
+  return path.posix.join('node_modules', relBin.replace(/\\/g, '/'));
 }
 
 export function formatRsiReviewCard(proposal: RsiProposalRecord): string {
@@ -145,10 +177,11 @@ export class RsiProposalEngine {
 
   private _buildDefaultVerificationCommands(
     gateMode: RsiGateMode,
-    changedFiles: string[]
+    changedFiles: string[],
+    baseDir: string = PATHS.packageRoot
   ): VerificationCommandSpec[] {
-    const tsxBin = 'node node_modules/tsx/dist/cli.mjs';
-    const tscBin = 'node node_modules/typescript/bin/tsc';
+    const tsxBin = `node ${resolvePackageBin(baseDir, 'tsx/dist/cli.mjs')}`;
+    const tscBin = `node ${resolvePackageBin(baseDir, 'typescript/bin/tsc')}`;
 
     if (gateMode === 'standard') {
       return [
@@ -424,7 +457,7 @@ export class RsiProposalEngine {
       const specs =
         Array.isArray(input.verificationCommands) && input.verificationCommands.length > 0
           ? input.verificationCommands
-          : this._buildDefaultVerificationCommands(gateMode, changedRelFiles);
+          : this._buildDefaultVerificationCommands(gateMode, changedRelFiles, wtPackage);
 
       const checks: RsiGateCheckResult[] = [];
       // Workspace verification gets independent dependency links; never share a mutable node_modules.
@@ -539,6 +572,14 @@ export class RsiProposalEngine {
 
   public listProposals(options: { status?: RsiProposalStatus; limit?: number } = {}): RsiProposalRecord[] {
     return this.store.listProposals(options);
+  }
+
+  public listDiagnoses(options: { status?: RsiDiagnosisStatus; limit?: number } = {}): RsiDiagnosisRecord[] {
+    return this.store.listDiagnoses(options);
+  }
+
+  public dismissDiagnosis(id: string): RsiDiagnosisRecord | null {
+    return this.store.dismissDiagnosis(id);
   }
 
   public async rejectProposal(

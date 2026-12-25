@@ -15,6 +15,21 @@ export type RsiProposalStatus =
   | 'superseded'
   | 'needs_readapt';
 
+export type RsiDiagnosisStatus = 'watching' | 'open' | 'proposed' | 'dismissed';
+
+export interface RsiDiagnosisRecord {
+  id: string;
+  signature: string;
+  domain: string;
+  occurrences: number;
+  status: RsiDiagnosisStatus;
+  samplePrompt: string;
+  sampleError: string;
+  linkedProposalId: string | null;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+
 export interface RsiGateCheckResult {
   name: string;
   command: string;
@@ -116,6 +131,22 @@ export class RsiProposalStore {
 
       CREATE INDEX IF NOT EXISTS idx_rsi_proposals_diag_created
         ON rsi_proposals (diagnosis_ref, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS rsi_diagnoses (
+        id TEXT PRIMARY KEY,
+        signature TEXT NOT NULL UNIQUE,
+        domain TEXT NOT NULL,
+        occurrences INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL,
+        sample_prompt TEXT DEFAULT '',
+        sample_error TEXT DEFAULT '',
+        linked_proposal_id TEXT,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_rsi_diagnoses_status_last_seen
+        ON rsi_diagnoses (status, last_seen_at DESC);
     `);
 
     // Non-destructive column migration for existing proposals.db files
@@ -328,6 +359,146 @@ export class RsiProposalStore {
       )
       .get(diagnosisRef, sinceIso);
     return row ? this._rowToRecord(row) : null;
+  }
+
+  private _diagnosisRowToRecord(row: any): RsiDiagnosisRecord {
+    return {
+      id: row.id,
+      signature: row.signature,
+      domain: row.domain,
+      occurrences: Number(row.occurrences || 0),
+      status: row.status as RsiDiagnosisStatus,
+      samplePrompt: row.sample_prompt || '',
+      sampleError: row.sample_error || '',
+      linkedProposalId: row.linked_proposal_id || null,
+      firstSeenAt: row.first_seen_at,
+      lastSeenAt: row.last_seen_at,
+    };
+  }
+
+  public recordDiagnosisHit(input: {
+    signature: string;
+    domain: string;
+    samplePrompt: string;
+    sampleError: string;
+    threshold?: number;
+  }): { record: RsiDiagnosisRecord; promotedToOpen: boolean } {
+    this._ensureOpen();
+    if (!this.db) {
+      throw new Error('RSI proposal store database is not open.');
+    }
+    const signature = String(input.signature || '').trim();
+    if (!signature) {
+      throw new Error('Diagnosis signature is required.');
+    }
+    const threshold = Math.max(1, Number(input.threshold || 3));
+    const domain = String(input.domain || 'general').trim() || 'general';
+    const samplePrompt = String(input.samplePrompt || '').trim().slice(0, 400);
+    const sampleError = String(input.sampleError || '').trim().slice(0, 400);
+    const nowIso = new Date().toISOString();
+
+    const existing = this.db
+      .prepare('SELECT * FROM rsi_diagnoses WHERE signature = ?')
+      .get(signature) as any;
+
+    if (!existing) {
+      const safeSig = signature.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 48);
+      const id = `diag-${safeSig}`;
+      const status: RsiDiagnosisStatus = threshold <= 1 ? 'open' : 'watching';
+      this.db
+        .prepare(`
+          INSERT INTO rsi_diagnoses (
+            id, signature, domain, occurrences, status,
+            sample_prompt, sample_error, linked_proposal_id, first_seen_at, last_seen_at
+          ) VALUES (?, ?, ?, 1, ?, ?, ?, NULL, ?, ?)
+        `)
+        .run(id, signature, domain, status, samplePrompt, sampleError, nowIso, nowIso);
+      const row = this.db.prepare('SELECT * FROM rsi_diagnoses WHERE id = ?').get(id);
+      return {
+        record: this._diagnosisRowToRecord(row),
+        promotedToOpen: status === 'open',
+      };
+    }
+
+    const nextCount = Number(existing.occurrences || 0) + 1;
+    let nextStatus = existing.status as RsiDiagnosisStatus;
+    let promotedToOpen = false;
+    if (nextStatus === 'watching' && nextCount >= threshold) {
+      nextStatus = 'open';
+      promotedToOpen = true;
+    }
+
+    this.db
+      .prepare(`
+        UPDATE rsi_diagnoses
+        SET occurrences = ?,
+            status = ?,
+            domain = ?,
+            sample_prompt = ?,
+            sample_error = ?,
+            last_seen_at = ?
+        WHERE id = ?
+      `)
+      .run(
+        nextCount,
+        nextStatus,
+        domain || existing.domain,
+        samplePrompt || existing.sample_prompt,
+        sampleError || existing.sample_error,
+        nowIso,
+        existing.id
+      );
+
+    const updated = this.db.prepare('SELECT * FROM rsi_diagnoses WHERE id = ?').get(existing.id);
+    return {
+      record: this._diagnosisRowToRecord(updated),
+      promotedToOpen,
+    };
+  }
+
+  public getDiagnosis(id: string): RsiDiagnosisRecord | null {
+    this._ensureOpen();
+    if (!this.db) return null;
+    const row = this.db.prepare('SELECT * FROM rsi_diagnoses WHERE id = ?').get(id);
+    return row ? this._diagnosisRowToRecord(row) : null;
+  }
+
+  public listDiagnoses(options: { status?: RsiDiagnosisStatus; limit?: number } = {}): RsiDiagnosisRecord[] {
+    this._ensureOpen();
+    if (!this.db) return [];
+    const limit = Math.max(1, Math.min(100, Number(options.limit || 25)));
+    const rows = options.status
+      ? (this.db
+          .prepare('SELECT * FROM rsi_diagnoses WHERE status = ? ORDER BY last_seen_at DESC LIMIT ?')
+          .all(options.status, limit) as any[])
+      : (this.db
+          .prepare('SELECT * FROM rsi_diagnoses ORDER BY last_seen_at DESC LIMIT ?')
+          .all(limit) as any[]);
+    return rows.map((r) => this._diagnosisRowToRecord(r));
+  }
+
+  public dismissDiagnosis(id: string): RsiDiagnosisRecord | null {
+    this._ensureOpen();
+    if (!this.db) return null;
+    const existing = this.getDiagnosis(id);
+    if (!existing) return null;
+    this.db
+      .prepare("UPDATE rsi_diagnoses SET status = 'dismissed', last_seen_at = ? WHERE id = ?")
+      .run(new Date().toISOString(), id);
+    return this.getDiagnosis(id);
+  }
+
+  public markDiagnosisProposed(id: string, proposalId: string): RsiDiagnosisRecord | null {
+    this._ensureOpen();
+    if (!this.db) return null;
+    const existing = this.getDiagnosis(id);
+    if (!existing) return null;
+    this.db
+      .prepare(
+        "UPDATE rsi_diagnoses SET status = 'proposed', linked_proposal_id = ?, last_seen_at = ? WHERE id = ?"
+      )
+      .run(proposalId, new Date().toISOString(), id);
+    return this.getDiagnosis(id);
   }
 
   public close(): void {
