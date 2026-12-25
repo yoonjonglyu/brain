@@ -36,6 +36,7 @@ import {
   clearTurnMemoryContext,
 } from '../session/index.js';
 import { bootstrapBrainComposition } from '../../composition/bootstrap.js';
+import { defaultTurnPipeline } from './turn-pipeline.js';
 import type { Session, EngineResult, ConversationHistoryItem } from 'types';
 import type { ProgressCallback } from './engine.js';
 
@@ -284,6 +285,14 @@ export class BrainRunner {
       }
 
       const runSessionId = session?.sessionId || (session as any)?.id || 'default';
+      const turnHookCtx = {
+        session,
+        sessionId: runSessionId,
+        userInput,
+        history,
+        metadata: { activeWindow },
+      };
+      await defaultTurnPipeline.runBeforeTurn(turnHookCtx);
       emitAgentActivityFromSignal(runSessionId, { type: 'thinking', iteration: 1 });
       const wrappedProgress: ProgressCallback = (evt: any) => {
         if (evt) {
@@ -322,9 +331,12 @@ export class BrainRunner {
         } else {
           emitAgentActivityFromSignal(runSessionId, { type: 'final_response' });
         }
-        return this._finalizeRunResult(session, userInput, result, activeWindow);
+        const finalized = this._finalizeRunResult(session, userInput, result, activeWindow);
+        await defaultTurnPipeline.runAfterTurn(turnHookCtx, finalized);
+        return finalized;
       } catch (error: any) {
         emitAgentActivityFromSignal(runSessionId, { type: 'error', isError: true, message: error?.message });
+        await defaultTurnPipeline.runOnError(turnHookCtx, error);
         return this._handleExecutionError(session, error);
       } finally {
         clearTurnMemoryContext(session);

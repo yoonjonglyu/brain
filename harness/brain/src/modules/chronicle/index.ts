@@ -3,6 +3,7 @@
 
 import { globalEventBus } from '../../kernel/event-bus.js';
 import type { TurnCompletedPayload } from '../../kernel/events.js';
+import { registerSelfAwarenessProvider } from '../../prompts/contributors.js';
 import { agentChronicle } from './agent-chronicle.js';
 
 export * from './agent-chronicle.js';
@@ -10,6 +11,7 @@ export * from './agent-chronicle.js';
 let isSubscribed = false;
 
 export function registerChronicleListeners(): void {
+  registerSelfAwarenessProvider(() => agentChronicle.getSelfAwarenessAnchor());
   if (isSubscribed) return;
   isSubscribed = true;
 

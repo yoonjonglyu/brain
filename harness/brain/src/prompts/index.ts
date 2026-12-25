@@ -17,9 +17,30 @@ import contextRouter from '../core/context/context-router.js';
 import longTermMemory from '../core/memory/long-term-memory.js';
 import domainLibrary from '../core/memory/domain-library.js';
 import profileMemory from '../core/memory/profile-memory.js';
-import { agentChronicle } from '../modules/chronicle/index.js';
 import factLedger from '../core/context/fact-ledger.js';
 import { resolveCronTimezone } from '../infra/cron-utils.js';
+import {
+  getIdentityProvider,
+  getSelfAwarenessAnchor,
+  isDollMounted,
+  renderPromptContributions,
+} from './contributors.js';
+export {
+  registerIdentityProvider,
+  getIdentityProvider,
+  registerSelfAwarenessProvider,
+  getSelfAwarenessAnchor,
+  registerDollMountedChecker,
+  isDollMounted,
+  registerPromptContributor,
+  unregisterPromptContributor,
+  listPromptContributors,
+  renderPromptContributions,
+  clearPromptContributors,
+  type IdentityProviderFn,
+  type SelfAwarenessProviderFn,
+  type DollMountedCheckerFn,
+} from './contributors.js';
 
 function formatRuntimeTimestamp(date: Date, timeZone: string): string {
   try {
@@ -66,21 +87,6 @@ export interface PromptComposeResult {
   system: string;
   user: string;
   contextPlan: ContextPlan;
-}
-
-export type IdentityProviderFn = (ctx: {
-  session?: any;
-  roleName: string;
-  iteration: number;
-  capacityClass?: 'compact' | 'standard' | 'flagship';
-}) => string;
-
-export function registerIdentityProvider(fn: IdentityProviderFn | null): void {
-  (globalThis as any)[Symbol.for('brain.prompts.identityProvider')] = fn;
-}
-
-function getIdentityProvider(): IdentityProviderFn | null {
-  return ((globalThis as any)[Symbol.for('brain.prompts.identityProvider')] as IdentityProviderFn | null) || null;
 }
 
 export class PromptBook {
@@ -561,9 +567,10 @@ export class PromptBook {
 
     // 4.9 Agent self-reflection/chronicle anchor (only on non-micro operational turns to preserve Tier 0 brevity)
     // Exclude chronicle anchor containing tool hints for character profiles to preserve role purity
-    const selfAwarenessXml = ((options.iteration || 0) === 0 && !isChar && plan.tier > 0)
-      ? `  ${agentChronicle.getSelfAwarenessAnchor()}`
+    const selfAwarenessRaw = ((options.iteration || 0) === 0 && !isChar && plan.tier > 0)
+      ? getSelfAwarenessAnchor()
       : '';
+    const selfAwarenessXml = selfAwarenessRaw ? `  ${selfAwarenessRaw}` : '';
 
     let dollIdentityXml = '';
     const identityProvider = !isPersona ? getIdentityProvider() : null;
@@ -613,11 +620,7 @@ export class PromptBook {
       try {
         sandboxDriver = sandboxManager.getActiveDriverName();
       } catch {}
-      const loadedDollMgr = (globalThis as any)[Symbol.for('brain.dolls.manager')];
-      const dollMounted = Boolean(
-        dollIdentityXml ||
-        (loadedDollMgr && typeof loadedDollMgr.getStatusSnapshot === 'function' && loadedDollMgr.getStatusSnapshot()?.genome?.enabled)
-      );
+      const dollMounted = Boolean(dollIdentityXml || isDollMounted());
       // Pure greetings do not need filesystem details; long workspace paths otherwise inflate Tier 0.
       const includeDirs = plan.tier > 0 || (options.iteration || 0) > 0 || showPullCatalog;
       const dirAttrs = includeDirs
@@ -637,6 +640,19 @@ export class PromptBook {
 
     // 5. Build immutable <system> prefix (protocol + guardrails + role) vs dynamic <user_request> context
     // Keeping <system> byte-stable across turns and iterations enables prefix caching & prevents schema drift.
+    const contributionCtx = {
+      session: options.session,
+      roleName,
+      iteration: options.iteration || 0,
+      tier: plan.tier,
+      isPersona,
+      isConversational: isChar,
+      capacityClass: options.modelCapabilities?.capacityClass,
+      userInput: typeof userInput === 'string' ? userInput : String(userInput ?? ''),
+    };
+    const customSystemSections = renderPromptContributions('system', contributionCtx);
+    const customUserSections = renderPromptContributions('user', contributionCtx);
+
     const systemParts = [
       '<system>',
       `  <protocol version="${PROTOCOL_VERSION}">Brain Agent XML Protocol</protocol>`,
@@ -649,6 +665,7 @@ export class PromptBook {
       characterScenario,
       characterExamples,
       '  </role>',
+      ...customSystemSections,
       '</system>',
     ].filter(Boolean);
 
@@ -676,6 +693,7 @@ export class PromptBook {
       contextLayerXml ? `  ${contextLayerXml}` : '',
       cacheXml ? `  ${cacheXml}` : '',
       historyXml ? `  ${historyXml}` : '',
+      ...customUserSections,
       '  <user_input>',
       `    ${isHarnessXml ? trimmedUserInput : safeCDATA(userInput)}`,
       '  </user_input>',

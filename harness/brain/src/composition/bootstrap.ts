@@ -22,8 +22,12 @@ import {
 } from '../agent-tools/voice/index.js';
 import { generateCharacterSoftLanding } from '../modules/character/soft-landing.js';
 import { registerCharacterListeners } from '../modules/character/index.js';
-import { registerChronicleListeners } from '../modules/chronicle/index.js';
+import { agentChronicle, registerChronicleListeners } from '../modules/chronicle/index.js';
 import { dollManager, registerDollListeners } from '../modules/dolls/index.js';
+import {
+  registerSelfAwarenessProvider,
+  registerDollMountedChecker,
+} from '../prompts/contributors.js';
 import { RsiProposalStore } from '../modules/rsi/proposal-store.js';
 import { RsiUpdateReconciler } from '../modules/rsi/update-reconciler.js';
 
@@ -119,7 +123,9 @@ export function bootstrapBrainComposition(): void {
     abort: abortActiveSession,
   });
 
-  // 5. Event listeners (Layer 3)
+  // 5. Prompt contributor providers & event listeners (Layer 3)
+  registerSelfAwarenessProvider(() => agentChronicle.getSelfAwarenessAnchor());
+  registerDollMountedChecker(() => Boolean(dollManager.getStatusSnapshot()?.genome?.enabled));
   registerChronicleListeners();
   registerCharacterListeners();
   registerDollListeners();

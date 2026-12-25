@@ -3,7 +3,10 @@
 
 import { globalEventBus } from '../../kernel/event-bus.js';
 import type { TurnCompletedPayload } from '../../kernel/events.js';
-import { registerIdentityProvider } from '../../prompts/index.js';
+import {
+  registerIdentityProvider,
+  registerDollMountedChecker,
+} from '../../prompts/contributors.js';
 import {
   DEFAULT_ARIA_SEED_BELIEFS,
   DollStore,
@@ -444,22 +447,26 @@ export class DollManager {
   }
 }
 
+let _dollManagerInstance: DollManager | null = null;
+let _dollListenersRegistered = false;
+
 export function getDollManager(): DollManager {
-  const g = globalThis as any;
-  const key = Symbol.for('brain.dolls.manager');
-  if (!g[key]) {
-    g[key] = new DollManager();
+  if (!_dollManagerInstance) {
+    _dollManagerInstance = new DollManager();
   }
-  return g[key] as DollManager;
+  return _dollManagerInstance;
 }
 
 export const dollManager = getDollManager();
 
 export function registerDollListeners(): void {
-  const g = globalThis as any;
-  const flagKey = Symbol.for('brain.dolls.listenersRegistered');
-  if (g[flagKey]) return;
-  g[flagKey] = true;
+  if (_dollListenersRegistered) return;
+  _dollListenersRegistered = true;
+
+  registerDollMountedChecker(() => {
+    const mgr = getDollManager();
+    return Boolean(mgr.getStatusSnapshot()?.genome?.enabled);
+  });
 
   registerIdentityProvider(({ session, roleName, iteration, capacityClass }) => {
     const mgr = getDollManager();

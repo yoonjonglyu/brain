@@ -85,14 +85,14 @@ flowchart TD
 - [x] **3.7** `guards/rbac.ts`의 `gateway/providers/types.ts` 의존을 `kernel/contracts/gateway.ts`로 이동
 - [x] **3.8** `architecture-fitness.test.ts` 래칫 하향(`MAX_INFRA_UPWARD = 0`, `MAX_GUARDS_UPWARD = 0`, `MAX_SCC_SIZE = 82`), 검증 및 로컬 커밋
 
-### Phase 4 — `PromptContributorRegistry`, `TurnInterceptorPipeline` & `runner.ts` 슬림화
-- [ ] **4.1** `prompts/`에 `PromptContributorRegistry` 도입 (`dollIdentity`, `chronicleAnchor`, `harnessGuidance` 등 기여자 등록 방식 전환)
-- [ ] **4.2** `globalThis[Symbol.for(...)]` 백채널 3개(`brain.dolls.manager`, `brain.dolls.listenersRegistered`, `brain.prompts.identityProvider`) 완전 제거
-- [ ] **4.3** `prompts/index.ts`의 `modules/chronicle` 직접 import 제거 (`MAX_PROMPTS_TO_MODULES = 0`)
-- [ ] **4.4** `TurnInterceptorPipeline` 도입 (pre-turn memory recall, cross-channel continuity, auto-reflection, RSI diagnosis 연동)
-- [ ] **4.5** `core/engine/runner.ts`에서 하드코딩된 리스너/확장 부팅을 `src/composition/bootstrap.ts`로 이관(fan-out 32 → <= 12 목표)
-- [ ] **4.6** 순수 Tier-0 인사 전용 초경량 프롬프트 모드 검토 및 적용
-- [ ] **4.7** 래칫 하향(`MAX_GLOBAL_SYMBOL_BACKCHANNELS = 0`), 검증 및 로컬 커밋
+### Phase 4 — `PromptContributorRegistry`, `TurnInterceptorPipeline` & `runner.ts` 슬림화 (완료)
+- [x] **4.1** `prompts/contributors.ts`에 `PromptContributorRegistry` 도입 (`identityProvider`, `selfAwarenessProvider`, `dollMountedChecker`, `PromptSectionContribution`)
+- [x] **4.2** `globalThis[Symbol.for(...)]` 백채널 3개(`brain.dolls.manager`, `brain.dolls.listenersRegistered`, `brain.prompts.identityProvider`) 완전 제거
+- [x] **4.3** `prompts/index.ts`의 `modules/chronicle` 직접 import 제거 (`MAX_PROMPTS_TO_MODULES = 0`)
+- [x] **4.4** `core/engine/turn-pipeline.ts` (`TurnPipeline`, `defaultTurnPipeline`) 도입 및 `runner.ts` `run()`의 `beforeTurn`/`afterTurn`/`onError` 연결
+- [ ] **4.5** `runner.ts` 잔여 fan-out 축소 (현재 646L, static import 32개 — `TurnPipeline` 및 lazy `bootstrapBrainComposition()` 연결 완료, 잔여 축소는 Phase 5~6에서 지속)
+- [x] **4.6** 순수 Tier-0 인사 초경량 프롬프트 유지 (`f34c3e7` `memory_sections` 생략, `eval` 24/24 · `avgTier0Tokens: 1421`)
+- [x] **4.7** 래칫 하향(`MAX_PROMPTS_TO_MODULES = 0`, `MAX_GLOBAL_SYMBOL_BACKCHANNELS = 0`), `tests/core/composition-integration.test.ts` 검증 및 로컬 커밋
 
 ### Phase 5 — 도메인 모듈 완결화 & 핵심 God Files 분해
 - [ ] **5.1** `models/fallback-router.ts` & `model-health.ts`: `HALF_OPEN` 복구 프로브 타임스탬프 영속화(Audit **P2-1**)
