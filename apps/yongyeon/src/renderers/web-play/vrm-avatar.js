@@ -1194,10 +1194,22 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
 
           setExpr(mgr, ['blink'], blink);
 
-          if (!reducedMotion && speechTimer > 0) {
-            const mouthWave = Math.max(0, Math.sin(elapsed * 16) * 0.5 + 0.5) * Math.min(1, speechTimer * 1.4);
-            setExpr(mgr, ['aa', 'a'], mouthWave * 0.72);
-            setExpr(mgr, ['ih', 'i'], mouthWave * 0.22);
+          if (!reducedMotion && (speechTimer > 0 || externalSpeechLevel > 0.02)) {
+            const env = Math.max(
+              speechTimer > 0 ? Math.min(1, speechTimer * 1.4) : 0,
+              externalSpeechLevel
+            );
+            const vCycle = (elapsed * 6.2) % 5;
+            const gauss = (center) => {
+              const d = Math.min(Math.abs(vCycle - center), 5 - Math.abs(vCycle - center));
+              return Math.exp(-(d * d) / 0.65);
+            };
+            const pulse = 0.68 + 0.32 * Math.sin(elapsed * 14);
+            setExpr(mgr, ['aa', 'a'], gauss(0) * 0.85 * pulse * env);
+            setExpr(mgr, ['ih', 'i'], gauss(1) * 0.62 * pulse * env);
+            setExpr(mgr, ['ou', 'u'], gauss(2) * 0.72 * pulse * env);
+            setExpr(mgr, ['ee', 'e'], gauss(3) * 0.58 * pulse * env);
+            setExpr(mgr, ['oh', 'o'], gauss(4) * 0.74 * pulse * env);
           }
         }
       }
@@ -1498,6 +1510,11 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
     };
   }
 
+  let externalSpeechLevel = 0;
+  function setSpeechLevel(level) {
+    externalSpeechLevel = Math.max(0, Math.min(1, Number(level) || 0));
+  }
+
   function playMotionClip(clipId, opts = {}) {
     if (!vrm) return false;
     return motionPlayer.play(clipId, opts);
@@ -1535,6 +1552,7 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
     getStats,
     playMotionClip,
     getMotionState,
+    setSpeechLevel,
     _debugRefs: dragonAcc?.refs || null,
     _basis: basis,
   };

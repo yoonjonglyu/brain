@@ -1361,6 +1361,67 @@ async function boot() {
       showSpeech('전원 용연 중앙 광장에 모였어요!');
     }
   });
+  document.getElementById('btn-hideout-tea')?.addEventListener('click', async () => {
+    const res = await api('/api/world/hideout/tea-round', {
+      method: 'POST',
+      body: JSON.stringify({ zoneId: 'pond', topic: '용연 청옥 차 나누기' }),
+    });
+    if (res?.ok) {
+      applyWorld(res.world);
+      soundscape.playChime('greet');
+      showSpeech('모두 용연 연못가에 모여 따뜻한 차를 나눴어요! (에너지 +8)');
+    }
+  });
+
+  // ── Photo Mode & VRChat-style Keyboard Shortcuts ──
+  const btnPhoto = document.getElementById('btn-photo-mode');
+  const setPhotoMode = (enabled) => {
+    if (enabled) {
+      document.body.dataset.photoMode = 'true';
+      if (btnPhoto) btnPhoto.textContent = '📸 저장 · 종료';
+      const dataUrl = stage?.captureScreenshot?.() || document.getElementById('world-canvas')?.toDataURL?.('image/png');
+      if (dataUrl && dataUrl.startsWith('data:image/png')) {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `yongyeon-${Date.now()}.png`;
+        a.click();
+        showSpeech('용연 스냅샷을 저장했어요! (P 또는 Esc로 종료)');
+      } else {
+        showSpeech('포토 모드 켜짐 (P 또는 Esc로 종료)');
+      }
+    } else {
+      delete document.body.dataset.photoMode;
+      if (btnPhoto) btnPhoto.textContent = '📷';
+    }
+    setTimeout(() => stage?.resize?.(), 60);
+  };
+  btnPhoto?.addEventListener('click', () => {
+    setPhotoMode(document.body.dataset.photoMode !== 'true');
+  });
+
+  const CAM_SHORTCUTS = ['walk', 'overview', 'follow', 'pond', 'courtyard'];
+  window.addEventListener('keydown', (ev) => {
+    const el = document.activeElement;
+    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+    if (ev.key === 'Escape' && document.body.dataset.photoMode === 'true') {
+      setPhotoMode(false);
+      return;
+    }
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key >= '1' && ev.key <= '5' && activeTab === 'sanctuary') {
+      const preset = CAM_SHORTCUTS[Number(ev.key) - 1];
+      activeCamPreset = preset;
+      document.querySelectorAll('.cam-btn[data-cam]').forEach((b) => b.classList.toggle('active', b.dataset.cam === preset));
+      stage?.setCameraPreset?.(preset);
+      updateCameraHud();
+    } else if (ev.key === 'p' || ev.key === 'P') {
+      if (activeTab === 'sanctuary') setPhotoMode(document.body.dataset.photoMode !== 'true');
+    } else if (ev.key === 'h' || ev.key === 'H') {
+      document.getElementById('btn-hideout-huddle')?.click();
+    } else if (ev.key === 'm' || ev.key === 'M') {
+      document.getElementById('btn-sound-toggle')?.click();
+    }
+  });
   document.getElementById('btn-hideout-collab')?.addEventListener('click', async () => {
     const res = await api('/api/world/hideout/collab', { method: 'POST', body: '{}' });
     if (res?.ok) {

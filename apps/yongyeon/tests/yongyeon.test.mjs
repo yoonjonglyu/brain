@@ -1537,3 +1537,34 @@ test('Hideout Phase 2 office projection, GET /api/world/office, and POST /api/wo
     await srv.close();
   }
 });
+
+test('VRChat polish tea_round kernel action & POST /api/world/hideout/tea-round boost energy and log collab', async () => {
+  const s0 = createInitialWorldState();
+  s0.entities.find((e) => e.id === 'aria').state.energy = 60;
+  const r1 = transition(s0, { type: 'tea_round', actorId: 'user', zoneId: 'pond', topic: '저녁 차담회' });
+  assert.equal(r1.ok, true);
+  assert.equal(r1.nextState.entities.find((e) => e.id === 'aria').state.energy, 68);
+  assert.equal(r1.nextState.entities.find((e) => e.id === 'aria').state.lastEmote, 'tea');
+  assert.equal(r1.nextState.objects.find((o) => o.id === 'courtyard_tea_table').state.teaServings >= 1, true);
+  assert.equal(r1.nextState.collabLog[0].worldLocal, true);
+
+  const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false, syncIntervalMs: 0 });
+  const { port } = await srv.start();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  try {
+    await fetch(`${baseUrl}/api/world/hideout/seed`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const teaRes = await fetch(`${baseUrl}/api/world/hideout/tea-round`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ zoneId: 'pond', topic: '봄차 한 잔' }),
+    });
+    assert.equal(teaRes.status, 200);
+    const teaBody = await teaRes.json();
+    assert.equal(teaBody.ok, true);
+    const bots = teaBody.world.entities.filter((e) => e.kind === 'agent_bot');
+    assert.ok(bots.length >= 1);
+    assert.ok(bots.every((b) => b.zoneId === 'pond' && b.state.lastEmote === 'tea'));
+  } finally {
+    await srv.close();
+  }
+});

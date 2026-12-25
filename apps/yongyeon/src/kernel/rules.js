@@ -673,6 +673,57 @@ export function transition(state, action, ctx = {}) {
       break;
     }
 
+    case 'tea_round': {
+      const targetZone = getZone(next, action.zoneId || 'pond') || getZone(next, 'pond');
+      if (!targetZone) {
+        violations.push('Target zone not found for tea_round');
+        break;
+      }
+      const topic = sanitizePublicText(action.topic || '용연 청옥 차 나누기', 120);
+      let participants = 0;
+      for (const ent of next.entities) {
+        if (ent.id === 'aria' || ent.kind === 'agent_bot') {
+          ent.zoneId = targetZone.id;
+          ent.pos = computeZonePos(next, targetZone, ent.id, nextSeq);
+          ent.state.lastEmote = 'tea';
+          ent.state.lastEmoteAt = nowIso;
+          ent.state.mood = '따뜻함';
+          if (ent.id === 'aria') {
+            ent.state.energy = round2(clamp((ent.state.energy ?? 70) + 8, 0, 100));
+            ent.state.expression = 'success';
+          }
+          participants++;
+        }
+      }
+      const teaTable = getObject(next, 'courtyard_tea_table');
+      if (teaTable) {
+        teaTable.state.teaServings = (teaTable.state.teaServings || 0) + 1;
+      }
+      next.collabLog = Array.isArray(next.collabLog) ? [...next.collabLog] : [];
+      const envelopeId = String(action.envelopeId || `tea_${nextSeq}`).slice(0, 96);
+      next.collabLog = [
+        {
+          id: envelopeId,
+          kind: 'message',
+          fromId: actorId === 'user' ? 'user' : 'aria',
+          toId: 'all',
+          zoneId: targetZone.id,
+          summary: `${topic} (${participants}명 참여 · 에너지 +8)`,
+          taskRef: null,
+          correlationId: null,
+          worldLocal: true,
+          at: nowIso,
+        },
+        ...next.collabLog,
+      ].slice(0, 40);
+      emit('tea_round', `'${targetZone.name}'에서 ${topic} (${participants}명)`, {
+        zoneId: targetZone.id,
+        participants,
+        topic,
+      });
+      break;
+    }
+
     case 'create_approval': {
       next.pendingApprovals = Array.isArray(next.pendingApprovals) ? [...next.pendingApprovals] : [];
       next.feedCards = Array.isArray(next.feedCards) ? [...next.feedCards] : [];

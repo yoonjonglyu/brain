@@ -855,6 +855,29 @@ input[type="text"]:focus { border-color: var(--celadon); background: var(--surfa
   gap: 6px;
 }
 
+/* ── Photo Mode (VRChat Snapshot Mode) ───────────────────────── */
+body[data-photo-mode="true"] .topbar,
+body[data-photo-mode="true"] .spirits-rail,
+body[data-photo-mode="true"] .zone-dock,
+body[data-photo-mode="true"] .stage-overlay-bottom,
+body[data-photo-mode="true"] .cam-pills,
+body[data-photo-mode="true"] .stage-hint,
+body[data-photo-mode="true"] .walk-location,
+body[data-photo-mode="true"] .proximity-prompt,
+body[data-photo-mode="true"] #stage-mode-badge,
+body[data-photo-mode="true"] #stage-tick-badge,
+body[data-photo-mode="true"] #stage-weather-badge,
+body[data-photo-mode="true"] #btn-toggle-render {
+  display: none !important;
+}
+body[data-photo-mode="true"] .sanctuary-grid {
+  grid-template-columns: 1fr;
+}
+body[data-photo-mode="true"] .stage-frame {
+  height: calc(100dvh - 16px);
+  border-radius: 14px;
+}
+
 @media (max-width: 920px) {
   .topbar {
     padding: 8px 12px;

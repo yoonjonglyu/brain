@@ -1017,6 +1017,36 @@ export async function createStage3D(
   const particles = new THREE.Points(pGeo, pMat);
   scene.add(particles);
 
+  // Single-draw-call jade/gold pond fireflies (paused under prefers-reduced-motion)
+  const ffCount = 40;
+  const ffBase = new Float32Array(ffCount * 3);
+  const ffPos = new Float32Array(ffCount * 3);
+  const ffPhase = new Float32Array(ffCount);
+  const ffRng = seededNoise(99217);
+  for (let i = 0; i < ffCount; i++) {
+    const ang = ffRng() * Math.PI * 2;
+    const rad = 2.6 + ffRng() * 14.5;
+    ffBase[i * 3] = Math.cos(ang) * rad;
+    ffBase[i * 3 + 1] = 0.8 + ffRng() * 3.4;
+    ffBase[i * 3 + 2] = Math.sin(ang) * rad;
+    ffPos[i * 3] = ffBase[i * 3];
+    ffPos[i * 3 + 1] = ffBase[i * 3 + 1];
+    ffPos[i * 3 + 2] = ffBase[i * 3 + 2];
+    ffPhase[i] = ffRng() * Math.PI * 2;
+  }
+  const ffGeo = new THREE.BufferGeometry();
+  ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+  const ffMat = new THREE.PointsMaterial({
+    color: 0x9ef7d4,
+    size: 0.24,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const fireflies = new THREE.Points(ffGeo, ffMat);
+  scene.add(fireflies);
+
   // Aria articulated cel-shaded 3D anime avatar (VRChat-style) + floating nameplate
   const nameplateTextures = new Set();
 
@@ -2037,6 +2067,17 @@ export async function createStage3D(
         if (arr[i * 3 + 1] < 0.2) arr[i * 3 + 1] = 20.5;
       }
       pGeo.attributes.position.needsUpdate = true;
+
+      // Gently drifting fireflies around the jade pond
+      const fArr = ffGeo.attributes.position.array;
+      for (let i = 0; i < ffCount; i++) {
+        const ph = ffPhase[i];
+        fArr[i * 3] = ffBase[i * 3] + Math.sin(elapsed * 0.65 + ph) * 0.75;
+        fArr[i * 3 + 1] = ffBase[i * 3 + 1] + Math.sin(elapsed * 1.15 + ph * 1.7) * 0.42;
+        fArr[i * 3 + 2] = ffBase[i * 3 + 2] + Math.cos(elapsed * 0.58 + ph) * 0.75;
+      }
+      ffGeo.attributes.position.needsUpdate = true;
+      ffMat.opacity = (curTheme === 'night' ? 0.85 : 0.42) * (0.78 + 0.22 * Math.sin(elapsed * 2.1));
     }
 
     renderer.render(scene, camera);
@@ -2053,6 +2094,19 @@ export async function createStage3D(
 
   function getMotionState() {
     return activeAvatar?.getMotionState?.() || null;
+  }
+
+  function setSpeechLevel(level) {
+    activeAvatar?.setSpeechLevel?.(level);
+  }
+
+  function captureScreenshot() {
+    try {
+      renderer.render(scene, camera);
+      return canvas.toDataURL('image/png');
+    } catch {
+      return null;
+    }
   }
 
   const getWalkState = () => ({
@@ -2083,6 +2137,8 @@ export async function createStage3D(
     setFaceTrackingFrame,
     playMotionClip,
     getMotionState,
+    setSpeechLevel,
+    captureScreenshot,
   };
 
   return {
@@ -2101,6 +2157,8 @@ export async function createStage3D(
     setFaceTrackingFrame,
     playMotionClip,
     getMotionState,
+    setSpeechLevel,
+    captureScreenshot,
     destroy() {
       renderer.setAnimationLoop(null);
       timer.dispose();

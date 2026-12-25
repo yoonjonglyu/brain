@@ -701,6 +701,38 @@ export function createYongyeonServer({
         return;
       }
 
+      if (pathname === '/api/world/hideout/tea-round' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const zoneId = body?.zoneId || 'pond';
+        const topic = body?.topic || '용연 청옥 차 나누기';
+        const actRes = kernel.act({
+          type: 'tea_round',
+          actorId: 'user',
+          zoneId,
+          topic,
+        });
+        if (!actRes.ok) {
+          sendJson(res, 400, { ok: false, violations: actRes.violations, world: kernel.getViewModel() });
+          return;
+        }
+        broadcast('choreography', {
+          motionClip: 'emote_tea_serve',
+          expression: 'success',
+          emote: 'tea',
+          zoneId,
+        });
+        broadcast('collab', {
+          fromId: 'aria',
+          toId: 'all',
+          kind: 'message',
+          summary: topic,
+          worldLocal: true,
+        });
+        sendJson(res, 200, { ok: true, world: kernel.getViewModel() });
+        return;
+      }
+
       if (pathname === '/api/world/hideout/collab' && method === 'POST') {
         lastUserActivityAt = Date.now();
         const body = await readJsonBody(req);
