@@ -187,6 +187,7 @@
     "gemini-4-argon": {
       "endpoint": "google",
       "modelName": "gemini-4-argon",
+      "vendorStatus": "deprecated",
       "tier": 1,
       "temperature": 0.3,
       "contextWindow": 1048576,
@@ -259,6 +260,7 @@
     "gemini-2.5-pro": {
       "endpoint": "google",
       "modelName": "gemini-2.5-pro",
+      "vendorStatus": "deprecated",
       "tier": 1,
       "temperature": 0.5,
       "contextWindow": 1048576,
@@ -271,6 +273,7 @@
     "gemini-2.5-flash": {
       "endpoint": "google",
       "modelName": "gemini-2.5-flash",
+      "vendorStatus": "deprecated",
       "tier": 2,
       "temperature": 0.7,
       "contextWindow": 1048576,
