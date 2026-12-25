@@ -876,3 +876,101 @@ test('retarget_gnm_motion.py retargets a synthetic GNM 64-joint JSON sequence wi
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('BrainBridgeClient.reportSanctuaryInteraction posts to /v1/dolls/interact with cooldown and skips when standalone', async () => {
+  const http = await import('node:http');
+  const { BrainBridgeClient, inferSanctuaryAction } = await import('../src/bridge/brain-bridge.js');
+
+  const inferred = inferSanctuaryAction('연못 물빛 좀 돌봐줘', '비취 연꽃을 가꿀게요!');
+  assert.equal(inferred.expression, 'observing');
+  assert.equal(inferred.suggestedAction?.verb, 'tend');
+
+  const standalone = new BrainBridgeClient({ enableApi: false, enableLocalMirror: false });
+  const skipStandalone = await standalone.reportSanctuaryInteraction({ event: 'emote', sourceId: 's0' });
+  assert.equal(skipStandalone.ok, false);
+  assert.equal(skipStandalone.skippedReason, 'bridge_not_live');
+
+  const received = [];
+  const mockServer = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      if (req.url === '/v1/dolls/interact' && req.method === 'POST') {
+        received.push(JSON.parse(raw));
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: true, applied: true }));
+      } else {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+      }
+    });
+  });
+  await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve));
+  const addr = mockServer.address();
+  try {
+    const client = new BrainBridgeClient({
+      apiUrl: `http://127.0.0.1:${addr.port}`,
+      token: '',
+      enableApi: true,
+      enableLocalMirror: false,
+      interactCooldownMs: 60_000,
+    });
+    client.mode = 'brain-api';
+
+    const first = await client.reportSanctuaryInteraction({
+      event: 'craft_relic',
+      sourceId: 'yy-craft-99',
+      summary: '청옥 인장 제작',
+    });
+    assert.equal(first.ok, true);
+    assert.equal(received.length, 1);
+    assert.equal(received[0].event, 'craft_relic');
+    assert.equal(received[0].sourceId, 'yy-craft-99');
+
+    const second = await client.reportSanctuaryInteraction({
+      event: 'craft_relic',
+      sourceId: 'yy-craft-100',
+    });
+    assert.equal(second.ok, false);
+    assert.equal(second.skippedReason, 'cooldown');
+    assert.equal(received.length, 1);
+  } finally {
+    await new Promise((resolve) => mockServer.close(resolve));
+  }
+});
+
+test('simulateRollout populates rubricScores, confidence, and gateDecision without weakening invalid safety gates', async () => {
+  const { simulateRollout } = await import('../src/world-model/rollout.js');
+  const kernel = new YongyeonKernel({ dbPath: ':memory:' });
+  try {
+    const sim = simulateRollout(kernel.getState(), {
+      candidatePlans: [
+        {
+          label: 'Valid Pond Tend',
+          actions: [
+            { type: 'move', actorId: 'aria', toZoneId: 'pond', direct: true },
+            { type: 'interact', actorId: 'aria', objectId: 'pond_lotus', verb: 'tend' },
+          ],
+        },
+        {
+          label: 'Invalid Action Plan',
+          actions: [{ type: 'teleport_into_void', actorId: 'aria' }],
+        },
+      ],
+      decisionScorer: (ev) => ({
+        gateDecision: ev.valid ? 'execute' : 'execute', // attempt unsafe override on invalid plan
+      }),
+    });
+    const validEval = sim.evaluations.find((e) => e.valid);
+    const invalidEval = sim.evaluations.find((e) => !e.valid);
+    assert.ok(validEval?.rubricScores && typeof validEval.rubricScores.safety === 'number');
+    assert.ok(typeof validEval.confidence === 'number' && validEval.confidence > 0.5);
+    assert.equal(validEval.gateDecision, 'execute');
+
+    assert.ok(invalidEval);
+    assert.ok(invalidEval.confidence <= 0.25);
+    assert.equal(invalidEval.gateDecision, 'hitl', 'Invalid plan must never be overridden to execute');
+  } finally {
+    kernel.close();
+  }
+});

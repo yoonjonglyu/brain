@@ -1,6 +1,6 @@
 # 월드 모델 × System 1 판단 모델(Jev) 연동 설계 플랜
 
-> **Status**: Design Proposal / Planned (코드 미적용 — 한도 초기화 이후 단계별 구현 예정)  
+> **Status**: Phase 1–3 Core Implemented (Bidirectional `POST /v1/dolls/interact`, System 1 `DecisionModelAdapter` + `CalibrationLedger`, `DryRunWorldModel` + Calibrated Rollout) · Phase 4 Latent/Visual Planned  
 > **Scope**: `harness/brain` · `apps/yongyeon` · `plugins/yongyeon-bridge`  
 > **Related Docs**: [`YONGYEON_ARCHITECTURE.md`](./YONGYEON_ARCHITECTURE.md) · [`DOLLS_ARCHITECTURE.md`](../harness/brain/docs/DOLLS_ARCHITECTURE.md) · [`HARNESS2_IMPLEMENTATION.md`](../harness/brain/docs/HARNESS2_IMPLEMENTATION.md)
 
@@ -151,7 +151,7 @@ export interface DollInteractRequest {
 
 ## 4. 단계별 구현 로드맵
 
-### Phase 1: 용연 ↔ Brain DOLL 양방향 연동 (기반 완성)
+### Phase 1: 용연 ↔ Brain DOLL 양방향 연동 (기반 완성 — **핵심 구현 완료**)
 현재 단방향(읽기 미러)인 [`brain-bridge.js`](../apps/yongyeon/src/bridge/brain-bridge.js)와 `dolls.db`를 양방향으로 안전하게 연결한다.
 
 - **Brain 측**:
@@ -162,7 +162,7 @@ export interface DollInteractRequest {
   - 성역 내 상호작용(휴식·연못 돌보기·이모트·유물 제작) 시 쿨다운을 거쳐 `/v1/dolls/interact` 호출
 - **프롬프트 인지**: `yongyeon-bridge` 활성 시 `<world_observation>`(≤200 토큰)을 Doll Heartbeat 및 성역 세션에 선택 주입
 
-### Phase 2: System 1 판단 모델 레이어 (`harness/brain/src/models/decision/`)
+### Phase 2: System 1 판단 모델 레이어 (`harness/brain/src/models/decision/`) (**핵심 구현 완료**)
 벤더 중립 판단 엔진을 추가하고 효과가 큰 4개 핵심 루프에 연결한다.
 
 - **신규 파일 구조**:
@@ -177,7 +177,7 @@ export interface DollInteractRequest {
   3. **DOLL Heartbeat & 알림 게이트** ([`heartbeat-engine.ts`](../harness/brain/src/modules/dolls/heartbeat-engine.ts), [`interaction-policy.ts`](../harness/brain/src/modules/dolls/interaction-policy.ts)): `Choice(next_drive)` + `Noul(should_ping_user)`로 불필요한 유료 LLM 호출과 알림 스팸 절감
   4. **Harness² PPC Probe 채점기** ([`harness2-loop.ts`](../harness/brain/src/core/engine/harness2-loop.ts)): `Invariant Candidate` vs `Domain Candidate`를 병렬 `Score`로 채점해 `Compose` 품질 향상
 
-### Phase 3: `World Model × Decision Model` 통합 계획 루프 (MPC-Style Rollout)
+### Phase 3: `World Model × Decision Model` 통합 계획 루프 (MPC-Style Rollout) (**핵심 구현 완료**)
 [`rollout.js`](../apps/yongyeon/src/world-model/rollout.js)의 정적 산술 효용 점수를 **판단 모델 기반 다목적 평가 + 예측 오차 학습 루프**로 격상한다.
 
 1. **후보 생성**: System 2(또는 프리셋 정책)가 `k`개(3~5개) 행동 시퀀스 제안

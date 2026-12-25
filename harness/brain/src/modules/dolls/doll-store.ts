@@ -19,6 +19,7 @@ import type {
   DollInnerState,
   DollJournalEntry,
   DollJournalKind,
+  DollSanctuaryEvent,
 } from './types.js';
 
 export interface CreateDefaultDollOptions {
@@ -333,6 +334,19 @@ export class DollStore {
         created_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_doll_snapshots_doll_ver ON doll_snapshots (doll_id, version DESC);
+
+      CREATE TABLE IF NOT EXISTS doll_sanctuary_events (
+        doll_id TEXT NOT NULL,
+        source_id TEXT NOT NULL,
+        event TEXT NOT NULL,
+        usage_date_key TEXT NOT NULL,
+        energy_delta REAL NOT NULL DEFAULT 0,
+        attachment_delta REAL NOT NULL DEFAULT 0,
+        curiosity_delta REAL NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (doll_id, source_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_doll_sanctuary_day ON doll_sanctuary_events (doll_id, usage_date_key, event, created_at DESC);
     `);
   }
 
@@ -367,6 +381,77 @@ export class DollStore {
   public listEvidenceSources(dollId: string, beliefId: string): Array<{ source_id: string; source_kind: string; recorded_at: string }> {
     if (!this._hasExistingDb()) return [];
     return this._ensureOpen().prepare('SELECT source_id, source_kind, recorded_at FROM doll_belief_evidence WHERE doll_id = ? AND belief_id = ? ORDER BY recorded_at DESC').all(sanitizeDollId(dollId), beliefId) as Array<{ source_id: string; source_kind: string; recorded_at: string }>;
+  }
+
+  public hasSanctuaryEvent(dollId: string, sourceId: string): boolean {
+    if (!this._hasExistingDb()) return false;
+    const row = this._ensureOpen()
+      .prepare('SELECT 1 FROM doll_sanctuary_events WHERE doll_id = ? AND source_id = ?')
+      .get(sanitizeDollId(dollId), String(sourceId).slice(0, 120));
+    return Boolean(row);
+  }
+
+  public getLastSanctuaryEventAt(dollId: string, event: DollSanctuaryEvent): string | null {
+    if (!this._hasExistingDb()) return null;
+    const row = this._ensureOpen()
+      .prepare('SELECT created_at FROM doll_sanctuary_events WHERE doll_id = ? AND event = ? ORDER BY created_at DESC LIMIT 1')
+      .get(sanitizeDollId(dollId), event) as { created_at: string } | undefined;
+    return row?.created_at || null;
+  }
+
+  public getDailySanctuaryDeltas(
+    dollId: string,
+    usageDateKey: string
+  ): { energyAbs: number; attachmentAbs: number; curiosityAbs: number } {
+    if (!this._hasExistingDb()) return { energyAbs: 0, attachmentAbs: 0, curiosityAbs: 0 };
+    const row = this._ensureOpen()
+      .prepare(
+        `SELECT
+           COALESCE(SUM(ABS(energy_delta)), 0) AS energy_abs,
+           COALESCE(SUM(ABS(attachment_delta)), 0) AS attachment_abs,
+           COALESCE(SUM(ABS(curiosity_delta)), 0) AS curiosity_abs
+         FROM doll_sanctuary_events
+         WHERE doll_id = ? AND usage_date_key = ?`
+      )
+      .get(sanitizeDollId(dollId), usageDateKey) as {
+      energy_abs: number;
+      attachment_abs: number;
+      curiosity_abs: number;
+    };
+    return {
+      energyAbs: Number(row?.energy_abs || 0),
+      attachmentAbs: Number(row?.attachment_abs || 0),
+      curiosityAbs: Number(row?.curiosity_abs || 0),
+    };
+  }
+
+  public recordSanctuaryEvent(entry: {
+    dollId: string;
+    sourceId: string;
+    event: DollSanctuaryEvent;
+    usageDateKey: string;
+    energyDelta: number;
+    attachmentDelta: number;
+    curiosityDelta: number;
+    createdAt: string;
+  }): boolean {
+    const res = this._ensureOpen()
+      .prepare(
+        `INSERT OR IGNORE INTO doll_sanctuary_events
+         (doll_id, source_id, event, usage_date_key, energy_delta, attachment_delta, curiosity_delta, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        sanitizeDollId(entry.dollId),
+        String(entry.sourceId).slice(0, 120),
+        entry.event,
+        entry.usageDateKey,
+        entry.energyDelta,
+        entry.attachmentDelta,
+        entry.curiosityDelta,
+        entry.createdAt
+      );
+    return (res.changes || 0) > 0;
   }
 
   public listIntentions(dollId: string, limit = 20): DollIntention[] {
@@ -519,6 +604,7 @@ export class DollStore {
       db.prepare('DELETE FROM doll_beliefs WHERE doll_id = ?').run(cleanId);
       db.prepare('DELETE FROM doll_state WHERE doll_id = ?').run(cleanId);
       db.prepare('DELETE FROM doll_journal WHERE doll_id = ?').run(cleanId);
+      db.prepare('DELETE FROM doll_sanctuary_events WHERE doll_id = ?').run(cleanId);
       db.prepare('DELETE FROM doll_snapshots WHERE doll_id = ?').run(cleanId);
       return db.prepare('DELETE FROM dolls WHERE id = ?').run(cleanId);
     });

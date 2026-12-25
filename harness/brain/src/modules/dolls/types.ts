@@ -180,6 +180,33 @@ export interface DollInnerState {
 
 export type DollJournalKind = 'reflection' | 'discovery' | 'craft' | 'care' | 'evolution';
 
+export type DollSanctuaryEvent =
+  | 'sanctuary_chat'
+  | 'emote'
+  | 'rest'
+  | 'tend_pond'
+  | 'craft_relic'
+  | 'rollout_feedback';
+
+export interface DollInteractRequest {
+  event: DollSanctuaryEvent;
+  sourceId: string;
+  summary?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface DollInteractResult {
+  applied: boolean;
+  deduplicated: boolean;
+  skippedReason?: string;
+  dollId: string;
+  event: DollSanctuaryEvent;
+  sourceId: string;
+  deltas: { energy: number; attachment: number; curiosity: number };
+  state: DollInnerState;
+  journalEntry?: DollJournalEntry;
+}
+
 export interface DollJournalEntry {
   id: string;
   dollId: string;

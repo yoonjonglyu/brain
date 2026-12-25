@@ -367,6 +367,49 @@ export function readLocalBrainMirror(dataDir = resolveBrainDataDir()) {
   return result;
 }
 
+export function inferSanctuaryAction(message = '', reply = '') {
+  const text = `${String(message || '')} ${String(reply || '')}`.toLowerCase();
+  if (/쉬어|휴식|잠깐\s*쉬|피곤|nest|둥지/.test(text)) {
+    return {
+      expression: 'resting',
+      suggestedAction: { type: 'interact', actorId: 'aria', objectId: 'nest_cushion', verb: 'rest', autoMove: true },
+    };
+  }
+  if (/유물|만들|제작|공방|craft|relic/.test(text)) {
+    return {
+      expression: 'success',
+      suggestedAction: {
+        type: 'interact',
+        actorId: 'aria',
+        objectId: 'craft_workbench',
+        verb: 'craft',
+        autoMove: true,
+        title: '용연의 청옥 쪽지',
+        note: String(message || '').slice(0, 60),
+      },
+    };
+  }
+  if (/연못|물빛|수면|청소|정화|돌봐|pond|lotus/.test(text)) {
+    return {
+      expression: 'observing',
+      suggestedAction: { type: 'interact', actorId: 'aria', objectId: 'pond_lotus', verb: 'tend', autoMove: true },
+    };
+  }
+  if (/종|크론|별|관측|bell|ring|시뮬/.test(text)) {
+    return {
+      expression: 'observing',
+      suggestedAction: { type: 'interact', actorId: 'aria', objectId: 'obs_cron_bell', verb: 'ring', autoMove: true },
+    };
+  }
+  if (/안녕|반가|인사|hi\b|hello\b/.test(text)) {
+    return {
+      expression: 'idle',
+      suggestedAction: { type: 'emote', actorId: 'aria', emote: 'wave' },
+    };
+  }
+  return { expression: 'idle', suggestedAction: null };
+}
+
 export class BrainBridgeClient {
   constructor({
     apiUrl = process.env.BRAIN_API_URL || 'http://127.0.0.1:3199',
@@ -374,12 +417,15 @@ export class BrainBridgeClient {
     token,
     enableLocalMirror = true,
     enableApi = true,
+    interactCooldownMs = 10_000,
   } = {}) {
     this.apiUrl = apiUrl.replace(/\/+$/, '');
     this.dataDir = dataDir;
     this.enableApi = enableApi;
     this.token = enableApi ? (token ?? readServerToken()) : null;
     this.enableLocalMirror = enableLocalMirror;
+    this.interactCooldownMs = interactCooldownMs;
+    this._lastInteractAt = new Map();
     this.mode = 'standalone'; // 'brain-api' | 'local-db-mirror' | 'standalone'
     this.lastSyncedAt = null;
     this.lastError = null;
@@ -476,6 +522,38 @@ export class BrainBridgeClient {
     return this.lastDollProfile;
   }
 
+  async reportSanctuaryInteraction({ event, sourceId, summary, metadata } = {}) {
+    if (!this.enableApi || this.mode !== 'brain-api') {
+      return { ok: false, skippedReason: 'bridge_not_live' };
+    }
+    const cleanEvent = String(event || '').trim();
+    const cleanSourceId = String(sourceId || '').trim().slice(0, 120);
+    if (!cleanEvent || !cleanSourceId) {
+      return { ok: false, skippedReason: 'invalid_payload' };
+    }
+    const nowMs = Date.now();
+    const prevMs = this._lastInteractAt.get(cleanEvent) || 0;
+    if (this.interactCooldownMs > 0 && nowMs - prevMs < this.interactCooldownMs) {
+      return { ok: false, skippedReason: 'cooldown' };
+    }
+    this._lastInteractAt.set(cleanEvent, nowMs);
+    try {
+      const payload = {
+        event: cleanEvent,
+        sourceId: cleanSourceId,
+        ...(summary ? { summary: sanitizePublicText(summary, 220) } : {}),
+        ...(metadata && typeof metadata === 'object' ? { metadata } : {}),
+      };
+      const result = await this._fetchJson('/v1/dolls/interact', 2000, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      return { ok: true, result };
+    } catch (err) {
+      return { ok: false, skippedReason: err?.message || 'interact-failed' };
+    }
+  }
+
   async chatWithAria(message, { sessionId = 'yongyeon-sanctuary', worldObservation, worldState } = {}) {
     const cleanMsg = sanitizePublicText(message, 400);
     if (this.enableApi && (this.mode === 'brain-api' || !this.lastError)) {
@@ -493,11 +571,12 @@ export class BrainBridgeClient {
           const reply = sanitizePublicText(data?.output || data?.response || data?.reply || '', 600);
           if (reply) {
             this.mode = 'brain-api';
+            const inferred = inferSanctuaryAction(cleanMsg, reply);
             return {
               source: 'brain-api',
               reply,
-              expression: 'idle',
-              suggestedAction: null,
+              expression: inferred.expression,
+              suggestedAction: inferred.suggestedAction,
             };
           }
         }

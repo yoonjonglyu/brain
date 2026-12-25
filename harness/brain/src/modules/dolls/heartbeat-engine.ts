@@ -15,6 +15,7 @@ import type { DollStateMachine } from './state-machine.js';
 import type { DriveRegistry } from './drives/drive-registry.js';
 import type { DollChannelBridge, ProactiveDispatcherFn } from './channel-bridge.js';
 import { newIntention, intentionPrompt, finishIntention, type IntentionOutcome } from './intention-engine.js';
+import type { DecisionModelAdapter } from '../../models/decision/types.js';
 import type { DriveContext, HeartbeatResult, HeartbeatRunnerLike } from './types.js';
 
 export interface HeartbeatTickOptions {
@@ -23,6 +24,7 @@ export interface HeartbeatTickOptions {
   now?: Date;
   runner?: HeartbeatRunnerLike;
   dispatcher?: ProactiveDispatcherFn;
+  decisionEngine?: DecisionModelAdapter;
 }
 
 function getZonedHour(date: Date, timeZone: string): number {
@@ -347,15 +349,39 @@ export class DollHeartbeatEngine {
       } else if (liveState.unansweredPingCount >= livePolicy.maxUnansweredPings) {
         shareDecisionReason = 'unanswered_ping_cap';
       } else if (canPing) {
-        try {
-          dispatched = await this.channelBridge.dispatchProactiveMessage(latest, parsed.shareMessage, {
-            dispatcher: opts.dispatcher,
-          });
-        } catch (error) {
-          logger.warn('[Dolls] Dispatch failed: ' + String(error));
+        let suppressedByGate = false;
+        if (opts.decisionEngine) {
+          try {
+            const verdict = await opts.decisionEngine.noul(
+              {
+                task: 'should_ping_user',
+                state: {
+                  driveId: selection.plugin.id,
+                  urgency: selection.candidate.urgency,
+                  unansweredPingCount: liveState.unansweredPingCount,
+                  quietHours: quiet,
+                  summary: parsed.summary,
+                },
+              },
+              'Should this autonomous reflection ping the user now?'
+            );
+            if (verdict.value === false && verdict.confidence >= 0.85) {
+              suppressedByGate = true;
+              shareDecisionReason = 'decision_gate_suppressed';
+            }
+          } catch {}
         }
-        if (!dispatched) {
-          shareDecisionReason = 'dispatch_failed';
+        if (!suppressedByGate) {
+          try {
+            dispatched = await this.channelBridge.dispatchProactiveMessage(latest, parsed.shareMessage, {
+              dispatcher: opts.dispatcher,
+            });
+          } catch (error) {
+            logger.warn('[Dolls] Dispatch failed: ' + String(error));
+          }
+          if (!dispatched) {
+            shareDecisionReason = 'dispatch_failed';
+          }
         }
       }
 

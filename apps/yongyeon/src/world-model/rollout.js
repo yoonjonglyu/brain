@@ -74,6 +74,7 @@ export function simulateRollout(baseState, {
   maxSteps = 8,
   driveWeights,
   nowIso,
+  decisionScorer,
 } = {}) {
   const actorBase = getEntity(baseState, actorId);
   const baseEnergy = actorBase?.state?.energy ?? 50;
@@ -135,11 +136,29 @@ export function simulateRollout(baseState, {
     riskScore = round2(Math.min(1, riskScore));
 
     const driveUtilityScore = round2(rawUtility);
-    const predictedSummary = !branch.valid
-      ? `실패 예측: ${branch.violations[0]}`
-      : `에너지 ${energyDelta >= 0 ? '+' : ''}${energyDelta}, 연못 맑기 ${pondClarityDelta >= 0 ? '+' : ''}${pondClarityDelta}${relicDelta > 0 ? `, 유물 +${relicDelta}` : ''}`;
+    const goalFit = round2(
+      !branch.valid
+        ? 0
+        : Math.max(0, Math.min(1, 0.55 + Math.max(0, rawUtility) / 40 - riskScore * 0.25))
+    );
+    const driveAlignment = round2(
+      !branch.valid ? 0 : Math.max(0, Math.min(1, 0.5 + rawUtility / 35))
+    );
+    const safety = round2(!branch.valid ? 0 : Math.max(0, Math.min(1, 1 - riskScore)));
+    let rubricScores = { goalFit, driveAlignment, safety };
+    let confidence = round2(
+      !branch.valid
+        ? Math.min(0.25, 0.15)
+        : Math.max(0.2, Math.min(0.95, 0.58 + goalFit * 0.18 + safety * 0.2 - riskScore * 0.25))
+    );
+    let gateDecision =
+      branch.valid && riskScore < 0.35 && confidence >= 0.85
+        ? 'execute'
+        : branch.valid && riskScore < 0.6 && confidence >= 0.55
+          ? 'escalate'
+          : 'hitl';
 
-    return {
+    const baseEvaluation = {
       planIndex,
       label: plan.label,
       actions: bounded,
@@ -151,8 +170,38 @@ export function simulateRollout(baseState, {
       relicDelta,
       driveUtilityScore,
       riskScore,
-      predictedSummary,
+      rubricScores,
+      confidence,
+      gateDecision,
+      predictedSummary: !branch.valid
+        ? `실패 예측: ${branch.violations[0]}`
+        : `에너지 ${energyDelta >= 0 ? '+' : ''}${energyDelta}, 연못 맑기 ${pondClarityDelta >= 0 ? '+' : ''}${pondClarityDelta}${relicDelta > 0 ? `, 유물 +${relicDelta}` : ''}`,
       stepTrace: branch.stepTrace,
+    };
+
+    if (typeof decisionScorer === 'function') {
+      try {
+        const override = decisionScorer(baseEvaluation, { goal, actorId, finalState });
+        if (override && typeof override === 'object') {
+          if (override.rubricScores && typeof override.rubricScores === 'object') {
+            rubricScores = { ...rubricScores, ...override.rubricScores };
+          }
+          if (typeof override.confidence === 'number' && Number.isFinite(override.confidence)) {
+            confidence = round2(Math.max(0, Math.min(1, override.confidence)));
+          }
+          if (override.gateDecision === 'execute' || override.gateDecision === 'escalate' || override.gateDecision === 'hitl') {
+            // Safety boundary: never allow external scorer to auto-execute an invalid or high-risk plan
+            gateDecision = !branch.valid || riskScore >= 0.6 ? 'hitl' : override.gateDecision;
+          }
+        }
+      } catch {}
+    }
+
+    return {
+      ...baseEvaluation,
+      rubricScores,
+      confidence,
+      gateDecision,
     };
   });
 

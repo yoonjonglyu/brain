@@ -11,7 +11,7 @@ import {
   type CreateDefaultDollOptions,
 } from './doll-store.js';
 import { DollIdentityCompiler, resolveIdentityTokenBudget } from './identity-compiler.js';
-import { DollStateMachine } from './state-machine.js';
+import { DollStateMachine, VALID_SANCTUARY_EVENTS } from './state-machine.js';
 import { DriveRegistry } from './drives/drive-registry.js';
 import { curiosityDrive } from './drives/curiosity-drive.js';
 import { careDrive } from './drives/care-drive.js';
@@ -38,6 +38,8 @@ import type {
   DollIdentityProjectionContext,
   DollInnerState,
   DollIntention,
+  DollInteractRequest,
+  DollInteractResult,
   DollInteractionDensity,
   DollJournalEntry,
   DollIdentitySnapshot,
@@ -203,6 +205,111 @@ export class DollManager {
     const target = dollId ? this.store.getDoll(dollId) : (this.store.getMountedDoll() || this.store.getDoll());
     if (!target) throw new Error('No Doll initialized.');
     return this.evolution.recordEvidence(target.id, { category, statement, sourceId });
+  }
+
+  public recordSanctuaryInteraction(
+    req: DollInteractRequest,
+    opts: { dollId?: string; now?: Date; cooldownMs?: number } = {}
+  ): DollInteractResult {
+    const target = opts.dollId ? this.store.getDoll(opts.dollId) : (this.store.getMountedDoll() || this.store.getDoll());
+    if (!target) throw new Error('No Doll initialized.');
+    if (!VALID_SANCTUARY_EVENTS.has(req.event)) {
+      throw new Error(`Invalid sanctuary event '${String(req.event)}'.`);
+    }
+    const sourceId = String(req.sourceId || '').trim().slice(0, 120);
+    if (!sourceId) {
+      throw new Error('sourceId is required.');
+    }
+    const now = opts.now instanceof Date ? opts.now : new Date();
+    const cooldownMs =
+      typeof opts.cooldownMs === 'number' && Number.isFinite(opts.cooldownMs) && opts.cooldownMs >= 0
+        ? opts.cooldownMs
+        : 10_000;
+    const zeroDeltas = { energy: 0, attachment: 0, curiosity: 0 };
+
+    return this.store.transaction(() => {
+      const currentState = this.stateMachine.applyCircadianDecay(
+        this.store.getState(target.id, now, target.autonomy.timezone),
+        now,
+        target.autonomy.timezone
+      );
+      if (this.store.hasSanctuaryEvent(target.id, sourceId)) {
+        return {
+          applied: false,
+          deduplicated: true,
+          skippedReason: 'duplicate_source_id',
+          dollId: target.id,
+          event: req.event,
+          sourceId,
+          deltas: zeroDeltas,
+          state: currentState,
+        };
+      }
+      if (cooldownMs > 0) {
+        const lastAt = this.store.getLastSanctuaryEventAt(target.id, req.event);
+        if (lastAt) {
+          const elapsed = now.getTime() - Date.parse(lastAt);
+          if (Number.isFinite(elapsed) && elapsed < cooldownMs) {
+            return {
+              applied: false,
+              deduplicated: false,
+              skippedReason: 'cooldown_active',
+              dollId: target.id,
+              event: req.event,
+              sourceId,
+              deltas: zeroDeltas,
+              state: currentState,
+            };
+          }
+        }
+      }
+
+      const dailyUsed = this.store.getDailySanctuaryDeltas(target.id, currentState.usageDateKey);
+      const { nextState, appliedDeltas } = this.stateMachine.applySanctuaryInteraction(
+        currentState,
+        req.event,
+        dailyUsed,
+        now,
+        target.autonomy.timezone
+      );
+
+      this.store.recordSanctuaryEvent({
+        dollId: target.id,
+        sourceId,
+        event: req.event,
+        usageDateKey: nextState.usageDateKey,
+        energyDelta: appliedDeltas.energy,
+        attachmentDelta: appliedDeltas.attachment,
+        curiosityDelta: appliedDeltas.curiosity,
+        createdAt: now.toISOString(),
+      });
+      this.store.saveState(nextState);
+
+      let journalEntry: DollJournalEntry | undefined;
+      const cleanSummary = typeof req.summary === 'string' ? req.summary.trim().slice(0, 220) : '';
+      if ((req.event === 'craft_relic' || req.event === 'rollout_feedback') && cleanSummary) {
+        journalEntry = this.store.addJournalEntry({
+          dollId: target.id,
+          driveId: req.event === 'craft_relic' ? 'craft' : 'order',
+          kind: req.event === 'craft_relic' ? 'craft' : 'reflection',
+          summary: cleanSummary,
+          artifacts: [],
+          sharedWithUser: false,
+          createdAt: now.toISOString(),
+        });
+      }
+
+      return {
+        applied: true,
+        deduplicated: false,
+        dollId: target.id,
+        event: req.event,
+        sourceId,
+        deltas: appliedDeltas,
+        state: nextState,
+        ...(journalEntry ? { journalEntry } : {}),
+      };
+    });
   }
 
   public resolveExpression(signal: ProgressSignal, ctx: ExpressionContext = {}): DollExpressionResolution {

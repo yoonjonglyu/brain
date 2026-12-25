@@ -72,6 +72,7 @@ export * from './vendor-sync.js';
 export * from './routing-profiles.js';
 export * from './task-classifier.js';
 export * from './model-health.js';
+export * from './decision/index.js';
 
 export class ModelManager {
   private static instance: ModelManager | null = null;

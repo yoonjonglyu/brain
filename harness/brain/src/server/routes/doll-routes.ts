@@ -5,11 +5,12 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import url from 'url';
-import dollManager from '../../modules/dolls/index.js';
+import dollManager, { VALID_SANCTUARY_EVENTS } from '../../modules/dolls/index.js';
 import type {
   BeliefCategory,
   DollExpressionState,
   DollInteractionDensity,
+  DollSanctuaryEvent,
   DriveId,
 } from '../../modules/dolls/types.js';
 import { globalEventBus } from '../../kernel/event-bus.js';
@@ -294,6 +295,53 @@ export async function handleDollRoutes(
       sendJson(res, 200, { success: true, genome: updated });
     } catch (err: any) {
       sendJson(res, 400, { success: false, code: err.code, error: err.message });
+    }
+    return true;
+  }
+
+  // POST /v1/dolls/interact — bounded sanctuary interaction ingestion from Yongyeon
+  if (pathname === '/v1/dolls/interact' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const event = typeof body?.event === 'string' ? (body.event.trim() as DollSanctuaryEvent) : ('' as DollSanctuaryEvent);
+    const sourceId = typeof body?.sourceId === 'string' ? body.sourceId.trim() : '';
+    if (!VALID_SANCTUARY_EVENTS.has(event) || !sourceId || sourceId.length > 120) {
+      sendJson(res, 400, {
+        success: false,
+        error: 'Valid sanctuary event and non-empty sourceId (<= 120 chars) are required.',
+      });
+      return true;
+    }
+    const rawSummary = typeof body?.summary === 'string' ? body.summary : undefined;
+    const summary = rawSummary
+      ? rawSummary
+          .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+          .replace(/\b(Bearer\s+[A-Za-z0-9._-]+|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{16,})\b/gi, '[REDACTED]')
+          .trim()
+          .slice(0, 220)
+      : undefined;
+    try {
+      const result = dollManager.recordSanctuaryInteraction(
+        {
+          event,
+          sourceId,
+          summary,
+          metadata: body?.metadata && typeof body.metadata === 'object' ? body.metadata : undefined,
+        },
+        { dollId: typeof body?.dollId === 'string' ? body.dollId : undefined }
+      );
+      if (result.applied) {
+        emitDollActivity({
+          dollId: result.dollId,
+          event: 'sanctuary_interacted',
+          activity: result.state.activity,
+          mood: result.state.mood,
+          summary: summary || `Sanctuary event: ${event}`,
+        });
+      }
+      sendJson(res, 200, { success: true, ...result });
+    } catch (err: any) {
+      const isMissing = /no doll initialized/i.test(String(err?.message || ''));
+      sendJson(res, isMissing ? 404 : 400, { success: false, error: err?.message || 'Interact failed' });
     }
     return true;
   }

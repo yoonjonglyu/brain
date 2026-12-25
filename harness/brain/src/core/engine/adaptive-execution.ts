@@ -1,5 +1,6 @@
 // Deterministic BASIC-mode quality routing. No inference calls or tool permissions are added here.
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { DecisionModelAdapter } from '../../models/decision/types.js';
 const explicitModelContext = new AsyncLocalStorage<boolean>();
 export const isExplicitModelOverride = () => explicitModelContext.getStore() === true;
 export function withExplicitModelOverride<T>(explicit: boolean, run: () => T): T { return explicitModelContext.run(explicit, run); }
@@ -77,5 +78,67 @@ export class AdaptiveExecutionPolicy {
           ? 'Compare the original goal to the newest visible state and named elements. Identify the expected outcome and the next distinct action; a changed screen is not proof of success. Do not invent unseen content.'
           : 'Compare the intended outcome with actual tool evidence. Change approach or use a read-only check if needed; do not repeat completed or uncertain side effects. Report uncertainty instead of claiming success.';
     return { stage, reason, modelId, instruction };
+  }
+}
+
+/**
+ * Optional System 1 async wrapper around deterministic `AdaptiveExecutionPolicy.select()`.
+ * Deterministic safety/evidence rules always take priority; System 1 may only escalate
+ * when `explicitModel` is false, `enabled` is true, and confidence >= 0.85.
+ */
+export async function evaluateAdaptiveDecisionAsync(
+  policy: AdaptiveExecutionPolicy,
+  opts: {
+    iteration: number;
+    hasImages: boolean;
+    repeatedFailure: boolean;
+    repeatedSuccess: boolean;
+    baseline: string | null;
+    manager: any;
+    excluded: Set<string>;
+  },
+  decisionEngine?: DecisionModelAdapter
+): Promise<AdaptiveDecision | null> {
+  const deterministic = policy.select(opts);
+  if (deterministic) return deterministic;
+  if (!decisionEngine || !policy.config.enabled || policy.config.explicitModel) return null;
+
+  try {
+    const verdict = await decisionEngine.noul(
+      {
+        task: 'needs_escalation',
+        state: {
+          iteration: opts.iteration,
+          goal: policy.config.originalGoal,
+          repeatedFailure: opts.repeatedFailure,
+          repeatedSuccess: opts.repeatedSuccess,
+          hasImages: opts.hasImages,
+        },
+      },
+      'Does this step need planner or verifier escalation?'
+    );
+    if (!verdict.value || verdict.confidence < 0.85) return null;
+    const manager = opts.manager;
+    const candidate = manager?.getStageModel?.('verifier') || null;
+    const acceptable = Boolean(
+      candidate &&
+        candidate !== opts.baseline &&
+        !opts.excluded.has(candidate) &&
+        manager.models?.has(candidate) &&
+        !manager.isCircuitOpen?.(candidate) &&
+        !manager.circuitBreaker?.isOpen?.(candidate) &&
+        (manager.circuitBreaker?.getHealthPenalty?.(candidate) ?? 0) < 100 &&
+        (!opts.hasImages || manager.getModelCapabilities?.(candidate)?.supportsVision !== false)
+    );
+    if (!acceptable) return null;
+    return {
+      stage: 'verifier',
+      reason: 'high_risk_observation',
+      modelId: candidate,
+      instruction:
+        'System 1 detected elevated uncertainty. Compare actual evidence against the original goal before taking another side effect.',
+    };
+  } catch {
+    return null;
   }
 }

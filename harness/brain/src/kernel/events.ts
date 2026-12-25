@@ -26,7 +26,8 @@ export interface DollActivityPayload {
     | 'anchor_approved'
     | 'evolved'
     | 'rolled_back'
-    | 'channel_updated';
+    | 'channel_updated'
+    | 'sanctuary_interacted';
   activity?: string;
   mood?: string;
   driveId?: string;

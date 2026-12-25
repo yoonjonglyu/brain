@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { YongyeonKernel } from '../kernel/world-kernel.js';
 import { BrainBridgeClient, resolveAriaStickerPath } from '../bridge/brain-bridge.js';
 import { buildWorldObservationDigest, estimateApproxTokens } from '../embodiment/mapper.js';
+import { sanitizePublicText } from '../kernel/rules.js';
 import { buildSanctuaryBrief, executeRoutine, SANCTUARY_ROUTINES } from '../embodiment/brief-and-routines.js';
 import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
 
@@ -361,6 +362,18 @@ export function createYongyeonServer({
           sendJson(res, 400, { ok: false, violations: result.violations, world: kernel.getViewModel() });
           return;
         }
+        if (action?.type === 'interact') {
+          const verbMap = { rest: 'rest', tend: 'tend_pond', craft: 'craft_relic' };
+          const mappedEvent = verbMap[action.verb];
+          if (mappedEvent) {
+            bridge.reportSanctuaryInteraction({
+              event: mappedEvent,
+              sourceId: `yy-${mappedEvent}-${kernel.getState().clock.tickSeq}`,
+              summary: mappedEvent === 'craft_relic' ? sanitizePublicText(action.title || '성역 유물 제작', 140) : undefined,
+              metadata: { objectId: action.objectId || null, verb: action.verb },
+            }).catch(() => {});
+          }
+        }
         sendJson(res, 200, {
           ok: true,
           delta: result.delta,
@@ -387,6 +400,14 @@ export function createYongyeonServer({
       if (pathname === '/api/world/commit-plan' && method === 'POST') {
         const body = await readJsonBody(req);
         const outcome = kernel.commitRolloutPlan(body?.traceId, body?.evaluation, body?.actions);
+        if (outcome.ok) {
+          bridge.reportSanctuaryInteraction({
+            event: 'rollout_feedback',
+            sourceId: `yy-rollout-${outcome.traceId || kernel.getState().clock.tickSeq}`,
+            summary: `롤아웃 커밋 완료 (예측 오차 ${outcome.predictionError ?? 0})`,
+            metadata: { traceId: outcome.traceId || null, predictionError: outcome.predictionError ?? null },
+          }).catch(() => {});
+        }
         sendJson(res, outcome.ok ? 200 : 400, {
           ...outcome,
           world: kernel.getViewModel(),
@@ -417,6 +438,11 @@ export function createYongyeonServer({
           text: replyInfo.reply,
           expression: replyInfo.expression || 'idle',
         });
+        bridge.reportSanctuaryInteraction({
+          event: 'sanctuary_chat',
+          sourceId: `yy-chat-${kernel.getState().clock.tickSeq}`,
+          summary: sanitizePublicText(message, 140),
+        }).catch(() => {});
         sendJson(res, 200, {
           ok: true,
           source: replyInfo.source,
@@ -457,6 +483,13 @@ export function createYongyeonServer({
           emote,
           text: body?.text || undefined,
         });
+        if (actRes.ok) {
+          bridge.reportSanctuaryInteraction({
+            event: 'emote',
+            sourceId: `yy-emote-${kernel.getState().clock.tickSeq}`,
+            metadata: { emote },
+          }).catch(() => {});
+        }
         sendJson(res, actRes.ok ? 200 : 400, {
           ok: actRes.ok,
           emote,
