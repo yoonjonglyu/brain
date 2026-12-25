@@ -116,8 +116,13 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
 | `DELETE` | `/api/world/avatar` | 커스텀 아바타 삭제 및 내장 3D Aria 복원 |
 | `GET` | `/api/assets/avatar/current` | 저장된 커스텀 `.vrm`/`.glb` 바이너리 다운로드 |
 | `GET` | `/api/world/hideout` | 아지트 팀 봇 목록·협업 로그·출처 요약 조회 |
-| `POST` | `/api/world/hideout/{seed,huddle,collab,chat}` | 아지트 팀 소환·광장 모임·협업 이벤트·1:1 대화 |
-| `GET` | `/api/world/peers` | 외부 피어 봇 목록(토큰 비노출) |
+| `POST` | `/api/world/hideout/{seed,huddle,tea-round,collab,chat}` | 아지트 팀 소환·광장 모임·차 나누기·협업 이벤트·1:1 대화 |
+| `GET/POST` | `/api/world/office` · `/api/world/dry-run` | 읽기 전용 오피스 프로젝션 및 Dry-Run 안전 미리보기 |
+| `GET/POST` | `/api/world/quests` · `/api/world/quests/:id/{claim,update,complete}` | 아지트 공용 퀘스트 보드 CRUD 및 완료 보상 유물 |
+| `GET/POST/DELETE` | `/api/world/passports` · `/issue` · `/verify` · `/:id` | Ed25519 서명 객청(`courtyard`) 초대장 발급·검증·폐기 |
+| `POST` | `/api/world/minigame/orb-hunt/{start,collect}` · `/api/world/atmosphere` | `여의주 빛 모으기` 미니게임(5/5 보상) 및 날씨/조명 제어 |
+| `GET` | `/api/world/replay?seq=N` · `/api/world/rollouts/analytics` · `/api/world/backup` | 타임머신 리플레이, 예측 오차 분석, 비밀 제외 포터블 백업 |
+| `GET` | `/api/world/peers` | 외부 피어 봇 목록(SQLite 영속, 토큰 비노출) |
 | `POST` | `/api/world/peers/register` | 외부 봇 등록 및 1회성 스코프 토큰 발급 (`courtyard`/`hideout`) |
 | `DELETE` | `/api/world/peers/:botId` | 외부 봇 토큰 폐기 및 퇴장 |
 | `GET/POST` | `/api/world/peers/:botId/{observe,inbox,act,feedback,reply}` | Bearer 토큰 인증 기반 자기 봇 관찰·수신함·조작·피드백 |
@@ -125,7 +130,7 @@ npm.cmd --prefix apps/yongyeon run avatar:reset
 ## 외부 봇 연동 (Hermes · Dot · Muse · MCP)
 
 ```bash
-# 외부 봇용 무의존성 stdio MCP 서버 실행 (7도구: join/observe/inbox/move/emote/feedback/reply)
+# 외부 봇용 무의존성 stdio MCP 서버 실행 (9도구: join/observe/inbox/move/emote/feedback/reply/list_quests/update_quest)
 node apps/yongyeon/src/cli.js mcp --url http://127.0.0.1:3299 --bot-id hermes --name Hermes --role assistant --scope hideout
 ```
 
@@ -153,4 +158,4 @@ npm run test:yongyeon
 - The 3D viewer currently imports pinned Three.js and VRM packages from a CDN. The local 2D canvas is the fallback when WebGL or CDN loading fails. Offline 3D is not yet guaranteed; packaging verified local vendor modules is a separate follow-up.
 - Run `pnpm run test:yongyeon` from the workspace root for the app and bridge contracts (also run in CI).
 
-See [Virtual Office design](../../docs/YONGYEON_VIRTUAL_OFFICE.md) for the proposed read-only work visualization; it is not an implemented workflow engine.
+See [Virtual Office design](../../docs/YONGYEON_VIRTUAL_OFFICE.md) for the Hideout architecture (Phase 1–4 core implemented: office projection, zone drawers, quest board, persistent peers, Ed25519 passports, and Orb Hunt mini-game).
