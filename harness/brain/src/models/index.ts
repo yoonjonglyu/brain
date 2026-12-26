@@ -233,44 +233,43 @@ export class ModelManager {
         }
       });
 
-      const autoProvider = this.resolveConfiguredProvider();
-      const autoDefaults = this.getProviderDefaults(autoProvider);
-
       const rawDefault = registry.default;
+      const autoProvider = (rawDefault && rawDefault !== 'auto' && this.modelSettings[rawDefault]?.endpoint) || this.resolveConfiguredProvider();
+      const autoDefaults = this.getProviderDefaults(autoProvider);
       this.defaultModelId =
         !rawDefault || rawDefault === 'auto'
-          ? this._pickExistingModel(autoDefaults.default, DEFAULT_MODEL_ID)
+          ? this._pickEndpointModel(autoProvider, autoDefaults.default)
           : rawDefault;
 
       const rawStages = registry.stages && typeof registry.stages === 'object' ? registry.stages : {};
       this.stages = {
         planner: !rawStages.planner || rawStages.planner === 'auto'
-          ? this._pickExistingModel(autoDefaults.planner, DEFAULT_MODEL_STAGES.planner)
+          ? this._pickEndpointModel(autoProvider, autoDefaults.planner, this.defaultModelId)
           : rawStages.planner,
         worker: !rawStages.worker || rawStages.worker === 'auto'
-          ? this._pickExistingModel(autoDefaults.worker, DEFAULT_MODEL_STAGES.worker)
+          ? this._pickEndpointModel(autoProvider, autoDefaults.worker, this.defaultModelId)
           : rawStages.worker,
         verifier: !rawStages.verifier || rawStages.verifier === 'auto'
-          ? this._pickExistingModel(autoDefaults.verifier, DEFAULT_MODEL_STAGES.verifier)
+          ? this._pickEndpointModel(autoProvider, autoDefaults.verifier, this.defaultModelId)
           : rawStages.verifier,
       };
 
       const rawSpec = registry.specialized && typeof registry.specialized === 'object' ? registry.specialized : {};
       this.specialized = {
         image: !rawSpec.image || rawSpec.image === 'auto'
-          ? this._pickExistingModel(autoDefaults.image, DEFAULT_SPECIALIZED_MODELS.image)
+          ? this._pickEndpointModel(autoProvider, autoDefaults.image, this.defaultModelId)
           : rawSpec.image,
         coding: !rawSpec.coding || rawSpec.coding === 'auto'
-          ? this._pickExistingModel(autoDefaults.coding, DEFAULT_SPECIALIZED_MODELS.coding)
+          ? this._pickEndpointModel(autoProvider, autoDefaults.coding, this.defaultModelId)
           : rawSpec.coding,
         reasoning: !rawSpec.reasoning || rawSpec.reasoning === 'auto'
-          ? this._pickExistingModel(autoDefaults.reasoning, DEFAULT_SPECIALIZED_MODELS.reasoning)
+          ? this._pickEndpointModel(autoProvider, autoDefaults.reasoning, this.defaultModelId)
           : rawSpec.reasoning,
         fast: !rawSpec.fast || rawSpec.fast === 'auto'
-          ? this._pickExistingModel(autoDefaults.fast, DEFAULT_SPECIALIZED_MODELS.fast)
+          ? this._pickEndpointModel(autoProvider, autoDefaults.fast, this.defaultModelId)
           : rawSpec.fast,
         blender: !rawSpec.blender || rawSpec.blender === 'auto'
-          ? this._pickExistingModel(autoDefaults.blender, DEFAULT_SPECIALIZED_MODELS.blender)
+          ? this._pickEndpointModel(autoProvider, autoDefaults.blender, this.defaultModelId)
           : rawSpec.blender,
       };
 
@@ -283,11 +282,14 @@ export class ModelManager {
     }
   }
 
-  private _pickExistingModel(candidate: string | undefined, fallbackId: string): string {
-    if (candidate && (this.models.has(candidate) || this.modelSettings[candidate])) return candidate;
-    if (fallbackId && (this.models.has(fallbackId) || this.modelSettings[fallbackId])) return fallbackId;
-    const first = Object.keys(this.modelSettings)[0];
-    return first || candidate || fallbackId;
+  private _pickEndpointModel(endpoint: string, candidate?: string, fallback?: string): string {
+    const belongs = (id: string | undefined): id is string =>
+      Boolean(id && this.models.has(id) && this.modelSettings[id]?.endpoint === endpoint);
+    if (belongs(candidate)) return candidate;
+    if (belongs(fallback)) return fallback;
+    const sameEndpoint = Object.keys(this.modelSettings).find(id => belongs(id));
+    // Keep an unavailable sentinel rather than choosing an unrelated cloud vendor.
+    return sameEndpoint || (candidate && this.modelSettings[candidate]?.endpoint === endpoint ? candidate : undefined) || (fallback && this.modelSettings[fallback]?.endpoint === endpoint ? fallback : undefined) || `unconfigured:${endpoint}`;
   }
 
   /**
@@ -300,7 +302,7 @@ export class ModelManager {
       const ep = this.endpoints[epName];
       if (!ep?.apiKeyConfig) continue;
       const key = config.get(ep.apiKeyConfig);
-      if (key && String(key).trim()) {
+      if (key && String(key).trim() && String(key).trim() !== 'EMPTY') {
         return epName;
       }
     }
@@ -329,18 +331,19 @@ export class ModelManager {
   } {
     const ep = String(endpoint || '').toLowerCase();
     const mapped = this.getProviderDefaults(ep);
-    const defaultModel = this._pickExistingModel(mapped.default, this.defaultModelId);
+    const defaultModel = this._pickEndpointModel(ep, mapped.default, this.defaultModelId);
+    if (this.modelSettings[defaultModel]?.endpoint !== ep || !this.models.has(defaultModel)) throw new Error(`No registered models for provider '${ep}'.`);
     const stages = {
-      planner: this._pickExistingModel(mapped.planner, defaultModel),
-      worker: this._pickExistingModel(mapped.worker, defaultModel),
-      verifier: this._pickExistingModel(mapped.verifier, defaultModel),
+      planner: this._pickEndpointModel(ep, mapped.planner, defaultModel),
+      worker: this._pickEndpointModel(ep, mapped.worker, defaultModel),
+      verifier: this._pickEndpointModel(ep, mapped.verifier, defaultModel),
     };
     const specialized = {
-      image: this._pickExistingModel(mapped.image, defaultModel),
-      coding: this._pickExistingModel(mapped.coding, defaultModel),
-      reasoning: this._pickExistingModel(mapped.reasoning, defaultModel),
-      fast: this._pickExistingModel(mapped.fast, defaultModel),
-      blender: this._pickExistingModel(mapped.blender, defaultModel),
+      image: this._pickEndpointModel(ep, mapped.image, defaultModel),
+      coding: this._pickEndpointModel(ep, mapped.coding, defaultModel),
+      reasoning: this._pickEndpointModel(ep, mapped.reasoning, defaultModel),
+      fast: this._pickEndpointModel(ep, mapped.fast, defaultModel),
+      blender: this._pickEndpointModel(ep, mapped.blender, defaultModel),
     };
 
     this.defaultModelId = defaultModel;
@@ -724,7 +727,7 @@ export class ModelManager {
       if (this.isModelVendorAvailable(assigned)) {
         return assigned;
       }
-      return this.resolveHealthyModelId(this.activeModelId || this.defaultModelId);
+      return this.resolveHealthyModelId(assigned);
     }
     return this.activeModelId || this.defaultModelId;
   }
@@ -803,7 +806,7 @@ export class ModelManager {
       if (this.isModelVendorAvailable(assigned)) {
         return assigned;
       }
-      return this.resolveHealthyModelId(this.activeModelId || this.defaultModelId, {
+      return this.resolveHealthyModelId(assigned, {
         requiresVision: key === 'image',
       });
     }
@@ -1249,14 +1252,38 @@ export class ModelManager {
     if (this.models.has(norm) && this.isModelVendorAvailable(norm)) {
       return { modelId: norm };
     }
-    const replacement = this.resolveHealthyModelId(this.defaultModelId);
+    // A session pin is a provider choice, even when the model was removed.
+    // Do not rewrite it to a different endpoint unless the user enabled cross-provider fallback.
+    const replacement = this.resolveHealthyModelId(norm);
+    const eligible = replacement !== norm && this.models.has(replacement) &&
+      this.isModelVendorAvailable(replacement) && this.isFallbackProviderAllowed(norm, replacement);
+    if (!eligible) {
+      const fallback = this.resolveHealthyModelId(this.defaultModelId);
+      if (fallback === norm || !this.models.has(fallback) || !this.isModelVendorAvailable(fallback) ||
+          !this.isFallbackProviderAllowed(norm, fallback)) return { modelId: norm };
+      if (session?.context) {
+        session.context.activeModel = fallback;
+        session.context.model = fallback;
+      }
+      logger.warn(`[ModelManager] Recovered unavailable session model [${norm}] -> [${fallback}].`);
+      return { modelId: fallback, healedFrom: norm };
+    }
     if (session?.context) {
       session.context.activeModel = replacement;
       session.context.model = replacement;
-      delete session.context.modelPinExplicit;
     }
-    logger.warn(`[ModelManager] Self-healed dead session model pin [${norm}] -> [${replacement}].`);
+    logger.warn(`[ModelManager] Recovered unavailable session model [${norm}] -> [${replacement}].`);
     return { modelId: replacement, healedFrom: norm };
+  }
+
+  /** Cross-endpoint automatic fallback is a separate, explicit data-transfer policy. */
+  public isFallbackProviderAllowed(requestedId: string, candidateId: string): boolean {
+    if (requestedId === candidateId) return true;
+    const allow = process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK;
+    if (allow === 'true' || (allow === undefined && config.get('models.allowCrossProviderFallback') === true)) return true;
+    const requested = this.modelSettings[requestedId]?.endpoint;
+    const candidate = this.modelSettings[candidateId]?.endpoint;
+    return Boolean(requested && candidate && requested === candidate);
   }
 
   private _buildDynamicFallbackHops(requestedId: string): string[] {
@@ -1267,7 +1294,7 @@ export class ModelManager {
 
     for (const [id, settings] of Object.entries(this.modelSettings)) {
       if (!this.models.has(id) || id === requestedId) continue;
-      if (!this.isModelAutoRoutingEligible(id)) continue;
+      if (!this.isModelAutoRoutingEligible(id) || !this.isFallbackProviderAllowed(requestedId, id)) continue;
       if (this.circuitBreaker.isOpen(id) || this.circuitBreaker.isHalfOpen(id)) continue;
       const epName = String(settings?.endpoint || '').toLowerCase();
       if (!epName) continue;
@@ -1327,7 +1354,7 @@ export class ModelManager {
       getTpmLimit: (id) => this.getModelCapabilities(id).tpmLimit || 0,
       getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
       isModelAvailable: (id) => this.isModelVendorAvailable(id),
-      isFallbackEligible: (id) => this.isModelAutoRoutingEligible(id),
+      isFallbackEligible: (id) => this.isModelAutoRoutingEligible(id) && this.isFallbackProviderAllowed(requestedId, id),
       getTrustTier: (id) => this.getModelTrustTier(id),
       commitProbe: false,
     });
@@ -1352,7 +1379,7 @@ export class ModelManager {
       supportsVision: (id) => this.getModelCapabilities(id).supportsVision,
       getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
       isModelAvailable: (id) => this.isModelVendorAvailable(id),
-      isFallbackEligible: (id) => this.isModelAutoRoutingEligible(id),
+      isFallbackEligible: (id) => this.isModelAutoRoutingEligible(id) && this.isFallbackProviderAllowed(normId, id),
       getTrustTier: (id) => this.getModelTrustTier(id),
       commitProbe: false,
     });
@@ -1364,10 +1391,10 @@ export class ModelManager {
     const excludedIds = Array.isArray(options?.excludeModelIds) ? new Set<string>(options.excludeModelIds.map(String)) : null;
     const configuredAvailable = Array.from(this.models.keys()).filter((id) =>
       this._isModelEndpointConfigured(id, false) &&
-      this.isModelAutoRoutingEligible(id) &&
+      this.isModelAutoRoutingEligible(id) && this.isFallbackProviderAllowed(requestedId, id) &&
       (!excludedIds || !excludedIds.has(id))
     );
-    const guardCandidates = configuredAvailable.length > 0 ? configuredAvailable : Array.from(this.models.keys());
+    const guardCandidates = configuredAvailable.length > 0 ? configuredAvailable : Array.from(this.models.keys()).filter(id => this.isFallbackProviderAllowed(requestedId, id));
     const costHooks = getModelCostHooks();
     if (costHooks) {
       const guard = costHooks.checkBudgetGuard(requestedId, guardCandidates);
@@ -1375,6 +1402,7 @@ export class ModelManager {
         throw new Error(`Budget Guardrail Blocked: ${guard.reason}`);
       }
       if (guard.downgradeModelId) {
+        if (!this.isFallbackProviderAllowed(requestedId, guard.downgradeModelId)) throw new Error('Budget guard cannot switch providers without explicit permission.');
         requestedId = guard.downgradeModelId;
       }
     }
@@ -1393,9 +1421,10 @@ export class ModelManager {
       supportsVision: (id) => this.getModelCapabilities(id).supportsVision,
       getContextWindow: (id) => Number(this.modelSettings[id]?.contextWindow || 0),
       isModelAvailable: (id) => this.isModelVendorAvailable(id) && (!excludedIds || !excludedIds.has(id)),
-      isFallbackEligible: (id) => this.isModelAutoRoutingEligible(id) && (!excludedIds || !excludedIds.has(id)),
+      isFallbackEligible: (id) => this.isModelAutoRoutingEligible(id) && this.isFallbackProviderAllowed(requestedId, id) && (!excludedIds || !excludedIds.has(id)),
       getTrustTier: (id) => this.getModelTrustTier(id),
     });
+    if (candidateChain.length === 0) throw new Error(`No eligible model for '${requestedId}'. Check provider, capability, quota and fallback settings.`);
     return { requestedId, candidateChain };
   }
 

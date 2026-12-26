@@ -148,7 +148,7 @@ export class FallbackRouter {
       customSafetyHops && customSafetyHops.length > 0
         ? customSafetyHops
         : DEFAULT_SAFETY_FALLBACK_CHAIN;
-    const safetyHops = [...baseSafety, defaultModelId, ...(extraFallbackHops || [])];
+    const safetyHops = [defaultModelId, ...(extraFallbackHops || []), ...baseSafety];
 
     for (const hop of safetyHops) {
       const normHop = normalizeModelId(hop);
@@ -165,14 +165,9 @@ export class FallbackRouter {
       }
     }
 
-    if (candidateChain.length === 0) {
-      // Force default (if available) or requested model as a last resort
-      const fallbackLastResort =
-        registeredModelIds.includes(defaultModelId) && (!isModelAvailable || isModelAvailable(defaultModelId))
-          ? defaultModelId
-          : requestedId;
-      candidateChain.push(fallbackLastResort);
-    } else if (candidateChain.length > 1) {
+    // An empty candidate chain is an explicit policy/capability failure; never force
+    // a model that was rejected above (e.g. disabled provider or missing vision).
+    if (candidateChain.length > 1) {
       const originalFirst = candidateChain[0];
       const firstPenalty = this._cb.getHealthPenalty(originalFirst);
       const firstIsHalfOpen = this._cb.isHalfOpen(originalFirst);

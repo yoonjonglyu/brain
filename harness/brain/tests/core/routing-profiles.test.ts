@@ -212,6 +212,7 @@ test('detectSpecializedTask covers all 5 slots with source/reason, attachment ro
 test('ModelManager.getStageModel/getSpecializedModel bypass deprecated models', () => {
   const prevStages = { ...modelManager.stages };
   const prevSpec = { ...modelManager.specialized };
+  const priorCrossProvider = process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK;
 
   modelManager.upsertEndpoint('test-route-ep', {
     type: 'openai',
@@ -228,11 +229,19 @@ test('ModelManager.getStageModel/getSpecializedModel bypass deprecated models', 
   modelManager.specialized.image = 'test-route-dead';
 
   try {
+    process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK = 'false';
+    assert.equal(modelManager.getStageModel('planner'), 'test-route-dead', 'Unavailable dedicated endpoint must fail closed without cross-provider consent');
+    const pinned = { context: { activeModel: 'test-route-dead', modelPinExplicit: true } };
+    assert.equal(modelManager.resolveActiveSessionModel(pinned).modelId, 'test-route-dead');
+    assert.equal(pinned.context.modelPinExplicit, true);
+    process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK = 'true';
     const planner = modelManager.getStageModel('planner');
     assert.notStrictEqual(planner, 'test-route-dead');
     const imgModel = modelManager.getSpecializedModel('image');
     assert.notStrictEqual(imgModel, 'test-route-dead');
   } finally {
+    if (priorCrossProvider === undefined) delete process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK;
+    else process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK = priorCrossProvider;
     modelManager.stages = prevStages;
     modelManager.specialized = prevSpec;
     modelManager.removeEndpoint('test-route-ep', { force: true });
@@ -299,5 +308,26 @@ test('/model routing, /model auto, and GET/POST /v1/models/routing work end-to-e
     modelManager.specialized = prevSpec;
     modelManager.routing = prevRouting;
     modelManager.saveRegistry();
+  }
+});
+
+
+test('explicit missing model at harness entrypoint never invokes the active provider', async () => {
+  const { default: harness } = await import('../../src/harness/index.js');
+  const previous = modelManager.getActiveModelId();
+  const generate = modelManager.generate;
+  const registered = [...modelManager.models.keys()].find(id => modelManager.modelSettings[id]?.endpoint);
+  assert.ok(registered);
+  modelManager.setActiveModel(registered!);
+  let dispatched = false;
+  modelManager.generate = (async () => { dispatched = true; throw new Error('unexpected dispatch'); }) as typeof generate;
+  try {
+    await assert.rejects(harness.execute('chat', 'general-chat', 'synthetic fixture', {
+      modelOverride: 'missing-provider-fixture',
+    }), /Selected model is not registered/);
+    assert.equal(dispatched, false);
+  } finally {
+    modelManager.generate = generate;
+    modelManager.setActiveModel(previous);
   }
 });

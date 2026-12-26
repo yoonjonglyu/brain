@@ -322,10 +322,21 @@ async function run() {
     };
 
     modelManager.setVerifiedLocalModels(['mock-local:latest']);
-    const preview = modelManager.getFallbackChainPreview('mv-primary');
-    assert(preview.includes('mv-alt-cheap'), 'Dynamic fallback must discover healthy same-endpoint alternative');
-    assert(preview.includes('local-installed'), 'Installed local model must remain eligible');
-    assert(!preview.includes('local-missing'), 'Uninstalled local model must be filtered out dynamically');
+    const priorCrossProvider = process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK;
+    try {
+      process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK = 'false';
+      const preview = modelManager.getFallbackChainPreview('mv-primary');
+      assert(preview.includes('mv-alt-cheap'), 'Dynamic fallback must discover healthy same-endpoint alternative');
+      assert(!preview.includes('local-installed'), 'Cross-endpoint fallback must not occur without opt-in');
+      assert(!preview.includes('mv-broken-410'), 'Cloud cross-provider fallback must not occur without opt-in');
+      process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK = 'true';
+      const optedIn = modelManager.getFallbackChainPreview('mv-primary');
+      assert(optedIn.includes('local-installed'), 'Opted-in installed local model must remain eligible');
+      assert(!optedIn.includes('local-missing'), 'Uninstalled local model must be filtered out dynamically');
+    } finally {
+      if (priorCrossProvider === undefined) delete process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK;
+      else process.env.BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK = priorCrossProvider;
+    }
 
     // First-hit quarantine on permanent error & cooldown on timeout
     modelManager._recordFailure('mv-broken-410', new Error('410 status code (no body)'));

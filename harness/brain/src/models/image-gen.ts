@@ -59,7 +59,7 @@ function resolveProviderSelection(req: ImageGenerationRequest): {
 } {
   const endpoints = modelManager.endpoints || {};
   const settingsMap = modelManager.modelSettings || {};
-  const configuredEp = config.get('models.imageGeneration.endpoint') as string | undefined;
+  const configuredEp = String(process.env.BRAIN_IMAGE_PROVIDER || config.get('models.imageGeneration.endpoint') || '').trim();
   const configuredModel = config.get('models.imageGeneration.model') as string | undefined;
 
   let endpointId = req.endpoint ? String(req.endpoint).trim() : '';
@@ -69,7 +69,7 @@ function resolveProviderSelection(req: ImageGenerationRequest): {
     endpointId = String(settingsMap[resolvedModel].endpoint);
   }
 
-  if (!endpointId && configuredEp && endpoints[configuredEp]) {
+  if (!endpointId && configuredEp && configuredEp !== 'auto') {
     endpointId = configuredEp;
   }
 
@@ -82,29 +82,19 @@ function resolveProviderSelection(req: ImageGenerationRequest): {
   }
 
   if (!endpointId) {
-    const geminiKey = resolveEndpointKey(endpoints.google?.apiKeyConfig || 'keys.gemini', 'GEMINI_API_KEY');
-    const openaiKey = resolveEndpointKey(endpoints.openai?.apiKeyConfig || 'keys.openai', 'OPENAI_API_KEY');
-    if (geminiKey) {
-      endpointId = 'google';
-    } else if (openaiKey) {
-      endpointId = 'openai';
-    } else {
-      for (const [epId, epCfg] of Object.entries(endpoints)) {
-        if (epCfg && resolveEndpointKey(epCfg.apiKeyConfig)) {
-          endpointId = epId;
-          break;
-        }
-      }
-    }
+    // Use the selected runtime provider, not the first cloud key discovered.
+    endpointId = String(settingsMap[modelManager.getActiveModelId()]?.endpoint || '');
   }
 
-  if (!endpointId) {
-    endpointId = endpoints.google ? 'google' : 'openai';
+  const ep = endpoints[endpointId];
+  const epType = String(ep?.type || '').toLowerCase();
+  const knownNative = endpointId === 'google' && epType === 'google'
+    ? 'google' : endpointId === 'openai' && epType === 'openai' ? 'openai' : null;
+  // OpenAI-shaped chat endpoints do not inherently implement /images/generations.
+  const adapterType = knownNative || (ep?.supportsImageGeneration === true && epType === 'openai' ? 'openai' : null);
+  if (!adapterType) {
+    throw new Error(`Image generation is not configured for endpoint '${endpointId || 'none'}'. Select a supported image endpoint explicitly.`);
   }
-
-  const ep = endpoints[endpointId] || {};
-  const epType = String(ep.type || (endpointId === 'google' ? 'google' : 'openai')).toLowerCase();
-  const adapterType: 'google' | 'openai' = epType === 'google' ? 'google' : 'openai';
   const apiKey = resolveEndpointKey(
     ep.apiKeyConfig || (adapterType === 'google' ? 'keys.gemini' : 'keys.openai'),
     adapterType === 'google' ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY'
@@ -211,7 +201,12 @@ export async function generateImage(req: ImageGenerationRequest): Promise<ImageG
     };
   }
 
-  const selection = resolveProviderSelection(req);
+  let selection: ReturnType<typeof resolveProviderSelection>;
+  try {
+    selection = resolveProviderSelection(req);
+  } catch (err: any) {
+    return { success: false, provider: 'unavailable', model: req.model || '', mimeType: 'image/png', base64: '', sizeBytes: 0, error: String(err?.message || err) };
+  }
   const fetchFn = req.fetchFn || globalThis.fetch;
   const hasCustomFetch = Boolean(req.fetchFn);
   const timeoutMs = req.timeoutMs ?? 60_000;

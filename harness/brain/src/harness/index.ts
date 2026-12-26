@@ -86,6 +86,8 @@ export class Harness {
 
     if (options.modelOverride && modelManager.models?.has(options.modelOverride)) {
       modelOverride = options.modelOverride;
+    } else if (!isCustomActive && (options.modelOverride || (sessionModel && !modelManager.models?.has(sessionModel)))) {
+      throw new Error('Selected model is not registered. Choose a configured model explicitly.');
     }
     if (!isCustomActive && modelOverride && typeof (modelManager as any).resolveHealthyModelId === 'function') {
       modelOverride = (modelManager as any).resolveHealthyModelId(modelOverride, {

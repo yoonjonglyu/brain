@@ -500,3 +500,15 @@ test('Business AI Service API: OpenAI chat/completions (direct sync + stream + v
     modelManager.activeModelId = origActive;
   }
 });
+
+
+test('image generation refuses unsupported chat endpoint without sending prompt', async () => {
+  let called = false;
+  const result = await generateImage({
+    prompt: 'fixture', endpoint: 'anthropic',
+    fetchFn: (async () => { called = true; throw new Error('unexpected network'); }) as typeof fetch,
+  });
+  assert.equal(result.success, false);
+  assert.equal(called, false);
+  assert.match(result.error || '', /supported image endpoint/);
+});

@@ -305,10 +305,11 @@ export interface AudioTranscriptionOptions {
   openaiApiKey?: string;
   groqApiKey?: string;
   fetchFn?: typeof fetch;
+  provider?: string;
 }
 
 function resolveApiKey(explicit: string | undefined, configKey: string, envVar: string): string {
-  if (typeof explicit === 'string' && explicit.trim()) return explicit.trim();
+  if (typeof explicit === 'string') return explicit.trim() === 'EMPTY' ? '' : explicit.trim();
   const cfgVal = config.get(configKey);
   if (typeof cfgVal === 'string' && cfgVal.trim() && cfgVal.trim() !== 'EMPTY') return cfgVal.trim();
   const envVal = process.env[envVar];
@@ -316,10 +317,27 @@ function resolveApiKey(explicit: string | undefined, configKey: string, envVar: 
   return '';
 }
 
+type SttProvider = 'local' | 'gemini' | 'openai' | 'groq' | 'disabled';
+
+function resolveSttProvider(options: AudioTranscriptionOptions = {}): SttProvider {
+  const requested = String(options.provider ?? process.env.BRAIN_STT_PROVIDER ?? config.get('media.sttProvider', 'auto')).trim().toLowerCase();
+  if (requested === 'google') return 'gemini';
+  if (requested !== 'auto' && requested !== '') {
+    return ['local', 'gemini', 'openai', 'groq', 'disabled'].includes(requested) ? requested as SttProvider : 'disabled';
+  }
+  if ((options.sttCmd ?? process.env.BRAIN_STT_CMD ?? process.env.BRAIN_WHISPER_CMD ?? '').trim()) return 'local';
+  const available: SttProvider[] = [];
+  if (resolveApiKey(options.geminiApiKey, 'keys.gemini', 'GEMINI_API_KEY')) available.push('gemini');
+  if (resolveApiKey(options.openaiApiKey, 'keys.openai', 'OPENAI_API_KEY')) available.push('openai');
+  if (resolveApiKey(options.groqApiKey, 'keys.groq', 'GROQ_API_KEY')) available.push('groq');
+  return available.length === 1 ? available[0] : 'disabled';
+}
+
 export function detectConfiguredCloudSttProvider(): string | null {
-  if (resolveApiKey(undefined, 'keys.gemini', 'GEMINI_API_KEY')) return 'gemini-audio';
-  if (resolveApiKey(undefined, 'keys.openai', 'OPENAI_API_KEY')) return 'openai-whisper';
-  if (resolveApiKey(undefined, 'keys.groq', 'GROQ_API_KEY')) return 'groq-whisper';
+  const provider = resolveSttProvider();
+  if (provider === 'gemini' && resolveApiKey(undefined, 'keys.gemini', 'GEMINI_API_KEY')) return 'gemini-audio';
+  if (provider === 'openai' && resolveApiKey(undefined, 'keys.openai', 'OPENAI_API_KEY')) return 'openai-whisper';
+  if (provider === 'groq' && resolveApiKey(undefined, 'keys.groq', 'GROQ_API_KEY')) return 'groq-whisper';
   return null;
 }
 
@@ -474,9 +492,8 @@ async function transcribeViaWhisperApiAsync(
 /**
  * Transcribes any local audio/voice/music file using:
  * 1) Explicit local STT CLI (`BRAIN_STT_CMD` or `BRAIN_WHISPER_CMD`)
- * 2) Google Gemini multimodal audio (`GEMINI_API_KEY` / `keys.gemini`)
- * 3) OpenAI Whisper API (`OPENAI_API_KEY` / `keys.openai`)
- * 4) Groq Whisper API (`GROQ_API_KEY` / `keys.groq`)
+ * 2) A single explicitly selected or uniquely configured cloud provider:
+ *    Gemini multimodal audio, OpenAI Whisper, or Groq Whisper. No cross-provider fallback.
  */
 export async function transcribeAudioFilePathAsync(
   filePath: string,
@@ -492,9 +509,10 @@ export async function transcribeAudioFilePathAsync(
   const fetchFn = options.fetchFn || customAudioFetch || fetch;
   const hasTestInjection = Boolean(customSttRunner || options.fetchFn || customAudioFetch);
   const errors: string[] = [];
+  const provider = resolveSttProvider(options);
 
   // 1. Local STT CLI (when configured)
-  if (rawCmd) {
+  if (provider === 'local' && rawCmd) {
     if (isTestEnvironment() && !customSttRunner) {
       return { success: false, transcript: '', provider: 'test-disabled', error: 'STT disabled in test mode without mock runner.' };
     }
@@ -522,6 +540,10 @@ export async function transcribeAudioFilePathAsync(
     }
   }
 
+  if (provider === 'local' || provider === 'disabled') {
+    return { success: false, transcript: '', provider: provider === 'local' ? 'local-stt' : 'unconfigured', error: errors.join(' | ') || 'Selected STT provider is unavailable. No cloud fallback attempted.' };
+  }
+
   if (isTestEnvironment() && !hasTestInjection) {
     return {
       success: false,
@@ -535,7 +557,7 @@ export async function transcribeAudioFilePathAsync(
 
   // 2. Gemini Multimodal Audio API (natively handles ogg/opus/mp3/wav/m4a/flac/aac/webm)
   const geminiKey = resolveApiKey(options.geminiApiKey, 'keys.gemini', 'GEMINI_API_KEY');
-  if (geminiKey) {
+  if (provider === 'gemini' && geminiKey) {
     try {
       const gemRes = await transcribeViaGeminiAsync(filePath, mimeType, geminiKey, {
         language: safeLang,
@@ -554,7 +576,7 @@ export async function transcribeAudioFilePathAsync(
 
   // 3. OpenAI Whisper API
   const openaiKey = resolveApiKey(options.openaiApiKey, 'keys.openai', 'OPENAI_API_KEY');
-  if (openaiKey) {
+  if (provider === 'openai' && openaiKey) {
     try {
       const oaiRes = await transcribeViaWhisperApiAsync(
         filePath,
@@ -576,7 +598,7 @@ export async function transcribeAudioFilePathAsync(
 
   // 4. Groq Whisper API
   const groqKey = resolveApiKey(options.groqApiKey, 'keys.groq', 'GROQ_API_KEY');
-  if (groqKey) {
+  if (provider === 'groq' && groqKey) {
     try {
       const groqRes = await transcribeViaWhisperApiAsync(
         filePath,
@@ -609,7 +631,7 @@ export async function transcribeAudioFilePathAsync(
     success: false,
     transcript: '',
     provider: 'unconfigured',
-    error: 'No audio STT provider configured. Set GEMINI_API_KEY, OPENAI_API_KEY, GROQ_API_KEY, or BRAIN_STT_CMD.',
+    error: 'Selected audio STT provider unavailable. Configure BRAIN_STT_PROVIDER and its credentials or local command.',
   };
 }
 
@@ -706,6 +728,10 @@ export async function analyzeVideoFilePathAsync(
   const hasTestInjection = Boolean(options.fetchFn || customAudioFetch);
   if (isTestEnvironment() && !hasTestInjection) {
     return { success: false, summary: '', provider: 'test-disabled', error: 'Video analysis disabled in test mode without mock fetchFn.' };
+  }
+  const videoProvider = String(options.provider ?? process.env.BRAIN_VIDEO_PROVIDER ?? config.get('media.videoProvider', 'auto')).trim().toLowerCase();
+  if (!['auto', 'gemini', 'google', ''].includes(videoProvider)) {
+    return { success: false, summary: '', provider: 'unavailable', error: 'Selected video provider does not have an implemented video-analysis adapter. No alternate provider was called.' };
   }
   const geminiKey = resolveApiKey(options.geminiApiKey, 'keys.gemini', 'GEMINI_API_KEY');
   if (!geminiKey) {

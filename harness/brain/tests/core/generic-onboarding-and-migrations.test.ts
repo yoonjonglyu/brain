@@ -96,6 +96,16 @@ async function run(): Promise<void> {
     assert.strictEqual(applied.stages.planner, 'gpt-6-astra');
     assert.strictEqual(applied.stages.worker, 'gpt-6.1-sol');
 
+    // A custom endpoint with no vendor preset must not inherit Google/Ollama IDs.
+    modelManager.upsertEndpoint('fixture-custom', { type: 'openai', baseURL: 'http://127.0.0.1:1/v1', apiKeyConfig: null });
+    modelManager.addModel('fixture-custom-model', { endpoint: 'fixture-custom', modelName: 'fixture', contextWindow: 8192 });
+    const custom = modelManager.applyProviderDefaults('fixture-custom');
+    assert.equal(custom.defaultModel, 'fixture-custom-model');
+    assert.ok(Object.values(custom.stages).every(id => id === 'fixture-custom-model'));
+    assert.ok(Object.values(custom.specialized).every(id => id === 'fixture-custom-model'));
+    modelManager.applyProviderDefaults('openai');
+    modelManager.removeEndpoint('fixture-custom', { force: true });
+
     // 4. Bundled skill diff detection (CRLF-safe normalized SHA-256)
     const bundledSkills = path.join(tmpRoot, 'bundled-skills');
     const userSkills = path.join(tmpRoot, 'user-skills');

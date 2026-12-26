@@ -6,6 +6,7 @@ import path from 'path';
 import { test } from 'node:test';
 import {
   analyzeVideoAttachmentsAsync,
+  analyzeVideoFilePathAsync,
   extractAttachmentsFromMessage,
   inferAudioMimeType,
   inferVideoMimeType,
@@ -246,6 +247,43 @@ test('transcribeAudioFilePathAsync retries fallback Gemini audio model on HTTP 4
   } finally {
     if (prevAudioModel === undefined) delete process.env.BRAIN_AUDIO_MODEL;
     else process.env.BRAIN_AUDIO_MODEL = prevAudioModel;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+
+test('explicit OpenAI STT and unavailable local STT never send audio to Gemini', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-stt-policy-'));
+  const audio = path.join(tmpDir, 'synthetic.wav');
+  fs.writeFileSync(audio, Buffer.from('fixture'));
+  const calls: string[] = [];
+  const fetchFn = (async (url: any) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({ text: 'fixture' }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const selected = await transcribeAudioFilePathAsync(audio, {
+      provider: 'openai', sttCmd: '', geminiApiKey: 'fixture-gemini',
+      openaiApiKey: 'fixture-openai', groqApiKey: '', fetchFn,
+    });
+    assert.equal(selected.provider, 'openai-whisper');
+    assert.deepEqual(calls, ['https://api.openai.com/v1/audio/transcriptions']);
+    calls.length = 0;
+    const local = await transcribeAudioFilePathAsync(audio, {
+      provider: 'local', sttCmd: '', geminiApiKey: 'fixture-gemini',
+      openaiApiKey: 'fixture-openai', fetchFn,
+    });
+    assert.equal(local.success, false);
+    assert.equal(calls.length, 0);
+    const ambiguous = await transcribeAudioFilePathAsync(audio, { provider: 'auto', sttCmd: '', geminiApiKey: 'fixture-gemini', openaiApiKey: 'fixture-openai', groqApiKey: '', fetchFn });
+    assert.equal(ambiguous.success, false);
+    assert.equal(calls.length, 0);
+    const disabledVideo = await analyzeVideoFilePathAsync(audio, {
+      provider: 'openai', geminiApiKey: 'fixture-gemini', fetchFn,
+    });
+    assert.equal(disabledVideo.success, false);
+    assert.equal(calls.length, 0);
+  } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
