@@ -121,7 +121,22 @@ export class AgentLoop {
     const excludedSchemaModels = new Set<string>();
     const modelXmlBreachCounts = new Map<string, number>();
     let loopCompactedSummary: string | null = null;
-    const fatigueMonitor = new SessionFatigueMonitor();
+    const fatigueMonitor = SessionFatigueMonitor.fromState((session.context?.runtime as any)?.fatigueState);
+    let lastAlertedFatigueLevel = fatigueMonitor.getSnapshot().level;
+    const recordFatigue = (event: Parameters<SessionFatigueMonitor['record']>[0]) => {
+      const snap = fatigueMonitor.record(event);
+      if ((snap.level === 'fatigued' || snap.level === 'critical') && snap.level !== lastAlertedFatigueLevel) {
+        lastAlertedFatigueLevel = snap.level;
+        logger.warn(`[Engine][Nociception] Session fatigue reached ${snap.level} (${snap.score}/100, source=${snap.dominantPainSource || 'mixed'}, action=${snap.recommendation}).`);
+        if (onProgress) {
+          onProgress({
+            type: 'status',
+            message: `Session fatigue ${snap.level} (${snap.score}/100) — recommended: ${snap.recommendation}`,
+          });
+        }
+      }
+      return snap;
+    };
 
     const isSessionAborted = (): boolean => Boolean(getActiveAbortSignal(session)?.aborted);
     const buildSessionAbortResult = (): EngineResult => {
@@ -280,7 +295,7 @@ export class AgentLoop {
             ...(dollRemaining !== undefined ? { dollRemainingTokens: dollRemaining } : {}),
             ...(pendingImages.length > 0 ? { images: pendingImages } : {}),
             onCompacted: (compactionRes: any) => {
-              fatigueMonitor.record({ kind: 'compaction', level: Number(compactionRes?.level) || 1 });
+              recordFatigue({ kind: 'compaction', level: Number(compactionRes?.level) || 1 });
               // Keep full in-turn history non-destructively so fallback to larger-window models restores full context
               const nextSum = typeof compactionRes?.compactedChatSummary === 'string'
                 ? compactionRes.compactedChatSummary.trim()
@@ -303,6 +318,9 @@ export class AgentLoop {
         // Reset security breach tracker on successful harness execution
         consecutiveSecurityBreaches = 0;
       } catch (err: any) {
+        if (requestedStepModel) {
+          proprioceptionMonitor.recordModelLatency(String(requestedStepModel), Date.now() - stepStartMs, false);
+        }
         if (isSessionAborted()) {
           return buildSessionAbortResult();
         }
@@ -320,7 +338,7 @@ export class AgentLoop {
           logger.warn(`[Engine] Guardrail violation caught (iter ${iteration}, category=${err.category}): ${err.message}`);
           if (err.category === 'xml_format') {
             consecutiveXmlFailures++;
-            fatigueMonitor.record({ kind: 'xml_retry' });
+            recordFatigue({ kind: 'xml_retry' });
             if (err.modelId) {
               const nextCount = (modelXmlBreachCounts.get(err.modelId) || 0) + 1;
               modelXmlBreachCounts.set(err.modelId, nextCount);
@@ -345,7 +363,7 @@ export class AgentLoop {
             }
           } else {
             consecutiveSecurityBreaches++;
-            fatigueMonitor.record({ kind: 'security_breach' });
+            recordFatigue({ kind: 'security_breach' });
             if (consecutiveSecurityBreaches >= maxSecurityBreaches) {
               return this._buildLoopBreakerResult(
                 'security',
@@ -475,10 +493,14 @@ export class AgentLoop {
           helpers.truncateForHistory
         );
         adaptive?.observe(dispatchRes.adaptiveEvidence);
-        if (toolGuardrailTracker.failureStreak > 0) {
-          fatigueMonitor.record({ kind: 'tool_failure', errorCategory: toolGuardrailTracker.lastToolName || 'tool' });
+        const fsig = dispatchRes.fatigueSignals;
+        if (fsig?.failed || toolGuardrailTracker.failureStreak > 0) {
+          recordFatigue({ kind: 'tool_failure', errorCategory: fsig?.errorCategory || toolGuardrailTracker.lastToolName || 'tool' });
         } else {
-          fatigueMonitor.record({ kind: 'tool_success' });
+          recordFatigue({ kind: 'tool_success', mutating: Boolean(fsig?.mutatingSuccess) });
+        }
+        if (fsig?.duplicateWarning) {
+          recordFatigue({ kind: 'duplicate_warning' });
         }
         if (isSessionAborted()) {
           return buildSessionAbortResult();
@@ -504,6 +526,7 @@ export class AgentLoop {
       }
 
       if (actionType === 'final_response' && parsed.final_response) {
+        recordFatigue({ kind: 'turn_completed', clean: consecutiveXmlFailures === 0 && consecutiveSecurityBreaches === 0 });
         const dispatchRes = responseDispatcher.handleFinalResponse(parsed, ctx, helpers.formatOutput);
         if (dispatchRes.result) {
           if (adaptive?.hasUnresolvedDesktopOutcome()) {
@@ -561,6 +584,7 @@ export class AgentLoop {
       if (session?.context) {
         const rt = (session.context.runtime = session.context.runtime || {});
         (rt as any).fatigue = fatigueMonitor.getSnapshot();
+        (rt as any).fatigueState = fatigueMonitor.toState();
       }
       resetTurnEphemeral(session, {
         preserveForInterrupt: preservedForInterrupt,

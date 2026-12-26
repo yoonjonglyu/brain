@@ -262,9 +262,26 @@ export class SessionFatigueMonitor {
   private state: FatigueState;
   private readonly thresholds: FatigueThresholds;
 
-  constructor(thresholds: Partial<FatigueThresholds> = {}) {
+  constructor(thresholds: Partial<FatigueThresholds> = {}, initialState?: Partial<FatigueState> | null) {
     this.thresholds = { ...DEFAULT_FATIGUE_THRESHOLDS, ...thresholds };
-    this.state = createInitialFatigueState();
+    const base = createInitialFatigueState();
+    if (initialState && typeof initialState === 'object') {
+      this.state = {
+        ...base,
+        ...initialState,
+        errorCategoryCounts: { ...base.errorCategoryCounts, ...(initialState.errorCategoryCounts || {}) },
+        sourceWeights: { ...base.sourceWeights, ...(initialState.sourceWeights || {}) },
+      };
+    } else {
+      this.state = base;
+    }
+  }
+
+  public static fromState(
+    savedState: Partial<FatigueState> | null | undefined,
+    thresholds: Partial<FatigueThresholds> = {}
+  ): SessionFatigueMonitor {
+    return new SessionFatigueMonitor(thresholds, savedState);
   }
 
   public record(event: FatigueSignalEvent): FatigueSnapshot {
@@ -274,6 +291,14 @@ export class SessionFatigueMonitor {
 
   public getSnapshot(): FatigueSnapshot {
     return evaluateFatigueSnapshot(this.state, this.thresholds);
+  }
+
+  public toState(): FatigueState {
+    return {
+      ...this.state,
+      errorCategoryCounts: { ...this.state.errorCategoryCounts },
+      sourceWeights: { ...this.state.sourceWeights },
+    };
   }
 
   public reset(): void {

@@ -49,6 +49,12 @@ export interface ActionDispatchResult {
   action: 'continue' | 'return' | 'break';
   nextInput?: TurnInput;
   adaptiveEvidence?: AdaptiveEvidence;
+  fatigueSignals?: {
+    failed: boolean;
+    mutatingSuccess: boolean;
+    duplicateWarning: boolean;
+    errorCategory?: string;
+  };
   result?: EngineResult;
 }
 

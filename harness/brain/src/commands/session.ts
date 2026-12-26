@@ -6,6 +6,7 @@ import modelManager from '../models/index.js';
 import approvalGrantManager from '../guards/approval-grants.js';
 import profileMemory from '../core/memory/profile-memory.js';
 import stateManager from '../infra/state/index.js';
+import proprioceptionMonitor from '../infra/telemetry/index.js';
 import type { SlashCommandHandler, CommandContext, CommandExecutionResult } from './types.js';
 
 export const profileHandler: SlashCommandHandler = {
@@ -283,6 +284,13 @@ export const statusHandler: SlashCommandHandler = {
     const pipelineSummary = stages.planner
       ? `[Plan] ${stages.planner} ➡️ [Work] ${stages.worker} ➡️ [Verify] ${stages.verifier}`
       : 'Single Model';
+    const fatigue: any = (session.context?.runtime as any)?.fatigue;
+    const fatigueSummary = fatigue
+      ? `${fatigue.level} (${fatigue.score}/100${fatigue.dominantPainSource ? `, top=${fatigue.dominantPainSource}` : ''}, action=${fatigue.recommendation})`
+      : 'fresh (0/100)';
+    const host = proprioceptionMonitor.sample();
+    const walMb = Math.round((host.storage.walTotalBytes / (1024 * 1024)) * 10) / 10;
+    const hostSummary = `${host.pressureLevel} (RAM ${Math.round(host.memory.usedRatio * 100)}%, WAL ${walMb}MB, maxParallel=${host.recommendedParallelism}${host.preferCompactContext ? ', compact-prefer' : ''})`;
 
     return {
       output: `=== 📊 Session & Agent Runtime Status ===\n` +
@@ -296,6 +304,8 @@ export const statusHandler: SlashCommandHandler = {
         `• Approval Mode: ${approvalBadge} (${grantCount} saved grants)\n` +
         `• 3-Stage Pipeline: ${pipelineSummary}\n` +
         `• Plan Mode: ${planMode}\n` +
+        `• Session Fatigue: ${fatigueSummary}\n` +
+        `• Host Telemetry: ${hostSummary}\n` +
         `• History Length: ${historyLen} turns\n` +
         `• Working Memory Items: ${memItems.length} items recorded`,
       stats: { apiCalls: 0, tokens: 0 },

@@ -62,16 +62,23 @@ function runTests() {
     console.log('  ✅ Productive recovery & decay verified.');
   }
 
-  // 4. Reset clears all accumulators
+  // 4. Multi-turn state persistence (toState / fromState) & Reset
   {
     const mon = new SessionFatigueMonitor();
     mon.record({ kind: 'security_breach' });
-    mon.reset();
-    const snap = mon.getSnapshot();
+    mon.record({ kind: 'duplicate_warning' });
+    const saved = mon.toState();
+    const restored = SessionFatigueMonitor.fromState(saved);
+    assert.strictEqual(restored.getSnapshot().score, 39);
+    assert.strictEqual(restored.getSnapshot().securityBreaches, 1);
+    assert.strictEqual(restored.getSnapshot().duplicateWarnings, 1);
+
+    restored.reset();
+    const snap = restored.getSnapshot();
     assert.strictEqual(snap.score, 0);
     assert.strictEqual(snap.securityBreaches, 0);
     assert.strictEqual(snap.dominantPainSource, null);
-    console.log('  ✅ Reset semantics verified.\n');
+    console.log('  ✅ Multi-turn persistence & reset semantics verified.\n');
   }
 
   console.log('🎉 All Nociception / Fatigue Monitor tests passed!');

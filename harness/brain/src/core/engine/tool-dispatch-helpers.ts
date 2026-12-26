@@ -320,3 +320,30 @@ export function updateWorkingMemoryAndAssetCache(
     }
   }
 }
+
+/**
+ * Pure Zone B bounded-concurrency runner preserving input order.
+ * Caps parallel read-only tool batches according to host proprioception pressure.
+ */
+export async function runWithConcurrencyLimit<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const concurrency = Math.max(1, Math.min(items.length, Math.floor(limit) || 1));
+  if (concurrency >= items.length) {
+    return Promise.all(items.map((item, idx) => worker(item, idx)));
+  }
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  const runWorker = async () => {
+    while (true) {
+      const idx = cursor++;
+      if (idx >= items.length) break;
+      results[idx] = await worker(items[idx], idx);
+    }
+  };
+  await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
+  return results;
+}

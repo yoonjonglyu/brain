@@ -12,6 +12,7 @@ import type { Session, TurnInput, TurnFeedbackPayload } from 'types';
 import modelManager from '../models/index.js';
 import { resolveModelCapabilities } from '../models/capabilities.js';
 import orchestrator from '../core/skills/orchestrator.js';
+import proprioceptionMonitor from '../infra/telemetry/index.js';
 
 export type GuardrailErrorCategory = 'xml_format' | 'security';
 
@@ -106,9 +107,13 @@ export class Harness {
     // 1. Validate context budget and trigger 4-stage compaction (reflecting routed/healthy model capabilities/contextWindow)
     const targetModelSettings = modelManager.getModelSettings ? modelManager.getModelSettings(modelOverride) : null;
     const targetLimit = targetModelSettings?.contextWindow || null;
-    const resolvedCapabilities = modelManager.getModelCapabilities
+    const baseCapabilities = modelManager.getModelCapabilities
       ? modelManager.getModelCapabilities(modelOverride || undefined)
       : resolveModelCapabilities(targetModelSettings || undefined, modelManager.modelDefaults);
+    const hostPressure = proprioceptionMonitor.sample();
+    const resolvedCapabilities = hostPressure.preferCompactContext && !baseCapabilities?.compactPromptMode
+      ? { ...baseCapabilities, compactPromptMode: true }
+      : baseCapabilities;
     options.modelCapabilities = resolvedCapabilities;
     const budgetOptions = {
       ...options,

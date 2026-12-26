@@ -18,12 +18,14 @@ import { formatCompactToolArgs } from '../../protocol/builder.js';
 import { desktopObservationEvidence, isDesktopInput, structuredOutcome, type AdaptiveEvidence } from './adaptive-execution.js';
 import { getOutboundAttachments, snapshotInterruptState } from '../session/turn-scope.js';
 import type { StepContext, ActionDispatchResult } from './types.js';
+import proprioceptionMonitor from '../../infra/telemetry/index.js';
 import {
   canRunReadOnlyInParallel,
   computeDesktopInputSignature,
   enrichBrainHomeEnoentHint,
   extractAndStripVisionImages,
   isDesktopGuiTool,
+  runWithConcurrencyLimit,
   syncPullHydrationState,
   updateWorkingMemoryAndAssetCache,
 } from './tool-dispatch-helpers.js';
@@ -377,26 +379,25 @@ export class ResponseDispatcher {
         }
       }
     } else {
-      executed = await Promise.all(
-        toolCalls.map(async (tc) => {
-          if ((ctx.session?.context as any)?._activeAbortSignal?.aborted) {
-            return {
-              tc,
-              toolResult: {
-                request_id: tc.request_id,
-                skill: tc.skill,
-                skillName: tc.skillName,
-                success: false,
-                skipped: true,
-                error: 'Skipped because execution was aborted by kill-switch.',
-                summary: `Skipped ${tc.skill}.${tc.skillName} (session aborted).`,
-              },
-            };
-          }
-          const execRes = await executeToolFn(tc, ctx.session, ctx.iteration);
-          return { tc, toolResult: execRes.toolResult };
-        })
-      );
+      const maxParallel = proprioceptionMonitor.sample().recommendedParallelism;
+      executed = await runWithConcurrencyLimit(toolCalls, maxParallel, async (tc) => {
+        if ((ctx.session?.context as any)?._activeAbortSignal?.aborted) {
+          return {
+            tc,
+            toolResult: {
+              request_id: tc.request_id,
+              skill: tc.skill,
+              skillName: tc.skillName,
+              success: false,
+              skipped: true,
+              error: 'Skipped because execution was aborted by kill-switch.',
+              summary: `Skipped ${tc.skill}.${tc.skillName} (session aborted).`,
+            },
+          };
+        }
+        const execRes = await executeToolFn(tc, ctx.session, ctx.iteration);
+        return { tc, toolResult: execRes.toolResult };
+      });
     }
 
     // 3. Aggregate results and check guardrails / circuit breaker
@@ -567,6 +568,12 @@ export class ResponseDispatcher {
         warningNote: feedbackNote,
       },
       adaptiveEvidence,
+      fatigueSignals: {
+        failed: !allBatchSucceeded,
+        mutatingSuccess: allBatchSucceeded && batchHasMutation,
+        duplicateWarning: Boolean(duplicateWarningNote),
+        errorCategory: !allBatchSucceeded ? (ctx.toolGuardrailTracker.lastToolName || 'tool') : undefined,
+      },
     };
   }
 
