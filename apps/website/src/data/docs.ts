@@ -298,8 +298,33 @@ export const DOC_PAGES: DocPage[] = [
           content: `brain yongyeon            # From global npm install\nnpm run yongyeon:serve    # From monorepo checkout\n# Open http://127.0.0.1:3299`,
         },
         body: {
-          ko: 'Three.js r187과 @pixiv/three-vrm 3.7.0을 사용해 수묵 연못, 등롱, 정자 환경 위에 Aria VRM 아바타를 렌더링하고 dolls.db를 읽기 전용 미러로 반영합니다. 에이전트는 yongyeon_world.statusAsync / startAsync / stopAsync 도구로 용연 서버를 직접 켜고 끌 수 있습니다.',
-          en: 'Renders the Aria VRM avatar inside an ink-wash pond sanctuary using Three.js r187 and @pixiv/three-vrm 3.7.0, mirroring dolls.db read-only. Agents can also manage the server directly via yongyeon_world.statusAsync, startAsync, and stopAsync.',
+          ko: 'Three.js r187과 @pixiv/three-vrm 3.7.0을 사용해 수묵 연못, 등롱, 정자 환경 위에 Aria VRM 아바타와 Aria Live Studio를 렌더링하고 dolls.db를 읽기 전용 미러로 반영합니다. 에이전트는 yongyeon_world.statusAsync / startAsync / stopAsync 도구로 용연 서버를 직접 켜고 끌 수 있습니다.',
+          en: 'Renders the Aria VRM avatar and Aria Live Studio inside an ink-wash pond sanctuary using Three.js r187 and @pixiv/three-vrm 3.7.0, mirroring dolls.db read-only. Agents can also manage the server directly via yongyeon_world.statusAsync, startAsync, and stopAsync.',
+        },
+      },
+      {
+        heading: { ko: 'Dolls 단일 하네스 정체성 (Aria)', en: 'Dolls Single-Harness Identity (Aria)' },
+        bullets: {
+          ko: [
+            'Zero Core Coupling: 미장착 시 추가 토큰 0, DB 쓰기 0을 보장합니다.',
+            '결정론적 <doll_identity>: work(low) · 대화(medium) · 자율(full) 강도에 맞춰 280토큰 목표 이내로 조립합니다.',
+            '7종 투명 SD 스티커: idle · working · observing · awaiting · success · sweating · resting 상태를 0-토큰으로 매핑합니다.',
+            'Fail-Closed 자율 Heartbeat & 유계 진화: dollAllowedTools 화이트리스트, Quiet Hours, evidenceCount >= 3 신념 승격, /doll rollback 지원.',
+          ],
+          en: [
+            'Zero Core Coupling: guarantees 0 extra tokens and 0 DB writes when unmounted.',
+            'Deterministic <doll_identity>: scales within a 280-token target across work, chat, and autonomous heartbeats.',
+            '7 transparent SD stickers: maps idle, working, observing, awaiting, success, sweating, and resting with 0 extra tokens.',
+            'Fail-Closed Heartbeat & bounded evolution: dollAllowedTools allowlist, Quiet Hours, evidenceCount >= 3 promotion, and /doll rollback.',
+          ],
+        },
+        code: {
+          label: 'Doll Slash Commands',
+          content: `/doll init Aria
+/doll status
+/doll density expressive
+/doll heartbeat --dry-run
+/plugin install yongyeon-bridge`,
         },
       },
     ],
@@ -336,6 +361,23 @@ export const DOC_PAGES: DocPage[] = [
               ['Modules & Interfaces', 'Dolls, RSI, Live Control, CLI, Gateway, Web Cockpit'],
             ],
           },
+        },
+      },
+      {
+        heading: { ko: '생체 모사 계통 & Invariant #6', en: 'Biomimetic Systems & Invariant #6' },
+        bullets: {
+          ko: [
+            'Two-Zone 복잡성 경계: 복잡한 조율(Zone A)과 문맥 무지 원자 도구(Zone B)를 엄격히 분리합니다.',
+            'Invariant #6 (타입 기반 내부 경계): src/core/ 내부는 순수 TypeScript DTO만 유통하고 XML 직렬화는 LLM 경계에서만 수행합니다.',
+            '통각(Nociception) 피로 누적계: 멀티턴 반복 오류·재시도 피로를 추적해 턴 회복 및 /status 경고를 제공합니다.',
+            '고유수용감각(Proprioception) 호스트 텔레메트리: 실시간 CPU·RAM·WAL 크기·LLM 지연을 감지해 호스트 압박 시 컨텍스트 압축 반사를 수행합니다.',
+          ],
+          en: [
+            'Two-Zone Complexity Boundary: strictly isolates Zone A orchestration from context-blind Zone B atomic tools.',
+            'Invariant #6 (Typed Internal Boundary): src/core/ passes pure TypeScript DTOs only; XML serialization happens strictly at the LLM wire boundary.',
+            'Nociception Fatigue Monitor: tracks multi-turn error/retry fatigue with clean-turn recovery and live /status alerts.',
+            'Proprioception Host Telemetry: senses live CPU, RAM, SQLite WAL size, and LLM latency to trigger compact-context reflexes under host pressure.',
+          ],
         },
       },
     ],

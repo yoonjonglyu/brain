@@ -138,11 +138,11 @@ export const PILLARS: Array<{
     },
   },
   {
-    eyebrow: { ko: '03 · 6계층 순수 DAG', en: '03 · 6-Layer Pure DAG' },
-    title: { ko: '유지보수 가능한 모듈러 모놀리스', en: 'Structured modular monolith architecture' },
+    eyebrow: { ko: '03 · Two-Zone & 순수 DAG', en: '03 · Two-Zone & Pure DAG' },
+    title: { ko: '생체 모사 경계와 6대 불변 원칙', en: 'Biomimetic boundaries locked in CI' },
     body: {
-      ko: 'Kernel → Infra → Guards → Models → Core → Modules & Interfaces 단방향 의존 구조로 순환 참조를 제거했습니다. 백업·업데이트·RSI 패치 경계가 명확합니다.',
-      en: 'Strict one-way dependencies across Kernel, Infra, Guards, Models, Core, and Modules keep backups, updates, and RSI patch boundaries predictable.',
+      ko: 'Zero-SCC 6계층 DAG, Zone A/B 분리, 타입 기반 내부 프로토콜(Invariant #6), 통각 피로 누적계와 고유수용감각 호스트 계측으로 오래 일해도 무너지지 않습니다.',
+      en: 'A zero-SCC 6-layer DAG, Two-Zone separation, typed internal DTOs (Invariant #6), Nociception fatigue sensing, and Proprioception telemetry keep long-horizon sessions reliable.',
     },
   },
 ];

@@ -291,6 +291,15 @@ summary:focus-visible {
   color: var(--asharyu-color-semantic-info-sharp);
 }
 
+.site-hero-motto {
+  margin: 0;
+  font-family: 'Noto Serif KR', var(--asharyu-font-family-serif);
+  font-size: 0.96rem;
+  font-style: italic;
+  color: var(--asharyu-color-semantic-action-sharp);
+  word-break: keep-all;
+}
+
 .site-hero-actions {
   display: flex;
   flex-wrap: wrap;
@@ -542,6 +551,358 @@ summary:focus-visible {
   height: auto;
   border-radius: var(--asharyu-radius-smooth);
   object-fit: contain;
+}
+
+/* ── Biomimetic Visual Atlas & 6 Core Rules ──────────────────────────────── */
+.site-atlas-frame {
+  border: var(--asharyu-stroke-weight-sharp) solid var(--asharyu-color-semantic-border-deep);
+  border-radius: var(--asharyu-radius-smooth);
+  background: var(--asharyu-color-semantic-scale-soft);
+  padding: var(--asharyu-spacing-wide);
+  display: flex;
+  flex-direction: column;
+  gap: var(--asharyu-spacing-base);
+}
+
+[data-theme='dark'] .site-atlas-frame {
+  background: var(--asharyu-color-semantic-scale-deep);
+  border-color: var(--asharyu-color-semantic-scale-sharp);
+}
+
+.site-atlas-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--asharyu-spacing-moderate);
+  flex-wrap: wrap;
+}
+
+.site-atlas-tab {
+  min-height: var(--site-touch-min);
+  padding: 0 var(--asharyu-spacing-base);
+  border: var(--asharyu-stroke-weight-sharp) solid var(--asharyu-color-semantic-border-deep);
+  border-radius: var(--asharyu-radius-gentle);
+  background: var(--asharyu-color-semantic-background);
+  color: var(--asharyu-color-semantic-text);
+  font-family: 'Noto Sans KR', var(--asharyu-font-family-sans);
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: var(--asharyu-interaction-flow-sang-saeng);
+}
+
+[data-theme='dark'] .site-atlas-tab {
+  border-color: var(--asharyu-color-semantic-scale-sharp);
+}
+
+.site-atlas-tab[aria-pressed='true'] {
+  border-color: var(--asharyu-color-semantic-action-primary);
+  background: var(--asharyu-color-semantic-action-subtle);
+  color: var(--asharyu-color-semantic-action-sharp);
+  font-weight: 600;
+}
+
+.site-atlas-canvas {
+  width: 100%;
+  border: var(--asharyu-stroke-weight-sharp) solid var(--asharyu-color-semantic-border-primary);
+  border-radius: var(--asharyu-radius-gentle);
+  background: #0d1117;
+  padding: var(--asharyu-spacing-base);
+  overflow: hidden;
+}
+
+.site-atlas-canvas img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.site-atlas-caption {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--asharyu-color-semantic-info-soft);
+  word-break: keep-all;
+}
+
+[data-theme='dark'] .site-atlas-caption {
+  color: var(--asharyu-color-semantic-info-sharp);
+}
+
+.site-rules-grid {
+  margin-top: var(--asharyu-spacing-wide);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--asharyu-spacing-base);
+}
+
+.site-rule-card {
+  min-width: 0;
+  padding: var(--asharyu-spacing-base);
+  border: var(--asharyu-stroke-weight-sharp) solid var(--asharyu-color-semantic-border-primary);
+  border-radius: var(--asharyu-radius-gentle);
+  background: var(--asharyu-color-semantic-background);
+  display: flex;
+  flex-direction: column;
+  gap: var(--asharyu-spacing-fine);
+}
+
+[data-theme='dark'] .site-rule-card {
+  border-color: var(--asharyu-color-semantic-scale-sharp);
+}
+
+.site-rule-card h3 {
+  margin: 0;
+  font-family: 'Noto Serif KR', var(--asharyu-font-family-serif);
+  font-size: 1.02rem;
+  font-weight: 600;
+}
+
+.site-rule-card p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--asharyu-color-semantic-info-soft);
+  word-break: keep-all;
+}
+
+[data-theme='dark'] .site-rule-card p {
+  color: var(--asharyu-color-semantic-info-sharp);
+}
+
+/* ── Yongyeon 3D Sanctuary & Interactive Aria Doll Showcase ─────────────── */
+.site-yongyeon-stage {
+  border: var(--asharyu-stroke-weight-sharp) solid var(--asharyu-color-semantic-border-deep);
+  border-radius: var(--asharyu-radius-smooth);
+  background: var(--asharyu-color-semantic-scale-soft);
+  overflow: hidden;
+}
+
+[data-theme='dark'] .site-yongyeon-stage {
+  background: var(--asharyu-color-semantic-scale-deep);
+  border-color: var(--asharyu-color-semantic-scale-sharp);
+}
+
+.site-yongyeon-media {
+  width: 100%;
+  background: #0b1015;
+  border-bottom: var(--asharyu-stroke-weight-sharp) solid var(--asharyu-color-semantic-border-primary);
+  overflow: hidden;
+}
+
+.site-yongyeon-media img {
+  display: block;
+  width: 100%;
+  max-height: 460px;
+  object-fit: cover;
+}
+
+.site-yongyeon-body {
+  padding: var(--asharyu-spacing-wide);
+  display: flex;
+  flex-direction: column;
+  gap: var(--asharyu-spacing-base);
+}
+
+.site-yongyeon-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--asharyu-spacing-fine);
+}
+
+.site-yongyeon-copy {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--asharyu-spacing-wide);
+  flex-wrap: wrap;
+}
+
+.site-yongyeon-copy h3 {
+  margin: 0 0 var(--asharyu-spacing-fine);
+  font-family: 'Noto Serif KR', var(--asharyu-font-family-serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.site-doll-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: var(--asharyu-spacing-wide);
+  align-items: stretch;
+}
+
+.site-doll-stage {
+  border: var(--asharyu-stroke-weight-sharp) solid var(--asharyu-color-semantic-border-deep);
+  border-radius: var(--asharyu-radius-smooth);
+  background: var(--asharyu-color-semantic-scale-soft);
+  padding: var(--asharyu-spacing-wide);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--asharyu-spacing-base);
+}
+
+[data-theme='dark'] .site-doll-stage {
+  background: var(--asharyu-color-semantic-scale-deep);
+  border-color: var(--asharyu-color-semantic-scale-sharp);
+}
+
+.site-doll-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--asharyu-spacing-fine);
+  flex-wrap: wrap;
+}
+
+.site-doll-preview {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: var(--asharyu-spacing-base);
+  align-items: center;
+  padding: var(--asharyu-spacing-base);
+  border-radius: var(--asharyu-radius-gentle);
+  background: var(--asharyu-color-semantic-background);
+  border: var(--asharyu-stroke-weight-sharp) solid var(--asharyu-color-semantic-border-primary);
+}
+
+[data-theme='dark'] .site-doll-preview {
+  border-color: var(--asharyu-color-semantic-scale-sharp);
+}
+
+.site-doll-sticker-hero {
+  width: 168px;
+  height: 168px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto;
+}
+
+.site-doll-caption {
+  display: flex;
+  flex-direction: column;
+  gap: var(--asharyu-spacing-fine);
+  min-width: 0;
+}
+
+.site-doll-caption strong {
+  font-family: 'Noto Serif KR', var(--asharyu-font-family-serif);
+  font-size: 1.08rem;
+}
+
+.site-doll-trigger {
+  font-family: 'JetBrains Mono', var(--asharyu-font-family-mono);
+  font-size: 0.78rem;
+  color: var(--asharyu-color-semantic-action-sharp);
+  word-break: keep-all;
+}
+
+.site-doll-quote {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--asharyu-color-semantic-info-soft);
+  word-break: keep-all;
+}
+
+[data-theme='dark'] .site-doll-quote {
+  color: var(--asharyu-color-semantic-info-sharp);
+}
+
+.site-sticker-picker {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--asharyu-spacing-compact);
+}
+
+.site-sticker-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border: var(--asharyu-stroke-weight-sharp) solid var(--asharyu-color-semantic-border-primary);
+  border-radius: var(--asharyu-radius-delicate);
+  background: var(--asharyu-color-semantic-background);
+  color: var(--asharyu-color-semantic-text);
+  cursor: pointer;
+  transition: var(--asharyu-interaction-flow-sang-saeng);
+}
+
+[data-theme='dark'] .site-sticker-chip {
+  border-color: var(--asharyu-color-semantic-scale-sharp);
+}
+
+.site-sticker-chip img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+
+.site-sticker-chip span {
+  font-family: 'JetBrains Mono', var(--asharyu-font-family-mono);
+  font-size: 0.68rem;
+  line-height: 1.1;
+}
+
+.site-sticker-chip[aria-pressed='true'] {
+  border-color: var(--asharyu-color-semantic-action-primary);
+  background: var(--asharyu-color-semantic-action-subtle);
+  box-shadow: var(--asharyu-elevation-dam-muk);
+}
+
+.site-doll-pillars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--asharyu-spacing-moderate);
+  align-content: start;
+}
+
+.site-doll-card {
+  min-width: 0;
+  padding: var(--asharyu-spacing-base);
+  border: var(--asharyu-stroke-weight-sharp) solid var(--asharyu-color-semantic-border-primary);
+  border-radius: var(--asharyu-radius-gentle);
+  background: var(--asharyu-color-semantic-background);
+  display: flex;
+  flex-direction: column;
+  gap: var(--asharyu-spacing-fine);
+}
+
+[data-theme='dark'] .site-doll-card {
+  border-color: var(--asharyu-color-semantic-scale-sharp);
+}
+
+.site-doll-card h3 {
+  margin: 0;
+  font-family: 'Noto Serif KR', var(--asharyu-font-family-serif);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.site-doll-card p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--asharyu-color-semantic-info-soft);
+  word-break: keep-all;
+}
+
+[data-theme='dark'] .site-doll-card p {
+  color: var(--asharyu-color-semantic-info-sharp);
+}
+
+.site-doll-cmd {
+  grid-column: 1 / -1;
+  padding: var(--asharyu-spacing-moderate) var(--asharyu-spacing-base);
+  border: var(--asharyu-stroke-weight-sharp) solid var(--asharyu-color-semantic-border-deep);
+  border-radius: var(--asharyu-radius-gentle);
+  background: var(--asharyu-color-semantic-scale-soft);
+  font-family: 'JetBrains Mono', var(--asharyu-font-family-mono);
+  font-size: 0.8rem;
+  overflow-x: auto;
+}
+
+[data-theme='dark'] .site-doll-cmd {
+  background: var(--asharyu-color-semantic-scale-deep);
+  border-color: var(--asharyu-color-semantic-scale-sharp);
 }
 
 /* ── Setup Configurator ──────────────────────────────────────────────────── */
@@ -892,16 +1253,16 @@ summary:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .site-pillars {
-    grid-template-columns: 1fr;
-  }
-
-  .site-companion-row {
-    grid-template-columns: 1fr;
-  }
-
+  .site-pillars,
+  .site-rules-grid,
+  .site-doll-grid,
+  .site-companion-row,
   .site-config-grid {
     grid-template-columns: 1fr;
+  }
+
+  .site-sticker-picker {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .site-docs-shell {
@@ -955,7 +1316,19 @@ summary:focus-visible {
     padding: var(--asharyu-spacing-spacious) 0;
   }
 
+  .site-doll-preview {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
+
+  .site-doll-pillars {
+    grid-template-columns: 1fr;
+  }
+
   .site-diagram-frame,
+  .site-atlas-frame,
+  .site-doll-stage,
+  .site-yongyeon-body,
   .site-companion-row,
   .site-output-panel {
     padding: var(--asharyu-spacing-base);

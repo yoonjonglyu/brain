@@ -1,0 +1,268 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 820" width="1280" height="820" role="img" aria-labelledby="btitle bdesc">
+  <title id="btitle">Brain Harness Neuroanatomical Region Map</title>
+  <desc id="bdesc">Detailed sagittal neuroanatomy diagram mapping specific brain regions to Brain Harness deterministic control modules.</desc>
+  <defs>
+    <linearGradient id="bg2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <radialGradient id="cortexGrad" cx="48%" cy="42%" r="58%">
+      <stop offset="0%" stop-color="#1E3A5F" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.96"/>
+    </radialGradient>
+    <style>
+      .title { font-family: 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-size: 21px; font-weight: 700; fill: #F8FAFC; }
+      .subtitle { font-family: 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-size: 12.5px; fill: #94A3B8; }
+      .ct { font-family: 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-size: 12.5px; font-weight: 700; fill: #F8FAFC; }
+      .cs { font-family: 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-size: 10.5px; fill: #CBD5E1; }
+      .cc { font-family: 'Consolas', 'JetBrains Mono', monospace; font-size: 10px; fill: #7DD3FC; }
+      .ca { font-family: 'Consolas', 'JetBrains Mono', monospace; font-size: 10px; fill: #FCD34D; }
+      .cp { font-family: 'Consolas', 'JetBrains Mono', monospace; font-size: 10px; fill: #C4B5FD; }
+      .node-lbl { font-family: 'Segoe UI', 'Malgun Gothic', sans-serif; font-size: 10.5px; font-weight: 700; fill: #F8FAFC; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1280" height="820" rx="18" fill="url(#bg2)"/>
+  <rect x="12" y="12" width="1256" height="796" rx="14" fill="none" stroke="#1E293B" stroke-width="1.5"/>
+
+  <text x="36" y="46" class="title">Brain Neuroanatomy Map — 뇌 부위별 결정론적 제어 모듈 1:1 해부도</text>
+  <text x="36" y="68" class="subtitle">LLM은 대뇌 피질 연합 영역의 연산 기판이며, 아래 17개 해부학적 부위가 입출력·기억·억제·조율을 결정론적으로 지배합니다.</text>
+
+  <!-- ================= CENTRAL SAGITTAL BRAIN DIAGRAM ================= -->
+  <g id="brain-diagram" transform="translate(0, 14)">
+    <!-- Cerebrum Outer Contour (Facing Left = Frontal Lobe) -->
+    <path d="
+      M 452 382
+      C 442 332, 466 258, 526 220
+      C 582 184, 672 178, 738 206
+      C 804 234, 842 296, 836 364
+      C 832 414, 798 446, 756 456
+      C 724 464, 686 462, 650 452
+      C 624 446, 594 456, 558 456
+      C 502 456, 460 426, 452 382 Z"
+      fill="url(#cortexGrad)" stroke="#38BDF8" stroke-width="2.4"/>
+
+    <!-- Cortical Sulci / Lobe Dividers -->
+    <path d="M 628 190 C 618 242, 610 296, 600 344" fill="none" stroke="#38BDF8" stroke-width="1.2" stroke-dasharray="4,4" opacity="0.5"/>
+    <path d="M 526 366 C 588 352, 666 346, 744 358" fill="none" stroke="#38BDF8" stroke-width="1.2" stroke-dasharray="4,4" opacity="0.5"/>
+    <path d="M 738 210 C 742 268, 748 318, 752 356" fill="none" stroke="#38BDF8" stroke-width="1.2" stroke-dasharray="4,4" opacity="0.4"/>
+
+    <!-- Cerebellum (Back-Bottom) -->
+    <path d="
+      M 702 464
+      C 748 458, 798 470, 804 508
+      C 808 540, 774 568, 730 564
+      C 700 562, 682 542, 684 510
+      C 686 484, 690 468, 702 464 Z"
+      fill="#F59E0B" fill-opacity="0.22" stroke="#FBBF24" stroke-width="2"/>
+    <path d="M 704 494 Q 750 486 792 502 M 700 518 Q 748 512 794 526 M 708 542 Q 746 538 780 546" fill="none" stroke="#FCD34D" stroke-width="1.1" opacity="0.7"/>
+
+    <!-- Brainstem / Medulla -->
+    <path d="
+      M 636 444
+      C 656 446, 680 458, 684 484
+      L 678 622
+      C 676 636, 646 638, 636 624
+      L 626 516
+      C 618 486, 622 454, 636 444 Z"
+      fill="#6366F1" fill-opacity="0.28" stroke="#818CF8" stroke-width="2"/>
+
+    <!-- Internal Functional Region Nodes -->
+    <!-- DLPFC (Frontal Top-Left) -->
+    <ellipse cx="520" cy="284" rx="44" ry="26" fill="#0EA5E9" fill-opacity="0.32" stroke="#38BDF8" stroke-width="1.8"/>
+    <text x="520" y="288" text-anchor="middle" class="node-lbl">DLPFC</text>
+
+    <!-- OFC (Frontal Bottom-Left) -->
+    <ellipse cx="496" cy="396" rx="34" ry="20" fill="#F97316" fill-opacity="0.28" stroke="#FB923C" stroke-width="1.8"/>
+    <text x="496" y="400" text-anchor="middle" class="node-lbl">OFC</text>
+
+    <!-- Broca's Area (Inferior Frontal) -->
+    <ellipse cx="556" cy="356" rx="36" ry="20" fill="#06B6D4" fill-opacity="0.32" stroke="#22D3EE" stroke-width="1.8"/>
+    <text x="556" y="360" text-anchor="middle" class="node-lbl">Broca</text>
+
+    <!-- ACC (Cingulate Arch) -->
+    <ellipse cx="586" cy="242" rx="34" ry="18" fill="#EF4444" fill-opacity="0.28" stroke="#F87171" stroke-width="1.8"/>
+    <text x="586" y="246" text-anchor="middle" class="node-lbl">ACC</text>
+
+    <!-- Motor Cortex (Precentral Gyrus) -->
+    <ellipse cx="648" cy="222" rx="42" ry="19" fill="#10B981" fill-opacity="0.32" stroke="#34D399" stroke-width="1.8"/>
+    <text x="648" y="226" text-anchor="middle" class="node-lbl">Motor</text>
+
+    <!-- Basal Ganglia -->
+    <ellipse cx="634" cy="294" rx="40" ry="19" fill="#14B8A6" fill-opacity="0.28" stroke="#2DD4BF" stroke-width="1.6"/>
+    <text x="634" y="298" text-anchor="middle" class="node-lbl">기저핵</text>
+
+    <!-- Thalamus (Central Hub) -->
+    <ellipse cx="656" cy="342" rx="36" ry="20" fill="#3B82F6" fill-opacity="0.38" stroke="#60A5FA" stroke-width="2"/>
+    <text x="656" y="346" text-anchor="middle" class="node-lbl">시상</text>
+
+    <!-- Hypothalamus / Pineal -->
+    <ellipse cx="628" cy="404" rx="42" ry="17" fill="#EC4899" fill-opacity="0.25" stroke="#F472B6" stroke-width="1.6"/>
+    <text x="628" y="408" text-anchor="middle" class="node-lbl">시상하부</text>
+
+    <!-- Amygdala -->
+    <circle cx="574" cy="414" r="18" fill="#DC2626" fill-opacity="0.38" stroke="#F87171" stroke-width="2"/>
+    <text x="574" y="418" text-anchor="middle" class="node-lbl">편도체</text>
+
+    <!-- Hippocampus -->
+    <ellipse cx="696" cy="412" rx="38" ry="18" fill="#8B5CF6" fill-opacity="0.34" stroke="#A78BFA" stroke-width="1.8"/>
+    <text x="696" y="416" text-anchor="middle" class="node-lbl">해마</text>
+
+    <!-- Wernicke's Area -->
+    <ellipse cx="758" cy="322" rx="42" ry="20" fill="#06B6D4" fill-opacity="0.32" stroke="#22D3EE" stroke-width="1.8"/>
+    <text x="758" y="326" text-anchor="middle" class="node-lbl">Wernicke</text>
+
+    <!-- Temporal Neocortex -->
+    <ellipse cx="766" cy="396" rx="46" ry="20" fill="#6366F1" fill-opacity="0.3" stroke="#818CF8" stroke-width="1.8"/>
+    <text x="766" y="400" text-anchor="middle" class="node-lbl">측두엽</text>
+
+    <!-- Insula / mPFC (Partial) -->
+    <ellipse cx="716" cy="264" rx="44" ry="18" fill="#F59E0B" fill-opacity="0.26" stroke="#FBBF24" stroke-width="1.6"/>
+    <text x="716" y="268" text-anchor="middle" class="node-lbl">섬엽·mPFC</text>
+
+    <!-- Planned Slots (DMN / ToM) -->
+    <ellipse cx="792" cy="250" rx="30" ry="15" fill="#A78BFA" fill-opacity="0.16" stroke="#A78BFA" stroke-width="1.6" stroke-dasharray="3,2"/>
+    <text x="792" y="254" text-anchor="middle" class="node-lbl" fill="#DDD6FE">DMN</text>
+
+    <ellipse cx="484" cy="336" rx="28" ry="15" fill="#A78BFA" fill-opacity="0.16" stroke="#A78BFA" stroke-width="1.6" stroke-dasharray="3,2"/>
+    <text x="484" y="340" text-anchor="middle" class="node-lbl" fill="#DDD6FE">ToM</text>
+
+    <!-- Cerebellum & Brainstem Labels -->
+    <text x="746" y="520" text-anchor="middle" class="node-lbl">소뇌</text>
+    <text x="656" y="544" text-anchor="middle" class="node-lbl">뇌간</text>
+    <text x="656" y="558" text-anchor="middle" class="cs">연수</text>
+  </g>
+
+  <!-- ================= LEFT CARDS (Frontal · Language · Guards · Autonomic) ================= -->
+  <g transform="translate(28, 92)">
+    <rect width="380" height="72" rx="9" fill="#131F35" stroke="#38BDF8" stroke-width="1.3"/>
+    <text x="14" y="21" class="ct">배외측 전전두엽 (DLPFC) · 목표 유지 &amp; 계획</text>
+    <text x="14" y="39" class="cs">originalGoal 고정, Plan→Work→Verify 3단계 파이프라인</text>
+    <text x="14" y="58" class="cc">agent-loop.ts · plan-coordinator.ts · adaptive-execution.ts · harness2-loop</text>
+  </g>
+  <polyline points="408,128 456,128 488,280" fill="none" stroke="#38BDF8" stroke-width="1.3"/>
+
+  <g transform="translate(28, 176)">
+    <rect width="380" height="72" rx="9" fill="#131F35" stroke="#F87171" stroke-width="1.3"/>
+    <text x="14" y="21" class="ct">전대상피질 (ACC) · 오류·루프·교착 감지</text>
+    <text x="14" y="39" class="cs">중복 호출·폴링 서킷·연속 실패 감지 및 즉시 개입 (Zone B 분리)</text>
+    <text x="14" y="58" class="cc">core/engine/tool-guardrail-evaluator.ts · harness/index.ts</text>
+  </g>
+  <polyline points="408,212 528,212 560,248" fill="none" stroke="#F87171" stroke-width="1.3"/>
+
+  <g transform="translate(28, 260)">
+    <rect width="380" height="72" rx="9" fill="#131F35" stroke="#22D3EE" stroke-width="1.3"/>
+    <text x="14" y="21" class="ct">브로카 영역 (Broca) · LLM Wire XML 인코딩</text>
+    <text x="14" y="39" class="cs">내부 순수 DTO → XML 단일 송신 직렬화 (Invariant #6)</text>
+    <text x="14" y="58" class="cc">prompts/{index,xml-formatters}.ts · protocol/{builder,renderers}.ts</text>
+  </g>
+  <polyline points="408,296 436,296 520,370" fill="none" stroke="#22D3EE" stroke-width="1.3"/>
+
+  <g transform="translate(28, 344)">
+    <rect width="380" height="72" rx="9" fill="#131F35" stroke="#FB923C" stroke-width="1.3"/>
+    <text x="14" y="21" class="ct">안와전두피질 (OFC) · 위험도 평가 &amp; HITL 승인</text>
+    <text x="14" y="39" class="cs">Risk Tier 1–4 판정, manual/auto/turbo 정책 및 승인 기억</text>
+    <text x="14" y="58" class="cc">guards/{approval-grants,command-classifier,rbac}.ts</text>
+  </g>
+  <polyline points="408,380 432,380 462,410" fill="none" stroke="#FB923C" stroke-width="1.3"/>
+
+  <g transform="translate(28, 428)">
+    <rect width="380" height="72" rx="9" fill="#131F35" stroke="#F87171" stroke-width="1.3"/>
+    <text x="14" y="21" class="ct">편도체 (Amygdala) · 무조건 반사 차단 (Veto)</text>
+    <text x="14" y="39" class="cs">탈옥·경로 탈출·SSRF·위험 셸 명령 무조건 차단 (우회 불가)</text>
+    <text x="14" y="58" class="cc">guards/{output-interceptor,path-guard,ssrf-guard,shell-guard}.ts</text>
+  </g>
+  <polyline points="408,464 532,464 560,440" fill="none" stroke="#F87171" stroke-width="1.3"/>
+
+  <g transform="translate(28, 512)">
+    <rect width="380" height="72" rx="9" fill="#131F35" stroke="#F472B6" stroke-width="1.3"/>
+    <text x="14" y="21" class="ct">시상하부 / 송과체 · 항상성 &amp; 일주기 리듬</text>
+    <text x="14" y="39" class="cs">토큰·비용 예산 균형 유지 및 Cron/Heartbeat 자율 각성</text>
+    <text x="14" y="58" class="cc">core/context/budget.ts · core/budget/* · modules/{tasks,dolls}/*</text>
+  </g>
+  <polyline points="408,548 594,548 618,434" fill="none" stroke="#F472B6" stroke-width="1.3"/>
+
+  <g transform="translate(28, 596)">
+    <rect width="380" height="72" rx="9" fill="#131F35" stroke="#818CF8" stroke-width="1.3"/>
+    <text x="14" y="21" class="ct">뇌간 / 연수 (Brainstem) · 생명 유지 &amp; 영속성</text>
+    <text x="14" y="39" class="cs">DI 컨테이너, SQLite WAL, 서킷브레이커, TPM 페이싱</text>
+    <text x="14" y="58" class="cc">kernel/* · infra/state/{index,session-schema}.ts · sqlite · circuit-breaker</text>
+  </g>
+  <polyline points="408,632 606,632 632,590" fill="none" stroke="#818CF8" stroke-width="1.3"/>
+
+  <g transform="translate(28, 680)">
+    <rect width="380" height="72" rx="9" fill="#1A1730" stroke="#A78BFA" stroke-width="1.3" stroke-dasharray="5,3"/>
+    <text x="14" y="21" class="ct">사회적 뇌 / 마음 이론 (ToM · 예정 슬롯)</text>
+    <text x="14" y="39" class="cs">사용자 숙련도·인지 부하에 따른 설명 깊이·HITL 빈도 동적 조절</text>
+    <text x="14" y="58" class="cp">Planned: src/core/profile/user-state-model.ts</text>
+  </g>
+  <polyline points="408,716 420,716 420,350 456,350" fill="none" stroke="#A78BFA" stroke-width="1.1" stroke-dasharray="4,3"/>
+
+  <!-- ================= RIGHT CARDS (Motor · Routing · Memory · Cerebellum · Planned) ================= -->
+  <g transform="translate(872, 92)">
+    <rect width="380" height="72" rx="9" fill="#131F35" stroke="#34D399" stroke-width="1.3"/>
+    <text x="14" y="21" class="ct">운동 피질 (Motor Cortex · 신설 매핑) · 실행 제어</text>
+    <text x="14" y="39" class="cs">읽기 병렬 / 쓰기 직렬 액션 디스패치 및 실행 생명주기 조율</text>
+    <text x="14" y="58" class="cc">core/engine/{response-dispatcher,tool-dispatch-helpers}.ts</text>
+  </g>
+  <polyline points="872,128 708,128 666,218" fill="none" stroke="#34D399" stroke-width="1.3"/>
+
+  <g transform="translate(872, 176)">
+    <rect width="380" height="72" rx="9" fill="#131F35" stroke="#FBBF24" stroke-width="1.3"/>
+    <text x="14" y="21" class="ct">섬엽 &amp; 내측 전전두엽 (Insula / mPFC · 부분 구현)</text>
+    <text x="14" y="39" class="cs">자아·페르소나·연대기·역할 오케스트레이션 (내부 확신도 확장 예정)</text>
+    <text x="14" y="58" class="ca">core/skills/orchestrator.ts · modules/{dolls,chronicle,character} · self</text>
+  </g>
+  <polyline points="872,212 752,212 728,260" fill="none" stroke="#FBBF24" stroke-width="1.3"/>
+
+  <g transform="translate(872, 260)">
+    <rect width="380" height="72" rx="9" fill="#131F35" stroke="#22D3EE" stroke-width="1.3"/>
+    <text x="14" y="21" class="ct">베르니케 영역 (Wernicke) · XML 디코딩 &amp; 의도</text>
+    <text x="14" y="39" class="cs">LLM XML 출력 파싱·Zod 스키마 검증·시맨틱 의도 매칭</text>
+    <text x="14" y="58" class="cc">protocol/{parser,validator,schema}.ts · core/intent/*</text>
+  </g>
+  <polyline points="872,296 832,296 800,334" fill="none" stroke="#22D3EE" stroke-width="1.3"/>
+
+  <g transform="translate(872, 344)">
+    <rect width="380" height="72" rx="9" fill="#131F35" stroke="#60A5FA" stroke-width="1.3"/>
+    <text x="14" y="21" class="ct">시상 (Thalamus) &amp; 기저핵 (Basal Ganglia)</text>
+    <text x="14" y="39" class="cs">시상: Tier 0/1/2·JIT 스킬 게이팅 / 기저핵: 모델·폴백 라우팅</text>
+    <text x="14" y="58" class="cc">context-router · skill-scorer · preturn-router · fallback-router · models/*</text>
+  </g>
+  <polyline points="872,380 848,380 848,308 674,308" fill="none" stroke="#60A5FA" stroke-width="1.2" stroke-dasharray="3,2"/>
+
+  <g transform="translate(872, 428)">
+    <rect width="380" height="72" rx="9" fill="#131F35" stroke="#818CF8" stroke-width="1.3"/>
+    <text x="14" y="21" class="ct">측두엽 신피질 (Temporal) · 의미 기억 &amp; 지식</text>
+    <text x="14" y="39" class="cs">영구 의미 기억(LTM), 도메인 실패 교훈, 프로젝트 지식 베이스</text>
+    <text x="14" y="58" class="cc">core/memory/{long-term-memory,domain-library}.ts · modules/knowledge/*</text>
+  </g>
+  <polyline points="872,464 832,464 812,412" fill="none" stroke="#818CF8" stroke-width="1.3"/>
+
+  <g transform="translate(872, 512)">
+    <rect width="380" height="72" rx="9" fill="#131F35" stroke="#A78BFA" stroke-width="1.3"/>
+    <text x="14" y="21" class="ct">해마 (Hippocampus) · 에피소드·사실 앵커</text>
+    <text x="14" y="39" class="cs">FactLedger, 프로필 메모리(Schema/Snapshot 분리), 벡터·타임라인</text>
+    <text x="14" y="58" class="cc">profile-memory{,-schema,-snapshot}.ts · vector-index · fact-ledger</text>
+  </g>
+  <polyline points="872,548 820,548 730,432" fill="none" stroke="#A78BFA" stroke-width="1.3"/>
+
+  <g transform="translate(872, 596)">
+    <rect width="380" height="72" rx="9" fill="#131F35" stroke="#FBBF24" stroke-width="1.3"/>
+    <text x="14" y="21" class="ct">소뇌 (Cerebellum · 부분 구현) · 절차적 스킬</text>
+    <text x="14" y="39" class="cs">스킬 로드·파라미터 정규화·레시피 실행 (실행 궤적 미세 보정 예정)</text>
+    <text x="14" y="58" class="ca">core/skills/skill-loader.ts · core/middleware/* · modules/recipes/*</text>
+  </g>
+  <polyline points="872,632 820,632 798,544" fill="none" stroke="#FBBF24" stroke-width="1.3"/>
+
+  <g transform="translate(872, 680)">
+    <rect width="380" height="72" rx="9" fill="#1A1730" stroke="#A78BFA" stroke-width="1.3" stroke-dasharray="5,3"/>
+    <text x="14" y="21" class="ct">디폴트 모드 네트워크 (DMN · 예정 슬롯)</text>
+    <text x="14" y="39" class="cs">유휴 시 자발적 성찰·미완료 목표 정리·장기 기억 모순 해소</text>
+    <text x="14" y="58" class="cp">Planned: src/modules/consolidation/*</text>
+  </g>
+  <polyline points="872,716 856,716 856,264 822,264" fill="none" stroke="#A78BFA" stroke-width="1.1" stroke-dasharray="4,3"/>
+
+  <!-- Bottom Note -->
+  <text x="640" y="788" text-anchor="middle" class="subtitle">실선 테두리 = 구현 완료(Cyan/Green/Red/Indigo) · 황색 = 부분 구현(Amber) · 점선 보라 테두리 = 예정 슬롯(Planned)</text>
+</svg>

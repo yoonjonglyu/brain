@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Accordion, Button, Divider, Tag } from 'asharyu-design-react';
 import { FAQ_ITEMS, PILLARS, SITE_VERSION, type Locale } from '../data/content';
 import { RuntimeDiagram } from '../components/RuntimeDiagram';
+import { BiomimeticAtlasSection } from '../components/BiomimeticAtlasSection';
+import { YongyeonDollShowcase } from '../components/YongyeonDollShowcase';
 import { SetupConfigurator } from '../components/SetupConfigurator';
 
 interface LandingPageProps {
@@ -29,19 +31,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({ locale, onOpenDoc }) =
       <section className="site-hero">
         <span className="site-eyebrow">
           <Tag variant="earth">{SITE_VERSION}</Tag>
-          <span>{locale === 'ko' ? '로컬 퍼스트 · 단일 하네스' : 'Local-First · Single Harness'}</span>
+          <span>{locale === 'ko' ? '로컬 퍼스트 · 생체 모사 퍼스널 AGI' : 'Local-First · Biomimetic Personal AGI'}</span>
         </span>
 
         <h1 className="site-hero-title">
           {locale === 'ko'
-            ? '내 PC에서 조용히 일하는\n개인용 AGI 하네스'
-            : 'A calm, local-first\npersonal AGI harness'}
+            ? '내 PC에서 정교하게 살아 숨 쉬는\n퍼스널 AGI 하네스'
+            : 'A biomimetic, local-first\npersonal AGI harness'}
         </h1>
 
         <p className="site-hero-subtitle">
           {locale === 'ko'
-            ? 'Brain은 모델·도구·기억·승인 정책을 하나의 런타임에 묶습니다. 터미널, 웹 콕핏, 24/7 메신저 게이트웨이, 로컬 오픈소스 음성 STT, 그리고 용연(龍淵) 3D 성소를 원하는 만큼만 켜서 쓰세요.'
-            : 'Brain unifies models, tools, persistent memory, and human-in-the-loop safety inside one local runtime. Enable terminal, web cockpit, 24/7 messaging, offline voice STT, or the Yongyeon 3D sanctuary as you need them.'}
+            ? 'Brain은 언어 모델·결정론적 도구·영구 기억·승인 경계·감각 반사 회로를 하나의 로컬 런타임에 묶습니다. 터미널, 웹 콕핏, 24/7 메신저 게이트웨이, 로컬 오픈소스 음성 STT, 그리고 Aria와 용연(龍淵) 3D 성역을 원하는 만큼만 켜서 쓰세요.'
+            : 'Brain unifies language models, deterministic tools, persistent memory, safety boundaries, and sensory reflex loops inside one local runtime. Enable terminal, web cockpit, 24/7 messaging, offline voice STT, or Aria and the Yongyeon 3D sanctuary as you need them.'}
+        </p>
+
+        <p className="site-hero-motto">
+          {locale === 'ko'
+            ? '“느려도 정교하고 확실해야 한다. 경계가 선명한 시스템만이 오래 살아남는다.”'
+            : '“Precision and certainty over speed. Boundaries define integrity.”'}
         </p>
 
         <div className="site-hero-actions">
@@ -96,40 +104,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ locale, onOpenDoc }) =
 
       <div className="site-container"><Divider /></div>
 
-      {/* ── Aria Doll & Yongyeon 3D Sanctuary Editorial Feature ──────────── */}
-      <section className="site-section">
-        <div className="site-container">
-          <div className="site-companion-row">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--asharyu-spacing-base)', minWidth: 0 }}>
-              <span className="site-eyebrow">
-                {locale === 'ko' ? '선택적 동행 계층 · Dolls & 龍淵' : 'Optional Companion Layer · Dolls & Yongyeon'}
-              </span>
-              <h2 className="site-section-title">
-                {locale === 'ko'
-                  ? '일하는 하네스에 머무는\nAria와 수묵 3D 성소'
-                  : 'Aria and the Yongyeon\nink-wash 3D sanctuary'}
-              </h2>
-              <p className="site-muted" style={{ margin: 0, wordBreak: 'keep-all' }}>
-                {locale === 'ko'
-                  ? '원할 때만 켜는 단일 하네스 동행자 Aria(dolls.db)와 Three.js 수묵 3D 월드 모델 공간 용연(apps/yongyeon)을 제공합니다. 평소 개발·자동화 코어에는 간섭하지 않고 읽기 전용 미러로 상태를 공유합니다.'
-                  : 'Optionally mount Aria (dolls.db) inside the core harness and visit the Yongyeon 3D ink-wash world model (apps/yongyeon). State stays isolated via a read-only SQLite mirror.'}
-              </p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--asharyu-spacing-moderate)' }}>
-                <Button variant="wood" size="sm" onClick={() => onOpenDoc('yongyeon')}>
-                  {locale === 'ko' ? '용연 문서 보기' : 'Explore Yongyeon'}
-                </Button>
-                <Button variant="secondary" size="sm" onClick={() => onOpenDoc('voice')}>
-                  {locale === 'ko' ? '로컬 음성 STT 보기' : 'Local Voice STT'}
-                </Button>
-              </div>
-            </div>
+      {/* ── Biomimetic Visual Atlas & 6 Core Engineering Rules ──────────── */}
+      <BiomimeticAtlasSection locale={locale} onOpenDoc={onOpenDoc} />
 
-            <div className="site-companion-visual">
-              <img src="./aria-sd.png" alt="Aria — Azure Dragon Companion Mascot" />
-            </div>
-          </div>
-        </div>
-      </section>
+      <div className="site-container"><Divider /></div>
+
+      {/* ── Yongyeon 3D Sanctuary & Interactive Aria Doll Showcase ───────── */}
+      <YongyeonDollShowcase locale={locale} onOpenDoc={onOpenDoc} />
 
       <div className="site-container"><Divider /></div>
 
