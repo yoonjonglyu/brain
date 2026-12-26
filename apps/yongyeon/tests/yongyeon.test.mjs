@@ -2080,3 +2080,51 @@ test('live studio parser strips stage tags and HTTP routes enforce isolation & v
     await srv.close();
   }
 });
+
+test('broadcast pending turns are fenced against reset and concurrent requests', async () => {
+  const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false });
+  const { port } = await srv.start();
+  const base = `http://127.0.0.1:${port}`;
+  const post = (route, body) => fetch(base + route, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  let entered, release;
+  const started = new Promise(r => { entered = r; });
+  const delayedReply = new Promise(r => { release = r; });
+  let oldSignal;
+  srv.bridge.chatInLiveStudio = async (_message, ctx) => {
+    oldSignal = ctx.signal;
+    entered();
+    return delayedReply;
+  };
+  try {
+    const pending = post('/api/live/chat', { message: 'old turn' });
+    await started;
+    const duplicate = await post('/api/live/chat', { message: 'concurrent turn' });
+    assert.equal(duplicate.status, 409);
+    const reset = await (await post('/api/live/reset', {})).json();
+    assert.equal(oldSignal.aborted, true);
+    release({ reply: 'stale reply', choices: [], source: 'fixture' });
+    assert.equal((await pending).status, 409);
+    const current = await (await post('/api/live/config', {})).json();
+    assert.equal(current.live.sessionId, reset.live.sessionId);
+    assert.equal(current.live.turns.length, 1);
+    assert.equal((await post('/api/live/chat', { isIdleMonologue: true })).status, 409);
+  } finally {
+    release?.({ reply: 'cleanup' });
+    await srv.close();
+  }
+});
+
+test('TTS selection is explicit and cache separates all normalized synthesis parameters', async () => {
+  const { resolveTtsSelection } = await import('../src/voice/tts-engine.js');
+  assert.equal(resolveTtsSelection({ text: 'test' }).provider, 'browser:local');
+  assert.equal(resolveTtsSelection({ voice: 'edge:ko-KR-SunHiNeural', configuredProvider: 'gemini-tts' }).provider, 'edge-tts');
+  assert.equal(resolveTtsSelection({ voice: 'gemini:Leda', configuredProvider: 'custom-url' }).provider, 'gemini-tts');
+  const base = { text: 'same', voice: 'edge:ko-KR-SunHiNeural', rate: 1, pitch: 1 };
+  const a = resolveTtsSelection(base);
+  assert.equal(a.key, resolveTtsSelection({ ...base, rate: '1' }).key);
+  assert.notEqual(a.key, resolveTtsSelection({ ...base, rate: 1.1 }).key);
+  assert.notEqual(a.key, resolveTtsSelection({ ...base, pitch: 1.1 }).key);
+  assert.notEqual(a.key, resolveTtsSelection({ ...base, voice: 'gemini:Leda' }).key);
+});

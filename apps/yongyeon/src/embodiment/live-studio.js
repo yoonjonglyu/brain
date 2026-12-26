@@ -15,6 +15,7 @@ export const LIVE_EMOTIONS = ['happy', 'shy', 'surprised', 'thoughtful', 'teasin
 function normalizeLiveVoice(raw) {
   const v = String(raw || '').trim();
   const allowed = new Set([
+    'browser:local', 'windows-sapi', 'custom-url', 'custom-cmd',
     'gemini:Leda',
     'gemini:Aoede',
     'gemini:Zephyr',
@@ -23,7 +24,7 @@ function normalizeLiveVoice(raw) {
     'edge:ko-KR-SunHiNeural@calm',
   ]);
   if (allowed.has(v)) return v;
-  return 'gemini:Leda';
+  return 'browser:local';
 }
 function normalizeLiveMode(rawMode) {
   if (rawMode === 'study_with_me') return 'study_with_me';
@@ -357,9 +358,9 @@ function defaultState() {
       mode: 'broadcast',
       backdrop: 'sanctuary_night',
       topic: '오늘의 용연 소소한 이야기',
-      voice: 'gemini:Leda',
+      voice: 'browser:local',
       idleMonologue: false,
-      voiceEnabled: true,
+      voiceEnabled: false,
     },
     affinity: 68,
     viewerCount: 1,
@@ -385,6 +386,7 @@ export function createLiveStudioStore({ dbPath = ':memory:' } = {}) {
   const isMemory = !dbPath || dbPath === ':memory:';
   const filePath = isMemory ? null : path.join(path.dirname(path.resolve(dbPath)), 'live-studio.json');
   let state = defaultState();
+  let activeTurn = null;
 
   const load = () => {
     if (!filePath || !fs.existsSync(filePath)) return;
@@ -452,6 +454,17 @@ export function createLiveStudioStore({ dbPath = ':memory:' } = {}) {
       persist();
       return this.getState();
     },
+    beginTurn(sessionId = state.sessionId) {
+      if (activeTurn || sessionId !== state.sessionId) return null;
+      activeTurn = { sessionId, controller: new AbortController() };
+      return activeTurn;
+    },
+    isCurrentTurn(token) {
+      return activeTurn === token && token?.sessionId === state.sessionId && !token.controller.signal.aborted;
+    },
+    endTurn(token) {
+      if (activeTurn === token) activeTurn = null;
+    },
     appendTurn({ userText = null, reply, emotion = 'idle', expression = 'idle', motionClip = null, choices = [], source = 'live-local', moodDelta = 0 }) {
       const now = new Date().toISOString();
       if (userText && String(userText).trim()) {
@@ -486,6 +499,8 @@ export function createLiveStudioStore({ dbPath = ':memory:' } = {}) {
       return ariaTurn;
     },
     resetSession() {
+      activeTurn?.controller.abort();
+      activeTurn = null;
       state.sessionRevision = (Number(state.sessionRevision) || 1) + 1;
       state.sessionId = `${LIVE_SESSION_BASE_ID}-r${state.sessionRevision}`;
       state.lastEmotion = 'happy';

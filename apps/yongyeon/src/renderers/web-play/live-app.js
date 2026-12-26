@@ -21,8 +21,8 @@ if (isEmbed) shell?.classList.add('embed-mode');
 
 let liveState = null;
 let stage = null;
-let voiceEnabled = true;
-let voiceName = 'gemini:Leda';
+let voiceEnabled = false;
+let voiceName = 'browser:local';
 let lastEmotion = 'happy';
 
 function resolveVoiceParams(rawVoice) {
@@ -33,10 +33,11 @@ function resolveVoiceParams(rawVoice) {
   if (v.startsWith('edge:')) {
     return { voice: v, rate: 1.04, pitch: 1.12 };
   }
-  return { voice: v.startsWith('gemini:') ? v : 'gemini:Leda', rate: 1.0, pitch: 1.0 };
+  return { voice: v || 'browser:local', rate: 1.0, pitch: 1.0 };
 }
 let idleMonologue = false;
 let busy = false;
+let requestRevision = 0;
 let activeFullText = '';
 let lastSpokenText = '';
 let lastIdleAt = Date.now();
@@ -143,9 +144,10 @@ function renderChatLog(turns = []) {
 
 function applyLiveState(next, { speakLatest = false } = {}) {
   if (!next) return;
+  if (liveState?.sessionRevision > next.sessionRevision) return;
   liveState = next;
-  voiceEnabled = next.config?.voiceEnabled !== false;
-  voiceName = next.config?.voice || 'gemini:Leda';
+  voiceEnabled = next.config?.voiceEnabled === true;
+  voiceName = next.config?.voice || 'browser:local';
   idleMonologue = Boolean(next.config?.idleMonologue);
 
   if (elSessionTag) {
@@ -195,7 +197,7 @@ function applyLiveState(next, { speakLatest = false } = {}) {
       elEmotion.textContent = EMOTION_LABELS[latestAria.emotion] || '평온';
     }
     stage?.setExpression?.(latestAria.expression || 'idle');
-    if (speakLatest) {
+    if (speakLatest && !document.hidden) {
       if (latestAria.motionClip) {
         stage?.playMotionClip?.(latestAria.motionClip, { once: true });
       }
@@ -213,7 +215,9 @@ function applyLiveState(next, { speakLatest = false } = {}) {
 }
 
 async function sendLiveMessage(text, { isIdleMonologue = false } = {}) {
-  if (busy) return;
+  if (busy || document.hidden || !liveState?.sessionId) return;
+  const revision = requestRevision;
+  const sessionId = liveState.sessionId;
   const clean = String(text || '').trim();
   if (!isIdleMonologue && !clean) return;
   busy = true;
@@ -224,14 +228,16 @@ async function sendLiveMessage(text, { isIdleMonologue = false } = {}) {
   try {
     const res = await api('/api/live/chat', {
       method: 'POST',
-      body: JSON.stringify(isIdleMonologue ? { isIdleMonologue: true } : { message: clean }),
+      body: JSON.stringify(isIdleMonologue ? { isIdleMonologue: true, sessionId } : { message: clean, sessionId }),
     });
-    if (res?.ok && res.live) {
-      applyLiveState(res.live, { speakLatest: true });
+    if (revision === requestRevision && res?.live) {
+      applyLiveState(res.live, { speakLatest: Boolean(res.ok) });
     }
   } finally {
-    busy = false;
-    if (sendBtn) sendBtn.disabled = false;
+    if (revision === requestRevision) {
+      busy = false;
+      if (sendBtn) sendBtn.disabled = false;
+    }
   }
 }
 
@@ -316,8 +322,19 @@ async function init() {
 
   document.getElementById('btn-live-reset')?.addEventListener('click', async () => {
     lipSync.stop();
-    const res = await api('/api/live/reset', { method: 'POST', body: JSON.stringify({}) });
-    if (res?.ok && res.live) applyLiveState(res.live, { speakLatest: true });
+    requestRevision++;
+    busy = true;
+    const revision = requestRevision;
+    try {
+      const res = await api('/api/live/reset', { method: 'POST', body: JSON.stringify({}) });
+      if (revision === requestRevision && res?.ok && res.live) applyLiveState(res.live, { speakLatest: true });
+    } finally {
+      if (revision === requestRevision) {
+        busy = false;
+        const sendBtn = document.getElementById('btn-live-send');
+        if (sendBtn) sendBtn.disabled = false;
+      }
+    }
   });
 
   const toggleHud = () => {
@@ -410,12 +427,16 @@ async function init() {
 
   // Optional Idle Monologue (strictly OFF by default!)
   idleTimer = setInterval(() => {
-    if (!idleMonologue || busy || lipSync.isSpeaking()) return;
+    if (document.hidden || !idleMonologue || busy || lipSync.isSpeaking()) return;
     if (Date.now() - lastIdleAt >= 42_000) {
       sendLiveMessage('', { isIdleMonologue: true });
     }
   }, 5000);
 
+  document.addEventListener('visibilitychange', () => {
+    lastIdleAt = Date.now();
+    if (document.hidden) lipSync.stop();
+  });
   window.addEventListener('beforeunload', () => {
     clearInterval(idleTimer);
     cancelAnimationFrame(rafId);

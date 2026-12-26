@@ -303,7 +303,6 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
     const voices = window.speechSynthesis.getVoices?.() || [];
     return (
       voices.find((v) => v.localService && v.lang?.toLowerCase().startsWith('ko')) ||
-      voices.find((v) => v.lang?.toLowerCase().startsWith('ko')) ||
       null
     );
   }
@@ -318,14 +317,11 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
 
     if (useBrowserSynth && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
-        const u = new SpeechSynthesisUtterance(cleanText.slice(0, 320));
         const koVoice = pickKoreanBrowserVoice();
-        if (koVoice) {
-          u.voice = koVoice;
-          u.lang = koVoice.lang;
-        } else {
-          u.lang = 'ko-KR';
-        }
+        if (!koVoice) throw new Error('No local Korean browser voice');
+        const u = new SpeechSynthesisUtterance(cleanText.slice(0, 320));
+        u.voice = koVoice;
+        u.lang = koVoice.lang;
         u.rate = Math.max(0.7, Math.min(1.5, Number(rate) || 1.0));
         u.onend = () => {
           if (myGen !== generation) return;
@@ -370,6 +366,11 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
     if (muted) {
       startTimelineFallback(cleanText, { useBrowserSynth: false, rate, myGen, onCharProgress });
       return { ok: true, provider: 'muted' };
+    }
+
+    if (voice === 'browser:local') {
+      startTimelineFallback(cleanText, { useBrowserSynth: true, rate, myGen, onCharProgress });
+      return { ok: true, provider };
     }
 
     // Resume AudioContext synchronously inside the user gesture BEFORE awaiting fetch()!
@@ -439,8 +440,8 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
       }
     }
 
-    startTimelineFallback(cleanText, { useBrowserSynth: true, rate, myGen, onCharProgress });
-    return { ok: true, provider };
+    startTimelineFallback(cleanText, { useBrowserSynth: false, rate, myGen, onCharProgress });
+    return { ok: false, provider: 'unavailable' };
   }
 
   function step(dt = 0.016) {

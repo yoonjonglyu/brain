@@ -614,37 +614,48 @@ export function createYongyeonServer({
           return;
         }
         const curLive = liveStudio.getState();
-        const replyInfo = await bridge.chatInLiveStudio(message, {
-          sessionId: liveStudio.getSessionId(),
-          studioState: curLive.config ? { ...curLive.config, affinity: curLive.affinity } : curLive,
-          worldState: kernel.getState(),
-          isIdleMonologue,
-        });
-        const turn = liveStudio.appendTurn({
-          userText: isIdleMonologue ? null : message,
-          reply: replyInfo.reply,
-          emotion: replyInfo.emotion,
-          expression: replyInfo.expression,
-          motionClip: replyInfo.motionClip,
-          choices: replyInfo.choices,
-          source: replyInfo.source,
-          moodDelta: replyInfo.moodDelta || 0,
-        });
-        const nextLive = liveStudio.getState();
-        broadcast('live_turn', { turn, affinity: nextLive.affinity, sessionId: nextLive.sessionId });
-        if (!isIdleMonologue) {
-          bridge.reportSanctuaryInteraction({
-            event: 'live_studio_chat',
-            sourceId: `yy-live-${Date.now()}`,
-            summary: sanitizePublicText(message, 120),
-          }).catch(() => {});
+        if (isIdleMonologue && !curLive.config.idleMonologue) {
+          sendJson(res, 409, { ok: false, error: 'Idle monologue disabled' });
+          return;
         }
-        sendJson(res, 200, {
-          ok: true,
-          source: replyInfo.source,
-          turn,
-          live: nextLive,
-        });
+        const token = liveStudio.beginTurn(body?.sessionId || curLive.sessionId);
+        if (!token) {
+          sendJson(res, 409, { ok: false, error: 'Studio session changed or turn already pending', live: curLive });
+          return;
+        }
+        try {
+          const replyInfo = await bridge.chatInLiveStudio(message, {
+            sessionId: token.sessionId,
+            signal: token.controller.signal,
+            studioState: curLive.config ? { ...curLive.config, affinity: curLive.affinity } : curLive,
+            worldState: kernel.getState(),
+            isIdleMonologue,
+          });
+          if (!liveStudio.isCurrentTurn(token)) {
+            sendJson(res, 409, { ok: false, error: 'Stale studio turn', live: liveStudio.getState() });
+            return;
+          }
+          const turn = liveStudio.appendTurn({
+            userText: isIdleMonologue ? null : message,
+            reply: replyInfo.reply,
+            emotion: replyInfo.emotion,
+            expression: replyInfo.expression,
+            motionClip: replyInfo.motionClip,
+            choices: replyInfo.choices,
+            source: replyInfo.source,
+            moodDelta: replyInfo.moodDelta || 0,
+          });
+          const nextLive = liveStudio.getState();
+          broadcast('live_turn', { turn, affinity: nextLive.affinity, sessionId: nextLive.sessionId });
+          sendJson(res, 200, {
+            ok: true,
+            source: replyInfo.source,
+            turn,
+            live: nextLive,
+          });
+        } finally {
+          liveStudio.endTurn(token);
+        }
         return;
       }
 

@@ -16,6 +16,24 @@ import modelManager from '../../models/index.js';
 import { sendJson, parseJsonBody } from '../middleware/http-utils.js';
 import { normalizeInboundImages } from '../middleware/vision-input.js';
 
+const BROADCAST_PROFILE = 'character-aria-broadcast';
+const isBroadcastSession = (id: string): boolean => /^aria-live-studio-r\d+$/i.test(id);
+
+function bindBroadcastProfile(session: any): boolean {
+  const p = orchestrator.getProfile(BROADCAST_PROFILE);
+  if (!p || p.profileId !== BROADCAST_PROFILE || !p.isConversational || p.category !== 'persona' ||
+      !Array.isArray(p.tools) || p.tools.length || !Array.isArray(p.skills) || p.skills.length ||
+      (p.standardSkills || []).length || p.defaultSkill || p.defaultTemplate) return false;
+  // Never carry the previous developer's tools, task context or dialogue into broadcast.
+  if (session.profile?.profileId !== BROADCAST_PROFILE) orchestrator.switchProfile(session, BROADCAST_PROFILE);
+  orchestrator.bindProfile(session, BROADCAST_PROFILE);
+  session.context.hydratedSkills = [];
+  session.context.hydratedTools = [];
+  session.context.hydratedToolMeta = {};
+  return session.profile?.profileId === BROADCAST_PROFILE && session.context?.tools?.length === 0 &&
+    session.context?.skills?.length === 0;
+}
+
 function buildCompanionState(session: any) {
   const profileId = session?.profile?.profileId || session?.context?.role || 'developer';
   const prof = orchestrator.getProfile(profileId) || session?.profile;
@@ -94,7 +112,11 @@ export async function handleSessionRoutes(
   // POST /v1/sessions/:id/switch
   const switchMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/switch$/);
   if (switchMatch && method === 'POST') {
-    const sessionId = switchMatch[1];
+    const sessionId = decodeURIComponent(switchMatch[1]);
+    if (isBroadcastSession(sessionId)) {
+      sendJson(res, 403, { success: false, error: 'Not permitted for broadcast sessions' });
+      return true;
+    }
     const body = await parseJsonBody(req);
     const session = stateManager.loadSession(sessionId);
 
@@ -117,15 +139,24 @@ export async function handleSessionRoutes(
   }
 
   // POST /v1/sessions/:id/chat
-  const chatMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/chat$/);
+  const chatMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/(chat|broadcast)$/);
   if (chatMatch && method === 'POST') {
-    const sessionId = chatMatch[1];
+    const sessionId = decodeURIComponent(chatMatch[1]);
+    const broadcastOnly = isBroadcastSession(sessionId);
+    if (broadcastOnly !== (chatMatch[2] === 'broadcast')) {
+      sendJson(res, 403, { success: false, error: 'Broadcast sessions require the isolated broadcast endpoint' });
+      return true;
+    }
     const body = await parseJsonBody(req, { maxBytes: 12 * 1024 * 1024 });
     const rawMsg = String(body.message || body.input || '');
     const normalizedImages = await normalizeInboundImages(body.images, { maxImages: 4, maxBytesPerImage: 6 * 1024 * 1024 });
     const message = rawMsg.trim() ? rawMsg : (normalizedImages.length > 0 ? 'Analyze the attached image(s).' : '');
 
     const session = stateManager.loadSession(sessionId);
+    if (broadcastOnly && (!bindBroadcastProfile(session) || session.interrupted)) {
+      sendJson(res, 409, { success: false, error: 'Broadcast profile unavailable or prior session interrupted; reset the studio' });
+      return true;
+    }
     if (!session.context) session.context = {};
     if (!session.context.channel && !/^(telegram|slack|discord)-/i.test(sessionId)) {
       session.context.channel = 'web';
@@ -133,6 +164,10 @@ export async function handleSessionRoutes(
     const trimmed = message.trim();
 
     // Dedicated slash command handling (/skills, /tasks, /goal, /status, /model, /harness2, etc.)
+    if (broadcastOnly && trimmed.startsWith('/')) {
+      sendJson(res, 403, { success: false, error: 'Commands are not permitted in broadcast sessions' });
+      return true;
+    }
     if (trimmed.startsWith('/')) {
       const cmdRes = await withLocale(resolveSessionLocale(session, body.locale), () => runner.handleSlashCommand(session, trimmed));
       if (cmdRes) {
@@ -153,7 +188,7 @@ export async function handleSessionRoutes(
     const prevModel = session.context.model;
     const prevActiveModel = session.context.activeModel;
     const prevMgrActive = modelManager.getActiveModelId();
-    const overrideProfile = typeof body.profile === 'string' && body.profile.trim() ? body.profile.trim() : '';
+    const overrideProfile = !broadcastOnly && typeof body.profile === 'string' && body.profile.trim() ? body.profile.trim() : '';
     const overrideModel = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : '';
 
     if (overrideProfile && prevProfile !== overrideProfile) {
@@ -198,7 +233,11 @@ export async function handleSessionRoutes(
   // POST /v1/sessions/:id/chat/stream (Server-Sent Events real-time progress + final response)
   const streamMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/chat\/stream$/);
   if (streamMatch && method === 'POST') {
-    const sessionId = streamMatch[1];
+    const sessionId = decodeURIComponent(streamMatch[1]);
+    if (isBroadcastSession(sessionId)) {
+      sendJson(res, 403, { success: false, error: 'Not permitted for broadcast sessions' });
+      return true;
+    }
     const body = await parseJsonBody(req, { maxBytes: 12 * 1024 * 1024 });
     const rawMsg = String(body.message || body.input || '');
     const normalizedImages = await normalizeInboundImages(body.images, { maxImages: 4, maxBytesPerImage: 6 * 1024 * 1024 });
@@ -300,7 +339,11 @@ export async function handleSessionRoutes(
   // POST /v1/sessions/:id/approve (HITL Decision Callback)
   const approveMatch = pathname.match(/^\/v1\/sessions\/([^/]+)\/approve$/);
   if (approveMatch && method === 'POST') {
-    const sessionId = approveMatch[1];
+    const sessionId = decodeURIComponent(approveMatch[1]);
+    if (isBroadcastSession(sessionId)) {
+      sendJson(res, 403, { success: false, error: 'Not permitted for broadcast sessions' });
+      return true;
+    }
     const body = await parseJsonBody(req);
     const { interruptId, approved, feedback, scope } = body;
 

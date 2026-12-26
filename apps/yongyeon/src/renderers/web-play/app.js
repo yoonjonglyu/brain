@@ -97,6 +97,10 @@ function switchTab(tabId) {
       iframe.setAttribute('src', iframe.dataset.src);
     }
   }
+  if (tabId !== 'live') {
+    const iframe = document.getElementById('live-studio-iframe');
+    if (iframe && iframe.getAttribute('src') !== 'about:blank') iframe.setAttribute('src', 'about:blank');
+  }
 }
 
 async function ensureStageInitialized() {

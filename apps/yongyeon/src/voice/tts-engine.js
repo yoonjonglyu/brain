@@ -212,31 +212,14 @@ function probeProviders() {
 
 export function getTtsStatus() {
   const probe = probeProviders();
-  let provider = 'browser';
-  let voice = 'browser-speech';
-  let available = false;
-
-  if (probe.customUrl) {
-    provider = 'custom-url';
-    voice = process.env.YONGYEON_TTS_VOICE || 'default';
-    available = true;
-  } else if (probe.customCmd) {
-    provider = 'custom-cmd';
-    voice = process.env.YONGYEON_TTS_VOICE || 'default';
-    available = true;
-  } else if (probe.geminiKey) {
-    provider = 'gemini-tts';
-    voice = DEFAULT_GEMINI_VOICE;
-    available = true;
-  } else if (probe.edgeCmd) {
-    provider = 'edge-tts';
-    voice = process.env.YONGYEON_TTS_VOICE || DEFAULT_EDGE_VOICE;
-    available = true;
-  } else if (probe.windowsSapi) {
-    provider = 'windows-sapi';
-    voice = 'Microsoft Heami / System Default';
-    available = true;
-  }
+  const provider = process.env.YONGYEON_TTS_PROVIDER || 'browser:local';
+  const available = Boolean({
+    'custom-url': probe.customUrl, 'custom-cmd': probe.customCmd,
+    'gemini-tts': probe.geminiKey, 'edge-tts': probe.edgeCmd,
+    'windows-sapi': probe.windowsSapi, 'browser:local': true,
+  }[provider]);
+  const voice = provider === 'gemini-tts' ? DEFAULT_GEMINI_VOICE
+    : provider === 'edge-tts' ? DEFAULT_EDGE_VOICE : process.env.YONGYEON_TTS_VOICE || 'default';
 
   return {
     available,
@@ -256,6 +239,7 @@ export function getTtsStatus() {
 function parseVoiceSpecifier(rawVoice) {
   const s = String(rawVoice || '').trim();
   if (!s) return { providerHint: null, voiceName: null };
+  if (['browser:local', 'windows-sapi', 'custom-url', 'custom-cmd'].includes(s)) return { providerHint: s, voiceName: null };
   if (s.startsWith('gemini:')) {
     const v = s.slice('gemini:'.length).trim();
     return { providerHint: 'gemini-tts', voiceName: VALID_GEMINI_VOICES.has(v) ? v : DEFAULT_GEMINI_VOICE };
@@ -562,6 +546,18 @@ async function synthesizeWindowsSapi(text, { rate, timeoutMs }) {
   }
 }
 
+// A configured key is not consent to transmit text to that provider.
+export function resolveTtsSelection({ voice, forceProvider, configuredProvider, rate, pitch, emotion, text } = {}) {
+  const { providerHint, voiceName } = parseVoiceSpecifier(voice);
+  const provider = forceProvider || providerHint || configuredProvider || 'browser:local';
+  const normalize = (value) => Math.max(0.5, Math.min(2, Number.isFinite(Number(value)) ? Number(value) : 1));
+  const normalizedRate = normalize(rate ?? 1);
+  const normalizedPitch = normalize(pitch ?? 1);
+  const normalizedEmotion = String(emotion || 'idle').toLowerCase();
+  return { provider, voiceName, rate: normalizedRate, pitch: normalizedPitch, emotion: normalizedEmotion,
+    key: JSON.stringify([provider, voiceName || 'default', normalizedEmotion, normalizedRate, normalizedPitch, text]) };
+}
+
 export async function synthesizeSpeech({
   text,
   voice,
@@ -576,29 +572,17 @@ export async function synthesizeSpeech({
     return { ok: false, fallback: 'browser', reason: 'empty_text' };
   }
 
-  const { providerHint, voiceName } = parseVoiceSpecifier(voice);
-  const cleanEmotion = String(emotion || 'idle').toLowerCase();
-  const cacheKey = `${forceProvider || providerHint || 'auto'}|${voiceName || 'default'}|${cleanEmotion}|${cleanText}`;
+  const selected = resolveTtsSelection({ voice, forceProvider, configuredProvider: process.env.YONGYEON_TTS_PROVIDER,
+    rate, pitch, emotion, text: cleanText });
+  const { voiceName, key: cacheKey, emotion: cleanEmotion } = selected;
+  rate = selected.rate;
+  pitch = selected.pitch;
+  if (selected.provider === 'browser:local') return { ok: false, fallback: 'browser-local', reason: 'browser_local_selected' };
   const cached = getCache(cacheKey);
-  if (cached) {
-    return { ...cached, cached: true };
-  }
+  if (cached) return { ...cached, cached: true };
 
   const probe = probeProviders();
-  const attempts = [];
-  if (forceProvider) {
-    attempts.push(forceProvider);
-  } else if (providerHint === 'edge-tts') {
-    if (probe.edgeCmd) attempts.push('edge-tts');
-    if (probe.geminiKey) attempts.push('gemini-tts');
-    if (probe.windowsSapi) attempts.push('windows-sapi');
-  } else {
-    if (probe.customUrl) attempts.push('custom-url');
-    if (probe.customCmd) attempts.push('custom-cmd');
-    if (probe.geminiKey) attempts.push('gemini-tts');
-    if (probe.edgeCmd) attempts.push('edge-tts');
-    if (probe.windowsSapi) attempts.push('windows-sapi');
-  }
+  const attempts = [selected.provider];
 
   let lastReason = 'no_local_tts_provider';
   for (const name of attempts) {
@@ -624,5 +608,5 @@ export async function synthesizeSpeech({
     }
   }
 
-  return { ok: false, fallback: 'browser', reason: lastReason };
+  return { ok: false, fallback: 'silent', reason: lastReason };
 }

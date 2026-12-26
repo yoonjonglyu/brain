@@ -702,7 +702,7 @@ export class BrainBridgeClient {
     };
   }
 
-  async chatInLiveStudio(message, { sessionId = 'aria-live-studio-r1', studioState = {}, worldState = null, isIdleMonologue = false } = {}) {
+  async chatInLiveStudio(message, { sessionId = 'aria-live-studio-r1', studioState = {}, worldState = null, isIdleMonologue = false, signal } = {}) {
     if (isIdleMonologue) {
       return buildIdleMonologue({ studioState });
     }
@@ -710,12 +710,12 @@ export class BrainBridgeClient {
     if (this.enableApi && (this.mode === 'brain-api' || !this.lastError)) {
       try {
         const prompt = buildLiveStudioPrompt(cleanMsg, studioState, worldState);
-        const res = await fetch(`${this.apiUrl}/v1/sessions/${encodeURIComponent(sessionId)}/chat`, {
+        const res = await fetch(`${this.apiUrl}/v1/sessions/${encodeURIComponent(sessionId)}/broadcast`, {
           method: 'POST',
           headers: this._headers(),
           body: JSON.stringify({ message: prompt, input: prompt }),
           redirect: 'error',
-          signal: AbortSignal.timeout(45_000),
+          signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45_000)]) : AbortSignal.timeout(45_000),
         });
         if (res.ok) {
           const data = await res.json();
