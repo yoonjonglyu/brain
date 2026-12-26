@@ -30,6 +30,7 @@ export interface SessionSummary {
 import {
   backfillSessionMetadata,
   extractSessionMeta,
+  inferSessionChannel,
   initSessionsSchema,
   migrateLegacySessionFiles,
   normalizeSessionSchema,

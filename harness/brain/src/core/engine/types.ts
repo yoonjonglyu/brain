@@ -18,6 +18,21 @@ export interface PlanStepParsed {
   title?: string;
 }
 
+export interface ToolGuardrailTracker {
+  lastSignature: string;
+  failureStreak: number;
+  lastToolName?: string;
+  toolNameFailureStreak?: number;
+  lastSuccessSignature?: string;
+  identicalSuccessStreak?: number;
+  batchSuccessSignature?: string;
+  batchSuccessStreak?: number;
+  successSignatureCounts?: Record<string, number>;
+  pollingCount?: number;
+  pendingDesktopObservation?: boolean;
+  lastDesktopMutationSignature?: string;
+}
+
 export interface StepContext {
   session: Session;
   currentInput: TurnInput;
@@ -29,20 +44,7 @@ export interface StepContext {
   modelOverride: string | null;
   basicExecution?: BasicExecutionConfig;
   originalGoal?: string;
-  toolGuardrailTracker: {
-    lastSignature: string;
-    failureStreak: number;
-    lastToolName?: string;
-    toolNameFailureStreak?: number;
-    lastSuccessSignature?: string;
-    identicalSuccessStreak?: number;
-    batchSuccessSignature?: string;
-    batchSuccessStreak?: number;
-    successSignatureCounts?: Record<string, number>;
-    pollingCount?: number;
-    pendingDesktopObservation?: boolean;
-    lastDesktopMutationSignature?: string;
-  };
+  toolGuardrailTracker: ToolGuardrailTracker;
 }
 
 export interface ActionDispatchResult {

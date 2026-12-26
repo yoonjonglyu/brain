@@ -236,6 +236,8 @@ export class AgentLoop {
       }
 
       let rawOutput: string;
+      let requestedStepModel: string | null = null;
+      let stepStartMs = Date.now();
       const callMeta: { modelId?: string; usage?: { prompt: number; completion: number; total: number } } = {};
       const dollBudget = session.context?.unattendedDoll === true ? Number(session.context?.dollRunTokenBudget) : NaN;
       const dollRemaining = Number.isFinite(dollBudget) ? Math.max(0, dollBudget - stats.tokens) : undefined;
@@ -277,8 +279,8 @@ export class AgentLoop {
         }
         if (pendingImages.length > 0) visionOmitted = false;
         const adaptiveInstruction = [quality?.instruction, adaptive?.hasUnresolvedDesktopOutcome() ? 'Desktop outcome is unverified. Inspect latest state before more input, or report uncertainty.' : '', visionOmitted ? 'The selected model cannot accept the latest image. Do not infer unseen visual content; report that the image was not analyzed.' : ''].filter(Boolean).join(' ');
-        const requestedStepModel = activeStepModel || session.context?.model || modelManager.getActiveModelId?.() || null;
-        const stepStartMs = Date.now();
+        requestedStepModel = activeStepModel || session.context?.model || modelManager.getActiveModelId?.() || null;
+        stepStartMs = Date.now();
         rawOutput = await harness.execute(
           session.profile?.profileId || session.context?.role || 'developer',
           templateId || '',
