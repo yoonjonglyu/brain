@@ -3,6 +3,13 @@ import { explicitResponseLanguageDirective } from '../infra/i18n/index.js';
 import path from 'path';
 import { escapeXml, safeCDATA } from '../protocol/parser.js';
 import { serializeTurnInputToXml } from '../protocol/builder.js';
+import {
+  renderFactLedgerXml,
+  renderLtmXml,
+  renderDomainGuidanceXml,
+  renderSkillCatalogXml,
+  renderProfileContextXml,
+} from '../protocol/renderers.js';
 import cacheManager from '../infra/cache/index.js';
 import type { ContextPlan } from '../core/context/context-router.js';
 import type { TurnInput } from 'types';
@@ -483,7 +490,7 @@ export class PromptBook {
         : {};
       longTermMemoryXml = options.longTermMemoryXml !== undefined
         ? options.longTermMemoryXml
-        : longTermMemory.buildXmlContext(queryText, maxLtmChars, ltmOpts);
+        : renderLtmXml(longTermMemory.getSnapshot(queryText, maxLtmChars, ltmOpts));
     }
 
     // 4.5 Build standard SKILL.md active instructions (absorbs legacy make-plan/review templates into <active_skill>)
@@ -543,7 +550,10 @@ export class PromptBook {
 
     const canExposePullCatalog = !isDollSandbox && !isPersona && (!isChar || (Array.isArray(role.skills) && role.skills.length > 0));
     const skillCatalogXml = (canExposePullCatalog && (options.iteration || 0) === 0)
-      ? skillLoader.buildCatalogXml(plan.activeSkill?.name, compactMode ? 28 : 42, profile?.standardSkills, !showPullCatalog)
+      ? renderSkillCatalogXml(
+          skillLoader.getCatalogSnapshot(plan.activeSkill?.name, profile?.standardSkills),
+          { maxDescLength: compactMode ? 28 : 42, compactNamesOnly: !showPullCatalog }
+        )
       : '';
 
     // 4.6 Domain lessons: push when caller explicitly requests it OR conditionally on failure recovery for non-general domains
@@ -555,7 +565,9 @@ export class PromptBook {
       options.includeDomainLessons !== false &&
       (options.includeDomainLessons === true || options.pullDomainLessons === true || recoverFromFailure);
 
-    const domainLessonsXml = shouldInjectDomainLessons ? domainLibrary.buildXmlGuidance(targetDomain, compactMode ? 1 : 2) : '';
+    const domainLessonsXml = shouldInjectDomainLessons
+      ? renderDomainGuidanceXml(domainLibrary.getGuidanceSnapshot(targetDomain, compactMode ? 1 : 2))
+      : '';
 
     // 4.7 Build immutable character/profile constraints and static scenario for <system>;
     // runtime-mutable dynamicScene goes to <user_request> (<current_scene>) so <system> stays 100% byte-stable
@@ -588,14 +600,17 @@ export class PromptBook {
     const presenceBudget = crossChannelLines && crossChannelLines.length > 0 ? Math.max(950, basePresenceBudget) : basePresenceBudget;
     // Retained across stateless mid-loop iterations (touchRecall only on iteration 0 to avoid double-counting)
     const profileContextXml = (forcePushProfileContext && (plan.tier > 0 || isChar || policyAutoRecall || Boolean(options.forcePushMemory) || options.includeProfileContext === true))
-      ? profileMemory.buildMicroHeaderXml(roleName, presenceBudget, routingInput || queryText, {
-          readScopes: profile?.memoryPolicy?.readScopes,
-          enablePresence: profile?.memoryPolicy?.enablePresence,
-          preloadedAtoms,
-          crossChannelLines,
-          touchRecall: !options.dryRunProbe && (options.iteration || 0) === 0,
-          includeLocalTime: isChar,
-        })
+      ? renderProfileContextXml(
+          profileMemory.getMicroHeaderSnapshot(roleName, presenceBudget, routingInput || queryText, {
+            readScopes: profile?.memoryPolicy?.readScopes,
+            enablePresence: profile?.memoryPolicy?.enablePresence,
+            preloadedAtoms,
+            crossChannelLines,
+            touchRecall: !options.dryRunProbe && (options.iteration || 0) === 0,
+            includeLocalTime: isChar,
+          }),
+          presenceBudget
+        )
       : '';
 
     // 4.9 Absorb chronicle snapshot DTO into <pull_catalog><memory> (zero XML regex parsing)
@@ -698,7 +713,10 @@ export class PromptBook {
     // 4.11 Deterministic Verified State Ledger (Plane 1 SSOT — zero narrative drift; omit on fresh Tier 0 greetings)
     const maxLedgerChars = typeof options.maxLedgerChars === 'number' ? options.maxLedgerChars : (compactMode ? 700 : 1000);
     const verifiedStateXml = !isChar && options.session && (plan.tier > 0 || (options.iteration || 0) > 0)
-      ? factLedger.buildXmlContext(options.session, maxLedgerChars, { omitLastAction: (options.iteration || 0) > 0 })
+      ? renderFactLedgerXml(
+          factLedger.getSnapshot(options.session, { omitLastAction: (options.iteration || 0) > 0 }),
+          maxLedgerChars
+        )
       : '';
     const harnessGuidanceXml = !isChar && options.session?.context?.guidance
       ? String(options.session.context.guidance).trim()

@@ -5,7 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import logger from '../../infra/log/index.js';
-import { escapeXml } from '../../protocol/parser.js';
+import { renderLtmXml, type LtmSnapshot } from '../../protocol/renderers.js';
 import PATHS from '../../infra/paths.js';
 import { writeTextAtomic } from '../../infra/fs-utils.js';
 import { INITIAL_LTM_TEMPLATE } from '../seeds/index.js';
@@ -254,15 +254,18 @@ export class LongTermMemory {
    * Dynamic XML context builder based on query/task relevance
    * Prioritizes rules relevant to the user's query and actively enforces token budget
    */
-  buildXmlContext(
+  /**
+   * Returns pure relevance-ranked long-term memory DTO (zero XML formatting).
+   */
+  getSnapshot(
     queryOrMaxChars: string | number = '',
     maxChars: number = 2200,
     options: { includeArchitecture?: boolean; allowedSections?: string[] } = {}
-  ): string {
+  ): LtmSnapshot | null {
     const query = typeof queryOrMaxChars === 'string' ? queryOrMaxChars : '';
     const effectiveMaxChars = typeof queryOrMaxChars === 'number' ? queryOrMaxChars : maxChars;
     const sections = this.getSections();
-    if (Object.keys(sections).length === 0) return '';
+    if (Object.keys(sections).length === 0) return null;
     const allowedSet = Array.isArray(options.allowedSections) ? new Set(options.allowedSections) : null;
 
     const lines: string[] = ['# Brain Long-Term Project Memory\n'];
@@ -324,12 +327,18 @@ export class LongTermMemory {
     if (fullText.length > effectiveMaxChars) {
       fullText = fullText.substring(0, effectiveMaxChars) + '\n... (truncated for budget)';
     }
+    return { text: fullText };
+  }
 
-    return [
-      '<long_term_memory>',
-      escapeXml(fullText),
-      '</long_term_memory>',
-    ].join('\n');
+  /**
+   * @deprecated Prefer `getSnapshot()` + wire-boundary `renderLtmXml()`.
+   */
+  buildXmlContext(
+    queryOrMaxChars: string | number = '',
+    maxChars: number = 2200,
+    options: { includeArchitecture?: boolean; allowedSections?: string[] } = {}
+  ): string {
+    return renderLtmXml(this.getSnapshot(queryOrMaxChars, maxChars, options));
   }
 
   /**

@@ -8,6 +8,7 @@ import os from 'os';
 import logger from '../../infra/log/index.js';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import FlagParser from '../utils/flag-parser.js';
+import { renderSkillCatalogXml, type SkillCatalogSnapshot } from '../../protocol/renderers.js';
 import type { StandardSkill, StandardSkillMetadata, Session } from 'types';
 
 export interface ParseSkillResult {
@@ -652,7 +653,30 @@ export class SkillLoader {
   }
 
   /**
-   * Serialize inactive skills into a <skills> child block for <pull_catalog> (Soft-Budget compression)
+   * Returns pure structured inactive skill catalog DTO (zero XML formatting).
+   */
+  getCatalogSnapshot(
+    excludeSkillName: string | null = null,
+    preferredSkills: string[] = []
+  ): SkillCatalogSnapshot {
+    this.ensureFresh();
+    const prefSet = new Set(Array.isArray(preferredSkills) ? preferredSkills : []);
+    const entries = Array.from(this.skills.entries())
+      .sort(([nameA], [nameB]) => {
+        const idxA = prefSet.has(nameA) ? preferredSkills.indexOf(nameA) : Number.MAX_SAFE_INTEGER;
+        const idxB = prefSet.has(nameB) ? preferredSkills.indexOf(nameB) : Number.MAX_SAFE_INTEGER;
+        return idxA - idxB;
+      })
+      .filter(([name]) => name !== excludeSkillName)
+      .map(([name, skill]) => ({
+        name,
+        description: skill.description || '',
+      }));
+    return { entries };
+  }
+
+  /**
+   * @deprecated Prefer `getCatalogSnapshot()` + wire-boundary `renderSkillCatalogXml()`.
    */
   buildCatalogXml(
     excludeSkillName: string | null = null,
@@ -660,34 +684,10 @@ export class SkillLoader {
     preferredSkills: string[] = [],
     compactNamesOnly: boolean = false
   ): string {
-    this.ensureFresh();
-    const esc = (v: string) =>
-      String(v || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    const prefSet = new Set(Array.isArray(preferredSkills) ? preferredSkills : []);
-    const entries = Array.from(this.skills.entries()).sort(([nameA], [nameB]) => {
-      const idxA = prefSet.has(nameA) ? preferredSkills.indexOf(nameA) : Number.MAX_SAFE_INTEGER;
-      const idxB = prefSet.has(nameB) ? preferredSkills.indexOf(nameB) : Number.MAX_SAFE_INTEGER;
-      return idxA - idxB;
+    return renderSkillCatalogXml(this.getCatalogSnapshot(excludeSkillName, preferredSkills), {
+      maxDescLength,
+      compactNamesOnly,
     });
-    if (compactNamesOnly) {
-      const names = entries.filter(([name]) => name !== excludeSkillName).map(([name]) => esc(name));
-      return names.length > 0
-        ? `    <skills via="skill.getSkillAsync(name)">${names.join(', ')}</skills>`
-        : '';
-    }
-    const lines = ['    <skills via="skill.getSkillAsync(name)">'];
-    for (const [name, skill] of entries) {
-      if (name === excludeSkillName) continue;
-      const desc = (skill.description || '').replace(/\s+/g, ' ').trim();
-      const truncated = desc.length > maxDescLength ? desc.slice(0, maxDescLength - 3) + '...' : desc;
-      lines.push(`      <s name="${esc(name)}">${esc(truncated)}</s>`);
-    }
-    lines.push('    </skills>');
-    return lines.length > 2 ? lines.join('\n') : '';
   }
 }
 

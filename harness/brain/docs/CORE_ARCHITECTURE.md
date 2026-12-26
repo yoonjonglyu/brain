@@ -60,7 +60,7 @@ Brain 하네스 역시 동일한 원리를 따릅니다.
 | **해마 (Hippocampus)** | 에피소드 색인·단기→장기 기억 전환·사실 앵커 | `src/core/memory/profile-memory.ts`, `vector-index.ts`, `unified-timeline.ts`, `src/core/context/fact-ledger.ts` | **구현 완료** | Plane 1 Verified FactLedger + 시계열/벡터 에피소드 회상 |
 | **측두엽 신피질 (Temporal Neocortex)** | 의미 기억(Semantic LTM)·도메인 지식 저장 | `src/core/memory/long-term-memory.ts`, `domain-library.ts`, `src/modules/knowledge/` | **구현 완료** | 영구 지식·도메인 교훈·프로젝트 지식 베이스 |
 | **편도체 (Amygdala)** | 위협 탐지·무조건 반사적 거부(Veto) | `src/guards/output-interceptor.ts`, `path-guard.ts`, `ssrf-guard.ts`, `shell-guard.ts`, Hardline Blocklist | **구현 완료** | 어떤 모드(`/yolo`, 무인 크론)에서도 우회 불가한 최우선 차단 |
-| **브로카 영역 (Broca's Area)** | 내부 사고/데이터를 구조화된 발화 규격으로 인코딩 | `src/prompts/index.ts` (`PromptBook`), `src/protocol/builder.ts` | **구현 완료** | 내부 순수 객체 → LLM Wire XML 단일 송신 직렬화기 |
+| **브로카 영역 (Broca's Area)** | 내부 사고/데이터를 구조화된 발화 규격으로 인코딩 | `src/prompts/index.ts` (`PromptBook`), `src/protocol/builder.ts`, `src/protocol/renderers.ts` | **구현 완료** | 내부 순수 DTO → LLM Wire XML 단일 송신 직렬화기 |
 | **베르니케 영역 (Wernicke's Area)** | 외부/모델 발화를 구조화된 내부 의미로 디코딩 | `src/protocol/parser.ts`, `validator.ts`, `schema.ts`, `src/core/intent/` | **구현 완료** | LLM XML 출력 → Zod 검증 완료 타입 객체 변환 |
 | **기저핵 (Basal Ganglia)** | 행동 선택(Action Gating)·습관적 라우팅 | `src/models/fallback-router.ts`, `routing-profiles.ts`, `task-classifier.ts`, `response-dispatcher.ts` | **구현 완료** | 모델/프로바이더/액션 분기 결정 |
 | **소뇌 (Cerebellum)** | 절차적 기술(Procedural Skill)·운동 정밀도 보정 | `src/core/skills/skill-loader.ts`, `src/core/middleware/`, `src/modules/recipes/` | **부분 구현** | 스킬 로드·파라미터 정규화 구현. 실행 궤적 기반 미세 파라미터 자동 보정 구상 |
@@ -78,7 +78,7 @@ Brain 하네스 역시 동일한 원리를 따릅니다.
 
 | 생체 경계면 (Biological Boundary) | 생리적 전환 규칙 | Brain Harness 경계면 | 핵심 모듈 / 계약 | 경계 불변 규칙 |
 | :--- | :--- | :--- | :--- | :--- |
-| **시냅스 간극 (Synaptic Cleft)** | 축삭 내 전기 신호 ↔ 간극 화학 전달물질(신경전달물질) | **LLM Wire Boundary** | `src/prompts/index.ts`, `src/protocol/builder.ts`, `src/protocol/parser.ts`, `validator.ts` | **Invariant #6**: 내부는 순수 TypeScript 객체/JSON만 사용. XML은 오직 이 경계에서만 직렬화/역직렬화. |
+| **시냅스 간극 (Synaptic Cleft)** | 축삭 내 전기 신호 ↔ 간극 화학 전달물질(신경전달물질) | **LLM Wire Boundary** | `src/prompts/index.ts`, `src/protocol/builder.ts`, `src/protocol/renderers.ts`, `src/protocol/parser.ts`, `validator.ts` | **Invariant #6**: 내부는 순수 TypeScript 객체/JSON만 사용. XML은 오직 이 경계에서만 직렬화/역직렬화. |
 | **혈액-뇌 장벽 (Blood-Brain Barrier)** | 혈류 내 독소·병원체의 중추신경 침투 차단 | **Zero-Trust Guard Boundary** | `src/guards/output-interceptor.ts`, `path-guard.ts`, `ssrf-guard.ts`, `shell-guard.ts`, `approval-grants.ts` | 미검증 사용자 입력·LLM 출력·외부 웹 응답은 가드 통과 없이 OS나 상태 저장소에 직접 닿지 못함. |
 | **신경근 접합부 (Neuromuscular Junction)** | 운동 신경 의도 → 근섬유 기계적 수축 | **Tool Dispatch & Middleware Boundary** | `src/core/middleware/`, `src/agent-tools/index.ts`, `tool-module.ts` | 구조화된 `ToolCallParsed`만 수용, 파라미터 정규화·권한 검사 후 단일 원자 도구 실행, `ToolResult` 반환. |
 | **감각 수용기 (Sensory Transducer)** | 빛·소리·압력 → 표준 활동 전위 | **Channel & Plugin Ingress Boundary** | `src/cli/`, `src/server/`, `src/gateway/`, `src/plugins/mcp/` | 플랫폼 종속 포맷(Telegram/Slack/Discord/HTTP/MCP)은 어댑터 경계에서 즉시 정규화하고 코어로 새지 않음. |

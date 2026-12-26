@@ -12,7 +12,7 @@ import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import { PACKAGE_VERSION } from '../../infra/version.js';
 import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
 import { runWithAbortTimeout } from '../../infra/async-utils.js';
-import { escapeXml } from '../../protocol/parser.js';
+import { renderProfileContextXml, type CrossChannelEventDto, type ProfileContextSnapshot } from '../../protocol/renderers.js';
 import { calculateRelationshipTier } from '../profile/profile-utils.js';
 import {
   bufferToFloat32,
@@ -1089,9 +1089,9 @@ export class ProfileMemoryManager {
   }
 
   /**
-   * Generate micro-header XML for prompt injection (capped at maxChars, with temporal presence, tier gating & hybrid MemoryAtom recall)
+   * Returns pure structured profile context snapshot DTO (zero XML formatting).
    */
-  buildMicroHeaderXml(
+  getMicroHeaderSnapshot(
     profileId: string,
     maxChars: number = 300,
     query: string = '',
@@ -1099,14 +1099,13 @@ export class ProfileMemoryManager {
       readScopes?: string[];
       enablePresence?: boolean;
       preloadedAtoms?: MemoryAtom[];
+      crossChannelEvents?: CrossChannelEventDto[];
       crossChannelLines?: string[];
       touchRecall?: boolean;
       includeLocalTime?: boolean;
     } = {}
-  ): string {
+  ): ProfileContextSnapshot {
     const record = this.load(profileId);
-    const lines: string[] = [`  <profile_context id="${escapeXml(profileId)}">`];
-    let hasContent = false;
     const qLower = (query || '').toLowerCase().trim();
     const qTokens = this._tokenizeQuery(qLower);
     const expandedBudget = maxChars > 350;
@@ -1117,60 +1116,49 @@ export class ProfileMemoryManager {
     const emittedSlots = new Set<string>();
     const emittedContents = new Set<string>();
 
-    // 0. Temporal Presence awareness (GrokBot dynamic time-of-day + elapsed time)
+    const snapshot: ProfileContextSnapshot = {
+      profileId,
+      sharedMemories: [],
+      userFacts: [],
+      openCommitments: [],
+      memoryAtoms: [],
+    };
+
     if (presenceEnabled) {
       const now = new Date();
       const hour = now.getHours();
       const period = hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'afternoon' : hour >= 17 && hour < 22 ? 'evening' : 'late_night';
-      const localTimeAttr = options.includeLocalTime !== false
-        ? ` local_time="${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(hour).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}"`
-        : '';
-      let elapsedAttr = '';
+      const localTime = options.includeLocalTime !== false
+        ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(hour).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+        : undefined;
+      let elapsedSinceLast: string | undefined;
       if (record.relational?.lastInteraction) {
         const diffMs = Math.max(0, now.getTime() - Date.parse(record.relational.lastInteraction));
         if (Number.isFinite(diffMs)) {
           const mins = Math.floor(diffMs / 60000);
           const hours = Math.floor(mins / 60);
           const days = Math.floor(hours / 24);
-          const elapsedStr = days > 0 ? `${days}d ${hours % 24}h` : hours > 0 ? `${hours}h ${mins % 60}m` : `${mins}m`;
-          elapsedAttr = ` elapsed_since_last="${elapsedStr}"`;
+          elapsedSinceLast = days > 0 ? `${days}d ${hours % 24}h` : hours > 0 ? `${hours}h ${mins % 60}m` : `${mins}m`;
         }
       }
-      lines.push(`    <temporal${localTimeAttr} period="${period}"${elapsedAttr} />`);
+      snapshot.temporal = { ...(localTime ? { localTime } : {}), period, ...(elapsedSinceLast ? { elapsedSinceLast } : {}) };
     }
 
-    // 1. Task-oriented profile focus (max 1-2 lines)
-    if (record.currentFocus) {
-      lines.push(`    <current_focus>${escapeXml(record.currentFocus)}</current_focus>`);
-      hasContent = true;
-    }
-    if (record.recentBlocker) {
-      lines.push(`    <recent_blocker>${escapeXml(record.recentBlocker)}</recent_blocker>`);
-      hasContent = true;
-    }
-    if (record.lastCompletedTask && !record.currentFocus) {
-      lines.push(`    <last_task>${escapeXml(record.lastCompletedTask)}</last_task>`);
-      hasContent = true;
-    }
+    if (record.currentFocus) snapshot.currentFocus = record.currentFocus;
+    if (record.recentBlocker) snapshot.recentBlocker = record.recentBlocker;
+    if (record.lastCompletedTask && !record.currentFocus) snapshot.lastCompletedTask = record.lastCompletedTask;
 
-    // 2. Character profile relational state & tier behavioral gate
     if (record.relational) {
-      if (record.relational.affinity !== undefined) {
-        lines.push(`    <affinity>${record.relational.affinity}</affinity>`);
-        hasContent = true;
-      }
-      if (record.relational.mood) {
-        lines.push(`    <mood>${escapeXml(record.relational.mood)}</mood>`);
-        hasContent = true;
-      }
+      if (record.relational.affinity !== undefined) snapshot.affinity = record.relational.affinity;
+      if (record.relational.mood) snapshot.mood = record.relational.mood;
       if (record.relational.tier && record.relational.tier.title) {
         const tierLevel = record.relational.tier.level || 1;
-        lines.push(`    <relationship_tier level="${tierLevel}">${escapeXml(record.relational.tier.title)}</relationship_tier>`);
         const gateText = record.relational.tier.behaviorGate || calculateRelationshipTier(record.relational.affinity ?? 0).behaviorGate;
-        if (presenceEnabled && gateText) {
-          lines.push(`    <behavior_gate>${escapeXml(gateText)}</behavior_gate>`);
-        }
-        hasContent = true;
+        snapshot.relationshipTier = {
+          level: tierLevel,
+          title: record.relational.tier.title,
+          ...(presenceEnabled && gateText ? { behaviorGate: gateText } : {}),
+        };
       }
       if (Array.isArray(record.relational.sharedMemories) && record.relational.sharedMemories.length > 0) {
         const memCap = expandedBudget ? 3 : 1;
@@ -1184,14 +1172,12 @@ export class ProfileMemoryManager {
           .slice(0, memCap);
 
         for (const item of rankedMemories) {
-          lines.push(`    <shared_memory>${escapeXml(item.m)}</shared_memory>`);
+          snapshot.sharedMemories.push(item.m);
           emittedContents.add(item.m.toLowerCase());
-          hasContent = true;
         }
       }
     }
 
-    // 3. User facts: prioritize query-matched facts, identity keys (userName/name), and most recent fact
     const factEntries = Object.entries(record.userFacts || {});
     if (factEntries.length > 0) {
       const factCap = expandedBudget ? 3 : 1;
@@ -1207,23 +1193,20 @@ export class ProfileMemoryManager {
         .slice(0, factCap);
 
       for (const f of rankedFacts) {
-        lines.push(`    <user_fact key="${escapeXml(f.k)}">${escapeXml(String(f.v))}</user_fact>`);
+        snapshot.userFacts.push({ key: f.k, value: String(f.v) });
         emittedSlots.add(`user.${f.k}`);
         emittedContents.add(`${f.k}: ${String(f.v)}`.toLowerCase());
-        hasContent = true;
       }
     }
 
-    // 4. Open commitments & hybrid-recalled MemoryAtoms (Dot + Orca Memoryset)
     const emittedAtomIds = new Set<string>();
     if (expandedBudget) {
       try {
         const commitments = this.listOpenCommitments(readScopes).slice(0, 2);
         for (const cm of commitments) {
-          lines.push(`    <open_commitment id="${escapeXml(cm.id)}"${cm.dueAt ? ` due="${escapeXml(cm.dueAt)}"` : ''}>${escapeXml(cm.content.slice(0, 120))}</open_commitment>`);
+          snapshot.openCommitments.push({ id: cm.id, ...(cm.dueAt ? { dueAt: cm.dueAt } : {}), content: cm.content });
           emittedAtomIds.add(cm.id);
           emittedContents.add(cm.content.toLowerCase());
-          hasContent = true;
         }
       } catch (_) {}
 
@@ -1236,11 +1219,10 @@ export class ProfileMemoryManager {
           if (emittedAtomIds.has(atm.id)) continue;
           if (atm.slotKey && emittedSlots.has(atm.slotKey)) continue;
           if (emittedContents.has(atm.content.toLowerCase())) continue;
-          lines.push(`    <memory_atom kind="${escapeXml(atm.kind)}"${atm.slotKey ? ` slot="${escapeXml(atm.slotKey)}"` : ''}>${escapeXml(atm.content.slice(0, 140))}</memory_atom>`);
+          snapshot.memoryAtoms.push({ kind: atm.kind, ...(atm.slotKey ? { slotKey: atm.slotKey } : {}), content: atm.content });
           emittedAtomIds.add(atm.id);
           emittedContents.add(atm.content.toLowerCase());
           atomAdded++;
-          hasContent = true;
         }
       } else if (qLower) {
         try {
@@ -1255,10 +1237,9 @@ export class ProfileMemoryManager {
             if (emittedAtomIds.has(atm.id)) continue;
             if (atm.slotKey && emittedSlots.has(atm.slotKey)) continue;
             if (emittedContents.has(atm.content.toLowerCase())) continue;
-            lines.push(`    <memory_atom kind="${escapeXml(atm.kind)}"${atm.slotKey ? ` slot="${escapeXml(atm.slotKey)}"` : ''}>${escapeXml(atm.content.slice(0, 140))}</memory_atom>`);
+            snapshot.memoryAtoms.push({ kind: atm.kind, ...(atm.slotKey ? { slotKey: atm.slotKey } : {}), content: atm.content });
             emittedContents.add(atm.content.toLowerCase());
             atomAdded++;
-            hasContent = true;
           }
         } catch (_) {}
       }
@@ -1268,14 +1249,12 @@ export class ProfileMemoryManager {
         if (atomAdded >= 2) break;
         if (!atm || atm.status !== 'active') continue;
         if (emittedContents.has(atm.content.toLowerCase())) continue;
-        lines.push(`    <memory_atom kind="${escapeXml(atm.kind)}"${atm.slotKey ? ` slot="${escapeXml(atm.slotKey)}"` : ''}>${escapeXml(atm.content.slice(0, 140))}</memory_atom>`);
+        snapshot.memoryAtoms.push({ kind: atm.kind, ...(atm.slotKey ? { slotKey: atm.slotKey } : {}), content: atm.content });
         emittedContents.add(atm.content.toLowerCase());
         atomAdded++;
-        hasContent = true;
       }
     }
 
-    // 5. Fallback query-matched episode / rollup when expanded budget is available
     if (expandedBudget && qLower) {
       const episodeCandidates = [
         ...record.episodes.map((e) => e.summary),
@@ -1286,36 +1265,37 @@ export class ProfileMemoryManager {
         .sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
 
       if (episodeCandidates.length > 0) {
-        lines.push(`    <recalled_episode>${escapeXml(episodeCandidates[0].text.slice(0, 140))}</recalled_episode>`);
-        hasContent = true;
+        snapshot.recalledEpisode = episodeCandidates[0].text;
       }
     }
 
-    // 6. Cross-channel continuity events (single-line self-contained tags so line-trimming stays XML-valid)
+    if (Array.isArray(options.crossChannelEvents) && options.crossChannelEvents.length > 0) {
+      snapshot.crossChannelEvents = options.crossChannelEvents;
+    }
     if (Array.isArray(options.crossChannelLines) && options.crossChannelLines.length > 0) {
-      for (const line of options.crossChannelLines) {
-        if (line && line.trim()) {
-          lines.push(line);
-          hasContent = true;
-        }
-      }
+      snapshot.crossChannelLegacyLines = options.crossChannelLines;
     }
+    return snapshot;
+  }
 
-    lines.push('  </profile_context>');
-
-    if (!hasContent) return '';
-
-    const closingTag = '  </profile_context>';
-    let xml = lines.join('\n');
-    while (xml.length > maxChars && lines.length > 3) {
-      // Remove from the last entry line to prevent splitting mid-XML tag
-      lines.splice(lines.length - 2, 1);
-      xml = lines.join('\n');
-    }
-    if (!xml.endsWith(closingTag)) {
-      xml = `${lines.slice(0, -1).join('\n')}\n${closingTag}`;
-    }
-    return xml;
+  /**
+   * @deprecated Prefer `getMicroHeaderSnapshot()` + wire-boundary `renderProfileContextXml()`.
+   */
+  buildMicroHeaderXml(
+    profileId: string,
+    maxChars: number = 300,
+    query: string = '',
+    options: {
+      readScopes?: string[];
+      enablePresence?: boolean;
+      preloadedAtoms?: MemoryAtom[];
+      crossChannelEvents?: CrossChannelEventDto[];
+      crossChannelLines?: string[];
+      touchRecall?: boolean;
+      includeLocalTime?: boolean;
+    } = {}
+  ): string {
+    return renderProfileContextXml(this.getMicroHeaderSnapshot(profileId, maxChars, query, options), maxChars);
   }
 
   /**

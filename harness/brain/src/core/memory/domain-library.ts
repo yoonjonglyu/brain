@@ -13,6 +13,7 @@ import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
 import { runWithAbortTimeout, extractJsonObject } from '../../infra/async-utils.js';
 import { SEED_DOMAIN_LESSONS } from '../seeds/index.js';
 import intentDict from '../intent/intent-dictionary.js';
+import { renderDomainGuidanceXml, type DomainGuidanceSnapshot } from '../../protocol/renderers.js';
 import type { DomainLesson, DomainRecord } from 'types';
 
 export interface ReflectOptions {
@@ -591,19 +592,20 @@ export class DomainLibrary {
   }
 
   /**
-   * Generate lightweight XML domain empirical lessons for prompt injection (Soft-Budget optimized)
+   * Returns pure structured domain empirical lessons DTO (zero XML formatting).
+   */
+  getGuidanceSnapshot(domain: string, limit: number = 3): DomainGuidanceSnapshot | null {
+    if (!domain) return null;
+    const tips = this.getDomainGuidance(domain, limit);
+    if (!tips || tips.length === 0) return null;
+    return { domain, tips };
+  }
+
+  /**
+   * @deprecated Prefer `getGuidanceSnapshot()` + wire-boundary `renderDomainGuidanceXml()`.
    */
   buildXmlGuidance(domain: string, limit: number = 3): string {
-    if (!domain) return '';
-    const tips = this.getDomainGuidance(domain, limit);
-    if (!tips || tips.length === 0) return '';
-
-    const lines = [`  <domain_lessons domain="${domain}">`];
-    for (const tip of tips) {
-      lines.push(`    <lesson>${tip.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</lesson>`);
-    }
-    lines.push('  </domain_lessons>');
-    return lines.join('\n');
+    return renderDomainGuidanceXml(this.getGuidanceSnapshot(domain, limit));
   }
 
   /**

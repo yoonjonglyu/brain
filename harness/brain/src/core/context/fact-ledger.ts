@@ -2,7 +2,7 @@
 // Schema-driven, tool-agnostic Deterministic Working Fact Ledger (Plane 1 SSOT)
 // Extracts durable entities and verified tool outcomes without hardcoding specific skills.
 
-import { escapeXml } from '../../protocol/parser.js';
+import { renderFactLedgerXml, type FactLedgerSnapshot } from '../../protocol/renderers.js';
 import {
   LEDGER_ID_FIELD_CANDIDATES as ID_FIELD_CANDIDATES,
   LEDGER_LABEL_FIELD_CANDIDATES as LABEL_FIELD_CANDIDATES,
@@ -259,45 +259,50 @@ export class FactLedgerManager {
   }
 
   /**
-   * Formats verified entities and recent actions into compact XML capped by maxChars.
+   * Returns pure structured verified entities and recent actions DTO (zero XML formatting).
+   */
+  getSnapshot(
+    session?: Partial<Session>,
+    options: { omitLastAction?: boolean } = {}
+  ): FactLedgerSnapshot | null {
+    const ledger = (session?.context as any)?.ledger as SessionLedger | undefined;
+    if (!ledger) return null;
+
+    const entities = Object.values(ledger.entities || {})
+      .filter((e) => e.status !== 'removed')
+      .sort((a, b) => (b.updatedTurn || 0) - (a.updatedTurn || 0))
+      .slice(0, 6)
+      .map((e) => ({
+        namespace: e.namespace,
+        id: e.id,
+        label: e.label,
+        status: e.status,
+        attributes: e.attributes,
+      }));
+    const rawActions = (ledger.recentActions || []).slice(-3);
+    const actions = (options.omitLastAction && rawActions.length > 0 ? rawActions.slice(0, -1) : rawActions).map((a) => ({
+      tool: a.tool,
+      ok: a.ok,
+      target: a.target,
+      summary: a.summary,
+    }));
+    const pinnedFacts = Array.isArray(ledger.pinnedFacts) ? ledger.pinnedFacts : [];
+
+    if (entities.length === 0 && actions.length === 0 && pinnedFacts.length === 0) {
+      return null;
+    }
+    return { entities, actions, pinnedFacts };
+  }
+
+  /**
+   * @deprecated Prefer `getSnapshot()` + wire-boundary `renderFactLedgerXml()`.
    */
   buildXmlContext(
     session?: Partial<Session>,
     maxChars: number = 900,
     options: { omitLastAction?: boolean } = {}
   ): string {
-    const ledger = (session?.context as any)?.ledger as SessionLedger | undefined;
-    if (!ledger) return '';
-
-    const entities = Object.values(ledger.entities || {})
-      .filter((e) => e.status !== 'removed')
-      .sort((a, b) => (b.updatedTurn || 0) - (a.updatedTurn || 0))
-      .slice(0, 6);
-    const rawActions = (ledger.recentActions || []).slice(-3);
-    const actions = options.omitLastAction && rawActions.length > 0 ? rawActions.slice(0, -1) : rawActions;
-
-    if (entities.length === 0 && actions.length === 0 && (!ledger.pinnedFacts || ledger.pinnedFacts.length === 0)) {
-      return '';
-    }
-
-    const lines = ['  <verified_state>'];
-    for (const ent of entities) {
-      const attrStr = Object.entries(ent.attributes || {})
-        .map(([k, v]) => `${escapeXml(k)}="${escapeXml(String(v))}"`)
-        .join(' ');
-      const line = `    <entity ns="${escapeXml(ent.namespace)}"${ent.id ? ` id="${escapeXml(ent.id)}"` : ''}${ent.label ? ` name="${escapeXml(ent.label)}"` : ''}${ent.status ? ` status="${escapeXml(ent.status)}"` : ''}${attrStr ? ` ${attrStr}` : ''} />`;
-      if (lines.join('\n').length + line.length + 25 > maxChars) break;
-      lines.push(line);
-    }
-
-    for (const act of actions) {
-      const line = `    <action tool="${escapeXml(act.tool)}" ok="${act.ok}"${act.target ? ` target="${escapeXml(act.target)}"` : ''}>${escapeXml(act.summary)}</action>`;
-      if (lines.join('\n').length + line.length + 25 > maxChars) break;
-      lines.push(line);
-    }
-
-    lines.push('  </verified_state>');
-    return lines.length > 2 ? lines.join('\n') : '';
+    return renderFactLedgerXml(this.getSnapshot(session, options), maxChars);
   }
 }
 

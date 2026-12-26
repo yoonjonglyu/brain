@@ -5,7 +5,7 @@
 
 import crypto from 'crypto';
 import profileMemory from './profile-memory.js';
-import { escapeXml } from '../../protocol/parser.js';
+import { renderCrossChannelLinesXml, type CrossChannelEventDto } from '../../protocol/renderers.js';
 
 export type TimelineChannel = 'cli' | 'web' | 'telegram' | 'slack' | 'discord' | 'proactive' | string;
 export type TimelineRole = 'user' | 'assistant' | 'proactive';
@@ -166,25 +166,28 @@ export class UnifiedTimelineStore {
     }));
   }
 
+  public getContinuityEventDtos(
+    events: TimelineEvent[],
+    opts: { nowMs?: number } = {}
+  ): CrossChannelEventDto[] {
+    if (!Array.isArray(events) || events.length === 0) return [];
+    const nowMs = opts.nowMs ?? Date.now();
+    return events.map((ev) => ({
+      channel: ev.channel,
+      ago: formatRelativeAgo(ev.createdAt, nowMs),
+      role: ev.role,
+      content: ev.content,
+    }));
+  }
+
+  /**
+   * @deprecated Prefer `getContinuityEventDtos()` + wire-boundary `renderCrossChannelLinesXml()`.
+   */
   public formatContinuityLines(
     events: TimelineEvent[],
     opts: { maxChars?: number; nowMs?: number } = {}
   ): string[] {
-    if (!Array.isArray(events) || events.length === 0) return [];
-    const maxChars = Math.max(120, opts.maxChars ?? 420);
-    const nowMs = opts.nowMs ?? Date.now();
-    const lines: string[] = [];
-    let used = 0;
-
-    for (const ev of events) {
-      const ago = formatRelativeAgo(ev.createdAt, nowMs);
-      const line = `    <cross_channel_event channel="${escapeXml(ev.channel)}" ago="${escapeXml(ago)}" role="${escapeXml(ev.role)}">${escapeXml(ev.content.slice(0, 120))}</cross_channel_event>`;
-      if (used + line.length + 1 > maxChars && lines.length > 0) break;
-      lines.push(line);
-      used += line.length + 1;
-    }
-
-    return lines;
+    return renderCrossChannelLinesXml(this.getContinuityEventDtos(events, opts), opts.maxChars ?? 420);
   }
 
   public clearScope(scopeId: string): number {
