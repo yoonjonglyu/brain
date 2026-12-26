@@ -19,7 +19,9 @@ The architecture and technical specifications across all subsystems are cataloge
 | Document | Layer / Domain | Core Focus |
 | :--- | :--- | :--- |
 | **[`system_architecture.md`](./system_architecture.md)** | **System Architecture** | Full 7-layer architecture, subsystem breakdown, end-to-end sequence flow, and directory map |
+| **[`CORE_RULES.md`](./CORE_RULES.md)** | **Core engineering rules** | Author's 6 core engineering rules & philosophy (Precision over speed, Two-Zone boundaries, Membrane-first integrity, Verified causality, Planned slots, Local sovereignty) |
 | **[`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md)** | **Core design specification** | Biomimetic mapping, typed internal contracts, boundary membranes, Zone A/B complexity policy; planned slots are not implemented features |
+| **[`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md)** | **Visual architecture atlas** | Full-body & neuroanatomical 1:1 SVGs, post-refactor role-alignment audit table, turn signal flow, Two-Zone map, and Kernel IoC Zero-SCC DAG |
 | **[`ADAPTIVE_CONTEXT_POLICY.md`](./ADAPTIVE_CONTEXT_POLICY.md)** | **Design proposal** | Separate execution limits, semantic protection, economic budgets, calibration and staged workspace extraction |
 | **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **Agent Backend** | Multi-tenant SaaS auth (`bk_live_...`), durable async job queue (`agent_jobs.db`), telemetry, native RFC 6455 WebSocket |
 | **[`HARNESS.md`](./HARNESS.md)** | **Harness Core** | 1-turn execution control, 3-stage pipeline, token budget, error contracts (**Core Spec**) |
