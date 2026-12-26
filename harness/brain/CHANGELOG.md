@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Agent-Executable Yongyeon Lifecycle (`plugins/yongyeon-bridge` v0.2.0)**:
+  - Added `yongyeon_world.statusAsync()`, `startAsync({ openBrowser })`, and `stopAsync()` with loopback origin validation, managed PID tracking (`<BRAIN_HOME>/data/yongyeon/yongyeon.pid`), readiness polling, and end-to-end lifecycle test coverage.
+
+### Fixed
+- **Model Routing & Fallback Timeout Resilience (`src/models/`)**:
+  - Added read-only `commitProbe: false` option to `FallbackRouter.buildCandidateChain()` and applied it in `getFallbackChainPreview()` / `resolveHealthyModelId()` so preview checks no longer steal `HALF_OPEN` recovery probes from real dispatch.
+  - Wired top-level `options.timeoutMs` into `executeWithRetry()` with a hard `AbortSignal` race so stalled provider SDK calls respect fallback hop timeout budgets promptly.
+  - Added `gemini-4-carbon` to `config/models.json` alongside deprecated `gemini-4-argon`.
+- **Language Matching & Aria Self-Knowledge (`src/prompts/index.ts`, `skills/brain-self-guide/SKILL.md`)**:
+  - Added a default same-language `<response_language>` directive when no explicit session `responseLocale` is pinned.
+  - Updated `brain-self-guide` with Yongyeon 3D sanctuary lifecycle tools, local open-source STT, and live website/design-system links (`https://archive.ryuislabs.com/brain/`, `https://docs.ryuislabs.com/`).
+
 ---
 
 ## [2.0.11] - 2026-12-26

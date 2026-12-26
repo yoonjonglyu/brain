@@ -298,8 +298,8 @@ export const DOC_PAGES: DocPage[] = [
           content: `brain yongyeon            # From global npm install\nnpm run yongyeon:serve    # From monorepo checkout\n# Open http://127.0.0.1:3299`,
         },
         body: {
-          ko: 'Three.js r187과 @pixiv/three-vrm 3.7.0을 사용해 수묵 연못, 등롱, 정자 환경 위에 Aria VRM 아바타를 렌더링하고 dolls.db를 읽기 전용 미러로 반영합니다.',
-          en: 'Renders the Aria VRM avatar inside an ink-wash pond sanctuary using Three.js r187 and @pixiv/three-vrm 3.7.0, mirroring dolls.db read-only.',
+          ko: 'Three.js r187과 @pixiv/three-vrm 3.7.0을 사용해 수묵 연못, 등롱, 정자 환경 위에 Aria VRM 아바타를 렌더링하고 dolls.db를 읽기 전용 미러로 반영합니다. 에이전트는 yongyeon_world.statusAsync / startAsync / stopAsync 도구로 용연 서버를 직접 켜고 끌 수 있습니다.',
+          en: 'Renders the Aria VRM avatar inside an ink-wash pond sanctuary using Three.js r187 and @pixiv/three-vrm 3.7.0, mirroring dolls.db read-only. Agents can also manage the server directly via yongyeon_world.statusAsync, startAsync, and stopAsync.',
         },
       },
     ],

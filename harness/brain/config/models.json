@@ -184,6 +184,18 @@
         "outputPer1M": 0.2
       }
     },
+    "gemini-4-carbon": {
+      "endpoint": "google",
+      "modelName": "gemini-4-carbon",
+      "tier": 1,
+      "temperature": 0.3,
+      "contextWindow": 1048576,
+      "fallback": "gemma-4-31b",
+      "pricing": {
+        "inputPer1M": 2.5,
+        "outputPer1M": 10
+      }
+    },
     "gemini-4-argon": {
       "endpoint": "google",
       "modelName": "gemini-4-argon",

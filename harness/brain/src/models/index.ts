@@ -1329,6 +1329,7 @@ export class ModelManager {
       isModelAvailable: (id) => this.isModelVendorAvailable(id),
       isFallbackEligible: (id) => this.isModelAutoRoutingEligible(id),
       getTrustTier: (id) => this.getModelTrustTier(id),
+      commitProbe: false,
     });
   }
 
@@ -1353,6 +1354,7 @@ export class ModelManager {
       isModelAvailable: (id) => this.isModelVendorAvailable(id),
       isFallbackEligible: (id) => this.isModelAutoRoutingEligible(id),
       getTrustTier: (id) => this.getModelTrustTier(id),
+      commitProbe: false,
     });
     return chain[0] || normId;
   }

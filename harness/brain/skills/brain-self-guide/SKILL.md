@@ -20,7 +20,13 @@ Use the `self` tool instead of guessing:
   - `self.readHarnessDocAsync({"topic": "list"})`
   - `self.readHarnessDocAsync({"topic": "changelog", "sectionQuery": "2.0.10"})`
   - `self.readHarnessDocAsync({"topic": "docs/DOLLS_ARCHITECTURE", "sectionQuery": "heartbeat"})`
-- **Bundled Yongyeon Sanctuary & plugins**: launch the optional 3D ink-wash sanctuary/world model via `brain yongyeon` (`http://127.0.0.1:3299`, zero core overhead when stopped), and install any of the 10 official bundled plugins (including `yongyeon-bridge`) via `/plugin install <name>` or `/plugin install all`.
+- **Bundled Yongyeon (龍淵) 3D Sanctuary & World Model**: Yongyeon is Brain's own first-person 3D East Asian ink-wash sanctuary and deterministic world model (`apps/yongyeon`, `http://127.0.0.1:3299`), NOT Jeju's Yongyeon Valley. Manage and interact with it directly using the `yongyeon_world` plugin tool:
+  - `yongyeon_world.statusAsync()` — check online status, PID, URL, and current tick.
+  - `yongyeon_world.startAsync({"openBrowser": false})` — launch Yongyeon in the background and wait for HTTP readiness.
+  - `yongyeon_world.stopAsync()` — cleanly stop the managed Yongyeon process.
+  - `yongyeon_world.observeAsync()` / `actAsync()` / `simulateRolloutAsync()` — observe, act as Aria, and run What-if rollouts.
+  - Manual CLI: `brain yongyeon` (install plugin via `/plugin install yongyeon-bridge` if missing).
+- **Local Open-Source Voice STT & Official Docs**: Voice attachments and mic capture prioritize local `BRAIN_STT_CMD` (e.g. `sherpa-onnx` + `SenseVoiceSmall int8 2024-07-17` + `Silero VAD`) before cloud fallbacks (`gemini-3.5-flash-lite` -> `gemini-3.8-flash` -> OpenAI/Groq Whisper). Official website: `https://archive.ryuislabs.com/brain/` (design system docs: `https://docs.ryuislabs.com/`).
 
 ## 2. Inspecting & Safely Updating Settings
 1. Inspect available keys, current values, persistence stores, and Risk Tiers:

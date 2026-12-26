@@ -25,6 +25,8 @@ export interface ProviderOptions {
   signal?: AbortSignal | null;
   images?: ProviderImageInput[];
   disableRetries?: boolean;
+  /** Per-attempt / hop timeout budget in ms (overrides config.timeoutMs & capability default). */
+  timeoutMs?: number;
 }
 
 export interface ProviderResponse {
@@ -163,13 +165,29 @@ export async function executeWithRetry<T>(
 ): Promise<T> {
   let lastError: any = null;
   const maxRetries = options.disableRetries ? 0 : Math.max(0, Number(capabilities.maxRetries ?? 1));
-  const customTimeoutMs = Number(options.config?.timeoutMs || capabilities.timeoutMs);
+  const customTimeoutMs = Number(options.timeoutMs || options.config?.timeoutMs || capabilities.timeoutMs);
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const timeoutCtx = createAbortTimeoutContext(customTimeoutMs, options.signal);
     const isExternalAbort = () => Boolean(options.signal?.aborted);
+    let onAbortReject: (() => void) | null = null;
     try {
-      const result = await executor({ attempt, signal: timeoutCtx.signal, isExternalAbort });
+      const execPromise = Promise.resolve().then(() =>
+        executor({ attempt, signal: timeoutCtx.signal, isExternalAbort })
+      );
+      const abortPromise = new Promise<never>((_resolve, reject) => {
+        if (timeoutCtx.signal.aborted) {
+          reject((timeoutCtx.signal as any).reason || new Error(`Inference timed out after ${customTimeoutMs}ms`));
+          return;
+        }
+        onAbortReject = () => {
+          reject((timeoutCtx.signal as any).reason || new Error(`Inference timed out after ${customTimeoutMs}ms`));
+        };
+        timeoutCtx.signal.addEventListener('abort', onAbortReject, { once: true });
+      });
+      // Prevent unhandled rejection if the underlying SDK settles after timeout/abort wins the race.
+      execPromise.catch(() => {});
+      const result = await Promise.race([execPromise, abortPromise]);
       timeoutCtx.cleanup();
       return result;
     } catch (err: any) {
@@ -202,6 +220,10 @@ export async function executeWithRetry<T>(
       }
 
       throw err;
+    } finally {
+      if (onAbortReject) {
+        timeoutCtx.signal.removeEventListener('abort', onAbortReject);
+      }
     }
   }
 

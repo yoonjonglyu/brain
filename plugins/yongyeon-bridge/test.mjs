@@ -64,3 +64,71 @@ test('bridge observes, simulates without persistence, and acts as Aria only', as
     });
   } finally { await srv.close(); }
 });
+
+test('bridge manages background start, status, idempotent restart, observe, and stop lifecycle', async () => {
+  const fs = await import('node:fs');
+  const net = await import('node:net');
+  const os = await import('node:os');
+  const path = await import('node:path');
+
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-yy-life-'));
+  const prevHome = process.env.BRAIN_HOME;
+  const prevData = process.env.BRAIN_DATA_DIR;
+  const prevCli = process.env.YONGYEON_CLI_PATH;
+
+  const freePort = await new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.listen(0, '127.0.0.1', () => {
+      const addr = s.address();
+      s.close(() => resolve(addr.port));
+    });
+    s.on('error', reject);
+  });
+
+  process.env.BRAIN_HOME = tmpHome;
+  delete process.env.BRAIN_DATA_DIR;
+  process.env.YONGYEON_CLI_PATH = path.resolve(import.meta.dirname, '../../apps/yongyeon/src/cli.js');
+
+  const tool = plugin.tools[0];
+  try {
+    await withUrl(`http://127.0.0.1:${freePort}`, async () => {
+      const st0 = await tool.execute.statusAsync();
+      assert.equal(st0.success, true);
+      assert.equal(st0.online, false);
+
+      const started = await tool.execute.startAsync({ openBrowser: false });
+      assert.equal(started.success, true);
+      assert.equal(started.online, true);
+      assert.equal(started.started, true);
+      assert.ok(started.pid > 0);
+
+      const pidFile = path.join(tmpHome, 'data', 'yongyeon', 'yongyeon.pid');
+      assert.equal(fs.existsSync(pidFile), true);
+
+      const again = await tool.execute.startAsync({ openBrowser: false });
+      assert.equal(again.success, true);
+      assert.equal(again.alreadyRunning, true);
+
+      const obs = await tool.execute.observeAsync();
+      assert.equal(obs.success, true);
+      assert.equal(obs.online, true);
+
+      const stopped = await tool.execute.stopAsync();
+      assert.equal(stopped.success, true);
+      assert.equal(stopped.stopped, true);
+      assert.equal(fs.existsSync(pidFile), false);
+
+      const stAfter = await tool.execute.statusAsync();
+      assert.equal(stAfter.online, false);
+    });
+  } finally {
+    await tool.execute.stopAsync().catch(() => {});
+    if (prevHome === undefined) delete process.env.BRAIN_HOME;
+    else process.env.BRAIN_HOME = prevHome;
+    if (prevData === undefined) delete process.env.BRAIN_DATA_DIR;
+    else process.env.BRAIN_DATA_DIR = prevData;
+    if (prevCli === undefined) delete process.env.YONGYEON_CLI_PATH;
+    else process.env.YONGYEON_CLI_PATH = prevCli;
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});

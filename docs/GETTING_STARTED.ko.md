@@ -111,7 +111,7 @@ brain doctor
 - **MCP 서버**: `/mcp catalog`로 프리셋 목록 확인 → `/mcp install <이름>` 설치 또는 `/mcp add`로 직접 연결.
 - **공식 플러그인 10종**: `code-graph`, `markdown-vault`, `git-insights`, `sqlite-explorer`, `yongyeon-bridge` 등 내장.
 - **프로필 & Dolls**: `/profile` 또는 웹 콕핏 Profile Studio에서 직무·캐릭터 프로필 관리, `/doll`·`#/dolls`에서 단일 하네스 동행자 **Aria (`dolls.db`)** 연결.
-- **공식 제품 웹사이트**: Asharyu 디자인 시스템(React) 기반 인터랙티브 사이트 & 문서 허브는 **[yoonjonglyu.github.io/brain](https://yoonjonglyu.github.io/brain/)**에서 바로 확인할 수 있습니다 (소스: [`apps/website`](../apps/website), `pnpm run website:dev`).
+- **공식 제품 웹사이트**: Asharyu 디자인 시스템(React) 기반 인터랙티브 사이트 & 문서 허브는 **[archive.ryuislabs.com/brain](https://archive.ryuislabs.com/brain/)**에서 바로 확인할 수 있습니다 (소스: [`apps/website`](../apps/website), 디자인 시스템: [docs.ryuislabs.com](https://docs.ryuislabs.com/)).
 
 ---
 

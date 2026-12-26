@@ -63,6 +63,8 @@ export class FallbackRouter {
     isModelAvailable?: (modelId: string) => boolean;
     isFallbackEligible?: (modelId: string) => boolean;
     getTrustTier?: (modelId: string) => number;
+    /** When false (read-only preview/routing check), do not consume or clear HALF_OPEN probe timestamps. */
+    commitProbe?: boolean;
   }): string[] {
     const {
       requestedId,
@@ -80,6 +82,7 @@ export class FallbackRouter {
       isModelAvailable,
       isFallbackEligible,
       getTrustTier,
+      commitProbe = true,
     } = params;
 
     const tpmCheckCache = new Map<string, boolean>();
@@ -189,18 +192,22 @@ export class FallbackRouter {
             this._getPersistedHalfOpenProbeAt?.(originalFirst) ??
             undefined;
           if (lastSeen === undefined) {
-            this._halfOpenLastSeenAt.set(originalFirst, now);
-            this._recordPersistedHalfOpenProbe?.(originalFirst, now);
+            if (commitProbe) {
+              this._halfOpenLastSeenAt.set(originalFirst, now);
+              this._recordPersistedHalfOpenProbe?.(originalFirst, now);
+            }
           } else if (now - lastSeen >= this._halfOpenProbeIntervalMs) {
-            this._halfOpenLastSeenAt.set(originalFirst, now);
-            this._recordPersistedHalfOpenProbe?.(originalFirst, now);
             grantHalfOpenProbe = true;
-            logger.info(
-              `[FallbackRouter] Granting periodic HALF_OPEN recovery probe to primary [${originalFirst}] after ${Math.round((now - lastSeen) / 1000)}s.`
-            );
+            if (commitProbe) {
+              this._halfOpenLastSeenAt.set(originalFirst, now);
+              this._recordPersistedHalfOpenProbe?.(originalFirst, now);
+              logger.info(
+                `[FallbackRouter] Granting periodic HALF_OPEN recovery probe to primary [${originalFirst}] after ${Math.round((now - lastSeen) / 1000)}s.`
+              );
+            }
           }
         }
-      } else if (!firstIsHalfOpen) {
+      } else if (!firstIsHalfOpen && commitProbe) {
         this._halfOpenLastSeenAt.delete(originalFirst);
         this._clearPersistedHalfOpenProbe?.(originalFirst);
       }

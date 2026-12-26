@@ -21,7 +21,7 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({ locale }) => {
           <a href={RELEASES_URL} target="_blank" rel="noreferrer">
             {locale === 'ko' ? '릴리스 노트' : 'Release notes'}
           </a>
-          <a href="https://asharyu.design/" target="_blank" rel="noreferrer">
+          <a href="https://docs.ryuislabs.com/" target="_blank" rel="noreferrer">
             {locale === 'ko' ? 'Asharyu 디자인 시스템' : 'Asharyu Design System'}
           </a>
         </div>

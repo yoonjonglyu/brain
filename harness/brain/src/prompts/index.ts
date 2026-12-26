@@ -683,7 +683,9 @@ export class PromptBook {
       harnessGuidanceXml ? `  ${harnessGuidanceXml}` : '',
       !isPersona && typeof options.adaptiveInstruction === 'string' ? `  <execution_policy>${escapeXml(options.adaptiveInstruction)}</execution_policy>` : '',
       profileContextXml,
-      options.session?.context?.responseLocale ? `  <response_language>${escapeXml(explicitResponseLanguageDirective(options.session.context.responseLocale))}</response_language>` : '',
+      options.session?.context?.responseLocale
+        ? `  <response_language>${escapeXml(explicitResponseLanguageDirective(options.session.context.responseLocale))}</response_language>`
+        : `  <response_language>Reply in the same language as the user's latest message (match English for English input, Korean for Korean input, etc.) unless the user explicitly asks for another language.</response_language>`,
       selfAwarenessXml,
       skillCatalogXml,
       inactiveIndexXml,

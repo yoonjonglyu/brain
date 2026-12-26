@@ -11,7 +11,7 @@ Brain connects language models to tools, persistent memory, a terminal, an optio
 [**v2.0.11 release**](https://github.com/yoonjonglyu/brain/releases/tag/v2.0.11) |
 [**Getting Started**](docs/GETTING_STARTED.md) |
 [**시작 가이드 (KR)**](docs/GETTING_STARTED.ko.md) |
-[**Official Website**](https://yoonjonglyu.github.io/brain/) |
+[**Official Website**](https://archive.ryuislabs.com/brain/) |
 [**GPL-3.0-or-later**](LICENSE)
 
 ## Why Brain?
