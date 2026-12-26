@@ -12,15 +12,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Agent-Executable Yongyeon Lifecycle (`plugins/yongyeon-bridge` v0.2.0)**:
   - Added `yongyeon_world.statusAsync()`, `startAsync({ openBrowser })`, and `stopAsync()` with loopback origin validation, managed PID tracking (`<BRAIN_HOME>/data/yongyeon/yongyeon.pid`), readiness polling, and end-to-end lifecycle test coverage.
+- **Generic Dynamic Plugin & MCP Auto-Routing (`src/core/context/`, `src/plugins/loader.ts`)**:
+  - Added `extractDynamicToolTokens()` in `skill-scorer.ts` to derive IDF-weighted routing tokens from dynamic plugin/MCP module names, function names, and descriptions without hardcoding per-plugin lists.
+  - Extended `ContextRouter._hasToolHint()` to recognize registered dynamic skill names and primary tokens so short plugin/MCP queries escape Tier 0 micro mode (greetings remain Tier 0 with 0 tools).
+  - Forwarded optional `keywords`, `intentPatterns`, and `relatedSkills` metadata on plugin tool registration in `plugins/loader.ts`.
+- **Unified Cached-Token Telemetry (`src/models/providers/`)**:
+  - Mapped Google Gemini `usageMetadata.cachedContentTokenCount` (`google.ts`) and OpenAI-compatible `usage.prompt_tokens_details.cached_tokens` / `usage.cached_tokens` (`base.ts`) into `ProviderTokens.cached` for both `generate()` and `generateStream()`.
+- **Per-Server MCP Handshake Timeout Option (`src/plugins/mcp/`)**:
+  - Added optional `initTimeoutMs?: number` to `McpServerConfig` and exported `resolveMcpInitTimeoutMs()`.
+
+### Changed
+- **Profile Language Removal & Explicit Response Language Policy**:
+  - Removed `traits.language` from all 15 built-in profile JSONs, `AgentProfile['traits']`, `ProfileOrchestrator`, `character-forge.ts`, `/profile show`, `proactive-synthesizer.ts`, and the Web Cockpit `prof-input-lang` selector.
+  - Kept `<response_language>` explicit-only (`/locale response en|ko|auto`), and added a compact input-language matching constraint (`Reply in the user's language unless <response_language> is set.`) for non-persona operational profiles while preserving the `< 1,200` Micro token budget.
+- **Prompt Prefix-Cache Alignment & Skill Loader Throttle (`src/prompts/index.ts`, `src/core/skills/skill-loader.ts`)**:
+  - Sorted `<skill_library>` and `<available_skill_index>` alphabetically and moved volatile `<runtime_environment now="...">` immediately before `<user_input>` inside `<user_request>` so minute-level timestamps no longer invalidate cached tool/skill/memory/history prefixes.
+  - Added a `1.5s` default runtime throttle to `skillLoader.ensureFresh()` (`0ms` in test environments, bypassable via `{ force: true }`).
+- **MCP Cold-Start Handshake Timeout (`src/plugins/mcp/mcp-client.ts`)**:
+  - Raised default MCP `initialize` handshake timeout to `60,000ms` for stdio (covering cold `npx`/`uvx` downloads) and `30,000ms` for HTTP while keeping per-tool `timeoutMs` at `20,000ms`.
+- **Documentation & Live Links (`docs/HARNESS.md`, `docs/README.md`, `docs/README.ko.md`, `docs/MCP.md`, `docs/I18N.md`, `skills/brain-self-guide/SKILL.md`)**:
+  - Updated prompt-caching alignment rules, MCP handshake timeout & dynamic auto-routing docs, I18N/profile language docs, `brain-self-guide`, and live website/design-system links (`https://archive.ryuislabs.com/brain/`, `https://docs.ryuislabs.com/`).
 
 ### Fixed
 - **Model Routing & Fallback Timeout Resilience (`src/models/`)**:
   - Added read-only `commitProbe: false` option to `FallbackRouter.buildCandidateChain()` and applied it in `getFallbackChainPreview()` / `resolveHealthyModelId()` so preview checks no longer steal `HALF_OPEN` recovery probes from real dispatch.
   - Wired top-level `options.timeoutMs` into `executeWithRetry()` with a hard `AbortSignal` race so stalled provider SDK calls respect fallback hop timeout budgets promptly.
   - Added `gemini-4-carbon` to `config/models.json` alongside deprecated `gemini-4-argon`.
-- **Language Matching & Aria Self-Knowledge (`src/prompts/index.ts`, `skills/brain-self-guide/SKILL.md`)**:
-  - Added a default same-language `<response_language>` directive when no explicit session `responseLocale` is pinned.
-  - Updated `brain-self-guide` with Yongyeon 3D sanctuary lifecycle tools, local open-source STT, and live website/design-system links (`https://archive.ryuislabs.com/brain/`, `https://docs.ryuislabs.com/`).
+- **Test Isolation (`tests/gateway/audio-transcription.test.ts`)**:
+  - Cleared and restored host `BRAIN_STT_CMD` in the Gemini audio mock test so local STT settings in `~/.brain/.env` do not hijack hermetic assertions.
 
 ---
 
