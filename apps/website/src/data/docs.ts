@@ -1,0 +1,343 @@
+import type { Locale } from './content';
+
+export interface DocSection {
+  heading: Record<Locale, string>;
+  body?: Record<Locale, string>;
+  bullets?: Record<Locale, string[]>;
+  code?: {
+    label: string;
+    content: string;
+  };
+  callout?: {
+    variant: 'wood' | 'water' | 'fire' | 'earth';
+    title: Record<Locale, string>;
+    text: Record<Locale, string>;
+  };
+  table?: {
+    headers: Record<Locale, string[]>;
+    rows: Record<Locale, string[][]>;
+  };
+}
+
+export interface DocPage {
+  slug: string;
+  group: 'start' | 'interfaces' | 'ecosystem';
+  eyebrow: Record<Locale, string>;
+  title: Record<Locale, string>;
+  lead: Record<Locale, string>;
+  sections: DocSection[];
+}
+
+export const DOC_GROUPS: Record<'start' | 'interfaces' | 'ecosystem', Record<Locale, string>> = {
+  start: { ko: '시작하기', en: 'Getting Started' },
+  interfaces: { ko: '인터페이스 & 음성', en: 'Interfaces & Voice' },
+  ecosystem: { ko: '확장 & 아키텍처', en: 'Ecosystem & Architecture' },
+};
+
+export const DOC_PAGES: DocPage[] = [
+  {
+    slug: 'quickstart',
+    group: 'start',
+    eyebrow: { ko: '시작하기 · 설치', en: 'Getting Started · Install' },
+    title: { ko: '빠른 시작', en: 'Quick Start' },
+    lead: {
+      ko: 'Node.js 22.12+ 환경에서 전역 설치부터 첫 진단(doctor)까지 2분 안에 완료합니다.',
+      en: 'Go from a clean machine with Node.js 22.12+ to a verified Brain installation in two minutes.',
+    },
+    sections: [
+      {
+        heading: { ko: '1. 전역 설치', en: '1. Install globally' },
+        code: {
+          label: 'npm (macOS / Linux / Windows)',
+          content: `npm install -g ryuis-brain@2.0.11\nbrain init\nbrain doctor\nbrain`,
+        },
+        callout: {
+          variant: 'water',
+          title: { ko: 'Windows PowerShell 안내', en: 'Windows PowerShell note' },
+          text: {
+            ko: 'AllSigned/Restricted 정책으로 brain.ps1이 차단되면 brain.cmd init, brain.cmd doctor처럼 .cmd 명령을 사용하세요.',
+            en: 'If PowerShell blocks brain.ps1 under AllSigned/Restricted policy, invoke brain.cmd directly.',
+          },
+        },
+      },
+      {
+        heading: { ko: '2. 저장 드라이브 지정 설치 스크립트', en: '2. Unified installer with custom home path' },
+        body: {
+          ko: '데이터가 커질 것을 대비해 E:\\.brain이나 /data/.brain처럼 홈 디렉터리를 분리할 수 있습니다.',
+          en: 'Isolate SQLite state, memories, and logs onto a dedicated drive or volume during installation.',
+        },
+        code: {
+          label: 'Windows PowerShell / POSIX Shell',
+          content: `# Windows\n.\\install.ps1 -BrainHome "E:\\.brain"\n\n# macOS / Linux / WSL\n./install.sh --brain-home /data/.brain`,
+        },
+      },
+      {
+        heading: { ko: '3. 기본 일상 명령', en: '3. Everyday commands' },
+        table: {
+          headers: { ko: ['명령', '설명'], en: ['Command', 'Purpose'] },
+          rows: {
+            ko: [
+              ['brain', '대화형 터미널 REPL 시작'],
+              ['brain -C /path/to/repo', '특정 프로젝트 루트에서 실행'],
+              ['brain serve 3199', '웹 콕핏 실행 (http://127.0.0.1:3199)'],
+              ['brain yongyeon', '용연 3D 성소 실행 (http://127.0.0.1:3299)'],
+              ['brain backup create', '.env를 제외한 단일 .tar.gz 백업 생성'],
+            ],
+            en: [
+              ['brain', 'Start interactive terminal REPL'],
+              ['brain -C /path/to/repo', 'Run anchored to a specific project root'],
+              ['brain serve 3199', 'Open Web Cockpit (http://127.0.0.1:3199)'],
+              ['brain yongyeon', 'Launch Yongyeon 3D Sanctuary (http://127.0.0.1:3299)'],
+              ['brain backup create', 'Create single .tar.gz backup (.env excluded)'],
+            ],
+          },
+        },
+      },
+    ],
+  },
+  {
+    slug: 'wizard',
+    group: 'start',
+    eyebrow: { ko: '시작하기 · 마법사', en: 'Getting Started · Wizard' },
+    title: { ko: '초기 설정 마법사', en: 'Onboarding Wizard' },
+    lead: {
+      ko: 'brain init(또는 brain setup)은 한·영 이중 언어 프롬프트로 모델 키, 승인 모드, 메신저 연결 검증, 로컬 STT 감지를 한 번에 안내합니다.',
+      en: 'brain init (or brain setup) walks through language, multi-provider keys, approval modes, live gateway verification, and local STT detection.',
+    },
+    sections: [
+      {
+        heading: { ko: '5단계 설정 흐름', en: 'Five-step flow' },
+        bullets: {
+          ko: [
+            '언어 선택: 한국어(ko) 또는 English(en)를 선택해 system.locale에 영구 저장합니다.',
+            'AI 프로바이더 복수 등록: OpenRouter · OpenAI · Anthropic · Gemini · NVIDIA NIM 키를 여러 개 넣어 폴백 메시를 구성하거나 Ollama 로컬을 고릅니다.',
+            '모델 파이프라인 & 승인 모드: 3단계 협업 파이프라인과 manual / auto / turbo HITL 정책을 즉시 설정합니다.',
+            '24/7 게이트웨이 연결 검증: Telegram · Slack · Discord 토큰을 저장하자마자 실시간 연결 테스트를 실행할 수 있습니다.',
+            '로컬 STT · 저장 경로 · 웹 포트: <BRAIN_HOME>/tools/stt/stt_cli.py를 자동 감지해 연결 제안하고 포트(기본 3199)를 저장합니다.',
+          ],
+          en: [
+            'Language: Select Korean (ko) or English (en), persisted in system.locale.',
+            'Multi-provider keys: Add primary and fallback keys for OpenRouter, OpenAI, Anthropic, Gemini, or NVIDIA NIM — or pick local Ollama.',
+            'Pipeline & approval mode: Match a 3-stage pipeline and choose manual, auto, or turbo HITL policy.',
+            'Live gateway check: Immediately verify Telegram, Slack, or Discord tokens after saving.',
+            'Local STT, paths & port: Auto-detects <BRAIN_HOME>/tools/stt/stt_cli.py and configures BRAIN_DATA_DIR, BRAIN_WORKSPACE, and PORT.',
+          ],
+        },
+      },
+      {
+        heading: { ko: '언제든 재실행하기', en: 'Re-running safely' },
+        code: {
+          label: 'CLI',
+          content: `brain init            # Full 5-step onboarding wizard\nbrain gateway setup   # Messenger bots only\nbrain doctor          # Check config, SQLite, tools, and gateway`,
+        },
+      },
+    ],
+  },
+  {
+    slug: 'cockpit',
+    group: 'interfaces',
+    eyebrow: { ko: '인터페이스 · 웹', en: 'Interfaces · Web' },
+    title: { ko: '웹 콕핏 (Web Cockpit)', en: 'Web Cockpit' },
+    lead: {
+      ko: '브라우저에서 실시간 SSE 텔레메트리, RSI 패치 콘솔, Dolls 상태, 메모리 허브, 프로필 스튜디오를 관리합니다.',
+      en: 'Monitor live SSE telemetry, RSI patches, Doll state, memories, and profiles from a browser dashboard.',
+    },
+    sections: [
+      {
+        heading: { ko: '실행 및 인증', en: 'Launch & authentication' },
+        code: {
+          label: 'Start Web Cockpit',
+          content: `brain serve 3199\n# Open http://127.0.0.1:3199 and authenticate with the printed Bearer token`,
+        },
+        callout: {
+          variant: 'earth',
+          title: { ko: '빌드 무결성 보장', en: 'Classic-script build safety' },
+          text: {
+            ko: 'src/server/web/*.js 브라우저 스크립트는 tsc 컴파일에서 제외되고 원본 그대로 dist/src/server/web에 동기화됩니다.',
+            en: 'Browser scripts in src/server/web/*.js are excluded from tsc transpilation and copied verbatim to dist/src/server/web.',
+          },
+        },
+      },
+      {
+        heading: { ko: '주요 화면', en: 'Primary views' },
+        bullets: {
+          ko: [
+            'Mission Control: 실행 현황, 모델 상태, 세션 요약을 한눈에 확인합니다.',
+            'RSI Console: 실패 클러스터 진단과 제안 패치 목록을 검토합니다.',
+            'Dolls Identity: Aria의 기분·에너지·기억·신념을 조회합니다.',
+            'Memory Hub & Profile Studio: 장기 기억 검색과 직무/페르소나 프로필 편집을 지원합니다.',
+          ],
+          en: [
+            'Mission Control: Live runtime overview, model readiness, and session telemetry.',
+            'RSI Console: Review failure-cluster diagnoses and patch proposals.',
+            'Dolls Identity: Inspect Aria state, energy, beliefs, and journal.',
+            'Memory Hub & Profile Studio: Manage long-term memories and persona profiles.',
+          ],
+        },
+      },
+    ],
+  },
+  {
+    slug: 'gateway',
+    group: 'interfaces',
+    eyebrow: { ko: '인터페이스 · 데몬', en: 'Interfaces · Daemon' },
+    title: { ko: '24/7 메신저 게이트웨이', en: '24/7 Messaging Gateway' },
+    lead: {
+      ko: 'Telegram · Slack(Socket Mode) · Discord를 상시 데몬으로 연결해 외출 중에도 작업을 지시하고 승인합니다.',
+      en: 'Keep Telegram, Slack (Socket Mode), and Discord connected as a persistent background daemon.',
+    },
+    sections: [
+      {
+        heading: { ko: '설정 및 시작', en: 'Setup and start' },
+        code: {
+          label: 'Gateway commands',
+          content: `brain gateway setup     # Configure tokens and verify connection\nbrain gateway start     # Run background daemon\nbrain gateway startup   # Register windowless Windows logon task\nbrain gateway restart   # Reload updated .env and build`,
+        },
+      },
+      {
+        heading: { ko: '보안 및 세션 격리', en: 'Security & isolation' },
+        bullets: {
+          ko: [
+            '플랫폼별 허용 채팅/채널 목록으로 인가되지 않은 요청을 차단합니다.',
+            '위험 도구 호출은 인라인 버튼(Once / Session / Reject)으로 확인합니다.',
+            '스케줄 크론(/cron)의 기본 catchUpPolicy는 run_once로 절전 복귀 후 폭주를 막습니다.',
+          ],
+          en: [
+            'Allowlists block unauthorized chats and channels per platform.',
+            'Risky tool calls pause behind inline approval buttons (Once / Session / Reject).',
+            'Scheduled cron jobs default to catchUpPolicy: run_once to avoid wake-from-sleep bursts.',
+          ],
+        },
+      },
+    ],
+  },
+  {
+    slug: 'voice',
+    group: 'interfaces',
+    eyebrow: { ko: '인터페이스 · 음성', en: 'Interfaces · Voice' },
+    title: { ko: '로컬 오픈소스 음성 STT', en: 'Local Open-Source Voice STT' },
+    lead: {
+      ko: 'sherpa-onnx와 SenseVoiceSmall int8, Silero VAD 조합으로 텔레그램 보이스(.ogg)와 마이크 입력을 API 비용 없이 전사합니다.',
+      en: 'Transcribe Telegram voice notes (.ogg) and microphone input offline using sherpa-onnx, SenseVoiceSmall int8, and Silero VAD.',
+    },
+    sections: [
+      {
+        heading: { ko: '처리 우선순위', en: 'Transcription priority' },
+        bullets: {
+          ko: [
+            '1순위: 로컬 CLI (BRAIN_STT_CMD) — 상주 서버 호출 시 수백 ms 단위 응답',
+            '2순위: Google Gemini Audio (gemini-3.5-flash-lite → gemini-3.8-flash 404 자동 폴백)',
+            '3순위: OpenAI Whisper API (whisper-1)',
+            '4순위: Groq Whisper API (whisper-large-v3-turbo)',
+          ],
+          en: [
+            'Tier 1: Local CLI (BRAIN_STT_CMD) — warm daemon responds in sub-second latency',
+            'Tier 2: Google Gemini Audio (gemini-3.5-flash-lite -> gemini-3.8-flash 404 fallback)',
+            'Tier 3: OpenAI Whisper API (whisper-1)',
+            'Tier 4: Groq Whisper API (whisper-large-v3-turbo)',
+          ],
+        },
+      },
+      {
+        heading: { ko: '중요 모델 선택 주의사항', en: 'Important model version note' },
+        callout: {
+          variant: 'fire',
+          title: { ko: 'SenseVoice 2024-07-17 다국어 기본판 사용', en: 'Use SenseVoice 2024-07-17 multilingual base' },
+          text: {
+            ko: '2025-09-09 아카이브는 광둥어(yue) 특화 모델이므로 한국어·영어·일본어·중국어 인식이 무너집니다. 반드시 sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17을 사용하세요.',
+            en: 'The 2025-09-09 archive is Cantonese fine-tuned and breaks Korean/English/Japanese/Mandarin. Always use sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.',
+          },
+        },
+        code: {
+          label: '.env configuration',
+          content: `BRAIN_STT_CMD=E:\\.brain\\tools\\stt\\.venv\\Scripts\\python.exe E:\\.brain\\tools\\stt\\stt_cli.py`,
+        },
+      },
+    ],
+  },
+  {
+    slug: 'mcp',
+    group: 'ecosystem',
+    eyebrow: { ko: '확장 · MCP & 플러그인', en: 'Ecosystem · MCP & Plugins' },
+    title: { ko: 'MCP & 공식 플러그인', en: 'MCP & Official Plugins' },
+    lead: {
+      ko: '표준 MCP 프로토콜(stdio / HTTP SSE)과 내장 공식 플러그인 10종으로 외부 도구와 데이터에 안전하게 연결합니다.',
+      en: 'Connect external tools and data safely through stdio/HTTP MCP servers and 10 bundled official plugins.',
+    },
+    sections: [
+      {
+        heading: { ko: 'MCP 빠른 사용법', en: 'MCP quick usage' },
+        code: {
+          label: 'Slash commands',
+          content: `/mcp                  # List active MCP connections\n/mcp catalog          # Browse 12 official presets\n/mcp install context7 # Install a preset\n/mcp add api https://example.com/mcp`,
+        },
+      },
+      {
+        heading: { ko: '번들 공식 플러그인 10종', en: '10 bundled official plugins' },
+        body: {
+          ko: 'code-graph, markdown-vault, rss-briefing, env-doctor, sqlite-explorer, git-insights, api-inspector, clipboard-tools, data-table, yongyeon-bridge가 기본 포함됩니다.',
+          en: 'Includes code-graph, markdown-vault, rss-briefing, env-doctor, sqlite-explorer, git-insights, api-inspector, clipboard-tools, data-table, and yongyeon-bridge.',
+        },
+      },
+    ],
+  },
+  {
+    slug: 'yongyeon',
+    group: 'ecosystem',
+    eyebrow: { ko: '확장 · 3D 성소', en: 'Ecosystem · 3D Sanctuary' },
+    title: { ko: 'Aria Doll & 용연(龍淵) 3D 성소', en: 'Aria Doll & Yongyeon 3D' },
+    lead: {
+      ko: '선택적 단일 하네스 동행자 Aria(dolls.db)와 수묵 3D 월드 모델 공간 용연(apps/yongyeon)을 연결합니다.',
+      en: 'Pair the optional single-harness companion Aria (dolls.db) with the Yongyeon 3D ink-wash world model.',
+    },
+    sections: [
+      {
+        heading: { ko: '로컬 실행', en: 'Launch locally' },
+        code: {
+          label: 'Start Yongyeon Sanctuary',
+          content: `brain yongyeon            # From global npm install\nnpm run yongyeon:serve    # From monorepo checkout\n# Open http://127.0.0.1:3299`,
+        },
+        body: {
+          ko: 'Three.js r187과 @pixiv/three-vrm 3.7.0을 사용해 수묵 연못, 등롱, 정자 환경 위에 Aria VRM 아바타를 렌더링하고 dolls.db를 읽기 전용 미러로 반영합니다.',
+          en: 'Renders the Aria VRM avatar inside an ink-wash pond sanctuary using Three.js r187 and @pixiv/three-vrm 3.7.0, mirroring dolls.db read-only.',
+        },
+      },
+    ],
+  },
+  {
+    slug: 'architecture',
+    group: 'ecosystem',
+    eyebrow: { ko: '확장 · 설계 원칙', en: 'Ecosystem · Architecture' },
+    title: { ko: '6계층 순수 DAG 아키텍처 & 보안', en: '6-Layer Pure DAG & Security' },
+    lead: {
+      ko: '순환 참조 0건(0-SCC) 단방향 모듈 계층과 하드라인 가드레일로 장기 유지보수와 안전 실행을 뒷받침합니다.',
+      en: 'A zero-SCC one-way dependency graph and hardline guardrails keep Brain maintainable and predictable.',
+    },
+    sections: [
+      {
+        heading: { ko: '단방향 계층 구조', en: 'Layered dependency order' },
+        table: {
+          headers: { ko: ['계층', '역할'], en: ['Layer', 'Responsibility'] },
+          rows: {
+            ko: [
+              ['Kernel', '상수, 에러, 순수 프로토콜 타입, 프리셋'],
+              ['Infra', '경로, 설정, 로거, SQLite, 백업, i18n, 업데이터'],
+              ['Guards', 'PathGuard, SSRF Guard, Hardline 차단, 승인 그랜트'],
+              ['Models', '프로바이더 어댑터, 라우터, 서킷 브레이커, 비용 원장'],
+              ['Core', '실행 엔진, 컨텍스트 예산/압축, 메모리, 세션, 체크포인트'],
+              ['Modules & Interfaces', 'Dolls, RSI, Live Control, CLI, Gateway, Web Cockpit'],
+            ],
+            en: [
+              ['Kernel', 'Constants, errors, pure protocol types, presets'],
+              ['Infra', 'Paths, config, logger, SQLite, backups, i18n, updater'],
+              ['Guards', 'PathGuard, SSRF Guard, hardline blocklist, approval grants'],
+              ['Models', 'Provider adapters, router, circuit breaker, cost ledger'],
+              ['Core', 'Execution engine, context budgets/compaction, memory, sessions'],
+              ['Modules & Interfaces', 'Dolls, RSI, Live Control, CLI, Gateway, Web Cockpit'],
+            ],
+          },
+        },
+      },
+    ],
+  },
+];

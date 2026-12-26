@@ -8,6 +8,8 @@ dist
 temp.*
 
 data
+!apps/website/src/data/
+!apps/website/src/data/**
 .brain/scratch/
 .brain/plans/
 .brain/server.token

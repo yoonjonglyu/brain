@@ -1,0 +1,199 @@
+export type Locale = 'ko' | 'en';
+export type Theme = 'light' | 'dark';
+
+export interface RuntimeNode {
+  id: string;
+  side: 'left' | 'right';
+  label: Record<Locale, string>;
+  meta: string;
+  command: string;
+  summary: Record<Locale, string>;
+  boundary: Record<Locale, string>;
+  docSlug: string;
+}
+
+export const SITE_VERSION = 'v2.0.11';
+export const GITHUB_URL = 'https://github.com/yoonjonglyu/brain';
+export const NPM_URL = 'https://www.npmjs.com/package/ryuis-brain';
+export const RELEASES_URL = 'https://github.com/yoonjonglyu/brain/releases/tag/v2.0.11';
+
+export const RUNTIME_NODES: RuntimeNode[] = [
+  {
+    id: 'terminal',
+    side: 'left',
+    label: { ko: '터미널 REPL', en: 'Terminal REPL' },
+    meta: 'CLI · /commands',
+    command: 'brain',
+    summary: {
+      ko: '프로젝트 폴더 어디서나 바로 대화하고 파일·Git·셸 도구를 실행하는 기본 작업 공간입니다.',
+      en: 'Interactive command-line workspace for local files, Git diffs, and shell tools anchored to your repo.',
+    },
+    boundary: {
+      ko: '세션과 승인 기록은 로컬 BRAIN_HOME에 보관되며, 선택한 모델 프로바이더만 외부로 호출합니다.',
+      en: 'Sessions and approval grants stay in local BRAIN_HOME; only configured model providers are contacted.',
+    },
+    docSlug: 'quickstart',
+  },
+  {
+    id: 'cockpit',
+    side: 'left',
+    label: { ko: '웹 콕핏', en: 'Web Cockpit' },
+    meta: '127.0.0.1:3199 · SSE',
+    command: 'brain serve 3199',
+    summary: {
+      ko: 'Mission Control, RSI 콘솔, Dolls 상태, Memory Hub, Profile Studio를 한 화면에서 다루는 대시보드입니다.',
+      en: 'Browser dashboard for Mission Control, RSI console, Dolls state, Memory Hub, and Profile Studio.',
+    },
+    boundary: {
+      ko: '보호된 REST API는 Bearer 토큰 인증으로 기본 잠금 처리됩니다.',
+      en: 'Protected REST endpoints are fail-closed behind Bearer token authentication by default.',
+    },
+    docSlug: 'cockpit',
+  },
+  {
+    id: 'gateway',
+    side: 'left',
+    label: { ko: '24/7 게이트웨이', en: '24/7 Gateway' },
+    meta: 'Telegram · Slack · Discord',
+    command: 'brain gateway setup',
+    summary: {
+      ko: 'PC가 켜져 있는 동안 메신저로 작업을 지시하고 승인 버튼(Once/Session/Reject)과 브리핑을 받습니다.',
+      en: 'Always-on messenger daemon delivering tasks, inline approval buttons, and scheduled briefings.',
+    },
+    boundary: {
+      ko: '발신자 화이트리스트와 채널별 세션 격리를 적용합니다.',
+      en: 'Enforces sender allowlists and isolated sessions per platform channel.',
+    },
+    docSlug: 'gateway',
+  },
+  {
+    id: 'voice',
+    side: 'right',
+    label: { ko: '로컬 음성 STT', en: 'Local Voice STT' },
+    meta: 'sherpa-onnx · Silero VAD',
+    command: 'BRAIN_STT_CMD=...',
+    summary: {
+      ko: 'SenseVoiceSmall int8 다국어 모델과 Silero VAD로 텔레그램 보이스와 마이크 입력을 오프라인 전사합니다.',
+      en: 'Transcribes Telegram voice notes and mic input locally with SenseVoiceSmall int8 and Silero VAD.',
+    },
+    boundary: {
+      ko: '로컬 STT가 우선 동작하며, 미설정 시 Gemini/OpenAI/Groq 오디오로 폴백합니다.',
+      en: 'Runs locally first and falls back to Gemini, OpenAI, or Groq audio only if unset.',
+    },
+    docSlug: 'voice',
+  },
+  {
+    id: 'mcp',
+    side: 'right',
+    label: { ko: 'MCP & 플러그인', en: 'MCP & Plugins' },
+    meta: '12 presets · 10 official',
+    command: '/mcp catalog',
+    summary: {
+      ko: '표준 MCP 도구·리소스·프롬프트와 내장 공식 플러그인 10종으로 작업 범위를 확장합니다.',
+      en: 'Extend capabilities with stdio/HTTP MCP servers and 10 bundled official plugins.',
+    },
+    boundary: {
+      ko: '원격 MCP 서버는 사용자가 명시적으로 설치·연결한 경우에만 통신합니다.',
+      en: 'Remote MCP servers are contacted only when explicitly installed and connected.',
+    },
+    docSlug: 'mcp',
+  },
+  {
+    id: 'yongyeon',
+    side: 'right',
+    label: { ko: '용연 3D 성소', en: 'Yongyeon 3D' },
+    meta: '127.0.0.1:3299 · Three.js',
+    command: 'brain yongyeon',
+    summary: {
+      ko: 'Aria VRM 아바타와 수묵 3D 공간, 읽기 전용 dolls.db 미러를 결합한 결정론적 월드 모델입니다.',
+      en: 'Ink-wash 3D sanctuary combining the Aria VRM avatar, deterministic world model, and read-only dolls.db mirror.',
+    },
+    boundary: {
+      ko: '핵심 하네스 상태와 분리된 로컬 SQLite 이벤트 저장소를 사용합니다.',
+      en: 'Uses its own local SQLite event store isolated from the core harness runtime.',
+    },
+    docSlug: 'yongyeon',
+  },
+];
+
+export const PILLARS: Array<{
+  eyebrow: Record<Locale, string>;
+  title: Record<Locale, string>;
+  body: Record<Locale, string>;
+}> = [
+  {
+    eyebrow: { ko: '01 · 프로바이더 독립', en: '01 · Provider-Agnostic' },
+    title: { ko: '클라우드와 로컬을 자유롭게 조합', en: 'Cloud and local models on your terms' },
+    body: {
+      ko: 'OpenRouter, Gemini, OpenAI, Anthropic, NVIDIA NIM과 API 키 없는 로컬 Ollama를 하나의 3단계 파이프라인(Planner → Worker → Verifier)과 폴백 메시로 묶습니다.',
+      en: 'Combine OpenRouter, Gemini, OpenAI, Anthropic, NVIDIA NIM, or zero-key local Ollama inside one 3-stage pipeline and fallback mesh.',
+    },
+  },
+  {
+    eyebrow: { ko: '02 · 로컬 퍼스트 안전성', en: '02 · Local-First Safety' },
+    title: { ko: '데이터는 내 PC에, 위험 실행은 승인 아래', en: 'Data stays local; risky actions ask first' },
+    body: {
+      ko: '세션·장기 기억·SQLite DB는 BRAIN_HOME에 저장됩니다. manual·auto·turbo 승인 모드와 우회 불가능한 하드라인 차단 목록이 삭제·다운로드 등 치명적 동작을 지킵니다.',
+      en: 'Sessions, memory, and SQLite databases live in BRAIN_HOME. Approval modes and an unbypassable hardline blocklist guard destructive actions.',
+    },
+  },
+  {
+    eyebrow: { ko: '03 · 6계층 순수 DAG', en: '03 · 6-Layer Pure DAG' },
+    title: { ko: '유지보수 가능한 모듈러 모놀리스', en: 'Structured modular monolith architecture' },
+    body: {
+      ko: 'Kernel → Infra → Guards → Models → Core → Modules & Interfaces 단방향 의존 구조로 순환 참조를 제거했습니다. 백업·업데이트·RSI 패치 경계가 명확합니다.',
+      en: 'Strict one-way dependencies across Kernel, Infra, Guards, Models, Core, and Modules keep backups, updates, and RSI patch boundaries predictable.',
+    },
+  },
+];
+
+export const FAQ_ITEMS: Array<{
+  id: string;
+  title: Record<Locale, string>;
+  content: Record<Locale, string>;
+}> = [
+  {
+    id: 'faq-free',
+    title: {
+      ko: 'API 키 없이도 Brain을 사용할 수 있나요?',
+      en: 'Can I run Brain without any cloud API keys?',
+    },
+    content: {
+      ko: '네. Ollama를 설치한 뒤 초기 마법사(brain init)에서 Ollama 로컬 파이프라인을 선택하면 클라우드 키 없이 실행됩니다. 음성 인식 역시 sherpa-onnx 기반 로컬 STT를 연결하면 API 비용이 발생하지 않습니다.',
+      en: 'Yes. Install Ollama and pick the local Ollama pipeline in `brain init` to run without cloud keys. Pairing it with local sherpa-onnx STT keeps voice transcription offline too.',
+    },
+  },
+  {
+    id: 'faq-windows',
+    title: {
+      ko: 'Windows PowerShell에서 brain 명령이 차단되면 어떻게 하나요?',
+      en: 'What if Windows PowerShell blocks the `brain` script?',
+    },
+    content: {
+      ko: '실행 정책이 AllSigned 또는 Restricted인 환경에서는 PowerShell 래퍼(brain.ps1) 대신 brain.cmd doctor, brain.cmd init처럼 brain.cmd를 직접 실행하면 됩니다.',
+      en: 'On systems with AllSigned or Restricted execution policies, invoke `brain.cmd` (for example `brain.cmd doctor` or `brain.cmd init`) instead of the `brain.ps1` shim.',
+    },
+  },
+  {
+    id: 'faq-privacy',
+    title: {
+      ko: '내 파일과 대화 기록은 어디에 저장되나요?',
+      en: 'Where are my files and conversation history stored?',
+    },
+    content: {
+      ko: '기본 경로는 ~/.brain(환경변수 BRAIN_HOME으로 E:\\.brain 등 다른 드라이브 지정 가능)입니다. 클라우드 모델·원격 MCP·메신저 봇은 직접 설정해 호출할 때만 외부로 데이터를 전송합니다.',
+      en: 'Everything lives inside `~/.brain` (or any custom drive via `BRAIN_HOME`). Cloud models, remote MCP servers, and messaging bots only send data externally when configured and used.',
+    },
+  },
+  {
+    id: 'faq-asharyu',
+    title: {
+      ko: '이 웹사이트는 어떤 디자인 시스템으로 만들어졌나요?',
+      en: 'Which design system powers this website?',
+    },
+    content: {
+      ko: '한국 수묵·담채 미학과 음양오행 토큰을 담은 asharyu-design-react@1.0.0 및 asharyu-design-token@2.1.2 패키지로 제작되었습니다. 상단 테마 버튼으로 양(라이트)/음(다크) 모드를 전환할 수 있습니다.',
+      en: 'Built with `asharyu-design-react@1.0.0` and `asharyu-design-token@2.1.2`, applying Yin-Yang light/dark themes and Wu Xing semantic tokens. Toggle themes from the header anytime.',
+    },
+  },
+];
