@@ -1,28 +1,62 @@
 <div align="center">
-  <img src="harness/brain/assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="144" />
+  <img src="harness/brain/assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="136" />
   <h1>Brain</h1>
-  <p><strong>A local-first, self-hosted AI agent harness for developers and personal assistants.</strong></p>
+  <p><strong>A local-first, biomimetic AI agent harness built for precision, sovereignty, and long-horizon reliability.</strong></p>
+  <p><em>"Precision and certainty over speed. Boundaries define integrity."</em></p>
+
+  <p>
+    <a href="https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml"><img src="https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  </p>
+
+  <p>
+    <strong>English</strong> ·
+    <a href="README.ko.md">한국어</a> ·
+    <a href="https://www.npmjs.com/package/ryuis-brain">npm</a> ·
+    <a href="https://github.com/yoonjonglyu/brain/releases/tag/v2.0.11">v2.0.11 release</a> ·
+    <a href="docs/GETTING_STARTED.md">Getting Started</a> ·
+    <a href="harness/brain/docs/CORE_RULES.md">Core Rules</a> ·
+    <a href="harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md">Architecture Atlas</a> ·
+    <a href="https://archive.ryuislabs.com/brain/">Official Website</a> ·
+    <a href="LICENSE">GPL-3.0-or-later</a>
+  </p>
 </div>
 
-Brain connects language models to tools, persistent memory, a terminal, an optional web cockpit, messaging channels, local open-source voice STT, and the optional **Yongyeon (龍淵)** 3D sanctuary.
+---
 
-[![CI](https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml/badge.svg)](https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml)
-[**npm**](https://www.npmjs.com/package/ryuis-brain) |
-[**v2.0.11 release**](https://github.com/yoonjonglyu/brain/releases/tag/v2.0.11) |
-[**Getting Started**](docs/GETTING_STARTED.md) |
-[**시작 가이드 (KR)**](docs/GETTING_STARTED.ko.md) |
-[**Official Website**](https://archive.ryuislabs.com/brain/) |
-[**GPL-3.0-or-later**](LICENSE)
+**Brain** connects language models to deterministic tools, persistent memory, a terminal REPL, an optional Web Cockpit, 24/7 messaging gateways (Telegram, Slack, Discord), local open-source voice STT, and the optional **Yongyeon (龍淵)** 3D ink-wash sanctuary — all running **local-first** inside your own machine.
 
-## Why Brain?
+Instead of wrapping an LLM in ad-hoc prompts, Brain is engineered like a **living nervous system**: strict membrane boundaries, CI-locked architectural invariants, multi-turn fatigue sensing, and host-aware proprioception.
 
-- **One execution runtime:** local project work, structured tool calls, persistent sessions, and human-in-the-loop approval controls (`manual` / `auto` / `turbo`).
-- **Provider choice:** configured cloud models (OpenRouter, OpenAI, Anthropic, Gemini/Gemma 4, NVIDIA NIM) or local Ollama — with multi-key fallback and adaptive 3-stage routing.
-- **Voice-ready & extensible:** local open-source STT (`sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD` via `BRAIN_STT_CMD`) with cloud fallback, MCP tools/resources/prompts, a plugin SDK, and 10 bundled official plugins (including `yongyeon-bridge`).
-- **Optional interfaces:** terminal REPL, Web Cockpit (`brain serve 3199`), 24/7 Telegram/Slack/Discord gateway, the Doll runtime (`Aria`), and the **Yongyeon** 3D sanctuary (`brain yongyeon`).
-- **Local-first data:** state stays inside `BRAIN_HOME` (`~/.brain` by default). Cloud providers, remote MCP servers, and messaging integrations only send data externally when configured and used.
+## What Makes Brain Different
 
-## Quick start
+| Pillar | How Brain Does It |
+| :--- | :--- |
+| **Biomimetic Architecture** | Maps deterministic control subsystems 1:1 to human physiology — **Thalamus** (context routing), **Hippocampus** (verified `FactLedger` & vector memory), **Amygdala** (zero-trust hardline guards), **Nociception** (multi-turn session fatigue monitor), and **Proprioception** (live CPU/RAM/WAL/latency sensing). |
+| **Two-Zone Complexity & Invariant #6** | Separates **Zone A** (complex orchestration governed by explicit state machines and typed DTOs) from **Zone B** (context-blind, deterministic atomic tools). Internal modules exchange pure TypeScript objects only; XML serialization occurs strictly at the LLM wire boundary and is locked in CI (`tests/core/invariants.test.ts`). |
+| **Local-First & Provider-Independent** | All state lives inside `BRAIN_HOME` (`~/.brain`, SQLite WAL). Use local **Ollama** or cloud providers (Gemini/Gemma 4, OpenAI, Anthropic, OpenRouter, NVIDIA NIM) with explicit provider policy, multi-key fallback, and local open-source STT (`sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD`). |
+| **Embodied Sanctuary (Optional)** | Beyond CLI and Web Cockpit (`brain serve 3199`), Brain supports an optional single-harness autonomous identity (**Aria · Azure Dragon**) and **Yongyeon (龍淵)** — a 1st-person 3D East Asian ink-wash sanctuary (`brain yongyeon`) mirrored to `dolls.db`. |
+
+## Architecture at a Glance
+
+<div align="center">
+  <a href="harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md">
+    <img src="harness/brain/docs/assets/biomimetic-body-map.svg" alt="Brain Harness Biomimetic Human Body Map" width="100%" />
+  </a>
+  <p><sub>Click the diagram to open the full <a href="harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md">Biomimetic Visual Atlas</a> (turn signal flow, Two-Zone module map, and Kernel IoC Zero-SCC DAG).</sub></p>
+</div>
+
+<details>
+<summary><strong>Explore Neuroanatomy Region Map (17 Brain Regions) &amp; Yongyeon 3D Sanctuary</strong></summary>
+<br />
+<div align="center">
+  <img src="harness/brain/docs/assets/biomimetic-brain-map.svg" alt="Brain Harness Neuroanatomical Region Map" width="100%" />
+  <br /><br />
+  <img src="apps/website/public/yongyeon-sanctuary-3d.png" alt="Yongyeon 3D Ink-Wash Sanctuary" width="100%" />
+  <p><sub><strong>Yongyeon (龍淵)</strong> — 1st-person 3D East Asian ink-wash sanctuary &amp; deterministic world model for Aria (<code>brain yongyeon</code>).</sub></p>
+</div>
+</details>
+
+## Quick Start
 
 Requires **Node.js 22.12+** and npm.
 
@@ -35,24 +69,30 @@ brain             # Launch interactive terminal REPL
 
 On Windows PowerShell environments with `AllSigned`/`Restricted` execution policy, invoke **`brain.cmd`** instead of `brain`.
 
-Read the full step-by-step guides:
-- **[Getting Started (EN)](docs/GETTING_STARTED.md)** · **[시작 가이드 (KO)](docs/GETTING_STARTED.ko.md)**
-- **[Gateway operations](harness/brain/docs/GATEWAY_OPERATIONS.md)** · **[한국어](harness/brain/docs/GATEWAY_OPERATIONS.ko.md)**
-- **[MCP guide](harness/brain/docs/MCP.md)** · **[Architecture](harness/brain/BRAIN.md)** · **[Core design specification](harness/brain/docs/CORE_ARCHITECTURE.md)** · **[Changelog](harness/brain/CHANGELOG.md)**
+> **Note:** The `main` development branch includes the latest typed internal protocol boundary (Invariant #6), Nociception fatigue monitor, Proprioception host telemetry, and Aria Live Studio; see the [Unreleased Changelog](harness/brain/CHANGELOG.md#unreleased). The `npm install` command above installs the published `v2.0.11` release.
 
-The development branch also contains the new typed internal protocol boundary and Aria Live Studio; see the Unreleased changelog. The npm installation above still refers to the released version.
+## Essential Reading
 
-## Workspace structure
+| Document | Focus |
+| :--- | :--- |
+| **[Core Engineering Rules](harness/brain/docs/CORE_RULES.md)** | The 6 engineering rules & RyuisLabs philosophy (*Precision over speed, Two-Zone boundaries, Membrane-first integrity*) |
+| **[Core Architecture Spec](harness/brain/docs/CORE_ARCHITECTURE.md)** | 1:1 biomimetic system & brain-region tables, membrane contracts, and reserved planned slots |
+| **[Visual Architecture Atlas](harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md)** | Full-body & neuroanatomy SVGs, role-alignment audit, signal flow, Two-Zone map, and IoC DAG |
+| **[Getting Started (EN)](docs/GETTING_STARTED.md)** · **[시작 가이드 (KO)](docs/GETTING_STARTED.ko.md)** | Step-by-step installation, provider setup, and daily workflow guide |
+| **[Gateway Operations](harness/brain/docs/GATEWAY_OPERATIONS.md)** · **[한국어](harness/brain/docs/GATEWAY_OPERATIONS.ko.md)** | 24/7 Telegram, Slack, and Discord daemon setup with HITL approval |
+| **[MCP Guide](harness/brain/docs/MCP.md)** · **[Full Docs Index](harness/brain/docs/README.md)** · **[Changelog](harness/brain/CHANGELOG.md)** | Model Context Protocol integration, subsystem specifications, and release history |
+
+## Workspace Structure
 
 Brain is organized as a modular monorepo while keeping the public npm distribution at [`ryuis-brain`](https://www.npmjs.com/package/ryuis-brain).
 
 | Group | Purpose |
-| --- | --- |
-| [harness/brain](harness/brain/README.md) | Core 6-layer pure-DAG harness, CLI, gateway, web cockpit, built-in tools & runtime |
+| :--- | :--- |
+| [harness/brain](harness/brain/README.md) | Core pure-DAG harness, CLI, gateway, Web Cockpit, built-in atomic tools & runtime |
 | [apps/website](apps/website/README.md) | Official Brain product & docs website built with `asharyu-design-react` |
 | [apps/yongyeon](apps/yongyeon/README.md) | **Yongyeon (龍淵)** — 1st-person 3D ink-wash sanctuary & deterministic world model for Aria |
 | [plugins](plugins/README.md) | Independently versioned extension packages (SDK + 10 bundled official plugins) |
-| [docs](docs/README.md) | Getting-started guides, workspace architecture, and design specs |
+| [docs](docs/README.md) | Getting-started guides, workspace architecture, and design specifications |
 
 Launch the optional apps from the workspace root:
 
@@ -63,7 +103,7 @@ npm run yongyeon:serve    # Yongyeon 3D sanctuary (http://127.0.0.1:3299)
 brain yongyeon
 ```
 
-## Local development
+## Local Development
 
 ```sh
 pnpm install --frozen-lockfile
@@ -77,3 +117,9 @@ pnpm run eval
 ```
 
 For source installation use [install.sh](install.sh) or [install.ps1](install.ps1). Please report bugs or ideas on [GitHub Issues](https://github.com/yoonjonglyu/brain/issues) (without API keys or private logs).
+
+---
+
+<div align="center">
+  <p>Designed &amp; maintained by <strong>Isa (Yoonjong Ryu / <a href="https://github.com/yoonjonglyu">@yoonjonglyu</a>)</strong> · <strong>RyuisLabs</strong></p>
+</div>
