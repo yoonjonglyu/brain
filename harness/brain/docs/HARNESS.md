@@ -219,35 +219,50 @@ interface HarnessInterruptPayload {
 
 ## 6. 프로바이더 프롬프트 캐싱 최적화 (Prompt Caching Alignment)
 
-Anthropic Prompt Caching 및 OpenAI Prefix Caching의 혜택(비용 90% 절감, 지연 시간 80% 단축)을 온전히 누리기 위해 프롬프트의 **바이트 레벨 불변성**을 유지합니다.
+Anthropic Prompt Caching 및 Google Gemini / OpenAI Prefix Caching의 혜택(비용 절감, TTFT 단축)을 온전히 누리기 위해 프롬프트의 **바이트 레벨 불변성**과 **정적→가변 배치 순서**를 유지합니다.
 
 ```
-[캐시 히트 구역 (100% Static Block - 동일 바이트 보장)]
+[캐시 히트 구역 1: 불변 <system> 프리픽스 (100% Static Block)]
   <system>
-    <protocol version="2.0.0">...</protocol>
+    <protocol schema="...">...</protocol>
     <guardrails>
-      <!-- safety.md + coding.md (절대 런타임 가변 텍스트 금지) -->
+      <!-- safety.md + coding.md (런타임 가변 텍스트 금지) -->
     </guardrails>
     <role>
       <!-- role.config 고정 지침 -->
     </role>
-    <skill_library>
-      <!-- 역할별 고정 정렬된 도구 명세 -->
-    </skill_library>
   </system>
-  ─── [Cache Boundary: Provider Cache Breakpoint (#cache_control)] ───
+  ─── [Anthropic cache_control: { type: 'ephemeral' } (system >= 1024 chars)] ───
 
-[동적 구역 (Dynamic Slots - 턴마다 갱신)]
+[캐시 히트 구역 2: <user_request> 정적→준정적 프리픽스]
   <user_request>
-    <knowledge_cache>...</knowledge_cache>
+    <skill_library>...</skill_library>            <!-- 알파벳 순 정렬 -->
+    <active_skill>...</active_skill>              <!-- Pull-First 로드 시 -->
+    <available_skills_catalog>...</available_skills_catalog>
+    <available_skill_index>...</available_skill_index> <!-- 알파벳 순 정렬 -->
+    <long_term_memory>...</long_term_memory>
+    <doll_identity>...</doll_identity>
+    <profile_context>...</profile_context>
+    <response_language>...</response_language>    <!-- 명시 지정 시에만 -->
+    <verified_state>...</verified_state>
     <context_layer>...</context_layer>
+    <knowledge_cache>...</knowledge_cache>
     <conversation_history>...</conversation_history>
+
+[가변 구역 (Dynamic Tail - 매 턴/매 분 갱신)]
+    <runtime_environment now="..." tz="..." ... /> <!-- user_input 직전에 배치 -->
     <user_input>...</user_input>
   </user_request>
 ```
 
-- **규칙 1**: 정적 블록 내부에는 타임스탬프, 랜덤 ID, 런타임 카운터 등을 일체 삽입하지 않습니다.
-- **규칙 2**: 도구 라이브러리(`skill_library`)는 도구 이름 알파벳 순으로 정렬하여 직렬화 순서를 고정합니다.
+- **규칙 1**: `<system>` 정적 블록 내부에는 타임스탬프, 랜덤 ID, 런타임 카운터 등을 일체 삽입하지 않습니다.
+- **규칙 2**: `<skill_library>` 및 `<available_skill_index>`는 이름 알파벳 순으로 정렬하여 키워드 점수 변동과 무관하게 바이트 순서를 고정합니다.
+- **규칙 3**: 분 단위 `now="..."`를 포함한 `<runtime_environment>`는 `<user_input>` 직전에 배치해 앞선 도구 스키마·스킬·메모리·이력의 프리픽스 캐시를 깨뜨리지 않습니다.
+- **규칙 4 (캐시 토큰 계측)**: 모든 주요 프로바이더의 캐시 적중 토큰을 `ProviderTokens.cached` / `cost-ledger.ts`(`cached_tokens`)로 통합 수집합니다.
+  - Anthropic: `usage.cache_read_input_tokens`
+  - Google Gemini: `usageMetadata.cachedContentTokenCount` (generate / generateStream)
+  - OpenAI 호환: `usage.prompt_tokens_details.cached_tokens` (`usage.cached_tokens` 폴백 포함)
+- **규칙 5 (스킬 로더 캐시)**: `skillLoader.ensureFresh()`는 디렉터리·`SKILL.md`·`scripts/`·`references/`의 `mtimeMs` 지문을 비교하며, 일반 런타임에서는 기본 `1.5s` 스로틀로 한 턴 내 반복 동기 `statSync`를 방지합니다(`{ force: true }`로 즉시 우회 가능, 테스트 환경 기본값 `0ms`).
 
 ---
 

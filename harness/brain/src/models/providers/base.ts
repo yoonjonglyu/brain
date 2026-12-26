@@ -346,6 +346,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
         prompt: usage.prompt_tokens || 0,
         completion: usage.completion_tokens || 0,
         total: usage.total_tokens || 0,
+        cached: usage.prompt_tokens_details?.cached_tokens ?? usage.cached_tokens ?? 0,
       };
 
       recordProviderMetrics(tokens, durationMs);
@@ -383,7 +384,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
       )) as unknown as AsyncIterable<any>;
 
       let fullText = '';
-      let tokens: ProviderTokens = { prompt: 0, completion: 0, total: 0 };
+      let tokens: ProviderTokens = { prompt: 0, completion: 0, total: 0, cached: 0 };
       let lastFinishReason: string | undefined;
 
       for await (const chunk of stream) {
@@ -400,6 +401,11 @@ export class OpenAICompatibleProvider implements ModelProvider {
             prompt: chunk.usage.prompt_tokens || tokens.prompt,
             completion: chunk.usage.completion_tokens || tokens.completion,
             total: chunk.usage.total_tokens || tokens.total,
+            cached:
+              (chunk.usage as any).prompt_tokens_details?.cached_tokens ??
+              (chunk.usage as any).cached_tokens ??
+              tokens.cached ??
+              0,
           };
         }
       }

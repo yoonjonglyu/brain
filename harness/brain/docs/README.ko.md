@@ -105,6 +105,11 @@
     - 단일 `.tar.gz` 백업/검증/이관/리셋/안전 제거(`src/infra/backup/`), `SelfConfigRegistry` + `settings.json` 영구 오버레이 + 전 운영 프로필 `self` 개방 + `brain-self-guide`, `BRAIN_DATA_DIR` 테스트 모드 분리 및 설치/설정 경로 선택(`install.ps1`/`install.sh`/`brain init`/`/setup 9`), `buildStamp` 구 빌드 게이트웨이 감지 · `/update plan` · `doctor --fix` 스크래치 24h TTL 회수기 · IPv4 우선 Telegram 백오프, 테이블 기반 `schemaVersion` 마이그레이션(`anthropic` 엔드포인트 + `providerDefaults` + `"auto"` 자동 매칭), `/skills list-modified` 및 **78개 헤르메틱 테스트 스위트** 달성.
     - **다음 로드맵 (v2.1.0+)**: Skydive 스타일 실시간 음성인식 조작 고도화(STT/TTS), Computer Use 심화, DOLL 시스템 개선.
 
+### v2.0.11 이후 주요 개선
+
+- 동적 플러그인/MCP 범용 자동 라우팅(`extractDynamicToolTokens()`), MCP `initialize` 타임아웃 상향(Stdio `60s` / HTTP `30s`, `initTimeoutMs` 오버라이드), 프로필 `traits.language` 제거(`/locale` · `/locale response`로 일원화).
+- 프롬프트/런타임 캐싱 정렬: `<user_request>` 정적→가변 배치(`<runtime_environment now="...">`를 `<user_input>` 직전으로 이동), `<skill_library>` · `<available_skill_index>` 알파벳 고정 정렬, Google Gemini(`cachedContentTokenCount`)·OpenAI 호환(`prompt_tokens_details.cached_tokens`) `tokens.cached` 계측 연동, `skillLoader.ensureFresh()` `1.5s` 런타임 스로틀.
+
 ### 미출시 안정성 보완
 
 도구 하이드레이션과 실행 권한 분리, TTL 만료, HITL 실행 복구 표식 및 RSI 단축 명령의 최신 동작은 [Elastic Context](ELASTIC_CONTEXT.md), [보안](GUARDS.md), [상태](STATE.md), CHANGELOG를 참고하십시오.

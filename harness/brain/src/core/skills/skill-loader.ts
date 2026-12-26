@@ -6,7 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import logger from '../../infra/log/index.js';
-import PATHS from '../../infra/paths.js';
+import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import FlagParser from '../utils/flag-parser.js';
 import type { StandardSkill, StandardSkillMetadata, Session } from 'types';
 
@@ -91,6 +91,8 @@ export class SkillLoader {
   public skills: Map<string, StandardSkill>;
   private _customDiscoveryPaths: string[] | null = null;
   private _lastFingerprint: string = '';
+  private _lastCheckedAt: number = 0;
+  private _freshnessTtlMs: number = 1500;
 
   get discoveryPaths(): string[] {
     if (this._customDiscoveryPaths) return this._customDiscoveryPaths;
@@ -387,8 +389,21 @@ export class SkillLoader {
 
   /**
    * Only rescan filesystem if discovery directories or SKILL.md mtimes actually changed.
+   * Throttled by default (1.5s) outside tests to avoid repeated sync statSync calls within a turn.
    */
-  ensureFresh(): number {
+  ensureFresh(options?: { force?: boolean; minIntervalMs?: number }): number {
+    const ttlMs = options?.force
+      ? 0
+      : typeof options?.minIntervalMs === 'number'
+        ? Math.max(0, options.minIntervalMs)
+        : isTestEnvironment()
+          ? 0
+          : this._freshnessTtlMs;
+    const now = Date.now();
+    if (this.skills.size > 0 && ttlMs > 0 && now - this._lastCheckedAt < ttlMs) {
+      return this.skills.size;
+    }
+    this._lastCheckedAt = now;
     const fp = this._computeDiscoveryFingerprint();
     if (fp !== this._lastFingerprint || this.skills.size === 0) {
       return this.reload();
@@ -465,6 +480,7 @@ export class SkillLoader {
     }
 
     this._lastFingerprint = this._computeDiscoveryFingerprint();
+    this._lastCheckedAt = Date.now();
     logger.debug(`[SkillLoader] Loaded ${this.skills.size} standard skills.`);
     return this.skills.size;
   }

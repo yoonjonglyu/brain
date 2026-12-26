@@ -186,6 +186,35 @@ async function runTests() {
     assert.ok(!pMicro.user.includes('workspace_root='), 'Pure greetings must not include potentially long workspace paths');
     assert.ok(pFocused.user.includes('workspace_root=') && pFocused.user.includes('scratch_dir='),
       'Operational requests must retain filesystem context');
+    // Prefix-cache ordering: stable <skill_library> precedes volatile <runtime_environment now="...">, which precedes <user_input>
+    const idxSkillLib = pFocused.user.indexOf('<skill_library>');
+    const idxRuntimeEnv = pFocused.user.indexOf('<runtime_environment');
+    const idxUserInput = pFocused.user.indexOf('<user_input>');
+    assert.ok(idxSkillLib !== -1 && idxRuntimeEnv !== -1 && idxUserInput !== -1, 'Focused prompt must include skill_library, runtime_environment, and user_input');
+    assert.ok(idxSkillLib < idxRuntimeEnv, '<skill_library> must precede volatile <runtime_environment> for prefix cache alignment');
+    assert.ok(idxRuntimeEnv < idxUserInput, '<runtime_environment> must precede <user_input>');
+    // Deterministic alphabetical tool ordering inside <skill_library>
+    const pSorted = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'edit files', {
+      contextPlan: {
+        tier: 1,
+        name: 'focused',
+        activeSkill: null,
+        activeSkills: ['shell', 'editor', 'file'],
+        inactiveSkills: ['web', 'git'],
+        includeTemplate: false,
+        includeLtm: false,
+        includeCache: false,
+        historyLimit: 2,
+        softBudget: 4000,
+        reason: 'deterministic sort test',
+      },
+    });
+    const idxEditor = pSorted.user.indexOf('name="editor"');
+    const idxFile = pSorted.user.indexOf('name="file"');
+    const idxShell = pSorted.user.indexOf('name="shell"');
+    assert.ok(idxEditor !== -1 && idxFile !== -1 && idxShell !== -1, 'All active tools must render in <skill_library>');
+    assert.ok(idxEditor < idxFile && idxFile < idxShell, '<skill_library> must sort tools alphabetically regardless of input order');
+    assert.ok(pSorted.user.includes('git, web'), '<available_skill_index> must sort inactive tools alphabetically');
     assert.ok(tFocused < 3500, 'Focused context must be under 3,500 tokens (within Soft-Budget)');
     assert.ok(tAgentic < 4800, 'Agentic context must be under 4,800 tokens (within Soft-Budget)');
 

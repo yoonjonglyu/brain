@@ -189,6 +189,14 @@ test('Project skill shadowing preserves scripts/ and references/, and reference/
     const afterDirect = skillLoader.getSkill(slug)!;
     assert.ok((afterDirect.references || []).includes('extra.txt'), 'ensureFresh() must detect new files inside references/');
 
+    // Throttled ensureFresh() skips rescanning within minIntervalMs; force: true bypasses the throttle immediately
+    const refThrottledPath = path.join(PATHS.skills.local, slug, 'references', 'throttled.txt');
+    fs.writeFileSync(refThrottledPath, 'throttled content', 'utf8');
+    skillLoader.ensureFresh({ minIntervalMs: 5000 });
+    assert.ok(!(skillLoader.getSkill(slug)?.references || []).includes('throttled.txt'), 'ensureFresh(minIntervalMs) must skip rescan inside TTL window');
+    skillLoader.ensureFresh({ force: true });
+    assert.ok((skillLoader.getSkill(slug)?.references || []).includes('throttled.txt'), 'ensureFresh({ force: true }) must bypass throttle immediately');
+
     const refRead = await skillTool.readSkillReferenceAsync(slug, 'guide.md');
     assert.strictEqual(refRead.success, true);
     assert.ok(refRead.content.includes('Use `--json` flag.'));

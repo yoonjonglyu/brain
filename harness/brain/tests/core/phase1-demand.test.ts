@@ -124,6 +124,59 @@ async function run() {
     assert.strictEqual(streamRes.metrics.tokens.completion, 12);
     console.log('  ✅ 3. AnthropicProvider (prompt caching + SSE streaming) verified');
 
+    // 3b. Google & OpenAI-compatible cached token telemetry
+    const google = createModelProvider('google', {
+      apiKey: 'test-gem-key',
+      modelName: 'gemini-3.5-flash-lite',
+    }) as any;
+    assert(google, 'Google provider must resolve');
+    google.ai = {
+      models: {
+        generateContent: async () => ({
+          text: 'Gemini OK',
+          usageMetadata: { promptTokenCount: 500, candidatesTokenCount: 40, totalTokenCount: 540, cachedContentTokenCount: 320 },
+        }),
+        generateContentStream: async function* () {
+          yield {
+            text: 'Gem',
+            usageMetadata: { promptTokenCount: 500, candidatesTokenCount: 10, totalTokenCount: 510, cachedContentTokenCount: 300 },
+          };
+          yield {
+            text: '!',
+            usageMetadata: { promptTokenCount: 500, candidatesTokenCount: 20, totalTokenCount: 520, cachedContentTokenCount: 300 },
+          };
+        },
+      },
+    };
+    const gemRes = await google.generate('Hi Gemini', { system: 'Sys' });
+    assert.strictEqual(gemRes.metrics.tokens.cached, 320, 'GoogleProvider.generate must map cachedContentTokenCount');
+    const gemStreamRes = await google.generateStream('Hi Gemini stream', { system: 'Sys' });
+    assert.strictEqual(gemStreamRes.metrics.tokens.cached, 300, 'GoogleProvider.generateStream must map cachedContentTokenCount');
+
+    const openai = createModelProvider('openai', {
+      apiKey: 'sk-test-oai',
+      modelName: 'gpt-4o-mini',
+    }) as any;
+    assert(openai, 'OpenAI provider must resolve');
+    openai.ai = {
+      chat: {
+        completions: {
+          create: async () => ({
+            choices: [{ message: { content: 'OpenAI OK' }, finish_reason: 'stop' }],
+            usage: {
+              prompt_tokens: 400,
+              completion_tokens: 25,
+              total_tokens: 425,
+              prompt_tokens_details: { cached_tokens: 256 },
+            },
+          }),
+        },
+      },
+    };
+    const oaiRes = await openai.generate('Hi OpenAI', { system: 'Sys' });
+    assert.strictEqual(oaiRes.metrics.tokens.cached, 256, 'OpenAICompatibleProvider.generate must map prompt_tokens_details.cached_tokens');
+    console.log('  ✅ 3b. Google & OpenAI cached token telemetry verified');
+
     // 4. Local Ollama Auto-Detection
     const ollamaModels = await modelManager.discoverLocalOllamaModels('http://127.0.0.1:11434');
     assert.deepStrictEqual(ollamaModels, ['qwen2.5-coder:7b', 'llama3.2:3b']);

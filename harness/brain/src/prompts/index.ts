@@ -357,7 +357,8 @@ export class PromptBook {
           if (filteredFns.length === 0) return null;
           return { name: skillObj.name, description: skillObj.description, functions: filteredFns };
         })
-        .filter(Boolean);
+        .filter(Boolean)
+        .sort((a: any, b: any) => String(a.name).localeCompare(String(b.name)));
     } else {
       const activeSkillNames = Array.isArray(plan.activeSkills) ? plan.activeSkills : (role.skills || []);
       const activeSkillMap = new Map<string, Set<string> | null>();
@@ -388,11 +389,15 @@ export class PromptBook {
           if (filteredFns.length === 0) return null;
           return { name: skillObj.name, description: skillObj.description, functions: filteredFns };
         })
-        .filter(Boolean);
-      inactiveIndexXml = Array.isArray(plan.inactiveSkills) && plan.inactiveSkills.length > 0
+        .filter(Boolean)
+        .sort((a: any, b: any) => String(a.name).localeCompare(String(b.name)));
+      const sortedInactiveSkills = Array.isArray(plan.inactiveSkills)
+        ? [...plan.inactiveSkills].sort((a, b) => String(a).localeCompare(String(b)))
+        : [];
+      inactiveIndexXml = sortedInactiveSkills.length > 0
         ? showPullCatalog
-          ? `  <available_skill_index pull_tools="skill.hydrateToolsAsync(names), skill.getSkillAsync(name)" desc="Dormant background tools loaded on-demand when needed. Active executable tools are in <skill_library>.">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
-          : `  <available_skill_index pull_tools="skill.hydrateToolsAsync(names)">${escapeXml(plan.inactiveSkills.join(', '))}</available_skill_index>`
+          ? `  <available_skill_index pull_tools="skill.hydrateToolsAsync(names), skill.getSkillAsync(name)" desc="Dormant background tools loaded on-demand when needed. Active executable tools are in <skill_library>.">${escapeXml(sortedInactiveSkills.join(', '))}</available_skill_index>`
+          : `  <available_skill_index pull_tools="skill.hydrateToolsAsync(names)">${escapeXml(sortedInactiveSkills.join(', '))}</available_skill_index>`
         : '';
     }
 
@@ -680,28 +685,28 @@ export class PromptBook {
 
     const userParts = [
       '<user_request>',
-      runtimeEnvXml,
-      dollIdentityXml,
-      verifiedStateXml,
       `  ${skillLibraryXml}`,
       activeSkillXml,
       domainLessonsXml,
       harnessGuidanceXml ? `  ${harnessGuidanceXml}` : '',
       !isPersona && typeof options.adaptiveInstruction === 'string' ? `  <execution_policy>${escapeXml(options.adaptiveInstruction)}</execution_policy>` : '',
-      profileContextXml,
-      options.session?.context?.responseLocale
-        ? `  <response_language>${escapeXml(explicitResponseLanguageDirective(options.session.context.responseLocale))}</response_language>`
-        : '',
       selfAwarenessXml,
       skillCatalogXml,
       inactiveIndexXml,
       availableKnowledgeXml,
       template ? `  <template>\n    ${safeCDATA(template)}\n  </template>` : '',
       longTermMemoryXml ? `  ${longTermMemoryXml}` : '',
+      dollIdentityXml,
+      profileContextXml,
+      options.session?.context?.responseLocale
+        ? `  <response_language>${escapeXml(explicitResponseLanguageDirective(options.session.context.responseLocale))}</response_language>`
+        : '',
+      verifiedStateXml,
       contextLayerXml ? `  ${contextLayerXml}` : '',
       cacheXml ? `  ${cacheXml}` : '',
       historyXml ? `  ${historyXml}` : '',
       ...customUserSections,
+      runtimeEnvXml,
       '  <user_input>',
       `    ${isHarnessXml ? trimmedUserInput : safeCDATA(userInput)}`,
       '  </user_input>',

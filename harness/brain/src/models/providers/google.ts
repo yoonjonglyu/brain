@@ -135,6 +135,7 @@ export class GoogleProvider implements ModelProvider {
             prompt: usageMetadata.promptTokenCount || 0,
             completion: usageMetadata.candidatesTokenCount || 0,
             total: usageMetadata.totalTokenCount || 0,
+            cached: (usageMetadata as any).cachedContentTokenCount || 0,
           };
 
           recordProviderMetrics(tokens, durationMs);
@@ -190,7 +191,7 @@ export class GoogleProvider implements ModelProvider {
           const stream = await this.ai.models.generateContentStream(built.request);
 
           let fullText = '';
-          let tokens: ProviderTokens = { prompt: 0, completion: 0, total: 0 };
+          let tokens: ProviderTokens = { prompt: 0, completion: 0, total: 0, cached: 0 };
           let lastFinishReason: string | undefined;
 
           for await (const chunk of stream) {
@@ -207,6 +208,7 @@ export class GoogleProvider implements ModelProvider {
                 prompt: chunk.usageMetadata.promptTokenCount || tokens.prompt,
                 completion: chunk.usageMetadata.candidatesTokenCount || tokens.completion,
                 total: chunk.usageMetadata.totalTokenCount || tokens.total,
+                cached: (chunk.usageMetadata as any).cachedContentTokenCount ?? tokens.cached ?? 0,
               };
             }
           }
