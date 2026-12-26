@@ -655,7 +655,7 @@ export class PromptBook {
 
     const systemParts = [
       '<system>',
-      `  <protocol version="${PROTOCOL_VERSION}">Brain Agent XML Protocol</protocol>`,
+      `  <protocol schema="${PROTOCOL_VERSION}">Brain v${PACKAGE_VERSION} XML Protocol</protocol>`,
       guards ? `  <guardrails>\n    ${guards}\n  </guardrails>` : '',
       '  <role>',
       `    <name>${escapeXml(role.name || roleName)}</name>`,
