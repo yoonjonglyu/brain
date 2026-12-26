@@ -16,7 +16,6 @@ import { renderProfileContextXml, type CrossChannelEventDto, type ProfileContext
 import { calculateRelationshipTier } from '../profile/profile-utils.js';
 import {
   bufferToFloat32,
-  computeRrfScore,
   cosineSimilarity,
   embedTextAsync,
   float32ToBuffer,
@@ -25,6 +24,21 @@ import {
 } from './vector-index.js';
 import modelManager from '../../models/index.js';
 import { tokenizeMemoryQuery, scoreMemoryText } from './profile-memory-scoring.js';
+import {
+  buildStoredProfileSummary,
+  createDefaultProfileRecord,
+  initProfileMemorySchema,
+  mergeProfileRecords,
+  rowToMemoryAtom,
+  type StoredProfileSummary,
+} from './profile-memory-schema.js';
+import {
+  assembleMicroHeaderSnapshot,
+  fuseSemanticAndLexicalAtoms,
+  scoreLexicalAtomCandidate,
+  searchProfileRecordFields,
+  type MicroHeaderSnapshotOptions,
+} from './profile-memory-snapshot.js';
 import type {
   MemoryAtomKind,
   MemoryAtomStatus,
@@ -85,71 +99,7 @@ export class ProfileMemoryManager {
     }
     const dbPath = path.join(this.storageDir, 'profiles.db');
     this._db = createSqliteDatabase(dbPath);
-    this._db.exec(`
-      CREATE TABLE IF NOT EXISTS profiles (
-        profile_id TEXT PRIMARY KEY,
-        data TEXT NOT NULL,
-        current_focus TEXT,
-        current_scene TEXT,
-        updated_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_profiles_updated ON profiles(updated_at);
-
-      CREATE TABLE IF NOT EXISTS memory_atoms (
-        id TEXT PRIMARY KEY,
-        scope_id TEXT NOT NULL,
-        kind TEXT NOT NULL,
-        slot_key TEXT,
-        content TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'active',
-        superseded_by TEXT,
-        importance INTEGER NOT NULL DEFAULT 3,
-        emotion_tag TEXT,
-        due_at TEXT,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        last_recalled_at TEXT,
-        recall_count INTEGER NOT NULL DEFAULT 0
-      );
-      CREATE INDEX IF NOT EXISTS idx_atoms_scope_status ON memory_atoms(scope_id, status);
-      CREATE INDEX IF NOT EXISTS idx_atoms_slot_active ON memory_atoms(scope_id, slot_key, status);
-      CREATE INDEX IF NOT EXISTS idx_atoms_due ON memory_atoms(due_at);
-
-      CREATE TABLE IF NOT EXISTS memory_atom_vectors (
-        atom_id TEXT PRIMARY KEY,
-        scope_id TEXT NOT NULL,
-        model TEXT NOT NULL,
-        dims INTEGER NOT NULL,
-        vector BLOB NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_atom_vectors_scope ON memory_atom_vectors(scope_id);
-
-      CREATE TABLE IF NOT EXISTS timeline_events (
-        id TEXT PRIMARY KEY,
-        scope_id TEXT NOT NULL,
-        channel TEXT NOT NULL,
-        session_id TEXT NOT NULL,
-        role TEXT NOT NULL,
-        content TEXT NOT NULL,
-        created_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_timeline_scope_time ON timeline_events(scope_id, created_at DESC);
-    `);
-    try {
-      this._db.exec(`
-        CREATE VIRTUAL TABLE IF NOT EXISTS memory_atoms_fts USING fts5(
-          atom_id UNINDEXED,
-          scope_id UNINDEXED,
-          slot_key,
-          content
-        );
-      `);
-      this._ftsEnabled = true;
-    } catch (ftsErr: any) {
-      this._ftsEnabled = false;
-      logger.debug(`[ProfileMemory] FTS5 unavailable, using LIKE/token scoring fallback: ${ftsErr?.message || ftsErr}`);
-    }
+    this._ftsEnabled = initProfileMemorySchema(this._db);
     return this._db;
   }
 
@@ -232,16 +182,7 @@ export class ProfileMemoryManager {
     }
 
     if (!record) {
-      record = {
-        profileId,
-        currentFocus: '',
-        recentBlocker: '',
-        lastCompletedTask: '',
-        episodes: [],
-        relational: profileId.startsWith('character-') ? { affinity: 0, mood: 'neutral', sharedMemories: [] } : undefined,
-        userFacts: {},
-        updatedAt: new Date().toISOString(),
-      };
+      record = createDefaultProfileRecord(profileId);
     }
 
     if (!Array.isArray(record.episodes)) record.episodes = [];
@@ -297,18 +238,7 @@ export class ProfileMemoryManager {
   /**
    * List all persisted profile memory summaries directly from SQLite WAL
    */
-  listStoredProfiles(): Array<{
-    profileId: string;
-    currentFocus: string;
-    currentScene: string;
-    episodesCount: number;
-    archivedRollupsCount: number;
-    sharedMemoriesCount: number;
-    userFactsCount: number;
-    affinity?: number;
-    mood?: string;
-    updatedAt: string;
-  }> {
+  listStoredProfiles(): StoredProfileSummary[] {
     try {
       const db = this._getDb();
       const rows = db.prepare('SELECT profile_id, data, updated_at FROM profiles ORDER BY updated_at DESC').all() as Array<{
@@ -316,33 +246,11 @@ export class ProfileMemoryManager {
         data: string;
         updated_at: string;
       }>;
-      const list: Array<{
-        profileId: string;
-        currentFocus: string;
-        currentScene: string;
-        episodesCount: number;
-        archivedRollupsCount: number;
-        sharedMemoriesCount: number;
-        userFactsCount: number;
-        affinity?: number;
-        mood?: string;
-        updatedAt: string;
-      }> = [];
+      const list: StoredProfileSummary[] = [];
       for (const row of rows) {
         try {
           const rec = JSON.parse(row.data) as ProfileMemoryRecord;
-          list.push({
-            profileId: row.profile_id,
-            currentFocus: rec.currentFocus || '',
-            currentScene: rec.currentScene || '',
-            episodesCount: Array.isArray(rec.episodes) ? rec.episodes.length : 0,
-            archivedRollupsCount: Array.isArray(rec.archivedRollups) ? rec.archivedRollups.length : 0,
-            sharedMemoriesCount: Array.isArray(rec.relational?.sharedMemories) ? rec.relational!.sharedMemories!.length : 0,
-            userFactsCount: Object.keys(rec.userFacts || {}).length,
-            affinity: rec.relational?.affinity,
-            mood: rec.relational?.mood,
-            updatedAt: row.updated_at || rec.updatedAt || '',
-          });
+          list.push(buildStoredProfileSummary(row.profile_id, rec, row.updated_at));
         } catch (_) {}
       }
       return list;
@@ -382,22 +290,7 @@ export class ProfileMemoryManager {
   }
 
   private _rowToAtom(row: any): MemoryAtom {
-    return {
-      id: row.id,
-      scopeId: row.scope_id,
-      kind: row.kind as MemoryAtomKind,
-      ...(row.slot_key ? { slotKey: row.slot_key } : {}),
-      content: row.content,
-      status: (row.status || 'active') as MemoryAtomStatus,
-      ...(row.superseded_by ? { supersededBy: row.superseded_by } : {}),
-      importance: typeof row.importance === 'number' ? row.importance : 3,
-      ...(row.emotion_tag ? { emotionTag: row.emotion_tag } : {}),
-      ...(row.due_at ? { dueAt: row.due_at } : {}),
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      ...(row.last_recalled_at ? { lastRecalledAt: row.last_recalled_at } : {}),
-      recallCount: typeof row.recall_count === 'number' ? row.recall_count : 0,
-    };
+    return rowToMemoryAtom(row);
   }
 
   private _syncAtomFts(atom: MemoryAtom): void {
@@ -643,35 +536,10 @@ export class ProfileMemoryManager {
 
     for (const row of rows) {
       const atom = this._rowToAtom(row);
-      const tokenScore = q ? this._scoreText(`${atom.slotKey || ''} ${atom.content}`, q, tokens) : 0;
-      const ftsNorm = ftsScores.get(atom.id) || 0;
-      const lexNorm = q ? Math.max(ftsNorm, Math.min(1, tokenScore / 7)) : 0;
-
-      if (q && ftsNorm === 0 && tokenScore === 0) {
-        continue;
+      const totalScore = scoreLexicalAtomCandidate(atom, q, tokens, ftsScores.get(atom.id) || 0, nowMs);
+      if (totalScore !== null) {
+        scored.push({ atom, score: totalScore });
       }
-
-      const impNorm = atom.importance / 5;
-      const updatedMs = Date.parse(atom.updatedAt) || nowMs;
-      const ageDays = Math.max(0, (nowMs - updatedMs) / 86400000);
-      const recencyNorm = Math.exp(-0.08 * ageDays);
-
-      let dueBoost = 0;
-      if (atom.kind === 'commitment' && atom.status === 'active' && atom.dueAt) {
-        const dueMs = Date.parse(atom.dueAt);
-        if (Number.isFinite(dueMs)) {
-          const hoursUntil = (dueMs - nowMs) / 3600000;
-          if (hoursUntil >= -24 && hoursUntil <= 48) {
-            dueBoost = 0.35;
-          }
-        }
-      }
-
-      const totalScore = q
-        ? (0.55 * lexNorm + 0.25 * impNorm + 0.15 * recencyNorm + dueBoost)
-        : (0.45 * impNorm + 0.45 * recencyNorm + dueBoost);
-
-      scored.push({ atom, score: totalScore });
     }
 
     scored.sort((a, b) => (b.score - a.score) || b.atom.updatedAt.localeCompare(a.atom.updatedAt));
@@ -820,28 +688,7 @@ export class ProfileMemoryManager {
     }
     vectorScored.sort((a, b) => b.sim - a.sim);
 
-    const lexRankMap = new Map<string, number>();
-    lexicalHits.forEach((a, idx) => lexRankMap.set(a.id, idx + 1));
-
-    const vecRankMap = new Map<string, number>();
-    vectorScored.forEach((v, idx) => vecRankMap.set(v.atom.id, idx + 1));
-
-    const unionIds = new Set<string>([...lexRankMap.keys(), ...vecRankMap.keys()]);
-    const nowMs = Date.now();
-    const fused: Array<{ atom: MemoryAtom; score: number }> = [];
-
-    for (const id of unionIds) {
-      const atom = candidateMap.get(id) || lexicalHits.find((h) => h.id === id);
-      if (!atom) continue;
-      const rrf = computeRrfScore([lexRankMap.get(id) || 0, vecRankMap.get(id) || 0], 60);
-      const impBoost = (atom.importance / 5) * 0.008;
-      const ageDays = Math.max(0, (nowMs - (Date.parse(atom.updatedAt) || nowMs)) / 86400000);
-      const recencyBoost = Math.exp(-0.08 * ageDays) * 0.005;
-      fused.push({ atom, score: rrf + impBoost + recencyBoost });
-    }
-
-    fused.sort((a, b) => (b.score - a.score) || b.atom.updatedAt.localeCompare(a.atom.updatedAt));
-    const selected = fused.slice(0, limit).map((f) => f.atom);
+    const selected = fuseSemanticAndLexicalAtoms(lexicalHits, vectorScored, candidateMap, limit);
 
     if (options.touchRecall !== false && selected.length > 0) {
       const recallTs = new Date().toISOString();
@@ -909,22 +756,7 @@ export class ProfileMemoryManager {
       this.save(targetId, nextRec);
     } else {
       const current = this.load(targetId);
-      const mergedRec: ProfileMemoryRecord = {
-        ...current,
-        currentFocus: snapshot.memoryRecord.currentFocus || current.currentFocus,
-        currentScene: snapshot.memoryRecord.currentScene || current.currentScene,
-        userFacts: { ...(current.userFacts || {}), ...(snapshot.memoryRecord.userFacts || {}) },
-        relational: {
-          ...(snapshot.memoryRecord.relational || {}),
-          ...(current.relational || {}),
-          sharedMemories: Array.from(new Set([
-            ...(current.relational?.sharedMemories || []),
-            ...(snapshot.memoryRecord.relational?.sharedMemories || []),
-          ])).slice(0, 20),
-        },
-        updatedAt: current.updatedAt,
-      };
-      this.save(targetId, mergedRec);
+      this.save(targetId, mergeProfileRecords(current, snapshot.memoryRecord));
     }
 
     let importedAtoms = 0;
@@ -1095,187 +927,41 @@ export class ProfileMemoryManager {
     profileId: string,
     maxChars: number = 300,
     query: string = '',
-    options: {
-      readScopes?: string[];
-      enablePresence?: boolean;
-      preloadedAtoms?: MemoryAtom[];
-      crossChannelEvents?: CrossChannelEventDto[];
-      crossChannelLines?: string[];
-      touchRecall?: boolean;
-      includeLocalTime?: boolean;
-    } = {}
+    options: MicroHeaderSnapshotOptions = {}
   ): ProfileContextSnapshot {
     const record = this.load(profileId);
     const qLower = (query || '').toLowerCase().trim();
-    const qTokens = this._tokenizeQuery(qLower);
     const expandedBudget = maxChars > 350;
-    const presenceEnabled = Boolean(options.enablePresence) || maxChars >= 500;
     const readScopes = Array.isArray(options.readScopes) && options.readScopes.length > 0
       ? options.readScopes
       : [profileId];
-    const emittedSlots = new Set<string>();
-    const emittedContents = new Set<string>();
 
-    const snapshot: ProfileContextSnapshot = {
-      profileId,
-      sharedMemories: [],
-      userFacts: [],
-      openCommitments: [],
-      memoryAtoms: [],
-    };
-
-    if (presenceEnabled) {
-      const now = new Date();
-      const hour = now.getHours();
-      const period = hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'afternoon' : hour >= 17 && hour < 22 ? 'evening' : 'late_night';
-      const localTime = options.includeLocalTime !== false
-        ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(hour).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-        : undefined;
-      let elapsedSinceLast: string | undefined;
-      if (record.relational?.lastInteraction) {
-        const diffMs = Math.max(0, now.getTime() - Date.parse(record.relational.lastInteraction));
-        if (Number.isFinite(diffMs)) {
-          const mins = Math.floor(diffMs / 60000);
-          const hours = Math.floor(mins / 60);
-          const days = Math.floor(hours / 24);
-          elapsedSinceLast = days > 0 ? `${days}d ${hours % 24}h` : hours > 0 ? `${hours}h ${mins % 60}m` : `${mins}m`;
-        }
-      }
-      snapshot.temporal = { ...(localTime ? { localTime } : {}), period, ...(elapsedSinceLast ? { elapsedSinceLast } : {}) };
-    }
-
-    if (record.currentFocus) snapshot.currentFocus = record.currentFocus;
-    if (record.recentBlocker) snapshot.recentBlocker = record.recentBlocker;
-    if (record.lastCompletedTask && !record.currentFocus) snapshot.lastCompletedTask = record.lastCompletedTask;
-
-    if (record.relational) {
-      if (record.relational.affinity !== undefined) snapshot.affinity = record.relational.affinity;
-      if (record.relational.mood) snapshot.mood = record.relational.mood;
-      if (record.relational.tier && record.relational.tier.title) {
-        const tierLevel = record.relational.tier.level || 1;
-        const gateText = record.relational.tier.behaviorGate || calculateRelationshipTier(record.relational.affinity ?? 0).behaviorGate;
-        snapshot.relationshipTier = {
-          level: tierLevel,
-          title: record.relational.tier.title,
-          ...(presenceEnabled && gateText ? { behaviorGate: gateText } : {}),
-        };
-      }
-      if (Array.isArray(record.relational.sharedMemories) && record.relational.sharedMemories.length > 0) {
-        const memCap = expandedBudget ? 3 : 1;
-        const rankedMemories = record.relational.sharedMemories
-          .map((m, idx) => ({
-            m,
-            idx,
-            score: qLower ? this._scoreText(m, qLower, qTokens) : 0,
-          }))
-          .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
-          .slice(0, memCap);
-
-        for (const item of rankedMemories) {
-          snapshot.sharedMemories.push(item.m);
-          emittedContents.add(item.m.toLowerCase());
-        }
-      }
-    }
-
-    const factEntries = Object.entries(record.userFacts || {});
-    if (factEntries.length > 0) {
-      const factCap = expandedBudget ? 3 : 1;
-      const rankedFacts = factEntries
-        .map(([k, v], idx) => {
-          const text = `${k} ${String(v)}`;
-          let score = qLower ? this._scoreText(text, qLower, qTokens) : 0;
-          if (/^(?:user_?name|name|nickname)$/i.test(k)) score += 1.5;
-          if (idx === factEntries.length - 1) score += 0.5;
-          return { k, v, idx, score };
-        })
-        .sort((a, b) => (b.score - a.score) || (b.idx - a.idx))
-        .slice(0, factCap);
-
-      for (const f of rankedFacts) {
-        snapshot.userFacts.push({ key: f.k, value: String(f.v) });
-        emittedSlots.add(`user.${f.k}`);
-        emittedContents.add(`${f.k}: ${String(f.v)}`.toLowerCase());
-      }
-    }
-
-    const emittedAtomIds = new Set<string>();
+    let openCommitments: MemoryAtom[] = [];
+    let matchedAtoms: MemoryAtom[] = [];
     if (expandedBudget) {
       try {
-        const commitments = this.listOpenCommitments(readScopes).slice(0, 2);
-        for (const cm of commitments) {
-          snapshot.openCommitments.push({ id: cm.id, ...(cm.dueAt ? { dueAt: cm.dueAt } : {}), content: cm.content });
-          emittedAtomIds.add(cm.id);
-          emittedContents.add(cm.content.toLowerCase());
-        }
+        openCommitments = this.listOpenCommitments(readScopes).slice(0, 2);
       } catch (_) {}
-
-      if (Array.isArray(options.preloadedAtoms) && options.preloadedAtoms.length > 0) {
-        let atomAdded = 0;
-        const maxAtoms = expandedBudget ? 4 : 2;
-        for (const atm of options.preloadedAtoms) {
-          if (atomAdded >= maxAtoms) break;
-          if (!atm || atm.status !== 'active') continue;
-          if (emittedAtomIds.has(atm.id)) continue;
-          if (atm.slotKey && emittedSlots.has(atm.slotKey)) continue;
-          if (emittedContents.has(atm.content.toLowerCase())) continue;
-          snapshot.memoryAtoms.push({ kind: atm.kind, ...(atm.slotKey ? { slotKey: atm.slotKey } : {}), content: atm.content });
-          emittedAtomIds.add(atm.id);
-          emittedContents.add(atm.content.toLowerCase());
-          atomAdded++;
-        }
-      } else if (qLower) {
+      if ((!Array.isArray(options.preloadedAtoms) || options.preloadedAtoms.length === 0) && qLower) {
         try {
-          const matchedAtoms = this.queryAtoms(readScopes, qLower, {
+          matchedAtoms = this.queryAtoms(readScopes, qLower, {
             limit: 4,
             status: 'active',
             touchRecall: options.touchRecall !== false,
           });
-          let atomAdded = 0;
-          for (const atm of matchedAtoms) {
-            if (atomAdded >= 3) break;
-            if (emittedAtomIds.has(atm.id)) continue;
-            if (atm.slotKey && emittedSlots.has(atm.slotKey)) continue;
-            if (emittedContents.has(atm.content.toLowerCase())) continue;
-            snapshot.memoryAtoms.push({ kind: atm.kind, ...(atm.slotKey ? { slotKey: atm.slotKey } : {}), content: atm.content });
-            emittedContents.add(atm.content.toLowerCase());
-            atomAdded++;
-          }
         } catch (_) {}
       }
-    } else if (Array.isArray(options.preloadedAtoms) && options.preloadedAtoms.length > 0) {
-      let atomAdded = 0;
-      for (const atm of options.preloadedAtoms) {
-        if (atomAdded >= 2) break;
-        if (!atm || atm.status !== 'active') continue;
-        if (emittedContents.has(atm.content.toLowerCase())) continue;
-        snapshot.memoryAtoms.push({ kind: atm.kind, ...(atm.slotKey ? { slotKey: atm.slotKey } : {}), content: atm.content });
-        emittedContents.add(atm.content.toLowerCase());
-        atomAdded++;
-      }
     }
 
-    if (expandedBudget && qLower) {
-      const episodeCandidates = [
-        ...record.episodes.map((e) => e.summary),
-        ...(record.archivedRollups || []),
-      ]
-        .map((text, idx) => ({ text, idx, score: this._scoreText(text, qLower, qTokens) }))
-        .filter((item) => item.score > 0 && !emittedContents.has(item.text.toLowerCase()))
-        .sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
-
-      if (episodeCandidates.length > 0) {
-        snapshot.recalledEpisode = episodeCandidates[0].text;
-      }
-    }
-
-    if (Array.isArray(options.crossChannelEvents) && options.crossChannelEvents.length > 0) {
-      snapshot.crossChannelEvents = options.crossChannelEvents;
-    }
-    if (Array.isArray(options.crossChannelLines) && options.crossChannelLines.length > 0) {
-      snapshot.crossChannelLegacyLines = options.crossChannelLines;
-    }
-    return snapshot;
+    return assembleMicroHeaderSnapshot({
+      profileId,
+      record,
+      maxChars,
+      query,
+      options,
+      openCommitments,
+      matchedAtoms,
+    });
   }
 
   /**
@@ -1396,41 +1082,7 @@ export class ProfileMemoryManager {
    */
   search(profileId: string, query: string): any {
     const record = this.load(profileId);
-    const q = (query || '').toLowerCase().trim();
-    const tokens = this._tokenizeQuery(q);
-
-    const matchedEpisodes = !q
-      ? [...record.episodes]
-      : record.episodes
-          .map((e, idx) => ({ e, idx, score: this._scoreText(e.summary, q, tokens) }))
-          .filter((item) => item.score > 0)
-          .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
-          .map((item) => item.e);
-
-    const rollups = record.archivedRollups || [];
-    const matchedArchivedRollups = !q
-      ? [...rollups]
-      : rollups
-          .map((r, idx) => ({ r, idx, score: this._scoreText(r, q, tokens) }))
-          .filter((item) => item.score > 0)
-          .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
-          .map((item) => item.r);
-
-    const shared = record.relational?.sharedMemories || [];
-    const matchedMemories = !q
-      ? [...shared]
-      : shared
-          .map((m, idx) => ({ m, idx, score: this._scoreText(m, q, tokens) }))
-          .filter((item) => item.score > 0)
-          .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
-          .map((item) => item.m);
-
-    const matchedFacts: Record<string, any> = {};
-    for (const [k, v] of Object.entries(record.userFacts || {})) {
-      if (!q || this._scoreText(`${k} ${String(v)}`, q, tokens) > 0) {
-        matchedFacts[k] = v;
-      }
-    }
+    const fields = searchProfileRecordFields(record, query);
 
     let matchedAtoms: MemoryAtom[] = [];
     let openCommitments: MemoryAtom[] = [];
@@ -1446,14 +1098,14 @@ export class ProfileMemoryManager {
       recentBlocker: record.recentBlocker,
       lastCompletedTask: record.lastCompletedTask,
       currentScene: record.currentScene,
-      matchedEpisodes,
-      matchedArchivedRollups,
-      matchedMemories,
-      matchedFacts,
+      matchedEpisodes: fields.matchedEpisodes,
+      matchedArchivedRollups: fields.matchedArchivedRollups,
+      matchedMemories: fields.matchedMemories,
+      matchedFacts: fields.matchedFacts,
       matchedAtoms,
       openCommitments,
       totalEpisodes: record.episodes.length,
-      archivedRollupsCount: rollups.length,
+      archivedRollupsCount: fields.archivedRollupsCount,
     };
   }
 }

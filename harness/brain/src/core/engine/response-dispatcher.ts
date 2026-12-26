@@ -1,9 +1,8 @@
 // src/core/engine/response-dispatcher.ts
-// Single Responsibility: Action Type Dispatcher for Brain Engine
+// Single Responsibility (Zone A): Action Type Dispatcher for Brain Engine
 // Handles: tool_call, final_response, partial_response, error_response, and no_action fallback
 
 import { randomUUID as uuidv4 } from 'crypto';
-import path from 'path';
 import PATHS from '../../infra/paths.js';
 import logger from '../../infra/log/index.js';
 import stateManager from '../../infra/state/index.js';
@@ -16,166 +15,25 @@ import approvalGrantManager, { isDollToolAllowed } from '../../guards/approval-g
 import { redirectMiddleware, normalizeMiddleware } from '../middleware/index.js';
 import type { ToolCallParsed } from '../../protocol/parser.js';
 import { formatCompactToolArgs } from '../../protocol/builder.js';
-import { desktopObservationEvidence, isDesktopInput, structuredOutcome, uncertainDesktopInput, type AdaptiveEvidence } from './adaptive-execution.js';
-import {
-  getOutboundAttachments,
-  getPendingVisionImages,
-  setDesktopActive,
-  setOutboundAttachments,
-  setPendingVisionImages,
-  snapshotInterruptState,
-} from '../session/turn-scope.js';
+import { desktopObservationEvidence, isDesktopInput, structuredOutcome, type AdaptiveEvidence } from './adaptive-execution.js';
+import { getOutboundAttachments, snapshotInterruptState } from '../session/turn-scope.js';
 import type { StepContext, ActionDispatchResult } from './types.js';
+import {
+  canRunReadOnlyInParallel,
+  computeDesktopInputSignature,
+  enrichBrainHomeEnoentHint,
+  extractAndStripVisionImages,
+  isDesktopGuiTool,
+  syncPullHydrationState,
+  updateWorkingMemoryAndAssetCache,
+} from './tool-dispatch-helpers.js';
+import {
+  evaluateBatchRepeatGuardrail,
+  evaluateSingleToolOutcome,
+  isToolFailureHardStop,
+} from './tool-guardrail-evaluator.js';
 
-const DESKTOP_GUI_TOOL_NAMES = new Set([
-  'captureScreenAsync',
-  'inspectDesktopAsync',
-  'mouseMoveAsync',
-  'mouseClickAsync',
-  'clickElementAsync',
-  'mouseDragAsync',
-  'mouseScrollAsync',
-  'typeKeysAsync',
-  'sendHotkeyAsync',
-  'focusWindowAsync',
-  'openAppAsync',
-  'setClipboardAsync',
-]);
-
-function canRunReadOnlyInParallel(tc: ToolCallParsed, isReadOnlyShellCommandFn: (command: string) => boolean): boolean {
-  if (tc.skill === 'shell' && tc.skillName === 'executeCommandAsync') {
-    return typeof tc.args?.command === 'string' && isReadOnlyShellCommandFn(tc.args.command);
-  }
-  const meta = skillRegistry.getFunctionMetadata(tc.skill, tc.skillName);
-  // Missing metadata is not evidence that an action is a safe independent read.
-  return Boolean(meta && (meta.riskTier ?? meta.tier) === 1 && meta.idempotent === true && !isMutatingToolCall(tc));
-}
-
-function isMutatingToolCall(tc?: { skill?: string; skillName?: string }): boolean {
-  const fn = String(tc?.skillName || '');
-  return /(?:write|replace|append|delete|create|remove|rename|move|execute|patch|apply|set|update|run|install|commit|push|click|type|hotkey|drag)/i.test(
-    fn
-  );
-}
-
-/**
- * Extracts temporary _visionImage attachments from tool results into session.context._pendingVisionImages
- * (capped at latest 2 frames) while stripping heavy base64 data before XML serialization & ledger persistence.
- */
-export function extractAndStripVisionImages(
-  session: any,
-  toolResult: any,
-  tc?: { skill?: string; skillName?: string }
-): void {
-  if (!session || !toolResult) return;
-  if (!session.context) session.context = {};
-
-  if (tc?.skill === 'system' && tc?.skillName && DESKTOP_GUI_TOOL_NAMES.has(tc.skillName)) {
-    setDesktopActive(session, true);
-  }
-
-  let pending: Array<{ mimeType: string; base64: string; label?: string; desktopObservation?: boolean }> = [
-    ...getPendingVisionImages(session),
-  ];
-
-  const desktop = tc?.skill === 'system' && !!tc.skillName && DESKTOP_GUI_TOOL_NAMES.has(tc.skillName);
-  const mayHaveChanged = Boolean(desktop && (isDesktopInput(tc) || tc?.skillName === 'focusWindowAsync' || tc?.skillName === 'openAppAsync') && (toolResult.success || uncertainDesktopInput(tc, toolResult)));
-  // Do not ask a model to interpret a pre-input screenshot as the current desktop. User-supplied images remain available.
-  if (mayHaveChanged) pending = pending.filter(img => !img.desktopObservation);
-  const appended: typeof pending = [];
-  const appendImage = (img: any) => {
-    const entry = desktop ? {...img, desktopObservation: true} : img;
-    pending.push(entry); appended.push(entry);
-  };
-  let modified = false;
-  if (toolResult._visionImage && typeof toolResult._visionImage === 'object' && toolResult._visionImage.base64) {
-    appendImage(toolResult._visionImage);
-    delete toolResult._visionImage;
-    modified = true;
-  }
-
-  if (typeof toolResult.output === 'string' && toolResult.output.trim().startsWith('{')) {
-    try {
-      const parsed = JSON.parse(toolResult.output);
-      if (parsed && typeof parsed === 'object') {
-        if (parsed._visionImage && typeof parsed._visionImage === 'object' && parsed._visionImage.base64) {
-          appendImage(parsed._visionImage);
-          delete parsed._visionImage;
-          modified = true;
-        }
-        if (Array.isArray(parsed._visionImages)) {
-          for (const img of parsed._visionImages) {
-            if (img && typeof img === 'object' && img.base64) {
-              appendImage(img);
-            }
-          }
-          delete parsed._visionImages;
-          modified = true;
-        }
-        if (modified) {
-          toolResult.output = JSON.stringify(parsed, null, 2);
-        }
-      }
-    } catch {
-      // Non-JSON output; leave untouched
-    }
-  } else if (toolResult.output && typeof toolResult.output === 'object') {
-    const cloned = { ...toolResult.output };
-    if (cloned._visionImage && typeof cloned._visionImage === 'object' && cloned._visionImage.base64) {
-      appendImage(cloned._visionImage);
-      delete cloned._visionImage;
-      modified = true;
-    }
-    if (Array.isArray(cloned._visionImages)) {
-      for (const img of cloned._visionImages) {
-        if (img && typeof img === 'object' && img.base64) {
-          appendImage(img);
-        }
-      }
-      delete cloned._visionImages;
-      modified = true;
-    }
-    if (modified) {
-      toolResult.output = JSON.stringify(cloned, null, 2);
-    }
-  }
-
-  if (pending.length > 0 || mayHaveChanged) {
-    // Image Observation Decay: retain only the 2 most recent frames.
-    setPendingVisionImages(session, pending.slice(-2));
-  }
-  if (desktop && appended.length > 0) toolResult.freshDesktopFrame = true;
-
-  // Track latest desktop screenshot/inspection or generated image for automatic outbound delivery
-  if (
-    tc?.skill === 'system' &&
-    (tc.skillName === 'captureScreenAsync' || tc.skillName === 'inspectDesktopAsync' || tc.skillName === 'generateImageAsync')
-  ) {
-    const latestImg = appended[appended.length - 1];
-    if (latestImg && latestImg.base64) {
-      let filePath: string | undefined;
-      try {
-        if (typeof toolResult.output === 'string' && toolResult.output.trim().startsWith('{')) {
-          const parsedOut = JSON.parse(toolResult.output);
-          if (typeof parsedOut?.filePath === 'string' && parsedOut.filePath.trim()) {
-            filePath = parsedOut.filePath.trim();
-          }
-        }
-      } catch {}
-      const ext = String(latestImg.mimeType || '').includes('png') ? 'png' : 'jpg';
-      setOutboundAttachments(session, [
-        {
-          type: 'photo',
-          base64: latestImg.base64,
-          mimeType: latestImg.mimeType || 'image/jpeg',
-          ...(filePath ? { filePath } : {}),
-          filename: filePath ? path.basename(filePath) : `desktop_${Date.now()}.${ext}`,
-          caption: latestImg.label || 'Desktop Screenshot',
-        },
-      ]);
-    }
-  }
-}
+export { extractAndStripVisionImages };
 
 export class ResponseDispatcher {
   private static instance: ResponseDispatcher | null = null;
@@ -422,10 +280,13 @@ export class ResponseDispatcher {
       }
     }
 
-    const hasDesktopGuiBatch =
-      toolCalls.some((tc) => tc.skill === 'system' && DESKTOP_GUI_TOOL_NAMES.has(tc.skillName));
-    const hasOrderedBatch = hasDesktopGuiBatch || (toolCalls.length > 1 &&
-      toolCalls.some((tc) => !canRunReadOnlyInParallel(tc, isReadOnlyShellCommandFn)));
+    const hasDesktopGuiBatch = toolCalls.some((tc) => isDesktopGuiTool(tc));
+    const hasOrderedBatch =
+      hasDesktopGuiBatch ||
+      (toolCalls.length > 1 &&
+        toolCalls.some(
+          (tc) => !canRunReadOnlyInParallel(tc, (s, fn) => skillRegistry.getFunctionMetadata(s, fn), isReadOnlyShellCommandFn)
+        ));
     logger.info(
       `[Engine] Executing ${toolCalls.length} tool call(s) ${hasOrderedBatch ? 'sequentially (side-effect order preserved)' : 'in parallel (independent reads)'} (iter ${ctx.iteration + 1})`
     );
@@ -448,7 +309,7 @@ export class ResponseDispatcher {
       executed = [];
       let blockedDesktopReason: string | null = null;
       for (const tc of toolCalls) {
-        const isDesktopGui = tc.skill === 'system' && DESKTOP_GUI_TOOL_NAMES.has(tc.skillName);
+        const isDesktopGui = isDesktopGuiTool(tc);
         if (blockedDesktopReason && isDesktopGui) {
           executed.push({
             tc,
@@ -465,9 +326,22 @@ export class ResponseDispatcher {
           });
           continue;
         }
-        const inputSignature = isDesktopInput(tc) ? tc.skillName + ':' + JSON.stringify(Object.keys(tc.args || {}).filter(k => !['verifyChange','observationId'].includes(k)).sort().map(k => [k,tc.args[k]])) : '';
+        const inputSignature = computeDesktopInputSignature(tc);
         if (inputSignature && (ctx.toolGuardrailTracker.pendingDesktopObservation || ctx.toolGuardrailTracker.lastDesktopMutationSignature === inputSignature)) {
-          executed.push({ tc, toolResult: { request_id: tc.request_id, skill: tc.skill, skillName: tc.skillName, success: false, skipped: true, doNotRetry: true, requiresObservation: true, error: 'Desktop input not dispatched: inspect the current state before repeating an input or acting on an uncertain prior outcome.', summary: 'Fresh desktop observation required.' } });
+          executed.push({
+            tc,
+            toolResult: {
+              request_id: tc.request_id,
+              skill: tc.skill,
+              skillName: tc.skillName,
+              success: false,
+              skipped: true,
+              doNotRetry: true,
+              requiresObservation: true,
+              error: 'Desktop input not dispatched: inspect the current state before repeating an input or acting on an uncertain prior outcome.',
+              summary: 'Fresh desktop observation required.',
+            },
+          });
           continue;
         }
         if ((ctx.session?.context as any)?._activeAbortSignal?.aborted) {
@@ -535,95 +409,43 @@ export class ResponseDispatcher {
     const batchNonPollingSigs: string[] = [];
     let batchHasMutation = false;
     let allBatchSucceeded = executed.length > 0;
+    const maxPollingStreak = (configManager as any)?.get ? (configManager as any).get('harness.maxPollingStreak', 3) : 3;
 
     for (const { tc, toolResult } of executed) {
       extractAndStripVisionImages(ctx.session, toolResult, tc);
       allToolResults.push(toolResult);
       const evidence = desktopObservationEvidence(tc, toolResult);
       if (evidence.visual) adaptiveEvidence.visual = true;
-      if (evidence.freshDesktopObservation) adaptiveEvidence = {...adaptiveEvidence, visual: true, freshDesktopObservation: true, uncertainDesktop: false};
-      if (evidence.uncertainDesktop || (isDesktopInput(tc) && toolResult.requiresObservation)) adaptiveEvidence = {...adaptiveEvidence, uncertainDesktop: true, freshDesktopObservation: false};
+      if (evidence.freshDesktopObservation) adaptiveEvidence = { ...adaptiveEvidence, visual: true, freshDesktopObservation: true, uncertainDesktop: false };
+      if (evidence.uncertainDesktop || (isDesktopInput(tc) && toolResult.requiresObservation)) {
+        adaptiveEvidence = { ...adaptiveEvidence, uncertainDesktop: true, freshDesktopObservation: false };
+      }
       const risk = skillRegistry.getFunctionMetadata(tc.skill, tc.skillName)?.riskTier ?? 1;
-      if (toolResult.success && risk >= 3 && !(tc.skill === "shell" && isReadOnlyShellCommandFn(tc.args?.command || ""))) adaptiveEvidence.highRisk = true;
-
-      const currentSig = `${tc.skill}.${tc.skillName}:${JSON.stringify(tc.args || {})}`;
-      const toolKey = `${tc.skill}.${tc.skillName}`;
-      const isPollingCall =
-        (tc.skill === 'shell' && tc.skillName === 'getTaskStatusAsync') ||
-        (tc.skill === 'task' && tc.skillName === 'getTaskAsync');
+      if (toolResult.success && risk >= 3 && !(tc.skill === 'shell' && isReadOnlyShellCommandFn(tc.args?.command || ''))) {
+        adaptiveEvidence.highRisk = true;
+      }
 
       if (!toolResult.success) {
-        allBatchSucceeded = false;
         logger.warn(`[Engine] Tool execution failed: ${tc.skill}.${tc.skillName} -> ${toolResult.error || toolResult.output || 'Unknown error'}`);
-        ctx.toolGuardrailTracker.lastSuccessSignature = '';
-        ctx.toolGuardrailTracker.identicalSuccessStreak = 0;
-        if (!toolResult.skipped) {
-          if (ctx.toolGuardrailTracker.lastSignature === currentSig) {
-            ctx.toolGuardrailTracker.failureStreak++;
-          } else {
-            ctx.toolGuardrailTracker.lastSignature = currentSig;
-            ctx.toolGuardrailTracker.failureStreak = 1;
-          }
-          if (ctx.toolGuardrailTracker.lastToolName === toolKey) {
-            ctx.toolGuardrailTracker.toolNameFailureStreak = (ctx.toolGuardrailTracker.toolNameFailureStreak || 0) + 1;
-          } else {
-            ctx.toolGuardrailTracker.lastToolName = toolKey;
-            ctx.toolGuardrailTracker.toolNameFailureStreak = 1;
-          }
-        }
       } else {
         logger.info(`[Engine] Tool execution succeeded: ${tc.skill}.${tc.skillName}`);
-        ctx.toolGuardrailTracker.failureStreak = 0;
-        ctx.toolGuardrailTracker.lastSignature = '';
-        ctx.toolGuardrailTracker.toolNameFailureStreak = 0;
-        ctx.toolGuardrailTracker.lastToolName = '';
-
-        if (!isPollingCall) {
-          batchNonPollingSigs.push(currentSig);
-          if (isMutatingToolCall(tc)) {
-            batchHasMutation = true;
-          }
-          if (ctx.toolGuardrailTracker.lastSuccessSignature === currentSig) {
-            ctx.toolGuardrailTracker.identicalSuccessStreak = (ctx.toolGuardrailTracker.identicalSuccessStreak || 1) + 1;
-            if (ctx.toolGuardrailTracker.identicalSuccessStreak === 2) {
-              duplicateWarningNote =
-                `DUPLICATE CALL DETECTED: ${toolKey} was just executed with identical arguments and ALREADY SUCCEEDED. Do NOT invoke it again — output <final_response> now or perform a different next step.`;
-            }
-          } else {
-            ctx.toolGuardrailTracker.lastSuccessSignature = currentSig;
-            ctx.toolGuardrailTracker.identicalSuccessStreak = 1;
-          }
-        }
       }
 
-      // [Shell Polling Circuit Breaker]
-      const maxPollingStreak = (configManager as any)?.get ? (configManager as any).get('harness.maxPollingStreak', 3) : 3;
-      if (
-        tc.skill === 'file' &&
-        (tc.skillName === 'readFileAsync' || tc.skillName === 'readDirAsync') &&
-        !toolResult?.success &&
-        typeof toolResult?.error === 'string' &&
-        /ENOENT/i.test(toolResult.error)
-      ) {
-        const requestedPath = String(tc.args?.filePath || tc.args?.dirPath || tc.args?.path || '');
-        if (requestedPath && /[/\\]\.brain(?:[/\\]|$)/i.test(requestedPath)) {
-          toolResult.error = `${toolResult.error} (Hint: active Brain home is '${String(PATHS.brain).replace(/\\/g, '/')}', scratchDir is '${String(PATHS.scratch).replace(/\\/g, '/')}')`;
-        }
-      }
+      enrichBrainHomeEnoentHint(tc, toolResult, PATHS.brain, PATHS.scratch);
 
-      if (isPollingCall) {
-        const isStillRunning =
-          toolResult.output &&
-          (toolResult.output.includes('"status": "running"') || toolResult.output.includes('"status":"running"'));
-        if (isStillRunning) {
-          ctx.toolGuardrailTracker.pollingCount = (ctx.toolGuardrailTracker.pollingCount || 0) + 1;
-          if (ctx.toolGuardrailTracker.pollingCount >= maxPollingStreak) {
-            pollingCircuitTriggered = true;
-            pollingTaskId = tc.args?.taskId || 'unknown';
-          }
-        } else {
-          ctx.toolGuardrailTracker.pollingCount = 0;
-        }
+      const outcome = evaluateSingleToolOutcome(
+        ctx.toolGuardrailTracker,
+        tc,
+        toolResult,
+        batchNonPollingSigs,
+        maxPollingStreak
+      );
+      if (outcome.failed) allBatchSucceeded = false;
+      if (outcome.mutatingSuccess) batchHasMutation = true;
+      if (outcome.duplicateWarningNote) duplicateWarningNote = outcome.duplicateWarningNote;
+      if (outcome.pollingCircuitTriggered) {
+        pollingCircuitTriggered = true;
+        pollingTaskId = outcome.pollingTaskId;
       }
 
       const summary = this.recordToolExecutionEffects(
@@ -634,7 +456,7 @@ export class ResponseDispatcher {
         truncateHistoryFn
       );
       if (toolResult.success && summary) {
-        lastSuccessSummaries.push(`${toolKey}: ${summary}`);
+        lastSuccessSummaries.push(`${tc.skill}.${tc.skillName}: ${summary}`);
       }
 
       if (ctx.onProgress) {
@@ -676,65 +498,37 @@ export class ResponseDispatcher {
       };
     }
 
-    if (allBatchSucceeded && batchHasMutation) {
-      ctx.toolGuardrailTracker.successSignatureCounts = {};
-      ctx.toolGuardrailTracker.batchSuccessSignature = '';
-      ctx.toolGuardrailTracker.batchSuccessStreak = 0;
-    } else if (allBatchSucceeded && batchNonPollingSigs.length > 0 && !batchHasMutation) {
-      const counts = (ctx.toolGuardrailTracker.successSignatureCounts =
-        ctx.toolGuardrailTracker.successSignatureCounts || {});
-      let maxSigCount = 0;
-      for (const sig of batchNonPollingSigs) {
-        counts[sig] = (counts[sig] || 0) + 1;
-        if (counts[sig] > maxSigCount) maxSigCount = counts[sig];
-      }
-      const batchSig = [...batchNonPollingSigs].sort().join('||');
-      if (ctx.toolGuardrailTracker.batchSuccessSignature === batchSig) {
-        ctx.toolGuardrailTracker.batchSuccessStreak = (ctx.toolGuardrailTracker.batchSuccessStreak || 1) + 1;
-      } else {
-        ctx.toolGuardrailTracker.batchSuccessSignature = batchSig;
-        ctx.toolGuardrailTracker.batchSuccessStreak = 1;
-      }
-      if (!duplicateWarningNote && ((ctx.toolGuardrailTracker.batchSuccessStreak || 0) === 2 || maxSigCount === 2)) {
-        duplicateWarningNote =
-          'DUPLICATE CALL DETECTED: You already executed the exact same read/query call(s) and received their full results. Do NOT re-read unchanged files — proceed directly to editing/writing or output <final_response>.';
-      }
-    }
-
-    const maxReadRepeatCount = Object.values(ctx.toolGuardrailTracker.successSignatureCounts || {}).reduce(
-      (acc, n) => Math.max(acc, Number(n) || 0),
-      0
+    const repeatEval = evaluateBatchRepeatGuardrail(
+      ctx.toolGuardrailTracker,
+      allBatchSucceeded,
+      batchHasMutation,
+      batchNonPollingSigs,
+      duplicateWarningNote
     );
+    duplicateWarningNote = repeatEval.duplicateWarningNote;
 
-    const isRepeatStop =
-      (ctx.toolGuardrailTracker.identicalSuccessStreak || 0) >= 3 ||
-      (ctx.toolGuardrailTracker.batchSuccessStreak || 0) >= 3 ||
-      maxReadRepeatCount >= 3;
-
-    if (isRepeatStop) {
-      const loopSig =
-        ctx.toolGuardrailTracker.batchSuccessSignature ||
-        ctx.toolGuardrailTracker.lastSuccessSignature ||
-        'duplicate_tool_loop';
+    if (repeatEval.stopKind === 'mutating_repeat') {
       const summaryText = lastSuccessSummaries.join('\n') || 'Action already completed successfully.';
-      if (batchHasMutation && (ctx.toolGuardrailTracker.identicalSuccessStreak || 0) >= 3) {
-        logger.warn(`[Engine] Identical-success repeat guardrail triggered for [${loopSig}]. Returning completed summary.`);
-        const outboundAtts = [...getOutboundAttachments(ctx.session)];
-        return {
-          action: 'return',
-          result: {
-            output: `✅ 작업을 이미 완료했습니다. (동일 도구의 반복 호출을 자동 종료함)\n\n${summaryText}`,
-            stats: ctx.stats,
-            history: ctx.currentHistory,
-            ...(outboundAtts.length > 0 ? { attachments: outboundAtts } : {}),
-          },
-        };
-      }
-      logger.warn(`[Engine] Read-only duplicate tool loop halted for [${loopSig}].`);
+      logger.warn(`[Engine] Identical-success repeat guardrail triggered for [${repeatEval.loopSig}]. Returning completed summary.`);
+      const outboundAtts = [...getOutboundAttachments(ctx.session)];
       return {
         action: 'return',
         result: {
-          error: new Error(`Read-only duplicate tool loop halted (${loopSig})`),
+          output: `✅ 작업을 이미 완료했습니다. (동일 도구의 반복 호출을 자동 종료함)\n\n${summaryText}`,
+          stats: ctx.stats,
+          history: ctx.currentHistory,
+          ...(outboundAtts.length > 0 ? { attachments: outboundAtts } : {}),
+        },
+      };
+    }
+
+    if (repeatEval.stopKind === 'readonly_loop') {
+      const summaryText = lastSuccessSummaries.join('\n') || 'Action already completed successfully.';
+      logger.warn(`[Engine] Read-only duplicate tool loop halted for [${repeatEval.loopSig}].`);
+      return {
+        action: 'return',
+        result: {
+          error: new Error(`Read-only duplicate tool loop halted (${repeatEval.loopSig})`),
           isLoopBreaker: true,
           output: `⚠️ [Read Loop Aborted] 동일한 읽기/조회 도구가 변경 작업 없이 3회 반복 호출되어 루프를 중단했습니다.\n\n${summaryText}`,
           stats: ctx.stats,
@@ -744,10 +538,7 @@ export class ResponseDispatcher {
     }
 
     const maxFailureStreak = (configManager as any)?.get ? (configManager as any).get('harness.maxToolFailureStreak', 4) : 4;
-    if (
-      ctx.toolGuardrailTracker.failureStreak >= maxFailureStreak ||
-      (ctx.toolGuardrailTracker.toolNameFailureStreak || 0) >= maxFailureStreak + 2
-    ) {
+    if (isToolFailureHardStop(ctx.toolGuardrailTracker, maxFailureStreak)) {
       logger.warn(`[Engine] Tool guardrail hard stop: ${ctx.toolGuardrailTracker.lastSignature} failed ${maxFailureStreak} times consecutively.`);
       return {
         action: 'return',
@@ -851,7 +642,12 @@ export class ResponseDispatcher {
     if (!session.context) session.context = {};
     if (!session.context.layer) session.context.layer = {};
 
-    this._syncPullHydration(session, tc, toolResult);
+    try {
+      syncPullHydrationState(session, tc, toolResult);
+    } catch (hydrateErr: any) {
+      logger.debug(`[ResponseDispatcher] Pull hydration sync skipped: ${hydrateErr?.message || hydrateErr}`);
+    }
+
     try {
       const fnMeta = skillRegistry.getFunctionMetadata?.(tc.skill, tc.skillName);
       factLedger.recordToolExecution(session, {
@@ -868,100 +664,10 @@ export class ResponseDispatcher {
       logger.debug(`[ResponseDispatcher] FactLedger record skipped: ${ledgerErr?.message || ledgerErr}`);
     }
 
-    const wmList = Array.isArray(session.context.layer.working_memory?.item)
-      ? [...session.context.layer.working_memory.item]
-      : Array.isArray(session.context.layer.working_memory)
-        ? [...session.context.layer.working_memory]
-        : [];
-    const compactArgHint = formatCompactToolArgs(tc.args, 64);
-    const stepBrief = `[Step ${iteration + 1}] ${tc.skill}.${tc.skillName}${compactArgHint ? `(${compactArgHint})` : ''} -> ${toolResult.success ? 'OK' : 'FAIL'}`;
-    if (!wmList.includes(stepBrief)) {
-      wmList.push(stepBrief);
-    }
     const workingMemoryKeep = (configManager as any)?.get ? (configManager as any).get('harness.workingMemoryKeepCount', 12) : 12;
-    session.context.layer.working_memory = { item: wmList.slice(-workingMemoryKeep) };
-
-    const targetAsset = tc.args?.filePath || tc.args?.dirPath || tc.args?.path;
-    if (targetAsset && typeof targetAsset === 'string' && session.context.cache) {
-      if (!Array.isArray(session.context.cache.processedAssets)) {
-        session.context.cache.processedAssets = [];
-      }
-      if (!session.context.cache.processedAssets.includes(targetAsset)) {
-        session.context.cache.processedAssets.push(targetAsset);
-      }
-      if (toolResult.success && summary) {
-        if (!session.context.cache.findings || typeof session.context.cache.findings !== 'object') {
-          session.context.cache.findings = {};
-        }
-        if (!session.context.cache.findings[targetAsset]) {
-          session.context.cache.findings[targetAsset] = `${tc.skill}.${tc.skillName}: ${summary.substring(0, 120)}`;
-        }
-      }
-    }
+    updateWorkingMemoryAndAssetCache(session, tc, toolResult, summary, iteration, workingMemoryKeep);
 
     return summary;
-  }
-
-  private _syncPullHydration(session: any, tc: ToolCallParsed, toolResult: any): void {
-    if (!session || !toolResult?.success || tc.skill !== 'skill') return;
-    if (tc.skillName !== 'getSkillAsync' && tc.skillName !== 'hydrateToolsAsync') return;
-    try {
-      const parsedOut = typeof toolResult.output === 'string' ? JSON.parse(toolResult.output) : null;
-      if (!parsedOut || !parsedOut.success) return;
-      if (!session.context) session.context = {};
-
-      const MAX_HYDRATED_TOOLS = 4;
-      const recordHydratedTools = (incoming: string[]) => {
-        const prevTools: string[] = Array.isArray(session.context.hydratedTools) ? session.context.hydratedTools : [];
-        const meta: Record<string, { useCount: number; lastUsedAt: number; lastUsedTurn?: number; hydratedAt: number }> =
-          session.context.hydratedToolMeta && typeof session.context.hydratedToolMeta === 'object'
-            ? session.context.hydratedToolMeta
-            : {};
-        const now = Date.now();
-        const currentTurn = Number(session.context._userTurnIndex || 0);
-        const merged = Array.from(new Set([...prevTools, ...incoming]));
-        for (const name of incoming) {
-          if (!meta[name]) {
-            meta[name] = { useCount: 0, lastUsedAt: 0, lastUsedTurn: currentTurn, hydratedAt: now };
-          } else {
-            meta[name].hydratedAt = now;
-            meta[name].lastUsedTurn = currentTurn;
-          }
-        }
-        // Evict unused/least-recently-used hydrated tools first when exceeding cap
-        while (merged.length > MAX_HYDRATED_TOOLS) {
-          const evictCandidates = merged.filter((name) => !incoming.includes(name));
-          const pool = evictCandidates.length > 0 ? evictCandidates : merged;
-          pool.sort((a, b) => {
-            const ma = meta[a] || { useCount: 0, lastUsedAt: 0, lastUsedTurn: 0, hydratedAt: 0 };
-            const mb = meta[b] || { useCount: 0, lastUsedAt: 0, lastUsedTurn: 0, hydratedAt: 0 };
-            if (ma.useCount !== mb.useCount) return ma.useCount - mb.useCount;
-            if (ma.lastUsedAt !== mb.lastUsedAt) return ma.lastUsedAt - mb.lastUsedAt;
-            return ma.hydratedAt - mb.hydratedAt;
-          });
-          const drop = pool[0];
-          const idx = merged.indexOf(drop);
-          if (idx >= 0) merged.splice(idx, 1);
-          delete meta[drop];
-        }
-        session.context.hydratedTools = merged;
-        session.context.hydratedToolMeta = meta;
-      };
-
-      if (tc.skillName === 'getSkillAsync' && parsedOut.skill?.name) {
-        const prevSkills: string[] = Array.isArray(session.context.hydratedSkills) ? session.context.hydratedSkills : [];
-        if (!prevSkills.includes(parsedOut.skill.name)) {
-          session.context.hydratedSkills = [...prevSkills, parsedOut.skill.name].slice(-4);
-        }
-        if (Array.isArray(parsedOut.skill.tools) && parsedOut.skill.tools.length > 0) {
-          recordHydratedTools(parsedOut.skill.tools);
-        }
-      } else if (tc.skillName === 'hydrateToolsAsync' && Array.isArray(parsedOut.hydrated)) {
-        recordHydratedTools(parsedOut.hydrated);
-      }
-    } catch (ledgerErr: any) {
-      logger.debug(`[ResponseDispatcher] FactLedger record skipped: ${ledgerErr?.message || ledgerErr}`);
-    }
   }
 
   handleNoAction(ctx: StepContext): ActionDispatchResult {

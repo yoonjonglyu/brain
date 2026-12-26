@@ -71,6 +71,20 @@ import modelHealthStore, {
   isNonChatModelError,
   type RuntimeModelStatus,
 } from './model-health.js';
+import {
+  applyDollOutputCapOptions,
+  applyModelSettingsPatch,
+  buildEndpointSummaries,
+  buildHealthSummaries,
+  buildModelSettingsFromSpec,
+  buildRegistryPayload,
+  computeEffectiveTimeoutMs,
+  mergeEndpointConfig,
+  normalizeStageKey,
+  pickEndpointModelId,
+  rankDynamicFallbackHops,
+  resolveConfiguredProviderName,
+} from './model-registry-helpers.js';
 
 export * from './defaults.js';
 export * from './provider-registry.js';
@@ -283,13 +297,7 @@ export class ModelManager {
   }
 
   private _pickEndpointModel(endpoint: string, candidate?: string, fallback?: string): string {
-    const belongs = (id: string | undefined): id is string =>
-      Boolean(id && this.models.has(id) && this.modelSettings[id]?.endpoint === endpoint);
-    if (belongs(candidate)) return candidate;
-    if (belongs(fallback)) return fallback;
-    const sameEndpoint = Object.keys(this.modelSettings).find(id => belongs(id));
-    // Keep an unavailable sentinel rather than choosing an unrelated cloud vendor.
-    return sameEndpoint || (candidate && this.modelSettings[candidate]?.endpoint === endpoint ? candidate : undefined) || (fallback && this.modelSettings[fallback]?.endpoint === endpoint ? fallback : undefined) || `unconfigured:${endpoint}`;
+    return pickEndpointModelId((id) => this.models.has(id), this.modelSettings, endpoint, candidate, fallback);
   }
 
   /**
@@ -297,21 +305,7 @@ export class ModelManager {
    * Falls back to 'ollama' when no cloud API key is configured.
    */
   resolveConfiguredProvider(): string {
-    const priority = ['openrouter', 'openai', 'anthropic', 'google', 'nvidia'];
-    for (const epName of priority) {
-      const ep = this.endpoints[epName];
-      if (!ep?.apiKeyConfig) continue;
-      const key = config.get(ep.apiKeyConfig);
-      if (key && String(key).trim() && String(key).trim() !== 'EMPTY') {
-        return epName;
-      }
-    }
-    if (process.env.OPENROUTER_API_KEY?.trim()) return 'openrouter';
-    if (process.env.OPENAI_API_KEY?.trim()) return 'openai';
-    if (process.env.ANTHROPIC_API_KEY?.trim()) return 'anthropic';
-    if (process.env.GEMINI_API_KEY?.trim()) return 'google';
-    if (process.env.NVIDIA_API_KEY?.trim()) return 'nvidia';
-    return 'ollama';
+    return resolveConfiguredProviderName(this.endpoints, (k) => config.get(k), process.env);
   }
 
   getProviderDefaults(endpoint?: string): Record<string, string> {
@@ -377,27 +371,19 @@ export class ModelManager {
 
   saveRegistry() {
     try {
-      const persistentModels: Record<string, any> = {};
-      for (const [id, settings] of Object.entries(this.modelSettings)) {
-        if (settings.endpoint || settings.provider) {
-          persistentModels[id] = settings;
-        }
-      }
-
-      const payload = {
-        schemaVersion: MODELS_REGISTRY_SCHEMA_VERSION,
-        default: this.defaultModelId,
-        ...(Object.keys(this.modelDefaults || {}).length > 0 ? { defaults: this.modelDefaults } : {}),
-        providerDefaults: this.providerDefaults || DEFAULT_PROVIDER_DEFAULTS,
-        stages: this.stages || { ...DEFAULT_MODEL_STAGES },
-        specialized: this.specialized || { ...DEFAULT_SPECIALIZED_MODELS },
-        endpoints: this.endpoints || {},
+      const payload = buildRegistryPayload({
+        defaultModelId: this.defaultModelId,
+        modelDefaults: this.modelDefaults,
+        providerDefaults: this.providerDefaults,
+        stages: this.stages,
+        specialized: this.specialized,
+        endpoints: this.endpoints,
         safetyFallbackChain: this.safetyFallbackChain,
-        routing: this.routing || { strategy: 'balanced', autoSpecialized: true },
-        ...(Array.isArray(this.presets) && this.presets.length > 0 ? { presets: this.presets } : {}),
-        ...(Array.isArray(this.pipelinePresets) && this.pipelinePresets.length > 0 ? { pipelinePresets: this.pipelinePresets } : {}),
-        models: persistentModels,
-      };
+        routing: this.routing,
+        presets: this.presets,
+        pipelinePresets: this.pipelinePresets,
+        modelSettings: this.modelSettings,
+      });
 
       let targetPath = this.registryPath;
       if (isTestEnvironment()) {
@@ -422,26 +408,7 @@ export class ModelManager {
       throw new Error(`Endpoint '${endpoint}' not found. Available endpoints: [${Object.keys(this.endpoints).join(', ')}]`);
     }
 
-    const settings: Record<string, any> = {
-      endpoint,
-      modelName: spec.modelName || id,
-      origin: spec.origin || 'custom',
-      tier: spec.tier ?? 2,
-      temperature: spec.temperature ?? 0.7,
-      contextWindow: spec.contextWindow || 128000,
-      fallback: spec.fallback || this.defaultModelId,
-      ...(spec.vendorStatus ? { vendorStatus: spec.vendorStatus } : {}),
-      ...(spec.lastSyncedAt ? { lastSyncedAt: spec.lastSyncedAt } : {}),
-      ...(Array.isArray(spec.userOverrides) ? { userOverrides: [...spec.userOverrides] } : {}),
-      ...(typeof spec.maxOutputTokens === 'number' && spec.maxOutputTokens > 0 ? { maxOutputTokens: spec.maxOutputTokens } : {}),
-      ...(typeof spec.isLocal === 'boolean' ? { isLocal: spec.isLocal } : {}),
-      ...(typeof spec.tpmLimit === 'number' && spec.tpmLimit > 0 ? { tpmLimit: spec.tpmLimit } : {}),
-      ...(typeof spec.timeoutMs === 'number' && spec.timeoutMs >= 5000 ? { timeoutMs: spec.timeoutMs } : {}),
-      ...(typeof spec.maxRetries === 'number' && spec.maxRetries >= 0 ? { maxRetries: spec.maxRetries } : {}),
-      ...(typeof spec.supportsSystemInstruction === 'boolean' ? { supportsSystemInstruction: spec.supportsSystemInstruction } : {}),
-      ...(spec.capabilities && typeof spec.capabilities === 'object' ? { capabilities: spec.capabilities } : {}),
-      ...(spec.pricing && typeof spec.pricing === 'object' ? { pricing: spec.pricing } : {}),
-    };
+    const settings = buildModelSettingsFromSpec(id, endpoint, spec, this.defaultModelId);
 
     const { providerType, instance } = this._instantiateProvider(settings);
     if (!instance) {
@@ -463,57 +430,7 @@ export class ModelManager {
       throw new Error(`Model '${id}' not found in registry.`);
     }
 
-    const overrides = new Set<string>(Array.isArray(current.userOverrides) ? current.userOverrides : []);
-    const updated: Record<string, any> = {
-      ...current,
-      ...(current.capabilities ? { capabilities: { ...current.capabilities } } : {}),
-      ...(current.pricing ? { pricing: { ...current.pricing } } : {}),
-    };
-
-    const applyKeyVal = (key: string, val: any) => {
-      const cleanKey = key.trim();
-      if (!cleanKey) return;
-      if (cleanKey.includes('.')) {
-        const [group, sub] = cleanKey.split('.', 2);
-        if (!updated[group] || typeof updated[group] !== 'object') {
-          updated[group] = {};
-        }
-        if (val === undefined || val === null || val === '') {
-          delete updated[group][sub];
-          overrides.delete(cleanKey);
-        } else {
-          updated[group][sub] = val;
-          overrides.add(cleanKey);
-        }
-      } else if (val === undefined || val === null || val === '') {
-        delete updated[cleanKey];
-        overrides.delete(cleanKey);
-      } else {
-        updated[cleanKey] = val;
-        overrides.add(cleanKey);
-      }
-    };
-
-    if (typeof patchOrKey === 'string') {
-      applyKeyVal(patchOrKey, value);
-    } else if (patchOrKey && typeof patchOrKey === 'object') {
-      for (const [k, v] of Object.entries(patchOrKey)) {
-        if ((k === 'capabilities' || k === 'pricing') && v && typeof v === 'object') {
-          updated[k] = { ...(updated[k] || {}), ...v };
-          for (const subKey of Object.keys(v)) {
-            overrides.add(`${k}.${subKey}`);
-          }
-        } else {
-          applyKeyVal(k, v);
-        }
-      }
-    }
-
-    if (overrides.size > 0) {
-      updated.userOverrides = Array.from(overrides);
-    } else {
-      delete updated.userOverrides;
-    }
+    const updated = applyModelSettingsPatch(current, patchOrKey, value);
 
     if (updated.endpoint || updated.provider) {
       const { providerType, instance } = this._instantiateProvider(updated);
@@ -716,12 +633,7 @@ export class ModelManager {
   }
 
   getStageModel(stage?: string) {
-    const s = String(stage || '').toLowerCase().trim();
-    const key = (s === 'plan' || s === 'planner') ? 'planner'
-      : (s === 'work' || s === 'worker' || s === 'exec') ? 'worker'
-      : (s === 'verify' || s === 'verifier' || s === 'test' || s === 'tester') ? 'verifier'
-      : 'worker';
-
+    const key = normalizeStageKey(stage) || 'worker';
     const assigned = this.stages?.[key];
     if (assigned && this.models.has(assigned)) {
       if (this.isModelVendorAvailable(assigned)) {
@@ -741,12 +653,7 @@ export class ModelManager {
   }
 
   setStageModel(stage: string, modelId: string) {
-    const s = String(stage || '').toLowerCase().trim();
-    const key = (s === 'plan' || s === 'planner') ? 'planner'
-      : (s === 'work' || s === 'worker' || s === 'exec') ? 'worker'
-      : (s === 'verify' || s === 'verifier' || s === 'test' || s === 'tester') ? 'verifier'
-      : null;
-
+    const key = normalizeStageKey(stage);
     if (!key) {
       throw new Error(`Invalid stage '${stage}'. Allowed stages: [planner, worker, verifier]`);
     }
@@ -860,34 +767,7 @@ export class ModelManager {
     const cleanName = name.trim();
     if (!this.endpoints) this.endpoints = {};
     const existing = this.endpoints[cleanName] || {};
-    const merged: VendorEndpointConfig = {
-      ...existing,
-      type: epConfig.type || existing.type || 'openai',
-      description: epConfig.description ?? existing.description ?? `Custom endpoint ${cleanName}`,
-      ...(epConfig.baseURL !== undefined
-        ? (epConfig.baseURL ? { baseURL: epConfig.baseURL } : {})
-        : (existing.baseURL ? { baseURL: existing.baseURL } : {})),
-      apiKeyConfig:
-        epConfig.apiKeyConfig !== undefined
-          ? (epConfig.apiKeyConfig || null)
-          : (existing.apiKeyConfig !== undefined ? existing.apiKeyConfig : null),
-      ...(epConfig.discoveryUrl !== undefined
-        ? (epConfig.discoveryUrl ? { discoveryUrl: epConfig.discoveryUrl } : {})
-        : (existing.discoveryUrl ? { discoveryUrl: existing.discoveryUrl } : {})),
-      ...(typeof epConfig.syncEnabled === 'boolean'
-        ? { syncEnabled: epConfig.syncEnabled }
-        : (typeof existing.syncEnabled === 'boolean' ? { syncEnabled: existing.syncEnabled } : {})),
-      ...(typeof epConfig.syncLimit === 'number' && epConfig.syncLimit >= 0
-        ? { syncLimit: epConfig.syncLimit }
-        : (typeof existing.syncLimit === 'number' ? { syncLimit: existing.syncLimit } : {})),
-      ...(epConfig.syncFilter !== undefined
-        ? (epConfig.syncFilter ? { syncFilter: epConfig.syncFilter } : {})
-        : (existing.syncFilter ? { syncFilter: existing.syncFilter } : {})),
-      ...(typeof epConfig.isLocal === 'boolean'
-        ? { isLocal: epConfig.isLocal }
-        : (typeof existing.isLocal === 'boolean' ? { isLocal: existing.isLocal } : {})),
-    };
-    this.endpoints[cleanName] = merged;
+    this.endpoints[cleanName] = mergeEndpointConfig(cleanName, existing, epConfig);
     this.saveRegistry();
     return this.endpoints[cleanName];
   }
@@ -932,29 +812,7 @@ export class ModelManager {
   }
 
   listEndpoints() {
-    return Object.entries(this.endpoints || {}).map(([id, ep]) => {
-      let modelCount = 0;
-      let availableCount = 0;
-      let deprecatedCount = 0;
-      for (const settings of Object.values(this.modelSettings)) {
-        if (settings?.endpoint !== id) continue;
-        modelCount++;
-        if (settings.vendorStatus === 'deprecated') {
-          deprecatedCount++;
-        } else {
-          availableCount++;
-        }
-      }
-      const apiKeyConfigured = !ep.apiKeyConfig || Boolean(this._resolveEndpointApiKey(ep));
-      return {
-        id,
-        ...ep,
-        apiKeyConfigured,
-        modelCount,
-        availableCount,
-        deprecatedCount,
-      };
-    });
+    return buildEndpointSummaries(this.endpoints, this.modelSettings, (ep) => this._resolveEndpointApiKey(ep));
   }
 
   async syncVendorCatalog(options: VendorSyncOptions = {}): Promise<VendorSyncReport> {
@@ -1158,18 +1016,12 @@ export class ModelManager {
     schemaBreachStreak: number;
     lastErrorSummary?: string;
   }> {
-    return Object.entries(this.modelSettings || {}).map(([id, s]) => {
-      const rec = modelHealthStore.getRecord(id);
-      return {
-        id,
-        origin: String(s?.origin || 'builtin'),
-        vendorStatus: String(s?.vendorStatus || 'available'),
-        runtimeStatus: modelHealthStore.getRuntimeStatus(id, s?.origin),
-        circuitState: this.circuitBreaker.getState(id),
-        penalty: this.circuitBreaker.getHealthPenalty(id),
-        schemaBreachStreak: rec?.toolCompliance?.schemaBreachStreak || 0,
-        ...(rec?.lastErrorSummary ? { lastErrorSummary: rec.lastErrorSummary } : {}),
-      };
+    return buildHealthSummaries({
+      modelSettings: this.modelSettings,
+      getHealthRecord: (id) => modelHealthStore.getRecord(id),
+      getRuntimeStatus: (id, origin) => modelHealthStore.getRuntimeStatus(id, origin),
+      getCircuitState: (id) => this.circuitBreaker.getState(id),
+      getHealthPenalty: (id) => this.circuitBreaker.getHealthPenalty(id),
     });
   }
 
@@ -1287,57 +1139,17 @@ export class ModelManager {
   }
 
   private _buildDynamicFallbackHops(requestedId: string): string[] {
-    const reqEndpoint = String(this.modelSettings[requestedId]?.endpoint || '').toLowerCase();
-    const sameEndpointHops: Array<{ id: string; trustTier: number; combinedCost: number }> = [];
-    const remoteHops: Array<{ id: string; trustTier: number; combinedCost: number }> = [];
-    const localHops: string[] = [];
-
-    for (const [id, settings] of Object.entries(this.modelSettings)) {
-      if (!this.models.has(id) || id === requestedId) continue;
-      if (!this.isModelAutoRoutingEligible(id) || !this.isFallbackProviderAllowed(requestedId, id)) continue;
-      if (this.circuitBreaker.isOpen(id) || this.circuitBreaker.isHalfOpen(id)) continue;
-      const epName = String(settings?.endpoint || '').toLowerCase();
-      if (!epName) continue;
-      if (!this._isModelEndpointConfigured(id, true)) continue;
-
-      if (epName === 'ollama' || settings?.isLocal) {
-        if (this._isLocalModelInstalled(settings?.modelName)) {
-          localHops.push(id);
-        }
-        continue;
-      }
-
-      const trustTier = this.getModelTrustTier(id);
-      const hasKnownPricing = Boolean(
-        settings?.pricing &&
-          (Number.isFinite(Number(settings.pricing.inputPer1M)) ||
-            Number.isFinite(Number(settings.pricing.outputPer1M)))
-      );
-      const rates = hasKnownPricing ? resolveModelPricingRates(id, settings.pricing) : null;
-      const combinedCost = rates ? rates.input + rates.output : Number.POSITIVE_INFINITY;
-      const entry = { id, trustTier, combinedCost };
-      if (epName === reqEndpoint) {
-        sameEndpointHops.push(entry);
-      } else {
-        remoteHops.push(entry);
-      }
-    }
-
-    const compareHop = (
-      a: { id: string; trustTier: number; combinedCost: number },
-      b: { id: string; trustTier: number; combinedCost: number }
-    ) => {
-      if (a.trustTier !== b.trustTier) return a.trustTier - b.trustTier;
-      if (a.combinedCost !== b.combinedCost) return a.combinedCost - b.combinedCost;
-      return a.id.localeCompare(b.id);
-    };
-    sameEndpointHops.sort(compareHop);
-    remoteHops.sort(compareHop);
-    return [
-      ...sameEndpointHops.slice(0, 4).map((h) => h.id),
-      ...remoteHops.slice(0, 6).map((h) => h.id),
-      ...localHops.slice(0, 2),
-    ];
+    return rankDynamicFallbackHops({
+      requestedId,
+      modelSettings: this.modelSettings,
+      hasModel: (id) => this.models.has(id),
+      isAutoRoutingEligible: (id) => this.isModelAutoRoutingEligible(id),
+      isFallbackProviderAllowed: (reqId, candId) => this.isFallbackProviderAllowed(reqId, candId),
+      isCircuitBlocked: (id) => this.circuitBreaker.isOpen(id) || this.circuitBreaker.isHalfOpen(id),
+      isEndpointConfigured: (id, includeLocal) => this._isModelEndpointConfigured(id, includeLocal),
+      isLocalModelInstalled: (modelName) => this._isLocalModelInstalled(modelName),
+      getTrustTier: (id) => this.getModelTrustTier(id),
+    });
   }
 
   getFallbackChainPreview(modelId?: string): string[] {
@@ -1474,8 +1286,7 @@ export class ModelManager {
 
   getEffectiveTimeoutMs(modelId: string, isFallbackHop: boolean, remainingBudgetMs: number): number {
     const baseCap = this.getModelCapabilities(modelId).timeoutMs || 45000;
-    const hopCap = isFallbackHop ? Math.min(baseCap, 25000) : baseCap;
-    return Math.max(5000, Math.min(hopCap, Math.floor(remainingBudgetMs)));
+    return computeEffectiveTimeoutMs(baseCap, isFallbackHop, remainingBudgetMs);
   }
 
   /**
@@ -1643,21 +1454,7 @@ export class ModelManager {
       throw new Error(`Model [${modelId}] not registered or provider missing.`);
     }
 
-    const cap = Number(options?.dollOutputCap);
-    const boundedDoll = Number.isFinite(cap) && cap > 0;
-    if (boundedDoll) {
-      const spec = this.modelSettings[modelId];
-      const kind = String(this.endpoints[spec?.endpoint]?.type || spec?.provider || spec?.type || '').toLowerCase();
-      const existing = options.config || {};
-      // Built-in providers use different output-cap spellings. Never increase a configured cap.
-      const key = kind === 'google' || kind === 'gemini' ? 'maxOutputTokens'
-        : kind === 'anthropic' || kind === 'claude' ? 'maxTokens'
-          : kind === 'openai' && (!spec?.endpoint || spec?.endpoint === 'openai') && /^(?:o\d|gpt-[56])/.test(String(spec?.modelName || modelId))
-            ? 'max_completion_tokens' : 'max_tokens';
-      options = { ...options, disableRetries: true, config: {
-        ...existing, [key]: Math.min(cap, Number(existing[key]) > 0 ? Number(existing[key]) : cap),
-      }};
-    }
+    options = applyDollOutputCapOptions(modelId, this.modelSettings[modelId], this.endpoints, options);
     const res = await provider.generate(prompt, options);
     return this._finalizeUsage(modelId, prompt, options, res);
   }
