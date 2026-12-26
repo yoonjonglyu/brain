@@ -17,6 +17,7 @@ export * from './harness2-spec.js';
 export { default as HarnessSpec } from './harness2-spec.js';
 export * from './harness2-loop.js';
 export { default as harness2Loop } from './harness2-loop.js';
+export * from './fatigue-monitor.js';
 
 import runner from './runner.js';
 export default runner;

@@ -1,6 +1,6 @@
 # Brain Core Architecture — Biomimetic Systems & Complexity Boundary Specification
 
-> **문서 버전**: 1.1.0 (Aligned with Brain v2.0.11 / Protocol v2.3.0 / Post-Refactor Audit)
+> **문서 버전**: 1.2.0 (Aligned with Brain v2.0.11 / Protocol v2.3.0 / Nociception & Proprioception Promoted)
 > **적용 범위**: `harness/brain` 코어 전체 및 향후 확장 모듈
 > **연계 문서**: 개발 철학·6대 코어룰 [`CORE_RULES.md`](./CORE_RULES.md) · 전신/뇌 SVG & 그래프 [`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md)
 > **핵심 목적**: (1) 인체 생리·해부학 구조와 Brain 하네스의 1:1 대응 및 미구현 영역(예정)의 구조적 구상, (2) 계통 간 경계면(Membrane/Junction) 규격화, (3) **통합 복잡 영역(Integration Zone)**과 **단일 기능 영역(Atomic Zone)** 사이의 칼같은 경계 규율 수립.
@@ -42,8 +42,8 @@ Brain 하네스 역시 동일한 원리를 따릅니다.
 | **피부 & 물리 장벽 (Integumentary)** | 외부 환경과 내부 장기의 물리적 격리 | `src/core/sandbox/`, `src/infra/paths.ts`, `workspace-layout.ts`, `BRAIN_DATA_DIR` 격리 | **구현 완료** | Host-Jail / 가상 샌드박스 / 테스트 데이터 분리 |
 | **재생 & 자가치유계 (Regeneration)** | 손상 복구·백업·자가 업데이트·자가 수술 | `src/modules/rsi/`, `src/infra/backup/`, `src/infra/updater.ts`, `src/core/checkpoints/` | **구현 완료** | Worktree 격리 수술 + Watchdog 롤백 + `.tar.gz` 이관 |
 | **신경관 & 배선 조립기 (Composition Root)** | 부팅 시 코어와 선택적 장기 간 역전 배선 | `src/composition/{bootstrap,brain-runtime,container}.ts`, `src/kernel/` | **구현 완료** | `core/* → modules/*` 직접 의존 0건 유지 |
-| **고유수용감각 (Proprioception)** | 신체 부하(CPU/RAM/VRAM/디스크/네트워크) 실시간 체감 | *(미구현 — `src/infra/telemetry/` 예정; 기반: `infra/audit-logger.ts`)* | **예정 (구상)** | 로컬 모델(Ollama) 추론 부하·지연·호스트 리소스 상태에 따른 자동 전략 조절 |
-| **통각 & 피로 누적계 (Nociception / Fatigue)** | 반복 실패·컨텍스트 드리프트·환각 피로 정량 감지 | *(미구현 — `src/core/engine/fatigue-monitor.ts` 예정)* | **예정 (구상)** | 단기 Loop Breaker를 넘어 장기 세션의 품질 저하·목표 이탈 조기 경보 및 강제 리프레시 |
+| **고유수용감각 (Proprioception)** | 신체 부하(CPU/RAM/WAL/모델 지연 EWMA) 실시간 체감 | `src/infra/telemetry/index.ts` (`ProprioceptionMonitor`, `classifyHostPressure`) | **구현 완료** | 호스트 메모리·CPU·SQLite WAL·모델 지연 스냅샷 DTO 및 동시성/압축 권고 산출 |
+| **통각 & 피로 누적계 (Nociception / Fatigue)** | 반복 실패·컴팩션 과열·XML/보안 재시도 피로 정량 감지 | `src/core/engine/fatigue-monitor.ts` (`SessionFatigueMonitor`) | **구현 완료** | `agent-loop.ts` 연동 완료; 0-LLM 결정론적 피로도(`fresh`~`critical`)·권고안 산출 |
 | **림프계 & 수면 기억 공고화 (Glymphatic / Sleep)** | 유휴 시간대 노폐물 정리·단기→장기 기억 통합·모순 해소 | *(미구현 — `src/modules/consolidation/` 예정)* | **예정 (구상)** | 야간/유휴 오프라인 배치로 에피소드→시맨틱 압축, 중복 벡터 병합, 모순 기억 정리 |
 | **군체 신경망 (Inter-Organism Swarm Bridge)** | 다중 프로필 협의 및 원격 Brain 개체 간 위임·검증 | 현재: `src/modules/council/` (로컬 멀티 프로필 협의) / 예정: 원격 노드 위임 + `guards/delegation-guard.ts` | **부분 구현 / 예정** | 로컬 `/council` 동작 완료; 원격 Capability Token 위임은 예정 슬롯 |
 
@@ -138,7 +138,7 @@ flowchart LR
 
 ### 5.2 Zone B — 단일 기능·아토믹 영역 (Atomic Functional Zone · "근섬유 / 반사궁 / 효소")
 
-- **해당 경로**: `src/agent-tools/*`, 분리된 코어 순수 헬퍼(`tool-guardrail-evaluator.ts`, `tool-dispatch-helpers.ts`, `compactor-helpers.ts`, `profile-memory-schema.ts`, `profile-memory-snapshot.ts`, `model-registry-helpers.ts`, `infra/state/session-schema.ts`, `prompts/xml-formatters.ts`, `gateway/session-queue.ts`, `commands/model-helpers.ts`, `commands/setup-wizard.ts`), 개별 판정기(`src/guards/path-guard.ts`, `shell-guard.ts`, `ssrf-guard.ts`), 순수 코덱(`src/protocol/{parser,builder,renderers,schema}.ts`), 순수 유틸리티(`src/infra/{fs-utils,xml-utils,flag-parser}.ts`, `src/core/context/budget/token-estimator.ts`), 개별 모델 어댑터(`src/models/providers/*`)
+- **해당 경로**: `src/agent-tools/*`, 순수 계측/판정 코어 헬퍼(`fatigue-monitor.ts`, `infra/telemetry/index.ts`, `tool-guardrail-evaluator.ts`, `tool-dispatch-helpers.ts`, `compactor-helpers.ts`, `profile-memory-schema.ts`, `profile-memory-snapshot.ts`, `model-registry-helpers.ts`, `infra/state/session-schema.ts`, `prompts/xml-formatters.ts`, `gateway/session-queue.ts`, `commands/model-helpers.ts`, `commands/setup-wizard.ts`), 개별 판정기(`src/guards/path-guard.ts`, `shell-guard.ts`, `ssrf-guard.ts`), 순수 코덱(`src/protocol/{parser,builder,renderers,schema}.ts`), 순수 유틸리티(`src/infra/{fs-utils,xml-utils,flag-parser}.ts`, `src/core/context/budget/token-estimator.ts`), 개별 모델 어댑터(`src/models/providers/*`)
 - **역할**: 주어진 하나의 원자적 기능을 **가장 단순하고, 결정론적이고, 실패 모드가 명확하게** 완수합니다.
 - **설계 원칙**:
   1. **극단적 KISS & SRP**: "하나의 입력 계약 → 하나의 기능 수행 → 하나의 구조화된 결과". 조건 분기가 2개 이상의 도메인 정책을 넘나들면 즉시 설계 오류입니다.

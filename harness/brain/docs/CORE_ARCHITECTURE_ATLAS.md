@@ -12,7 +12,7 @@
 
 - **실선(초록/파랑/빨강/인디고)**: 현재 코드베이스에 구현 완료된 생리 계통
 - **황색(Amber)**: 로컬 기능은 동작하나 멀티모달/원격 확장 여지가 남은 부분 구현 계통 (`감각 기관`, `군체 신경망`, `후천 면역`, `소뇌`, `섬엽·mPFC`)
-- **점선 보라(Dashed Purple)**: 기존 모듈에 임시 편법으로 우겨넣지 않고 독립 슬롯으로 비워 둔 예정 계통 (`고유수용감각`, `통각·피로 누적계`, `림프계·수면 공고화`, `원격 군체 브리지`)
+- **점선 보라(Dashed Purple)**: 기존 모듈에 임시 편법으로 우겨넣지 않고 독립 슬롯으로 비워 둔 예정 계통 (`림프계·수면 공고화`, `원격 군체 브리지` — `고유수용감각`과 `통각·피로 누적계`는 v1.2.0에서 구현 완료 승격)
 
 ---
 
@@ -97,8 +97,8 @@ flowchart LR
 
     subgraph ZoneB ["Zone B: 단일 기능·아토믹 영역 (Ruthless Simplicity)"]
         direction TB
-        ZB1["Extracted Pure Core Helpers<br/>tool-guardrail-evaluator · tool-dispatch-helpers<br/>compactor-helpers · token-estimator<br/>profile-memory-{schema,snapshot,scoring}"]
-        ZB2["Infra & Model Pure Helpers<br/>infra/state/session-schema · model-registry-helpers<br/>fs-utils · xml-utils · flag-parser · path/shell/ssrf-guard"]
+        ZB1["Extracted Pure Core Helpers & Sensors<br/>fatigue-monitor · tool-guardrail-evaluator · tool-dispatch-helpers<br/>compactor-helpers · token-estimator<br/>profile-memory-{schema,snapshot,scoring}"]
+        ZB2["Infra Telemetry & Pure Helpers<br/>infra/telemetry · infra/state/session-schema · model-registry-helpers<br/>fs-utils · xml-utils · flag-parser · path/shell/ssrf-guard"]
         ZB3["Effectors & Channel Adapters<br/>agent-tools/* · models/providers/*<br/>gateway/session-queue · commands/{model-helpers,setup-wizard}"]
     end
 

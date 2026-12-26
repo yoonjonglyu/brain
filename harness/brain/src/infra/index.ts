@@ -23,3 +23,14 @@ export {
 } from './fs-utils.js';
 export { createSqliteDatabase, safeCloseDatabase } from './sqlite.js';
 export type { SqliteDatabase, SqliteOptions } from './sqlite.js';
+export {
+  default as proprioceptionMonitor,
+  ProprioceptionMonitor,
+  classifyHostPressure,
+  measureWalFootprint,
+} from './telemetry/index.js';
+export type {
+  HostPressureLevel,
+  ProprioceptionSnapshot,
+  ModelLatencyMetrics,
+} from './telemetry/index.js';

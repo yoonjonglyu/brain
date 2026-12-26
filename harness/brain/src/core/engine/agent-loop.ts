@@ -15,6 +15,8 @@ import responseDispatcher from './response-dispatcher.js';
 import configManager from '../../infra/config/index.js';
 import { ENGINE_LOOP_DEFAULTS } from '../seeds/index.js';
 import { getEngineDesktopHooks } from './runtime-hooks.js';
+import { SessionFatigueMonitor } from './fatigue-monitor.js';
+import proprioceptionMonitor from '../../infra/telemetry/index.js';
 import {
   consumeLastApprovedToolSig,
   getActiveAbortSignal,
@@ -119,6 +121,7 @@ export class AgentLoop {
     const excludedSchemaModels = new Set<string>();
     const modelXmlBreachCounts = new Map<string, number>();
     let loopCompactedSummary: string | null = null;
+    const fatigueMonitor = new SessionFatigueMonitor();
 
     const isSessionAborted = (): boolean => Boolean(getActiveAbortSignal(session)?.aborted);
     const buildSessionAbortResult = (): EngineResult => {
@@ -260,6 +263,7 @@ export class AgentLoop {
         if (pendingImages.length > 0) visionOmitted = false;
         const adaptiveInstruction = [quality?.instruction, adaptive?.hasUnresolvedDesktopOutcome() ? 'Desktop outcome is unverified. Inspect latest state before more input, or report uncertainty.' : '', visionOmitted ? 'The selected model cannot accept the latest image. Do not infer unseen visual content; report that the image was not analyzed.' : ''].filter(Boolean).join(' ');
         const requestedStepModel = activeStepModel || session.context?.model || modelManager.getActiveModelId?.() || null;
+        const stepStartMs = Date.now();
         rawOutput = await harness.execute(
           session.profile?.profileId || session.context?.role || 'developer',
           templateId || '',
@@ -276,6 +280,7 @@ export class AgentLoop {
             ...(dollRemaining !== undefined ? { dollRemainingTokens: dollRemaining } : {}),
             ...(pendingImages.length > 0 ? { images: pendingImages } : {}),
             onCompacted: (compactionRes: any) => {
+              fatigueMonitor.record({ kind: 'compaction', level: Number(compactionRes?.level) || 1 });
               // Keep full in-turn history non-destructively so fallback to larger-window models restores full context
               const nextSum = typeof compactionRes?.compactedChatSummary === 'string'
                 ? compactionRes.compactedChatSummary.trim()
@@ -289,6 +294,9 @@ export class AgentLoop {
         const succeededModel = callMeta.modelId || (typeof (harness as any).getLastModelId === 'function'
           ? (harness as any).getLastModelId()
           : null);
+        if (succeededModel || requestedStepModel) {
+          proprioceptionMonitor.recordModelLatency(String(succeededModel || requestedStepModel), Date.now() - stepStartMs, true);
+        }
         if (succeededModel && !modelOverride && !quality && succeededModel !== requestedStepModel) {
           stickyTurnModel = succeededModel;
         }
@@ -312,6 +320,7 @@ export class AgentLoop {
           logger.warn(`[Engine] Guardrail violation caught (iter ${iteration}, category=${err.category}): ${err.message}`);
           if (err.category === 'xml_format') {
             consecutiveXmlFailures++;
+            fatigueMonitor.record({ kind: 'xml_retry' });
             if (err.modelId) {
               const nextCount = (modelXmlBreachCounts.get(err.modelId) || 0) + 1;
               modelXmlBreachCounts.set(err.modelId, nextCount);
@@ -336,6 +345,7 @@ export class AgentLoop {
             }
           } else {
             consecutiveSecurityBreaches++;
+            fatigueMonitor.record({ kind: 'security_breach' });
             if (consecutiveSecurityBreaches >= maxSecurityBreaches) {
               return this._buildLoopBreakerResult(
                 'security',
@@ -465,6 +475,11 @@ export class AgentLoop {
           helpers.truncateForHistory
         );
         adaptive?.observe(dispatchRes.adaptiveEvidence);
+        if (toolGuardrailTracker.failureStreak > 0) {
+          fatigueMonitor.record({ kind: 'tool_failure', errorCategory: toolGuardrailTracker.lastToolName || 'tool' });
+        } else {
+          fatigueMonitor.record({ kind: 'tool_success' });
+        }
         if (isSessionAborted()) {
           return buildSessionAbortResult();
         }
@@ -543,6 +558,10 @@ export class AgentLoop {
       }
       throw err;
     } finally {
+      if (session?.context) {
+        const rt = (session.context.runtime = session.context.runtime || {});
+        (rt as any).fatigue = fatigueMonitor.getSnapshot();
+      }
       resetTurnEphemeral(session, {
         preserveForInterrupt: preservedForInterrupt,
         preserveLastTurnFailed: true,
