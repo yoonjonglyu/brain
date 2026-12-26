@@ -455,18 +455,29 @@ export class PromptBook {
         : longTermMemory.buildXmlContext(userInput, maxLtmChars, ltmOpts);
     }
 
-    const template = (templateName === 'make-plan' || templateName === 'review') && rawTemplate ? rawTemplate : '';
-
-    // 4.5 Build standard SKILL.md active instructions (only when explicitly requested or LLM-hydrated) and compact catalog
+    // 4.5 Build standard SKILL.md active instructions (absorbs legacy make-plan/review templates into <active_skill>)
+    const effectiveActiveSkill = plan.activeSkill || (
+      (templateName === 'make-plan' || templateName === 'review') && rawTemplate
+        ? {
+            name: templateName === 'make-plan' ? 'task-planner' : 'code-review',
+            version: '1.0.0',
+            description: '',
+            instructions: rawTemplate,
+            scripts: [],
+            references: [],
+            skillDir: '',
+          }
+        : null
+    );
     let activeSkillXml = '';
-    if (plan.activeSkill && plan.includeTemplate !== false) {
+    if (effectiveActiveSkill && plan.includeTemplate !== false) {
       const isContinuation = (options.iteration || 0) > 0;
-      const rawInstr = String(plan.activeSkill.instructions || '');
+      const rawInstr = String(effectiveActiveSkill.instructions || '');
       if (isContinuation) {
         const contCap = compactMode ? 250 : 450;
         const contInstr = rawInstr.length > contCap ? `${rawInstr.slice(0, contCap)}\n... [continued]` : rawInstr;
         activeSkillXml = [
-          `  <active_skill name="${escapeXml(plan.activeSkill.name)}" version="${escapeXml(plan.activeSkill.version || '1.0.0')}" mode="continuation">`,
+          `  <active_skill name="${escapeXml(effectiveActiveSkill.name)}" version="${escapeXml(effectiveActiveSkill.version || '1.0.0')}" mode="continuation">`,
           '    <workflow_instructions>',
           `      ${safeCDATA(contInstr)}`,
           '    </workflow_instructions>',
@@ -474,28 +485,28 @@ export class PromptBook {
         ].join('\n');
       } else {
         const resourceLines: string[] = [];
-        if (Array.isArray(plan.activeSkill.scripts) && plan.activeSkill.scripts.length > 0) {
+        if (Array.isArray(effectiveActiveSkill.scripts) && effectiveActiveSkill.scripts.length > 0) {
           resourceLines.push(
-            `    <bundled_scripts dir="${escapeXml(plan.activeSkill.skillDir + '/scripts')}" files="${escapeXml(plan.activeSkill.scripts.join(', '))}" />`
+            `    <bundled_scripts dir="${escapeXml(effectiveActiveSkill.skillDir + '/scripts')}" files="${escapeXml(effectiveActiveSkill.scripts.join(', '))}" />`
           );
         }
-        if (Array.isArray(plan.activeSkill.references) && plan.activeSkill.references.length > 0) {
+        if (Array.isArray(effectiveActiveSkill.references) && effectiveActiveSkill.references.length > 0) {
           resourceLines.push(
-            `    <bundled_references dir="${escapeXml(plan.activeSkill.skillDir + '/references')}" files="${escapeXml(plan.activeSkill.references.join(', '))}" />`
+            `    <bundled_references dir="${escapeXml(effectiveActiveSkill.skillDir + '/references')}" files="${escapeXml(effectiveActiveSkill.references.join(', '))}" />`
           );
         }
         const effectiveInstr = compactMode && rawInstr.length > 1000
           ? `${rawInstr.slice(0, 1000)}\n... [Compact Mode truncated]`
           : rawInstr;
         activeSkillXml = [
-          `  <active_skill name="${escapeXml(plan.activeSkill.name)}" version="${escapeXml(plan.activeSkill.version || '1.0.0')}">`,
-          `    <description>${escapeXml(plan.activeSkill.description || '')}</description>`,
+          `  <active_skill name="${escapeXml(effectiveActiveSkill.name)}" version="${escapeXml(effectiveActiveSkill.version || '1.0.0')}">`,
+          effectiveActiveSkill.description ? `    <description>${escapeXml(effectiveActiveSkill.description)}</description>` : '',
           ...resourceLines,
           '    <workflow_instructions>',
           `      ${safeCDATA(effectiveInstr)}`,
           '    </workflow_instructions>',
           '  </active_skill>',
-        ].join('\n');
+        ].filter(Boolean).join('\n');
       }
     }
 
@@ -556,6 +567,14 @@ export class PromptBook {
         })
       : '';
 
+    // 4.9 Absorb chronicle anchor into <pull_catalog><memory> (only on non-micro operational turns, iteration 0)
+    const selfAwarenessRaw = ((options.iteration || 0) === 0 && !isChar && plan.tier > 0)
+      ? getSelfAwarenessAnchor()
+      : '';
+    const chronicleEntriesMatch = selfAwarenessRaw.match(/entries="(\d+)"/);
+    const chronicleEntries = chronicleEntriesMatch ? Number(chronicleEntriesMatch[1]) : 0;
+    const chronicleAttr = chronicleEntries > 0 ? ` chronicle="${chronicleEntries}"` : '';
+
     let memoryCatalogXml = '';
     if (canExposePullCatalog && (options.iteration || 0) === 0) {
       const domainNames = Array.from(domainLibrary.cache?.keys?.() || []);
@@ -568,6 +587,7 @@ export class PromptBook {
             'memory.recallDomainGuidanceAsync(query)',
             'memory.searchHistoryAsync(query)',
             'memory.listAsync()',
+            ...(chronicleEntries > 0 ? ['memory.recallChronicleAsync()'] : []),
             ...(canWriteMemory
               ? [
                   'memory.rememberAsync(entry, section)',
@@ -578,20 +598,13 @@ export class PromptBook {
           ].join(', ')
         : 'memory.recallAsync(query, scope)';
       const sectionsAttr = showPullCatalog && ltmSections.length > 0 ? ` sections="${escapeXml(ltmSections.join(', '))}"` : '';
-      memoryCatalogXml = `    <memory via="${memoryViaAttr}" domains="${escapeXml(domainNames.join(', '))}"${sectionsAttr} />`;
+      memoryCatalogXml = `    <memory via="${memoryViaAttr}" domains="${escapeXml(domainNames.join(', '))}"${sectionsAttr}${chronicleAttr} />`;
     }
 
     const pullCatalogChildren = [inactiveIndexXml, skillCatalogXml, memoryCatalogXml].filter(Boolean);
     const pullCatalogXml = pullCatalogChildren.length > 0
       ? `  <pull_catalog>\n${pullCatalogChildren.join('\n')}\n  </pull_catalog>`
       : '';
-
-    // 4.9 Agent self-reflection/chronicle anchor (only on non-micro operational turns to preserve Tier 0 brevity)
-    // Exclude chronicle anchor containing tool hints for character profiles to preserve role purity
-    const selfAwarenessRaw = ((options.iteration || 0) === 0 && !isChar && plan.tier > 0)
-      ? getSelfAwarenessAnchor()
-      : '';
-    const selfAwarenessXml = selfAwarenessRaw ? `  ${selfAwarenessRaw}` : '';
 
     let dollIdentityXml = '';
     const identityProvider = !isPersona ? getIdentityProvider() : null;
@@ -695,26 +708,50 @@ export class PromptBook {
     const trimmedUserInput = typeof userInput === 'string' ? userInput.trim() : '';
     const isHarnessXml = /^<(?:agent_response|tool_feedback|system_feedback|step_execution|verification_request)\b/.test(trimmedUserInput);
 
+    // Group 1: Dynamic turn directives (<response_language>, <execution_policy>, harness guidance, <domain_lessons>)
+    const directiveChildren = [
+      options.session?.context?.responseLocale
+        ? `    <response_language>${escapeXml(explicitResponseLanguageDirective(options.session.context.responseLocale))}</response_language>`
+        : '',
+      !isPersona && typeof options.adaptiveInstruction === 'string'
+        ? `    <execution_policy>${escapeXml(options.adaptiveInstruction)}</execution_policy>`
+        : '',
+      harnessGuidanceXml ? `    ${harnessGuidanceXml}` : '',
+      domainLessonsXml,
+    ].filter(Boolean);
+    const directivesXml = directiveChildren.length > 0
+      ? `  <directives>\n${directiveChildren.join('\n')}\n  </directives>`
+      : '';
+
+    // Group 2: Memory & scene context (<long_term_memory>, <current_scene>, <profile_context>)
+    const memoryContextChildren = [
+      longTermMemoryXml ? `    ${longTermMemoryXml}` : '',
+      currentSceneXml ? `  ${currentSceneXml}` : '',
+      profileContextXml,
+    ].filter(Boolean);
+    const memoryContextXml = memoryContextChildren.length > 0
+      ? `  <memory_context>\n${memoryContextChildren.join('\n')}\n  </memory_context>`
+      : '';
+
+    // Group 3: Active session working state (<verified_state>, <context_layer>, <knowledge_cache>)
+    const sessionStateChildren = [
+      verifiedStateXml,
+      contextLayerXml ? `    ${contextLayerXml}` : '',
+      cacheXml ? `    ${cacheXml}` : '',
+    ].filter(Boolean);
+    const sessionStateXml = sessionStateChildren.length > 0
+      ? `  <session_state>\n${sessionStateChildren.join('\n')}\n  </session_state>`
+      : '';
+
     const userParts = [
       '<user_request>',
       `  ${skillLibraryXml}`,
       activeSkillXml,
-      domainLessonsXml,
-      harnessGuidanceXml ? `  ${harnessGuidanceXml}` : '',
-      !isPersona && typeof options.adaptiveInstruction === 'string' ? `  <execution_policy>${escapeXml(options.adaptiveInstruction)}</execution_policy>` : '',
-      selfAwarenessXml,
       pullCatalogXml,
-      template ? `  <template>\n    ${safeCDATA(template)}\n  </template>` : '',
-      longTermMemoryXml ? `  ${longTermMemoryXml}` : '',
+      directivesXml,
       dollIdentityXml,
-      currentSceneXml,
-      profileContextXml,
-      options.session?.context?.responseLocale
-        ? `  <response_language>${escapeXml(explicitResponseLanguageDirective(options.session.context.responseLocale))}</response_language>`
-        : '',
-      verifiedStateXml,
-      contextLayerXml ? `  ${contextLayerXml}` : '',
-      cacheXml ? `  ${cacheXml}` : '',
+      memoryContextXml,
+      sessionStateXml,
       historyXml ? `  ${historyXml}` : '',
       ...customUserSections,
       runtimeEnvXml,

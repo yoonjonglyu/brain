@@ -37,8 +37,10 @@ src/protocol/
 | `<agent_response>` | Model → Engine | **Model output wrapper only** — Harness feedback never reuses `<agent_response>` |
 | `<tool_feedback>` | Engine → Model | **Engine only** — Wraps `<tool_result id="...">` batch + next-step `<instruction>` |
 | `<system_feedback>` | Engine → Model | **Engine only** — Schema violation, no-action, partial-ack, guardrail interception |
-| `<pull_catalog>` | Engine → Model | Unified Pull-First index (`<tools>`, `<skills>`, `<memory>`) inside `<user_request>` |
-| `<context_layer>` | Engine → Model | Persistent state (`chat_summary`, `working_memory`, `active_plan`; omitted when empty) |
+| `<pull_catalog>` | Engine → Model | Unified Pull-First index (`<tools>`, `<skills>`, `<memory chronicle="N">`) inside `<user_request>` |
+| `<directives>` | Engine → Model | Turn directives (`<response_language>`, `<execution_policy>`, `<domain_lessons>`) |
+| `<memory_context>` | Engine → Model | Memory & scene (`<long_term_memory>`, `<current_scene>`, `<profile_context>`) |
+| `<session_state>` | Engine → Model | Active work state (`<verified_state>`, `<context_layer>`, `<knowledge_cache>`) |
 | `<thinking>` | Model → Engine | Plain-text reasoning (streamed live; never nest XML tags inside) |
 | `<tool_call>` | Model → Engine | Tool invocation (`<skill>`, `<skillName>`, `<args>`, optional `<request_id>`) |
 | `<tool_result>` | Engine → Model | **Engine only** — Model must NEVER emit `<tool_result>` |

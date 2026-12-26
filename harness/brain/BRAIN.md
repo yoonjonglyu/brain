@@ -630,12 +630,12 @@ Brain Harness는 모든 상호작용(시스템 프롬프트, 도구 선언, 유�
 </system>
 ```
 
-동적 도구 스펙(`<skill_library>`), 통합 Pull-First 카탈로그(`<pull_catalog>`), `<current_scene>`, `<profile_context>`(시간 인지 `<temporal>`, 관계 `<behavior_gate>`, `<open_commitment>`, `<memory_atom>`), 검증 상태 원장(`<verified_state>`)은 매 턴마다 `<user_request>` 내부에만 안전하게 조합됩니다(구조화 상태가 없는 빈 `<context_layer>`는 생략, 가변 `<runtime_environment>`는 `<user_input>` 직전 배치):
+동적 도구 스펙(`<skill_library>`), 통합 Pull-First 카탈로그(`<pull_catalog>`), 동적 지시(`<directives>`), 기억·장면(`<memory_context>`), 세션 작업 상태(`<session_state>`)는 매 턴마다 `<user_request>` 내부에만 안전하게 조합됩니다(비어 있는 그룹은 생략, 가변 `<runtime_environment>`는 `<user_input>` 직전 배치):
 ```xml
 <user_request>
   <skill_library>
     <skill name="file" desc="Safe asynchronous file system operations">
-      <fn name="readFileAsync" params="(filePath*:string, startLine:number, endLine:number)" desc="Read file content..." />
+      <fn name="readFileAsync" params="(filePath*:str, startLine:num, endLine:num)" desc="Read file content..." />
     </skill>
   </skill_library>
   <pull_catalog>
@@ -643,21 +643,23 @@ Brain Harness는 모든 상호작용(시스템 프롬프트, 도구 선언, 유�
     <skills via="skill.getSkillAsync(name)">
       <s name="code-edit">Analyze, patch, refactor...</s>
     </skills>
-    <memory via="memory.recallAsync(query, scope), ..." domains="general, coding" sections="User Preferences" />
+    <memory via="memory.recallAsync(query, scope), ..." domains="general, coding" sections="User Preferences" chronicle="12" />
   </pull_catalog>
-  <context_layer>
-    <chat_summary>프로젝트 빌드 분석 중</chat_summary>
-    <working_memory>
-      <item>Goal: TypeScript 마이그레이션</item>
-    </working_memory>
-  </context_layer>
+  <session_state>
+    <context_layer>
+      <chat_summary>프로젝트 빌드 분석 중</chat_summary>
+      <working_memory>
+        <item>Goal: TypeScript 마이그레이션</item>
+      </working_memory>
+    </context_layer>
+  </session_state>
   <conversation_history>
     <turn index="1">
       <user><![CDATA[auth.js 파일 확인해줘]]></user>
       <assistant><![CDATA[파일 분석 결과입니다...]]></assistant>
     </turn>
   </conversation_history>
-  <runtime_environment now="2026-12-27 03:00" tz="Asia/Seoul" session="default-session" channel="cli" default_deliver="local" workspace_root="..." />
+  <runtime_environment now="2026-12-27 03:00" tz="Asia/Seoul" session="default-session" channel="cli" workspace_root="..." />
   <user_input>
     <![CDATA[src/auth/service.js 파일 읽어서 단위 테스트 작성해줘]]>
   </user_input>

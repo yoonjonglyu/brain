@@ -234,23 +234,31 @@ Anthropic Prompt Caching 및 Google Gemini / OpenAI Prefix Caching의 혜택(비
   </system>
   ─── [Anthropic cache_control: { type: 'ephemeral' } (system >= 1024 chars)] ───
 
-[캐시 히트 구역 2: <user_request> 정적→준정적 프리픽스]
+[캐시 히트 구역 2: <user_request> 정적→준정적 프리픽스 (의미 그룹화)]
   <user_request>
     <skill_library>...</skill_library>            <!-- 알파벳 순 정렬 -->
-    <active_skill>...</active_skill>              <!-- Pull-First 로드 시 -->
-    <pull_catalog>                                <!-- 통합 Pull-First 카탈로그 (tools 알파벳 순 정렬) -->
+    <active_skill>...</active_skill>              <!-- Pull-First 로드 및 레거시 template 흡수 -->
+    <pull_catalog>                                <!-- 통합 Pull-First 카탈로그 (tools 알파벳 순 정렬, chronicle 흡수) -->
       <tools via="skill.hydrateToolsAsync(names)">...</tools>
       <skills via="skill.getSkillAsync(name)">...</skills>
-      <memory via="memory.recallAsync(query, scope), ..." domains="..." />
+      <memory via="memory.recallAsync(query, scope), ..." domains="..." chronicle="N" />
     </pull_catalog>
-    <long_term_memory>...</long_term_memory>
+    <directives>                                  <!-- 이번 턴 동적 지시 (있을 때만) -->
+      <response_language>...</response_language>
+      <execution_policy>...</execution_policy>
+      <domain_lessons>...</domain_lessons>
+    </directives>
     <doll_identity>...</doll_identity>
-    <current_scene>...</current_scene>            <!-- 동적 장면 (캐릭터 프로필, <system>에서 분리) -->
-    <profile_context>...</profile_context>        <!-- stateless 루프 중 유지 -->
-    <response_language>...</response_language>    <!-- 명시 지정 시에만 -->
-    <verified_state>...</verified_state>
-    <context_layer>...</context_layer>            <!-- 구조화 상태 존재 시에만 -->
-    <knowledge_cache>...</knowledge_cache>
+    <memory_context>                              <!-- 기억 & 동적 장면 (있을 때만) -->
+      <long_term_memory>...</long_term_memory>
+      <current_scene>...</current_scene>
+      <profile_context>...</profile_context>
+    </memory_context>
+    <session_state>                               <!-- 현재 세션 작업 상태 (있을 때만) -->
+      <verified_state>...</verified_state>
+      <context_layer>...</context_layer>
+      <knowledge_cache>...</knowledge_cache>
+    </session_state>
     <conversation_history>...</conversation_history>
 
 [가변 구역 (Dynamic Tail - 매 턴/매 분 갱신)]
