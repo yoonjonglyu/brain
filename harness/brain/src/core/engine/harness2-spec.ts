@@ -2,7 +2,7 @@
 // Google Research Harness² Architecture: 8 Editable Harness Components (c1..c8)
 // & "Omitted-is-Inherited" Differential Inheritance Engine
 
-import { escapeXml } from '../../protocol/parser.js';
+import { renderHarness2SpecXml } from '../../protocol/renderers.js';
 import type { AgentProfile, SessionContext } from 'types';
 
 export interface HarnessSpecData {
@@ -115,39 +115,10 @@ export class HarnessSpec {
   }
 
   /**
-   * Serializes into standard guideline XML text for LLM prompt injection.
+   * Serializes via Layer-1 wire-boundary codec (`protocol/renderers.ts`).
    */
   toSystemPromptSection(): string {
-    let section = `\n<harness2_specification version="${escapeXml(String(this.metadata?.version || '2.0.0'))}">\n`;
-    if (this.c1_prompt) {
-      section += `  <system_role>${escapeXml(this.c1_prompt)}</system_role>\n`;
-    }
-    if (this.c2_guards.length > 0) {
-      section += `  <guardrails>${escapeXml(this.c2_guards.join(', '))}</guardrails>\n`;
-    }
-    if (this.c5_tool_guidance) {
-      section += `  <tool_guidance>\n${escapeXml(this.c5_tool_guidance)}\n  </tool_guidance>\n`;
-    }
-    if (this.c4_skills.length > 0) {
-      section += `  <available_skills>${escapeXml(this.c4_skills.join(', '))}</available_skills>\n`;
-    }
-    const workingMem = Array.isArray(this.c3_memory?.working_memory)
-      ? this.c3_memory.working_memory.filter((m: unknown) => m !== null && m !== undefined && String(m).trim()).slice(0, 4)
-      : [];
-    if (workingMem.length > 0) {
-      section += `  <memory_hints>\n${workingMem.map((m: unknown) => `    - ${escapeXml(String(m).slice(0, 140))}`).join('\n')}\n  </memory_hints>\n`;
-    }
-    if (this.c6_scripts.length > 0) {
-      section += `  <scripts>${escapeXml(this.c6_scripts.join(', '))}</scripts>\n`;
-    }
-    if (this.c7_subagents.length > 0) {
-      section += `  <subagents>${escapeXml(this.c7_subagents.join(', '))}</subagents>\n`;
-    }
-    if (this.c8_plugins.length > 0) {
-      section += `  <plugins>${escapeXml(this.c8_plugins.join(', '))}</plugins>\n`;
-    }
-    section += `</harness2_specification>\n`;
-    return section;
+    return renderHarness2SpecXml(this);
   }
 }
 

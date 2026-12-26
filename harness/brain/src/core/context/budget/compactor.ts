@@ -5,7 +5,6 @@ import crypto from 'crypto';
 import logger from '../../../infra/log/index.js';
 import configManager from '../../../infra/config/index.js';
 import { runWithAbortTimeout } from '../../../infra/async-utils.js';
-import { escapeXml } from '../../../protocol/parser.js';
 import modelManager from '../../../models/index.js';
 import { EMERGENCY_NOTICE_MARKER, EMERGENCY_NOTICE } from '../../seeds/index.js';
 import type { Session, ConversationHistoryItem } from 'types';

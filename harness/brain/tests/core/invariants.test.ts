@@ -264,7 +264,128 @@ async function runTests() {
     console.log('  ✅ Security policy SSOT (dispatcher + shell + script-runner) & Hardline Blocklist verified.\n');
   }
 
-  console.log('🎉 ALL 5 ARCHITECTURAL INVARIANTS VERIFIED CLEANLY!');
+  // ── Invariant 6: Internal Typed Objects / Wire-Boundary XML Only & Two-Zone Boundaries ─
+  console.log('▶ Invariant 6: Wire-boundary XML separation & Two-Zone architectural boundary enforcement');
+  {
+    const walkTsFiles = (dir: string): string[] => {
+      if (!fs.existsSync(dir)) return [];
+      const out: string[] = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...walkTsFiles(full));
+        else if (entry.isFile() && entry.name.endsWith('.ts')) out.push(full);
+      }
+      return out;
+    };
+
+    const srcRoot = path.join(PROJECT_ROOT, 'src');
+    const coreFiles = walkTsFiles(path.join(srcRoot, 'core'));
+    const coreEngineFiles = walkTsFiles(path.join(srcRoot, 'core', 'engine'));
+    const protocolFiles = walkTsFiles(path.join(srcRoot, 'protocol'));
+    const guardFiles = walkTsFiles(path.join(srcRoot, 'guards'));
+    const infraFiles = walkTsFiles(path.join(srcRoot, 'infra'));
+
+    for (const f of coreFiles) {
+      const rel = path.relative(srcRoot, f);
+      const src = fs.readFileSync(f, 'utf8');
+      assert.strictEqual(
+        /from\s+['"][^'"]*modules\/(dolls|chronicle|rsi|desktop|tasks|council|webhooks|recipes)/.test(src),
+        false,
+        `Rule 4 violation: core file "${rel}" must not directly import optional modules/*`
+      );
+      assert.strictEqual(
+        /\bescapeXml\b/.test(src),
+        false,
+        `Invariant 6 violation: core file "${rel}" must not construct/escape XML directly (use protocol/renderers.ts)`
+      );
+    }
+
+    for (const f of coreEngineFiles) {
+      const rel = path.relative(srcRoot, f);
+      const src = fs.readFileSync(f, 'utf8');
+      assert.strictEqual(
+        /\b(buildToolFeedbackXml|buildStepExecutionXml|buildVerificationRequestXml)\b/.test(src),
+        false,
+        `Invariant 6 violation: core/engine file "${rel}" must pass structured TurnFeedbackPayload instead of XML strings`
+      );
+    }
+
+    for (const f of protocolFiles) {
+      const rel = path.relative(srcRoot, f);
+      const src = fs.readFileSync(f, 'utf8');
+      assert.strictEqual(
+        /from\s+['"][^'"]*(core\/|harness\/|prompts\/|modules\/)/.test(src),
+        false,
+        `Zone B violation: protocol codec "${rel}" must not import core/harness/prompts/modules`
+      );
+    }
+
+    for (const f of guardFiles) {
+      const rel = path.relative(srcRoot, f);
+      const src = fs.readFileSync(f, 'utf8');
+      assert.strictEqual(
+        /from\s+['"][^'"]*(core\/engine\/|harness\/|prompts\/|modules\/)/.test(src),
+        false,
+        `Zero-Trust Guard violation: "${rel}" must not import engine/harness/prompts/modules`
+      );
+    }
+
+    for (const f of infraFiles) {
+      const rel = path.relative(srcRoot, f);
+      const src = fs.readFileSync(f, 'utf8');
+      assert.strictEqual(
+        /from\s+['"][^'"]*(core\/engine\/|harness\/|prompts\/)/.test(src),
+        false,
+        `Zone B violation: infra file "${rel}" must not import engine/harness/prompts`
+      );
+    }
+
+    // Runtime check: PromptBook serializes structured TurnFeedbackPayload & structured history at wire boundary
+    const structuredPrompt = promptBook.compose(
+      'developer',
+      '',
+      ['agent'],
+      {
+        kind: 'tool_feedback',
+        toolResults: [{ request_id: 'req-inv6', skill: 'file', skillName: 'readFileAsync', success: true, output: 'ok' }],
+        originalGoal: 'Check boundary serialization',
+      },
+      {
+        iteration: 1,
+        history: [
+          {
+            turn: 1,
+            kind: 'tool_observation',
+            input: 'file.readFileAsync(a.ts)',
+            output: 'read ok',
+            toolMeta: { skill: 'file', skillName: 'readFileAsync', args: 'a.ts', status: 'success', summary: 'read ok' },
+          },
+          {
+            turn: 'summary-past',
+            kind: 'summary',
+            input: '[Previous conversation micro-summary]',
+            output: 'Summarized earlier turns',
+            summaryMeta: { count: 2, text: 'Summarized earlier turns' },
+          },
+        ],
+      }
+    );
+    assert.ok(structuredPrompt.user.includes('<tool_feedback'), 'PromptBook must serialize TurnFeedbackPayload to <tool_feedback> at LLM wire boundary');
+    assert.ok(structuredPrompt.user.includes('<tool_observation skill="file" status="success">read ok</tool_observation>'), 'PromptBook must serialize structured toolMeta history at LLM wire boundary');
+    assert.ok(structuredPrompt.user.includes('<turn_summary count="2">Summarized earlier turns</turn_summary>'), 'PromptBook must serialize structured summaryMeta history at LLM wire boundary');
+
+    const stepPrompt = promptBook.compose(
+      'developer',
+      '',
+      ['agent'],
+      { kind: 'step_execution', step: { id: '1', description: 'Run check', goal: 'Verify' } }
+    );
+    assert.ok(stepPrompt.user.includes('<step_execution>'), 'PromptBook must serialize step_execution payload at LLM wire boundary');
+
+    console.log('  ✅ Invariant 6 (0 escapeXml in src/core, 0 core->modules imports, wire-boundary DTO->XML) verified.\n');
+  }
+
+  console.log('🎉 ALL 6 ARCHITECTURAL INVARIANTS VERIFIED CLEANLY!');
 }
 
 runTests().catch((err) => {
