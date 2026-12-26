@@ -94,7 +94,11 @@ function Install-BrainSource([string]$SourceRoot) {
         & $pkgMgr run build
         if ($LASTEXITCODE -ne 0) { throw "$pkgMgr build failed (exit $LASTEXITCODE)" }
         if ($isWorkspace) { npm link --workspace=ryuis-brain } else { npm link }
-        if ($LASTEXITCODE -ne 0) { throw "npm link failed (exit $LASTEXITCODE)" }
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "  Retrying npm link with --ignore-scripts (reusing built native addons)..." -ForegroundColor Yellow
+            if ($isWorkspace) { npm link --workspace=ryuis-brain --ignore-scripts --no-audit --no-fund } else { npm link --ignore-scripts --no-audit --no-fund }
+            if ($LASTEXITCODE -ne 0) { throw "npm link failed (exit $LASTEXITCODE)" }
+        }
     } finally { Pop-Location }
 }
 
@@ -166,24 +170,44 @@ if ($effectiveWorkspace) {
 
 # 5. Verify & Run Diagnostics
 Write-Host "🩺 [5/5] Verifying installation & running diagnostics..."
+$brainBin = 'brain'
 try {
     brain doctor
 } catch {
-    Write-Host "  ⚠️ Could not run 'brain doctor' directly. Check your PATH." -ForegroundColor Yellow
+    $brainBin = 'brain.cmd'
+    Write-Host "  ℹ️ PowerShell execution policy blocked 'brain.ps1'. Using 'brain.cmd' instead." -ForegroundColor Yellow
+    try {
+        brain.cmd doctor
+    } catch {
+        Write-Host "  ⚠️ Could not run 'brain doctor' directly. Check your PATH." -ForegroundColor Yellow
+    }
+}
+
+$targetHome = if ($env:BRAIN_HOME) { $env:BRAIN_HOME } else { $defaultHome }
+$targetEnvFile = Join-Path $targetHome '.env'
+if ($isInteractive -and (-not (Test-Path -LiteralPath $targetEnvFile))) {
+    $runWizard = Read-Host "`n🧙 No .env detected yet at '$targetEnvFile'. Run onboarding wizard now ($brainBin init)? (Y/n)"
+    if (-not $runWizard -or $runWizard.Trim().ToLower() -eq 'y' -or $runWizard.Trim().ToLower() -eq 'yes') {
+        & $brainBin init
+    }
 }
 
 Write-Host "`n================================================================" -ForegroundColor Green
 Write-Host "🎉 Brain Agent installation complete!" -ForegroundColor Green
+if ($brainBin -eq 'brain.cmd') {
+    Write-Host "  ℹ️ Tip: On Windows PowerShell with AllSigned/Restricted policy, invoke 'brain.cmd'." -ForegroundColor DarkYellow
+}
 Write-Host "Quick Start Commands:" -ForegroundColor Cyan
-Write-Host "  • brain                     - Start interactive terminal REPL" -ForegroundColor Yellow
-Write-Host "  • brain `"<prompt>`"           - One-shot autonomous execution" -ForegroundColor Yellow
-Write-Host "  • brain setup               - Interactive setup wizard" -ForegroundColor Yellow
-Write-Host "  • brain doctor              - System environment & API diagnostics" -ForegroundColor Yellow
-Write-Host "  • brain serve 3199          - Start Web Cockpit on port 3199" -ForegroundColor Yellow
-Write-Host "  • brain gateway setup       - Configure Telegram / Slack / Discord gateway" -ForegroundColor Yellow
-Write-Host "  • brain gateway start       - Run 24/7 autonomous gateway daemon" -ForegroundColor Yellow
-Write-Host "  • brain gateway startup     - Register windowless Windows logon task" -ForegroundColor Yellow
-Write-Host "  • brain backup create       - Create single .tar.gz backup (.env excluded)" -ForegroundColor Yellow
-Write-Host "  • brain update check        - Check for updates & safely sync ~/.brain" -ForegroundColor Yellow
-Write-Host "  • brain uninstall           - Stop gateway (preserves ~/.brain by default)" -ForegroundColor Yellow
+Write-Host "  • $brainBin init                - Interactive onboarding wizard (API keys, model, STT, gateway)" -ForegroundColor Yellow
+Write-Host "  • $brainBin                     - Start interactive terminal REPL" -ForegroundColor Yellow
+Write-Host "  • $brainBin `"<prompt>`"           - One-shot autonomous execution" -ForegroundColor Yellow
+Write-Host "  • $brainBin doctor              - System environment & API diagnostics" -ForegroundColor Yellow
+Write-Host "  • $brainBin serve 3199          - Start Web Cockpit on port 3199" -ForegroundColor Yellow
+Write-Host "  • $brainBin yongyeon            - Launch Yongyeon 3D Sanctuary (http://127.0.0.1:3299)" -ForegroundColor Yellow
+Write-Host "  • $brainBin gateway setup       - Configure Telegram / Slack / Discord gateway" -ForegroundColor Yellow
+Write-Host "  • $brainBin gateway start       - Run 24/7 autonomous gateway daemon" -ForegroundColor Yellow
+Write-Host "  • $brainBin gateway startup     - Register windowless Windows logon task" -ForegroundColor Yellow
+Write-Host "  • $brainBin backup create       - Create single .tar.gz backup (.env excluded)" -ForegroundColor Yellow
+Write-Host "  • $brainBin update check        - Check for updates & safely sync ~/.brain" -ForegroundColor Yellow
+Write-Host "  • $brainBin uninstall           - Stop gateway (preserves ~/.brain by default)" -ForegroundColor Yellow
 Write-Host "================================================================`n" -ForegroundColor Green

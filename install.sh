@@ -202,6 +202,13 @@ echo -e "🩺 [5/5] Verifying installation & running diagnostics..."
 if command -v brain >/dev/null 2>&1; then
     echo -e "${COLOR_GREEN}  ✅ 'brain' binary registered in PATH successfully!${COLOR_RESET}\n"
     brain doctor || true
+    TARGET_HOME="${BRAIN_HOME:-$DEFAULT_HOME}"
+    if [ "$NON_INTERACTIVE" -eq 0 ] && [ -t 0 ] && [ ! -f "$TARGET_HOME/.env" ]; then
+        read -r -p "🧙 No .env detected yet at '${TARGET_HOME}/.env'. Run onboarding wizard now (brain init)? (Y/n): " RUN_WIZ || true
+        case "${RUN_WIZ:-Y}" in
+            [Yy]*|"") brain init || true ;;
+        esac
+    fi
 else
     echo -e "${COLOR_YELLOW}  ⚠️ 'brain' binary was linked, but may not be in PATH.${COLOR_RESET}"
     echo "  Make sure npm global bin is in your PATH: export PATH=\"\$(npm config get prefix)/bin:\$PATH\""
@@ -210,11 +217,13 @@ fi
 echo -e "\n${COLOR_GREEN}================================================================${COLOR_RESET}"
 echo -e "${COLOR_GREEN}🎉 Brain Agent installation complete!${COLOR_RESET}"
 echo -e "${COLOR_CYAN}Quick Start Commands:${COLOR_RESET}"
+echo -e "  • ${COLOR_YELLOW}brain init${COLOR_RESET}                - Interactive onboarding wizard (API keys, model, STT, gateway)"
 echo -e "  • ${COLOR_YELLOW}brain${COLOR_RESET}                     - Start interactive terminal REPL"
 echo -e "  • ${COLOR_YELLOW}brain \"<prompt>\"${COLOR_RESET}           - One-shot autonomous execution"
-echo -e "  • ${COLOR_YELLOW}brain setup${COLOR_RESET}               - Interactive setup wizard (API keys & models)"
+echo -e "  • ${COLOR_YELLOW}brain setup${COLOR_RESET}               - Interactive setup wizard"
 echo -e "  • ${COLOR_YELLOW}brain doctor${COLOR_RESET}              - System environment & API diagnostics"
 echo -e "  • ${COLOR_YELLOW}brain serve 3199${COLOR_RESET}          - Start Web Cockpit on port 3199"
+echo -e "  • ${COLOR_YELLOW}brain yongyeon${COLOR_RESET}            - Launch Yongyeon 3D Sanctuary (http://127.0.0.1:3299)"
 echo -e "  • ${COLOR_YELLOW}brain gateway setup${COLOR_RESET}       - Configure Telegram / Slack / Discord gateway"
 echo -e "  • ${COLOR_YELLOW}brain gateway start${COLOR_RESET}       - Run 24/7 autonomous gateway daemon"
 echo -e "  • ${COLOR_YELLOW}brain backup create${COLOR_RESET}       - Create single .tar.gz backup (.env excluded)"

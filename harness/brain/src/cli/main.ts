@@ -130,11 +130,11 @@ Subcommands:
       process.exit(0);
     }
 
-    // 0. brain init / brain env wizard / brain setup wizard (Interactive .env onboarding wizard)
+    // 0. brain init / brain env wizard / brain setup / brain setup wizard (Interactive onboarding wizard)
     if (
       subCmd === 'init' ||
       (subCmd === 'env' && args[1]?.toLowerCase() === 'wizard') ||
-      (subCmd === 'setup' && args[1]?.toLowerCase() === 'wizard')
+      (subCmd === 'setup' && (args.length === 1 || args[1]?.toLowerCase() === 'wizard'))
     ) {
       const { runInteractiveEnvWizard } = await import('./env-wizard.js');
       await runInteractiveEnvWizard();
