@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Blender-Crafted Yongyeon 3D Assets, VRM Optimizer & Motions (`apps/yongyeon`)**:
-  - Built and integrated 7 lightweight East Asian ink-wash GLB models (`/models/*.glb`, **~399 KB total**) with instant procedural fallbacks: `pavilion.glb`, `iljumun.glb`, `pine.glb`, `tea_set.glb`, `armillary.glb`, `aria_dragon_kit.glb`, and tintable `hideout_bot.glb`, served with `model/gltf-binary` and `Cache-Control: public, max-age=3600`.
+  - Built and integrated **17 lightweight East Asian ink-wash GLB models** (`/models/*.glb`, **~542 KB total**) with instant procedural fallbacks: `pavilion.glb`, `iljumun.glb`, `pine.glb`, `tea_set.glb`, `armillary.glb`, `aria_dragon_kit.glb`, tintable `hideout_bot.glb`, `mirror_stone.glb`, `lotus.glb`, `bell_tower.glb` (with swinging `BellBody` pivot), `lantern.glb`, `stone_lantern.glb`, `obsidian_crag.glb`, `craft_bench.glb`, `scroll_rack.glb`, `spirit_wisp.glb`, and `relic_jade.glb`, served with `model/gltf-binary` and `Cache-Control: public, max-age=3600`.
   - Added lossless-extension VRM/GLB texture optimizer `apps/yongyeon/scripts/optimize_vrm.py` (preserving 100% of VRM 0.x/1.0 extensions, skinning, blendshapes, and SpringBones while shrinking embedded textures — e.g. `aria.vrm` `19.1 MB → 6.4 MB`, `-66.5%`).
   - Added 4 Blender-authored VRM 1.0 motion clips (`idle_pond_sit`, `emote_warm_wave`, `emote_whiteboard_sketch`, `emote_keyboard_craft`; **10 clips total** in `motions/manifest.json`).
   - Added 1600×900 Blender-rendered Yongyeon 3D sanctuary hero image (`apps/website/public/yongyeon-sanctuary-3d.png`).

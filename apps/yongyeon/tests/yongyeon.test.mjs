@@ -1892,6 +1892,16 @@ test('Blender 3D landmark/bot/dragon GLBs and 10 motion clips are valid and serv
     'armillary.glb',
     'aria_dragon_kit.glb',
     'hideout_bot.glb',
+    'mirror_stone.glb',
+    'lotus.glb',
+    'bell_tower.glb',
+    'lantern.glb',
+    'stone_lantern.glb',
+    'obsidian_crag.glb',
+    'craft_bench.glb',
+    'scroll_rack.glb',
+    'spirit_wisp.glb',
+    'relic_jade.glb',
   ];
   for (const name of expectedGlbs) {
     const fp = path.join(webDir, 'models', name);

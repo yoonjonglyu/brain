@@ -455,7 +455,25 @@ function buildObsidianCliffs(obsidianMat, obsidianDarkMat, inkColor) {
     crag.castShadow = true;
     crag.receiveShadow = true;
     addInkContours(crag, inkColor, 24, 0.36);
-    group.add(crag);
+    if (i % 3 === 0) {
+      const cragHolder = new THREE.Group();
+      cragHolder.position.set(Math.cos(angle) * dist, -1.8, Math.sin(angle) * dist);
+      cragHolder.rotation.y = crag.rotation.y;
+      crag.position.set(0, height / 2, 0);
+      crag.rotation.y = 0;
+      cragHolder.add(crag);
+      group.add(cragHolder);
+      loadGlbTemplate('/models/obsidian_crag.glb').then((tpl) => {
+        if (!tpl) return;
+        const inst = tpl.clone(true);
+        const xzScale = Math.max(0.75, topR / 1.15);
+        inst.scale.set(xzScale, height / 10.0, xzScale);
+        cragHolder.remove(crag);
+        cragHolder.add(inst);
+      });
+    } else {
+      group.add(crag);
+    }
 
     // Record occasional mid-height cliff ledges for gnarled perched pines
     if (i % 7 === 0 && height > 12 && height < 24) {
@@ -719,6 +737,7 @@ function buildParchmentLanterns(lanternPaperMat, woodMat, glowTex) {
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
     lg.position.set(x, baseY, z);
+    upgradeGroupWithGlb(lg, '/models/lantern.glb', { scale, keepChildren: [halo] });
     group.add(lg);
 
     lanterns.push({
@@ -861,15 +880,39 @@ export async function createStage3D(
   const padMat = new THREE.MeshStandardMaterial({ color: 0x265c52, roughness: 0.82 });
   const petalMat = new THREE.MeshStandardMaterial({ color: 0xf1e2e4, roughness: 0.65, emissive: 0x201015, emissiveIntensity: 0.14 });
   const lotusCoords = [[-2.6, 1.5], [3.1, -1.6], [1.7, 3.0], [-3.2, -2.0], [3.9, 1.5], [-1.2, -3.3]];
-  for (const [lx, lz] of lotusCoords) {
+  lotusCoords.forEach(([lx, lz], idx) => {
+    const lotusGroup = new THREE.Group();
+    lotusGroup.position.set(lx, -0.14, lz);
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.7, 0.05, 12), padMat);
-    pad.position.set(lx, -0.1, lz);
-    scene.add(pad);
+    pad.position.set(0, 0.04, 0);
+    lotusGroup.add(pad);
     const bloom = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.35, 6), petalMat);
     bloom.rotation.x = Math.PI;
-    bloom.position.set(lx, 0.12, lz);
-    scene.add(bloom);
-  }
+    bloom.position.set(0, 0.26, 0);
+    lotusGroup.add(bloom);
+    upgradeGroupWithGlb(lotusGroup, '/models/lotus.glb', { scale: 0.88 + (idx % 3) * 0.12, rotY: idx * 1.15 });
+    scene.add(lotusGroup);
+  });
+
+  // 4 sentinel granite stone lanterns framing the Iljumun gate & courtyard approach
+  const stoneLanternCoords = [
+    [-2.35, 0.12, 7.6],
+    [2.35, 0.12, 7.6],
+    [-2.15, 0.16, 12.8],
+    [2.15, 0.16, 12.8],
+  ];
+  stoneLanternCoords.forEach(([sx, sy, sz], idx) => {
+    const slGroup = new THREE.Group();
+    slGroup.position.set(sx, sy, sz);
+    const fallbackShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 1.4, 6), stoneMat);
+    fallbackShaft.position.y = 0.7;
+    slGroup.add(fallbackShaft);
+    const fallbackGlow = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), lanternPaperMat);
+    fallbackGlow.position.y = 1.25;
+    slGroup.add(fallbackGlow);
+    upgradeGroupWithGlb(slGroup, '/models/stone_lantern.glb', { scale: 0.96, rotY: idx % 2 === 0 ? 0.3 : -0.3 });
+    scene.add(slGroup);
+  });
 
   // Stone stepping path & Iljumun gate
   const paths = buildSteppingPaths(stoneMat, stoneDarkMat, woodMat, pal.inkEdge);
@@ -945,6 +988,13 @@ export async function createStage3D(
       pav.group.position.set(0, p.y, 0);
       upgradeGroupWithGlb(pav.group, '/models/pavilion.glb', { scale: 0.96 });
       grp.add(pav.group);
+      const scrollRackGroup = new THREE.Group();
+      scrollRackGroup.position.set(0, p.y + 0.36, -0.82);
+      const rackFallback = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.25, 0.32), woodMat);
+      rackFallback.position.y = 0.625;
+      scrollRackGroup.add(rackFallback);
+      upgradeGroupWithGlb(scrollRackGroup, '/models/scroll_rack.glb', { scale: 0.78 });
+      grp.add(scrollRackGroup);
       const lt = new THREE.PointLight(pal.lanternGlow, 1.55, 14);
       lt.position.set(p.x, p.y + 2.3, p.z);
       scene.add(lt);
@@ -954,10 +1004,14 @@ export async function createStage3D(
       pav.group.position.set(0, p.y, 0);
       upgradeGroupWithGlb(pav.group, '/models/pavilion.glb', { scale: 0.9 });
       grp.add(pav.group);
+      const benchGroup = new THREE.Group();
+      benchGroup.position.set(0, p.y + 0.08, 1.3);
       const bench = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 0.85), woodMat);
-      bench.position.set(0, p.y + 0.35, 1.3);
+      bench.position.set(0, 0.27, 0);
       bench.castShadow = true;
-      grp.add(bench);
+      benchGroup.add(bench);
+      upgradeGroupWithGlb(benchGroup, '/models/craft_bench.glb', { scale: 0.95 });
+      grp.add(benchGroup);
       relicsGroup.position.set(p.x, p.y + 1.35, p.z);
       scene.add(relicsGroup);
       const lt = new THREE.PointLight(pal.lanternGlow, 1.5, 13);
@@ -976,26 +1030,46 @@ export async function createStage3D(
       grp.add(armillaryGroup);
       upgradeGroupWithGlb(armillaryGroup, '/models/armillary.glb', { scale: 1.0, yOffset: -1.95 });
 
+      const bellTowerGroup = new THREE.Group();
+      bellTowerGroup.position.set(-1.95, p.y, 1.35);
       cronBellPivot = new THREE.Group();
-      cronBellPivot.position.set(-1.95, p.y + 2.35, 1.35);
+      cronBellPivot.position.set(-1.95, p.y + 2.30, 1.35);
       const standBar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.18, 0.25), woodMat);
-      standBar.position.set(-1.95, p.y + 2.42, 1.35);
+      standBar.position.set(0, 2.42, 0);
       const sL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.4, 6), woodMat);
-      sL.position.set(-2.55, p.y + 1.2, 1.35);
+      sL.position.set(-0.6, 1.2, 0);
       const sR = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.4, 6), woodMat);
-      sR.position.set(-1.35, p.y + 1.2, 1.35);
+      sR.position.set(0.6, 1.2, 0);
+      bellTowerGroup.add(standBar, sL, sR);
       const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.56, 1.05, 16), goldMat);
       bell.position.y = -0.78;
       bell.castShadow = true;
       cronBellPivot.add(bell);
-      grp.add(standBar, sL, sR, cronBellPivot);
+      grp.add(bellTowerGroup, cronBellPivot);
+      loadGlbTemplate('/models/bell_tower.glb').then((tpl) => {
+        if (!tpl) return;
+        const inst = tpl.clone(true);
+        const bellNode = inst.getObjectByName('BellBody');
+        if (bellNode) {
+          bellNode.parent?.remove(bellNode);
+          bellNode.position.set(0, 0, 0);
+          while (cronBellPivot.children.length > 0) cronBellPivot.remove(cronBellPivot.children[0]);
+          cronBellPivot.add(bellNode);
+        }
+        while (bellTowerGroup.children.length > 0) bellTowerGroup.remove(bellTowerGroup.children[0]);
+        bellTowerGroup.add(inst);
+      });
     } else if (id === 'pond') {
+      const mirrorGroup = new THREE.Group();
+      mirrorGroup.position.set(0, -0.08, 0);
       const mirrorStone = new THREE.Mesh(new THREE.DodecahedronGeometry(1.08, 0), stoneDarkMat);
       mirrorStone.scale.set(1.38, 0.44, 1.2);
-      mirrorStone.position.set(0, 0.06, 0);
+      mirrorStone.position.set(0, 0.14, 0);
       mirrorStone.receiveShadow = true;
       addInkContours(mirrorStone, pal.inkEdge, 22, 0.5);
-      grp.add(mirrorStone);
+      mirrorGroup.add(mirrorStone);
+      upgradeGroupWithGlb(mirrorGroup, '/models/mirror_stone.glb', { scale: 1.0 });
+      grp.add(mirrorGroup);
     } else if (id === 'courtyard') {
       const teaGroup = new THREE.Group();
       teaGroup.position.set(0, p.y + 0.08, 0);
@@ -1434,9 +1508,12 @@ export async function createStage3D(
     const cap = Math.min(8, count);
     for (let i = 0; i < cap; i++) {
       const ang = (i / Math.max(1, cap)) * Math.PI * 2;
+      const rGrp = new THREE.Group();
+      rGrp.position.set(Math.cos(ang) * 1.9, 0.25 + (i % 2) * 0.35, Math.sin(ang) * 1.9);
       const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), lanternPaperMat);
-      crystal.position.set(Math.cos(ang) * 1.9, 0.25 + (i % 2) * 0.35, Math.sin(ang) * 1.9);
-      relicsGroup.add(crystal);
+      rGrp.add(crystal);
+      upgradeGroupWithGlb(rGrp, '/models/relic_jade.glb', { scale: 0.85, rotY: ang });
+      relicsGroup.add(rGrp);
     }
   }
 
@@ -1548,10 +1625,12 @@ export async function createStage3D(
       let mesh = entityMeshes.get(e.id);
       if (!mesh) {
         if (e.kind === 'spirit') {
-          mesh = new THREE.Mesh(
+          mesh = new THREE.Group();
+          const fallbackOrb = new THREE.Mesh(
             new THREE.SphereGeometry(0.36, 12, 12),
             new THREE.MeshBasicMaterial({ color: 0xf6cf74 })
           );
+          mesh.add(fallbackOrb);
           const halo = new THREE.Sprite(
             new THREE.SpriteMaterial({
               map: glowTex,
@@ -1566,6 +1645,7 @@ export async function createStage3D(
           const spPlate = createNameplateSprite(e.name, e.state?.role || 'spirit', '#f3c96b', 2.0, 0.54);
           spPlate.position.y = 0.95;
           mesh.add(spPlate);
+          upgradeGroupWithGlb(mesh, '/models/spirit_wisp.glb', { scale: 0.95, keepChildren: [halo, spPlate] });
         } else if (e.kind === 'agent_bot') {
           mesh = createAgentBotMesh(e);
         } else {
