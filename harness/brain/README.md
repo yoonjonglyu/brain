@@ -2,6 +2,7 @@
   <img src="https://raw.githubusercontent.com/yoonjonglyu/brain/main/harness/brain/assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="144" />
   <h1>Brain — Personal AGI Harness & Autonomous Doll Runtime</h1>
   <p><strong>One Local-First Execution Harness · Optional Mounted Autonomous Identity (Aria · Azure Dragon)</strong></p>
+  <p><em>"Precision and certainty over speed. Boundaries define integrity."</em></p>
 </div>
 
 <p align="center">
@@ -18,7 +19,11 @@
 </p>
 
 <p align="center">
-  <b>Language:</b> English | <a href="README.ko.md">한국어</a>
+  <b>Language:</b> English | <a href="README.ko.md">한국어</a> ·
+  <a href="docs/CORE_RULES.md">Core Rules</a> ·
+  <a href="docs/CORE_ARCHITECTURE.md">Core Architecture</a> ·
+  <a href="docs/CORE_ARCHITECTURE_ATLAS.md">Visual Atlas</a> ·
+  <a href="docs/README.md">Docs Index</a>
 </p>
 
 > **Brain** is a **local-first Personal AGI (J.A.R.V.I.S.) harness** — an always-on autonomous intelligence living across your terminal, Mission Control web cockpit, and personal messengers (Telegram, Slack, Discord).
@@ -88,6 +93,9 @@ brain yongyeon
 
 | Capability | Description |
 | :--- | :--- |
+| **Biomimetic Architecture & Core Rules** | 1:1 physiological mapping (**Thalamus** routing, **Hippocampus** memory, **Amygdala** guards, **Nociception** fatigue, **Proprioception** host sensing) governed by the 6 [Core Engineering Rules](docs/CORE_RULES.md) and Two-Zone complexity separation ([Visual Atlas](docs/CORE_ARCHITECTURE_ATLAS.md)). |
+| **Typed Internal Boundary (Invariant #6)** | Pure TypeScript DTOs inside `src/core/`; XML serialization occurs strictly at the LLM wire boundary and is CI-locked via `tests/core/invariants.test.ts`. |
+| **Nociception & Proprioception Telemetry** | Multi-turn session fatigue sensing (`src/core/engine/fatigue-monitor.ts`) with clean-turn recovery and live CPU/RAM/WAL/latency host sensing (`src/infra/telemetry/index.ts`) wired into adaptive compaction and `/status`. |
 | **Single-Harness Dolls Identity (`Aria`)** | Optional mounted self (`src/modules/dolls/`, `dolls.db`) with Zero Core Coupling (`0` tokens unmounted), `<= 280` tok `<doll_identity>`, pluggable drives, fail-closed `dollAllowedTools` Heartbeat sandbox, bounded evolution + rollback, and switchable `shared` / `dedicated` Telegram embodiment. |
 | **Portable Multi-Environment Runtime** | Standalone global binaries (`brain`, `brain-gateway`), cross-platform one-line installers (`install.sh`, `install.ps1`), isolated user home (`~/.brain/`), `brain doctor` self-diagnostics, and Docker/systemd daemon support. |
 | **Kernel & Extension Plugin Core** | Decoupled architecture with IoC `ServiceContainer` (tokens), `EventBus` (lifecycle/tool events), generic `Registry<T>`, and dynamic in-memory/local/npm plugin loader with manifest validation. |
@@ -115,6 +123,21 @@ brain yongyeon
 ---
 
 ## 🏛️ System Architecture
+
+<div align="center">
+  <a href="docs/CORE_ARCHITECTURE_ATLAS.md">
+    <img src="docs/assets/biomimetic-body-map.svg" alt="Brain Harness Biomimetic Human Body Map" width="100%" />
+  </a>
+  <p><sub>Click to open the full <a href="docs/CORE_ARCHITECTURE_ATLAS.md">Biomimetic Visual Atlas</a> (17-region neuroanatomy map, turn signal flow, Two-Zone map, and Kernel IoC Zero-SCC DAG).</sub></p>
+</div>
+
+<details>
+<summary><strong>View 17-Region Neuroanatomy Map SVG</strong></summary>
+<br />
+<div align="center">
+  <img src="docs/assets/biomimetic-brain-map.svg" alt="Brain Harness Neuroanatomical Region Map" width="100%" />
+</div>
+</details>
 
 ```mermaid
 flowchart TD
@@ -331,11 +354,11 @@ brain/
 │   ├── agent-tools/        # 12 Built-in Atomic Tool Modules (incl. self) with Co-located Schemas
 │   ├── cli/                # Interactive TTY REPL, env-wizard & gateway-wizard
 │   ├── commands/           # Modular Domain Command Handlers (/profile, /approve, /yolo, /budget, /mcp, /recipe, etc.)
-│   ├── core/               # Core Subsystems (budget, checkpoints, context, engine, memory, middleware, sandbox, skills)
+│   ├── core/               # Core Subsystems (budget, checkpoints, context, engine + fatigue-monitor, memory, middleware, sandbox, skills)
 │   ├── gateway/            # Multi-channel ingress gateway (Telegram, Slack, Discord, media, progress)
 │   ├── guards/             # RBAC, Hardline Blocklist, Approval Grants, Interceptors, Path/Shell Guard & Zod Schemas
 │   ├── harness/            # 1-turn control loop & self-correction retry mesh
-│   ├── infra/              # Centralized PATHS, bootstrap, i18n, audit-logger, version SSOT & logger
+│   ├── infra/              # Centralized PATHS, bootstrap, i18n, telemetry (proprioception), audit-logger, version SSOT & logger
 │   ├── kernel/             # ServiceContainer (TOKENS), EventBus, Generic Registry
 │   ├── models/             # Multi-vendor LLM adapters (Google, OpenAI, NVIDIA, Anthropic), CircuitBreaker, TpmPacer
 │   ├── modules/            # Domain Modules (character, chronicle, dolls, recipes, tasks, webhooks)
@@ -373,7 +396,7 @@ brain/
 | **Workspace & Session** | `/cd` | `<path>` | Change active working directory dynamically |
 | | `/pwd` | — | Print current workspace directory |
 | | `/workspace` | `[path]` | Inspect or switch workspace root |
-| | `/status` | — | Inspect session context, active profile, and token budget |
+| | `/status` | — | Inspect session context, active profile, token budget, Nociception fatigue state, and Proprioception host telemetry |
 | | `/locale` | `[en\|ko\|auto\|response en\|ko\|auto]` | Set the session interface language or separate response preference ([guide](docs/I18N.md)) |
 | | `/compact` | `[keepTurns] [focus]` | Manually compact conversation history while preserving focus constraints & key anchors |
 | | `/scene` | `<description>` | View or override the dynamic scene state of the active persona |
@@ -502,7 +525,7 @@ The Web language toggle is a local browser preference; request scope prevents ch
 
 ## 🧪 Testing & Quality Assurance
 
-Brain includes **91 hermetic test suites** (including P0 security regression tests in `tests/core/p0-security-audit.test.ts`, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, focus compaction & slash flag suites, and real-config architectural invariants in `tests/core/invariants.test.ts`) with strict sandbox isolation:
+Brain maintains **91+ hermetic test suites** (including P0 security regression tests in `tests/core/p0-security-audit.test.ts`, Dolls core/heartbeat/evolution suites in `tests/harness/dolls-*.test.ts`, Nociception fatigue & Proprioception telemetry suites, focus compaction & slash flag suites, and all 6 architectural invariants including Invariant #6 in `tests/core/invariants.test.ts`) with strict sandbox isolation:
 
 ```bash
 # 1. Static TypeScript check (0 errors required)
@@ -567,4 +590,4 @@ The original user goal is retained across tool observations. Pre-input desktop s
 
 ### Current source reference / 현재 소스 기준
 
-See [2.0.10 changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).
+See [Core Rules](docs/CORE_RULES.md), [Core Architecture](docs/CORE_ARCHITECTURE.md), [Visual Architecture Atlas](docs/CORE_ARCHITECTURE_ATLAS.md), [Changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).

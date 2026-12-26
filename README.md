@@ -1,7 +1,7 @@
 <div align="center">
   <img src="harness/brain/assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="136" />
   <h1>Brain</h1>
-  <p><strong>A local-first, biomimetic AI agent harness built for precision, sovereignty, and long-horizon reliability.</strong></p>
+  <p><strong>A local-first, biomimetic Personal AGI harness built for precision, sovereignty, and long-horizon reliability.</strong></p>
   <p><em>"Precision and certainty over speed. Boundaries define integrity."</em></p>
 
   <p>
@@ -23,7 +23,7 @@
 
 ---
 
-**Brain** connects language models to deterministic tools, persistent memory, a terminal REPL, an optional Web Cockpit, 24/7 messaging gateways (Telegram, Slack, Discord), local open-source voice STT, and the optional **Yongyeon (龍淵)** 3D ink-wash sanctuary — all running **local-first** inside your own machine.
+**Brain** is a **local-first Personal AGI harness** that connects language models to deterministic tools, persistent memory, a terminal REPL, an optional Web Cockpit, 24/7 messaging gateways (Telegram, Slack, Discord), local open-source voice STT, and the optional **Yongyeon (龍淵)** 3D ink-wash sanctuary — all running inside your own machine.
 
 Instead of wrapping an LLM in ad-hoc prompts, Brain is engineered like a **living nervous system**: strict membrane boundaries, CI-locked architectural invariants, multi-turn fatigue sensing, and host-aware proprioception.
 

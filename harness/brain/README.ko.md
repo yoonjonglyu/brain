@@ -2,6 +2,7 @@
   <img src="https://raw.githubusercontent.com/yoonjonglyu/brain/main/harness/brain/assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="144" />
   <h1>Brain — 퍼스널 AGI 하네스 & 자율 Doll 런타임</h1>
   <p><strong>단일 로컬-퍼스트 실행 하네스 · 선택적 장착형 자율 정체성 (Aria · 청룡 소녀)</strong></p>
+  <p><em>"느려도 정교하고 확실해야 한다. 경계가 선명한 시스템만이 오래 살아남는다."</em></p>
 </div>
 
 <p align="center">
@@ -18,7 +19,11 @@
 </p>
 
 <p align="center">
-  <b>언어:</b> <a href="README.md">English</a> | 한국어
+  <b>언어:</b> <a href="README.md">English</a> | 한국어 ·
+  <a href="docs/CORE_RULES.md">코어룰</a> ·
+  <a href="docs/CORE_ARCHITECTURE.md">코어 아키텍처</a> ·
+  <a href="docs/CORE_ARCHITECTURE_ATLAS.md">아키텍처 아틀라스</a> ·
+  <a href="docs/README.ko.md">문서 인덱스</a>
 </p>
 
 > **Brain**은 내 PC와 메신저(CLI · Mission Control 웹 콕핏 · 텔레그램/슬랙/디스코드)에 상시 상주하며 생각하고 실행하는 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 하네스**입니다.
@@ -88,6 +93,9 @@ brain yongyeon
 
 | 핵심 역량 | 상세 설명 |
 | :--- | :--- |
+| **생체 모사 아키텍처 & 6대 코어룰** | **시상**(라우팅)·**해마**(기억)·**편도체**(가드)·**통각**(피로)·**고유수용감각**(호스트 계측)을 인체 생리에 1:1로 대응시키고, [6대 코어 엔지니어링 룰](docs/CORE_RULES.md)과 Two-Zone 복잡성 경계로 제어([아틀라스](docs/CORE_ARCHITECTURE_ATLAS.md)). |
+| **타입 기반 내부 프로토콜 경계 (Invariant #6)** | `src/core/` 내부는 순수 TypeScript DTO만 유통하고 XML 직렬화는 LLM 경계에서만 수행하며 `tests/core/invariants.test.ts`로 CI 잠금. |
+| **통각 피로 누적계 & 고유수용감각 텔레메트리** | 멀티턴 피로 누적·회복 감지(`src/core/engine/fatigue-monitor.ts`)와 실시간 CPU/RAM/WAL/지연 계측(`src/infra/telemetry/index.ts`)을 컨텍스트 압박 반사 및 `/status`에 통합. |
 | **단일 하네스 Dolls 자아 (`Aria`)** | 미장착 시 코어 비용 0인 선택적 자아(`src/modules/dolls/`, `dolls.db`), `<= 280` tok `<doll_identity>`, `dollAllowedTools` fail-closed Heartbeat, 유계 진화·롤백 및 `shared`/`dedicated` 텔레그램 채널 브리지 지원. |
 | **포터블 다중 환경 런타임** | 전역 실행 바이너리(`brain`, `brain-gateway`), 크로스 플랫폼 원라인 설치기(`install.sh`, `install.ps1`), 격리된 개인 홈(`~/.brain/`), `brain doctor` 자가 진단, Docker/systemd 데몬 완벽 지원. |
 | **마이크로커널 및 확장 플러그인 코어** | IoC `ServiceContainer`(토큰 기반 DI), `EventBus`(라이프사이클/도구 이벤트), 제네릭 `Registry<T>`, 매니페스트 검증 기반 동적 플러그인 로더 지원. |
@@ -115,6 +123,21 @@ brain yongyeon
 ---
 
 ## 🏛️ 시스템 아키텍처
+
+<div align="center">
+  <a href="docs/CORE_ARCHITECTURE_ATLAS.md">
+    <img src="docs/assets/biomimetic-body-map.svg" alt="Brain Harness 인체 전신 계통 1:1 모형도" width="100%" />
+  </a>
+  <p><sub>이미지를 클릭하면 전체 <a href="docs/CORE_ARCHITECTURE_ATLAS.md">아키텍처 아틀라스</a>(뇌 17개 부위 해부도 · 턴 신호 흐름도 · Two-Zone 지도 · Kernel IoC Zero-SCC DAG)를 볼 수 있습니다.</sub></p>
+</div>
+
+<details>
+<summary><strong>뇌 17개 부위 1:1 해부도 SVG 펼쳐보기</strong></summary>
+<br />
+<div align="center">
+  <img src="docs/assets/biomimetic-brain-map.svg" alt="Brain Harness 뇌 부위별 1:1 해부도" width="100%" />
+</div>
+</details>
 
 ```mermaid
 flowchart TD
@@ -331,11 +354,11 @@ brain/
 │   ├── agent-tools/        # 스키마 동봉 12대 아토믹 도구 모듈 (self 포함)
 │   ├── cli/                # 대화형 TTY REPL, env-wizard & gateway-wizard
 │   ├── commands/           # 모듈러 도메인 커맨드 핸들러 (/budget, /mcp, /recipe 등)
-│   ├── core/               # 코어 서브시스템 (budget, checkpoints, context, engine, memory, sandbox 등)
+│   ├── core/               # 코어 서브시스템 (budget, checkpoints, context, engine + fatigue-monitor, memory, sandbox 등)
 │   ├── gateway/            # 멀티 게이트웨이 데몬 (Telegram, Slack, Discord, media, progress)
 │   ├── guards/             # RBAC, Zod 스키마, 경로 가드, 쉘 읽기전용 필터
 │   ├── harness/            # 단일 턴 제어 FSM 및 자가 수정 재시도 루프
-│   ├── infra/              # 경로(PATHS), 부트스트랩, i18n, 감사 로거, 버전 SSOT
+│   ├── infra/              # 경로(PATHS), 부트스트랩, i18n, telemetry(고유수용감각), 감사 로거, 버전 SSOT
 │   ├── kernel/             # ServiceContainer (DI), EventBus, 제네릭 레지스트리
 │   ├── models/             # 멀티 벤더 어댑터 (Google, OpenAI, NVIDIA, Anthropic), 서킷 브레이커
 │   ├── modules/            # 도메인 모듈 (character, chronicle, dolls, recipes, tasks, webhooks)
@@ -375,7 +398,7 @@ brain/
 | **작업공간 & 세션** | `/cd` | `<경로>` | 현재 작업 디렉터리 동적 변경 |
 | | `/pwd` | — | 현재 작업 공간 절대 경로 출력 |
 | | `/workspace` | `[경로]` | 작업 공간 루트 확인 또는 전환 |
-| | `/status` | — | 세션 컨텍스트, 활성 프로파일 및 토큰 예산 점검 |
+| | `/status` | — | 세션 컨텍스트, 활성 프로파일, 토큰 예산, 통각 피로 상태 및 고유수용감각 호스트 텔레메트리 점검 |
 | | `/locale` | `[en\|ko\|auto\|response en\|ko\|auto]` | 세션 UI 언어 및 별도 응답 언어 선호 설정 ([가이드](docs/I18N.md)) |
 | | `/compact` | `[keepTurns] [focus]` | 대화 히스토리를 수동 압축하면서 지정한 핵심 조건/앵커 보존 |
 | | `/scene` | `<설명>` | 현재 페르소나의 동적 장면(Scene) 상태 조회 또는 전환 |
@@ -472,7 +495,7 @@ export BRAIN_LOCALE=ko
 
 ## 🧪 테스트 및 품질 보증
 
-Brain은 별도 데이터 디렉터리를 사용하는 **91개 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/core/p0-security-audit.test.ts`, Dolls 코어·Heartbeat·진화 스위트 `tests/harness/dolls-*.test.ts`, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 실제 설정 기반 5대 불변 원칙 테스트 포함)를 유지합니다. 실제 결과는 CI 및 로컬 테스트로 확인합니다:
+Brain은 별도 데이터 디렉터리를 사용하는 **91개+ 헤르메틱 격리 테스트 슈트**(P0 보안 회귀 스위트 `tests/core/p0-security-audit.test.ts`, Dolls 코어·Heartbeat·진화 스위트 `tests/harness/dolls-*.test.ts`, 통각 피로·고유수용감각 텔레메트리 슈트, 백업/이관·자가인식·경로 분리·런타임 위생·프로바이더 중립 온보딩 테스트 및 Invariant #6을 포함한 6대 아키텍처 불변 원칙 테스트 포함)를 유지합니다. 실제 결과는 CI 및 로컬 테스트로 확인합니다:
 
 ```bash
 # 1. 정적 타입스크립트 무결성 검사 (0 에러)
@@ -537,4 +560,4 @@ Copyright (C) 2026 **Yoonjong Ryu** ([@yoonjonglyu](https://github.com/yoonjongl
 
 ### Current source reference / 현재 소스 기준
 
-See [2.0.10 changelog](CHANGELOG.md), [model routing](docs/MODELS.md), [configuration](docs/CONFIG.md), [desktop/gateway](docs/GATEWAY.md), [voice implementation and prototype limits](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [profile seeds](docs/ROLES.md), and [official plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md). The adaptive context policy is a separate [proposal](docs/ADAPTIVE_CONTEXT_POLICY.md).
+[코어룰](docs/CORE_RULES.md), [코어 아키텍처](docs/CORE_ARCHITECTURE.md), [아키텍처 아틀라스](docs/CORE_ARCHITECTURE_ATLAS.md), [변경 이력](CHANGELOG.md), [모델 라우팅](docs/MODELS.md), [설정](docs/CONFIG.md), [데스크톱/게이트웨이](docs/GATEWAY.md), [음성 구현 및 한계](docs/LIVE_VOICE_CONTROL_ARCHITECTURE.md), [프로파일 시드](docs/ROLES.md), [공식 플러그인](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md)을 참고하세요. 적응형 컨텍스트 정책은 별도 [제안서](docs/ADAPTIVE_CONTEXT_POLICY.md)에 정리되어 있습니다.
