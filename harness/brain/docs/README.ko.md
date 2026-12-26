@@ -8,7 +8,22 @@
 
 > **언어**: [ [English](./README.md) | 한국어 ]
 
-**Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며 장기 기억·직무/페르소나 프로파일·선택적 단일 하네스 자아 **Dolls (`Aria · 청룡`)**·24/7 자율 비서·안전 폐루프 RSI·XML 도구 실행을 하나로 결합한 **로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 하네스**입니다.
+**Brain**은 내 PC와 메신저(CLI · 웹 콕핏 · Telegram/Slack/Discord)에 상시 상주하며 장기 기억·직무/페르소나 프로파일·선택적 단일 하네스 자아 **Dolls (`Aria · 청룡`)**·24/7 자율 비서·안전 폐루프 RSI·XML 도구 실행을 하나로 결합한 **생체 모사형 로컬 퍼스트 퍼스널 AGI (J.A.R.V.I.S.) 하네스**입니다.
+
+> *"느려도 정교하고 확실해야 한다. 경계가 선명한 시스템만이 오래 살아남는다."* — [`CORE_RULES.md`](./CORE_RULES.md)
+
+<div align="center">
+  <a href="./CORE_ARCHITECTURE_ATLAS.md">
+    <img src="./assets/biomimetic-body-map.svg" alt="Brain Harness 인체 전신 계통 1:1 모형도" width="100%" />
+  </a>
+  <p><sub>이미지를 클릭하면 전체 <a href="./CORE_ARCHITECTURE_ATLAS.md">시각 아키텍처 아틀라스</a>(뇌 17개 부위 해부도 · 턴 신호 흐름 · Two-Zone 지도 · Kernel IoC DAG)를 볼 수 있습니다.</sub></p>
+</div>
+
+### 목적별 추천 읽기 경로
+
+- **처음 시작하는 사용자 · 운영자**: [시작 가이드](../../../docs/GETTING_STARTED.ko.md) → [게이트웨이 운영 가이드](./GATEWAY_OPERATIONS.ko.md) → [MCP 가이드](./MCP.md) → [환경 설정](./CONFIG.md)
+- **아키텍트 · 기여자**: [6대 코어룰](./CORE_RULES.md) → [코어 아키텍처 규격](./CORE_ARCHITECTURE.md) → [시각 아틀라스](./CORE_ARCHITECTURE_ATLAS.md) → [하네스 코어](./HARNESS.md) → [가드레일](./GUARDS.md)
+- **자율 자아 & 월드모델**: [Dolls 아키텍처](./DOLLS_ARCHITECTURE.md) → [Doll 웹 표현](./DOLL_EMBODIMENT.md) → [용연 아키텍처](https://github.com/yoonjonglyu/brain/blob/main/docs/YONGYEON_ARCHITECTURE.md)
 
 ---
 
@@ -108,8 +123,18 @@
     - 단일 `.tar.gz` 백업/검증/이관/리셋/안전 제거(`src/infra/backup/`), `SelfConfigRegistry` + `settings.json` 영구 오버레이 + 전 운영 프로필 `self` 개방 + `brain-self-guide`, `BRAIN_DATA_DIR` 테스트 모드 분리 및 설치/설정 경로 선택(`install.ps1`/`install.sh`/`brain init`/`/setup 9`), `buildStamp` 구 빌드 게이트웨이 감지 · `/update plan` · `doctor --fix` 스크래치 24h TTL 회수기 · IPv4 우선 Telegram 백오프, 테이블 기반 `schemaVersion` 마이그레이션(`anthropic` 엔드포인트 + `providerDefaults` + `"auto"` 자동 매칭), `/skills list-modified` 및 **78개 헤르메틱 테스트 스위트** 달성.
     - **다음 로드맵 (v2.1.0+)**: Skydive 스타일 실시간 음성인식 조작 고도화(STT/TTS), Computer Use 심화, DOLL 시스템 개선.
 
-### v2.0.11 이후 주요 개선
+### 미출시 (`main`) — 생체 모사 아키텍처 · Invariant #6 · 감각 반사 회로
 
+- **코어 엔지니어링 룰 & 시각 아틀라스**: RyuisLabs 6대 코어룰([`CORE_RULES.md`](./CORE_RULES.md)) 성문화 및 인체 전신·뇌 17개 부위 1:1 해부도 SVG 아틀라스([`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md)) 추가.
+- **타입 기반 내부 프로토콜 경계 (Invariant #6)**: `src/core/` 내부 레거시 XML 래퍼 완전 제거, 순수 TypeScript DTO 유통 및 LLM 경계 직렬화 CI 잠금(`tests/core/invariants.test.ts`), Zone B 헬퍼 모듈 6종 분리.
+- **통각(Nociception) & 고유수용감각(Proprioception) 회로 통합**: 멀티턴 세션 피로 누적계(`src/core/engine/fatigue-monitor.ts`)와 실시간 호스트 CPU/RAM/WAL/지연 계측(`src/infra/telemetry/index.ts`) 구현 및 병렬 도구 동시성 상한, 호스트 부하 시 컨텍스트 압축 반사, LLM 실패 지연 계측, `/status` 실시간 리포트 연결.
+
+### v2.0.11 릴리스 주요 개선
+
+- `asharyu-design-react@1.0.0` + `asharyu-design-token@2.1.2` 기반 공식 제품 웹사이트 & 한/영 문서 허브(`apps/website`) GitHub Pages 배포.
+- 한/영 온보딩 마법사(`brain init` / `brain setup`), Windows/POSIX 설치 UX 및 시작 가이드 고도화.
+- 클래식 웹 콕핏 스크립트 빌드 수정(`tsconfig.build.json` + `post_build.js` + `web-ui-parity.test.ts` 회귀 가드).
+- 음성 STT 안정화: Gemini 오디오 404 자동 폴백(`gemini-3.5-flash-lite` → `gemini-3.8-flash`) 및 Windows 로컬 `BRAIN_STT_CMD` UTF-8 환경 주입.
 - 동적 플러그인/MCP 범용 자동 라우팅(`extractDynamicToolTokens()`), MCP `initialize` 타임아웃 상향(Stdio `60s` / HTTP `30s`, `initTimeoutMs` 오버라이드), 프로필 `traits.language` 제거(`/locale` · `/locale response`로 일원화).
 - 프롬프트/런타임 캐싱 정렬 및 경량화: `<user_request>` 정적→가변 배치(`<runtime_environment now="...">`를 `<user_input>` 직전으로 이동, 동적 장면 `<current_scene>`을 `<system>`에서 분리), `<skill_library>` · `<pull_catalog><tools>` 알파벳 고정 정렬, 3종 Pull 카탈로그를 `<pull_catalog>`(`tools`/`skills`/`memory`)로 통합, 단방향 `<tool_feedback>`/`<system_feedback>` 분리, 가드레일(`agent.md`/`coding.md`)·비캐릭터 프로필 경량화(말투·인격은 `<doll_identity>` 위임) 및 루프 밀도/히스토리 감쇠·빈 `<context_layer>` 생략, Google Gemini(`cachedContentTokenCount`)·OpenAI 호환(`prompt_tokens_details.cached_tokens`) `tokens.cached` 계측 연동, `skillLoader.ensureFresh()` `1.5s` 런타임 스로틀.
 
@@ -120,6 +145,6 @@
 ### Current release / 현재 릴리스
 
 - [Adaptive BASIC model routing / 기본 적응 실행](MODELS.md), [runtime setting](CONFIG.md), [desktop observation and gateway](GATEWAY.md).
-- [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [nine official plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md).
+- [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [공식 번들 플러그인 10종](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md).
 - [MCP 설치·운영](MCP.md), [UI와 응답 언어 설정](I18N.md), [게이트웨이 중단 범위](GATEWAY.md).
 - [v2.0.10 changelog and verification scope](../CHANGELOG.md). v2.0.10 격리 테스트 94개는 버전 메타데이터 수정 및 재검증 후 모두 통과했습니다. 실제 외부 모델 호출은 검증하지 않았으며, 적응형 컨텍스트 정책은 구현된 BASIC 라우팅과 별도의 설계 제안입니다.

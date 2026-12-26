@@ -8,7 +8,22 @@
 
 > **Language**: [ English | [한국어](./README.ko.md) ]
 
-**Brain** is a **local-first Personal AGI (J.A.R.V.I.S.) harness** combining persistent memory, work & persona profiles, optional single-harness **Dolls (`Aria · Azure Dragon`)**, 24/7 background routines, safe closed-loop RSI, and XML-native tool execution across CLI, Web Cockpit, and Messengers.
+**Brain** is a **local-first, biomimetic Personal AGI (J.A.R.V.I.S.) harness** combining persistent memory, work & persona profiles, optional single-harness **Dolls (`Aria · Azure Dragon`)**, 24/7 background routines, safe closed-loop RSI, and XML-native tool execution across CLI, Web Cockpit, and Messengers.
+
+> *"Precision and certainty over speed. Boundaries define integrity."* — [`CORE_RULES.md`](./CORE_RULES.md)
+
+<div align="center">
+  <a href="./CORE_ARCHITECTURE_ATLAS.md">
+    <img src="./assets/biomimetic-body-map.svg" alt="Brain Harness Biomimetic Human Body Map" width="100%" />
+  </a>
+  <p><sub>Click the diagram to open the <a href="./CORE_ARCHITECTURE_ATLAS.md">Biomimetic Visual Architecture Atlas</a> (17-region brain map, turn signal flow, Two-Zone map, and Kernel IoC DAG).</sub></p>
+</div>
+
+### Recommended Reading Paths
+
+- **First-Time Users & Operators**: [Getting Started](../../../docs/GETTING_STARTED.md) → [Gateway Operations](./GATEWAY_OPERATIONS.md) → [MCP Guide](./MCP.md) → [Configuration](./CONFIG.md)
+- **Architects & Contributors**: [Core Rules](./CORE_RULES.md) → [Core Architecture](./CORE_ARCHITECTURE.md) → [Visual Atlas](./CORE_ARCHITECTURE_ATLAS.md) → [Harness Core](./HARNESS.md) → [Guards](./GUARDS.md)
+- **Embodied Autonomy & World Model**: [Dolls Architecture](./DOLLS_ARCHITECTURE.md) → [Doll Embodiment](./DOLL_EMBODIMENT.md) → [Yongyeon Architecture](https://github.com/yoonjonglyu/brain/blob/main/docs/YONGYEON_ARCHITECTURE.md)
 
 ---
 
@@ -108,6 +123,12 @@ Historical implementation roadmaps kept for design traceability:
     - Added single `.tar.gz` backup/verify/migration/reset/uninstall (`src/infra/backup/`), `SelfConfigRegistry` + `settings.json` persistent overlay + `self` access across all operational profiles + `brain-self-guide`, decoupled `BRAIN_DATA_DIR` + selectable installer/setup paths (`install.ps1`/`install.sh`/`brain init`/`/setup 9`), `buildStamp` stale-gateway detection + `/update plan` + `doctor --fix` scratch TTL reaper + IPv4-first Telegram backoff, table-driven `schemaVersion` migrations (`anthropic` endpoint + `providerDefaults` + `"auto"` resolution), `/skills list-modified`, and **78 hermetic test suites**.
     - **Next Roadmap (v2.1.0+)**: Voice-driven control (Skydive-style live STT/TTS operation), Computer Use deepening, and DOLL system enhancements.
 
+### Unreleased (`main`) — Biomimetic Architecture, Invariant #6 & Sensory Reflexes
+
+- **Core Engineering Rules & Visual Atlas**: Codified the 6 RyuisLabs engineering rules ([`CORE_RULES.md`](./CORE_RULES.md)) and published the 1:1 full-body & 17-region neuroanatomy SVG atlas ([`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md)).
+- **Typed Internal Protocol Boundary (Invariant #6)**: Eliminated legacy XML string builders inside `src/core/`; internal subsystems exchange pure TypeScript DTOs while XML serialization occurs strictly at the LLM wire boundary, locked in CI (`tests/core/invariants.test.ts`). Split 6 Zone B helper modules cleanly from core-adjacent/interface files.
+- **Nociception & Proprioception Circuits**: Implemented multi-turn session fatigue sensing (`src/core/engine/fatigue-monitor.ts`) and live host CPU/RAM/WAL/latency telemetry (`src/infra/telemetry/index.ts`), wired into bounded parallel tool concurrency, host-pressure compact-context reflex, failed-LLM latency recording, and live `/status` reporting.
+
 ### v2.0.11 release highlights
 
 - Official product website & bilingual docs hub (`apps/website`) built with `asharyu-design-react@1.0.0` + `asharyu-design-token@2.1.2` and deployed to GitHub Pages.
@@ -124,6 +145,6 @@ See [Elastic Context](ELASTIC_CONTEXT.md), [Guards](GUARDS.md) and [State](STATE
 ### Current release / 현재 릴리스
 
 - [Adaptive BASIC model routing / 기본 적응 실행](MODELS.md), [runtime setting](CONFIG.md), [desktop observation and gateway](GATEWAY.md).
-- [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [nine official plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md).
+- [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [ten official bundled plugins](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md).
 - [MCP setup and operations](MCP.md), [interface and reply language preferences](I18N.md), and [gateway cancellation boundaries](GATEWAY.md).
 - [v2.0.10 changelog and verification scope](../CHANGELOG.md). All 94 discovered suites passed across the local full run and the corrected version-metadata suite rerun. Live providers were not exercised. The adaptive context policy is a design proposal, not the implemented BASIC routing.
