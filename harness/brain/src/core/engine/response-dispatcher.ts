@@ -773,7 +773,7 @@ export class ResponseDispatcher {
         kind: 'tool_feedback',
         toolResults: allToolResults,
         originalGoal: ctx.originalGoal || ctx.session.context?.layer?.user_answer,
-        ...(feedbackNote ? { note: feedbackNote } : {}),
+        warningNote: feedbackNote,
       },
       adaptiveEvidence,
     };
@@ -789,7 +789,7 @@ export class ResponseDispatcher {
     }
     return {
       action: 'continue',
-      nextInput: { kind: 'system_feedback', subtype: 'partial_ack' },
+      nextInput: { kind: 'system_feedback', subtype: 'partial_received' },
     };
   }
 
@@ -831,7 +831,7 @@ export class ResponseDispatcher {
       nextInput: {
         kind: 'system_feedback',
         subtype: 'error_retry',
-        error: parsed.error_response,
+        errorResponse: parsed.error_response,
       },
     };
   }

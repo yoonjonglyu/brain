@@ -255,7 +255,7 @@ async function runTests() {
     assert.strictEqual(executedDisallowedTool, false, 'Disallowed tool must never execute');
     assert.strictEqual(dispatchRes.action, 'continue');
     assert.ok(
-      String(dispatchRes.nextInput || '').includes('Doll Autonomous Sandbox'),
+      (await import('../../src/protocol/builder.js')).serializeTurnInputToXml(dispatchRes.nextInput).xml.includes('Doll Autonomous Sandbox'),
       'Disallowed tool feedback must report Doll Autonomous Sandbox block'
     );
     console.log('  ✅ 5. Autonomous Doll Sandbox allowlist, chat profile & maxIterations cap verified');

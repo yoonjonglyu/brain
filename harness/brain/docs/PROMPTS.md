@@ -14,8 +14,11 @@ src/prompts/
 The `PromptBook` acts as a facade, consuming dependencies from `config/profiles/` (via `ProfileOrchestrator`), `config/guards/` (`guardManager`), and `core/memory/domain-library` (`DomainLibrary`) to build a clean prompt structure.
 
 - **`compose(profileId, templateName, guards, userInput, options)`**: Merges components into an object optimized for LLM API structures (`system` + `user` messages) adhering to the Brain Agent XML Protocol.
-- **Skill Library Integration**: Dynamically mounts and serializes `<skill_library>` functions along with an inactive skills index based on the Elastic Context Router plan.
-- **Domain Guidance Injection**: Injects Google Research Harness² domain-specific experiential lessons into `<system>` for continuous self-improvement.
+- **Skill Library Integration**: Mounts active functions in `<skill_library>` and exposes optional tools, skills and memory through a unified `<pull_catalog>`, according to the Elastic Context Router plan and permissions.
+- **Domain Guidance Injection**: Places runtime domain lessons inside `<user_request><directives>`, not the static system prefix.
+- **Typed wire boundary**: The engine passes `TurnInput` and `TurnFeedbackPayload` objects; `PromptBook.compose()` delegates serialization to `protocol/builder.ts`. Tool feedback uses `<tool_feedback>`; correction, partial acknowledgement and guardrail interception use `<system_feedback>`, never model-output `<agent_response>`. Legacy persisted XML remains supported.
+
+The user message orders active skills, pull catalog, directives, Doll identity, memory context, session state, history, runtime environment and user input; empty optional groups are omitted. Dynamic scene belongs to `<memory_context><current_scene>`. Runtime time is placed just before user input so earlier stable content can be reused by provider prefix caches. See [Core Architecture](CORE_ARCHITECTURE.md) and [Elastic Context](ELASTIC_CONTEXT.md).
 
 ## Usage
 ```typescript
@@ -34,6 +37,6 @@ console.log(promptResult.user);
 ```
 
 ## Why this structure?
-- **Context Separation:** Separating `<system>` (Profile + Protocol + Guardrails + Skills + Domain Guidance) from `<user>` (Context Layer + Dynamic Plan + Turn Input) significantly improves instruction following.
+- **Context Separation:** Keep `<system>` stable for a given profile and guard configuration (Protocol + Guardrails + Role); put active skills, dynamic directives, memory, session state and turn input in `<user_request>`. This separates static policy from changing context and supports prefix caching.
 - **Single Source of Truth:** Relies on centralized `orchestrator` and `guardManager` for consistency.
 - **Zero-Turn JIT Assembly:** Swapping profiles, mounting active skills, or injecting dynamic domain lessons requires zero hardcoded prompt strings.

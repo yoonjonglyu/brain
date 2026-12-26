@@ -166,8 +166,8 @@ export class Harness {
       }
       const feedback: TurnFeedbackPayload = {
         kind: 'system_feedback',
-        subtype: 'guardrail_interception',
-        reason,
+        subtype: 'harness_interception',
+        breachReason: reason,
         brokenOutput: rawOutput,
       };
       const feedbackXml = buildHarnessInterceptionXml(reason, rawOutput);

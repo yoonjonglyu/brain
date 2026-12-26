@@ -38,7 +38,9 @@ On Windows PowerShell environments with `AllSigned`/`Restricted` execution polic
 Read the full step-by-step guides:
 - **[Getting Started (EN)](docs/GETTING_STARTED.md)** · **[시작 가이드 (KO)](docs/GETTING_STARTED.ko.md)**
 - **[Gateway operations](harness/brain/docs/GATEWAY_OPERATIONS.md)** · **[한국어](harness/brain/docs/GATEWAY_OPERATIONS.ko.md)**
-- **[MCP guide](harness/brain/docs/MCP.md)** · **[Architecture](harness/brain/BRAIN.md)** · **[Changelog](harness/brain/CHANGELOG.md)**
+- **[MCP guide](harness/brain/docs/MCP.md)** · **[Architecture](harness/brain/BRAIN.md)** · **[Core design specification](harness/brain/docs/CORE_ARCHITECTURE.md)** · **[Changelog](harness/brain/CHANGELOG.md)**
+
+The development branch also contains the new typed internal protocol boundary and Aria Live Studio; see the Unreleased changelog. The npm installation above still refers to the released version.
 
 ## Workspace structure
 
@@ -67,8 +69,11 @@ brain yongyeon
 pnpm install --frozen-lockfile
 pnpm run typecheck
 pnpm run test:all
+pnpm run test:plugins
+pnpm run test:yongyeon
 pnpm run build
 pnpm run test:smoke
+pnpm run eval
 ```
 
 For source installation use [install.sh](install.sh) or [install.ps1](install.ps1). Please report bugs or ideas on [GitHub Issues](https://github.com/yoonjonglyu/brain/issues) (without API keys or private logs).

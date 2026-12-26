@@ -569,7 +569,7 @@ async function runDesktopComputerUseSuite() {
     });
     const d2 = await responseDispatcher.handleToolCall(fakeParsedDup, '', loopCtx, fakeExecFn, () => true, (s) => s);
     assert.strictEqual(d2.action, 'continue', '2nd identical success should warn and continue once');
-    assert.ok(d2.nextInput?.includes('DUPLICATE CALL DETECTED'), '2nd identical success must inject <loop_warning>');
+    assert.ok((await import('../../src/protocol/builder.js')).serializeTurnInputToXml(d2.nextInput).xml.includes('DUPLICATE CALL DETECTED'), '2nd identical success must inject <loop_warning>');
 
     const d3 = await responseDispatcher.handleToolCall(fakeParsedDup, '', loopCtx, fakeExecFn, () => true, (s) => s);
     assert.strictEqual(d3.action, 'return', '3rd consecutive identical success must gracefully break repeat loop');

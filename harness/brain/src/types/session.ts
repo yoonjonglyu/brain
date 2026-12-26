@@ -171,14 +171,10 @@ export type TurnFeedbackPayload =
       warningNote?: string;
       maxOutputChars?: number;
     }
-  | {
-      kind: 'system_feedback';
-      subtype: 'schema_violation' | 'no_action' | 'partial_received' | 'error_retry' | 'harness_interception';
-      error?: any;
-      brokenOutput?: string;
-      errorResponse?: any;
-      breachReason?: string;
-    };
+  | { kind: 'system_feedback'; subtype: 'schema_violation'; error: unknown; brokenOutput?: string }
+  | { kind: 'system_feedback'; subtype: 'no_action' | 'partial_received' }
+  | { kind: 'system_feedback'; subtype: 'error_retry'; errorResponse: unknown }
+  | { kind: 'system_feedback'; subtype: 'harness_interception'; breachReason: string; brokenOutput: string };
 
 export type TurnInput = string | TurnFeedbackPayload;
 

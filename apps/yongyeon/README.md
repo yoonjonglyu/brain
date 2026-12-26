@@ -166,4 +166,6 @@ See [Virtual Office design](../../docs/YONGYEON_VIRTUAL_OFFICE.md) for the Hideo
 
 ### Aria Live Studio
 
+Open the Live Studio tab or `/live` on the local Yongyeon server (default `http://127.0.0.1:3299/live`). The five-viseme lip-sync renderer animates the avatar from speech audio; actual speech and rendering quality depend on the device and configured speech provider.
+
 The studio uses a dedicated text-only broadcast profile and protected session endpoint, not the developer profile. Reset cancels pending turns; concurrent submissions are rejected rather than mixed. Inactive tabs unload the studio and stop idle speech. Voice is off by default and browser-local when enabled for new studios; saved explicit TTS selections are preserved. Cloud TTS and Edge neural speech require an explicit choice and do not silently fall back to other providers. Actual model quality and 3D rendering depend on your environment.

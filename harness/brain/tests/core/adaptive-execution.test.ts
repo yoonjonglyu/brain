@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import engine from '../../src/core/engine/engine.js';
 import harness from '../../src/harness/index.js';
+import { serializeTurnInputToXml } from '../../src/protocol/builder.js';
 import modelManager from '../../src/models/index.js';
 import { AdaptiveExecutionPolicy, isComplexTaskEntry, withExplicitModelOverride } from '../../src/core/engine/adaptive-execution.js';
 import type { Session } from '../../src/types/index.js';
@@ -71,7 +72,7 @@ async function main(){
     const goalDrift = READ.replace('<agent_response>', '<agent_response><context_layer><user_answer>Unrelated model restatement</user_answer></context_layer>');
     const fixedGoal=await run('Read the intended reference',[goalDrift,FINAL]);
     assert.ok(fixedGoal.calls.every(c=>c.goal==='Read the intended reference'),'Model context restatement must not replace user goal');
-    assert.ok(fixedGoal.calls[1].input.includes('Read the intended reference'));
+    assert.ok(serializeTurnInputToXml(fixedGoal.calls[1].input).xml.includes('Read the intended reference'));
     const highRisk=await run('Write a fixture', [tool('file','writeFileAsync',{filePath:'fixture.txt',data:'test'}),FINAL]);
     assert.deepEqual(highRisk.calls.map(x=>x.model),[WORKER,VERIFIER]);
     const complex=await run('Fix the code then test and verify', [READ,FINAL]);
@@ -86,7 +87,7 @@ async function main(){
     assert.deepEqual(stalled.executed,['inspectDesktopAsync','clickElementAsync','inspectDesktopAsync']);
     assert.equal(stalled.calls[2].model,VERIFIER);
     assert.equal(stalled.calls[2].images,0,'Pre-input screenshot must not be treated as current after mutation');
-    assert.ok(stalled.calls[3].input.includes('Fresh desktop observation required')||stalled.calls[3].input.includes('inspect the current state'));
+    assert.ok(serializeTurnInputToXml(stalled.calls[3].input).xml.includes('Fresh desktop observation required')||serializeTurnInputToXml(stalled.calls[3].input).xml.includes('inspect the current state'));
     assert.equal(stalled.result.stats?.apiCalls,5);
     assert.ok(!String(stalled.result.output).includes('Unverified desktop outcome'));
     const duplicate=await run('Click the Save button', [CLICK,CLICK,FINAL]);

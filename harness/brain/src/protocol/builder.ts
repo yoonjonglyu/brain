@@ -330,7 +330,7 @@ export function buildVerificationRequestXml(params: {
  * LLM I/O wire-boundary serializer: converts structured TurnInput (plain user text or internal
  * TurnFeedbackPayload object) into the XML payload placed inside <user_input>.
  */
-export function serializeTurnInputToXml(input: any): { xml: string; isHarnessPayload: boolean } {
+export function serializeTurnInputToXml(input: import('../types/session.js').TurnInput | null | undefined): { xml: string; isHarnessPayload: boolean } {
   if (input && typeof input === 'object' && 'kind' in input) {
     if (input.kind === 'tool_feedback') {
       return {

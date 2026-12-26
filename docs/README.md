@@ -10,6 +10,7 @@
 - [Apps Overview (`apps/README.md`)](../apps/README.md)
 
 ## Architecture & Proposals
+- [Core Architecture Design Specification](../harness/brain/docs/CORE_ARCHITECTURE.md) — typed internal contracts, wire boundary, two-zone complexity rules and explicitly planned subsystems
 - [Monorepo Migration](MONOREPO.md)
 - [Adaptive Context Policy Proposal](../harness/brain/docs/ADAPTIVE_CONTEXT_POLICY.md)
 

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Reliability and provider independence
+- **Typed feedback wire contract:** partial responses and guardrail interceptions now emit canonical discriminants; duplicate-loop warnings, retry details, and actual breach reasons survive serialization. Added producer-to-wire regression coverage without provider calls and aligned existing tests with the typed model.
 - **Provider policy:** automatic model fallbacks stay within the requested endpoint unless explicitly opted into cross-provider transfer. Auto stage choices follow an explicitly configured default model's endpoint. Ineligible models are never force-dispatched.
 - **Embeddings:** explicit local/Ollama/OpenAI/Gemini selection is respected. Ambiguous cloud keys require a selection; failures do not switch provider. Embedding spaces are separated by provider/model (and Ollama endpoint), with old vectors retained for explicit reindex.
 - **Media:** STT selects one configured local or cloud provider and fails closed. Image generation rejects unsupported chat-only endpoints; video analysis and realtime Live remain optional Gemini adapters until other capability implementations are available.

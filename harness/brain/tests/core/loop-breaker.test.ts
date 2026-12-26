@@ -240,13 +240,13 @@ async function runLoopBreakerAndDomainGuidanceTests() {
 
   // 11. Expanded tool output budget, batch duplicate read guardrail & writeFileAsync validation
   console.log('▶ 11. Testing expanded tool output budget, batch read guardrail & writeFileAsync arg validation');
-  const { buildToolResultXml } = await import('../../src/protocol/builder.js');
-  const midSize = 'A'.repeat(6500);
+  const { buildToolResultXml, serializeTurnInputToXml } = await import('../../src/protocol/builder.js');
+  const midSize = 'A'.repeat(4900);
   const midXml = buildToolResultXml({ skill: 'file', skillName: 'readFileAsync', success: true, output: midSize });
-  assert.ok(!midXml.includes('truncated: tool output too large'), '6500-char source file output must fit intact under 8000-char default cap');
-  const hugeSize = 'B'.repeat(9500);
+  assert.ok(midXml.includes(midSize) && !midXml.includes('[truncated:'), '4900-char source file output must fit intact under 5000-char default cap');
+  const hugeSize = 'HEAD' + 'B'.repeat(9492) + 'TAIL';
   const hugeXml = buildToolResultXml({ skill: 'file', skillName: 'readFileAsync', success: true, output: hugeSize });
-  assert.ok(hugeXml.includes('truncated: tool output too large'), '9500-char output must trigger semantic head/tail truncation');
+  assert.ok(hugeXml.includes('[truncated: 9500 chars total; preserved head & tail') && hugeXml.includes('HEAD') && hugeXml.includes('TAIL'), '9500-char output must trigger semantic head/tail truncation');
 
   const batchCtx: any = {
     session: { sessionId: 'batch-dup-test', context: { layer: {} } },
@@ -270,11 +270,11 @@ async function runLoopBreakerAndDomainGuidanceTests() {
   });
   const b1 = await responseDispatcher.handleToolCall(batchReads, '', batchCtx, okExec, () => true, (s) => s);
   assert.strictEqual(b1.action, 'continue');
-  assert.ok(!b1.nextInput?.includes('DUPLICATE CALL DETECTED'), '1st parallel read batch must not warn');
+  assert.ok(!serializeTurnInputToXml(b1.nextInput).xml.includes('DUPLICATE CALL DETECTED'), '1st parallel read batch must not warn');
 
   const b2 = await responseDispatcher.handleToolCall(batchReads, '', batchCtx, okExec, () => true, (s) => s);
   assert.strictEqual(b2.action, 'continue');
-  assert.ok(b2.nextInput?.includes('DUPLICATE CALL DETECTED'), '2nd parallel read batch must warn via <loop_warning>');
+  assert.ok(serializeTurnInputToXml(b2.nextInput).xml.includes('DUPLICATE CALL DETECTED'), '2nd parallel read batch must warn via <loop_warning>');
 
   // A mutating writeFileAsync must reset the read counters so post-edit re-read works cleanly
   const writeCall = { tool_call: { request_id: 'w1', skill: 'file', skillName: 'writeFileAsync', args: { filePath: 'a.js', data: 'updated' } } };
@@ -282,7 +282,7 @@ async function runLoopBreakerAndDomainGuidanceTests() {
   assert.strictEqual(bw.action, 'continue');
   const bAfterWrite = await responseDispatcher.handleToolCall(batchReads, '', batchCtx, okExec, () => true, (s) => s);
   assert.strictEqual(bAfterWrite.action, 'continue');
-  assert.ok(!bAfterWrite.nextInput?.includes('DUPLICATE CALL DETECTED'), 'Read after mutation must reset duplicate read counter');
+  assert.ok(!serializeTurnInputToXml(bAfterWrite.nextInput).xml.includes('DUPLICATE CALL DETECTED'), 'Read after mutation must reset duplicate read counter');
 
   // 3rd un-mutated repeat must stop the loop as a Read Loop Breaker (never false-success)
   await responseDispatcher.handleToolCall(batchReads, '', batchCtx, okExec, () => true, (s) => s);

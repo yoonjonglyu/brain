@@ -54,7 +54,10 @@ async function runTests() {
   ];
   budgetManager._applyLevel2Summarization(historyManyTurns);
   assert.strictEqual(historyManyTurns.length, 4, 'History condensed: 1 summary turn + 3 recent turns');
-  assert(historyManyTurns[0].output.includes('<turn_summary'), 'Summary turn attached');
+  assert.strictEqual(historyManyTurns[0].kind, 'summary');
+  assert.strictEqual(historyManyTurns[0].summaryMeta.count, 2);
+  assert.ok(historyManyTurns[0].summaryMeta.text.includes("User asked '1'"), 'Summary turn retains earlier input');
+  assert.strictEqual(historyManyTurns[0].output, historyManyTurns[0].summaryMeta.text);
   console.log('  ✅ Level 2 (Sliding Window Micro-Summarization) verified.');
 
   // L3 Test: Cache Eviction
