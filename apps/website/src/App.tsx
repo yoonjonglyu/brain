@@ -1,0 +1,90 @@
+import React, { useEffect, useState } from 'react';
+import { SiteHeader } from './components/SiteHeader';
+import { SiteFooter } from './components/SiteFooter';
+import { LandingPage } from './pages/LandingPage';
+import { DocsPage } from './pages/DocsPage';
+import type { Locale, Theme } from './data/content';
+
+function getInitialRoute(): string {
+  const raw = window.location.hash.replace(/^#/, '');
+  return raw || '/';
+}
+
+function getInitialLocale(): Locale {
+  try {
+    const saved = localStorage.getItem('brain-site-locale');
+    if (saved === 'ko' || saved === 'en') return saved;
+  } catch {}
+  return 'ko';
+}
+
+function getInitialTheme(): Theme {
+  const attr = document.documentElement.getAttribute('data-theme');
+  if (attr === 'dark' || attr === 'light') return attr;
+  return 'light';
+}
+
+export const App: React.FC = () => {
+  const [route, setRoute] = useState<string>(getInitialRoute);
+  const [locale, setLocale] = useState<Locale>(getInitialLocale);
+  const [theme, setTheme] = useState<Theme>(getInitialTheme);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      setRoute(getInitialRoute());
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('lang', locale);
+    try {
+      localStorage.setItem('brain-site-locale', locale);
+    } catch {}
+  }, [locale]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('brain-site-theme', theme);
+    } catch {}
+  }, [theme]);
+
+  const navigate = (hash: string) => {
+    window.location.hash = hash;
+    setRoute(hash.replace(/^#/, '') || '/');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const openDoc = (slug: string) => navigate(`#/docs/${slug}`);
+
+  const docMatch = route.match(/^\/docs(?:\/([^/]+))?$/);
+  const activeDocSlug = docMatch ? docMatch[1] || 'quickstart' : null;
+
+  return (
+    <>
+      <SiteHeader
+        route={route}
+        locale={locale}
+        theme={theme}
+        onNavigate={navigate}
+        onToggleLocale={() => setLocale((prev) => (prev === 'ko' ? 'en' : 'ko'))}
+        onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+      />
+
+      <main id="main-content" className="site-main">
+        {activeDocSlug ? (
+          <DocsPage slug={activeDocSlug} locale={locale} onSelectDoc={openDoc} />
+        ) : (
+          <LandingPage locale={locale} onOpenDoc={openDoc} />
+        )}
+      </main>
+
+      <SiteFooter locale={locale} />
+    </>
+  );
+};
+
+export default App;
