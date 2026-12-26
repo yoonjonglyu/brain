@@ -13,7 +13,7 @@ process.env.NODE_ENV = process.env.NODE_ENV || 'test';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../..');
 const WEB_DIR = path.join(PROJECT_ROOT, 'src', 'server', 'web');
-const WEB_JS_FILES = ['i18n.js', 'store.js', 'companion-ui.js', 'app.js', 'modals.js', 'modals-memory.js', 'modals-profiles.js', 'remote-desktop.js', 'cockpit-views.js', 'doll-view.js'];
+const WEB_JS_FILES = ['i18n.js', 'store.js', 'companion-ui.js', 'app.js', 'modals.js', 'modals-memory.js', 'modals-profiles.js', 'remote-desktop.js', 'cockpit-views.js', 'doll-view.js', 'live-stream.js'];
 
 function fetchUrl(
   port: number,
@@ -49,8 +49,10 @@ async function runWebUiParityTests() {
   const html = fs.readFileSync(path.join(WEB_DIR, 'index.html'), 'utf8');
   const allJsContent = WEB_JS_FILES.map((f) => fs.readFileSync(path.join(WEB_DIR, f), 'utf8'));
 
-  // ── 1. JS Syntax Check (node --check) ─────────────────────────────────────
+  // ── 1. JS Syntax Check (node --check + classic browser script parse) ──────
   console.log('  ▶ 1. Checking syntax of all Web UI JS assets...');
+  const distWebDir = path.join(PROJECT_ROOT, 'dist', 'src', 'server', 'web');
+  const hasDistWeb = fs.existsSync(distWebDir);
   for (const file of WEB_JS_FILES) {
     const full = path.join(WEB_DIR, file);
     const res = spawnSync(process.execPath, ['--check', full], { encoding: 'utf8' });
@@ -59,8 +61,26 @@ async function runWebUiParityTests() {
       0,
       `Web UI syntax error in ${file}: ${res.stderr || res.stdout}`
     );
+    const srcCode = fs.readFileSync(full, 'utf8');
+    new vm.Script(srcCode, { filename: file });
+    assert.ok(
+      !/^\s*export\b/m.test(srcCode),
+      `Web UI classic script ${file} must not contain top-level export statements`
+    );
+    if (hasDistWeb) {
+      const distFull = path.join(distWebDir, file);
+      assert.ok(fs.existsSync(distFull), `Built Web UI script missing: dist/src/server/web/${file}`);
+      const distCode = fs.readFileSync(distFull, 'utf8');
+      new vm.Script(distCode, { filename: `dist/src/server/web/${file}` });
+      assert.ok(
+        !/^\s*export\b/m.test(distCode),
+        `Built Web UI classic script dist/src/server/web/${file} must not contain top-level export statements (check tsconfig.build.json & post_build.js)`
+      );
+    }
   }
-  console.log(`    ✅ All ${WEB_JS_FILES.length} Web UI JS files passed node --check`);
+  console.log(
+    `    ✅ All ${WEB_JS_FILES.length} Web UI JS files passed node --check + classic script parse${hasDistWeb ? ' (src + dist)' : ' (src)'}`
+  );
 
   // ── 2. HTML Script/Stylesheet Asset Reference Integrity ───────────────────
   console.log('  ▶ 2. Verifying local <script> and <link> references in index.html...');

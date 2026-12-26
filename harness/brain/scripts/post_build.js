@@ -22,6 +22,9 @@ const srcWeb = path.join(import.meta.dirname, '..', 'src', 'server', 'web');
 const distWeb = path.join(import.meta.dirname, '..', 'dist', 'src', 'server', 'web');
 
 if (fs.existsSync(srcWeb)) {
+  if (fs.existsSync(distWeb)) {
+    fs.rmSync(distWeb, { recursive: true, force: true });
+  }
   const syncWebDir = (srcDir, dstDir) => {
     fs.mkdirSync(dstDir, { recursive: true });
     let count = 0;
@@ -30,7 +33,7 @@ if (fs.existsSync(srcWeb)) {
       const dPath = path.join(dstDir, entry.name);
       if (entry.isDirectory()) {
         count += syncWebDir(sPath, dPath);
-      } else if (entry.isFile() && !/\.(ts|js|map)$/i.test(entry.name)) {
+      } else if (entry.isFile() && !/\.(ts|map)$/i.test(entry.name)) {
         fs.copyFileSync(sPath, dPath);
         count++;
       }
