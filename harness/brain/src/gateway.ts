@@ -44,129 +44,17 @@ import { getBuildStamp } from './infra/build-stamp.js';
 import { desktopDriver } from './modules/desktop/index.js';
 import { resolveHistoryLimit } from './modules/character/index.js';
 import commandRegistry from './commands/index.js';
+import {
+  bumpSessionCancelEpoch,
+  cancelledGatewayLocale,
+  enqueueSessionTask,
+  loadGatewaySession,
+  resolveGatewayWebOptions,
+  resolveIncomingSessionKey,
+  type GatewayWebOptions,
+} from './gateway/session-queue.js';
 
-export interface GatewayWebOptions {
-  enableApi: boolean;
-  enableCockpit: boolean;
-  port?: number;
-  host?: string;
-}
-
-function parseOptionalBool(val: unknown): boolean | undefined {
-  if (typeof val === 'boolean') return val;
-  if (typeof val === 'number') return val !== 0;
-  if (typeof val === 'string') {
-    const norm = val.trim().toLowerCase();
-    if (norm === 'true' || norm === '1' || norm === 'yes' || norm === 'on') return true;
-    if (norm === 'false' || norm === '0' || norm === 'no' || norm === 'off') return false;
-  }
-  return undefined;
-}
-
-/**
- * Resolve whether the gateway daemon should also host the embedded HTTP API and/or Web Cockpit.
- * Defaults to both false (messenger bots only).
- */
-export function resolveGatewayWebOptions(
-  env: NodeJS.ProcessEnv = process.env,
-  cfgGet: (key: string) => any = (k) => config.get(k)
-): GatewayWebOptions {
-  const enableApi = parseOptionalBool(env.BRAIN_GATEWAY_API) ?? parseOptionalBool(cfgGet('gateway.web.enableApi')) ?? false;
-  const enableCockpit = parseOptionalBool(env.BRAIN_GATEWAY_COCKPIT) ?? parseOptionalBool(cfgGet('gateway.web.enableCockpit')) ?? false;
-  const rawPort = env.BRAIN_GATEWAY_PORT || cfgGet('gateway.web.port');
-  const parsedPort = rawPort !== undefined && rawPort !== '' ? Number(rawPort) : undefined;
-  const host = (env.BRAIN_GATEWAY_HOST || cfgGet('gateway.web.host') || '').toString().trim() || undefined;
-  return {
-    enableApi,
-    enableCockpit,
-    ...(typeof parsedPort === 'number' && Number.isFinite(parsedPort) && parsedPort > 0 ? { port: parsedPort } : {}),
-    ...(host ? { host } : {}),
-  };
-}
-
-const sessionRunQueues = new Map<string, Promise<any>>();
-const sessionCancelEpochs = new Map<string, number>();
-
-function bumpSessionCancelEpoch(sessionId?: string): void {
-  if (sessionId) {
-    sessionCancelEpochs.set(sessionId, (sessionCancelEpochs.get(sessionId) || 0) + 1);
-    return;
-  }
-  for (const key of sessionRunQueues.keys()) {
-    sessionCancelEpochs.set(key, (sessionCancelEpochs.get(key) || 0) + 1);
-  }
-}
-
-function enqueueSessionTask<T>(sessionId: string, fn: () => Promise<T>, cancelledLocale: () => SupportedLocale = () => gatewayLocale()): Promise<T> {
-  const enqueuedEpoch = sessionCancelEpochs.get(sessionId) || 0;
-  const prev = sessionRunQueues.get(sessionId) || Promise.resolve();
-  const next = prev.catch(() => {}).then(() => {
-    if ((sessionCancelEpochs.get(sessionId) || 0) !== enqueuedEpoch) {
-      return {
-        output: gatewayLabel(cancelledLocale(), '🛑 [Execution Aborted] The queued request was cancelled by the stop button.', '🛑 [Execution Aborted] 대기 중이던 요청이 중단 버튼으로 취소되었습니다.'),
-        isAborted: true,
-        stats: { apiCalls: 0, tokens: 0 },
-      } as unknown as T;
-    }
-    return fn();
-  });
-  const tail = next.finally(() => {
-    if (sessionRunQueues.get(sessionId) === tail) {
-      sessionRunQueues.delete(sessionId);
-    }
-  });
-  sessionRunQueues.set(sessionId, tail);
-  return next;
-}
-
-function resolveIncomingSessionKey(
-  msg: any,
-  defaultTargets: Partial<Record<GatewayPlatform, string | number>> = {}
-): string {
-  const { platform, targetId } = extractPlatformAndTarget(msg, defaultTargets);
-  const scopeRaw = String(process.env.GATEWAY_SESSION_SCOPE || 'channel').toLowerCase();
-  const scope: GatewaySessionScope = scopeRaw === 'thread' ? 'thread' : 'channel';
-  const threadId = msg?.threadId || msg?.thread_ts || msg?.message_thread_id || null;
-  return resolveGatewaySessionId(platform, targetId, threadId, scope);
-}
-
-function cancelledGatewayLocale(sessionId: string, message: any): SupportedLocale {
-  const { platform } = extractPlatformAndTarget(message);
-  const channelLocale = gatewayChannelLocale(platform, message);
-  let explicit: unknown;
-  try {
-    // The cancelled request must not initialize a session or execute any tools.
-    if (stateManager.viewSessions().includes(sessionId)) {
-      explicit = stateManager.loadSession(sessionId).context?.locale;
-    }
-  } catch (err: any) {
-    logger.debug(`[Gateway] Cancelled locale lookup skipped: ${err?.message || err}`);
-  }
-  const locale = gatewayLocale(explicit, channelLocale);
-  if (message && typeof message === 'object') message._brainGatewayLocale = locale;
-  return locale;
-}
-
-export function loadGatewaySession(
-  msg: any,
-  defaultTargets: Partial<Record<GatewayPlatform, string | number>> = {}
-) {
-  const { platform, targetId } = extractPlatformAndTarget(msg, defaultTargets);
-  const scopeRaw = String(process.env.GATEWAY_SESSION_SCOPE || 'channel').toLowerCase();
-  const scope: GatewaySessionScope = scopeRaw === 'thread' ? 'thread' : 'channel';
-  const threadId = msg?.threadId || msg?.thread_ts || msg?.message_thread_id || null;
-  const sessionId = resolveGatewaySessionId(platform, targetId, threadId, scope);
-  const session = stateManager.loadSession(sessionId);
-  if (!session.context) session.context = {};
-  const channelLocale = gatewayChannelLocale(platform, msg);
-  (session.context as any).gateway = {
-    ...(scope === 'thread' || threadId ? { platform, targetId, threadId, scope } : { platform, targetId }),
-    ...(channelLocale ? { locale: channelLocale } : {}),
-  };
-  const locale = gatewayLocale(session.context.locale, channelLocale);
-  if (msg && typeof msg === 'object') msg._brainGatewayLocale = locale;
-  return { session, sessionId, platform, targetId, threadId, locale };
-}
+export { resolveGatewayWebOptions, loadGatewaySession, type GatewayWebOptions };
 
 export async function main(): Promise<void> {
   process.env.BRAIN_GATEWAY_MODE = 'true';
