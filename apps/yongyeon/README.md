@@ -162,3 +162,8 @@ npm run test:yongyeon
 - Run `pnpm run test:yongyeon` from the workspace root for the app and bridge contracts (also run in CI).
 
 See [Virtual Office design](../../docs/YONGYEON_VIRTUAL_OFFICE.md) for the Hideout architecture (Phase 1–4 core implemented: office projection, zone drawers, quest board, persistent peers, Ed25519 passports, and Orb Hunt mini-game).
+
+
+### Aria Live Studio
+
+The studio uses a dedicated text-only broadcast profile and protected session endpoint, not the developer profile. Reset cancels pending turns; concurrent submissions are rejected rather than mixed. Inactive tabs unload the studio and stop idle speech. Voice is off by default and browser-local when enabled for new studios; saved explicit TTS selections are preserved. Cloud TTS and Edge neural speech require an explicit choice and do not silently fall back to other providers. Actual model quality and 3D rendering depend on your environment.

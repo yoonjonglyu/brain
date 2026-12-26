@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Reliability and provider independence
+- **Provider policy:** automatic model fallbacks stay within the requested endpoint unless explicitly opted into cross-provider transfer. Auto stage choices follow an explicitly configured default model's endpoint. Ineligible models are never force-dispatched.
+- **Embeddings:** explicit local/Ollama/OpenAI/Gemini selection is respected. Ambiguous cloud keys require a selection; failures do not switch provider. Embedding spaces are separated by provider/model (and Ollama endpoint), with old vectors retained for explicit reindex.
+- **Media:** STT selects one configured local or cloud provider and fails closed. Image generation rejects unsupported chat-only endpoints; video analysis and realtime Live remain optional Gemini adapters until other capability implementations are available.
+- **Aria Live Studio:** added the isolated text-only broadcast profile and endpoint; fenced concurrent/reset turns, unloads inactive studio iframe, and suspends idle speech when hidden. Voice is opt-in and local browser by default; explicit TTS selection and rate/pitch-aware cache never silently switch providers. See [provider policy](docs/CONFIG.md#per-feature-provider-policy).
+
 ### Added
 - **Blender-Crafted Yongyeon 3D Assets, VRM Optimizer & Motions (`apps/yongyeon`)**:
   - Built and integrated **17 lightweight East Asian ink-wash GLB models** (`/models/*.glb`, **~542 KB total**) with instant procedural fallbacks: `pavilion.glb`, `iljumun.glb`, `pine.glb`, `tea_set.glb`, `armillary.glb`, `aria_dragon_kit.glb`, tintable `hideout_bot.glb`, `mirror_stone.glb`, `lotus.glb`, `bell_tower.glb` (with swinging `BellBody` pivot), `lantern.glb`, `stone_lantern.glb`, `obsidian_crag.glb`, `craft_bench.glb`, `scroll_rack.glb`, `spirit_wisp.glb`, and `relic_jade.glb`, served with `model/gltf-binary` and `Cache-Control: public, max-age=3600`.

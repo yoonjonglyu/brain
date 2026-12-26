@@ -251,3 +251,8 @@ Brain은 모델명을 코드에 하드코딩하지 않고, 엔드포인트 프�
 `harness.adaptiveExecution` defaults to `true`. BASIC normally uses the configured worker/default or specialized baseline model. Complex multi-step entry can select the planner; fresh screen/image evidence, uncertain desktop outcomes, higher-risk tool completions, repeated failures or repeated read/no-progress observations can select the verifier (or configured available vision model). Each choice uses the next existing reasoning call, not a separate inference or mandatory PLAN pipeline, and is bounded to four quality decisions per segment. The normal baseline resumes after the evidence is consumed. Health/circuit fallback is separate from quality routing.
 
 Inline model/task flags, API and async job model overrides, and explicit manual session model pins are respected. Default/profile-derived models and pipeline worker assignments are not explicit pins; choosing a pipeline preset clears the manual pin. Unavailable models retain existing availability fallback behavior. Explicit PLAN mode and unattended Dolls retain their previous routing and budget/permission rules. See [Configuration](CONFIG.md) and [Adaptive Context Policy](ADAPTIVE_CONTEXT_POLICY.md) (the latter is a separate unimplemented proposal).
+
+
+### Provider boundaries
+
+See [per-feature provider policy](CONFIG.md#per-feature-provider-policy) for explicit selection, endpoint-scoped automatic fallback, capability-aware media adapters, and embedding compatibility. The Google adapter remains available; credential presence alone does not authorize cross-provider fallback.

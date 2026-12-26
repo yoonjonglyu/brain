@@ -135,3 +135,21 @@ export const AppConfigSchema = z.object({
 ### Interface locale
 
 `system.locale` (`en` or `ko`) is the default interface locale. `BRAIN_LOCALE`, `LC_ALL`, and `LANG` are normalized for initial environment-based defaults. Browser request locale, explicit session locale, and channel hint can override the default without mutating configuration. Response language is separate; see [I18N](I18N.md).
+
+
+## Per-feature provider policy
+
+The selected chat model controls inference; optional features do not infer permission to send data merely from the presence of an API key. Configure them independently. Existing explicit provider/model choices and Google adapters are retained.
+
+| Setting | Values / behavior |
+| --- | --- |
+| `BRAIN_ALLOW_CROSS_PROVIDER_FALLBACK` (`models.allowCrossProviderFallback`) | Default false. Automatic fallback, including stage recovery and budget downgrade, stays within the requested endpoint. Set true only if you explicitly permit prompt/image transfer to other configured endpoints. Explicit stage/preset choices still select their requested provider. |
+| `BRAIN_EMBEDDING_PROVIDER` (`memory.embeddingProvider`) | `auto`, `google`/`gemini`, `openai`, `ollama`, `local`, `none`. Auto uses a sole configured cloud provider; if multiple cloud keys are present, choose explicitly. `local` requires a loopback Ollama endpoint; `ollama` allows explicitly configured endpoints. No silent provider fallback. |
+| `BRAIN_STT_PROVIDER` (`media.sttProvider`) | `auto`, `local`, `gemini`/`google`, `openai`, `groq`, `disabled`. Auto prefers a configured local STT command, otherwise the sole configured cloud adapter. Multiple cloud keys require selection. A failure never silently uploads to another provider. |
+| `BRAIN_VIDEO_PROVIDER` (`media.videoProvider`) | `auto` or `gemini`/`google` enables the implemented Gemini video adapter when configured. Other/disabled selections report unavailable without media upload. |
+| `BRAIN_IMAGE_PROVIDER` (`models.imageGeneration.endpoint`) | Explicit image endpoint, or auto uses the active model endpoint. Google and OpenAI native image adapters are implemented; compatible custom OpenAI endpoints must declare `supportsImageGeneration: true`. Chat-only endpoints fail without network traffic. |
+| `YONGYEON_TTS_PROVIDER` | `browser:local`, `windows-sapi`, `custom-url`, `custom-cmd`, `gemini-tts`, `edge-tts`. New Live Studio defaults to local browser speech with voice off until enabled. Existing explicitly saved voice choices take precedence. No silent cloud fallback. |
+
+The Web Cockpit Gemini Live protocol is optional and is not a generic realtime provider implementation. Unsupported adapters should report unavailable rather than attempt a different cloud service.
+
+**Memory migration:** existing atom content and vectors are retained. New embeddings carry a provider/model space identifier (Ollama also includes endpoint identity); semantic queries compare only compatible spaces. Old unqualified cloud vectors are not used for semantic scoring, so affected queries use lexical retrieval until explicitly reindexed. Do not delete or backfill user memory automatically.
