@@ -1,6 +1,14 @@
 <div align="center">
   <img src="../../harness/brain/assets/dolls/aria-logo.png" alt="용연 × Aria — 청룡 엠블럼" width="112" />
   <h1>용연(龍淵 · Yongyeon) — <code>apps/yongyeon</code></h1>
+  <p><strong>Brain 퍼스널 AGI 하네스의 선택적 동행 자아 <code>Aria</code>를 위한 1인칭 3D 수묵 성역 &amp; 결정론적 월드모델</strong></p>
+  <p>
+    <a href="../../README.ko.md">Brain 루트</a> ·
+    <a href="../../docs/YONGYEON_ARCHITECTURE.md">아키텍처 설계서</a> ·
+    <a href="../../docs/YONGYEON_VIRTUAL_OFFICE.md">버추얼 오피스</a> ·
+    <a href="#aria-live-studio">Aria Live Studio</a>
+  </p>
+  <img src="../website/public/yongyeon-sanctuary-3d.png" alt="용연(龍淵) 1인칭 3D 수묵 성역" width="100%" />
 </div>
 
 청룡 `Aria`(Brain DOLL)의 보금자리이자 결정론적 **월드모델(World Model)**, 그리고 **v0.3 Claude Duet × VRChat 동행 셸 + Three.js r187 1인칭 흑요석 절벽 & 수묵화 산사(山水畵 山寺)** 웹 성역 앱입니다.  

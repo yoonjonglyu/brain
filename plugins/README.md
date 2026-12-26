@@ -1,19 +1,28 @@
-# Brain plugins
+# Brain Plugins (`plugins/`)
 
-Each extension has its own package name, version, tests and release lifecycle. The harness does not automatically activate workspace plugins. Only install or load trusted plugins explicitly.
+Independently versioned extension packages for the **Brain** Personal AGI harness. Each extension has its own package name, version, tests, and release lifecycle. The harness does not automatically activate workspace plugins — only install or load trusted plugins explicitly.
 
-- [sdk](sdk/README.md): small independent public-facing plugin helpers/contracts.
-- [example](example/README.md): private smoke fixture and example (not published).
-- [code-graph](code-graph/README.md): zero-dependency read-only static CodeGraph plugin (symbol search, dependency traversal, blast-radius impact analysis, call graphs, cycle detection, and Graphviz DOT export).
-- [markdown-vault](markdown-vault/README.md): zero-dependency read-only Markdown/Obsidian vault analyzer (wikilinks, backlinks, frontmatter tags, orphan notes, and broken links).
-- [rss-briefing](rss-briefing/README.md): zero-dependency RSS 2.0 / Atom parser and multi-feed briefing aggregator.
-- [env-doctor](env-doctor/README.md): zero-dependency local environment doctor (secret-safe `.env` audit, TCP port checks, and runtime/lockfile validation).
-- [sqlite-explorer](sqlite-explorer/README.md): read-only SQLite explorer using Node 22 built-in `node:sqlite` (schema inspection, WAL size ratio, safe `SELECT` queries).
-- [git-insights](git-insights/README.md): zero-dependency Git history analytics (churn hotspots, co-change coupling, and conventional release note drafts).
-- [api-inspector](api-inspector/README.md): zero-dependency HTTP/REST smoke tester, latency profiler, and JSON schema inferencer.
-- [clipboard-tools](clipboard-tools/README.md): OS-native clipboard read/write utilities with automatic API key and Bearer token masking.
-- [data-table](data-table/README.md): zero-dependency CSV/TSV/JSONL table parser, summary preview, and group-by aggregator.
-- [yongyeon-bridge](yongyeon-bridge/README.md): optional Brain agent/DOLL bridge toolset (`yongyeon_world`) connecting to the Yongyeon (龍淵) 3D sanctuary & world model.
+## Core SDK & Fixture
+
+| Package | Role |
+| :--- | :--- |
+| **[`sdk`](sdk/README.md)** | Small independent public-facing plugin helpers and typed contracts |
+| **[`example`](example/README.md)** | Private smoke fixture and reference example (not published) |
+
+## 10 Official Bundled Plugins
+
+| Plugin | Focus | Capabilities |
+| :--- | :--- | :--- |
+| **[`code-graph`](code-graph/README.md)** | Static Analysis | Zero-dependency read-only CodeGraph (symbol search, dependency traversal, blast-radius impact analysis, call graphs, cycle detection, Graphviz DOT export) |
+| **[`markdown-vault`](markdown-vault/README.md)** | Knowledge Vault | Zero-dependency read-only Markdown/Obsidian vault analyzer (wikilinks, backlinks, frontmatter tags, orphan notes, broken links) |
+| **[`rss-briefing`](rss-briefing/README.md)** | News & Feeds | Zero-dependency RSS 2.0 / Atom parser and multi-feed briefing aggregator |
+| **[`env-doctor`](env-doctor/README.md)** | Diagnostics | Zero-dependency local environment doctor (secret-safe `.env` audit, TCP port checks, runtime/lockfile validation) |
+| **[`sqlite-explorer`](sqlite-explorer/README.md)** | Databases | Read-only SQLite explorer using Node 22 built-in `node:sqlite` (schema inspection, WAL size ratio, safe `SELECT` queries) |
+| **[`git-insights`](git-insights/README.md)** | Git Analytics | Zero-dependency Git history analytics (churn hotspots, co-change coupling, conventional release note drafts) |
+| **[`api-inspector`](api-inspector/README.md)** | HTTP / REST | Zero-dependency HTTP/REST smoke tester, latency profiler, and JSON schema inferencer |
+| **[`clipboard-tools`](clipboard-tools/README.md)** | Desktop Utility | OS-native clipboard read/write utilities with automatic API key and Bearer token masking |
+| **[`data-table`](data-table/README.md)** | Structured Data | Zero-dependency CSV/TSV/JSONL table parser, summary preview, and group-by aggregator |
+| **[`yongyeon-bridge`](yongyeon-bridge/README.md)** | 3D World Bridge | Optional Brain agent/DOLL bridge toolset (`yongyeon_world`) connecting to the Yongyeon (龍淵) 3D sanctuary & world model |
 
 ## Easy Installation in Brain
 

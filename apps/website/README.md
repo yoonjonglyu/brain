@@ -22,6 +22,13 @@ pnpm --filter @ryuis-brain/website typecheck
 pnpm --filter @ryuis-brain/website build
 ```
 
+## Key Sections
+
+- **Personal AGI Hero & Runtime Constellation**: Interactive 6-node architecture overview (`RuntimeDiagram.tsx`) connecting Terminal REPL, Web Cockpit, 24/7 Gateway, Local STT, MCP/Plugins, and Yongyeon 3D.
+- **Biomimetic Visual Atlas & 6 Core Rules**: Interactive tab viewer (`BiomimeticAtlasSection.tsx`) toggling between `biomimetic-body-map.svg` and `biomimetic-brain-map.svg` alongside the 6 RyuisLabs engineering rules.
+- **Yongyeon 3D Sanctuary & Aria Doll Showcase**: Full-width Yongyeon 3D stage (`YongyeonDollShowcase.tsx`), interactive 7-state transparent WebP Aria sticker previewer, and Doll architecture cards.
+- **Setup Command Configurator & Bilingual Docs Hub**: Live install command generator (`SetupConfigurator.tsx`) and KO/EN documentation browser (`DocsPage.tsx`).
+
 ## Design System
 
 - **Tokens:** `asharyu-design-token/index.css` (Yin-Yang light/dark themes, Wu Xing semantic palette, void spacing rhythm, Nong-dam elevation)
