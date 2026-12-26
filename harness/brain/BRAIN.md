@@ -82,6 +82,8 @@
 5. **보안 정책 단일 진실원(SSOT) & Hardline Blocklist**: `shell-guard`와 `approval-grants`의 읽기 전용·파이프·위험 명령 판정은 모순 없이 일치해야 하며, 치명적 명령(`rm -rf /`, `curl | bash`, `shutdown` 등)은 `turbo`(`/yolo`) 모드나 무인 크론에서도 절대 우회할 수 없습니다.
 6. **내부 순수 객체(JSON) / LLM I/O 경계 전용 XML 분리 (Wire-Boundary XML Only)**: 시스템 내부(엔진 루프·디스패처·히스토리·컴팩터·러너·크로니클·캐시)에서는 오직 타입이 지정된 순수 객체/DTO(`TurnInput`/`TurnFeedbackPayload`, `ConversationHistoryItem.toolMeta`/`summaryMeta`, `ChronicleSnapshot`, `session.context.cache`)로만 데이터를 보관·전달·가공하며 XML 문자열을 생성하거나 정규식으로 파싱하지 않습니다. XML 직렬화는 오직 LLM 송신 경계(`PromptBook.compose()` + `protocol/builder.ts`)에서만, XML 역직렬화는 LLM 수신 경계(`protocol/parser.ts`)에서만 수행합니다(기존 저장 세션 호환용 레거시 폴백 제외).
 
+> **코어 아키텍처 기준 문서**: 인체 생리·뇌 해부학 1:1 대응표, 미구현 예정 슬롯, 계통 간 경계면(Membrane/Junction) 규격, 그리고 **통합 복잡 영역(Zone A) vs 단일 기능 영역(Zone B)**의 칼같은 복잡성 경계 규율은 [docs/CORE_ARCHITECTURE.md](docs/CORE_ARCHITECTURE.md)를 단일 진실원으로 따릅니다.
+
 ---
 
 ## 2. 전체 시스템 아키텍처 (Architecture Diagram)
