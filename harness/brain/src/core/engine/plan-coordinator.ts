@@ -5,13 +5,11 @@ import { resolveSessionLocale } from '../../infra/i18n/session-locale.js';
 import logger from '../../infra/log/index.js';
 import stateManager from '../../infra/state/index.js';
 import harness from '../../harness/index.js';
-import cacheManager from '../../infra/cache/index.js';
 import contextManager from '../context/context.js';
 import modelManager from '../../models/index.js';
 import artifactManager from '../memory/artifact-manager.js';
-import { escapeXml, unwrapCDATA } from '../../protocol/parser.js';
-import { buildStepExecutionXml, buildVerificationRequestXml } from '../../protocol/builder.js';
-import type { Session, ExecutionStats, EngineResult } from 'types';
+import { unwrapCDATA } from '../../protocol/parser.js';
+import type { Session, ExecutionStats, EngineResult, TurnInput } from 'types';
 import type { ProgressCallback, PlanStepParsed } from './types.js';
 
 export class PlanCoordinator {
@@ -52,7 +50,7 @@ export class PlanCoordinator {
     onProgress: ProgressCallback | null = null,
     runStepFn: (
       session: Session,
-      input: string,
+      input: TurnInput,
       history: any[],
       stats: ExecutionStats,
       iteration: number,
@@ -95,7 +93,6 @@ export class PlanCoordinator {
         {
           history,
           contextLayer: contextManager.getLayer(session),
-          cacheXml: cacheManager.buildXmlContext(session),
           session,
           modelOverride: plannerModel,
         },
@@ -160,7 +157,7 @@ export class PlanCoordinator {
     onProgress?: ProgressCallback | null;
     runStepFn: (
       session: Session,
-      input: string,
+      input: TurnInput,
       history: any[],
       stats: ExecutionStats,
       iteration: number,
@@ -211,7 +208,7 @@ export class PlanCoordinator {
         });
       }
 
-      const stepInput = buildStepExecutionXml(step);
+      const stepInput: TurnInput = { kind: 'step_execution', step };
       stepResult = await runStepFn(session, stepInput, currentHistory, stats, 0, onProgress, workerModel);
       if (Array.isArray((stepResult as any)?.attachments) && (stepResult as any).attachments.length > 0) {
         latestAttachments = [...(stepResult as any).attachments];
@@ -260,11 +257,12 @@ export class PlanCoordinator {
 
     let verificationReport = '';
     try {
-      const verifyInput = buildVerificationRequestXml({
+      const verifyInput: TurnInput = {
+        kind: 'verification_request',
         originalTask: userInput,
         workerSummary: stepResult?.output || initialOutput,
         totalStepsExecuted: steps.length,
-      });
+      };
 
       const verifyOutput = await harness.execute(
         'reviewer',
@@ -273,7 +271,6 @@ export class PlanCoordinator {
         {
           history: currentHistory.slice(-5),
           contextLayer: contextManager.getLayer(session),
-          cacheXml: cacheManager.buildXmlContext(session),
           session,
           modelOverride: verifierModel,
         }
@@ -305,11 +302,14 @@ export class PlanCoordinator {
             message: `[Stage 2 Retry] Applying verifier REWORK findings (Worker: ${workerModel})...`,
           });
         }
-        const reworkInput = buildStepExecutionXml({
-          id: 'rework-1',
-          description: `Address Verifier REWORK findings and complete remaining requirements:\n${summary}`,
-          goal: userInput,
-        });
+        const reworkInput: TurnInput = {
+          kind: 'step_execution',
+          step: {
+            id: 'rework-1',
+            description: `Address Verifier REWORK findings and complete remaining requirements:\n${summary}`,
+            goal: userInput,
+          },
+        };
         const reworkRes = await runStepFn(session, reworkInput, currentHistory, stats, 0, onProgress, workerModel);
         if (reworkRes.isAborted || isAborted()) {
           return reworkRes.isAborted ? reworkRes : buildPlanAbortResult();

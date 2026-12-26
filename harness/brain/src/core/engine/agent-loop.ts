@@ -14,7 +14,7 @@ import outputInterceptor, { isSafetyRefusal, generateCharacterSoftLanding } from
 import responseDispatcher from './response-dispatcher.js';
 import configManager from '../../infra/config/index.js';
 import { ENGINE_LOOP_DEFAULTS } from '../seeds/index.js';
-import computerUseGuard from '../../modules/desktop/computer-use-guard.js';
+import { getEngineDesktopHooks } from './runtime-hooks.js';
 import {
   consumeLastApprovedToolSig,
   getActiveAbortSignal,
@@ -147,7 +147,7 @@ export class AgentLoop {
         if (isSessionAborted()) {
           return buildSessionAbortResult();
         }
-        if (computerUseGuard.isKillSwitchEngaged() && isDesktopActive(session)) {
+        if (getEngineDesktopHooks().isKillSwitchEngaged() && isDesktopActive(session)) {
           logger.warn('[Engine] Desktop Kill-Switch engaged mid-loop; aborting desktop automation cleanly.');
           if (onProgress) {
             onProgress({

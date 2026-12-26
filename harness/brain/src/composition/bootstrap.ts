@@ -33,7 +33,10 @@ import { generateCharacterSoftLanding } from '../modules/character/soft-landing.
 import { commandRegistry } from '../commands/index.js';
 import pluginLoader, { mcpClientManager } from '../plugins/index.js';
 import { desktopDriver } from '../modules/desktop/desktop-driver.js';
+import computerUseGuard from '../modules/desktop/computer-use-guard.js';
+import { isDesktopTool, runDesktopOperation } from '../modules/desktop/operation-context.js';
 import { registerSelfIntrospectionHooks } from '../agent-tools/self/introspection-hooks.js';
+import { registerEngineDesktopHooks, registerEngineRsiHooks } from '../core/engine/runtime-hooks.js';
 import { defaultBrainRuntime } from './brain-runtime.js';
 import { registerCharacterListeners } from '../modules/character/index.js';
 import { agentChronicle, registerChronicleListeners } from '../modules/chronicle/index.js';
@@ -44,6 +47,7 @@ import {
 } from '../prompts/contributors.js';
 import { RsiProposalStore } from '../modules/rsi/proposal-store.js';
 import { RsiUpdateReconciler } from '../modules/rsi/update-reconciler.js';
+import { startRsiDiagnosisObserver } from '../modules/rsi/diagnosis-observer.js';
 
 var _bootstrapped = false;
 
@@ -155,13 +159,21 @@ export function bootstrapBrainComposition(): void {
     matchSemanticAsync: (userInput) => semanticMatcher.matchSpecializedModelAsync(userInput),
   });
 
-  // 7. Read-only self-introspection hooks (prevents agent-tools/self -> upper cycles)
+  // 7. Read-only self-introspection & core engine downward-inverted hooks (Zero Core -> modules/* coupling)
   registerSelfIntrospectionHooks({
     getToolRegistry: () => skills,
     getCommandRegistry: () => commandRegistry,
     getPluginLoader: () => pluginLoader,
     getMcpClientManager: () => mcpClientManager,
     getDollManager: () => dollManager,
+  });
+  registerEngineDesktopHooks({
+    isKillSwitchEngaged: () => computerUseGuard.isKillSwitchEngaged(),
+    isDesktopTool,
+    runDesktopOperation,
+  });
+  registerEngineRsiHooks({
+    startDiagnosisObserver: () => startRsiDiagnosisObserver(),
   });
 
   // 8. Unified BrainRuntime disposal services (lazy dispose-only; no eager start side-effects)

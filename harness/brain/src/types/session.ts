@@ -174,7 +174,9 @@ export type TurnFeedbackPayload =
   | { kind: 'system_feedback'; subtype: 'schema_violation'; error: unknown; brokenOutput?: string }
   | { kind: 'system_feedback'; subtype: 'no_action' | 'partial_received' }
   | { kind: 'system_feedback'; subtype: 'error_retry'; errorResponse: unknown }
-  | { kind: 'system_feedback'; subtype: 'harness_interception'; breachReason: string; brokenOutput: string };
+  | { kind: 'system_feedback'; subtype: 'harness_interception'; breachReason: string; brokenOutput: string }
+  | { kind: 'step_execution'; step: { id: string | number; description: string; goal?: string } }
+  | { kind: 'verification_request'; originalTask: string; workerSummary: string; totalStepsExecuted: number };
 
 export type TurnInput = string | TurnFeedbackPayload;
 

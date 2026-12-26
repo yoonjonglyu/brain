@@ -6,7 +6,7 @@
 // Tool execution: delegated to skills/index.js
 
 import { isExplicitModelOverride, type BasicExecutionConfig } from './adaptive-execution.js';
-import { isDesktopTool, runDesktopOperation } from '../../modules/desktop/operation-context.js';
+import { getEngineDesktopHooks } from './runtime-hooks.js';
 import { runWithActiveAbortSignal } from '../../agent-tools/voice/index.js';
 import { randomUUID as uuidv4 } from 'crypto';
 import logger from '../../infra/log/index.js';
@@ -489,9 +489,10 @@ export class BrainEngine {
       let result: any;
       const activeSignal: AbortSignal | undefined = getActiveAbortSignal(session);
       try {
+        const desktopHooks = getEngineDesktopHooks();
         result = await runWithActiveAbortSignal(activeSignal, () =>
-          toolCall.skill === 'system' && isDesktopTool(toolCall.skillName)
-            ? runDesktopOperation(session ? 'session:' + session.sessionId : 'engine:direct', toolCall.skillName, () => skillRegistry.run(toolCall.skill, toolCall.skillName, args))
+          toolCall.skill === 'system' && desktopHooks.isDesktopTool(toolCall.skillName)
+            ? desktopHooks.runDesktopOperation(session ? 'session:' + session.sessionId : 'engine:direct', toolCall.skillName, () => skillRegistry.run(toolCall.skill, toolCall.skillName, args))
             : skillRegistry.run(toolCall.skill, toolCall.skillName, args)
         );
       } catch (runErr: any) {

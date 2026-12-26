@@ -358,6 +358,19 @@ export function serializeTurnInputToXml(input: import('../types/session.js').Tur
           return { xml: buildHarnessInterceptionXml(input.breachReason || 'Guardrail breached', input.brokenOutput || ''), isHarnessPayload: true };
       }
     }
+    if (input.kind === 'step_execution') {
+      return { xml: buildStepExecutionXml(input.step), isHarnessPayload: true };
+    }
+    if (input.kind === 'verification_request') {
+      return {
+        xml: buildVerificationRequestXml({
+          originalTask: input.originalTask,
+          workerSummary: input.workerSummary,
+          totalStepsExecuted: input.totalStepsExecuted,
+        }),
+        isHarnessPayload: true,
+      };
+    }
   }
   const str = typeof input === 'string' ? input : String(input ?? '');
   const trimmed = str.trim();

@@ -26,7 +26,7 @@ import preturnMemoryRouter from '../memory/preturn-router.js';
 import pathGuard from '../../guards/path-guard.js';
 import longTermMemory from '../memory/long-term-memory.js';
 import { stripXmlAndCdata } from '../../protocol/parser.js';
-import { startRsiDiagnosisObserver } from '../../modules/rsi/diagnosis-observer.js';
+import { getEngineRsiHooks } from './runtime-hooks.js';
 import { emitAgentActivityFromSignal } from '../../gateway/doll-companion-hook.js';
 import {
   defaultSessionRuntime,
@@ -92,7 +92,7 @@ export class BrainRunner {
 
       // 4. Auto-load configured MCP servers and user plugins (outside test sandbox)
       if (!isTestEnvironment()) {
-        startRsiDiagnosisObserver();
+        getEngineRsiHooks().startDiagnosisObserver();
         await this._loadExternalExtensions();
       }
 
