@@ -745,6 +745,7 @@ export class ProfileMemoryManager {
       limit?: number;
       touchRecall?: boolean;
       queryVector?: Float32Array | number[];
+      queryVectorModel?: string; // Matches stored embedding space; defaults to custom for raw vectors.
     } = {}
   ): Promise<MemoryAtom[]> {
     const cleanQuery = (query || '').trim();
@@ -767,17 +768,18 @@ export class ProfileMemoryManager {
 
     const scopePlaceholders = scopes.map(() => '?').join(',');
     const vecRows = db.prepare(
-      `SELECT v.atom_id, v.vector FROM memory_atom_vectors v WHERE v.scope_id IN (${scopePlaceholders})`
-    ).all(...scopes) as Array<{ atom_id: string; vector: Buffer }>;
+      `SELECT v.atom_id, v.vector, v.model FROM memory_atom_vectors v WHERE v.scope_id IN (${scopePlaceholders})`
+    ).all(...scopes) as Array<{ atom_id: string; vector: Buffer; model: string }>;
 
     if (vecRows.length === 0) {
       return lexicalHits.slice(0, limit);
     }
 
     let qVec: Float32Array | null = options.queryVector ? toFloat32Array(options.queryVector) : null;
+    let queryModel = options.queryVector ? options.queryVectorModel || 'custom' : null;
     if (!qVec && cleanQuery) {
       const embedded = await embedTextAsync(cleanQuery);
-      if (embedded) qVec = embedded.vector;
+      if (embedded) { qVec = embedded.vector; queryModel = embedded.model; }
     }
 
     if (!qVec || qVec.length === 0) {
@@ -805,6 +807,9 @@ export class ProfileMemoryManager {
 
     const vectorScored: Array<{ atom: MemoryAtom; sim: number }> = [];
     for (const vr of vecRows) {
+      // Different provider/model spaces are never comparable, even with equal dimensions.
+      // Legacy unqualified cloud vectors remain stored and can be reindexed explicitly.
+      if (vr.model !== queryModel) continue;
       const atom = candidateMap.get(vr.atom_id);
       if (!atom) continue;
       const vec = bufferToFloat32(vr.vector);

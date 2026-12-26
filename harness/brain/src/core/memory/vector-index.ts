@@ -64,113 +64,134 @@ export function computeRrfScore(ranks: number[], k: number = 60): number {
   return score;
 }
 
-export function isEmbeddingConfigured(): boolean {
-  if (customEmbedderFn) return true;
-  if (isTestEnvironment() || process.env.BRAIN_DISABLE_EMBEDDINGS === 'true') {
-    return false;
+export type EmbeddingProvider = 'google' | 'openai' | 'ollama';
+export interface EmbeddingSelection {
+  provider: EmbeddingProvider;
+  model: string;
+  endpoint: string;
+  apiKey?: string;
+  space: string;
+}
+
+/** Select exactly one provider. A configured key is not permission to bypass an explicit choice. */
+export function resolveEmbeddingSelection(options: {
+  provider?: string;
+  googleKey?: string;
+  openaiKey?: string;
+  googleModel?: string;
+  openaiModel?: string;
+  ollamaModel?: string;
+  ollamaBaseUrl?: string;
+}): EmbeddingSelection | null {
+  const requested = String(options.provider || 'auto').trim().toLowerCase();
+  const key = (value?: string) => typeof value === 'string' && value.trim() && value.trim() !== 'EMPTY' ? value.trim() : undefined;
+  const googleKey = key(options.googleKey);
+  const openaiKey = key(options.openaiKey);
+  const provider = requested === 'auto' ? (googleKey && !openaiKey ? 'google' : openaiKey && !googleKey ? 'openai' : null)
+    : requested === 'gemini' ? 'google' : requested;
+  if (provider === 'google' && googleKey) {
+    const model = options.googleModel || 'text-embedding-004';
+    return { provider, model, endpoint: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:embedContent`,
+      apiKey: googleKey, space: `google:${model}` };
   }
-  const geminiKey = process.env.GEMINI_API_KEY || config.get('keys.gemini') || config.get('keys.google');
-  const openaiKey = process.env.OPENAI_API_KEY || config.get('keys.openai');
-  const embedProvider = process.env.BRAIN_EMBEDDING_PROVIDER || config.get('memory.embeddingProvider');
-  return Boolean(geminiKey || openaiKey || embedProvider === 'ollama');
+  if (provider === 'openai' && openaiKey) {
+    const model = options.openaiModel || 'text-embedding-3-small';
+    return { provider, model, endpoint: 'https://api.openai.com/v1/embeddings',
+      apiKey: openaiKey, space: `openai:${model}` };
+  }
+  if (provider === 'ollama' || provider === 'local') {
+    const model = options.ollamaModel || 'nomic-embed-text';
+    try {
+      const endpoint = new URL(String(options.ollamaBaseUrl || DEFAULT_OLLAMA_BASE_URL));
+      if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) return null;
+      if (provider === 'local' && !['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)) return null;
+      const base = endpoint.toString().replace(/\/+$/, '');
+      return { provider: 'ollama', model, endpoint: `${base}/api/embeddings`, space: `ollama:${base}:${model}` };
+    } catch { return null; }
+  }
+  return null; // disabled, unconfigured, unsupported, or unknown provider
+}
+
+function configuredEmbeddingProvider(): string {
+  return String(process.env.BRAIN_EMBEDDING_PROVIDER || config.get('memory.embeddingProvider') || 'auto').trim().toLowerCase();
+}
+
+function embeddingsDisabled(): boolean {
+  return process.env.BRAIN_DISABLE_EMBEDDINGS === 'true' || ['off', 'disabled', 'none'].includes(configuredEmbeddingProvider());
+}
+
+function currentSelection(): EmbeddingSelection | null {
+  return resolveEmbeddingSelection({
+    provider: configuredEmbeddingProvider(),
+    googleKey: process.env.GEMINI_API_KEY || config.get('keys.gemini') || config.get('keys.google'),
+    openaiKey: process.env.OPENAI_API_KEY || config.get('keys.openai'),
+    googleModel: process.env.BRAIN_GEMINI_EMBED_MODEL,
+    openaiModel: process.env.BRAIN_OPENAI_EMBED_MODEL,
+    ollamaModel: process.env.BRAIN_OLLAMA_EMBED_MODEL,
+    ollamaBaseUrl: process.env.OLLAMA_HOST || config.get('ollama.baseURL'),
+  });
+}
+
+function useCustomEmbedder(): boolean {
+  return Boolean(customEmbedderFn && ['auto', 'custom'].includes(configuredEmbeddingProvider()));
+}
+
+export function isEmbeddingConfigured(): boolean {
+  if (embeddingsDisabled()) return false;
+  if (useCustomEmbedder()) return true;
+  return !isTestEnvironment() && currentSelection() !== null;
+}
+
+/** One adapter request, with no redirect or fallback across providers. */
+export async function requestEmbedding(
+  selection: EmbeddingSelection,
+  text: string,
+  fetchFn: typeof fetch,
+  timeoutMs: number = 3500,
+): Promise<{ vector: Float32Array; model: string } | null> {
+  const clean = text.trim();
+  if (!clean) return null;
+  try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    let body: object;
+    if (selection.provider === 'google') {
+      headers['x-goog-api-key'] = selection.apiKey!;
+      body = { content: { parts: [{ text: clean.slice(0, 2000) }] } };
+    } else if (selection.provider === 'openai') {
+      headers.Authorization = `Bearer ${selection.apiKey}`;
+      body = { model: selection.model, input: clean.slice(0, 4000) };
+    } else {
+      body = { model: selection.model, prompt: clean.slice(0, 4000) };
+    }
+    const response = await fetchFn(selection.endpoint, {
+      method: 'POST', headers, body: JSON.stringify(body), redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) return null;
+    const json: any = await response.json();
+    const values = selection.provider === 'google' ? json?.embedding?.values
+      : selection.provider === 'openai' ? json?.data?.[0]?.embedding : json?.embedding;
+    if (!Array.isArray(values) || values.length === 0 || !values.every(Number.isFinite)) return null;
+    return { vector: toFloat32Array(values), model: selection.space };
+  } catch {
+    return null;
+  }
 }
 
 export async function embedTextAsync(
   text: string,
-  options: { timeoutMs?: number } = {}
+  options: { timeoutMs?: number } = {},
 ): Promise<{ vector: Float32Array; model: string } | null> {
   const clean = (text || '').trim();
-  if (!clean) return null;
-
-  if (customEmbedderFn) {
+  if (!clean || embeddingsDisabled()) return null;
+  if (useCustomEmbedder()) {
     try {
-      const out = await customEmbedderFn(clean);
-      if (out && out.length > 0) {
-        return { vector: toFloat32Array(out), model: 'custom' };
-      }
-    } catch {
-      return null;
-    }
-  }
-
-  if (isTestEnvironment() || process.env.BRAIN_DISABLE_EMBEDDINGS === 'true') {
+      const out = await customEmbedderFn!(clean);
+      if (out && out.length > 0) return { vector: toFloat32Array(out), model: 'custom' };
+    } catch {}
     return null;
   }
-
-  const timeoutMs = options.timeoutMs ?? 3500;
-  const geminiKey = process.env.GEMINI_API_KEY || config.get('keys.gemini') || config.get('keys.google');
-  if (geminiKey) {
-    try {
-      const model = process.env.BRAIN_GEMINI_EMBED_MODEL || 'text-embedding-004';
-      const resp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:embedContent`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': geminiKey,
-          },
-          body: JSON.stringify({
-            content: { parts: [{ text: clean.slice(0, 2000) }] },
-          }),
-          signal: AbortSignal.timeout(timeoutMs),
-        }
-      );
-      if (resp.ok) {
-        const json: any = await resp.json();
-        const values = json?.embedding?.values;
-        if (Array.isArray(values) && values.length > 0) {
-          return { vector: toFloat32Array(values), model };
-        }
-      }
-    } catch {}
-  }
-
-  const openaiKey = process.env.OPENAI_API_KEY || config.get('keys.openai');
-  if (openaiKey) {
-    try {
-      const model = process.env.BRAIN_OPENAI_EMBED_MODEL || 'text-embedding-3-small';
-      const resp = await fetch('https://api.openai.com/v1/embeddings', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${openaiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          input: clean.slice(0, 4000),
-        }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (resp.ok) {
-        const json: any = await resp.json();
-        const vec = json?.data?.[0]?.embedding;
-        if (Array.isArray(vec) && vec.length > 0) {
-          return { vector: toFloat32Array(vec), model };
-        }
-      }
-    } catch {}
-  }
-
-  const embedProvider = process.env.BRAIN_EMBEDDING_PROVIDER || config.get('memory.embeddingProvider');
-  if (embedProvider === 'ollama') {
-    try {
-      const baseUrl = String(process.env.OLLAMA_HOST || config.get('ollama.baseURL') || DEFAULT_OLLAMA_BASE_URL).replace(/\/+$/, '');
-      const model = process.env.BRAIN_OLLAMA_EMBED_MODEL || 'nomic-embed-text';
-      const resp = await fetch(`${baseUrl}/api/embeddings`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, prompt: clean.slice(0, 4000) }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (resp.ok) {
-        const json: any = await resp.json();
-        if (Array.isArray(json?.embedding) && json.embedding.length > 0) {
-          return { vector: toFloat32Array(json.embedding), model };
-        }
-      }
-    } catch {}
-  }
-
-  return null;
+  if (isTestEnvironment()) return null;
+  const selection = currentSelection();
+  return selection ? requestEmbedding(selection, clean, fetch, options.timeoutMs) : null;
 }
