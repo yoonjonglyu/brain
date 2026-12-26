@@ -67,7 +67,7 @@
 | 항목 | 세부 내용 |
 | :--- | :--- |
 | **프로젝트명** | `brain` (Brain Harness System) |
-| **버전** | 2.0.10 (Harness × Mounted Doll `Aria`, Protocol v2.3.0, MCP/i18n, Adaptive BASIC, Live Studio & Plugin Distribution) |
+| **버전** | 2.0.11 (Official Website, Onboarding Wizard, Voice STT Hardening, Zero-SCC DAG & Yongyeon) |
 | **런타임 / 언어** | Node.js >= 22.12.0, TypeScript, Fast-XML-Parser, Zod, better-sqlite3 |
 | **지원 모델** | Google GenAI (Gemma 4 31B, Gemini 3.1 Flash Lite, Gemma 4 26B), NVIDIA NIM (GLM 5.2, DeepSeek V4 Pro) 등 |
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |

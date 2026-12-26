@@ -1,6 +1,6 @@
 ---
 name: voice-control
-version: 2.0.10
+version: 2.0.11
 description: Hands-free local voice control workflow combining local STT/TTS, desktop execution verification, Barge-in interruption, and emergency kill-switch safety.
 tools: [voice, system]
 tags: [voice, speech, tts, stt, microphone, hands-free, killswitch, barge-in, skydive, desktop, 음성, 음성제어, 음성 제어, 마이크, 읽어줘, 받아쓰기]

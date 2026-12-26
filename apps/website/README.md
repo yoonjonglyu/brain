@@ -2,6 +2,8 @@
 
 Official product landing page, interactive setup configurator, and bilingual (KO/EN) documentation hub for **Brain (`ryuis-brain`)**, built with Vite + React 19 + TypeScript and the newly published **`asharyu-design-react`** + **`asharyu-design-token`** design system.
 
+**Live site:** [https://yoonjonglyu.github.io/brain/](https://yoonjonglyu.github.io/brain/) (deployed automatically via `.github/workflows/deploy-website.yml`; `vercel.json` is also included for Vercel hosting).
+
 ## Commands
 
 From the repository root:

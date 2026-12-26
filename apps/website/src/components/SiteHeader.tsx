@@ -50,7 +50,7 @@ export const SiteHeader: React.FC<SiteHeaderProps> = ({
       </a>
       <div className="site-header-inner">
         <a href="#/" className="site-brand" onClick={handleLinkClick('#/')}>
-          <img src="/aria-logo.png" alt="Brain × Aria" />
+          <img src="./aria-logo.png" alt="Brain × Aria" />
           <span className="site-brand-name">Brain</span>
           <Badge variant="wood">{SITE_VERSION}</Badge>
         </a>

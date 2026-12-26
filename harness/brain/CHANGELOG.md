@@ -9,7 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [2.0.11] - 2026-12-26
+
 ### Added
+- **Official Product Website & Documentation Hub (`apps/website`)**:
+  - Built Vite 6 + React 19 + TypeScript official website and bilingual (KO/EN) docs hub using **`asharyu-design-react@1.0.0`** and **`asharyu-design-token@2.1.2`** (Yin-Yang light/dark themes, Wu Xing semantic tokens, interactive `RuntimeDiagram`, `SetupConfigurator`, 8-section `DocsPage` with sticky sidebar, and FAQ `Accordion`).
+  - Added `.github/workflows/deploy-website.yml` (GitHub Pages deployment at `https://yoonjonglyu.github.io/brain/`) and `apps/website/vercel.json`.
+- **Upgraded Bilingual Onboarding Wizard & Installer UX (`harness/brain/src/cli/env-wizard.ts`, `install.ps1`, `install.sh`)**:
+  - Unified `brain init` / bare `brain setup` / `brain setup wizard` / `brain env wizard` into a bilingual 5-step wizard supporting multi-provider fallback loops, local Ollama detection, HITL approval mode presets (`manual`/`auto`/`turbo`), live gateway verification, local `sherpa-onnx` STT auto-detection, and tailored next-steps cheat sheets.
+  - Added `tests/core/env-wizard.test.ts` hermetic coverage.
+  - Hardened `install.ps1` with `brain.cmd` fallback for `AllSigned`/`Restricted` execution policies, `npm link --ignore-scripts` fallback, and optional first-run `brain init` launch.
+- **Usability-First Getting Started Guides (`docs/GETTING_STARTED.md`, `docs/GETTING_STARTED.ko.md`)**:
+  - Added concise EN/KO onboarding, everyday interfaces, local open-source STT (`sherpa-onnx` + `SenseVoiceSmall int8 2024-07-17` + `Silero VAD`), extension, and troubleshooting guides; aligned root/workspace READMEs and fixed UTF-8 mojibake in `apps/README.md`.
 - **Harness² Live Score-Driven PPC Loop (`harness/brain/src/core/engine/`)**:
   - Extended `Harness2Spec.toSystemPromptSection()` to serialize non-empty `c3_memory.working_memory` (`<memory_hints>`), `c6_scripts`, `c7_subagents`, and `c8_plugins` with XML escaping.
   - Wired System 1 `defaultDecisionEngine.score()` inside `Harness2Loop.probeAsync()` (blending `0.65 * base + 0.35 * sys1Score` when `conf >= 0.7`) and score-driven `compose()` (`metadata.winner`: `'invariant' | 'domain' | 'balanced'`) while preserving the `c2_guards` safety union.
@@ -109,6 +122,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Structural reliability hardening (`tests/core/structural-reliability.test.ts`): preserved `HALF_OPEN` CircuitBreaker penalty & exponential quarantine (`30m -> 6h -> 24h`), filtered unverified `FallbackRouter` candidates, persisted `ModelHealthStore` snapshots, filtered non-chat models via `NON_CHAT_MODEL_RE`, blocked leaked pseudo-tool-call JSON in `OutputInterceptor`, unwrapped PowerShell read-only commands while keeping `rm`/download critical even in `turbo`, and stopped Telegram `editMessageText` retries on dead `MESSAGE_ID_INVALID`.
 - Resolved all remaining broken monorepo Markdown links across `CONTRIBUTING.md`, `CONTRIBUTING.ko.md`, `CHANGELOG.md`, and `docs/AGENT_BACKEND.md`.
+
+### Fixed
+- **Web Cockpit Classic-Script Build Bug (`tsconfig.build.json`, `scripts/post_build.js`, `tests/server/web-ui-parity.test.ts`)**:
+  - Excluded `src/server/web/**/*.js` from `tsc` compilation so browser classic `<script>` assets are no longer emitted with `export {};` (`SyntaxError: Unexpected token 'export'`), cleaned `dist/src/server/web` before copying `.js` files verbatim, and added `vm.Script` + no-top-level-`export` regression guards across all 11 Web UI scripts.
+- **Voice STT Reliability (`src/gateway/media-handler.ts`, `src/agent-tools/voice/index.ts`, `tests/gateway/audio-transcription.test.ts`)**:
+  - Updated Gemini audio fallback chain from retired `gemini-2.5-flash` to `gemini-3.5-flash-lite` -> `gemini-3.8-flash` (automatic retry on HTTP 404) and enforced UTF-8 (`PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`) for local `BRAIN_STT_CMD` subprocess calls on Windows.
+
+---
 
 ## [2.0.10] - 2026-12-25
 

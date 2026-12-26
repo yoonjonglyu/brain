@@ -12,7 +12,7 @@ interface LandingPageProps {
 export const LandingPage: React.FC<LandingPageProps> = ({ locale, onOpenDoc }) => {
   const [copiedCmd, setCopiedCmd] = useState(false);
 
-  const installCmd = 'npm install -g ryuis-brain@2.0.10';
+  const installCmd = 'npm install -g ryuis-brain@2.0.11';
   const copyHeroCmd = async () => {
     try {
       await navigator.clipboard.writeText(installCmd);
@@ -125,7 +125,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ locale, onOpenDoc }) =
             </div>
 
             <div className="site-companion-visual">
-              <img src="/aria-sd.png" alt="Aria — Azure Dragon Companion Mascot" />
+              <img src="./aria-sd.png" alt="Aria — Azure Dragon Companion Mascot" />
             </div>
           </div>
         </div>

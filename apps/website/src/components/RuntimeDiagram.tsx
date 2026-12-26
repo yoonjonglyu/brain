@@ -36,7 +36,7 @@ export const RuntimeDiagram: React.FC<RuntimeDiagramProps> = ({ locale, onOpenDo
           </div>
 
           <div className="site-core-hub">
-            <img src="/aria-logo.png" alt="Brain Core Emblem" />
+            <img src="./aria-logo.png" alt="Brain Core Emblem" />
             <span className="site-mono" style={{ fontSize: '0.75rem' }}>harness/brain</span>
             <strong className="site-serif" style={{ fontSize: '1.15rem' }}>
               {locale === 'ko' ? '단일 로컬 런타임' : 'One Local Runtime'}

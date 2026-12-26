@@ -2,9 +2,9 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="96" />
 </div>
 
-# Brain 시스템 아키텍처 문서 인덱스 (v2.0.10)
+# Brain 시스템 아키텍처 문서 인덱스 (v2.0.11)
 
-> [시작 가이드](../../../docs/GETTING_STARTED.ko.md) | [공식 웹사이트](../../../apps/website/README.md) | [게이트웨이 운영 가이드](./GATEWAY_OPERATIONS.ko.md) | 아키텍처 문서의 경로는 하네스 패키지를 기준으로 한다. 소스 레포에서는 `harness/brain`에 위치한다.
+> [시작 가이드](../../../docs/GETTING_STARTED.ko.md) | [공식 웹사이트](https://yoonjonglyu.github.io/brain/) | [게이트웨이 운영 가이드](./GATEWAY_OPERATIONS.ko.md) | 아키텍처 문서의 경로는 하네스 패키지를 기준으로 한다. 소스 레포에서는 `harness/brain`에 위치한다.
 
 > **언어**: [ [English](./README.md) | 한국어 ]
 

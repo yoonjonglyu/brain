@@ -1,4 +1,4 @@
-# Brain 시작 가이드 (v2.0.10)
+# Brain 시작 가이드 (v2.0.11)
 
 > **언어**: [ [English](./GETTING_STARTED.md) | 한국어 ]
 
@@ -13,7 +13,7 @@ Brain은 내 PC에서 직접 운영하는 **로컬 퍼스트(Local-First) 개인
 ### 방법 A — npm 전역 설치 (권장)
 
 ```sh
-npm install -g ryuis-brain@2.0.10
+npm install -g ryuis-brain@2.0.11
 ```
 
 ### 방법 B — 통합 설치 스크립트 (저장 드라이브 직접 지정 가능)
@@ -111,7 +111,7 @@ brain doctor
 - **MCP 서버**: `/mcp catalog`로 프리셋 목록 확인 → `/mcp install <이름>` 설치 또는 `/mcp add`로 직접 연결.
 - **공식 플러그인 10종**: `code-graph`, `markdown-vault`, `git-insights`, `sqlite-explorer`, `yongyeon-bridge` 등 내장.
 - **프로필 & Dolls**: `/profile` 또는 웹 콕핏 Profile Studio에서 직무·캐릭터 프로필 관리, `/doll`·`#/dolls`에서 단일 하네스 동행자 **Aria (`dolls.db`)** 연결.
-- **공식 제품 웹사이트**: Asharyu 디자인 시스템(React) 기반 인터랙티브 사이트 & 문서 허브는 [`apps/website`](../apps/website)에 있으며 `pnpm run website:dev`로 바로 띄울 수 있습니다.
+- **공식 제품 웹사이트**: Asharyu 디자인 시스템(React) 기반 인터랙티브 사이트 & 문서 허브는 **[yoonjonglyu.github.io/brain](https://yoonjonglyu.github.io/brain/)**에서 바로 확인할 수 있습니다 (소스: [`apps/website`](../apps/website), `pnpm run website:dev`).
 
 ---
 

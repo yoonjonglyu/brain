@@ -26,11 +26,6 @@ test('runInteractiveEnvWizard supports bilingual prompts, multi-provider loop, a
   const { runInteractiveEnvWizard } = await import('../../src/cli/env-wizard.js');
   const input = new PassThrough();
   const output = new PassThrough();
-  let capturedOutput = '';
-  output.on('data', (chunk) => {
-    capturedOutput += chunk.toString('utf8');
-  });
-
   const answers = [
     '2', // Language: English
     '4', // Provider 1: Google Gemini
@@ -52,6 +47,20 @@ test('runInteractiveEnvWizard supports bilingual prompts, multi-provider loop, a
     '3210', // Custom Web Cockpit port
   ];
 
+  let capturedOutput = '';
+  let cursor = 0;
+
+  output.on('data', (chunk) => {
+    const text = chunk.toString('utf8');
+    capturedOutput += text;
+    if (cursor < answers.length && text.endsWith(': ')) {
+      const next = answers[cursor++];
+      setImmediate(() => {
+        input.write(`${next}\n`);
+      });
+    }
+  });
+
   const verifiedCalls: string[] = [];
   const wizardPromise = runInteractiveEnvWizard({
     input,
@@ -62,19 +71,8 @@ test('runInteractiveEnvWizard supports bilingual prompts, multi-provider loop, a
     },
   });
 
-  // Wait for wizard to emit each prompt before answering so async discovery (e.g. Ollama probe) never races input.end()
-  let cursor = 0;
-  const feedNext = async () => {
-    while (cursor < answers.length) {
-      input.write(`${answers[cursor++]}\n`);
-      await new Promise((r) => setTimeout(r, 80));
-    }
-  };
-  const feeder = feedNext();
-
   try {
     const result = await wizardPromise;
-    await feeder;
     input.end();
     assert.strictEqual(result.locale, 'en');
     assert.deepStrictEqual(result.configuredProviders, ['gemini', 'openai']);

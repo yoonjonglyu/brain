@@ -1,6 +1,6 @@
 {
   "name": "ryuis-brain-workspace",
-  "version": "2.0.10",
+  "version": "2.0.11",
   "private": true,
   "description": "Brain harness and independently released plugin workspace",
   "workspaces": [

@@ -1,4 +1,4 @@
-# Getting Started with Brain (v2.0.10)
+# Getting Started with Brain (v2.0.11)
 
 > **Language**: [ English | [한국어](./GETTING_STARTED.ko.md) ]
 
@@ -13,7 +13,7 @@ Requires **Node.js 22.12+** and **npm**.
 ### Option A — Global npm install (Recommended)
 
 ```sh
-npm install -g ryuis-brain@2.0.10
+npm install -g ryuis-brain@2.0.11
 ```
 
 ### Option B — Unified installer (supports custom drive/home)
@@ -113,7 +113,7 @@ Brain handles Telegram voice notes (`.ogg`/`.opus`), audio files, and local micr
 - **MCP Servers**: Browse presets with `/mcp catalog`, install via `/mcp install <preset>`, or add custom HTTP/stdio endpoints with `/mcp add`.
 - **Official Plugins**: 10 bundled official plugins (including `code-graph`, `markdown-vault`, `git-insights`, `sqlite-explorer`, and `yongyeon-bridge`).
 - **Profiles & Dolls**: Switch work/persona profiles via `/profile` or Web Cockpit Profile Studio. Mount the optional single-harness identity **Aria (`dolls.db`)** via `/doll` or `#/dolls`.
-- **Official Product Website**: Interactive Asharyu-designed site & docs hub lives at [`apps/website`](../apps/website) (`pnpm run website:dev`).
+- **Official Product Website**: Interactive Asharyu-designed site & docs hub is live at **[yoonjonglyu.github.io/brain](https://yoonjonglyu.github.io/brain/)** (source: [`apps/website`](../apps/website), `pnpm run website:dev`).
 
 ---
 

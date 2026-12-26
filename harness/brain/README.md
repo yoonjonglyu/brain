@@ -196,7 +196,7 @@ Install `brain` globally with a single command:
 npm install -g ryuis-brain
 ```
 
-On Windows, use the current npm supplied with Node.js 22+. If an older npm 8 installation unnecessarily invokes `node-gyp` for the bundled SQLite prebuild despite using a compatible Node version, update npm or use `npm install -g --ignore-scripts ryuis-brain@2.0.10` for the published package, then run `brain doctor`. The published package is already compiled; this workaround is not for Git source installs.
+On Windows, use the current npm supplied with Node.js 22+. If an older npm 8 installation unnecessarily invokes `node-gyp` for the bundled SQLite prebuild despite using a compatible Node version, update npm or use `npm install -g --ignore-scripts ryuis-brain@2.0.11` for the published package, then run `brain doctor`. The published package is already compiled; this workaround is not for Git source installs.
 
 #### Docker Container (Local Build)
 ```bash

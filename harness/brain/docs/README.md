@@ -2,9 +2,9 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — Azure Dragon Emblem" width="96" />
 </div>
 
-# Brain System Architecture Documentation (v2.0.10)
+# Brain System Architecture Documentation (v2.0.11)
 
-> [Getting Started](../../../docs/GETTING_STARTED.md) | [Official Website](../../../apps/website/README.md) | [Gateway operations](./GATEWAY_OPERATIONS.md) | All paths in architecture documentation are relative to the harness package. The source repository stores it at `harness/brain`.
+> [Getting Started](../../../docs/GETTING_STARTED.md) | [Official Website](https://yoonjonglyu.github.io/brain/) | [Gateway operations](./GATEWAY_OPERATIONS.md) | All paths in architecture documentation are relative to the harness package. The source repository stores it at `harness/brain`.
 
 > **Language**: [ English | [한국어](./README.ko.md) ]
 
@@ -104,6 +104,13 @@ Historical implementation roadmaps kept for design traceability:
 22. **Phase 22: Backup/Migration, Self-Awareness, Selectable Storage Paths, Runtime Hygiene & Provider-Agnostic Onboarding (v2.0.9, Completed ✅)**
     - Added single `.tar.gz` backup/verify/migration/reset/uninstall (`src/infra/backup/`), `SelfConfigRegistry` + `settings.json` persistent overlay + `self` access across all operational profiles + `brain-self-guide`, decoupled `BRAIN_DATA_DIR` + selectable installer/setup paths (`install.ps1`/`install.sh`/`brain init`/`/setup 9`), `buildStamp` stale-gateway detection + `/update plan` + `doctor --fix` scratch TTL reaper + IPv4-first Telegram backoff, table-driven `schemaVersion` migrations (`anthropic` endpoint + `providerDefaults` + `"auto"` resolution), `/skills list-modified`, and **78 hermetic test suites**.
     - **Next Roadmap (v2.1.0+)**: Voice-driven control (Skydive-style live STT/TTS operation), Computer Use deepening, and DOLL system enhancements.
+
+### v2.0.11 release highlights
+
+- Official product website & bilingual docs hub (`apps/website`) built with `asharyu-design-react@1.0.0` + `asharyu-design-token@2.1.2` and deployed to GitHub Pages.
+- Upgraded bilingual onboarding wizard (`brain init` / `brain setup`), Windows/POSIX installer UX, and Getting Started guides.
+- Classic Web Cockpit script build fix (`tsconfig.build.json` + `post_build.js` + `web-ui-parity.test.ts` regression guard).
+- Voice STT reliability: Gemini audio 404 fallback chain (`gemini-3.5-flash-lite` -> `gemini-3.8-flash`) and Windows UTF-8 env for local `BRAIN_STT_CMD`.
 
 ### v2.0.10 reliability maintenance
 

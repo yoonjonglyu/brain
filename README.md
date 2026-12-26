@@ -8,10 +8,10 @@ Brain connects language models to tools, persistent memory, a terminal, an optio
 
 [![CI](https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml/badge.svg)](https://github.com/yoonjonglyu/brain/actions/workflows/ci.yml)
 [**npm**](https://www.npmjs.com/package/ryuis-brain) |
-[**v2.0.10 release**](https://github.com/yoonjonglyu/brain/releases/tag/v2.0.10) |
+[**v2.0.11 release**](https://github.com/yoonjonglyu/brain/releases/tag/v2.0.11) |
 [**Getting Started**](docs/GETTING_STARTED.md) |
 [**시작 가이드 (KR)**](docs/GETTING_STARTED.ko.md) |
-[**Official Website**](apps/website/README.md) |
+[**Official Website**](https://yoonjonglyu.github.io/brain/) |
 [**GPL-3.0-or-later**](LICENSE)
 
 ## Why Brain?
@@ -27,7 +27,7 @@ Brain connects language models to tools, persistent memory, a terminal, an optio
 Requires **Node.js 22.12+** and npm.
 
 ```sh
-npm install -g ryuis-brain@2.0.10
+npm install -g ryuis-brain@2.0.11
 brain init        # Bilingual interactive wizard (providers, approval mode, gateway, STT, paths)
 brain doctor      # Verify environment, API keys, and gateway health
 brain             # Launch interactive terminal REPL

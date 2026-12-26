@@ -14,6 +14,7 @@ import http from 'http';
 import os from 'os';
 import path from 'path';
 import { execFileSync } from 'child_process';
+import { PACKAGE_VERSION } from '../../src/infra/version.js';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
@@ -162,7 +163,7 @@ async function run() {
         NODE_ENV: 'production',
       };
       const verOut = execFileSync(process.execPath, [binPath, '--version'], { encoding: 'utf8', env: cliEnv, windowsHide: true });
-      assert.ok(verOut.includes('2.0.10'), `Unexpected CLI --version output: ${verOut}`);
+      assert.ok(verOut.includes(PACKAGE_VERSION), `Unexpected CLI --version output: ${verOut} (expected ${PACKAGE_VERSION})`);
       const doctorOut = execFileSync(process.execPath, [binPath, 'doctor'], { encoding: 'utf8', env: cliEnv, windowsHide: true });
       assert.ok(doctorOut.length > 0, 'brain doctor must return diagnostic output');
     }
