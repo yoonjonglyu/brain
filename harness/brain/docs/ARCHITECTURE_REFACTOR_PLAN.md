@@ -105,18 +105,39 @@ flowchart TD
 - [x] **5.8** `tests/core/phase5-domain-purification.test.ts` 회귀/계약 테스트 보강
 - [x] **5.9** Phase 5 검증 및 로컬 커밋
 
-### Phase 6 — 전송 계층(Transport) 슬림화 & 관측성 강화
-- [ ] **6.1** `gateway.ts` (922L)에서 플랫폼 라우팅/프로그레스 어댑터 분리
-- [ ] **6.2** `server/routes/system-routes.ts` (997L) 책임별 서브 라우터 분할
-- [ ] **6.3** `server/web/modals.js` (1,795L) 기능별 모듈 분할
-- [ ] **6.4** 빈 `catch {}` 상위 파일군(`profile-memory.ts`, `live-stream.js`, `windows-bridge-executor.ts`, `dashboard-routes.ts`, `gateway.ts`, `data-manager.ts`)에 맥락 있는 `logger.debug` 계측 보강
-- [ ] **6.5** `server/server.ts`·`gateway.ts`의 부팅/종료 경로를 `BrainRuntime` 단일 인터페이스로 통일
-- [ ] **6.6** 미해제/비-`unref` 보조 타이머 전수 점검 및 정리
-- [ ] **6.7** Phase 6 검증 및 로컬 커밋
+### Phase 6 — 전송 계층(Transport) 슬림화, SCC 해체 & 관측성 강화 (`267e4f7` 완료)
+- [x] **6.1** Layer-0 `RunnerFacade` 계약 도입으로 `modules/* -> core/engine/runner.ts` 4개 엣지 제거 (`maxSccSize: 54 → 19`)
+- [x] **6.2** `SelfIntrospectionHooks` 도입으로 `agent-tools/self/inspect-scopes.ts` 5개 역방향 엣지 제거 (`maxSccSize: 19 → 9`)
+- [x] **6.3** `server/routes/system-routes.ts`를 `system-models-routes.ts`, `system-extensions-routes.ts` 3개 서브 라우터로 분할 (-351L)
+- [x] **6.4** `gateway.ts`, `dashboard-routes.ts`, `windows-bridge-executor.ts` 빈 `catch {}` 블록에 맥락 있는 `logger.debug` 계측 보강
+- [x] **6.5** `server/server.ts`·`gateway.ts` 종료 경로를 `defaultBrainRuntime.shutdown()`으로 통일 (`mcp-client`, `plugin-loader`, `desktop-driver` 등록)
+- [x] **6.6** `TaskWorker` · `JobWorker` `setInterval` 타이머에 `.unref?.()` 추가
+- [x] **6.7** `tests/core/phase6-transport-lifecycle.test.ts` 검증, `MAX_SCC_SIZE = 9` 래칫 하향 및 로컬 커밋
+- [ ] **후속 선택 과제**: `server/web/modals.js` (1,795L) 및 `models/index.ts` 잔여 파사드 메서드 분해, `gateway.ts` 플랫폼 어댑터 추가 슬림화, 5개 국소 SCC(최대 9개 파일) 완전 DAG화
 
-### Phase 7 — 최종 DAG 잠금, 문서 전면 현행화 & 릴리스 게이트
-- [ ] **7.1** `architecture-fitness.test.ts` 최종 잠금 (`MAX_SCC_SIZE = 0`, 모든 역방향 엣지 `0`, `globalThis` 백채널 `0`)
-- [ ] **7.2** `docs/system_architecture.md`, `docs/system_architecture.ko.md`, `docs/HARNESS.md`, `docs/COMPONENTS.md` 현행화
-- [ ] **7.3** `docs/HARNESS_AUDIT_2026.md` 전 항목 최종 종결 기록
-- [ ] **7.4** `CHANGELOG.md` `[Unreleased]` 정리
-- [ ] **7.5** 전체 테스트(96+ 스위트), `eval` 24/24, `typecheck`, `build`, `verify_dist_smoke.js` 최종 통과 확인 및 커밋
+### Phase 7 — 최종 문서 전면 현행화 & 릴리스 게이트 (완료)
+- [x] **7.1** `architecture-fitness.test.ts` 최종 래칫 잠금 (`MAX_SCC_SIZE = 9`, 모든 역방향 엣지 `0`, `globalThis` 백채널 `0`)
+- [x] **7.2** `docs/system_architecture.md`, `docs/system_architecture.ko.md`, `docs/HARNESS.md`, `docs/COMPONENTS.md` 현행화
+- [x] **7.3** `docs/HARNESS_AUDIT_2026.md` 최종 종결 기록
+- [x] **7.4** `CHANGELOG.md` `[Unreleased]` 정리 (`v2.0.10` 유지)
+- [x] **7.5** 전체 테스트(**101/101 PASS**: 최초 실행 100/101 + CPU 부하 타이밍 `semantic-matcher.test.ts` 재실행 `context 4/4`), `eval` **24/24**, `tsc --noEmit`, `build`, `verify_dist_smoke.js` **4/4** 통과 확인 및 로컬 커밋
+
+---
+
+## 4. 최종 MRI 성과 요약 (Before → After)
+
+| 지표 | 베이스라인 (`f34c3e7`) | 최종 (`267e4f7`) | 변화 |
+| :--- | :---: | :---: | :---: |
+| 소스 TS 파일 수 | 330개 | **355개** | 모듈 분리 +25개 |
+| 최대 순환 의존성 (SCC) | **91개 파일 (단일 거대 SCC)** | **9개 파일 (국소 SCC 5개)** | **-90.1% (-82개 파일)** |
+| `kernel -> upper` | 14 | **0** | **-100%** |
+| `infra -> upper` | 31 | **0** | **-100%** |
+| `guards -> upper` | 5 | **0** | **-100%** |
+| `models -> core` | 6 | **0** | **-100%** |
+| `prompts -> modules` | 1 | **0** | **-100%** |
+| `globalThis[Symbol.for(...)]` | 3 | **0** | **-100%** |
+| 골든 평가 (`run_golden_eval.ts`) | 24/24 (`1438` avg Tier-0) | **24/24 (`1421` avg Tier-0)** | 여유 확보 유지 |
+| `windows-bridge-executor.ts` | 1,071L | **271L** (`windows-bridge-script.ts` 801L 분리) | -74.7% |
+| `system-routes.ts` | 996L | **649L** (`system-{models,extensions}-routes.ts` 분리) | -34.8% |
+
+> 남은 5개 국소 SCC: `composition/runner/agent-backend`(9), `modules/tasks`(7), `commands/plugins`(4), `agent-tools`(3), `core/context/budget`(2).

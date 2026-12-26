@@ -237,4 +237,29 @@ sequenceDiagram
 | [`src/protocol/`](../src/protocol) | XML 프로토콜 파서, 빌더 및 스키마 검증기 | `builder.ts`, `parser.ts`, `schema.ts`, `validator.ts` |
 | [`src/server/agent-backend/`](../src/server/agent-backend) | 상용 백엔드 (잡 큐, 워커 풀, 멀티테넌트 인증, WS) | `backend-router.ts`, `queue/`, `tenant/`, `websocket/` |
 | [`src/server/web/`](../src/server/web) | 다크-글래스모피즘 SPA 웹 대시보드 에셋 | `index.html`, `app.js`, `style.css` |
+| [`src/composition/`](../src/composition) | Layer-5 통합 루트, 런타임 생명주기 및 DI 연결 | `container.ts`, `brain-runtime.ts`, `bootstrap.ts` |
+| [`src/core/session/`](../src/core/session) | 완결형 세션 런타임 및 타입 `TurnScope` (`WeakMap`) | `turn-scope.ts`, `session-runtime.ts` |
+
+---
+
+## 6. 6계층 모듈러 모놀리스 & 자동 아키텍처 피트니스 가드
+
+`v2.0.10` 모듈러 리팩터링 이후 Brain은 [`tests/core/architecture-fitness.test.ts`](../tests/core/architecture-fitness.test.ts) 래칫 가드를 통해 단방향 의존 경계를 강제합니다(상세: [`docs/ARCHITECTURE_REFACTOR_PLAN.md`](./ARCHITECTURE_REFACTOR_PLAN.md)):
+
+- **Layer 0 (`src/kernel/`, `src/types/`)**: 순수 계약(`command`, `middleware`, `lifecycle`, `gateway`, `runner`), `constants.ts`, `presets.ts`, `event-bus.ts`, `container.ts` (`kernelUp = 0`).
+- **Layer 1 (`src/infra/`, `src/protocol/`)**: 순수 인프라, `flag-parser.ts`, `xml-utils.ts` 및 역전된 설정/업데이터 훅 (`infraUp = 0`).
+- **Layer 2 (`src/guards/`)**: 보안·정책 가드, `lifecycle-guard.ts`, 주입식 도구/소프트랜딩 조회 (`guardsUp = 0`).
+- **Layer 3 (`src/models/`, `src/prompts/`, `src/core/`, `src/agent-tools/`, `src/plugins/`, `src/modules/`)**: 완결형 도메인 모듈 (`modelsToCore = 0`, `promptsToModules = 0`, `globalSymbols = 0`) — `models/pricing.ts`, `models/runtime-hooks.ts`, `prompts/contributors.ts`, `core/engine/turn-pipeline.ts`, `agent-tools/self/introspection-hooks.ts` 포함.
+- **Layer 4 (`src/gateway/`, `src/server/`, `src/cli/`, `src/commands/`)**: 슬림 전송 어댑터 (`system-models-routes.ts`, `system-extensions-routes.ts` 분리).
+- **Layer 5 (`src/composition/`)**: 단일 통합 계층 (`bootstrapBrainComposition()`, `defaultBrainRuntime`, `wireDefaultServices()`).
+
+| 지표 | 베이스라인 (`f34c3e7`) | 리팩터링 후 (`v2.0.10`) |
+| :--- | :---: | :---: |
+| 최대 순환 의존성 (SCC) | 91개 파일 (단일 거대 SCC) | **9개 파일** (국소 소규모 SCC 5개) |
+| `kernel -> upper` | 14 | **0** |
+| `infra -> upper` | 31 | **0** |
+| `guards -> upper` | 5 | **0** |
+| `models -> core` | 6 | **0** |
+| `prompts -> modules` | 1 | **0** |
+| `globalThis[Symbol.for(...)]` | 3 | **0** |
 

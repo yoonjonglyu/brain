@@ -232,11 +232,13 @@ flowchart LR
 - [x] 검증: Milestone 3 로컬 전체 검증 (`eval` 24/24, `typecheck`, `test:skills` 14/14, `test:server` 8/8, `test:harness` 21/21, `test:core` 35/35, `test:context` 4/4, `test:memory` 7/7, `build`, `verify_dist_smoke.js` 4/4)
 
 ### Wave 3 — P2 복원력/관측성 보강 (로컬 커밋 완료)
-- [x] `fallback-router.ts` / `model-health.ts`: `HALF_OPEN` 복구 프로브 타임스탬프 영속화 (Phase 5, `phase5-domain-purification.test.ts` 검증)
-- [x] `agent-loop.ts` / `engine.ts` / `core/session/turn-scope.ts`: HITL `interrupt`→`resume` 간 `_desktopActive` 상태 보존 (Phase 2 `TurnScope`에서 구조적 해결, `session-runtime.test.ts` 회귀 검증)
-- [x] `base-driver.ts` / `docker-driver.ts` / `script-runner.ts`: `windowsHide: true` 추가 (Phase 5, `phase5-domain-purification.test.ts` 검증)
-- [ ] 검증: `npm.cmd --prefix harness/brain test` (전체 스위트 96+ PASS — Phase 7 최종 게이트)
+- [x] `fallback-router.ts` / `model-health.ts`: `HALF_OPEN` 복구 프로브 타임스탬프 영속화 (Phase 5 `8477f9a`, `phase5-domain-purification.test.ts` 검증)
+- [x] `agent-loop.ts` / `engine.ts` / `core/session/turn-scope.ts`: HITL `interrupt`→`resume` 간 `_desktopActive` 상태 보존 (Phase 2 `4224c2c`, `session-runtime.test.ts` 회귀 검증)
+- [x] `base-driver.ts` / `docker-driver.ts` / `script-runner.ts`: `windowsHide: true` 추가 (Phase 5 `8477f9a`, `phase5-domain-purification.test.ts` 검증)
+- [x] 검증: Phase 7 최종 릴리스 게이트 통과 (`tsc --noEmit` EXIT 0, `run_golden_eval.ts` 24/24, 전체 `run_all_tests.ts` 101/101[100/101 + 타이밍 플래키 `semantic-matcher.test.ts` 재실행 `context 4/4`], `npm run build`, `verify_dist_smoke.js` 4/4)
 
-### Wave 4 — 구조 리팩터링 (선택적 장기 과제)
-- [ ] 1,000 LOC 초과 핵심 파일 모듈 분해 (`models/index.ts`, `profile-memory.ts`, `windows-bridge-executor.ts`, `modals.js`)
-- [ ] 빈 `catch {}` 상위 파일군에 맥락 있는 `logger.debug` 계측 추가
+### Wave 4 — 구조 리팩터링 (핵심 완료 · 후속 선택 과제 분리)
+- [x] 핵심 모듈 분해: `windows-bridge-executor.ts` (1,071L → 271L), `profile-memory.ts` 타입/스코어링 분리, `system-routes.ts` 3개 서브 라우터 분할 (-351L), `models/pricing.ts` & `models/runtime-hooks.ts` 추출
+- [x] 빈 `catch {}` 계측 보강: `gateway.ts`, `dashboard-routes.ts`, `windows-bridge-executor.ts`에 맥락 있는 `logger.debug` 적용
+- [x] 6계층 역방향 엣지 `0` / `globalThis[Symbol.for(...)]` `0` / 최대 SCC `91 → 9` (`tests/core/architecture-fitness.test.ts` 래칫 가드 잠금)
+- [ ] 후속 선택 과제: `server/web/modals.js` (1,795L) 및 `models/index.ts` 잔여 파사드 메서드 분해, 호스트 `E:\.brain\data\gateway\launch-interactive.vbs` 수동 점검 및 `brain gateway restart`

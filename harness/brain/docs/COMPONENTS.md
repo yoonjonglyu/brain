@@ -286,3 +286,13 @@ export interface IComponentRegistry {
   validateDependencies(profile: AgentProfile): { valid: boolean; errors: string[] };
 }
 ```
+
+## 컴포넌트 확장 & 역전 레지스트리 (v2.0.10 리팩터링)
+
+도메인 컴포넌트 간 결합을 낮추기 위해 전역 `Symbol.for` 백채널 및 역방향 import를 제거하고 아래의 명시적 레지스트리로 통합했습니다.
+
+- **`PromptContributorRegistry` (`src/prompts/contributors.ts`)**: `identityProvider`, `selfAwarenessProvider`, `dollMountedChecker` 및 우선순위 기반 `PromptSectionContribution` (`system`/`user`) 등록·격리 렌더링.
+- **`ModelRuntimeHooks` (`src/models/runtime-hooks.ts`)**: 비용 가드(`costLedger`), 토큰 추정(`budgetManager`), 의도/시맨틱 분류(`intentDictionary`, `semanticMatcher`) 훅 주입.
+- **`SelfIntrospectionHooks` (`src/agent-tools/self/introspection-hooks.ts`)**: `self.inspectAsync`가 도구·명령·플러그인·MCP·Doll 레지스트리를 순환 참조 없이 조회.
+- **`RunnerFacade` (`src/kernel/contracts/runner.ts`)**: `modules/`(`council`, `dolls`, `tasks`)가 `core/engine/runner.ts`를 직접 import하지 않고 Layer-0 계약으로 호출.
+- **매니페스트 정합성 자동 검증**: `tests/core/architecture-fitness.test.ts`가 모든 `agent-tools/*/skill.json`과 `*Async` export 간 1:1 정합성을 보장합니다.

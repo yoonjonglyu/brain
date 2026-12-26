@@ -376,3 +376,11 @@ export interface IHarnessCore {
 - 승인 대기 상태를 SQLite에 엄격하게 저장한 뒤 승인 요청을 노출합니다. 승인 시 `claimInterruptForExecution`이 즉시 트랜잭션으로 `executionPhase: executing`을 기록하고 도구를 실행합니다.
 - 결과 기록 뒤 `clearInterruptIfCurrent`가 동일한 인터럽트 ID와 실행 단계를 확인하여 제거합니다. 오래된 승인/거절은 다른 실행 상태를 덮어쓰지 않습니다.
 - 프로세스 장애 후 실행 결과를 확인할 수 없는 표식은 자동 재실행 및 새 실행을 차단합니다. 외부 상태를 확인한 뒤 `/reject`로 표식만 정리합니다. 모든 외부 서비스에 대해 exactly-once 실행을 보장하는 것은 아닙니다.
+
+## 모듈러 세션 런타임 & 턴 파이프라인 (v2.0.10 리팩터링)
+
+- **`TurnScope` (`src/core/session/turn-scope.ts`)**: `session.context._*`에 흩어져 있던 턴별 임시 상태(`abortSignal`, `visionImages`, `desktopActive`, `outboundAttachments`, `lastTurnFailed` 등)를 `WeakMap` 기반 타입 객체로 캡슐화합니다. HITL `interrupt`→`resume` 간 `desktopActive` Kill-Switch 상태를 손실 없이 보존합니다.
+- **`SessionRuntime` (`src/core/session/session-runtime.ts`)**: 세션 단위 락, Abort 컨트롤러 훅, 히스토리/통계 회계를 전담합니다.
+- **`TurnPipeline` (`src/core/engine/turn-pipeline.ts`)**: `TurnHook`(`beforeTurn`, `afterTurn`, `onError`)을 `order` 순으로 에러 격리 실행합니다.
+- **`BrainRuntime` & `bootstrapBrainComposition()` (`src/composition/`)**: Layer-5 통합 계층에서 어댑터·프롬프트 기여자·`mcp-client`/`plugin-loader`/`desktop-driver` 종료 훅을 일괄 연결합니다.
+- **아키텍처 피트니스 가드 (`tests/core/architecture-fitness.test.ts`)**: 역방향 계층 의존(`kernel/infra/guards/models/prompts = 0`), `globalThis[Symbol.for(...)] = 0`, 최대 SCC 크기(`<= 9`)를 자동 래칫 검증합니다.

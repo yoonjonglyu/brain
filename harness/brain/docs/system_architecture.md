@@ -237,3 +237,28 @@ sequenceDiagram
 | [`src/protocol/`](../src/protocol) | XML protocol parser, builder, and schema validators | `builder.ts`, `parser.ts`, `schema.ts`, `validator.ts` |
 | [`src/server/agent-backend/`](../src/server/agent-backend) | Production backend (job queue, workers, multi-tenant auth, WS) | `backend-router.ts`, `queue/`, `tenant/`, `websocket/` |
 | [`src/server/web/`](../src/server/web) | Dark-glassmorphic SPA web dashboard | `index.html`, `app.js`, `style.css` |
+| [`src/composition/`](../src/composition) | Layer-5 composition root, runtime lifecycle & DI wiring | `container.ts`, `brain-runtime.ts`, `bootstrap.ts` |
+| [`src/core/session/`](../src/core/session) | Self-contained session runtime & typed ephemeral `TurnScope` (`WeakMap`) | `turn-scope.ts`, `session-runtime.ts` |
+
+---
+
+## 6. 6-Layer Modular Monolith & Ratcheted Fitness Guard
+
+As of the modular refactoring on `v2.0.10`, Brain enforces strict downward dependency boundaries via [`tests/core/architecture-fitness.test.ts`](../tests/core/architecture-fitness.test.ts) (see [`docs/ARCHITECTURE_REFACTOR_PLAN.md`](./ARCHITECTURE_REFACTOR_PLAN.md)):
+
+- **Layer 0 (`src/kernel/`, `src/types/`)**: Pure contracts (`command`, `middleware`, `lifecycle`, `gateway`, `runner`), `constants.ts`, `presets.ts`, `event-bus.ts`, and `container.ts` (`kernelUp = 0`).
+- **Layer 1 (`src/infra/`, `src/protocol/`)**: Pure infrastructure, `flag-parser.ts`, `xml-utils.ts`, and inverted config/updater hooks (`infraUp = 0`).
+- **Layer 2 (`src/guards/`)**: Security/policy guards with `lifecycle-guard.ts` and injected output/soft-landing providers (`guardsUp = 0`).
+- **Layer 3 (`src/models/`, `src/prompts/`, `src/core/`, `src/agent-tools/`, `src/plugins/`, `src/modules/`)**: Self-contained domain modules (`modelsToCore = 0`, `promptsToModules = 0`, `globalSymbols = 0`), including `models/pricing.ts`, `models/runtime-hooks.ts`, `prompts/contributors.ts`, `core/engine/turn-pipeline.ts`, and `agent-tools/self/introspection-hooks.ts`.
+- **Layer 4 (`src/gateway/`, `src/server/`, `src/cli/`, `src/commands/`)**: Thin transport adapters with split `system-models-routes.ts` and `system-extensions-routes.ts`.
+- **Layer 5 (`src/composition/`)**: Single integration root (`bootstrapBrainComposition()`, `defaultBrainRuntime`, `wireDefaultServices()`).
+
+| Metric | Baseline (`f34c3e7`) | Final (`v2.0.10` refactor) |
+| :--- | :---: | :---: |
+| Max circular SCC size | 91 files (1 giant SCC) | **9 files** (5 small local SCCs) |
+| `kernel -> upper` edges | 14 | **0** |
+| `infra -> upper` edges | 31 | **0** |
+| `guards -> upper` edges | 5 | **0** |
+| `models -> core` edges | 6 | **0** |
+| `prompts -> modules` edges | 1 | **0** |
+| `globalThis[Symbol.for(...)]` | 3 | **0** |
