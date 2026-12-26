@@ -4,6 +4,7 @@
 import assert from 'assert';
 import runner from '../../src/core/engine/runner.js';
 import domainLibrary from '../../src/core/memory/domain-library.js';
+import { renderDomainGuidanceXml } from '../../src/protocol/renderers.js';
 import promptBook from '../../src/prompts/index.js';
 import memoryTool from '../../src/agent-tools/memory/index.js';
 
@@ -26,7 +27,7 @@ async function testAutonomousGrowth() {
       domain: 'software-engineering',
     });
 
-    const xmlGuidance = domainLibrary.buildXmlGuidance('software-engineering', 3);
+    const xmlGuidance = renderDomainGuidanceXml(domainLibrary.getGuidanceSnapshot('software-engineering', 3));
     assert.ok(xmlGuidance.includes('<domain_lessons domain="software-engineering">'), 'XML must contain domain_lessons tag');
     assert.ok(xmlGuidance.includes('</domain_lessons>'), 'XML must close domain_lessons tag');
     console.log('   ✅ Domain detection and XML serialization verified.');

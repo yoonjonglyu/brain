@@ -5,7 +5,7 @@
 
 import crypto from 'crypto';
 import profileMemory from './profile-memory.js';
-import { renderCrossChannelLinesXml, type CrossChannelEventDto } from '../../protocol/renderers.js';
+import type { CrossChannelEventDto } from '../../protocol/renderers.js';
 
 export type TimelineChannel = 'cli' | 'web' | 'telegram' | 'slack' | 'discord' | 'proactive' | string;
 export type TimelineRole = 'user' | 'assistant' | 'proactive';
@@ -178,16 +178,6 @@ export class UnifiedTimelineStore {
       role: ev.role,
       content: ev.content,
     }));
-  }
-
-  /**
-   * @deprecated Prefer `getContinuityEventDtos()` + wire-boundary `renderCrossChannelLinesXml()`.
-   */
-  public formatContinuityLines(
-    events: TimelineEvent[],
-    opts: { maxChars?: number; nowMs?: number } = {}
-  ): string[] {
-    return renderCrossChannelLinesXml(this.getContinuityEventDtos(events, opts), opts.maxChars ?? 420);
   }
 
   public clearScope(scopeId: string): number {

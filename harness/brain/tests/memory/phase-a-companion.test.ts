@@ -16,6 +16,7 @@ import { runCognitiveExtractionAsync } from '../../src/modules/character/cogniti
 import { characterMemoryService } from '../../src/modules/character/character-memory.js';
 import { evaluateInterruptionGate } from '../../src/modules/tasks/proactive-synthesizer.js';
 import { ProactiveSensorHub } from '../../src/modules/tasks/proactive-sensor.js';
+import { renderCrossChannelLinesXml, renderProfileContextXml } from '../../src/protocol/renderers.js';
 import promptBook from '../../src/prompts/index.js';
 import PATHS from '../../src/infra/paths.js';
 import path from 'path';
@@ -254,17 +255,20 @@ async function runPhaseATests() {
     };
     const tgBundle = await preturnMemoryRouter.prepareAsync(tgSession, '서울 출장 준비물 뭐였지?', { nowMs });
     assert.ok(tgBundle !== null);
-    const joinedContinuity = tgBundle.crossChannelLines.join('\n');
+    const joinedContinuity = renderCrossChannelLinesXml(tgBundle.crossChannelEvents, 420).join('\n');
     assert.ok(joinedContinuity.includes('channel="web"'), 'Web event must project into Telegram turn');
     assert.ok(joinedContinuity.includes('channel="proactive"'), 'Proactive ping must project into Telegram turn');
     assert.ok(!joinedContinuity.includes('Same-session message'), 'Same-session non-proactive turn must be excluded');
 
-    const headerXml = profileMemory.buildMicroHeaderXml(personaId, 950, '서울 출장', {
-      readScopes: [personaId, writeScopeId],
-      enablePresence: true,
-      preloadedAtoms: tgBundle.atoms,
-      crossChannelLines: tgBundle.crossChannelLines,
-    });
+    const headerXml = renderProfileContextXml(
+      profileMemory.getMicroHeaderSnapshot(personaId, 950, '서울 출장', {
+        readScopes: [personaId, writeScopeId],
+        enablePresence: true,
+        preloadedAtoms: tgBundle.atoms,
+        crossChannelEvents: tgBundle.crossChannelEvents,
+      }),
+      950
+    );
     assert.ok(headerXml.includes('<cross_channel_event channel="web"'));
     assert.ok(headerXml.trim().endsWith('</profile_context>'), 'XML trimming must preserve closing </profile_context> tag');
     console.log('  ✅ Cross-channel continuity projection & XML safety verified');

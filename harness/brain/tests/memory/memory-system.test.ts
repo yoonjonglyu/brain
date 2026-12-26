@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import { LongTermMemory } from '../../src/core/memory/long-term-memory.js';
 import longTermMemory from '../../src/core/memory/long-term-memory.js';
+import { renderLtmXml } from '../../src/protocol/renderers.js';
 import promptBook from '../../src/prompts/index.js';
 import runner from '../../src/core/engine/runner.js';
 import engine from '../../src/core/engine/engine.js';
@@ -19,7 +20,7 @@ async function testLongTermMemory() {
   // 1-1. Load & XML build
   const mem = longTermMemory.loadMemory();
   assert(mem.length > 0, 'Initial memory should not be empty');
-  const xml = longTermMemory.buildXmlContext();
+  const xml = renderLtmXml(longTermMemory.getSnapshot());
   assert(xml.includes('<long_term_memory>'), 'XML should contain <long_term_memory> tag');
   console.log('  ✔ Persistent memory file loaded & XML built successfully');
 
@@ -37,7 +38,7 @@ async function testLongTermMemory() {
   console.log('  ✔ Appended new memory entry and verified deduplication');
 
   // 1-3. Relevance-based XML Context Building & Multi-Token Search
-  const gitXml = longTermMemory.buildXmlContext('git commit signing rules');
+  const gitXml = renderLtmXml(longTermMemory.getSnapshot('git commit signing rules'));
   assert(gitXml.includes('--no-gpg-sign'), 'Git query should prioritize git commit guidelines');
   const multiTokenHits = longTermMemory.search('regression tests TestRule');
   assert(multiTokenHits.some((h) => h.includes('TestRule')), 'Multi-token non-contiguous search must match LTM entries');

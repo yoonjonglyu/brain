@@ -25,7 +25,7 @@ export interface TurnEphemeralState {
   outboundAttachments: TurnOutboundAttachment[];
   desktopActive: boolean;
   memoryRecall?: any[];
-  crossChannelLines?: string[];
+  crossChannelLines?: any[];
   lastTurnFailed: boolean;
   lastApprovedToolSig?: string;
   userTurnIndex: number;
@@ -181,7 +181,7 @@ export function setLastApprovedToolSig(session: any, sig: string | undefined): v
 export function setTurnMemoryContext(
   session: any,
   atoms: any[] | undefined,
-  crossChannelLines: string[] | undefined
+  crossChannelLines: any[] | undefined
 ): void {
   const scope = getTurnScope(session);
   scope.memoryRecall = atoms;

@@ -8,7 +8,7 @@ import os from 'os';
 import logger from '../../infra/log/index.js';
 import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import FlagParser from '../utils/flag-parser.js';
-import { renderSkillCatalogXml, type SkillCatalogSnapshot } from '../../protocol/renderers.js';
+import type { SkillCatalogSnapshot } from '../../protocol/renderers.js';
 import type { StandardSkill, StandardSkillMetadata, Session } from 'types';
 
 export interface ParseSkillResult {
@@ -673,21 +673,6 @@ export class SkillLoader {
         description: skill.description || '',
       }));
     return { entries };
-  }
-
-  /**
-   * @deprecated Prefer `getCatalogSnapshot()` + wire-boundary `renderSkillCatalogXml()`.
-   */
-  buildCatalogXml(
-    excludeSkillName: string | null = null,
-    maxDescLength: number = 40,
-    preferredSkills: string[] = [],
-    compactNamesOnly: boolean = false
-  ): string {
-    return renderSkillCatalogXml(this.getCatalogSnapshot(excludeSkillName, preferredSkills), {
-      maxDescLength,
-      compactNamesOnly,
-    });
   }
 }
 

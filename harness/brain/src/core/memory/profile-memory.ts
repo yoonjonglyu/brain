@@ -12,7 +12,7 @@ import PATHS, { isTestEnvironment } from '../../infra/paths.js';
 import { PACKAGE_VERSION } from '../../infra/version.js';
 import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
 import { runWithAbortTimeout } from '../../infra/async-utils.js';
-import { renderProfileContextXml, type CrossChannelEventDto, type ProfileContextSnapshot } from '../../protocol/renderers.js';
+import type { ProfileContextSnapshot } from '../../protocol/renderers.js';
 import { calculateRelationshipTier } from '../profile/profile-utils.js';
 import {
   bufferToFloat32,
@@ -962,26 +962,6 @@ export class ProfileMemoryManager {
       openCommitments,
       matchedAtoms,
     });
-  }
-
-  /**
-   * @deprecated Prefer `getMicroHeaderSnapshot()` + wire-boundary `renderProfileContextXml()`.
-   */
-  buildMicroHeaderXml(
-    profileId: string,
-    maxChars: number = 300,
-    query: string = '',
-    options: {
-      readScopes?: string[];
-      enablePresence?: boolean;
-      preloadedAtoms?: MemoryAtom[];
-      crossChannelEvents?: CrossChannelEventDto[];
-      crossChannelLines?: string[];
-      touchRecall?: boolean;
-      includeLocalTime?: boolean;
-    } = {}
-  ): string {
-    return renderProfileContextXml(this.getMicroHeaderSnapshot(profileId, maxChars, query, options), maxChars);
   }
 
   /**

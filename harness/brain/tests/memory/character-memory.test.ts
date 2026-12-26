@@ -4,6 +4,7 @@
 import assert from 'assert';
 import { characterMemoryService, activeMemoryEvaluator } from '../../src/modules/character/index.js';
 import profileMemory from '../../src/core/memory/profile-memory.js';
+import { renderProfileContextXml } from '../../src/protocol/renderers.js';
 import proactiveSensor from '../../src/modules/tasks/proactive-sensor.js';
 
 console.log('🧪 [Test Suite] Starting Character Active Memory & Relational Dynamics Verification...\n');
@@ -151,7 +152,7 @@ async function runTests() {
   assert.strictEqual(state2.sharedMemories?.length, 1, 'Fleeting turn must not add to sharedMemories');
 
   // Verify XML generation includes tier
-  const xml = profileMemory.buildMicroHeaderXml(testProfileId, 450);
+  const xml = renderProfileContextXml(profileMemory.getMicroHeaderSnapshot(testProfileId, 450), 450);
   assert.ok(xml.includes('<affinity>3</affinity>'), 'XML must include affinity');
   assert.ok(xml.includes('<relationship_tier level="1">Distant Acquaintance</relationship_tier>'), 'XML must include tier');
   assert.ok(xml.includes('<shared_memory>'), 'XML must include shared memory');
@@ -174,7 +175,7 @@ async function runTests() {
   assert.strictEqual(afterFacts.userFacts?.birthday, '5월 12일', 'Should extract Korean birthday');
   assert.strictEqual(afterFacts.userFacts?.likes, '말차라떼', 'Should extract Korean likes');
 
-  const recalledXml = profileMemory.buildMicroHeaderXml(testProfileId, 600, '말차라떼랑 생일 기억해?');
+  const recalledXml = renderProfileContextXml(profileMemory.getMicroHeaderSnapshot(testProfileId, 600, '말차라떼랑 생일 기억해?'), 600);
   assert.ok(recalledXml.includes('민수'), 'Query-aware micro-header should include userName');
   assert.ok(recalledXml.includes('말차라떼'), 'Query-aware micro-header should recall query-relevant user fact');
   assert.ok(recalledXml.includes('5월 12일'), 'Query-aware micro-header should recall birthday fact');

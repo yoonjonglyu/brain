@@ -3,6 +3,7 @@
 // Runs cleanly before engine.run() with strict latency cap; preserves Pull-First Invariant 3 for coding profiles.
 
 import type { Session } from 'types';
+import type { CrossChannelEventDto } from '../../protocol/renderers.js';
 import profileMemory, { type MemoryAtom } from './profile-memory.js';
 import unifiedTimeline from './unified-timeline.js';
 import { isPersonaProfile } from '../profile/profile-utils.js';
@@ -10,7 +11,7 @@ import { runWithAbortTimeout } from '../../infra/async-utils.js';
 
 export interface PreTurnRecallBundle {
   atoms: MemoryAtom[];
-  crossChannelLines: string[];
+  crossChannelEvents: CrossChannelEventDto[];
   scopeIds: string[];
   latencyMs: number;
 }
@@ -99,7 +100,7 @@ export class PreTurnMemoryRouter {
       }
     }
 
-    let crossChannelLines: string[] = [];
+    let crossChannelEvents: CrossChannelEventDto[] = [];
     if (doContinuity) {
       try {
         const sid = session.sessionId || (session as any).id || 'default';
@@ -109,18 +110,17 @@ export class PreTurnMemoryRouter {
           maxAgeHours: opts.maxContinuityHours ?? 48,
           nowMs: opts.nowMs,
         });
-        crossChannelLines = unifiedTimeline.formatContinuityLines(recentEvents, {
-          maxChars: 420,
+        crossChannelEvents = unifiedTimeline.getContinuityEventDtos(recentEvents, {
           nowMs: opts.nowMs,
         });
       } catch {
-        crossChannelLines = [];
+        crossChannelEvents = [];
       }
     }
 
     return {
       atoms,
-      crossChannelLines,
+      crossChannelEvents,
       scopeIds: readScopes,
       latencyMs: Date.now() - startedAt,
     };

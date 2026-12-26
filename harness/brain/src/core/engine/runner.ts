@@ -281,7 +281,7 @@ export class BrainRunner {
       const turnRecall = session.context?.unattendedDoll === true ? null : await preturnMemoryRouter.prepareAsync(session, userInput).catch(() => null);
       if (!session.context) session.context = {};
       if (turnRecall) {
-        setTurnMemoryContext(session, turnRecall.atoms, turnRecall.crossChannelLines);
+        setTurnMemoryContext(session, turnRecall.atoms, turnRecall.crossChannelEvents);
       }
 
       const runSessionId = session?.sessionId || (session as any)?.id || 'default';

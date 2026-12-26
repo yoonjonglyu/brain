@@ -13,7 +13,7 @@ import { ensureDir, readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
 import { runWithAbortTimeout, extractJsonObject } from '../../infra/async-utils.js';
 import { SEED_DOMAIN_LESSONS } from '../seeds/index.js';
 import intentDict from '../intent/intent-dictionary.js';
-import { renderDomainGuidanceXml, type DomainGuidanceSnapshot } from '../../protocol/renderers.js';
+import type { DomainGuidanceSnapshot } from '../../protocol/renderers.js';
 import type { DomainLesson, DomainRecord } from 'types';
 
 export interface ReflectOptions {
@@ -599,13 +599,6 @@ export class DomainLibrary {
     const tips = this.getDomainGuidance(domain, limit);
     if (!tips || tips.length === 0) return null;
     return { domain, tips };
-  }
-
-  /**
-   * @deprecated Prefer `getGuidanceSnapshot()` + wire-boundary `renderDomainGuidanceXml()`.
-   */
-  buildXmlGuidance(domain: string, limit: number = 3): string {
-    return renderDomainGuidanceXml(this.getGuidanceSnapshot(domain, limit));
   }
 
   /**

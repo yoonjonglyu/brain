@@ -15,6 +15,7 @@ import artifactManager from '../../src/core/memory/artifact-manager.js';
 import assistant from '../../src/modules/tasks/assistant.js';
 import projectOrchestrator from '../../src/modules/tasks/project-orchestrator.js';
 import modelManager from '../../src/models/index.js';
+import { renderDomainGuidanceXml, renderLtmXml } from '../../src/protocol/renderers.js';
 
 console.log('🧪 [TypeScript Test Suite] Verifying Wave 1, 2, 3 Migrated TypeScript Modules...\n');
 
@@ -64,7 +65,7 @@ console.log(`   ✅ core/budget.ts token estimator & dynamic soft budget resolut
 console.log('\n▶ 4. Testing core/domain-library.ts...');
 const detectedDomain = domainLibrary.detectDomain('refactor typescript modules and functions');
 assert.strictEqual(detectedDomain, 'software-engineering');
-const xmlGuide = domainLibrary.buildXmlGuidance('software-engineering', 2);
+const xmlGuide = renderDomainGuidanceXml(domainLibrary.getGuidanceSnapshot('software-engineering', 2));
 assert.ok(typeof xmlGuide === 'string');
 console.log(`   ✅ core/domain-library.ts verified (domain: ${detectedDomain}).`);
 
@@ -114,7 +115,7 @@ console.log('   ✅ core/orchestrator.ts bind and switch verified.');
 console.log('\n▶ 9. Testing core/long-term-memory.ts...');
 const mem = longTermMemory.loadMemory();
 assert.ok(typeof mem === 'string');
-const xmlMem = longTermMemory.buildXmlContext(500);
+const xmlMem = renderLtmXml(longTermMemory.getSnapshot(500));
 assert.ok(xmlMem.includes('<long_term_memory>'));
 console.log('   ✅ core/long-term-memory.ts verified.');
 

@@ -2,7 +2,7 @@
 // Schema-driven, tool-agnostic Deterministic Working Fact Ledger (Plane 1 SSOT)
 // Extracts durable entities and verified tool outcomes without hardcoding specific skills.
 
-import { renderFactLedgerXml, type FactLedgerSnapshot } from '../../protocol/renderers.js';
+import type { FactLedgerSnapshot } from '../../protocol/renderers.js';
 import {
   LEDGER_ID_FIELD_CANDIDATES as ID_FIELD_CANDIDATES,
   LEDGER_LABEL_FIELD_CANDIDATES as LABEL_FIELD_CANDIDATES,
@@ -292,17 +292,6 @@ export class FactLedgerManager {
       return null;
     }
     return { entities, actions, pinnedFacts };
-  }
-
-  /**
-   * @deprecated Prefer `getSnapshot()` + wire-boundary `renderFactLedgerXml()`.
-   */
-  buildXmlContext(
-    session?: Partial<Session>,
-    maxChars: number = 900,
-    options: { omitLastAction?: boolean } = {}
-  ): string {
-    return renderFactLedgerXml(this.getSnapshot(session, options), maxChars);
   }
 }
 

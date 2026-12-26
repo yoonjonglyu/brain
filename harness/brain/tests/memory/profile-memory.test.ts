@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import { ProfileMemoryManager } from '../../src/core/memory/profile-memory.js';
 import profileMemory from '../../src/core/memory/profile-memory.js';
+import { renderProfileContextXml } from '../../src/protocol/renderers.js';
 import memoryTool from '../../src/agent-tools/memory/index.js';
 import promptBook from '../../src/prompts/index.js';
 
@@ -76,7 +77,7 @@ async function testMicroHeaderCapping() {
   manager.updateFocus('dev-capping', 'High-priority security audit on auth token handler', 'None');
   manager.recordEpisode('dev-capping', 'Patched null pointer in session deserializer');
 
-  const xml = manager.buildMicroHeaderXml('dev-capping');
+  const xml = renderProfileContextXml(manager.getMicroHeaderSnapshot('dev-capping'));
   assert(xml.includes('<profile_context id="dev-capping">'), 'XML must contain <profile_context>');
   assert(xml.includes('<current_focus>'), 'XML must contain current focus');
   assert(xml.length <= 450, `Micro header XML length must be <= 450 chars (got ${xml.length})`);
@@ -407,7 +408,7 @@ async function testMemoryAtomsAndSnapshots() {
       importance: 0.88,
     });
     profileMemory.updateRelational(scope, { affinityDelta: 15, mood: 'warm' });
-    const xml = profileMemory.buildMicroHeaderXml(scope, 950, '말차라떼', { enablePresence: true });
+    const xml = renderProfileContextXml(profileMemory.getMicroHeaderSnapshot(scope, 950, '말차라떼', { enablePresence: true }), 950);
     assert.ok(xml.includes('<temporal'), 'Micro-header must include <temporal> metadata when presence is active');
     assert.ok(xml.includes('<behavior_gate>'), 'Micro-header must include <behavior_gate> guidance');
     assert.ok(xml.includes('<open_commitment'), 'Micro-header must include <open_commitment> reminder');

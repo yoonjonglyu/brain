@@ -593,11 +593,17 @@ export class PromptBook {
     const preloadedAtoms = Array.isArray(options.session?.context?._turnMemoryRecall)
       ? options.session.context._turnMemoryRecall
       : undefined;
-    const crossChannelLines = Array.isArray(options.session?.context?._turnCrossChannelLines)
+    const rawCrossChannel = Array.isArray(options.session?.context?._turnCrossChannelLines)
       ? options.session.context._turnCrossChannelLines
       : undefined;
+    const crossChannelEvents = rawCrossChannel && rawCrossChannel.length > 0 && typeof rawCrossChannel[0] === 'object'
+      ? rawCrossChannel
+      : undefined;
+    const crossChannelLines = rawCrossChannel && rawCrossChannel.length > 0 && typeof rawCrossChannel[0] === 'string'
+      ? rawCrossChannel
+      : undefined;
     const basePresenceBudget = isPersona ? 750 : (profile?.memoryPolicy?.enablePresence || policyAutoRecall ? 550 : 250);
-    const presenceBudget = crossChannelLines && crossChannelLines.length > 0 ? Math.max(950, basePresenceBudget) : basePresenceBudget;
+    const presenceBudget = rawCrossChannel && rawCrossChannel.length > 0 ? Math.max(950, basePresenceBudget) : basePresenceBudget;
     // Retained across stateless mid-loop iterations (touchRecall only on iteration 0 to avoid double-counting)
     const profileContextXml = (forcePushProfileContext && (plan.tier > 0 || isChar || policyAutoRecall || Boolean(options.forcePushMemory) || options.includeProfileContext === true))
       ? renderProfileContextXml(
@@ -605,7 +611,8 @@ export class PromptBook {
             readScopes: profile?.memoryPolicy?.readScopes,
             enablePresence: profile?.memoryPolicy?.enablePresence,
             preloadedAtoms,
-            crossChannelLines,
+            ...(crossChannelEvents ? { crossChannelEvents } : {}),
+            ...(crossChannelLines ? { crossChannelLines } : {}),
             touchRecall: !options.dryRunProbe && (options.iteration || 0) === 0,
             includeLocalTime: isChar,
           }),

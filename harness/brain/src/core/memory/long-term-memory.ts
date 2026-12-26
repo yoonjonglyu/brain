@@ -5,7 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import logger from '../../infra/log/index.js';
-import { renderLtmXml, type LtmSnapshot } from '../../protocol/renderers.js';
+import type { LtmSnapshot } from '../../protocol/renderers.js';
 import PATHS from '../../infra/paths.js';
 import { writeTextAtomic } from '../../infra/fs-utils.js';
 import { INITIAL_LTM_TEMPLATE } from '../seeds/index.js';
@@ -328,17 +328,6 @@ export class LongTermMemory {
       fullText = fullText.substring(0, effectiveMaxChars) + '\n... (truncated for budget)';
     }
     return { text: fullText };
-  }
-
-  /**
-   * @deprecated Prefer `getSnapshot()` + wire-boundary `renderLtmXml()`.
-   */
-  buildXmlContext(
-    queryOrMaxChars: string | number = '',
-    maxChars: number = 2200,
-    options: { includeArchitecture?: boolean; allowedSections?: string[] } = {}
-  ): string {
-    return renderLtmXml(this.getSnapshot(queryOrMaxChars, maxChars, options));
   }
 
   /**

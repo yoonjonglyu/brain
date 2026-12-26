@@ -11,6 +11,7 @@ import budget from '../../src/core/context/budget.js';
 import agentTools from '../../src/agent-tools/index.js';
 import artifactManager from '../../src/core/memory/artifact-manager.js';
 import { ProfileMemoryManager } from '../../src/core/memory/profile-memory.js';
+import { renderFactLedgerXml, renderProfileContextXml } from '../../src/protocol/renderers.js';
 import guardManager from '../../src/guards/index.js';
 import { HYDRATED_TOOL_TTL_TURNS } from '../../src/core/seeds/index.js';
 
@@ -83,7 +84,7 @@ async function runTests() {
       output: JSON.stringify({ success: true, id: 'task-123', name: 'morning_brief', schedule: '0 8 * * *', profileId: 'chat' }),
       success: true,
     });
-    const ledgerXml = factLedger.buildXmlContext(continuitySession);
+    const ledgerXml = renderFactLedgerXml(factLedger.getSnapshot(continuitySession));
     assert.ok(ledgerXml.includes('morning_brief') && ledgerXml.includes('profileId="chat"'), 'FactLedger must merge updates into canonical entity');
     console.log('  ✅ Non-hardcoded IDF scoring, FactLedger & entity continuity verified');
   }
@@ -284,7 +285,7 @@ async function runTests() {
     const pm = new ProfileMemoryManager(tmpMemDir);
     try {
       pm.updateFocus('dev-test', 'Working on very long task title ' + 'A'.repeat(160), 'Some long blocker description');
-      const xml = pm.buildMicroHeaderXml('dev-test', 120);
+      const xml = renderProfileContextXml(pm.getMicroHeaderSnapshot('dev-test', 120), 120);
       assert.ok(xml.endsWith('</profile_context>'), 'XML must close cleanly');
       assert.ok(!xml.includes('<current_focus>') || xml.includes('</current_focus>'), 'No truncated mid-tag XML allowed');
     } finally {
