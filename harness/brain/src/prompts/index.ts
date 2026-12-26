@@ -517,7 +517,7 @@ export class PromptBook {
     const constraintList = Array.isArray(role.constraints) ? [...role.constraints] : [];
     if (!isPersona) {
       constraintList.push(
-        "Match the language of the user's latest message unless <response_language> explicitly specifies another language."
+        "Reply in the user's language unless <response_language> is set."
       );
     }
     const roleConstraints = constraintList.length > 0

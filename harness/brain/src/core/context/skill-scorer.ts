@@ -36,6 +36,95 @@ function hasWordBoundaryMatch(haystackLower: string, kwLower: string): boolean {
   return haystackLower.includes(kwLower);
 }
 
+const DYNAMIC_WRAPPER_TOKENS = new Set([
+  'mcp', 'tool', 'tools', 'plugin', 'plugins', 'bridge', 'world', 'server',
+  'service', 'helper', 'helpers', 'util', 'utils', 'client', 'manager',
+  'module', 'agent', 'skill', 'skills', 'async', 'v1', 'v2',
+]);
+
+const DYNAMIC_STOPWORDS = new Set([
+  'get', 'set', 'list', 'read', 'write', 'run', 'exec', 'check', 'status',
+  'start', 'stop', 'create', 'delete', 'update', 'fetch', 'query', 'search',
+  'find', 'show', 'open', 'close', 'send', 'load', 'save', 'add', 'remove',
+  'call', 'async', 'with', 'from', 'that', 'this', 'into', 'onto', 'over',
+  'under', 'about', 'using', 'used', 'user', 'users', 'return', 'returns',
+  'result', 'results', 'current', 'default', 'optional', 'required', 'value',
+  'values', 'string', 'number', 'boolean', 'object', 'array', 'json', 'text',
+  'name', 'names', 'path', 'paths', 'file', 'files', 'line', 'lines', 'item',
+  'items', 'info', 'data', 'mode', 'type', 'tool', 'tools', 'server',
+  'connected', 'prompt', 'prompts', 'resource', 'resources', 'local',
+  'remote', 'active', 'available', 'given', 'specified', 'target', 'output',
+  'input', 'format', 'content', 'message', 'hello', 'please', 'help',
+  'what', 'when', 'where', 'which', 'have', 'will', 'should', 'could',
+  'would', 'also', 'only', 'more', 'most', 'some', 'each', 'both', 'very',
+  'just', 'than', 'then', 'them', 'they', 'their', 'there', 'here', 'your',
+  'make', 'take', 'give', 'work', 'time', 'like', 'need', 'want', 'know',
+  'good', 'well', 'best',
+]);
+
+function isDynamicSkillManifest(skillName: string, manifest: any, skillSeeds?: Record<string, string[]>): boolean {
+  if (
+    manifest?.source === 'plugin' ||
+    manifest?.source === 'mcp' ||
+    manifest?.category === 'plugin' ||
+    manifest?.category === 'mcp' ||
+    manifest?.isDynamic === true
+  ) {
+    return true;
+  }
+  return Boolean(skillSeeds && !Object.prototype.hasOwnProperty.call(skillSeeds, skillName));
+}
+
+function splitIdentifierTokens(raw: string): string[] {
+  return String(raw || '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_\-\s/.,:;()\[\]{}"'`]+/g, ' ')
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+/**
+ * Extract lightweight routing tokens for dynamic plugin/MCP tool modules that do not declare explicit keywords.
+ */
+export function extractDynamicToolTokens(
+  skillName: string,
+  manifest: any
+): { primaryTokens: string[]; secondaryTokens: string[] } {
+  const primarySet = new Set<string>();
+  for (const tok of splitIdentifierTokens(skillName)) {
+    if (DYNAMIC_WRAPPER_TOKENS.has(tok)) continue;
+    if (/^[a-z0-9]+$/.test(tok) ? tok.length >= 2 : tok.length >= 2) {
+      primarySet.add(tok);
+    }
+  }
+
+  const secondarySet = new Set<string>();
+  const textParts: string[] = [];
+  if (manifest?.description) textParts.push(String(manifest.description));
+  if (Array.isArray(manifest?.functions)) {
+    for (const fn of manifest.functions) {
+      if (fn?.name) textParts.push(String(fn.name));
+      if (fn?.description) textParts.push(String(fn.description));
+    }
+  }
+
+  for (const part of textParts) {
+    for (const tok of splitIdentifierTokens(part)) {
+      if (primarySet.has(tok) || DYNAMIC_WRAPPER_TOKENS.has(tok) || DYNAMIC_STOPWORDS.has(tok)) continue;
+      const isAscii = /^[a-z0-9]+$/.test(tok);
+      if (isAscii ? tok.length >= 4 : tok.length >= 2) {
+        secondarySet.add(tok);
+      }
+    }
+  }
+
+  return {
+    primaryTokens: Array.from(primarySet),
+    secondaryTokens: Array.from(secondarySet),
+  };
+}
+
 /**
  * Compute Document Frequency (how many candidate skills share each keyword) for IDF weighting.
  */
@@ -56,6 +145,12 @@ function buildKeywordDocumentFrequency(
     if (manifest && Array.isArray(manifest.keywords)) {
       for (const kw of manifest.keywords) {
         if (typeof kw === 'string') seen.add(kw.toLowerCase());
+      }
+    }
+    if (isDynamicSkillManifest(skill, manifest, skillSeeds)) {
+      const { primaryTokens } = extractDynamicToolTokens(skill, manifest);
+      for (const tok of primaryTokens) {
+        seen.add(tok);
       }
     }
     for (const term of seen) {
@@ -140,6 +235,30 @@ export class SkillScorer {
           const lengthFactor = kw.length <= 1 ? 0.5 : 1.0;
           const weight = (2.0 / Math.sqrt(docFreq)) * lengthFactor;
           addScore(skill, weight);
+        }
+      }
+
+      if (isDynamicSkillManifest(skill, manifest, skillSeeds)) {
+        const { primaryTokens, secondaryTokens } = extractDynamicToolTokens(skill, manifest);
+        for (const tok of primaryTokens) {
+          if (hasWordBoundaryMatch(searchTarget, tok)) {
+            const docFreq = df.get(tok) || 1;
+            addScore(skill, 2.2 / Math.sqrt(docFreq));
+          }
+        }
+        let secondaryScore = 0;
+        for (const tok of secondaryTokens) {
+          if (hasWordBoundaryMatch(searchTarget, tok)) {
+            const docFreq = df.get(tok) || 1;
+            secondaryScore += 0.75 / Math.sqrt(docFreq);
+            if (secondaryScore >= 1.8) {
+              secondaryScore = 1.8;
+              break;
+            }
+          }
+        }
+        if (secondaryScore > 0) {
+          addScore(skill, secondaryScore);
         }
       }
     }

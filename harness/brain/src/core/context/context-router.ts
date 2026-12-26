@@ -11,7 +11,7 @@ import { INITIAL_SKILL_SEEDS, INITIAL_CONVERSATIONAL_PATTERNS, HYDRATED_TOOL_TTL
 import intentDict from '../intent/intent-dictionary.js';
 import semanticMatcher from '../intent/semantic-matcher.js';
 import skillbookManager from '../../agent-tools/index.js';
-import skillScorer from './skill-scorer.js';
+import skillScorer, { extractDynamicToolTokens } from './skill-scorer.js';
 import type { Session, ContextPlan, StandardSkill } from 'types';
 
 export type { ContextPlan, StandardSkill };
@@ -188,7 +188,7 @@ export class ContextRouter {
     // Short greetings, capability/advisory questions without action verbs, and zero tool hints
     // Character chat and conversation-only profiles always stay in Tier 0 unless tool hints are present
     const isConversational = this._isConversationalText(text);
-    const hasExplicitToolHint = this._hasToolHint(text);
+    const hasExplicitToolHint = this._hasToolHint(text, dynamicExtSkills);
     const isCapabilityQuestion = this._isCapabilityQuestion(text);
     const isExplicitTier0 = explicitTier === 0;
     const isCharacterQuery = isCharOrChat && !profileHasTools && !hasExplicitToolHint;
@@ -299,7 +299,7 @@ export class ContextRouter {
     return false;
   }
 
-  _hasToolHint(text: string): boolean {
+  _hasToolHint(text: string, dynamicSkills: string[] = []): boolean {
     if (!text) return false;
     const lower = text.toLowerCase();
     const strongHints = [
@@ -312,7 +312,28 @@ export class ContextRouter {
       'desktop', 'screen', 'screenshot', 'capture', 'click', 'mouse', 'drag', 'window', 'focus', 'hotkey', 'photoshop',
       'chrome', 'browser', 'vscode', 'open', 'launch', 'computer use', 'voice-control', 'tts', 'stt', 'speak aloud', 'read aloud', 'microphone', '음성 제어', '음성으로', '마이크', '읽어줘', '받아쓰기'
     ];
-    return strongHints.some((h) => lower.includes(h));
+    if (strongHints.some((h) => lower.includes(h))) return true;
+    for (const skillName of dynamicSkills) {
+      const lowerSkill = String(skillName || '').toLowerCase();
+      if (!lowerSkill) continue;
+      const escapedFull = lowerSkill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp(`(?:^|[^a-z0-9_])${escapedFull}(?:$|[^a-z0-9_])`, 'i').test(lower)) {
+        return true;
+      }
+      const { primaryTokens } = extractDynamicToolTokens(skillName, skillbookManager[skillName]);
+      for (const tok of primaryTokens) {
+        if (/^[a-z0-9]+$/.test(tok) && tok.length < 3) continue;
+        const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (
+          /^[a-z0-9_.-]+$/i.test(tok)
+            ? new RegExp(`(?:^|[^a-z0-9_])${escaped}(?:$|[^a-z0-9_])`, 'i').test(lower)
+            : lower.includes(tok)
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   _selectSkillsByKeywords(

@@ -209,8 +209,46 @@ async function runTests() {
     try {
       const mcpPlan = contextRouter.route('Check mcp_github open issues please', {});
       assert.ok(mcpPlan.activeSkills.includes('mcp_github'), 'ContextRouter must dynamically include registered MCP/plugin tools');
+      const naturalMcpPlan = contextRouter.route('Check github open issues please', {});
+      assert.ok(
+        naturalMcpPlan.activeSkills.includes('mcp_github'),
+        'ContextRouter must route dynamic MCP tools by natural server name token without mcp_ prefix'
+      );
+      const greetingPlan = contextRouter.route('hello', {});
+      assert.strictEqual(greetingPlan.tier, 0, 'Pure greeting must stay in Tier 0');
+      assert.strictEqual(greetingPlan.activeSkills.length, 0, 'Pure greeting must not activate dynamic tools');
     } finally {
       agentTools.unregister('mcp_github');
+    }
+
+    agentTools.register(
+      'yongyeon_world',
+      {
+        name: 'yongyeon_world',
+        category: 'plugin',
+        description: 'Inspect and manage the Yongyeon sanctuary server lifecycle',
+        functions: [
+          {
+            name: 'statusAsync',
+            description: 'Inspect Yongyeon sanctuary server status',
+            riskTier: 1,
+            parameters: { type: 'object', properties: {} },
+          },
+        ],
+      },
+      { statusAsync: async () => ({ running: false }) },
+      undefined,
+      'object'
+    );
+    try {
+      const pluginPlan = contextRouter.route('yongyeon status', {});
+      assert.strictEqual(pluginPlan.tier, 1, 'Short dynamic plugin request must escape Tier 0');
+      assert.ok(
+        pluginPlan.activeSkills.includes('yongyeon_world'),
+        'ContextRouter must activate dynamic plugin tool via extracted primary token'
+      );
+    } finally {
+      agentTools.unregister('yongyeon_world');
     }
 
     const tmpMemDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-prof-xml-'));

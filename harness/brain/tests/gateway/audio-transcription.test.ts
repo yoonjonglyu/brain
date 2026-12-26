@@ -120,7 +120,9 @@ test('voice.transcribeAudioFileAsync reads local audio files using injected audi
   fs.writeFileSync(wavPath, Buffer.from('RIFF-fake-wav'));
 
   const prevGem = process.env.GEMINI_API_KEY;
+  const prevSttCmd = process.env.BRAIN_STT_CMD;
   process.env.GEMINI_API_KEY = 'test-gem-env';
+  delete process.env.BRAIN_STT_CMD;
   setAudioFetchForTest((async () =>
     new Response(
       JSON.stringify({ candidates: [{ content: { parts: [{ text: '로컬 음성 파일 분석 완료' }] } }] }),
@@ -137,6 +139,8 @@ test('voice.transcribeAudioFileAsync reads local audio files using injected audi
     assert.strictEqual(res.transcript, '로컬 음성 파일 분석 완료');
   } finally {
     setAudioFetchForTest(null);
+    if (prevSttCmd === undefined) delete process.env.BRAIN_STT_CMD;
+    else process.env.BRAIN_STT_CMD = prevSttCmd;
     if (prevGem === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = prevGem;
     fs.rmSync(tmpDir, { recursive: true, force: true });
