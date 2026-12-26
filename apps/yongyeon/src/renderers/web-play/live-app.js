@@ -1,0 +1,427 @@
+// apps/yongyeon/src/renderers/web-play/live-app.js
+// Controller for Aria Live Studio (1인 방송 · 미연시) with real-time 5-viseme audio lip-sync.
+
+import { createLiveStudioStage } from './live-stage.js';
+import { createLipSyncController } from './lipsync-engine.js';
+
+const EMOTION_LABELS = {
+  happy: '기쁨',
+  shy: '수줍음',
+  surprised: '깜짝',
+  thoughtful: '사색',
+  teasing: '장난',
+  resting: '편안함',
+  idle: '평온',
+};
+
+const params = new URLSearchParams(window.location.search);
+const isEmbed = params.get('embed') === '1';
+const shell = document.getElementById('live-shell');
+if (isEmbed) shell?.classList.add('embed-mode');
+
+let liveState = null;
+let stage = null;
+let voiceEnabled = true;
+let voiceName = 'gemini:Leda';
+let lastEmotion = 'happy';
+
+function resolveVoiceParams(rawVoice) {
+  const v = String(rawVoice || '').trim();
+  if (v === 'edge:ko-KR-SunHiNeural@calm') {
+    return { voice: 'edge:ko-KR-SunHiNeural', rate: 0.96, pitch: 1.0 };
+  }
+  if (v.startsWith('edge:')) {
+    return { voice: v, rate: 1.04, pitch: 1.12 };
+  }
+  return { voice: v.startsWith('gemini:') ? v : 'gemini:Leda', rate: 1.0, pitch: 1.0 };
+}
+let idleMonologue = false;
+let busy = false;
+let activeFullText = '';
+let lastSpokenText = '';
+let lastIdleAt = Date.now();
+let idleTimer = null;
+
+const elDialogue = document.getElementById('live-dialogue-text');
+const elEmotion = document.getElementById('live-emotion-chip');
+const elChoices = document.getElementById('live-choices');
+const elChatLog = document.getElementById('live-chat-log');
+const elAffinityVal = document.getElementById('live-affinity-val');
+const elAffinityFill = document.getElementById('live-affinity-fill');
+const elTtsBadge = document.getElementById('live-tts-badge');
+const elSessionTag = document.getElementById('live-session-tag');
+const elWaveBars = Array.from(document.querySelectorAll('#live-wave-bars span'));
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  });
+  return await res.json();
+}
+
+function updateWaveBars(weights) {
+  const v = weights?.volume || 0;
+  const shape = [
+    v * 0.6 + (weights?.ou || 0) * 0.4,
+    weights?.oh || v * 0.8,
+    weights?.aa || v,
+    v * 0.9 + (weights?.ee || 0) * 0.4,
+    weights?.ee || v * 0.75,
+    weights?.ih || v * 0.65,
+    (weights?.aa || 0) * 0.5 + v * 0.4,
+    (weights?.ou || 0) * 0.4 + v * 0.35,
+  ];
+  elWaveBars.forEach((bar, idx) => {
+    const px = 4 + Math.round(Math.min(1, Math.max(0, shape[idx] || 0)) * 14);
+    bar.style.height = `${px}px`;
+  });
+}
+
+const lipSync = createLipSyncController({
+  onWeights: (w) => {
+    stage?.setVisemeWeights?.(w);
+    updateWaveBars(w);
+  },
+  onStateChange: ({ provider, speaking }) => {
+    if (elTtsBadge && speaking && provider) {
+      elTtsBadge.textContent = `음성 출력: ${provider}`;
+    }
+  },
+});
+
+// Drive lip-sync EMA smoothing every animation frame
+let lastTick = performance.now();
+let rafId = 0;
+function tickLipSync(now) {
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastTick) / 1000));
+  lastTick = now;
+  lipSync.step(dt);
+  rafId = requestAnimationFrame(tickLipSync);
+}
+rafId = requestAnimationFrame(tickLipSync);
+
+function setTypewriterProgress(progress) {
+  if (!elDialogue || !activeFullText) return;
+  const count = Math.max(1, Math.ceil(activeFullText.length * Math.min(1, Math.max(0, progress))));
+  elDialogue.textContent = activeFullText.slice(0, count);
+}
+
+function renderChoices(choices = []) {
+  if (!elChoices) return;
+  elChoices.innerHTML = '';
+  for (const label of choices.slice(0, 3)) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'choice-btn';
+    btn.textContent = label;
+    btn.addEventListener('click', () => sendLiveMessage(label));
+    elChoices.appendChild(btn);
+  }
+}
+
+function renderChatLog(turns = []) {
+  if (!elChatLog) return;
+  elChatLog.innerHTML = '';
+  for (const t of turns) {
+    const div = document.createElement('div');
+    div.className = `chat-bubble role-${t.role}`;
+    const meta = document.createElement('div');
+    meta.className = 'chat-meta';
+    const who = document.createElement('span');
+    who.textContent = t.role === 'aria' ? 'Aria · 청룡' : '나';
+    const extra = document.createElement('span');
+    extra.textContent = t.role === 'aria' ? (EMOTION_LABELS[t.emotion] || t.emotion || '') : '';
+    meta.append(who, extra);
+    const body = document.createElement('div');
+    body.textContent = t.text;
+    div.append(meta, body);
+    elChatLog.appendChild(div);
+  }
+  elChatLog.scrollTop = elChatLog.scrollHeight;
+}
+
+function applyLiveState(next, { speakLatest = false } = {}) {
+  if (!next) return;
+  liveState = next;
+  voiceEnabled = next.config?.voiceEnabled !== false;
+  voiceName = next.config?.voice || 'gemini:Leda';
+  idleMonologue = Boolean(next.config?.idleMonologue);
+
+  if (elSessionTag) {
+    elSessionTag.textContent = next.sessionId || 'aria-live-studio';
+  }
+  if (elAffinityVal) elAffinityVal.textContent = `${next.affinity ?? 68}%`;
+  if (elAffinityFill) elAffinityFill.style.width = `${Math.max(0, Math.min(100, next.affinity ?? 68))}%`;
+
+  const topicInput = document.getElementById('live-topic-input');
+  if (topicInput && document.activeElement !== topicInput) {
+    topicInput.value = next.config?.topic || '';
+  }
+
+  document.querySelectorAll('.live-pill[data-mode]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === next.config?.mode);
+  });
+  const backdropSel = document.getElementById('live-backdrop');
+  if (backdropSel && next.config?.backdrop) {
+    backdropSel.value = next.config.backdrop;
+    stage?.setBackdrop?.(next.config.backdrop);
+  }
+  const voiceSel = document.getElementById('live-voice-select');
+  if (voiceSel && voiceName) {
+    voiceSel.value = voiceName;
+  }
+
+  const voiceBtn = document.getElementById('btn-live-voice');
+  if (voiceBtn) {
+    voiceBtn.setAttribute('aria-pressed', String(voiceEnabled));
+    voiceBtn.textContent = voiceEnabled ? '🔊 음성 ON' : '🔇 음성 OFF';
+  }
+  const idleBtn = document.getElementById('btn-live-idle');
+  if (idleBtn) {
+    idleBtn.setAttribute('aria-pressed', String(idleMonologue));
+    idleBtn.textContent = idleMonologue ? '🫧 자동 멘트 ON' : '🫧 자동 멘트 OFF';
+  }
+
+  renderChatLog(next.turns || []);
+  renderChoices(next.lastChoices || []);
+
+  const latestAria = [...(next.turns || [])].reverse().find((t) => t.role === 'aria');
+  if (latestAria) {
+    activeFullText = latestAria.text;
+    lastSpokenText = latestAria.text;
+    lastEmotion = latestAria.emotion || 'idle';
+    if (elEmotion) {
+      elEmotion.textContent = EMOTION_LABELS[latestAria.emotion] || '평온';
+    }
+    stage?.setExpression?.(latestAria.expression || 'idle');
+    if (speakLatest) {
+      if (latestAria.motionClip) {
+        stage?.playMotionClip?.(latestAria.motionClip, { once: true });
+      }
+      elDialogue.textContent = '';
+      lipSync.speak(latestAria.text, {
+        muted: !voiceEnabled,
+        emotion: lastEmotion,
+        ...resolveVoiceParams(voiceName),
+        onCharProgress: setTypewriterProgress,
+      });
+    } else if (elDialogue) {
+      elDialogue.textContent = latestAria.text;
+    }
+  }
+}
+
+async function sendLiveMessage(text, { isIdleMonologue = false } = {}) {
+  if (busy) return;
+  const clean = String(text || '').trim();
+  if (!isIdleMonologue && !clean) return;
+  busy = true;
+  lastIdleAt = Date.now();
+  const sendBtn = document.getElementById('btn-live-send');
+  if (sendBtn) sendBtn.disabled = true;
+
+  try {
+    const res = await api('/api/live/chat', {
+      method: 'POST',
+      body: JSON.stringify(isIdleMonologue ? { isIdleMonologue: true } : { message: clean }),
+    });
+    if (res?.ok && res.live) {
+      applyLiveState(res.live, { speakLatest: true });
+    }
+  } finally {
+    busy = false;
+    if (sendBtn) sendBtn.disabled = false;
+  }
+}
+
+async function updateLiveConfig(patch) {
+  const res = await api('/api/live/config', {
+    method: 'POST',
+    body: JSON.stringify(patch),
+  });
+  if (res?.ok && res.live) {
+    applyLiveState(res.live, { speakLatest: false });
+  }
+}
+
+async function init() {
+  const initial = await api('/api/live/state').catch(() => null);
+  const avatarMeta = initial?.avatar?.avatar || null;
+  const avatarUrl = avatarMeta?.url || initial?.avatar?.url || null;
+  const avatarFormat = avatarMeta?.format || 'vrm';
+  const initialBackdrop = initial?.live?.config?.backdrop || 'sanctuary_night';
+
+  if (elTtsBadge && initial?.tts) {
+    elTtsBadge.textContent = `TTS 엔진: ${initial.tts.provider} (${initial.tts.voice})`;
+  }
+
+  const canvas = document.getElementById('live-canvas');
+  stage = await createLiveStudioStage(canvas, {
+    backdrop: initialBackdrop,
+    shot: 'bust',
+    avatarUrl,
+    avatarFormat,
+  });
+
+  if (initial?.ok && initial.live) {
+    applyLiveState(initial.live, { speakLatest: false });
+  }
+
+  // Controls wiring
+  document.querySelectorAll('.live-pill[data-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => updateLiveConfig({ mode: btn.dataset.mode }));
+  });
+
+  document.getElementById('live-backdrop')?.addEventListener('change', (ev) => {
+    const val = ev.target.value;
+    stage?.setBackdrop?.(val);
+    updateLiveConfig({ backdrop: val });
+  });
+
+  document.getElementById('live-voice-select')?.addEventListener('change', (ev) => {
+    voiceName = ev.target.value;
+    updateLiveConfig({ voice: voiceName });
+  });
+
+  document.querySelectorAll('.live-chip[data-shot]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.live-chip[data-shot]').forEach((b) => b.classList.toggle('active', b === btn));
+      stage?.setCameraShot?.(btn.dataset.shot);
+    });
+  });
+
+  document.getElementById('btn-live-voice')?.addEventListener('click', () => {
+    voiceEnabled = !voiceEnabled;
+    if (!voiceEnabled) lipSync.stop();
+    updateLiveConfig({ voiceEnabled });
+  });
+
+  document.getElementById('btn-live-idle')?.addEventListener('click', () => {
+    idleMonologue = !idleMonologue;
+    lastIdleAt = Date.now();
+    updateLiveConfig({ idleMonologue });
+  });
+
+  const drawer = document.getElementById('live-drawer');
+  const drawerBtn = document.getElementById('btn-live-drawer');
+  const toggleDrawer = (open) => {
+    if (!drawer) return;
+    const next = open ?? drawer.hidden;
+    drawer.hidden = !next;
+    drawerBtn?.setAttribute('aria-expanded', String(next));
+  };
+  drawerBtn?.addEventListener('click', () => toggleDrawer());
+  document.getElementById('btn-drawer-close')?.addEventListener('click', () => toggleDrawer(false));
+
+  document.getElementById('btn-live-reset')?.addEventListener('click', async () => {
+    lipSync.stop();
+    const res = await api('/api/live/reset', { method: 'POST', body: JSON.stringify({}) });
+    if (res?.ok && res.live) applyLiveState(res.live, { speakLatest: true });
+  });
+
+  const toggleHud = () => {
+    const hidden = shell?.classList.toggle('hud-hidden');
+    const restoreBtn = document.getElementById('btn-hud-restore');
+    if (restoreBtn) restoreBtn.hidden = !hidden;
+  };
+  document.getElementById('btn-live-hud')?.addEventListener('click', toggleHud);
+  document.getElementById('btn-hud-restore')?.addEventListener('click', toggleHud);
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key.toLowerCase() === 'h' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+      toggleHud();
+    }
+  });
+
+  elDialogue?.addEventListener('click', () => {
+    if (activeFullText) elDialogue.textContent = activeFullText;
+  });
+
+  document.getElementById('btn-live-replay')?.addEventListener('click', () => {
+    if (!lastSpokenText) return;
+    elDialogue.textContent = '';
+    lipSync.speak(lastSpokenText, {
+      muted: !voiceEnabled,
+      emotion: lastEmotion,
+      ...resolveVoiceParams(voiceName),
+      onCharProgress: setTypewriterProgress,
+    });
+  });
+
+  document.querySelectorAll('.react-btn[data-react]').forEach((btn) => {
+    btn.addEventListener('click', () => sendLiveMessage(btn.dataset.react));
+  });
+
+  document.getElementById('live-chat-form')?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const input = document.getElementById('live-chat-input');
+    const val = input?.value?.trim();
+    if (!val) return;
+    input.value = '';
+    sendLiveMessage(val);
+  });
+
+  document.getElementById('live-topic-form')?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const input = document.getElementById('live-topic-input');
+    const topic = input?.value?.trim();
+    if (topic) updateLiveConfig({ topic });
+  });
+
+  // Web Speech mic input (PTT)
+  const micBtn = document.getElementById('btn-live-mic');
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (micBtn && SpeechRec) {
+    let rec = null;
+    micBtn.addEventListener('click', () => {
+      if (rec) {
+        try { rec.stop(); } catch {}
+        rec = null;
+        micBtn.classList.remove('recording');
+        return;
+      }
+      rec = new SpeechRec();
+      rec.lang = 'ko-KR';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      micBtn.classList.add('recording');
+      rec.onresult = (ev) => {
+        const transcript = ev.results?.[0]?.[0]?.transcript?.trim();
+        if (transcript) {
+          const input = document.getElementById('live-chat-input');
+          if (input) input.value = transcript;
+          sendLiveMessage(transcript);
+        }
+      };
+      rec.onend = () => {
+        rec = null;
+        micBtn.classList.remove('recording');
+      };
+      rec.onerror = () => {
+        rec = null;
+        micBtn.classList.remove('recording');
+      };
+      rec.start();
+    });
+  } else if (micBtn) {
+    micBtn.disabled = true;
+    micBtn.title = '이 브라우저는 음성 인식을 지원하지 않습니다';
+  }
+
+  // Optional Idle Monologue (strictly OFF by default!)
+  idleTimer = setInterval(() => {
+    if (!idleMonologue || busy || lipSync.isSpeaking()) return;
+    if (Date.now() - lastIdleAt >= 42_000) {
+      sendLiveMessage('', { isIdleMonologue: true });
+    }
+  }, 5000);
+
+  window.addEventListener('beforeunload', () => {
+    clearInterval(idleTimer);
+    cancelAnimationFrame(rafId);
+    lipSync.destroy();
+    stage?.destroy();
+  });
+}
+
+init();

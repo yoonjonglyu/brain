@@ -29,6 +29,7 @@
       <nav class="primary-tabs" aria-label="주 탐색">
         <button class="nav-tab active" data-tab="feed">동행 피드 <span class="nav-badge" id="badge-pending" hidden>0</span></button>
         <button class="nav-tab" data-tab="sanctuary">3D 용연 · 작업</button>
+        <button class="nav-tab" data-tab="live">🎙️ 아리아 라이브</button>
         <button class="nav-tab" data-tab="make">만들기 · 예측</button>
       </nav>
 
@@ -202,6 +203,20 @@
             </div>
             <div class="spirits-list" id="spirits-list"></div>
           </aside>
+        </div>
+      </section>
+
+      <!-- TAB 4: Aria Live Studio (1인 방송 · 미연시, lazy-loaded isolated iframe) -->
+      <section class="view" id="view-live">
+        <div class="live-embed-bar">
+          <div>
+            <strong>🎙️ 아리아 라이브 스튜디오</strong>
+            <span class="live-embed-sub">1인 방송 · 미연시 전용 격리 세션 (`aria-live-studio`)</span>
+          </div>
+          <a href="/live" target="_blank" rel="noopener" class="btn btn-sm btn-primary">↗ 새 창으로 열기 (/live)</a>
+        </div>
+        <div class="live-embed-frame">
+          <iframe id="live-studio-iframe" title="아리아 라이브 스튜디오" src="about:blank" data-src="/live?embed=1" allow="microphone; autoplay"></iframe>
         </div>
       </section>
 

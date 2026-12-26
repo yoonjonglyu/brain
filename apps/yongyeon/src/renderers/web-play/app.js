@@ -3,8 +3,25 @@
 
 import { createCanvasStage } from './canvas-stage.js';
 import { createSanctuarySoundscape } from './soundscape.js';
+import { createLipSyncController } from './lipsync-engine.js';
 
 const soundscape = createSanctuarySoundscape();
+const sanctuaryLipSync = createLipSyncController({
+  onWeights: (w) => {
+    stage?.setAriaVisemes?.(w);
+    stage?.setSpeechLevel?.(w.volume || 0);
+  },
+});
+let _lsLastTs = performance.now();
+function _stepSanctuaryLipSync(now) {
+  const dt = Math.min(0.05, Math.max(0.001, (now - _lsLastTs) / 1000));
+  _lsLastTs = now;
+  sanctuaryLipSync.step(dt);
+  requestAnimationFrame(_stepSanctuaryLipSync);
+}
+if (typeof requestAnimationFrame === 'function') {
+  requestAnimationFrame(_stepSanctuaryLipSync);
+}
 
 let world = null;
 let bridge = null;
@@ -48,17 +65,8 @@ function showSpeech(text) {
 }
 
 function speakLocalIfEnabled(text) {
-  if (!voiceReplyEnabled || !('speechSynthesis' in window) || !text) return;
-  try {
-    const voices = window.speechSynthesis.getVoices();
-    const localKo = voices.find((v) => v.localService && v.lang?.toLowerCase().startsWith('ko'));
-    if (!localKo) return; // strictly local-only voice policy
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text.slice(0, 260));
-    u.voice = localKo;
-    u.lang = localKo.lang;
-    window.speechSynthesis.speak(u);
-  } catch {}
+  if (!text) return;
+  sanctuaryLipSync.speak(text, { muted: !voiceReplyEnabled });
 }
 
 function replaceWorldCanvas() {
@@ -83,6 +91,11 @@ function switchTab(tabId) {
         stage?.update(world);
       });
     });
+  } else if (tabId === 'live') {
+    const iframe = document.getElementById('live-studio-iframe');
+    if (iframe && iframe.getAttribute('src') === 'about:blank' && iframe.dataset.src) {
+      iframe.setAttribute('src', iframe.dataset.src);
+    }
   }
 }
 

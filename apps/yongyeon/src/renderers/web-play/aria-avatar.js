@@ -1168,8 +1168,14 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
       }
     }
 
-    const mouthOpen = !reducedMotion && speechTimer > 0
-      ? Math.max(0, Math.sin(elapsed * 16) * 0.5 + 0.5) * Math.min(1, speechTimer * 1.5)
+    const liveMouth = externalVisemes?.volume > 0.015 ? externalVisemes.volume : externalSpeechLevel;
+    const mouthOpen = !reducedMotion
+      ? Math.max(
+          liveMouth,
+          speechTimer > 0
+            ? Math.max(0, Math.sin(elapsed * 16) * 0.5 + 0.5) * Math.min(1, speechTimer * 1.5)
+            : 0
+        )
       : 0;
 
     const effectiveExpr =
@@ -1352,5 +1358,24 @@ export function createAriaAvatar({ theme = 'light' } = {}) {
     });
   }
 
-  return { group, getHeadWorldPosition, setTheme, update, dispose, getStats };
+  let externalSpeechLevel = 0;
+  let externalVisemes = null;
+  function setSpeechLevel(level) {
+    externalSpeechLevel = Math.max(0, Math.min(1, Number(level) || 0));
+  }
+  function setVisemeWeights(weights) {
+    if (!weights || typeof weights !== 'object') {
+      externalVisemes = null;
+      return;
+    }
+    const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
+    const aa = clamp01(weights.aa);
+    const ih = clamp01(weights.ih);
+    const ou = clamp01(weights.ou);
+    const ee = clamp01(weights.ee);
+    const oh = clamp01(weights.oh);
+    externalVisemes = { aa, ih, ou, ee, oh, volume: clamp01(weights.volume ?? Math.max(aa, ih, ou, ee, oh)) };
+  }
+
+  return { group, getHeadWorldPosition, setTheme, update, dispose, getStats, setSpeechLevel, setVisemeWeights };
 }

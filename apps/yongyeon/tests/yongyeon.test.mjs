@@ -1936,3 +1936,147 @@ test('Blender 3D landmark/bot/dragon GLBs and 10 motion clips are valid and serv
     await srv.close();
   }
 });
+
+test('lipsync-engine maps Korean Hangul Jamo & formant spectra to valid 5-vowel visemes', async () => {
+  const {
+    textToVisemeTimeline,
+    sampleVisemeTimeline,
+    computeFormantVisemes,
+  } = await import('../src/renderers/web-play/lipsync-engine.js');
+
+  const tl = textToVisemeTimeline('안녕하세요 아리아예요! Hello world~');
+  assert.ok(tl.length > 10, 'timeline should contain syllable segments');
+  const seen = new Set(tl.map((s) => s.viseme));
+  for (const v of ['aa', 'ih', 'ou', 'ee', 'oh']) {
+    assert.ok(seen.has(v), `expected viseme ${v} in Korean/English phrase, saw: ${[...seen].join(',')}`);
+  }
+
+  const zeroBefore = sampleVisemeTimeline(tl, -0.1);
+  assert.equal(zeroBefore.volume, 0);
+  const midSample = sampleVisemeTimeline(tl, tl[1].startSec + 0.04);
+  assert.ok(midSample.volume > 0 && midSample.volume <= 1);
+  const zeroAfter = sampleVisemeTimeline(tl, tl[tl.length - 1].endSec + 0.5);
+  assert.equal(zeroAfter.volume, 0);
+
+  // Silence yields zeros
+  const silentFreq = new Uint8Array(512);
+  const silentTime = new Uint8Array(1024).fill(128);
+  const silentOut = computeFormantVisemes(silentFreq, silentTime, 48000);
+  assert.equal(silentOut.volume, 0);
+  assert.equal(silentOut.aa, 0);
+
+  // Energetic vowel-like spectrum around F1_high (700Hz) yields non-zero aa/volume
+  const activeFreq = new Uint8Array(512);
+  for (let i = 10; i < 24; i++) activeFreq[i] = 220;
+  const activeTime = new Uint8Array(1024);
+  for (let i = 0; i < activeTime.length; i++) activeTime[i] = Math.round(128 + 60 * Math.sin(i * 0.25));
+  const activeOut = computeFormantVisemes(activeFreq, activeTime, 48000);
+  assert.ok(activeOut.volume > 0.2 && activeOut.volume <= 1);
+  assert.ok(activeOut.aa > 0 || activeOut.oh > 0 || activeOut.ee > 0);
+});
+
+test('live studio parser strips stage tags and HTTP routes enforce isolation & validation', async () => {
+  const { parseLiveStudioReply } = await import('../src/embodiment/live-studio.js');
+  const { sanitizeSpeechText, pcmToWavBuffer, buildGeminiActingPrompt } = await import('../src/voice/tts-engine.js');
+
+  const fakePcm = Buffer.alloc(4800, 1);
+  const wav = pcmToWavBuffer(fakePcm, { sampleRate: 24000 });
+  assert.equal(wav.length, 44 + fakePcm.length);
+  assert.equal(wav.subarray(0, 4).toString('ascii'), 'RIFF');
+  assert.equal(wav.subarray(8, 12).toString('ascii'), 'WAVE');
+  assert.equal(wav.readUInt32LE(24), 24000);
+  const actingPrompt = buildGeminiActingPrompt('안녕 **아리아** [emotion:shy]', 'shy');
+  assert.match(actingPrompt, /bashful/i);
+  assert.ok(!actingPrompt.includes('['), 'acting prompt must strip stage markup');
+
+  const parsed = parseLiveStudioReply(
+    '오늘 방송도 반가워! [emotion:shy] [motion:emote_warm_wave] [choices: 귀엽네 | 차 마시자 | 주제 바꿔줘]',
+    { mode: 'visual_novel', message: '안녕' }
+  );
+  assert.equal(parsed.emotion, 'shy');
+  assert.equal(parsed.expression, 'shy');
+  assert.equal(parsed.motionClip, 'emote_warm_wave');
+  assert.equal(parsed.choices.length, 3);
+  assert.ok(!parsed.cleanReply.includes('['), 'stage tags must be stripped from reply');
+  assert.equal(sanitizeSpeechText('안녕 **아리아** [emotion:happy] https://example.com'), '안녕 아리아');
+
+  const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false });
+  const { port } = await srv.start();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const htmlRes = await fetch(`${base}/live`);
+    assert.equal(htmlRes.status, 200);
+    assert.match(htmlRes.headers.get('content-type') || '', /text\/html/);
+    const html = await htmlRes.text();
+    assert.match(html, /아리아 라이브/);
+
+    const ttsStatus = await (await fetch(`${base}/api/voice/status`)).json();
+    assert.equal(ttsStatus.ok, true);
+    assert.equal(ttsStatus.providers.browserFallback, true);
+
+    const badTts = await fetch(`${base}/api/voice/tts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: '   ' }),
+    });
+    assert.equal(badTts.status, 400);
+
+    const badOrigin = await fetch(`${base}/api/voice/tts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+      body: JSON.stringify({ text: 'hello' }),
+    });
+    assert.equal(badOrigin.status, 403);
+
+    const beforeWorld = await (await fetch(`${base}/api/world/state`)).json();
+    const beforeTick = beforeWorld.world.clock.tickSeq;
+    const beforeEvents = (await (await fetch(`${base}/api/world/events`)).json()).events.length;
+
+    const liveState0 = await (await fetch(`${base}/api/live/state`)).json();
+    assert.equal(liveState0.ok, true);
+    assert.equal(liveState0.live.config.idleMonologue, false);
+
+    const legacyCfg = await (await fetch(`${base}/api/live/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'visual_novel' }),
+    })).json();
+    assert.equal(legacyCfg.live.config.mode, 'broadcast', 'legacy visual_novel mode must normalize to broadcast');
+
+    const cfgRes = await (await fetch(`${base}/api/live/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'study_with_me', backdrop: 'studio_desk', topic: '달빛 차회' }),
+    })).json();
+    assert.equal(cfgRes.live.config.mode, 'study_with_me');
+    assert.equal(cfgRes.live.config.backdrop, 'studio_desk');
+    assert.equal(cfgRes.live.config.topic, '달빛 차회');
+
+    const chatRes = await (await fetch(`${base}/api/live/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: '따뜻한 차 한 잔 마시자' }),
+    })).json();
+    assert.equal(chatRes.ok, true);
+    assert.ok(chatRes.turn.text.length > 0);
+    assert.ok(Array.isArray(chatRes.turn.choices) && chatRes.turn.choices.length >= 2);
+    assert.equal(chatRes.turn.motionClip, 'emote_tea_ceremony');
+
+    // STRICT SESSION ISOLATION: sanctuary tickSeq and events MUST be untouched
+    const afterWorld = await (await fetch(`${base}/api/world/state`)).json();
+    const afterEvents = (await (await fetch(`${base}/api/world/events`)).json()).events.length;
+    assert.equal(afterWorld.world.clock.tickSeq, beforeTick, 'live chat must NOT advance sanctuary tickSeq');
+    assert.equal(afterEvents, beforeEvents, 'live chat must NOT pollute sanctuary event log');
+
+    const resetRes = await (await fetch(`${base}/api/live/reset`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })).json();
+    assert.equal(resetRes.ok, true);
+    assert.notEqual(resetRes.live.sessionId, liveState0.live.sessionId, 'reset must rotate isolated sessionId');
+    assert.equal(resetRes.live.turns.length, 1);
+  } finally {
+    await srv.close();
+  }
+});

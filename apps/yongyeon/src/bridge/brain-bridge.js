@@ -10,6 +10,12 @@ import { resolveBrainDataDir } from '../store/sqlite-store.js';
 import { getEntity, getZone, sanitizePublicText } from '../kernel/rules.js';
 import { projectBrainSnapshotToActions } from '../embodiment/mapper.js';
 import { SANCTUARY_ACTION_GUIDE, parseAriaChoreography } from '../embodiment/choreography.js';
+import {
+  buildLiveStudioPrompt,
+  buildLocalLiveReply,
+  buildIdleMonologue,
+  parseLiveStudioReply,
+} from '../embodiment/live-studio.js';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const VALID_STICKERS = new Set(['idle', 'working', 'observing', 'awaiting', 'sweating', 'success', 'resting']);
@@ -694,6 +700,52 @@ export class BrainBridgeClient {
       actions: local.suggestedAction ? [local.suggestedAction] : [],
       choreography: parsed,
     };
+  }
+
+  async chatInLiveStudio(message, { sessionId = 'aria-live-studio-r1', studioState = {}, worldState = null, isIdleMonologue = false } = {}) {
+    if (isIdleMonologue) {
+      return buildIdleMonologue({ studioState });
+    }
+    const cleanMsg = sanitizePublicText(message, 400);
+    if (this.enableApi && (this.mode === 'brain-api' || !this.lastError)) {
+      try {
+        const prompt = buildLiveStudioPrompt(cleanMsg, studioState, worldState);
+        const res = await fetch(`${this.apiUrl}/v1/sessions/${encodeURIComponent(sessionId)}/chat`, {
+          method: 'POST',
+          headers: this._headers(),
+          body: JSON.stringify({ message: prompt, input: prompt }),
+          redirect: 'error',
+          signal: AbortSignal.timeout(45_000),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const rawReply = sanitizePublicText(data?.output || data?.response || data?.reply || '', 900);
+          if (rawReply) {
+            this.mode = 'brain-api';
+            const parsed = parseLiveStudioReply(rawReply, {
+              mode: studioState?.mode || 'broadcast',
+              message: cleanMsg,
+            });
+            return {
+              source: 'brain-api',
+              reply: parsed.cleanReply,
+              emotion: parsed.emotion,
+              expression: parsed.expression,
+              motionClip: parsed.motionClip,
+              choices: parsed.choices,
+              moodDelta: parsed.emotion === 'happy' || parsed.emotion === 'shy' ? 2 : 1,
+            };
+          }
+        }
+      } catch {
+        // Fall through to grounded local live studio dialogue
+      }
+    }
+    return buildLocalLiveReply(cleanMsg, {
+      studioState,
+      worldState,
+      dollProfile: this.lastDollProfile,
+    });
   }
 
   startEventStream(onEvent) {

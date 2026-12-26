@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>아리아 라이브 — 용연 1인 방송 · 미연시 스튜디오</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+      "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.7.0/lib/three-vrm.module.min.js"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="/live.css" />
+</head>
+<body>
+  <div class="live-shell" id="live-shell">
+    <canvas id="live-canvas" aria-label="아리아 라이브 3D 스튜디오"></canvas>
+
+    <!-- Top Broadcast Bar -->
+    <header class="live-topbar" id="live-topbar">
+      <div class="live-brand">
+        <span class="on-air-pill"><span class="on-air-dot"></span> ON AIR</span>
+        <strong>아리아 라이브</strong>
+        <span class="live-session-tag" id="live-session-tag">isolated</span>
+      </div>
+
+      <div class="live-mode-group" role="group" aria-label="방송 모드">
+        <button type="button" class="live-pill active" data-mode="broadcast">🎙️ 방송</button>
+        <button type="button" class="live-pill" data-mode="study_with_me">📖 함께 작업</button>
+      </div>
+
+      <div class="live-controls">
+        <select id="live-backdrop" class="live-select" aria-label="스튜디오 배경">
+          <option value="sanctuary_night">밤빛 용연</option>
+          <option value="studio_desk">방송 데스크</option>
+          <option value="moon_window">달빛 창가</option>
+          <option value="chroma_green">OBS 크로마키</option>
+        </select>
+
+        <div class="live-shot-group" role="group" aria-label="카메라 구도">
+          <button type="button" class="live-chip active" data-shot="bust">클로즈업</button>
+          <button type="button" class="live-chip" data-shot="half">반신</button>
+          <button type="button" class="live-chip" data-shot="full">전신</button>
+        </div>
+
+        <button type="button" class="live-btn" id="btn-live-voice" aria-pressed="true" title="음성 TTS + 실시간 립싱크 토글">🔊 음성 ON</button>
+        <button type="button" class="live-btn" id="btn-live-idle" aria-pressed="false" title="무응답 시 자동 방송 멘트 (기본 OFF)">🫧 자동 멘트 OFF</button>
+        <button type="button" class="live-btn" id="btn-live-drawer" aria-expanded="false" title="방송 채팅/호감도 패널">채팅 로그</button>
+        <button type="button" class="live-btn" id="btn-live-reset" title="라이브 세션 대화 초기화">초기화</button>
+        <button type="button" class="live-btn" id="btn-live-hud" title="HUD 숨기기/보이기 (H키, OBS용)">HUD</button>
+        <a href="/" class="live-btn live-link-home" id="live-home-link">← 용연</a>
+      </div>
+    </header>
+
+    <!-- Collapsible Broadcast Chat & Affinity Drawer -->
+    <aside class="live-drawer" id="live-drawer" hidden>
+      <div class="drawer-head">
+        <div>
+          <h3>방송 채팅 로그</h3>
+          <p class="drawer-sub" id="live-tts-badge">TTS 확인 중...</p>
+        </div>
+        <button type="button" class="live-btn-icon" id="btn-drawer-close" aria-label="닫기">✕</button>
+      </div>
+
+      <div class="affinity-box">
+        <div class="affinity-row">
+          <span>유대 · 분위기</span>
+          <strong id="live-affinity-val">68%</strong>
+        </div>
+        <div class="affinity-track">
+          <div class="affinity-fill" id="live-affinity-fill" style="width:68%"></div>
+        </div>
+        <form class="topic-form" id="live-topic-form">
+          <input id="live-topic-input" type="text" maxlength="80" placeholder="오늘의 방송 주제..." />
+          <button type="submit" class="live-btn">변경</button>
+        </form>
+        <div class="topic-form" style="margin-top:6px;">
+          <select id="live-voice-select" class="live-select" aria-label="아리아 목소리" style="width:100%;">
+            <option value="gemini:Leda">아리아 · 레다 (발랄·청량 연기형 · 추천)</option>
+            <option value="gemini:Aoede">아리아 · 아오이데 (부드럽고 다정 · 연기형)</option>
+            <option value="gemini:Zephyr">아리아 · 제퍼 (활기찬 방송 톤 · 연기형)</option>
+            <option value="gemini:Callirrhoe">아리아 · 칼리로에 (편안한 심야 톤 · 연기형)</option>
+            <option value="edge:ko-KR-SunHiNeural">선희 (Edge 기본 TTS)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="live-chat-log" id="live-chat-log"></div>
+    </aside>
+
+    <!-- Bottom Visual-Novel Dialogue & Floating Choices -->
+    <section class="live-vn-overlay" id="live-vn-overlay">
+      <div class="live-choices" id="live-choices" role="group" aria-label="미연시 선택지"></div>
+
+      <article class="live-dialogue-box" id="live-dialogue-box">
+        <div class="dialogue-head">
+          <div class="speaker-wrap">
+            <span class="speaker-name">Aria · 청룡</span>
+            <span class="emotion-chip" id="live-emotion-chip">기쁨</span>
+          </div>
+          <div class="dialogue-head-right">
+            <div class="wave-bars" id="live-wave-bars" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <button type="button" class="live-btn-sm" id="btn-live-replay" title="방금 대사 다시 듣기">🔊 다시 듣기</button>
+          </div>
+        </div>
+
+        <p class="dialogue-text" id="live-dialogue-text" title="클릭하면 전체 대사를 즉시 표시합니다">아리아 라이브 스튜디오를 준비 중이에요...</p>
+
+        <div class="dialogue-reactions">
+          <button type="button" class="react-btn" data-react="안녕! 오늘도 방송 화이팅!" title="인사">👋 인사</button>
+          <button type="button" class="react-btn" data-react="따뜻한 차 한 잔 마시자" title="차">🍵 차</button>
+          <button type="button" class="react-btn" data-react="오늘따라 정말 귀엽네!" title="칭찬">✨ 감탄</button>
+          <button type="button" class="react-btn" data-react="오늘 목표 해냈어! 축하해줘" title="축하">🎉 축하</button>
+          <button type="button" class="react-btn" data-react="잠깐 쉬면서 이야기하자" title="휴식">🌙 휴식</button>
+        </div>
+
+        <form class="live-input-row" id="live-chat-form">
+          <input id="live-chat-input" type="text" maxlength="400" autocomplete="off" placeholder="아리아에게 말을 걸거나 채팅을 남겨 보세요..." />
+          <button type="button" class="live-btn-icon" id="btn-live-mic" title="음성 입력 (Web Speech)" aria-label="음성 입력">🎙️</button>
+          <button type="submit" class="live-send-btn" id="btn-live-send">전송</button>
+        </form>
+      </article>
+    </section>
+
+    <!-- Subtle hint shown only when HUD is hidden -->
+    <button type="button" class="hud-restore-pill" id="btn-hud-restore" hidden>HUD 보기 (H)</button>
+  </div>
+
+  <script type="module" src="/live-app.js"></script>
+</body>
+</html>

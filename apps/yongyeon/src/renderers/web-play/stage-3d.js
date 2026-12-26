@@ -2357,6 +2357,10 @@ export async function createStage3D(
     activeAvatar?.setSpeechLevel?.(level);
   }
 
+  function setAriaVisemes(weights) {
+    activeAvatar?.setVisemeWeights?.(weights);
+  }
+
   function captureScreenshot() {
     try {
       renderer.render(scene, camera);
@@ -2395,6 +2399,7 @@ export async function createStage3D(
     playMotionClip,
     getMotionState,
     setSpeechLevel,
+    setAriaVisemes,
     captureScreenshot,
   };
 
@@ -2415,6 +2420,7 @@ export async function createStage3D(
     playMotionClip,
     getMotionState,
     setSpeechLevel,
+    setAriaVisemes,
     captureScreenshot,
     destroy() {
       renderer.setAnimationLoop(null);

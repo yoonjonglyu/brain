@@ -1235,6 +1235,13 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
           } else if (effectiveExpr === 'awaiting') {
             setExpr(mgr, ['surprised'], 0.25);
             setExpr(mgr, ['relaxed', 'fun'], 0.35);
+          } else if (effectiveExpr === 'shy') {
+            setExpr(mgr, ['happy', 'joy'], 0.48);
+            setExpr(mgr, ['relaxed', 'fun'], 0.36);
+            setExpr(mgr, ['surprised'], 0.14);
+          } else if (effectiveExpr === 'teasing') {
+            setExpr(mgr, ['fun'], 0.68);
+            setExpr(mgr, ['happy', 'joy'], 0.42);
           } else if (effectiveExpr === 'observing') {
             setExpr(mgr, ['relaxed', 'fun'], 0.32);
           } else {
@@ -1245,7 +1252,14 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
 
           setExpr(mgr, ['blink'], blink);
 
-          if (!reducedMotion && (speechTimer > 0 || externalSpeechLevel > 0.02)) {
+          const hasLiveVisemes = Boolean(externalVisemes && externalVisemes.volume > 0.015);
+          if (!reducedMotion && hasLiveVisemes) {
+            setExpr(mgr, ['aa', 'a'], Math.min(1, externalVisemes.aa || 0));
+            setExpr(mgr, ['ih', 'i'], Math.min(1, externalVisemes.ih || 0));
+            setExpr(mgr, ['ou', 'u'], Math.min(1, externalVisemes.ou || 0));
+            setExpr(mgr, ['ee', 'e'], Math.min(1, externalVisemes.ee || 0));
+            setExpr(mgr, ['oh', 'o'], Math.min(1, externalVisemes.oh || 0));
+          } else if (!reducedMotion && (speechTimer > 0 || externalSpeechLevel > 0.02)) {
             const env = Math.max(
               speechTimer > 0 ? Math.min(1, speechTimer * 1.4) : 0,
               externalSpeechLevel
@@ -1267,7 +1281,13 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
 
       // ── 2) 54-Bone Dynamic Living Idle, Motion Clips, Walk & Emotes (verified via Three.js matrixWorld check) ──
       const { armSign, fwdZ } = basis;
-      const speechFactor = speechTimer > 0 ? Math.min(1, speechTimer * 1.4) : 0;
+      const speechFactor = Math.max(
+        speechTimer > 0 ? Math.min(1, speechTimer * 1.4) : 0,
+        externalVisemes?.volume || 0,
+        externalSpeechLevel
+      );
+      const lookYawOff = lookAtOffset ? THREE.MathUtils.clamp(lookAtOffset.x, -1, 1) * 0.24 * armSign : 0;
+      const lookPitchOff = lookAtOffset ? THREE.MathUtils.clamp(lookAtOffset.y, -1, 1) * 0.14 * fwdZ : 0;
       const useProceduralEmote = Boolean(activeEmote && !EMOTE_CLIP_MAP[activeEmote]);
       const useMotionClip = !isWalking && !useProceduralEmote && motionPlayer.hasAnyClips();
       const clipSample = useMotionClip
@@ -1305,8 +1325,8 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
           setBoneRot(vrm, 'head', hx, hy, hz, poseAlpha);
         } else {
           const speechHeadX = motion && speechFactor > 0.01 ? Math.sin(elapsed * 3.2) * 0.03 * speechFactor * fwdZ : 0;
-          setBoneRot(vrm, 'neck', neckR[0], neckR[1], neckR[2], poseAlpha);
-          setBoneRot(vrm, 'head', headR[0] + speechHeadX, headR[1], headR[2], poseAlpha);
+          setBoneRot(vrm, 'neck', neckR[0] + lookPitchOff * 0.35, neckR[1] + lookYawOff * 0.35, neckR[2], poseAlpha);
+          setBoneRot(vrm, 'head', headR[0] + speechHeadX + lookPitchOff * 0.65, headR[1] + lookYawOff * 0.65, headR[2], poseAlpha);
         }
 
         const sp = motion && speechFactor > 0.01 ? Math.sin(elapsed * 4.4) : 0;
@@ -1476,6 +1496,10 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
         headY = mappedFace.headPose.yaw * armSign;
         headZ = mappedFace.headPose.roll * armSign;
         neckY = headY * 0.35;
+      } else {
+        headX += lookPitchOff * 0.65;
+        headY += lookYawOff * 0.65;
+        neckY += lookYawOff * 0.35;
       }
 
       if (hipsNodeForBase && baseHipsPos) {
@@ -1562,8 +1586,37 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
   }
 
   let externalSpeechLevel = 0;
+  let externalVisemes = null;
+  let lookAtOffset = null;
+
   function setSpeechLevel(level) {
     externalSpeechLevel = Math.max(0, Math.min(1, Number(level) || 0));
+  }
+
+  function setVisemeWeights(weights) {
+    if (!weights || typeof weights !== 'object') {
+      externalVisemes = null;
+      return;
+    }
+    const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
+    const aa = clamp01(weights.aa);
+    const ih = clamp01(weights.ih);
+    const ou = clamp01(weights.ou);
+    const ee = clamp01(weights.ee);
+    const oh = clamp01(weights.oh);
+    const volume = clamp01(weights.volume ?? Math.max(aa, ih, ou, ee, oh));
+    externalVisemes = { aa, ih, ou, ee, oh, volume };
+  }
+
+  function setLookAtOffset(nx, ny) {
+    if (!Number.isFinite(Number(nx)) || !Number.isFinite(Number(ny))) {
+      lookAtOffset = null;
+      return;
+    }
+    lookAtOffset = {
+      x: Math.max(-1, Math.min(1, Number(nx))),
+      y: Math.max(-1, Math.min(1, Number(ny))),
+    };
   }
 
   function playMotionClip(clipId, opts = {}) {
@@ -1604,6 +1657,8 @@ export async function loadExternalAvatar(url, { format = 'vrm', renderer, theme 
     playMotionClip,
     getMotionState,
     setSpeechLevel,
+    setVisemeWeights,
+    setLookAtOffset,
     _debugRefs: dragonAcc?.refs || null,
     _basis: basis,
   };

@@ -15,6 +15,8 @@ import { buildSanctuaryBrief, executeRoutine, SANCTUARY_ROUTINES } from '../embo
 import { chooseAmbientStep } from '../embodiment/ambient-life.js';
 import { buildHideoutCrewActions, generateBotCollabStep, replyAsHideoutBot } from '../embodiment/hideout-crew.js';
 import { buildOfficeProjection } from '../embodiment/office-projection.js';
+import { createLiveStudioStore } from '../embodiment/live-studio.js';
+import { getTtsStatus, synthesizeSpeech } from '../voice/tts-engine.js';
 import { createPeerGateway } from '../peers/peer-gateway.js';
 import { createPassportAuthority } from '../peers/passport.js';
 import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
@@ -261,6 +263,7 @@ export function createYongyeonServer({
   });
   const passportAuthority = createPassportAuthority({ store: kernel.store });
   const avatarStore = createAvatarStore(dbPath);
+  const liveStudio = createLiveStudioStore({ dbPath });
   const bridge = new BrainBridgeClient({
     ...bridgeOptions,
     enableLocalMirror: enableBrainBridge,
@@ -538,6 +541,117 @@ export function createYongyeonServer({
           ...outcome,
           world: kernel.getViewModel(),
         });
+        return;
+      }
+
+      if (pathname === '/api/voice/status' && method === 'GET') {
+        sendJson(res, 200, { ok: true, ...getTtsStatus() });
+        return;
+      }
+
+      if (pathname === '/api/voice/tts' && method === 'POST') {
+        const body = await readJsonBody(req, 64 * 1024);
+        const text = String(body?.text || '').trim();
+        if (!text) {
+          sendJson(res, 400, { ok: false, error: 'text is required' });
+          return;
+        }
+        if (text.length > 500) {
+          sendJson(res, 400, { ok: false, error: 'text exceeds 500 characters' });
+          return;
+        }
+        const result = await synthesizeSpeech({
+          text,
+          voice: body?.voice ? String(body.voice).slice(0, 80) : undefined,
+          emotion: body?.emotion ? String(body.emotion).slice(0, 32) : 'idle',
+          rate: body?.rate,
+          pitch: body?.pitch,
+        });
+        if (!result.ok) {
+          sendJson(res, 200, { ok: false, fallback: 'browser', reason: result.reason || 'unavailable' });
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': result.contentType || 'audio/wav',
+          'X-TTS-Provider': result.provider || 'local',
+          'X-TTS-Voice': encodeURIComponent(result.voice || 'default'),
+          'Cache-Control': 'no-store',
+        });
+        res.end(result.buffer);
+        return;
+      }
+
+      if (pathname === '/api/live/state' && method === 'GET') {
+        sendJson(res, 200, {
+          ok: true,
+          live: liveStudio.getState(),
+          bridge: bridge.getStatus(),
+          tts: getTtsStatus(),
+          avatar: avatarStore.getInfo(),
+        });
+        return;
+      }
+
+      if (pathname === '/api/live/config' && method === 'POST') {
+        const body = await readJsonBody(req, 32 * 1024);
+        const updated = liveStudio.updateConfig(body || {});
+        broadcast('live_update', { config: updated.config, sessionId: updated.sessionId });
+        sendJson(res, 200, { ok: true, live: updated });
+        return;
+      }
+
+      if (pathname === '/api/live/chat' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req, 64 * 1024);
+        const isIdleMonologue = Boolean(body?.isIdleMonologue);
+        const message = isIdleMonologue ? '' : String(body?.message || '').trim();
+        if (!isIdleMonologue && !message) {
+          sendJson(res, 400, { ok: false, error: 'message is required' });
+          return;
+        }
+        if (message.length > 500) {
+          sendJson(res, 400, { ok: false, error: 'message exceeds 500 characters' });
+          return;
+        }
+        const curLive = liveStudio.getState();
+        const replyInfo = await bridge.chatInLiveStudio(message, {
+          sessionId: liveStudio.getSessionId(),
+          studioState: curLive.config ? { ...curLive.config, affinity: curLive.affinity } : curLive,
+          worldState: kernel.getState(),
+          isIdleMonologue,
+        });
+        const turn = liveStudio.appendTurn({
+          userText: isIdleMonologue ? null : message,
+          reply: replyInfo.reply,
+          emotion: replyInfo.emotion,
+          expression: replyInfo.expression,
+          motionClip: replyInfo.motionClip,
+          choices: replyInfo.choices,
+          source: replyInfo.source,
+          moodDelta: replyInfo.moodDelta || 0,
+        });
+        const nextLive = liveStudio.getState();
+        broadcast('live_turn', { turn, affinity: nextLive.affinity, sessionId: nextLive.sessionId });
+        if (!isIdleMonologue) {
+          bridge.reportSanctuaryInteraction({
+            event: 'live_studio_chat',
+            sourceId: `yy-live-${Date.now()}`,
+            summary: sanitizePublicText(message, 120),
+          }).catch(() => {});
+        }
+        sendJson(res, 200, {
+          ok: true,
+          source: replyInfo.source,
+          turn,
+          live: nextLive,
+        });
+        return;
+      }
+
+      if (pathname === '/api/live/reset' && method === 'POST') {
+        const nextLive = liveStudio.resetSession();
+        broadcast('live_update', { reset: true, sessionId: nextLive.sessionId });
+        sendJson(res, 200, { ok: true, live: nextLive });
         return;
       }
 
@@ -1567,7 +1681,11 @@ export function createYongyeonServer({
 
       // Static web-play assets
       if (method === 'GET' || method === 'HEAD') {
-        const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+        const rel = pathname === '/'
+          ? 'index.html'
+          : pathname === '/live' || pathname === '/live/'
+          ? 'live.html'
+          : pathname.replace(/^\/+/, '');
         const resolved = path.resolve(WEB_DIR, rel);
         if (resolved.startsWith(WEB_DIR + path.sep) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
           const ext = path.extname(resolved).toLowerCase();

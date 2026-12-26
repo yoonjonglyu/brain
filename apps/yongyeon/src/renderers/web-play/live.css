@@ -1,0 +1,525 @@
+/* apps/yongyeon/src/renderers/web-play/live.css */
+/* Dark ink-jade VTuber broadcast & visual-novel studio styling */
+
+:root {
+  --bg-deep: #071318;
+  --glass-bg: rgba(9, 25, 31, 0.72);
+  --glass-border: rgba(114, 222, 194, 0.24);
+  --glass-strong: rgba(8, 22, 28, 0.86);
+  --jade: #5fe0bc;
+  --jade-soft: rgba(95, 224, 188, 0.16);
+  --amber: #f3c96b;
+  --rose: #ff9bb3;
+  --text-main: #edf6f4;
+  --text-dim: #9dbab5;
+  --danger: #ff6b7d;
+  --radius: 16px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-deep);
+  color: var(--text-main);
+  font-family: "Pretendard", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+}
+
+.live-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+#live-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* Top Broadcast Bar */
+.live-topbar {
+  position: fixed;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.live-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.on-air-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 107, 125, 0.2);
+  border: 1px solid rgba(255, 107, 125, 0.55);
+  color: #ffc2ca;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.on-air-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 8px var(--danger);
+  animation: pulse-air 1.8s ease-in-out infinite;
+}
+
+@keyframes pulse-air {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+.live-session-tag {
+  font-size: 11px;
+  color: var(--text-dim);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.live-mode-group,
+.live-shot-group,
+.live-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.live-pill,
+.live-chip,
+.live-btn,
+.live-select {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-main);
+  font-size: 12px;
+  line-height: 1;
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.live-select {
+  padding: 5px 10px;
+  background: rgba(11, 30, 36, 0.9);
+}
+
+.live-pill:hover,
+.live-chip:hover,
+.live-btn:hover {
+  background: rgba(95, 224, 188, 0.18);
+  border-color: var(--glass-border);
+}
+
+.live-pill.active,
+.live-chip.active,
+.live-btn[aria-pressed="true"] {
+  background: var(--jade-soft);
+  border-color: var(--jade);
+  color: #dcfff5;
+}
+
+.live-btn-sm {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-main);
+  font-size: 11px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.live-btn-sm:hover {
+  background: var(--jade-soft);
+  border-color: var(--jade);
+}
+
+.live-btn-icon {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-main);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.live-btn-icon.recording {
+  background: rgba(255, 107, 125, 0.28);
+  border-color: var(--danger);
+}
+
+/* Collapsible Drawer */
+.live-drawer {
+  position: fixed;
+  top: 66px;
+  right: 14px;
+  bottom: 215px;
+  width: min(330px, calc(100vw - 28px));
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+}
+
+.live-drawer[hidden] {
+  display: none;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.drawer-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.drawer-sub {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.affinity-box {
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.affinity-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.affinity-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.affinity-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--jade), var(--rose));
+  transition: width 0.35s ease;
+}
+
+.topic-form {
+  display: flex;
+  gap: 6px;
+}
+
+.topic-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--text-main);
+  font-size: 12px;
+}
+
+.live-chat-log {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-right: 4px;
+}
+
+.chat-bubble {
+  padding: 8px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.chat-bubble.role-aria {
+  background: rgba(95, 224, 188, 0.11);
+  border-color: rgba(95, 224, 188, 0.25);
+}
+
+.chat-bubble .chat-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--text-dim);
+  margin-bottom: 3px;
+}
+
+/* Visual-Novel Overlay */
+.live-vn-overlay {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(860px, calc(100vw - 28px));
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.live-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.choice-btn {
+  appearance: none;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(95, 224, 188, 0.42);
+  background: rgba(10, 30, 36, 0.8);
+  color: #e9fff9;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.choice-btn:hover {
+  transform: translateY(-2px);
+  background: rgba(95, 224, 188, 0.26);
+  border-color: var(--jade);
+}
+
+.live-dialogue-box {
+  padding: 14px 18px 13px;
+  border-radius: 20px;
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.48);
+}
+
+.dialogue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.speaker-wrap,
+.dialogue-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.speaker-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--jade);
+  letter-spacing: 0.02em;
+}
+
+.emotion-chip {
+  font-size: 11px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(243, 201, 107, 0.16);
+  border: 1px solid rgba(243, 201, 107, 0.4);
+  color: var(--amber);
+}
+
+.wave-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 18px;
+}
+
+.wave-bars span {
+  display: block;
+  width: 3px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--jade);
+  transition: height 0.06s linear;
+}
+
+.dialogue-text {
+  margin: 0 0 10px;
+  min-height: 44px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #f4fbf9;
+  cursor: pointer;
+  letter-spacing: -0.01em;
+}
+
+.dialogue-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+
+.react-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-dim);
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.react-btn:hover {
+  color: var(--text-main);
+  background: rgba(95, 224, 188, 0.15);
+  border-color: var(--glass-border);
+}
+
+.live-input-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+#live-chat-input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.34);
+  color: var(--text-main);
+  font-size: 13px;
+  outline: none;
+}
+
+#live-chat-input:focus {
+  border-color: var(--jade);
+  box-shadow: 0 0 0 2px rgba(95, 224, 188, 0.18);
+}
+
+.live-send-btn {
+  appearance: none;
+  height: 38px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #3fd0ab, #259e88);
+  color: #06211c;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.live-send-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+/* HUD hidden mode (OBS) */
+.live-shell.hud-hidden .live-topbar,
+.live-shell.hud-hidden .live-drawer,
+.live-shell.hud-hidden .live-vn-overlay {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud-restore-pill {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 30;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(8, 22, 28, 0.72);
+  color: var(--text-main);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Embed mode inside main Yongyeon tab */
+.live-shell.embed-mode .live-link-home {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .live-topbar {
+    border-radius: 14px;
+    padding: 8px;
+  }
+  .dialogue-text {
+    font-size: 14px;
+  }
+  .choice-btn {
+    font-size: 12px;
+    padding: 6px 12px;
+  }
+}
