@@ -193,3 +193,55 @@ test('Telegram video & video_note extraction and Gemini multimodal video analysi
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('transcribeAudioFilePathAsync retries fallback Gemini audio model on HTTP 404', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-audio-gem-404-'));
+  const oggPath = path.join(tmpDir, 'voice-404-fallback.ogg');
+  fs.writeFileSync(oggPath, Buffer.from('OggS-fake-opus-audio'));
+
+  const calledUrls: string[] = [];
+  const prevAudioModel = process.env.BRAIN_AUDIO_MODEL;
+  delete process.env.BRAIN_AUDIO_MODEL;
+
+  const mockFetch = (async (url: any) => {
+    const u = String(url);
+    calledUrls.push(u);
+    if (calledUrls.length === 1) {
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: 404,
+            message: 'This model is no longer available to new users.',
+          },
+        }),
+        { status: 404, headers: { 'content-type': 'application/json' } }
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: '폴백 모델 음성 인식 성공' }] } }],
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  }) as any;
+
+  try {
+    const res = await transcribeAudioFilePathAsync(oggPath, {
+      sttCmd: '',
+      geminiApiKey: 'test-gemini-key',
+      openaiApiKey: '',
+      groqApiKey: '',
+      fetchFn: mockFetch,
+    });
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.provider, 'gemini-audio');
+    assert.strictEqual(res.transcript, '폴백 모델 음성 인식 성공');
+    assert.strictEqual(calledUrls.length, 2);
+    assert.match(calledUrls[0], /gemini-3\.5-flash-lite/);
+    assert.match(calledUrls[1], /gemini-3\.8-flash/);
+  } finally {
+    if (prevAudioModel === undefined) delete process.env.BRAIN_AUDIO_MODEL;
+    else process.env.BRAIN_AUDIO_MODEL = prevAudioModel;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

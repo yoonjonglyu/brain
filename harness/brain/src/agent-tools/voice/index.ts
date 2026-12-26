@@ -51,6 +51,7 @@ async function runVoiceCommand(
     timeout: timeoutMs,
     windowsHide: true,
     maxBuffer: 2 * 1024 * 1024,
+    env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
   });
   return { stdout: String(stdout || ''), stderr: String(stderr || '') };
 }

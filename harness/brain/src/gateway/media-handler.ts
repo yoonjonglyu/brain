@@ -342,59 +342,80 @@ async function transcribeViaGeminiAsync(
     };
   }
 
-  const model = (process.env.BRAIN_AUDIO_MODEL || 'gemini-2.5-flash').trim();
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const explicitModel = (process.env.BRAIN_AUDIO_MODEL || '').trim();
+  const candidates = Array.from(
+    new Set(
+      [explicitModel, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'].filter(Boolean)
+    )
+  );
   const instruction =
     options.prompt?.trim() ||
     `Transcribe the spoken audio accurately in its original language (hint: ${options.language}). If it is music or contains non-speech audio without clear speech, briefly describe what is heard and transcribe any lyrics. Return only the transcription/description without extra preamble.`;
 
-  const res = await options.fetchFn(endpoint, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: instruction },
-            {
-              inlineData: {
-                mimeType,
-                data: buf.toString('base64'),
+  let lastError = 'Gemini audio request failed.';
+  for (let i = 0; i < candidates.length; i++) {
+    const model = candidates[i];
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await options.fetchFn(endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: instruction },
+              {
+                inlineData: {
+                  mimeType,
+                  data: buf.toString('base64'),
+                },
               },
-            },
-          ],
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.1,
         },
-      ],
-      generationConfig: {
-        temperature: 0.1,
-      },
-    }),
-    signal: AbortSignal.timeout(options.timeoutMs),
-  });
+      }),
+      signal: AbortSignal.timeout(options.timeoutMs),
+    });
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    return {
-      success: false,
-      transcript: '',
-      provider: 'gemini-audio',
-      error: `Gemini audio HTTP ${res.status}${errText ? `: ${errText.slice(0, 200)}` : ''}`,
-    };
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      lastError = `Gemini audio HTTP ${res.status}${errText ? `: ${errText.slice(0, 200)}` : ''}`;
+      if (res.status === 404 && i < candidates.length - 1) {
+        logger.warn(`[MediaHandler] Gemini audio model '${model}' returned 404; retrying fallback '${candidates[i + 1]}'.`);
+        continue;
+      }
+      return {
+        success: false,
+        transcript: '',
+        provider: 'gemini-audio',
+        error: lastError,
+      };
+    }
+
+    const data: any = await res.json();
+    const parts = data?.candidates?.[0]?.content?.parts;
+    const transcript = Array.isArray(parts)
+      ? parts
+          .map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
+          .join('\n')
+          .trim()
+      : '';
+    if (!transcript) {
+      return { success: false, transcript: '', provider: 'gemini-audio', error: 'Empty Gemini audio transcription.' };
+    }
+    return { success: true, transcript, provider: 'gemini-audio' };
   }
 
-  const data: any = await res.json();
-  const parts = data?.candidates?.[0]?.content?.parts;
-  const transcript = Array.isArray(parts)
-    ? parts
-        .map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
-        .join('\n')
-        .trim()
-    : '';
-  if (!transcript) {
-    return { success: false, transcript: '', provider: 'gemini-audio', error: 'Empty Gemini audio transcription.' };
-  }
-  return { success: true, transcript, provider: 'gemini-audio' };
+  return {
+    success: false,
+    transcript: '',
+    provider: 'gemini-audio',
+    error: lastError,
+  };
 }
 
 async function transcribeViaWhisperApiAsync(
@@ -483,7 +504,12 @@ export async function transcribeAudioFilePathAsync(
     try {
       const res = customSttRunner
         ? await customSttRunner(bin, args, { timeout: timeoutMs })
-        : await execFileAsync(bin, args, { timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024 });
+        : await execFileAsync(bin, args, {
+            timeout: timeoutMs,
+            windowsHide: true,
+            maxBuffer: 2 * 1024 * 1024,
+            env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
+          });
       const transcript = String(res.stdout || '').trim();
       if (transcript) {
         return { success: true, transcript, provider: 'local-stt' };
