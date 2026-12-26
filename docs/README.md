@@ -1,9 +1,19 @@
-# Workspace documentation
+# Workspace Documentation
 
-- [Brain harness documentation](../harness/brain/docs/README.md)
-- [한국어 하네스 문서](../harness/brain/docs/README.ko.md)
-- [Adaptive context policy proposal](../harness/brain/docs/ADAPTIVE_CONTEXT_POLICY.md)
-- [Monorepo migration](MONOREPO.md)
+## Start Here
+- [Getting Started (English)](GETTING_STARTED.md)
+- [시작 가이드 (한국어)](GETTING_STARTED.ko.md)
+- [Brain Harness Documentation Index](../harness/brain/docs/README.md) / [한국어](../harness/brain/docs/README.ko.md)
+
+## Product Website & Apps
+- [Official Product Website (`apps/website`)](../apps/website/README.md) — Built with `asharyu-design-react` & `asharyu-design-token` (`pnpm run website:dev`)
+- [Apps Overview (`apps/README.md`)](../apps/README.md)
+
+## Architecture & Proposals
+- [Monorepo Migration](MONOREPO.md)
+- [Adaptive Context Policy Proposal](../harness/brain/docs/ADAPTIVE_CONTEXT_POLICY.md)
+
+## Yongyeon (龍淵) & World Model
 - [용연(龍淵 · Yongyeon) 아키텍처 설계서](YONGYEON_ARCHITECTURE.md)
 - [용연 아지트 (에이전트 컴퍼니 / 버추얼 오피스 & VRChat 게임플레이)](YONGYEON_VIRTUAL_OFFICE.md)
 - [월드 모델 × System 1 판단 모델(Jev) 연동 설계 플랜](WORLD_MODEL_DECISION_PLAN.md)

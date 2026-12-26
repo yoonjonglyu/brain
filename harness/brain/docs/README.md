@@ -4,7 +4,7 @@
 
 # Brain System Architecture Documentation (v2.0.10)
 
-> [Gateway operations](./GATEWAY_OPERATIONS.md) | All paths in architecture documentation are relative to the harness package. The source repository stores it at `harness/brain`.
+> [Getting Started](../../../docs/GETTING_STARTED.md) | [Official Website](../../../apps/website/README.md) | [Gateway operations](./GATEWAY_OPERATIONS.md) | All paths in architecture documentation are relative to the harness package. The source repository stores it at `harness/brain`.
 
 > **Language**: [ English | [한국어](./README.ko.md) ]
 
