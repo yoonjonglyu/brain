@@ -803,7 +803,7 @@ test('Yongyeon serves motion-player.js, motions/manifest.json, and all curated v
     assert.match(mRes.headers.get('content-type') || '', /application\/json/);
     const manifest = await mRes.json();
     assert.equal(manifest.schema, 'yongyeon.vrma.v1');
-    assert.equal(manifest.clips.length, 6);
+    assert.equal(manifest.clips.length, 10);
 
     for (const entry of manifest.clips) {
       const cRes = await fetch(`${baseUrl}/motions/${entry.file}`);
@@ -1879,5 +1879,50 @@ test('Cycle 8 Power CLI supports quests --add, replay --seq, passport-issue, and
     assert.ok(!bkText.includes('tokenHash'));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Blender 3D landmark/bot/dragon GLBs and 10 motion clips are valid and served with caching headers', async () => {
+  const webDir = path.resolve(import.meta.dirname, '../src/renderers/web-play');
+  const expectedGlbs = [
+    'pavilion.glb',
+    'iljumun.glb',
+    'pine.glb',
+    'tea_set.glb',
+    'armillary.glb',
+    'aria_dragon_kit.glb',
+    'hideout_bot.glb',
+  ];
+  for (const name of expectedGlbs) {
+    const fp = path.join(webDir, 'models', name);
+    assert.ok(fs.existsSync(fp), `Missing GLB: ${name}`);
+    const buf = fs.readFileSync(fp);
+    assert.equal(buf.subarray(0, 4).toString('ascii'), 'glTF', `${name} must start with glTF magic header`);
+    assert.ok(buf.length > 1000 && buf.length < 300_000, `${name} should be lean (got ${buf.length} bytes)`);
+  }
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(webDir, 'motions', 'manifest.json'), 'utf8'));
+  assert.equal(manifest.clips.length, 10, 'manifest.json must list 10 clips (6 curated + 4 Blender-authored)');
+  const { sampleClipPose } = await import('../src/renderers/web-play/motion-player.js');
+  for (const entry of manifest.clips) {
+    const clip = JSON.parse(fs.readFileSync(path.join(webDir, 'motions', entry.file), 'utf8'));
+    assert.equal(clip.schema, 'yongyeon.vrma.v1');
+    const pose = sampleClipPose(clip, Math.min(0.5, clip.durationSec * 0.5));
+    assert.ok(pose && typeof pose === 'object', `sampleClipPose must return pose for ${entry.id}`);
+  }
+
+  const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false });
+  const { port } = await srv.start();
+  try {
+    for (const name of expectedGlbs) {
+      const res = await fetch(`http://127.0.0.1:${port}/models/${name}`);
+      assert.equal(res.status, 200, `GET /models/${name} must return 200`);
+      assert.equal(res.headers.get('content-type'), 'model/gltf-binary');
+      assert.equal(res.headers.get('cache-control'), 'public, max-age=3600');
+      const ab = await res.arrayBuffer();
+      assert.equal(Buffer.from(ab).subarray(0, 4).toString('ascii'), 'glTF');
+    }
+  } finally {
+    await srv.close();
   }
 });

@@ -862,6 +862,56 @@ function attachAriaDragonAccessories(vrm, group, avatarHeight, basis) {
     stars.push(star);
   }
 
+  // Upgrade sculpted dragon accessories asynchronously from Blender-crafted /models/aria_dragon_kit.glb
+  // (keeps procedural meshes as instant zero-latency fallback).
+  const kitLoader = new GLTFLoader();
+  kitLoader
+    .loadAsync('/models/aria_dragon_kit.glb')
+    .then((kitGltf) => {
+      if (!headAcc.parent && !tailRoot.parent && !orbGroup.parent) return;
+      const sceneRoot = kitGltf?.scene;
+      if (!sceneRoot) return;
+      const pick = (name) => sceneRoot.getObjectByName(name)?.clone(true) || null;
+      const kitHornL = pick('HornL');
+      const kitHornR = pick('HornR');
+      const kitHairpin = pick('Hairpin');
+      const kitTail = pick('Tail');
+      const kitOrb = pick('SpiritOrb');
+      if (headNode && kitHornL && kitHornR) {
+        const oldHornA = headAcc.getObjectByName('aria-horn-a');
+        const oldHornB = headAcc.getObjectByName('aria-horn-b');
+        if (oldHornA && oldHornB) {
+          kitHornL.position.copy(oldHornA.position);
+          kitHornL.rotation.copy(oldHornA.rotation);
+          kitHornR.position.copy(oldHornB.position);
+          kitHornR.rotation.copy(oldHornB.rotation);
+          headAcc.remove(oldHornA, oldHornB);
+          headAcc.add(kitHornL, kitHornR);
+        }
+      }
+      if (headNode && kitHairpin && hairpinRef) {
+        kitHairpin.position.copy(hairpinRef.position);
+        kitHairpin.rotation.copy(hairpinRef.rotation);
+        headAcc.remove(hairpinRef);
+        headAcc.add(kitHairpin);
+        hairpinRef = kitHairpin;
+      }
+      if (hipsNode && kitTail) {
+        for (const ch of [...tailRoot.children]) tailRoot.remove(ch);
+        kitTail.scale.set(leftX, 1, -fwdZ);
+        tailRoot.add(kitTail);
+      }
+      if (kitOrb) {
+        for (const ch of [...orbGroup.children]) {
+          if (!stars.includes(ch)) orbGroup.remove(ch);
+        }
+        orbGroup.add(kitOrb);
+      }
+    })
+    .catch(() => {
+      // Keep procedural dragon accessories silently on offline/test failure
+    });
+
   return {
     refs: { hornTipRef, hairpinRef, bunRef, tailRoot, tailTipRef, orbGroup },
     setTheme(isNight) {

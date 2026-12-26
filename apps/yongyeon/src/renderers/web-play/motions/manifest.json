@@ -57,6 +57,42 @@
       "durationSec": 2.4,
       "source": "curated-vrm1",
       "file": "emote_celebrate_twirl.vrma.json"
+    },
+    {
+      "id": "idle_pond_sit",
+      "name": "연못가 휴식 앉기",
+      "category": "idle",
+      "loop": true,
+      "durationSec": 6.4,
+      "source": "blender-5.3",
+      "file": "idle_pond_sit.vrma.json"
+    },
+    {
+      "id": "emote_warm_wave",
+      "name": "부드러운 손인사",
+      "category": "emote",
+      "loop": false,
+      "durationSec": 2.8,
+      "source": "blender-5.3",
+      "file": "emote_warm_wave.vrma.json"
+    },
+    {
+      "id": "emote_whiteboard_sketch",
+      "name": "화이트보드 설계 판서",
+      "category": "emote",
+      "loop": false,
+      "durationSec": 3.4,
+      "source": "blender-5.3",
+      "file": "emote_whiteboard_sketch.vrma.json"
+    },
+    {
+      "id": "emote_keyboard_craft",
+      "name": "공방 집중 작업",
+      "category": "emote",
+      "loop": false,
+      "durationSec": 3.2,
+      "source": "blender-5.3",
+      "file": "emote_keyboard_craft.vrma.json"
     }
   ]
 }

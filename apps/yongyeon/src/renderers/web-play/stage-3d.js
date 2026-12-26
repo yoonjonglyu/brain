@@ -7,8 +7,64 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createAriaAvatar } from './aria-avatar.js';
 import { loadExternalAvatar } from './vrm-avatar.js';
+
+const glbTemplateCache = new Map();
+const sharedGlbLoader = new GLTFLoader();
+
+function loadGlbTemplate(url) {
+  if (!glbTemplateCache.has(url)) {
+    glbTemplateCache.set(
+      url,
+      sharedGlbLoader
+        .loadAsync(url)
+        .then((gltf) => {
+          const root = gltf.scene;
+          root.traverse((obj) => {
+            if (obj.isMesh) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+            }
+          });
+          return root;
+        })
+        .catch(() => null)
+    );
+  }
+  return glbTemplateCache.get(url);
+}
+
+function upgradeGroupWithGlb(group, url, { scale = 1, rotY = 0, yOffset = 0, tintColor = null, tintNames = [], keepChildren = [] } = {}) {
+  loadGlbTemplate(url).then((tpl) => {
+    if (!tpl) return;
+    const inst = tpl.clone(true);
+    inst.scale.setScalar(scale);
+    inst.rotation.y = rotY;
+    inst.position.y = yOffset;
+    if (tintColor && tintNames.length > 0) {
+      const col = new THREE.Color(tintColor);
+      inst.traverse((obj) => {
+        if (obj.isMesh && tintNames.some((n) => obj.name.includes(n))) {
+          const m = obj.material?.clone?.();
+          if (m) {
+            if (m.color) m.color.copy(col);
+            if (m.emissive) m.emissive.copy(col);
+            obj.material = m;
+          }
+        }
+      });
+    }
+    const keepSet = new Set(keepChildren);
+    for (const child of [...group.children]) {
+      if (!keepSet.has(child)) {
+        group.remove(child);
+      }
+    }
+    group.add(inst);
+  });
+}
 
 const REDUCED_MOTION =
   typeof window !== 'undefined' &&
@@ -605,6 +661,7 @@ function buildSteppingPaths(stoneMat, stoneDarkMat, woodMat, inkColor) {
       addInkContours(cap, inkColor, 20, 0.52);
       gate.add(leftP, rightP, beam, cap);
       gate.position.set(gx, 0.22, gz);
+      upgradeGroupWithGlb(gate, '/models/iljumun.glb', { scale: 0.96, yOffset: -0.02 });
       group.add(gate);
     }
   }
@@ -877,6 +934,7 @@ export async function createStage3D(
     if (id === 'nest') {
       const pav = makePavilion(roofMat, woodMat, lanternPaperMat, pal.inkEdge, 0.86);
       pav.group.position.set(0, p.y, 0);
+      upgradeGroupWithGlb(pav.group, '/models/pavilion.glb', { scale: 0.86 });
       grp.add(pav.group);
       const lt = new THREE.PointLight(pal.lanternGlow, 1.5, 13);
       lt.position.set(p.x, p.y + 2.1, p.z);
@@ -885,6 +943,7 @@ export async function createStage3D(
     } else if (id === 'archive') {
       const pav = makePavilion(roofMat, woodMat, lanternPaperMat, pal.inkEdge, 0.96);
       pav.group.position.set(0, p.y, 0);
+      upgradeGroupWithGlb(pav.group, '/models/pavilion.glb', { scale: 0.96 });
       grp.add(pav.group);
       const lt = new THREE.PointLight(pal.lanternGlow, 1.55, 14);
       lt.position.set(p.x, p.y + 2.3, p.z);
@@ -893,6 +952,7 @@ export async function createStage3D(
     } else if (id === 'craft') {
       const pav = makePavilion(roofMat, woodMat, lanternPaperMat, pal.inkEdge, 0.9);
       pav.group.position.set(0, p.y, 0);
+      upgradeGroupWithGlb(pav.group, '/models/pavilion.glb', { scale: 0.9 });
       grp.add(pav.group);
       const bench = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 0.85), woodMat);
       bench.position.set(0, p.y + 0.35, 1.3);
@@ -914,6 +974,7 @@ export async function createStage3D(
       }
       armillaryGroup.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), lanternPaperMat));
       grp.add(armillaryGroup);
+      upgradeGroupWithGlb(armillaryGroup, '/models/armillary.glb', { scale: 1.0, yOffset: -1.95 });
 
       cronBellPivot = new THREE.Group();
       cronBellPivot.position.set(-1.95, p.y + 2.35, 1.35);
@@ -936,16 +997,20 @@ export async function createStage3D(
       addInkContours(mirrorStone, pal.inkEdge, 22, 0.5);
       grp.add(mirrorStone);
     } else if (id === 'courtyard') {
+      const teaGroup = new THREE.Group();
+      teaGroup.position.set(0, p.y + 0.08, 0);
       const teaTable = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.85, 0.36, 8), woodMat);
-      teaTable.position.set(0, p.y + 0.28, 0);
+      teaTable.position.set(0, 0.2, 0);
       addInkContours(teaTable, pal.inkEdge, 24, 0.45);
-      grp.add(teaTable);
+      teaGroup.add(teaTable);
       const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.18, 10), stoneMat);
-      cup.position.set(0.28, p.y + 0.54, 0.1);
-      grp.add(cup);
+      cup.position.set(0.28, 0.46, 0.1);
+      teaGroup.add(cup);
       const guestbook = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 0.72), lanternPaperMat);
-      guestbook.position.set(-0.35, p.y + 0.5, -0.15);
-      grp.add(guestbook);
+      guestbook.position.set(-0.35, 0.42, -0.15);
+      teaGroup.add(guestbook);
+      upgradeGroupWithGlb(teaGroup, '/models/tea_set.glb', { scale: 1.0 });
+      grp.add(teaGroup);
     }
   }
 
@@ -960,11 +1025,13 @@ export async function createStage3D(
   for (const bp of bankPines) {
     const pine = makeGnarledPine(barkMat, needleMat, pal.inkEdge, bp.s, bp.lean, bp.seed);
     pine.position.set(bp.x, bp.y, bp.z);
+    upgradeGroupWithGlb(pine, '/models/pine.glb', { scale: bp.s, rotY: bp.lean < 0 ? Math.PI : bp.seed * 0.65 });
     scene.add(pine);
   }
   cliffs.cliffLedges.slice(0, 3).forEach((ledge, idx) => {
     const pine = makeGnarledPine(barkMat, needleMat, pal.inkEdge, 1.35, ledge.lean, 20 + idx);
     pine.position.set(ledge.x, ledge.y, ledge.z);
+    upgradeGroupWithGlb(pine, '/models/pine.glb', { scale: 1.3, rotY: ledge.lean < 0 ? Math.PI : idx * 1.1 });
     scene.add(pine);
   });
 
@@ -1275,6 +1342,12 @@ export async function createStage3D(
     const plate = createNameplateSprite(ent.name, `${ent.state?.role || 'bot'} · ${tag}`, colorStr, 2.15, 0.56);
     plate.position.y = 1.92;
     g.add(plate);
+    upgradeGroupWithGlb(g, '/models/hideout_bot.glb', {
+      scale: 1.0,
+      tintColor: colorStr,
+      tintNames: ['BotVisor', 'BotHalo'],
+      keepChildren: [plate],
+    });
 
     const zp = ZONE_POS_3D[ent.zoneId] || ZONE_POS_3D.pond;
     g.position.set(zp.x + 1.4, (ent.zoneId === 'pond' ? 0.24 : zp.y + 0.08), zp.z + 0.8);

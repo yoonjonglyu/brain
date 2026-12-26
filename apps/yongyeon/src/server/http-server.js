@@ -78,6 +78,7 @@ const MIME_TYPES = {
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.glb': 'model/gltf-binary',
 };
 
 function sendJson(res, status, body) {
@@ -1564,7 +1565,7 @@ export function createYongyeonServer({
         const resolved = path.resolve(WEB_DIR, rel);
         if (resolved.startsWith(WEB_DIR + path.sep) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
           const ext = path.extname(resolved).toLowerCase();
-          const cacheHeader = pathname.startsWith('/motions/') ? 'public, max-age=3600' : 'no-cache';
+          const cacheHeader = pathname.startsWith('/motions/') || pathname.startsWith('/models/') ? 'public, max-age=3600' : 'no-cache';
           res.writeHead(200, {
             'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
             'Cache-Control': cacheHeader,

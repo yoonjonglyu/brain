@@ -95,7 +95,7 @@ if (fs.existsSync(path.join(workspaceYongyeon, 'src', 'cli.js'))) {
     }
   }
   yyFiles += copyDir(path.join(workspaceYongyeon, 'src'), path.join(bundledYongyeon, 'src'));
-  const scriptNames = ['build_aria_vrm.py', 'retarget_gnm_motion.py'];
+  const scriptNames = ['build_aria_vrm.py', 'retarget_gnm_motion.py', 'optimize_vrm.py'];
   for (const scriptName of scriptNames) {
     const srcScript = path.join(workspaceYongyeon, 'scripts', scriptName);
     if (fs.existsSync(srcScript)) {
