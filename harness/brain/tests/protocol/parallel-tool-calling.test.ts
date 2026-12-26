@@ -58,9 +58,10 @@ async function runTests() {
     },
   ];
   const feedbackXml = buildToolFeedbackXml(results);
-  assert(feedbackXml.includes('<request_id>req-1</request_id>'), 'Should include req-1');
-  assert(feedbackXml.includes('<request_id>req-2</request_id>'), 'Should include req-2');
-  const countOfToolResult = (feedbackXml.match(/<tool_result>/g) || []).length;
+  assert(feedbackXml.startsWith('<tool_feedback>'), 'Feedback wrapper must use unidirectional <tool_feedback>');
+  assert(feedbackXml.includes('id="req-1"'), 'Should include req-1');
+  assert(feedbackXml.includes('id="req-2"'), 'Should include req-2');
+  const countOfToolResult = (feedbackXml.match(/<tool_result\b/g) || []).length;
   assert.strictEqual(countOfToolResult, 2, 'Should contain two <tool_result> blocks');
   console.log('  ✅ Batch tool feedback XML built correctly with 2 <tool_result> blocks.\n');
 

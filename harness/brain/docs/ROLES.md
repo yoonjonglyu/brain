@@ -59,32 +59,25 @@ Select any by ID, for example `/profile character-taego-cheonga`. These profiles
 The JSON files in `config/profiles/` are package seeds, copied to the home profile directory on an empty first-run installation. The loader also reads shipped JSON directly, ignoring stale built-in home mirrors; an explicit Brain update adds missing seeds and refreshes built-in copies while preserving profiles marked `isUserCustom: true`. Customized work profiles need voice added manually if desired. No profile database migration or automatic microphone activation is required. On an already running local checkout, `/profile show character-seorin` triggers a cache reload when that new ID is missing, without modifying the session or merging model/policy settings. Then `/profile show developer` verifies the voice capability. A regular `/update sync` also refreshes built-in mirrors and reloads profile definitions.
 ## Profile Manifest Schema
 
-Each profile is defined as a self-contained JSON file:
+Operational profiles (`developer`, `architect`, `reviewer`, `game-developer`, `chat`) contain only functional instructions and operational constraints — voice/tone and personality are delegated to the mounted `<doll_identity>` (and the opt-in voice rule lives in `src/agent-tools/voice/skill.json`), while character personas retain their own `character` block.
 
 ```json
 {
   "profileId": "developer",
   "name": "Fullstack Developer Agent",
-  "version": "2.0.0",
-  "description": "풀스택 엔지니어링, 리팩토링, 버그 수정 및 실시간 코드 패칭 전문 에이전트",
-  "instruction": "너는 시니어 풀스택 개발자다. 방어적이고 신뢰성 높은 코드를 작성하며...",
-  "context": "안정적인 클린 아키텍처 원칙을 준수하고, 단계별 변경 사항을 점진적으로 적용하라.",
-  "tools": ["file", "shell", "editor", "git", "system", "web"],
-  "skills": ["file", "shell", "editor", "git", "system", "web"],
+  "version": "2.0.5",
+  "description": "Senior full-stack engineering service combining precise code editing, planning, git workflows, and virtual sandbox execution.",
+  "instruction": "You are a senior full-stack engineer. Write clean, modular, secure, testable TypeScript/Node.js code.",
+  "tools": ["file", "shell", "editor", "git", "web", "system", "memory", "task", "cron", "skill", "self", "clarify", "voice"],
+  "skills": ["file", "shell", "editor", "git", "web", "system", "memory", "task", "cron", "skill", "self", "clarify", "voice"],
   "standardSkills": ["code-edit", "code-generation"],
   "defaultSkill": "code-edit",
-  "guards": ["agent", "coding", "safety"],
+  "guards": ["agent", "coding"],
   "constraints": [
-    "모든 파일 쓰기는 Windows-Safe 원자적 파일 처리를 사용할 것",
-    "git 커밋 시 --no-gpg-sign 플래그를 반드시 사용할 것"
+    "Always inspect target code with readFileAsync before applying edits."
   ],
-  "traits": {
-    "tone": "professional, pragmatic, concise",
-    "language": "ko",
-    "thinkingStyle": "chain-of-thought"
-  },
   "runtime": {
-    "maxIterations": 25,
+    "maxIterations": 20,
     "temperature": 0.2,
     "streamEnabled": true
   }

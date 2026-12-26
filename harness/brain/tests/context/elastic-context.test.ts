@@ -52,7 +52,7 @@ async function runTests() {
     });
 
     assert.ok(promptGit.user.includes('<skill name="git"'), 'Dynamic prompt should contain git skill');
-    assert.ok(promptGit.user.includes('<available_skill_index'), 'Dynamic prompt should contain available_skill_index');
+    assert.ok(promptGit.user.includes('<pull_catalog>') && promptGit.user.includes('<tools via='), 'Dynamic prompt should contain <pull_catalog><tools>');
     console.log('  ✅ Dynamic skill routing and inactive index verified');
   }
 
@@ -105,7 +105,7 @@ async function runTests() {
 
     const promptPullDefault = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'edit the code', { iteration: 0 });
     assert.ok(!promptPullDefault.user.includes('<long_term_memory>'), 'Default Pull-First operational prompt must NOT eagerly push full LTM');
-    assert.ok(promptPullDefault.user.includes('<available_knowledge'), 'Default Pull-First prompt must expose <available_knowledge> index for LLM decision');
+    assert.ok(promptPullDefault.user.includes('<pull_catalog>') && promptPullDefault.user.includes('<memory via='), 'Default Pull-First prompt must expose <pull_catalog><memory> index for LLM decision');
 
     const expiredTurn = 10;
     const staleLastUsedTurn = expiredTurn - HYDRATED_TOOL_TTL_TURNS;
@@ -214,7 +214,7 @@ async function runTests() {
     const idxShell = pSorted.user.indexOf('name="shell"');
     assert.ok(idxEditor !== -1 && idxFile !== -1 && idxShell !== -1, 'All active tools must render in <skill_library>');
     assert.ok(idxEditor < idxFile && idxFile < idxShell, '<skill_library> must sort tools alphabetically regardless of input order');
-    assert.ok(pSorted.user.includes('git, web'), '<available_skill_index> must sort inactive tools alphabetically');
+    assert.ok(pSorted.user.includes('git, web'), '<pull_catalog><tools> must sort inactive tools alphabetically');
     assert.ok(tFocused < 3500, 'Focused context must be under 3,500 tokens (within Soft-Budget)');
     assert.ok(tAgentic < 4800, 'Agentic context must be under 4,800 tokens (within Soft-Budget)');
 

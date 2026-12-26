@@ -652,7 +652,7 @@ export class SkillLoader {
   }
 
   /**
-   * Serialize inactive skills into a 1-line catalog XML for prompt injection (Soft-Budget compression)
+   * Serialize inactive skills into a <skills> child block for <pull_catalog> (Soft-Budget compression)
    */
   buildCatalogXml(
     excludeSkillName: string | null = null,
@@ -661,6 +661,12 @@ export class SkillLoader {
     compactNamesOnly: boolean = false
   ): string {
     this.ensureFresh();
+    const esc = (v: string) =>
+      String(v || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     const prefSet = new Set(Array.isArray(preferredSkills) ? preferredSkills : []);
     const entries = Array.from(this.skills.entries()).sort(([nameA], [nameB]) => {
       const idxA = prefSet.has(nameA) ? preferredSkills.indexOf(nameA) : Number.MAX_SAFE_INTEGER;
@@ -668,19 +674,19 @@ export class SkillLoader {
       return idxA - idxB;
     });
     if (compactNamesOnly) {
-      const names = entries.filter(([name]) => name !== excludeSkillName).map(([name]) => name);
+      const names = entries.filter(([name]) => name !== excludeSkillName).map(([name]) => esc(name));
       return names.length > 0
-        ? `  <available_skills_catalog pull_tool="skill.getSkillAsync(name)">${names.join(', ')}</available_skills_catalog>`
+        ? `    <skills via="skill.getSkillAsync(name)">${names.join(', ')}</skills>`
         : '';
     }
-    const lines = ['<available_skills_catalog pull_tool="skill.getSkillAsync">'];
+    const lines = ['    <skills via="skill.getSkillAsync(name)">'];
     for (const [name, skill] of entries) {
       if (name === excludeSkillName) continue;
       const desc = (skill.description || '').replace(/\s+/g, ' ').trim();
       const truncated = desc.length > maxDescLength ? desc.slice(0, maxDescLength - 3) + '...' : desc;
-      lines.push(`  <skill name="${name}" desc="${truncated}" />`);
+      lines.push(`      <s name="${esc(name)}">${esc(truncated)}</s>`);
     }
-    lines.push('</available_skills_catalog>');
+    lines.push('    </skills>');
     return lines.length > 2 ? lines.join('\n') : '';
   }
 }

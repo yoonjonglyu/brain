@@ -554,9 +554,10 @@ async function runHardeningTests() {
     const pHello = promptBook.compose('coder', '', ['agent'], 'hello', {});
     assert.strictEqual(pHello.contextPlan.tier, 0);
     assert.strictEqual(pHello.contextPlan.activeSkills.length, 0);
-    assert.ok(pHello.user.includes('<available_skills_catalog'), 'Tier 0 greeting must expose <available_skills_catalog>');
-    assert.ok(pHello.user.includes('<available_skill_index'), 'Tier 0 greeting must expose <available_skill_index>');
-    assert.ok(pHello.user.includes('<available_knowledge'), 'Tier 0 greeting must expose <available_knowledge>');
+    assert.ok(pHello.user.includes('<pull_catalog>'), 'Tier 0 greeting must expose <pull_catalog>');
+    assert.ok(pHello.user.includes('<tools via='), 'Tier 0 greeting must expose <tools> inside <pull_catalog>');
+    assert.ok(pHello.user.includes('<skills via='), 'Tier 0 greeting must expose <skills> inside <pull_catalog>');
+    assert.ok(pHello.user.includes('<memory via='), 'Tier 0 greeting must expose <memory> inside <pull_catalog>');
 
     // 9b. FactLedger lastAction expires after > 2 turns (no permanent Tier 0 defeat)
     const agedSession: any = {

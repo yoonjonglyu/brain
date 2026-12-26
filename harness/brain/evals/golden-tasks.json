@@ -12,7 +12,7 @@
       "input": "hello",
       "expectedTier": 0,
       "mustExcludeSkills": ["editor", "file", "shell"],
-      "mustContainTags": ["<available_skills_catalog", "<available_skill_index", "<available_knowledge"],
+      "mustContainTags": ["<pull_catalog>", "<tools via=", "<skills via=", "<memory via="],
       "mustNotContainTags": ["<active_skill name=\"code-edit\"", "<long_term_memory>"],
       "maxTokens": 1200
     },

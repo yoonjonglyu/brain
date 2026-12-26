@@ -238,14 +238,18 @@ Anthropic Prompt Caching 및 Google Gemini / OpenAI Prefix Caching의 혜택(비
   <user_request>
     <skill_library>...</skill_library>            <!-- 알파벳 순 정렬 -->
     <active_skill>...</active_skill>              <!-- Pull-First 로드 시 -->
-    <available_skills_catalog>...</available_skills_catalog>
-    <available_skill_index>...</available_skill_index> <!-- 알파벳 순 정렬 -->
+    <pull_catalog>                                <!-- 통합 Pull-First 카탈로그 (tools 알파벳 순 정렬) -->
+      <tools via="skill.hydrateToolsAsync(names)">...</tools>
+      <skills via="skill.getSkillAsync(name)">...</skills>
+      <memory via="memory.recallAsync(query, scope), ..." domains="..." />
+    </pull_catalog>
     <long_term_memory>...</long_term_memory>
     <doll_identity>...</doll_identity>
-    <profile_context>...</profile_context>
+    <current_scene>...</current_scene>            <!-- 동적 장면 (캐릭터 프로필, <system>에서 분리) -->
+    <profile_context>...</profile_context>        <!-- stateless 루프 중 유지 -->
     <response_language>...</response_language>    <!-- 명시 지정 시에만 -->
     <verified_state>...</verified_state>
-    <context_layer>...</context_layer>
+    <context_layer>...</context_layer>            <!-- 구조화 상태 존재 시에만 -->
     <knowledge_cache>...</knowledge_cache>
     <conversation_history>...</conversation_history>
 
@@ -255,8 +259,8 @@ Anthropic Prompt Caching 및 Google Gemini / OpenAI Prefix Caching의 혜택(비
   </user_request>
 ```
 
-- **규칙 1**: `<system>` 정적 블록 내부에는 타임스탬프, 랜덤 ID, 런타임 카운터 등을 일체 삽입하지 않습니다.
-- **규칙 2**: `<skill_library>` 및 `<available_skill_index>`는 이름 알파벳 순으로 정렬하여 키워드 점수 변동과 무관하게 바이트 순서를 고정합니다.
+- **규칙 1**: `<system>` 정적 블록 내부에는 타임스탬프, 랜덤 ID, 동적 장면(`dynamicScene`), 런타임 카운터 등을 일체 삽입하지 않습니다.
+- **규칙 2**: `<skill_library>` 및 `<pull_catalog><tools>`는 이름 알파벳 순으로 정렬하여 키워드 점수 변동과 무관하게 바이트 순서를 고정합니다.
 - **규칙 3**: 분 단위 `now="..."`를 포함한 `<runtime_environment>`는 `<user_input>` 직전에 배치해 앞선 도구 스키마·스킬·메모리·이력의 프리픽스 캐시를 깨뜨리지 않습니다.
 - **규칙 4 (캐시 토큰 계측)**: 모든 주요 프로바이더의 캐시 적중 토큰을 `ProviderTokens.cached` / `cost-ledger.ts`(`cached_tokens`)로 통합 수집합니다.
   - Anthropic: `usage.cache_read_input_tokens`

@@ -168,7 +168,7 @@ export class PromptBook {
         const paramList = Object.entries(fn.parameters?.properties || {})
           .map(([k, v]: [string, any]) => {
             const rawType = v.type || 'str';
-            const shortType = compactMode || density === 'params' ? (typeAbbrev[rawType] || rawType) : rawType;
+            const shortType = typeAbbrev[rawType] || rawType;
             return `${k}${required.includes(k) ? '*' : ''}:${shortType}`;
           })
           .join(', ');
@@ -191,10 +191,13 @@ export class PromptBook {
    */
   public _formatHistoryToXml(history?: any[], compactMode: boolean = false): string {
     if (!history || history.length === 0) return '';
-    const maxAssistantChars = compactMode ? 1500 : 3000;
+    const latestAssistantCap = compactMode ? 1500 : 2500;
+    const olderAssistantCap = compactMode ? 600 : 900;
     const maxUserChars = 8000;
     const lines = ['<conversation_history>'];
     history.forEach((h: any, idx: number) => {
+      const isLatest = idx === history.length - 1;
+      const maxAssistantChars = isLatest ? latestAssistantCap : olderAssistantCap;
       const turnNum = typeof h === 'object' && h && h.turn ? h.turn : (idx + 1);
       let userText = typeof h === 'string' ? h : (h?.input || '');
       let aiText = typeof h === 'object' && h && h.output ? h.output : '';
@@ -206,7 +209,7 @@ export class PromptBook {
       // Strip statistics footer
       aiText = aiText.replace(/\n\n---\nAPI Calls: \d+ \| Tokens: [^\n]+$/g, '').trim();
 
-      // Bound bloated assistant/tool outputs by model capacity while preserving user inputs generously
+      // Distance-based decay: latest turn keeps full detail, older turns shrink to save tokens
       if (aiText.length > maxAssistantChars) {
         aiText = aiText.substring(0, maxAssistantChars) + '... (truncated)';
       }
@@ -395,22 +398,24 @@ export class PromptBook {
         ? [...plan.inactiveSkills].sort((a, b) => String(a).localeCompare(String(b)))
         : [];
       inactiveIndexXml = sortedInactiveSkills.length > 0
-        ? showPullCatalog
-          ? `  <available_skill_index pull_tools="skill.hydrateToolsAsync(names), skill.getSkillAsync(name)" desc="Dormant background tools loaded on-demand when needed. Active executable tools are in <skill_library>.">${escapeXml(sortedInactiveSkills.join(', '))}</available_skill_index>`
-          : `  <available_skill_index pull_tools="skill.hydrateToolsAsync(names)">${escapeXml(sortedInactiveSkills.join(', '))}</available_skill_index>`
+        ? `    <tools via="skill.hydrateToolsAsync(names)">${escapeXml(sortedInactiveSkills.join(', '))}</tools>`
         : '';
     }
 
-    // 2. Build skill definitions (3-level density scaling from budget slotAlloc)
+    // 2. Build skill definitions (3-level density scaling from budget slotAlloc; downgrade full -> params on iteration > 0)
     let schemaDensity: 'full' | 'params' | 'signature' = options.schemaDensity || 'full';
     if (!options.schemaDensity && options.slotAlloc && typeof options.targetBudget === 'number' && options.targetBudget > 0) {
       const availableRatio = Number(options.slotAlloc.available ?? 0) / options.targetBudget;
       schemaDensity = availableRatio >= 0.45 ? 'full' : availableRatio >= 0.25 ? 'params' : 'signature';
     }
+    if (!options.schemaDensity && (options.iteration || 0) > 0 && schemaDensity === 'full') {
+      schemaDensity = 'params';
+    }
     const skillLibraryXml = this._formatSkillsToXml(availableSkills, compactMode, schemaDensity);
 
-    // 3. Slice history (respecting BudgetManager pre-allocation when skipHistorySlice is true)
-    const historyLimit = plan.historyLimit || 5;
+    // 3. Slice history (respecting BudgetManager pre-allocation when skipHistorySlice is true; cap to 2 turns mid-loop)
+    const baseHistoryLimit = plan.historyLimit || 5;
+    const historyLimit = (options.iteration || 0) > 0 ? Math.min(baseHistoryLimit, 2) : baseHistoryLimit;
     const rawHistory = Array.isArray(options.history) ? options.history : [];
     const effectiveHistory = options.skipHistorySlice
       ? rawHistory
@@ -494,27 +499,28 @@ export class PromptBook {
       }
     }
 
-    const canExposePullCatalog = !isPersona && (!isChar || (Array.isArray(role.skills) && role.skills.length > 0));
+    const canExposePullCatalog = !isDollSandbox && !isPersona && (!isChar || (Array.isArray(role.skills) && role.skills.length > 0));
     const skillCatalogXml = (canExposePullCatalog && (options.iteration || 0) === 0)
       ? skillLoader.buildCatalogXml(plan.activeSkill?.name, compactMode ? 28 : 42, profile?.standardSkills, !showPullCatalog)
       : '';
 
     // 4.6 Domain lessons: push when caller explicitly requests it OR conditionally on failure recovery for non-general domains
-    const targetDomain = options.domain || domainLibrary.detectDomain(userInput);
+    // Retained across stateless mid-loop iterations so failure-recovery guidance is not lost after the first tool call
+    const targetDomain = options.domain || domainLibrary.detectDomain(routingInput || userInput);
     const recoverFromFailure = Boolean(options.session?.context?._lastTurnFailed) && targetDomain !== 'general';
     const shouldInjectDomainLessons =
       !isChar &&
       options.includeDomainLessons !== false &&
-      (options.includeDomainLessons === true || options.pullDomainLessons === true || recoverFromFailure) &&
-      (options.iteration || 0) === 0;
+      (options.includeDomainLessons === true || options.pullDomainLessons === true || recoverFromFailure);
 
     const domainLessonsXml = shouldInjectDomainLessons ? domainLibrary.buildXmlGuidance(targetDomain, compactMode ? 1 : 2) : '';
 
-    // 4.7 Build character/profile constraints and scenario
-    // If a dynamic scene exists, prioritize it over the default static scenario
+    // 4.7 Build immutable character/profile constraints and static scenario for <system>;
+    // runtime-mutable dynamicScene goes to <user_request> (<current_scene>) so <system> stays 100% byte-stable
     const dynamicScene = isChar ? profileMemory.getCurrentScene(roleName) : '';
-    const effectiveScenario = dynamicScene ? `[Current Context / Scene]: ${dynamicScene}` : (role.character?.scenario || '');
-    const characterScenario = effectiveScenario ? `    <scenario>${escapeXml(effectiveScenario)}</scenario>` : '';
+    const staticScenario = role.character?.scenario || '';
+    const characterScenario = staticScenario ? `    <scenario>${escapeXml(staticScenario)}</scenario>` : '';
+    const currentSceneXml = dynamicScene ? `  <current_scene>${escapeXml(dynamicScene)}</current_scene>` : '';
 
     const characterExamples = Array.isArray(role.character?.examples) && role.character.examples.length > 0
       ? `    <dialogue_examples>\n      ${role.character.examples.map((ex: string) => `<example>${escapeXml(ex)}</example>`).join('\n      ')}\n    </dialogue_examples>`
@@ -538,43 +544,47 @@ export class PromptBook {
       : undefined;
     const basePresenceBudget = isPersona ? 750 : (profile?.memoryPolicy?.enablePresence || policyAutoRecall ? 550 : 250);
     const presenceBudget = crossChannelLines && crossChannelLines.length > 0 ? Math.max(950, basePresenceBudget) : basePresenceBudget;
-    const profileContextXml = (forcePushProfileContext && (plan.tier > 0 || isChar || policyAutoRecall || Boolean(options.forcePushMemory) || options.includeProfileContext === true) && (options.iteration || 0) === 0)
-      ? profileMemory.buildMicroHeaderXml(roleName, presenceBudget, userInput, {
+    // Retained across stateless mid-loop iterations (touchRecall only on iteration 0 to avoid double-counting)
+    const profileContextXml = (forcePushProfileContext && (plan.tier > 0 || isChar || policyAutoRecall || Boolean(options.forcePushMemory) || options.includeProfileContext === true))
+      ? profileMemory.buildMicroHeaderXml(roleName, presenceBudget, routingInput || userInput, {
           readScopes: profile?.memoryPolicy?.readScopes,
           enablePresence: profile?.memoryPolicy?.enablePresence,
           preloadedAtoms,
           crossChannelLines,
-          touchRecall: !options.dryRunProbe,
+          touchRecall: !options.dryRunProbe && (options.iteration || 0) === 0,
+          includeLocalTime: isChar,
         })
       : '';
 
-    let availableKnowledgeXml = '';
+    let memoryCatalogXml = '';
     if (canExposePullCatalog && (options.iteration || 0) === 0) {
       const domainNames = Array.from(domainLibrary.cache?.keys?.() || []);
       const ltmSections = Object.keys(longTermMemory.getSections ? longTermMemory.getSections() : {});
       const roleSkillSet = new Set(Array.isArray(role.skills) ? role.skills : []);
       const canWriteMemory = roleSkillSet.size === 0 || roleSkillSet.has('memory');
-      const pullToolsAttr = showPullCatalog
+      const memoryViaAttr = showPullCatalog
         ? [
-            'skill.getSkillAsync(name)',
-            'skill.hydrateToolsAsync(names)',
             'memory.recallAsync(query, scope)',
             'memory.recallDomainGuidanceAsync(query)',
             'memory.searchHistoryAsync(query)',
             'memory.listAsync()',
             ...(canWriteMemory
               ? [
+                  'memory.rememberAsync(entry, section)',
                   'memory.upsertAtomAsync(content, kind, slotKey, dueAt)',
                   'memory.resolveAtomAsync(atomId, status)',
-                  'memory.configurePolicyAsync(profileId, options)',
-                  'memory.rememberAsync(entry, section)',
                 ]
               : []),
           ].join(', ')
-        : 'memory.recallAsync(query, scope), memory.listAsync()';
-      const sectionsAttr = showPullCatalog ? ` memory_sections="${escapeXml(ltmSections.join(', '))}"` : '';
-      availableKnowledgeXml = `  <available_knowledge domains="${escapeXml(domainNames.join(', '))}"${sectionsAttr} pull_tools="${pullToolsAttr}" />`;
+        : 'memory.recallAsync(query, scope)';
+      const sectionsAttr = showPullCatalog && ltmSections.length > 0 ? ` sections="${escapeXml(ltmSections.join(', '))}"` : '';
+      memoryCatalogXml = `    <memory via="${memoryViaAttr}" domains="${escapeXml(domainNames.join(', '))}"${sectionsAttr} />`;
     }
+
+    const pullCatalogChildren = [inactiveIndexXml, skillCatalogXml, memoryCatalogXml].filter(Boolean);
+    const pullCatalogXml = pullCatalogChildren.length > 0
+      ? `  <pull_catalog>\n${pullCatalogChildren.join('\n')}\n  </pull_catalog>`
+      : '';
 
     // 4.9 Agent self-reflection/chronicle anchor (only on non-micro operational turns to preserve Tier 0 brevity)
     // Exclude chronicle anchor containing tool hints for character profiles to preserve role purity
@@ -622,30 +632,32 @@ export class PromptBook {
       const channelCaps = channel === 'telegram'
         ? ' auto_photo_delivery="true" snapshot_cmd="/desktop snap"'
         : '';
-      const activeModel = String(options.session?.context?.activeModel || options.session?.context?.model || modelManager.getActiveModelId?.() || 'unknown');
-      let approvalMode = 'auto';
-      try {
-        approvalMode = approvalGrantManager.getMode(options.session);
-      } catch {}
-      let sandboxDriver = 'host-jail';
-      try {
-        sandboxDriver = sandboxManager.getActiveDriverName();
-      } catch {}
-      const dollMounted = Boolean(dollIdentityXml || isDollMounted());
-      // Pure greetings do not need filesystem details; long workspace paths otherwise inflate Tier 0.
-      const includeDirs = plan.tier > 0 || (options.iteration || 0) > 0 || showPullCatalog;
-      const dirAttrs = includeDirs
-        ? ` home_dir="${escapeXml(String(PATHS.brain || ''))}" workspace_root="${escapeXml(wsRoot)}" scratch_dir="${escapeXml(String(PATHS.scratch || ''))}"`
-        : '';
-      runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}" default_deliver="${escapeXml(defaultDeliver)}"${dirAttrs} now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}" version="${escapeXml(PACKAGE_VERSION)}" protocol="${escapeXml(PROTOCOL_VERSION)}" profile="${escapeXml(roleName)}" active_model="${escapeXml(activeModel)}" approval_mode="${escapeXml(approvalMode)}" sandbox="${escapeXml(sandboxDriver)}" doll="${dollMounted ? 'mounted' : 'off'}"${channelCaps} />`;
+      const isOperationalEnv = plan.tier > 0 || (options.iteration || 0) > 0 || showPullCatalog;
+      const deliverAttr = defaultDeliver !== 'local' ? ` default_deliver="${escapeXml(defaultDeliver)}"` : '';
+      if (isOperationalEnv) {
+        const activeModel = String(options.session?.context?.activeModel || options.session?.context?.model || modelManager.getActiveModelId?.() || 'unknown');
+        let approvalMode = 'auto';
+        try {
+          approvalMode = approvalGrantManager.getMode(options.session);
+        } catch {}
+        let sandboxDriver = 'host-jail';
+        try {
+          sandboxDriver = sandboxManager.getActiveDriverName();
+        } catch {}
+        const dollMounted = Boolean(dollIdentityXml || isDollMounted());
+        const dirAttrs = ` home_dir="${escapeXml(String(PATHS.brain || ''))}" workspace_root="${escapeXml(wsRoot)}" scratch_dir="${escapeXml(String(PATHS.scratch || ''))}"`;
+        runtimeEnvXml = `  <runtime_environment session="${escapeXml(sessId)}" channel="${escapeXml(channel)}"${deliverAttr}${dirAttrs} now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}" version="${escapeXml(PACKAGE_VERSION)}" protocol="${escapeXml(PROTOCOL_VERSION)}" profile="${escapeXml(roleName)}" active_model="${escapeXml(activeModel)}" approval_mode="${escapeXml(approvalMode)}" sandbox="${escapeXml(sandboxDriver)}" doll="${dollMounted ? 'mounted' : 'off'}"${channelCaps} />`;
+      } else {
+        runtimeEnvXml = `  <runtime_environment channel="${escapeXml(channel)}"${deliverAttr} now="${escapeXml(nowFormatted)}" tz="${escapeXml(tz)}"${channelCaps} />`;
+      }
     }
 
     // 4.11 Deterministic Verified State Ledger (Plane 1 SSOT — zero narrative drift; omit on fresh Tier 0 greetings)
     const maxLedgerChars = typeof options.maxLedgerChars === 'number' ? options.maxLedgerChars : (compactMode ? 700 : 1000);
     const verifiedStateXml = !isChar && options.session && (plan.tier > 0 || (options.iteration || 0) > 0)
-      ? factLedger.buildXmlContext(options.session, maxLedgerChars)
+      ? factLedger.buildXmlContext(options.session, maxLedgerChars, { omitLastAction: (options.iteration || 0) > 0 })
       : '';
-    const harnessGuidanceXml = !isChar && (options.iteration || 0) === 0 && options.session?.context?.guidance
+    const harnessGuidanceXml = !isChar && options.session?.context?.guidance
       ? String(options.session.context.guidance).trim()
       : '';
 
@@ -681,7 +693,7 @@ export class PromptBook {
     ].filter(Boolean);
 
     const trimmedUserInput = typeof userInput === 'string' ? userInput.trim() : '';
-    const isHarnessXml = /^<(?:agent_response|system_feedback|step_execution|verification_request)\b/.test(trimmedUserInput);
+    const isHarnessXml = /^<(?:agent_response|tool_feedback|system_feedback|step_execution|verification_request)\b/.test(trimmedUserInput);
 
     const userParts = [
       '<user_request>',
@@ -691,12 +703,11 @@ export class PromptBook {
       harnessGuidanceXml ? `  ${harnessGuidanceXml}` : '',
       !isPersona && typeof options.adaptiveInstruction === 'string' ? `  <execution_policy>${escapeXml(options.adaptiveInstruction)}</execution_policy>` : '',
       selfAwarenessXml,
-      skillCatalogXml,
-      inactiveIndexXml,
-      availableKnowledgeXml,
+      pullCatalogXml,
       template ? `  <template>\n    ${safeCDATA(template)}\n  </template>` : '',
       longTermMemoryXml ? `  ${longTermMemoryXml}` : '',
       dollIdentityXml,
+      currentSceneXml,
       profileContextXml,
       options.session?.context?.responseLocale
         ? `  <response_language>${escapeXml(explicitResponseLanguageDirective(options.session.context.responseLocale))}</response_language>`

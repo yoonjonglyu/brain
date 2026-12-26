@@ -191,7 +191,7 @@ async function runTests() {
     assert.ok(!composed.user.includes('<skill name="shell"'), 'Composed prompt must NOT expose shell skill');
     assert.ok(!composed.user.includes('<skill name="git"'), 'Composed prompt must NOT expose git skill');
     assert.ok(!composed.user.includes('<skill name="system"'), 'Composed prompt must NOT expose system skill');
-    assert.ok(!composed.user.includes('<available_skill_index'), 'Composed prompt must NOT expose dormant skill hydration index');
+    assert.ok(!composed.user.includes('<tools via=') && !composed.user.includes('<pull_catalog>'), 'Composed prompt must NOT expose dormant skill hydration index');
 
     assert.strictEqual(
       isDollToolAllowed(capturedSession, { skill: 'shell', skillName: 'executeCommandAsync' }),

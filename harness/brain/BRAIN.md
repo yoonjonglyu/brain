@@ -75,9 +75,9 @@
 ### 1.1 Non-Negotiable Architectural Invariants (절대 불변 원칙)
 > 아래 5개 원칙은 문서 선언에 그치지 않고 [tests/core/invariants.test.ts](tests/core/invariants.test.ts)에서 실제 `config/models.json`·`config/profiles/*.json`·`config/guards/*.md`를 로드해 매 `pnpm test:all` 실행 시 자동으로 검증됩니다.
 
-1. **System Prompt 불변성 (No System Compression)**: `<system>`(프로토콜 + `agent.md`/`coding.md` 등 가드레일 + 역할 정의)은 `compactMode`를 포함한 어떤 모델 설정에서도 압축·치환되지 않고 원문 그대로 유지되며, `iteration 0 === iteration N` 바이트 동일성을 보장합니다(Prefix Caching + 행동 일관성). 중복 문장만 제거하며, 압축은 `<user_request>`의 가변 데이터(과거 툴 출력/오래된 턴)에만 적용합니다.
+1. **System Prompt 불변성 (No System Compression)**: `<system>`(프로토콜 + `agent.md`/`coding.md` 등 가드레일 + 정적 역할 정의)은 `compactMode`를 포함한 어떤 모델 설정에서도 압축·치환되지 않고 원문 그대로 유지되며, `iteration 0 === iteration N` 바이트 동일성을 보장합니다(Prefix Caching + 행동 일관성). 런타임 가변 장면(`<current_scene>`)이나 동적 컨텍스트는 `<user_request>`에만 배치하며, 압축은 `<user_request>`의 가변 데이터(과거 툴 출력/오래된 턴)에만 적용합니다.
 2. **User Input 무손실 & 모델 기반 유동 컴팩션**: L1~L4 어떤 컴팩션 단계가 발동해도 현재 요청 및 최근 사용자 `<user>` 입력 원문은 절대 삭제되지 않으며, 소프트 예산과 L1~L4 임계치는 하드코딩 상수가 아니라 모델의 `contextWindow`/`tpmLimit`/`capacityClass`에 따라 동적으로 산출됩니다.
-3. **Pull-First 스킬 경계**: 명시적 호출이나 `skill.getSkillAsync` hydration 없이는 `code-edit` 등의 스킬 본문을 프롬프트에 강제 주입하지 않고 `<available_skills_catalog>` 인덱스만 노출합니다.
+3. **Pull-First 스킬 경계**: 명시적 호출이나 `skill.getSkillAsync` hydration 없이는 `code-edit` 등의 스킬 본문을 프롬프트에 강제 주입하지 않고 `<pull_catalog>` 내 `<skills>` 인덱스만 노출합니다.
 4. **세션 히스토리 무오염 & 직렬 실행**: HITL 중단 프롬프트(`⏸️ [HITL Approval Required]`)와 승인 피드백(`once`/`session`/`always`)은 `session.history`에 기록하지 않으며, 동일 세션의 `run()`/`resume()`은 재진입 안전 락으로 직렬 실행됩니다.
 5. **보안 정책 단일 진실원(SSOT) & Hardline Blocklist**: `shell-guard`와 `approval-grants`의 읽기 전용·파이프·위험 명령 판정은 모순 없이 일치해야 하며, 치명적 명령(`rm -rf /`, `curl | bash`, `shutdown` 등)은 `turbo`(`/yolo`) 모드나 무인 크론에서도 절대 우회할 수 없습니다.
 
@@ -424,15 +424,15 @@ flowchart TD
   - `runWithAbortTimeout()` 기반의 타임아웃 즉시 취소 및 Omitted-is-Inherited 규칙을 통한 선조 하네스 차분 상속.
 * **Harnessing-Level Recursion (도메인 지식 축적 - `src/core/memory/domain-library.ts`)**:
   - 실증 경험 성찰자(Experience Reflector)를 통해 도구 실행 및 실패 사례에서 일반화된 도메인 규칙을 도출(단순 대화 Q&A 노이즈 필터링 및 단일 비동기 LLM 반성 경로).
-  - SQLite WAL 기반 `domain_library.db`에 영구 보존하여 Pull-First 인덱스(`<available_knowledge>`) 또는 명시적 인젝션으로 활용.
+  - SQLite WAL 기반 `domain_library.db`에 영구 보존하여 Pull-First 인덱스(`<pull_catalog><memory>`) 또는 명시적 인젝션으로 활용.
 
 ---
 
 ### 3.17 4-Plane Context Architecture, Pull-First Hydration & 4-Stage Compaction (`src/core/context/`)
 * **4-Plane 컨텍스트 분해 및 접두사 캐시 불변성**:
-  - **불변 `<system>` 접두사**: 프로토콜·가드레일·역할 정의만 유지해 턴 간 프롬프트 캐시 적중률 극대화.
+  - **불변 `<system>` 접두사**: 프로토콜·가드레일·정적 역할 정의만 유지해 턴 간 프롬프트 캐시 적중률 극대화 (가변 장면은 `<user_request><current_scene>`으로 분리).
   - **Plane 1 (Verified State Ledger - `fact-ledger.ts`)**: 도구 실행으로 확인된 엔티티·상태(`id`, `status`, `recentActions`)를 `<verified_state>` SSOT로 결정론적 유지(HITL 승인 재개 경로 포함).
-  - **Plane 2 (Pull-First 카탈로그 & 동적 하이드레이션)**: 초기 턴에는 `<available_skills_catalog>`·`<available_knowledge>` 경량 인덱스만 노출하고, LLM이 필요 시 `READONLY_PULL_TOOLS`(`skill.getSkillAsync`, `skill.hydrateToolsAsync`, `memory.recallAsync` 등)로 직접 하이드레이션하여 턴당 토큰 소모 절감.
+  - **Plane 2 (Pull-First 카탈로그 & 동적 하이드레이션)**: 초기 턴에는 `<pull_catalog>`(`tools`/`skills`/`memory`) 통합 경량 인덱스만 노출하고, LLM이 필요 시 `READONLY_PULL_TOOLS`(`skill.hydrateToolsAsync`, `skill.getSkillAsync`, `memory.recallAsync` 등)로 직접 하이드레이션하여 턴당 토큰 소모 절감.
   - **Plane 3 & 4 (5-Slot 거버넌스 & Soft-Budget)**: `SlotInspector` 기반 5개 슬롯 할당 및 4단계 점진적 컴팩션(`compactor.ts`).
 * **의도 기반 3단계 컨텍스트 티어링**:
   - **Tier 0 (Micro)**: 인사, 단순 질의 시 도구 스키마를 비워 초고속 저비용 응답 생성 (`<system>` 가드레일 원문은 항상 유지).
@@ -630,21 +630,21 @@ Brain Harness는 모든 상호작용(시스템 프롬프트, 도구 선언, 유�
 </system>
 ```
 
-동적 도구 스펙(`<skill_library>`), Pull-First 스킬 카탈로그(`<available_skills_catalog>`), `<profile_context>`(시간 인지 `<temporal>`, 관계 `<behavior_gate>`, `<open_commitment>`, `<memory_atom>`), 검증 상태 원장(`<verified_state>`)은 매 턴마다 `<user_request>` 내부에만 안전하게 조합됩니다:
+동적 도구 스펙(`<skill_library>`), 통합 Pull-First 카탈로그(`<pull_catalog>`), `<current_scene>`, `<profile_context>`(시간 인지 `<temporal>`, 관계 `<behavior_gate>`, `<open_commitment>`, `<memory_atom>`), 검증 상태 원장(`<verified_state>`)은 매 턴마다 `<user_request>` 내부에만 안전하게 조합됩니다(구조화 상태가 없는 빈 `<context_layer>`는 생략, 가변 `<runtime_environment>`는 `<user_input>` 직전 배치):
 ```xml
 <user_request>
-  <runtime_environment session="default-session" channel="cli" default_deliver="local" workspace_root="..." />
   <skill_library>
     <skill name="file" desc="Safe asynchronous file system operations">
       <fn name="readFileAsync" params="(filePath*:string, startLine:number, endLine:number)" desc="Read file content..." />
     </skill>
   </skill_library>
-  <available_skills_catalog pull_tool="skill.getSkillAsync">
-    <skill name="code-edit" desc="Analyze, patch, refactor..." />
-  </available_skills_catalog>
-  <template>
-    <![CDATA[Analyze the user's requirements and generate the corresponding code.]]>
-  </template>
+  <pull_catalog>
+    <tools via="skill.hydrateToolsAsync(names)">cron, git, memory, web</tools>
+    <skills via="skill.getSkillAsync(name)">
+      <s name="code-edit">Analyze, patch, refactor...</s>
+    </skills>
+    <memory via="memory.recallAsync(query, scope), ..." domains="general, coding" sections="User Preferences" />
+  </pull_catalog>
   <context_layer>
     <chat_summary>프로젝트 빌드 분석 중</chat_summary>
     <working_memory>
@@ -657,6 +657,7 @@ Brain Harness는 모든 상호작용(시스템 프롬프트, 도구 선언, 유�
       <assistant><![CDATA[파일 분석 결과입니다...]]></assistant>
     </turn>
   </conversation_history>
+  <runtime_environment now="2026-12-27 03:00" tz="Asia/Seoul" session="default-session" channel="cli" default_deliver="local" workspace_root="..." />
   <user_input>
     <![CDATA[src/auth/service.js 파일 읽어서 단위 테스트 작성해줘]]>
   </user_input>

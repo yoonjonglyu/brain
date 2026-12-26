@@ -42,7 +42,7 @@ async function testAutonomousGrowth() {
 
     const pullIndexPrompt = promptBook.compose('coder', 'code-generation', ['safety'], 'Optimize Python algorithm code and fix bugs');
     assert.ok(!pullIndexPrompt.user.includes('<domain_lessons'), 'Default Pull-First prompt must expose domain index instead of eager-pushing');
-    assert.ok(pullIndexPrompt.user.includes('<available_knowledge') && pullIndexPrompt.user.includes('software-engineering'), 'Knowledge index must advertise software-engineering domain');
+    assert.ok(pullIndexPrompt.user.includes('<memory via=') && pullIndexPrompt.user.includes('software-engineering'), 'Knowledge index inside <pull_catalog> must advertise software-engineering domain');
     console.log('   ✅ PromptBook Pull-First index and explicit domain lesson injection verified.');
   }
 

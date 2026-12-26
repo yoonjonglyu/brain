@@ -808,7 +808,7 @@ export async function runSkillScriptAsync(
 
 /**
  * Hydrates one or more dormant tool namespaces or specific functions (e.g. "web.searchWebAsync")
- * from <available_skill_index> on demand.
+ * from <pull_catalog><tools> on demand.
  * Returns a compact 1-line status + function list; full schemas are injected solely via <skill_library> (SSOT).
  */
 export async function hydrateToolsAsync(names: string[] | string): Promise<any> {

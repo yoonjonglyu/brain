@@ -137,7 +137,7 @@ async function runTests() {
       iteration: 0,
     });
     assert.ok(!p.user.includes('<active_skill name="code-edit"'), 'code-edit body must NOT be eagerly injected');
-    assert.ok(p.user.includes('<available_skills_catalog'), 'Skill catalog index (<available_skills_catalog>) must be exposed on iteration 0');
+    assert.ok(p.user.includes('<pull_catalog>') && p.user.includes('<skills via='), 'Skill catalog index (<pull_catalog><skills>) must be exposed on iteration 0');
     console.log('  ✅ Pull-First skill boundary verified.\n');
   }
 

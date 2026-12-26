@@ -1101,6 +1101,7 @@ export class ProfileMemoryManager {
       preloadedAtoms?: MemoryAtom[];
       crossChannelLines?: string[];
       touchRecall?: boolean;
+      includeLocalTime?: boolean;
     } = {}
   ): string {
     const record = this.load(profileId);
@@ -1121,7 +1122,9 @@ export class ProfileMemoryManager {
       const now = new Date();
       const hour = now.getHours();
       const period = hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'afternoon' : hour >= 17 && hour < 22 ? 'evening' : 'late_night';
-      const localTime = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(hour).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const localTimeAttr = options.includeLocalTime !== false
+        ? ` local_time="${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(hour).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}"`
+        : '';
       let elapsedAttr = '';
       if (record.relational?.lastInteraction) {
         const diffMs = Math.max(0, now.getTime() - Date.parse(record.relational.lastInteraction));
@@ -1133,7 +1136,7 @@ export class ProfileMemoryManager {
           elapsedAttr = ` elapsed_since_last="${elapsedStr}"`;
         }
       }
-      lines.push(`    <temporal local_time="${localTime}" period="${period}"${elapsedAttr} />`);
+      lines.push(`    <temporal${localTimeAttr} period="${period}"${elapsedAttr} />`);
     }
 
     // 1. Task-oriented profile focus (max 1-2 lines)

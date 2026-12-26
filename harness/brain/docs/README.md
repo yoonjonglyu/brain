@@ -112,7 +112,7 @@ Historical implementation roadmaps kept for design traceability:
 - Classic Web Cockpit script build fix (`tsconfig.build.json` + `post_build.js` + `web-ui-parity.test.ts` regression guard).
 - Voice STT reliability: Gemini audio 404 fallback chain (`gemini-3.5-flash-lite` -> `gemini-3.8-flash`) and Windows UTF-8 env for local `BRAIN_STT_CMD`.
 - Dynamic plugin/MCP auto-routing (`extractDynamicToolTokens()`), 60s stdio / 30s HTTP MCP `initialize` timeout (`initTimeoutMs` override), and profile `traits.language` removal in favor of explicit `/locale` / `/locale response`.
-- Prompt/runtime caching alignment: stable-first `<user_request>` ordering (volatile `<runtime_environment now="...">` placed right before `<user_input>`), deterministic alphabetical tool/index sorting, unified `tokens.cached` telemetry (Anthropic, Google Gemini, OpenAI-compatible), and 1.5s throttled `skillLoader.ensureFresh()`.
+- Prompt/runtime caching alignment & token optimization: stable-first `<user_request>` ordering (volatile `<runtime_environment now="...">` placed right before `<user_input>`, dynamic `<current_scene>` separated from `<system>`), unified `<pull_catalog>` (`<tools>`/`<skills>`/`<memory>` with alphabetical tool sorting), unidirectional `<tool_feedback>` / `<system_feedback>` wrappers, slimmed guardrails (`agent.md`/`coding.md`) and non-character profiles (voice/personality delegated to `<doll_identity>`), Tier 0 / mid-loop token optimizations (`params` density downgrade, distance-based history decay, empty `<context_layer>` omission), unified `tokens.cached` telemetry, and 1.5s throttled `skillLoader.ensureFresh()`.
 
 ### v2.0.10 reliability maintenance
 

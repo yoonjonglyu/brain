@@ -68,8 +68,8 @@ async function runTests() {
     // Unsolicited prompt must NOT force-push guessed SKILL.md; it gives the LLM the catalog to pull from
     const catalogOnly = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], 'Write a git commit message', {});
     assert.ok(!catalogOnly.user.includes('<active_skill') && !catalogOnly.system.includes('<active_skill'), 'Unsolicited prompt must not guess-push active_skill');
-    assert.ok(catalogOnly.user.includes('<available_skills_catalog'), 'Prompt must expose <available_skills_catalog> for LLM pull decision');
-    assert.ok(catalogOnly.user.includes('<skill name="git-workflow"'), 'Catalog must list git-workflow for LLM pull');
+    assert.ok(catalogOnly.user.includes('<pull_catalog>') && catalogOnly.user.includes('<skills via='), 'Prompt must expose <pull_catalog><skills> for LLM pull decision');
+    assert.ok(catalogOnly.user.includes('<s name="git-workflow"'), 'Catalog must list git-workflow for LLM pull');
 
     // Explicit [skill:git-workflow] or hydrated skill injects workflow instructions cleanly
     const rendered = promptBook.compose('coder', 'code-edit', ['safety', 'agent'], '[skill:git-workflow] Write a git commit message', {});
@@ -78,9 +78,9 @@ async function runTests() {
     assert.ok(rendered.user.includes('Conventional Commits'), 'Must inject SKILL.md instruction body');
 
     // Verify inactive skills catalog excludes active skill
-    assert.ok(rendered.user.includes('<available_skills_catalog'), 'Must include <available_skills_catalog>');
-    assert.ok(rendered.user.includes('<skill name="code-edit"'), 'Catalog must list inactive skills');
-    assert.ok(!rendered.user.includes('<skill name="git-workflow"'), 'Catalog must NOT duplicate the active skill');
+    assert.ok(rendered.user.includes('<pull_catalog>') && rendered.user.includes('<skills via='), 'Must include <pull_catalog><skills>');
+    assert.ok(rendered.user.includes('<s name="code-edit"'), 'Catalog must list inactive skills');
+    assert.ok(!rendered.user.includes('<s name="git-workflow"'), 'Catalog must NOT duplicate the active skill');
 
     // Verify token budget
     const tokenCount = budget.estimateTokens(rendered.system + rendered.user);
@@ -115,8 +115,8 @@ async function runTests() {
     });
 
     assert.ok(!renderedCompact.user.includes('<active_skill') && !renderedCompact.system.includes('<active_skill'), 'Should not force-inject active_skill when none matched');
-    assert.ok(renderedCompact.user.includes('<available_skills_catalog'), 'Compact mode must still expose skill catalog for LLM pull');
-    assert.ok(renderedCompact.user.includes('<available_knowledge'), 'Pull mode must expose <available_knowledge> index');
+    assert.ok(renderedCompact.user.includes('<pull_catalog>') && renderedCompact.user.includes('<skills via='), 'Compact mode must still expose skill catalog for LLM pull');
+    assert.ok(renderedCompact.user.includes('<memory via='), 'Pull mode must expose <memory> index inside <pull_catalog>');
     console.log('  ✅ Compact mode Pull-First catalog & knowledge index verified');
   }
 

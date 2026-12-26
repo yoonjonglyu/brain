@@ -17,6 +17,22 @@ export interface PlanStepInput {
  */
 export function buildContextLayerXml(contextLayer?: any, currentUserInput: string = ''): string {
   if (!contextLayer && !currentUserInput) return '';
+  const memItems =
+    contextLayer?.working_memory?.item ||
+    (Array.isArray(contextLayer?.working_memory) ? contextLayer.working_memory : null);
+  const planSteps =
+    contextLayer?.active_plan?.step ||
+    (Array.isArray(contextLayer?.active_plan) ? contextLayer.active_plan : null);
+  const hasPendingSteps =
+    Array.isArray(planSteps) &&
+    planSteps.some((s: any) => s.done === false || s.done === 'false');
+  const hasStructuredState = Boolean(
+    contextLayer?.chat_summary ||
+      (Array.isArray(memItems) && memItems.length > 0) ||
+      hasPendingSteps,
+  );
+  if (!hasStructuredState) return '';
+
   const lines = ['<context_layer>'];
 
   const isInternalXml =
@@ -34,31 +50,20 @@ export function buildContextLayerXml(contextLayer?: any, currentUserInput: strin
     lines.push(`  <chat_summary>${escapeXml(contextLayer.chat_summary)}</chat_summary>`);
   }
 
-  const memItems =
-    contextLayer?.working_memory?.item ||
-    (Array.isArray(contextLayer?.working_memory) ? contextLayer.working_memory : null);
   if (memItems && memItems.length) {
     lines.push('  <working_memory>');
     memItems.forEach((item: string) => lines.push(`    <item>${escapeXml(item)}</item>`));
     lines.push('  </working_memory>');
   }
 
-  const planSteps =
-    contextLayer?.active_plan?.step ||
-    (Array.isArray(contextLayer?.active_plan) ? contextLayer.active_plan : null);
-  if (planSteps && planSteps.length) {
-    const hasPending = planSteps.some(
-      (s: any) => s.done === false || s.done === 'false',
+  if (hasPendingSteps && planSteps) {
+    lines.push('  <active_plan>');
+    planSteps.forEach((step: any) =>
+      lines.push(
+        `    <step id="${escapeXml(String(step.id))}" done="${step.done}">${escapeXml(step.description)}</step>`,
+      ),
     );
-    if (hasPending) {
-      lines.push('  <active_plan>');
-      planSteps.forEach((step: any) =>
-        lines.push(
-          `    <step id="${escapeXml(String(step.id))}" done="${step.done}">${escapeXml(step.description)}</step>`,
-        ),
-      );
-      lines.push('  </active_plan>');
-    }
+    lines.push('  </active_plan>');
   }
 
   lines.push('</context_layer>');
@@ -79,11 +84,11 @@ export function formatCompactToolArgs(args: any, maxLen: number = 180): string {
 }
 
 /**
- * Build a <tool_result> XML string.
+ * Build a compact <tool_result> XML string (telemetry fields kept in logs, not LLM context).
  */
-export function buildToolResultXml(toolResult: any, maxOutputChars: number = 8000): string {
-  const parts = ['  <tool_result>'];
-  parts.push(`    <request_id>${escapeXml(toolResult.request_id || 'req-default')}</request_id>`);
+export function buildToolResultXml(toolResult: any, maxOutputChars: number = 5000): string {
+  const idAttr = toolResult.request_id ? ` id="${escapeXml(toolResult.request_id)}"` : '';
+  const parts = [`  <tool_result${idAttr}>`];
   parts.push(`    <skill>${escapeXml(toolResult.skill)}</skill>`);
   parts.push(`    <skillName>${escapeXml(toolResult.skillName)}</skillName>`);
   const compactArgs = formatCompactToolArgs(toolResult.args);
@@ -91,21 +96,24 @@ export function buildToolResultXml(toolResult: any, maxOutputChars: number = 800
     parts.push(`    <args>${escapeXml(compactArgs)}</args>`);
   }
   parts.push(`    <success>${toolResult.success}</success>`);
-  if (toolResult.output !== undefined && toolResult.output !== null) {
+  const hasOutput = toolResult.output !== undefined && toolResult.output !== null && toolResult.output !== '';
+  if (hasOutput) {
     let outStr = typeof toolResult.output === 'string'
       ? toolResult.output
       : JSON.stringify(toolResult.output, null, 2);
-    // Apply semantic cap (default 8000 chars) so typical source files fit intact while oversized dumps stay bounded
+    // Apply semantic cap (default 5000 chars) preserving head and tail
     if (outStr.length > maxOutputChars) {
       const headLen = Math.floor(maxOutputChars * 0.68);
       const tailLen = Math.floor(maxOutputChars * 0.25);
       const head = outStr.substring(0, headLen);
       const tail = outStr.substring(outStr.length - tailLen);
-      outStr = `${head}\n\n... [truncated: tool output too large (${outStr.length} chars total); preserved head and tail — use line-range or targeted queries if you need the middle] ...\n\n${tail}`;
+      outStr = `${head}\n\n... [truncated: ${outStr.length} chars total; preserved head & tail — use line-range or targeted queries if needed] ...\n\n${tail}`;
     }
     parts.push(`    <output>${safeCDATA(outStr)}</output>`);
   }
-  parts.push(`    <summary>${safeCDATA(toolResult.summary || '')}</summary>`);
+  if (!hasOutput && toolResult.summary) {
+    parts.push(`    <summary>${safeCDATA(toolResult.summary)}</summary>`);
+  }
 
   // Hermes Rich Error Fields
   if (toolResult.errorType) {
@@ -121,38 +129,31 @@ export function buildToolResultXml(toolResult: any, maxOutputChars: number = 800
     parts.push(`    <syntax_verification_failed>${safeCDATA(toolResult.syntaxError)}</syntax_verification_failed>`);
   }
 
-  parts.push(`    <tokens_used>${toolResult.tokens_used || 0}</tokens_used>`);
-  if (toolResult.execution_ms !== undefined) {
-    parts.push(`    <execution_ms>${toolResult.execution_ms}</execution_ms>`);
-  }
   parts.push('  </tool_result>');
   return parts.join('\n');
 }
 
 /**
- * Build <agent_response> XML feeding tool execution results (single or batch array) back to the model.
+ * Build unidirectional <tool_feedback> XML feeding tool execution results (single or batch array) back to the model.
+ * <context_layer> is emitted once by PromptBook in <user_request> to prevent mid-loop duplication.
  */
 export function buildToolFeedbackXml(
   toolResults: any | any[],
-  contextLayer?: any,
+  _contextLayer?: any,
   originalGoal?: string,
-  warningNote?: string
+  warningNote?: string,
+  maxOutputChars: number = 5000
 ): string {
-  const parts = ['<agent_response>'];
+  const parts = ['<tool_feedback>'];
 
   if (originalGoal && originalGoal.trim()) {
     parts.push(`  <original_user_request>${escapeXml(originalGoal.trim().slice(0, 600))}</original_user_request>`);
   }
 
-  if (contextLayer) {
-    const ctxXml = buildContextLayerXml(contextLayer, '');
-    if (ctxXml) parts.push(`  ${ctxXml}`);
-  }
-
   const results = Array.isArray(toolResults) ? toolResults : [toolResults];
   for (const res of results) {
     if (res) {
-      parts.push(buildToolResultXml(res));
+      parts.push(buildToolResultXml(res, maxOutputChars));
     }
   }
 
@@ -174,7 +175,7 @@ export function buildToolFeedbackXml(
     parts.push('  <instruction>The tool call(s) above ALREADY COMPLETED. Do NOT re-execute a succeeded tool call with the same arguments. If the user request is now satisfied, respond immediately with &lt;final_response&gt;; otherwise call the NEXT distinct &lt;tool_call&gt;.</instruction>');
   }
 
-  parts.push('</agent_response>');
+  parts.push('</tool_feedback>');
   return parts.join('\n');
 }
 
@@ -187,7 +188,7 @@ export function buildCorrectionPromptXml(error: any, brokenOutput?: string): str
     ? (brokenOutput.length > 350 ? brokenOutput.substring(0, 350) + '... [truncated]' : brokenOutput)
     : '';
   const parts = [
-    '<agent_response>',
+    '<system_feedback type="schema_violation">',
     '  <error_response>',
     '    <code>SCHEMA_VIOLATION</code>',
     `    <message>${escapeXml(msg)}</message>`,
@@ -197,10 +198,8 @@ export function buildCorrectionPromptXml(error: any, brokenOutput?: string): str
     parts.push(`  <violated_output>${safeCDATA(snippet)}</violated_output>`);
   }
   parts.push(
-    '  <system_guidance>',
-    '    <instruction>You MUST respond with a valid &lt;agent_response&gt; containing plain-text &lt;thinking&gt; (no nested XML tags inside &lt;thinking&gt;) and exactly one of: &lt;tool_call&gt;, &lt;final_response&gt;, &lt;partial_response&gt;, or &lt;error_response&gt;. Tool calls MUST use: &lt;tool_call&gt;&lt;skill&gt;NAMESPACE&lt;/skill&gt;&lt;skillName&gt;FUNCTION&lt;/skillName&gt;&lt;args&gt;{"k":"v"}&lt;/args&gt;&lt;/tool_call&gt;.</instruction>',
-    '  </system_guidance>',
-    '</agent_response>',
+    '  <instruction>Respond with a valid &lt;agent_response&gt; containing plain-text &lt;thinking&gt; (no nested XML tags inside &lt;thinking&gt;) and either &lt;tool_call&gt;&lt;skill&gt;NS&lt;/skill&gt;&lt;skillName&gt;FN&lt;/skillName&gt;&lt;args&gt;{"k":"v"}&lt;/args&gt;&lt;/tool_call&gt; or &lt;final_response&gt;...&lt;/final_response&gt;.</instruction>',
+    '</system_feedback>',
   );
   return parts.join('\n');
 }
@@ -210,15 +209,13 @@ export function buildCorrectionPromptXml(error: any, brokenOutput?: string): str
  */
 export function buildNoActionPromptXml(): string {
   return [
-    '<agent_response>',
+    '<system_feedback type="no_action">',
     '  <error_response>',
     '    <code>SCHEMA_VIOLATION</code>',
     '    <message>No valid action tag detected.</message>',
     '  </error_response>',
-    '  <system_guidance>',
-    '    <instruction>You must include one of: &lt;tool_call&gt;, &lt;final_response&gt;, &lt;partial_response&gt;, or &lt;error_response&gt;.</instruction>',
-    '  </system_guidance>',
-    '</agent_response>',
+    '  <instruction>Include &lt;tool_call&gt; or &lt;final_response&gt; inside &lt;agent_response&gt;.</instruction>',
+    '</system_feedback>',
   ].join('\n');
 }
 
@@ -227,12 +224,9 @@ export function buildNoActionPromptXml(): string {
  */
 export function buildPartialAckXml(): string {
   return [
-    '<agent_response>',
-    '  <system_guidance>',
-    '    <status>partial_received</status>',
-    '    <instruction>Partial response received. Continue execution until you produce &lt;final_response&gt;.</instruction>',
-    '  </system_guidance>',
-    '</agent_response>',
+    '<system_feedback type="partial_received">',
+    '  <instruction>Partial response received. Continue execution until you produce &lt;final_response&gt;.</instruction>',
+    '</system_feedback>',
   ].join('\n');
 }
 
@@ -241,12 +235,12 @@ export function buildPartialAckXml(): string {
  */
 export function buildErrorRetryXml(errorResponse: any): string {
   const parts = [
-    '<agent_response>',
+    '<system_feedback type="error_retry">',
     '  <error_response>',
-    `    <code>${escapeXml(errorResponse.code || 'UNKNOWN')}</code>`,
-    `    <message>${escapeXml(errorResponse.message || '')}</message>`,
+    `    <code>${escapeXml(errorResponse?.code || 'UNKNOWN')}</code>`,
+    `    <message>${escapeXml(errorResponse?.message || '')}</message>`,
   ];
-  if (errorResponse.retry_with) {
+  if (errorResponse?.retry_with) {
     const r = errorResponse.retry_with;
     parts.push('    <retry_with>');
     parts.push(`      <skill>${escapeXml(r.skill)}</skill>`);
@@ -255,10 +249,8 @@ export function buildErrorRetryXml(errorResponse: any): string {
     parts.push('    </retry_with>');
   }
   parts.push('  </error_response>');
-  parts.push('  <system_guidance>');
-  parts.push('    <instruction>Please correct the arguments or skill and continue.</instruction>');
-  parts.push('  </system_guidance>');
-  parts.push('</agent_response>');
+  parts.push('  <instruction>Correct the arguments or skill and continue inside &lt;agent_response&gt;.</instruction>');
+  parts.push('</system_feedback>');
   return parts.join('\n');
 }
 

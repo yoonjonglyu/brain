@@ -207,14 +207,15 @@ export class BudgetCompactor {
 
     try {
       if (modelManager && typeof (modelManager as any).generate === 'function') {
-        const prompt = `Summarize the following past conversation turns into a dense, factual summary (1-2 paragraphs) preserving key technical decisions, user requests/preferences, and intermediate results:\n\n${oldTurnTexts.slice(0, summaryInputCap)}`;
+        const prompt = `Summarize these past conversation turns into compact factual bullets using only:\n- Goal:\n- Decisions:\n- Files:\n- Open:\nOmit empty bullets. Be terse and concrete.\n\n${oldTurnTexts.slice(0, summaryInputCap)}`;
 
         const timeoutMs = (configManager as any)?.get ? (configManager as any).get('budget.summaryTimeoutMs', 20000) : 20000;
         const res = await runWithAbortTimeout(
           (signal) => modelManager.generate(prompt, {
-            system: 'You are an expert context summarizer. Be extremely factual and concise.',
+            system: 'You are an expert context summarizer. Output only compact factual bullets.',
             modelOverride: modelId,
             sessionId: (session as any)?.sessionId || 'budget-compactor',
+            maxOutputTokens: 300,
             signal,
           }),
           timeoutMs,

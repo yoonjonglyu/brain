@@ -261,7 +261,11 @@ export class FactLedgerManager {
   /**
    * Formats verified entities and recent actions into compact XML capped by maxChars.
    */
-  buildXmlContext(session?: Partial<Session>, maxChars: number = 900): string {
+  buildXmlContext(
+    session?: Partial<Session>,
+    maxChars: number = 900,
+    options: { omitLastAction?: boolean } = {}
+  ): string {
     const ledger = (session?.context as any)?.ledger as SessionLedger | undefined;
     if (!ledger) return '';
 
@@ -269,7 +273,8 @@ export class FactLedgerManager {
       .filter((e) => e.status !== 'removed')
       .sort((a, b) => (b.updatedTurn || 0) - (a.updatedTurn || 0))
       .slice(0, 6);
-    const actions = (ledger.recentActions || []).slice(-3);
+    const rawActions = (ledger.recentActions || []).slice(-3);
+    const actions = options.omitLastAction && rawActions.length > 0 ? rawActions.slice(0, -1) : rawActions;
 
     if (entities.length === 0 && actions.length === 0 && (!ledger.pinnedFacts || ledger.pinnedFacts.length === 0)) {
       return '';

@@ -108,7 +108,7 @@
 ### v2.0.11 이후 주요 개선
 
 - 동적 플러그인/MCP 범용 자동 라우팅(`extractDynamicToolTokens()`), MCP `initialize` 타임아웃 상향(Stdio `60s` / HTTP `30s`, `initTimeoutMs` 오버라이드), 프로필 `traits.language` 제거(`/locale` · `/locale response`로 일원화).
-- 프롬프트/런타임 캐싱 정렬: `<user_request>` 정적→가변 배치(`<runtime_environment now="...">`를 `<user_input>` 직전으로 이동), `<skill_library>` · `<available_skill_index>` 알파벳 고정 정렬, Google Gemini(`cachedContentTokenCount`)·OpenAI 호환(`prompt_tokens_details.cached_tokens`) `tokens.cached` 계측 연동, `skillLoader.ensureFresh()` `1.5s` 런타임 스로틀.
+- 프롬프트/런타임 캐싱 정렬 및 경량화: `<user_request>` 정적→가변 배치(`<runtime_environment now="...">`를 `<user_input>` 직전으로 이동, 동적 장면 `<current_scene>`을 `<system>`에서 분리), `<skill_library>` · `<pull_catalog><tools>` 알파벳 고정 정렬, 3종 Pull 카탈로그를 `<pull_catalog>`(`tools`/`skills`/`memory`)로 통합, 단방향 `<tool_feedback>`/`<system_feedback>` 분리, 가드레일(`agent.md`/`coding.md`)·비캐릭터 프로필 경량화(말투·인격은 `<doll_identity>` 위임) 및 루프 밀도/히스토리 감쇠·빈 `<context_layer>` 생략, Google Gemini(`cachedContentTokenCount`)·OpenAI 호환(`prompt_tokens_details.cached_tokens`) `tokens.cached` 계측 연동, `skillLoader.ensureFresh()` `1.5s` 런타임 스로틀.
 
 ### 미출시 안정성 보완
 

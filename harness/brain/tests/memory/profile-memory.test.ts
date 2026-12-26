@@ -269,13 +269,13 @@ async function testPromptDeltaIntegration() {
   try {
     profileMemory.updateFocus('developer', 'Active engineering sprint');
 
-    // 5-1. iteration 0 (explicit forcePushMemory injects Micro-Header; default Pull-First exposes <available_knowledge>)
+    // 5-1. iteration 0 (explicit forcePushMemory injects Micro-Header; default Pull-First exposes <pull_catalog><memory>)
     const promptPull = promptBook.compose('developer', 'code-edit', ['agent'], 'Please modify the code', {
       iteration: 0,
       session: { profile: { profileId: 'developer' }, context: { skills: ['file'] } },
     });
     assert(!promptPull.user.includes('<profile_context id="developer">'), 'Default Pull-First operational prompt must not eager-push profile_context');
-    assert(promptPull.user.includes('<available_knowledge'), 'Pull-First prompt must expose <available_knowledge> index');
+    assert(promptPull.user.includes('<pull_catalog>') && promptPull.user.includes('<memory via='), 'Pull-First prompt must expose <pull_catalog><memory> index');
 
     const promptIter0 = promptBook.compose('developer', 'code-edit', ['agent'], 'Please modify the code', {
       iteration: 0,
@@ -285,13 +285,13 @@ async function testPromptDeltaIntegration() {
     assert(promptIter0.user.includes('<profile_context id="developer">'), 'Explicit push iteration 0 must include micro-header in dynamic user block');
     console.log('  ✔ Pull-First default + explicit Iteration 0 micro-header verified');
 
-    // 5-2. iteration 1 (subsequent turn: omit delta for zero token leakage while keeping system immutable)
+    // 5-2. iteration 1 (stateless mid-loop: retain micro-header in dynamic user block while keeping system immutable)
     const promptIter1 = promptBook.compose('developer', 'code-edit', ['agent'], 'Please modify the code', {
       iteration: 1,
       forcePushMemory: true,
       session: { profile: { profileId: 'developer' }, context: { skills: ['file'] } },
     });
-    assert(!promptIter1.user.includes('<profile_context id="developer">'), 'Iteration > 0 must omit micro-header to conserve tokens');
+    assert(promptIter1.user.includes('<profile_context id="developer">'), 'Stateless iteration > 0 must retain micro-header in dynamic user block');
     assert.strictEqual(promptIter0.system, promptIter1.system, 'System prompt must stay immutable across iterations');
     console.log('  ✔ Iteration > 0 cleanly omits micro-header (Delta-Only Token Optimization)');
 

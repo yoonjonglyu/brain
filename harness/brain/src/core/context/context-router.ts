@@ -208,7 +208,7 @@ export class ContextRouter {
         includePullCatalog: !isCharOrChat && !isExplicitTier0 && isCapabilityQuestion,
         includeLtm: isCharOrChat,
         includeCache: false,
-        historyLimit: isCharOrChat ? 8 : 4,
+        historyLimit: isCharOrChat ? 8 : (isConversational && !hasExplicitToolHint && text.length < 40 ? 2 : 3),
         softBudget: resolveBudget(isCharOrChat ? 2000 : 1000),
         reason: isExplicitTier0
           ? 'Explicit Tier 0 flag'
@@ -244,10 +244,10 @@ export class ContextRouter {
         activeSkills: [],
         inactiveSkills: candidateSkills,
         includeTemplate: false,
-        includePullCatalog: !isCharOrChat,
+        includePullCatalog: false,
         includeLtm: isCharOrChat,
         includeCache: false,
-        historyLimit: isCharOrChat ? 8 : 4,
+        historyLimit: isCharOrChat ? 8 : 3,
         softBudget: resolveBudget(isCharOrChat ? 2000 : 1000),
         reason: 'No specific tool intent matched (strict on-demand micro mode)',
       };

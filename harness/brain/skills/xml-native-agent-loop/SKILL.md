@@ -34,8 +34,12 @@ src/protocol/
 ### 2. Protocol Tags & Direction Invariants
 | Tag | Direction | Purpose |
 |-----|-----------|---------|
-| `<context_layer>` | Both | Persistent state (`chat_summary`, `working_memory`, `active_plan`) |
-| `<thinking>` | Model → Engine | Hidden reasoning (never shown directly to user) |
+| `<agent_response>` | Model → Engine | **Model output wrapper only** — Harness feedback never reuses `<agent_response>` |
+| `<tool_feedback>` | Engine → Model | **Engine only** — Wraps `<tool_result id="...">` batch + next-step `<instruction>` |
+| `<system_feedback>` | Engine → Model | **Engine only** — Schema violation, no-action, partial-ack, guardrail interception |
+| `<pull_catalog>` | Engine → Model | Unified Pull-First index (`<tools>`, `<skills>`, `<memory>`) inside `<user_request>` |
+| `<context_layer>` | Engine → Model | Persistent state (`chat_summary`, `working_memory`, `active_plan`; omitted when empty) |
+| `<thinking>` | Model → Engine | Plain-text reasoning (streamed live; never nest XML tags inside) |
 | `<tool_call>` | Model → Engine | Tool invocation (`<skill>`, `<skillName>`, `<args>`, optional `<request_id>`) |
 | `<tool_result>` | Engine → Model | **Engine only** — Model must NEVER emit `<tool_result>` |
 | `<final_response>` | Model → Engine | Task complete, terminates the agent loop |

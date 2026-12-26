@@ -142,7 +142,7 @@ async function run() {
   console.log('  ✅ 8. /config schema|set (--temp vs persistent)|history|revert passed');
 
   // 9. PromptBook <runtime_environment> exposes live self-awareness for operational profiles, NOT pure personas
-  const opComposed = promptBook.compose('developer', 'code-edit', ['agent'], 'hello', {
+  const opComposed = promptBook.compose('developer', 'code-edit', ['agent'], 'inspect project files and config', {
     session: { sessionId: 'cli-test', context: { model: 'gemma-4-26b' } },
     iteration: 0,
   });

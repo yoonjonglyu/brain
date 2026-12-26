@@ -366,7 +366,7 @@ sequenceDiagram
 
 **자율 폭주 방지 5대 안전장치**:
 1. **경로 샌드박스 격리**: 자율 Heartbeat 턴의 `workspaceRoot`는 반드시 `~/.brain/dolls/<doll-id>/workspace/`로 강제 바인딩되어 사용자 소스 코드나 시스템 파일을 수정할 수 없다.
-2. **도구 화이트리스트 + Fail-Closed 샌드박스**: `isDollToolAllowed()`가 `dollAllowedTools` 외 도구 호출을 엔진 디스패치 단계(`DOLL_TOOL_BLOCKED`)에서 fail-closed 차단하고, `PromptBook`은 `unattendedDoll` 모드에서 허용 도구만 `<skill_library>`에 남기며 `<available_skill_index>`를 숨긴다. Tier 3–4 승인/상승이 필요할 때는 자율 실행을 중단하고 저널 제안으로 전환한다.
+2. **도구 화이트리스트 + Fail-Closed 샌드박스**: `isDollToolAllowed()`가 `dollAllowedTools` 외 도구 호출을 엔진 디스패치 단계(`DOLL_TOOL_BLOCKED`)에서 fail-closed 차단하고, `PromptBook`은 `unattendedDoll` 모드에서 허용 도구만 `<skill_library>`에 남기며 `<pull_catalog>`를 숨긴다. Tier 3–4 승인/상승이 필요할 때는 자율 실행을 중단하고 저널 제안으로 전환한다.
 3. **경량 프로필 & 전용 일일 예산 상한**: 자율 Heartbeat는 기본적으로 경량 `chat` 프로파일(`maxIterations: 4`)로 실행해 틱당 토큰을 `~2.5K` 수준으로 절감(사전 베이스라인 ~`18K` 대비 `~86%` 절감)하며, `dailyRunsUsed >= maxDailyAutonomousRuns` 또는 `dailyTokensUsed >= dailyTokenBudget` 도달 시 휴식(`resting`) 상태로 진입한다.
 4. **Quiet Hours & 무응답 지수 백오프**: 야간(`quietHours`)에는 자율 내면 일기는 쓸 수 있어도 **선제 발화(`ChannelBridge`)는 절대 금지**하며, 사용자가 연속 응답하지 않으면 `unansweredPingCount`가 증가해 발화 빈도가 자동 감쇠한다.
 5. **무인 루프 방어**: 크론과 동일하게 Stateless 단발 프롬프트 + `<runtime_environment now="..." tz="..." />` 주입으로 매 턴 최신 현실 시각을 인지한다.

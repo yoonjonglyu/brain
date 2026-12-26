@@ -1,7 +1,7 @@
 {
   "name": "voice",
   "version": "1.0.0",
-  "description": "Local voice I/O (TTS/STT) and immediate session/desktop kill-switch controls for hands-free interaction.",
+  "description": "Local voice I/O (TTS/STT) and kill-switch controls. Use voice I/O only on explicit user request; never auto-record or auto-speak.",
   "functions": [
     {
       "name": "speakAsync",

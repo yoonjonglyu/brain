@@ -36,15 +36,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Profile Language Removal & Explicit Response Language Policy**:
   - Removed `traits.language` from all 15 built-in profile JSONs, `AgentProfile['traits']`, `ProfileOrchestrator`, `character-forge.ts`, `/profile show`, `proactive-synthesizer.ts`, and the Web Cockpit `prof-input-lang` selector.
   - Kept `<response_language>` explicit-only (`/locale response en|ko|auto`), and added a compact input-language matching constraint (`Reply in the user's language unless <response_language> is set.`) for non-persona operational profiles while preserving the `< 1,200` Micro token budget.
+- **Unified `<pull_catalog>` & Strict `<system>` Immutability (`src/prompts/index.ts`, `src/core/skills/skill-loader.ts`, `src/agent-tools/skill/`)**:
+  - Consolidated `<available_skills_catalog>`, `<available_skill_index>`, and `<available_knowledge>` into a single `<pull_catalog>` block (`<tools via="...">`, `<skills via="...">`, `<memory via="...">`) and hid `<pull_catalog>` in `unattendedDoll` sandboxes.
+  - Moved runtime-mutable character scene (`dynamicScene`) out of `<system><role><scenario>` into `<user_request><current_scene>` so `<system>` remains 100% byte-stable across turns and scene updates.
+- **Guardrail Slimming, Role/Doll Separation & Tier 0/Loop Token Optimization (`config/guards/`, `config/profiles/`, `src/protocol/builder.ts`, `src/prompts/index.ts`, `src/core/context/`, `src/core/memory/profile-memory.ts`, `src/agent-tools/voice/skill.json`)**:
+  - Slimmed `agent.md` (`3,184 B → 1,502 B`) and `coding.md` (`4,515 B → 1,445 B`) while preserving XML protocol rules and core coding invariants.
+  - Stripped dead `traits`, redundant `context`, tone fluff, and copy-pasted `Voice I/O` constraints from non-character profiles (`developer`, `architect`, `reviewer`, `game-developer`, `chat`), delegating personality/voice to mounted `<doll_identity>` and moving the voice-only rule into `voice/skill.json`.
+  - Separated unidirectional harness feedback wrappers in `builder.ts` (`<tool_feedback>` / `<system_feedback>` instead of reusing `<agent_response>`), removed mid-loop `<context_layer>` duplication, slimmed `<tool_result>` (`id` attribute, dropped `<tokens_used>`/`<execution_ms>`/redundant `<summary>`, `5,000`-char default cap).
+  - Tightened Tier 0 routing (`historyLimit` `4 → 2/3`, compact `<pull_catalog>`, minimal `<runtime_environment>`), added `<skill_library>` compact types & `iteration > 0` `params`-density downgrade, distance-based `<conversation_history>` decay (`<= 2` turns mid-loop), `<temporal>` `local_time` dedup, `<verified_state>` last-action loop dedup, and structured bullet L2 compaction summaries (`maxOutputTokens: 300`).
 - **Prompt Prefix-Cache Alignment & Skill Loader Throttle (`src/prompts/index.ts`, `src/core/skills/skill-loader.ts`)**:
-  - Sorted `<skill_library>` and `<available_skill_index>` alphabetically and moved volatile `<runtime_environment now="...">` immediately before `<user_input>` inside `<user_request>` so minute-level timestamps no longer invalidate cached tool/skill/memory/history prefixes.
+  - Sorted `<skill_library>` and `<pull_catalog><tools>` alphabetically and moved volatile `<runtime_environment now="...">` immediately before `<user_input>` inside `<user_request>` so minute-level timestamps no longer invalidate cached tool/skill/memory/history prefixes.
   - Added a `1.5s` default runtime throttle to `skillLoader.ensureFresh()` (`0ms` in test environments, bypassable via `{ force: true }`).
 - **MCP Cold-Start Handshake Timeout (`src/plugins/mcp/mcp-client.ts`)**:
   - Raised default MCP `initialize` handshake timeout to `60,000ms` for stdio (covering cold `npx`/`uvx` downloads) and `30,000ms` for HTTP while keeping per-tool `timeoutMs` at `20,000ms`.
-- **Documentation & Live Links (`docs/HARNESS.md`, `docs/README.md`, `docs/README.ko.md`, `docs/MCP.md`, `docs/I18N.md`, `skills/brain-self-guide/SKILL.md`)**:
-  - Updated prompt-caching alignment rules, MCP handshake timeout & dynamic auto-routing docs, I18N/profile language docs, `brain-self-guide`, and live website/design-system links (`https://archive.ryuislabs.com/brain/`, `https://docs.ryuislabs.com/`).
+- **Documentation, Golden Eval & Live Links (`BRAIN.md`, `docs/HARNESS.md`, `docs/ELASTIC_CONTEXT.md`, `docs/SKILLBOOK.md`, `docs/DOLLS_ARCHITECTURE.md`, `docs/README.ko.md`, `evals/golden-tasks.json`, `docs/MCP.md`, `docs/I18N.md`, `skills/brain-self-guide/SKILL.md`)**:
+  - Updated XML protocol, `<pull_catalog>`, stateless mid-loop retention, prompt-caching alignment, MCP handshake timeout & dynamic auto-routing docs, `golden-tasks.json`, I18N/profile language docs, `brain-self-guide`, and live website/design-system links (`https://archive.ryuislabs.com/brain/`, `https://docs.ryuislabs.com/`).
 
 ### Fixed
+- **Stateless Mid-Loop Context Retention & Empty `<context_layer>` Guard (`src/prompts/index.ts`, `src/protocol/builder.ts`)**:
+  - Retained `<profile_context>` (limiting `touchRecall` to `iteration === 0`), `<domain_lessons>` (resolved against `routingInput || userInput`), and `<harness_guidance>` across stateless `iteration > 0` tool loops so mid-loop iterations retain user and domain grounding.
+  - Guarded `buildContextLayerXml()` to emit `<context_layer>` only when structured state (`chat_summary`, non-empty `working_memory`, or pending `active_plan`) exists.
 - **Model Routing & Fallback Timeout Resilience (`src/models/`)**:
   - Added read-only `commitProbe: false` option to `FallbackRouter.buildCandidateChain()` and applied it in `getFallbackChainPreview()` / `resolveHealthyModelId()` so preview checks no longer steal `HALF_OPEN` recovery probes from real dispatch.
   - Wired top-level `options.timeoutMs` into `executeWithRetry()` with a hard `AbortSignal` race so stalled provider SDK calls respect fallback hop timeout budgets promptly.

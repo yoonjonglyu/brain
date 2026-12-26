@@ -94,7 +94,7 @@
     },
     {
       "name": "hydrateToolsAsync",
-      "description": "Pull and mount tool function schemas for dormant namespaces listed in <available_skill_index> on demand.",
+      "description": "Pull and mount tool function schemas for dormant namespaces listed in <pull_catalog><tools> on demand.",
       "riskTier": 1,
       "idempotent": true,
       "parameters": {
