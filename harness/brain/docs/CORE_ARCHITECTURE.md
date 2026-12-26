@@ -1,7 +1,8 @@
 # Brain Core Architecture — Biomimetic Systems & Complexity Boundary Specification
 
-> **문서 버전**: 1.0.0 (Aligned with Brain v2.0.11 / Protocol v2.3.0)
+> **문서 버전**: 1.1.0 (Aligned with Brain v2.0.11 / Protocol v2.3.0 / Post-Refactor Audit)
 > **적용 범위**: `harness/brain` 코어 전체 및 향후 확장 모듈
+> **시각 아틀라스**: 전신 인체모형도 · 뇌 해부도 SVG · 신호 흐름/Two-Zone/IoC 그래프 및 역할 일치 점검표는 [`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md) 참조
 > **핵심 목적**: (1) 인체 생리·해부학 구조와 Brain 하네스의 1:1 대응 및 미구현 영역(예정)의 구조적 구상, (2) 계통 간 경계면(Membrane/Junction) 규격화, (3) **통합 복잡 영역(Integration Zone)**과 **단일 기능 영역(Atomic Zone)** 사이의 칼같은 경계 규율 수립.
 
 ---
@@ -28,22 +29,23 @@ Brain 하네스 역시 동일한 원리를 따릅니다.
 | :--- | :--- | :--- | :---: | :--- |
 | **중추신경계 (CNS — 뇌)** | 추론·계획·기억·판단·언어 처리 | `src/core/engine/`, `src/core/context/`, `src/core/memory/`, `src/prompts/`, `src/protocol/` | **구현 완료** | 3절 뇌 부위별 세부 대응표 참조 |
 | **척수 (Spinal Cord — 반사/중계)** | 상위 피질 개입 없는 즉각 차단·고속 중계 | `src/guards/shell-guard.ts`, `path-guard.ts`, `ssrf-guard.ts`, `src/core/middleware/` | **구현 완료** | Hardline 차단·경로 정규화 등 0-LLM 반사 처리 |
-| **말초신경계 — 감각신경 (Afferent PNS)** | 외부 자극 수집 및 정규화 전달 | `src/cli/`, `src/server/`, `src/gateway/`, `src/modules/webhooks/`, `src/plugins/mcp/` | **구현 완료** | 채널별 입력을 단일 턴 요청으로 수렴 |
-| **말초신경계 — 운동신경 (Efferent PNS)** | 의도를 외부 행동 명령으로 전달 | `src/core/engine/response-dispatcher.ts`, `src/agent-tools/index.ts`, `src/gateway/` 송신부 | **구현 완료** | 읽기 병렬 / 쓰기 직렬 실행 제어 포함 |
-| **자율신경계 — 교감신경 (Sympathetic)** | 위기 대응·긴급 중단·우회 생존 | `src/models/circuit-breaker.ts`, `fallback-router.ts`, `AbortSignal` Kill-Switch, Loop Breaker | **구현 완료** | 429/503 격리, 스키마 위반 모델 배제 |
-| **자율신경계 — 부교감신경 (Parasympathetic)** | 자원 회수·안정화·유지보수 | `src/core/context/budget/compactor.ts`, `src/infra/scratch-reaper.ts`, `pruneExpiredHydratedTools` | **구현 완료** | L1~L4 컴팩션, 만료 hydration·스크래치 회수 |
-| **내분비계 & 생체시계 (Endocrine / Circadian)** | 주기적 리듬·전역 모드·자아 상태 조율 | `src/modules/tasks/` (Cron), `src/modules/dolls/` (Heartbeat/Mood), `src/infra/config/` | **구현 완료** | 시간 기반 트리거 및 전역 정책 전파 |
-| **면역계 — 선천 면역 (Innate Immunity)** | 즉시 차단·무결성 검사·격리 | `src/guards/output-interceptor.ts`, `approval-grants.ts` (Hardline), `rbac.ts`, `rsi-boundary.ts` | **구현 완료** | 프롬프트 인젝션·탈옥·단방향 프로토콜 위반 차단 |
+| **말초신경계 — 감각신경 (Afferent PNS)** | 외부 자극 수집 및 정규화 전달 | `src/cli/`, `src/server/`, `src/gateway/` (`session-queue.ts`), `src/commands/` (`model-helpers.ts`, `setup-wizard.ts`), `src/modules/webhooks/`, `src/plugins/mcp/` | **구현 완료** | 채널별 입력을 단일 턴 요청으로 수렴 |
+| **말초신경계 — 운동신경 (Efferent PNS)** | 의도를 외부 행동 명령으로 전달 | `src/core/engine/response-dispatcher.ts`, `tool-dispatch-helpers.ts`, `src/agent-tools/index.ts`, `src/gateway/` 송신부 | **구현 완료** | 읽기 병렬 / 쓰기 직렬 실행 제어 포함 |
+| **자율신경계 — 교감신경 (Sympathetic)** | 위기 대응·긴급 중단·우회 생존 | `src/models/circuit-breaker.ts`, `fallback-router.ts`, `model-health.ts`, `AbortSignal` Kill-Switch, `tool-guardrail-evaluator.ts` | **구현 완료** | 429/503 격리, 스키마 위반 모델 배제 |
+| **자율신경계 — 부교감신경 (Parasympathetic)** | 자원 회수·안정화·유지보수 | `src/core/context/budget/{compactor,compactor-helpers}.ts`, `src/infra/scratch-reaper.ts`, `pruneExpiredHydratedTools` | **구현 완료** | L1~L4 컴팩션, 만료 hydration·스크래치 회수 |
+| **내분비계 & 생체시계 (Endocrine / Circadian)** | 주기적 리듬·전역 모드·자아 상태 조율 | `src/modules/tasks/` (Cron), `src/modules/dolls/` (Heartbeat/Mood), `src/infra/config/`, `src/infra/audit-logger.ts` | **구현 완료** | 시간 기반 트리거, 전역 정책 전파, 감사 기록 |
+| **면역계 — 선천 면역 (Innate Immunity)** | 즉시 차단·무결성 검사·격리 | `src/guards/output-interceptor.ts`, `approval-grants.ts` (Hardline), `rbac.ts`, `rsi-boundary.ts`, `lifecycle-guard.ts` | **구현 완료** | 프롬프트 인젝션·탈옥·수명주기·프로토콜 위반 차단 |
 | **면역계 — 후천 면역 (Adaptive Immunity)** | 과거 실패 학습·항체(규칙) 축적 | `src/core/memory/domain-library.ts` (실패 회고), `approval-grants.ts` (승인 기억), `src/modules/rsi/` Watchdog | **부분 구현** | 자동 실패 패턴 일반화 및 보안 규칙 자가 제안 확장 예정 |
-| **순환계 & 대사계 (Circulatory / Metabolic)** | 에너지(토큰/비용) 배분·유량 조절 | `src/core/context/budget.ts`, `budget/slot-inspector.ts`, `src/core/budget/`, `src/models/tpm-pacer.ts`, `src/infra/cache/` | **구현 완료** | 모델별 Soft-Budget, TPM 페이싱, 프리픽스 캐시 정렬 |
+| **순환계 & 대사계 (Circulatory / Metabolic)** | 에너지(토큰/비용) 배분·유량 조절 | `src/core/context/budget.ts`, `budget/{slot-inspector,token-estimator}.ts`, `src/core/budget/cost-ledger.ts`, `src/models/tpm-pacer.ts`, `src/infra/cache/` | **구현 완료** | 모델별 Soft-Budget, TPM 페이싱, 프리픽스 캐시 정렬 |
 | **근골격계 & 운동 기관 (Effectors)** | 물리/디지털 세계 직접 조작 | `src/agent-tools/` (`file`, `editor`, `shell`, `git`, `web`, `voice`, `cron`, `task`, `memory`, `self`, `skill`, `clarify`, `system`), `src/modules/desktop/` | **구현 완료** | 각 도구는 단일 원자 기능만 수행 |
-| **감각 기관 (Sensory Organs)** | 시각·청각·텍스트·웹·실시간 스트림 입력 | `src/modules/desktop/` (시각), `src/agent-tools/voice/` & `live-control/` (청각/발화), `web` (외부 탐색) | **부분 구현** | 상시 멀티모달 스트림(저지연 영상/오디오) 고도화 예정 |
+| **감각·표현 기관 (Sensory / Expression)** | 시각·청각·텍스트·웹·실시간 스트림 입출력 | `src/modules/desktop/` (시각), `src/agent-tools/voice/` & `live-control/` & `models/live-session-client.ts` (음성/실시간), `models/image-gen.ts`, `web` | **부분 구현** | 상시 멀티모달 스트림(저지연 영상/오디오) 고도화 예정 |
 | **피부 & 물리 장벽 (Integumentary)** | 외부 환경과 내부 장기의 물리적 격리 | `src/core/sandbox/`, `src/infra/paths.ts`, `workspace-layout.ts`, `BRAIN_DATA_DIR` 격리 | **구현 완료** | Host-Jail / 가상 샌드박스 / 테스트 데이터 분리 |
 | **재생 & 자가치유계 (Regeneration)** | 손상 복구·백업·자가 업데이트·자가 수술 | `src/modules/rsi/`, `src/infra/backup/`, `src/infra/updater.ts`, `src/core/checkpoints/` | **구현 완료** | Worktree 격리 수술 + Watchdog 롤백 + `.tar.gz` 이관 |
-| **고유수용감각 (Proprioception)** | 신체 부하(CPU/RAM/VRAM/디스크/네트워크) 실시간 체감 | *(미구현 — `src/infra/telemetry/` 예정)* | **예정 (구상)** | 로컬 모델(Ollama) 추론 부하·지연·호스트 리소스 상태에 따른 자동 전략 조절 |
+| **신경관 & 배선 조립기 (Composition Root)** | 부팅 시 코어와 선택적 장기 간 역전 배선 | `src/composition/{bootstrap,brain-runtime,container}.ts`, `src/kernel/` | **구현 완료** | `core/* → modules/*` 직접 의존 0건 유지 |
+| **고유수용감각 (Proprioception)** | 신체 부하(CPU/RAM/VRAM/디스크/네트워크) 실시간 체감 | *(미구현 — `src/infra/telemetry/` 예정; 기반: `infra/audit-logger.ts`)* | **예정 (구상)** | 로컬 모델(Ollama) 추론 부하·지연·호스트 리소스 상태에 따른 자동 전략 조절 |
 | **통각 & 피로 누적계 (Nociception / Fatigue)** | 반복 실패·컨텍스트 드리프트·환각 피로 정량 감지 | *(미구현 — `src/core/engine/fatigue-monitor.ts` 예정)* | **예정 (구상)** | 단기 Loop Breaker를 넘어 장기 세션의 품질 저하·목표 이탈 조기 경보 및 강제 리프레시 |
 | **림프계 & 수면 기억 공고화 (Glymphatic / Sleep)** | 유휴 시간대 노폐물 정리·단기→장기 기억 통합·모순 해소 | *(미구현 — `src/modules/consolidation/` 예정)* | **예정 (구상)** | 야간/유휴 오프라인 배치로 에피소드→시맨틱 압축, 중복 벡터 병합, 모순 기억 정리 |
-| **군체 신경망 (Inter-Organism Swarm Bridge)** | 다중 Brain 개체 간 작업 위임·합의·신뢰 검증 | `src/modules/council/` *(초기 골격만 존재)* | **예정 (구상)** | 원격/서브 Brain 노드 간 Capability Token 기반 위임 및 결과 교차 검증 |
+| **군체 신경망 (Inter-Organism Swarm Bridge)** | 다중 프로필 협의 및 원격 Brain 개체 간 위임·검증 | 현재: `src/modules/council/` (로컬 멀티 프로필 협의) / 예정: 원격 노드 위임 + `guards/delegation-guard.ts` | **부분 구현 / 예정** | 로컬 `/council` 동작 완료; 원격 Capability Token 위임은 예정 슬롯 |
 
 ---
 
@@ -55,18 +57,19 @@ Brain 하네스 역시 동일한 원리를 따릅니다.
 | :--- | :--- | :--- | :---: | :--- |
 | **배외측 전전두엽 (DLPFC)** | 목표 유지·다단계 계획·실행 제어 | `src/core/engine/agent-loop.ts`, `plan-coordinator.ts`, `adaptive-execution.ts`, `harness2-loop.ts` | **구현 완료** | `originalGoal` 고정, Plan→Work→Verify 3단계 파이프라인 |
 | **안와전두피질 (OFC)** | 위험도 평가·보상/비용 기반 승인 판단 | `src/guards/approval-grants.ts`, `command-classifier.ts`, `rbac.ts` | **구현 완료** | Risk Tier 1–4 판정, `manual`/`auto`/`turbo` + HITL |
-| **전대상피질 (ACC)** | 오류·모순·반복 교착 감지 및 경보 | `src/core/engine/response-dispatcher.ts` (중복 호출/실패 연속 감지), `src/harness/index.ts` (`HarnessGuardrailError`) | **구현 완료** | 스키마 위반·읽기 루프·연속 실패 시 즉시 개입/차단 |
+| **전대상피질 (ACC)** | 오류·모순·반복 교착 감지 및 경보 | `src/core/engine/tool-guardrail-evaluator.ts`, `src/harness/index.ts` (`HarnessGuardrailError`) | **구현 완료** | 중복 호출·폴링 서킷·연속 실패·스키마 위반 시 즉시 개입/차단 |
+| **운동 피질 (Motor Cortex)** | 읽기 병렬/쓰기 직렬 실행 조율 및 도구 발사 | `src/core/engine/response-dispatcher.ts`, `src/core/engine/tool-dispatch-helpers.ts` | **구현 완료** | ACC 판정과 분리된 순수 실행 디스패치·시각 프레임 추출·Pull hydration |
 | **시상 (Thalamus)** | 감각 게이팅·주의 집중·작업 영역 라우팅 | `src/core/context/context-router.ts`, `skill-scorer.ts`, `src/core/memory/preturn-router.ts` | **구현 완료** | Tier 0/1/2 판별, JIT 스킬 선택, Pull-First 게이팅 |
-| **해마 (Hippocampus)** | 에피소드 색인·단기→장기 기억 전환·사실 앵커 | `src/core/memory/profile-memory.ts`, `vector-index.ts`, `unified-timeline.ts`, `src/core/context/fact-ledger.ts` | **구현 완료** | Plane 1 Verified FactLedger + 시계열/벡터 에피소드 회상 |
+| **해마 (Hippocampus)** | 에피소드 색인·단기→장기 기억 전환·사실 앵커 | `src/core/memory/profile-memory{,-schema,-snapshot,-scoring}.ts`, `vector-index.ts`, `unified-timeline.ts`, `src/core/context/fact-ledger.ts` | **구현 완료** | Plane 1 Verified FactLedger + 시계열/벡터 에피소드 회상 |
 | **측두엽 신피질 (Temporal Neocortex)** | 의미 기억(Semantic LTM)·도메인 지식 저장 | `src/core/memory/long-term-memory.ts`, `domain-library.ts`, `src/modules/knowledge/` | **구현 완료** | 영구 지식·도메인 교훈·프로젝트 지식 베이스 |
 | **편도체 (Amygdala)** | 위협 탐지·무조건 반사적 거부(Veto) | `src/guards/output-interceptor.ts`, `path-guard.ts`, `ssrf-guard.ts`, `shell-guard.ts`, Hardline Blocklist | **구현 완료** | 어떤 모드(`/yolo`, 무인 크론)에서도 우회 불가한 최우선 차단 |
-| **브로카 영역 (Broca's Area)** | 내부 사고/데이터를 구조화된 발화 규격으로 인코딩 | `src/prompts/index.ts` (`PromptBook`), `src/protocol/builder.ts`, `src/protocol/renderers.ts` | **구현 완료** | 내부 순수 DTO → LLM Wire XML 단일 송신 직렬화기 |
-| **베르니케 영역 (Wernicke's Area)** | 외부/모델 발화를 구조화된 내부 의미로 디코딩 | `src/protocol/parser.ts`, `validator.ts`, `schema.ts`, `src/core/intent/` | **구현 완료** | LLM XML 출력 → Zod 검증 완료 타입 객체 변환 |
-| **기저핵 (Basal Ganglia)** | 행동 선택(Action Gating)·습관적 라우팅 | `src/models/fallback-router.ts`, `routing-profiles.ts`, `task-classifier.ts`, `response-dispatcher.ts` | **구현 완료** | 모델/프로바이더/액션 분기 결정 |
+| **브로카 영역 (Broca's Area)** | 내부 사고/데이터를 구조화된 발화 규격으로 인코딩 | `src/prompts/{index,xml-formatters}.ts`, `src/protocol/{builder,renderers}.ts` | **구현 완료** | 내부 순수 DTO → LLM Wire XML 단일 송신 직렬화기 |
+| **베르니케 영역 (Wernicke's Area)** | 외부/모델 발화를 구조화된 내부 의미로 디코딩 | `src/protocol/{parser,validator,schema}.ts`, `src/core/intent/` | **구현 완료** | LLM XML 출력 → Zod 검증 완료 타입 객체 변환 |
+| **기저핵 (Basal Ganglia)** | 행동 선택(Action Gating)·모델/경로 라우팅 | `src/models/{fallback-router,routing-profiles,task-classifier,model-registry-helpers}.ts`, `src/models/decision/` | **구현 완료** | 모델·프로바이더·폴백 홉 순위 결정 |
 | **소뇌 (Cerebellum)** | 절차적 기술(Procedural Skill)·운동 정밀도 보정 | `src/core/skills/skill-loader.ts`, `src/core/middleware/`, `src/modules/recipes/` | **부분 구현** | 스킬 로드·파라미터 정규화 구현. 실행 궤적 기반 미세 파라미터 자동 보정 구상 |
-| **뇌간 / 연수 (Brainstem / Medulla)** | 생명 유지·기초 런타임·영속성·회복 탄력성 | `src/kernel/container.ts`, `event-bus.ts`, `src/infra/state/`, `sqlite.ts`, `circuit-breaker.ts`, `tpm-pacer.ts` | **구현 완료** | WAL 동시성, DI 컨테이너, 서킷 브레이커 |
+| **뇌간 / 연수 (Brainstem / Medulla)** | 생명 유지·기초 런타임·영속성·회복 탄력성 | `src/kernel/{container,event-bus}.ts`, `src/infra/state/{index,session-schema}.ts`, `sqlite.ts`, `circuit-breaker.ts`, `tpm-pacer.ts` | **구현 완료** | WAL 동시성, DI 컨테이너, 서킷 브레이커 |
 | **시상하부 / 송과체 (Hypothalamus / Pineal)** | 항상성(Homeostasis)·일주기 리듬·예산 균형 | `src/modules/tasks/` (Cron), `src/modules/dolls/` (Heartbeat), `src/core/context/budget.ts`, `src/core/budget/` | **구현 완료** | 토큰/비용 항상성 유지 및 주기적 자율 각성 |
-| **섬엽 (Insular Cortex)** | 내부 감각 통합(Interoception)·자기 정체성·연대기 | `src/modules/chronicle/agent-chronicle.ts`, `src/modules/dolls/`, `src/agent-tools/self/` | **부분 구현** | 장착 자아(`Aria`) 및 연대기 구현. 실시간 내부 확신도·리소스 압박 체감 지표 구상 |
+| **섬엽 & 내측 전전두엽 (Insula / mPFC)** | 내부 감각 통합(Interoception)·자아·역할·연대기 | `src/core/skills/orchestrator.ts`, `src/modules/{chronicle,dolls,character}/`, `src/agent-tools/self/` | **부분 구현** | 장착 자아(`Aria`)·역할 전환·연대기 구현. 실시간 내부 확신도·리소스 압박 체감 지표 구상 |
 | **디폴트 모드 네트워크 (DMN)** | 유휴 시 자발적 성찰·기억 재구성·미래 시뮬레이션 | *(미구현 — `src/modules/consolidation/` 예정)* | **예정 (구상)** | 사용자 부재 시 미완료 목표 정리·장기 기억 충돌 해소·사전 가설 검증 |
 | **사회적 뇌 / 마음 이론 (Theory of Mind)** | 상대방의 의도·인지 부하·숙련도 모델링 | *(미구현 — `src/core/profile/user-state-model.ts` 예정)* | **예정 (구상)** | 사용자 피로도·전문성·현재 작업 맥락에 따라 설명 깊이와 HITL 개입 빈도 동적 조절 |
 
@@ -83,7 +86,7 @@ Brain 하네스 역시 동일한 원리를 따릅니다.
 | **신경근 접합부 (Neuromuscular Junction)** | 운동 신경 의도 → 근섬유 기계적 수축 | **Tool Dispatch & Middleware Boundary** | `src/core/middleware/`, `src/agent-tools/index.ts`, `tool-module.ts` | 구조화된 `ToolCallParsed`만 수용, 파라미터 정규화·권한 검사 후 단일 원자 도구 실행, `ToolResult` 반환. |
 | **감각 수용기 (Sensory Transducer)** | 빛·소리·압력 → 표준 활동 전위 | **Channel & Plugin Ingress Boundary** | `src/cli/`, `src/server/`, `src/gateway/`, `src/plugins/mcp/` | 플랫폼 종속 포맷(Telegram/Slack/Discord/HTTP/MCP)은 어댑터 경계에서 즉시 정규화하고 코어로 새지 않음. |
 | **핵막 & 세포막 (Nuclear / Cell Membrane)** | 유전 정보(DNA) 보호 및 선택적 물질 수송 | **RSI Tier & Sandbox Boundary** | `src/guards/rsi-boundary.ts` (Tier 0–3), `src/core/sandbox/` | Tier 0 불변 핵은 런타임 자가 수정 절대 불가. 모든 파일/셸 실행은 Sandbox/Workspace 경계 내부로 한정. |
-| **호르몬 수용체 (Endocrine Receptor)** | 장기가 내분비선을 직접 참조하지 않고 수용체 인터페이스로만 반응 | **Kernel IoC & Contributor Boundary** | `src/kernel/contracts/`, `event-bus.ts`, `src/prompts/contributors.ts` | `core/*`는 `modules/dolls`, `modules/chronicle`, `plugins/*`를 직접 import하지 않고 계약 인터페이스로만 결합(Zero-SCC DAG). |
+| **호르몬 수용체 (Endocrine Receptor)** | 장기가 내분비선을 직접 참조하지 않고 수용체 인터페이스로만 반응 | **Kernel IoC & Contributor Boundary** | `src/kernel/contracts/`, `event-bus.ts`, `src/core/engine/runtime-hooks.ts`, `src/models/runtime-hooks.ts`, `src/prompts/contributors.ts`, `src/composition/bootstrap.ts` | `core/*`는 `modules/dolls`, `modules/chronicle`, `modules/desktop`, `modules/rsi`, `plugins/*`를 직접 import하지 않고 계약/훅 인터페이스로만 결합(Zero-SCC DAG). |
 | **면역 관문 (Immune Checkpoint)** | 외부 세포·이식 조직의 자기/비자기 식별 | **Inter-Agent Trust Boundary** *(예정)* | *(예정 — `src/guards/delegation-guard.ts`)* | 외부 에이전트·서드파티 플러그인 위임 시 최소 권한 Capability Token 발급 및 결과 스키마 검증 강제. |
 
 ---
@@ -135,7 +138,7 @@ flowchart LR
 
 ### 5.2 Zone B — 단일 기능·아토믹 영역 (Atomic Functional Zone · "근섬유 / 반사궁 / 효소")
 
-- **해당 경로**: `src/agent-tools/*`, 개별 판정기(`src/guards/path-guard.ts`, `shell-guard.ts`, `ssrf-guard.ts`), 순수 코덱(`src/protocol/parser.ts`, `builder.ts`, `schema.ts`), 순수 유틸리티(`src/infra/fs-utils.ts`, `xml-utils.ts`, `flag-parser.ts`, `token-estimator.ts`), 개별 모델 어댑터(`src/models/providers/*`)
+- **해당 경로**: `src/agent-tools/*`, 분리된 코어 순수 헬퍼(`tool-guardrail-evaluator.ts`, `tool-dispatch-helpers.ts`, `compactor-helpers.ts`, `profile-memory-schema.ts`, `profile-memory-snapshot.ts`, `model-registry-helpers.ts`, `infra/state/session-schema.ts`, `prompts/xml-formatters.ts`, `gateway/session-queue.ts`, `commands/model-helpers.ts`, `commands/setup-wizard.ts`), 개별 판정기(`src/guards/path-guard.ts`, `shell-guard.ts`, `ssrf-guard.ts`), 순수 코덱(`src/protocol/{parser,builder,renderers,schema}.ts`), 순수 유틸리티(`src/infra/{fs-utils,xml-utils,flag-parser}.ts`, `src/core/context/budget/token-estimator.ts`), 개별 모델 어댑터(`src/models/providers/*`)
 - **역할**: 주어진 하나의 원자적 기능을 **가장 단순하고, 결정론적이고, 실패 모드가 명확하게** 완수합니다.
 - **설계 원칙**:
   1. **극단적 KISS & SRP**: "하나의 입력 계약 → 하나의 기능 수행 → 하나의 구조화된 결과". 조건 분기가 2개 이상의 도메인 정책을 넘나들면 즉시 설계 오류입니다.

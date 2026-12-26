@@ -1,0 +1,316 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 860" width="1280" height="860" role="img" aria-labelledby="title desc">
+  <title id="title">Brain Harness Biomimetic Human Body Map</title>
+  <desc id="desc">1:1 anatomical mapping between human physiological systems and Brain Harness codebase modules, including planned future slots.</desc>
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="50%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="bodyFill" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.95"/>
+    </linearGradient>
+    <linearGradient id="spineGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <radialGradient id="brainGlow" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <style>
+      .title { font-family: 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-size: 22px; font-weight: 700; fill: #F8FAFC; }
+      .subtitle { font-family: 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-size: 13px; fill: #94A3B8; }
+      .card-title { font-family: 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-size: 13px; font-weight: 700; fill: #F8FAFC; }
+      .card-sub { font-family: 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-size: 11px; fill: #CBD5E1; }
+      .card-code { font-family: 'Consolas', 'JetBrains Mono', monospace; font-size: 10.5px; fill: #7DD3FC; }
+      .card-code-amber { font-family: 'Consolas', 'JetBrains Mono', monospace; font-size: 10.5px; fill: #FCD34D; }
+      .card-code-planned { font-family: 'Consolas', 'JetBrains Mono', monospace; font-size: 10.5px; fill: #C4B5FD; }
+      .badge { font-family: 'Segoe UI', 'Malgun Gothic', sans-serif; font-size: 10px; font-weight: 700; }
+      .legend { font-family: 'Segoe UI', 'Malgun Gothic', sans-serif; font-size: 11.5px; fill: #CBD5E1; }
+      .sec-label { font-family: 'Segoe UI', 'Malgun Gothic', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 1px; fill: #64748B; }
+    </style>
+  </defs>
+
+  <!-- Background Frame -->
+  <rect x="0" y="0" width="1280" height="860" rx="18" fill="url(#bgGrad)"/>
+  <rect x="12" y="12" width="1256" height="836" rx="14" fill="none" stroke="#1E293B" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="36" y="48" class="title">Brain Harness Biomimetic Anatomy — 인체 전신 계통 1:1 모형도</text>
+  <text x="36" y="70" class="subtitle">실제 코드베이스 모듈과 인체 생리 계통·경계막·예정 슬롯의 1:1 구조 대응 (Aligned with v2.0.11 / Invariant #6)</text>
+
+  <!-- Legend -->
+  <g transform="translate(810, 34)">
+    <rect x="0" y="0" width="434" height="36" rx="8" fill="#1E293B" stroke="#334155" stroke-width="1"/>
+    <circle cx="20" cy="18" r="5" fill="#10B981"/>
+    <text x="32" y="22" class="legend">구현 완료</text>
+    <circle cx="112" cy="18" r="5" fill="#F59E0B"/>
+    <text x="124" y="22" class="legend">부분 구현</text>
+    <circle cx="204" cy="18" r="5" fill="none" stroke="#A78BFA" stroke-width="2" stroke-dasharray="3,2"/>
+    <text x="216" y="22" class="legend">예정 (구상)</text>
+    <line x1="306" y1="18" x2="328" y2="18" stroke="#38BDF8" stroke-width="2" stroke-dasharray="4,3"/>
+    <text x="336" y="22" class="legend">경계막 (Membrane)</text>
+  </g>
+
+  <!-- Column Headers -->
+  <text x="36" y="106" class="sec-label">SENSORY · CNS · IMMUNE · AUTONOMIC</text>
+  <text x="580" y="106" class="sec-label">BIOMIMETIC BODY</text>
+  <text x="900" y="106" class="sec-label">MOTOR · METABOLIC · REGEN · PLANNED</text>
+
+  <!-- ================= CENTRAL ANATOMICAL SILHOUETTE ================= -->
+  <g id="human-body" transform="translate(0, 12)">
+    <!-- Outer Integumentary / Sandbox Membrane Aura -->
+    <ellipse cx="640" cy="445" rx="185" ry="342" fill="none" stroke="#38BDF8" stroke-width="1.6" stroke-dasharray="7,5" opacity="0.45"/>
+    <text x="640" y="805" text-anchor="middle" class="card-code" opacity="0.85">피부 &amp; 물리 장벽 (Integumentary): core/sandbox/* · infra/paths.ts · BRAIN_DATA_DIR</text>
+
+    <!-- Brain Glow -->
+    <circle cx="640" cy="170" r="68" fill="url(#brainGlow)"/>
+
+    <!-- Human Body Silhouette Path -->
+    <path d="
+      M 640 120
+      C 672 120, 690 145, 688 176
+      C 686 200, 672 216, 661 222
+      L 661 244
+      C 688 250, 728 262, 744 282
+      C 760 302, 772 372, 782 442
+      C 786 468, 796 488, 786 500
+      C 776 510, 762 496, 756 472
+      L 732 342
+      L 720 348
+      L 714 456
+      C 712 496, 720 532, 720 564
+      L 712 730
+      C 710 748, 696 756, 682 754
+      C 670 752, 666 738, 666 720
+      L 654 556
+      L 640 548
+      L 626 556
+      L 614 720
+      C 614 738, 610 752, 598 754
+      C 584 756, 570 748, 568 730
+      L 560 564
+      C 560 532, 568 496, 566 456
+      L 560 348
+      L 548 342
+      L 524 472
+      C 518 496, 504 510, 494 500
+      C 484 488, 494 468, 498 442
+      C 508 372, 520 302, 536 282
+      C 552 262, 592 250, 619 244
+      L 619 222
+      C 608 216, 594 200, 592 176
+      C 590 145, 608 120, 640 120 Z"
+      fill="url(#bodyFill)" stroke="#475569" stroke-width="2.2"/>
+
+    <!-- Brain (CNS) inside Head -->
+    <path d="M 612 168 C 608 144, 626 132, 640 134 C 654 132, 672 144, 668 168 C 670 184, 656 194, 640 192 C 624 194, 610 184, 612 168 Z"
+      fill="#0EA5E9" fill-opacity="0.28" stroke="#38BDF8" stroke-width="2" filter="url(#softGlow)"/>
+    <path d="M 640 136 L 640 190 M 622 154 C 630 150, 636 158, 640 156 M 658 154 C 650 150, 644 158, 640 156 M 624 174 C 632 178, 648 178, 656 174"
+      fill="none" stroke="#7DD3FC" stroke-width="1.3" opacity="0.8"/>
+
+    <!-- Sensory Eyes / Ears Indicator -->
+    <circle cx="624" cy="198" r="3.5" fill="#F59E0B"/>
+    <circle cx="656" cy="198" r="3.5" fill="#F59E0B"/>
+
+    <!-- Spinal Cord (Central Vertical Axis) -->
+    <line x1="640" y1="196" x2="640" y2="510" stroke="url(#spineGrad)" stroke-width="5" stroke-linecap="round"/>
+    <g fill="#38BDF8">
+      <circle cx="640" cy="238" r="4"/>
+      <circle cx="640" cy="280" r="4"/>
+      <circle cx="640" cy="330" r="4"/>
+      <circle cx="640" cy="385" r="4"/>
+      <circle cx="640" cy="445" r="4"/>
+      <circle cx="640" cy="495" r="4"/>
+    </g>
+
+    <!-- Heart / Circulatory & Metabolic Core -->
+    <path d="M 656 322 C 656 310, 674 308, 678 320 C 682 308, 700 310, 700 322 C 700 338, 678 352, 678 352 C 678 352, 656 338, 656 322 Z"
+      fill="#F43F5E" fill-opacity="0.32" stroke="#FB7185" stroke-width="1.8"/>
+
+    <!-- Autonomic & Endocrine Plexus (Solar Plexus / Chest Left) -->
+    <circle cx="604" cy="334" r="18" fill="#10B981" fill-opacity="0.18" stroke="#34D399" stroke-width="1.6"/>
+    <circle cx="604" cy="334" r="6" fill="#34D399"/>
+
+    <!-- Immune Nodes (Thymus / Lymphatic Shield) -->
+    <polygon points="640,264 654,272 652,292 640,300 628,292 626,272" fill="#EF4444" fill-opacity="0.22" stroke="#F87171" stroke-width="1.6"/>
+
+    <!-- Peripheral Nerves to Arms (Afferent Left / Efferent Right) -->
+    <path d="M 636 280 Q 575 292 548 340 L 516 468" fill="none" stroke="#38BDF8" stroke-width="1.8" stroke-dasharray="4,3"/>
+    <path d="M 644 280 Q 705 292 732 340 L 764 468" fill="none" stroke="#10B981" stroke-width="2"/>
+
+    <!-- Hands / Effector Nodes -->
+    <circle cx="512" cy="480" r="10" fill="#0EA5E9" fill-opacity="0.25" stroke="#38BDF8" stroke-width="1.8"/>
+    <circle cx="768" cy="480" r="10" fill="#10B981" fill-opacity="0.28" stroke="#34D399" stroke-width="1.8"/>
+
+    <!-- Gut / Regeneration & Persistence Core (Lower Abdomen) -->
+    <rect x="608" y="420" width="64" height="46" rx="14" fill="#6366F1" fill-opacity="0.22" stroke="#818CF8" stroke-width="1.6"/>
+    <text x="640" y="447" text-anchor="middle" class="badge" fill="#C7D2FE">RSI / WAL</text>
+
+    <!-- Planned Slots Markers (Dashed Purple) -->
+    <!-- Proprioception (Joints/Limbs) -->
+    <circle cx="590" cy="610" r="9" fill="#A78BFA" fill-opacity="0.16" stroke="#A78BFA" stroke-width="1.6" stroke-dasharray="3,2"/>
+    <!-- Glymphatic / Sleep (Crown/Lymph) -->
+    <circle cx="640" cy="122" r="7" fill="#A78BFA" fill-opacity="0.18" stroke="#A78BFA" stroke-width="1.6" stroke-dasharray="3,2"/>
+    <!-- Nociception / Fatigue (Lower Spine) -->
+    <circle cx="690" cy="610" r="9" fill="#A78BFA" fill-opacity="0.16" stroke="#A78BFA" stroke-width="1.6" stroke-dasharray="3,2"/>
+    <!-- Swarm Bridge (External Halo) -->
+    <circle cx="786" cy="216" r="11" fill="#A78BFA" fill-opacity="0.16" stroke="#A78BFA" stroke-width="1.6" stroke-dasharray="3,2"/>
+  </g>
+
+  <!-- ================= LEFT CALLOUT CARDS ================= -->
+  <!-- L1: CNS (Brain) -->
+  <g transform="translate(32, 122)">
+    <rect width="368" height="84" rx="10" fill="#131F35" stroke="#38BDF8" stroke-width="1.4"/>
+    <circle cx="18" cy="20" r="5" fill="#10B981"/>
+    <text x="30" y="24" class="card-title">1. 중추신경계 (CNS — 대뇌·시상·해마·뇌간)</text>
+    <text x="16" y="44" class="card-sub">추론·계획·기억·언어 경계 변환·상태 영속화 총괄</text>
+    <text x="16" y="64" class="card-code">core/engine/* · core/context/* · core/memory/*</text>
+    <text x="16" y="77" class="card-code">prompts/* · protocol/* · kernel/* · composition/*</text>
+  </g>
+  <polyline points="400,164 510,164 608,176" fill="none" stroke="#38BDF8" stroke-width="1.5"/>
+
+  <!-- L2: Sensory Organs & Afferent PNS -->
+  <g transform="translate(32, 222)">
+    <rect width="368" height="84" rx="10" fill="#131F35" stroke="#F59E0B" stroke-width="1.4"/>
+    <circle cx="18" cy="20" r="5" fill="#F59E0B"/>
+    <text x="30" y="24" class="card-title">2. 감각 기관 &amp; 감각신경 (Sensory / Afferent PNS)</text>
+    <text x="16" y="44" class="card-sub">외부 채널·시각·음성·MCP 입력을 표준 턴 요청으로 수렴</text>
+    <text x="16" y="64" class="card-code-amber">cli/* · server/* · gateway/* (session-queue.ts) · commands/*</text>
+    <text x="16" y="77" class="card-code-amber">modules/desktop · voice · live-control · webhooks · mcp/*</text>
+  </g>
+  <polyline points="400,256 465,256 620,210" fill="none" stroke="#F59E0B" stroke-width="1.3"/>
+  <polyline points="400,280 465,280 510,492" fill="none" stroke="#38BDF8" stroke-width="1.2" stroke-dasharray="4,3"/>
+
+  <!-- L3: Spinal Cord & Innate/Adaptive Immunity -->
+  <g transform="translate(32, 322)">
+    <rect width="368" height="86" rx="10" fill="#131F35" stroke="#F87171" stroke-width="1.4"/>
+    <circle cx="18" cy="20" r="5" fill="#10B981"/>
+    <text x="30" y="24" class="card-title">3. 척수 반사 &amp; 면역계 (Spinal Cord &amp; BBB)</text>
+    <text x="16" y="44" class="card-sub">0-LLM 즉각 차단(Hardline)·탈옥 방어·권한/승인 기억</text>
+    <text x="16" y="64" class="card-code">guards/{shell,path,ssrf,output-interceptor,rbac,rsi-boundary}</text>
+    <text x="16" y="78" class="card-code">guards/approval-grants.ts · core/middleware/* · domain-library</text>
+  </g>
+  <polyline points="400,360 512,360 626,294" fill="none" stroke="#F87171" stroke-width="1.4"/>
+
+  <!-- L4: Autonomic Nervous System (Sympathetic / Parasympathetic) -->
+  <g transform="translate(32, 424)">
+    <rect width="368" height="86" rx="10" fill="#131F35" stroke="#34D399" stroke-width="1.4"/>
+    <circle cx="18" cy="20" r="5" fill="#10B981"/>
+    <text x="30" y="24" class="card-title">4. 자율신경계 (교감 위기대응 / 부교감 회수)</text>
+    <text x="16" y="44" class="card-sub">교감: 서킷브레이커·폴백·Kill-Switch / 부교감: L1~L4 압축</text>
+    <text x="16" y="64" class="card-code">models/{circuit-breaker,fallback-router,model-health}.ts</text>
+    <text x="16" y="78" class="card-code">core/context/budget/{compactor,compactor-helpers}.ts · reaper</text>
+  </g>
+  <polyline points="400,466 530,466 590,350" fill="none" stroke="#34D399" stroke-width="1.4"/>
+
+  <!-- L5: Endocrine & Circadian Rhythm -->
+  <g transform="translate(32, 526)">
+    <rect width="368" height="80" rx="10" fill="#131F35" stroke="#34D399" stroke-width="1.4"/>
+    <circle cx="18" cy="20" r="5" fill="#10B981"/>
+    <text x="30" y="24" class="card-title">5. 내분비계 &amp; 생체시계 (Endocrine / Circadian)</text>
+    <text x="16" y="44" class="card-sub">주기적 자율 각성·전역 정책 전파·자아 기분/박동 조율</text>
+    <text x="16" y="64" class="card-code">modules/tasks/* (Cron) · modules/dolls/* (Heartbeat)</text>
+    <text x="16" y="76" class="card-code">infra/config/* · infra/audit-logger.ts</text>
+  </g>
+  <polyline points="400,564 530,564 636,396" fill="none" stroke="#34D399" stroke-width="1.2" stroke-dasharray="3,3"/>
+
+  <!-- L6: Regeneration & Self-Healing -->
+  <g transform="translate(32, 622)">
+    <rect width="368" height="84" rx="10" fill="#131F35" stroke="#818CF8" stroke-width="1.4"/>
+    <circle cx="18" cy="20" r="5" fill="#10B981"/>
+    <text x="30" y="24" class="card-title">6. 재생·자가치유 &amp; 영속 저장 (Regeneration)</text>
+    <text x="16" y="44" class="card-sub">Worktree 격리 자가 수술·롤백 체크포인트·SQLite WAL</text>
+    <text x="16" y="64" class="card-code">modules/rsi/* · core/checkpoints/* · infra/backup/*</text>
+    <text x="16" y="77" class="card-code">infra/updater.ts · infra/state/{index,session-schema}.ts</text>
+  </g>
+  <polyline points="400,664 548,664 608,464" fill="none" stroke="#818CF8" stroke-width="1.4"/>
+
+  <!-- ================= RIGHT CALLOUT CARDS ================= -->
+  <!-- R1: Swarm Bridge (Partial / Planned) -->
+  <g transform="translate(880, 122)">
+    <rect width="368" height="82" rx="10" fill="#1A1730" stroke="#A78BFA" stroke-width="1.4" stroke-dasharray="5,3"/>
+    <circle cx="18" cy="20" r="5" fill="#F59E0B"/>
+    <text x="30" y="24" class="card-title">7. 군체 신경망 (Swarm Bridge · 로컬 부분 구현)</text>
+    <text x="16" y="44" class="card-sub">로컬 다중 프로필 토론 구현 / 원격 Brain 분산 위임 예정</text>
+    <text x="16" y="64" class="card-code-amber">현재: modules/council/* (로컬 멀티 프로필 협의)</text>
+    <text x="16" y="76" class="card-code-planned">예정: guards/delegation-guard.ts · 원격 Capability Token</text>
+  </g>
+  <polyline points="880,164 832,164 797,228" fill="none" stroke="#A78BFA" stroke-width="1.4" stroke-dasharray="4,3"/>
+
+  <!-- R2: Circulatory & Metabolic -->
+  <g transform="translate(880, 222)">
+    <rect width="368" height="86" rx="10" fill="#131F35" stroke="#FB7185" stroke-width="1.4"/>
+    <circle cx="18" cy="20" r="5" fill="#10B981"/>
+    <text x="30" y="24" class="card-title">8. 순환계 &amp; 대사계 (Circulatory / Metabolic)</text>
+    <text x="16" y="44" class="card-sub">토큰·비용 예산 배분, TPM 유량 페이싱, 프리픽스 캐시</text>
+    <text x="16" y="64" class="card-code">core/context/budget.ts · budget/{slot-inspector,token-estimator}</text>
+    <text x="16" y="78" class="card-code">core/budget/cost-ledger.ts · models/tpm-pacer.ts · infra/cache/*</text>
+  </g>
+  <polyline points="880,264 760,264 700,336" fill="none" stroke="#FB7185" stroke-width="1.5"/>
+
+  <!-- R3: Efferent PNS & Musculoskeletal Effectors -->
+  <g transform="translate(880, 326)">
+    <rect width="368" height="92" rx="10" fill="#131F35" stroke="#10B981" stroke-width="1.4"/>
+    <circle cx="18" cy="20" r="5" fill="#10B981"/>
+    <text x="30" y="24" class="card-title">9. 운동신경 &amp; 근골격계 (Efferent PNS / Effectors)</text>
+    <text x="16" y="44" class="card-sub">읽기 병렬·쓰기 직렬 실행 제어 + 단일 원자 도구(Zone B)</text>
+    <text x="16" y="64" class="card-code">core/engine/{response-dispatcher,tool-dispatch-helpers}.ts</text>
+    <text x="16" y="78" class="card-code">agent-tools/{file,editor,shell,git,web,voice,cron,task,self...}</text>
+  </g>
+  <polyline points="880,372 820,372 778,492" fill="none" stroke="#10B981" stroke-width="1.6"/>
+
+  <!-- R4: Glymphatic / Sleep Consolidation (Planned) -->
+  <g transform="translate(880, 438)">
+    <rect width="368" height="78" rx="10" fill="#1A1730" stroke="#A78BFA" stroke-width="1.4" stroke-dasharray="5,3"/>
+    <circle cx="18" cy="20" r="5" fill="none" stroke="#A78BFA" stroke-width="2"/>
+    <text x="30" y="24" class="card-title">10. 림프계 &amp; 수면 기억 공고화 (예정 슬롯)</text>
+    <text x="16" y="44" class="card-sub">유휴 시간대 에피소드→시맨틱 압축·중복 벡터·모순 해소</text>
+    <text x="16" y="64" class="card-code-planned">Planned: src/modules/consolidation/*</text>
+  </g>
+  <polyline points="880,476 842,476 842,134 648,134" fill="none" stroke="#A78BFA" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.8"/>
+
+  <!-- R5: Proprioception (Planned) -->
+  <g transform="translate(880, 532)">
+    <rect width="368" height="78" rx="10" fill="#1A1730" stroke="#A78BFA" stroke-width="1.4" stroke-dasharray="5,3"/>
+    <circle cx="18" cy="20" r="5" fill="none" stroke="#A78BFA" stroke-width="2"/>
+    <text x="30" y="24" class="card-title">11. 고유수용감각 (Proprioception · 예정 슬롯)</text>
+    <text x="16" y="44" class="card-sub">CPU/RAM/VRAM·로컬 모델 부하 실시간 체감 및 전략 조절</text>
+    <text x="16" y="64" class="card-code-planned">Planned: src/infra/telemetry/* (기반: audit-logger.ts)</text>
+  </g>
+  <polyline points="880,570 790,570 600,622" fill="none" stroke="#A78BFA" stroke-width="1.2" stroke-dasharray="4,3"/>
+
+  <!-- R6: Nociception / Fatigue Monitor (Planned) -->
+  <g transform="translate(880, 626)">
+    <rect width="368" height="80" rx="10" fill="#1A1730" stroke="#A78BFA" stroke-width="1.4" stroke-dasharray="5,3"/>
+    <circle cx="18" cy="20" r="5" fill="none" stroke="#A78BFA" stroke-width="2"/>
+    <text x="30" y="24" class="card-title">12. 통각 &amp; 피로 누적계 (Nociception · 예정 슬롯)</text>
+    <text x="16" y="44" class="card-sub">장기 세션 드리프트·반복 실패 피로 정량 감지 및 강제 리프레시</text>
+    <text x="16" y="64" class="card-code-planned">Planned: src/core/engine/fatigue-monitor.ts</text>
+  </g>
+  <polyline points="880,666 765,666 700,622" fill="none" stroke="#A78BFA" stroke-width="1.2" stroke-dasharray="4,3"/>
+
+  <!-- Footer Strip -->
+  <rect x="32" y="724" width="368" height="104" rx="10" fill="#0F172A" stroke="#334155" stroke-width="1.2"/>
+  <text x="48" y="748" class="card-title">배선 조립기 (Composition Root · 신경관)</text>
+  <text x="48" y="768" class="card-sub">core/* → modules/* 직접 결합을 0건으로 유지하며</text>
+  <text x="48" y="784" class="card-sub">부팅 시 런타임 훅과 컨트리뷰터를 역전 주입합니다.</text>
+  <text x="48" y="806" class="card-code">composition/bootstrap.ts · core/engine/runtime-hooks.ts</text>
+  <text x="48" y="820" class="card-code">prompts/contributors.ts · kernel/contracts/*</text>
+
+  <rect x="880" y="724" width="368" height="104" rx="10" fill="#0F172A" stroke="#334155" stroke-width="1.2"/>
+  <text x="896" y="748" class="card-title">핵심 불변식 (Invariant #6 · Two-Zone)</text>
+  <text x="896" y="768" class="card-sub">• 내부 전 계통은 순수 DTO/JSON만 유통 (core 내 XML 0건)</text>
+  <text x="896" y="784" class="card-sub">• XML 직렬화·파싱은 LLM 시냅스 경계에서만 수행</text>
+  <text x="896" y="800" class="card-sub">• Zone A(통합 복잡성) ↔ Boundary ↔ Zone B(단일 원자성)</text>
+  <text x="896" y="818" class="card-code">CI Lock: tests/core/invariants.test.ts</text>
+</svg>
