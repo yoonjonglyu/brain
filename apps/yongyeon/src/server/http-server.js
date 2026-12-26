@@ -1559,6 +1559,12 @@ export function createYongyeonServer({
         return;
       }
 
+      if (pathname === '/favicon.ico' && (method === 'GET' || method === 'HEAD')) {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
       // Static web-play assets
       if (method === 'GET' || method === 'HEAD') {
         const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');

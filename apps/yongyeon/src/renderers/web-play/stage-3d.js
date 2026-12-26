@@ -14,6 +14,12 @@ import { loadExternalAvatar } from './vrm-avatar.js';
 const glbTemplateCache = new Map();
 const sharedGlbLoader = new GLTFLoader();
 
+function shortestAngleDiff(from, to) {
+  let d = ((to - from + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
 function loadGlbTemplate(url) {
   if (!glbTemplateCache.has(url)) {
     glbTemplateCache.set(
@@ -104,36 +110,36 @@ const PALETTES = {
     mistOpacity: 0.34,
   },
   night: {
-    skyTop: 0x050c10,
-    skyHorizon: 0x0f2026,
-    fog: 0x0b181d,
-    fogDensity: 0.025,
-    mountFar: 0x14262b,
-    mountMid: 0x0d191e,
-    obsidian: 0x0b1116,
-    obsidianDark: 0x070c10,
-    inkEdge: 0x385c62,
-    waterDeep: 0x031112,
-    waterShallow: 0x0f4d47,
-    waterJadeGlow: 0x3fe0ad,
-    waterMirror: 0x8ccfc2,
-    stone: 0x3b4a4b,
-    stoneDark: 0x151e22,
-    wood: 0x29201c,
-    roof: 0x0e181d,
-    pineBark: 0x1d1918,
-    pineNeedle: 0x142b27,
+    skyTop: 0x0a161c,
+    skyHorizon: 0x162e36,
+    fog: 0x11252c,
+    fogDensity: 0.022,
+    mountFar: 0x1d343b,
+    mountMid: 0x15282e,
+    obsidian: 0x162229,
+    obsidianDark: 0x0f181f,
+    inkEdge: 0x4b777e,
+    waterDeep: 0x041618,
+    waterShallow: 0x115851,
+    waterJadeGlow: 0x44ebb5,
+    waterMirror: 0x9cded2,
+    stone: 0x4d5e5f,
+    stoneDark: 0x202d32,
+    wood: 0x352924,
+    roof: 0x16242a,
+    pineBark: 0x292321,
+    pineNeedle: 0x1c3a34,
     moon: 0xf9f0d2,
-    hemiSky: 0x3b6570,
-    hemiGround: 0x0b191b,
-    keyColor: 0xbde0e8,
-    keyIntensity: 1.75,
-    hemiIntensity: 0.72,
+    hemiSky: 0x52828e,
+    hemiGround: 0x122629,
+    keyColor: 0xcbe8f0,
+    keyIntensity: 2.1,
+    hemiIntensity: 0.92,
     lanternGlow: 0xffcf6e,
     lanternEmissive: 0xf0a630,
     lanternIntensity: 2.45,
-    mistColor: 0x456b70,
-    mistOpacity: 0.24,
+    mistColor: 0x527d84,
+    mistOpacity: 0.22,
   },
 };
 
@@ -731,11 +737,15 @@ function buildParchmentLanterns(lanternPaperMat, woodMat, glowTex) {
     lg.add(halo);
 
     const angle = (i / (isRising ? 10 : 10)) * Math.PI * 2 + rng() * 0.5;
-    const radius = isRising ? 4.5 + rng() * 14.5 : 3.2 + rng() * 12.2;
-    const baseY = isRising ? 1.8 + rng() * 14.5 : 1.05 + rng() * 1.65;
+    const radius = isRising ? 6.2 + rng() * 13.0 : 4.8 + rng() * 9.8;
+    const baseY = isRising ? 2.8 + rng() * 14.0 : 2.3 + rng() * 1.9;
 
-    const x = Math.cos(angle) * radius;
-    const z = Math.sin(angle) * radius;
+    let x = Math.cos(angle) * radius;
+    let z = Math.sin(angle) * radius;
+    // Keep floating lanterns clear of the first-person establishing camera corridor and pavilion interiors
+    if (z > 9.5 && Math.abs(x) < 4.5) {
+      x += x >= 0 ? 4.8 : -4.8;
+    }
     lg.position.set(x, baseY, z);
     upgradeGroupWithGlb(lg, '/models/lantern.glb', { scale, keepChildren: [halo] });
     group.add(lg);
@@ -807,7 +817,7 @@ export async function createStage3D(
   controls.dampingFactor = 0.06;
   controls.maxPolarAngle = 1.38;
   controls.minPolarAngle = 0.2;
-  controls.minDistance = 8;
+  controls.minDistance = 2.6;
   controls.maxDistance = 38;
   controls.enabled = false; // default mode is 'walk' (first-person)
 
@@ -876,10 +886,10 @@ export async function createStage3D(
   waterMesh.receiveShadow = true;
   scene.add(waterMesh);
 
-  // Floating lotus flowers near pond center
+  // Floating lotus flowers near pond center (placed in open water clear of stepping stones)
   const padMat = new THREE.MeshStandardMaterial({ color: 0x265c52, roughness: 0.82 });
   const petalMat = new THREE.MeshStandardMaterial({ color: 0xf1e2e4, roughness: 0.65, emissive: 0x201015, emissiveIntensity: 0.14 });
-  const lotusCoords = [[-2.6, 1.5], [3.1, -1.6], [1.7, 3.0], [-3.2, -2.0], [3.9, 1.5], [-1.2, -3.3]];
+  const lotusCoords = [[-2.75, 4.45], [2.75, 4.35], [-5.25, -0.65], [5.25, -0.65], [-0.45, -4.65], [2.25, -5.05]];
   lotusCoords.forEach(([lx, lz], idx) => {
     const lotusGroup = new THREE.Group();
     lotusGroup.position.set(lx, -0.14, lz);
@@ -1154,7 +1164,15 @@ export async function createStage3D(
   }
   const pGeo = new THREE.BufferGeometry();
   pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
-  const pMat = new THREE.PointsMaterial({ color: pal.lanternGlow, size: 0.16, transparent: true, opacity: 0.52 });
+  const pMat = new THREE.PointsMaterial({
+    color: pal.lanternGlow,
+    map: glowTex,
+    size: 0.34,
+    transparent: true,
+    opacity: 0.65,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
   const particles = new THREE.Points(pGeo, pMat);
   scene.add(particles);
 
@@ -1179,9 +1197,10 @@ export async function createStage3D(
   ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
   const ffMat = new THREE.PointsMaterial({
     color: 0x9ef7d4,
-    size: 0.24,
+    map: glowTex,
+    size: 0.42,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.78,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
@@ -1235,7 +1254,7 @@ export async function createStage3D(
     nameplateTextures.add(tex);
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
     const sp = new THREE.Sprite(mat);
-    sp.scale.set(scaleX, scaleY, 1);
+    sp.scale.set(scaleX * 0.68, scaleY * 0.68, 1);
     sp.userData = { canvas: c, tex, lastKey: `${title}|${subtitle}|${accentColor}` };
     return sp;
   }
@@ -1585,8 +1604,11 @@ export async function createStage3D(
       pondGlowLight.intensity = (curTheme === 'night' ? 3.2 : 1.6) * (expr === 'success' ? 1.25 : expr === 'resting' ? 0.72 : 1.0);
       selectedZoneId = aria.zoneId;
       const zp = ZONE_POS_3D[aria.zoneId] || ZONE_POS_3D.pond;
-      const baseH = aria.zoneId === 'pond' ? 0.24 : zp.y + 0.08;
-      ariaTarget.set(zp.x, baseH, zp.z);
+      const isPavilionZone = aria.zoneId === 'nest' || aria.zoneId === 'archive' || aria.zoneId === 'craft';
+      // Stand cleanly on top of the octagonal pavilion plinth (height ~0.36m) and slightly forward of the hanging center lantern
+      const baseH = aria.zoneId === 'pond' ? 0.34 : isPavilionZone ? zp.y + 0.36 : zp.y + 0.08;
+      const ariaOffsetZ = isPavilionZone ? 0.92 : 0;
+      ariaTarget.set(zp.x, baseH, zp.z + ariaOffsetZ);
       lastAriaState = {
         expression: aria.state?.expression || 'idle',
         lastEmote: aria.state?.lastEmote || null,
@@ -1650,23 +1672,33 @@ export async function createStage3D(
           mesh = createAgentBotMesh(e);
         } else {
           const isPending = Boolean(e.state?.pendingApproval);
-          mesh = new THREE.Mesh(
-            new THREE.CapsuleGeometry(0.34, 0.7, 6, 12),
+          const colorHex = isPending ? '#e5a13b' : '#3ea67d';
+          mesh = new THREE.Group();
+          const fallbackCap = new THREE.Mesh(
+            new THREE.CapsuleGeometry(0.28, 0.56, 6, 12),
             new THREE.MeshStandardMaterial({
               color: isPending ? 0xe5a13b : 0x3ea67d,
               emissive: isPending ? 0x6b4300 : 0x0d3b29,
               emissiveIntensity: 0.45,
             })
           );
+          fallbackCap.position.y = 0.62;
+          mesh.add(fallbackCap);
           const vPlate = createNameplateSprite(
             e.name,
             isPending ? '승인 대기' : '방문 중',
-            isPending ? '#e5a13b' : '#3ea67d',
+            colorHex,
             2.1,
             0.56
           );
-          vPlate.position.y = 1.25;
+          vPlate.position.y = 1.92;
           mesh.add(vPlate);
+          upgradeGroupWithGlb(mesh, '/models/hideout_bot.glb', {
+            scale: 0.96,
+            tintColor: colorHex,
+            tintNames: ['BotVisor', 'BotHalo'],
+            keepChildren: [vPlate],
+          });
         }
         entityMeshes.set(e.id, mesh);
         entityGroup.add(mesh);
@@ -1674,11 +1706,18 @@ export async function createStage3D(
         const tag = e.provenance === 'brain-profile' ? 'brain' : e.provenance === 'brain-session' ? 'live' : e.provenance === 'external-peer' ? 'peer' : 'local';
         const plate = mesh.children.find((c) => c.isSprite && c.userData?.canvas);
         if (plate) updateNameplateSprite(plate, e.name, `${e.state?.role || 'bot'} · ${tag}`, e.state?.accentColor || '#7dd3fc');
-      } else if (e.kind === 'visitor' && mesh.material?.color) {
+      } else if (e.kind === 'visitor') {
         const isPending = Boolean(e.state?.pendingApproval);
-        mesh.material.color.setHex(isPending ? 0xe5a13b : 0x3ea67d);
+        const colorHex = isPending ? '#e5a13b' : '#3ea67d';
+        const col = new THREE.Color(colorHex);
+        mesh.traverse?.((obj) => {
+          if (obj.isMesh && (obj.name.includes('BotVisor') || obj.name.includes('BotHalo'))) {
+            if (obj.material?.color) obj.material.color.copy(col);
+            if (obj.material?.emissive) obj.material.emissive.copy(col);
+          }
+        });
         const plate = mesh.children.find((c) => c.isSprite && c.userData?.canvas);
-        if (plate) updateNameplateSprite(plate, e.name, isPending ? '승인 대기' : '방문 중', isPending ? '#e5a13b' : '#3ea67d');
+        if (plate) updateNameplateSprite(plate, e.name, isPending ? '승인 대기' : '방문 중', colorHex);
       }
       mesh.userData = { entity: e, zoneId: e.zoneId };
     }
@@ -2162,9 +2201,14 @@ export async function createStage3D(
     }
 
     // Observatory armillary & bronze cron bell
+    // Only rotate ArmillaryRings (keep stone ArmillaryBase planted on the Observatory floor!)
     if (armillaryGroup && !REDUCED_MOTION) {
-      armillaryGroup.rotation.y += dt * 0.32;
-      armillaryGroup.children[0].rotation.x += dt * 0.2;
+      const ringsNode = armillaryGroup.getObjectByName('ArmillaryRings');
+      if (ringsNode) {
+        ringsNode.rotation.y += dt * 0.35;
+      } else {
+        armillaryGroup.rotation.y += dt * 0.32;
+      }
     }
     if (cronBellPivot) {
       bellSwingEnergy = Math.max(0, bellSwingEnergy - dt * 0.18);
@@ -2232,11 +2276,16 @@ export async function createStage3D(
         const targetYawBot = Math.atan2(lookToX, lookToZ);
         mesh.rotation.y += shortestAngleDiff(mesh.rotation.y, targetYawBot) * smoothFactor(3.5, dt);
       } else {
+        // Place courtyard visitors gracefully beside the tea table so they never block the Iljumun gate
+        const ang = idx * 1.65 + 0.9;
+        const rad = ent?.zoneId === 'courtyard' ? 2.15 : 1.55;
         mesh.position.set(
-          zp.x + Math.sin(idx * 1.4) * 1.35,
-          baseH + 0.77,
-          zp.z + Math.cos(idx * 1.4) * 1.05
+          zp.x + Math.cos(ang) * rad,
+          baseH,
+          zp.z + Math.sin(ang) * rad
         );
+        const targetYawVis = Math.atan2(camera.position.x - mesh.position.x, camera.position.z - mesh.position.z);
+        mesh.rotation.y += shortestAngleDiff(mesh.rotation.y, targetYawVis) * smoothFactor(3.5, dt);
       }
     }
 

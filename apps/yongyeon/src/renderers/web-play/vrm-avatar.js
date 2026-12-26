@@ -890,15 +890,16 @@ function attachAriaDragonAccessories(vrm, group, avatarHeight, basis) {
         }
       }
       if (headNode && kitHairpin && hairpinRef) {
-        kitHairpin.position.copy(hairpinRef.position);
-        kitHairpin.rotation.copy(hairpinRef.rotation);
+        kitHairpin.position.set(0.118 * leftX, 0.118, -0.025 * fwdZ);
+        kitHairpin.rotation.set(0.12 * fwdZ, isVrm0 ? Math.PI * 0.35 : -Math.PI * 0.65, -0.22 * leftX);
         headAcc.remove(hairpinRef);
         headAcc.add(kitHairpin);
         hairpinRef = kitHairpin;
       }
       if (hipsNode && kitTail) {
         for (const ch of [...tailRoot.children]) tailRoot.remove(ch);
-        kitTail.scale.set(leftX, 1, -fwdZ);
+        // Flip Z relative to VRM normalized bone forward so the dragon tail sweeps strictly BEHIND Aria's back
+        kitTail.scale.set(leftX, 1, fwdZ);
         tailRoot.add(kitTail);
       }
       if (kitOrb) {
