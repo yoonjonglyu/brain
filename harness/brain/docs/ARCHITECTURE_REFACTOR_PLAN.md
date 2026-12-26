@@ -126,10 +126,10 @@ flowchart TD
 
 ## 4. 최종 MRI 성과 요약 (Before → After)
 
-| 지표 | 베이스라인 (`f34c3e7`) | 최종 (`267e4f7`) | 변화 |
+| 지표 | 베이스라인 (`f34c3e7`) | 최종 (Wave A · 순수 DAG) | 변화 |
 | :--- | :---: | :---: | :---: |
-| 소스 TS 파일 수 | 330개 | **355개** | 모듈 분리 +25개 |
-| 최대 순환 의존성 (SCC) | **91개 파일 (단일 거대 SCC)** | **9개 파일 (국소 SCC 5개)** | **-90.1% (-82개 파일)** |
+| 소스 TS 파일 수 | 330개 | **358개** | 모듈 분리 +28개 |
+| 최대 순환 의존성 (SCC) | **91개 파일 (단일 거대 SCC)** | **0개 (`sccCount = 0`, 순수 DAG)** | **-100%** |
 | `kernel -> upper` | 14 | **0** | **-100%** |
 | `infra -> upper` | 31 | **0** | **-100%** |
 | `guards -> upper` | 5 | **0** | **-100%** |
@@ -139,5 +139,7 @@ flowchart TD
 | 골든 평가 (`run_golden_eval.ts`) | 24/24 (`1438` avg Tier-0) | **24/24 (`1421` avg Tier-0)** | 여유 확보 유지 |
 | `windows-bridge-executor.ts` | 1,071L | **271L** (`windows-bridge-script.ts` 801L 분리) | -74.7% |
 | `system-routes.ts` | 996L | **649L** (`system-{models,extensions}-routes.ts` 분리) | -34.8% |
+| `modals.js` | 1,795L | **754L** (`modals-memory.js` 622L, `modals-profiles.js` 425L 분리) | -58.0% |
 
-> 남은 5개 국소 SCC: `composition/runner/agent-backend`(9), `modules/tasks`(7), `commands/plugins`(4), `agent-tools`(3), `core/context/budget`(2).
+> Wave A 추가 완료: 5개 국소 SCC 전면 제거(`core/context/budget/types.ts`, `plugins/loader.ts -> commands/registry.js`, `agent-tools/skill/index.ts`, `ProactiveAssistantBridge`, `kernel/bootstrap.ts`), `modals.js` 3분할, `models/endpoint-helpers.ts` 추출.  
+> Wave B 추가 완료: 종합 6시나리오 E2E 스위트 `tests/e2e/full-system-e2e.test.ts` (`CLI/백업/설정 롤백`, `세션/슬래시 명령 11종`, `실서버 인증 401·200/12라우트/SSE`, `태스크/워커/Doll`, `플러그인/가드레일`, `BrainRuntime/RunnerFacade`).
