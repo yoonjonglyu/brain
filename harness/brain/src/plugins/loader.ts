@@ -7,7 +7,7 @@ import { pathToFileURL } from 'url';
 import logger from '../infra/log/index.js';
 import PATHS from '../infra/paths.js';
 import { ensureDir, writeTextAtomic } from '../infra/fs-utils.js';
-import commandRegistry from '../commands/index.js';
+import commandRegistry from '../commands/registry.js';
 import { defaultToolPipeline } from '../core/middleware/index.js';
 import agentTools, {
   kernelToolRegistry,

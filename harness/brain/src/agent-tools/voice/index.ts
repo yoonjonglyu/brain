@@ -438,6 +438,14 @@ export async function getVoiceStatusAsync(): Promise<{
   };
 }
 
+import { defaultSessionRuntime } from '../../core/session/index.js';
+
+defaultSessionRuntime.setAbortHooks({
+  register: registerSessionAbortController,
+  unregister: unregisterSessionAbortController,
+  abort: abortActiveSession,
+});
+
 export default {
   speakAsync,
   listenOnceAsync,

@@ -9,7 +9,7 @@ import { createSqliteDatabase, safeCloseDatabase } from '../../infra/sqlite.js';
 import PATHS from '../../infra/paths.js';
 import logger from '../../infra/log/index.js';
 import { ensureDir } from '../../infra/fs-utils.js';
-import type { AssistantTask, BriefingItem, TaskPriority, TaskStatus } from './assistant.js';
+import type { AssistantTask, BriefingItem, TaskPriority, TaskStatus } from './types.js';
 
 export class TaskStore {
   private db: Database.Database | null = null;

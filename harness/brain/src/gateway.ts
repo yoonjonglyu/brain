@@ -8,6 +8,7 @@ import { isMainModule, resolveDefaultGlobalWorkspace } from './infra/paths.js';
 import { ensureBrainHomeInitialized } from './infra/bootstrap.js';
 import pathGuard from './guards/path-guard.js';
 import runner from './core/engine/runner.js';
+import './composition/bootstrap.js';
 import HarnessGateway from './gateway/index.js';
 import {
   buildHitlPromptMessage,

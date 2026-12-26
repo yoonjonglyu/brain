@@ -34,6 +34,7 @@ import { checkpointAllSqliteDatabases, closeAllSqliteDatabases } from '../infra/
 import { pluginLoader } from '../plugins/index.js';
 import { mcpClientManager } from '../plugins/mcp/mcp-client.js';
 import { defaultBrainRuntime } from '../composition/brain-runtime.js';
+import '../composition/bootstrap.js';
 
 export interface BrainServerOptions {
   enableApi?: boolean;

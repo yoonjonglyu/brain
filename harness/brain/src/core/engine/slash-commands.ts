@@ -6,14 +6,13 @@ import { resolveSessionLocale } from '../../infra/i18n/session-locale.js';
 import FlagParser from '../utils/flag-parser.js';
 import commandRegistry from '../../commands/index.js';
 import type { Session, EngineResult } from 'types';
-import type { BrainRunner } from './runner.js';
 
 /**
  * Global Slash Command Dispatcher
  * Following OCP/SRP principles, all built-in and plugin commands are routed through CommandRegistry.
  */
 export async function executeSlashCommand(
-  runner: BrainRunner,
+  runner: any,
   session: Session,
   input: string
 ): Promise<EngineResult | null> {

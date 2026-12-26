@@ -57,6 +57,8 @@ const BUILT_WEB_ASSETS = [
   'store.js',
   'app.js',
   'modals.js',
+  'modals-memory.js',
+  'modals-profiles.js',
   'i18n.js',
   'companion-ui.js',
   'remote-desktop.js',

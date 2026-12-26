@@ -7,6 +7,7 @@ import path from 'path';
 import { pathToFileURL } from 'url';
 import readline from 'readline';
 import runner from '../core/engine/runner.js';
+import '../composition/bootstrap.js';
 import config from '../infra/config/index.js';
 import FlagParser from '../core/utils/flag-parser.js';
 import type { Session, EngineResult } from 'types';

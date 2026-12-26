@@ -6,7 +6,7 @@ import { validateLifecycleSafety } from './lifecycle-guard.js';
 import logger from '../../infra/log/index.js';
 import pathGuard from '../../guards/path-guard.js';
 import type { TaskStore } from './task-store.js';
-import type { AssistantTask, ScheduleCronOptions, UpdateCronOptions, EnqueueTaskOptions } from './assistant.js';
+import type { AssistantTask, ScheduleCronOptions, UpdateCronOptions, EnqueueTaskOptions } from './types.js';
 
 export interface CronSchedulerContext {
   store: TaskStore;

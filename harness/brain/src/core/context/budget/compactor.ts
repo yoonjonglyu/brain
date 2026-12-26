@@ -9,7 +9,7 @@ import { escapeXml } from '../../../protocol/parser.js';
 import modelManager from '../../../models/index.js';
 import { EMERGENCY_NOTICE_MARKER, EMERGENCY_NOTICE } from '../../seeds/index.js';
 import type { Session, ConversationHistoryItem } from 'types';
-import type { BudgetConfig, EnforceBudgetOptions } from '../budget.js';
+import type { BudgetConfig, EnforceBudgetOptions } from './types.js';
 import type { ModelCapabilities } from '../../../models/capabilities.js';
 
 export interface ModelCompactionPolicy {

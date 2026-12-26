@@ -552,5 +552,8 @@ export class AssistantEngine {
   }
 }
 
+import { registerProactiveAssistantBridge } from './types.js';
+
 const defaultAssistant = new AssistantEngine();
+registerProactiveAssistantBridge(defaultAssistant);
 export default defaultAssistant;

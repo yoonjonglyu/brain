@@ -53,6 +53,12 @@ import {
 import { resolveModelPricingRates, setModelMetadataProvider } from './pricing.js';
 import { estimateModelTokens, getModelCostHooks } from './runtime-hooks.js';
 import {
+  isEndpointConfiguredForModel,
+  isLocalOllamaModelInstalled,
+  normalizeLocalOllamaNames,
+  resolveEndpointApiKeyValue,
+} from './endpoint-helpers.js';
+import {
   syncVendorCatalogEngine,
   type VendorEndpointConfig,
   type VendorProbeResult,
@@ -884,16 +890,7 @@ export class ModelManager {
   }
 
   private _resolveEndpointApiKey(ep?: VendorEndpointConfig): string | undefined {
-    if (!ep?.apiKeyConfig) return undefined;
-    const fromConfig = config.get(ep.apiKeyConfig);
-    if (typeof fromConfig === 'string' && fromConfig.trim() && fromConfig.trim() !== 'EMPTY') {
-      return fromConfig.trim();
-    }
-    const envVal = process.env[ep.apiKeyConfig];
-    if (typeof envVal === 'string' && envVal.trim() && envVal.trim() !== 'EMPTY') {
-      return envVal.trim();
-    }
-    return undefined;
+    return resolveEndpointApiKeyValue(ep);
   }
 
   removeEndpoint(name: string, opts: { force?: boolean } = {}) {
@@ -1096,17 +1093,7 @@ export class ModelManager {
   }
 
   private _isModelEndpointConfigured(id: string, includeLocal: boolean = true): boolean {
-    const settings = this.modelSettings[id];
-    const epName = String(settings?.endpoint || '').toLowerCase();
-    if (!epName) return false;
-    const ep = this.endpoints?.[epName];
-    if (!ep) return false;
-    if (epName === 'ollama' || settings?.isLocal) {
-      return includeLocal;
-    }
-    if (!ep.apiKeyConfig) return true;
-    const keyVal = config.get(ep.apiKeyConfig);
-    return Boolean(keyVal && typeof keyVal === 'string' && keyVal.trim() && keyVal.trim() !== 'EMPTY');
+    return isEndpointConfiguredForModel(this.modelSettings[id], this.endpoints, includeLocal);
   }
 
   private _refreshLocalOllamaCache(): void {
@@ -1114,43 +1101,17 @@ export class ModelManager {
     const baseUrl = String(ollamaEp?.baseURL || DEFAULT_OLLAMA_BASE_URL);
     this.discoverLocalOllamaModels(baseUrl)
       .then((names) => {
-        const normalized = new Set<string>();
-        for (const raw of names) {
-          const clean = String(raw || '').trim().toLowerCase();
-          if (!clean) continue;
-          normalized.add(clean);
-          if (clean.endsWith(':latest')) {
-            normalized.add(clean.slice(0, -':latest'.length));
-          }
-        }
-        this._verifiedLocalModels = normalized;
+        this._verifiedLocalModels = normalizeLocalOllamaNames(names);
       })
       .catch(() => {});
   }
 
   public setVerifiedLocalModels(names: string[] | null): void {
-    if (names === null) {
-      this._verifiedLocalModels = null;
-      return;
-    }
-    const normalized = new Set<string>();
-    for (const raw of names) {
-      const clean = String(raw || '').trim().toLowerCase();
-      if (!clean) continue;
-      normalized.add(clean);
-      if (clean.endsWith(':latest')) {
-        normalized.add(clean.slice(0, -':latest'.length));
-      }
-    }
-    this._verifiedLocalModels = normalized;
+    this._verifiedLocalModels = names === null ? null : normalizeLocalOllamaNames(names);
   }
 
   private _isLocalModelInstalled(modelName?: string): boolean {
-    if (this._verifiedLocalModels === null) return true;
-    if (this._verifiedLocalModels.size === 0) return false;
-    const target = String(modelName || '').trim().toLowerCase();
-    if (!target) return false;
-    return this._verifiedLocalModels.has(target) || this._verifiedLocalModels.has(`${target}:latest`);
+    return isLocalOllamaModelInstalled(this._verifiedLocalModels, modelName);
   }
 
   isModelVendorAvailable(id: string): boolean {

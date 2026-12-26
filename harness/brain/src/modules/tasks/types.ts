@@ -92,3 +92,22 @@ export interface UpdateCronOptions {
   timezone?: string;
   name?: string;
 }
+
+export interface ProactiveAssistantBridge {
+  store?: {
+    isCoolingDown?: (key: string) => boolean;
+    markCooldown?: (key: string, durationMs: number) => void;
+  };
+  listTasks?: (filter?: { status?: TaskStatus; profileId?: string }) => AssistantTask[];
+  dispatchDelivery?: (target: string, task: any, message: string) => Promise<boolean>;
+}
+
+let _proactiveBridge: ProactiveAssistantBridge | null = null;
+
+export function registerProactiveAssistantBridge(bridge: ProactiveAssistantBridge | null): void {
+  _proactiveBridge = bridge;
+}
+
+export function getProactiveAssistantBridge(): ProactiveAssistantBridge | null {
+  return _proactiveBridge;
+}

@@ -11,7 +11,7 @@ import pathGuard from '../../guards/path-guard.js';
 import config from '../../infra/config/index.js';
 import dataManager from '../../infra/data-manager.js';
 import { readJson, writeJsonAtomic } from '../../infra/fs-utils.js';
-import assistant from './assistant.js';
+import { getProactiveAssistantBridge } from './types.js';
 import profileMemory from '../../core/memory/profile-memory.js';
 import unifiedTimeline from '../../core/memory/unified-timeline.js';
 import {
@@ -100,7 +100,8 @@ export class ProactiveSensorHub {
   isCoolingDown(hashKey: string): boolean {
     if (!this._customCooldownFile) {
       try {
-        if (assistant?.store && typeof assistant.store.isCoolingDown === 'function') {
+        const assistant = getProactiveAssistantBridge();
+  if (assistant?.store && typeof assistant.store.isCoolingDown === 'function') {
           return assistant.store.isCoolingDown(hashKey);
         }
       } catch (_) {}
@@ -118,7 +119,8 @@ export class ProactiveSensorHub {
   markCooldown(hashKey: string, durationMs: number = this.defaultCooldownMs): void {
     if (!this._customCooldownFile) {
       try {
-        if (assistant?.store && typeof assistant.store.markCooldown === 'function') {
+        const assistant = getProactiveAssistantBridge();
+  if (assistant?.store && typeof assistant.store.markCooldown === 'function') {
           assistant.store.markCooldown(hashKey, durationMs);
           return;
         }
@@ -145,7 +147,8 @@ export class ProactiveSensorHub {
 
     // 1. Task queue consecutive/critical failure sensor
     try {
-      const failedTasks = assistant.listTasks ? assistant.listTasks({ status: 'failed' }) : [];
+      const assistant = getProactiveAssistantBridge();
+    const failedTasks = assistant?.listTasks ? assistant.listTasks({ status: 'failed' }) : [];
       for (const t of failedTasks.slice(0, 3)) {
         const hash = `task_failed_${t.id}_${(t.error || '').slice(0, 30)}`;
         if (!this.isCoolingDown(hash)) {
@@ -278,6 +281,8 @@ export class ProactiveSensorHub {
             : 'local';
       const target = deliverTarget || defaultGatewayTarget;
       try {
+        const assistant = getProactiveAssistantBridge();
+        if (!assistant?.dispatchDelivery) continue;
         const ok = await assistant.dispatchDelivery(target, { id: anom.id, title: anom.title } as any, message);
         if (ok === false) {
           logger.warn(`[ProactiveSensor] Anomaly notification delivery returned false for [${anom.type}] via ${target}`);
@@ -480,7 +485,9 @@ export class ProactiveSensorHub {
             : 'local';
       const target = deliverTarget || imp.deliverTarget || defaultGatewayTarget;
       try {
-        const ok = await assistant.dispatchDelivery(target, { id: imp.id, title: `${imp.profileName} Check-in` } as any, imp.message);
+        const assistant = getProactiveAssistantBridge();
+    if (!assistant?.dispatchDelivery) continue;
+    const ok = await assistant.dispatchDelivery(target, { id: imp.id, title: `${imp.profileName} Check-in` } as any, imp.message);
         if (ok === false) {
           logger.warn(`[ProactiveSensor] Companion impulse delivery returned false for '${imp.profileId}' via ${target}`);
           continue;

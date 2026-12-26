@@ -35,7 +35,7 @@ import {
   setTurnMemoryContext,
   clearTurnMemoryContext,
 } from '../session/index.js';
-import { bootstrapBrainComposition } from '../../composition/bootstrap.js';
+import { ensureCompositionBootstrapped } from '../../kernel/bootstrap.js';
 import { defaultTurnPipeline } from './turn-pipeline.js';
 import type { Session, EngineResult, ConversationHistoryItem } from 'types';
 import type { ProgressCallback } from './engine.js';
@@ -68,7 +68,7 @@ export class BrainRunner {
    * @returns {Promise<Object>} Initialized session object
    */
   async initialize(): Promise<Session> {
-    bootstrapBrainComposition();
+    ensureCompositionBootstrapped();
     try {
       // 1. Initialize logger
       const logDir = config.get('paths.logs');
@@ -223,7 +223,7 @@ export class BrainRunner {
     history: ConversationHistoryItem[] = [],
     onProgress: ProgressCallback | null = null
   ): Promise<EngineResult> {
-    bootstrapBrainComposition();
+    ensureCompositionBootstrapped();
     return this._withSessionLock(session, () => this._withSessionWorkspace(session, async () => {
       // 0. Pre-check user input guardrails
       const inputCheck: any = outputInterceptor.interceptInput(userInput);
@@ -629,7 +629,7 @@ export class BrainRunner {
    * Global slash command handler (delegated to slash-commands.ts module)
    */
   async handleSlashCommand(session: Session, input: string): Promise<EngineResult | null> {
-    bootstrapBrainComposition();
+    ensureCompositionBootstrapped();
     return executeSlashCommand(this, session, input);
   }
 

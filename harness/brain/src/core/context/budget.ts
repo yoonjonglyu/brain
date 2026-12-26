@@ -13,12 +13,13 @@ import { FlagParser } from '../utils/flag-parser.js';
 import tokenEstimator from './budget/token-estimator.js';
 import slotInspector from './budget/slot-inspector.js';
 import { BudgetCompactor, CompactSessionResult, resolveModelCompactionPolicy, type ModelCompactionPolicy } from './budget/compactor.js';
-import { DEFAULT_BUDGET_CONFIG, type BudgetConfigConstants } from '../seeds/index.js';
+import type { BudgetConfig, EnforceBudgetOptions } from './budget/types.js';
+import { DEFAULT_BUDGET_CONFIG } from '../seeds/index.js';
 import type { Session, ConversationHistoryItem } from 'types';
 import type { PromptBook } from '../../prompts/index.js';
 
 export type { CompactSessionResult } from './budget/compactor.js';
-export type BudgetConfig = BudgetConfigConstants;
+export type { BudgetConfig, EnforceBudgetOptions };
 export { DEFAULT_BUDGET_CONFIG };
 
 export interface BudgetSlotsResult {
@@ -28,17 +29,6 @@ export interface BudgetSlotsResult {
   slotD_knowledge: number;
   slotE_history: number;
   totalTokens: number;
-}
-
-export interface EnforceBudgetOptions {
-  history?: ConversationHistoryItem[];
-  contextLayer?: any;
-  cacheXml?: string;
-  iteration?: number;
-  softBudget?: number;
-  noDecay?: boolean;
-  flags?: Record<string, any>;
-  [key: string]: any;
 }
 
 export interface BudgetEnforceResult {

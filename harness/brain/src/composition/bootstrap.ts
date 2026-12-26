@@ -2,6 +2,7 @@
 // Layer-5 Integration Bootstrap: wires all downward-inverted adapters, runtime hooks,
 // prompt contributors, and cross-module event listeners in ONE explicit place.
 
+import { registerCompositionBootstrapper } from '../kernel/bootstrap.js';
 import { registerSelfConfigAdapters } from '../infra/config/self-registry.js';
 import { registerUpdaterHooks } from '../infra/updater.js';
 import {
@@ -177,3 +178,5 @@ export function bootstrapBrainComposition(): void {
     dispose: () => desktopDriver.dispose(),
   });
 }
+
+registerCompositionBootstrapper(bootstrapBrainComposition);

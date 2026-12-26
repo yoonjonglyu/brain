@@ -208,10 +208,12 @@ function backupExistingSkillFile(skillName: string, existingFilePath: string): s
   }
 }
 
+import { getSelfIntrospectionHooks } from '../self/introspection-hooks.js';
+
 async function getRegisteredToolNames(): Promise<Set<string>> {
   try {
-    const { default: skillbook } = await import('../index.js');
-    if (typeof skillbook.listSkills === 'function') {
+    const skillbook = getSelfIntrospectionHooks().getToolRegistry?.();
+    if (skillbook && typeof skillbook.listSkills === 'function') {
       return new Set<string>(skillbook.listSkills().map((s: any) => s.name).filter(Boolean));
     }
   } catch {}
@@ -810,7 +812,7 @@ export async function hydrateToolsAsync(names: string[] | string): Promise<any> 
     return { success: false, error: 'At least one tool namespace or namespace.fn name is required.' };
   }
 
-  const { default: skillbook } = await import('../index.js');
+  const skillbook = getSelfIntrospectionHooks().getToolRegistry?.() || {};
   const hydrated: string[] = [];
   const missing: string[] = [];
   const functionNames: string[] = [];
