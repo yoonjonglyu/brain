@@ -31,10 +31,10 @@
 
 | 핵심 축 | Brain의 설계 방식 |
 | :--- | :--- |
-| **생체 모사 아키텍처** | 결정론적 제어 계층을 인체 생리·뇌 해부학에 1:1로 대응시킵니다 — **시상**(컨텍스트 라우팅), **해마**(사실 앵커 `FactLedger` · 벡터 기억), **편도체**(Zero-Trust 하드라인 가드), **통각**(멀티턴 피로 누적계), **고유수용감각**(CPU/RAM/WAL/모델 지연 실시간 계측). |
+| **생체 모사 아키텍처** | 결정론적 제어 계층을 인체 생리·뇌 해부학에 1:1로 대응시킵니다 — **시상**(적응형 3단계 컨텍스트 라우팅), **해마**(사실 앵커 `FactLedger` · 벡터 기억), **편도체**(Zero-Trust 하드라인 가드 및 `manual` / `auto` / `turbo` HITL 승인 모드), **통각**(멀티턴 피로 누적계), **고유수용감각**(CPU/RAM/WAL/모델 지연 실시간 계측). |
 | **Two-Zone 복잡성 경계 & Invariant #6** | 복잡한 조율을 맡는 **Zone A**(명시적 상태 머신 · 순수 DTO)와 극단적으로 단순한 **Zone B**(상위 문맥 무지 · 원자적 도구)를 칼같이 가릅니다. 내부 계통은 순수 타입 객체만 유통하고 XML 직렬화는 LLM 경계에서만 수행하며 CI(`tests/core/invariants.test.ts`)로 강제합니다. |
-| **로컬 주권 & 프로바이더 독립성** | 모든 상태는 사용자 기기의 `BRAIN_HOME`(`~/.brain`, SQLite WAL)에 머뭅니다. 로컬 **Ollama**와 클라우드 모델(Gemini/Gemma 4, OpenAI, Anthropic, OpenRouter, NVIDIA NIM)을 명시적 정책으로 선택하며, 로컬 오픈소스 STT(`sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD`)를 지원합니다. |
-| **선택적 자아 & 용연(龍淵) 3D 성역** | 터미널과 웹 콕핏(`brain serve 3199`)을 넘어, 단일 하네스 자율 정체성(**Aria · 청룡**)과 1인칭 동양 수묵 3D 성역 **용연(龍淵)**(`brain yongyeon`)을 선택적으로 결합할 수 있습니다. |
+| **로컬 주권 & 프로바이더 독립성** | 모든 상태는 사용자 기기의 `BRAIN_HOME`(`~/.brain`, SQLite WAL)에 머물며 기존 사용자 데이터는 이동하지 않습니다. 클라우드 프로바이더·원격 MCP·메신저 연동은 사용자가 직접 설정하고 사용할 때만 외부로 전송됩니다. 로컬 **Ollama**와 클라우드 모델(Gemini/Gemma 4, OpenAI, Anthropic, OpenRouter, NVIDIA NIM), 로컬 오픈소스 STT(`sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD`, `BRAIN_STT_CMD` 및 클라우드 폴백), MCP(도구·리소스·프롬프트)와 플러그인 SDK·공식 번들 플러그인 10종(`yongyeon-bridge` 포함)을 지원합니다. |
+| **선택적 자아 & 용연(龍淵) 3D 성역** | 터미널과 웹 콕핏(`brain serve 3199`)을 넘어, 단일 하네스 자율 정체성(**Aria · 청룡**)과 1인칭 동양 수묵 3D 성역 **[용연(龍淵) / Aria Live Studio](apps/yongyeon/README.md#aria-live-studio)**(`brain yongyeon`)을 선택적으로 결합할 수 있습니다. |
 
 ## 한눈에 보는 생체 모사 아키텍처
 
@@ -80,7 +80,7 @@ Windows PowerShell의 `AllSigned` / `Restricted` 실행 정책 환경에서는 `
 | **[아키텍처 아틀라스 (`CORE_ARCHITECTURE_ATLAS.md`)](harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md)** | 전신·뇌 해부도 SVG, 실제 모듈 역할 일치 점검표, 턴 신호 흐름·Two-Zone·IoC DAG 그래프 |
 | **[시작 가이드 (KO)](docs/GETTING_STARTED.ko.md)** · **[Getting Started (EN)](docs/GETTING_STARTED.md)** | 설치, 프로바이더 설정, 일상 활용 단계별 가이드 |
 | **[게이트웨이 운영 가이드](harness/brain/docs/GATEWAY_OPERATIONS.ko.md)** | 24/7 Telegram · Slack · Discord 데몬 및 HITL 승인 운영 |
-| **[하네스 전체 문서 인덱스](harness/brain/docs/README.ko.md)** · **[변경 이력 (`CHANGELOG.md`)](harness/brain/CHANGELOG.md)** | 전체 서브시스템 상세 규격 및 버전 히스토리 |
+| **[아키텍처 (`BRAIN.md`)](harness/brain/BRAIN.md)** · **[MCP 가이드](harness/brain/docs/MCP.md)** · **[전체 문서 인덱스](harness/brain/docs/README.ko.md)** · **[변경 이력](harness/brain/CHANGELOG.md)** | 시스템 아키텍처 개요, MCP 연동, 전체 서브시스템 규격 및 버전 히스토리 |
 
 ## 모노레포 구성
 
@@ -89,8 +89,8 @@ Windows PowerShell의 `AllSigned` / `Restricted` 실행 정책 환경에서는 `
 | 디렉터리 | 역할 |
 | :--- | :--- |
 | [harness/brain](harness/brain/README.ko.md) | 코어 순수 DAG 하네스, CLI, 게이트웨이, 웹 콕핏, 내장 원자 도구 및 런타임 |
-| [apps/website](apps/website/README.md) | `asharyu-design-react` 기반 공식 제품 및 문서 웹사이트 |
-| [apps/yongyeon](apps/yongyeon/README.md) | **용연(龍淵)** — Aria용 1인칭 3D 수묵 성역 및 결정론적 월드모델 |
+| [apps](apps/README.md) · [apps/website](apps/website/README.md) | 애플리케이션 그룹 및 `asharyu-design-react` 기반 공식 제품·문서 웹사이트 |
+| [apps/yongyeon](apps/yongyeon/README.md) | **용연(龍淵)** · **[Aria Live Studio](apps/yongyeon/README.md#aria-live-studio)** — Aria용 1인칭 3D 수묵 성역 및 결정론적 월드모델 |
 | [plugins](plugins/README.md) | 독립 버전 확장 패키지 (플러그인 SDK + 공식 번들 플러그인 10종) |
 | [docs](docs/README.md) | 시작 가이드, 워크스페이스 아키텍처 및 설계 문서 |
 

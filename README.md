@@ -31,10 +31,10 @@ Instead of wrapping an LLM in ad-hoc prompts, Brain is engineered like a **livin
 
 | Pillar | How Brain Does It |
 | :--- | :--- |
-| **Biomimetic Architecture** | Maps deterministic control subsystems 1:1 to human physiology — **Thalamus** (context routing), **Hippocampus** (verified `FactLedger` & vector memory), **Amygdala** (zero-trust hardline guards), **Nociception** (multi-turn session fatigue monitor), and **Proprioception** (live CPU/RAM/WAL/latency sensing). |
+| **Biomimetic Architecture** | Maps deterministic control subsystems 1:1 to human physiology — **Thalamus** (adaptive 3-stage context routing), **Hippocampus** (verified `FactLedger` & vector memory), **Amygdala** (zero-trust hardline guards with `manual` / `auto` / `turbo` HITL approval modes), **Nociception** (multi-turn session fatigue monitor), and **Proprioception** (live CPU/RAM/WAL/latency sensing). |
 | **Two-Zone Complexity & Invariant #6** | Separates **Zone A** (complex orchestration governed by explicit state machines and typed DTOs) from **Zone B** (context-blind, deterministic atomic tools). Internal modules exchange pure TypeScript objects only; XML serialization occurs strictly at the LLM wire boundary and is locked in CI (`tests/core/invariants.test.ts`). |
-| **Local-First & Provider-Independent** | All state lives inside `BRAIN_HOME` (`~/.brain`, SQLite WAL). Use local **Ollama** or cloud providers (Gemini/Gemma 4, OpenAI, Anthropic, OpenRouter, NVIDIA NIM) with explicit provider policy, multi-key fallback, and local open-source STT (`sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD`). |
-| **Embodied Sanctuary (Optional)** | Beyond CLI and Web Cockpit (`brain serve 3199`), Brain supports an optional single-harness autonomous identity (**Aria · Azure Dragon**) and **Yongyeon (龍淵)** — a 1st-person 3D East Asian ink-wash sanctuary (`brain yongyeon`) mirrored to `dolls.db`. |
+| **Local-First & Provider-Independent** | All state lives inside `BRAIN_HOME` (`~/.brain`, SQLite WAL); cloud providers, remote MCP servers, and messaging integrations only send data externally when configured and used. Supports local **Ollama** or cloud providers (Gemini/Gemma 4, OpenAI, Anthropic, OpenRouter, NVIDIA NIM), multi-key fallback, local open-source STT (`sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD`, `BRAIN_STT_CMD`, or cloud fallback), and MCP tools/resources/prompts plus the plugin SDK and 10 bundled official plugins (including `yongyeon-bridge`). |
+| **Embodied Sanctuary (Optional)** | Beyond CLI and Web Cockpit (`brain serve 3199`), Brain supports an optional single-harness autonomous identity (**Aria · Azure Dragon**) and **Yongyeon (龍淵)** / **[Aria Live Studio](apps/yongyeon/README.md#aria-live-studio)** — a 1st-person 3D East Asian ink-wash sanctuary (`brain yongyeon`) mirrored to `dolls.db`. |
 
 ## Architecture at a Glance
 
@@ -80,7 +80,7 @@ On Windows PowerShell environments with `AllSigned`/`Restricted` execution polic
 | **[Visual Architecture Atlas](harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md)** | Full-body & neuroanatomy SVGs, role-alignment audit, signal flow, Two-Zone map, and IoC DAG |
 | **[Getting Started (EN)](docs/GETTING_STARTED.md)** · **[시작 가이드 (KO)](docs/GETTING_STARTED.ko.md)** | Step-by-step installation, provider setup, and daily workflow guide |
 | **[Gateway Operations](harness/brain/docs/GATEWAY_OPERATIONS.md)** · **[한국어](harness/brain/docs/GATEWAY_OPERATIONS.ko.md)** | 24/7 Telegram, Slack, and Discord daemon setup with HITL approval |
-| **[MCP Guide](harness/brain/docs/MCP.md)** · **[Full Docs Index](harness/brain/docs/README.md)** · **[Changelog](harness/brain/CHANGELOG.md)** | Model Context Protocol integration, subsystem specifications, and release history |
+| **[Architecture (BRAIN.md)](harness/brain/BRAIN.md)** · **[MCP Guide](harness/brain/docs/MCP.md)** · **[Full Docs Index](harness/brain/docs/README.md)** · **[Changelog](harness/brain/CHANGELOG.md)** | System architecture overview, Model Context Protocol integration, subsystem specs, and release history |
 
 ## Workspace Structure
 
