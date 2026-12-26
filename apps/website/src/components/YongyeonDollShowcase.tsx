@@ -148,12 +148,53 @@ const DOLL_PILLARS: Array<{
   },
 ];
 
+interface YongyeonSlide {
+  id: string;
+  src: string;
+  label: Record<Locale, string>;
+  alt: Record<Locale, string>;
+  caption: Record<Locale, string>;
+}
+
+const YONGYEON_SLIDES: YongyeonSlide[] = [
+  {
+    id: 'sanctuary',
+    src: './yongyeon-sanctuary-3d.png',
+    label: { ko: '3D 수묵 성역', en: '3D Sanctuary' },
+    alt: {
+      ko: '용연(龍淵) 기억의 서고 정자 안에 서 있는 Aria VRM 아바타',
+      en: 'Aria VRM avatar standing inside the Archive Pavilion in Yongyeon 3D Sanctuary',
+    },
+    caption: {
+      ko: '기억의 서고(Archive Pavilion) · Aria VRM & 두루마리 서가',
+      en: 'Archive Pavilion · Aria VRM & scroll rack',
+    },
+  },
+  {
+    id: 'live-studio',
+    src: './aria-live-studio.png',
+    label: { ko: 'Aria Live Studio', en: 'Aria Live Studio' },
+    alt: {
+      ko: 'Aria Live Studio에서 웃고 있는 청룡 아리아 VRM 아바타와 여의주',
+      en: 'Smiling Azure Dragon Aria VRM avatar with spirit orb in Aria Live Studio',
+    },
+    caption: {
+      ko: 'Aria Live Studio · 1인 방송 & 실시간 5모음 립싱크',
+      en: 'Aria Live Studio · solo broadcast & 5-viseme lip-sync',
+    },
+  },
+];
+
 export const YongyeonDollShowcase: React.FC<YongyeonDollShowcaseProps> = ({
   locale,
   onOpenDoc,
 }) => {
   const [activeStateId, setActiveStateId] = useState<string>('idle');
+  const [slideIdx, setSlideIdx] = useState<number>(0);
   const activeState = DOLL_STATES.find((s) => s.id === activeStateId) ?? DOLL_STATES[0];
+  const activeSlide = YONGYEON_SLIDES[slideIdx] ?? YONGYEON_SLIDES[0];
+  const prevSlide = () => setSlideIdx((i) => (i - 1 + YONGYEON_SLIDES.length) % YONGYEON_SLIDES.length);
+  const nextSlide = () => setSlideIdx((i) => (i + 1) % YONGYEON_SLIDES.length);
 
   return (
     <section className="site-section" id="yongyeon-dolls">
@@ -180,17 +221,48 @@ export const YongyeonDollShowcase: React.FC<YongyeonDollShowcaseProps> = ({
           </p>
         </div>
 
-        {/* ── Part 1: Yongyeon 3D Sanctuary Visual Stage ──────────────────── */}
+        {/* ── Part 1: Yongyeon 3D Sanctuary Visual Stage (Carousel) ───────── */}
         <div className="site-yongyeon-stage">
           <div className="site-yongyeon-media">
             <img
-              src="./yongyeon-sanctuary-3d.png"
-              alt={
-                locale === 'ko'
-                  ? '용연(龍淵) 1인칭 3D 동양 수묵 성역'
-                  : 'Yongyeon 1st-person 3D East Asian ink-wash sanctuary'
-              }
+              key={activeSlide.id}
+              src={activeSlide.src}
+              alt={activeSlide.alt[locale]}
+              className="site-yongyeon-slide-img"
             />
+            <button
+              type="button"
+              className="site-slide-arrow site-slide-prev"
+              onClick={prevSlide}
+              aria-label={locale === 'ko' ? '이전 슬라이드' : 'Previous slide'}
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              className="site-slide-arrow site-slide-next"
+              onClick={nextSlide}
+              aria-label={locale === 'ko' ? '다음 슬라이드' : 'Next slide'}
+            >
+              ›
+            </button>
+            <div className="site-slide-bar">
+              <span className="site-slide-caption">{activeSlide.caption[locale]}</span>
+              <div className="site-slide-tabs" role="tablist" aria-label={locale === 'ko' ? '용연 스크린샷 전환' : 'Switch Yongyeon screenshot'}>
+                {YONGYEON_SLIDES.map((s, idx) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={idx === slideIdx}
+                    className={`site-slide-tab${idx === slideIdx ? ' is-active' : ''}`}
+                    onClick={() => setSlideIdx(idx)}
+                  >
+                    {s.label[locale]}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="site-yongyeon-body">
