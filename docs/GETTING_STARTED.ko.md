@@ -1,8 +1,8 @@
 # Brain 시작 가이드 (v2.0.11)
 
-> **언어**: [ [English](./GETTING_STARTED.md) | 한국어 ]
+> **언어**: [ [English](./GETTING_STARTED.md) | 한국어 ] · [코어룰](../harness/brain/docs/CORE_RULES.md) · [아키텍처 아틀라스](../harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md) · [문서 허브](./README.md)
 
-Brain은 내 PC에서 직접 운영하는 **로컬 퍼스트(Local-First) 개인용 AGI 하네스**입니다. 설치부터 초기 마법사, 웹 콕핏, 24/7 메신저 게이트웨이, 로컬 오픈소스 음성 인식(STT), 용연(龍淵) 3D 성소까지 처음 사용하는 분 기준으로 정리했습니다.
+**Brain**은 정교한 경계와 로컬 주권 위에 세운 **생체 모사형 로컬 퍼스트 퍼스널 AGI(Personal AGI) 하네스**입니다. 설치부터 초기 마법사, 웹 콕핏, 24/7 메신저 게이트웨이, 로컬 오픈소스 음성 인식(STT), 용연(龍淵) 3D 성역까지 처음 사용하는 분 기준으로 정리했습니다.
 
 ---
 
@@ -73,7 +73,7 @@ brain doctor
 
 | 인터페이스 | 실행 명령 | 기본 주소 / 설명 |
 | --- | --- | --- |
-| **터미널 REPL** | `brain` | 대화형 세션 (`/help`, `/model`, `/profile`, `/compact`) |
+| **터미널 REPL** | `brain` | 대화형 세션 (`/help`, `/status`, `/model`, `/profile`, `/compact`) |
 | **단발 실행** | `brain "이 저장소 구조 요약해줘"` | 1회 실행 후 종료 |
 | **프로젝트 지정 실행** | `brain -C /경로/프로젝트` | 해당 폴더를 워크스페이스 루트로 고정 |
 | **웹 콕핏 (Web Cockpit)** | `brain serve 3199` | `http://127.0.0.1:3199` (Mission Control, RSI 콘솔, Dolls, Memory Hub, Profile Studio) |
@@ -82,6 +82,24 @@ brain doctor
 | **용연(龍淵) 3D 성소** | `brain yongyeon` | `http://127.0.0.1:3299` (Three.js 수묵 3D 성소 + Aria VRM + 월드 모델) |
 
 > **로컬 데이터 원칙:** 세션, 장기 기억, SQLite DB, 로그는 모두 `BRAIN_HOME`(기본 `~/.brain`)에 저장됩니다. 클라우드 LLM, 원격 MCP, 메신저 게이트웨이는 직접 설정해 사용할 때만 외부로 통신합니다.
+
+### 설치 후 첫 5분: 바로 해볼 수 있는 것들
+
+```sh
+# 1. 결정론적 도구로 로컬 프로젝트 구조 파악하기
+brain -C /경로/프로젝트 "이 저장소의 아키텍처와 핵심 모듈을 요약해줘"
+
+# 2. 대화형 REPL(`brain`) 안에서 실시간 통각 피로 상태 & 호스트 텔레메트리 확인
+/status
+
+# 3. 직무 프로파일 전환 또는 선택적 단일 자아(Aria) 장착
+/profile list
+/doll init Aria
+
+# 4. Mission Control 웹 콕핏 또는 용연(龍淵) 3D 성역 열기
+brain serve 3199
+brain yongyeon
+```
 
 ---
 
@@ -131,3 +149,12 @@ brain uninstall         # 게이트웨이 중지 및 CLI 링크 해제 (~/.brain
 | 텔레그램 보이스가 HTTP 404 반환 | 구버전 `gemini-2.5-flash` 종료 | 최신 빌드 적용(`gemini-3.5-flash-lite`→`gemini-3.8-flash`) 또는 로컬 `BRAIN_STT_CMD` 연결 |
 | 웹 콕핏 API 호출이 `401` 반환 | 보호 API의 Bearer 인증 | `brain serve` 콘솔에 출력되는 토큰으로 인증 |
 | `.env` 수정 후에도 게이트웨이에 미반영 | 실행 중인 데몬이 기존 env 캐시 유지 | `brain gateway restart`로 게이트웨이 재시작 |
+
+---
+
+## 7. 다음으로 읽어볼 문서
+
+- **[코어 엔지니어링 룰 (`CORE_RULES.md`)](../harness/brain/docs/CORE_RULES.md)** — Brain을 지탱하는 6대 개발 철학(*느려도 정교하고 확실하게 · Two-Zone · 경계 우선*)
+- **[아키텍처 아틀라스 (`CORE_ARCHITECTURE_ATLAS.md`)](../harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md)** — 인체 전신·뇌 17개 부위 1:1 모형도 SVG, 턴 신호 흐름도, Kernel IoC DAG
+- **[게이트웨이 운영 가이드](../harness/brain/docs/GATEWAY_OPERATIONS.ko.md)** — Telegram · Slack · Discord 24/7 상시 운영 및 HITL 승인 구성
+- **[MCP 연동 가이드](../harness/brain/docs/MCP.md)** — 외부 Model Context Protocol 도구·리소스·프롬프트 연결 방법

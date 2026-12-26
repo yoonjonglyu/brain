@@ -1,8 +1,8 @@
 # Getting Started with Brain (v2.0.11)
 
-> **Language**: [ English | [한국어](./GETTING_STARTED.ko.md) ]
+> **Language**: [ English | [한국어](./GETTING_STARTED.ko.md) ] · [Core Rules](../harness/brain/docs/CORE_RULES.md) · [Visual Architecture Atlas](../harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md) · [Docs Hub](./README.md)
 
-Brain is a local-first, self-hosted Personal AGI harness. This guide walks you from a clean machine to an active terminal agent, optional web cockpit, 24/7 messenger gateway, local open-source voice STT, and the Yongyeon 3D sanctuary.
+**Brain** is a **local-first, biomimetic Personal AGI harness** built for precision, sovereignty, and long-horizon reliability. This guide walks you from a clean machine to an active terminal agent, optional web cockpit, 24/7 messenger gateway, local open-source voice STT, and the Yongyeon 3D sanctuary.
 
 ---
 
@@ -75,7 +75,7 @@ brain doctor
 
 | Interface | Command | Default URL / Notes |
 | --- | --- | --- |
-| **Terminal REPL** | `brain` | Interactive session with slash commands (`/help`, `/model`, `/profile`, `/compact`) |
+| **Terminal REPL** | `brain` | Interactive session with slash commands (`/help`, `/status`, `/model`, `/profile`, `/compact`) |
 | **One-shot Task** | `brain "summarize this repo"` | Executes once and exits cleanly |
 | **Project-scoped** | `brain -C /path/to/project` | Runs anchored to that workspace root |
 | **Web Cockpit** | `brain serve 3199` | `http://127.0.0.1:3199` (Mission Control, RSI Console, Dolls, Memory Hub, Profile Studio) |
@@ -84,6 +84,24 @@ brain doctor
 | **Yongyeon 3D Sanctuary** | `brain yongyeon` | `http://127.0.0.1:3299` (Three.js ink-wash sanctuary + Aria VRM + world model) |
 
 > **Local-first data boundary:** Brain keeps your sessions, memories, SQLite databases, and logs inside `BRAIN_HOME` (`~/.brain` by default). Cloud model providers, remote MCP servers, and messaging gateways only transmit data externally when configured and used.
+
+### First 5 Minutes: Try These Right Away
+
+```sh
+# 1. Inspect a codebase with deterministic tools
+brain -C /path/to/project "Inspect this repository and summarize its architecture"
+
+# 2. Inside interactive REPL (`brain`), check live Nociception fatigue & Proprioception host telemetry
+/status
+
+# 3. Switch profiles or mount the optional single-harness identity (Aria)
+/profile list
+/doll init Aria
+
+# 4. Launch the Mission Control Web Cockpit or Yongyeon 3D Sanctuary
+brain serve 3199
+brain yongyeon
+```
 
 ---
 
@@ -133,3 +151,12 @@ brain uninstall         # Stop gateway & unlink CLI (preserves ~/.brain by defau
 | Telegram voice returns HTTP 404 | Outdated `gemini-2.5-flash` audio model | Update to latest build (`gemini-3.5-flash-lite` -> `gemini-3.8-flash`) or configure local `BRAIN_STT_CMD` |
 | Web Cockpit shows 401 on API calls | Protected API requires bearer token | Authenticate with the token printed by `brain serve` |
 | Gateway changes not applied after `.env` edit | Running daemon cached old env | Restart gateway via `brain gateway restart` (or task scheduler restart) |
+
+---
+
+## 7. Next Steps & Deeper Reading
+
+- **[Core Engineering Rules (`CORE_RULES.md`)](../harness/brain/docs/CORE_RULES.md)** — Understand the 6 design principles behind Brain (*Precision over speed, Two-Zone boundaries, Membrane-first integrity*).
+- **[Biomimetic Visual Architecture Atlas](../harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md)** — Explore the 1:1 human body & 17-region brain maps, turn signal flow, and Kernel IoC DAG.
+- **[Gateway Operations Guide](../harness/brain/docs/GATEWAY_OPERATIONS.md)** — Run Brain 24/7 on Telegram, Slack, and Discord with HITL approval.
+- **[MCP Integration Guide](../harness/brain/docs/MCP.md)** — Connect external Model Context Protocol tools, resources, and prompts.

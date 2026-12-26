@@ -1,18 +1,22 @@
-# Workspace Documentation
+# Brain Workspace Documentation
+
+> **A local-first, biomimetic Personal AGI harness** — *"Precision and certainty over speed. Boundaries define integrity."*
 
 ## Start Here
-- [Getting Started (English)](GETTING_STARTED.md)
-- [시작 가이드 (한국어)](GETTING_STARTED.ko.md)
-- [Brain Harness Documentation Index](../harness/brain/docs/README.md) / [한국어](../harness/brain/docs/README.ko.md)
+- [Getting Started (English)](GETTING_STARTED.md) — 2-minute setup from clean machine to REPL, Web Cockpit, 24/7 Gateway, local STT & Yongyeon
+- [시작 가이드 (한국어)](GETTING_STARTED.ko.md) — 설치부터 온보딩 마법사, 웹 콕핏, 게이트웨이, 로컬 STT, 용연 3D 성역까지 단계별 안내
+- [Brain Harness Documentation Index](../harness/brain/docs/README.md) / [한국어](../harness/brain/docs/README.ko.md) — Complete subsystem specifications
+
+## Core Philosophy & Biomimetic Architecture
+- [Core Engineering Rules (`CORE_RULES.md`)](../harness/brain/docs/CORE_RULES.md) — The 6 engineering rules & RyuisLabs design philosophy
+- [Core Architecture Design Specification (`CORE_ARCHITECTURE.md`)](../harness/brain/docs/CORE_ARCHITECTURE.md) — 1:1 biomimetic system & brain-region mapping, typed internal contracts (Invariant #6), two-zone complexity rules, and planned slots
+- [Biomimetic Visual Architecture Atlas (`CORE_ARCHITECTURE_ATLAS.md`)](../harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md) — Full-body & 17-region neuroanatomy SVGs, role-alignment audit, signal flow, Two-Zone map, and Kernel IoC DAG
+- [Monorepo Migration](MONOREPO.md)
+- [Adaptive Context Policy Proposal](../harness/brain/docs/ADAPTIVE_CONTEXT_POLICY.md)
 
 ## Product Website & Apps
 - [Official Product Website (`apps/website`)](../apps/website/README.md) — Built with `asharyu-design-react` & `asharyu-design-token` (`pnpm run website:dev`)
 - [Apps Overview (`apps/README.md`)](../apps/README.md)
-
-## Architecture & Proposals
-- [Core Architecture Design Specification](../harness/brain/docs/CORE_ARCHITECTURE.md) — typed internal contracts, wire boundary, two-zone complexity rules and explicitly planned subsystems
-- [Monorepo Migration](MONOREPO.md)
-- [Adaptive Context Policy Proposal](../harness/brain/docs/ADAPTIVE_CONTEXT_POLICY.md)
 
 ## Yongyeon (龍淵) & World Model
 - [용연(龍淵 · Yongyeon) 아키텍처 설계서](YONGYEON_ARCHITECTURE.md)
