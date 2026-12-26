@@ -25,7 +25,6 @@ export interface CharacterForgeDraft extends CreateProfileInput {
   examples: string[];
   constraints: string[];
   tone: string;
-  language: string;
   temperature: number;
   historyLimit: number;
   category: 'persona';
@@ -102,7 +101,6 @@ export function normalizeImportedCharacterCard(
       softLanding: raw.character?.softLanding,
       avatar: raw.character?.avatar || (typeof raw.avatar === 'string' ? raw.avatar : undefined),
       tone: raw.traits?.tone,
-      language: raw.traits?.language,
       thinkingStyle: raw.traits?.thinkingStyle,
       temperature: raw.runtime?.temperature,
       maxIterations: raw.runtime?.maxIterations,
@@ -151,7 +149,6 @@ export function normalizeImportedCharacterCard(
     examples,
     constraints,
     tone: personality.slice(0, 80) || tags.slice(0, 4).join(', ') || 'expressive, immersive',
-    language: /[가-힣]/.test(`${name} ${desc} ${greeting}`) ? 'ko' : 'en',
     category: 'persona',
     isConversational: true,
     baseProfileId: 'persona',
@@ -227,7 +224,6 @@ export async function generateCharacterDraftAsync(
             ? parsed.constraints.map((c: any) => String(c || '').trim()).filter(Boolean)
             : [],
           tone: String(parsed.tone || 'expressive, immersive').trim(),
-          language: lang,
           temperature: typeof parsed.temperature === 'number' ? Math.min(1.2, Math.max(0.2, parsed.temperature)) : 0.85,
           historyLimit: 10,
           category: 'persona',
@@ -271,7 +267,6 @@ export async function generateCharacterDraftAsync(
             'Avoid mechanically repeating stock phrases or reactions every turn.',
           ],
     tone: 'expressive, natural, immersive',
-    language: lang,
     temperature: 0.85,
     historyLimit: 10,
     category: 'persona',

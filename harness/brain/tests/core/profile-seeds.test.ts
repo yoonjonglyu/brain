@@ -24,6 +24,7 @@ test('voice is discoverable on work profiles without granting chat desktop contr
     const profile = orchestrator.getProfile(id);
     assert.ok(profile, id);
     assert.ok(profile.tools?.includes('voice'));
+    assert.equal(profile.traits?.language, undefined);
     assert.ok(profile.skills?.includes('voice'));
     assert.ok(profile.standardSkills?.includes('voice-control'));
     const route = contextRouter.route('[skill:voice-control] Read aloud using TTS', {}, { roleId: id });
@@ -40,6 +41,7 @@ test('new personas are registered with isolated conversation-only profile policy
     const profile = orchestrator.getProfile(id);
     assert.ok(profile, id);
     assert.equal(profile.category, 'persona');
+    assert.equal(profile.traits?.language, undefined);
     assert.equal(profile.isConversational, true);
     assert.ok(profile.character?.greeting && profile.character?.scenario);
     assert.ok(profile.character.examples?.length);
@@ -59,7 +61,8 @@ test('Taego character seeds preserve the adult canonical stage and Korean indepe
     assert.ok(profile, id);
     assert.ok(profile.name?.includes(name));
     assert.ok(profile.instruction?.includes(age) && profile.instruction.includes(faction));
-    assert.equal(profile.traits?.language, 'ko');
+    assert.equal(profile.traits?.language, undefined);
+    assert.ok(profile.constraints?.some((c) => c.includes('한국어')));
     assert.ok(profile.context?.includes('현이 15세'));
     assert.ok(profile.constraints?.some((c) => c.includes('연애 상대라고 단정하지 않으며')));
   }

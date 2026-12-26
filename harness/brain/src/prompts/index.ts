@@ -514,8 +514,14 @@ export class PromptBook {
     const characterExamples = Array.isArray(role.character?.examples) && role.character.examples.length > 0
       ? `    <dialogue_examples>\n      ${role.character.examples.map((ex: string) => `<example>${escapeXml(ex)}</example>`).join('\n      ')}\n    </dialogue_examples>`
       : '';
-    const roleConstraints = Array.isArray(role.constraints) && role.constraints.length > 0
-      ? `    <constraints>\n${role.constraints.map((c: string) => `      <constraint>${escapeXml(c)}</constraint>`).join('\n')}\n    </constraints>`
+    const constraintList = Array.isArray(role.constraints) ? [...role.constraints] : [];
+    if (!isPersona) {
+      constraintList.push(
+        "Match the language of the user's latest message unless <response_language> explicitly specifies another language."
+      );
+    }
+    const roleConstraints = constraintList.length > 0
+      ? `    <constraints>\n${constraintList.map((c: string) => `      <constraint>${escapeXml(c)}</constraint>`).join('\n')}\n    </constraints>`
       : '';
 
     // 4.8 Profile persistent episodic/working memory: query-aware eager-push for persona/chat or explicit push; otherwise Pull-First index
@@ -685,7 +691,7 @@ export class PromptBook {
       profileContextXml,
       options.session?.context?.responseLocale
         ? `  <response_language>${escapeXml(explicitResponseLanguageDirective(options.session.context.responseLocale))}</response_language>`
-        : `  <response_language>Reply in the same language as the user's latest message (match English for English input, Korean for Korean input, etc.) unless the user explicitly asks for another language.</response_language>`,
+        : '',
       selfAwarenessXml,
       skillCatalogXml,
       inactiveIndexXml,

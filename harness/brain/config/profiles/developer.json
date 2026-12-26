@@ -64,7 +64,6 @@
   ],
   "traits": {
     "tone": "technical, concise, defensive",
-    "language": "en",
     "thinkingStyle": "chain-of-thought"
   },
   "runtime": {

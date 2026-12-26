@@ -31,7 +31,6 @@ export interface CreateProfileInput {
   softLanding?: string;
   avatar?: string;
   tone?: string;
-  language?: string;
   thinkingStyle?: string;
   temperature?: number;
   maxIterations?: number;
@@ -184,10 +183,6 @@ export class ProfileOrchestrator {
       ? input.examples.map((ex) => String(ex || '').trim()).filter(Boolean)
       : [];
 
-    const detectedLang =
-      input.language ||
-      (/[가-힣]/.test(`${input.name || ''} ${instruction} ${input.greeting || ''}`) ? 'ko' : 'en');
-
     const profile: AgentProfile & { isUserCustom?: boolean } = {
       profileId: rawId,
       name: String(input.name || rawId).trim(),
@@ -219,11 +214,10 @@ export class ProfileOrchestrator {
             },
           }
         : {}),
-      ...(input.tone || input.language || input.thinkingStyle || isPersona
+      ...(input.tone || input.thinkingStyle || isPersona
         ? {
             traits: {
               tone: String(input.tone || (isPersona ? 'expressive, immersive, natural' : 'clear, concise')).trim(),
-              language: detectedLang,
               thinkingStyle: String(
                 input.thinkingStyle || (isPersona ? 'first-person-roleplay' : 'chain-of-thought')
               ).trim(),
@@ -242,7 +236,7 @@ export class ProfileOrchestrator {
             character: {
               greeting: String(
                 input.greeting ||
-                  (detectedLang === 'ko'
+                  (/[가-힣]/.test(`${input.name || ''} ${instruction}`)
                     ? `*반갑게 미소 지으며*\n안녕하세요, ${String(input.name || rawId).trim()}입니다. 오늘 어떤 이야기를 나눠볼까요?`
                     : `*Looking up with a warm smile*\nHello, I'm ${String(input.name || rawId).trim()}. What would you like to talk about today?`)
               ).trim(),
@@ -319,7 +313,6 @@ export class ProfileOrchestrator {
       softLanding: overrides.softLanding ?? src.character?.softLanding,
       avatar: overrides.avatar ?? src.character?.avatar,
       tone: overrides.tone ?? src.traits?.tone,
-      language: overrides.language ?? src.traits?.language,
       thinkingStyle: overrides.thinkingStyle ?? src.traits?.thinkingStyle,
       temperature: overrides.temperature ?? src.runtime?.temperature,
       maxIterations: overrides.maxIterations ?? src.runtime?.maxIterations,

@@ -2,6 +2,7 @@
 // Persona-Driven Proactive Check-in Synthesizer & Interruption Backoff Gate (Phase A)
 
 import type { AgentProfile } from 'types';
+import config from '../../infra/config/index.js';
 import { isTestEnvironment } from '../../infra/paths.js';
 import { runWithAbortTimeout } from '../../infra/async-utils.js';
 
@@ -35,13 +36,16 @@ export function evaluateInterruptionGate(meta: {
 }
 
 function preferEnglish(profile: AgentProfile, language?: string): boolean {
-  const lang = (language || profile?.traits?.language || '').toLowerCase();
-  if (lang.startsWith('en')) return true;
-  if (lang.startsWith('ko')) return false;
-  const sample = `${profile?.name || ''} ${profile?.instruction || ''}`;
-  if (sample.trim() && !/[\uAC00-\uD7A3]/.test(sample)) {
-    return false; // Preserve existing Korean default for neutral/built-in profiles
+  const explicit = (language || '').toLowerCase();
+  if (explicit.startsWith('en')) return true;
+  if (explicit.startsWith('ko')) return false;
+  const sample = `${profile?.name || ''} ${profile?.instruction || ''} ${profile?.character?.greeting || ''}`;
+  if (/[\uAC00-\uD7A3]/.test(sample)) {
+    return false;
   }
+  const systemLocale = String(config.get('system.locale') || '').toLowerCase();
+  if (systemLocale.startsWith('en')) return true;
+  if (systemLocale.startsWith('ko')) return false;
   return false;
 }
 

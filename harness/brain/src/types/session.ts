@@ -103,7 +103,6 @@ export interface AgentProfile {
   constraints?: string[];
   traits?: {
     tone?: string;
-    language?: string;
     thinkingStyle?: string;
     [key: string]: any;
   };

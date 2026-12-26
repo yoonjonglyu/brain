@@ -18,7 +18,6 @@ const profInputTone = document.getElementById('prof-input-tone');
 const profInputInstruction = document.getElementById('prof-input-instruction');
 const profPersonaFields = document.getElementById('prof-persona-fields');
 const profInputScenario = document.getElementById('prof-input-scenario');
-const profInputLang = document.getElementById('prof-input-lang');
 const profInputTemp = document.getElementById('prof-input-temp');
 const profInputGreeting = document.getElementById('prof-input-greeting');
 const profInputExamples = document.getElementById('prof-input-examples');
@@ -70,7 +69,6 @@ function populateProfileForm(p) {
   if (profInputInstruction) profInputInstruction.value = p.instruction || '';
   if (profInputContext) profInputContext.value = p.context || '';
   if (profInputTone) profInputTone.value = p.tone || p.traits?.tone || '';
-  if (profInputLang) profInputLang.value = (p.language || p.traits?.language || 'ko') === 'en' ? 'en' : 'ko';
   if (profInputScenario) profInputScenario.value = p.scenario || p.character?.scenario || '';
   if (profInputGreeting) profInputGreeting.value = p.greeting || p.character?.greeting || '';
   const examplesArr = Array.isArray(p.examples) ? p.examples : (Array.isArray(p.character?.examples) ? p.character.examples : []);
@@ -216,7 +214,7 @@ if (btnForgeCharacter) {
       const res = await fetch('/v1/profiles/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ concept, language: profInputLang?.value || undefined }),
+        body: JSON.stringify({ concept }),
       });
       const data = await res.json();
       if (!data.success || !data.draft) {
@@ -320,7 +318,6 @@ if (btnSaveProfile) {
     const instruction = (profInputInstruction?.value || '').trim();
     const scenario = (profInputScenario?.value || '').trim();
     const greeting = (profInputGreeting?.value || '').trim();
-    const language = profInputLang?.value || undefined;
     const temperature = Number(profInputTemp?.value);
     const historyLimit = Number(profInputHistory?.value);
     const examples = (profInputExamples?.value || '')
@@ -349,7 +346,6 @@ if (btnSaveProfile) {
           isConversational: isPersona,
           context,
           tone: tone || undefined,
-          language,
           instruction,
           scenario: isPersona ? (scenario || context) : undefined,
           greeting: isPersona ? greeting : undefined,

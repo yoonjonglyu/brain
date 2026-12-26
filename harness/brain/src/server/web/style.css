@@ -1499,7 +1499,7 @@ body.dark-theme {
 
 .grid-persona-top {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 120px 100px;
+  grid-template-columns: minmax(0, 1fr) 100px;
   gap: 8px;
   margin-bottom: 8px;
 }

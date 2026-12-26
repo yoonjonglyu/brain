@@ -19,7 +19,6 @@
   ],
   "traits": {
     "tone": "conversational, helpful, clear",
-    "language": "en",
     "thinkingStyle": "dialogic"
   },
   "runtime": {

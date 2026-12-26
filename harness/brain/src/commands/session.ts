@@ -39,7 +39,7 @@ export const profileHandler: SlashCommandHandler = {
         : 'default';
       const charLines = p.character
         ? [
-            `• Tone / Language: ${p.traits?.tone || '(default)'} / ${p.traits?.language || 'auto'}`,
+            `• Tone: ${p.traits?.tone || '(default)'}`,
             `• Scenario: ${p.character.scenario || '(none)'}`,
             `• Greeting: ${p.character.greeting || '(none)'}`,
             `• Dialogue Examples: ${Array.isArray(p.character.examples) ? p.character.examples.length : 0} sample(s)`,

@@ -44,8 +44,11 @@ test('Web presentation locale is scoped to each request; session locale is expli
     const userPrompt = promptBook.compose('developer', 'code-edit', ['agent'], 'hello', {session}).user;
     assert.match(userPrompt, /<response_language>Preferred conversational response language: Korean/);
     await command(a, '/locale response auto');
-    const autoPrompt = promptBook.compose('developer', 'code-edit', ['agent'], 'hello', { session: stateManager.loadSession(a) }).user;
-    assert.doesNotMatch(autoPrompt, /<response_language>/);
+    const autoComposed = promptBook.compose('developer', 'code-edit', ['agent'], 'hello', { session: stateManager.loadSession(a) });
+    assert.doesNotMatch(autoComposed.user, /<response_language>/);
+    assert.match(autoComposed.system, /Match the language of the user(?:&apos;|')s latest message/);
+    const personaComposed = promptBook.compose('character-bori', 'general-chat', ['agent'], 'hello', { session: stateManager.loadSession(a) });
+    assert.doesNotMatch(personaComposed.system, /Match the language of the user(?:&apos;|')s latest message/);
   } finally {
     stateManager.deleteSession(a);
     stateManager.deleteSession(b);

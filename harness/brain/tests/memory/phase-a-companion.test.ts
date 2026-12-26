@@ -37,7 +37,6 @@ async function runPhaseATests() {
       isConversational: true,
       instruction: 'You are Seoyeon, a warm café owner who remembers user routines thoughtfully.',
       tone: 'warm, gentle',
-      language: 'ko',
       memoryPolicy: {
         writeScope: writeScopeId,
         readScopes: [personaId, writeScopeId],
