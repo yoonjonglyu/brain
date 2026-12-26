@@ -8,6 +8,7 @@ import {
   McpClientManager,
   resolveEnvTemplates,
   filterMcpTools,
+  resolveMcpInitTimeoutMs,
 } from '../../src/plugins/mcp/mcp-client.js';
 import {
   OFFICIAL_MCP_CATALOG,
@@ -326,4 +327,41 @@ test('resolveWindowsSpawnCommand wraps cmd shims on win32 and StdioMcpTransport 
   await assert.rejects(() => stdio.request('tools/list'), /not writable|EPIPE/i);
   await stdio.notify('notifications/initialized', {});
   await stdio.close();
+});
+
+test('MCP initialize handshake uses generous cold-start timeout defaults and respects initTimeoutMs override', async () => {
+  assert.strictEqual(resolveMcpInitTimeoutMs({ command: 'npx', args: ['-y', 'pkg'] }), 60000);
+  assert.strictEqual(resolveMcpInitTimeoutMs({ transport: 'http', url: 'https://example.test/mcp' }), 30000);
+  assert.strictEqual(resolveMcpInitTimeoutMs({ url: 'https://example.test/mcp' }), 30000);
+  assert.strictEqual(resolveMcpInitTimeoutMs({ command: 'npx', timeoutMs: 12000 }), 12000);
+  assert.strictEqual(resolveMcpInitTimeoutMs({ command: 'npx', timeoutMs: 12000, initTimeoutMs: 45000 }), 45000);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-mcp-init-timeout-'));
+  const manager = new McpClientManager(path.join(tmpDir, 'mcp.json'));
+  const seenInitTimeouts: Array<number | undefined> = [];
+  const fakeTransport: McpTransport = {
+    async request(method, _params, options) {
+      if (method === 'initialize') {
+        seenInitTimeouts.push(options?.timeoutMs);
+        return { protocolVersion: '2024-11-05', capabilities: { tools: {} } };
+      }
+      if (method === 'tools/list') return { tools: [] };
+      return {};
+    },
+    async notify() {},
+    async close() {},
+  };
+
+  try {
+    await manager.connectServer('stdio-default', { command: 'npx', args: ['-y', 'pkg'] }, fakeTransport);
+    await manager.connectServer(
+      'stdio-override',
+      { command: 'npx', args: ['-y', 'pkg'], timeoutMs: 10000, initTimeoutMs: 75000 },
+      fakeTransport
+    );
+    assert.deepStrictEqual(seenInitTimeouts, [60000, 75000]);
+  } finally {
+    await manager.closeAll();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

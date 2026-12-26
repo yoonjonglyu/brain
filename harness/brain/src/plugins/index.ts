@@ -5,7 +5,13 @@ export * from './loader.js';
 export * from './catalog.js';
 export * from './mcp/catalog.js';
 export * from './mcp/mcp-types.js';
-export { mcpClientManager, McpClientManager, resolveEnvTemplates, filterMcpTools } from './mcp/mcp-client.js';
+export {
+  mcpClientManager,
+  McpClientManager,
+  resolveEnvTemplates,
+  filterMcpTools,
+  resolveMcpInitTimeoutMs,
+} from './mcp/mcp-client.js';
 import { pluginLoader } from './loader.js';
 import { registerSelfIntrospectionHooks } from '../agent-tools/self/introspection-hooks.js';
 registerSelfIntrospectionHooks({ getPluginLoader: () => pluginLoader });

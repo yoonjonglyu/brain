@@ -131,6 +131,17 @@ interface ActiveMcpConnection {
   connectedAt: string;
 }
 
+export function resolveMcpInitTimeoutMs(cfg: McpServerConfig): number {
+  if (typeof cfg.initTimeoutMs === 'number' && cfg.initTimeoutMs > 0) {
+    return cfg.initTimeoutMs;
+  }
+  if (typeof cfg.timeoutMs === 'number' && cfg.timeoutMs > 0) {
+    return cfg.timeoutMs;
+  }
+  const isStdio = cfg.transport !== 'http' && Boolean(cfg.command);
+  return isStdio ? 60000 : 30000;
+}
+
 export class McpClientManager {
   private static instance: McpClientManager | null = null;
 
@@ -199,11 +210,15 @@ export class McpClientManager {
 
     const transport = customTransport || this.createTransport(cfg);
     try {
-      const initRes = await transport.request('initialize', {
-        protocolVersion: '2024-11-05',
-        capabilities: {},
-        clientInfo: { name: 'ryuis-brain', version: PACKAGE_VERSION },
-      });
+      const initRes = await transport.request(
+        'initialize',
+        {
+          protocolVersion: '2024-11-05',
+          capabilities: {},
+          clientInfo: { name: 'ryuis-brain', version: PACKAGE_VERSION },
+        },
+        { timeoutMs: resolveMcpInitTimeoutMs(cfg) }
+      );
       await transport.notify('notifications/initialized', {});
 
       const capabilities: McpServerCapabilities = initRes?.capabilities || {};

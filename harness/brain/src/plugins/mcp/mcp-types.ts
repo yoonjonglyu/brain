@@ -11,6 +11,7 @@ export interface McpServerConfig {
   enabled?: boolean;
   defaultTier?: number;
   timeoutMs?: number;
+  initTimeoutMs?: number;
   allowTools?: string[];
   denyTools?: string[];
   preset?: string;
