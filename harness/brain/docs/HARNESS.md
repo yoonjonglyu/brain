@@ -18,6 +18,7 @@
 3. **Provider-Agnostic Prompt Caching Alignment**: Anthropic Prompt Caching 및 OpenAI Prefix Caching 메커니즘을 100% 활용할 수 있도록 고정 불변 바이트 블록과 가변 블록을 물리적으로 격리합니다.
 4. **Context Preservation over Compaction Loss**: 토큰 한계 초과 시 무차별 삭제를 금지하며, 의미론적 앵커(Semantic Anchor)를 보존하는 다계층 컴팩션 알고리즘을 강제합니다.
 5. **Human-In-The-Loop (HITL) by Default on Critical Actions**: 고위험 작업(파일 삭제, 위험 커맨드, 시스템 변경) 시 하네스가 스스로 세션을 동결하고 외부 승인을 요구하는 인터럽트 규약을 내장합니다.
+6. **Internal Typed Objects / Wire-Boundary XML Separation**: 하네스·엔진·히스토리·컴팩터·서브모듈 내부에서는 타입이 보장된 순수 객체/JSON(`TurnInput`/`TurnFeedbackPayload`, `toolMeta`/`summaryMeta`, `ChronicleSnapshot`)만 유통하며, XML 직렬화는 오직 LLM 송신 경계(`PromptBook.compose()` + `protocol/builder.ts`)에서, 역직렬화는 LLM 수신 경계(`protocol/parser.ts`)에서만 수행합니다.
 
 ---
 

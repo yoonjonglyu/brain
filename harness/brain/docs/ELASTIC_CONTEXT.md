@@ -68,6 +68,7 @@ flowchart TD
 - Retains raw output only for the single most recent tool invocation. Observations older than 2 turns are automatically compressed into a single-line summary (`[Decayed Observation: ...]`).
 - Prevents history runaway even during deep iterative file scans.
 
-### 5. Semantic Output Cap & Unidirectional Feedback
-- Implemented in [`src/protocol/builder.ts`](../src/protocol/builder.ts):
+### 5. Semantic Output Cap, Unidirectional Feedback & Wire-Boundary XML Separation
+- Implemented across [`src/types/session.ts`](../src/types/session.ts), [`src/protocol/builder.ts`](../src/protocol/builder.ts), and [`src/prompts/index.ts`](../src/prompts/index.ts):
+- **Internal Pure Typed Objects → LLM Wire-Boundary XML Only**: Engine loops, dispatchers, history compactor, runner reflection, chronicle snapshots, and cache state exchange typed objects (`TurnInput`/`TurnFeedbackPayload`, `ConversationHistoryItem.toolMeta`/`summaryMeta`, `ChronicleSnapshot`) internally without building or regex-parsing XML strings. XML is serialized strictly at the LLM outbound boundary (`PromptBook.compose()` + `serializeTurnInputToXml()`) and deserialized at the inbound boundary (`protocol/parser.ts`), keeping legacy XML string fallbacks only for older persisted sessions.
 - Caps `<tool_result>` outputs at 5,000 characters by default using head-and-tail preservation, drops telemetry fields (`tokens_used`, `execution_ms`) and redundant `<summary>` when `<output>` is present, and wraps harness feedback in unidirectional `<tool_feedback>` / `<system_feedback>` tags (never reusing `<agent_response>`).

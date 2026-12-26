@@ -326,6 +326,45 @@ export function buildVerificationRequestXml(params: {
   ].join('\n');
 }
 
+/**
+ * LLM I/O wire-boundary serializer: converts structured TurnInput (plain user text or internal
+ * TurnFeedbackPayload object) into the XML payload placed inside <user_input>.
+ */
+export function serializeTurnInputToXml(input: any): { xml: string; isHarnessPayload: boolean } {
+  if (input && typeof input === 'object' && 'kind' in input) {
+    if (input.kind === 'tool_feedback') {
+      return {
+        xml: buildToolFeedbackXml(
+          input.toolResults,
+          undefined,
+          input.originalGoal,
+          input.warningNote,
+          input.maxOutputChars
+        ),
+        isHarnessPayload: true,
+      };
+    }
+    if (input.kind === 'system_feedback') {
+      switch (input.subtype) {
+        case 'schema_violation':
+          return { xml: buildCorrectionPromptXml(input.error, input.brokenOutput), isHarnessPayload: true };
+        case 'no_action':
+          return { xml: buildNoActionPromptXml(), isHarnessPayload: true };
+        case 'partial_received':
+          return { xml: buildPartialAckXml(), isHarnessPayload: true };
+        case 'error_retry':
+          return { xml: buildErrorRetryXml(input.errorResponse), isHarnessPayload: true };
+        case 'harness_interception':
+          return { xml: buildHarnessInterceptionXml(input.breachReason || 'Guardrail breached', input.brokenOutput || ''), isHarnessPayload: true };
+      }
+    }
+  }
+  const str = typeof input === 'string' ? input : String(input ?? '');
+  const trimmed = str.trim();
+  const isLegacyHarnessXml = /^<(?:agent_response|tool_feedback|system_feedback|step_execution|verification_request)\b/.test(trimmed);
+  return { xml: isLegacyHarnessXml ? trimmed : str, isHarnessPayload: isLegacyHarnessXml };
+}
+
 const defaultBuilder = {
   buildContextLayerXml,
   buildToolResultXml,
@@ -337,6 +376,7 @@ const defaultBuilder = {
   buildHarnessInterceptionXml,
   buildStepExecutionXml,
   buildVerificationRequestXml,
+  serializeTurnInputToXml,
 };
 
 export default defaultBuilder;

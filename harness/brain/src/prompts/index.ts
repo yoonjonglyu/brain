@@ -2,7 +2,10 @@ import fs from 'fs';
 import { explicitResponseLanguageDirective } from '../infra/i18n/index.js';
 import path from 'path';
 import { escapeXml, safeCDATA } from '../protocol/parser.js';
+import { serializeTurnInputToXml } from '../protocol/builder.js';
+import cacheManager from '../infra/cache/index.js';
 import type { ContextPlan } from '../core/context/context-router.js';
+import type { TurnInput } from 'types';
 import { PACKAGE_VERSION, PROTOCOL_VERSION } from '../infra/version.js';
 import PATHS from '../infra/paths.js';
 import orchestrator from '../core/skills/orchestrator.js';
@@ -22,6 +25,7 @@ import { resolveCronTimezone } from '../infra/cron-utils.js';
 import {
   getIdentityProvider,
   getSelfAwarenessAnchor,
+  getChronicleSnapshot,
   isDollMounted,
   renderPromptContributions,
 } from './contributors.js';
@@ -30,6 +34,7 @@ export {
   getIdentityProvider,
   registerSelfAwarenessProvider,
   getSelfAwarenessAnchor,
+  getChronicleSnapshot,
   registerDollMountedChecker,
   isDollMounted,
   registerPromptContributor,
@@ -39,6 +44,7 @@ export {
   clearPromptContributors,
   type IdentityProviderFn,
   type SelfAwarenessProviderFn,
+  type ChronicleSnapshot,
   type DollMountedCheckerFn,
 } from './contributors.js';
 
@@ -199,19 +205,37 @@ export class PromptBook {
       const isLatest = idx === history.length - 1;
       const maxAssistantChars = isLatest ? latestAssistantCap : olderAssistantCap;
       const turnNum = typeof h === 'object' && h && h.turn ? h.turn : (idx + 1);
-      let userText = typeof h === 'string' ? h : (h?.input || '');
-      let aiText = typeof h === 'object' && h && h.output ? h.output : '';
+      let userText = '';
+      let aiText = '';
 
-      // Ensure strings
-      if (typeof userText !== 'string') userText = String(userText || '');
-      if (typeof aiText !== 'string') aiText = String(aiText || '');
+      if (typeof h === 'object' && h && h.kind === 'tool_observation' && h.toolMeta) {
+        const m = h.toolMeta;
+        const argsAttr = m.args ? ` args="${escapeXml(m.args)}"` : '';
+        const refAttr = m.offloadedRef ? ` artifact_ref="${escapeXml(m.offloadedRef)}"` : '';
+        const rawObs = String(m.summary || h.output || '').trim();
+        const boundedObs = rawObs.length > maxAssistantChars ? rawObs.substring(0, maxAssistantChars) + '... (truncated)' : rawObs;
+        userText = `<tool_call skill="${escapeXml(m.skill)}" skillName="${escapeXml(m.skillName)}"${argsAttr} />`;
+        aiText = `<tool_observation skill="${escapeXml(m.skill)}" status="${m.status === 'error' ? 'error' : 'success'}"${refAttr}>${escapeXml(boundedObs)}</tool_observation>`;
+      } else if (typeof h === 'object' && h && h.kind === 'summary' && h.summaryMeta) {
+        userText = typeof h.input === 'string' && h.input ? h.input : '[Previous conversation summary]';
+        const rawSum = String(h.summaryMeta.text || h.output || '').trim();
+        const boundedSum = rawSum.length > maxAssistantChars ? rawSum.substring(0, maxAssistantChars) + '... (truncated)' : rawSum;
+        aiText = `<turn_summary count="${Number(h.summaryMeta.count) || 0}">${escapeXml(boundedSum)}</turn_summary>`;
+      } else {
+        userText = typeof h === 'string' ? h : (h?.input || '');
+        aiText = typeof h === 'object' && h && h.output ? h.output : '';
 
-      // Strip statistics footer
-      aiText = aiText.replace(/\n\n---\nAPI Calls: \d+ \| Tokens: [^\n]+$/g, '').trim();
+        // Ensure strings
+        if (typeof userText !== 'string') userText = String(userText || '');
+        if (typeof aiText !== 'string') aiText = String(aiText || '');
 
-      // Distance-based decay: latest turn keeps full detail, older turns shrink to save tokens
-      if (aiText.length > maxAssistantChars) {
-        aiText = aiText.substring(0, maxAssistantChars) + '... (truncated)';
+        // Strip statistics footer
+        aiText = aiText.replace(/\n\n---\nAPI Calls: \d+ \| Tokens: [^\n]+$/g, '').trim();
+
+        // Distance-based decay: latest turn keeps full detail, older turns shrink to save tokens
+        if (aiText.length > maxAssistantChars) {
+          aiText = aiText.substring(0, maxAssistantChars) + '... (truncated)';
+        }
       }
       if (userText.length > maxUserChars) {
         userText = userText.substring(0, maxUserChars) + '... (truncated)';
@@ -231,7 +255,7 @@ export class PromptBook {
   /**
    * Convert the context layer into XML format.
    */
-  public _formatContextLayerToXml(contextLayer?: any, currentInput: string = ''): string {
+  public _formatContextLayerToXml(contextLayer?: any, currentInput: TurnInput = ''): string {
     if (!contextLayer && !currentInput) return '';
     const memItems = contextLayer?.working_memory?.item ||
       (Array.isArray(contextLayer?.working_memory) ? contextLayer.working_memory : null);
@@ -245,12 +269,14 @@ export class PromptBook {
       (Array.isArray(memItems) && memItems.length > 0) ||
       hasPendingSteps
     );
-    const isInternalXml = typeof currentInput === 'string' && currentInput.trim().startsWith('<');
+    const isInternalPayload = typeof currentInput !== 'string' || currentInput.trim().startsWith('<');
     // Avoid emitting <context_layer> solely to duplicate user_answer when no summary/working_memory/plan exists
     if (!hasStructuredState) return '';
 
     const lines = ['<context_layer>'];
-    const effectiveUserAnswer = (!isInternalXml && currentInput) ? currentInput : (contextLayer?.user_answer || '');
+    const effectiveUserAnswer = (!isInternalPayload && typeof currentInput === 'string' && currentInput)
+      ? currentInput
+      : (contextLayer?.user_answer || '');
     if (effectiveUserAnswer && !effectiveUserAnswer.trim().startsWith('<')) {
       lines.push(`  <user_answer>${safeCDATA(effectiveUserAnswer)}</user_answer>`);
     }
@@ -283,7 +309,7 @@ export class PromptBook {
     roleName: string,
     templateName: string,
     guardNames: string[] = [],
-    userInput: string = '',
+    userInput: TurnInput = '',
     options: PromptComposeOptions = {}
   ): PromptComposeResult {
     const profile = orchestrator.getProfile(roleName);
@@ -310,12 +336,14 @@ export class PromptBook {
     const rawTemplate = isExplicitWorkflowTemplate ? this.getTemplate(templateName) : '';
 
     // 0. Compute adaptive context plan (Elastic Context Router)
-    // When iteration > 0, prefer originQuestion over raw <tool_feedback> XML dumps so tool output tokens never hijack skill routing
+    // Serialize structured TurnFeedbackPayload at the LLM wire boundary; keep routing text pure plain-text
+    const serializedInput = serializeTurnInputToXml(userInput);
     const originQuestion = options.contextLayer?.user_answer || options.session?.context?.layer?.user_answer || '';
-    const isXmlFeedback = typeof userInput === 'string' && userInput.trim().startsWith('<');
+    const isFeedbackPayload = serializedInput.isHarnessPayload;
+    const plainUserText = typeof userInput === 'string' ? userInput : '';
     const routingInput = (options.iteration && options.iteration > 0 && originQuestion)
-      ? (isXmlFeedback ? originQuestion : `${originQuestion}\n${userInput}`)
-      : userInput;
+      ? (isFeedbackPayload ? originQuestion : `${originQuestion}\n${plainUserText}`)
+      : (isFeedbackPayload ? originQuestion : plainUserText);
     const plan: ContextPlan = options.contextPlan || contextRouter.route(routingInput, options.session, {
       iteration: options.iteration || 0,
       roleId: roleName,
@@ -442,7 +470,10 @@ export class PromptBook {
     const forcePushProfileContext = Boolean(options.forcePushMemory || options.includeProfileContext === true || isChar || policyAutoRecall);
 
     const contextLayerXml = this._formatContextLayerToXml(options.contextLayer, userInput);
-    const cacheXml = plan.includeCache !== false ? (options.cacheXml || '') : '';
+    const cacheXml = plan.includeCache !== false
+      ? (options.cacheXml !== undefined ? options.cacheXml : (options.session ? cacheManager.buildXmlContext(options.session) : ''))
+      : '';
+    const queryText = plainUserText || originQuestion;
     let longTermMemoryXml = '';
     if (plan.includeLtm !== false && forcePushLtm) {
       const tierLtmCap = plan.tier === 1 ? 1200 : (plan.tier === 2 ? 1400 : 2000);
@@ -452,7 +483,7 @@ export class PromptBook {
         : {};
       longTermMemoryXml = options.longTermMemoryXml !== undefined
         ? options.longTermMemoryXml
-        : longTermMemory.buildXmlContext(userInput, maxLtmChars, ltmOpts);
+        : longTermMemory.buildXmlContext(queryText, maxLtmChars, ltmOpts);
     }
 
     // 4.5 Build standard SKILL.md active instructions (absorbs legacy make-plan/review templates into <active_skill>)
@@ -517,7 +548,7 @@ export class PromptBook {
 
     // 4.6 Domain lessons: push when caller explicitly requests it OR conditionally on failure recovery for non-general domains
     // Retained across stateless mid-loop iterations so failure-recovery guidance is not lost after the first tool call
-    const targetDomain = options.domain || domainLibrary.detectDomain(routingInput || userInput);
+    const targetDomain = options.domain || domainLibrary.detectDomain(routingInput || queryText);
     const recoverFromFailure = Boolean(options.session?.context?._lastTurnFailed) && targetDomain !== 'general';
     const shouldInjectDomainLessons =
       !isChar &&
@@ -557,7 +588,7 @@ export class PromptBook {
     const presenceBudget = crossChannelLines && crossChannelLines.length > 0 ? Math.max(950, basePresenceBudget) : basePresenceBudget;
     // Retained across stateless mid-loop iterations (touchRecall only on iteration 0 to avoid double-counting)
     const profileContextXml = (forcePushProfileContext && (plan.tier > 0 || isChar || policyAutoRecall || Boolean(options.forcePushMemory) || options.includeProfileContext === true))
-      ? profileMemory.buildMicroHeaderXml(roleName, presenceBudget, routingInput || userInput, {
+      ? profileMemory.buildMicroHeaderXml(roleName, presenceBudget, routingInput || queryText, {
           readScopes: profile?.memoryPolicy?.readScopes,
           enablePresence: profile?.memoryPolicy?.enablePresence,
           preloadedAtoms,
@@ -567,12 +598,11 @@ export class PromptBook {
         })
       : '';
 
-    // 4.9 Absorb chronicle anchor into <pull_catalog><memory> (only on non-micro operational turns, iteration 0)
-    const selfAwarenessRaw = ((options.iteration || 0) === 0 && !isChar && plan.tier > 0)
-      ? getSelfAwarenessAnchor()
-      : '';
-    const chronicleEntriesMatch = selfAwarenessRaw.match(/entries="(\d+)"/);
-    const chronicleEntries = chronicleEntriesMatch ? Number(chronicleEntriesMatch[1]) : 0;
+    // 4.9 Absorb chronicle snapshot DTO into <pull_catalog><memory> (zero XML regex parsing)
+    const chronicleSnap = ((options.iteration || 0) === 0 && !isChar && plan.tier > 0)
+      ? getChronicleSnapshot()
+      : { entries: 0 };
+    const chronicleEntries = chronicleSnap.entries;
     const chronicleAttr = chronicleEntries > 0 ? ` chronicle="${chronicleEntries}"` : '';
 
     let memoryCatalogXml = '';
@@ -684,7 +714,7 @@ export class PromptBook {
       isPersona,
       isConversational: isChar,
       capacityClass: options.modelCapabilities?.capacityClass,
-      userInput: typeof userInput === 'string' ? userInput : String(userInput ?? ''),
+      userInput: queryText,
     };
     const customSystemSections = renderPromptContributions('system', contributionCtx);
     const customUserSections = renderPromptContributions('user', contributionCtx);
@@ -705,8 +735,7 @@ export class PromptBook {
       '</system>',
     ].filter(Boolean);
 
-    const trimmedUserInput = typeof userInput === 'string' ? userInput.trim() : '';
-    const isHarnessXml = /^<(?:agent_response|tool_feedback|system_feedback|step_execution|verification_request)\b/.test(trimmedUserInput);
+    // Wire-boundary <user_input> serialization already computed via serializeTurnInputToXml(userInput)
 
     // Group 1: Dynamic turn directives (<response_language>, <execution_policy>, harness guidance, <domain_lessons>)
     const directiveChildren = [
@@ -756,7 +785,7 @@ export class PromptBook {
       ...customUserSections,
       runtimeEnvXml,
       '  <user_input>',
-      `    ${isHarnessXml ? trimmedUserInput : safeCDATA(userInput)}`,
+      `    ${serializedInput.isHarnessPayload ? serializedInput.xml : safeCDATA(plainUserText)}`,
       '  </user_input>',
       '</user_request>',
     ].filter(Boolean);

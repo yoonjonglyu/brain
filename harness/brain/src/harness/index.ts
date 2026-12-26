@@ -8,7 +8,7 @@ import budgetManager from '../core/context/budget.js';
 import { buildHarnessInterceptionXml } from '../protocol/builder.js';
 import PATHS from '../infra/paths.js';
 import { readJson } from '../infra/fs-utils.js';
-import type { Session } from 'types';
+import type { Session, TurnInput, TurnFeedbackPayload } from 'types';
 import modelManager from '../models/index.js';
 import { resolveModelCapabilities } from '../models/capabilities.js';
 import orchestrator from '../core/skills/orchestrator.js';
@@ -28,13 +28,21 @@ export function classifyGuardrailReason(reason: string = ''): GuardrailErrorCate
 
 export class HarnessGuardrailError extends Error {
   public feedbackXml: string;
+  public feedback?: TurnFeedbackPayload;
   public category: GuardrailErrorCategory;
   public modelId?: string;
 
-  constructor(reason: string, feedbackXml: string, category?: GuardrailErrorCategory, modelId?: string) {
+  constructor(
+    reason: string,
+    feedbackXml: string,
+    category?: GuardrailErrorCategory,
+    modelId?: string,
+    feedback?: TurnFeedbackPayload
+  ) {
     super(reason);
     this.name = 'HarnessGuardrailError';
     this.feedbackXml = feedbackXml;
+    this.feedback = feedback;
     this.category = category || classifyGuardrailReason(reason);
     this.modelId = modelId;
   }
@@ -43,7 +51,7 @@ export class HarnessGuardrailError extends Error {
 export class Harness {
   private _lastParsedCache = new Map<string, any>();
 
-  async execute(roleId: string, templateId: string, userInput: string, options: Record<string, any> = {}): Promise<string> {
+  async execute(roleId: string, templateId: string, userInput: TurnInput, options: Record<string, any> = {}): Promise<string> {
     const activeGuardSet = new Set<string>(['agent']);
     try {
       const profile = orchestrator.getProfile ? orchestrator.getProfile(roleId) : null;
@@ -150,13 +158,20 @@ export class Harness {
     // Single guardrail check
     const check = outputInterceptor.intercept(rawOutput, roleId);
     if (!check.isValid) {
-      logger.warn(`[Harness] Guardrail breached: ${check.reason}`);
-      const category = classifyGuardrailReason(check.reason || '');
+      const reason = check.reason || 'Guardrail breached';
+      logger.warn(`[Harness] Guardrail breached: ${reason}`);
+      const category = classifyGuardrailReason(reason);
       if (category === 'xml_format' && usedModelId && typeof (modelManager as any).recordModelSchemaBreach === 'function') {
-        (modelManager as any).recordModelSchemaBreach(usedModelId, check.reason || 'Schema violation');
+        (modelManager as any).recordModelSchemaBreach(usedModelId, reason);
       }
-      const feedbackXml = buildHarnessInterceptionXml(check.reason || 'Guardrail breached', rawOutput);
-      throw new HarnessGuardrailError(check.reason || 'Guardrail breached', feedbackXml, category, usedModelId);
+      const feedback: TurnFeedbackPayload = {
+        kind: 'system_feedback',
+        subtype: 'guardrail_interception',
+        reason,
+        brokenOutput: rawOutput,
+      };
+      const feedbackXml = buildHarnessInterceptionXml(reason, rawOutput);
+      throw new HarnessGuardrailError(reason, feedbackXml, category, usedModelId, feedback);
     }
 
     if (usedModelId && typeof (modelManager as any).recordModelToolSuccess === 'function') {

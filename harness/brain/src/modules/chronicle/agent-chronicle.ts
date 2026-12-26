@@ -293,13 +293,19 @@ export class AgentChronicleManager {
    * Minimal prompt anchor for Zero-Prompt overhead.
    * Tells the agent it possesses an autobiographical chronicle (~20 tokens).
    */
-  public getSelfAwarenessAnchor(): string {
+  public getSnapshot(): { entries: number; lastEvent?: string } {
     const chronicle = this.getChronicle();
-    const count = chronicle.episodes.length;
     const lastEp = chronicle.episodes[chronicle.episodes.length - 1];
-    const lastSummary = lastEp ? ` last_event="${lastEp.event.slice(0, 45).replace(/"/g, "'")}"` : '';
+    return {
+      entries: chronicle.episodes.length,
+      ...(lastEp?.event ? { lastEvent: lastEp.event.slice(0, 45) } : {}),
+    };
+  }
 
-    return `<agent_chronicle entries="${count}"${lastSummary} hint="Use memory.recallChronicleAsync for past milestones."/>`;
+  public getSelfAwarenessAnchor(): string {
+    const snap = this.getSnapshot();
+    const lastSummary = snap.lastEvent ? ` last_event="${snap.lastEvent.replace(/"/g, "'")}"` : '';
+    return `<agent_chronicle entries="${snap.entries}"${lastSummary} hint="Use memory.recallChronicleAsync for past milestones."/>`;
   }
 
   /**

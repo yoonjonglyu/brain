@@ -14,14 +14,8 @@ import { resolveSelfConfigRiskTier, checkBlockedSelfConfigKey } from '../../infr
 import skillRegistry from '../../agent-tools/index.js';
 import approvalGrantManager, { isDollToolAllowed } from '../../guards/approval-grants.js';
 import { redirectMiddleware, normalizeMiddleware } from '../middleware/index.js';
-import { escapeXml, ToolCallParsed } from '../../protocol/parser.js';
-import {
-  buildToolFeedbackXml,
-  buildPartialAckXml,
-  buildErrorRetryXml,
-  buildNoActionPromptXml,
-  formatCompactToolArgs,
-} from '../../protocol/builder.js';
+import type { ToolCallParsed } from '../../protocol/parser.js';
+import { formatCompactToolArgs } from '../../protocol/builder.js';
 import { desktopObservationEvidence, isDesktopInput, structuredOutcome, uncertainDesktopInput, type AdaptiveEvidence } from './adaptive-execution.js';
 import {
   getOutboundAttachments,
@@ -235,20 +229,22 @@ export class ResponseDispatcher {
       tc.args = currentCall.args;
 
       if (tc.skill === 'shell' && tc.skillName === 'executeCommandAsync' && !String(tc.args?.command || '').trim()) {
-        const missingArgFeedback = buildToolFeedbackXml(
-          {
-            request_id: tc.request_id || uuidv4(),
-            skill: tc.skill,
-            skillName: tc.skillName,
-            success: false,
-            output: 'Execution Error: "command" argument is required for shell.executeCommandAsync.',
-            error: 'Missing required argument: command',
-            summary: 'shell.executeCommandAsync rejected due to empty command argument.',
+        return {
+          action: 'continue',
+          nextInput: {
+            kind: 'tool_feedback',
+            toolResults: [{
+              request_id: tc.request_id || uuidv4(),
+              skill: tc.skill,
+              skillName: tc.skillName,
+              success: false,
+              output: 'Execution Error: "command" argument is required for shell.executeCommandAsync.',
+              error: 'Missing required argument: command',
+              summary: 'shell.executeCommandAsync rejected due to empty command argument.',
+            }],
+            originalGoal: ctx.originalGoal || ctx.session.context?.layer?.user_answer,
           },
-          undefined,
-          (ctx.originalGoal || ctx.session.context?.layer?.user_answer)
-        );
-        return { action: 'continue', nextInput: missingArgFeedback };
+        };
       }
 
       const hardline = approvalGrantManager.checkHardlineBlock(tc);
@@ -262,19 +258,21 @@ export class ResponseDispatcher {
           args: tc.args,
           reason: hardline.reason,
         });
-        const blockedFeedback = buildToolFeedbackXml(
-          {
-            request_id: tc.request_id || uuidv4(),
-            skill: tc.skill,
-            skillName: tc.skillName,
-            success: false,
-            error: `Hardline Security Blocklist: ${hardline.reason}. This command is unconditionally prohibited and cannot be overridden.`,
-            summary: `Blocked by Hardline Security Blocklist: ${hardline.reason}`,
+        return {
+          action: 'continue',
+          nextInput: {
+            kind: 'tool_feedback',
+            toolResults: [{
+              request_id: tc.request_id || uuidv4(),
+              skill: tc.skill,
+              skillName: tc.skillName,
+              success: false,
+              error: `Hardline Security Blocklist: ${hardline.reason}. This command is unconditionally prohibited and cannot be overridden.`,
+              summary: `Blocked by Hardline Security Blocklist: ${hardline.reason}`,
+            }],
+            originalGoal: ctx.originalGoal || ctx.session.context?.layer?.user_answer,
           },
-          undefined,
-          (ctx.originalGoal || ctx.session.context?.layer?.user_answer)
-        );
-        return { action: 'continue', nextInput: blockedFeedback };
+        };
       }
 
       if (ctx.session?.context?.unattendedDoll === true && !isDollToolAllowed(ctx.session, tc)) {
@@ -289,19 +287,21 @@ export class ResponseDispatcher {
           skillName: tc.skillName,
           allowedTools: ctx.session.context.dollAllowedTools || [],
         });
-        const dollBlockedFeedback = buildToolFeedbackXml(
-          {
-            request_id: tc.request_id || uuidv4(),
-            skill: tc.skill,
-            skillName: tc.skillName,
-            success: false,
-            error: `Doll Autonomous Sandbox: Tool '${tc.skill}.${tc.skillName}' is not permitted. Allowed tools: [${allowedList}].`,
-            summary: `Blocked by Doll Autonomous Sandbox: ${tc.skill}.${tc.skillName}`,
+        return {
+          action: 'continue',
+          nextInput: {
+            kind: 'tool_feedback',
+            toolResults: [{
+              request_id: tc.request_id || uuidv4(),
+              skill: tc.skill,
+              skillName: tc.skillName,
+              success: false,
+              error: `Doll Autonomous Sandbox: Tool '${tc.skill}.${tc.skillName}' is not permitted. Allowed tools: [${allowedList}].`,
+              summary: `Blocked by Doll Autonomous Sandbox: ${tc.skill}.${tc.skillName}`,
+            }],
+            originalGoal: ctx.originalGoal || ctx.session.context?.layer?.user_answer,
           },
-          undefined,
-          (ctx.originalGoal || ctx.session.context?.layer?.user_answer)
-        );
-        return { action: 'continue', nextInput: dollBlockedFeedback };
+        };
       }
 
       const meta = skillRegistry.getFunctionMetadata(tc.skill, tc.skillName);
@@ -322,19 +322,21 @@ export class ResponseDispatcher {
           // Unattended autonomous runs (Doll heartbeat / background cron) must never mutate Tier 3/4 settings.
           const isUnattended = Boolean(ctx.session?.context?.unattendedDoll || ctx.session?.context?.unattended);
           if (isUnattended && riskTier >= 3 && !tc.args?.dryRun) {
-            const blockedFeedback = buildToolFeedbackXml(
-              {
-                request_id: tc.request_id || uuidv4(),
-                skill: tc.skill,
-                skillName: tc.skillName,
-                success: false,
-                error: `Unattended session cannot modify Tier ${riskTier} setting '${settingKey}'.`,
-                summary: `Blocked unattended config mutation: ${settingKey}`,
+            return {
+              action: 'continue',
+              nextInput: {
+                kind: 'tool_feedback',
+                toolResults: [{
+                  request_id: tc.request_id || uuidv4(),
+                  skill: tc.skill,
+                  skillName: tc.skillName,
+                  success: false,
+                  error: `Unattended session cannot modify Tier ${riskTier} setting '${settingKey}'.`,
+                  summary: `Blocked unattended config mutation: ${settingKey}`,
+                }],
+                originalGoal: ctx.originalGoal || ctx.session.context?.layer?.user_answer,
               },
-              undefined,
-              (ctx.originalGoal || ctx.session.context?.layer?.user_answer)
-            );
-            return { action: 'continue', nextInput: blockedFeedback };
+            };
           }
           // Reuse existing HITL approval mode: in 'manual' mode Tier 3 settings require approval (auto/turbo proceed with audit).
           if (riskTier === 3 && !tc.args?.dryRun && approvalGrantManager.getMode(ctx.session) === 'manual' && !(tc as any).isApproved) {
@@ -647,11 +649,18 @@ export class ResponseDispatcher {
       }
 
       const compactArgs = formatCompactToolArgs(tc.args);
-      const argsAttr = compactArgs ? ` args="${escapeXml(compactArgs)}"` : '';
       ctx.currentHistory.push({
         turn: ctx.currentHistory.length + 1,
-        input: `<tool_call skill="${escapeXml(tc.skill)}" skillName="${escapeXml(tc.skillName)}"${argsAttr} />`,
-        output: `<tool_observation skill="${escapeXml(tc.skill)}" status="${toolResult.success ? 'success' : 'error'}">${escapeXml(summary)}</tool_observation>`,
+        kind: 'tool_observation',
+        input: compactArgs ? `${tc.skill}.${tc.skillName}(${compactArgs})` : `${tc.skill}.${tc.skillName}()`,
+        output: summary,
+        toolMeta: {
+          skill: tc.skill,
+          skillName: tc.skillName,
+          ...(compactArgs ? { args: compactArgs } : {}),
+          status: toolResult.success ? 'success' : 'error',
+          summary,
+        },
       });
     }
 
@@ -751,15 +760,21 @@ export class ResponseDispatcher {
       };
     }
 
-    const nextInput = buildToolFeedbackXml(
-      allToolResults,
-      undefined,
-      (ctx.originalGoal || ctx.session.context?.layer?.user_answer),
-      [duplicateWarningNote, ctx.toolGuardrailTracker.pendingDesktopObservation ? "Input outcome is uncertain: inspect external state before any further desktop input. Do not blindly retry or claim completion." : ""].filter(Boolean).join(" ") || undefined
-    );
+    const feedbackNote =
+      [
+        duplicateWarningNote,
+        ctx.toolGuardrailTracker.pendingDesktopObservation
+          ? 'Input outcome is uncertain: inspect external state before any further desktop input. Do not blindly retry or claim completion.'
+          : '',
+      ].filter(Boolean).join(' ') || undefined;
     return {
       action: 'continue',
-      nextInput,
+      nextInput: {
+        kind: 'tool_feedback',
+        toolResults: allToolResults,
+        originalGoal: ctx.originalGoal || ctx.session.context?.layer?.user_answer,
+        ...(feedbackNote ? { note: feedbackNote } : {}),
+      },
       adaptiveEvidence,
     };
   }
@@ -774,7 +789,7 @@ export class ResponseDispatcher {
     }
     return {
       action: 'continue',
-      nextInput: buildPartialAckXml(),
+      nextInput: { kind: 'system_feedback', subtype: 'partial_ack' },
     };
   }
 
@@ -813,7 +828,11 @@ export class ResponseDispatcher {
     logger.warn(`[Engine] Model error_response: ${parsed.error_response?.message}`);
     return {
       action: 'continue',
-      nextInput: buildErrorRetryXml(parsed.error_response),
+      nextInput: {
+        kind: 'system_feedback',
+        subtype: 'error_retry',
+        error: parsed.error_response,
+      },
     };
   }
 
@@ -949,7 +968,7 @@ export class ResponseDispatcher {
     logger.warn(`[Engine] No valid action tag in output (iter ${ctx.iteration}).`);
     return {
       action: 'continue',
-      nextInput: buildNoActionPromptXml(),
+      nextInput: { kind: 'system_feedback', subtype: 'no_action' },
     };
   }
 }

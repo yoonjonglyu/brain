@@ -15,7 +15,7 @@ import slotInspector from './budget/slot-inspector.js';
 import { BudgetCompactor, CompactSessionResult, resolveModelCompactionPolicy, type ModelCompactionPolicy } from './budget/compactor.js';
 import type { BudgetConfig, EnforceBudgetOptions } from './budget/types.js';
 import { DEFAULT_BUDGET_CONFIG } from '../seeds/index.js';
-import type { Session, ConversationHistoryItem } from 'types';
+import type { Session, ConversationHistoryItem, TurnInput } from 'types';
 import type { PromptBook } from '../../prompts/index.js';
 
 export type { CompactSessionResult } from './budget/compactor.js';
@@ -202,11 +202,13 @@ export class ContextBudgetManager {
     promptBook: PromptBook | any,
     roleId: string,
     templateId: string,
-    userInput: string,
+    userInput: TurnInput,
     workingOptions: EnforceBudgetOptions,
     targetLimitOverride: number | null
   ) {
-    const parsedInput = FlagParser.extractTagsAndFlags(userInput, { promptMode: !String(userInput || '').trimStart().startsWith('/') });
+    const parsedInput = typeof userInput === 'string'
+      ? FlagParser.extractTagsAndFlags(userInput, { promptMode: !userInput.trimStart().startsWith('/') })
+      : { cleanText: '', tags: [] as string[], flags: {} as Record<string, any> };
     const flags = { ...(workingOptions.flags || {}), ...parsedInput.flags };
 
     const rawActiveModelId =
@@ -320,13 +322,19 @@ export class ContextBudgetManager {
           .join('; ');
         this.compactor.mergeIntoChatSummary(workingSession, droppedDigest, 1600);
         const existingBody = summaryTurn
-          ? String(summaryTurn.output || '').replace(/<\/?turn_summary[^>]*>/gi, '').trim()
+          ? (summaryTurn.summaryMeta?.text || String(summaryTurn.output || '').replace(/<\/?turn_summary[^>]*>/gi, '').trim())
           : '';
-        const combinedBody = existingBody ? `${existingBody} | ${droppedDigest}` : droppedDigest;
+        const combinedBody = (existingBody ? `${existingBody} | ${droppedDigest}` : droppedDigest).slice(-1100);
+        const totalDroppedCount = (summaryTurn?.summaryMeta?.count || 0) + droppedTurns.length;
         summaryTurn = {
           turn: 'summary-past' as any,
+          kind: 'summary',
           input: '[Previous conversation micro-summary]',
-          output: `<turn_summary count="${droppedTurns.length}">${combinedBody.slice(-1100)}</turn_summary>`,
+          output: combinedBody,
+          summaryMeta: {
+            count: totalDroppedCount,
+            text: combinedBody,
+          },
         };
       }
       const projected = [
@@ -389,7 +397,7 @@ export class ContextBudgetManager {
     promptBook: PromptBook | any,
     roleId: string,
     templateId: string,
-    userInput: string,
+    userInput: TurnInput,
     activeGuards: string[],
     activeModelId: string | null,
     targetBudget: number,
@@ -464,7 +472,7 @@ export class ContextBudgetManager {
     promptBook: PromptBook | any,
     roleId: string,
     templateId: string,
-    userInput: string,
+    userInput: TurnInput,
     options: EnforceBudgetOptions = {},
     targetLimitOverride: number | null = null
   ): BudgetEnforceResult {
@@ -531,7 +539,7 @@ export class ContextBudgetManager {
     promptBook: PromptBook | any,
     roleId: string,
     templateId: string,
-    userInput: string,
+    userInput: TurnInput,
     options: EnforceBudgetOptions = {},
     targetLimitOverride: number | null = null
   ): Promise<BudgetEnforceResult> {

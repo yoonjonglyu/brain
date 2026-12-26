@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added optional `initTimeoutMs?: number` to `McpServerConfig` and exported `resolveMcpInitTimeoutMs()`.
 
 ### Changed
+- **Internal Typed Object Model & LLM Wire-Boundary XML Separation (Architectural Invariant #6)** (`src/types/session.ts`, `src/protocol/builder.ts`, `src/prompts/`, `src/core/engine/`, `src/core/context/`, `src/harness/`, `src/modules/chronicle/`):
+  - Codified **Invariant #6** across `BRAIN.md`, `docs/HARNESS.md`, `docs/ELASTIC_CONTEXT.md`, and `skills/xml-native-agent-loop/SKILL.md`: internal subsystems exchange pure typed objects/DTOs only, while XML serialization/deserialization occurs strictly at the LLM I/O boundary (`PromptBook.compose()` + `protocol/builder.ts` / `protocol/parser.ts`).
+  - Added structured `HistoryToolMeta`, `HistorySummaryMeta`, `TurnFeedbackPayload`, `TurnInput`, and `ChronicleSnapshot` types; refactored `ResponseDispatcher`, `BrainEngine`, `AgentLoop`, `Harness`, `ContextBudgetManager`, `BudgetCompactor`, `EngineRunner`, and `AgentChronicle` to store and pass structured objects instead of inline XML strings (retaining legacy XML string fallbacks only for previously persisted sessions).
+  - Moved `cacheManager.buildXmlContext(session)` and `serializeTurnInputToXml(userInput)` serialization into `PromptBook.compose()`, eliminating mid-engine XML string construction and regex re-parsing.
 - **Profile Language Removal & Explicit Response Language Policy**:
   - Removed `traits.language` from all 15 built-in profile JSONs, `AgentProfile['traits']`, `ProfileOrchestrator`, `character-forge.ts`, `/profile show`, `proactive-synthesizer.ts`, and the Web Cockpit `prof-input-lang` selector.
   - Kept `<response_language>` explicit-only (`/locale response en|ko|auto`), and added a compact input-language matching constraint (`Reply in the user's language unless <response_language> is set.`) for non-persona operational profiles while preserving the `< 1,200` Micro token budget.

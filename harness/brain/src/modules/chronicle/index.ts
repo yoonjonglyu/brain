@@ -11,7 +11,7 @@ export * from './agent-chronicle.js';
 let isSubscribed = false;
 
 export function registerChronicleListeners(): void {
-  registerSelfAwarenessProvider(() => agentChronicle.getSelfAwarenessAnchor());
+  registerSelfAwarenessProvider(() => agentChronicle.getSnapshot());
   if (isSubscribed) return;
   isSubscribed = true;
 

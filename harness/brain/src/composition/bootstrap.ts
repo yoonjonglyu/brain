@@ -138,7 +138,7 @@ export function bootstrapBrainComposition(): void {
   });
 
   // 5. Prompt contributor providers & event listeners (Layer 3)
-  registerSelfAwarenessProvider(() => agentChronicle.getSelfAwarenessAnchor());
+  registerSelfAwarenessProvider(() => agentChronicle.getSnapshot());
   registerDollMountedChecker(() => Boolean(dollManager.getStatusSnapshot()?.genome?.enabled));
   registerChronicleListeners();
   registerCharacterListeners();

@@ -1,7 +1,7 @@
 // src/core/engine/types.ts
 // Engine & Loop abstractions for Brain Agent Execution
 
-import type { Session, ExecutionStats, EngineResult } from 'types';
+import type { Session, ExecutionStats, EngineResult, TurnInput } from 'types';
 import type { AdaptiveEvidence, BasicExecutionConfig } from './adaptive-execution.js';
 import type { ToolCallParsed } from '../../protocol/parser.js';
 
@@ -20,7 +20,7 @@ export interface PlanStepParsed {
 
 export interface StepContext {
   session: Session;
-  currentInput: string;
+  currentInput: TurnInput;
   currentHistory: any[];
   stats: ExecutionStats;
   iteration: number;
@@ -47,7 +47,7 @@ export interface StepContext {
 
 export interface ActionDispatchResult {
   action: 'continue' | 'return' | 'break';
-  nextInput?: string;
+  nextInput?: TurnInput;
   adaptiveEvidence?: AdaptiveEvidence;
   result?: EngineResult;
 }

@@ -73,13 +73,14 @@
 | **핵심 목적** | LLM 에이전트의 환각 및 규격 이탈 방지, 가드레일 기반 피드백 자가 교정, 안전한 로컬 스킬 실행, 텔레그램 승인 기반 CI/CD 게이트웨이 제공 |
 
 ### 1.1 Non-Negotiable Architectural Invariants (절대 불변 원칙)
-> 아래 5개 원칙은 문서 선언에 그치지 않고 [tests/core/invariants.test.ts](tests/core/invariants.test.ts)에서 실제 `config/models.json`·`config/profiles/*.json`·`config/guards/*.md`를 로드해 매 `pnpm test:all` 실행 시 자동으로 검증됩니다.
+> 아래 원칙들은 문서 선언에 그치지 않고 [tests/core/invariants.test.ts](tests/core/invariants.test.ts)와 코어 타입 계약에서 실제 `config/models.json`·`config/profiles/*.json`·`config/guards/*.md`·엔진 경계를 통해 검증됩니다.
 
 1. **System Prompt 불변성 (No System Compression)**: `<system>`(프로토콜 + `agent.md`/`coding.md` 등 가드레일 + 정적 역할 정의)은 `compactMode`를 포함한 어떤 모델 설정에서도 압축·치환되지 않고 원문 그대로 유지되며, `iteration 0 === iteration N` 바이트 동일성을 보장합니다(Prefix Caching + 행동 일관성). 런타임 가변 장면(`<current_scene>`)이나 동적 컨텍스트는 `<user_request>`에만 배치하며, 압축은 `<user_request>`의 가변 데이터(과거 툴 출력/오래된 턴)에만 적용합니다.
 2. **User Input 무손실 & 모델 기반 유동 컴팩션**: L1~L4 어떤 컴팩션 단계가 발동해도 현재 요청 및 최근 사용자 `<user>` 입력 원문은 절대 삭제되지 않으며, 소프트 예산과 L1~L4 임계치는 하드코딩 상수가 아니라 모델의 `contextWindow`/`tpmLimit`/`capacityClass`에 따라 동적으로 산출됩니다.
 3. **Pull-First 스킬 경계**: 명시적 호출이나 `skill.getSkillAsync` hydration 없이는 `code-edit` 등의 스킬 본문을 프롬프트에 강제 주입하지 않고 `<pull_catalog>` 내 `<skills>` 인덱스만 노출합니다.
 4. **세션 히스토리 무오염 & 직렬 실행**: HITL 중단 프롬프트(`⏸️ [HITL Approval Required]`)와 승인 피드백(`once`/`session`/`always`)은 `session.history`에 기록하지 않으며, 동일 세션의 `run()`/`resume()`은 재진입 안전 락으로 직렬 실행됩니다.
 5. **보안 정책 단일 진실원(SSOT) & Hardline Blocklist**: `shell-guard`와 `approval-grants`의 읽기 전용·파이프·위험 명령 판정은 모순 없이 일치해야 하며, 치명적 명령(`rm -rf /`, `curl | bash`, `shutdown` 등)은 `turbo`(`/yolo`) 모드나 무인 크론에서도 절대 우회할 수 없습니다.
+6. **내부 순수 객체(JSON) / LLM I/O 경계 전용 XML 분리 (Wire-Boundary XML Only)**: 시스템 내부(엔진 루프·디스패처·히스토리·컴팩터·러너·크로니클·캐시)에서는 오직 타입이 지정된 순수 객체/DTO(`TurnInput`/`TurnFeedbackPayload`, `ConversationHistoryItem.toolMeta`/`summaryMeta`, `ChronicleSnapshot`, `session.context.cache`)로만 데이터를 보관·전달·가공하며 XML 문자열을 생성하거나 정규식으로 파싱하지 않습니다. XML 직렬화는 오직 LLM 송신 경계(`PromptBook.compose()` + `protocol/builder.ts`)에서만, XML 역직렬화는 LLM 수신 경계(`protocol/parser.ts`)에서만 수행합니다(기존 저장 세션 호환용 레거시 폴백 제외).
 
 ---
 

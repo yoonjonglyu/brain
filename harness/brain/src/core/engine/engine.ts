@@ -11,8 +11,8 @@ import { runWithActiveAbortSignal } from '../../agent-tools/voice/index.js';
 import { randomUUID as uuidv4 } from 'crypto';
 import logger from '../../infra/log/index.js';
 import contextManager from '../context/context.js';
-import { escapeXml, parseLooseJsonArgs } from '../../protocol/parser.js';
-import { buildToolFeedbackXml } from '../../protocol/builder.js';
+import { parseLooseJsonArgs } from '../../protocol/parser.js';
+import { formatCompactToolArgs } from '../../protocol/builder.js';
 import orchestrator from '../skills/orchestrator.js';
 import FlagParser from '../utils/flag-parser.js';
 import agentLoop from './agent-loop.js';
@@ -32,7 +32,7 @@ import {
   restoreInterruptState,
   setLastApprovedToolSig,
 } from '../session/turn-scope.js';
-import type { Session, EngineResult, ExecutionStats } from 'types';
+import type { Session, EngineResult, ExecutionStats, TurnInput } from 'types';
 import type { PlanStepParsed, ProgressCallback } from './types.js';
 
 export { isReadOnlyShellCommand };
@@ -195,7 +195,7 @@ export class BrainEngine {
     restoreInterruptState(session, state);
     const currentHistory = [...(state.currentHistory || [])];
     const stats: ExecutionStats = state.stats || { apiCalls: 0, tokens: 0 };
-    let nextInput = '';
+    let nextInput: TurnInput = '';
     const nextIteration = (state.iteration || 0) + 1;
 
     const clearInterrupt = () => stateManager.clearInterruptIfCurrent(session, interruptId);
@@ -225,18 +225,29 @@ export class BrainEngine {
       const summary = `User rejected operation execution: ${feedback || 'Authorization denied'}`;
       currentHistory.push({
         turn: currentHistory.length + 1,
-        input: `<tool_call skill="${escapeXml(toolCall.skill)}" skillName="${escapeXml(toolCall.skillName)}" />`,
-        output: `<tool_observation skill="${escapeXml(toolCall.skill)}" status="error">${escapeXml(summary)}</tool_observation>`,
+        kind: 'tool_observation',
+        input: `${toolCall.skill}.${toolCall.skillName}()`,
+        output: summary,
+        toolMeta: {
+          skill: toolCall.skill,
+          skillName: toolCall.skillName,
+          status: 'error',
+          summary,
+        },
       });
 
-      nextInput = buildToolFeedbackXml({
-        request_id: toolCall.request_id || uuidv4(),
-        skill: toolCall.skill,
-        skillName: toolCall.skillName,
-        success: false,
-        output: summary,
-        error: `Action denied by user: ${feedback || 'Rejected'}`,
-      }, undefined, savedState.state?.originalUserInput);
+      nextInput = {
+        kind: 'tool_feedback',
+        toolResults: [{
+          request_id: toolCall.request_id || uuidv4(),
+          skill: toolCall.skill,
+          skillName: toolCall.skillName,
+          success: false,
+          output: summary,
+          error: `Action denied by user: ${feedback || 'Rejected'}`,
+        }],
+        originalGoal: savedState.state?.originalUserInput,
+      };
     } else {
       // Claim the persisted interrupt before recording grants or invoking the tool.
       stateManager.claimInterruptForExecution(session, interruptId);
@@ -281,24 +292,30 @@ export class BrainEngine {
           message: `Tool ${toolCall.skill}.${toolCall.skillName} completed`,
         });
       }
-      const approvedArgsAttr = toolCall.args && Object.keys(toolCall.args).length > 0
-        ? ` args="${escapeXml(JSON.stringify(toolCall.args).slice(0, 180))}"`
-        : '';
+      const compactArgs = formatCompactToolArgs(toolCall.args);
       currentHistory.push({
         turn: currentHistory.length + 1,
-        input: `<tool_call skill="${escapeXml(toolCall.skill)}" skillName="${escapeXml(toolCall.skillName)}"${approvedArgsAttr} />`,
-        output: `<tool_observation skill="${escapeXml(toolCall.skill)}" status="${toolResult.success ? 'success' : 'error'}">${escapeXml(summary)}</tool_observation>`,
+        kind: 'tool_observation',
+        input: compactArgs ? `${toolCall.skill}.${toolCall.skillName}(${compactArgs})` : `${toolCall.skill}.${toolCall.skillName}()`,
+        output: summary,
+        toolMeta: {
+          skill: toolCall.skill,
+          skillName: toolCall.skillName,
+          ...(compactArgs ? { args: compactArgs } : {}),
+          status: toolResult.success ? 'success' : 'error',
+          summary,
+        },
       });
 
       if (toolResult.success) {
         setLastApprovedToolSig(session, `${toolCall.skill}.${toolCall.skillName}:${JSON.stringify(toolCall.args || {})}`);
       }
 
-      nextInput = buildToolFeedbackXml(
-        toolResult,
-        undefined,
-        savedState.state?.originalUserInput
-      );
+      nextInput = {
+        kind: 'tool_feedback',
+        toolResults: [toolResult],
+        originalGoal: savedState.state?.originalUserInput,
+      };
       // Record the outcome in the session before clearing the claim. If writing fails,
       // retain the executing marker and require reconciliation rather than replay.
       clearInterrupt();
@@ -351,7 +368,7 @@ export class BrainEngine {
    */
   async _runStep(
     session: Session,
-    input: string,
+    input: TurnInput,
     history: any[],
     stats: ExecutionStats,
     startIteration: number = 0,

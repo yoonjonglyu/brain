@@ -10,7 +10,6 @@ import contextManager from '../context/context.js';
 import modelManager from '../../models/index.js';
 import { validate } from '../../protocol/validator.js';
 import { detectActionType } from '../../protocol/parser.js';
-import { buildCorrectionPromptXml } from '../../protocol/builder.js';
 import outputInterceptor, { isSafetyRefusal, generateCharacterSoftLanding } from '../../guards/output-interceptor.js';
 import responseDispatcher from './response-dispatcher.js';
 import configManager from '../../infra/config/index.js';
@@ -24,7 +23,7 @@ import {
   isDesktopActive,
   resetTurnEphemeral,
 } from '../session/turn-scope.js';
-import type { Session, ExecutionStats, EngineResult } from 'types';
+import type { Session, ExecutionStats, EngineResult, TurnInput } from 'types';
 import type { ProgressCallback, StepContext } from './types.js';
 
 const {
@@ -78,7 +77,7 @@ export class AgentLoop {
 
   async runStep(
     session: Session,
-    input: string,
+    input: TurnInput,
     history: any[],
     stats: ExecutionStats,
     startIteration: number = 0,
@@ -100,7 +99,7 @@ export class AgentLoop {
     const adaptive = basicExecution ? new AdaptiveExecutionPolicy(basicExecution) : null;
     const originalGoal = basicExecution?.originalGoal;
     let iteration = startIteration;
-    let currentInput = input;
+    let currentInput: TurnInput = input;
     const currentHistory = [...history];
     let stickyTurnModel: string | null = null;
     let visionOmitted = false;
@@ -268,7 +267,6 @@ export class AgentLoop {
           {
             history: currentHistory,
             contextLayer: loopLayer,
-            cacheXml: cacheManager.buildXmlContext(session),
             session,
             modelOverride: activeStepModel,
             ...(adaptiveInstruction ? {adaptiveInstruction} : {}),
@@ -351,7 +349,7 @@ export class AgentLoop {
             }
           }
 
-          currentInput = err.feedbackXml;
+          currentInput = err.feedback || err.feedbackXml;
           iteration++;
           continue;
         }
@@ -416,7 +414,12 @@ export class AgentLoop {
             onProgress
           );
         }
-        currentInput = buildCorrectionPromptXml(validation.error || 'XML Validation failed', rawOutput);
+        currentInput = {
+          kind: 'system_feedback',
+          subtype: 'schema_violation',
+          error: validation.error || 'XML Validation failed',
+          brokenOutput: rawOutput,
+        };
         iteration++;
         continue;
       }
@@ -511,10 +514,15 @@ export class AgentLoop {
 
       // Preserve any outbound screenshot attachments generated during iterations before finally clears them
       const fallbackAtts = [...getOutboundAttachments(session)];
-      const lastObservation = currentHistory.slice().reverse().find((h) => h.output && h.output.includes('tool_observation'));
+      const lastObservation = currentHistory
+        .slice()
+        .reverse()
+        .find((h) => h?.kind === 'tool_observation' || (typeof h?.output === 'string' && h.output.includes('tool_observation')));
       if (lastObservation) {
         logger.warn(`[Engine] Max iterations (${maxIterations}) reached. Gracefully returning last observation.`);
-        const cleanObs = lastObservation.output.replace(/<[^>]+>/g, '').trim();
+        const cleanObs = lastObservation.toolMeta?.summary
+          ? String(lastObservation.toolMeta.summary).trim()
+          : String(lastObservation.output || '').replace(/<[^>]+>/g, '').trim();
         const wmRaw = session?.context?.layer?.working_memory;
         const wmItems: string[] = Array.isArray(wmRaw?.item)
           ? wmRaw.item

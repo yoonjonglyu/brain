@@ -14,7 +14,12 @@ export type IdentityProviderFn = (ctx: {
   capacityClass?: 'compact' | 'standard' | 'flagship';
 }) => string;
 
-export type SelfAwarenessProviderFn = () => string;
+export interface ChronicleSnapshot {
+  entries: number;
+  lastEvent?: string;
+}
+
+export type SelfAwarenessProviderFn = () => ChronicleSnapshot | string;
 export type DollMountedCheckerFn = () => boolean;
 
 let _identityProvider: IdentityProviderFn | null = null;
@@ -34,10 +39,29 @@ export function registerSelfAwarenessProvider(fn: SelfAwarenessProviderFn | null
   _selfAwarenessProvider = fn;
 }
 
+export function getChronicleSnapshot(): ChronicleSnapshot {
+  if (!_selfAwarenessProvider) return { entries: 0 };
+  try {
+    const val = _selfAwarenessProvider();
+    if (val && typeof val === 'object' && typeof val.entries === 'number') {
+      return val;
+    }
+    if (typeof val === 'string') {
+      const m = val.match(/entries="(\d+)"/);
+      const last = val.match(/last_event="([^"]*)"/);
+      return { entries: m ? Number(m[1]) : 0, ...(last?.[1] ? { lastEvent: last[1] } : {}) };
+    }
+    return { entries: 0 };
+  } catch {
+    return { entries: 0 };
+  }
+}
+
 export function getSelfAwarenessAnchor(): string {
   if (!_selfAwarenessProvider) return '';
   try {
-    return _selfAwarenessProvider() || '';
+    const val = _selfAwarenessProvider();
+    return typeof val === 'string' ? val : '';
   } catch {
     return '';
   }

@@ -98,6 +98,22 @@ export class BudgetCompactor {
     const minLen = policy?.l1MinObservationLength ?? this.getConfig().limits.l1MinObservationLength;
 
     for (const h of history) {
+      if (h?.kind === 'tool_observation' && h.toolMeta) {
+        const rawText = String(h.toolMeta.summary || h.output || '');
+        if (
+          rawText.length > minLen &&
+          !h.toolMeta.offloadedRef &&
+          !h.toolMeta.decayed &&
+          !h.toolMeta.hydrated
+        ) {
+          const hash = crypto.createHash('sha1').update(rawText).digest('hex').substring(0, 8);
+          const cleanSummary = extractToolObservationSummary(`skill="${h.toolMeta.skill}" status="${h.toolMeta.status}"`, rawText);
+          const offloadedText = `[Delta Offloaded: ${cleanSummary}...]`;
+          h.toolMeta = { ...h.toolMeta, offloadedRef: `hash-${hash}`, summary: offloadedText };
+          h.output = offloadedText;
+        }
+        continue;
+      }
       if (typeof h.output === 'string' && h.output.length > minLen && h.output.includes('<tool_observation')) {
         const hash = crypto.createHash('sha1').update(h.output).digest('hex').substring(0, 8);
         h.output = h.output.replace(
@@ -165,8 +181,13 @@ export class BudgetCompactor {
     history.length = 0;
     history.push({
       turn: 'summary-past' as any,
+      kind: 'summary',
       input: '[Previous conversation micro-summary]',
-      output: `<turn_summary count="${olderTurns.length}">${oldSummary}</turn_summary>`,
+      output: oldSummary,
+      summaryMeta: {
+        count: olderTurns.length,
+        text: oldSummary,
+      },
     });
     history.push(...recentTurns);
 
@@ -228,8 +249,13 @@ export class BudgetCompactor {
           history.length = 0;
           history.push({
             turn: 'summary-past' as any,
+            kind: 'summary',
             input: '[Previous conversation semantic summary]',
-            output: `<turn_summary count="${olderTurns.length}">${escapeXml(cleanSemantic)}</turn_summary>`,
+            output: cleanSemantic,
+            summaryMeta: {
+              count: olderTurns.length,
+              text: cleanSemantic,
+            },
           });
           history.push(...recentTurns);
           if (session?.context) {
@@ -439,6 +465,25 @@ export class BudgetCompactor {
 
     for (let i = 0; i < history.length; i++) {
       const h = history[i];
+      if (h?.kind === 'tool_observation' && h.toolMeta) {
+        const isHydrateCall = h.toolMeta.skill === 'skill' && h.toolMeta.skillName === 'hydrateToolsAsync';
+        if (isHydrateCall) {
+          if (!h.toolMeta.hydrated && !h.toolMeta.decayed && !h.toolMeta.offloadedRef) {
+            const foldedText = '[Hydrated -> mounted in <skill_library>]';
+            h.toolMeta = { ...h.toolMeta, hydrated: true, summary: foldedText };
+            h.output = foldedText;
+          }
+          continue;
+        }
+        const rawText = String(h.toolMeta.summary || h.output || '');
+        if (i < decayBoundary && rawText.length > minLen && !h.toolMeta.decayed && !h.toolMeta.offloadedRef && !h.toolMeta.hydrated) {
+          const cleanSummary = extractToolObservationSummary(`skill="${h.toolMeta.skill}" status="${h.toolMeta.status}"`, rawText);
+          const decayedText = `[Decayed Observation: ${cleanSummary}...]`;
+          h.toolMeta = { ...h.toolMeta, decayed: true, summary: decayedText };
+          h.output = decayedText;
+        }
+        continue;
+      }
       if (typeof h?.output !== 'string' || !h.output.includes('<tool_observation')) continue;
 
       const isHydrateCall =

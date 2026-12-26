@@ -147,10 +147,48 @@ export interface ContextPlan {
   reason?: string;
 }
 
+export interface HistoryToolMeta {
+  skill: string;
+  skillName: string;
+  args?: string;
+  status: 'success' | 'error';
+  summary: string;
+  decayed?: boolean;
+  offloadedRef?: string;
+  hydrated?: boolean;
+}
+
+export interface HistorySummaryMeta {
+  count: number;
+  text: string;
+}
+
+export type TurnFeedbackPayload =
+  | {
+      kind: 'tool_feedback';
+      toolResults: any[];
+      originalGoal?: string;
+      warningNote?: string;
+      maxOutputChars?: number;
+    }
+  | {
+      kind: 'system_feedback';
+      subtype: 'schema_violation' | 'no_action' | 'partial_received' | 'error_retry' | 'harness_interception';
+      error?: any;
+      brokenOutput?: string;
+      errorResponse?: any;
+      breachReason?: string;
+    };
+
+export type TurnInput = string | TurnFeedbackPayload;
+
 export interface ConversationHistoryItem {
   turn?: number;
+  kind?: 'chat' | 'tool_observation' | 'summary';
   input?: string;
   output?: string;
+  toolMeta?: HistoryToolMeta;
+  summaryMeta?: HistorySummaryMeta;
   timestamp?: string;
   [key: string]: any;
 }

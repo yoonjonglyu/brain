@@ -494,19 +494,29 @@ export class BrainRunner {
 
       if (Array.isArray(result.history)) {
         for (const h of result.history) {
-          if (typeof h === 'object' && typeof h.output === 'string') {
-            if (h.output.includes('<tool_observation')) {
-              const isError = h.output.includes('status="error"') ||
-                              h.output.includes('success="false"') ||
-                              h.output.includes('ErrorType:') ||
-                              h.output.includes('ExceptionThrown');
-              const toolMatch = h.output.match(/skill="([^"]+)"/);
-              toolCalls.push({
-                tool: toolMatch ? toolMatch[1] : 'tool_execution',
-                output: h.output.slice(0, 300),
-                error: isError ? h.output.slice(0, 300) : null,
-              });
-            }
+          if (!h || typeof h !== 'object') continue;
+          if (h.kind === 'tool_observation' && h.toolMeta) {
+            const text = String(h.toolMeta.summary || h.output || '');
+            const isError =
+              h.toolMeta.status === 'error' ||
+              text.includes('ErrorType:') ||
+              text.includes('ExceptionThrown');
+            toolCalls.push({
+              tool: h.toolMeta.skill || 'tool_execution',
+              output: text.slice(0, 300),
+              error: isError ? text.slice(0, 300) : null,
+            });
+          } else if (typeof h.output === 'string' && h.output.includes('<tool_observation')) {
+            const isError = h.output.includes('status="error"') ||
+                            h.output.includes('success="false"') ||
+                            h.output.includes('ErrorType:') ||
+                            h.output.includes('ExceptionThrown');
+            const toolMatch = h.output.match(/skill="([^"]+)"/);
+            toolCalls.push({
+              tool: toolMatch ? toolMatch[1] : 'tool_execution',
+              output: h.output.slice(0, 300),
+              error: isError ? h.output.slice(0, 300) : null,
+            });
           }
         }
       }

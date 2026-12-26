@@ -84,6 +84,7 @@ src/
 > **Freshness note**: Always call `self.describeCapabilitiesAsync()` or `self.readHarnessDocAsync({"topic": "brain"})` for the live version, tool count, slash commands, Dolls, RSI, Backup, and OpenAI API gateway architecture rather than assuming static text is current.
 
 ## Runtime invariants
+- **Wire-Boundary XML Only (Invariant #6)**: Internal modules (engine loop, dispatcher, history, compactor, runner, chronicle, cache) MUST pass and store pure typed objects/DTOs (`TurnInput`/`TurnFeedbackPayload`, `toolMeta`/`summaryMeta`, `ChronicleSnapshot`) rather than raw XML strings. XML serialization happens strictly at the LLM outbound boundary (`PromptBook.compose()` + `protocol/builder.ts`), and XML parsing happens strictly at the LLM inbound boundary (`protocol/parser.ts`).
 - Hydration is schema visibility, not execution authorization. Canonical names such as `web.searchWebAsync` can be mounted; use the live tool catalog rather than inventing aliases. Expired hydration stays absent across all iterations.
 - Only independent read-only calls run in parallel. Mixed/unknown effects execute in declared order; do not assume a subsequent mutation can safely depend on an unverified result.
 - Pure greeting prompts omit filesystem paths; tool-enabled prompts retain authoritative runtime paths.
