@@ -5,6 +5,7 @@ import assert from 'assert';
 import orchestrator from '../../src/core/skills/orchestrator.js';
 import profileMemory from '../../src/core/memory/profile-memory.js';
 import { isSafetyRefusal, generateCharacterSoftLanding } from '../../src/guards/output-interceptor.js';
+import '../../src/modules/character/soft-landing.js';
 import runner from '../../src/core/engine/runner.js';
 import stateManager from '../../src/infra/state/index.js';
 import type { Session } from 'types';

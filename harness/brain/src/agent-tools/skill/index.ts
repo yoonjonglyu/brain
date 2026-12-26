@@ -217,6 +217,17 @@ async function getRegisteredToolNames(): Promise<Set<string>> {
       return new Set<string>(skillbook.listSkills().map((s: any) => s.name).filter(Boolean));
     }
   } catch {}
+  try {
+    const toolsRoot = path.resolve(import.meta.dirname, '..');
+    const names = new Set<string>();
+    for (const entry of fs.readdirSync(toolsRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      if (fs.existsSync(path.join(toolsRoot, entry.name, 'skill.json'))) {
+        names.add(entry.name);
+      }
+    }
+    return names;
+  } catch {}
   return new Set<string>();
 }
 
