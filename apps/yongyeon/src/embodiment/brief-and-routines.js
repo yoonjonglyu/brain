@@ -6,7 +6,7 @@ import { getEntity, getZone, round2 } from '../kernel/rules.js';
 export const SANCTUARY_ROUTINES = [
   {
     id: 'morning_brief',
-    title: '산사 아침 브리핑',
+    title: '신사 아침 브리핑',
     desc: 'Brain 상태를 동기화하고 관측대 종을 울린 뒤 수면 거울을 살펴 오늘의 브리핑 카드를 남깁니다.',
     drive: 'care',
     category: 'brief',
@@ -177,7 +177,7 @@ export async function executeRoutine(kernel, bridge, routineId) {
       actorId: 'aria',
       kind: 'brief',
       status: 'ready',
-      title: `${brief.greeting} — 산사 브리핑`,
+      title: `${brief.greeting} — 신사 브리핑`,
       body: `${brief.summary} (동기화: ${syncRes.mode}, 반영 ${syncRes.applied}건)`,
       meta: { routineId },
     });
@@ -204,7 +204,7 @@ export async function executeRoutine(kernel, bridge, routineId) {
 
   if (routineId === 'craft_milestone') {
     const seq = (kernel.getState().clock?.tickSeq || 0) + 1;
-    const title = `청옥 산사 등불 #${seq}`;
+    const title = `청옥 신사 등불 #${seq}`;
     kernel.act({
       type: 'interact',
       actorId: 'aria',

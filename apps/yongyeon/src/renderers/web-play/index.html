@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>용연(龍淵) — 수묵 산사 · Aria 동행 공간</title>
+  <title>용연(龍淵) — 수묵 신사 · Aria 동행 공간</title>
   <script type="importmap">
   {
     "imports": {
@@ -22,7 +22,7 @@
         <img class="brand-avatar" id="brand-avatar" src="/api/assets/aria/idle.png" alt="Aria" />
         <div>
           <h1>용연 <span class="hanja">龍淵</span></h1>
-          <p class="subtitle" data-i18n="app.subtitle">수묵 산사 · Aria 동행 공간</p>
+          <p class="subtitle" data-i18n="app.subtitle">수묵 신사 · Aria 동행 공간</p>
         </div>
       </div>
 
@@ -49,7 +49,7 @@
           <article class="brief-card" id="brief-card">
             <div class="brief-head">
               <div>
-                <p class="eyebrow" id="brief-eyebrow" data-i18n="feed.eyebrow">산사 브리핑</p>
+                <p class="eyebrow" id="brief-eyebrow" data-i18n="feed.eyebrow">신사 브리핑</p>
                 <h2 class="brief-greeting" id="brief-greeting" data-i18n="feed.welcome">용연에 오신 것을 환영합니다</h2>
                 <p class="brief-headline" id="brief-headline" data-i18n="feed.loading">상태를 불러오는 중...</p>
               </div>
@@ -57,6 +57,14 @@
             </div>
             <div class="brief-metrics" id="brief-metrics"></div>
             <div class="brief-priorities" id="brief-priorities"></div>
+          </article>
+
+          <article class="onboarding-card" id="onboarding-card" hidden>
+            <div class="onboarding-head">
+              <strong data-i18n="onboard.title">빠른 시작 체크리스트</strong>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-onboard-dismiss" data-i18n="onboard.dismiss">숨기기</button>
+            </div>
+            <div class="onboarding-steps" id="onboarding-steps"></div>
           </article>
 
           <div class="feed-section-head">
@@ -103,11 +111,11 @@
                   <button type="button" class="cam-btn" id="btn-2d-huddle" data-i18n="office.standup" title="중앙 스탠드업 광장으로 팀원 소집">📣 스탠드업</button>
                 </div>
                 <div class="stage-badges">
-                  <span class="status-pill" id="stage-mode-badge">산사 뷰</span>
+                  <span class="status-pill" id="stage-mode-badge">신사 뷰</span>
                   <span class="status-pill" id="stage-tick-badge">tick #0</span>
                   <span class="status-pill" id="stage-weather-badge">clear</span>
                   <button class="cam-btn" id="btn-photo-mode" title="포토 모드 & 스냅샷 저장 (P)">📷</button>
-                  <button class="cam-btn" id="btn-toggle-render" title="산사 뷰 / 오피스 뷰 전환">오피스 뷰</button>
+                  <button class="cam-btn" id="btn-toggle-render" title="신사 뷰 / 오피스 뷰 전환">오피스 뷰</button>
                 </div>
               </div>
               <div class="office-2d-popover" id="office-2d-popover" hidden role="dialog" aria-label="2D 컴퍼니 협업 패널"></div>

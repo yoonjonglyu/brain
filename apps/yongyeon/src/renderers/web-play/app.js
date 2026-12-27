@@ -206,7 +206,7 @@ async function ensureStageInitialized() {
         if (reason === 'WEBGL_UNAVAILABLE') {
           showSpeech('이 브라우저에서는 WebGL이 비활성화되어 오피스 뷰로 표시됩니다.');
         } else {
-          showSpeech(`산사 뷰를 불러오지 못해 오피스 뷰로 전환했습니다. (${reason.slice(0, 90)})`);
+          showSpeech(`신사 뷰를 불러오지 못해 오피스 뷰로 전환했습니다. (${reason.slice(0, 90)})`);
         }
       }
     } else {
@@ -307,6 +307,7 @@ function applyWorld(nextWorld, nextBridge, { force = false } = {}) {
   }
 
   renderTopHud();
+  renderOnboardingCard();
   renderFeed();
   renderSanctuaryDock();
   renderDollSoulPanel();
@@ -349,7 +350,7 @@ function renderBrief() {
   if (!briefData) return;
   document.getElementById('brief-greeting').textContent = briefData.greeting;
   document.getElementById('brief-headline').textContent = briefData.headline;
-  document.getElementById('brief-eyebrow').textContent = `산사 브리핑 · ${briefData.stats.lighting} / ${briefData.stats.weather}`;
+  document.getElementById('brief-eyebrow').textContent = `${t('feed.eyebrow')} · ${briefData.stats.lighting} / ${briefData.stats.weather}`;
 
   const metrics = document.getElementById('brief-metrics');
   metrics.innerHTML = [
@@ -389,6 +390,82 @@ function renderBrief() {
   pri.appendChild(jumpBtn);
 
   renderSetupCard();
+  renderOnboardingCard();
+}
+
+function renderOnboardingCard() {
+  const card = document.getElementById('onboarding-card');
+  const list = document.getElementById('onboarding-steps');
+  if (!card || !list) return;
+  if (localStorage.getItem('yongyeon_onboarding_dismissed') === '1') {
+    card.hidden = true;
+    return;
+  }
+  card.hidden = false;
+
+  const mode = bridge?.mode || setupData?.bridgeMode || 'standalone';
+  const brainDone = mode !== 'standalone';
+  const crewCount = (world?.entities || []).filter((e) => e.id !== 'aria' && (e.kind === 'bot' || e.kind === 'peer_bot' || e.kind === 'visitor')).length;
+  const crewDone = crewCount > 0;
+  const avatarDone = Boolean(currentAvatarMeta?.url);
+
+  const steps = [
+    {
+      done: brainDone,
+      title: t('onboard.stepBrain'),
+      meta: mode === 'brain-api' ? 'Brain API' : mode === 'local-db-mirror' ? 'Local DB Mirror' : 'Standalone',
+      btnLabel: t('onboard.syncBtn'),
+      onClick: async () => {
+        const res = await api('/api/world/sync', { method: 'POST' });
+        if (res?.ok) {
+          applyWorld(res.world, res.bridge);
+          await refreshBrief();
+          showSpeech(`동기화 완료 (${res.sync?.mode || mode})`);
+        }
+      },
+    },
+    {
+      done: crewDone,
+      title: t('onboard.stepCrew'),
+      meta: crewDone ? `${crewCount}` : '0',
+      btnLabel: crewDone ? t('onboard.officeBtn') : t('onboard.seedBtn'),
+      onClick: async () => {
+        if (!crewDone) {
+          const res = await api('/api/world/hideout/seed', { method: 'POST', body: '{}' });
+          if (res?.ok) {
+            applyWorld(res.world);
+            soundscape.playChime('greet');
+            showSpeech(`아지트 팀 ${res.bots?.length || 0}명이 각 구역에 자리했어요!`);
+          }
+        } else {
+          preferredRenderer = '2d';
+          switchTab('sanctuary');
+          await ensureStageInitialized();
+        }
+      },
+    },
+    {
+      done: avatarDone,
+      title: t('onboard.stepStudio'),
+      meta: avatarDone ? (currentAvatarMeta.format || 'vrm').toUpperCase() : 'Aria',
+      btnLabel: t('onboard.liveBtn'),
+      onClick: () => switchTab('live'),
+    },
+  ];
+
+  list.innerHTML = '';
+  for (const s of steps) {
+    const row = document.createElement('div');
+    row.className = `onboard-step${s.done ? ' done' : ''}`;
+    row.innerHTML = `<div class="onboard-step-info"><strong>${s.done ? '✓ ' : '○ '}${escapeHtml(s.title)}</strong><span>${escapeHtml(s.meta)}</span></div>`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-sm';
+    btn.textContent = s.btnLabel;
+    btn.addEventListener('click', s.onClick);
+    row.appendChild(btn);
+    list.appendChild(row);
+  }
 }
 
 function renderSetupCard() {
@@ -436,7 +513,7 @@ function renderFeed() {
           <span class="feed-card-title">Aria가 용연에서 깨어났어요</span>
           <span class="status-badge badge-ready">준비됨</span>
         </div>
-        <p class="feed-card-body">아래 입력창에서 말을 걸거나, "만들기 · 예측" 탭에서 산사 루틴을 실행해 보세요.</p>
+        <p class="feed-card-body">아래 입력창에서 말을 걸거나, "만들기 · 예측" 탭에서 신사 루틴을 실행해 보세요.</p>
       </div>`;
     return;
   }
@@ -902,7 +979,7 @@ document.getElementById('btn-sound-toggle')?.addEventListener('click', (ev) => {
   const btn = ev.currentTarget;
   btn.textContent = on ? '🔊' : '🔇';
   btn.setAttribute('aria-pressed', String(on));
-  showSpeech(on ? '산사 환경음과 효과음이 켜졌어요.' : '성역 사운드를 껐어요.');
+  showSpeech(on ? '신사 환경음과 효과음이 켜졌어요.' : '성역 사운드를 껐어요.');
 });
 
 document.getElementById('btn-theme').addEventListener('click', () => {
@@ -1198,6 +1275,7 @@ function renderAvatarStatus(meta) {
     resetBtn.hidden = true;
     if (presetBtn) presetBtn.hidden = false;
   }
+  renderOnboardingCard();
 }
 
 async function applyAvatarToStage(meta) {
@@ -2278,9 +2356,16 @@ async function boot() {
   });
   applyI18n(document);
   updateCameraHud();
+  renderOnboardingCard();
+  document.getElementById('btn-onboard-dismiss')?.addEventListener('click', () => {
+    localStorage.setItem('yongyeon_onboarding_dismissed', '1');
+    renderOnboardingCard();
+  });
   document.getElementById('btn-lang')?.addEventListener('click', () => {
     toggleLang();
     updateCameraHud();
+    renderBrief();
+    renderOnboardingCard();
   });
   window.addEventListener('beforeunload', () => soundscape.dispose());
 }

@@ -1179,3 +1179,54 @@ body[data-photo-mode="true"] .stage-frame {
   color: var(--muted);
   line-height: 1.45;
 }
+
+/* ── Quick Start Onboarding Card ─────────────────────────────── */
+.onboarding-card {
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--celadon) 30%, var(--border));
+  border-radius: 16px;
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.onboarding-card[hidden] { display: none; }
+.onboarding-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.onboarding-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+}
+.onboard-step {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.onboard-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-weight: 600;
+}
+.onboard-step p {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.onboard-step .btn {
+  align-self: flex-start;
+  margin-top: auto;
+}

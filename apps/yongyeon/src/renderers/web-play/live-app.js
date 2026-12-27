@@ -261,6 +261,38 @@ async function init() {
   if (elTtsBadge && initial?.tts) {
     elTtsBadge.textContent = `TTS 엔진: ${initial.tts.provider} (${initial.tts.voice})`;
   }
+  const voiceSelInit = document.getElementById('live-voice-select');
+  const prov = initial?.tts?.providers || null;
+  if (voiceSelInit && prov) {
+    const activeVoice = initial?.live?.config?.voice || 'browser:local';
+    Array.from(voiceSelInit.options).forEach((opt) => {
+      const val = opt.value;
+      let ok = true;
+      let suffix = '사용 가능';
+      if (val === 'browser:local') {
+        ok = true;
+      } else if (val === 'windows-sapi') {
+        ok = Boolean(prov.windowsSapi);
+        if (!ok) suffix = 'Windows 전용';
+      } else if (val === 'custom-url') {
+        ok = Boolean(prov.customUrl);
+        if (!ok) suffix = 'URL 미설정';
+      } else if (val === 'custom-cmd') {
+        ok = Boolean(prov.customCmd);
+        if (!ok) suffix = '명령 미설정';
+      } else if (val.startsWith('gemini:')) {
+        ok = Boolean(prov.geminiTts);
+        if (!ok) suffix = 'API 키 필요';
+      } else if (val.startsWith('edge:')) {
+        ok = Boolean(prov.edgeTts);
+        if (!ok) suffix = 'edge-tts 필요';
+      }
+      const baseLabel = opt.dataset.baseLabel || opt.textContent;
+      opt.dataset.baseLabel = baseLabel;
+      opt.textContent = `${baseLabel} · ${suffix}`;
+      opt.disabled = !ok && val !== activeVoice;
+    });
+  }
 
   const canvas = document.getElementById('live-canvas');
   stage = await createLiveStudioStage(canvas, {
