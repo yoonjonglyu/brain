@@ -170,9 +170,9 @@ node apps/yongyeon/src/cli.js mcp --url http://127.0.0.1:3299 --bot-id hermes --
 - **피어/여권 격리**: 내장 봇 ID(`bot_architect`, `bot_builder`, `bot_researcher` 등) 예약 보호(`403`), 중복 피어 무인증 덮어쓰기 차단(`409 Conflict`), MCP `trustScope` 권한 상승 차단(`courtyard → hideout` 불가), Ed25519 객청 여권 1회성 소진(`used_at`) 및 DB 디렉터리/파일 권한(`0o700`/`0o600`).
 - **에셋·음성·모션 안전성**: 커스텀 `.vrm`/`.glb` 업로드 시 GLB v2 헤더 및 chunk-0 JSON 외부 `uri` 거부, `retarget_gnm_motion.py`의 `allow_pickle=False`, `tts-engine.js`의 하드코딩 경로 제거·`--text=` 인자 전달·환경변수 `{out}`·`redirect: 'error'`, 롤아웃 트레이스 시크릿 정화(`sanitizePublicText`).
 
-## 모드 플랫폼 (P0–P2 · 선언형 `.yymod` 실플레이)
+## 모드 플랫폼 (P0–P3 · 선언형 `.yymod` 실플레이 · 무료/유료 카탈로그 Mock)
 
-용연은 외부 npm 의존성 없는 순수 JS `.yymod`(ZIP) 리더·패커와 선언형 v1 스키마, SQLite 4테이블(`mod_installs`, `world_mod_pins`, `mod_state`, `mod_events`), 콘텐츠 주소 지정 블롭 스토어(`blobs/sha256/`), 플랫폼 중립 Owner 인증(`owner.token` `0o600` + `Authorization: Bearer` / `X-Yongyeon-Owner-Token`), 격리 에셋 스트리밍(`/api/mods/assets/:sha256`, `CSP: default-src 'none'`), 웹 UI **`🧩 모드`** 탭, 그리고 **P2 인월드 실플레이 런타임**(`commands.js` + `/api/mods/runtime/{visit,interact,dialogue}` + 3D 신사/2D 오피스 오버레이 & 인월드 퀘스트/대화 HUD, 비활성화 시 자리표시자·진행도 보존)을 제공합니다. 공식 무료 샘플(`examples/mods/moon-garden`, CC0-1.0)이 포함되어 있으며, 서드파티 크리에이터는 무료·유료·오픈·상용 라이선스를 자유롭게 선택해 `manifest.license`와 `LICENSE.txt`/`PROVENANCE.json`으로 명시할 수 있습니다. 상세 규격: [docs/YONGYEON_MOD_PLATFORM_RFC.md](../../docs/YONGYEON_MOD_PLATFORM_RFC.md)
+용연은 외부 npm 의존성 없는 순수 JS `.yymod`(ZIP) 리더·패커와 선언형 v1 스키마, SQLite 5테이블(`mod_installs`, `world_mod_pins`, `mod_state`, `mod_events`, `mod_entitlements`), 콘텐츠 주소 지정 블롭 스토어(`blobs/sha256/`), 플랫폼 중립 Owner 인증(`owner.token` `0o600` + `Authorization: Bearer` / `X-Yongyeon-Owner-Token`), 격리 에셋 스트리밍(`/api/mods/assets/:sha256`, `CSP: default-src 'none'`), 웹 UI **`🧩 모드`** 탭, **P2 인월드 실플레이 런타임**(`commands.js` + `/api/mods/runtime/{visit,interact,dialogue}` + 3D 신사/2D 오피스 오버레이 & 인월드 퀘스트/대화 HUD), 그리고 **P3 로컬 카탈로그·권한 엔진**(`catalog.js`, `/api/mods/catalog*`, SKU↔digest 분리 HMAC-SHA256 만료형 티켓, 멱등 잠금 해제/환불, 비파괴 환불 세이브 보존, 오프라인 시뮬레이션)을 제공합니다. 공식 무료 샘플(`examples/mods/moon-garden`, CC0-1.0)과 공식 프리미엄 Mock 픽스처(`examples/mods/jade-academy`, `Commercial-All-Rights-Reserved`)가 포함되어 있으며, 서드파티 크리에이터는 무료·유료·오픈·상용 라이선스를 자유롭게 선택해 `manifest.license`와 `LICENSE.txt`/`PROVENANCE.json`으로 명시할 수 있습니다. 상세 규격: [docs/YONGYEON_MOD_PLATFORM_RFC.md](../../docs/YONGYEON_MOD_PLATFORM_RFC.md)
 
 ```bash
 # 공식 샘플 모드 검증 / 권한 미리보기 / .yymod 패키징
@@ -180,10 +180,13 @@ node apps/yongyeon/src/cli.js mod validate apps/yongyeon/examples/mods/moon-gard
 node apps/yongyeon/src/cli.js mod inspect apps/yongyeon/examples/mods/moon-garden
 node apps/yongyeon/src/cli.js mod pack apps/yongyeon/examples/mods/moon-garden
 
-# 헤드리스 모드 설치 / 활성화 / 비활성화 / 롤백 / 제거
+# 헤드리스 모드 설치 / 활성화 / 비활성화 / 롤백 / 제거 & P3 카탈로그 Mock
 node apps/yongyeon/src/cli.js mod install apps/yongyeon/examples/mods/moon-garden --allow-unsigned
 node apps/yongyeon/src/cli.js mod enable ryuislabs.moon-garden
 node apps/yongyeon/src/cli.js mod list
+node apps/yongyeon/src/cli.js mod catalog
+node apps/yongyeon/src/cli.js mod unlock ryuislabs.jade-academy.premium
+node apps/yongyeon/src/cli.js mod refund ryuislabs.jade-academy.premium
 node apps/yongyeon/src/cli.js mod disable ryuislabs.moon-garden
 node apps/yongyeon/src/cli.js mod remove ryuislabs.moon-garden
 ```

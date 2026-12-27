@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "ryuislabs.jade-academy",
+  "version": "1.0.0",
+  "title": {
+    "ko": "청옥 서원",
+    "en": "Jade Academy"
+  },
+  "summary": {
+    "ko": "서재 서북쪽 청옥 서원과 혼천의 정렬 의식 공식 프리미엄 Mock 모드 (P3 카탈로그·권한 검증용)",
+    "en": "Official premium mock mod adding the Jade Academy Pavilion and astrolabe alignment quest (P3 catalog & entitlement fixture)"
+  },
+  "kind": [
+    "world",
+    "quest"
+  ],
+  "engineApi": "1",
+  "requires": [],
+  "author": "RyuisLabs",
+  "license": {
+    "content": "Commercial-All-Rights-Reserved",
+    "notice": "LICENSE.txt",
+    "provenance": "PROVENANCE.json"
+  },
+  "rating": "general",
+  "capabilities": [
+    "world.zone.add",
+    "quest.define",
+    "dialogue.define"
+  ],
+  "entries": {
+    "world": "content/world.json",
+    "quests": "content/quests.json",
+    "dialogues": "content/dialogues.json"
+  },
+  "files": [
+    {
+      "path": "LICENSE.txt",
+      "sha256": "8a283d17e533b663d8a523f5853f8db312078dd8e15a99fdd3c2144790bd60f1",
+      "bytes": 461
+    },
+    {
+      "path": "PROVENANCE.json",
+      "sha256": "7e830f0aa14f4663ec4f8529a5fcc64534d545f80c9130225c8a214667c84a86",
+      "bytes": 739
+    },
+    {
+      "path": "content/dialogues.json",
+      "sha256": "8ae625eeb6960117b02cb4be38cc89dd6e9241501a58214017a68a90418c2562",
+      "bytes": 1493
+    },
+    {
+      "path": "content/quests.json",
+      "sha256": "899f32827e4798e5ec97cba399db97ba1ee62319cc532f7bb871d73e1fe64f46",
+      "bytes": 1132
+    },
+    {
+      "path": "content/world.json",
+      "sha256": "84e6c1df3b23ae9e224cb4956960b7d2db1f72f5885da6ac8f73124f9e7c5bb0",
+      "bytes": 1216
+    }
+  ]
+}

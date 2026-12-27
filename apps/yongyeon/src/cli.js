@@ -15,6 +15,7 @@ import { createPassportAuthority } from './peers/passport.js';
 import { inspectModPackage, packModDirectory } from './mods/package-reader.js';
 import { ModStore } from './mods/store.js';
 import { ModRegistry } from './mods/registry.js';
+import { ModCatalogService } from './mods/catalog.js';
 
 const CLI_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -209,6 +210,26 @@ async function main() {
             const res = registry.remove(target, { purgeState: Boolean(flags['purge-state']) });
             console.log(flags.json ? JSON.stringify(res, null, 2) : `🗑️ Removed ${res.modId} (gcBlobs=${res.gcRemovedBlobs}, purgeState=${res.purgeState})`);
           }
+        } else if (sub === 'catalog') {
+          const catalog = new ModCatalogService({ db: modKernel.store.db, modRegistry: registry, modStore });
+          const listed = catalog.listCatalog();
+          if (flags.json) {
+            console.log(JSON.stringify(listed, null, 2));
+          } else {
+            for (const item of listed.items) {
+              console.log(`  • ${item.sku} -> ${item.modId}@${item.version} [${item.pricingTier.toUpperCase()} / ${item.entitlementStatus.toUpperCase()}] (${item.license})`);
+            }
+          }
+        } else if (sub === 'unlock') {
+          if (!target) throw new Error('Usage: yongyeon mod unlock <sku> [--order-id <id>]');
+          const catalog = new ModCatalogService({ db: modKernel.store.db, modRegistry: registry, modStore });
+          const res = catalog.unlock(target, { orderId: flags['order-id'] ? String(flags['order-id']) : null });
+          console.log(flags.json ? JSON.stringify(res, null, 2) : `🔓 Unlocked ${res.sku} (order=${res.orderId}, expires=${res.ticket.expiresAt})`);
+        } else if (sub === 'refund') {
+          if (!target) throw new Error('Usage: yongyeon mod refund <sku>');
+          const catalog = new ModCatalogService({ db: modKernel.store.db, modRegistry: registry, modStore });
+          const res = catalog.refund(target);
+          console.log(flags.json ? JSON.stringify(res, null, 2) : `↩️ Refunded ${res.sku} (statePreserved=${res.statePreserved}, disabledPin=${Boolean(res.disabledPin)})`);
         }
       } finally {
         modKernel.close();

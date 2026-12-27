@@ -1,0 +1,41 @@
+{
+  "quests": [
+    {
+      "id": "ryuislabs.jade-academy:align-astrolabe",
+      "title": {
+        "ko": "청옥 혼천의 정렬",
+        "en": "Align the Jade Astrolabe"
+      },
+      "start": "greet",
+      "steps": [
+        {
+          "id": "greet",
+          "prompt": {
+            "ko": "청옥 서원의 학자 린과 인사를 나누세요.",
+            "en": "Speak with Scholar Lin in the Jade Academy Pavilion."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.jade-academy:scholar-lin",
+          "next": "align"
+        },
+        {
+          "id": "align",
+          "prompt": {
+            "ko": "청옥 혼천의의 별자리를 정렬하세요.",
+            "en": "Align the stars on the Jade Astrolabe."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.jade-academy:astrolabe",
+          "complete": true,
+          "reward": {
+            "itemId": "ryuislabs.jade-academy:jade-seal",
+            "title": {
+              "ko": "청옥 서원 인장",
+              "en": "Jade Academy Seal"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

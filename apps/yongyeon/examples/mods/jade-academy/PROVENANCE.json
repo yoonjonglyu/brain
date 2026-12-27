@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "modId": "ryuislabs.jade-academy",
+  "version": "1.0.0",
+  "creator": "RyuisLabs",
+  "distribution": "paid-official-mock-fixture",
+  "contentLicense": "Commercial-All-Rights-Reserved",
+  "assets": [
+    {
+      "path": "content/world.json",
+      "origin": "original-declarative",
+      "author": "RyuisLabs",
+      "license": "Commercial-All-Rights-Reserved"
+    },
+    {
+      "path": "content/quests.json",
+      "origin": "original-declarative",
+      "author": "RyuisLabs",
+      "license": "Commercial-All-Rights-Reserved"
+    },
+    {
+      "path": "content/dialogues.json",
+      "origin": "original-declarative",
+      "author": "RyuisLabs",
+      "license": "Commercial-All-Rights-Reserved"
+    }
+  ]
+}

@@ -8,6 +8,7 @@ export function createModsPanelController({ getLang }) {
   let ownerToken = null;
   let sampleMoonGardenPath = null;
   let lastList = null;
+  let lastCatalog = null;
   let pendingInspect = null; // { mode: 'path' | 'binary', packPath?, fileBuffer?, result }
   let initialized = false;
 
@@ -178,14 +179,128 @@ export function createModsPanelController({ getLang }) {
     }
   }
 
+  function renderCatalog() {
+    const el = document.getElementById('mods-catalog-list');
+    const offlineBtn = document.getElementById('btn-mod-offline-toggle');
+    if (offlineBtn && lastCatalog) {
+      offlineBtn.textContent = lastCatalog.offlineMode
+        ? isEn()
+          ? '✈️ Offline Simulation ON'
+          : '✈️ 오프라인 시뮬레이션 ON'
+        : isEn()
+          ? '🌐 Online (Offline Simulation OFF)'
+          : '🌐 온라인 (오프라인 시뮬레이션 OFF)';
+    }
+    if (!el || !lastCatalog) return;
+    const items = lastCatalog.items || [];
+    el.innerHTML = items
+      .map((item) => {
+        const title = isEn() ? item.title?.en || item.modId : item.title?.ko || item.modId;
+        const summary = isEn() ? item.summary?.en || '' : item.summary?.ko || '';
+        const price = isEn() ? item.priceLabel?.en || item.pricingTier : item.priceLabel?.ko || item.pricingTier;
+        const entBadge =
+          item.entitlementStatus === 'unlocked'
+            ? `<span class="status-badge badge-ready">${isEn() ? 'UNLOCKED' : '해제됨'}</span>`
+            : item.entitlementStatus === 'refunded'
+              ? `<span class="status-badge">${isEn() ? 'REFUNDED' : '환불됨'}</span>`
+              : `<span class="status-badge">${isEn() ? 'LOCKED' : '잠금'}</span>`;
+        const canUnlock = item.pricingTier === 'paid' && item.entitlementStatus !== 'unlocked';
+        const canInstall = item.pricingTier === 'free' || item.entitlementStatus === 'unlocked';
+        const canRefund = item.pricingTier === 'paid' && item.entitlementStatus === 'unlocked';
+        const ticketMeta = item.ticket
+          ? ` · ticket=${item.ticket.expired ? (isEn() ? 'expired' : '만료') : (isEn() ? 'valid' : '유효')}`
+          : '';
+        return `
+          <div class="mod-row">
+            <div class="mod-row-info">
+              <div class="mod-row-title">
+                <strong>${escapeHtml(title)}</strong>
+                <span class="mini-chip">${escapeHtml(price)}</span>
+                ${entBadge}
+              </div>
+              <div class="mod-row-meta">
+                ${escapeHtml(summary)}<br />
+                <code>${escapeHtml(item.sku)}</code> · ${escapeHtml(item.license)}${ticketMeta}
+              </div>
+            </div>
+            <div class="mod-row-actions">
+              ${
+                canUnlock
+                  ? `<button type="button" class="btn btn-primary btn-sm" data-cat-op="unlock" data-cat-sku="${escapeHtml(item.sku)}">${isEn() ? 'Unlock (Mock)' : '잠금 해제 (Mock)'}</button>`
+                  : ''
+              }
+              ${
+                canInstall
+                  ? `<button type="button" class="btn btn-sm" data-cat-op="install" data-cat-sku="${escapeHtml(item.sku)}">${item.installed ? (isEn() ? 'Reinstall & Enable' : '재설치·활성화') : isEn() ? 'Install & Enable' : '설치·활성화'}</button>`
+                  : ''
+              }
+              ${
+                canRefund
+                  ? `<button type="button" class="btn btn-ghost btn-sm" data-cat-op="refund" data-cat-sku="${escapeHtml(item.sku)}">${isEn() ? 'Refund (Mock)' : '환불 (Mock)'}</button>`
+                  : ''
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    el.querySelectorAll('[data-cat-op]').forEach((btn) => {
+      btn.addEventListener('click', () => runCatalogAction(btn.dataset.catOp, btn.dataset.catSku));
+    });
+  }
+
+  async function runCatalogAction(op, sku) {
+    if (!sku) return;
+    const body = op === 'install' ? { enable: true } : {};
+    const data = await modFetchJson(`/api/mods/catalog/${encodeURIComponent(sku)}/${op}`, {
+      method: 'POST',
+      auth: true,
+      body,
+    });
+    if (!data?.ok) {
+      setStatus(`[${data?.code || 'ERROR'}] ${data?.error || `Catalog ${op} failed`}`, true);
+      return;
+    }
+    setStatus(isEn() ? `Catalog ${op} succeeded for ${sku}.` : `${sku}: ${op} 완료`);
+    await refresh();
+  }
+
+  async function toggleOfflineMode() {
+    const nextOffline = !(lastCatalog?.offlineMode);
+    const data = await modFetchJson('/api/mods/catalog/offline', {
+      method: 'POST',
+      auth: true,
+      body: { offline: nextOffline },
+    });
+    if (!data?.ok) {
+      setStatus(`[${data?.code || 'ERROR'}] ${data?.error || 'Offline toggle failed'}`, true);
+      return;
+    }
+    setStatus(
+      nextOffline
+        ? isEn()
+          ? 'Offline simulation enabled: installed mods continue working locally.'
+          : '오프라인 시뮬레이션 켜짐: 이미 설치된 모드는 로컬에서 계속 실행됩니다.'
+        : isEn()
+          ? 'Online mode restored.'
+          : '온라인 모드로 복귀했습니다.'
+    );
+    await refresh();
+  }
+
   async function refresh() {
     await ensureOwnerToken();
-    const data = await modFetchJson('/api/mods');
+    const [data, cat] = await Promise.all([modFetchJson('/api/mods'), modFetchJson('/api/mods/catalog')]);
     if (data?.ok) {
       lastList = data;
       renderList();
       const sampleBtn = document.getElementById('btn-mod-inspect-sample');
       if (sampleBtn) sampleBtn.disabled = !sampleMoonGardenPath;
+    }
+    if (cat?.ok) {
+      lastCatalog = cat;
+      renderCatalog();
     }
   }
 
@@ -299,11 +414,13 @@ export function createModsPanelController({ getLang }) {
     const fileInput = document.getElementById('mod-file-input');
     const sampleBtn = document.getElementById('btn-mod-inspect-sample');
     const refreshBtn = document.getElementById('btn-mods-refresh');
+    const offlineBtn = document.getElementById('btn-mod-offline-toggle');
 
     sampleBtn?.addEventListener('click', () => {
       if (sampleMoonGardenPath) inspectPath(sampleMoonGardenPath);
     });
     refreshBtn?.addEventListener('click', () => refresh());
+    offlineBtn?.addEventListener('click', () => toggleOfflineMode());
 
     fileInput?.addEventListener('change', (ev) => {
       const f = ev.target?.files?.[0];

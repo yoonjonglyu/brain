@@ -1,0 +1,51 @@
+{
+  "dialogues": [
+    {
+      "id": "ryuislabs.jade-academy:lin-intro",
+      "start": "welcome",
+      "nodes": [
+        {
+          "id": "welcome",
+          "text": {
+            "ko": "청옥 서원에 오신 것을 환영합니다. 혼천의의 축이 어긋나 별빛이 흐려졌습니다.",
+            "en": "Welcome to the Jade Academy. The astrolabe axis has drifted and dimmed the starlight."
+          },
+          "choices": [
+            {
+              "label": {
+                "ko": "정렬 방법을 묻기",
+                "en": "Ask how to align it"
+              },
+              "next": "guide",
+              "emitChoice": "ask_align"
+            },
+            {
+              "label": {
+                "ko": "서원 둘러보기",
+                "en": "Look around"
+              },
+              "next": null
+            }
+          ]
+        },
+        {
+          "id": "guide",
+          "text": {
+            "ko": "청옥 혼천의를 한 번 만져 별자리를 맞추면 서원의 인장을 드리겠습니다.",
+            "en": "Interact with the Jade Astrolabe to align the constellations, and you shall receive the Academy Seal."
+          },
+          "choices": [
+            {
+              "label": {
+                "ko": "바로 정렬하겠습니다",
+                "en": "I will align it now"
+              },
+              "next": null,
+              "emitChoice": "accept_align"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

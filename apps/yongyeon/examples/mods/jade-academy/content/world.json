@@ -1,0 +1,61 @@
+{
+  "zones": [
+    {
+      "id": "ryuislabs.jade-academy:pavilion",
+      "name": {
+        "ko": "청옥 서원",
+        "en": "Jade Academy Pavilion"
+      },
+      "trustTier": "commons",
+      "adjacent": [
+        "study"
+      ],
+      "layout": {
+        "x": 0.22,
+        "y": 0.24
+      },
+      "pos3d": {
+        "x": -16,
+        "y": 0.4,
+        "z": -12
+      },
+      "ambient": {
+        "lighting": "starlit",
+        "mist": 0.2,
+        "palette": "celestial-jade"
+      }
+    }
+  ],
+  "objects": [
+    {
+      "id": "ryuislabs.jade-academy:astrolabe",
+      "zoneId": "ryuislabs.jade-academy:pavilion",
+      "kind": "shrine_bell",
+      "title": {
+        "ko": "청옥 혼천의",
+        "en": "Jade Astrolabe"
+      },
+      "affordances": [
+        "inspect",
+        "interact"
+      ],
+      "pos3d": {
+        "x": -15.2,
+        "y": 0.4,
+        "z": -11.4
+      }
+    }
+  ],
+  "npcs": [
+    {
+      "id": "ryuislabs.jade-academy:scholar-lin",
+      "zoneId": "ryuislabs.jade-academy:pavilion",
+      "name": {
+        "ko": "서원 학자 린",
+        "en": "Scholar Lin"
+      },
+      "avatarArchetype": "aria",
+      "dialogueId": "ryuislabs.jade-academy:lin-intro"
+    }
+  ]
+}

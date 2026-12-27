@@ -1,0 +1,11 @@
+Commercial-All-Rights-Reserved (P3 Local Mock Fixture)
+
+Copyright (c) 2026 RyuisLabs. All rights reserved.
+
+This fixture pack (ryuislabs.jade-academy) demonstrates the commercial/paid
+creator distribution model for the Yongyeon Mod Platform (RFC v0.3 P3).
+No real payment is required; unlocking, refunding, offline grace, and ticket
+expiry are verified locally via mock catalog fixtures.
+
+Official Premium Mock Fixture: ryuislabs.jade-academy
+Author: RyuisLabs

@@ -24,6 +24,7 @@ import { MOD_ERROR_CODES } from '../mods/errors.js';
 import { ModStore } from '../mods/store.js';
 import { ModRegistry } from '../mods/registry.js';
 import { ModGameplayRuntime } from '../mods/commands.js';
+import { ModCatalogService } from '../mods/catalog.js';
 import { createOwnerAuth } from '../mods/owner-auth.js';
 import { buildAssetResponseHeaders, detectSafeAssetMime, isValidAssetDigest } from '../mods/assets.js';
 
@@ -145,6 +146,9 @@ function sendJson(res, status, body) {
 function modErrorStatus(err) {
   const code = err?.code;
   if (code === MOD_ERROR_CODES.ERR_MOD_SEQ_CONFLICT) return 409;
+  if (code === MOD_ERROR_CODES.ERR_MOD_ENTITLEMENT_LOCKED) return 402;
+  if (code === MOD_ERROR_CODES.ERR_MOD_TICKET_EXPIRED || code === MOD_ERROR_CODES.ERR_MOD_TICKET_INVALID) return 401;
+  if (code === MOD_ERROR_CODES.ERR_MOD_OFFLINE_UNAVAILABLE) return 503;
   if (code === MOD_ERROR_CODES.ERR_MOD_CAPABILITY_DENIED || code === MOD_ERROR_CODES.ERR_MOD_CORE_OVERRIDE) return 403;
   if (code === MOD_ERROR_CODES.ERR_MOD_BUDGET_EXCEEDED) return 413;
   return 400;
@@ -484,6 +488,7 @@ export function createYongyeonServer({
   };
   const modRegistry = new ModRegistry({ modStore, getWorldContext: getModWorldCtx });
   const modRuntime = new ModGameplayRuntime({ modRegistry, modStore, getWorldContext: getModWorldCtx });
+  const modCatalog = new ModCatalogService({ db: kernel.store.db, modRegistry, modStore });
   const avatarStore = createAvatarStore(dbPath);
   const agentAvatarStore = createAgentAvatarStore(dbPath);
   const liveStudio = createLiveStudioStore({ dbPath });
@@ -765,6 +770,66 @@ export function createYongyeonServer({
           sendJson(res, 200, result);
         } catch (err) {
           sendJson(res, modErrorStatus(err), { ok: false, code: err?.code || MOD_ERROR_CODES.ERR_MOD_SCHEMA, error: err?.message || 'Mod dialogue failed' });
+        }
+        return;
+      }
+
+      // ── Mod Catalog & Entitlement API (P3 · RFC v0.3 §7 & §8) ──
+      if (pathname === '/api/mods/catalog' && method === 'GET') {
+        sendJson(res, 200, modCatalog.listCatalog());
+        return;
+      }
+
+      if (pathname === '/api/mods/catalog/offline' && method === 'POST') {
+        if (!requireModOwner(req, res)) return;
+        try {
+          const body = await readJsonBody(req);
+          const result = modCatalog.setOfflineMode(Boolean(body?.offline));
+          broadcast('mod_registry', { event: 'catalog_offline', offlineMode: result.offlineMode });
+          sendJson(res, 200, result);
+        } catch (err) {
+          sendJson(res, modErrorStatus(err), { ok: false, code: err?.code || MOD_ERROR_CODES.ERR_MOD_SCHEMA, error: err?.message || 'Offline toggle failed' });
+        }
+        return;
+      }
+
+      const catalogActionMatch = pathname.match(/^\/api\/mods\/catalog\/([^/]+)\/(unlock|install|refund)$/);
+      if (catalogActionMatch && method === 'POST') {
+        if (!requireModOwner(req, res)) return;
+        const sku = decodeURIComponent(catalogActionMatch[1]);
+        const op = catalogActionMatch[2];
+        try {
+          const body = await readJsonBody(req);
+          let result;
+          if (op === 'unlock') {
+            result = modCatalog.unlock(sku, {
+              orderId: body?.orderId || null,
+              ttlMs: body?.ttlMs,
+              offlineGraceMs: body?.offlineGraceMs,
+            });
+          } else if (op === 'install') {
+            result = modCatalog.installFromCatalog(sku, {
+              ticket: body?.ticket || null,
+              enable: Boolean(body?.enable),
+            });
+          } else {
+            result = modCatalog.refund(sku, {
+              orderId: body?.orderId || null,
+              reason: body?.reason || 'user_requested_mock_refund',
+            });
+          }
+          broadcast('mod_registry', { event: `catalog_${op}`, sku, modId: result.modId });
+          if (op === 'refund' || (op === 'install' && result.enabled)) {
+            broadcast('mod_runtime', { event: `catalog_${op}`, modOverlay: modRuntime.getGameplayProjection() });
+          }
+          sendJson(res, 200, result);
+        } catch (err) {
+          sendJson(res, modErrorStatus(err), {
+            ok: false,
+            code: err?.code || MOD_ERROR_CODES.ERR_MOD_SCHEMA,
+            error: err?.message || `Catalog ${op} failed`,
+            details: err?.details || null,
+          });
         }
         return;
       }
@@ -2432,6 +2497,7 @@ export function createYongyeonServer({
     bridge,
     modRegistry,
     modRuntime,
+    modCatalog,
     ownerToken: ownerAuth.getToken(),
     start,
     close,

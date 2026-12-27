@@ -233,6 +233,17 @@ export class SqliteWorldStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_mod_events_mod ON mod_events (world_id, mod_id, id DESC);
+
+      CREATE TABLE IF NOT EXISTS mod_entitlements (
+        sku TEXT PRIMARY KEY,
+        mod_id TEXT NOT NULL,
+        pricing_tier TEXT NOT NULL,
+        status TEXT NOT NULL,
+        order_id TEXT,
+        ticket_json TEXT,
+        offline_grace_until TEXT,
+        updated_at TEXT NOT NULL
+      );
     `);
     try {
       this.db.exec('ALTER TABLE registered_peers ADD COLUMN webhook_url TEXT;');
