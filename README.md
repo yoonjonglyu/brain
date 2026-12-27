@@ -25,7 +25,7 @@
 
 **Brain** is a **local-first Personal AGI harness** that connects language models to deterministic tools, persistent memory, a terminal REPL, an optional Web Cockpit, 24/7 messaging gateways (Telegram, Slack, Discord), local open-source voice STT, and the optional **Yongyeon (龍淵)** 3D ink-wash sanctuary — all running inside your own machine.
 
-Instead of wrapping an LLM in ad-hoc prompts, Brain is engineered like a **living nervous system**: strict membrane boundaries, CI-locked architectural invariants, multi-turn fatigue sensing, and host-aware proprioception.
+Brain structures agent control with explicit state machines and hard boundaries: membrane codecs, CI-locked architectural invariants, multi-turn fatigue sensing, and host-aware proprioception.
 
 ## What Makes Brain Different
 
@@ -34,7 +34,7 @@ Instead of wrapping an LLM in ad-hoc prompts, Brain is engineered like a **livin
 | **Biomimetic Architecture** | Maps deterministic control subsystems 1:1 to human physiology — **Thalamus** (adaptive 3-stage context routing), **Hippocampus** (verified `FactLedger` & vector memory), **Amygdala** (zero-trust hardline guards with `manual` / `auto` / `turbo` HITL approval modes), **Nociception** (multi-turn session fatigue monitor), and **Proprioception** (live CPU/RAM/WAL/latency sensing). |
 | **Two-Zone Complexity & Invariant #6** | Separates **Zone A** (complex orchestration governed by explicit state machines and typed DTOs) from **Zone B** (context-blind, deterministic atomic tools). Internal modules exchange pure TypeScript objects only; XML serialization occurs strictly at the LLM wire boundary and is locked in CI (`tests/core/invariants.test.ts`). |
 | **Local-First & Provider-Independent** | All state lives inside `BRAIN_HOME` (`~/.brain`, SQLite WAL); cloud providers, remote MCP servers, and messaging integrations only send data externally when configured and used. Supports local **Ollama** or cloud providers (Gemini/Gemma 4, OpenAI, Anthropic, OpenRouter, NVIDIA NIM), multi-key fallback, local open-source STT (`sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD`, `BRAIN_STT_CMD`, or cloud fallback), and MCP tools/resources/prompts plus the plugin SDK and 10 bundled official plugins (including `yongyeon-bridge`). |
-| **Embodied Sanctuary (Optional)** | Beyond CLI and Web Cockpit (`brain serve 3199`), Brain supports an optional single-harness autonomous identity (**Aria · Azure Dragon**) and **Yongyeon (龍淵)** / **[Aria Live Studio](apps/yongyeon/README.md#aria-live-studio)** — a 1st-person 3D East Asian ink-wash sanctuary (`brain yongyeon`) mirrored to `dolls.db`. |
+| **Embodied Sanctuary (Optional)** | Alongside the CLI and Web Cockpit (`brain serve 3199`), Brain supports an optional single-harness autonomous identity (**Aria · Azure Dragon**) and **Yongyeon (龍淵)** / **[Aria Live Studio](apps/yongyeon/README.md#aria-live-studio)** — a 1st-person 3D East Asian ink-wash sanctuary (`brain yongyeon`) mirrored to `dolls.db`. |
 
 ## Architecture at a Glance
 

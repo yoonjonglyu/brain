@@ -25,7 +25,7 @@
 
 **Brain**은 언어 모델을 결정론적 도구, 영구 기억, 터미널 REPL, 선택적 웹 콕핏, 24/7 메신저 게이트웨이(Telegram · Slack · Discord), 로컬 오픈소스 음성 STT, 그리고 **용연(龍淵) 3D 수묵 성역**까지 하나로 연결하는 **로컬 퍼스트 퍼스널 AGI(Personal AGI) 하네스**입니다.
 
-단순한 프롬프트 래퍼가 아니라 **살아있는 신경계처럼 설계된 하네스**입니다. 엄격한 경계막, CI로 잠긴 아키텍처 불변식, 멀티턴 피로 누적 감지(통각), 호스트 자원 체감(고유수용감각)을 통해 오래 일해도 무너지지 않는 에이전트 런타임을 지향합니다.
+프롬프트 몇 줄 대신 명시적 상태 머신과 경계막으로 제어하는 하네스입니다. CI로 잠긴 아키텍처 불변식, 멀티턴 피로 누적 감지(통각), 호스트 자원 계측(고유수용감각)을 묶어 긴 세션에서도 안정적으로 동작하게 설계했습니다.
 
 ## 왜 Brain인가?
 
@@ -34,7 +34,7 @@
 | **생체 모사 아키텍처** | 결정론적 제어 계층을 인체 생리·뇌 해부학에 1:1로 대응시킵니다 — **시상**(적응형 3단계 컨텍스트 라우팅), **해마**(사실 앵커 `FactLedger` · 벡터 기억), **편도체**(Zero-Trust 하드라인 가드 및 `manual` / `auto` / `turbo` HITL 승인 모드), **통각**(멀티턴 피로 누적계), **고유수용감각**(CPU/RAM/WAL/모델 지연 실시간 계측). |
 | **Two-Zone 복잡성 경계 & Invariant #6** | 복잡한 조율을 맡는 **Zone A**(명시적 상태 머신 · 순수 DTO)와 극단적으로 단순한 **Zone B**(상위 문맥 무지 · 원자적 도구)를 칼같이 가릅니다. 내부 계통은 순수 타입 객체만 유통하고 XML 직렬화는 LLM 경계에서만 수행하며 CI(`tests/core/invariants.test.ts`)로 강제합니다. |
 | **로컬 주권 & 프로바이더 독립성** | 모든 상태는 사용자 기기의 `BRAIN_HOME`(`~/.brain`, SQLite WAL)에 머물며 기존 사용자 데이터는 이동하지 않습니다. 클라우드 프로바이더·원격 MCP·메신저 연동은 사용자가 직접 설정하고 사용할 때만 외부로 전송됩니다. 로컬 **Ollama**와 클라우드 모델(Gemini/Gemma 4, OpenAI, Anthropic, OpenRouter, NVIDIA NIM), 로컬 오픈소스 STT(`sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD`, `BRAIN_STT_CMD` 및 클라우드 폴백), MCP(도구·리소스·프롬프트)와 플러그인 SDK·공식 번들 플러그인 10종(`yongyeon-bridge` 포함)을 지원합니다. |
-| **선택적 자아 & 용연(龍淵) 3D 성역** | 터미널과 웹 콕핏(`brain serve 3199`)을 넘어, 단일 하네스 자율 정체성(**Aria · 청룡**)과 1인칭 동양 수묵 3D 성역 **[용연(龍淵) / Aria Live Studio](apps/yongyeon/README.md#aria-live-studio)**(`brain yongyeon`)을 선택적으로 결합할 수 있습니다. |
+| **선택적 자아 & 용연(龍淵) 3D 성역** | 터미널과 웹 콕핏(`brain serve 3199`)에 더해, 단일 하네스 자율 정체성(**Aria · 청룡**)과 1인칭 동양 수묵 3D 성역 **[용연(龍淵) / Aria Live Studio](apps/yongyeon/README.md#aria-live-studio)**(`brain yongyeon`)을 선택적으로 결합할 수 있습니다. |
 
 ## 한눈에 보는 생체 모사 아키텍처
 
