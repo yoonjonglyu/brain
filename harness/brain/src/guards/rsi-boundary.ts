@@ -266,7 +266,31 @@ function normalizeRelativeToRepo(targetPath: string, repoRoot: string): { rel: s
     }
   }
   const absTarget = path.isAbsolute(cleaned) ? path.resolve(cleaned) : path.resolve(absRepo, cleaned);
-  const relRaw = path.relative(absRepo, absTarget).replace(/\\/g, '/');
+  let realRepo = absRepo;
+  let realTarget = absTarget;
+  try {
+    realRepo = fs.realpathSync(absRepo);
+  } catch {}
+  try {
+    if (fs.existsSync(absTarget)) {
+      realTarget = fs.realpathSync(absTarget);
+    } else {
+      const tail: string[] = [];
+      let cur = absTarget;
+      for (let depth = 0; depth < 32; depth++) {
+        const parent = path.dirname(cur);
+        const base = path.basename(cur);
+        if (!parent || parent === cur) break;
+        tail.unshift(base);
+        if (fs.existsSync(parent)) {
+          realTarget = path.join(fs.realpathSync(parent), ...tail);
+          break;
+        }
+        cur = parent;
+      }
+    }
+  } catch {}
+  const relRaw = path.relative(realRepo, realTarget).replace(/\\/g, '/');
   const escapesRepo = !relRaw || relRaw === '..' || relRaw.startsWith('../') || path.isAbsolute(relRaw);
   // Treat identical path (relRaw === '') as escaping/unmodifiable root
   return {

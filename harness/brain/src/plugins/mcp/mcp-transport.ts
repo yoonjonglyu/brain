@@ -3,9 +3,12 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import type { McpRequestOptions, McpTransport } from './mcp-types.js';
+import envSanitizer from '../../core/sandbox/env-sanitizer.js';
+import { assertSafePublicUrl } from '../../guards/ssrf-guard.js';
 
 const MAX_STDERR_LINES = 25;
 const WINDOWS_CMD_SHIM_RE = /^(?:npx|npm|pnpm|yarn|uvx)$/i;
+const WINDOWS_CMD_META_RE = /[&|;<>^%!()\r\n"]/;
 
 export function resolveWindowsSpawnCommand(
   command: string,
@@ -13,6 +16,11 @@ export function resolveWindowsSpawnCommand(
   platform: NodeJS.Platform = process.platform
 ): { command: string; args: string[] } {
   if (platform === 'win32' && (WINDOWS_CMD_SHIM_RE.test(command) || /\.(?:cmd|bat)$/i.test(command))) {
+    for (const part of [command, ...args]) {
+      if (WINDOWS_CMD_META_RE.test(String(part ?? ''))) {
+        throw new Error(`Security Violation: Unsafe cmd.exe metacharacter in MCP command/args: ${part}`);
+      }
+    }
     return {
       command: process.env.ComSpec || 'cmd.exe',
       args: ['/d', '/c', command, ...args],
@@ -95,12 +103,7 @@ export class StdioMcpTransport implements McpTransport {
   private ensureProcess(): ChildProcessWithoutNullStreams {
     if (this.proc && !this.proc.killed && this.proc.exitCode === null) return this.proc;
 
-    const sanitizedParentEnv: Record<string, string> = {};
-    for (const [k, v] of Object.entries(process.env)) {
-      if (v === undefined) continue;
-      if (/(?:KEY|TOKEN|SECRET|PASSWORD|AUTH|CREDENTIAL|PRIVATE)/i.test(k)) continue;
-      sanitizedParentEnv[k] = v;
-    }
+    const sanitizedParentEnv = envSanitizer.sanitize();
 
     const resolved = resolveWindowsSpawnCommand(this.command, this.args);
     this.proc = spawn(resolved.command, resolved.args, {
@@ -290,8 +293,10 @@ export class HttpMcpTransport implements McpTransport {
 
     let res: Response;
     try {
+      await assertSafePublicUrl(this.url, { allowLocalhost: /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(this.url) });
       res = await fetch(this.url, {
         method: 'POST',
+        redirect: 'error',
         headers: this.buildHeaders({
           accept: 'application/json, text/event-stream',
         }),
@@ -380,8 +385,10 @@ export class HttpMcpTransport implements McpTransport {
   }
 
   async notify(method: string, params: Record<string, any> = {}): Promise<void> {
+    await assertSafePublicUrl(this.url, { allowLocalhost: /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(this.url) });
     await fetch(this.url, {
       method: 'POST',
+      redirect: 'error',
       headers: this.buildHeaders(),
       body: JSON.stringify({ jsonrpc: '2.0', method, params }),
       signal: AbortSignal.timeout(Math.min(this.timeoutMs, 10000)),

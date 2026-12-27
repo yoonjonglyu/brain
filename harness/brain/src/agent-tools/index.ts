@@ -73,6 +73,9 @@ function resolveArgValue(
  */
 export function registerToolModule(module: ToolModule): void {
   const { name, manifest, execute, argAliases, aliases, invocationMode, isDynamic, source } = module;
+  if (isDynamic && source === 'plugin' && skills[name] && skills[name].isDynamic === false) {
+    throw new Error(`Security Violation: Plugin cannot overwrite built-in tool module '${name}'.`);
+  }
   const rawExec = (execute && execute.default) ? execute.default : execute;
   const execObject = rawExec && rawExec[Symbol.toStringTag] === 'Module' ? { ...rawExec } : rawExec;
   const resolvedMode = invocationMode || manifest.invocationMode;
@@ -90,11 +93,12 @@ export function registerToolModule(module: ToolModule): void {
   skills[name] = registered;
 
   // 2. Convert to Kernel Registry contract and register
+  const defaultFnTier = isDynamic && source === 'plugin' ? 3 : 1;
   const contractFunctions: ToolFunctionMetadata[] = (manifest.functions || []).map((f: any) => ({
     name: f.name,
     description: f.description || '',
-    tier: f.riskTier ?? f.tier ?? 1,
-    riskTier: f.riskTier ?? f.tier ?? 1,
+    tier: f.riskTier ?? f.tier ?? defaultFnTier,
+    riskTier: f.riskTier ?? f.tier ?? defaultFnTier,
     ...(f.invocationMode || resolvedMode ? { invocationMode: f.invocationMode || resolvedMode } : {}),
     parameters: f.parameters || {},
   }));

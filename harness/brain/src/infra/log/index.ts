@@ -4,6 +4,7 @@ import path from 'path';
 import { AsyncLocalStorage } from 'async_hooks';
 import config from '../config/index.js';
 import PATHS from '../paths.js';
+import { scrubSecretsFromText } from '../secret-scrubber.js';
 
 export interface LogEntry {
   timestamp: string;
@@ -163,7 +164,7 @@ export class ObservabilityLogger {
       iteration: ctx.iteration,
       roleId: ctx.roleId,
       category,
-      message,
+      message: scrubSecretsFromText(String(message ?? '')),
       metadata: sanitizedMetadata,
     };
 

@@ -31,6 +31,7 @@ import { GatewayProgressStreamer } from './gateway/progress-updater.js';
 import { createGatewayDollCompanionHook } from './gateway/doll-companion-hook.js';
 import { triggerKillSwitchAsync } from './agent-tools/voice/index.js';
 import { canApproveGate, canRunSlashCommand, resolveSenderRole } from './guards/rbac.js';
+import { setTurnRole } from './core/session/turn-scope.js';
 import approvalGrantManager from './guards/approval-grants.js';
 import auditLogger from './infra/audit-logger.js';
 import config from './infra/config/index.js';
@@ -578,6 +579,9 @@ export async function main(): Promise<void> {
             };
 
             try {
+              const senderIdForTurn = msg?.from?.id ?? msg?.user ?? msg?.author?.id ?? msg?.senderId ?? null;
+              const senderRoleForTurn = resolveSenderRole(senderIdForTurn, platform);
+              setTurnRole(session, senderRoleForTurn);
               const runRes = await runner.run(session, finalInput, prevHistory, onProgress);
               companionHook.onFinal(runRes);
               if (progressStreamer) {

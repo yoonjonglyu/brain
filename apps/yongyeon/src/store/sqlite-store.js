@@ -26,10 +26,11 @@ export class SqliteWorldStore {
   constructor(dbPath = resolveDefaultYongyeonDbPath()) {
     this.dbPath = dbPath;
     if (dbPath !== ':memory:') {
-      fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+      fs.mkdirSync(path.dirname(dbPath), { recursive: true, mode: 0o700 });
     }
     this.db = new DatabaseSync(dbPath);
     if (dbPath !== ':memory:') {
+      try { fs.chmodSync(dbPath, 0o600); } catch {}
       this.db.exec('PRAGMA journal_mode = WAL;');
       this.db.exec('PRAGMA synchronous = NORMAL;');
     }
@@ -82,11 +83,12 @@ export class SqliteWorldStore {
       listPeers: this.db.prepare('SELECT * FROM registered_peers ORDER BY registered_at ASC'),
       touchPeer: this.db.prepare('UPDATE registered_peers SET last_seen_at = ? WHERE bot_id = ?'),
       upsertPassport: this.db.prepare(
-        'INSERT INTO visitor_passports (passport_id, issuer_pubkey, capsule_json, expires_at, revoked) VALUES (?, ?, ?, ?, ?) ON CONFLICT(passport_id) DO UPDATE SET revoked = excluded.revoked'
+        'INSERT INTO visitor_passports (passport_id, issuer_pubkey, capsule_json, expires_at, revoked, used_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(passport_id) DO UPDATE SET revoked = excluded.revoked'
       ),
       getPassport: this.db.prepare('SELECT * FROM visitor_passports WHERE passport_id = ?'),
       listPassports: this.db.prepare('SELECT * FROM visitor_passports ORDER BY expires_at DESC LIMIT 50'),
       revokePassport: this.db.prepare('UPDATE visitor_passports SET revoked = 1 WHERE passport_id = ?'),
+      markPassportUsed: this.db.prepare('UPDATE visitor_passports SET used_at = ? WHERE passport_id = ? AND used_at IS NULL AND revoked = 0'),
     };
   }
 
@@ -158,8 +160,14 @@ export class SqliteWorldStore {
         issuer_pubkey TEXT NOT NULL,
         capsule_json TEXT NOT NULL,
         expires_at TEXT NOT NULL,
-        revoked INTEGER NOT NULL DEFAULT 0
+        revoked INTEGER NOT NULL DEFAULT 0,
+        used_at TEXT
       );
+    `);
+    try {
+      this.db.exec('ALTER TABLE visitor_passports ADD COLUMN used_at TEXT;');
+    } catch {}
+    this.db.exec(`
 
       CREATE TABLE IF NOT EXISTS registered_peers (
         bot_id TEXT PRIMARY KEY,
@@ -375,8 +383,8 @@ export class SqliteWorldStore {
     this._stmts.touchPeer.run(iso, botId);
   }
 
-  savePassport({ passportId, issuerPubKey, capsule, expiresAt, revoked = false }) {
-    this._stmts.upsertPassport.run(passportId, issuerPubKey, JSON.stringify(capsule), expiresAt, revoked ? 1 : 0);
+  savePassport({ passportId, issuerPubKey, capsule, expiresAt, revoked = false, usedAt = null }) {
+    this._stmts.upsertPassport.run(passportId, issuerPubKey, JSON.stringify(capsule), expiresAt, revoked ? 1 : 0, usedAt);
   }
 
   getPassport(passportId) {
@@ -387,7 +395,13 @@ export class SqliteWorldStore {
       capsule: JSON.parse(r.capsule_json),
       expiresAt: r.expires_at,
       revoked: r.revoked === 1,
+      usedAt: r.used_at || null,
     } : null;
+  }
+
+  markPassportUsed(passportId, usedAt = new Date().toISOString()) {
+    const info = this._stmts.markPassportUsed.run(usedAt, passportId);
+    return (info?.changes || 0) > 0;
   }
 
   listPassports() {

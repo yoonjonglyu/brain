@@ -3,6 +3,8 @@ dist/
 tests/
 .brain/
 data/
+!apps/website/src/data/
+!apps/website/src/data/**
 scratch/
 *.log
 *.tsbuildinfo
@@ -17,7 +19,6 @@ Dockerfile
 docker-compose.yml
 install.sh
 install.ps1
-tsconfig.build.json
 
 **/node_modules/
 **/dist/

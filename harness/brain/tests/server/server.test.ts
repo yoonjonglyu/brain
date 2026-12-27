@@ -170,7 +170,12 @@ async function runTests() {
     // 7. HITL Approval Grants Management API (/v1/approvals/grants)
     const { default: approvalGrantManager } = await import('../../src/guards/approval-grants.js');
     approvalGrantManager.clearGrants();
-    approvalGrantManager.recordApproval(null, { skill: 'shell', skillName: 'executeCommandAsync', args: { command: 'node -v' } });
+    approvalGrantManager.recordApproval(
+      null,
+      { skill: 'shell', skillName: 'executeCommandAsync', args: { command: 'node -v' } },
+      'always',
+      'always'
+    );
 
     const grantsListRes = await makeRequest(testPort, '/v1/approvals/grants');
     assert.strictEqual(grantsListRes.statusCode, 200);

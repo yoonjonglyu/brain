@@ -3,10 +3,19 @@ import path from 'path';
 import { createRequire } from 'module';
 import { definePlugin } from '@ryuislabs/brain-plugin-sdk';
 
-const FORBIDDEN_SQL_RE = /\b(?:insert|update|delete|drop|alter|create|replace|attach|detach|vacuum|reindex|pragma\s+\w+\s*=)\b/i;
+const FORBIDDEN_SQL_RE = /\b(?:insert|update|delete|drop|alter|create|replace|attach|detach|vacuum|reindex|load_extension|pragma\s+\w+\s*=)\b/i;
+const SENSITIVE_DB_RE = /(?:^|[\\/])(?:\.ssh|\.aws|\.gnupg|\.azure|\.kube|\.docker|\.git|yongyeon\.db|login data|cookies|web data|history|places\.sqlite|key[34]\.db|windows|system32|program files)(?:[\\/]|$)/i;
+
+function assertSafeDbPath(absPath) {
+  const norm = absPath.replace(/\\/g, '/').toLowerCase();
+  if (SENSITIVE_DB_RE.test(norm) || /^\/(?:etc|proc|sys|dev|boot|root)(?:\/|$)/.test(norm)) {
+    throw new Error(`Security Violation: Refusing to open sensitive/browser/system database '${absPath}'.`);
+  }
+}
 
 async function openReadOnlyDb(dbPath) {
   const absPath = path.resolve(String(dbPath || ''));
+  assertSafeDbPath(absPath);
   if (!fs.existsSync(absPath)) {
     throw new Error(`SQLite database file not found: ${absPath}`);
   }
@@ -45,6 +54,9 @@ export function assertReadOnlySql(sql) {
   }
   if (!/^(?:select|with|explain|pragma)\b/i.test(cleaned)) {
     throw new Error('Query must start with SELECT, WITH, EXPLAIN, or PRAGMA.');
+  }
+  if (/\bwith\s+recursive\b/i.test(cleaned) && !/\blimit\s+\d+\b/i.test(cleaned)) {
+    throw new Error('Recursive CTE queries must include an explicit LIMIT clause.');
   }
   return cleaned;
 }
@@ -131,9 +143,12 @@ export default definePlugin({
         async queryReadOnlyAsync({ dbPath, sql, limit = 50 } = {}) {
           const safeSql = assertReadOnlySql(sql);
           const maxRows = Math.max(1, Math.min(200, Number(limit) || 50));
+          const wrappedSql = /^select\b/i.test(safeSql)
+            ? `SELECT * FROM (${safeSql}) AS _q LIMIT ${maxRows + 1}`
+            : safeSql;
           const db = await openReadOnlyDb(dbPath);
           try {
-            const rows = db.all(safeSql);
+            const rows = db.all(wrappedSql);
             return {
               engine: db.engine,
               totalMatched: rows.length,

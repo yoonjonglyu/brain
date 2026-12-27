@@ -10,6 +10,7 @@ import { JobQueue } from '../queue/job-queue.js';
 import { JobWorkerPool } from '../queue/job-worker.js';
 import { TenantStore } from '../tenant/tenant-store.js';
 import { resolveAuthRequired, resolveServerToken, verifyAuth } from '../../middleware/auth.js';
+import { resolveCorsOrigin } from '../../middleware/http-utils.js';
 import type { WsClientMessage, WsServerMessage, JobEvent } from '../types.js';
 
 const MAX_WS_PAYLOAD_BYTES = 2 * 1024 * 1024; // 2MB per frame / buffer cap
@@ -158,6 +159,12 @@ export class WsConnection extends EventEmitter {
         rawPayload.copy(unmasked);
       }
 
+      if (opcode >= 0x08 && payloadLen > 125) {
+        this.emit('error', new Error('Control frame payload exceeds 125 bytes'));
+        this.closeWithCode(1002, 'Protocol error');
+        return;
+      }
+
       // Handle Opcode
       if (opcode === 0x08) {
         // Close frame
@@ -226,6 +233,18 @@ export class AgentWebSocketGateway {
     }
 
     // Security: verify remote access authentication and capture tenant identity for this socket
+    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    if (originHeader && !resolveCorsOrigin(originHeader)) {
+      socket.write(
+        'HTTP/1.1 403 Forbidden\r\n' +
+        'Content-Type: application/json\r\n' +
+        'Connection: close\r\n\r\n' +
+        '{"error":"Forbidden: Origin not allowed for WebSocket upgrade","code":"ORIGIN_FORBIDDEN"}\r\n'
+      );
+      socket.destroy();
+      return;
+    }
+
     const authRequired = resolveAuthRequired() || process.env.BRAIN_REQUIRE_AUTH === 'true';
     const parsedUrl = url.parse(reqUrl, true);
     const serverToken = resolveServerToken();

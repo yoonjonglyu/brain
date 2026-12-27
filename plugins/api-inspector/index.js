@@ -1,4 +1,48 @@
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import { definePlugin } from '@ryuislabs/brain-plugin-sdk';
+
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+
+function isPrivateIp(ip) {
+  const clean = String(ip || '').trim().replace(/^\[|\]$/g, '').split('%')[0];
+  const ver = net.isIP(clean);
+  if (ver === 4) {
+    const p = clean.split('.').map(Number);
+    if (p[0] === 0 || p[0] === 10 || p[0] === 127 || p[0] >= 224) return true;
+    if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return true;
+    if (p[0] === 169 && p[1] === 254) return true;
+    if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return true;
+    if (p[0] === 192 && p[1] === 168) return true;
+    return false;
+  }
+  if (ver === 6) {
+    const l = clean.toLowerCase();
+    return l === '::' || l === '::1' || l.startsWith('fe80:') || l.startsWith('fc') || l.startsWith('fd') || l.startsWith('ff') || l.startsWith('::ffff:');
+  }
+  return true;
+}
+
+async function readBoundedText(res, maxBytes = MAX_RESPONSE_BYTES) {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        throw new Error(`Response body exceeded ${maxBytes} bytes limit.`);
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
 
 export function inferJsonSchema(value, depth = 0) {
   if (depth > 5) return { type: 'any' };
@@ -21,10 +65,24 @@ export function inferJsonSchema(value, depth = 0) {
   return { type: t };
 }
 
-function validateUrl(rawUrl) {
+async function validateUrl(rawUrl) {
   const u = new URL(String(rawUrl || ''));
   if (u.protocol !== 'http:' && u.protocol !== 'https:') {
     throw new Error(`Only http/https endpoints are supported: ${rawUrl}`);
+  }
+  const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    throw new Error(`Security Violation: SSRF blocked internal hostname '${host}'.`);
+  }
+  if (net.isIP(host) !== 0) {
+    if (isPrivateIp(host)) throw new Error(`Security Violation: SSRF blocked private IP '${host}'.`);
+  } else {
+    const addrs = await dns.lookup(host, { all: true });
+    for (const rec of addrs) {
+      if (isPrivateIp(rec.address)) {
+        throw new Error(`Security Violation: SSRF blocked '${host}' resolving to private IP '${rec.address}'.`);
+      }
+    }
   }
   return u.toString();
 }
@@ -74,7 +132,7 @@ export default definePlugin({
       ],
       execute: {
         async probeEndpointAsync({ url, method = 'GET', headers = {}, body, timeoutMs = 10_000 } = {}) {
-          const safeUrl = validateUrl(url);
+          const safeUrl = await validateUrl(url);
           const upperMethod = String(method || 'GET').toUpperCase();
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), Math.max(1000, Math.min(30_000, Number(timeoutMs) || 10_000)));
@@ -94,13 +152,14 @@ export default definePlugin({
             }
             const res = await fetch(safeUrl, {
               method: upperMethod,
+              redirect: 'error',
               headers: reqHeaders,
               body: reqBody,
               signal: controller.signal,
             });
             const latencyMs = Date.now() - startedAt;
             const contentType = res.headers.get('content-type') || '';
-            const rawText = upperMethod === 'HEAD' ? '' : await res.text();
+            const rawText = upperMethod === 'HEAD' ? '' : await readBoundedText(res);
             let schema = null;
             if (contentType.includes('json') || rawText.trim().startsWith('{') || rawText.trim().startsWith('[')) {
               try {

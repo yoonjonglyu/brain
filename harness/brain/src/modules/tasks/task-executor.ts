@@ -63,6 +63,8 @@ export async function executeAssistantTask(
   if (task.metadata?.requireHitl !== true) {
     session.context.unattended = true;
     if (task.cron) session.context.unattendedCron = true;
+  } else {
+    session.context.requireHitl = true;
   }
 
   if (task.profileId) {
@@ -353,6 +355,10 @@ export async function executeAssistantTask(
       }
       if ('unattendedCron' in session.context) {
         delete session.context.unattendedCron;
+        contextMutated = true;
+      }
+      if ('requireHitl' in session.context) {
+        delete session.context.requireHitl;
         contextMutated = true;
       }
       if (prevTimezone !== undefined) {

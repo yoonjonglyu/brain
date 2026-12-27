@@ -8,7 +8,14 @@ export const SECRET_PATTERNS = [
   /AQ\.[0-9A-Za-z._-]{12,}/g,
   /sk-[0-9A-Za-z_-]{12,}/g,
   /nvapi-[0-9A-Za-z_-]{12,}/g,
-  /ghp_[0-9A-Za-z]{16,}/g,
+  /gh[po]_[0-9A-Za-z]{16,}/g,
+  /github_pat_[0-9A-Za-z_]{16,}/g,
+  /xox[baprs]-[0-9A-Za-z-]{10,}/g,
+  /AKIA[0-9A-Z]{16}/g,
+  /hf_[0-9A-Za-z]{16,}/g,
+  /\d{8,12}:[A-Za-z0-9_-]{30,}/g,
+  /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
   /Bearer\s+[0-9A-Za-z._-]{16,}/gi,
 ];
 

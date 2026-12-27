@@ -117,7 +117,7 @@ async function runTests() {
     );
     const approveInterruptId = resApprove.interruptId!;
 
-    const resumeRes = await runner.resume(session, approveInterruptId, true, 'aways');
+    const resumeRes = await runner.resume(session, approveInterruptId, true, 'always', 'always');
     assert.strictEqual(session.interrupted, null, 'Session interrupt must be cleared');
     assert(resumeRes.output.includes('Version check result'), 'Execution resumed with tool execution output');
     const lastHistEntry = session.history[session.history.length - 1];
@@ -127,8 +127,10 @@ async function runTests() {
       'Resumed HITL turn must record original user input in session.history, not raw approval feedback'
     );
     assert.ok(
-      Array.isArray(session.context.approvedGrants) && session.context.approvedGrants.includes('shell.executeCommandAsync:bin:node'),
-      'Approved shell binary pattern grant must be recorded in session'
+      Array.isArray(session.context.approvedGrants) &&
+      session.context.approvedGrants.includes('shell.executeCommandAsync:node -v') &&
+      !session.context.approvedGrants.includes('shell.executeCommandAsync:bin:node'),
+      'Approved shell exact grant must be recorded without wildcard bin:node grant'
     );
     assert.ok(
       Array.isArray(session.context.ledger?.recentActions) &&
@@ -200,11 +202,16 @@ async function runTests() {
     assert.strictEqual(isReadOnlyShellCommand('git status && rm -rf /'), false, 'chained shell command must NOT be read-only');
 
     approvalGrantManager.clearGrants(session);
-    approvalGrantManager.recordApproval(session, {
-      skill: 'shell',
-      skillName: 'executeCommandAsync',
-      args: { command: 'git --version' },
-    });
+    approvalGrantManager.recordApproval(
+      session,
+      {
+        skill: 'shell',
+        skillName: 'executeCommandAsync',
+        args: { command: 'git --version' },
+      },
+      'session',
+      'session'
+    );
     assert.strictEqual(
       approvalGrantManager.isPreAuthorized(session, {
         skill: 'shell',
@@ -316,7 +323,11 @@ async function runTests() {
       '',
       'session'
     );
-    assert.ok((session.context.approvedGrants || []).includes('shell.executeCommandAsync:bin:node'), 'scope=session must store in session');
+    assert.ok(
+      (session.context.approvedGrants || []).includes('shell.executeCommandAsync:node -v') &&
+      !(session.context.approvedGrants || []).includes('shell.executeCommandAsync:bin:node'),
+      'scope=session must store exact command in session without wildcard bin:node grant'
+    );
     assert.strictEqual(approvalGrantManager.listGrants().length, 0, 'scope=session must NOT persist to global grants');
     console.log('  ✅ Hardline blocklist, /yolo turbo mode, once/session/always scopes & re-entrant /approve verified.\n');
 

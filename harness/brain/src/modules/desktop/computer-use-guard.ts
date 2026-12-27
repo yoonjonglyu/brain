@@ -43,9 +43,15 @@ const DEFAULT_BLOCKED_TITLE_PATTERNS = [
 const RISKY_HOTKEY_TOKENS = new Set([
   'ctrl+alt+del',
   'ctrl+alt+delete',
+  'ctrl+shift+esc',
   'win+l',
-  'alt+f4',
   'win+r',
+  'win+x',
+  'win+e',
+  'win+space',
+  'win+q',
+  'alt+win+esc',
+  'alt+f4',
 ]);
 
 export function normalizeHotkeyCombo(keys: string): string {

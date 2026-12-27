@@ -151,7 +151,7 @@ def _load_gnm_input(input_path: pathlib.Path) -> Dict[str, Any]:
             raise RuntimeError(
                 "Reading .npz GNM Body exports requires numpy (run inside a Python 3.12 uv venv)."
             ) from exc
-        data = np.load(str(input_path), allow_pickle=True)
+        data = np.load(str(input_path), allow_pickle=False)
         fps = float(data["fps"].item()) if "fps" in data else float(DEFAULT_FPS)
         joint_names = [str(n) for n in data["joint_names"]] if "joint_names" in data else list(GNM_TO_VRM1_BONE_MAP.keys())
         poses = data["poses"]  # shape (T, J, 3) axis-angle or (T, J*3)

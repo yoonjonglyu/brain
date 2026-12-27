@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 
 const { definePlugin } = await import('@ryuislabs/brain-plugin-sdk').catch(() => import('../sdk/index.js'));
 
@@ -57,6 +57,24 @@ function isProcessAlive(pid) {
   try {
     process.kill(pid, 0);
     return true;
+  } catch {
+    return false;
+  }
+}
+
+function isYongyeonProcess(pid) {
+  if (!pid || !Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    if (process.platform === 'win32') {
+      const out = execFileSync(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`],
+        { encoding: 'utf8', windowsHide: true, timeout: 3000 }
+      );
+      return /yongyeon/i.test(String(out || ''));
+    }
+    const out = execFileSync('ps', ['-p', String(pid), '-o', 'args='], { encoding: 'utf8', timeout: 3000 });
+    return /yongyeon/i.test(String(out || ''));
   } catch {
     return false;
   }
@@ -330,7 +348,7 @@ export default definePlugin({
           try { endpoint = resolveBaseUrl(); } catch (err) { return { success: false, online: false, error: err.message }; }
 
           const managedPid = readManagedPid();
-          if (!managedPid || !isProcessAlive(managedPid)) {
+          if (!managedPid || !isProcessAlive(managedPid) || !isYongyeonProcess(managedPid)) {
             removeManagedPid();
             const probe = await callYongyeon(endpoint.origin, '/api/world/state', { timeoutMs: 1000 });
             return {

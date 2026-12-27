@@ -3,7 +3,7 @@
 
 import crypto from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { transition } from './rules.js';
+import { sanitizePublicText, transition } from './rules.js';
 import { ZONE_MAP } from './seed.js';
 import { SqliteWorldStore } from '../store/sqlite-store.js';
 import { computePredictionError, simulateRollout } from '../world-model/rollout.js';
@@ -72,11 +72,21 @@ export class YongyeonKernel {
       for (const evaluation of sim.evaluations) {
         if (!evaluation.valid || !evaluation.actions.length) continue;
         const traceId = `ro_${crypto.randomUUID()}`;
+        const sanitizedActions = Array.isArray(evaluation.actions)
+          ? evaluation.actions.map((a) => {
+              if (!a || typeof a !== 'object') return a;
+              const copy = { ...a };
+              for (const k of ['text', 'message', 'note', 'goal', 'title', 'summary', 'description', 'bio']) {
+                if (typeof copy[k] === 'string') copy[k] = sanitizePublicText(copy[k], 240);
+              }
+              return copy;
+            })
+          : [];
         this.store.saveRolloutTrace({
           id: traceId,
           baseSeq: sim.baseSeq,
-          goal: sim.goal,
-          actions: evaluation.actions,
+          goal: sanitizePublicText(sim.goal || '', 240),
+          actions: sanitizedActions,
           predictedScore: evaluation.driveUtilityScore,
         });
         evaluation.traceId = traceId;

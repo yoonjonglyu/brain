@@ -88,6 +88,8 @@ function sendJson(res, status, body) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
   });
   res.end(payload);
 }
@@ -192,8 +194,30 @@ function createAvatarStore(dbPath) {
       return { buffer: fs.readFileSync(binPath), meta };
     },
     save(buffer, rawFilename) {
-      if (!Buffer.isBuffer(buffer) || buffer.length < 12 || buffer.subarray(0, 4).toString('ascii') !== 'glTF') {
+      if (!Buffer.isBuffer(buffer) || buffer.length < 20 || buffer.subarray(0, 4).toString('ascii') !== 'glTF') {
         throw new Error('Invalid VRM/GLB binary (missing glTF magic header)');
+      }
+      const gltfVersion = buffer.readUInt32LE(4);
+      const totalLen = buffer.readUInt32LE(8);
+      if (gltfVersion !== 2 || totalLen !== buffer.length) {
+        throw new Error('Invalid GLB v2 container header or truncated payload');
+      }
+      const chunk0Len = buffer.readUInt32LE(12);
+      const chunk0Type = buffer.readUInt32LE(16);
+      if (chunk0Type !== 0x4e4f534a || 20 + chunk0Len > buffer.length) {
+        throw new Error('Invalid GLB JSON chunk header');
+      }
+      let gltfJson;
+      try {
+        gltfJson = JSON.parse(buffer.subarray(20, 20 + chunk0Len).toString('utf8'));
+      } catch {
+        throw new Error('Invalid GLB JSON chunk');
+      }
+      const hasExternalUri = (arr) =>
+        Array.isArray(arr) &&
+        arr.some((item) => typeof item?.uri === 'string' && !item.uri.startsWith('data:'));
+      if (hasExternalUri(gltfJson?.buffers) || hasExternalUri(gltfJson?.images)) {
+        throw new Error('Security Violation: GLB/VRM with external buffer or image URIs is rejected');
       }
       const { filename, format } = sanitizeAvatarFilename(rawFilename);
       const meta = {
@@ -1186,7 +1210,7 @@ export function createYongyeonServer({
           }
           sendJson(res, 201, { ok: true, peer, token, world: kernel.getViewModel() });
         } catch (err) {
-          sendJson(res, 400, { ok: false, error: err?.message || 'Peer registration failed' });
+          sendJson(res, err?.statusCode || 400, { ok: false, error: err?.message || 'Peer registration failed' });
         }
         return;
       }
@@ -1704,11 +1728,21 @@ export function createYongyeonServer({
           res.writeHead(200, {
             'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
             'Cache-Control': cacheHeader,
+            'X-Content-Type-Options': 'nosniff',
+            'X-Frame-Options': 'SAMEORIGIN',
           });
           if (method === 'HEAD') {
             res.end();
           } else {
-            fs.createReadStream(resolved).pipe(res);
+            const stream = fs.createReadStream(resolved);
+            stream.on('error', () => {
+              if (!res.headersSent) {
+                sendJson(res, 500, { ok: false, error: 'Failed to read static asset' });
+              } else {
+                res.destroy();
+              }
+            });
+            stream.pipe(res);
           }
           return;
         }

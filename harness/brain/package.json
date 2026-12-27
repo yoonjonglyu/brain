@@ -109,10 +109,10 @@
     "@google/genai": "^2.9.0",
     "better-sqlite3": "^13.0.3",
     "dotenv": "^17.4.2",
-    "fast-xml-parser": "^5.10.1",
+    "fast-xml-parser": "^5.12.1",
     "node-telegram-bot-api": "^1.1.2",
     "openai": "^6.45.0",
     "tsx": "^4.23.15",
-    "zod": "^4.4.3"
+    "zod": "^4.6.6"
   }
 }

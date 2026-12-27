@@ -7,7 +7,7 @@
     {
       "name": "scheduleCronAsync",
       "description": "Register a new recurring cronjob with standard 5-part expression and optional multi-channel delivery.",
-      "riskTier": 2,
+      "riskTier": 4,
       "idempotent": false,
       "parameters": {
         "type": "object",
@@ -44,7 +44,7 @@
     {
       "name": "updateCronJobAsync",
       "description": "Update an existing active cronjob in place (profileId, schedule, prompt, script, noAgent, deliver, priority, catchUpPolicy, timezone, or name).",
-      "riskTier": 2,
+      "riskTier": 4,
       "idempotent": true,
       "parameters": {
         "type": "object",
@@ -80,7 +80,7 @@
     {
       "name": "triggerCronJobAsync",
       "description": "Manually trigger an immediate execution of a scheduled cronjob for testing. Always call this directly instead of shell.executeCommandAsync when asked to manually test/run a cronjob.",
-      "riskTier": 2,
+      "riskTier": 4,
       "idempotent": false,
       "parameters": {
         "type": "object",

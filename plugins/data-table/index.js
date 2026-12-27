@@ -64,11 +64,27 @@ export function parseTableText(raw, format = 'csv') {
   return { headers, rows };
 }
 
+const MAX_TABLE_FILE_BYTES = 5 * 1024 * 1024;
+const SENSITIVE_PATH_RE = /(?:^|[\\/])(?:\.ssh|\.aws|\.gnupg|\.azure|\.kube|\.docker|\.git|\.env(?:\.[^\\/]+)?|server\.token|mcp\.json|approval_grants\.json|yongyeon\.db|login data|cookies|web data|history|windows|system32|program files)(?:[\\/]|$)/i;
+
+function assertSafeTablePath(absPath) {
+  const norm = absPath.replace(/\\/g, '/').toLowerCase();
+  if (SENSITIVE_PATH_RE.test(norm) || /^\/(?:etc|proc|sys|dev|boot|root)(?:\/|$)/.test(norm)) {
+    throw new Error(`Security Violation: Refusing to read sensitive/system file '${absPath}'.`);
+  }
+  const st = fs.statSync(absPath);
+  if (!st.isFile()) throw new Error(`Path is not a file: ${absPath}`);
+  if (st.size > MAX_TABLE_FILE_BYTES) {
+    throw new Error(`File exceeds 5MB limit (${st.size} bytes): ${absPath}`);
+  }
+}
+
 function loadRows({ filePath, text, format }) {
   let raw = text;
   let fmt = format;
   if (filePath) {
     const abs = path.resolve(String(filePath));
+    assertSafeTablePath(abs);
     raw = fs.readFileSync(abs, 'utf8');
     if (!fmt) {
       const ext = path.extname(abs).toLowerCase();

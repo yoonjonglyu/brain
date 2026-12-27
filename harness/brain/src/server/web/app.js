@@ -819,7 +819,7 @@ function triggerHitlModal(payload) {
   hitlModal.style.display = 'flex';
 }
 
-btnHitlApprove.addEventListener('click', () => handleHitlDecision(true, 'always'));
+btnHitlApprove.addEventListener('click', () => handleHitlDecision(true, 'once'));
 if (btnHitlOnce) btnHitlOnce.addEventListener('click', () => handleHitlDecision(true, 'once'));
 if (btnHitlSession) btnHitlSession.addEventListener('click', () => handleHitlDecision(true, 'session'));
 btnHitlReject.addEventListener('click', () => handleHitlDecision(false));
@@ -842,7 +842,7 @@ async function handleHitlDecision(approved, scope) {
         interruptId,
         locale: currentLocale,
         approved,
-        scope: approved ? (scope || 'always') : undefined,
+        scope: approved ? (scope || 'once') : undefined,
         feedback: feedback || (approved ? t('hitlApprovedNote') : t('hitlRejectedNote')),
       }),
     });

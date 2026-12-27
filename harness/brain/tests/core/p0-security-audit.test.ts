@@ -241,7 +241,39 @@ async function run() {
     assert.strictEqual(canRunSlashCommand('operator', '/desktop snap'), false, 'Operator must not run /desktop');
     assert.strictEqual(canRunSlashCommand('operator', '/cu status'), false, 'Operator must not run /cu');
     assert.strictEqual(canRunSlashCommand('operator', '/remote stop'), false, 'Operator must not run /remote');
+    assert.strictEqual(canRunSlashCommand('operator', '/rsi status'), false, 'Operator must not run /rsi');
+    assert.strictEqual(canRunSlashCommand('operator', '/cron list'), false, 'Operator must not run /cron');
+    assert.strictEqual(canRunSlashCommand('operator', '/task list'), false, 'Operator must not run /task');
+    assert.strictEqual(canRunSlashCommand('operator', '/self status'), false, 'Operator must not run /self');
     console.log('  ✅ 9. Read-only shell bypass hardening & desktop RBAC verified');
+  }
+
+  // 10. Phase 1 security audit regression checks (UNC/ADS, control-plane, scrubber, IPv6 SSRF, PowerShell -e, single &)
+  {
+    assert.strictEqual(pathGuard.isPathSafe('\\\\evil.example\\share\\file.txt').isSafe, false, 'UNC path must be blocked');
+    assert.strictEqual(pathGuard.isPathSafe('notes.txt:hidden').isSafe, false, 'NTFS ADS path must be blocked');
+    assert.strictEqual(pathGuard.isPathSafe('server.token').isSafe, false, 'server.token must be protected');
+    assert.strictEqual(pathGuard.isPathSafe('.npmrc').isSafe, false, '.npmrc must be protected');
+    assert.strictEqual(pathGuard.isPathSafe('yongyeon.db').isSafe, false, 'yongyeon.db must be protected');
+
+    assert.strictEqual(isReadOnlyShellCommand('ls & node -e "1"'), false, 'Single & must be split/checked');
+    assert.strictEqual(isReadOnlyShellCommand('powershell -e UwB0AGEAcgB0AA=='), false, 'PowerShell -e must not be read-only');
+    assert.strictEqual(isReadOnlyShellCommand('Get-ItemProperty HKLM:\\Software'), false, 'Get-ItemProperty must not be read-only');
+    assert.strictEqual(isReadOnlyShellCommand('npm run build'), false, 'npm run must not be read-only');
+
+    // Secret scrubber check
+    const { scrubSecretsFromText } = await import('../../src/infra/secret-scrubber.js');
+    const leaked = 'key=sk-1234567890abcdefghijklmnop token=123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef';
+    const scrubbed = scrubSecretsFromText(leaked);
+    assert.ok(!scrubbed.includes('sk-1234567890'), 'OpenAI-style key must be scrubbed');
+    assert.ok(!scrubbed.includes('123456789:ABCDEF'), 'Telegram token must be scrubbed');
+
+    // IPv6 NAT64 / 6to4 SSRF check
+    const { isPrivateOrReservedIp } = await import('../../src/guards/ssrf-guard.js');
+    assert.strictEqual(isPrivateOrReservedIp('64:ff9b::169.254.169.254'), true, 'NAT64 metadata IP must be blocked');
+    assert.strictEqual(isPrivateOrReservedIp('2002:7f00:0001::'), true, '6to4 loopback must be blocked');
+    assert.strictEqual(isPrivateOrReservedIp('100::1'), true, 'Discard-only IPv6 must be blocked');
+    console.log('  ✅ 10. Phase 1 security audit regression checks verified');
   }
 
   console.log('\n🎉 ALL P0 SECURITY & INTEGRITY VERIFICATION CHECKS PASSED!\n');

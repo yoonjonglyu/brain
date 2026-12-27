@@ -261,7 +261,21 @@ export const shell = {
       return { success: false, error: `Task ${taskId} is not running or stdin is closed` };
     }
 
-    task.child.stdin.write(input + '\n');
+    const inputStr = String(input ?? '');
+    const hardline = approvalGrantManager.checkHardlineBlock({
+      skill: 'shell',
+      skillName: 'executeCommandAsync',
+      args: { command: inputStr },
+    });
+    if (hardline.blocked) {
+      return { success: false, error: `Security Violation: ${hardline.reason}` };
+    }
+    const pathCheck = pathGuard.isShellCommandPathSafe(inputStr);
+    if (!pathCheck.isSafe) {
+      return { success: false, error: `Security Violation: ${pathCheck.reason}` };
+    }
+
+    task.child.stdin.write(inputStr + '\n');
     return { success: true, taskId, message: 'Input delivered to task stdin' };
   },
 

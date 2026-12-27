@@ -2,12 +2,13 @@
 // Persistent Hidden Win32 + UIA PowerShell Bridge Executor for Windows Desktop Control
 
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import readline from 'readline';
 import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
 import logger from '../../infra/log/index.js';
+import PATHS from '../../infra/paths.js';
+import envSanitizer from '../../core/sandbox/env-sanitizer.js';
 import type {
   DesktopExecutor,
   DesktopPoint,
@@ -25,11 +26,25 @@ export function toArray<T>(val: any): T[] {
 }
 
 function ensureBridgeScriptFile(): string {
-  const hash = crypto.createHash('sha256').update(POWERSHELL_BRIDGE_SCRIPT).digest('hex').slice(0, 12);
-  const scriptPath = path.join(os.tmpdir(), `brain-desktop-bridge-${hash}.ps1`);
-  if (!fs.existsSync(scriptPath)) {
-    const crlf = POWERSHELL_BRIDGE_SCRIPT.replace(/\r?\n/g, '\r\n');
-    fs.writeFileSync(scriptPath, '\uFEFF' + crlf, 'utf8');
+  const fullHash = crypto.createHash('sha256').update(POWERSHELL_BRIDGE_SCRIPT).digest('hex');
+  const shortHash = fullHash.slice(0, 12);
+  const bridgeDir = path.join(PATHS.data, 'desktop-bridge');
+  fs.mkdirSync(bridgeDir, { recursive: true, mode: 0o700 });
+  const scriptPath = path.join(bridgeDir, `brain-desktop-bridge-${shortHash}.ps1`);
+  const expectedContent = '\uFEFF' + POWERSHELL_BRIDGE_SCRIPT.replace(/\r?\n/g, '\r\n');
+  let needsWrite = true;
+  if (fs.existsSync(scriptPath)) {
+    try {
+      const existing = fs.readFileSync(scriptPath, 'utf8');
+      const existingHash = crypto.createHash('sha256').update(existing).digest('hex');
+      const expectedHash = crypto.createHash('sha256').update(expectedContent).digest('hex');
+      needsWrite = existingHash !== expectedHash;
+    } catch {
+      needsWrite = true;
+    }
+  }
+  if (needsWrite) {
+    fs.writeFileSync(scriptPath, expectedContent, { encoding: 'utf8', mode: 0o600 });
   }
   return scriptPath;
 }
@@ -73,7 +88,7 @@ export class WindowsBridgeExecutor implements DesktopExecutor {
       const child = spawn(
         'powershell.exe',
         ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
-        { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }
+        { windowsHide: true, env: envSanitizer.sanitize(), stdio: ['pipe', 'pipe', 'pipe'] }
       );
       this.proc = child;
       this.syncWorkerRef();

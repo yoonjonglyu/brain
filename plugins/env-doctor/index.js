@@ -148,12 +148,13 @@ export default definePlugin({
           };
         },
         async checkPortAvailabilityAsync({ ports = [], host = '127.0.0.1' } = {}) {
+          const safeHost = host === '::1' ? '::1' : '127.0.0.1';
           const validPorts = (Array.isArray(ports) ? ports : [])
             .map((p) => Number(p))
             .filter((p) => Number.isInteger(p) && p > 0 && p <= 65535)
             .slice(0, 20);
-          const results = await Promise.all(validPorts.map((p) => probePort(p, String(host || '127.0.0.1'))));
-          return { host, results };
+          const results = await Promise.all(validPorts.map((p) => probePort(p, safeHost)));
+          return { host: safeHost, results };
         },
         async inspectProjectRuntimeAsync({ rootDir } = {}) {
           const absRoot = path.resolve(String(rootDir || process.cwd()));

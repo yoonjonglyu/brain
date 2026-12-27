@@ -1,4 +1,58 @@
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import { definePlugin } from '@ryuislabs/brain-plugin-sdk';
+
+const MAX_FEED_BYTES = 2 * 1024 * 1024;
+
+function isPrivateIp(ip) {
+  const clean = String(ip || '').trim().replace(/^\[|\]$/g, '').split('%')[0];
+  const ver = net.isIP(clean);
+  if (ver === 4) {
+    const p = clean.split('.').map(Number);
+    if (p[0] === 0 || p[0] === 10 || p[0] === 127 || p[0] >= 224) return true;
+    if (p[0] === 100 && p[1] >= 64 && p[1] <= 127) return true;
+    if (p[0] === 169 && p[1] === 254) return true;
+    if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return true;
+    if (p[0] === 192 && p[1] === 168) return true;
+    return false;
+  }
+  if (ver === 6) {
+    const l = clean.toLowerCase();
+    return l === '::' || l === '::1' || l.startsWith('fe80:') || l.startsWith('fc') || l.startsWith('fd') || l.startsWith('ff') || l.startsWith('::ffff:');
+  }
+  return true;
+}
+
+function sanitizeFeedLink(rawLink) {
+  if (!rawLink) return '';
+  try {
+    const u = new URL(String(rawLink).trim());
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+async function readBoundedText(res, maxBytes = MAX_FEED_BYTES) {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        throw new Error(`Feed response exceeded ${maxBytes} bytes limit.`);
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
 
 function decodeXmlEntities(str) {
   return String(str || '')
@@ -39,7 +93,8 @@ export function parseFeedXml(xml, { limit = 20, keyword = '' } = {}) {
   while ((m = itemRegex.exec(raw)) !== null) {
     const block = m[1];
     const title = extractTag(block, 'title');
-    const link = isAtom ? extractAtomLink(block) : extractTag(block, 'link');
+    const rawLink = isAtom ? extractAtomLink(block) : extractTag(block, 'link');
+    const link = sanitizeFeedLink(rawLink);
     const publishedAt = isAtom
       ? extractTag(block, 'published') || extractTag(block, 'updated')
       : extractTag(block, 'pubDate') || extractTag(block, 'dc:date');
@@ -72,10 +127,24 @@ export function parseFeedXml(xml, { limit = 20, keyword = '' } = {}) {
   };
 }
 
-function validateHttpUrl(rawUrl) {
+async function validateHttpUrl(rawUrl) {
   const parsed = new URL(String(rawUrl || ''));
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error(`Only http/https feed URLs are allowed: ${rawUrl}`);
+  }
+  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    throw new Error(`Security Violation: SSRF blocked internal hostname '${host}'.`);
+  }
+  if (net.isIP(host) !== 0) {
+    if (isPrivateIp(host)) throw new Error(`Security Violation: SSRF blocked private IP '${host}'.`);
+  } else {
+    const addrs = await dns.lookup(host, { all: true });
+    for (const rec of addrs) {
+      if (isPrivateIp(rec.address)) {
+        throw new Error(`Security Violation: SSRF blocked '${host}' resolving to private IP '${rec.address}'.`);
+      }
+    }
   }
   return parsed.toString();
 }
@@ -144,18 +213,19 @@ export default definePlugin({
           return parseFeedXml(xml, { limit, keyword });
         },
         async fetchFeedAsync({ url, limit = 15, keyword = '', timeoutMs = 10_000 } = {}) {
-          const safeUrl = validateHttpUrl(url);
+          const safeUrl = await validateHttpUrl(url);
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), Math.max(1000, Math.min(30_000, Number(timeoutMs) || 10_000)));
           try {
             const res = await fetch(safeUrl, {
+              redirect: 'error',
               signal: controller.signal,
               headers: { 'User-Agent': 'ryuis-brain-rss-briefing/0.1.0' },
             });
             if (!res.ok) {
               throw new Error(`HTTP ${res.status} fetching feed ${safeUrl}`);
             }
-            const xml = await res.text();
+            const xml = await readBoundedText(res);
             return { url: safeUrl, ...parseFeedXml(xml, { limit, keyword }) };
           } finally {
             clearTimeout(timer);

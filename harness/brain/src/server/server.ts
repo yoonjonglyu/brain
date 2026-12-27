@@ -145,7 +145,10 @@ export class BrainServer {
           console.log(`📡 Remote Access Binding:    0.0.0.0:${this.port} (All network interfaces)`);
         }
         if (this.authRequired) {
-          console.log(`🔑 Server Auth Token:        ${this.serverToken}`);
+          const masked = this.serverToken && this.serverToken.length > 8
+            ? `${this.serverToken.slice(0, 4)}***${this.serverToken.slice(-4)}`
+            : '***';
+          console.log(`🔑 Server Auth Token:        ${masked} (full token stored in ~/.brain/data/server.token)`);
           console.log(`🔗 Web Dashboard URL:        http://${displayHost}:${this.port}/ (authenticate with x-brain-token / Authorization Bearer header)`);
         }
         console.log(`📡 REST API & HITL Broker:    http://${displayHost}:${this.port}/v1/`);

@@ -7,7 +7,11 @@ services:
     container_name: brain-web
     restart: unless-stopped
     ports:
-      - "3199:3199"
+      - "127.0.0.1:3199:3199"
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - "ALL"
     volumes:
       - brain-data:/home/brain/.brain
       - ./:/workspace
@@ -40,6 +44,10 @@ services:
       dockerfile: Dockerfile
     container_name: brain-gateway
     restart: unless-stopped
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - "ALL"
     volumes:
       - brain-data:/home/brain/.brain
       - ./:/workspace

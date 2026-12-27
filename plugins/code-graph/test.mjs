@@ -82,7 +82,8 @@ test('code-graph indexes files, resolves TS .js imports, detects cycles, impact,
     assert.equal(indexed.success, true);
     assert.equal(indexed.stats.files, 5);
     assert.ok(indexed.stats.symbols >= 6);
-    assert.ok(fs.existsSync(cachePath));
+    assert.equal(indexed.savedTo, null);
+    assert.equal(fs.existsSync(cachePath), false);
 
     const search = await exec.searchSymbolsAsync({ rootDir: root, query: 'formatLabel' });
     assert.equal(search.success, true);

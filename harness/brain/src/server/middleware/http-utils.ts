@@ -37,7 +37,12 @@ export function applyCorsHeaders(req: http.IncomingMessage, res: http.ServerResp
 }
 
 export function sendJson(res: http.ServerResponse, statusCode: number, data: any): void {
-  res.writeHead(statusCode, { 'Content-Type': 'application/json' });
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+  });
   res.end(JSON.stringify(data));
 }
 

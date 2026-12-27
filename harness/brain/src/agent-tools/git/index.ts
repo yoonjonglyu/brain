@@ -4,11 +4,12 @@
 import { execFile } from 'child_process';
 import logger from '../../infra/log/index.js';
 import pathGuard from '../../guards/path-guard.js';
+import envSanitizer from '../../core/sandbox/env-sanitizer.js';
 
 function runGit(args: string[] = []): Promise<{ success: boolean; stdout: string; stderr: string; exitCode: number }> {
   return new Promise((resolve) => {
     const cwd = pathGuard.getWorkspaceRoot();
-    execFile('git', args, { cwd, windowsHide: true }, (err: any, stdout, stderr) => {
+    execFile('git', args, { cwd, env: envSanitizer.sanitize(), windowsHide: true }, (err: any, stdout, stderr) => {
       resolve({
         success: !err,
         stdout: (stdout || '').trimEnd(),

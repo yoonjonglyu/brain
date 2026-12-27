@@ -236,7 +236,7 @@ test('HttpMcpTransport preserves Mcp-Session-Id header and honors caller AbortSi
   }) as any;
 
   try {
-    const transport = new HttpMcpTransport('https://example.test/mcp');
+    const transport = new HttpMcpTransport('http://127.0.0.1:38080/mcp');
     const first = await transport.request('initialize', {});
     assert.strictEqual(first.ok, true);
     assert.strictEqual(transport.getSessionId(), 'sess-abc-123');
@@ -287,7 +287,7 @@ test('Streamable HTTP consumes only the correlated SSE response without waiting 
     }), { headers: { 'content-type': 'text/event-stream' } });
   }) as any;
   try {
-    const transport = new HttpMcpTransport('https://example.test/mcp');
+    const transport = new HttpMcpTransport('http://127.0.0.1:38080/mcp');
     transport.onNotification(() => { notified = true; });
     assert.deepStrictEqual(await transport.request('tools/list'), { ok: true });
     assert.ok(notified);

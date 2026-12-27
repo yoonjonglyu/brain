@@ -2,6 +2,7 @@
 
 import type { ToolMiddleware, ToolCallContext, MiddlewareAction } from '../../kernel/contracts/middleware.js';
 import type { ToolCallParsed } from '../../protocol/parser.js';
+import { scrubSecretsDeep } from '../../infra/secret-scrubber.js';
 
 export class ToolPipeline {
   private _middlewares: ToolMiddleware[] = [];
@@ -61,7 +62,7 @@ export class ToolPipeline {
       }
     }
 
-    return currentResult;
+    return scrubSecretsDeep(currentResult);
   }
 }
 

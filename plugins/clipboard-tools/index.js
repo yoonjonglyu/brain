@@ -6,7 +6,10 @@ import { definePlugin } from '@ryuislabs/brain-plugin-sdk';
 const execFileAsync = promisify(execFile);
 
 const SECRET_PATTERNS = [
-  /\b(?:sk-[a-zA-Z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[a-zA-Z0-9]{20,}|bk_live_[a-zA-Z0-9_-]{12,})\b/g,
+  /\b(?:sk-[a-zA-Z0-9_-]{16,}|sk-ant-[a-zA-Z0-9_-]{16,}|sk-proj-[a-zA-Z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[a-zA-Z0-9]{20,}|gho_[a-zA-Z0-9]{20,}|github_pat_[0-9A-Za-z_]{20,}|xox[baprs]-[0-9A-Za-z-]{10,}|xapp-[0-9A-Za-z-]{20,}|AKIA[0-9A-Z]{16}|hf_[0-9A-Za-z]{20,}|bk_live_[a-zA-Z0-9_-]{12,})\b/g,
+  /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
+  /\b\d{8,12}:[A-Za-z0-9_-]{30,}\b/g,
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
   /(Bearer\s+)[A-Za-z0-9._-]{16,}/gi,
 ];
 
@@ -49,7 +52,6 @@ export default definePlugin({
             type: 'object',
             properties: {
               maxChars: { type: 'number', description: 'Max characters to return (default 4000).' },
-              maskSecrets: { type: 'boolean', description: 'Redact API keys and Bearer tokens (default true).' },
             },
           },
         },
@@ -68,7 +70,7 @@ export default definePlugin({
         },
       ],
       execute: {
-        async readClipboardAsync({ maxChars = 4000, maskSecrets = true } = {}) {
+        async readClipboardAsync({ maxChars = 4000 } = {}) {
           const platform = os.platform();
           let raw = '';
           if (platform === 'win32') {
@@ -87,11 +89,8 @@ export default definePlugin({
           }
           const limit = Math.max(100, Math.min(20_000, Number(maxChars) || 4000));
           const sliced = raw.slice(0, limit);
-          if (maskSecrets !== false) {
-            const res = maskSensitiveClipboardText(sliced);
-            return { platform, length: raw.length, truncated: raw.length > limit, redactedCount: res.redactedCount, text: res.text };
-          }
-          return { platform, length: raw.length, truncated: raw.length > limit, redactedCount: 0, text: sliced };
+          const res = maskSensitiveClipboardText(sliced);
+          return { platform, length: raw.length, truncated: raw.length > limit, redactedCount: res.redactedCount, text: res.text };
         },
         async writeClipboardAsync({ text } = {}) {
           const value = String(text ?? '');

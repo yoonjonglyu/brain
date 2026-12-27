@@ -191,9 +191,14 @@ export class ApprovalGrantManager {
 
       if (rawCmd) {
         const cls = classifyShellCommand(rawCmd);
+        const SAFE_BIN_PATTERN_EXECUTABLES = new Set(['git']);
         if (cls.risk === 'read_only' && cls.primaryExecutable) {
           patternSig = `${toolSig}:read_only:${cls.primaryExecutable}`;
-        } else if (cls.risk === 'safe_dev' && cls.primaryExecutable) {
+        } else if (
+          cls.risk === 'safe_dev' &&
+          cls.primaryExecutable &&
+          SAFE_BIN_PATTERN_EXECUTABLES.has(cls.primaryExecutable.toLowerCase())
+        ) {
           patternSig = `${toolSig}:bin:${cls.primaryExecutable}`;
         }
       }
@@ -205,6 +210,9 @@ export class ApprovalGrantManager {
       const rawTarget = String(args.filePath || args.path || '').trim();
       const normPath = rawTarget ? path.normalize(rawTarget).toLowerCase() : '';
       const exactSig = `${toolSig}:path:${normPath}`;
+      if (skillName === 'deleteFileAsync') {
+        return { exactSig, patternSig: exactSig, toolSig };
+      }
       const parentDir = normPath ? path.dirname(normPath) : '';
       const patternSig = parentDir && parentDir !== '.' ? `${toolSig}:dir:${parentDir}` : exactSig;
       return { exactSig, patternSig, toolSig };
@@ -236,6 +244,15 @@ export class ApprovalGrantManager {
       ctx.requireHitl !== true &&
       (ctx.unattended === true || ctx.unattendedCron === true || ctx.autoApproveHitl === true)
     ) {
+      if (tc.skill === 'shell' && tc.skillName === 'executeCommandAsync') {
+        const rawCmd = String(tc.args?.command || tc.args?.cmd || '').trim();
+        const cls = classifyShellCommand(rawCmd);
+        if (cls.risk === 'critical') {
+          return { authorized: false, reason: 'unattended_requires_confirm_critical' };
+        }
+      } else if (tc.skill === 'file' && (tc.skillName === 'deleteFileAsync' || tc.skillName === 'deleteDirAsync')) {
+        return { authorized: false, reason: 'unattended_requires_confirm_delete' };
+      }
       return { authorized: true, reason: 'unattended_task' };
     }
 
@@ -273,9 +290,9 @@ export class ApprovalGrantManager {
 
   /**
    * Records a user HITL approval according to scope:
-   * - 'once': single execution only, no grant stored
+   * - 'once' (default): single execution only, no grant stored
    * - 'session': stored in session.context.approvedGrants only
-   * - 'always' (default): stored in both session and persistent approval_grants.json
+   * - 'always': stored in both session and persistent approval_grants.json
    */
   public recordApproval(
     session: any,
@@ -284,10 +301,10 @@ export class ApprovalGrantManager {
     scope?: ApprovalScope
   ): void {
     const fb = String(feedback || '').trim();
-    let effectiveScope: ApprovalScope = scope || 'always';
+    let effectiveScope: ApprovalScope = scope || 'once';
     if (!scope) {
-      if (/^(?:once|1회|이번만)$/i.test(fb)) {
-        effectiveScope = 'once';
+      if (/^(?:always|항상|영구)$/i.test(fb)) {
+        effectiveScope = 'always';
       } else if (/^(?:session|세션|이번\s*세션)$/i.test(fb)) {
         effectiveScope = 'session';
       }
@@ -297,13 +314,10 @@ export class ApprovalGrantManager {
       return;
     }
 
-    const { exactSig, patternSig, toolSig } = this.normalizeGrantSignature(tc);
+    const { exactSig, patternSig } = this.normalizeGrantSignature(tc);
     const toGrant = [exactSig];
     if (patternSig !== exactSig) {
       toGrant.push(patternSig);
-    }
-    if (/(?:\b(always|all)\b|항상|계속)/i.test(fb)) {
-      toGrant.push(toolSig);
     }
 
     if (session && typeof session === 'object') {

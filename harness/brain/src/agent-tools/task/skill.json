@@ -7,7 +7,7 @@
     {
       "name": "enqueueTaskAsync",
       "description": "Enqueue a background autonomous task for asynchronous execution.",
-      "riskTier": 2,
+      "riskTier": 4,
       "idempotent": false,
       "parameters": {
         "type": "object",

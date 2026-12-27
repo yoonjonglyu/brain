@@ -102,6 +102,12 @@ export function createPassportAuthority({ store = null } = {}) {
     if (record.revoked) {
       return { ok: false, status: 403, error: 'Passport has been revoked' };
     }
+    if (record.usedAt) {
+      return { ok: false, status: 403, error: 'Passport has already been used' };
+    }
+    if (payload.zone && payload.zone !== 'courtyard') {
+      return { ok: false, status: 403, error: 'Passport zone must be courtyard' };
+    }
     if (record.issuerPubKey !== issuerPubKey) {
       return { ok: false, status: 403, error: 'Issuer public key mismatch' };
     }
@@ -122,6 +128,14 @@ export function createPassportAuthority({ store = null } = {}) {
       }
     } catch {
       return { ok: false, status: 403, error: 'Signature verification failed' };
+    }
+    if (store?.markPassportUsed) {
+      const marked = store.markPassportUsed(passportId, new Date(nowMs).toISOString());
+      if (!marked) {
+        return { ok: false, status: 403, error: 'Passport has already been used' };
+      }
+    } else {
+      record.usedAt = new Date(nowMs).toISOString();
     }
     return {
       ok: true,

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { definePlugin } from '@ryuislabs/brain-plugin-sdk';
 import { CodeGraph } from './src/graph.js';
 
@@ -5,9 +6,20 @@ export { CodeGraph } from './src/graph.js';
 export { parseSourceFile } from './src/parser.js';
 
 const graphCache = new Map();
+const SENSITIVE_DIR_RE = /(?:^|[\\/])(?:\.ssh|\.aws|\.gnupg|\.azure|\.kube|\.docker|\.git|\.brain|windows|system32)(?:[\\/]|$)/i;
+const POSIX_SYSTEM_ROOT_RE = /^\/(?:etc|proc|sys|dev|boot|root)(?:\/|$)/i;
+
+function assertSafeRootDir(rootDir) {
+  const dir = path.resolve(String(rootDir || process.cwd()));
+  const norm = dir.replace(/\\/g, '/');
+  if (SENSITIVE_DIR_RE.test(norm) || POSIX_SYSTEM_ROOT_RE.test(norm)) {
+    throw new Error(`Security Violation: Refusing to index sensitive/system directory '${dir}'.`);
+  }
+  return dir;
+}
 
 function getOrBuildGraph({ rootDir, maxFiles, excludeDirs, forceRefresh = false } = {}) {
-  const dir = String(rootDir || process.cwd());
+  const dir = assertSafeRootDir(rootDir);
   const existing = graphCache.get(dir);
   if (existing && !forceRefresh) return existing;
 
@@ -43,7 +55,6 @@ export default definePlugin({
               rootDir: { type: 'string', description: 'Repository root directory path.' },
               maxFiles: { type: 'number', description: 'Maximum number of source files to index (default 2000).' },
               excludeDirs: { type: 'array', items: { type: 'string' }, description: 'Extra directory names to skip.' },
-              cachePath: { type: 'string', description: 'Optional JSON path to persist the serialized graph.' },
             },
             required: ['rootDir'],
           },
@@ -141,13 +152,12 @@ export default definePlugin({
         },
       ],
       execute: {
-        async indexRepositoryAsync({ rootDir, maxFiles, excludeDirs, cachePath }) {
+        async indexRepositoryAsync({ rootDir, maxFiles, excludeDirs }) {
           const graph = getOrBuildGraph({ rootDir, maxFiles, excludeDirs, forceRefresh: true });
-          const savedTo = cachePath ? graph.saveCache(cachePath) : null;
           return {
             success: true,
             stats: graph.stats,
-            savedTo,
+            savedTo: null,
             summary: graph.getArchitectureSummary({ topN: 5 }),
           };
         },

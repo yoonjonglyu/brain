@@ -124,7 +124,6 @@ function resolveGeminiApiKey() {
   if (direct) return direct;
   const candidates = [
     process.env.BRAIN_HOME ? path.join(process.env.BRAIN_HOME, '.env') : null,
-    process.platform === 'win32' ? 'E:\\.brain\\.env' : null,
     path.join(os.homedir(), '.brain', '.env'),
   ].filter(Boolean);
   for (const p of candidates) {
@@ -370,6 +369,7 @@ async function synthesizeCustomUrl(text, { voice, rate, timeoutMs }) {
   }
   const res = await fetch(url, {
     method: 'POST',
+    redirect: 'error',
     headers,
     body: JSON.stringify({
       input: text,
@@ -392,8 +392,11 @@ async function synthesizeCustomCmd(text, { timeoutMs }) {
   if (!rawCmd) return null;
   const outPath = makeTempFile('wav');
   try {
+    // Avoid interpolating untrusted paths into cmd.exe/sh; pass YONGYEON_TTS_OUT & YONGYEON_TTS_TEXT via env only.
     const usesOut = rawCmd.includes('{out}');
-    const cmdText = usesOut ? rawCmd.replaceAll('{out}', outPath) : rawCmd;
+    const cmdText = usesOut
+      ? rawCmd.replaceAll('{out}', process.platform === 'win32' ? '"%YONGYEON_TTS_OUT%"' : '"$YONGYEON_TTS_OUT"')
+      : rawCmd;
     const isWin = process.platform === 'win32';
     const res = await runProcessWithTimeout(
       isWin ? 'cmd.exe' : 'sh',
@@ -485,7 +488,7 @@ async function synthesizeEdgeTts(text, edgeCmd, { voice, rate, pitch, timeoutMs 
       '--voice', chosenVoice,
       '--rate', rateToEdgePercent(effRate),
       '--pitch', pitchToEdgeHz(effPitch),
-      '--text', text,
+      `--text=${text}`,
       '--write-media', outPath,
     ];
     const res = await runProcessWithTimeout(edgeCmd[0], args, { timeoutMs });

@@ -93,7 +93,7 @@ const CRITICAL_EXECUTABLES = new Set([
 ]);
 
 const CRITICAL_CONTENT_RE =
-  /(?:\b(?:remove-item|clear-content|invoke-webrequest|invoke-restmethod|invoke-expression|start-bitstransfer|bitsadmin|certutil\s+.*-urlcache)\b|\b(?:iwr|irm|iex)\s+|(?:^|[;&|]\s*)(?:rm|del|erase|rd|rmdir|curl|wget)\b|\s-(?:enc|encodedcommand)\b)/i;
+  /(?:\b(?:remove-item|clear-content|invoke-webrequest|invoke-restmethod|invoke-expression|start-bitstransfer|bitsadmin|certutil\s+.*-urlcache)\b|\b(?:iwr|irm|iex)\s+|(?:^|[;&|]\s*)(?:rm|del|erase|rd|rmdir|curl|wget)\b|\s-(?:e|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\b)/i;
 
 const READ_ONLY_EXECUTABLES = new Set([
   'get-childitem',
@@ -109,7 +109,6 @@ const READ_ONLY_EXECUTABLES = new Set([
   'get-date',
   'get-process',
   'get-service',
-  'get-itemproperty',
   'test-path',
   'resolve-path',
   'split-path',
@@ -218,7 +217,7 @@ export function unwrapShellWrapper(rawCmd: string): {
   let current = String(rawCmd || '').trim();
   for (let depth = 0; depth < 2; depth++) {
     const psMatch = current.match(
-      /^(?:powershell|pwsh)(?:\.exe)?\s+(?:-[a-z]+\s+(?:bypass|hidden|noninteractive|nologo|noprofile|\S+)\s+)*-(?:enc|encodedcommand)\b/i
+      /^(?:powershell|pwsh)(?:\.exe)?\s+(?:-[a-z]+\s+(?:bypass|hidden|noninteractive|nologo|noprofile|\S+)\s+)*-(?:e|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\b/i
     );
     if (psMatch) {
       return { command: current, forcedCriticalReason: 'Encoded PowerShell command requires explicit approval' };
@@ -230,10 +229,23 @@ export function unwrapShellWrapper(rawCmd: string): {
       current = stripOuterQuotes(psCmd[1]);
       continue;
     }
+    const psUnwrappedCheck = current.match(/^(?:powershell|pwsh)(?:\.exe)?\s+([\s\S]+)$/i);
+    if (psUnwrappedCheck && !/^-(?:v|version|h|help|\?)$/i.test(psUnwrappedCheck[1].trim())) {
+      return { command: current, forcedCriticalReason: 'Unrecognized PowerShell wrapper invocation requires explicit approval' };
+    }
     const cmdWrap = current.match(/^cmd(?:\.exe)?\s+\/[ck]\s+([\s\S]+)$/i);
     if (cmdWrap && cmdWrap[1]) {
       current = stripOuterQuotes(cmdWrap[1]);
       continue;
+    }
+    const shWrap = current.match(/^(?:sh|bash|zsh)(?:\.exe)?\s+(?:-[a-z]*c)\s+([\s\S]+)$/i);
+    if (shWrap && shWrap[1]) {
+      current = stripOuterQuotes(shWrap[1]);
+      continue;
+    }
+    const otherWrap = current.match(/^(?:cmd|sh|bash|zsh)(?:\.exe)?\s+([\s\S]+)$/i);
+    if (otherWrap && !/^--?(?:v|version|h|help)$/i.test(otherWrap[1].trim())) {
+      return { command: current, forcedCriticalReason: 'Unrecognized shell wrapper invocation requires explicit approval' };
     }
     break;
   }
@@ -289,6 +301,17 @@ export function splitShellStages(cmd: string): string[] {
         buf = '';
         i++;
         continue;
+      }
+      if (ch === '&') {
+        // Keep safe fd redirections (2>&1, 1>&2, >&2, &>), split background/chained '&'
+        const prevCh = i > 0 ? cmd[i - 1] : '';
+        const nextCh = cmd[i + 1] || '';
+        const isFdRedirect = prevCh === '>' || nextCh === '>';
+        if (!isFdRedirect) {
+          if (buf.trim()) stages.push(buf.trim());
+          buf = '';
+          continue;
+        }
       }
       if (ch === '|' && cmd[i + 1] === '|') {
         if (buf.trim()) stages.push(buf.trim());
@@ -364,6 +387,21 @@ function classifySingleStage(stage: string): { risk: ShellRiskClass; exe: string
       return MUTATING_GIT_ARGS_RE.test(stage)
         ? { risk: 'mutating', exe }
         : { risk: 'safe_dev', exe };
+    }
+    if (exe === 'find' && /\s-(?:exec|execdir|ok|okdir|delete)\b/i.test(stage)) {
+      return { risk: 'mutating', exe, reason: 'find command with exec/delete action requires approval' };
+    }
+    if (exe === 'npm' && /\s(?:exec|run(?:-script)?|test|t|install|i|ci|uninstall|publish)\b/i.test(stage)) {
+      return { risk: 'mutating', exe, reason: 'npm script/package execution requires approval' };
+    }
+    if (exe === 'pnpm' && /\s(?:dlx|exec|run|test|install|add|remove|publish)\b/i.test(stage)) {
+      return { risk: 'mutating', exe, reason: 'pnpm script/package execution requires approval' };
+    }
+    if (exe === 'cargo' && /\s(?:run|test|install|build)\b/i.test(stage)) {
+      return { risk: 'mutating', exe, reason: 'cargo run/test/build executes arbitrary code' };
+    }
+    if (exe === 'go' && /\s(?:run|test|generate|install)\b/i.test(stage)) {
+      return { risk: 'mutating', exe, reason: 'go run/test/generate executes arbitrary code' };
     }
     if (INTERPRETER_EXECUTABLES.has(exe)) {
       const args = stage.trim().split(/\s+/).slice(1);

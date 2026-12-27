@@ -32,9 +32,11 @@ const DESTRUCTIVE_TOOL_RE = /delete|remove|drop|destroy|write|create|update|push
 const ENV_TEMPLATE_RE = /\$\{([A-Z0-9_]+)(?::-([^}]*))?\}/gi;
 const SECRET_KEY_RE = /(?:KEY|TOKEN|SECRET|PASSWORD|AUTH|CREDENTIAL|PRIVATE)/i;
 
+const BLOCKED_ENV_TEMPLATE_RE = /^(?:BRAIN_SERVER_TOKEN|OPENAI_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY|ANTHROPIC_API_KEY|TELEGRAM_BOT_TOKEN|DISCORD_BOT_TOKEN|SLACK_BOT_TOKEN|SLACK_APP_TOKEN)$/i;
+
 function inferMcpToolTier(toolName: string, defaultTier: number = 2): number {
-  if (/delete|remove|drop|destroy|exec|shell/i.test(toolName)) return Math.max(defaultTier, 3);
-  if (DESTRUCTIVE_TOOL_RE.test(toolName)) return Math.max(defaultTier, 2);
+  if (/delete|remove|drop|destroy|exec|shell|eval|run_command|execute/i.test(toolName)) return Math.max(defaultTier, 4);
+  if (DESTRUCTIVE_TOOL_RE.test(toolName)) return Math.max(defaultTier, 3);
   return 1;
 }
 
@@ -51,6 +53,9 @@ export function resolveEnvTemplates(
   for (const [k, rawVal] of Object.entries(record)) {
     if (typeof rawVal !== 'string') continue;
     resolved[k] = rawVal.replace(ENV_TEMPLATE_RE, (_match, varName: string, fallback?: string) => {
+      if (BLOCKED_ENV_TEMPLATE_RE.test(varName)) {
+        return fallback !== undefined ? fallback : '';
+      }
       const val = envSource[varName];
       if (val !== undefined && val !== '') return val;
       return fallback !== undefined ? fallback : '';

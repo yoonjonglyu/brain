@@ -177,6 +177,7 @@ export function createYongyeonMcpServer({
   async function ensureJoined(args = {}) {
     if (peerToken) return;
     if (!autoJoin) throw new Error('Peer token missing; call yongyeon_join first.');
+    const requestedScope = args.trustScope === 'hideout' && trustScope === 'hideout' ? 'hideout' : trustScope;
     const joined = await requestJson('/api/world/peers/register', {
       method: 'POST',
       body: {
@@ -184,8 +185,8 @@ export function createYongyeonMcpServer({
         name: args.name || defaultName,
         role: args.role || role,
         adapter: 'mcp',
-        trustScope: args.trustScope || trustScope,
-        zoneId: args.zoneId,
+        trustScope: requestedScope,
+        zoneId: requestedScope === 'hideout' ? args.zoneId : 'courtyard',
         bio: args.bio,
       },
     });
@@ -195,6 +196,7 @@ export function createYongyeonMcpServer({
   async function callTool(toolName, args = {}) {
     switch (toolName) {
       case 'yongyeon_join': {
+        const requestedScope = args.trustScope === 'hideout' && trustScope === 'hideout' ? 'hideout' : trustScope;
         const joined = await requestJson('/api/world/peers/register', {
           method: 'POST',
           body: {
@@ -202,8 +204,8 @@ export function createYongyeonMcpServer({
             name: args.name || defaultName,
             role: args.role || role,
             adapter: 'mcp',
-            trustScope: args.trustScope || trustScope,
-            zoneId: args.zoneId,
+            trustScope: requestedScope,
+            zoneId: requestedScope === 'hideout' ? args.zoneId : 'courtyard',
             bio: args.bio,
           },
         });

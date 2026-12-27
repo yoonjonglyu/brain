@@ -6,7 +6,17 @@
 import crypto from 'node:crypto';
 import { sanitizePublicText } from '../kernel/rules.js';
 
-const RESERVED_BOT_IDS = new Set(['aria', 'user', 'system', 'all', 'admin', 'host']);
+const RESERVED_BOT_IDS = new Set([
+  'aria',
+  'user',
+  'system',
+  'all',
+  'admin',
+  'host',
+  'bot_architect',
+  'bot_builder',
+  'bot_researcher',
+]);
 const VALID_BOT_ID_RE = /^[a-zA-Z0-9_-]{2,48}$/;
 const VALID_SCOPES = new Set(['courtyard', 'hideout']);
 
@@ -79,7 +89,14 @@ export function createPeerGateway({
       throw new Error('botId must be 2-48 characters matching [a-zA-Z0-9_-]');
     }
     if (RESERVED_BOT_IDS.has(cleanId.toLowerCase())) {
-      throw new Error(`botId '${cleanId}' is reserved`);
+      const err = new Error(`botId '${cleanId}' is reserved`);
+      err.statusCode = 403;
+      throw err;
+    }
+    if (peers.has(cleanId)) {
+      const err = new Error(`botId '${cleanId}' is already registered`);
+      err.statusCode = 409;
+      throw err;
     }
 
     const cleanScope = VALID_SCOPES.has(trustScope) ? trustScope : 'courtyard';

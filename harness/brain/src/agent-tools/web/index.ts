@@ -8,7 +8,7 @@ import path from 'path';
 import url from 'url';
 import logger from '../../infra/log/index.js';
 import pathGuard from '../../guards/path-guard.js';
-import { assertSafePublicUrl } from '../../guards/ssrf-guard.js';
+import { assertSafePublicUrl, createSsrfSafeLookup } from '../../guards/ssrf-guard.js';
 
 /**
  * Strips scripts, styles, and tags from an HTML string and converts it into readable text/Markdown.
@@ -177,6 +177,7 @@ export async function fetchUrlContentAsync(targetUrl: any, maxLength: number = 4
       const client = parsed.protocol === 'https:' ? https : http;
 
       const req = client.get(actualUrl, {
+        lookup: createSsrfSafeLookup(),
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)',
           'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.7',
@@ -284,7 +285,7 @@ export async function downloadFileAsync(fileUrl: string, targetPath: string, red
       }
       const client = parsed.protocol === 'https:' ? https : http;
 
-      const req = client.get(fileUrl, { timeout: 30000 }, (res) => {
+      const req = client.get(fileUrl, { lookup: createSsrfSafeLookup(), timeout: 30000 }, (res) => {
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
           const redirectUrl = url.resolve(fileUrl, res.headers.location);

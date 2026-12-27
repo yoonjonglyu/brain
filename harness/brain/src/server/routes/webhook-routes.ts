@@ -84,6 +84,7 @@ export async function handlePublicWebhookTrigger(
     profileId: 'developer',
     priority: 'high',
     deliver: deliverTarget,
+    metadata: { requireHitl: true, source: 'webhook', hookId },
   });
 
   auditLogger.log({

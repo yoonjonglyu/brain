@@ -24,6 +24,10 @@ export const RBAC_ADMIN_ONLY_COMMANDS = new Set([
   '/config',
   '/model',
   '/update',
+  '/rsi',
+  '/cron',
+  '/task',
+  '/self',
 ]);
 
 export const CRON_ALIASES: Record<string, string> = {

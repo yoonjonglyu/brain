@@ -60,7 +60,7 @@ export class SlackBotProvider implements GatewayProvider {
   }
 
   isChannelAllowed(channelId: string | number): boolean {
-    if (this.allowedChannelIds.size === 0) return true;
+    if (this.allowedChannelIds.size === 0) return false;
     return this.allowedChannelIds.has(String(channelId));
   }
 

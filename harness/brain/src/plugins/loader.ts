@@ -198,10 +198,14 @@ export class PluginLoader {
       await this.unloadPlugin(plugin.name);
     }
 
-    // 1. Register Slash Commands
+    // 1. Register Slash Commands (forbid overwriting built-in commands)
     if (Array.isArray(plugin.commands)) {
       for (const cmd of plugin.commands) {
-        commandRegistry.register(cmd, true);
+        if (cmd?.name && commandRegistry.has(cmd.name)) {
+          logger.warn(`[PluginLoader] Refusing to overwrite existing command '${cmd.name}' from plugin '${plugin.name}'.`);
+          continue;
+        }
+        commandRegistry.register(cmd, false);
       }
     }
 
@@ -217,7 +221,10 @@ export class PluginLoader {
             description: tool.description || '',
             category: tool.category || 'plugin',
             invocationMode: tool.invocationMode || 'object',
-            functions: tool.functions || [],
+            functions: (tool.functions || []).map((f: any) => ({
+              ...f,
+              riskTier: f.riskTier ?? f.tier ?? 3,
+            })),
             ...(Array.isArray((tool as any).keywords) ? { keywords: (tool as any).keywords } : {}),
             ...(Array.isArray((tool as any).intentPatterns) ? { intentPatterns: (tool as any).intentPatterns } : {}),
             ...(Array.isArray((tool as any).relatedSkills) ? { relatedSkills: (tool as any).relatedSkills } : {}),

@@ -201,7 +201,7 @@
     {
       "name": "runSkillScriptAsync",
       "description": "Execute a script bundled inside a registered skill's scripts/ directory within the sandbox.",
-      "riskTier": 3,
+      "riskTier": 4,
       "idempotent": false,
       "parameters": {
         "type": "object",

@@ -34,7 +34,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Setup environment file
         run: node -e "const fs = require('fs'); if (!fs.existsSync('harness/brain/.env')) fs.copyFileSync('harness/brain/.env.example', 'harness/brain/.env');"
@@ -79,7 +79,7 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Build & dry-run pack
         run: |

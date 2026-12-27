@@ -204,12 +204,37 @@ def make_handler(runtime: SidecarRuntime):
             except json.JSONDecodeError:
                 return {}
 
+        def _check_local_request(self, require_json: bool = False) -> bool:
+            host = (self.headers.get("Host") or "").strip().lower()
+            host_only = host.split(":")[0] if not host.startswith("[") else host.split("]")[0] + "]"
+            if host_only and host_only not in ("127.0.0.1", "localhost", "[::1]"):
+                self._send_json(403, {"ok": False, "error": "Forbidden Host header"})
+                return False
+            sfs = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+            if sfs == "cross-site":
+                self._send_json(403, {"ok": False, "error": "Forbidden cross-site request"})
+                return False
+            origin = (self.headers.get("Origin") or "").strip()
+            if origin and not LOOPBACK_ORIGIN_RE.match(origin):
+                self._send_json(403, {"ok": False, "error": "Forbidden Origin header"})
+                return False
+            if require_json:
+                ctype = (self.headers.get("Content-Type") or "").lower()
+                if "application/json" not in ctype:
+                    self._send_json(415, {"ok": False, "error": "Content-Type: application/json required"})
+                    return False
+            return True
+
         def do_OPTIONS(self) -> None:  # noqa: N802
+            if not self._check_local_request(require_json=False):
+                return
             self.send_response(204)
             self._set_cors()
             self.end_headers()
 
         def do_GET(self) -> None:  # noqa: N802
+            if not self._check_local_request(require_json=False):
+                return
             parsed = urlparse(self.path)
             path = parsed.path
 
@@ -264,6 +289,8 @@ def make_handler(runtime: SidecarRuntime):
             self._send_json(404, {"ok": False, "error": f"Not found: {path}"})
 
         def do_POST(self) -> None:  # noqa: N802
+            if not self._check_local_request(require_json=True):
+                return
             parsed = urlparse(self.path)
             path = parsed.path
 

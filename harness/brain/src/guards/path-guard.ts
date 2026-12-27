@@ -139,6 +139,28 @@ export class PathGuard {
     return cleaned.trim();
   }
 
+  private _isUncOrAdsPath(raw: string): { blocked: boolean; reason?: string; category?: string } {
+    const trimmed = raw.trim();
+    // Reject UNC network paths (\\server\share, //server/share, or after extended prefix strip UNC\server\share)
+    if (/^[\\\/]{2}/.test(trimmed) || /^unc[\\\/]/i.test(trimmed)) {
+      return {
+        blocked: true,
+        reason: `UNC network path access is strictly prohibited: [${trimmed}].`,
+        category: 'UNC_PATH_ATTEMPT',
+      };
+    }
+    // Reject NTFS Alternate Data Streams (any ':' after optional leading drive letter prefix C:)
+    const withoutDrive = trimmed.replace(/^[A-Za-z]:/, '');
+    if (withoutDrive.includes(':')) {
+      return {
+        blocked: true,
+        reason: `NTFS Alternate Data Stream (ADS) path access is strictly prohibited: [${trimmed}].`,
+        category: 'ADS_PATH_ATTEMPT',
+      };
+    }
+    return { blocked: false };
+  }
+
   isSystemDirectory(fullPath: string): { isSystem: boolean; reason?: string } {
     if (!fullPath || typeof fullPath !== 'string') {
       return { isSystem: false };
@@ -227,13 +249,32 @@ export class PathGuard {
       };
     }
 
-    // 3. Protect private key and certificate files
+    // 3. Protect Brain control-plane files & plugins inside PATHS.brain
+    const brainNorm = PATHS.brain.replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
+    if (norm.startsWith(brainNorm + '/plugins/')) {
+      return {
+        isProtected: true,
+        reason: 'Direct modification or reading of Brain plugins directory is blocked for security compliance.',
+      };
+    }
+
+    // 4. Protect private key, certificate, and credential/control-plane files
     const ext = path.extname(basename);
     if (this.policy.sensitiveFileExtensions.includes(ext) || this.policy.sensitiveKeyNames.includes(basename)) {
       return {
         isProtected: true,
-        reason: `Access to private key or cryptographic certificate [${basename}] is strictly prohibited.`,
+        reason: `Access to private key, credential, or control-plane file [${basename}] is strictly prohibited.`,
       };
+    }
+
+    // 5. Block multi-segment sensitive vault folder paths (e.g. .config/gh, .config/gcloud)
+    for (const vault of this.policy.sensitiveVaultFolders) {
+      if (vault.includes('/') && (norm.includes('/' + vault + '/') || norm.endsWith('/' + vault))) {
+        return {
+          isProtected: true,
+          reason: `Access to credential vault [${vault}] is strictly prohibited.`,
+        };
+      }
     }
 
     return { isProtected: false };
@@ -243,6 +284,16 @@ export class PathGuard {
     const raw = this.normalizeInputPath(inputPath);
     if (!raw) {
       return { isSafe: true };
+    }
+
+    const uncAds = this._isUncOrAdsPath(raw);
+    if (uncAds.blocked) {
+      return {
+        isSafe: false,
+        reason: uncAds.reason,
+        category: uncAds.category,
+        normalizedPath: raw,
+      };
     }
 
     const isWinAbsolute = /^[A-Za-z]:[\\/]/.test(raw);
@@ -318,10 +369,17 @@ export class PathGuard {
       }
     } catch (err: any) {
       const code = err?.code;
-      if (code === 'ELOOP' || code === 'EACCES' || code === 'EPERM') {
+      const targetExists = (() => {
+        try {
+          return fs.existsSync(resolved);
+        } catch {
+          return true;
+        }
+      })();
+      if (code === 'ELOOP' || code === 'EACCES' || code === 'EPERM' || targetExists) {
         return {
           isSafe: false,
-          reason: `Path resolution blocked (${code}): [${raw}].`,
+          reason: `Path resolution blocked (${code || 'REALPATH_ERROR'}): [${raw}].`,
           category: 'SYMLINK_ESCAPE_ATTEMPT',
           normalizedPath: resolved,
         };
@@ -353,8 +411,16 @@ export class PathGuard {
   assertSafeWritePath(targetPath: string, customBase: string | null = null): string {
     const workspaceRoot = customBase || this.getWorkspaceRoot();
     const safe = this.assertPathSafe(targetPath, workspaceRoot);
+    let realTarget = safe;
+    try {
+      if (fs.existsSync(safe)) {
+        realTarget = fs.realpathSync(safe);
+      }
+    } catch {
+      realTarget = safe;
+    }
     for (const guard of this._writeGuards) {
-      guard(safe, workspaceRoot);
+      guard(realTarget || safe, workspaceRoot);
     }
     return safe;
   }

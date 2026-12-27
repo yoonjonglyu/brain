@@ -97,16 +97,18 @@ export async function grepSearchAsync(
       if (SKIP_GREP_DIRS.has(item)) continue;
 
       const fullPath = path.join(dir, item);
-      let stat: fs.Stats;
+      let lstat: fs.Stats;
       try {
-        stat = fs.statSync(fullPath);
+        lstat = fs.lstatSync(fullPath);
       } catch (_) {
         continue;
       }
+      if (lstat.isSymbolicLink()) continue;
+      if (!pathGuard.isPathSafe(fullPath).isSafe) continue;
 
-      if (stat.isDirectory()) {
+      if (lstat.isDirectory()) {
         walkDir(fullPath);
-      } else if (stat.isFile()) {
+      } else if (lstat.isFile()) {
         scanFile(fullPath);
       }
     }
@@ -490,6 +492,16 @@ export async function runScratchScriptAsync(
 
   if (!fs.existsSync(fullPath)) {
     return { success: false, file: safeFilename, error: `Scratch script not found: ${safeFilename}`, durationMs: 0 };
+  }
+
+  try {
+    const diskContent = fs.readFileSync(fullPath, 'utf8');
+    const diskCheck = validateScriptContent(diskContent);
+    if (!diskCheck.valid) {
+      return { success: false, file: safeFilename, error: diskCheck.reason, durationMs: 0 };
+    }
+  } catch (err: any) {
+    return { success: false, file: safeFilename, error: `Failed to validate scratch script: ${err?.message || err}`, durationMs: 0 };
   }
 
   try {

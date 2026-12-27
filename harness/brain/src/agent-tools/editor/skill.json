@@ -64,7 +64,7 @@
     {
       "name": "executeSnippetAsync",
       "description": "Execute inline JavaScript (Node.js) or Python code in a sandboxed process to evaluate algorithms, calculate values, or test logic.",
-      "riskTier": 3,
+      "riskTier": 4,
       "idempotent": false,
       "parameters": {
         "type": "object",
@@ -93,7 +93,7 @@
     {
       "name": "runScratchScriptAsync",
       "description": "Write (optional) and run a scratch script (.py, .js, .ts, .sh, .ps1) in the global Brain scratch directory within the sandbox with CLI arguments.",
-      "riskTier": 3,
+      "riskTier": 4,
       "idempotent": false,
       "parameters": {
         "type": "object",

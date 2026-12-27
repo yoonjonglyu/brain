@@ -256,6 +256,7 @@ export function findFilesAsync(pattern?: string, dirPath?: string): Promise<any>
           }
 
           const full = path.join(currentDir, entry.name);
+          if (entry.isSymbolicLink() || !pathGuard.isPathSafe(full).isSafe) continue;
           const wsRoot = pathGuard.getWorkspaceRoot();
           // When searching outside root (e.g. /external/dir), compute relative path from the base start point so it doesn't start with '..'
           const rel = (root === wsRoot ? path.relative(wsRoot, full) : path.relative(root, full)).replace(/\\/g, '/');
@@ -333,6 +334,7 @@ export function inspectDirectoryOverview(
         }
 
         const fullPath = path.join(targetDir, entry.name);
+        if (entry.isSymbolicLink() || !pathGuard.isPathSafe(fullPath).isSafe) continue;
         const isDir = entry.isDirectory();
         let size: number | undefined;
 

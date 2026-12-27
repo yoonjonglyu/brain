@@ -12,11 +12,12 @@ import configManager from '../../infra/config/index.js';
 import { resolveSelfConfigRiskTier, checkBlockedSelfConfigKey } from '../../infra/config/self-registry.js';
 import skillRegistry from '../../agent-tools/index.js';
 import approvalGrantManager, { isDollToolAllowed } from '../../guards/approval-grants.js';
+import { canExecuteTier, type GatewayRole } from '../../guards/rbac.js';
 import { redirectMiddleware, normalizeMiddleware } from '../middleware/index.js';
 import type { ToolCallParsed } from '../../protocol/parser.js';
 import { formatCompactToolArgs } from '../../protocol/builder.js';
 import { desktopObservationEvidence, isDesktopInput, structuredOutcome, type AdaptiveEvidence } from './adaptive-execution.js';
-import { getOutboundAttachments, snapshotInterruptState } from '../session/turn-scope.js';
+import { getOutboundAttachments, getTurnRole, snapshotInterruptState } from '../session/turn-scope.js';
 import type { StepContext, ActionDispatchResult } from './types.js';
 import proprioceptionMonitor from '../../infra/telemetry/index.js';
 import {
@@ -203,6 +204,40 @@ export class ResponseDispatcher {
             riskTier = 4;
           }
         }
+      }
+
+      if (riskTier === 3 && !meta?.idempotent && approvalGrantManager.getMode(ctx.session) === 'manual' && !(tc as any).isApproved) {
+        if (tc.skill !== 'self' || !tc.args?.dryRun) {
+          riskTier = 4;
+        }
+      }
+
+      const activeRole = getTurnRole(ctx.session) as GatewayRole | undefined;
+      if (activeRole && !canExecuteTier(activeRole, riskTier)) {
+        logger.warn(`[Engine] RBAC blocked ${tc.skill}.${tc.skillName} (tier ${riskTier}) for role '${activeRole}'`);
+        logger.audit({
+          type: 'RBAC_TOOL_BLOCKED',
+          sessionId: ctx.session.sessionId,
+          role: activeRole,
+          skill: tc.skill,
+          skillName: tc.skillName,
+          riskTier,
+        });
+        return {
+          action: 'continue',
+          nextInput: {
+            kind: 'tool_feedback',
+            toolResults: [{
+              request_id: tc.request_id || uuidv4(),
+              skill: tc.skill,
+              skillName: tc.skillName,
+              success: false,
+              error: `RBAC denied: role '${activeRole}' cannot execute Tier ${riskTier} tool '${tc.skill}.${tc.skillName}'.`,
+              summary: `Blocked by RBAC (${activeRole}): ${tc.skill}.${tc.skillName}`,
+            }],
+            originalGoal: ctx.originalGoal || ctx.session.context?.layer?.user_answer,
+          },
+        };
       }
 
       if (riskTier === 4 && !(tc as any).isApproved) {

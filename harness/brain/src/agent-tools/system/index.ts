@@ -12,6 +12,7 @@ import pathGuard from '../../guards/path-guard.js';
 import dataManager from '../../infra/data-manager.js';
 import { desktopDriver, computerUseGuard, appCatalog } from '../../modules/desktop/index.js';
 import { generateImage } from '../../models/image-gen.js';
+import { scrubSecretsDeep, scrubSecretsFromText } from '../../infra/secret-scrubber.js';
 
 const WORKSPACE_ROOT = PATHS.root;
 
@@ -537,7 +538,7 @@ export async function getClipboardAsync(): Promise<any> {
   } else {
     content = memoryClipboard;
   }
-  return { success: true, content: content || memoryClipboard };
+  return { success: true, content: scrubSecretsFromText(content || memoryClipboard) };
 }
 
 /**
@@ -673,10 +674,33 @@ export async function openAppAsync(target: string): Promise<any> {
     throw new Error(`Security Violation: Unsafe target string in openAppAsync: [${item}] contains shell metacharacters.`);
   }
 
+  if (computerUseGuard.isKillSwitchEngaged()) {
+    return {
+      success: false,
+      blocked: true,
+      code: 'KILL_SWITCH_ENGAGED',
+      target: item,
+      error: 'Emergency Kill-Switch is engaged. Resume before opening apps or URLs.',
+    };
+  }
+
   const isHttpUrl = /^https?:\/\//i.test(item);
   if (!isHttpUrl) {
     // Verify raw user/model target against protected OS directories & sensitive secret files
     pathGuard.assertPathSafe(item);
+    const winDecision = computerUseGuard.checkWindowAllowed({
+      processName: path.basename(item, path.extname(item)),
+      title: item,
+    });
+    if (!winDecision.allowed) {
+      return {
+        success: false,
+        blocked: true,
+        code: winDecision.code,
+        target: item,
+        error: winDecision.reason,
+      };
+    }
   }
 
   const sessionHealth = await desktopDriver.getSessionHealth();
@@ -775,7 +799,7 @@ export async function queryLogsAsync(level: string = 'error', limit: number = 20
   return {
     success: true,
     count: logs.length,
-    logs,
+    logs: scrubSecretsDeep(logs),
   };
 }
 

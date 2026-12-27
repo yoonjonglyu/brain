@@ -13,7 +13,7 @@ import skillLoader from './skill-loader.js';
 import logger from '../../infra/log/index.js';
 import PATHS from '../../infra/paths.js';
 import pathGuard from '../../guards/path-guard.js';
-import { assertSafePublicUrl } from '../../guards/ssrf-guard.js';
+import { assertSafePublicUrl, createSsrfSafeLookup } from '../../guards/ssrf-guard.js';
 import type { StandardSkillMetadata } from 'types';
 
 export type SkillScope = 'local' | 'global' | 'project';
@@ -113,6 +113,7 @@ export class SkillInstaller {
     return new Promise((resolve, reject) => {
       const client = parsedUrl.protocol === 'http:' ? http : https;
       const options = {
+        lookup: createSsrfSafeLookup(),
         headers: {
           'User-Agent': 'Brain-Skill-Installer/1.0 (Antigravity-Compatible)',
           'Accept': 'text/plain, text/markdown, */*',

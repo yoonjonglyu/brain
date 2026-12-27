@@ -502,11 +502,17 @@ test('v0.4 VRM/GLB avatar store validates magic header, persists/serves/deletes 
     });
     assert.equal(badRes.status, 400);
 
-    // Accept minimal valid glTF magic-header binary
-    const fakeGlb = Buffer.alloc(24);
+    // Accept minimal valid GLB v2 binary (glTF header + chunk 0 JSON)
+    const glbJsonRaw = Buffer.from(JSON.stringify({ asset: { version: '2.0' } }), 'utf8');
+    const glbPad = (4 - (glbJsonRaw.length % 4)) % 4;
+    const glbChunk = Buffer.concat([glbJsonRaw, Buffer.alloc(glbPad, 0x20)]);
+    const fakeGlb = Buffer.alloc(20 + glbChunk.length);
     fakeGlb.write('glTF', 0, 'ascii');
     fakeGlb.writeUInt32LE(2, 4);
-    fakeGlb.writeUInt32LE(24, 8);
+    fakeGlb.writeUInt32LE(fakeGlb.length, 8);
+    fakeGlb.writeUInt32LE(glbChunk.length, 12);
+    fakeGlb.writeUInt32LE(0x4e4f534a, 16);
+    glbChunk.copy(fakeGlb, 20);
     const upRes = await fetch(`${baseUrl}/api/world/avatar`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream', 'X-Avatar-Filename': encodeURIComponent('aria-custom.vrm') },
@@ -2127,4 +2133,77 @@ test('TTS selection is explicit and cache separates all normalized synthesis par
   assert.notEqual(a.key, resolveTtsSelection({ ...base, rate: 1.1 }).key);
   assert.notEqual(a.key, resolveTtsSelection({ ...base, pitch: 1.1 }).key);
   assert.notEqual(a.key, resolveTtsSelection({ ...base, voice: 'gemini:Leda' }).key);
+});
+
+test('Security audit regressions: peer overwrite 409, reserved bots, passport replay, security headers, GLB external URI', async () => {
+  const srv = createYongyeonServer({ dbPath: ':memory:', port: 0, enableBrainBridge: false });
+  const { port } = await srv.start();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    // 1. Security headers on JSON and static responses
+    const healthRes = await fetch(`${base}/api/health`);
+    assert.equal(healthRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(healthRes.headers.get('x-frame-options'), 'SAMEORIGIN');
+
+    // 2. Reserved built-in bot IDs rejected with 403
+    const reservedRes = await fetch(`${base}/api/world/peers/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ botId: 'bot_architect', name: 'Spoof' }),
+    });
+    assert.equal(reservedRes.status, 403);
+
+    // 3. Duplicate peer registration rejected with 409 Conflict
+    const first = await fetch(`${base}/api/world/peers/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ botId: 'sec_peer_1', name: 'First' }),
+    });
+    assert.equal(first.status, 201);
+    const dup = await fetch(`${base}/api/world/peers/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ botId: 'sec_peer_1', name: 'Overwrite' }),
+    });
+    assert.equal(dup.status, 409);
+
+    // 4. Single-use visitor passport blocks replay
+    const issued = await (await fetch(`${base}/api/world/passports/issue`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guestName: 'Replay Guest', ttlMinutes: 30 }),
+    })).json();
+    const use1 = await fetch(`${base}/api/world/passports/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ capsule: issued.capsule }),
+    });
+    assert.equal(use1.status, 200);
+    const use2 = await fetch(`${base}/api/world/passports/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ capsule: issued.capsule }),
+    });
+    assert.equal(use2.status, 403);
+
+    // 5. Malicious GLB with external buffer URI rejected
+    const jsonBuf = Buffer.from(JSON.stringify({ asset: { version: '2.0' }, buffers: [{ uri: 'https://evil.example/a.bin', byteLength: 4 }] }));
+    const padLen = (4 - (jsonBuf.length % 4)) % 4;
+    const chunkBuf = Buffer.concat([jsonBuf, Buffer.alloc(padLen, 0x20)]);
+    const glb = Buffer.alloc(20 + chunkBuf.length);
+    glb.write('glTF', 0, 'ascii');
+    glb.writeUInt32LE(2, 4);
+    glb.writeUInt32LE(glb.length, 8);
+    glb.writeUInt32LE(chunkBuf.length, 12);
+    glb.writeUInt32LE(0x4e4f534a, 16);
+    chunkBuf.copy(glb, 20);
+    const badAvatar = await fetch(`${base}/api/world/avatar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Avatar-Filename': 'evil.glb' },
+      body: glb,
+    });
+    assert.equal(badAvatar.status, 400);
+  } finally {
+    await srv.close();
+  }
 });

@@ -29,6 +29,7 @@ export interface TurnEphemeralState {
   lastTurnFailed: boolean;
   lastApprovedToolSig?: string;
   userTurnIndex: number;
+  role?: string;
 }
 
 export const EPHEMERAL_CONTEXT_KEYS = [
@@ -40,6 +41,7 @@ export const EPHEMERAL_CONTEXT_KEYS = [
   '_lastApprovedToolSig',
   '_activeAbortSignal',
   '_turnSystem',
+  '_turnRole',
   'context_layer',
   'taskContext',
 ] as const;
@@ -198,6 +200,20 @@ export function clearTurnMemoryContext(session: any): void {
   setTurnMemoryContext(session, undefined, undefined);
 }
 
+export function setTurnRole(session: any, role: string | undefined): void {
+  const scope = getTurnScope(session);
+  scope.role = role;
+  const ctx = ensureContext(session);
+  if (!ctx) return;
+  if (role) ctx._turnRole = role;
+  else delete ctx._turnRole;
+}
+
+export function getTurnRole(session: any): string | undefined {
+  const scope = getTurnScope(session);
+  return scope.role ?? (session?.context as any)?._turnRole;
+}
+
 export function snapshotInterruptState(session: any): TurnInterruptSnapshot {
   return {
     desktopActive: isDesktopActive(session),
@@ -222,6 +238,7 @@ export function resetTurnEphemeral(
   scope.lastApprovedToolSig = undefined;
   scope.memoryRecall = undefined;
   scope.crossChannelLines = undefined;
+  scope.role = undefined;
   if (!opts.preserveForInterrupt) {
     scope.desktopActive = false;
   }
@@ -236,6 +253,7 @@ export function resetTurnEphemeral(
     delete ctx._lastApprovedToolSig;
     delete ctx._turnMemoryRecall;
     delete ctx._turnCrossChannelLines;
+    delete ctx._turnRole;
     if (!opts.preserveForInterrupt) {
       delete ctx._desktopActive;
     }

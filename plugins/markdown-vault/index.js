@@ -66,8 +66,15 @@ function extractWikilinks(body) {
   return Array.from(links);
 }
 
+const MAX_VAULT_FILE_BYTES = 5 * 1024 * 1024;
+const SENSITIVE_VAULT_DIR_RE = /(?:^|[\\/])(?:\.ssh|\.aws|\.gnupg|\.azure|\.kube|\.docker|\.git|windows|system32|program files)(?:[\\/]|$)/i;
+
 export function scanMarkdownVault(rootDir, { maxFiles = 2000 } = {}) {
   const absRoot = path.resolve(String(rootDir || process.cwd()));
+  const normRoot = absRoot.replace(/\\/g, '/').toLowerCase();
+  if (SENSITIVE_VAULT_DIR_RE.test(normRoot) || /^\/(?:etc|proc|sys|dev|boot|root)(?:\/|$)/.test(normRoot)) {
+    throw new Error(`Security Violation: Refusing to scan sensitive/system directory '${absRoot}'.`);
+  }
   if (!fs.existsSync(absRoot)) {
     throw new Error(`Vault directory does not exist: ${absRoot}`);
   }
@@ -93,11 +100,14 @@ export function scanMarkdownVault(rootDir, { maxFiles = 2000 } = {}) {
       } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
         let raw = '';
         try {
+          const st = fs.statSync(fullPath);
+          if (st.size > MAX_VAULT_FILE_BYTES) continue;
           raw = fs.readFileSync(fullPath, 'utf8');
         } catch {
           continue;
         }
-        const relPath = path.relative(absRoot, fullPath).replace(/\\/g, '/');
+          if (entry.isSymbolicLink()) continue;
+          const relPath = path.relative(absRoot, fullPath).replace(/\\/g, '/');
         const baseName = path.basename(entry.name, path.extname(entry.name));
         const fm = parseFrontmatter(raw);
         const tags = Array.from(new Set([...fm.tags, ...extractInlineTags(fm.body)]));
