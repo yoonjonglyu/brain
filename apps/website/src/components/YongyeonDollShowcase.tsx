@@ -25,8 +25,8 @@ const DOLL_STATES: DollStickerState[] = [
       en: 'Everyday dialogue & standby · zero-token state mapping',
     },
     quote: {
-      ko: '“필요한 순간에 부르세요. 워크스페이스와 기억은 고요히 정리해 두고 있습니다.”',
-      en: '“Call whenever you are ready. Workspace state and memory are kept calm and orderly.”',
+      ko: '“대기 중입니다. 워크스페이스 상태는 그대로 유지하고 있어요.”',
+      en: '“Standing by. Workspace state is right where you left it.”',
     },
   },
   {
@@ -38,8 +38,8 @@ const DOLL_STATES: DollStickerState[] = [
       en: 'Active code patching, test runs, or bounded parallel tool reads',
     },
     quote: {
-      ko: '“라인 단위 패치와 구문 검증을 순서대로 확인하며 작업하고 있습니다.”',
-      en: '“Applying targeted line patches and running syntax verification step by step.”',
+      ko: '“라인 패치 적용하고 구문 검사 돌리는 중입니다.”',
+      en: '“Applying line patches and running syntax checks.”',
     },
   },
   {
@@ -51,8 +51,8 @@ const DOLL_STATES: DollStickerState[] = [
       en: 'Repository inspection, desktop observation, or log diagnostics',
     },
     quote: {
-      ko: '“가정하지 않고 실제 파일과 화면 상태를 먼저 확인한 뒤 움직입니다.”',
-      en: '“Inspecting real files and live state first before making any assumptions.”',
+      ko: '“추측하지 않고 실제 파일이랑 로그부터 먼저 훑어볼게요.”',
+      en: '“Checking the actual files and logs first before changing anything.”',
     },
   },
   {
@@ -64,8 +64,8 @@ const DOLL_STATES: DollStickerState[] = [
       en: 'Tier 4 high-risk action queued · waiting for Once / Session / Reject approval',
     },
     quote: {
-      ko: '“위험 경계에 닿은 작업입니다. 진행 여부를 직접 승인해 주세요.”',
-      en: '“This action crosses a safety boundary. Please approve how you want to proceed.”',
+      ko: '“Tier 4 작업이라 멈춰 뒀습니다. 1회·세션·거절 중 선택해 주세요.”',
+      en: '“Paused on a Tier 4 action. Pick Once, Session, or Reject to continue.”',
     },
   },
   {
@@ -77,8 +77,8 @@ const DOLL_STATES: DollStickerState[] = [
       en: 'Verification passed, checkpoints clean, and deliverable confirmed',
     },
     quote: {
-      ko: '“모든 검증이 통과했습니다. 변경 내역과 다음 선택지를 정리해 두었습니다.”',
-      en: '“All checks passed cleanly. Here is the verified summary and next options.”',
+      ko: '“검사 통과했습니다. 바뀐 파일 정리해서 올려둘게요.”',
+      en: '“Checks passed. Here is what changed.”',
     },
   },
   {
@@ -90,8 +90,8 @@ const DOLL_STATES: DollStickerState[] = [
       en: 'Nociception fatigue rising or recovering from repeated tool failures',
     },
     quote: {
-      ko: '“반복 오류가 감지되었습니다. 무리하게 밀어붙이지 않고 원인을 다시 짚겠습니다.”',
-      en: '“Repeated friction detected. Pausing to diagnose rather than looping blindly.”',
+      ko: '“같은 오류가 몇 번 겹쳤네요. 무작정 재시도하지 않고 원인부터 다시 봅니다.”',
+      en: '“Hit the same error repeatedly. Stopping to check the cause instead of looping.”',
     },
   },
   {
@@ -103,8 +103,8 @@ const DOLL_STATES: DollStickerState[] = [
       en: 'Quiet Hours active · autonomous Heartbeat suppressed & resting',
     },
     quote: {
-      ko: '“고요한 시간대입니다. 긴급 경보 외에는 방해하지 않고 대기합니다.”',
-      en: '“Quiet Hours are active. Resting silently without unsolicited interruptions.”',
+      ko: '“야간 Quiet Hours라 알림을 끄고 조용히 대기 중입니다.”',
+      en: '“Quiet Hours are active. Staying silent until morning.”',
     },
   },
 ];
@@ -211,13 +211,13 @@ export const YongyeonDollShowcase: React.FC<YongyeonDollShowcaseProps> = ({
           </span>
           <h2 className="site-section-title">
             {locale === 'ko'
-              ? '일하는 하네스에 깃든 Aria와\n용연(龍淵) 3D 수묵 성역'
-              : 'Aria inhabiting your harness &\nthe Yongyeon 3D ink-wash sanctuary'}
+              ? '선택적 동행자 Aria와\n용연(龍淵) 3D 수묵 성역'
+              : 'Optional companion Aria &\nthe Yongyeon 3D ink-wash sanctuary'}
           </h2>
           <p className="site-muted" style={{ margin: 0, wordBreak: 'keep-all' }}>
             {locale === 'ko'
-              ? '도구 실행 하네스 위에 단일 자율 정체성 Aria(dolls.db)를 선택적으로 장착하고, Three.js 수묵 3D 월드 모델 공간 용연(apps/yongyeon)에서 살아 움직이는 상태를 시각적으로 만날 수 있습니다.'
-              : 'Optionally mount one continuous autonomous identity — Aria (dolls.db) — onto the execution harness and visit Yongyeon (apps/yongyeon), a 1st-person 3D East Asian ink-wash sanctuary mirroring live state read-only.'}
+              ? '실행 하네스 위에 단일 자율 정체성 Aria(dolls.db)를 원할 때만 얹고, Three.js 수묵 3D 공간 용연(apps/yongyeon)에서 현재 상태를 시각적으로 확인할 수 있습니다.'
+              : 'Mount Aria (dolls.db) onto the harness only when you want it, and view live read-only state inside Yongyeon (apps/yongyeon), a 1st-person Three.js ink-wash 3D world model.'}
           </p>
         </div>
 

@@ -36,14 +36,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ locale, onOpenDoc }) =
 
         <h1 className="site-hero-title">
           {locale === 'ko'
-            ? '내 PC에서 정교하게 살아 숨 쉬는\n퍼스널 AGI 하네스'
-            : 'A biomimetic, local-first\npersonal AGI harness'}
+            ? '내 PC에서 직접 돌리는\n퍼스널 AGI 하네스'
+            : 'A local-first personal AGI\nharness on your machine'}
         </h1>
 
         <p className="site-hero-subtitle">
           {locale === 'ko'
-            ? 'Brain은 언어 모델·결정론적 도구·영구 기억·승인 경계·감각 반사 회로를 하나의 로컬 런타임에 묶습니다. 터미널, 웹 콕핏, 24/7 메신저 게이트웨이, 로컬 오픈소스 음성 STT, 그리고 Aria와 용연(龍淵) 3D 성역을 원하는 만큼만 켜서 쓰세요.'
-            : 'Brain unifies language models, deterministic tools, persistent memory, safety boundaries, and sensory reflex loops inside one local runtime. Enable terminal, web cockpit, 24/7 messaging, offline voice STT, or Aria and the Yongyeon 3D sanctuary as you need them.'}
+            ? '모델, 도구, 로컬 SQLite 기억, 승인 경계를 한 런타임에 담았습니다. 터미널·웹 콕핏·24/7 메신저·오프라인 음성 STT·용연 3D 중 쓰는 기능만 켜면 됩니다.'
+            : 'Brain puts models, deterministic tools, local SQLite memory, and approval guards in one runtime. Turn on only what you use: terminal REPL, web cockpit, 24/7 messengers, offline STT, or Yongyeon 3D.'}
         </p>
 
         <p className="site-hero-motto">
@@ -85,8 +85,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ locale, onOpenDoc }) =
             <span className="site-eyebrow">{locale === 'ko' ? '설계 원칙' : 'Design Principles'}</span>
             <h2 className="site-section-title">
               {locale === 'ko'
-                ? '단순하고 명확한 경계 위에서 자라는 시스템'
-                : 'Built on clear boundaries that stay maintainable'}
+                ? '경계가 분명해서 오래 유지되는 구조'
+                : 'Clear boundaries that stay maintainable'}
             </h2>
           </div>
 

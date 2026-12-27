@@ -6,9 +6,93 @@
     <title>Brain — Local-First Personal AGI Harness</title>
     <meta
       name="description"
-      content="로컬 퍼스트 개인용 AGI 하네스 Brain 공식 웹사이트 및 문서 허브. CLI, 웹 콕핏, 24/7 메신저 게이트웨이, 오픈소스 로컬 음성 STT, 용연 3D 성소."
+      content="내 PC에서 직접 돌리는 로컬 퍼스트 퍼스널 AGI 하네스 Brain 공식 웹사이트 및 문서 허브. CLI, 웹 콕핏, 24/7 메신저 게이트웨이, 로컬 음성 STT, Aria Doll 및 용연 3D 성역."
     />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="Yoonjong Ryu (@yoonjonglyu), RyuisLabs" />
+    <link rel="canonical" href="https://archive.ryuislabs.com/brain/" />
     <link rel="icon" type="image/png" href="./aria-logo.png" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Brain · RyuisLabs" />
+    <meta property="og:title" content="Brain — Local-First Personal AGI Harness" />
+    <meta
+      property="og:description"
+      content="로컬 SQLite 기억, 결정론적 도구, HITL 안전 경계, 24/7 게이트웨이, Aria Doll & 용연 3D 성역을 하나로 갖춘 로컬 퍼스트 퍼스널 AGI 하네스."
+    />
+    <meta property="og:url" content="https://archive.ryuislabs.com/brain/" />
+    <meta
+      property="og:image"
+      content="https://raw.githubusercontent.com/yoonjonglyu/brain/main/harness/brain/assets/dolls/aria-logo.png"
+    />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:locale:alternate" content="en_US" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Brain — Local-First Personal AGI Harness" />
+    <meta
+      name="twitter:description"
+      content="Local-first, biomimetic Personal AGI harness with deterministic tools, SQLite WAL memory, HITL guards, Aria Doll identity, and Yongyeon 3D."
+    />
+    <meta
+      name="twitter:image"
+      content="https://raw.githubusercontent.com/yoonjonglyu/brain/main/harness/brain/assets/dolls/aria-logo.png"
+    />
+
+    <!-- Structured Data (SEO & GEO JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Brain (ryuis-brain)",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "Windows, macOS, Linux",
+            "softwareVersion": "2.0.11",
+            "url": "https://archive.ryuislabs.com/brain/",
+            "codeRepository": "https://github.com/yoonjonglyu/brain",
+            "license": "GPL-3.0-or-later",
+            "description": "Local-first, biomimetic Personal AGI harness unifying language models, deterministic tools, persistent SQLite memory, HITL safety rails, 24/7 messenger gateways, offline voice STT, optional Aria Doll identity, and the Yongyeon 3D sanctuary.",
+            "author": {
+              "@type": "Person",
+              "name": "Yoonjong Ryu",
+              "alternateName": "Isa (@yoonjonglyu)",
+              "url": "https://github.com/yoonjonglyu"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "API 키 없이도 Brain을 사용할 수 있나요?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "네. Ollama를 설치한 뒤 초기 마법사(brain init)에서 Ollama 로컬 파이프라인을 선택하면 클라우드 키 없이 실행됩니다. 음성 인식 역시 sherpa-onnx 기반 로컬 STT를 연결하면 API 비용이 발생하지 않습니다."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "내 파일과 대화 기록은 어디에 저장되나요?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "기본 경로는 ~/.brain(환경변수 BRAIN_HOME으로 다른 드라이브 지정 가능)입니다. 클라우드 모델, 원격 MCP, 메신저 봇은 직접 설정해 호출할 때만 외부로 데이터를 전송합니다."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -29,6 +113,26 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main style="max-width: 760px; margin: 2rem auto; padding: 0 1.25rem; font-family: sans-serif; line-height: 1.65;">
+        <h1>Brain — Local-First Personal AGI Harness (v2.0.11)</h1>
+        <p>
+          Brain (<code>ryuis-brain</code>) is a local-first, biomimetic Personal AGI harness by RyuisLabs (Yoonjong Ryu).
+          It runs models (Ollama local or Gemini, OpenAI, Anthropic, OpenRouter, NVIDIA NIM), deterministic tools,
+          SQLite WAL memory, HITL approval guards, 24/7 Telegram/Slack/Discord gateways, offline sherpa-onnx STT,
+          optional Aria Doll identity, and the Yongyeon 3D ink-wash sanctuary on your own machine.
+        </p>
+        <pre><code>npm install -g ryuis-brain@2.0.11
+brain init
+brain doctor
+brain</code></pre>
+        <ul>
+          <li><a href="https://github.com/yoonjonglyu/brain">GitHub Repository</a></li>
+          <li><a href="https://www.npmjs.com/package/ryuis-brain">npm Package (ryuis-brain)</a></li>
+          <li><a href="./llms.txt">llms.txt (AI / GEO Index)</a></li>
+        </ul>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

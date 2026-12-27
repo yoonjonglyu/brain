@@ -1,0 +1,42 @@
+# Brain (ryuis-brain)
+
+> Local-first, biomimetic Personal AGI harness by RyuisLabs (Yoonjong Ryu / @yoonjonglyu). Runs models, deterministic tools, SQLite memory, HITL safety rails, 24/7 messenger gateways, offline voice STT, optional Aria Doll identity, and the Yongyeon 3D ink-wash sanctuary inside one local runtime.
+
+- Website: https://archive.ryuislabs.com/brain/
+- GitHub Repository: https://github.com/yoonjonglyu/brain
+- npm Package: https://www.npmjs.com/package/ryuis-brain
+- Release: https://github.com/yoonjonglyu/brain/releases/tag/v2.0.11
+- Design System: https://docs.ryuislabs.com/
+- License: GPL-3.0-or-later (with Section 7 attribution terms)
+- Author: Yoonjong Ryu (@yoonjonglyu), RyuisLabs (https://github.com/yoonjonglyu)
+
+## Quick Install
+
+Requires Node.js 22.12+ and npm.
+
+```sh
+npm install -g ryuis-brain@2.0.11
+brain init
+brain doctor
+brain
+```
+
+On Windows PowerShell with `AllSigned` or `Restricted` execution policy, invoke `brain.cmd` instead of `brain`.
+
+## Architecture & Engineering Rules
+
+- **Biomimetic 1:1 Mapping**: Maps deterministic control subsystems to human physiology — Thalamus (adaptive 3-stage context routing), Hippocampus (verified `FactLedger` & vector memory), Amygdala (zero-trust hardline guards with `manual` / `auto` / `turbo` HITL modes), Nociception (multi-turn session fatigue monitor), and Proprioception (live CPU/RAM/WAL/latency host telemetry).
+- **Two-Zone Complexity Boundary & Invariant #6**: Separates Zone A (state-machine orchestration) from Zone B (context-blind atomic tools). Internal modules exchange pure TypeScript DTOs only; XML serialization occurs strictly at the LLM wire boundary and is locked in CI (`tests/core/invariants.test.ts`).
+- **6-Layer Pure DAG**: Strict one-way dependency order (`Kernel -> Infra -> Guards -> Models -> Core -> Modules & Interfaces`) with zero circular dependencies (0-SCC).
+- **Local-First Sovereignty**: Sessions, memories, SQLite WAL databases, and logs stay inside `BRAIN_HOME` (`~/.brain` by default). Cloud LLM providers, remote MCP servers, and messaging gateways transmit data externally only when configured and used.
+
+## Key Interfaces & Capabilities
+
+- **Terminal REPL (`brain`)**: Interactive CLI with `/status` (live Nociception fatigue & Proprioception telemetry), `/model`, `/profile`, `/compact`, `/doll`, `/mcp`, `/rsi`, and `/backup`.
+- **Mission Control Web Cockpit (`brain serve 3199`)**: Local SPA at `http://127.0.0.1:3199` with Bearer token auth, live SSE telemetry, Dolls console, RSI console, Memory Hub, and Profile Studio.
+- **24/7 Messenger Gateways (`brain gateway setup`)**: Always-on Telegram, Slack (Socket Mode), and Discord (Gateway WS v10) daemon with sender allowlists and inline HITL approval (`Once` / `Session` / `Reject`).
+- **Model Providers**: Local offline Ollama (no API key required) plus Gemini/Gemma 4, OpenAI, Anthropic, OpenRouter, and NVIDIA NIM with explicit provider policy and multi-key fallback.
+- **Voice STT**: Local open-source `sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD` (`BRAIN_STT_CMD`), with optional cloud fallback (Gemini Audio, OpenAI Whisper, Groq Whisper).
+- **MCP & Plugins**: Built-in stdio/HTTP MCP client (`/mcp catalog`) and 10 bundled official plugins (`code-graph`, `markdown-vault`, `rss-briefing`, `env-doctor`, `sqlite-explorer`, `git-insights`, `api-inspector`, `clipboard-tools`, `data-table`, `yongyeon-bridge`). See https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md
+- **Optional Mounted Doll Identity (`Aria`)**: Single-harness autonomous identity (`dolls.db`) with Zero Core Coupling (0 extra tokens & 0 DB writes when unmounted), `<= 280` token `<doll_identity>`, 7 transparent SD state stickers, fail-closed `dollAllowedTools` Heartbeat, Quiet Hours, and bounded evolution with `/doll rollback`.
+- **Yongyeon (龍淵) 3D Sanctuary (`brain yongyeon`)**: 1st-person Three.js ink-wash 3D sanctuary and 6-zone deterministic world model (`http://127.0.0.1:3299`) with Aria VRM avatar, Aria Live Studio (`/live`), and read-only `dolls.db` mirror. See https://github.com/yoonjonglyu/brain/blob/main/docs/YONGYEON_ARCHITECTURE.md and https://github.com/yoonjonglyu/brain/blob/main/apps/yongyeon/README.md

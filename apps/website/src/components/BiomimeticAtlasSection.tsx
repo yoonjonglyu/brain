@@ -18,48 +18,48 @@ const CORE_RULES: Array<{
     num: '01',
     title: { ko: '느려도 정교하고 확실하게', en: 'Precision Over Speed' },
     summary: {
-      ko: '속도를 위해 검증을 건너뛰지 않습니다. 모든 상태 전이와 파일 변경은 결정론적으로 검증합니다.',
-      en: 'Never trade verification for haste. Every state transition and patch is deterministically checked.',
+      ko: '빨리 넘어가려고 검증을 빼지 않습니다. 파일 패치와 상태 전이는 실행 전후로 직접 확인합니다.',
+      en: 'Do not skip verification to save seconds. Check file patches and state transitions before and after running.',
     },
   },
   {
     num: '02',
     title: { ko: 'Two-Zone 복잡성 경계', en: 'Two-Zone Complexity' },
     summary: {
-      ko: '조율 계층(Zone A)과 문맥 무지 원자 도구(Zone B)를 분리해 시스템 복잡도가 번지지 않게 막습니다.',
-      en: 'Isolate orchestration (Zone A) from context-blind atomic tools (Zone B) so complexity stays bounded.',
+      ko: '상태를 조율하는 Zone A와 상위 문맥을 모르는 원자 도구(Zone B)를 갈라 복잡도가 새지 않게 합니다.',
+      en: 'Keep stateful orchestration (Zone A) separate from context-blind atomic tools (Zone B).',
     },
   },
   {
     num: '03',
     title: { ko: '경계막 무결성 · Invariant #6', en: 'Membrane Integrity · #6' },
     summary: {
-      ko: '내부 계통은 순수 TypeScript DTO만 유통하고 XML 직렬화는 LLM 경계에서만 수행하며 CI로 잠급니다.',
-      en: 'Internal modules pass pure TypeScript DTOs only; XML lives strictly at the LLM wire boundary, locked in CI.',
+      ko: '코어 내부는 순수 TypeScript DTO만 주고받습니다. XML 직렬화는 LLM 입출력 경계로만 제한하고 CI에서 검사합니다.',
+      en: 'Core modules exchange plain TypeScript DTOs only. XML serialization stays at the LLM wire boundary, enforced in CI.',
     },
   },
   {
     num: '04',
     title: { ko: '검증된 인과와 실패 노출', en: 'Verified Causality' },
     summary: {
-      ko: '조용한 실패를 금지하고, 통각(피로 누적)·고유수용감각(호스트 부하)으로 이상 징후를 즉시 드러냅니다.',
-      en: 'No silent failures — Nociception fatigue and Proprioception telemetry surface anomalies immediately.',
+      ko: '오류를 덮고 넘어가지 않습니다. 통각(피로 누적)과 고유수용감각(호스트 부하)이 이상 신호를 바로 기록합니다.',
+      en: 'Never swallow errors. Nociception fatigue and Proprioception telemetry surface friction as soon as it builds.',
     },
   },
   {
     num: '05',
     title: { ko: '미구현 슬롯 명시 원칙', en: 'Explicit Planned Slots' },
     summary: {
-      ko: '설계상 자리만 잡아둔 기능은 구현 완료로 포장하지 않고 문서에 예정 슬롯으로 투명하게 구분합니다.',
-      en: 'Reserved architectural slots are documented transparently rather than disguised as shipped features.',
+      ko: '자리만 잡아둔 모듈은 구현된 것처럼 적지 않습니다. 문서에 예정 슬롯으로 따로 표시합니다.',
+      en: 'Reserved modules stay marked as planned slots in docs until they ship with tests.',
     },
   },
   {
     num: '06',
     title: { ko: '로컬 주권과 명시적 외부 통신', en: 'Local Sovereignty' },
     summary: {
-      ko: '모든 기억·세션·DB는 사용자 기기의 BRAIN_HOME에 머물며, 외부 연동은 명시적 설정 시에만 동작합니다.',
-      en: 'Sessions, memory, and SQLite state stay in BRAIN_HOME; external calls occur only when explicitly configured.',
+      ko: '세션, 기억, SQLite DB는 전부 기기의 BRAIN_HOME에 남습니다. 클라우드와 원격 연동은 직접 켠 것만 나갑니다.',
+      en: 'Sessions, memory, and SQLite databases live in BRAIN_HOME. External traffic runs only for integrations you configure.',
     },
   },
 ];
@@ -84,13 +84,13 @@ export const BiomimeticAtlasSection: React.FC<BiomimeticAtlasSectionProps> = ({
           </span>
           <h2 className="site-section-title">
             {locale === 'ko'
-              ? '프롬프트 래퍼가 아닌\n살아있는 신경계처럼 설계된 하네스'
-              : 'Engineered like a living nervous system,\nnot an ad-hoc prompt wrapper'}
+              ? '상태 머신과 경계막으로 제어하는\n생체 모사형 하네스'
+              : 'A biomimetic harness governed by\nstate machines and hard boundaries'}
           </h2>
           <p className="site-muted" style={{ margin: 0, wordBreak: 'keep-all' }}>
             {locale === 'ko'
-              ? '시상(컨텍스트 라우팅), 해마(사실 원장·장기 기억), 편도체(Zero-Trust 가드), 통각(멀티턴 피로 누적계), 고유수용감각(CPU/RAM/WAL/지연 계측)을 실제 TypeScript 모듈과 1:1로 대응시킵니다.'
-              : 'Deterministic subsystems map 1:1 to human physiology — Thalamus routing, Hippocampus memory, Amygdala hardline guards, Nociception fatigue sensing, and Proprioception host telemetry.'}
+              ? '시상(컨텍스트 라우팅), 해마(사실 원장·장기 기억), 편도체(하드라인 가드), 통각(멀티턴 피로 누적계), 고유수용감각(CPU·RAM·WAL·지연 계측)을 실제 TypeScript 모듈에 1:1로 대응시켰습니다.'
+              : 'Each control layer maps 1:1 to a TypeScript module: Thalamus routing, Hippocampus memory, Amygdala hardline guards, Nociception fatigue sensing, and Proprioception host telemetry.'}
           </p>
         </div>
 

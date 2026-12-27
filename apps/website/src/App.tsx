@@ -46,6 +46,17 @@ export const App: React.FC = () => {
   }, [locale]);
 
   useEffect(() => {
+    const isDocs = route.startsWith('/docs');
+    document.title = isDocs
+      ? locale === 'ko'
+        ? 'Brain 문서 — 로컬 퍼스트 퍼스널 AGI 하네스'
+        : 'Brain Docs — Local-First Personal AGI Harness'
+      : locale === 'ko'
+        ? 'Brain — 로컬 퍼스트 퍼스널 AGI 하네스'
+        : 'Brain — Local-First Personal AGI Harness';
+  }, [locale, route]);
+
+  useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     try {
       localStorage.setItem('brain-site-theme', theme);
