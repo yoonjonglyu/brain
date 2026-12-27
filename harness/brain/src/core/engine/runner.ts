@@ -585,6 +585,7 @@ export class BrainRunner {
           isSuccess,
           isConversational,
           isSafetyRefusal: isSafetyRefusalResult,
+          isAborted: Boolean(result.isAborted),
           interrupted: result.interrupted,
         });
 

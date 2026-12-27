@@ -140,7 +140,10 @@ export class ObservabilityLogger {
 
   _getCurrentLogPath(): string {
     const now = new Date();
-    const dateStr = now.toISOString().split('T')[0];
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const dateStr = `${yyyy}-${mm}-${dd}`;
     const dateDir = path.join(this.baseLogDir, dateStr);
     if (!fs.existsSync(dateDir)) {
       fs.mkdirSync(dateDir, { recursive: true });

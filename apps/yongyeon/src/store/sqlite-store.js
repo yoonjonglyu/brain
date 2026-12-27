@@ -234,6 +234,9 @@ export class SqliteWorldStore {
   _saveSnapshot(state) {
     this._stmts.upsertSnapshot.run(state.clock.tickSeq, JSON.stringify(state), state.clock.nowIso);
     this._stmts.pruneSnapshots.run();
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(PASSIVE);');
+    } catch {}
   }
 
   commitTransition(action, result) {
@@ -435,6 +438,9 @@ export class SqliteWorldStore {
   }
 
   close() {
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    } catch {}
     try {
       this.db.close();
     } catch {}

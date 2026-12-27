@@ -22,7 +22,10 @@ test('explicit Ollama and OpenAI selection override Google credentials; unsuppor
   assert.equal(resolveEmbeddingSelection({ ...credentials, provider: 'unknown' }), null);
   assert.equal(resolveEmbeddingSelection({ googleKey: 'mock-google', provider: 'openai' }), null);
   assert.equal(resolveEmbeddingSelection({ ...credentials, provider: 'gemini' })?.provider, 'google');
-  assert.equal(resolveEmbeddingSelection({ googleKey: 'mock-google' })?.provider, 'google');
+  const google = resolveEmbeddingSelection({ googleKey: 'mock-google' });
+  assert.equal(google?.provider, 'google');
+  assert.equal(google?.model, 'gemini-embedding-001');
+  assert.equal(google?.space, 'google:gemini-embedding-001');
   assert.equal(resolveEmbeddingSelection(credentials), null, 'multiple cloud credentials require a provider selection');
 });
 

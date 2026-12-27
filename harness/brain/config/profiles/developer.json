@@ -64,5 +64,10 @@
     "maxIterations": 20,
     "temperature": 0.2,
     "streamEnabled": true
+  },
+  "memoryPolicy": {
+    "writeScope": "developer",
+    "readScopes": ["developer", "chat"],
+    "enableConsolidation": true
   }
 }

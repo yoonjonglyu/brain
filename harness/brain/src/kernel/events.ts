@@ -11,6 +11,7 @@ export interface TurnCompletedPayload {
   isSuccess: boolean;
   isConversational: boolean;
   isSafetyRefusal: boolean;
+  isAborted?: boolean;
   interrupted?: boolean;
 }
 

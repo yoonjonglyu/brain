@@ -8,7 +8,7 @@ description: Compact SLM-Native XML Agent Protocol with Transparent Thinking & P
 
 Wrap every response in `<agent_response>` using exactly one mode:
 
-- **Execution Mode** (while investigating or acting): `<thinking>brief findings & next step</thinking>` + one or more `<tool_call><skill>NS</skill><skillName>FN</skillName><args>{"k":"v"}</args></tool_call>`.
+- **Execution Mode** (while investigating or acting): `<thinking>brief findings & next step</thinking>` + one or more `<tool_call><skill>{skill_name}</skill><skillName>{function_name}</skillName><args>{"arg":"value"}</args></tool_call>` (always use exact names from `<skill_library>`, never placeholders).
 - **Completion Mode** (when the final answer/deliverable is ready): `<thinking>brief completion note</thinking>` + `<final_response>final Markdown answer</final_response>`.
 
 ## Core Rules

@@ -73,18 +73,34 @@ export function projectBrainSnapshotToActions(currentState, { overview, dollStat
         : undefined;
 
     const focus = chosenGoal?.focus || inner?.currentFocus || profile?.state?.currentFocus || activeAria?.state?.currentFocus || null;
-    actions.push({
-      type: 'sync_doll',
-      actorId: 'aria',
-      activity,
-      expression,
-      energy: normalizedEnergy,
-      mood: inner?.mood || profile?.state?.mood || undefined,
-      currentFocus: focus,
-      targetZoneId,
-      weatherHint,
-      dollProfile: profile,
-    });
+    const nextMood = inner?.mood || profile?.state?.mood || undefined;
+    const prevState = activeAria?.state || {};
+    const fieldsUnchanged =
+      activeAria &&
+      activeAria.zoneId === targetZoneId &&
+      prevState.activity === activity &&
+      prevState.expression === expression &&
+      (normalizedEnergy === undefined || prevState.energy === normalizedEnergy) &&
+      (nextMood === undefined || prevState.mood === nextMood) &&
+      (prevState.currentFocus ?? null) === (focus ?? null) &&
+      currentState.atmosphere?.weather === weatherHint;
+    const profileUnchanged =
+      JSON.stringify(profile ?? null) === JSON.stringify(currentState.dollProfile ?? null);
+
+    if (!fieldsUnchanged || !profileUnchanged) {
+      actions.push({
+        type: 'sync_doll',
+        actorId: 'aria',
+        activity,
+        expression,
+        energy: normalizedEnergy,
+        mood: nextMood,
+        currentFocus: focus,
+        targetZoneId,
+        weatherHint,
+        ...(profileUnchanged ? {} : { dollProfile: profile }),
+      });
+    }
   }
 
   // Deduplicated intention & journal cards in the proactive Duet feed

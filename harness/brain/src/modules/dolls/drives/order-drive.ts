@@ -29,11 +29,21 @@ export const orderDrive: DrivePlugin = {
   },
 
   buildPrompt(candidate: DriveCandidate, ctx: DriveContext): string {
-    return buildDriveTaskPrompt(
-      this.label,
-      candidate,
-      ctx,
-      'Inspect files in your isolated Doll workspace and summarize any useful organization note or small follow-up suggestion.'
-    );
+    const allowed = Array.isArray(ctx.genome?.autonomy?.allowedTools) ? ctx.genome.autonomy.allowedTools : [];
+    const hasFileRead = allowed.some((entry) => {
+      const clean = String(entry || '').trim();
+      return (
+        clean === '*' ||
+        clean === 'file' ||
+        clean === 'file.*' ||
+        clean === 'file.readFileAsync' ||
+        clean === 'file.listDirectoryAsync' ||
+        clean === 'file.inspectDirectoryOverview'
+      );
+    });
+    const instruction = hasFileRead
+      ? 'Inspect files in your isolated Doll workspace and summarize any useful organization note or small follow-up suggestion.'
+      : 'Review your recent journal and memory using only your permitted tools (do not call file inspection tools) and summarize any useful organization note or small follow-up suggestion.';
+    return buildDriveTaskPrompt(this.label, candidate, ctx, instruction);
   },
 };

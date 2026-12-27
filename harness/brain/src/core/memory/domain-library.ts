@@ -388,7 +388,14 @@ export class DomainLibrary {
 
     // 7. Synthesize trajectory-backed learning instead of generic boilerplate when possible
     if (newLesson.keyLearnings.length === 0) {
-      const usedTools = Array.from(new Set(toolCalls.map((t) => String(t.tool || '').trim()).filter(Boolean)));
+      const usedTools = Array.from(
+        new Set(
+          toolCalls
+            .filter((t) => t && (t as any).success !== false && !t.error && !(t.result && t.result.error))
+            .map((t) => String(t.tool || '').trim())
+            .filter(Boolean)
+        )
+      );
       if (success && usedTools.length > 0) {
         newLesson.keyLearnings.push(
           `Verified workflow in [${targetDomain}] completed using tools [${usedTools.join(', ')}]${failedTools.length > 0 ? ' with fallback recovery after transient failures' : ''}.`

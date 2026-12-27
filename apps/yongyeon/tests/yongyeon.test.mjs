@@ -110,6 +110,33 @@ test('embodiment mapper projects Brain Doll/cron/task state and enforces <=200 t
   const digest = buildWorldObservationDigest(next);
   assert.ok(digest.length <= 720, `Digest too long: ${digest.length}`);
   assert.ok(estimateApproxTokens(digest) <= 206);
+
+  // Deduplication: identical state + dollProfile must not emit sync_doll
+  const snapInput = {
+    overview: { models: { openCircuits: 3 } },
+    dollStatus: {
+      state: { activity: 'crafting', energy: 64, mood: '집중', currentFocus: '용연 설계' },
+      intentions: [],
+    },
+  };
+  const sameActions = projectBrainSnapshotToActions(next, snapInput);
+  assert.equal(sameActions.some((a) => a.type === 'sync_doll'), false, 'unchanged doll state must not emit sync_doll');
+
+  // Changing only Aria's energy with unchanged dollProfile must omit redundant dollProfile blob
+  const changedEnergy = projectBrainSnapshotToActions(next, {
+    overview: { models: { openCircuits: 3 } },
+    dollStatus: {
+      state: { activity: 'crafting', energy: 70, mood: '집중', currentFocus: '용연 설계' },
+      intentions: [],
+    },
+  });
+  const syncOnly = changedEnergy.find((a) => a.type === 'sync_doll');
+  assert.ok(syncOnly, 'changed energy must emit sync_doll');
+  assert.equal(syncOnly.energy, 70);
+  // Consecutive identical speak messages must be deduplicated in recentMessages
+  const sp1 = transition(next, { type: 'speak', actorId: 'aria', text: '반가워요!' });
+  const sp2 = transition(sp1.nextState, { type: 'speak', actorId: 'aria', text: '반가워요!' });
+  assert.equal(sp2.nextState.recentMessages.length, sp1.nextState.recentMessages.length);
 });
 
 test('HTTP server supports play-test flow: state, act, simulate, chat, and Aria sticker asset', async () => {

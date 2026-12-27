@@ -85,7 +85,7 @@ export async function runCognitiveExtractionAsync(
     : '(none)';
 
   const systemPrompt =
-    'You are a cognitive memory distiller. Extract durable personal facts, preferences, people, emotions, ' +
+    'You are a cognitive memory distiller. Extract durable personal facts, preferences, explicit user corrections, app/project aliases, environment facts, people, emotions, ' +
     'and future commitments (resolving natural language dates into ISO-8601 using the provided current local time), ' +
     'and mark any completed open commitments as resolved. Respond strictly with valid JSON.';
 

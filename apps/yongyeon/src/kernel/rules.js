@@ -330,10 +330,14 @@ export function transition(state, action, ctx = {}) {
           speaker.state.expression = action.expression;
         }
       }
-      next.recentMessages = [
-        ...(Array.isArray(next.recentMessages) ? next.recentMessages : []),
-        { seq: nextSeq, actorId, name: speakerName, text, at: nowIso },
-      ].slice(-24);
+      const prevSpeakMsgs = Array.isArray(next.recentMessages) ? next.recentMessages : [];
+      const lastSpeakMsg = prevSpeakMsgs[prevSpeakMsgs.length - 1];
+      if (!lastSpeakMsg || lastSpeakMsg.actorId !== actorId || lastSpeakMsg.text !== text) {
+        next.recentMessages = [
+          ...prevSpeakMsgs,
+          { seq: nextSeq, actorId, name: speakerName, text, at: nowIso },
+        ].slice(-24);
+      }
       emit('speak', `${speakerName}: "${text.slice(0, 90)}"`, { actorId, text });
       break;
     }
@@ -488,10 +492,15 @@ export function transition(state, action, ctx = {}) {
       if (action.text) {
         const text = sanitizePublicText(action.text, 220);
         if (text) {
-          next.recentMessages = [
-            ...(Array.isArray(next.recentMessages) ? next.recentMessages : []),
-            { seq: nextSeq, actorId: aria?.id || 'aria', name: aria?.name || 'Aria', text, at: nowIso },
-          ].slice(-24);
+          const prevEmoteMsgs = Array.isArray(next.recentMessages) ? next.recentMessages : [];
+          const lastEmoteMsg = prevEmoteMsgs[prevEmoteMsgs.length - 1];
+          const emoteActorId = aria?.id || 'aria';
+          if (!lastEmoteMsg || lastEmoteMsg.actorId !== emoteActorId || lastEmoteMsg.text !== text) {
+            next.recentMessages = [
+              ...prevEmoteMsgs,
+              { seq: nextSeq, actorId: emoteActorId, name: aria?.name || 'Aria', text, at: nowIso },
+            ].slice(-24);
+          }
           if (aria) {
             aria.state.lastSpeech = text;
             aria.state.lastSpeechAt = nowIso;

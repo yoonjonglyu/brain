@@ -97,6 +97,7 @@ export function startRsiDiagnosisObserver(
       if (
         payload.isSuccess ||
         payload.interrupted ||
+        payload.isAborted ||
         payload.isSafetyRefusal ||
         payload.isConversational
       ) {

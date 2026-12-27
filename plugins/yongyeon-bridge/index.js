@@ -84,14 +84,37 @@ function resolveYongyeonCliPath() {
   const explicit = (process.env.YONGYEON_CLI_PATH || '').trim();
   if (explicit && fs.existsSync(explicit)) return path.resolve(explicit);
 
-  const candidates = [
+  const candidates = new Set([
     // Monorepo dev checkout (plugins/yongyeon-bridge -> apps/yongyeon)
     path.resolve(import.meta.dirname, '../../apps/yongyeon/src/cli.js'),
     // Bundled inside harness/brain/dist/bundled-plugins/yongyeon-bridge
     path.resolve(import.meta.dirname, '../../bundled-apps/yongyeon/src/cli.js'),
     // Installed inside <BRAIN_HOME>/plugins/yongyeon-bridge with global workspace sibling
     path.resolve(import.meta.dirname, '../../../apps/yongyeon/src/cli.js'),
-  ];
+  ]);
+
+  for (const envRoot of [process.env.BRAIN_REPO_ROOT, process.env.BRAIN_INSTALL_DIR]) {
+    const trimmed = String(envRoot || '').trim();
+    if (!trimmed) continue;
+    const base = path.resolve(trimmed);
+    candidates.add(path.join(base, 'apps', 'yongyeon', 'src', 'cli.js'));
+    candidates.add(path.join(base, 'dist', 'bundled-apps', 'yongyeon', 'src', 'cli.js'));
+    candidates.add(path.join(base, 'bundled-apps', 'yongyeon', 'src', 'cli.js'));
+  }
+
+  if (process.argv[1]) {
+    const argvDir = path.dirname(path.resolve(process.argv[1]));
+    candidates.add(path.resolve(argvDir, '../apps/yongyeon/src/cli.js'));
+    candidates.add(path.resolve(argvDir, '../../apps/yongyeon/src/cli.js'));
+    candidates.add(path.resolve(argvDir, '../../../apps/yongyeon/src/cli.js'));
+    candidates.add(path.resolve(argvDir, '../../../../apps/yongyeon/src/cli.js'));
+    candidates.add(path.resolve(argvDir, '../bundled-apps/yongyeon/src/cli.js'));
+    candidates.add(path.resolve(argvDir, '../../bundled-apps/yongyeon/src/cli.js'));
+  }
+
+  candidates.add(path.resolve(process.cwd(), 'apps/yongyeon/src/cli.js'));
+  candidates.add(path.resolve(process.cwd(), '../../apps/yongyeon/src/cli.js'));
+
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) return candidate;
   }

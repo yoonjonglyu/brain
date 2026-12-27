@@ -173,7 +173,8 @@ export class DollHeartbeatEngine {
     if (currentState.dailyRunsUsed >= policy.maxDailyAutonomousRuns) {
       return { executed: false, dollId: genome.id, skippedReason: 'daily_run_cap_reached' };
     }
-    if (!Number.isFinite(policy.dailyTokenBudget) || policy.dailyTokenBudget - currentState.dailyTokensUsed < 64) {
+    const minTokenReserve = !opts.runner && policy.dailyTokenBudget >= 4000 ? 1800 : 64;
+    if (!Number.isFinite(policy.dailyTokenBudget) || policy.dailyTokenBudget - currentState.dailyTokensUsed < minTokenReserve) {
       return { executed: false, dollId: genome.id, skippedReason: 'daily_token_budget_exhausted' };
     }
     if (currentState.energy < 0.15) {

@@ -10,6 +10,10 @@ import {
   classifyHostPressure,
   measureWalFootprint,
 } from '../../src/infra/telemetry/index.js';
+import logger from '../../src/infra/log/index.js';
+import { globalEventBus } from '../../src/kernel/event-bus.js';
+import { startRsiDiagnosisObserver } from '../../src/modules/rsi/diagnosis-observer.js';
+import { DomainLibrary } from '../../src/core/memory/domain-library.js';
 
 function runTests() {
   console.log('🧪 [Test Suite] Starting Proprioception / Host Telemetry Tests...\n');
@@ -105,6 +109,55 @@ function runTests() {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  }
+
+  // 4. Regression checks: local-tz log path, RSI ignores isAborted, DomainLibrary omits failed tools
+  {
+    const now = new Date();
+    const expectedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const expectedHour = String(now.getHours()).padStart(2, '0');
+    const logPath = logger._getCurrentLogPath();
+    assert.ok(logPath.includes(expectedDate), `Log path must use local date ${expectedDate}, got ${logPath}`);
+    assert.ok(logPath.endsWith(`app_${expectedHour}.ndjson`), `Log path must end with app_${expectedHour}.ndjson, got ${logPath}`);
+
+    let recordedHits = 0;
+    const fakeStore: any = { recordDiagnosisHit: () => { recordedHits++; return { promotedToOpen: false, record: { occurrences: 1 } }; } };
+    const unsub = startRsiDiagnosisObserver(fakeStore, { threshold: 1 });
+    try {
+      globalEventBus.emit('turn:completed', {
+        taskPrompt: 'manual stop',
+        output: 'Execution stopped by user',
+        toolCalls: [],
+        isSuccess: false,
+        isConversational: false,
+        isSafetyRefusal: false,
+        isAborted: true,
+      });
+      assert.strictEqual(recordedHits, 0, 'RSI diagnosis observer must ignore manually aborted turns');
+    } finally {
+      unsub();
+    }
+
+    const tmpLibDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-domlib-reg-'));
+    const lib = new DomainLibrary({ storageDir: tmpLibDir });
+    try {
+      const lesson = lib.reflect({
+        taskPrompt: 'check status',
+        resultOutput: 'ok',
+        toolCalls: [
+          { tool: 'NS', error: "Skill 'NS' is not enabled in the current profile." },
+          { tool: 'shell', result: { output: 'ok' } },
+        ],
+        success: true,
+        domain: 'general',
+      });
+      assert.ok(lesson.keyLearnings.some((k) => k.includes('shell')), 'Succeeded tool must appear in keyLearnings');
+      assert.ok(!lesson.keyLearnings.some((k) => k.includes('NS')), 'Failed/unauthorized tool NS must NOT appear in keyLearnings');
+    } finally {
+      lib.close?.();
+      fs.rmSync(tmpLibDir, { recursive: true, force: true });
+    }
+    console.log('  ✅ Logger TZ alignment, RSI abort filter & DomainLibrary failed-tool filter verified.\n');
   }
 
   console.log('🎉 All Proprioception / Host Telemetry tests passed!');

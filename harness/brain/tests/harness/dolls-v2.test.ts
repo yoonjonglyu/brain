@@ -7,6 +7,8 @@ import harness from '../../src/harness/index.js';
 import budget from '../../src/core/context/budget.js';
 import models from '../../src/models/index.js';
 import stateManager from '../../src/infra/state/index.js';
+import promptBook from '../../src/prompts/index.js';
+import profileMemory from '../../src/core/memory/profile-memory.js';
 
 process.env.BRAIN_TEST_RUN = '1';
 async function main() {
@@ -105,10 +107,44 @@ async function main() {
     let calls = 0;
     try {
       budget.enforceBudget = (() => ({ prompt: { system: '', user: 'test' }, totalTokens: 1000, targetBudget: 1000, compacted: false, level: 0 })) as any;
-      models.generate = (async () => { calls++; return ''; }) as any;
+      let capturedCap: number | undefined;
+      models.generate = (async (_p: string, opts: any) => {
+        capturedCap = opts?.dollOutputCap;
+        calls++;
+        return '<agent_response><final_response>ok</final_response></agent_response>';
+      }) as any;
       await assert.rejects(() => harness.execute('chat', '', 'test', { session: { context: { unattendedDoll: true } }, dollRemainingTokens: 100 }), /Doll token budget/);
       assert.equal(calls, 0);
+      await harness.execute('chat', '', 'test', { session: { context: { unattendedDoll: true } }, dollRemainingTokens: 10000 });
+      assert.equal(capturedCap, 4096, 'dollOutputCap must allow up to 4096 tokens for thinking models');
     } finally { budget.enforceBudget = oldBudget; models.generate = oldGenerate; }
+
+    // Pre-flight reserve check skips real-runner ticks when remaining daily budget < 1800
+    g.autonomy.dailyTokenBudget = 25000;
+    m.store.saveDoll(g);
+    const reserveState = m.store.getState(g.id, t(105));
+    reserveState.dailyTokensUsed = 23619;
+    m.store.saveState(reserveState);
+    const lowReserve = await m.tickHeartbeatIfDueAsync({ force: true, now: t(105) });
+    assert.equal(lowReserve.executed, false);
+    assert.equal(lowReserve.skippedReason, 'daily_token_budget_exhausted');
+
+    // Unattended doll prompt composition must not leak user chat profile episodic context
+    const chatRec = profileMemory.load('chat');
+    const prevLastTask = chatRec.lastCompletedTask;
+    chatRec.lastCompletedTask = 'SECRET_USER_CHAT_TASK_LEAK_SENTINEL';
+    profileMemory.save('chat', chatRec);
+    try {
+      const dollPrompt = promptBook.compose('chat', '', [], 'Autonomous reflection', {
+        session: { context: { unattendedDoll: true, dollAllowedTools: ['memory.recallAsync'] } },
+      });
+      assert.equal(dollPrompt.user.includes('SECRET_USER_CHAT_TASK_LEAK_SENTINEL'), false, 'Doll heartbeat must not leak chat profile lastCompletedTask');
+    } finally {
+      chatRec.lastCompletedTask = prevLastTask;
+      profileMemory.save('chat', chatRec);
+      profileMemory.close?.();
+    }
+
     console.log('Doll v2: persistent goal, event wake, least privilege, lease, failure backoff, dry run, evidence, identity and budget admission passed.');
   } finally {
     m.store.close();

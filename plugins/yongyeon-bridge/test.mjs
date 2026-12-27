@@ -120,6 +120,20 @@ test('bridge manages background start, status, idempotent restart, observe, and 
 
       const stAfter = await tool.execute.statusAsync();
       assert.equal(stAfter.online, false);
+
+      // Verify BRAIN_INSTALL_DIR fallback discovery works without explicit YONGYEON_CLI_PATH
+      delete process.env.YONGYEON_CLI_PATH;
+      const prevInstallDir = process.env.BRAIN_INSTALL_DIR;
+      process.env.BRAIN_INSTALL_DIR = path.resolve(import.meta.dirname, '../..');
+      try {
+        const startedFallback = await tool.execute.startAsync({ openBrowser: false });
+        assert.equal(startedFallback.success, true);
+        assert.equal(startedFallback.online, true);
+        await tool.execute.stopAsync();
+      } finally {
+        if (prevInstallDir === undefined) delete process.env.BRAIN_INSTALL_DIR;
+        else process.env.BRAIN_INSTALL_DIR = prevInstallDir;
+      }
     });
   } finally {
     await tool.execute.stopAsync().catch(() => {});

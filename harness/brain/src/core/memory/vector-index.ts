@@ -5,10 +5,12 @@
 import { isTestEnvironment } from '../../infra/paths.js';
 import { DEFAULT_OLLAMA_BASE_URL } from '../../infra/defaults.js';
 import config from '../../infra/config/index.js';
+import logger from '../../infra/log/index.js';
 
 export type CustomEmbedder = (text: string) => Promise<Float32Array | number[] | null>;
 
 let customEmbedderFn: CustomEmbedder | null = null;
+const warnedEmbeddingSpaces = new Set<string>();
 
 /**
  * Registers a custom vector embedder function (used for plugins or deterministic tests).
@@ -90,7 +92,7 @@ export function resolveEmbeddingSelection(options: {
   const provider = requested === 'auto' ? (googleKey && !openaiKey ? 'google' : openaiKey && !googleKey ? 'openai' : null)
     : requested === 'gemini' ? 'google' : requested;
   if (provider === 'google' && googleKey) {
-    const model = options.googleModel || 'text-embedding-004';
+    const model = options.googleModel || 'gemini-embedding-001';
     return { provider, model, endpoint: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:embedContent`,
       apiKey: googleKey, space: `google:${model}` };
   }
@@ -167,7 +169,13 @@ export async function requestEmbedding(
       method: 'POST', headers, body: JSON.stringify(body), redirect: 'error',
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      if (!warnedEmbeddingSpaces.has(selection.space)) {
+        warnedEmbeddingSpaces.add(selection.space);
+        logger.warn(`[VectorIndex] Embedding request failed for [${selection.space}] with HTTP ${response.status}.`);
+      }
+      return null;
+    }
     const json: any = await response.json();
     const values = selection.provider === 'google' ? json?.embedding?.values
       : selection.provider === 'openai' ? json?.data?.[0]?.embedding : json?.embedding;

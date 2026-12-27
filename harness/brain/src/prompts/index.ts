@@ -305,7 +305,12 @@ export class PromptBook {
       profile?.memoryPolicy?.enableCrossChannelContinuity === true ||
       profile?.memoryPolicy?.enablePresence === true
     );
-    const forcePushProfileContext = Boolean(options.forcePushMemory || options.includeProfileContext === true || isChar || policyAutoRecall);
+    const isUnattendedDoll = options.session?.context?.unattendedDoll === true;
+    const forcePushProfileContext = Boolean(
+      options.forcePushMemory ||
+      options.includeProfileContext === true ||
+      (!isUnattendedDoll && (isChar || policyAutoRecall))
+    );
 
     const contextLayerXml = this._formatContextLayerToXml(options.contextLayer, userInput);
     const cacheXml = plan.includeCache !== false

@@ -127,8 +127,8 @@ export class Harness {
     const budgetCheck = boundedDoll
       ? budgetManager.enforceBudget(session, promptBook, roleId, templateId, userInput, budgetOptions, targetLimit)
       : await budgetManager.enforceBudgetAsync(session, promptBook, roleId, templateId, userInput, budgetOptions, targetLimit);
-    // Input count is estimated; leave headroom and require a small completion allocation.
-    const dollOutputCap = boundedDoll ? Math.min(1024, Math.floor(dollRemaining - Math.ceil(budgetCheck.totalTokens * 1.1))) : undefined;
+    // Input count is estimated; leave headroom and allow enough output budget for thinking models.
+    const dollOutputCap = boundedDoll ? Math.min(4096, Math.floor(dollRemaining - Math.ceil(budgetCheck.totalTokens * 1.1))) : undefined;
     if (dollOutputCap !== undefined && dollOutputCap < 64) throw new Error('Doll token budget cannot fit the assembled prompt');
     if (budgetCheck.compacted && typeof options.onCompacted === 'function') {
       options.onCompacted(budgetCheck);
