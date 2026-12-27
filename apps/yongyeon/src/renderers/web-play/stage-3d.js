@@ -165,7 +165,7 @@ const WALK_CONSTANTS = {
   eyeHeight: 1.72,
   walkSpeed: 2.6,
   sprintSpeed: 3.8,
-  maxRadius: 21.2,
+  maxRadius: 24.5,
   minPitch: -1.12,
   maxPitch: 0.96,
   bobVertAmp: 0.045,
@@ -929,6 +929,8 @@ export async function createStage3D(
   const paths = buildSteppingPaths(stoneMat, stoneDarkMat, woodMat, pal.inkEdge);
   scene.add(paths.group);
 
+  const modWalkSlabs = [];
+
   // Ground height sampler for slow grounded first-person walking
   function getWalkGroundHeight(x, z) {
     let bestH = 0.08;
@@ -942,6 +944,14 @@ export async function createStage3D(
     }
     // Stepping-stone slabs (soft blend around edges)
     for (const s of paths.slabs) {
+      const d = Math.hypot(x - s.x, z - s.z);
+      if (d < s.r + 0.55) {
+        const w = THREE.MathUtils.clamp(1 - Math.max(0, d - s.r * 0.7) / 0.85, 0, 1);
+        bestH = Math.max(bestH, THREE.MathUtils.lerp(0.08, s.y, w));
+      }
+    }
+    // Active mod zone platforms & stepping-stone bridges
+    for (const s of modWalkSlabs) {
       const d = Math.hypot(x - s.x, z - s.z);
       if (d < s.r + 0.55) {
         const w = THREE.MathUtils.clamp(1 - Math.max(0, d - s.r * 0.7) / 0.85, 0, 1);
@@ -1862,11 +1872,40 @@ export async function createStage3D(
     syncModOverlay(world.modOverlay || null, disposeObjectTree);
   }
 
-  // ── Declarative Mod World Overlay (P2 · RFC v0.3 §8) ──
+  // ── Declarative Mod World Overlay & Interactive Water Ripples ──
   const modOverlayGroup = new THREE.Group();
   scene.add(modOverlayGroup);
   const modHitMeshes = [];
+  const modAnimNodes = [];
+  const modInteractAnchors = [];
   let lastModOverlaySig = '';
+
+  const rippleGroup = new THREE.Group();
+  scene.add(rippleGroup);
+  const waterRipples = [];
+
+  function spawnWaterRipple(x, z, colorHex = 0x62d8b4, maxScale = 2.6) {
+    if (REDUCED_MOTION) return;
+    if (waterRipples.length > 18) {
+      const oldest = waterRipples.shift();
+      rippleGroup.remove(oldest.mesh);
+      oldest.geo.dispose();
+      oldest.mat.dispose();
+    }
+    const geo = new THREE.RingGeometry(0.28, 0.36, 36);
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, -0.14, z);
+    rippleGroup.add(mesh);
+    waterRipples.push({ mesh, geo, mat, age: 0, duration: 1.35, maxScale, baseOpacity: 0.72 });
+  }
 
   function syncModOverlay(modOverlay, disposeTree) {
     const sig = JSON.stringify({
@@ -1884,6 +1923,9 @@ export async function createStage3D(
       disposeTree?.(ch);
     }
     modHitMeshes.length = 0;
+    modAnimNodes.length = 0;
+    modInteractAnchors.length = 0;
+    modWalkSlabs.length = 0;
     if (!modOverlay) return;
 
     const zonePosMap = new Map();
@@ -1899,6 +1941,30 @@ export async function createStage3D(
       plat.userData = { modZoneId: z.id };
       modOverlayGroup.add(plat);
       modHitMeshes.push(plat);
+      modWalkSlabs.push({ x: zp.x, z: zp.z, r: 3.15, y: zp.y + 0.18 });
+
+      // Automatic ink-wash stepping-stone bridge from the pond shore ring to the mod zone platform
+      const distZ = Math.hypot(zp.x, zp.z);
+      if (distZ > WALK_CONSTANTS.shoreRingRadius + 2.2) {
+        const startR = WALK_CONSTANTS.shoreRingRadius + 0.4;
+        const endR = distZ - 3.1;
+        const stepCount = Math.max(3, Math.min(7, Math.round((endR - startR) / 1.9)));
+        for (let s = 1; s <= stepCount; s++) {
+          const frac = s / (stepCount + 1);
+          const rCur = THREE.MathUtils.lerp(startR, endR, frac);
+          const sx = (zp.x / distZ) * rCur;
+          const sz = (zp.z / distZ) * rCur;
+          const sy = THREE.MathUtils.lerp(0.14, zp.y + 0.04, frac);
+          const slab = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.68, 0.78, 0.16, 7),
+            new THREE.MeshStandardMaterial({ color: 0x26444a, roughness: 0.82 })
+          );
+          slab.position.set(sx, sy - 0.06, sz);
+          slab.receiveShadow = true;
+          modOverlayGroup.add(slab);
+          modWalkSlabs.push({ x: sx, z: sz, r: 0.85, y: sy + 0.04 });
+        }
+      }
 
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(2.75, 3.05, 32),
@@ -1914,7 +1980,7 @@ export async function createStage3D(
     }
 
     const overlayEpoch = sig;
-    for (const o of modOverlay.objects || []) {
+    (modOverlay.objects || []).forEach((o, oIdx) => {
       const fallback = zonePosMap.get(o.zoneId) || { x: 16, y: 0.4, z: -12 };
       const op = o.pos3d || { x: fallback.x + 1.1, y: fallback.y, z: fallback.z + 0.8 };
       const isLit = Boolean(o.state?.lit);
@@ -1940,6 +2006,14 @@ export async function createStage3D(
       fallbackGroup.add(orb);
       group.add(fallbackGroup);
       modHitMeshes.push(orb);
+      modAnimNodes.push({ kind: 'orb', mesh: orb, baseY: 1.45, phase: oIdx * 1.3 });
+      modInteractAnchors.push({
+        targetId: o.id,
+        zoneId: o.zoneId,
+        x: op.x,
+        z: op.z,
+        label: `[E] ${isLit ? '✨' : '🕯️'} ${o.title?.ko || o.id}`,
+      });
 
       // Load real creator .glb prop from content-addressed /api/mods/assets/:sha256 with procedural fallback
       if (o.meshAssetUrl && sharedGlbLoader) {
@@ -1978,12 +2052,14 @@ export async function createStage3D(
       plate.position.y = 2.15;
       group.add(plate);
       modOverlayGroup.add(group);
-    }
+    });
 
-    for (const n of modOverlay.npcs || []) {
+    (modOverlay.npcs || []).forEach((n, nIdx) => {
       const zp = zonePosMap.get(n.zoneId) || { x: 16, y: 0.4, z: -12 };
+      const nx = zp.x - 1.3;
+      const nz = zp.z + 1.0;
       const group = new THREE.Group();
-      group.position.set(zp.x - 1.3, zp.y + 0.2, zp.z + 1.0);
+      group.position.set(nx, zp.y + 0.2, nz);
       const body = new THREE.Mesh(
         new THREE.CapsuleGeometry(0.32, 0.62, 6, 12),
         new THREE.MeshStandardMaterial({ color: 0x4fd1c5, emissive: 0x115e59, emissiveIntensity: 0.55 })
@@ -1992,11 +2068,19 @@ export async function createStage3D(
       body.userData = { modTargetId: n.id };
       group.add(body);
       modHitMeshes.push(body);
+      modAnimNodes.push({ kind: 'npc', mesh: body, baseY: 0.72, phase: nIdx * 1.7 + 0.5 });
+      modInteractAnchors.push({
+        targetId: n.id,
+        zoneId: n.zoneId,
+        x: nx,
+        z: nz,
+        label: `[E] 💬 ${n.name?.ko || n.id}와 대화`,
+      });
       const plate = createNameplateSprite(`💬 ${n.name?.ko || n.id}`, '클릭해 대화', '#a6f4dc', 2.4, 0.58);
       plate.position.y = 1.85;
       group.add(plate);
       modOverlayGroup.add(group);
-    }
+    });
 
     // Safe placeholder pillar when a previously-progressed mod is disabled
     (modOverlay.disabledPlaceholders || []).forEach((ph, idx) => {
@@ -2086,6 +2170,17 @@ export async function createStage3D(
     for (const [orbId, mesh] of orbMeshes.entries()) {
       if (Math.hypot(walkPos.x - mesh.position.x, walkPos.z - mesh.position.z) < 3.4) {
         return { kind: 'orb', orbId, label: '[E] 여의주 빛 모으기 ✨' };
+      }
+    }
+    // Check nearby active mod NPCs & objects in walk mode
+    for (const anchor of modInteractAnchors) {
+      if (Math.hypot(walkPos.x - anchor.x, walkPos.z - anchor.z) < 3.6) {
+        return {
+          kind: 'mod',
+          targetId: anchor.targetId,
+          zoneId: anchor.zoneId,
+          label: anchor.label,
+        };
       }
     }
     const dAria = Math.hypot(walkPos.x - activeAvatar.group.position.x, walkPos.z - activeAvatar.group.position.z);
@@ -2195,11 +2290,12 @@ export async function createStage3D(
 
     getPointerNDC(ev);
     raycaster.setFromCamera(pointer, camera);
+    const modHoverHits = raycaster.intersectObjects(modHitMeshes, false);
     const hits = raycaster.intersectObjects(hitMeshes, false);
     const nextHover = hits[0]?.object?.userData?.zoneId || null;
-    if (nextHover !== hoveredZoneId) {
+    if (nextHover !== hoveredZoneId || modHoverHits.length > 0) {
       hoveredZoneId = nextHover;
-      canvas.style.cursor = hoveredZoneId ? 'pointer' : 'grab';
+      canvas.style.cursor = hoveredZoneId || modHoverHits.length > 0 ? 'pointer' : 'grab';
       onZoneHover?.(hoveredZoneId, ev);
     }
   };
@@ -2214,6 +2310,8 @@ export async function createStage3D(
     const modHits = raycaster.intersectObjects(modHitMeshes, false);
     if (modHits.length > 0) {
       const ud = modHits[0].object.userData || {};
+      const pt = modHits[0].point;
+      if (pt) spawnWaterRipple(pt.x, pt.z, 0x62d8b4, 2.2);
       if (ud.modTargetId || ud.modZoneId) {
         window.dispatchEvent(new CustomEvent('yongyeon:mod-interact', { detail: { zoneId: ud.modZoneId || null, targetId: ud.modTargetId || null } }));
         return;
@@ -2221,7 +2319,16 @@ export async function createStage3D(
     }
     const hits = raycaster.intersectObjects(hitMeshes, false);
     const zoneId = hits[0]?.object?.userData?.zoneId;
-    if (zoneId) onZoneClick?.(zoneId);
+    if (zoneId) {
+      onZoneClick?.(zoneId);
+      return;
+    }
+    // Interactive jade ink-wash water ripple when clicking the pond surface
+    const waterHits = raycaster.intersectObject(waterMesh, false);
+    if (waterHits.length > 0) {
+      const wp = waterHits[0].point;
+      spawnWaterRipple(wp.x, wp.z, pal.waterJadeGlow, 2.8);
+    }
   };
   const onPointerCancel = (ev) => {
     if (!ev || activeLookPointerId === ev.pointerId) activeLookPointerId = null;
@@ -2344,7 +2451,7 @@ export async function createStage3D(
       }
 
       const prox = computeProximityPrompt();
-      const proxKey = prox ? `${prox.kind}:${prox.objectId || prox.emote}` : '';
+      const proxKey = prox ? `${prox.kind}:${prox.targetId || prox.objectId || prox.botId || prox.orbId || prox.emote}` : '';
       if (proxKey !== lastProximityKey) {
         lastProximityKey = proxKey;
         onProximityPrompt?.(prox);
@@ -2576,6 +2683,34 @@ export async function createStage3D(
       for (const mesh of orbMeshes.values()) {
         mesh.rotation.y += dt * 1.8;
         mesh.position.y = mesh.userData.baseY + Math.sin(elapsed * 2.8 + mesh.position.x) * 0.22;
+      }
+
+      // Gently animate active mod lantern orbs & NPC spirits
+      for (const node of modAnimNodes) {
+        if (!node.mesh?.parent) continue;
+        if (node.kind === 'orb') {
+          node.mesh.rotation.y += dt * 1.15;
+          node.mesh.position.y = node.baseY + Math.sin(elapsed * 2.1 + node.phase) * 0.08;
+        } else if (node.kind === 'npc') {
+          node.mesh.position.y = node.baseY + Math.sin(elapsed * 1.85 + node.phase) * 0.06;
+        }
+      }
+    }
+
+    // Animate interactive jade water ripples (click / mod interaction feedback)
+    for (let i = waterRipples.length - 1; i >= 0; i--) {
+      const r = waterRipples[i];
+      r.age += dt;
+      const p = r.age / r.duration;
+      if (p >= 1) {
+        rippleGroup.remove(r.mesh);
+        r.geo.dispose();
+        r.mat.dispose();
+        waterRipples.splice(i, 1);
+      } else {
+        const s = 0.35 + p * r.maxScale;
+        r.mesh.scale.set(s, s, 1);
+        r.mat.opacity = (1 - p) * (1 - p) * r.baseOpacity;
       }
     }
 

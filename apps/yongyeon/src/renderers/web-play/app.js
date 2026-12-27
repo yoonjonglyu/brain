@@ -1265,6 +1265,15 @@ async function triggerProximityInteraction() {
     await collectOrb(currentProximity.orbId);
     return;
   }
+  if (currentProximity.kind === 'mod' && (currentProximity.targetId || currentProximity.zoneId)) {
+    soundscape.playChime('greet');
+    window.dispatchEvent(
+      new CustomEvent('yongyeon:mod-interact', {
+        detail: { zoneId: currentProximity.zoneId || null, targetId: currentProximity.targetId || null },
+      })
+    );
+    return;
+  }
   if (currentProximity.kind === 'aria') {
     await triggerEmote(currentProximity.emote || 'wave', '반가워요, 잠시 이야기 나눠요.');
     return;
