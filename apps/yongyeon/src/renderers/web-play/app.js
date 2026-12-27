@@ -257,13 +257,23 @@ function updateCameraHud() {
   const camPills = document.getElementById('cam-pills');
   const officeBar = document.getElementById('office-2d-bar');
   const officePopover = document.getElementById('office-2d-popover');
+  const stageContainer = document.getElementById('stage-container');
+  const stageChatInput = document.getElementById('stage-chat-input');
+  const walkToAriaBtn = document.getElementById('btn-walk-to-aria');
   const is3d = stage?.mode === '3d' || preferredRenderer === '3d';
   const isWalk = is3d && activeCamPreset === 'walk';
+  if (stageContainer) stageContainer.dataset.stageMode = is3d ? '3d' : '2d';
   if (loc) loc.hidden = !isWalk;
   if (pad) pad.classList.toggle('pad-hidden', !isWalk);
   if (camPills) camPills.hidden = !is3d;
   if (officeBar) officeBar.hidden = is3d;
+  if (walkToAriaBtn) walkToAriaBtn.hidden = !is3d;
   if (is3d && officePopover) officePopover.hidden = true;
+  if (stageChatInput) {
+    stageChatInput.placeholder = is3d
+      ? '3D 용연에서 Aria에게 바로 말 걸기...'
+      : '2D 컴퍼니 오피스에서 Aria에게 말 걸기...';
+  }
   if (hint) {
     hint.textContent = !is3d
       ? '방 클릭 Aria 이동 · 팀원 클릭 협업 대화 (2D 컴퍼니 오피스)'

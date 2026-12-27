@@ -10,7 +10,7 @@ const ROOM_META = {
   nest: {
     officeName: '휴게 라운지',
     enTag: 'REST LOUNGE',
-    rect: { x: 42, y: 68, w: 286, h: 198 },
+    rect: { x: 38, y: 94, w: 288, h: 192 },
     badge: 'PRIVATE',
     accentLight: '#2b6cb0',
     accentNight: '#63b3ed',
@@ -18,7 +18,7 @@ const ROOM_META = {
   archive: {
     officeName: '리서치·문서 서고',
     enTag: 'RESEARCH ARCHIVE',
-    rect: { x: 672, y: 68, w: 286, h: 198 },
+    rect: { x: 674, y: 94, w: 288, h: 192 },
     badge: 'PRIVATE',
     accentLight: '#5b46a6',
     accentNight: '#b794f4',
@@ -26,7 +26,7 @@ const ROOM_META = {
   pond: {
     officeName: '중앙 스탠드업 광장',
     enTag: 'STANDUP ATRIUM',
-    rect: { x: 356, y: 122, w: 288, h: 310 },
+    rect: { x: 356, y: 112, w: 288, h: 286 },
     badge: 'COMMONS',
     accentLight: '#0f6b64',
     accentNight: '#4fd1c5',
@@ -34,7 +34,7 @@ const ROOM_META = {
   craft: {
     officeName: '개발·제작 스튜디오',
     enTag: 'DEV STUDIO',
-    rect: { x: 42, y: 336, w: 286, h: 220 },
+    rect: { x: 38, y: 334, w: 288, h: 214 },
     badge: 'PRIVATE',
     accentLight: '#b7791f',
     accentNight: '#f6ad55',
@@ -42,7 +42,7 @@ const ROOM_META = {
   observatory: {
     officeName: '전략·관제 데스크',
     enTag: 'OPS & STRATEGY',
-    rect: { x: 672, y: 336, w: 286, h: 220 },
+    rect: { x: 674, y: 334, w: 288, h: 214 },
     badge: 'PRIVATE',
     accentLight: '#2c7a7b',
     accentNight: '#81e6d9',
@@ -50,7 +50,7 @@ const ROOM_META = {
   courtyard: {
     officeName: '외부 게스트 객청',
     enTag: 'GUEST RECEPTION',
-    rect: { x: 368, y: 462, w: 264, h: 118 },
+    rect: { x: 368, y: 422, w: 264, h: 126 },
     badge: 'PUBLIC · 격리',
     accentLight: '#2f855a',
     accentNight: '#68d391',
@@ -928,101 +928,81 @@ export function createCanvasStage(
       ctx.restore();
     }
 
-    // 10. Top Company Collaboration Status Bar
+    // 10. Unified Live Telemetry & Collaboration Ribbon (sits cleanly below HTML .stage-hud-top)
     ctx.save();
-    roundRectPath(ctx, 24, 14, LOGICAL_W - 48, 36, 12);
-    ctx.fillStyle = isNight ? 'rgba(12, 24, 31, 0.92)' : 'rgba(255, 255, 255, 0.92)';
-    ctx.fill();
-    ctx.strokeStyle = isNight ? 'rgba(129, 230, 217, 0.24)' : 'rgba(15, 76, 92, 0.16)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    // Live indicator dot + title
-    ctx.fillStyle = '#10b981';
-    ctx.beginPath();
-    ctx.arc(42, 32, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.font = '700 12.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
-    ctx.fillStyle = isNight ? '#e6f7f4' : '#13282a';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('용연 2D 컴퍼니 협업 오피스', 54, 32);
-
-    // Team metrics pills on right side of top bar
-    const workingCount = bots.filter((b) => b.state?.status === 'working').length;
-    const collabCount = bots.filter((b) => b.state?.status === 'collaborating').length;
-    const pills = [
-      { text: `팀원 ${1 + bots.length}명`, bg: isNight ? 'rgba(94,234,212,0.16)' : 'rgba(15,118,110,0.1)', fg: isNight ? '#5eead4' : '#0f766e' },
-      { text: `작업중 ${workingCount}`, bg: isNight ? 'rgba(16,185,129,0.18)' : 'rgba(16,185,129,0.12)', fg: isNight ? '#6ee7b7' : '#047857' },
-      { text: `협업중 ${collabCount}`, bg: isNight ? 'rgba(245,158,11,0.18)' : 'rgba(245,158,11,0.14)', fg: isNight ? '#fcd34d' : '#b45309' },
-    ];
-    if (pendingCount > 0) {
-      pills.push({
-        text: `승인 대기 ${pendingCount}`,
-        bg: 'rgba(239, 68, 68, 0.18)',
-        fg: isNight ? '#fca5a5' : '#b91c1c',
-      });
-    }
-
-    let rx = LOGICAL_W - 36;
-    ctx.font = '600 10.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
-    for (let i = pills.length - 1; i >= 0; i--) {
-      const p = pills[i];
-      const pw = ctx.measureText(p.text).width + 16;
-      rx -= pw;
-      roundRectPath(ctx, rx, 22, pw, 20, 10);
-      ctx.fillStyle = p.bg;
-      ctx.fill();
-      ctx.fillStyle = p.fg;
-      ctx.textAlign = 'center';
-      ctx.fillText(p.text, rx + pw / 2, 32.5);
-      rx -= 8;
-    }
-    ctx.restore();
-
-    // 11. Bottom Live Collaboration Feed Ticker
-    ctx.save();
-    roundRectPath(ctx, 24, 594, LOGICAL_W - 48, 32, 10);
-    ctx.fillStyle = isNight ? 'rgba(12, 24, 31, 0.92)' : 'rgba(255, 255, 255, 0.92)';
+    roundRectPath(ctx, 24, 52, LOGICAL_W - 48, 30, 10);
+    ctx.fillStyle = isNight ? 'rgba(12, 24, 31, 0.9)' : 'rgba(255, 255, 255, 0.92)';
     ctx.fill();
     ctx.strokeStyle = isNight ? 'rgba(129, 230, 217, 0.22)' : 'rgba(15, 76, 92, 0.15)';
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
+    // Left: Latest live collaboration feed ticker
     const latestLog = (world.collabLog || [])[0];
     if (latestLog) {
       const kindText = COLLAB_KIND_LABEL[latestLog.kind] || latestLog.kind || '협업';
       const isLocal = latestLog.worldLocal !== false;
-      roundRectPath(ctx, 34, 601, 46, 18, 6);
+      roundRectPath(ctx, 32, 58, 44, 18, 6);
       ctx.fillStyle = isLocal ? '#64748b' : '#059669';
       ctx.fill();
-      ctx.font = '700 9px system-ui, sans-serif';
+      ctx.font = '700 8.5px system-ui, sans-serif';
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(isLocal ? 'LOCAL' : 'LIVE', 57, 610.5);
+      ctx.fillText(isLocal ? 'LOCAL' : 'LIVE', 54, 67.5);
 
       const fromName = entities.find((e) => e.id === latestLog.fromId)?.name || latestLog.fromId || '팀원';
       const toName = latestLog.toId
         ? entities.find((e) => e.id === latestLog.toId)?.name || latestLog.toId
         : '';
       const route = toName ? `[${kindText}] ${fromName} → ${toName}: ` : `[${kindText}] ${fromName}: `;
-      const summary = truncateText(latestLog.summary || '협업 활동이 기록되었습니다.', 68);
-      ctx.font = '600 11px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+      const summary = truncateText(latestLog.summary || '협업 활동이 기록되었습니다.', 42);
+      ctx.font = '600 10.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
       ctx.fillStyle = isNight ? '#d9f0ec' : '#1b3436';
       ctx.textAlign = 'left';
-      ctx.fillText(`${route}${summary}`, 90, 610.5);
+      ctx.fillText(`${route}${summary}`, 84, 67.5);
     } else {
-      ctx.font = '500 11px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
-      ctx.fillStyle = isNight ? '#8fb3af' : '#4a6866';
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath();
+      ctx.arc(39, 67, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = '500 10.5px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+      ctx.fillStyle = isNight ? '#9cc0bc' : '#3d5e5c';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(
-        '협업 피드 대기 중 · 방을 클릭해 Aria를 이동하거나 팀원 아바타를 클릭해 바로 대화해 보세요.',
-        38,
-        610.5,
-      );
+      ctx.fillText('방 클릭 Aria 이동 · 팀원 클릭 1:1 대화 · 상단 툴바로 외부 에이전트 연결', 50, 67.5);
+    }
+
+    // Right: Team metrics pills
+    const workingCount = bots.filter((b) => b.state?.status === 'working').length;
+    const collabCount = bots.filter((b) => b.state?.status === 'collaborating').length;
+    const pills = [
+      { text: `팀원 ${1 + bots.length}`, bg: isNight ? 'rgba(94,234,212,0.16)' : 'rgba(15,118,110,0.1)', fg: isNight ? '#5eead4' : '#0f766e' },
+      { text: `작업 ${workingCount}`, bg: isNight ? 'rgba(16,185,129,0.18)' : 'rgba(16,185,129,0.12)', fg: isNight ? '#6ee7b7' : '#047857' },
+      { text: `협업 ${collabCount}`, bg: isNight ? 'rgba(245,158,11,0.18)' : 'rgba(245,158,11,0.14)', fg: isNight ? '#fcd34d' : '#b45309' },
+    ];
+    if (pendingCount > 0) {
+      pills.push({
+        text: `승인 ${pendingCount}`,
+        bg: 'rgba(239, 68, 68, 0.18)',
+        fg: isNight ? '#fca5a5' : '#b91c1c',
+      });
+    }
+
+    let rx = LOGICAL_W - 32;
+    ctx.font = '600 10px "Pretendard", "Noto Sans KR", system-ui, sans-serif';
+    for (let i = pills.length - 1; i >= 0; i--) {
+      const p = pills[i];
+      const pw = ctx.measureText(p.text).width + 14;
+      rx -= pw;
+      roundRectPath(ctx, rx, 58, pw, 18, 9);
+      ctx.fillStyle = p.bg;
+      ctx.fill();
+      ctx.fillStyle = p.fg;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(p.text, rx + pw / 2, 67.5);
+      rx -= 6;
     }
     ctx.restore();
 
