@@ -12,7 +12,7 @@
     <strong>English</strong> ·
     <a href="README.ko.md">한국어</a> ·
     <a href="https://www.npmjs.com/package/ryuis-brain">npm</a> ·
-    <a href="https://github.com/yoonjonglyu/brain/releases/tag/v2.0.11">v2.0.11 release</a> ·
+    <a href="https://github.com/yoonjonglyu/brain/releases/tag/v2.1.0">v2.1.0 release</a> ·
     <a href="docs/GETTING_STARTED.md">Getting Started</a> ·
     <a href="harness/brain/docs/CORE_RULES.md">Core Rules</a> ·
     <a href="harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md">Architecture Atlas</a> ·
@@ -61,7 +61,7 @@ Brain structures agent control with explicit state machines and hard boundaries:
 Requires **Node.js 22.12+** and npm.
 
 ```sh
-npm install -g ryuis-brain@2.0.11
+npm install -g ryuis-brain@2.1.0
 brain init        # Bilingual interactive wizard (providers, approval mode, gateway, STT, paths)
 brain doctor      # Verify environment, API keys, and gateway health
 brain             # Launch interactive terminal REPL
@@ -69,7 +69,7 @@ brain             # Launch interactive terminal REPL
 
 On Windows PowerShell environments with `AllSigned`/`Restricted` execution policy, invoke **`brain.cmd`** instead of `brain`.
 
-> **Note:** The `main` development branch includes the latest typed internal protocol boundary (Invariant #6), Nociception fatigue monitor, Proprioception host telemetry, and Aria Live Studio; see the [Unreleased Changelog](harness/brain/CHANGELOG.md#unreleased). The `npm install` command above installs the published `v2.0.11` release.
+> **Note:** Brain v2.1.0 includes the typed internal protocol boundary (Invariant #6), Nociception fatigue monitor, Proprioception host telemetry, and Aria Live Studio. See the [release changelog](harness/brain/CHANGELOG.md) for the implemented changes and the [Live Scenario Harness specification](harness/brain/docs/LIVE_SCENARIO_HARNESS.md) for planned work.
 
 ## Essential Reading
 

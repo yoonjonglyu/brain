@@ -62,4 +62,4 @@ Docker Compose runs the web server and gateway as separate containers from the s
 - Existing package name and CLI entrypoints are unchanged. Retain `BRAIN_HOME` and `BRAIN_DATA_DIR`, and stop the gateway before upgrading.
 - Existing marked custom profiles are preserved; built-in seed profiles and bundled skills are refreshed.
 - HTTP API and Web Cockpit are independently disabled by default; explicitly enable the corresponding `BRAIN_GATEWAY_API` / `BRAIN_GATEWAY_COCKPIT` setting if needed.
-- If Windows npm 8 invokes a native SQLite rebuild despite the supplied prebuild, upgrade npm or use `npm install -g --ignore-scripts ryuis-brain@2.0.10` for the compiled npm distribution and verify with `brain doctor` before restarting the gateway.
+- If Windows npm 8 invokes a native SQLite rebuild despite the supplied prebuild, upgrade npm or use `npm install -g --ignore-scripts ryuis-brain@2.1.0` for the compiled npm distribution and verify with `brain doctor` before restarting the gateway.

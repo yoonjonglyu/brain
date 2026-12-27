@@ -46,7 +46,7 @@
 
   <!-- Header -->
   <text x="36" y="48" class="title">Brain Harness Biomimetic Anatomy — 인체 전신 계통 1:1 모형도</text>
-  <text x="36" y="70" class="subtitle">실제 코드베이스 모듈과 인체 생리 계통·경계막·예정 슬롯의 1:1 구조 대응 (Aligned with v2.0.11 / Invariant #6)</text>
+  <text x="36" y="70" class="subtitle">실제 코드베이스 모듈과 인체 생리 계통·경계막·예정 슬롯의 1:1 구조 대응 (Aligned with v2.1.0 / Invariant #6)</text>
 
   <!-- Legend -->
   <g transform="translate(810, 34)">

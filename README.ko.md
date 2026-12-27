@@ -12,7 +12,7 @@
     <a href="README.md">English</a> ·
     <strong>한국어</strong> ·
     <a href="https://www.npmjs.com/package/ryuis-brain">npm</a> ·
-    <a href="https://github.com/yoonjonglyu/brain/releases/tag/v2.0.11">v2.0.11 릴리스</a> ·
+    <a href="https://github.com/yoonjonglyu/brain/releases/tag/v2.1.0">v2.1.0 릴리스</a> ·
     <a href="docs/GETTING_STARTED.ko.md">시작 가이드</a> ·
     <a href="harness/brain/docs/CORE_RULES.md">코어룰</a> ·
     <a href="harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md">아키텍처 아틀라스</a> ·
@@ -61,7 +61,7 @@
 **Node.js 22.12+** 및 npm 환경이 필요합니다.
 
 ```sh
-npm install -g ryuis-brain@2.0.11
+npm install -g ryuis-brain@2.1.0
 brain init        # 한/영 인터랙티브 마법사 (모델 프로바이더, 승인 모드, 게이트웨이, STT, 경로 설정)
 brain doctor      # 환경, API 키, 게이트웨이 상태 점검
 brain             # 인터랙티브 터미널 REPL 시작
@@ -69,7 +69,7 @@ brain             # 인터랙티브 터미널 REPL 시작
 
 Windows PowerShell의 `AllSigned` / `Restricted` 실행 정책 환경에서는 `brain` 대신 **`brain.cmd`**를 사용하세요.
 
-> **참고:** 현재 `main` 개발 브랜치에는 최신 타입 기반 내부 프로토콜 경계(Invariant #6), 통각·피로 누적계, 고유수용감각 호스트 텔레메트리, Aria Live Studio가 포함되어 있습니다([미출시 변경 내역](harness/brain/CHANGELOG.md#unreleased)). 위 `npm install` 명령은 정식 배포된 `v2.0.11` 버전을 설치합니다.
+> **참고:** Brain v2.1.0에는 타입 기반 내부 프로토콜 경계(Invariant #6), 통각·피로 누적계, 고유수용감각 호스트 텔레메트리, Aria Live Studio가 포함되어 있습니다. 구현 내역은 [릴리스 변경 이력](harness/brain/CHANGELOG.md), 예정된 실전 검증 장치는 [Live Scenario Harness 명세](harness/brain/docs/LIVE_SCENARIO_HARNESS.md)를 참고하세요.
 
 ## 핵심 문서 가이드
 

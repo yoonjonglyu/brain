@@ -124,7 +124,7 @@
     - 단일 `.tar.gz` 백업/검증/이관/리셋/안전 제거(`src/infra/backup/`), `SelfConfigRegistry` + `settings.json` 영구 오버레이 + 전 운영 프로필 `self` 개방 + `brain-self-guide`, `BRAIN_DATA_DIR` 테스트 모드 분리 및 설치/설정 경로 선택(`install.ps1`/`install.sh`/`brain init`/`/setup 9`), `buildStamp` 구 빌드 게이트웨이 감지 · `/update plan` · `doctor --fix` 스크래치 24h TTL 회수기 · IPv4 우선 Telegram 백오프, 테이블 기반 `schemaVersion` 마이그레이션(`anthropic` 엔드포인트 + `providerDefaults` + `"auto"` 자동 매칭), `/skills list-modified` 및 **78개 헤르메틱 테스트 스위트** 달성.
     - **다음 로드맵 (v2.1.0+)**: Skydive 스타일 실시간 음성인식 조작 고도화(STT/TTS), Computer Use 심화, DOLL 시스템 개선.
 
-### 미출시 (`main`) — 생체 모사 아키텍처 · Invariant #6 · 감각 반사 회로
+### v2.1.0 — 생체 모사 아키텍처 · Invariant #6 · 감각 반사 회로
 
 - **코어 엔지니어링 룰 & 시각 아틀라스**: RyuisLabs 6대 코어룰([`CORE_RULES.md`](./CORE_RULES.md)) 성문화 및 인체 전신·뇌 17개 부위 1:1 해부도 SVG 아틀라스([`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md)) 추가.
 - **타입 기반 내부 프로토콜 경계 (Invariant #6)**: `src/core/` 내부 레거시 XML 래퍼 완전 제거, 순수 TypeScript DTO 유통 및 LLM 경계 직렬화 CI 잠금(`tests/core/invariants.test.ts`), Zone B 헬퍼 모듈 6종 분리.
@@ -139,13 +139,13 @@
 - 동적 플러그인/MCP 범용 자동 라우팅(`extractDynamicToolTokens()`), MCP `initialize` 타임아웃 상향(Stdio `60s` / HTTP `30s`, `initTimeoutMs` 오버라이드), 프로필 `traits.language` 제거(`/locale` · `/locale response`로 일원화).
 - 프롬프트/런타임 캐싱 정렬 및 경량화: `<user_request>` 정적→가변 배치(`<runtime_environment now="...">`를 `<user_input>` 직전으로 이동, 동적 장면 `<current_scene>`을 `<system>`에서 분리), `<skill_library>` · `<pull_catalog><tools>` 알파벳 고정 정렬, 3종 Pull 카탈로그를 `<pull_catalog>`(`tools`/`skills`/`memory`)로 통합, 단방향 `<tool_feedback>`/`<system_feedback>` 분리, 가드레일(`agent.md`/`coding.md`)·비캐릭터 프로필 경량화(말투·인격은 `<doll_identity>` 위임) 및 루프 밀도/히스토리 감쇠·빈 `<context_layer>` 생략, Google Gemini(`cachedContentTokenCount`)·OpenAI 호환(`prompt_tokens_details.cached_tokens`) `tokens.cached` 계측 연동, `skillLoader.ensureFresh()` `1.5s` 런타임 스로틀.
 
-### 미출시 안정성 보완
+### v2.0.10 안정성 보완
 
 도구 하이드레이션과 실행 권한 분리, TTL 만료, HITL 실행 복구 표식 및 RSI 단축 명령의 최신 동작은 [Elastic Context](ELASTIC_CONTEXT.md), [보안](GUARDS.md), [상태](STATE.md), CHANGELOG를 참고하십시오.
 
-### Current release / 현재 릴리스
+### Current release v2.1.0 / 현재 릴리스
 
 - [Adaptive BASIC model routing / 기본 적응 실행](MODELS.md), [runtime setting](CONFIG.md), [desktop observation and gateway](GATEWAY.md).
 - [Voice Phase 1 and Phase 2 prototype / 음성 구현 범위](LIVE_VOICE_CONTROL_ARCHITECTURE.md), [work and character profiles](ROLES.md), [공식 번들 플러그인 10종](https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md).
 - [MCP 설치·운영](MCP.md), [UI와 응답 언어 설정](I18N.md), [게이트웨이 중단 범위](GATEWAY.md).
-- [v2.0.10 changelog and verification scope](../CHANGELOG.md). v2.0.10 격리 테스트 94개는 버전 메타데이터 수정 및 재검증 후 모두 통과했습니다. 실제 외부 모델 호출은 검증하지 않았으며, 적응형 컨텍스트 정책은 구현된 BASIC 라우팅과 별도의 설계 제안입니다.
+- [v2.1.0 변경 이력](../CHANGELOG.md) 및 [Live Scenario Harness](LIVE_SCENARIO_HARNESS.md)(설계 단계, 미구현). v2.0.10 격리 테스트 94개는 버전 메타데이터 수정 및 재검증 후 모두 통과했습니다. 실제 외부 모델 호출은 검증하지 않았으며, 적응형 컨텍스트 정책은 구현된 BASIC 라우팅과 별도의 설계 제안입니다.

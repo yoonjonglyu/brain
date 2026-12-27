@@ -5,7 +5,7 @@
 - Website: https://archive.ryuislabs.com/brain/
 - GitHub Repository: https://github.com/yoonjonglyu/brain
 - npm Package: https://www.npmjs.com/package/ryuis-brain
-- Release: https://github.com/yoonjonglyu/brain/releases/tag/v2.0.11
+- Release: https://github.com/yoonjonglyu/brain/releases/tag/v2.1.0
 - Design System: https://docs.ryuislabs.com/
 - License: GPL-3.0-or-later (with Section 7 attribution terms)
 - Author: Yoonjong Ryu (@yoonjonglyu), RyuisLabs (https://github.com/yoonjonglyu)
