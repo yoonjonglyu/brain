@@ -3,8 +3,33 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'README.ko.md'
+      - 'docs/**'
+      - 'harness/brain/docs/**'
+      - 'harness/brain/README.md'
+      - 'harness/brain/README.ko.md'
+      - 'apps/README.md'
+      - 'apps/website/**'
+      - 'apps/yongyeon/README.md'
+      - 'plugins/README.md'
+      - 'LICENSE'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'README.ko.md'
+      - 'docs/**'
+      - 'harness/brain/docs/**'
+      - 'harness/brain/README.md'
+      - 'harness/brain/README.ko.md'
+      - 'apps/README.md'
+      - 'apps/website/**'
+      - 'apps/yongyeon/README.md'
+      - 'plugins/README.md'
+      - 'LICENSE'
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -42,7 +67,45 @@ jobs:
         run: pnpm run typecheck
 
   test:
-    name: Test (${{ matrix.os }} - Node ${{ matrix.node-version }})
+    name: Test (${{ matrix.os }} - Shard ${{ matrix.shard }})
+    needs: typecheck
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2022]
+        node-version: [22.x]
+        shard: ['1/3', '2/3', '3/3']
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
+
+      - name: Rebuild native addons for current Node runtime
+        run: pnpm --filter ryuis-brain rebuild better-sqlite3
+
+      - name: Setup environment file
+        run: node -e "const fs = require('fs'); if (!fs.existsSync('harness/brain/.env')) fs.copyFileSync('harness/brain/.env.example', 'harness/brain/.env');"
+
+      - name: Run Hermetic Test Suite Shard (${{ matrix.shard }})
+        run: pnpm --filter ryuis-brain exec tsx scripts/run_all_tests.ts --shard=${{ matrix.shard }}
+
+  workspace-and-eval:
+    name: Plugins, Build, Smoke & Eval (${{ matrix.os }})
     needs: typecheck
     runs-on: ${{ matrix.os }}
     strategy:
@@ -74,9 +137,6 @@ jobs:
 
       - name: Setup environment file
         run: node -e "const fs = require('fs'); if (!fs.existsSync('harness/brain/.env')) fs.copyFileSync('harness/brain/.env.example', 'harness/brain/.env');"
-
-      - name: Run Comprehensive Test Suite (All Hermetic Suites)
-        run: pnpm run test:all
 
       - name: Test workspace plugins
         run: pnpm run test:plugins
