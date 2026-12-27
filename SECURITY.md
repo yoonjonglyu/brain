@@ -6,8 +6,7 @@ We actively maintain and provide security updates for the following versions of 
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 2.4.x   | :white_check_mark: |
-| 2.3.x   | :white_check_mark: |
+| 2.1.x   | :white_check_mark: |
 | 2.0.x   | :white_check_mark: |
 | < 2.0.0 | :x:                |
 
@@ -42,8 +41,8 @@ Brain is engineered with a strict multi-layered defense-in-depth security model:
 
 ### 1. Workspace & Path Traversal Guard (`src/guards/path-guard.ts`)
 - **Hermes Dynamic CWD Sandbox**: Resolves and validates target paths against allowed workspace boundaries (`session.context.cwd` or `-C` workspace).
-- **OS Boundary Isolation**: Explicitly blocks reads, writes, and modifications to sensitive operating system paths (e.g., `/etc`, `/var`, `C:\Windows`, `C:\Program Files`, `.ssh`, `.gnupg`, `.aws`, `.git/credentials`).
-- **Symlink Jail**: Validates real paths using `fs.realpathSync` to detect and reject symlink traversal attacks.
+- **OS & Control-Plane Isolation**: Explicitly blocks reads, writes, and modifications to sensitive operating system paths, credential vaults (`.ssh`, `.gnupg`, `.aws`, `.docker`, `.config/gh`, `.config/gcloud`), UNC/NTFS ADS paths, and Brain control-plane files (`server.token`, `mcp.json`, `approval_grants.json`, `desktop-policy.json`, `harness-policy.json`, `rsi-boundary.json`, `yongyeon.db*`, `PATHS.brain/plugins/**`).
+- **Symlink Jail**: Validates real paths using `fs.realpathSync` (failing closed on resolution errors for existing targets) and skips symlinks during directory walks.
 
 ### 2. Package Root vs. User Home State Isolation (`src/infra/paths.ts`)
 - **Read-Only Installation Guard**: When installed globally via npm or in containers, `PACKAGE_ROOT` (`node_modules/brain`) is treated as immutable read-only infrastructure.
@@ -54,7 +53,7 @@ Brain is engineered with a strict multi-layered defense-in-depth security model:
   - **Tier 1 (Safe Read)**: Read operations (`file.readFileAsync`, `git.getStatus`) executed immediately.
   - **Tier 2 (Safe Write)**: Idempotent local writes within workspace.
   - **Tier 3 (Network Ingress)**: Controlled web requests with sanitized headers.
-  - **Tier 4 (Critical Mutation)**: Destructive commands (e.g., file deletion, database purge, process termination, unauthorized git push) automatically freeze the execution loop and mandate human cryptographic approval via CLI, Web SPA, or Telegram Gateway.
+  - **Tier 4 (Critical Mutation)**: Destructive commands, arbitrary code/script execution (`executeSnippetAsync`, `runScratchScriptAsync`, `runSkillScriptAsync`), background/cron scheduling (`enqueueTaskAsync`, `cron` register/update/trigger), and unauthorized `git push` freeze the execution loop and mandate explicit human approval. Approvals default to **`'once'`** scope; `bin:<exe>` wildcard grants are restricted to `git`, and unattended runs cannot auto-approve `critical` shell or delete actions.
 
 ### 4. Process Tree Termination & Shell Polling Circuit Breaker
 - **Tree-Kill Daemon**: Long-running or timed-out shell processes are terminated across the entire process tree using cross-platform PID group signals.
@@ -63,9 +62,10 @@ Brain is engineered with a strict multi-layered defense-in-depth security model:
 ### 5. Plugin Manifest & Permission Isolation (`src/plugins/`)
 - Dynamic plugin loaders inspect `brain-plugin.json` schemas, verifying declarations before granting access to the kernel event bus and container services.
 
-### 6. Transparent Credential Redaction & Sanitization (`src/infra/config/`)
-- All API keys (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `NVIDIA_API_KEY`), tokens, and passwords in telemetry logs, doctor reports (`brain doctor`), and configuration dumps are automatically masked (`***`).
-- Child process environments spawned by the virtual sandbox sanitize sensitive host environment variables unless explicitly whitelisted.
+### 6. Transparent Credential Redaction & Sanitization (`src/infra/secret-scrubber.ts`, `src/infra/config/`)
+- Layer-1 `scrubSecretsFromText`/`scrubSecretsDeep` automatically redact API keys, bot tokens, JWTs, private keys, and bearer credentials across `ToolPipeline.runAfter`, logs, and clipboard reads.
+- Child process environments spawned by the virtual sandbox, `git` tool, MCP stdio transports, and desktop bridge sanitize sensitive host environment variables unless explicitly whitelisted.
+- Outbound HTTP fetches validate DNS/IPs (including 128-bit IPv6 NAT64, 6to4, and discard ranges) via `src/guards/ssrf-guard.ts`.
 
 ### 7. Multi-Tenant Cryptographic Authentication & Scopes (`src/server/agent-backend/tenant/`)
 - **High-Entropy Keys**: API keys (`bk_live_...`) are generated using Node.js cryptographically secure pseudo-random generators (`crypto.randomBytes(24)`).

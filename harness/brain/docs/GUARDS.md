@@ -47,22 +47,26 @@ Inspects the raw LLM output stream and finished turns before passing control bac
 - **Path Traversal Breach Detection**: Scans arguments inside tool invocations for directory traversal patterns (`../`, `..\`, root paths).
 - **Profile Output & Allowlist Constraints**: Validates output formats, enforces empty `skills: []` tool restrictions, `bin:git`/`bin:node` allowlists, and profile-specific restrictions defined in `harness-policy.json`.
 
-### 2. `PathGuard` (`src/guards/path-guard.ts`)
+### 2. `PathGuard` (`src/guards/path-guard.ts`, `src/guards/policies/path-policy.ts`)
 Enforces strict workspace isolation and directory containment:
-- Windows-Safe path normalization, null-byte injection detection, and lexical `..` escape / symlink-ancestor traversal blocking (`sysBase` boundary protection).
+- Windows-Safe path normalization, null-byte injection detection, **UNC path** blocking, **NTFS Alternate Data Stream (ADS)** blocking, and lexical `..` escape / symlink-ancestor traversal blocking (`sysBase` boundary protection).
+- Fails closed on `fs.realpathSync` errors when the target exists, and passes the resolved real path to registered `_writeGuards` (including `rsi-boundary.ts` Tier 0 immutability checks).
 - Dynamic CWD binding (`session.context.cwd` / `-C` workspace) with `AsyncLocalStorage` concurrent request CWD isolation.
-- Blocks access to sensitive operating system paths, home directory escape attempts, and forbidden extensions.
+- Blocks access to sensitive operating system paths, credential vaults (`.ssh`, `.aws`, `.gnupg`, `.azure`, `.kube`, `.docker`, `.config/gh`, `.config/gcloud`), and Brain control-plane files (`server.token`, `mcp.json`, `approval_grants.json`, `desktop-policy.json`, `harness-policy.json`, `rsi-boundary.json`, `yongyeon.db*`, `PATHS.brain/plugins/**`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`).
+- Directory scans (`grepSearchAsync`, `findFilesAsync`, `inspectDirectoryOverview`) skip symlinks and validate every entry with `isPathSafe()`.
 - Provides `isPathSafe(targetPath, baseDir)` and `assertPathSafe(targetPath, baseDir)` utilities.
 
-### 3. `SSRF Guard` (`src/guards/ssrf-guard.ts`)
-Protects outbound `web` fetches and remote requests against Server-Side Request Forgery:
-- Provides `assertSafePublicUrl` and `safeFetch` blocking private, loopback, link-local, CGNAT, and IPv6-mapped addresses across DNS resolution and HTTP redirect hops.
+### 3. `SSRF Guard` (`src/guards/ssrf-guard.ts`) & `Secret Scrubber` (`src/infra/secret-scrubber.ts`)
+Protects outbound requests and tool/log outputs:
+- **`ssrf-guard.ts`**: Provides `assertSafePublicUrl` and `createSsrfSafeLookup()` blocking private, loopback, link-local, CGNAT, and 128-bit IPv6 special ranges (IPv4-mapped, NAT64 `64:ff9b::/96`, 6to4 `2002::/16`, discard `100::/64`, documentation `2001:db8::/32`) across DNS resolution and HTTP redirect hops. Wired into `web` tools, `skill-installer`, and HTTP MCP transports (`redirect: 'error'`).
+- **`secret-scrubber.ts`**: Pure Layer-1 redaction utility (`scrubSecretsFromText`, `scrubSecretsDeep`, zero upward imports) wired into `ToolPipeline.runAfter`, `ObservabilityLogger._writeEntry`, `getClipboardAsync`, and `queryLogsAsync` while skipping binary `_visionImage` payloads.
 
-### 4. `HitlBroker`, `ApprovalGrantManager` & Sender RBAC (`src/guards/hitl.ts`, `src/guards/approval-grants.ts`, `src/guards/rbac.ts`, `src/infra/audit-logger.ts`)
+### 4. `HitlBroker`, `ApprovalGrantManager`, `command-classifier.ts` & Sender RBAC (`src/guards/hitl.ts`, `src/guards/approval-grants.ts`, `src/guards/command-classifier.ts`, `src/guards/rbac.ts`, `src/infra/audit-logger.ts`)
 Human-In-The-Loop approval coordinator, Hardline Blocklist SSOT, and role-based access control for shared team channels:
-- Freezes execution session when high-risk Tier 4 commands (e.g., file deletion, process kill, git push) are detected and broadcasts 3-button HITL scopes (`Once` / `Session` / `Reject` via messengers) and 4-choice Web/CLI scopes via CLI, Web SPA, Telegram, Slack, or Discord.
-- **`approval-grants.ts`**: Enforces the unbypassable **Hardline Blocklist** across `response-dispatcher`, `shell` tool, and `script-runner` even in `turbo` mode or unattended cron.
-- **`rbac.ts`**: Enforces sender-level `admin | operator | viewer` permissions on incoming commands and HITL callbacks (`GATEWAY_ADMIN_USERS`, `GATEWAY_OPERATOR_USERS`, `GATEWAY_VIEWER_USERS`, `GATEWAY_DEFAULT_ROLE`). Defaults to `admin` when unconfigured for single-user compatibility.
+- Freezes execution session when high-risk Tier 4 actions (including `executeSnippetAsync`, `runScratchScriptAsync`, `runSkillScriptAsync`, `enqueueTaskAsync`, and `cron` register/update/trigger) are detected and broadcasts HITL scopes (`Once` / `Session` / `Reject` via messengers, 4-choice scopes via Web/CLI). **Default approval scope is `'once'`** across both `ApprovalGrantManager` and the Web UI.
+- **`approval-grants.ts`**: Enforces the unbypassable **Hardline Blocklist** across `response-dispatcher`, `shell` tool, `sendTaskInputAsync`, and `script-runner` even in `turbo` mode or unattended cron. Unattended runs (`unattended`/`unattendedCron`) cannot auto-approve `critical` shell commands or `deleteFileAsync`/`deleteDirAsync`. Webhook tasks propagate `requireHitl: true`. Wildcard `bin:<exe>` pattern grants are restricted to `git`, and `deleteFileAsync:dir:` grants are disabled.
+- **`command-classifier.ts`**: Splits unquoted single `&` (keeping fd redirections), matches all PowerShell `-e`..`-encodedcommand` abbreviations, treats `find -exec/-delete` and `npm`/`pnpm`/`cargo`/`go` exec/run/test as `mutating`, excludes `get-itemproperty` from read-only allowlists, and flags unrecognized shell wrappers as `critical`.
+- **`rbac.ts`**: Enforces sender-level `admin | operator | viewer` permissions on incoming slash commands (including admin-only `/rsi`, `/cron`, `/task`, `/self`), HITL callbacks, and turn-scoped tool execution (`canExecuteTier(activeRole, riskTier)` via `turn-scope.ts`). Discord and Slack `isChannelAllowed()` fail closed when no allowed channels are configured.
 - **`audit-logger.ts`**: Persists immutable gateway/RBAC/HITL/webhook decisions in SQLite WAL `audit.db` (inspectable via `/logs audit`).
 
 ### 5. Zod Schemas (`src/guards/agent-schema.ts`, `src/guards/xml-schema.ts`)

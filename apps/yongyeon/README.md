@@ -154,6 +154,12 @@ node apps/yongyeon/src/cli.js mcp --url http://127.0.0.1:3299 --bot-id hermes --
 2. **`local-db-mirror`**: Brain HTTP API가 꺼져 있어도 `<BRAIN_DATA_DIR>/dolls/dolls.db`, `tasks/tasks.db`, `gateway/heartbeat.json`, `<BRAIN_HOME>/config/models.json`을 **읽기 전용**(비밀 미노출)으로 미러링해 Aria 게놈·드라이브·신념·목표·저널과 크론/태스크 정령을 반영.
 3. **`standalone`**: Brain 데이터 없이 독립 성역으로 즉시 플레이 가능.
 
+## 보안 경계 (Security)
+
+- **루프백 전용 & HTTP 보안 헤더**: 모든 HTTP/SSE 응답에 `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`을 부여하며 `Host`/`Origin`/`Sec-Fetch-Site`/`Content-Type`을 검증합니다.
+- **피어/여권 격리**: 내장 봇 ID(`bot_architect`, `bot_builder`, `bot_researcher` 등) 예약 보호(`403`), 중복 피어 무인증 덮어쓰기 차단(`409 Conflict`), MCP `trustScope` 권한 상승 차단(`courtyard → hideout` 불가), Ed25519 객청 여권 1회성 소진(`used_at`) 및 DB 디렉터리/파일 권한(`0o700`/`0o600`).
+- **에셋·음성·모션 안전성**: 커스텀 `.vrm`/`.glb` 업로드 시 GLB v2 헤더 및 chunk-0 JSON 외부 `uri` 거부, `retarget_gnm_motion.py`의 `allow_pickle=False`, `tts-engine.js`의 하드코딩 경로 제거·`--text=` 인자 전달·환경변수 `{out}`·`redirect: 'error'`, 롤아웃 트레이스 시크릿 정화(`sanitizePublicText`).
+
 ## 테스트
 
 ```bash
