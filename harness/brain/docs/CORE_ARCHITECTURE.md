@@ -1,8 +1,8 @@
 # Brain Core Architecture — Biomimetic Systems & Complexity Boundary Specification
 
-> **문서 버전**: 1.2.0 (Aligned with Brain v2.1.0 / Protocol v2.3.0 / Nociception & Proprioception Promoted)
+> **문서 버전**: 1.2.1 (Aligned with Brain v2.1.0 / Protocol v2.3.0 / Cognitive Methodology Slot Added)
 > **적용 범위**: `harness/brain` 코어 전체 및 향후 확장 모듈
-> **연계 문서**: 개발 철학·6대 코어룰 [`CORE_RULES.md`](./CORE_RULES.md) · 전신/뇌 SVG & 그래프 [`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md)
+> **연계 문서**: 개발 철학·6대 코어룰 [`CORE_RULES.md`](./CORE_RULES.md) · 전신/뇌 SVG & 그래프 [`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md) · 인지 방법론 규격 [`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md)
 > **핵심 목적**: (1) 인체 생리·해부학 구조와 Brain 하네스의 1:1 대응 및 미구현 영역(예정)의 구조적 구상, (2) 계통 간 경계면(Membrane/Junction) 규격화, (3) **통합 복잡 영역(Integration Zone)**과 **단일 기능 영역(Atomic Zone)** 사이의 칼같은 경계 규율 수립.
 
 ---
@@ -70,6 +70,7 @@ Brain 하네스 역시 동일한 원리를 따릅니다.
 | **뇌간 / 연수 (Brainstem / Medulla)** | 생명 유지·기초 런타임·영속성·회복 탄력성 | `src/kernel/{container,event-bus}.ts`, `src/infra/state/{index,session-schema}.ts`, `sqlite.ts`, `circuit-breaker.ts`, `tpm-pacer.ts` | **구현 완료** | WAL 동시성, DI 컨테이너, 서킷 브레이커 |
 | **시상하부 / 송과체 (Hypothalamus / Pineal)** | 항상성(Homeostasis)·일주기 리듬·예산 균형 | `src/modules/tasks/` (Cron), `src/modules/dolls/` (Heartbeat), `src/core/context/budget.ts`, `src/core/budget/` | **구현 완료** | 토큰/비용 항상성 유지 및 주기적 자율 각성 |
 | **섬엽 & 내측 전전두엽 (Insula / mPFC)** | 내부 감각 통합(Interoception)·자아·역할·연대기 | `src/core/skills/orchestrator.ts`, `src/modules/{chronicle,dolls,character}/`, `src/agent-tools/self/` | **부분 구현** | 장착 자아(`Aria`)·역할 전환·연대기 구현. 실시간 내부 확신도·리소스 압박 체감 지표 구상 |
+| **전두극 / 인지 방법론 커널 (Frontopolar / BA10)** | 정보원 우선순위(L0~L5)·작업 유형별 방법론·완료 검증 게이트·피로 기반 전략 전환 | *(미구현 — `src/core/methodology/` + `config/methodology-rules.json` 예정)* | **예정 (구상)** | 상세 규격: [`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md). 6대 아키타입 플레이북 + `CompletionGate` + 폐루프 Pivot |
 | **디폴트 모드 네트워크 (DMN)** | 유휴 시 자발적 성찰·기억 재구성·미래 시뮬레이션 | *(미구현 — `src/modules/consolidation/` 예정)* | **예정 (구상)** | 사용자 부재 시 미완료 목표 정리·장기 기억 충돌 해소·사전 가설 검증 |
 | **사회적 뇌 / 마음 이론 (Theory of Mind)** | 상대방의 의도·인지 부하·숙련도 모델링 | *(미구현 — `src/core/profile/user-state-model.ts` 예정)* | **예정 (구상)** | 사용자 피로도·전문성·현재 작업 맥락에 따라 설명 깊이와 HITL 개입 빈도 동적 조절 |
 

@@ -36,6 +36,7 @@
 | **[`system_architecture.ko.md`](./system_architecture.ko.md)** | **시스템 아키텍처** | 7대 계층 아키텍처 다이어그램, 서브시스템 분석, 엔드-투-엔드 시퀀스 및 디렉터리 맵 |
 | **[`CORE_RULES.md`](./CORE_RULES.md)** | **코어 엔지니어링 룰** | 6대 개발 철학 및 코어룰 (정확성 우선 · Two-Zone 복잡성 경계 · 경계막 무결성 · 검증된 인과 · 예정 슬롯 · 로컬 주권) |
 | **[`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md)** | **코어 설계 규격** | 생체 모사 대응표, 타입 기반 내부 계약, 경계면·Zone A/B 복잡성 규율, 미구현 예정 슬롯 구분 |
+| **[`COGNITIVE_METHODOLOGY.md`](./COGNITIVE_METHODOLOGY.md)** | **인지 방법론 규격 (예정 슬롯)** | L0~L5 정보원·행동 우선순위 사다리(로컬·메모리·스킬·웹·질문), 6대 작업 유형 플레이북, 완료 검증 게이트 및 피로 폐루프 전이 |
 | **[`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md)** | **시각 아키텍처 아틀라스** | 전신·뇌 해부도 1:1 SVG, 실제 모듈 역할 일치 점검표, 턴 신호 흐름·Two-Zone 지도·Kernel IoC DAG |
 | **[`LIVE_SCENARIO_HARNESS.md`](./LIVE_SCENARIO_HARNESS.md)** | **실전 검증 아키텍처** | 일회용 실전 스테이징 샌드박스 격리, 비용·HITL 하드 캡, 6대 실전 시나리오(S1~S6), 리포트 규격 |
 | **[`ADAPTIVE_CONTEXT_POLICY.md`](./ADAPTIVE_CONTEXT_POLICY.md)** | **설계 제안** | 실행 한계, 정보 보존 하한, 비용 예산 분리 및 검증·모노레포 전환 단계 |
@@ -60,7 +61,7 @@
 | **[`RSI_ARCHITECTURE.md`](./RSI_ARCHITECTURE.md)** | **RSI 자가개선 아키텍처** | Tier 0~3 불변/가변 경계, 5대 RSI 전용 도구(`self.inspect`/`proposePatch`/`promote`), Watchdog 롤백 및 로드맵 |
 | **[`DOLLS_ARCHITECTURE.md`](./DOLLS_ARCHITECTURE.md)** | **Dolls 자율 정체성 아키텍처** | 단일 하네스 자아(`dolls.db`), 결정론적 `IdentityCompiler`, 플러그형 드라이브, 유계 진화 엔진 및 전환형 채널 브리지 |
 | **[`DOLL_EMBODIMENT.md`](./DOLL_EMBODIMENT.md)** | **Doll 웹 표현** | 상태 기반 모션 및 옵트인 로컬 음성 출력 |
-| **[`YONGYEON_ARCHITECTURE.md`](https://github.com/yoonjonglyu/brain/blob/main/docs/YONGYEON_ARCHITECTURE.md)** | **용연 성역 & 월드모델** | 헤드리스 6구역 월드모델(`apps/yongyeon`), 1인칭 3D 수묵화 산사, `dolls.db` 심층 미러, `brain yongyeon` CLI 및 `yongyeon-bridge` 플러그인 |
+| **[`YONGYEON_ARCHITECTURE.md`](https://github.com/yoonjonglyu/brain/blob/main/docs/YONGYEON_ARCHITECTURE.md)** | **용연 성역 & 월드모델** | 헤드리스 6구역 월드모델(`apps/yongyeon`), 1인칭 3D 수묵화 신사, `dolls.db` 심층 미러, `brain yongyeon` CLI 및 `yongyeon-bridge` 플러그인 |
 | **[`LIVE_VOICE_CONTROL_ARCHITECTURE.md`](./LIVE_VOICE_CONTROL_ARCHITECTURE.md)** | **음성 & 실시간 데스크톱 제어** | 1단계 로컬 음성/킬스위치 도구·스킬 및 2단계 Gemini Live 실시간 화면·음성 제어 프로토타입 |
 | **[`google-harness2.md`](./google-harness2.md)** | **연구 레퍼런스** | Google Research Harness²(재귀적 에이전트 하네싱) 심층 분석 및 Brain 비교 |
 | **[`ELASTIC_CONTEXT.md`](./ELASTIC_CONTEXT.md)** | **엘라스틱 컨텍스트 엔진** | Pull-First 카탈로그, 모델 기반 유동 예산, 관찰 자동 감쇠 및 사용자 입력 보존형 L1~L4 컴팩션 |
