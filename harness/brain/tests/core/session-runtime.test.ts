@@ -23,6 +23,7 @@ import engine from '../../src/core/engine/engine.js';
 import agentLoop from '../../src/core/engine/agent-loop.js';
 import computerUseGuard from '../../src/modules/desktop/computer-use-guard.js';
 import stateManager from '../../src/infra/state/index.js';
+import { bootstrapBrainComposition } from '../../src/composition/bootstrap.js';
 
 async function run() {
   console.log('🧪 [SessionRuntime & TurnScope Suite] Starting verification...\n');
@@ -106,6 +107,7 @@ async function run() {
   console.log('  ✅ 2. TurnScope isolation, interrupt preservation & ephemeral stripping verified');
 
   // 3. Audit P2-2 Regression: HITL resume restores desktopActive so Kill-Switch triggers immediately
+  bootstrapBrainComposition();
   const sHitl: any = {
     sessionId: 'hitl-desktop-p22',
     profile: { profileId: 'developer', skills: ['system'] },
