@@ -89,12 +89,17 @@
             <div class="stage-frame" id="stage-container">
               <canvas id="world-canvas" width="1000" height="640"></canvas>
               <div class="stage-hud-top">
-                <div class="cam-pills">
+                <div class="cam-pills" id="cam-pills">
                   <button class="cam-btn active" data-cam="walk">1인칭 산책</button>
                   <button class="cam-btn" data-cam="overview">전경</button>
                   <button class="cam-btn" data-cam="follow">아리아</button>
                   <button class="cam-btn" data-cam="pond">연못</button>
                   <button class="cam-btn" data-cam="courtyard">객청</button>
+                </div>
+                <div class="office-2d-bar" id="office-2d-bar" hidden>
+                  <button type="button" class="cam-btn" id="btn-2d-peer-connect" title="외부 에이전트(MCP/Webhook) 등록">🤝 에이전트 연결</button>
+                  <button type="button" class="cam-btn" id="btn-2d-dispatch" title="팀원·외부 에이전트에게 작업 할당 또는 협업 지시">📨 작업 할당</button>
+                  <button type="button" class="cam-btn" id="btn-2d-huddle" title="중앙 스탠드업 광장으로 팀원 소집">📣 스탠드업</button>
                 </div>
                 <div class="stage-badges">
                   <span class="status-pill" id="stage-mode-badge">3D 수묵</span>
@@ -104,6 +109,7 @@
                   <button class="cam-btn" id="btn-toggle-render" title="3D/2D 뷰 전환">2D 전환</button>
                 </div>
               </div>
+              <div class="office-2d-popover" id="office-2d-popover" hidden role="dialog" aria-label="2D 컴퍼니 협업 패널"></div>
               <div class="hover-label" id="hover-label" hidden></div>
               <div class="aria-speech" id="aria-speech" hidden></div>
               <div class="mobile-walk-pad" id="mobile-walk-pad" aria-label="터치 이동 패드">

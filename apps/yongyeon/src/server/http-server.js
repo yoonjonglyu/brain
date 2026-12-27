@@ -1044,14 +1044,30 @@ export function createYongyeonServer({
           sendJson(res, 400, { ok: false, violations: actRes.violations, world: kernel.getViewModel() });
           return;
         }
+        let deliveredToPeerInbox = false;
+        if (step.toId && step.toId !== step.fromId && peerGateway.hasPeer(step.toId)) {
+          const senderEntity = kernel.getState().entities.find((e) => e.id === step.fromId);
+          deliveredToPeerInbox = peerGateway.enqueueInbox(step.toId, {
+            fromId: step.fromId,
+            fromName: senderEntity?.name || (step.fromId === 'user' ? '주인님' : step.fromId),
+            kind: step.kind || 'message',
+            summary: step.summary,
+            hopCount: 0,
+          });
+        }
         broadcast('collab', {
           fromId: step.fromId,
           toId: step.toId,
           kind: step.kind,
           summary: step.summary,
-          worldLocal: step.worldLocal !== false,
+          worldLocal: deliveredToPeerInbox ? false : step.worldLocal !== false,
         });
-        sendJson(res, 200, { ok: true, collab: step, world: kernel.getViewModel() });
+        sendJson(res, 200, {
+          ok: true,
+          collab: step,
+          deliveredToPeerInbox,
+          world: kernel.getViewModel(),
+        });
         return;
       }
 

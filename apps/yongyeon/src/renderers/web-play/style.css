@@ -1058,3 +1058,80 @@ body[data-photo-mode="true"] .stage-frame {
   border: 0;
   display: block;
 }
+
+/* ── 2D Company Collaboration Office Toolbar & Popover ───────── */
+.office-2d-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.office-2d-bar[hidden] { display: none; }
+
+.office-2d-popover {
+  position: absolute;
+  top: 52px;
+  left: 14px;
+  width: min(360px, calc(100% - 28px));
+  max-height: calc(100% - 88px);
+  overflow-y: auto;
+  z-index: 24;
+  background: var(--surface, rgba(255, 255, 255, 0.96));
+  border: 1px solid var(--border, rgba(15, 76, 92, 0.22));
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: 0 14px 36px rgba(10, 24, 28, 0.22);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.office-2d-popover[hidden] { display: none; }
+
+.office-2d-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.office-2d-pop-head h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.office-2d-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.office-2d-form input,
+.office-2d-form select,
+.office-2d-form textarea {
+  width: 100%;
+  font-size: 12.5px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border, rgba(15, 76, 92, 0.2));
+  background: var(--surface-soft, rgba(240, 246, 244, 0.9));
+  color: inherit;
+  box-sizing: border-box;
+}
+.office-2d-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.office-2d-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.office-2d-check input { width: auto; }
+.office-2d-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}

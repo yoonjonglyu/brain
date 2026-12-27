@@ -19,9 +19,31 @@ const RESERVED_BOT_IDS = new Set([
 ]);
 const VALID_BOT_ID_RE = /^[a-zA-Z0-9_-]{2,48}$/;
 const VALID_SCOPES = new Set(['courtyard', 'hideout']);
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
 function hashToken(rawToken) {
   return crypto.createHash('sha256').update(String(rawToken || ''), 'utf8').digest();
+}
+
+function sanitizeLoopbackWebhookUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return null;
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('webhookUrl must be a valid URL');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('webhookUrl must use http:// or https://');
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('webhookUrl must not embed credentials');
+  }
+  if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
+    throw new Error(`webhookUrl allows loopback hosts only (127.0.0.1, localhost, ::1; got ${parsed.hostname})`);
+  }
+  return parsed.toString();
 }
 
 export function createPeerGateway({
@@ -30,6 +52,8 @@ export function createPeerGateway({
   maxHops = 3,
   onlineTtlMs = 60_000,
   maxInboxSize = 40,
+  fetchImpl = globalThis.fetch,
+  webhookTimeoutMs = 4_000,
 } = {}) {
   const peers = new Map();
 
@@ -47,6 +71,9 @@ export function createPeerGateway({
           accentColor: r.accentColor || '#38bdf8',
           bio: r.bio || '',
           capabilities: Array.isArray(r.capabilities) ? r.capabilities : [],
+          webhookUrl: r.webhookUrl || null,
+          lastWebhookStatus: null,
+          lastWebhookAt: null,
           tokenHash: Buffer.from(r.tokenHashHex, 'hex'),
           inbox: [],
           rateTimestamps: [],
@@ -67,6 +94,10 @@ export function createPeerGateway({
       accentColor: p.accentColor,
       bio: p.bio,
       capabilities: [...p.capabilities],
+      webhookUrl: p.webhookUrl || null,
+      webhookConfigured: Boolean(p.webhookUrl),
+      lastWebhookStatus: p.lastWebhookStatus || null,
+      lastWebhookAt: p.lastWebhookAt || null,
       online: nowMs - p.lastSeenAt <= onlineTtlMs,
       unreadCount: p.inbox.length,
       lastSeenAt: new Date(p.lastSeenAt).toISOString(),
@@ -83,6 +114,7 @@ export function createPeerGateway({
     accentColor = '#38bdf8',
     bio = '',
     capabilities = [],
+    webhookUrl = null,
   } = {}) {
     const cleanId = String(botId || '').trim();
     if (!VALID_BOT_ID_RE.test(cleanId)) {
@@ -99,6 +131,7 @@ export function createPeerGateway({
       throw err;
     }
 
+    const cleanWebhook = sanitizeLoopbackWebhookUrl(webhookUrl);
     const cleanScope = VALID_SCOPES.has(trustScope) ? trustScope : 'courtyard';
     const rawToken = crypto.randomBytes(32).toString('hex');
     const nowMs = Date.now();
@@ -113,6 +146,9 @@ export function createPeerGateway({
       capabilities: Array.isArray(capabilities)
         ? capabilities.slice(0, 12).map((c) => sanitizePublicText(c, 32)).filter(Boolean)
         : [],
+      webhookUrl: cleanWebhook,
+      lastWebhookStatus: null,
+      lastWebhookAt: null,
       tokenHash: hashToken(rawToken),
       inbox: [],
       rateTimestamps: [],
@@ -131,6 +167,7 @@ export function createPeerGateway({
           accentColor: record.accentColor,
           bio: record.bio,
           capabilities: record.capabilities,
+          webhookUrl: record.webhookUrl,
           tokenHashHex: record.tokenHash.toString('hex'),
           registeredAt: record.registeredAt,
           lastSeenAt: new Date(nowMs).toISOString(),
@@ -228,6 +265,40 @@ export function createPeerGateway({
     return true;
   }
 
+  function dispatchWebhookPush(peer, item) {
+    if (!peer?.webhookUrl || typeof fetchImpl !== 'function') return;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), webhookTimeoutMs) : null;
+    Promise.resolve(
+      fetchImpl(peer.webhookUrl, {
+        method: 'POST',
+        redirect: 'error',
+        signal: controller?.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Yongyeon-Event': 'inbox',
+          'X-Yongyeon-Bot-Id': peer.botId,
+        },
+        body: JSON.stringify({
+          event: 'yongyeon.inbox',
+          botId: peer.botId,
+          message: item,
+        }),
+      }),
+    )
+      .then((res) => {
+        peer.lastWebhookAt = new Date().toISOString();
+        peer.lastWebhookStatus = res?.ok ? 'ok' : `http_${res?.status || 'err'}`;
+      })
+      .catch(() => {
+        peer.lastWebhookAt = new Date().toISOString();
+        peer.lastWebhookStatus = 'error';
+      })
+      .finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+  }
+
   function enqueueInbox(botId, msg = {}) {
     const peer = peers.get(String(botId || '').trim());
     if (!peer) return false;
@@ -245,6 +316,7 @@ export function createPeerGateway({
     if (peer.inbox.length > maxInboxSize) {
       peer.inbox.splice(0, peer.inbox.length - maxInboxSize);
     }
+    dispatchWebhookPush(peer, item);
     return true;
   }
 

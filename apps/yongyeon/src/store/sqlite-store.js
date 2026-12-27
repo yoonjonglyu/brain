@@ -77,7 +77,7 @@ export class SqliteWorldStore {
       getTrace: this.db.prepare('SELECT * FROM rollout_traces WHERE id = ?'),
       listTraces: this.db.prepare('SELECT * FROM rollout_traces ORDER BY created_at DESC LIMIT ?'),
       upsertPeer: this.db.prepare(
-        'INSERT INTO registered_peers (bot_id, name, role, adapter, trust_scope, accent_color, bio, capabilities_json, token_hash_hex, registered_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(bot_id) DO UPDATE SET name = excluded.name, role = excluded.role, adapter = excluded.adapter, trust_scope = excluded.trust_scope, accent_color = excluded.accent_color, bio = excluded.bio, capabilities_json = excluded.capabilities_json, token_hash_hex = excluded.token_hash_hex, last_seen_at = excluded.last_seen_at'
+        'INSERT INTO registered_peers (bot_id, name, role, adapter, trust_scope, accent_color, bio, capabilities_json, token_hash_hex, registered_at, last_seen_at, webhook_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(bot_id) DO UPDATE SET name = excluded.name, role = excluded.role, adapter = excluded.adapter, trust_scope = excluded.trust_scope, accent_color = excluded.accent_color, bio = excluded.bio, capabilities_json = excluded.capabilities_json, token_hash_hex = excluded.token_hash_hex, last_seen_at = excluded.last_seen_at, webhook_url = excluded.webhook_url'
       ),
       deletePeer: this.db.prepare('DELETE FROM registered_peers WHERE bot_id = ?'),
       listPeers: this.db.prepare('SELECT * FROM registered_peers ORDER BY registered_at ASC'),
@@ -180,12 +180,16 @@ export class SqliteWorldStore {
         capabilities_json TEXT NOT NULL,
         token_hash_hex TEXT NOT NULL,
         registered_at TEXT NOT NULL,
-        last_seen_at TEXT NOT NULL
+        last_seen_at TEXT NOT NULL,
+        webhook_url TEXT
       );
 
       CREATE INDEX IF NOT EXISTS idx_world_events_type ON world_events (action_type, seq DESC);
       CREATE INDEX IF NOT EXISTS idx_rollout_traces_base ON rollout_traces (base_seq, created_at DESC);
     `);
+    try {
+      this.db.exec('ALTER TABLE registered_peers ADD COLUMN webhook_url TEXT;');
+    } catch {}
   }
 
   loadOrInit(seedOptions = {}) {
@@ -355,7 +359,8 @@ export class SqliteWorldStore {
       JSON.stringify(record.capabilities || []),
       record.tokenHashHex,
       record.registeredAt,
-      record.lastSeenAt
+      record.lastSeenAt,
+      record.webhookUrl || null
     );
   }
 
@@ -376,6 +381,7 @@ export class SqliteWorldStore {
       tokenHashHex: r.token_hash_hex,
       registeredAt: r.registered_at,
       lastSeenAt: r.last_seen_at,
+      webhookUrl: r.webhook_url || null,
     }));
   }
 
