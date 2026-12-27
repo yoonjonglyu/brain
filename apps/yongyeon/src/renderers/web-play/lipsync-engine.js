@@ -298,16 +298,21 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
     emitState();
   }
 
-  function pickKoreanBrowserVoice() {
+  function pickLocalBrowserVoice(cleanText, preferredLang) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
     const voices = window.speechSynthesis.getVoices?.() || [];
+    const hasHangul = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/.test(String(cleanText || ''));
+    const hasLatin = /[A-Za-z]/.test(String(cleanText || ''));
+    const target = hasHangul ? 'ko' : (hasLatin ? 'en' : (preferredLang === 'en' ? 'en' : 'ko'));
+    const secondary = target === 'en' ? 'ko' : 'en';
     return (
-      voices.find((v) => v.localService && v.lang?.toLowerCase().startsWith('ko')) ||
+      voices.find((v) => v.localService && v.lang?.toLowerCase().startsWith(target)) ||
+      voices.find((v) => v.localService && v.lang?.toLowerCase().startsWith(secondary)) ||
       null
     );
   }
 
-  function startTimelineFallback(cleanText, { useBrowserSynth, rate, myGen, onCharProgress }) {
+  function startTimelineFallback(cleanText, { useBrowserSynth, rate, lang, myGen, onCharProgress }) {
     if (myGen !== generation) return;
     activeTimeline = textToVisemeTimeline(cleanText, { charsPerSec: 11 * (Number(rate) || 1) });
     activeDuration = activeTimeline.length > 0 ? activeTimeline[activeTimeline.length - 1].endSec : 0;
@@ -317,11 +322,11 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
 
     if (useBrowserSynth && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
-        const koVoice = pickKoreanBrowserVoice();
-        if (!koVoice) throw new Error('No local Korean browser voice');
+        const localVoice = pickLocalBrowserVoice(cleanText, lang);
+        if (!localVoice) throw new Error('No local browser voice');
         const u = new SpeechSynthesisUtterance(cleanText.slice(0, 320));
-        u.voice = koVoice;
-        u.lang = koVoice.lang;
+        u.voice = localVoice;
+        u.lang = localVoice.lang;
         u.rate = Math.max(0.7, Math.min(1.5, Number(rate) || 1.0));
         u.onend = () => {
           if (myGen !== generation) return;
@@ -354,7 +359,7 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
     emitState();
   }
 
-  async function speak(text, { muted = false, ttsEndpoint = '/api/voice/tts', voice, emotion = 'idle', rate = 1.0, pitch = 1.0, onCharProgress } = {}) {
+  async function speak(text, { muted = false, ttsEndpoint = '/api/voice/tts', voice, emotion = 'idle', rate = 1.0, pitch = 1.0, lang, onCharProgress } = {}) {
     stopInternal();
     const cleanText = String(text || '')
       .replace(/\[(?:emotion|motion|choices|action)\s*:[^\]]*\]/gi, '')
@@ -364,12 +369,12 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
     const myGen = generation;
 
     if (muted) {
-      startTimelineFallback(cleanText, { useBrowserSynth: false, rate, myGen, onCharProgress });
+      startTimelineFallback(cleanText, { useBrowserSynth: false, rate, lang, myGen, onCharProgress });
       return { ok: true, provider: 'muted' };
     }
 
     if (voice === 'browser:local') {
-      startTimelineFallback(cleanText, { useBrowserSynth: true, rate, myGen, onCharProgress });
+      startTimelineFallback(cleanText, { useBrowserSynth: true, rate, lang, myGen, onCharProgress });
       return { ok: true, provider };
     }
 
@@ -388,7 +393,7 @@ export function createLipSyncController({ onWeights, onAmplitude, onStateChange 
         const res = await fetch(ttsEndpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'audio/*, application/json' },
-          body: JSON.stringify({ text: cleanText, voice, emotion, rate, pitch }),
+          body: JSON.stringify({ text: cleanText, voice, emotion, rate, pitch, lang }),
           signal: ac.signal,
         });
         if (myGen !== generation) return { ok: false, provider: 'cancelled' };

@@ -590,6 +590,7 @@ export function createYongyeonServer({
           emotion: body?.emotion ? String(body.emotion).slice(0, 32) : 'idle',
           rate: body?.rate,
           pitch: body?.pitch,
+          lang: body?.lang === 'en' || body?.lang === 'ko' ? body.lang : undefined,
         });
         if (!result.ok) {
           sendJson(res, 200, { ok: false, fallback: 'browser', reason: result.reason || 'unavailable' });

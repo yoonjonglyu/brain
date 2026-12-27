@@ -67,7 +67,7 @@ function showSpeech(text) {
 
 function speakLocalIfEnabled(text) {
   if (!text) return;
-  sanctuaryLipSync.speak(text, { muted: !voiceReplyEnabled });
+  sanctuaryLipSync.speak(text, { muted: !voiceReplyEnabled, lang: getLang() });
 }
 
 function replaceWorldCanvas() {
@@ -1190,7 +1190,7 @@ document.getElementById('btn-mic').addEventListener('click', (ev) => {
   }
   const btn = ev.currentTarget;
   const rec = new SR();
-  rec.lang = 'ko-KR';
+  rec.lang = getLang() === 'en' ? 'en-US' : 'ko-KR';
   btn.classList.add('active');
   rec.onresult = (e) => {
     const transcript = e.results?.[0]?.[0]?.transcript || '';

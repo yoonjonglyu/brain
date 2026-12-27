@@ -26,7 +26,27 @@ const VALID_EDGE_VOICES = new Set([
   'ko-KR-SunHiNeural',
   'ko-KR-InJoonNeural',
   'ko-KR-HyunsuMultilingualNeural',
+  'en-US-AriaNeural',
+  'en-US-JennyNeural',
+  'en-US-AvaMultilingualNeural',
 ]);
+
+const EMOTION_ACTING_DIRECTIONS_EN = {
+  happy: 'Bright, warm, and smiling young companion speaking naturally with lively intonation and genuine warmth.',
+  shy: 'Soft, gentle, and slightly bashful young companion speaking tenderly with a light warm smile.',
+  surprised: 'Lively, expressive, and playfully surprised young companion reacting spontaneously with bright energy.',
+  thoughtful: 'Gentle, reflective, and affectionate companion speaking calmly as if gazing at moonlit water.',
+  teasing: 'Playful, charming companion teasing a close friend with a light smile in her voice.',
+  resting: 'Cozy, soothing, calm companion inviting a close friend to relax over warm tea.',
+  idle: 'Natural, warm, cheerful, and friendly companion chatting casually and expressively.',
+};
+
+export function detectSpeechLang(text) {
+  const s = String(text || '');
+  if (/[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/.test(s)) return 'ko';
+  if (/[A-Za-z]/.test(s)) return 'en';
+  return 'ko';
+}
 
 const EMOTION_ACTING_DIRECTIONS = {
   happy: 'Bright, bubbly, smiling, and warm young Korean anime girl VTuber talking excitedly to a close friend. Let a genuine smile come through in your voice with lively intonation and natural pauses.',
@@ -87,11 +107,16 @@ export function pcmToWavBuffer(pcmBuffer, { sampleRate = 24000, channels = 1, bi
 }
 
 /**
- * Builds an emotion-aware voice acting prompt for Gemini 2.5 Flash TTS.
+ * Builds an emotion-aware voice acting prompt for Gemini 2.5 Flash TTS (KO/EN auto-aware).
  */
-export function buildGeminiActingPrompt(text, emotion = 'idle') {
+export function buildGeminiActingPrompt(text, emotion = 'idle', lang) {
   const cleanText = sanitizeSpeechText(text);
   const key = String(emotion || 'idle').toLowerCase();
+  const resolvedLang = lang === 'en' || lang === 'ko' ? lang : detectSpeechLang(cleanText);
+  if (resolvedLang === 'en') {
+    const direction = EMOTION_ACTING_DIRECTIONS_EN[key] || EMOTION_ACTING_DIRECTIONS_EN.idle;
+    return `Perform the following English line aloud with natural human emotion and vocal charm. Do NOT read the direction itself.\nDirection: ${direction}\nLine: ${cleanText}`;
+  }
   const direction = EMOTION_ACTING_DIRECTIONS[key] || EMOTION_ACTING_DIRECTIONS.idle;
   return `Perform the following Korean line aloud with natural human emotion and vocal charm. Do NOT read the direction itself.\nDirection: ${direction}\nLine: ${cleanText}`;
 }
@@ -423,9 +448,9 @@ async function synthesizeCustomCmd(text, { timeoutMs }) {
   }
 }
 
-async function synthesizeGeminiTts(text, apiKey, { voice, emotion = 'idle', timeoutMs = 20_000 }) {
+async function synthesizeGeminiTts(text, apiKey, { voice, emotion = 'idle', lang, timeoutMs = 20_000 }) {
   const chosenVoice = VALID_GEMINI_VOICES.has(voice) ? voice : DEFAULT_GEMINI_VOICE;
-  const prompt = buildGeminiActingPrompt(text, emotion);
+  const prompt = buildGeminiActingPrompt(text, emotion, lang);
   const res = await fetch(
     'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent',
     {
@@ -503,16 +528,18 @@ async function synthesizeEdgeTts(text, edgeCmd, { voice, rate, pitch, timeoutMs 
   }
 }
 
-async function synthesizeWindowsSapi(text, { rate, timeoutMs }) {
+async function synthesizeWindowsSapi(text, { rate, lang, timeoutMs }) {
   const outPath = makeTempFile('wav');
   const sapiRate = rateToSapiInt(rate);
+  const targetLang = lang === 'en' || lang === 'ko' ? lang : detectSpeechLang(text);
+  const sapiLangPattern = targetLang === 'en' ? 'en*' : 'ko*';
   const psScript = [
     '$ErrorActionPreference = "Stop"',
     'Add-Type -AssemblyName System.Speech',
     '$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer',
     'try {',
-    '  $ko = $synth.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -like "ko*" } | Select-Object -First 1',
-    '  if ($ko) { $synth.SelectVoice($ko.VoiceInfo.Name); $chosen = $ko.VoiceInfo.Name } else { $chosen = $synth.Voice.Name }',
+    '  $match = $synth.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -like $env:YONGYEON_SAPI_LANG } | Select-Object -First 1',
+    '  if ($match) { $synth.SelectVoice($match.VoiceInfo.Name); $chosen = $match.VoiceInfo.Name } else { $chosen = $synth.Voice.Name }',
     '  $synth.Rate = [int]$env:YONGYEON_SAPI_RATE',
     '  $synth.SetOutputToWaveFile($env:YONGYEON_SAPI_OUT)',
     '  $synth.Speak($env:YONGYEON_SAPI_TEXT)',
@@ -532,6 +559,7 @@ async function synthesizeWindowsSapi(text, { rate, timeoutMs }) {
           YONGYEON_SAPI_TEXT: text,
           YONGYEON_SAPI_OUT: outPath,
           YONGYEON_SAPI_RATE: String(sapiRate),
+          YONGYEON_SAPI_LANG: sapiLangPattern,
         },
         timeoutMs,
         captureStdout: true,
@@ -567,6 +595,7 @@ export async function synthesizeSpeech({
   emotion = 'idle',
   rate = 1.0,
   pitch = 1.0,
+  lang,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   forceProvider = null,
 } = {}) {
@@ -575,9 +604,11 @@ export async function synthesizeSpeech({
     return { ok: false, fallback: 'browser', reason: 'empty_text' };
   }
 
+  const resolvedLang = lang === 'en' || lang === 'ko' ? lang : undefined;
   const selected = resolveTtsSelection({ voice, forceProvider, configuredProvider: process.env.YONGYEON_TTS_PROVIDER,
     rate, pitch, emotion, text: cleanText });
-  const { voiceName, key: cacheKey, emotion: cleanEmotion } = selected;
+  const { voiceName, emotion: cleanEmotion } = selected;
+  const cacheKey = resolvedLang ? `${selected.key}|${resolvedLang}` : selected.key;
   rate = selected.rate;
   pitch = selected.pitch;
   if (selected.provider === 'browser:local') return { ok: false, fallback: 'browser-local', reason: 'browser_local_selected' };
@@ -596,11 +627,11 @@ export async function synthesizeSpeech({
       } else if (name === 'custom-cmd') {
         out = await synthesizeCustomCmd(cleanText, { timeoutMs });
       } else if (name === 'gemini-tts' && probe.geminiKey) {
-        out = await synthesizeGeminiTts(cleanText, probe.geminiKey, { voice: voiceName, emotion: cleanEmotion, timeoutMs });
+        out = await synthesizeGeminiTts(cleanText, probe.geminiKey, { voice: voiceName, emotion: cleanEmotion, lang: resolvedLang, timeoutMs });
       } else if (name === 'edge-tts' && probe.edgeCmd) {
         out = await synthesizeEdgeTts(cleanText, probe.edgeCmd, { voice: voiceName, rate, pitch, timeoutMs });
       } else if (name === 'windows-sapi' && probe.windowsSapi) {
-        out = await synthesizeWindowsSapi(cleanText, { rate, timeoutMs });
+        out = await synthesizeWindowsSapi(cleanText, { rate, lang: resolvedLang, timeoutMs });
       }
       if (out?.ok) {
         setCache(cacheKey, out);

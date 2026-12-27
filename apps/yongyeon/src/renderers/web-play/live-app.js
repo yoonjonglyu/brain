@@ -3,6 +3,7 @@
 
 import { createLiveStudioStage } from './live-stage.js';
 import { createLipSyncController } from './lipsync-engine.js';
+import { getLang } from './i18n.js';
 
 const EMOTION_LABELS = {
   happy: '기쁨',
@@ -205,6 +206,7 @@ function applyLiveState(next, { speakLatest = false } = {}) {
       lipSync.speak(latestAria.text, {
         muted: !voiceEnabled,
         emotion: lastEmotion,
+        lang: getLang(),
         ...resolveVoiceParams(voiceName),
         onCharProgress: setTypewriterProgress,
       });
@@ -264,28 +266,29 @@ async function init() {
   const voiceSelInit = document.getElementById('live-voice-select');
   const prov = initial?.tts?.providers || null;
   if (voiceSelInit && prov) {
+    const isEn = getLang() === 'en';
     const activeVoice = initial?.live?.config?.voice || 'browser:local';
     Array.from(voiceSelInit.options).forEach((opt) => {
       const val = opt.value;
       let ok = true;
-      let suffix = '사용 가능';
+      let suffix = isEn ? 'Available' : '사용 가능';
       if (val === 'browser:local') {
         ok = true;
       } else if (val === 'windows-sapi') {
         ok = Boolean(prov.windowsSapi);
-        if (!ok) suffix = 'Windows 전용';
+        if (!ok) suffix = isEn ? 'Windows Only' : 'Windows 전용';
       } else if (val === 'custom-url') {
         ok = Boolean(prov.customUrl);
-        if (!ok) suffix = 'URL 미설정';
+        if (!ok) suffix = isEn ? 'URL Not Set' : 'URL 미설정';
       } else if (val === 'custom-cmd') {
         ok = Boolean(prov.customCmd);
-        if (!ok) suffix = '명령 미설정';
+        if (!ok) suffix = isEn ? 'Cmd Not Set' : '명령 미설정';
       } else if (val.startsWith('gemini:')) {
         ok = Boolean(prov.geminiTts);
-        if (!ok) suffix = 'API 키 필요';
+        if (!ok) suffix = isEn ? 'API Key Needed' : 'API 키 필요';
       } else if (val.startsWith('edge:')) {
         ok = Boolean(prov.edgeTts);
-        if (!ok) suffix = 'edge-tts 필요';
+        if (!ok) suffix = isEn ? 'edge-tts Needed' : 'edge-tts 필요';
       }
       const baseLabel = opt.dataset.baseLabel || opt.textContent;
       opt.dataset.baseLabel = baseLabel;
@@ -392,6 +395,7 @@ async function init() {
     lipSync.speak(lastSpokenText, {
       muted: !voiceEnabled,
       emotion: lastEmotion,
+      lang: getLang(),
       ...resolveVoiceParams(voiceName),
       onCharProgress: setTypewriterProgress,
     });
@@ -430,7 +434,7 @@ async function init() {
         return;
       }
       rec = new SpeechRec();
-      rec.lang = 'ko-KR';
+      rec.lang = getLang() === 'en' ? 'en-US' : 'ko-KR';
       rec.interimResults = false;
       rec.maxAlternatives = 1;
       micBtn.classList.add('recording');

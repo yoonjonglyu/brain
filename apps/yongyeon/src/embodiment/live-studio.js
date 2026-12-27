@@ -22,6 +22,8 @@ function normalizeLiveVoice(raw) {
     'gemini:Callirrhoe',
     'edge:ko-KR-SunHiNeural',
     'edge:ko-KR-SunHiNeural@calm',
+    'edge:en-US-AriaNeural',
+    'edge:en-US-JennyNeural',
   ]);
   if (allowed.has(v)) return v;
   return 'browser:local';
