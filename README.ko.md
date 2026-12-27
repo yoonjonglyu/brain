@@ -58,12 +58,12 @@
 
 ## 빠른 시작
 
-**Node.js 22.12+** 및 npm 환경이 필요합니다.
+**Node.js 22.12+** 및 npm 환경이 필요합니다. 용연 VRM/TTS·Python 샌드박스 등 선택 기능은 **Python 3.9+**, `pillow`, `edge-tts`, `uv`를 사용하며 모든 최소 버전 기준은 [`harness/brain/config/runtime-deps.json`](harness/brain/config/runtime-deps.json)에서 단일 관리됩니다.
 
 ```sh
 npm install -g ryuis-brain@2.1.0
 brain init        # 한/영 인터랙티브 마법사 (모델 프로바이더, 승인 모드, 게이트웨이, STT, 경로 설정)
-brain doctor      # 환경, API 키, 게이트웨이 상태 점검
+brain doctor      # 필수/선택 런타임, API 키, 게이트웨이 상태 점검
 brain             # 인터랙티브 터미널 REPL 시작
 ```
 

@@ -237,7 +237,7 @@ curl -fsSL https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.sh |
 irm https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.ps1 | iex
 ```
 
-After installation, verify with the built-in diagnostic doctor:
+After installation, verify core (`Node.js >= 22.12.0`, `Git`, SQLite) and optional feature runtimes (`Python 3`, `Pillow`, `edge-tts`, `uv`, local STT `.venv`) defined in [`config/runtime-deps.json`](config/runtime-deps.json) with the built-in diagnostic doctor:
 ```bash
 brain doctor
 ```
@@ -387,7 +387,7 @@ brain/
 | | `/budget` | `[status \| limit <daily\|monthly> <usd\|off> \| action <warn\|downgrade\|pause>]` | Inspect USD token cost ledger & set budget caps (aliases: `/cost`, `/usage`) |
 | | `/sandbox` | `[status \| driver <name> \| cloud <url> \| test [cmd]]` | Inspect or switch virtual execution sandbox & run isolated probe commands |
 | | `/rewind` | `[list \| diff \| <turn\|id>]` | Inspect checkpoint diff or roll back workspace & session (aliases: `/undo`, `/rollback`) |
-| | `/doctor` | — | Run system, SQLite, version & API provider diagnostics |
+| | `/doctor` | `[--fix]` | Run core/optional runtime (`config/runtime-deps.json`), SQLite, telemetry & API diagnostics |
 | | `/update` | `[check \| apply \| sync]` | Check updates, self-update (`git`/`npm`) & safely merge `~/.brain` |
 | | `/backup` | `[create \| list \| verify \| storage \| clean]` | Single `.tar.gz` backups (`.env` excluded), SHA-256/SQLite verification & cleanup (`restore`/`reset`/`uninstall` CLI-only) |
 | | `/desktop` | `[status \| snap \| windows \| focus \| allow \| stop \| resume]` | Remote Desktop Cockpit, Telegram Snapshot, Window Scope Lock & Kill-Switch (`/cu`, `/remote`) |

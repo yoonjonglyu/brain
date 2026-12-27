@@ -153,3 +153,16 @@ The selected chat model controls inference; optional features do not infer permi
 The Web Cockpit Gemini Live protocol is optional and is not a generic realtime provider implementation. Unsupported adapters should report unavailable rather than attempt a different cloud service.
 
 **Memory migration:** existing atom content and vectors are retained. New embeddings carry a provider/model space identifier (Ollama also includes endpoint identity); semantic queries compare only compatible spaces. Old unqualified cloud vectors are not used for semantic scoring, so affected queries use lexical retrieval until explicitly reindexed. Do not delete or backfill user memory automatically.
+
+---
+
+## 런타임 의존성 매니페스트 (`config/runtime-deps.json`)
+
+필수·선택 외부 런타임의 최소 버전, 탐색 커맨드, 설치 안내 문구는 [`config/runtime-deps.json`](../config/runtime-deps.json) 단일 파일에서 선언적으로 관리하며 `src/infra/runtime-deps.ts`가 이를 로드해 공용으로 검증합니다.
+
+- **적용 대상**:
+  - `install.ps1` / `install.sh`: 로컬 소스 설치 시 `core.node.minVersion`을 동적으로 읽어 검증
+  - `brain doctor` (`/doctor`): Core(`Node.js`, `Git`) 및 Optional(`Python 3`, `Pillow`, `edge-tts`, `uv`, 로컬 STT `.venv`) 상태와 원클릭 설치 명령 출력
+  - `brain update apply` (`/update apply`): 업데이트 완료 후 `verify-runtime-deps` 단계에서 새 매니페스트 기준 호환성 자동 검증
+  - `host-jail-driver.ts` / `agent-tools/editor`: 매니페스트의 OS별 Python 후보(`win32`: `python` → `py -3` → `python3`)를 공용 사용
+- **버전 상향 시**: `config/runtime-deps.json`의 `minVersion` / `pipSpec`만 수정하면 진단·업데이트·설치 스크립트에 일괄 반영됩니다.

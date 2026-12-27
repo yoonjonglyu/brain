@@ -8,7 +8,15 @@
 
 ## 1. Prerequisites & Installation
 
-Requires **Node.js 22.12+** and **npm**.
+All core and optional runtime version requirements are defined in a single manifest ([`harness/brain/config/runtime-deps.json`](../harness/brain/config/runtime-deps.json)) and verified automatically by `brain doctor` and `brain update apply`:
+
+| Tier | Runtime / Package | Min Version | Used By |
+| :--- | :--- | :--- | :--- |
+| **Core** | **Node.js** + npm | `>= 22.12.0` | Brain CLI, Gateway, Web Cockpit, Yongyeon server |
+| **Core (Git mode)** | **Git** | `>= 2.30.0` | Source installs, `brain update apply`, `git-insights` |
+| **Optional** | **Python 3** (`python` / `py -3` / `python3`) | `>= 3.9.0` (`3.12+` rec.) | Python sandbox & syntax check, Yongyeon VRM/TTS, GNM sidecar |
+| **Optional** | **`pillow`**, **`edge-tts`** | `>= 10.0.0`, `>= 6.1.0` | Yongyeon CC0 VRM avatar forge & Neural KO/EN TTS |
+| **Optional** | **`uv`** / Local STT `.venv` | `>= 0.4.0` | GNM Perception webcam sidecar / offline Whisper STT |
 
 ### Option A — Global npm install (Recommended)
 

@@ -58,12 +58,12 @@ Brain structures agent control with explicit state machines and hard boundaries:
 
 ## Quick Start
 
-Requires **Node.js 22.12+** and npm.
+Requires **Node.js 22.12+** and npm (optional features like Yongyeon VRM/TTS and Python sandbox use **Python 3.9+**, `pillow`, `edge-tts`, and `uv` — all version rules live in [`harness/brain/config/runtime-deps.json`](harness/brain/config/runtime-deps.json)).
 
 ```sh
 npm install -g ryuis-brain@2.1.0
 brain init        # Bilingual interactive wizard (providers, approval mode, gateway, STT, paths)
-brain doctor      # Verify environment, API keys, and gateway health
+brain doctor      # Verify core/optional runtimes, API keys, and gateway health
 brain             # Launch interactive terminal REPL
 ```
 

@@ -237,7 +237,7 @@ curl -fsSL https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.sh |
 irm https://raw.githubusercontent.com/yoonjonglyu/brain/main/install.ps1 | iex
 ```
 
-설치 완료 후 내장 진단 도구로 시스템 상태를 점검합니다:
+설치 완료 후 [`config/runtime-deps.json`](config/runtime-deps.json) 기준으로 필수(`Node.js >= 22.12.0`, `Git`, SQLite) 및 선택 런타임(`Python 3`, `Pillow`, `edge-tts`, `uv`, 로컬 STT `.venv`) 상태를 내장 진단 도구로 점검합니다:
 ```bash
 brain doctor
 ```
@@ -389,7 +389,7 @@ brain/
 | | `/budget` | `[status \| limit <daily\|monthly> <usd\|off> \| action <warn\|downgrade\|pause>]` | API 비용 원장 조회 및 일/월 예산 상한 설정 (별칭: `/cost`, `/usage`) |
 | | `/sandbox` | `[status \| driver <name> \| cloud <url> \| test [cmd]]` | 가상 실행 샌드박스 상태·드라이버 제어 및 격리 명령 테스트 실행 |
 | | `/rewind` | `[list \| diff \| <turn\|id>]` | 체크포인트 변경 Diff 미리보기 및 워크스페이스/세션 롤백 (`/undo`, `/rollback`) |
-| | `/doctor` | — | 시스템, SQLite, 버전 및 API 제공자 무결성 자가 진단 |
+| | `/doctor` | `[--fix]` | 필수/선택 런타임(`config/runtime-deps.json`), SQLite, 텔레메트리 및 API 제공자 자가 진단 |
 | | `/update` | `[check \| apply \| sync]` | 업데이트 확인, 자가 업데이트(`git`/`npm`) 및 `~/.brain` 설정 안전 병합 |
 | | `/backup` | `[create \| list \| verify \| storage \| clean]` | 단일 `.tar.gz` 백업(`.env` 제외)·검증·용량 확인 및 임시 정리 (`restore`/`reset`/`uninstall`은 CLI 전용) |
 | | `/desktop` | `[status \| snap \| windows \| focus \| allow \| stop \| resume]` | 원격 데스크톱 조종석, 텔레그램 스냅샷, 앱 범위 잠금(Scope Lock) 및 긴급 정지 제어 (`/cu`, `/remote`) |

@@ -8,7 +8,15 @@
 
 ## 1. 사전 요구 사항 및 설치
 
-**Node.js 22.12+** 및 **npm**이 필요합니다.
+모든 필수·선택 런타임 최소 버전은 단일 매니페스트([`harness/brain/config/runtime-deps.json`](../harness/brain/config/runtime-deps.json))에서 관리되며 `brain doctor` 및 `brain update apply`가 자동으로 점검합니다.
+
+| 구분 | 런타임 / 패키지 | 최소 버전 | 사용처 |
+| :--- | :--- | :--- | :--- |
+| **필수 (Core)** | **Node.js** + npm | `>= 22.12.0` | Brain CLI, 게이트웨이, 웹 콕핏, 용연 서버 |
+| **필수 (Git 모드)** | **Git** | `>= 2.30.0` | 소스 설치, `brain update apply`, `git-insights` |
+| **선택 (Optional)** | **Python 3** (`python` / `py -3` / `python3`) | `>= 3.9.0` (`3.12+` 권장) | Python 샌드박스·문법 검증, 용연 VRM/TTS, GNM 사이드카 |
+| **선택 (Optional)** | **`pillow`**, **`edge-tts`** | `>= 10.0.0`, `>= 6.1.0` | 용연 CC0 VRM 아바타 생성 및 Neural 한/영 TTS |
+| **선택 (Optional)** | **`uv`** / 로컬 STT `.venv` | `>= 0.4.0` | GNM 표정 웹캠 사이드카 / 오프라인 Whisper STT |
 
 ### 방법 A — npm 전역 설치 (권장)
 
