@@ -8,9 +8,21 @@ import { AGENT_ARCHETYPES, resolveAgentArchetype } from './agent-avatars.js';
 import { t, getLang, applyI18n, toggleLang } from './i18n.js';
 import { createModsPanelController } from './mods-panel.js';
 import { createModPlayHudController } from './mod-play-hud.js';
+import { createCoopGameHudController } from './coop-game-hud.js';
 
 const soundscape = createSanctuarySoundscape();
 const modsPanel = createModsPanelController({ getLang });
+const coopGameHud = createCoopGameHudController({
+  getLang,
+  onBeaconPulse: (beaconId) => {
+    stage?.pulseCoopBeacon?.(beaconId);
+    soundscape.playChime?.('jade');
+  },
+  onJadeReward: (pts) => {
+    soundscape.playChime?.('celebrate');
+    showSpeech(`💎 협동 게임 보상 +${pts} 청옥!`);
+  },
+});
 const modPlayHud = createModPlayHudController({
   getLang,
   onOverlayChange: (nextOverlay) => {
@@ -1794,6 +1806,37 @@ async function boot() {
     const d = ev?.detail || {};
     if (d.targetId) modPlayHud.interactTarget(d.targetId).catch(() => {});
     else if (d.zoneId) modPlayHud.visitZone(d.zoneId).catch(() => {});
+  });
+  es.addEventListener('coop_game', (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      if (data?.state) coopGameHud.applyState(data.state);
+      if (data?.beaconId) stage?.pulseCoopBeacon?.(data.beaconId);
+    } catch {}
+  });
+  document.getElementById('btn-coop-games')?.addEventListener('click', () => {
+    coopGameHud.toggle().catch(() => {});
+  });
+  const ATMOSPHERE_CYCLE = [
+    { mode: 'day', weather: 'clear', lightingOverride: 'day', label: '☀️', toast: '맑은 낮 분위기' },
+    { mode: 'dusk', weather: 'mist', lightingOverride: 'dusk', label: '🌇', toast: '노을 황혼 분위기' },
+    { mode: 'night', weather: 'clear', lightingOverride: 'night', label: '🌙', toast: '청옥 달밤 분위기' },
+    { mode: 'rain', weather: 'rain', lightingOverride: 'night', label: '🌧️', toast: '안개비 신사 분위기' },
+  ];
+  let atmosphereIdx = 0;
+  document.getElementById('btn-atmosphere-cycle')?.addEventListener('click', async () => {
+    atmosphereIdx = (atmosphereIdx + 1) % ATMOSPHERE_CYCLE.length;
+    const preset = ATMOSPHERE_CYCLE[atmosphereIdx];
+    const btn = document.getElementById('btn-atmosphere-cycle');
+    if (btn) btn.textContent = preset.label;
+    stage?.setAtmospherePreset?.(preset.mode);
+    soundscape.playChime?.('jade');
+    showSpeech(`${preset.label} ${preset.toast}`);
+    const res = await api('/api/world/atmosphere', {
+      method: 'POST',
+      body: JSON.stringify({ weather: preset.weather, lightingOverride: preset.lightingOverride }),
+    }).catch(() => null);
+    if (res?.ok && res.world) applyWorld(res.world);
   });
   modPlayHud.refresh().catch(() => {});
   document.querySelector('.obs-details')?.addEventListener('toggle', (ev) => {

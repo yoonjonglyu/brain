@@ -25,6 +25,7 @@ import { ModStore } from '../mods/store.js';
 import { ModRegistry } from '../mods/registry.js';
 import { ModGameplayRuntime } from '../mods/commands.js';
 import { ModCatalogService } from '../mods/catalog.js';
+import { CoopGamesEngine } from '../games/coop-games.js';
 import { createOwnerAuth } from '../mods/owner-auth.js';
 import { buildAssetResponseHeaders, detectSafeAssetMime, isValidAssetDigest } from '../mods/assets.js';
 
@@ -489,6 +490,7 @@ export function createYongyeonServer({
   const modRegistry = new ModRegistry({ modStore, getWorldContext: getModWorldCtx });
   const modRuntime = new ModGameplayRuntime({ modRegistry, modStore, getWorldContext: getModWorldCtx });
   const modCatalog = new ModCatalogService({ db: kernel.store.db, modRegistry, modStore });
+  const coopGames = new CoopGamesEngine({ db: kernel.store.db });
   const avatarStore = createAvatarStore(dbPath);
   const agentAvatarStore = createAgentAvatarStore(dbPath);
   const liveStudio = createLiveStudioStore({ dbPath });
@@ -1487,6 +1489,83 @@ export function createYongyeonServer({
           broadcast('choreography', { motionClip: 'emote_celebrate_twirl', expression: 'success', emote: 'sparkle', zoneId: null });
         }
         sendJson(res, 200, { ok: true, completed, miniGame: actRes.nextState.miniGame, world: kernel.getViewModel() });
+        return;
+      }
+
+      // ── Co-Op Sanctuary Games (User x Agent: Lantern Relay & Jade Gomoku) ──
+      if (pathname === '/api/world/coop' && method === 'GET') {
+        sendJson(res, 200, coopGames.getState());
+        return;
+      }
+      if (pathname === '/api/world/coop/relay/start' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const result = coopGames.startRelay({ partnerId: body?.partnerId || 'aria' });
+        broadcast('coop_game', { event: 'relay_start', state: result.state });
+        sendJson(res, 200, result);
+        return;
+      }
+      if (pathname === '/api/world/coop/relay/step' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const result = coopGames.stepRelay({ beaconId: body?.beaconId });
+        if (!result.ok) {
+          sendJson(res, 400, result);
+          return;
+        }
+        if (result.completed) {
+          broadcast('choreography', { motionClip: 'emote_celebrate_twirl', expression: 'success', emote: 'celebrate', zoneId: null });
+        }
+        broadcast('coop_game', { event: 'relay_step', beaconId: body?.beaconId, state: result.state });
+        sendJson(res, 200, result);
+        return;
+      }
+      if (pathname === '/api/world/coop/relay/assist' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const result = coopGames.assistRelay();
+        if (!result.ok) {
+          sendJson(res, 400, result);
+          return;
+        }
+        if (result.completed) {
+          broadcast('choreography', { motionClip: 'emote_celebrate_twirl', expression: 'success', emote: 'celebrate', zoneId: null });
+        }
+        broadcast('coop_game', { event: 'relay_assist', beaconId: result.assistedBeaconId, state: result.state });
+        sendJson(res, 200, result);
+        return;
+      }
+      if (pathname === '/api/world/coop/gomoku/start' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const result = coopGames.startGomoku({ opponentId: body?.opponentId || 'aria' });
+        broadcast('coop_game', { event: 'gomoku_start', state: result.state });
+        sendJson(res, 200, result);
+        return;
+      }
+      if (pathname === '/api/world/coop/gomoku/move' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const body = await readJsonBody(req);
+        const result = coopGames.playGomoku({ row: body?.row, col: body?.col });
+        if (!result.ok) {
+          sendJson(res, 400, result);
+          return;
+        }
+        if (result.state?.gomoku?.status === 'user_win') {
+          broadcast('choreography', { motionClip: 'emote_celebrate_twirl', expression: 'success', emote: 'celebrate', zoneId: null });
+        }
+        broadcast('coop_game', { event: 'gomoku_move', state: result.state });
+        sendJson(res, 200, result);
+        return;
+      }
+      if (pathname === '/api/world/coop/gomoku/hint' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        const result = coopGames.hintGomoku();
+        if (!result.ok) {
+          sendJson(res, 400, result);
+          return;
+        }
+        broadcast('coop_game', { event: 'gomoku_hint', state: result.state });
+        sendJson(res, 200, result);
         return;
       }
 
@@ -2498,6 +2577,7 @@ export function createYongyeonServer({
     modRegistry,
     modRuntime,
     modCatalog,
+    coopGames,
     ownerToken: ownerAuth.getToken(),
     start,
     close,

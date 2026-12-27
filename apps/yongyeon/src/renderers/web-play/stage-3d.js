@@ -2782,6 +2782,51 @@ export async function createStage3D(
     };
   }
 
+  const COOP_BEACON_COORDS = {
+    jade: { x: -3.4, z: -2.6, color: 0x44ebb5 },
+    ink: { x: 3.4, z: -2.6, color: 0x60a5fa },
+    gold: { x: -3.4, z: 2.6, color: 0xf3c96b },
+    moon: { x: 3.4, z: 2.6, color: 0xc084fc },
+  };
+
+  function pulseCoopBeacon(beaconId) {
+    const b = COOP_BEACON_COORDS[beaconId];
+    if (!b) return;
+    spawnWaterRipple(b.x, b.z, b.color, 3.8);
+    spawnWaterRipple(b.x, b.z, 0xffffff, 2.1);
+  }
+
+  function setAtmospherePreset(mode = 'day') {
+    const m = String(mode || 'day').toLowerCase();
+    if (m === 'night') {
+      applyTheme('night');
+      scene.fog.density = 0.021;
+      keyLight.color.setHex(0xcbe8f0);
+      keyLight.intensity = 2.05;
+      return;
+    }
+    if (m === 'dusk') {
+      applyTheme('night');
+      scene.fog.color.setHex(0x3a2538);
+      scene.fog.density = 0.024;
+      keyLight.color.setHex(0xffa970);
+      keyLight.intensity = 2.35;
+      hemiLight.color.setHex(0xf3b8a0);
+      hemiLight.intensity = 1.05;
+      return;
+    }
+    if (m === 'rain') {
+      applyTheme('night');
+      scene.fog.color.setHex(0x162932);
+      scene.fog.density = 0.031;
+      keyLight.color.setHex(0x9fc4d4);
+      keyLight.intensity = 1.55;
+      return;
+    }
+    applyTheme('light');
+    scene.fog.density = 0.021;
+  }
+
   // Expose handle for debugging / Playwright smoke checks
   window.__yongyeon3d = {
     renderer,
@@ -2794,6 +2839,8 @@ export async function createStage3D(
     walkToAria,
     walkToEntity,
     triggerCollabBeam,
+    pulseCoopBeacon,
+    setAtmospherePreset,
     setVirtualMove,
     loadCustomAvatar,
     resetDefaultAvatar,
@@ -2820,6 +2867,8 @@ export async function createStage3D(
     walkToAria,
     walkToEntity,
     triggerCollabBeam,
+    pulseCoopBeacon,
+    setAtmospherePreset,
     setVirtualMove,
     loadCustomAvatar,
     resetDefaultAvatar,

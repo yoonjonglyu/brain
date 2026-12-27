@@ -21,7 +21,7 @@
     "mod:validate": "node src/cli.js mod validate",
     "mod:inspect": "node src/cli.js mod inspect",
     "mod:pack": "node src/cli.js mod pack",
-    "test": "node --test tests/yongyeon.test.mjs tests/mods.test.mjs tests/mods-p1.test.mjs tests/mods-p2.test.mjs tests/mods-p3.test.mjs tests/mods-creator.test.mjs"
+    "test": "node --test tests/yongyeon.test.mjs tests/mods.test.mjs tests/mods-p1.test.mjs tests/mods-p2.test.mjs tests/mods-p3.test.mjs tests/mods-creator.test.mjs tests/coop-games.test.mjs"
   },
   "engines": {
     "node": ">=22.12.0"
