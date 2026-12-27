@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-27
+
 ### Reliability and provider independence
 - **Typed feedback wire contract:** partial responses and guardrail interceptions now emit canonical discriminants; duplicate-loop warnings, retry details, and actual breach reasons survive serialization. Added producer-to-wire regression coverage without provider calls and aligned existing tests with the typed model.
 - **Provider policy:** automatic model fallbacks stay within the requested endpoint unless explicitly opted into cross-provider transfer. Auto stage choices follow an explicitly configured default model's endpoint. Ineligible models are never force-dispatched.

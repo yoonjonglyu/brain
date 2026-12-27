@@ -15,7 +15,7 @@
 Requires Node.js 22.12+ and npm.
 
 ```sh
-npm install -g ryuis-brain@2.0.11
+npm install -g ryuis-brain@2.1.0
 brain init
 brain doctor
 brain

@@ -1,6 +1,6 @@
 # Brain Core Architecture — Biomimetic Systems & Complexity Boundary Specification
 
-> **문서 버전**: 1.2.0 (Aligned with Brain v2.0.11 / Protocol v2.3.0 / Nociception & Proprioception Promoted)
+> **문서 버전**: 1.2.0 (Aligned with Brain v2.1.0 / Protocol v2.3.0 / Nociception & Proprioception Promoted)
 > **적용 범위**: `harness/brain` 코어 전체 및 향후 확장 모듈
 > **연계 문서**: 개발 철학·6대 코어룰 [`CORE_RULES.md`](./CORE_RULES.md) · 전신/뇌 SVG & 그래프 [`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md)
 > **핵심 목적**: (1) 인체 생리·해부학 구조와 Brain 하네스의 1:1 대응 및 미구현 영역(예정)의 구조적 구상, (2) 계통 간 경계면(Membrane/Junction) 규격화, (3) **통합 복잡 영역(Integration Zone)**과 **단일 기능 영역(Atomic Zone)** 사이의 칼같은 경계 규율 수립.

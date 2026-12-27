@@ -2,7 +2,7 @@
   <img src="../assets/dolls/aria-logo.png" alt="Brain × Aria — 청룡 엠블럼" width="96" />
 </div>
 
-# Brain 시스템 아키텍처 문서 인덱스 (v2.0.11)
+# Brain 시스템 아키텍처 문서 인덱스 (v2.1.0)
 
 > [시작 가이드](../../../docs/GETTING_STARTED.ko.md) | [공식 웹사이트](https://archive.ryuislabs.com/brain/) | [게이트웨이 운영 가이드](./GATEWAY_OPERATIONS.ko.md) | 아키텍처 문서의 경로는 하네스 패키지를 기준으로 한다. 소스 레포에서는 `harness/brain`에 위치한다.
 
@@ -37,6 +37,7 @@
 | **[`CORE_RULES.md`](./CORE_RULES.md)** | **코어 엔지니어링 룰** | 6대 개발 철학 및 코어룰 (정확성 우선 · Two-Zone 복잡성 경계 · 경계막 무결성 · 검증된 인과 · 예정 슬롯 · 로컬 주권) |
 | **[`CORE_ARCHITECTURE.md`](./CORE_ARCHITECTURE.md)** | **코어 설계 규격** | 생체 모사 대응표, 타입 기반 내부 계약, 경계면·Zone A/B 복잡성 규율, 미구현 예정 슬롯 구분 |
 | **[`CORE_ARCHITECTURE_ATLAS.md`](./CORE_ARCHITECTURE_ATLAS.md)** | **시각 아키텍처 아틀라스** | 전신·뇌 해부도 1:1 SVG, 실제 모듈 역할 일치 점검표, 턴 신호 흐름·Two-Zone 지도·Kernel IoC DAG |
+| **[`LIVE_SCENARIO_HARNESS.md`](./LIVE_SCENARIO_HARNESS.md)** | **실전 검증 아키텍처** | 일회용 실전 스테이징 샌드박스 격리, 비용·HITL 하드 캡, 6대 실전 시나리오(S1~S6), 리포트 규격 |
 | **[`ADAPTIVE_CONTEXT_POLICY.md`](./ADAPTIVE_CONTEXT_POLICY.md)** | **설계 제안** | 실행 한계, 정보 보존 하한, 비용 예산 분리 및 검증·모노레포 전환 단계 |
 | **[`AGENT_BACKEND.md`](./AGENT_BACKEND.md)** | **상용 에이전트 백엔드** | 멀티테넌트 SaaS 인증(`bk_live_...`), 내구성 비동기 큐(`agent_jobs.db`), 분산 텔레메트리, 네이티브 RFC 6455 웹소켓 |
 | **[`HARNESS.md`](./HARNESS.md)** | **하네스 코어** | 단일 턴 실행 통제, 3단계 파이프라인, 토큰 버짓, 에러 규약 (**핵심 기준 문서**) |

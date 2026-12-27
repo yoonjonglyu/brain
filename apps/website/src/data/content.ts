@@ -12,7 +12,7 @@ export interface RuntimeNode {
   docSlug: string;
 }
 
-export const SITE_VERSION = 'v2.0.11';
+export const SITE_VERSION = 'v2.1.0';
 export const GITHUB_URL = 'https://github.com/yoonjonglyu/brain';
 export const NPM_URL = 'https://www.npmjs.com/package/ryuis-brain';
 export const RELEASES_URL = 'https://github.com/yoonjonglyu/brain/releases/tag/v2.0.11';

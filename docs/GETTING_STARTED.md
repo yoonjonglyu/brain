@@ -1,4 +1,4 @@
-# Getting Started with Brain (v2.0.11)
+# Getting Started with Brain (v2.1.0)
 
 > **Language**: [ English | [한국어](./GETTING_STARTED.ko.md) ] · [Core Rules](../harness/brain/docs/CORE_RULES.md) · [Visual Architecture Atlas](../harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md) · [Docs Hub](./README.md)
 
@@ -13,7 +13,7 @@ Requires **Node.js 22.12+** and **npm**.
 ### Option A — Global npm install (Recommended)
 
 ```sh
-npm install -g ryuis-brain@2.0.11
+npm install -g ryuis-brain@2.1.0
 ```
 
 ### Option B — Unified installer (supports custom drive/home)

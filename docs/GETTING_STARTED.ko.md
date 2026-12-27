@@ -1,4 +1,4 @@
-# Brain 시작 가이드 (v2.0.11)
+# Brain 시작 가이드 (v2.1.0)
 
 > **언어**: [ [English](./GETTING_STARTED.md) | 한국어 ] · [코어룰](../harness/brain/docs/CORE_RULES.md) · [아키텍처 아틀라스](../harness/brain/docs/CORE_ARCHITECTURE_ATLAS.md) · [문서 허브](./README.md)
 
@@ -13,7 +13,7 @@
 ### 방법 A — npm 전역 설치 (권장)
 
 ```sh
-npm install -g ryuis-brain@2.0.11
+npm install -g ryuis-brain@2.1.0
 ```
 
 ### 방법 B — 통합 설치 스크립트 (저장 드라이브 직접 지정 가능)
