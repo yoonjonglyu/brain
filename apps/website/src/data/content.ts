@@ -101,16 +101,16 @@ export const RUNTIME_NODES: RuntimeNode[] = [
   {
     id: 'yongyeon',
     side: 'right',
-    label: { ko: '용연 3D 성소', en: 'Yongyeon 3D' },
-    meta: '127.0.0.1:3299 · Three.js',
+    label: { ko: '용연 3D 신사 · 2D 오피스', en: 'Yongyeon 3D · 2D Office' },
+    meta: '127.0.0.1:3299 · Three.js · VRM',
     command: 'brain yongyeon',
     summary: {
-      ko: 'Aria VRM 아바타와 수묵 3D 공간, 읽기 전용 dolls.db 미러를 결합한 결정론적 월드 모델입니다.',
-      en: 'Ink-wash 3D sanctuary combining the Aria VRM avatar, deterministic world model, and read-only dolls.db mirror.',
+      ko: 'Aria VRM과 8종 AI 아키타입 3D 치비, 인월드 3D 방송 부스, 2D 협업 오피스, 인게임 그래픽·아바타 설정을 갖춘 로컬 메타버스입니다.',
+      en: 'Local 3D ink-wash shrine & 2D office metaverse with Aria VRM, 8 AI-archetype 3D chibis, in-world 3D Broadcast Booth, and in-game graphics/avatar controls.',
     },
     boundary: {
-      ko: '핵심 하네스 상태와 분리된 로컬 SQLite 이벤트 저장소를 사용합니다.',
-      en: 'Uses its own local SQLite event store isolated from the core harness runtime.',
+      ko: '핵심 하네스 상태와 분리된 로컬 SQLite 메타버스 저장소와 읽기 전용 dolls.db 미러를 사용합니다.',
+      en: 'Uses its own local SQLite metaverse store and read-only dolls.db mirror isolated from the core harness.',
     },
     docSlug: 'yongyeon',
   },
@@ -183,6 +183,17 @@ export const FAQ_ITEMS: Array<{
     content: {
       ko: '기본 경로는 ~/.brain(환경변수 BRAIN_HOME으로 E:\\.brain 등 다른 드라이브 지정 가능)입니다. 클라우드 모델·원격 MCP·메신저 봇은 직접 설정해 호출할 때만 외부로 데이터를 전송합니다.',
       en: 'Everything lives inside `~/.brain` (or any custom drive via `BRAIN_HOME`). Cloud models, remote MCP servers, and messaging bots only send data externally when configured and used.',
+    },
+  },
+  {
+    id: 'faq-python',
+    title: {
+      ko: 'Python이나 추가 패키지가 꼭 설치되어 있어야 하나요?',
+      en: 'Do I need Python or extra packages installed?',
+    },
+    content: {
+      ko: '아니요. 핵심 실행에는 Node.js 22.12+만 필요합니다. Python 3.9+, Pillow, edge-tts, uv는 용연 VRM 생성·Neural TTS·GNM 웹캠 플러그인 등 선택 기능용이며, brain doctor와 brain update apply가 config/runtime-deps.json 기준으로 상태를 자동 점검하고 한 줄 설치 명령을 안내합니다.',
+      en: 'No. Core execution requires only Node.js 22.12+. Python 3.9+, Pillow, edge-tts, and uv are optional for Yongyeon VRM forge, Neural TTS, and the GNM webcam plugin — brain doctor and brain update apply verify them automatically against config/runtime-deps.json.',
     },
   },
   {

@@ -41,8 +41,8 @@ export const DOC_PAGES: DocPage[] = [
     eyebrow: { ko: '시작하기 · 설치', en: 'Getting Started · Install' },
     title: { ko: '빠른 시작', en: 'Quick Start' },
     lead: {
-      ko: 'Node.js 22.12+ 환경에서 전역 설치부터 첫 진단(doctor)까지 2분 안에 완료합니다.',
-      en: 'Go from a clean machine with Node.js 22.12+ to a verified Brain installation in two minutes.',
+      ko: 'Node.js 22.12+ 환경에서 전역 설치부터 필수·선택 런타임 진단(doctor)까지 2분 안에 완료합니다.',
+      en: 'Go from a clean machine with Node.js 22.12+ to a verified Brain installation (core & optional runtimes) in two minutes.',
     },
     sections: [
       {
@@ -72,7 +72,29 @@ export const DOC_PAGES: DocPage[] = [
         },
       },
       {
-        heading: { ko: '3. 기본 일상 명령', en: '3. Everyday commands' },
+        heading: { ko: '3. 필수 & 선택 런타임 (runtime-deps.json)', en: '3. Core & optional runtimes (runtime-deps.json)' },
+        body: {
+          ko: '모든 최소 버전 기준은 harness/brain/config/runtime-deps.json 단일 파일에서 관리되며 brain doctor와 brain update apply가 자동으로 점검합니다.',
+          en: 'All minimum runtime versions are managed in one manifest (harness/brain/config/runtime-deps.json) and verified automatically by brain doctor and brain update apply.',
+        },
+        table: {
+          headers: { ko: ['구분', '런타임 / 패키지', '사용처'], en: ['Tier', 'Runtime / Package', 'Used By'] },
+          rows: {
+            ko: [
+              ['필수 (Core)', 'Node.js >= 22.12.0 · Git >= 2.30.0 (Git 모드)', 'Brain CLI, 게이트웨이, 웹 콕핏, 용연 서버, 자가 업데이트'],
+              ['선택 (Optional)', 'Python 3.9+ (3.12+ 권장)', 'Python 샌드박스·문법 검증, 용연 VRM/TTS, GNM 사이드카'],
+              ['선택 (Optional)', 'pillow >= 10.0 · edge-tts >= 6.1 · uv >= 0.4', '용연 CC0 VRM 생성, Neural 한/영 TTS, GNM 웹캠 플러그인'],
+            ],
+            en: [
+              ['Core', 'Node.js >= 22.12.0 · Git >= 2.30.0 (Git mode)', 'Brain CLI, Gateway, Web Cockpit, Yongyeon server, self-update'],
+              ['Optional', 'Python 3.9+ (3.12+ recommended)', 'Python sandbox/syntax check, Yongyeon VRM/TTS, GNM sidecar'],
+              ['Optional', 'pillow >= 10.0 · edge-tts >= 6.1 · uv >= 0.4', 'Yongyeon CC0 VRM forge, Neural KO/EN TTS, GNM webcam plugin'],
+            ],
+          },
+        },
+      },
+      {
+        heading: { ko: '4. 기본 일상 명령', en: '4. Everyday commands' },
         table: {
           headers: { ko: ['명령', '설명'], en: ['Command', 'Purpose'] },
           rows: {
@@ -80,14 +102,16 @@ export const DOC_PAGES: DocPage[] = [
               ['brain', '대화형 터미널 REPL 시작'],
               ['brain -C /path/to/repo', '특정 프로젝트 루트에서 실행'],
               ['brain serve 3199', '웹 콕핏 실행 (http://127.0.0.1:3199)'],
-              ['brain yongyeon', '용연 3D 성소 실행 (http://127.0.0.1:3299)'],
+              ['brain yongyeon', '용연 3D 신사 & 2D 오피스 실행 (http://127.0.0.1:3299)'],
+              ['brain doctor / brain update apply', '필수·선택 런타임 진단 및 안전한 자가 업데이트'],
               ['brain backup create', '.env를 제외한 단일 .tar.gz 백업 생성'],
             ],
             en: [
               ['brain', 'Start interactive terminal REPL'],
               ['brain -C /path/to/repo', 'Run anchored to a specific project root'],
               ['brain serve 3199', 'Open Web Cockpit (http://127.0.0.1:3199)'],
-              ['brain yongyeon', 'Launch Yongyeon 3D Sanctuary (http://127.0.0.1:3299)'],
+              ['brain yongyeon', 'Launch Yongyeon 3D Shrine & 2D Office (http://127.0.0.1:3299)'],
+              ['brain doctor / brain update apply', 'Verify core/optional runtimes and apply safe self-updates'],
               ['brain backup create', 'Create single .tar.gz backup (.env excluded)'],
             ],
           },
@@ -285,21 +309,21 @@ export const DOC_PAGES: DocPage[] = [
     slug: 'yongyeon',
     group: 'ecosystem',
     eyebrow: { ko: '확장 · 3D 성소', en: 'Ecosystem · 3D Sanctuary' },
-    title: { ko: 'Aria Doll & 용연(龍淵) 3D 성소', en: 'Aria Doll & Yongyeon 3D' },
+    title: { ko: 'Aria Doll & 용연(龍淵) 3D 신사 · 2D 오피스', en: 'Aria Doll & Yongyeon 3D Shrine · 2D Office' },
     lead: {
-      ko: '선택적 단일 하네스 동행자 Aria(dolls.db)와 수묵 3D 월드 모델 공간 용연(apps/yongyeon)을 연결합니다.',
-      en: 'Pair the optional single-harness companion Aria (dolls.db) with the Yongyeon 3D ink-wash world model.',
+      ko: '선택적 동행자 Aria(dolls.db)와 3D 수묵 신사 · 2D 협업 오피스 메타버스 용연(apps/yongyeon)을 연결합니다.',
+      en: 'Pair optional companion Aria (dolls.db) with Yongyeon (apps/yongyeon), a 3D ink-wash shrine and 2D collaboration office metaverse.',
     },
     sections: [
       {
-        heading: { ko: '로컬 실행', en: 'Launch locally' },
+        heading: { ko: '로컬 실행 & 메타버스 구성', en: 'Launch locally & metaverse highlights' },
         code: {
           label: 'Start Yongyeon Sanctuary',
           content: `brain yongyeon            # From global npm install\nnpm run yongyeon:serve    # From monorepo checkout\n# Open http://127.0.0.1:3299`,
         },
         body: {
-          ko: 'Three.js r187과 @pixiv/three-vrm 3.7.0을 사용해 수묵 연못, 등롱, 정자 환경 위에 Aria VRM 아바타와 Aria Live Studio를 렌더링하고 dolls.db를 읽기 전용 미러로 반영합니다. 에이전트는 yongyeon_world.statusAsync / startAsync / stopAsync 도구로 용연 서버를 직접 켜고 끌 수 있습니다.',
-          en: 'Renders the Aria VRM avatar and Aria Live Studio inside an ink-wash pond sanctuary using Three.js r187 and @pixiv/three-vrm 3.7.0, mirroring dolls.db read-only. Agents can also manage the server directly via yongyeon_world.statusAsync, startAsync, and stopAsync.',
+          ko: 'Three.js r187과 @pixiv/three-vrm 3.7.0 기반 3D 수묵 신사와 Gather 스타일 2D 협업 오피스를 오가며 작업합니다. 용연 모티프 8종 AI 아키타입 3D 치비 및 CC0 VRM 프리셋, 에이전트별 커스텀 VRM/GLB 슬롯, 인월드 3D 방송 부스(OBS 오버레이 연동), VRChat 스타일 액션 휠·거울·포토부스, 인게임 그래픽·아바타 설정 패널(⚙️ 품질 프리셋 · FPS HUD · VRM 표시 정책)을 기본 제공합니다.',
+          en: 'Switch seamlessly between a Three.js r187 / @pixiv/three-vrm 3.7.0 3D ink-wash shrine and a Gather-style 2D collaboration office. Includes 8 dragon-touched AI-archetype 3D chibi presets + CC0 VRM forge, per-agent custom VRM/GLB slots, an in-world 3D Broadcast Booth (with OBS overlay sync), a VRChat-style radial wheel, mirror, photo booth, and an in-game graphics/avatar settings panel (⚙️ quality presets, FPS HUD, and VRM display policy).',
         },
       },
       {

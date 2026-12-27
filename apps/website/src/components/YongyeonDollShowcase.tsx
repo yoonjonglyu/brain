@@ -282,20 +282,20 @@ export const YongyeonDollShowcase: React.FC<YongyeonDollShowcaseProps> = ({
             <div className="site-yongyeon-meta">
               <Tag variant="earth">brain yongyeon</Tag>
               <Tag variant="water">127.0.0.1:3299</Tag>
-              <Tag variant="wood">Three.js · VRM · 6-Zone World Model</Tag>
+              <Tag variant="wood">3D Shrine · 2D Office · 8 AI Chibis · VRM</Tag>
             </div>
 
             <div className="site-yongyeon-copy">
               <div>
                 <h3>
                   {locale === 'ko'
-                    ? '용연(龍淵) — Aria를 위한 결정론적 3D 수묵 월드 모델'
-                    : 'Yongyeon (龍淵) — Deterministic 3D Ink-Wash World Model'}
+                    ? '용연(龍淵) — 3D 수묵 신사 · 2D 협업 오피스 메타버스'
+                    : 'Yongyeon (龍淵) — 3D Ink-Wash Shrine & 2D Collaboration Office'}
                 </h3>
                 <p className="site-muted" style={{ margin: 0, wordBreak: 'keep-all' }}>
                   {locale === 'ko'
-                    ? '연못·등롱·정자가 어우러진 6구역 헤드리스 월드 모델 위에 Aria VRM 아바타와 Aria Live Studio를 띄웁니다. dolls.db는 읽기 전용 미러로 연결되고, 에이전트는 yongyeon-bridge 플러그인으로 공간을 인식합니다.'
-                    : 'A headless 6-zone world model rendered with an ink-wash pond, lanterns, and pavilion alongside the Aria VRM avatar and Aria Live Studio — mirrored read-only from dolls.db and connected via the yongyeon-bridge plugin.'}
+                    ? '연못·등롱·정자가 어우러진 6구역 3D 신사와 Gather 스타일 2D 오피스 위에 Aria VRM, 용연 모티프 8종 AI 아키타입 치비, 에이전트별 커스텀 VRM 슬롯, 인월드 3D 방송 부스, 인게임 그래픽·아바타 설정 패널(⚙️)을 제공합니다.'
+                    : 'Switch between a 6-zone 3D ink-wash shrine and a Gather-style 2D collaboration office with Aria VRM, 8 dragon-touched AI-archetype 3D chibis, per-agent custom VRM slots, an in-world 3D Broadcast Booth, and an in-game graphics/avatar settings panel (⚙️).'}
                 </p>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--asharyu-spacing-moderate)' }}>

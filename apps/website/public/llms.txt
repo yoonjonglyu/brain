@@ -12,7 +12,7 @@
 
 ## Quick Install
 
-Requires Node.js 22.12+ and npm.
+Requires Node.js 22.12+ and npm. All core (`Node.js >= 22.12.0`, `Git >= 2.30.0`) and optional (`Python 3.9+`, `pillow >= 10.0.0`, `edge-tts >= 6.1.0`, `uv >= 0.4.0`) runtime versions are declared in `harness/brain/config/runtime-deps.json` and verified automatically by `brain doctor` and `brain update apply`.
 
 ```sh
 npm install -g ryuis-brain@2.1.0
@@ -39,4 +39,4 @@ On Windows PowerShell with `AllSigned` or `Restricted` execution policy, invoke 
 - **Voice STT**: Local open-source `sherpa-onnx` + `SenseVoiceSmall int8` + `Silero VAD` (`BRAIN_STT_CMD`), with optional cloud fallback (Gemini Audio, OpenAI Whisper, Groq Whisper).
 - **MCP & Plugins**: Built-in stdio/HTTP MCP client (`/mcp catalog`) and 10 bundled official plugins (`code-graph`, `markdown-vault`, `rss-briefing`, `env-doctor`, `sqlite-explorer`, `git-insights`, `api-inspector`, `clipboard-tools`, `data-table`, `yongyeon-bridge`). See https://github.com/yoonjonglyu/brain/blob/main/plugins/README.md
 - **Optional Mounted Doll Identity (`Aria`)**: Single-harness autonomous identity (`dolls.db`) with Zero Core Coupling (0 extra tokens & 0 DB writes when unmounted), `<= 280` token `<doll_identity>`, 7 transparent SD state stickers, fail-closed `dollAllowedTools` Heartbeat, Quiet Hours, and bounded evolution with `/doll rollback`.
-- **Yongyeon (龍淵) 3D Sanctuary (`brain yongyeon`)**: 1st-person Three.js ink-wash 3D sanctuary and 6-zone deterministic world model (`http://127.0.0.1:3299`) with Aria VRM avatar, Aria Live Studio (`/live`), and read-only `dolls.db` mirror. See https://github.com/yoonjonglyu/brain/blob/main/docs/YONGYEON_ARCHITECTURE.md and https://github.com/yoonjonglyu/brain/blob/main/apps/yongyeon/README.md
+- **Yongyeon (龍淵) 3D Shrine & 2D Office (`brain yongyeon`)**: 3D Three.js ink-wash shrine and Gather-style 2D collaboration office metaverse (`http://127.0.0.1:3299`) featuring Aria VRM (with Celestial Dragon Cloud Sash), 8 dragon-touched AI-archetype 3D chibi presets + CC0 VRM forge, per-agent custom VRM/GLB slots, In-World 3D Broadcast Booth with OBS overlay sync (`/live?obs=1`), VRChat-style radial wheel/mirror/photo booth, in-game graphics & avatar settings panel (`⚙️`), SQLite persistence, and read-only `dolls.db` mirror. See https://github.com/yoonjonglyu/brain/blob/main/docs/YONGYEON_ARCHITECTURE.md and https://github.com/yoonjonglyu/brain/blob/main/apps/yongyeon/README.md
