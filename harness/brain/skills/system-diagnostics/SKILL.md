@@ -1,6 +1,6 @@
 ---
 name: system-diagnostics
-version: 2.0.11
+version: 2.1.0
 description: Inspect Brain harness self-state (logs, cron, models, config, security, storage), OS host environment, ports, processes, and runtime dependencies.
 tools: [self, system, shell]
 tags: [system, self, port, diagnostic, env, process, dependencies, environment, logs, models, health]
