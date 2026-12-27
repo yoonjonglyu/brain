@@ -49,6 +49,8 @@
         <button type="button" class="live-btn" id="btn-live-voice" aria-pressed="true" title="음성 TTS + 실시간 립싱크 토글">🔊 음성 ON</button>
         <button type="button" class="live-btn" id="btn-live-idle" aria-pressed="false" title="무응답 시 자동 방송 멘트 (기본 OFF)">🫧 자동 멘트 OFF</button>
         <button type="button" class="live-btn" id="btn-live-drawer" aria-expanded="false" title="방송 채팅/호감도 패널">채팅 로그</button>
+        <button type="button" class="live-btn" id="btn-live-obs" aria-pressed="false" title="OBS 크로마키 + 자막 오버레이 모드">📺 OBS 오버레이</button>
+        <button type="button" class="live-btn" id="btn-live-obs-url" title="OBS 브라우저 소스 URL (/live?obs=1) 복사">📋 OBS URL</button>
         <button type="button" class="live-btn" id="btn-live-reset" title="라이브 세션 대화 초기화">초기화</button>
         <button type="button" class="live-btn" id="btn-live-hud" title="HUD 숨기기/보이기 (H키, OBS용)">HUD</button>
         <a href="/" class="live-btn live-link-home" id="live-home-link">← 용연</a>
@@ -96,6 +98,12 @@
 
       <div class="live-chat-log" id="live-chat-log"></div>
     </aside>
+
+    <!-- VTuber OBS Lower-Third Ticker (visible in OBS Overlay Mode) -->
+    <div class="obs-lower-third" id="obs-lower-third" hidden>
+      <span class="on-air-pill"><span class="on-air-dot"></span> LIVE</span>
+      <span id="obs-ticker-text">Yongyeon · Aria Live Studio</span>
+    </div>
 
     <!-- Bottom Visual-Novel Dialogue & Floating Choices -->
     <section class="live-vn-overlay" id="live-vn-overlay">

@@ -17,6 +17,7 @@ const EMOTION_LABELS = {
 
 const params = new URLSearchParams(window.location.search);
 const isEmbed = params.get('embed') === '1';
+const isObsQuery = params.get('obs') === '1';
 const shell = document.getElementById('live-shell');
 if (isEmbed) shell?.classList.add('embed-mode');
 
@@ -160,6 +161,11 @@ function applyLiveState(next, { speakLatest = false } = {}) {
   const topicInput = document.getElementById('live-topic-input');
   if (topicInput && document.activeElement !== topicInput) {
     topicInput.value = next.config?.topic || '';
+  }
+  const obsTicker = document.getElementById('obs-ticker-text');
+  if (obsTicker) {
+    const modeLabel = next.config?.mode === 'study_with_me' ? 'Co-Work' : 'Live';
+    obsTicker.textContent = next.config?.topic ? `${modeLabel} · ${next.config.topic}` : `Yongyeon · Aria ${modeLabel}`;
   }
 
   document.querySelectorAll('.live-pill[data-mode]').forEach((b) => {
@@ -372,7 +378,47 @@ async function init() {
     }
   });
 
+  const obsLowerThird = document.getElementById('obs-lower-third');
+  const btnObs = document.getElementById('btn-live-obs');
+  let prevBackdropBeforeObs = initialBackdrop;
+  const setObsOverlay = (enabled) => {
+    const on = Boolean(enabled);
+    shell?.classList.toggle('obs-overlay', on);
+    if (obsLowerThird) obsLowerThird.hidden = !on;
+    if (btnObs) btnObs.setAttribute('aria-pressed', String(on));
+    const restoreBtn = document.getElementById('btn-hud-restore');
+    if (restoreBtn) restoreBtn.hidden = !on && !shell?.classList.contains('hud-hidden');
+    if (on) {
+      const sel = document.getElementById('live-backdrop');
+      if (sel && sel.value !== 'chroma_green') prevBackdropBeforeObs = sel.value;
+      stage?.setBackdrop?.('chroma_green');
+      if (sel) sel.value = 'chroma_green';
+    } else if (prevBackdropBeforeObs && prevBackdropBeforeObs !== 'chroma_green') {
+      stage?.setBackdrop?.(prevBackdropBeforeObs);
+      const sel = document.getElementById('live-backdrop');
+      if (sel) sel.value = prevBackdropBeforeObs;
+    }
+  };
+  btnObs?.addEventListener('click', () => setObsOverlay(!shell?.classList.contains('obs-overlay')));
+  document.getElementById('btn-live-obs-url')?.addEventListener('click', async (ev) => {
+    const url = `${window.location.origin}/live?obs=1`;
+    const btn = ev.currentTarget;
+    const orig = btn.textContent;
+    try {
+      await navigator.clipboard.writeText(url);
+      btn.textContent = '✓ 복사됨';
+    } catch {
+      btn.textContent = url;
+    }
+    setTimeout(() => { btn.textContent = orig; }, 2000);
+  });
+  if (isObsQuery) setObsOverlay(true);
+
   const toggleHud = () => {
+    if (shell?.classList.contains('obs-overlay')) {
+      setObsOverlay(false);
+      return;
+    }
     const hidden = shell?.classList.toggle('hud-hidden');
     const restoreBtn = document.getElementById('btn-hud-restore');
     if (restoreBtn) restoreBtn.hidden = !hidden;
@@ -380,6 +426,10 @@ async function init() {
   document.getElementById('btn-live-hud')?.addEventListener('click', toggleHud);
   document.getElementById('btn-hud-restore')?.addEventListener('click', toggleHud);
   window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && shell?.classList.contains('obs-overlay')) {
+      setObsOverlay(false);
+      return;
+    }
     if (ev.key.toLowerCase() === 'h' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
       toggleHud();
     }

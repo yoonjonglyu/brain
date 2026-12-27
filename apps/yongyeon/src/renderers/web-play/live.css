@@ -510,6 +510,43 @@ body {
   display: none;
 }
 
+/* OBS VTuber Overlay Mode (?obs=1 or toggle) */
+.obs-lower-third {
+  position: fixed;
+  top: 16px;
+  left: 18px;
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(7, 18, 24, 0.78);
+  border: 1px solid rgba(95, 224, 188, 0.44);
+  color: #eefaf6;
+  font-size: 13px;
+  font-weight: 600;
+  backdrop-filter: blur(10px);
+}
+.obs-lower-third[hidden] { display: none; }
+
+.live-shell.obs-overlay .live-topbar,
+.live-shell.obs-overlay .live-drawer,
+.live-shell.obs-overlay .live-choices,
+.live-shell.obs-overlay .dialogue-reactions,
+.live-shell.obs-overlay .live-input-row,
+.live-shell.obs-overlay #btn-live-replay {
+  display: none !important;
+}
+.live-shell.obs-overlay .live-vn-overlay {
+  bottom: 20px;
+  width: min(760px, calc(100vw - 36px));
+}
+.live-shell.obs-overlay .live-dialogue-box {
+  background: rgba(7, 18, 24, 0.82);
+  border-color: rgba(95, 224, 188, 0.42);
+}
+
 @media (max-width: 720px) {
   .live-topbar {
     border-radius: 14px;

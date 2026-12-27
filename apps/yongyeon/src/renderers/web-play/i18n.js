@@ -131,6 +131,13 @@ const MESSAGES = {
     'rewards.unlock': '해금',
     'rewards.sessions': '집중 완료',
     'rewards.streak': '연속',
+    'board.title': '📋 인월드 공간 화이트보드',
+    'board.tasks': '실시간 월드 · 협업 현황',
+    'board.notes': '고정 메모 (스티키 노트)',
+    'board.addPlaceholder': '화이트보드에 메모 남기기...',
+    'board.addBtn': '붙이기',
+    'board.empty': '아직 고정된 메모가 없어요.',
+    'agent.customize': '🎨 아바타',
   },
   en: {
     'app.title': 'Yongyeon (龍淵) — Ink-Wash Sanctuary & Aria Workspace',
@@ -259,6 +266,13 @@ const MESSAGES = {
     'rewards.unlock': 'Unlock',
     'rewards.sessions': 'Focus Done',
     'rewards.streak': 'Streak',
+    'board.title': '📋 In-World Spatial Whiteboard',
+    'board.tasks': 'Live World & Collab Feed',
+    'board.notes': 'Pinned Sticky Notes',
+    'board.addPlaceholder': 'Pin a note to the whiteboard...',
+    'board.addBtn': 'Pin',
+    'board.empty': 'No pinned notes yet.',
+    'agent.customize': '🎨 Avatar',
   },
 };
 

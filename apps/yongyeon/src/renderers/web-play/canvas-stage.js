@@ -766,17 +766,22 @@ export function createCanvasStage(
     }
 
     // 8. Company Agent Bots (Gather-style team avatars with status, provenance & bubbles)
+    let customAgentAvatars = {};
+    try {
+      customAgentAvatars = JSON.parse(localStorage.getItem('yongyeon_agent_avatars_v1') || '{}') || {};
+    } catch {}
     for (const bot of bots) {
       const pos = getEntityRenderPos(bot);
       const bob = reducedMotion ? 0 : Math.sin(t * 2.1 + pos.x * 0.05) * 2;
       const bx = pos.x;
       const by = pos.y + bob;
-      const accent = bot.state?.accentColor || '#4fd1c5';
+      const customAv = customAgentAvatars[bot.id] || null;
+      const accent = customAv?.color || bot.state?.accentColor || '#4fd1c5';
       const statusKey = bot.state?.status || 'idle';
       const statusInfo = STATUS_STYLE[statusKey] || STATUS_STYLE.idle;
       const isHovered = hoveredBotId === bot.id;
       const prov = provenanceTag(bot.provenance);
-      const roleIcon = ROLE_ICON[bot.state?.role] || '✦';
+      const roleIcon = customAv?.icon || ROLE_ICON[bot.state?.role] || '✦';
 
       ctx.save();
       // Active working/collaborating pulse ring

@@ -731,12 +731,29 @@ function renderSpiritsRail() {
     }),
   ];
 
+  let customAgentAvatars = {};
+  try { customAgentAvatars = JSON.parse(localStorage.getItem('yongyeon_agent_avatars_v1') || '{}') || {}; } catch {}
+  const AGENT_AVATAR_PRESETS = [
+    { icon: '🤖', color: '#4fd1c5' },
+    { icon: '🐉', color: '#38b2ac' },
+    { icon: '🦊', color: '#f59e0b' },
+    { icon: '🦉', color: '#818cf8' },
+    { icon: '⚡', color: '#facc15' },
+    { icon: '🎨', color: '#f472b6' },
+    { icon: '🔍', color: '#38bdf8' },
+    { icon: '🛡️', color: '#34d399' },
+    { icon: '🌸', color: '#fb7185' },
+    { icon: '🚀', color: '#a78bfa' },
+  ];
+
   for (const r of rosterRows) {
+    const customAv = r.isBot && r.id ? customAgentAvatars[r.id] : null;
+    const avatarPrefix = customAv?.icon ? `${customAv.icon} ` : '';
     const card = document.createElement('div');
     card.className = 'spirit-card';
     card.innerHTML = `
       <div class="spirit-card-head">
-        <strong>${escapeHtml(r.name)}</strong>
+        <strong>${escapeHtml(avatarPrefix + r.name)}</strong>
         <span class="status-badge ${r.badgeClass}">${escapeHtml(r.badge)}</span>
       </div>
       <div class="feed-card-meta">구역: ${escapeHtml(r.zoneId)}${r.desc ? ` · ${escapeHtml(r.desc.slice(0, 48))}` : ''}</div>
@@ -758,6 +775,23 @@ function renderSpiritsRail() {
         updateCameraHud();
       };
       rowActions.appendChild(go);
+      if (r.isBot && r.id) {
+        const cust = document.createElement('button');
+        cust.type = 'button';
+        cust.className = 'btn btn-sm btn-ghost';
+        cust.textContent = t('agent.customize');
+        cust.onclick = () => {
+          const curIdx = AGENT_AVATAR_PRESETS.findIndex((p) => p.icon === customAv?.icon);
+          const next = AGENT_AVATAR_PRESETS[(curIdx + 1) % AGENT_AVATAR_PRESETS.length];
+          customAgentAvatars[r.id] = next;
+          try { localStorage.setItem('yongyeon_agent_avatars_v1', JSON.stringify(customAgentAvatars)); } catch {}
+          renderSpiritsRail();
+          stage?.update?.(world);
+          soundscape.playChime('jade');
+          showSpeech(`${next.icon} ${r.name} 아바타 배지를 변경했어요!`);
+        };
+        rowActions.appendChild(cust);
+      }
       if (r.isBot && r.id) {
         const talk = document.createElement('button');
         talk.type = 'button';
@@ -2066,12 +2100,89 @@ async function boot() {
   });
   syncProgressUi();
 
+  // ── Phase 3: In-World Spatial Whiteboard (3D & 2D) ──
+  const WB_KEY = 'yongyeon_whiteboard_notes_v1';
+  const loadWbNotes = () => {
+    try {
+      const arr = JSON.parse(localStorage.getItem(WB_KEY) || '[]');
+      return Array.isArray(arr) ? arr.slice(0, 12) : [];
+    } catch { return []; }
+  };
+  let wbNotes = loadWbNotes();
+  const saveWbNotes = () => {
+    try { localStorage.setItem(WB_KEY, JSON.stringify(wbNotes.slice(0, 12))); } catch {}
+  };
+  const wbPanel = document.getElementById('whiteboard-panel');
+  const renderWhiteboard = () => {
+    if (!wbPanel) return;
+    const activeCards = (world?.feedCards || []).slice(-4).reverse();
+    const bots = (world?.entities || []).filter((e) => e.kind === 'agent_bot');
+    const liveItemsHtml = [
+      ...bots.slice(0, 4).map((b) => `<div class="reward-row"><div class="reward-meta"><strong>${escapeHtml(b.name)}</strong><small>${escapeHtml(b.state?.currentTask || b.state?.role || '대기 중')}</small></div><span class="mini-chip">${escapeHtml(b.zoneId)}</span></div>`),
+      ...activeCards.map((c) => `<div class="reward-row"><div class="reward-meta"><strong>${escapeHtml(c.title || '활동')}</strong><small>${escapeHtml((c.summary || c.body || '').slice(0, 64))}</small></div></div>`),
+    ].slice(0, 5).join('') || `<p class="office-2d-note">${escapeHtml(t('board.empty'))}</p>`;
+
+    wbPanel.innerHTML = `
+      <div class="office-2d-pop-head">
+        <h4>${escapeHtml(t('board.title'))}</h4>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-wb-close">✕</button>
+      </div>
+      <div style="font-size:11.5px;font-weight:600;color:var(--muted);">${escapeHtml(t('board.tasks'))}</div>
+      <div class="rewards-list">${liveItemsHtml}</div>
+      <div style="font-size:11.5px;font-weight:600;color:var(--muted);">${escapeHtml(t('board.notes'))}</div>
+      <div class="whiteboard-notes" id="wb-notes-grid"></div>
+      <form class="wb-form" id="wb-add-form">
+        <input id="wb-note-input" type="text" maxlength="80" placeholder="${escapeHtml(t('board.addPlaceholder'))}" />
+        <button type="submit" class="btn btn-primary btn-sm">${escapeHtml(t('board.addBtn'))}</button>
+      </form>
+    `;
+    wbPanel.querySelector('#btn-wb-close')?.addEventListener('click', () => { wbPanel.hidden = true; });
+    const grid = wbPanel.querySelector('#wb-notes-grid');
+    if (wbNotes.length === 0) {
+      grid.innerHTML = `<p class="office-2d-note">${escapeHtml(t('board.empty'))}</p>`;
+    } else {
+      wbNotes.forEach((txt, idx) => {
+        const div = document.createElement('div');
+        div.className = 'wb-sticky';
+        div.innerHTML = `<span>${escapeHtml(txt)}</span>`;
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.textContent = '✕';
+        del.addEventListener('click', () => {
+          wbNotes.splice(idx, 1);
+          saveWbNotes();
+          renderWhiteboard();
+        });
+        div.appendChild(del);
+        grid.appendChild(div);
+      });
+    }
+    wbPanel.querySelector('#wb-add-form')?.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const inp = wbPanel.querySelector('#wb-note-input');
+      const val = inp?.value?.trim();
+      if (!val) return;
+      wbNotes.unshift(val);
+      wbNotes = wbNotes.slice(0, 12);
+      saveWbNotes();
+      soundscape.playChime('jade');
+      renderWhiteboard();
+    });
+  };
+  document.getElementById('btn-whiteboard-toggle')?.addEventListener('click', () => {
+    if (!wbPanel) return;
+    const willOpen = wbPanel.hidden;
+    wbPanel.hidden = !willOpen;
+    if (willOpen) renderWhiteboard();
+  });
+
   const CAM_SHORTCUTS = ['walk', 'overview', 'follow', 'pond', 'courtyard'];
   window.addEventListener('keydown', (ev) => {
     const el = document.activeElement;
     if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
     if (ev.key === 'Escape') {
       if (radialWheelEl && !radialWheelEl.hidden) { setRadialWheel(false); return; }
+      if (wbPanel && !wbPanel.hidden) { wbPanel.hidden = true; return; }
       if (rewardsPopover && !rewardsPopover.hidden) { rewardsPopover.hidden = true; return; }
       if (document.body.dataset.photoMode === 'true') { setPhotoMode(false); return; }
       if (mirrorActive) { setMirrorMode(false); return; }

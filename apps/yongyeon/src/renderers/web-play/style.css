@@ -1517,3 +1517,68 @@ body[data-photo-mode="true"] #btn-mirror-mode {
     transform: translate3d(var(--drift, 0px), -260px, 0) scale(0.95) rotate(calc(var(--rot, 10deg) * 2.2));
   }
 }
+
+/* ── In-World Spatial Whiteboard Panel ───────────────────────── */
+.whiteboard-panel {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, calc(100% - 28px));
+  max-height: calc(100% - 96px);
+  overflow-y: auto;
+  z-index: 25;
+  background: var(--surface, rgba(255, 255, 255, 0.96));
+  border: 1.5px solid color-mix(in srgb, var(--celadon) 42%, var(--border));
+  border-radius: 18px;
+  padding: 14px 16px;
+  box-shadow: 0 18px 44px rgba(8, 22, 28, 0.32);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.whiteboard-panel[hidden] { display: none; }
+.whiteboard-notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+}
+.wb-sticky {
+  background: color-mix(in srgb, #fbbf24 14%, var(--surface-soft));
+  border: 1px solid color-mix(in srgb, #f59e0b 36%, var(--border));
+  border-radius: 11px;
+  padding: 8px 10px;
+  font-size: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.4;
+}
+.wb-sticky button {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 0 2px;
+}
+.wb-form {
+  display: flex;
+  gap: 6px;
+}
+.wb-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: inherit;
+}
+body[data-photo-mode="true"] .whiteboard-panel,
+body[data-photo-mode="true"] #btn-whiteboard-toggle {
+  display: none !important;
+}
