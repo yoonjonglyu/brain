@@ -223,7 +223,20 @@ export const YongyeonDollShowcase: React.FC<YongyeonDollShowcaseProps> = ({
 
         {/* ── Part 1: Yongyeon 3D Sanctuary Visual Stage (Carousel) ───────── */}
         <div className="site-yongyeon-stage">
-          <div className="site-yongyeon-media">
+          <div
+            className="site-yongyeon-media"
+            tabIndex={0}
+            aria-label={locale === 'ko' ? '용연 3D 및 Aria Live Studio 갤러리 (좌우 방향키로 전환)' : 'Yongyeon 3D and Aria Live Studio gallery (use left/right arrow keys)'}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                prevSlide();
+              } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                nextSlide();
+              }
+            }}
+          >
             <img
               key={activeSlide.id}
               src={activeSlide.src}

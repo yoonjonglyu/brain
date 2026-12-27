@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Divider, Select, Tag } from 'asharyu-design-react';
 import type { Locale } from '../data/content';
 
@@ -26,6 +26,8 @@ export const SetupConfigurator: React.FC<SetupConfiguratorProps> = ({ locale }) 
   const [includeVoice, setIncludeVoice] = useState(true);
   const [includeYongyeon, setIncludeYongyeon] = useState(false);
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+  useEffect(() => () => { if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current); }, []);
 
   const generated = useMemo(() => {
     const bin = osChoice === 'windows' ? 'brain.cmd' : 'brain';
@@ -66,7 +68,8 @@ export const SetupConfigurator: React.FC<SetupConfiguratorProps> = ({ locale }) 
     try {
       await navigator.clipboard.writeText(generated.fullText);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
     }
@@ -174,8 +177,8 @@ export const SetupConfigurator: React.FC<SetupConfiguratorProps> = ({ locale }) 
                   {provider === 'ollama' ? 'zero-key local' : PROVIDER_ENV[provider].envKey}
                 </span>
               </div>
-              <Button variant="wood" size="sm" onClick={handleCopy}>
-                {copied ? (locale === 'ko' ? '복사됨' : 'Copied') : (locale === 'ko' ? '전체 복사' : 'Copy snippet')}
+              <Button variant="wood" size="sm" onClick={handleCopy} aria-live="polite">
+                {copied ? (locale === 'ko' ? '✓ 복사됨' : '✓ Copied') : (locale === 'ko' ? '전체 복사' : 'Copy snippet')}
               </Button>
             </div>
 

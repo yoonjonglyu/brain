@@ -69,6 +69,8 @@ export const BiomimeticAtlasSection: React.FC<BiomimeticAtlasSectionProps> = ({
   onOpenDoc,
 }) => {
   const [view, setView] = useState<AtlasView>('body');
+  const [zoomed, setZoomed] = useState<boolean>(false);
+  const atlasSrc = view === 'body' ? './biomimetic-body-map.svg' : './biomimetic-brain-map.svg';
 
   return (
     <section className="site-section" id="architecture">
@@ -114,14 +116,30 @@ export const BiomimeticAtlasSection: React.FC<BiomimeticAtlasSectionProps> = ({
                 {locale === 'ko' ? '뇌 17개 부위 해부도' : '17-Region Neuroanatomy Map'}
               </button>
             </div>
-            <Button variant="secondary" size="sm" onClick={() => onOpenDoc('architecture')}>
-              {locale === 'ko' ? '아키텍처 문서 보기' : 'Architecture docs'}
-            </Button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--asharyu-spacing-fine)', flexWrap: 'wrap' }}>
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-pressed={zoomed}
+                onClick={() => setZoomed((z) => !z)}
+              >
+                {zoomed
+                  ? locale === 'ko' ? '축소 (100%)' : 'Fit (100%)'
+                  : locale === 'ko' ? '확대 보기 (160%)' : 'Zoom (160%)'}
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => onOpenDoc('architecture')}>
+                {locale === 'ko' ? '아키텍처 문서 보기' : 'Architecture docs'}
+              </Button>
+            </div>
           </div>
 
-          <div className="site-atlas-canvas">
+          <div
+            className={`site-atlas-canvas${zoomed ? ' is-zoomed' : ''}`}
+            onClick={() => setZoomed((z) => !z)}
+            title={locale === 'ko' ? '클릭하여 다이어그램 확대/축소' : 'Click to toggle diagram zoom'}
+          >
             <img
-              src={view === 'body' ? './biomimetic-body-map.svg' : './biomimetic-brain-map.svg'}
+              src={atlasSrc}
               alt={
                 view === 'body'
                   ? locale === 'ko'

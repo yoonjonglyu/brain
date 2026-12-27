@@ -608,13 +608,27 @@ summary:focus-visible {
   border-radius: var(--asharyu-radius-gentle);
   background: #0d1117;
   padding: var(--asharyu-spacing-base);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  cursor: zoom-in;
+}
+
+.site-atlas-canvas.is-zoomed {
+  cursor: zoom-out;
 }
 
 .site-atlas-canvas img {
   display: block;
   width: 100%;
   height: auto;
+  transition: width 180ms ease;
+}
+
+.site-atlas-canvas.is-zoomed img {
+  width: 160%;
+  min-width: 1120px;
+  max-width: none;
 }
 
 .site-atlas-caption {
