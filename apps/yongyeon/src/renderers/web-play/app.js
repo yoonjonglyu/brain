@@ -7,9 +7,24 @@ import { createLipSyncController } from './lipsync-engine.js';
 import { AGENT_ARCHETYPES, resolveAgentArchetype } from './agent-avatars.js';
 import { t, getLang, applyI18n, toggleLang } from './i18n.js';
 import { createModsPanelController } from './mods-panel.js';
+import { createModPlayHudController } from './mod-play-hud.js';
 
 const soundscape = createSanctuarySoundscape();
 const modsPanel = createModsPanelController({ getLang });
+const modPlayHud = createModPlayHudController({
+  getLang,
+  onOverlayChange: (nextOverlay) => {
+    if (world) {
+      world = { ...world, modOverlay: nextOverlay };
+      stage?.update?.(world);
+    }
+  },
+  onRewardToast: (rewards) => {
+    const title = rewards?.[0]?.title?.ko || rewards?.[0]?.itemId || '모드 유물';
+    showSpeech(`✨ 모드 보상 획득: ${title}`);
+    soundscape.playChime?.('celebrate');
+  },
+});
 const sanctuaryLipSync = createLipSyncController({
   onWeights: (w) => {
     stage?.setAriaVisemes?.(w);
@@ -1752,7 +1767,26 @@ async function boot() {
   });
   es.addEventListener('mod_registry', () => {
     if (activeTab === 'mods') modsPanel.refresh().catch(() => {});
+    modPlayHud.refresh().catch(() => {});
   });
+  es.addEventListener('mod_runtime', (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      if (data?.modOverlay) {
+        modPlayHud.applyOverlay(data.modOverlay);
+        if (world) {
+          world = { ...world, modOverlay: data.modOverlay };
+          stage?.update?.(world);
+        }
+      }
+    } catch {}
+  });
+  window.addEventListener('yongyeon:mod-interact', (ev) => {
+    const d = ev?.detail || {};
+    if (d.targetId) modPlayHud.interactTarget(d.targetId).catch(() => {});
+    else if (d.zoneId) modPlayHud.visitZone(d.zoneId).catch(() => {});
+  });
+  modPlayHud.refresh().catch(() => {});
   document.querySelector('.obs-details')?.addEventListener('toggle', (ev) => {
     if (ev.currentTarget?.open) fetchObservationDigest();
   });

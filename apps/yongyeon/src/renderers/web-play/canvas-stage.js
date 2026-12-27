@@ -613,6 +613,103 @@ export function createCanvasStage(
       drawRoomFurniture(z.id, rect, isNight, t);
     }
 
+    // 2.5. Declarative Mod Overlays (P2: active mod zones, NPCs, objects & disabled placeholders)
+    const modHits = [];
+    const modOverlay = world?.modOverlay;
+    if (modOverlay) {
+      const modZones = Array.isArray(modOverlay.zones) ? modOverlay.zones : [];
+      const modNpcs = Array.isArray(modOverlay.npcs) ? modOverlay.npcs : [];
+      const modObjs = Array.isArray(modOverlay.objects) ? modOverlay.objects : [];
+      const placeholders = Array.isArray(modOverlay.disabledPlaceholders) ? modOverlay.disabledPlaceholders : [];
+
+      modZones.forEach((mz, idx) => {
+        const w = 204;
+        const h = 92;
+        const x = Math.max(24, LOGICAL_W - w - 24 - idx * (w + 14));
+        const y = LOGICAL_H - h - 22;
+        const pulse = 0.55 + 0.35 * Math.sin(t * 2.2 + idx);
+
+        ctx.save();
+        roundRectPath(ctx, x, y, w, h, 14);
+        ctx.fillStyle = isNight ? 'rgba(18, 44, 48, 0.86)' : 'rgba(232, 248, 244, 0.90)';
+        ctx.fill();
+        ctx.strokeStyle = `rgba(94, 234, 212, ${pulse.toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        const zoneLabel = typeof mz.name === 'string' ? mz.name : (mz.name?.ko || mz.name?.en || mz.id);
+        ctx.font = '600 11px "Pretendard", system-ui, sans-serif';
+        ctx.fillStyle = isNight ? '#ccfbf1' : '#0f766e';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`🏮 ${truncateText(zoneLabel, 18)}${mz.visited ? ' ✓' : ''}`, x + 12, y + 10);
+
+        modHits.push({ x, y, w, h, zoneId: mz.id, targetId: null });
+
+        const zoneNpcs = modNpcs.filter((n) => n.zoneId === mz.id);
+        const zoneObjs = modObjs.filter((o) => o.zoneId === mz.id);
+        const nodes = [
+          ...zoneNpcs.map((n) => ({
+            id: n.id,
+            icon: '💬',
+            label: typeof n.name === 'string' ? n.name : (n.name?.ko || n.name?.en || n.id),
+            lit: true,
+          })),
+          ...zoneObjs.map((o) => ({
+            id: o.id,
+            icon: o.state?.lit ? '✨' : '🕯️',
+            label: typeof o.title === 'string' ? o.title : (o.title?.ko || o.title?.en || o.id),
+            lit: Boolean(o.state?.lit),
+          })),
+        ];
+
+        nodes.slice(0, 3).forEach((nd, nIdx) => {
+          const nw = Math.floor((w - 24 - 6) / Math.min(2, Math.max(1, nodes.length)));
+          const nh = 34;
+          const nx = x + 12 + (nIdx % 2) * (nw + 6);
+          const ny = y + 34 + Math.floor(nIdx / 2) * (nh + 4);
+          roundRectPath(ctx, nx, ny, nw, nh, 9);
+          ctx.fillStyle = nd.lit
+            ? (isNight ? 'rgba(45, 212, 191, 0.24)' : 'rgba(20, 184, 166, 0.16)')
+            : (isNight ? 'rgba(148, 163, 184, 0.16)' : 'rgba(100, 116, 139, 0.12)');
+          ctx.fill();
+          ctx.strokeStyle = nd.lit ? 'rgba(94, 234, 212, 0.72)' : 'rgba(148, 163, 184, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          ctx.font = '500 10.5px "Pretendard", system-ui, sans-serif';
+          ctx.fillStyle = isNight ? '#f0fdfa' : '#134e4a';
+          ctx.fillText(`${nd.icon} ${truncateText(nd.label, 10)}`, nx + 7, ny + 10);
+          modHits.push({ x: nx, y: ny, w: nw, h: nh, zoneId: mz.id, targetId: nd.id });
+        });
+        ctx.restore();
+      });
+
+      placeholders.slice(0, 2).forEach((ph, idx) => {
+        const w = 180;
+        const h = 40;
+        const x = 24 + idx * (w + 10);
+        const y = LOGICAL_H - h - 22;
+        ctx.save();
+        roundRectPath(ctx, x, y, w, h, 10);
+        ctx.fillStyle = isNight ? 'rgba(30, 41, 59, 0.78)' : 'rgba(241, 245, 249, 0.88)';
+        ctx.fill();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const title = typeof ph.title === 'string' ? ph.title : (ph.title?.ko || ph.title?.en || ph.modId);
+        ctx.font = '500 10.5px "Pretendard", system-ui, sans-serif';
+        ctx.fillStyle = isNight ? '#cbd5e1' : '#475569';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`⏸️ ${truncateText(title, 18)}`, x + 10, y + h / 2);
+        ctx.restore();
+      });
+    }
+    canvas.__modHitRegions = modHits;
+
     // 3. Smoothly interpolate all entity positions (Aria + bots + visitors)
     for (const e of entities) {
       const zone = zones.find((z) => z.id === e.zoneId);
@@ -1083,6 +1180,18 @@ export function createCanvasStage(
   const handleClick = (ev) => {
     if (!world) return;
     const { x, y } = toLogical(ev.clientX, ev.clientY);
+    const modRegions = Array.isArray(canvas.__modHitRegions) ? canvas.__modHitRegions : [];
+    for (let i = modRegions.length - 1; i >= 0; i -= 1) {
+      const r = modRegions[i];
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+        window.dispatchEvent(
+          new CustomEvent('yongyeon:mod-interact', {
+            detail: { zoneId: r.zoneId || null, targetId: r.targetId || null },
+          })
+        );
+        return;
+      }
+    }
     const hit = hitTest(x, y);
     if (hit.kind === 'orb') {
       onOrbClick?.(hit.orbId);

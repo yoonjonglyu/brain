@@ -23,6 +23,7 @@ import { defaultPresetCandidatePlans } from '../world-model/rollout.js';
 import { MOD_ERROR_CODES } from '../mods/errors.js';
 import { ModStore } from '../mods/store.js';
 import { ModRegistry } from '../mods/registry.js';
+import { ModGameplayRuntime } from '../mods/commands.js';
 import { createOwnerAuth } from '../mods/owner-auth.js';
 import { buildAssetResponseHeaders, detectSafeAssetMime, isValidAssetDigest } from '../mods/assets.js';
 
@@ -477,13 +478,12 @@ export function createYongyeonServer({
   const passportAuthority = createPassportAuthority({ store: kernel.store });
   const ownerAuth = createOwnerAuth({ dbPath });
   const modStore = new ModStore({ db: kernel.store.db, dbPath });
-  const modRegistry = new ModRegistry({
-    modStore,
-    getWorldContext: () => {
-      const st = kernel.getState();
-      return { worldId: st.worldId || 'default', worldSeq: st.clock?.tickSeq || 0 };
-    },
-  });
+  const getModWorldCtx = () => {
+    const st = kernel.getState();
+    return { worldId: st.worldId || 'default', worldSeq: st.clock?.tickSeq || 0 };
+  };
+  const modRegistry = new ModRegistry({ modStore, getWorldContext: getModWorldCtx });
+  const modRuntime = new ModGameplayRuntime({ modRegistry, modStore, getWorldContext: getModWorldCtx });
   const avatarStore = createAvatarStore(dbPath);
   const agentAvatarStore = createAgentAvatarStore(dbPath);
   const liveStudio = createLiveStudioStore({ dbPath });
@@ -713,10 +713,69 @@ export function createYongyeonServer({
         return;
       }
 
+      // ── Mod Gameplay Runtime API (P2 · RFC v0.3 §8) ──
+      if (pathname === '/api/mods/runtime' && method === 'GET') {
+        sendJson(res, 200, { ok: true, modOverlay: modRuntime.getGameplayProjection() });
+        return;
+      }
+
+      if (pathname === '/api/mods/runtime/visit' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        try {
+          const body = await readJsonBody(req);
+          const result = modRuntime.visitZone({ zoneId: body?.zoneId });
+          broadcast('mod_runtime', { event: 'visit', zoneId: body?.zoneId, modOverlay: result.modOverlay });
+          sendJson(res, 200, result);
+        } catch (err) {
+          sendJson(res, modErrorStatus(err), { ok: false, code: err?.code || MOD_ERROR_CODES.ERR_MOD_SCHEMA, error: err?.message || 'Mod visit failed' });
+        }
+        return;
+      }
+
+      if (pathname === '/api/mods/runtime/interact' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        try {
+          const body = await readJsonBody(req);
+          const result = modRuntime.interactTarget({ targetId: body?.targetId, verb: body?.verb || 'interact' });
+          if (result.rewardsGranted?.length > 0) {
+            broadcast('choreography', { motionClip: 'emote_celebrate_twirl', expression: 'success', emote: 'celebrate', zoneId: null });
+          }
+          broadcast('mod_runtime', { event: 'interact', targetId: body?.targetId, modOverlay: result.modOverlay });
+          sendJson(res, 200, result);
+        } catch (err) {
+          sendJson(res, modErrorStatus(err), { ok: false, code: err?.code || MOD_ERROR_CODES.ERR_MOD_SCHEMA, error: err?.message || 'Mod interact failed' });
+        }
+        return;
+      }
+
+      if (pathname === '/api/mods/runtime/dialogue' && method === 'POST') {
+        lastUserActivityAt = Date.now();
+        try {
+          const body = await readJsonBody(req);
+          const result = modRuntime.chooseDialogue({
+            modId: body?.modId,
+            dialogueId: body?.dialogueId,
+            nodeId: body?.nodeId,
+            choiceIndex: body?.choiceIndex,
+          });
+          if (result.rewardsGranted?.length > 0) {
+            broadcast('choreography', { motionClip: 'emote_celebrate_twirl', expression: 'success', emote: 'celebrate', zoneId: null });
+          }
+          broadcast('mod_runtime', { event: 'dialogue', dialogueId: body?.dialogueId, modOverlay: result.modOverlay });
+          sendJson(res, 200, result);
+        } catch (err) {
+          sendJson(res, modErrorStatus(err), { ok: false, code: err?.code || MOD_ERROR_CODES.ERR_MOD_SCHEMA, error: err?.message || 'Mod dialogue failed' });
+        }
+        return;
+      }
+
       if (pathname === '/api/world/state' && method === 'GET') {
         sendJson(res, 200, {
           ok: true,
-          world: kernel.getViewModel(),
+          world: {
+            ...kernel.getViewModel(),
+            modOverlay: modRuntime.getGameplayProjection(),
+          },
           bridge: bridge.getStatus(),
           presetPlans: defaultPresetCandidatePlans('aria'),
         });
@@ -2372,6 +2431,7 @@ export function createYongyeonServer({
     kernel,
     bridge,
     modRegistry,
+    modRuntime,
     ownerToken: ownerAuth.getToken(),
     start,
     close,

@@ -1868,3 +1868,91 @@ body[data-photo-mode="true"] #btn-game-settings {
   border-radius: 8px;
   background: var(--surface-soft);
 }
+
+/* ── In-World Mod Play HUD (P2) ───────────────────────────── */
+.mod-play-hud {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 18;
+  width: min(320px, calc(100% - 28px));
+  max-height: calc(100% - 96px);
+  overflow-y: auto;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+.mod-hud-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.mod-hud-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.mod-hud-quest {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+.mod-hud-quest.done {
+  border-color: color-mix(in srgb, #14b8a6 55%, var(--border));
+}
+.mod-hud-quest small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.mod-hud-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mod-hud-rewards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mod-hud-dialogue {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.mod-hud-dlg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.mod-hud-dlg-text {
+  margin: 6px 0 8px;
+  line-height: 1.45;
+  font-size: 12.5px;
+}
+.mod-hud-dlg-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mod-hud-placeholder {
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px dashed var(--border);
+}

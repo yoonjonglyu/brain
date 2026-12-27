@@ -1858,6 +1858,121 @@ export async function createStage3D(
         orbMeshes.delete(id);
       }
     }
+
+    syncModOverlay(world.modOverlay || null, disposeObjectTree);
+  }
+
+  // ── Declarative Mod World Overlay (P2 · RFC v0.3 §8) ──
+  const modOverlayGroup = new THREE.Group();
+  scene.add(modOverlayGroup);
+  const modHitMeshes = [];
+  let lastModOverlaySig = '';
+
+  function syncModOverlay(modOverlay, disposeTree) {
+    const sig = JSON.stringify({
+      z: (modOverlay?.zones || []).map((z) => [z.id, z.visited]),
+      o: (modOverlay?.objects || []).map((o) => [o.id, Boolean(o.state?.lit), o.state?.count || 0]),
+      n: (modOverlay?.npcs || []).map((n) => [n.id, n.state?.count || 0]),
+      p: (modOverlay?.disabledPlaceholders || []).map((p) => [p.modId, p.completedQuests, p.inventoryCount]),
+    });
+    if (sig === lastModOverlaySig) return;
+    lastModOverlaySig = sig;
+
+    while (modOverlayGroup.children.length > 0) {
+      const ch = modOverlayGroup.children[0];
+      modOverlayGroup.remove(ch);
+      disposeTree?.(ch);
+    }
+    modHitMeshes.length = 0;
+    if (!modOverlay) return;
+
+    const zonePosMap = new Map();
+    for (const z of modOverlay.zones || []) {
+      const zp = z.pos3d || { x: 16, y: 0.4, z: -12 };
+      zonePosMap.set(z.id, zp);
+      const plat = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.9, 3.2, 0.36, 8),
+        new THREE.MeshStandardMaterial({ color: 0x174857, roughness: 0.72, metalness: 0.12 })
+      );
+      plat.position.set(zp.x, zp.y, zp.z);
+      plat.receiveShadow = true;
+      plat.userData = { modZoneId: z.id };
+      modOverlayGroup.add(plat);
+      modHitMeshes.push(plat);
+
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(2.75, 3.05, 32),
+        new THREE.MeshBasicMaterial({ color: z.visited ? 0xf3c96b : 0x62d8b4, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(zp.x, zp.y + 0.2, zp.z);
+      modOverlayGroup.add(ring);
+
+      const plate = createNameplateSprite(`🏮 ${z.name?.ko || z.id}`, z.visited ? '방문 완료' : '모드 구역', '#62d8b4', 2.6, 0.62);
+      plate.position.set(zp.x, zp.y + 2.6, zp.z);
+      modOverlayGroup.add(plate);
+    }
+
+    for (const o of modOverlay.objects || []) {
+      const fallback = zonePosMap.get(o.zoneId) || { x: 16, y: 0.4, z: -12 };
+      const op = o.pos3d || { x: fallback.x + 1.1, y: fallback.y, z: fallback.z + 0.8 };
+      const isLit = Boolean(o.state?.lit);
+      const group = new THREE.Group();
+      group.position.set(op.x, op.y + 0.2, op.z);
+      const pillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.22, 1.2, 6),
+        new THREE.MeshStandardMaterial({ color: 0x1f3b44, roughness: 0.6 })
+      );
+      pillar.position.y = 0.6;
+      group.add(pillar);
+      const orb = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.32, 1),
+        new THREE.MeshStandardMaterial({
+          color: isLit ? 0xfbe29b : 0x62d8b4,
+          emissive: isLit ? 0xf59e0b : 0x134e4a,
+          emissiveIntensity: isLit ? 1.35 : 0.45,
+        })
+      );
+      orb.position.y = 1.45;
+      orb.userData = { modTargetId: o.id };
+      group.add(orb);
+      modHitMeshes.push(orb);
+      const plate = createNameplateSprite(`${isLit ? '✨' : '🕯️'} ${o.title?.ko || o.id}`, isLit ? '점화됨' : '클릭해 상호작용', isLit ? '#f3c96b' : '#7dd3fc', 2.3, 0.56);
+      plate.position.y = 2.15;
+      group.add(plate);
+      modOverlayGroup.add(group);
+    }
+
+    for (const n of modOverlay.npcs || []) {
+      const zp = zonePosMap.get(n.zoneId) || { x: 16, y: 0.4, z: -12 };
+      const group = new THREE.Group();
+      group.position.set(zp.x - 1.3, zp.y + 0.2, zp.z + 1.0);
+      const body = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.32, 0.62, 6, 12),
+        new THREE.MeshStandardMaterial({ color: 0x4fd1c5, emissive: 0x115e59, emissiveIntensity: 0.55 })
+      );
+      body.position.y = 0.72;
+      body.userData = { modTargetId: n.id };
+      group.add(body);
+      modHitMeshes.push(body);
+      const plate = createNameplateSprite(`💬 ${n.name?.ko || n.id}`, '클릭해 대화', '#a6f4dc', 2.4, 0.58);
+      plate.position.y = 1.85;
+      group.add(plate);
+      modOverlayGroup.add(group);
+    }
+
+    // Safe placeholder pillar when a previously-progressed mod is disabled
+    (modOverlay.disabledPlaceholders || []).forEach((ph, idx) => {
+      const stone = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.55, 0.9, 6),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, transparent: true, opacity: 0.55 })
+      );
+      stone.position.set(16 + idx * 2.5, 0.6, -12);
+      modOverlayGroup.add(stone);
+      const plate = createNameplateSprite(`⏸️ ${ph.title?.ko || ph.modId}`, '비활성 자리표시자 (진행도 보존)', '#94a3b8', 2.8, 0.62);
+      plate.position.set(16 + idx * 2.5, 1.75, -12);
+      modOverlayGroup.add(plate);
+    });
   }
 
   function computeLookYaw(fromX, fromZ, toX, toZ) {
@@ -2059,6 +2174,14 @@ export async function createStage3D(
     if (moved > 6) return;
     getPointerNDC(ev);
     raycaster.setFromCamera(pointer, camera);
+    const modHits = raycaster.intersectObjects(modHitMeshes, false);
+    if (modHits.length > 0) {
+      const ud = modHits[0].object.userData || {};
+      if (ud.modTargetId || ud.modZoneId) {
+        window.dispatchEvent(new CustomEvent('yongyeon:mod-interact', { detail: { zoneId: ud.modZoneId || null, targetId: ud.modTargetId || null } }));
+        return;
+      }
+    }
     const hits = raycaster.intersectObjects(hitMeshes, false);
     const zoneId = hits[0]?.object?.userData?.zoneId;
     if (zoneId) onZoneClick?.(zoneId);
