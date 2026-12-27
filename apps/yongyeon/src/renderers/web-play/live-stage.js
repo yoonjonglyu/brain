@@ -60,9 +60,9 @@ export async function createLiveStudioStage(canvas, { backdrop = 'sanctuary_nigh
   renderer.toneMappingExposure = 1.08;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(33, 16 / 9, 0.1, 60);
-
   let curShotKey = CAMERA_SHOTS[shot] ? shot : 'bust';
+  const camera = new THREE.PerspectiveCamera(CAMERA_SHOTS[curShotKey].fov, 16 / 9, 0.1, 60);
+
   const curCamPos = CAMERA_SHOTS[curShotKey].pos.clone();
   const curCamTarget = CAMERA_SHOTS[curShotKey].target.clone();
   camera.position.copy(curCamPos);

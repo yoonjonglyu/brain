@@ -2148,6 +2148,12 @@ export async function createStage3D(
         camera.position.lerp(cameraGoal.pos, camAlpha);
         controls.target.lerp(cameraGoal.target, camAlpha);
         if (camera.position.distanceTo(cameraGoal.pos) < 0.08) cameraGoal = null;
+      } else if (activePreset === 'follow' && activeAvatar?.group) {
+        const followAlpha = smoothFactor(3.5, dt);
+        const ap = activeAvatar.group.position;
+        controls.target.x = THREE.MathUtils.lerp(controls.target.x, ap.x, followAlpha);
+        controls.target.y = THREE.MathUtils.lerp(controls.target.y, ap.y + 1.15, followAlpha);
+        controls.target.z = THREE.MathUtils.lerp(controls.target.z, ap.z, followAlpha);
       }
       controls.update();
     }

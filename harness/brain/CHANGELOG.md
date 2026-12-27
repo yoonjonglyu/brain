@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Web Cockpit, `/v1/health` & `brain doctor` Telemetry Polish**: Surfaced Proprioception (`pressureLevel`, RAM %, SQLite WAL MB, `recommendedParallelism`) and active-session Nociception fatigue badges in `/v1/dashboard/overview`, `/v1/health`, Mission Control pulse strip, and `brain doctor` storage diagnostics.
+- **Official Website Micro-UX (`apps/website`)**: Added a 160% SVG zoom toggle with touch horizontal scrolling to `BiomimeticAtlasSection`, keyboard arrow navigation to `YongyeonDollShowcase`, and timer-safe `aria-live` copy feedback to `SetupConfigurator`.
+- **Yongyeon 3D & Aria Live Studio Polish (`apps/yongyeon`)**: Made the `follow` camera preset continuously track Aria's live movement while orbiting, aligned initial `live-stage.js` camera FOV with the selected shot preset to eliminate first-frame framing jumps, and synced `apps/yongyeon/README.md` motion clip counts (10 clips).
+
 ## [2.1.0] - 2026-12-27
 
 ### Reliability and provider independence
