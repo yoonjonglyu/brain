@@ -12,6 +12,7 @@ import { buildWorldObservationDigest, estimateApproxTokens } from './embodiment/
 import { resolveDefaultYongyeonDbPath } from './store/sqlite-store.js';
 import { createYongyeonMcpServer } from './mcp/mcp-server.js';
 import { createPassportAuthority } from './peers/passport.js';
+import { inspectModPackage, packModDirectory } from './mods/package-reader.js';
 
 const CLI_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -77,6 +78,65 @@ async function main() {
   const dbPath = flags.db ? String(flags.db) : resolveDefaultYongyeonDbPath();
   const avatarsDir = path.join(path.dirname(path.resolve(dbPath)), 'avatars');
   const avatarMetaPath = path.join(avatarsDir, 'avatar.meta.json');
+
+  if (cmd === 'mod') {
+    const sub = (rest[1] || 'inspect').toLowerCase();
+    const target = rest[2];
+    if (!target || !['validate', 'inspect', 'pack'].includes(sub)) {
+      console.log('Usage: yongyeon mod <validate|inspect> <dir-or-.yymod> [--json]');
+      console.log('       yongyeon mod pack <source-dir> [out.yymod] [--json]');
+      process.exitCode = target ? 1 : 0;
+      return;
+    }
+    try {
+      if (sub === 'pack') {
+        const outArg = rest[3] || (flags.out ? String(flags.out) : undefined);
+        const packed = packModDirectory(target, outArg);
+        if (flags.json) {
+          console.log(JSON.stringify(packed, null, 2));
+        } else {
+          console.log(`✅ Packed ${packed.manifest.id}@${packed.manifest.version} -> ${packed.outPath}`);
+          console.log(`   Bytes: ${packed.bytes} | Digest: ${packed.packDigest}`);
+          console.log(`   Capabilities: ${packed.manifest.capabilities.join(', ')}`);
+        }
+        return;
+      }
+      const inspected = inspectModPackage(target, {
+        trustTier: flags.tier ? String(flags.tier) : 'local_unsigned',
+      });
+      if (flags.json) {
+        console.log(JSON.stringify({
+          ok: inspected.ok,
+          packDigest: inspected.packDigest,
+          trustTier: inspected.trustTier,
+          preview: inspected.preview,
+          manifest: inspected.manifest,
+        }, null, 2));
+      } else if (sub === 'validate') {
+        console.log(`✅ Valid mod: ${inspected.manifest.id}@${inspected.manifest.version} (${inspected.packDigest.slice(0, 12)}…)`);
+        console.log(`   License: ${inspected.manifest.license.content} | Files: ${inspected.manifest.files.length}`);
+      } else {
+        const p = inspected.preview;
+        console.log(`📦 ${p.title.ko} / ${p.title.en} (${p.modId}@${p.version})`);
+        console.log(`   Author: ${p.author} | License: ${p.license} | Trust: ${p.trustTier}`);
+        console.log(`   Digest: ${inspected.packDigest}`);
+        console.log(`   Summary: zones=${p.summary.zones}, objects=${p.summary.objects}, npcs=${p.summary.npcs}, quests=${p.summary.quests}, dialogues=${p.summary.dialogues}, avatars=${p.summary.avatars}`);
+        console.log('   Capabilities:');
+        for (const c of p.capabilities) {
+          console.log(`     • [${c.risk}] ${c.id} — ${c.labelKo}`);
+        }
+      }
+    } catch (err) {
+      const code = err?.code || 'ERR_MOD_UNKNOWN';
+      if (flags.json) {
+        console.error(JSON.stringify({ ok: false, code, error: err?.message || String(err), details: err?.details || null }, null, 2));
+      } else {
+        console.error(`❌ [${code}] ${err?.message || err}`);
+      }
+      process.exitCode = 1;
+    }
+    return;
+  }
 
   if (cmd === 'avatar-status') {
     if (fs.existsSync(avatarMetaPath)) {
@@ -359,7 +419,7 @@ async function main() {
         if (!match) process.exitCode = 1;
       }
     } else {
-      console.log('Usage: yongyeon <inspect|tick|act <json>|sim [goal]|replay [--seq N]|quests [--add title --zone id --reward title]|backup [--out file]|passport-issue [--guest name --ttl min]|serve [--port 3299] [--db path]|mcp [--url ...]|mcp-install --client claude|cursor|codex [--bot-id id] [--dry-run]|avatar-setup [--input path]|avatar-status|avatar-reset>');
+      console.log('Usage: yongyeon <inspect|tick|act <json>|sim [goal]|replay [--seq N]|quests [--add title --zone id --reward title]|backup [--out file]|passport-issue [--guest name --ttl min]|serve [--port 3299] [--db path]|mcp [--url ...]|mcp-install --client claude|cursor|codex [--bot-id id] [--dry-run]|avatar-setup [--input path]|avatar-status|avatar-reset|mod <validate|inspect|pack> <path>>');
     }
   } finally {
     kernel.close();

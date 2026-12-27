@@ -1,0 +1,51 @@
+{
+  "dialogues": [
+    {
+      "id": "ryuislabs.moon-garden:keeper-intro",
+      "start": "welcome",
+      "nodes": [
+        {
+          "id": "welcome",
+          "text": {
+            "ko": "달빛 정원에 오신 것을 환영합니다. 연못 너머 안개가 걷히면 청옥 등롱을 밝혀 보세요.",
+            "en": "Welcome to the Moonlight Garden. When the pond mist clears, try lighting the Jade Lantern."
+          },
+          "choices": [
+            {
+              "label": {
+                "ko": "의식에 대해 묻기",
+                "en": "Ask about the ritual"
+              },
+              "next": "ritual_info",
+              "emitChoice": "ask_ritual"
+            },
+            {
+              "label": {
+                "ko": "둘러보기",
+                "en": "Look around"
+              },
+              "next": null
+            }
+          ]
+        },
+        {
+          "id": "ritual_info",
+          "text": {
+            "ko": "등롱에 불을 밝히고 다시 말을 걸어 주시면, 작은 달빛 청옥 등불 유물을 드리겠습니다.",
+            "en": "Light the lantern and speak with me again, and I will gift you a small Moonlit Jade Lantern relic."
+          },
+          "choices": [
+            {
+              "label": {
+                "ko": "알겠습니다",
+                "en": "Understood"
+              },
+              "next": null,
+              "emitChoice": "accept_ritual"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -17,7 +17,10 @@
     "avatar:reset": "node src/cli.js avatar-reset",
     "avatar:agents": "python scripts/build_agent_vrms.py --all",
     "vendor:3d": "node scripts/vendor-3d.mjs",
-    "test": "node --test tests/yongyeon.test.mjs"
+    "mod:validate": "node src/cli.js mod validate",
+    "mod:inspect": "node src/cli.js mod inspect",
+    "mod:pack": "node src/cli.js mod pack",
+    "test": "node --test tests/yongyeon.test.mjs tests/mods.test.mjs"
   },
   "engines": {
     "node": ">=22.12.0"

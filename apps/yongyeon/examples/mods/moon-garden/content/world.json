@@ -1,0 +1,61 @@
+{
+  "zones": [
+    {
+      "id": "ryuislabs.moon-garden:garden",
+      "name": {
+        "ko": "달빛 정원",
+        "en": "Moonlight Garden"
+      },
+      "trustTier": "commons",
+      "adjacent": [
+        "pond"
+      ],
+      "layout": {
+        "x": 0.78,
+        "y": 0.22
+      },
+      "pos3d": {
+        "x": 16,
+        "y": 0.4,
+        "z": -12
+      },
+      "ambient": {
+        "lighting": "moonlit",
+        "mist": 0.35,
+        "palette": "jade-bamboo"
+      }
+    }
+  ],
+  "objects": [
+    {
+      "id": "ryuislabs.moon-garden:lantern",
+      "zoneId": "ryuislabs.moon-garden:garden",
+      "kind": "lantern",
+      "title": {
+        "ko": "달빛 청옥 등롱",
+        "en": "Moonlit Jade Lantern"
+      },
+      "affordances": [
+        "inspect",
+        "interact"
+      ],
+      "pos3d": {
+        "x": 16.8,
+        "y": 0.4,
+        "z": -11.4
+      }
+    }
+  ],
+  "npcs": [
+    {
+      "id": "ryuislabs.moon-garden:guide",
+      "zoneId": "ryuislabs.moon-garden:garden",
+      "name": {
+        "ko": "정원지기 등불 정령",
+        "en": "Lantern Garden Keeper"
+      },
+      "avatarArchetype": "gemini",
+      "dialogueId": "ryuislabs.moon-garden:keeper-intro"
+    }
+  ]
+}

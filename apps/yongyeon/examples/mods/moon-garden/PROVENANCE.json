@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "modId": "ryuislabs.moon-garden",
+  "version": "0.1.0",
+  "creator": "RyuisLabs",
+  "distribution": "free-official-sample",
+  "contentLicense": "CC0-1.0",
+  "assets": [
+    {
+      "path": "content/world.json",
+      "origin": "original-declarative",
+      "author": "RyuisLabs",
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "content/quests.json",
+      "origin": "original-declarative",
+      "author": "RyuisLabs",
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "content/dialogues.json",
+      "origin": "original-declarative",
+      "author": "RyuisLabs",
+      "license": "CC0-1.0"
+    }
+  ]
+}

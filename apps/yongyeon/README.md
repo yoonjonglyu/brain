@@ -170,6 +170,17 @@ node apps/yongyeon/src/cli.js mcp --url http://127.0.0.1:3299 --bot-id hermes --
 - **피어/여권 격리**: 내장 봇 ID(`bot_architect`, `bot_builder`, `bot_researcher` 등) 예약 보호(`403`), 중복 피어 무인증 덮어쓰기 차단(`409 Conflict`), MCP `trustScope` 권한 상승 차단(`courtyard → hideout` 불가), Ed25519 객청 여권 1회성 소진(`used_at`) 및 DB 디렉터리/파일 권한(`0o700`/`0o600`).
 - **에셋·음성·모션 안전성**: 커스텀 `.vrm`/`.glb` 업로드 시 GLB v2 헤더 및 chunk-0 JSON 외부 `uri` 거부, `retarget_gnm_motion.py`의 `allow_pickle=False`, `tts-engine.js`의 하드코딩 경로 제거·`--text=` 인자 전달·환경변수 `{out}`·`redirect: 'error'`, 롤아웃 트레이스 시크릿 정화(`sanitizePublicText`).
 
+## 모드 플랫폼 (P0 · 선언형 `.yymod`)
+
+용연은 외부 npm 의존성 없는 순수 JS `.yymod`(ZIP) 리더·패커와 선언형 v1 스키마로 확장 월드·퀘스트·대화·아바타 모드를 검증합니다. 공식 무료 샘플(`examples/mods/moon-garden`, CC0-1.0)이 포함되어 있으며, 서드파티 크리에이터는 무료·유료·오픈·상용 라이선스를 자유롭게 선택해 `manifest.license`와 `LICENSE.txt`/`PROVENANCE.json`으로 명시할 수 있습니다. 상세 규격: [docs/YONGYEON_MOD_PLATFORM_RFC.md](../../docs/YONGYEON_MOD_PLATFORM_RFC.md)
+
+```bash
+# 공식 샘플 모드 검증 / 권한 미리보기 / .yymod 패키징
+node apps/yongyeon/src/cli.js mod validate apps/yongyeon/examples/mods/moon-garden
+node apps/yongyeon/src/cli.js mod inspect apps/yongyeon/examples/mods/moon-garden
+node apps/yongyeon/src/cli.js mod pack apps/yongyeon/examples/mods/moon-garden
+```
+
 ## 테스트
 
 ```bash

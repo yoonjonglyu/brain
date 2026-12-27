@@ -1,0 +1,51 @@
+{
+  "quests": [
+    {
+      "id": "ryuislabs.moon-garden:lantern-ritual",
+      "title": {
+        "ko": "달빛 등불 점화 의식",
+        "en": "Moonlit Lantern Ritual"
+      },
+      "start": "greet",
+      "steps": [
+        {
+          "id": "greet",
+          "prompt": {
+            "ko": "달빛 정원의 정원지기와 인사를 나누세요.",
+            "en": "Greet the Lantern Garden Keeper in the Moonlight Garden."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.moon-garden:guide",
+          "next": "light"
+        },
+        {
+          "id": "light",
+          "prompt": {
+            "ko": "달빛 청옥 등롱에 불을 밝히세요.",
+            "en": "Light the Moonlit Jade Lantern."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.moon-garden:lantern",
+          "next": "return"
+        },
+        {
+          "id": "return",
+          "prompt": {
+            "ko": "정원지기에게 돌아가 의식을 마무리하세요.",
+            "en": "Return to the Keeper to complete the ritual."
+          },
+          "trigger": "interact",
+          "target": "ryuislabs.moon-garden:guide",
+          "complete": true,
+          "reward": {
+            "itemId": "ryuislabs.moon-garden:jade-lantern",
+            "title": {
+              "ko": "달빛 청옥 등불",
+              "en": "Moonlit Jade Lantern Relic"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
